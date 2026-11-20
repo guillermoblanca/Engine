@@ -1,0 +1,26 @@
+# T370/T371 (HOGARES_Y_SABER D90 B1, B2), headless (Editor --shell --hidden --step=60 --script=<this>). What a building gives, read from its data
+# (`game gives`): a hut with a basket store and a kitchen hearth sums them; a module and a size say what they add; a building with nothing gives
+# nothing. Where each person lives and works (`game home`, `game residents`) and the [see] of the sheets (`colony focus`).
+shell new custom temperate 5 2 3
+wait 30
+knowledge grant clan food_storage
+knowledge grant clan cooking
+qa expect "settlement raise hut" "^Wattle hut 1 stands"
+qa expect "game module add Wattle_hut_1 yard_store now" "standing$"
+qa expect "game module add Wattle_hut_1 yard_hearth now" "standing$"
+qa expect "game gives Wattle_hut_1" "^Wattle hut 1 gives: beds 4, rest 0.30, warmth 0.45, warmthNear 0.15 within 3 m, foodCap 40, storeCap 3, keep x0.80, station drying_rack, station hearth"
+qa expect "game gives Wattle_hut_1 add yard_store" "^yard_store adds to Wattle hut 1: foodCap \+40, storeCap \+3$"
+qa expect "game gives Wattle_hut_1 add quern" "^quern adds to Wattle hut 1: station quern$"
+qa expect "game gives Wattle_hut_1 size M" "^size M adds to Wattle hut 1: beds \+2, rest \+0.02, warmth \+0.05, storeCap \+2$"
+qa expect "game gives power_station" "^power station gives: nothing$"
+advance 7200
+qa expect "game residents Wattle_hut_1" "^Wattle hut 1: Ana \(the Ana family; 1 of 4 beds\)$"
+qa expect "game residents Family_hall_1" "^Family hall 1: Biel \(the Biel family; 1 of 5 beds\)$"
+qa expect "game home Ana" "^Ana: home Wattle hut 1 \(the Ana family\); post "
+qa expect "game home Cleo" "^Cleo: home none; post "
+qa expect "colony focus Wattle_hut_1" "^camera to Wattle hut 1 at .*; ringed for 4 s$"
+qa expect "colony focus" "^ringed: Wattle hut 1$"
+qa expect "colony focus Ana" "^camera to Ana at "
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo homes: what a building gives, where each one lives and works
+quit

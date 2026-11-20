@@ -28,6 +28,7 @@
 #include "GB/Visual/VisualContent.h"
 #include "GB/Visual/SceneVisuals.h"
 #include "GB/Gameplay/Garden.h"
+#include "GB/Game/BuildingProvisions.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/Values.h"
 #include "GB/Gameplay/WorldResources.h"
@@ -211,6 +212,15 @@ namespace GB::Editor
 		CommandResult ModuleCommand(const std::string& sub, const std::vector<std::string>& a);   // prototype TALLERES 10 / TL4: `game module|recipe ...` (Gameplay/EditorModules.cpp)
 		void DrawYardSheet(const std::string& name, const BuildingDef& def, float width);     // prototype: the "Yard" and "Recipes" sections of a building's sheet (ColonyYard.cpp)
 		void DrawYardWorld(float ox, float oy, float w, float h, const std::string& name);    // prototype: the slots and work points of the selected house on the ground (ColonyYard.cpp)
+		// T370/T371 (D90 B1, B2; ColonyHomes.cpp): what a building gives as icons and numbers, where a person lives and works, who lives in a house
+		CommandResult HomeCommand(const std::string& sub, const std::vector<std::string>& a);   // `game home <person>`, `game residents <house>`, `game gives <building>`
+		struct GiveLine { std::string Icon, Text; };
+		GiveLine GiveLineOf(const Provision& p, bool added) const;            // one provision in the player's words, with its atlas icon
+		Provisions HouseGives(const Tribe& t, const std::string& name, const BuildingDef& def, std::string* tip) const;   // a building with its size and standing modules
+		bool DrawGives(const Provisions& list, bool added, float width, const std::string& tip);   // the lines of a "Gives" block; false (nothing drawn) when empty
+		struct Post { std::string Building, Station; };                      // where a person works: a building of the clan, else a station of the camp
+		Post PostOf(const Tribe& t, const TribeMember& m) const;
+		void DrawColonyFlash(float ox, float oy, float w, float h);           // the ring of `colony focus` round a building, a few seconds
 		CommandResult ResearchCommand(const std::vector<std::string>& a);   // T324: `game research [add|remove|top <tech>|clear]` (Gameplay/EditorColonyWork.cpp)
 		void StepGame(float dt);
 		void GameKeys();
