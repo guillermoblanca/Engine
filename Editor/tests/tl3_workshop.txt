@@ -18,7 +18,7 @@ qa expect "game home Cleo" "; post Lean-to bench 1 "
 qa expect "game stock" "flint_axe [0-9]+ / 2"
 advance 14400
 qa expect "game home Cleo" "; post Lean-to bench 1 "
-qa expect "game workshop Lean-to_bench_1" "^Lean-to bench 1: active; workers Cleo of 1; .*orders 1 flint_pickaxe pause \(paused\), 2 flint_axe keep 2"
+qa expect "game workshop Lean-to_bench_1" "^Lean-to bench 1: active; workers Cleo of 1; .*out [^;]*flint_axe [1-9].*orders 1 flint_pickaxe pause \(paused\), 2 flint_axe keep 2"
 qa expect "game stock" "flint_axe [2-9] / 2 ok"
 qa expect "game workshops" "^Lean-to bench 1: active"
 qa expect "game workshop Lean-to_bench_1 order remove 2" "^Lean-to bench 1: no order for flint_axe now$"
@@ -26,5 +26,6 @@ qa expect "game stock" "no stock goals"
 qa expect "game workshop Lean-to_bench_1 others on" "^Lean-to bench 1: others may help$"
 qa expect "game workshop Lean-to_bench_1 unassign Cleo" "^Lean-to bench 1: Cleo no longer works here$"
 qa expect "game workshop Lean-to_bench_1 assign Nobody" "no living member is called Nobody"
+qa expect "lang missing" "^0 texts of the interface without translation"
 echo workshops: Cleo works at the bench and makes the axes it was asked for
 quit

@@ -701,7 +701,8 @@ namespace GB
 		{
 			// the batch under way goes on first (it went to eat half way through)
 			std::string id = head;
-			if (!shop.Recipe.empty() && shop.Done > 0.0f && shop.Recipe != head && tribe.m_Recipes->Find(shop.Recipe)) id = shop.Recipe;
+			const Order* held = Listed(building, shop.Recipe);
+			if (!shop.Recipe.empty() && shop.Done > 0.0f && shop.Recipe != head && tribe.m_Recipes->Find(shop.Recipe) && !(held && held->Kind == Mode::Pause)) id = shop.Recipe;   // (TL4: not a paused one)
 			const Recipe* r = tribe.m_Recipes->Find(id);
 			if (!r) return 0;
 			// TL4: a new batch only of what the workshop would make now (a goal met or an order paused since the board's last refresh: none)

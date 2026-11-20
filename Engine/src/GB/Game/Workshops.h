@@ -37,7 +37,7 @@
 //   keep N     the clan's stock goal of its product (StockGoals: one number per item, TA-4); asked while the clan has less
 //   count N    N more units of its product, then the order goes (a want of the plan while it lasts)
 //   forever    while its output and the clan's cap take a batch (a want of the plan too, under the same test: lesson 22)
-//   pause      never (a batch under way keeps its progress)
+//   pause      never (a half batch of it is not finished: it waits while nothing else is started there, which drops it)
 // A workshop is ACTIVE with a living worker or an order that is not auto (§2.1); with such orders and no worker anyone works it.
 //
 // The tribe owns one (Tribe::Shops()) and calls it from one line in each place (TribeEconomy.cpp; WorkPriorities for the rank). With no

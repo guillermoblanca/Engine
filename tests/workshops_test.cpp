@@ -379,7 +379,7 @@ int GBTest_workshops(int, char**)
 		Check(v.Tribe_.Shops().WorkplaceOf(v.Tribe_, "Cleo") == bench, "her post is the bench");
 		Check(v.Tribe_.Shops().Line(v.Tribe_) == "workshops 1/1 staffed", "game status: workshops 1/1 staffed");
 		Check(!v.Tribe_.Shops().Command(v.Tribe_, words({ "assign", "Nobody" })).Ok, "nobody called so is refused");
-		Check(v.Tribe_.Shops().Command(v.Tribe_, words({ "order", "add", "flint_axe", "count", "2" })).Ok, "and the bench is asked for two flint axes");
+		Check(v.Tribe_.Shops().Command(v.Tribe_, words({ "order", "add", "flint_axe", "count", "4" })).Ok, "and the bench is asked for four flint axes");
 		bool cleoHeld = false, otherHeld = false, looseAgain = false;
 		for (int i = 0; i < static_cast<int>(400.0f / dt) && makes("flint_axe") < 1; ++i)
 		{
@@ -393,20 +393,34 @@ int GBTest_workshops(int, char**)
 		Check(!looseAgain, "and a loose make of them left from before is let go");
 		std::fprintf(stderr, "  %s\n", v.Tribe_.Shops().Status(v.Tribe_, bench).c_str());
 
-		// a critical hunger cuts it
+		// a critical hunger cuts it: she holds the bench's make, is made very hungry, lets go of it (when she next decides: at the end of the
+		// stretch of work she is on, Rules::Slice, and the walk) and does not take it again; fed, she takes it again (the order still asks)
+		auto atBench = [&]() { const Job* j = v.Tribe_.Board().ClaimOf("Cleo"); return j && j->Id.find("@" + bench) != std::string::npos; };
+		bool holding = false;
+		for (int i = 0; i < static_cast<int>(120.0f / dt) && !holding; ++i) { v.Step(); holding = atBench(); }
+		Check(holding, "Cleo holds the bench's make");
 		const float weak = v.Tribe_.Config.Work.Jobs.CriticalHunger * 0.25f;
-		bool cut = false;   // (she lets go when she next decides: at the end of the stretch of work she is on, Rules::Slice)
-		for (int i = 0; i < static_cast<int>(40.0f / dt); ++i)
+		int letGo = -1;
+		bool again = false;
+		for (int i = 0; i < static_cast<int>(60.0f / dt); ++i)
 		{
 			v.Gameplay.Find("Cleo")->Attributes().SetBase(NeedName::Hunger, weak);
 			v.Step();
-			const Job* j = v.Tribe_.Board().ClaimOf("Cleo");
-			const bool atBench = j && j->Id.find("@" + bench) != std::string::npos;
-			if (!atBench) cut = true;
-			else if (cut) { cut = false; break; }   // (taken again while very hungry)
+			if (letGo < 0 && !atBench()) letGo = i;
+			else if (letGo >= 0 && atBench()) again = true;
 		}
-		Check(cut, "very hungry, she lets go of the bench's work (and does not take it again)");
-		v.Gameplay.Find("Cleo")->Attributes().SetBase(NeedName::Hunger, 90.0f);
+		std::fprintf(stderr, "  very hungry: lets go after %.1f s\n", static_cast<double>(static_cast<float>(letGo) * dt));
+		Check(letGo >= 0 && static_cast<float>(letGo) * dt <= v.Tribe_.Shops().Config.Slice + 10.0f, "very hungry, she lets go of the bench's work within a stretch of it");
+		Check(!again, "and does not take it again while very hungry");
+		Check(!v.Tribe_.Shops().Of(bench)->Orders.empty(), "(the order still asks for axes)");
+		bool back = false;
+		for (int i = 0; i < static_cast<int>(120.0f / dt) && !back; ++i)
+		{
+			v.Gameplay.Find("Cleo")->Attributes().SetBase(NeedName::Hunger, 90.0f);
+			v.Step();
+			back = atBench();
+		}
+		Check(back, "fed, she takes it again");
 
 		// others may help; unassign
 		Check(v.Tribe_.Shops().Command(v.Tribe_, words({ "others", "on" })).Ok && v.Tribe_.Shops().Of(bench)->Others, "others on");
@@ -498,6 +512,39 @@ int GBTest_workshops(int, char**)
 		Check(v.Tribe_.Shops().RemoveOrder(v.Tribe_, bench, 1).Ok && v.Tribe_.Shops().RemoveOrder(v.Tribe_, bench, 1).Ok && !v.Tribe_.Shops().RemoveOrder(v.Tribe_, bench, 1).Ok, "order remove");
 		Workshops old;
 		Check(old.FromJson(R"({ "version": 1, "shops": { "Quern 1": { "workers": [ "Ana" ] } } })") && old.Of("Quern 1") && !old.Of("Quern 1")->Others, "a TL2 save (version 1) still loads");
+	}
+
+	// ---- TL4, lesson 22 at the clan's cap: forever makes flint blades (3 a batch) until one more batch would pass StoreCap, then stops with
+	// "no room" and posts nothing more (no loop of plan and refusal)
+	{
+		Village v;
+		v.Builds.Defs["lean_to_bench"] = DefaultBuildings().at("lean_to_bench");
+		std::string bench;
+		Check(v.Tribe_.RaiseBuilding("lean_to_bench", v.Camp + glm::vec2(8.0f, 2.0f), 0.0f, &bench).empty(), "a lean-to bench");
+		v.Tribe_.Store().Add(v.Items, "berry", 60);
+		v.Tribe_.Store().Add(v.Items, "flint", 30);
+		const int cap = v.Tribe_.StoreCap("flint_blade");
+		Check(v.Tribe_.Store().Add(v.Items, "flint_blade", cap - 7) == cap - 7, "the store holds 7 blades under the clan's cap");
+		std::string why;
+		Check(v.Tribe_.Shops().Assign(v.Tribe_, bench, "Cleo", &why) && v.Tribe_.Shops().AddOrder(v.Tribe_, bench, "flint_blade", "forever", 0).Ok, "Cleo makes flint blades forever");
+		int most = 0;
+		for (int i = 0; i < static_cast<int>(400.0f / dt); ++i)
+		{
+			v.Step();
+			most = std::max(most, v.Tribe_.Store().Count("flint_blade"));
+		}
+		int made = 0, refused = 0;
+		for (const std::string& l : v.Tribe_.Log())
+		{
+			if (l.find("makes 3 flint_blade at " + bench) != std::string::npos) ++made;
+			if (l.find("does not make flint_blade") != std::string::npos || l.find("cannot make flint_blade") != std::string::npos) ++refused;
+		}
+		const int now = v.Tribe_.Store().Count("flint_blade");
+		const std::vector<Workshops::OrderState> states = v.Tribe_.Shops().Orders(v.Tribe_, bench);
+		std::fprintf(stderr, "  forever: %d batches, most %d of cap %d, now %d; %s\n", made, most, cap, now, states.empty() ? "-" : states[0].Why.c_str());
+		Check(made >= 2 && most <= cap, "forever makes batches and never past the cap");
+		Check(now + 3 <= cap || (states.size() == 1 && states[0].Why == "no room for flint_blade"), "at the cap it stops: no room for flint_blade");
+		Check(refused == 0 && (now + 3 <= cap || !v.Tribe_.Board().Find("make flint_blade@" + bench)), "no refusal and nothing posted past it (lesson 22)");
 	}
 
 	if (failures == 0) std::printf("workshops: all checks passed\n");
