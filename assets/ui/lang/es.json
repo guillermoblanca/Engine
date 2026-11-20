@@ -2132,6 +2132,18 @@
    "to": "{1} se acuesta a dormir"
   },
   {
+   "re": "^(\\S+) \\([^)]*\\) eats at home$",
+   "to": "{1} come en casa"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) leaves (\\d+) (\\S+) in the pantry of (.+)$",
+   "to": "{1} deja {2} de {item:3} en la despensa de {building:4}"
+  },
+  {
+   "re": "^the clan takes back to the store the pantry of the (\\S+) family \\((\\d+) food\\): its house has no kitchen to eat in$",
+   "to": "el clan devuelve al almacén la despensa de la familia de {1} ({2} de comida): su casa no tiene cocina donde comer"
+  },
+  {
    "re": "^(\\S+) \\([^)]*\\) eats again$",
    "to": "{1} vuelve a comer"
   },
@@ -4161,6 +4173,8 @@
   "The yard has more places than modules the house takes": "El recinto tiene más sitios que módulos admite la casa",
   "Take apart": "Desmontar",
   "The clan brings its materials and builds it in the slot shown on the ground": "El clan trae sus materiales y lo levanta en la plaza marcada en el suelo",
+  "the family eats at home": "la familia come en casa",
+  "{0}: {1} of {2} without a home": "{0}: {1} de {2} sin casa (duermen en el campamento)",
   "{0}: {1} stopped: {2}": "{0}: {1} parado: {2}",
   "Stopped: {0}": "Parado: {0}",
   "the clan does not know how to till": "el clan no sabe labrar",

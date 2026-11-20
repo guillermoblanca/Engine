@@ -60,7 +60,7 @@ namespace GB::Editor
 
 		// T219 (U3): the winter's outlook is GB's (GB/Game/WinterOutlook.h, the one definition the list, the sheet, the alerts and GBSim read): the
 		// days until the spring against the days of food the clan has in hand today. Short 0 = covered.
-		bool IsConditionKind(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct"; }   // (T220: the alerts that are a state, not an event)
+		bool IsConditionKind(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field" || kind == "homeless"; }   // (T220: the alerts that are a state, not an event)
 		using WinterGuess = WinterOutlook;
 		WinterGuess GuessWinter(const Tribe& t) { return ForecastWinter(t); }
 		// covered: good; short in the winter or 3 days before it: bad; short with the winter the next season: warn; short with the winter further off
@@ -1537,6 +1537,7 @@ namespace GB::Editor
 			return a.Value > 1.0f ? L.Text("Inventor ({0}): {1} ({2} discoveries)", clan, Lang::Cap(L.Line(a.What)), static_cast<int>(a.Value)) : L.Text("Inventor ({0}): {1}", clan, Lang::Cap(L.Line(a.What)));
 		if (a.Kind == "split") return L.Text("{0} splits: {1} is founded", clan, other);
 		if (a.Kind == "field") return L.Text("{0}: {1} stopped: {2}", clan, ZoneLabel(a.Stall.Zone), FieldStallText(a.Stall));   // T369
+		if (a.Kind == "homeless") return L.Text("{0}: {1} of {2} without a home", clan, static_cast<int>(a.Value), static_cast<int>(a.Value2));   // T372
 		return a.Text;
 	}
 
