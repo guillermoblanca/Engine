@@ -27,6 +27,18 @@ namespace GB
 	//     someone else at the camp knows and it can learn.
 	// Without technologies (SetTechs(nullptr), the default) everything is known and nothing is gated: the code that does not care keeps working.
 
+	// T380 (documentation/01_diseno/HOGARES_Y_SABER.md B8): where the understanding of a technology came from.
+	enum class LearnFrom { Trying, Using, Watching, Lessons, Other };
+	// What moved one technology on for one agent, by origin (the share of understanding each gave, 0..1): the tries made and what they gave, using
+	// its material (UseLearning), watching someone use it, the camp's lessons, and the rest (an envoy, a talk). Read by `game research why`
+	// (ResearchSeats::Why); it goes when the technology is learnt.
+	struct ResearchLedger
+	{
+		int Tries = 0;
+		float Trying = 0.0f, Using = 0.0f, Watching = 0.0f, Lessons = 0.0f, Other = 0.0f;
+		bool operator==(const ResearchLedger&) const = default;
+	};
+
 	struct AgentKnowledge
 	{
 		std::set<std::string> Known;                  // technology ids
@@ -34,6 +46,7 @@ namespace GB
 		std::map<std::string, int> Tries;             // experiments made with each technology it has not found yet
 		double NextTry = 0.0;                         // it does not experiment again before this time (the tribe's clock)
 		std::vector<std::string> Other;               // names a save gave it that are not technologies ("place.camp"): kept as they came
+		std::map<std::string, ResearchLedger> Ledger; // T380: what moved each technology it is learning on (saved with "knowledge-clan")
 		bool operator==(const AgentKnowledge&) const = default;
 	};
 
@@ -100,7 +113,8 @@ namespace GB
 		// H13: an agent from another clan joins with what it knew there (and the technologies of the start). It replaces what this clan had of the name.
 		void Admit(const std::string& name, const AgentKnowledge& knows);
 		// H13: someone of another clan shows `learner` a technology (a meeting of envoys): it gains `amount` of understanding when it can learn it.
-		std::vector<KnowledgeEvent> Instruct(const std::string& learner, const std::string& tech, float amount, const std::string& how);
+		// T380: `from` says what it counts as in the agent's ledger (UseLearning: Using; an envoy, a talk: Other).
+		std::vector<KnowledgeEvent> Instruct(const std::string& learner, const std::string& tech, float amount, const std::string& how, LearnFrom from = LearnFrom::Other);
 		const AgentKnowledge* Of(const std::string& name) const;
 		const std::map<std::string, AgentKnowledge>& Agents() const { return m_Agents; }
 		// What the clan knows: what its members told it at the camp, and the technologies of the start.
@@ -168,7 +182,7 @@ namespace GB
 	private:
 		double Roll(const std::string& name, const std::string& tech, int salt, int n) const;   // deterministic 0..1
 		void Learn(const std::string& name, AgentKnowledge& k, const std::string& tech);
-		void Understand(const std::string& name, AgentKnowledge& k, const std::string& tech, float amount, const std::string& how, std::vector<KnowledgeEvent>& out);
+		void Understand(const std::string& name, AgentKnowledge& k, const std::string& tech, float amount, const std::string& how, LearnFrom from, std::vector<KnowledgeEvent>& out);
 
 		const TechTree* m_Techs = nullptr;
 		std::function<bool(const std::string&)> m_Physical;   // T181 (not saved: the tribe sets it again)

@@ -9,6 +9,7 @@
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "UserSettings.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Input/InputSource.h"
@@ -818,6 +819,8 @@ namespace GB::Editor
 		if (sub == "workshop" || sub == "workshops") { const Clan* wc = m_Clans.Find(HandClan()); if (!wc || !wc->Folk) return { false, "no clan of yours" }; std::string n; for (size_t i = 1; i < a.size(); ++i) n += (n.empty() ? "" : " ") + a[i]; n = Spaced(n); Workshops::Site ws; if (n.empty()) return { true, wc->Folk->Shops().Report(*wc->Folk) }; return { Workshops::Find(*wc->Folk, n, ws), wc->Folk->Shops().Status(*wc->Folk, n) }; }   // TL2: `game workshop[s] [<building>]`, read only (GB/Game/Workshops.h)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)
 		if (sub == "priority" || sub == "stock") return (sub == "priority" ? PriorityCommand(std::vector<std::string>(a.begin() + 1, a.end())) : StockCommand(std::vector<std::string>(a.begin() + 1, a.end())));   // T306/T307 (Gameplay/EditorColonyWork.cpp)
+		// T380: `game research why <tech>`: what moved it on, by origin, and who is on it now and where (GB/Game/ResearchSeats.h), read only
+		if (sub == "research" && a.size() == 3 && a[1] == "why") { const Clan* yc = m_Clans.Find(HandClan()); if (!yc || !yc->Folk) return { false, "no clan of yours" }; return { true, ResearchSeats::Why(*yc->Folk, a[2]) }; }
 		// T324: the research queue of the player's clan (Gameplay/EditorColonyWork.cpp); `game research <tech>|none` below is still the clan's aim
 		if (sub == "research" && (a.size() == 1 || a[1] == "add" || a[1] == "remove" || a[1] == "clear" || a[1] == "top" || a[1] == "move")) return ResearchCommand(std::vector<std::string>(a.begin() + 1, a.end()));
 		if (sub == "site")

@@ -691,6 +691,19 @@
             { "name": "Cord", "shape": "cylinder", "pos": [-0.5, 0.8, -0.1], "size": [0.12, 0.05, 0.12], "material": "rope", "sides": 10 } ] }
         ]
       },
+      "lore_stone": {
+        "footprint": [2.0, 1.7], "note": "T380: the elders' stone, where the clan works out what it does not know: an upright slab with ochre marks, a low stone table on two stones and two log seats",
+        "phases": [
+          { "name": "slab", "parts": [
+            { "name": "Standing Stone", "shape": "blob", "pos": [0, 0.55, -0.55], "size": [0.34, 0.6, 0.13], "material": "stone_dark", "detail": 1, "rough": 0.2 },
+            { "name": "Marks", "shape": "box", "pos": [0, 0.62, -0.425], "size": [0.3, 0.035, 0.012], "material": "terracotta", "count": 3, "layout": "stack", "columns": 1, "spacing": 0.13 },
+            { "name": "Support", "shape": "blob", "pos": [0, 0.11, 0.1], "size": [0.13, 0.12, 0.13], "material": "stone", "count": 2, "layout": "row", "spacing": 0.7, "detail": 1, "rough": 0.3 },
+            { "name": "Table", "shape": "blob", "pos": [0, 0.26, 0.1], "size": [0.5, 0.05, 0.3], "material": "stone", "detail": 1, "rough": 0.12 },
+            { "name": "Flakes", "shape": "box", "pos": [0.15, 0.32, 0.1], "size": [0.05, 0.01, 0.04], "material": "flint", "count": 4, "layout": "scatter", "radius": 0.15, "jitter": 1.0 } ] },
+          { "name": "seats", "parts": [
+            { "name": "Seat", "shape": "cylinder", "pos": [0, 0.14, -0.45], "rot": [90, 0, 0], "size": [0.28, 0.9, 0.26], "material": "bark", "sides": 10, "count": 2, "layout": "row", "spacing": 1.7 } ] }
+        ]
+      },
       "drying_rack": {
         "footprint": [2.2, 1.0], "note": "two forked posts, crossbars and strips of berries and meat hung to dry",
         "phases": [

@@ -1,6 +1,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Game/FoodCeiling.h"
 #include "GB/Game/HomeMeals.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/TribePriorities.h"
 #include "GB/Game/TechTiers.h"
@@ -1805,7 +1806,8 @@ namespace GB
 				UtilityOption o;
 				o.Kind = "experiment";
 				o.Target = tech;
-				o.Where = CampSpot(m);
+				const ResearchSeats::Seat seat = ResearchSeats::Free(*this, m);   // T380: a free seat of a research station, else the camp
+				o.Where = seat.Found() ? seat.Where : CampSpot(m);
 				const float reach = Falloff(glm::distance(pos, o.Where), 60.0f);
 				// curiosity, or need: the technology would let it make the tool of its trade, which it lacks (then it is worth as much as making it)
 				const TechDef* def = m_Knowledge.Techs()->Find(tech);
@@ -1980,11 +1982,14 @@ namespace GB
 		{
 			const TechDef* tech = m_Knowledge.Techs() ? m_Knowledge.Techs()->Find(o.Target) : nullptr;
 			if (!tech) return false;
-			Wait(go, sizeof go, o.Where, ("wait " + std::to_string(std::max(1, static_cast<int>(std::lround(tech->Discovery.Seconds))))).c_str());
+			const ResearchSeats::Seat seat = ResearchSeats::Free(*this, m);   // T380 (the option's: the same state); at the camp a try may last longer
+			const float seconds = ResearchSeats::Seconds(*this, seat, tech->Discovery.Seconds);
+			Wait(go, sizeof go, seat.Found() ? seat.Where : o.Where, ("wait " + std::to_string(std::max(1, static_cast<int>(std::lround(seconds))))).c_str());
 			if (!Order(m, go)) return false;
 			m.Job = "experiment";
 			m.Detail = o.Target;
-			Say(m, "sits down at the camp to work out " + m_Knowledge.Name(o.Target));
+			ResearchSeats::Sit(*this, m, seat);
+			Say(m, "sits down at " + (seat.Found() ? seat.Building : std::string("the camp")) + " to work out " + m_Knowledge.Name(o.Target));
 			return true;
 		}
 		if (o.Kind == "explore")
@@ -2217,6 +2222,7 @@ namespace GB
 		}
 		else if (job == "experiment")
 		{
+			ResearchSeats::Stand(*this, m);   // T380
 			if (!HasFailed(m))
 			{
 				Tell(m_Knowledge.Experiment(m.Name, m_Time, m_Store, bag, *m_Recipes, UseLearning::Pace(*this, m)));   // T181: curiosity speeds it

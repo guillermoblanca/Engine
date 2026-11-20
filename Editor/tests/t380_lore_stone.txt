@@ -1,0 +1,27 @@
+# T380 (HOGARES_Y_SABER B8), headless (Editor --shell --hidden --step=60 --script=<this>). Basketry queued; Ana researches first (knowledge 1);
+# the branch and reed of its experiment are in the store. With no lore stone she sits down at the camp, where a try of basketry (15 s) lasts
+# 30 s (knowledge.researchStation "without" 0.5: measured 115.9 -> 145.9 s). Once a lore stone stands she sits down at it to work out basketry
+# (177.2 s; the try ends at 200.7 s, the walk and 15 s). `game research why` says what moved it on, by origin, and who is on it now and where.
+shell new custom temperate 5 2 3
+wait 30
+economy give branch 20
+economy give reed 60
+game priority Ana knowledge 1
+game priority Ana food 3
+game priority Ana fiber -
+game priority Biel fiber -
+game priority Cleo fiber -
+game research add basketry
+qa expect "game research why basketry" "^basketry 0%: tries 0, use 0, watching 0, lessons 0; nobody on it now$"
+advance 9000
+qa expect "tribe log 400" "Ana \(forager\) sits down at the camp to work out Basketry"
+qa expect "settlement raise lore_stone" "^Lore stone 1 stands"
+advance 2400
+qa expect "tribe log 400" "Ana \(forager\) sits down at Lore stone 1 to work out Basketry"
+qa expect "game research why basketry" "^basketry 23%: tries 1 \(\+23%\), use 0, watching 0, lessons 0; Ana at Lore stone 1$"
+advance 1200
+qa expect "game research why basketry" "^basketry 58%: tries 2 \(\+58%\), use 0, watching 0, lessons 0; nobody on it now$"
+qa expect "game research why weaving" "^weaving 0%: tries 0, use 0, watching 0, lessons 0; nobody on it now$"
+qa expect "game research why nothing" "^no technology 'nothing'$"
+echo lore stone: a try goes to its seat, at the camp half, research why
+quit

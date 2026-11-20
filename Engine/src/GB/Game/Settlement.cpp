@@ -513,6 +513,7 @@ namespace GB
 			}
 			return true;
 		};
+		if (const TechTree* tree = m_Knowledge.Techs()) facts.ResearchStation = tree->Rules.ResearchStation.Station;   // T380 (GB/Game/ResearchSeats.h)
 		facts.StationThere = [this](const std::string& station) { return StationAvailable(station); };
 		facts.StationIsImprovised = [this](const std::string& station)
 		{

@@ -39,6 +39,14 @@
       "station": "workbench",
       "color": [ 0.55, 0.4, 0.22 ]
     },
+    "lore_stone": {
+      "name": "Lore stone",
+      "footprint": [ 2.4, 2.0 ],
+      "phases": [ { "name": "slab", "work": 6.0, "needs": { "stone": 3 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
+                  { "name": "seats", "work": 4.0, "needs": { "branch": 2 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" } ],
+      "station": "research",
+      "color": [ 0.5, 0.47, 0.42 ]
+    },
     "drying_rack": {
       "name": "Drying rack",
       "zone": "food",

@@ -70,6 +70,17 @@ namespace GB
 		bool operator==(const TechDef&) const = default;
 	};
 
+	// T380 (documentation/01_diseno/HOGARES_Y_SABER.md B8): where a clan works out what it does not know ("knowledge": { "researchStation":
+	// { "station", "without", "seats" } }; GB/Game/ResearchSeats.h). A try goes to a free seat of a standing building with this station (BuildingDef::
+	// Station), `seats` to each; with none, at the camp, a try lasts 1 / `without` times as long. No station named (the default): as before.
+	struct ResearchStationRule
+	{
+		std::string Station;
+		float Without = 1.0f;   // 0 < without <= 1
+		int Seats = 1;          // 1 or more
+		bool operator==(const ResearchStationRule&) const = default;
+	};
+
 	// T181: learning by using a material, and curiosity ("knowledge": { "use": { ... } }; GB/Game/UseLearning.h). There are no eras.
 	struct UseRules
 	{
@@ -148,6 +159,7 @@ namespace GB
 		float LeapYears = 0.0f;
 		// T323: the steps of the tree in order (1, 2, ...). Empty: no step holds anything back (kNoTierGate), as before.
 		std::vector<TierStep> Tiers;
+		ResearchStationRule ResearchStation;   // T380
 		bool operator==(const KnowledgeRules&) const = default;
 	};
 
@@ -196,7 +208,8 @@ namespace GB
 	//                    "intellectGene", "defaultComplexity", "graspFloor", "graspSlope",
 	//                    "use": { "materials": { "<item>": { "<tech>": rate } }, "effect", "pull", "enough", "near", "damp",
 	//                             "basics": { "food", "fire", "beds" }, "paceMin", "paceMax" },
-	//                    "leapYears", "tiers": [ { "tier", "need", "goals": [ { "type", "building", "count" } ] } ] } }
+	//                    "leapYears", "tiers": [ { "tier", "need", "goals": [ { "type", "building", "count" } ] } ],
+	//                    "researchStation": { "station", "without", "seats" } } }
 	// A technology is added or replaced whole by id; "knowledge" replaces the rules. A file without them changes nothing. Values are checked (chances
 	// 0..1, seconds above 0); names that point elsewhere (a recipe, a required technology) are checked by CheckReachability, since they may come in a
 	// later file. "verbs" are checked here (CheckVerb; a verb twice in one technology is a mistake). On a mistake it returns why and changes nothing.

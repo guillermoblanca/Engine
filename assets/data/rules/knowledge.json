@@ -1,10 +1,11 @@
 {
-  "note": "How clans learn (T347, from era1.json): lessons, observation, the steps of the tree (tiers) and learning by use. The technologies are in techs/.",
+  "note": "How clans learn (T347, from era1.json): lessons, observation, the steps of the tree (tiers) and learning by use; T380: researchStation, where a try goes (a free seat of a standing building with that station, seats each; with none, at the camp, a try lasts 1 / without times as long). The technologies are in techs/.",
   "knowledge": { "lessonSeconds": 20.0, "observeRadius": 12.0, "growth": 0.5,
     "progression": [ "fire_making", "stone_tools", "cordage", "basketry", "tillage", "food_storage", "wattle_and_daub", "cooking", "hide_working", "spear_making" ],
     "prereqBonus": 1.1, "missingPrereqFactor": 0.25,
     "intellectGene": "intellect", "defaultComplexity": 0.3, "graspFloor": 0.25, "graspSlope": 2.0,
     "leapYears": 500,
+    "researchStation": { "station": "research", "without": 0.5, "seats": 2 },
     "tiers": [
       { "tier": 1, "_doc": "T323 (ARBOL_TECNICO 11.4): the camp: the clan is there (it opens at the first plan)", "goals": [ { "type": "population", "count": 1 } ] },
       { "tier": 2, "_doc": "the longhouse, or a camp of 14 buildings (the planner seldom builds a longhouse: GBSim 5 on master, the first on day 19.8)", "need": 1, "goals": [ { "type": "building", "building": "longhouse" }, { "type": "buildings", "count": 14 } ] },
