@@ -247,6 +247,7 @@ namespace GB::Editor
 		if (a[0] == "off") return off();
 		if (a[0] == "tree" && a.size() >= 2) { m_Observer.Tree = m_Observer.On = true; m_Observer.TreePick = a[1]; return { true, "tree of knowledge open on " + a[1] }; }   // T242: open on a technology
 		if (a[0] == "tree") { m_Observer.Tree = !m_Observer.Tree; m_Observer.On = true; return { true, m_Observer.Tree ? "tree of knowledge open" : "tree of knowledge closed" }; }
+		if (a[0] == "tip") { m_Observer.HeldTip = a.size() > 1 && a[1] != "off" ? a[1] : std::string(); return { true, m_Observer.HeldTip.empty() ? "no tooltip held" : "tooltip of " + m_Observer.HeldTip + " held" }; }   // (the captures)
 		if (a[0] == "fold") { m_Observer.Folded = !m_Observer.Folded; m_Observer.On = true; return { true, m_Observer.Folded ? "book folded" : "book open" }; }
 		if (a[0] == "status")   // (the first line as it was; the clock under it and, on the god's screen, what its panels cover of the world)
 		{
@@ -2840,7 +2841,9 @@ namespace GB::Editor
 					{ "build", "Build", "build", building, building ? "director hand off" : "director hand build",
 						L.Text("Choose a building and where it goes: the {0} raise it with their own material", name) },
 					{ "research", "Knowledge", "experiment", m_Colony.Tab == "research", m_Colony.Tab == "research" ? "colony tab off" : "colony tab research",
-						L.Text("What the clan studies, in order: the research queue") + "\n" + (studying.empty() ? L.Text("The study queue is empty: the {0} find things out by themselves", name)
+						L.Text("What the clan studies, in order: the research queue") + "\n" + (studying.empty() ? (clan->Folk->Research().Player()   // T383: the player's clan learns only what it queues (T373)
+							? L.Text("The study queue is empty: nobody researches. Add what to study in the tree of knowledge")
+							: L.Text("The study queue is empty: the {0} find things out by themselves", name))
 							: L.Text("The {0} study {1}", name, Lang::Cap(L.Name("tech", studying, def ? def->Name : studying)))) },
 					{ "work", "Work", "", m_Colony.Tab == "work", m_Colony.Tab == "work" ? "colony tab off" : "colony tab work", L.Text("Who does what first: the priorities of each person") },
 					{ "stock", "Stock", "deposit", m_Colony.Tab == "stock", m_Colony.Tab == "stock" ? "colony tab off" : "colony tab stock",
@@ -2864,7 +2867,12 @@ namespace GB::Editor
 					const bool hovered = ImGui::IsItemHovered();
 					ImGui::PopID();
 					if (pressed) run(bt.Command);
-					tip(bt.Tip);
+					if (m_Observer.HeldTip == bt.Id)   // `observer tip <id>`: as a hover, above the button (the captures have no mouse)
+					{
+						ImGui::SetNextWindowPos(ImVec2(at.x, at.y - 6.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+						ImGui::SetTooltip("%s", bt.Tip.c_str());
+					}
+					else tip(bt.Tip);
 					dl->AddRectFilled(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::HideActive : hovered ? T::HideHover : T::HideRaised, T::Radius);
 					dl->AddRect(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::Ochre : T::HideLine, T::Radius, 0, bt.On ? 2.0f : 1.0f);
 					const float ix = at.x + (bw - is) * 0.5f, iy = at.y + 5.0f;

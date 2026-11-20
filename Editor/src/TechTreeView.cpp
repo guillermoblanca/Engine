@@ -142,7 +142,7 @@ namespace GB::Editor
 		return TechStatus(t, in);
 	}
 
-	std::string EditorApp::TechStateText(const TechStatus& s, const std::string& tech) const
+	std::string EditorApp::TechStateText(const TechStatus& s, const std::string& tech, bool queueOnly) const
 	{
 		const Lang& L = m_Lang;
 		const TechStatus::Entry& e = s.Of(tech);
@@ -152,7 +152,8 @@ namespace GB::Editor
 		case TechState::Known: return L.Text("known");
 		case TechState::Studying: return L.Text("being studied, {0} %", L.Num(e.Progress * 100.0f, 0));
 		case TechState::Queued: return e.Why == TechWhy::None ? L.Text("number {0} in the queue", e.Queue) : L.Text("number {0} in the queue: {1}", e.Queue, TechWhyText(s, tech));
-		case TechState::OwnPace: return L.Text("~{0} % on their own", L.Num(e.Progress * 100.0f, 0));
+		// T383: the player's clan of the colony learns only what is queued (ResearchQueue::Player, T373): what was begun waits there
+		case TechState::OwnPace: return queueOnly ? L.Text("~{0} % begun, waiting outside the queue", L.Num(e.Progress * 100.0f, 0)) : L.Text("~{0} % on their own", L.Num(e.Progress * 100.0f, 0));
 		case TechState::Studiable: return L.Text("can be studied now");
 		case TechState::Blocked: return TechWhyText(s, tech);
 		case TechState::OtherClan: return L.Text("the {0} know it", L.Name("clan", e.From, e.From));
@@ -661,7 +662,7 @@ namespace GB::Editor
 						dl->AddText(ImVec2((a.x + b.x - q.x) * 0.5f, (a.y + b.y - q.y) * 0.5f), named(id) ? frame == T::Warn ? T::Warn : T::Bone : T::BoneDim, mark.c_str());
 					}
 					if (hovered || id == pick) dl->AddRect(ImVec2(a.x - 2.0f, a.y - 2.0f), ImVec2(b.x + 2.0f, b.y + 2.0f), id == pick ? T::Bone : T::OchreHover, 4.0f, 0, 1.5f);
-					if (hovered) ImGui::SetTooltip("%s", ((named(id) ? techName(id) + (reveal ? ": " + TechStateText(status, id) : std::string()) : L.Text("Something the clan does not know yet")) + "\n" + L.Text("needs tier {0}", e.Tier)).c_str());
+					if (hovered) ImGui::SetTooltip("%s", ((named(id) ? techName(id) + (reveal ? ": " + TechStateText(status, id, t.Research().Player()) : std::string()) : L.Text("Something the clan does not know yet")) + "\n" + L.Text("needs tier {0}", e.Tier)).c_str());
 					continue;
 				}
 				// the body and the frame: the shape says the state (thick, dashed, blue...), the colour backs it
@@ -731,7 +732,7 @@ namespace GB::Editor
 				bool cut = false;
 				const std::vector<std::string> nl = Wrap(techName(id), textW, nameLines, &cut);
 				// (in the queue: only its place on the card; what it waits for is in the tooltip and the strip)
-				const std::string word = TechStateText(status, id);
+				const std::string word = TechStateText(status, id, t.Research().Player());
 				std::string shortWord = e.State == TechState::Queued ? L.Text("number {0} in the queue", e.Queue) : e.State == TechState::Studiable ? L.Text("can be studied") : word;
 				if (e.State == TechState::Blocked && e.Why == TechWhy::Material && fits < 4)   // (a low card: "lacks flint"; "at hand" is in the tooltip)
 				{
@@ -806,7 +807,7 @@ namespace GB::Editor
 				{
 					std::string tip = reveal ? L.Text("{0} technologies of the next age", static_cast<int>(eraNamed.size())) : L.Text("{0} technologies of the next age: they show once the village gets there", eraHidden);
 					if (const std::string goals = TierGoalsText(t, eraTier, true); !goals.empty()) tip += "\n" + L.Text("Tier {0} opens with {1}", eraTier, goals);
-					for (const std::string& id : eraNamed) tip += "\n" + techName(id) + ": " + TechStateText(status, id);
+					for (const std::string& id : eraNamed) tip += "\n" + techName(id) + ": " + TechStateText(status, id, t.Research().Player());
 					ImGui::SetTooltip("%s", tip.c_str());
 				}
 			}
@@ -1029,7 +1030,7 @@ namespace GB::Editor
 			if (d->Tier >= 0) chip(L.Text("Tier {0}", d->Tier));
 			int knowers = 0;
 			for (const TribeMember& m : t.Members()) if (!m.Dead && t.Knowledge().Knows(m.Name, pick)) ++knowers;
-			std::string state = Lang::Cap(TechStateText(status, pick));
+			std::string state = Lang::Cap(TechStateText(status, pick, t.Research().Player()));
 			if (!have) state += "  \xC2\xB7  " + (knowers > 0 ? L.Text("{0} of the clan know it", knowers) : L.Text("nobody of the clan knows it"));
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW - 54.0f);
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(e.State == TechState::Blocked ? T::Warn : e.State == TechState::OtherClan ? T::News : T::BoneDim), "%s", state.c_str());
@@ -1191,6 +1192,13 @@ namespace GB::Editor
 				ImGui::TextDisabled("%s", (L.Text("And after it:") + " " + after).c_str());
 				ImGui::PopTextWrapPos();
 			}
+		}
+		// ---- T381 (D90 B8): what it improves, from its `modifiers` (the "Gives" of a building): no block without them
+		if (const std::vector<GiveLine> improves = TechImproves(*d); !improves.empty())
+		{
+			section(L.Text("Improves"));
+			DrawGiveLines(improves, T::Bone, ImGui::GetContentRegionAvail().x,
+				L.Text("Once the clan knows it, these numbers of its life are multiplied (several technologies with the same one multiply each other)"));
 		}
 		ImGui::Separator();
 

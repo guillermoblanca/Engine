@@ -217,6 +217,9 @@ namespace GB::Editor
 		m_Observer.Tab = m_Colony.Tab.empty() ? std::string("selection") : m_Colony.Tab;   // (`observer status`'s "sheet")
 		const float top = m_Observer.BarBottom + T::Gap;
 		DrawColonyFlash(ox, oy, w, h);   // T371: the ring of `colony focus` (ColonyHomes.cpp)
+		// P3-U2: the route of `colony route` (ColonyHomes.cpp), only while its person's sheet is open: another selection puts it off
+		if (!m_Colony.Route.empty() && m_Colony.Route != m_FreeSelected) m_Colony.Route.clear();
+		DrawColonyRoute(ox, oy, w, h);
 		// T371: the last post seen of each person of the clan (the sheet's "Post" when it is doing something else now; this session only)
 		if (ColonyTribe() == &t && ImGui::GetFrameCount() % 30 == 0)
 			for (const TribeMember& m : t.Members())
@@ -493,6 +496,26 @@ namespace GB::Editor
 			else
 				place("seepost", "make", L.Text("Post"), "-", T::BoneDim, std::string(), std::string(),
 					L.Text("No fixed post: {0} works wherever the clan needs it (posts come with the workshops)", m.Name));
+			// P3-U2 (D90 B2, N7): [Show route] draws its last legs on the ground (`colony route <person> on|off`)
+			{
+				const bool shown = m_Colony.Route == m.Name;
+				const size_t legs = t.RouteLog().Of(m.Name).size();
+				std::string under = m.Name;
+				for (char& c : under) if (c == ' ') c = '_';
+				ImGui::BeginDisabled(legs == 0 && !shown);
+				{
+					std::optional<T::PrimaryScope> primary;
+					if (shown) primary.emplace();
+					if (ImGui::SmallButton(((shown ? L.Text("Hide route") : L.Text("Show route")) + "###route").c_str()))
+						run("colony route " + under + (shown ? " off" : " on"));
+				}
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("%s", (legs == 0 ? L.Text("{0} has not walked anywhere yet since the game was loaded", m.Name)
+						: L.Text("Where {0} went lately: its last {1} walks on the ground, the oldest paler, the one it is on now in ochre", m.Name, static_cast<int>(legs))).c_str());
+				ImGui::SameLine(0.0f, 8.0f);
+				ImGui::TextDisabled("%s", legs == 0 ? L.Text("no walks yet").c_str() : L.Text("{0} walks", static_cast<int>(legs)).c_str());
+			}
 		}
 		ImGui::Separator();
 		// ---- the needs, two columns: icon, word, bar, number (a glance: no scroll)

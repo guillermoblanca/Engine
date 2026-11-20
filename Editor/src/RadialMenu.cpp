@@ -683,6 +683,7 @@ namespace GB::Editor
 		if (sub == "zone") return ZoneCommand(a);   // T281 (ColonyZones.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
+		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)
 		if (sub == "select")
 		{
 			if (a.size() == 1) return { true, selection() };
@@ -785,7 +786,7 @@ namespace GB::Editor
 			if (!m_Colony.Open) return { false, "nothing to do there" };
 			return { true, list() };
 		}
-		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | focus <building|person> | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
+		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | focus <building|person> | route [<person> [on|off] | off] | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
 	}
 	// ------------------------------------------------------------------ T333 (UI): the Transplant tool
 	// The radial's bubble over a node (or the button of its sheet) runs `colony transplant <node>`: from then a left click on the ground runs

@@ -576,6 +576,8 @@ namespace GB
 		if (tech.empty() || tech == "none")
 		{
 			SetAim("", "");
+			// T383: the player's clan of the colony learns only what is queued (ResearchQueue::Player, T373): it chooses nothing by itself
+			if (m_Research.Player()) return { true, "the aim is cleared: the clan studies only what is in its queue" };
 			return { true, "the clan chooses what to seek again" };
 		}
 		const TechTree* tree = m_Knowledge.Techs();

@@ -221,6 +221,13 @@ namespace GB::Editor
 		struct Post { std::string Building, Station; };                      // where a person works: a building of the clan, else a station of the camp
 		Post PostOf(const Tribe& t, const TribeMember& m) const;
 		void DrawColonyFlash(float ox, float oy, float w, float h);           // the ring of `colony focus` round a building, a few seconds
+		// P3-U2 (D90 B2; ColonyHomes.cpp): `colony route <person> on|off` and the last legs of that person drawn on the ground (Routes, T372)
+		CommandResult RouteCommand(const std::vector<std::string>& a);
+		void DrawColonyRoute(float ox, float oy, float w, float h);
+		std::string RoutePlace(const std::string& place) const;              // a leg's place in the player's words ("the camp", a building, a node)
+		// T381: the lines of a "Gives" or "Improves" block, flowing in rows inside `width` (DrawGives draws a building's with it)
+		bool DrawGiveLines(const std::vector<GiveLine>& lines, unsigned int ink, float width, const std::string& tip);
+		std::vector<GiveLine> TechImproves(const TechDef& def) const;          // T381: what a technology's `modifiers` change, one line per key
 		CommandResult ResearchCommand(const std::vector<std::string>& a);   // T324: `game research [add|remove|top <tech>|clear]` (Gameplay/EditorColonyWork.cpp)
 		void StepGame(float dt);
 		void GameKeys();
@@ -236,7 +243,7 @@ namespace GB::Editor
 		// T341: the one state of every technology for t (GB/Game/TechStatus.h, with the clans t has dealings with), and it in the player's words:
 		// "being studied, 34 %", "no flint at hand", "after Tillage"... (TechTreeView.cpp; the tree, the Knowledge tab and the sheet read them)
 		TechStatus TechStatusOf(const Tribe& t) const;
-		std::string TechStateText(const TechStatus& s, const std::string& tech) const;
+		std::string TechStateText(const TechStatus& s, const std::string& tech, bool queueOnly = false) const;   // T383: queueOnly, a clan that learns only what is queued
 		std::string TechWhyText(const TechStatus& s, const std::string& tech) const;
 		// T340 (TechTreeView.cpp): the goals that open `tier` in the player's words ("the longhouse or 14 buildings", with `numbers` "... 3/14"),
 		// who studies (each living person and its number for the job "research" in the work table: 0 = never), the strip of the queue under the
@@ -465,6 +472,7 @@ namespace GB::Editor
 			bool On = false;                // `observer on|off`, the Clans button over the viewport, View > Observe the clans
 			std::string Tab = "clan";       // the sheet of the observed clan's book shown ...
 			std::string Ask;                // ... and one a command asked for (selected on the next frame)
+			std::string HeldTip;            // `observer tip <bar button>|off`: its tooltip held open over it, as a hover would (the captures)
 			bool Folded = false;
 			bool Tree = false;              // the tree of knowledge of the observed clan (`observer tree`)
 			std::string TreePick;            // the book shows only its tabs (`observer fold`, the card's button)
