@@ -475,6 +475,12 @@ namespace GB
 		{
 			if (VisionOf(clan)) EndVision(clan, "replaced");
 			t.SetAim("", "");
+			// T383: the player's clan of the colony learns only what is queued (ResearchQueue::Player, T373): it chooses nothing by itself
+			if (t.Research().Player())
+			{
+				Write("research", name, 0.0f, "no project: the clan studies only what is in its queue", clan);
+				return { true, "director research: " + name + " study only what is in their queue" };
+			}
 			Write("research", name, 0.0f, "no project: the clan chooses what to seek", clan);
 			return { true, "director research: " + name + " choose what to seek again" };
 		}

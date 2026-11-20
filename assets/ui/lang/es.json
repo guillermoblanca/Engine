@@ -1836,6 +1836,10 @@
    "to": "El clan vuelve a elegir qué buscar"
   },
   {
+   "re": "^the aim is cleared: the clan studies only what is in its queue$",
+   "to": "Meta quitada: el clan solo estudia lo que hay en su cola"
+  },
+  {
    "re": "^has learnt (.+), as (\\S+) asked$",
    "to": "ha aprendido {techname:1}, como pidió {2}"
   },
@@ -4220,6 +4224,25 @@
   "No fixed post: {0} works wherever the clan needs it (posts come with the workshops)": "Sin puesto fijo: {0} trabaja donde el clan lo necesita (los puestos llegan con los talleres)",
   "Live here": "Viven",
   "{0} of {1} beds": "{0} de {1} camas",
-  "Select {0}; the camera goes to {0}": "Selecciona a {0}; la cámara va hasta {0}"
+  "Select {0}; the camera goes to {0}": "Selecciona a {0}; la cámara va hasta {0}",
+  "Show route": "Mostrar ruta",
+  "Hide route": "Ocultar ruta",
+  "{0} has not walked anywhere yet since the game was loaded": "{0} aún no ha ido a ningún sitio desde que se cargó la partida",
+  "Where {0} went lately: its last {1} walks on the ground, the oldest paler, the one it is on now in ochre": "Adónde ha ido {0} últimamente: sus últimos {1} trayectos sobre el suelo, los más viejos más pálidos y el de ahora en ocre",
+  "no walks yet": "aún sin trayectos",
+  "{0} walks": "{0} trayectos",
+  "the camp": "el campamento",
+  "open ground": "campo abierto",
+  "meat per kill x{0}": "carne por pieza x{0}",
+  "healing x{0}": "curar x{0}",
+  "grief x{0}": "duelo x{0}",
+  "mood x{0}": "ánimo x{0}",
+  "work at night x{0}": "trabajo de noche x{0}",
+  "food goes off x{0}": "se pasa la comida x{0}",
+  "load per trip x{0}": "carga por viaje x{0}",
+  "Improves": "Mejora",
+  "Once the clan knows it, these numbers of its life are multiplied (several technologies with the same one multiply each other)": "Cuando el clan la sabe, estos números de su vida se multiplican (varias técnicas con el mismo se multiplican entre sí)",
+  "~{0} % begun, waiting outside the queue": "~{0} % empezada, espera fuera de la cola",
+  "The study queue is empty: nobody researches. Add what to study in the tree of knowledge": "La cola de estudio está vacía: nadie investiga. Añade qué estudiar en el árbol del saber"
  }
 }

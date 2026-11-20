@@ -1,0 +1,20 @@
+# P3-U2 (HOGARES_Y_SABER D90 B2, N7), headless (Editor --shell --hidden --step=60 --script=<this>). `colony route <person> on|off`: the
+# "Show route" of a person's sheet draws its last legs (Routes, T372) on the ground. It selects the person, says its legs, goes off with
+# another selection and with `off`.
+shell new custom temperate 5 2 3
+wait 30
+qa expect "colony route" "^no route shown$"
+advance 7200
+qa expect "colony route Ana on" "^route of Ana shown: [1-8] legs?, oldest first, to "
+qa expect "colony select" "^selected 1: Ana$"
+qa expect "colony route" "^route of Ana shown$"
+qa expect "colony route Ana off" "^route of Ana hidden$"
+qa expect "colony route" "^no route shown$"
+qa expect "colony route Ana" "^route of Ana shown"
+wait 3
+qa expect "colony select Biel" "^selected 1: Biel$"
+wait 3
+qa expect "colony route" "^no route shown$"
+qa expect "colony route Nobody on" "is nobody living of your clan"
+echo route: a person's last legs on the ground, on and off
+quit
