@@ -98,7 +98,13 @@ namespace GB
 		if (!m_Techs) return false;
 		const TechDef* t = m_Techs->Find(tech);
 		if (!t || Knows(name, tech)) return false;
-		return Physical(tech);   // T181: what it requires only speeds or slows it (Pace)
+		return Physical(tech) && Chosen(tech);   // T181: what it requires only speeds or slows it (Pace); T373: the player's clan, only what it chose
+	}
+
+	void ClanKnowledge::SetGoals(std::vector<std::string> goals)
+	{
+		if (m_Chosen) goals.erase(std::remove_if(goals.begin(), goals.end(), [&](const std::string& t) { return !Chosen(t); }), goals.end());   // T373
+		m_Goals = std::move(goals);
 	}
 
 	bool ClanKnowledge::CanInvent(const std::string& name, const std::string& tech) const

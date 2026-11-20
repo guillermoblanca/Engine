@@ -157,6 +157,50 @@ namespace GB
 		return text;
 	}
 
+	void ResearchQueue::SetPlayer(Tribe& tribe, bool on)
+	{
+		if (m_Player == on) return;
+		m_Player = on;
+		tribe.UpdateGoals();   // (the goals it may pursue change: ClanKnowledge::SetGoals drops what it may not learn)
+	}
+
+	bool ResearchQueue::Allows(const Tribe& tribe, const std::string& tech) const
+	{
+		if (!m_Player) return true;
+		if (std::find(m_Queue.begin(), m_Queue.end(), tech) == m_Queue.end()) return false;
+		const ClanKnowledge& k = tribe.Knowledge();
+		const TechDef* t = k.Techs() ? k.Techs()->Find(tech) : nullptr;
+		return t && std::all_of(t->Requires.begin(), t->Requires.end(), [&](const std::string& r) { return k.Clan().count(r) != 0; });   // ("waits for" first)
+	}
+
+	std::string ResearchQueue::ForNode(const Tribe& tribe, const std::string& kind)
+	{
+		const ClanKnowledge& k = tribe.Knowledge();
+		const TechTree* tree = k.Techs();
+		const auto def = tribe.NodeDefs().find(kind);
+		if (!tree || def == tribe.NodeDefs().end()) return {};
+		const std::string& item = def->second.Item;
+		std::vector<std::string> ways = tree->ForNode(kind);   // what lets the clan gather it
+		if (!item.empty())
+		{
+			if (const auto leads = tree->Rules.Use.Materials.find(item); leads != tree->Rules.Use.Materials.end())
+			{
+				std::vector<std::pair<float, std::string>> by;   // the strongest first, by id among equals
+				for (const auto& [tech, rate] : leads->second) if (rate > 0.0f) by.emplace_back(-rate, tech);
+				std::sort(by.begin(), by.end());
+				for (const auto& entry : by) ways.push_back(entry.second);
+			}
+			if (tribe.m_Recipes)   // then what makes something of it
+				for (const auto& [id, t] : tree->Techs)
+					for (const std::string& rid : t.Recipes)
+						if (const Recipe* r = tribe.m_Recipes->Find(rid); r && r->Inputs.count(item)) { ways.push_back(id); break; }
+		}
+		const std::vector<std::string>& queue = tribe.Research().All();
+		for (const std::string& tech : ways)
+			if (!k.Clan().count(tech) && (Researchable(tribe, tech) || std::find(queue.begin(), queue.end(), tech) != queue.end())) return tech;
+		return {};
+	}
+
 	void ResearchQueue::Lead(Tribe& tribe, std::vector<std::string>& goals)
 	{
 		if (m_Queue.empty()) return;

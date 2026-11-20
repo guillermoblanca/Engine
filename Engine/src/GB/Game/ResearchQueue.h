@@ -5,8 +5,9 @@
 // queue it can research now, in the queue's order: not known by the clan, every technology it requires known by the clan, found by trying
 // (discovery.experiment > 0) and the world letting it (ClanKnowledge::Physical). So whoever works on "knowledge" (WorkPriorities, T306) tries
 // the first of them it can; one the clan cannot research yet waits in its place, and a learnt one leaves the queue at the next plan.
-// Discovery by luck (any experiment, watching, lessons) goes on as before. With an empty queue nothing here runs and nothing is saved
-// ("research"), so the clans of the AI and GBSim are the same as before.
+// Discovery by luck (any experiment, watching, lessons) goes on as before in the clans of the AI. T373: in the player's clan of the colony mode
+// (SetPlayer) nothing is found alone: only the queue's entries are learnt (Allows), and using their materials speeds them. With an empty queue
+// and no player nothing here runs and nothing is saved ("research"), so the clans of the AI and GBSim are the same as before.
 //
 // The tribe owns one (Tribe::Research()) and calls it from one line in Tribe::UpdateGoals (Settlement.cpp). CPU only, deterministic.
 #include <functional>
@@ -52,6 +53,20 @@ namespace GB
 		// What an entry is doing: "researching", "next", "waits for <tech>", "cannot be found by trying", "the world does not let it", "needs tier <n>" (T323), "known".
 		static std::string Status(const Tribe& tribe, const std::string& tech, bool current);
 
+		// ---- T373 (documentation/01_diseno/HOGARES_Y_SABER.md B5, P1): the player's clan learns only what it chose
+		// The host (WorldDirector::Update) says whose queue rules its clan's learning: the player's clan in the colony mode. A change sets the clan's
+		// next steps again (UpdateGoals). Not saved: the host says it again every update, as with WorkPriorities::SetActive.
+		void SetPlayer(Tribe& tribe, bool on);
+		bool Player() const { return m_Player; }
+		// Whether the clan may come to know `tech` now (ClanKnowledge::Chosen, set by UseLearning::Bind): always off the player's clan; in it, an
+		// entry of the queue whose every requirement the clan knows (the next ones of the queue, as Researchable but also by a lesson, a use or
+		// an envoy). So no way of learning opens a technology alone, and using a material only speeds the queue's projects.
+		bool Allows(const Tribe& tribe, const std::string& tech) const;
+		// "Research this" over a node of kind `kind` (the radial): the technology it leads to that the player may research or has queued: the
+		// one that lets the clan gather it, then the ones its material leads to (Use.Materials, the strongest first), then those whose recipes
+		// take it. "" = none (nothing shown: the unknown stays hidden).
+		static std::string ForNode(const Tribe& tribe, const std::string& kind);
+
 		// ---- the tribe's hook
 		// Tribe::UpdateGoals: drops the entries the clan knows (and ids the tree has not) and puts the researchable ones first, in order.
 		void Lead(Tribe& tribe, std::vector<std::string>& goals);
@@ -66,5 +81,6 @@ namespace GB
 	private:
 		static std::string Name(const Tribe& tribe, const std::string& tech);
 		std::vector<std::string> m_Queue;   // technology ids, the first first
+		bool m_Player = false;              // T373: the player's clan in the colony mode (SetPlayer)
 	};
 }

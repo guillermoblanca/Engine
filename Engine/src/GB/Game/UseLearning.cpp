@@ -97,6 +97,7 @@ namespace GB
 		Forget();
 		t.m_Knowledge.SetPhysical([&t](const std::string& tech) { return Physical(t, tech); });   // T181: the world is the gate
 		t.m_Knowledge.SetIntellect([&t](const std::string& name) { return Intellect(t, name); });   // T181 (2): and the intellect, to invent
+		t.m_Knowledge.SetChosen([&t](const std::string& tech) { return t.m_Research.Allows(t, tech); });   // T373: the player's clan, only its research queue
 	}
 
 	float UseLearning::Intellect(const Tribe& t, const std::string& name)

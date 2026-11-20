@@ -1,0 +1,26 @@
+# T373 (HOGARES_Y_SABER B5, P1), headless (Editor --shell --hidden --step=60 --script=<this>). In the colony mode the player's clan learns only
+# what its research queue holds: with nothing queued it knows the same 3 technologies after a day, while the clan of the AI finds some alone
+# (measured on seed 5: 3 against 10 after a day, 3 against 14 after two). Then the radial's "Research this" over a fiber grass puts basketry first.
+shell new custom temperate 5 2 3
+wait 30
+qa expect "director status" "colony: the player's clan 0 Clan 1"
+qa expect "game research" "^research queue empty"
+advance 72000
+qa expect "knowledge status clan" "^the clan knows: cordage fire_making stone_tools;"
+qa expect "knowledge status Ana" "^Ana knows: cordage fire_making stone_tools$"
+qa expect "knowledge status Biel" "^Biel knows: cordage fire_making stone_tools$"
+qa expect "knowledge status Cleo" "^Cleo knows: cordage fire_making stone_tools$"
+qa expect "village report" "Clan 1: [^\n]*\n    knows 3 technologies"
+qa expect "village report" "Ash: [^\n]*\n    knows ([4-9]|[1-9][0-9]) technologies"
+lang es
+qa expect "colony radial wild_fiber_grass_2" "research \[experiment\] Research this -> game research top basketry"
+qa expect "colony radial do research" "research queue: basketry added first"
+qa expect "game research add storytelling" "storytelling added \(2 in the queue\)"
+qa expect "game research top storytelling" "storytelling first"
+qa expect "colony radial wild_fiber_grass_3" "Research this -> game research top basketry"
+qa expect "colony radial do research" "research queue: basketry first"
+qa expect "game research" "^research queue: 1. basketry 0% researching; 2. storytelling"
+wait 3
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo research off: the player's clan learns only what it queues
+quit
