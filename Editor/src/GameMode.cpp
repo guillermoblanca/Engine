@@ -813,6 +813,7 @@ namespace GB::Editor
 		if (sub == "founding") return FoundingCommand(std::vector<std::string>(a.begin() + 1, a.end()));   // T310 (Gameplay/EditorFounding.cpp)
 		if (sub == "zone" || sub == "zones") { const Clan* zc = m_Clans.Find(HandClan()); return FarmZoneCommand(zc ? zc->Folk : nullptr, sub, std::vector<std::string>(a.begin() + 1, a.end())); }   // T280 (Gameplay/EditorFarmZones.cpp)
 		if (sub == "verbs") { const Clan* vc = m_Clans.Find(HandClan()); if (!vc || !vc->Folk) return { false, "no clan of yours" }; const std::string r = TechVerbs::Report(*vc->Folk); return { true, r.empty() ? std::string("no technology unlocks a verb: every work is free") : r }; }   // T322 (GB/Game/TechVerbs.h)
+		if (sub == "home" || sub == "residents" || sub == "gives") return HomeCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // T370/T371 (ColonyHomes.cpp)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)
 		if (sub == "priority" || sub == "stock") return (sub == "priority" ? PriorityCommand(std::vector<std::string>(a.begin() + 1, a.end())) : StockCommand(std::vector<std::string>(a.begin() + 1, a.end())));   // T306/T307 (Gameplay/EditorColonyWork.cpp)
 		// T324: the research queue of the player's clan (Gameplay/EditorColonyWork.cpp); `game research <tech>|none` below is still the clan's aim
@@ -1820,7 +1821,7 @@ namespace GB::Editor
 			"person <name>|sample|off: a person's sheet (any clan) and its fields; follow [name]|off: the game camera follows the person of the sheet (status: follow: and go: lines with the camera's distance)",
 			[this](const std::vector<std::string>& a) { return ObserverCommand(a); });
 		// T271 (RadialMenu.cpp): the colony's selection and its radial, as the mouse makes them (the tests and the captures)
-		c.Register("colony", "colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off]: "
+		c.Register("colony", "colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | focus <building|person> | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off]: "
 			"on the colony's screen, the people of the player's clan selected (a click, Shift+click, a box: `game order sel ...` gives them the order) and the right click's radial "
 			"over a target (its bubbles: id, icon, label and the commands it queues, or why it is off); `do <id>` runs a bubble as its click does; "
 			"T308: tab [work|stock|off] opens the panel Work or Stock over the god's bar; work fold|unfold <category>; work step <person> <category|job> up|down and work reset <person> "

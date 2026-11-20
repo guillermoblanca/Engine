@@ -84,7 +84,8 @@ namespace GB::Editor
 			std::string NextClosure;                // ("" = the best one already)
 			std::map<std::string, int> ClosureCost;
 			std::string ClosureBlocked;
-			int MaxModules = 0;
+			int MaxModules = 0, NextMaxModules = 0;
+			std::string Line;                       // the host id of its line of sizes ("hut"; "" = none)
 			std::string WorkKind, WorkTo;           // the work in course ("" = none)
 			float Progress = 0.0f;
 			std::map<std::string, int> Missing;
@@ -105,6 +106,8 @@ namespace GB::Editor
 			up.ClosureCost = info.NextClosureCost;
 			up.ClosureBlocked = info.ClosureBlocked;
 			up.MaxModules = info.MaxModules;
+			up.NextMaxModules = info.NextMaxModules;
+			up.Line = info.Line;
 			up.WorkKind = info.Current.Kind;
 			up.WorkTo = info.Current.To;
 			up.Progress = info.Progress;
@@ -220,8 +223,17 @@ namespace GB::Editor
 			ImGui::SameLine();
 			ImGui::TextUnformatted(up.SizeKnown ? up.Size.c_str() : "?");
 			if (!up.SizeKnown && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The size of the house is not known yet").c_str());
+			// T370 (D90 B1): what the next size adds to the house, from its data (yards.json "sizes": the values of M, or the building of L)
+			std::string growGives;
+			if (BuildingDef next; !up.NextSize.empty() && SizedBuilding(m_Buildings.Defs, DefaultYardRules(), up.Line, up.NextSize, next))
+			{
+				for (const Provision& given : AddedProvisions(ProvisionsOf(*own->Modules().Variant(name, &def)), ProvisionsOf(next)))
+					growGives += (growGives.empty() ? "" : ", ") + GiveLineOf(given, true).Text;
+				if (up.NextMaxModules > up.MaxModules) growGives += (growGives.empty() ? "" : ", ") + L.Text("{0} modules in the yard", "+" + std::to_string(up.NextMaxModules - up.MaxModules));
+				if (!growGives.empty()) growGives = "\n" + L.Text("It adds: {0}", growGives);
+			}
 			if (!up.NextSize.empty())
-				rightButton("grow", L.Text("Grow to {0}", up.NextSize), L.Text("The house grows where it stands: more beds and more slots in its yard") + "\n" + costText(up.GrowCost) +
+				rightButton("grow", L.Text("Grow to {0}", up.NextSize), L.Text("The house grows where it stands: more beds and more slots in its yard") + growGives + "\n" + costText(up.GrowCost) +
 					(up.GrowBlocked.empty() ? std::string() : "\n" + up.GrowBlocked),
 					"game grow " + under + " " + up.NextSize);
 			// ---- the closure: its level, its metres and its improvement
@@ -349,6 +361,7 @@ namespace GB::Editor
 				split.SetCurrentChannel(dl, 2);
 				ImGui::Indent(8.0f);
 				ImGui::Dummy(ImVec2(1.0f, 2.0f));
+				const Provisions houseGives = HouseGives(*own, name, def, nullptr);   // (T370: each row says what its module adds to it)
 				for (const HouseModules::Offer& o : mods.Offers(*own, name))
 				{
 					const auto d = m_Buildings.Defs.find(o.Id);
@@ -379,6 +392,9 @@ namespace GB::Editor
 							dl->AddText(ImVec2(at.x + lh + 2.0f, at.y), can ? T::Bone : T::BoneDim, num.c_str());
 							if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (Lang::Cap(itemName(item)) + " x" + num).c_str());
 						}
+						// T370 (D90 B1): what it adds to the house, in green with its "+" (nothing new: no line)
+						const Provisions adds = AddedProvisions(houseGives, SumProvisions({ houseGives, ProvisionsOf(d->second) }));
+						DrawGives(adds, true, std::max(60.0f, left + width - 70.0f - ImGui::GetCursorScreenPos().x), std::string());
 						if (!o.Room) ImGui::TextDisabled("%s", L.Text("no free slot of its kind").c_str());
 					}
 					else

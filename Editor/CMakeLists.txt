@@ -27,6 +27,7 @@ add_library(GBEditor STATIC
     src/ColonyZones.cpp
     src/ColonyView.cpp
     src/ColonyYard.cpp
+    src/ColonyHomes.cpp
     src/MapOverlay.cpp
     src/ObserverView.cpp
     src/TechTreeView.cpp
@@ -187,6 +188,8 @@ gb_editor_script_test(editor_colony_work t308_work.txt "colony work: a priority 
 # T373: in the colony the player's clan learns only what its research queue holds; "Research this" queues it; using its material speeds it
 gb_editor_script_test(editor_t373_off t373_research_off.txt "research off: the player's clan learns only what it queues" --shell --step=60)
 gb_editor_script_test(editor_t373_use t373_research_use.txt "research use: using the material speeds the queued project" --shell --step=60)
+# T370/T371: what a building gives (its provisions, a module or a size added), where each person lives and works, the [see] of the sheets
+gb_editor_script_test(editor_t370_homes t370_homes.txt "homes: what a building gives, where each one lives and works" --shell --step=60)
 # G1/G2: GB.exe (the game) headless: start menu, new god's game, pause menu, save, back to the menu, load (the same day, clans and living), the
 # director's note and the session folder, every text translated. Its saves and sessions go to a folder of its own in the build directory.
 add_test(NAME editor_game_shell COMMAND GBGame --hidden --quality=low --strict=1 --step=60 --settings=${CMAKE_CURRENT_BINARY_DIR}/test_settings/editor_game_shell.json

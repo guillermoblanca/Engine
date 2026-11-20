@@ -711,6 +711,32 @@ namespace GB::Editor
 			}
 			return { true, selection() };
 		}
+		// T371 (D90 B2): the [see] of a person's house and post, and a click on a dweller: the camera to a building (ringed for a few seconds) or to a
+		// person ("_" for the spaces of a name)
+		if (sub == "focus")
+		{
+			if (a.size() < 2) return { true, m_Colony.Flash.empty() ? std::string("nothing ringed") : "ringed: " + m_Colony.Flash };
+			std::string name;
+			for (size_t i = 1; i < a.size(); ++i) name += (name.empty() ? "" : " ") + a[i];
+			for (char& c : name) if (c == '_') c = ' ';
+			glm::vec3 where(0.0f);
+			const bool person = AnyMember(name) != nullptr;
+			if (person) { if (!MemberWhere(name, where)) return { false, name + " is nowhere to be seen" }; }
+			else
+			{
+				const EntityId id = m_SceneEditor.World().FindByName(name);
+				const AbilitySystemComponent* asc = m_Gameplay.Find(name);
+				if (id == NullEntity || !asc || !BuildingOf(*asc, m_Buildings.Defs)) return { false, "no building or person called " + name };
+				where = glm::vec3(m_SceneEditor.World().WorldMatrix(id)[3]);
+			}
+			char x[32], z[32];
+			std::snprintf(x, sizeof x, "%.2f", static_cast<double>(where.x));
+			std::snprintf(z, sizeof z, "%.2f", static_cast<double>(where.z));
+			const CommandResult moved = Execute(std::string("camera game overview ") + x + " " + z + " 30");
+			if (!moved.Ok) return { false, "the camera cannot go to " + name + ": " + moved.Message };
+			if (!person) { m_Colony.Flash = name; m_Colony.FlashUntil = ImGui::GetTime() + 4.0; }
+			return { true, "camera to " + name + " at " + x + " " + z + (person ? std::string() : "; ringed for 4 s") };
+		}
 		// T336 (L1): what a left click on a thing does, for a script: a node, a building, a site or an animal goes to the selection's sheet
 		// ("_" for the spaces of its name, as the radial's targets); `off` lets it go (a person of the clan goes through `colony select`)
 		if (sub == "inspect")
@@ -759,7 +785,7 @@ namespace GB::Editor
 			if (!m_Colony.Open) return { false, "nothing to do there" };
 			return { true, list() };
 		}
-		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
+		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | focus <building|person> | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
 	}
 	// ------------------------------------------------------------------ T333 (UI): the Transplant tool
 	// The radial's bubble over a node (or the button of its sheet) runs `colony transplant <node>`: from then a left click on the ground runs
