@@ -125,6 +125,7 @@ namespace GB
 			const Inventory& store = tribe.Store();
 			std::map<std::string, int> stock;
 			for (const ItemSlot& s : store.Stacks()) stock[s.Id] += s.Count;
+			tribe.Shops().Unreserve(tribe, stock);   // TL2: not what the workshops' inputs reserve
 			// the cooked meals in hand: the store, the bags of the living and the pantries
 			std::map<std::string, int> held;
 			int alive = 0;
@@ -284,6 +285,7 @@ namespace GB
 		for (const ItemSlot& s : inv.Stacks())
 		{
 			if (s.Count <= 0 || !IsFood(s.Id)) continue;
+			if (&inv == &m_Store && !m_Shops.Empty() && inv.Count(s.Id) <= m_Shops.Reserved(*this, s.Id)) continue;   // TL2: a workshop's input is not eaten (unless the clan starves)
 			const float l = LifeLeft(*m_Items, s);
 			if (best.empty() || l < left || (l == left && s.Id < best)) { best = s.Id; left = l; }
 		}
@@ -468,6 +470,7 @@ namespace GB
 		if (!m_Items || !m_Recipes) return {};
 		std::map<std::string, int> stock;
 		for (const ItemSlot& s : m_Store.Stacks()) stock[s.Id] += s.Count;
+		m_Shops.Unreserve(*this, stock);   // TL2: what the workshops' inputs reserve is not there for the plan
 		const ProductionRules& p = Config.Econ.Production;
 		ProductionQuery q;
 		q.Depth = p.Depth;
@@ -508,12 +511,13 @@ namespace GB
 		// make: every step of the plan that can start now (its inputs are in the store); a deeper step (an intermediate) is a little more pressing
 		for (const ProductionStep& st : m_Plan.Steps)
 		{
-			if (!st.Ready) continue;
+			if (!st.Ready || m_Shops.Owns(*this, st.Recipe)) continue;   // TL2: an active workshop's recipe is posted tied to it (Workshops::Post)
 			m_Board.Post("make", st.Recipe, SkillFamilyOf("craft"), static_cast<float>(st.Batches), econ.Production.Priority * (st.Depth > 0 ? 1.1f : 1.0f), 1,
 				"make " + st.Output + ": " + st.Why, m_Time, rules);
 		}
 
 		m_Zones.Post(*this);   // farm: the clan's fields and the player's zones (T280: FarmZones.h)
+		m_Shops.Post(*this);   // TL2: make at a workshop, supply its input, haul from its output (Workshops.h)
 
 		// haul: a stockpile whose kind is hauled holds things: someone carries them to the main store
 		for (const Stockpile& p : m_Econ.Stockpiles)
@@ -549,6 +553,7 @@ namespace GB
 	float Tribe::EconomyJobScore(const TribeMember& m, const Job& job) const
 	{
 		if (!m.Body || !m_Items || !m_Recipes) return 0.0f;
+		if (const float shop = m_Shops.JobScore(*this, m, job); shop >= 0.0f) return shop;   // TL2: a workshop's job (Workshops.h)
 		const AbilitySystemComponent* asc = m_Gameplay ? m_Gameplay->Find(m.Name) : nullptr;
 		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;
 		const glm::vec2 pos = Where(m);
@@ -561,7 +566,8 @@ namespace GB
 			if (!r || !StationAt(r->Station, &at)) return 0.0f;
 			m_RecipeChoices.Spot(*this, *r, pos, at);   // T367d: the nearest of its stations (a module's work point), as the make goes there
 			if (m_Knowledge.Gated() && !m_Knowledge.CanMake(m.Name, r->Id)) return 0.0f;   // only who knows how (H11)
-			if (!m_Recipes->WhyNot(*m_Items, m_Store, r->Id, r->Station).empty()) return 0.0f;   // the inputs are not (or no longer) in the store
+			Inventory scratch;
+			if (!m_Recipes->WhyNot(*m_Items, m_Shops.Free(*this, scratch), r->Id, r->Station).empty()) return 0.0f;   // the inputs are not (or no longer) in the store (TL2: free of the workshops' inputs)
 			return job.Priority * liking("craft") * Falloff(glm::distance(pos, at), 100.0f) * vigor;
 		}
 		if (job.Kind == "farm")
@@ -597,6 +603,7 @@ namespace GB
 		if (held->Kind == "make") { if (const Recipe* r = m_Recipes->Find(held->Target)) { StationAt(r->Station, &o.Where); m_RecipeChoices.Spot(*this, *r, Where(m), o.Where); } }   // (T367d: the nearest)
 		else if (held->Kind == "farm") o.Where = m_Zones.WorkPlace(*this, held->Target);   // T280
 		else for (const Stockpile& p : m_Econ.Stockpiles) if (p.Name == held->Target) o.Where = p.Pos;
+		m_Shops.Where(*this, held->Target, o.Where);   // TL2: a workshop's job is at the workshop
 		const float reach = Falloff(glm::distance(Where(m), o.Where), 100.0f);
 		o.Score = 0.9f * reach;
 		o.Commit = 5.0f;
@@ -608,6 +615,7 @@ namespace GB
 
 	bool Tribe::ExecuteEconomy(TribeMember& m, const UtilityOption& o)
 	{
+		if (const int shop = m_Shops.Execute(*this, m, o); shop >= 0) return shop > 0;   // TL2: a workshop's job (Workshops.h)
 		Inventory& bag = m.Body->Bag();
 		const EconomyRules& econ = Config.Econ;
 		if (o.Kind == "make")
@@ -628,7 +636,7 @@ namespace GB
 					if (const std::string source = m_Stores.Source(*this, id, lack, Where(m), &from); !source.empty() && source != "-" && m_Stores.Take(source, id, lack) > 0 && fetch.empty())
 						fetch = Go(Around(from.Door, IndexOf(m), 0.9f, m.Body), "wait 1") + " | ";
 				}
-			if (!Order(m, fetch + Go(spot, Seconds(econ.Production.Seconds)))) return false;
+			if (!Order(m, fetch + Go(spot, Seconds(Workshops::BatchSeconds(*this, m, *r))))) return false;   // TL1: its seconds at its pace (production.seconds without them)
 			m.Job = "make";
 			m.Detail = r->Id;
 			Say(m, "goes to make " + r->Output + (r->Station.empty() ? std::string() : " at the " + r->Station));
@@ -697,6 +705,7 @@ namespace GB
 		Inventory& bag = m.Body->Bag();
 		const EconomyRules& econ = Config.Econ;
 		if (HasFailed(m)) return true;   // (said above, in Finish; a farmer keeps the seeds it took and leaves them at the store)
+		if (m_Shops.Finish(*this, m, job)) return true;   // TL2: a workshop's job (Workshops.h)
 		if (job == "make")
 		{
 			const Recipe* r = m_Recipes->Find(m.Detail);
@@ -708,6 +717,14 @@ namespace GB
 				Say(m, "does not make " + r->Output + ": the store is full of it");
 				return true;
 			}
+			Inventory scratch;   // TL2: not out of a workshop's input (the same test as the job's score)
+			if (const Inventory& free = m_Shops.Free(*this, scratch); &free != &m_Store)
+				if (const std::string why = m_Recipes->WhyNot(*m_Items, free, r->Id, r->Station, gate); !why.empty())
+				{
+					Say(m, "cannot make " + r->Output + ": " + why + " (a workshop keeps the rest)");
+					Share(m);
+					return true;
+				}
 			if (StationAt(r->Station) && m_Recipes->Craft(*m_Items, m_Store, r->Id, r->Station, gate))
 			{
 				Witnessed(m, r->Id, std::string());

@@ -200,6 +200,8 @@ gb_test(tribe tribe_test.cpp POOL GBSimTests LINK GB::Sim sqlite3 LABELS "lento;
 gb_test(settlement settlement_test.cpp POOL GBSimTests LINK GB::Sim LABELS "lento;sim" DEFS ${gb_assets})
 # T255: the store buildings keep the clan's things (deposits walk to them, takes come from them, the ledger saves and loads)
 gb_test(clan_stores clan_stores_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# TL1, TL2: the time of a batch and the workshops (a quern with a worker: its input, its batches, its output, the reserve, the save)
+gb_test(workshops workshops_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # The settlement planner alone (needs and sites from plain facts, no Tribe)
 gb_test(settlement_planner settlement_planner_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # T260: no site, building or field on another's footprint (the query, StartSite, the planner, the fields, two clans)

@@ -101,6 +101,75 @@ namespace GB
 			}
 		}
 
+		std::string Words(const Json& v, const char* what, std::vector<std::string>& out)
+		{
+			if (!v.is_array()) return std::string(what) + " must be a list of ids";
+			for (const Json& s : v)
+			{
+				if (!s.is_string() || s.get<std::string>().empty()) return std::string(what) + " must be a list of ids";
+				out.push_back(s.get<std::string>());
+			}
+			return {};
+		}
+
+		// TL2: "workshop": { "workers", "input", "output", "area", "speed", "recipes", "bonus" }
+		std::string ReadWorkshop(const Json& v, BuildingWorkshop& w)
+		{
+			if (!v.is_object()) return "expected an object";
+			for (const auto& [key, x] : v.items())
+				if (key != "workers" && key != "input" && key != "output" && key != "area" && key != "speed" && key != "recipes" && key != "bonus") return "has no " + key;
+			for (const auto& [key, field] : std::initializer_list<std::pair<const char*, int*>>{ { "workers", &w.Workers }, { "input", &w.Input }, { "output", &w.Output } })
+				if (const auto f = v.find(key); f != v.end())
+				{
+					if (!f->is_number_integer() || f->get<int>() < 0 || f->get<int>() > 1000) return std::string(key) + " must be a whole number from 0 to 1000";
+					*field = f->get<int>();
+				}
+			if (w.Workers < 1) return "workers must be at least 1";
+			if (w.Input < 1 || w.Output < 1) return "input and output must be at least 1";
+			if (const auto f = v.find("area"); f != v.end())
+			{
+				if (!f->is_number() || f->get<float>() < 0.0f || f->get<float>() > 500.0f) return "area must be a number of metres from 0 to 500";
+				w.Area = f->get<float>();
+			}
+			if (const auto f = v.find("speed"); f != v.end())
+			{
+				if (!f->is_number() || !(f->get<float>() > 0.0f) || f->get<float>() > 20.0f) return "speed must be a number above 0 and up to 20";
+				w.Speed = f->get<float>();
+			}
+			if (const auto f = v.find("recipes"); f != v.end())
+				if (const std::string e = Words(*f, "recipes", w.Recipes); !e.empty()) return e;
+			if (const auto f = v.find("bonus"); f != v.end())
+			{
+				if (!f->is_array()) return "bonus must be a list";
+				for (const Json& b : *f)
+				{
+					if (!b.is_object()) return "every bonus must be an object";
+					WorkshopBonus x;
+					for (const auto& [key, y] : b.items())
+						if (key != "near" && key != "nearNode" && key != "tech" && key != "tool" && key != "within" && key != "recipes" && key != "speed" && key != "output") return "a bonus has no " + key;
+					for (const auto& [key, field] : std::initializer_list<std::pair<const char*, std::string*>>{ { "near", &x.Near }, { "nearNode", &x.NearNode }, { "tech", &x.Tech }, { "tool", &x.Tool } })
+						if (const auto s = b.find(key); s != b.end())
+						{
+							if (!s->is_string() || s->get<std::string>().empty()) return std::string("bonus.") + key + " must be an id";
+							*field = s->get<std::string>();
+						}
+					for (const auto& [key, field] : std::initializer_list<std::pair<const char*, float*>>{ { "within", &x.Within }, { "speed", &x.Speed }, { "output", &x.Output } })
+						if (const auto s = b.find(key); s != b.end())
+						{
+							if (!s->is_number() || s->get<float>() < 0.0f || s->get<float>() > 500.0f) return std::string("bonus.") + key + " must be a number from 0 to 500";
+							*field = s->get<float>();
+						}
+					if (const auto s = b.find("recipes"); s != b.end())
+						if (const std::string e = Words(*s, "bonus.recipes", x.Recipes); !e.empty()) return e;
+					if (x.Near.empty() && x.NearNode.empty() && x.Tech.empty() && x.Tool.empty()) return "a bonus needs near, nearNode, tech or tool";
+					if ((!x.Near.empty() || !x.NearNode.empty()) && x.Within <= 0.0f) return "a bonus with near or nearNode needs within (metres)";
+					if (x.Speed <= 0.0f && x.Output <= 0.0f) return "a bonus needs speed or output";
+					w.Bonus.push_back(x);
+				}
+			}
+			return {};
+		}
+
 		std::string ReadDef(const std::string& id, const Json& o, BuildingDef& d)
 		{
 			if (!o.is_object()) return "expected an object";
@@ -231,6 +300,10 @@ namespace GB
 					d.Yard.MaxModules = m->get<int>();
 				}
 				if (d.Yard.SlotStep < 0.5f) return "yard.slotStep must be at least 0.5";
+			}
+			if (const auto v = o.find("workshop"); v != o.end())   // TL2 (TALLERES §2): a workshop with its workers, input and output
+			{
+				if (const std::string e = ReadWorkshop(*v, d.Workshop); !e.empty()) return "workshop: " + e;
 			}
 			const auto phases = o.find("phases");
 			if (phases == o.end() || !phases->is_array() || phases->empty()) return "phases must be a list of at least one phase";
@@ -381,9 +454,56 @@ namespace GB
 			if (d.Yard.Any())
 				o["yard"] = { { "margin", Round(d.Yard.Margin) }, { "marginBack", Round(d.Yard.MarginBack) }, { "marginFront", Round(d.Yard.MarginFront) }, { "eave", Round(d.Yard.Eave) },
 					{ "cornerR", Round(d.Yard.CornerR) }, { "gateW", Round(d.Yard.GateW) }, { "slotStep", Round(d.Yard.SlotStep) }, { "maxModules", d.Yard.MaxModules } };
+			if (d.Workshop.Any())   // TL2 (only when it is one)
+			{
+				const BuildingWorkshop& w = d.Workshop;
+				Json ws = { { "workers", w.Workers }, { "input", w.Input }, { "output", w.Output } };
+				if (w.Area != 0.0f) ws["area"] = Round(w.Area);
+				if (w.Speed != 1.0f) ws["speed"] = Round(w.Speed);
+				if (!w.Recipes.empty()) ws["recipes"] = w.Recipes;
+				if (!w.Bonus.empty())
+				{
+					Json list = Json::array();
+					for (const WorkshopBonus& b : w.Bonus)
+					{
+						Json x = Json::object();
+						if (!b.Near.empty()) x["near"] = b.Near;
+						if (!b.NearNode.empty()) x["nearNode"] = b.NearNode;
+						if (!b.Tech.empty()) x["tech"] = b.Tech;
+						if (!b.Tool.empty()) x["tool"] = b.Tool;
+						if (b.Within != 0.0f) x["within"] = Round(b.Within);
+						if (!b.Recipes.empty()) x["recipes"] = b.Recipes;
+						if (b.Speed != 0.0f) x["speed"] = Round(b.Speed);
+						if (b.Output != 0.0f) x["output"] = Round(b.Output);
+						list.push_back(x);
+					}
+					ws["bonus"] = list;
+				}
+				o["workshop"] = ws;
+			}
 			out[id] = o;
 		}
 		return out.dump(2);
+	}
+
+	std::vector<std::string> CheckWorkshops(const std::map<std::string, BuildingDef>& defs, const std::function<bool(const std::string&)>& isRecipe,
+		const std::function<bool(const std::string&)>& isNode, const std::function<bool(const std::string&)>& isTech)
+	{
+		std::vector<std::string> out;
+		for (const auto& [id, d] : defs)
+		{
+			if (!d.Workshop.Any()) continue;
+			const std::string who = "building '" + id + "': workshop ";
+			for (const std::string& r : d.Workshop.Recipes) if (isRecipe && !isRecipe(r)) out.push_back(who + "recipe '" + r + "' is not a recipe");
+			for (const WorkshopBonus& b : d.Workshop.Bonus)
+			{
+				if (!b.Near.empty() && !defs.count(b.Near)) out.push_back(who + "bonus near '" + b.Near + "' is not a building");
+				if (!b.NearNode.empty() && isNode && !isNode(b.NearNode)) out.push_back(who + "bonus nearNode '" + b.NearNode + "' is not a node");
+				if (!b.Tech.empty() && isTech && !isTech(b.Tech)) out.push_back(who + "bonus tech '" + b.Tech + "' is not a technology");
+				for (const std::string& r : b.Recipes) if (isRecipe && !isRecipe(r)) out.push_back(who + "bonus recipe '" + r + "' is not a recipe");
+			}
+		}
+		return out;
 	}
 
 	void RegisterBuildingContent(GameplayLibrary& library)

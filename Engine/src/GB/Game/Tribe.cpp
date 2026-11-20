@@ -474,7 +474,7 @@ namespace GB
 		m_Goals.Clear();   // T307
 		m_Zones.Clear();   // T280
 		m_Research.Reset();   // T324
-		m_Modules.Clear(); m_RecipeChoices.Clear();   // TALLERES 10, TL4 (prototype)
+		m_Modules.Clear(); m_RecipeChoices.Clear(); m_Shops.Clear();   // TALLERES 10, TL4 (prototype), TL2
 		m_Claims.Clear();
 		m_Log.clear();
 		m_Chronicle.Clear();
@@ -1942,7 +1942,7 @@ namespace GB
 		}
 		if (o.Kind == "tool")
 		{
-			Wait(go, sizeof go, o.Where, "wait 1");
+			Wait(go, sizeof go, o.Where, Workshops::CraftWait(*this, m, o.Target).c_str());   // TL1: the recipe's seconds at its pace ("wait 1" without them)
 			if (!Order(m, go)) return false;
 			m.Job = "craft";
 			m.Detail = o.Target;
@@ -2459,6 +2459,7 @@ namespace GB
 		if (!m_Modules.Empty()) j["modules"] = Json::parse(m_Modules.ToJson());   // TALLERES 10, prototype (only with a module)
 		if (!m_Modules.NoHouses()) j["yards"] = Json::parse(m_Modules.HousesToJson());   // T367: sizes, closures, works on houses (only with one)
 		if (!m_RecipeChoices.Empty()) j["recipeChoices"] = Json::parse(m_RecipeChoices.ToJson());   // TL4, prototype (only with a choice)
+		if (!m_Shops.Empty()) j["workshops"] = Json::parse(m_Shops.ToJson());   // TL2 (only with a workshop at work)
 		if (!m_Players.Players.empty() || !m_Players.Proposals.empty() || !m_Players.Aim.empty()) j["player"] = Json::parse(m_Players.ToJson());   // H15: standing and proposals
 		return j.dump();
 	}
@@ -2515,6 +2516,8 @@ namespace GB
 		if (j.contains("yards") && !modules.HousesFromJson(j["yards"].dump())) return false;   // T367
 		RecipeChoices choices;   // TL4, prototype (a save with no choice: every recipe allowed)
 		if (j.contains("recipeChoices") && !choices.FromJson(j["recipeChoices"].dump())) return false;
+		Workshops shops;   // TL2 (a save with none: no workshop at work)
+		if (j.contains("workshops") && !shops.FromJson(j["workshops"].dump())) return false;
 		std::vector<AgentMind> minds(m_Members.size());
 		std::vector<bool> found(m_Members.size(), false);
 		for (const Json& jm : j["members"])
@@ -2556,7 +2559,7 @@ namespace GB
 		zones.SetPlayer(m_Zones.Player());   // T280 (the host's switch is not saved)
 		m_Zones = std::move(zones);
 		m_Research = std::move(research);   // T324
-		m_Modules = std::move(modules); m_RecipeChoices = std::move(choices);   // TALLERES 10, TL4 (prototype)
+		m_Modules = std::move(modules); m_RecipeChoices = std::move(choices); shops.Config = m_Shops.Config; m_Shops = std::move(shops);   // TALLERES 10, TL4 (prototype), TL2
 		m_BoardTimer = j.value("boardTimer", 0.0f);
 		m_ReviewTimer = j.value("reviewTimer", 0.0f);
 		m_Society = std::move(society);

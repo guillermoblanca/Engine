@@ -277,6 +277,8 @@ namespace GB
 					: "none of its recipes can be tried: their materials, tool or station cannot be had";
 				file(deferred(id), id, "tech '" + id + "' can never be discovered: " + why);
 			}
+		if (buildings)   // TL2: what the workshops name (recipes, buildings, nodes, technologies), now that every section is in
+			for (std::string& p : CheckWorkshops(*buildings, [&](const std::string& r) { return recipes.Find(r) != nullptr; }, [&](const std::string& n) { return nodes.count(n) > 0; }, [&](const std::string& t) { return !techs || techs->Find(t) != nullptr; })) report.Problems.push_back(std::move(p));
 		// Buildings (H8) whose materials cannot be had, or that no technology that can be discovered unlocks. Without technologies a building's `tech` is only noted.
 		if (buildings)
 			for (const auto& [id, b] : *buildings)

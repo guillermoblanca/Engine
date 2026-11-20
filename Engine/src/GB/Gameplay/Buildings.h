@@ -60,6 +60,31 @@ namespace GB
 		bool operator==(const BuildingYard&) const = default;
 	};
 
+	// TL2 (documentation/01_diseno/TALLERES.md §2.1, §2.3, §2.6): the building is a workshop with workers of its own, an input and an output by
+	// it, a work area and bonuses. Generic: no code names a building ("workshop" in the data). Workers 0 = not a workshop.
+	struct WorkshopBonus
+	{
+		// when it holds (all that are given must hold): a finished building of the clan within `Within` metres, a node of a kind within
+		// `Within`, a technology the clan knows, a tool the worker carries; `Recipes` limits it to the batches of those recipes (TL5 applies it)
+		std::string Near, NearNode, Tech, Tool;
+		float Within = 0.0f;
+		std::vector<std::string> Recipes;
+		// what it adds: to the pace (0.2 = +20 %) and to the output of a batch (0.25 = one more unit every four batches)
+		float Speed = 0.0f, Output = 0.0f;
+		bool operator==(const WorkshopBonus&) const = default;
+	};
+	struct BuildingWorkshop
+	{
+		int Workers = 0;                        // places for assigned workers
+		int Input = 0, Output = 0;              // units (all items together) its input and its output hold
+		float Area = 0.0f;                      // metres round it its worker gathers what the order lacks (TL6; 0 = it does not gather)
+		float Speed = 1.0f;                     // multiplies the pace of its batches
+		std::vector<std::string> Recipes;       // recipes with no station that can be made here too (besides those of its station)
+		std::vector<WorkshopBonus> Bonus;       // TL5
+		bool Any() const { return Workers > 0; }
+		bool operator==(const BuildingWorkshop&) const = default;
+	};
+
 	struct BuildingDef
 	{
 		std::string Id;                         // "shelter"
@@ -100,6 +125,7 @@ namespace GB
 		glm::vec3 Color{ 0.45f, 0.32f, 0.18f }; // the colour of its parts
 		BuildingModule Module;                  // TALLERES section 10: it may stand in a slot of a house's yard ("module")
 		BuildingYard Yard;                      // TALLERES section 10: a house with a yard for modules ("yard")
+		BuildingWorkshop Workshop;              // TL2: a workshop with its workers, input and output ("workshop"; GB/Game/Workshops.h)
 		bool operator==(const BuildingDef&) const = default;
 
 		// All the materials of every phase, item -> units.
@@ -116,12 +142,18 @@ namespace GB
 	// Reads the "buildings" section of a content file:
 	//   { "buildings": { "<id>": { "name": ..., "footprint": [x, z], "phases": [ { "name": ..., "work": s, "needs": { "<item>": n }, "part": ... } ],
 	//                              "shelter": n, "rest": r, "warmth": w, "store": ..., "station": ..., "tech": ..., "color": [r, g, b],
-	//                              "storeCap": n, "keep": k, "defense": d, "healing": h, "culture": c, "aura": m, "supersedes": [ "<id>" ], "well": true, "dining": true } } }
+	//                              "storeCap": n, "keep": k, "defense": d, "healing": h, "culture": c, "aura": m, "supersedes": [ "<id>" ], "well": true, "dining": true,
+	//                              "workshop": { "workers": n, "input": n, "output": n, "area": m, "speed": x, "recipes": [ "<id>" ],
+	//                                            "bonus": [ { "near" | "nearNode" | "tech" | "tool", "within": m, "recipes": [], "speed": x, "output": x } ] } } } }
 	// A building is added or replaced whole. A file without the section changes nothing; on a mistake it returns why and changes nothing.
 	std::string LoadBuildings(const std::string& json, std::map<std::string, BuildingDef>& defs);
 	std::string LoadBuildingsFile(const std::string& path, std::map<std::string, BuildingDef>& defs);
 	// The buildings as the section reads them back (one JSON object: id -> building).
 	std::string BuildingsToJson(const std::map<std::string, BuildingDef>& defs);
+	// TL2: what the "workshop" of the buildings names that is not loaded (checked at the end of a pack, when every section is in): a recipe of
+	// `recipes` or of a bonus, a building `near`, a node `nearNode`, a technology `tech`. One line per problem; none = fine.
+	std::vector<std::string> CheckWorkshops(const std::map<std::string, BuildingDef>& defs, const std::function<bool(const std::string&)>& isRecipe,
+		const std::function<bool(const std::string&)>& isNode, const std::function<bool(const std::string&)>& isTech);
 
 	// The ability Build: works a site whose phase has its materials ("Building.Site" and "Building.Ready"), sending "Event.Building.Work".
 	void RegisterBuildingContent(GameplayLibrary& library);

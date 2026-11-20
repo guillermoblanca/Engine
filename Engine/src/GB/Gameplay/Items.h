@@ -246,6 +246,9 @@ namespace GB
 		std::string Output;
 		int OutputCount = 1;
 		std::string Ability;                // ability (and so montage) that performs it
+		// TL1 (documentation/01_diseno/TALLERES.md §2.5): seconds of work of one batch at pace 1 ("seconds"). 0 = none given: a batch takes
+		// economy.production.seconds as always, whatever the maker's aptitude; given, the maker's aptitude (and a workshop's speed) shortens it.
+		float Seconds = 0.0f;
 	};
 
 	class RecipeBook
@@ -271,7 +274,7 @@ namespace GB
 	// Content as data: items, recipes and resource nodes in one JSON document, so the game's things can be added and changed without a build.
 	//   { "items":   [ { "id", "name", "category", "weight", "stack", "tags": [], "ability", "socket", "power", "speed", "bagSlots", "bagWeight", "fuel",
 	//                   "shelfLife", "spoilsTo" } ],
-	//     "recipes": [ { "id", "station", "tool", "inputs": { "wood": 2 }, "output", "count", "ability" } ],
+	//     "recipes": [ { "id", "station", "tool", "inputs": { "wood": 2 }, "output", "count", "ability", "seconds" } ],
 	//     "nodes":   [ { "id", "item", "capacity", "perGather", "regenSeconds", "regen", "requires", "ability", "kind", "model",
 	//                    "patch": { "count", "perWorker", "spacing", "shape", "near" } } ] }
 	// Entries replace those of the same id; anything else already loaded stays. Returns "" or what is wrong (and changes nothing).

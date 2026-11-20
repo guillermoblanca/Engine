@@ -433,6 +433,11 @@ namespace GB
 					str(o, "output", r.Output);
 					str(o, "ability", r.Ability);
 					r.OutputCount = o.value("count", 1);
+					if (auto sec = o.find("seconds"); sec != o.end())   // TL1: seconds of work of a batch at pace 1 (none: economy.production.seconds)
+					{
+						if (!sec->is_number() || !(sec->get<float>() > 0.0f)) return "recipe '" + r.Id + "': seconds must be a number more than 0";
+						r.Seconds = sec->get<float>();
+					}
 					if (r.Output.empty() || r.OutputCount < 1) return "recipe '" + r.Id + "': it needs an output and a count of at least 1";
 					if (auto in = o.find("inputs"); in != o.end())
 						for (auto kv = in->begin(); kv != in->end(); ++kv)
@@ -600,6 +605,7 @@ namespace GB
 			if (!r.Station.empty()) o["station"] = r.Station;
 			if (!r.ToolTag.empty()) o["tool"] = r.ToolTag;
 			if (!r.Ability.empty()) o["ability"] = r.Ability;
+			if (r.Seconds > 0.0f) o["seconds"] = Round3(r.Seconds);   // TL1 (only when given)
 			jr.push_back(o);
 		}
 		j["recipes"] = jr;
