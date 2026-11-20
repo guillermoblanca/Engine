@@ -10,6 +10,7 @@
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/MealLog.h"
+#include "GB/Game/Routes.h"
 #include "GB/Game/Conflict.h"
 #include "GB/Game/DataNeeds.h"
 #include "GB/Game/Economy.h"
@@ -372,6 +373,8 @@ namespace GB
 		friend class BushKeeper;      // T335: a berry bush moved by the camp (GB/Game/BushKeeper.h), out of this class
 		friend class HouseModules;    // TALLERES 10 (prototype): the modules of the houses' yards (GB/Game/HouseModules.h), out of this class
 		friend class RecipeChoices;   // TL4 (prototype): which recipes each building makes (GB/Game/RecipeChoices.h), out of this class
+		friend class HomeMeals;       // T372: a household with dining keeps its pantry and eats at home (GB/Game/HomeMeals.h), out of this class
+		friend class Routes;          // T372: the last legs of each person's walks (GB/Game/Routes.h), out of this class
 	public:
 		TribeConfig Config;
 
@@ -682,6 +685,8 @@ namespace GB
 		const ResearchQueue& Research() const { return m_Research; }
 		// T277: what its people ate since the run began, by food and by source (GB/Game/MealLog.h; GBSim --report)
 		const MealLog& Meals() const { return m_Meals; }
+		// T372: the last legs of each person's walks (GB/Game/Routes.h; `game route`; not saved)
+		const Routes& RouteLog() const { return m_Routes; }
 		glm::vec2 CampSpotOf(const TribeMember& m) const { return CampSpot(m); }
 		// Gives a member orders (with its navigation profile) and the job and detail they stand for. False: they could not be given (it says why).
 		bool Send(TribeMember& m, const std::string& orders, const std::string& job, const std::string& detail);
@@ -1043,6 +1048,7 @@ namespace GB
 		HouseModules m_Modules;     // TALLERES 10 (prototype): the modules of the houses (saved under "modules" when there is one)
 		RecipeChoices m_RecipeChoices;   // TL4 (prototype): the recipes forbidden or kept per building (saved under "recipeChoices" when there is one)
 		MealLog m_Meals;       // T277: what was eaten (only counts; not saved)
+		Routes m_Routes;       // T372: the last legs of each person's walks (only presentation; not saved)
 		std::vector<std::string> m_Log;
 		Chronicle m_Chronicle;
 		TelemetrySink* m_Telemetry = nullptr;   // not owned

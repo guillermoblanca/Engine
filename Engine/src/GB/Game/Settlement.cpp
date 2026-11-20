@@ -3,6 +3,7 @@
 // the orders from Execute, what a finished job leaves from Finish and the shelter from the needs. Without buildings (Tribe::SetBuildings) every one of
 // them does nothing, so a tribe without them behaves exactly as before. See docs/ASENTAMIENTOS.md.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/HomeMeals.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/UseLearning.h"
@@ -284,6 +285,7 @@ namespace GB
 			if (m_Items) for (const ItemSlot& s : std::vector<ItemSlot>(it->second.Stacks())) it->second.Transfer(*m_Items, m_Store, s.Id, s.Count);
 			it = m_Econ.Pantries.erase(it);
 		}
+		HomeMeals::Release(*this);   // T372: a communal clan's pantry whose kitchen came down goes back to the store (GB/Game/HomeMeals.h)
 	}
 
 	float Tribe::HouseholdWork(const Household& h, const glm::vec2& at) const

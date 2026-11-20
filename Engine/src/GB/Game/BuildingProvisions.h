@@ -15,7 +15,7 @@ namespace GB
 	struct Provision
 	{
 		// "beds", "rest", "warmth" (for who sleeps inside), "warmthNear" (no beds: to whoever is within Reach), "foodCap", "storeCap", "keep", "store",
-		// "station", "defense", "healing", "culture", "trade", "well", "provides", "supersedes"
+		// "station", "dining" (T372: its household eats at home; `game gives` says "eats at home"), "defense", "healing", "culture", "trade", "well", "provides", "supersedes"
 		std::string Id;
 		float Value = 0.0f;   // the number: beds, units, a factor (keep: the factor the food goes off by, < 1), 1 for a station, a store, a well...
 		std::string What;     // the station, the store's kind, the need of "provides", the building superseded ("" for the rest)

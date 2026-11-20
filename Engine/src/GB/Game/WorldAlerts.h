@@ -32,6 +32,8 @@ namespace GB
 	//   split     important  a clan splits and founds another (the history's "found")
 	//   field     important  T369: a farm zone the player painted is stopped, with why (FarmZones::StallOf: no seed, no hoe, nobody who knows how,
 	//                        the work table...); one per zone, it goes when the zone works again. Only the player's zones: never a clan of the AI
+	//   homeless  important  T372: people of the player's clan (the colony's: Tribe::WorkTable().Active()) whose household has no house; one per
+	//                        clan with how many, it goes when everyone has one. Not in the world's first Rules.GraceDays days. Never a clan of the AI
 	// The thresholds are data: the "alerts" section (assets/data/director.json), read by the editor and GBSim alike.
 	struct AlertRules
 	{
@@ -60,8 +62,8 @@ namespace GB
 		int Other = -1;                // war: the other clan; split: the new one
 		std::string ClanName, OtherName;   // as the clan world names them (the editor translates: "Clan 1" -> Roble)
 		AlertLevel Level = AlertLevel::Important;
-		float Value = 0.0f;            // hunger: days of food; winter: days short; war: clashes; extinct: the dead; inventor: discoveries
-		float Value2 = 0.0f;           // hunger: people alive; winter: days of food in hand; war: unused
+		float Value = 0.0f;            // hunger: days of food; winter: days short; war: clashes; extinct: the dead; inventor: discoveries; homeless: people
+		float Value2 = 0.0f;           // hunger, homeless: people alive; winter: days of food in hand; war: unused
 		float Value3 = 0.0f;           // winter: days until the winter (0 in it); the others: unused
 		std::string Who, What;         // inventor: who and the line the log said; war, split: the last event's line
 		FieldStall Stall;              // field: the zone and why it is stopped (FieldStall.h)
@@ -84,6 +86,7 @@ namespace GB
 		glm::vec2 Camp{ 0.0f };
 		struct FieldAlert { FieldStall Stall; glm::vec2 At{ 0.0f }; };
 		std::vector<FieldAlert> Fields;   // T369: the player's zones that are stopped, and where (the zone's middle)
+		int Homeless = 0;                 // T372: the player's clan only: living people whose household has no house
 	};
 	struct AlertInput
 	{

@@ -1088,7 +1088,7 @@
     "yard_hearth": { "name": "Kitchen hearth", "zone": "food", "footprint": [ 1.6, 1.6 ],
       "phases": [ { "name": "ring", "work": 6.0, "needs": { "stone": 5 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "spit", "work": 3.0, "needs": { "branch": 3 }, "substitutes": { "branch": [ "wood" ] }, "part": "rack" } ],
-      "station": "hearth", "warmth": 0.15, "aura": 2.0, "color": [ 0.45, 0.4, 0.36 ],
+      "station": "hearth", "warmth": 0.15, "aura": 2.0, "dining": true, "color": [ 0.45, 0.4, 0.36 ],
       "module": { "slots": [ "corner", "wall" ], "standalone": false, "category": "kitchen" } },
     "lean_to_bench": { "name": "Lean-to bench", "zone": "craft", "footprint": [ 1.8, 1.2 ],
       "phases": [ { "name": "bench", "work": 6.0, "needs": { "wood": 3, "stone": 2 }, "substitutes": { "stone": [ "granite" ] }, "part": "table" },
