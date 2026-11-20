@@ -1,7 +1,10 @@
 // TL1 + TL2: the time of a batch and the building as a workshop with its input and its output (see Workshops.h).
 #include "GB/Game/Workshops.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/ColonyOrders.h"
 #include "GB/Game/FoodStock.h"
+#include "GB/Game/Production.h"
+#include "GB/Game/StockGoals.h"
 #include "GB/Game/Skills.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Gameplay/Buildings.h"
@@ -89,6 +92,34 @@ namespace GB
 			building = target.substr(at + 1);
 			return true;
 		}
+
+		std::string Spaced(std::string s)
+		{
+			for (char& c : s) if (c == '_') c = ' ';
+			return s;
+		}
+
+		std::string Joined(const std::vector<std::string>& words, size_t from, size_t to)
+		{
+			std::string s;
+			for (size_t i = from; i < to && i < words.size(); ++i) s += (s.empty() ? "" : " ") + words[i];
+			return Spaced(s);
+		}
+
+		bool Number(const std::string& word, int& n)
+		{
+			if (word.empty() || word.size() > 4 || word.find_first_not_of("0123456789") != std::string::npos) return false;
+			n = std::stoi(word);
+			return true;
+		}
+
+		bool ParseMode(const std::string& word, Workshops::Mode& mode)
+		{
+			using M = Workshops::Mode;
+			static const std::pair<const char*, M> names[] = { { "auto", M::Auto }, { "keep", M::Keep }, { "count", M::Count }, { "forever", M::Forever }, { "pause", M::Pause } };
+			for (const auto& [name, m] : names) if (word == name) { mode = m; return true; }
+			return false;
+		}
 	}
 
 	// ------------------------------------------------------------------ TL1
@@ -160,9 +191,10 @@ namespace GB
 	bool Workshops::Active(const Tribe& tribe, const std::string& building) const
 	{
 		const auto it = m_Shops.find(building);
-		if (it == m_Shops.end() || it->second.Workers.empty()) return false;
+		if (it == m_Shops.end() || (it->second.Workers.empty() && it->second.Orders.empty())) return false;
 		Site s;
 		if (!Find(tribe, building, s)) return false;
+		for (const Order& o : it->second.Orders) if (o.Kind != Mode::Auto) return true;   // (TL4: an order that is not auto)
 		for (const std::string& w : it->second.Workers)
 			for (const TribeMember& m : tribe.m_Members)
 				if (m.Name == w && !m.Dead && m.Body) return true;
@@ -204,6 +236,186 @@ namespace GB
 		w.erase(std::remove(w.begin(), w.end(), member), w.end());
 		(void)tribe;
 		return w.size() != before;
+	}
+
+	std::string Workshops::WorkplaceOf(const Tribe& tribe, const std::string& member) const
+	{
+		Site s;
+		for (const auto& [name, shop] : m_Shops)
+			if (std::find(shop.Workers.begin(), shop.Workers.end(), member) != shop.Workers.end() && Find(tribe, name, s)) return name;
+		return {};
+	}
+
+	bool Workshops::Mine(const Tribe& tribe, const TribeMember& m, const std::string& kind, const std::string& target) const
+	{
+		std::string head, building;
+		if (m_Shops.empty() || kind != "make" || !Split(target, head, building)) return false;
+		const auto it = m_Shops.find(building);
+		if (it == m_Shops.end() || std::find(it->second.Workers.begin(), it->second.Workers.end(), m.Name) == it->second.Workers.end()) return false;
+		return Active(tribe, building);
+	}
+
+	std::string Workshops::Line(const Tribe& tribe) const
+	{
+		if (m_Shops.empty()) return {};
+		int all = 0, staffed = 0;
+		for (const Tribe::Placed& p : tribe.Placements())
+			if (p.State.Done && p.Def && p.Def->Workshop.Any())
+			{
+				++all;
+				if (const Shop* s = Of(p.Name))
+					if (std::any_of(s->Workers.begin(), s->Workers.end(), [&](const std::string& w) { const TribeMember* m = tribe.FindMember(w); return m && !m->Dead; })) ++staffed;
+			}
+		return "workshops " + std::to_string(staffed) + "/" + std::to_string(all) + " staffed";
+	}
+
+	// ------------------------------------------------------------------ TL4: the orders
+	const char* Workshops::ModeName(Mode mode)
+	{
+		switch (mode)
+		{
+		case Mode::Keep: return "keep";
+		case Mode::Count: return "count";
+		case Mode::Forever: return "forever";
+		case Mode::Pause: return "pause";
+		default: return "auto";
+		}
+	}
+
+	const Workshops::Order* Workshops::Listed(const std::string& building, const std::string& recipe) const
+	{
+		const Shop* shop = Of(building);
+		if (!shop) return nullptr;
+		for (const Order& o : shop->Orders) if (o.Recipe == recipe) return &o;
+		return nullptr;
+	}
+
+	void Workshops::DropKeep(Tribe& tribe, const std::string& building, const Order& gone) const
+	{
+		if (gone.Kind != Mode::Keep || !tribe.m_Recipes) return;
+		const Recipe* r = tribe.m_Recipes->Find(gone.Recipe);
+		if (!r) return;
+		for (const auto& [name, shop] : m_Shops)   // (another workshop keeps the same thing: the goal stays, TA-4)
+			for (const Order& o : shop.Orders)
+				if (o.Kind == Mode::Keep && !(name == building && o.Recipe == gone.Recipe))
+					if (const Recipe* q = tribe.m_Recipes->Find(o.Recipe); q && q->Output == r->Output) return;
+		tribe.Goals().Off(r->Output);
+	}
+
+	Workshops::Reply Workshops::AddOrder(Tribe& tribe, const std::string& building, const std::string& recipe, const std::string& mode, int n)
+	{
+		Site site;
+		if (!Find(tribe, building, site)) return { false, building + " is not a finished workshop of the clan" };
+		const std::vector<const Recipe*> recipes = RecipesOf(tribe, *site.Def);
+		const auto r = std::find_if(recipes.begin(), recipes.end(), [&](const Recipe* x) { return x->Id == recipe; });
+		if (r == recipes.end()) return { false, building + " does not make " + recipe + " (or the clan does not know how)" };
+		if (Listed(building, recipe)) return { false, building + " already has an order for " + recipe };
+		Order o{ recipe, Mode::Auto, 0 };
+		if (!ParseMode(mode, o.Kind)) return { false, "a mode is auto, keep <n>, count <n>, forever or pause" };
+		if ((o.Kind == Mode::Keep || o.Kind == Mode::Count) && (n < 1 || n > StockGoals::kMost)) return { false, std::string(ModeName(o.Kind)) + " takes a number from 1 to " + std::to_string(StockGoals::kMost) };
+		if (o.Kind == Mode::Keep || o.Kind == Mode::Count) o.N = n;
+		if (o.Kind == Mode::Keep)
+			if (const StockGoals::Reply g = tribe.Goals().Set(tribe, (*r)->Output, n); !g.Ok) return { false, g.Text };
+		Shop& shop = m_Shops[building];
+		shop.Orders.push_back(o);
+		return { true, building + ": order " + std::to_string(shop.Orders.size()) + " " + recipe + " " + ModeName(o.Kind) + (o.N > 0 ? " " + std::to_string(o.N) : std::string()) };
+	}
+
+	Workshops::Reply Workshops::MoveOrder(const std::string& building, int index, bool up)
+	{
+		const auto it = m_Shops.find(building);
+		if (it == m_Shops.end() || index < 1 || index > static_cast<int>(it->second.Orders.size())) return { false, building + " has no order " + std::to_string(index) };
+		std::vector<Order>& list = it->second.Orders;
+		const int to = up ? index - 1 : index + 1;
+		if (to < 1 || to > static_cast<int>(list.size())) return { true, building + ": " + list[static_cast<size_t>(index - 1)].Recipe + " stays " + std::to_string(index) };
+		std::swap(list[static_cast<size_t>(index - 1)], list[static_cast<size_t>(to - 1)]);
+		return { true, building + ": " + list[static_cast<size_t>(to - 1)].Recipe + " is order " + std::to_string(to) };
+	}
+
+	Workshops::Reply Workshops::RemoveOrder(Tribe& tribe, const std::string& building, int index)
+	{
+		const auto it = m_Shops.find(building);
+		if (it == m_Shops.end() || index < 1 || index > static_cast<int>(it->second.Orders.size())) return { false, building + " has no order " + std::to_string(index) };
+		const Order gone = it->second.Orders[static_cast<size_t>(index - 1)];
+		it->second.Orders.erase(it->second.Orders.begin() + (index - 1));
+		DropKeep(tribe, building, gone);
+		return { true, building + ": no order for " + gone.Recipe + " now" };
+	}
+
+	Workshops::Reply Workshops::SetMode(Tribe& tribe, const std::string& building, int index, const std::string& mode, int n)
+	{
+		const auto it = m_Shops.find(building);
+		if (it == m_Shops.end() || index < 1 || index > static_cast<int>(it->second.Orders.size())) return { false, building + " has no order " + std::to_string(index) };
+		Order now = it->second.Orders[static_cast<size_t>(index - 1)];
+		const Order before = now;
+		if (!ParseMode(mode, now.Kind)) return { false, "a mode is auto, keep <n>, count <n>, forever or pause" };
+		if ((now.Kind == Mode::Keep || now.Kind == Mode::Count) && (n < 1 || n > StockGoals::kMost)) return { false, std::string(ModeName(now.Kind)) + " takes a number from 1 to " + std::to_string(StockGoals::kMost) };
+		now.N = now.Kind == Mode::Keep || now.Kind == Mode::Count ? n : 0;
+		if (now.Kind == Mode::Keep)
+		{
+			const Recipe* r = tribe.m_Recipes ? tribe.m_Recipes->Find(now.Recipe) : nullptr;
+			if (!r) return { false, "there is no recipe " + now.Recipe };
+			if (const StockGoals::Reply g = tribe.Goals().Set(tribe, r->Output, n); !g.Ok) return { false, g.Text };
+		}
+		it->second.Orders[static_cast<size_t>(index - 1)] = now;
+		if (before.Kind == Mode::Keep && now.Kind != Mode::Keep) DropKeep(tribe, building, before);
+		return { true, building + ": order " + std::to_string(index) + " " + now.Recipe + " " + ModeName(now.Kind) + (now.N > 0 ? " " + std::to_string(now.N) : std::string()) };
+	}
+
+	std::vector<Workshops::OrderState> Workshops::Orders(const Tribe& tribe, const std::string& building) const
+	{
+		std::vector<OrderState> out;
+		Site site;
+		if (Find(tribe, building, site)) Pick(tribe, site, nullptr, &out);
+		return out;
+	}
+
+	Workshops::Reply Workshops::Command(Tribe& tribe, const std::vector<std::string>& w)
+	{
+		if (w.empty()) return { true, Report(tribe) };
+		size_t k = 0;
+		while (k < w.size() && w[k] != "assign" && w[k] != "unassign" && w[k] != "others" && w[k] != "order") ++k;
+		const std::string building = Joined(w, 0, k);
+		Site site;
+		if (k == w.size()) return { Find(tribe, building, site), Status(tribe, building) };
+		if (!Find(tribe, building, site)) return { false, building + " is not a finished workshop of the clan" };
+		const std::string& verb = w[k];
+		const size_t rest = w.size() - k - 1;
+		if (verb == "assign" || verb == "unassign")
+		{
+			const std::string member = Joined(w, k + 1, w.size());
+			if (member.empty()) return { false, "usage: game workshop <building> " + verb + " <person>" };
+			if (verb == "unassign")
+				return Unassign(tribe, building, member) ? Reply{ true, building + ": " + member + " no longer works here" } : Reply{ false, member + " does not work at " + building };
+			std::string why;
+			if (!Assign(tribe, building, member, &why)) return { false, why };
+			std::string text = building + ": " + member + " works here";
+			// TA-2: the work here goes before the table, even with its category at "-" (the sheet says so)
+			const WorkPriorities& table = tribe.WorkTable();
+			std::set<std::string> off;
+			for (const Recipe* r : RecipesOf(tribe, *site.Def))
+			{
+				const std::string job = WorkPriorities::JobOf(tribe, tribe.FindMember(member), "make", r->Id);
+				if (!job.empty() && table.Of(member) && table.Number(tribe, member, job) == WorkPriorities::kOff)
+					if (const WorkCategoryDef* c = tribe.Config.Work.Categories.CategoryOfJob(job)) off.insert(c->Id);
+			}
+			for (const std::string& c : off) text += "; " + member + " has " + c + " at - and works here all the same";
+			return { true, text };
+		}
+		if (verb == "others")
+		{
+			if (rest != 1 || (w[k + 1] != "on" && w[k + 1] != "off")) return { false, "usage: game workshop <building> others on|off" };
+			m_Shops[building].Others = w[k + 1] == "on";
+			return { true, building + (w[k + 1] == "on" ? ": others may help" : ": only its workers make its recipes") };
+		}
+		// order add <recipe> <mode> [n] | order move <i> up|down | order remove <i> | order mode <i> <mode> [n]
+		const std::string what = rest >= 1 ? w[k + 1] : std::string();
+		int n = 0, i = 0;
+		if (what == "add" && (rest == 3 || (rest == 4 && Number(w[k + 4], n)))) return AddOrder(tribe, building, w[k + 2], w[k + 3], n);
+		if (what == "move" && rest == 3 && Number(w[k + 2], i) && (w[k + 3] == "up" || w[k + 3] == "down")) return MoveOrder(building, i, w[k + 3] == "up");
+		if (what == "remove" && rest == 2 && Number(w[k + 2], i)) return RemoveOrder(tribe, building, i);
+		if (what == "mode" && (rest == 3 || (rest == 4 && Number(w[k + 4], n))) && Number(w[k + 2], i)) return SetMode(tribe, building, i, w[k + 3], n);
+		return { false, "usage: game workshop <building> order add <recipe> <auto|keep n|count n|forever|pause> | order move <i> up|down | order remove <i> | order mode <i> <mode> [n]" };
 	}
 
 	// ------------------------------------------------------------------ the reserve
@@ -263,25 +475,81 @@ namespace GB
 		return true;
 	}
 
-	std::string Workshops::Pick(const Tribe& tribe, const Site& site, std::string* why) const
+	bool Workshops::Planned(const Tribe& tribe, const std::string& recipe) const
 	{
-		const auto it = m_Shops.find(site.Name);
+		return std::any_of(tribe.m_Plan.Steps.begin(), tribe.m_Plan.Steps.end(), [&](const ProductionStep& st) { return st.Recipe == recipe; });
+	}
+
+	std::string Workshops::Asked(const Tribe& tribe, const Order& o, const Recipe& r) const
+	{
+		switch (o.Kind)
+		{
+		case Mode::Pause: return "paused";
+		case Mode::Count: return o.N > 0 ? std::string() : std::string("done");
+		case Mode::Forever: return {};
+		case Mode::Keep:
+		{
+			// TA-4: the clan's goal of its product is the number (the stock tab may have changed it); the order's own while there is none
+			const auto g = tribe.Goals().All().find(r.Output);
+			const int goal = g != tribe.Goals().All().end() ? g->second : o.N;
+			const int have = StockGoals::Have(tribe, r.Output);
+			return have < goal ? std::string() : "has " + std::to_string(have) + " of " + std::to_string(goal);
+		}
+		default: return Planned(tribe, r.Id) ? std::string() : std::string("the clan wants none now");
+		}
+	}
+
+	std::string Workshops::Pick(const Tribe& tribe, const Site& site, std::string* why, std::vector<OrderState>* states) const
+	{
+		const Shop* shop = Of(site.Name);
 		const std::vector<const Recipe*> recipes = RecipesOf(tribe, *site.Def);
 		auto mine = [&](const std::string& id) { return std::any_of(recipes.begin(), recipes.end(), [&](const Recipe* r) { return r->Id == id; }); };
-		std::vector<std::string> order;
-		if (it != m_Shops.end() && !it->second.Recipe.empty() && it->second.Done > 0.0f && mine(it->second.Recipe)) order.push_back(it->second.Recipe);   // the batch under way first
-		for (const ProductionStep& st : tribe.m_Plan.Steps)
-			if (mine(st.Recipe) && std::find(order.begin(), order.end(), st.Recipe) == order.end()) order.push_back(st.Recipe);
-		std::string skipped;
-		for (const std::string& id : order)
+		// "" it can be made now; else why not (lesson 22: the same test of room as the one who makes it, Finish)
+		auto test = [&](const std::string& id, const std::string& notAsked) -> std::string
 		{
+			if (!notAsked.empty()) return notAsked;
 			const Recipe* r = tribe.m_Recipes->Find(id);
-			if (!Room(tribe, site, *r)) { skipped += (skipped.empty() ? "" : ", ") + id + " (no room for " + r->Output + ")"; continue; }
-			if (!Inputs(tribe, site, *r)) { skipped += (skipped.empty() ? "" : ", ") + id + " (lacks its inputs)"; continue; }
-			return id;
+			if (!Room(tribe, site, *r)) return "no room for " + r->Output;
+			if (!Inputs(tribe, site, *r)) return "lacks its inputs";
+			return {};
+		};
+		std::string picked, skipped;
+		bool any = false;
+		auto skip = [&](const std::string& id, const std::string& w) { skipped += (skipped.empty() ? "" : ", ") + id + " (" + w + ")"; };
+		// the batch under way first (it went to eat half way through), unless its order is paused
+		if (shop && !shop->Recipe.empty() && shop->Done > 0.0f && mine(shop->Recipe))
+		{
+			const Order* o = Listed(site.Name, shop->Recipe);
+			if (!o || o->Kind != Mode::Pause)
+			{
+				any = true;
+				if (const std::string w = test(shop->Recipe, {}); w.empty()) picked = shop->Recipe;
+				else skip(shop->Recipe, w);
+			}
 		}
-		if (why) *why = order.empty() ? std::string("the clan wants nothing it makes") : "skips " + skipped;
-		return {};
+		// TL4: the orders, first first
+		if (shop)
+			for (const Order& o : shop->Orders)
+			{
+				any = true;
+				const Recipe* r = mine(o.Recipe) ? tribe.m_Recipes->Find(o.Recipe) : nullptr;
+				std::string w = r ? test(o.Recipe, Asked(tribe, o, *r)) : std::string("not made here now");
+				if (w.empty() && picked.empty()) picked = o.Recipe;
+				else if (w.empty() && picked != o.Recipe) w = "after " + picked;
+				else if (!w.empty() && picked.empty()) skip(o.Recipe, w);
+				if (states) states->push_back({ o, w });
+			}
+		// then the rest of its recipes as auto, in the plan's order
+		if (picked.empty())
+			for (const ProductionStep& st : tribe.m_Plan.Steps)
+			{
+				if (!mine(st.Recipe) || Listed(site.Name, st.Recipe) || (shop && shop->Done > 0.0f && shop->Recipe == st.Recipe)) continue;
+				any = true;
+				if (const std::string w = test(st.Recipe, {}); w.empty()) { picked = st.Recipe; break; }
+				else skip(st.Recipe, w);
+			}
+		if (picked.empty() && why) *why = !any || skipped.empty() ? std::string("the clan wants nothing it makes") : "skips " + skipped;
+		return picked;
 	}
 
 	int Workshops::Fill(Tribe& tribe, const Site& site, const Recipe& r, const glm::vec2& at, glm::vec2* from) const
@@ -339,7 +607,8 @@ namespace GB
 	void Workshops::Post(Tribe& tribe)
 	{
 		if (m_Shops.empty()) return;
-		// an inactive workshop lets go of its places (what they held lies by the fire) and of its state: it is as before
+		// an inactive workshop lets go of its places (what they held lies by the fire): it is as before; its state goes too unless it keeps
+		// orders or "others" for later (TL3, TL4), and all of it when its building is gone
 		for (auto it = m_Shops.begin(); it != m_Shops.end();)
 		{
 			Shop& shop = it->second;
@@ -350,6 +619,8 @@ namespace GB
 			if (Active(tribe, it->first)) { ++it; continue; }
 			for (const std::string& key : { In(it->first), Out(it->first) })
 				for (const auto& [id, n] : ClanStores::Items(Held(tribe.m_Stores, key))) tribe.m_Stores.Take(key, id, n);
+			Site gone;
+			if (Kept(shop) && Find(tribe, it->first, gone)) { ++it; continue; }
 			it = m_Shops.erase(it);
 		}
 		const JobRules& rules = tribe.Config.Work.Jobs;
@@ -357,16 +628,16 @@ namespace GB
 		for (const auto& [name, shop] : m_Shops)
 		{
 			Site site;
-			if (!Find(tribe, name, site)) continue;
+			if (!Active(tribe, name) || !Find(tribe, name, site)) continue;
 			const std::string recipe = Pick(tribe, site);
+			const int hands = std::max(1, static_cast<int>(shop.Workers.size()) + (shop.Others ? 1 : 0));   // (no worker: anyone, one at a time)
 			if (!recipe.empty())
-				tribe.m_Board.Post("make", recipe + "@" + name, tribe.SkillFamilyOf("craft"), 1.0f, econ.Production.Priority, static_cast<int>(shop.Workers.size()),
+				tribe.m_Board.Post("make", recipe + "@" + name, tribe.SkillFamilyOf("craft"), 1.0f, econ.Production.Priority, hands,
 					"make " + tribe.m_Recipes->Find(recipe)->Output + " at " + name, tribe.m_Time, rules);
-			// others carry to its input while its worker is at it and it runs low
+			// others carry to its input while someone is at it and it runs low
 			const int inUnits = Units(Held(tribe.m_Stores, In(name)));
-			bool working = false;
-			for (const std::string& w : shop.Workers)
-				if (const Job* held = tribe.m_Board.ClaimOf(w); held && held->Kind == "make" && held->Target == recipe + "@" + name) working = true;
+			const Job* making = recipe.empty() ? nullptr : tribe.m_Board.Find("make " + recipe + "@" + name);
+			const bool working = making && !making->Claims.empty();
 			if (!recipe.empty() && working && static_cast<float>(inUnits) < Config.SupplyBelow * static_cast<float>(site.Def->Workshop.Input))
 			{
 				bool more = false;   // (something free to carry)
@@ -384,6 +655,7 @@ namespace GB
 	float Workshops::JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const
 	{
 		std::string head, building;
+		if (job.Kind == "make" && job.Target.find('@') == std::string::npos && Owns(tribe, job.Target)) return 0.0f;   // (a loose make left from before the workshop took it: let go)
 		if ((job.Kind != "make" && job.Kind != "haul") || !Split(job.Target, head, building)) return -1.0f;
 		if (job.Kind == "haul" && head + "@" != kSupply && head + "@" != kOutOf) return -1.0f;
 		Site site;
@@ -392,8 +664,10 @@ namespace GB
 		const float reach = Falloff(glm::distance(tribe.Where(m), site.Pos), 100.0f);
 		if (job.Kind == "make")
 		{
-			// TA-3: with workers assigned only they make its recipes (TL3 adds "others may help")
-			if (std::find(it->second.Workers.begin(), it->second.Workers.end(), m.Name) == it->second.Workers.end()) return 0.0f;
+			// TA-3: with workers assigned only they make its recipes, unless the player lets others help; with none, anyone
+			const std::vector<std::string>& workers = it->second.Workers;
+			if (!workers.empty() && !it->second.Others && std::find(workers.begin(), workers.end(), m.Name) == workers.end()) return 0.0f;
+			if (!ColonyOrders::Unfit(tribe, m).empty()) return 0.0f;   // TL3: a critical need cuts the workshop's work (its claim is let go)
 			const Recipe* r = tribe.m_Recipes->Find(head);
 			if (!r) return 0.0f;
 			if (tribe.m_Knowledge.Gated() && !tribe.m_Knowledge.CanMake(m.Name, r->Id)) return 0.0f;
@@ -427,9 +701,12 @@ namespace GB
 		{
 			// the batch under way goes on first (it went to eat half way through)
 			std::string id = head;
-			if (!shop.Recipe.empty() && shop.Done > 0.0f && shop.Recipe != head && tribe.m_Recipes->Find(shop.Recipe)) id = shop.Recipe;
+			const Order* held = Listed(building, shop.Recipe);
+			if (!shop.Recipe.empty() && shop.Done > 0.0f && shop.Recipe != head && tribe.m_Recipes->Find(shop.Recipe) && !(held && held->Kind == Mode::Pause)) id = shop.Recipe;   // (TL4: not a paused one)
 			const Recipe* r = tribe.m_Recipes->Find(id);
 			if (!r) return 0;
+			// TL4: a new batch only of what the workshop would make now (a goal met or an order paused since the board's last refresh: none)
+			if ((shop.Done <= 0.0f || shop.Recipe != id) && Pick(tribe, site) != id) return 0;
 			if (shop.Recipe != id) { shop.Recipe = id; shop.Done = 0.0f; }
 			glm::vec2 from{ 0.0f };
 			std::string fetch;
@@ -539,6 +816,13 @@ namespace GB
 		tribe.m_Stores.Put(Out(building), r->Output, r->OutputCount);
 		shop.Done = 0.0f;
 		shop.Recipe.clear();
+		for (auto o = shop.Orders.begin(); o != shop.Orders.end(); ++o)   // TL4: a count goes down by what was made, and goes when it is done
+			if (o->Recipe == r->Id && o->Kind == Mode::Count)
+			{
+				o->N -= r->OutputCount;
+				if (o->N <= 0) { tribe.Say(m, "has made the " + r->Output + " " + building + " was asked for"); shop.Orders.erase(o); }
+				break;
+			}
 		tribe.Witnessed(m, r->Id, std::string());
 		tribe.m_Econ.Made[r->Output] += r->OutputCount;
 		++m.Made;
@@ -546,6 +830,26 @@ namespace GB
 		tribe.Practise(m, "craft", "craft", 1.0f);
 		tribe.m_Board.Progress(m.Name, 1.0f, tribe.m_Time);
 		return true;
+	}
+
+	void Workshops::Wants(const Tribe& tribe, std::vector<ProductionWant>& out) const
+	{
+		if (m_Shops.empty() || !tribe.m_Recipes) return;
+		for (const auto& [name, shop] : m_Shops)
+		{
+			Site site;
+			if (shop.Orders.empty() || !Find(tribe, name, site)) continue;
+			for (const Order& o : shop.Orders)
+			{
+				if (!(o.Kind == Mode::Count && o.N > 0) && o.Kind != Mode::Forever) continue;
+				const Recipe* r = tribe.m_Recipes->Find(o.Recipe);
+				if (!r || !Room(tribe, site, *r)) continue;   // (lesson 22: what the workshop would not make is not asked for)
+				// the planner sets aside what the store holds first (as StockGoals::Wants)
+				const int more = o.Kind == Mode::Count ? o.N : std::max(1, r->OutputCount);
+				out.push_back({ r->Output, tribe.m_Store.Count(r->Output) + more,
+					o.Kind == Mode::Count ? "you asked " + name + " for " + std::to_string(o.N) + " more" : name + " makes it without end" });
+			}
+		}
 	}
 
 	// ------------------------------------------------------------------ for people and checks
@@ -583,6 +887,19 @@ namespace GB
 			const std::string next = Pick(tribe, site, &why);
 			s += next.empty() ? "; idle: " + why : "; next " + next;
 		}
+		if (shop && shop->Others) s += "; others may help";
+		// TL4: "; orders 1 flint_axe keep 5 (has 5 of 5), 2 arrows count 3"
+		const std::vector<OrderState> orders = Orders(tribe, building);
+		for (size_t i = 0; i < orders.size(); ++i)
+		{
+			const Order& o = orders[i].What;
+			int n = o.N;
+			if (o.Kind == Mode::Keep)
+				if (const Recipe* r = tribe.m_Recipes ? tribe.m_Recipes->Find(o.Recipe) : nullptr)
+					if (const auto g = tribe.Goals().All().find(r->Output); g != tribe.Goals().All().end()) n = g->second;
+			s += std::string(i == 0 ? "; orders " : ", ") + std::to_string(i + 1) + " " + o.Recipe + " " + ModeName(o.Kind)
+				+ (o.Kind == Mode::Keep || o.Kind == Mode::Count ? " " + std::to_string(n) : std::string()) + (orders[i].Why.empty() ? std::string() : " (" + orders[i].Why + ")");
+		}
 		return s;
 	}
 
@@ -619,15 +936,27 @@ namespace GB
 		{
 			Json j = { { "workers", s.Workers } };
 			if (!s.Recipe.empty()) { j["recipe"] = s.Recipe; j["done"] = std::round(static_cast<double>(s.Done) * 1000.0) / 1000.0; }
+			if (s.Others) j["others"] = true;   // TL3
+			if (!s.Orders.empty())              // TL4
+			{
+				Json list = Json::array();
+				for (const Order& o : s.Orders)
+				{
+					Json oj = { { "recipe", o.Recipe }, { "mode", ModeName(o.Kind) } };
+					if (o.N != 0) oj["n"] = o.N;
+					list.push_back(oj);
+				}
+				j["orders"] = list;
+			}
 			shops[name] = j;
 		}
-		return Json{ { "version", 1 }, { "shops", shops } }.dump();
+		return Json{ { "version", 2 }, { "shops", shops } }.dump();
 	}
 
 	bool Workshops::FromJson(const std::string& json)
 	{
 		const Json j = Json::parse(json, nullptr, false);
-		if (j.is_discarded() || !j.is_object() || j.value("version", 0) < 1 || !j.contains("shops") || !j["shops"].is_object()) return false;
+		if (j.is_discarded() || !j.is_object() || j.value("version", 0) < 1 || j.value("version", 0) > 2 || !j.contains("shops") || !j["shops"].is_object()) return false;   // (1: TL2, no others nor orders)
 		std::map<std::string, Shop> shops;
 		for (const auto& [name, o] : j["shops"].items())
 		{
@@ -636,6 +965,19 @@ namespace GB
 			for (const Json& w : o["workers"]) { if (!w.is_string()) return false; s.Workers.push_back(w.get<std::string>()); }
 			if (o.contains("recipe")) { if (!o["recipe"].is_string()) return false; s.Recipe = o["recipe"].get<std::string>(); }
 			if (o.contains("done")) { if (!o["done"].is_number()) return false; s.Done = std::max(0.0f, o["done"].get<float>()); }
+			if (o.contains("others")) { if (!o["others"].is_boolean()) return false; s.Others = o["others"].get<bool>(); }
+			if (o.contains("orders"))
+			{
+				if (!o["orders"].is_array()) return false;
+				for (const Json& oj : o["orders"])
+				{
+					Order order;
+					if (!oj.is_object() || !oj.contains("recipe") || !oj["recipe"].is_string() || !oj.contains("mode") || !oj["mode"].is_string() || !ParseMode(oj["mode"].get<std::string>(), order.Kind)) return false;
+					order.Recipe = oj["recipe"].get<std::string>();
+					if (oj.contains("n")) { if (!oj["n"].is_number_integer()) return false; order.N = oj["n"].get<int>(); }
+					s.Orders.push_back(order);
+				}
+			}
 			shops[name] = std::move(s);
 		}
 		m_Shops = std::move(shops);

@@ -19,6 +19,9 @@
 // AI do (the table it is shown is that suggestion). So the colony with no table set lights its fire, talks and crafts its tools as before.
 // Off, or with no categories in the data, nothing here runs: the clans of the AI and GBSim are the same as before.
 //
+// TL3 (TALLERES §2.2): the make of a person's own workshop has a rank of its own, Workshops::kRank (1), ahead of every category; the strict order
+// runs for a workshop's worker even with no table (Ranked). A critical need cuts it in Workshops::JobScore.
+//
 // The tribe owns one (Tribe::WorkTable()) and calls it from one line in each place: ClaimJob (TribeWork.cpp) and Decide's options (Tribe.cpp).
 // Saved under "priorities" when there is a table. CPU only, deterministic (every list in name or data order).
 #include "GB/AI/Utility.h"
@@ -96,6 +99,9 @@ namespace GB
 		float MarkFactor(const Tribe& tribe, const TribeMember& m, const std::string& node) const;
 		// Whether the table rules this person now (on, a table, not a player's character).
 		bool Rules(const TribeMember& m) const;
+		// Whether the strict order runs for this person: its table rules it, or it works at a workshop (TL3: Workshops::kRank, its workshop's
+		// make first, even with its category at "-": TA-2; the rest of its work as its table, or free, says).
+		bool Ranked(const Tribe& tribe, const TribeMember& m) const;
 
 		bool Empty() const { return m_Tables.empty(); }
 		void Clear() { m_Tables.clear(); }
