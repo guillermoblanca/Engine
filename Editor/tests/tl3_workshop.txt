@@ -1,0 +1,30 @@
+# TL3 + TL4 (TALLERES §2.2, §2.4, §7.1), headless (Editor --shell --hidden --step=60 --script=<this>). Cleo, with crafting at "-" in her
+# table, is assigned to a lean-to bench (`game workshop ... assign`) and the bench is asked for flint axes (`order add`): her post is the bench
+# (`game home`), the axes come out of it, and `game workshop` lists the order and why it is skipped once it is met.
+shell new custom temperate 5 2 3
+wait 30
+knowledge grant clan flint_knapping
+qa expect "settlement raise lean_to_bench" "^Lean-to bench 1 stands"
+qa expect "economy give flint 20" "20 flint in the main store"
+qa expect "economy give branch 20" "20 branch in the main store"
+qa expect "economy give cordage 10" "10 cordage in the main store"
+qa expect "economy give berry 40" "in the main store"
+qa expect "game priority Cleo crafting -" "Cleo: crafting -"
+qa expect "game workshop Lean-to_bench_1 assign Cleo" "^Lean-to bench 1: Cleo works here; Cleo has crafting at - and works here all the same$"
+qa expect "game workshop Lean-to_bench_1 order add flint_axe keep 2" "^Lean-to bench 1: order 1 flint_axe keep 2$"
+qa expect "game workshop Lean-to_bench_1 order add flint_pickaxe pause" "^Lean-to bench 1: order 2 flint_pickaxe pause$"
+qa expect "game workshop Lean-to_bench_1 order move 2 up" "^Lean-to bench 1: flint_pickaxe is order 1$"
+qa expect "game home Cleo" "; post Lean-to bench 1 "
+qa expect "game stock" "flint_axe [0-9]+ / 2"
+advance 14400
+qa expect "game home Cleo" "; post Lean-to bench 1 "
+qa expect "game workshop Lean-to_bench_1" "^Lean-to bench 1: active; workers Cleo of 1; .*orders 1 flint_pickaxe pause \(paused\), 2 flint_axe keep 2"
+qa expect "game stock" "flint_axe [2-9] / 2 ok"
+qa expect "game workshops" "^Lean-to bench 1: active"
+qa expect "game workshop Lean-to_bench_1 order remove 2" "^Lean-to bench 1: no order for flint_axe now$"
+qa expect "game stock" "no stock goals"
+qa expect "game workshop Lean-to_bench_1 others on" "^Lean-to bench 1: others may help$"
+qa expect "game workshop Lean-to_bench_1 unassign Cleo" "^Lean-to bench 1: Cleo no longer works here$"
+qa expect "game workshop Lean-to_bench_1 assign Nobody" "no living member is called Nobody"
+echo workshops: Cleo works at the bench and makes the axes it was asked for
+quit

@@ -682,6 +682,7 @@ namespace GB::Editor
 		if (const std::string orders = t.Colony().Line(); !orders.empty()) out.push_back("orders: " + orders);   // T268 (only while someone holds one)
 		if (const std::string marks = t.Designations().Line(); !marks.empty()) out.push_back("designations: " + marks);   // T270 (only with a mark or a queue)
 		if (const std::string stock = t.Goals().Line(t); !stock.empty()) out.push_back("stock: " + stock);   // T307 (only with a goal)
+		if (const std::string shops = t.Shops().Line(t); !shops.empty()) out.push_back(shops);   // TL3: "workshops N/M staffed" (only with a workshop at work)
 		if (me->Job == "sleep") out.push_back("asleep (move to wake up)");
 		if (m_Controls.Hud.Clock)
 		{
@@ -815,7 +816,7 @@ namespace GB::Editor
 		if (sub == "verbs") { const Clan* vc = m_Clans.Find(HandClan()); if (!vc || !vc->Folk) return { false, "no clan of yours" }; const std::string r = TechVerbs::Report(*vc->Folk); return { true, r.empty() ? std::string("no technology unlocks a verb: every work is free") : r }; }   // T322 (GB/Game/TechVerbs.h)
 		if (sub == "route") { const Clan* rc = m_Clans.Find(HandClan()); if (!rc || !rc->Folk) return { false, "no clan of yours" }; if (a.size() < 2) return { true, Routes::Beds(*rc->Folk) }; std::string r; const bool ok = Routes::Text(*rc->Folk, a[1], r); return { ok, r }; }   // T372: `game route [<person>]` (GB/Game/Routes.h)
 		if (sub == "home" || sub == "residents" || sub == "gives") return HomeCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // T370/T371 (ColonyHomes.cpp)
-		if (sub == "workshop" || sub == "workshops") { const Clan* wc = m_Clans.Find(HandClan()); if (!wc || !wc->Folk) return { false, "no clan of yours" }; std::string n; for (size_t i = 1; i < a.size(); ++i) n += (n.empty() ? "" : " ") + a[i]; n = Spaced(n); Workshops::Site ws; if (n.empty()) return { true, wc->Folk->Shops().Report(*wc->Folk) }; return { Workshops::Find(*wc->Folk, n, ws), wc->Folk->Shops().Status(*wc->Folk, n) }; }   // TL2: `game workshop[s] [<building>]`, read only (GB/Game/Workshops.h)
+		if (sub == "workshop" || sub == "workshops") { const Clan* wc = m_Clans.Find(HandClan()); if (!wc || !wc->Folk) return { false, "no clan of yours" }; const Workshops::Reply r = wc->Folk->Shops().Command(*wc->Folk, std::vector<std::string>(a.begin() + 1, a.end())); return { r.Ok, r.Text }; }   // TL2-TL4: `game workshop[s] [<building> [assign|unassign <p> | others on|off | order ...]]` (GB/Game/Workshops.h)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)
 		if (sub == "priority" || sub == "stock") return (sub == "priority" ? PriorityCommand(std::vector<std::string>(a.begin() + 1, a.end())) : StockCommand(std::vector<std::string>(a.begin() + 1, a.end())));   // T306/T307 (Gameplay/EditorColonyWork.cpp)
 		// T324: the research queue of the player's clan (Gameplay/EditorColonyWork.cpp); `game research <tech>|none` below is still the clan's aim

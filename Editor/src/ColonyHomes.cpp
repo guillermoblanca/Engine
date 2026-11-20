@@ -160,6 +160,7 @@ namespace GB::Editor
 	{
 		Post post;
 		if (m.Dead) return post;
+		if (std::string shop = t.Shops().WorkplaceOf(t, m.Name); !shop.empty()) { post.Building = std::move(shop); return post; }   // TL3: the workshop it is assigned to
 		const std::vector<Tribe::SettlementSite> sites = t.SettlementSites();
 		if (m.Job == "make")
 			if (const Recipe* r = m_Recipes.Find(m.Detail); r && !r->Station.empty())

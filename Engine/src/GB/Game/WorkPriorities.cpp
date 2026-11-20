@@ -52,6 +52,12 @@ namespace GB
 		return m_Active && !m.Player && !m.Dead && m_Tables.count(m.Name) != 0;
 	}
 
+	bool WorkPriorities::Ranked(const Tribe& tribe, const TribeMember& m) const
+	{
+		if (Rules(m) && !CategoriesOf(tribe).Empty()) return true;
+		return !m.Player && !m.Dead && !tribe.Shops().Empty() && !tribe.Shops().WorkplaceOf(tribe, m.Name).empty();   // TL3: a workshop's worker, table or not
+	}
+
 	WorkPriorities::Table& WorkPriorities::TableFor(const Tribe& tribe, const TribeMember& m)
 	{
 		auto it = m_Tables.find(m.Name);
@@ -114,6 +120,7 @@ namespace GB
 
 	int WorkPriorities::JobRank(const Tribe& tribe, const TribeMember& m, const Job& job) const
 	{
+		if (tribe.Shops().Mine(tribe, m, job.Kind, job.Target)) return Workshops::kRank;   // TL3: its workshop first, even with its category at "-" (TA-2)
 		const std::string id = JobOf(tribe, &m, job.Kind, job.Target);
 		if (id.empty()) return kFree;
 		const int rank = Rank(tribe, m, id);
@@ -150,7 +157,7 @@ namespace GB
 
 	bool WorkPriorities::Claim(Tribe& tribe, TribeMember& m, const std::function<float(const Job&)>& score)
 	{
-		if (!Rules(m) || CategoriesOf(tribe).Empty()) return false;   // (no table set: the usual claim)
+		if (!Ranked(tribe, m)) return false;   // (no table set and no workshop: the usual claim)
 		const JobRules& rules = tribe.Config.Work.Jobs;
 		const Job* held = tribe.m_Board.ClaimOf(m.Name);
 		std::vector<Candidate> candidates;
@@ -179,7 +186,7 @@ namespace GB
 
 	void WorkPriorities::Options(const Tribe& tribe, const TribeMember& m, std::vector<UtilityOption>& options) const
 	{
-		if (!Rules(m) || CategoriesOf(tribe).Empty()) return;
+		if (!Ranked(tribe, m)) return;
 		std::vector<int> ranks(options.size(), 0);
 		int best = -1;
 		const bool critical = Critical(tribe, m);
@@ -187,6 +194,7 @@ namespace GB
 		{
 			UtilityOption& o = options[i];
 			if (o.Kind == "rest") continue;   // nothing to do is always there
+			if (tribe.Shops().Mine(tribe, m, o.Kind, o.Target)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
 			const std::string job = JobOf(tribe, &m, o.Kind, o.Target);
 			if (job.empty()) continue;   // free: eating, sleeping, talking...
 			const int rank = Rank(tribe, m, job);

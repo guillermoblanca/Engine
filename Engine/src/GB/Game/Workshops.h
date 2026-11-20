@@ -10,8 +10,8 @@
 // workshops use it.
 //
 // TL2, the workshop. A finished building whose data has "workshop" (BuildingDef::Workshop) is a workshop, known by its name ("Quern 1"). It
-// is ACTIVE while it has a living worker assigned (TL3 gives the player the order; TL8 the AI; until then only C++ assigns: Assign). An
-// inactive workshop changes nothing: anyone makes its recipes at its station as before.
+// is ACTIVE while it has a living worker assigned or an order that is not auto (TL3/TL4 give the player the orders; TL8 will give them to the
+// AI). An inactive workshop changes nothing: anyone makes its recipes at its station as before.
 //  - Its input and its output are places of the clan's ledger (ClanStores, keys "<building>#in" and "<building>#out"): the clan's total stays
 //    one (Tribe::Store), the ledger says which part lies in them. They work with no store building standing.
 //  - The input is RESERVED: what is available for anything else (the plan, a "make" of another recipe, eating) is the total less what the
@@ -24,8 +24,25 @@
 //    low while it works, and from it ("haul out@<building>") to the store when its output holds economy.logistics.haulAt.
 //  - The same test of room before posting and before making (lesson 22): the output's room and the clan's StoreCap of the product.
 //
-// The tribe owns one (Tribe::Shops()) and calls it from one line in each place (TribeEconomy.cpp). With no active workshop nothing runs and
-// nothing is saved ("workshops"); the ledger's places are saved with the stores. CPU only, deterministic (maps by name, data order).
+// TL3, the workers and the ladder of precedence (§2.2). A person has one workshop at most (`game workshop <b> assign <person>`). The work of its
+// workshop goes before its table of priorities (WorkPriorities: a rank of its own, kRank, ahead of every category, even one at "-": TA-2) and
+// before the rest of its work; with nothing to do there it goes back to its table. A critical need (ColonyOrders::Unfit: hunger or thirst under
+// half of CriticalHunger, rest under 20, mood sunk) cuts it: the workshop's make scores 0 for it, so its claim is let go. With workers assigned
+// only they make its recipes, unless the player lets others help (`others on`, off by default: TA-3); with none, anyone.
+//
+// TL4, the orders of a workshop (§2.4): an ordered list of recipes, each with a mode. The worker makes the first one that is asked for, has its
+// inputs (in its input or free in the clan) and fits (its output and the clan's StoreCap); the recipes of the workshop with no order are "auto",
+// after the list. Why each one is skipped is read with Orders() (for the sheet).
+//   auto       when the clan wants it (a step of the production plan)
+//   keep N     the clan's stock goal of its product (StockGoals: one number per item, TA-4); asked while the clan has less
+//   count N    N more units of its product, then the order goes (a want of the plan while it lasts)
+//   forever    while its output and the clan's cap take a batch (a want of the plan too, under the same test: lesson 22)
+//   pause      never (a batch under way keeps its progress)
+// A workshop is ACTIVE with a living worker or an order that is not auto (§2.1); with such orders and no worker anyone works it.
+//
+// The tribe owns one (Tribe::Shops()) and calls it from one line in each place (TribeEconomy.cpp; WorkPriorities for the rank). With no
+// workshop at work nothing runs and nothing is saved ("workshops"); the ledger's places are saved with the stores. CPU only, deterministic
+// (maps by name, data order).
 #include <glm/vec2.hpp>
 #include <map>
 #include <string>
@@ -40,6 +57,7 @@ namespace GB
 	struct Job;
 	struct UtilityOption;
 	struct BuildingDef;
+	struct ProductionWant;
 
 	class Workshops
 	{
@@ -53,13 +71,35 @@ namespace GB
 		};
 		Rules Config;
 
+		enum class Mode { Auto, Keep, Count, Forever, Pause };
+		struct Order
+		{
+			std::string Recipe;
+			Mode Kind = Mode::Auto;
+			int N = 0;                          // keep: the goal it set (the clan's goal, when there is one, rules); count: the units still to make
+			bool operator==(const Order&) const = default;
+		};
 		struct Shop
 		{
 			std::vector<std::string> Workers;   // assigned, in the order they were
 			std::string Recipe;                 // the batch under way ("" = none)
 			float Done = 0.0f;                  // seconds of work it has had
+			bool Others = false;                // TL3: others may help with its recipes while it has workers (TA-3)
+			std::vector<Order> Orders;          // TL4: the list, first first
 			bool operator==(const Shop&) const = default;
 		};
+		// an order and why the worker would skip it now ("" = it would make it)
+		struct OrderState
+		{
+			Order What;
+			std::string Why;
+		};
+		struct Reply
+		{
+			bool Ok = false;
+			std::string Text;   // English (the commands' answers and the tests read it)
+		};
+		static constexpr int kRank = 1;   // TL3: the rank of a worker's own workshop in WorkPriorities (the first category starts at 16)
 		struct Site
 		{
 			std::string Name;
@@ -88,9 +128,27 @@ namespace GB
 		bool AnyActive(const Tribe& tribe) const;
 		const Shop* Of(const std::string& building) const;
 
-		// TL3 turns these into the player's orders (game workshop ... assign); for now C++ only. Reply in English.
+		// TL3: the player's orders come here (Command). Reply in English.
 		bool Assign(Tribe& tribe, const std::string& building, const std::string& member, std::string* why = nullptr);
 		bool Unassign(Tribe& tribe, const std::string& building, const std::string& member);
+		// the standing workshop a person is assigned to ("" = none): its post (the person's sheet, `game home`)
+		std::string WorkplaceOf(const Tribe& tribe, const std::string& member) const;
+		// a job or an option that is the make of a member's own workshop: first, ahead of its table (WorkPriorities)
+		bool Mine(const Tribe& tribe, const TribeMember& m, const std::string& kind, const std::string& target) const;
+		// "workshops N/M staffed" (with a worker / finished workshops of the clan); "" with no workshop state (`game status`)
+		std::string Line(const Tribe& tribe) const;
+
+		// ---- TL4: the orders (index from 1)
+		Reply AddOrder(Tribe& tribe, const std::string& building, const std::string& recipe, const std::string& mode, int n);
+		Reply MoveOrder(const std::string& building, int index, bool up);
+		Reply RemoveOrder(Tribe& tribe, const std::string& building, int index);
+		Reply SetMode(Tribe& tribe, const std::string& building, int index, const std::string& mode, int n);
+		// each order of the list and why the worker would skip it now (for the sheet)
+		std::vector<OrderState> Orders(const Tribe& tribe, const std::string& building) const;
+		static const char* ModeName(Mode mode);
+		// `game workshop <building> [assign <p> | unassign <p> | others on|off | order add <recipe> <mode> [n] | order move <i> up|down |
+		// order remove <i> | order mode <i> <mode> [n]]`: the words after "workshop" ("_" for the spaces of the building's and the people's names)
+		Reply Command(Tribe& tribe, const std::vector<std::string>& words);
 
 		// ---- the reserve
 		int Reserved(const Tribe& tribe, const std::string& item) const;
@@ -105,6 +163,7 @@ namespace GB
 		void Where(const Tribe& tribe, const std::string& target, glm::vec2& where) const;
 		int Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o);   // -1 not a workshop's, 0 could not start, 1 started
 		bool Finish(Tribe& tribe, TribeMember& m, const std::string& job);   // true: it was a workshop's job
+		void Wants(const Tribe& tribe, std::vector<ProductionWant>& out) const;   // TL4: count and forever ask the plan for their product
 
 		// ---- for people and checks
 		// "Quern 1: active; workers Ana; in grain 12/18; out flour 4/12; batch flour 25% (15/60 s)" (English; `game workshop`)
@@ -118,8 +177,14 @@ namespace GB
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
-		// the recipe the workshop works now: the batch under way, else the first plan step of its recipes it can start ("" none)
-		std::string Pick(const Tribe& tribe, const Site& site, std::string* why = nullptr) const;
+		// the recipe the workshop works now: the batch under way (unless paused), else the first order it can start, else the first plan step of
+		// the rest of its recipes ("" none); `states` (when given): each listed order and why it was skipped
+		std::string Pick(const Tribe& tribe, const Site& site, std::string* why = nullptr, std::vector<OrderState>* states = nullptr) const;
+		std::string Asked(const Tribe& tribe, const Order& o, const Recipe& r) const;   // "" it is asked for; else why not
+		bool Planned(const Tribe& tribe, const std::string& recipe) const;              // a step of the clan's plan
+		static bool Kept(const Shop& shop) { return !shop.Workers.empty() || !shop.Orders.empty() || shop.Others; }
+		void DropKeep(Tribe& tribe, const std::string& building, const Order& gone) const;   // the stock goal of a keep that ends (unless another keeps it)
+		const Order* Listed(const std::string& building, const std::string& recipe) const;
 		bool Room(const Tribe& tribe, const Site& site, const Recipe& r) const;      // its output and the clan's cap take a batch
 		bool Inputs(const Tribe& tribe, const Site& site, const Recipe& r) const;    // its input, with what is free, holds a batch
 		// fills the input for as many batches as it holds (ledger moves); the first store building it takes from in `from` ("" the fire)

@@ -393,6 +393,7 @@ namespace GB
 			for (const auto& [item, n] : items) out.push_back({ item, n, source + " needs " + std::to_string(n) + " " + item });
 
 		m_Goals.Wants(*this, out);   // T307: the stock goals of the player (StockGoals.h)
+		m_Shops.Wants(*this, out);   // TL4: the count and forever orders of the workshops (Workshops.h)
 
 		// 6) the intermediates the store keeps (cordage: so that what needs it can be made, or tried, at once)
 		for (const auto& [item, n] : p.Stock)
