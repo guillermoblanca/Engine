@@ -269,6 +269,10 @@ namespace GB::Editor
 			// knows (T327: else no bubble, not even a dimmed one)
 			if (const ResourceNodeDef* movable = Transplant::DefOf(*t, target.Name); movable && TechVerbs::Knows(*t, movable->Transplant.Verb))
 				add("transplant", "sow", "Transplant...", "Dig it up and plant it somewhere else: then a click on the ground", { "colony transplant " + name }, false);
+			// T373 (HOGARES_Y_SABER B5, P1): the clan does not experiment on its own; this puts what the node teaches first in the research queue
+			// (added, or moved up when it was there). Only a technology it may research now or has queued (the unknown stays hidden).
+			if (const std::string tech = ResearchQueue::ForNode(*t, nodeKind); !tech.empty())
+				add("research", "experiment", "Research this", "What this teaches goes first in the research queue", { "game research top " + tech }, false);
 			if (knows("goto")) add("goto", "goto", "Go", "The people selected walk to it", { "game order sel goto " + at }, true);
 			break;
 		}

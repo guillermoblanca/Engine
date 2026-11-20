@@ -77,6 +77,12 @@ namespace GB
 		// It can learn it and has the intellect to work it out alone: intellect >= the technology's complexity (the gate of experimenting); T323:
 		// and its tier is open to the clan (TierOpen).
 		bool CanInvent(const std::string& name, const std::string& tech) const;
+		// T373 (documentation/01_diseno/HOGARES_Y_SABER.md B5): whether the clan may come to know `tech` at all. The tribe sets it (UseLearning::Bind:
+		// the player's clan in the colony mode learns only what its research queue holds, ResearchQueue::Allows); unset, or a technology the clan
+		// knows already (teaching it among its people), always. CanLearn asks it, so every way of learning (trying, using, watching, a lesson, a
+		// talk, an envoy) and the clan's goals (SetGoals) go through it.
+		void SetChosen(std::function<bool(const std::string& tech)> chosen) { m_Chosen = std::move(chosen); }
+		bool Chosen(const std::string& tech) const { return !m_Chosen || m_Clan.count(tech) != 0 || m_Chosen(tech); }
 
 		// ---- T323 (ARBOL_TECNICO.md §11.4): the steps of the tree. The open step only grows (GB/Game/TechTiers.h works it out from the clan's
 		// goals and calls RaiseTier). Without steps in the rules (or without technologies) it is kNoTierGate: nothing is held back.
@@ -121,7 +127,8 @@ namespace GB
 		std::string NextExperiment(const std::string& name, double now, const Inventory& store, const Inventory& bag, const RecipeBook& book, std::string* recipe = nullptr) const;
 		// The clan's next steps (F5 in documentation/04_produccion/qa/QA_SIMULACION.md: the experiments went to whatever came first by id, trapping, and basketry, which opens the
 		// cabin, came on day 4 or never): NextExperiment tries these first, in this order. The tribe sets them (Tribe::UpdateGoals).
-		void SetGoals(std::vector<std::string> goals) { m_Goals = std::move(goals); }
+		// T373: a goal the clan may not learn (Chosen) is dropped: nobody tries it and nobody gathers for it.
+		void SetGoals(std::vector<std::string> goals);
 		const std::vector<std::string>& Goals() const { return m_Goals; }
 		// One try with that technology at `now` (the agent has spent its Seconds already): it finds it or not, and may spoil a unit of material (from the
 		// store first). Nothing happens when there is nothing to try.
@@ -166,6 +173,7 @@ namespace GB
 		const TechTree* m_Techs = nullptr;
 		std::function<bool(const std::string&)> m_Physical;   // T181 (not saved: the tribe sets it again)
 		std::function<float(const std::string&)> m_Intellect;   // T181 (2) (not saved: the gene is the society's)
+		std::function<bool(const std::string&)> m_Chosen;   // T373 (not saved: the tribe sets it again; the host says whose clan is the player's)
 		std::map<std::string, AgentKnowledge> m_Agents;
 		std::set<std::string> m_Clan;
 		std::vector<std::string> m_ClanOther;   // names of a save that are not technologies, kept
