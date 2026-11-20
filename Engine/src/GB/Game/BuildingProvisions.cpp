@@ -9,7 +9,7 @@ namespace GB
 	namespace
 	{
 		// the order a sheet shows them in: what a family feels first, then the clan's store, then the rest
-		const char* const kOrder[] = { "beds", "rest", "warmth", "warmthNear", "foodCap", "storeCap", "keep", "store", "station", "defense", "healing",
+		const char* const kOrder[] = { "beds", "rest", "warmth", "warmthNear", "foodCap", "storeCap", "keep", "store", "station", "dining", "defense", "healing",
 			"culture", "trade", "well", "provides", "supersedes" };
 
 		int Rank(const std::string& id)
@@ -19,7 +19,7 @@ namespace GB
 		}
 
 		// a provision that only says "it has it" (its number is always 1): one per What, never added up
-		bool Presence(const std::string& id) { return id == "store" || id == "station" || id == "well" || id == "supersedes"; }
+		bool Presence(const std::string& id) { return id == "store" || id == "station" || id == "dining" || id == "well" || id == "supersedes"; }
 
 		void Sort(Provisions& list)
 		{
@@ -66,6 +66,7 @@ namespace GB
 		if (def.Keep < 1.0f) add("keep", def.Keep);
 		if (!def.Store.empty()) add("store", 1.0f, def.Store);
 		if (!def.Station.empty()) add("station", 1.0f, def.Station);
+		if (def.Dining) add("dining", 1.0f);   // T372: its household eats at home (GB/Game/HomeMeals.h)
 		if (def.Defense > 0.0f) add("defense", def.Defense);
 		if (def.Healing > 0.0f) add("healing", def.Healing, std::string(), def.Reach());
 		if (def.Culture > 0.0f) add("culture", def.Culture, std::string(), def.Reach());
@@ -146,7 +147,7 @@ namespace GB
 		std::string s;
 		for (const Provision& p : list)
 		{
-			std::string line = p.Id;
+			std::string line = p.Id == "dining" ? std::string("eats at home") : p.Id;   // T372
 			if (!p.What.empty()) line += " " + p.What;
 			if (p.Id == "keep") line += " x" + Number(p.Value);
 			else if (!Presence(p.Id)) line += std::string(" ") + (added ? "+" : "") + Number(p.Value);

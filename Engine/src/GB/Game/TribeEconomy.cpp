@@ -7,6 +7,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ClanCooking.h"
 #include "GB/Game/FoodStock.h"
+#include "GB/Game/HomeMeals.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/FieldPlacement.h"
 #include "GB/Gameplay/GameplayTag.h"
@@ -936,14 +937,17 @@ namespace GB
 
 	int Tribe::ToPantry(TribeMember& m, const std::string& item, int count)
 	{
-		const std::string& property = Config.Economy.Property;
-		if (!m.Body || !m_Items || count <= 0 || property == "communal" || property.empty()) return 0;
+		if (!m.Body || !m_Items || count <= 0) return 0;
+		const std::string property = HomeMeals::PropertyOf(*this, m.Name);   // T372: "household" when its house dines (GB/Game/HomeMeals.h)
+		if (property == "communal" || property.empty()) return 0;
 		const Household* h = HouseholdOf(m.Name);
 		if (!h) return 0;
 		Inventory& pantry = m_Econ.Pantries.try_emplace(h->Id, Inventory(12, 0.0f)).first->second;
 		const int room = std::max(0, Config.Economy.PantryPerMember * static_cast<int>(h->Members.size()) - FoodIn(pantry));
 		const int share = property == "mixed" ? (count + 1) / 2 : count;
-		return m.Body->Bag().Transfer(*m_Items, pantry, item, std::min(share, room));
+		const int moved = m.Body->Bag().Transfer(*m_Items, pantry, item, std::min(share, room));
+		HomeMeals::Stored(*this, m, item, moved);   // T372: "leaves 3 berry in the pantry of <house>" (only when its house dines)
+		return moved;
 	}
 
 	int Tribe::DepositAt(TribeMember& m, const std::string& place)

@@ -1,5 +1,6 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Game/FoodCeiling.h"
+#include "GB/Game/HomeMeals.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/TribePriorities.h"
 #include "GB/Game/TechTiers.h"
@@ -499,6 +500,7 @@ namespace GB
 		m_Apprentices.clear();
 		m_Upgrades.clear();
 		m_Econ.Pantries.clear();
+		m_Routes.Clear();   // T372
 		ReplaceTrails(TrailState());   // T5c
 		m_Searches.clear();
 		m_HomeTimer = 0.0f;
@@ -1888,7 +1890,7 @@ namespace GB
 		if (pick >= 0)
 		{
 			const UtilityOption& o = opts[static_cast<size_t>(pick)];
-			if (o.Kind != mind.Current.Kind || o.Target != mind.Current.Target) mind.Current = { o.Kind, o.Target, now, o.Commit };
+			if (o.Kind != mind.Current.Kind || o.Target != mind.Current.Target) { m_Routes.Record(*this, m, pos, o); mind.Current = { o.Kind, o.Target, now, o.Commit }; }   // T372: a leg of its route (GB/Game/Routes.h)
 		}
 	}
 
@@ -2099,6 +2101,7 @@ namespace GB
 			const std::string eaten = carried.empty() ? stored : carried, from = MealLog::Source(fromHome, !carried.empty(), shed);   // T277 (GB/Game/MealLog.h)
 			const float sated = MealLog::Nutrition(Config.Social.Diet, Config.Social.On, Config.Needs.FoodHunger, eaten);
 			m_Meals.Record(eaten, from, sated);
+			if (fromHome) HomeMeals::Ate(*this, m);   // T372: "eats at home" when its house dines (GB/Game/HomeMeals.h)
 			if (m_Telemetry) EmitEvent("ate", m.Name, eaten, from, "eats " + eaten + " from the " + from + " (" + std::to_string(static_cast<int>(std::lround(sated))) + " nutrition)");
 			if (m.Hungry) Say(m, "eats again");
 			if (carried.empty()) SharedFood(m);   // what another brought (H10)

@@ -21,7 +21,7 @@ namespace GB
 			return b;
 		}
 
-		bool IsCondition(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field"; }
+		bool IsCondition(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field" || kind == "homeless"; }
 		bool Counted(const std::string& kind) { return kind == "war" || kind == "inventor"; }   // (events that add up into one alert)
 
 		std::string NameOr(const std::string& name, int id) { return name.empty() ? "clan " + std::to_string(id) : name; }
@@ -42,6 +42,7 @@ namespace GB
 			if (a.Kind == "inventor") return "inventor of " + clan + ": " + a.What + (a.Value > 1.0f ? " (" + std::to_string(static_cast<int>(a.Value)) + " discoveries)" : std::string());
 			if (a.Kind == "split") return clan + " splits: the " + other + " are founded";
 			if (a.Kind == "field") return clan + ": " + a.Stall.Zone + " stopped: " + a.Stall.Text;   // T369
+			if (a.Kind == "homeless") return clan + ": " + std::to_string(static_cast<int>(a.Value)) + " of " + std::to_string(static_cast<int>(a.Value2)) + " without a home (they sleep at the camp)";   // T372
 			return clan + ": " + a.Kind;
 		}
 
@@ -94,7 +95,7 @@ namespace GB
 
 	const std::vector<std::string>& AlertKinds()
 	{
-		static const std::vector<std::string> kinds = { "hunger", "winter", "war", "extinct", "inventor", "split", "field" };
+		static const std::vector<std::string> kinds = { "hunger", "winter", "war", "extinct", "inventor", "split", "field", "homeless" };
 		return kinds;
 	}
 
@@ -121,6 +122,9 @@ namespace GB
 					const Field* f = FarmZones::Find(t, st.Zone);
 					s.Fields.push_back({ std::move(st), f ? f->Centre() : t.Config.Economy.Camp });
 				}
+				if (t.WorkTable().Active())   // T372: only the player's clan (the colony's)
+					for (const TribeMember& m : t.Members())
+						if (!m.Dead) if (const Tribe::Household* h = t.HouseholdOf(m.Name); !h || h->Home.empty()) ++s.Homeless;
 			}
 			s.Camp = t.Config.Economy.Camp;
 			in.Clans.push_back(std::move(s));
@@ -190,6 +194,16 @@ namespace GB
 				x.Level = AlertLevel::Important;
 				x.Stall = fa.Stall;
 				x.Where = fa.At;
+				out.push_back(std::move(x));
+			}
+			if (c.Homeless > 0 && !grace)   // T372: one per clan, with how many
+			{
+				Alert x = a;
+				x.Kind = "homeless";
+				x.Key = "homeless:" + std::to_string(c.Clan);
+				x.Level = AlertLevel::Important;
+				x.Value = static_cast<float>(c.Homeless);
+				x.Value2 = static_cast<float>(c.Alive);
 				out.push_back(std::move(x));
 			}
 		}

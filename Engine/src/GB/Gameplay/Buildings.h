@@ -95,6 +95,7 @@ namespace GB
 		std::map<std::string, float> Provides;
 		std::vector<std::string> Supersedes;    // buildings the clan stops planning for beds once it can plan this one (the hut over the shelter)
 		bool Well = false;                      // once done the host puts a well there (Tribe::SetWellDigger): a big village digs more ("well")
+		bool Dining = false;                    // T372 (HOGARES_Y_SABER B2): a household whose house (or a standing module of its yard) has it keeps its own pantry and eats at home (GB/Game/HomeMeals.h; "dining")
 		bool AllowWater = false;                // T245: it may stand with water under its footprint (a jetty, a fish weir); every other one never does ("allowWater")
 		glm::vec3 Color{ 0.45f, 0.32f, 0.18f }; // the colour of its parts
 		BuildingModule Module;                  // TALLERES section 10: it may stand in a slot of a house's yard ("module")
@@ -115,7 +116,7 @@ namespace GB
 	// Reads the "buildings" section of a content file:
 	//   { "buildings": { "<id>": { "name": ..., "footprint": [x, z], "phases": [ { "name": ..., "work": s, "needs": { "<item>": n }, "part": ... } ],
 	//                              "shelter": n, "rest": r, "warmth": w, "store": ..., "station": ..., "tech": ..., "color": [r, g, b],
-	//                              "storeCap": n, "keep": k, "defense": d, "healing": h, "culture": c, "aura": m, "supersedes": [ "<id>" ], "well": true } } }
+	//                              "storeCap": n, "keep": k, "defense": d, "healing": h, "culture": c, "aura": m, "supersedes": [ "<id>" ], "well": true, "dining": true } } }
 	// A building is added or replaced whole. A file without the section changes nothing; on a mistake it returns why and changes nothing.
 	std::string LoadBuildings(const std::string& json, std::map<std::string, BuildingDef>& defs);
 	std::string LoadBuildingsFile(const std::string& path, std::map<std::string, BuildingDef>& defs);

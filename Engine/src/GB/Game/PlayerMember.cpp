@@ -179,7 +179,7 @@ namespace GB
 		for (const std::vector<std::string>* list : { &read.Hud.Alerts, &read.Hud.AlertPause })   // T220
 			for (const std::string& k : *list)
 				if (std::find(AlertKinds().begin(), AlertKinds().end(), k) == AlertKinds().end())
-					return std::string("controls.hud.") + (list == &read.Hud.Alerts ? "alerts" : "alertPause") + ": no alert '" + k + "' (hunger, winter, war, extinct, inventor, split, field)";
+					return std::string("controls.hud.") + (list == &read.Hud.Alerts ? "alerts" : "alertPause") + ": no alert '" + k + "' (hunger, winter, war, extinct, inventor, split, field, homeless)";
 		if (read.Game.Members < 0 || read.Game.Clans < 1) return "controls.game: members must not be negative and there is at least one clan";
 		controls = std::move(read);
 		return {};

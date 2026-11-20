@@ -177,7 +177,7 @@ int GBTest_world_alerts(int, char**)
 		for (const Alert& a : board.All()) warLeft = warLeft || a.Kind == "war";
 		Check(!warLeft && board.All().empty(), "two and a half days of peace: the war goes; nothing holds: the board is empty");
 		Check(board.Text() == "no alerts", "and says so");
-		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0", "the count by kind: " + board.RaisedLine());
+		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0, homeless 0", "the count by kind: " + board.RaisedLine());
 	}
 
 	// ---- T369: a zone of the player's that is stopped is an important alert at the zone, with why; it goes when the zone works again
@@ -195,6 +195,23 @@ int GBTest_world_alerts(int, char**)
 		f.Clans[0].Fields.clear();
 		board.Update(WorldAlerts(f, rules), spring + 60.0, rules, 1200.0f);
 		Check(board.All().empty() && board.Raised().at("field") == 1, "seed in the store again: the alert goes");
+	}
+
+	// ---- T372: people of the player's clan without a home: one important alert per clan with how many; it goes when all have one
+	{
+		const double spring = 2.0 * kDay;
+		AlertInput h;
+		h.Now = spring;
+		h.Clans = { clan(0, "Clan 1", 6, 40.0f, spring) };
+		h.Clans[0].Homeless = 2;
+		AlertBoard board;
+		board.Update(WorldAlerts(h, rules), spring, rules, 1200.0f);
+		const Alert* a = Find(board.All(), "homeless:0");
+		Check(a && a->Level == AlertLevel::Important && Near(a->Value, 2.0f) && a->Text == "Clan 1: 2 of 6 without a home (they sleep at the camp)",
+			"two without a home: one alert for the clan" + (a ? ": " + a->Text : std::string()));
+		h.Clans[0].Homeless = 0;
+		board.Update(WorldAlerts(h, rules), spring + 60.0, rules, 1200.0f);
+		Check(board.All().empty() && board.Raised().at("homeless") == 1, "everyone has a home: the alert goes");
 	}
 
 	// ---- the section
