@@ -368,7 +368,7 @@ namespace GB::Editor
 				legend(L.Text("known"), T::Good, false, 1.0f, "v");
 				legend(L.Text("being studied"), T::Ochre, false, 3.0f, nullptr);
 				legend(L.Text("in the queue"), T::Ochre, false, 1.0f, "1");
-				legend(L.Text("on their own"), T::BoneDim, false, 1.0f, "~");
+				legend(t.Research().Player() ? L.Text("begun, outside the queue") : L.Text("on their own"), T::BoneDim, false, 1.0f, "~");   // (T377: nothing goes on alone there)
 				legend(L.Text("can be studied now"), T::Bone, false, 1.0f, "+");
 				legend(L.Text("something is missing"), T::Warn, true, 1.5f, "!");
 				legend(L.Text("another clan knows it"), T::News, false, 1.5f, nullptr);
