@@ -1,6 +1,7 @@
 # T373 (2), headless (Editor --shell --hidden --step=60 --script=<this>). Basketry queued; Ana researches first (knowledge 1); the branch and
 # reed of its experiment are in the store; nobody gathers fiber on its own. Ana is sent to work two fiber grasses: using the material of the
-# project speeds it, and she knows basketry at 301 s. Without the two orders (the same script without them) she is at 23% at 322 s (one try).
+# project speeds it (23% at 102 s before any try), and she knows basketry at 301 s. Without the two orders (the same script without them, and
+# 200 branch and reed) she has 23% after one try at 134 s and 58% after a second at 577 s: not learnt in 600 s.
 shell new custom temperate 5 2 3
 wait 30
 economy give branch 20

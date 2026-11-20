@@ -14,6 +14,7 @@ qa expect "village report" "Clan 1: [^\n]*\n    knows 3 technologies"
 qa expect "village report" "Ash: [^\n]*\n    knows ([4-9]|[1-9][0-9]) technologies"
 lang es
 qa expect "colony radial wild_fiber_grass_2" "research \[experiment\] Research this -> game research top basketry"
+wait 3
 qa expect "colony radial do research" "research queue: basketry added first"
 qa expect "game research add storytelling" "storytelling added \(2 in the queue\)"
 qa expect "game research top storytelling" "storytelling first"
