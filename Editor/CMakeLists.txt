@@ -184,6 +184,9 @@ gb_editor_script_test(editor_adventure v3_adventure.txt "says /.*live checks, 0 
 gb_editor_script_test(editor_colony_radial t271_radial.txt "colony radial: two people sent to the clay" --shell --step=60)
 # T308: the colony's tabs Work and Stock (ColonyTabs.cpp): a priority and a stock goal set the way their clicks set them
 gb_editor_script_test(editor_colony_work t308_work.txt "colony work: a priority and a stock goal set through the tabs" --shell --step=60)
+# T373: in the colony the player's clan learns only what its research queue holds; "Research this" queues it; using its material speeds it
+gb_editor_script_test(editor_t373_off t373_research_off.txt "research off: the player's clan learns only what it queues" --shell --step=60)
+gb_editor_script_test(editor_t373_use t373_research_use.txt "research use: using the material speeds the queued project" --shell --step=60)
 # G1/G2: GB.exe (the game) headless: start menu, new god's game, pause menu, save, back to the menu, load (the same day, clans and living), the
 # director's note and the session folder, every text translated. Its saves and sessions go to a folder of its own in the build directory.
 add_test(NAME editor_game_shell COMMAND GBGame --hidden --quality=low --strict=1 --step=60 --settings=${CMAKE_CURRENT_BINARY_DIR}/test_settings/editor_game_shell.json

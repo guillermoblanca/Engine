@@ -4151,6 +4151,19 @@
   "{0} more places in the yard": "{0} sitios más en el recinto",
   "The yard has more places than modules the house takes": "El recinto tiene más sitios que módulos admite la casa",
   "Take apart": "Desmontar",
-  "The clan brings its materials and builds it in the slot shown on the ground": "El clan trae sus materiales y lo levanta en la plaza marcada en el suelo"
+  "The clan brings its materials and builds it in the slot shown on the ground": "El clan trae sus materiales y lo levanta en la plaza marcada en el suelo",
+  "{0}: {1} stopped: {2}": "{0}: {1} parado: {2}",
+  "Stopped: {0}": "Parado: {0}",
+  "the clan does not know how to till": "el clan no sabe labrar",
+  "nobody in the clan knows {0}": "nadie del clan conoce {0}",
+  "nobody who can farm has Field ({0}) in the work table": "nadie que sepa cultivar tiene Campo ({0}) en su tabla de trabajo",
+  "it is winter: nothing is tilled until the spring": "es invierno: no se labra hasta la primavera",
+  "no hoe in the store to till": "no hay azada en el almacén para labrar",
+  "the only hoes are carried by people who do not till": "las únicas azadas las llevan quienes no labran",
+  "the clan does not know how to grow {0}": "el clan no sabe cultivar {0}",
+  "no {0} seed in the store": "no hay semilla de {0} en el almacén",
+  "no seed in the store of any crop the clan can grow": "no hay en el almacén semilla de ningún cultivo que el clan sepa cultivar",
+  "not the season to sow any crop it has seed of": "no es temporada de sembrar ningún cultivo del que tenga semilla",
+  "not the season to sow {0}": "no es temporada de sembrar {0}"
  }
 }
