@@ -65,6 +65,9 @@ namespace GB
 		std::function<bool(const BuildingDef&)> ModuleRoom;
 		std::function<bool(const BuildingDef&)> Absorbed;
 		int BedsComing = 0;   // T367: the beds the houses growing now will add (a growth answers the need for beds as a site does)
+		// T380 (HOGARES_Y_SABER B8): the station where the clan works out what it does not know (KnowledgeRules::ResearchStation; "" = none): one
+		// building with it is wanted, low-middle (0.6), while the clan has none standing or being built
+		std::string ResearchStation;
 	};
 
 	// The needs now, most urgent first (ties by building id). Empty when the clan has no buildings, nobody alive or as many sites open as allowed.

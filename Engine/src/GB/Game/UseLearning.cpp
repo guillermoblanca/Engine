@@ -45,7 +45,7 @@ namespace GB
 			{
 				if (rate <= 0.0f || !t.Knowledge().CanLearn(m.Name, tech) || !t.Knowledge().TierOpen(tech)) continue;   // (CanLearn: the physical gate; T323: finding it by use is inventing: its step open)
 				if (pace < 0.0f) pace = Pace(t, m);
-				for (KnowledgeEvent& e : t.Knowledge().Instruct(m.Name, tech, rate * pace, "by working " + item))
+				for (KnowledgeEvent& e : t.Knowledge().Instruct(m.Name, tech, rate * pace, "by working " + item, LearnFrom::Using))   // (T380: the ledger counts it as use)
 					if (!e.Tech.empty()) out.push_back(std::move(e));   // (the small steps stay quiet: one a trip would flood the log)
 			}
 		}

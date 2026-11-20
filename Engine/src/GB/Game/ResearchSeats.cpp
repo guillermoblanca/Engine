@@ -1,0 +1,149 @@
+#include "GB/Game/ResearchSeats.h"
+#include "GB/Game/Tribe.h"
+#include <cmath>
+#include <vector>
+
+// T380: the seats of the research stations and what moved each technology on (ResearchSeats.h).
+namespace GB
+{
+	namespace
+	{
+		std::string Share(float v)
+		{
+			return std::to_string(static_cast<int>(std::lround(std::max(0.0f, v) * 100.0f))) + "%";
+		}
+
+		// "use (+8%)", or "use 0" when it gave nothing
+		std::string Origin(const char* name, float gave)
+		{
+			return gave > 5e-4f ? std::string(name) + " (+" + Share(gave) + ")" : std::string(name) + " 0";
+		}
+	}
+
+	const ResearchStationRule* ResearchSeats::Rule(const Tribe& t)
+	{
+		const TechTree* tree = t.Knowledge().Techs();
+		return tree && !tree->Rules.ResearchStation.Station.empty() ? &tree->Rules.ResearchStation : nullptr;
+	}
+
+	std::string ResearchSeats::Key(const std::string& building, int index) { return building + "#" + std::to_string(index + 1); }
+
+	bool ResearchSeats::Taken(const Tribe& t, const std::string& key, const std::string& by)
+	{
+		const auto& held = t.m_Claims.All();
+		const auto it = held.find(key);
+		if (it == held.end() || it->second == by) return false;
+		// a claim counts while its member is still at its try (one cut short leaves it behind: the seat is free again)
+		for (const TribeMember& m : t.Members())
+			if (m.Name == it->second) return !m.Dead && m.Job == "experiment";
+		return false;
+	}
+
+	ResearchSeats::Seat ResearchSeats::Free(const Tribe& t, const TribeMember& m)
+	{
+		Seat best;
+		const ResearchStationRule* rule = Rule(t);
+		if (!rule) return best;
+		const glm::vec2 from = t.Where(m);
+		float bestGap = 0.0f;
+		const int seats = std::max(1, rule->Seats);
+		for (const Tribe::Placed& p : t.Placements())   // (by name: the first of two as near wins)
+		{
+			if (!p.State.Done || !p.Def || p.Def->Station != rule->Station) continue;
+			const float gap = glm::distance(from, p.Pos);
+			if (best.Found() && gap >= bestGap) continue;
+			for (int i = 0; i < seats; ++i)
+			{
+				if (Taken(t, Key(p.Name, i), m.Name)) continue;
+				best.Building = p.Name;
+				best.Index = i;
+				best.Where = SiteFront(p.Pos, *p.Def, 0.8f * (static_cast<float>(i) - 0.5f * static_cast<float>(seats - 1)));
+				bestGap = gap;
+				break;
+			}
+		}
+		return best;
+	}
+
+	float ResearchSeats::Seconds(const Tribe& t, const Seat& seat, float seconds)
+	{
+		const ResearchStationRule* rule = Rule(t);
+		if (!rule || seat.Found() || rule->Without <= 0.0f) return seconds;
+		return seconds / rule->Without;   // (at the camp: fewer tries in the same time)
+	}
+
+	void ResearchSeats::Sit(Tribe& t, const TribeMember& m, const Seat& seat)
+	{
+		Stand(t, m);
+		if (seat.Found()) t.m_Claims.Claim(Key(seat.Building, seat.Index), m.Name);
+	}
+
+	void ResearchSeats::Stand(Tribe& t, const TribeMember& m)
+	{
+		std::vector<std::string> mine;
+		for (const auto& [key, who] : t.m_Claims.All())
+			if (who == m.Name && key.find('#') != std::string::npos) mine.push_back(key);
+		for (const std::string& key : mine)
+		{
+			const std::string building = key.substr(0, key.rfind('#'));
+			for (const Tribe::Placed& p : t.Placements())
+				if (p.Name == building) { t.m_Claims.Release(key); break; }   // (only the seats of a building: nothing else is named so)
+		}
+	}
+
+	std::string ResearchSeats::SeatOf(const Tribe& t, const std::string& member)
+	{
+		const ResearchStationRule* rule = Rule(t);
+		if (!rule) return {};
+		for (const auto& [key, who] : t.m_Claims.All())
+		{
+			if (who != member) continue;
+			const size_t hash = key.rfind('#');
+			if (hash == std::string::npos) continue;
+			const std::string building = key.substr(0, hash);
+			for (const Tribe::Placed& p : t.Placements())
+				if (p.Name == building && p.Def && p.Def->Station == rule->Station) return building;
+		}
+		return {};
+	}
+
+	std::string ResearchSeats::Why(const Tribe& t, const std::string& tech)
+	{
+		const ClanKnowledge& k = t.Knowledge();
+		const TechTree* tree = k.Techs();
+		if (!tree) return "there are no technologies loaded (everything is known)";
+		if (!tree->Find(tech)) return "no technology '" + tech + "'";
+		if (k.Clan().count(tech)) return tech + ": the clan knows it";
+		// the member furthest on with it (by progress, then by what it tried; the first by name among equals)
+		const AgentKnowledge* lead = nullptr;
+		float leadAt = -1.0f;
+		int leadTries = -1;
+		for (const TribeMember& m : t.Members())
+		{
+			if (m.Dead) continue;
+			const AgentKnowledge* a = k.Of(m.Name);
+			if (!a) continue;
+			if (a->Known.count(tech)) return tech + ": " + m.Name + " knows it (the clan does not yet)";
+			const auto p = a->Progress.find(tech);
+			const float at = p == a->Progress.end() ? 0.0f : p->second;
+			const auto l = a->Ledger.find(tech);
+			const int tries = l == a->Ledger.end() ? 0 : l->second.Tries;
+			if (at > leadAt + 1e-6f || (at > leadAt - 1e-6f && tries > leadTries)) { lead = a; leadAt = at; leadTries = tries; }
+		}
+		ResearchLedger ledger;
+		if (lead)
+			if (const auto l = lead->Ledger.find(tech); l != lead->Ledger.end()) ledger = l->second;
+		std::string s = tech + " " + Share(std::max(0.0f, leadAt)) + ": tries " + std::to_string(ledger.Tries);
+		if (ledger.Trying > 5e-4f) s += " (+" + Share(ledger.Trying) + ")";
+		s += ", " + Origin("use", ledger.Using) + ", " + Origin("watching", ledger.Watching) + ", " + Origin("lessons", ledger.Lessons);
+		if (ledger.Other > 5e-4f) s += ", " + Origin("other clans and talk", ledger.Other);
+		std::string now;
+		for (const TribeMember& m : t.Members())
+		{
+			if (m.Dead || m.Job != "experiment" || m.Detail != tech) continue;
+			const std::string seat = SeatOf(t, m.Name);
+			now += (now.empty() ? "" : ", ") + m.Name + " at " + (seat.empty() ? std::string("the camp") : seat);
+		}
+		return s + "; " + (now.empty() ? std::string("nobody on it now") : now);
+	}
+}

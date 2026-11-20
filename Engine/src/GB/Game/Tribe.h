@@ -377,6 +377,7 @@ namespace GB
 		friend class Workshops;       // TL1, TL2: the time of a batch and the workshops (GB/Game/Workshops.h), out of this class
 		friend class HomeMeals;       // T372: a household with dining keeps its pantry and eats at home (GB/Game/HomeMeals.h), out of this class
 		friend class Routes;          // T372: the last legs of each person's walks (GB/Game/Routes.h), out of this class
+		friend class ResearchSeats;   // T380: the seats of the research stations and what moved each technology on (GB/Game/ResearchSeats.h)
 	public:
 		TribeConfig Config;
 

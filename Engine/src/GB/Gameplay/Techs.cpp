@@ -413,6 +413,24 @@ namespace GB
 				if (std::string error = ReadUse(*u, r.Use); !error.empty()) return "knowledge: " + error;
 			if (const auto ts = it->find("tiers"); ts != it->end())   // T323
 				if (std::string error = ReadTiers(*ts, r.Tiers); !error.empty()) return "knowledge: " + error;
+			if (const auto rs = it->find("researchStation"); rs != it->end())   // T380
+			{
+				if (!rs->is_object()) return "knowledge: researchStation must be an object: { \"station\", \"without\", \"seats\" }";
+				for (const auto& [key, v] : rs->items())
+					if (key != "station" && key != "without" && key != "seats") return "knowledge: researchStation has no " + key;
+				ResearchStationRule& x = r.ResearchStation;
+				if (const auto s = rs->find("station"); s != rs->end())
+				{
+					if (!s->is_string()) return "knowledge: researchStation.station must be a station id";
+					x.Station = s->get<std::string>();
+				}
+				if (std::string error = Number(*rs, "without", x.Without, 0.0f, 1.0f, true); !error.empty()) return "knowledge: researchStation " + error;
+				if (const auto n = rs->find("seats"); n != rs->end())
+				{
+					if (!n->is_number_integer() || n->get<int>() < 1 || n->get<int>() > 64) return "knowledge: researchStation.seats must be a whole number from 1 to 64";
+					x.Seats = n->get<int>();
+				}
+			}
 			rules = r;
 		}
 		if (j.contains("eras")) return "eras: there are no eras (T181)";
@@ -453,6 +471,8 @@ namespace GB
 		out["knowledge"]["use"] = { { "materials", materials }, { "effect", u.Effect }, { "pull", Round3(u.Pull) }, { "enough", Round3(u.Enough) }, { "near", Round3(u.Near) },
 			{ "damp", Round3(u.Damp) }, { "basics", { { "food", Round3(u.BasicsFood) }, { "fire", u.BasicsFire }, { "beds", Round3(u.BasicsBeds) } } }, { "paceMin", Round3(u.PaceMin) }, { "paceMax", Round3(u.PaceMax) }, { "fireStation", u.FireStation } };
 		if (r.LeapYears > 0.0f) out["knowledge"]["leapYears"] = Round3(r.LeapYears);
+		if (!r.ResearchStation.Station.empty())   // T380
+			out["knowledge"]["researchStation"] = { { "station", r.ResearchStation.Station }, { "without", Round3(r.ResearchStation.Without) }, { "seats", r.ResearchStation.Seats } };
 		if (!r.Tiers.empty())   // T323
 		{
 			Json tiers = Json::array();
