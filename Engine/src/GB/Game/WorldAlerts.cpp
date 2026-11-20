@@ -21,7 +21,7 @@ namespace GB
 			return b;
 		}
 
-		bool IsCondition(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct"; }
+		bool IsCondition(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field"; }
 		bool Counted(const std::string& kind) { return kind == "war" || kind == "inventor"; }   // (events that add up into one alert)
 
 		std::string NameOr(const std::string& name, int id) { return name.empty() ? "clan " + std::to_string(id) : name; }
@@ -41,6 +41,7 @@ namespace GB
 			if (a.Kind == "extinct") return clan + " has died out (" + std::to_string(static_cast<int>(a.Value)) + " dead)";
 			if (a.Kind == "inventor") return "inventor of " + clan + ": " + a.What + (a.Value > 1.0f ? " (" + std::to_string(static_cast<int>(a.Value)) + " discoveries)" : std::string());
 			if (a.Kind == "split") return clan + " splits: the " + other + " are founded";
+			if (a.Kind == "field") return clan + ": " + a.Stall.Zone + " stopped: " + a.Stall.Text;   // T369
 			return clan + ": " + a.Kind;
 		}
 
@@ -93,7 +94,7 @@ namespace GB
 
 	const std::vector<std::string>& AlertKinds()
 	{
-		static const std::vector<std::string> kinds = { "hunger", "winter", "war", "extinct", "inventor", "split" };
+		static const std::vector<std::string> kinds = { "hunger", "winter", "war", "extinct", "inventor", "split", "field" };
 		return kinds;
 	}
 
@@ -115,6 +116,11 @@ namespace GB
 				s.FoodDays = t.FoodDays();
 				s.Survival = t.MaslowTier() == "survival";
 				s.Winter = ForecastWinter(t.Config.Seasons, t.WorldSeconds(), t.Config.Needs.DaySeconds, s.FoodDays);
+				for (FieldStall& st : t.Zones().Stalls(t))   // T369 (only the player's zones: none for a clan of the AI)
+				{
+					const Field* f = FarmZones::Find(t, st.Zone);
+					s.Fields.push_back({ std::move(st), f ? f->Centre() : t.Config.Economy.Camp });
+				}
 			}
 			s.Camp = t.Config.Economy.Camp;
 			in.Clans.push_back(std::move(s));
@@ -174,6 +180,16 @@ namespace GB
 				x.Value = c.Winter.Short;
 				x.Value2 = c.Winter.FoodDays;
 				x.Value3 = c.Winter.In ? 0.0f : std::max(c.Winter.ToWinter, 0.01f);
+				out.push_back(std::move(x));
+			}
+			for (const ClanAlertState::FieldAlert& fa : c.Fields)   // T369: a zone of the player's that is stopped (one alert per zone)
+			{
+				Alert x = a;
+				x.Kind = "field";
+				x.Key = "field:" + std::to_string(c.Clan) + ":" + fa.Stall.Zone + ":" + fa.Stall.Code;   // (another reason: another alert, shown again)
+				x.Level = AlertLevel::Important;
+				x.Stall = fa.Stall;
+				x.Where = fa.At;
 				out.push_back(std::move(x));
 			}
 		}

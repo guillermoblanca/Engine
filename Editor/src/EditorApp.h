@@ -663,6 +663,7 @@ namespace GB::Editor
 		std::string ZoneStatus();                      // `colony zone status`
 		std::string ZoneLabel(const std::string& zone) const;            // "zone 3" -> "Field 3" (in the player's language)
 		std::string CropLabel(const Tribe& t, const std::string& crop) const;
+		std::string FieldStallText(const FieldStall& stall) const;       // T369: why a zone is stopped, in the player's language
 		bool IconLabelButton(const std::string& id, const std::string& icon, const std::string& label, bool lit, bool dim = false);   // an atlas icon and its word, lit ochre when chosen
 		void DrawPersonWork(const Tribe& t, const TribeMember& m);
 		std::string PersonWhy(const Tribe& t, const TribeMember& m) const;
