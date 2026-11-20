@@ -157,12 +157,6 @@ namespace GB::Editor
 			dl->AddLine(ImVec2(at.x, at.y + lh + 2.0f), ImVec2(at.x + width, at.y + lh + 2.0f), T::Faded(T::Ochre, 0.45f), 1.0f);
 			ImGui::Dummy(ImVec2(1.0f, 3.0f));
 		};
-		auto icon = [&](const std::string& id, float side, unsigned tint)
-		{
-			const ImVec2 at = ImGui::GetCursorScreenPos();
-			ImGui::Dummy(ImVec2(side, side));
-			if (!IconAt(dl, IconFor(id), at.x, at.y, side, tint)) dl->AddRect(at, ImVec2(at.x + side, at.y + side), T::BoneDim, 3.0f);
-		};
 		// a word on the draw list, cut where `right` begins (the recipes' names before their column of buttons); true when it was cut
 		auto clipped = [&](ImVec2 at, ImU32 ink, const std::string& text, float right)
 		{
@@ -188,6 +182,9 @@ namespace GB::Editor
 		};
 		const std::string under = Under(name);
 		const float left = ImGui::GetCursorScreenPos().x;
+		// T379: the right edge is the window's real one: a tall sheet grows a scrollbar that eats its width, and the buttons placed on the right
+		// ("Grow to M", "Take apart", "Add") were cut under it
+		width = std::max(60.0f, std::min(width, ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - left));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);   // (popped at the end: every line of the sections wraps inside the sheet)
 
 		// ================= the yard of a house (T368a)
@@ -337,9 +334,12 @@ namespace GB::Editor
 				const float bw = ImGui::CalcTextSize(label.c_str()).x + 2.0f * style.FramePadding.x, right = left + width - bw - 8.0f;
 				const ImVec2 textAt(at.x + lh + 14.0f, at.y);
 				const std::string moduleName = buildingName(v.Module);
-				clipped(textAt, T::Bone, moduleName, right);
+				const bool nameCut = clipped(textAt, T::Bone, moduleName, right);
 				const float nameW = std::min(ImGui::CalcTextSize(moduleName.c_str()).x, right - textAt.x);
-				clipped(ImVec2(textAt.x + nameW + 8.0f, textAt.y), T::BoneDim, L.Name("slot", v.Slot.Kind, v.Slot.Kind) + " \xC2\xB7 " + (v.Done ? L.Text("stands") : L.Text("a work under way")), right);
+				const std::string where = L.Name("slot", v.Slot.Kind, v.Slot.Kind) + " \xC2\xB7 " + (v.Done ? L.Text("stands") : L.Text("a work under way"));
+				const bool whereCut = clipped(ImVec2(textAt.x + nameW + 8.0f, textAt.y), T::BoneDim, where, right);
+				// T379: a narrow sheet cuts the slot and the state: the whole line on hover
+				if ((nameCut || whereCut) && ImGui::IsMouseHoveringRect(at, ImVec2(right, at.y + lh + 2.0f))) ImGui::SetTooltip("%s", (moduleName + " \xC2\xB7 " + where).c_str());
 				ImGui::SetCursorScreenPos(ImVec2(left + width - bw, at.y - 1.0f));
 				if (ImGui::SmallButton((label + "###rm").c_str())) run("game module remove " + under + " " + Under(v.Site));
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("It comes down; all it cost goes back to the store").c_str());
@@ -362,58 +362,59 @@ namespace GB::Editor
 				ImGui::Indent(8.0f);
 				ImGui::Dummy(ImVec2(1.0f, 2.0f));
 				const Provisions houseGives = HouseGives(*own, name, def, nullptr);   // (T370: each row says what its module adds to it)
-				for (const HouseModules::Offer& o : mods.Offers(*own, name))
+				// T379: one compact row per module (two lines: its name, then its cost and what it adds), so the open list fits a 1280x720 screen;
+				// what the clan does not know yet is folded into one line after them, as the recipes' "N more to discover"
+				std::vector<const HouseModules::Offer*> unknown;
+				const float side = 2.0f * lh + 2.0f, rowH = side + 2.0f;
+				const std::string add = L.Text("Add");
+				const float addW = ImGui::CalcTextSize(add.c_str()).x + 2.0f * style.FramePadding.x;
+				const std::vector<HouseModules::Offer> offers = mods.Offers(*own, name);   // (kept: `unknown` points into it after the loop)
+				for (const HouseModules::Offer& o : offers)
 				{
 					const auto d = m_Buildings.Defs.find(o.Id);
 					if (d == m_Buildings.Defs.end()) continue;
+					if (!o.Known) { unknown.push_back(&o); continue; }
 					ImGui::PushID(o.Id.c_str());
-					const bool can = o.Known && o.Room;
+					const bool can = o.Room;
 					const ImVec2 row = ImGui::GetCursorScreenPos();
 					const bool chosen = s_GhostModule == o.Id;
-					if (o.Known) icon(CategoryIcon(d->second.Module.Category), lh + 8.0f, can ? 0xFFFFFFFFu : 0x80FFFFFFu);
-					else { unknownTile(row, lh + 8.0f); ImGui::Dummy(ImVec2(lh + 8.0f, lh + 8.0f)); }
-					ImGui::SameLine(0.0f, 6.0f);
-					ImGui::BeginGroup();
-					if (!o.Known) ImGui::TextDisabled("?");
-					else if (can) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(chosen ? T::Ochre : T::Bone), "%s", buildingName(o.Id).c_str());
-					else ImGui::TextDisabled("%s", buildingName(o.Id).c_str());
-					if (o.Known)
+					const unsigned tint = can ? 0xFFFFFFFFu : 0x80FFFFFFu;
+					if (!IconAt(dl, CategoryIcon(d->second.Module.Category), row.x, row.y + 1.0f, side, tint)) dl->AddRect(ImVec2(row.x, row.y + 1.0f), ImVec2(row.x + side, row.y + 1.0f + side), T::BoneDim, 3.0f);
+					const float tx = row.x + side + 6.0f, edge = left + width - 6.0f;
+					const float right = can ? edge - addW - 8.0f : edge;
+					const std::string moduleName = buildingName(o.Id);
+					const bool nameCut = clipped(ImVec2(tx, row.y), can ? (chosen ? T::Ochre : T::Bone) : T::BoneDim, moduleName, right);
+					// the second line: its cost as icons and numbers, then what it adds to the house in green (T370), or why it does not fit
+					const float y2 = row.y + lh + 3.0f;
+					float px = tx;
+					std::string tip;
+					for (const auto& [item, n] : d->second.TotalNeeds())
 					{
-						// its cost as icons and numbers
-						bool first = true;
-						for (const auto& [item, n] : d->second.TotalNeeds())
-						{
-							if (!first) ImGui::SameLine(0.0f, 4.0f);
-							first = false;
-							const ImVec2 at = ImGui::GetCursorScreenPos();
-							const std::string num = std::to_string(n);
-							ImGui::Dummy(ImVec2(lh + 4.0f + ImGui::CalcTextSize(num.c_str()).x, lh));
-							if (!IconAt(dl, IconFor(item), at.x, at.y, lh, can ? 0xFFFFFFFFu : 0x80FFFFFFu)) dl->AddRect(at, ImVec2(at.x + lh, at.y + lh), T::BoneDim, 2.0f);
-							dl->AddText(ImVec2(at.x + lh + 2.0f, at.y), can ? T::Bone : T::BoneDim, num.c_str());
-							if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (Lang::Cap(itemName(item)) + " x" + num).c_str());
-						}
-						// T370 (D90 B1): what it adds to the house, in green with its "+" (nothing new: no line)
-						const Provisions adds = AddedProvisions(houseGives, SumProvisions({ houseGives, ProvisionsOf(d->second) }));
-						DrawGives(adds, true, std::max(60.0f, left + width - 70.0f - ImGui::GetCursorScreenPos().x), std::string());
-						if (!o.Room) ImGui::TextDisabled("%s", L.Text("no free slot of its kind").c_str());
+						const std::string num = std::to_string(n);
+						const float start = px;
+						if (!IconAt(dl, IconFor(item), px, y2, lh, tint)) dl->AddRect(ImVec2(px, y2), ImVec2(px + lh, y2 + lh), T::BoneDim, 2.0f);
+						px += lh + 2.0f;
+						dl->AddText(ImVec2(px, y2), can ? T::Bone : T::BoneDim, num.c_str());
+						px += ImGui::CalcTextSize(num.c_str()).x + 6.0f;
+						if (ImGui::IsMouseHoveringRect(ImVec2(start, y2), ImVec2(px, y2 + lh))) tip = Lang::Cap(itemName(item)) + " x" + num;
 					}
-					else
-					{
-						std::string techs;
-						for (const std::string& t : o.Techs) techs += (techs.empty() ? "" : L.Text(" or ")) + Lang::Cap(L.Name("tech", t, t));
-						ImGui::TextDisabled("%s", L.Text("needs {0}", techs).c_str());
-					}
-					ImGui::EndGroup();
-					const float rowEnd = ImGui::GetItemRectMax().y;
+					std::string adds;
+					for (const Provision& given : AddedProvisions(houseGives, SumProvisions({ houseGives, ProvisionsOf(d->second) })))
+						adds += (adds.empty() ? "" : ", ") + GiveLineOf(given, true).Text;
+					const std::string tail = can ? adds : L.Text("no free slot of its kind");
+					const bool tailCut = !tail.empty() && clipped(ImVec2(px + 2.0f, y2), can ? T::Good : T::BoneDim, tail, right);
+					ImGui::SetCursorScreenPos(row);
+					ImGui::Dummy(ImVec2(right - row.x, rowH));
+					const bool overRow = ImGui::IsItemHovered();
+					if (tip.empty() && overRow && (nameCut || tailCut))
+						tip = moduleName + (adds.empty() ? std::string() : "\n" + L.Text("It adds: {0}", adds)) + (can ? std::string() : "\n" + L.Text("no free slot of its kind"));
+					if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
+					const float rowEnd = row.y + rowH;
 					if (can)
 					{
-						const std::string add = L.Text("Add");
-						const float bw = ImGui::CalcTextSize(add.c_str()).x + 2.0f * style.FramePadding.x;
-						ImGui::SetCursorScreenPos(ImVec2(left + width - bw - 8.0f, row.y + 2.0f));
+						ImGui::SetCursorScreenPos(ImVec2(edge - addW, row.y + (rowH - lh) * 0.5f));
 						if (ImGui::SmallButton((add + "###add").c_str())) { run("game module add " + under + " " + o.Id); ToggleYardMenu(name, std::string()); }
 						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The clan brings its materials and builds it in the slot shown on the ground").c_str());
-						ImGui::SetCursorScreenPos(ImVec2(row.x, std::max(rowEnd, ImGui::GetItemRectMax().y) + style.ItemSpacing.y));
-						ImGui::Dummy(ImVec2(0.0f, 0.0f));
 						// the row under the mouse (or the chosen one): lit, and its ghost on the ground in the slot the engine would take
 						if (ImGui::IsMouseHoveringRect(row, ImVec2(left + width, rowEnd))) s_HoverGhost = o.Id;
 						if (chosen || s_HoverGhost == o.Id)
@@ -423,7 +424,25 @@ namespace GB::Editor
 							split.SetCurrentChannel(dl, 2);
 						}
 					}
+					ImGui::SetCursorScreenPos(ImVec2(row.x, rowEnd + style.ItemSpacing.y));
+					ImGui::Dummy(ImVec2(0.0f, 0.0f));
 					ImGui::PopID();
+				}
+				if (!unknown.empty())
+				{
+					std::string techs, tip;
+					for (const HouseModules::Offer* o : unknown)
+					{
+						std::string these;
+						for (const std::string& t : o->Techs) these += (these.empty() ? "" : L.Text(" or ")) + Lang::Cap(L.Name("tech", t, t));
+						if (techs.find(these) == std::string::npos) techs += (techs.empty() ? "" : ", ") + these;
+						tip += (tip.empty() ? "" : "\n") + std::string("? ") + L.Text("needs {0}", these);
+					}
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					unknownTile(ImVec2(at.x, at.y + 1.0f), lh + 2.0f);
+					const bool cut = clipped(ImVec2(at.x + lh + 10.0f, at.y + 2.0f), T::BoneDim, L.Text("{0} more to discover, with {1}", static_cast<int>(unknown.size()), techs), left + width - 6.0f);
+					ImGui::Dummy(ImVec2(width - 16.0f, lh + 4.0f));
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ((cut ? L.Text("{0} more to discover, with {1}", static_cast<int>(unknown.size()), techs) + "\n" : std::string()) + tip).c_str());
 				}
 				ImGui::Dummy(ImVec2(1.0f, 2.0f));
 				ImGui::Unindent(8.0f);
