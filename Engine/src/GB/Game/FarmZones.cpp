@@ -403,6 +403,7 @@ namespace GB
 			const Zone* z = Of(f.Name);
 			std::string head = z ? " [crop " + (z->Auto ? std::string("auto") : z->Crop.empty() ? std::string("any") : z->Crop) + ", plan " + z->Plan + "]" : std::string(" [the clan's, auto]");
 			if (const std::string c = Clearing(f.Name); !c.empty()) head += "; " + c;   // T337 (only while something stands in it)
+			if (const std::optional<FieldStall> st = StallOf(tribe, f)) head += "; stopped: " + st->Text;   // T369 (only while it is)
 			s += (s.empty() ? "" : "\n") + f.Report() + head;
 		}
 		return s.empty() ? std::string("no zones") : s;

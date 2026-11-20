@@ -177,7 +177,24 @@ int GBTest_world_alerts(int, char**)
 		for (const Alert& a : board.All()) warLeft = warLeft || a.Kind == "war";
 		Check(!warLeft && board.All().empty(), "two and a half days of peace: the war goes; nothing holds: the board is empty");
 		Check(board.Text() == "no alerts", "and says so");
-		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1", "the count by kind: " + board.RaisedLine());
+		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0", "the count by kind: " + board.RaisedLine());
+	}
+
+	// ---- T369: a zone of the player's that is stopped is an important alert at the zone, with why; it goes when the zone works again
+	{
+		const double spring = 2.0 * kDay;
+		AlertInput f;
+		f.Now = spring;
+		f.Clans = { clan(0, "Clan 1", 6, 40.0f, spring) };
+		f.Clans[0].Fields.push_back({ FieldStall{ "zone 1", "seed", "barley", "no barley seed in the store (barley_seed)" }, glm::vec2(20.0f, -4.0f) });
+		AlertBoard board;
+		board.Update(WorldAlerts(f, rules), spring, rules, 1200.0f);
+		const Alert* a = Find(board.All(), "field:0:zone 1:seed");
+		Check(a && a->Level == AlertLevel::Important && a->Where == glm::vec2(20.0f, -4.0f) && a->Text == "Clan 1: zone 1 stopped: no barley seed in the store (barley_seed)",
+			"a zone with no seed of its crop: an important alert at the zone" + (a ? ": " + a->Text : std::string()));
+		f.Clans[0].Fields.clear();
+		board.Update(WorldAlerts(f, rules), spring + 60.0, rules, 1200.0f);
+		Check(board.All().empty() && board.Raised().at("field") == 1, "seed in the store again: the alert goes");
 	}
 
 	// ---- the section

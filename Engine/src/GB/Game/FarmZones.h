@@ -23,10 +23,12 @@
 //
 // The tribe owns one (Tribe::Zones()) and calls it from one line in each place: PostEconomyJobs (Post), EconomyJobScore and EconomyOptions
 // (WorkPlace), ExecuteEconomy (Pick). Saved under "farmzones" when there is a zone. CPU only, deterministic.
+#include "GB/Game/FieldStall.h"
 #include "GB/Game/Scenery.h"
 #include "GB/Gameplay/Ecology.h"
 #include <glm/glm.hpp>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -122,6 +124,13 @@ namespace GB
 		// first: 3 tree, 1 rock (6 plots wait); no axe for tree"; "" = nothing). Both from the last Post (or the painting).
 		const std::set<size_t>* Blocked(const std::string& field) const;
 		std::string Clearing(const std::string& field) const;
+
+		// ---- T369: why a zone of the player's is stopped (FieldStall.cpp; only reads)
+		// The first reason that stops a zone's work now (no seed of its crop, no hoe, nobody who knows the field's technology, the work table
+		// at "-"...: FieldStall.cpp lists them); nullopt: it goes on, it has nothing to do now, or it is a field of the clan's own.
+		std::optional<FieldStall> StallOf(const Tribe& tribe, const Field& field) const;
+		// Every zone of the player's that is stopped, in the order of the fields (empty for a clan with no zone: the AI's, GBSim's).
+		std::vector<FieldStall> Stalls(const Tribe& tribe) const;
 
 		bool Empty() const { return m_Zones.empty(); }
 		void Clear() { m_Zones.clear(); m_Blocked.clear(); m_ClearText.clear(); m_Clean.clear(); }

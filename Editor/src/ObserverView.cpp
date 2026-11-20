@@ -1536,6 +1536,7 @@ namespace GB::Editor
 		if (a.Kind == "inventor")
 			return a.Value > 1.0f ? L.Text("Inventor ({0}): {1} ({2} discoveries)", clan, Lang::Cap(L.Line(a.What)), static_cast<int>(a.Value)) : L.Text("Inventor ({0}): {1}", clan, Lang::Cap(L.Line(a.What)));
 		if (a.Kind == "split") return L.Text("{0} splits: {1} is founded", clan, other);
+		if (a.Kind == "field") return L.Text("{0}: {1} stopped: {2}", clan, ZoneLabel(a.Stall.Zone), FieldStallText(a.Stall));   // T369
 		return a.Text;
 	}
 

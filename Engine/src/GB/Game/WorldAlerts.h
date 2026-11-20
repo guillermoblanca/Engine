@@ -1,4 +1,5 @@
 #pragma once
+#include "GB/Game/FieldStall.h"
 #include "GB/Game/WinterOutlook.h"
 #include <glm/glm.hpp>
 #include <functional>
@@ -29,6 +30,8 @@ namespace GB
 	//                        number of discoveries goes up and the last one is named (GBSim 3x6 makes about 12 a day); it goes Rules.EventDays
 	//                        days after the last
 	//   split     important  a clan splits and founds another (the history's "found")
+	//   field     important  T369: a farm zone the player painted is stopped, with why (FarmZones::StallOf: no seed, no hoe, nobody who knows how,
+	//                        the work table...); one per zone, it goes when the zone works again. Only the player's zones: never a clan of the AI
 	// The thresholds are data: the "alerts" section (assets/data/director.json), read by the editor and GBSim alike.
 	struct AlertRules
 	{
@@ -61,6 +64,7 @@ namespace GB
 		float Value2 = 0.0f;           // hunger: people alive; winter: days of food in hand; war: unused
 		float Value3 = 0.0f;           // winter: days until the winter (0 in it); the others: unused
 		std::string Who, What;         // inventor: who and the line the log said; war, split: the last event's line
+		FieldStall Stall;              // field: the zone and why it is stopped (FieldStall.h)
 		std::string Text;              // in English, for `observer alerts` and the report
 		glm::vec2 Where{ 0.0f };       // where the camera goes ([go]): the clan's camp, or where the event happened
 		bool HasWhere = false;
@@ -78,6 +82,8 @@ namespace GB
 		bool Survival = false;          // Tribe::MaslowTier() == "survival"
 		WinterOutlook Winter;
 		glm::vec2 Camp{ 0.0f };
+		struct FieldAlert { FieldStall Stall; glm::vec2 At{ 0.0f }; };
+		std::vector<FieldAlert> Fields;   // T369: the player's zones that are stopped, and where (the zone's middle)
 	};
 	struct AlertInput
 	{
