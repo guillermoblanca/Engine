@@ -230,6 +230,7 @@ int GBTest_workshops(int, char**)
 		v.Tribe_.Members()[0].Skills[family] = v.Tribe_.Config.Work.Skills.Max;
 		Check(plain && Workshops::BatchSeconds(v.Tribe_, v.Tribe_.Members()[0], *plain) == v.Tribe_.Config.Econ.Production.Seconds, "even with aptitude 100");
 		const Recipe* flour = v.Recipes.Find("flour");
+		v.Tribe_.Members()[1].Skills[family] = 0.0f;   // pace 1: no aptitude of its own (the run so far may have trained some)
 		Check(flour && flour->Seconds == 60.0f && Workshops::BatchSeconds(v.Tribe_, v.Tribe_.Members()[1], *flour) == 60.0f, "flour takes 60 s at pace 1");
 		const float skilled = flour ? Workshops::BatchSeconds(v.Tribe_, v.Tribe_.Members()[0], *flour) : 0.0f;
 		std::fprintf(stderr, "  flour at aptitude 100: %.2f s\n", static_cast<double>(skilled));
