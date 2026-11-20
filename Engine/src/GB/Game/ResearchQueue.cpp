@@ -100,6 +100,8 @@ namespace GB
 		const bool had = !m_Queue.empty();
 		m_Queue.clear();
 		tribe.UpdateGoals();
+		// T377: the player's clan of the colony learns only what is queued (Allows): with nothing queued nobody researches
+		if (m_Player) return { true, had ? "research queue cleared: nobody researches; choose what to research in the tree" : "the research queue is empty" };
 		return { true, had ? "research queue cleared: the clan chooses what to seek" : "the research queue is empty" };
 	}
 
@@ -134,7 +136,8 @@ namespace GB
 	std::string ResearchQueue::List(const Tribe& tribe, const std::function<bool(const std::string&)>& shown) const
 	{
 		std::string text;
-		if (m_Queue.empty()) text = "research queue empty: the clan chooses what to seek";
+		if (m_Queue.empty()) text = m_Player ? "research queue empty: nobody researches; choose what to research in the tree"   // (T377: Allows)
+			: "research queue empty: the clan chooses what to seek";
 		else
 		{
 			std::map<std::string, float> progress;

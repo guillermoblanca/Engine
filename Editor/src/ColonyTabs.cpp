@@ -627,7 +627,26 @@ namespace GB::Editor
 		ImGui::PushItemWidth(leftW);
 		// ---- the queue
 		heading(L.Text("Study queue"), queue.Empty() ? std::string() : L.Text("drag to reorder"));
-		if (queue.Empty()) ImGui::TextDisabled("%s", L.Text("The study queue is empty: add one below or from the tree").c_str());
+		if (queue.Empty() && queue.Player())
+		{
+			// T377: the player's clan of the colony learns only what is queued (ResearchQueue::Allows), so an empty queue means nobody researches:
+			// a soft notice (an ochre card with its icon), not an alert
+			const std::string head = L.Text("Empty queue: nobody researches");
+			const std::string more = L.Text("Choose what to research in the tree or below");
+			const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + leftW - 4.0f, a.y + lineH * 2.0f + 14.0f);
+			ImGui::Dummy(ImVec2(b.x - a.x, b.y - a.y));
+			dl->AddRectFilled(a, b, T::HideRaised, 6.0f);
+			dl->AddRectFilled(a, b, T::Faded(T::Ochre, 0.12f), 6.0f);
+			dl->AddRect(a, b, T::Faded(T::Ochre, 0.7f), 6.0f, 0, 1.0f);
+			const float side = b.y - a.y - 12.0f;
+			float tx = a.x + 10.0f;
+			if (IconAt(dl, "experiment", tx, a.y + 6.0f, side)) tx += side + 8.0f;
+			dl->AddText(ImVec2(tx, a.y + 5.0f), T::Ochre, fit(head, b.x - tx - 8.0f).c_str());
+			dl->AddText(ImVec2(tx, a.y + 9.0f + lineH), T::Bone, fit(more, b.x - tx - 8.0f).c_str());
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Your clan learns only what is in the queue: nothing is found by chance while it is empty").c_str());
+			ImGui::Dummy(ImVec2(0.0f, 2.0f));
+		}
+		else if (queue.Empty()) ImGui::TextDisabled("%s", L.Text("The study queue is empty: add one below or from the tree").c_str());
 		const float rowH = lineH * 2.0f + 16.0f, box = ImGui::GetFrameHeight();
 		for (size_t i = 0; i < queue.All().size(); ++i)
 		{
@@ -710,7 +729,8 @@ namespace GB::Editor
 		for (const auto& [id, e] : status.All()) if (e.Shown && e.State == TechState::OwnPace) own.push_back(id);
 		if (!own.empty())
 		{
-			heading(L.Text("What they learn on their own"));
+			// T377: in the player's clan of the colony nothing goes on alone: what was begun waits until it is queued
+			heading(queue.Player() ? L.Text("Begun, waiting outside the queue") : L.Text("What they learn on their own"));
 			const float ownH = lineH * 2.0f + 14.0f;
 			for (const std::string& id : own)
 			{
@@ -729,7 +749,8 @@ namespace GB::Editor
 				dl->AddText(ImVec2(right - ImGui::CalcTextSize(pct.c_str()).x, a.y + 4.0f), T::Bone, pct.c_str());
 				std::string who;
 				for (const std::string& m : e.Who) who += (who.empty() ? "" : ", ") + m;
-				dl->AddText(ImVec2(tx, a.y + 6.0f + lineH), T::BoneDim, fit((who.empty() ? L.Text("by luck, watching or lessons") : L.Text("{0}, on their own", who)) + "  \xC2\xB7  " + L.Text("not in the queue"), right - tx).c_str());
+				dl->AddText(ImVec2(tx, a.y + 6.0f + lineH), T::BoneDim, fit(queue.Player() ? L.Text("stopped: add it to the queue to go on")
+					: (who.empty() ? L.Text("by luck, watching or lessons") : L.Text("{0}, on their own", who)) + "  \xC2\xB7  " + L.Text("not in the queue"), right - tx).c_str());
 				const float v = std::clamp(e.Progress, 0.0f, 1.0f);
 				dl->AddRectFilled(ImVec2(tx, b.y - 5.0f), ImVec2(right, b.y - 3.0f), T::HideLine, 1.0f);
 				dl->AddRectFilled(ImVec2(tx, b.y - 5.0f), ImVec2(tx + (right - tx) * v, b.y - 3.0f), T::BoneDim, 1.0f);

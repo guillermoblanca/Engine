@@ -941,10 +941,14 @@ namespace GB::Editor
 			const ImVec2 a(x, row.y), b(std::min(row.x + width - 4.0f, x + std::max(hintW, row.x + width - 4.0f - x)), row.y + cardH);
 			if (b.x - a.x > 80.0f)
 			{
-				DashedRect(dl, a, b, T::HideLine, 1.0f);
-				const std::vector<std::string> wl = Wrap(queue.empty() ? L.Text("The queue is empty: right click a light card to add it, or open its card") : L.Text("+ right click a light card to add it; click it for its card"), b.x - a.x - 16.0f, 2);
+				// T377: the player's clan of the colony learns only what is queued: an empty queue there says nobody researches (ochre, soft)
+				const bool idle = queue.empty() && t.Research().Player();
+				DashedRect(dl, a, b, idle ? T::Ochre : T::HideLine, 1.0f);
+				const std::string hint = idle ? L.Text("Empty queue: nobody researches. Right click a light card to add it")
+					: queue.empty() ? L.Text("The queue is empty: right click a light card to add it, or open its card") : L.Text("+ right click a light card to add it; click it for its card");
+				const std::vector<std::string> wl = Wrap(hint, b.x - a.x - 16.0f, 2);
 				float ty = (a.y + b.y) * 0.5f - static_cast<float>(wl.size()) * lineH * 0.5f;
-				for (const std::string& l : wl) { dl->AddText(ImVec2((a.x + b.x - ImGui::CalcTextSize(l.c_str()).x) * 0.5f, ty), T::BoneDim, l.c_str()); ty += lineH; }
+				for (const std::string& l : wl) { dl->AddText(ImVec2((a.x + b.x - ImGui::CalcTextSize(l.c_str()).x) * 0.5f, ty), idle ? T::Ochre : T::BoneDim, l.c_str()); ty += lineH; }
 			}
 		}
 		ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + cardH + 6.0f));
@@ -959,7 +963,7 @@ namespace GB::Editor
 		}
 		if (!own.empty())
 		{
-			const std::string line = L.Text("On their own, outside the queue:") + "  " + own;
+			const std::string line = (t.Research().Player() ? L.Text("Waiting outside the queue:") : L.Text("On their own, outside the queue:")) + "  " + own;   // (T377)
 			bool cut = false;
 			ImGui::TextDisabled("%s", Fit(line, width - 8.0f, &cut).c_str());
 			if (cut && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", line.c_str());
