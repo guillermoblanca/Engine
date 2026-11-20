@@ -10,8 +10,10 @@
 //  - The fire keeps a small reserve at hand (economy.logistics.campReserve): deposits fill it first; the rest of its pile is hauled to the
 //    buildings (a "haul" job from the camp), so the first store built empties the old pile by the fire.
 //  - Food keeps where it lies: the store spoils at the mean rate of where its food is (Keep).
+//  - TL2: a workshop's input and output are places of this ledger too ("<building>#in", "<building>#out": GB/Game/Workshops.h), kept while it
+//    stands, with or without a store building. Deposits never go to them; Source offers the outputs; the fire's restock ignores them.
 // Invariant: for each item the buildings hold no more than the total (Reconcile trims them after any take that did not say where: the fire's
-// share goes first). Saved with the tribe ("stores", version 1); an older save has none: everything lies by the fire and is hauled in.
+// share goes first, then the store buildings, then the workshops' outputs, and their inputs last). Saved with the tribe ("stores", version 1); an older save has none: everything lies by the fire and is hauled in.
 #include "GB/Game/StoreLayout.h"
 #include "GB/Gameplay/Items.h"
 #include <glm/vec2.hpp>

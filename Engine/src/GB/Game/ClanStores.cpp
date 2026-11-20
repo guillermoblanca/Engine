@@ -2,6 +2,7 @@
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Workshops.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -151,6 +152,22 @@ namespace GB
 			const auto it = p.Held.find(item);
 			consider(p.Name, p.Door, it == p.Held.end() ? 0 : it->second, &p);
 		}
+		// TL2: a workshop's output is open: what it made is taken there as at a store building (its input never: it is reserved)
+		for (const auto& [key, items] : m_Held)
+		{
+			std::string building;
+			bool output = false;
+			Workshops::Site site;
+			const auto it = items.find(item);
+			if (it == items.end() || !Workshops::IsPlace(key, &building, &output) || !output || !Workshops::Find(tribe, building, site)) continue;
+			StoreLayout::Place p;
+			p.Name = key;
+			p.Kind = site.Def->Id;
+			p.Pos = p.Door = site.Pos;
+			p.Reach = site.Def->Radius() + 3.0f;
+			p.Held = items;
+			consider(key, p.Door, it->second, &p);
+		}
 		return best;
 	}
 
@@ -216,22 +233,33 @@ namespace GB
 				if (pile->Store.Stacks().empty()) pile = tribe.m_Econ.Stockpiles.erase(pile);
 				else ++pile;
 			}
-		// a building that is gone (or no longer keeps things) lets go of what it held: it lies by the fire
+		// a building that is gone (or no longer keeps things) lets go of what it held: it lies by the fire (TL2: a workshop's places stay while
+		// it stands)
 		for (auto b = m_Held.begin(); b != m_Held.end();)
 		{
-			const bool there = std::any_of(places.begin(), places.end(), [&](const StoreLayout::Place& p) { return p.Name == b->first; });
+			std::string shop;
+			Workshops::Site site;
+			const bool there = Workshops::IsPlace(b->first, &shop) ? Workshops::Find(tribe, shop, site)
+				: std::any_of(places.begin(), places.end(), [&](const StoreLayout::Place& p) { return p.Name == b->first; });
 			b = there ? std::next(b) : m_Held.erase(b);
 		}
 		// the buildings hold no more than the total: what was taken without saying where came from the fire first, then from the buildings
+		// (TL2: then from the workshops' outputs, and from their inputs last: what they reserve is the last to go)
 		std::map<std::string, int> over;
 		for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) over[id] += k;
 		for (auto& [id, n] : over) n -= tribe.m_Store.Count(id);
-		for (auto& [b, items] : m_Held)
-			for (auto i = items.begin(); i != items.end();)
+		for (int pass = 0; pass < 3; ++pass)
+			for (auto& [b, items] : m_Held)
 			{
-				int& o = over[i->first];
-				if (o > 0) { const int k = std::min(o, i->second); i->second -= k; o -= k; }
-				i = i->second > 0 ? std::next(i) : items.erase(i);
+				bool output = false;
+				const int rank = Workshops::IsPlace(b, nullptr, &output) ? (output ? 1 : 2) : 0;
+				if (rank != pass) continue;
+				for (auto i = items.begin(); i != items.end();)
+				{
+					int& o = over[i->first];
+					if (o > 0) { const int k = std::min(o, i->second); i->second -= k; o -= k; }
+					i = i->second > 0 ? std::next(i) : items.erase(i);
+				}
 			}
 		for (auto b = m_Held.begin(); b != m_Held.end();) b = b->second.empty() ? m_Held.erase(b) : std::next(b);
 	}
@@ -351,7 +379,7 @@ namespace GB
 				{
 					int lack = -1;
 					for (const auto& [b, items] : stores.Ledger())
-						if (building.empty() || b == building)
+						if ((building.empty() || b == building) && !Workshops::IsPlace(b))   // (TL2: a workshop's places are not the fire's stores)
 							for (const auto& [id, n] : items)
 							{
 								if (!tribe.IsFood(id) || n <= 0) continue;
@@ -363,7 +391,7 @@ namespace GB
 				const int lack = stores.ReserveShort(tribe, key);
 				int held = 0;
 				for (const auto& [b, items] : stores.Ledger())
-					if (building.empty() || b == building)
+					if ((building.empty() || b == building) && !Workshops::IsPlace(b))
 						if (const auto i = items.find(key); i != items.end()) held += i->second;
 				if (const int k = std::min(lack, held); k > 0) out[key] = k;
 			}

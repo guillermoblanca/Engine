@@ -211,6 +211,7 @@ namespace GB
 				for (const ItemSlot& s : pile.Store.Stacks()) if (s.Count <= 0) r.Add(pile.Name, s.Id + " x" + std::to_string(s.Count));
 				check(pile.Name, pile.Store, kind->second.Cap, nullptr);
 			}
+			for (const std::string& w : Workshops::Violations(*v.Clan)) r.Add("ledger", w);   // TL2: the ledger within the store; a workshop's places within its room
 		}
 
 		// The tribe's fire is the interactive it says it is: the entity is there, its fuel is within limits, it is lit exactly when it has fuel to burn

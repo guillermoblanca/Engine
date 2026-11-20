@@ -35,6 +35,7 @@
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/RecipeChoices.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Buildings.h"
@@ -373,6 +374,7 @@ namespace GB
 		friend class BushKeeper;      // T335: a berry bush moved by the camp (GB/Game/BushKeeper.h), out of this class
 		friend class HouseModules;    // TALLERES 10 (prototype): the modules of the houses' yards (GB/Game/HouseModules.h), out of this class
 		friend class RecipeChoices;   // TL4 (prototype): which recipes each building makes (GB/Game/RecipeChoices.h), out of this class
+		friend class Workshops;       // TL1, TL2: the time of a batch and the workshops (GB/Game/Workshops.h), out of this class
 		friend class HomeMeals;       // T372: a household with dining keeps its pantry and eats at home (GB/Game/HomeMeals.h), out of this class
 		friend class Routes;          // T372: the last legs of each person's walks (GB/Game/Routes.h), out of this class
 	public:
@@ -681,6 +683,7 @@ namespace GB
 		const HouseModules& Modules() const { return m_Modules; }
 		RecipeChoices& Choices() { return m_RecipeChoices; }   // TL4 (prototype): which recipes each building makes
 		const RecipeChoices& Choices() const { return m_RecipeChoices; }
+		Workshops& Shops() { return m_Shops; } const Workshops& Shops() const { return m_Shops; }   // TL2: the workshops (GB/Game/Workshops.h)
 		ResearchQueue& Research() { return m_Research; }   // T324: the player's research queue (GB/Game/ResearchQueue.h)
 		const ResearchQueue& Research() const { return m_Research; }
 		// T277: what its people ate since the run began, by food and by source (GB/Game/MealLog.h; GBSim --report)
@@ -1047,6 +1050,7 @@ namespace GB
 		ResearchQueue m_Research;   // T324: the player's research queue (saved under "research" when there is one)
 		HouseModules m_Modules;     // TALLERES 10 (prototype): the modules of the houses (saved under "modules" when there is one)
 		RecipeChoices m_RecipeChoices;   // TL4 (prototype): the recipes forbidden or kept per building (saved under "recipeChoices" when there is one)
+		Workshops m_Shops;               // TL2: the workshops' workers and batches (saved under "workshops" when there is one)
 		MealLog m_Meals;       // T277: what was eaten (only counts; not saved)
 		Routes m_Routes;       // T372: the last legs of each person's walks (only presentation; not saved)
 		std::vector<std::string> m_Log;

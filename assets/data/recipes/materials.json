@@ -11,7 +11,7 @@
     { "id": "plank", "inputs": { "log": 1 }, "output": "plank", "count": 2, "tool": "Item.Tool.Axe", "station": "workbench", "ability": "Craft" },
     { "id": "mud_brick", "inputs": { "clay": 2, "fiber": 1 }, "output": "mud_brick", "count": 2, "station": "drying_rack", "ability": "Craft" },
     { "id": "sinew_cordage", "inputs": { "sinew": 2 }, "output": "cordage", "count": 2, "ability": "Craft" },
-    { "id": "flour", "inputs": { "grain": 3 }, "output": "flour", "count": 2, "station": "quern", "ability": "Craft" },
+    { "id": "flour", "seconds": 60, "inputs": { "grain": 3 }, "output": "flour", "count": 2, "station": "quern", "ability": "Craft" },
     {
       "ability": "Craft",
       "count": 1,
@@ -155,7 +155,7 @@
       "output": "model",
       "station": "datacenter"
     },
-    { "id": "flint_blade", "inputs": { "flint": 1 }, "output": "flint_blade", "count": 3, "station": "workbench", "ability": "Craft" },
+    { "id": "flint_blade", "seconds": 20, "inputs": { "flint": 1 }, "output": "flint_blade", "count": 3, "station": "workbench", "ability": "Craft" },
     { "id": "bone_needle", "inputs": { "bone": 1 }, "output": "bone_needle", "count": 3, "station": "workbench", "ability": "Craft" },
     { "id": "clay_figurine", "inputs": { "clay": 1 }, "output": "clay_figurine", "count": 2, "station": "hearth", "ability": "Craft" },
     { "id": "storage_jar", "inputs": { "clay": 3 }, "output": "storage_jar", "count": 1, "station": "wheel", "ability": "Craft" },
