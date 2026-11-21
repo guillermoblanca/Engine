@@ -18,7 +18,7 @@ namespace GB
 
 	struct NeedsConfig
 	{
-		float DaySeconds = 1200.0f;          // seconds of simulation in a day (the clock's default)
+		float DaySeconds = DefaultDaySeconds();   // seconds of simulation in a day: T395, the data's (climate.daySeconds, world.json; 1200)
 		float StartHour = 8.0f;              // hour of the day at simulation second 0
 		float HungerSeconds = 900.0f;        // from full to empty awake in spring
 		float ThirstSeconds = 1500.0f;

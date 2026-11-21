@@ -466,7 +466,39 @@ int GBTest_economy(int, char**)
 		Check(g.Plots[0].State == "sown" && g.Plots[0].Growth == 0.0f, "a dry plot does not grow");
 		g.Update(60.0f, Season::Spring, true, 120.0f, crops);
 		Check(g.Plots[0].Growth > 0.0f, "the rain waters it");
-		Check(crops.at("grain").SowsIn(Season::Spring) && crops.at("grain").SowsIn(Season::Autumn) && !crops.at("grain").SowsIn(Season::Winter), "grain is sown from spring to autumn (W5: a harvest for the winter), not in winter");
+		// T395: with 8-day seasons grain sown in autumn cannot ripen before the frost (2 x 4200 / 0.6 s = 11.7 days): spring and summer only
+		Check(crops.at("grain").SowsIn(Season::Spring) && crops.at("grain").SowsIn(Season::Summer) && !crops.at("grain").SowsIn(Season::Autumn) && !crops.at("grain").SowsIn(Season::Winter),
+			"grain is sown in spring and summer (W5: a harvest for the winter; T395: an autumn sowing would not ripen), not in autumn nor winter");
+		// T395: on the shipped clock (8-day seasons) every crop sown on the first morning of a season it is sown in, or on any day of the spring, and
+		// watered, is ripe before the frost
+		{
+			const SeasonClock clock;
+			auto ripens = [&](const std::string& id, double sownAt)
+			{
+				Field one("ripe", glm::vec2(0.0f), 1, 1, 2.0f);
+				one.Plots[0] = { "sown", id, 0.0f, 0.0f };
+				for (double t = sownAt; t < 4.0 * static_cast<double>(clock.SeasonSeconds); t += 60.0)
+				{
+					one.Update(60.0f, clock.At(t), true, 120.0f, crops);
+					if (one.Plots[0].State == "grown") return clock.At(t) != Season::Winter;
+					if (one.Plots[0].State == "dug") return false;   // (the frost)
+				}
+				return false;
+			};
+			std::string late;
+			for (const auto& [id, crop] : crops)
+				for (int s = 0; s < 3; ++s)
+					if (crop.SowsIn(static_cast<Season>(s)))
+					{
+						const double start = static_cast<double>(s) * static_cast<double>(clock.SeasonSeconds);
+						if (!ripens(id, start)) late += " " + id + " sown on the first day of the " + SeasonClock::Name(static_cast<Season>(s));
+						if (s == 0)
+							for (double d = 1.0; d < static_cast<double>(clock.SeasonSeconds) / 1200.0; d += 1.0)
+								if (!ripens(id, d * 1200.0)) late += " " + id + " sown on spring's day " + std::to_string(static_cast<int>(d) + 1);
+					}
+			if (!late.empty()) std::fprintf(stderr, "  late:%s\n", late.c_str());
+			Check(late.empty(), "every crop sown when its season allows ripens before the winter (8-day seasons)");
+		}
 	}
 
 	// ---- logistics: what is left at a stockpile is hauled to the main store; a basket lets a member carry more

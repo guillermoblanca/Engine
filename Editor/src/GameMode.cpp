@@ -12,6 +12,7 @@
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
+#include "GB/Game/WinterOutlook.h"
 #include "GB/Input/InputSource.h"
 #include "GB/Log.h"
 #include <algorithm>
@@ -692,6 +693,7 @@ namespace GB::Editor
 			std::snprintf(clock, sizeof clock, "time: day %d, %02d:%02d, %s; speed x%d%s", DayOf(t),
 				static_cast<int>(hour), static_cast<int>((hour - std::floor(hour)) * 60.0f), SeasonText(t.CurrentSeason()), m_TimeScale, m_Game.Paused ? ", paused" : "");
 			out.push_back(clock);
+			out.push_back(SeasonDayLine(ForecastWinter(t)));   // T395: the day of the season (a line of its own: the time line is as it was)
 		}
 		const std::string interact = m_Controls.Keys.count("interact") ? m_Controls.Keys.at("interact") : std::string("interact");
 		if (m_Controls.Hud.Prompt && !m_Game.Prompt.empty()) out.push_back("prompt: [" + interact + "] " + m_Game.Prompt);

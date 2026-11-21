@@ -1,0 +1,16 @@
+# T395 (ARRANQUE_NOMADA D1, O1), headless (Editor --hidden --step=60 --script=<this>): the season and the day are data (world.json climate.seasonDays
+# and climate.daySeconds). With the shipped seasonDays 8 the game starts on the first day of spring, the winter comes in 24 days, and at 8 days of
+# 1200 s (game day 9, 08:00) the summer begins. The day of the season is a line of its own under the clock (`observer status`, `game status`).
+shell new custom temperate 5 2 3
+wait 5
+qa expect "observer status" "time: day 1, 0[0-9]:[0-9][0-9], spring"
+qa expect "observer status" "season: spring, day 1 of 8; winter in 2[34] days"
+# the clock to the first tick of the summer (8 x 1200 s, as the clock counts it): game day 9 at 08:00
+qa expect "ecology season summer" "^summer \(0% through it"
+advance 60
+qa expect "observer status" "time: day 9, 08:0[0-9], summer"
+qa expect "observer status" "season: summer, day 1 of 8; winter in 1[56] days"
+qa expect "ecology season winter" "^winter \(0% through it"
+advance 60
+qa expect "observer status" "season: winter, day 1 of 8; spring in [78] days"
+quit

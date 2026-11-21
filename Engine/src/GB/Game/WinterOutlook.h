@@ -1,8 +1,10 @@
 #pragma once
+#include <string>
 
 namespace GB
 {
 	struct SeasonClock;
+	enum class Season;
 	class Tribe;
 
 	// T219 (U3 of documentation/01_diseno/MODO_DIOS_UX.md 3.4): the winter's outlook of a clan, the one definition the god's list, the clan's sheet,
@@ -18,7 +20,9 @@ namespace GB
 		float UntilSpring = 0.0f;   // days until the spring after it
 		float FoodDays = 0.0f;      // the food in hand, in days
 		float Short = 0.0f;         // days of food missing to reach the spring (0: covered)
-		float SeasonDays = 14.0f;   // the days of a season (rounded, as the god's bar counts them)
+		float SeasonDays = 14.0f;   // the days of a season (rounded, as the god's bar counts them; T395: climate.seasonDays)
+		Season Now{};               // T395: the season now, and its day from 1 to SeasonDays (the HUD's "Spring, day 1 of 8")
+		int SeasonDay = 1;
 		bool In = false;            // the winter is now
 		bool Covered() const { return Short <= 0.0f; }
 	};
@@ -27,4 +31,6 @@ namespace GB
 	WinterOutlook ForecastWinter(const SeasonClock& seasons, double now, float daySeconds, float foodDays);
 	// A clan's: its clock (Tribe::WorldSeconds, TribeConfig::Seasons, NeedsConfig::DaySeconds) and Tribe::FoodDays.
 	WinterOutlook ForecastWinter(const Tribe& tribe);
+	// T395: the calendar as a line (`game status`, `observer status`): "season: spring, day 1 of 8; winter in 24 days" (in the winter: "...; spring in 5 days").
+	std::string SeasonDayLine(const WinterOutlook& w);
 }

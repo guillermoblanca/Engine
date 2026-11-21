@@ -40,7 +40,8 @@ using namespace GB;
 
 int GBTest_world_alerts(int, char**)
 {
-	const SeasonClock seasons;   // 14-day seasons of 1200 s days
+	SeasonClock seasons;   // 14-day seasons of 1200 s days (T395: set here; the shipped data has 8)
+	seasons.SeasonSeconds = 16800.0f;
 	// ---- T219: the winter's outlook
 	{
 		const WinterOutlook w = ForecastWinter(seasons, kWinter - 6.0 * kDay, 1200.0f, 6.0f);
@@ -54,6 +55,10 @@ int GBTest_world_alerts(int, char**)
 		const WinterOutlook spring = ForecastWinter(seasons, 0.0, 1200.0f, 6.0f);
 		Check(!spring.In && Near(spring.ToWinter, 42.0f) && Near(spring.UntilSpring, 56.0f), "the first morning of the spring: 42 days to the winter, 56 to the next spring");
 		Check(ForecastWinter(seasons, kWinter - 6.0 * kDay, 1200.0f, -3.0f).FoodDays == 0.0f, "no food is 0 days, never less");
+		// T395: the day of the season, as the HUD and `game status` say it
+		Check(spring.SeasonDay == 1 && SeasonDayLine(spring) == "season: spring, day 1 of 14; winter in 42 days", "the first morning: " + SeasonDayLine(spring));
+		const std::string winterDay = SeasonDayLine(ForecastWinter(seasons, kWinter + 4.5 * kDay, 1200.0f, 3.0f));
+		Check(winterDay == "season: winter, day 5 of 14; spring in 10 days", "4.5 days into the winter: " + winterDay);
 	}
 
 	// ---- T220: the alerts of a look

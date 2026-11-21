@@ -126,6 +126,8 @@ namespace
 			GB::ContentReport report;
 			Error = Packs.Load(pack.empty() ? std::string(GB::GamePack()) : pack, assets + "/data", &report);
 			for (const std::string& problem : report.Problems) std::fprintf(stderr, "content check: %s\n", problem.c_str());
+			Config.Seasons.FromClimate();                                 // T395: the pack's season (climate.seasonDays x daySeconds)
+			Config.Needs.DaySeconds = Config.Seasons.Climate.DaySeconds;  // and its day
 		}
 	};
 
@@ -443,6 +445,8 @@ int main(int argc, char** argv)
 				days += w == "clear" ? '.' : w == "lightrain" ? 'l' : w == "rain" ? 'r' : w == "storm" ? 's' : w == "snow" ? 'n' : w == "blizzard" ? 'b' : '?';
 			}
 			std::fprintf(stderr, "\nclimate: seed %u, days %s (. clear, l light rain, r rain, s storm, n snow, b blizzard)\n", sky.Climate.Seed, days.c_str());
+			std::fprintf(stderr, "climate: 4 seasons of %.0f days (%.0f s; days of %.0f s), a year of %.0f days\n", static_cast<double>(sky.SeasonSeconds / run.Brain().Config.Needs.DaySeconds),
+				static_cast<double>(sky.SeasonSeconds), static_cast<double>(run.Brain().Config.Needs.DaySeconds), 4.0 * static_cast<double>(sky.SeasonSeconds / run.Brain().Config.Needs.DaySeconds));   // T395
 			for (const char* season : { "spring", "summer", "autumn", "winter" })
 			{
 				const auto it = bySeason.find(season);
