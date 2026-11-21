@@ -112,6 +112,8 @@ namespace GB
 		// Nodes this member could not get to (name -> until when it does not go there again, how many times it failed): the perception sees them whole every
 		// moment, so marking them empty in the memory is not enough to stop it trying the same one again at once. Not saved: it is a matter of minutes.
 		std::map<std::string, std::pair<double, int>> Unreachable;
+		int FailRun = 0;              // T388: trips that could not get there, in a row (any other end halves it); the "stuck" alert reads it, nothing else
+		std::string FailedTo;         // T388: where the last of them went (a building or a node by name, else "the camp")
 		int HomeTries = 0;   // times it failed to walk home from an expedition (after a few it gives up the report: telemetry showed 25,000 in a row)
 		std::string Why;              // when resting: why there is nothing to do
 		int Meals = 0;                // berries eaten
@@ -479,6 +481,14 @@ namespace GB
 		const std::vector<Household>& Households() const { return m_Households; }
 		const Household* HouseholdOf(const std::string& member) const;
 		const Household* HouseholdAt(const std::string& building) const;   // whose house it is (nullptr: nobody's)
+		// T388 (RECORRIDO_JUGADOR P-1 "nothing"): the player's clan of the colony. The host (WorldDirector::Update, as ResearchQueue::SetPlayer)
+		// sets it; it is saved, so a loaded game's first tick already knows it (T376). Its planner places nothing (no site, no module, no work on
+		// a house: the player places all of it) but still gives the houses to the households, says what stands and digs the wells; and its
+		// homeless sleep in the spare beds of the houses (F5: one alone in a hut of five left four empty). Off: the clans of the AI, as before.
+		void SetPlayerClan(bool on) { m_PlayerClan = on; }
+		bool PlayerClan() const { return m_PlayerClan; }
+		// T388: the living members whose household has no house and who find no free bed either (they sleep at the camp: the "homeless" alert)
+		int Unbedded() const;
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
 		std::map<std::string, int> ForeignNeeds() const;   // V5: what its production chains want and it knows nowhere to gather (the tin of bronze: it trades for it)
 		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const { return HouseholdWork(h, at); }   // N7: where a household would go
@@ -1099,6 +1109,9 @@ namespace GB
 		std::set<std::string> m_NoPlace;               // F6: the buildings the log said have no place (once each)
 		std::vector<Household> m_Households;           // N1 (UpdateHouseholds; not saved: the people and the homes give them back)
 		std::map<std::string, std::string> m_Homes;    // N1: building -> household id (kept once given)
+		bool m_PlayerClan = false;                     // T388: the player's clan of the colony (SetPlayerClan; saved as "playerClan")
+		int SpareBeds(const PlacedList& placed, std::vector<std::pair<const Placed*, int>>* beds = nullptr) const;   // T388: the player's clan's free beds (house in `placed`, its first free bed)
+		bool HasOwnBed(const TribeMember& m) const;                                     // T388: a bed in its household's standing house
 		std::set<std::string> m_Apprentices;           // N3: the members ReviewRoles already gave their household's trade (or found none for)
 		std::map<std::string, std::string> m_Upgrades; // N1c: a better house being built -> the house it replaces (pulled down when it stands)
 		bool UpgradeHouse();                           // N1c: starts the better house of one household (false: none to do now)

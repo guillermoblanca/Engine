@@ -319,6 +319,24 @@ namespace GB
 					const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
 					if (slot < p.Def->Shelter) return bed(p, slot);
 				}
+		if (m_PlayerClan)   // T388 (F5): in the player's clan who has no bed of its own takes the next spare one, in any house, in the members' order
+		{
+			int slot = 0;
+			for (const TribeMember& o : m_Members)
+			{
+				if (&o == &m) break;
+				if (!o.Dead && !HasOwnBed(o)) ++slot;
+			}
+			const PlacedList placed = Placements();
+			std::vector<std::pair<const Placed*, int>> beds;
+			SpareBeds(placed, &beds);
+			for (const auto& [p, first] : beds)
+			{
+				if (slot < p->Def->Shelter - first) return bed(*p, first + slot);
+				slot -= p->Def->Shelter - first;
+			}
+			return CampSpot(m);
+		}
 		// The beds nobody owns go to the living members in order; who has none sleeps at its place at the camp.
 		int slot = 0;
 		for (const TribeMember& o : m_Members)
@@ -337,6 +355,45 @@ namespace GB
 			slot -= p.Def->Shelter;
 		}
 		return CampSpot(m);
+	}
+
+	bool Tribe::HasOwnBed(const TribeMember& m) const
+	{
+		const Household* h = HouseholdOf(m.Name);
+		if (!h || h->Home.empty()) return false;
+		const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
+		for (const Placed& p : Placements())
+			if (p.Name == h->Home) return p.State.Done && slot < p.Def->Shelter;
+		return false;
+	}
+
+	// T388 (F5): the beds of the standing houses nobody sleeps in: a house nobody owns, all of it; in the player's clan also those its household
+	// leaves (a hut of five for one), after the household's own. In house order.
+	int Tribe::SpareBeds(const PlacedList& placed, std::vector<std::pair<const Placed*, int>>* beds) const
+	{
+		int n = 0;
+		for (const Placed& p : placed)
+		{
+			if (!p.State.Done || p.Def->Shelter <= 0) continue;
+			int first = 0;
+			if (m_Homes.count(p.Name))
+			{
+				if (!m_PlayerClan) continue;
+				const Household* h = HouseholdAt(p.Name);
+				first = h && h->Home == p.Name ? std::min(static_cast<int>(h->Members.size()), p.Def->Shelter) : p.Def->Shelter;
+			}
+			if (first >= p.Def->Shelter) continue;
+			if (beds) beds->push_back({ &p, first });
+			n += p.Def->Shelter - first;
+		}
+		return n;
+	}
+
+	int Tribe::Unbedded() const
+	{
+		int without = 0;
+		for (const TribeMember& m : m_Members) if (!m.Dead && !HasOwnBed(m)) ++without;
+		return std::max(0, without - SpareBeds(Placements()));
 	}
 
 	// What the finished buildings give the people in and around them: rest and warmth to who sleeps under a roof (one roof), and within a building's
@@ -726,7 +783,7 @@ namespace GB
 		}
 		UpdateGoals();   // F5
 		UpdateHouseholds();   // N1
-		m_Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h)
+		if (!m_PlayerClan) m_Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h; T388: never the player's)
 		// the log tells once when a building stands (whoever gave it its last Build)
 		for (const Placed& p : Placements())
 			if (p.State.Done && m_Announced.insert(p.Name).second)
@@ -738,6 +795,7 @@ namespace GB
 		if (m_DigWell && m_Entities)   // a dug well that stands gets its well (once: it is found by name, a save keeps it)
 			for (const Placed& p : Placements())
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
+		if (m_PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
 		const std::vector<BuildingNeed> needs = BuildingNeeds();
 		if (needs.empty()) { if (!UpgradeHouse()) m_Modules.PlanClosure(*this); return; }   // (T367i: a yard closed, with nothing better to do)
 

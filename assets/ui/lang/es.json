@@ -4201,6 +4201,7 @@
   "The clan brings its materials and builds it in the slot shown on the ground": "El clan trae sus materiales y lo levanta en la plaza marcada en el suelo",
   "the family eats at home": "la familia come en casa",
   "{0}: {1} of {2} without a home": "{0}: {1} de {2} sin casa (duermen en el campamento)",
+  "{0} cannot get to {1} ({2} tries)": "{0} no consigue llegar a {1} ({2} intentos)",
   "{0}: {1} stopped: {2}": "{0}: {1} parado: {2}",
   "Stopped: {0}": "Parado: {0}",
   "the clan does not know how to till": "el clan no sabe labrar",

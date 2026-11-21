@@ -275,6 +275,8 @@ gb_test(director_focus director_focus_test.cpp POOL GBSimTests LINK GB::Sim LABE
 gb_test(colony_orders colony_orders_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T269 + T276 (MODO_COLONIA C1-c): the colony mode: build turned with no vote nor cost, the defeat, the stages of the player's clan, plans called off
 gb_test(colony_mode colony_mode_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# T388 (RECORRIDO_JUGADOR P-1): in the colony the planner places nothing in the player's clan; spare beds; the stuck and split alerts
+gb_test(player_planner player_planner_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T270 (MODO_COLONIA C1-d): the work the player designates to the clan (marked nodes, whole stands) and the real order of its sites
 gb_test(colony_designations colony_designations_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T310 (ARRANQUE_Y_LLEGADAS §2): the founding: colony.json, the kit by people, the candidates (roll, lock, pick), a clan of one for two days, save and load

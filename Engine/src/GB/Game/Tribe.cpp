@@ -2148,6 +2148,19 @@ namespace GB
 		// F7: the Build orders still queued when the phase (or the building) ends fail "needs Building.Ready": the work is done, not a fault
 		const bool phaseOver = job == "build" && HasFailed(m) && !SiteWorkable(m.Detail);
 		if (phaseOver) reason.clear();
+		if (!job.empty() && job != "rest")   // T388: the trips that could not get there, in a row (the "stuck" alert of the player's clan; nothing else reads it). Any
+		{                                    // other end halves the run: one walled in still does a few things where it stands (D94: Dan, 211 in a run with an "ok"
+			                                 // talk among them), a free one ends it in a few. Only the failures to get there count: with every failure counted, 7
+			                                 // healthy people of the D94 game passed 5 for a moment (a craft, a gather that failed where they stood)
+			const bool failed = HasFailed(m) && !emptiedIt && !phaseOver && reason.find("Depleted") == std::string::npos;
+			const bool away = failed && (reason.find("reach") != std::string::npos || reason.find("headway") != std::string::npos || reason.find("get next to") != std::string::npos);
+			m.FailRun = away ? m.FailRun + 1 : m.FailRun / 2;
+			if (away)   // where: the building or the node it was going to (a store's "store@<b>" or "@<b>": the building); else the camp (a talk, a try, its bed)
+			{
+				std::string to = m.Detail.rfind("store@", 0) == 0 ? m.Detail.substr(6) : m.Detail.rfind('@', 0) == 0 ? m.Detail.substr(1) : m.Detail;
+				m.FailedTo = !to.empty() && m_Entities && m_Entities->FindByName(to) != NullEntity ? to : std::string("the camp");
+			}
+		}
 		if (m_Telemetry && !job.empty() && job != "rest")   // how every task ended: the base of the loops and repetitions the analysis looks for (a rest is no task: the samples show who idles)
 		{
 			const char* result = reason.empty() ? (job != "rest" && HasFailed(m) && !emptiedIt && !phaseOver ? "failed" : "ok") : reason.find("Depleted") != std::string::npos ? "empty" : reason.find("cannot get next to") != std::string::npos ? "unreachable" : "failed";
@@ -2425,6 +2438,7 @@ namespace GB
 		j["needTimer"] = m_NeedTimer;
 		if (m_LodTimer != 0.0f) j["lod"] = m_LodTimer;   // the clock of the level of detail: abstract members walk otherwise, so a load must look at the viewer when the run did
 		if (m_PlanTimer != 0.0f) j["plan"] = m_PlanTimer;   // the settlement planner's clock (its sites are entities, saved with the scene)
+		if (m_PlayerClan) j["playerClan"] = 1;   // T388: the player's clan of the colony (its planner places nothing from a load's first tick: T376)
 		j["fire"] = m_Fire ? 1 : 0;   // its state is the interactive's (tags and attributes, saved with the gameplay)
 		j["camp"] = Json::array({ Config.Economy.Camp.x, Config.Economy.Camp.y, Config.Economy.CampY });
 		j["store"] = Json::parse(m_Store.ToJson());
@@ -2457,6 +2471,7 @@ namespace GB
 				{ "failures", m.Failures }, { "why", m.Why }, { "meals", m.Meals }, { "hungry", m.Hungry ? 1 : 0 }, { "dead", m.Dead ? 1 : 0 }, { "cause", m.Cause },
 				{ "mind", Json::parse(m.Mind.ToJson()) }, { "skills", Json::parse(SkillsToJson(m.Skills)) }, { "workKind", m.WorkKind }, { "workStart", m.WorkStart } });
 		for (size_t i = 0; i < m_Members.size(); ++i) if (m_Members[i].Player) members[i]["player"] = 1;   // H15 (only a player's says so)
+		for (size_t i = 0; i < m_Members.size(); ++i) if (m_Members[i].FailRun > 0) { members[i]["failRun"] = m_Members[i].FailRun; members[i]["failedTo"] = m_Members[i].FailedTo; }   // T388 (only while a run lasts)
 		j["members"] = members;
 		if (!m_Orders.Empty()) j["orders"] = Json::parse(m_Orders.ToJson());   // T268 (only with a direct order in course)
 		if (!m_Designations.Empty()) j["designations"] = Json::parse(m_Designations.ToJson());   // T270 (only with a mark or a queue of sites)
@@ -2577,6 +2592,7 @@ namespace GB
 		if (j.contains("lastWorker") && j["lastWorker"].is_object())
 			for (const auto& [node, who] : j["lastWorker"].items()) if (who.is_string()) m_LastWorker[node] = who.get<std::string>();
 		m_PlanTimer = j.value("plan", 0.0f);   // (H8; a save from before has none)
+		m_PlayerClan = j.value("playerClan", 0) != 0;   // T388 (an older save: the host sets it after the first tick)
 		// (T181: an older save's "era" is ignored: there are no eras)
 		m_Fire = j.value("fire", 0) != 0;
 		if (j.contains("camp") && j["camp"].is_array() && j["camp"].size() == 3)
@@ -2613,6 +2629,8 @@ namespace GB
 				m.Deposited = jm.value("deposited", 0);
 				m.Made = jm.value("made", 0);
 				m.Failures = jm.value("failures", 0);
+				m.FailRun = jm.value("failRun", 0);   // T388
+				m.FailedTo = jm.value("failedTo", std::string());
 				m.Why = jm.value("why", std::string());
 				m.Meals = jm.value("meals", 0);
 				m.Hungry = jm.value("hungry", 0) != 0;

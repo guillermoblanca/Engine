@@ -13,7 +13,10 @@ qa expect "game gives Wattle_hut_1 add yard_store" "^yard_store adds to Wattle h
 qa expect "game gives Wattle_hut_1 add quern" "^quern adds to Wattle hut 1: station quern$"
 qa expect "game gives Wattle_hut_1 size M" "^size M adds to Wattle hut 1: beds \+2, rest \+0.02, warmth \+0.05, storeCap \+2$"
 qa expect "game gives power_station" "^power station gives: nothing$"
-advance 7200
+advance 1200
+# T388: in the colony the planner places nothing in the player's clan: the family hall it raised for Biel is raised by hand, after the hut is Ana's
+qa expect "settlement raise family_hall" "^Family hall 1 stands"
+advance 6000
 qa expect "game residents Wattle_hut_1" "^Wattle hut 1: Ana \(the Ana family; 1 of 4 beds\)$"
 qa expect "game residents Family_hall_1" "^Family hall 1: Biel \(the Biel family; 1 of 5 beds\)$"
 qa expect "game home Ana" "^Ana: home Wattle hut 1 \(the Ana family\); post "
