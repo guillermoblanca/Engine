@@ -32,6 +32,7 @@ add_library(GBEditor STATIC
     src/MapOverlay.cpp
     src/ObserverView.cpp
     src/TechTreeView.cpp
+    src/ResearchProgress.cpp
     src/Lang.cpp
     src/UserSettings.cpp
     src/TrailsView.cpp
@@ -190,6 +191,8 @@ gb_editor_script_test(editor_colony_work t308_work.txt "colony work: a priority 
 gb_editor_script_test(editor_t373_off t373_research_off.txt "research off: the player's clan learns only what it queues" --shell --step=60)
 gb_editor_script_test(editor_t373_use t373_research_use.txt "research use: using the material speeds the queued project" --shell --step=60)
 gb_editor_script_test(editor_t380_lore t380_lore_stone.txt "lore stone: a try goes to its seat, at the camp half, research why" --shell --step=60)
+# T382: what moves a technology on, as the Knowledge tab and the tree's card draw it (ResearchProgress.cpp): who and where, the share by origin, the seat
+gb_editor_script_test(editor_t382_why t382_research_why.txt "research why: who and where, the share by origin and the seat, as the Knowledge tab draws it" --shell --step=60)
 # T370/T371: what a building gives (its provisions, a module or a size added), where each person lives and works, the [see] of the sheets
 gb_editor_script_test(editor_t370_homes t370_homes.txt "homes: what a building gives, where each one lives and works" --shell --step=60)
 # T372: the kitchen hearth's pantry and eating at home, own beds, the homeless alert, `game route`

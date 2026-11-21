@@ -257,6 +257,28 @@ namespace GB::Editor
 		std::vector<std::pair<std::string, int>> StudyPeople(const Tribe& t) const;
 		void DrawStudyStrip(const Tribe& t, const TechStatus& status, float width);
 		void DrawTechCard(const Tribe& t, const TechStatus& status, bool playing, bool ownQueue, std::string& pick);
+		// T382 (D90 B8; ResearchProgress.cpp): what moves a technology on (GB/Game/ResearchSeats.h's Explain) in the player's words: who is on it
+		// now and where (or nobody and why), the bar by origin (its parts add up to its percentage), no research seat (half pace, [Build ...]) and
+		// the ways; drawn under the queue's current one in the Knowledge tab and in the tree's card; `colony research why <tech>` prints it
+		struct ResearchProgressView
+		{
+			struct Part { int Kind = 0; std::string Icon, Label, Value; float Share = 0.0f; };   // Kind: tries, use, watching, lessons, other, before
+			bool Shown = false;          // false: it is not being learnt (known, or no such technology)
+			std::string Now;             // "Ana at lore stone 1" / "nobody on it now: ..."
+			bool NowIdle = false;
+			std::vector<Part> Parts;
+			float Total = 0.0f;          // the bar, 0..1
+			std::string TotalText;       // "46 %"
+			std::string Whose;           // whose record it is, when not the one sitting at it ("" = theirs)
+			std::string Seat;            // the warning of the research seat ("" = none)
+			std::string BuildId, BuildLabel, BuildTip;   // the building that gives the seat ([Build ...]: `director hand place <id>`)
+			bool BuildOk = false;
+			std::string Ways;
+		};
+		ResearchProgressView ResearchProgressOf(const Tribe& t, const TechStatus& status, const std::string& tech) const;
+		void DrawResearchProgress(const Tribe& t, const TechStatus& status, const std::string& tech, float width, bool act, const std::string& closeTree,
+			const std::string& title = std::string());
+		CommandResult ResearchUiCommand(const std::vector<std::string>& a);   // `colony research why <tech>`
 		bool* BookFlag(const std::string& sheet);   // the flag of a sheet of the clan book (BookSheets(), GameMode.h); null when there is no such sheet
 		void DrawKeysSheet();        // the clan book's Keys sheet
 		// the sheets that look at the clan and the world (GameSheets.cpp)

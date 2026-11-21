@@ -107,13 +107,14 @@ namespace GB
 		return {};
 	}
 
-	std::string ResearchSeats::Why(const Tribe& t, const std::string& tech)
+	ResearchSeats::Explanation ResearchSeats::Explain(const Tribe& t, const std::string& tech)
 	{
+		Explanation x;
 		const ClanKnowledge& k = t.Knowledge();
 		const TechTree* tree = k.Techs();
-		if (!tree) return "there are no technologies loaded (everything is known)";
-		if (!tree->Find(tech)) return "no technology '" + tech + "'";
-		if (k.Clan().count(tech)) return tech + ": the clan knows it";
+		if (!tree) return x;
+		if (!tree->Find(tech)) { x.What = Explanation::State::NoTech; return x; }
+		if (k.Clan().count(tech)) { x.What = Explanation::State::ClanKnows; return x; }
 		// the member furthest on with it (by progress, then by what it tried; the first by name among equals)
 		const AgentKnowledge* lead = nullptr;
 		float leadAt = -1.0f;
@@ -123,27 +124,52 @@ namespace GB
 			if (m.Dead) continue;
 			const AgentKnowledge* a = k.Of(m.Name);
 			if (!a) continue;
-			if (a->Known.count(tech)) return tech + ": " + m.Name + " knows it (the clan does not yet)";
+			if (a->Known.count(tech)) { x.What = Explanation::State::MemberKnows; x.Knower = m.Name; return x; }
 			const auto p = a->Progress.find(tech);
 			const float at = p == a->Progress.end() ? 0.0f : p->second;
 			const auto l = a->Ledger.find(tech);
 			const int tries = l == a->Ledger.end() ? 0 : l->second.Tries;
-			if (at > leadAt + 1e-6f || (at > leadAt - 1e-6f && tries > leadTries)) { lead = a; leadAt = at; leadTries = tries; }
+			if (at > leadAt + 1e-6f || (at > leadAt - 1e-6f && tries > leadTries)) { lead = a; leadAt = at; leadTries = tries; x.Lead = m.Name; }
 		}
-		ResearchLedger ledger;
+		x.What = Explanation::State::Learning;
+		x.Share = std::max(0.0f, leadAt);
 		if (lead)
-			if (const auto l = lead->Ledger.find(tech); l != lead->Ledger.end()) ledger = l->second;
-		std::string s = tech + " " + Share(std::max(0.0f, leadAt)) + ": tries " + std::to_string(ledger.Tries);
+			if (const auto l = lead->Ledger.find(tech); l != lead->Ledger.end()) x.Ledger = l->second;
+		for (const TribeMember& m : t.Members())
+			if (!m.Dead && m.Job == "experiment" && m.Detail == tech) x.On.push_back({ m.Name, SeatOf(t, m.Name) });
+		if (const ResearchStationRule* rule = Rule(t))
+		{
+			x.Rule = true;
+			x.Station = rule->Station;
+			x.Without = rule->Without;
+			x.Seats = std::max(1, rule->Seats);
+			for (const Tribe::Placed& p : t.Placements())
+				if (p.State.Done && p.Def && p.Def->Station == rule->Station) ++x.Standing;
+			if (const auto* defs = t.Buildings())
+				for (const auto& [id, def] : *defs)   // (the first by id: the data's lore stone)
+					if (def.Station == rule->Station) { x.StationBuilding = id; break; }
+		}
+		return x;
+	}
+
+	std::string ResearchSeats::Why(const Tribe& t, const std::string& tech)
+	{
+		const Explanation x = Explain(t, tech);
+		switch (x.What)
+		{
+		case Explanation::State::NoTree: return "there are no technologies loaded (everything is known)";
+		case Explanation::State::NoTech: return "no technology '" + tech + "'";
+		case Explanation::State::ClanKnows: return tech + ": the clan knows it";
+		case Explanation::State::MemberKnows: return tech + ": " + x.Knower + " knows it (the clan does not yet)";
+		case Explanation::State::Learning: break;
+		}
+		const ResearchLedger& ledger = x.Ledger;
+		std::string s = tech + " " + Share(x.Share) + ": tries " + std::to_string(ledger.Tries);
 		if (ledger.Trying > 5e-4f) s += " (+" + Share(ledger.Trying) + ")";
 		s += ", " + Origin("use", ledger.Using) + ", " + Origin("watching", ledger.Watching) + ", " + Origin("lessons", ledger.Lessons);
 		if (ledger.Other > 5e-4f) s += ", " + Origin("other clans and talk", ledger.Other);
 		std::string now;
-		for (const TribeMember& m : t.Members())
-		{
-			if (m.Dead || m.Job != "experiment" || m.Detail != tech) continue;
-			const std::string seat = SeatOf(t, m.Name);
-			now += (now.empty() ? "" : ", ") + m.Name + " at " + (seat.empty() ? std::string("the camp") : seat);
-		}
+		for (const Explanation::Now& n : x.On) now += (now.empty() ? "" : ", ") + n.Member + " at " + (n.Seat.empty() ? std::string("the camp") : n.Seat);
 		return s + "; " + (now.empty() ? std::string("nobody on it now") : now);
 	}
 }

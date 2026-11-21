@@ -1084,6 +1084,7 @@
   "stone circle": "Círculo de piedras",
   "kitchen hearth": "Hogar de cocina",
   "lean-to bench": "Banco bajo alero",
+  "lore stone": "la piedra de los mayores",
   "basket store": "Almacén de cestos",
   "path": "el camino"
  },
@@ -4345,6 +4346,27 @@
   "{0} of {1} s of work": "{0} de {1} s de trabajo",
   "{0} works here": "{0} trabaja aquí",
   "{0} works here instead of {1}": "{0} trabaja aquí en lugar de {1}",
-  "{0} works here now": "{0} trabaja aquí ahora"
+  "{0} works here now": "{0} trabaja aquí ahora",
+  "What moves it on": "Qué la hace avanzar",
+  "{0} at {1}": "{0} en {1}",
+  "it goes at half pace": "va a la mitad",
+  "it goes at {0} %": "va al {0} %",
+  "it waits its turn in the queue": "espera su turno en la cola",
+  "between one try and the next": "entre un intento y otro",
+  "Nobody on it now: {0}": "Nadie ahora: {0}",
+  "no research seat: {0}": "sin puesto de saber: {0}",
+  "Build {0}": "Construir {0}",
+  "Choose where {0} goes: research there goes at full pace ({1} seats)": "Elige dónde va {0}: allí se investiga a ritmo completo ({1} asientos)",
+  "The clan cannot raise {0} yet": "El clan aún no sabe levantar {0}",
+  "at the camp {0}": "en el campamento {0}",
+  "tries {0}": "intentos {0}",
+  "use of its material": "uso del material",
+  "watching": "observar",
+  "lessons": "lecciones",
+  "other clans and talk": "otros clanes y charlas",
+  "before": "antes",
+  "what {0} has, the furthest on": "lo que lleva {0}, quien va más adelante",
+  "It moves on when someone sits down to research it; using its material speeds it up": "Avanza cuando alguien se sienta a investigarla; usar su material la acelera",
+  "The bar is {0}: what each way gave": "La barra es el {0}: lo que dio cada vía"
  }
 }

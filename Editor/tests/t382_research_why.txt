@@ -1,0 +1,27 @@
+# T382 (HOGARES_Y_SABER B8), headless (Editor --shell --hidden --step=60 --script=<this>). What moves a technology on, as the Knowledge tab and
+# the tree's card draw it (`colony research why <tech>`, ResearchProgress.cpp): basketry queued, Ana researches first and works a fiber grass
+# (use). With no lore stone she sits down at the camp: who and where, the share by origin adding up to the bar (46 %: tries 1 +23 %, use +23 %),
+# "no research seat: it goes at half pace" and the way to raise one (the order of the build menu). Once a lore stone stands, the warning goes.
+shell new custom temperate 5 2 3
+wait 30
+economy give branch 20
+economy give reed 60
+game priority Ana knowledge 1
+game priority Ana food 3
+game priority Ana fiber -
+game priority Biel fiber -
+game priority Cleo fiber -
+game research add basketry
+game order Ana use wild_fiber_grass_2
+lang es
+qa expect "colony research why basketry" "^Nadie ahora: entre un intento y otro\n0 %: intentos 0, uso del material 0, observar 0, lecciones 0\n! Sin puesto de saber: va a la mitad\n\[Construir piedra de los mayores\] -> director hand place lore_stone\nAvanza cuando alguien se sienta a investigarla"
+advance 13200
+qa expect "colony research why basketry" "^Ana en el campamento\n46 %: intentos 1 \+23 %, uso del material \+23 %, observar 0, lecciones 0\n! Sin puesto de saber: va a la mitad\n"
+qa expect "director hand place lore_stone" "placing lore_stone"
+qa expect "director hand off" "hand: empty"
+qa expect "settlement raise lore_stone" "^Lore stone 1 stands"
+qa expect "colony research why basketry" "^Ana en el campamento\n46 %: [^\n]*\n! En el campamento va a la mitad\nAvanza"
+qa expect "colony research why cordage" "^cordage: not being learnt \(cordage: the clan knows it\)$"
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo research why: who and where, the share by origin and the seat, as the Knowledge tab draws it
+quit

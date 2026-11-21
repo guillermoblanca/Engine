@@ -654,6 +654,7 @@ namespace GB::Editor
 		}
 		else if (queue.Empty()) ImGui::TextDisabled("%s", L.Text("The study queue is empty: add one below or from the tree").c_str());
 		const float rowH = lineH * 2.0f + 16.0f, box = ImGui::GetFrameHeight();
+		const std::string current = queue.Current(t);   // (T382: under it, what moves it on)
 		for (size_t i = 0; i < queue.All().size(); ++i)
 		{
 			const std::string& id = queue.All()[i];
@@ -728,6 +729,24 @@ namespace GB::Editor
 			if (ImGui::Button("\xC3\x97###off", ImVec2(box, box))) run("game research remove " + id);
 			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Take {0} out of the queue", nm).c_str());
 			ImGui::SetCursorScreenPos(ImVec2(a.x, b.y + 5.0f));
+			// T382 (D90 B8): the current one says what moves it on, in a card joined under its row: who is on it and where, the bar by origin, the seat
+			if (id == current && status.Named(id))
+			{
+				const ImVec2 c = ImGui::GetCursorScreenPos();
+				const float pad = 12.0f;
+				dl->ChannelsSplit(2);
+				dl->ChannelsSetCurrent(1);
+				ImGui::SetCursorScreenPos(ImVec2(c.x + pad, c.y + 2.0f));
+				ImGui::BeginGroup();
+				DrawResearchProgress(t, status, id, leftW - 4.0f - pad * 2.0f, m_Director.Colony(), std::string());
+				ImGui::EndGroup();
+				const float bottom = ImGui::GetItemRectMax().y + 6.0f;
+				dl->ChannelsSetCurrent(0);
+				dl->AddRectFilled(ImVec2(c.x + 4.0f, c.y - 6.0f), ImVec2(c.x + leftW - 8.0f, bottom), T::Hide, 6.0f, ImDrawFlags_RoundCornersBottom);
+				dl->AddRect(ImVec2(c.x + 4.0f, c.y - 6.0f), ImVec2(c.x + leftW - 8.0f, bottom), T::Faded(T::Ochre, 0.5f), 6.0f, ImDrawFlags_RoundCornersBottom);
+				dl->ChannelsMerge();
+				ImGui::SetCursorScreenPos(ImVec2(a.x, bottom + 5.0f));
+			}
 			ImGui::PopID();
 		}
 		// ---- what they learn on their own (not queued): who and how far, "+" puts it in the queue

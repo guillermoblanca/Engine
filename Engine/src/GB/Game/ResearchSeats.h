@@ -10,11 +10,14 @@
 //   whose member does something else is free again, so a try cut short never keeps a seat.
 // - WHY: what moved a technology on, per origin (ClanKnowledge's ResearchLedger: the tries and what they gave, using its material, watching,
 //   lessons) and who is on it now and where, for `game research why <tech>` and the Knowledge tab. Read only.
+//   T382: Explain gives it as data (the Knowledge tab and the tree's card draw it); Why only writes it as text.
 //
 // Plain functions over a tribe (a friend of Tribe), no state of their own: the seats are the tribe's claims, the ledger is ClanKnowledge's.
 // CPU only, deterministic (the nearest seat, ties by the building's name and the seat's number).
+#include "GB/Game/Knowledge.h"
 #include <glm/glm.hpp>
 #include <string>
+#include <vector>
 
 namespace GB
 {
@@ -45,6 +48,32 @@ namespace GB
 		static void Stand(Tribe& t, const TribeMember& m);
 		// The building whose seat `member` holds now while it experiments ("" = none: the camp).
 		static std::string SeatOf(const Tribe& t, const std::string& member);
+
+		// T382: what moved `tech` on and who is on it now, as data (read only; Why writes it as text).
+		struct Explanation
+		{
+			enum class State { NoTree, NoTech, ClanKnows, MemberKnows, Learning };
+			struct Now
+			{
+				std::string Member;
+				std::string Seat;   // the building whose seat it holds ("" = the camp)
+			};
+			State What = State::NoTree;
+			std::string Knower;        // MemberKnows: who knows it
+			std::string Lead;          // Learning: the member furthest on with it ("" = nobody alive has a record)
+			float Share = 0.0f;        // the lead's understanding of it, 0..1
+			ResearchLedger Ledger;     // what moved the lead on, by origin
+			std::vector<Now> On;       // who experiments with it now, and where
+			// the research station of the rules (Rule): its station, the pace at the camp, its seats per building, how many of the clan's
+			// buildings with it stand, and a building of the data that gives it (to raise one: "" when no building does)
+			bool Rule = false;
+			std::string Station;
+			float Without = 1.0f;
+			int Seats = 0;
+			int Standing = 0;
+			std::string StationBuilding;
+		};
+		static Explanation Explain(const Tribe& t, const std::string& tech);
 
 		// `game research why <tech>`: "basketry 46%: tries 2 (+38%), use (+8%), watching 0, lessons 0; Ana at Lore stone 1". The share is the one
 		// of the member furthest on with it, and the origins are that member's; then who experiments with it now and where ("nobody on it now").

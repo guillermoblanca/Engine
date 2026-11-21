@@ -694,6 +694,7 @@ namespace GB::Editor
 		if (sub == "transplant") return TransplantCommand(a);   // T333
 		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)
 		if (sub == "workshop") return WorkshopUiCommand(a);   // TL9: the lists of a workshop's sheet and of "Change post..." (ColonyWorkshop.cpp)
+		if (sub == "research") return ResearchUiCommand(a);   // T382: what moves a technology on, as the Knowledge tab and the tree's card draw it (ResearchProgress.cpp)
 		if (sub == "select")
 		{
 			if (a.size() == 1) return { true, selection() };
