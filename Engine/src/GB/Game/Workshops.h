@@ -145,6 +145,9 @@ namespace GB
 		Reply SetMode(Tribe& tribe, const std::string& building, int index, const std::string& mode, int n);
 		// each order of the list and why the worker would skip it now (for the sheet)
 		std::vector<OrderState> Orders(const Tribe& tribe, const std::string& building) const;
+		// TL9 (the sheet, read only): the recipe its worker would work now ("" none) and, when none, why (English, as `game workshop` says it after
+		// "idle: ": "the clan wants nothing it makes" or "skips <recipe> (<why>), ...")
+		std::string Next(const Tribe& tribe, const std::string& building, std::string* why = nullptr) const;
 		static const char* ModeName(Mode mode);
 		// `game workshop <building> [assign <p> | unassign <p> | others on|off | order add <recipe> <mode> [n] | order move <i> up|down |
 		// order remove <i> | order mode <i> <mode> [n]]`: the words after "workshop" ("_" for the spaces of the building's and the people's names)

@@ -349,6 +349,8 @@ namespace GB::Editor
 		float whoW = 0.0f;
 		for (const TribeMember* m : people) whoW = std::max(whoW, ImGui::CalcTextSize((m->Name + " " + RoleName(t, *m)).c_str()).x);
 		whoW += 10.0f + 6.0f + 10.0f;   // (the dot, its gap and some air)
+		const float shopIcon = lineH + 2.0f;   // TL9: the workshop's icon before the name of whoever has one (TALLERES 5.3)
+		whoW += shopIcon + 4.0f;
 		float need = whoW;
 		for (const Column& c : columns) need += c.W;
 		need += (static_cast<float>(columns.size()) + 1.0f) * (style.CellPadding.x * 2.0f + 1.0f) + 4.0f;
@@ -447,15 +449,19 @@ namespace GB::Editor
 				ImGui::InvisibleButton("who", ImVec2(whoW, rowH), ImGuiButtonFlags_MouseButtonRight);
 				if (own && ImGui::IsItemClicked(ImGuiMouseButton_Right)) run("colony work reset " + m->Name);
 				const bool hovered = ImGui::IsItemHovered();
+				const std::string shop = t.Shops().WorkplaceOf(t, m->Name);   // TL9: whoever has a workshop, its icon before the name (TALLERES 5.3)
 				if (hovered)
-					ImGui::SetTooltip("%s", own ? (L.Text("{0} follows your table", m->Name) + "\n" + L.Text("Right click: as the AI")).c_str()
-						: L.Text("{0} decides as the AI. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m->Name, RoleName(t, *m)).c_str());
+					ImGui::SetTooltip("%s", ((own ? L.Text("{0} follows your table", m->Name) + "\n" + L.Text("Right click: as the AI")
+						: L.Text("{0} decides as the AI. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m->Name, RoleName(t, *m)))
+						+ (shop.empty() ? std::string() : "\n" + L.Text("First its workshop: {0}", Lang::Cap(L.Entity(shop))))).c_str());
 				const ImVec2 dot(at.x + 6.0f, at.y + rowH * 0.5f);
 				if (own) dl->AddCircleFilled(dot, 4.5f, T::Ochre, 12);
 				else dl->AddCircle(dot, 4.5f, T::BoneDim, 12, 1.5f);
 				const float ty = at.y + (rowH - lineH) * 0.5f;
-				dl->AddText(ImVec2(at.x + 16.0f, ty), selected || hovered ? T::Ochre : T::Bone, m->Name.c_str());
-				dl->AddText(ImVec2(at.x + 16.0f + ImGui::CalcTextSize((m->Name + " ").c_str()).x, ty), T::BoneDim, RoleName(t, *m).c_str());
+				if (!shop.empty()) IconAt(dl, "make", at.x + 14.0f, ty - 1.0f, shopIcon);
+				const float nx = at.x + 16.0f + shopIcon + 4.0f;
+				dl->AddText(ImVec2(nx, ty), selected || hovered ? T::Ochre : T::Bone, m->Name.c_str());
+				dl->AddText(ImVec2(nx + ImGui::CalcTextSize((m->Name + " ").c_str()).x, ty), T::BoneDim, RoleName(t, *m).c_str());
 			}
 			for (const Column& c : columns)
 			{

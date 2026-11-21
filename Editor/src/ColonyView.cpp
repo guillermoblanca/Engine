@@ -496,6 +496,8 @@ namespace GB::Editor
 			else
 				place("seepost", "make", L.Text("Post"), "-", T::BoneDim, std::string(), std::string(),
 					L.Text("No fixed post: {0} works wherever the clan needs it (posts come with the workshops)", m.Name));
+			// TL9 (TALLERES 5.3): "Change post...": the clan's workshops, a click assigns it there (ColonyWorkshop.cpp)
+			DrawPostPicker(t, m, width);
 			// P3-U2 (D90 B2, N7): [Show route] draws its last legs on the ground (`colony route <person> on|off`)
 			{
 				const bool shown = m_Colony.Route == m.Name;
@@ -1635,6 +1637,8 @@ namespace GB::Editor
 			}
 			if (s.Done)
 			{
+				// TL9 (TALLERES 5.1): a workshop's block (its workers, input, output, batch and orders) right under what it gives (ColonyWorkshop.cpp)
+				if (def->Workshop.Any()) DrawWorkshopSheet(name, *def, width);
 				// whose house it is and who lives in it
 				if (def->Shelter > 0)
 				{
@@ -1683,8 +1687,8 @@ namespace GB::Editor
 						}
 					}
 				}
-				// who works at its station now
-				if (!def->Station.empty())
+				// who works at its station now (a workshop says it in its own block)
+				if (!def->Station.empty() && !def->Workshop.Any())
 				{
 					std::string workers;
 					auto scan = [&](const Tribe& tt)

@@ -331,7 +331,11 @@ namespace GB::Editor
 				dl->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + 3.0f, at.y + lh), ZoneColor(category), 1.0f);
 				IconAt(dl, CategoryIcon(category), at.x + 6.0f, at.y - 1.0f, lh + 2.0f);
 				const std::string label = L.Text("Take apart");
-				const float bw = ImGui::CalcTextSize(label.c_str()).x + 2.0f * style.FramePadding.x, right = left + width - bw - 8.0f;
+				// TL9: a module that is a workshop (the lean-to bench, the quern) opens its own sheet, with the workshop's block (ColonyWorkshop.cpp)
+				const bool shop = v.Done && d != m_Buildings.Defs.end() && d->second.Workshop.Any();
+				const std::string shopLabel = L.Text("Workshop");
+				const float sw = shop ? ImGui::CalcTextSize(shopLabel.c_str()).x + 2.0f * style.FramePadding.x + 4.0f : 0.0f;
+				const float bw = ImGui::CalcTextSize(label.c_str()).x + 2.0f * style.FramePadding.x, right = left + width - bw - sw - 8.0f;
 				const ImVec2 textAt(at.x + lh + 14.0f, at.y);
 				const std::string moduleName = buildingName(v.Module);
 				const bool nameCut = clipped(textAt, T::Bone, moduleName, right);
@@ -340,6 +344,18 @@ namespace GB::Editor
 				const bool whereCut = clipped(ImVec2(textAt.x + nameW + 8.0f, textAt.y), T::BoneDim, where, right);
 				// T379: a narrow sheet cuts the slot and the state: the whole line on hover
 				if ((nameCut || whereCut) && ImGui::IsMouseHoveringRect(at, ImVec2(right, at.y + lh + 2.0f))) ImGui::SetTooltip("%s", (moduleName + " \xC2\xB7 " + where).c_str());
+				if (shop)
+				{
+					ImGui::SetCursorScreenPos(ImVec2(left + width - bw - sw, at.y - 1.0f));
+					if (ImGui::SmallButton((shopLabel + "###shop").c_str())) run("colony inspect " + Under(v.Site));
+					if (ImGui::IsItemHovered())
+					{
+						const Workshops::Shop* state = own->Shops().Of(v.Site);
+						std::string who;
+						if (state) for (const std::string& w : state->Workers) who += (who.empty() ? "" : ", ") + w;
+						ImGui::SetTooltip("%s", (L.Text("Its sheet as a workshop: who works it and its orders") + "\n" + (who.empty() ? L.Text("nobody assigned") : L.Text("Workers: {0}", who))).c_str());
+					}
+				}
 				ImGui::SetCursorScreenPos(ImVec2(left + width - bw, at.y - 1.0f));
 				if (ImGui::SmallButton((label + "###rm").c_str())) run("game module remove " + under + " " + Under(v.Site));
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("It comes down; all it cost goes back to the store").c_str());
@@ -457,14 +473,22 @@ namespace GB::Editor
 		// ================= the recipes of a building with a station: one row each, its controls in one column
 		//   [icon] Name ......................  [ Auto | No | Keep 4 - + ]
 		//          2 [in] + 1 [in]  >  3 [out]                 have 3 of 4
-		if (!def.Station.empty())
+		// TL9: a workshop's orders (ColonyWorkshop.cpp) say what it makes first: there its station's list comes folded, closed at first
+		bool stationList = !def.Station.empty();
+		if (stationList && def.Workshop.Any())
+		{
+			ImGui::Dummy(ImVec2(1.0f, 4.0f));
+			stationList = ImGui::CollapsingHeader((L.Text("Recipes of the station") + "###stationrecipes").c_str());
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Auto, never or keep some, as at any station: the workshop's orders go first").c_str());
+		}
+		if (stationList)
 		{
 			const RecipeChoices& choices = own->Choices();
 			std::vector<const Recipe*> known;
 			int unknown = 0;
 			for (const std::string& id : m_Recipes.Ids())
 				if (const Recipe* r = m_Recipes.Find(id); r && r->Station == def.Station) { if (RecipeChoices::Known(*own, *r)) known.push_back(r); else ++unknown; }
-			title(L.Text("Recipes"));
+			if (!def.Workshop.Any()) title(L.Text("Recipes"));
 			if (known.empty()) ImGui::TextDisabled("%s", L.Text("The clan knows no recipe of this station yet").c_str());
 			// the control's measures, once for every row (the widest "Keep" a goal can take), so the column lines up
 			const float padX = 6.0f, segH = lh + 4.0f, pm = lh + 2.0f;
