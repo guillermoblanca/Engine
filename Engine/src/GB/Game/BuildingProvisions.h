@@ -20,6 +20,7 @@ namespace GB
 		float Value = 0.0f;   // the number: beds, units, a factor (keep: the factor the food goes off by, < 1), 1 for a station, a store, a well...
 		std::string What;     // the station, the store's kind, the need of "provides", the building superseded ("" for the rest)
 		float Reach = 0.0f;   // warmthNear, healing, culture: metres from its centre its effect reaches
+		int Workers = 0;      // T389, a station: the places of its workshop (BuildingDef::Workshop); 0 = a station anyone uses (the hearth). Not in the text
 		bool operator==(const Provision&) const = default;
 	};
 	using Provisions = std::vector<Provision>;

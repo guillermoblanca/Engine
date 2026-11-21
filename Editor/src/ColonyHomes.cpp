@@ -60,7 +60,8 @@ namespace GB::Editor
 		if (p.Id == "storeCap") return { "basket_wicker", L.Text("{0} of each thing in the store", n) };
 		if (p.Id == "keep") return { "tech.food_storage", L.Text("keeps food: it goes off x{0}", L.Num(p.Value, Decimals(p.Value))) };
 		if (p.Id == "store") return { "deposit", L.Text("a store for the clan's things") };
-		if (p.Id == "station") return { "make", L.Text("workshop: {0}", L.Name("station", p.What, p.What)) };
+		if (p.Id == "station")   // T389: a workshop's station (its workers) or a station anyone uses (the hearth, the drying rack)
+			return { "make", p.Workers > 0 ? L.Text("workshop: {0}", L.Name("station", p.What, p.What)) : L.Text("station: {0}", L.Name("station", p.What, p.What)) };
 		if (p.Id == "dining") return { "eat", L.Text("the family eats at home") };   // T372 (GB/Game/HomeMeals.h)
 		if (p.Id == "defense") return { "fight", L.Text("defence {0}", n) };
 		if (p.Id == "healing") return { "care", L.Text("wounds heal x{0} within {1} m", L.Num(1.0f + p.Value, 1), reach) };
