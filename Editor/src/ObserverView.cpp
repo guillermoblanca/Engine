@@ -252,7 +252,7 @@ namespace GB::Editor
 		if (a[0] == "status")   // (the first line as it was; the clock under it and, on the god's screen, what its panels cover of the world)
 		{
 			std::string s = std::string(m_Observer.On ? "observer on" : "observer off") + ", clan " + std::to_string(m_ActiveClan) + ", sheet " + m_Observer.Tab
-				+ (m_Observer.Screen ? ", screen on" : "") + "\n" + ObserverTimeLine();
+				+ (m_Observer.Screen ? ", screen on" : "") + "\n" + ObserverTimeLine() + "\n" + SeasonDayLine(ForecastWinter(m_Tribe));   // T395: the day of the season
 			const ObserverState::Box& v = m_Observer.ViewBox;
 			if (m_Observer.Screen && v.X1 > v.X0 && v.Y1 > v.Y0)
 			{

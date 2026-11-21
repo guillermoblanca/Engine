@@ -74,8 +74,9 @@
     }
   },
   "climate": {
-    "note": "T14: the weather of each day comes from the game's seed (stream climate) within these numbers. wet: share of wet days over many years; persist: how much a day repeats the one before (spells); storm, snow: share of the wet days; heavy: share of the other wet days that are rain, not light rain. Each year is wetter or drier by up to yearSpread, each season by up to seasonSpread more. Only lightrain, rain and storm water the fields.",
+    "note": "T14: the weather of each day comes from the game's seed (stream climate) within these numbers. wet: share of wet days over many years; persist: how much a day repeats the one before (spells); storm, snow: share of the wet days; heavy: share of the other wet days that are rain, not light rain. Each year is wetter or drier by up to yearSpread, each season by up to seasonSpread more. Only lightrain, rain and storm water the fields. T395: daySeconds and seasonDays are the game's one clock (the needs' day, the seasons, the crops and the winter forecast read them); without seasonDays a season is 14 days.",
     "daySeconds": 1200.0,
+    "seasonDays": 8,
     "yearSpread": 0.4,
     "seasonSpread": 0.25,
     "seasons": {

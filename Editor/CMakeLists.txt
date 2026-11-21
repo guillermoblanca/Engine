@@ -197,6 +197,8 @@ gb_editor_script_test(editor_t382_why t382_research_why.txt "research why: who a
 gb_editor_script_test(editor_t370_homes t370_homes.txt "homes: what a building gives, where each one lives and works" --shell --step=60)
 # T372: the kitchen hearth's pantry and eating at home, own beds, the homeless alert, `game route`
 gb_editor_script_test(editor_t372_homes t372_homes.txt "homes: the pantry, eating at home, own beds, the homeless alert and the routes" --shell --step=60)
+# T395: the season and the day are data (climate.seasonDays 8): spring day 1 of 8, the summer at 8 x 1200 s, the winter forecast
+gb_editor_script_test(editor_t395_season t395_season.txt "season: winter, day 1 of 8" --shell --step=60)
 # T388: in the colony the planner places nothing in the player's clan; it builds what the player places and gives it a household
 gb_editor_script_test(editor_t388_planner t388_planner_off.txt "planner off: the player's clan places nothing, builds what the player places and gives it a household" --shell --step=60)
 set_tests_properties(editor_t388_planner PROPERTIES TIMEOUT 3600)   # (three days of game: 10-40 min)
