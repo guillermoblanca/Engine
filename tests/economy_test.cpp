@@ -497,7 +497,7 @@ int GBTest_economy(int, char**)
 								if (!ripens(id, d * 1200.0)) late += " " + id + " sown on spring's day " + std::to_string(static_cast<int>(d) + 1);
 					}
 			if (!late.empty()) std::fprintf(stderr, "  late:%s\n", late.c_str());
-			Check(late.empty(), "every crop sown when its season allows ripens before the winter (8-day seasons)");
+			Check(late.empty(), "every crop sown on the first day of a season it allows, or on any day of the spring, ripens before the winter (8-day seasons; a late summer or autumn sowing may not)");
 		}
 	}
 
