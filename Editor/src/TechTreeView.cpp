@@ -1112,6 +1112,14 @@ namespace GB::Editor
 			}
 			ImGui::PopTextWrapPos();
 		}
+		// ---- T382 (D90 B8): what moves it on, the same block as under the queue's current one in the Knowledge tab (ResearchProgress.cpp): only
+		// while it is being learnt (studied, queued or begun). [Build ...] closes the tree first, so the ghost is not under it
+		const bool moving = !have && (e.State == TechState::Studying || e.Queue > 0 || e.Progress > 0.0f);
+		if (moving)
+		{
+			ImGui::Separator();
+			DrawResearchProgress(t, status, pick, ImGui::GetContentRegionAvail().x, ownQueue && m_Director.Colony(), "observer tree", L.Text("What moves it on"));
+		}
 		ImGui::Separator();
 
 		// ---- what it opens: tiles of two columns (a new action, a recipe, a building with its picture)
@@ -1266,19 +1274,22 @@ namespace GB::Editor
 		way(L.Text("Being taught"), d->Discovery.Teach, 0.3f, 0.2f);
 		if (!e.From.empty()) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::News), "%s", L.Text("The {0} know it: learning it from another clan skips the tier", L.Name("clan", e.From, e.From)).c_str());
 		else if (!have) ImGui::TextDisabled("%s", L.Text("Learning it from another clan skips the tier").c_str());
-		section(L.Text("Who"));
-		if (!e.Who.empty())
+		if (!moving)   // (T382: while it is being learnt, who is on it is said in "What moves it on", above)
 		{
-			std::string who;
-			for (const std::string& n : e.Who) who += (who.empty() ? "" : ", ") + n;
-			ImGui::TextUnformatted(L.Text("on it: {0}", who).c_str());
-		}
-		else if (have) ImGui::TextDisabled("%s", L.Text("the clan knows it").c_str());
-		else
-		{
-			std::string who;
-			for (const auto& [name, n] : StudyPeople(t)) if (n > 0) who += (who.empty() ? "" : ", ") + name;
-			ImGui::TextDisabled("%s", (who.empty() ? L.Text("nobody has Knowledge in Work") : L.Text("it would be studied by {0} (Knowledge in Work)", who)).c_str());
+			section(L.Text("Who"));
+			if (!e.Who.empty())
+			{
+				std::string who;
+				for (const std::string& n : e.Who) who += (who.empty() ? "" : ", ") + n;
+				ImGui::TextUnformatted(L.Text("on it: {0}", who).c_str());
+			}
+			else if (have) ImGui::TextDisabled("%s", L.Text("the clan knows it").c_str());
+			else
+			{
+				std::string who;
+				for (const auto& [name, n] : StudyPeople(t)) if (n > 0) who += (who.empty() ? "" : ", ") + name;
+				ImGui::TextDisabled("%s", (who.empty() ? L.Text("nobody has Knowledge in Work") : L.Text("it would be studied by {0} (Knowledge in Work)", who)).c_str());
+			}
 		}
 		ImGui::PopTextWrapPos();
 		ImGui::EndGroup();
