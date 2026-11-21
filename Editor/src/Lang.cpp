@@ -146,6 +146,9 @@ namespace GB::Editor
 		}
 		if (job == "envoy") return what + " " + Name("clan", detail, detail);   // (the clan it goes to)
 		if (job == "rite") return what + " " + Name("rite", detail, detail);
+		// TL2: the make of a workshop is "<recipe>@<building>" (Workshops.cpp): the thing, then where
+		if (const size_t at = detail.find('@'); job == "make" && at != std::string::npos && at > 0)
+			return what + " " + Entity(detail.substr(0, at)) + " " + Text("at {0}", Entity(detail.substr(at + 1)));
 		// (a detail that is no thing of the scene may be a place the simulation names: "Northwest Woods" of an expedition, T336)
 		const std::string thing = Entity(detail);
 		return what + " " + (thing == detail ? Line(detail) : thing);

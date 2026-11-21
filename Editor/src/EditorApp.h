@@ -211,7 +211,12 @@ namespace GB::Editor
 		CommandResult StockCommand(const std::vector<std::string>& a);      // T307: `game stock ...` (Gameplay/EditorColonyWork.cpp)
 		CommandResult ModuleCommand(const std::string& sub, const std::vector<std::string>& a);   // prototype TALLERES 10 / TL4: `game module|recipe ...` (Gameplay/EditorModules.cpp)
 		void DrawYardSheet(const std::string& name, const BuildingDef& def, float width);     // prototype: the "Yard" and "Recipes" sections of a building's sheet (ColonyYard.cpp)
-		void DrawYardWorld(float ox, float oy, float w, float h, const std::string& name);    // prototype: the slots and work points of the selected house on the ground (ColonyYard.cpp)
+		void DrawYardWorld(float ox, float oy, float w, float h, const std::string& name);
+		// TL9 (TALLERES 5; ColonyWorkshop.cpp): the workshop's block of a building's sheet, a person's "Change post...", `colony workshop ...`
+		void DrawWorkshopSheet(const std::string& name, const BuildingDef& def, float width);
+		void DrawPostPicker(const Tribe& t, const TribeMember& m, float width);
+		CommandResult WorkshopUiCommand(const std::vector<std::string>& a);
+		std::string WorkshopWhy(const std::string& why) const;   // why an order is skipped (Workshops::Orders, English) in the player's words    // prototype: the slots and work points of the selected house on the ground (ColonyYard.cpp)
 		// T370/T371 (D90 B1, B2; ColonyHomes.cpp): what a building gives as icons and numbers, where a person lives and works, who lives in a house
 		CommandResult HomeCommand(const std::string& sub, const std::vector<std::string>& a);   // `game home <person>`, `game residents <house>`, `game gives <building>`
 		struct GiveLine { std::string Icon, Text; };

@@ -155,9 +155,11 @@
    "jar_store": "una despensa de tinajas",
    "watchtower": "una atalaya",
    "storage": "un almacén",
-   "hut": "una choza de zarzo"
+   "hut": "una choza de zarzo",
+   "lore_stone": "una piedra de los mayores"
   },
   "building": {
+   "lore_stone": "piedra de los mayores",
    "shelter": "refugio",
    "storage": "almacén",
    "workbench": "banco de trabajo",
@@ -219,6 +221,8 @@
    "lean_to": "anexo a la casa"
   },
   "phase": {
+   "slab": "losa",
+   "seats": "asientos",
    "spit": "espetón",
    "baskets": "cestos",
    "foundation": "cimientos",
@@ -258,6 +262,7 @@
    "pivot": "eje"
   },
   "station": {
+   "research": "puesto de saber",
    "workbench": "banco de trabajo",
    "drying_rack": "secadero",
    "hearth": "hogar comunal",
@@ -2008,6 +2013,18 @@
    "to": "{1} va a hacer {item:2} en {station:3}"
   },
   {
+   "re": "^(\\S+) \\([^)]*\\) goes to make (\\S+) at (.+)$",
+   "to": "{1} va a hacer {item:2} en {ent:3}"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) makes (\\d+) (\\S+) at (.+)$",
+   "to": "{1} hace {2} {item:3} en {ent:4}"
+  },
+  {
+   "re": "^make (\\S+) at ([^;]+)$",
+   "to": "hacer {item:1} en {ent:2}"
+  },
+  {
    "re": "^(\\S+) \\([^)]*\\) goes to make (\\S+)$",
    "to": "{1} va a hacer {item:2}"
   },
@@ -2098,6 +2115,10 @@
   {
    "re": "^(\\S+) \\([^)]*\\) sits down at the camp to work out (.+)$",
    "to": "{1} se sienta en el campamento a descubrir {techname:2}"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) sits down at (.+?) to work out (.+)$",
+   "to": "{1} se sienta en {2} a descubrir {techname:3}"
   },
   {
    "re": "^(\\S+) \\([^)]*\\) tries to work out (.+?) with the materials of the (\\S+) and fails \\(try (\\d+), (\\d+)% worked out\\)$",
@@ -4243,6 +4264,87 @@
   "Improves": "Mejora",
   "Once the clan knows it, these numbers of its life are multiplied (several technologies with the same one multiply each other)": "Cuando el clan la sabe, estos números de su vida se multiplican (varias técnicas con el mismo se multiplican entre sí)",
   "~{0} % begun, waiting outside the queue": "~{0} % empezada, espera fuera de la cola",
-  "The study queue is empty: nobody researches. Add what to study in the tree of knowledge": "La cola de estudio está vacía: nadie investiga. Añade qué estudiar en el árbol del saber"
+  "The study queue is empty: nobody researches. Add what to study in the tree of knowledge": "La cola de estudio está vacía: nadie investiga. Añade qué estudiar en el árbol del saber",
+  "A batch left half made goes on where it was": "Una tanda que quedó a medias sigue donde estaba",
+  "A new order for this workshop: it keeps {0} of it until you change it": "Una orden nueva para este taller: mantiene {0} hasta que la cambies",
+  "Add a recipe": "Añadir receta",
+  "Assign to...": "Asignar a...",
+  "Assign...": "Asignar...",
+  "Auto, never or keep some, as at any station: the workshop's orders go first": "Auto, nunca o mantener, como en cualquier estación: las órdenes del taller van antes",
+  "Batch": "Tanda",
+  "Change post...": "Cambiar puesto...",
+  "Click: a new order, keep {0}": "Clic: una orden nueva, mantener {0}",
+  "Click: the next mode": "Clic: el modo siguiente",
+  "Crafting aptitude {0} of 100": "Aptitud de artesanía: {0} de 100",
+  "Every recipe it knows here has an order": "Todas las recetas que sabe hacer aquí ya tienen orden",
+  "First its workshop: {0}": "Primero su taller: {0}",
+  "How many more it makes": "Cuántas más hace",
+  "How many the clan keeps: the same goal as in the Stock tab": "Cuántas guarda el clan: la misma meta que en Existencias",
+  "Input": "Entrada",
+  "It has no free place": "No tiene plaza libre",
+  "It leaves {0}": "Deja {0}",
+  "It takes {0}": "Lleva {0}",
+  "Its sheet as a workshop: who works it and its orders": "Su ficha de taller: quién trabaja en él y sus órdenes",
+  "Its sheet, with the list of who can work here": "Su ficha, con la lista de quién puede trabajar aquí",
+  "Its sheet, with the recipes to order here": "Su ficha, con las recetas que se le pueden encargar",
+  "Later: after the order below": "Más tarde: después de la orden de abajo",
+  "No fixed post": "Sin puesto fijo",
+  "No orders: the clan asks it for what its plan needs (auto)": "Sin órdenes: el clan le pide lo que necesita su plan (auto)",
+  "Off: only its workers make its recipes while it has any. On: anyone of the clan may help": "Apagado: solo sus trabajadores hacen sus recetas mientras tenga alguno. Encendido: cualquiera del clan puede ayudar",
+  "Order...": "Encargar...",
+  "Orders": "Órdenes",
+  "Others may help": "Otros pueden ayudar",
+  "Output": "Salida",
+  "Recipes of the station": "Recetas de la estación",
+  "Remove the order": "Quitar la orden",
+  "Sooner: before the order above": "Antes: delante de la orden de arriba",
+  "The clan has no workshop yet": "El clan aún no tiene ningún taller",
+  "The people selected work here: its work goes before their table": "Los elegidos trabajan aquí: su trabajo va antes que su tabla",
+  "The workshop where {0} works first, before its table of work": "El taller donde {0} trabaja primero, antes que su tabla de trabajo",
+  "What it made: the clan takes it from here, or carries it to the store": "Lo que ha hecho: el clan lo coge de aquí o lo lleva al almacén",
+  "What its worker brought for its batches: kept for them": "Lo que su trabajador trajo para sus tandas: guardado para ellas",
+  "Who works here: the work of its workshop goes before its table of work": "Quién trabaja aquí: el trabajo del taller va antes que su tabla de trabajo",
+  "Workers": "Trabajadores",
+  "Workers: {0}": "Trabajadores: {0}",
+  "all made": "todo hecho",
+  "always": "siempre",
+  "always: while there is room for what it makes": "siempre: mientras quepa lo que hace",
+  "aptitude {0}": "aptitud {0}",
+  "at work": "trabajando",
+  "at {0}": "en {0}",
+  "auto": "auto",
+  "auto: when the clan's plan asks for it": "auto: cuando lo pide el plan del clan",
+  "being made": "haciéndose",
+  "it has {0} of {1}": "tiene {0} de {1}",
+  "it lacks materials": "le faltan materiales",
+  "it would make it now": "la haría ahora",
+  "keep N: until the clan has N": "mantener N: hasta que el clan tenga N",
+  "keep {0}": "mantener {0}",
+  "make N: N more, then the order goes": "hacer N: N más y la orden se quita",
+  "make {0}": "hacer {0}",
+  "no order can be made now": "ninguna orden se puede hacer ahora",
+  "no room for {0}": "no cabe {0}",
+  "nobody assigned": "nadie asignado",
+  "nobody assigned: anyone makes its recipes when the clan asks": "nadie asignado: cualquiera hace sus recetas cuando el clan las pide",
+  "nobody assigned: anyone works its orders": "nadie asignado: cualquiera trabaja sus órdenes",
+  "nobody works it": "sin trabajador",
+  "none under way": "ninguna en curso",
+  "not made here now": "ahora no se hace aquí",
+  "on pause": "en pausa",
+  "on pause: never, until you change it": "en pausa: nunca, hasta que la cambies",
+  "not made until you change its mode": "no se hace hasta que cambies su modo",
+  "stopped": "parado",
+  "table {0}": "tabla {0}",
+  "the clan wants none now": "el clan no pide ahora",
+  "the clan wants nothing it makes": "el clan no pide nada de lo que hace",
+  "works here": "trabaja aquí",
+  "{0} already works here": "{0} ya trabaja aquí",
+  "{0} has {1} at «-» and works in its workshop all the same": "{0} tiene {1} a «-» y trabaja en su taller igualmente",
+  "{0} leaves {1} and works wherever the clan needs it": "{0} deja {1} y trabaja donde el clan lo necesite",
+  "{0} no longer works here: back to its table of work": "{0} deja de trabajar aquí: vuelve a su tabla de trabajo",
+  "{0} of {1} s of work": "{0} de {1} s de trabajo",
+  "{0} works here": "{0} trabaja aquí",
+  "{0} works here instead of {1}": "{0} trabaja aquí en lugar de {1}",
+  "{0} works here now": "{0} trabaja aquí ahora"
  }
 }

@@ -27,6 +27,7 @@ add_library(GBEditor STATIC
     src/ColonyZones.cpp
     src/ColonyView.cpp
     src/ColonyYard.cpp
+    src/ColonyWorkshop.cpp
     src/ColonyHomes.cpp
     src/MapOverlay.cpp
     src/ObserverView.cpp
@@ -196,6 +197,8 @@ gb_editor_script_test(editor_t372_homes t372_homes.txt "homes: the pantry, eatin
 gb_editor_script_test(editor_p3u2_route p3u2_route.txt "route: a person's last legs on the ground, on and off" --shell --step=60)
 # TL3/TL4: a worker assigned to the bench and an order kept there (Workshops.cpp)
 gb_editor_script_test(editor_tl3_workshop tl3_workshop.txt "workshops: Cleo works at the bench" --shell --step=60)
+# TL9: the workshop's sheet through the commands its clicks queue (ColonyWorkshop.cpp): a worker picked and an order added from the sheet
+gb_editor_script_test(editor_tl9_workshop_ui tl9_workshop_ui.txt "workshop ui: Cleo picked and an order added through the sheet" --shell --step=60)
 # G1/G2: GB.exe (the game) headless: start menu, new god's game, pause menu, save, back to the menu, load (the same day, clans and living), the
 # director's note and the session folder, every text translated. Its saves and sessions go to a folder of its own in the build directory.
 add_test(NAME editor_game_shell COMMAND GBGame --hidden --quality=low --strict=1 --step=60 --settings=${CMAKE_CURRENT_BINARY_DIR}/test_settings/editor_game_shell.json

@@ -370,6 +370,13 @@ namespace GB
 		return out;
 	}
 
+	std::string Workshops::Next(const Tribe& tribe, const std::string& building, std::string* why) const
+	{
+		Site site;
+		if (!Find(tribe, building, site)) return {};
+		return Pick(tribe, site, why);
+	}
+
 	Workshops::Reply Workshops::Command(Tribe& tribe, const std::vector<std::string>& w)
 	{
 		if (w.empty()) return { true, Report(tribe) };
