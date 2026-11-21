@@ -468,18 +468,18 @@ namespace GB
 		return Units(Held(tribe.m_Stores, Out(site.Name))) + r.OutputCount <= std::max(site.Def->Workshop.Output, r.OutputCount);
 	}
 
-	bool Workshops::Inputs(const Tribe& tribe, const Site& site, const Recipe& r) const
+	std::string Workshops::Lacks(const Tribe& tribe, const Site& site, const Recipe& r) const
 	{
 		const ClanStores::Items& in = Held(tribe.m_Stores, In(site.Name));
-		for (const auto& [id, need] : r.Inputs)
+		for (const auto& [id, need] : r.Inputs)   // (the recipe's order: the first it lacks)
 		{
 			const auto it = in.find(id);
 			const int here = it == in.end() ? 0 : it->second;
 			if (here >= need) continue;
 			const int free = tribe.m_Store.Count(id) - Reserved(tribe, id);
-			if (here + std::max(0, free) < need) return false;
+			if (here + std::max(0, free) < need) return id;
 		}
-		return true;
+		return {};
 	}
 
 	bool Workshops::Planned(const Tribe& tribe, const std::string& recipe) const
@@ -517,7 +517,7 @@ namespace GB
 			if (!notAsked.empty()) return notAsked;
 			const Recipe* r = tribe.m_Recipes->Find(id);
 			if (!Room(tribe, site, *r)) return "no room for " + r->Output;
-			if (!Inputs(tribe, site, *r)) return "lacks its inputs";
+			if (const std::string item = Lacks(tribe, site, *r); !item.empty()) return "lacks " + item;   // T389: the first input it lacks, by id (the sheet draws its icon)
 			return {};
 		};
 		std::string picked, skipped;
@@ -555,7 +555,8 @@ namespace GB
 				if (const std::string w = test(st.Recipe, {}); w.empty()) { picked = st.Recipe; break; }
 				else skip(st.Recipe, w);
 			}
-		if (picked.empty() && why) *why = !any || skipped.empty() ? std::string("the clan wants nothing it makes") : "skips " + skipped;
+		// T389: nothing asked of it says what the player can do (an order); else why each one is skipped
+		if (picked.empty() && why) *why = !any || skipped.empty() ? std::string("no orders: add a recipe") : "skips " + skipped;
 		return picked;
 	}
 
@@ -678,7 +679,7 @@ namespace GB
 			const Recipe* r = tribe.m_Recipes->Find(head);
 			if (!r) return 0.0f;
 			if (tribe.m_Knowledge.Gated() && !tribe.m_Knowledge.CanMake(m.Name, r->Id)) return 0.0f;
-			if (!Room(tribe, site, *r) || !Inputs(tribe, site, *r)) return 0.0f;
+			if (!Room(tribe, site, *r) || !Lacks(tribe, site, *r).empty()) return 0.0f;
 			return job.Priority * reach;
 		}
 		if (!EmptyHanded(tribe, m)) return 0.0f;   // it goes with an empty bag

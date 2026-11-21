@@ -146,7 +146,8 @@ namespace GB
 		// each order of the list and why the worker would skip it now (for the sheet)
 		std::vector<OrderState> Orders(const Tribe& tribe, const std::string& building) const;
 		// TL9 (the sheet, read only): the recipe its worker would work now ("" none) and, when none, why (English, as `game workshop` says it after
-		// "idle: ": "the clan wants nothing it makes" or "skips <recipe> (<why>), ...")
+		// "idle: "): "no orders: add a recipe" (T389: nothing is asked of it) or "skips <recipe> (<why>), ..."; each why is "lacks <item id>"
+		// (T389: the first input it lacks), "no room for <item>", "paused", "done", "has N of M", "the clan wants none now" or "not made here now"
 		std::string Next(const Tribe& tribe, const std::string& building, std::string* why = nullptr) const;
 		static const char* ModeName(Mode mode);
 		// `game workshop <building> [assign <p> | unassign <p> | others on|off | order add <recipe> <mode> [n] | order move <i> up|down |
@@ -189,7 +190,8 @@ namespace GB
 		void DropKeep(Tribe& tribe, const std::string& building, const Order& gone) const;   // the stock goal of a keep that ends (unless another keeps it)
 		const Order* Listed(const std::string& building, const std::string& recipe) const;
 		bool Room(const Tribe& tribe, const Site& site, const Recipe& r) const;      // its output and the clan's cap take a batch
-		bool Inputs(const Tribe& tribe, const Site& site, const Recipe& r) const;    // its input, with what is free, holds a batch
+		// its input, with what is free, holds a batch: "" it does; else the id of the first input it lacks (T389)
+		std::string Lacks(const Tribe& tribe, const Site& site, const Recipe& r) const;
 		// fills the input for as many batches as it holds (ledger moves); the first store building it takes from in `from` ("" the fire)
 		int Fill(Tribe& tribe, const Site& site, const Recipe& r, const glm::vec2& at, glm::vec2* from) const;
 		std::map<std::string, Shop> m_Shops;      // building -> its workshop state (only those with workers or a batch)

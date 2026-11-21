@@ -37,6 +37,7 @@
       "footprint": [ 2.0, 1.2 ],
       "phases": [ { "name": "bench", "work": 8.0, "needs": { "wood": 3, "stone": 2 }, "substitutes": { "stone": [ "granite" ] }, "part": "table" } ],
       "station": "workbench",
+      "workshop": { "workers": 1, "input": 12, "output": 8, "area": 40, "bonus": [ { "tech": "blade_cores", "speed": 0.20, "recipes": [ "flint_blade", "flint_knife", "arrows", "flint_spear", "flint_sword" ] }, { "nearNode": "flint_outcrop", "within": 25, "speed": 0.10 }, { "tool": "Item.Tool.Knife", "speed": 0.10 } ] },
       "color": [ 0.55, 0.4, 0.22 ]
     },
     "lore_stone": {
@@ -151,6 +152,7 @@
         { "name": "cover", "work": 8.0, "needs": { "reed": 4, "fiber": 2 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" }
       ],
       "station": "smoking_rack",
+      "workshop": { "workers": 1, "input": 12, "output": 8, "area": 0 },
       "color": [ 0.4, 0.3, 0.2 ]
     },
     "hide_frame": {
@@ -162,6 +164,7 @@
         { "name": "frame", "work": 8.0, "needs": { "branch": 4, "cordage": 2 }, "substitutes": { "branch": [ "wood" ] }, "part": "rack" }
       ],
       "station": "tannery",
+      "workshop": { "workers": 1, "input": 12, "output": 6, "area": 0 },
       "color": [ 0.52, 0.4, 0.28 ]
     },
     "healer_hut": {
@@ -219,6 +222,7 @@
         { "name": "chimney", "work": 4.0, "needs": { "clay": 2 }, "part": "posts" }
       ],
       "station": "kiln",
+      "workshop": { "workers": 1, "input": 24, "output": 12, "area": 30, "bonus": [ { "near": "potter_wheel", "within": 10, "speed": 0.20 }, { "tech": "charcoal_burning", "speed": 0.20 } ] },
       "color": [ 0.62, 0.42, 0.3 ]
     },
     "forge": {
@@ -230,6 +234,7 @@
         { "name": "bellows", "work": 8.0, "needs": { "hide": 2, "wood": 2 }, "substitutes": { "hide": [ "bellows_bag" ] }, "part": "table" }
       ],
       "station": "forge",
+      "workshop": { "workers": 1, "input": 12, "output": 6, "area": 0 },
       "color": [ 0.5, 0.3, 0.24 ]
     },
     "jar_store": {
@@ -321,6 +326,7 @@
         { "name": "frame", "work": 10.0, "needs": { "wood": 3, "branch": 4 }, "part": "posts" }
       ],
       "station": "workbench",
+      "workshop": { "workers": 2, "input": 24, "output": 12, "area": 40, "speed": 1.25, "bonus": [ { "tech": "blade_cores", "speed": 0.20, "recipes": [ "flint_blade", "flint_knife", "arrows", "flint_spear", "flint_sword" ] }, { "nearNode": "flint_outcrop", "within": 25, "speed": 0.10 }, { "tool": "Item.Tool.Knife", "speed": 0.10 } ] },
       "storeCap": 6,
       "color": [ 0.52, 0.4, 0.3 ]
     },
@@ -693,6 +699,7 @@
         0.3,
         0.28
       ],
+      "workshop": { "workers": 2, "input": 24, "output": 12, "area": 0, "speed": 1.25 },
       "station": "forge"
     },
     "school": {
@@ -790,6 +797,7 @@
         0.42,
         0.3
       ],
+      "workshop": { "workers": 1, "input": 12, "output": 6, "area": 0 },
       "station": "press"
     },
     "library": {
@@ -888,6 +896,7 @@
         0.32,
         0.3
       ],
+      "workshop": { "workers": 4, "input": 40, "output": 20, "area": 0, "speed": 2.0 },
       "station": "factory"
     },
     "power_station": {
@@ -1034,6 +1043,7 @@
         0.55,
         0.62
       ],
+      "workshop": { "workers": 2, "input": 12, "output": 6, "area": 0 },
       "station": "datacenter"
     },
     "commons": {
@@ -1088,6 +1098,7 @@
     "loom_frame": { "name": "Loom", "zone": "craft", "footprint": [ 2.0, 1.4 ],
       "phases": [ { "name": "frame", "work": 8.0, "needs": { "branch": 6, "wood": 2 }, "part": "posts" },
                   { "name": "warp", "work": 6.0, "needs": { "cordage": 2, "stone": 2 }, "part": "rack" } ],
+      "workshop": { "workers": 1, "input": 18, "output": 8, "area": 0, "recipes": [ "yarn" ], "bonus": [ { "near": "hearth", "within": 12, "speed": 0.15 } ] },
       "station": "loom", "color": [ 0.56, 0.44, 0.3 ] },
     "quern": { "name": "Quern", "zone": "food", "footprint": [ 1.4, 1.4 ],
       "phases": [ { "name": "stones", "work": 10.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" } ],
@@ -1116,10 +1127,12 @@
     "bread_oven": { "name": "Bread oven", "zone": "food", "footprint": [ 1.8, 1.8 ],
       "phases": [ { "name": "base", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "dome", "work": 10.0, "needs": { "clay": 6, "fired_brick": 2 }, "part": "roof" } ],
+      "workshop": { "workers": 1, "input": 12, "output": 12, "area": 0, "bonus": [ { "near": "quern", "within": 12, "speed": 0.20 } ] },
       "station": "oven", "color": [ 0.64, 0.46, 0.34 ] },
     "potter_wheel": { "name": "Potter's wheel", "near": "clay_bank", "zone": "craft", "footprint": [ 1.6, 1.6 ],
       "phases": [ { "name": "pivot", "work": 8.0, "needs": { "stone": 2, "wood": 2 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "wheel", "work": 6.0, "needs": { "clay": 2, "wood": 1 }, "part": "table" } ],
+      "workshop": { "workers": 1, "input": 12, "output": 6, "area": 30, "bonus": [ { "near": "kiln", "within": 10, "speed": 0.20 } ] },
       "station": "wheel", "color": [ 0.6, 0.45, 0.32 ] },
     "cellar": { "name": "Jar cellar", "zone": "food", "footprint": [ 2.6, 2.4 ],
       "phases": [ { "name": "pit", "work": 12.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },

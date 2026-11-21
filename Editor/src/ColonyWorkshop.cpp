@@ -31,7 +31,31 @@ namespace GB::Editor
 		std::string s_PostFor;    // the person whose list of workshops ("Change post...") is open
 		std::string s_DragKey;    // the order whose number is being dragged ("<building>#<i>") and the number it shows meanwhile
 		int s_DragValue = 0;
-		constexpr int kNewKeep = 5;   // a new order keeps this many (as the station's "Keep some", ColonyYard.cpp)
+		constexpr int kNewKeep = 5;   // a new order keeps this many (as the station's "Keep some", ColonyYard.cpp) when the clan has no goal of it
+
+		// T389: a new keep takes the clan's stock goal of the product when there is one (the Stock tab's), else kNewKeep: it never overwrites it
+		int NewKeep(const Tribe& t, const std::string& item)
+		{
+			const auto g = t.Goals().All().find(item);
+			return g != t.Goals().All().end() && g->second > 0 ? g->second : kNewKeep;
+		}
+
+		// T389: the why of a stopped workshop as `Workshops::Next` gives it, made the reason the player reads first: of "skips a (w1), b (w2)" the
+		// first one's (the order on top)
+		std::string FirstWhy(const std::string& why)
+		{
+			if (why.rfind("skips ", 0) != 0) return why;
+			const size_t open = why.find(" (");
+			const size_t close = open == std::string::npos ? std::string::npos : why.find(')', open);
+			return close == std::string::npos ? why : why.substr(open + 2, close - open - 2);
+		}
+		constexpr const char* kNoOrders = "no orders: add a recipe";
+		bool LacksItem(const std::string& why, std::string& item)
+		{
+			if (why.rfind("lacks ", 0) != 0 || why.size() <= 6) return false;
+			item = why.substr(6);
+			return true;
+		}
 
 		std::string Under(std::string s)
 		{
@@ -80,10 +104,12 @@ namespace GB::Editor
 		if (why == "paused") return L.Text("on pause");
 		if (why == "done") return L.Text("all made");
 		if (why == "lacks its inputs") return L.Text("it lacks materials");
+		if (std::string item; LacksItem(why, item)) return L.Text("short of {0}", itemName(item));   // T389: the first input it lacks
 		if (why == "the clan wants none now") return L.Text("the clan wants none now");
 		if (why == "not made here now") return L.Text("not made here now");
+		if (why == kNoOrders) return L.Text("no orders: add a recipe");   // T389
 		if (why == "the clan wants nothing it makes") return L.Text("the clan wants nothing it makes");
-		if (why.rfind("skips ", 0) == 0) return L.Text("no order can be made now");
+		if (why.rfind("skips ", 0) == 0) return FirstWhy(why) != why ? WorkshopWhy(FirstWhy(why)) : L.Text("no order can be made now");   // T389: the top one's
 		if (why.rfind("has ", 0) == 0)
 			if (const size_t of = why.find(" of "); of != std::string::npos)
 				return L.Text("it has {0} of {1}", std::atoi(why.substr(4, of - 4).c_str()), std::atoi(why.substr(of + 4).c_str()));
@@ -173,12 +199,16 @@ namespace GB::Editor
 		if (active && next.empty())
 		{
 			const ImVec2 at = ImGui::GetCursorScreenPos();
-			const std::string text = L.Text("Stopped: {0}", WorkshopWhy(idleWhy));
+			// T389: what the player can do ("No orders: add a recipe") or the first thing it lacks, with that item's icon
+			const std::string first = FirstWhy(idleWhy);
+			std::string lacking;
+			const bool lacks = LacksItem(first, lacking);
+			const std::string text = idleWhy == kNoOrders ? Lang::Cap(L.Text("no orders: add a recipe")) : L.Text("Stopped: {0}", WorkshopWhy(idleWhy));
 			const float tw = width - lh - 14.0f;
 			const float th = ImGui::CalcTextSize(text.c_str(), nullptr, false, tw).y;
 			dl->AddRectFilled(at, ImVec2(right, at.y + th + 6.0f), T::Faded(T::Warn, 0.16f), 3.0f);
 			dl->AddRectFilled(at, ImVec2(at.x + 3.0f, at.y + th + 6.0f), T::Warn, 1.0f);
-			IconAt(dl, "state.cannot", at.x + 6.0f, at.y + 3.0f, lh);
+			if (!lacks || !IconAt(dl, lacking, at.x + 6.0f, at.y + 3.0f, lh)) IconAt(dl, "state.cannot", at.x + 6.0f, at.y + 3.0f, lh);
 			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(at.x + lh + 10.0f, at.y + 3.0f), T::Warn, text.c_str(), nullptr, tw);
 			ImGui::Dummy(ImVec2(width, th + 8.0f));
 		}
@@ -467,7 +497,7 @@ namespace GB::Editor
 				{
 					const Workshops::Mode to = NextMode(o.Kind);
 					const bool numbered = to == Workshops::Mode::Keep || to == Workshops::Mode::Count;
-					run(prefix + "mode " + std::to_string(index) + " " + ModeWord(to) + (numbered ? " " + std::to_string(n > 0 ? n : kNewKeep) : std::string()));
+					run(prefix + "mode " + std::to_string(index) + " " + ModeWord(to) + (numbered ? " " + std::to_string(n > 0 ? n : r ? NewKeep(t, r->Output) : kNewKeep) : std::string()));
 				}
 			}
 			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", modeTip.c_str());
@@ -496,8 +526,9 @@ namespace GB::Editor
 				else if (why == "paused") { text = L.Text("not made until you change its mode"); icon = "state.waiting"; }
 				else if (why.rfind("has ", 0) == 0 || why == "done") { text = WorkshopWhy(why); icon = "state.full"; ink = T::Good; }
 				else if (why.rfind("after ", 0) == 0 || why == "the clan wants none now") { text = WorkshopWhy(why); icon = "state.waiting"; }
+				else if (std::string item; LacksItem(why, item)) { text = WorkshopWhy(why); icon = item; ink = T::Warn; }   // T389: the input it lacks, its icon
 				else { text = WorkshopWhy(why); icon = "state.cannot"; ink = T::Warn; }
-				IconAt(dl, icon, tx, y3, lh);
+				if (!IconAt(dl, icon, tx, y3, lh)) IconAt(dl, "state.cannot", tx, y3, lh);
 				if (clipped(ImVec2(tx + lh + 4.0f, y3), ink, text, right) && ImGui::IsMouseHoveringRect(ImVec2(tx, y3), ImVec2(right, y3 + lh))) ImGui::SetTooltip("%s", text.c_str());
 				ImGui::SetCursorScreenPos(ImVec2(at.x, std::max(y3 + lh + 6.0f, at.y + side + 6.0f)));
 				ImGui::Dummy(ImVec2(0.0f, 0.0f));
@@ -508,7 +539,7 @@ namespace GB::Editor
 		{
 			const bool open = s_AddFor == name;
 			if (IconLabelButton("wsadd", "build", open ? L.Text("Close the list") : L.Text("Add a recipe"), open)) run("colony workshop " + under + (open ? " off" : " add"));
-			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("A new order for this workshop: it keeps {0} of it until you change it", kNewKeep).c_str());
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("A new order for this workshop: it keeps the clan's stock goal of it (or {0}) until you change it", kNewKeep).c_str());
 			if (open)
 			{
 				const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -541,7 +572,7 @@ namespace GB::Editor
 						std::string inputs;
 						for (const auto& [item, k] : r->Inputs) inputs += (inputs.empty() ? "" : ", ") + std::to_string(k) + " " + itemName(item);
 						ImGui::SetTooltip("%s", (Lang::Cap(itemName(r->Output)) + " x" + std::to_string(std::max(1, r->OutputCount)) + "\n" + L.Text("It takes {0}", inputs.empty() ? L.Text("nothing") : inputs)
-							+ "\n" + L.Text("Click: a new order, keep {0}", kNewKeep)).c_str());
+							+ "\n" + L.Text("Click: a new order, keep {0}", NewKeep(t, r->Output))).c_str());
 					}
 					ImGui::PopID();
 					++shown;
@@ -670,7 +701,7 @@ namespace GB::Editor
 		const std::string rest = k + 1 < a.size() ? Spaced(a[k + 1]) : std::string();
 		const std::string under = Under(building);
 		if (verb == "assign") { s_PickFor = s_PickFor == building ? std::string() : building; s_AddFor.clear(); return { true, state() }; }
-		if (verb == "add") { s_AddFor = s_AddFor == building ? std::string() : building; s_PickFor.clear(); return { true, state() }; }
+		if (verb == "add") { s_AddFor = building; s_PickFor.clear(); return { true, state() }; }   // (T389: opens it; its button sends "off" when open)
 		if (verb == "off") { if (s_PickFor == building) s_PickFor.clear(); if (s_AddFor == building) s_AddFor.clear(); return { true, state() }; }
 		if (rest.empty() || k + 2 != a.size()) return { false, usage };
 		if (verb == "pick")
@@ -682,6 +713,11 @@ namespace GB::Editor
 					if (w != rest) { const CommandResult r = Execute("game workshop " + under + " unassign " + Under(w)); text += r.Message + "; "; }
 			const CommandResult r = Execute("game workshop " + under + " assign " + Under(rest));
 			if (r.Ok) { s_PickFor.clear(); s_PostFor.clear(); }
+			// T389: a worker at a workshop nothing is asked of would stand idle: the sheet opens its list of recipes so the player orders one
+			// (the answer stays the command's: `colony workshop` says the list is open)
+			if (r.Ok)
+				if (const Workshops::Shop* shop = t->Shops().Of(building); !shop || shop->Orders.empty())
+					if (std::string why; t->Shops().Next(*t, building, &why).empty() && why == kNoOrders) s_AddFor = building;
 			return { r.Ok, text + r.Message };
 		}
 		if (verb == "drop")
@@ -690,8 +726,9 @@ namespace GB::Editor
 			if (r.Ok) s_PostFor.clear();
 			return r;
 		}
-		// order <recipe>
-		const CommandResult r = Execute("game workshop " + under + " order add " + a[k + 1] + " keep " + std::to_string(kNewKeep));
+		// order <recipe>: keep the clan's stock goal of its product when there is one (T389), else kNewKeep
+		const Recipe* recipe = m_Recipes.Find(a[k + 1]);
+		const CommandResult r = Execute("game workshop " + under + " order add " + a[k + 1] + " keep " + std::to_string(recipe ? NewKeep(*t, recipe->Output) : kNewKeep));
 		if (r.Ok) s_AddFor.clear();
 		return r;
 	}

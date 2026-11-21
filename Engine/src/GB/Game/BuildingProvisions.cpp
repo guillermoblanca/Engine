@@ -65,7 +65,11 @@ namespace GB
 		if (def.StoreCap > 0) add("storeCap", static_cast<float>(def.StoreCap));
 		if (def.Keep < 1.0f) add("keep", def.Keep);
 		if (!def.Store.empty()) add("store", 1.0f, def.Store);
-		if (!def.Station.empty()) add("station", 1.0f, def.Station);
+		if (!def.Station.empty())
+		{
+			add("station", 1.0f, def.Station);
+			out.back().Workers = def.Workshop.Workers;   // T389: a workshop's station (the sheet says "workshop"; any other, "station")
+		}
 		if (def.Dining) add("dining", 1.0f);   // T372: its household eats at home (GB/Game/HomeMeals.h)
 		if (def.Defense > 0.0f) add("defense", def.Defense);
 		if (def.Healing > 0.0f) add("healing", def.Healing, std::string(), def.Reach());
@@ -87,7 +91,7 @@ namespace GB
 				Provision* have = Find(out, p.Id, p.What);
 				if (!have) { out.push_back(p); continue; }
 				if (p.Id == "keep") have->Value = std::min(have->Value, p.Value);   // (Tribe: the lowest of the standing buildings counts)
-				else if (Presence(p.Id)) continue;
+				else if (Presence(p.Id)) { have->Workers = std::max(have->Workers, p.Workers); continue; }   // (T389: a workshop among them makes it one)
 				else if (p.Id == "provides") have->Value = std::max(have->Value, p.Value);   // (a need's verb is done at one place: the best one)
 				else have->Value += p.Value;
 				have->Reach = std::max(have->Reach, p.Reach);

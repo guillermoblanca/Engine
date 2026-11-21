@@ -547,6 +547,35 @@ int GBTest_workshops(int, char**)
 		Check(refused == 0 && (now + 3 <= cap || !v.Tribe_.Board().Find("make flint_blade@" + bench)), "no refusal and nothing posted past it (lesson 22)");
 	}
 
+	// ---- T389: every station of a trade is a workshop (the hearth and the drying rack are not); a workshop nothing is asked of says "no orders:
+	// add a recipe"; one whose order lacks a material names the first one it lacks, by id
+	{
+		const std::map<std::string, BuildingDef> shipped = DefaultBuildings();
+		for (const char* id : { "workbench", "craft_lodge", "kiln", "smoking_rack", "hide_frame", "loom_frame", "bread_oven", "potter_wheel", "forge" })
+			Check(shipped.count(id) && shipped.at(id).Workshop.Any(), (std::string("the shipped ") + id + " is a workshop").c_str());
+		for (const char* id : { "hearth", "yard_hearth", "drying_rack", "yard_store" })
+			Check(shipped.count(id) && !shipped.at(id).Workshop.Any(), (std::string("the shipped ") + id + " is a station for anyone, no workshop").c_str());
+		Village v;
+		v.Builds.Defs["workbench"] = shipped.at("workbench");
+		std::string bench;
+		Check(v.Tribe_.RaiseBuilding("workbench", v.Camp + glm::vec2(8.0f, 2.0f), 0.0f, &bench).empty() && !bench.empty(), "a workbench stands");
+		v.Tribe_.Store().Add(v.Items, "berry", 60);
+		std::string why;
+		Check(v.Tribe_.Shops().Assign(v.Tribe_, bench, "Cleo", &why), "Cleo works at the workbench");
+		why.clear();
+		Check(v.Tribe_.Shops().Next(v.Tribe_, bench, &why).empty() && why == "no orders: add a recipe", "nothing asked of it: no orders, add a recipe");
+		std::fprintf(stderr, "  %s\n", v.Tribe_.Shops().Status(v.Tribe_, bench).c_str());
+		Check(v.Tribe_.Shops().Status(v.Tribe_, bench).find("idle: no orders: add a recipe") != std::string::npos, "game workshop says so");
+		v.Tribe_.Store().Remove("flint", v.Tribe_.Store().Count("flint"));
+		Check(v.Tribe_.Goals().Set(v.Tribe_, "flint_blade", 3).Ok, "the clan keeps 3 flint blades (the Stock tab)");
+		Check(v.Tribe_.Shops().AddOrder(v.Tribe_, bench, "flint_blade", "keep", 3).Ok && v.Tribe_.Goals().All().at("flint_blade") == 3, "a keep of 3 leaves the goal at 3");
+		why.clear();
+		v.Tribe_.Shops().Next(v.Tribe_, bench, &why);
+		const std::vector<Workshops::OrderState> states = v.Tribe_.Shops().Orders(v.Tribe_, bench);
+		std::fprintf(stderr, "  %s\n", why.c_str());
+		Check(states.size() == 1 && states[0].Why == "lacks flint" && why == "skips flint_blade (lacks flint)", "with no flint: lacks flint (the first input it lacks, by id)");
+	}
+
 	if (failures == 0) std::printf("workshops: all checks passed\n");
 	return failures == 0 ? 0 : 1;
 }
