@@ -35,7 +35,7 @@ namespace GB
 	//   homeless  important  T372: people of the player's clan (the colony's: Tribe::WorkTable().Active()) whose household has no house; one per
 	//                        clan with how many, it goes when everyone has one. Not in the world's first Rules.GraceDays days. Never a clan of the AI.
 	//                        T388: only those who find no spare bed either (Tribe::Unbedded: they sleep at the camp)
-	//   stuck     important  T388: someone of the player's clan whose last Rules.StuckTrips trips failed in a row (TribeMember::FailRun): one per
+	//   stuck     important  T388: someone of the player's clan whose last Rules.StuckTrips trips could not get there, in a row (TribeMember::FailRun): one per
 	//                        person, naming where it could not get to and how many tries; critical once its thirst or its hunger is under
 	//                        Rules.StuckNeed. It goes when its tasks end well again (each halves the run). Never a clan of the AI
 	// The thresholds are data: the "alerts" section (assets/data/director.json), read by the editor and GBSim alike.

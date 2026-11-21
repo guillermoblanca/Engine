@@ -112,8 +112,8 @@ namespace GB
 		// Nodes this member could not get to (name -> until when it does not go there again, how many times it failed): the perception sees them whole every
 		// moment, so marking them empty in the memory is not enough to stop it trying the same one again at once. Not saved: it is a matter of minutes.
 		std::map<std::string, std::pair<double, int>> Unreachable;
-		int FailRun = 0;              // T388: trips that failed in a row (a task that ends well halves it); the "stuck" alert reads it, nothing else
-		std::string FailedTo;         // T388: where the last failed trip went (the node, site or job)
+		int FailRun = 0;              // T388: trips that could not get there, in a row (any other end halves it); the "stuck" alert reads it, nothing else
+		std::string FailedTo;         // T388: where the last of them went (a building or a node by name, else "the camp")
 		int HomeTries = 0;   // times it failed to walk home from an expedition (after a few it gives up the report: telemetry showed 25,000 in a row)
 		std::string Why;              // when resting: why there is nothing to do
 		int Meals = 0;                // berries eaten

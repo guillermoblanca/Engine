@@ -2148,11 +2148,18 @@ namespace GB
 		// F7: the Build orders still queued when the phase (or the building) ends fail "needs Building.Ready": the work is done, not a fault
 		const bool phaseOver = job == "build" && HasFailed(m) && !SiteWorkable(m.Detail);
 		if (phaseOver) reason.clear();
-		if (!job.empty() && job != "rest")   // T388: the failed trips in a row (the "stuck" alert of the player's clan). A task that ends well halves the run: one stuck
-		{                                    // still does a few things where it stands (D94: Dan, 162 failures with an "ok" talk among them), a free one ends it in a few
+		if (!job.empty() && job != "rest")   // T388: the trips that could not get there, in a row (the "stuck" alert of the player's clan; nothing else reads it). Any
+		{                                    // other end halves the run: one walled in still does a few things where it stands (D94: Dan, 211 in a run with an "ok"
+			                                 // talk among them), a free one ends it in a few. Only the failures to get there count: with every failure counted, 7
+			                                 // healthy people of the D94 game passed 5 for a moment (a craft, a gather that failed where they stood)
 			const bool failed = HasFailed(m) && !emptiedIt && !phaseOver && reason.find("Depleted") == std::string::npos;
-			m.FailRun = failed ? m.FailRun + 1 : m.FailRun / 2;
-			if (failed) m.FailedTo = m.Detail.empty() ? job : m.Detail;
+			const bool away = failed && (reason.find("reach") != std::string::npos || reason.find("headway") != std::string::npos || reason.find("get next to") != std::string::npos);
+			m.FailRun = away ? m.FailRun + 1 : m.FailRun / 2;
+			if (away)   // where: the building or the node it was going to (a store's "store@<b>" or "@<b>": the building); else the camp (a talk, a try, its bed)
+			{
+				std::string to = m.Detail.rfind("store@", 0) == 0 ? m.Detail.substr(6) : m.Detail.rfind('@', 0) == 0 ? m.Detail.substr(1) : m.Detail;
+				m.FailedTo = !to.empty() && m_Entities && m_Entities->FindByName(to) != NullEntity ? to : std::string("the camp");
+			}
 		}
 		if (m_Telemetry && !job.empty() && job != "rest")   // how every task ended: the base of the loops and repetitions the analysis looks for (a rest is no task: the samples show who idles)
 		{

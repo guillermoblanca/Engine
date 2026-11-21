@@ -1539,7 +1539,7 @@ namespace GB::Editor
 		if (a.Kind == "split") return L.Text("{0} splits: {1} is founded", clan, other);
 		if (a.Kind == "field") return L.Text("{0}: {1} stopped: {2}", clan, ZoneLabel(a.Stall.Zone), FieldStallText(a.Stall));   // T369
 		if (a.Kind == "homeless") return L.Text("{0}: {1} of {2} without a home", clan, static_cast<int>(a.Value), static_cast<int>(a.Value2));   // T372
-		if (a.Kind == "stuck") return L.Text("{0} cannot get to {1} ({2} tries)", a.Who, a.What, static_cast<int>(a.Value));   // T388
+		if (a.Kind == "stuck") return L.Text("{0} cannot get to {1} ({2} tries)", a.Who, a.What == "the camp" ? L.Text("the camp") : a.What, static_cast<int>(a.Value));   // T388
 		return a.Text;
 	}
 

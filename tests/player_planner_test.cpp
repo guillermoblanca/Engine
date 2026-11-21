@@ -2,7 +2,7 @@
 // player's clan. Over a real world of two clans with buildings (SimRun, as colony_mode_test):
 //   (a) a day with the colony on: the player's clan has no site of its own (no building, no module, no work on a house), the clan of the AI
 //       builds; the mark is the tribe's and is saved (a load's first tick knows it: T376);
-//   (b) the player places a shelter: it is raised and the planner still gives it to a household; who has no bed of its own sleeps in a spare
+//   (b) the player places a hut (the choza): it is raised and the planner still gives it to a household; who has no bed of its own sleeps in a spare
 //       one (F5: one alone in a hut of five left four empty), and the "homeless" alert counts only who finds none;
 //   (c) someone of the player's clan whose last trips failed in a row is "stuck" (important; critical with its thirst under the rule's need);
 //   (d) the player's clan splits: the "split" alert is raised for it (F16).
@@ -101,15 +101,15 @@ int GBTest_player_planner(int, char**)
 	Check(!them.SettlementSites().empty(), "(a) the clan of the AI builds: " + std::to_string(them.SettlementSites().size()) + " sites");
 	Check(clan.ToJson().find("\"playerClan\"") != std::string::npos && them.ToJson().find("\"playerClan\"") == std::string::npos, "(a) saved: only the player's clan says so");
 
-	// ---- (b) a shelter the player places: raised, given to a household; the others sleep in its spare beds
-	const DirectorReply built = Order(god, "build " + std::to_string(mine) + " shelter near");
+	// ---- (b) a hut the player places: raised, given to a household; the others sleep in its spare beds
+	const DirectorReply built = Order(god, "build " + std::to_string(mine) + " hut near");
 	if (!built.Ok) std::fprintf(stderr, "build: %s\n", built.Text.c_str());
-	Check(built.Ok && clan.SettlementSites().size() == 1, "(b) director build <clan> shelter near: one site");
+	Check(built.Ok && clan.SettlementSites().size() == 1, "(b) director build <clan> hut near (a wattle hut, the choza): one site");
 	const std::string site = clan.SettlementSites().empty() ? std::string() : clan.SettlementSites()[0].Name;
 	{
 		GameplayWorld& g = const_cast<GameplayWorld&>(*run.View().Gameplay);   // (the test finishes it as Tribe::RaiseBuilding does)
 		AbilitySystemComponent* a = g.Find(site);
-		const BuildingDef& shelter = defs.at("shelter");
+		const BuildingDef& shelter = defs.at("hut");
 		for (size_t phase = 0; a && phase <= shelter.Phases.size(); ++phase)
 		{
 			const SiteState s = ReadSite(*a, shelter);
@@ -125,7 +125,7 @@ int GBTest_player_planner(int, char**)
 	Check(clan.SettlementSites().size() == 1, "(b) and still places nothing else");
 	int alive = 0;
 	for (const TribeMember& m : clan.Members()) if (!m.Dead) ++alive;
-	const int beds = defs.at("shelter").Shelter;
+	const int beds = defs.at("hut").Shelter;
 	Check(home && clan.Unbedded() == std::max(0, alive - beds), "(b) the homeless are only who finds no spare bed: " + std::to_string(clan.Unbedded()) + " of " + std::to_string(alive) + " with " + std::to_string(beds) + " beds");
 	{
 		AlertBoard board;
