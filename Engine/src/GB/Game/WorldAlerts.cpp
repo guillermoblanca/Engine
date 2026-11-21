@@ -2,6 +2,7 @@
 #include "GB/Game/Clans.h"
 #include "GB/Game/History.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Gameplay/Vitals.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -21,7 +22,7 @@ namespace GB
 			return b;
 		}
 
-		bool IsCondition(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field" || kind == "homeless"; }
+		bool IsCondition(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field" || kind == "homeless" || kind == "stuck"; }
 		bool Counted(const std::string& kind) { return kind == "war" || kind == "inventor"; }   // (events that add up into one alert)
 
 		std::string NameOr(const std::string& name, int id) { return name.empty() ? "clan " + std::to_string(id) : name; }
@@ -43,6 +44,7 @@ namespace GB
 			if (a.Kind == "split") return clan + " splits: the " + other + " are founded";
 			if (a.Kind == "field") return clan + ": " + a.Stall.Zone + " stopped: " + a.Stall.Text;   // T369
 			if (a.Kind == "homeless") return clan + ": " + std::to_string(static_cast<int>(a.Value)) + " of " + std::to_string(static_cast<int>(a.Value2)) + " without a home (they sleep at the camp)";   // T372
+			if (a.Kind == "stuck") return clan + ": " + a.Who + " cannot get to " + a.What + " (" + std::to_string(static_cast<int>(a.Value)) + " tries)";   // T388
 			return clan + ": " + a.Kind;
 		}
 
@@ -66,10 +68,11 @@ namespace GB
 		AlertRules r = live;
 		std::string e;
 		for (const auto& [key, v] : section->items())
-			if (key != "_doc" && key != "hungerDays" && key != "hungerOnSurvival" && key != "graceDays" && key != "winterWithinDays" && key != "warDays" && key != "eventDays") return "alerts: unknown key '" + key + "'";
+			if (key != "_doc" && key != "hungerDays" && key != "hungerOnSurvival" && key != "graceDays" && key != "winterWithinDays" && key != "warDays" && key != "eventDays" && key != "stuckTrips" && key != "stuckNeed") return "alerts: unknown key '" + key + "'";
 		if (!Read(*section, "hungerDays", r.HungerDays, 0.0f, 100.0f, e) || !Read(*section, "winterWithinDays", r.WinterWithinDays, 0.0f, 1000.0f, e)
 			|| !Read(*section, "warDays", r.WarDays, 0.0f, 1000.0f, e) || !Read(*section, "eventDays", r.EventDays, 0.0f, 1000.0f, e)
-			|| !Read(*section, "graceDays", r.GraceDays, 0.0f, 1000.0f, e)) return e;
+			|| !Read(*section, "graceDays", r.GraceDays, 0.0f, 1000.0f, e) || !Read(*section, "stuckTrips", r.StuckTrips, 1.0f, 10000.0f, e)
+			|| !Read(*section, "stuckNeed", r.StuckNeed, 0.0f, 100.0f, e)) return e;
 		if (const auto it = section->find("hungerOnSurvival"); it != section->end())
 		{
 			if (!it->is_boolean()) return "alerts: hungerOnSurvival: expected true or false";
@@ -88,6 +91,8 @@ namespace GB
 		o["winterWithinDays"] = r.WinterWithinDays;
 		o["warDays"] = r.WarDays;
 		o["eventDays"] = r.EventDays;
+		o["stuckTrips"] = r.StuckTrips;
+		o["stuckNeed"] = r.StuckNeed;
 		return o.dump();
 	}
 
@@ -95,7 +100,7 @@ namespace GB
 
 	const std::vector<std::string>& AlertKinds()
 	{
-		static const std::vector<std::string> kinds = { "hunger", "winter", "war", "extinct", "inventor", "split", "field", "homeless" };
+		static const std::vector<std::string> kinds = { "hunger", "winter", "war", "extinct", "inventor", "split", "field", "homeless", "stuck" };
 		return kinds;
 	}
 
@@ -123,8 +128,16 @@ namespace GB
 					s.Fields.push_back({ std::move(st), f ? f->Centre() : t.Config.Economy.Camp });
 				}
 				if (t.WorkTable().Active())   // T372: only the player's clan (the colony's)
-					for (const TribeMember& m : t.Members())
-						if (!m.Dead) if (const Tribe::Household* h = t.HouseholdOf(m.Name); !h || h->Home.empty()) ++s.Homeless;
+				{
+					s.Homeless = t.Unbedded();   // T388 (F5): who finds no spare bed either (a single in a hut of five leaves four to the others)
+					for (const TribeMember& m : t.Members())   // T388: who failed its last trips in a row (WorldAlerts keeps those past Rules.StuckTrips)
+					{
+						if (m.Dead || m.FailRun <= 0) continue;
+						float need = 100.0f;
+						for (const auto& [n, v] : t.NeedLevels(m)) if (n == NeedName::Thirst || n == NeedName::Hunger) need = std::min(need, v);
+						s.Stuck.push_back({ m.Name, m.FailedTo, m.FailRun, need, m.Body ? m.Body->Position() : t.Config.Economy.Camp });
+					}
+				}
 			}
 			s.Camp = t.Config.Economy.Camp;
 			in.Clans.push_back(std::move(s));
@@ -204,6 +217,20 @@ namespace GB
 				x.Level = AlertLevel::Important;
 				x.Value = static_cast<float>(c.Homeless);
 				x.Value2 = static_cast<float>(c.Alive);
+				out.push_back(std::move(x));
+			}
+			for (const ClanAlertState::StuckAlert& st : c.Stuck)   // T388: one per person, critical once its thirst or hunger is low
+			{
+				if (static_cast<float>(st.Tries) < rules.StuckTrips) continue;
+				Alert x = a;
+				x.Kind = "stuck";
+				x.Key = "stuck:" + std::to_string(c.Clan) + ":" + st.Who;
+				x.Level = st.Need < rules.StuckNeed ? AlertLevel::Critical : AlertLevel::Important;
+				x.Who = st.Who;
+				x.What = st.To;
+				x.Value = static_cast<float>(st.Tries);
+				x.Value2 = st.Need;
+				x.Where = st.At;
 				out.push_back(std::move(x));
 			}
 		}

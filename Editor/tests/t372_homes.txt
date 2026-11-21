@@ -1,7 +1,7 @@
 # T372 (HOGARES_Y_SABER D90 B2; PASO3 P3-A), headless (Editor --shell --hidden --step=60 --script=<this>). A hut with a kitchen hearth (yard_hearth,
 # "dining"): its household keeps its own pantry and eats at home; the house gives "eats at home" (`game gives`); a household without one goes on with
 # the clan's store. Whoever sleeps goes to its own house (`game route`: home, bed, the last sleeps). People without a house: the "homeless" alert of
-# the player's clan (raised here; that it goes when all have one: tests/world_alerts_test.cpp). The last legs of a person's walks (`game route <person>`).
+# the player's clan (T388: only who finds no spare bed either; raised in tests/player_planner_test.cpp, that it goes in tests/world_alerts_test.cpp). The last legs of a person's walks (`game route <person>`).
 # The kitchen hearth pulled down: the family's pantry goes back to the clan's store.
 shell new custom temperate 5 2 3
 wait 30
@@ -12,7 +12,10 @@ qa expect "game module add Wattle_hut_1 yard_hearth now" "standing$"
 # (e) what the house gives
 qa expect "game gives Wattle_hut_1" "^Wattle hut 1 gives: .*station hearth, eats at home"
 qa expect "game gives yard_hearth" "eats at home"
-advance 7200
+advance 1200
+# T388: in the colony the planner places nothing in the player's clan: the family hall it raised for Biel is raised by hand, after the hut is Ana's
+qa expect "settlement raise family_hall" "^Family hall 1 stands"
+advance 6000
 qa expect "game residents Wattle_hut_1" "^Wattle hut 1: Ana \(the Ana family"
 # (a) Ana leaves food in her family's pantry; Biel's house has no kitchen: no pantry, the clan's store as before
 qa expect "tribe log 100000" "Ana \([a-z]+\) leaves [0-9]+ [a-z_]+ in the pantry of Wattle hut 1"
@@ -31,9 +34,11 @@ qa expect "game route Ana" "sleep: to Wattle hut 1"
 qa expect "game route Biel" "sleep: to Family hall 1"
 qa expect "game route" "Ana: home Wattle hut 1 [^\n]*; slept lately ([1-8]) of \1 times at home"
 qa expect "game route" "Biel: home Family hall 1, [^\n]*; slept lately ([1-8]) of \1 times at home"
-# (c) Cleo has no house: the alert of the player's clan is raised
+# (c) Cleo has no house of her own: T388 (F5) she sleeps in a spare bed of a house, so nobody is homeless (the alert counts who finds no bed:
+# tests/player_planner_test.cpp raises it)
 qa expect "game route" "Cleo: no home"
-qa expect "observer alerts" "raised so far: .*homeless 1"
+qa expect "game route Cleo" "sleep: to (Wattle hut 1|Family hall 1)"
+qa expect "observer alerts" "raised so far: .*homeless 0"
 # the kitchen hearth pulled down: Ana's family no longer eats at home and its pantry goes back to the clan's store
 qa expect "game module remove Wattle_hut_1 yard_hearth" "pulled down"
 advance 1200

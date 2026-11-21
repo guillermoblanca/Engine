@@ -1,0 +1,33 @@
+# T388 (RECORRIDO_JUGADOR.md §4.2 P-1 "nothing", F1 and F5), headless (Editor --shell --hidden --step=60 --script=<this>). A new game of the
+# player as the menu's Start makes it (the colony, 3 clans of 6, nothing built): after two days in which the player places nothing, the planner
+# of the AI has placed nothing in the player's clan (no site, module nor work on a house) and the neighbour of the AI has built. Then the player
+# places a shelter: its clan builds it by itself (carries the materials, works it) and the planner gives it to a household. The stuck and split
+# alerts: tests/player_planner_test.cpp. Runs ~15-40 min (the editor simulates a day in 3-16 min).
+shell new preset beginnings temperate 5 3 6 bare speed 4
+wait 10
+advance 72000
+observer pause off
+advance 72000
+observer pause off
+echo T388 day 3 08:00
+clan select 0
+settlement
+qa expect "settlement" "^(wants a [^|]*\|)?store cap"
+clan select 1
+settlement
+qa expect "settlement" "\) stands: |\): building the "
+clan select 0
+# the player places a shelter (the bar's Build, then the click: `director build`; near = the first free place by the camp)
+qa expect "director build 0 shelter near" "."
+advance 72000
+observer pause off
+settlement
+qa expect "settlement" "^Shelter [0-9]+ \(shelter\) stands: "
+qa expect "settlement" "^[^|]*\|(wants a [^|]*\|)?store cap"
+# (the sites are numbered across the clans: the neighbours' shelters came first)
+qa expect "game route" "home Shelter [0-9]+"
+# a frame of game so the alerts look (the lines of a script run in one frame): who finds no bed is homeless (6 people, 3 beds)
+wait 3
+qa expect "observer alerts" "homeless [1-9]"
+echo planner off: the player's clan places nothing, builds what the player places and gives it a household
+quit

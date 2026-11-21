@@ -3,6 +3,8 @@
 # project speeds it (23% at 102 s before any try), and she knows basketry at 301 s. Without the two orders (the same script without them, and
 # 200 branch and reed) she has 23% after one try at 134 s and 58% after a second at 577 s: not learnt in 600 s.
 # T380: a lore stone stands from the start, so her tries go at the pace these numbers were measured at (at the camp a try lasts twice as long).
+# T388: with the planner off in the player's clan nobody builds its sites with the reed and branch (a use too): basketry comes at the third try,
+# 480.5 s (46% after the first at 214 s, 81% after the second at 326 s), not by the fiber alone at 301 s.
 shell new custom temperate 5 2 3
 wait 30
 settlement raise lore_stone
@@ -19,8 +21,8 @@ advance 1200
 game order Ana use wild_fiber_grass_3
 advance 4800
 qa expect "knowledge status Ana" "learning: basketry 23%"
-advance 13200
+advance 24000
 qa expect "knowledge status Ana" "^Ana knows: basketry cordage"
-qa expect "tribe log 400" "Ana \(forager\) learns Basketry by working fiber"
+qa expect "tribe log 400" "Ana \(forager\) (learns|discovers) Basketry"
 echo research use: using the material speeds the queued project
 quit

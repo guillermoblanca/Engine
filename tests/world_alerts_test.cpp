@@ -177,7 +177,7 @@ int GBTest_world_alerts(int, char**)
 		for (const Alert& a : board.All()) warLeft = warLeft || a.Kind == "war";
 		Check(!warLeft && board.All().empty(), "two and a half days of peace: the war goes; nothing holds: the board is empty");
 		Check(board.Text() == "no alerts", "and says so");
-		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0, homeless 0", "the count by kind: " + board.RaisedLine());
+		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0, homeless 0, stuck 0", "the count by kind: " + board.RaisedLine());
 	}
 
 	// ---- T369: a zone of the player's that is stopped is an important alert at the zone, with why; it goes when the zone works again
@@ -214,11 +214,35 @@ int GBTest_world_alerts(int, char**)
 		Check(board.All().empty() && board.Raised().at("homeless") == 1, "everyone has a home: the alert goes");
 	}
 
+	// ---- T388: someone of the player's clan whose last trips failed in a row: stuck (important), critical with thirst or hunger low
+	{
+		const double spring = 2.0 * kDay;
+		AlertInput h;
+		h.Now = spring;
+		h.Clans = { clan(0, "Clan 1", 6, 40.0f, spring) };
+		h.Clans[0].Stuck.push_back({ "Dan", "Well 3", 4, 60.0f, glm::vec2(5.0f, 6.0f) });
+		AlertBoard board;
+		board.Update(WorldAlerts(h, rules), spring, rules, 1200.0f);
+		Check(!Find(board.All(), "stuck:0:Dan"), "four failed trips in a row: not stuck yet");
+		h.Clans[0].Stuck[0].Tries = 5;
+		board.Update(WorldAlerts(h, rules), spring + 1.0, rules, 1200.0f);
+		const Alert* a = Find(board.All(), "stuck:0:Dan");
+		Check(a && a->Level == AlertLevel::Important && a->Where == glm::vec2(5.0f, 6.0f) && a->Text == "Clan 1: Dan cannot get to Well 3 (5 tries)",
+			"five: stuck, where it is" + (a ? ": " + a->Text : std::string()));
+		h.Clans[0].Stuck[0].Need = 20.0f;
+		board.Update(WorldAlerts(h, rules), spring + 2.0, rules, 1200.0f);
+		a = Find(board.All(), "stuck:0:Dan");
+		Check(a && a->Level == AlertLevel::Critical && board.Raised().at("stuck") == 1, "its thirst under 25: critical, the same alert");
+		h.Clans[0].Stuck.clear();
+		board.Update(WorldAlerts(h, rules), spring + 3.0, rules, 1200.0f);
+		Check(board.All().empty(), "a trip that ends well: it goes");
+	}
+
 	// ---- the section
 	{
 		AlertRules r;
-		Check(LoadAlertRules(R"({ "alerts": { "hungerDays": 2, "hungerOnSurvival": false, "graceDays": 1, "winterWithinDays": 10, "warDays": 3, "eventDays": 0.5 } })", r).empty()
-			&& r.HungerDays == 2.0f && !r.HungerOnSurvival && r.GraceDays == 1.0f && r.WinterWithinDays == 10.0f && r.WarDays == 3.0f && r.EventDays == 0.5f, "the section reads");
+		Check(LoadAlertRules(R"({ "alerts": { "hungerDays": 2, "hungerOnSurvival": false, "graceDays": 1, "winterWithinDays": 10, "warDays": 3, "eventDays": 0.5, "stuckTrips": 8, "stuckNeed": 30 } })", r).empty()
+			&& r.HungerDays == 2.0f && !r.HungerOnSurvival && r.GraceDays == 1.0f && r.WinterWithinDays == 10.0f && r.WarDays == 3.0f && r.EventDays == 0.5f && r.StuckTrips == 8.0f && r.StuckNeed == 30.0f, "the section reads");
 		AlertRules back;
 		Check(LoadAlertRules("{ \"alerts\": " + AlertRulesToJson(r) + " }", back).empty() && back == r, "and is written back as it reads");
 		AlertRules same = r;
