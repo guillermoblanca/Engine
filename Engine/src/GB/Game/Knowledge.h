@@ -150,6 +150,12 @@ namespace GB
 		// T181 (2): only what it CanInvent is chosen or tried (intellect >= complexity); what it learns from others (watching, lessons, talk, use,
 		// another clan) goes at GraspFactor of its intellect.
 		std::vector<KnowledgeEvent> Experiment(const std::string& name, double now, Inventory& store, Inventory& bag, const RecipeBook& book, float curiosity = 1.0f);
+		// T380: the wait until `name`'s next try (NextTry - now) times `factor` (a try at the camp with no research seat: the whole cycle slows alike)
+		void SlowNextTry(const std::string& name, double now, double factor)
+		{
+			const auto it = m_Agents.find(name);
+			if (it != m_Agents.end() && factor > 1.0 && it->second.NextTry > now) it->second.NextTry = now + (it->second.NextTry - now) * factor;
+		}
 		// `doer` made `recipe` / worked `node` at `where`: those around who do not know the technology it used understand a bit more of it.
 		std::vector<KnowledgeEvent> WitnessRecipe(const std::string& doer, const std::string& recipe, const glm::vec2& where, const std::vector<KnowledgeAgent>& agents);
 		std::vector<KnowledgeEvent> WitnessNode(const std::string& doer, const std::string& node, const glm::vec2& where, const std::vector<KnowledgeAgent>& agents);

@@ -2222,10 +2222,12 @@ namespace GB
 		}
 		else if (job == "experiment")
 		{
+			const bool seated = !ResearchSeats::SeatOf(*this, m.Name).empty();   // T380: a try at the camp also waits longer for the next one
 			ResearchSeats::Stand(*this, m);   // T380
 			if (!HasFailed(m))
 			{
 				Tell(m_Knowledge.Experiment(m.Name, m_Time, m_Store, bag, *m_Recipes, UseLearning::Pace(*this, m)));   // T181: curiosity speeds it
+				if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(*this, ResearchSeats::Seat{}, 1.0f));
 				Practise(m, "craft", "craft", 1.0f);   // trying a recipe is crafting practice (H7)
 			}
 			Share(m);
