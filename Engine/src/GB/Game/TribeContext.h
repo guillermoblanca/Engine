@@ -27,6 +27,7 @@ namespace GB
 	// The colony's slots of the tribe (TribeColonyRefs), each in its own header
 	class ClanStores;
 	class ColonyOrders;
+	struct ColonyMandate;   // (ColonyOrders::Mandate, GB/Game/ColonyOrders.h)
 	class FarmZones;
 	class HouseModules;
 	class ResearchQueue;
@@ -81,6 +82,22 @@ namespace GB
 		virtual std::string TechWhyNot(const std::string& kind, const std::string& what) const = 0;                   // TechVerbs::WhyNot
 		virtual std::string TransplantHeld(const std::string& node, const glm::vec2& at) const = 0;                   // Transplant::Held
 		virtual std::string TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const = 0;   // Transplant::WhyNot
+		virtual std::string TransplantPrepare(const TribeMember& m, const std::string& text, ColonyMandate& d) const = 0;      // Transplant::Prepare
+		virtual int TransplantStep(TribeMember& m, ColonyMandate& d, std::string& why) = 0;                                 // Transplant::Step (its Transplant::Outcome as an int)
+		virtual void TransplantAbandon(TribeMember& m, const ColonyMandate& d) = 0;                                         // Transplant::Abandon
+		// K5b: what ColonyOrders drives (the coordinator and the branches it calls)
+		virtual void Decide(TribeMember& m) = 0;                                          // the member's choice and its orders, now
+		virtual bool Execute(TribeMember& m, const UtilityOption& option) = 0;
+		virtual void Finish(TribeMember& m) = 0;                                          // the job it is on ends: its accounting
+		virtual TribeMember* MemberNamed(const std::string& name) = 0;
+		virtual bool IsBusy(const TribeMember& m) const = 0;
+		virtual std::string WhyFailed(const TribeMember& m) const = 0;
+		virtual int ExecuteSettlement(TribeMember& m, const UtilityOption& o) = 0;          // -1: not a settlement option; 0: failed; 1: given
+		virtual bool SiteWorkable(const std::string& site) const = 0;
+		virtual void SettlementOptions(TribeMember& m, std::vector<UtilityOption>& opts) const = 0;
+		virtual bool ExecuteSocial(TribeMember& m, const UtilityOption& option) = 0;
+		virtual std::string DepositPlace(const TribeMember& m, glm::vec2& where) const = 0;
+		virtual float Mood(const std::string& member) const = 0;
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
