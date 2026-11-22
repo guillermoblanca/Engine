@@ -76,4 +76,54 @@ namespace GB
 
 	// For people: one line per step, then the raw shortages and what is blocked.
 	std::string PlanReport(const ProductionPlan& plan);
+
+	// T10 K10: what the clan wants made (Tribe::Wants) and its plan now (Tribe::PlanNow), as pure functions of what they read, the way
+	// PlanBuildingNeeds reads a SettlementFacts. The tribe fills the input for one call (Tribe::ProductionInputs, TribeEconomy.cpp); the
+	// callbacks answer what needs its store, knowledge or components, they must not change anything and are not kept past the call.
+	struct TribeConfig;
+
+	// A member as the wants see it: every member, dead or alive, in the clan's order.
+	struct ProductionMember
+	{
+		bool Dead = false;
+		const Inventory* Bag = nullptr;          // its body's bag (nullptr: no body; it counts only as alive)
+		std::string Role;                        // TribeConfig::Roles key
+		bool CanFarm = false;                    // (living members with a body) it may farm (Tribe::CanFarm)
+	};
+
+	struct ProductionInput
+	{
+		const TribeConfig* Config = nullptr;     // the rules (production, roles, farming, crops, diet, seasons, needs)
+		const ItemLibrary* Items = nullptr;      // nullptr (or no recipes): nothing is wanted, nothing planned
+		const RecipeBook* Recipes = nullptr;
+		const Inventory* Store = nullptr;        // the main store
+		const std::map<std::string, ResourceNodeDef>* Nodes = nullptr;              // the node kinds of the land (what can be gathered)
+		const std::map<std::string, std::map<std::string, int>>* Demand = nullptr;  // source -> item -> units (a site's materials, H8)
+		const std::map<std::string, Inventory>* Pantries = nullptr;                 // household -> what it keeps at home (N1b)
+		std::vector<ProductionMember> Members;
+		int Fields = 0;                          // fields marked out
+		int FieldsWanted = 0;                    // fields the clan marks out now (Tribe::FieldsWanted)
+		double Now = 0.0;                        // the world clock (Tribe::WorldSeconds)
+		std::function<bool(const Recipe&)> Known;                       // the clan knows how to make it (Tribe::ClanKnows)
+		std::function<bool(const std::string&)> Station;                // the clan has that station (Tribe::StationAt)
+		std::function<int(const std::string&)> Stored;                  // units in the store and the stockpiles (Tribe::Stored)
+		std::function<bool(const std::string&)> IsFood;                 // Tribe::IsFood
+		std::function<float(const std::string&)> StockWanted;           // Tribe::StockWanted
+		std::function<int(const std::string&)> StoreCap;                // Tribe::StoreCap
+		std::function<float()> StoreKeep;                                // Tribe::StoreKeep (a call: it reads the placements, whose cache refreshes on its own clock)
+		std::function<float(const std::string&)> Nutrition;             // what a unit sates (FoodStock::Nutrition)
+		std::function<float(const std::string&)> Meals;                 // ... in plain meals (FoodStock::Meals)
+		std::function<void(std::vector<ProductionWant>&)> Asked;        // the player's orders, after the demand (stock goals T307, workshops TL4)
+		// only for the plan (PlanProductionNow):
+		std::function<void(std::map<std::string, int>&)> Unreserve;     // takes out of the stock what the workshops' inputs reserve (TL2)
+		std::function<bool(const Recipe&)> Learnable;                   // ProductionQuery::Learnable
+		std::function<bool(const Recipe&)> Allowed;                     // ProductionQuery::Allowed (nullptr: all)
+		std::function<std::vector<ProductionStep>(std::vector<ProductionWant>&)> Cook;   // T300: the clan's cooking steps (it may add wants)
+	};
+
+	// What the clan wants made now, in this order: the tools its members lack, better tools, containers, the farm tool, the demand, the
+	// player's orders, the intermediates the store keeps and the food to preserve. Empty without items or recipes.
+	std::vector<ProductionWant> ProductionWants(const ProductionInput& in);
+	// The wants planned against the stock (PlanProduction with the production rules), with the cooking steps merged in.
+	ProductionPlan PlanProductionNow(const ProductionInput& in);
 }
