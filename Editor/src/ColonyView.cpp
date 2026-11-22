@@ -14,6 +14,10 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/WinterOutlook.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/HouseModules.h"
+#include "GB/Game/Routes.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>

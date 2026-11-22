@@ -7,6 +7,7 @@
 #include "GB/Gameplay/SiteChoice.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Game/StartSites.h"
+#include "GB/Game/ColonyDesignations.h"
 #include <cfloat>
 #include <chrono>
 #include <algorithm>

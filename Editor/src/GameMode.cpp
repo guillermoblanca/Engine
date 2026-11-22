@@ -13,6 +13,10 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/WinterOutlook.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/Routes.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Input/InputSource.h"
 #include "GB/Log.h"
 #include <algorithm>

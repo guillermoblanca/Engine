@@ -5,6 +5,8 @@
 #include "GB/Game/GameContent.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/FarmZones.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/ContentPack.h"
 #include "GB/Gameplay/ShippedContent.h"

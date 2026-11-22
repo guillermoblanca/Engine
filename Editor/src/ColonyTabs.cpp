@@ -12,6 +12,11 @@
 #include "EditorApp.h"
 #include "GameTheme.h"
 #include "GB/Game/TechTiers.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/WorkPriorities.h"
+#include "GB/Game/Workshops.h"
+#include "GB/Game/ColonyOrders.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>

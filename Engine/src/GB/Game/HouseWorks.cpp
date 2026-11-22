@@ -4,6 +4,7 @@
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -443,7 +444,7 @@ namespace GB
 			}
 		const std::string cost = ItemsText(w.Needs), work = Fixed(w.Needed, "%.0f");
 		m_Houses[house].Doing = w;
-		if (!now && !m_Planning) tribe.m_Designations.QueueSite(tribe, house);   // (the player's: in the queue of its sites, as a site)
+		if (!now && !m_Planning) tribe.m_Colony->Designations.QueueSite(tribe, house);   // (the player's: in the queue of its sites, as a site)
 		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan will grow " + house + " to " + z.Id + " (" + std::to_string(def->Shelter) + " beds): " + cost + ", " + work + " s of work");
 		if (now)
 		{
@@ -486,7 +487,7 @@ namespace GB
 		const std::string cost = ItemsText(w.Needs), work = Fixed(w.Needed, "%.0f");
 		m_Houses[house].Doing = w;
 		m_Next = 0.0;
-		if (!now && !m_Planning) tribe.m_Designations.QueueSite(tribe, house);   // (the player's: in the queue of its sites, as a site)
+		if (!now && !m_Planning) tribe.m_Colony->Designations.QueueSite(tribe, house);   // (the player's: in the queue of its sites, as a site)
 		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan will close the yard of " + house + " with a " + c->Id + " (" + Fixed(info.FenceLength) + " m): " + cost + ", " + work + " s of work");
 		if (now)
 		{
@@ -505,7 +506,7 @@ namespace GB
 			if (n > 0 && tribe.m_Items && tribe.m_Items->Find(item)) if (const int in = tribe.m_Store.Add(*tribe.m_Items, item, n); in > 0) back[item] = in;
 		const std::string what = h->second.Doing.Kind + " to " + h->second.Doing.To;
 		h->second.Doing = {};
-		tribe.m_Designations.SiteGone(house);
+		tribe.m_Colony->Designations.SiteGone(house);
 		if (h->second.Empty()) m_Houses.erase(h);
 		m_Next = 0.0;
 		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan calls off the " + what + " of " + house + " (back to the store: " + ItemsText(back) + ")");
@@ -542,7 +543,7 @@ namespace GB
 		if (h == m_Houses.end() || !h->second.Doing.Any()) return;
 		const Work w = h->second.Doing;
 		h->second.Doing = {};
-		tribe.m_Designations.SiteGone(house);
+		tribe.m_Colony->Designations.SiteGone(house);
 		m_Next = 0.0;
 		m_Fenced.erase(house);   // (made again at the next step: a new look, or a fence that moved with the house)
 		if (w.Kind == "closure")
@@ -677,7 +678,7 @@ namespace GB
 				o.Target = p.Name;
 				o.Where = front;
 				o.Score = 0.85f * bw * reach * day * low;
-				if (const float q = tribe.m_Designations.SiteFactor(tribe, p.Name, "deliver", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }
+				if (const float q = tribe.m_Colony->Designations.SiteFactor(tribe, p.Name, "deliver", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }
 				Factor(o, "role", bw);
 				Factor(o, "distance", reach);
 				if (day != 1.0f) Factor(o, "agenda", day);
@@ -694,7 +695,7 @@ namespace GB
 				o.Target = p.Name;
 				o.Where = front;
 				o.Score = 1.0f * bw * reach * day * low;
-				if (const float q = tribe.m_Designations.SiteFactor(tribe, p.Name, "build", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }
+				if (const float q = tribe.m_Colony->Designations.SiteFactor(tribe, p.Name, "build", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }
 				Factor(o, "role", bw);
 				Factor(o, "distance", reach);
 				if (day != 1.0f) Factor(o, "agenda", day);
@@ -734,10 +735,10 @@ namespace GB
 					if (k <= 0) break;
 					const int want = std::min(k, tribe.m_Store.Count(one));
 					StoreLayout::Place from;
-					const std::string source = sheds && want > 0 ? tribe.m_Stores.Source(tribe, one, want, tribe.Where(m), &from) : std::string();
+					const std::string source = sheds && want > 0 ? tribe.m_Colony->Stores.Source(tribe, one, want, tribe.Where(m), &from) : std::string();
 					const int moved = tribe.m_Store.Transfer(*tribe.m_Items, bag, one, want);
 					if (moved <= 0) continue;
-					if (!source.empty() && source != "-" && tribe.m_Stores.Take(source, one, moved) > 0 && via.Name.empty()) via = from;
+					if (!source.empty() && source != "-" && tribe.m_Colony->Stores.Take(source, one, moved) > 0 && via.Name.empty()) via = from;
 					k -= moved;
 					left -= moved;
 					taken.push_back(one);
@@ -872,11 +873,11 @@ namespace GB
 			{
 				const int trip = std::max(1, TechModifiers::Carry(tribe, tribe.Config.HaulAt));
 				const int slots = std::clamp((bring + trip - 1) / trip, 1, std::max(1, rules.MaxSlots));
-				tribe.m_Board.Post("deliver", house, tribe.SkillFamilyOf("deliver"), static_cast<float>(bring), low * priority("deliver") * tribe.m_Designations.SiteFactor(tribe, house, "deliver", nullptr), slots,
+				tribe.m_Board.Post("deliver", house, tribe.SkillFamilyOf("deliver"), static_cast<float>(bring), low * priority("deliver") * tribe.m_Colony->Designations.SiteFactor(tribe, house, "deliver", nullptr), slots,
 					house + " lacks " + what + " for its " + aim + " and the store has it", tribe.m_Time, rules);
 			}
 			if (w.Ready())
-				tribe.m_Board.Post("build", house, tribe.SkillFamilyOf("build"), std::max(0.0f, w.Needed - w.Done), low * priority("build") * tribe.m_Designations.SiteFactor(tribe, house, "build", nullptr),
+				tribe.m_Board.Post("build", house, tribe.SkillFamilyOf("build"), std::max(0.0f, w.Needed - w.Done), low * priority("build") * tribe.m_Colony->Designations.SiteFactor(tribe, house, "build", nullptr),
 					std::max(1, tribe.Config.Builders), "the " + aim + " of " + house + " has its materials (" + Fixed(w.Done, "%.0f") + "/" + Fixed(w.Needed, "%.0f") + " s of work)", tribe.m_Time, rules);
 		}
 	}

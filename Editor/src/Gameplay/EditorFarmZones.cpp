@@ -1,5 +1,6 @@
 #include "EditorFarmZones.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/FarmZones.h"
 #include <cstdlib>
 
 namespace GB::Editor

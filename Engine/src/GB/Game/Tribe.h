@@ -7,18 +7,12 @@
 #include "GB/AI/Utility.h"
 #include "GB/Game/Chronicle.h"
 #include "GB/Game/ClanJournal.h"
-#include "GB/Game/ClanStores.h"
 #include "GB/Game/ClanTelemetry.h"
-#include "GB/Game/ColonyDesignations.h"
-#include "GB/Game/ColonyOrders.h"
-#include "GB/Game/MealLog.h"
-#include "GB/Game/Routes.h"
 #include "GB/Game/Conflict.h"
 #include "GB/Game/DataNeeds.h"
 #include "GB/Game/Economy.h"
 #include "GB/Game/Entity.h"
 #include "GB/Game/Exploration.h"
-#include "GB/Game/FarmZones.h"
 #include "GB/Game/History.h"
 #include "GB/Game/JobBoard.h"
 #include "GB/Game/Skills.h"
@@ -37,12 +31,6 @@
 #include "GB/Game/Schedule.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/ShoreWater.h"
-#include "GB/Game/StockGoals.h"
-#include "GB/Game/HouseModules.h"
-#include "GB/Game/RecipeChoices.h"
-#include "GB/Game/Workshops.h"
-#include "GB/Game/ResearchQueue.h"
-#include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Ecology.h"
 #include "GB/Gameplay/GameplayWorld.h"
@@ -63,6 +51,20 @@
 namespace GB
 {
 	class TelemetrySink;
+	// T10 K4b-2: the colony's state (GB/Game/ColonyState.h) and its parts, each in its own header (Tribe.h only names them)
+	struct ColonyState;
+	class ClanStores;
+	class ColonyDesignations;
+	class ColonyOrders;
+	class FarmZones;
+	class HouseModules;
+	class MealLog;
+	class RecipeChoices;
+	class ResearchQueue;
+	class Routes;
+	class StockGoals;
+	class WorkPriorities;
+	class Workshops;
 	// The first tribe (H2 + H3 put together, now driven by the brain of H5 + H6): a handful of workers with a role each who, with no one steering them,
 	// gather, carry to a shared store, make their tools there and light a campfire. It is the simplest "society": the same abilities, items and resource
 	// nodes the player uses, so what a worker does is what the player could do. Deterministic: ties go to the first option and nothing is random.
@@ -89,6 +91,7 @@ namespace GB
 		TribeConfig Config;
 
 		Tribe();
+		~Tribe();   // T10 K4b-2: in Tribe.cpp (m_Colony's type is only declared here)
 		Tribe(const Tribe&) = delete;   // T10 K1: never copied nor moved
 		Tribe& operator=(const Tribe&) = delete;
 		Tribe(Tribe&&) = delete;
@@ -186,8 +189,8 @@ namespace GB
 		// sets it; it is saved, so a loaded game's first tick already knows it (T376). Its planner places nothing (no site, no module, no work on
 		// a house: the player places all of it) but still gives the houses to the households, says what stands and digs the wells; and its
 		// homeless sleep in the spare beds of the houses (F5: one alone in a hut of five left four empty). Off: the clans of the AI, as before.
-		void SetPlayerClan(bool on) { m_PlayerClan = on; }
-		bool PlayerClan() const { return m_PlayerClan; }
+		void SetPlayerClan(bool on);
+		bool PlayerClan() const;
 		// T388: the living members whose household has no house and who find no free bed either (they sleep at the camp: the "homeless" alert)
 		int Unbedded() const;
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
@@ -276,7 +279,7 @@ namespace GB
 
 		Inventory& Store() { return m_Store; }
 		const Inventory& Store() const { return m_Store; }
-		const ClanStores& Stores() const { return m_Stores; }   // T255: where the store's things lie (its buildings, the fire)
+		const ClanStores& Stores() const;   // T255: where the store's things lie (its buildings, the fire)
 		const std::vector<TribeMember>& Members() const { return m_Members; }
 		std::vector<TribeMember>& Members() { return m_Members; }
 		// The defs the campfire is built from (the editor's InteractiveSystem::Defs); without them the built-in ones.
@@ -379,29 +382,29 @@ namespace GB
 		const ItemLibrary* Items() const { return m_Items; }
 		bool MemberBusy(const TribeMember& m) const { return IsBusy(m); }
 		// T268: the player's direct orders to its members (GB/Game/ColonyOrders.h): Colony().Give(*this, name, verb, args)
-		ColonyOrders& Colony() { return m_Orders; }
-		const ColonyOrders& Colony() const { return m_Orders; }
+		ColonyOrders& Colony();
+		const ColonyOrders& Colony() const;
 		// T270: the nodes the player marked for the clan and the order of its sites (GB/Game/ColonyDesignations.h)
-		ColonyDesignations& Designations() { return m_Designations; }
-		const ColonyDesignations& Designations() const { return m_Designations; }
+		ColonyDesignations& Designations();
+		const ColonyDesignations& Designations() const;
 		// T306: the table of work priorities of each person (GB/Game/WorkPriorities.h); T307: the stock goals (GB/Game/StockGoals.h)
-		WorkPriorities& WorkTable() { return m_Work; }
-		const WorkPriorities& WorkTable() const { return m_Work; }
-		StockGoals& Goals() { return m_Goals; }
-		FarmZones& Zones() { return m_Zones; }   // T280: the farm zones the player paints (GB/Game/FarmZones.h)
-		const FarmZones& Zones() const { return m_Zones; }
-		const StockGoals& Goals() const { return m_Goals; }
-		HouseModules& Modules() { return m_Modules; }   // TALLERES 10 (prototype): the modules of the houses' yards
-		const HouseModules& Modules() const { return m_Modules; }
-		RecipeChoices& Choices() { return m_RecipeChoices; }   // TL4 (prototype): which recipes each building makes
-		const RecipeChoices& Choices() const { return m_RecipeChoices; }
-		Workshops& Shops() { return m_Shops; } const Workshops& Shops() const { return m_Shops; }   // TL2: the workshops (GB/Game/Workshops.h)
-		ResearchQueue& Research() { return m_Research; }   // T324: the player's research queue (GB/Game/ResearchQueue.h)
-		const ResearchQueue& Research() const { return m_Research; }
+		WorkPriorities& WorkTable();
+		const WorkPriorities& WorkTable() const;
+		StockGoals& Goals();
+		FarmZones& Zones();   // T280: the farm zones the player paints (GB/Game/FarmZones.h)
+		const FarmZones& Zones() const;
+		const StockGoals& Goals() const;
+		HouseModules& Modules();   // TALLERES 10 (prototype): the modules of the houses' yards
+		const HouseModules& Modules() const;
+		RecipeChoices& Choices();   // TL4 (prototype): which recipes each building makes
+		const RecipeChoices& Choices() const;
+		Workshops& Shops(); const Workshops& Shops() const;   // TL2: the workshops (GB/Game/Workshops.h)
+		ResearchQueue& Research();   // T324: the player's research queue (GB/Game/ResearchQueue.h)
+		const ResearchQueue& Research() const;
 		// T277: what its people ate since the run began, by food and by source (GB/Game/MealLog.h; GBSim --report)
-		const MealLog& Meals() const { return m_Meals; }
+		const MealLog& Meals() const;
 		// T372: the last legs of each person's walks (GB/Game/Routes.h; `game route`; not saved)
-		const Routes& RouteLog() const { return m_Routes; }
+		const Routes& RouteLog() const;
 		glm::vec2 CampSpotOf(const TribeMember& m) const { return CampSpot(m); }
 		// Gives a member orders (with its navigation profile) and the job and detail they stand for. False: they could not be given (it says why).
 		bool Send(TribeMember& m, const std::string& orders, const std::string& job, const std::string& detail);
@@ -737,19 +740,11 @@ namespace GB
 		std::vector<TribeMember> m_Members;
 		NodeClaims m_Claims;   // node -> worker that goes there (Logistics.h)
 		Inventory m_Store{ Config.Economy.StoreCapacity, 0.0f };
-		ClanStores m_Stores;   // T255: which store building holds what of m_Store (the rest lies by the fire)
-		ColonyOrders m_Orders; // T268: who holds a direct order (saved under "orders" when someone does)
-		ColonyDesignations m_Designations;   // T270: the player's marks and site queue (saved under "designations" when there is one)
-		WorkPriorities m_Work;   // T306: the people's tables of work priorities (saved under "priorities" when there is one)
-		StockGoals m_Goals;      // T307: the stock goals (saved under "stock" when there is one)
-		FarmZones m_Zones;       // T280: the player's farm zones (saved under "farmzones" when there is one)
+		// T10 K4b-2: the colony's state (GB/Game/ColonyState.h: the store buildings' ledger, the direct orders, the marks, the work priorities,
+		// the stock goals, the farm zones, the research queue, the houses' modules, the recipe choices, the workshops, the meals, the routes and
+		// whether this is the player's clan). Made in the constructor, where m_Stores was; never null.
+		std::unique_ptr<ColonyState> m_Colony;
 		ShoreWater m_Shore;      // T396: where the water is near each cell (a memo of the terrain: not saved; cleared with a new world, SetRegions)
-		ResearchQueue m_Research;   // T324: the player's research queue (saved under "research" when there is one)
-		HouseModules m_Modules;     // TALLERES 10 (prototype): the modules of the houses (saved under "modules" when there is one)
-		RecipeChoices m_RecipeChoices;   // TL4 (prototype): the recipes forbidden or kept per building (saved under "recipeChoices" when there is one)
-		Workshops m_Shops;               // TL2: the workshops' workers and batches (saved under "workshops" when there is one)
-		MealLog m_Meals;       // T277: what was eaten (only counts; not saved)
-		Routes m_Routes;       // T372: the last legs of each person's walks (only presentation; not saved)
 		ClanJournal m_Journal;       // T10 K3: the log, the chronicle and the history (not owned) of the clan (GB/Game/ClanJournal.h)
 		// T10 K4: the services the components ask of the tribe (GB/Game/TribeContext.h), each a one-line call on the method of the same name
 		// above, which stays non-virtual (an adapter, not a base of Tribe: a method with the name and signature of a virtual of a base would
@@ -837,7 +832,6 @@ namespace GB
 		std::set<std::string> m_NoPlace;               // F6: the buildings the log said have no place (once each)
 		std::vector<Household> m_Households;           // N1 (UpdateHouseholds; not saved: the people and the homes give them back)
 		std::map<std::string, std::string> m_Homes;    // N1: building -> household id (kept once given)
-		bool m_PlayerClan = false;                     // T388: the player's clan of the colony (SetPlayerClan; saved as "playerClan")
 		int SpareBeds(const PlacedList& placed, std::vector<std::pair<const Placed*, int>>* beds = nullptr) const;   // T388: the player's clan's free beds (house in `placed`, its first free bed)
 		bool HasOwnBed(const TribeMember& m) const;                                     // T388: a bed in its household's standing house
 		std::set<std::string> m_Apprentices;           // N3: the members ReviewRoles already gave their household's trade (or found none for)

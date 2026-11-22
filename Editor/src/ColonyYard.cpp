@@ -7,6 +7,7 @@
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/RecipeChoices.h"
 #include "GB/Game/StockGoals.h"
+#include "GB/Game/Workshops.h"
 #include <algorithm>
 #include <cmath>
 #include <imgui.h>

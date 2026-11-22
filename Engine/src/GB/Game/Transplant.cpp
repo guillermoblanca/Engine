@@ -5,6 +5,7 @@
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/Techs.h"
 #include <algorithm>
@@ -286,7 +287,7 @@ namespace GB
 	// ------------------------------------------------------------------ T333: the other clans
 	bool Transplant::Moving(const Tribe& tribe, const std::string& node)
 	{
-		for (const auto& [who, d] : tribe.m_Orders.All())
+		for (const auto& [who, d] : tribe.m_Colony->Orders.All())
 			if (d.Verb == "transplant" && d.Target == node) return true;
 		return false;
 	}

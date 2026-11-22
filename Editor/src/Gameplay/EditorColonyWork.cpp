@@ -11,6 +11,9 @@
 //   game research add|remove|top <tech>  |  game research move <tech> <n>  |  game research clear
 #include "EditorApp.h"
 #include "GB/Game/TechStatus.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/WorkPriorities.h"
 #include <cstdlib>
 #include <string>
 #include <vector>

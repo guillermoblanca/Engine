@@ -1,6 +1,7 @@
 // T372: a household with dining keeps its own pantry and eats at home. See HomeMeals.h.
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/HouseModules.h"
 #include <vector>
 
 namespace GB
