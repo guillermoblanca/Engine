@@ -19,6 +19,7 @@ namespace GB
 	//   seed         no seed of the zone's crop in the store
 	//   no_crop      a zone in auto (or "any") and no crop the clan knows has seed in the store
 	//   season       every plot is tilled and it is not the season to sow its crop (or, in auto, any crop with seed)
+	//   late         T398: it is the season, but sown now its crop (in auto: any crop with seed) would not ripen before the winter
 	std::optional<FieldStall> FarmZones::StallOf(const Tribe& tribe, const Field& field) const
 	{
 		const Zone* z = Of(field.Name);
@@ -84,12 +85,19 @@ namespace GB
 				if (c == econ.Crops.end() || !Knows(tribe, z->Crop)) return stall("crop_tech", z->Crop, "the clan does not know how to grow " + z->Crop);
 				if (tribe.Store().Count(c->second.Seed) <= 0) return stall("seed", z->Crop, "no " + z->Crop + " seed in the store (" + c->second.Seed + ")");
 				if (waiting && !c->second.SowsIn(season)) return stall("season", z->Crop, "it is not the season to sow " + z->Crop);
+				if (waiting && !RipensInTime(tribe, c->second)) return stall("late", z->Crop, "too late to sow " + z->Crop + ": it would not ripen before the winter");   // T398
 			}
 			else
 			{
-				bool seed = false;
-				for (const auto& [id, crop] : econ.Crops) seed = seed || (Knows(tribe, id) && tribe.Store().Count(crop.Seed) > 0);
+				bool seed = false, inSeason = false;
+				for (const auto& [id, crop] : econ.Crops)
+					if (Knows(tribe, id) && tribe.Store().Count(crop.Seed) > 0)
+					{
+						seed = true;
+						inSeason = inSeason || crop.SowsIn(season);
+					}
 				if (!seed) return stall("no_crop", "", "no seed in the store of any crop the clan can grow");
+				if (waiting && inSeason) return stall("late", "", "too late to sow any crop the clan has seed of: none would ripen before the winter");   // T398
 				if (waiting) return stall("season", "", "it is not the season to sow any crop the clan has seed of");
 			}
 		}

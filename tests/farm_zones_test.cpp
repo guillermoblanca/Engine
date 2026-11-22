@@ -631,6 +631,36 @@ int GBTest_farm_zones(int, char**)
 		Check(onMeat == "flax", "forty of cooked meat are: it sows the fiber it lacks");
 	}
 
+	// ---- T398: a crop is sown only when, at the pace of its seasons, it ripens before the winter; else the zone waits and says why
+	{
+		Clan k(4, true);
+		Tribe& t = k.Tribe_;
+		t.Zones().SetPlayer(true);
+		const double season = static_cast<double>(t.Config.Seasons.SeasonSeconds), day = static_cast<double>(t.Config.Needs.DaySeconds);
+		const CropDef grain = t.Config.Econ.Crops.at("grain");
+		t.SetWorldClock(0.0);
+		Check(FarmZones::RipensInTime(t, grain) && FarmZones::SowsNow(t, grain), "grain sown on the first day of the spring ripens before the winter");
+		k.Now = 2.0 * season - day;   // the last day of the summer: its season to sow, but 1 day of summer and 8 of autumn at 0.6 are not 2 stages of 4200 s
+		t.SetWorldClock(k.Now);
+		Check(grain.SowsIn(t.CurrentSeason()) && !FarmZones::RipensInTime(t, grain) && !FarmZones::SowsNow(t, grain), "grain on the last day of the summer: the season to sow it, but too late");
+		t.Store().Add(k.Items, "grain_seed", 30);
+		t.Store().Add(k.Items, "stone_hoe", 2);
+		const FarmZones::Reply r = t.Zones().Paint(t, { 10.0f, 0.0f }, { 12.0f, 0.0f }, "grain");
+		Check(r.Ok, "a small zone of grain");
+		k.Clock(400.0);
+		const std::string zone = t.Economy().Fields.empty() ? std::string() : t.Economy().Fields[0].Name;
+		const Field* f = FarmZones::Find(t, zone);
+		const std::optional<FieldStall> stall = f ? t.Zones().StallOf(t, *f) : std::nullopt;
+		std::fprintf(stderr, "  late summer: %s; stall %s\n", f ? f->Report().c_str() : "no zone", stall ? (stall->Code + ": " + stall->Text).c_str() : "none");
+		Check(f && k.Plots(zone, "sown") + k.Plots(zone, "sprout") == 0 && k.Plots(zone, "dug") > 0, "it is tilled, but nothing is sown");
+		Check(stall && stall->Code == "late" && stall->Arg == "grain" && stall->Text.find("too late to sow grain") != std::string::npos, "and the zone says why: too late to sow grain");
+		k.Now = 4.0 * season;   // the next spring
+		t.SetWorldClock(k.Now);
+		Check(FarmZones::SowsNow(t, grain) && !t.Zones().CropFor(t, *f).empty(), "in the spring it is sown again");
+		k.Clock(300.0);
+		Check(k.Plots(zone, "sown") + k.Plots(zone, "sprout") > 0, "and the zone's plots are sown");
+	}
+
 	if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
 	else std::printf("farm zones: ok\n");
 	return failures ? 1 : 0;

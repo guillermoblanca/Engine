@@ -142,6 +142,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/ColonyDesignations.cpp
     src/GB/Game/FarmZones.cpp
     src/GB/Game/FieldStall.cpp
+    src/GB/Game/ShoreWater.cpp
     src/GB/Game/Scenery.cpp
     src/GB/Game/TechVerbs.cpp
     src/GB/Game/WorkCategories.cpp

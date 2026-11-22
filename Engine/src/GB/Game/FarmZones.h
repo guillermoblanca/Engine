@@ -37,6 +37,7 @@ namespace GB
 {
 	class Tribe;
 	class Field;
+	struct CropDef;
 	class AbilitySystemComponent;
 	struct ResourceNodeDef;
 
@@ -106,6 +107,12 @@ namespace GB
 		// T344 (P-F13): whether the clan may sow a crop: it knows the crop's own technology (CropDef::Tech; none = yes). The field's technology
 		// (FarmRules::Tech) is checked per member as before (Tribe::CanFarm). A crop the data has not: false.
 		static bool Knows(const Tribe& tribe, const std::string& crop);
+		// T398: whether a crop sown now ripens before the frost of the winter, watered all the time (the best it can do): from now to the end
+		// of the autumn, the seconds left of each season at the crop's pace of it (CropDef::Rate) against its two stages (2 x StageSeconds), on
+		// the clan's clock (Config.Seasons: climate.seasonDays). Field::Update grows a plot the same way. In the winter: false.
+		static bool RipensInTime(const Tribe& tribe, const CropDef& crop);
+		// T398: it is the season to sow it (CropDef::SowsIn) and it ripens in time (RipensInTime): what every sowing asks, the AI's and the player's
+		static bool SowsNow(const Tribe& tribe, const CropDef& crop);
 
 		// ---- the tribe's hooks
 		// PostEconomyJobs: marks out a new field of the clan's own (not for the player's clan in the colony) and posts the farm jobs.

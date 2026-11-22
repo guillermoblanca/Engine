@@ -49,6 +49,7 @@ namespace GB
 	{
 		m_Regions = regions && !regions->Empty() ? regions : nullptr;
 		m_Height = std::move(height);
+		m_Shore.Clear();   // T396: the water of another world
 		ClanAtlas& atlas = m_Explore.Atlas;
 		const size_t cells = m_Regions ? static_cast<size_t>(m_Regions->CellCount()) : 0;
 		if (m_Regions && atlas.Seen.size() != cells)   // another world (or a save of none): what the clan knew of the old one means nothing here

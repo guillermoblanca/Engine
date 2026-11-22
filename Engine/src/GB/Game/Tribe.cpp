@@ -344,6 +344,7 @@ namespace GB
 			if (!p->is_number_integer() || p->get<int>() < 0 || p->get<int>() > 1000) return "tribe: membersPerWell must be a whole number from 0 to 1000";
 			economy.MembersPerWell = p->get<int>();
 		}
+		if (std::string e = LoadShoreRules(t.dump(), economy.Shore); !e.empty()) return e;   // T396 (GB/Game/ShoreWater.h)
 		liveAgenda = agenda;
 		liveEconomy = economy;
 		return {};
@@ -1504,27 +1505,37 @@ namespace GB
 			opts.push_back(o);
 		}
 
-		// drink: from the bag, else at the nearest well it knows
+		// drink: from the bag, else at the nearest well it knows, else (T396) at the shore of a river or a lake when that is nearer
+		bool shoreNear = false;
 		{
 			const int water = bag.Count("water");
 			std::string well;
 			float wellDistance = 0.0f;
 			if (water == 0) well = nearest("well", &wellDistance);
-			if (water > 0 || !well.empty())
+			glm::vec2 shore{ 0.0f };
+			float shoreDistance = 0.0f;
+			if (water == 0 && Urgency(thirst, 60.0f) > 0.0f && m.Body && m_Shore.Find(*m.Body, pos, Config.Economy.Shore, shore))
+			{
+				const auto away = m.Unreachable.find("shore");   // (it failed to get there a moment ago)
+				shoreDistance = glm::distance(pos, shore);
+				shoreNear = away == m.Unreachable.end() || away->second.first <= m_Time;
+				if (shoreNear && !well.empty() && wellDistance <= shoreDistance) shoreNear = false;   // the well is nearer: it goes there
+			}
+			if (water > 0 || !well.empty() || shoreNear)
 			{
 				UtilityOption o;
 				o.Kind = "drink";
-				o.Target = water > 0 ? "bag" : well;
-				const MemoryEntry* e = water > 0 ? nullptr : mind.Memory.Find(well);
-				o.Where = e ? e->Pos : pos;
+				o.Target = water > 0 ? "bag" : shoreNear ? "shore" : well;
+				const MemoryEntry* e = water > 0 || shoreNear ? nullptr : mind.Memory.Find(well);
+				o.Where = shoreNear ? shore : e ? e->Pos : pos;
 				const float u = Urgency(thirst, 60.0f);
-				const float reach = Falloff(water > 0 ? 0.0f : wellDistance, 80.0f);
+				const float reach = Falloff(water > 0 ? 0.0f : shoreNear ? shoreDistance : wellDistance, 80.0f);
 				o.Score = 2.0f * u * reach;
 				o.Commit = 4.0f;
 				Factor(o, "thirst", u);
 				Factor(o, "weight", 2.0f);
 				Factor(o, "distance", reach);
-				std::snprintf(buffer, sizeof buffer, "thirst %.0f/100, %s", static_cast<double>(thirst), water > 0 ? "water in the bag" : "knows a well");
+				std::snprintf(buffer, sizeof buffer, "thirst %.0f/100, %s", static_cast<double>(thirst), water > 0 ? "water in the bag" : shoreNear ? "water by the shore" : "knows a well");
 				o.Note = buffer;
 				opts.push_back(o);
 			}
@@ -1779,7 +1790,7 @@ namespace GB
 			// thirsty and it knows no well: it goes to look for water (F3 in documentation/04_produccion/qa/QA_SIMULACION.md: with no well in its memory there was no option
 			// for water at all, and members died of thirst with food in the store)
 			const auto wellSearch = m_Searches.find("well");
-			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && (wellSearch == m_Searches.end() || wellSearch->second.second <= now))
+			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && !shoreNear && (wellSearch == m_Searches.end() || wellSearch->second.second <= now))
 				if (const float u = 0.5f + 1.2f * dry; u > want) { want = u; what = "well"; }
 			if (want > 0.0f)
 			{
@@ -1927,6 +1938,13 @@ namespace GB
 		if (o.Kind == "drink")
 		{
 			if (o.Target == "bag") { if (!Order(m, "wait 2")) return false; }
+			else if (o.Target == "shore")   // T396: a walk to the water and a while there (GB/Game/ShoreWater.h)
+			{
+				char tail[32];
+				std::snprintf(tail, sizeof tail, "wait %.1f", static_cast<double>(Config.Economy.Shore.Seconds));
+				Wait(go, sizeof go, o.Where, tail);
+				if (!Order(m, go)) return false;
+			}
 			else if (!Order(m, "ability DrawWater " + Underscored(o.Target) + " | wait 1")) return false;
 			m.Job = "drink";
 			m.Detail = o.Target;
@@ -2126,6 +2144,31 @@ namespace GB
 			++units;
 		}
 		if (units) Say(m, "drinks");
+	}
+
+	// T396: at the end of a walk to the shore: only where it got to (a walk that failed drank nothing, as a deposit leaves nothing)
+	void Tribe::DrinkAtShore(TribeMember& m)
+	{
+		AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
+		if (!asc || !m.Body || !m_Items) return;
+		if (HasFailed(m)) return;   // (Finish said why, and keeps it from the shore for a while)
+		if (!ShoreWater::AtWater(*m.Body, Where(m), Config.Economy.Shore))
+		{
+			auto& away = m.Unreachable["shore"];   // it stopped short of the water: not there again for a while, as a walk that failed
+			away.first = m_Time + 120.0 * static_cast<double>(1 << std::min(away.second, 5));
+			++away.second;
+			Say(m, "could not get to the water");
+			return;
+		}
+		m.Unreachable.erase("shore");
+		ShoreWater::Drink(*asc, m.Body->Bag(), *m_Items, Config.Economy.Shore, Config.Needs.WaterThirst);
+		Say(m, "drinks at the river");
+		if (m_Telemetry)
+		{
+			char at[48];
+			std::snprintf(at, sizeof at, "%.0f, %.0f", static_cast<double>(Where(m).x), static_cast<double>(Where(m).y));
+			EmitEvent("drank", m.Name, "shore", at, "drinks at the river");
+		}
 	}
 
 	void Tribe::Finish(TribeMember& m)
@@ -2332,6 +2375,7 @@ namespace GB
 			Eat(m);
 			Share(m);
 		}
+		else if (job == "drink" && m.Detail == "shore") DrinkAtShore(m);   // T396 (GB/Game/ShoreWater.h)
 		else if (job == "drink") Drink(m);
 		else if (job == "expedition" || job == "migrate") FinishExplore(m, job);   // H12 (TribeExplore.cpp)
 		else if (IsOutside(job)) { if (m_Outside.Finish) m_Outside.Finish(*this, m, job); }   // H13 (Clans.cpp)
