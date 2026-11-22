@@ -97,6 +97,11 @@ namespace
 		void PostJobs() override {}
 		void Share(TribeMember&) override {}
 		bool MoveCamp(const glm::vec2&, const std::string&) override { return false; }
+		const std::string& ClanName() const override { return m_Name; }
+		float Defense() const override { return 0.0f; }
+		void ClanEvent(const std::string&) override {}
+	private:
+		std::string m_Name;
 	};
 }
 

@@ -833,6 +833,9 @@ namespace GB
 			void PostJobs() override;
 			void Share(TribeMember& m) override;
 			bool MoveCamp(const glm::vec2& to, const std::string& why) override;
+			const std::string& ClanName() const override;
+			float Defense() const override;
+			void ClanEvent(const std::string& event) override;
 		private:
 			Tribe& m_Tribe;
 		};
