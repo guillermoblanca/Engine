@@ -152,6 +152,7 @@ int main(int argc, char** argv)
 	bool stopClanDead = false, stopExtinct = false;
 	int clans = 1, members = 4, party = 0;
 	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = true, game = false, countNodes = false;
+	float countAbundance = 0.0f;
 	std::string biome = "temperate", path, profile, note, pack, graph;
 	float size = 0.0f;
 	int resolution = 0, trees = -1, rocks = -1;
@@ -204,6 +205,7 @@ int main(int argc, char** argv)
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
 		else if (!std::strcmp(argv[i], "--no-farming")) noFarming = true;   // T277: no crops (the content's economy.crops emptied): clans that never sow
 		else if (!std::strcmp(argv[i], "--count-nodes")) countNodes = true;   // T397: generate the world, plan its wild nodes as `resources world` does, print them by type and quit
+		else if (Arg(argv[i], "--abundance", v)) countAbundance = static_cast<float>(std::atof(v.c_str()));   // T397: --count-nodes at this density (`resources world <density>`)
 		else if (!std::strcmp(argv[i], "--combat")) combat = true;
 		else if (!std::strcmp(argv[i], "--no-content")) content = false;   // the bare engine: no buildings, no technologies (the old runs)
 		else if (!std::strcmp(argv[i], "--hostile")) hostile = combat = true;
@@ -294,6 +296,7 @@ int main(int argc, char** argv)
 	{
 		if (!era) { std::fprintf(stderr, "--count-nodes needs the content (not --no-content)\n"); return 2; }
 		GB::NatureConfig nature = era->Nature;
+		if (countAbundance > 0.0f) nature.Abundance = countAbundance;
 		if (!(nature.Abundance > 0.0f)) nature.Abundance = 1.0f;
 		const GB::ResourceGround ground = GB::ResourceGroundOf(world);
 		const std::vector<GB::ResourceSpot> spots = GB::PlanWorldNature(ground, era->Nodes, nature, seed);

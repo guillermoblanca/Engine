@@ -117,10 +117,15 @@ int GBTest_world_resources(int, char**)
 	for (size_t i = 0; !differs && i < spots.size(); ++i) differs = other[i].Position != spots[i].Position;
 	Check(differs, "another seed gives another layout");
 
-	// density
-	const std::map<std::string, int> rich = CountSpots(PlanWorldResources(ground, defs, 7, 2.0f));
-	const std::map<std::string, int> poor = CountSpots(PlanWorldResources(ground, defs, 7, 0.5f));
-	Check(rich.at("tree") > counts.at("tree") && poor.at("tree") < counts.at("tree"), "the density scales the number of nodes");
+	// density, without the types whose zones have their own ground (T397): they are placed first and, on this small synthetic map, their zones at
+	// density 2 cover most of the forest and meadow the trees would take (14 trees at density 1 and at 2). On the real maps the trees still scale
+	// as before (menu 5: x1.30 base, x1.33 with them; valley 5: x1.53 both), so the check measures the density on the types that do not compete.
+	std::map<std::string, ResourceNodeDef> plain;
+	for (const auto& [id, def] : defs) if (def.Spawn.Zones.Ground.empty()) plain[id] = def;
+	const std::map<std::string, int> mid = CountSpots(PlanWorldResources(ground, plain, 7, 1.0f));
+	const std::map<std::string, int> rich = CountSpots(PlanWorldResources(ground, plain, 7, 2.0f));
+	const std::map<std::string, int> poor = CountSpots(PlanWorldResources(ground, plain, 7, 0.5f));
+	Check(rich.at("tree") > mid.at("tree") && poor.at("tree") < mid.at("tree"), "the density scales the number of nodes");
 	Check(PlanWorldResources(ground, defs, 7, 0.0f).empty(), "density 0 places nothing");
 
 	// a type without a spawn stays out; a type with a spawn on a biome the ground lacks gets nothing
