@@ -480,8 +480,7 @@ namespace GB
 		m_Claims.Clear();
 		m_Log.clear();
 		m_Chronicle.Clear();
-		m_TelemetryKnown.clear();
-		m_TelemetryNext = 0.0;
+		m_Telemetry.Clear();
 		m_Store = Inventory(StoreSlots(), 0.0f);
 		m_Stores.Clear();
 		m_Time = 0.0;
@@ -1188,7 +1187,7 @@ namespace GB
 		m_Cost.ThinkMs = 0.0;
 		m_Time += static_cast<double>(dt);
 		if (m_Chronicle.Due(m_Time)) RecordRow();
-		if (m_Telemetry && m_Time + 1e-6 >= m_TelemetryNext) EmitTelemetry();
+		if (m_Telemetry.Due(m_Time)) EmitTelemetry();
 		// (H16: the milliseconds of each part, for `stats ai` and the scale tests; laps of the wall clock, never read by the simulation)
 		auto mark = std::chrono::steady_clock::now();
 		auto lap = [&mark](double& into)
@@ -2209,7 +2208,7 @@ namespace GB
 			const char* result = reason.empty() ? (job != "rest" && HasFailed(m) && !emptiedIt && !phaseOver ? "failed" : "ok") : reason.find("Depleted") != std::string::npos ? "empty" : reason.find("cannot get next to") != std::string::npos ? "unreachable" : "failed";
 			EmitEvent("task_end", m.Name, job, result, m.Detail + (reason.empty() ? std::string() : ": " + reason));
 			TelemetryTask task;
-			task.Clan = m_TelemetryClan;
+			task.Clan = m_Telemetry.Clan();
 			task.Member = m.Name;
 			task.Kind = job;
 			task.Target = m.Detail;
@@ -2217,7 +2216,7 @@ namespace GB
 			task.End = m_Time;
 			task.Result = result;
 			task.Reason = reason;
-			m_Telemetry->Task(task);
+			m_Telemetry.Sink()->Task(task);
 		}
 		if (emptiedIt)   // it took the last of it: it remembers the node empty (it regrows), and nobody is to blame
 		{
