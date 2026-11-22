@@ -2,9 +2,7 @@
 #include "GB/Game/WildSeeds.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/TechVerbs.h"
-#include "GB/Game/Transplant.h"
 #include "GB/Game/Tribe.h"
-#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Techs.h"
 #include <cmath>
 #include <cstdio>
@@ -26,10 +24,10 @@ namespace GB
 		}
 	}
 
-	std::set<std::string> WildSeeds::Sowable(const Tribe& tribe)
+	std::set<std::string> WildSeeds::Sowable(const TribeContext& ctx)
 	{
 		std::set<std::string> out;
-		for (const auto& [id, crop] : tribe.Config.Econ.Crops) if (FarmZones::Knows(tribe, id)) out.insert(crop.Seed);
+		for (const auto& [id, crop] : ctx.Config.Econ.Crops) if (ctx.SeedDo->FarmKnows(id)) out.insert(crop.Seed);
 		return out;
 	}
 
@@ -41,31 +39,31 @@ namespace GB
 		return y;
 	}
 
-	bool WildSeeds::Wanted(const Tribe& tribe)
+	bool WildSeeds::Wanted(const TribeContext& ctx)
 	{
-		if (tribe.Config.Econ.Farming.WildSeedReach <= 0.0f || tribe.m_Colony->Zones.Player()) return false;   // (the player's clan in the colony: its people do what the player says)
+		if (ctx.Config.Econ.Farming.WildSeedReach <= 0.0f || ctx.Colony.Zones.Player()) return false;   // (the player's clan in the colony: its people do what the player says)
 		// the verb farm:till named by the tree and known (no tree, or no verb in the data: off, so an old setup runs as before)
-		const TechTree* tree = tribe.Knowledge().Techs();
+		const TechTree* tree = ctx.Knowledge.Techs();
 		const std::string verb = TechVerbs::Ruling(tree, "farm", "till");
-		if (verb.empty() || !TechVerbs::Knows(tribe, verb)) return false;
+		if (verb.empty() || !ctx.ColonyDo->TechKnows(verb)) return false;
 		bool can = false;
-		for (const TribeMember& m : tribe.m_Members) can = can || (!m.Dead && m.Body && !m.Player && tribe.CanFarm(m));
+		for (const TribeMember& m : ctx.Members) can = can || (!m.Dead && m.Body && !m.Player && ctx.SeedDo->CanFarm(m));
 		if (!can) return false;
-		const std::set<std::string> seeds = Sowable(tribe);
+		const std::set<std::string> seeds = Sowable(ctx);
 		if (seeds.empty()) return false;
-		for (const std::string& s : seeds) if (tribe.Stored(s) > 0) return false;
-		for (const Field& f : tribe.m_Econ.Fields)
+		for (const std::string& s : seeds) if (ctx.Do.Stored(s) > 0) return false;
+		for (const Field& f : ctx.Logistics.State().Fields)
 			if (f.Count("sown") + f.Count("sprout") + f.Count("grown") > 0) return false;   // (what grows gives its seed back)
 		return true;
 	}
 
-	void WildSeeds::Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& opts)
+	void WildSeeds::Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& opts)
 	{
-		if (m.Player || m.Dead || !m.Body || !Wanted(tribe)) return;
-		const float reach = tribe.Config.Econ.Farming.WildSeedReach;
-		const std::set<std::string> seeds = Sowable(tribe);
-		const glm::vec2 camp = tribe.Config.Economy.Camp;
-		const glm::vec2 pos = tribe.Where(m);
+		if (m.Player || m.Dead || !m.Body || !Wanted(ctx)) return;
+		const float reach = ctx.Config.Econ.Farming.WildSeedReach;
+		const std::set<std::string> seeds = Sowable(ctx);
+		const glm::vec2 camp = ctx.Config.Economy.Camp;
+		const glm::vec2 pos = ctx.Do.Where(m);
 		char note[160];
 
 		// it carries some: home with it
@@ -75,8 +73,8 @@ namespace GB
 		{
 			UtilityOption o;
 			o.Kind = "deposit";
-			o.Where = tribe.CampSpot(m);
-			o.Target = tribe.DepositPlace(m, o.Where);
+			o.Where = ctx.Do.CampSpot(m);
+			o.Target = ctx.ColonyDo->DepositPlace(m, o.Where);
 			if (o.Target == "-") return;
 			o.Score = kHome;
 			Factor(o, "seed for the fields", kHome);
@@ -87,15 +85,15 @@ namespace GB
 		}
 
 		// one at a time: another member already on it
-		for (const TribeMember& o : tribe.m_Members)
+		for (const TribeMember& o : ctx.Members)
 		{
 			if (&o == &m || o.Dead || !o.Body) continue;
 			for (const std::string& s : seeds) if (o.Body->Bag().Count(s) > 0) return;
 			std::string kind;
 			if (o.Job == "gather" || o.Job == "approach") kind = KindOf(o, o.Detail);
 			else if (o.Job == "explore") kind = o.Detail;
-			const auto def = kind.empty() ? tribe.m_Defs.end() : tribe.m_Defs.find(kind);
-			if (def != tribe.m_Defs.end() && Yield(def->second, seeds) >= kMinYield) return;
+			const auto def = kind.empty() ? ctx.Defs.end() : ctx.Defs.find(kind);
+			if (def != ctx.Defs.end() && Yield(def->second, seeds) >= kMinYield) return;
 		}
 
 		// the node it remembers that gives most seed for the walk, within the reach of the camp
@@ -104,22 +102,22 @@ namespace GB
 		float bestCost = 0.0f, bestYield = 0.0f;
 		std::string bestKind;   // (also the kind to look for when it knows none)
 		float kindYield = 0.0f;
-		for (const auto& [kind, def] : tribe.m_Defs)
+		for (const auto& [kind, def] : ctx.Defs)
 		{
 			const float y = Yield(def, seeds);
-			if (y < kMinYield || !tribe.m_Knowledge.CanGather(m.Name, kind)) continue;
-			if (!def.RequiresTag.empty() && bag.CountTagged(*tribe.m_Items, def.RequiresTag) == 0) continue;
+			if (y < kMinYield || !ctx.Knowledge.CanGather(m.Name, kind)) continue;
+			if (!def.RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def.RequiresTag) == 0) continue;
 			if (y > kindYield) { kindYield = y; bestKind = kind; }
 		}
 		if (bestKind.empty()) return;
 		for (const auto& [name, e] : m.Mind.Memory.All())
 		{
-			const auto def = tribe.m_Defs.find(e.Kind);
-			if (def == tribe.m_Defs.end() || e.Amount == 0 || glm::distance(e.Pos, camp) > reach) continue;
+			const auto def = ctx.Defs.find(e.Kind);
+			if (def == ctx.Defs.end() || e.Amount == 0 || glm::distance(e.Pos, camp) > reach) continue;
 			const float y = Yield(def->second, seeds);
-			if (y < kMinYield || !tribe.m_Knowledge.CanGather(m.Name, e.Kind) || tribe.m_Claims.HeldByOther(name, m.Name)) continue;
-			if (!Transplant::Held(tribe, name, e.Pos).empty()) continue;   // T366: not on the land another clan holds (taking there is theft: war in seed 7)
-			if (!def->second.RequiresTag.empty() && bag.CountTagged(*tribe.m_Items, def->second.RequiresTag) == 0) continue;
+			if (y < kMinYield || !ctx.Knowledge.CanGather(m.Name, e.Kind) || ctx.Claims.HeldByOther(name, m.Name)) continue;
+			if (!ctx.ColonyDo->TransplantHeld(name, e.Pos).empty()) continue;   // T366: not on the land another clan holds (taking there is theft: war in seed 7)
+			if (!def->second.RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def->second.RequiresTag) == 0) continue;
 			const float cost = (glm::distance(pos, e.Pos) + 1.0f) / y;
 			if (!best || cost < bestCost) { best = &e; bestCost = cost; bestYield = y; }   // (name order breaks a tie)
 		}
@@ -140,11 +138,11 @@ namespace GB
 		}
 
 		// it knows of none: it goes to look, out to the reach (the tribe's wait after a search that found nothing holds)
-		const std::string& item = tribe.m_Defs.at(bestKind).Item;
-		if (const auto s = tribe.m_Perception.Searches().find(item); s != tribe.m_Perception.Searches().end() && s->second.second > tribe.m_Time) return;
+		const std::string& item = ctx.Defs.at(bestKind).Item;
+		if (const auto s = ctx.SeedDo->Searches().find(item); s != ctx.SeedDo->Searches().end() && s->second.second > ctx.Time) return;
 		const int trip = m.Mind.ExploreCount;
 		const float radius = reach * static_cast<float>(trip % kRings + 1) / static_cast<float>(kRings);
-		const float angle = kGolden * static_cast<float>(trip) + 1.7f * static_cast<float>(tribe.IndexOf(m));
+		const float angle = kGolden * static_cast<float>(trip) + 1.7f * static_cast<float>(ctx.Do.IndexOf(m));
 		UtilityOption o;
 		o.Kind = "explore";
 		o.Target = bestKind;
@@ -154,7 +152,7 @@ namespace GB
 		for (int k = 0; k < 8 && !found; ++k)
 		{
 			o.Where = camp + glm::vec2(std::cos(angle + 0.7f * static_cast<float>(k)), std::sin(angle + 0.7f * static_cast<float>(k))) * radius;
-			found = m.Body->CanReach(o.Where) && Transplant::Held(tribe, std::string(), o.Where).empty();
+			found = m.Body->CanReach(o.Where) && ctx.ColonyDo->TransplantHeld(std::string(), o.Where).empty();
 		}
 		if (!found) return;
 		o.Score = kExplore;
@@ -162,4 +160,9 @@ namespace GB
 		o.Note = "knows no " + bestKind + " within " + std::to_string(static_cast<int>(reach)) + " m and the clan has no seed to sow";
 		opts.push_back(o);
 	}
+
+	// T10 K12b: the same for the hosts that hold a tribe (on tribe.Context())
+	std::set<std::string> WildSeeds::Sowable(const Tribe& tribe) { return Sowable(tribe.Context()); }
+	bool WildSeeds::Wanted(const Tribe& tribe) { return Wanted(tribe.Context()); }
+	void WildSeeds::Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& opts) { TribeContext ctx = tribe.Context(); Options(ctx, m, opts); }
 }

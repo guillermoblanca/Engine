@@ -82,15 +82,11 @@ namespace GB
 
 	class Tribe
 	{
-		friend class UseLearning;   // T181: learning by use and curiosity (GB/Game/UseLearning.h), out of this class
-		friend class ClanStores;    // T255: the store buildings' ledger (GB/Game/ClanStores.h), out of this class
 		friend class StockGoals;      // T307: the stock goals of the clan (GB/Game/StockGoals.h), out of this class
 		friend class FarmZones;       // T280: the farm zones the player paints (GB/Game/FarmZones.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
-		friend class WildSeeds;       // T328: wild seed from afar when the clan may till and has none (GB/Game/WildSeeds.h), out of this class
 		friend class HouseModules;    // TALLERES 10 (prototype): the modules of the houses' yards (GB/Game/HouseModules.h), out of this class
 		friend class Workshops;       // TL1, TL2: the time of a batch and the workshops (GB/Game/Workshops.h), out of this class
-		friend class HomeMeals;       // T372: a household with dining keeps its pantry and eats at home (GB/Game/HomeMeals.h), out of this class
 	public:
 		TribeConfig Config;
 
@@ -859,16 +855,21 @@ namespace GB
 			std::string CraftStation(const std::string& recipe) const override;
 			float RoleWeight(const std::string& role, const std::string& kind) const override;
 			int CarryLimit(const TribeMember& m) const override;
-			bool StoresActive() const override;
-			int StoresReserveShort(const std::string& item) const override;
-			std::string StoresDestination(const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const override;
-			bool StoresFind(const std::string& building, StoreLayout::Place& out) const override;
-			Inventory StoresAt(const std::string& building) const override;
-			void StoresReconcile() override;
-			float StoresKeep() const override;
-			std::string HomePropertyOf(const std::string& member) const override;
-			void HomeStored(const TribeMember& m, const std::string& item, int count) override;
 			float TechModifier(const std::string& key) const override;
+			bool StationAvailable(const std::string& station) const override;
+			bool ClanKnowsBuilding(const BuildingDef& def) const override;
+			SitePlacement SitePlacementFor(const BuildingDef& def) const override;
+			float VillageReach() const override;
+			std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name) override;
+			void ForgetPlacements() override;
+			bool ShopFind(const std::string& building, const BuildingDef*& def, glm::vec2& pos) const override;
+			const std::vector<TribeHousehold>& Households() const override;
+			bool StationAt(const std::string& station) const override;
+			int Beds() const override;
+			bool TelemetryOn() const override;
+			bool CanFarm(const TribeMember& m) const override;
+			bool FarmKnows(const std::string& crop) const override;
+			const std::map<std::string, std::pair<int, double>>& Searches() const override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -938,7 +939,7 @@ namespace GB
 		long long m_CostTicks = 0;
 		ClanWork m_WorkPart;          // H7: the job board, its clocks and the apprentices (T10 K11: GB/Game/ClanWork.h)
 		// T10 K11: the board by its old name, for the parts that still post and progress on it from here and from the friends (Settlement,
-		// TribeEconomy, TribeConflict, TribePlayer, TribeExplore, Workshops, HouseWorks, ClanStores, FarmZones, StockGoals); it goes as they do
+		// TribeEconomy, TribeConflict, TribePlayer, TribeExplore, Workshops, HouseWorks, FarmZones, StockGoals; K12b: ClanStores posts on ctx.Board); it goes as they do
 		// (K12-K17). Tribe is never copied nor moved, so the reference stays good; it is declared after m_WorkPart, which it refers to.
 		JobBoard& m_Board = m_WorkPart.Board();
 		std::map<std::string, glm::vec2> m_PosCache;
@@ -953,7 +954,7 @@ namespace GB
 		ClanLogistics m_Logistics;    // H18: the stores, the deposits, spoilage and the fields on the clock (T10 K12a: GB/Game/ClanLogistics.h)
 		// T10 K12a: the economy's state (fields, stockpiles and counters, saved under "economy") is ClanLogistics'; this is it by its old name, for
 		// the parts that still read and write it from here and from the friends (TribeEconomy's job pipeline, Settlement, TribePlayer, TribeSocial,
-		// ClanStores, FarmZones, HomeMeals, Workshops, WildSeeds); it goes as they do (K12b, K12a-2). Tribe is never copied nor moved, so the
+		// FarmZones, Workshops); it goes as they do (K12b-2, K12a-2). (K12b: ClanStores, HomeMeals and WildSeeds read it on the context, ctx.Logistics.) Tribe is never copied nor moved, so the
 		// reference stays good; it is declared after m_Logistics, which it refers to.
 		EconomyState& m_Econ = m_Logistics.State();
 		ProductionPlan m_Plan;
