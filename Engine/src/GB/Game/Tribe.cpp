@@ -548,7 +548,7 @@ namespace GB
 		m_Board.Clear();
 		m_BoardTimer = m_ReviewTimer = 0.0f;
 		m_Knowledge.Clear();
-		m_Explore = ExplorationState();   // (the regions stay: they are the world's)
+		m_ExplorePart.State() = ExplorationState();   // (the regions stay: they are the world's)
 		m_Society.Clear();   // (the spawner stays: it is the host's)
 		m_CampTimer = 0.0f;
 		m_FoodBy.clear();
@@ -763,6 +763,14 @@ namespace GB
 	void Tribe::Services::Tell(const std::vector<KnowledgeEvent>& events) { m_Tribe.Tell(events); }
 	void Tribe::Services::ShareAtlas(TribeMember& m) { m_Tribe.ShareAtlas(m); }
 	int Tribe::Services::StoreCap(const std::string& item) const { return m_Tribe.StoreCap(item); }
+	bool Tribe::Services::KnowsNodeOf(const std::string& item, bool clanOnly) const { return m_Tribe.KnowsNodeOf(item, clanOnly); }
+	bool Tribe::Services::CanGatherItem(const TribeMember& m, const std::string& item) const { return m_Tribe.CanGatherItem(m, item); }
+	bool Tribe::Services::NeededNow(const std::string& item, bool hungry) const { return m_Tribe.NeededNow(item, hungry); }
+	float Tribe::Services::FoodShortage() const { return m_Tribe.FoodShortage(); }
+	std::string Tribe::Services::FirstFood(const Inventory& inv) const { return m_Tribe.FirstFood(inv); }
+	void Tribe::Services::PostJobs() { m_Tribe.PostJobs(); }
+	void Tribe::Services::Share(TribeMember& m) { m_Tribe.Share(m); }
+	bool Tribe::Services::MoveCamp(const glm::vec2& to, const std::string& why) { return m_Tribe.MoveCamp(to, why); }
 
 	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
 	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
@@ -1676,12 +1684,12 @@ namespace GB
 	// 3. Phase B: the jobs it holds and the systems around it, out of the agenda; SocialOptions also puts the mood on every option before it.
 	void Tribe::DecideJobs(TribeMember& m, std::vector<UtilityOption>& opts)
 	{
+		TribeContext ctx = Context();   // (T10 K8: built first, for ExploreOptions too; it only gathers references)
 		EconomyOptions(m, opts);   // H18: the "make", "farm" or "haul" job it holds
 		ConflictOptions(m, opts);   // H14: hunting (the job it holds), resting its wounds, caring for a wounded clanmate
-		ExploreOptions(m, opts);   // H12: going on with an expedition, walking to the new camp
+		ExploreOptions(ctx, m, opts);   // H12: going on with an expedition, walking to the new camp
 		if (m_Outside.Options) m_Outside.Options(*this, m, opts);   // H13: what the clans around ask of it (an envoy to a meeting; Clans.cpp)
 		SocialOptions(m, opts);   // social life: the mood on every option, talking, the rite of the clan, traps (TribeSocial.cpp)
-		TribeContext ctx = Context();
 		m_Colony->Designations.Options(ctx, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
 		for (const auto& e : m_Extensions) e->Options(ctx, m, opts);   // T10 K5: the extensions' options (GB/Game/TribeExtension.h)
 	}
@@ -2367,7 +2375,7 @@ namespace GB
 		j["board"] = Json::parse(m_Board.ToJson());   // H7 (an older save has none: the board starts empty and the skills at 0)
 		j["boardTimer"] = m_BoardTimer;
 		j["reviewTimer"] = m_ReviewTimer;
-		j["explore"] = Json::parse(m_Explore.ToJson());   // H12 (an older save has none: the clan knows no region and has sent nobody)
+		j["explore"] = Json::parse(m_ExplorePart.State().ToJson());   // H12 (an older save has none: the clan knows no region and has sent nobody)
 		j["society"] = Json::parse(m_Society.ToJson());   // H9 + H10 (an older save has none: the members are founders with their ages and genes from their names)
 		j["campTimer"] = m_CampTimer;
 		j["foodBy"] = m_FoodBy;
@@ -2488,7 +2496,7 @@ namespace GB
 		m_NeedTimer = j.value("needTimer", 0.0f);
 		m_LodTimer = j.value("lod", 0.0f);
 		m_Board = std::move(board);
-		m_Explore = std::move(explore);
+		m_ExplorePart.State() = std::move(explore);
 		m_Econ = std::move(econ);
 		m_Conflict = std::move(conflict);
 		m_Social = std::move(social);

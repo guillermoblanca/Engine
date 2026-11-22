@@ -6,6 +6,7 @@
 #include "GB/AI/Perception.h"
 #include "GB/AI/Utility.h"
 #include "GB/Game/Chronicle.h"
+#include "GB/Game/ClanExplore.h"
 #include "GB/Game/ClanJournal.h"
 #include "GB/Game/ClanTelemetry.h"
 #include "GB/Game/Conflict.h"
@@ -267,10 +268,10 @@ namespace GB
 		// ---- H12: regions, expeditions and migration (TribeExplore.cpp). Without regions none of it runs (the members still explore around the camp).
 		// The regions of the world the tribe lives in (they must outlive it, or be set again) and the height of the ground (for a camp that moves).
 		void SetRegions(const RegionMap* regions, std::function<float(float, float)> height = {});
-		const RegionMap* Regions() const { return m_Regions; }
-		const ExplorationState& Exploration() const { return m_Explore; }
+		const RegionMap* Regions() const { return m_ExplorePart.Regions(); }
+		const ExplorationState& Exploration() const { return m_ExplorePart.State(); }
 		// Who chooses where the camp moves to (the settlement work, H8, can give its own); without one, ChooseCampSite.
-		void SetSiteChooser(CampSiteChooser chooser) { m_SiteChooser = std::move(chooser); }
+		void SetSiteChooser(CampSiteChooser chooser) { m_ExplorePart.SetSiteChooser(std::move(chooser)); }
 		// What a place is worth as a home, 0..~1.3, from what the clan knows grows near it, the water and the danger (see EXPLORACION.md).
 		float SiteScore(const glm::vec2& at) const;
 		// The built-in chooser: the best dry place of the regions the clan has seen, at least a home radius away.
@@ -625,21 +626,16 @@ namespace GB
 		void Tell(const std::vector<KnowledgeEvent>& events);
 		void Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node);
 		// H12 (TribeExplore.cpp): the clock, the options of a party member or of a moving clan, carrying them out and their ends, and the map the
-		// members tell at the camp.
+		// members tell at the camp (T10 K8: one-line calls on ClanExplore, GB/Game/ClanExplore.h).
 		void StepExploration(float dt);
-		void ExploreOptions(TribeMember& m, std::vector<UtilityOption>& options);
+		void ExploreOptions(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options);
 		bool ExecuteExplore(TribeMember& m, const UtilityOption& option);
 		void FinishExplore(TribeMember& m, const std::string& job);
 		void ShareAtlas(TribeMember& m);
 		void PostExpedition();
 		float ExpeditionJobScore(const TribeMember& m, const Job& job) const;
-		void StepExpedition(float step);
-		void CheckHome(float step);
-		void EndExpedition();
-		bool ChooseExpeditionRegion(const std::string& item, int& region, std::string& why) const;
 		bool KnowsNodeOf(const std::string& item, bool clanOnly) const;
 		bool CanGatherItem(const TribeMember& m, const std::string& item) const;
-		void RefreshLore();
 		void TellClan(const std::string& text);
 		// H18 (TribeEconomy.cpp): the clock of spoilage and the fields, the plan and the jobs it posts, the options of a member that holds one
 		// of them, carrying them out and their ends, the tools and baskets handed out at the camp, and where a member leaves what it carries.
@@ -829,6 +825,14 @@ namespace GB
 			void Tell(const std::vector<KnowledgeEvent>& events) override;
 			void ShareAtlas(TribeMember& m) override;
 			int StoreCap(const std::string& item) const override;
+			bool KnowsNodeOf(const std::string& item, bool clanOnly) const override;
+			bool CanGatherItem(const TribeMember& m, const std::string& item) const override;
+			bool NeededNow(const std::string& item, bool hungry) const override;
+			float FoodShortage() const override;
+			std::string FirstFood(const Inventory& inv) const override;
+			void PostJobs() override;
+			void Share(TribeMember& m) override;
+			bool MoveCamp(const glm::vec2& to, const std::string& why) override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -903,10 +907,7 @@ namespace GB
 		std::map<std::string, glm::vec2> m_PosCache;
 		size_t m_CacheEntities = 0;
 		ClanKnowledge m_Knowledge;
-		ExplorationState m_Explore;   // H12: the clan's map, its expedition and its moves (saved under "explore")
-		const RegionMap* m_Regions = nullptr;
-		std::function<float(float, float)> m_Height;
-		CampSiteChooser m_SiteChooser;
+		ClanExplore m_ExplorePart;    // H12: the clan's map, its expedition and its moves (saved under "explore"), the regions, the height and the site chooser (T10 K8: GB/Game/ClanExplore.h)
 		Society m_Society;            // H9 + H10
 		Spawner m_Spawner;
 		float m_CampTimer = 0.0f;     // members sitting together at the camp grow closer this often (Relations.CampSeconds)

@@ -89,6 +89,14 @@ namespace
 		void Tell(const std::vector<KnowledgeEvent>&) override {}
 		void ShareAtlas(TribeMember&) override {}
 		int StoreCap(const std::string&) const override { return 0; }
+		bool KnowsNodeOf(const std::string&, bool) const override { return false; }
+		bool CanGatherItem(const TribeMember&, const std::string&) const override { return false; }
+		bool NeededNow(const std::string&, bool) const override { return false; }
+		float FoodShortage() const override { return 0.0f; }
+		std::string FirstFood(const Inventory&) const override { return {}; }
+		void PostJobs() override {}
+		void Share(TribeMember&) override {}
+		bool MoveCamp(const glm::vec2&, const std::string&) override { return false; }
 	};
 }
 

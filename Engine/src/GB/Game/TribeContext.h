@@ -107,6 +107,15 @@ namespace GB
 		virtual void Tell(const std::vector<KnowledgeEvent>& events) = 0;   // what the knowledge says: the log, the relations, the clan's events (Tribe::Tell)
 		virtual void ShareAtlas(TribeMember& m) = 0;                        // the ground it saw joins the clan's map (H12)
 		virtual int StoreCap(const std::string& item) const = 0;            // how much of `item` the store keeps
+		// K8: what ClanExplore needs
+		virtual bool KnowsNodeOf(const std::string& item, bool clanOnly) const = 0;           // a node of `item` the clan (unless clanOnly, a member) knows
+		virtual bool CanGatherItem(const TribeMember& m, const std::string& item) const = 0;  // it has what gathering `item` asks (a pickaxe for copper)
+		virtual bool NeededNow(const std::string& item, bool hungry) const = 0;               // worth looking for far away now
+		virtual float FoodShortage() const = 0;                             // how short of food the clan is, 0..1
+		virtual std::string FirstFood(const Inventory& inv) const = 0;      // the first food of `inv` ("" = none)
+		virtual void PostJobs() = 0;                                        // the clan posts its jobs on the board now
+		virtual void Share(TribeMember& m) = 0;                             // it tells the clan at the camp what it saw (ClanPerception::Share)
+		virtual bool MoveCamp(const glm::vec2& to, const std::string& why) = 0;   // the clan moves its camp (Tribe::MoveCamp: it writes the camp of the rules)
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
