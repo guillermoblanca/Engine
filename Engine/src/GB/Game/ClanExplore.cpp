@@ -1,7 +1,7 @@
 // H12 · exploration, expeditions and migration (see ClanExplore.h, and TribeExplore.cpp for the loop): the clan's map region by region, the
 // expeditions it sends to find what it lacks and the check of its home that makes it move the camp.
 // T10 K8: the bodies are the tribe's of before (TribeExplore.cpp), moved as they were; only the reads of the tribe go through the context
-// (ctx.X for its core, ctx.Do.X for its methods). Moving the camp stays in the tribe (Tribe::MoveCamp, through the services).
+// (ctx.X for its core, ctx.Do.X and ctx.ExploreDo->X for its methods). Moving the camp stays in the tribe (Tribe::MoveCamp, through the services).
 #include "GB/Game/ClanExplore.h"
 #include "GB/AI/Memory.h"
 #include "GB/AI/Needs.h"
@@ -176,10 +176,10 @@ namespace GB
 			std::map<std::string, float> unmet;
 			for (const auto& [id, job] : ctx.Board.Jobs())
 			{
-				if (job.Kind != "gather" || ctx.Do.KnowsNodeOf(job.Target, false)) continue;
-				if (!ctx.Do.NeededNow(job.Target, ctx.Do.FoodShortage() > 0.0f)) continue;   // (only what the clan needs now: not the reeds or logs nothing asks for)
+				if (job.Kind != "gather" || ctx.ExploreDo->KnowsNodeOf(job.Target, false)) continue;
+				if (!ctx.ExploreDo->NeededNow(job.Target, ctx.ExploreDo->FoodShortage() > 0.0f)) continue;   // (only what the clan needs now: not the reeds or logs nothing asks for)
 				bool someone = false;
-				for (const TribeMember& m : ctx.Members) someone = someone || ctx.Do.CanGatherItem(m, job.Target);
+				for (const TribeMember& m : ctx.Members) someone = someone || ctx.ExploreDo->CanGatherItem(m, job.Target);
 				if (!someone) continue;   // (copper without a pickaxe: finding it would not help yet)
 				const auto was = x.Unmet.find(job.Target);
 				unmet[job.Target] = (was != x.Unmet.end() ? was->second : 0.0f) + step;
@@ -236,7 +236,7 @@ namespace GB
 				chosen.erase(chosen.begin() + static_cast<std::ptrdiff_t>(next));
 			}
 			ctx.Do.TellClan("knows nowhere " + item + " grows: it calls for an expedition to " + g.Name + " (" + why + ")");
-			ctx.Do.PostJobs();   // on the board at once, so the members can claim it as they decide
+			ctx.ExploreDo->PostJobs();   // on the board at once, so the members can claim it as they decide
 			return;
 		}
 
@@ -260,7 +260,7 @@ namespace GB
 					if (std::find(party.begin(), party.end(), m.Name) == party.end()) continue;
 					for (int k = 0; k < rules.Food; ++k)
 					{
-						const std::string food = ctx.Do.FirstFood(ctx.Store);
+						const std::string food = ctx.ExploreDo->FirstFood(ctx.Store);
 						if (food.empty() || ctx.Store.Transfer(*ctx.World.Items, m.Body->Bag(), food, 1) != 1) break;
 					}
 				}
@@ -300,7 +300,7 @@ namespace GB
 		if (const auto lore = x.Atlas.Lore.find(e.Region); lore != x.Atlas.Lore.end())
 			for (const auto& [kind, n] : lore->second.Resources)
 				if (const auto def = ctx.Defs.find(kind); def != ctx.Defs.end() && def->second.Item == e.Item && n > 0) { found += n; kinds += (kinds.empty() ? "" : ", ") + std::to_string(n) + " " + kind; }
-		const bool known = ctx.Do.KnowsNodeOf(e.Item, true);
+		const bool known = ctx.ExploreDo->KnowsNodeOf(e.Item, true);
 		ExpeditionRecord r;
 		r.Id = e.Id;
 		r.Item = e.Item;
@@ -342,7 +342,7 @@ namespace GB
 		const Expedition& e = m_Explore.Current;
 		if (!e.Active() || e.Item != job.Target || m.Dead || !m.Body) return 0.0f;
 		if (e.Stage == "out") return std::find(e.Party.begin(), e.Party.end(), m.Name) != e.Party.end() ? 10.0f : 0.0f;
-		if (!ctx.Do.CanGatherItem(m, e.Item)) return 0.0f;
+		if (!ctx.ExploreDo->CanGatherItem(m, e.Item)) return 0.0f;
 		float liking = 0.0f;
 		for (const auto& [kind, def] : ctx.Defs) if (def.Item == e.Item) liking = std::max(liking, ctx.Do.MemberWeight(m, kind));
 		const AbilitySystemComponent* asc = ctx.World.Gameplay ? ctx.World.Gameplay->Find(m.Name) : nullptr;
@@ -461,7 +461,7 @@ namespace GB
 			m.HomeTries = 0;
 			leg->second = n + 1;
 			m.Mind.SharedAt = -1e9;   // it tells the clan now, whatever it told last
-			ctx.Do.Share(m);
+			ctx.ExploreDo->Share(m);
 			ctx.Do.Say(m, "is back from " + e.RegionName + " and tells the clan what it saw");
 		}
 	}
@@ -571,7 +571,7 @@ namespace GB
 			if (std::find(request.Wanted.begin(), request.Wanted.end(), def.Item) == request.Wanted.end()) request.Wanted.push_back(def.Item);
 		CampSite site;
 		const bool ok = m_SiteChooser ? m_SiteChooser(request, site) : ChooseCampSite(ctx, request, site);
-		if (ok && site.Score >= score + rules.MinGain) ctx.Do.MoveCamp(site.At, why + "; " + site.Why);
+		if (ok && site.Score >= score + rules.MinGain) ctx.ExploreDo->MoveCamp(site.At, why + "; " + site.Why);
 		else
 		{
 			ctx.Do.TellClan("would leave (" + why + ") but knows no better place yet");

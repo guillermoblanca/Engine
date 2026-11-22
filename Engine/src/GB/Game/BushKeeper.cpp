@@ -21,7 +21,7 @@ namespace GB
 		// the kinds it may move: food, with a transplant whose verb the tree names and the clan knows
 		std::set<std::string> kinds;
 		for (const auto& [id, def] : ctx.Defs)
-			if (!def.Transplant.Item.empty() && ctx.Do.IsFood(def.Item) && !tree->ForVerb(def.Transplant.Verb).empty() && ctx.Do.TechKnows(def.Transplant.Verb)) kinds.insert(id);
+			if (!def.Transplant.Item.empty() && ctx.Do.IsFood(def.Item) && !tree->ForVerb(def.Transplant.Verb).empty() && ctx.ColonyDo->TechKnows(def.Transplant.Verb)) kinds.insert(id);
 		if (kinds.empty()) return {};
 		// none near the camp on the clan's map, and the nearest farther one on its home ground
 		const glm::vec2 camp = ctx.Config.Economy.Camp;
@@ -34,7 +34,7 @@ namespace GB
 			const float d = glm::distance(e.Pos, camp);
 			if (d <= near) return {};
 			if (d > home || ctx.Claims.All().count(name)) continue;
-			if (!ctx.Do.TransplantHeld(name, e.Pos).empty()) continue;   // T333: another clan moves it, or it grows on another clan's land
+			if (!ctx.ColonyDo->TransplantHeld(name, e.Pos).empty()) continue;   // T333: another clan moves it, or it grows on another clan's land
 			if (node.empty() || d < best) { node = name; best = d; }   // (name order breaks a tie)
 		}
 		if (node.empty()) return {};
@@ -50,7 +50,7 @@ namespace GB
 				const float a = 0.5f + 6.2831853f * static_cast<float>(k) / static_cast<float>(kBearings);
 				const glm::vec2 spot = camp + glm::vec2(std::cos(a), std::sin(a)) * r;
 				// T366: nor to a spot on the land another clan holds (a camp by the border: its bush there would be picked as theft)
-				if (ctx.Do.TransplantWhyNot(*who, node, spot).empty() && ctx.Do.TransplantHeld(std::string(), spot).empty()) { to = spot; return node; }
+				if (ctx.ColonyDo->TransplantWhyNot(*who, node, spot).empty() && ctx.ColonyDo->TransplantHeld(std::string(), spot).empty()) { to = spot; return node; }
 			}
 		}
 		return {};

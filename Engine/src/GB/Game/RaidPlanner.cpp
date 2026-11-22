@@ -45,9 +45,9 @@ namespace GB
 		if (!ctx.World.Combat || !ctx.World.Hostility) return fail("the clan has no combat or no hostility (SetCombat)");
 		RaidState& raid = conflict.Raid;
 		if (raid.Active()) return fail("it is raiding " + raid.Target + " already");
-		ctx.World.Hostility->Settled(ctx.Do.ClanName(), ctx.Config.Economy.Camp, &ctx.Store, ctx.Do.Defense());
+		ctx.World.Hostility->Settled(ctx.RaidDo->ClanName(), ctx.Config.Economy.Camp, &ctx.Store, ctx.RaidDo->Defense());
 		const RaidTarget* target = nullptr;
-		const std::vector<RaidTarget> targets = ctx.World.Hostility->RaidTargets(ctx.Do.ClanName());
+		const std::vector<RaidTarget> targets = ctx.World.Hostility->RaidTargets(ctx.RaidDo->ClanName());
 		for (const RaidTarget& t : targets) if (t.Clan == clan) target = &t;
 		if (!target) return fail("no camp of " + clan + " to raid (it must be hostile and have told where it lives)");
 		std::vector<RaiderCandidate> candidates;
@@ -110,7 +110,7 @@ namespace GB
 			if (raid.Phase != "retreat" && ctx.World.Hostility && conflict.RaidTimer >= kScan)
 			{
 				conflict.RaidTimer = 0.0f;
-				const std::vector<RaidTarget> targets = ctx.World.Hostility->RaidTargets(ctx.Do.ClanName());
+				const std::vector<RaidTarget> targets = ctx.World.Hostility->RaidTargets(ctx.RaidDo->ClanName());
 				if (std::none_of(targets.begin(), targets.end(), [&](const RaidTarget& t) { return t.Clan == raid.Target; }))
 				{
 					raid.Phase = "retreat";
@@ -130,7 +130,7 @@ namespace GB
 				++raid.Raids;
 				raid.NextAllowed = ctx.Time + static_cast<double>(rules.Cooldown);
 				raid.Phase.clear();
-				ctx.Do.ClanEvent("raid");
+				ctx.RaidDo->ClanEvent("raid");
 				for (const std::string& n : raid.Party) conflict.Members[n].Ordered = false;
 			}
 			return;
@@ -155,9 +155,9 @@ namespace GB
 		const float hunger = std::clamp(1.0f - static_cast<float>(ctx.Do.FoodIn(ctx.Store)) / (static_cast<float>(alive) * 3.0f), 0.0f, 1.0f);
 		std::string best;
 		RaidMotive bestMotive;
-		for (const RaidTarget& t : ctx.World.Hostility->RaidTargets(ctx.Do.ClanName()))
+		for (const RaidTarget& t : ctx.World.Hostility->RaidTargets(ctx.RaidDo->ClanName()))
 		{
-			const RaidMotive motive = WeighRaid(rules, boldness, hunger, ctx.World.Hostility->Grievance(ctx.Do.ClanName(), t.Clan), ctx.World.Hostility->Hostility(ctx.Do.ClanName(), t.Clan), t.Defense);
+			const RaidMotive motive = WeighRaid(rules, boldness, hunger, ctx.World.Hostility->Grievance(ctx.RaidDo->ClanName(), t.Clan), ctx.World.Hostility->Hostility(ctx.RaidDo->ClanName(), t.Clan), t.Defense);
 			if (motive.Score > bestMotive.Score || best.empty()) { best = t.Clan; bestMotive = motive; }
 		}
 		if (best.empty() || bestMotive.Score < rules.Want) return;
@@ -221,7 +221,7 @@ namespace GB
 		// at the store: it takes what it can carry, food first
 		Inventory* store = nullptr;
 		if (ctx.World.Hostility)
-			for (const RaidTarget& rt : ctx.World.Hostility->RaidTargets(ctx.Do.ClanName())) if (rt.Clan == raid.Target) store = rt.Store;
+			for (const RaidTarget& rt : ctx.World.Hostility->RaidTargets(ctx.RaidDo->ClanName())) if (rt.Clan == raid.Target) store = rt.Store;
 		std::map<std::string, int>& took2 = raid.Took[m.Name];
 		int left = rules.Carry;
 		if (store)
@@ -243,7 +243,7 @@ namespace GB
 		if (raid.Phase == "march")
 		{
 			raid.Phase = "steal";
-			if (ctx.World.Hostility) ctx.World.Hostility->Wronged(raid.Target, ctx.Do.ClanName(), "raid", rules.Wrong);
+			if (ctx.World.Hostility) ctx.World.Hostility->Wronged(raid.Target, ctx.RaidDo->ClanName(), "raid", rules.Wrong);
 		}
 		ctx.Do.Say(m, n > 0 ? "takes " + std::to_string(n) + " things from the store of " + raid.Target : "finds nothing to take in the store of " + raid.Target);
 		if (ctx.Do.Order(m, WaitFor(rules.StealSeconds))) mc.Ordered = true;

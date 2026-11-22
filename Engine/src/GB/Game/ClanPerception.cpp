@@ -299,14 +299,14 @@ namespace GB
 	void ClanPerception::Share(TribeContext& ctx, TribeMember& m)
 	{
 		if (glm::distance(ctx.Do.Where(m), ctx.Config.Economy.Camp) > ctx.Config.Community.NearCampRadius) return;
-		ctx.Do.Tell(ctx.Knowledge.Share(m.Name));   // what it has found out (H11): a few names, cheap on every visit
+		ctx.SenseDo->Tell(ctx.Knowledge.Share(m.Name));   // what it has found out (H11): a few names, cheap on every visit
 		if (ctx.Time - m.Mind.SharedAt < static_cast<double>(ctx.Config.Community.ShareSeconds)) return;   // (merging whole memories is not cheap: not on every visit)
 		m.Mind.SharedAt = ctx.Time;
 		for (const std::string& name : m.Gone) ctx.ClanMemory.Forget(name);   // what it found gone (an older sighting the clan kept would send others there again)
 		m.Gone.clear();
 		ctx.ClanMemory.Merge(m.Mind.Memory);
 		m.Mind.Memory.Merge(ctx.ClanMemory);
-		ctx.Do.ShareAtlas(m);   // H12: the ground it saw joins the clan's map
+		ctx.SenseDo->ShareAtlas(m);   // H12: the ground it saw joins the clan's map
 	}
 
 	// What the member remembers, in one pass: for each kind the nearest place worth going to (trusted, not claimed by another) and whether it knows any at all.

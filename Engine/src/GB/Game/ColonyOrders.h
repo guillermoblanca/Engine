@@ -24,7 +24,7 @@ namespace GB
 	struct TribeContext;
 	struct TribeMember;
 
-	// T10 K5b: the order a member holds, at namespace scope so that TribeContext.h (ITribeServices) can name it ahead (ColonyOrders::Mandate is
+	// T10 K5b: the order a member holds, at namespace scope so that TribeContext.h (IColonyServices) can name it ahead (ColonyOrders::Mandate is
 	// the same type).
 	struct ColonyMandate
 	{

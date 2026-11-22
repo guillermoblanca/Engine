@@ -75,7 +75,7 @@ namespace GB
 		if (priority < 1 || priority > 10) return { false, "the priority goes from 1 (first) to 10 (last)" };
 		if (!ctx.World.Gameplay || !ctx.World.Gameplay->Find(node) || !ctx.World.Gameplay->Find(node)->HasTag("Resource.Node")) return { false, "there is no node called " + node };
 		if (KindOf(ctx, node).empty()) return { false, node + " is not a node the clan can work" };
-		if (const std::string why = ctx.Do.TechWhyNot("designate", KindOf(ctx, node)); !why.empty()) return { false, "the clan " + why };   // T322
+		if (const std::string why = ctx.ColonyDo->TechWhyNot("designate", KindOf(ctx, node)); !why.empty()) return { false, "the clan " + why };   // T322
 		if (AmountOf(ctx, node) <= 0) return { false, node + " is empty" };
 		const bool again = m_Marks.count(node) != 0;
 		Mark& mark = m_Marks[node];
@@ -97,7 +97,7 @@ namespace GB
 		if (!ctx.World.Gameplay || !ctx.World.Gameplay->Find(node) || !ctx.World.Gameplay->Find(node)->HasTag("Resource.Node")) return { false, "there is no node called " + node };
 		const std::string kind = KindOf(ctx, node);
 		if (kind.empty()) return { false, node + " is not a node the clan can work" };
-		if (const std::string why = ctx.Do.TechWhyNot("designate", kind); !why.empty()) return { false, "the clan " + why };
+		if (const std::string why = ctx.ColonyDo->TechWhyNot("designate", kind); !why.empty()) return { false, "the clan " + why };
 		if (AmountOf(ctx, node) <= 0) return { false, node + " is empty" };
 		Mark& mark = m_Marks[node];
 		mark.Since = ctx.Time;
@@ -227,7 +227,7 @@ namespace GB
 		for (const TribePlaced& p : ctx.Do.Placements())
 		{
 			if (p.Name != site) continue;
-			if (p.State.Done) return ctx.Do.ModuleWorkOpenFor(site, kind, asking);   // T367: a work on a standing house (none: false)
+			if (p.State.Done) return ctx.ColonyDo->ModuleWorkOpenFor(site, kind, asking);   // T367: a work on a standing house (none: false)
 			if (kind == "build")
 			{
 				if (!p.State.Ready) return false;
@@ -238,7 +238,7 @@ namespace GB
 			// deliver: something the phase lacks that nobody is bringing yet and the store has (or what stands in for it)
 			for (const auto& [item, n] : p.State.Missing)
 			{
-				if (n - ctx.Do.InFlight(site, item) <= 0) continue;
+				if (n - ctx.ColonyDo->InFlight(site, item) <= 0) continue;
 				int have = ctx.Store.Count(item);
 				if (const auto sub = p.State.Substitutes.find(item); sub != p.State.Substitutes.end()) for (const std::string& other : sub->second) have += ctx.Store.Count(other);
 				if (have > 0) return true;

@@ -70,7 +70,7 @@ namespace GB
 			o.Target = n.Id;
 			std::vector<TribePlaced> keep;
 			if (const TribePlaced* p = ProvidingBuilding(ctx, pos, n.Provision, keep))
-				o.Where = SiteFront(p->Pos, *p->Def, 0.6f * (static_cast<float>(ctx.Do.IndexOf(m) % 3) - 1.0f));
+				o.Where = SiteFront(p->Pos, *p->Def, 0.6f * (static_cast<float>(ctx.NeedDo->IndexOf(m) % 3) - 1.0f));
 			else if (!n.Item.empty() && (m.Body->Bag().Count(n.Item) > 0 || ctx.Store.Count(n.Item) > 0))
 				o.Where = ctx.Do.CampSpot(m);
 			else continue;   // nowhere to do it yet: the need waits (the planner may raise what provides it)

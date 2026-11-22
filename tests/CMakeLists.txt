@@ -319,7 +319,7 @@ gb_test(world_alerts world_alerts_test.cpp POOL GBSimTests LINK GB::Sim LABELS "
 # K0 of the refactor of Tribe (TRIBE_REFACTOR.md section 4): a clan's save after half a day is the golden tests/data/saves/tribe_k0.json and
 # loads and saves again the same text. Regenerate after an intended change of the save: GB_UPDATE_GOLDEN=1 ctest -C Release -R "^tribe_roundtrip$"
 gb_test(tribe_roundtrip tribe_roundtrip_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_data} JSON)
-# T10 K4: the contract of the tribe's components (TribeContext.h) works without a Tribe: NeedPacks on a fake ITribeServices
+# T10 K4: the contract of the tribe's components (TribeContext.h) works without a Tribe: NeedPacks on a fake of the services it asks (ITribeBase, INeedPackServices)
 gb_test(need_packs need_packs_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # T10 K10: what a clan wants made (ProductionWants, GB/Game/Production.h) from a hand-made input, without a Tribe
 gb_test(production_wants production_wants_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")

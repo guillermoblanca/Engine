@@ -20,7 +20,7 @@ namespace GB
 		return out;
 	}
 
-	bool RecipeChoices::Known(const TribeContext& ctx, const Recipe& r) { return ctx.Do.ClanKnows(r); }
+	bool RecipeChoices::Known(const TribeContext& ctx, const Recipe& r) { return ctx.ColonyDo->ClanKnows(r); }
 	bool RecipeChoices::Known(const Tribe& tribe, const Recipe& r) { return Known(tribe.Context(), r); }
 
 	int RecipeChoices::State(const std::string& building, const std::string& recipe) const
@@ -87,7 +87,7 @@ namespace GB
 		for (const Recipe* r : RecipesOf(ctx, at->Def->Station))
 		{
 			const int st = State(building, r->Id);
-			s += " " + r->Id + (st == 0 ? std::string(" auto") : st == kOff ? std::string(" off") : " keep " + std::to_string(st)) + (ctx.Do.ClanKnows(*r) ? "" : " (unknown)") + ";";
+			s += " " + r->Id + (st == 0 ? std::string(" auto") : st == kOff ? std::string(" off") : " keep " + std::to_string(st)) + (ctx.ColonyDo->ClanKnows(*r) ? "" : " (unknown)") + ";";
 		}
 		if (!s.empty() && s.back() == ';') s.pop_back();
 		return s;
@@ -134,7 +134,7 @@ namespace GB
 		{
 			if (!p.State.Done || p.Def->Station != r.Station || State(p.Name, r.Id) == kOff) continue;
 			glm::vec2 spot;
-			if (!ctx.Do.ModuleUseSpot(p.Name, spot))
+			if (!ctx.ColonyDo->ModuleUseSpot(p.Name, spot))
 			{
 				const Entity* e = ctx.World.Entities->Find(ctx.World.Entities->FindByName(p.Name));
 				spot = SiteFrontTurned(p.Pos, *p.Def, e ? e->Transform.Rotation.y : 0.0f);

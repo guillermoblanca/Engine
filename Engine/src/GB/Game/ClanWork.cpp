@@ -1,7 +1,7 @@
 // H7 · roles and the work of the clan (E3 aptitudes by practice, E8 job board): see ClanWork.h. Deterministic like the rest: maps in id order,
 // ties to the first, no randomness.
 // T10 K11: the bodies are the tribe's of before (TribeWork.cpp), moved as they were; only the reads of the tribe go through the context (ctx.X
-// for its core, ctx.Do.X for its methods). The score of a job for a member stays in the tribe (Tribe::JobScore) and comes in as `score`.
+// for its core, ctx.Do.X and ctx.WorkDo->X for its methods). The score of a job for a member stays in the tribe (Tribe::JobScore) and comes in as `score`.
 #include "GB/Game/ClanWork.h"
 #include "GB/AI/Memory.h"
 #include "GB/AI/Needs.h"
@@ -64,7 +64,7 @@ namespace GB
 		std::map<std::string, float> demand;
 		for (const auto& [item, kinds] : kindsOf)
 		{
-			float want = ctx.Do.StockFor(item, members);
+			float want = ctx.WorkDo->StockFor(item, members);
 			if (current)
 			{
 				float have = static_cast<float>(ctx.Store.Count(item));
@@ -77,7 +77,7 @@ namespace GB
 			for (const std::string& role : names)
 			{
 				float w = 0.0f;
-				for (const std::string& kind : kinds) w = std::max(w, ctx.Do.RoleWeight(role, kind));
+				for (const std::string& kind : kinds) w = std::max(w, ctx.WorkDo->RoleWeight(role, kind));
 				if (w > best + 1e-6f) { best = w; who.assign(1, role); }
 				else if (w > 0.0f && std::fabs(w - best) <= 1e-6f) who.push_back(role);
 			}
@@ -89,7 +89,7 @@ namespace GB
 			std::vector<std::string> who;
 			for (const std::string& role : names)
 			{
-				const float w = ctx.Do.RoleWeight(role, "fire");
+				const float w = ctx.WorkDo->RoleWeight(role, "fire");
 				if (w > best + 1e-6f) { best = w; who.assign(1, role); }
 				else if (w > 0.0f && std::fabs(w - best) <= 1e-6f) who.push_back(role);
 			}
@@ -118,7 +118,7 @@ namespace GB
 				std::vector<std::string> who;
 				for (const std::string& role : names)
 				{
-					const float w = ctx.Do.RoleWeight(role, activity);
+					const float w = ctx.WorkDo->RoleWeight(role, activity);
 					if (w > best + 1e-6f) { best = w; who.assign(1, role); }
 					else if (w > 0.0f && std::fabs(w - best) <= 1e-6f) who.push_back(role);
 				}
@@ -189,7 +189,7 @@ namespace GB
 			const auto r = ctx.Config.Roles.find(role);
 			if (r == ctx.Config.Roles.end() || r->second.Fixed) return false;
 			const TribeRole& t = r->second;
-			return t.Tool.empty() || m.Body->Bag().CountTagged(*ctx.World.Items, t.ToolTag) > 0 || (ctx.Knowledge.CanMake(m.Name, t.Tool) && ctx.World.Recipes->WhyNot(*ctx.World.Items, ctx.Store, t.Tool, ctx.Do.CraftStation(t.Tool)).empty());   // (H11: and it knows how)
+			return t.Tool.empty() || m.Body->Bag().CountTagged(*ctx.World.Items, t.ToolTag) > 0 || (ctx.Knowledge.CanMake(m.Name, t.Tool) && ctx.World.Recipes->WhyNot(*ctx.World.Items, ctx.Store, t.Tool, ctx.WorkDo->CraftStation(t.Tool)).empty());   // (H11: and it knows how)
 		};
 		auto change = [&](TribeMember& m, const std::string& role, const std::string& why)
 		{
@@ -229,7 +229,7 @@ namespace GB
 				const auto def = ctx.Defs.find(e.Kind);
 				if (def == ctx.Defs.end() || glm::distance(e.Pos, home) > 60.0f) continue;
 				const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity);
-				for (const auto& [role, r] : ctx.Config.Roles) if (!r.Fixed) v[role] += ctx.Do.RoleWeight(role, e.Kind) * amount * Falloff(glm::distance(e.Pos, home), 25.0f);
+				for (const auto& [role, r] : ctx.Config.Roles) if (!r.Fixed) v[role] += ctx.WorkDo->RoleWeight(role, e.Kind) * amount * Falloff(glm::distance(e.Pos, home), 25.0f);
 			}
 			float top = 0.0f;
 			for (const auto& [role, x] : v) top = std::max(top, x);
@@ -302,7 +302,7 @@ namespace GB
 			++alive;
 			for (const ItemSlot& s : m.Body->Bag().Stacks()) carried[s.Id] += s.Count;
 		}
-		ctx.Do.PlanEconomy();   // H18: the production plan of now (its raw shortages are wanted by the gather jobs below)
+		ctx.WorkDo->PlanEconomy();   // H18: the production plan of now (its raw shortages are wanted by the gather jobs below)
 		m_Board.Begin();
 		if (alive > 0)
 		{
@@ -316,7 +316,7 @@ namespace GB
 			for (const auto& [item, kind] : kindOf)
 			{
 				if (ctx.Store.Count(item) >= ctx.Do.StoreCap(item)) continue;
-				float wanted = ctx.Do.StockFor(item, ctx.Members.size());
+				float wanted = ctx.WorkDo->StockFor(item, ctx.Members.size());
 				std::string extra;
 				if (const auto raw = plan.Raw.find(item); raw != plan.Raw.end() && static_cast<float>(ctx.Store.Count(item) + raw->second) > wanted)
 				{
@@ -325,15 +325,15 @@ namespace GB
 				}
 				if (const auto u = rules.Upkeep.find(item); u != rules.Upkeep.end() && u->second > 0.0f) { wanted += u->second * static_cast<float>(alive); extra = " (with the upkeep of the camp)"; }
 				if (item == fuel && ctx.Do.HasFire()) { wanted += rules.FireWood; extra += " (and the campfire)"; }
-				if (ctx.Do.IsFood(item) && ctx.Do.FoodCeilingReached()) continue;   // T359 (N2): days of food enough: no food gathering (GB/Game/FoodCeiling.h)
+				if (ctx.Do.IsFood(item) && ctx.WorkDo->FoodCeilingReached()) continue;   // T359 (N2): days of food enough: no food gathering (GB/Game/FoodCeiling.h)
 				// the pyramid: a clan wants the days of food it lives on in hand, whatever the stock table says of it
 				if (ctx.Do.IsFood(item))
 				{
-					const float winter = ctx.World.Items->Find(item) ? WinterStockDays(ctx.Config.Econ, ctx.Config.Seasons, ctx.Do.WorldSeconds(), *ctx.World.Items->Find(item), ctx.Config.Econ.Main().SpoilRate * ctx.Do.StoreKeep()) : 0.0f;   // W1
-					const float days = std::min(ctx.Do.FoodUnitsFor(item, rules.SurvivalDays + winter, static_cast<float>(alive)), static_cast<float>(ctx.Do.StoreCap(item)));   // T346: in what it sates
+					const float winter = ctx.World.Items->Find(item) ? WinterStockDays(ctx.Config.Econ, ctx.Config.Seasons, ctx.Do.WorldSeconds(), *ctx.World.Items->Find(item), ctx.Config.Econ.Main().SpoilRate * ctx.WorkDo->StoreKeep()) : 0.0f;   // W1
+					const float days = std::min(ctx.WorkDo->FoodUnitsFor(item, rules.SurvivalDays + winter, static_cast<float>(alive)), static_cast<float>(ctx.Do.StoreCap(item)));   // T346: in what it sates
 					if (days > wanted) { wanted = days; extra += " (the days of food the clan lives on)"; }
 				}
-				const float have = static_cast<float>(ctx.Do.Stored(item) + carried[item]);   // (H18: the stockpiles count too)
+				const float have = static_cast<float>(ctx.WorkDo->Stored(item) + carried[item]);   // (H18: the stockpiles count too)
 				if (have >= wanted) continue;
 				const float need = std::clamp(1.0f - have / wanted, 0.0f, 1.0f);
 				const int slots = std::clamp(static_cast<int>(std::ceil((wanted - have) / rules.SlotUnits)), 1, std::max(1, rules.MaxSlots));
@@ -353,25 +353,25 @@ namespace GB
 			for (const auto& [tool, n] : lacking)
 				m_Board.Post("craft", tool, ctx.Do.SkillFamilyOf("craft"), static_cast<float>(n), priority("craft"), n, std::to_string(n) + " of the clan lack a " + tool, ctx.Time, rules);
 			// the campfire: to light once the tools are made and the store can pay for it, to feed when it runs low
-			if (!ctx.Do.HasFire() && ctx.Do.ToolsReady() && ctx.Store.Count("wood") >= 4 && ctx.Store.Count("stone") >= 3)
+			if (!ctx.Do.HasFire() && ctx.WorkDo->ToolsReady() && ctx.Store.Count("wood") >= 4 && ctx.Store.Count("stone") >= 3)
 				m_Board.Post("fire", ctx.Config.FireName, ctx.Do.SkillFamilyOf("fire"), 1.0f, priority("fire"), 1, "the tools are ready and the store can pay for the campfire", ctx.Time, rules);
-			if (ctx.Do.HasFire() && ctx.Do.FireFuel() <= ctx.Config.StokeBelow)
+			if (ctx.Do.HasFire() && ctx.WorkDo->FireFuel() <= ctx.Config.StokeBelow)
 			{
 				bool fuelAt = HasFuel(*ctx.World.Items, ctx.Store);
 				for (const TribeMember& m : ctx.Members) fuelAt = fuelAt || (!m.Dead && m.Body && HasFuel(*ctx.World.Items, m.Body->Bag()));
 				char why[96];
-				std::snprintf(why, sizeof why, "the campfire has %.1f fuel%s", static_cast<double>(ctx.Do.FireFuel()), ctx.Do.FireBurning() ? "" : " and is out");
-				if (fuelAt) m_Board.Post("stoke", ctx.Config.FireName, ctx.Do.SkillFamilyOf("stoke"), 1.0f, priority("stoke") * (ctx.Do.FireBurning() ? 1.0f : 1.3f), 1, why, ctx.Time, rules);
+				std::snprintf(why, sizeof why, "the campfire has %.1f fuel%s", static_cast<double>(ctx.WorkDo->FireFuel()), ctx.WorkDo->FireBurning() ? "" : " and is out");
+				if (fuelAt) m_Board.Post("stoke", ctx.Config.FireName, ctx.Do.SkillFamilyOf("stoke"), 1.0f, priority("stoke") * (ctx.WorkDo->FireBurning() ? 1.0f : 1.3f), 1, why, ctx.Time, rules);
 			}
-			ctx.Do.PostSettlementJobs();   // H8: carry materials to the construction sites and work their phases (Settlement.cpp)
+			ctx.WorkDo->PostSettlementJobs();   // H8: carry materials to the construction sites and work their phases (Settlement.cpp)
 		}
-		if (alive > 0) ctx.Do.PostEconomyJobs();   // H18: make, farm and haul (TribeEconomy.cpp)
-		ctx.Do.PostExpedition();   // H12: a party forming or out (TribeExplore.cpp)
-		if (alive > 0) ctx.Do.PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
+		if (alive > 0) ctx.WorkDo->PostEconomyJobs();   // H18: make, farm and haul (TribeEconomy.cpp)
+		ctx.WorkDo->PostExpedition();   // H12: a party forming or out (TribeExplore.cpp)
+		if (alive > 0) ctx.WorkDo->PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
 		ctx.Colony.Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
-		ctx.Do.PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
-		ctx.Do.PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
-		ctx.Do.WithdrawUnknown(m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
+		ctx.WorkDo->PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
+		ctx.WorkDo->PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
+		ctx.WorkDo->WithdrawUnknown(m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
 		for (const std::string& gone : m_Board.End(ctx.Time, rules)) (void)gone;   // (met needs and lapsed claims: the member chooses again when it next decides)
 	}
 
@@ -408,7 +408,7 @@ namespace GB
 	{
 		const float wanted = ctx.Config.Work.Jobs.SurvivalDays;
 		if (wanted <= 0.0f) return 0.0f;
-		return std::clamp(1.0f - ctx.Do.FoodDays() / wanted, 0.0f, 1.0f);
+		return std::clamp(1.0f - ctx.WorkDo->FoodDays() / wanted, 0.0f, 1.0f);
 	}
 
 	float ClanWork::SurvivalFactor(const TribeContext& ctx, const Job& job) const
