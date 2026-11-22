@@ -7,6 +7,7 @@
 #include "GB/AI/Utility.h"
 #include "GB/Game/Chronicle.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/ClanTelemetry.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/MealLog.h"
@@ -225,7 +226,7 @@ namespace GB
 		// The telemetry of a run (GB/Telemetry/TelemetrySink.h): a row per member and per clan every `every` simulation seconds, the sheet of each individual when it
 		// is first seen and every event. The sink belongs to the host and nothing reads it back, so the run is the same with it or without it. Null = off.
 		void SetTelemetry(TelemetrySink* sink, int clanId = 0, double every = 60.0);
-		TelemetrySink* Telemetry() const { return m_Telemetry; }
+		TelemetrySink* Telemetry() const { return m_Telemetry.Sink(); }
 		// V1: the history of the world (GB/Game/History.h) this clan writes its events to, as clan `clanId`, and its members' memories of them.
 		// The clan world gives it (one history for every clan); null = none. Written only: nothing in the simulation reads it back.
 		void SetHistory(WorldHistory* history, int clanId) { m_History = history; m_HistoryClan = clanId; }
@@ -754,18 +755,13 @@ namespace GB
 		Routes m_Routes;       // T372: the last legs of each person's walks (only presentation; not saved)
 		std::vector<std::string> m_Log;
 		Chronicle m_Chronicle;
-		TelemetrySink* m_Telemetry = nullptr;   // not owned
+		ClanTelemetry m_Telemetry;   // T10 K2: the sink (not owned), the clan, the clocks and what was written (GB/Game/ClanTelemetry.h)
 		WorldHistory* m_History = nullptr;      // V1: not owned (the clan world's)
 		int m_HistoryClan = -1;
 		std::map<std::string, int> m_Culture;    // V4
 		bool m_Leaping = false;                  // V6: inside Leap (the society lives its days fed and sheltered)
 		int m_LeapCap = 0;                       // ... while it has fewer living than this
 		std::set<std::string> m_RanksReached;    // V7
-		int m_TelemetryClan = 0;
-		double m_TelemetryEvery = 60.0, m_TelemetryNext = 0.0;
-		double m_TelemetryRelationsNext = 0.0;   // the bonds are written about once a day
-		std::map<std::string, std::string> m_TelemetryLast;   // what each member last decided (kind + target): a decision is written when it changes
-		std::set<std::string> m_TelemetryKnown;   // the members whose sheet is written
 		void EmitTelemetry();
 		void EmitDecision(const TribeMember& m, const std::vector<UtilityOption>& options, const UtilityOption& chosen);
 		void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text);
