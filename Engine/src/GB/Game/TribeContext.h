@@ -11,7 +11,8 @@
 //
 // A component of the tribe (NeedPacks is the first) keeps no reference to it. Each of its functions gets a TribeContext: references to the
 // shared core of the clan (its rules, its links to the world, the clock, the members, the store, the claims, the clan's memory, the job board,
-// the knowledge, the society and the journal) and ITribeServices, the tribe's methods a component may call (Do.Where(m), Do.Order(m, ...)).
+// the knowledge, the society and the journal) and the tribe's methods a component may call: the shared ones in Do (Do.Where(m), Do.Order(m, ...)),
+// the ones only it asks through its own interface (ctx.TrailDo->TrailNote(...); T10 K11b).
 //
 // The rules:
 //   - The context is built by the tribe and passed in each call; nobody keeps it (not in a member, not in a lambda, not in a static).
@@ -39,29 +40,23 @@ namespace GB
 	class WorkPriorities;
 	class Workshops;
 
-	// The tribe's methods a component calls. The tribe implements it with one-line calls on its own methods, which stay non-virtual: the
-	// virtual call is only paid going through the context. Each one does what the tribe's method of the same name does (Tribe.h).
-	class ITribeServices
+	// The tribe's methods a component calls, split by who asks them (T10 K11b): a service one component asks goes in that component's interface,
+	// one that two or more ask goes in ITribeBase. The tribe implements them all (Tribe::Services, through ITribeServices) with one-line calls on
+	// its own methods, which stay non-virtual: the virtual call is only paid going through the context. Each one does what the tribe's method of
+	// the same name does (Tribe.h). A new component declares its own interface here, adds it to ITribeServices and a pointer to TribeContext.
+	// What two or more components ask (the members, the clock and the agenda, the clan's places and lines). Ctx.Do.
+	class ITribeBase
 	{
 	public:
 		virtual glm::vec2 Where(const TribeMember& m) const = 0;            // where it is now (the body, or the abstract agent)
-		virtual size_t IndexOf(const TribeMember& m) const = 0;             // its index in Members
 		virtual glm::vec2 CampSpot(const TribeMember& m) const = 0;         // its place at the camp
 		virtual bool Order(TribeMember& m, const std::string& orders) = 0;   // hands it a task list (false: refused)
 		virtual bool HasFailed(const TribeMember& m) const = 0;             // its last orders failed
 		virtual TribePlacedList Placements() const = 0;                     // every site and building of the clan, by name
 		virtual void Say(const TribeMember& m, const std::string& text) = 0;   // a line of the member: the log, the chronicle, the telemetry, the history
-		// For K4b (ColonyDesignations, ResearchQueue and TechTiers, Routes):
-		virtual int InFlight(const std::string& site, const std::string& item) const = 0;   // units of `item` on their way to `site`
-		virtual void UpdateGoals() = 0;                                      // the clan's next steps for its experiments
-		virtual glm::vec2 SleepSpot(const TribeMember& m) const = 0;         // its bed, else a free bed, else its place at the camp
-		// K4b-1 (WorkPriorities, RecipeChoices, StoreLayout, BushKeeper, ColonyDesignations, ResearchQueue, TechTiers, Routes):
 		virtual bool IsFood(const std::string& item) const = 0;
 		virtual const TribeMember* FindMember(const std::string& name) const = 0;
-		virtual float SurvivalFactor(const Job& job) const = 0;            // the pyramid of needs on a job
 		virtual void TellClan(const std::string& text) = 0;                 // a line of the clan (ClanJournal::TellClan)
-		virtual void NoteClan(const std::string& text) = 0;                 // the same, through the public name (Tribe::NoteClan)
-		virtual bool ClanKnows(const Recipe& r) const = 0;                  // some living member knows how to make it
 		virtual float Hour() const = 0;                                     // the hour of the day, 0..24
 		virtual Season CurrentSeason() const = 0;
 		virtual double WorldSeconds() const = 0;                            // the world's clock (the tribe's own while none is set)
@@ -69,13 +64,41 @@ namespace GB
 		virtual float MemberWeight(const TribeMember& m, const std::string& kind) const = 0;
 		virtual std::string SkillFamilyOf(const std::string& kind) const = 0;
 		virtual bool HasFire() const = 0;
-		virtual std::vector<TribeSettlementSite> SettlementSites() const = 0;
-		virtual void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) = 0;
 		virtual int FoodIn(const Inventory& inv) const = 0;
 		virtual const TribeHousehold* HouseholdOf(const std::string& member) const = 0;
+		virtual bool IsBusy(const TribeMember& m) const = 0;
+		virtual int StoreCap(const std::string& item) const = 0;            // how much of `item` the store keeps
+
+	protected:
+		~ITribeBase() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K4: what only NeedPacks asks. Ctx.NeedDo.
+	class INeedPackServices
+	{
+	public:
+		virtual size_t IndexOf(const TribeMember& m) const = 0;             // its index in Members
+
+	protected:
+		~INeedPackServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K4b-1 and K5b: what the colony asks (ColonyOrders and WorkPriorities, RecipeChoices, StoreLayout, BushKeeper, ColonyDesignations,
+	// ResearchQueue, TechTiers, Routes, ResearchSeats). It holds the calls on a component of the tribe not on the context yet, which still asks
+	// for the tribe (each retargets when its component comes onto the context: Workshops, HomeMeals in K12; HouseModules in K13; Transplant in
+	// K14 or K20; TechVerbs). Ctx.ColonyDo.
+	class IColonyServices
+	{
+	public:
+		virtual int InFlight(const std::string& site, const std::string& item) const = 0;   // units of `item` on their way to `site`
+		virtual void UpdateGoals() = 0;                                      // the clan's next steps for its experiments
+		virtual glm::vec2 SleepSpot(const TribeMember& m) const = 0;         // its bed, else a free bed, else its place at the camp
+		virtual float SurvivalFactor(const Job& job) const = 0;            // the pyramid of needs on a job
+		virtual void NoteClan(const std::string& text) = 0;                 // the same, through the public name (Tribe::NoteClan)
+		virtual bool ClanKnows(const Recipe& r) const = 0;                  // some living member knows how to make it
+		virtual std::vector<TribeSettlementSite> SettlementSites() const = 0;
+		virtual void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) = 0;
 		virtual const Inventory* Pantry(const std::string& household) const = 0;
-		// ... and the calls on a component of the tribe not on the context yet, which still asks for the tribe (each retargets when its
-		// component comes onto the context: Workshops, HomeMeals in K12; HouseModules in K13; Transplant in K14 or K20; TechVerbs):
 		virtual bool ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const = 0;   // Workshops::Mine
 		virtual std::string ShopWorkplaceOf(const std::string& member) const = 0;                                     // Workshops::WorkplaceOf
 		virtual bool ModuleUseSpot(const std::string& site, glm::vec2& at) const = 0;                                 // HouseModules::UseSpot
@@ -88,12 +111,10 @@ namespace GB
 		virtual std::string TransplantPrepare(const TribeMember& m, const std::string& text, ColonyMandate& d) const = 0;      // Transplant::Prepare
 		virtual int TransplantStep(TribeMember& m, ColonyMandate& d, std::string& why) = 0;                                 // Transplant::Step (its Transplant::Outcome as an int)
 		virtual void TransplantAbandon(TribeMember& m, const ColonyMandate& d) = 0;                                         // Transplant::Abandon
-		// K5b: what ColonyOrders drives (the coordinator and the branches it calls)
 		virtual void Decide(TribeMember& m) = 0;                                          // the member's choice and its orders, now
 		virtual bool Execute(TribeMember& m, const UtilityOption& option) = 0;
 		virtual void Finish(TribeMember& m) = 0;                                          // the job it is on ends: its accounting
 		virtual TribeMember* MemberNamed(const std::string& name) = 0;
-		virtual bool IsBusy(const TribeMember& m) const = 0;
 		virtual std::string WhyFailed(const TribeMember& m) const = 0;
 		virtual int ExecuteSettlement(TribeMember& m, const UtilityOption& o) = 0;          // -1: not a settlement option; 0: failed; 1: given
 		virtual bool SiteWorkable(const std::string& site) const = 0;
@@ -101,16 +122,39 @@ namespace GB
 		virtual bool ExecuteSocial(TribeMember& m, const UtilityOption& option) = 0;
 		virtual std::string DepositPlace(const TribeMember& m, glm::vec2& where) const = 0;
 		virtual float Mood(const std::string& member) const = 0;
-		// K6: what ClanTrails needs
+
+	protected:
+		~IColonyServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K6: what ClanTrails asks. Ctx.TrailDo.
+	class ITrailServices
+	{
+	public:
 		virtual void TrailNote(const std::string& text) = 0;                // a line of the clan about its paths (ClanJournal::TrailNote: TellClan and its "say" event)
 		virtual std::map<std::string, int> SiteDemand() const = 0;          // what the building sites still lack, item -> units
 		virtual float StockWanted(const std::string& item) const = 0;       // the stock target of `item`
 		virtual void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) = 0;   // the member trains a skill
-		// K7: what ClanPerception needs
+
+	protected:
+		~ITrailServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K7: what ClanPerception asks. Ctx.SenseDo.
+	class IPerceptionServices
+	{
+	public:
 		virtual void Tell(const std::vector<KnowledgeEvent>& events) = 0;   // what the knowledge says: the log, the relations, the clan's events (Tribe::Tell)
 		virtual void ShareAtlas(TribeMember& m) = 0;                        // the ground it saw joins the clan's map (H12)
-		virtual int StoreCap(const std::string& item) const = 0;            // how much of `item` the store keeps
-		// K8: what ClanExplore needs
+
+	protected:
+		~IPerceptionServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K8: what ClanExplore asks. Ctx.ExploreDo.
+	class IExploreServices
+	{
+	public:
 		virtual bool KnowsNodeOf(const std::string& item, bool clanOnly) const = 0;           // a node of `item` the clan (unless clanOnly, a member) knows
 		virtual bool CanGatherItem(const TribeMember& m, const std::string& item) const = 0;  // it has what gathering `item` asks (a pickaxe for copper)
 		virtual bool NeededNow(const std::string& item, bool hungry) const = 0;               // worth looking for far away now
@@ -119,11 +163,27 @@ namespace GB
 		virtual void PostJobs() = 0;                                        // the clan posts its jobs on the board now
 		virtual void Share(TribeMember& m) = 0;                             // it tells the clan at the camp what it saw (ClanPerception::Share)
 		virtual bool MoveCamp(const glm::vec2& to, const std::string& why) = 0;   // the clan moves its camp (Tribe::MoveCamp: it writes the camp of the rules)
-		// K9: what RaidPlanner asks
+
+	protected:
+		~IExploreServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K9: what RaidPlanner asks. Ctx.RaidDo.
+	class IRaidServices
+	{
+	public:
 		virtual const std::string& ClanName() const = 0;                    // the clan's name (its side in the fights and in the hostility)
 		virtual float Defense() const = 0;                                  // the defense of its finished buildings and yards
 		virtual void ClanEvent(const std::string& event) = 0;               // counted towards the traditions
-		// K11: what ClanWork asks (the posters of its chain, in PostJobs' order, and what its bodies read of the tribe)
+
+	protected:
+		~IRaidServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K11: what ClanWork asks (the posters of its chain, in PostJobs' order, and what its bodies read of the tribe). Ctx.WorkDo.
+	class IWorkServices
+	{
+	public:
 		virtual void PlanEconomy() = 0;                                     // H18: the production plan of now (Tribe::Plan)
 		virtual void PostSettlementJobs() = 0;                              // H8: "deliver" and "build" for the sites
 		virtual void PostEconomyJobs() = 0;                                 // H18: make, farm and haul
@@ -145,7 +205,16 @@ namespace GB
 		virtual float RoleWeight(const std::string& role, const std::string& kind) const = 0;   // how much a role likes an option
 
 	protected:
-		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
+		~IWorkServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// Every service at once: only what implements them (Tribe::Services, a test's fake of all) names it; a component names its own interface.
+	// ITribeBase goes first, so that the calls most asked (Where, Order, Say) need no adjustment of `this`.
+	class ITribeServices : public ITribeBase, public INeedPackServices, public IColonyServices, public ITrailServices, public IPerceptionServices,
+		public IExploreServices, public IRaidServices, public IWorkServices
+	{
+	protected:
+		~ITribeServices() = default;
 	};
 
 	// The tribe's links to the world (not owned; any of them may be null, as in the tribe).
@@ -191,6 +260,15 @@ namespace GB
 		ClanJournal& Journal;                   // read the log and the chronicle here; a member's line goes out through Do.Say
 		const std::map<std::string, ResourceNodeDef>& Defs;   // the kinds of resource node (Tribe::NodeDefs)
 		TribeColonyRefs Colony;
-		ITribeServices& Do;
+		ITribeBase& Do;                         // what two or more components ask (Do.Where(m), Do.Order(m, ...))
+		// T10 K11b: what one component asks, each through its own interface. Tribe::Context sets them all; they are pointers, last and null by
+		// default, only so that a test's context gives just the ones its component asks (need_packs: NeedDo).
+		INeedPackServices* NeedDo = nullptr;    // NeedPacks
+		IColonyServices* ColonyDo = nullptr;    // ColonyOrders and the colony's components of K4b-1
+		ITrailServices* TrailDo = nullptr;      // ClanTrails
+		IPerceptionServices* SenseDo = nullptr; // ClanPerception
+		IExploreServices* ExploreDo = nullptr;  // ClanExplore
+		IRaidServices* RaidDo = nullptr;        // RaidPlanner
+		IWorkServices* WorkDo = nullptr;        // ClanWork
 	};
 }

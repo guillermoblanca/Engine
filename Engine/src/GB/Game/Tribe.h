@@ -762,6 +762,7 @@ namespace GB
 		// T10 K4: the services the components ask of the tribe (GB/Game/TribeContext.h), each a one-line call on the method of the same name
 		// above, which stays non-virtual (an adapter, not a base of Tribe: a method with the name and signature of a virtual of a base would
 		// become virtual itself). It is the tribe's own part, so it may hold the tribe: Tribe is never copied nor moved.
+		// T10 K11b: ITribeServices is every interface of the components at once (ITribeBase, IColonyServices, IWorkServices...); the list below is the same.
 		class Services final : public ITribeServices
 		{
 		public:

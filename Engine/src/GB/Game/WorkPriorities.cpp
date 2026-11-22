@@ -58,7 +58,7 @@ namespace GB
 	bool WorkPriorities::Ranked(const TribeContext& ctx, const TribeMember& m) const
 	{
 		if (Rules(m) && !CategoriesOf(ctx).Empty()) return true;
-		return !m.Player && !m.Dead && !ctx.Colony.Shops.Empty() && !ctx.Do.ShopWorkplaceOf(m.Name).empty();   // TL3: a workshop's worker, table or not
+		return !m.Player && !m.Dead && !ctx.Colony.Shops.Empty() && !ctx.ColonyDo->ShopWorkplaceOf(m.Name).empty();   // TL3: a workshop's worker, table or not
 	}
 
 	WorkPriorities::Table& WorkPriorities::TableFor(const TribeContext& ctx, const TribeMember& m)
@@ -125,7 +125,7 @@ namespace GB
 
 	int WorkPriorities::JobRank(const TribeContext& ctx, const TribeMember& m, const Job& job) const
 	{
-		if (ctx.Do.ShopMine(m, job.Kind, job.Target)) return Workshops::kRank;   // TL3: its workshop first, even with its category at "-" (TA-2)
+		if (ctx.ColonyDo->ShopMine(m, job.Kind, job.Target)) return Workshops::kRank;   // TL3: its workshop first, even with its category at "-" (TA-2)
 		const std::string id = JobOf(ctx, &m, job.Kind, job.Target);
 		if (id.empty()) return kFree;
 		const int rank = Rank(ctx, m, id);
@@ -134,7 +134,7 @@ namespace GB
 		// boosts (the clan short of food) before the table's order. "-" is never otherwise: the clan's shortage does not undo it.
 		if (food && Critical(ctx, m)) return 0;
 		if (rank < 0) return -1;
-		return ctx.Do.SurvivalFactor(job) > 1.0f ? 0 : rank;
+		return ctx.ColonyDo->SurvivalFactor(job) > 1.0f ? 0 : rank;
 	}
 
 	bool WorkPriorities::Critical(const TribeContext& ctx, const TribeMember& m)
@@ -199,7 +199,7 @@ namespace GB
 		{
 			UtilityOption& o = options[i];
 			if (o.Kind == "rest") continue;   // nothing to do is always there
-			if (ctx.Do.ShopMine(m, o.Kind, o.Target)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
+			if (ctx.ColonyDo->ShopMine(m, o.Kind, o.Target)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
 			const std::string job = JobOf(ctx, &m, o.Kind, o.Target);
 			if (job.empty()) continue;   // free: eating, sleeping, talking...
 			const int rank = Rank(ctx, m, job);

@@ -80,7 +80,7 @@ namespace GB
 			if (level(NeedName::Hunger) < weak) return "very hungry";
 			if (level(NeedName::Rest) < kRestFloor) return "exhausted";
 		}
-		if (ctx.Do.Mood(m.Name) < ctx.Config.Social.Mood.Low * 0.5f) return "in low spirits";
+		if (ctx.ColonyDo->Mood(m.Name) < ctx.Config.Social.Mood.Low * 0.5f) return "in low spirits";
 		return {};
 	}
 
@@ -90,7 +90,7 @@ namespace GB
 		if (it == m_Mandates.end()) return;
 		const Mandate d = it->second;
 		m_Mandates.erase(it);
-		if (d.Verb == "transplant") ctx.Do.TransplantAbandon(m, d);   // T333: the cutting does not die with it nor leave with it
+		if (d.Verb == "transplant") ctx.ColonyDo->TransplantAbandon(m, d);   // T333: the cutting does not die with it nor leave with it
 		m_Notices.push_back({ m.Name, d.Verb, d.Target, m.Dead ? "died" : "left", ctx.Time });
 		if (m_Notices.size() > kNotices) m_Notices.erase(m_Notices.begin());
 	}
@@ -99,15 +99,15 @@ namespace GB
 
 	ColonyOrders::Reply ColonyOrders::Cancel(TribeContext& ctx, const std::string& member)
 	{
-		TribeMember* m = ctx.Do.MemberNamed(member);
+		TribeMember* m = ctx.ColonyDo->MemberNamed(member);
 		if (!m || !Has(member)) return { false, member + " has no order" };
 		const Mandate d = m_Mandates[member];
 		CloseJob(ctx, *m);
-		if (d.Verb == "transplant") ctx.Do.TransplantAbandon(*m, d);   // T325: what it carries goes back in the ground
+		if (d.Verb == "transplant") ctx.ColonyDo->TransplantAbandon(*m, d);   // T325: what it carries goes back in the ground
 		m_Mandates.erase(member);
 		if (const auto held = ctx.Claims.All().find(d.Target); held != ctx.Claims.All().end() && held->second == member) ctx.Claims.Release(d.Target);
 		ctx.Do.Say(*m, "is let off the order to " + Describe(d));
-		if (!m->Dead && m->Body) ctx.Do.Decide(*m);
+		if (!m->Dead && m->Body) ctx.ColonyDo->Decide(*m);
 		return { true, member + " is let off the order to " + Describe(d) };
 	}
 
@@ -116,7 +116,7 @@ namespace GB
 	ColonyOrders::Reply ColonyOrders::Give(TribeContext& ctx, const std::string& member, const std::string& verb, const std::vector<std::string>& args)
 	{
 		if (verb == "cancel") return Cancel(ctx, member);
-		TribeMember* found = ctx.Do.MemberNamed(member);
+		TribeMember* found = ctx.ColonyDo->MemberNamed(member);
 		if (!found) return { false, "there is nobody called " + member + " in the clan" };
 		TribeMember& m = *found;
 		if (m.Dead || !m.Body) return { false, member + " cannot: " + (m.Dead ? "dead" : "no body") };
@@ -162,14 +162,14 @@ namespace GB
 		else if (verb == "talk" || verb == "follow")
 		{
 			d.Target = joined();
-			const TribeMember* other = ctx.Do.MemberNamed(d.Target);
+			const TribeMember* other = ctx.ColonyDo->MemberNamed(d.Target);
 			if (!other || other == &m) return { false, member + " cannot " + verb + " " + d.Target + ": not someone else of the clan" };
 			if (other->Dead || !other->Body) return { false, d.Target + " is dead" };
 			d.At = ctx.Do.Where(*other);
 		}
 		else if (verb == "transplant")   // T325: the node and the place, and its own verb (transplant, transplant_tree) in the node's data
 		{
-			if (const std::string why = ctx.Do.TransplantPrepare(m, joined(), d); !why.empty())
+			if (const std::string why = ctx.ColonyDo->TransplantPrepare(m, joined(), d); !why.empty())
 				return { false, why.rfind("does not know", 0) == 0 || why.rfind("cannot get", 0) == 0 ? member + " " + why : why };
 		}
 		else return { false, "unknown order " + verb + " (goto, use, build, deliver, talk, follow, cancel)" };
@@ -179,12 +179,12 @@ namespace GB
 			if (const AbilitySystemComponent* node = ctx.World.Gameplay->Find(d.Target))
 				for (const auto& [id, def] : ctx.Defs) if (node->HasTag("Resource.Node." + id)) { what = id; break; }
 		if (verb != "transplant")   // (transplant asked its own verb in Prepare: a tree's is transplant_tree)
-			if (const std::string why = ctx.Do.TechWhyNot(verb, what); !why.empty()) return { false, member + " " + why };
+			if (const std::string why = ctx.ColonyDo->TechWhyNot(verb, what); !why.empty()) return { false, member + " " + why };
 
 		// it drops what it was doing: its claims and its job on the board go, the job it was on ends here (no Finish: it did not get there)
 		if (const auto old = m_Mandates.find(member); old != m_Mandates.end())
 		{
-			if (old->second.Verb == "transplant") ctx.Do.TransplantAbandon(m, old->second);   // T325
+			if (old->second.Verb == "transplant") ctx.ColonyDo->TransplantAbandon(m, old->second);   // T325
 			if (const auto held = ctx.Claims.All().find(old->second.Target); held != ctx.Claims.All().end() && held->second == member) ctx.Claims.Release(old->second.Target);
 		}
 		if (m.Job == "gather" || m.Job == "approach" || m.Job == "stoke") ctx.Claims.Release(m.Detail);
@@ -203,14 +203,14 @@ namespace GB
 		{
 			m_Mandates.erase(member);
 			ctx.Do.Say(m, "cannot carry out the order: " + why);
-			ctx.Do.Decide(m);
+			ctx.ColonyDo->Decide(m);
 			return { false, member + " cannot " + Describe(d) + ": " + why };
 		}
 		if (first == Outcome::Done)
 		{
 			m_Mandates.erase(member);
 			ctx.Do.Say(m, "has done the order: " + Describe(d));
-			ctx.Do.Decide(m);
+			ctx.ColonyDo->Decide(m);
 			return { true, member + " has already done it (" + Describe(d) + ")" };
 		}
 		return { true, member + " goes to " + Describe(d) };
@@ -226,7 +226,7 @@ namespace GB
 			m.Mind.Orders.clear();
 			return;
 		}
-		ctx.Do.Finish(m);   // a job of the tribe's: its own accounting (what was gathered, delivered, said)
+		ctx.ColonyDo->Finish(m);   // a job of the tribe's: its own accounting (what was gathered, delivered, said)
 	}
 
 	void ColonyOrders::End(TribeContext& ctx, TribeMember& m, const std::string& reason, bool decide)
@@ -235,7 +235,7 @@ namespace GB
 		if (it == m_Mandates.end()) return;
 		const Mandate d = it->second;
 		m_Mandates.erase(it);
-		if (d.Verb == "transplant") ctx.Do.TransplantAbandon(m, d);   // T325: cut with the plant in the bag: it goes back in the ground
+		if (d.Verb == "transplant") ctx.ColonyDo->TransplantAbandon(m, d);   // T325: cut with the plant in the bag: it goes back in the ground
 		if (const auto held = ctx.Claims.All().find(d.Target); held != ctx.Claims.All().end() && held->second == m.Name) ctx.Claims.Release(d.Target);
 		if (reason.empty()) ctx.Do.Say(m, "has done the order: " + Describe(d));
 		else
@@ -246,7 +246,7 @@ namespace GB
 		}
 		if (!decide) return;
 		CloseJob(ctx, m);
-		ctx.Do.Decide(m);   // its own life again at once: a hungry one goes to eat now
+		ctx.ColonyDo->Decide(m);   // its own life again at once: a hungry one goes to eat now
 	}
 
 	void ColonyOrders::Threat(TribeContext& ctx, TribeMember& m)
@@ -288,7 +288,7 @@ namespace GB
 		if (d.Verb == "build" || d.Verb == "deliver") return StepSite(ctx, m, d, why);
 		if (d.Verb == "talk") return StepTalk(ctx, m, d, why);
 		if (d.Verb == "follow") return StepFollow(ctx, m, d, why);
-		if (d.Verb == "transplant") { const Transplant::Outcome o = static_cast<Transplant::Outcome>(ctx.Do.TransplantStep(m, d, why)); return o == Transplant::Outcome::Going ? Outcome::Going : o == Transplant::Outcome::Done ? Outcome::Done : Outcome::Failed; }   // T325
+		if (d.Verb == "transplant") { const Transplant::Outcome o = static_cast<Transplant::Outcome>(ctx.ColonyDo->TransplantStep(m, d, why)); return o == Transplant::Outcome::Going ? Outcome::Going : o == Transplant::Outcome::Done ? Outcome::Done : Outcome::Failed; }   // T325
 		why = "unknown order";
 		return Outcome::Failed;
 	}
@@ -323,7 +323,7 @@ namespace GB
 		bool settle = d.Steps == 0;   // (its first trip: whatever it was using a moment ago may still be running)
 		if (ended == "gather")
 		{
-			const std::string reason = ctx.Do.HasFailed(m) ? ctx.Do.WhyFailed(m) : std::string();
+			const std::string reason = ctx.Do.HasFailed(m) ? ctx.ColonyDo->WhyFailed(m) : std::string();
 			// its last ability was still running when the order came (the editor's bodies: "blocked by State.Busy"): that is no fault, it waits a moment
 			if (reason.find("State.Busy") != std::string::npos || reason.find("already running") != std::string::npos) { settle = true; ++d.Waits; }
 			const bool failed = !reason.empty() && reason.find("Depleted") == std::string::npos && !settle;
@@ -376,8 +376,8 @@ namespace GB
 		{
 			UtilityOption o;
 			o.Kind = "deposit";
-			o.Target = ctx.Do.DepositPlace(m, o.Where);
-			if (!ctx.Do.Execute(m, o)) { why = "cannot carry it to the store"; return Outcome::Failed; }
+			o.Target = ctx.ColonyDo->DepositPlace(m, o.Where);
+			if (!ctx.ColonyDo->Execute(m, o)) { why = "cannot carry it to the store"; return Outcome::Failed; }
 			ctx.Claims.Claim(d.Target, m.Name);   // (the node stays its own while it is away)
 			++d.Steps;
 			return Outcome::Going;
@@ -390,7 +390,7 @@ namespace GB
 	ColonyOrders::Outcome ColonyOrders::StepSite(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why)
 	{
 		const std::string ended = m.Job;
-		if ((ended == "build" || ended == "deliver") && ctx.Do.HasFailed(m) && ctx.Do.SiteWorkable(d.Target)) ++d.Fails;
+		if ((ended == "build" || ended == "deliver") && ctx.Do.HasFailed(m) && ctx.ColonyDo->SiteWorkable(d.Target)) ++d.Fails;
 		else if (ended == "build" || ended == "deliver") d.Fails = 0;
 		CloseJob(ctx, m);
 		const AbilitySystemComponent* site = ctx.World.Buildings ? ctx.World.Gameplay->Find(d.Target) : nullptr;
@@ -401,7 +401,7 @@ namespace GB
 		if (d.Fails >= kMostFails) { why = "cannot work on " + d.Target; return Outcome::Failed; }
 		// the tribe's own options for this site (where to stand, what to carry): build when its phase has its materials, else carry them
 		std::vector<UtilityOption> opts;
-		ctx.Do.SettlementOptions(m, opts);
+		ctx.ColonyDo->SettlementOptions(m, opts);
 		const UtilityOption* build = nullptr;
 		const UtilityOption* deliver = nullptr;
 		for (const UtilityOption& o : opts)
@@ -412,12 +412,12 @@ namespace GB
 		}
 		if (d.Verb == "build" && build && state.Ready)
 		{
-			if (ctx.Do.ExecuteSettlement(m, *build) > 0) { ++d.Steps; d.Waits = 0; return Outcome::Going; }
+			if (ctx.ColonyDo->ExecuteSettlement(m, *build) > 0) { ++d.Steps; d.Waits = 0; return Outcome::Going; }
 			++d.Fails;
 		}
 		else if (deliver)
 		{
-			if (ctx.Do.ExecuteSettlement(m, *deliver) > 0) { ++d.Steps; d.Waits = 0; return Outcome::Going; }
+			if (ctx.ColonyDo->ExecuteSettlement(m, *deliver) > 0) { ++d.Steps; d.Waits = 0; return Outcome::Going; }
 			++d.Fails;
 		}
 		else if (d.Verb == "deliver") return Outcome::Done;   // nothing more it can carry there
@@ -434,20 +434,20 @@ namespace GB
 	{
 		if (d.Steps > 0) { CloseJob(ctx, m); return Outcome::Done; }   // the talk it went to is over
 		CloseJob(ctx, m);
-		TribeMember* other = ctx.Do.MemberNamed(d.Target);
+		TribeMember* other = ctx.ColonyDo->MemberNamed(d.Target);
 		if (!other || other->Dead || !other->Body) { why = d.Target + " is not there"; return Outcome::Failed; }
 		UtilityOption o;
 		o.Kind = "talk";
 		o.Target = other->Name;
 		o.Where = (ctx.Do.Where(m) + ctx.Do.Where(*other)) * 0.5f;
-		if (!ctx.Do.ExecuteSocial(m, o)) { why = "they have nothing to talk about now"; return Outcome::Failed; }
+		if (!ctx.ColonyDo->ExecuteSocial(m, o)) { why = "they have nothing to talk about now"; return Outcome::Failed; }
 		++d.Steps;
 		return Outcome::Going;
 	}
 
 	ColonyOrders::Outcome ColonyOrders::StepFollow(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why)
 	{
-		const TribeMember* leader = ctx.Do.MemberNamed(d.Target);
+		const TribeMember* leader = ctx.ColonyDo->MemberNamed(d.Target);
 		if (!leader || leader->Dead || !leader->Body) { why = d.Target + " is gone"; return Outcome::Failed; }
 		const glm::vec2 at = ctx.Do.Where(m), there = ctx.Do.Where(*leader);
 		const float gap = glm::distance(at, there);

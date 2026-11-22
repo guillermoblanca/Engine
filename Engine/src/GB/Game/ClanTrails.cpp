@@ -87,7 +87,7 @@ namespace GB
 			const std::set<std::pair<int, int>> old = moved && t.NavOn ? TrailNavBlocks(true) : std::set<std::pair<int, int>>();
 			t.Reset(camp, r);
 			TellTrailNav(old);   // (the old cells, unworn now, are read again)
-			if (moved) ctx.Do.TrailNote("the trails round the old camp are left behind");
+			if (moved) ctx.TrailDo->TrailNote("the trails round the old camp are left behind");
 		}
 		t.SampleTimer += dt;
 		if (t.SampleTimer >= r.SampleSeconds)
@@ -126,9 +126,9 @@ namespace GB
 	// Spare material for paths: what the store holds above its stock target (times Reserve) and above what the building sites still lack.
 	int ClanTrails::PaveSurplus(const TribeContext& ctx, const std::string& item) const
 	{
-		const std::map<std::string, int> sites = ctx.Do.SiteDemand();
+		const std::map<std::string, int> sites = ctx.TrailDo->SiteDemand();
 		const auto site = sites.find(item);
-		const int keep = static_cast<int>(std::ceil(ctx.Do.StockWanted(item) * ctx.Config.Trails.Pave.Reserve)) + (site != sites.end() ? site->second : 0);
+		const int keep = static_cast<int>(std::ceil(ctx.TrailDo->StockWanted(item) * ctx.Config.Trails.Pave.Reserve)) + (site != sites.end() ? site->second : 0);
 		return ctx.Store.Count(item) - keep;
 	}
 
@@ -147,7 +147,7 @@ namespace GB
 				if (!working)
 				{
 					++t.StretchesDropped;
-					ctx.Do.TrailNote("gives up paving the path (" + std::to_string(t.Paving.Cells.size()) + " cells left)");
+					ctx.TrailDo->TrailNote("gives up paving the path (" + std::to_string(t.Paving.Cells.size()) + " cells left)");
 					t.Paving = TrailState::Stretch();
 				}
 			}
@@ -207,7 +207,7 @@ namespace GB
 		char line[160];
 		const glm::vec2 at = t.Centre(t.Paving.Cells.front());
 		std::snprintf(line, sizeof line, "marks %zu cells of its most worn path to pave with %s, from (%.0f, %.0f)", t.Paving.Cells.size(), use->Item.c_str(), static_cast<double>(at.x), static_cast<double>(at.y));
-		ctx.Do.TrailNote(line);
+		ctx.TrailDo->TrailNote(line);
 	}
 
 	void ClanTrails::Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& opts)
@@ -306,13 +306,13 @@ namespace GB
 		if (done > 0)
 		{
 			s.Since = ctx.Time;
-			ctx.Do.Practise(m, "build", "build", static_cast<float>(done));   // paving trains building
+			ctx.TrailDo->Practise(m, "build", "build", static_cast<float>(done));   // paving trains building
 			ctx.Do.Say(m, "paves " + std::to_string(done) + " cells of the path with " + s.Item);
 		}
 		if (s.Cells.empty())
 		{
 			++t.StretchesDone;
-			ctx.Do.TrailNote("finishes paving a stretch of path");
+			ctx.TrailDo->TrailNote("finishes paving a stretch of path");
 			s = TrailState::Stretch();
 		}
 		return true;

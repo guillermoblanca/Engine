@@ -96,15 +96,15 @@ namespace GB
 		{
 			if (m.Dead || !m.Body) continue;
 			const TribeHousehold* h = ctx.Do.HouseholdOf(m.Name);
-			const glm::vec2 bed = ctx.Do.SleepSpot(m), at = ctx.Do.Where(m);
+			const glm::vec2 bed = ctx.ColonyDo->SleepSpot(m), at = ctx.Do.Where(m);
 			const bool there = glm::distance(bed, at) < 2.5f;
 			std::string line = m.Name + ": ";
 			if (h && !h->Home.empty())
 			{
 				++homed;
 				line += "home " + h->Home;
-				const Inventory* pantry = ctx.Do.Pantry(h->Id);
-				if (ctx.Do.HomeDines(h->Home)) line += " (eats at home, pantry " + std::to_string(pantry ? ctx.Do.FoodIn(*pantry) : 0) + " food)";
+				const Inventory* pantry = ctx.ColonyDo->Pantry(h->Id);
+				if (ctx.ColonyDo->HomeDines(h->Home)) line += " (eats at home, pantry " + std::to_string(pantry ? ctx.Do.FoodIn(*pantry) : 0) + " food)";
 				else if (pantry) line += " (pantry " + std::to_string(ctx.Do.FoodIn(*pantry)) + " food)";
 				line += ", bed " + Coord(bed);
 				if (there) ++inBed;

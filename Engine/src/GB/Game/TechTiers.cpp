@@ -73,7 +73,7 @@ namespace GB
 				if (!def) { if (value) *value = 0; return false; }   // a building this world does not have: never met
 				name = def->Name;
 			}
-			for (const TribeSettlementSite& s : ctx.Do.SettlementSites())
+			for (const TribeSettlementSite& s : ctx.ColonyDo->SettlementSites())
 				if (s.State.Done && (g.Type == "buildings" || s.Building == name)) ++v;
 		}
 		else if (g.Type == "techs") v = static_cast<int>(ctx.Knowledge.Clan().size());
@@ -118,7 +118,7 @@ namespace GB
 			{
 				const std::string text = "opens tier " + std::to_string(n) + " of the tree of technologies";
 				ctx.Do.TellClan(text);
-				ctx.Do.EmitEvent("tier", std::string(), std::string(), std::to_string(n), text);
+				ctx.ColonyDo->EmitEvent("tier", std::string(), std::string(), std::to_string(n), text);
 			}
 	}
 
@@ -126,7 +126,7 @@ namespace GB
 	{
 		const int was = Open(ctx);
 		Raise(ctx);
-		ctx.Do.UpdateGoals();
+		ctx.ColonyDo->UpdateGoals();
 		return Open(ctx) != was;
 	}
 	bool TechTiers::Refresh(Tribe& tribe) { TribeContext ctx = tribe.Context(); return Refresh(ctx); }

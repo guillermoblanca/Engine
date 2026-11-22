@@ -84,7 +84,7 @@ namespace GB
 		if (std::find(m_Queue.begin(), m_Queue.end(), tech) != m_Queue.end()) return { false, tech + " is already in the research queue" };
 		if (m_Queue.size() >= kMost) return { false, "the research queue is full (" + std::to_string(kMost) + ")" };
 		m_Queue.push_back(tech);
-		ctx.Do.UpdateGoals();
+		ctx.ColonyDo->UpdateGoals();
 		std::string text = "research queue: " + tech + " added (" + std::to_string(m_Queue.size()) + " in the queue)";
 		if (const std::string s = Status(ctx, tech, Current(ctx) == tech); s != "researching" && s != "next") text += "; " + s;
 		return { true, text };
@@ -96,7 +96,7 @@ namespace GB
 		const auto it = std::find(m_Queue.begin(), m_Queue.end(), tech);
 		if (it == m_Queue.end()) return { false, tech + " is not in the research queue" };
 		m_Queue.erase(it);
-		ctx.Do.UpdateGoals();
+		ctx.ColonyDo->UpdateGoals();
 		return { true, "research queue: " + tech + " removed" };
 	}
 	ResearchQueue::Reply ResearchQueue::Remove(Tribe& tribe, const std::string& tech) { TribeContext ctx = tribe.Context(); return Remove(ctx, tech); }
@@ -105,7 +105,7 @@ namespace GB
 	{
 		const bool had = !m_Queue.empty();
 		m_Queue.clear();
-		ctx.Do.UpdateGoals();
+		ctx.ColonyDo->UpdateGoals();
 		// T377: the player's clan of the colony learns only what is queued (Allows): with nothing queued nobody researches
 		if (m_Player) return { true, had ? "research queue cleared: nobody researches; choose what to research in the tree" : "the research queue is empty" };
 		return { true, had ? "research queue cleared: the clan chooses what to seek" : "the research queue is empty" };
@@ -120,11 +120,11 @@ namespace GB
 			Reply r = Add(ctx, tech);
 			if (!r.Ok) return r;
 			std::rotate(m_Queue.begin(), m_Queue.end() - 1, m_Queue.end());
-			ctx.Do.UpdateGoals();
+			ctx.ColonyDo->UpdateGoals();
 			return { true, "research queue: " + tech + " added first" };
 		}
 		std::rotate(m_Queue.begin(), it, it + 1);
-		ctx.Do.UpdateGoals();
+		ctx.ColonyDo->UpdateGoals();
 		return { true, "research queue: " + tech + " first" };
 	}
 	ResearchQueue::Reply ResearchQueue::Top(Tribe& tribe, const std::string& tech) { TribeContext ctx = tribe.Context(); return Top(ctx, tech); }
@@ -137,7 +137,7 @@ namespace GB
 		const int from = static_cast<int>(it - m_Queue.begin());
 		if (from < to) std::rotate(m_Queue.begin() + from, m_Queue.begin() + from + 1, m_Queue.begin() + to + 1);
 		else if (from > to) std::rotate(m_Queue.begin() + to, m_Queue.begin() + from, m_Queue.begin() + from + 1);
-		ctx.Do.UpdateGoals();
+		ctx.ColonyDo->UpdateGoals();
 		return { true, "research queue: " + tech + " moved to " + std::to_string(to + 1) };
 	}
 	ResearchQueue::Reply ResearchQueue::Move(Tribe& tribe, const std::string& tech, int place) { TribeContext ctx = tribe.Context(); return Move(ctx, tech, place); }
@@ -174,7 +174,7 @@ namespace GB
 	{
 		if (m_Player == on) return;
 		m_Player = on;
-		ctx.Do.UpdateGoals();   // (the goals it may pursue change: ClanKnowledge::SetGoals drops what it may not learn)
+		ctx.ColonyDo->UpdateGoals();   // (the goals it may pursue change: ClanKnowledge::SetGoals drops what it may not learn)
 	}
 	void ResearchQueue::SetPlayer(Tribe& tribe, bool on) { TribeContext ctx = tribe.Context(); SetPlayer(ctx, on); }
 
@@ -228,7 +228,7 @@ namespace GB
 			if (!tree->Find(*it)) { it = m_Queue.erase(it); continue; }
 			if (k.Clan().count(*it))
 			{
-				ctx.Do.NoteClan("has learnt " + Name(ctx, *it) + ", from the research queue");
+				ctx.ColonyDo->NoteClan("has learnt " + Name(ctx, *it) + ", from the research queue");
 				it = m_Queue.erase(it);
 				continue;
 			}
