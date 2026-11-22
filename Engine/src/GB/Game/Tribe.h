@@ -648,6 +648,7 @@ namespace GB
 		bool FinishEconomy(TribeMember& m, const std::string& job);
 		void HandOut(TribeMember& m, const std::string& at = std::string());   // T255: from what lies where it stands ("" the fire, a store building)
 		std::vector<ProductionWant> Wants() const;
+		ProductionInput ProductionInputs() const;   // T10 K10: what ProductionWants / PlanProductionNow read (GB/Game/Production.h), for one call
 		bool ClanKnows(const Recipe& r) const;
 		bool CanFarm(const TribeMember& m) const;
 		std::string DepositPlace(const TribeMember& m, glm::vec2& where) const;

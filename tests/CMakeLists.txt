@@ -321,6 +321,8 @@ gb_test(world_alerts world_alerts_test.cpp POOL GBSimTests LINK GB::Sim LABELS "
 gb_test(tribe_roundtrip tribe_roundtrip_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_data} JSON)
 # T10 K4: the contract of the tribe's components (TribeContext.h) works without a Tribe: NeedPacks on a fake ITribeServices
 gb_test(need_packs need_packs_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
+# T10 K10: what a clan wants made (ProductionWants, GB/Game/Production.h) from a hand-made input, without a Tribe
+gb_test(production_wants production_wants_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # T10 K5: the tribe calls the slots of an extension (TribeExtension.h): a counting extension on a clan of six for a minute, and its save key
 gb_test(tribe_extension tribe_extension_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" JSON)
 # V5: eras as packs (needs and eras that a later pack adds, what a building provides)
