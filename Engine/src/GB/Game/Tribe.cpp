@@ -751,6 +751,24 @@ namespace GB
 
 	void Tribe::Say(const TribeMember& m, const std::string& text) { m_Journal.Say(*this, m_Telemetry, m_Time, Config.Simulation.LogLines, m, text); }
 
+	// ------------------------------------------------------------------ T10 K4: the context of the components and the tribe's services (TribeContext.h)
+	TribeContext Tribe::Context()
+	{
+		return { Config, { m_Gameplay, m_Items, m_Buildings }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal, m_Do };
+	}
+	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
+
+	glm::vec2 Tribe::Services::Where(const TribeMember& m) const { return m_Tribe.Where(m); }
+	size_t Tribe::Services::IndexOf(const TribeMember& m) const { return m_Tribe.IndexOf(m); }
+	glm::vec2 Tribe::Services::CampSpot(const TribeMember& m) const { return m_Tribe.CampSpot(m); }
+	bool Tribe::Services::Order(TribeMember& m, const std::string& orders) { return m_Tribe.Order(m, orders); }
+	bool Tribe::Services::HasFailed(const TribeMember& m) const { return m_Tribe.HasFailed(m); }
+	TribePlacedList Tribe::Services::Placements() const { return m_Tribe.Placements(); }
+	void Tribe::Services::Say(const TribeMember& m, const std::string& text) { m_Tribe.Say(m, text); }
+	int Tribe::Services::InFlight(const std::string& site, const std::string& item) const { return m_Tribe.InFlight(site, item); }
+	void Tribe::Services::UpdateGoals() { m_Tribe.UpdateGoals(); }
+	glm::vec2 Tribe::Services::SleepSpot(const TribeMember& m) const { return m_Tribe.SleepSpot(m); }
+
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
 		m_Sounds.Emit("scream", who, "", pos, radius, m_Time);
