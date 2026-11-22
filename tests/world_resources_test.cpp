@@ -68,7 +68,7 @@ int GBTest_world_resources(int, char**)
 		const ResourceSpot& s = spots[a];
 		const ResourceSpawnDef& sp = defs.at(s.Node).Spawn;
 		const float x = s.Position.x, z = s.Position.z;
-		if (!Contains(sp.Biomes, ground.Biome(x, z))) ++badBiome;
+		if (!Contains(sp.Biomes, ground.Biome(x, z)) && !Contains(sp.Zones.Ground, ground.Biome(x, z))) ++badBiome;   // T397: inside its zones, also the rule's ground
 		if (ground.SlopeDegrees(x, z) > sp.MaxSlope) ++steep;
 		if (ground.WaterDistance(x, z) < 1.0f) ++wet;
 		if (sp.WaterWithin > 0.0f && ground.WaterDistance(x, z) > sp.WaterWithin) ++farFromWater;
