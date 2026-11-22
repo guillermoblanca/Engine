@@ -4,6 +4,7 @@
 // teaches whom, and Finish/Eat/Tell report what happened between members (Worked, SharedFood, Quarrel, ClanEvent). Deterministic like the rest.
 #include "GB/Game/Tribe.h"
 #include "GB/Game/FoodStock.h"
+#include "GB/Game/TribeExtension.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -67,6 +68,7 @@ namespace GB
 		for (TribeMember& m : m_Members)
 			if (!m.Dead && m.Body)
 				if (const Person* p = m_Society.Find(m.Name); p && p->Age < rules.Life.ChildUntil + 1.0f) m.Body->SetGrowth(m_Society.Growth(rules, m.Name));
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->OnSocietyDay(ctx); }   // T10 K5 (GB/Game/TribeExtension.h)
 	}
 
 	void Tribe::SocietyEvents(const std::vector<SocietyEvent>& events)

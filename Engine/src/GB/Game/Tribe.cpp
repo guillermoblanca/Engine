@@ -8,6 +8,7 @@
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Transplant.h"
+#include "GB/Game/TribeExtension.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/Game/WildSeeds.h"
 #include "GB/Gameplay/ShippedContent.h"
@@ -389,6 +390,8 @@ namespace GB
 	}
 
 	Tribe::~Tribe() = default;   // T10 K4b-2: here, where ColonyState is complete
+
+	void Tribe::AddExtension(std::unique_ptr<ITribeExtension> extension) { if (extension) m_Extensions.push_back(std::move(extension)); }   // T10 K5
 
 	// T10 K4b-2: the colony's accessors (GB/Game/ColonyState.h), out of line because Tribe.h only declares their types
 	void Tribe::SetPlayerClan(bool on) { m_Colony->PlayerClan = on; }
@@ -1295,6 +1298,7 @@ namespace GB
 		lap(m_Cost.ConflictMs);
 		StepAbstract(dt);
 		StepTrails(dt);   // T5c: the walks wear the trails, they fade, the clan marks a stretch to pave (Trails.cpp)
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Step(ctx, dt); }   // T10 K5 (GB/Game/TribeExtension.h)
 		lap(m_Cost.AbstractMs);
 		if (m_Knowledge.Tick(dt)) { TribeContext ctx = Context(); TechTiers::Raise(ctx); Tell(m_Knowledge.Lesson(KnowledgeView(true))); }   // a lesson at the camp, and what the clan forgets (H11); T323: the steps its goals open
 		m_LodTimer += dt;
@@ -1502,7 +1506,27 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ deciding
+	// T10 K5 (TRIBE_REFACTOR.md §0, §2.5): the pipeline of a decision, in a fixed order. The list of options fills in this order and the ties go
+	// to the first; the agenda scales only what phase A offered; the filter of what failed, the god's bias and the graphs come after the factors,
+	// and the colony's phase C after them. The extensions' slots (GB/Game/TribeExtension.h) are inside the phases, after what each already does.
 	void Tribe::Decide(TribeMember& m)
+	{
+		DecideFrame f;
+		std::vector<UtilityOption> opts;
+		DecideCore(m, f, opts);           // 1. phase A
+		DecideAgenda(m, opts);            // 2. the agenda
+		DecideJobs(m, opts);              // 3. phase B (+ the extensions' Options)
+		DecideFactors(m, f, opts);        // 4. the factors (+ the extensions' Factors)
+		DecideFilterFailed(m, f, opts);   // 5. what failed a moment ago
+		DecideBias(m, opts);              // 6. the god's bias
+		DecideGraphs(m, opts);            // 7. the priority graphs
+		DecideColony(m, opts);            // 8. phase C of the colony (+ the extensions' Filter)
+		DecideChoose(m, f, opts);         // 9. the choice
+	}
+
+	// 1. Phase A: the core's own options (eat, drink, sleep, warm, regroup, socialize, the tool, gather, deposit, the fire, stoke, explore,
+	// experiment), then the settlement's, the trails', the data needs', the wild seeds' and "rest".
+	void Tribe::DecideCore(TribeMember& m, DecideFrame& f, std::vector<UtilityOption>& opts)
 	{
 		AgentMind& mind = m.Mind;
 		Inventory& bag = m.Body->Bag();
@@ -1515,7 +1539,6 @@ namespace GB
 		const bool night = IsNight(Config.Needs, Hour());
 		auto weight = [&](const std::string& kind) { return RoleWeight(m, kind); };
 		char buffer[160];
-		std::vector<UtilityOption> opts;
 		const std::map<std::string, Nearest> known = ScanMemory(m);
 		ClaimJob(m, known);   // H7: the job of the board worth most to it now (it adds the "job" factor below)
 		auto nearest = [&](const std::string& kind, float* distance) -> std::string
@@ -1914,7 +1937,17 @@ namespace GB
 			o.Note = "nothing to do";
 			opts.push_back(o);
 		}
+		f.Now = now;   // T10 K5: what the later phases read (all const above: the values as they were worked out)
+		f.Pos = pos;
+		f.Hunger = hunger;
+		f.Thirst = thirst;
+		f.Berries = berries;
+		f.FoodHeld = foodHeld;
+	}
 
+	// 2. The agenda: it scales only what phase A offered (phase B and the rest stay out of it).
+	void Tribe::DecideAgenda(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
 		// the agenda of the day (and of the season, and of its role) scales what it would do
 		const float hourNow = Hour();
 		for (UtilityOption& o : opts)
@@ -1924,6 +1957,11 @@ namespace GB
 			o.Score *= f;
 			Factor(o, "agenda", f);
 		}
+	}
+
+	// 3. Phase B: the jobs it holds and the systems around it, out of the agenda; SocialOptions also puts the mood on every option before it.
+	void Tribe::DecideJobs(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
 		EconomyOptions(m, opts);   // H18: the "make", "farm" or "haul" job it holds
 		ConflictOptions(m, opts);   // H14: hunting (the job it holds), resting its wounds, caring for a wounded clanmate
 		ExploreOptions(m, opts);   // H12: going on with an expedition, walking to the new camp
@@ -1931,10 +1969,22 @@ namespace GB
 		SocialOptions(m, opts);   // social life: the mood on every option, talking, the rite of the clan, traps (TribeSocial.cpp)
 		TribeContext ctx = Context();
 		m_Colony->Designations.Options(ctx, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
+		for (const auto& e : m_Extensions) e->Options(ctx, m, opts);   // T10 K5: the extensions' options (GB/Game/TribeExtension.h)
+	}
+
+	// 4. The passes of factors on every option there is.
+	void Tribe::DecideFactors(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts)
+	{
 		JobBonus(m, opts);   // H7: what does the job it claimed is worth more (a factor on the options, not a new chooser)
 		SocietyFactors(m, opts);   // H9 + H10: its genes, personality, stage of life and the clan's culture (and the companion it likes best)
-		MaslowOptions(m, hunger, thirst, berries, foodHeld > 0, opts);   // the pyramid: staying alive before anything above it (TribeWork.cpp)
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Factors(ctx, m, opts); }   // T10 K5
+		MaslowOptions(m, f.Hunger, f.Thirst, f.Berries, f.FoodHeld > 0, opts);   // the pyramid: staying alive before anything above it (TribeWork.cpp)
+	}
 
+	// 5. The filter of what failed a moment ago.
+	void Tribe::DecideFilterFailed(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts)
+	{
+		const double now = f.Now;
 		// what failed a moment ago is not offered again at once (a campfire it cannot reach, a bed it cannot get to: telemetry showed one member failing the same
 		// stoke 3400 times, and envoys dying of thirst on an errand that never opened); the pause doubles with each failure in a row, and "rest" is always left
 		opts.erase(std::remove_if(opts.begin(), opts.end(), [&](const UtilityOption& o)
@@ -1943,14 +1993,36 @@ namespace GB
 			const auto it = m.Unreachable.find("job:" + o.Kind);
 			return it != m.Unreachable.end() && it->second.first > now;
 		}), opts.end());
-		if (Bias.Focus.Active()) ApplyFocusBias(*this, m, opts);   // T238: the god's focus of the clan pushes one group of options (TribeBias.cpp)
+	}
 
+	// 6. The god's bias, after the filter.
+	void Tribe::DecideBias(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
+		if (Bias.Focus.Active()) ApplyFocusBias(*this, m, opts);   // T238: the god's focus of the clan pushes one group of options (TribeBias.cpp)
+	}
+
+	// 7. The priority graphs, after the bias.
+	void Tribe::DecideGraphs(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
 		// PRIORITY-GRAPH HOOK (2/2): the graph of its role or of itself rescores the options (only when a library is set; GB/Game/TribePriorities.cpp)
 		if (Priorities) ApplyPriorityGraphs(*this, m, *Priorities, opts);
+	}
+
+	// 8. Phase C, the colony's: the player's tables and goals and what the clan knows, last before the choice.
+	void Tribe::DecideColony(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
 		m_Colony->WorkTable.Options(Context(), m, opts);   // T306: the person's table of work priorities, in the colony (WorkPriorities.h)
 		m_Colony->Goals.Options(*this, m, opts);   // T307: no make past a stock goal met (StockGoals.h)
 		TechVerbs::Options(*this, opts);   // T322: nothing of a verb the clan does not know (TechVerbs.h)
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Filter(ctx, m, opts); }   // T10 K5
+	}
 
+	// 9. The choice: the best option whose orders can be given, what it shows of its mind, the telemetry and the leg of its route.
+	void Tribe::DecideChoose(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts)
+	{
+		AgentMind& mind = m.Mind;
+		const double now = f.Now;
+		const glm::vec2 pos = f.Pos;
 		// choose, and fall back on the next best when the orders cannot be given
 		Commitment current = mind.Current;
 		int pick = ChooseOption(opts, current, now, Config.Chooser);
@@ -1982,6 +2054,7 @@ namespace GB
 		return true;
 	}
 
+	// The chain (T10 K5): expedition/migrate, make/farm/haul, pave, a data need's verb, outside, hunt/recover/care, talk/rite/snare/gear, the core's, deliver/build, the extensions', rest.
 	bool Tribe::Execute(TribeMember& m, const UtilityOption& o)
 	{
 		char go[96];
@@ -2141,6 +2214,16 @@ namespace GB
 			return true;
 		}
 		if (const int settled = ExecuteSettlement(m, o); settled >= 0) return settled > 0;
+		if (!m_Extensions.empty())   // T10 K5: an option of an extension (GB/Game/TribeExtension.h), last of the chain before the default
+		{
+			TribeContext ctx = Context();
+			for (const auto& e : m_Extensions)
+			{
+				bool handled = false;
+				const bool given = e->Execute(ctx, m, o, handled);
+				if (handled) return given;
+			}
+		}
 		// rest
 		{
 			const std::string reason = [&]()
@@ -2238,6 +2321,7 @@ namespace GB
 		}
 	}
 
+	// The chain (T10 K5): the common prologue; the core's; economy, conflict, social, data needs; craft, fire, eat, drink, expedition/migrate, outside; trails, settlement; sleep/warm/regroup/socialize/explore; the extensions'.
 	void Tribe::Finish(TribeMember& m)
 	{
 		Inventory& bag = m.Body->Bag();
@@ -2470,6 +2554,7 @@ namespace GB
 				}
 			}
 		}
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Finish(ctx, m, job); }   // T10 K5: last of the chain, with Detail still set
 		if (job != "rest") m.Detail.clear();
 	}
 
@@ -2597,6 +2682,13 @@ namespace GB
 		if (!m_Colony->Choices.Empty()) j["recipeChoices"] = Json::parse(m_Colony->Choices.ToJson());   // TL4, prototype (only with a choice)
 		if (!m_Colony->Shops.Empty()) j["workshops"] = Json::parse(m_Colony->Shops.ToJson());   // TL2 (only with a workshop at work)
 		if (!m_Players.Players.empty() || !m_Players.Proposals.empty() || !m_Players.Aim.empty()) j["player"] = Json::parse(m_Players.ToJson());   // H15: standing and proposals
+		for (const auto& e : m_Extensions)   // T10 K5: each extension's own key, only when it has one and something to keep (GB/Game/TribeExtension.h)
+			if (const char* key = e->SaveKey())
+			{
+				Json s;
+				e->Save(s);
+				if (!s.is_null()) j[key] = std::move(s);
+			}
 		return j.dump();
 	}
 
@@ -2761,6 +2853,8 @@ namespace GB
 					if (m.Mind.Orders.empty() || !Run(m, m.Mind.Orders, error)) { m_Claims.Release(m.Detail); m.Job.clear(); m.Mind.Orders.clear(); }
 				}
 			}
+		for (const auto& e : m_Extensions)   // T10 K5: once the tribe is loaded; a save without the key gives a null value (the extension starts fresh)
+			if (const char* key = e->SaveKey()) e->Load(j.contains(key) ? j[key] : Json());
 		return true;
 	}
 }

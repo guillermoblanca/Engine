@@ -65,6 +65,7 @@ namespace GB
 	class StockGoals;
 	class WorkPriorities;
 	class Workshops;
+	class ITribeExtension;   // T10 K5: a feature hooked into the tribe (GB/Game/TribeExtension.h)
 	// The first tribe (H2 + H3 put together, now driven by the brain of H5 + H6): a handful of workers with a role each who, with no one steering them,
 	// gather, carry to a shared store, make their tools there and light a campfire. It is the simplest "society": the same abilities, items and resource
 	// nodes the player uses, so what a worker does is what the player could do. Deterministic: ties go to the first option and nothing is random.
@@ -103,6 +104,9 @@ namespace GB
 		TribeContext Context() const;
 		void Bind(EntityWorld& entities, GameplayWorld& gameplay, const ItemLibrary& items, const RecipeBook& recipes, const std::map<std::string, ResourceNodeDef>& nodes);
 		void AddMember(const std::string& name, const std::string& role, ITribeBody* body);
+		// T10 K5: a feature hooked into the tribe (GB/Game/TribeExtension.h): the tribe owns it and calls its slots after its own work, in the
+		// order they were added. Clear keeps them (like the configuration).
+		void AddExtension(std::unique_ptr<ITribeExtension> extension);
 		void Clear();
 		void Update(float dt);
 		// The clock of the world in seconds (seasons and the hour of the day follow it); without it the tribe uses its own time.
@@ -554,6 +558,25 @@ namespace GB
 		void StepNeeds(TribeMember& m, float dt);
 		void Die(TribeMember& m, const std::string& cause = std::string());   // cause: what killed it (default: the need that ran out)
 		void Decide(TribeMember& m);
+		// T10 K5: the phases of Decide, in its order (Tribe.cpp). DecideFrame carries what phase A works out and the later phases read, each
+		// value computed where it was in the one-piece Decide (they are the const locals of phase A, copied at its end).
+		struct DecideFrame
+		{
+			double Now = 0.0;             // m_Time when it began to decide
+			glm::vec2 Pos{ 0.0f };        // where it stood then (before Steer)
+			float Hunger = 100.0f, Thirst = 100.0f;
+			int Berries = 0;              // food in its bag
+			int FoodHeld = 0;             // food in its bag, the store and its household's pantry
+		};
+		void DecideCore(TribeMember& m, DecideFrame& f, std::vector<UtilityOption>& opts);         // 1. phase A: the core's options, settlement, trails, data needs, wild seeds, rest
+		void DecideAgenda(TribeMember& m, std::vector<UtilityOption>& opts);                       // 2. the agenda of the day on what phase A offers
+		void DecideJobs(TribeMember& m, std::vector<UtilityOption>& opts);                         // 3. phase B: economy, conflict, exploration, outside, social, designations; extensions' Options
+		void DecideFactors(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts);   // 4. job, society (extensions' Factors), Maslow
+		void DecideFilterFailed(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts);   // 5. what failed a moment ago
+		void DecideBias(TribeMember& m, std::vector<UtilityOption>& opts);                         // 6. the god's focus
+		void DecideGraphs(TribeMember& m, std::vector<UtilityOption>& opts);                       // 7. the priority graphs
+		void DecideColony(TribeMember& m, std::vector<UtilityOption>& opts);                       // 8. phase C, the colony's (extensions' Filter)
+		void DecideChoose(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts);    // 9. the choice and its orders
 		bool Execute(TribeMember& m, const UtilityOption& option);
 		void Finish(TribeMember& m);
 		void Eat(TribeMember& m);
@@ -744,6 +767,7 @@ namespace GB
 		// the stock goals, the farm zones, the research queue, the houses' modules, the recipe choices, the workshops, the meals, the routes and
 		// whether this is the player's clan). Made in the constructor, where m_Stores was; never null.
 		std::unique_ptr<ColonyState> m_Colony;
+		std::vector<std::unique_ptr<ITribeExtension>> m_Extensions;   // T10 K5: the features hooked in (AddExtension); empty: the tribe as before
 		ShoreWater m_Shore;      // T396: where the water is near each cell (a memo of the terrain: not saved; cleared with a new world, SetRegions)
 		ClanJournal m_Journal;       // T10 K3: the log, the chronicle and the history (not owned) of the clan (GB/Game/ClanJournal.h)
 		// T10 K4: the services the components ask of the tribe (GB/Game/TribeContext.h), each a one-line call on the method of the same name
