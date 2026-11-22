@@ -273,7 +273,7 @@ namespace GB
 				const float hostility = m_Hostility ? std::max(m_Hostility->Hostility(f.Side, m_ClanName), m_Hostility->Hostility(m_ClanName, f.Side)) : 0.0f;
 				if (!engagedOurs && (hostility < t.Hostile || (!f.Animal && m_Hostility && !m_Hostility->AtWar(m_ClanName, f.Side)))) continue;   // (a stranger: only at war)
 				const bool heard = mc.Threat == name && m_Time - mc.SeenAt < 3.0;   // a clanmate's cry about it
-				const bool seen = d <= t.Sight && (d <= Config.Vision.NearRange || CanSeeIn(Config.Vision, pos, m.Mind.Facing, f.Pos, m_OccGrid, name));
+				const bool seen = d <= t.Sight && (d <= Config.Vision.NearRange || CanSeeIn(Config.Vision, pos, m.Mind.Facing, f.Pos, m_Perception.OccGrid(), name));
 				if (!seen && !heard) continue;
 				notice(name, f.Pos);
 				bool must = false;

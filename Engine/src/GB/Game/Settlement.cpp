@@ -678,7 +678,7 @@ namespace GB
 		where.SiteRadius = Config.SiteRadius;
 		where.Def = &def;
 		for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
-		for (const Sight& sight : m_Sights) where.Obstacles.push_back(sight.Pos);
+		for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
 		where.Taken = TakenGround(*this);   // T260
 		for (const TribeMember& m : m_Members) if (!m.Dead && m.Body) { const ITribeBody* body = m.Body; where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); }; where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); }; break; }
 		return where;
@@ -809,8 +809,8 @@ namespace GB
 		where.Fire = FirePos();
 		where.SiteRadius = Config.SiteRadius;
 		for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
-		if (m_Sights.empty()) RefreshSights();
-		for (const Sight& sight : m_Sights) where.Obstacles.push_back(sight.Pos);
+		if (m_Perception.Sights().empty()) m_Perception.Refresh(Context(), m_PosCache, m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
+		for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
 		where.Taken = TakenGround(*this);   // T260
 		if (body) where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); };
 		if (body) where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); };   // T245
@@ -942,8 +942,8 @@ namespace GB
 					where.SiteRadius = Config.SiteRadius;
 					where.Def = pick;
 					for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
-					if (m_Sights.empty()) RefreshSights();
-					for (const Sight& sight : m_Sights) where.Obstacles.push_back(sight.Pos);
+					if (m_Perception.Sights().empty()) m_Perception.Refresh(Context(), m_PosCache, m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
+					for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
 					where.Taken = TakenGround(*this);   // T260
 					for (const TribeMember& m : m_Members) if (!m.Dead && m.Body) { const ITribeBody* body = m.Body; where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); }; where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); }; break; }
 					const Household home = *homeless;
@@ -986,8 +986,8 @@ namespace GB
 		where.SiteRadius = Config.SiteRadius;
 		where.Def = better;
 		for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
-		if (m_Sights.empty()) RefreshSights();
-		for (const Sight& sight : m_Sights) where.Obstacles.push_back(sight.Pos);
+		if (m_Perception.Sights().empty()) m_Perception.Refresh(Context(), m_PosCache, m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
+		for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
 		where.Taken = TakenGround(*this);   // T260
 		for (const TribeMember& m : m_Members) if (!m.Dead && m.Body) { const ITribeBody* body = m.Body; where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); }; where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); }; break; }
 		const glm::vec2 old = house->Pos;

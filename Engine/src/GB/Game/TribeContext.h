@@ -103,6 +103,10 @@ namespace GB
 		virtual std::map<std::string, int> SiteDemand() const = 0;          // what the building sites still lack, item -> units
 		virtual float StockWanted(const std::string& item) const = 0;       // the stock target of `item`
 		virtual void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) = 0;   // the member trains a skill
+		// K7: what ClanPerception needs
+		virtual void Tell(const std::vector<KnowledgeEvent>& events) = 0;   // what the knowledge says: the log, the relations, the clan's events (Tribe::Tell)
+		virtual void ShareAtlas(TribeMember& m) = 0;                        // the ground it saw joins the clan's map (H12)
+		virtual int StoreCap(const std::string& item) const = 0;            // how much of `item` the store keeps
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
