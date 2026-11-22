@@ -1,6 +1,8 @@
 #include "GB/Game/Tribe.h"
+#include "GB/Game/BushKeeper.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/FoodCeiling.h"
+#include "GB/Game/FoodStock.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
@@ -531,7 +533,7 @@ namespace GB
 		m_NoPlace.clear();
 		m_Households.clear();
 		m_Homes.clear();
-		m_Apprentices.clear();
+		m_WorkPart.ForgetApprentices();   // (N3, T10 K11: ClanWork)
 		m_Upgrades.clear();
 		m_Econ.Pantries.clear();
 		m_Colony->RouteLog.Clear();   // T372
@@ -545,8 +547,7 @@ namespace GB
 		m_CostTotalMs = m_CostPeakMs = 0.0;
 		m_CostTicks = 0;
 		m_LodTimer = 0.0f;
-		m_Board.Clear();
-		m_BoardTimer = m_ReviewTimer = 0.0f;
+		m_WorkPart.ClearBoard();   // (the board and its two clocks, T10 K11: ClanWork)
 		m_Knowledge.Clear();
 		m_ExplorePart.State() = ExplorationState();   // (the regions stay: they are the world's)
 		m_Society.Clear();   // (the spawner stays: it is the host's)
@@ -700,7 +701,7 @@ namespace GB
 	TribeContext Tribe::Context()
 	{
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
-			m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog }, m_Do };
+			m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog, m_Colony->Designations }, m_Do };
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -774,6 +775,26 @@ namespace GB
 	const std::string& Tribe::Services::ClanName() const { return m_Tribe.ClanName(); }
 	float Tribe::Services::Defense() const { return m_Tribe.Defense(); }
 	void Tribe::Services::ClanEvent(const std::string& event) { m_Tribe.ClanEvent(event); }
+	// K11 (ClanWork)
+	void Tribe::Services::PlanEconomy() { m_Tribe.PlanEconomy(); }
+	void Tribe::Services::PostSettlementJobs() { m_Tribe.PostSettlementJobs(); }
+	void Tribe::Services::PostEconomyJobs() { m_Tribe.PostEconomyJobs(); }
+	void Tribe::Services::PostExpedition() { m_Tribe.PostExpedition(); }
+	void Tribe::Services::PostConflictJobs() { m_Tribe.PostConflictJobs(); }
+	void Tribe::Services::PostStockGoals() { m_Tribe.m_Colony->Goals.Post(m_Tribe); }
+	void Tribe::Services::PostBushes() { BushKeeper::Post(m_Tribe); }
+	void Tribe::Services::WithdrawUnknown(JobBoard& board) { TechVerbs::Withdraw(m_Tribe, board); }
+	float Tribe::Services::StockFor(const std::string& item, size_t members) const { return m_Tribe.StockFor(item, members); }
+	bool Tribe::Services::FoodCeilingReached() const { return FoodCeiling::Reached(m_Tribe); }
+	float Tribe::Services::FoodUnitsFor(const std::string& item, float days, float mouths) const { return FoodStock::UnitsFor(m_Tribe, item, days, mouths); }
+	float Tribe::Services::StoreKeep() const { return m_Tribe.StoreKeep(); }
+	int Tribe::Services::Stored(const std::string& item) const { return m_Tribe.Stored(item); }
+	bool Tribe::Services::ToolsReady() const { return m_Tribe.ToolsReady(); }
+	float Tribe::Services::FireFuel() const { return m_Tribe.FireFuel(); }
+	bool Tribe::Services::FireBurning() const { return m_Tribe.FireBurning(); }
+	float Tribe::Services::FoodDays() const { return m_Tribe.FoodDays(); }
+	std::string Tribe::Services::CraftStation(const std::string& recipe) const { return m_Tribe.CraftStation(recipe); }
+	float Tribe::Services::RoleWeight(const std::string& role, const std::string& kind) const { return m_Tribe.RoleWeight(role, kind); }
 
 	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
 	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
@@ -1038,10 +1059,7 @@ namespace GB
 		StepSociety(dt);   // H9 + H10: the days of the society (ages, deaths, pairs, births, culture) and the bonds made at the camp
 		StepPlayers(dt);   // H15: the days of the players' standing and the wants of their proposals (TribePlayer.cpp)
 		// H7: the clan posts what it needs on the job board, and now and then reviews who does which trade
-		m_BoardTimer += dt;
-		if (m_BoardTimer >= Config.Work.Jobs.Every) { m_BoardTimer = 0.0f; PostJobs(); }
-		m_ReviewTimer += dt;
-		if (m_ReviewTimer >= Config.Work.Roles.Review) { m_ReviewTimer = 0.0f; ReviewRoles(); }
+		{ TribeContext ctx = Context(); m_WorkPart.Step(ctx, dt, m_Plan, Bias); }   // (Jobs.Every: PostJobs; Roles.Review: ReviewRoles; T10 K11: ClanWork::Step)
 		lap(m_Cost.SocietyMs);
 		StepExploration(dt);   // H12: what the members have in view, the expedition and the home (TribeExplore.cpp)
 		lap(m_Cost.ExploreMs);
@@ -2376,8 +2394,8 @@ namespace GB
 		for (size_t i = m_Journal.Lines().size() > 200 ? m_Journal.Lines().size() - 200 : 0; i < m_Journal.Lines().size(); ++i) log.push_back(m_Journal.Lines()[i]);
 		j["log"] = log;
 		j["board"] = Json::parse(m_Board.ToJson());   // H7 (an older save has none: the board starts empty and the skills at 0)
-		j["boardTimer"] = m_BoardTimer;
-		j["reviewTimer"] = m_ReviewTimer;
+		j["boardTimer"] = m_WorkPart.BoardTimer();
+		j["reviewTimer"] = m_WorkPart.ReviewTimer();
 		j["explore"] = Json::parse(m_ExplorePart.State().ToJson());   // H12 (an older save has none: the clan knows no region and has sent nobody)
 		j["society"] = Json::parse(m_Society.ToJson());   // H9 + H10 (an older save has none: the members are founders with their ages and genes from their names)
 		j["campTimer"] = m_CampTimer;
@@ -2514,8 +2532,7 @@ namespace GB
 		m_Colony->Zones = std::move(zones);
 		m_Colony->Research = std::move(research);   // T324
 		m_Colony->Modules = std::move(modules); m_Colony->Choices = std::move(choices); shops.Config = m_Colony->Shops.Config; m_Colony->Shops = std::move(shops);   // TALLERES 10, TL4 (prototype), TL2
-		m_BoardTimer = j.value("boardTimer", 0.0f);
-		m_ReviewTimer = j.value("reviewTimer", 0.0f);
+		m_WorkPart.SetTimers(j.value("boardTimer", 0.0f), j.value("reviewTimer", 0.0f));
 		m_Society = std::move(society);
 		m_CampTimer = j.value("campTimer", 0.0f);
 		m_FoodBy = j.value("foodBy", std::string());
