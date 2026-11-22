@@ -701,8 +701,9 @@ namespace GB
 	TribeContext Tribe::Context()
 	{
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
-			m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog, m_Colony->Designations }, m_Do,
-			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo last)
+			m_Logistics, m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog,
+			m_Colony->Designations, m_Colony->Choices }, m_Do,
+			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo last)
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -738,7 +739,7 @@ namespace GB
 	std::string Tribe::Services::ShopWorkplaceOf(const std::string& member) const { return m_Tribe.Shops().WorkplaceOf(m_Tribe, member); }
 	bool Tribe::Services::ModuleUseSpot(const std::string& site, glm::vec2& at) const { return m_Tribe.m_Colony->Modules.UseSpot(m_Tribe, site, at); }
 	bool Tribe::Services::ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const { return m_Tribe.Modules().WorkOpenFor(m_Tribe, house, kind, asking); }
-	bool Tribe::Services::HomeDines(const std::string& home) const { return HomeMeals::Dines(m_Tribe, home); }
+	bool Tribe::Services::HomeDines(const std::string& home) const { return HomeMeals::Dines(m_Tribe.Context(), home); }
 	bool Tribe::Services::TechKnows(const std::string& verb) const { return TechVerbs::Knows(m_Tribe, verb); }
 	std::string Tribe::Services::TechWhyNot(const std::string& kind, const std::string& what) const { return TechVerbs::WhyNot(m_Tribe, kind, what); }
 	std::string Tribe::Services::TransplantHeld(const std::string& node, const glm::vec2& at) const { return Transplant::Held(m_Tribe, node, at); }
@@ -798,16 +799,29 @@ namespace GB
 	float Tribe::Services::RoleWeight(const std::string& role, const std::string& kind) const { return m_Tribe.RoleWeight(role, kind); }
 	// K12a (ClanLogistics)
 	int Tribe::Services::CarryLimit(const TribeMember& m) const { return m_Tribe.CarryLimit(m); }
-	bool Tribe::Services::StoresActive() const { return ClanStores::Active(m_Tribe); }
-	int Tribe::Services::StoresReserveShort(const std::string& item) const { return m_Tribe.m_Colony->Stores.ReserveShort(m_Tribe, item); }
-	std::string Tribe::Services::StoresDestination(const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const { return m_Tribe.m_Colony->Stores.Destination(m_Tribe, item, from, place); }
-	bool Tribe::Services::StoresFind(const std::string& building, StoreLayout::Place& out) const { return ClanStores::Find(m_Tribe, building, out); }
-	Inventory Tribe::Services::StoresAt(const std::string& building) const { return m_Tribe.m_Colony->Stores.At(m_Tribe, building); }
-	void Tribe::Services::StoresReconcile() { m_Tribe.m_Colony->Stores.Reconcile(m_Tribe); }
-	float Tribe::Services::StoresKeep() const { return m_Tribe.m_Colony->Stores.Keep(m_Tribe); }
-	std::string Tribe::Services::HomePropertyOf(const std::string& member) const { return HomeMeals::PropertyOf(m_Tribe, member); }
-	void Tribe::Services::HomeStored(const TribeMember& m, const std::string& item, int count) { HomeMeals::Stored(m_Tribe, m, item, count); }
 	float Tribe::Services::TechModifier(const std::string& key) const { return TechModifiers::Of(m_Tribe, key); }
+	// K12b (ClanStores, HomeMeals, UseLearning, WildSeeds)
+	bool Tribe::Services::StationAvailable(const std::string& station) const { return m_Tribe.StationAvailable(station); }
+	bool Tribe::Services::ClanKnowsBuilding(const BuildingDef& def) const { return m_Tribe.ClanKnowsBuilding(def); }
+	SitePlacement Tribe::Services::SitePlacementFor(const BuildingDef& def) const { return m_Tribe.SitePlacementFor(def); }
+	float Tribe::Services::VillageReach() const { return m_Tribe.VillageReach(); }
+	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name) { return m_Tribe.StartSite(building, at, name); }
+	void Tribe::Services::ForgetPlacements() { m_Tribe.ForgetPlacements(); }
+	bool Tribe::Services::ShopFind(const std::string& building, const BuildingDef*& def, glm::vec2& pos) const
+	{
+		Workshops::Site site;
+		if (!Workshops::Find(m_Tribe, building, site)) return false;
+		def = site.Def;
+		pos = site.Pos;
+		return true;
+	}
+	const std::vector<TribeHousehold>& Tribe::Services::Households() const { return m_Tribe.Households(); }
+	bool Tribe::Services::StationAt(const std::string& station) const { return m_Tribe.StationAt(station); }
+	int Tribe::Services::Beds() const { return m_Tribe.Beds(); }
+	bool Tribe::Services::TelemetryOn() const { return static_cast<bool>(m_Tribe.m_Telemetry); }
+	bool Tribe::Services::CanFarm(const TribeMember& m) const { return m_Tribe.CanFarm(m); }
+	bool Tribe::Services::FarmKnows(const std::string& crop) const { return FarmZones::Knows(m_Tribe, crop); }
+	const std::map<std::string, std::pair<int, double>>& Tribe::Services::Searches() const { return m_Tribe.m_Perception.Searches(); }
 
 	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
 	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
@@ -1244,7 +1258,12 @@ namespace GB
 	void Tribe::SetTechs(const TechTree* techs)
 	{
 		m_Knowledge.SetTechs(techs);
-		UseLearning::Bind(*this);   // T181: the world (physical gate) and the people (intellect) behind what can be learnt
+		// T181: the world (physical gate) and the people (intellect) behind what can be learnt, forgetting what was worked out. T10 K12b: the tribe
+		// hooks its own knowledge (was UseLearning::Bind); each call asks UseLearning on the context of now
+		UseLearning::Forget();
+		m_Knowledge.SetPhysical([this](const std::string& tech) { return UseLearning::Physical(Context(), tech); });   // T181: the world is the gate
+		m_Knowledge.SetIntellect([this](const std::string& name) { return UseLearning::Intellect(Context(), name); });   // T181 (2): and the intellect, to invent
+		m_Knowledge.SetChosen([this](const std::string& tech) { return m_Colony->Research.Allows(*this, tech); });   // T373: the player's clan, only its research queue
 	}
 
 	// How much the role likes an option: by the node's id, then by its kind from the most specific up ("Resource.Stone.Flint", "Resource.Stone"),

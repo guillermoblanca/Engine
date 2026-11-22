@@ -7,7 +7,7 @@
 // under "economy" as before; the tribe reads and writes it through Tribe::m_Econ, a reference to it). It keeps no reference to the tribe.
 // What stays in the tribe for now: the production plan (it comes in as `plan`), the demands, who last brought food (it comes in as `foodBy`),
 // and the economy's job pipeline (PostEconomyJobs, EconomyJobScore, EconomyOptions, ExecuteEconomy, FinishEconomy), which moves here once
-// ClanStores, Workshops, FarmZones and HomeMeals are on the context (K12b): until then the calls on them go through ILogisticsServices.
+// Workshops and FarmZones are on the context too (K12b-2). K12b: ClanStores and HomeMeals are, and it calls them straight (ctx.Colony.Stores, HomeMeals).
 #include "GB/Game/Economy.h"
 #include "GB/Game/TribeContext.h"
 #include <string>

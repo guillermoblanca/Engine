@@ -1,6 +1,5 @@
 #pragma once
 #include "GB/Game/Logistics.h"
-#include "GB/Game/StoreLayout.h"   // (StoreLayout::Place, in ILogisticsServices: a nested type has no forward declaration)
 #include "GB/Game/TribeTypes.h"
 #include <cstddef>
 #include <glm/glm.hpp>
@@ -28,6 +27,8 @@ namespace GB
 	class EntityWorld;
 	class CombatSystem;     // (GB/Gameplay/Combat.h, with IHostility)
 	class IHostility;
+	class ClanLogistics;    // (GB/Game/ClanLogistics.h: the stores, the deposits, spoilage and the fields on the clock; K12b)
+	struct SitePlacement;   // (GB/Game/SettlementPlanner.h)
 	// The colony's slots of the tribe (TribeColonyRefs), each in its own header
 	class ClanStores;
 	class ColonyDesignations;
@@ -35,6 +36,7 @@ namespace GB
 	struct ColonyMandate;   // (ColonyOrders::Mandate, GB/Game/ColonyOrders.h)
 	class FarmZones;
 	class HouseModules;
+	class RecipeChoices;
 	class ResearchQueue;
 	class Routes;
 	class StockGoals;
@@ -71,6 +73,7 @@ namespace GB
 		virtual int StoreCap(const std::string& item) const = 0;            // how much of `item` the store keeps
 		virtual size_t IndexOf(const TribeMember& m) const = 0;             // its index in Members (K12a: up from INeedPackServices, ClanLogistics asks it too)
 		virtual int Stored(const std::string& item) const = 0;              // units in the main store and every stockpile (K12a: up from IWorkServices)
+		virtual int CarryLimit(const TribeMember& m) const = 0;             // things it carries before it goes to a store (K12b: up from ILogisticsServices, ClanStores asks it too)
 
 	protected:
 		~ITribeBase() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -85,9 +88,11 @@ namespace GB
 	};
 
 	// K4b-1 and K5b: what the colony asks (ColonyOrders and WorkPriorities, RecipeChoices, StoreLayout, BushKeeper, ColonyDesignations,
-	// ResearchQueue, TechTiers, Routes, ResearchSeats). It holds the calls on a component of the tribe not on the context yet, which still asks
-	// for the tribe (each retargets when its component comes onto the context: Workshops, HomeMeals in K12; HouseModules in K13; Transplant in
-	// K14 or K20; TechVerbs). Ctx.ColonyDo.
+	// ResearchQueue, TechTiers, Routes, ResearchSeats; K12b: ClanStores and HomeMeals, slots of the colony too). It holds the calls on a component
+	// of the tribe not on the context yet, which still asks for the tribe (each retargets when its component comes onto the context: Workshops in
+	// K12b-2; HouseModules in K13; Transplant in K14 or K20; TechVerbs). UseLearning and WildSeeds, with interfaces of their own, ask some of
+	// these too (EmitEvent; DepositPlace, TechKnows, TransplantHeld): shared, they go up to ITribeBase when their other callers' cut comes.
+	// HomeDines stays while Routes asks it (it is HomeMeals::Dines on the context). Ctx.ColonyDo.
 	class IColonyServices
 	{
 	public:
@@ -123,6 +128,15 @@ namespace GB
 		virtual bool ExecuteSocial(TribeMember& m, const UtilityOption& option) = 0;
 		virtual std::string DepositPlace(const TribeMember& m, glm::vec2& where) const = 0;
 		virtual float Mood(const std::string& member) const = 0;
+		// K12b: what ClanStores and HomeMeals ask (the store buildings' ledger and the households' pantries, colony slots on the context now)
+		virtual bool StationAvailable(const std::string& station) const = 0;   // a station of that kind is there (or none is needed)
+		virtual bool ClanKnowsBuilding(const BuildingDef& def) const = 0;      // no technology locks it, or a living member knows one that unlocks it
+		virtual SitePlacement SitePlacementFor(const BuildingDef& def) const = 0;   // what a new site of it must clear now, as the planner sees it
+		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now
+		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name) = 0;   // a building site of `building` at `at` ("" = started)
+		virtual void ForgetPlacements() = 0;                                 // the list Placements() handed out is stale (a building came down)
+		virtual bool ShopFind(const std::string& building, const BuildingDef*& def, glm::vec2& pos) const = 0;   // Workshops::Find: a finished workshop of that name (its def and its place)
+		virtual const std::vector<TribeHousehold>& Households() const = 0;   // who lives with whom and which house is whose
 
 	protected:
 		~IColonyServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -208,31 +222,45 @@ namespace GB
 		~IWorkServices() = default;   // never deleted through the interface: the tribe owns what implements it
 	};
 
-	// K12a: what ClanLogistics asks. The calls on the parts of the colony that still ask for the tribe (ClanStores, HomeMeals) and on
-	// TechModifiers; the ones on ClanStores and HomeMeals go when those come onto the context (K12b). Ctx.LogisticsDo.
+	// K12a: what ClanLogistics asks. K12b: its calls on ClanStores and HomeMeals go straight to them on the context (ctx.Colony.Stores, HomeMeals),
+	// and CarryLimit went up to ITribeBase. Ctx.LogisticsDo.
 	class ILogisticsServices
 	{
 	public:
-		virtual int CarryLimit(const TribeMember& m) const = 0;             // things it carries before it goes to a store
-		virtual bool StoresActive() const = 0;                               // ClanStores::Active
-		virtual int StoresReserveShort(const std::string& item) const = 0;   // ClanStores::ReserveShort
-		virtual std::string StoresDestination(const std::string& item, const glm::vec2& from, StoreLayout::Place* place = nullptr) const = 0;   // ClanStores::Destination
-		virtual bool StoresFind(const std::string& building, StoreLayout::Place& out) const = 0;   // ClanStores::Find
-		virtual Inventory StoresAt(const std::string& building) const = 0;  // ClanStores::At
-		virtual void StoresReconcile() = 0;                                  // ClanStores::Reconcile
-		virtual float StoresKeep() const = 0;                                // ClanStores::Keep
-		virtual std::string HomePropertyOf(const std::string& member) const = 0;   // HomeMeals::PropertyOf
-		virtual void HomeStored(const TribeMember& m, const std::string& item, int count) = 0;   // HomeMeals::Stored
 		virtual float TechModifier(const std::string& key) const = 0;       // TechModifiers::Of
 
 	protected:
 		~ILogisticsServices() = default;   // never deleted through the interface: the tribe owns what implements it
 	};
 
+	// K12b: what UseLearning asks (learning by use; the physical gate of the technologies). Ctx.LearnDo.
+	class ILearningServices
+	{
+	public:
+		virtual bool StationAt(const std::string& station) const = 0;       // a station of that kind stands (or a lit fire for one)
+		virtual int Beds() const = 0;                                       // the clan's beds
+		virtual bool TelemetryOn() const = 0;                               // a telemetry sink is set (Tribe::Telemetry)
+
+	protected:
+		~ILearningServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K12b: what WildSeeds asks (wild seed from afar). Ctx.SeedDo.
+	class IWildSeedServices
+	{
+	public:
+		virtual bool CanFarm(const TribeMember& m) const = 0;               // it may farm
+		virtual bool FarmKnows(const std::string& crop) const = 0;          // FarmZones::Knows: the clan may sow `crop`
+		virtual const std::map<std::string, std::pair<int, double>>& Searches() const = 0;   // item -> (searches, wait until): the searches that found nothing (ClanPerception::Searches)
+
+	protected:
+		~IWildSeedServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
 	// Every service at once: only what implements them (Tribe::Services, a test's fake of all) names it; a component names its own interface.
 	// ITribeBase goes first, so that the calls most asked (Where, Order, Say) need no adjustment of `this`.
 	class ITribeServices : public ITribeBase, public INeedPackServices, public IColonyServices, public ITrailServices, public IPerceptionServices,
-		public IExploreServices, public IRaidServices, public IWorkServices, public ILogisticsServices
+		public IExploreServices, public IRaidServices, public IWorkServices, public ILogisticsServices, public ILearningServices, public IWildSeedServices
 	{
 	protected:
 		~ITribeServices() = default;
@@ -264,6 +292,7 @@ namespace GB
 		ResearchQueue& Research;
 		Routes& RouteLog;
 		ColonyDesignations& Designations;   // K11: the player's marks (their jobs are posted in ClanWork::PostJobs)
+		RecipeChoices& Choices;             // K12b: which recipes each building makes (TL4)
 	};
 
 	struct TribeContext
@@ -279,6 +308,7 @@ namespace GB
 		ClanKnowledge& Knowledge;
 		Society& People;
 		ClanJournal& Journal;                   // read the log and the chronicle here; a member's line goes out through Do.Say
+		ClanLogistics& Logistics;               // K12b: the stores, the deposits, spoilage and the economy's state (fields, stockpiles, pantries): Logistics.State()
 		const std::map<std::string, ResourceNodeDef>& Defs;   // the kinds of resource node (Tribe::NodeDefs)
 		TribeColonyRefs Colony;
 		ITribeBase& Do;                         // what two or more components ask (Do.Where(m), Do.Order(m, ...))
@@ -292,5 +322,7 @@ namespace GB
 		IRaidServices* RaidDo = nullptr;        // RaidPlanner
 		IWorkServices* WorkDo = nullptr;        // ClanWork
 		ILogisticsServices* LogisticsDo = nullptr;   // ClanLogistics (K12a)
+		ILearningServices* LearnDo = nullptr;   // UseLearning (K12b)
+		IWildSeedServices* SeedDo = nullptr;    // WildSeeds (K12b)
 	};
 }

@@ -25,9 +25,12 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 	struct ResourceNodeDef;
 
+	// T10 K12b: it talks to the tribe through the context (GB/Game/TribeContext.h: its core, ctx.Do, ctx.ColonyDo, ctx.SeedDo); each Tribe& form is
+	// for the hosts that hold a tribe, on tribe.Context().
 	class WildSeeds
 	{
 	public:
@@ -37,13 +40,16 @@ namespace GB
 		static constexpr int kRings = 4;            // the searches go out to reach / kRings, 2 reach / kRings ... reach
 
 		// The seeds of the crops the clan may sow (FarmZones::Knows), in id order.
+		static std::set<std::string> Sowable(const TribeContext& ctx);
 		static std::set<std::string> Sowable(const Tribe& tribe);
 		// The clan wants wild seed now (see the header): the rule is on, it may till, someone may farm, and it holds none.
+		static bool Wanted(const TribeContext& ctx);
 		static bool Wanted(const Tribe& tribe);
 		// What one gather of a node of `def` gives of `seeds` on average (0: none).
 		static float Yield(const ResourceNodeDef& def, const std::set<std::string>& seeds);
 
 		// ---- the tribe's hook (one line in Tribe::Decide)
+		static void Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& opts);
 		static void Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& opts);
 	};
 }

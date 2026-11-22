@@ -1,12 +1,14 @@
 // T10 K4 (documentation/02_tecnico/arquitectura/TRIBE_REFACTOR.md §3.3): the contract of the tribe's components works without a Tribe. A
 // TribeContext over test state and a fake of the services it asks (ITribeBase, INeedPackServices) are enough to ask NeedPacks (the needs of the content packs) what it answers.
 #include "GB/Game/ClanJournal.h"
+#include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/NeedPacks.h"
+#include "GB/Game/RecipeChoices.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/StockGoals.h"
@@ -54,6 +56,7 @@ namespace
 		bool IsBusy(const TribeMember&) const override { return false; }
 		int StoreCap(const std::string&) const override { return 0; }
 		int Stored(const std::string&) const override { return 0; }   // (K12a: up to ITribeBase)
+		int CarryLimit(const TribeMember&) const override { return 0; }   // (K12b: up to ITribeBase)
 	};
 }
 
@@ -84,8 +87,10 @@ int GBTest_need_packs(int, char**)
 	ResearchQueue research;
 	Routes routes;
 	ColonyDesignations designations;
-	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, defs,
-		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations }, services, &services };
+	RecipeChoices choices;
+	ClanLogistics logistics;   // (K12b: the stores and the economy's state, which NeedPacks does not ask)
+	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, logistics, defs,
+		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations, choices }, services, &services };
 
 	NeedDef faith;
 	faith.Id = "faith";

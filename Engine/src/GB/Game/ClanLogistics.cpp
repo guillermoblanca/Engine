@@ -1,10 +1,11 @@
 // H18 · the logistics of the clan (E6 spoilage, E11 stores and stockpiles, N1b pantries): see ClanLogistics.h. Deterministic like the rest:
 // maps in id order, ties to the first, no randomness (the rain on the fields comes from the season, not from dice).
 // T10 K12a: the bodies are the tribe's of before (TribeEconomy.cpp, and InFlight of Settlement.cpp), moved as they were; only the reads of the
-// tribe go through the context (ctx.X for its core, ctx.Do.X and ctx.LogisticsDo->X for its methods and for the parts of the colony that still
-// ask for the tribe). Who last brought food (`foodBy`) and the production plan (`plan`) stay in the tribe and come in as parameters.
+// tribe go through the context (ctx.X for its core, ctx.Do.X and ctx.LogisticsDo->X for its methods; K12b: the store buildings' ledger and the
+// households' pantries straight, ctx.Colony.Stores and HomeMeals). Who last brought food (`foodBy`) and the production plan (`plan`) stay in the tribe and come in as parameters.
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/HomeMeals.h"
 #include "GB/Game/Production.h"
 #include "GB/Game/StoreLayout.h"
 #include "GB/Gameplay/GameplayTag.h"
@@ -81,7 +82,7 @@ namespace GB
 		Inventory& bag = m.Body->Bag();
 		bool changed = false;
 		// T255: only what lies where it stands: the fire's share at the camp, a building's in it (the whole store while the clan has none)
-		const Inventory here = ctx.LogisticsDo->StoresAt(at);
+		const Inventory here = ctx.Colony.Stores.At(ctx, at);
 		auto take = [&](const std::string& id)
 		{
 			if (here.Count(id) <= 0 || ctx.Store.Transfer(*ctx.World.Items, bag, id, 1) != 1) return false;
@@ -140,14 +141,14 @@ namespace GB
 		std::string place = main ? std::string() : std::string("-");
 		// T255: with store buildings the main store is them: each thing goes to its building (ClanStores::Destination), or to the fire while the
 		// fire is short of its reserve or no building has room for it; the trip is to the nearest of those places ("@<building>" or "")
-		if (main && ctx.LogisticsDo->StoresActive())
+		if (main && ClanStores::Active(ctx))
 		{
 			best = 1e30f;
 			for (const ItemSlot& s : m.Body->Bag().Stacks())
 			{
 				if (Kept(*ctx.World.Items, s.Id) || ctx.Store.Count(s.Id) >= ctx.Do.StoreCap(s.Id)) continue;
 				StoreLayout::Place building;
-				const std::string to = ctx.LogisticsDo->StoresReserveShort(s.Id) > 0 ? std::string() : ctx.LogisticsDo->StoresDestination(s.Id, pos, &building);
+				const std::string to = ctx.Colony.Stores.ReserveShort(ctx, s.Id) > 0 ? std::string() : ctx.Colony.Stores.Destination(ctx, s.Id, pos, &building);
 				const float d = to.empty() ? glm::distance(pos, ctx.Config.Economy.Camp) - 1.0f : glm::distance(pos, building.Door);
 				if (d >= best) continue;
 				best = d;
@@ -170,7 +171,7 @@ namespace GB
 	int ClanLogistics::ToPantry(TribeContext& ctx, TribeMember& m, const std::string& item, int count)
 	{
 		if (!m.Body || !ctx.World.Items || count <= 0) return 0;
-		const std::string property = ctx.LogisticsDo->HomePropertyOf(m.Name);   // T372: "household" when its house dines (GB/Game/HomeMeals.h)
+		const std::string property = HomeMeals::PropertyOf(ctx, m.Name);   // T372: "household" when its house dines (GB/Game/HomeMeals.h)
 		if (property == "communal" || property.empty()) return 0;
 		const TribeHousehold* h = ctx.Do.HouseholdOf(m.Name);
 		if (!h) return 0;
@@ -178,7 +179,7 @@ namespace GB
 		const int room = std::max(0, ctx.Config.Economy.PantryPerMember * static_cast<int>(h->Members.size()) - ctx.Do.FoodIn(pantry));
 		const int share = property == "mixed" ? (count + 1) / 2 : count;
 		const int moved = m.Body->Bag().Transfer(*ctx.World.Items, pantry, item, std::min(share, room));
-		ctx.LogisticsDo->HomeStored(m, item, moved);   // T372: "leaves 3 berry in the pantry of <house>" (only when its house dines)
+		HomeMeals::Stored(ctx, m, item, moved);   // T372: "leaves 3 berry in the pantry of <house>" (only when its house dines)
 		return moved;
 	}
 
@@ -195,8 +196,8 @@ namespace GB
 			if (const auto k = ctx.Config.Econ.Logistics.Stores.find(pile->Kind); k != ctx.Config.Econ.Logistics.Stores.end()) kind = &k->second;
 		Inventory& to = pile && kind ? pile->Store : ctx.Store;
 		StoreLayout::Place shed;   // the store building it leaves things in (T255)
-		const bool inShed = !building.empty() && ctx.LogisticsDo->StoresFind(building, shed);
-		const bool sorted = !pile && !m.Player && ctx.LogisticsDo->StoresActive();   // the fire takes only its reserve and what no building has room for (a player leaves all)
+		const bool inShed = !building.empty() && ClanStores::Find(ctx, building, shed);
+		const bool sorted = !pile && !m.Player && ClanStores::Active(ctx);   // the fire takes only its reserve and what no building has room for (a player leaves all)
 		auto mainTakes = [&](const std::string& id, int count)
 		{
 			if (inShed)
@@ -206,8 +207,8 @@ namespace GB
 				return std::min(count, StoreLayout::Free(ctx, shed, id));
 			}
 			if (!sorted) return count;
-			if (const int reserve = ctx.LogisticsDo->StoresReserveShort(id); reserve > 0) return std::min(count, reserve);
-			return ctx.LogisticsDo->StoresDestination(id, ctx.Do.Where(m)).empty() ? count : 0;
+			if (const int reserve = ctx.Colony.Stores.ReserveShort(ctx, id); reserve > 0) return std::min(count, reserve);
+			return ctx.Colony.Stores.Destination(ctx, id, ctx.Do.Where(m)).empty() ? count : 0;
 		};
 		int moved = 0;
 		const Job* held = ctx.Board.ClaimOf(m.Name);
@@ -256,7 +257,7 @@ namespace GB
 	void ClanLogistics::StepEconomy(TribeContext& ctx, float dt)
 	{
 		if (!ctx.World.Items) return;
-		ctx.LogisticsDo->StoresReconcile();   // T255: the ledger of the store buildings follows the store (GB/Game/ClanStores.h)
+		ctx.Colony.Stores.Reconcile(ctx);   // T255: the ledger of the store buildings follows the store (GB/Game/ClanStores.h)
 		const EconomyRules& econ = ctx.Config.Econ;
 		// the day's food (the clan's carrying capacity: how many it feeds)
 		const double now = ctx.Do.WorldSeconds();
@@ -287,7 +288,7 @@ namespace GB
 				ctx.Do.TellClan("loses " + std::to_string(e.Count) + " " + e.Item + " in " + where + ": they went off" + (e.Into.empty() ? std::string() : " (now " + e.Into + ")"));
 			}
 		};
-		tell(AgeInventory(ctx.Store, *ctx.World.Items, step, econ.Main().SpoilRate * ctx.LogisticsDo->StoresKeep() * cold * jars), "the store");   // T255: as well as where its food lies keeps it
+		tell(AgeInventory(ctx.Store, *ctx.World.Items, step, econ.Main().SpoilRate * ctx.Colony.Stores.Keep(ctx) * cold * jars), "the store");   // T255: as well as where its food lies keeps it
 		for (Stockpile& p : m_Econ.Stockpiles)
 		{
 			const auto k = econ.Logistics.Stores.find(p.Kind);
@@ -343,7 +344,7 @@ namespace GB
 			s += "\n";
 		}
 		int alive = 0, carry = 0;
-		for (const TribeMember& m : ctx.Members) if (!m.Dead && m.Body) { ++alive; carry += ctx.LogisticsDo->CarryLimit(m); }
+		for (const TribeMember& m : ctx.Members) if (!m.Dead && m.Body) { ++alive; carry += ctx.Do.CarryLimit(m); }
 		char b[192];
 		std::snprintf(b, sizeof b, "food brought in: %d today, %d yesterday, for %d members; they carry %d things per trip in all\n", m_Econ.FoodToday, m_Econ.FoodYesterday, alive, carry);
 		s += b;

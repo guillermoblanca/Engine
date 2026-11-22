@@ -24,7 +24,11 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
+
+	// T10 K12b: it talks to the tribe through the context (GB/Game/TribeContext.h: the clan's core, ctx.Do and ctx.ColonyDo); each Tribe& form
+	// is for the hosts that hold a tribe, on tribe.Context().
 
 	class ClanStores
 	{
@@ -32,6 +36,7 @@ namespace GB
 		using Items = std::map<std::string, int>;
 
 		// at least one finished store building: the deposits go to buildings
+		static bool Active(const TribeContext& ctx);
 		static bool Active(const Tribe& tribe);
 		// What lies in a building; and in all of them, of an item.
 		int Held(const std::string& building, const std::string& item) const;
@@ -39,21 +44,29 @@ namespace GB
 		int InBuildings() const;
 		const std::map<std::string, Items>& Ledger() const { return m_Held; }
 		// What of an item lies by the fire (the total less what the buildings hold).
+		int AtCamp(const TribeContext& ctx, const std::string& item) const;
 		int AtCamp(const Tribe& tribe, const std::string& item) const;
 		// The camp's reserve of an item (economy.logistics.campReserve; "food" is any food, counted together) and how short of it the fire is.
+		int ReserveShort(const TribeContext& ctx, const std::string& item) const;
 		int ReserveShort(const Tribe& tribe, const std::string& item) const;
 		// What of an item lies by the fire past its reserve (what a hauler carries to the buildings).
+		int Surplus(const TribeContext& ctx, const std::string& item) const;
 		int Surplus(const Tribe& tribe, const std::string& item) const;
 
 		// Where a deposit of `item` goes: the name of a building with room for it, "" when none has (it goes to the fire).
+		std::string Destination(const TribeContext& ctx, const std::string& item, const glm::vec2& from, StoreLayout::Place* place = nullptr) const;
 		std::string Destination(const Tribe& tribe, const std::string& item, const glm::vec2& from, StoreLayout::Place* place = nullptr) const;
 		// Where `item` is taken from: "" the fire, a building's name, "-" nowhere. The nearest that holds some (the fire when it holds enough).
+		std::string Source(const TribeContext& ctx, const std::string& item, int units, const glm::vec2& from, StoreLayout::Place* place = nullptr) const;
 		std::string Source(const Tribe& tribe, const std::string& item, int units, const glm::vec2& from, StoreLayout::Place* place = nullptr) const;
 		// Where food is taken from (any food): "" the fire, a building's name, "-" nowhere; the nearest that holds some.
+		std::string FoodSource(const TribeContext& ctx, const glm::vec2& from, StoreLayout::Place* place = nullptr) const;
 		std::string FoodSource(const Tribe& tribe, const glm::vec2& from, StoreLayout::Place* place = nullptr) const;
 		// What lies at a place ("" the fire, a building), as an inventory of the store's stacks (the whole store while the clan has no building).
+		Inventory At(const TribeContext& ctx, const std::string& building) const;
 		Inventory At(const Tribe& tribe, const std::string& building) const;
 		// The building named, if it is a finished store building.
+		static bool Find(const TribeContext& ctx, const std::string& building, StoreLayout::Place& out);
 		static bool Find(const Tribe& tribe, const std::string& building, StoreLayout::Place& out);
 
 		// The ledger: units left in a building (the total grew by them), or taken from it (the total shrank, or they went to the fire's share).
@@ -63,8 +76,10 @@ namespace GB
 		// The ledger follows the total and the buildings: a building that is gone lets go of what it held (it lies by the fire), a building holds
 		// no more than the total (the fire's share is used first, then the buildings in name order), nor more than its room. A store building of
 		// an older save kept its things in a stockpile of its name: they move into the total and its ledger.
+		void Reconcile(TribeContext& ctx);
 		void Reconcile(Tribe& tribe);
 		// How the store's food keeps: the mean of where its food lies (the fire at 1, each building at its Keep), for the spoilage.
+		float Keep(const TribeContext& ctx) const;
 		float Keep(const Tribe& tribe) const;
 
 		// T256: the food the store lost lately: what went off, fading over economy.logistics.spoilMemory (the planner answers it with a better
@@ -76,13 +91,17 @@ namespace GB
 		// a building holds some: the hauler walks to the building that holds it, takes what the fire lacks and leaves it by the fire (a "hauled"
 		// deposit, which the fire takes up to its reserve). The haul of the camp's pile only carries what is past the reserve: the two never cross.
 		static const char* const kRestock;
+		void PostRestock(TribeContext& ctx) const;
 		void PostRestock(Tribe& tribe) const;
-		bool StartRestock(Tribe& tribe, TribeMember& m) const;    // ExecuteEconomy of the job: false when there is nothing to fetch
-		bool FinishRestock(Tribe& tribe, TribeMember& m);         // at the building's door: what it takes, and the walk to the fire
+		bool StartRestock(TribeContext& ctx, TribeMember& m) const;    // ExecuteEconomy of the job: false when there is nothing to fetch
+		bool StartRestock(Tribe& tribe, TribeMember& m) const;
+		bool FinishRestock(TribeContext& ctx, TribeMember& m);         // at the building's door: what it takes, and the walk to the fire
+		bool FinishRestock(Tribe& tribe, TribeMember& m);
 
 		// T256: a food store rebuilt into a better one the clan knows (the data's "supersedes": the granary over the cache pit), when food goes off
 		// or lies by the fire with no room: the better one is raised beside it as an ordinary site; when it stands, what the old one held moves into
 		// it (up to its room, the rest lies by the fire) and the old one is pulled down. One at a time. Called with the settlement's plan.
+		void PlanUpgrade(TribeContext& ctx);
 		void PlanUpgrade(Tribe& tribe);
 		int Upgraded() const { return m_Upgraded; }
 		const std::map<std::string, std::string>& Upgrades() const { return m_Upgrades; }   // new site -> the store it replaces
