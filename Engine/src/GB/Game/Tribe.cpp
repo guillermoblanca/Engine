@@ -844,6 +844,10 @@ namespace GB
 	bool Tribe::Services::ExecuteSocial(TribeMember& m, const UtilityOption& option) { return m_Tribe.ExecuteSocial(m, option); }
 	std::string Tribe::Services::DepositPlace(const TribeMember& m, glm::vec2& where) const { return m_Tribe.DepositPlace(m, where); }
 	float Tribe::Services::Mood(const std::string& member) const { return m_Tribe.Mood(member); }
+	void Tribe::Services::TrailNote(const std::string& text) { m_Tribe.TrailNote(text); }
+	std::map<std::string, int> Tribe::Services::SiteDemand() const { return m_Tribe.SiteDemand(); }
+	float Tribe::Services::StockWanted(const std::string& item) const { return m_Tribe.StockWanted(item); }
+	void Tribe::Services::Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) { m_Tribe.Practise(m, activity, key, units); }
 
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
@@ -2677,7 +2681,7 @@ namespace GB
 		j["economy"] = Json::parse(m_Econ.ToJson());   // H18 (an older save has none: no fields, no stockpiles; its stacks are fresh)
 		j["conflict"] = Json::parse(m_Conflict.ToJson());
 		j["social"] = Json::parse(m_Social.ToJson());   // social life (an older save has none: moods at their start, no rites on the agenda)   // H14 (an older save has none: no threats, no raid; the fights themselves are the combat system's)
-		if (m_Trails.Ready()) j["trails"] = Json::parse(m_Trails.ToJson());   // T5c (an older save has none: the ground is unworn)
+		if (Trails().Ready()) j["trails"] = Json::parse(Trails().ToJson());   // T5c (an older save has none: the ground is unworn)
 		Json members = Json::array();
 		for (const TribeMember& m : m_Members)
 			members.push_back(Json{ { "name", m.Name }, { "role", m.Role }, { "job", m.Job }, { "detail", m.Detail }, { "deposited", m.Deposited }, { "made", m.Made },

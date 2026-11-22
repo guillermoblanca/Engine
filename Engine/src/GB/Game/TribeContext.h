@@ -98,6 +98,11 @@ namespace GB
 		virtual bool ExecuteSocial(TribeMember& m, const UtilityOption& option) = 0;
 		virtual std::string DepositPlace(const TribeMember& m, glm::vec2& where) const = 0;
 		virtual float Mood(const std::string& member) const = 0;
+		// K6: what ClanTrails needs
+		virtual void TrailNote(const std::string& text) = 0;                // a line of the clan about its paths (ClanJournal::TrailNote: TellClan and its "say" event)
+		virtual std::map<std::string, int> SiteDemand() const = 0;          // what the building sites still lack, item -> units
+		virtual float StockWanted(const std::string& item) const = 0;       // the stock target of `item`
+		virtual void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) = 0;   // the member trains a skill
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
