@@ -6,6 +6,7 @@
 #include "GB/AI/Perception.h"
 #include "GB/AI/Utility.h"
 #include "GB/Game/Chronicle.h"
+#include "GB/Game/ClanJournal.h"
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/ClanTelemetry.h"
 #include "GB/Game/ColonyDesignations.h"
@@ -221,17 +222,17 @@ namespace GB
 		std::string MaslowTier() const;
 		float SurvivalFactor(const Job& job) const;   // the pyramid on a job: food jobs worth more while the clan is short of food, the rest worth less
 		// What the clan has lived through, row by row (Chronicle.h): `tribe chronicle`. It records by itself while the tribe is updated.
-		Chronicle& Record() { return m_Chronicle; }
-		const Chronicle& Record() const { return m_Chronicle; }
+		Chronicle& Record() { return m_Journal.Record(); }
+		const Chronicle& Record() const { return m_Journal.Record(); }
 		// The telemetry of a run (GB/Telemetry/TelemetrySink.h): a row per member and per clan every `every` simulation seconds, the sheet of each individual when it
 		// is first seen and every event. The sink belongs to the host and nothing reads it back, so the run is the same with it or without it. Null = off.
 		void SetTelemetry(TelemetrySink* sink, int clanId = 0, double every = 60.0);
 		TelemetrySink* Telemetry() const { return m_Telemetry.Sink(); }
 		// V1: the history of the world (GB/Game/History.h) this clan writes its events to, as clan `clanId`, and its members' memories of them.
 		// The clan world gives it (one history for every clan); null = none. Written only: nothing in the simulation reads it back.
-		void SetHistory(WorldHistory* history, int clanId) { m_History = history; m_HistoryClan = clanId; }
-		WorldHistory* History() const { return m_History; }
-		int HistoryClan() const { return m_HistoryClan; }
+		void SetHistory(WorldHistory* history, int clanId) { m_Journal.SetHistory(history, clanId); }
+		WorldHistory* History() const { return m_Journal.History(); }
+		int HistoryClan() const { return m_Journal.HistoryClan(); }
 		// V4: the culture of the clan (GB/Game/Values.h: value -> -50..50), given by the clan world; a building that asks for a culture
 		// (BuildingDef::Values) is only planned where the culture holds it. Empty: no culture (such buildings are never planned).
 		void SetCulture(std::map<std::string, int> values) { m_Culture = std::move(values); }
@@ -292,7 +293,7 @@ namespace GB
 		Season CurrentSeason() const { return Config.Seasons.At(WorldSeconds()); }
 		float Hour() const { return HourOfDay(Config.Needs, WorldSeconds()); }
 		// What happened, one line each, with the time: "12.5 Ana (forager) gathers fiber_grass 1".
-		const std::vector<std::string>& Log() const { return m_Log; }
+		const std::vector<std::string>& Log() const { return m_Journal.Lines(); }
 		// A summary for people: the store, who does what and what has been made.
 		std::string Report() const;
 
@@ -753,11 +754,8 @@ namespace GB
 		Workshops m_Shops;               // TL2: the workshops' workers and batches (saved under "workshops" when there is one)
 		MealLog m_Meals;       // T277: what was eaten (only counts; not saved)
 		Routes m_Routes;       // T372: the last legs of each person's walks (only presentation; not saved)
-		std::vector<std::string> m_Log;
-		Chronicle m_Chronicle;
+		ClanJournal m_Journal;       // T10 K3: the log, the chronicle and the history (not owned) of the clan (GB/Game/ClanJournal.h)
 		ClanTelemetry m_Telemetry;   // T10 K2: the sink (not owned), the clan, the clocks and what was written (GB/Game/ClanTelemetry.h)
-		WorldHistory* m_History = nullptr;      // V1: not owned (the clan world's)
-		int m_HistoryClan = -1;
 		std::map<std::string, int> m_Culture;    // V4
 		bool m_Leaping = false;                  // V6: inside Leap (the society lives its days fed and sheltered)
 		int m_LeapCap = 0;                       // ... while it has fewer living than this

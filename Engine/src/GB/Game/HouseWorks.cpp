@@ -444,7 +444,7 @@ namespace GB
 		const std::string cost = ItemsText(w.Needs), work = Fixed(w.Needed, "%.0f");
 		m_Houses[house].Doing = w;
 		if (!now && !m_Planning) tribe.m_Designations.QueueSite(tribe, house);   // (the player's: in the queue of its sites, as a site)
-		tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the clan will grow " + house + " to " + z.Id + " (" + std::to_string(def->Shelter) + " beds): " + cost + ", " + work + " s of work");
+		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan will grow " + house + " to " + z.Id + " (" + std::to_string(def->Shelter) + " beds): " + cost + ", " + work + " s of work");
 		if (now)
 		{
 			Complete(tribe, house);
@@ -487,7 +487,7 @@ namespace GB
 		m_Houses[house].Doing = w;
 		m_Next = 0.0;
 		if (!now && !m_Planning) tribe.m_Designations.QueueSite(tribe, house);   // (the player's: in the queue of its sites, as a site)
-		tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the clan will close the yard of " + house + " with a " + c->Id + " (" + Fixed(info.FenceLength) + " m): " + cost + ", " + work + " s of work");
+		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan will close the yard of " + house + " with a " + c->Id + " (" + Fixed(info.FenceLength) + " m): " + cost + ", " + work + " s of work");
 		if (now)
 		{
 			Complete(tribe, house);
@@ -508,7 +508,7 @@ namespace GB
 		tribe.m_Designations.SiteGone(house);
 		if (h->second.Empty()) m_Houses.erase(h);
 		m_Next = 0.0;
-		tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the clan calls off the " + what + " of " + house + " (back to the store: " + ItemsText(back) + ")");
+		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan calls off the " + what + " of " + house + " (back to the store: " + ItemsText(back) + ")");
 		return { true, "the " + what + " of " + house + " called off; back to the store: " + ItemsText(back) };
 	}
 
@@ -549,7 +549,7 @@ namespace GB
 		{
 			const YardClosure* c = Rules().ClosureById(w.To);
 			if (c) h->second.Closure = c->Level;
-			tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the yard of " + house + " is closed with a " + w.To + (c && c->Defense > 0.0f ? " (defense +" + Fixed(c->Defense, "%.2f") + ")" : std::string()));
+			tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the yard of " + house + " is closed with a " + w.To + (c && c->Defense > 0.0f ? " (defense +" + Fixed(c->Defense, "%.2f") + ")" : std::string()));
 			return;
 		}
 		// grow: the house turns into its new size in its place
@@ -590,7 +590,7 @@ namespace GB
 			if (e.Host != house) continue;
 			const auto slot = std::find_if(yard.Slots.begin(), yard.Slots.end(), [&](const YardSlot& s) { return s.Id == e.Slot; });
 			Entity* m = tribe.m_Entities->Find(tribe.m_Entities->FindByName(site));
-			if (slot == yard.Slots.end() || !m) { tribe.m_Log.push_back(Stamp(tribe.m_Time) + site + " keeps its place: the yard of " + house + " has no " + e.Slot + " now"); continue; }
+			if (slot == yard.Slots.end() || !m) { tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + site + " keeps its place: the yard of " + house + " has no " + e.Slot + " now"); continue; }
 			m->Transform.Position.x = slot->Pos.x;
 			m->Transform.Position.z = slot->Pos.y;
 			if (tribe.m_Ground) m->Transform.Position.y = tribe.m_Ground(slot->Pos.x, slot->Pos.y);
@@ -599,7 +599,7 @@ namespace GB
 		if (h->second.Empty()) m_Houses.erase(h);
 		tribe.m_PlacedAt = -1.0;
 		tribe.ForgetPlacements();
-		tribe.m_Log.push_back(Stamp(tribe.m_Time) + house + " grows to " + z.Id + ": " + std::to_string(def->Shelter) + " beds");
+		tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + house + " grows to " + z.Id + ": " + std::to_string(def->Shelter) + " beds");
 	}
 
 	// ------------------------------------------------------------------ the tribe's hooks
@@ -990,7 +990,7 @@ namespace GB
 				m_Planning = false;
 				if (r.Ok)
 				{
-					tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the clan puts a " + d.Name + " in the yard of " + host + ": " + need.Why);
+					tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan puts a " + d.Name + " in the yard of " + host + ": " + need.Why);
 					return 1;
 				}
 			}
@@ -1037,7 +1037,7 @@ namespace GB
 			m_Planning = false;
 			if (r.Ok)
 			{
-				tribe.m_Log.back() += lack > 0 ? " (its household lacks " + std::to_string(lack) + " beds)" : std::string(" (the clan lacks beds)");
+				tribe.m_Journal.Lines().back() += lack > 0 ? " (its household lacks " + std::to_string(lack) + " beds)" : std::string(" (the clan lacks beds)");
 				return true;
 			}
 		}

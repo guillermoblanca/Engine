@@ -194,6 +194,7 @@ add_library(GB_Sim STATIC
     src/GB/Telemetry/TelemetrySink.cpp
     src/GB/Game/TribeTelemetry.cpp
     src/GB/Game/ClanTelemetry.cpp
+    src/GB/Game/ClanJournal.cpp
     src/GB/Game/Settlement.cpp
     src/GB/Game/SettlementPlanner.cpp
     src/GB/Game/FieldPlacement.cpp

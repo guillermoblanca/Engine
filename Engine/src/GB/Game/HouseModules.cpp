@@ -209,7 +209,7 @@ namespace GB
 			tribe.m_Designations.SiteGone(site);
 			tribe.m_PlacedAt = -1.0;
 			tribe.ForgetPlacements();
-			tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the clan pulls down " + site + " (back to the store: " + (text.empty() ? std::string("nothing") : text) + ")");
+			tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan pulls down " + site + " (back to the store: " + (text.empty() ? std::string("nothing") : text) + ")");
 		}
 		m_Sites.erase(site);
 		tribe.m_RecipeChoices.Forget(tribe, site);

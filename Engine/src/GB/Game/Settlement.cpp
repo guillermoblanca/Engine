@@ -259,7 +259,7 @@ namespace GB
 			ForgetPlacements();
 			char t[48];
 			std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-			m_Log.push_back(std::string(t) + (m_Homes.count(it->first) ? m_Homes[it->first] + "'s household" : std::string("a household")) + " moves into " + it->first + " and pulls down " + old);
+			m_Journal.Lines().push_back(std::string(t) + (m_Homes.count(it->first) ? m_Homes[it->first] + "'s household" : std::string("a household")) + " moves into " + it->first + " and pulls down " + old);
 			it = m_Upgrades.erase(it);
 		}
 		for (auto it = m_Homes.begin(); it != m_Homes.end();)
@@ -623,7 +623,7 @@ namespace GB
 		for (const auto& [item, k] : def->second.TotalNeeds()) needs += (needs.empty() ? "" : ", ") + std::to_string(k) + " " + item;
 		char t[48];
 		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		m_Log.push_back(std::string(t) + "the clan starts " + n + " at " + std::to_string(static_cast<int>(at.x)) + ", " + std::to_string(static_cast<int>(at.y)) + " (" + needs + ")");
+		m_Journal.Lines().push_back(std::string(t) + "the clan starts " + n + " at " + std::to_string(static_cast<int>(at.x)) + ", " + std::to_string(static_cast<int>(at.y)) + " (" + needs + ")");
 		if (name) *name = n;
 		return {};
 	}
@@ -664,7 +664,7 @@ namespace GB
 		ForgetPlacements();
 		char t[48];
 		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		m_Log.push_back(std::string(t) + "the clan calls off " + site + (text.empty() ? std::string(" (nothing had been brought)") : " (back to the store: " + text + ")"));
+		m_Journal.Lines().push_back(std::string(t) + "the clan calls off " + site + (text.empty() ? std::string(" (nothing had been brought)") : " (back to the store: " + text + ")"));
 		return {};
 	}
 
@@ -700,7 +700,7 @@ namespace GB
 		if (!a || !ReadSite(*a, def).Done) return n + " could not be finished";
 		if (Entity* e = m_Entities->Find(m_Entities->FindByName(n))) e->Gameplay = a->ToComponent();   // (the entity's copy too: a host that syncs from it keeps the finished state)
 		SyncSiteVisuals(*m_Entities, n, def, ReadSite(*a, def));
-		if (!m_Log.empty()) m_Log.back() += " (it already stands)";
+		if (!m_Journal.Lines().empty()) m_Journal.Lines().back() += " (it already stands)";
 		if (name) *name = n;
 		return {};
 	}
@@ -790,7 +790,7 @@ namespace GB
 			{
 				char t[48];
 				std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-				m_Log.push_back(std::string(t) + p.Name + " stands: " + Provides(*p.Def));
+				m_Journal.Lines().push_back(std::string(t) + p.Name + " stands: " + Provides(*p.Def));
 			}
 		if (m_DigWell && m_Entities)   // a dug well that stands gets its well (once: it is found by name, a save keeps it)
 			for (const Placed& p : Placements())
@@ -886,7 +886,7 @@ namespace GB
 				std::string site;
 				StartSite(def.Id, *spot, &site);
 				if (!forWhom.empty() && !site.empty()) m_Homes[site] = forWhom;
-				m_Log.back() += ": " + need.Why + (forWhom.empty() ? std::string() : " (the house of " + forWhom + "'s household)");
+				m_Journal.Lines().back() += ": " + need.Why + (forWhom.empty() ? std::string() : " (the house of " + forWhom + "'s household)");
 				m_NoPlace.erase(def.Id);
 				return;
 			}
@@ -894,7 +894,7 @@ namespace GB
 			{
 				char t[48];
 				std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-				m_Log.push_back(std::string(t) + "the clan wants a " + def.Name + " (" + need.Why + ") but finds no place for it near the camp");
+				m_Journal.Lines().push_back(std::string(t) + "the clan wants a " + def.Name + " (" + need.Why + ") but finds no place for it near the camp");
 			}
 		}
 	}
@@ -953,7 +953,7 @@ namespace GB
 					if (const std::optional<glm::vec2> spot = PlaceSite(where); spot && StartSite(pick->Id, *spot, &site).empty() && !site.empty())
 					{
 						m_Homes[site] = home.Id;
-						m_Log.back() += ": the house of " + home.Id + "'s household, which has none";
+						m_Journal.Lines().back() += ": the house of " + home.Id + "'s household, which has none";
 						return true;
 					}
 				}
@@ -998,7 +998,7 @@ namespace GB
 		if (!StartSite(better->Id, *spot, &site).empty() || site.empty()) return false;
 		m_Homes[site] = who->Id;
 		m_Upgrades[site] = house->Name;
-		m_Log.back() += ": a better house for " + who->Id + "'s household (" + std::to_string(better->Shelter) + " beds instead of " + std::to_string(house->Def->Shelter) + ")";
+		m_Journal.Lines().back() += ": a better house for " + who->Id + "'s household (" + std::to_string(better->Shelter) + " beds instead of " + std::to_string(house->Def->Shelter) + ")";
 		return true;
 	}
 
