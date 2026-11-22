@@ -80,7 +80,6 @@ namespace GB
 	{
 		friend class UseLearning;   // T181: learning by use and curiosity (GB/Game/UseLearning.h), out of this class
 		friend class ClanStores;    // T255: the store buildings' ledger (GB/Game/ClanStores.h), out of this class
-		friend class ColonyOrders;  // T268: direct orders and their mandate (GB/Game/ColonyOrders.h), out of this class
 		friend class StockGoals;      // T307: the stock goals of the clan (GB/Game/StockGoals.h), out of this class
 		friend class FarmZones;       // T280: the farm zones the player paints (GB/Game/FarmZones.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
@@ -816,6 +815,21 @@ namespace GB
 			std::string TechWhyNot(const std::string& kind, const std::string& what) const override;
 			std::string TransplantHeld(const std::string& node, const glm::vec2& at) const override;
 			std::string TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const override;
+			std::string TransplantPrepare(const TribeMember& m, const std::string& text, ColonyMandate& d) const override;
+			int TransplantStep(TribeMember& m, ColonyMandate& d, std::string& why) override;
+			void TransplantAbandon(TribeMember& m, const ColonyMandate& d) override;
+			void Decide(TribeMember& m) override;
+			bool Execute(TribeMember& m, const UtilityOption& option) override;
+			void Finish(TribeMember& m) override;
+			TribeMember* MemberNamed(const std::string& name) override;
+			bool IsBusy(const TribeMember& m) const override;
+			std::string WhyFailed(const TribeMember& m) const override;
+			int ExecuteSettlement(TribeMember& m, const UtilityOption& o) override;
+			bool SiteWorkable(const std::string& site) const override;
+			void SettlementOptions(TribeMember& m, std::vector<UtilityOption>& opts) const override;
+			bool ExecuteSocial(TribeMember& m, const UtilityOption& option) override;
+			std::string DepositPlace(const TribeMember& m, glm::vec2& where) const override;
+			float Mood(const std::string& member) const override;
 		private:
 			Tribe& m_Tribe;
 		};

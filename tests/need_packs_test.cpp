@@ -67,6 +67,21 @@ namespace
 		std::string TechWhyNot(const std::string&, const std::string&) const override { return {}; }
 		std::string TransplantHeld(const std::string&, const glm::vec2&) const override { return {}; }
 		std::string TransplantWhyNot(const TribeMember&, const std::string&, const glm::vec2&) const override { return {}; }
+		std::string TransplantPrepare(const TribeMember&, const std::string&, ColonyMandate&) const override { return {}; }
+		int TransplantStep(TribeMember&, ColonyMandate&, std::string&) override { return 0; }
+		void TransplantAbandon(TribeMember&, const ColonyMandate&) override {}
+		void Decide(TribeMember&) override {}
+		bool Execute(TribeMember&, const UtilityOption&) override { return false; }
+		void Finish(TribeMember&) override {}
+		TribeMember* MemberNamed(const std::string&) override { return nullptr; }
+		bool IsBusy(const TribeMember&) const override { return false; }
+		std::string WhyFailed(const TribeMember&) const override { return {}; }
+		int ExecuteSettlement(TribeMember&, const UtilityOption&) override { return 0; }
+		bool SiteWorkable(const std::string&) const override { return false; }
+		void SettlementOptions(TribeMember&, std::vector<UtilityOption>&) const override {}
+		bool ExecuteSocial(TribeMember&, const UtilityOption&) override { return false; }
+		std::string DepositPlace(const TribeMember&, glm::vec2&) const override { return {}; }
+		float Mood(const std::string&) const override { return 0.0f; }
 	};
 }
 

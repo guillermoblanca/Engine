@@ -829,6 +829,21 @@ namespace GB
 	std::string Tribe::Services::TechWhyNot(const std::string& kind, const std::string& what) const { return TechVerbs::WhyNot(m_Tribe, kind, what); }
 	std::string Tribe::Services::TransplantHeld(const std::string& node, const glm::vec2& at) const { return Transplant::Held(m_Tribe, node, at); }
 	std::string Tribe::Services::TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const { return Transplant::WhyNot(m_Tribe, m, node, to); }
+	std::string Tribe::Services::TransplantPrepare(const TribeMember& m, const std::string& text, ColonyMandate& d) const { return Transplant::Prepare(m_Tribe, m, text, d); }
+	int Tribe::Services::TransplantStep(TribeMember& m, ColonyMandate& d, std::string& why) { return static_cast<int>(Transplant::Step(m_Tribe, m, d, why)); }
+	void Tribe::Services::TransplantAbandon(TribeMember& m, const ColonyMandate& d) { Transplant::Abandon(m_Tribe, m, d); }
+	void Tribe::Services::Decide(TribeMember& m) { m_Tribe.Decide(m); }
+	bool Tribe::Services::Execute(TribeMember& m, const UtilityOption& option) { return m_Tribe.Execute(m, option); }
+	void Tribe::Services::Finish(TribeMember& m) { m_Tribe.Finish(m); }
+	TribeMember* Tribe::Services::MemberNamed(const std::string& name) { return m_Tribe.MemberNamed(name); }
+	bool Tribe::Services::IsBusy(const TribeMember& m) const { return m_Tribe.IsBusy(m); }
+	std::string Tribe::Services::WhyFailed(const TribeMember& m) const { return m_Tribe.WhyFailed(m); }
+	int Tribe::Services::ExecuteSettlement(TribeMember& m, const UtilityOption& o) { return m_Tribe.ExecuteSettlement(m, o); }
+	bool Tribe::Services::SiteWorkable(const std::string& site) const { return m_Tribe.SiteWorkable(site); }
+	void Tribe::Services::SettlementOptions(TribeMember& m, std::vector<UtilityOption>& opts) const { m_Tribe.SettlementOptions(m, opts); }
+	bool Tribe::Services::ExecuteSocial(TribeMember& m, const UtilityOption& option) { return m_Tribe.ExecuteSocial(m, option); }
+	std::string Tribe::Services::DepositPlace(const TribeMember& m, glm::vec2& where) const { return m_Tribe.DepositPlace(m, where); }
+	float Tribe::Services::Mood(const std::string& member) const { return m_Tribe.Mood(member); }
 
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
@@ -937,7 +952,7 @@ namespace GB
 			if (m_Members[i].Abstract) SetDetail(m_Members[i], true);
 			m_Claims.ReleaseBy(name);
 			m_Board.Release(name);
-			m_Colony->Orders.Drop(*this, m_Members[i]);   // T268 (T333: a cutting carried goes back in the ground)
+			{ TribeContext ctx = Context(); m_Colony->Orders.Drop(ctx, m_Members[i]); }   // T268 (T333: a cutting carried goes back in the ground)
 			m_Members.erase(m_Members.begin() + static_cast<std::ptrdiff_t>(i));
 			m_Knowledge.Leave(name);
 			m_Society.Leave(name);
@@ -1205,7 +1220,7 @@ namespace GB
 		m.Cause = !cause.empty() ? cause : asc ? CauseOfDeath(*asc) : "Unknown";
 		m_Claims.ReleaseBy(m.Name);
 		m_Board.Release(m.Name);
-		m_Colony->Orders.Drop(*this, m);   // T268 (T333: a cutting carried goes back in the ground)
+		{ TribeContext ctx = Context(); m_Colony->Orders.Drop(ctx, m); }   // T268 (T333: a cutting carried goes back in the ground)
 		m.Job = "dead";
 		m.Detail.clear();
 		std::string error;
@@ -1374,8 +1389,8 @@ namespace GB
 					m_Sounds.Emit("chop", m.Name, node->Name, node->Pos, 28.0f, m_Time);
 			Listen(m);
 			if (m.Player) StepPlayer(m);   // H15: a person decides for it (fights too); the clan only hears of it
-			else if (ConflictTurn(m)) { m_Colony->Orders.Threat(*this, m); m.Mind.NextThink = m_Time + static_cast<double>(Config.Simulation.DecisionSeconds) * 0.5; continue; }   // H14: a threat, a fight, a flight or a raid steers it
-			else if (m_Colony->Orders.Turn(*this, m)) {}   // T268: a direct order drives it, or is cut by a need (ColonyOrders.h)
+			else if (ConflictTurn(m)) { TribeContext ctx = Context(); m_Colony->Orders.Threat(ctx, m); m.Mind.NextThink = m_Time + static_cast<double>(Config.Simulation.DecisionSeconds) * 0.5; continue; }   // H14: a threat, a fight, a flight or a raid steers it
+			else if (TribeContext ctx = Context(); m_Colony->Orders.Turn(ctx, m)) {}   // T268: a direct order drives it, or is cut by a need (ColonyOrders.h)
 			else if (!IsBusy(m))
 			{
 				if (!m.Job.empty()) Finish(m);
