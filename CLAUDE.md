@@ -72,6 +72,8 @@
   igual que la línea base.
 - Mientras el plan no esté terminado, el código nuevo **no empeora el grafo**: no añade aristas que suban de capa ni puertas de CPU a tipos de GPU
   (`Mesh`, `Texture`, `Renderer`...), ni entra en un ciclo. Comprobarlo con `gb_deps.py` antes de dar el trabajo por bueno, y si es inevitable, decirlo.
+- **`Tribe`: ningún `friend class` nuevo** (2026-11-22, T10). Ya hay 19. Una pieza nueva va en clase propia y llega a la tribu por la
+  fachada pública o, desde el corte K4, por `TribeContext`. Plan y orden de los cortes: `../documentation/02_tecnico/arquitectura/TRIBE_REFACTOR.md` §0.
 - Una funcionalidad que choca con un paso pendiente (por ejemplo, otro backend de render antes del paso 5, o tocar `Terrain`/`Model` con GPU dentro)
   espera a ese paso o lo hace primero.
 - Skill del proyecto `gb-architecture-review` (`D:/__game_engine__/.claude/skills/gb-architecture-review/`): mide el grafo de includes por
