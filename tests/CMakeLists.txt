@@ -285,6 +285,8 @@ gb_test(founding founding_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;s
 gb_test(colony_priorities colony_priorities_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T280 (AGRICULTURA A1): the farm zones the player paints (crop, plan, auto, remove, save) and the zones the AI marks out by plotsPerMember
 gb_test(farm_zones farm_zones_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# T396 (ARRANQUE_NOMADA O2): drinking at the shore of a river or a lake with no well (tribe.shore), and the well when it is nearer
+gb_test(shore_drink shore_drink_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(farm_zones_scenery farm_zones_scenery_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T324 (ARBOL_TECNICO §11.2.4): the research queue of the player's clan: refusals, the order of the experiments, a learnt entry leaves, a run, save
 gb_test(research_queue research_queue_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})

@@ -2182,6 +2182,22 @@
    "to": "{1} bebe"
   },
   {
+   "re": "^(\\S+) \\([^)]*\\) drinks at the river$",
+   "to": "{1} bebe en la orilla"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) could not get to the water$",
+   "to": "{1} no llega al agua"
+  },
+  {
+   "re": "^too late to sow (\\S+): it would not ripen before the winter$",
+   "to": "demasiado tarde para sembrar {item:1}: no maduraría antes del invierno"
+  },
+  {
+   "re": "^too late to sow any crop the clan has seed of: none would ripen before the winter$",
+   "to": "demasiado tarde para sembrar: ningún cultivo del que hay semilla maduraría antes del invierno"
+  },
+  {
    "re": "^(\\S+) \\([^)]*\\) chats with (\\S+)$",
    "to": "{1} charla con {2}"
   },

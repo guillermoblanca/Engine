@@ -9,7 +9,7 @@ namespace GB
 	struct FieldStall
 	{
 		std::string Zone;   // the field's name ("zone 1")
-		std::string Code;   // what stops it (FieldStall.cpp lists them): "tech", "crop_tech", "nobody", "table", "hoe", "hoe_carried", "winter", "seed", "season", "no_crop"
+		std::string Code;   // what stops it (FieldStall.cpp lists them): "tech", "crop_tech", "nobody", "table", "hoe", "hoe_carried", "winter", "seed", "season", "late", "no_crop"
 		std::string Arg;    // what the reason names: a crop, a technology or a job ("" = nothing)
 		std::string Text;   // in English: "no barley seed in the store" (the commands' answers and the alerts' Text)
 		bool operator==(const FieldStall&) const = default;

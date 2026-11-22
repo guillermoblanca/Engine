@@ -438,10 +438,31 @@ namespace GB
 		return c != tribe.Config.Econ.Crops.end() && (c->second.Tech.empty() || tribe.ClanKnowsTech(c->second.Tech));
 	}
 
+	bool FarmZones::RipensInTime(const Tribe& tribe, const CropDef& crop)
+	{
+		const SeasonClock& clock = tribe.Config.Seasons;
+		const double now = tribe.WorldSeconds();
+		Season s = clock.At(now);
+		double left = static_cast<double>(clock.SeasonSeconds) * (1.0 - static_cast<double>(clock.Progress(now)));
+		double growth = 2.0 * static_cast<double>(std::max(crop.StageSeconds, 0.01f));   // seconds of growth at rate 1: sown -> sprout -> grown
+		for (int k = 0; k < 4 && s != Season::Winter; ++k)
+		{
+			growth -= left * static_cast<double>(crop.Rate(s));
+			if (growth <= 0.0) return true;
+			s = static_cast<Season>((static_cast<int>(s) + 1) % 4);
+			left = static_cast<double>(clock.SeasonSeconds);
+		}
+		return false;
+	}
+
+	bool FarmZones::SowsNow(const Tribe& tribe, const CropDef& crop)
+	{
+		return crop.SowsIn(tribe.CurrentSeason()) && RipensInTime(tribe, crop);
+	}
+
 	std::string FarmZones::AutoCrop(const Tribe& tribe)
 	{
 		const EconomyRules& econ = tribe.Config.Econ;
-		const Season season = tribe.CurrentSeason();
 		// the item a crop yields most of (not its seed), and how many of it a plot gives
 		auto produceOf = [](const CropDef& crop, int& total, int& most)
 		{
@@ -460,7 +481,7 @@ namespace GB
 			int bestStock = 0, bestYield = 0;
 			for (const auto& [id, crop] : econ.Crops)
 			{
-				if (!crop.SowsIn(season) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id)) continue;
+				if (!SowsNow(tribe, crop) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id)) continue;
 				int yield = 0, most = 0;
 				const std::string produce = produceOf(crop, yield, most);
 				const int stock = produce.empty() ? 0 : tribe.Stored(produce);
@@ -488,7 +509,7 @@ namespace GB
 		float bestHave = 0.0f, bestFeeds = 0.0f;
 		for (const auto& [id, crop] : econ.Crops)
 		{
-			if (!crop.SowsIn(season) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id)) continue;
+			if (!SowsNow(tribe, crop) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id)) continue;
 			int yield = 0, most = 0;
 			const std::string produce = produceOf(crop, yield, most);
 			if (produce.empty()) continue;
@@ -518,16 +539,15 @@ namespace GB
 	std::string FarmZones::CropFor(const Tribe& tribe, const Field& field) const
 	{
 		const EconomyRules& econ = tribe.Config.Econ;
-		const Season season = tribe.CurrentSeason();
 		const Zone* z = Of(field.Name);
 		if (z && z->Plan != "sow") return {};
 		if (!z || z->Auto) return AutoCrop(tribe);   // the clan's own fields and the zones in auto
 		if (!z->Crop.empty())
 		{
 			const auto c = econ.Crops.find(z->Crop);
-			return c != econ.Crops.end() && c->second.SowsIn(season) && tribe.m_Store.Count(c->second.Seed) > 0 && Knows(tribe, z->Crop) ? z->Crop : std::string();
+			return c != econ.Crops.end() && SowsNow(tribe, c->second) && tribe.m_Store.Count(c->second.Seed) > 0 && Knows(tribe, z->Crop) ? z->Crop : std::string();
 		}
-		for (const auto& [id, crop] : econ.Crops) if (crop.SowsIn(season) && tribe.m_Store.Count(crop.Seed) > 0 && Knows(tribe, id)) return id;   // the first by id (as before)
+		for (const auto& [id, crop] : econ.Crops) if (SowsNow(tribe, crop) && tribe.m_Store.Count(crop.Seed) > 0 && Knows(tribe, id)) return id;   // the first by id (as before)
 		return {};
 	}
 

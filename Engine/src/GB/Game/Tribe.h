@@ -32,6 +32,7 @@
 #include "GB/Game/Scenery.h"
 #include "GB/Game/Schedule.h"
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/ShoreWater.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/RecipeChoices.h"
@@ -197,6 +198,7 @@ namespace GB
 		std::string Property = "communal";
 		int PantryPerMember = 4;                    // food a household keeps in its pantry for each of its members ("pantryPerMember")
 		int MembersPerWell = 0;                     // a well dug for every this many living ("membersPerWell"; 0: the clan never digs one)
+		ShoreRules Shore;                           // T396: drinking at a river or a lake ("shore"; GB/Game/ShoreWater.h); off without the key
 		// ---- the camp and its store (not in the content file: set by whoever builds the tribe)
 		glm::vec2 Camp{ 0.0f };       // where the store and the campfire are (x, z)
 		float CampY = 0.0f;           // ground height there
@@ -865,6 +867,7 @@ namespace GB
 		void Finish(TribeMember& m);
 		void Eat(TribeMember& m);
 		void Drink(TribeMember& m);
+		void DrinkAtShore(TribeMember& m);   // T396: at the end of a walk to the water (GB/Game/ShoreWater.h)
 		bool ToolsReady() const;
 		bool CanCraftTool(const TribeMember& m) const;
 		float RoleWeight(const TribeMember& m, const std::string& kind) const { return MemberWeight(m, kind); }
@@ -1058,6 +1061,7 @@ namespace GB
 		WorkPriorities m_Work;   // T306: the people's tables of work priorities (saved under "priorities" when there is one)
 		StockGoals m_Goals;      // T307: the stock goals (saved under "stock" when there is one)
 		FarmZones m_Zones;       // T280: the player's farm zones (saved under "farmzones" when there is one)
+		ShoreWater m_Shore;      // T396: where the water is near each cell (a memo of the terrain: not saved; cleared with a new world, SetRegions)
 		ResearchQueue m_Research;   // T324: the player's research queue (saved under "research" when there is one)
 		HouseModules m_Modules;     // TALLERES 10 (prototype): the modules of the houses (saved under "modules" when there is one)
 		RecipeChoices m_RecipeChoices;   // TL4 (prototype): the recipes forbidden or kept per building (saved under "recipeChoices" when there is one)
