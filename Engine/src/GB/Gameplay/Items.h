@@ -161,7 +161,7 @@ namespace GB
 		std::string Prop;
 		float ScaleMin = 1.0f, ScaleMax = 1.0f;
 		int Stack = 0;
-		// R1: resource zones ("zones": { "perKm2", "min", "max", "radiusMin", "radiusMax", "fallback": [biomes] }): the type grows only inside a few round areas of the map
+		// R1: resource zones ("zones": { "perKm2", "min", "max", "radiusMin", "radiusMax", "fallback": [biomes], "ground": [biomes] }): the type grows only inside a few round areas of the map
 		// (a copper vein, a flint field, a clay bank), chosen from the seed where the centre's ground fits; PerHectare is the density inside them.
 		// PerKm2 0 = no zones: it grows wherever the ground fits.
 		struct ZoneRule
@@ -172,6 +172,10 @@ namespace GB
 			// biomes a zone may stand on when the map has too few places of Biomes for Min zones ("fallback": a small meadow map still gets
 			// its copper vein, so the copper age can be reached on it); the nodes of such a zone grow on these biomes too
 			std::vector<std::string> Fallback;
+			// T397 ("ground": [biomes]): more biomes a node may stand on inside one of its zones, besides Biomes (and Fallback in a fallback zone).
+			// Biomes still choose where a zone's centre goes; inside it the zone decides (a flint field whose centre is on a thin shore keeps its
+			// outcrops on the meadow beside it). Empty = the nodes keep to Biomes, as before.
+			std::vector<std::string> Ground;
 			bool operator==(const ZoneRule&) const = default;
 		};
 		ZoneRule Zones;

@@ -530,6 +530,17 @@ namespace GB
 								if (!f->is_array()) return "node '" + d.Id + "': spawn zones fallback must be a list of biomes";
 								for (const auto& b : *f) { if (!b.is_string()) return "node '" + d.Id + "': spawn zones fallback must be a list of biomes"; r.Fallback.push_back(b.get<std::string>()); }
 							}
+							if (const auto g = z->find("ground"); g != z->end())   // T397
+							{
+								if (!g->is_array()) return "node '" + d.Id + "': spawn zones ground must be a list of biomes";
+								for (const auto& b : *g)
+								{
+									if (!b.is_string()) return "node '" + d.Id + "': spawn zones ground must be a list of biomes";
+									const std::string name = b.get<std::string>();
+									if (std::find(std::begin(kBiomes), std::end(kBiomes), name) == std::end(kBiomes)) return "node '" + d.Id + "': unknown spawn zones ground biome '" + name + "'";
+									r.Ground.push_back(name);
+								}
+							}
 							if (!(r.PerKm2 >= 0.0f && r.PerKm2 <= 100.0f) || r.Min < 0 || r.Max < 0 || (r.Max > 0 && r.Max < r.Min)) return "node '" + d.Id + "': spawn zones perKm2 (0..100), min or max out of range";
 							if (!(r.RadiusMin >= 5.0f && r.RadiusMax >= r.RadiusMin && r.RadiusMax <= 500.0f)) return "node '" + d.Id + "': spawn zones radius (5..500) out of range";
 						}
@@ -644,6 +655,7 @@ namespace GB
 					Json z = { { "perKm2", Round3(r.PerKm2) }, { "min", r.Min }, { "radiusMin", Round3(r.RadiusMin) }, { "radiusMax", Round3(r.RadiusMax) } };
 					if (r.Max > 0) z["max"] = r.Max;
 					if (!r.Fallback.empty()) z["fallback"] = r.Fallback;
+					if (!r.Ground.empty()) z["ground"] = r.Ground;
 					sp["zones"] = z;
 				}
 				o["spawn"] = sp;
