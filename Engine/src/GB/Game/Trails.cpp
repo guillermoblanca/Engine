@@ -481,12 +481,8 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ the tribe's part
-	// What the clan does with its paths, in the log and in the telemetry (TellClan writes only the log: every line of the log has its "say" event)
-	void Tribe::TrailNote(const std::string& text)
-	{
-		TellClan(text);
-		if (m_Telemetry) EmitEvent("say", m_ClanName, std::string(), std::string(), "the clan " + text);
-	}
+	// What the clan does with its paths, in the log and in the telemetry (ClanJournal::TrailNote)
+	void Tribe::TrailNote(const std::string& text) { m_Journal.TrailNote(*this, m_Telemetry, m_Time, Config.Simulation.LogLines, m_ClanName, text); }
 
 	float Tribe::TrailPace(const glm::vec2& at) const
 	{

@@ -533,7 +533,7 @@ namespace GB
 			c.Health = level(NeedName::Health);
 			row.Members.push_back(std::move(c));
 		}
-		m_Chronicle.Add(std::move(row));
+		m_Journal.Record().Add(std::move(row));
 	}
 
 	float Tribe::SurvivalFactor(const Job& job) const

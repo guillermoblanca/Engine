@@ -478,8 +478,8 @@ namespace GB
 		m_Research.Reset();   // T324
 		m_Modules.Clear(); m_RecipeChoices.Clear(); m_Shops.Clear();   // TALLERES 10, TL4 (prototype), TL2
 		m_Claims.Clear();
-		m_Log.clear();
-		m_Chronicle.Clear();
+		m_Journal.Lines().clear();
+		m_Journal.Record().Clear();
 		m_Telemetry.Clear();
 		m_Store = Inventory(StoreSlots(), 0.0f);
 		m_Stores.Clear();
@@ -749,17 +749,7 @@ namespace GB
 		return StandingSpot(m, FirePos(), angle, 1.3f, false);
 	}
 
-	void Tribe::Say(const TribeMember& m, const std::string& text)
-	{
-		char t[32];
-		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		m_Log.push_back(t + m.Name + " (" + m.Role + ") " + text);
-		m_Chronicle.Event(m_Time, m.Name, text);
-		if (m_Telemetry) EmitEvent("say", m.Name, std::string(), std::string(), text);
-		if (m_History) Chronicled(m, text);
-		if (static_cast<int>(m_Log.size()) > Config.Simulation.LogLines + Config.Simulation.LogLines / 4)   // a ring: the oldest quarter goes at once
-			m_Log.erase(m_Log.begin(), m_Log.begin() + static_cast<std::ptrdiff_t>(m_Log.size() - static_cast<size_t>(Config.Simulation.LogLines)));
-	}
+	void Tribe::Say(const TribeMember& m, const std::string& text) { m_Journal.Say(*this, m_Telemetry, m_Time, Config.Simulation.LogLines, m, text); }
 
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
@@ -1186,7 +1176,7 @@ namespace GB
 		m_Cost.Thinks = m_Cost.Budget = m_Cost.Due = 0;
 		m_Cost.ThinkMs = 0.0;
 		m_Time += static_cast<double>(dt);
-		if (m_Chronicle.Due(m_Time)) RecordRow();
+		if (m_Journal.Record().Due(m_Time)) RecordRow();
 		if (m_Telemetry.Due(m_Time)) EmitTelemetry();
 		// (H16: the milliseconds of each part, for `stats ai` and the scale tests; laps of the wall clock, never read by the simulation)
 		auto mark = std::chrono::steady_clock::now();
@@ -2492,7 +2482,7 @@ namespace GB
 		for (const auto& [node, who] : m_Claims.All()) claims[node] = who;
 		j["claims"] = claims;
 		Json log = Json::array();
-		for (size_t i = m_Log.size() > 200 ? m_Log.size() - 200 : 0; i < m_Log.size(); ++i) log.push_back(m_Log[i]);
+		for (size_t i = m_Journal.Lines().size() > 200 ? m_Journal.Lines().size() - 200 : 0; i < m_Journal.Lines().size(); ++i) log.push_back(m_Journal.Lines()[i]);
 		j["log"] = log;
 		j["board"] = Json::parse(m_Board.ToJson());   // H7 (an older save has none: the board starts empty and the skills at 0)
 		j["boardTimer"] = m_BoardTimer;
@@ -2646,9 +2636,9 @@ namespace GB
 		m_Claims.Clear();
 		if (j.contains("claims") && j["claims"].is_object())
 			for (const auto& [node, who] : j["claims"].items()) if (who.is_string()) m_Claims.Claim(node, who.get<std::string>());
-		m_Log.clear();
+		m_Journal.Lines().clear();
 		if (j.contains("log") && j["log"].is_array())
-			for (const Json& l : j["log"]) if (l.is_string()) m_Log.push_back(l.get<std::string>());
+			for (const Json& l : j["log"]) if (l.is_string()) m_Journal.Lines().push_back(l.get<std::string>());
 		m_Sounds.Clear();
 		m_Sounds.SetSeq(j.value("soundSeq", static_cast<uint64_t>(0)));
 		// A save from before the campfire was an interactive kept its own burning state: the fire pit is built from it, with the heat it had left

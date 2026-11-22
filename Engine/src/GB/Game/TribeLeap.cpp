@@ -60,7 +60,7 @@ namespace GB
 		Happen("leap", std::string(), std::string(), line);   // (no place: everyone of the clan knows it)
 		char t[48];
 		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		m_Log.push_back(std::string(t) + line);
+		m_Journal.Lines().push_back(std::string(t) + line);
 		return r;
 	}
 }

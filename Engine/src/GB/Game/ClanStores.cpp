@@ -503,7 +503,7 @@ namespace GB
 			++m_Upgraded;
 			char t[48];
 			std::snprintf(t, sizeof t, "%6.1f ", tribe.m_Time);
-			tribe.m_Log.push_back(std::string(t) + "the clan moves " + std::to_string(moved) + " things from " + old + " into " + site + " and pulls " + old + " down: a better store");
+			tribe.m_Journal.Lines().push_back(std::string(t) + "the clan moves " + std::to_string(moved) + " things from " + old + " into " + site + " and pulls " + old + " down: a better store");
 			it = m_Upgrades.erase(it);
 		}
 		// one at a time, while food goes off or lies by the fire with no room, and a site is free
@@ -567,6 +567,6 @@ namespace GB
 		std::string site;
 		if (!tribe.StartSite(better->Id, *spot, &site).empty() || site.empty()) return;
 		m_Upgrades[site] = oldName;
-		tribe.m_Log.back() += ": a better store for the clan's food than " + oldName;
+		tribe.m_Journal.Lines().back() += ": a better store for the clan's food than " + oldName;
 	}
 }

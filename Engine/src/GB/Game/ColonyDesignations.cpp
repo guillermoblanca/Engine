@@ -40,7 +40,7 @@ namespace GB
 	{
 		char t[48];
 		std::snprintf(t, sizeof t, "%6.1f ", tribe.m_Time);
-		tribe.m_Log.push_back(std::string(t) + text);
+		tribe.m_Journal.Lines().push_back(std::string(t) + text);
 	}
 
 	float ColonyDesignations::MemberPriority(const Tribe& tribe, const TribeMember& m, const std::string& node)

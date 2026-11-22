@@ -87,7 +87,7 @@ namespace GB
 		for (const SocietyEvent& e : events)
 		{
 			if (m_Telemetry) EmitEvent(e.Kind.c_str(), e.Who, e.Other, std::string(), e.Text);
-			if (m_History && (e.Kind == "pair" || e.Kind == "norm" || e.Kind == "tradition")) Happen(e.Kind, e.Kind == "pair" ? e.Who : std::string(), e.Kind == "pair" ? e.Other : std::string(), (e.Kind == "pair" ? e.Who + " " : std::string()) + e.Text);   // V1 (as a log line: "Ana pairs with Biel")
+			if (m_Journal.History() && (e.Kind == "pair" || e.Kind == "norm" || e.Kind == "tradition")) Happen(e.Kind, e.Kind == "pair" ? e.Who : std::string(), e.Kind == "pair" ? e.Other : std::string(), (e.Kind == "pair" ? e.Who + " " : std::string()) + e.Text);   // V1 (as a log line: "Ana pairs with Biel")
 			if (e.Kind != "birth" && e.Kind != "death") SocialHears(e);   // social life: the rites of passage (TribeSocial.cpp; a birth is told by Born)
 			if (e.Kind == "death")
 			{

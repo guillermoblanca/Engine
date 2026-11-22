@@ -933,7 +933,7 @@ namespace GB
 		static const std::map<std::string, std::string> kSay = { { "chat", "chats with " }, { "story", "tells a story to " }, { "gossip", "gossips with " },
 			{ "teach", "shows something to " }, { "console", "consoles " }, { "settle", "makes peace with " }, { "greet", "greets " }, { "share", "shares food with " },
 			{ "groom", "grooms " }, { "play", "plays with " } };
-		if (m_History) Gossip(m, *other, kind, about);   // V2: what they remember passes from one to the other (TribeHistory.cpp)
+		if (m_Journal.History()) Gossip(m, *other, kind, about);   // V2: what they remember passes from one to the other (TribeHistory.cpp)
 		const auto said = kSay.find(kind);
 		Say(m, (said != kSay.end() ? said->second : kind + " with ") + other->Name + (kind == "gossip" || about.empty() ? std::string() : " (" + about + ")"));
 		return true;

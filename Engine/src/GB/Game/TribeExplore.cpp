@@ -59,15 +59,7 @@ namespace GB
 		}
 	}
 
-	void Tribe::TellClan(const std::string& text)
-	{
-		char t[32];
-		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		m_Log.push_back(t + std::string("the clan ") + text);
-		if (m_History) { TribeMember clan; Chronicled(clan, text); }   // V1 (the clan speaks: nobody in particular)
-		if (static_cast<int>(m_Log.size()) > Config.Simulation.LogLines + Config.Simulation.LogLines / 4)
-			m_Log.erase(m_Log.begin(), m_Log.begin() + static_cast<std::ptrdiff_t>(m_Log.size() - static_cast<size_t>(Config.Simulation.LogLines)));
-	}
+	void Tribe::TellClan(const std::string& text) { m_Journal.TellClan(*this, m_Time, Config.Simulation.LogLines, text); }
 
 	// ------------------------------------------------------------------ what the clan knows
 	// A node is worth knowing about while it has something or grows back (an empty bush regrows; a quarried rock does not).
