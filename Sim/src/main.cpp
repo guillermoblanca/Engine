@@ -26,6 +26,7 @@
 #include "GB/Gameplay/Ecology.h"
 #include "GB/Gameplay/Interactives.h"
 #include "GB/Gameplay/ShippedContent.h"
+#include "GB/Gameplay/WorldResources.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/Gameplay/AbilitySystemComponent.h"
 #include "GB/Log.h"
@@ -150,7 +151,8 @@ int main(int argc, char** argv)
 	double days = 3.0, every = 60.0, years = 0.0, stagnantDays = 0.0;
 	bool stopClanDead = false, stopExtinct = false;
 	int clans = 1, members = 4, party = 0;
-	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = true, game = false;
+	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = true, game = false, countNodes = false;
+	float countAbundance = 0.0f;
 	std::string biome = "temperate", path, profile, note, pack, graph;
 	float size = 0.0f;
 	int resolution = 0, trees = -1, rocks = -1;
@@ -202,6 +204,8 @@ int main(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--report")) report = true;   // at the end, each clan's settlement, fields, economy and goals
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
 		else if (!std::strcmp(argv[i], "--no-farming")) noFarming = true;   // T277: no crops (the content's economy.crops emptied): clans that never sow
+		else if (!std::strcmp(argv[i], "--count-nodes")) countNodes = true;   // T397: generate the world, plan its wild nodes as `resources world` does, print them by type and quit
+		else if (Arg(argv[i], "--abundance", v)) countAbundance = static_cast<float>(std::atof(v.c_str()));   // T397: --count-nodes at this density (`resources world <density>`)
 		else if (!std::strcmp(argv[i], "--combat")) combat = true;
 		else if (!std::strcmp(argv[i], "--no-content")) content = false;   // the bare engine: no buildings, no technologies (the old runs)
 		else if (!std::strcmp(argv[i], "--hostile")) hostile = combat = true;
@@ -287,6 +291,36 @@ int main(int argc, char** argv)
 			if (zonePlots[3] > 0) f.Columns = zonePlots[3];
 		}
 		if (noFarming) era->Config.Econ.Crops.clear();   // T277: no crop, so no seed sows a field (TribeEconomy: "no crops in the loaded content")
+	}
+	if (countNodes)   // T397: the wild nodes of this world as the editor's `resources world` with no density plants them (PlanWorldNature at the pack's abundance), no simulation
+	{
+		if (!era) { std::fprintf(stderr, "--count-nodes needs the content (not --no-content)\n"); return 2; }
+		GB::NatureConfig nature = era->Nature;
+		if (countAbundance > 0.0f) nature.Abundance = countAbundance;
+		if (!(nature.Abundance > 0.0f)) nature.Abundance = 1.0f;
+		const GB::ResourceGround ground = GB::ResourceGroundOf(world);
+		const std::vector<GB::ResourceSpot> spots = GB::PlanWorldNature(ground, era->Nodes, nature, seed);
+		uint32_t print = 2166136261u;   // a fingerprint of every spot (type and position, in order): the same number = the same layout
+		for (const GB::ResourceSpot& s : spots)
+		{
+			for (const char c : s.Node) { print ^= static_cast<uint8_t>(c); print *= 16777619u; }
+			for (const float v : { s.Position.x, s.Position.z })
+			{
+				uint32_t bits = 0;
+				std::memcpy(&bits, &v, sizeof bits);
+				print ^= bits; print *= 16777619u;
+			}
+		}
+		std::map<std::string, int> zones;
+		for (const GB::ResourceZone& z : GB::PlanResourceZones(ground, era->Nodes, seed)) ++zones[z.Node];
+		std::printf("nodes seed %u, %.0f m, %zu spots, fingerprint %08x\n", seed, static_cast<double>(desc.Extent()), spots.size(), print);
+		for (const auto& [id, n] : GB::CountSpots(spots))
+			if (const auto z = zones.find(id); z != zones.end()) std::printf("  %-16s %4d  (%d zones)\n", id.c_str(), n, z->second);
+			else std::printf("  %-16s %4d\n", id.c_str(), n);
+		const std::map<std::string, int> counted = GB::CountSpots(spots);
+		for (const auto& [id, n] : zones)
+			if (!counted.count(id)) std::printf("  %-16s %4d  (%d zones)\n", id.c_str(), 0, n);
+		return 0;
 	}
 	GB::SimSetup setup;
 	setup.World = &world;
