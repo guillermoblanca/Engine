@@ -15,6 +15,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 
 	class StoreLayout
 	{
@@ -34,11 +35,14 @@ namespace GB
 		};
 
 		// The clan's finished store buildings (Held left empty), in the order of the settlement (deterministic).
-		static std::vector<Place> Buildings(const Tribe& tribe);
+		static std::vector<Place> Buildings(const TribeContext& ctx);
+		static std::vector<Place> Buildings(const Tribe& tribe);   // (the same, for the hosts: on tribe.Context())
 		// Room left in a place for more of an item, given what it holds: food fills FoodRoom first, then Room; the rest only Room.
+		static int Free(const TribeContext& ctx, const Place& place, const std::string& item);
 		static int Free(const Tribe& tribe, const Place& place, const std::string& item);
 
 		// The real layout: each building with what the ledger says it holds, and what lies by the fire.
+		static StoreLayout Of(const TribeContext& ctx);
 		static StoreLayout Of(const Tribe& tribe);
 
 		const std::vector<Place>& Places() const { return m_Places; }

@@ -353,7 +353,7 @@ namespace GB
 		TribeMember* m = MemberNamed(player);
 		if (!m || !m->Player || m->Dead || !m->Body) return { false, "no player called " + player + " in the clan" };
 		std::string shed;   // T255: at a store building of the clan, it leaves things in it; by the fire, by the fire (the clan carries them in)
-		for (const StoreLayout::Place& p : StoreLayout::Buildings(*this)) if (shed.empty() && glm::distance(Where(*m), p.Pos) <= p.Reach) shed = p.Name;
+		for (const StoreLayout::Place& p : StoreLayout::Buildings(Context())) if (shed.empty() && glm::distance(Where(*m), p.Pos) <= p.Reach) shed = p.Name;
 		if (shed.empty() && !NearCampForPlayer(*m)) return { false, "the store is at the camp (" + Fixed(glm::distance(Where(*m), Config.Economy.Camp)) + " m away)" };
 		Inventory& bag = m->Body->Bag();
 		const Job* held = m_Board.ClaimOf(player);

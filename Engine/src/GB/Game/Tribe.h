@@ -76,24 +76,15 @@ namespace GB
 	class Tribe
 	{
 		friend class UseLearning;   // T181: learning by use and curiosity (GB/Game/UseLearning.h), out of this class
-		friend class StoreLayout;   // T248: where the main store's things lie (GB/Game/StoreLayout.h), out of this class
 		friend class ClanStores;    // T255: the store buildings' ledger (GB/Game/ClanStores.h), out of this class
 		friend class ColonyOrders;  // T268: direct orders and their mandate (GB/Game/ColonyOrders.h), out of this class
-		friend class ColonyDesignations;  // T270: the marks of the player and the queue of sites (GB/Game/ColonyDesignations.h), out of this class
-		friend class WorkPriorities;  // T306: the table of work priorities of each person (GB/Game/WorkPriorities.h), out of this class
 		friend class StockGoals;      // T307: the stock goals of the clan (GB/Game/StockGoals.h), out of this class
-		friend class ResearchQueue;   // T324: the player's research queue (GB/Game/ResearchQueue.h), out of this class
-		friend class TechTiers;       // T323: the steps of the tree of technologies (GB/Game/TechTiers.h), out of this class
 		friend class FarmZones;       // T280: the farm zones the player paints (GB/Game/FarmZones.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
 		friend class WildSeeds;       // T328: wild seed from afar when the clan may till and has none (GB/Game/WildSeeds.h), out of this class
-		friend class BushKeeper;      // T335: a berry bush moved by the camp (GB/Game/BushKeeper.h), out of this class
 		friend class HouseModules;    // TALLERES 10 (prototype): the modules of the houses' yards (GB/Game/HouseModules.h), out of this class
-		friend class RecipeChoices;   // TL4 (prototype): which recipes each building makes (GB/Game/RecipeChoices.h), out of this class
 		friend class Workshops;       // TL1, TL2: the time of a batch and the workshops (GB/Game/Workshops.h), out of this class
 		friend class HomeMeals;       // T372: a household with dining keeps its pantry and eats at home (GB/Game/HomeMeals.h), out of this class
-		friend class Routes;          // T372: the last legs of each person's walks (GB/Game/Routes.h), out of this class
-		friend class ResearchSeats;   // T380: the seats of the research stations and what moved each technology on (GB/Game/ResearchSeats.h)
 	public:
 		TribeConfig Config;
 
@@ -102,6 +93,11 @@ namespace GB
 		Tribe& operator=(const Tribe&) = delete;
 		Tribe(Tribe&&) = delete;
 		Tribe& operator=(Tribe&&) = delete;
+		// T10 K4: the context of a component's call (GB/Game/TribeContext.h), for the components and their hosts; build it per call, keep
+		// nothing. The const one is for the read-only calls (the const methods that hand on a const TribeContext&): the references it holds
+		// are not const, so only a function that only reads may get it.
+		TribeContext Context();
+		TribeContext Context() const;
 		void Bind(EntityWorld& entities, GameplayWorld& gameplay, const ItemLibrary& items, const RecipeBook& recipes, const std::map<std::string, ResourceNodeDef>& nodes);
 		void AddMember(const std::string& name, const std::string& role, ITribeBody* body);
 		void Clear();
@@ -774,14 +770,37 @@ namespace GB
 			int InFlight(const std::string& site, const std::string& item) const override;
 			void UpdateGoals() override;
 			glm::vec2 SleepSpot(const TribeMember& m) const override;
+			bool IsFood(const std::string& item) const override;
+			const TribeMember* FindMember(const std::string& name) const override;
+			float SurvivalFactor(const Job& job) const override;
+			void TellClan(const std::string& text) override;
+			void NoteClan(const std::string& text) override;
+			bool ClanKnows(const Recipe& r) const override;
+			float Hour() const override;
+			Season CurrentSeason() const override;
+			double WorldSeconds() const override;
+			float AgendaFactor(const std::string& role, const std::string& kind, float hour, Season season) const override;
+			float MemberWeight(const TribeMember& m, const std::string& kind) const override;
+			std::string SkillFamilyOf(const std::string& kind) const override;
+			bool HasFire() const override;
+			std::vector<TribeSettlementSite> SettlementSites() const override;
+			void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) override;
+			int FoodIn(const Inventory& inv) const override;
+			const TribeHousehold* HouseholdOf(const std::string& member) const override;
+			const Inventory* Pantry(const std::string& household) const override;
+			bool ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const override;
+			std::string ShopWorkplaceOf(const std::string& member) const override;
+			bool ModuleUseSpot(const std::string& site, glm::vec2& at) const override;
+			bool ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const override;
+			bool HomeDines(const std::string& home) const override;
+			bool TechKnows(const std::string& verb) const override;
+			std::string TechWhyNot(const std::string& kind, const std::string& what) const override;
+			std::string TransplantHeld(const std::string& node, const glm::vec2& at) const override;
+			std::string TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const override;
 		private:
 			Tribe& m_Tribe;
 		};
 		Services m_Do{ *this };
-		// The context of a component's call, built for each call (never kept). The const one is for the read-only calls (the const methods
-		// that hand on a const TribeContext&): the references it holds are not const, so only a function that only reads may get it.
-		TribeContext Context();
-		TribeContext Context() const;
 		ClanTelemetry m_Telemetry;   // T10 K2: the sink (not owned), the clan, the clocks and what was written (GB/Game/ClanTelemetry.h)
 		std::map<std::string, int> m_Culture;    // V4
 		bool m_Leaping = false;                  // V6: inside Leap (the society lives its days fed and sheltered)

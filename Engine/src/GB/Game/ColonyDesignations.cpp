@@ -20,32 +20,32 @@ namespace GB
 		constexpr float kDesignateBase = 2.2f;  // the board's priority of a mark of priority 1 (JobRules::Priority "designate" says otherwise)
 	}
 
-	bool ColonyDesignations::NodePos(const Tribe& tribe, const std::string& node, glm::vec2& out)
+	bool ColonyDesignations::NodePos(const TribeContext& ctx, const std::string& node, glm::vec2& out)
 	{
-		if (!tribe.m_Entities) return false;
-		const EntityId id = tribe.m_Entities->FindByName(node);
+		if (!ctx.World.Entities) return false;
+		const EntityId id = ctx.World.Entities->FindByName(node);
 		if (id == NullEntity) return false;
-		const glm::vec4 p = tribe.m_Entities->WorldMatrix(id)[3];
+		const glm::vec4 p = ctx.World.Entities->WorldMatrix(id)[3];
 		out = { p.x, p.z };
 		return true;
 	}
 
-	int ColonyDesignations::AmountOf(const Tribe& tribe, const std::string& node)
+	int ColonyDesignations::AmountOf(const TribeContext& ctx, const std::string& node)
 	{
-		const AbilitySystemComponent* a = tribe.m_Gameplay ? tribe.m_Gameplay->Find(node) : nullptr;
+		const AbilitySystemComponent* a = ctx.World.Gameplay ? ctx.World.Gameplay->Find(node) : nullptr;
 		return a && a->HasTag("Resource.Node") ? ResourceSystem::Amount(*a) : -1;
 	}
 
-	void ColonyDesignations::Logged(Tribe& tribe, const std::string& text)
+	void ColonyDesignations::Logged(TribeContext& ctx, const std::string& text)
 	{
 		char t[48];
-		std::snprintf(t, sizeof t, "%6.1f ", tribe.m_Time);
-		tribe.m_Journal.Lines().push_back(std::string(t) + text);
+		std::snprintf(t, sizeof t, "%6.1f ", ctx.Time);
+		ctx.Journal.Lines().push_back(std::string(t) + text);
 	}
 
-	float ColonyDesignations::MemberPriority(const Tribe& tribe, const TribeMember& m, const std::string& node)
+	float ColonyDesignations::MemberPriority(const TribeContext& ctx, const TribeMember& m, const std::string& node)
 	{
-		return tribe.WorkTable().MarkFactor(tribe, m, node);   // T306
+		return ctx.Colony.WorkTable.MarkFactor(ctx, m, node);   // T306
 	}
 
 	float ColonyDesignations::PriorityFactor(int priority)
@@ -53,13 +53,14 @@ namespace GB
 		return std::clamp(1.1f - 0.1f * static_cast<float>(priority), 0.1f, 1.0f);
 	}
 
-	std::string ColonyDesignations::KindOf(const Tribe& tribe, const std::string& node)
+	std::string ColonyDesignations::KindOf(const TribeContext& ctx, const std::string& node)
 	{
-		const AbilitySystemComponent* a = tribe.m_Gameplay ? tribe.m_Gameplay->Find(node) : nullptr;
+		const AbilitySystemComponent* a = ctx.World.Gameplay ? ctx.World.Gameplay->Find(node) : nullptr;
 		if (!a || !a->HasTag("Resource.Node")) return {};
-		for (const auto& [id, def] : tribe.m_Defs) if (a->HasTag("Resource.Node." + id)) return id;
+		for (const auto& [id, def] : ctx.Defs) if (a->HasTag("Resource.Node." + id)) return id;
 		return {};
 	}
+	std::string ColonyDesignations::KindOf(const Tribe& tribe, const std::string& node) { return KindOf(tribe.Context(), node); }
 
 	const ColonyDesignations::Mark* ColonyDesignations::MarkOf(const std::string& node) const
 	{
@@ -67,22 +68,23 @@ namespace GB
 		return it == m_Marks.end() ? nullptr : &it->second;
 	}
 
-	ColonyDesignations::Reply ColonyDesignations::Designate(Tribe& tribe, const std::string& node, int priority)
+	ColonyDesignations::Reply ColonyDesignations::Designate(TribeContext& ctx, const std::string& node, int priority)
 	{
 		if (priority < 1 || priority > 10) return { false, "the priority goes from 1 (first) to 10 (last)" };
-		if (!tribe.m_Gameplay || !tribe.m_Gameplay->Find(node) || !tribe.m_Gameplay->Find(node)->HasTag("Resource.Node")) return { false, "there is no node called " + node };
-		if (KindOf(tribe, node).empty()) return { false, node + " is not a node the clan can work" };
-		if (const std::string why = TechVerbs::WhyNot(tribe, "designate", KindOf(tribe, node)); !why.empty()) return { false, "the clan " + why };   // T322
-		if (AmountOf(tribe, node) <= 0) return { false, node + " is empty" };
+		if (!ctx.World.Gameplay || !ctx.World.Gameplay->Find(node) || !ctx.World.Gameplay->Find(node)->HasTag("Resource.Node")) return { false, "there is no node called " + node };
+		if (KindOf(ctx, node).empty()) return { false, node + " is not a node the clan can work" };
+		if (const std::string why = ctx.Do.TechWhyNot("designate", KindOf(ctx, node)); !why.empty()) return { false, "the clan " + why };   // T322
+		if (AmountOf(ctx, node) <= 0) return { false, node + " is empty" };
 		const bool again = m_Marks.count(node) != 0;
 		Mark& mark = m_Marks[node];
-		if (!again) mark.Since = tribe.m_Time;
+		if (!again) mark.Since = ctx.Time;
 		mark.Priority = priority;
-		Logged(tribe, "the clan is asked to gather " + node + " first (priority " + std::to_string(priority) + ")");
+		Logged(ctx, "the clan is asked to gather " + node + " first (priority " + std::to_string(priority) + ")");
 		return { true, node + (again ? " stays marked, now with priority " : " is marked to gather (priority ") + std::to_string(priority) + (again ? "" : ")") };
 	}
+	ColonyDesignations::Reply ColonyDesignations::Designate(Tribe& tribe, const std::string& node, int priority) { TribeContext ctx = tribe.Context(); return Designate(ctx, node, priority); }
 
-	ColonyDesignations::Reply ColonyDesignations::Clear(Tribe& tribe, const std::string& node, int priority, const std::string& field)
+	ColonyDesignations::Reply ColonyDesignations::Clear(TribeContext& ctx, const std::string& node, int priority, const std::string& field)
 	{
 		if (const auto it = m_Marks.find(node); it != m_Marks.end())
 		{
@@ -90,30 +92,31 @@ namespace GB
 			return { true, node + " is marked already" };
 		}
 		if (priority < 1 || priority > 10) return { false, "the priority goes from 1 (first) to 10 (last)" };
-		if (!tribe.m_Gameplay || !tribe.m_Gameplay->Find(node) || !tribe.m_Gameplay->Find(node)->HasTag("Resource.Node")) return { false, "there is no node called " + node };
-		const std::string kind = KindOf(tribe, node);
+		if (!ctx.World.Gameplay || !ctx.World.Gameplay->Find(node) || !ctx.World.Gameplay->Find(node)->HasTag("Resource.Node")) return { false, "there is no node called " + node };
+		const std::string kind = KindOf(ctx, node);
 		if (kind.empty()) return { false, node + " is not a node the clan can work" };
-		if (const std::string why = TechVerbs::WhyNot(tribe, "designate", kind); !why.empty()) return { false, "the clan " + why };
-		if (AmountOf(tribe, node) <= 0) return { false, node + " is empty" };
+		if (const std::string why = ctx.Do.TechWhyNot("designate", kind); !why.empty()) return { false, "the clan " + why };
+		if (AmountOf(ctx, node) <= 0) return { false, node + " is empty" };
 		Mark& mark = m_Marks[node];
-		mark.Since = tribe.m_Time;
+		mark.Since = ctx.Time;
 		mark.Priority = priority;
 		mark.Field = field;
-		Logged(tribe, "the clan is to clear " + node + " out of " + field + " (priority " + std::to_string(priority) + ")");
+		Logged(ctx, "the clan is to clear " + node + " out of " + field + " (priority " + std::to_string(priority) + ")");
 		return { true, node + " is marked to clear out of " + field };
 	}
+	ColonyDesignations::Reply ColonyDesignations::Clear(Tribe& tribe, const std::string& node, int priority, const std::string& field) { TribeContext ctx = tribe.Context(); return Clear(ctx, node, priority, field); }
 
-	std::vector<std::string> ColonyDesignations::Stand(const Tribe& tribe, const std::string& node)
+	std::vector<std::string> ColonyDesignations::Stand(const TribeContext& ctx, const std::string& node)
 	{
-		const std::string kind = KindOf(tribe, node);
+		const std::string kind = KindOf(ctx, node);
 		glm::vec2 origin;
-		if (kind.empty() || !NodePos(tribe, node, origin)) return {};
+		if (kind.empty() || !NodePos(ctx, node, origin)) return {};
 		// the nodes of the kind near it, by name (the flood below walks them in that order: the same stand for the same world)
 		std::map<std::string, glm::vec2> near;
-		for (const GameplayWorld::Tagged& t : tribe.m_Gameplay->WithTag("Resource.Node." + kind))
+		for (const GameplayWorld::Tagged& t : ctx.World.Gameplay->WithTag("Resource.Node." + kind))
 		{
 			glm::vec2 p;
-			if (*t.Name == node || !NodePos(tribe, *t.Name, p) || glm::distance(p, origin) > kAllRadius) continue;
+			if (*t.Name == node || !NodePos(ctx, *t.Name, p) || glm::distance(p, origin) > kAllRadius) continue;
 			if (ResourceSystem::Amount(*t.System) <= 0) continue;
 			near.emplace(*t.Name, p);
 		}
@@ -135,64 +138,68 @@ namespace GB
 		return out;
 	}
 
-	ColonyDesignations::Reply ColonyDesignations::DesignateAll(Tribe& tribe, const std::string& node, int priority)
+	ColonyDesignations::Reply ColonyDesignations::DesignateAll(TribeContext& ctx, const std::string& node, int priority)
 	{
 		if (priority < 1 || priority > 10) return { false, "the priority goes from 1 (first) to 10 (last)" };
-		const Reply first = Designate(tribe, node, priority);
+		const Reply first = Designate(ctx, node, priority);
 		if (!first.Ok) return first;
 		int n = 0;
-		for (const std::string& other : Stand(tribe, node))
+		for (const std::string& other : Stand(ctx, node))
 		{
 			Mark& mark = m_Marks[other];
-			if (mark.Since == 0.0 && other != node) mark.Since = tribe.m_Time;
+			if (mark.Since == 0.0 && other != node) mark.Since = ctx.Time;
 			mark.Priority = priority;
 			++n;
 		}
-		Logged(tribe, "the clan is asked to gather the stand of " + node + " first (" + std::to_string(n) + " " + KindOf(tribe, node) + ", priority " + std::to_string(priority) + ")");
-		return { true, std::to_string(n) + " " + KindOf(tribe, node) + " of the stand of " + node + " are marked to gather (priority " + std::to_string(priority) + ")" };
+		Logged(ctx, "the clan is asked to gather the stand of " + node + " first (" + std::to_string(n) + " " + KindOf(ctx, node) + ", priority " + std::to_string(priority) + ")");
+		return { true, std::to_string(n) + " " + KindOf(ctx, node) + " of the stand of " + node + " are marked to gather (priority " + std::to_string(priority) + ")" };
 	}
+	ColonyDesignations::Reply ColonyDesignations::DesignateAll(Tribe& tribe, const std::string& node, int priority) { TribeContext ctx = tribe.Context(); return DesignateAll(ctx, node, priority); }
 
-	ColonyDesignations::Reply ColonyDesignations::Undesignate(Tribe& tribe, const std::string& node, bool all)
+	ColonyDesignations::Reply ColonyDesignations::Undesignate(TribeContext& ctx, const std::string& node, bool all)
 	{
 		std::vector<std::string> lift{ node };
-		if (all) lift = Stand(tribe, node);
+		if (all) lift = Stand(ctx, node);
 		int n = 0;
 		for (const std::string& x : lift) n += static_cast<int>(m_Marks.erase(x));
 		if (n == 0) return { false, node + " is not marked" };
-		Logged(tribe, "the mark on " + node + (n > 1 ? " and its stand" : std::string()) + " is lifted");
+		Logged(ctx, "the mark on " + node + (n > 1 ? " and its stand" : std::string()) + " is lifted");
 		return { true, n == 1 ? "the mark on " + node + " is lifted" : std::to_string(n) + " marks lifted (the stand of " + node + ")" };
 	}
+	ColonyDesignations::Reply ColonyDesignations::Undesignate(Tribe& tribe, const std::string& node, bool all) { TribeContext ctx = tribe.Context(); return Undesignate(ctx, node, all); }
 
 	// ------------------------------------------------------------------ the site queue
-	std::vector<std::string> ColonyDesignations::SiteOrder(const Tribe& tribe) const
+	std::vector<std::string> ColonyDesignations::SiteOrder(const TribeContext& ctx) const
 	{
 		std::vector<std::string> open;
-		for (const Tribe::Placed& p : tribe.Placements()) if (!p.State.Done) open.push_back(p.Name);
-		tribe.Modules().OpenWorks(open);   // T367: a house being grown or closed is an open site too
+		for (const TribePlaced& p : ctx.Do.Placements()) if (!p.State.Done) open.push_back(p.Name);
+		ctx.Colony.Modules.OpenWorks(open);   // T367: a house being grown or closed is an open site too
 		std::vector<std::string> out;
 		for (const std::string& s : m_Sites) if (std::find(open.begin(), open.end(), s) != open.end()) out.push_back(s);
 		for (const std::string& s : open) if (std::find(out.begin(), out.end(), s) == out.end()) out.push_back(s);
 		return out;
 	}
+	std::vector<std::string> ColonyDesignations::SiteOrder(const Tribe& tribe) const { return SiteOrder(tribe.Context()); }
 
-	bool ColonyDesignations::QueueSite(const Tribe& tribe, const std::string& site)
+	bool ColonyDesignations::QueueSite(const TribeContext& ctx, const std::string& site)
 	{
 		if (std::find(m_Sites.begin(), m_Sites.end(), site) != m_Sites.end()) return false;
 		bool open = false;
-		for (const Tribe::Placed& p : tribe.Placements()) open = open || (p.Name == site && !p.State.Done);
-		open = open || tribe.Modules().WorkOn(site) != nullptr;   // T367
+		for (const TribePlaced& p : ctx.Do.Placements()) open = open || (p.Name == site && !p.State.Done);
+		open = open || ctx.Colony.Modules.WorkOn(site) != nullptr;   // T367
 		if (!open) return false;
 		// what was queued and is no open site any more goes (stood up, called off)
-		const std::vector<std::string> order = SiteOrder(tribe);
+		const std::vector<std::string> order = SiteOrder(ctx);
 		m_Sites.erase(std::remove_if(m_Sites.begin(), m_Sites.end(), [&](const std::string& s) { return std::find(order.begin(), order.end(), s) == order.end(); }), m_Sites.end());
 		m_Sites.push_back(site);
 		return true;
 	}
+	bool ColonyDesignations::QueueSite(const Tribe& tribe, const std::string& site) { return QueueSite(tribe.Context(), site); }
 
-	ColonyDesignations::Reply ColonyDesignations::MoveSite(const Tribe& tribe, const std::string& site, const std::string& how)
+	ColonyDesignations::Reply ColonyDesignations::MoveSite(const TribeContext& ctx, const std::string& site, const std::string& how)
 	{
 		if (how != "up" && how != "down" && how != "top" && how != "bottom") return { false, "usage: game site <id> up|down|top|bottom" };
-		std::vector<std::string> order = SiteOrder(tribe);
+		std::vector<std::string> order = SiteOrder(ctx);
 		const auto it = std::find(order.begin(), order.end(), site);
 		if (it == order.end()) return { false, "no open site of the clan called '" + site + "'" };
 		size_t i = static_cast<size_t>(it - order.begin());
@@ -206,31 +213,32 @@ namespace GB
 		m_Sites = order;
 		return { true, "site " + site + " is now " + std::to_string(i + 1) + " of " + std::to_string(order.size()) + " in the queue" };
 	}
+	ColonyDesignations::Reply ColonyDesignations::MoveSite(const Tribe& tribe, const std::string& site, const std::string& how) { return MoveSite(tribe.Context(), site, how); }
 
 	void ColonyDesignations::SiteGone(const std::string& site)
 	{
 		m_Sites.erase(std::remove(m_Sites.begin(), m_Sites.end(), site), m_Sites.end());
 	}
 
-	bool ColonyDesignations::OpenFor(const Tribe& tribe, const std::string& site, const std::string& kind, const TribeMember* asking) const
+	bool ColonyDesignations::OpenFor(const TribeContext& ctx, const std::string& site, const std::string& kind, const TribeMember* asking) const
 	{
-		for (const Tribe::Placed& p : tribe.Placements())
+		for (const TribePlaced& p : ctx.Do.Placements())
 		{
 			if (p.Name != site) continue;
-			if (p.State.Done) return tribe.Modules().WorkOpenFor(tribe, site, kind, asking);   // T367: a work on a standing house (none: false)
+			if (p.State.Done) return ctx.Do.ModuleWorkOpenFor(site, kind, asking);   // T367: a work on a standing house (none: false)
 			if (kind == "build")
 			{
 				if (!p.State.Ready) return false;
 				int builders = 0;
-				for (const TribeMember& o : tribe.m_Members) if (&o != asking && !o.Dead && o.Job == "build" && o.Detail == site) ++builders;
-				return builders < tribe.Config.Builders;
+				for (const TribeMember& o : ctx.Members) if (&o != asking && !o.Dead && o.Job == "build" && o.Detail == site) ++builders;
+				return builders < ctx.Config.Builders;
 			}
 			// deliver: something the phase lacks that nobody is bringing yet and the store has (or what stands in for it)
 			for (const auto& [item, n] : p.State.Missing)
 			{
-				if (n - tribe.InFlight(site, item) <= 0) continue;
-				int have = tribe.m_Store.Count(item);
-				if (const auto sub = p.State.Substitutes.find(item); sub != p.State.Substitutes.end()) for (const std::string& other : sub->second) have += tribe.m_Store.Count(other);
+				if (n - ctx.Do.InFlight(site, item) <= 0) continue;
+				int have = ctx.Store.Count(item);
+				if (const auto sub = p.State.Substitutes.find(item); sub != p.State.Substitutes.end()) for (const std::string& other : sub->second) have += ctx.Store.Count(other);
 				if (have > 0) return true;
 			}
 			return false;
@@ -238,86 +246,87 @@ namespace GB
 		return false;
 	}
 
-	float ColonyDesignations::SiteFactor(const Tribe& tribe, const std::string& site, const std::string& kind, const TribeMember* asking) const
+	float ColonyDesignations::SiteFactor(const TribeContext& ctx, const std::string& site, const std::string& kind, const TribeMember* asking) const
 	{
 		if (m_Sites.empty()) return 1.0f;
-		for (const std::string& s : SiteOrder(tribe))
+		for (const std::string& s : SiteOrder(ctx))
 		{
 			if (s == site) return 1.0f;   // nothing before it can take this work now: it is the first
-			if (OpenFor(tribe, s, kind, asking)) return kLater;
+			if (OpenFor(ctx, s, kind, asking)) return kLater;
 		}
 		return 1.0f;
 	}
+	float ColonyDesignations::SiteFactor(const Tribe& tribe, const std::string& site, const std::string& kind, const TribeMember* asking) const { return SiteFactor(tribe.Context(), site, kind, asking); }
 
 	// ------------------------------------------------------------------ the tribe's hooks
-	void ColonyDesignations::Post(Tribe& tribe)
+	void ColonyDesignations::Post(TribeContext& ctx)
 	{
 		if (!m_Sites.empty())   // the sites that stood up or were called off leave the queue
 		{
-			const std::vector<std::string> order = SiteOrder(tribe);
+			const std::vector<std::string> order = SiteOrder(ctx);
 			m_Sites.erase(std::remove_if(m_Sites.begin(), m_Sites.end(), [&](const std::string& s) { return std::find(order.begin(), order.end(), s) == order.end(); }), m_Sites.end());
 		}
 		if (m_Marks.empty()) return;
-		const JobRules& rules = tribe.Config.Work.Jobs;
+		const JobRules& rules = ctx.Config.Work.Jobs;
 		const auto base = rules.Priority.find("designate");
 		const float top = base != rules.Priority.end() ? base->second : kDesignateBase;
 		for (auto it = m_Marks.begin(); it != m_Marks.end();)
 		{
 			const std::string& node = it->first;
-			const int amount = AmountOf(tribe, node);
-			const std::string kind = KindOf(tribe, node);
+			const int amount = AmountOf(ctx, node);
+			const std::string kind = KindOf(ctx, node);
 			if (amount <= 0 || kind.empty())
 			{
-				Logged(tribe, "the mark on " + node + " is lifted: " + (amount < 0 || kind.empty() ? "it is gone" : "it is spent"));
+				Logged(ctx, "the mark on " + node + " is lifted: " + (amount < 0 || kind.empty() ? "it is gone" : "it is spent"));
 				it = m_Marks.erase(it);
 				continue;
 			}
-			tribe.m_Board.Post("designate", node, tribe.SkillFamilyOf(kind), static_cast<float>(amount), top * PriorityFactor(it->second.Priority), 1,
-				"marked by you to gather (priority " + std::to_string(it->second.Priority) + ")", tribe.m_Time, rules);
+			ctx.Board.Post("designate", node, ctx.Do.SkillFamilyOf(kind), static_cast<float>(amount), top * PriorityFactor(it->second.Priority), 1,
+				"marked by you to gather (priority " + std::to_string(it->second.Priority) + ")", ctx.Time, rules);
 			++it;
 		}
 	}
 
-	float ColonyDesignations::JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const
+	float ColonyDesignations::JobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const
 	{
-		if (!m.Body || !tribe.m_Items) return 0.0f;
-		const std::string kind = KindOf(tribe, job.Target);
-		const auto def = tribe.m_Defs.find(kind);
-		if (def == tribe.m_Defs.end() || AmountOf(tribe, job.Target) <= 0) return 0.0f;
+		if (!m.Body || !ctx.World.Items) return 0.0f;
+		const std::string kind = KindOf(ctx, job.Target);
+		const auto def = ctx.Defs.find(kind);
+		if (def == ctx.Defs.end() || AmountOf(ctx, job.Target) <= 0) return 0.0f;
 		Inventory& bag = m.Body->Bag();
-		if (!def->second.RequiresTag.empty() && bag.CountTagged(*tribe.m_Items, def->second.RequiresTag) == 0) return 0.0f;   // the tool the node asks for
-		if (!tribe.m_Knowledge.CanGather(m.Name, kind)) return 0.0f;   // a node only those who know a technology work (H11)
-		if (tribe.m_Claims.HeldByOther(job.Target, m.Name)) return 0.0f;
+		if (!def->second.RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def->second.RequiresTag) == 0) return 0.0f;   // the tool the node asks for
+		if (!ctx.Knowledge.CanGather(m.Name, kind)) return 0.0f;   // a node only those who know a technology work (H11)
+		if (ctx.Claims.HeldByOther(job.Target, m.Name)) return 0.0f;
 		glm::vec2 at;
-		if (!NodePos(tribe, job.Target, at) || !m.Body->CanReach(at)) return 0.0f;
-		const AbilitySystemComponent* asc = tribe.m_Gameplay->Find(m.Name);
+		if (!NodePos(ctx, job.Target, at) || !m.Body->CanReach(at)) return 0.0f;
+		const AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name);
 		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;
-		const float liking = std::max(0.6f, tribe.MemberWeight(m, kind));   // anyone helps; its trade, more
-		return job.Priority * liking * Falloff(glm::distance(tribe.Where(m), at), 80.0f) * vigor * MemberPriority(tribe, m, job.Target);
+		const float liking = std::max(0.6f, ctx.Do.MemberWeight(m, kind));   // anyone helps; its trade, more
+		return job.Priority * liking * Falloff(glm::distance(ctx.Do.Where(m), at), 80.0f) * vigor * MemberPriority(ctx, m, job.Target);
 	}
 
-	void ColonyDesignations::Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& options) const
+	void ColonyDesignations::Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options) const
 	{
-		if (m_Marks.empty() || !m.Body || !tribe.m_Items) return;
-		const Job* held = tribe.m_Board.ClaimOf(m.Name);
+		if (m_Marks.empty() || !m.Body || !ctx.World.Items) return;
+		const Job* held = ctx.Board.ClaimOf(m.Name);
 		if (!held || held->Kind != "designate") return;
 		const auto mark = m_Marks.find(held->Target);
-		const std::string kind = KindOf(tribe, held->Target);
-		const auto def = tribe.m_Defs.find(kind);
-		const int amount = AmountOf(tribe, held->Target);
+		const std::string kind = KindOf(ctx, held->Target);
+		const auto def = ctx.Defs.find(kind);
+		const int amount = AmountOf(ctx, held->Target);
 		glm::vec2 at;
-		if (mark == m_Marks.end() || def == tribe.m_Defs.end() || amount <= 0 || !NodePos(tribe, held->Target, at)) return;
+		if (mark == m_Marks.end() || def == ctx.Defs.end() || amount <= 0 || !NodePos(ctx, held->Target, at)) return;
 		Inventory probe = m.Body->Bag();
-		if (probe.Add(*tribe.m_Items, def->second.Item, std::max(1, def->second.PerGather)) <= 0) return;   // its bag is full: the store first
+		if (probe.Add(*ctx.World.Items, def->second.Item, std::max(1, def->second.PerGather)) <= 0) return;   // its bag is full: the store first
 		// the player showed the clan where it is: it knows the node as it is now
-		if (!m.Mind.Memory.Find(held->Target)) m.Mind.Memory.Observe({ held->Target, kind, at, amount, tribe.m_Time, false });
+		if (!m.Mind.Memory.Find(held->Target)) m.Mind.Memory.Observe({ held->Target, kind, at, amount, ctx.Time, false });
 		UtilityOption o;
 		o.Kind = "gather";
 		o.Target = held->Target;
 		o.Where = at;
 		const float prio = PriorityFactor(mark->second.Priority);
-		const float reach = Falloff(glm::distance(tribe.Where(m), at), 120.0f);
-		const float agenda = tribe.AgendaFactor(m.Role, "gather", tribe.Hour(), tribe.CurrentSeason());
+		const float reach = Falloff(glm::distance(ctx.Do.Where(m), at), 120.0f);
+		const float agenda = ctx.Do.AgendaFactor(m.Role, "gather", ctx.Do.Hour(), ctx.Do.CurrentSeason());
 		o.Score = kOptionWeight * prio * reach * agenda;
 		o.Factors.push_back({ "marked by you", kOptionWeight * prio });
 		o.Factors.push_back({ "distance", reach });
@@ -326,10 +335,10 @@ namespace GB
 		options.push_back(o);
 	}
 
-	void ColonyDesignations::Gathered(Tribe& tribe, const TribeMember& m) const
+	void ColonyDesignations::Gathered(TribeContext& ctx, const TribeMember& m) const
 	{
 		if (m_Marks.empty()) return;
-		if (const Job* held = tribe.m_Board.ClaimOf(m.Name); held && held->Kind == "designate" && held->Target == m.Detail) tribe.m_Board.Progress(m.Name, 1.0f, tribe.m_Time);
+		if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "designate" && held->Target == m.Detail) ctx.Board.Progress(m.Name, 1.0f, ctx.Time);
 	}
 
 	// ------------------------------------------------------------------ for people and saving
