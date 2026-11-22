@@ -82,6 +82,10 @@ namespace
 		bool ExecuteSocial(TribeMember&, const UtilityOption&) override { return false; }
 		std::string DepositPlace(const TribeMember&, glm::vec2&) const override { return {}; }
 		float Mood(const std::string&) const override { return 0.0f; }
+		void TrailNote(const std::string&) override {}
+		std::map<std::string, int> SiteDemand() const override { return {}; }
+		float StockWanted(const std::string&) const override { return 0.0f; }
+		void Practise(TribeMember&, const std::string&, const std::string&, float) override {}
 	};
 }
 

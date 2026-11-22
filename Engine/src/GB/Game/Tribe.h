@@ -22,7 +22,7 @@
 #include "GB/Game/Society.h"
 #include "GB/Game/FoundingRules.h"
 #include "GB/Game/Social.h"
-#include "GB/Game/Trails.h"
+#include "GB/Game/ClanTrails.h"
 #include "GB/Game/TribeBias.h"
 #include "GB/Game/TribeContext.h"
 #include "GB/Game/TribeTypes.h"
@@ -160,13 +160,13 @@ namespace GB
 		// With buildings the tribe also tells the economy (H18) where the stations of its buildings are (SetStations) and what its sites still need (SetDemand).
 		void SetBuildings(const std::map<std::string, BuildingDef>* defs);
 		// ---- T5c: trails and built paths (Trails.cpp): the clan's grid of worn ground, how fast a member walks at a place, and for people.
-		const TrailState& Trails() const { return m_Trails; }
-		TrailState& Trails() { return m_Trails; }
+		const TrailState& Trails() const { return m_TrailsPart.State(); }
+		TrailState& Trails() { return m_TrailsPart.State(); }
 		float TrailPace(const glm::vec2& at) const;
 		std::string TrailsReport() const;
 		// Who reads the ground again when a trail's tier changes (the editor: its navigation grid's UpdateRegion over the rectangle min..max, x z).
 		// Called within Update, so a run is the same whatever its frames. Unset: nobody (a test, a headless run).
-		void SetTrailNavigation(std::function<void(const glm::vec2& min, const glm::vec2& max)> refresh) { m_TrailNav = std::move(refresh); }
+		void SetTrailNavigation(std::function<void(const glm::vec2& min, const glm::vec2& max)> refresh) { m_TrailsPart.SetNavigation(std::move(refresh)); }
 		const std::map<std::string, BuildingDef>* Buildings() const { return m_Buildings; }
 		// The finished buildings of the camp (what makes a clan's claims stronger, H13).
 		int BuildingCount() const;
@@ -705,17 +705,13 @@ namespace GB
 		void SettlementOptions(TribeMember& m, std::vector<UtilityOption>& opts) const;
 		int ExecuteSettlement(TribeMember& m, const UtilityOption& o);   // -1: not a settlement option; 0: failed; 1: given
 		bool FinishSettlement(TribeMember& m, const std::string& job);   // false: not a settlement job
-		// T5c (Trails.cpp): the members' walks wear the grid, the stretch to pave, the "pave" option, carrying it out and its end
+		// T5c (Trails.cpp): the members' walks wear the grid, the stretch to pave, the "pave" option, carrying it out and its end (T10 K6: one-line
+		// calls on ClanTrails, GB/Game/ClanTrails.h)
 		void StepTrails(float dt);
-		void PlanPaving(float dt);
-		int PaveSurplus(const std::string& item) const;
 		void TrailOptions(TribeMember& m, std::vector<UtilityOption>& opts);
 		bool ExecuteTrails(TribeMember& m, const UtilityOption& o);
 		bool FinishTrails(TribeMember& m, const std::string& job);   // false: not "pave"
 		void TrailNote(const std::string& text);   // a line of the clan in the log, and its "say" event in the telemetry
-		std::set<std::pair<int, int>> TrailNavBlocks(bool all);   // the navigation blocks under the cells whose tier changed (all: under every trail)
-		void TellTrailNav(const std::set<std::pair<int, int>>& blocks);
-		void FlushTrailNav(bool all);
 		void ReplaceTrails(TrailState&& next);   // a load or a clear: the navigation reads again the ground of the old grid and of the new one
 		void ShelterNeeds(TribeMember& m, float dt);
 		glm::vec2 SleepSpot(const TribeMember& m) const;                   // its bed in its household's house, else a free bed, else its place at the camp
@@ -830,6 +826,10 @@ namespace GB
 			bool ExecuteSocial(TribeMember& m, const UtilityOption& option) override;
 			std::string DepositPlace(const TribeMember& m, glm::vec2& where) const override;
 			float Mood(const std::string& member) const override;
+			void TrailNote(const std::string& text) override;
+			std::map<std::string, int> SiteDemand() const override;
+			float StockWanted(const std::string& item) const override;
+			void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -949,8 +949,7 @@ namespace GB
 		std::string m_ClanName = "Clan";
 		ConflictState m_Conflict;     // H14 (saved under "conflict")
 		SocialState m_Social;         // social life (saved under "social")
-		TrailState m_Trails;          // T5c: the worn ground and the stretch to pave (saved under "trails")
-		std::function<void(const glm::vec2&, const glm::vec2&)> m_TrailNav;   // T5c: SetTrailNavigation
+		ClanTrails m_TrailsPart;      // T5c: the worn ground, the stretch to pave (saved under "trails") and SetTrailNavigation (T10 K6: GB/Game/ClanTrails.h)
 		using Animal = GB::TribeAnimal;
 		std::vector<Animal> m_Animals;   // the animals of the rules near the camp, refreshed with the conflict clock (not saved: the world has them)
 
