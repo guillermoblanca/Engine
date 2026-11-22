@@ -1,5 +1,6 @@
 #pragma once
 #include "GB/Game/Logistics.h"
+#include "GB/Game/StoreLayout.h"   // (StoreLayout::Place, in ILogisticsServices: a nested type has no forward declaration)
 #include "GB/Game/TribeTypes.h"
 #include <cstddef>
 #include <glm/glm.hpp>
@@ -68,17 +69,17 @@ namespace GB
 		virtual const TribeHousehold* HouseholdOf(const std::string& member) const = 0;
 		virtual bool IsBusy(const TribeMember& m) const = 0;
 		virtual int StoreCap(const std::string& item) const = 0;            // how much of `item` the store keeps
+		virtual size_t IndexOf(const TribeMember& m) const = 0;             // its index in Members (K12a: up from INeedPackServices, ClanLogistics asks it too)
+		virtual int Stored(const std::string& item) const = 0;              // units in the main store and every stockpile (K12a: up from IWorkServices)
 
 	protected:
 		~ITribeBase() = default;   // never deleted through the interface: the tribe owns what implements it
 	};
 
-	// K4: what only NeedPacks asks. Ctx.NeedDo.
+	// K4: what only NeedPacks asks. Ctx.NeedDo. (K12a: empty since IndexOf went up to ITribeBase, ClanLogistics asks it too; kept, as the
+	// need_packs test builds its context with it, until a cut drops it with NeedDo.)
 	class INeedPackServices
 	{
-	public:
-		virtual size_t IndexOf(const TribeMember& m) const = 0;             // its index in Members
-
 	protected:
 		~INeedPackServices() = default;   // never deleted through the interface: the tribe owns what implements it
 	};
@@ -196,7 +197,6 @@ namespace GB
 		virtual bool FoodCeilingReached() const = 0;                        // T359: days of food enough (FoodCeiling::Reached)
 		virtual float FoodUnitsFor(const std::string& item, float days, float mouths) const = 0;   // T346: units of `item` that feed them so long (FoodStock::UnitsFor)
 		virtual float StoreKeep() const = 0;                                // the buildings' factor on how fast the store's food goes off
-		virtual int Stored(const std::string& item) const = 0;              // units in the main store and every stockpile
 		virtual bool ToolsReady() const = 0;                                // every worker has the tool of its trade
 		virtual float FireFuel() const = 0;
 		virtual bool FireBurning() const = 0;
@@ -208,10 +208,31 @@ namespace GB
 		~IWorkServices() = default;   // never deleted through the interface: the tribe owns what implements it
 	};
 
+	// K12a: what ClanLogistics asks. The calls on the parts of the colony that still ask for the tribe (ClanStores, HomeMeals) and on
+	// TechModifiers; the ones on ClanStores and HomeMeals go when those come onto the context (K12b). Ctx.LogisticsDo.
+	class ILogisticsServices
+	{
+	public:
+		virtual int CarryLimit(const TribeMember& m) const = 0;             // things it carries before it goes to a store
+		virtual bool StoresActive() const = 0;                               // ClanStores::Active
+		virtual int StoresReserveShort(const std::string& item) const = 0;   // ClanStores::ReserveShort
+		virtual std::string StoresDestination(const std::string& item, const glm::vec2& from, StoreLayout::Place* place = nullptr) const = 0;   // ClanStores::Destination
+		virtual bool StoresFind(const std::string& building, StoreLayout::Place& out) const = 0;   // ClanStores::Find
+		virtual Inventory StoresAt(const std::string& building) const = 0;  // ClanStores::At
+		virtual void StoresReconcile() = 0;                                  // ClanStores::Reconcile
+		virtual float StoresKeep() const = 0;                                // ClanStores::Keep
+		virtual std::string HomePropertyOf(const std::string& member) const = 0;   // HomeMeals::PropertyOf
+		virtual void HomeStored(const TribeMember& m, const std::string& item, int count) = 0;   // HomeMeals::Stored
+		virtual float TechModifier(const std::string& key) const = 0;       // TechModifiers::Of
+
+	protected:
+		~ILogisticsServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
 	// Every service at once: only what implements them (Tribe::Services, a test's fake of all) names it; a component names its own interface.
 	// ITribeBase goes first, so that the calls most asked (Where, Order, Say) need no adjustment of `this`.
 	class ITribeServices : public ITribeBase, public INeedPackServices, public IColonyServices, public ITrailServices, public IPerceptionServices,
-		public IExploreServices, public IRaidServices, public IWorkServices
+		public IExploreServices, public IRaidServices, public IWorkServices, public ILogisticsServices
 	{
 	protected:
 		~ITribeServices() = default;
@@ -270,5 +291,6 @@ namespace GB
 		IExploreServices* ExploreDo = nullptr;  // ClanExplore
 		IRaidServices* RaidDo = nullptr;        // RaidPlanner
 		IWorkServices* WorkDo = nullptr;        // ClanWork
+		ILogisticsServices* LogisticsDo = nullptr;   // ClanLogistics (K12a)
 	};
 }

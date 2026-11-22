@@ -209,6 +209,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/ClanPerception.cpp
     src/GB/Game/ClanExplore.cpp
     src/GB/Game/ClanWork.cpp
+    src/GB/Game/ClanLogistics.cpp
     src/GB/Game/RaidPlanner.cpp
     src/GB/Game/TribeLeap.cpp
     src/GB/Game/ClansPolity.cpp

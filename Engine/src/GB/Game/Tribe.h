@@ -8,6 +8,7 @@
 #include "GB/Game/Chronicle.h"
 #include "GB/Game/ClanExplore.h"
 #include "GB/Game/ClanJournal.h"
+#include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanTelemetry.h"
 #include "GB/Game/Conflict.h"
 #include "GB/Game/DataNeeds.h"
@@ -648,7 +649,6 @@ namespace GB
 		bool ExecuteEconomy(TribeMember& m, const UtilityOption& option);
 		bool FinishEconomy(TribeMember& m, const std::string& job);
 		void HandOut(TribeMember& m, const std::string& at = std::string());   // T255: from what lies where it stands ("" the fire, a store building)
-		std::vector<ProductionWant> Wants() const;
 		ProductionInput ProductionInputs() const;   // T10 K10: what ProductionWants / PlanProductionNow read (GB/Game/Production.h), for one call
 		bool ClanKnows(const Recipe& r) const;
 		bool CanFarm(const TribeMember& m) const;
@@ -858,6 +858,17 @@ namespace GB
 			float FoodDays() const override;
 			std::string CraftStation(const std::string& recipe) const override;
 			float RoleWeight(const std::string& role, const std::string& kind) const override;
+			int CarryLimit(const TribeMember& m) const override;
+			bool StoresActive() const override;
+			int StoresReserveShort(const std::string& item) const override;
+			std::string StoresDestination(const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const override;
+			bool StoresFind(const std::string& building, StoreLayout::Place& out) const override;
+			Inventory StoresAt(const std::string& building) const override;
+			void StoresReconcile() override;
+			float StoresKeep() const override;
+			std::string HomePropertyOf(const std::string& member) const override;
+			void HomeStored(const TribeMember& m, const std::string& item, int count) override;
+			float TechModifier(const std::string& key) const override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -903,7 +914,6 @@ namespace GB
 		float VillageReach() const;                    // how far from the fire the clan builds now (grows with its people and buildings)
 		int FieldsWanted() const;                      // G2: the fields the clan marks out now (FarmRules::FieldsFor its living members)
 		bool KnowsNearHome(const TribeMember& m, const std::string& item) const;   // a node of `item`, not empty, on the home ground (its memory or the clan's)
-		int ToPantry(TribeMember& m, const std::string& item, int count);   // N1b: what of `count` goes to its household's pantry (and is moved there)
 		// F4: how much more a site (or what a site lacks) is worth for the time its phase has waited: 1 .. 1 + Construction.AgeMax
 		float SiteAge(const std::string& site) const;
 		float ItemAge(const std::string& item) const;
@@ -940,7 +950,12 @@ namespace GB
 		float m_CampTimer = 0.0f;     // members sitting together at the camp grow closer this often (Relations.CampSeconds)
 		std::string m_FoodBy;         // who last brought food to the store
 		std::map<std::string, std::string> m_LastWorker;   // node -> who last gathered from it
-		EconomyState m_Econ;          // H18: fields, stockpiles and counters (saved under "economy")
+		ClanLogistics m_Logistics;    // H18: the stores, the deposits, spoilage and the fields on the clock (T10 K12a: GB/Game/ClanLogistics.h)
+		// T10 K12a: the economy's state (fields, stockpiles and counters, saved under "economy") is ClanLogistics'; this is it by its old name, for
+		// the parts that still read and write it from here and from the friends (TribeEconomy's job pipeline, Settlement, TribePlayer, TribeSocial,
+		// ClanStores, FarmZones, HomeMeals, Workshops, WildSeeds); it goes as they do (K12b, K12a-2). Tribe is never copied nor moved, so the
+		// reference stays good; it is declared after m_Logistics, which it refers to.
+		EconomyState& m_Econ = m_Logistics.State();
 		ProductionPlan m_Plan;
 		StationFinder m_Stations;
 		std::map<std::string, std::map<std::string, int>> m_Demand;   // source -> item -> units
