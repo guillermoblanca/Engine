@@ -221,7 +221,7 @@ namespace GB
 		// the clan's senses: the nodes are listed once and their places kept (Tribe::RefreshSights): this one moved, so they are listed again,
 		// and what the clan and its people remember of it is where it is now
 		tribe.m_PosCache.erase(d.Target);
-		tribe.m_SightsWorld = nullptr;
+		tribe.m_Perception.ListNodesAgain();
 		tribe.m_Clan.Refresh(d.Target, d.At, 0, tribe.m_Time);
 		for (TribeMember& o : tribe.m_Members) o.Mind.Memory.Refresh(d.Target, d.At, 0, tribe.m_Time);
 		if (const auto held = tribe.m_Claims.All().find(d.Target); held != tribe.m_Claims.All().end() && held->second == m.Name) tribe.m_Claims.Release(d.Target);
@@ -300,7 +300,7 @@ namespace GB
 	void Transplant::Forget(Tribe& tribe, const std::string& node)
 	{
 		tribe.m_PosCache.erase(node);
-		tribe.m_SightsWorld = nullptr;   // (its senses list the nodes again, with the place it has now)
+		tribe.m_Perception.ListNodesAgain();   // (its senses list the nodes again, with the place it has now)
 		tribe.m_Clan.Forget(node);
 		for (TribeMember& o : tribe.m_Members) { o.Mind.Memory.Forget(node); o.Unreachable.erase(node); }
 	}

@@ -482,7 +482,7 @@ namespace GB
 		m_Recipes = &recipes;
 		m_PosCache.clear();
 		m_CacheEntities = 0;
-		m_SightsWorld = nullptr;   // (the nodes' sights are listed again)
+		m_Perception.ListNodesAgain();   // (the nodes' sights are listed again)
 		RegisterNeedContent(gameplay.Library);
 	}
 
@@ -536,30 +536,15 @@ namespace GB
 		m_Econ.Pantries.clear();
 		m_Colony->RouteLog.Clear();   // T372
 		ReplaceTrails(TrailState());   // T5c
-		m_Searches.clear();
-		m_HomeTimer = 0.0f;
-		m_HomeKnown = false;
-		m_Sounds.Clear();
+		m_Perception.Clear();   // T10 K7: the searches, the home ground's clock, the sounds, the sights and the occluders (ClanPerception::Clear)
 		m_Clan.Clear();
-		m_Sights.clear();
-		m_SightIndex.clear();
-		m_Occluders.clear();
 		m_PosCache.clear();
-		m_ByKind.clear();
-		m_SightSystems.clear();
-		m_SightCells.clear();
-		m_AgentCells.clear();
-		m_NodeSights = 0;
-		m_SightsWorld = nullptr;
 		m_Runtimes.clear();
 		m_Cursor = 0;
 		m_UpkeepTimer = m_SpoilTimer = 0.0f;
-		m_SightsTime = -1e9;
 		m_CostTotalMs = m_CostPeakMs = 0.0;
 		m_CostTicks = 0;
 		m_LodTimer = 0.0f;
-		m_OccBuilt.clear();
-		m_OccGrid.Clear();
 		m_Board.Clear();
 		m_BoardTimer = m_ReviewTimer = 0.0f;
 		m_Knowledge.Clear();
@@ -610,28 +595,6 @@ namespace GB
 		if (!m_Members.empty()) Say(m_Members.front(), burning ? "the campfire burns again" : "the campfire has no wood and goes out");
 	}
 
-	std::string Tribe::WhyNot(const TribeMember& m, const std::string& kind) const
-	{
-		const auto def = m_Defs.find(kind);
-		if (def != m_Defs.end() && m_Store.Count(def->second.Item) >= StoreCap(def->second.Item))
-			return "the store has enough " + def->second.Item + " (" + std::to_string(m_Store.Count(def->second.Item)) + "/" + std::to_string(StoreCap(def->second.Item)) + ")";
-		// what it remembers of that kind: it decides on its memory, not on what the world has (at the start it knows nothing)
-		int known = 0, empty = 0, claimed = 0, away = 0;
-		for (const auto& [name, e] : m.Mind.Memory.All())
-		{
-			if (e.Kind != kind) continue;
-			++known;
-			if (e.Amount == 0) ++empty;
-			else if (m_Claims.HeldByOther(name, m.Name)) ++claimed;
-			else if (const auto u = m.Unreachable.find(name); u != m.Unreachable.end() && u->second.first > m_Time) ++away;
-		}
-		if (known == 0) return "it knows no " + kind + " yet";
-		if (empty == known) return "every " + kind + " it knows is empty: it waits for them to regrow or looks for more";
-		if (claimed > 0 && claimed + empty == known) return "the " + kind + " nodes it knows are taken by others";
-		if (away > 0) return "the " + kind + " it knows could not be reached a moment ago";
-		return "the " + kind + " it knows are not worth the walk now";
-	}
-
 	// What the clan needs now, the only things worth looking for far from what it knows (explore, expeditions): food when it is short of it, what
 	// the building sites and the production chains lack, the wood and stone of a campfire still to light, and the seed of a crop once someone can
 	// farm and the clan has none (the way to the fields). Not what the stock table would merely like more of: acorns and logs, which nothing of
@@ -679,57 +642,6 @@ namespace GB
 				if (pick.empty() || h > top || (h == top && slot.Id < pick)) { pick = slot.Id; top = h; }
 			}
 		return !best.empty() ? best : night ? needed : std::string();
-	}
-
-	// The clan knows its home ground (it was founded there and walks it every day): every node within HomeRadius + HomeFalloff of the camp is on the
-	// clan's map with what it holds, refreshed every 30 s, and the members learn it at the camp (Share). Without it the nine reed beds of a
-	// village's own patch, 40 m off on the far side, were never seen: 2 reed gathers in 20 minutes while every shelter waited for its roof.
-	void Tribe::KnowHome(float dt)
-	{
-		m_HomeTimer -= dt;
-		if (m_HomeTimer > 0.0f) return;
-		const bool founding = !m_HomeKnown;
-		m_HomeTimer = 30.0f;
-		if (m_Sights.empty()) RefreshSights();
-		const float radius = Config.Exploration.HomeRadius + Config.Exploration.HomeFalloff;   // (the home ground and its edge: a village's own patch reaches ~85 m)
-		for (const Sight& s : m_Sights)
-		{
-			if (glm::distance(s.Pos, Config.Economy.Camp) > radius) continue;
-			const AbilitySystemComponent* node = m_Gameplay->Find(s.Name);
-			const int amount = node && node->Attributes().Has("Amount") ? ResourceSystem::Amount(*node) : s.Amount;
-			m_Clan.Observe({ s.Name, s.Kind, s.Pos, amount, m_Time, false });
-		}
-		if (founding)   // the first members were born there: they know it already, without waiting for their first visit to the camp
-			for (TribeMember& m : m_Members) if (!m.Dead) m.Mind.Memory.Merge(m_Clan);
-		m_HomeKnown = true;
-	}
-
-	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const
-	{
-		std::vector<ProductivityCell> out;
-		cell = std::max(cell, 2.0f);
-		struct Source { glm::vec2 Pos; float Worth; };
-		std::vector<Source> sources;
-		for (const auto& [name, e] : m_Clan.All())
-		{
-			const auto def = m_Defs.find(e.Kind);
-			if (def == m_Defs.end() || (def->second.Item != item && def->second.ExtraItem != item)) continue;
-			if (glm::distance(e.Pos, Config.Economy.Camp) > radius + 3.0f * reach) continue;
-			const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity);
-			sources.push_back({ e.Pos, amount * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f) });
-		}
-		if (sources.empty()) return out;
-		const int n = static_cast<int>(std::ceil(radius / cell));
-		for (int j = -n; j <= n; ++j)
-			for (int i = -n; i <= n; ++i)
-			{
-				const glm::vec2 p = Config.Economy.Camp + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * cell;
-				if (glm::distance(p, Config.Economy.Camp) > radius) continue;
-				float v = 0.0f;
-				for (const Source& s : sources) v += s.Worth * Falloff(glm::distance(p, s.Pos), reach);
-				if (v > 0.01f) out.push_back({ p, v });
-			}
-		return out;
 	}
 
 	bool Tribe::KnowsNearHome(const TribeMember& m, const std::string& item) const
@@ -848,10 +760,17 @@ namespace GB
 	std::map<std::string, int> Tribe::Services::SiteDemand() const { return m_Tribe.SiteDemand(); }
 	float Tribe::Services::StockWanted(const std::string& item) const { return m_Tribe.StockWanted(item); }
 	void Tribe::Services::Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) { m_Tribe.Practise(m, activity, key, units); }
+	void Tribe::Services::Tell(const std::vector<KnowledgeEvent>& events) { m_Tribe.Tell(events); }
+	void Tribe::Services::ShareAtlas(TribeMember& m) { m_Tribe.ShareAtlas(m); }
+	int Tribe::Services::StoreCap(const std::string& item) const { return m_Tribe.StoreCap(item); }
+
+	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
+	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
+	void Tribe::Share(TribeMember& m) { TribeContext ctx = Context(); m_Perception.Share(ctx, m); }
 
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
-		m_Sounds.Emit("scream", who, "", pos, radius, m_Time);
+		m_Perception.Sounds().Emit("scream", who, "", pos, radius, m_Time);
 	}
 
 	std::map<std::string, float> Tribe::NeedLevels(const TribeMember& m) const
@@ -995,203 +914,6 @@ namespace GB
 		// (the berries that spoiled here every SpoilSeconds now go off by their shelf life: StepEconomy, E6)
 	}
 
-	// ------------------------------------------------------------------ the senses
-	void Tribe::RefreshSights()
-	{
-		m_SightsTime = m_Time;
-		auto cellOf = [](const glm::vec2& p) { return (static_cast<long long>(static_cast<int>(std::floor(p.x / kSightCell))) << 32) ^ static_cast<long long>(static_cast<unsigned>(static_cast<int>(std::floor(p.y / kSightCell)))); };
-		bool occluders = false;
-		// A new revision with the same nodes and wells (an animal born or killed, a building's system made) changes nothing here: only a node or a
-		// well made or removed lists them again (the three clans of a big world rebuilt eleven thousand sights at every birth).
-		if (m_SightsWorld == m_Gameplay && m_SightsRevision != m_Gameplay->Revision() && !m_SightsMissing)
-		{
-			const auto& nodes = m_Gameplay->WithTag("Resource.Node");
-			const auto& wells = m_Gameplay->WithTag("Interactive.Well");
-			bool same = nodes.size() + wells.size() == m_SightSet.size();
-			for (size_t i = 0; same && i < nodes.size(); ++i) same = m_SightSet[i].first == nodes[i].System && m_SightSet[i].second == *nodes[i].Name;
-			for (size_t i = 0; same && i < wells.size(); ++i) same = m_SightSet[nodes.size() + i].first == wells[i].System && m_SightSet[nodes.size() + i].second == *wells[i].Name;
-			if (same) m_SightsRevision = m_Gameplay->Revision();
-		}
-		// (a node whose entity was not there yet is looked for again when the scene's entities change)
-		if (m_SightsWorld != m_Gameplay || m_SightsRevision != m_Gameplay->Revision() || (m_SightsMissing && m_Entities->Count() != m_CacheEntities))
-		{
-			m_SightsMissing = false;
-			// the nodes of the scene: listed again only when a system is made or removed (nodes do not move, nor change kind)
-			m_Sights.clear();
-			m_SightIndex.clear();
-			m_ByKind.clear();
-			m_SightSystems.clear();
-			m_SightCells.clear();
-			if (m_Entities->Count() != m_CacheEntities) { m_PosCache.clear(); m_CacheEntities = m_Entities->Count(); }
-			for (const auto& [name, system] : m_Gameplay->Systems())   // (nothing is made or removed here: no copy of the thousands of names)
-			{
-				const AbilitySystemComponent* asc = system.get();
-				if (!asc) continue;
-				std::string kind;
-				if (asc->HasTag("Resource.Node"))
-				{
-					// the kind is the first segment after "Resource.Node." of its tags (in their order, which is the defs' order): read off the
-					// sorted tags instead of asking for every kind of node in turn
-					static const std::string prefix = "Resource.Node.";
-					const auto& tags = asc->Tags().All();
-					for (auto it = tags.lower_bound(prefix); it != tags.end() && it->first.compare(0, prefix.size(), prefix) == 0 && kind.empty(); ++it)
-					{
-						const std::string id = it->first.substr(prefix.size(), it->first.find('.', prefix.size()) - prefix.size());
-						if (m_Defs.count(id)) kind = id;
-					}
-				}
-				else if (asc->HasTag("Interactive.Well")) kind = "well";
-				if (kind.empty()) continue;
-				auto cached = m_PosCache.find(name);
-				if (cached == m_PosCache.end())
-				{
-					const EntityId id = m_Entities->FindByName(name);
-					if (id == NullEntity) { m_SightsMissing = true; continue; }
-					const glm::vec4 p = m_Entities->WorldMatrix(id)[3];
-					cached = m_PosCache.emplace(name, glm::vec2(p.x, p.z)).first;
-				}
-				Sight s;
-				s.Name = name;
-				s.Kind = kind;
-				s.Pos = cached->second;
-				m_SightIndex[name] = m_Sights.size();
-				m_ByKind[kind].push_back(m_Sights.size());
-				m_SightCells[cellOf(s.Pos)].push_back(m_Sights.size());
-				m_Sights.push_back(std::move(s));
-				m_SightSystems.push_back(asc);
-			}
-			m_NodeSights = m_Sights.size();
-			m_SightsWorld = m_Gameplay;
-			m_SightsRevision = m_Gameplay->Revision();
-			m_SightSet.clear();   // (what the next revisions compare against)
-			for (const auto* list : { &m_Gameplay->WithTag("Resource.Node"), &m_Gameplay->WithTag("Interactive.Well") })
-				for (const GameplayWorld::Tagged& t : *list) m_SightSet.emplace_back(t.System, *t.Name);
-			occluders = true;
-		}
-		else
-		{
-			// the members of the last refresh go (they are filed again below)
-			for (size_t i = m_NodeSights; i < m_Sights.size(); ++i) m_SightIndex.erase(m_Sights[i].Name);
-			m_Sights.resize(m_NodeSights);
-		}
-		// what is left in each node; the occluders change only when a tree or a rock is used up or grows back
-		for (size_t i = 0; i < m_NodeSights; ++i)
-		{
-			Sight& s = m_Sights[i];
-			const int amount = s.Kind == "well" ? static_cast<int>(m_SightSystems[i]->Attribute("Water")) : ResourceSystem::Amount(*m_SightSystems[i]);
-			if ((s.Kind == "tree" || s.Kind == "rock") && (amount > 0) != (s.Amount > 0)) occluders = true;
-			s.Amount = amount;
-		}
-		if (occluders)
-		{
-			m_Occluders.clear();
-			for (size_t i = 0; i < m_NodeSights; ++i)
-				if ((m_Sights[i].Kind == "tree" || m_Sights[i].Kind == "rock") && m_Sights[i].Amount > 0) m_Occluders.push_back({ m_Sights[i].Name, m_Sights[i].Pos, m_Sights[i].Kind == "tree" ? 0.6f : 0.9f });
-			bool same = m_Occluders.size() == m_OccBuilt.size();
-			for (size_t i = 0; same && i < m_Occluders.size(); ++i) same = m_Occluders[i].Id == m_OccBuilt[i].Id;
-			if (!same) { m_OccGrid.Build(m_Occluders); m_OccBuilt = m_Occluders; }   // trees and rocks stay where they are: only felled ones change the set
-		}
-		m_AgentCells.clear();
-		for (const TribeMember& m : m_Members)
-		{
-			if (m.Dead || !m.Body) continue;
-			Sight s;
-			s.Name = m.Name;
-			s.Kind = "agent";
-			s.Pos = Where(m);
-			m_SightIndex[m.Name] = m_Sights.size();
-			m_AgentCells[cellOf(s.Pos)].push_back(m_Sights.size());
-			m_Sights.push_back(std::move(s));
-		}
-	}
-
-	// Turns the head (it follows the way it walks, and scans all round when it stands still) and sees what is in view.
-	void Tribe::Look(TribeMember& m)
-	{
-		AgentMind& mind = m.Mind;
-		const glm::vec2 pos = Where(m);
-		if (!mind.HasLast)
-		{
-			mind.LastPos = pos;
-			mind.HasLast = true;
-			mind.ScanAngle = std::atan2(mind.Facing.y, mind.Facing.x);
-		}
-		const glm::vec2 moved = pos - mind.LastPos;
-		if (glm::length(moved) > 0.2f)
-		{
-			mind.Facing = glm::normalize(moved);
-			mind.ScanAngle = std::atan2(mind.Facing.y, mind.Facing.x);
-		}
-		else
-		{
-			mind.ScanAngle += 1.0f;
-			if (mind.ScanAngle > kPi) mind.ScanAngle -= 2.0f * kPi;
-			mind.Facing = { std::cos(mind.ScanAngle), std::sin(mind.ScanAngle) };
-		}
-		mind.LastPos = pos;
-
-		mind.Visible.clear();
-		const float reach = std::max(Config.Vision.Range, Config.Vision.NearRange);
-		const int cx0 = static_cast<int>(std::floor((pos.x - reach) / kSightCell)), cx1 = static_cast<int>(std::floor((pos.x + reach) / kSightCell));
-		const int cz0 = static_cast<int>(std::floor((pos.y - reach) / kSightCell)), cz1 = static_cast<int>(std::floor((pos.y + reach) / kSightCell));
-		for (int cx = cx0; cx <= cx1; ++cx)
-			for (int cz = cz0; cz <= cz1; ++cz)
-		{
-			const long long key = (static_cast<long long>(cx) << 32) ^ static_cast<long long>(static_cast<unsigned>(cz));
-			for (const auto* cells : { &m_SightCells, &m_AgentCells })
-		{
-			const auto cell = cells->find(key);
-			if (cell == cells->end()) continue;
-			for (const size_t index : cell->second)
-		{
-			const Sight& s = m_Sights[index];
-			if (s.Kind == "agent" && s.Name == m.Name) continue;
-			if (!CanSeeIn(Config.Vision, pos, mind.Facing, s.Pos, m_OccGrid, s.Name)) continue;
-			if (!mind.Memory.Refresh(s.Name, s.Pos, s.Amount, m_Time)) mind.Memory.Observe({ s.Name, s.Kind, s.Pos, s.Amount, m_Time, false });
-			if (mind.Visible.size() < 12) mind.Visible.push_back(s.Name);
-		}
-		}
-		}
-		// what it remembers here and is no longer there (felled, taken)
-		std::vector<std::string> gone;
-		for (const auto& [name, e] : mind.Memory.All())
-			if (e.Kind != "agent" && InCone(Config.Vision, pos, mind.Facing, e.Pos) && m_SightIndex.find(name) == m_SightIndex.end()) gone.push_back(name);
-		for (const std::string& name : gone) mind.Memory.Forget(name);
-		for (const std::string& name : gone) if (m.Gone.size() < 64) m.Gone.push_back(name);   // H12: the clan forgets them too when it tells it at the camp
-		if (m_Time - mind.ExpiredAt >= 10.0) { mind.Memory.Expire(m_Time, Config.Memory); mind.ExpiredAt = m_Time; }
-	}
-
-	void Tribe::Listen(TribeMember& m)
-	{
-		AgentMind& mind = m.Mind;
-		if (mind.HeardSeq > m_Sounds.LastSeq()) mind.HeardSeq = m_Sounds.LastSeq();   // the bus started over (a loaded game)
-		const std::vector<SoundEvent> heard = m_Sounds.Heard(m.Name, Where(m), Config.Community.Hearing, mind.HeardSeq);
-		mind.Heard.clear();
-		AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
-		for (const SoundEvent& e : heard)
-		{
-			mind.HeardSeq = std::max(mind.HeardSeq, e.Seq);
-			if (e.Kind == "chop" && !e.Subject.empty()) mind.Memory.Observe({ e.Subject, "tree", e.Pos, -1, e.Time, true });
-			else if (e.Kind == "steps" || e.Kind == "scream") mind.Memory.Observe({ e.Source, "agent", e.Pos, -1, e.Time, true });
-			if (e.Kind == "scream" && asc) SatisfyNeed(*asc, NeedName::Safety, -35.0f);
-			if (mind.Heard.size() < 6) mind.Heard.push_back(e.Kind + " from " + e.Source);
-		}
-	}
-
-	// At the camp the members tell the clan what they know and learn what the others told.
-	void Tribe::Share(TribeMember& m)
-	{
-		if (glm::distance(Where(m), Config.Economy.Camp) > Config.Community.NearCampRadius) return;
-		Tell(m_Knowledge.Share(m.Name));   // what it has found out (H11): a few names, cheap on every visit
-		if (m_Time - m.Mind.SharedAt < static_cast<double>(Config.Community.ShareSeconds)) return;   // (merging whole memories is not cheap: not on every visit)
-		m.Mind.SharedAt = m_Time;
-		for (const std::string& name : m.Gone) m_Clan.Forget(name);   // what it found gone (an older sighting the clan kept would send others there again)
-		m.Gone.clear();
-		m_Clan.Merge(m.Mind.Memory);
-		m.Mind.Memory.Merge(m_Clan);
-		ShareAtlas(m);   // H12: the ground it saw joins the clan's map
-	}
-
 	// ------------------------------------------------------------------ the needs
 	void Tribe::StepNeeds(TribeMember& m, float dt)
 	{
@@ -1289,7 +1011,7 @@ namespace GB
 		StepEconomy(dt);   // H18: spoilage and the fields (TribeEconomy.cpp)
 		PlanSettlement(dt);   // what to build next (H8; nothing without buildings)
 		m_Colony->Modules.Step(*this);   // TALLERES 10 (prototype): the yards' modules and fences (HouseModules.h; nothing with no module)
-		KnowHome(dt);         // the nodes round the camp are on the clan's map
+		{ TribeContext ctx = Context(); m_Perception.KnowHome(ctx, dt, m_PosCache, m_CacheEntities); }   // the nodes round the camp are on the clan's map (T10 K7: GB/Game/ClanPerception.h)
 		lap(m_Cost.EconomyMs);
 		m_NeedTimer += dt;
 		if (m_NeedTimer >= Config.Simulation.NeedSeconds)
@@ -1370,6 +1092,7 @@ namespace GB
 		size_t last = m_Cursor % n;
 		// its turn, or its orders just ended (a player's orders are its own: H15)
 		auto due = [this](const TribeMember& m) { return !m.Dead && m.Body && (m_Time >= m.Mind.NextThink || (!m.Player && !m.Job.empty() && !IsBusy(m))); };
+		TribeContext ctx = Context();   // T10 K7: one for the whole loop (the senses of each turn and the orders); the same at any point of Update
 		// H16 + H15: the player's member never waits for the budget (it does not use a turn of it, nor move the cursor of the others)
 		for (size_t k = 0; k < n; ++k)
 		{
@@ -1377,24 +1100,24 @@ namespace GB
 			TribeMember& m = m_Members[i];
 			if (!due(m)) continue;
 			if (!m.Player && budget <= 0) { ++m_Cost.Due; continue; }   // (only counted: it gets one of the first turns of the next frame)
-			if (!refreshed && m_Time - m_SightsTime >= static_cast<double>(Config.Simulation.PerceptionSeconds) * 0.9)
+			if (!refreshed && m_Time - m_Perception.SightsTime() >= static_cast<double>(Config.Simulation.PerceptionSeconds) * 0.9)
 			{
-				RefreshSights();
+				m_Perception.Refresh(ctx, m_PosCache, m_CacheEntities);
 			}
-			if (!refreshed) { m_Sounds.Prune(m_Time); refreshed = true; }
+			if (!refreshed) { m_Perception.Sounds().Prune(m_Time); refreshed = true; }
 			if (!m.Player) { --budget; last = (i + 1) % n; }
 
 			const glm::vec2 before = m.Mind.HasLast ? m.Mind.LastPos : Where(m);
-			Look(m);
+			m_Perception.Look(ctx, m);
 			const glm::vec2 pos = Where(m);
-			if (glm::distance(pos, before) > 0.2f) m_Sounds.Emit("steps", m.Name, "", pos, 8.0f, m_Time);   // the noises of the work
+			if (glm::distance(pos, before) > 0.2f) m_Perception.Sounds().Emit("steps", m.Name, "", pos, 8.0f, m_Time);   // the noises of the work
 			if (m.Job == "gather")
 				if (const MemoryEntry* node = m.Mind.Memory.Find(m.Detail); node && node->Kind == "tree" && glm::distance(pos, node->Pos) < 3.5f)
-					m_Sounds.Emit("chop", m.Name, node->Name, node->Pos, 28.0f, m_Time);
-			Listen(m);
+					m_Perception.Sounds().Emit("chop", m.Name, node->Name, node->Pos, 28.0f, m_Time);
+			m_Perception.Listen(ctx, m);
 			if (m.Player) StepPlayer(m);   // H15: a person decides for it (fights too); the clan only hears of it
-			else if (ConflictTurn(m)) { TribeContext ctx = Context(); m_Colony->Orders.Threat(ctx, m); m.Mind.NextThink = m_Time + static_cast<double>(Config.Simulation.DecisionSeconds) * 0.5; continue; }   // H14: a threat, a fight, a flight or a raid steers it
-			else if (TribeContext ctx = Context(); m_Colony->Orders.Turn(ctx, m)) {}   // T268: a direct order drives it, or is cut by a need (ColonyOrders.h)
+			else if (ConflictTurn(m)) { m_Colony->Orders.Threat(ctx, m); m.Mind.NextThink = m_Time + static_cast<double>(Config.Simulation.DecisionSeconds) * 0.5; continue; }   // H14: a threat, a fight, a flight or a raid steers it
+			else if (m_Colony->Orders.Turn(ctx, m)) {}   // T268: a direct order drives it, or is cut by a need (ColonyOrders.h)
 			else if (!IsBusy(m))
 			{
 				if (!m.Job.empty()) Finish(m);
@@ -1406,34 +1129,6 @@ namespace GB
 		m_Cost.ThinkMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - thinkStart).count();
 		m_Cursor = last;
 		m_Colony->Stores.Reconcile(*this);   // T255: after this frame's takes, the store buildings' ledger follows the store again (GB/Game/ClanStores.h)
-	}
-
-	// What the member remembers, in one pass: for each kind the nearest place worth going to (trusted, not claimed by another) and whether it knows any at all.
-	std::map<std::string, Tribe::Nearest> Tribe::ScanMemory(const TribeMember& m) const
-	{
-		std::map<std::string, Nearest> out;
-		const glm::vec2 from = Where(m);
-		for (const auto& [name, e] : m.Mind.Memory.All())   // in name order: ties keep the first
-		{
-			if (e.Kind == "agent") continue;
-			Nearest& n = out[e.Kind];
-			n.Any = true;
-			const float d = glm::distance(from, e.Pos);
-			if (d >= n.Distance) continue;
-			if (SpatialMemory::Confidence(e, m_Time, Config.Memory) <= 0.0f) continue;
-			if (e.Amount == 0)   // seen empty: not worth the walk before it can have grown back a few units (never, if it does not grow back)
-				if (const auto def = m_Defs.find(e.Kind); def != m_Defs.end())
-				{
-					if (def->second.RegenSeconds <= 0.0f) continue;
-					const double back = static_cast<double>(def->second.RegenSeconds) * std::min(def->second.Capacity, 3) / std::max(1, def->second.Regen);
-					if (m_Time - e.Seen < back) continue;
-				}
-			if (m_Claims.HeldByOther(name, m.Name)) continue;
-			if (const auto away = m.Unreachable.find(name); away != m.Unreachable.end() && away->second.first > m_Time) continue;   // it failed to get there a moment ago
-			n.Distance = d;
-			n.Name = name;
-		}
-		return out;
 	}
 
 	// Every worker has the tool of its trade: the campfire must not eat the stone a pickaxe still needs.
@@ -1558,7 +1253,7 @@ namespace GB
 		const bool night = IsNight(Config.Needs, Hour());
 		auto weight = [&](const std::string& kind) { return RoleWeight(m, kind); };
 		char buffer[160];
-		const std::map<std::string, Nearest> known = ScanMemory(m);
+		const std::map<std::string, Nearest> known = m_Perception.Scan(Context(), m);
 		ClaimJob(m, known);   // H7: the job of the board worth most to it now (it adds the "job" factor below)
 		auto nearest = [&](const std::string& kind, float* distance) -> std::string
 		{
@@ -1883,7 +1578,7 @@ namespace GB
 				if (!m_Knowledge.CanGather(m.Name, kind)) continue;
 				if (within.count(def.Item) || !NeededNow(def.Item, lacksFood)) continue;
 				if (KnowsNearHome(m, def.Item)) continue;   // there is some on the home ground: what it lacks is the tool (a pickaxe), not a place (2906 searches for loose stones in 13 days)
-				if (const auto s = m_Searches.find(def.Item); s != m_Searches.end() && s->second.second > now) continue;   // (it looked a moment ago and found none)
+				if (const auto s = m_Perception.Searches().find(def.Item); s != m_Perception.Searches().end() && s->second.second > now) continue;   // (it looked a moment ago and found none)
 				float u = 0.8f * weight(kind);
 				if (u < 0.5f) continue;
 				if (heard.count(def.Item)) u *= 0.2f;   // it knows where they are, they are only empty for now: it only goes looking for more when it has nothing better
@@ -1896,8 +1591,8 @@ namespace GB
 			}
 			// thirsty and it knows no well: it goes to look for water (F3 in documentation/04_produccion/qa/QA_SIMULACION.md: with no well in its memory there was no option
 			// for water at all, and members died of thirst with food in the store)
-			const auto wellSearch = m_Searches.find("well");
-			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && !shoreNear && (wellSearch == m_Searches.end() || wellSearch->second.second <= now))
+			const auto wellSearch = m_Perception.Searches().find("well");
+			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && !shoreNear && (wellSearch == m_Perception.Searches().end() || wellSearch->second.second <= now))
 				if (const float u = 0.5f + 1.2f * dry; u > want) { want = u; what = "well"; }
 			if (want > 0.0f)
 			{
@@ -2248,10 +1943,11 @@ namespace GB
 			const std::string reason = [&]()
 			{
 				std::string r;
+				const TribeContext ctx = Context();   // T10 K7: one for every kind
 				for (const auto& [kind, def] : m_Defs)
 				{
 					if (RoleWeight(m, kind) < 0.5f) continue;
-					r += (r.empty() ? "" : "; ") + WhyNot(m, kind);
+					r += (r.empty() ? "" : "; ") + m_Perception.WhyNot(ctx, m, kind);
 				}
 				return r;
 			}();
@@ -2474,7 +2170,7 @@ namespace GB
 		else if (job == "approach")
 		{
 			m_Claims.Release(m.Detail);
-			Look(m);   // it is next to the node now: what it sees is what is there
+			m_Perception.Look(Context(), m);   // it is next to the node now: what it sees is what is there
 		}
 		else if (job == "deposit")
 		{
@@ -2563,8 +2259,8 @@ namespace GB
 				const std::string item = def != m_Defs.end() ? def->second.Item : m.Detail;
 				// found: a place of it on the home ground, as the search asked (F4 looks again for what it knows only far away: with "any place
 				// anywhere" here the wait was undone at every return, and a clan walked 119 searches for stone in three days)
-				const bool found = def != m_Defs.end() ? KnowsNearHome(m, item) : ScanMemory(m).count(m.Detail) > 0;
-				auto& s = m_Searches[item];
+				const bool found = def != m_Defs.end() ? KnowsNearHome(m, item) : m_Perception.Scan(Context(), m).count(m.Detail) > 0;
+				auto& s = m_Perception.Searches()[item];
 				if (found) s = { 0, 0.0 };
 				else
 				{
@@ -2651,7 +2347,7 @@ namespace GB
 		j["upkeep"] = m_UpkeepTimer;
 		j["spoil"] = m_SpoilTimer;
 		j["cursor"] = m_Cursor;
-		j["sights"] = m_SightsTime;
+		j["sights"] = m_Perception.SightsTime();
 		j["needTimer"] = m_NeedTimer;
 		if (m_LodTimer != 0.0f) j["lod"] = m_LodTimer;   // the clock of the level of detail: abstract members walk otherwise, so a load must look at the viewer when the run did
 		if (m_PlanTimer != 0.0f) j["plan"] = m_PlanTimer;   // the settlement planner's clock (its sites are entities, saved with the scene)
@@ -2661,7 +2357,7 @@ namespace GB
 		j["store"] = Json::parse(m_Store.ToJson());
 		if (!m_Colony->Stores.Empty()) j["stores"] = Json::parse(m_Colony->Stores.ToJson());   // T255 (an older save has none: everything lies by the fire)
 		j["clan"] = Json::parse(m_Clan.ToJson());
-		j["soundSeq"] = m_Sounds.LastSeq();
+		j["soundSeq"] = m_Perception.Sounds().LastSeq();
 		Json claims = Json::object();
 		for (const auto& [node, who] : m_Claims.All()) claims[node] = who;
 		j["claims"] = claims;
@@ -2788,7 +2484,7 @@ namespace GB
 		m_UpkeepTimer = j.value("upkeep", 0.0f);
 		m_SpoilTimer = j.value("spoil", 0.0f);
 		m_Cursor = j.value("cursor", static_cast<size_t>(0));
-		m_SightsTime = j.value("sights", -1e9);
+		m_Perception.SetSightsTime(j.value("sights", -1e9));
 		m_NeedTimer = j.value("needTimer", 0.0f);
 		m_LodTimer = j.value("lod", 0.0f);
 		m_Board = std::move(board);
@@ -2830,8 +2526,8 @@ namespace GB
 		m_Journal.Lines().clear();
 		if (j.contains("log") && j["log"].is_array())
 			for (const Json& l : j["log"]) if (l.is_string()) m_Journal.Lines().push_back(l.get<std::string>());
-		m_Sounds.Clear();
-		m_Sounds.SetSeq(j.value("soundSeq", static_cast<uint64_t>(0)));
+		m_Perception.Sounds().Clear();
+		m_Perception.Sounds().SetSeq(j.value("soundSeq", static_cast<uint64_t>(0)));
 		// A save from before the campfire was an interactive kept its own burning state: the fire pit is built from it, with the heat it had left
 		// (what was put in and not burnt, and the rest of the current burn when it was burning).
 		if (m_Fire && j.contains("burning") && m_Gameplay && !m_Gameplay->Find(Config.FireName))

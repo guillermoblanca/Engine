@@ -86,6 +86,9 @@ namespace
 		std::map<std::string, int> SiteDemand() const override { return {}; }
 		float StockWanted(const std::string&) const override { return 0.0f; }
 		void Practise(TribeMember&, const std::string&, const std::string&, float) override {}
+		void Tell(const std::vector<KnowledgeEvent>&) override {}
+		void ShareAtlas(TribeMember&) override {}
+		int StoreCap(const std::string&) const override { return 0; }
 	};
 }
 

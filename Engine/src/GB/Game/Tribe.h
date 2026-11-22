@@ -22,6 +22,7 @@
 #include "GB/Game/Society.h"
 #include "GB/Game/FoundingRules.h"
 #include "GB/Game/Social.h"
+#include "GB/Game/ClanPerception.h"
 #include "GB/Game/ClanTrails.h"
 #include "GB/Game/TribeBias.h"
 #include "GB/Game/TribeContext.h"
@@ -301,14 +302,14 @@ namespace GB
 		std::string Report() const;
 
 		// ---- the senses and the clan's knowledge
-		SoundBus& Sounds() { return m_Sounds; }
+		SoundBus& Sounds() { return m_Perception.Sounds(); }
 		const SpatialMemory& ClanMemory() const { return m_Clan; }
 		// N0 (docs/PLAN_SIMULACION_NATURAL.md): how much of an item the clan can get round each cell of `cell` metres within `radius` of its camp,
 		// from the nodes on the clan's map that give it (what each holds, worth twice when it grows back; less the farther the node, Falloff over
 		// `reach` metres). Cells with nothing are left out. The base of where a household lives and works, and of what the clan lacks near home.
 		using ProductivityCell = GB::TribeProductivityCell;
 		std::vector<ProductivityCell> ProductivityMap(const std::string& item, float cell = 20.0f, float radius = 200.0f, float reach = 30.0f) const;
-		const std::vector<Occluder>& Occluders() const { return m_Occluders; }
+		const std::vector<Occluder>& Occluders() const { return m_Perception.Occluders(); }
 		// A shout at a place: whoever is within `radius` hears it, learns where it came from and feels less safe.
 		void Shout(const std::string& who, const glm::vec2& pos, float radius = 30.0f);
 		// The needs of a member as numbers (the attributes of its ability system), for panels and tests; empty when it has none.
@@ -542,8 +543,6 @@ namespace GB
 	private:
 		using Sight = GB::TribeSight;
 
-		void RefreshSights();
-		void Look(TribeMember& m);
 		bool IsBusy(const TribeMember& m) const;
 		bool HasFailed(const TribeMember& m) const;
 		glm::vec2 Where(const TribeMember& m) const;
@@ -552,8 +551,7 @@ namespace GB
 		void SetDetail(TribeMember& m, bool full);
 		void Upkeep(float dt);
 		void StepAbstract(float dt);
-		void Listen(TribeMember& m);
-		void Share(TribeMember& m);
+		void Share(TribeMember& m);   // T10 K7: ClanPerception::Share with a context (its callers have none at hand)
 		void StepNeeds(TribeMember& m, float dt);
 		void Die(TribeMember& m, const std::string& cause = std::string());   // cause: what killed it (default: the need that ran out)
 		void Decide(TribeMember& m);
@@ -587,7 +585,6 @@ namespace GB
 		bool IsProfession(const TribeMember& m, const std::string& family) const;
 		float StockFor(const std::string& item, size_t members) const;
 		using Nearest = GB::TribeNearest;
-		std::map<std::string, Nearest> ScanMemory(const TribeMember& m) const;
 		// H7 (TribeWork.cpp): claims the job worth most to the member; the bonus of its job on the options that do it; what the work taught it.
 		void ClaimJob(TribeMember& m, const std::map<std::string, Nearest>& known);
 		void JobBonus(const TribeMember& m, std::vector<UtilityOption>& options) const;
@@ -608,7 +605,6 @@ namespace GB
 		DayShape Day() const { return { Config.Needs.NightFrom, Config.Needs.NightTo, Config.Agenda.DuskHours, Config.DuskShift }; }   // the shape of the day (Schedule.h)
 		glm::vec2 FirePos() const { return Config.Economy.Camp + glm::vec2(1.5f, 0.0f); }
 		size_t IndexOf(const TribeMember& m) const;
-		std::string WhyNot(const TribeMember& m, const std::string& kind) const;   // why it does not go for that kind of node, from what it remembers
 		int FoodIn(const Inventory& inv) const;
 		std::string FirstFood(const Inventory& inv) const;
 		void Steer(TribeMember& m) const;   // hands the body its navigation profile (role and load) before it is sent anywhere
@@ -830,6 +826,9 @@ namespace GB
 			std::map<std::string, int> SiteDemand() const override;
 			float StockWanted(const std::string& item) const override;
 			void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) override;
+			void Tell(const std::vector<KnowledgeEvent>& events) override;
+			void ShareAtlas(TribeMember& m) override;
+			int StoreCap(const std::string& item) const override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -846,11 +845,9 @@ namespace GB
 		bool m_ClockSet = false;
 		float m_Think = 0.0f, m_NeedTimer = 0.0f, m_UpkeepTimer = 0.0f, m_SpoilTimer = 0.0f;
 		size_t m_Cursor = 0;                           // the member that gets the next turn at deciding
-		double m_SightsTime = -1e9;
 		glm::vec2 m_Viewer{ 0.0f };
 		bool m_HasViewer = false;
 		std::map<std::string, AbilityRuntime*> m_Runtimes;   // the runtime of each abstract member's ability system, lent back when it is full again
-		std::map<std::string, std::vector<size_t>> m_ByKind;   // the sights by kind of node
 		bool m_Fire = false;          // the tribe built its campfire (the interactive Config.FireName)
 		bool m_WasBurning = false;    // what the log last said of it (it says when it goes out and when it burns again)
 		const std::map<std::string, InteractiveDef>* m_InteractiveDefs = nullptr;
@@ -879,11 +876,6 @@ namespace GB
 		int FieldsWanted() const;                      // G2: the fields the clan marks out now (FarmRules::FieldsFor its living members)
 		bool KnowsNearHome(const TribeMember& m, const std::string& item) const;   // a node of `item`, not empty, on the home ground (its memory or the clan's)
 		int ToPantry(TribeMember& m, const std::string& item, int count);   // N1b: what of `count` goes to its household's pantry (and is moved there)
-		// F2: the searches that found nothing, by item: how many in a row and until when it does not look for it again (120 s, doubling, up to an hour)
-		std::map<std::string, std::pair<int, double>> m_Searches;
-		float m_HomeTimer = 0.0f;   // KnowHome: when the clan's map of its home ground is refreshed again
-		bool m_HomeKnown = false;   // ... and whether the founders were told it
-		void KnowHome(float dt);
 		// F4: how much more a site (or what a site lacks) is worth for the time its phase has waited: 1 .. 1 + Construction.AgeMax
 		float SiteAge(const std::string& site) const;
 		float ItemAge(const std::string& item) const;
@@ -899,23 +891,8 @@ namespace GB
 		void UpdateGoals();
 		std::map<std::string, std::map<std::string, int>> m_SiteDemandSet;   // what the sites asked the economy for (SetDemand), to take back what they no longer need
 
-		SoundBus m_Sounds;
+		ClanPerception m_Perception;   // T10 K7: the senses: the sights, the occluders, the sounds, the searches that found nothing (GB/Game/ClanPerception.h)
 		SpatialMemory m_Clan;
-		std::vector<Sight> m_Sights;
-		std::map<std::string, size_t> m_SightIndex;
-		std::vector<Occluder> m_Occluders;
-		OccluderGrid m_OccGrid;
-		std::unordered_map<long long, std::vector<size_t>> m_SightCells;   // the sights filed by place, so a look only visits what is near: the nodes ...
-		std::unordered_map<long long, std::vector<size_t>> m_AgentCells;   // ... and the members (filed again at every refresh)
-		// The nodes' part of the sights (their names, kinds, places and cells) is listed again only when the scene's systems change; a refresh
-		// reads their amounts and files the members (the first m_NodeSights of m_Sights are the nodes, m_SightSystems their systems).
-		std::vector<const AbilitySystemComponent*> m_SightSystems;
-		size_t m_NodeSights = 0;
-		uint64_t m_SightsRevision = 0;
-		const GameplayWorld* m_SightsWorld = nullptr;
-		bool m_SightsMissing = false;
-		std::vector<std::pair<const AbilitySystemComponent*, std::string>> m_SightSet;   // the nodes and wells the sights were listed from
-		std::vector<Occluder> m_OccBuilt;   // what the grid was built from
 		float m_LodTimer = 0.0f;
 		int m_ThinkBudget = -1;   // H16: set from outside (SetThinkBudget)
 		FrameCost m_Cost;

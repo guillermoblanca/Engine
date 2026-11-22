@@ -141,7 +141,7 @@ namespace GB
 
 		// it knows of none: it goes to look, out to the reach (the tribe's wait after a search that found nothing holds)
 		const std::string& item = tribe.m_Defs.at(bestKind).Item;
-		if (const auto s = tribe.m_Searches.find(item); s != tribe.m_Searches.end() && s->second.second > tribe.m_Time) return;
+		if (const auto s = tribe.m_Perception.Searches().find(item); s != tribe.m_Perception.Searches().end() && s->second.second > tribe.m_Time) return;
 		const int trip = m.Mind.ExploreCount;
 		const float radius = reach * static_cast<float>(trip % kRings + 1) / static_cast<float>(kRings);
 		const float angle = kGolden * static_cast<float>(trip) + 1.7f * static_cast<float>(tribe.IndexOf(m));

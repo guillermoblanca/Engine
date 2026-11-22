@@ -371,7 +371,7 @@ namespace GB
 		const GroundRect walls = BuildingGround(to, at, yaw);
 		const GroundRect old = now ? BuildingGround(*now->Def, now->Pos, yaw) : GroundRect{};
 		const float span = glm::length(walls.Half) + 1.0f;
-		for (const Tribe::Sight& s : tribe.m_Sights)
+		for (const Tribe::Sight& s : tribe.m_Perception.Sights())
 		{
 			if (std::abs(s.Pos.x - walls.Centre.x) > span || std::abs(s.Pos.y - walls.Centre.y) > span) continue;
 			GroundRect node;

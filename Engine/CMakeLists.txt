@@ -206,6 +206,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/TribeNeeds.cpp
     src/GB/Game/NeedPacks.cpp
     src/GB/Game/ClanTrails.cpp
+    src/GB/Game/ClanPerception.cpp
     src/GB/Game/TribeLeap.cpp
     src/GB/Game/ClansPolity.cpp
     src/GB/Game/DataNeeds.cpp
