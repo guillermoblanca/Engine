@@ -333,7 +333,7 @@ namespace GB
 					const float days = std::min(ctx.WorkDo->FoodUnitsFor(item, rules.SurvivalDays + winter, static_cast<float>(alive)), static_cast<float>(ctx.Do.StoreCap(item)));   // T346: in what it sates
 					if (days > wanted) { wanted = days; extra += " (the days of food the clan lives on)"; }
 				}
-				const float have = static_cast<float>(ctx.WorkDo->Stored(item) + carried[item]);   // (H18: the stockpiles count too)
+				const float have = static_cast<float>(ctx.Do.Stored(item) + carried[item]);   // (H18: the stockpiles count too)
 				if (have >= wanted) continue;
 				const float need = std::clamp(1.0f - have / wanted, 0.0f, 1.0f);
 				const int slots = std::clamp(static_cast<int>(std::ceil((wanted - have) / rules.SlotUnits)), 1, std::max(1, rules.MaxSlots));

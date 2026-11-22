@@ -27,8 +27,8 @@ namespace
 		if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what); ++failures; }
 	}
 
-	// Nothing of this is asked by Active and Level: it only has to be there. T10 K11b: NeedPacks asks the shared services and its own (IndexOf),
-	// so the fake implements just those two interfaces, not every service of the tribe.
+	// Nothing of this is asked by Active and Level: it only has to be there. T10 K11b: NeedPacks asks the shared services and its own (IndexOf;
+	// K12a: IndexOf went up to the shared ones, ClanLogistics asks it too), so the fake implements just those two interfaces, not every service of the tribe.
 	class FakeServices final : public ITribeBase, public INeedPackServices
 	{
 	public:
@@ -53,6 +53,7 @@ namespace
 		const TribeHousehold* HouseholdOf(const std::string&) const override { return nullptr; }
 		bool IsBusy(const TribeMember&) const override { return false; }
 		int StoreCap(const std::string&) const override { return 0; }
+		int Stored(const std::string&) const override { return 0; }   // (K12a: up to ITribeBase)
 	};
 }
 

@@ -471,15 +471,7 @@ namespace GB
 		return k;
 	}
 
-	int Tribe::InFlight(const std::string& site, const std::string& item) const
-	{
-		const SiteState* state = nullptr;   // (what is carried for it may be a substitute)
-		for (const Placed& p : Placements()) if (p.Name == site) state = &p.State;
-		int n = 0;
-		for (const TribeMember& o : m_Members)
-			if (o.Job == "deliver" && o.Detail == site && o.Body) n += state ? WithSubstitutes(o.Body->Bag(), *state, item) : o.Body->Bag().Count(item);
-		return n;
-	}
+	int Tribe::InFlight(const std::string& site, const std::string& item) const { return m_Logistics.InFlight(Context(), site, item); }   // (T10 K12a: GB/Game/ClanLogistics.h)
 
 	std::map<std::string, int> Tribe::SiteDemand() const
 	{

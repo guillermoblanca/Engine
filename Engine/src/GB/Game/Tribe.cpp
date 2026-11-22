@@ -702,7 +702,7 @@ namespace GB
 	{
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
 			m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog, m_Colony->Designations }, m_Do,
-			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order)
+			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo last)
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -796,6 +796,18 @@ namespace GB
 	float Tribe::Services::FoodDays() const { return m_Tribe.FoodDays(); }
 	std::string Tribe::Services::CraftStation(const std::string& recipe) const { return m_Tribe.CraftStation(recipe); }
 	float Tribe::Services::RoleWeight(const std::string& role, const std::string& kind) const { return m_Tribe.RoleWeight(role, kind); }
+	// K12a (ClanLogistics)
+	int Tribe::Services::CarryLimit(const TribeMember& m) const { return m_Tribe.CarryLimit(m); }
+	bool Tribe::Services::StoresActive() const { return ClanStores::Active(m_Tribe); }
+	int Tribe::Services::StoresReserveShort(const std::string& item) const { return m_Tribe.m_Colony->Stores.ReserveShort(m_Tribe, item); }
+	std::string Tribe::Services::StoresDestination(const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const { return m_Tribe.m_Colony->Stores.Destination(m_Tribe, item, from, place); }
+	bool Tribe::Services::StoresFind(const std::string& building, StoreLayout::Place& out) const { return ClanStores::Find(m_Tribe, building, out); }
+	Inventory Tribe::Services::StoresAt(const std::string& building) const { return m_Tribe.m_Colony->Stores.At(m_Tribe, building); }
+	void Tribe::Services::StoresReconcile() { m_Tribe.m_Colony->Stores.Reconcile(m_Tribe); }
+	float Tribe::Services::StoresKeep() const { return m_Tribe.m_Colony->Stores.Keep(m_Tribe); }
+	std::string Tribe::Services::HomePropertyOf(const std::string& member) const { return HomeMeals::PropertyOf(m_Tribe, member); }
+	void Tribe::Services::HomeStored(const TribeMember& m, const std::string& item, int count) { HomeMeals::Stored(m_Tribe, m, item, count); }
+	float Tribe::Services::TechModifier(const std::string& key) const { return TechModifiers::Of(m_Tribe, key); }
 
 	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
 	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
