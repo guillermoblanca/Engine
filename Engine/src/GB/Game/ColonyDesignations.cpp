@@ -2,6 +2,8 @@
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/HouseModules.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>

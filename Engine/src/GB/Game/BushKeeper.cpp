@@ -3,6 +3,7 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/FarmZones.h"
 #include "GB/Gameplay/Techs.h"
 #include <cmath>
 #include <cstdio>

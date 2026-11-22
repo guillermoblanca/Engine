@@ -2,6 +2,7 @@
 #include "GB/Game/StoreLayout.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ClanStores.h"
 #include <algorithm>
 
 namespace GB

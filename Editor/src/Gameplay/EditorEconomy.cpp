@@ -2,6 +2,7 @@
 // hauling, fields). The state lives in the tribe and is saved with it (the "ai" section); nothing here is kept.
 #include "EditorApp.h"
 #include "GB/World/TilledGround.h"
+#include "GB/Game/FarmZones.h"
 #include <cstdlib>
 
 namespace GB::Editor

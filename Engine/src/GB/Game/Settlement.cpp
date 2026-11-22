@@ -3,6 +3,7 @@
 // the orders from Execute, what a finished job leaves from Finish and the shelter from the needs. Without buildings (Tribe::SetBuildings) every one of
 // them does nothing, so a tribe without them behaves exactly as before. See docs/ASENTAMIENTOS.md.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/TechTiers.h"
@@ -136,7 +137,7 @@ namespace GB
 		{
 			if (glm::distance(pos, Config.Economy.Camp) > Config.SettlementRadius) continue;   // left behind by a move of the camp (H12): not the clan's any more
 			const AbilitySystemComponent* a = m_Gameplay->Find(name);
-			const BuildingDef* def = m_Modules.Variant(name, a ? BuildingOf(*a, *m_Buildings) : nullptr);   // (T367: a house's size, HouseModules.h)
+			const BuildingDef* def = m_Colony->Modules.Variant(name, a ? BuildingOf(*a, *m_Buildings) : nullptr);   // (T367: a house's size, HouseModules.h)
 			if (!def) continue;
 			out.push_back({ name, def, pos, ReadSite(*a, *def) });
 		}
@@ -319,7 +320,7 @@ namespace GB
 					const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
 					if (slot < p.Def->Shelter) return bed(p, slot);
 				}
-		if (m_PlayerClan)   // T388 (F5): in the player's clan who has no bed of its own takes the next spare one, in any house, in the members' order
+		if (m_Colony->PlayerClan)   // T388 (F5): in the player's clan who has no bed of its own takes the next spare one, in any house, in the members' order
 		{
 			int slot = 0;
 			for (const TribeMember& o : m_Members)
@@ -378,7 +379,7 @@ namespace GB
 			int first = 0;
 			if (m_Homes.count(p.Name))
 			{
-				if (!m_PlayerClan) continue;
+				if (!m_Colony->PlayerClan) continue;
 				const Household* h = HouseholdAt(p.Name);
 				first = h && h->Home == p.Name ? std::min(static_cast<int>(h->Members.size()), p.Def->Shelter) : p.Def->Shelter;
 			}
@@ -427,7 +428,7 @@ namespace GB
 	{
 		float d = 0.0f;
 		for (const Placed& p : Placements()) if (p.State.Done) d += p.Def->Defense;
-		return d + m_Modules.ClosureDefense();   // T367f: the yards' closures (capped: yards.json rules.defenseCap)
+		return d + m_Colony->Modules.ClosureDefense();   // T367f: the yards' closures (capped: yards.json rules.defenseCap)
 	}
 
 	float Tribe::HealingAt(const glm::vec2& at) const
@@ -506,7 +507,7 @@ namespace GB
 		const bool sheltersOnly = !HasFire() || !ToolsReady();
 		SettlementFacts facts;
 		facts.Buildings = m_Buildings;
-		m_Modules.Facts(*this, facts);   // T367i: modules with a free slot; the ids a house's size stands for
+		m_Colony->Modules.Facts(*this, facts);   // T367i: modules with a free slot; the ids a house's size stands for
 		for (const Placed& p : Placements()) facts.Sites.push_back({ p.Def, p.Pos, p.State.Done });
 		int open = 0;
 		for (const PlannerSite& p : facts.Sites) if (!p.Done) ++open;
@@ -519,7 +520,7 @@ namespace GB
 				if (const Combatant* c = m.Dead ? nullptr : m_Combat->Find(m.Name); c && !c->Wounds.empty()) ++facts.Wounded;
 		for (const auto& [item, n] : m_Econ.Spoiled) if (IsFood(item)) facts.Spoiled += n;   // H18: food the store lost to spoilage
 		facts.Raided = m_Conflict.Raided;
-		facts.SpoiledLately = m_Stores.SpoiledLately(m_Time, Config.Econ.Logistics.SpoilMemory), facts.FoodStoreAt = Config.Econ.Logistics.FoodStoreAt, facts.FoodStoresPer = Config.Econ.Logistics.FoodStoresPer;   // T256
+		facts.SpoiledLately = m_Colony->Stores.SpoiledLately(m_Time, Config.Econ.Logistics.SpoilMemory), facts.FoodStoreAt = Config.Econ.Logistics.FoodStoreAt, facts.FoodStoresPer = Config.Econ.Logistics.FoodStoresPer;   // T256
 		facts.StoreCap = StoreCap();
 		facts.MembersPerWell = m_DigWell ? Config.Economy.MembersPerWell : 0;
 		if (facts.MembersPerWell > 0 && m_Gameplay && m_Entities)
@@ -533,7 +534,7 @@ namespace GB
 			std::set<std::string> seen;
 			for (const ItemSlot& s : m_Store.Stacks())
 				if (seen.insert(s.Id).second)
-					if (const int n = m_Stores.Surplus(*this, s.Id); n > 0 && m_Stores.Destination(*this, s.Id, Config.Economy.Camp).empty())
+					if (const int n = m_Colony->Stores.Surplus(*this, s.Id); n > 0 && m_Colony->Stores.Destination(*this, s.Id, Config.Economy.Camp).empty())
 					{
 						facts.CampPile += n;
 						if (IsFood(s.Id)) facts.CampFood += n;
@@ -659,7 +660,7 @@ namespace GB
 		}
 		if (const EntityId e = m_Entities->FindByName(site); e != NullEntity) m_Entities->Destroy(e);
 		m_Gameplay->Remove(site);
-		m_Designations.SiteGone(site);   // T270
+		m_Colony->Designations.SiteGone(site);   // T270
 		m_PlacedAt = -1.0;   // look again
 		ForgetPlacements();
 		char t[48];
@@ -762,7 +763,7 @@ namespace GB
 				if (!p.State.Done)
 					for (const auto& [item, n] : p.State.Missing)
 						if (const int left = n - InFlight(p.Name, item); left > 0) now["site " + p.Name][item] = left;
-			m_Modules.WorkDemand(*this, now);   // T367: what the works on the houses lack
+			m_Colony->Modules.WorkDemand(*this, now);   // T367: what the works on the houses lack
 			for (const auto& [source, items] : m_SiteDemandSet)
 				for (const auto& [item, n] : items)
 					if (!now.count(source) || !now[source].count(item)) SetDemand(source, item, 0);
@@ -783,7 +784,7 @@ namespace GB
 		}
 		UpdateGoals();   // F5
 		UpdateHouseholds();   // N1
-		if (!m_PlayerClan) m_Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h; T388: never the player's)
+		if (!m_Colony->PlayerClan) m_Colony->Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h; T388: never the player's)
 		// the log tells once when a building stands (whoever gave it its last Build)
 		for (const Placed& p : Placements())
 			if (p.State.Done && m_Announced.insert(p.Name).second)
@@ -795,9 +796,9 @@ namespace GB
 		if (m_DigWell && m_Entities)   // a dug well that stands gets its well (once: it is found by name, a save keeps it)
 			for (const Placed& p : Placements())
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
-		if (m_PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
+		if (m_Colony->PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
 		const std::vector<BuildingNeed> needs = BuildingNeeds();
-		if (needs.empty()) { if (!UpgradeHouse()) m_Modules.PlanClosure(*this); return; }   // (T367i: a yard closed, with nothing better to do)
+		if (needs.empty()) { if (!UpgradeHouse()) m_Colony->Modules.PlanClosure(*this); return; }   // (T367i: a yard closed, with nothing better to do)
 
 		// Where: rings round the camp, each building at its own angle, off the campfire, the other buildings and the resource nodes, on ground a member
 		// can stand on. The same scene gives the same place (SettlementPlanner.h).
@@ -816,7 +817,7 @@ namespace GB
 		// F6: the most urgent that has a place (a long house with no room left every other building waiting); "no place" is told once a building
 		for (const BuildingNeed& need : needs)
 		{
-			if (const int r = m_Modules.PlanNeed(*this, need); r != 0) { if (r > 0) return; continue; }   // T367i: a module in a yard, a house grown
+			if (const int r = m_Colony->Modules.PlanNeed(*this, need); r != 0) { if (r > 0) return; continue; }   // T367i: a module in a yard, a house grown
 			const BuildingDef& def = m_Buildings->at(need.Building);
 			where.Def = &def;
 			where.Prefer = nullptr;
@@ -959,7 +960,7 @@ namespace GB
 				}
 			}
 		}
-		if (m_Modules.PlanGrow(*this)) return true;   // T367i (Y-1): the house of a household short of beds grows in its place first
+		if (m_Colony->Modules.PlanGrow(*this)) return true;   // T367i (Y-1): the house of a household short of beds grows in its place first
 		const Household* who = nullptr;
 		const Placed* house = nullptr;
 		const BuildingDef* better = nullptr;
@@ -1006,7 +1007,7 @@ namespace GB
 	// SettlementRadius, past which a building is not the clan's any more).
 	int Tribe::FieldsWanted() const
 	{
-		return m_Zones.FieldsWanted(*this);   // T280: FarmRules::FieldsFor, or the plots per member of the zones (FarmZones.h)
+		return m_Colony->Zones.FieldsWanted(*this);   // T280: FarmRules::FieldsFor, or the plots per member of the zones (FarmZones.h)
 	}
 
 	float Tribe::VillageReach() const
@@ -1050,7 +1051,7 @@ namespace GB
 			goals.push_back(id);
 		};
 		TribeContext ctx = Context();
-		m_Research.Lead(ctx, goals);   // T324: the researchable entries of the player's queue first, in its order (ResearchQueue.h)
+		m_Colony->Research.Lead(ctx, goals);   // T324: the researchable entries of the player's queue first, in its order (ResearchQueue.h)
 		// the player's aim first (and what it requires before it); once known the aim is spent
 		if (!m_Players.Aim.empty())
 		{
@@ -1106,7 +1107,7 @@ namespace GB
 				o.Where = front;
 				const float age = SiteAge(p.Name);   // F4: it has waited for this long
 				o.Score = 0.85f * bw * reach * day * age;
-				if (const float q = m_Designations.SiteFactor(Context(), p.Name, "deliver", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
+				if (const float q = m_Colony->Designations.SiteFactor(Context(), p.Name, "deliver", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
 				if (age > 1.0f) Factor(o, "waiting", age);
 				Factor(o, "role", bw);
 				Factor(o, "distance", reach);
@@ -1124,7 +1125,7 @@ namespace GB
 				o.Target = p.Name;
 				o.Where = front;
 				o.Score = 1.0f * bw * reach * day;
-				if (const float q = m_Designations.SiteFactor(Context(), p.Name, "build", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
+				if (const float q = m_Colony->Designations.SiteFactor(Context(), p.Name, "build", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
 				Factor(o, "role", bw);
 				Factor(o, "distance", reach);
 				if (day != 1.0f) Factor(o, "agenda", day);
@@ -1133,13 +1134,13 @@ namespace GB
 				opts.push_back(o);
 			}
 		}
-		m_Modules.WorkOptions(*this, m, opts);   // T367: the works on the standing houses (growing, closing their yards)
+		m_Colony->Modules.WorkOptions(*this, m, opts);   // T367: the works on the standing houses (growing, closing their yards)
 	}
 
 	int Tribe::ExecuteSettlement(TribeMember& m, const UtilityOption& o)
 	{
 		if (o.Kind != "deliver" && o.Kind != "build") return -1;
-		if (const int r = m_Modules.ExecuteWork(*this, m, o); r >= 0) return r;   // T367: a work on a standing house
+		if (const int r = m_Colony->Modules.ExecuteWork(*this, m, o); r >= 0) return r;   // T367: a work on a standing house
 		if (!m_Buildings) return 0;
 		const AbilitySystemComponent* site = m_Gameplay->Find(o.Target);
 		const BuildingDef* def = site ? BuildingOf(*site, *m_Buildings) : nullptr;
@@ -1165,10 +1166,10 @@ namespace GB
 					if (k <= 0) break;
 					const int want = std::min(k, m_Store.Count(what_));
 					StoreLayout::Place from;
-					const std::string source = sheds && want > 0 ? m_Stores.Source(*this, what_, want, Where(m), &from) : std::string();
+					const std::string source = sheds && want > 0 ? m_Colony->Stores.Source(*this, what_, want, Where(m), &from) : std::string();
 					const int moved = m_Store.Transfer(*m_Items, bag, what_, want);
 					if (moved <= 0) continue;
-					if (!source.empty() && source != "-" && m_Stores.Take(source, what_, moved) > 0 && via.Name.empty()) via = from;
+					if (!source.empty() && source != "-" && m_Colony->Stores.Take(source, what_, moved) > 0 && via.Name.empty()) via = from;
 					k -= moved;
 					left -= moved;
 					taken.push_back(what_);
@@ -1204,7 +1205,7 @@ namespace GB
 	bool Tribe::FinishSettlement(TribeMember& m, const std::string& job)
 	{
 		if (job != "deliver" && job != "build") return false;
-		if (m_Modules.FinishWork(*this, m, job)) return true;   // T367: a work on a standing house
+		if (m_Colony->Modules.FinishWork(*this, m, job)) return true;   // T367: a work on a standing house
 		if (!m_Buildings) return true;
 		AbilitySystemComponent* site = m_Gameplay->Find(m.Detail);
 		const BuildingDef* def = site ? BuildingOf(*site, *m_Buildings) : nullptr;
@@ -1253,7 +1254,7 @@ namespace GB
 	void Tribe::PostSettlementJobs()
 	{
 		if (!m_Buildings) return;
-		m_Modules.PostJobs(*this);   // T367: the works on the standing houses, as sites
+		m_Colony->Modules.PostJobs(*this);   // T367: the works on the standing houses, as sites
 		const JobRules& rules = Config.Work.Jobs;
 		auto priority = [&](const char* kind) { const auto p = rules.Priority.find(kind); return p != rules.Priority.end() ? p->second : 1.0f; };
 		for (const Placed& p : Placements())
@@ -1267,13 +1268,13 @@ namespace GB
 			{
 				const int trip = std::max(1, TechModifiers::Carry(*this, Config.HaulAt));   // T331: what one trip carries
 				const int slots = std::clamp((bring + trip - 1) / trip, 1, std::max(1, rules.MaxSlots));
-				m_Board.Post("deliver", p.Name, SkillFamilyOf("deliver"), static_cast<float>(bring), priority("deliver") * m_Designations.SiteFactor(Context(), p.Name, "deliver", nullptr), slots, p.Name + " lacks " + what + " and the store has it", m_Time, rules);
+				m_Board.Post("deliver", p.Name, SkillFamilyOf("deliver"), static_cast<float>(bring), priority("deliver") * m_Colony->Designations.SiteFactor(Context(), p.Name, "deliver", nullptr), slots, p.Name + " lacks " + what + " and the store has it", m_Time, rules);
 			}
 			if (p.State.Ready)
 			{
 				char why[128];
 				std::snprintf(why, sizeof why, "the %s of %s has its materials (%.0f/%.0f s of work)", p.State.PhaseName.c_str(), p.Name.c_str(), static_cast<double>(p.State.Work), static_cast<double>(p.State.WorkNeeded));
-				m_Board.Post("build", p.Name, SkillFamilyOf("build"), std::max(0.0f, p.State.WorkNeeded - p.State.Work), priority("build") * m_Designations.SiteFactor(Context(), p.Name, "build", nullptr), std::max(1, Config.Builders), why, m_Time, rules);
+				m_Board.Post("build", p.Name, SkillFamilyOf("build"), std::max(0.0f, p.State.WorkNeeded - p.State.Work), priority("build") * m_Colony->Designations.SiteFactor(Context(), p.Name, "build", nullptr), std::max(1, Config.Builders), why, m_Time, rules);
 			}
 		}
 	}
@@ -1281,7 +1282,7 @@ namespace GB
 	float Tribe::SettlementJobScore(const TribeMember& m, const Job& job) const
 	{
 		if (!m_Buildings || !m.Body) return 0.0f;
-		if (const float s = m_Modules.JobScore(*this, m, job); s >= 0.0f) return s;   // T367: a work on a standing house
+		if (const float s = m_Colony->Modules.JobScore(*this, m, job); s >= 0.0f) return s;   // T367: a work on a standing house
 		for (const Placed& p : Placements())
 		{
 			if (p.Name != job.Target || p.State.Done) continue;

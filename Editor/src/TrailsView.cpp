@@ -6,6 +6,7 @@
 #include "EditorApp.h"
 #include "GB/Renderer/Texture.h"
 #include "GB/World/GroundClearing.h"
+#include "GB/Game/FarmZones.h"
 #include <glad/gl.h>
 #include <algorithm>
 #include <chrono>

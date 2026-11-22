@@ -2,6 +2,8 @@
 #include "GB/Game/Clans.h"
 #include "GB/Game/History.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/FarmZones.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Vitals.h"
 #include <algorithm>
 #include <cmath>

@@ -7,6 +7,7 @@
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Skills.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Items.h"
 #include <algorithm>
@@ -434,7 +435,7 @@ namespace GB
 		for (const auto& [name, shop] : m_Shops)
 		{
 			if (!Active(tribe, name)) continue;
-			const ClanStores::Items& in = Held(tribe.m_Stores, In(name));
+			const ClanStores::Items& in = Held(tribe.m_Colony->Stores, In(name));
 			if (const auto it = in.find(item); it != in.end()) n += it->second;
 		}
 		return std::min(n, tribe.m_Store.Count(item));
@@ -465,12 +466,12 @@ namespace GB
 		// the same test as the clan's maker (TribeEconomy.cpp FinishEconomy, lesson 22): a batch past the product's cap is not made
 		const int have = tribe.m_Store.Count(r.Output);
 		if (have > 0 && have + r.OutputCount > tribe.StoreCap(r.Output)) return false;
-		return Units(Held(tribe.m_Stores, Out(site.Name))) + r.OutputCount <= std::max(site.Def->Workshop.Output, r.OutputCount);
+		return Units(Held(tribe.m_Colony->Stores, Out(site.Name))) + r.OutputCount <= std::max(site.Def->Workshop.Output, r.OutputCount);
 	}
 
 	std::string Workshops::Lacks(const Tribe& tribe, const Site& site, const Recipe& r) const
 	{
-		const ClanStores::Items& in = Held(tribe.m_Stores, In(site.Name));
+		const ClanStores::Items& in = Held(tribe.m_Colony->Stores, In(site.Name));
 		for (const auto& [id, need] : r.Inputs)   // (the recipe's order: the first it lacks)
 		{
 			const auto it = in.find(id);
@@ -562,7 +563,7 @@ namespace GB
 
 	int Workshops::Fill(Tribe& tribe, const Site& site, const Recipe& r, const glm::vec2& at, glm::vec2* from) const
 	{
-		ClanStores& stores = tribe.m_Stores;
+		ClanStores& stores = tribe.m_Colony->Stores;
 		const std::string in = In(site.Name);
 		// what the input holds that this recipe does not use goes back to the fire's share (a recipe changed)
 		for (const auto& [id, n] : ClanStores::Items(Held(stores, in))) if (!r.Inputs.count(id)) stores.Take(in, id, n);
@@ -626,7 +627,7 @@ namespace GB
 			}), shop.Workers.end());
 			if (Active(tribe, it->first)) { ++it; continue; }
 			for (const std::string& key : { In(it->first), Out(it->first) })
-				for (const auto& [id, n] : ClanStores::Items(Held(tribe.m_Stores, key))) tribe.m_Stores.Take(key, id, n);
+				for (const auto& [id, n] : ClanStores::Items(Held(tribe.m_Colony->Stores, key))) tribe.m_Colony->Stores.Take(key, id, n);
 			Site gone;
 			if (Kept(shop) && Find(tribe, it->first, gone)) { ++it; continue; }
 			it = m_Shops.erase(it);
@@ -643,7 +644,7 @@ namespace GB
 				tribe.m_Board.Post("make", recipe + "@" + name, tribe.SkillFamilyOf("craft"), 1.0f, econ.Production.Priority, hands,
 					"make " + tribe.m_Recipes->Find(recipe)->Output + " at " + name, tribe.m_Time, rules);
 			// others carry to its input while someone is at it and it runs low
-			const int inUnits = Units(Held(tribe.m_Stores, In(name)));
+			const int inUnits = Units(Held(tribe.m_Colony->Stores, In(name)));
 			const Job* making = recipe.empty() ? nullptr : tribe.m_Board.Find("make " + recipe + "@" + name);
 			const bool working = making && !making->Claims.empty();
 			if (!recipe.empty() && working && static_cast<float>(inUnits) < Config.SupplyBelow * static_cast<float>(site.Def->Workshop.Input))
@@ -654,7 +655,7 @@ namespace GB
 					tribe.m_Board.Post("haul", kSupply + name, "", 1.0f, econ.Logistics.Priority, 1, name + " is short of what it works", tribe.m_Time, rules);
 			}
 			// and from its output to the store
-			const int outUnits = Units(Held(tribe.m_Stores, Out(name)));
+			const int outUnits = Units(Held(tribe.m_Colony->Stores, Out(name)));
 			if (outUnits > 0 && outUnits >= std::min(std::max(1, econ.Logistics.HaulAt), site.Def->Workshop.Output))
 				tribe.m_Board.Post("haul", kOutOf + name, "", static_cast<float>(outUnits), econ.Logistics.Priority, 1, name + " holds " + std::to_string(outUnits) + " things it made", tribe.m_Time, rules);
 		}
@@ -719,7 +720,7 @@ namespace GB
 			glm::vec2 from{ 0.0f };
 			std::string fetch;
 			if (Fill(tribe, site, *r, tribe.Where(m), &from) > 0 && from != glm::vec2(0.0f)) fetch = Go(Beside(from, tribe.IndexOf(m), 0.9f, m.Body), "wait 1") + " | ";
-			const ClanStores::Items& in = Held(tribe.m_Stores, In(building));
+			const ClanStores::Items& in = Held(tribe.m_Colony->Stores, In(building));
 			for (const auto& [item, need] : r->Inputs)
 				if (const auto h = in.find(item); h == in.end() || h->second < need) return 0;   // (no batch's worth: nothing to do)
 			const float total = BatchSeconds(tribe, m, *r, site.Def);
@@ -746,7 +747,7 @@ namespace GB
 			tribe.Say(m, "carries " + std::to_string(moved) + " things to " + building + " for its work");
 			return 1;
 		}
-		if (Units(Held(tribe.m_Stores, Out(building))) <= 0) return 0;
+		if (Units(Held(tribe.m_Colony->Stores, Out(building))) <= 0) return 0;
 		if (!tribe.Order(m, Go(spot, "wait 1"))) return 0;
 		m.Job = "haul";
 		m.Detail = std::string(kOutOf) + building;
@@ -772,11 +773,11 @@ namespace GB
 		{
 			const std::string out = Out(building);
 			int room = tribe.CarryLimit(m), moved = 0;
-			for (const auto& [id, n] : ClanStores::Items(Held(tribe.m_Stores, out)))
+			for (const auto& [id, n] : ClanStores::Items(Held(tribe.m_Colony->Stores, out)))
 			{
 				if (room <= 0) break;
 				const int k = tribe.m_Store.Transfer(*tribe.m_Items, bag, id, std::min(room, n));
-				tribe.m_Stores.Take(out, id, k);
+				tribe.m_Colony->Stores.Take(out, id, k);
 				room -= k;
 				moved += k;
 			}
@@ -788,7 +789,7 @@ namespace GB
 			std::string shed;
 			if (ClanStores::Active(tribe))
 				for (const ItemSlot& s : bag.Stacks())
-					if (shed.empty() && s.Count > 0) shed = tribe.m_Stores.Destination(tribe, s.Id, tribe.Where(m), &to);
+					if (shed.empty() && s.Count > 0) shed = tribe.m_Colony->Stores.Destination(tribe, s.Id, tribe.Where(m), &to);
 			const glm::vec2 spot = shed.empty() ? tribe.CampSpot(m) : Beside(to.Door, tribe.IndexOf(m), 0.9f, m.Body);
 			if (tribe.Order(m, Go(spot, "wait 1"))) { m.Job = "deposit"; m.Detail = shed.empty() ? std::string("hauled") : "hauled@" + shed; }
 			return true;
@@ -811,7 +812,7 @@ namespace GB
 			return true;
 		}
 		const std::string in = In(building);
-		const ClanStores::Items& held = Held(tribe.m_Stores, in);
+		const ClanStores::Items& held = Held(tribe.m_Colony->Stores, in);
 		for (const auto& [id, need] : r->Inputs)
 			if (const auto h = held.find(id); h == held.end() || h->second < need) { tribe.Say(m, "cannot make " + r->Output + " at " + building + ": its input lacks " + id); return true; }
 		const std::set<std::string> known = tribe.m_Knowledge.KnownRecipes(m.Name, *tribe.m_Recipes);
@@ -820,8 +821,8 @@ namespace GB
 			tribe.Say(m, "cannot make " + r->Output + " at " + building + ": " + tribe.m_Recipes->WhyNot(*tribe.m_Items, tribe.m_Store, r->Id, r->Station));
 			return true;
 		}
-		for (const auto& [id, need] : r->Inputs) tribe.m_Stores.Take(in, id, need);
-		tribe.m_Stores.Put(Out(building), r->Output, r->OutputCount);
+		for (const auto& [id, need] : r->Inputs) tribe.m_Colony->Stores.Take(in, id, need);
+		tribe.m_Colony->Stores.Put(Out(building), r->Output, r->OutputCount);
 		shop.Done = 0.0f;
 		shop.Recipe.clear();
 		for (auto o = shop.Orders.begin(); o != shop.Orders.end(); ++o)   // TL4: a count goes down by what was made, and goes when it is done
@@ -867,7 +868,7 @@ namespace GB
 		if (!Find(tribe, building, site)) return building + " is not a finished workshop of the clan";
 		auto list = [&](const std::string& key, int cap)
 		{
-			const ClanStores::Items& items = Held(tribe.m_Stores, key);
+			const ClanStores::Items& items = Held(tribe.m_Colony->Stores, key);
 			std::string s;
 			for (const auto& [id, n] : items) s += (s.empty() ? "" : ", ") + id + " " + std::to_string(n);
 			return (s.empty() ? std::string("empty") : s) + " (" + std::to_string(Units(items)) + "/" + std::to_string(cap) + ")";
@@ -923,7 +924,7 @@ namespace GB
 	{
 		// (the ledger against the total is not checked here: within an update a take that did not say where waits for the next Reconcile)
 		std::vector<std::string> out;
-		for (const auto& [key, items] : tribe.m_Stores.Ledger())
+		for (const auto& [key, items] : tribe.m_Colony->Stores.Ledger())
 		{
 			std::string building;
 			bool output = false;

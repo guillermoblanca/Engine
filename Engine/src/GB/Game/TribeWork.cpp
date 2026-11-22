@@ -6,6 +6,7 @@
 #include "GB/Game/BushKeeper.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Game/FoodStock.h"
 #include <algorithm>
 #include <cmath>
@@ -384,8 +385,8 @@ namespace GB
 		PostExpedition();   // H12: a party forming or out (TribeExplore.cpp)
 		if (alive > 0) PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
 		TribeContext ctx = Context();
-		m_Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
-		m_Goals.Post(*this);   // T307: the hunts of a stock goal (StockGoals.h)
+		m_Colony->Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
+		m_Colony->Goals.Post(*this);   // T307: the hunts of a stock goal (StockGoals.h)
 		BushKeeper::Post(*this);   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
 		TechVerbs::Withdraw(*this, m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
 		for (const std::string& gone : m_Board.End(m_Time, rules)) (void)gone;   // (met needs and lapsed claims: the member chooses again when it next decides)
@@ -421,7 +422,7 @@ namespace GB
 		}
 		if (job.Kind == "expedition") return ExpeditionJobScore(m, job);   // H12
 		if (job.Kind == "hunt") return ConflictJobScore(m, job);   // H14
-		if (job.Kind == "designate") return m_Designations.JobScore(Context(), m, job);   // T270 (ColonyDesignations.h)
+		if (job.Kind == "designate") return m_Colony->Designations.JobScore(Context(), m, job);   // T270 (ColonyDesignations.h)
 
 		if (job.Kind == "make" || job.Kind == "farm" || job.Kind == "haul") return EconomyJobScore(m, job);   // H18
 		if (job.Kind == "deliver" || job.Kind == "build") return SettlementJobScore(m, job) * vigor;   // H8 (Settlement.cpp)
@@ -452,7 +453,7 @@ namespace GB
 	void Tribe::ClaimJob(TribeMember& m, const std::map<std::string, Nearest>& known)
 	{
 		TribeContext ctx = Context();
-		if (m_Work.Claim(ctx, m, [&](const Job& j) { return JobScore(m, j, known) * SurvivalFactor(j); })) return;   // T306: the table of priorities, in the colony
+		if (m_Colony->WorkTable.Claim(ctx, m, [&](const Job& j) { return JobScore(m, j, known) * SurvivalFactor(j); })) return;   // T306: the table of priorities, in the colony
 		const JobRules& rules = Config.Work.Jobs;
 		const Job* held = m_Board.ClaimOf(m.Name);
 		float heldScore = held ? JobScore(m, *held, known) * SurvivalFactor(*held) : 0.0f;

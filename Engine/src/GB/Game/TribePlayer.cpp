@@ -6,6 +6,7 @@
 // player adds: STANDING, a score of contributions that fades a little every day and makes the clan follow the player's proposals.
 // The hooks in Tribe.cpp are one line each.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>
@@ -364,7 +365,7 @@ namespace GB
 		else
 		{
 			moved = bag.Transfer(*m_Items, m_Store, item, count > 0 ? count : bag.Count(item));
-			m_Stores.Put(shed, item, moved);
+			m_Colony->Stores.Put(shed, item, moved);
 			if (moved > 0 && item == jobItem) m_Board.Progress(player, static_cast<float>(moved), m_Time);
 			if (moved > 0 && IsFood(item)) { m_Econ.FoodToday += moved; m_FoodBy = player; }
 		}
@@ -577,7 +578,7 @@ namespace GB
 		{
 			SetAim("", "");
 			// T383: the player's clan of the colony learns only what is queued (ResearchQueue::Player, T373): it chooses nothing by itself
-			if (m_Research.Player()) return { true, "the aim is cleared: the clan studies only what is in its queue" };
+			if (m_Colony->Research.Player()) return { true, "the aim is cleared: the clan studies only what is in its queue" };
 			return { true, "the clan chooses what to seek again" };
 		}
 		const TechTree* tree = m_Knowledge.Techs();

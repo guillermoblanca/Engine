@@ -9,6 +9,7 @@
 #include "GameTheme.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechStatus.h"
+#include "GB/Game/ResearchQueue.h"
 #include <algorithm>
 #include <cmath>
 #include <imgui.h>

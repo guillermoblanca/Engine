@@ -3,6 +3,7 @@
 #include "GB/Game/Entity.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/HouseModules.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include <algorithm>
 #include <cmath>

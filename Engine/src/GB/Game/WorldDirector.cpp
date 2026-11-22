@@ -1,6 +1,9 @@
 #include "GB/Game/WorldDirector.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/FarmZones.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/Telemetry/TelemetrySink.h"
 #include <algorithm>
 #include <cmath>

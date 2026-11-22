@@ -12,6 +12,8 @@
 //   game recipe <building>                             its recipes: auto, off or keep n
 //   game recipe <building> <recipe> on|off|keep <n>
 #include "EditorApp.h"
+#include "GB/Game/HouseModules.h"
+#include "GB/Game/RecipeChoices.h"
 #include <cstdlib>
 #include <string>
 #include <vector>

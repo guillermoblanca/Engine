@@ -5,6 +5,7 @@
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
 #include <cctype>
@@ -386,8 +387,8 @@ namespace GB
 		}
 		// T337: the nodes it asked to clear are no more its work (what was cleared stays cleared)
 		std::vector<std::string> marked;
-		for (const auto& [node, mark] : tribe.m_Designations.Marks()) if (mark.Field == name) marked.push_back(node);
-		for (const std::string& node : marked) tribe.m_Designations.Undesignate(tribe, node);
+		for (const auto& [node, mark] : tribe.m_Colony->Designations.Marks()) if (mark.Field == name) marked.push_back(node);
+		for (const std::string& node : marked) tribe.m_Colony->Designations.Undesignate(tribe, node);
 		m_Blocked.erase(name);
 		m_ClearText.erase(name);
 		m_Clean.erase(name);
@@ -760,7 +761,7 @@ namespace GB
 					if (have == 0 && !tools.count(def->second.RequiresTag)) tools[def->second.RequiresTag] = kind;
 				}
 				if (amount > 0)
-					if (const ColonyDesignations::Reply r = tribe.m_Designations.Clear(tribe, node, priority, field.Name); !r.Ok && cannot.empty()) cannot = r.Text;
+					if (const ColonyDesignations::Reply r = tribe.m_Colony->Designations.Clear(tribe, node, priority, field.Name); !r.Ok && cannot.empty()) cannot = r.Text;
 			}
 			std::set<size_t> wait;
 			for (size_t i = 0; i < perCell.size(); ++i)

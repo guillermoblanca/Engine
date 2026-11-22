@@ -1,4 +1,5 @@
 #include "GB/Game/SimQA.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Game/GameSeeds.h"
 #include "GB/Game/Founding.h"
 #include "GB/Game/StartSites.h"

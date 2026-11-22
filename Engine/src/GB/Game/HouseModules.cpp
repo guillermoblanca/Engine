@@ -1,6 +1,7 @@
 // PROTOTYPE of TALLERES.md section 10 (see HouseModules.h).
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Game/GroundFootprint.h"
 #include <algorithm>
 #include <cmath>
@@ -206,13 +207,13 @@ namespace GB
 					if (tribe.m_Items->Find(item)) { const int in = tribe.m_Store.Add(*tribe.m_Items, item, n); if (in > 0) text += (text.empty() ? "" : ", ") + std::to_string(in) + " " + item; }
 			if (const EntityId e = tribe.m_Entities->FindByName(site); e != NullEntity) tribe.m_Entities->Destroy(e);
 			tribe.m_Gameplay->Remove(site);
-			tribe.m_Designations.SiteGone(site);
+			tribe.m_Colony->Designations.SiteGone(site);
 			tribe.m_PlacedAt = -1.0;
 			tribe.ForgetPlacements();
 			tribe.m_Journal.Lines().push_back(Stamp(tribe.m_Time) + "the clan pulls down " + site + " (back to the store: " + (text.empty() ? std::string("nothing") : text) + ")");
 		}
 		m_Sites.erase(site);
-		tribe.m_RecipeChoices.Forget(tribe, site);
+		tribe.m_Colony->Choices.Forget(tribe, site);
 		m_Next = 0.0;   // (T367: the fence and the reserved ground at the next step)
 		return { true, "module " + site + " of " + host + " pulled down; back to the store: " + (text.empty() ? std::string("nothing") : text) };
 	}
@@ -247,7 +248,7 @@ namespace GB
 		// the modules whose site is gone (called off, pulled down by another way)
 		for (auto it = m_Sites.begin(); it != m_Sites.end();)
 		{
-			if (!tribe.m_Gameplay->Find(it->first) && tribe.m_Entities->FindByName(it->first) == NullEntity) { tribe.m_RecipeChoices.Forget(tribe, it->first); it = m_Sites.erase(it); }
+			if (!tribe.m_Gameplay->Find(it->first) && tribe.m_Entities->FindByName(it->first) == NullEntity) { tribe.m_Colony->Choices.Forget(tribe, it->first); it = m_Sites.erase(it); }
 			else ++it;
 		}
 		// T367: the houses that are gone (pulled down, or turned into another building that is no house of a line) forget their size and work

@@ -22,6 +22,8 @@
 #include "GB/Game/TechStatus.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/WorkPriorities.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>

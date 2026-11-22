@@ -15,6 +15,7 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/WinterOutlook.h"
 #include "GB/Game/WorldAlerts.h"
+#include "GB/Game/ResearchQueue.h"
 #include <algorithm>
 #include <cctype>
 #include <cfloat>

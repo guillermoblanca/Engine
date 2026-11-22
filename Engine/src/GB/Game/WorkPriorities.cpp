@@ -1,6 +1,8 @@
 // T306: the table of work priorities of each person of the player's clan (see WorkPriorities.h).
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/Workshops.h"
 #include <algorithm>
 #include <nlohmann/json.hpp>
 

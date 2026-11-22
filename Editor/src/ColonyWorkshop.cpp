@@ -11,6 +11,7 @@
 #include "GB/Game/WorkCategories.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/Workshops.h"
+#include "GB/Game/ClanStores.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

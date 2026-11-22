@@ -4,6 +4,7 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Techs.h"
 #include <cmath>
 #include <cstdio>
@@ -42,7 +43,7 @@ namespace GB
 
 	bool WildSeeds::Wanted(const Tribe& tribe)
 	{
-		if (tribe.Config.Econ.Farming.WildSeedReach <= 0.0f || tribe.m_Zones.Player()) return false;   // (the player's clan in the colony: its people do what the player says)
+		if (tribe.Config.Econ.Farming.WildSeedReach <= 0.0f || tribe.m_Colony->Zones.Player()) return false;   // (the player's clan in the colony: its people do what the player says)
 		// the verb farm:till named by the tree and known (no tree, or no verb in the data: off, so an old setup runs as before)
 		const TechTree* tree = tribe.Knowledge().Techs();
 		const std::string verb = TechVerbs::Ruling(tree, "farm", "till");

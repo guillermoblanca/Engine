@@ -15,6 +15,7 @@
 #include "SceneEditor.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/Routes.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Gameplay/Techs.h"
 #include <algorithm>
 #include <cmath>

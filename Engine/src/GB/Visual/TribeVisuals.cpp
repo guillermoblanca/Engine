@@ -1,6 +1,7 @@
 #include "GB/Visual/TribeVisuals.h"
 #include "GB/Animation/ReachLayer.h"
 #include "GB/Effects/WorkEffects.h"
+#include "GB/Game/FarmZones.h"
 #include "GB/Game/StoreLayout.h"
 #include "GB/World/TilledGround.h"
 #include <chrono>

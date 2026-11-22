@@ -1,6 +1,8 @@
 #include "GB/Game/WorldDirector.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ResearchQueue.h"
 #include "GB/World/Regions.h"
 #include <algorithm>
 #include <cmath>

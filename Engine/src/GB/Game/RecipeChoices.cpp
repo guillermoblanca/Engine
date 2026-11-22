@@ -1,6 +1,8 @@
 // PROTOTYPE of TL4 (see RecipeChoices.h).
 #include "GB/Game/RecipeChoices.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/HouseModules.h"
+#include "GB/Game/StockGoals.h"
 #include "GB/Game/SettlementPlanner.h"
 #include <algorithm>
 #include <nlohmann/json.hpp>

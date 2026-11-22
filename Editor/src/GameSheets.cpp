@@ -7,6 +7,7 @@
 #include "GameTheme.h"
 #include "StoryKinds.h"
 #include "GB/Gameplay/WorldResources.h"
+#include "GB/Game/FarmZones.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>

@@ -96,7 +96,7 @@ namespace GB
 		const RecipeBook* Recipes = nullptr;
 	};
 
-	// The colony's slots of the tribe, for a component that reads or asks another's (its own state stays in the tribe until K4b-2). A call on
+	// The colony's slots of the tribe, for a component that reads or asks another's (its own state lives in ColonyState (GB/Game/ColonyState.h), behind the tribe's pimpl since K4b-2). A call on
 	// one that asks for the tribe goes through the services above instead.
 	struct TribeColonyRefs
 	{
