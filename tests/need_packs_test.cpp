@@ -2,6 +2,7 @@
 // TribeContext over test state and a fake ITribeServices are enough to ask NeedPacks (the needs of the content packs) what it answers.
 #include "GB/Game/ClanJournal.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HouseModules.h"
@@ -100,6 +101,25 @@ namespace
 		const std::string& ClanName() const override { return m_Name; }
 		float Defense() const override { return 0.0f; }
 		void ClanEvent(const std::string&) override {}
+		void PlanEconomy() override {}
+		void PostSettlementJobs() override {}
+		void PostEconomyJobs() override {}
+		void PostExpedition() override {}
+		void PostConflictJobs() override {}
+		void PostStockGoals() override {}
+		void PostBushes() override {}
+		void WithdrawUnknown(JobBoard&) override {}
+		float StockFor(const std::string&, size_t) const override { return 0.0f; }
+		bool FoodCeilingReached() const override { return false; }
+		float FoodUnitsFor(const std::string&, float, float) const override { return 0.0f; }
+		float StoreKeep() const override { return 1.0f; }
+		int Stored(const std::string&) const override { return 0; }
+		bool ToolsReady() const override { return false; }
+		float FireFuel() const override { return 0.0f; }
+		bool FireBurning() const override { return false; }
+		float FoodDays() const override { return 0.0f; }
+		std::string CraftStation(const std::string&) const override { return {}; }
+		float RoleWeight(const std::string&, const std::string&) const override { return 0.0f; }
 	private:
 		std::string m_Name;
 	};
@@ -131,8 +151,9 @@ int GBTest_need_packs(int, char**)
 	WorkPriorities work;
 	ResearchQueue research;
 	Routes routes;
+	ColonyDesignations designations;
 	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, defs,
-		{ orders, zones, modules, stores, shops, goals, work, research, routes }, services };
+		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations }, services };
 
 	NeedDef faith;
 	faith.Id = "faith";

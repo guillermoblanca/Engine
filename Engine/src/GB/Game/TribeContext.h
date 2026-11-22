@@ -28,6 +28,7 @@ namespace GB
 	class IHostility;
 	// The colony's slots of the tribe (TribeColonyRefs), each in its own header
 	class ClanStores;
+	class ColonyDesignations;
 	class ColonyOrders;
 	struct ColonyMandate;   // (ColonyOrders::Mandate, GB/Game/ColonyOrders.h)
 	class FarmZones;
@@ -122,6 +123,26 @@ namespace GB
 		virtual const std::string& ClanName() const = 0;                    // the clan's name (its side in the fights and in the hostility)
 		virtual float Defense() const = 0;                                  // the defense of its finished buildings and yards
 		virtual void ClanEvent(const std::string& event) = 0;               // counted towards the traditions
+		// K11: what ClanWork asks (the posters of its chain, in PostJobs' order, and what its bodies read of the tribe)
+		virtual void PlanEconomy() = 0;                                     // H18: the production plan of now (Tribe::Plan)
+		virtual void PostSettlementJobs() = 0;                              // H8: "deliver" and "build" for the sites
+		virtual void PostEconomyJobs() = 0;                                 // H18: make, farm and haul
+		virtual void PostExpedition() = 0;                                  // H12: a party forming or out
+		virtual void PostConflictJobs() = 0;                                // H14: hunts
+		virtual void PostStockGoals() = 0;                                  // T307: the hunts of a stock goal (StockGoals::Post)
+		virtual void PostBushes() = 0;                                      // T335: a berry bush moved by the camp (BushKeeper::Post)
+		virtual void WithdrawUnknown(JobBoard& board) = 0;                  // T322: no job of a verb the clan does not know (TechVerbs::Withdraw)
+		virtual float StockFor(const std::string& item, size_t members) const = 0;   // the stock target of `item` for a clan of `members`
+		virtual bool FoodCeilingReached() const = 0;                        // T359: days of food enough (FoodCeiling::Reached)
+		virtual float FoodUnitsFor(const std::string& item, float days, float mouths) const = 0;   // T346: units of `item` that feed them so long (FoodStock::UnitsFor)
+		virtual float StoreKeep() const = 0;                                // the buildings' factor on how fast the store's food goes off
+		virtual int Stored(const std::string& item) const = 0;              // units in the main store and every stockpile
+		virtual bool ToolsReady() const = 0;                                // every worker has the tool of its trade
+		virtual float FireFuel() const = 0;
+		virtual bool FireBurning() const = 0;
+		virtual float FoodDays() const = 0;                                 // days of food in hand (FoodStock::Days)
+		virtual std::string CraftStation(const std::string& recipe) const = 0;   // the station the recipe can be made at now ("" = none there)
+		virtual float RoleWeight(const std::string& role, const std::string& kind) const = 0;   // how much a role likes an option
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -152,6 +173,7 @@ namespace GB
 		WorkPriorities& WorkTable;
 		ResearchQueue& Research;
 		Routes& RouteLog;
+		ColonyDesignations& Designations;   // K11: the player's marks (their jobs are posted in ClanWork::PostJobs)
 	};
 
 	struct TribeContext

@@ -25,6 +25,7 @@
 #include "GB/Game/Social.h"
 #include "GB/Game/ClanPerception.h"
 #include "GB/Game/ClanTrails.h"
+#include "GB/Game/ClanWork.h"
 #include "GB/Game/TribeBias.h"
 #include "GB/Game/TribeContext.h"
 #include "GB/Game/TribeTypes.h"
@@ -837,6 +838,25 @@ namespace GB
 			const std::string& ClanName() const override;
 			float Defense() const override;
 			void ClanEvent(const std::string& event) override;
+			void PlanEconomy() override;
+			void PostSettlementJobs() override;
+			void PostEconomyJobs() override;
+			void PostExpedition() override;
+			void PostConflictJobs() override;
+			void PostStockGoals() override;
+			void PostBushes() override;
+			void WithdrawUnknown(JobBoard& board) override;
+			float StockFor(const std::string& item, size_t members) const override;
+			bool FoodCeilingReached() const override;
+			float FoodUnitsFor(const std::string& item, float days, float mouths) const override;
+			float StoreKeep() const override;
+			int Stored(const std::string& item) const override;
+			bool ToolsReady() const override;
+			float FireFuel() const override;
+			bool FireBurning() const override;
+			float FoodDays() const override;
+			std::string CraftStation(const std::string& recipe) const override;
+			float RoleWeight(const std::string& role, const std::string& kind) const override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -877,7 +897,6 @@ namespace GB
 		std::map<std::string, std::string> m_Homes;    // N1: building -> household id (kept once given)
 		int SpareBeds(const PlacedList& placed, std::vector<std::pair<const Placed*, int>>* beds = nullptr) const;   // T388: the player's clan's free beds (house in `placed`, its first free bed)
 		bool HasOwnBed(const TribeMember& m) const;                                     // T388: a bed in its household's standing house
-		std::set<std::string> m_Apprentices;           // N3: the members ReviewRoles already gave their household's trade (or found none for)
 		std::map<std::string, std::string> m_Upgrades; // N1c: a better house being built -> the house it replaces (pulled down when it stands)
 		bool UpgradeHouse();                           // N1c: starts the better house of one household (false: none to do now)
 		float VillageReach() const;                    // how far from the fire the clan builds now (grows with its people and buildings)
@@ -906,8 +925,11 @@ namespace GB
 		FrameCost m_Cost;
 		double m_CostTotalMs = 0.0, m_CostPeakMs = 0.0;
 		long long m_CostTicks = 0;
-		JobBoard m_Board;             // H7: the clan's jobs and who holds them
-		float m_BoardTimer = 0.0f, m_ReviewTimer = 0.0f;
+		ClanWork m_WorkPart;          // H7: the job board, its clocks and the apprentices (T10 K11: GB/Game/ClanWork.h)
+		// T10 K11: the board by its old name, for the parts that still post and progress on it from here and from the friends (Settlement,
+		// TribeEconomy, TribeConflict, TribePlayer, TribeExplore, Workshops, HouseWorks, ClanStores, FarmZones, StockGoals); it goes as they do
+		// (K12-K17). Tribe is never copied nor moved, so the reference stays good; it is declared after m_WorkPart, which it refers to.
+		JobBoard& m_Board = m_WorkPart.Board();
 		std::map<std::string, glm::vec2> m_PosCache;
 		size_t m_CacheEntities = 0;
 		ClanKnowledge m_Knowledge;
