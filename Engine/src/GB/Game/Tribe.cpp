@@ -6,6 +6,7 @@
 #include "GB/Game/TribePriorities.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechModifiers.h"
+#include "GB/Game/Transplant.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/Game/WildSeeds.h"
 #include "GB/Gameplay/ShippedContent.h"
@@ -754,7 +755,8 @@ namespace GB
 	// ------------------------------------------------------------------ T10 K4: the context of the components and the tribe's services (TribeContext.h)
 	TribeContext Tribe::Context()
 	{
-		return { Config, { m_Gameplay, m_Items, m_Buildings }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal, m_Do };
+		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
+			m_Defs, { m_Orders, m_Zones, m_Modules, m_Stores, m_Shops, m_Goals, m_Work, m_Research, m_Routes }, m_Do };
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -768,6 +770,33 @@ namespace GB
 	int Tribe::Services::InFlight(const std::string& site, const std::string& item) const { return m_Tribe.InFlight(site, item); }
 	void Tribe::Services::UpdateGoals() { m_Tribe.UpdateGoals(); }
 	glm::vec2 Tribe::Services::SleepSpot(const TribeMember& m) const { return m_Tribe.SleepSpot(m); }
+	bool Tribe::Services::IsFood(const std::string& item) const { return m_Tribe.IsFood(item); }
+	const TribeMember* Tribe::Services::FindMember(const std::string& name) const { return m_Tribe.FindMember(name); }
+	float Tribe::Services::SurvivalFactor(const Job& job) const { return m_Tribe.SurvivalFactor(job); }
+	void Tribe::Services::TellClan(const std::string& text) { m_Tribe.TellClan(text); }
+	void Tribe::Services::NoteClan(const std::string& text) { m_Tribe.NoteClan(text); }
+	bool Tribe::Services::ClanKnows(const Recipe& r) const { return m_Tribe.ClanKnows(r); }
+	float Tribe::Services::Hour() const { return m_Tribe.Hour(); }
+	Season Tribe::Services::CurrentSeason() const { return m_Tribe.CurrentSeason(); }
+	double Tribe::Services::WorldSeconds() const { return m_Tribe.WorldSeconds(); }
+	float Tribe::Services::AgendaFactor(const std::string& role, const std::string& kind, float hour, Season season) const { return m_Tribe.AgendaFactor(role, kind, hour, season); }
+	float Tribe::Services::MemberWeight(const TribeMember& m, const std::string& kind) const { return m_Tribe.MemberWeight(m, kind); }
+	std::string Tribe::Services::SkillFamilyOf(const std::string& kind) const { return m_Tribe.SkillFamilyOf(kind); }
+	bool Tribe::Services::HasFire() const { return m_Tribe.HasFire(); }
+	std::vector<TribeSettlementSite> Tribe::Services::SettlementSites() const { return m_Tribe.SettlementSites(); }
+	void Tribe::Services::EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) { m_Tribe.EmitEvent(kind, who, other, result, text); }
+	int Tribe::Services::FoodIn(const Inventory& inv) const { return m_Tribe.FoodIn(inv); }
+	const TribeHousehold* Tribe::Services::HouseholdOf(const std::string& member) const { return m_Tribe.HouseholdOf(member); }
+	const Inventory* Tribe::Services::Pantry(const std::string& household) const { return m_Tribe.Pantry(household); }
+	bool Tribe::Services::ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const { return m_Tribe.Shops().Mine(m_Tribe, m, kind, target); }
+	std::string Tribe::Services::ShopWorkplaceOf(const std::string& member) const { return m_Tribe.Shops().WorkplaceOf(m_Tribe, member); }
+	bool Tribe::Services::ModuleUseSpot(const std::string& site, glm::vec2& at) const { return m_Tribe.m_Modules.UseSpot(m_Tribe, site, at); }
+	bool Tribe::Services::ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const { return m_Tribe.Modules().WorkOpenFor(m_Tribe, house, kind, asking); }
+	bool Tribe::Services::HomeDines(const std::string& home) const { return HomeMeals::Dines(m_Tribe, home); }
+	bool Tribe::Services::TechKnows(const std::string& verb) const { return TechVerbs::Knows(m_Tribe, verb); }
+	std::string Tribe::Services::TechWhyNot(const std::string& kind, const std::string& what) const { return TechVerbs::WhyNot(m_Tribe, kind, what); }
+	std::string Tribe::Services::TransplantHeld(const std::string& node, const glm::vec2& at) const { return Transplant::Held(m_Tribe, node, at); }
+	std::string Tribe::Services::TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const { return Transplant::WhyNot(m_Tribe, m, node, to); }
 
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
@@ -1238,7 +1267,7 @@ namespace GB
 		StepAbstract(dt);
 		StepTrails(dt);   // T5c: the walks wear the trails, they fade, the clan marks a stretch to pave (Trails.cpp)
 		lap(m_Cost.AbstractMs);
-		if (m_Knowledge.Tick(dt)) { TechTiers::Raise(*this); Tell(m_Knowledge.Lesson(KnowledgeView(true))); }   // a lesson at the camp, and what the clan forgets (H11); T323: the steps its goals open
+		if (m_Knowledge.Tick(dt)) { TribeContext ctx = Context(); TechTiers::Raise(ctx); Tell(m_Knowledge.Lesson(KnowledgeView(true))); }   // a lesson at the camp, and what the clan forgets (H11); T323: the steps its goals open
 		m_LodTimer += dt;
 		if (m_LodTimer >= Config.Simulation.LodUpdateSeconds)   // the level of detail follows the viewer
 		{
@@ -1824,7 +1853,7 @@ namespace GB
 				UtilityOption o;
 				o.Kind = "experiment";
 				o.Target = tech;
-				const ResearchSeats::Seat seat = ResearchSeats::Free(*this, m);   // T380: a free seat of a research station, else the camp
+				const ResearchSeats::Seat seat = ResearchSeats::Free(Context(), m);   // T380: a free seat of a research station, else the camp
 				o.Where = seat.Found() ? seat.Where : CampSpot(m);
 				const float reach = Falloff(glm::distance(pos, o.Where), 60.0f);
 				// curiosity, or need: the technology would let it make the tool of its trade, which it lacks (then it is worth as much as making it)
@@ -1871,7 +1900,8 @@ namespace GB
 		ExploreOptions(m, opts);   // H12: going on with an expedition, walking to the new camp
 		if (m_Outside.Options) m_Outside.Options(*this, m, opts);   // H13: what the clans around ask of it (an envoy to a meeting; Clans.cpp)
 		SocialOptions(m, opts);   // social life: the mood on every option, talking, the rite of the clan, traps (TribeSocial.cpp)
-		m_Designations.Options(*this, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
+		TribeContext ctx = Context();
+		m_Designations.Options(ctx, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
 		JobBonus(m, opts);   // H7: what does the job it claimed is worth more (a factor on the options, not a new chooser)
 		SocietyFactors(m, opts);   // H9 + H10: its genes, personality, stage of life and the clan's culture (and the companion it likes best)
 		MaslowOptions(m, hunger, thirst, berries, foodHeld > 0, opts);   // the pyramid: staying alive before anything above it (TribeWork.cpp)
@@ -1888,7 +1918,7 @@ namespace GB
 
 		// PRIORITY-GRAPH HOOK (2/2): the graph of its role or of itself rescores the options (only when a library is set; GB/Game/TribePriorities.cpp)
 		if (Priorities) ApplyPriorityGraphs(*this, m, *Priorities, opts);
-		m_Work.Options(*this, m, opts);   // T306: the person's table of work priorities, in the colony (WorkPriorities.h)
+		m_Work.Options(Context(), m, opts);   // T306: the person's table of work priorities, in the colony (WorkPriorities.h)
 		m_Goals.Options(*this, m, opts);   // T307: no make past a stock goal met (StockGoals.h)
 		TechVerbs::Options(*this, opts);   // T322: nothing of a verb the clan does not know (TechVerbs.h)
 
@@ -1910,7 +1940,7 @@ namespace GB
 		if (pick >= 0)
 		{
 			const UtilityOption& o = opts[static_cast<size_t>(pick)];
-			if (o.Kind != mind.Current.Kind || o.Target != mind.Current.Target) { m_Routes.Record(*this, m, pos, o); mind.Current = { o.Kind, o.Target, now, o.Commit }; }   // T372: a leg of its route (GB/Game/Routes.h)
+			if (o.Kind != mind.Current.Kind || o.Target != mind.Current.Target) { m_Routes.Record(Context(), m, pos, o); mind.Current = { o.Kind, o.Target, now, o.Commit }; }   // T372: a leg of its route (GB/Game/Routes.h)
 		}
 	}
 
@@ -2007,13 +2037,14 @@ namespace GB
 		{
 			const TechDef* tech = m_Knowledge.Techs() ? m_Knowledge.Techs()->Find(o.Target) : nullptr;
 			if (!tech) return false;
-			const ResearchSeats::Seat seat = ResearchSeats::Free(*this, m);   // T380 (the option's: the same state); at the camp a try may last longer
-			const float seconds = ResearchSeats::Seconds(*this, seat, tech->Discovery.Seconds);
+			const ResearchSeats::Seat seat = ResearchSeats::Free(Context(), m);   // T380 (the option's: the same state); at the camp a try may last longer
+			const float seconds = ResearchSeats::Seconds(Context(), seat, tech->Discovery.Seconds);
 			Wait(go, sizeof go, seat.Found() ? seat.Where : o.Where, ("wait " + std::to_string(std::max(1, static_cast<int>(std::lround(seconds))))).c_str());
 			if (!Order(m, go)) return false;
 			m.Job = "experiment";
 			m.Detail = o.Target;
-			ResearchSeats::Sit(*this, m, seat);
+			TribeContext ctx = Context();
+			ResearchSeats::Sit(ctx, m, seat);
 			Say(m, "sits down at " + (seat.Found() ? seat.Building : std::string("the camp")) + " to work out " + m_Knowledge.Name(o.Target));
 			return true;
 		}
@@ -2275,7 +2306,8 @@ namespace GB
 					Worked(m);   // side by side with others: closer to them (H10)
 					if (m_Outside.Gathered) m_Outside.Gathered(*this, m, m.Detail, gathered);   // H13: whose land it was on
 					if (const Job* held = m_Board.ClaimOf(m.Name); held && held->Kind == "gather" && held->Target == def->second.Item) m_Board.Progress(m.Name, 0.0f, m_Time);
-					m_Designations.Gathered(*this, m);   // T270: a mark's claim stays alive
+					TribeContext ctx = Context();
+					m_Designations.Gathered(ctx, m);   // T270: a mark's claim stays alive
 				}
 			}
 			m.WorkKind.clear();
@@ -2285,12 +2317,13 @@ namespace GB
 		}
 		else if (job == "experiment")
 		{
-			const bool seated = !ResearchSeats::SeatOf(*this, m.Name).empty();   // T380: a try at the camp also waits longer for the next one
-			ResearchSeats::Stand(*this, m);   // T380
+			const bool seated = !ResearchSeats::SeatOf(Context(), m.Name).empty();   // T380: a try at the camp also waits longer for the next one
+			TribeContext ctx = Context();
+			ResearchSeats::Stand(ctx, m);   // T380
 			if (!HasFailed(m))
 			{
 				Tell(m_Knowledge.Experiment(m.Name, m_Time, m_Store, bag, *m_Recipes, UseLearning::Pace(*this, m)));   // T181: curiosity speeds it
-				if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(*this, ResearchSeats::Seat{}, 1.0f));
+				if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(Context(), ResearchSeats::Seat{}, 1.0f));
 				Practise(m, "craft", "craft", 1.0f);   // trying a recipe is crafting practice (H7)
 			}
 			Share(m);

@@ -33,6 +33,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 	struct Job;
 
@@ -68,16 +69,22 @@ namespace GB
 		// ---- the tables
 		const Table* Of(const std::string& member) const;
 		// The table a person's trade suggests (every category; no job of its own).
+		static Table Suggested(const TribeContext& ctx, const TribeMember& m);
 		static Table Suggested(const Tribe& tribe, const TribeMember& m);
 		// Sets a category's or a job's number (1..10 or kOff) for a person (made from its suggestion first if it has none).
+		Reply Set(const TribeContext& ctx, const std::string& member, const std::string& what, int number);
 		Reply Set(const Tribe& tribe, const std::string& member, const std::string& what, int number);
 		// Back to what its trade suggests.
+		Reply Reset(const TribeContext& ctx, const std::string& member);
 		Reply Reset(const Tribe& tribe, const std::string& member);
 		// The table of a person in a line: "Ana (forager): food 1 [hunt 1, fish 1, forage 1, cook 1, preserve 1], construction 4 [...], ..."
+		std::string Show(const TribeContext& ctx, const std::string& member) const;
 		std::string Show(const Tribe& tribe, const std::string& member) const;
 		// The number a person gives a job now (its own or its category's; kOff when either is "-"); -1: no such job.
+		int Number(const TribeContext& ctx, const std::string& member, const std::string& job) const;
 		int Number(const Tribe& tribe, const std::string& member, const std::string& job) const;
 		// The job a piece of work falls under for the table ("" = free), with the item it is about read from the tribe (a node, a recipe...).
+		static std::string JobOf(const TribeContext& ctx, const TribeMember* m, const std::string& kind, const std::string& target);
 		static std::string JobOf(const Tribe& tribe, const TribeMember* m, const std::string& kind, const std::string& target);
 		// "-" or the number.
 		static std::string Text(int number) { return number == kOff ? std::string("-") : std::to_string(number); }
@@ -92,16 +99,16 @@ namespace GB
 		// ---- the tribe's hooks
 		// ClaimJob: true when the table chose (or chose to keep) the member's job; false: the usual claim (no table, off). `score` is the
 		// tribe's JobScore x SurvivalFactor for the member.
-		bool Claim(Tribe& tribe, TribeMember& m, const std::function<float(const Job&)>& score);
+		bool Claim(TribeContext& ctx, TribeMember& m, const std::function<float(const Job&)>& score);
 		// Decide, before choosing: "-" work options to 0, the ones of a worse rank than the best one there to kBelow.
-		void Options(const Tribe& tribe, const TribeMember& m, std::vector<UtilityOption>& options) const;
+		void Options(const TribeContext& ctx, const TribeMember& m, std::vector<UtilityOption>& options) const;
 		// The marks (T270): 0 when the person has the gather of that node at "-", else 1.
-		float MarkFactor(const Tribe& tribe, const TribeMember& m, const std::string& node) const;
+		float MarkFactor(const TribeContext& ctx, const TribeMember& m, const std::string& node) const;
 		// Whether the table rules this person now (on, a table, not a player's character).
 		bool Rules(const TribeMember& m) const;
 		// Whether the strict order runs for this person: its table rules it, or it works at a workshop (TL3: Workshops::kRank, its workshop's
 		// make first, even with its category at "-": TA-2; the rest of its work as its table, or free, says).
-		bool Ranked(const Tribe& tribe, const TribeMember& m) const;
+		bool Ranked(const TribeContext& ctx, const TribeMember& m) const;
 
 		bool Empty() const { return m_Tables.empty(); }
 		void Clear() { m_Tables.clear(); }
@@ -112,10 +119,10 @@ namespace GB
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
-		int Rank(const Tribe& tribe, const TribeMember& m, const std::string& job) const;   // -1 off; else category x 16 + job
-		int JobRank(const Tribe& tribe, const TribeMember& m, const Job& job) const;          // -1 off, 0 the needs, kFree free, else Rank
-		Table& TableFor(const Tribe& tribe, const TribeMember& m);
-		static bool Critical(const Tribe& tribe, const TribeMember& m);   // hunger or thirst under the board's CriticalHunger
+		int Rank(const TribeContext& ctx, const TribeMember& m, const std::string& job) const;   // -1 off; else category x 16 + job
+		int JobRank(const TribeContext& ctx, const TribeMember& m, const Job& job) const;          // -1 off, 0 the needs, kFree free, else Rank
+		Table& TableFor(const TribeContext& ctx, const TribeMember& m);
+		static bool Critical(const TribeContext& ctx, const TribeMember& m);   // hunger or thirst under the board's CriticalHunger
 
 		bool m_Active = false;                  // the host's (not saved): the player's clan in the colony mode
 		std::map<std::string, Table> m_Tables;  // member -> its table

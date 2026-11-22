@@ -12,7 +12,7 @@ namespace GB
 	{
 		constexpr int kRankStep = 16;   // rank = category x this + job (both 1..10)
 
-		const WorkCategories& CategoriesOf(const Tribe& tribe) { return tribe.Config.Work.Categories; }
+		const WorkCategories& CategoriesOf(const TribeContext& ctx) { return ctx.Config.Work.Categories; }
 
 		bool Boosted(const UtilityOption& o)   // the pyramid of needs made it worth more (food when the clan is short of it, or the person hungry)
 		{
@@ -36,56 +36,58 @@ namespace GB
 		return it == m_Tables.end() ? nullptr : &it->second;
 	}
 
-	WorkPriorities::Table WorkPriorities::Suggested(const Tribe& tribe, const TribeMember& m)
+	WorkPriorities::Table WorkPriorities::Suggested(const TribeContext& ctx, const TribeMember& m)
 	{
 		Table t;
-		for (const WorkCategoryDef& c : CategoriesOf(tribe).List)
+		for (const WorkCategoryDef& c : CategoriesOf(ctx).List)
 		{
 			const auto s = c.Suggest.find(m.Role);
 			t.Categories[c.Id] = s != c.Suggest.end() ? s->second : c.Default;
 		}
 		return t;
 	}
+	WorkPriorities::Table WorkPriorities::Suggested(const Tribe& tribe, const TribeMember& m) { return Suggested(tribe.Context(), m); }
 
 	bool WorkPriorities::Rules(const TribeMember& m) const
 	{
 		return m_Active && !m.Player && !m.Dead && m_Tables.count(m.Name) != 0;
 	}
 
-	bool WorkPriorities::Ranked(const Tribe& tribe, const TribeMember& m) const
+	bool WorkPriorities::Ranked(const TribeContext& ctx, const TribeMember& m) const
 	{
-		if (Rules(m) && !CategoriesOf(tribe).Empty()) return true;
-		return !m.Player && !m.Dead && !tribe.Shops().Empty() && !tribe.Shops().WorkplaceOf(tribe, m.Name).empty();   // TL3: a workshop's worker, table or not
+		if (Rules(m) && !CategoriesOf(ctx).Empty()) return true;
+		return !m.Player && !m.Dead && !ctx.Colony.Shops.Empty() && !ctx.Do.ShopWorkplaceOf(m.Name).empty();   // TL3: a workshop's worker, table or not
 	}
 
-	WorkPriorities::Table& WorkPriorities::TableFor(const Tribe& tribe, const TribeMember& m)
+	WorkPriorities::Table& WorkPriorities::TableFor(const TribeContext& ctx, const TribeMember& m)
 	{
 		auto it = m_Tables.find(m.Name);
-		if (it == m_Tables.end()) it = m_Tables.emplace(m.Name, Suggested(tribe, m)).first;
+		if (it == m_Tables.end()) it = m_Tables.emplace(m.Name, Suggested(ctx, m)).first;
 		return it->second;
 	}
 
-	int WorkPriorities::Number(const Tribe& tribe, const std::string& member, const std::string& job) const
+	int WorkPriorities::Number(const TribeContext& ctx, const std::string& member, const std::string& job) const
 	{
-		const WorkCategoryDef* cat = CategoriesOf(tribe).CategoryOfJob(job);
-		const TribeMember* m = tribe.FindMember(member);
+		const WorkCategoryDef* cat = CategoriesOf(ctx).CategoryOfJob(job);
+		const TribeMember* m = ctx.Do.FindMember(member);
 		if (!cat || !m) return -1;
 		const auto own = m_Tables.find(member);
-		const Table t = own != m_Tables.end() ? own->second : Suggested(tribe, *m);
+		const Table t = own != m_Tables.end() ? own->second : Suggested(ctx, *m);
 		const auto c = t.Categories.find(cat->Id);
-		const int catNumber = c != t.Categories.end() ? c->second : Suggested(tribe, *m).Categories[cat->Id];   // (a category the data added since)
+		const int catNumber = c != t.Categories.end() ? c->second : Suggested(ctx, *m).Categories[cat->Id];   // (a category the data added since)
 		if (catNumber == kOff) return kOff;
 		const auto j = t.Jobs.find(job);
 		return j != t.Jobs.end() ? j->second : catNumber;
 	}
+	int WorkPriorities::Number(const Tribe& tribe, const std::string& member, const std::string& job) const { return Number(tribe.Context(), member, job); }
 
-	int WorkPriorities::Rank(const Tribe& tribe, const TribeMember& m, const std::string& job) const
+	int WorkPriorities::Rank(const TribeContext& ctx, const TribeMember& m, const std::string& job) const
 	{
-		const WorkCategoryDef* cat = CategoriesOf(tribe).CategoryOfJob(job);
+		const WorkCategoryDef* cat = CategoriesOf(ctx).CategoryOfJob(job);
 		const auto own = m_Tables.find(m.Name);
 		if (!cat || own == m_Tables.end()) return kFree;
 		const auto c = own->second.Categories.find(cat->Id);
-		const int catNumber = c != own->second.Categories.end() ? c->second : Suggested(tribe, m).Categories[cat->Id];
+		const int catNumber = c != own->second.Categories.end() ? c->second : Suggested(ctx, m).Categories[cat->Id];
 		if (catNumber == kOff) return -1;
 		const auto j = own->second.Jobs.find(job);
 		const int jobNumber = j != own->second.Jobs.end() ? j->second : catNumber;
@@ -93,50 +95,51 @@ namespace GB
 		return catNumber * kRankStep + jobNumber;
 	}
 
-	std::string WorkPriorities::JobOf(const Tribe& tribe, const TribeMember* m, const std::string& kind, const std::string& target)
+	std::string WorkPriorities::JobOf(const TribeContext& ctx, const TribeMember* m, const std::string& kind, const std::string& target)
 	{
-		const WorkCategories& cats = CategoriesOf(tribe);
+		const WorkCategories& cats = CategoriesOf(ctx);
 		if (cats.Empty()) return {};
 		// the item the work is about: the target itself, a recipe's output, a node kind's item, or the item of the node it names
 		std::string item;
-		if (tribe.m_Items && !target.empty())
+		if (ctx.World.Items && !target.empty())
 		{
-			if (tribe.m_Items->Find(target)) item = target;
-			else if (const Recipe* r = tribe.m_Recipes ? tribe.m_Recipes->Find(target) : nullptr) item = r->Output;
-			else if (const auto d = tribe.m_Defs.find(target); d != tribe.m_Defs.end()) item = d->second.Item;
+			if (ctx.World.Items->Find(target)) item = target;
+			else if (const Recipe* r = ctx.World.Recipes ? ctx.World.Recipes->Find(target) : nullptr) item = r->Output;
+			else if (const auto d = ctx.Defs.find(target); d != ctx.Defs.end()) item = d->second.Item;
 			else
 			{
 				std::string node;
 				if (m)
 					if (const MemoryEntry* e = m->Mind.Memory.Find(target)) node = e->Kind;
-				if (node.empty() && (kind == "gather" || kind == "designate")) node = ColonyDesignations::KindOf(tribe, target);
-				if (const auto n = tribe.m_Defs.find(node); n != tribe.m_Defs.end()) item = n->second.Item;
+				if (node.empty() && (kind == "gather" || kind == "designate")) node = ColonyDesignations::KindOf(ctx, target);
+				if (const auto n = ctx.Defs.find(node); n != ctx.Defs.end()) item = n->second.Item;
 			}
 		}
 		static const std::vector<std::string> none;
-		const ItemDef* def = item.empty() || !tribe.m_Items ? nullptr : tribe.m_Items->Find(item);
+		const ItemDef* def = item.empty() || !ctx.World.Items ? nullptr : ctx.World.Items->Find(item);
 		return cats.JobOf(kind, target, item, def ? def->Tags : none);
 	}
+	std::string WorkPriorities::JobOf(const Tribe& tribe, const TribeMember* m, const std::string& kind, const std::string& target) { return JobOf(tribe.Context(), m, kind, target); }
 
-	int WorkPriorities::JobRank(const Tribe& tribe, const TribeMember& m, const Job& job) const
+	int WorkPriorities::JobRank(const TribeContext& ctx, const TribeMember& m, const Job& job) const
 	{
-		if (tribe.Shops().Mine(tribe, m, job.Kind, job.Target)) return Workshops::kRank;   // TL3: its workshop first, even with its category at "-" (TA-2)
-		const std::string id = JobOf(tribe, &m, job.Kind, job.Target);
+		if (ctx.Do.ShopMine(m, job.Kind, job.Target)) return Workshops::kRank;   // TL3: its workshop first, even with its category at "-" (TA-2)
+		const std::string id = JobOf(ctx, &m, job.Kind, job.Target);
 		if (id.empty()) return kFree;
-		const int rank = Rank(tribe, m, id);
-		const bool food = job.Kind == "hunt" || tribe.IsFood(job.Target);
+		const int rank = Rank(ctx, m, id);
+		const bool food = job.Kind == "hunt" || ctx.Do.IsFood(job.Target);
 		// the needs first: any food job for a person critically hungry or thirsty, even one at "-"; a food job with a number the pyramid
 		// boosts (the clan short of food) before the table's order. "-" is never otherwise: the clan's shortage does not undo it.
-		if (food && Critical(tribe, m)) return 0;
+		if (food && Critical(ctx, m)) return 0;
 		if (rank < 0) return -1;
-		return tribe.SurvivalFactor(job) > 1.0f ? 0 : rank;
+		return ctx.Do.SurvivalFactor(job) > 1.0f ? 0 : rank;
 	}
 
-	bool WorkPriorities::Critical(const Tribe& tribe, const TribeMember& m)
+	bool WorkPriorities::Critical(const TribeContext& ctx, const TribeMember& m)
 	{
-		const AbilitySystemComponent* asc = tribe.m_Gameplay ? tribe.m_Gameplay->Find(m.Name) : nullptr;
+		const AbilitySystemComponent* asc = ctx.World.Gameplay ? ctx.World.Gameplay->Find(m.Name) : nullptr;
 		auto level = [&](const char* need) { return asc && asc->Attributes().Has(need) ? asc->Attribute(need) : 100.0f; };
-		const float critical = tribe.Config.Work.Jobs.CriticalHunger;
+		const float critical = ctx.Config.Work.Jobs.CriticalHunger;
 		return level(NeedName::Hunger) < critical || level(NeedName::Thirst) < critical;
 	}
 
@@ -155,49 +158,49 @@ namespace GB
 		return b.Rank < h.Rank || (b.Rank == h.Rank && b.Score > h.Score + margin) ? best : held;
 	}
 
-	bool WorkPriorities::Claim(Tribe& tribe, TribeMember& m, const std::function<float(const Job&)>& score)
+	bool WorkPriorities::Claim(TribeContext& ctx, TribeMember& m, const std::function<float(const Job&)>& score)
 	{
-		if (!Ranked(tribe, m)) return false;   // (no table set and no workshop: the usual claim)
-		const JobRules& rules = tribe.Config.Work.Jobs;
-		const Job* held = tribe.m_Board.ClaimOf(m.Name);
+		if (!Ranked(ctx, m)) return false;   // (no table set and no workshop: the usual claim)
+		const JobRules& rules = ctx.Config.Work.Jobs;
+		const Job* held = ctx.Board.ClaimOf(m.Name);
 		std::vector<Candidate> candidates;
 		std::vector<const Job*> jobs;
 		int heldAt = -1;
-		for (const auto& [id, job] : tribe.m_Board.Jobs())
+		for (const auto& [id, job] : ctx.Board.Jobs())
 		{
 			const bool mine = &job == held;
-			if (!mine && !tribe.m_Board.HasRoom(job)) continue;
+			if (!mine && !ctx.Board.HasRoom(job)) continue;
 			const float s = score(job);
 			if (s <= 0.0f) continue;
-			const int rank = JobRank(tribe, m, job);
+			const int rank = JobRank(ctx, m, job);
 			if (rank < 0) continue;   // "-"
 			if (!mine && s < rules.MinScore) continue;
 			if (mine) heldAt = static_cast<int>(candidates.size());
 			candidates.push_back({ rank, s });
 			jobs.push_back(&job);
 		}
-		if (held && heldAt < 0) { tribe.m_Board.Release(m.Name); held = nullptr; }   // it cannot do it now, or the player turned it off
+		if (held && heldAt < 0) { ctx.Board.Release(m.Name); held = nullptr; }   // it cannot do it now, or the player turned it off
 		const int pick = Choose(candidates, heldAt, rules.Switch);
 		if (pick < 0 || pick == heldAt) return true;
 		const std::string id = jobs[static_cast<size_t>(pick)]->Id;
-		if (tribe.m_Board.Claim(id, m.Name, tribe.m_Time)) tribe.Say(m, "takes the job " + id + " from the board");
+		if (ctx.Board.Claim(id, m.Name, ctx.Time)) ctx.Do.Say(m, "takes the job " + id + " from the board");
 		return true;
 	}
 
-	void WorkPriorities::Options(const Tribe& tribe, const TribeMember& m, std::vector<UtilityOption>& options) const
+	void WorkPriorities::Options(const TribeContext& ctx, const TribeMember& m, std::vector<UtilityOption>& options) const
 	{
-		if (!Ranked(tribe, m)) return;
+		if (!Ranked(ctx, m)) return;
 		std::vector<int> ranks(options.size(), 0);
 		int best = -1;
-		const bool critical = Critical(tribe, m);
+		const bool critical = Critical(ctx, m);
 		for (size_t i = 0; i < options.size(); ++i)
 		{
 			UtilityOption& o = options[i];
 			if (o.Kind == "rest") continue;   // nothing to do is always there
-			if (tribe.Shops().Mine(tribe, m, o.Kind, o.Target)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
-			const std::string job = JobOf(tribe, &m, o.Kind, o.Target);
+			if (ctx.Do.ShopMine(m, o.Kind, o.Target)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
+			const std::string job = JobOf(ctx, &m, o.Kind, o.Target);
 			if (job.empty()) continue;   // free: eating, sleeping, talking...
-			const int rank = Rank(tribe, m, job);
+			const int rank = Rank(ctx, m, job);
 			// the needs win over the table: what the pyramid boosts (food) goes out of the order; at "-" only for a person critically hungry or thirsty
 			if (Boosted(o) && (rank >= 0 || critical)) continue;
 			ranks[i] = rank;
@@ -218,53 +221,56 @@ namespace GB
 			}
 	}
 
-	float WorkPriorities::MarkFactor(const Tribe& tribe, const TribeMember& m, const std::string& node) const
+	float WorkPriorities::MarkFactor(const TribeContext& ctx, const TribeMember& m, const std::string& node) const
 	{
 		if (!Rules(m)) return 1.0f;
-		const std::string job = JobOf(tribe, &m, "designate", node);
-		return job.empty() || Rank(tribe, m, job) >= 0 ? 1.0f : 0.0f;
+		const std::string job = JobOf(ctx, &m, "designate", node);
+		return job.empty() || Rank(ctx, m, job) >= 0 ? 1.0f : 0.0f;
 	}
 
-	WorkPriorities::Reply WorkPriorities::Set(const Tribe& tribe, const std::string& member, const std::string& what, int number)
+	WorkPriorities::Reply WorkPriorities::Set(const TribeContext& ctx, const std::string& member, const std::string& what, int number)
 	{
-		const TribeMember* m = tribe.FindMember(member);
+		const TribeMember* m = ctx.Do.FindMember(member);
 		if (!m || m->Dead) return { false, "there is nobody called " + member + " in the clan" };
 		if (number < kOff || number > kMax) return { false, "a priority is 1 (first) to 10 (last) or - (never)" };
-		const WorkCategories& cats = CategoriesOf(tribe);
+		const WorkCategories& cats = CategoriesOf(ctx);
 		const bool category = cats.Category(what) != nullptr;
 		if (!category && !cats.CategoryOfJob(what)) return { false, "there is no category nor job called " + what };
-		Table& t = TableFor(tribe, *m);
+		Table& t = TableFor(ctx, *m);
 		if (category) t.Categories[what] = number;
 		else t.Jobs[what] = number;
 		return { true, member + ": " + what + " " + Text(number) };
 	}
+	WorkPriorities::Reply WorkPriorities::Set(const Tribe& tribe, const std::string& member, const std::string& what, int number) { return Set(tribe.Context(), member, what, number); }
 
-	WorkPriorities::Reply WorkPriorities::Reset(const Tribe& tribe, const std::string& member)
+	WorkPriorities::Reply WorkPriorities::Reset(const TribeContext& ctx, const std::string& member)
 	{
-		const TribeMember* m = tribe.FindMember(member);
+		const TribeMember* m = ctx.Do.FindMember(member);
 		if (!m || m->Dead) return { false, "there is nobody called " + member + " in the clan" };
 		m_Tables.erase(member);   // (no table: it decides as the clan's AI does, and is shown its trade's suggestion)
 		return { true, member + ": back to what a " + m->Role + " is suggested" };
 	}
+	WorkPriorities::Reply WorkPriorities::Reset(const Tribe& tribe, const std::string& member) { return Reset(tribe.Context(), member); }
 
-	std::string WorkPriorities::Show(const Tribe& tribe, const std::string& member) const
+	std::string WorkPriorities::Show(const TribeContext& ctx, const std::string& member) const
 	{
-		const TribeMember* m = tribe.FindMember(member);
+		const TribeMember* m = ctx.Do.FindMember(member);
 		if (!m) return "there is nobody called " + member + " in the clan";
 		std::string s = member + " (" + m->Role + (m_Tables.count(member) ? "" : ", suggested") + "):";
 		bool first = true;
-		for (const WorkCategoryDef& c : CategoriesOf(tribe).List)
+		for (const WorkCategoryDef& c : CategoriesOf(ctx).List)
 		{
 			const auto own = m_Tables.find(member);
-			const Table t = own != m_Tables.end() ? own->second : Suggested(tribe, *m);
+			const Table t = own != m_Tables.end() ? own->second : Suggested(ctx, *m);
 			const auto n = t.Categories.find(c.Id);
 			s += std::string(first ? " " : ", ") + c.Id + " " + Text(n != t.Categories.end() ? n->second : c.Default) + " [";
 			first = false;
-			for (size_t i = 0; i < c.Jobs.size(); ++i) s += (i ? ", " : "") + c.Jobs[i].Id + " " + Text(Number(tribe, member, c.Jobs[i].Id));
+			for (size_t i = 0; i < c.Jobs.size(); ++i) s += (i ? ", " : "") + c.Jobs[i].Id + " " + Text(Number(ctx, member, c.Jobs[i].Id));
 			s += "]";
 		}
 		return s;
 	}
+	std::string WorkPriorities::Show(const Tribe& tribe, const std::string& member) const { return Show(tribe.Context(), member); }
 
 	std::string WorkPriorities::ToJson() const
 	{

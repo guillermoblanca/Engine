@@ -23,6 +23,17 @@ namespace GB
 {
 	class ClanJournal;      // (GB/Game/ClanJournal.h; the rest of the core comes with TribeTypes.h)
 	class GameplayWorld;
+	class EntityWorld;
+	// The colony's slots of the tribe (TribeColonyRefs), each in its own header
+	class ClanStores;
+	class ColonyOrders;
+	class FarmZones;
+	class HouseModules;
+	class ResearchQueue;
+	class Routes;
+	class StockGoals;
+	class WorkPriorities;
+	class Workshops;
 
 	// The tribe's methods a component calls. The tribe implements it with one-line calls on its own methods, which stay non-virtual: the
 	// virtual call is only paid going through the context. Each one does what the tribe's method of the same name does (Tribe.h).
@@ -40,6 +51,36 @@ namespace GB
 		virtual int InFlight(const std::string& site, const std::string& item) const = 0;   // units of `item` on their way to `site`
 		virtual void UpdateGoals() = 0;                                      // the clan's next steps for its experiments
 		virtual glm::vec2 SleepSpot(const TribeMember& m) const = 0;         // its bed, else a free bed, else its place at the camp
+		// K4b-1 (WorkPriorities, RecipeChoices, StoreLayout, BushKeeper, ColonyDesignations, ResearchQueue, TechTiers, Routes):
+		virtual bool IsFood(const std::string& item) const = 0;
+		virtual const TribeMember* FindMember(const std::string& name) const = 0;
+		virtual float SurvivalFactor(const Job& job) const = 0;            // the pyramid of needs on a job
+		virtual void TellClan(const std::string& text) = 0;                 // a line of the clan (ClanJournal::TellClan)
+		virtual void NoteClan(const std::string& text) = 0;                 // the same, through the public name (Tribe::NoteClan)
+		virtual bool ClanKnows(const Recipe& r) const = 0;                  // some living member knows how to make it
+		virtual float Hour() const = 0;                                     // the hour of the day, 0..24
+		virtual Season CurrentSeason() const = 0;
+		virtual double WorldSeconds() const = 0;                            // the world's clock (the tribe's own while none is set)
+		virtual float AgendaFactor(const std::string& role, const std::string& kind, float hour, Season season) const = 0;
+		virtual float MemberWeight(const TribeMember& m, const std::string& kind) const = 0;
+		virtual std::string SkillFamilyOf(const std::string& kind) const = 0;
+		virtual bool HasFire() const = 0;
+		virtual std::vector<TribeSettlementSite> SettlementSites() const = 0;
+		virtual void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) = 0;
+		virtual int FoodIn(const Inventory& inv) const = 0;
+		virtual const TribeHousehold* HouseholdOf(const std::string& member) const = 0;
+		virtual const Inventory* Pantry(const std::string& household) const = 0;
+		// ... and the calls on a component of the tribe not on the context yet, which still asks for the tribe (each retargets when its
+		// component comes onto the context: Workshops, HomeMeals in K12; HouseModules in K13; Transplant in K14 or K20; TechVerbs):
+		virtual bool ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const = 0;   // Workshops::Mine
+		virtual std::string ShopWorkplaceOf(const std::string& member) const = 0;                                     // Workshops::WorkplaceOf
+		virtual bool ModuleUseSpot(const std::string& site, glm::vec2& at) const = 0;                                 // HouseModules::UseSpot
+		virtual bool ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const = 0;   // HouseModules::WorkOpenFor
+		virtual bool HomeDines(const std::string& home) const = 0;                                                    // HomeMeals::Dines
+		virtual bool TechKnows(const std::string& verb) const = 0;                                                    // TechVerbs::Knows
+		virtual std::string TechWhyNot(const std::string& kind, const std::string& what) const = 0;                   // TechVerbs::WhyNot
+		virtual std::string TransplantHeld(const std::string& node, const glm::vec2& at) const = 0;                   // Transplant::Held
+		virtual std::string TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const = 0;   // Transplant::WhyNot
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -51,6 +92,23 @@ namespace GB
 		GameplayWorld* Gameplay = nullptr;
 		const ItemLibrary* Items = nullptr;
 		const std::map<std::string, BuildingDef>* Buildings = nullptr;
+		EntityWorld* Entities = nullptr;
+		const RecipeBook* Recipes = nullptr;
+	};
+
+	// The colony's slots of the tribe, for a component that reads or asks another's (its own state stays in the tribe until K4b-2). A call on
+	// one that asks for the tribe goes through the services above instead.
+	struct TribeColonyRefs
+	{
+		ColonyOrders& Orders;
+		FarmZones& Zones;
+		HouseModules& Modules;
+		ClanStores& Stores;
+		Workshops& Shops;
+		StockGoals& Goals;
+		WorkPriorities& WorkTable;
+		ResearchQueue& Research;
+		Routes& RouteLog;
 	};
 
 	struct TribeContext
@@ -66,6 +124,8 @@ namespace GB
 		ClanKnowledge& Knowledge;
 		Society& People;
 		ClanJournal& Journal;                   // read the log and the chronicle here; a member's line goes out through Do.Say
+		const std::map<std::string, ResourceNodeDef>& Defs;   // the kinds of resource node (Tribe::NodeDefs)
+		TribeColonyRefs Colony;
 		ITribeServices& Do;
 	};
 }

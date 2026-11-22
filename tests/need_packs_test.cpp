@@ -1,7 +1,16 @@
 // T10 K4 (documentation/02_tecnico/arquitectura/TRIBE_REFACTOR.md §3.3): the contract of the tribe's components works without a Tribe. A
 // TribeContext over test state and a fake ITribeServices are enough to ask NeedPacks (the needs of the content packs) what it answers.
 #include "GB/Game/ClanJournal.h"
+#include "GB/Game/ClanStores.h"
+#include "GB/Game/ColonyOrders.h"
+#include "GB/Game/FarmZones.h"
+#include "GB/Game/HouseModules.h"
 #include "GB/Game/NeedPacks.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/Routes.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/WorkPriorities.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Gameplay/Techs.h"
 #include <cstdio>
 #include <memory>
@@ -31,6 +40,33 @@ namespace
 		int InFlight(const std::string&, const std::string&) const override { return 0; }
 		void UpdateGoals() override {}
 		glm::vec2 SleepSpot(const TribeMember&) const override { return glm::vec2(0.0f); }
+		bool IsFood(const std::string&) const override { return false; }
+		const TribeMember* FindMember(const std::string&) const override { return nullptr; }
+		float SurvivalFactor(const Job&) const override { return 1.0f; }
+		void TellClan(const std::string&) override {}
+		void NoteClan(const std::string&) override {}
+		bool ClanKnows(const Recipe&) const override { return false; }
+		float Hour() const override { return 0.0f; }
+		Season CurrentSeason() const override { return Season::Spring; }
+		double WorldSeconds() const override { return 0.0; }
+		float AgendaFactor(const std::string&, const std::string&, float, Season) const override { return 1.0f; }
+		float MemberWeight(const TribeMember&, const std::string&) const override { return 1.0f; }
+		std::string SkillFamilyOf(const std::string&) const override { return {}; }
+		bool HasFire() const override { return false; }
+		std::vector<TribeSettlementSite> SettlementSites() const override { return {}; }
+		void EmitEvent(const char*, const std::string&, const std::string&, const std::string&, const std::string&) override {}
+		int FoodIn(const Inventory&) const override { return 0; }
+		const TribeHousehold* HouseholdOf(const std::string&) const override { return nullptr; }
+		const Inventory* Pantry(const std::string&) const override { return nullptr; }
+		bool ShopMine(const TribeMember&, const std::string&, const std::string&) const override { return false; }
+		std::string ShopWorkplaceOf(const std::string&) const override { return {}; }
+		bool ModuleUseSpot(const std::string&, glm::vec2&) const override { return false; }
+		bool ModuleWorkOpenFor(const std::string&, const std::string&, const TribeMember*) const override { return false; }
+		bool HomeDines(const std::string&) const override { return false; }
+		bool TechKnows(const std::string&) const override { return false; }
+		std::string TechWhyNot(const std::string&, const std::string&) const override { return {}; }
+		std::string TransplantHeld(const std::string&, const glm::vec2&) const override { return {}; }
+		std::string TransplantWhyNot(const TribeMember&, const std::string&, const glm::vec2&) const override { return {}; }
 	};
 }
 
@@ -50,7 +86,18 @@ int GBTest_need_packs(int, char**)
 	Society people;
 	ClanJournal journal;
 	FakeServices services;
-	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, services };
+	const std::map<std::string, ResourceNodeDef> defs;
+	ColonyOrders orders;   // (K4b-1: the colony's slots of the tribe, which NeedPacks does not ask)
+	FarmZones zones;
+	HouseModules modules;
+	ClanStores stores;
+	Workshops shops;
+	StockGoals goals;
+	WorkPriorities work;
+	ResearchQueue research;
+	Routes routes;
+	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, defs,
+		{ orders, zones, modules, stores, shops, goals, work, research, routes }, services };
 
 	NeedDef faith;
 	faith.Id = "faith";

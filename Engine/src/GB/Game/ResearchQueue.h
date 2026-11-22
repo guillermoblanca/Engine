@@ -17,6 +17,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 
 	class ResearchQueue
 	{
@@ -30,46 +31,59 @@ namespace GB
 
 		// Refused: a technology the tree has not, one the clan knows, one already queued (Add), a full queue. Each change sets the clan's next
 		// steps again at once (Tribe::UpdateGoals).
+		Reply Add(TribeContext& ctx, const std::string& tech);
 		Reply Add(Tribe& tribe, const std::string& tech);
+		Reply Remove(TribeContext& ctx, const std::string& tech);
 		Reply Remove(Tribe& tribe, const std::string& tech);
+		Reply Clear(TribeContext& ctx);
 		Reply Clear(Tribe& tribe);
 		// To the head of the queue (added there when it was not in it).
+		Reply Top(TribeContext& ctx, const std::string& tech);
 		Reply Top(Tribe& tribe, const std::string& tech);
 		// T339 (K-c): to place `place` of the queue (1-based, clamped to the queue), for the drag of the Knowledge tab (`game research move <tech> <n>`).
+		Reply Move(TribeContext& ctx, const std::string& tech, int place);
 		Reply Move(Tribe& tribe, const std::string& tech, int place);
 		const std::vector<std::string>& All() const { return m_Queue; }
 
 		// The clan can research it now (see above).
+		static bool Researchable(const TribeContext& ctx, const std::string& tech);
 		static bool Researchable(const Tribe& tribe, const std::string& tech);
 		// The first entry it can research now ("" = none: the clan chooses as before).
+		std::string Current(const TribeContext& ctx) const;
 		std::string Current(const Tribe& tribe) const;
 		// What the clan can research now and is not queued, in id order (the UI's list to add from), and how many unknown technologies are not
 		// shown because it cannot yet (ARBOL_TECNICO §11.2.5: never by name).
+		static std::vector<std::string> Open(const TribeContext& ctx, const std::vector<std::string>& except = {});
 		static std::vector<std::string> Open(const Tribe& tribe, const std::vector<std::string>& except = {});
 		// T338 (D6): `shown` keeps only the technologies the views draw (TechStatus::ShownFilter: those with a tier); empty = all of them.
+		static int Hidden(const TribeContext& ctx, const std::function<bool(const std::string&)>& shown = {});
 		static int Hidden(const Tribe& tribe, const std::function<bool(const std::string&)>& shown = {});
 		// "research queue: 1. pottery 34% researching; 2. weaving waits for spinning | can research: ...; ? 12 more" (`game research`).
+		std::string List(const TribeContext& ctx, const std::function<bool(const std::string&)>& shown = {}) const;
 		std::string List(const Tribe& tribe, const std::function<bool(const std::string&)>& shown = {}) const;
 		// What an entry is doing: "researching", "next", "waits for <tech>", "cannot be found by trying", "the world does not let it", "needs tier <n>" (T323), "known".
-		static std::string Status(const Tribe& tribe, const std::string& tech, bool current);
+		static std::string Status(const TribeContext& ctx, const std::string& tech, bool current);
 
 		// ---- T373 (documentation/01_diseno/HOGARES_Y_SABER.md B5, P1): the player's clan learns only what it chose
 		// The host (WorldDirector::Update) says whose queue rules its clan's learning: the player's clan in the colony mode. A change sets the clan's
 		// next steps again (UpdateGoals). Not saved: the host says it again every update, as with WorkPriorities::SetActive.
+		void SetPlayer(TribeContext& ctx, bool on);
 		void SetPlayer(Tribe& tribe, bool on);
 		bool Player() const { return m_Player; }
 		// Whether the clan may come to know `tech` now (ClanKnowledge::Chosen, set by UseLearning::Bind): always off the player's clan; in it, an
 		// entry of the queue whose every requirement the clan knows (the next ones of the queue, as Researchable but also by a lesson, a use or
 		// an envoy). So no way of learning opens a technology alone, and using a material only speeds the queue's projects.
+		bool Allows(const TribeContext& ctx, const std::string& tech) const;
 		bool Allows(const Tribe& tribe, const std::string& tech) const;
 		// "Research this" over a node of kind `kind` (the radial): the technology it leads to that the player may research or has queued: the
 		// one that lets the clan gather it, then the ones its material leads to (Use.Materials, the strongest first), then those whose recipes
 		// take it. "" = none (nothing shown: the unknown stays hidden).
+		static std::string ForNode(const TribeContext& ctx, const std::string& kind);
 		static std::string ForNode(const Tribe& tribe, const std::string& kind);
 
 		// ---- the tribe's hook
 		// Tribe::UpdateGoals: drops the entries the clan knows (and ids the tree has not) and puts the researchable ones first, in order.
-		void Lead(Tribe& tribe, std::vector<std::string>& goals);
+		void Lead(TribeContext& ctx, std::vector<std::string>& goals);
 
 		bool Empty() const { return m_Queue.empty(); }
 		void Reset() { m_Queue.clear(); }
@@ -79,7 +93,7 @@ namespace GB
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
-		static std::string Name(const Tribe& tribe, const std::string& tech);
+		static std::string Name(const TribeContext& ctx, const std::string& tech);
 		std::vector<std::string> m_Queue;   // technology ids, the first first
 		bool m_Player = false;              // T373: the player's clan in the colony mode (SetPlayer)
 	};

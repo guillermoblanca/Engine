@@ -489,9 +489,9 @@ namespace GB
 			return false;
 		};
 		q.Station = [this](const std::string& s) { return StationAt(s); };
-		if (!m_RecipeChoices.Empty()) q.Allowed = [this](const Recipe& r) { return m_RecipeChoices.Allows(*this, r); };   // TL4 (prototype: RecipeChoices.h)
+		if (!m_RecipeChoices.Empty()) q.Allowed = [this](const Recipe& r) { return m_RecipeChoices.Allows(Context(), r); };   // TL4 (prototype: RecipeChoices.h)
 		std::vector<ProductionWant> wants = Wants();
-		const std::vector<ProductionStep> cooked = MealSteps(*this, *m_Items, *m_Recipes, [this](const Recipe& r) { return ClanKnows(r) && m_RecipeChoices.Allows(*this, r); }, wants);   // T300 (TL4: not a forbidden one)
+		const std::vector<ProductionStep> cooked = MealSteps(*this, *m_Items, *m_Recipes, [this](const Recipe& r) { return ClanKnows(r) && m_RecipeChoices.Allows(Context(), r); }, wants);   // T300 (TL4: not a forbidden one)
 		ProductionPlan plan = PlanProduction(wants, stock, *m_Recipes, q);
 		for (const ProductionStep& c : cooked)   // (the planner may have the same recipe for a want of its own: the larger of the two)
 		{
@@ -565,7 +565,7 @@ namespace GB
 			const Recipe* r = m_Recipes->Find(job.Target);
 			glm::vec2 at;
 			if (!r || !StationAt(r->Station, &at)) return 0.0f;
-			m_RecipeChoices.Spot(*this, *r, pos, at);   // T367d: the nearest of its stations (a module's work point), as the make goes there
+			m_RecipeChoices.Spot(Context(), *r, pos, at);   // T367d: the nearest of its stations (a module's work point), as the make goes there
 			if (m_Knowledge.Gated() && !m_Knowledge.CanMake(m.Name, r->Id)) return 0.0f;   // only who knows how (H11)
 			Inventory scratch;
 			if (!m_Recipes->WhyNot(*m_Items, m_Shops.Free(*this, scratch), r->Id, r->Station).empty()) return 0.0f;   // the inputs are not (or no longer) in the store (TL2: free of the workshops' inputs)
@@ -601,7 +601,7 @@ namespace GB
 		o.Kind = held->Kind;
 		o.Target = held->Target;
 		o.Where = Config.Economy.Camp;
-		if (held->Kind == "make") { if (const Recipe* r = m_Recipes->Find(held->Target)) { StationAt(r->Station, &o.Where); m_RecipeChoices.Spot(*this, *r, Where(m), o.Where); } }   // (T367d: the nearest)
+		if (held->Kind == "make") { if (const Recipe* r = m_Recipes->Find(held->Target)) { StationAt(r->Station, &o.Where); m_RecipeChoices.Spot(Context(), *r, Where(m), o.Where); } }   // (T367d: the nearest)
 		else if (held->Kind == "farm") o.Where = m_Zones.WorkPlace(*this, held->Target);   // T280
 		else for (const Stockpile& p : m_Econ.Stockpiles) if (p.Name == held->Target) o.Where = p.Pos;
 		m_Shops.Where(*this, held->Target, o.Where);   // TL2: a workshop's job is at the workshop
@@ -625,7 +625,7 @@ namespace GB
 			glm::vec2 at;
 			if (!r || !StationAt(r->Station, &at)) return false;
 			glm::vec2 spot = at == Config.Economy.Camp ? CampSpot(m) : Around(at, IndexOf(m), 1.2f, m.Body);
-			m_RecipeChoices.Spot(*this, *r, Where(m), spot);   // TL4 / TALLERES 10 (prototype): a building that allows it, at its module's work point (RecipeChoices.h)
+			m_RecipeChoices.Spot(Context(), *r, Where(m), spot);   // TL4 / TALLERES 10 (prototype): a building that allows it, at its module's work point (RecipeChoices.h)
 			// T255: what the fire lacks of the inputs it fetches on the way from the store building that holds them (they are made with by the fire's share)
 			std::string fetch;
 			if (ClanStores::Active(*this))
@@ -767,7 +767,7 @@ namespace GB
 				const std::string to = surplus > 0 ? m_Stores.Destination(*this, s.Id, Config.Economy.Camp, &place) : std::string();
 				if (to.empty() || (!shed.empty() && to != shed)) continue;
 				shed = to;
-				const int n = m_Store.Transfer(*m_Items, bag, s.Id, std::min({ room, surplus, StoreLayout::Free(*this, place, s.Id) }));
+				const int n = m_Store.Transfer(*m_Items, bag, s.Id, std::min({ room, surplus, StoreLayout::Free(Context(), place, s.Id) }));
 				room -= n;
 				moved += n;
 			}
@@ -989,7 +989,7 @@ namespace GB
 			{
 				const auto held = m_Stores.Ledger().find(building);
 				shed.Held = held != m_Stores.Ledger().end() ? held->second : ClanStores::Items();
-				return std::min(count, StoreLayout::Free(*this, shed, id));
+				return std::min(count, StoreLayout::Free(Context(), shed, id));
 			}
 			if (!sorted) return count;
 			if (const int reserve = m_Stores.ReserveShort(*this, id); reserve > 0) return std::min(count, reserve);

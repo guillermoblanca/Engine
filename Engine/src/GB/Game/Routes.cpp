@@ -21,7 +21,7 @@ namespace GB
 		bool Generic(const std::string& target) { return target.empty() || target == "bag" || target == "pantry" || target == "store" || target[0] == '@' || target.rfind("store@", 0) == 0 || target.rfind("hauled", 0) == 0; }
 	}
 
-	void Routes::Record(const Tribe& tribe, const TribeMember& m, const glm::vec2& from, const UtilityOption& o)
+	void Routes::Record(const TribeContext& ctx, const TribeMember& m, const glm::vec2& from, const UtilityOption& o)
 	{
 		if (glm::distance(from, o.Where) < MinLeg) return;
 		RouteLeg leg;
@@ -33,17 +33,17 @@ namespace GB
 		if (!Generic(o.Target)) leg.Place = o.Target;
 		float best = 1e9f;
 		if (leg.Place.empty())
-			for (const Tribe::Placed& p : tribe.Placements())
+			for (const TribePlaced& p : ctx.Do.Placements())
 			{
 				if (!p.Def) continue;
 				const float d = glm::distance(p.Pos, o.Where);
 				if (d <= p.Def->Radius() + 2.5f && d < best) { best = d; leg.Place = p.Name; }
 			}
-		if (leg.Place.empty()) leg.Place = glm::distance(o.Where, tribe.Config.Economy.Camp) < 9.0f ? std::string("the camp") : std::string("open ground");
-		leg.At = tribe.WorldSeconds();
-		const double day = std::max(1.0, static_cast<double>(tribe.Config.Needs.DaySeconds));
-		leg.Day = static_cast<int>(std::floor((static_cast<double>(tribe.Config.Needs.StartHour) / 24.0 * day + leg.At) / day)) + 1;
-		leg.Hour = tribe.Hour();
+		if (leg.Place.empty()) leg.Place = glm::distance(o.Where, ctx.Config.Economy.Camp) < 9.0f ? std::string("the camp") : std::string("open ground");
+		leg.At = ctx.Do.WorldSeconds();
+		const double day = std::max(1.0, static_cast<double>(ctx.Config.Needs.DaySeconds));
+		leg.Day = static_cast<int>(std::floor((static_cast<double>(ctx.Config.Needs.StartHour) / 24.0 * day + leg.At) / day)) + 1;
+		leg.Hour = ctx.Do.Hour();
 		std::deque<RouteLeg>& legs = m_Legs[m.Name];
 		legs.push_back(std::move(leg));
 		while (legs.size() > kLegs) legs.pop_front();
@@ -71,11 +71,11 @@ namespace GB
 		return out;
 	}
 
-	bool Routes::Text(const Tribe& tribe, const std::string& person, std::string& out)
+	bool Routes::Text(const TribeContext& ctx, const std::string& person, std::string& out)
 	{
-		const TribeMember* m = tribe.FindMember(person);
+		const TribeMember* m = ctx.Do.FindMember(person);
 		if (!m || m->Dead) { out = person + " is nobody living of your clan"; return false; }
-		const std::deque<RouteLeg>& legs = tribe.RouteLog().Of(m->Name);
+		const std::deque<RouteLeg>& legs = ctx.Colony.RouteLog.Of(m->Name);
 		out = m->Name + ": " + std::to_string(legs.size()) + (legs.size() == 1 ? " leg" : " legs") + (legs.empty() ? std::string(" yet") : ", oldest first");
 		char b[64];
 		for (const RouteLeg& l : legs)
@@ -86,29 +86,30 @@ namespace GB
 		}
 		return true;
 	}
+	bool Routes::Text(const Tribe& tribe, const std::string& person, std::string& out) { return Text(tribe.Context(), person, out); }
 
-	std::string Routes::Beds(const Tribe& tribe)
+	std::string Routes::Beds(const TribeContext& ctx)
 	{
 		std::string s;
 		int homed = 0, inBed = 0, homeless = 0;
-		for (const TribeMember& m : tribe.Members())
+		for (const TribeMember& m : ctx.Members)
 		{
 			if (m.Dead || !m.Body) continue;
-			const Tribe::Household* h = tribe.HouseholdOf(m.Name);
-			const glm::vec2 bed = tribe.SleepSpot(m), at = tribe.Where(m);
+			const TribeHousehold* h = ctx.Do.HouseholdOf(m.Name);
+			const glm::vec2 bed = ctx.Do.SleepSpot(m), at = ctx.Do.Where(m);
 			const bool there = glm::distance(bed, at) < 2.5f;
 			std::string line = m.Name + ": ";
 			if (h && !h->Home.empty())
 			{
 				++homed;
 				line += "home " + h->Home;
-				const Inventory* pantry = tribe.Pantry(h->Id);
-				if (HomeMeals::Dines(tribe, h->Home)) line += " (eats at home, pantry " + std::to_string(pantry ? tribe.FoodIn(*pantry) : 0) + " food)";
-				else if (pantry) line += " (pantry " + std::to_string(tribe.FoodIn(*pantry)) + " food)";
+				const Inventory* pantry = ctx.Do.Pantry(h->Id);
+				if (ctx.Do.HomeDines(h->Home)) line += " (eats at home, pantry " + std::to_string(pantry ? ctx.Do.FoodIn(*pantry) : 0) + " food)";
+				else if (pantry) line += " (pantry " + std::to_string(ctx.Do.FoodIn(*pantry)) + " food)";
 				line += ", bed " + Coord(bed);
 				if (there) ++inBed;
 				int slept = 0, atHome = 0;   // its last legs to sleep, and how many went to its house
-				for (const RouteLeg& l : tribe.RouteLog().Of(m.Name))
+				for (const RouteLeg& l : ctx.Colony.RouteLog.Of(m.Name))
 					if (l.Why == "sleep") { ++slept; atHome += l.Place == h->Home ? 1 : 0; }
 				line += "; slept lately " + std::to_string(atHome) + " of " + std::to_string(slept) + " times at home";
 			}
@@ -122,4 +123,5 @@ namespace GB
 		}
 		return std::to_string(homed) + " with a home (" + std::to_string(inBed) + " in their bed now), " + std::to_string(homeless) + " without one" + s;
 	}
+	std::string Routes::Beds(const Tribe& tribe) { return Beds(tribe.Context()); }
 }

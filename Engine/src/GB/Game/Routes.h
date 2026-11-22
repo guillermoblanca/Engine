@@ -19,6 +19,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 	struct UtilityOption;
 
@@ -39,7 +40,7 @@ namespace GB
 		static constexpr float MinLeg = 2.0f;   // metres: a nearer place (eating from the bag, resting where it stands) is no leg
 
 		// Tribe::Think: `m` took up `o` standing at `from` (one line where its commitment changes).
-		void Record(const Tribe& tribe, const TribeMember& m, const glm::vec2& from, const UtilityOption& o);
+		void Record(const TribeContext& ctx, const TribeMember& m, const glm::vec2& from, const UtilityOption& o);
 		// The legs of `person`, oldest first (empty when none).
 		const std::deque<RouteLeg>& Of(const std::string& person) const;
 		// The points of the route in order (the first leg's From, then each To) and a label per point ("" for the first): what a UI draws.
@@ -53,9 +54,11 @@ namespace GB
 		void Clear() { m_Legs.clear(); }
 
 		// `game route <person>` (English): "Ana: 5 legs, oldest first" and a line per leg; false when there is nobody living of that name.
+		static bool Text(const TribeContext& ctx, const std::string& person, std::string& out);
 		static bool Text(const Tribe& tribe, const std::string& person, std::string& out);
 		// `game route` with no person: where each living person sleeps (its house, its bed) and where it is now; whether its house dines (T372) and
 		// what its household's pantry holds.
+		static std::string Beds(const TribeContext& ctx);
 		static std::string Beds(const Tribe& tribe);
 
 	private:

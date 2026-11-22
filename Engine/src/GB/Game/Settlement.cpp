@@ -1049,7 +1049,8 @@ namespace GB
 			for (const std::string& r : t->Requires) add(r, depth + 1);   // what it requires first
 			goals.push_back(id);
 		};
-		m_Research.Lead(*this, goals);   // T324: the researchable entries of the player's queue first, in its order (ResearchQueue.h)
+		TribeContext ctx = Context();
+		m_Research.Lead(ctx, goals);   // T324: the researchable entries of the player's queue first, in its order (ResearchQueue.h)
 		// the player's aim first (and what it requires before it); once known the aim is spent
 		if (!m_Players.Aim.empty())
 		{
@@ -1074,7 +1075,7 @@ namespace GB
 		// P1 + T181: the next rung the clan reaches for on its own, with no eras: the basics ladder (knowledge.progression) or what the materials it
 		// has found pull it to (a clan with copper near goes for smelting, one with grain seed for the fields): UseLearning::NextStep
 		if (const std::string rung = UseLearning::NextStep(*this); !rung.empty()) add(rung, 0);
-		TechTiers::Update(*this, goals);   // T323: the steps the clan's goals open; goals above them wait (GB/Game/TechTiers.h)
+		TechTiers::Update(ctx, goals);   // T323: the steps the clan's goals open; goals above them wait (GB/Game/TechTiers.h)
 		m_Knowledge.SetGoals(std::move(goals));
 	}
 
@@ -1105,7 +1106,7 @@ namespace GB
 				o.Where = front;
 				const float age = SiteAge(p.Name);   // F4: it has waited for this long
 				o.Score = 0.85f * bw * reach * day * age;
-				if (const float q = m_Designations.SiteFactor(*this, p.Name, "deliver", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
+				if (const float q = m_Designations.SiteFactor(Context(), p.Name, "deliver", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
 				if (age > 1.0f) Factor(o, "waiting", age);
 				Factor(o, "role", bw);
 				Factor(o, "distance", reach);
@@ -1123,7 +1124,7 @@ namespace GB
 				o.Target = p.Name;
 				o.Where = front;
 				o.Score = 1.0f * bw * reach * day;
-				if (const float q = m_Designations.SiteFactor(*this, p.Name, "build", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
+				if (const float q = m_Designations.SiteFactor(Context(), p.Name, "build", &m); q != 1.0f) { o.Score *= q; Factor(o, "later in the queue", q); }   // T270
 				Factor(o, "role", bw);
 				Factor(o, "distance", reach);
 				if (day != 1.0f) Factor(o, "agenda", day);
@@ -1266,13 +1267,13 @@ namespace GB
 			{
 				const int trip = std::max(1, TechModifiers::Carry(*this, Config.HaulAt));   // T331: what one trip carries
 				const int slots = std::clamp((bring + trip - 1) / trip, 1, std::max(1, rules.MaxSlots));
-				m_Board.Post("deliver", p.Name, SkillFamilyOf("deliver"), static_cast<float>(bring), priority("deliver") * m_Designations.SiteFactor(*this, p.Name, "deliver", nullptr), slots, p.Name + " lacks " + what + " and the store has it", m_Time, rules);
+				m_Board.Post("deliver", p.Name, SkillFamilyOf("deliver"), static_cast<float>(bring), priority("deliver") * m_Designations.SiteFactor(Context(), p.Name, "deliver", nullptr), slots, p.Name + " lacks " + what + " and the store has it", m_Time, rules);
 			}
 			if (p.State.Ready)
 			{
 				char why[128];
 				std::snprintf(why, sizeof why, "the %s of %s has its materials (%.0f/%.0f s of work)", p.State.PhaseName.c_str(), p.Name.c_str(), static_cast<double>(p.State.Work), static_cast<double>(p.State.WorkNeeded));
-				m_Board.Post("build", p.Name, SkillFamilyOf("build"), std::max(0.0f, p.State.WorkNeeded - p.State.Work), priority("build") * m_Designations.SiteFactor(*this, p.Name, "build", nullptr), std::max(1, Config.Builders), why, m_Time, rules);
+				m_Board.Post("build", p.Name, SkillFamilyOf("build"), std::max(0.0f, p.State.WorkNeeded - p.State.Work), priority("build") * m_Designations.SiteFactor(Context(), p.Name, "build", nullptr), std::max(1, Config.Builders), why, m_Time, rules);
 			}
 		}
 	}

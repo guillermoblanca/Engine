@@ -383,7 +383,8 @@ namespace GB
 		if (alive > 0) PostEconomyJobs();   // H18: make, farm and haul (TribeEconomy.cpp)
 		PostExpedition();   // H12: a party forming or out (TribeExplore.cpp)
 		if (alive > 0) PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
-		m_Designations.Post(*this);   // T270: the nodes the player marked (ColonyDesignations.h)
+		TribeContext ctx = Context();
+		m_Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
 		m_Goals.Post(*this);   // T307: the hunts of a stock goal (StockGoals.h)
 		BushKeeper::Post(*this);   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
 		TechVerbs::Withdraw(*this, m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
@@ -420,7 +421,7 @@ namespace GB
 		}
 		if (job.Kind == "expedition") return ExpeditionJobScore(m, job);   // H12
 		if (job.Kind == "hunt") return ConflictJobScore(m, job);   // H14
-		if (job.Kind == "designate") return m_Designations.JobScore(*this, m, job);   // T270 (ColonyDesignations.h)
+		if (job.Kind == "designate") return m_Designations.JobScore(Context(), m, job);   // T270 (ColonyDesignations.h)
 
 		if (job.Kind == "make" || job.Kind == "farm" || job.Kind == "haul") return EconomyJobScore(m, job);   // H18
 		if (job.Kind == "deliver" || job.Kind == "build") return SettlementJobScore(m, job) * vigor;   // H8 (Settlement.cpp)
@@ -450,7 +451,8 @@ namespace GB
 	// hysteresis on top of the chooser's), and with none it takes the best one with room, if it is worth MinScore.
 	void Tribe::ClaimJob(TribeMember& m, const std::map<std::string, Nearest>& known)
 	{
-		if (m_Work.Claim(*this, m, [&](const Job& j) { return JobScore(m, j, known) * SurvivalFactor(j); })) return;   // T306: the table of priorities, in the colony
+		TribeContext ctx = Context();
+		if (m_Work.Claim(ctx, m, [&](const Job& j) { return JobScore(m, j, known) * SurvivalFactor(j); })) return;   // T306: the table of priorities, in the colony
 		const JobRules& rules = Config.Work.Jobs;
 		const Job* held = m_Board.ClaimOf(m.Name);
 		float heldScore = held ? JobScore(m, *held, known) * SurvivalFactor(*held) : 0.0f;

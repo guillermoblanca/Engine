@@ -12,7 +12,7 @@
 //   lessons) and who is on it now and where, for `game research why <tech>` and the Knowledge tab. Read only.
 //   T382: Explain gives it as data (the Knowledge tab and the tree's card draw it); Why only writes it as text.
 //
-// Plain functions over a tribe (a friend of Tribe), no state of their own: the seats are the tribe's claims, the ledger is ClanKnowledge's.
+// Plain functions over the tribe's context (TribeContext.h; T10 K4b-1), no state of their own: the seats are the tribe's claims, the ledger is ClanKnowledge's.
 // CPU only, deterministic (the nearest seat, ties by the building's name and the seat's number).
 #include "GB/Game/Knowledge.h"
 #include <glm/glm.hpp>
@@ -22,6 +22,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 	struct ResearchStationRule;
 
@@ -37,17 +38,17 @@ namespace GB
 		};
 
 		// The rule of the data, or null when it names no station (then nothing here changes anything).
-		static const ResearchStationRule* Rule(const Tribe& t);
+		static const ResearchStationRule* Rule(const TribeContext& ctx);
 		// The free seat nearest `m` now (none: Found() false).
-		static Seat Free(const Tribe& t, const TribeMember& m);
+		static Seat Free(const TribeContext& ctx, const TribeMember& m);
 		// How long a try of `seconds` lasts at that seat: the same at a seat or without the rule, seconds / without at the camp.
-		static float Seconds(const Tribe& t, const Seat& seat, float seconds);
+		static float Seconds(const TribeContext& ctx, const Seat& seat, float seconds);
 		// `m` sits down there (it stands up from any other seat first); a seat not found only stands it up.
-		static void Sit(Tribe& t, const TribeMember& m, const Seat& seat);
+		static void Sit(TribeContext& ctx, const TribeMember& m, const Seat& seat);
 		// `m` stands up (the try is over).
-		static void Stand(Tribe& t, const TribeMember& m);
+		static void Stand(TribeContext& ctx, const TribeMember& m);
 		// The building whose seat `member` holds now while it experiments ("" = none: the camp).
-		static std::string SeatOf(const Tribe& t, const std::string& member);
+		static std::string SeatOf(const TribeContext& ctx, const std::string& member);
 
 		// T382: what moved `tech` on and who is on it now, as data (read only; Why writes it as text).
 		struct Explanation
@@ -73,14 +74,16 @@ namespace GB
 			int Standing = 0;
 			std::string StationBuilding;
 		};
+		static Explanation Explain(const TribeContext& ctx, const std::string& tech);
 		static Explanation Explain(const Tribe& t, const std::string& tech);
 
 		// `game research why <tech>`: "basketry 46%: tries 2 (+38%), use (+8%), watching 0, lessons 0; Ana at Lore stone 1". The share is the one
 		// of the member furthest on with it, and the origins are that member's; then who experiments with it now and where ("nobody on it now").
+		static std::string Why(const TribeContext& ctx, const std::string& tech);
 		static std::string Why(const Tribe& t, const std::string& tech);
 
 	private:
 		static std::string Key(const std::string& building, int index);
-		static bool Taken(const Tribe& t, const std::string& key, const std::string& by);
+		static bool Taken(const TribeContext& ctx, const std::string& key, const std::string& by);
 	};
 }
