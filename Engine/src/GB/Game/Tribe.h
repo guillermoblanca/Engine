@@ -30,6 +30,7 @@
 #include "GB/Game/Social.h"
 #include "GB/Game/Trails.h"
 #include "GB/Game/TribeBias.h"
+#include "GB/Game/TribeContext.h"
 #include "GB/Game/TribeTypes.h"
 #include "GB/Game/Production.h"
 #include "GB/Game/Scenery.h"
@@ -678,7 +679,6 @@ namespace GB
 		// (StartSite, a delivery): a decision asks it a score of times. The list it hands out lives as long as the loop over it does.
 		using PlacedList = GB::TribePlacedList;
 		PlacedList Placements() const;
-		const Placed* ProvidingBuilding(const glm::vec2& from, const std::string& provision, std::vector<Placed>& keep) const;   // V5: the nearest finished one that provides it (kept in `keep`)
 		void ForgetPlacements() const { m_PlacedOut.reset(); }
 		void PlanSettlement(float dt);
 		void SettlementOptions(TribeMember& m, std::vector<UtilityOption>& opts) const;
@@ -706,7 +706,7 @@ namespace GB
 		void PostSettlementJobs();                                         // "haul <site>" and "build <site>" on the job board (H7)
 		float SettlementJobScore(const TribeMember& m, const Job& job) const;
 		bool SiteWorkable(const std::string& site) const;                 // a site whose current phase can still be worked (Build after it moved on is no fault)
-		// V5: the needs of the content packs (TribeNeeds.cpp)
+		// V5: the needs of the content packs (NeedPacks.h; these call it in one line, TribeNeeds.cpp)
 		bool DataNeedActive(const NeedDef& n) const;   // T181: the clan knows its tech and has its members (no eras)
 		float DataNeedLevel(const TribeMember& m, const NeedDef& n) const;
 		void StepDataNeeds(TribeMember& m, AbilitySystemComponent& asc, float dt);
@@ -755,6 +755,33 @@ namespace GB
 		MealLog m_Meals;       // T277: what was eaten (only counts; not saved)
 		Routes m_Routes;       // T372: the last legs of each person's walks (only presentation; not saved)
 		ClanJournal m_Journal;       // T10 K3: the log, the chronicle and the history (not owned) of the clan (GB/Game/ClanJournal.h)
+		// T10 K4: the services the components ask of the tribe (GB/Game/TribeContext.h), each a one-line call on the method of the same name
+		// above, which stays non-virtual (an adapter, not a base of Tribe: a method with the name and signature of a virtual of a base would
+		// become virtual itself). It is the tribe's own part, so it may hold the tribe: Tribe is never copied nor moved.
+		class Services final : public ITribeServices
+		{
+		public:
+			explicit Services(Tribe& tribe) : m_Tribe(tribe) {}
+			Services(const Services&) = delete;
+			Services& operator=(const Services&) = delete;
+			glm::vec2 Where(const TribeMember& m) const override;
+			size_t IndexOf(const TribeMember& m) const override;
+			glm::vec2 CampSpot(const TribeMember& m) const override;
+			bool Order(TribeMember& m, const std::string& orders) override;
+			bool HasFailed(const TribeMember& m) const override;
+			TribePlacedList Placements() const override;
+			void Say(const TribeMember& m, const std::string& text) override;
+			int InFlight(const std::string& site, const std::string& item) const override;
+			void UpdateGoals() override;
+			glm::vec2 SleepSpot(const TribeMember& m) const override;
+		private:
+			Tribe& m_Tribe;
+		};
+		Services m_Do{ *this };
+		// The context of a component's call, built for each call (never kept). The const one is for the read-only calls (the const methods
+		// that hand on a const TribeContext&): the references it holds are not const, so only a function that only reads may get it.
+		TribeContext Context();
+		TribeContext Context() const;
 		ClanTelemetry m_Telemetry;   // T10 K2: the sink (not owned), the clan, the clocks and what was written (GB/Game/ClanTelemetry.h)
 		std::map<std::string, int> m_Culture;    // V4
 		bool m_Leaping = false;                  // V6: inside Leap (the society lives its days fed and sheltered)
