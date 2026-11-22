@@ -24,6 +24,8 @@ namespace GB
 	class ClanJournal;      // (GB/Game/ClanJournal.h; the rest of the core comes with TribeTypes.h)
 	class GameplayWorld;
 	class EntityWorld;
+	class CombatSystem;     // (GB/Gameplay/Combat.h, with IHostility)
+	class IHostility;
 	// The colony's slots of the tribe (TribeColonyRefs), each in its own header
 	class ClanStores;
 	class ColonyOrders;
@@ -116,6 +118,10 @@ namespace GB
 		virtual void PostJobs() = 0;                                        // the clan posts its jobs on the board now
 		virtual void Share(TribeMember& m) = 0;                             // it tells the clan at the camp what it saw (ClanPerception::Share)
 		virtual bool MoveCamp(const glm::vec2& to, const std::string& why) = 0;   // the clan moves its camp (Tribe::MoveCamp: it writes the camp of the rules)
+		// K9: what RaidPlanner asks
+		virtual const std::string& ClanName() const = 0;                    // the clan's name (its side in the fights and in the hostility)
+		virtual float Defense() const = 0;                                  // the defense of its finished buildings and yards
+		virtual void ClanEvent(const std::string& event) = 0;               // counted towards the traditions
 
 	protected:
 		virtual ~ITribeServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -129,6 +135,8 @@ namespace GB
 		const std::map<std::string, BuildingDef>* Buildings = nullptr;
 		EntityWorld* Entities = nullptr;
 		const RecipeBook* Recipes = nullptr;
+		CombatSystem* Combat = nullptr;         // K9: the fights of the world (Tribe::SetCombat)
+		IHostility* Hostility = nullptr;        // K9: the attitudes of the clans (Tribe::SetCombat)
 	};
 
 	// The colony's slots of the tribe, for a component that reads or asks another's (its own state lives in ColonyState (GB/Game/ColonyState.h), behind the tribe's pimpl since K4b-2). A call on

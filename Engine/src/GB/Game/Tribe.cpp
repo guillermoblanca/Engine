@@ -699,7 +699,7 @@ namespace GB
 	// ------------------------------------------------------------------ T10 K4: the context of the components and the tribe's services (TribeContext.h)
 	TribeContext Tribe::Context()
 	{
-		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
+		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
 			m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog }, m_Do };
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
@@ -771,6 +771,9 @@ namespace GB
 	void Tribe::Services::PostJobs() { m_Tribe.PostJobs(); }
 	void Tribe::Services::Share(TribeMember& m) { m_Tribe.Share(m); }
 	bool Tribe::Services::MoveCamp(const glm::vec2& to, const std::string& why) { return m_Tribe.MoveCamp(to, why); }
+	const std::string& Tribe::Services::ClanName() const { return m_Tribe.ClanName(); }
+	float Tribe::Services::Defense() const { return m_Tribe.Defense(); }
+	void Tribe::Services::ClanEvent(const std::string& event) { m_Tribe.ClanEvent(event); }
 
 	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
 	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
