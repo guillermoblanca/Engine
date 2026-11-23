@@ -20,13 +20,13 @@ namespace GB
 	//   no_crop      a zone in auto (or "any") and no crop the clan knows has seed in the store
 	//   season       every plot is tilled and it is not the season to sow its crop (or, in auto, any crop with seed)
 	//   late         T398: it is the season, but sown now its crop (in auto: any crop with seed) would not ripen before the winter
-	std::optional<FieldStall> FarmZones::StallOf(const Tribe& tribe, const Field& field) const
+	std::optional<FieldStall> FarmZones::StallOf(const TribeContext& ctx, const Field& field) const
 	{
 		const Zone* z = Of(field.Name);
 		if (!z) return std::nullopt;   // (a field of the clan's own: the AI's, never stopped by a reason of the player's)
-		const FarmRules& f = tribe.Config.Econ.Farming;
-		const EconomyRules& econ = tribe.Config.Econ;
-		const Season season = tribe.CurrentSeason();
+		const FarmRules& f = ctx.Config.Econ.Farming;
+		const EconomyRules& econ = ctx.Config.Econ;
+		const Season season = ctx.Do.CurrentSeason();
 		const std::set<size_t>* wait = Blocked(field.Name);   // (plots waiting to be cleared: their own text, Clearing)
 		int grass = 0, dug = 0;
 		for (size_t i = 0; i < field.Plots.size(); ++i)
@@ -43,14 +43,14 @@ namespace GB
 		auto stall = [&](const char* code, const std::string& arg, const std::string& text) { return FieldStall{ field.Name, code, arg, text }; };
 
 		// who: the clan knows how, someone knows the field's technology
-		if (const std::string why = TechVerbs::WhyNot(tribe, "farm", "till"); !why.empty() && (till || sowing)) return stall("tech", f.Tech, "the clan " + why);
+		if (const std::string why = ctx.ColonyDo->TechWhyNot("farm", "till"); !why.empty() && (till || sowing)) return stall("tech", f.Tech, "the clan " + why);
 		std::vector<const TribeMember*> farmers;
-		for (const TribeMember& m : tribe.Members())
-			if (!m.Dead && m.Body && !m.Player && tribe.CanFarm(m)) farmers.push_back(&m);
+		for (const TribeMember& m : ctx.Members)
+			if (!m.Dead && m.Body && !m.Player && ctx.Do.CanFarm(m)) farmers.push_back(&m);
 		if (farmers.empty()) return stall("nobody", f.Tech, "nobody in the clan knows " + (f.Tech.empty() ? std::string("how to farm") : f.Tech));
 		// the work table: someone who can farm takes the job (a person with no table decides as the clans of the AI: it takes any)
-		const WorkPriorities& table = tribe.WorkTable();
-		auto takes = [&](const TribeMember& m, const std::string& job) { return !table.Rules(m) || table.Number(tribe, m.Name, job) != WorkPriorities::kOff; };
+		const WorkPriorities& table = ctx.Colony.WorkTable;
+		auto takes = [&](const TribeMember& m, const std::string& job) { return !table.Rules(m) || table.Number(ctx, m.Name, job) != WorkPriorities::kOff; };
 		auto nobodyTakes = [&](const std::string& job)
 		{
 			for (const TribeMember* m : farmers) if (takes(*m, job)) return false;
@@ -62,36 +62,36 @@ namespace GB
 		{
 			if (season == Season::Winter) return stall("winter", "", "it is winter: no plot is tilled until the spring");
 			if (nobodyTakes("till")) return offInTable("till");
-			if (!f.ToolTag.empty() && tribe.Items())
+			if (!f.ToolTag.empty() && ctx.World.Items)
 			{
-				const ItemLibrary& items = *tribe.Items();
-				bool anyHoe = tribe.Store().CountTagged(items, f.ToolTag) > 0, tillerHoe = anyHoe;
-				for (const TribeMember& m : tribe.Members())
+				const ItemLibrary& items = *ctx.World.Items;
+				bool anyHoe = ctx.Store.CountTagged(items, f.ToolTag) > 0, tillerHoe = anyHoe;
+				for (const TribeMember& m : ctx.Members)
 				{
 					if (m.Dead || !m.Body || m.Body->Bag().CountTagged(items, f.ToolTag) <= 0) continue;
 					anyHoe = true;
-					if (!m.Player && tribe.CanFarm(m) && takes(m, "till")) tillerHoe = true;
+					if (!m.Player && ctx.Do.CanFarm(m) && takes(m, "till")) tillerHoe = true;
 				}
 				if (!anyHoe) return stall("hoe", f.ToolTag, "no hoe in the store to till (" + f.ToolTag + ")");
 				if (!tillerHoe) return stall("hoe_carried", f.ToolTag, "the only hoes are carried by people who do not till");
 			}
 		}
-		if (sowing && CropFor(tribe, field).empty())
+		if (sowing && CropFor(ctx, field).empty())
 		{
 			const bool waiting = dug > 0 && !till;   // (every plot left is tilled: the season is what stops it now)
 			if (!z->Auto && !z->Crop.empty())
 			{
 				const auto c = econ.Crops.find(z->Crop);
-				if (c == econ.Crops.end() || !Knows(tribe, z->Crop)) return stall("crop_tech", z->Crop, "the clan does not know how to grow " + z->Crop);
-				if (tribe.Store().Count(c->second.Seed) <= 0) return stall("seed", z->Crop, "no " + z->Crop + " seed in the store (" + c->second.Seed + ")");
+				if (c == econ.Crops.end() || !Knows(ctx, z->Crop)) return stall("crop_tech", z->Crop, "the clan does not know how to grow " + z->Crop);
+				if (ctx.Store.Count(c->second.Seed) <= 0) return stall("seed", z->Crop, "no " + z->Crop + " seed in the store (" + c->second.Seed + ")");
 				if (waiting && !c->second.SowsIn(season)) return stall("season", z->Crop, "it is not the season to sow " + z->Crop);
-				if (waiting && !RipensInTime(tribe, c->second)) return stall("late", z->Crop, "too late to sow " + z->Crop + ": it would not ripen before the winter");   // T398
+				if (waiting && !RipensInTime(ctx, c->second)) return stall("late", z->Crop, "too late to sow " + z->Crop + ": it would not ripen before the winter");   // T398
 			}
 			else
 			{
 				bool seed = false, inSeason = false;
 				for (const auto& [id, crop] : econ.Crops)
-					if (Knows(tribe, id) && tribe.Store().Count(crop.Seed) > 0)
+					if (Knows(ctx, id) && ctx.Store.Count(crop.Seed) > 0)
 					{
 						seed = true;
 						inSeason = inSeason || crop.SowsIn(season);
@@ -107,12 +107,12 @@ namespace GB
 		return std::nullopt;
 	}
 
-	std::vector<FieldStall> FarmZones::Stalls(const Tribe& tribe) const
+	std::vector<FieldStall> FarmZones::Stalls(const TribeContext& ctx) const
 	{
 		std::vector<FieldStall> out;
 		if (m_Zones.empty()) return out;   // (the clans of the AI and GBSim: nothing to look at)
-		for (const Field& field : tribe.Economy().Fields)
-			if (std::optional<FieldStall> s = StallOf(tribe, field)) out.push_back(std::move(*s));
+		for (const Field& field : ctx.Logistics.State().Fields)
+			if (std::optional<FieldStall> s = StallOf(ctx, field)) out.push_back(std::move(*s));
 		return out;
 	}
 }

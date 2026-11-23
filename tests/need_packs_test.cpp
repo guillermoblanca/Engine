@@ -57,6 +57,9 @@ namespace
 		int StoreCap(const std::string&) const override { return 0; }
 		int Stored(const std::string&) const override { return 0; }   // (K12a: up to ITribeBase)
 		int CarryLimit(const TribeMember&) const override { return 0; }   // (K12b: up to ITribeBase)
+		float FoodDays() const override { return 0.0f; }                  // (K12b-2: up to ITribeBase)
+		bool CanFarm(const TribeMember&) const override { return false; }  // (K12b-2: up to ITribeBase)
+		void Practise(TribeMember&, const std::string&, const std::string&, float) override {}   // (K12b-2: up to ITribeBase)
 	};
 }
 

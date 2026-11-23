@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <glm/glm.hpp>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,10 @@ namespace GB
 	class IHostility;
 	class ClanLogistics;    // (GB/Game/ClanLogistics.h: the stores, the deposits, spoilage and the fields on the clock; K12b)
 	struct SitePlacement;   // (GB/Game/SettlementPlanner.h)
+	struct GroundRect;      // (GB/Game/GroundFootprint.h)
+	struct SceneryHost;     // (GB/Game/Scenery.h)
+	struct ProductionPlan;  // (GB/Game/Production.h)
+	class Field;            // (GB/Gameplay/Farming.h)
 	// The colony's slots of the tribe (TribeColonyRefs), each in its own header
 	class ClanStores;
 	class ColonyDesignations;
@@ -74,6 +79,9 @@ namespace GB
 		virtual size_t IndexOf(const TribeMember& m) const = 0;             // its index in Members (K12a: up from INeedPackServices, ClanLogistics asks it too)
 		virtual int Stored(const std::string& item) const = 0;              // units in the main store and every stockpile (K12a: up from IWorkServices)
 		virtual int CarryLimit(const TribeMember& m) const = 0;             // things it carries before it goes to a store (K12b: up from ILogisticsServices, ClanStores asks it too)
+		virtual float FoodDays() const = 0;                                 // days of food in hand (FoodStock::Days; K12b-2: up from IWorkServices, FarmZones and Workshops ask it too)
+		virtual bool CanFarm(const TribeMember& m) const = 0;               // it may farm (K12b-2: up from IWildSeedServices, FarmZones asks it too)
+		virtual void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) = 0;   // the member trains a skill (K12b-2: up from ITrailServices, Workshops asks it too)
 
 	protected:
 		~ITribeBase() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -89,8 +97,9 @@ namespace GB
 
 	// K4b-1 and K5b: what the colony asks (ColonyOrders and WorkPriorities, RecipeChoices, StoreLayout, BushKeeper, ColonyDesignations,
 	// ResearchQueue, TechTiers, Routes, ResearchSeats; K12b: ClanStores and HomeMeals, slots of the colony too). It holds the calls on a component
-	// of the tribe not on the context yet, which still asks for the tribe (each retargets when its component comes onto the context: Workshops in
-	// K12b-2; HouseModules in K13; Transplant in K14 or K20; TechVerbs). UseLearning and WildSeeds, with interfaces of their own, ask some of
+	// of the tribe not on the context yet, which still asks for the tribe (each retargets when its component comes onto the context: HouseModules
+	// in K13; Transplant in K14 or K20; TechVerbs; Workshops is on the context since K12b-2, but ShopMine and ShopWorkplaceOf stay until their
+	// callers in WorkPriorities call it straight). UseLearning and WildSeeds, with interfaces of their own, ask some of
 	// these too (EmitEvent; DepositPlace, TechKnows, TransplantHeld): shared, they go up to ITribeBase when their other callers' cut comes.
 	// HomeDines stays while Routes asks it (it is HomeMeals::Dines on the context). Ctx.ColonyDo.
 	class IColonyServices
@@ -135,8 +144,21 @@ namespace GB
 		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now
 		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name) = 0;   // a building site of `building` at `at` ("" = started)
 		virtual void ForgetPlacements() = 0;                                 // the list Placements() handed out is stale (a building came down)
-		virtual bool ShopFind(const std::string& building, const BuildingDef*& def, glm::vec2& pos) const = 0;   // Workshops::Find: a finished workshop of that name (its def and its place)
 		virtual const std::vector<TribeHousehold>& Households() const = 0;   // who lives with whom and which house is whose
+		// K12b-2: what FarmZones and Workshops ask (colony slots on the context now, as ClanStores and HomeMeals; ShopFind and FarmKnows went:
+		// they call Workshops::Find and FarmZones::Knows on the context)
+		virtual const ProductionPlan& Plan() const = 0;                      // the production plan of now (Tribe::Plan)
+		virtual bool ClanKnowsTech(const std::string& tech) const = 0;       // a living member knows the technology
+		virtual Field& MarkField(const glm::vec2& origin, int plots) = 0;    // a new field of the clan's own (Tribe::MarkField; `plots` 0 = FarmRules::Plots)
+		virtual Stockpile* AddStockpile(const std::string& name, const glm::vec2& pos, const std::string& kind) = 0;   // a new stockpile (nullptr: refused)
+		virtual std::vector<GroundRect> TakenGround() const = 0;             // the ground the clan's sites, buildings and fields take (TakenGround, GroundFootprint.h)
+		virtual std::optional<glm::vec2> FieldOriginFor(const glm::vec2& wanted, int plots) const = 0;   // a field's origin on free ground (FieldPlacement.h)
+		virtual void ForgetPosition(const std::string& node) = 0;            // the place of a node that is gone leaves the tribe's cache of positions
+		virtual const SceneryHost& Scenery() const = 0;                      // the host's trees and rocks (Tribe::SetScenery)
+		virtual bool IsProfession(const TribeMember& m, const std::string& family) const = 0;   // the skill family is its trade
+		virtual void Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node) = 0;   // the people round it see it make the recipe (learning by watching)
+		virtual bool SetGoal(const std::string& what, int n, std::string& why) = 0;   // StockGoals::Set (false: refused, and why)
+		virtual int GoalHave(const std::string& what) const = 0;             // StockGoals::Have: what the clan has of an item or a tag
 
 	protected:
 		~IColonyServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -149,7 +171,7 @@ namespace GB
 		virtual void TrailNote(const std::string& text) = 0;                // a line of the clan about its paths (ClanJournal::TrailNote: TellClan and its "say" event)
 		virtual std::map<std::string, int> SiteDemand() const = 0;          // what the building sites still lack, item -> units
 		virtual float StockWanted(const std::string& item) const = 0;       // the stock target of `item`
-		virtual void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) = 0;   // the member trains a skill
+		// (K12b-2: Practise went up to ITribeBase, Workshops asks it too)
 
 	protected:
 		~ITrailServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -214,7 +236,7 @@ namespace GB
 		virtual bool ToolsReady() const = 0;                                // every worker has the tool of its trade
 		virtual float FireFuel() const = 0;
 		virtual bool FireBurning() const = 0;
-		virtual float FoodDays() const = 0;                                 // days of food in hand (FoodStock::Days)
+		// (K12b-2: FoodDays went up to ITribeBase, FarmZones and Workshops ask it too)
 		virtual std::string CraftStation(const std::string& recipe) const = 0;   // the station the recipe can be made at now ("" = none there)
 		virtual float RoleWeight(const std::string& role, const std::string& kind) const = 0;   // how much a role likes an option
 
@@ -249,8 +271,7 @@ namespace GB
 	class IWildSeedServices
 	{
 	public:
-		virtual bool CanFarm(const TribeMember& m) const = 0;               // it may farm
-		virtual bool FarmKnows(const std::string& crop) const = 0;          // FarmZones::Knows: the clan may sow `crop`
+		// (K12b-2: CanFarm went up to ITribeBase, FarmZones asks it too; FarmKnows went: FarmZones::Knows on the context)
 		virtual const std::map<std::string, std::pair<int, double>>& Searches() const = 0;   // item -> (searches, wait until): the searches that found nothing (ClanPerception::Searches)
 
 	protected:

@@ -2,9 +2,12 @@
 #include "GB/Game/BushKeeper.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/FoodCeiling.h"
+#include "GB/Game/FieldPlacement.h"
 #include "GB/Game/FoodStock.h"
+#include "GB/Game/GroundFootprint.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/ResearchSeats.h"
+#include "GB/Game/StockGoals.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/TribePriorities.h"
 #include "GB/Game/TechTiers.h"
@@ -807,21 +810,30 @@ namespace GB
 	float Tribe::Services::VillageReach() const { return m_Tribe.VillageReach(); }
 	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name) { return m_Tribe.StartSite(building, at, name); }
 	void Tribe::Services::ForgetPlacements() { m_Tribe.ForgetPlacements(); }
-	bool Tribe::Services::ShopFind(const std::string& building, const BuildingDef*& def, glm::vec2& pos) const
-	{
-		Workshops::Site site;
-		if (!Workshops::Find(m_Tribe, building, site)) return false;
-		def = site.Def;
-		pos = site.Pos;
-		return true;
-	}
 	const std::vector<TribeHousehold>& Tribe::Services::Households() const { return m_Tribe.Households(); }
 	bool Tribe::Services::StationAt(const std::string& station) const { return m_Tribe.StationAt(station); }
 	int Tribe::Services::Beds() const { return m_Tribe.Beds(); }
 	bool Tribe::Services::TelemetryOn() const { return static_cast<bool>(m_Tribe.m_Telemetry); }
 	bool Tribe::Services::CanFarm(const TribeMember& m) const { return m_Tribe.CanFarm(m); }
-	bool Tribe::Services::FarmKnows(const std::string& crop) const { return FarmZones::Knows(m_Tribe, crop); }
 	const std::map<std::string, std::pair<int, double>>& Tribe::Services::Searches() const { return m_Tribe.m_Perception.Searches(); }
+	// K12b-2 (FarmZones, Workshops)
+	const ProductionPlan& Tribe::Services::Plan() const { return m_Tribe.Plan(); }
+	bool Tribe::Services::ClanKnowsTech(const std::string& tech) const { return m_Tribe.ClanKnowsTech(tech); }
+	Field& Tribe::Services::MarkField(const glm::vec2& origin, int plots) { return m_Tribe.MarkField(origin, plots); }
+	Stockpile* Tribe::Services::AddStockpile(const std::string& name, const glm::vec2& pos, const std::string& kind) { return m_Tribe.AddStockpile(name, pos, kind); }
+	std::vector<GroundRect> Tribe::Services::TakenGround() const { return GB::TakenGround(m_Tribe); }
+	std::optional<glm::vec2> Tribe::Services::FieldOriginFor(const glm::vec2& wanted, int plots) const { return GB::FieldOriginFor(m_Tribe, wanted, plots); }
+	void Tribe::Services::ForgetPosition(const std::string& node) { m_Tribe.m_PosCache.erase(node); }
+	const SceneryHost& Tribe::Services::Scenery() const { return m_Tribe.Scenery(); }
+	bool Tribe::Services::IsProfession(const TribeMember& m, const std::string& family) const { return m_Tribe.IsProfession(m, family); }
+	void Tribe::Services::Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node) { m_Tribe.Witnessed(m, recipe, node); }
+	bool Tribe::Services::SetGoal(const std::string& what, int n, std::string& why)
+	{
+		const StockGoals::Reply g = m_Tribe.Goals().Set(m_Tribe, what, n);
+		if (!g.Ok) why = g.Text;
+		return g.Ok;
+	}
+	int Tribe::Services::GoalHave(const std::string& what) const { return StockGoals::Have(m_Tribe, what); }
 
 	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
 	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
