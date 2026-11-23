@@ -51,6 +51,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	class Inventory;
 	struct TribeMember;
 	struct Recipe;
@@ -59,6 +60,8 @@ namespace GB
 	struct BuildingDef;
 	struct ProductionWant;
 
+	// T10 K12b-2: it talks to the tribe through the context (GB/Game/TribeContext.h: the clan's core, ctx.Do and ctx.ColonyDo); each Tribe& form
+	// is for the hosts that hold a tribe, on tribe.Context().
 	class Workshops
 	{
 	public:
@@ -111,8 +114,10 @@ namespace GB
 		// seconds / (speed x (1 + skillSpeed x skillEffect)); recipeSeconds 0 and speed 0 (no workshop): plainSeconds as it is
 		static float BatchTime(float recipeSeconds, float plainSeconds, float speed, float skillSpeed, float skillEffect);
 		// for a member: its crafting aptitude; `shop` the active workshop it works at (nullptr: none)
+		static float BatchSeconds(const TribeContext& ctx, const TribeMember& m, const Recipe& r, const BuildingDef* shop = nullptr);
 		static float BatchSeconds(const Tribe& tribe, const TribeMember& m, const Recipe& r, const BuildingDef* shop = nullptr);
 		// the wait of a member's own tool ("craft"): "wait 1" as always when the recipe has no seconds
+		static std::string CraftWait(const TribeContext& ctx, const TribeMember& m, const std::string& recipe);
 		static std::string CraftWait(const Tribe& tribe, const TribeMember& m, const std::string& recipe);
 
 		// ---- identity
@@ -121,59 +126,87 @@ namespace GB
 		// a key of the ledger that is a workshop's place: its building and whether it is the output
 		static bool IsPlace(const std::string& key, std::string* building = nullptr, bool* output = nullptr);
 		// a finished building of the clan with a workshop
+		static bool Find(const TribeContext& ctx, const std::string& building, Site& out);
 		static bool Find(const Tribe& tribe, const std::string& building, Site& out);
 		// the recipes made there: those of its station and its workshop.recipes, that the clan knows (by id)
+		static std::vector<const Recipe*> RecipesOf(const TribeContext& ctx, const BuildingDef& def);
 		static std::vector<const Recipe*> RecipesOf(const Tribe& tribe, const BuildingDef& def);
+		bool Active(const TribeContext& ctx, const std::string& building) const;
 		bool Active(const Tribe& tribe, const std::string& building) const;
+		bool AnyActive(const TribeContext& ctx) const;
 		bool AnyActive(const Tribe& tribe) const;
 		const Shop* Of(const std::string& building) const;
 
 		// TL3: the player's orders come here (Command). Reply in English.
+		bool Assign(TribeContext& ctx, const std::string& building, const std::string& member, std::string* why = nullptr);
 		bool Assign(Tribe& tribe, const std::string& building, const std::string& member, std::string* why = nullptr);
+		bool Unassign(TribeContext& ctx, const std::string& building, const std::string& member);
 		bool Unassign(Tribe& tribe, const std::string& building, const std::string& member);
 		// the standing workshop a person is assigned to ("" = none): its post (the person's sheet, `game home`)
+		std::string WorkplaceOf(const TribeContext& ctx, const std::string& member) const;
 		std::string WorkplaceOf(const Tribe& tribe, const std::string& member) const;
 		// a job or an option that is the make of a member's own workshop: first, ahead of its table (WorkPriorities)
+		bool Mine(const TribeContext& ctx, const TribeMember& m, const std::string& kind, const std::string& target) const;
 		bool Mine(const Tribe& tribe, const TribeMember& m, const std::string& kind, const std::string& target) const;
 		// "workshops N/M staffed" (with a worker / finished workshops of the clan); "" with no workshop state (`game status`)
+		std::string Line(const TribeContext& ctx) const;
 		std::string Line(const Tribe& tribe) const;
 
 		// ---- TL4: the orders (index from 1)
+		Reply AddOrder(TribeContext& ctx, const std::string& building, const std::string& recipe, const std::string& mode, int n);
 		Reply AddOrder(Tribe& tribe, const std::string& building, const std::string& recipe, const std::string& mode, int n);
 		Reply MoveOrder(const std::string& building, int index, bool up);
+		Reply RemoveOrder(TribeContext& ctx, const std::string& building, int index);
 		Reply RemoveOrder(Tribe& tribe, const std::string& building, int index);
+		Reply SetMode(TribeContext& ctx, const std::string& building, int index, const std::string& mode, int n);
 		Reply SetMode(Tribe& tribe, const std::string& building, int index, const std::string& mode, int n);
 		// each order of the list and why the worker would skip it now (for the sheet)
+		std::vector<OrderState> Orders(const TribeContext& ctx, const std::string& building) const;
 		std::vector<OrderState> Orders(const Tribe& tribe, const std::string& building) const;
 		// TL9 (the sheet, read only): the recipe its worker would work now ("" none) and, when none, why (English, as `game workshop` says it after
 		// "idle: "): "no orders: add a recipe" (T389: nothing is asked of it) or "skips <recipe> (<why>), ..."; each why is "lacks <item id>"
 		// (T389: the first input it lacks), "no room for <item>", "paused", "done", "has N of M", "the clan wants none now" or "not made here now"
+		std::string Next(const TribeContext& ctx, const std::string& building, std::string* why = nullptr) const;
 		std::string Next(const Tribe& tribe, const std::string& building, std::string* why = nullptr) const;
 		static const char* ModeName(Mode mode);
 		// `game workshop <building> [assign <p> | unassign <p> | others on|off | order add <recipe> <mode> [n] | order move <i> up|down |
 		// order remove <i> | order mode <i> <mode> [n]]`: the words after "workshop" ("_" for the spaces of the building's and the people's names)
+		Reply Command(TribeContext& ctx, const std::vector<std::string>& words);
 		Reply Command(Tribe& tribe, const std::vector<std::string>& words);
 
 		// ---- the reserve
+		int Reserved(const TribeContext& ctx, const std::string& item) const;
 		int Reserved(const Tribe& tribe, const std::string& item) const;
 		// the store less what the inputs reserve: the store itself when nothing is reserved, else a copy in `scratch`
+		const Inventory& Free(const TribeContext& ctx, Inventory& scratch) const;
 		const Inventory& Free(const Tribe& tribe, Inventory& scratch) const;
+		void Unreserve(const TribeContext& ctx, std::map<std::string, int>& stock) const;
 		void Unreserve(const Tribe& tribe, std::map<std::string, int>& stock) const;
 
 		// ---- the tribe's hooks (TribeEconomy.cpp)
-		bool Owns(const Tribe& tribe, const std::string& recipe) const;   // an active workshop makes it: no loose "make" of it
-		void Post(Tribe& tribe);                                         // its make, supply and haul jobs (and lets go of the inactive)
-		float JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const;   // < 0: not a workshop's job
+		bool Owns(const TribeContext& ctx, const std::string& recipe) const;   // an active workshop makes it: no loose "make" of it
+		bool Owns(const Tribe& tribe, const std::string& recipe) const;
+		void Post(TribeContext& ctx);                                    // its make, supply and haul jobs (and lets go of the inactive)
+		void Post(Tribe& tribe);
+		float JobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const;   // < 0: not a workshop's job
+		float JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const;
+		void Where(const TribeContext& ctx, const std::string& target, glm::vec2& where) const;
 		void Where(const Tribe& tribe, const std::string& target, glm::vec2& where) const;
-		int Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o);   // -1 not a workshop's, 0 could not start, 1 started
-		bool Finish(Tribe& tribe, TribeMember& m, const std::string& job);   // true: it was a workshop's job
-		void Wants(const Tribe& tribe, std::vector<ProductionWant>& out) const;   // TL4: count and forever ask the plan for their product
+		int Execute(TribeContext& ctx, TribeMember& m, const UtilityOption& o);   // -1 not a workshop's, 0 could not start, 1 started
+		int Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o);
+		bool Finish(TribeContext& ctx, TribeMember& m, const std::string& job);   // true: it was a workshop's job
+		bool Finish(Tribe& tribe, TribeMember& m, const std::string& job);
+		void Wants(const TribeContext& ctx, std::vector<ProductionWant>& out) const;   // TL4: count and forever ask the plan for their product
+		void Wants(const Tribe& tribe, std::vector<ProductionWant>& out) const;
 
 		// ---- for people and checks
 		// "Quern 1: active; workers Ana; in grain 12/18; out flour 4/12; batch flour 25% (15/60 s)" (English; `game workshop`)
+		std::string Status(const TribeContext& ctx, const std::string& building) const;
 		std::string Status(const Tribe& tribe, const std::string& building) const;
-		std::string Report(const Tribe& tribe) const;   // every workshop of the clan, one line each
-		static std::vector<std::string> Violations(const Tribe& tribe);   // SimQA: each place of a standing workshop, within its room
+		std::string Report(const TribeContext& ctx) const;   // every workshop of the clan, one line each
+		std::string Report(const Tribe& tribe) const;
+		static std::vector<std::string> Violations(const TribeContext& ctx);   // SimQA: each place of a standing workshop, within its room
+		static std::vector<std::string> Violations(const Tribe& tribe);
 
 		bool Empty() const { return m_Shops.empty(); }
 		void Clear() { m_Shops.clear(); m_Slices.clear(); }
@@ -183,17 +216,17 @@ namespace GB
 	private:
 		// the recipe the workshop works now: the batch under way (unless paused), else the first order it can start, else the first plan step of
 		// the rest of its recipes ("" none); `states` (when given): each listed order and why it was skipped
-		std::string Pick(const Tribe& tribe, const Site& site, std::string* why = nullptr, std::vector<OrderState>* states = nullptr) const;
-		std::string Asked(const Tribe& tribe, const Order& o, const Recipe& r) const;   // "" it is asked for; else why not
-		bool Planned(const Tribe& tribe, const std::string& recipe) const;              // a step of the clan's plan
+		std::string Pick(const TribeContext& ctx, const Site& site, std::string* why = nullptr, std::vector<OrderState>* states = nullptr) const;
+		std::string Asked(const TribeContext& ctx, const Order& o, const Recipe& r) const;   // "" it is asked for; else why not
+		bool Planned(const TribeContext& ctx, const std::string& recipe) const;              // a step of the clan's plan
 		static bool Kept(const Shop& shop) { return !shop.Workers.empty() || !shop.Orders.empty() || shop.Others; }
-		void DropKeep(Tribe& tribe, const std::string& building, const Order& gone) const;   // the stock goal of a keep that ends (unless another keeps it)
+		void DropKeep(TribeContext& ctx, const std::string& building, const Order& gone) const;   // the stock goal of a keep that ends (unless another keeps it)
 		const Order* Listed(const std::string& building, const std::string& recipe) const;
-		bool Room(const Tribe& tribe, const Site& site, const Recipe& r) const;      // its output and the clan's cap take a batch
+		bool Room(const TribeContext& ctx, const Site& site, const Recipe& r) const;      // its output and the clan's cap take a batch
 		// its input, with what is free, holds a batch: "" it does; else the id of the first input it lacks (T389)
-		std::string Lacks(const Tribe& tribe, const Site& site, const Recipe& r) const;
+		std::string Lacks(const TribeContext& ctx, const Site& site, const Recipe& r) const;
 		// fills the input for as many batches as it holds (ledger moves); the first store building it takes from in `from` ("" the fire)
-		int Fill(Tribe& tribe, const Site& site, const Recipe& r, const glm::vec2& at, glm::vec2* from) const;
+		int Fill(TribeContext& ctx, const Site& site, const Recipe& r, const glm::vec2& at, glm::vec2* from) const;
 		std::map<std::string, Shop> m_Shops;      // building -> its workshop state (only those with workers or a batch)
 		std::map<std::string, float> m_Slices;    // member -> seconds of the stretch it went to work (not saved: a load loses one stretch)
 	};

@@ -306,7 +306,7 @@ namespace GB
 		if (done > 0)
 		{
 			s.Since = ctx.Time;
-			ctx.TrailDo->Practise(m, "build", "build", static_cast<float>(done));   // paving trains building
+			ctx.Do.Practise(m, "build", "build", static_cast<float>(done));   // paving trains building
 			ctx.Do.Say(m, "paves " + std::to_string(done) + " cells of the path with " + s.Item);
 		}
 		if (s.Cells.empty())

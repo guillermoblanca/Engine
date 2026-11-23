@@ -408,7 +408,7 @@ namespace GB
 	{
 		const float wanted = ctx.Config.Work.Jobs.SurvivalDays;
 		if (wanted <= 0.0f) return 0.0f;
-		return std::clamp(1.0f - ctx.WorkDo->FoodDays() / wanted, 0.0f, 1.0f);
+		return std::clamp(1.0f - ctx.Do.FoodDays() / wanted, 0.0f, 1.0f);
 	}
 
 	float ClanWork::SurvivalFactor(const TribeContext& ctx, const Job& job) const

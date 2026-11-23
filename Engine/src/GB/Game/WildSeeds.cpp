@@ -27,7 +27,7 @@ namespace GB
 	std::set<std::string> WildSeeds::Sowable(const TribeContext& ctx)
 	{
 		std::set<std::string> out;
-		for (const auto& [id, crop] : ctx.Config.Econ.Crops) if (ctx.SeedDo->FarmKnows(id)) out.insert(crop.Seed);
+		for (const auto& [id, crop] : ctx.Config.Econ.Crops) if (FarmZones::Knows(ctx, id)) out.insert(crop.Seed);
 		return out;
 	}
 
@@ -47,7 +47,7 @@ namespace GB
 		const std::string verb = TechVerbs::Ruling(tree, "farm", "till");
 		if (verb.empty() || !ctx.ColonyDo->TechKnows(verb)) return false;
 		bool can = false;
-		for (const TribeMember& m : ctx.Members) can = can || (!m.Dead && m.Body && !m.Player && ctx.SeedDo->CanFarm(m));
+		for (const TribeMember& m : ctx.Members) can = can || (!m.Dead && m.Body && !m.Player && ctx.Do.CanFarm(m));
 		if (!can) return false;
 		const std::set<std::string> seeds = Sowable(ctx);
 		if (seeds.empty()) return false;

@@ -157,15 +157,14 @@ namespace GB
 		{
 			std::string building;
 			bool output = false;
-			const BuildingDef* siteDef = nullptr;   // (K12b: Workshops::Find through the services, Workshops is not on the context yet)
-			glm::vec2 sitePos{ 0.0f };
+			Workshops::Site site;   // (K12b-2: Workshops on the context)
 			const auto it = items.find(item);
-			if (it == items.end() || !Workshops::IsPlace(key, &building, &output) || !output || !ctx.ColonyDo->ShopFind(building, siteDef, sitePos)) continue;
+			if (it == items.end() || !Workshops::IsPlace(key, &building, &output) || !output || !Workshops::Find(ctx, building, site)) continue;
 			StoreLayout::Place p;
 			p.Name = key;
-			p.Kind = siteDef->Id;
-			p.Pos = p.Door = sitePos;
-			p.Reach = siteDef->Radius() + 3.0f;
+			p.Kind = site.Def->Id;
+			p.Pos = p.Door = site.Pos;
+			p.Reach = site.Def->Radius() + 3.0f;
 			p.Held = items;
 			consider(key, p.Door, it->second, &p);
 		}
@@ -239,9 +238,8 @@ namespace GB
 		for (auto b = m_Held.begin(); b != m_Held.end();)
 		{
 			std::string shop;
-			const BuildingDef* siteDef = nullptr;   // (K12b: Workshops::Find through the services)
-			glm::vec2 sitePos{ 0.0f };
-			const bool there = Workshops::IsPlace(b->first, &shop) ? ctx.ColonyDo->ShopFind(shop, siteDef, sitePos)
+			Workshops::Site site;
+			const bool there = Workshops::IsPlace(b->first, &shop) ? Workshops::Find(ctx, shop, site)
 				: std::any_of(places.begin(), places.end(), [&](const StoreLayout::Place& p) { return p.Name == b->first; });
 			b = there ? std::next(b) : m_Held.erase(b);
 		}
