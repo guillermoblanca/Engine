@@ -267,6 +267,9 @@ namespace GB
 		// `village ... patches` founds the clans of a world of kilometres; GBSim sets it with --graph --patches. False: the wild nodes (T399: what
 		// `village` plants by default on every world, and GBSim --graph then with Nature, as `resources world`).
 		bool CampPatches = false;
+		// T402 (ARRANQUE_NOMADA D3.1, Q3): the nomad start, as `village ... nowell`: no starting clan gets a well, they drink at the shore (tribe.shore).
+		// The clans a split founds later and the wells a big village digs keep theirs. GBSim --no-well.
+		bool NoWell = false;
 		// GB.exe's start (`village` on a generated world: `tribe build` and `clan new`): the first camp where the site choice says (BestSite over the
 		// scene's nodes, as `tribe build`), the further clans with the editor's site chooser (SettlementSiteChooser) at least ClanApart apart. With
 		// GBSim --game (the editor's world and its wild nodes) the clans settle where GB.exe settles them. False: the old run's camps.
@@ -360,7 +363,7 @@ namespace GB
 	private:
 		void Frame();
 		void SyncBuildingWalls();
-		void SetUpClan(Tribe& t, const std::string& name, const glm::vec2& home);
+		void SetUpClan(Tribe& t, const std::string& name, const glm::vec2& home, bool well = true);   // (T402: well false, the nomad start)
 		void DigWell(const std::string& name, const glm::vec2& at);
 		// T343: the world's trees and rocks for the clans (Tribe::SetScenery): "Tree N" is world.Trees[N - 1] and its wall, as the editor names
 		// them. Removing one takes its circle out of the ground's walls and redoes the grid around it.

@@ -103,6 +103,8 @@ namespace GB
 					r.Base.push_back(bi);
 				}
 			}
+			if (const auto x = k->find("fixed"); x != k->end())   // T402: the band's tools, the same for any number of people
+				if (!Items(*x, r.Fixed, error, "founding.kit.fixed")) return error;
 			if (const auto e = k->find("extra"); e != k->end())
 			{
 				if (!e->is_object()) return "founding.kit.extra: expected an object of people -> { item: count }";
@@ -127,15 +129,16 @@ namespace GB
 		f["startSkill"] = { { "min", r.SkillMin }, { "max", r.SkillMax }, { "neighbours", r.SkillNeighbours } };
 		f["trades"] = OJson::object();
 		for (const auto& [gene, role] : r.Trades) f["trades"][gene] = role;
-		OJson base = OJson::object(), extra = OJson::object();
+		OJson base = OJson::object(), fixed = OJson::object(), extra = OJson::object();
 		for (const FoundingRules::BaseItem& b : r.Base) base[b.Item] = { { "fixed", b.Fixed }, { "perMember", b.PerMember } };
+		for (const auto& [item, count] : r.Fixed) fixed[item] = count;
 		for (const auto& [n, items] : r.Extra)
 		{
 			OJson e = OJson::object();
 			for (const auto& [item, count] : items) e[item] = count;
 			extra[std::to_string(n)] = e;
 		}
-		f["kit"] = { { "base", base }, { "extra", extra } };
+		f["kit"] = { { "base", base }, { "fixed", fixed }, { "extra", extra } };
 		OJson doc;
 		doc["founding"] = f;
 		return doc.dump();
@@ -153,6 +156,7 @@ namespace GB
 		};
 		people = std::max(0, people);
 		for (const FoundingRules::BaseItem& b : rules.Base) add(b.Item, b.Fixed + b.PerMember * people);
+		for (const auto& [item, n] : rules.Fixed) add(item, n);
 		if (party)
 			if (const auto e = rules.Extra.find(people); e != rules.Extra.end())
 				for (const auto& [item, n] : e->second) add(item, n);

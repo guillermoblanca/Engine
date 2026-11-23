@@ -13,11 +13,11 @@ namespace GB
 	// assets/data/colony.json. Plain data; the candidates and the choice are GB/Game/Founding.h.
 	//
 	//   "founding": { "candidates": 8, "party": { "min", "max", "group" }, "startSkill": { "min", "max", "neighbours" },
-	//                 "trades": { "<gene>": "<role>" }, "kit": { "base": { "<item>": { "fixed", "perMember" } }, "extra": { "<people>": { "<item>": n } } } }
+	//                 "trades": { "<gene>": "<role>" }, "kit": { "base": { "<item>": { "fixed", "perMember" } }, "fixed": { "<item>": n }, "extra": { "<people>": { "<item>": n } } } }
 	//
-	// The kit is what a clan finds lying around on the first day: the base (today's `wood 2 + 2 n`, `stone 3 n`) for every clan, and the extra of
-	// its number of people only for the clan founded with a party (the player's: `shell new ... party <n>`, GBSim --party). With 6 people the extra
-	// is nothing, so a run without a party is the same as before.
+	// The kit is what a clan finds lying around on the first day: the base (so many per member, plus a fixed number) and the fixed items (T402:
+	// the band's tools, the same for any size) for every clan, and the extra of its number of people only for the clan founded with a party (the
+	// player's: `shell new ... party <n>`, GBSim --party). With 6 people the extra is nothing.
 	struct FoundingRules
 	{
 		int Candidates = 8;              // the people the screen offers
@@ -28,6 +28,7 @@ namespace GB
 		std::map<std::string, std::string> Trades;   // gene -> role: the suggested trade is the role of the candidate's strongest of these genes
 		struct BaseItem { std::string Item; int Fixed = 0; int PerMember = 0; bool operator==(const BaseItem&) const = default; };
 		std::vector<BaseItem> Base;      // in the order of the file (the store is filled in that order)
+		std::vector<std::pair<std::string, int>> Fixed;   // T402: kit.fixed, item -> count for every clan whatever its size (after the base)
 		std::map<int, std::vector<std::pair<std::string, int>>> Extra;   // people -> the extra items (in the order of the file)
 		bool operator==(const FoundingRules&) const = default;
 	};
@@ -38,8 +39,8 @@ namespace GB
 	std::string LoadFoundingRules(const std::string& json, FoundingRules& rules);
 	std::string FoundingRulesToJson(const FoundingRules& rules);
 
-	// The kit of a clan of `people`: the base, plus the extra of that number when `party` (the player's founded clan). Items in the order of the
-	// data, the base first; an item named in both comes once with the sum.
+	// The kit of a clan of `people`: the base and the fixed items, plus the extra of that number when `party` (the player's founded clan). Items in the order of the
+	// data, the base first, then the fixed ones; an item named in both comes once with the sum.
 	std::vector<std::pair<std::string, int>> FoundingKit(const FoundingRules& rules, int people, bool party);
 	// Puts the kit into a store. Returns "" or the items that did not go in whole ("hide 1 of 2 ...").
 	std::string AddFoundingKit(Inventory& store, const ItemLibrary& items, const FoundingRules& rules, int people, bool party);

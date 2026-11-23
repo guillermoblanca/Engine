@@ -6,6 +6,7 @@
 //         3000 m and 1025 samples with 40000 trees and 900 rocks unless --size, --resolution, --trees, --rocks say otherwise: the editor's valley;
 //         and as the editor's `village` there, the wild nodes over the whole map (PlanWorldNature at the pack's abundance, as `resources world`; T399);
 //         --patches: the old start instead, no wild nodes but a patch of resources by each starting camp (`village ... patches`)
+//   GBSim --graph=... --party=4 --no-well ...   (T402: GB.exe's nomad start, `village ... nowell`: no starting clan gets a well, they drink at the shore)
 //   GBSim ... --director="2:omen eclipse all" --director="3.5:status"   (T195: an order of the god's director at that day, repeatable; its reply is printed)
 //
 // Writes one SQLite file with the telemetry of the run. Ctrl+C stops it cleanly: the file is closed and passes the integrity check.
@@ -160,6 +161,7 @@ int main(int argc, char** argv)
 	std::vector<std::string> know;
 	std::vector<std::pair<double, std::string>> orders;   // T195: --director=<day>:<order>
 	bool noFarming = false;   // T277: --no-farming
+	bool noWell = false;      // T402: --no-well
 	int zonePlots[4] = { 0, 0, 0, 0 };   // T280: --zones=<plotsPerMember>,<min>,<max>[,<columns>]
 	for (int i = 1; i < argc; ++i)
 	{
@@ -201,6 +203,7 @@ int main(int argc, char** argv)
 		// GB.exe's new game (`shell new`: `generate <biome> <seed>` and `village <clans> <members>`): its world, its wild nodes (the content's
 		// nature, --forest), its camps and wells, its game animals (--combat); the run is then the menu's start with the same seed
 		else if (!std::strcmp(argv[i], "--game")) game = forests = combat = true;
+		else if (!std::strcmp(argv[i], "--no-well")) noWell = true;   // T402: the nomad start, no clan starts with a well (`village ... nowell`)
 		else if (!std::strcmp(argv[i], "--patches")) patches = true;   // T399: a graph's world with a patch of resources by each camp and no wild nodes (the start before T399)
 		else if (!std::strcmp(argv[i], "--no-patches")) patches = false;   // (T118; since T399 the default: kept so old command lines still run)
 		else if (!std::strcmp(argv[i], "--timing")) timing = true;   // T399: at the end, the seconds the run took to set up, its nodes and the wall time of a step (p50, p95, max)
@@ -353,6 +356,7 @@ int main(int argc, char** argv)
 	}
 	setup.Members = members * clans;
 	setup.Party = party;   // T310
+	setup.NoWell = noWell;   // T402
 	setup.CampPatches = !graph.empty() && patches && era;   // T118 (the patches need the content's node definitions)
 	setup.Clans = clans;
 	setup.Combat = combat;

@@ -955,7 +955,7 @@ namespace GB
 				if (best.Ok) camp = best.At;
 			}
 		}
-		if (m_Entities.FindByName("Well") == NullEntity)   // a well near the camp (the members get thirsty), as `tribe build` puts one
+		if (!setup.NoWell && m_Entities.FindByName("Well") == NullEntity)   // a well near the camp (the members get thirsty), as `tribe build` puts one (T402: not for the nomads)
 		{
 			const glm::vec2 well = StartWellSpot(m_Ground, camp);
 			const InteractiveDef& def = m_Rules.Defs.at("well");
@@ -1100,7 +1100,7 @@ namespace GB
 				Clan& clan = m_Clans.Add(name, nullptr, -1, &m_Tribe.Config);
 				Tribe& t = *clan.Folk;
 				const glm::vec2 home = ClanHomeSpot(m_Ground, site.At);
-				SetUpClan(t, name, home);
+				SetUpClan(t, name, home, !setup.NoWell);
 				AddFoundingKit(t.Store(), m_Items, t.Config.Founding, each, false);
 				const std::vector<std::string> roles = t.PlanRoles(each);
 				for (int i = 0; i < each; ++i)
@@ -1266,10 +1266,10 @@ namespace GB
 	}
 
 	// A further clan's tribe (H16, N7): its well by the camp, bound to the run's world and content, and a stand-in body for each one born.
-	void SimRun::SetUpClan(Tribe& t, const std::string& name, const glm::vec2& home)
+	void SimRun::SetUpClan(Tribe& t, const std::string& name, const glm::vec2& home, bool well)
 	{
 		const Terrain* terrain = m_Setup.World->TerrainRef;
-		DigWell("Well " + name, StartWellSpot(m_Ground, home));
+		if (well) DigWell("Well " + name, StartWellSpot(m_Ground, home));
 		t.SetWellDigger([this](const std::string& well, const glm::vec2& at) { DigWell(well, at); });
 		t.SetScenery(MakeScenery());   // T343
 		t.Bind(m_Entities, m_Gameplay, m_Items, m_Recipes, m_Defs);
