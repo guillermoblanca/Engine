@@ -263,8 +263,9 @@ namespace GB
 		std::vector<std::pair<std::string, std::string>> Roster;   // name, role (empty: Members members named by the data, trades from Tribe::PlanRoles as `tribe build`)
 		float ResourceDensity = 1.0f;             // of the wild nodes PlanWorldResources spreads (when there is no Scene)
 		const NatureConfig* Nature = nullptr;     // forests, stony ground and flower beds on top of them (PlanWorldNature, which then takes its density from Nature->Abundance); null = none
-		// T118: no wild nodes but a patch of resources by each starting camp (the first and the terrain graph's next sites), as the editor's `village`
-		// founds the clans of a world of kilometres; GBSim sets it for a world of a terrain graph (--graph). False: the wild nodes, as before.
+		// T118: no wild nodes but a patch of resources by each starting camp (the first and the terrain graph's next sites), as the editor's
+		// `village ... patches` founds the clans of a world of kilometres; GBSim sets it with --graph --patches. False: the wild nodes (T399: what
+		// `village` plants by default on every world, and GBSim --graph then with Nature, as `resources world`).
 		bool CampPatches = false;
 		// GB.exe's start (`village` on a generated world: `tribe build` and `clan new`): the first camp where the site choice says (BestSite over the
 		// scene's nodes, as `tribe build`), the further clans with the editor's site chooser (SettlementSiteChooser) at least ClanApart apart. With

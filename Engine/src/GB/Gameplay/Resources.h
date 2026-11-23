@@ -74,11 +74,22 @@ namespace GB
 		void BindNew(GameplayWorld& gameplay) const;
 	private:
 		void Attach(AbilitySystemComponent* node) const;   // its listener of Event.Resource.Gather (the yield)
+		// T400: the definition of a node, by its kind tag "Resource.Node.<id>" (the first of m_Defs, in id order, that it holds); null for none.
+		const ResourceNodeDef* DefOf(const AbilitySystemComponent& node) const;
+		// T400: what is kept of each node of m_Nodes.Of(gameplay), entry by entry, made again only when that list is: its definition (a valley of
+		// ~27 000 nodes asked each node ~35 kind tags every tick for it; a node's kind tag is given when it is made and never changes) and whether
+		// it holds State.Depleted (read off its tags then; only SyncVisuals gives or takes that tag, and it keeps this up to date as it does).
+		struct NodeInfo { const ResourceNodeDef* Def = nullptr; bool Depleted = false; };
+		std::vector<NodeInfo>& NodeInfos(const GameplayWorld& gameplay) const;
 
+		struct BoundNode { std::string Name; const ResourceNodeDef* Def = nullptr; };
 		std::map<std::string, ResourceNodeDef> m_Defs;
 		mutable TaggedSystems m_Nodes{ { "Resource.Node" } };   // (walked every tick: kept until the scene's systems change)
 		Yield m_Yield;
-		mutable std::map<const AbilitySystemComponent*, std::string> m_Bound;   // T343: the nodes with the listener (and their name: a new one may take a freed address)
+		mutable std::map<const AbilitySystemComponent*, BoundNode> m_Bound;   // T343: the nodes with the listener (their name: a new one may take a freed address; T400: and definition)
 		mutable uint64_t m_BoundRevision = 0;
+		mutable std::vector<NodeInfo> m_NodeInfos;   // T400: NodeInfos, for the list of m_NodeInfosWorld at m_NodeInfosRevision
+		mutable const GameplayWorld* m_NodeInfosWorld = nullptr;
+		mutable uint64_t m_NodeInfosRevision = 0;
 	};
 }

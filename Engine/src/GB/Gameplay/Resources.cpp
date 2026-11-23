@@ -448,6 +448,7 @@ namespace GB
 		m_Defs = nodes;
 		m_Yield = std::move(onYield);
 		m_Bound.clear();
+		m_NodeInfosWorld = nullptr;   // T400: the definitions kept are of the old m_Defs
 		for (const std::string& name : gameplay.Names())
 		{
 			AbilitySystemComponent* node = gameplay.Find(name);
@@ -458,7 +459,7 @@ namespace GB
 
 	void ResourceSystem::Attach(AbilitySystemComponent* node) const
 	{
-		m_Bound[node] = node->Name();
+		m_Bound[node] = { node->Name(), DefOf(*node) };
 		node->AddListener("Event.Resource.Gather", [this, node](const GameplayEventData& e)
 		{
 			const ResourceNodeDef* def = nullptr;
@@ -483,31 +484,64 @@ namespace GB
 		if (m_BoundRevision == gameplay.Revision() || (m_Defs.empty() && !m_Yield)) return;   // (not bound yet: Bind does them all)
 		m_BoundRevision = gameplay.Revision();
 		for (const TaggedSystems::Entry& entry : m_Nodes.Of(gameplay))
-			if (const auto it = m_Bound.find(entry.System); it == m_Bound.end() || it->second != *entry.Name) Attach(entry.System);
+			if (const auto it = m_Bound.find(entry.System); it == m_Bound.end() || it->second.Name != *entry.Name) Attach(entry.System);
+	}
+
+	const ResourceNodeDef* ResourceSystem::DefOf(const AbilitySystemComponent& node) const
+	{
+		for (const auto& [id, d] : m_Defs)
+			if (node.HasTag("Resource.Node." + id)) return &d;
+		return nullptr;
+	}
+
+	std::vector<ResourceSystem::NodeInfo>& ResourceSystem::NodeInfos(const GameplayWorld& gameplay) const
+	{
+		const std::vector<TaggedSystems::Entry>& nodes = m_Nodes.Of(gameplay);
+		if (m_NodeInfosWorld != &gameplay || m_NodeInfosRevision != gameplay.Revision() || m_NodeInfos.size() != nodes.size())
+		{
+			m_NodeInfos.clear();
+			m_NodeInfos.reserve(nodes.size());
+			for (const TaggedSystems::Entry& entry : nodes)
+			{
+				// the definition Attach found for it (BindNew has just bound every node of the list), or the tags asked again for one not bound
+				const auto it = m_Bound.find(entry.System);
+				const ResourceNodeDef* def = it != m_Bound.end() && it->second.Name == *entry.Name ? it->second.Def : DefOf(*entry.System);
+				m_NodeInfos.push_back({ def, entry.System->HasTag("State.Depleted") });
+			}
+			m_NodeInfosWorld = &gameplay;
+			m_NodeInfosRevision = gameplay.Revision();
+		}
+		return m_NodeInfos;
 	}
 
 	void ResourceSystem::Update(GameplayWorld& gameplay, float dt, float rate) const
 	{
 		BindNew(gameplay);   // T343: a node made after Bind (a tree of the scenery a farm zone clears) gives its yield too
 		if (rate <= 0.0f) return;
-		std::vector<std::pair<std::string, const ResourceNodeDef*>> kinds;   // the kind tags, made once a tick instead of once a node
-		kinds.reserve(m_Defs.size());
-		for (const auto& [id, d] : m_Defs) kinds.push_back({ "Resource.Node." + id, &d });
-		for (const TaggedSystems::Entry& entry : m_Nodes.Of(gameplay))
+		static const std::string kRegrow = "Regrow", kAmount = "Amount";
+		const std::vector<TaggedSystems::Entry>& nodes = m_Nodes.Of(gameplay);
+		const std::vector<NodeInfo>& infos = NodeInfos(gameplay);   // T400: the definitions kept with the list, not asked of the tags every tick
+		for (size_t i = 0; i < nodes.size(); ++i)
 		{
-			AbilitySystemComponent* node = entry.System;
-			if (!node->Attributes().Has("Regrow")) continue;
-			const ResourceNodeDef* def = nullptr;
-			for (const auto& [tag, d] : kinds)
-				if (node->HasTag(tag)) { def = d; break; }
+			// (the definition first: a node that never regrows is passed by without reading it)
+			const ResourceNodeDef* def = infos[i].Def;
 			if (!def || def->RegenSeconds <= 0.0f) continue;
-			AttributeSet& at = node->Attributes();
-			const int amount = Amount(*node);
-			if (amount >= def->Capacity) { if (at.Current("Regrow") != 0.0f) at.SetBase("Regrow", 0.0f); continue; }
-			at.AddBase("Regrow", dt * rate);
-			if (at.Current("Regrow") >= def->RegenSeconds)
+			AttributeSet& at = nodes[i].System->Attributes();
+			// its timer and amount in one look over its few attributes (the first of each name, as AttributeSet finds them)
+			const AttributeSet::Attribute* regrow = nullptr;
+			const AttributeSet::Attribute* held = nullptr;
+			for (const AttributeSet::Attribute& a : at.All())
 			{
-				at.AddBase("Regrow", -def->RegenSeconds);
+				if (!regrow && a.Name == kRegrow) regrow = &a;
+				if (!held && a.Name == kAmount) held = &a;
+			}
+			if (!regrow) continue;
+			const int amount = static_cast<int>(std::lround(held ? held->Current : 0.0f));   // (Amount)
+			if (amount >= def->Capacity) { if (regrow->Current != 0.0f) at.SetBase(kRegrow, 0.0f); continue; }
+			at.AddBase(kRegrow, dt * rate);
+			if (at.Current(kRegrow) >= def->RegenSeconds)
+			{
+				at.AddBase(kRegrow, -def->RegenSeconds);
 				at.SetBase("Amount", static_cast<float>(std::min(def->Capacity, amount + std::max(1, def->Regen))));
 			}
 		}
@@ -515,19 +549,22 @@ namespace GB
 
 	int ResourceSystem::Amount(const AbilitySystemComponent& node)
 	{
-		return static_cast<int>(std::lround(node.Attributes().Current("Amount")));
+		static const std::string kAmount = "Amount";   // (asked of every node every tick: no string made for it)
+		return static_cast<int>(std::lround(node.Attributes().Current(kAmount)));
 	}
 
 	void ResourceSystem::SyncVisuals(GameplayWorld& gameplay, EntityWorld& entities) const
 	{
-		for (const TaggedSystems::Entry& entry : m_Nodes.Of(gameplay))
+		const std::vector<TaggedSystems::Entry>& nodes = m_Nodes.Of(gameplay);
+		std::vector<NodeInfo>& infos = NodeInfos(gameplay);
+		for (size_t i = 0; i < nodes.size(); ++i)
 		{
-			const std::string& name = *entry.Name;
-			AbilitySystemComponent* node = entry.System;
+			const std::string& name = *nodes[i].Name;
+			AbilitySystemComponent* node = nodes[i].System;
 			const bool empty = Amount(*node) <= 0;
-			const bool flipped = empty != node->HasTag("State.Depleted");
-			if (empty && flipped) node->Tags().Add("State.Depleted");
-			if (!empty && flipped) node->Tags().RemoveAll("State.Depleted");
+			const bool flipped = empty != infos[i].Depleted;   // T400: whether it holds State.Depleted, kept (not looked up in its tags every tick)
+			if (empty && flipped) { node->Tags().Add("State.Depleted"); infos[i].Depleted = true; }
+			if (!empty && flipped) { node->Tags().RemoveAll("State.Depleted"); infos[i].Depleted = false; }
 			if (!empty && !flipped) continue;   // a full node that was full: its parts are all shown already (only a change or an empty node needs them)
 			const EntityId id = entities.FindByName(name);
 			if (id == NullEntity) continue;
