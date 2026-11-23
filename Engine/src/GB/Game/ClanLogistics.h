@@ -5,12 +5,14 @@
 // T10 K12a (documentation/02_tecnico/arquitectura/TRIBE_REFACTOR.md): out of Tribe (TribeEconomy.cpp, and InFlight of Settlement.cpp), a
 // component on the TribeContext (TribeContext.h). It owns the economy's state (fields, stockpiles, pantries and counters, saved by the tribe
 // under "economy" as before; the tribe reads and writes it through Tribe::m_Econ, a reference to it). It keeps no reference to the tribe.
-// What stays in the tribe for now: the production plan (it comes in as `plan`), the demands, who last brought food (it comes in as `foodBy`),
-// and the economy's job pipeline (PostEconomyJobs, EconomyJobScore, EconomyOptions, ExecuteEconomy, FinishEconomy), which moves here once
-// Workshops and FarmZones are on the context too (K12b-2). K12b: ClanStores and HomeMeals are, and it calls them straight (ctx.Colony.Stores, HomeMeals).
+// What stays in the tribe for now: the production plan (it comes in as `plan`), the demands and who last brought food (it comes in as `foodBy`).
+// K12b: ClanStores and HomeMeals are on the context, and it calls them straight (ctx.Colony.Stores, HomeMeals). K12a-2: the economy's job
+// pipeline (PostEconomyJobs, EconomyJobScore, EconomyOptions, ExecuteEconomy, FinishEconomy) is here too, with Workshops and FarmZones on the
+// context since K12b-2; the tribe keeps a one-line hook for each (TribeEconomy.cpp).
 #include "GB/Game/Economy.h"
 #include "GB/Game/TribeContext.h"
 #include <string>
+#include <vector>
 
 namespace GB
 {
@@ -35,6 +37,14 @@ namespace GB
 		// For people: what is made, spoilt, stored and grown (`plan`: the tribe's production plan), and the fields one by one
 		std::string EconomyReport(const TribeContext& ctx, const ProductionPlan& plan) const;
 		std::string FieldReport(const TribeContext& ctx) const;
+
+		// H18, the jobs: "make" for each step of `plan` that can start now, "farm" (the fields and zones) and "haul" (stockpiles, the camp's pile),
+		// the workshops' own; a member's score for one of them; the option of the one it holds; starting it; and its end (its accounting)
+		void PostEconomyJobs(TribeContext& ctx, const ProductionPlan& plan);
+		float EconomyJobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const;
+		void EconomyOptions(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options);
+		bool ExecuteEconomy(TribeContext& ctx, TribeMember& m, const UtilityOption& option);
+		bool FinishEconomy(TribeContext& ctx, TribeMember& m, const std::string& job);   // false: not one of its jobs
 
 	private:
 		int ToPantry(TribeContext& ctx, TribeMember& m, const std::string& item, int count);   // N1b: what of `count` goes to its household's pantry (and is moved there)

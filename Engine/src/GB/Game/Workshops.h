@@ -118,7 +118,6 @@ namespace GB
 		static float BatchSeconds(const Tribe& tribe, const TribeMember& m, const Recipe& r, const BuildingDef* shop = nullptr);
 		// the wait of a member's own tool ("craft"): "wait 1" as always when the recipe has no seconds
 		static std::string CraftWait(const TribeContext& ctx, const TribeMember& m, const std::string& recipe);
-		static std::string CraftWait(const Tribe& tribe, const TribeMember& m, const std::string& recipe);
 
 		// ---- identity
 		static std::string In(const std::string& building) { return building + "#in"; }
@@ -147,7 +146,6 @@ namespace GB
 		std::string WorkplaceOf(const Tribe& tribe, const std::string& member) const;
 		// a job or an option that is the make of a member's own workshop: first, ahead of its table (WorkPriorities)
 		bool Mine(const TribeContext& ctx, const TribeMember& m, const std::string& kind, const std::string& target) const;
-		bool Mine(const Tribe& tribe, const TribeMember& m, const std::string& kind, const std::string& target) const;
 		// "workshops N/M staffed" (with a worker / finished workshops of the clan); "" with no workshop state (`game status`)
 		std::string Line(const TribeContext& ctx) const;
 		std::string Line(const Tribe& tribe) const;
@@ -185,19 +183,12 @@ namespace GB
 
 		// ---- the tribe's hooks (TribeEconomy.cpp)
 		bool Owns(const TribeContext& ctx, const std::string& recipe) const;   // an active workshop makes it: no loose "make" of it
-		bool Owns(const Tribe& tribe, const std::string& recipe) const;
 		void Post(TribeContext& ctx);                                    // its make, supply and haul jobs (and lets go of the inactive)
-		void Post(Tribe& tribe);
 		float JobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const;   // < 0: not a workshop's job
-		float JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const;
 		void Where(const TribeContext& ctx, const std::string& target, glm::vec2& where) const;
-		void Where(const Tribe& tribe, const std::string& target, glm::vec2& where) const;
 		int Execute(TribeContext& ctx, TribeMember& m, const UtilityOption& o);   // -1 not a workshop's, 0 could not start, 1 started
-		int Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o);
 		bool Finish(TribeContext& ctx, TribeMember& m, const std::string& job);   // true: it was a workshop's job
-		bool Finish(Tribe& tribe, TribeMember& m, const std::string& job);
 		void Wants(const TribeContext& ctx, std::vector<ProductionWant>& out) const;   // TL4: count and forever ask the plan for their product
-		void Wants(const Tribe& tribe, std::vector<ProductionWant>& out) const;
 
 		// ---- for people and checks
 		// "Quern 1: active; workers Ana; in grain 12/18; out flour 4/12; batch flour 25% (15/60 s)" (English; `game workshop`)

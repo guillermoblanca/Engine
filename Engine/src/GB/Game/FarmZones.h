@@ -136,7 +136,6 @@ namespace GB
 		// ---- the tribe's hooks
 		// PostEconomyJobs: marks out a new field of the clan's own (not for the player's clan in the colony) and posts the farm jobs.
 		void Post(TribeContext& ctx) const;
-		void Post(Tribe& tribe) const;
 		// The crop sown in a field now ("" = none can be: no seed, not its season, its plan sows nothing).
 		std::string CropFor(const TribeContext& ctx, const Field& field) const;
 		std::string CropFor(const Tribe& tribe, const Field& field) const;
@@ -144,10 +143,8 @@ namespace GB
 		bool Works(const Field& field, const std::string& action) const;
 		// ExecuteEconomy: up to `most` plots of the first field with work of `action`, and the crop to sow. False: none.
 		bool Pick(const TribeContext& ctx, const std::string& action, size_t most, size_t& fieldIndex, std::vector<size_t>& plots, std::string& crop) const;
-		bool Pick(const Tribe& tribe, const std::string& action, size_t most, size_t& fieldIndex, std::vector<size_t>& plots, std::string& crop) const;
 		// Where a farm job is done, for the score and the option: the field Pick would choose (the first field while there is no zone, as before).
 		glm::vec2 WorkPlace(const TribeContext& ctx, const std::string& action) const;
-		glm::vec2 WorkPlace(const Tribe& tribe, const std::string& action) const;
 
 		// ---- T337: clearing a zone
 		// The plots of a zone that wait for what stands in them to be cleared (nullptr: none), and what is left to clear for people ("to clear

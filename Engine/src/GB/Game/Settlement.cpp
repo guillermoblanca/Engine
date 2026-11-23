@@ -999,7 +999,7 @@ namespace GB
 	// SettlementRadius, past which a building is not the clan's any more).
 	int Tribe::FieldsWanted() const
 	{
-		return m_Colony->Zones.FieldsWanted(*this);   // T280: FarmRules::FieldsFor, or the plots per member of the zones (FarmZones.h)
+		return m_Colony->Zones.FieldsWanted(Context());   // T280: FarmRules::FieldsFor, or the plots per member of the zones (FarmZones.h)
 	}
 
 	float Tribe::VillageReach() const

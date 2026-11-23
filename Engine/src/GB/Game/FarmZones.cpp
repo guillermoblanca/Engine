@@ -860,13 +860,7 @@ namespace GB
 	bool FarmZones::Knows(const Tribe& tribe, const std::string& crop) { return Knows(tribe.Context(), crop); }
 	bool FarmZones::RipensInTime(const Tribe& tribe, const CropDef& crop) { return RipensInTime(tribe.Context(), crop); }
 	bool FarmZones::SowsNow(const Tribe& tribe, const CropDef& crop) { return SowsNow(tribe.Context(), crop); }
-	void FarmZones::Post(Tribe& tribe) const { TribeContext ctx = tribe.Context(); Post(ctx); }
 	std::string FarmZones::CropFor(const Tribe& tribe, const Field& field) const { return CropFor(tribe.Context(), field); }
-	bool FarmZones::Pick(const Tribe& tribe, const std::string& action, size_t most, size_t& fieldIndex, std::vector<size_t>& plots, std::string& crop) const
-	{
-		return Pick(tribe.Context(), action, most, fieldIndex, plots, crop);
-	}
-	glm::vec2 FarmZones::WorkPlace(const Tribe& tribe, const std::string& action) const { return WorkPlace(tribe.Context(), action); }
 	std::optional<FieldStall> FarmZones::StallOf(const Tribe& tribe, const Field& field) const { return StallOf(tribe.Context(), field); }   // (FieldStall.cpp)
 	std::vector<FieldStall> FarmZones::Stalls(const Tribe& tribe) const { return Stalls(tribe.Context()); }
 }

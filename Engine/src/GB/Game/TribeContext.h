@@ -98,8 +98,8 @@ namespace GB
 	// K4b-1 and K5b: what the colony asks (ColonyOrders and WorkPriorities, RecipeChoices, StoreLayout, BushKeeper, ColonyDesignations,
 	// ResearchQueue, TechTiers, Routes, ResearchSeats; K12b: ClanStores and HomeMeals, slots of the colony too). It holds the calls on a component
 	// of the tribe not on the context yet, which still asks for the tribe (each retargets when its component comes onto the context: HouseModules
-	// in K13; Transplant in K14 or K20; TechVerbs; Workshops is on the context since K12b-2, but ShopMine and ShopWorkplaceOf stay until their
-	// callers in WorkPriorities call it straight). UseLearning and WildSeeds, with interfaces of their own, ask some of
+	// in K13; Transplant in K14 or K20; TechVerbs; K12a-2: ShopMine and ShopWorkplaceOf went, WorkPriorities calls Workshops on the context).
+	// UseLearning and WildSeeds, with interfaces of their own, ask some of
 	// these too (EmitEvent; DepositPlace, TechKnows, TransplantHeld): shared, they go up to ITribeBase when their other callers' cut comes.
 	// HomeDines stays while Routes asks it (it is HomeMeals::Dines on the context). Ctx.ColonyDo.
 	class IColonyServices
@@ -114,8 +114,6 @@ namespace GB
 		virtual std::vector<TribeSettlementSite> SettlementSites() const = 0;
 		virtual void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) = 0;
 		virtual const Inventory* Pantry(const std::string& household) const = 0;
-		virtual bool ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const = 0;   // Workshops::Mine
-		virtual std::string ShopWorkplaceOf(const std::string& member) const = 0;                                     // Workshops::WorkplaceOf
 		virtual bool ModuleUseSpot(const std::string& site, glm::vec2& at) const = 0;                                 // HouseModules::UseSpot
 		virtual bool ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const = 0;   // HouseModules::WorkOpenFor
 		virtual bool HomeDines(const std::string& home) const = 0;                                                    // HomeMeals::Dines
@@ -245,11 +243,14 @@ namespace GB
 	};
 
 	// K12a: what ClanLogistics asks. K12b: its calls on ClanStores and HomeMeals go straight to them on the context (ctx.Colony.Stores, HomeMeals),
-	// and CarryLimit went up to ITribeBase. Ctx.LogisticsDo.
+	// and CarryLimit went up to ITribeBase. K12a-2: its job pipeline asks StationAt with the place (ILearningServices::StationAt is the same
+	// without it: one shared service in ITribeBase when UseLearning's call moves), and calls Share (ExploreDo) and Witnessed (ColonyDo) on their
+	// components' interfaces (shared, they go up to ITribeBase with their other callers' cut). Ctx.LogisticsDo.
 	class ILogisticsServices
 	{
 	public:
 		virtual float TechModifier(const std::string& key) const = 0;       // TechModifiers::Of
+		virtual bool StationAt(const std::string& station, glm::vec2* where = nullptr) const = 0;   // a station of that kind is there, and where (Tribe::StationAt)
 
 	protected:
 		~ILogisticsServices() = default;   // never deleted through the interface: the tribe owns what implements it
