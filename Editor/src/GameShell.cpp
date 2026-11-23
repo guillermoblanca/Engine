@@ -133,13 +133,12 @@ namespace GB::Editor
 			const float left = ImGui::GetCursorPosX(), full = ImGui::GetContentRegionAvail().x;
 			auto rightAligned = [&](float width) { ImGui::SameLine(std::max(ImGui::GetCursorPosX(), left + full - width)); };
 
-			// the title and the seed the pool is drawn from
+			// the title and the seed the pool is drawn from (the page is kept short: it has to fit a screen 720 high with its Start)
 			ImGui::TextUnformatted(L.Text("Your people").c_str());
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Choose who founds your clan: from {0} to {1} people", rules.PartyMin, rules.PartyMax).c_str());
 			const std::string seed = L.Text("Seed {0}", shell.Seed);
 			rightAligned(ImGui::CalcTextSize(seed.c_str()).x);
 			ImGui::TextDisabled("%s", seed.c_str());
-			ImGui::TextDisabled("%s", L.Text("Choose who founds your clan: from {0} to {1} people", rules.PartyMin, rules.PartyMax).c_str());
-			ImGui::Spacing();
 			// the group (the founding's default choice), how many are picked, and a new roll of everyone not locked
 			if (ImGui::Button((L.Text("Group of {0}", rules.Group) + "###group").c_str())) run("game founding pick " + slots(founding.DefaultPick(rules.Group)));
 			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Picks {0}: as many women as men, the best of each", rules.Group).c_str());
@@ -157,7 +156,20 @@ namespace GB::Editor
 			const float each = (full - style.ItemSpacing.x * 3.0f) / 4.0f;
 			const float lineH = ImGui::GetTextLineHeightWithSpacing();
 			const float buttonH = 28.0f;
-			const float cardH = lineH * 10.0f + buttonH + style.WindowPadding.y * 2.0f;
+			// the character: at most the two traits furthest from the middle (0.7 or more, 0.3 or less); its line only when someone has one
+			auto character = [&L](const FoundingCandidate& c)
+			{
+				std::vector<std::pair<float, std::string>> marked;
+				for (const auto& [trait, v] : c.Who.Traits)
+					if (v >= 0.7f || v <= 0.3f) marked.push_back({ std::abs(v - 0.5f), L.Text(v >= 0.7f ? "{0} high" : "{0} low", L.Name("gene", trait)) });
+				std::sort(marked.begin(), marked.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+				std::string traits;
+				for (size_t i = 0; i < std::min<size_t>(2, marked.size()); ++i) traits += (traits.empty() ? "" : ", ") + marked[i].second;
+				return traits;
+			};
+			const bool anyCharacter = std::any_of(all.begin(), all.end(), [&](const FoundingCandidate& c) { return !character(c).empty(); });
+			// the box, the age, the trade, [the character], four aptitudes, what it knows, and the buttons
+			const float cardH = ImGui::GetFrameHeightWithSpacing() + lineH * (anyCharacter ? 8.0f : 7.0f) + buttonH + style.WindowPadding.y * 2.0f + 4.0f;
 			static constexpr const char* kGenes[] = { "strength", "perception", "dexterity", "endurance" };
 			float geneW = 0.0f;   // (the bars start after the longest name, in the player's language)
 			for (const char* gene : kGenes) geneW = std::max(geneW, ImGui::CalcTextSize(Lang::Cap(L.Name("gene", gene)).c_str()).x);
@@ -197,17 +209,15 @@ namespace GB::Editor
 					const std::string f = c.Who.Female ? L.Name("role_f", c.Trade, kNone) : kNone;
 					trade = f != kNone ? f : L.Name("role", c.Trade);
 				}
-				ImGui::TextWrapped("%s", L.Text("Suggested trade: {0}", trade).c_str());
-				// the character: at most the two traits furthest from the middle (0.7 or more, 0.3 or less)
-				std::vector<std::pair<float, std::string>> marked;
-				for (const auto& [trait, v] : c.Who.Traits)
-					if (v >= 0.7f || v <= 0.3f) marked.push_back({ std::abs(v - 0.5f), L.Text(v >= 0.7f ? "{0} high" : "{0} low", L.Name("gene", trait)) });
-				std::sort(marked.begin(), marked.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
-				std::string traits;
-				for (size_t i = 0; i < std::min<size_t>(2, marked.size()); ++i) traits += (traits.empty() ? "" : ", ") + marked[i].second;
-				ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
-				ImGui::TextWrapped("%s", L.Text("Character: {0}", traits.empty() ? L.Text("even") : traits).c_str());
-				ImGui::PopStyleColor();
+				ImGui::TextUnformatted(L.Text("Trade: {0}", trade).c_str());
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Suggested trade: {0}", trade).c_str());
+				if (anyCharacter)
+				{
+					const std::string traits = character(c);
+					ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
+					ImGui::TextUnformatted(L.Text("Character: {0}", traits.empty() ? L.Text("even") : traits).c_str());
+					ImGui::PopStyleColor();
+				}
 				// the aptitudes that choose a trade (founding.trades), a bar and a number out of 10
 				const float numW = ImGui::CalcTextSize("10").x + style.ItemSpacing.x;
 				for (const char* gene : kGenes)
@@ -252,14 +262,16 @@ namespace GB::Editor
 			ImGui::TextUnformatted(L.Text("Neighbours: {0} clans of {1} people", std::max(0, shell.Clans - 1), shell.Members).c_str());
 			ImGui::PopStyleColor();
 			ImGui::PopTextWrapPos();
-			ImGui::Spacing();
 			ImGui::Separator();
 			ImGui::Spacing();
+			// Back and Start in one row (Start the wider), so the page fits a short screen
+			const float backW = (full - style.ItemSpacing.x) / 3.0f;
+			if (ImGui::Button((L.Text("Back") + "###back").c_str(), ImVec2(backW, 34.0f))) run("shell page new");
+			ImGui::SameLine();
 			ImGui::BeginDisabled(!ok);
 			if (MenuButton(L.Text("Start") + "###start", true)) { shell.Pending = NewGameCommand(shell) + " party " + std::to_string(n); shell.PendingFrames = 2; }
 			ImGui::EndDisabled();
 			if (!ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", L.Text("Pick from {0} to {1} people first", rules.PartyMin, rules.PartyMax).c_str());
-			if (MenuButton(L.Text("Back") + "###back")) run("shell page new");
 		}
 	}
 
@@ -1196,7 +1208,8 @@ namespace GB::Editor
 		const std::string keys = L.Text("In a game: [Esc] menu  [{0}] save  [{1}] load  [{2}] director's note  [{3}] capture", L.Key(m_Shell.Rules.Keys["quicksave"]),
 			L.Key(m_Shell.Rules.Keys["quickload"]), L.Key(m_Shell.Rules.Keys["note"]), L.Key(m_Shell.Rules.Keys["shot"]));
 		const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
-		ImGui::GetForegroundDrawList()->AddText(ImVec2(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y - size.y - 14.0f), GameTheme::BoneDim, keys.c_str());
+		if (m_Shell.Page != "people")   // (T402: "Your people" takes the whole height of a short screen; the line would cross its Start)
+			ImGui::GetForegroundDrawList()->AddText(ImVec2(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y - size.y - 14.0f), GameTheme::BoneDim, keys.c_str());
 	}
 
 	void EditorApp::DrawShellNewPage()

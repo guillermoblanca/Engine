@@ -4420,6 +4420,7 @@
   "A locked person stays when you roll all again": "Una persona fijada se queda al volver a tirar todo",
   "They carry ({0} people): {1}": "Llevan ({0} personas): {1}",
   "Neighbours: {0} clans of {1} people": "Vecinos: {0} clanes de {1} personas",
-  "Pick from {0} to {1} people first": "Elige antes de {0} a {1} personas"
+  "Pick from {0} to {1} people first": "Elige antes de {0} a {1} personas",
+  "Trade: {0}": "Oficio: {0}"
  }
 }
