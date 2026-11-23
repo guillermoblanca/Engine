@@ -38,15 +38,19 @@ namespace GB
 		// No node, store or bag holds a negative or empty count, and no node more than its capacity.
 		void CheckCounts(const SimView& v, SimTrack&, SimReport& r)
 		{
+			static const std::string kAmount = "Amount";
 			if (v.Gameplay)
-				for (const std::string& n : v.Gameplay->Names())
+				for (const GameplayWorld::Tagged& node : v.Gameplay->WithTag("Resource.Node"))   // T400: the nodes' index, in name order (not a copy of every name)
 				{
-					const AbilitySystemComponent* a = v.Gameplay->Find(n);
-					if (!a || !a->HasTag("Resource.Node")) continue;
-					const int amount = ResourceSystem::Amount(*a);
+					const std::string& n = *node.Name;
+					const AbilitySystemComponent* a = node.System;
+					if (!a) continue;   // (the index holds the systems with the tag; nothing takes "Resource.Node" away from a node)
+					const AttributeSet::Attribute* held = nullptr;   // (its Amount found once, not three times: ~27 000 nodes every step)
+					for (const AttributeSet::Attribute& at : a->Attributes().All()) if (at.Name == kAmount) { held = &at; break; }
+					const float current = held ? held->Current : 0.0f, max = held ? held->Max : 0.0f;
+					const int amount = static_cast<int>(std::lround(current));   // (ResourceSystem::Amount)
 					if (amount < 0) r.Add(n, "holds " + std::to_string(amount));
-					const float max = a->Attributes().Max("Amount");
-					if (max > 0.0f && a->Attributes().Current("Amount") > max + 0.5f) r.Add(n, "holds " + std::to_string(amount) + ", over its capacity " + Fixed(max, 0));
+					if (max > 0.0f && current > max + 0.5f) r.Add(n, "holds " + std::to_string(amount) + ", over its capacity " + Fixed(max, 0));
 				}
 			if (!v.Clan) return;
 			for (const ItemSlot& s : v.Clan->Store().Stacks()) if (s.Count <= 0) r.Add("store", s.Id + " x" + std::to_string(s.Count));
@@ -413,9 +417,10 @@ namespace GB
 		void CheckBuildings(const SimView& v, SimTrack& t, SimReport& r)
 		{
 			if (!v.Clan || !v.Gameplay || !v.Clan->Buildings()) return;
-			for (const std::string& name : v.Gameplay->Names())
+			for (const GameplayWorld::Tagged& building : v.Gameplay->WithTag("Building"))   // T400: the buildings' index, in name order (not every node's name)
 			{
-				const AbilitySystemComponent* a = v.Gameplay->Find(name);
+				const std::string& name = *building.Name;
+				const AbilitySystemComponent* a = building.System;
 				if (!a || !a->HasTag("Building")) continue;
 				const BuildingDef* def = BuildingOf(*a, *v.Clan->Buildings());
 				if (!def) { r.Add(name, "a building of a kind the data does not have"); continue; }
