@@ -738,8 +738,6 @@ namespace GB
 	int Tribe::Services::FoodIn(const Inventory& inv) const { return m_Tribe.FoodIn(inv); }
 	const TribeHousehold* Tribe::Services::HouseholdOf(const std::string& member) const { return m_Tribe.HouseholdOf(member); }
 	const Inventory* Tribe::Services::Pantry(const std::string& household) const { return m_Tribe.Pantry(household); }
-	bool Tribe::Services::ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const { return m_Tribe.Shops().Mine(m_Tribe, m, kind, target); }
-	std::string Tribe::Services::ShopWorkplaceOf(const std::string& member) const { return m_Tribe.Shops().WorkplaceOf(m_Tribe, member); }
 	bool Tribe::Services::ModuleUseSpot(const std::string& site, glm::vec2& at) const { return m_Tribe.m_Colony->Modules.UseSpot(m_Tribe, site, at); }
 	bool Tribe::Services::ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const { return m_Tribe.Modules().WorkOpenFor(m_Tribe, house, kind, asking); }
 	bool Tribe::Services::HomeDines(const std::string& home) const { return HomeMeals::Dines(m_Tribe.Context(), home); }
@@ -803,6 +801,7 @@ namespace GB
 	// K12a (ClanLogistics)
 	int Tribe::Services::CarryLimit(const TribeMember& m) const { return m_Tribe.CarryLimit(m); }
 	float Tribe::Services::TechModifier(const std::string& key) const { return TechModifiers::Of(m_Tribe, key); }
+	bool Tribe::Services::StationAt(const std::string& station, glm::vec2* where) const { return m_Tribe.StationAt(station, where); }   // K12a-2 (the job pipeline)
 	// K12b (ClanStores, HomeMeals, UseLearning, WildSeeds)
 	bool Tribe::Services::StationAvailable(const std::string& station) const { return m_Tribe.StationAvailable(station); }
 	bool Tribe::Services::ClanKnowsBuilding(const BuildingDef& def) const { return m_Tribe.ClanKnowsBuilding(def); }
@@ -1888,7 +1887,7 @@ namespace GB
 		}
 		if (o.Kind == "tool")
 		{
-			Wait(go, sizeof go, o.Where, Workshops::CraftWait(*this, m, o.Target).c_str());   // TL1: the recipe's seconds at its pace ("wait 1" without them)
+			Wait(go, sizeof go, o.Where, Workshops::CraftWait(Context(), m, o.Target).c_str());   // TL1: the recipe's seconds at its pace ("wait 1" without them)
 			if (!Order(m, go)) return false;
 			m.Job = "craft";
 			m.Detail = o.Target;

@@ -3,11 +3,16 @@
 // T10 K12a: the bodies are the tribe's of before (TribeEconomy.cpp, and InFlight of Settlement.cpp), moved as they were; only the reads of the
 // tribe go through the context (ctx.X for its core, ctx.Do.X and ctx.LogisticsDo->X for its methods; K12b: the store buildings' ledger and the
 // households' pantries straight, ctx.Colony.Stores and HomeMeals). Who last brought food (`foodBy`) and the production plan (`plan`) stay in the tribe and come in as parameters.
+// T10 K12a-2: the job pipeline (make, farm, haul; from TribeEconomy.cpp) too, moved as it was: the workshops, the farm zones, the store buildings
+// and the recipe choices on the context (ctx.Colony.Shops, Zones, Stores, Choices); a station's place through ctx.LogisticsDo->StationAt.
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/FarmZones.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Production.h"
+#include "GB/Game/RecipeChoices.h"
 #include "GB/Game/StoreLayout.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Gameplay/GameplayTag.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/Gameplay/Items.h"
@@ -16,6 +21,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <set>
+#include <sstream>
 
 namespace GB
 {
@@ -49,6 +56,31 @@ namespace GB
 			const ItemDef* d = items.Find(id);
 			return d && (d->Category == "tool" || Tagged(*d, "Item.Container"));
 		}
+
+		// T10 K12a-2: from TribeEconomy.cpp with the job pipeline (what it carries besides what it keeps; its orders; a stockpile's reach; the camp's pile)
+		int Carried(const ItemLibrary& items, const Inventory& bag)
+		{
+			int n = 0;
+			for (const ItemSlot& s : bag.Stacks()) if (!Kept(items, s.Id)) n += s.Count;
+			return n;
+		}
+
+		std::string Go(const glm::vec2& at, const std::string& tail)
+		{
+			char b[64];
+			std::snprintf(b, sizeof b, "goto %.2f %.2f | ", static_cast<double>(at.x), static_cast<double>(at.y));
+			return b + tail;
+		}
+
+		std::string Seconds(float s)
+		{
+			char b[32];
+			std::snprintf(b, sizeof b, "wait %.2f", static_cast<double>(std::max(0.1f, s)));
+			return b;
+		}
+
+		constexpr float kReachStore = 4.0f;   // what a stockpile holds is picked up within this of it
+		const std::string kCampPile = "the pile by the fire";   // T255: the target of a haul from the camp to the store buildings
 
 		bool Takes(const StoreKind& kind, const ItemDef* d)
 		{
@@ -381,5 +413,361 @@ namespace GB
 		for (const TribeMember& o : ctx.Members)
 			if (o.Job == "deliver" && o.Detail == site && o.Body) n += state ? WithSubstitutes(o.Body->Bag(), *state, item) : o.Body->Bag().Count(item);
 		return n;
+	}
+
+	// ------------------------------------------------------------------ the jobs
+	void ClanLogistics::PostEconomyJobs(TribeContext& ctx, const ProductionPlan& plan)
+	{
+		const JobRules& rules = ctx.Config.Work.Jobs;
+		const EconomyRules& econ = ctx.Config.Econ;
+		// make: every step of the plan that can start now (its inputs are in the store); a deeper step (an intermediate) is a little more pressing
+		for (const ProductionStep& st : plan.Steps)
+		{
+			if (!st.Ready || ctx.Colony.Shops.Owns(ctx, st.Recipe)) continue;   // TL2: an active workshop's recipe is posted tied to it (Workshops::Post)
+			ctx.Board.Post("make", st.Recipe, ctx.Do.SkillFamilyOf("craft"), static_cast<float>(st.Batches), econ.Production.Priority * (st.Depth > 0 ? 1.1f : 1.0f), 1,
+				"make " + st.Output + ": " + st.Why, ctx.Time, rules);
+		}
+
+		ctx.Colony.Zones.Post(ctx);   // farm: the clan's fields and the player's zones (T280: FarmZones.h)
+		ctx.Colony.Shops.Post(ctx);   // TL2: make at a workshop, supply its input, haul from its output (Workshops.h)
+
+		// haul: a stockpile whose kind is hauled holds things: someone carries them to the main store
+		for (const Stockpile& p : m_Econ.Stockpiles)
+		{
+			const auto kind = econ.Logistics.Stores.find(p.Kind);
+			if (kind == econ.Logistics.Stores.end() || !kind->second.Haul) continue;
+			int units = 0;
+			bool fits = false;   // L2: no haul while the main store has no room for any of it (the hauler would carry it back and forth)
+			for (const ItemSlot& s : p.Store.Stacks())
+			{
+				if (ctx.Store.Count(s.Id) >= ctx.Do.StoreCap(s.Id)) continue;   // T248: past the main store's cap it stays where it is (it would be thrown away there)
+				units += s.Count;
+				if (!fits) { Inventory probe = ctx.Store; fits = probe.Add(*ctx.World.Items, s.Id, 1) > 0; }
+			}
+			if (fits && units >= econ.Logistics.HaulAt)
+				ctx.Board.Post("haul", p.Name, "", static_cast<float>(units), econ.Logistics.Priority, 1, p.Name + " holds " + std::to_string(units) + " things for the store", ctx.Time, rules);
+		}
+		// T255: the pile by the fire past its reserve is carried to the store buildings with room for it (the first one built empties the old pile)
+		if (ClanStores::Active(ctx))
+		{
+			int units = 0;
+			std::set<std::string> seen;
+			for (const ItemSlot& s : ctx.Store.Stacks())
+				if (seen.insert(s.Id).second)
+					if (const int n = ctx.Colony.Stores.Surplus(ctx, s.Id); n > 0 && !ctx.Colony.Stores.Destination(ctx, s.Id, ctx.Config.Economy.Camp).empty()) units += n;
+			if (units >= econ.Logistics.HaulAt)
+				ctx.Board.Post("haul", kCampPile, "", static_cast<float>(units), econ.Logistics.Priority, units >= 4 * econ.Logistics.HaulAt ? 2 : 1,
+					"the pile by the fire holds " + std::to_string(units) + " things for the store buildings", ctx.Time, rules);
+			ctx.Colony.Stores.PostRestock(ctx);   // T256: and the fire's reserve is filled again from the buildings
+		}
+	}
+
+	float ClanLogistics::EconomyJobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const
+	{
+		if (!m.Body || !ctx.World.Items || !ctx.World.Recipes) return 0.0f;
+		if (const float shop = ctx.Colony.Shops.JobScore(ctx, m, job); shop >= 0.0f) return shop;   // TL2: a workshop's job (Workshops.h)
+		const AbilitySystemComponent* asc = ctx.World.Gameplay ? ctx.World.Gameplay->Find(m.Name) : nullptr;
+		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;
+		const glm::vec2 pos = ctx.Do.Where(m);
+		Inventory& bag = m.Body->Bag();
+		auto liking = [&](const char* kind) { return 0.5f + 0.5f * std::clamp(ctx.Do.MemberWeight(m, kind), 0.0f, 1.5f); };
+		if (job.Kind == "make")
+		{
+			const Recipe* r = ctx.World.Recipes->Find(job.Target);
+			glm::vec2 at;
+			if (!r || !ctx.LogisticsDo->StationAt(r->Station, &at)) return 0.0f;
+			ctx.Colony.Choices.Spot(ctx, *r, pos, at);   // T367d: the nearest of its stations (a module's work point), as the make goes there
+			if (ctx.Knowledge.Gated() && !ctx.Knowledge.CanMake(m.Name, r->Id)) return 0.0f;   // only who knows how (H11)
+			Inventory scratch;
+			if (!ctx.World.Recipes->WhyNot(*ctx.World.Items, ctx.Colony.Shops.Free(ctx, scratch), r->Id, r->Station).empty()) return 0.0f;   // the inputs are not (or no longer) in the store (TL2: free of the workshops' inputs)
+			return job.Priority * liking("craft") * Falloff(glm::distance(pos, at), 100.0f) * vigor;
+		}
+		if (job.Kind == "farm")
+		{
+			if (m_Econ.Fields.empty() || !ctx.Do.CanFarm(m)) return 0.0f;
+			const std::string& tag = ctx.Config.Econ.Farming.ToolTag;
+			if (job.Target == "till" && !tag.empty() && bag.CountTagged(*ctx.World.Items, tag) == 0 && ctx.Store.CountTagged(*ctx.World.Items, tag) == 0) return 0.0f;
+			if (job.Target == "harvest" && Carried(*ctx.World.Items, bag) >= ctx.Do.CarryLimit(m)) return 0.0f;   // no room for the harvest
+			return job.Priority * liking("farm") * Falloff(glm::distance(pos, ctx.Colony.Zones.WorkPlace(ctx, job.Target)), 60.0f) * vigor;   // T280
+		}
+		if (job.Kind == "haul")
+		{
+			const Stockpile* pile = nullptr;
+			for (const Stockpile& p : m_Econ.Stockpiles) if (p.Name == job.Target) pile = &p;
+			const bool camp = job.Target == kCampPile || job.Target == ClanStores::kRestock;   // T255, T256
+			if ((!pile && !camp) || Carried(*ctx.World.Items, bag) > 0) return 0.0f;   // it goes with an empty bag
+			const float load = std::clamp(static_cast<float>(ctx.Do.CarryLimit(m)) / static_cast<float>(std::max(1, ctx.Config.Economy.DepositAt)), 1.0f, 3.0f) / 3.0f;   // L3: who carries more (a basket) hauls
+			return job.Priority * liking("haul") * Falloff(glm::distance(pos, camp ? ctx.Config.Economy.Camp : pile->Pos), 60.0f) * vigor * (0.5f + 0.5f * load);
+		}
+		return 0.0f;
+	}
+
+	// The option that does the economy job a member holds: one, where the work is (JobBonus then adds the "job" factor).
+	void ClanLogistics::EconomyOptions(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options)
+	{
+		const Job* held = ctx.Board.ClaimOf(m.Name);
+		if (!held || (held->Kind != "make" && held->Kind != "farm" && held->Kind != "haul")) return;
+		if (EconomyJobScore(ctx, m, *held) <= 0.0f) return;
+		UtilityOption o;
+		o.Kind = held->Kind;
+		o.Target = held->Target;
+		o.Where = ctx.Config.Economy.Camp;
+		if (held->Kind == "make") { if (const Recipe* r = ctx.World.Recipes->Find(held->Target)) { ctx.LogisticsDo->StationAt(r->Station, &o.Where); ctx.Colony.Choices.Spot(ctx, *r, ctx.Do.Where(m), o.Where); } }   // (T367d: the nearest)
+		else if (held->Kind == "farm") o.Where = ctx.Colony.Zones.WorkPlace(ctx, held->Target);   // T280
+		else for (const Stockpile& p : m_Econ.Stockpiles) if (p.Name == held->Target) o.Where = p.Pos;
+		ctx.Colony.Shops.Where(ctx, held->Target, o.Where);   // TL2: a workshop's job is at the workshop
+		const float reach = Falloff(glm::distance(ctx.Do.Where(m), o.Where), 100.0f);
+		o.Score = 0.9f * reach;
+		o.Commit = 5.0f;
+		o.Factors.push_back({ "work", 0.9f });
+		o.Factors.push_back({ "distance", reach });
+		o.Note = held->Why;
+		options.push_back(o);
+	}
+
+	bool ClanLogistics::ExecuteEconomy(TribeContext& ctx, TribeMember& m, const UtilityOption& o)
+	{
+		if (const int shop = ctx.Colony.Shops.Execute(ctx, m, o); shop >= 0) return shop > 0;   // TL2: a workshop's job (Workshops.h)
+		Inventory& bag = m.Body->Bag();
+		const EconomyRules& econ = ctx.Config.Econ;
+		if (o.Kind == "make")
+		{
+			const Recipe* r = ctx.World.Recipes->Find(o.Target);
+			glm::vec2 at;
+			if (!r || !ctx.LogisticsDo->StationAt(r->Station, &at)) return false;
+			glm::vec2 spot = at == ctx.Config.Economy.Camp ? ctx.Do.CampSpot(m) : Around(at, ctx.Do.IndexOf(m), 1.2f, m.Body);
+			ctx.Colony.Choices.Spot(ctx, *r, ctx.Do.Where(m), spot);   // TL4 / TALLERES 10 (prototype): a building that allows it, at its module's work point (RecipeChoices.h)
+			// T255: what the fire lacks of the inputs it fetches on the way from the store building that holds them (they are made with by the fire's share)
+			std::string fetch;
+			if (ClanStores::Active(ctx))
+				for (const auto& [id, n] : r->Inputs)
+				{
+					const int lack = n - ctx.Colony.Stores.AtCamp(ctx, id);
+					StoreLayout::Place from;
+					if (lack <= 0) continue;
+					if (const std::string source = ctx.Colony.Stores.Source(ctx, id, lack, ctx.Do.Where(m), &from); !source.empty() && source != "-" && ctx.Colony.Stores.Take(source, id, lack) > 0 && fetch.empty())
+						fetch = Go(Around(from.Door, ctx.Do.IndexOf(m), 0.9f, m.Body), "wait 1") + " | ";
+				}
+			if (!ctx.Do.Order(m, fetch + Go(spot, Seconds(Workshops::BatchSeconds(ctx, m, *r))))) return false;   // TL1: its seconds at its pace (production.seconds without them)
+			m.Job = "make";
+			m.Detail = r->Id;
+			ctx.Do.Say(m, "goes to make " + r->Output + (r->Station.empty() ? std::string() : " at the " + r->Station));
+			return true;
+		}
+		if (o.Kind == "haul")
+		{
+			if (o.Target == ClanStores::kRestock) return ctx.Colony.Stores.StartRestock(ctx, m);   // T256: to a store building for the fire's reserve
+			if (o.Target == kCampPile)   // T255: to the pile by the fire
+			{
+				if (!ctx.Do.Order(m, Go(ctx.Do.CampSpot(m), "wait 1"))) return false;
+				m.Job = "haul";
+				m.Detail = kCampPile;
+				ctx.Do.Say(m, "goes to carry the pile by the fire to the store");
+				return true;
+			}
+			const Stockpile* pile = FindStockpile(o.Target);
+			if (!pile) return false;
+			if (!ctx.Do.Order(m, Go(Around(pile->Pos, ctx.Do.IndexOf(m), 0.9f, m.Body), "wait 1"))) return false;
+			m.Job = "haul";
+			m.Detail = pile->Name;
+			ctx.Do.Say(m, "goes to fetch what " + pile->Name + " holds");
+			return true;
+		}
+		// farm: up to PlotsPerTrip plots of the first field with that work (T280: whose plan has it; to sow, the crop of the field: FarmZones.h)
+		const FarmRules& f = econ.Farming;
+		const std::string& action = o.Target;
+		const size_t most = static_cast<size_t>(std::max(1, f.PlotsPerTrip));
+		size_t fieldIndex = 0;
+		std::vector<size_t> plots;
+		std::string crop = "-";
+		if (!ctx.Colony.Zones.Pick(ctx, action, most, fieldIndex, plots, crop)) return false;
+		if (action == "till" && !f.ToolTag.empty() && bag.CountTagged(*ctx.World.Items, f.ToolTag) == 0)
+		{
+			// it takes the hoe from the store (and keeps it: the farmer's tool)
+			const ItemDef* hoe = ctx.Store.BestTool(*ctx.World.Items, f.ToolTag);
+			if (!hoe || ctx.Store.Transfer(*ctx.World.Items, bag, hoe->Id, 1) != 1) return false;
+			ctx.Do.Say(m, "takes the " + hoe->Id + " from the store");
+		}
+		if (action == "sow")
+		{
+			const std::string& seed = econ.Crops.at(crop).Seed;
+			const int have = bag.Count(seed);
+			if (have < static_cast<int>(plots.size())) ctx.Store.Transfer(*ctx.World.Items, bag, seed, static_cast<int>(plots.size()) - have);
+			plots.resize(std::min(plots.size(), static_cast<size_t>(bag.Count(seed))));
+			if (plots.empty()) return false;
+		}
+		const Field& field = m_Econ.Fields[fieldIndex];
+		std::string orders, detail = action + " " + std::to_string(fieldIndex) + " " + crop;
+		for (size_t i : plots)
+		{
+			const glm::vec2 plot = field.PlotPos(i);   // T215: a plot on a rock or a trunk (a field of an older save) is worked from beside it
+			orders += (orders.empty() ? "" : " | ") + Go(m.Body->CanStandAt(plot) ? plot : Around(plot, 0, 0.9f, m.Body), Seconds(f.WorkSeconds));
+			detail += " " + std::to_string(i);
+		}
+		if (!ctx.Do.Order(m, orders)) return false;
+		m.Job = "farm";
+		m.Detail = detail;
+		ctx.Do.Say(m, "goes to " + action + " " + std::to_string(plots.size()) + " plots of " + field.Name);
+		return true;
+	}
+
+	bool ClanLogistics::FinishEconomy(TribeContext& ctx, TribeMember& m, const std::string& job)
+	{
+		if (job != "make" && job != "farm" && job != "haul") return false;
+		Inventory& bag = m.Body->Bag();
+		const EconomyRules& econ = ctx.Config.Econ;
+		if (ctx.Do.HasFailed(m)) return true;   // (said above, in Finish; a farmer keeps the seeds it took and leaves them at the store)
+		if (ctx.Colony.Shops.Finish(ctx, m, job)) return true;   // TL2: a workshop's job (Workshops.h)
+		if (job == "make")
+		{
+			const Recipe* r = ctx.World.Recipes->Find(m.Detail);
+			if (!r) return true;
+			const std::set<std::string> known = ctx.Knowledge.KnownRecipes(m.Name, *ctx.World.Recipes);
+			const std::set<std::string>* gate = ctx.Knowledge.Gated() ? &known : nullptr;
+			if (ctx.Store.Count(r->Output) > 0 && ctx.Store.Count(r->Output) + r->OutputCount > ctx.Do.StoreCap(r->Output))   // (a batch past the cap: 102 dried berries in a store of 100)
+			{
+				ctx.Do.Say(m, "does not make " + r->Output + ": the store is full of it");
+				return true;
+			}
+			Inventory scratch;   // TL2: not out of a workshop's input (the same test as the job's score)
+			if (const Inventory& free = ctx.Colony.Shops.Free(ctx, scratch); &free != &ctx.Store)
+				if (const std::string why = ctx.World.Recipes->WhyNot(*ctx.World.Items, free, r->Id, r->Station, gate); !why.empty())
+				{
+					ctx.Do.Say(m, "cannot make " + r->Output + ": " + why + " (a workshop keeps the rest)");
+					ctx.ExploreDo->Share(m);
+					return true;
+				}
+			if (ctx.LogisticsDo->StationAt(r->Station) && ctx.World.Recipes->Craft(*ctx.World.Items, ctx.Store, r->Id, r->Station, gate))
+			{
+				ctx.ColonyDo->Witnessed(m, r->Id, std::string());
+				m_Econ.Made[r->Output] += r->OutputCount;
+				++m.Made;
+				ctx.Do.Say(m, "makes " + std::to_string(r->OutputCount) + " " + r->Output + " for the store");
+				ctx.Do.Practise(m, "craft", "craft", 1.0f);
+				if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "make") ctx.Board.Progress(m.Name, 1.0f, ctx.Time);
+				if (glm::distance(ctx.Do.Where(m), ctx.Config.Economy.Camp) < 6.0f) HandOut(ctx, m);
+			}
+			else ctx.Do.Say(m, "cannot make " + r->Output + ": " + (ctx.LogisticsDo->StationAt(r->Station) ? ctx.World.Recipes->WhyNot(*ctx.World.Items, ctx.Store, r->Id, r->Station, gate) : "there is no " + r->Station));
+			ctx.ExploreDo->Share(m);
+			return true;
+		}
+		// T255: where a hauler carries what it picked up: the store building the first of it goes to ("hauled@<building>"), else the fire
+		auto carryOn = [&]()
+		{
+			StoreLayout::Place to;
+			std::string shed;
+			if (ClanStores::Active(ctx))
+				for (const ItemSlot& s : bag.Stacks())
+					if (shed.empty() && !Kept(*ctx.World.Items, s.Id)) shed = ctx.Colony.Stores.Destination(ctx, s.Id, ctx.Do.Where(m), &to);
+			const glm::vec2 spot = shed.empty() ? ctx.Do.CampSpot(m) : Around(to.Door, ctx.Do.IndexOf(m), 0.9f, m.Body);
+			if (ctx.Do.Order(m, Go(spot, "wait 1"))) { m.Job = "deposit"; m.Detail = shed.empty() ? std::string("hauled") : "hauled@" + shed; }
+		};
+		if (job == "haul" && m.Detail.rfind(ClanStores::kRestock, 0) == 0) return ctx.Colony.Stores.FinishRestock(ctx, m);   // T256
+		if (job == "haul" && m.Detail == kCampPile)
+		{
+			if (glm::distance(ctx.Do.Where(m), ctx.Config.Economy.Camp) > 9.0f) { ctx.Do.Say(m, "could not get to the pile by the fire"); return true; }
+			// the most of one building's things, past the fire's reserve
+			int room = ctx.Do.CarryLimit(m), moved = 0;
+			std::string shed;
+			std::set<std::string> seen;
+			for (const ItemSlot& s : std::vector<ItemSlot>(ctx.Store.Stacks()))
+			{
+				if (room <= 0 || !seen.insert(s.Id).second) continue;
+				const int surplus = ctx.Colony.Stores.Surplus(ctx, s.Id);
+				StoreLayout::Place place;
+				const std::string to = surplus > 0 ? ctx.Colony.Stores.Destination(ctx, s.Id, ctx.Config.Economy.Camp, &place) : std::string();
+				if (to.empty() || (!shed.empty() && to != shed)) continue;
+				shed = to;
+				const int n = ctx.Store.Transfer(*ctx.World.Items, bag, s.Id, std::min({ room, surplus, StoreLayout::Free(ctx, place, s.Id) }));
+				room -= n;
+				moved += n;
+			}
+			if (moved == 0) return true;
+			m_Econ.Hauled += moved;
+			if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "haul") ctx.Board.Progress(m.Name, static_cast<float>(moved), ctx.Time);
+			ctx.Do.Say(m, "picks up " + std::to_string(moved) + " things from the pile by the fire for the store at " + shed);
+			carryOn();
+			return true;
+		}
+		if (job == "haul")
+		{
+			Stockpile* pile = FindStockpile(m.Detail);
+			if (!pile) return true;
+			if (glm::distance(ctx.Do.Where(m), pile->Pos) > kReachStore) { ctx.Do.Say(m, "could not get to " + pile->Name); return true; }   // (what it holds is not picked up from afar)
+			int room = ctx.Do.CarryLimit(m), moved = 0;
+			for (const ItemSlot& s : std::vector<ItemSlot>(pile->Store.Stacks()))
+			{
+				if (room <= 0) break;
+				const int wanted = std::min(s.Count, ctx.Do.StoreCap(s.Id) - ctx.Store.Count(s.Id) - bag.Count(s.Id));   // T248: only what the main store still takes
+				if (wanted <= 0) continue;
+				const int n = pile->Store.Transfer(*ctx.World.Items, bag, s.Id, std::min(room, wanted));
+				room -= n;
+				moved += n;
+			}
+			if (moved == 0) return true;
+			m_Econ.Hauled += moved;
+			if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "haul") ctx.Board.Progress(m.Name, static_cast<float>(moved), ctx.Time);
+			ctx.Do.Say(m, "picks up " + std::to_string(moved) + " things at " + pile->Name + " for the store");
+			// and carries them straight to the main store (a deposit whose place is not a stockpile: the main store; T255: its store building)
+			carryOn();
+			return true;
+		}
+		// farm: "<action> <field> <crop|-> <plot> <plot>..."
+		std::istringstream in(m.Detail);
+		std::string action, crop;
+		size_t fieldIndex = 0;
+		in >> action >> fieldIndex >> crop;
+		if (fieldIndex >= m_Econ.Fields.size()) return true;
+		Field& field = m_Econ.Fields[fieldIndex];
+		const FarmRules& f = econ.Farming;
+		int done = 0;
+		std::map<std::string, int> got;
+		// a better hoe reaps more: its Power is added to what each plot gives of its crop (not of its seed)
+		const ItemDef* hoe = f.ToolTag.empty() ? nullptr : bag.BestTool(*ctx.World.Items, f.ToolTag);
+		const int reap = hoe ? std::max(0, hoe->Power) : 0;
+		for (size_t i; in >> i;)
+		{
+			if (i >= field.Plots.size()) continue;
+			FieldPlot& p = field.Plots[i];
+			if (action == "till" && p.State == "grass") { p.State = "dug"; ++done; }
+			else if (action == "sow" && p.State == "dug" && econ.Crops.count(crop) && bag.Remove(econ.Crops.at(crop).Seed, 1) == 1)
+			{
+				p = FieldPlot{ "sown", crop, 0.0f, f.MoistureSeconds };   // sown and watered
+				++done;
+			}
+			else if (action == "tend" && (p.State == "sown" || p.State == "sprout")) { p.Moisture = f.MoistureSeconds; ++done; }
+			else if (action == "harvest" && p.State == "grown")
+			{
+				if (const auto c = econ.Crops.find(p.Crop); c != econ.Crops.end())
+				{
+					// what the plot gives must fit in the bag: else the rest stays ripe for the next trip (it used to go straight into the store past
+					// its cap: 870 grain in a store of 100 after twelve days of five fields)
+					std::map<std::string, int> yield = c->second.Yield;
+					for (auto& [item, n] : yield) if (item != c->second.Seed) n += reap;
+					Inventory probe = bag;
+					bool fits = true;
+					for (const auto& [item, n] : yield) fits = fits && probe.Add(*ctx.World.Items, item, n) == n;
+					if (!fits) break;
+					for (const auto& [item, n] : yield)
+					{
+						bag.Add(*ctx.World.Items, item, n);
+						got[item] += n;
+						m_Econ.Harvested[item] += n;
+					}
+				}
+				p = FieldPlot{ "dug", "", 0.0f, 0.0f };   // the soil stays tilled for the next sowing
+				++done;
+			}
+		}
+		if (done > 0)
+		{
+			if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "farm") ctx.Board.Progress(m.Name, static_cast<float>(done), ctx.Time);
+			std::string what;
+			for (const auto& [item, n] : got) what += (what.empty() ? ": " : ", ") + std::to_string(n) + " " + item;
+			const char* verb = action == "till" ? "tills" : action == "sow" ? "sows" : action == "tend" ? "waters" : "harvests";
+			ctx.Do.Say(m, std::string(verb) + " " + std::to_string(done) + " plots of " + field.Name + (action == "sow" ? " with " + crop : std::string()) + what);
+			ctx.Do.Practise(m, "farm", "farm", static_cast<float>(done));   // N3: the farmer's trade
+		}
+		return true;
 	}
 }

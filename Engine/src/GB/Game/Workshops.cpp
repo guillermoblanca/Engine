@@ -996,7 +996,6 @@ namespace GB
 
 	// ------------------------------------------------------------------ T10 K12b-2: the Tribe& forms, for the hosts that hold a tribe (on tribe.Context())
 	float Workshops::BatchSeconds(const Tribe& tribe, const TribeMember& m, const Recipe& r, const BuildingDef* shop) { return BatchSeconds(tribe.Context(), m, r, shop); }
-	std::string Workshops::CraftWait(const Tribe& tribe, const TribeMember& m, const std::string& recipe) { return CraftWait(tribe.Context(), m, recipe); }
 	bool Workshops::Find(const Tribe& tribe, const std::string& building, Site& out) { return Find(tribe.Context(), building, out); }
 	std::vector<const Recipe*> Workshops::RecipesOf(const Tribe& tribe, const BuildingDef& def) { return RecipesOf(tribe.Context(), def); }
 	bool Workshops::Active(const Tribe& tribe, const std::string& building) const { return Active(tribe.Context(), building); }
@@ -1004,7 +1003,6 @@ namespace GB
 	bool Workshops::Assign(Tribe& tribe, const std::string& building, const std::string& member, std::string* why) { TribeContext ctx = tribe.Context(); return Assign(ctx, building, member, why); }
 	bool Workshops::Unassign(Tribe& tribe, const std::string& building, const std::string& member) { TribeContext ctx = tribe.Context(); return Unassign(ctx, building, member); }
 	std::string Workshops::WorkplaceOf(const Tribe& tribe, const std::string& member) const { return WorkplaceOf(tribe.Context(), member); }
-	bool Workshops::Mine(const Tribe& tribe, const TribeMember& m, const std::string& kind, const std::string& target) const { return Mine(tribe.Context(), m, kind, target); }
 	std::string Workshops::Line(const Tribe& tribe) const { return Line(tribe.Context()); }
 	Workshops::Reply Workshops::AddOrder(Tribe& tribe, const std::string& building, const std::string& recipe, const std::string& mode, int n) { TribeContext ctx = tribe.Context(); return AddOrder(ctx, building, recipe, mode, n); }
 	Workshops::Reply Workshops::RemoveOrder(Tribe& tribe, const std::string& building, int index) { TribeContext ctx = tribe.Context(); return RemoveOrder(ctx, building, index); }
@@ -1015,13 +1013,6 @@ namespace GB
 	int Workshops::Reserved(const Tribe& tribe, const std::string& item) const { return Reserved(tribe.Context(), item); }
 	const Inventory& Workshops::Free(const Tribe& tribe, Inventory& scratch) const { return Free(tribe.Context(), scratch); }   // (the tribe's store or `scratch`)
 	void Workshops::Unreserve(const Tribe& tribe, std::map<std::string, int>& stock) const { Unreserve(tribe.Context(), stock); }
-	bool Workshops::Owns(const Tribe& tribe, const std::string& recipe) const { return Owns(tribe.Context(), recipe); }
-	void Workshops::Post(Tribe& tribe) { TribeContext ctx = tribe.Context(); Post(ctx); }
-	float Workshops::JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const { return JobScore(tribe.Context(), m, job); }
-	void Workshops::Where(const Tribe& tribe, const std::string& target, glm::vec2& where) const { Where(tribe.Context(), target, where); }
-	int Workshops::Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o) { TribeContext ctx = tribe.Context(); return Execute(ctx, m, o); }
-	bool Workshops::Finish(Tribe& tribe, TribeMember& m, const std::string& job) { TribeContext ctx = tribe.Context(); return Finish(ctx, m, job); }
-	void Workshops::Wants(const Tribe& tribe, std::vector<ProductionWant>& out) const { Wants(tribe.Context(), out); }
 	std::string Workshops::Status(const Tribe& tribe, const std::string& building) const { return Status(tribe.Context(), building); }
 	std::string Workshops::Report(const Tribe& tribe) const { return Report(tribe.Context()); }
 	std::vector<std::string> Workshops::Violations(const Tribe& tribe) { return Violations(tribe.Context()); }

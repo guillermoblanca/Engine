@@ -791,8 +791,6 @@ namespace GB
 			int FoodIn(const Inventory& inv) const override;
 			const TribeHousehold* HouseholdOf(const std::string& member) const override;
 			const Inventory* Pantry(const std::string& household) const override;
-			bool ShopMine(const TribeMember& m, const std::string& kind, const std::string& target) const override;
-			std::string ShopWorkplaceOf(const std::string& member) const override;
 			bool ModuleUseSpot(const std::string& site, glm::vec2& at) const override;
 			bool ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const override;
 			bool HomeDines(const std::string& home) const override;
@@ -854,6 +852,7 @@ namespace GB
 			float RoleWeight(const std::string& role, const std::string& kind) const override;
 			int CarryLimit(const TribeMember& m) const override;
 			float TechModifier(const std::string& key) const override;
+			bool StationAt(const std::string& station, glm::vec2* where) const override;
 			bool StationAvailable(const std::string& station) const override;
 			bool ClanKnowsBuilding(const BuildingDef& def) const override;
 			SitePlacement SitePlacementFor(const BuildingDef& def) const override;
@@ -947,7 +946,7 @@ namespace GB
 		long long m_CostTicks = 0;
 		ClanWork m_WorkPart;          // H7: the job board, its clocks and the apprentices (T10 K11: GB/Game/ClanWork.h)
 		// T10 K11: the board by its old name, for the parts that still post and progress on it from here and from the friends (Settlement,
-		// TribeEconomy, TribeConflict, TribePlayer, TribeExplore, HouseWorks, StockGoals; K12b: ClanStores, K12b-2: FarmZones and Workshops post on ctx.Board); it goes as they do
+		// TribeConflict, TribePlayer, TribeExplore, HouseWorks, StockGoals; K12b: ClanStores, K12b-2: FarmZones and Workshops, K12a-2: the economy's jobs post on ctx.Board); it goes as they do
 		// (K12-K17). Tribe is never copied nor moved, so the reference stays good; it is declared after m_WorkPart, which it refers to.
 		JobBoard& m_Board = m_WorkPart.Board();
 		std::map<std::string, glm::vec2> m_PosCache;
@@ -961,8 +960,8 @@ namespace GB
 		std::map<std::string, std::string> m_LastWorker;   // node -> who last gathered from it
 		ClanLogistics m_Logistics;    // H18: the stores, the deposits, spoilage and the fields on the clock (T10 K12a: GB/Game/ClanLogistics.h)
 		// T10 K12a: the economy's state (fields, stockpiles and counters, saved under "economy") is ClanLogistics'; this is it by its old name, for
-		// the parts that still read and write it from here (TribeEconomy's job pipeline, Settlement, TribePlayer, TribeSocial); it goes as they
-		// do (K12a-2). (K12b: ClanStores, HomeMeals and WildSeeds, K12b-2: FarmZones and Workshops read it on the context, ctx.Logistics.) Tribe is never copied nor moved, so the
+		// the parts that still read and write it from here (TribeEconomy's stores and plan input, Settlement, TribePlayer, TribeSocial); it goes as
+		// they do (K12a-2: the job pipeline went to ClanLogistics, on its own state). (K12b: ClanStores, HomeMeals and WildSeeds, K12b-2: FarmZones and Workshops read it on the context, ctx.Logistics.) Tribe is never copied nor moved, so the
 		// reference stays good; it is declared after m_Logistics, which it refers to.
 		EconomyState& m_Econ = m_Logistics.State();
 		ProductionPlan m_Plan;
