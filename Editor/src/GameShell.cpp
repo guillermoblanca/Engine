@@ -107,6 +107,172 @@ namespace GB::Editor
 			}
 			return pressed;
 		}
+
+		// the order the new game's Start runs: the chosen preset (or the custom form) with the form's values
+		std::string NewGameCommand(const ShellState& s)
+		{
+			const bool custom = s.Preset < 0 || s.Preset >= static_cast<int>(s.Presets.size());
+			const std::string preset = !custom ? " preset " + s.Presets[static_cast<size_t>(s.Preset)].Id : std::string(" custom");
+			return "shell new" + preset + " " + kBiomes[std::clamp(s.Biome, 0, 2)] + " " + std::to_string(s.Seed) + " " + std::to_string(s.Clans) + " "
+				+ std::to_string(s.Members) + (s.Bare ? " bare" : "") + " speed " + std::to_string(s.Speed);
+		}
+
+		// T402: the screen "Your people" (documentation/01_diseno/ARRANQUE_Y_LLEGADAS.md 2.2, ARRANQUE_NOMADA.md D3.1, N0): the candidates of the
+		// world's seed in cards of four, the band picked among them (founding.party: 3 to 6) and what it carries. It only reads the pool; every
+		// button queues an order: `game founding pick|roll|lock|unlock` (Gameplay/EditorFounding.cpp) and, to start, the new game's own order with
+		// `party <n>` (whose `tribe build ... party` seats the people picked here).
+		void DrawPeoplePage(const Lang& L, const ColonyFounding& founding, ShellState& shell, std::vector<std::string>& ui)
+		{
+			auto run = [&](const std::string& command) { ui.push_back(command); };
+			const FoundingRules& rules = founding.Rules();
+			const std::vector<int>& picked = founding.Picked();
+			const int n = static_cast<int>(picked.size());
+			const bool ok = n >= rules.PartyMin && n <= rules.PartyMax;
+			auto slots = [](const std::vector<int>& list) { std::string s; for (const int i : list) s += (s.empty() ? "" : ",") + std::to_string(i); return s; };
+			const ImGuiStyle& style = ImGui::GetStyle();
+			const float left = ImGui::GetCursorPosX(), full = ImGui::GetContentRegionAvail().x;
+			auto rightAligned = [&](float width) { ImGui::SameLine(std::max(ImGui::GetCursorPosX(), left + full - width)); };
+
+			// the title and the seed the pool is drawn from (the page is kept short: it has to fit a screen 720 high with its Start)
+			ImGui::TextUnformatted(L.Text("Your people").c_str());
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Choose who founds your clan: from {0} to {1} people", rules.PartyMin, rules.PartyMax).c_str());
+			const std::string seed = L.Text("Seed {0}", shell.Seed);
+			rightAligned(ImGui::CalcTextSize(seed.c_str()).x);
+			ImGui::TextDisabled("%s", seed.c_str());
+			// the group (the founding's default choice), how many are picked, and a new roll of everyone not locked
+			if (ImGui::Button((L.Text("Group of {0}", rules.Group) + "###group").c_str())) run("game founding pick " + slots(founding.DefaultPick(rules.Group)));
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Picks {0}: as many women as men, the best of each", rules.Group).c_str());
+			ImGui::SameLine();
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ok ? GameTheme::Bone : GameTheme::Warn), "%s", L.Text("Picked: {0} of {1} to {2}", n, rules.PartyMin, rules.PartyMax).c_str());
+			const std::string rollAll = L.Text("Roll all again");
+			rightAligned(ImGui::CalcTextSize(rollAll.c_str()).x + style.FramePadding.x * 2.0f);
+			if (ImGui::Button((rollAll + "###rollall").c_str())) run("game founding roll all");
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Draws again every person who is not locked").c_str());
+			ImGui::Spacing();
+
+			// the cards, four a row
+			const std::vector<FoundingCandidate>& all = founding.Candidates();
+			const float each = (full - style.ItemSpacing.x * 3.0f) / 4.0f;
+			const float lineH = ImGui::GetTextLineHeightWithSpacing();
+			const float buttonH = 28.0f;
+			// the character: at most the two traits furthest from the middle (0.7 or more, 0.3 or less); its line only when someone has one
+			auto character = [&L](const FoundingCandidate& c)
+			{
+				std::vector<std::pair<float, std::string>> marked;
+				for (const auto& [trait, v] : c.Who.Traits)
+					if (v >= 0.7f || v <= 0.3f) marked.push_back({ std::abs(v - 0.5f), L.Text(v >= 0.7f ? "{0} high" : "{0} low", L.Name("gene", trait)) });
+				std::sort(marked.begin(), marked.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+				std::string traits;
+				for (size_t i = 0; i < std::min<size_t>(2, marked.size()); ++i) traits += (traits.empty() ? "" : ", ") + marked[i].second;
+				return traits;
+			};
+			const bool anyCharacter = std::any_of(all.begin(), all.end(), [&](const FoundingCandidate& c) { return !character(c).empty(); });
+			// the box, the age, the trade, [the character], four aptitudes, what it knows, and the buttons
+			const float cardH = ImGui::GetFrameHeightWithSpacing() + lineH * (anyCharacter ? 8.0f : 7.0f) + buttonH + style.WindowPadding.y * 2.0f + 4.0f;
+			static constexpr const char* kGenes[] = { "strength", "perception", "dexterity", "endurance" };
+			float geneW = 0.0f;   // (the bars start after the longest name, in the player's language)
+			for (const char* gene : kGenes) geneW = std::max(geneW, ImGui::CalcTextSize(Lang::Cap(L.Name("gene", gene)).c_str()).x);
+			for (size_t k = 0; k < all.size(); ++k)
+			{
+				const FoundingCandidate& c = all[k];
+				if (k % 4 != 0) ImGui::SameLine();
+				ImGui::PushID(c.Slot);
+				const bool on = std::find(picked.begin(), picked.end(), c.Slot) != picked.end();
+				// a picked card is framed thicker in ochre and its box is ticked: the colour is never the only sign (its buttons keep their hide)
+				ImGui::PushStyleColor(ImGuiCol_Border, on ? GameTheme::Ochre : GameTheme::HideLine);
+				ImGui::PushStyleColor(ImGuiCol_ChildBg, GameTheme::Hide);
+				ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, on ? 2.0f : 1.0f);
+				ImGui::BeginChild("card", ImVec2(each, cardH), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+				// the box: the band stays within founding.party, and the box that would take it out says why it does nothing
+				const bool can = on ? n > rules.PartyMin : n < rules.PartyMax;
+				bool box = on;
+				ImGui::BeginDisabled(!can);
+				if (ImGui::Checkbox((c.Name + "###pick").c_str(), &box))
+				{
+					std::vector<int> next;
+					for (const int i : picked) if (i != c.Slot) next.push_back(i);
+					if (!on) next.push_back(c.Slot);
+					std::sort(next.begin(), next.end());
+					run("game founding pick " + slots(next));
+				}
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("%s", (can ? L.Text(on ? "Leaves {0} out of the band" : "Takes {0} into the band", c.Name)
+						: L.Text(on ? "The band needs at least {0} people" : "The band takes at most {0} people", on ? rules.PartyMin : rules.PartyMax)).c_str());
+				ImGui::TextDisabled("%s", L.Text(c.Who.Female ? "woman, {0} years" : "man, {0} years", static_cast<int>(c.Who.Age)).c_str());
+				// the suggested trade, in the person's gender when the language has it ("recolectora")
+				std::string trade = "-";
+				if (!c.Trade.empty())
+				{
+					static const std::string kNone = "\x01";
+					const std::string f = c.Who.Female ? L.Name("role_f", c.Trade, kNone) : kNone;
+					trade = f != kNone ? f : L.Name("role", c.Trade);
+				}
+				ImGui::TextUnformatted(L.Text("Trade: {0}", trade).c_str());
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Suggested trade: {0}", trade).c_str());
+				if (anyCharacter)
+				{
+					const std::string traits = character(c);
+					ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
+					ImGui::TextUnformatted(L.Text("Character: {0}", traits.empty() ? L.Text("even") : traits).c_str());
+					ImGui::PopStyleColor();
+				}
+				// the aptitudes that choose a trade (founding.trades), a bar and a number out of 10
+				const float numW = ImGui::CalcTextSize("10").x + style.ItemSpacing.x;
+				for (const char* gene : kGenes)
+				{
+					const auto g = c.Who.Genes.find(gene);
+					const float v = g == c.Who.Genes.end() ? 0.0f : std::clamp(g->second, 0.0f, 1.0f);
+					ImGui::TextUnformatted(Lang::Cap(L.Name("gene", gene)).c_str());
+					ImGui::SameLine(style.WindowPadding.x + geneW + style.ItemSpacing.x);
+					const float barH = ImGui::GetTextLineHeight() * 0.6f;
+					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetTextLineHeight() - barH) * 0.5f);
+					ImGui::PushStyleColor(ImGuiCol_PlotHistogram, GameTheme::Ochre);
+					ImGui::ProgressBar(v, ImVec2(std::max(10.0f, ImGui::GetContentRegionAvail().x - numW), barH), "");
+					ImGui::PopStyleColor();
+					ImGui::SameLine();
+					ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (ImGui::GetTextLineHeight() - barH) * 0.5f);
+					ImGui::Text("%d", static_cast<int>(std::lround(v * 10.0f)));
+				}
+				if (!c.Skill.empty()) ImGui::TextWrapped("%s", L.Text("Knows: {0} {1}", L.Name("skill", c.Skill), static_cast<int>(std::lround(c.SkillLevel))).c_str());
+				// a new roll of this place, and the lock that keeps it through "roll all"
+				ImGui::SetCursorPosY(cardH - buttonH - style.WindowPadding.y);
+				const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+				ImGui::BeginDisabled(c.Locked);
+				if (ImGui::Button((L.Text("Roll") + "###roll").c_str(), ImVec2(half, buttonH))) run("game founding roll " + std::to_string(c.Slot));
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", L.Text(c.Locked ? "Locked: unlock this person to draw again" : "Draws someone else in this place").c_str());
+				ImGui::SameLine();
+				if (Choice(L.Text(c.Locked ? "Locked" : "Lock") + "###lock", c.Locked, half)) run(std::string("game founding ") + (c.Locked ? "unlock " : "lock ") + std::to_string(c.Slot));
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("A locked person stays when you roll all again").c_str());
+				ImGui::EndChild();
+				ImGui::PopStyleVar();
+				ImGui::PopStyleColor(2);
+				ImGui::PopID();
+			}
+			ImGui::Spacing();
+
+			// what they carry (the kit of this many: the base, the band's tools and the extra of a small band), and who else lives in the world
+			std::string kit;
+			for (const auto& [item, count] : FoundingKit(rules, n, true)) kit += (kit.empty() ? "" : ", ") + L.Name("item", item) + " " + std::to_string(count);
+			ImGui::PushTextWrapPos(left + full);
+			ImGui::TextUnformatted(L.Text("They carry ({0} people): {1}", n, kit.empty() ? std::string("-") : kit).c_str());
+			ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
+			ImGui::TextUnformatted(L.Text("Neighbours: {0} clans of {1} people", std::max(0, shell.Clans - 1), shell.Members).c_str());
+			ImGui::PopStyleColor();
+			ImGui::PopTextWrapPos();
+			ImGui::Separator();
+			ImGui::Spacing();
+			// Back and Start in one row (Start the wider), so the page fits a short screen
+			const float backW = (full - style.ItemSpacing.x) / 3.0f;
+			if (ImGui::Button((L.Text("Back") + "###back").c_str(), ImVec2(backW, 34.0f))) run("shell page new");
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!ok);
+			if (MenuButton(L.Text("Start") + "###start", true)) { shell.Pending = NewGameCommand(shell) + " party " + std::to_string(n); shell.PendingFrames = 2; }
+			ImGui::EndDisabled();
+			if (!ok && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", L.Text("Pick from {0} to {1} people first", rules.PartyMin, rules.PartyMax).c_str());
+		}
 	}
 
 	// ------------------------------------------------------------------ data
@@ -160,9 +326,14 @@ namespace GB::Editor
 				g.Members = p.value("members", g.Members);
 				g.Speed = p.value("speed", g.Speed);
 				g.Bare = p.value("bare", g.Bare);
+				g.Graph = p.value("graph", g.Graph);          // T402
+				g.Well = p.value("well", g.Well);
+				g.Founding = p.value("founding", g.Founding);
 			}
 			catch (const std::exception& e) { return "preset " + g.Id + ": " + e.what(); }
 			if (BiomeIndex(g.Biome) < 0) return "preset " + g.Id + ": unknown biome '" + g.Biome + "' (temperate, alpine, desert)";
+			if (!g.Graph.empty() && (g.Graph.find("..") != std::string::npos || g.Graph.size() < 6 || g.Graph.substr(g.Graph.size() - 5) != ".json"))
+				return "preset " + g.Id + ": graph '" + g.Graph + "' is not a .json of assets/data";
 			if (g.Clans < 1 || g.Clans > 6 || g.Members < 2 || g.Members > 40) return "preset " + g.Id + ": 1 to 6 clans of 2 to 40 members";
 			read.push_back(std::move(g));
 		}
@@ -324,15 +495,50 @@ namespace GB::Editor
 		EndSession("new game");
 		std::string error;
 		if (!ResetForNewGame(error)) return { false, error };
+		// T402: a shipped preset may name a terrain graph (its world instead of the biome's) and start without wells (the nomad band)
+		const auto chosen = std::find_if(m_Shell.Presets.begin(), m_Shell.Presets.end(), [&](const GamePreset& p) { return p.Id == preset; });
+		const std::string graph = chosen != m_Shell.Presets.end() ? chosen->Graph : std::string();
+		const bool well = chosen == m_Shell.Presets.end() || chosen->Well;
 		const auto start = std::chrono::steady_clock::now();
-		CommandResult r = Execute("generate " + biome + " " + std::to_string(std::max(0, seed)));
-		if (!r.Ok) return r;
+		CommandResult r{ true, "" };
+		if (!graph.empty())
+		{
+			// as GBSim --graph (and the editor's `terrain_graph preset <graph> <type> <seed> - 3000 1025 40000 900`), from the assets beside GB.exe:
+			// the graph's world of 3 km, the biome picking its palette and its tree and rock recipes
+			const std::string path = m_AssetRoot + "/data/" + graph;
+			std::ifstream in(path, std::ios::binary);
+			std::stringstream text;
+			text << in.rdbuf();
+			if (!in || text.str().empty()) return { false, "the preset's terrain graph " + path + " does not read" };
+			WorldDesc d = m_WorldDesc;
+			if (const std::string bad = SetWorldGraphJson(d, text.str()); !bad.empty()) return { false, "the preset's terrain graph " + graph + ": " + bad };
+			d.GraphCache.reset();
+			d.GeneratorVersion = kWorldGeneratorLatest;
+			d.Type = biome == "alpine" ? WorldType::Alpine : biome == "desert" ? WorldType::Desert : WorldType::Temperate;
+			d.Seed = static_cast<uint32_t>(std::max(0, seed));
+			d.Size = 3000.0f;
+			d.Resolution = 1025;
+			d.TreeBudget = 40000;
+			d.RockBudget = 900;
+			if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
+		}
+		else
+		{
+			// the default world's size, samples and budgets (GBSim --game's): `generate` keeps those of the last world, which may be a graph's of 3 km
+			const WorldDesc made;
+			m_WorldDesc.Size = made.Size;
+			m_WorldDesc.Resolution = made.Resolution;
+			m_WorldDesc.TreeBudget = made.TreeBudget;
+			m_WorldDesc.RockBudget = made.RockBudget;
+			r = Execute("generate " + biome + " " + std::to_string(std::max(0, seed)));
+			if (!r.Ok) return r;
+		}
 		FinishWorldBuild();
 		// the people: the X Bot of packs/full beside the assets (the package carries it), else CesiumMan
 		std::error_code ec;
 		const fs::path xbot = fs::path(m_AssetRoot) / ".." / "packs" / "full" / "X Bot.fbx";
 		const std::string model = fs::exists(xbot, ec) ? fs::weakly_canonical(xbot, ec).generic_string() : std::string("cesium");
-		r = Execute("village " + std::to_string(clans) + " " + std::to_string(members) + " " + Quoted(model) + (bare ? " bare" : "") + (party > 0 ? " party " + std::to_string(party) : std::string()));
+		r = Execute("village " + std::to_string(clans) + " " + std::to_string(members) + " " + Quoted(model) + (bare ? " bare" : "") + (well ? "" : " nowell") + (party > 0 ? " party " + std::to_string(party) : std::string()));
 		if (!r.Ok) return r;
 		Execute("observer screen on");
 		m_Observer.Paused = false;
@@ -350,12 +556,13 @@ namespace GB::Editor
 		ShellState::Session& s = m_Shell.Run;
 		s = ShellState::Session{};
 		s.Biome = biome; s.Seed = static_cast<uint32_t>(std::max(0, seed)); s.Clans = clans; s.Members = members; s.Bare = bare; s.Speed = m_TimeScale; s.Preset = preset; s.Party = party;
+		s.Graph = graph; s.Well = well;
 		BeginSession("god", "");
 		const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 		char text[64];
 		std::snprintf(text, sizeof text, " (%.1f s)", took);
-		return { true, "new god's game: " + biome + " " + std::to_string(seed) + ", " + std::to_string(clans) + " clans of " + std::to_string(members) + (party > 0 ? ", yours of " + std::to_string(party) : std::string()) + (bare ? ", bare" : "") + text
-			+ "; session " + m_Shell.Run.Dir };
+		return { true, "new god's game: " + biome + " " + std::to_string(seed) + ", " + std::to_string(clans) + " clans of " + std::to_string(members) + (party > 0 ? ", yours of " + std::to_string(party) : std::string()) + (bare ? ", bare" : "")
+			+ (graph.empty() ? std::string() : ", graph " + graph) + (well ? "" : ", no well") + text + "; session " + m_Shell.Run.Dir };
 	}
 
 	CommandResult EditorApp::ShellPlayer(const std::vector<std::string>& a)
@@ -575,6 +782,8 @@ namespace GB::Editor
 		j["seconds"] = std::chrono::duration<double>(std::chrono::steady_clock::now() - s.Clock).count();
 		j["setup"] = { { "preset", s.Preset }, { "biome", s.Biome }, { "seed", s.Seed }, { "clans", s.Clans }, { "members", s.Members }, { "bare", s.Bare }, { "speed", s.Speed } };
 		if (s.Party > 0) j["setup"]["party"] = s.Party;   // T310
+		if (!s.Graph.empty()) j["setup"]["graph"] = s.Graph;   // T402: the nomad start
+		if (!s.Well) j["setup"]["well"] = false;
 		// G5: where the start came from: a shipped preset, one of the player's (<saves>/presets.json), the custom form, a load or the player's mode
 		const auto chosen = std::find_if(m_Shell.Presets.begin(), m_Shell.Presets.end(), [&](const GamePreset& p) { return p.Id == s.Preset; });
 		j["setup"]["source"] = chosen != m_Shell.Presets.end() ? (chosen->User ? "user preset" : "preset") : s.Preset == "custom" ? "custom" : s.Preset;
@@ -688,7 +897,8 @@ namespace GB::Editor
 		if (sub == "presets")
 		{
 			std::string s = std::to_string(m_Shell.Presets.size()) + " preset(s):";
-			for (const GamePreset& p : m_Shell.Presets) s += " " + p.Id + " (" + p.Biome + " " + std::to_string(p.Seed) + ", " + std::to_string(p.Clans) + "x" + std::to_string(p.Members) + (p.Bare ? ", bare" : "") + (p.User ? ", user" : "") + ")";
+			for (const GamePreset& p : m_Shell.Presets) s += " " + p.Id + " (" + p.Biome + " " + std::to_string(p.Seed) + ", " + std::to_string(p.Clans) + "x" + std::to_string(p.Members) + (p.Bare ? ", bare" : "")
+				+ (p.Graph.empty() ? "" : ", graph " + p.Graph) + (p.Well ? "" : ", no well") + (p.Founding ? ", your people" : "") + (p.User ? ", user" : "") + ")";
 			const bool custom = m_Shell.Preset < 0 || m_Shell.Preset >= static_cast<int>(m_Shell.Presets.size());
 			s += "; chosen " + (custom ? std::string("custom") : m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)].Id);
 			return { true, s };
@@ -703,8 +913,17 @@ namespace GB::Editor
 		if (sub == "page")   // the start menu's pages, or the pause menu's in a game
 		{
 			const std::string page = a.size() > 1 ? a[1] : "main";
-			if (page != "main" && page != "new" && page != "load" && page != "settings") return { false, "shell page main|new|load|settings" };
-			if (playing) { if (page == "new") return { false, "a new game starts from the main menu" }; m_Shell.PausePage = page; m_Shell.Pause = true; }
+			if (page != "main" && page != "new" && page != "people" && page != "load" && page != "settings") return { false, "shell page main|new|people|load|settings" };
+			if (playing) { if (page == "new" || page == "people") return { false, "a new game starts from the main menu" }; m_Shell.PausePage = page; m_Shell.Pause = true; }
+			else if (page == "people")
+			{
+				// T402: "Your people" (ARRANQUE_Y_LLEGADAS 2): the candidates of the form's seed (the world's: `tribe build ... party` seats the same pool),
+				// a new pool when the seed changed, with the "group" picked so Start works at once
+				const uint32_t seed = static_cast<uint32_t>(std::max(0, m_Shell.Seed));
+				if (!m_Founding.Started() || m_Founding.WorldSeed() != seed) m_Founding.Start(m_Tribe.Config, seed);
+				if (m_Founding.Picked().empty()) m_Founding.Pick(m_Founding.DefaultPick(m_Founding.Rules().Group));
+				m_Shell.Page = page;
+			}
 			else m_Shell.Page = page;
 			return { true, "page " + page };
 		}
@@ -754,6 +973,10 @@ namespace GB::Editor
 			if (numbers.size() > 0) seed = numbers[0];
 			if (numbers.size() > 1) clans = numbers[1];
 			if (numbers.size() > 2) members = numbers[2];
+			// T402: a preset of the founding (the nomad band) without `party`: the founding's group (what "Your people" picks first)
+			if (party == 0)
+				if (const auto it = std::find_if(m_Shell.Presets.begin(), m_Shell.Presets.end(), [&](const GamePreset& p) { return p.Id == preset; }); it != m_Shell.Presets.end() && it->Founding)
+					party = m_Tribe.Config.Founding.Group;
 			return ShellNew(biome, seed, clans, members, bare, speed, preset, party);
 		}
 		if (sub == "player") return ShellPlayer(std::vector<std::string>(a.begin() + 1, a.end()));
@@ -846,7 +1069,7 @@ namespace GB::Editor
 			}
 			return { false, "shell note [begin|save|cancel|text <words>]" };
 		}
-		return { false, "shell status|presets|preset select <id|custom>|preset save <id> [label]|page <main|new|load|settings>|new [preset <id>|custom] [biome] [seed|random] [clans] [members] [bare|village] [speed <n>]|console [on|off]|player [play's args]|save [name]|load <save>|quicksave|quickload|pause [on|off]|resume|note [begin|save|cancel|text <words>]|shot|mark|same|fullscreen [on|off]|menu|quit" };
+		return { false, "shell status|presets|preset select <id|custom>|preset save <id> [label]|page <main|new|people|load|settings>|new [preset <id>|custom] [biome] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]|console [on|off]|player [play's args]|save [name]|load <save>|quicksave|quickload|pause [on|off]|resume|note [begin|save|cancel|text <words>]|shot|mark|same|fullscreen [on|off]|menu|quit" };
 	}
 
 	void EditorApp::RegisterShellCommands()
@@ -939,7 +1162,7 @@ namespace GB::Editor
 		const Lang& L = m_Lang;
 		const ImGuiViewport* vp = ImGui::GetMainViewport();
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
-		const float width = m_Shell.Page == "load" ? std::min(760.0f, vp->Size.x - 40.0f) : m_Shell.Page == "new" ? 540.0f : 420.0f;
+		const float width = m_Shell.Page == "load" ? std::min(760.0f, vp->Size.x - 40.0f) : m_Shell.Page == "people" ? std::min(900.0f, vp->Size.x - 40.0f) : m_Shell.Page == "new" ? 540.0f : 420.0f;
 		ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking
@@ -960,6 +1183,7 @@ namespace GB::Editor
 			ImGui::Separator();
 			ImGui::Spacing();
 			if (m_Shell.Page == "new") DrawShellNewPage();
+			else if (m_Shell.Page == "people") DrawPeoplePage(L, m_Founding, m_Shell, m_UiCommands);   // T402 (it only reads the pool and queues orders)
 			else if (m_Shell.Page == "load") DrawShellLoadPage(false);
 			else if (m_Shell.Page == "settings") DrawShellSettingsPage();
 			else
@@ -984,7 +1208,8 @@ namespace GB::Editor
 		const std::string keys = L.Text("In a game: [Esc] menu  [{0}] save  [{1}] load  [{2}] director's note  [{3}] capture", L.Key(m_Shell.Rules.Keys["quicksave"]),
 			L.Key(m_Shell.Rules.Keys["quickload"]), L.Key(m_Shell.Rules.Keys["note"]), L.Key(m_Shell.Rules.Keys["shot"]));
 		const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
-		ImGui::GetForegroundDrawList()->AddText(ImVec2(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y - size.y - 14.0f), GameTheme::BoneDim, keys.c_str());
+		if (m_Shell.Page != "people")   // (T402: "Your people" takes the whole height of a short screen; the line would cross its Start)
+			ImGui::GetForegroundDrawList()->AddText(ImVec2(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y - size.y - 14.0f), GameTheme::BoneDim, keys.c_str());
 	}
 
 	void EditorApp::DrawShellNewPage()
@@ -1108,13 +1333,18 @@ namespace GB::Editor
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
-		if (MenuButton(L.Text("Start") + "###start", true))
+		// T402: a preset of the founding (the nomad band) goes to "Your people" first (`shell page people`); the others start at once, as before
+		const bool founding = !custom && m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)].Founding;
+		if (MenuButton(L.Text(founding ? "Choose your people" : "Start") + "###start", true))
 		{
-			const std::string preset = !custom ? " preset " + m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)].Id : std::string(" custom");
-			m_Shell.Pending = "shell new" + preset + " " + kBiomes[std::clamp(m_Shell.Biome, 0, 2)] + " " + std::to_string(m_Shell.Seed) + " " + std::to_string(m_Shell.Clans) + " "
-				+ std::to_string(m_Shell.Members) + (m_Shell.Bare ? " bare" : "") + " speed " + std::to_string(m_Shell.Speed);
-			m_Shell.PendingFrames = 2;
+			if (founding) m_UiCommands.push_back("shell page people");
+			else
+			{
+				m_Shell.Pending = NewGameCommand(m_Shell);
+				m_Shell.PendingFrames = 2;
+			}
 		}
+		if (founding && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Pick the {0} to {1} people your clan is founded with, then start", m_Tribe.Config.Founding.PartyMin, m_Tribe.Config.Founding.PartyMax).c_str());
 		if (MenuButton(L.Text("Back") + "###back")) m_UiCommands.push_back("shell page main");
 	}
 

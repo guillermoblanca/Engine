@@ -168,15 +168,17 @@ namespace GB::Editor
 		auto lines = [](std::string s) { while (!s.empty() && s.back() == '\n') s.pop_back(); for (char& c : s) if (c == '\n') c = '|'; return s; };
 		if (sub == "new")
 		{
-			if (a.size() < 2) return { false, "usage: clan new <name> [x z] [members] [model.fbx|fox]" };
+			if (a.size() < 2) return { false, "usage: clan new <name> [x z] [members] [model.fbx|fox] [nowell]" };
 			const std::string name = a[1];
 			if (m_Clans.Find(name)) return { false, "there is a clan called '" + name + "' already" };
 			FinishWorldBuild();
 			std::string model = m_TribeModel;
 			std::vector<float> numbers;
+			bool well = true;   // T402: `nowell`, the nomad start (village ... nowell): no well by the camp, they drink at the shore
 			for (size_t i = 2; i < a.size(); ++i)
 			{
-				if (PlayerMode::IsFbx(a[i]) || a[i] == "fox" || a[i] == "cesium") model = a[i];
+				if (a[i] == "nowell") well = false;
+				else if (PlayerMode::IsFbx(a[i]) || a[i] == "fox" || a[i] == "cesium") model = a[i];
 				else numbers.push_back(static_cast<float>(std::atof(a[i].c_str())));
 			}
 			int members = 4;
@@ -201,7 +203,7 @@ namespace GB::Editor
 			Clan& c = m_Clans.Add(name, nullptr, -1, &m_Tribe.Config);
 			Tribe& t = *c.Folk;
 			// a well by the camp (its own name: the interactives are found by name), on dry ground clear of trunks and rocks, as GBSim digs it (StartWellSpot)
-			PlaceWell("Well " + name, m_World.IsBuilt() ? StartWellSpot(m_Actors.Host().World, camp) : camp + glm::vec2(4.0f, -6.0f));
+			if (well) PlaceWell("Well " + name, m_World.IsBuilt() ? StartWellSpot(m_Actors.Host().World, camp) : camp + glm::vec2(4.0f, -6.0f));
 			std::vector<std::string> names;
 			for (size_t k = 0; static_cast<int>(names.size()) < members; ++k)   // the names of the data, skipping those any clan or actor uses
 				if (const std::string n = MemberName(t.Config.Work, k); !m_Clans.NameTaken(n) && !m_Actors.Find(n)) names.push_back(n);
@@ -482,9 +484,13 @@ namespace GB::Editor
 		bool bare = false;
 		bool patches = false;   // T399: `patches`: on a big world, a patch of resources by each village and no wild nodes (the start before T399)
 		int party = 0;   // T310: `party <n>`: the first clan (the player's) founded with n people of the founding (`tribe build ... party <n>`); the others keep `members`
+		// T402 (ARRANQUE_NOMADA D3.1, Q3): `nowell`, the nomad start: no clan gets a well, they drink at the shore (tribe.shore). The clans founded later
+		// by a split (FoundClan) and the wells a big village digs keep theirs.
+		bool well = true;
 		for (size_t i = 0; i < args.size(); ++i)
 		{
 			if (args[i] == "bare") bare = true;
+			else if (args[i] == "nowell") well = false;
 			else if (args[i] == "patches") patches = true;
 			else if (args[i] == "party" && i + 1 < args.size()) party = std::clamp(std::atoi(args[++i].c_str()), 1, 40);
 			else a.push_back(args[i]);
@@ -537,6 +543,22 @@ namespace GB::Editor
 		{
 			patch(0);
 			if (const CommandResult r = Execute("tribe build " + quoted + at(0) + " " + std::to_string(party > 0 ? party : members) + (party > 0 ? " party " + std::to_string(party) : std::string())); !r.Ok) return r;
+			if (!well)
+			{
+				// T402: `tribe build` always digs the first clan's well; the nomad start takes it away again before any tick, as nobody has seen it
+				// yet (a flag on `tribe build` would be cleaner: Gameplay/EditorGameplay.cpp). Every well of the scene is the one just dug: the
+				// further clans come after this.
+				EntityWorld& w = m_SceneEditor.World();
+				std::vector<EntityId> wells;
+				for (const auto& [id, e] : w.All())
+					if (const AbilitySystemComponent* asc = e.Gameplay ? m_Gameplay.Find(e.Name) : nullptr; asc && asc->HasTag("Interactive.Well")) wells.push_back(id);
+				for (const EntityId id : wells)
+				{
+					if (const Entity* e = w.Find(id)) m_Gameplay.Remove(e->Name);
+					w.Destroy(id);
+				}
+				SyncNewGameplay();
+			}
 			villages.push_back({ &m_Tribe, "the first tribe" });
 			lap("tribe");
 		}
@@ -546,7 +568,7 @@ namespace GB::Editor
 			if (static_cast<int>(villages.size()) >= clans || (big && villages.size() >= sites.size())) break;
 			if (m_Clans.Find(name)) continue;
 			patch(villages.size());
-			const CommandResult r = Execute("clan new " + std::string(name) + at(villages.size()) + " " + std::to_string(members) + " " + quoted);
+			const CommandResult r = Execute("clan new " + std::string(name) + at(villages.size()) + " " + std::to_string(members) + " " + quoted + (well ? "" : " nowell"));
 			if (!r.Ok) { GB_CLIENT_WARN("village: no clan {}: {}", name, r.Message); break; }
 			if (Clan* c = m_Clans.Find(name)) villages.push_back({ &*c->Folk, std::string("clan ") + name });
 			lap(name);

@@ -36,6 +36,10 @@ namespace GB::Editor
 		int Seed = 5, Clans = 3, Members = 6, Speed = 1;
 		bool Bare = false;                 // the clans start with nothing built (`village ... bare`)
 		bool User = false;                 // saved by the player (<saves>/presets.json), not shipped
+		// T402 (ARRANQUE_NOMADA D3.1, Q2-Q3): the nomad start
+		std::string Graph;                 // a terrain graph of assets/data ("terrain_graphs/highland_valley_settle.json"): its 3 km world, not the biome's
+		bool Well = true;                  // false: no clan gets a well (`village ... nowell`), they drink at the shore
+		bool Founding = false;             // the menu's Start opens "Your people" first: the player's clan is the band picked there (`party <n>`)
 	};
 	// "" or what is wrong (then `out` is left as it was).
 	std::string LoadGamePresets(const std::string& json, std::vector<GamePreset>& out);
@@ -45,7 +49,7 @@ namespace GB::Editor
 		bool On = false;                   // GB.exe (`--shell`): no editor, ever
 		enum class Screen { Menu, God, Player };
 		Screen Now = Screen::Menu;
-		std::string Page = "main";         // the start menu's page: main, new, load, settings
+		std::string Page = "main";         // the start menu's page: main, new, people (T402: "Your people"), load, settings
 		bool Pause = false;                // the pause menu of a game (Esc)
 		std::string PausePage = "main";    // its page: main, load, settings
 		// the new game's form (the widgets edit it; the button runs `shell new ...` with it)
@@ -78,6 +82,8 @@ namespace GB::Editor
 			int Clans = 0, Members = 0, Speed = 1;
 			int Party = 0;                 // T310: the player's clan founded with this many (`shell new ... party <n>`); 0: `members` as the others
 			bool Bare = false;
+			std::string Graph;             // T402: the preset's terrain graph ("" the biome's generated world)
+			bool Well = true;              // T402: false, the nomad start without wells
 			std::string Started;           // "2026-11-15 10:42:07"
 			std::chrono::steady_clock::time_point Clock{};
 			int DayStart = 1, NextAutosaveDay = 0, Notes = 0, Shots = 0;
