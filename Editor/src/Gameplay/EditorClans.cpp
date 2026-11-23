@@ -477,13 +477,15 @@ namespace GB::Editor
 			return { true, VillageReport() };
 		}
 		FinishWorldBuild();
-		// `bare`: the clans are founded with their patch and their well, but nothing built: they have to raise their village themselves
+		// `bare`: the clans are founded with their resources (the wild nodes, or their patch with `patches`) and their well, but nothing built: they have to raise their village themselves
 		std::vector<std::string> a;
 		bool bare = false;
+		bool patches = false;   // T399: `patches`: on a big world, a patch of resources by each village and no wild nodes (the start before T399)
 		int party = 0;   // T310: `party <n>`: the first clan (the player's) founded with n people of the founding (`tribe build ... party <n>`); the others keep `members`
 		for (size_t i = 0; i < args.size(); ++i)
 		{
 			if (args[i] == "bare") bare = true;
+			else if (args[i] == "patches") patches = true;
 			else if (args[i] == "party" && i + 1 < args.size()) party = std::clamp(std::atoi(args[++i].c_str()), 1, 40);
 			else a.push_back(args[i]);
 		}
@@ -495,7 +497,8 @@ namespace GB::Editor
 		const std::string model = a.size() > 2 && a[2] != "-" ? a[2] : std::filesystem::exists("packs/full/X Bot.fbx") ? std::string("packs/full/X Bot.fbx") : std::string("cesium");
 		const std::string quoted = "\"" + model + "\"";
 		// A small world: the wild resource nodes over all of it and the site chooser's places. A big one (over a kilometre): the places of
-		// PickVillageSites, each with a patch of resources of its own around it.
+		// PickVillageSites and (T399) the wild nodes over all of it too, as `resources world` (ARRANQUE_NOMADA D4, Q4: no promise of what is near);
+		// with `patches`, the old start there: no wild nodes, a patch of resources of its own around each village.
 		const bool big = m_World.World().Desc.Extent() > 1000.0f;
 		// (the seconds of each step go in the answer: founding the villages of a big world is a long wait)
 		using Clock = std::chrono::steady_clock;
@@ -509,13 +512,21 @@ namespace GB::Editor
 			if (sites.empty()) return { false, "no flat dry ground for a village on this world" };
 			lap("sites");
 		}
-		else if (SceneResources(m_SceneEditor.World(), m_Gameplay, m_NodeDefs).empty())
-			if (const CommandResult r = Execute("resources world"); !r.Ok) return r;
+		if (!(big && patches) && SceneResources(m_SceneEditor.World(), m_Gameplay, m_NodeDefs).empty())
+		{
+			const CommandResult r = Execute("resources world");
+			if (!r.Ok) return r;
+			if (big)   // (its answer, the nodes by kind and its own laps, goes in ours: on the valley this is the longest step)
+			{
+				lap("resources");
+				took += " [" + r.Message + "]";
+			}
+		}
 		auto at = [&](size_t i) { return i < sites.size() ? " " + std::to_string(sites[i].x) + " " + std::to_string(sites[i].y) : std::string(); };
 		// each village keeps its patch: `resources build` replaces the group called "Resources", so the one just made takes the village's number
 		auto patch = [&](size_t i)
 		{
-			if (i >= sites.size()) return;
+			if ((big && !patches) || i >= sites.size()) return;   // (a small world: the patch of a village placed by hand, as before)
 			Execute("resources build " + std::to_string(sites[i].x + 34.0f) + " " + std::to_string(sites[i].y + 20.0f) + " " + std::to_string(members));
 			EntityWorld& w = m_SceneEditor.World();
 			if (const EntityId root = w.FindByName("Resources"); root != NullEntity) w.Rename(root, "Village resources " + std::to_string(i + 1));
