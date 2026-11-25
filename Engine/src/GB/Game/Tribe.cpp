@@ -6,6 +6,7 @@
 #include "GB/Game/FoodStock.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/HomeMeals.h"
+#include "GB/Game/Households.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/TechVerbs.h"
@@ -387,6 +388,7 @@ namespace GB
 
 	Tribe::Tribe()
 		: m_Colony(std::make_unique<ColonyState>())   // T10 K4b-2: where m_Stores was among the members (after m_Store), before anything reads it
+		, m_HomesPart(std::make_unique<GB::Households>())   // T10 K13: the households (GB/Game/Households.h), where m_Households was
 	{
 		Config.Roles = DefaultRoles();
 		Config.Agenda = DefaultAgenda();
@@ -394,7 +396,11 @@ namespace GB
 		Config.Work = DefaultWorkRules();
 	}
 
-	Tribe::~Tribe() = default;   // T10 K4b-2: here, where ColonyState is complete
+	Tribe::~Tribe() = default;   // T10 K4b-2: here, where ColonyState is complete (T10 K13: and Households)
+
+	// T10 K13: the households' accessors (GB/Game/Households.h), out of line because Tribe.h only declares its type
+	const std::vector<Tribe::Household>& Tribe::Households() const { return m_HomesPart->List(); }
+	float Tribe::HouseholdWorkAt(const Household& h, const glm::vec2& at) const { return HouseholdWork(h, at); }
 
 	void Tribe::AddExtension(std::unique_ptr<ITribeExtension> extension) { if (extension) m_Extensions.push_back(std::move(extension)); }   // T10 K5
 
@@ -534,10 +540,8 @@ namespace GB
 		m_Announced.clear();
 		m_SiteWaiting.clear();
 		m_NoPlace.clear();
-		m_Households.clear();
-		m_Homes.clear();
+		m_HomesPart->Clear();   // (T10 K13: the households, the homes and the upgrades, GB/Game/Households.h)
 		m_WorkPart.ForgetApprentices();   // (N3, T10 K11: ClanWork)
-		m_Upgrades.clear();
 		m_Econ.Pantries.clear();
 		m_Colony->RouteLog.Clear();   // T372
 		ReplaceTrails(TrailState());   // T5c
@@ -706,7 +710,7 @@ namespace GB
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
 			m_Logistics, m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog,
 			m_Colony->Designations, m_Colony->Choices }, m_Do,
-			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo last)
+			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -738,8 +742,8 @@ namespace GB
 	int Tribe::Services::FoodIn(const Inventory& inv) const { return m_Tribe.FoodIn(inv); }
 	const TribeHousehold* Tribe::Services::HouseholdOf(const std::string& member) const { return m_Tribe.HouseholdOf(member); }
 	const Inventory* Tribe::Services::Pantry(const std::string& household) const { return m_Tribe.Pantry(household); }
-	bool Tribe::Services::ModuleUseSpot(const std::string& site, glm::vec2& at) const { return m_Tribe.m_Colony->Modules.UseSpot(m_Tribe, site, at); }
-	bool Tribe::Services::ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const { return m_Tribe.Modules().WorkOpenFor(m_Tribe, house, kind, asking); }
+	bool Tribe::Services::ModuleUseSpot(const std::string& site, glm::vec2& at) const { return m_Tribe.m_Colony->Modules.UseSpot(m_Tribe.Context(), site, at); }
+	bool Tribe::Services::ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const { return m_Tribe.Modules().WorkOpenFor(m_Tribe.Context(), house, kind, asking); }
 	bool Tribe::Services::HomeDines(const std::string& home) const { return HomeMeals::Dines(m_Tribe.Context(), home); }
 	bool Tribe::Services::TechKnows(const std::string& verb) const { return TechVerbs::Knows(m_Tribe, verb); }
 	std::string Tribe::Services::TechWhyNot(const std::string& kind, const std::string& what) const { return TechVerbs::WhyNot(m_Tribe, kind, what); }
@@ -807,7 +811,7 @@ namespace GB
 	bool Tribe::Services::ClanKnowsBuilding(const BuildingDef& def) const { return m_Tribe.ClanKnowsBuilding(def); }
 	SitePlacement Tribe::Services::SitePlacementFor(const BuildingDef& def) const { return m_Tribe.SitePlacementFor(def); }
 	float Tribe::Services::VillageReach() const { return m_Tribe.VillageReach(); }
-	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name) { return m_Tribe.StartSite(building, at, name); }
+	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) { return m_Tribe.StartSite(building, at, name, yawDegrees); }
 	void Tribe::Services::ForgetPlacements() { m_Tribe.ForgetPlacements(); }
 	const std::vector<TribeHousehold>& Tribe::Services::Households() const { return m_Tribe.Households(); }
 	bool Tribe::Services::StationAt(const std::string& station) const { return m_Tribe.StationAt(station); }
@@ -815,6 +819,20 @@ namespace GB
 	bool Tribe::Services::TelemetryOn() const { return static_cast<bool>(m_Tribe.m_Telemetry); }
 	bool Tribe::Services::CanFarm(const TribeMember& m) const { return m_Tribe.CanFarm(m); }
 	const std::map<std::string, std::pair<int, double>>& Tribe::Services::Searches() const { return m_Tribe.m_Perception.Searches(); }
+	// T10 K13: what HouseModules (IHouseServices) and Households (IHouseholdServices) ask
+	bool Tribe::Services::CanBuild(const std::string& building) const { return m_Tribe.CanBuild(building); }
+	std::string Tribe::Services::CancelSite(const std::string& site, std::map<std::string, int>* returned) { return m_Tribe.CancelSite(site, returned); }
+	const std::function<float(float, float)>& Tribe::Services::GroundHeight() const { return m_Tribe.m_Ground; }
+	void Tribe::Services::ReadPlacementsAgain() { m_Tribe.m_PlacedAt = -1.0; m_Tribe.ForgetPlacements(); }
+	const std::vector<TribeSight>& Tribe::Services::Sights() const { return m_Tribe.m_Perception.Sights(); }
+	void Tribe::Services::OutsideGround(std::vector<GroundRect>& out) const { if (m_Tribe.m_Outside.Ground) m_Tribe.m_Outside.Ground(m_Tribe, out); }
+	bool Tribe::Services::PlayerClan() const { return m_Tribe.PlayerClan(); }
+	glm::vec2 Tribe::Services::FirePos() const { return m_Tribe.FirePos(); }
+	const std::vector<TribeSight>& Tribe::Services::SightsNow()
+	{
+		if (m_Tribe.m_Perception.Sights().empty()) m_Tribe.m_Perception.Refresh(m_Tribe.Context(), m_Tribe.m_PosCache, m_Tribe.m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
+		return m_Tribe.m_Perception.Sights();
+	}
 	// K12b-2 (FarmZones, Workshops)
 	const ProductionPlan& Tribe::Services::Plan() const { return m_Tribe.Plan(); }
 	bool Tribe::Services::ClanKnowsTech(const std::string& tech) const { return m_Tribe.ClanKnowsTech(tech); }
@@ -1080,7 +1098,7 @@ namespace GB
 		Upkeep(dt);
 		StepEconomy(dt);   // H18: spoilage and the fields (TribeEconomy.cpp)
 		PlanSettlement(dt);   // what to build next (H8; nothing without buildings)
-		m_Colony->Modules.Step(*this);   // TALLERES 10 (prototype): the yards' modules and fences (HouseModules.h; nothing with no module)
+		{ TribeContext ctx = Context(); m_Colony->Modules.Step(ctx); }   // TALLERES 10 (prototype): the yards' modules and fences (HouseModules.h; nothing with no module)
 		{ TribeContext ctx = Context(); m_Perception.KnowHome(ctx, dt, m_PosCache, m_CacheEntities); }   // the nodes round the camp are on the clan's map (T10 K7: GB/Game/ClanPerception.h)
 		lap(m_Cost.EconomyMs);
 		m_NeedTimer += dt;

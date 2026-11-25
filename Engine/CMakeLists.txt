@@ -151,6 +151,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/Yard.cpp
     src/GB/Game/HouseModules.cpp
     src/GB/Game/HouseWorks.cpp
+    src/GB/Game/Households.cpp
     src/GB/Game/BuildingProvisions.cpp
     src/GB/Game/HomeMeals.cpp
     src/GB/Game/Routes.cpp

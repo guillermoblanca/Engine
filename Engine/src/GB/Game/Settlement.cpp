@@ -5,6 +5,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/HomeMeals.h"
+#include "GB/Game/Households.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/UseLearning.h"
@@ -173,12 +174,7 @@ namespace GB
 		return n;
 	}
 
-	int Tribe::Beds() const
-	{
-		int beds = 0;
-		for (const Placed& p : Placements()) if (p.State.Done) beds += p.Def->Shelter;
-		return beds;
-	}
+	int Tribe::Beds() const { return m_HomesPart->Beds(Context()); }   // (T10 K13: GB/Game/Households.h)
 
 	bool Tribe::StationAvailable(const std::string& station) const
 	{
@@ -204,225 +200,19 @@ namespace GB
 		return CampSpot(m);   // the camp's improvised station (Config.Econ.Production.CampStations)
 	}
 
-	const Tribe::Household* Tribe::HouseholdOf(const std::string& member) const
-	{
-		for (const Household& h : m_Households)
-			if (std::find(h.Members.begin(), h.Members.end(), member) != h.Members.end()) return &h;
-		return nullptr;
-	}
+	const Tribe::Household* Tribe::HouseholdOf(const std::string& member) const { return m_HomesPart->HouseholdOf(member); }   // (T10 K13)
 
-	const Tribe::Household* Tribe::HouseholdAt(const std::string& building) const
-	{
-		for (const Household& h : m_Households) if (!h.Home.empty() && h.Home == building) return &h;
-		return nullptr;
-	}
+	const Tribe::Household* Tribe::HouseholdAt(const std::string& building) const { return m_HomesPart->HouseholdAt(building); }   // (T10 K13)
 
-	void Tribe::UpdateHouseholds()
-	{
-		std::set<std::string> alive;
-		for (const TribeMember& m : m_Members) if (!m.Dead) alive.insert(m.Name);
-		// the key of a member's household: its couple's first name; else its mother's (or father's) household; else its own name
-		std::function<std::string(const std::string&, int)> key = [&](const std::string& name, int depth) -> std::string
-		{
-			const Person* p = m_Society.Find(name);
-			if (!p || depth > 6) return name;
-			if (!p->Partner.empty() && alive.count(p->Partner)) return std::min(name, p->Partner);
-			if (!p->Mother.empty() && alive.count(p->Mother)) return key(p->Mother, depth + 1);
-			if (!p->Father.empty() && alive.count(p->Father)) return key(p->Father, depth + 1);
-			return name;
-		};
-		std::map<std::string, Household> by;
-		for (const std::string& name : alive)
-		{
-			Household& h = by[key(name, 0)];
-			h.Id = key(name, 0);
-			h.Members.push_back(name);
-		}
-		// the houses: kept by their household while it lives and the house stands; a free one goes to the biggest household without one
-		std::set<std::string> shelters;
-		for (const Placed& p : Placements()) if (p.Def->Shelter > 0) shelters.insert(p.Name);   // (a house being built is already its household's)
-		// N1c: a better house that stands replaces the one it was built for: the household moves, the old house comes down
-		for (auto it = m_Upgrades.begin(); it != m_Upgrades.end();)
-		{
-			bool standing = false, gone = true;
-			for (const Placed& p : Placements())
-			{
-				if (p.Name == it->first) { gone = false; standing = p.State.Done; }
-			}
-			if (gone) { it = m_Upgrades.erase(it); continue; }
-			if (!standing) { ++it; continue; }
-			const std::string old = it->second;
-			if (m_Entities)
-				if (const EntityId e = m_Entities->FindByName(old); e != NullEntity) m_Entities->Destroy(e);
-			if (m_Gameplay) m_Gameplay->Remove(old);
-			m_Homes.erase(old);
-			shelters.erase(old);
-			ForgetPlacements();
-			char t[48];
-			std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-			m_Journal.Lines().push_back(std::string(t) + (m_Homes.count(it->first) ? m_Homes[it->first] + "'s household" : std::string("a household")) + " moves into " + it->first + " and pulls down " + old);
-			it = m_Upgrades.erase(it);
-		}
-		for (auto it = m_Homes.begin(); it != m_Homes.end();)
-			it = !shelters.count(it->first) || !by.count(it->second) ? m_Homes.erase(it) : std::next(it);
-		for (const auto& [building, id] : m_Homes)   // (while its better house is being built, a household lives in the one that stands)
-			if (by[id].Home.empty() || !m_Upgrades.count(building)) by[id].Home = building;
-		std::vector<Household*> homeless;
-		for (auto& [id, h] : by) if (h.Home.empty()) homeless.push_back(&h);
-		std::stable_sort(homeless.begin(), homeless.end(), [](const Household* a, const Household* b) { return a->Members.size() > b->Members.size(); });
-		size_t next = 0;
-		for (const std::string& building : shelters)
-		{
-			if (m_Homes.count(building) || next >= homeless.size()) continue;
-			m_Homes[building] = homeless[next]->Id;
-			homeless[next]->Home = building;
-			++next;
-		}
-		m_Households.clear();
-		for (auto& [id, h] : by) m_Households.push_back(std::move(h));
-		for (auto it = m_Econ.Pantries.begin(); it != m_Econ.Pantries.end();)   // N1b: a household that is gone leaves its pantry to the clan
-		{
-			if (by.count(it->first)) { ++it; continue; }
-			if (m_Items) for (const ItemSlot& s : std::vector<ItemSlot>(it->second.Stacks())) it->second.Transfer(*m_Items, m_Store, s.Id, s.Count);
-			it = m_Econ.Pantries.erase(it);
-		}
-		HomeMeals::Release(*this);   // T372: a communal clan's pantry whose kitchen came down goes back to the store (GB/Game/HomeMeals.h)
-	}
+	void Tribe::UpdateHouseholds() { TribeContext ctx = Context(); m_HomesPart->UpdateHouseholds(ctx); }   // (T10 K13)
 
-	float Tribe::HouseholdWork(const Household& h, const glm::vec2& at) const
-	{
-		float v = 0.0f;
-		for (const auto& [name, e] : m_Clan.All())
-		{
-			const auto def = m_Defs.find(e.Kind);
-			if (def == m_Defs.end() || glm::distance(e.Pos, at) > 90.0f) continue;
-			float like = 0.0f;
-			for (const std::string& who : h.Members) if (const TribeMember* m = FindMember(who)) like += MemberWeight(*m, e.Kind);
-			like /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
-			const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity) * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f);
-			v += like * amount * Falloff(glm::distance(e.Pos, at), 25.0f);
-		}
-		return v;
-	}
+	float Tribe::HouseholdWork(const Household& h, const glm::vec2& at) const { return m_HomesPart->HouseholdWork(Context(), h, at); }   // (T10 K13)
 
-	glm::vec2 Tribe::SleepSpot(const TribeMember& m) const
-	{
-		auto bed = [](const Placed& p, int slot)
-		{
-			const float x = (-0.5f + (static_cast<float>(slot) + 0.5f) / static_cast<float>(p.Def->Shelter)) * 0.7f * p.Def->Footprint.x;
-			return p.Pos + glm::vec2(x, 0.0f);
-		};
-		// N1: its bed in its household's house
-		if (const Household* h = HouseholdOf(m.Name); h && !h->Home.empty())
-			for (const Placed& p : Placements())
-				if (p.Name == h->Home && p.State.Done && p.Def->Shelter > 0)
-				{
-					const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
-					if (slot < p.Def->Shelter) return bed(p, slot);
-				}
-		if (m_Colony->PlayerClan)   // T388 (F5): in the player's clan who has no bed of its own takes the next spare one, in any house, in the members' order
-		{
-			int slot = 0;
-			for (const TribeMember& o : m_Members)
-			{
-				if (&o == &m) break;
-				if (!o.Dead && !HasOwnBed(o)) ++slot;
-			}
-			const PlacedList placed = Placements();
-			std::vector<std::pair<const Placed*, int>> beds;
-			SpareBeds(placed, &beds);
-			for (const auto& [p, first] : beds)
-			{
-				if (slot < p->Def->Shelter - first) return bed(*p, first + slot);
-				slot -= p->Def->Shelter - first;
-			}
-			return CampSpot(m);
-		}
-		// The beds nobody owns go to the living members in order; who has none sleeps at its place at the camp.
-		int slot = 0;
-		for (const TribeMember& o : m_Members)
-		{
-			if (&o == &m) break;
-			if (!o.Dead) ++slot;
-		}
-		for (const Placed& p : Placements())
-		{
-			if (!p.State.Done || p.Def->Shelter <= 0 || m_Homes.count(p.Name)) continue;
-			if (slot < p.Def->Shelter)
-			{
-				const float x = (-0.5f + (static_cast<float>(slot) + 0.5f) / static_cast<float>(p.Def->Shelter)) * 0.7f * p.Def->Footprint.x;
-				return p.Pos + glm::vec2(x, 0.0f);
-			}
-			slot -= p.Def->Shelter;
-		}
-		return CampSpot(m);
-	}
+	glm::vec2 Tribe::SleepSpot(const TribeMember& m) const { return m_HomesPart->SleepSpot(Context(), m); }   // (T10 K13)
 
-	bool Tribe::HasOwnBed(const TribeMember& m) const
-	{
-		const Household* h = HouseholdOf(m.Name);
-		if (!h || h->Home.empty()) return false;
-		const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
-		for (const Placed& p : Placements())
-			if (p.Name == h->Home) return p.State.Done && slot < p.Def->Shelter;
-		return false;
-	}
+	int Tribe::Unbedded() const { return m_HomesPart->Unbedded(Context()); }   // (T10 K13)
 
-	// T388 (F5): the beds of the standing houses nobody sleeps in: a house nobody owns, all of it; in the player's clan also those its household
-	// leaves (a hut of five for one), after the household's own. In house order.
-	int Tribe::SpareBeds(const PlacedList& placed, std::vector<std::pair<const Placed*, int>>* beds) const
-	{
-		int n = 0;
-		for (const Placed& p : placed)
-		{
-			if (!p.State.Done || p.Def->Shelter <= 0) continue;
-			int first = 0;
-			if (m_Homes.count(p.Name))
-			{
-				if (!m_Colony->PlayerClan) continue;
-				const Household* h = HouseholdAt(p.Name);
-				first = h && h->Home == p.Name ? std::min(static_cast<int>(h->Members.size()), p.Def->Shelter) : p.Def->Shelter;
-			}
-			if (first >= p.Def->Shelter) continue;
-			if (beds) beds->push_back({ &p, first });
-			n += p.Def->Shelter - first;
-		}
-		return n;
-	}
-
-	int Tribe::Unbedded() const
-	{
-		int without = 0;
-		for (const TribeMember& m : m_Members) if (!m.Dead && !HasOwnBed(m)) ++without;
-		return std::max(0, without - SpareBeds(Placements()));
-	}
-
-	// What the finished buildings give the people in and around them: rest and warmth to who sleeps under a roof (one roof), and within a building's
-	// aura its warmth (a building without beds: the communal hearth) and its company (the hearth, the totem: a meeting place, H10).
-	void Tribe::ShelterNeeds(TribeMember& m, float dt)
-	{
-		if (!m_Buildings) return;
-		AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
-		if (!asc) return;
-		const glm::vec2 pos = Where(m);
-		bool roof = m.Job != "sleep";
-		for (const Placed& p : Placements())
-		{
-			if (!p.State.Done) continue;
-			const BuildingDef& d = *p.Def;
-			const float distance = glm::distance(pos, p.Pos);
-			if (!roof && d.Shelter > 0 && distance < d.Radius() + 0.6f)
-			{
-				roof = true;
-				if (d.Rest > 0.0f) SatisfyNeed(*asc, NeedName::Rest, d.Rest * dt);
-				if (d.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, d.Warmth * dt);
-				continue;
-			}
-			if (d.Aura <= 0.0f || distance > d.Reach()) continue;
-			if (d.Shelter == 0 && d.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, d.Warmth * dt);
-			if (d.Culture > 0.0f) SatisfyNeed(*asc, NeedName::Company, d.Culture * dt);
-		}
-	}
+	void Tribe::ShelterNeeds(TribeMember& m, float dt) { TribeContext ctx = Context(); m_HomesPart->ShelterNeeds(ctx, m, dt); }   // (T10 K13)
 
 	float Tribe::Defense() const
 	{
@@ -499,7 +289,7 @@ namespace GB
 		const bool sheltersOnly = !HasFire() || !ToolsReady();
 		SettlementFacts facts;
 		facts.Buildings = m_Buildings;
-		m_Colony->Modules.Facts(*this, facts);   // T367i: modules with a free slot; the ids a house's size stands for
+		m_Colony->Modules.Facts(Context(), facts);   // T367i: modules with a free slot; the ids a house's size stands for
 		for (const Placed& p : Placements()) facts.Sites.push_back({ p.Def, p.Pos, p.State.Done });
 		int open = 0;
 		for (const PlannerSite& p : facts.Sites) if (!p.Done) ++open;
@@ -755,7 +545,7 @@ namespace GB
 				if (!p.State.Done)
 					for (const auto& [item, n] : p.State.Missing)
 						if (const int left = n - InFlight(p.Name, item); left > 0) now["site " + p.Name][item] = left;
-			m_Colony->Modules.WorkDemand(*this, now);   // T367: what the works on the houses lack
+			m_Colony->Modules.WorkDemand(Context(), now);   // T367: what the works on the houses lack
 			for (const auto& [source, items] : m_SiteDemandSet)
 				for (const auto& [item, n] : items)
 					if (!now.count(source) || !now[source].count(item)) SetDemand(source, item, 0);
@@ -790,7 +580,7 @@ namespace GB
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
 		if (m_Colony->PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
 		const std::vector<BuildingNeed> needs = BuildingNeeds();
-		if (needs.empty()) { if (!UpgradeHouse()) m_Colony->Modules.PlanClosure(*this); return; }   // (T367i: a yard closed, with nothing better to do)
+		if (needs.empty()) { if (!UpgradeHouse()) { TribeContext ctx = Context(); m_Colony->Modules.PlanClosure(ctx); } return; }   // (T367i: a yard closed, with nothing better to do)
 
 		// Where: rings round the camp, each building at its own angle, off the campfire, the other buildings and the resource nodes, on ground a member
 		// can stand on. The same scene gives the same place (SettlementPlanner.h).
@@ -807,9 +597,10 @@ namespace GB
 		if (body) where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); };
 		if (body) where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); };   // T245
 		// F6: the most urgent that has a place (a long house with no room left every other building waiting); "no place" is told once a building
+		TribeContext ctx = Context();   // (T10 K13: for HouseModules::PlanNeed; references only, the same for every need)
 		for (const BuildingNeed& need : needs)
 		{
-			if (const int r = m_Colony->Modules.PlanNeed(*this, need); r != 0) { if (r > 0) return; continue; }   // T367i: a module in a yard, a house grown
+			if (const int r = m_Colony->Modules.PlanNeed(ctx, need); r != 0) { if (r > 0) return; continue; }   // T367i: a module in a yard, a house grown
 			const BuildingDef& def = m_Buildings->at(need.Building);
 			where.Def = &def;
 			where.Prefer = nullptr;
@@ -843,12 +634,12 @@ namespace GB
 			if (def.Shelter > 0)
 			{
 				const Household* h = nullptr;
-				for (const Household& o : m_Households) if (o.Home.empty() && (!h || o.Members.size() > h->Members.size())) h = &o;
+				for (const Household& o : m_HomesPart->List()) if (o.Home.empty() && (!h || o.Members.size() > h->Members.size())) h = &o;
 				if (h)
 				{
 					forWhom = h->Id;
 					std::vector<glm::vec2> kin;
-					for (const Household& o : m_Households)
+					for (const Household& o : m_HomesPart->List())
 					{
 						if (o.Home.empty() || &o == h) continue;
 						bool related = false;
@@ -878,7 +669,7 @@ namespace GB
 			{
 				std::string site;
 				StartSite(def.Id, *spot, &site);
-				if (!forWhom.empty() && !site.empty()) m_Homes[site] = forWhom;
+				if (!forWhom.empty() && !site.empty()) m_HomesPart->GiveHome(site, forWhom);   // (T10 K13: m_Homes[site] = forWhom)
 				m_Journal.Lines().back() += ": " + need.Why + (forWhom.empty() ? std::string() : " (the house of " + forWhom + "'s household)");
 				m_NoPlace.erase(def.Id);
 				return;
@@ -892,108 +683,7 @@ namespace GB
 		}
 	}
 
-	// N1c: one household at a time gets a better house (more beds, the data's "supersedes": the hut over the shelter, the long house over both), the
-	// clan knows it and can pay it, when nothing is more pressing and a site is free: built beside its house, which it pulls down when it stands.
-	bool Tribe::UpgradeHouse()
-	{
-		if (!m_Buildings || !m_Upgrades.empty() || !HasFire() || !ToolsReady()) return false;
-		int open = 0, alive = 0;
-		for (const Placed& p : Placements()) if (!p.State.Done) ++open;
-		for (const TribeMember& m : m_Members) if (!m.Dead) ++alive;
-		if (open >= std::max(1, Config.Econ.Construction.SitesFor(alive))) return false;
-		auto payable = [&](const BuildingDef& def)
-		{
-			for (const auto& [item, n] : def.TotalNeeds())
-			{
-				bool from = m_Store.Count(item) > 0;
-				for (const auto& [kind, node] : m_Defs) from = from || node.Item == item;
-				if (!from) return false;
-			}
-			return true;
-		};
-		// first a household with no house at all gets one (the beds may be enough, but they are someone else's): the smallest shelter it fits in
-		{
-			const Household* homeless = nullptr;
-			for (const Household& h : m_Households)
-				if (h.Home.empty() && h.Members.size() >= 2 && (!homeless || h.Members.size() > homeless->Members.size())) homeless = &h;   // (one alone sleeps in a free bed)
-			if (homeless)
-			{
-				const BuildingDef* pick = nullptr;
-				for (const auto& [id, def] : *m_Buildings)
-				{
-					if (def.Shelter <= 0 || !ClanKnowsBuilding(def) || !payable(def) || HouseModules::Absorbs(def.Id)) continue;   // (T367: a longhouse is a hut grown)
-					const bool fits = def.Shelter >= static_cast<int>(homeless->Members.size());
-					const bool pickFits = pick && pick->Shelter >= static_cast<int>(homeless->Members.size());
-					if (!pick || (fits && (!pickFits || def.Shelter < pick->Shelter)) || (!fits && !pickFits && def.Shelter > pick->Shelter)) pick = &def;
-				}
-				if (pick)
-				{
-					SitePlacement where;
-					where.Camp = Config.Economy.Camp;
-					where.Fire = FirePos();
-					where.SiteRadius = Config.SiteRadius;
-					where.Def = pick;
-					for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
-					if (m_Perception.Sights().empty()) m_Perception.Refresh(Context(), m_PosCache, m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
-					for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
-					where.Taken = TakenGround(*this);   // T260
-					for (const TribeMember& m : m_Members) if (!m.Dead && m.Body) { const ITribeBody* body = m.Body; where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); }; where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); }; break; }
-					const Household home = *homeless;
-					const float reach = std::max(Config.Exploration.HomeRadius, 20.0f);
-					where.Rings = std::max(5, static_cast<int>((VillageReach() - where.SiteRadius) / 3.0f));
-					where.Prefer = [this, home, reach](const glm::vec2& p) { return std::log1p(HouseholdWork(home, p)) - 2.0f * glm::distance(p, Config.Economy.Camp) / reach; };
-					std::string site;
-					if (const std::optional<glm::vec2> spot = PlaceSite(where); spot && StartSite(pick->Id, *spot, &site).empty() && !site.empty())
-					{
-						m_Homes[site] = home.Id;
-						m_Journal.Lines().back() += ": the house of " + home.Id + "'s household, which has none";
-						return true;
-					}
-				}
-			}
-		}
-		if (m_Colony->Modules.PlanGrow(*this)) return true;   // T367i (Y-1): the house of a household short of beds grows in its place first
-		const Household* who = nullptr;
-		const Placed* house = nullptr;
-		const BuildingDef* better = nullptr;
-		for (const Household& h : m_Households)
-		{
-			if (h.Home.empty() || (who && who->Members.size() >= h.Members.size())) continue;
-			const Placed* home = nullptr;
-			for (const Placed& p : Placements()) if (p.Name == h.Home && p.State.Done) home = &p;
-			if (!home) continue;
-			const BuildingDef* best = nullptr;
-			for (const auto& [id, def] : *m_Buildings)
-			{
-				if (def.Shelter <= home->Def->Shelter || std::find(def.Supersedes.begin(), def.Supersedes.end(), home->Def->Id) == def.Supersedes.end()) continue;
-				if (!ClanKnowsBuilding(def) || HouseModules::Absorbs(def.Id)) continue;   // (T367: grown into, not raised beside)
-				if (payable(def) && (!best || def.Shelter > best->Shelter)) best = &def;
-			}
-			if (best) { who = &h; house = home; better = best; }
-		}
-		if (!who) return false;
-		SitePlacement where;
-		where.Camp = Config.Economy.Camp;
-		where.Fire = FirePos();
-		where.SiteRadius = Config.SiteRadius;
-		where.Def = better;
-		for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
-		if (m_Perception.Sights().empty()) m_Perception.Refresh(Context(), m_PosCache, m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
-		for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
-		where.Taken = TakenGround(*this);   // T260
-		for (const TribeMember& m : m_Members) if (!m.Dead && m.Body) { const ITribeBody* body = m.Body; where.CanStand = [body](const glm::vec2& p) { return body->CanStandAt(p); }; where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); }; break; }
-		const glm::vec2 old = house->Pos;
-		where.Rings = std::max(5, static_cast<int>((VillageReach() - where.SiteRadius) / 3.0f));
-		where.Prefer = [old](const glm::vec2& p) { return -glm::distance(p, old); };   // as near the old house as it fits
-		const std::optional<glm::vec2> spot = PlaceSite(where);
-		if (!spot) return false;
-		std::string site;
-		if (!StartSite(better->Id, *spot, &site).empty() || site.empty()) return false;
-		m_Homes[site] = who->Id;
-		m_Upgrades[site] = house->Name;
-		m_Journal.Lines().back() += ": a better house for " + who->Id + "'s household (" + std::to_string(better->Shelter) + " beds instead of " + std::to_string(house->Def->Shelter) + ")";
-		return true;
-	}
+	bool Tribe::UpgradeHouse() { TribeContext ctx = Context(); return m_HomesPart->UpgradeHouse(ctx); }   // (T10 K13)
 
 	// How far from the fire the clan builds now: a small clan keeps close, a growing one spreads its houses and workshops out (within
 	// SettlementRadius, past which a building is not the clan's any more).
@@ -1126,13 +816,14 @@ namespace GB
 				opts.push_back(o);
 			}
 		}
-		m_Colony->Modules.WorkOptions(*this, m, opts);   // T367: the works on the standing houses (growing, closing their yards)
+		m_Colony->Modules.WorkOptions(Context(), m, opts);   // T367: the works on the standing houses (growing, closing their yards)
 	}
 
 	int Tribe::ExecuteSettlement(TribeMember& m, const UtilityOption& o)
 	{
 		if (o.Kind != "deliver" && o.Kind != "build") return -1;
-		if (const int r = m_Colony->Modules.ExecuteWork(*this, m, o); r >= 0) return r;   // T367: a work on a standing house
+		TribeContext ctx = Context();   // (T10 K13)
+		if (const int r = m_Colony->Modules.ExecuteWork(ctx, m, o); r >= 0) return r;   // T367: a work on a standing house
 		if (!m_Buildings) return 0;
 		const AbilitySystemComponent* site = m_Gameplay->Find(o.Target);
 		const BuildingDef* def = site ? BuildingOf(*site, *m_Buildings) : nullptr;
@@ -1197,7 +888,8 @@ namespace GB
 	bool Tribe::FinishSettlement(TribeMember& m, const std::string& job)
 	{
 		if (job != "deliver" && job != "build") return false;
-		if (m_Colony->Modules.FinishWork(*this, m, job)) return true;   // T367: a work on a standing house
+		TribeContext ctx = Context();   // (T10 K13)
+		if (m_Colony->Modules.FinishWork(ctx, m, job)) return true;   // T367: a work on a standing house
 		if (!m_Buildings) return true;
 		AbilitySystemComponent* site = m_Gameplay->Find(m.Detail);
 		const BuildingDef* def = site ? BuildingOf(*site, *m_Buildings) : nullptr;
@@ -1246,7 +938,7 @@ namespace GB
 	void Tribe::PostSettlementJobs()
 	{
 		if (!m_Buildings) return;
-		m_Colony->Modules.PostJobs(*this);   // T367: the works on the standing houses, as sites
+		{ TribeContext ctx = Context(); m_Colony->Modules.PostJobs(ctx); }   // T367: the works on the standing houses, as sites
 		const JobRules& rules = Config.Work.Jobs;
 		auto priority = [&](const char* kind) { const auto p = rules.Priority.find(kind); return p != rules.Priority.end() ? p->second : 1.0f; };
 		for (const Placed& p : Placements())
@@ -1274,7 +966,7 @@ namespace GB
 	float Tribe::SettlementJobScore(const TribeMember& m, const Job& job) const
 	{
 		if (!m_Buildings || !m.Body) return 0.0f;
-		if (const float s = m_Colony->Modules.JobScore(*this, m, job); s >= 0.0f) return s;   // T367: a work on a standing house
+		if (const float s = m_Colony->Modules.JobScore(Context(), m, job); s >= 0.0f) return s;   // T367: a work on a standing house
 		for (const Placed& p : Placements())
 		{
 			if (p.Name != job.Target || p.State.Done) continue;
