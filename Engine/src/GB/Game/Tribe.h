@@ -62,6 +62,7 @@ namespace GB
 	class ColonyOrders;
 	class FarmZones;
 	class HouseModules;
+	class Households;   // T10 K13: the households and their houses (GB/Game/Households.h)
 	class MealLog;
 	class RecipeChoices;
 	class ResearchQueue;
@@ -84,7 +85,6 @@ namespace GB
 	{
 		friend class StockGoals;      // T307: the stock goals of the clan (GB/Game/StockGoals.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
-		friend class HouseModules;    // TALLERES 10 (prototype): the modules of the houses' yards (GB/Game/HouseModules.h), out of this class
 	public:
 		TribeConfig Config;
 
@@ -183,7 +183,7 @@ namespace GB
 		// (else its father), and anyone else alone. Each has a house of its own, kept once given (a finished shelter: the biggest households
 		// choose first). Its members sleep in it; a new house is built where the household's work and kin are near (PlanSettlement).
 		using Household = GB::TribeHousehold;
-		const std::vector<Household>& Households() const { return m_Households; }
+		const std::vector<Household>& Households() const;   // (T10 K13: out of line, GB/Game/Households.h)
 		const Household* HouseholdOf(const std::string& member) const;
 		const Household* HouseholdAt(const std::string& building) const;   // whose house it is (nullptr: nobody's)
 		// T388 (RECORRIDO_JUGADOR P-1 "nothing"): the player's clan of the colony. The host (WorldDirector::Update, as ResearchQueue::SetPlayer)
@@ -196,7 +196,7 @@ namespace GB
 		int Unbedded() const;
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
 		std::map<std::string, int> ForeignNeeds() const;   // V5: what its production chains want and it knows nowhere to gather (the tin of bronze: it trades for it)
-		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const { return HouseholdWork(h, at); }   // N7: where a household would go
+		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const;   // N7: where a household would go (T10 K13: out of line)
 		// N1b: what a household keeps in its house (its food, by the clan's Property); nullptr = nothing yet
 		const Inventory* Pantry(const std::string& household) const { const auto it = m_Econ.Pantries.find(household); return it != m_Econ.Pantries.end() ? &it->second : nullptr; }
 		// A station is there: the camp's (Config.Econ.Production.CampStations) or a finished building's.
@@ -857,7 +857,7 @@ namespace GB
 			bool ClanKnowsBuilding(const BuildingDef& def) const override;
 			SitePlacement SitePlacementFor(const BuildingDef& def) const override;
 			float VillageReach() const override;
-			std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name) override;
+			std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) override;
 			void ForgetPlacements() override;
 			const std::vector<TribeHousehold>& Households() const override;
 			const ProductionPlan& Plan() const override;
@@ -877,6 +877,15 @@ namespace GB
 			bool TelemetryOn() const override;
 			bool CanFarm(const TribeMember& m) const override;
 			const std::map<std::string, std::pair<int, double>>& Searches() const override;
+			bool CanBuild(const std::string& building) const override;
+			std::string CancelSite(const std::string& site, std::map<std::string, int>* returned) override;
+			const std::function<float(float, float)>& GroundHeight() const override;
+			void ReadPlacementsAgain() override;
+			const std::vector<TribeSight>& Sights() const override;
+			void OutsideGround(std::vector<GroundRect>& out) const override;
+			bool PlayerClan() const override;
+			glm::vec2 FirePos() const override;
+			const std::vector<TribeSight>& SightsNow() override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -913,11 +922,9 @@ namespace GB
 		std::set<std::string> m_Announced;   // the buildings whose end the log has told
 		std::map<std::string, double> m_SiteWaiting;   // F4: since when each open site's phase waits for materials (PlanSettlement)
 		std::set<std::string> m_NoPlace;               // F6: the buildings the log said have no place (once each)
-		std::vector<Household> m_Households;           // N1 (UpdateHouseholds; not saved: the people and the homes give them back)
-		std::map<std::string, std::string> m_Homes;    // N1: building -> household id (kept once given)
-		int SpareBeds(const PlacedList& placed, std::vector<std::pair<const Placed*, int>>* beds = nullptr) const;   // T388: the player's clan's free beds (house in `placed`, its first free bed)
-		bool HasOwnBed(const TribeMember& m) const;                                     // T388: a bed in its household's standing house
-		std::map<std::string, std::string> m_Upgrades; // N1c: a better house being built -> the house it replaces (pulled down when it stands)
+		// T10 K13: the households, their homes and the upgrades in course (GB/Game/Households.h; not saved: the people and the homes give them
+		// back), behind a pointer so that Tribe.h only names its type. Made in the constructor; never null.
+		std::unique_ptr<GB::Households> m_HomesPart;
 		bool UpgradeHouse();                           // N1c: starts the better house of one household (false: none to do now)
 		float VillageReach() const;                    // how far from the fire the clan builds now (grows with its people and buildings)
 		int FieldsWanted() const;                      // G2: the fields the clan marks out now (FarmRules::FieldsFor its living members)
@@ -946,7 +953,7 @@ namespace GB
 		long long m_CostTicks = 0;
 		ClanWork m_WorkPart;          // H7: the job board, its clocks and the apprentices (T10 K11: GB/Game/ClanWork.h)
 		// T10 K11: the board by its old name, for the parts that still post and progress on it from here and from the friends (Settlement,
-		// TribeConflict, TribePlayer, TribeExplore, HouseWorks, StockGoals; K12b: ClanStores, K12b-2: FarmZones and Workshops, K12a-2: the economy's jobs post on ctx.Board); it goes as they do
+		// TribeConflict, TribePlayer, TribeExplore, StockGoals; K12b: ClanStores, K12b-2: FarmZones and Workshops, K12a-2: the economy's jobs, K13: HouseWorks post on ctx.Board); it goes as they do
 		// (K12-K17). Tribe is never copied nor moved, so the reference stays good; it is declared after m_WorkPart, which it refers to.
 		JobBoard& m_Board = m_WorkPart.Board();
 		std::map<std::string, glm::vec2> m_PosCache;

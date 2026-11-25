@@ -2,6 +2,7 @@
 #include "GB/Game/Logistics.h"
 #include "GB/Game/TribeTypes.h"
 #include <cstddef>
+#include <functional>
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
@@ -114,8 +115,10 @@ namespace GB
 		virtual std::vector<TribeSettlementSite> SettlementSites() const = 0;
 		virtual void EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) = 0;
 		virtual const Inventory* Pantry(const std::string& household) const = 0;
-		virtual bool ModuleUseSpot(const std::string& site, glm::vec2& at) const = 0;                                 // HouseModules::UseSpot
-		virtual bool ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const = 0;   // HouseModules::WorkOpenFor
+		// HouseModules::UseSpot and WorkOpenFor (K13: HouseModules talks through the context now, so RecipeChoices and ColonyDesignations may call
+		// ctx.Colony.Modules themselves and these two go; kept in K13, which does not touch those components)
+		virtual bool ModuleUseSpot(const std::string& site, glm::vec2& at) const = 0;
+		virtual bool ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const = 0;
 		virtual bool HomeDines(const std::string& home) const = 0;                                                    // HomeMeals::Dines
 		virtual bool TechKnows(const std::string& verb) const = 0;                                                    // TechVerbs::Knows
 		virtual std::string TechWhyNot(const std::string& kind, const std::string& what) const = 0;                   // TechVerbs::WhyNot
@@ -140,7 +143,8 @@ namespace GB
 		virtual bool ClanKnowsBuilding(const BuildingDef& def) const = 0;      // no technology locks it, or a living member knows one that unlocks it
 		virtual SitePlacement SitePlacementFor(const BuildingDef& def) const = 0;   // what a new site of it must clear now, as the planner sees it
 		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now
-		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name) = 0;   // a building site of `building` at `at` ("" = started)
+		// a building site of `building` at `at` ("" = started); K13: turned `yawDegrees` (0: not turned, as Tribe::StartSite), for HouseModules' modules
+		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees = 0.0f) = 0;
 		virtual void ForgetPlacements() = 0;                                 // the list Placements() handed out is stale (a building came down)
 		virtual const std::vector<TribeHousehold>& Households() const = 0;   // who lives with whom and which house is whose
 		// K12b-2: what FarmZones and Workshops ask (colony slots on the context now, as ClanStores and HomeMeals; ShopFind and FarmKnows went:
@@ -279,10 +283,38 @@ namespace GB
 		~IWildSeedServices() = default;   // never deleted through the interface: the tribe owns what implements it
 	};
 
+	// K13: what HouseModules asks (the yards, sizes, closures and works of the houses), past what the colony's services give it. Ctx.HouseDo.
+	class IHouseServices
+	{
+	public:
+		virtual bool CanBuild(const std::string& building) const = 0;       // the clan knows how to raise it (Tribe::CanBuild)
+		virtual std::string CancelSite(const std::string& site, std::map<std::string, int>* returned) = 0;   // an open site comes down, what was brought back to the store ("" = done)
+		virtual const std::function<float(float, float)>& GroundHeight() const = 0;   // the height of the ground (x, z) the host gave (Tribe::SetGround; empty: none)
+		virtual void ReadPlacementsAgain() = 0;                              // the scene changed under the sites: look up their places again (not only ForgetPlacements)
+		virtual const std::vector<TribeSight>& Sights() const = 0;          // what the members see now, as it is (ClanPerception::Sights; not refreshed)
+		virtual void OutsideGround(std::vector<GroundRect>& out) const = 0;  // the ground the other clans take (TribeOutside::Ground, when the host set one)
+
+	protected:
+		~IHouseServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
+	// K13: what Households asks (who lives with whom, the houses and the beds). Ctx.HomeDo.
+	class IHouseholdServices
+	{
+	public:
+		virtual bool PlayerClan() const = 0;                                 // the player's clan of the colony (Tribe::PlayerClan)
+		virtual glm::vec2 FirePos() const = 0;                               // where the campfire is
+		virtual const std::vector<TribeSight>& SightsNow() = 0;             // what the members see, looked at first when nothing is seen yet (ClanPerception::Refresh)
+
+	protected:
+		~IHouseholdServices() = default;   // never deleted through the interface: the tribe owns what implements it
+	};
+
 	// Every service at once: only what implements them (Tribe::Services, a test's fake of all) names it; a component names its own interface.
 	// ITribeBase goes first, so that the calls most asked (Where, Order, Say) need no adjustment of `this`.
 	class ITribeServices : public ITribeBase, public INeedPackServices, public IColonyServices, public ITrailServices, public IPerceptionServices,
-		public IExploreServices, public IRaidServices, public IWorkServices, public ILogisticsServices, public ILearningServices, public IWildSeedServices
+		public IExploreServices, public IRaidServices, public IWorkServices, public ILogisticsServices, public ILearningServices, public IWildSeedServices,
+		public IHouseServices, public IHouseholdServices
 	{
 	protected:
 		~ITribeServices() = default;
@@ -346,5 +378,7 @@ namespace GB
 		ILogisticsServices* LogisticsDo = nullptr;   // ClanLogistics (K12a)
 		ILearningServices* LearnDo = nullptr;   // UseLearning (K12b)
 		IWildSeedServices* SeedDo = nullptr;    // WildSeeds (K12b)
+		IHouseServices* HouseDo = nullptr;      // HouseModules (K13)
+		IHouseholdServices* HomeDo = nullptr;   // Households (K13)
 	};
 }
