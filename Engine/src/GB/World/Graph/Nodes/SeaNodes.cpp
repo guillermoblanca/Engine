@@ -82,6 +82,7 @@ namespace GB
 			{ "Shelf", 0.16, 0.02, 0.6, false, "the width of the slope from the land down to the sea floor, a share of half the map" },
 			{ "Rise", 1.2, 0, 20, false, "metres the land's lowest point stands above the level" },
 			{ "SeaDepth", 40, 0.5, 200, false, "metres under the level of the sea floor at the map's edge" },
+			{ "Apron", 0.1, 0, 0.5, false, "the width of the gentle strip inland of the coast (the beach), a share of half the map: the land is laid down to it" },
 			{ "Revision", 1, 1, 1, true, "behaviour version (1)" },
 		};
 		return s;
@@ -95,6 +96,7 @@ namespace GB
 		const TgField& h = height->Field;
 		const float level = Param(node, "Level", 0.0), radius = Param(node, "Radius", 0.66), coast = Param(node, "Coast", 0.22);
 		const float shelf = std::max(Param(node, "Shelf", 0.16), 0.01f), rise = Param(node, "Rise", 1.2), seaDepth = Param(node, "SeaDepth", 40.0);
+		const float apron = std::max(Param(node, "Apron", 0.1), 0.0f);
 		const float half = 0.5f * h.Size;
 		const float lowest = *std::min_element(h.Values.begin(), h.Values.end());
 		const uint32_t seed = ctx.Seed * 7919u + 101u;
@@ -109,7 +111,16 @@ namespace GB
 				// the coast: bays and headlands of a few hundred metres on a big map, a share of the map on a small one
 				const float coastAt = radius * (1.0f + coast * Fbm(p, h.Size * 0.22f, seed));
 				const float sea = Smoothstep(coastAt - 0.5f * shelf, coastAt + 0.5f * shelf, d);   // 0 on land, 1 out at sea
-				const float land = level + rise + (h.At(i, j) - lowest);
+				float land = level + rise + (h.At(i, j) - lowest);
+				// the beach: inland of the coast the land is laid down to a gentle strip that rises from just over the level to a metre and a
+				// half, and meets the hills further in
+				if (apron > 0.0f)
+				{
+					const float inner = coastAt - 0.5f * shelf - apron;
+					const float t = Smoothstep(inner, coastAt - 0.25f * shelf, d);   // 0 inland, 1 at the water
+					const float strip = level + 0.35f + 1.4f * Smoothstep(0.0f, 1.0f, (coastAt - 0.25f * shelf - d) / std::max(apron + 0.25f * shelf, 1e-3f));
+					land = land + (std::min(strip, land) - land) * t;
+				}
 				// the sea floor: a little under the level at the coast, down to SeaDepth at the map's edge
 				const float seaFloor = level - 0.4f - seaDepth * Smoothstep(coastAt, std::max(1.0f, coastAt + shelf), d);
 				out.At(i, j) = land + (seaFloor - land) * sea;

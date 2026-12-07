@@ -429,7 +429,7 @@ namespace GB
 		const char* inland = water;   // the lakes and the river (what leaves mud and gravel); the sea leaves sand
 		if (island)
 		{
-			b.Node("sea", "sea", { { "Level", o.SeaLevel } }, "", 1800, 520);
+			b.Node("sea", "sea", { { "Level", o.SeaLevel }, { "BeachReach", 13 }, { "BeachRise", 2.0 } }, "", 1800, 520);   // (wide beaches)
 			b.Edge(ground, groundPort, "sea", "height");
 			if (water) b.Edge(water, "water", "sea", "water");
 			water = "sea";

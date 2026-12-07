@@ -638,6 +638,8 @@ namespace GB
 			add(TreeSpecies::Broadleaf, 8.0f, 1); add(TreeSpecies::Broadleaf, 10.5f, 2); add(TreeSpecies::Broadleaf, 7.0f, 3, { 1.15f, 1.0f, 0.7f });   // 0-2 broadleaf
 			add(TreeSpecies::Conifer, 11.0f, 4); add(TreeSpecies::Conifer, 14.0f, 5); add(TreeSpecies::Conifer, 8.5f, 6);                               // 3-5 conifers
 			add(TreeSpecies::Bare, 8.0f, 7);                                                                                                            // 6 dead tree
+			if (desc.Type == WorldType::Island)   // 7-9 coconut palms, for the coast
+				for (uint32_t i = 0; i < 3; ++i) add(TreeSpecies::Palm, 6.5f + 1.6f * static_cast<float>(i), 20u + i);
 		}
 		// a graph whose trees come from tree_species chose their species: the recipes are its palette, Variety of each (Variant indexes them)
 		const TgNode* speciesNode = graph.PlacementOutputs.count("trees") ? TreeSpeciesNodeOf(desc.TerrainGraphDefinition.get()) : nullptr;
@@ -678,14 +680,43 @@ namespace GB
 			{
 				if (speciesNode) { pl.Variant = std::clamp(pl.Variant, 0, static_cast<int>(w.TreeRecipes.size()) - 1); w.Trees.push_back(pl); continue; }
 				if (desert) { pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, palmVariantSalt) * 2.99f); w.Trees.push_back(pl); continue; }
-				const float alt = glm::clamp((pl.Position.y - minH) / std::max(maxH - minH, 1.0f), 0.0f, 1.0f);
+				// (an island's heights are measured from the sea's level, not from the sea floor)
+				const float low = desc.Type == WorldType::Island ? std::max(minH, 0.0f) : minH;
+				const float alt = glm::clamp((pl.Position.y - low) / std::max(maxH - low, 1.0f), 0.0f, 1.0f);
 				const float r = Hash2(pl.Position.x, pl.Position.z, speciesSalt);
-				const float conifer = glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
+				// conifers high up (and on a mountain); on an island the lowland is broadleaf, more so where the soil is rich
+				const float conifer = desc.Type == WorldType::Island ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
+					: glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
 				const Biome b = w.BiomeAt(pl.Position.x, pl.Position.z);
 				if (b == Biome::Rock && r < 0.15f) pl.Variant = 6;
 				else if (r < conifer) pl.Variant = 3 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, coniferSalt) * 2.99f);
 				else pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, broadleafSalt) * 2.99f);
 				w.Trees.push_back(pl);
+			}
+			// an island's coast: coconut palms along the top of the beach, a few metres to a few tens from the sea, in groves and alone, leaning
+			// and apart from the trees inland (the salt and the sand keep the others back)
+			if (desc.Type == WorldType::Island && !speciesNode && w.TreeRecipes.size() >= 10)
+			{
+				const uint32_t groveSalt = salt(37u), palmSalt2 = salt(41u), palmPickSalt = salt(43u);
+				const std::vector<TreePlacement> inland = w.Trees;
+				auto palms = ScatterTrees(terrain.GetHeightmap(), std::max(desc.TreeBudget / 3, 12) * 3, 3, 3.2f, desc.Seed + 29, -1e9f, w.SnowLine, 30.0f, [&](float x, float z)
+				{
+					const Biome b = w.BiomeAt(x, z);
+					if (b == Biome::Water) return false;
+					const float d = w.WaterDistanceAt(x, z);
+					const float band = glm::smoothstep(1.5f, 4.0f, d) * (1.0f - glm::smoothstep(16.0f, 34.0f, d));
+					const float grove = 0.25f + 0.75f * glm::smoothstep(0.4f, 0.7f, Fbm2(x / 30.0f, z / 30.0f, groveSalt));
+					if (Hash2(x, z, palmSalt2) >= band * grove) return false;
+					for (const TreePlacement& t : inland) if (glm::distance(glm::vec2(t.Position.x, t.Position.z), glm::vec2(x, z)) < 3.5f) return false;
+					return true;
+				});
+				const size_t most = static_cast<size_t>(std::max(desc.TreeBudget / 4, 8));
+				if (palms.size() > most) palms.resize(most);
+				for (TreePlacement& pl : palms)
+				{
+					pl.Variant = 7 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, palmPickSalt) * 2.99f);
+					w.Trees.push_back(pl);
+				}
 			}
 		}
 
