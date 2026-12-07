@@ -117,7 +117,7 @@ namespace GB::Editor
 	CommandResult EditorApp::ColonyTabCommand(const std::vector<std::string>& a)
 	{
 		const std::string sub = a[0];
-		const char* usage = "colony tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | colony work fold|unfold <category> | colony work step <person> <category|job> up|down | colony work reset <person> "
+		const char* usage = "colony tab [work|stock|field|works|clan|chronicle|board|sites|homes|research|relations|off] | colony work fold|unfold <category> | colony work step <person> <category|job> up|down | colony work reset <person> "
 			"| colony stock picker | colony stock pick <item|tag> [n] | colony stock set <item|tag> <n> | colony stock off <item|tag>";
 		if (sub == "tab")
 		{
@@ -125,7 +125,7 @@ namespace GB::Editor
 			if (a[1] == "off") { m_Colony.Tab.clear(); return { true, "tab closed" }; }
 			// T336: the sheets of the clan's big sheet open by the same order (village and knowledge: the god's book's names)
 			const std::string tab = a[1] == "village" ? "clan" : a[1] == "knowledge" ? "research" : a[1];
-			if (tab != "work" && tab != "stock" && tab != "field" && !IsColonySheet(tab)) return { false, usage };
+			if (tab != "work" && tab != "stock" && tab != "field" && tab != "works" && !IsColonySheet(tab)) return { false, usage };
 			if (!ColonyTribe()) return { false, "no colony: director colony on, and a world with clans" };
 			if (!m_Hand.Menu.empty() || !m_Hand.Building.empty()) Execute("director hand off");   // (one panel over the bar at a time)
 			m_Colony.Tab = tab;
@@ -259,6 +259,7 @@ namespace GB::Editor
 		{
 			if (m_Colony.Tab == "work") DrawWorkTab(*t, room - 2.0f * T::Pad, maxH);
 			else if (m_Colony.Tab == "field") DrawFieldTab(*t, room - 2.0f * T::Pad);   // T281 (ColonyZones.cpp)
+			else if (m_Colony.Tab == "works") DrawWorksTab(*t, room - 2.0f * T::Pad);   // (ColonyWorks.cpp)
 			else DrawStockTab(*t, room - 2.0f * T::Pad, maxH);
 			m_Colony.TabBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
 		}

@@ -179,6 +179,7 @@ namespace GB::Editor
 		m_Tribe.SetSoil([this](float x, float z) { return m_World.IsBuilt() ? m_World.World().FertilityAt(x, z) : 0.5f; });   // the fields' soil: the world's fertility
 		m_Tribe.SetWellDigger([this](const std::string& name, const glm::vec2& at) { PlaceWell(name, at); });   // a big village digs more wells
 		m_Tribe.SetScenery(SceneScenery());   // T343: a farm zone clears the trees and rocks of the scenery in it
+		m_Tribe.SetGroundHost(SceneGround());   // the works on the ground level the terrain (Gameplay/EditorEarthworks.cpp)
 		RegisterBuildingContent(m_Gameplay.Library);     // the ability Build
 		m_Hostility.FromRules(m_Combat.Rules);
 		m_ClanHostility.Bind(&m_Clans, &m_Hostility);   // H14: hostility between clans is the diplomacy's (H13); predators and the table are the rest

@@ -660,6 +660,13 @@ namespace GB::Editor
 		void DrawFieldTab(const Tribe& t, float width);   // over the bar: what to do now, the crop and the plan, a zone's card
 		void ZoneKeys();                               // Enter closes the perimeter, Backspace takes a point away, Esc cancels
 		CommandResult ZoneCommand(const std::vector<std::string>& a);   // `colony zone ...`
+		// the tool Works (ColonyWorks.cpp): the works on the ground the clan's people do (GB/Game/Earthworks.h), drawn as the tool Field
+		void WorksEvaluate(const Tribe& t, const std::vector<glm::vec2>& outline);
+		void DrawWorksWorld(float ox, float oy, float w, float h);
+		void DrawWorksTab(const Tribe& t, float width);
+		void WorksKeys();
+		std::string WorksStatus();
+		CommandResult WorksCommand(const std::vector<std::string>& a);   // `colony works ...`
 		std::string ZoneStatus();                      // `colony zone status`
 		std::string ZoneLabel(const std::string& zone) const;            // "zone 3" -> "Field 3" (in the player's language)
 		std::string CropLabel(const Tribe& t, const std::string& crop) const;
@@ -728,6 +735,14 @@ namespace GB::Editor
 		std::vector<glm::vec2> PickVillageSites(int count, std::vector<glm::vec2> sites = {}) const;   // after the given ones
 		void PrepareClanTribe(Tribe& tribe);                     // binds a kept clan's tribe to the scene, the content, the regions and a spawner
 		SceneryHost SceneScenery();                              // T343: the scene's trees and rocks "Tree N"/"Rock N" for the clans (walls as PlayerMode::MakeHost's)
+		// The works on the ground (GB/Game/Earthworks.h, Gameplay/EditorEarthworks.cpp): the clans change the terrain through this host. Every sample
+		// of the heightmap it changes keeps its height of before the first change (m_TerrainEdits), so a save writes the changed ones and a load puts
+		// the world's ground back before it lays the saved ones.
+		GroundHost SceneGround();
+		struct TerrainEditLog { uint64_t Build = 0; std::map<uint32_t, float> Original; };
+		TerrainEditLog m_TerrainEdits;
+		std::string TerrainEditsJson();                          // "" when nothing changed: {"resolution": n, "samples": [[index, height], ...]}
+		void RestoreTerrainEdits(const std::string& json);       // the world's ground back, then the samples of the save ("": only back)
 		void ClearKeptClans();                                   // the clans `clan new` made go (their actors stay)
 		void RestoreClans(const std::string& json);              // after a load: the kept clans with their members' actors, then the diplomacy
 		void DrawClansSection();

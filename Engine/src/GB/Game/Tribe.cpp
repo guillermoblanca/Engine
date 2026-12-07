@@ -472,6 +472,7 @@ namespace GB
 		m_Work.Clear();   // T306
 		m_Goals.Clear();   // T307
 		m_Zones.Clear();   // T280
+		m_Works.Clear();
 		m_Research.Reset();   // T324
 		m_Modules.Clear(); m_RecipeChoices.Clear();   // TALLERES 10, TL4 (prototype)
 		m_Claims.Clear();
@@ -1822,6 +1823,7 @@ namespace GB
 		// carry materials to a construction site and build it (H8)
 		SettlementOptions(m, opts);
 		TrailOptions(m, opts);   // T5c: pave the stretch of path the clan marked (Trails.cpp; the agenda of work is applied there)
+		m_Works.Options(*this, m, opts);   // the works on the ground the player marked (Earthworks.h)
 		DataNeedOptions(m, opts);   // V5: the verbs of the needs the packs add (TribeNeeds.cpp)
 		WildSeeds::Options(*this, m, opts);   // T328: wild seed from afar when the clan may till and has none (WildSeeds.h)
 
@@ -1908,6 +1910,7 @@ namespace GB
 		if (o.Kind == "expedition" || o.Kind == "migrate") return ExecuteExplore(m, o);   // H12 (TribeExplore.cpp)
 		if (o.Kind == "make" || o.Kind == "farm" || o.Kind == "haul") return ExecuteEconomy(m, o);   // H18 (TribeEconomy.cpp)
 		if (o.Kind == "pave") return ExecuteTrails(m, o);   // T5c (Trails.cpp)
+		if (o.Kind == "earthwork") return m_Works.Execute(*this, m, o);   // (Earthworks.cpp)
 		if (Config.DataNeeds.ByVerb(o.Kind)) return ExecuteDataNeed(m, o);   // V5 (TribeNeeds.cpp)
 		if (IsOutside(o.Kind)) return m_Outside.Execute && m_Outside.Execute(*this, m, o);   // H13 (Clans.cpp)
 		if (o.Kind == "hunt" || o.Kind == "recover" || o.Kind == "care") return ExecuteConflict(m, o);   // H14 (TribeConflict.cpp)
@@ -2312,6 +2315,7 @@ namespace GB
 		else if (job == "expedition" || job == "migrate") FinishExplore(m, job);   // H12 (TribeExplore.cpp)
 		else if (IsOutside(job)) { if (m_Outside.Finish) m_Outside.Finish(*this, m, job); }   // H13 (Clans.cpp)
 		else if (FinishTrails(m, job)) {}   // T5c: "pave" (Trails.cpp)
+		else if (m_Works.Finish(*this, m, job)) {}   // "earthwork" (Earthworks.cpp)
 		else if (FinishSettlement(m, job)) {}
 		else if (job == "sleep" || job == "warm" || job == "regroup" || job == "socialize" || job == "explore")
 		{
@@ -2452,6 +2456,7 @@ namespace GB
 		if (!m_Work.Empty()) j["priorities"] = Json::parse(m_Work.ToJson());   // T306 (only with a table)
 		if (!m_Goals.Empty()) j["stock"] = Json::parse(m_Goals.ToJson());   // T307 (only with a goal)
 		if (!m_Zones.Empty()) j["farmzones"] = Json::parse(m_Zones.ToJson());   // T280 (only with a zone)
+		if (!m_Works.Empty()) j["earthworks"] = Json::parse(m_Works.ToJson());   // (only with a work)
 		if (!m_Research.Empty()) j["research"] = Json::parse(m_Research.ToJson());   // T324 (only with a queue)
 		if (!m_Modules.Empty()) j["modules"] = Json::parse(m_Modules.ToJson());   // TALLERES 10, prototype (only with a module)
 		if (!m_Modules.NoHouses()) j["yards"] = Json::parse(m_Modules.HousesToJson());   // T367: sizes, closures, works on houses (only with one)
@@ -2505,6 +2510,8 @@ namespace GB
 		if (j.contains("stock") && !goals.FromJson(j["stock"].dump())) return false;
 		FarmZones zones;   // T280 (a save with no zone has none)
 		if (j.contains("farmzones") && !zones.FromJson(j["farmzones"].dump())) return false;
+		Earthworks works;   // (a save with no work has none)
+		if (j.contains("earthworks") && !works.FromJson(j["earthworks"].dump())) return false;
 		ResearchQueue research;   // T324 (a save with no queue has none)
 		if (j.contains("research") && !research.FromJson(j["research"].dump())) return false;
 		HouseModules modules;   // TALLERES 10, prototype (a save with no module has none)
@@ -2552,6 +2559,7 @@ namespace GB
 		m_Goals = std::move(goals);   // T307
 		zones.SetPlayer(m_Zones.Player());   // T280 (the host's switch is not saved)
 		m_Zones = std::move(zones);
+		m_Works = std::move(works);
 		m_Research = std::move(research);   // T324
 		m_Modules = std::move(modules); m_RecipeChoices = std::move(choices);   // TALLERES 10, TL4 (prototype)
 		m_BoardTimer = j.value("boardTimer", 0.0f);

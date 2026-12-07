@@ -6,6 +6,7 @@
 // See docs/JUGAR.md.
 #include "EditorApp.h"
 #include "Gameplay/EditorFarmZones.h"
+#include "Gameplay/EditorEarthworks.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "UserSettings.h"
@@ -811,6 +812,7 @@ namespace GB::Editor
 		// T276 (MODO_COLONIA §4.4): a site of the player's clan (also on the colony's screen, with no character): `game site <name>` its sheet in a line,
 		// `game site cancel <name>` calls it off (what was brought goes back to the store). Names with _ for their spaces, or in several words.
 		if (sub == "founding") return FoundingCommand(std::vector<std::string>(a.begin() + 1, a.end()));   // T310 (Gameplay/EditorFounding.cpp)
+		if (sub == "works") { const Clan* wc = m_Clans.Find(HandClan()); return EarthworksCommand(wc ? wc->Folk : nullptr, std::vector<std::string>(a.begin() + 1, a.end())); }   // (Gameplay/EditorEarthworks.cpp)
 		if (sub == "zone" || sub == "zones") { const Clan* zc = m_Clans.Find(HandClan()); return FarmZoneCommand(zc ? zc->Folk : nullptr, sub, std::vector<std::string>(a.begin() + 1, a.end())); }   // T280 (Gameplay/EditorFarmZones.cpp)
 		if (sub == "verbs") { const Clan* vc = m_Clans.Find(HandClan()); if (!vc || !vc->Folk) return { false, "no clan of yours" }; const std::string r = TechVerbs::Report(*vc->Folk); return { true, r.empty() ? std::string("no technology unlocks a verb: every work is free") : r }; }   // T322 (GB/Game/TechVerbs.h)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)

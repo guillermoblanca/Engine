@@ -126,6 +126,15 @@ namespace GB
 		const std::set<size_t>* Blocked(const std::string& field) const;
 		std::string Clearing(const std::string& field) const;
 
+		// ---- clearing, shared with the works on the ground (Earthworks)
+		static void ClearAway(Tribe& tribe, const std::string& node, const std::string& zone);
+		// T343: the node type a tree or a rock of the scenery becomes ("tree", "rock": nullptr when the data has none) and its name ("scenery tree 12").
+		static const ResourceNodeDef* SceneryDef(const Tribe& tribe, PropKind kind);
+		static std::string SceneryNode(const ResourceNodeDef& def, int index);
+		// T343: the prop goes from the scenery (and its wall from the navigation) and a node of its type stands where it stood, with its ability
+		// system: nullptr when it cannot (no node type, the name taken, the host has no such prop).
+		static AbilitySystemComponent* Convert(Tribe& tribe, const SceneryProp& prop, const std::string& node, const std::string& zone);
+
 		bool Empty() const { return m_Zones.empty(); }
 		void Clear() { m_Zones.clear(); m_Blocked.clear(); m_ClearText.clear(); m_Clean.clear(); }
 		std::string ToJson() const;
@@ -146,13 +155,6 @@ namespace GB
 		// Blockers for a zone being painted: the walled plots taken out of `cells` (and listed in `walled`); refused when none is left.
 		static Reply Plots(const Tribe& tribe, std::vector<int>& cells, const glm::vec2& lo, int columns, float spacing, std::vector<std::vector<std::string>>& perCell,
 			std::vector<glm::vec2>* walled);
-		static void ClearAway(Tribe& tribe, const std::string& node, const std::string& zone);
-		// T343: the node type a tree or a rock of the scenery becomes ("tree", "rock": nullptr when the data has none) and its name ("scenery tree 12").
-		static const ResourceNodeDef* SceneryDef(const Tribe& tribe, PropKind kind);
-		static std::string SceneryNode(const ResourceNodeDef& def, int index);
-		// T343: the prop goes from the scenery (and its wall from the navigation) and a node of its type stands where it stood, with its ability
-		// system: nullptr when it cannot (no node type, the name taken, the host has no such prop).
-		static AbilitySystemComponent* Convert(Tribe& tribe, const SceneryProp& prop, const std::string& node, const std::string& zone);
 
 		std::map<std::string, Zone> m_Zones;   // field name -> the player's settings
 		bool m_Player = false;                  // the host's switch (not saved)

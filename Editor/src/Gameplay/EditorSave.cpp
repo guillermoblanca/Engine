@@ -33,6 +33,7 @@ namespace GB::Editor
 		constexpr const char* kHistorySection = "history";           // V1: what the world lived through and what each person remembers of it
 		constexpr const char* kRequestsSection = "requests";         // V3: what people asked of the player
 		constexpr const char* kDirectorSection = "director";         // T195: the god's influence, waits, pressure and book (WorldDirector)
+		constexpr const char* kTerrainSection = "terrain-edits";     // the ground the works changed (EditorEarthworks.cpp): the samples and their heights
 
 		// `wild`: the density of the resource nodes spread over the world (`resources world`), 0 when there are none; they are part of the baseline.
 		WorldParams ParamsOf(const WorldDesc& d, bool generated, float wild)
@@ -292,6 +293,7 @@ namespace GB::Editor
 			m_App.m_Gameplay.Store(user);   // the characters and plots keep their live state in their components
 			out.push_back({ kUserSection, 1, SaveSceneToString(user) });
 		}
+		if (const std::string ground = m_App.TerrainEditsJson(); !ground.empty()) out.push_back({ kTerrainSection, 1, ground });   // (only when a work changed it)
 		if (m_App.m_Ecology.Count() > 0 || m_App.m_Ecology.Born() > 0 || m_App.m_Ecology.Starved() > 0) out.push_back({ kEcologySection, 1, m_App.m_Ecology.ToJson() });
 		if (!m_App.m_Combat.All().empty() || !m_App.m_Hostility.Table().empty() || !m_App.m_Hostility.Grievances().empty())
 			out.push_back({ kCombatSection, 1, "{\"fights\":" + m_App.m_Combat.ToJson() + ",\"hostility\":" + m_App.m_Hostility.ToJson() + "}" });
@@ -384,6 +386,11 @@ namespace GB::Editor
 					GB_CLIENT_WARN("the actor {} of the save cannot be made again: {}", a.Name, error);
 			}
 			m_Actors->RestoreActors(game.Actors, false);
+		}
+		{   // the ground the works changed: the world's own back, then the save's (before the clans, whose works read it)
+			std::string ground;
+			for (const SectionBlob& s : game.Sections) if (s.Name == kTerrainSection) ground = s.Json;
+			app.RestoreTerrainEdits(ground);
 		}
 		app.ClearKeptClans();   // H13: the clans of `clan new` go; a save with them makes them again below
 		app.m_Tribe.Clear();
