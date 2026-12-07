@@ -493,7 +493,7 @@ namespace GB
 					if (auto sp = o.find("spawn"); sp != o.end())
 					{
 						if (!sp->is_object()) return "node '" + d.Id + "': spawn must be an object";
-						static const char* const kBiomes[] = { "Meadow", "Forest", "Shore", "Rock", "Snow", "Dunes" };
+						static const char* const kBiomes[] = { "Meadow", "Forest", "Shore", "Rock", "Snow", "Dunes", "Water" };
 						if (auto bs = sp->find("biomes"); bs != sp->end())
 							for (const Json& b : *bs)
 							{
@@ -507,6 +507,14 @@ namespace GB
 						d.Spawn.WaterWithin = sp->value("waterWithin", 0.0f);
 						d.Spawn.Clump = sp->value("clump", 0.0f);
 						d.Spawn.Max = sp->value("max", 0);
+						if (auto dp = sp->find("depth"); dp != sp->end())
+						{
+							if (!dp->is_array() || dp->size() != 2 || !(*dp)[0].is_number() || !(*dp)[1].is_number()) return "node '" + d.Id + "': spawn depth must be [min, max]";
+							d.Spawn.DepthMin = (*dp)[0].get<float>();
+							d.Spawn.DepthMax = (*dp)[1].get<float>();
+							d.Spawn.Sea = sp->value("sea", false);
+							if (!(d.Spawn.DepthMin >= 0.0f && d.Spawn.DepthMax > d.Spawn.DepthMin && d.Spawn.DepthMax <= 50.0f)) return "node '" + d.Id + "': spawn depth must be 0 <= min < max <= 50";
+						}
 						str(*sp, "prop", d.Spawn.Prop);
 						d.Spawn.ScaleMin = sp->value("scaleMin", 1.0f);
 						d.Spawn.ScaleMax = sp->value("scaleMax", d.Spawn.ScaleMin);
@@ -630,6 +638,8 @@ namespace GB
 				if (d.Spawn.WaterWithin > 0.0f) sp["waterWithin"] = Round3(d.Spawn.WaterWithin);
 				if (d.Spawn.Clump > 0.0f) sp["clump"] = Round3(d.Spawn.Clump);
 				if (d.Spawn.Max > 0) sp["max"] = d.Spawn.Max;
+				if (d.Spawn.Underwater()) sp["depth"] = { Round3(d.Spawn.DepthMin), Round3(d.Spawn.DepthMax) };
+				if (d.Spawn.Sea) sp["sea"] = true;
 				if (!d.Spawn.Prop.empty()) sp["prop"] = d.Spawn.Prop;
 				if (d.Spawn.ScaleMin != 1.0f || d.Spawn.ScaleMax != 1.0f) { sp["scaleMin"] = Round3(d.Spawn.ScaleMin); sp["scaleMax"] = Round3(d.Spawn.ScaleMax); }
 				if (d.Spawn.Stack > 0) sp["stack"] = d.Spawn.Stack;

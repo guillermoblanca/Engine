@@ -83,6 +83,8 @@ namespace GB
 			{ "Rise", 1.2, 0, 20, false, "metres the land's lowest point stands above the level" },
 			{ "SeaDepth", 40, 0.5, 200, false, "metres under the level of the sea floor at the map's edge" },
 			{ "Apron", 0.1, 0, 0.5, false, "the width of the gentle strip inland of the coast (the beach), a share of half the map: the land is laid down to it" },
+			{ "Reef", 0.1, 0, 0.5, false, "the width of the reef flat past the coast, a share of half the map: a bed a wader's depth under the level (seaweed, corals) before the drop" },
+			{ "ReefDepth", 0.65, 0.2, 3, false, "metres of water over the reef flat, on average (sand channels go deeper, coral heads shallower)" },
 			{ "Revision", 1, 1, 1, true, "behaviour version (1)" },
 		};
 		return s;
@@ -97,6 +99,7 @@ namespace GB
 		const float level = Param(node, "Level", 0.0), radius = Param(node, "Radius", 0.66), coast = Param(node, "Coast", 0.22);
 		const float shelf = std::max(Param(node, "Shelf", 0.16), 0.01f), rise = Param(node, "Rise", 1.2), seaDepth = Param(node, "SeaDepth", 40.0);
 		const float apron = std::max(Param(node, "Apron", 0.1), 0.0f);
+		const float reef = std::max(Param(node, "Reef", 0.1), 0.0f), reefDepth = Param(node, "ReefDepth", 0.65);
 		const float half = 0.5f * h.Size;
 		const float lowest = *std::min_element(h.Values.begin(), h.Values.end());
 		const uint32_t seed = ctx.Seed * 7919u + 101u;
@@ -121,8 +124,12 @@ namespace GB
 					const float strip = level + 0.35f + 1.4f * Smoothstep(0.0f, 1.0f, (coastAt - 0.25f * shelf - d) / std::max(apron + 0.25f * shelf, 1e-3f));
 					land = land + (std::min(strip, land) - land) * t;
 				}
-				// the sea floor: a little under the level at the coast, down to SeaDepth at the map's edge
-				const float seaFloor = level - 0.4f - seaDepth * Smoothstep(coastAt, std::max(1.0f, coastAt + shelf), d);
+				// the sea floor: a little under the level at the coast; then the reef flat, a wader's depth with shallower heads and deeper sand
+				// channels (a noise of some 20 m); then down to SeaDepth at the map's edge
+				const float reefOut = coastAt + 0.5f * shelf + reef;
+				const float lumps = reef > 0.0f ? 0.35f * Fbm(p, 22.0f, seed + 17u) : 0.0f;
+				const float flat = level - 0.4f - (reefDepth - 0.4f + lumps) * Smoothstep(coastAt, coastAt + 0.5f * shelf, d);
+				const float seaFloor = std::min(flat, level - 0.25f) - seaDepth * Smoothstep(reefOut, std::max(1.0f, reefOut + shelf), d);
 				out.At(i, j) = land + (seaFloor - land) * sea;
 			}
 		return true;

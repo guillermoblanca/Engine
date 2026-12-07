@@ -44,6 +44,13 @@
       "grass_dry":   { "color": [0.66, 0.6, 0.36], "texture": "grass", "uvScale": 3.0, "roughness": 0.8, "wind": 0.2, "doubleSided": true },
       "reed":        { "color": [0.42, 0.58, 0.3], "texture": "grass", "uvScale": 2.0, "roughness": 0.7, "wind": 0.45, "doubleSided": true },
       "reed_head":   { "color": [0.42, 0.3, 0.2], "texture": "fur", "uvScale": 6.0, "roughness": 0.9 },
+      "kelp":        { "color": [0.36, 0.34, 0.14], "texture": "grass", "uvScale": 1.5, "roughness": 0.45, "wind": 0.3, "windHeight": 0.5, "doubleSided": true },
+      "sea_lettuce": { "color": [0.32, 0.6, 0.2], "roughness": 0.4, "wind": 0.2, "windHeight": 0.3, "doubleSided": true },
+      "coral_rock":  { "color": [0.74, 0.7, 0.6], "texture": "stone", "uvScale": 2.5, "roughness": 0.9, "grain": 0.5, "layers": { "moss": { "amount": 0.35, "color": [0.25, 0.3, 0.12] } } },
+      "coral_pink":  { "color": [1.0, 0.38, 0.5], "texture": "stone", "uvScale": 4.0, "roughness": 0.7 },
+      "coral_orange":{ "color": [1.0, 0.5, 0.12], "texture": "stone", "uvScale": 4.0, "roughness": 0.7 },
+      "coral_violet":{ "color": [0.55, 0.3, 0.9], "texture": "stone", "uvScale": 4.0, "roughness": 0.7 },
+      "coral_brain": { "color": [0.9, 0.78, 0.3], "texture": "stone", "uvScale": 6.0, "roughness": 0.75, "grain": 0.6 },
       "frost":       { "color": [0.86, 0.92, 1.0], "texture": "stone", "uvScale": 2.0, "roughness": 0.3 },
       "thatch":      { "color": [1.0, 1.0, 1.0], "texture": "thatch", "uvScale": 0.7, "roughness": 0.9, "wind": 0.3, "windRoot": "top", "seasonTint": 0.2 },
       "wicker":      { "color": [1.0, 1.0, 1.0], "texture": "wicker", "uvScale": 2.5, "roughness": 0.8 },
@@ -179,6 +186,26 @@
           { "name": "Reeds", "shape": "blade", "size": [0.05, 2.1, 0.25], "material": "reed", "count": 16, "layout": "scatter", "radius": 0.7, "jitter": 0.7, "show": [0, 1], "progressive": true },
           { "name": "Reeds Heads", "shape": "cylinder", "pos": [0.25, 1.9, 0], "size": [0.04, 0.25, 0.04], "material": "reed_head", "sides": 5, "count": 6, "layout": "scatter", "radius": 0.5, "jitter": 0.6, "show": [0, 1], "progressive": true },
           { "name": "Stubble", "shape": "blade", "size": [0.04, 0.2, 0.02], "material": "reed", "count": 10, "layout": "scatter", "radius": 0.6, "jitter": 0.5, "show": [-1, 0.2] }
+        ]
+      },
+      "kelp_bed": {
+        "variants": 3, "note": "olive kelp and bright sea lettuce on a stony patch of the shallows: picked frond by frond",
+        "parts": [
+          { "name": "Stones", "shape": "blob", "pos": [0, 0.02, 0], "size": [0.22, 0.1, 0.18], "material": "coral_rock", "count": 4, "layout": "scatter", "radius": 0.6, "detail": 1, "rough": 0.35, "flat": -0.3, "jitter": 0.7 },
+          { "name": "Kelp", "shape": "blade", "size": [0.12, 0.7, 0.35], "material": "kelp", "count": 18, "layout": "scatter", "radius": 0.75, "jitter": 0.8, "show": [0, 1], "progressive": true },
+          { "name": "Lettuce", "shape": "blob", "pos": [0, 0.04, 0], "size": [0.14, 0.05, 0.12], "material": "sea_lettuce", "count": 7, "layout": "scatter", "radius": 0.6, "detail": 1, "rough": 0.6, "flat": -0.4, "jitter": 0.8, "show": [0.2, 1], "progressive": true },
+          { "name": "Stubs", "shape": "blade", "size": [0.06, 0.08, 0.05], "material": "kelp", "count": 8, "layout": "scatter", "radius": 0.6, "jitter": 0.5, "show": [-1, 0.2] }
+        ]
+      },
+      "coral_head": {
+        "variants": 4, "note": "a low coral head in the shallows: brain coral on a pale rock with branching and fan corals; broken off for lime",
+        "parts": [
+          { "name": "Rock", "shape": "blob", "pos": [0, 0.04, 0], "size": [0.8, 0.2, 0.65], "material": "coral_rock", "detail": 2, "rough": 0.4, "flat": -0.3 },
+          { "name": "Brain", "shape": "blob", "pos": [0, 0.16, 0], "size": [0.3, 0.2, 0.3], "material": "coral_brain", "count": 2, "radius": 0.42, "detail": 2, "rough": 0.2, "flat": -0.4, "jitter": 0.6, "show": [0.5, 1], "progressive": true },
+          { "name": "Branches Pink", "shape": "cylinder", "pos": [0, 0.1, 0], "size": [0.06, 0.38, 0.02], "material": "coral_pink", "sides": 5, "bend": 0.1, "count": 11, "layout": "scatter", "radius": 0.6, "jitter": 0.9, "show": [0, 1], "progressive": true },
+          { "name": "Branches Orange", "shape": "cylinder", "pos": [0.15, 0.08, 0.1], "size": [0.05, 0.3, 0.02], "material": "coral_orange", "sides": 5, "bend": 0.08, "count": 8, "layout": "scatter", "radius": 0.55, "jitter": 0.9, "show": [0.25, 1], "progressive": true },
+          { "name": "Fans", "shape": "blade", "pos": [0, 0.08, 0], "size": [0.34, 0.4, 0.06], "material": "coral_violet", "count": 4, "radius": 0.6, "jitter": 0.7, "show": [0.6, 1], "progressive": true },
+          { "name": "Rubble", "shape": "blob", "pos": [0, 0.02, 0], "size": [0.06, 0.04, 0.05], "material": "coral_brain", "count": 6, "layout": "scatter", "radius": 0.6, "detail": 0, "rough": 0.4, "jitter": 0.8 }
         ]
       },
       "fiber_grass": {

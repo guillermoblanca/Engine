@@ -6,6 +6,7 @@
     { "id": "nuts", "name": "Nuts", "category": "food", "weight": 0.1, "stack": 30, "tags": [ "Item.Food.Nut" ], "ability": "Eat", "shelfLife": 14400.0 },
     { "id": "mushrooms", "name": "Mushrooms", "category": "food", "weight": 0.1, "stack": 20, "tags": [ "Item.Food.Fungus" ], "ability": "Eat", "shelfLife": 1200.0 },
     { "id": "greens", "name": "Wild greens", "category": "food", "weight": 0.1, "stack": 20, "tags": [ "Item.Food.Green" ], "ability": "Eat", "shelfLife": 900.0 },
+    { "id": "seaweed", "name": "Seaweed", "category": "food", "weight": 0.2, "stack": 20, "tags": [ "Item.Food.Seaweed" ], "ability": "Eat", "shelfLife": 1200.0 },
     { "id": "eggs", "name": "Eggs", "category": "food", "weight": 0.1, "stack": 12, "tags": [ "Item.Food.Egg" ], "ability": "Eat", "shelfLife": 2400.0 },
     { "id": "honey", "name": "Honey", "category": "food", "weight": 0.3, "stack": 10, "tags": [ "Item.Food.Sweet" ], "ability": "Eat" },
     { "id": "fish", "name": "Fish", "category": "food", "weight": 0.4, "stack": 10, "tags": [ "Item.Food.Fish" ], "ability": "Eat", "shelfLife": 900.0 },

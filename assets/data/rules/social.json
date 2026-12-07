@@ -609,6 +609,7 @@
         "peas": { "group": "legume", "nutrition": 12.0 },
         "pottage": { "group": "legume", "nutrition": 40.0 },
         "greens": { "group": "green", "nutrition": 15.0 },
+        "seaweed": { "group": "green", "nutrition": 10.0 },
         "honey": { "group": "sweet", "nutrition": 20.0 },
         "meat": { "group": "meat", "nutrition": 35.0 },
         "mushrooms": { "group": "fungus", "nutrition": 18.0 },

@@ -27,6 +27,8 @@ static ResourceGround Synthetic()
 	g.Max = { 120.0f, 120.0f };
 	g.Height = [](float x, float z) { return 0.04f * x + 0.5f * std::sin(z * 0.05f); };
 	g.WaterDistance = [](float, float z) { return std::max(0.0f, 90.0f - z); };
+	g.WaterDepth = [](float, float z) { return std::max(0.0f, 0.03f * (z - 90.0f)); };   // the bed slopes down from its shore: 0.9 m at the edge
+	g.InSea = [](float x, float z) { return z >= 90.0f && x > -100.0f; };                  // the water is a sea, but for a lake in the far west
 	g.Biome = [](float x, float z) -> std::string
 	{
 		if (z >= 90.0f) return "Water";
@@ -57,6 +59,15 @@ int GBTest_world_resources(int, char**)
 	for (const auto& [id, n] : counts) std::fprintf(stderr, " %s %d", id.c_str(), n);
 	std::fprintf(stderr, "\n");
 
+	// the nodes of the water bed stand at their depth, every other node on dry ground
+	for (const ResourceSpot& s : spots)
+	{
+		const ResourceSpawnDef& sp = defs.at(s.Node).Spawn;
+		const float depth = ground.WaterDepth(s.Position.x, s.Position.z);
+		if (sp.Underwater()) Check(depth >= sp.DepthMin && depth <= sp.DepthMax && (!sp.Sea || ground.InSea(s.Position.x, s.Position.z)), "a node of the water bed grows at its depth, in the sea if it asks for it");
+		else Check(depth == 0.0f, "no other node stands in the water");
+	}
+
 	// every type with a spawn shows up on this ground, which has all its biomes
 	for (const auto& [id, def] : defs)
 		if (def.Spawn.Placed() && !counts.count(id)) { std::fprintf(stderr, "  (missing: %s)\n", id.c_str()); Check(false, "every type with a spawn is placed somewhere"); }
@@ -70,7 +81,7 @@ int GBTest_world_resources(int, char**)
 		const float x = s.Position.x, z = s.Position.z;
 		if (!Contains(sp.Biomes, ground.Biome(x, z))) ++badBiome;
 		if (ground.SlopeDegrees(x, z) > sp.MaxSlope) ++steep;
-		if (ground.WaterDistance(x, z) < 1.0f) ++wet;
+		if (!sp.Underwater() && ground.WaterDistance(x, z) < 1.0f) ++wet;
 		if (sp.WaterWithin > 0.0f && ground.WaterDistance(x, z) > sp.WaterWithin) ++farFromWater;
 		if (x < ground.Min.x + 2.0f || x > ground.Max.x - 2.0f || z < ground.Min.y + 2.0f || z > ground.Max.y - 2.0f) ++outside;
 		if (std::fabs(s.Position.y - ground.Height(x, z)) > 1e-4f) ++offGround;
@@ -138,7 +149,8 @@ int GBTest_world_resources(int, char**)
 		std::map<std::string, ResourceNodeDef> n2;
 		const std::string error = LoadContent(ContentToJson(items, recipes, defs), i2, r2, n2);
 		Check(error.empty() && n2.at("clay_bank").Spawn.WaterWithin == defs.at("clay_bank").Spawn.WaterWithin && n2.at("copper_vein").Spawn.Max == 5
-			&& n2.at("tree").Spawn.Biomes == defs.at("tree").Spawn.Biomes, "the spawn of each node survives a round trip through the content JSON");
+			&& n2.at("tree").Spawn.Biomes == defs.at("tree").Spawn.Biomes
+			&& n2.at("coral_head").Spawn.DepthMin == defs.at("coral_head").Spawn.DepthMin && n2.at("coral_head").Spawn.DepthMax == defs.at("coral_head").Spawn.DepthMax, "the spawn of each node survives a round trip through the content JSON");
 		const std::string bad = R"({"nodes":[{"id":"x","item":"wood","spawn":{"biomes":["Jungle"],"perHectare":1}}]})";
 		Check(!LoadContent(bad, i2, r2, n2).empty(), "an unknown biome is refused");
 		const std::string badClump = R"({"nodes":[{"id":"x","item":"wood","spawn":{"biomes":["Forest"],"perHectare":1,"clump":1.5}}]})";
