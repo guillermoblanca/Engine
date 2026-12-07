@@ -1861,6 +1861,7 @@ namespace GB::Editor
 				if (ImGui::MenuItem("Desert")) Execute("generate desert");
 				if (ImGui::MenuItem("Island")) Execute("generate island");
 				if (ImGui::MenuItem("Archipelago")) Execute("generate archipelago");
+				if (ImGui::MenuItem("Continent")) Execute("generate continent");
 				ImGui::EndMenu();
 			}
 			if (ImGui::MenuItem("New scene", "empty: camera and sun only")) Execute("scene new");
@@ -2154,7 +2155,7 @@ namespace GB::Editor
 	{
 		if (ImGui::Begin("World", &m_Panels.World))
 		{
-			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island", "Archipelago" };   // (in the order of WorldType)
+			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island", "Archipelago", "Continent" };   // (in the order of WorldType)
 			m_WorldTypeIndex = static_cast<int>(m_WorldDesc.Type);
 			if (ImGui::Combo("type", &m_WorldTypeIndex, types, kWorldTypeCount))
 				m_WorldDesc.Type = static_cast<WorldType>(m_WorldTypeIndex);

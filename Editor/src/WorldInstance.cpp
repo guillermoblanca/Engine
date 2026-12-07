@@ -154,13 +154,22 @@ namespace GB::Editor
 					dry = std::max(dry, glm::clamp((0.5f - wet) * 1.4f + (patch - 0.5f) * 1.1f, 0.0f, 1.0f) * 0.4f);
 					tint *= glm::mix(glm::vec3(0.97f, 0.97f, 0.98f), glm::vec3(1.04f, 1.0f, 0.9f), glm::clamp(patch * 1.3f - 0.15f, 0.0f, 1.0f));
 				}
+				// a continent's zones (GeneratedWorld::ClimateAt): the steppe's grass sun-cured to straw, the taiga's a darker, cooler green
+				const glm::vec3 zone = world->ClimateAt(x, z).Weights;
+				if (zone.x < 0.999f)
+				{
+					tint *= glm::vec3(1.0f) + zone.y * glm::vec3(-0.14f, -0.06f, 0.02f) + zone.z * glm::vec3(0.16f, 0.02f, -0.25f);
+					dry = glm::mix(dry, 0.9f, zone.z) * (1.0f - 0.5f * zone.y);
+				}
 				return glm::vec4(tint, dry);
 			};
 			gp.HeightScaleFn = [this, world, seed, open](float x, float z)
 			{
 				const float soil = 0.6f + 0.55f * glm::smoothstep(0.15f, 0.8f, world->FertilityAt(x, z));
 				const float clump = open ? 0.55f + 0.6f * glm::smoothstep(0.35f, 0.75f, TerrainNoise::Fbm(x / 7.0f, z / 7.0f, 3, seed * 31u + 503u)) : 1.0f;
-				return soil * clump * (1.0f - 0.6f * TroddenAt(x, z));
+				const glm::vec3 zone = world->ClimateAt(x, z).Weights;   // (the steppe's grass stands tall, the taiga's is short under the trees)
+				const float climate = 1.0f + 0.45f * zone.z - 0.25f * zone.y;
+				return soil * clump * climate * (1.0f - 0.6f * TroddenAt(x, z));
 			};
 			m_Grass = std::make_unique<GrassField>(gp);
 			m_GrassGpu = std::make_unique<GrassGpu>(*m_Grass);   // uploads when first drawn, and again after every Recenter or Regrow

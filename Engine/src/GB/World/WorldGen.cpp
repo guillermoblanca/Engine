@@ -110,6 +110,7 @@ namespace GB
 			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes
 				: IsSeaWorld(desc.Type) ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
 			o.Islands = desc.Type == WorldType::Archipelago ? 5 : 1;   // (as many as fit: the node places them)
+			o.Climate = desc.Type == WorldType::Continent;
 			// (an island's lake is in its high ground, its river runs to the sea: TerrainGraphPresets.cpp)
 			o.Lake = desc.Lake;
 			o.River = desc.River;
@@ -420,6 +421,18 @@ namespace GB
 
 	float GeneratedWorld::MoistureAt(float x, float z) const { return MoistureField.N > 1 ? MoistureField.Sample(x, z) : Fbm2(x / 60.0f, z / 60.0f, Desc.Seed * 7u + 3u); }
 
+	ClimateSample GeneratedWorld::ClimateAt(float x, float z) const
+	{
+		ClimateSample s;
+		if (TemperatureField.N > 1) s.Temperature = TemperatureField.Sample(x, z);
+		if (TaigaField.N > 1 && SteppeField.N > 1)
+		{
+			const float taiga = std::clamp(TaigaField.Sample(x, z), 0.0f, 1.0f), steppe = std::clamp(SteppeField.Sample(x, z), 0.0f, 1.0f - taiga);
+			s.Weights = { 1.0f - taiga - steppe, taiga, steppe };
+		}
+		return s;
+	}
+
 	float GeneratedWorld::FertilityAt(float x, float z) const
 	{
 		if (FertilityField.N > 1) return std::clamp(FertilityField.Sample(x, z), 0.0f, 1.0f);
@@ -609,6 +622,9 @@ namespace GB
 		if (const auto it = graph.Outputs.find("biome"); it != graph.Outputs.end()) w.BiomeField = it->second;
 		if (const auto it = graph.Outputs.find("moisture"); it != graph.Outputs.end()) w.MoistureField = it->second;
 		if (const auto it = graph.Outputs.find("fertility"); it != graph.Outputs.end()) w.FertilityField = it->second;
+		if (const auto it = graph.Outputs.find("temperature"); it != graph.Outputs.end()) w.TemperatureField = it->second;
+		if (const auto it = graph.Outputs.find("zone_taiga"); it != graph.Outputs.end()) w.TaigaField = it->second;
+		if (const auto it = graph.Outputs.find("zone_steppe"); it != graph.Outputs.end()) w.SteppeField = it->second;
 		// what the graph published for settling (Settle.h): read as they are, nothing above depends on them
 		if (const auto it = graph.PathOutputs.find("settlements"); it != graph.PathOutputs.end()) DecodeSites(it->second, w.Settlements);
 		if (const auto it = graph.PathOutputs.find("trails"), info = graph.PathOutputs.find("trail_info"); it != graph.PathOutputs.end() && info != graph.PathOutputs.end())
@@ -644,6 +660,19 @@ namespace GB
 			add(TreeSpecies::Bare, 8.0f, 7);                                                                                                            // 6 dead tree
 			if (IsSeaWorld(desc.Type))   // 7-9 coconut palms, for the coast
 				for (uint32_t i = 0; i < 3; ++i) add(TreeSpecies::Palm, 6.5f + 1.6f * static_cast<float>(i), 20u + i);
+			if (desc.Type == WorldType::Continent)   // 7-9 the steppe's low, flat-topped thorn trees; 10-11 the taiga's birches
+			{
+				for (uint32_t i = 0; i < 3; ++i)
+				{
+					TreeParams tp; tp.Species = TreeSpecies::Broadleaf; tp.Style = 0; tp.Height = 5.0f + 1.0f * static_cast<float>(i); tp.Seed = 50u + i;
+					tp.LeafTint = { 0.95f, 0.82f, 0.45f }; tp.LeafDensity = 0.55f; w.TreeRecipes.push_back(tp);
+				}
+				for (uint32_t i = 0; i < 2; ++i)
+				{
+					TreeParams tp; tp.Species = TreeSpecies::Broadleaf; tp.Style = 2; tp.Height = 10.0f + 2.0f * static_cast<float>(i); tp.Seed = 60u + i;
+					tp.LeafTint = { 1.0f, 1.04f, 0.68f }; tp.LeafDensity = 0.75f; w.TreeRecipes.push_back(tp);
+				}
+			}
 		}
 		// a graph whose trees come from tree_species chose their species: the recipes are its palette, Variety of each (Variant indexes them)
 		const TgNode* speciesNode = graph.PlacementOutputs.count("trees") ? TreeSpeciesNodeOf(desc.TerrainGraphDefinition.get()) : nullptr;
@@ -679,17 +708,37 @@ namespace GB
 			if (graphTrees != graph.PlacementOutputs.end())   // (a density read between its samples may let one through: a tree never stands in the water or on a shore)
 				spots.erase(std::remove_if(spots.begin(), spots.end(), [&](const TreePlacement& p) { const Biome b = w.BiomeAt(p.Position.x, p.Position.z); return b == Biome::Water || b == Biome::Shore; }), spots.end());
 			if (static_cast<int>(spots.size()) > desc.TreeBudget) spots.resize(static_cast<size_t>(desc.TreeBudget));
-			const uint32_t palmVariantSalt = salt(3u), speciesSalt = salt(13u), coniferSalt = salt(17u), broadleafSalt = salt(19u);
+			const uint32_t palmVariantSalt = salt(3u), speciesSalt = salt(13u), coniferSalt = salt(17u), broadleafSalt = salt(19u), zoneSalt = salt(23u), zoneTreeSalt = salt(29u);
+			const bool zoned = desc.Type == WorldType::Continent && w.TreeRecipes.size() >= 12;
 			for (TreePlacement& pl : spots)
 			{
 				if (speciesNode) { pl.Variant = std::clamp(pl.Variant, 0, static_cast<int>(w.TreeRecipes.size()) - 1); w.Trees.push_back(pl); continue; }
 				if (desert) { pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, palmVariantSalt) * 2.99f); w.Trees.push_back(pl); continue; }
+				if (zoned)   // a continent: each tree belongs to one zone, drawn by the zones' weights where it stands (the bands between them mix)
+				{
+					const glm::vec3 zone = w.ClimateAt(pl.Position.x, pl.Position.z).Weights;
+					const float pick = Hash2(pl.Position.x, pl.Position.z, zoneSalt), r = Hash2(pl.Position.x, pl.Position.z, zoneTreeSalt);
+					if (pick < zone.y)   // taiga: spruce and pine, a birch in five
+					{
+						pl.Variant = r < 0.2f ? 10 + static_cast<int>(r * 9.99f) : 3 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, coniferSalt) * 2.99f);
+						w.Trees.push_back(pl);
+						continue;
+					}
+					if (pick < zone.y + zone.z)   // steppe: thorn trees, scattered (one in four of the spots is left bare)
+					{
+						if (r < 0.25f) continue;
+						pl.Variant = 7 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, broadleafSalt) * 2.99f);
+						w.Trees.push_back(pl);
+						continue;
+					}
+				}
 				// (an island's heights are measured from the sea's level, not from the sea floor)
 				const float low = IsSeaWorld(desc.Type) ? std::max(minH, 0.0f) : minH;
 				const float alt = glm::clamp((pl.Position.y - low) / std::max(maxH - low, 1.0f), 0.0f, 1.0f);
 				const float r = Hash2(pl.Position.x, pl.Position.z, speciesSalt);
 				// conifers high up (and on a mountain); on an island the lowland is broadleaf, more so where the soil is rich
 				const float conifer = IsSeaWorld(desc.Type) ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
+					: zoned ? glm::clamp(0.05f + 0.45f * alt, 0.0f, 0.5f)   // (a continent's temperate woods: oak and beech, pines on the heights)
 					: glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
 				const Biome b = w.BiomeAt(pl.Position.x, pl.Position.z);
 				if (b == Biome::Rock && r < 0.15f) pl.Variant = 6;

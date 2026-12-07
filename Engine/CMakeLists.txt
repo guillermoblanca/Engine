@@ -84,11 +84,13 @@ add_library(GB_WorldGen STATIC
     src/GB/World/Graph/Nodes/SurfaceLayerNodes.cpp
     src/GB/World/Graph/Nodes/SeaNodes.cpp
     src/GB/World/Graph/Nodes/SoilNodes.cpp
+    src/GB/World/Graph/Nodes/ClimateNode.cpp
     src/GB/World/Graph/Nodes/ValleyNodes.cpp
     src/GB/World/Graph/Nodes/ScatterNode.cpp
     src/GB/World/Graph/Nodes/BiomeClassifyNode.cpp
     src/GB/World/Graph/Nodes/BuiltinNodes.cpp
     src/GB/World/Biome.cpp
+    src/GB/World/Climate.cpp
     src/GB/World/Settle.cpp
     src/GB/World/Graph/Nodes/SettleNodes.cpp)
 

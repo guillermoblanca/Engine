@@ -1,3 +1,4 @@
+#include "GB/World/Graph/Nodes/ClimateNode.h"
 #include "GB/World/Graph/Nodes/BuiltinNodes.h"
 #include "GB/World/Graph/ITerrainNode.h"
 #include "GB/World/Graph/Nodes/BiomeClassifyNode.h"
@@ -56,6 +57,7 @@ namespace GB
 		registry.Register("blend", [] { return std::make_unique<BlendNode>(); });
 		registry.Register("strata", [] { return std::make_unique<StrataNode>(); });
 		registry.Register("moisture", [] { return std::make_unique<MoistureNode>(); });
+		registry.Register("climate", [] { return std::make_unique<ClimateNode>(); });   // zones of one map (Nodes/ClimateNode.h)
 		// valleys along a course (Nodes/ValleyNodes.h)
 		registry.Register("path_curve", [] { return std::make_unique<PathCurveNode>(); });
 		registry.Register("valley_carve", [] { return std::make_unique<ValleyCarveNode>(); });

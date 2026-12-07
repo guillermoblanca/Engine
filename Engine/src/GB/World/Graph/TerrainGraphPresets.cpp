@@ -370,9 +370,11 @@ namespace GB
 		}
 
 		const bool island = o.Kind == Ground::Island;
-		g.Id = mountains ? "alpine" : island ? "island" : "temperate";
-		g.Name = mountains ? "Alpine (generator 4)" : island ? "Island (generator 4)" : "Temperate (generator 4)";
-		b.Node("ground", "hills", { { "Height", mountains ? 58 : 16 }, { "Scale", mountains ? 190 : 140 }, { "Flatten", mountains ? 0.05 : 0.25 } }, "", 40, 200);
+		const bool climate = o.Climate && !mountains && !island;
+		g.Id = mountains ? "alpine" : island ? "island" : climate ? "continent" : "temperate";
+		g.Name = mountains ? "Alpine (generator 4)" : island ? "Island (generator 4)" : climate ? "Continent (generator 4)" : "Temperate (generator 4)";
+		if (climate) b.Node("ground", "hills", { { "Height", 24 }, { "Scale", 210 }, { "Flatten", 0.22 } }, "", 40, 200);   // (broader country)
+		else b.Node("ground", "hills", { { "Height", mountains ? 58 : 16 }, { "Scale", mountains ? 190 : 140 }, { "Flatten", mountains ? 0.05 : 0.25 } }, "", 40, 200);
 		// the water: where the lake goes and where the rain runs, analysed on the ground with the lake dug (as GB/World/Water/WaterPlanner.h does), then carved
 		const char* ground = "ground";
 		if (island)   // the hills made an island: a ragged coast, a shelf down to the sea floor at the map's edge (the sea itself comes after the rain)
@@ -471,10 +473,23 @@ namespace GB
 		b.Edge(ground, groundPort, "wet", "height");
 		if (flow) b.Edge(flow, "flow", "wet", "flow");
 		b.Output("out_moisture", "moisture", "wet", "moisture", 2300, 200);
+		// a continent's climate: the zones, and the moisture the forest line reads (wetter in the taiga, drier in the steppe)
+		const char* forestMoisture = "wet";
+		const char* forestMoisturePort = "moisture";
+		if (climate)
+		{
+			b.Node("climate", "climate", { { "Span", o.ClimateSpan } }, "", 2050, 120);
+			b.Edge(ground, groundPort, "climate", "height");
+			b.Edge("wet", "moisture", "climate", "moisture");
+			b.Output("out_temperature", "temperature", "climate", "temperature", 2300, 60);
+			b.Output("out_zone_taiga", "zone_taiga", "climate", "taiga", 2300, 100);
+			b.Output("out_zone_steppe", "zone_steppe", "climate", "steppe", 2300, 140);
+			forestMoisture = "climate"; forestMoisturePort = "forest_moisture";
+		}
 		b.Node("biomes", "biome_classify", { { "RockSlopeDegrees", mountains ? 26 : 33 }, { "ForestMoisture", o.ForestMoisture }, { "ShoreBand", 0.7 },
 			{ "SnowRelative", mountains ? 0.68 : 0 }, { "WaterLevel", -1e6 } }, "", 2050, 360);
 		b.Edge(ground, groundPort, "biomes", "height");
-		b.Edge("wet", "moisture", "biomes", "moisture");
+		b.Edge(forestMoisture, forestMoisturePort, "biomes", "moisture");
 		if (water) b.Edge(water, "water", "biomes", "water");
 		// biome_classify knows the main lake only: an island's sea is a lake of its own, so biome_water marks it Water and its beaches Shore (no
 		// tree or village in the sea, rocks on the shore)
@@ -508,13 +523,20 @@ namespace GB
 		b.Edge(biomes, "biome", "tree_chance", "biome");
 		const char* treeDensity = "tree_chance";
 		const char* treeDensityPort = "weight";
+		if (climate)   // the steppe: thorn trees standing alone over the dry grass, whatever its biome says
+		{
+			b.Node("steppe_trees", "combine", { { "Mode", 4 }, { "WeightB", 0.09 } }, "", 2550, 440);
+			b.Edge("tree_chance", "weight", "steppe_trees", "a");
+			b.Edge("climate", "steppe", "steppe_trees", "b");
+			treeDensity = "steppe_trees"; treeDensityPort = "out";
+		}
 		if (o.River)
 		{
 			b.Node("banks", "mask_water", { { "Reach", 1.2 }, { "Falloff", 0.05 } }, "", 2300, 680);
 			b.Edge(ground, groundPort, "banks", "height");
 			b.Edge(water, "water", "banks", "water");
 			b.Node("tree_density", "combine", { { "Mode", 2 } }, "", 2550, 600);
-			b.Edge("tree_chance", "weight", "tree_density", "a");
+			b.Edge(treeDensity, treeDensityPort, "tree_density", "a");
 			b.Edge("banks", "mask", "tree_density", "b");
 			treeDensity = "tree_density"; treeDensityPort = "out";
 		}
@@ -572,6 +594,11 @@ namespace GB
 				for (const char* kind : { "gravel", "mud", "mud_dry", "grass_wet" }) b.Edge("shore", kind, "layers", kind);
 		}
 		if (island) b.Edge("sea", "beach", "layers", "sand");   // the beaches and the sea bed: sand
+		if (climate && water)   // the steppe's sun-dried grass, frost on the coldest ground of the taiga
+		{
+			b.Edge("climate", "dry", "layers", "dry");
+			b.Edge("climate", "frost", "layers", "snow");
+		}
 		if (water)
 		{
 			// the rock: the faces (mountains, an island's flanks) and the waterfalls' wet stone
@@ -591,13 +618,23 @@ namespace GB
 			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 3050, 1320);
 			b.Output("out_grass", "splat_grass", "layers", "grass", 3050, 1400);
 			if (island) b.Output("out_sand", "splat_sand", "layers", "sand", 3050, 1480);
+			if (climate)
+			{
+				b.Output("out_dry", "splat_dry", "layers", "dry", 3050, 1560);
+				b.Output("out_snow", "splat_snow", "layers", "snow", 3050, 1640);
+			}
 			if (rock) { rock = "layers"; rockPort = "rock"; }
 		}
 		if (rock) b.Output("out_rock", "splat_rock", rock, rockPort, 3050, 1000);
+		if (climate && !water)
+		{
+			b.Output("out_dry", "splat_dry", "climate", "dry", 3050, 1560);
+			b.Output("out_snow", "splat_snow", "climate", "frost", 3050, 1640);
+		}
 		return g;
 	}
 
-	std::vector<std::string> TerrainGraphPresetNames() { return { "temperate", "alpine", "desert", "alpine_peaks", "temperate_valley", "highland_valley" }; }
+	std::vector<std::string> TerrainGraphPresetNames() { return { "temperate", "alpine", "desert", "continent", "alpine_peaks", "temperate_valley", "highland_valley" }; }
 
 	bool MakeTerrainGraphPreset(const std::string& name, TerrainGraph& out)
 	{
@@ -609,6 +646,7 @@ namespace GB
 		else if (name == "temperate") out = MakeWorldGraph(options);
 		else if (name == "alpine") { options.Kind = WorldGraphOptions::Ground::Mountains; options.LakeRadius = 18.0f; out = MakeWorldGraph(options); }
 		else if (name == "desert") { options.Kind = WorldGraphOptions::Ground::Dunes; out = MakeWorldGraph(options); }
+		else if (name == "continent") { options.Climate = true; out = MakeWorldGraph(options); }
 		else return false;
 		return true;
 	}

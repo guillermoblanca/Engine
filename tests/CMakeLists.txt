@@ -148,6 +148,7 @@ gb_test(world world_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)
 # The world generator without a window (WorldGenerator::GenerateData): determinism, generator versions, the baked biome map and distance to the water.
 gb_test(worldgen worldgen_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 gb_test(fertility fertility_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # the soil's fertility mask and the grass on it
+gb_test(climate_zones climate_zones_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # a continent's climate zones: partition, bands, trees
 gb_test(fish_schools fish_schools_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # the schools of fish in the sea, the reef and the lakes
 gb_test(destruction destruction_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 gb_test(post post_test.cpp POOL GBGLTests LINK GB::GB LABELS "imagen;gl" SKIP77)
