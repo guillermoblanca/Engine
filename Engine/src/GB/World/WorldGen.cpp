@@ -507,7 +507,10 @@ namespace GB
 		const float bare = t.SurfaceLayerWeight(SurfaceLayerKind::Path, x, z) + t.SurfaceLayerWeight(SurfaceLayerKind::Gravel, x, z)
 			+ t.SurfaceLayerWeight(SurfaceLayerKind::Mud, x, z) + t.SurfaceLayerWeight(SurfaceLayerKind::Cliff, x, z)
 			+ t.SurfaceLayerWeight(SurfaceLayerKind::Scree, x, z) + 0.5f * t.SurfaceLayerWeight(SurfaceLayerKind::MudDry, x, z);
-		return grass * std::clamp(1.0f - 2.0f * bare, 0.0f, 1.0f);
+		// sand (a beach, a dune): only a tuft of dune grass here and there, in clumps
+		const float sandy = t.SurfaceLayerWeight(SurfaceLayerKind::Sand, x, z);
+		const float dune = sandy > 0.0f ? sandy * (1.0f - 0.12f * glm::smoothstep(0.55f, 0.8f, Fbm2(x / 9.0f, z / 9.0f, Desc.Seed * 13u + 71u))) : 0.0f;
+		return grass * std::clamp(1.0f - 2.0f * bare - 1.6f * dune, 0.0f, 1.0f);
 	}
 
 	std::vector<float> GeneratedWorld::BiomeShares(int samples) const

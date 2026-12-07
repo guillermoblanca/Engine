@@ -246,7 +246,9 @@ namespace GB
 			const float r = std::max(reach * wander, 0.0f), top = std::max(riseTop * wander, 0.0f);
 			const float close = r <= 0.0f ? 0.0f : 1.0f - Smoothstep(0.5f * r, r, d);   // (not `near`: a macro on Windows)
 			const float low = top <= 0.0f ? 0.0f : 1.0f - Smoothstep(0.5f * top, top, h[c] - level);
-			beach.Values[c] = close * low;
+			// (a bar the waves wash, a hand over the level near the sea, is sand whatever the noise says: no lawn islets in the shallows)
+			const float awash = d < 3.0f * reach ? 1.0f - Smoothstep(0.25f, 0.45f, h[c] - level) : 0.0f;
+			beach.Values[c] = std::max(close * low, awash);
 		}
 
 		TgValue& out = outputs["water"];
