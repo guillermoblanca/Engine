@@ -14,7 +14,7 @@ namespace GB
 		float Min, Max;
 	};
 
-	inline constexpr std::array<WaterParamField, 7> kWaterParamFields = { {
+	inline constexpr std::array<WaterParamField, 8> kWaterParamFields = { {
 		{ "waveHeight", &WaterParams::WaveHeight, 0.0f, 1.5f },
 		{ "waveLength", &WaterParams::WaveLength, 1.0f, 40.0f },
 		{ "steepness", &WaterParams::Steepness, 0.0f, 1.0f },
@@ -22,5 +22,6 @@ namespace GB
 		{ "clarity", &WaterParams::Clarity, 0.1f, 12.0f },
 		{ "foam", &WaterParams::Foam, 0.0f, 2.0f },
 		{ "roughness", &WaterParams::Roughness, 0.01f, 0.6f },
+		{ "caustics", &WaterParams::Caustics, 0.0f, 3.0f },
 	} };
 }

@@ -100,7 +100,7 @@ namespace GB
 			Reader r{ o, "crop", {} };
 			std::string e;
 			if (!(e = r.Text("id", c.Id)).empty() || !(e = r.Text("seed", c.Seed)).empty() || !(e = r.Float("stageSeconds", c.StageSeconds, 1.0f, 1e6f)).empty()
-				|| !(e = r.Words("sow", c.Sow)).empty() || !(e = r.Text("tech", c.Tech)).empty()) return e;   // (T344: tech, checked against the tree by the pack)
+				|| !(e = r.Words("sow", c.Sow)).empty() || !(e = r.Text("tech", c.Tech)).empty() || !(e = r.Float("draw", c.Draw, -1.0f, 1.0f)).empty()) return e;   // (T344: tech, checked against the tree by the pack)
 			if (c.Id.empty() || c.Seed.empty()) return "economy: a crop needs an id and a seed";
 			for (const std::string& s : c.Sow) if (!IsSeason(s)) return "economy: crop " + c.Id + " is sown in an unknown season " + s;
 			if (r.Has("yield"))
@@ -241,6 +241,29 @@ namespace GB
 					else return "economy: farming zonePlots must be a whole number from 1 to 400 or [min, max]";
 				}
 				if (!x.ToolTag.empty() && !GameplayTag::IsValidTagName(x.ToolTag)) return "economy: farming tool is a bad tag " + x.ToolTag;
+				if (r.Has("soil"))   // the soil of the fields (SoilRules)
+				{
+					const Json& so = (*p)["soil"];
+					if (!so.is_object()) return "economy: farming soil must be an object";
+					SoilRules& k = x.Soil;
+					k.On = true;
+					Reader rs{ so, "farming soil", {} };
+					if (!(e = rs.Bool("on", k.On)).empty() || !(e = rs.Float("growthPoor", k.GrowthPoor, 0.0f, 10.0f)).empty() || !(e = rs.Float("growthRich", k.GrowthRich, 0.0f, 10.0f)).empty()
+						|| !(e = rs.Float("yieldPoor", k.YieldPoor, 0.0f, 10.0f)).empty() || !(e = rs.Float("yieldRich", k.YieldRich, 0.0f, 10.0f)).empty()
+						|| !(e = rs.Float("recoverSeconds", k.RecoverSeconds, 1.0f, 1e8f)).empty() || !(e = rs.Float("above", k.Above, 0.0f, 1.0f)).empty()
+						|| !(e = rs.Float("improve", k.Improve, 0.0f, 1.0f)).empty()) return e;
+					if (rs.Has("amend"))
+					{
+						const Json& a = so["amend"];
+						if (!a.is_object()) return "economy: farming soil amend must be an object of item -> gain";
+						for (const auto& [item, g] : a.items())
+						{
+							if (!g.is_number() || g.get<float>() <= 0.0f || g.get<float>() > 1.0f) return "economy: farming soil amend " + item + " must be a number over 0 up to 1";
+							k.Amend[item] = g.get<float>();
+						}
+					}
+					if (!(e = rs.Unknown()).empty()) return e;
+				}
 				if (r.Has("offset"))
 				{
 					const Json& o = (*p)["offset"];
@@ -369,6 +392,15 @@ namespace GB
 		if (m.FoodDays > 0.0f) f["foodDays"] = Rounded(m.FoodDays);   // T344 (only when the data says so)
 		if (m.WildSeedReach > 0.0f) f["wildSeedReach"] = Rounded(m.WildSeedReach);    // T328 (only when the data says so)
 		if (m.TransplantNear > 0.0f) f["transplantNear"] = Rounded(m.TransplantNear);   // T335 (only when the data says so)
+		if (m.Soil.On)   // (only when the data says so)
+		{
+			const SoilRules& k = m.Soil;
+			f["soil"] = Json{ { "growthPoor", Rounded(k.GrowthPoor) }, { "growthRich", Rounded(k.GrowthRich) }, { "yieldPoor", Rounded(k.YieldPoor) },
+				{ "yieldRich", Rounded(k.YieldRich) }, { "recoverSeconds", Rounded(k.RecoverSeconds) }, { "above", Rounded(k.Above) }, { "improve", Rounded(k.Improve) } };
+			Json a = Json::object();
+			for (const auto& [item, g] : k.Amend) a[item] = Rounded(g);
+			f["soil"]["amend"] = a;
+		}
 		for (const auto& [id, crop] : r.Crops)
 		{
 			Json y = Json::object();
@@ -381,6 +413,7 @@ namespace GB
 				c.back()["seasons"] = ss;
 			}
 			if (!crop.Tech.empty()) c.back()["tech"] = crop.Tech;   // T344 (only a crop with its own technology)
+			if (crop.Draw != 0.0f) c.back()["draw"] = Rounded(crop.Draw);   // (only a crop that takes from the soil or gives to it)
 		}
 		Json stores = Json::object();
 		for (const auto& [name, k] : r.Logistics.Stores)
@@ -447,6 +480,8 @@ namespace GB
 			if (!items.Find(c.Seed)) problem("economy: crop " + id + " is sown with an unknown item " + c.Seed);
 			for (const auto& [item, n] : c.Yield) if (!items.Find(item)) problem("economy: crop " + id + " yields an unknown item " + item);
 		}
+		for (const auto& [item, gain] : rules.Farming.Soil.Amend)
+			if (!items.Find(item)) problem("economy: farming soil is amended with an unknown item " + item);
 		return out;
 	}
 

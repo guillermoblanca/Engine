@@ -28,6 +28,7 @@ namespace GB
 	{
 		WaterParams Lake;
 		WaterParams River;
+		WaterParams Sea;                    // the sea round an island: a longer swell, deeper and bluer, more foam on its beaches
 		float LakeSurfaceScale = 2.6f;      // the lake grid spans this many lake radii ...
 		uint32_t LakeSubdivisions = 160;    // ... in this many cells ...
 		float LakeMaskScale = 1.2f;         // ... and only a disc of this many radii is drawn (the foam fades out at its edge)
@@ -41,4 +42,10 @@ namespace GB
 	// The surfaces of WaterField::MoreLakes(), in order (empty for a world with only its main lake).
 	std::vector<std::unique_ptr<WaterSurface>> MakeMoreLakeSurfaces(const WaterField& field, const WaterLook& look = DefaultWaterLook());
 	std::unique_ptr<WaterSurface> MakeRiverSurface(const WaterField& field, const WaterLook& look = DefaultWaterLook());
+	// The sea out to the horizon round a map whose footprint is [min, max] (xz): a grid `reach` metres wide at the sea's level, with the map's
+	// footprint as its hole (the lake mesh draws the sea on the terrain). Null when the field has no sea.
+	std::unique_ptr<WaterSurface> MakeSeaHorizonSurface(const WaterField& field, const glm::vec2& min, const glm::vec2& max, float reach = 6000.0f,
+		const WaterLook& look = DefaultWaterLook());
+	// The field's sea (LakeBody::Sea), or null.
+	const LakeBody* SeaOf(const WaterField& field);
 }

@@ -34,8 +34,9 @@ namespace GB::Editor
 	{
 		namespace fs = std::filesystem;
 		using Json = nlohmann::json;
-		constexpr const char* kBiomes[] = { "temperate", "alpine", "desert" };
-		constexpr const char* kBiomeLabels[] = { "Temperate", "Alpine", "Desert" };
+		constexpr const char* kBiomes[] = { "temperate", "alpine", "desert", "island" };   // (in the order of WorldType)
+		constexpr const char* kBiomeLabels[] = { "Temperate", "Alpine", "Desert", "Island" };
+		constexpr int kBiomeCount = 4;
 
 		// "2026-11-15 10:42:07" (separators: "-" and ":"), or a name for a folder ("2026-11-15_10-42-07")
 		std::string Now(bool forFolder)
@@ -69,7 +70,7 @@ namespace GB::Editor
 
 		int BiomeIndex(const std::string& biome)
 		{
-			for (int i = 0; i < 3; ++i) if (biome == kBiomes[i]) return i;
+			for (int i = 0; i < kBiomeCount; ++i) if (biome == kBiomes[i]) return i;
 			return -1;
 		}
 
@@ -162,7 +163,7 @@ namespace GB::Editor
 				g.Bare = p.value("bare", g.Bare);
 			}
 			catch (const std::exception& e) { return "preset " + g.Id + ": " + e.what(); }
-			if (BiomeIndex(g.Biome) < 0) return "preset " + g.Id + ": unknown biome '" + g.Biome + "' (temperate, alpine, desert)";
+			if (BiomeIndex(g.Biome) < 0) return "preset " + g.Id + ": unknown biome '" + g.Biome + "' (temperate, alpine, desert, island)";
 			if (g.Clans < 1 || g.Clans > 6 || g.Members < 2 || g.Members > 40) return "preset " + g.Id + ": 1 to 6 clans of 2 to 40 members";
 			read.push_back(std::move(g));
 		}
@@ -237,7 +238,7 @@ namespace GB::Editor
 		Json& list = doc["presets"];
 		for (auto it = list.begin(); it != list.end();)
 			it = it->is_object() && it->value("id", std::string()) == id ? list.erase(it) : it + 1;
-		const std::string biome = kBiomes[std::clamp(m_Shell.Biome, 0, 2)];
+		const std::string biome = kBiomes[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)];
 		char tip[160];
 		std::snprintf(tip, sizeof tip, "%s %d, %d x %d%s, x%d", biome.c_str(), m_Shell.Seed, m_Shell.Clans, m_Shell.Members, m_Shell.Bare ? ", bare" : "", m_Shell.Speed);
 		list.push_back({ { "id", id }, { "label", label.empty() ? id : label }, { "tip", tip }, { "biome", biome }, { "seed", m_Shell.Seed }, { "clans", m_Shell.Clans },
@@ -317,7 +318,7 @@ namespace GB::Editor
 
 	CommandResult EditorApp::ShellNew(const std::string& biome, int seed, int clans, int members, bool bare, int speed, const std::string& preset, int party)
 	{
-		if (BiomeIndex(biome) < 0) return { false, "unknown biome '" + biome + "' (temperate, alpine, desert)" };
+		if (BiomeIndex(biome) < 0) return { false, "unknown biome '" + biome + "' (temperate, alpine, desert, island)" };
 		clans = std::clamp(clans, 1, 6);
 		members = std::clamp(members, 2, 40);   // (the neighbours; T310: the player's clan may be smaller, `party`)
 		if (party > 0) party = std::clamp(party, m_Tribe.Config.Founding.PartyMin, m_Tribe.Config.Founding.PartyMax);
@@ -372,7 +373,7 @@ namespace GB::Editor
 		m_Shell.Pause = false;
 		ShellState::Session& s = m_Shell.Run;
 		s = ShellState::Session{};
-		s.Biome = kBiomes[m_WorldDesc.Type == WorldType::Alpine ? 1 : m_WorldDesc.Type == WorldType::Desert ? 2 : 0];
+		s.Biome = kBiomes[static_cast<int>(m_WorldDesc.Type)];
 		s.Seed = m_WorldDesc.Seed;
 		s.Clans = Counts().Clans;
 		s.Members = static_cast<int>(m_Tribe.Members().size());
@@ -392,7 +393,7 @@ namespace GB::Editor
 		const ShellCounts c = Counts();
 		Json god;
 		god["mode"] = m_Shell.Now == ShellState::Screen::Player ? "player" : "god";
-		god["biome"] = m_Shell.Run.Biome.empty() ? std::string(kBiomes[m_WorldDesc.Type == WorldType::Alpine ? 1 : m_WorldDesc.Type == WorldType::Desert ? 2 : 0]) : m_Shell.Run.Biome;
+		god["biome"] = m_Shell.Run.Biome.empty() ? std::string(kBiomes[static_cast<int>(m_WorldDesc.Type)]) : m_Shell.Run.Biome;
 		god["seed"] = m_WorldDesc.Seed;
 		god["day"] = c.Day;
 		god["clans"] = c.Clans;
@@ -438,7 +439,7 @@ namespace GB::Editor
 		m_Shell.Page = m_Shell.PausePage = "main";
 		ShellState::Session& s = m_Shell.Run;
 		s = ShellState::Session{};
-		s.Biome = kBiomes[m_WorldDesc.Type == WorldType::Alpine ? 1 : m_WorldDesc.Type == WorldType::Desert ? 2 : 0];
+		s.Biome = kBiomes[static_cast<int>(m_WorldDesc.Type)];
 		s.Seed = m_WorldDesc.Seed;
 		s.Preset = "load";
 		// what the save of the world does not keep: the god's camera, speed and clan (its file beside the save; an old save has none)
@@ -726,9 +727,9 @@ namespace GB::Editor
 			}
 			return { false, "shell preset select <id|custom> | save <id> [label]" };
 		}
-		if (sub == "new")   // shell new [preset <id> | custom] [temperate|alpine|desert] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]
+		if (sub == "new")   // shell new [preset <id> | custom] [temperate|alpine|desert|island] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]
 		{
-			std::string biome = kBiomes[std::clamp(m_Shell.Biome, 0, 2)], preset = "custom";
+			std::string biome = kBiomes[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)], preset = "custom";
 			int seed = m_Shell.Seed, clans = m_Shell.Clans, members = m_Shell.Members, speed = m_Shell.Speed;
 			bool bare = m_Shell.Bare;
 			int party = 0;   // T310: the player's clan of 1-6 (the founding's people: `game founding`)
@@ -1033,7 +1034,7 @@ namespace GB::Editor
 		auto summary = [&]()
 		{
 			const std::string start = L.Text(m_Shell.Bare ? "nothing built" : "villages standing");
-			return L.Text("{0}, seed {1}; {2} clans of {3} people, {4}; speed x{5}", L.Text(kBiomeLabels[std::clamp(m_Shell.Biome, 0, 2)]), m_Shell.Seed, m_Shell.Clans,
+			return L.Text("{0}, seed {1}; {2} clans of {3} people, {4}; speed x{5}", L.Text(kBiomeLabels[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)]), m_Shell.Seed, m_Shell.Clans,
 				m_Shell.Members, start, m_Shell.Speed);
 		};
 		if (!custom)
@@ -1052,8 +1053,8 @@ namespace GB::Editor
 		{
 			ImGui::TextDisabled("%s", L.Text("Biome").c_str());
 			{
-				const float each = (ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f;
-				for (int i = 0; i < 3; ++i)
+				const float each = (ImGui::GetContentRegionAvail().x - gap * static_cast<float>(kBiomeCount - 1)) / static_cast<float>(kBiomeCount);
+				for (int i = 0; i < kBiomeCount; ++i)
 				{
 					if (i > 0) ImGui::SameLine();
 					if (Choice(L.Text(kBiomeLabels[i]) + "###biome" + kBiomes[i], m_Shell.Biome == i, each)) m_Shell.Biome = i;
@@ -1111,7 +1112,7 @@ namespace GB::Editor
 		if (MenuButton(L.Text("Start") + "###start", true))
 		{
 			const std::string preset = !custom ? " preset " + m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)].Id : std::string(" custom");
-			m_Shell.Pending = "shell new" + preset + " " + kBiomes[std::clamp(m_Shell.Biome, 0, 2)] + " " + std::to_string(m_Shell.Seed) + " " + std::to_string(m_Shell.Clans) + " "
+			m_Shell.Pending = "shell new" + preset + " " + kBiomes[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)] + " " + std::to_string(m_Shell.Seed) + " " + std::to_string(m_Shell.Clans) + " "
 				+ std::to_string(m_Shell.Members) + (m_Shell.Bare ? " bare" : "") + " speed " + std::to_string(m_Shell.Speed);
 			m_Shell.PendingFrames = 2;
 		}

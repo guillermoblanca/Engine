@@ -26,6 +26,8 @@ namespace GB
 		std::function<std::string(float, float)> Biome;          // "Water", "Shore", "Meadow", "Forest", "Rock", "Snow", "Dunes"
 		std::function<float(float, float)> SlopeDegrees;
 		std::function<float(float, float)> WaterDistance;        // metres to the lake or the river (0 in the water, large when there is none)
+		std::function<float(float, float)> WaterDepth;           // metres of water over the ground (0 on dry ground; unset = no water bed)
+		std::function<bool(float, float)> InSea;                 // the point is in the sea, not a lake or the river (unset = no sea)
 		std::vector<Blocker> Blockers;
 		int TreeVariants = 0, RockVariants = 0;                  // how many procedural trees and rocks the world has (0 = none: the nodes are drawn with primitives)
 	};

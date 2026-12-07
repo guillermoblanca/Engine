@@ -107,9 +107,11 @@ namespace GB
 		WorldGraphOptions WorldGraphOptionsOf(const WorldDesc& desc)
 		{
 			WorldGraphOptions o;
-			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes : WorldGraphOptions::Ground::Hills;
-			o.Lake = desc.Lake;
-			o.River = desc.River;
+			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes
+				: desc.Type == WorldType::Island ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
+			// (an island has the sea round it and no lake or river of its own yet: a river would have to find the sea, and lake_site the land)
+			o.Lake = desc.Lake && desc.Type != WorldType::Island;
+			o.River = desc.River && desc.Type != WorldType::Island;
 			o.Erosion = desc.Erosion;
 			const WaterGenParams water = DefaultWaterGen(desc.Type == WorldType::Alpine, true);
 			o.LakeRadius = water.LakeRadius;
@@ -417,6 +419,25 @@ namespace GB
 
 	float GeneratedWorld::MoistureAt(float x, float z) const { return MoistureField.N > 1 ? MoistureField.Sample(x, z) : Fbm2(x / 60.0f, z / 60.0f, Desc.Seed * 7u + 3u); }
 
+	float GeneratedWorld::FertilityAt(float x, float z) const
+	{
+		if (FertilityField.N > 1) return std::clamp(FertilityField.Sample(x, z), 0.0f, 1.0f);
+		// a world whose graph published none (generators 1-3, an old graph): from the biome, the moisture and the water's silt
+		float f = 0.0f;
+		switch (BiomeAt(x, z))
+		{
+		case Biome::Water: return 0.0f;
+		case Biome::Shore: f = 0.55f; break;
+		case Biome::Meadow: f = 0.5f; break;
+		case Biome::Forest: f = 0.6f; break;
+		case Biome::Rock: f = 0.15f; break;
+		case Biome::Snow: f = 0.05f; break;
+		case Biome::Dunes: f = 0.1f; break;
+		}
+		if (Desc.Type != WorldType::Desert) f += 0.3f * (MoistureAt(x, z) - 0.5f) + 0.25f * (1.0f - std::clamp(WaterDistanceAt(x, z) / 30.0f, 0.0f, 1.0f));
+		return std::clamp(f, 0.0f, 1.0f);
+	}
+
 	Biome GeneratedWorld::ComputeBiome(float x, float z) const
 	{
 		if (BiomeField.N > 1) return GraphBiome(BiomeField, x, z);
@@ -472,7 +493,12 @@ namespace GB
 	float GeneratedWorld::GrassDensityAt(float x, float z) const
 	{
 		// the baked cover is a soft blend of the biomes around the point (water stays bare: the blend of water and meadow fades out toward the bank)
-		float grass = !Maps.Empty() && !Maps.Grass.empty() && BiomeAt(x, z) != Biome::Water ? Maps.GrassAt(x, z) : BiomeGrass(BiomeAt(x, z));
+		const Biome biome = BiomeAt(x, z);
+		float grass = !Maps.Empty() && !Maps.Grass.empty() && biome != Biome::Water ? Maps.GrassAt(x, z) : BiomeGrass(biome);
+		// the soil: a rich meadow is a thick sward, a poor one thin tufts; on sand only the few richer hollows hold a dry tuft or two
+		const float fertility = FertilityAt(x, z);
+		if (biome == Biome::Dunes) grass = 0.35f * glm::smoothstep(0.14f, 0.3f, fertility);
+		else grass *= 0.15f + 0.85f * glm::smoothstep(0.08f, 0.5f, fertility);
 		if (TerrainRef && !TerrainRef->Water().MoreLakes().empty()) grass *= MoreLakesLeaveGrass(*TerrainRef, x, z);
 		if (!TerrainRef || !TerrainRef->SurfaceLayersArePartition()) return grass;
 		// a world painted with material layers (GRAFO_TERRENO §13) keeps no grass on bare ground: none where the path, gravel, mud, cliff
@@ -481,7 +507,10 @@ namespace GB
 		const float bare = t.SurfaceLayerWeight(SurfaceLayerKind::Path, x, z) + t.SurfaceLayerWeight(SurfaceLayerKind::Gravel, x, z)
 			+ t.SurfaceLayerWeight(SurfaceLayerKind::Mud, x, z) + t.SurfaceLayerWeight(SurfaceLayerKind::Cliff, x, z)
 			+ t.SurfaceLayerWeight(SurfaceLayerKind::Scree, x, z) + 0.5f * t.SurfaceLayerWeight(SurfaceLayerKind::MudDry, x, z);
-		return grass * std::clamp(1.0f - 2.0f * bare, 0.0f, 1.0f);
+		// sand (a beach, a dune): only a tuft of dune grass here and there, in clumps
+		const float sandy = t.SurfaceLayerWeight(SurfaceLayerKind::Sand, x, z);
+		const float dune = sandy > 0.0f ? sandy * (1.0f - 0.12f * glm::smoothstep(0.55f, 0.8f, Fbm2(x / 9.0f, z / 9.0f, Desc.Seed * 13u + 71u))) : 0.0f;
+		return grass * std::clamp(1.0f - 2.0f * bare - 1.6f * dune, 0.0f, 1.0f);
 	}
 
 	std::vector<float> GeneratedWorld::BiomeShares(int samples) const
@@ -578,6 +607,7 @@ namespace GB
 		// a graph's biome and moisture replace the measured ones (the baked map, the grass and the placements below read them)
 		if (const auto it = graph.Outputs.find("biome"); it != graph.Outputs.end()) w.BiomeField = it->second;
 		if (const auto it = graph.Outputs.find("moisture"); it != graph.Outputs.end()) w.MoistureField = it->second;
+		if (const auto it = graph.Outputs.find("fertility"); it != graph.Outputs.end()) w.FertilityField = it->second;
 		// what the graph published for settling (Settle.h): read as they are, nothing above depends on them
 		if (const auto it = graph.PathOutputs.find("settlements"); it != graph.PathOutputs.end()) DecodeSites(it->second, w.Settlements);
 		if (const auto it = graph.PathOutputs.find("trails"), info = graph.PathOutputs.find("trail_info"); it != graph.PathOutputs.end() && info != graph.PathOutputs.end())
@@ -611,6 +641,8 @@ namespace GB
 			add(TreeSpecies::Broadleaf, 8.0f, 1); add(TreeSpecies::Broadleaf, 10.5f, 2); add(TreeSpecies::Broadleaf, 7.0f, 3, { 1.15f, 1.0f, 0.7f });   // 0-2 broadleaf
 			add(TreeSpecies::Conifer, 11.0f, 4); add(TreeSpecies::Conifer, 14.0f, 5); add(TreeSpecies::Conifer, 8.5f, 6);                               // 3-5 conifers
 			add(TreeSpecies::Bare, 8.0f, 7);                                                                                                            // 6 dead tree
+			if (desc.Type == WorldType::Island)   // 7-9 coconut palms, for the coast
+				for (uint32_t i = 0; i < 3; ++i) add(TreeSpecies::Palm, 6.5f + 1.6f * static_cast<float>(i), 20u + i);
 		}
 		// a graph whose trees come from tree_species chose their species: the recipes are its palette, Variety of each (Variant indexes them)
 		const TgNode* speciesNode = graph.PlacementOutputs.count("trees") ? TreeSpeciesNodeOf(desc.TerrainGraphDefinition.get()) : nullptr;
@@ -651,14 +683,43 @@ namespace GB
 			{
 				if (speciesNode) { pl.Variant = std::clamp(pl.Variant, 0, static_cast<int>(w.TreeRecipes.size()) - 1); w.Trees.push_back(pl); continue; }
 				if (desert) { pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, palmVariantSalt) * 2.99f); w.Trees.push_back(pl); continue; }
-				const float alt = glm::clamp((pl.Position.y - minH) / std::max(maxH - minH, 1.0f), 0.0f, 1.0f);
+				// (an island's heights are measured from the sea's level, not from the sea floor)
+				const float low = desc.Type == WorldType::Island ? std::max(minH, 0.0f) : minH;
+				const float alt = glm::clamp((pl.Position.y - low) / std::max(maxH - low, 1.0f), 0.0f, 1.0f);
 				const float r = Hash2(pl.Position.x, pl.Position.z, speciesSalt);
-				const float conifer = glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
+				// conifers high up (and on a mountain); on an island the lowland is broadleaf, more so where the soil is rich
+				const float conifer = desc.Type == WorldType::Island ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
+					: glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
 				const Biome b = w.BiomeAt(pl.Position.x, pl.Position.z);
 				if (b == Biome::Rock && r < 0.15f) pl.Variant = 6;
 				else if (r < conifer) pl.Variant = 3 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, coniferSalt) * 2.99f);
 				else pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, broadleafSalt) * 2.99f);
 				w.Trees.push_back(pl);
+			}
+			// an island's coast: coconut palms along the top of the beach, a few metres to a few tens from the sea, in groves and alone, leaning
+			// and apart from the trees inland (the salt and the sand keep the others back)
+			if (desc.Type == WorldType::Island && !speciesNode && w.TreeRecipes.size() >= 10)
+			{
+				const uint32_t groveSalt = salt(37u), palmSalt2 = salt(41u), palmPickSalt = salt(43u);
+				const std::vector<TreePlacement> inland = w.Trees;
+				auto palms = ScatterTrees(terrain.GetHeightmap(), std::max(desc.TreeBudget / 3, 12) * 3, 3, 3.2f, desc.Seed + 29, -1e9f, w.SnowLine, 30.0f, [&](float x, float z)
+				{
+					const Biome b = w.BiomeAt(x, z);
+					if (b == Biome::Water) return false;
+					const float d = w.WaterDistanceAt(x, z);
+					const float band = glm::smoothstep(1.5f, 4.0f, d) * (1.0f - glm::smoothstep(16.0f, 34.0f, d));
+					const float grove = 0.25f + 0.75f * glm::smoothstep(0.4f, 0.7f, Fbm2(x / 30.0f, z / 30.0f, groveSalt));
+					if (Hash2(x, z, palmSalt2) >= band * grove) return false;
+					for (const TreePlacement& t : inland) if (glm::distance(glm::vec2(t.Position.x, t.Position.z), glm::vec2(x, z)) < 3.5f) return false;
+					return true;
+				});
+				const size_t most = static_cast<size_t>(std::max(desc.TreeBudget / 4, 8));
+				if (palms.size() > most) palms.resize(most);
+				for (TreePlacement& pl : palms)
+				{
+					pl.Variant = 7 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, palmPickSalt) * 2.99f);
+					w.Trees.push_back(pl);
+				}
 			}
 		}
 

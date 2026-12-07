@@ -8,11 +8,32 @@
 #include "GB/World/Graph/TerrainGraph.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace GB
 {
-	enum class WorldType { Temperate, Alpine, Desert };
+	// Island: an island in the sea (generator 4 and later: island_shape and sea in its graph; older generators build it as Temperate).
+	enum class WorldType { Temperate, Alpine, Desert, Island };
+	inline constexpr int kWorldTypeCount = 4;
+	// The lower-case name of a type ("temperate", "alpine", "desert", "island"): saves, presets and commands use it.
+	inline const char* WorldTypeName(WorldType type)
+	{
+		switch (type)
+		{
+		case WorldType::Alpine: return "alpine";
+		case WorldType::Desert: return "desert";
+		case WorldType::Island: return "island";
+		default: return "temperate";
+		}
+	}
+	// The type of a lower-case name; false (and `type` untouched) for an unknown one.
+	inline bool ParseWorldType(const std::string& name, WorldType& type)
+	{
+		for (int k = 0; k < kWorldTypeCount; ++k)
+			if (name == WorldTypeName(static_cast<WorldType>(k))) { type = static_cast<WorldType>(k); return true; }
+		return false;
+	}
 
 	struct WorldDesc
 	{
@@ -95,6 +116,9 @@ namespace GB
 		// neither; then the biome is measured and the moisture is a noise.
 		TgField BiomeField;
 		TgField MoistureField;
+		// The soil's fertility (0..1) the graph published as "fertility" (the "fertility" node, Nodes/SoilNodes.h); empty without it (FertilityAt
+		// then makes one up from the biome, the moisture and the water).
+		TgField FertilityField;
 		// Where to settle and the trails, when the graph published them (settlement_sites, route_network, path_grade: GB/World/Settle.h): the
 		// output "settlements" (the sites, best first: Rank 0 is the first choice, with their platform level), "trails" with "trail_info"
 		// (polylines of the levelled ground, what they join), "fords", and the "path" mask (1 on a tread, 0..1 at its edge) in PathField, for a
@@ -113,6 +137,8 @@ namespace GB
 		// 0..1 coverage of ground plants (grass) per biome.
 		float GrassDensityAt(float x, float z) const;
 		float MoistureAt(float x, float z) const;  // 0..1 noise field (forest clumps)
+		// 0..1: how rich the soil is: how lush the grass grows and what a field's plots start with (GB/Gameplay/Farming.h, Tribe::SetSoil).
+		float FertilityAt(float x, float z) const;
 		// Share of the map of each biome (sampled), indexed by Biome.
 		std::vector<float> BiomeShares(int samples = 48) const;
 	};

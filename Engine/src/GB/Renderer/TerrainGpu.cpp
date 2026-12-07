@@ -1,6 +1,7 @@
 #include "GB/Renderer/TerrainGpu.h"
 #include "GB/Renderer/TerrainLayerTextures.h"
 #include "GB/World/Terrain.h"
+#include "GB/World/Water/WaterField.h"
 #include "GB/Core/Log.h"
 #include <algorithm>
 #include <array>
@@ -48,6 +49,10 @@ namespace GB
 		m_Material.MacroMap = m_Macro.get();
 		m_Material.SurfaceNormalMap = m_NormalMap.get();
 		m_Material.MacroRect = { hm.GetMin().x, hm.GetMin().y, hm.GetSize(), hm.GetSize() };
+		// a sea's beach: the sand the waves wash, a band up to about half a metre over the level, dark and glossy (the shader's wet band at
+		// the water line, a quarter of a metre over it)
+		for (const LakeBody& body : terrain.Water().MoreLakes())
+			if (body.Present && body.Sea) m_Material.WaterLine = body.Level + 0.25f;
 		m_PlainMaterial = m_Material;
 
 		if (terrain.SurfaceLayersArePartition() && m_Macro && m_NormalMap)

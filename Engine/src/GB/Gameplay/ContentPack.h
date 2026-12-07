@@ -127,14 +127,18 @@ namespace GB
 	// station it gives and the technology that unlocks it are part of what can be had. Either may be null.
 	ContentSection ItemContentSection(ItemLibrary& items, RecipeBook& recipes, std::map<std::string, ResourceNodeDef>& nodes, TechTree* techs, std::map<std::string, BuildingDef>* buildings);
 
+	// How ContentPacks loads (ContentPacks::Options). Outside the class: GCC refuses a nested struct with member initializers as a
+	// default argument (`= {}`) of the class's own functions, which are parsed before the class is complete.
+	struct ContentPackOptions
+	{
+		bool Strict = false;   // the problems of the check refuse the load (otherwise they are only reported)
+	};
+
 	// The packs loaded and the sections that read them.
 	class ContentPacks
 	{
 	public:
-		struct Options
-		{
-			bool Strict = false;   // the problems of the check refuse the load (otherwise they are only reported)
-		};
+		using Options = ContentPackOptions;
 
 		// Adds a section, or replaces the one of the same name.
 		void AddSection(ContentSection section);

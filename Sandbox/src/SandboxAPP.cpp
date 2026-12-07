@@ -569,7 +569,8 @@ private:
 		if (!worldName.empty())   // a whole generated map: terrain, lake, river, biomes, trees and rocks
 		{
 			GB::WorldDesc wd;
-			wd.Type = worldName == "alpine" ? GB::WorldType::Alpine : worldName == "desert" ? GB::WorldType::Desert : GB::WorldType::Temperate;
+			wd.Type = GB::WorldType::Temperate;
+			GB::ParseWorldType(worldName, wd.Type);   // temperate, alpine, desert, island (anything else: temperate)
 			wd.Seed = seed;
 			wd.TreeBudget = std::atoi(options.GetValue("trees", "420").c_str());
 			wd.RockBudget = std::atoi(options.GetValue("rocks", "70").c_str());

@@ -1,5 +1,6 @@
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/World/WorldGen.h"
+#include "GB/World/Water/WaterField.h"
 #include <set>
 #include <algorithm>
 #include <cmath>
@@ -156,7 +157,13 @@ namespace GB
 					if (!fallback && std::find(sp.Biomes.begin(), sp.Biomes.end(), biome) == sp.Biomes.end()) continue;
 					if (ground.SlopeDegrees && ground.SlopeDegrees(p.x, p.y) > sp.MaxSlope) continue;
 					if (sp.WaterWithin > 0.0f && !(ground.WaterDistance && ground.WaterDistance(p.x, p.y) <= sp.WaterWithin)) continue;
-					if (ground.WaterDistance && ground.WaterDistance(p.x, p.y) < 1.0f) continue;   // never with its feet in the water
+					if (sp.Underwater())
+					{
+						const float depth = ground.WaterDepth ? ground.WaterDepth(p.x, p.y) : 0.0f;
+						if (depth < sp.DepthMin || depth > sp.DepthMax) continue;   // a node of the water bed: only at its depth
+						if (sp.Sea && !(ground.InSea && ground.InSea(p.x, p.y))) continue;   // salt water only
+					}
+					else if (ground.WaterDistance && ground.WaterDistance(p.x, p.y) < 1.0f) continue;   // never with its feet in the water
 					if (!ground.Blockers.empty() && !blockers.Free(p, 1.0f, true)) continue;            // a node's own footprint against each tree or rock's radius
 					if (!taken.Free(p, sp.Spacing)) continue;
 					taken.Add(p, sp.Spacing);
@@ -465,6 +472,8 @@ namespace GB
 			if (t->GetWaterLevelAt(x, z) > ground) return 0.0f;   // under any lake or the river, as the walkers see it
 			return w->WaterDistanceAt(x, z);
 		};
+		g.WaterDepth = [t](float x, float z) { return std::max(0.0f, t->GetWaterLevelAt(x, z) - t->GetHeight(x, z)); };
+		g.InSea = [t](float x, float z) { const LakeBody* body = t->Water().MoreLakeAt(x, z); return body && body->Sea; };
 		for (const TreePlacement& tree : world.Trees) g.Blockers.push_back({ glm::vec2(tree.Position.x, tree.Position.z), 1.2f * tree.Scale });
 		for (const RockPlacement& rock : world.Rocks)
 		{

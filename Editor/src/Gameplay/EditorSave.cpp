@@ -41,7 +41,7 @@ namespace GB::Editor
 			p.Generated = generated;
 			p.GeneratorVersion = d.GeneratorVersion;
 			p.WildResources = generated ? wild : 0.0f;
-			p.Type = d.Type == WorldType::Alpine ? "alpine" : d.Type == WorldType::Desert ? "desert" : "temperate";
+			p.Type = WorldTypeName(d.Type);
 			p.Seed = d.Seed;
 			p.Size = d.Size;
 			p.Resolution = d.Resolution;
@@ -60,7 +60,8 @@ namespace GB::Editor
 		WorldDesc DescOf(const WorldParams& p, std::string* error = nullptr)
 		{
 			WorldDesc d;
-			d.Type = p.Type == "alpine" ? WorldType::Alpine : p.Type == "desert" ? WorldType::Desert : WorldType::Temperate;
+			d.Type = WorldType::Temperate;
+			ParseWorldType(p.Type, d.Type);
 			d.Seed = p.Seed;
 			d.GeneratorVersion = p.GeneratorVersion;
 			d.Size = p.Size;
@@ -178,7 +179,7 @@ namespace GB::Editor
 			populate(m_App.m_World.World());
 		else
 		{
-			if (world.Type != "temperate" && world.Type != "alpine" && world.Type != "desert") { error = "unknown world type '" + world.Type + "'"; return false; }
+			if (WorldType known; !ParseWorldType(world.Type, known)) { error = "unknown world type '" + world.Type + "'"; return false; }
 			if (world.GeneratorVersion < kWorldGeneratorV1 || world.GeneratorVersion > kWorldGeneratorLatest)
 			{
 				error = "the world was made by generator version " + std::to_string(world.GeneratorVersion) + " (this one knows 1 to " + std::to_string(kWorldGeneratorLatest) + ")";

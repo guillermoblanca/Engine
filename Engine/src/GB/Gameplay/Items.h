@@ -149,13 +149,18 @@ namespace GB
 	// water or comes in groves and veins. PerHectare 0 or no biomes = the type is not spread over the world (it can still be in a patch).
 	struct ResourceSpawnDef
 	{
-		std::vector<std::string> Biomes;    // "Meadow", "Forest", "Shore", "Rock", "Snow", "Dunes" (GB::Biome names)
+		std::vector<std::string> Biomes;    // "Meadow", "Forest", "Shore", "Rock", "Snow", "Dunes", "Water" (GB::Biome names)
 		float PerHectare = 0.0f;            // nodes per 10 000 m² of matching ground, before the spacing and the clumping thin them out
 		float Spacing = 6.0f;               // metres to any other node
 		float MaxSlope = 35.0f;             // degrees
 		float WaterWithin = 0.0f;           // > 0: only this close (metres) to the lake or the river
 		float Clump = 0.0f;                 // 0..0.99: share of the ground a noise field leaves out, so the nodes gather in groves and veins
 		int Max = 0;                        // most nodes over the whole map (0 = no limit)
+		// "depth": [min, max] metres of water over the ground: > 0 makes it a node of the water bed (seaweed, coral), which grows only there, in
+		// the biome "Water" or any other listed; without it a node never stands with its feet in the water.
+		float DepthMin = 0.0f, DepthMax = 0.0f;
+		bool Sea = false;                   // "sea": true = only in the sea (salt water round an island), never in a lake or the river
+		bool Underwater() const { return DepthMax > 0.0f; }
 		// How a placed node looks (docs/BOSQUES.md): "tree" or "rock" = drawn with a procedural model of the generated world (a Prop, chosen by the seed)
 		// instead of primitives; ScaleMin..ScaleMax = the size of that model; Stack = most extra smaller rocks piled on top of a rock.
 		std::string Prop;

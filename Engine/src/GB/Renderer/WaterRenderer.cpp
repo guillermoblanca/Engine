@@ -122,9 +122,10 @@ namespace GB
 		m_Shader.SetFloat("uFoam", p.Foam);
 		m_Shader.SetFloat("uFoamWidth", p.FoamWidth);
 		m_Shader.SetFloat("uRippleStrength", p.RippleStrength);
+		m_Shader.SetFloat("uCaustics", p.Caustics);
 	}
 
-	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth)
+	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap)
 	{
 		const LakeGpu* lakes = LakesFor(scene.Lakes);
 		if (scene.Water.empty() && !lakes)
@@ -140,6 +141,7 @@ namespace GB
 		m_Shader.SetFloat("uSSR", ssr ? 1.0f : 0.0f);
 		cmd.BindTexture(1, sceneDepth.DepthTexture());
 		cmd.BindTexture(3, sceneResolved.ColorTexture());
+		cmd.BindTexture(0, shadowMap);   // the sun's shadow on the glitter, the body and the caustics (lib/shadow)
 		const bool ripples = scene.Ripples && scene.Ripples->IsValid();
 		if (ripples)
 		{
@@ -154,7 +156,7 @@ namespace GB
 		std::vector<const WaterParams*> looks;
 		auto bodyOf = [&](const WaterSurface& water) -> int
 		{
-			if (!lakes || water.IsRiver()) return -1;
+			if (!lakes || water.IsRiver() || water.HasHole()) return -1;   // (the sea's horizon is drawn round the lake mesh, not for it)
 			const LakeMesh& mesh = *scene.Lakes;
 			for (size_t k = 0; k < mesh.Bodies.size(); ++k)
 			{
@@ -178,6 +180,7 @@ namespace GB
 			m_Shader.SetInt("uLakeMesh", 1);
 			m_Shader.SetFloat("uLakeSpacing", lakes->Spacing);
 			m_Shader.SetFloat("uMask", 0.0f);
+			m_Shader.SetVec4("uHole", glm::vec4(1.0f, 1.0f, -1.0f, -1.0f));
 			cmd.BindVertexLayout(lakes->Layout);
 			for (size_t k = 0; k < mesh.Bodies.size() && k < mesh.Ranges.size(); ++k)
 			{
@@ -202,6 +205,7 @@ namespace GB
 			m_Shader.SetFloat("uOriginY", water->Position.y);
 			m_Shader.SetVec3("uOriginXZ", water->Position);
 			m_Shader.SetFloat("uMask", water->Radius);
+			m_Shader.SetVec4("uHole", water->Hole);
 			SetLook(water->Params);
 			MeshFor(*water).Draw();
 		}

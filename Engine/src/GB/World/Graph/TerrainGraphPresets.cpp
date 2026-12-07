@@ -362,14 +362,25 @@ namespace GB
 			b.Edge("dunes", "height", "stones", "height");
 			b.Edge("stone_chance", "value", "stones", "density");
 			b.Output("out_rocks", "rocks", "stones", "placements", 790, 640);
+			// the soil: poor sand everywhere, a little better in the hollows between the dunes
+			b.Node("soil", "fertility", { { "Base", 0.1 }, { "Patches", 0.08 }, { "Altitude", 0.08 }, { "SlopeFrom", 12 } }, "", 290, 800);
+			b.Edge("dunes", "height", "soil", "height");
+			b.Output("out_fertility", "fertility", "soil", "fertility", 540, 800);
 			return g;
 		}
 
-		g.Id = mountains ? "alpine" : "temperate";
-		g.Name = mountains ? "Alpine (generator 4)" : "Temperate (generator 4)";
+		const bool island = o.Kind == Ground::Island;
+		g.Id = mountains ? "alpine" : island ? "island" : "temperate";
+		g.Name = mountains ? "Alpine (generator 4)" : island ? "Island (generator 4)" : "Temperate (generator 4)";
 		b.Node("ground", "hills", { { "Height", mountains ? 58 : 16 }, { "Scale", mountains ? 190 : 140 }, { "Flatten", mountains ? 0.05 : 0.25 } }, "", 40, 200);
 		// the water: where the lake goes and where the rain runs, analysed on the ground with the lake dug (as GB/World/Water/WaterPlanner.h does), then carved
 		const char* ground = "ground";
+		if (island)   // the hills made an island: a ragged coast, a shelf down to the sea floor at the map's edge (the sea itself comes after the rain)
+		{
+			b.Node("island", "island_shape", { { "Level", o.SeaLevel } }, "", 290, 360);
+			b.Edge("ground", "height", "island", "height");
+			ground = "island";
+		}
 		const char* groundPort = "height";
 		const char* water = nullptr;
 		const char* flow = nullptr;
@@ -414,6 +425,16 @@ namespace GB
 			}
 			ground = "rain";
 		}
+		// the sea round an island: everything under its level the map's edge reaches, flooded on the ground as the rain left it
+		const char* inland = water;   // the lakes and the river (what leaves mud and gravel); the sea leaves sand
+		if (island)
+		{
+			b.Node("sea", "sea", { { "Level", o.SeaLevel }, { "BeachReach", 13 }, { "BeachRise", 2.0 } }, "", 1800, 520);   // (wide beaches)
+			b.Edge(ground, groundPort, "sea", "height");
+			if (water) b.Edge(water, "water", "sea", "water");
+			water = "sea";
+			b.Output("out_water", "water", water, "water", 2050, 0);
+		}
 		b.Output("out_height", "height", ground, groundPort, 2050, 40);
 		// moisture, biomes
 		b.Node("wet", "moisture", { { "Scale", 60 }, { "FlowWetness", flow ? 0.2 : 0.0 }, { "AltitudeDryness", 0 } }, "", 2050, 200);
@@ -425,10 +446,36 @@ namespace GB
 		b.Edge(ground, groundPort, "biomes", "height");
 		b.Edge("wet", "moisture", "biomes", "moisture");
 		if (water) b.Edge(water, "water", "biomes", "water");
-		b.Output("out_biome", "biome", "biomes", "biome", 2300, 360);
+		// biome_classify knows the main lake only: an island's sea is a lake of its own, so biome_water marks it Water and its beaches Shore (no
+		// tree or village in the sea, rocks on the shore)
+		const char* biomes = "biomes";
+		if (island)
+		{
+			b.Node("biomes_sea", "biome_water", { { "ShoreReach", 5 }, { "ShoreRise", 1.0 } }, "", 2300, 440);
+			b.Edge("biomes", "biome", "biomes_sea", "biome");
+			b.Edge(water, "water", "biomes_sea", "water");
+			b.Edge(ground, groundPort, "biomes_sea", "height");
+			biomes = "biomes_sea";
+		}
+		b.Output("out_biome", "biome", biomes, "biome", 2300, 360);
+		// the soil's fertility: silt by the lakes and the river, rich valley bottoms and moist ground, poor slopes, heights and beaches (what the
+		// grass grows by and what a field's plots start with)
+		b.Node("soil", "fertility", { { "Altitude", mountains ? 0.3 : 0.15 } }, "", 2300, 200);
+		b.Edge(ground, groundPort, "soil", "height");
+		b.Edge("wet", "moisture", "soil", "moisture");
+		if (flow) b.Edge(flow, "flow", "soil", "flow");
+		if (inland)
+		{
+			b.Node("silt", "mask_water", { { "Reach", 0 }, { "Falloff", 16 } }, "", 2050, 280);
+			b.Edge(ground, groundPort, "silt", "height");
+			b.Edge(inland, "water", "silt", "water");
+			b.Edge("silt", "mask", "soil", "water_mask");
+		}
+		if (island) b.Edge("sea", "beach", "soil", "poor");
+		b.Output("out_fertility", "fertility", "soil", "fertility", 2550, 200);
 		// trees: forest, a lone tree here and there in the meadows, a few on rock; none within two widths of the river
 		b.Node("tree_chance", "biome_weights", { { "Forest", 1 }, { "Meadow", 0.06 }, { "Rock", 0.12 } }, "", 2300, 520);
-		b.Edge("biomes", "biome", "tree_chance", "biome");
+		b.Edge(biomes, "biome", "tree_chance", "biome");
 		const char* treeDensity = "tree_chance";
 		const char* treeDensityPort = "weight";
 		if (o.River)
@@ -447,7 +494,7 @@ namespace GB
 		b.Output("out_trees", "trees", "trees", "placements", 3050, 520);
 		// rocks: mostly on rock, by the water and in the snow
 		b.Node("rock_chance", "biome_weights", { { "Shore", 0.35 }, { "Meadow", 0.05 }, { "Forest", 0.05 }, { "Rock", 0.5 }, { "Snow", 0.25 }, { "Dunes", 0.05 } }, "", 2300, 840);
-		b.Edge("biomes", "biome", "rock_chance", "biome");
+		b.Edge(biomes, "biome", "rock_chance", "biome");
 		b.Node("stones", "scatter", { { "Count", o.RockCount }, { "Variants", 6 }, { "MinSpacing", 5 }, { "MaxSlopeDegrees", 55 }, { "Probabilistic", 1 }, { "Seed", 2 } }, "", 2800, 840);
 		b.Edge(ground, groundPort, "stones", "height");
 		b.Edge("rock_chance", "weight", "stones", "density");
@@ -457,8 +504,40 @@ namespace GB
 		{
 			b.Node("faces", "mask_slope", { { "MinDegrees", 30 }, { "Falloff", 10 } }, "", 2050, 1000);
 			b.Edge(ground, groundPort, "faces", "height");
-			b.Output("out_rock", "splat_rock", "faces", "mask", 2300, 1000);
 		}
+		// What the water leaves on the ground: mud on the lake bed and its shore, gravel in the river bed and along it, wet grass in a band around
+		// the water (layer_wet, sized for a lake of tens of metres, its bands ragged; no dried mud: its cracked texture reads as paving at the
+		// scale of these lakes); on an island, sand on the beaches and the sea bed. Without them the bed under the water was the meadow's grass,
+		// and the water a film over a lawn. The layers go through layer_normalize as a partition (grass is the rest).
+		const char* rock = mountains ? "faces" : nullptr;
+		const char* rockPort = "mask";
+		if (water)
+		{
+			b.Node("layers", "layer_normalize", {}, "", 2800, 1160);
+			b.Edge(ground, groundPort, "layers", "height");
+		}
+		if (inland)
+		{
+			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "GravelReach", 3 }, { "GravelRise", 0.8 }, { "MudReach", 3.5 }, { "MudRise", 0.5 },
+				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.7 } }, "", 2550, 1160);
+			b.Edge(ground, groundPort, "shore", "height");
+			b.Edge(inland, "water", "shore", "water");
+			// (no moisture: its drainage lines would draw straight streaks of wet grass across the meadows; the damp band is the water's)
+			for (const char* kind : { "gravel", "mud", "mud_dry", "grass_wet" }) b.Edge("shore", kind, "layers", kind);
+		}
+		if (island) b.Edge("sea", "beach", "layers", "sand");   // the beaches and the sea bed: sand
+		if (water)
+		{
+			if (rock) b.Edge(rock, rockPort, "layers", "rock");
+			b.Output("out_gravel", "splat_gravel", "layers", "gravel", 3050, 1080);
+			b.Output("out_mud", "splat_mud", "layers", "mud", 3050, 1160);
+			b.Output("out_mud_dry", "splat_mud_dry", "layers", "mud_dry", 3050, 1240);
+			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 3050, 1320);
+			b.Output("out_grass", "splat_grass", "layers", "grass", 3050, 1400);
+			if (island) b.Output("out_sand", "splat_sand", "layers", "sand", 3050, 1480);
+			if (rock) { rock = "layers"; rockPort = "rock"; }
+		}
+		if (rock) b.Output("out_rock", "splat_rock", rock, rockPort, 3050, 1000);
 		return g;
 	}
 

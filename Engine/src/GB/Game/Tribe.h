@@ -452,6 +452,10 @@ namespace GB
 		int BuildingCount() const;
 		// The height of the ground (x, z), for the sites; without it the camp's height.
 		void SetGround(std::function<float(float, float)> height) { m_Ground = std::move(height); }
+		// The land's fertility (0..1) at x, z (the world's mask: GeneratedWorld::FertilityAt): the soil a new field's plots start with, when the
+		// farming rules have soil (SoilRules). Unset: fields of no known soil (as before).
+		void SetSoil(std::function<float(float, float)> fertility) { m_Soil = std::move(fertility); }
+		const std::function<float(float, float)>& Soil() const { return m_Soil; }
 		// Who puts a well where a dug well (BuildingDef::Well) stands: the host builds the interactive called `name` and its ability system.
 		void SetWellDigger(std::function<void(const std::string& name, const glm::vec2& at)> dig) { m_DigWell = std::move(dig); }
 		// T343: the trees and rocks of the scenery (GB/Game/Scenery.h): a farm zone painted over one clears it (FarmZones). None: they wall plots.
@@ -1074,6 +1078,7 @@ namespace GB
 		const std::map<std::string, InteractiveDef>* m_InteractiveDefs = nullptr;
 		const std::map<std::string, BuildingDef>* m_Buildings = nullptr;
 		std::function<float(float, float)> m_Ground;
+		std::function<float(float, float)> m_Soil;
 		std::function<void(const std::string&, const glm::vec2&)> m_DigWell;
 		SceneryHost m_Scenery;   // T343
 		std::function<bool(const std::string&)> m_KnowsTech;

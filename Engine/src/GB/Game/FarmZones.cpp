@@ -284,6 +284,7 @@ namespace GB
 		const std::string name = kPrefix + std::to_string(n);
 		Field field(name, lo, plots, columns, sp);
 		if (plots != columns * rows) field.Cells = cells;   // (a rectangle keeps the plain grid)
+		if (tribe.Config.Econ.Farming.Soil.On && tribe.Soil()) field.SetLand(tribe.Soil());   // the soil: its plots start at the land's own
 		tribe.m_Econ.Fields.push_back(std::move(field));
 		if (!tribe.Config.Econ.Logistics.FieldStore.empty())   // the harvest is left beside the zone and hauled to the camp (as Tribe::MarkField)
 			tribe.AddStockpile(name + " store", FieldStoreSpot(lo, columns, sp, plots != columns * rows ? cells : std::vector<int>()), tribe.Config.Econ.Logistics.FieldStore);   // (T337: beside its first plot)
@@ -530,12 +531,35 @@ namespace GB
 		return {};
 	}
 
+	std::string FarmZones::AmendItem(const Tribe& tribe) const
+	{
+		// the amendment the store holds most of (the first by id of equals); none with the soil off
+		const SoilRules& soil = tribe.Config.Econ.Farming.Soil;
+		if (!soil.On) return {};
+		std::string best;
+		int most = 0;
+		for (const auto& [item, gain] : soil.Amend)
+			if (const int n = tribe.m_Store.Count(item); n > most) { most = n; best = item; }
+		return best;
+	}
+
+	std::vector<size_t> FarmZones::Amendable(const Tribe& tribe, const Field& field, size_t most) const
+	{
+		// tilled and waiting, and still more than a little under what an amendment can lift it to
+		const SoilRules& soil = tribe.Config.Econ.Farming.Soil;
+		std::vector<size_t> out;
+		if (!soil.On || !field.HasSoil()) return out;
+		for (size_t i = 0; i < field.Plots.size() && out.size() < most; ++i)
+			if (field.Plots[i].State == "dug" && field.Soil[i] < std::min(1.0f, field.Land[i] + soil.Above) - 0.05f) out.push_back(i);
+		return out;
+	}
+
 	bool FarmZones::Works(const Field& field, const std::string& action) const
 	{
 		const Zone* z = Of(field.Name);
 		if (!z || z->Plan == "sow") return true;
 		if (z->Plan == "harvest") return action == "tend" || action == "harvest";
-		return action == "harvest";   // fallow
+		return action == "harvest" || action == "amend";   // fallow (resting land is the time to amend it)
 	}
 
 	bool FarmZones::Pick(const Tribe& tribe, const std::string& action, size_t most, size_t& fieldIndex, std::vector<size_t>& plots, std::string& crop) const
@@ -547,6 +571,15 @@ namespace GB
 			if (!Works(field, action)) continue;
 			std::string c;
 			if (action == "sow" && (c = CropFor(tribe, field)).empty()) continue;
+			if (action == "amend")   // the soil: a tilled plot that an amendment would still lift (SoilRules)
+			{
+				if ((c = AmendItem(tribe)).empty()) continue;
+				plots = Amendable(tribe, field, most);
+				if (plots.empty()) continue;
+				fieldIndex = i;
+				crop = c;
+				return true;
+			}
 			if (action == "till" && Blocked(field.Name))   // T337: a plot with something standing in it waits to be cleared
 			{
 				const std::set<size_t>& wait = *Blocked(field.Name);
@@ -603,7 +636,8 @@ namespace GB
 		}
 		if (!m_Zones.empty()) RefreshClearing(tribe);   // T337: clear what stands in the player's zones first (nothing for a clan of the AI)
 		if (state.Fields.empty()) return;
-		int grass = 0, dug = 0, dry = 0, grown = 0;
+		int grass = 0, dug = 0, dry = 0, grown = 0, poor = 0;
+		const std::string amend = AmendItem(tribe);
 		std::string sowable;
 		for (const Field& field : state.Fields)
 		{
@@ -622,6 +656,7 @@ namespace GB
 				}
 			if (Works(field, "tend")) dry += static_cast<int>(field.Dry(field.Plots.size()).size());
 			if (Works(field, "harvest")) grown += field.Count("grown");
+			if (!amend.empty() && Works(field, "amend")) poor += static_cast<int>(Amendable(tribe, field, field.Plots.size()).size());
 		}
 		int hoes = f.ToolTag.empty() ? 1 : tribe.m_Store.CountTagged(*tribe.m_Items, f.ToolTag);
 		for (const TribeMember& m : tribe.m_Members) if (!m.Dead && m.Body && !f.ToolTag.empty()) hoes += m.Body->Bag().CountTagged(*tribe.m_Items, f.ToolTag);
@@ -637,6 +672,8 @@ namespace GB
 			board.Post("farm", "tend", "", static_cast<float>(dry), f.Priority, slots(dry), std::to_string(dry) + " plots of growing crops are dry", now, rules);
 		if (grown > 0)
 			board.Post("farm", "harvest", "", static_cast<float>(grown), f.Priority * 1.3f, slots(grown), std::to_string(grown) + " plots are ripe", now, rules);
+		if (poor > 0)   // the soil: below the sowing, so a plot is amended while it waits (in winter, or for seed)
+			board.Post("farm", "amend", "", static_cast<float>(poor), f.Priority * 0.8f, slots(poor), std::to_string(poor) + " tilled plots would grow more with " + amend, now, rules);
 	}
 
 	// ------------------------------------------------------------------ T337: clearing a zone

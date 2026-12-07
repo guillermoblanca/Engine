@@ -17,6 +17,8 @@
 #include "GB/World/Graph/Nodes/OutputNode.h"
 #include "GB/World/Graph/Nodes/RiverTraceNode.h"
 #include "GB/World/Graph/Nodes/ScatterNode.h"
+#include "GB/World/Graph/Nodes/SeaNodes.h"
+#include "GB/World/Graph/Nodes/SoilNodes.h"
 #include "GB/World/Graph/Nodes/SurfaceLayerNodes.h"
 #include "GB/World/Graph/Nodes/SettleNodes.h"
 #include "GB/World/Graph/Nodes/ThermalErosionNode.h"
@@ -83,6 +85,11 @@ namespace GB
 		registry.Register("layer_wet", [] { return std::make_unique<WetLayerNode>(); });
 		registry.Register("layer_normalize", [] { return std::make_unique<NormalizeLayersNode>(); });
 		registry.Register("biome_water", [] { return std::make_unique<BiomeWaterNode>(); });
+		// the sea and the islands in it (Nodes/SeaNodes.h)
+		registry.Register("island_shape", [] { return std::make_unique<IslandShapeNode>(); });
+		registry.Register("sea", [] { return std::make_unique<SeaNode>(); });
+		// the soil's fertility (Nodes/SoilNodes.h)
+		registry.Register("fertility", [] { return std::make_unique<FertilityNode>(); });
 		registry.Register("tree_species", [] { return std::make_unique<TreeSpeciesNode>(); });
 		// settlement sites, the trails between them and their levelling (Nodes/SettleNodes.h; GRAFO_TERRENO, "Asentamientos y sendas")
 		registry.Register("settlement_sites", [] { return std::make_unique<SettlementSitesNode>(); });

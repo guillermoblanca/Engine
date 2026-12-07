@@ -92,6 +92,9 @@ namespace GB
 		// T335: a clan of the AI with the verb of a berry bush's transplant and none within this of its camp moves one it knows there
 		// (BushKeeper.h): metres, 0 = off
 		float TransplantNear = 0.0f;
+		// The soil of the fields (GB/Gameplay/Farming.h, SoilRules): plots that grow and yield by their fertility, which the harvests take, the
+		// fallow gives back and amendments (the farm action "amend") raise. Off without a "soil" block (as before).
+		SoilRules Soil;
 		bool operator==(const FarmRules&) const = default;
 	};
 

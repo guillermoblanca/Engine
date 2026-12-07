@@ -19,6 +19,20 @@ namespace GB
 		look.River.Choppiness = 1.4f;
 		look.River.Clarity = 1.6f;
 		look.River.Foam = 0.4f;
+		// the sea: a long swell from one side, blue-green over sand where it is shallow and a deep blue past the shelf, clear enough to see the
+		// sand a few metres down, white water on the beaches
+		look.Sea.WaveHeight = 0.22f;
+		look.Sea.WaveLength = 16.0f;
+		look.Sea.Steepness = 0.7f;
+		look.Sea.Choppiness = 1.3f;
+		look.Sea.Direction = { 0.8f, 0.6f };
+		look.Sea.ShallowColor = { 0.12f, 0.42f, 0.44f };
+		look.Sea.DeepColor = { 0.01f, 0.05f, 0.14f };
+		look.Sea.Clarity = 4.0f;
+		look.Sea.Roughness = 0.1f;
+		look.Sea.Foam = 1.6f;
+		look.Sea.FoamWidth = 0.9f;
+		look.Sea.Caustics = 1.2f;
 		return look;
 	}
 
@@ -46,7 +60,7 @@ namespace GB
 			auto surface = std::make_unique<WaterSurface>(lake.Radius * 2.1f, look.LakeSubdivisions);
 			surface->Position = { lake.Center.x, lake.Level, lake.Center.y };
 			surface->Radius = lake.Radius;
-			surface->Params = look.Lake;
+			surface->Params = lake.Sea ? look.Sea : look.Lake;
 			return surface;
 		}
 		// a lobed shore reaches out to (1 + irregularity) radii: the grid and the disc that bounds the water cover it (a circle: exactly as before)
@@ -55,6 +69,28 @@ namespace GB
 		surface->Position = { lake.Center.x, lake.Level, lake.Center.y };
 		surface->Radius = reach * look.LakeMaskScale;
 		surface->Params = look.Lake;
+		return surface;
+	}
+
+	const LakeBody* SeaOf(const WaterField& field)
+	{
+		for (const LakeBody& lake : field.MoreLakes())
+			if (lake.Present && lake.Sea) return &lake;
+		return nullptr;
+	}
+
+	std::unique_ptr<WaterSurface> MakeSeaHorizonSurface(const WaterField& field, const glm::vec2& min, const glm::vec2& max, float reach, const WaterLook& look)
+	{
+		const LakeBody* sea = SeaOf(field);
+		if (!sea) return nullptr;
+		// coarse cells (the waves only move vertices within ~120 m of the camera; past that the grid is only a plane)
+		auto surface = std::make_unique<WaterSurface>(reach, 128u);
+		const glm::vec2 centre = 0.5f * (min + max);
+		surface->Position = { centre.x, sea->Level, centre.y };
+		surface->Params = look.Sea;
+		// the hole a little inside the map: the lake mesh reaches the map's last sample, so the two overlap by a hair instead of leaving a seam
+		const float in = 1.0f;
+		surface->Hole = { min.x + in, min.y + in, max.x - in, max.y - in };
 		return surface;
 	}
 

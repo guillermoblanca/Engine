@@ -52,6 +52,7 @@ namespace GB
 		float Area = 0.0f;          // m2 of water
 		float Volume = 0.0f;        // m3
 		float MaxDepth = 0.0f;      // m
+		bool Sea = false;           // the sea round an island (the sea node): the water that touches the map's edge, drawn with WaterLook::Sea
 
 		// The point is under this lake's surface as drawn: inside the Mask, or (without one) inside the outline of Radius.
 		bool Covers(const glm::vec2& p) const
