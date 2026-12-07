@@ -362,6 +362,10 @@ namespace GB
 			b.Edge("dunes", "height", "stones", "height");
 			b.Edge("stone_chance", "value", "stones", "density");
 			b.Output("out_rocks", "rocks", "stones", "placements", 790, 640);
+			// the soil: poor sand everywhere, a little better in the hollows between the dunes
+			b.Node("soil", "fertility", { { "Base", 0.1 }, { "Patches", 0.08 }, { "Altitude", 0.08 }, { "SlopeFrom", 12 } }, "", 290, 800);
+			b.Edge("dunes", "height", "soil", "height");
+			b.Output("out_fertility", "fertility", "soil", "fertility", 540, 800);
 			return g;
 		}
 
@@ -454,6 +458,21 @@ namespace GB
 			biomes = "biomes_sea";
 		}
 		b.Output("out_biome", "biome", biomes, "biome", 2300, 360);
+		// the soil's fertility: silt by the lakes and the river, rich valley bottoms and moist ground, poor slopes, heights and beaches (what the
+		// grass grows by and what a field's plots start with)
+		b.Node("soil", "fertility", { { "Altitude", mountains ? 0.3 : 0.15 } }, "", 2300, 200);
+		b.Edge(ground, groundPort, "soil", "height");
+		b.Edge("wet", "moisture", "soil", "moisture");
+		if (flow) b.Edge(flow, "flow", "soil", "flow");
+		if (inland)
+		{
+			b.Node("silt", "mask_water", { { "Reach", 0 }, { "Falloff", 16 } }, "", 2050, 280);
+			b.Edge(ground, groundPort, "silt", "height");
+			b.Edge(inland, "water", "silt", "water");
+			b.Edge("silt", "mask", "soil", "water_mask");
+		}
+		if (island) b.Edge("sea", "beach", "soil", "poor");
+		b.Output("out_fertility", "fertility", "soil", "fertility", 2550, 200);
 		// trees: forest, a lone tree here and there in the meadows, a few on rock; none within two widths of the river
 		b.Node("tree_chance", "biome_weights", { { "Forest", 1 }, { "Meadow", 0.06 }, { "Rock", 0.12 } }, "", 2300, 520);
 		b.Edge(biomes, "biome", "tree_chance", "biome");

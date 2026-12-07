@@ -419,6 +419,25 @@ namespace GB
 
 	float GeneratedWorld::MoistureAt(float x, float z) const { return MoistureField.N > 1 ? MoistureField.Sample(x, z) : Fbm2(x / 60.0f, z / 60.0f, Desc.Seed * 7u + 3u); }
 
+	float GeneratedWorld::FertilityAt(float x, float z) const
+	{
+		if (FertilityField.N > 1) return std::clamp(FertilityField.Sample(x, z), 0.0f, 1.0f);
+		// a world whose graph published none (generators 1-3, an old graph): from the biome, the moisture and the water's silt
+		float f = 0.0f;
+		switch (BiomeAt(x, z))
+		{
+		case Biome::Water: return 0.0f;
+		case Biome::Shore: f = 0.55f; break;
+		case Biome::Meadow: f = 0.5f; break;
+		case Biome::Forest: f = 0.6f; break;
+		case Biome::Rock: f = 0.15f; break;
+		case Biome::Snow: f = 0.05f; break;
+		case Biome::Dunes: f = 0.1f; break;
+		}
+		if (Desc.Type != WorldType::Desert) f += 0.3f * (MoistureAt(x, z) - 0.5f) + 0.25f * (1.0f - std::clamp(WaterDistanceAt(x, z) / 30.0f, 0.0f, 1.0f));
+		return std::clamp(f, 0.0f, 1.0f);
+	}
+
 	Biome GeneratedWorld::ComputeBiome(float x, float z) const
 	{
 		if (BiomeField.N > 1) return GraphBiome(BiomeField, x, z);
@@ -474,7 +493,12 @@ namespace GB
 	float GeneratedWorld::GrassDensityAt(float x, float z) const
 	{
 		// the baked cover is a soft blend of the biomes around the point (water stays bare: the blend of water and meadow fades out toward the bank)
-		float grass = !Maps.Empty() && !Maps.Grass.empty() && BiomeAt(x, z) != Biome::Water ? Maps.GrassAt(x, z) : BiomeGrass(BiomeAt(x, z));
+		const Biome biome = BiomeAt(x, z);
+		float grass = !Maps.Empty() && !Maps.Grass.empty() && biome != Biome::Water ? Maps.GrassAt(x, z) : BiomeGrass(biome);
+		// the soil: a rich meadow is a thick sward, a poor one thin tufts; on sand only the few richer hollows hold a dry tuft or two
+		const float fertility = FertilityAt(x, z);
+		if (biome == Biome::Dunes) grass = 0.35f * glm::smoothstep(0.14f, 0.3f, fertility);
+		else grass *= 0.15f + 0.85f * glm::smoothstep(0.08f, 0.5f, fertility);
 		if (TerrainRef && !TerrainRef->Water().MoreLakes().empty()) grass *= MoreLakesLeaveGrass(*TerrainRef, x, z);
 		if (!TerrainRef || !TerrainRef->SurfaceLayersArePartition()) return grass;
 		// a world painted with material layers (GRAFO_TERRENO §13) keeps no grass on bare ground: none where the path, gravel, mud, cliff
@@ -580,6 +604,7 @@ namespace GB
 		// a graph's biome and moisture replace the measured ones (the baked map, the grass and the placements below read them)
 		if (const auto it = graph.Outputs.find("biome"); it != graph.Outputs.end()) w.BiomeField = it->second;
 		if (const auto it = graph.Outputs.find("moisture"); it != graph.Outputs.end()) w.MoistureField = it->second;
+		if (const auto it = graph.Outputs.find("fertility"); it != graph.Outputs.end()) w.FertilityField = it->second;
 		// what the graph published for settling (Settle.h): read as they are, nothing above depends on them
 		if (const auto it = graph.PathOutputs.find("settlements"); it != graph.PathOutputs.end()) DecodeSites(it->second, w.Settlements);
 		if (const auto it = graph.PathOutputs.find("trails"), info = graph.PathOutputs.find("trail_info"); it != graph.PathOutputs.end() && info != graph.PathOutputs.end())

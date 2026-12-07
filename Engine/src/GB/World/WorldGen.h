@@ -116,6 +116,9 @@ namespace GB
 		// neither; then the biome is measured and the moisture is a noise.
 		TgField BiomeField;
 		TgField MoistureField;
+		// The soil's fertility (0..1) the graph published as "fertility" (the "fertility" node, Nodes/SoilNodes.h); empty without it (FertilityAt
+		// then makes one up from the biome, the moisture and the water).
+		TgField FertilityField;
 		// Where to settle and the trails, when the graph published them (settlement_sites, route_network, path_grade: GB/World/Settle.h): the
 		// output "settlements" (the sites, best first: Rank 0 is the first choice, with their platform level), "trails" with "trail_info"
 		// (polylines of the levelled ground, what they join), "fords", and the "path" mask (1 on a tread, 0..1 at its edge) in PathField, for a
@@ -134,6 +137,8 @@ namespace GB
 		// 0..1 coverage of ground plants (grass) per biome.
 		float GrassDensityAt(float x, float z) const;
 		float MoistureAt(float x, float z) const;  // 0..1 noise field (forest clumps)
+		// 0..1: how rich the soil is: how lush the grass grows and what a field's plots start with (GB/Gameplay/Farming.h, Tribe::SetSoil).
+		float FertilityAt(float x, float z) const;
 		// Share of the map of each biome (sampled), indexed by Biome.
 		std::vector<float> BiomeShares(int samples = 48) const;
 	};

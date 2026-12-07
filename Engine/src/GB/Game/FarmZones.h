@@ -112,6 +112,9 @@ namespace GB
 		std::string CropFor(const Tribe& tribe, const Field& field) const;
 		// Whether a field's plan has work of an action ("till", "sow", "tend", "harvest").
 		bool Works(const Field& field, const std::string& action) const;
+		// The soil (SoilRules): the amendment the store has most of ("" with none, or the soil off), and the tilled plots of a field it would lift.
+		std::string AmendItem(const Tribe& tribe) const;
+		std::vector<size_t> Amendable(const Tribe& tribe, const Field& field, size_t most) const;
 		// ExecuteEconomy: up to `most` plots of the first field with work of `action`, and the crop to sow. False: none.
 		bool Pick(const Tribe& tribe, const std::string& action, size_t most, size_t& fieldIndex, std::vector<size_t>& plots, std::string& crop) const;
 		// Where a farm job is done, for the score and the option: the field Pick would choose (the first field while there is no zone, as before).

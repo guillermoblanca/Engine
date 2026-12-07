@@ -249,6 +249,7 @@ namespace GB
 		const std::string name = "field " + std::to_string(n);
 		m_Econ.Fields.emplace_back(name, origin, plots, f.Columns, f.Spacing);
 		Field& field = m_Econ.Fields.back();
+		if (f.Soil.On && m_Soil) field.SetLand(m_Soil);   // the soil: its plots start at the land's own (the world's fertility)
 		if (!Config.Econ.Logistics.FieldStore.empty())   // the harvest is left beside the field and hauled to the camp (E11)
 			AddStockpile(name + " store", field.Origin + glm::vec2(-f.Spacing, 0.0f), Config.Econ.Logistics.FieldStore);
 		char at[64];
@@ -667,6 +668,13 @@ namespace GB
 			if (!hoe || m_Store.Transfer(*m_Items, bag, hoe->Id, 1) != 1) return false;
 			Say(m, "takes the " + hoe->Id + " from the store");
 		}
+		if (action == "amend")   // the soil: one of the amendment per plot, from the store
+		{
+			const int have = bag.Count(crop);
+			if (have < static_cast<int>(plots.size())) m_Store.Transfer(*m_Items, bag, crop, static_cast<int>(plots.size()) - have);
+			plots.resize(std::min(plots.size(), static_cast<size_t>(bag.Count(crop))));
+			if (plots.empty()) return false;
+		}
 		if (action == "sow")
 		{
 			const std::string& seed = econ.Crops.at(crop).Seed;
@@ -806,6 +814,11 @@ namespace GB
 				++done;
 			}
 			else if (action == "tend" && (p.State == "sown" || p.State == "sprout")) { p.Moisture = f.MoistureSeconds; ++done; }
+			else if (action == "amend" && p.State == "dug" && field.HasSoil() && f.Soil.Amend.count(crop) && bag.Remove(crop, 1) == 1)
+			{
+				f.Soil.Amended(f.Soil.Amend.at(crop), field.Soil[i], field.Land[i]);
+				++done;
+			}
 			else if (action == "harvest" && p.State == "grown")
 			{
 				if (const auto c = econ.Crops.find(p.Crop); c != econ.Crops.end())
@@ -813,7 +826,8 @@ namespace GB
 					// what the plot gives must fit in the bag: else the rest stays ripe for the next trip (it used to go straight into the store past
 					// its cap: 870 grain in a store of 100 after twelve days of five fields)
 					std::map<std::string, int> yield = c->second.Yield;
-					for (auto& [item, n] : yield) if (item != c->second.Seed) n += reap;
+					// the soil: a rich plot gives more of its produce, a poor one less (SoilRules; the seed is the seed)
+					for (auto& [item, n] : yield) if (item != c->second.Seed) n = field.YieldOf(i, n, f.Soil) + reap;
 					Inventory probe = bag;
 					bool fits = true;
 					for (const auto& [item, n] : yield) fits = fits && probe.Add(*m_Items, item, n) == n;
@@ -825,6 +839,7 @@ namespace GB
 						m_Econ.Harvested[item] += n;
 					}
 				}
+				if (const auto c = econ.Crops.find(p.Crop); c != econ.Crops.end()) field.Harvested(i, c->second, f.Soil);   // the crop takes from the soil
 				p = FieldPlot{ "dug", "", 0.0f, 0.0f };   // the soil stays tilled for the next sowing
 				++done;
 			}
@@ -834,8 +849,8 @@ namespace GB
 			if (const Job* held = m_Board.ClaimOf(m.Name); held && held->Kind == "farm") m_Board.Progress(m.Name, static_cast<float>(done), m_Time);
 			std::string what;
 			for (const auto& [item, n] : got) what += (what.empty() ? ": " : ", ") + std::to_string(n) + " " + item;
-			const char* verb = action == "till" ? "tills" : action == "sow" ? "sows" : action == "tend" ? "waters" : "harvests";
-			Say(m, std::string(verb) + " " + std::to_string(done) + " plots of " + field.Name + (action == "sow" ? " with " + crop : std::string()) + what);
+			const char* verb = action == "till" ? "tills" : action == "sow" ? "sows" : action == "tend" ? "waters" : action == "amend" ? "amends" : "harvests";
+			Say(m, std::string(verb) + " " + std::to_string(done) + " plots of " + field.Name + (action == "sow" || action == "amend" ? " with " + crop : std::string()) + what);
 			Practise(m, "farm", "farm", static_cast<float>(done));   // N3: the farmer's trade
 		}
 		return true;
@@ -1065,7 +1080,7 @@ namespace GB
 		const bool rain = SeasonClock::Rains(Config.Seasons.WeatherAt(now));
 		for (Field& field : m_Econ.Fields)
 		{
-			const FieldEvents ev = field.Update(step, season, rain, econ.Farming.MoistureSeconds, econ.Crops);
+			const FieldEvents ev = field.Update(step, season, rain, econ.Farming.MoistureSeconds, econ.Crops, &econ.Farming.Soil);
 			if (ev.Ripened) TellClan("sees " + std::to_string(ev.Ripened) + " plots of " + field.Name + " ripen");
 			if (ev.Ruined)
 			{

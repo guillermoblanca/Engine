@@ -1,5 +1,6 @@
 #pragma once
 #include "GB/Gameplay/Ecology.h"
+#include <functional>
 #include <glm/glm.hpp>
 #include <map>
 #include <string>
@@ -30,9 +31,34 @@ namespace GB
 		// T344 (P-F13 of documentation/01_diseno/ALIMENTACION.md §16.3): the technology the clan must know to sow this crop, on top of the
 		// field's own (FarmRules::Tech); "" = only that one (as before). A crop whose technology the clan does not know is neither sown nor offered.
 		std::string Tech;
+		// How much of the soil's fertility (0..1) one harvest takes (SoilRules): a hungry crop more, a legume less than nothing (it gives back).
+		float Draw = 0.0f;
 		bool operator==(const CropDef&) const = default;
 		bool SowsIn(Season s) const;
 		float Rate(Season s) const;              // its growth rate in a season (Seasons, else SeasonClock::GrowthRate)
+	};
+
+	// The soil of the fields (the "soil" block of the farming rules): with it each plot has a fertility (0..1), which starts at the land's own
+	// (the world's fertility mask, GeneratedWorld::FertilityAt, read by the tribe: Tribe::SetSoil) and decides how fast what is sown grows and
+	// how much a harvest gives. Poor land can be farmed, but it grows slowly and gives little. Each harvest takes the crop's Draw; a plot left
+	// fallow drifts back to its land's own. An amendment (an item spread on a tilled plot: the farm action "amend") lifts the plot at once, up to
+	// Above over its land, and a little of it stays in the land itself (the land's own rises: Improve x how rich it already is), so making poor
+	// land rich takes many amendments and years, and rich land is easier to keep rich. Off (the default, data without "soil"): every plot grows
+	// and yields as before.
+	struct SoilRules
+	{
+		bool On = false;
+		float GrowthPoor = 0.6f, GrowthRich = 1.3f;   // the growth rate at fertility 0 and 1 (linear between)
+		float YieldPoor = 0.5f, YieldRich = 1.5f;     // what a harvest gives of its produce (not its seed), at fertility 0 and 1
+		float RecoverSeconds = 20000.0f;              // seconds of fallow (a plot not growing) that close two thirds of the gap to the land's own
+		float Above = 0.3f;                           // the most an amendment lifts a plot over its land's own
+		float Improve = 0.15f;                        // the share of an amendment that stays in the land, times (land + 0.1): harder on poor land
+		std::map<std::string, float> Amend;           // the items that amend a plot (one per plot) and how much each lifts it (of what is left to 1)
+		bool operator==(const SoilRules&) const = default;
+		float Growth(float fertility) const;
+		float Yield(float fertility) const;
+		// One amendment of `gain` on a plot of fertility `soil` on land of `land`: both changed.
+		void Amended(float gain, float& soil, float& land) const;
 	};
 
 	struct FieldPlot
@@ -61,6 +87,15 @@ namespace GB
 		// T280: the cell of the grid (row x Columns + column, ascending) of each plot, for a field of any shape (a zone painted as a polygon);
 		// empty = plot i is cell i (a rectangle, as every field before)
 		std::vector<int> Cells;
+		// The soil (SoilRules): the fertility of each plot now, and its land's own (what it drifts back to). Empty: a field of no known soil (a
+		// tribe without SetSoil, a field of an older save): it grows and yields as before.
+		std::vector<float> Soil, Land;
+		bool HasSoil() const { return Soil.size() == Plots.size() && Land.size() == Plots.size() && !Plots.empty(); }
+		float SoilOf(size_t plot) const { return HasSoil() && plot < Soil.size() ? Soil[plot] : 0.5f; }
+		// Sets each plot's soil and land from a fertility function of its place (x, z).
+		void SetLand(const std::function<float(float, float)>& fertility);
+		// The mean fertility of the plots (0.5 with no soil).
+		float MeanSoil() const;
 
 		Field() = default;
 		Field(const std::string& name, const glm::vec2& origin, int plots, int columns, float spacing);
@@ -69,7 +104,11 @@ namespace GB
 		glm::vec2 Centre() const;
 		// Grows what is moist (StageSeconds per stage at the crop's rate of the season, CropDef::Rate), dries the soil, and in winter the frost ruins what is in the ground.
 		// `rain`: it rains, so every plot is watered (as the garden does). Unknown crops do not grow.
-		FieldEvents Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops);
+		FieldEvents Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops, const SoilRules* soil = nullptr);
+		// After a harvest of a plot: its soil gives the crop's Draw (with soil rules on and a soil known).
+		void Harvested(size_t plot, const CropDef& crop, const SoilRules& soil);
+		// What a harvest of a plot gives of `n` units of produce: n x the soil's Yield, rounded, at least 1 (n with no soil).
+		int YieldOf(size_t plot, int n, const SoilRules& soil) const;
 		// How many plots are in a state ("grass", "dug", ...), and which ones (in order) up to `most`.
 		int Count(const std::string& state) const;
 		std::vector<size_t> Find(const std::string& state, size_t most) const;

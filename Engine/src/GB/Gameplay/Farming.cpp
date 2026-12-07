@@ -20,6 +20,52 @@ namespace GB
 		return it != Seasons.end() ? it->second : SeasonClock::GrowthRate(s);
 	}
 
+	float SoilRules::Growth(float fertility) const { return GrowthPoor + (GrowthRich - GrowthPoor) * std::clamp(fertility, 0.0f, 1.0f); }
+	float SoilRules::Yield(float fertility) const { return YieldPoor + (YieldRich - YieldPoor) * std::clamp(fertility, 0.0f, 1.0f); }
+
+	void SoilRules::Amended(float gain, float& soil, float& land) const
+	{
+		gain = std::clamp(gain, 0.0f, 1.0f);
+		// the plot: lifted by the gain of what is left to 1, up to Above over its land
+		const float cap = std::min(1.0f, land + Above);
+		if (soil < cap) soil = std::min(cap, soil + gain * (1.0f - soil));
+		// the land: a little of it stays, less the poorer it is (humus builds on humus), and nearly none once it is as rich as land gets
+		land = std::min(1.0f, land + gain * Improve * (land + 0.1f) * (1.0f - land * land * land));
+	}
+
+	void Field::SetLand(const std::function<float(float, float)>& fertility)
+	{
+		Soil.assign(Plots.size(), 0.5f);
+		Land.assign(Plots.size(), 0.5f);
+		if (!fertility) { Soil.clear(); Land.clear(); return; }
+		for (size_t i = 0; i < Plots.size(); ++i)
+		{
+			const glm::vec2 p = PlotPos(i);
+			Soil[i] = Land[i] = std::clamp(fertility(p.x, p.y), 0.0f, 1.0f);
+		}
+	}
+
+	float Field::MeanSoil() const
+	{
+		if (!HasSoil()) return 0.5f;
+		float sum = 0.0f;
+		for (const float s : Soil) sum += s;
+		return sum / static_cast<float>(Soil.size());
+	}
+
+	void Field::Harvested(size_t plot, const CropDef& crop, const SoilRules& soil)
+	{
+		if (!soil.On || !HasSoil() || plot >= Soil.size()) return;
+		// a legume (Draw < 0) gives back, but no more than an amendment would
+		Soil[plot] = std::clamp(Soil[plot] - crop.Draw, 0.0f, crop.Draw < 0.0f ? std::max(Soil[plot], std::min(1.0f, Land[plot] + soil.Above)) : 1.0f);
+	}
+
+	int Field::YieldOf(size_t plot, int n, const SoilRules& soil) const
+	{
+		if (!soil.On || !HasSoil() || n <= 0) return n;
+		return std::max(1, static_cast<int>(std::lround(static_cast<float>(n) * soil.Yield(Soil[plot]))));
+	}
+
 	Field::Field(const std::string& name, const glm::vec2& origin, int plots, int columns, float spacing)
 		: Name(name), Origin(origin), Columns(std::max(1, columns)), Spacing(spacing), Plots(static_cast<size_t>(std::max(0, plots)))
 	{
@@ -38,11 +84,19 @@ namespace GB
 		return (PlotPos(0) + PlotPos(Plots.size() - 1)) * 0.5f;
 	}
 
-	FieldEvents Field::Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops)
+	FieldEvents Field::Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops, const SoilRules* soil)
 	{
 		FieldEvents ev;
-		for (FieldPlot& p : Plots)
+		const bool soiled = soil && soil->On && HasSoil();
+		for (size_t i = 0; i < Plots.size(); ++i)
 		{
+			FieldPlot& p = Plots[i];
+			if (soiled)   // the soil drifts back to its land's own: at its pace while fallow, half of it under a crop
+			{
+				const bool growing = p.State == "sown" || p.State == "sprout" || p.State == "grown";
+				const float k = std::min(1.0f, dt / std::max(soil->RecoverSeconds, 1.0f) * (growing ? 0.5f : 1.0f));
+				Soil[i] += (Land[i] - Soil[i]) * k;
+			}
 			const bool growing = p.State == "sown" || p.State == "sprout" || p.State == "grown";
 			if (season == Season::Winter && growing)
 			{
@@ -57,7 +111,7 @@ namespace GB
 			if (crop == crops.end()) continue;
 			if (p.Moisture > 0.0f)
 			{
-				p.Growth += dt * crop->second.Rate(season) / std::max(crop->second.StageSeconds, 0.01f);
+				p.Growth += dt * crop->second.Rate(season) * (soiled ? soil->Growth(Soil[i]) : 1.0f) / std::max(crop->second.StageSeconds, 0.01f);
 				if (p.Growth >= 1.0f)
 				{
 					p.Growth = 0.0f;
@@ -109,6 +163,12 @@ namespace GB
 		if (s.back() == ',') s.pop_back();
 		int dry = static_cast<int>(Dry(Plots.size()).size());
 		if (dry) s += "; " + std::to_string(dry) + " need water";
+		if (HasSoil())
+		{
+			char soil[48];
+			std::snprintf(soil, sizeof soil, "; soil %.2f", static_cast<double>(MeanSoil()));
+			s += soil;
+		}
 		return s;
 	}
 
@@ -121,6 +181,7 @@ namespace GB
 			for (const FieldPlot& p : f.Plots) plots.push_back(Json::array({ p.State, p.Crop, p.Growth, p.Moisture }));
 			a.push_back(Json{ { "name", f.Name }, { "origin", Json::array({ f.Origin.x, f.Origin.y }) }, { "columns", f.Columns }, { "spacing", f.Spacing }, { "plots", plots } });
 			if (!f.Cells.empty()) a.back()["cells"] = f.Cells;   // T280 (only a shaped field)
+			if (f.HasSoil()) { a.back()["soil"] = f.Soil; a.back()["land"] = f.Land; }   // (only a field of known soil)
 		}
 		return a.dump();
 	}
@@ -155,6 +216,12 @@ namespace GB
 						if (!c.is_number_integer() || c.get<int>() < 0 || (!f.Cells.empty() && c.get<int>() <= f.Cells.back())) return false;
 						f.Cells.push_back(c.get<int>());
 					}
+				}
+				if (o.contains("soil") || o.contains("land"))
+				{
+					if (!o.contains("soil") || !o.contains("land") || !o["soil"].is_array() || !o["land"].is_array() || o["soil"].size() != f.Plots.size() || o["land"].size() != f.Plots.size()) return false;
+					for (const Json& v : o["soil"]) { if (!v.is_number()) return false; f.Soil.push_back(std::clamp(v.get<float>(), 0.0f, 1.0f)); }
+					for (const Json& v : o["land"]) { if (!v.is_number()) return false; f.Land.push_back(std::clamp(v.get<float>(), 0.0f, 1.0f)); }
 				}
 				fields.push_back(std::move(f));
 			}

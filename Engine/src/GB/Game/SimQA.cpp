@@ -1025,6 +1025,7 @@ namespace GB
 		m_Tribe.Bind(m_Entities, m_Gameplay, m_Items, m_Recipes, m_Defs);
 		m_Tribe.SetInteractives(&m_Rules.Defs);
 		m_Tribe.SetScenery(MakeScenery());   // T343: a farm zone clears the world's trees and rocks in it
+		m_Tribe.SetSoil([w = &world](float x, float z) { return w->FertilityAt(x, z); });   // the fields' soil: the world's fertility
 		m_Tribe.SetTechs(&m_Techs);   // H11: the members know the technologies of the start and find, watch and teach the rest (as the editor's tribe)
 		if (setup.Buildings)
 		{
@@ -1265,6 +1266,7 @@ namespace GB
 		DigWell("Well " + name, StartWellSpot(m_Ground, home));
 		t.SetWellDigger([this](const std::string& well, const glm::vec2& at) { DigWell(well, at); });
 		t.SetScenery(MakeScenery());   // T343
+		t.SetSoil([w = m_Setup.World](float x, float z) { return w->FertilityAt(x, z); });
 		t.Bind(m_Entities, m_Gameplay, m_Items, m_Recipes, m_Defs);
 		t.SetInteractives(&m_Rules.Defs);
 		t.SetTechs(&m_Techs);

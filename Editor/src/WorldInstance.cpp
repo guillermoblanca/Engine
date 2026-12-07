@@ -112,7 +112,8 @@ namespace GB::Editor
 		const GeneratedWorld* world = m_World.get();
 		const WorldDesc& desc = world->Desc;
 
-		if (desc.Type == WorldType::Temperate || desc.Type == WorldType::Island)   // (an island's grass is the temperate meadow's)
+		// every world has grass where its soil holds it (GeneratedWorld::GrassDensityAt reads the fertility): thick on rich ground, thin tufts on
+		// poor, a dry one or two in a desert's hollows
 		{
 			GrassParams gp;
 			gp.Seed = desc.Seed;
@@ -125,25 +126,36 @@ namespace GB::Editor
 				gp.Density = 55.0f; gp.Width = 0.055f; gp.Size = 2.0f * (gp.DrawDistance + gp.ChunkSize);
 				gp.TipColor = { 0.29f, 0.46f, 0.11f }; gp.DryColor = { 0.52f, 0.47f, 0.22f };
 			}
+			if (desc.Type == WorldType::Desert) { gp.TipColor = { 0.5f, 0.5f, 0.24f }; gp.DryColor = { 0.68f, 0.58f, 0.34f }; gp.DryAmount = 0.6f; }
+			if (desc.Type == WorldType::Alpine) gp.Height = { 0.16f, 0.42f };   // a mountain pasture's short turf
 			gp.HeightFn = terrain->MakeGroundFunction();
 			const Heightmap* hm = &terrain->GetHeightmap();
 			gp.NormalFn = [hm](float x, float z) { return hm->GetNormal(x, z); };
 			gp.DensityFn = [this, world](float x, float z) { return world->GrassDensityAt(x, z) * (1.0f - TroddenAt(x, z)); };
-			// In an open world, its look by place: drier and warmer (toward olive and straw) where the ground is dry, in patches of tens of
-			// metres; tall clumps and short turf in smaller patches, taller where it is wet. (A small world keeps the plain look of before.)
+			// Its look by place, from the soil (GeneratedWorld::FertilityAt): on rich ground a deep, lush green and tall; on poor ground pale,
+			// toward straw, and short. In an open world also drier and warmer where the ground is dry, in patches of tens of metres, and tall
+			// clumps and short turf in smaller patches.
 			const uint32_t seed = desc.Seed;
-			if (desc.Extent() > 1000.0f) gp.TintFn = [world, seed](float x, float z)
+			const bool open = desc.Extent() > 1000.0f;
+			gp.TintFn = [world, seed, open](float x, float z)
 			{
-				const float wet = world->MoistureAt(x, z);
-				const float patch = TerrainNoise::Fbm(x / 26.0f, z / 26.0f, 3, seed * 31u + 501u);
-				const float dry = glm::clamp((0.5f - wet) * 1.4f + (patch - 0.5f) * 1.1f, 0.0f, 1.0f);
-				const glm::vec3 tint = glm::mix(glm::vec3(0.85f, 0.97f, 0.83f), glm::vec3(1.02f, 0.98f, 0.76f), glm::clamp(patch * 1.3f - 0.15f, 0.0f, 1.0f));
-				return glm::vec4(tint, dry * 0.4f);
+				const float rich = glm::smoothstep(0.2f, 0.75f, world->FertilityAt(x, z));
+				glm::vec3 tint = glm::mix(glm::vec3(1.08f, 1.0f, 0.72f), glm::vec3(0.86f, 1.04f, 0.84f), rich);
+				float dry = 0.45f * (1.0f - rich);
+				if (open)
+				{
+					const float wet = world->MoistureAt(x, z);
+					const float patch = TerrainNoise::Fbm(x / 26.0f, z / 26.0f, 3, seed * 31u + 501u);
+					dry = std::max(dry, glm::clamp((0.5f - wet) * 1.4f + (patch - 0.5f) * 1.1f, 0.0f, 1.0f) * 0.4f);
+					tint *= glm::mix(glm::vec3(0.97f, 0.97f, 0.98f), glm::vec3(1.04f, 1.0f, 0.9f), glm::clamp(patch * 1.3f - 0.15f, 0.0f, 1.0f));
+				}
+				return glm::vec4(tint, dry);
 			};
-			if (desc.Extent() > 1000.0f) gp.HeightScaleFn = [this, world, seed](float x, float z)
+			gp.HeightScaleFn = [this, world, seed, open](float x, float z)
 			{
-				const float clump = TerrainNoise::Fbm(x / 7.0f, z / 7.0f, 3, seed * 31u + 503u);
-				return (0.55f + 0.6f * glm::smoothstep(0.35f, 0.75f, clump)) * (0.85f + 0.3f * world->MoistureAt(x, z)) * (1.0f - 0.6f * TroddenAt(x, z));
+				const float soil = 0.6f + 0.55f * glm::smoothstep(0.15f, 0.8f, world->FertilityAt(x, z));
+				const float clump = open ? 0.55f + 0.6f * glm::smoothstep(0.35f, 0.75f, TerrainNoise::Fbm(x / 7.0f, z / 7.0f, 3, seed * 31u + 503u)) : 1.0f;
+				return soil * clump * (1.0f - 0.6f * TroddenAt(x, z));
 			};
 			m_Grass = std::make_unique<GrassField>(gp);
 			m_GrassGpu = std::make_unique<GrassGpu>(*m_Grass);   // uploads when first drawn, and again after every Recenter or Regrow
