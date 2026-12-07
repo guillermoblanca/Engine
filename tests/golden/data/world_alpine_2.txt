@@ -1,17 +1,17 @@
 # golden data 'world_alpine_2' (generated; tolerances are in the test code)
-height.min = 7.1376791000366211
-height.max = 33.701309204101562
-height.mean = 18.723047433421016
-height.std = 4.5365385273792898
+height.min = 7.5614404678344727
+height.max = 33.701393127441406
+height.mean = 18.67550061957445
+height.std = 4.6095801144513544
 trees = 150
 rocks = 40
 tree.recipes = 7
-share.water = 0.045138847082853317
-share.shore = 0.031684037297964096
-share.meadow = 0.34418606758117676
-share.forest = 0.3650200366973877
-share.rock = 0.10633653402328491
-share.snow = 0.10763861238956451
+share.water = 0.057291578501462936
+share.shore = 0.025173621252179146
+share.meadow = 0.34244990348815918
+share.forest = 0.36719024181365967
+share.rock = 0.10677056014537811
+share.snow = 0.1011282205581665
 share.dunes = 0
 lake = 1
 lake.x = 0

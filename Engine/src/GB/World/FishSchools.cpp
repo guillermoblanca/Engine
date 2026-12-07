@@ -134,17 +134,17 @@ namespace GB
 			}
 		// in the order of their hash, so a cap spreads the schools over the whole map
 		std::sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return a.H != b.H ? a.H < b.H : a.J != b.J ? a.J < b.J : a.I < b.I; });
-		for (const Cell& c : cells)
+		// a candidate cell: true when it gave a school (`lakeOnly`: a lake's, whatever the share kept)
+		auto tryCell = [&](const Cell& c, bool lakeOnly)
 		{
-			if (static_cast<int>(schools.size()) >= rules.MaxSchools) break;
 			const uint32_t h = c.H;
 			const glm::vec2 home = lo + (glm::vec2(static_cast<float>(c.I), static_cast<float>(c.J)) + glm::vec2(0.2f + 0.6f * Unit(Mix(h ^ 1u)), 0.2f + 0.6f * Unit(Mix(h ^ 2u)))) * cell;
 			bool sea = false;
 			float surface = 0.0f;
-			if (!StillWater(terrain, home.x, home.y, sea, surface)) continue;
-			if (Unit(h) >= (sea ? keepSea : keepLake)) continue;
+			if (!StillWater(terrain, home.x, home.y, sea, surface)) return false;
+			if (lakeOnly ? sea : Unit(h) >= (sea ? keepSea : keepLake)) return false;
 			const float depth = surface - terrain.GetHeight(home.x, home.y);
-			if (depth < rules.MinDepth) continue;
+			if (depth < rules.MinDepth) return false;
 			FishSchool s;
 			s.Kind = !sea ? FishKind::Lake : depth < rules.ReefDepth ? FishKind::Reef : FishKind::Open;
 			s.Seed = Mix(h ^ 3u);
@@ -161,17 +161,40 @@ namespace GB
 			if (s.Kind == FishKind::Open) s.Count += s.Count / 2;
 			// the whole area it swims over must be the same water, deep enough
 			float floor = 0.0f;
-			if (!Fits(terrain, home, s.Radius + s.Spread + 0.5f, sea, surface, rules.MinDepth, floor)) continue;
+			if (!Fits(terrain, home, s.Radius + s.Spread + 0.5f, sea, surface, rules.MinDepth, floor)) return false;
 			s.Surface = surface;
 			s.Top = surface - 0.1f - 0.25f * s.Length;
 			s.Bottom = floor + 0.08f + 0.25f * s.Length;
 			if (s.Kind == FishKind::Open) s.Bottom = std::max(s.Bottom, s.Top - 3.0f);   // the open water's fish stay where they can be seen
-			if (s.Top - s.Bottom < rules.MinRoom) continue;
-			bool apart = true;
+			if (s.Top - s.Bottom < rules.MinRoom) return false;
 			for (const FishSchool& o : schools)
-				if (glm::distance(o.Home, home) < 0.8f * rules.Spacing) { apart = false; break; }
-			if (!apart) continue;
+				if (glm::distance(o.Home, home) < 0.8f * rules.Spacing) return false;
 			schools.push_back(s);
+			return true;
+		};
+		for (const Cell& c : cells)
+		{
+			if (static_cast<int>(schools.size()) >= rules.MaxSchools) break;
+			tryCell(c, false);
+		}
+		// A small lake may draw no cell by chance: it still has its school, in the first cell of the hashed order that holds one.
+		const bool lakeFish = std::any_of(schools.begin(), schools.end(), [](const FishSchool& f) { return f.Kind == FishKind::Lake; });
+		if (!lakeFish && rules.LakePerHectare > 0.0f && static_cast<int>(schools.size()) < rules.MaxSchools)
+		{
+			std::vector<Cell> all;
+			for (int j = 0; j < nj; ++j)
+				for (int i = 0; i < ni; ++i)
+				{
+					const float x = lo.x + (static_cast<float>(i) + 0.5f) * cell, z = lo.y + (static_cast<float>(j) + 0.5f) * cell;
+					const float level = terrain.GetLakeLevelAt(x, z);
+					if (level <= kNoWaterLevel * 0.5f) continue;
+					const LakeBody* body = terrain.Water().MoreLakeAt(x, z);
+					if (body && body->Sea) continue;
+					all.push_back({ Mix(salt ^ Mix(static_cast<uint32_t>(i) * 73856093u ^ static_cast<uint32_t>(j) * 19349663u)), i, j });
+				}
+			std::sort(all.begin(), all.end(), [](const Cell& a, const Cell& b) { return a.H != b.H ? a.H < b.H : a.J != b.J ? a.J < b.J : a.I < b.I; });
+			for (const Cell& c : all)
+				if (tryCell(c, true)) break;
 		}
 		PlanSwimmers(terrain, FishKind::Dolphin, rules.DolphinPods, 40.0f, rules.DolphinDepth, 1e9f, seed, schools);
 		PlanSwimmers(terrain, FishKind::Turtle, rules.Turtles, 16.0f, 0.55f, rules.ReefDepth, seed, schools);
