@@ -73,6 +73,16 @@
       "fur_rabbit":  { "color": [0.72, 0.62, 0.52], "texture": "fur", "uvScale": 4.0, "roughness": 0.9 },
       "fur_white":   { "color": [1.0, 1.0, 0.97], "texture": "fur", "uvScale": 6.0, "roughness": 0.9 },
       "eye":         { "color": [0.03, 0.02, 0.02], "roughness": 0.2 },
+      "fur_deer_pale": { "color": [0.86, 0.76, 0.62], "texture": "fur", "uvScale": 5.0, "roughness": 0.9 },
+      "hoof":        { "color": [0.12, 0.1, 0.08], "roughness": 0.5 },
+      "bristle":     { "color": [0.16, 0.13, 0.11], "texture": "fur", "uvScale": 8.0, "roughness": 0.95 },
+      "snout":       { "color": [0.42, 0.3, 0.28], "roughness": 0.6 },
+      "feather_dark": { "color": [0.2, 0.17, 0.14], "texture": "fur", "uvScale": 7.0, "roughness": 0.85 },
+      "comb_red":    { "color": [0.75, 0.12, 0.08], "roughness": 0.6 },
+      "beak":        { "color": [0.3, 0.27, 0.22], "roughness": 0.4 },
+      "shell":       { "color": [0.42, 0.36, 0.22], "texture": "bark", "uvScale": 2.0, "roughness": 0.6 },
+      "shell_rim":   { "color": [0.28, 0.24, 0.15], "roughness": 0.6 },
+      "reptile_skin": { "color": [0.45, 0.43, 0.32], "texture": "stone", "uvScale": 3.0, "roughness": 0.8 },
       "bone":        { "color": [0.9, 0.87, 0.78], "roughness": 0.6 },
       "salt":        { "color": [0.95, 0.95, 0.93], "texture": "stone", "uvScale": 3.0, "roughness": 0.45, "grain": 0.5 },
       "resin":       { "color": [0.85, 0.5, 0.12], "roughness": 0.15, "emissive": [0.05, 0.02, 0.0] },
@@ -415,6 +425,20 @@
           { "name": "Eye", "shape": "blob", "pos": [0, 0.26, 0.2], "size": [0.012, 0.012, 0.012], "material": "eye", "count": 2, "layout": "row", "spacing": 0.08, "detail": 0, "rough": 0.0 },
           { "name": "Front Paws", "shape": "blob", "pos": [0, 0.04, 0.1], "size": [0.02, 0.04, 0.03], "material": "fur_rabbit", "count": 2, "layout": "row", "spacing": 0.07, "detail": 0, "rough": 0.05 },
           { "name": "Tail", "shape": "blob", "pos": [0, 0.17, -0.2], "size": [0.035, 0.035, 0.035], "material": "fur_white", "detail": 1, "rough": 0.2 }
+        ]
+      },
+
+      "tortoise": {
+        "variants": 3, "note": "a land tortoise's procedural body (Animal.Tortoise): a domed shell, front along +Z",
+        "parts": [
+          { "name": "Shell", "shape": "blob", "pos": [0, 0.12, 0], "size": [0.17, 0.11, 0.21], "material": "shell", "detail": 2, "rough": 0.12, "flat": -0.6 },
+          { "name": "Rim", "shape": "blob", "pos": [0, 0.075, 0], "size": [0.185, 0.03, 0.225], "material": "shell_rim", "detail": 1, "rough": 0.05 },
+          { "name": "Neck", "shape": "cylinder", "pos": [0, 0.06, 0.17], "rot": [70, 0, 0], "size": [0.06, 0.1, 0.05], "material": "reptile_skin", "sides": 6 },
+          { "name": "Head", "shape": "blob", "pos": [0, 0.1, 0.27], "size": [0.04, 0.038, 0.055], "material": "reptile_skin", "detail": 1, "rough": 0.05 },
+          { "name": "Eye", "shape": "blob", "pos": [0, 0.115, 0.29], "size": [0.008, 0.008, 0.008], "material": "eye", "count": 2, "layout": "row", "spacing": 0.06, "detail": 0, "rough": 0.0 },
+          { "name": "Fore Feet", "shape": "blob", "pos": [0, 0.035, 0.14], "size": [0.04, 0.035, 0.045], "material": "reptile_skin", "count": 2, "layout": "row", "spacing": 0.26, "detail": 1, "rough": 0.1 },
+          { "name": "Hind Feet", "shape": "blob", "pos": [0, 0.035, -0.13], "size": [0.04, 0.035, 0.04], "material": "reptile_skin", "count": 2, "layout": "row", "spacing": 0.24, "detail": 1, "rough": 0.1 },
+          { "name": "Tail", "shape": "cylinder", "pos": [0, 0.05, -0.2], "rot": [-100, 0, 0], "size": [0.025, 0.05, 0.0], "material": "reptile_skin", "sides": 4 }
         ]
       },
 
@@ -1178,7 +1202,8 @@
 
     "creatures": {
       "Animal.Fox": { "model": "models/Fox.glb", "length": 1.0, "yaw": 0, "idle": "Survey", "walk": "Walk", "run": "Run", "runSpeed": 1.6 },
-      "Animal.Rabbit": { "procedural": "rabbit", "length": 0.45 }
+      "Animal.Rabbit": { "procedural": "rabbit", "length": 0.45 },
+      "Animal.Tortoise": { "procedural": "tortoise", "length": 0.5 }
     },
 
     "piles": {

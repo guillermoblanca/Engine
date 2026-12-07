@@ -709,6 +709,7 @@
    "Boar": "jabalí",
    "Grouse": "urogallo",
    "Fox": "zorro",
+   "Tortoise": "tortuga",
    "Wolf": "lobo",
    "Bear": "oso"
   },
@@ -1058,6 +1059,7 @@
   "boar": "Jabalí",
   "grouse": "Urogallo",
   "fox": "Zorro",
+  "tortoise": "Tortuga",
   "wolf": "Lobo",
   "campfire": "la hoguera",
   "well": "Pozo",

@@ -139,6 +139,33 @@
       "adultSeconds": 120.0,
       "breedCooldown": 150.0,
       "starveSeconds": 40.0
+    },
+    "tortoise": {
+      "name": "Tortoise",
+      "plural": "tortoises",
+      "tag": "Animal.Tortoise",
+      "body": "quadruped",
+      "color": [0.42, 0.36, 0.22],
+      "size": 0.45,
+      "eats": ["Resource.Plant"],
+      "sight": 8.0,
+      "breedCost": 20.0,
+      "newbornFood": 60.0,
+      "spawnFood": 0.8,
+      "legSeconds": 14.0,
+      "maxAnimals": 4,
+      "speed": 0.2,
+      "wanderRadius": 8.0,
+      "foodMax": 100.0,
+      "hungerPerSecond": 0.04,
+      "hungryBelow": 45.0,
+      "eatReach": 0.8,
+      "eatSeconds": 8.0,
+      "foodPerMeal": 30.0,
+      "breedAbove": 85.0,
+      "adultSeconds": 600.0,
+      "breedCooldown": 900.0,
+      "starveSeconds": 400.0
     }
   }
 }

@@ -1,10 +1,11 @@
 // Schools of fish (GB/World/FishSchools.h): an island's sea has reef fish over the reef flat and open-water fish past its drop, a temperate
 // world's lake has lake fish; every fish of every school stays in the water (under the surface, over the ground) whenever it is looked at,
 // near its school's home, and moves; the same terrain and seed give the same schools, another seed others. The dolphins leap out of the water
-// now and then, no higher than their leap. Gulls (SeaBirds.h) circle over an island's coast, never low over the ground or the sea, and a world
-// without a sea has none. CPU only.
+// now and then, no higher than their leap. Gulls (Birds.h) circle over an island's coast, never low over the ground or the sea, and a world
+// without a sea has none; crows, pigeons and eagles circle over the land of every world, the eagles highest and nearly without a wingbeat, the
+// pigeons flapping most. CPU only.
 #include "GB/World/FishSchools.h"
-#include "GB/World/SeaBirds.h"
+#include "GB/World/Birds.h"
 #include "GB/World/Terrain.h"
 #include "GB/World/WorldGen.h"
 #include <algorithm>
@@ -123,6 +124,47 @@ int GBTest_fish_schools(int, char**)
 		else Check(flocks.empty(), name + ": no gulls without a sea");
 		Check(low == 0, name + ": no gull low over the ground or the water");
 		Check(far == 0, name + ": every gull near its flock");
+
+		// the birds of the land
+		const std::vector<BirdFlock> land = PlanLandBirds(terrain, LandBirdRules{}, 77);
+		int of[kBirdKinds] = {}, landLow = 0, landFar = 0, wet = 0, beats[kBirdKinds] = {}, posed[kBirdKinds] = {};
+		float over[kBirdKinds] = {};
+		for (const BirdFlock& f : land)
+		{
+			const int k = static_cast<int>(f.Kind);
+			++of[k];
+			if (terrain.GetLakeLevelAt(f.Centre.x, f.Centre.y) > terrain.GetHeight(f.Centre.x, f.Centre.y)) ++wet;
+			over[k] += f.Height - terrain.GetHeight(f.Centre.x, f.Centre.y);
+			for (double t = 0.0; t < 120.0; t += 0.7)
+			{
+				poses.clear();
+				PoseFlock(f, t, poses);
+				for (const BirdPose& p : poses)
+				{
+					++posed[k];
+					const float under = std::max(terrain.GetHeight(p.Position.x, p.Position.z), terrain.GetWaterLevelAt(p.Position.x, p.Position.z));
+					if (p.Position.y < under + 1.5f) ++landLow;
+					if (glm::distance(glm::vec2(p.Position.x, p.Position.z), f.Centre) > 1.3f * f.Radius) ++landFar;
+					if (p.Flap != 0.0f) ++beats[k];
+				}
+			}
+		}
+		auto share = [&](BirdKind kind) { const int k = static_cast<int>(kind); return posed[k] ? static_cast<float>(beats[k]) / static_cast<float>(posed[k]) : 0.0f; };
+		auto height = [&](BirdKind kind) { const int k = static_cast<int>(kind); return of[k] ? over[k] / static_cast<float>(of[k]) : 0.0f; };
+		std::fprintf(stderr, "info: %s: land birds: %d crow, %d pigeon, %d eagle flocks; flapping %.2f / %.2f / %.2f of the time; %.0f / %.0f / %.0f m up\n", name.c_str(),
+			of[1], of[2], of[3], static_cast<double>(share(BirdKind::Crow)), static_cast<double>(share(BirdKind::Pigeon)), static_cast<double>(share(BirdKind::Eagle)),
+			static_cast<double>(height(BirdKind::Crow)), static_cast<double>(height(BirdKind::Pigeon)), static_cast<double>(height(BirdKind::Eagle)));
+		Check(of[1] > 0 && of[2] > 0 && of[3] > 0 && of[0] == 0, name + ": crows, pigeons and eagles over the land (no gulls among them)");
+		Check(wet == 0, name + ": every land flock circles round a place on land");
+		Check(landLow == 0, name + ": no land bird low over the ground or the water");
+		Check(landFar == 0, name + ": every land bird near its flock");
+		Check(height(BirdKind::Eagle) > height(BirdKind::Crow) && height(BirdKind::Eagle) > height(BirdKind::Pigeon), name + ": the eagles fly highest");
+		Check(share(BirdKind::Eagle) < 0.1f && share(BirdKind::Pigeon) > share(BirdKind::Crow) && share(BirdKind::Crow) > share(BirdKind::Eagle),
+			name + ": the eagle soars, the crow flaps more, the pigeon most");
+		const std::vector<BirdFlock> landAgain = PlanLandBirds(terrain, LandBirdRules{}, 77);
+		bool sameBirds = landAgain.size() == land.size();
+		for (size_t i = 0; sameBirds && i < land.size(); ++i) sameBirds = landAgain[i].Centre == land[i].Centre && landAgain[i].Kind == land[i].Kind;
+		Check(sameBirds, name + ": the same seed gives the same land birds");
 
 		const std::vector<FishSchool> again = PlanFishSchools(terrain, rules, 77), other = PlanFishSchools(terrain, rules, 78);
 		bool same = again.size() == schools.size();

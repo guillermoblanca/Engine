@@ -83,7 +83,7 @@ namespace GB::Editor
 	void EditorApp::RegisterVisualCommands()
 	{
 		CommandRunner& c = m_Commands;
-		c.Register("visuals", "visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|workfx [<activity> <x> <z> [yaw] [seconds]]]: the procedural looks of nodes, buildings, creatures and the tribe's props (assets/data/visuals.json); `nodes` lays out every node model full, half and empty; `workfx` (A45) shows the work particles and the plant pushers, or plays an activity's particles at a place as if someone worked there",
+		c.Register("visuals", "visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|creatures [x z]|workfx [<activity> <x> <z> [yaw] [seconds]]]: the procedural looks of nodes, buildings, creatures and the tribe's props (assets/data/visuals.json); `nodes` lays out every node model full, half and empty; `creatures` every creature with a procedural body in a row along X; `workfx` (A45) shows the work particles and the plant pushers, or plays an activity's particles at a place as if someone worked there",
 			[this](const std::vector<std::string>& a) -> CommandResult
 		{
 			auto flag = [](const std::string& v) { return v == "on" || v == "1" || v == "true"; };
@@ -162,7 +162,33 @@ namespace GB::Editor
 				}
 				return { true, std::to_string(col) + " node kinds laid out at " + std::to_string(static_cast<int>(x0)) + ", " + std::to_string(static_cast<int>(z0)) + " (rows: full, half, empty)" };
 			}
-			return { false, "usage: visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]]" };
+			if (a[0] == "creatures")
+			{
+				// a showcase: every creature with a procedural body in a row along X, side on to a camera on +Z (entities with the creature's tag
+				// only: not animals of the ecology, they do not move)
+				const float x0 = a.size() >= 3 ? static_cast<float>(std::atof(a[1].c_str())) : 0.0f, z0 = a.size() >= 3 ? static_cast<float>(std::atof(a[2].c_str())) : 0.0f;
+				EntityWorld& w = m_SceneEditor.World();
+				if (const EntityId old = w.FindByName("Visual creatures"); old != NullEntity) w.Destroy(old);
+				const EntityId root = w.Create("Visual creatures");
+				float x = x0;
+				int n = 0;
+				for (const auto& [tag, c] : m_Visuals.Library.Creatures)
+				{
+					if (c.Procedural.empty() || !m_Visuals.Library.Models.count(c.Procedural)) continue;
+					x += 0.5f * c.Length + 0.4f;
+					const EntityId e = w.Create("visual " + c.Procedural, root);
+					Entity& ent = *w.Find(e);
+					ent.Transform.Position = { x, m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z0) : 0.0f, z0 };
+					ent.Transform.Rotation = { 0.0f, 90.0f, 0.0f };   // its front (+Z) along +X
+					ent.Tags = { "visual-demo" };
+					ent.Gameplay.emplace();
+					ent.Gameplay->Tags = { tag };
+					x += 0.5f * c.Length + 0.4f;
+					++n;
+				}
+				return { true, std::to_string(n) + " creatures laid out from " + std::to_string(static_cast<int>(x0)) + ", " + std::to_string(static_cast<int>(z0)) + " to x " + std::to_string(static_cast<int>(x)) };
+			}
+			return { false, "usage: visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|creatures [x z]]" };
 		});
 
 		c.Register("building", "building <id> [phase] [progress] [x z] [name] | building <id> phases [x z]: a building site as H8 will make it (BuildingVisuals::Build); `phases` lays out every phase of it",

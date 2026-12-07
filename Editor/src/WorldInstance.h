@@ -6,7 +6,7 @@
 #include "GB/Renderer/TerrainGpu.h"
 #include "GB/Renderer/TreesGpu.h"
 #include "GB/World/FishSchools.h"
-#include "GB/World/SeaBirds.h"
+#include "GB/World/Birds.h"
 #include "GB/World/Grass.h"
 #include "GB/World/Rocks.h"
 #include "GB/World/Terrain.h"
@@ -73,7 +73,7 @@ namespace GB::Editor
 		// and adds the fish near the camera (FollowCamera) to the scene, instanced by kind and colour.
 		void AddFish(Scene& scene, float dt);
 		const std::vector<FishSchool>& FishSchools() const { return m_FishSchools; }
-		const std::vector<BirdFlock>& Gulls() const { return m_Gulls; }
+		const std::vector<BirdFlock>& Birds() const { return m_Birds; }   // gulls over the coast, crows, pigeons and eagles over the land (GB/World/Birds.h)
 		bool ShowFish = true;
 
 	private:
@@ -99,8 +99,8 @@ namespace GB::Editor
 		struct FishLook { std::unique_ptr<Mesh> Body; Material Mat; };
 		std::vector<FishLook> m_FishLooks[kFishKinds];   // the colours of each kind (a school takes one by its seed)
 		std::vector<FishPose> m_FishPoses;
-		std::vector<BirdFlock> m_Gulls;
-		FishLook m_GullLooks[3];   // wings down, level, up
+		std::vector<BirdFlock> m_Birds;
+		FishLook m_BirdLooks[kBirdKinds][3];   // each kind's wings down, level, up
 		double m_FishTime = 0.0;
 		static constexpr float kFishDistance = 110.0f;
 		uint64_t m_BuildCount = 0;

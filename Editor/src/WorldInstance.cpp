@@ -26,7 +26,7 @@ namespace GB::Editor
 		scene.Ground = nullptr;
 		m_Lake.reset(); m_MoreLakes.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
 		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
-		m_Gulls.clear(); for (auto& look : m_GullLooks) look.Body.reset();
+		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
 		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_TreesGpu.reset();
 		m_TerrainGpu.reset();
 		m_Terrain.reset();
@@ -305,20 +305,23 @@ namespace GB::Editor
 		int kinds[kFishKinds] = {};
 		for (const FishSchool& s : m_FishSchools) ++kinds[static_cast<int>(s.Kind)];
 		GB_CLIENT_INFO("fish: {} schools ({} reef, {} open water, {} lake), {} dolphin pods, {} turtles", m_FishSchools.size() - kinds[3] - kinds[4], kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]);
-		m_Gulls = PlanGullFlocks(*m_Terrain, SeaBirdRules{}, seed);
-		if (!m_Gulls.empty())
-		{
-			const float flaps[3] = { -25.0f, 5.0f, 35.0f };
+		m_Birds = PlanGullFlocks(*m_Terrain, SeaBirdRules{}, seed);
+		const std::vector<BirdFlock> land = PlanLandBirds(*m_Terrain, LandBirdRules{}, seed);
+		m_Birds.insert(m_Birds.end(), land.begin(), land.end());
+		const glm::vec3 plumage[kBirdKinds] = { { 0.92f, 0.92f, 0.94f }, { 0.05f, 0.05f, 0.06f }, { 0.48f, 0.5f, 0.56f }, { 0.34f, 0.22f, 0.12f } };
+		const float flaps[3] = { -25.0f, 5.0f, 35.0f };
+		for (int k = 0; k < kBirdKinds; ++k)
 			for (int f = 0; f < 3; ++f)
 			{
 				const MeshData data = GullMesh(flaps[f]);
-				m_GullLooks[f].Body = std::make_unique<Mesh>(data.Vertices, data.Indices);
-				m_GullLooks[f].Mat.Albedo = { 0.92f, 0.92f, 0.94f };
-				m_GullLooks[f].Mat.Roughness = 0.7f;
-				m_GullLooks[f].Mat.HeightScale = 0.0f;
+				m_BirdLooks[k][f].Body = std::make_unique<Mesh>(data.Vertices, data.Indices);
+				m_BirdLooks[k][f].Mat.Albedo = plumage[k];
+				m_BirdLooks[k][f].Mat.Roughness = k == static_cast<int>(BirdKind::Crow) ? 0.45f : 0.7f;
+				m_BirdLooks[k][f].Mat.HeightScale = 0.0f;
 			}
-			GB_CLIENT_INFO("gulls: {} flocks", m_Gulls.size());
-		}
+		int flocks[kBirdKinds] = {};
+		for (const BirdFlock& b : m_Birds) ++flocks[static_cast<int>(b.Kind)];
+		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds", flocks[0], flocks[1], flocks[2], flocks[3]);
 	}
 
 	void WorldInstance::AddFish(Scene& scene, float dt)
@@ -327,23 +330,25 @@ namespace GB::Editor
 		if (!ShowFish) return;
 		const glm::vec2 viewer(m_Viewer.x, m_Viewer.z);
 		std::vector<BirdPose> birds;
-		for (const BirdFlock& f : m_Gulls)
+		for (const BirdFlock& f : m_Birds)
 		{
 			if (glm::distance(viewer, f.Centre) > 2.0f * kFishDistance + f.Radius) continue;
+			const float scale[kBirdKinds] = { 1.0f, 0.85f, 0.65f, 2.1f };   // (the gull's mesh, made bigger or smaller: wingspans of about 1.3, 1.1, 0.85 and 2.7 m)
+			const float size = scale[static_cast<int>(f.Kind)];
 			birds.clear();
 			PoseFlock(f, m_FishTime, birds);
 			for (const BirdPose& p : birds)
 			{
-				const FishLook& look = m_GullLooks[p.Flap > 0.33f ? 2 : p.Flap < -0.33f ? 0 : 1];
+				const FishLook& look = m_BirdLooks[static_cast<int>(f.Kind)][p.Flap > 0.33f ? 2 : p.Flap < -0.33f ? 0 : 1];
 				RenderObject o;
 				o.MeshPtr = look.Body.get();
 				o.Mat = look.Mat;
 				o.Instanced = true;
-				o.BoundingRadius = 0.7f;
+				o.BoundingRadius = 0.7f * size;
 				o.MaxDistance = 2.0f * kFishDistance;
 				glm::mat4 m = glm::translate(glm::mat4(1.0f), p.Position);
 				m = glm::rotate(m, p.Yaw, glm::vec3(0, 1, 0));
-				o.Transform = glm::rotate(m, p.Bank, glm::vec3(1, 0, 0));
+				o.Transform = glm::scale(glm::rotate(m, p.Bank, glm::vec3(1, 0, 0)), glm::vec3(size));
 				scene.Objects.push_back(std::move(o));
 			}
 		}
