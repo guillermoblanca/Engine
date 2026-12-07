@@ -50,10 +50,11 @@ namespace GB
 				length[c] = length[static_cast<size_t>(d)] + spacing * std::sqrt(static_cast<float>(di * di + dj * dj));
 			}
 
-			// The source: the cell with the longest flow line to the outlet (to anywhere, without one) that is far enough from it.
-			int outletCell = -1;
-			for (size_t c = 0; c < count && outletCell < 0; ++c) if (isOutlet(c)) outletCell = static_cast<int>(c);
-			const glm::vec2 outletAt = outletCell >= 0 ? height.SamplePosition(static_cast<uint32_t>(outletCell) % n, static_cast<uint32_t>(outletCell) / n) : glm::vec2(0.0f);
+			// The source: the cell with the longest flow line to an outlet (to anywhere, without one) that is far enough from where it ends. The
+			// outlets may be many cells (an island's sea and the site of its lake): each flow line ends at its own; with one cell (a lake's site)
+			// this is the longest line to it.
+			bool anyOutlet = false;
+			for (size_t c = 0; c < count && !anyOutlet; ++c) anyOutlet = isOutlet(c);
 			const float minDistance = static_cast<float>(TgParam(node, "MinStartDistance", 0.3)) * height.Size;
 			auto pick = [&](float farEnough)
 			{
@@ -61,9 +62,13 @@ namespace GB
 				float bestLength = 0.0f;
 				for (size_t c = 0; c < count; ++c)
 				{
-					if (outletCell >= 0 ? target[c] != outletCell : target[c] != -1) continue;
-					if (static_cast<int>(c) == outletCell || down[c] < 0) continue;
-					if (outletCell >= 0 && glm::distance(height.SamplePosition(static_cast<uint32_t>(c) % n, static_cast<uint32_t>(c) / n), outletAt) < farEnough) continue;
+					if (anyOutlet ? target[c] < 0 : target[c] != -1) continue;
+					if (isOutlet(c) || down[c] < 0) continue;
+					if (anyOutlet)
+					{
+						const uint32_t t = static_cast<uint32_t>(target[c]);
+						if (glm::distance(height.SamplePosition(static_cast<uint32_t>(c) % n, static_cast<uint32_t>(c) / n), height.SamplePosition(t % n, t / n)) < farEnough) continue;
+					}
 					if (length[c] > bestLength) { bestLength = length[c]; best = static_cast<int>(c); }
 				}
 				return best;

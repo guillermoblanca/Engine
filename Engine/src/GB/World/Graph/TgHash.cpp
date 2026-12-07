@@ -72,7 +72,7 @@ namespace GB
 				for (const glm::vec3& p : river->Points) h = Pod(p.z, Pod(p.y, Pod(p.x, h)));
 				h = Floats(river->Speed, h);
 				h = Floats(river->HalfWidths, h);
-				h = Pod(river->HalfWidth, Pod(river->Depth, Pod(river->MouthLength, h)));
+				h = Pod(river->HalfWidth, Pod(river->Depth, Pod(river->MouthLength, Pod(river->Sea, h))));
 			}
 			// the lakes lake_fill adds (E1), and a main lake with a mask: hashed only when there are any, so the water of every graph without
 			// them hashes as it always did

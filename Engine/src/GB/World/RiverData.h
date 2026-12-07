@@ -14,6 +14,7 @@ namespace GB
 		float HalfWidth = 2.5f;      // meters; the widest half-width of the river (all of it when HalfWidths is empty)
 		float Depth = 1.3f;          // meters below the water level (the deepest point when the river deepens downstream)
 		float MouthLength = 0.0f;    // > 0: the river ends in a lake; over this length (m) the current fades to zero and the surface blends into the lake
+		bool Sea = false;            // it ends at the coast (the sea is that still water): its surface fades out there without spreading over the sea
 		// Half-width at each point when the river widens downstream (the hydraulic geometry of GB/World/Water/RiverHydraulics.h); empty = HalfWidth everywhere.
 		std::vector<float> HalfWidths;
 

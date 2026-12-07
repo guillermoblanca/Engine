@@ -46,7 +46,7 @@ namespace GB
 			const float endHalf = path.back().Half;
 			glm::vec2 dir(end.x - before.x, end.z - before.z);
 			dir = glm::length(dir) > 1e-6f ? glm::normalize(dir) : glm::vec2(1.0f, 0.0f);
-			const int extra = static_cast<int>(std::ceil(river.MouthLength * 0.35f / kRiverStep));
+			const int extra = static_cast<int>(std::ceil(river.MouthLength * (river.Sea ? 0.12f : 0.35f) / kRiverStep));
 			for (int k = 1; k <= extra; ++k)
 				path.push_back({ { end.x + dir.x * kRiverStep * static_cast<float>(k), end.y, end.z + dir.y * kRiverStep * static_cast<float>(k) }, 0.0f, endHalf });
 		}
@@ -65,7 +65,9 @@ namespace GB
 			const glm::vec2 side(-dir.y, dir.x);
 			// 1 along the river, 0 at the very end of the extension: opacity, and how much the mouth opens up.
 			const float blend = river.MouthLength > 0.0f ? 1.0f - glm::smoothstep(total - river.MouthLength * 0.65f, total, arc[i]) : 1.0f;
-			const float width = s.Half * (1.0f + 0.7f * (1.0f - blend));
+			// the spring: the ribbon rises out of the ground, a rounded tip that comes clear over its first metres (not a cut-off end)
+			const float spring = glm::smoothstep(0.0f, 3.0f, arc[i]);
+			const float width = s.Half * (1.0f + (river.Sea ? 0.2f : 0.7f) * (1.0f - blend)) * glm::mix(0.3f, 1.0f, std::sqrt(spring));
 			for (int c = 0; c < columns; ++c)
 			{
 				const float u = static_cast<float>(c) / static_cast<float>(columns - 1) * 2.0f - 1.0f;   // -1..1 across
@@ -73,7 +75,7 @@ namespace GB
 				v.Position = { s.P.x + side.x * u * width, s.P.y, s.P.z + side.y * u * width };
 				// x = opacity toward the lake (the shader reads it in place of a normal); z = the half-width in metres of this row, widened
 				// at the mouth (T139, for the shader's bank foam; no shader reads it yet)
-				v.Normal = { blend, 1.0f, width };
+				v.Normal = { blend * glm::smoothstep(0.0f, 5.0f, arc[i]), 1.0f, width };
 				v.UV = { u, arc[i] / 4.0f };
 				// xy = flow direction (xz), z = speed m/s (slower toward the banks), w = |across|
 				v.Tangent = { dir.x, dir.y, s.Speed * (1.0f - 0.55f * u * u), std::fabs(u) };

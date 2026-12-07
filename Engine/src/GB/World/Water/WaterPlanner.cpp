@@ -120,8 +120,8 @@ namespace GB
 		for (size_t i = 0; i < path.size() && i < drainage.size(); ++i) discharge[i] = std::min(drainage[i] / mouth, 1.0f);
 		if (!lake || path.empty()) return;
 
-		// the river ends at the bank of the lake, not in the middle of it
-		while (path.size() > 2 && lake->Outline.EffectiveDistance(path.back(), lake->Center) < lake->Radius * 1.7f) { path.pop_back(); discharge.pop_back(); }
+		// the river ends at the bank of the lake, not in the middle of it (trimmed close to it: a long straight last reach read as a canal)
+		while (path.size() > 2 && lake->Outline.EffectiveDistance(path.back(), lake->Center) < lake->Radius * 1.25f) { path.pop_back(); discharge.pop_back(); }
 		const glm::vec2 fromLake = path.back() - lake->Center;
 		const float len = glm::length(fromLake);
 		const glm::vec2 out = len > 1e-3f ? fromLake / len : glm::vec2(1.0f, 0.0f);

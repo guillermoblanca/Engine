@@ -175,10 +175,11 @@ int GBTest_worldgen(int, char**)
 		{
 			const float x = -90.0f + static_cast<float>(k % 20) * 9.0f, z = -90.0f + static_cast<float>(k / 20) * 9.0f;
 			++n;
-			// (a point the walkers find under water, a hollow below the lake's level narrower than the map's samples, is in the water: distance 0)
+			// (a point the walkers find under water, by the lake or in the river and narrower than the map's samples, is in the water: distance 0;
+			// a hollow under the lake's level far from it is dry ground)
 			const GB::Terrain& t = *a.TerrainRef;
 			const float ground = t.GetHeight(x, z);
-			const bool wet = (t.HasLake() && ground < t.GetWaterLevel()) || t.GetRiverLevelAt(x, z) > ground;
+			const bool wet = t.GetWaterLevelAt(x, z) > ground;
 			const float distance = wet ? 0.0f : a.WaterDistanceAt(x, z);
 			if (g.WaterDistance(x, z) == distance && g.Biome(x, z) == std::string(GB::BiomeName(a.BiomeAt(x, z)))) ++same;
 		}

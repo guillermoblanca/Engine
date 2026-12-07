@@ -386,31 +386,52 @@ namespace GB
 		const char* flow = nullptr;
 		if (o.Lake)
 		{
-			b.Node("site", "lake_site", {}, "", 290, 40);
-			b.Edge("ground", "height", "site", "height");
-			b.Node("lake", "lake_carve", { { "Radius", o.LakeRadius }, { "Depth", o.LakeDepth }, { "LevelAbove", o.LakeLevelAbove }, { "Irregularity", o.LakeIrregularity } }, "", 540, 40);
-			b.Edge("ground", "height", "lake", "height");
+			// (an island's lake: in its high ground, above the sea and some way from the coast; none if the island has no such place)
+			if (island) b.Node("site", "lake_site", { { "MinHeight", o.SeaLevel + 4.0 }, { "Inland", 5 } }, "", 290, 40);
+			else b.Node("site", "lake_site", {}, "", 290, 40);
+			b.Edge(ground, "height", "site", "height");
+			b.Node("lake", "lake_carve", { { "Radius", o.LakeRadius * (island ? 0.75 : 1.0) }, { "Depth", o.LakeDepth }, { "LevelAbove", o.LakeLevelAbove },
+				{ "Irregularity", o.LakeIrregularity } }, "", 540, 40);
+			b.Edge(ground, "height", "lake", "height");
 			b.Edge("site", "site", "lake", "site");
 			ground = "lake"; water = "lake";
 		}
 		if (o.River)
 		{
+			// an island's river runs to the sea (or to its lake, if that is where its longest flow line ends): the outlets are the sea's cells
+			// as well as the lake's site
+			const char* outlets = o.Lake ? "site" : nullptr;
+			const char* outletsPort = "outlets";
+			if (island)
+			{
+				b.Node("sea_cells", "mask_height", { { "Relative", 0 }, { "Min", -1000 }, { "Max", o.SeaLevel }, { "Falloff", 0 } }, "", 540, 200);
+				b.Edge(ground, groundPort, "sea_cells", "height");
+				outlets = "sea_cells"; outletsPort = "mask";
+				if (o.Lake)
+				{
+					b.Node("outlets", "combine", { { "Mode", 4 } }, "", 790, 360);
+					b.Edge("sea_cells", "mask", "outlets", "a");
+					b.Edge("site", "outlets", "outlets", "b");
+					outlets = "outlets"; outletsPort = "out";
+				}
+			}
 			b.Node("fill", "depression_fill", {}, "", 790, 200);
 			b.Edge(ground, groundPort, "fill", "height");
-			if (o.Lake) b.Edge("site", "outlets", "fill", "outlets");
+			if (outlets) b.Edge(outlets, outletsPort, "fill", "outlets");
 			b.Node("drainage", "flow_accumulation", {}, "", 1040, 200);
 			b.Edge("fill", "height", "drainage", "height");
-			b.Node("course", "river_trace", { { "MinStartDistance", 0.3 }, { "Spacing", 6 } }, "", 1290, 200);
+			b.Node("course", "river_trace", { { "MinStartDistance", island ? 0.12 : 0.3 }, { "Spacing", 6 } }, "", 1290, 200);
 			b.Edge("fill", "height", "course", "height");
 			b.Edge("drainage", "flow", "course", "flow");
-			if (o.Lake) b.Edge("site", "outlets", "course", "outlets");
-			b.Node("river", "river_carve", { { "Width", o.RiverWidth } }, "", 1540, 40);
+			if (outlets) b.Edge(outlets, outletsPort, "course", "outlets");
+			if (island) b.Node("river", "river_carve", { { "Width", o.RiverWidth * 0.7 }, { "EndLevel", o.SeaLevel } }, "", 1540, 40);   // (an island's: a smaller river)
+			else b.Node("river", "river_carve", { { "Width", o.RiverWidth } }, "", 1540, 40);
 			b.Edge(ground, groundPort, "river", "height");
 			b.Edge("course", "river", "river", "river");
 			if (water) b.Edge(water, "water", "river", "water");
 			ground = "river"; water = "river"; flow = "drainage";
 		}
-		if (water) b.Output("out_water", "water", water, "water", 1800, 0);
+		if (water && !island) b.Output("out_water", "water", water, "water", 1800, 0);   // (an island's is the sea's, below)
 		// rain everywhere but in the water and along its channel (out to about six half-widths of the river)
 		if (o.Erosion)
 		{
@@ -430,6 +451,7 @@ namespace GB
 			{
 				b.Node("rockfall", "erosion_thermal", { { "Iterations", 8 }, { "TalusAngleDegrees", 34 }, { "Strength", 0.5 } }, "", 1950, 160);
 				b.Edge("rain", "height", "rockfall", "height");
+				if (water) b.Edge("dry", "mask", "rockfall", "mask");   // (not into the river's channel and the lake: it filled the spring on a steep flank)
 				ground = "rockfall";
 			}
 		}
@@ -526,12 +548,28 @@ namespace GB
 		}
 		if (inland)
 		{
-			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "GravelReach", 3 }, { "GravelRise", 0.8 }, { "MudReach", 3.5 }, { "MudRise", 0.5 },
+			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "GravelReach", 3 }, { "GravelRise", 0.8 }, { "GravelByWidth", 1 }, { "MudReach", 3.5 }, { "MudRise", 0.5 },
 				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.7 } }, "", 2550, 1160);
 			b.Edge(ground, groundPort, "shore", "height");
 			b.Edge(inland, "water", "shore", "water");
 			// (no moisture: its drainage lines would draw straight streaks of wet grass across the meadows; the damp band is the water's)
-			for (const char* kind : { "gravel", "mud", "mud_dry", "grass_wet" }) b.Edge("shore", kind, "layers", kind);
+			if (island)
+			{
+				// (none of it under the sea: where an island's river meets it, the shallows it crosses are the sea's sand, not its gravel and wet grass)
+				b.Node("above_sea", "mask_height", { { "Relative", 0 }, { "Min", o.SeaLevel + 0.3 }, { "Max", 500 }, { "Falloff", 0.6 } }, "", 2300, 1240);
+				b.Edge(ground, groundPort, "above_sea", "height");
+				int y = 1100;
+				const char* kinds[][2] = { { "gravel", "dry_gravel" }, { "mud", "dry_mud" }, { "mud_dry", "dry_mud_dry" }, { "grass_wet", "dry_grass_wet" } };
+				for (const auto& [kind, id] : kinds)
+				{
+					b.Node(id, "combine", { { "Mode", 2 } }, "", 2550, static_cast<float>(y += 40));
+					b.Edge("shore", kind, id, "a");
+					b.Edge("above_sea", "mask", id, "b");
+					b.Edge(id, "out", "layers", kind);
+				}
+			}
+			else
+				for (const char* kind : { "gravel", "mud", "mud_dry", "grass_wet" }) b.Edge("shore", kind, "layers", kind);
 		}
 		if (island) b.Edge("sea", "beach", "layers", "sand");   // the beaches and the sea bed: sand
 		if (water)

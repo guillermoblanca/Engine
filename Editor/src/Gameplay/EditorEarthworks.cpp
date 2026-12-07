@@ -51,9 +51,7 @@ namespace GB::Editor
 		{
 			if (!m_World.IsBuilt()) return -1e9f;
 			const Terrain& t = m_World.GetTerrain();
-			float level = t.GetWaterLevelAt(x, z);
-			if (t.HasLake()) level = std::max(level, t.GetWaterLevel());   // (the main lake's level counts over the whole map for the walkers)
-			return level;
+			return t.GetWaterLevelAt(x, z);
 		};
 		return host;
 	}

@@ -3,6 +3,7 @@
 #include "GB/World/Graph/TerrainGraph.h"
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace GB
 {
@@ -17,7 +18,7 @@ namespace GB
 		}
 	}
 
-	LakeSiteResult FindLakeSite(const TgField& field, int coarse, int margin)
+	LakeSiteResult FindLakeSite(const TgField& field, int coarse, int margin, float minHeight, int inland)
 	{
 		coarse = std::max(coarse, 5);
 		margin = std::clamp(margin, 1, (coarse - 1) / 2 - 1);
@@ -38,12 +39,33 @@ namespace GB
 		LakeSiteResult best;
 		float lowest = 1e9f;
 		int bi = margin, bj = margin;
+		const bool limited = minHeight > -1e8f;
+		std::vector<float> grid;
+		if (limited)
+		{
+			grid.resize(static_cast<size_t>(coarse) * static_cast<size_t>(coarse));
+			for (int j = 0; j < coarse; ++j)
+				for (int i = 0; i < coarse; ++i) grid[static_cast<size_t>(j * coarse + i)] = smoothed(i, j);
+		}
+		auto allowed = [&](int i, int j)
+		{
+			if (!limited) return true;
+			for (int dj = -inland; dj <= inland; ++dj)
+				for (int di = -inland; di <= inland; ++di)
+				{
+					if (di * di + dj * dj > inland * inland) continue;
+					const int a = std::clamp(i + di, 0, coarse - 1), b = std::clamp(j + dj, 0, coarse - 1);
+					if (grid[static_cast<size_t>(b * coarse + a)] < minHeight) return false;
+				}
+			return true;
+		};
 		for (int j = margin; j < coarse - margin; ++j)   // (first lowest in row-major order wins a tie)
 			for (int i = margin; i < coarse - margin; ++i)
 			{
 				const float h = smoothed(i, j);
-				if (h < lowest) { lowest = h; bi = i; bj = j; }
+				if (h < lowest && allowed(i, j)) { lowest = h; bi = i; bj = j; }
 			}
+		if (lowest >= 1e9f) { best.Found = false; return best; }
 		best.Position = position(bi, bj);
 		best.Height = lowest;
 		return best;
@@ -53,9 +75,11 @@ namespace GB
 	{
 		if (!Check(node, inputs, error)) return false;
 		const TgField& in = *inputs[0];
-		const LakeSiteResult site = FindLakeSite(in, static_cast<int>(TgParam(node, "Coarse", 65.0)), static_cast<int>(TgParam(node, "Margin", 12.0)));
+		const LakeSiteResult site = FindLakeSite(in, static_cast<int>(TgParam(node, "Coarse", 65.0)), static_cast<int>(TgParam(node, "Margin", 12.0)),
+			static_cast<float>(TgParam(node, "MinHeight", -1e9)), static_cast<int>(TgParam(node, "Inland", 0.0)));
 
 		out.Resize(in.N, in.Size, in.Center);
+		if (!site.Found) return true;   // (no place for a lake: no outlet)
 		const float spacing = in.Spacing();
 		const glm::vec2 cell = (site.Position - in.Min()) / spacing;
 		const uint32_t ci = static_cast<uint32_t>(std::clamp(static_cast<int>(std::lround(cell.x)), 0, static_cast<int>(in.N) - 1));
@@ -67,7 +91,9 @@ namespace GB
 	bool LakeSiteNode::Trace(const TgNode& node, const TgContext&, const std::vector<const TgField*>& inputs, TgPaths& out, std::string& error) const
 	{
 		if (!Check(node, inputs, error)) return false;
-		const LakeSiteResult site = FindLakeSite(*inputs[0], static_cast<int>(TgParam(node, "Coarse", 65.0)), static_cast<int>(TgParam(node, "Margin", 12.0)));
+		const LakeSiteResult site = FindLakeSite(*inputs[0], static_cast<int>(TgParam(node, "Coarse", 65.0)), static_cast<int>(TgParam(node, "Margin", 12.0)),
+			static_cast<float>(TgParam(node, "MinHeight", -1e9)), static_cast<int>(TgParam(node, "Inland", 0.0)));
+		if (!site.Found) return true;   // (no place for a lake: no point)
 		TgPath path;
 		path.Points.push_back(site.Position);
 		path.Values.push_back(site.Height);
@@ -86,6 +112,8 @@ namespace GB
 		s.Params = {
 			{ "Coarse", 65, 5, 257, true, "cells per side of the smoothed grid" },
 			{ "Margin", 12, 1, 60, true, "coarse cells kept clear of the border" },
+			{ "MinHeight", -1e9, -1e9, 1000, false, "metres: only a place at least this high (an island's lake, above the sea); -1e9 = anywhere" },
+			{ "Inland", 0, 0, 30, true, "with MinHeight: coarse cells round the place that must all be at least that high too (away from the coast)" },
 		};
 		return s;
 	}

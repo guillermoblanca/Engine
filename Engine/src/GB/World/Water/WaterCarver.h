@@ -39,6 +39,16 @@ namespace GB
 		std::vector<float> Discharge;
 		HydraulicRules Hydraulics;
 		float MouthLength = 16.0f;     // meters over which a river blends into the lake it flows into
+		// The level of the still water the river ends in when that is not the lake (the sea round an island): the river comes down to it at its
+		// last point, opening out as at a lake's mouth. Below -1e8 = none (the river ends where its path does, or at the lake).
+		float EndLevel = -1e9f;
+		// A river with a Discharge starts as a spring: over this many metres from its source it narrows to SourceWidth of its width and shallows
+		// to SourceDepth of its depth, so it rises out of the ground instead of starting as a cut channel. 0 = no spring (the old start).
+		float SpringLength = 26.0f;
+		float SourceWidth = 0.45f, SourceDepth = 0.2f;
+		// A river that flows out of a lake (an island's, whose river runs on to the sea): it leaves at the lake's level and its channel cuts the
+		// lake's bank. Radius 0 = none. (The outline is the lake's own, LakeOutline.h.)
+		struct Outflow { glm::vec2 Center{ 0.0f }; float Radius = 0.0f; float Level = 0.0f; LakeOutline Outline; } FromLake;
 	};
 
 	// The height of one terrain sample once the lake is dug: `h` is what the hills alone give at `pos`.

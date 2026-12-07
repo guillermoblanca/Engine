@@ -247,6 +247,7 @@ namespace GB
 			{ "GravelReach", 10, 0, 60, false, "metres from the river or a channel" },
 			{ "GravelRise", 1.5, 0, 10, false, "metres above it" },
 			{ "GravelMaxDegrees", 14, 0, 45, false, "steeper ground keeps no gravel" },
+			{ "GravelByWidth", 0, 0, 1, false, "0..1: how much the river's gravel band narrows with the river (to 0.3 of GravelReach where it is a spring)" },
 			{ "MudReach", 8, 0, 60, false, "metres from the water" },
 			{ "MudRise", 0.8, 0, 5, false, "metres above the water's level" },
 			{ "MudDryReach", 20, 0, 100, false, "metres from the water: the band the water left" },
@@ -294,6 +295,22 @@ namespace GB
 		auto baseOf = [&](int at) { const size_t a = static_cast<size_t>(at); return kind(a) != WaterRaster::Dry ? raster.Level[a] : h.Values[a]; };
 
 		const float gReach = Param(node, "GravelReach", 10.0), gRise = Param(node, "GravelRise", 1.5), gDeg = Param(node, "GravelMaxDegrees", 14.0);
+		// The gravel band of a river that widens downstream: as wide as GravelReach where the river is widest, narrower upstream (a spring is a
+		// trickle among a few stones, not a gravel fan). The factor of each river sample, from its nearest point of the river.
+		const float byWidth = Clamp01(Param(node, "GravelByWidth", 0.0));
+		std::vector<float> seedReach;
+		if (byWidth > 0.0f && water && water->Water.River() && water->Water.River()->HalfWidth > 0.0f)
+		{
+			seedReach.assign(count, 1.0f);
+			const float widest = water->Water.River()->HalfWidth;
+			for (size_t c = 0; c < count; ++c)
+				if (kind(c) == WaterRaster::River)
+				{
+					const glm::vec2 p = h.SamplePosition(static_cast<uint32_t>(c % h.N), static_cast<uint32_t>(c / h.N));
+					const RiverSample r = water->Water.NearestRiver(p.x, p.y);
+					if (r.Found) seedReach[c] = glm::mix(1.0f, glm::clamp(1.6f * r.HalfWidth / widest, 0.3f, 1.0f), byWidth);
+				}
+		}
 		const float mReach = Param(node, "MudReach", 8.0), mRise = Param(node, "MudRise", 0.8), mdReach = Param(node, "MudDryReach", 20.0), mdRise = Param(node, "MudDryRise", 2.0);
 		const float mDeg = Param(node, "MudMaxDegrees", 18.0);
 		const float wLo = Param(node, "WetMoisture", 0.6), wHi = Param(node, "WetFull", 0.8), wDeg = Param(node, "WetMaxDegrees", 25.0);
@@ -326,7 +343,7 @@ namespace GB
 			float g = 0.0f;
 			if (toChannel.Nearest[c] >= 0)
 			{
-				const float wg = wander(c, 1u);
+				const float wg = wander(c, 1u) * (seedReach.empty() ? 1.0f : seedReach[static_cast<size_t>(toChannel.Nearest[c])]);
 				g = Near(toChannel.Metres(c, sp), gReach * wg) * low(h.Values[c] - baseOf(toChannel.Nearest[c]), gRise * wg) * Gentle(slope[c], gDeg);
 			}
 			if (alluvium) g = std::max(g, Clamp01(alluvium->Field.Values[c]) * Gentle(slope[c], gDeg));

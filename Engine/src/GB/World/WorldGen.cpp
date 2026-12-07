@@ -110,9 +110,9 @@ namespace GB
 			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes
 				: IsSeaWorld(desc.Type) ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
 			o.Islands = desc.Type == WorldType::Archipelago ? 5 : 1;   // (as many as fit: the node places them)
-			// (an island has the sea round it and no lake or river of its own yet: a river would have to find the sea, and lake_site the land)
-			o.Lake = desc.Lake && !IsSeaWorld(desc.Type);
-			o.River = desc.River && !IsSeaWorld(desc.Type);
+			// (an island's lake is in its high ground, its river runs to the sea: TerrainGraphPresets.cpp)
+			o.Lake = desc.Lake;
+			o.River = desc.River;
 			o.Erosion = desc.Erosion;
 			const WaterGenParams water = DefaultWaterGen(desc.Type == WorldType::Alpine, true);
 			o.LakeRadius = water.LakeRadius;

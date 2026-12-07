@@ -297,6 +297,25 @@ int GBTest_water_module(int, char**)
 		Check(EvaluateTerrainGraph(MakeWaterGraph(dry), registry, ctx, dr, error) && dr.Paths.count("site") == 0 && dr.Paths.at("river").Items[0].Points.size() > 5, "without a lake there is still a river, to wherever the map drains");
 	}
 
+	// ---------------------------------------------------------------- a river to the sea: it ends at the coast, at the sea's level
+	{
+		GB::Heightmap ground(129, 192.0f);
+		for (uint32_t j = 0; j < 129; ++j)
+			for (uint32_t i = 0; i < 129; ++i) ground.At(i, j) = 6.0f - 0.08f * static_cast<float>(i);   // the coast (-0.3 m) near x = 22
+		GB::RiverShape shape;
+		for (int k = 0; k <= 8; ++k) { shape.Path.push_back({ -80.0f + 20.0f * static_cast<float>(k), 0.0f }); shape.Discharge.push_back(static_cast<float>(k + 1) / 9.0f); }
+		shape.Width = 6.0f; shape.Depth = 1.2f; shape.EndLevel = 0.0f;
+		const GB::RiverData river = GB::CarveRiver(ground, shape, GB::LakeShape{});
+		bool down = true;
+		for (size_t k = 1; k < river.Points.size(); ++k) down = down && river.Points[k].y <= river.Points[k - 1].y + 1e-4f;
+		Check(river.Sea && river.MouthLength > 0.0f && down && river.Points.front().y > 3.0f, "a river to the sea flows down to it");
+		Check(river.Points.back().x > 15.0f && river.Points.back().x < 35.0f && Near(river.Points.back().y, 0.0f, 1e-3f),
+			"its water ends at the coast, at the sea's level (not out over the sea)");
+		Check(river.Speed.back() < 0.25f * *std::max_element(river.Speed.begin(), river.Speed.end()), "its current dies down into the sea");
+		Check(river.HalfWidths.front() < 0.6f * river.HalfWidths[river.HalfWidths.size() / 2], "it rises narrow, a spring");
+		Check(ground.GetHeight(60.0f, 0.0f) > 6.0f - 0.08f * (60.0f + 96.0f) / 1.5f - 0.6f, "past the coast its channel shoals out into the sea floor (no pit)");
+	}
+
 	// ---------------------------------------------------------------- the carver with a discharge: the river widens and quickens
 	{
 		GB::Heightmap ground(129, 192.0f);
@@ -307,7 +326,8 @@ int GBTest_water_module(int, char**)
 		shape.Width = 8.0f; shape.Depth = 1.4f;
 		const GB::RiverData river = GB::CarveRiver(ground, shape, GB::LakeShape{});
 		Check(river.HalfWidths.size() == river.Points.size() && river.HalfWidth == 4.0f, "the river records its half-width at every point, and the widest is the mouth's");
-		Check(river.HalfWidths.front() < 0.55f * river.HalfWidths.back() && river.HalfWidths.front() >= 0.3f * 4.0f - 1e-4f, "it is narrow at the source and wide at the mouth");
+		Check(river.HalfWidths.front() < 0.55f * river.HalfWidths.back() && river.HalfWidths.front() >= 0.3f * 4.0f * shape.SourceWidth - 1e-4f,
+			"it is narrow at the source (narrower still where its spring rises) and wide at the mouth");
 		Check(river.HalfWidthAt(0, 0.0f) == river.HalfWidths[0] && Near(river.HalfWidthAt(3, 0.5f), 0.5f * (river.HalfWidths[3] + river.HalfWidths[4])), "the half-width between two points is the mean of theirs");
 		bool speeds = true;
 		for (float v : river.Speed) if (v < 0.6f - 1e-4f || v > 4.5f + 1e-4f) speeds = false;
@@ -341,8 +361,8 @@ int GBTest_water_module(int, char**)
 		};
 		float halfLo = 0.0f, halfHi = 0.0f;
 		Check(halfWidths(ribbon, halfLo, halfHi), "a river vertex's Normal.z is the half-width of its row");
-		Check(halfLo >= 1.5f * river.HalfWidths.front() - 1e-3f && halfHi <= 1.5f * river.HalfWidth + 1e-3f && halfHi > 1.8f * halfLo,
-			"the half-width in Normal.z spans the river's, times the ribbon's 1.5 (no mouth: no flare)");
+		Check(halfLo >= 0.3f * 1.5f * river.HalfWidths.front() - 1e-3f && halfHi <= 1.5f * river.HalfWidth + 1e-3f && halfHi > 1.8f * halfLo,
+			"the half-width in Normal.z spans the river's, times the ribbon's 1.5 (the spring's tip down to 0.3 of it; no mouth: no flare)");
 		GB::RiverData intoLake = river;
 		intoLake.MouthLength = 12.0f;
 		const GB::WaterGeometry flared = GB::MakeRiverGeometry(intoLake);
