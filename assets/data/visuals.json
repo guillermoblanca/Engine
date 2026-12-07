@@ -44,6 +44,20 @@
       "grass_dry":   { "color": [0.66, 0.6, 0.36], "texture": "grass", "uvScale": 3.0, "roughness": 0.8, "wind": 0.2, "doubleSided": true },
       "reed":        { "color": [0.42, 0.58, 0.3], "texture": "grass", "uvScale": 2.0, "roughness": 0.7, "wind": 0.45, "doubleSided": true },
       "reed_head":   { "color": [0.42, 0.3, 0.2], "texture": "fur", "uvScale": 6.0, "roughness": 0.9 },
+      "potato_leaf": { "color": [0.24, 0.42, 0.14], "texture": "grass", "uvScale": 2.0, "roughness": 0.7, "wind": 0.2, "windHeight": 0.5, "seasonTint": 0.3 },
+      "potato_skin": { "color": [0.7, 0.55, 0.35], "texture": "clay", "uvScale": 6.0, "roughness": 0.9 },
+      "carrot_top":  { "color": [0.3, 0.55, 0.16], "texture": "grass", "uvScale": 3.0, "roughness": 0.7, "wind": 0.4, "windHeight": 0.4, "doubleSided": true },
+      "carrot_root": { "color": [0.95, 0.45, 0.08], "roughness": 0.6 },
+      "tomato_leaf": { "color": [0.22, 0.44, 0.13], "texture": "grass", "uvScale": 2.0, "roughness": 0.7, "wind": 0.25, "windHeight": 0.8 },
+      "tomato_red":  { "color": [0.85, 0.08, 0.05], "roughness": 0.3 },
+      "tomato_green":{ "color": [0.45, 0.62, 0.18], "roughness": 0.35 },
+      "pepper_red":  { "color": [0.78, 0.06, 0.03], "roughness": 0.25 },
+      "pepper_yellow": { "color": [0.95, 0.72, 0.05], "roughness": 0.25 },
+      "pepper_green":{ "color": [0.2, 0.5, 0.1], "roughness": 0.3 },
+      "stake_pole":  { "color": [0.6, 0.48, 0.32], "texture": "bark", "uvScale": 2.0, "roughness": 0.85 },
+      "palm_trunk":  { "color": [0.62, 0.52, 0.4], "texture": "bark", "uvScale": 1.2, "roughness": 0.9 },
+      "palm_frond":  { "color": [0.3, 0.55, 0.16], "texture": "grass", "uvScale": 1.0, "roughness": 0.65, "wind": 0.5, "windHeight": 4.0, "doubleSided": true },
+      "coconut":     { "color": [0.42, 0.3, 0.16], "texture": "fur", "uvScale": 5.0, "roughness": 0.85 },
       "kelp":        { "color": [0.36, 0.34, 0.14], "texture": "grass", "uvScale": 1.5, "roughness": 0.45, "wind": 0.3, "windHeight": 0.5, "doubleSided": true },
       "sea_lettuce": { "color": [0.32, 0.6, 0.2], "roughness": 0.4, "wind": 0.2, "windHeight": 0.3, "doubleSided": true },
       "coral_rock":  { "color": [0.74, 0.7, 0.6], "texture": "stone", "uvScale": 2.5, "roughness": 0.9, "grain": 0.5, "layers": { "moss": { "amount": 0.35, "color": [0.25, 0.3, 0.12] } } },
@@ -186,6 +200,119 @@
           { "name": "Reeds", "shape": "blade", "size": [0.05, 2.1, 0.25], "material": "reed", "count": 16, "layout": "scatter", "radius": 0.7, "jitter": 0.7, "show": [0, 1], "progressive": true },
           { "name": "Reeds Heads", "shape": "cylinder", "pos": [0.25, 1.9, 0], "size": [0.04, 0.25, 0.04], "material": "reed_head", "sides": 5, "count": 6, "layout": "scatter", "radius": 0.5, "jitter": 0.6, "show": [0, 1], "progressive": true },
           { "name": "Stubble", "shape": "blade", "size": [0.04, 0.2, 0.02], "material": "reed", "count": 10, "layout": "scatter", "radius": 0.6, "jitter": 0.5, "show": [-1, 0.2] }
+        ]
+      },
+      "wild_potato": {
+        "variants": 3, "note": "a sprawling clump of dark potato leaves with small white flowers; tubers show at its foot as it is dug",
+        "parts": [
+          { "name": "Leaves", "shape": "blob", "pos": [0, 0.22, 0], "size": [0.26, 0.2, 0.26], "material": "potato_leaf", "count": 4, "radius": 0.3, "detail": 1, "rough": 0.45, "flat": -0.5, "jitter": 0.5, "show": [0.3, 1], "progressive": true },
+          { "name": "Flowers", "shape": "blob", "pos": [0, 0.42, 0], "size": [0.035, 0.025, 0.035], "material": "herb_flower", "count": 6, "layout": "scatter", "radius": 0.4, "detail": 0, "jitter": 0.6, "show": [0.6, 1] },
+          { "name": "Tubers", "shape": "blob", "pos": [0, 0.04, 0], "size": [0.06, 0.045, 0.05], "material": "potato_skin", "count": 6, "layout": "scatter", "radius": 0.45, "detail": 1, "rough": 0.3, "jitter": 0.7, "show": [0, 1], "progressive": true }
+        ]
+      },
+      "wild_carrot": {
+        "variants": 3, "note": "feathery carrot tops round a white flower umbel; orange roots show where they were pulled",
+        "parts": [
+          { "name": "Tops", "shape": "blade", "size": [0.07, 0.42, 0.12], "material": "carrot_top", "count": 16, "layout": "scatter", "radius": 0.4, "jitter": 0.7, "show": [0, 1], "progressive": true },
+          { "name": "Umbel", "shape": "cylinder", "pos": [0, 0.5, 0], "size": [0.02, 0.02, 0.16], "material": "herb_flower", "sides": 8, "show": [0.5, 1] },
+          { "name": "Roots", "shape": "cylinder", "pos": [0, -0.02, 0], "size": [0.035, 0.12, 0.0], "rot": [180, 0, 0], "material": "carrot_root", "sides": 6, "count": 4, "layout": "scatter", "radius": 0.35, "jitter": 0.6, "show": [0, 0.7] }
+        ]
+      },
+      "wild_tomato": {
+        "variants": 3, "note": "a sprawling wild tomato on the dunes' edge, small red and green fruit; fewer as they are picked",
+        "parts": [
+          { "name": "Bush", "shape": "blob", "pos": [0, 0.3, 0], "size": [0.32, 0.26, 0.32], "material": "tomato_leaf", "count": 3, "radius": 0.28, "detail": 2, "rough": 0.45, "flat": -0.6, "jitter": 0.5 },
+          { "name": "Red", "shape": "blob", "pos": [0, 0.32, 0], "size": [0.045, 0.04, 0.045], "material": "tomato_red", "count": 10, "radius": 0.52, "detail": 1, "rough": 0.05, "jitter": 0.6, "show": [0, 1], "progressive": true },
+          { "name": "Green", "shape": "blob", "pos": [0, 0.45, 0], "size": [0.035, 0.032, 0.035], "material": "tomato_green", "count": 6, "radius": 0.4, "detail": 1, "rough": 0.05, "jitter": 0.6 }
+        ]
+      },
+      "wild_pepper": {
+        "variants": 3, "note": "a low pepper bush with hanging red and yellow pods",
+        "parts": [
+          { "name": "Bush", "shape": "blob", "pos": [0, 0.28, 0], "size": [0.26, 0.24, 0.26], "material": "tomato_leaf", "count": 3, "radius": 0.22, "detail": 2, "rough": 0.4, "flat": -0.6, "jitter": 0.5 },
+          { "name": "Red Pods", "shape": "blob", "pos": [0, 0.28, 0], "size": [0.03, 0.07, 0.03], "material": "pepper_red", "count": 7, "radius": 0.44, "detail": 1, "rough": 0.05, "jitter": 0.6, "show": [0, 1], "progressive": true },
+          { "name": "Yellow Pods", "shape": "blob", "pos": [0, 0.36, 0], "size": [0.03, 0.06, 0.03], "material": "pepper_yellow", "count": 4, "radius": 0.36, "detail": 1, "rough": 0.05, "jitter": 0.6, "show": [0.4, 1], "progressive": true }
+        ]
+      },
+      "coconut_palm": {
+        "variants": 4, "note": "a leaning coconut palm by the sea: a ringed trunk, a crown of long fronds and a cluster of nuts under it, picked one by one",
+        "parts": [
+          { "name": "Trunk", "shape": "cylinder", "pos": [0, 0, 0], "size": [0.38, 6.5, 0.24], "material": "palm_trunk", "sides": 9, "bend": 1.4 },
+          { "name": "Fronds", "shape": "blade", "pos": [1.4, 6.35, 0], "size": [0.6, 2.8, 1.3], "rot": [0, 0, -72], "material": "palm_frond", "count": 9, "layout": "ring", "radius": 0.15, "jitter": 0.35, "face": true },
+          { "name": "Fronds Up", "shape": "blade", "pos": [1.4, 6.4, 0], "size": [0.45, 1.8, 0.6], "rot": [0, 20, -35], "material": "palm_frond", "count": 5, "layout": "ring", "radius": 0.1, "jitter": 0.4, "face": true },
+          { "name": "Nuts", "shape": "blob", "pos": [1.4, 6.0, 0], "size": [0.13, 0.15, 0.13], "material": "coconut", "count": 4, "layout": "ring", "radius": 0.22, "detail": 1, "rough": 0.1, "jitter": 0.3, "show": [0, 1], "progressive": true },
+          { "name": "Fallen", "shape": "blob", "pos": [0.8, 0.1, 0.3], "size": [0.13, 0.12, 0.13], "material": "coconut", "count": 2, "layout": "scatter", "radius": 0.9, "detail": 1, "rough": 0.1, "jitter": 0.5 }
+        ]
+      },
+      "plot_sprout_potato": {
+        "variants": 4, "note": "potato shoots: rows of dark rounded leaf clumps on earthed-up ridges",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Clumps", "shape": "blob", "pos": [0, 0.1, 0], "size": [0.12, 0.08, 0.12], "material": "potato_leaf", "count": 9, "layout": "scatter", "radius": 0.62, "detail": 1, "rough": 0.4, "jitter": 0.4, "face": true },
+          { "name": "Clumps Big", "shape": "blob", "pos": [0, 0.16, 0], "size": [0.2, 0.14, 0.2], "material": "potato_leaf", "count": 9, "layout": "scatter", "radius": 0.6, "detail": 1, "rough": 0.4, "jitter": 0.4, "face": true, "show": [0.45, 1] }
+        ]
+      },
+      "plot_grown_potato": {
+        "variants": 4, "note": "potatoes ready: knee-high leafy mounds yellowing at the edges, white flowers, a few tubers turned up",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Mounds", "shape": "blob", "pos": [0, 0.24, 0], "size": [0.3, 0.26, 0.3], "material": "potato_leaf", "count": 6, "layout": "scatter", "radius": 0.5, "detail": 1, "rough": 0.45, "flat": -0.6, "jitter": 0.5, "face": true },
+          { "name": "Flowers", "shape": "blob", "pos": [0, 0.5, 0], "size": [0.035, 0.025, 0.035], "material": "herb_flower", "count": 12, "layout": "scatter", "radius": 0.6, "detail": 0, "jitter": 0.6 },
+          { "name": "Tubers", "shape": "blob", "pos": [0, 0.08, 0], "size": [0.06, 0.045, 0.05], "material": "potato_skin", "count": 5, "layout": "scatter", "radius": 0.7, "detail": 1, "rough": 0.3, "jitter": 0.7 }
+        ]
+      },
+      "plot_sprout_carrot": {
+        "variants": 4, "note": "carrot seedlings: rows of fine feathery tufts",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Tufts", "shape": "blade", "pos": [0, 0.07, 0], "size": [0.04, 0.14, 0.05], "material": "carrot_top", "count": 30, "layout": "scatter", "radius": 0.72, "jitter": 0.6, "face": true },
+          { "name": "Tufts Tall", "shape": "blade", "pos": [0, 0.07, 0], "size": [0.05, 0.24, 0.08], "material": "carrot_top", "count": 26, "layout": "scatter", "radius": 0.7, "jitter": 0.6, "face": true, "show": [0.45, 1] }
+        ]
+      },
+      "plot_grown_carrot": {
+        "variants": 4, "note": "carrots ready: a dense bed of feathery tops, orange shoulders showing at the soil",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Tops", "shape": "blade", "pos": [0, 0.07, 0], "size": [0.07, 0.4, 0.12], "material": "carrot_top", "count": 44, "layout": "scatter", "radius": 0.74, "jitter": 0.7, "face": true },
+          { "name": "Shoulders", "shape": "cylinder", "pos": [0, 0.03, 0], "size": [0.045, 0.07, 0.03], "material": "carrot_root", "sides": 6, "count": 14, "layout": "scatter", "radius": 0.68, "jitter": 0.6 }
+        ]
+      },
+      "plot_sprout_tomato": {
+        "variants": 4, "note": "young tomato plants by their stakes",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Stakes", "shape": "cylinder", "pos": [0, 0.05, 0], "size": [0.025, 0.9, 0.02], "material": "stake_pole", "sides": 5, "count": 4, "layout": "scatter", "radius": 0.5, "jitter": 0.2 },
+          { "name": "Plants", "shape": "blob", "pos": [0, 0.16, 0], "size": [0.14, 0.13, 0.14], "material": "tomato_leaf", "count": 4, "layout": "scatter", "radius": 0.5, "detail": 1, "rough": 0.45, "jitter": 0.3 },
+          { "name": "Plants Big", "shape": "blob", "pos": [0, 0.32, 0], "size": [0.2, 0.22, 0.2], "material": "tomato_leaf", "count": 4, "layout": "scatter", "radius": 0.5, "detail": 1, "rough": 0.45, "jitter": 0.3, "show": [0.45, 1] }
+        ]
+      },
+      "plot_grown_tomato": {
+        "variants": 4, "note": "tomatoes ready: tall staked plants heavy with red fruit, a few still green",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Stakes", "shape": "cylinder", "pos": [0, 0.05, 0], "size": [0.025, 1.2, 0.02], "material": "stake_pole", "sides": 5, "count": 4, "layout": "scatter", "radius": 0.5, "jitter": 0.2 },
+          { "name": "Plants", "shape": "blob", "pos": [0, 0.55, 0], "size": [0.26, 0.48, 0.26], "material": "tomato_leaf", "count": 4, "layout": "scatter", "radius": 0.5, "detail": 2, "rough": 0.45, "jitter": 0.3 },
+          { "name": "Fruit", "shape": "blob", "pos": [0, 0.5, 0], "size": [0.05, 0.045, 0.05], "material": "tomato_red", "count": 26, "layout": "scatter", "radius": 0.66, "detail": 1, "rough": 0.05, "jitter": 0.8 },
+          { "name": "Fruit High", "shape": "blob", "pos": [0, 0.85, 0], "size": [0.045, 0.04, 0.045], "material": "tomato_red", "count": 14, "layout": "scatter", "radius": 0.6, "detail": 1, "rough": 0.05, "jitter": 0.8 },
+          { "name": "Green Fruit", "shape": "blob", "pos": [0, 1.0, 0], "size": [0.04, 0.035, 0.04], "material": "tomato_green", "count": 8, "layout": "scatter", "radius": 0.55, "detail": 1, "rough": 0.05, "jitter": 0.8 }
+        ]
+      },
+      "plot_sprout_pepper": {
+        "variants": 4, "note": "young pepper plants: small upright glossy clumps",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Plants", "shape": "blob", "pos": [0, 0.13, 0], "size": [0.11, 0.12, 0.11], "material": "tomato_leaf", "count": 6, "layout": "scatter", "radius": 0.55, "detail": 1, "rough": 0.35, "jitter": 0.4 },
+          { "name": "Plants Big", "shape": "blob", "pos": [0, 0.22, 0], "size": [0.16, 0.18, 0.16], "material": "tomato_leaf", "count": 6, "layout": "scatter", "radius": 0.55, "detail": 1, "rough": 0.35, "jitter": 0.4, "show": [0.45, 1] }
+        ]
+      },
+      "plot_grown_pepper": {
+        "variants": 4, "note": "peppers ready: bushy plants hung with red, yellow and green pods",
+        "parts": [
+          { "name": "Soil", "shape": "box", "pos": [0, 0.03, 0], "size": [1.7, 0.08, 1.7], "material": "soil" },
+          { "name": "Plants", "shape": "blob", "pos": [0, 0.35, 0], "size": [0.22, 0.32, 0.22], "material": "tomato_leaf", "count": 6, "layout": "scatter", "radius": 0.5, "detail": 2, "rough": 0.4, "flat": -0.7, "jitter": 0.4 },
+          { "name": "Red Pods", "shape": "blob", "pos": [0, 0.35, 0], "size": [0.035, 0.08, 0.035], "material": "pepper_red", "count": 16, "layout": "scatter", "radius": 0.66, "detail": 1, "rough": 0.05, "jitter": 0.8 },
+          { "name": "Yellow Pods", "shape": "blob", "pos": [0, 0.45, 0], "size": [0.035, 0.07, 0.035], "material": "pepper_yellow", "count": 8, "layout": "scatter", "radius": 0.6, "detail": 1, "rough": 0.05, "jitter": 0.8 },
+          { "name": "Green Pods", "shape": "blob", "pos": [0, 0.55, 0], "size": [0.03, 0.065, 0.03], "material": "pepper_green", "count": 8, "layout": "scatter", "radius": 0.55, "detail": 1, "rough": 0.05, "jitter": 0.8 }
         ]
       },
       "kelp_bed": {
