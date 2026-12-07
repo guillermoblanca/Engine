@@ -36,8 +36,82 @@ namespace GB
 		case FishKind::Reef: return "reef";
 		case FishKind::Open: return "open";
 		case FishKind::Lake: return "lake";
+		case FishKind::Dolphin: return "dolphin";
+		case FishKind::Turtle: return "turtle";
 		}
 		return "?";
+	}
+
+	namespace
+	{
+		// Whether the water all round `home` out to `reach` (the centre and two rings) is the same still water, at least `minDepth` deep; `floor`
+		// is raised to the highest ground met.
+		bool Fits(const Terrain& terrain, glm::vec2 home, float reach, bool sea, float surface, float minDepth, float& floor)
+		{
+			floor = terrain.GetHeight(home.x, home.y);
+			const int around = reach > 10.0f ? 24 : 12;
+			for (int ring = 1; ring <= 2; ++ring)
+				for (int k = 0; k < around; ++k)
+				{
+					const float a = kTau * (static_cast<float>(k) + 0.5f * static_cast<float>(ring)) / static_cast<float>(around);
+					const glm::vec2 p = home + reach * 0.5f * static_cast<float>(ring) * glm::vec2(std::cos(a), std::sin(a));
+					bool seaHere = false;
+					float surfaceHere = 0.0f;
+					if (!StillWater(terrain, p.x, p.y, seaHere, surfaceHere) || seaHere != sea || std::abs(surfaceHere - surface) > 0.05f) return false;
+					const float ground = terrain.GetHeight(p.x, p.y);
+					if (surface - ground < minDepth) return false;
+					floor = std::max(floor, ground);
+				}
+			return true;
+		}
+
+		// The big swimmers of the sea, few on a map: `most` of `kind`, tried on a grid of `cell` metres in the order of the hash.
+		void PlanSwimmers(const Terrain& terrain, FishKind kind, int most, float cell, float minDepth, float maxDepth, uint32_t seed, std::vector<FishSchool>& schools)
+		{
+			if (most <= 0) return;
+			const Heightmap& hm = terrain.GetHeightmap();
+			const glm::vec2 lo = hm.GetMin() + glm::vec2(4.0f), hi = hm.GetMax() - glm::vec2(4.0f);
+			const int ni = static_cast<int>((hi.x - lo.x) / cell), nj = static_cast<int>((hi.y - lo.y) / cell);
+			const uint32_t salt = Mix(seed * 0x85EBCA6Bu + 0x77u + static_cast<uint32_t>(kind));
+			std::vector<std::pair<uint32_t, glm::vec2>> cells;
+			for (int j = 0; j < nj; ++j)
+				for (int i = 0; i < ni; ++i)
+				{
+					const uint32_t h = Mix(salt ^ Mix(static_cast<uint32_t>(i) * 73856093u ^ static_cast<uint32_t>(j) * 19349663u));
+					cells.push_back({ h, lo + (glm::vec2(static_cast<float>(i), static_cast<float>(j)) + glm::vec2(0.2f + 0.6f * Unit(Mix(h ^ 1u)), 0.2f + 0.6f * Unit(Mix(h ^ 2u)))) * cell });
+				}
+			std::sort(cells.begin(), cells.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+			int placed = 0;
+			for (const auto& [h, home] : cells)
+			{
+				if (placed >= most) break;
+				bool sea = false;
+				float surface = 0.0f;
+				if (!StillWater(terrain, home.x, home.y, sea, surface) || !sea) continue;
+				const float depth = surface - terrain.GetHeight(home.x, home.y);
+				if (depth < minDepth || depth > maxDepth) continue;
+				FishSchool s;
+				s.Kind = kind;
+				s.Seed = Mix(h ^ 3u);
+				s.Home = home;
+				s.Surface = surface;
+				const float r = Unit(Mix(h ^ 4u));
+				if (kind == FishKind::Dolphin) { s.Length = 2.0f + 0.5f * r; s.Speed = 3.0f + 1.0f * r; s.Radius = 14.0f; s.Spread = 2.5f; s.Count = 3 + static_cast<int>(Mix(h ^ 5u) % 4u); }
+				else { s.Length = 0.8f + 0.3f * r; s.Speed = 0.35f + 0.15f * r; s.Radius = 2.0f; s.Spread = 3.5f; s.Count = 1 + static_cast<int>(Mix(h ^ 5u) % 2u); }
+				float floor = 0.0f;
+				if (!Fits(terrain, home, s.Radius + s.Spread + 1.0f, true, surface, kind == FishKind::Dolphin ? minDepth : 0.45f, floor)) continue;
+				s.Top = surface - 0.15f - 0.3f * s.Length * (kind == FishKind::Turtle ? 0.3f : 0.4f);
+				s.Bottom = floor + 0.1f + (kind == FishKind::Turtle ? 0.12f : 0.5f);
+				if (kind == FishKind::Dolphin) s.Bottom = std::max(s.Bottom, s.Top - 2.5f);
+				if (s.Top - s.Bottom < 0.1f) continue;
+				bool apart = true;
+				for (const FishSchool& o : schools)
+					if (o.Kind == kind && glm::distance(o.Home, home) < 2.5f * (s.Radius + s.Spread)) { apart = false; break; }
+				if (!apart) continue;
+				schools.push_back(s);
+				++placed;
+			}
+		}
 	}
 
 	std::vector<FishSchool> PlanFishSchools(const Terrain& terrain, const FishSchoolRules& rules, uint32_t seed)
@@ -81,26 +155,14 @@ namespace GB
 			case FishKind::Reef: s.Length = 0.2f + 0.1f * r; s.Speed = 0.5f + 0.3f * r; s.Radius = 2.5f; s.Spread = 0.9f; break;
 			case FishKind::Open: s.Length = 0.3f + 0.15f * r; s.Speed = 1.0f + 0.5f * r; s.Radius = 6.0f; s.Spread = 1.8f; break;
 			case FishKind::Lake: s.Length = 0.2f + 0.1f * r; s.Speed = 0.6f + 0.3f * r; s.Radius = 3.5f; s.Spread = 1.2f; break;
+			case FishKind::Dolphin: case FishKind::Turtle: break;   // (PlanSwimmers)
 			}
 			s.Count = rules.MinFish + static_cast<int>(Mix(h ^ 5u) % static_cast<uint32_t>(std::max(1, rules.MaxFish - rules.MinFish + 1)));
 			if (s.Kind == FishKind::Open) s.Count += s.Count / 2;
-			// the whole area it swims over must be the same water, deep enough: the centre and two rings round it
-			const float reach = s.Radius + s.Spread + 0.5f;
-			float floor = terrain.GetHeight(home.x, home.y);
-			bool ok = true;
-			for (int ring = 1; ring <= 2 && ok; ++ring)
-				for (int k = 0; k < 12 && ok; ++k)
-				{
-					const float a = kTau * (static_cast<float>(k) + 0.5f * static_cast<float>(ring)) / 12.0f;
-					const glm::vec2 p = home + reach * 0.5f * static_cast<float>(ring) * glm::vec2(std::cos(a), std::sin(a));
-					bool seaHere = false;
-					float surfaceHere = 0.0f;
-					if (!StillWater(terrain, p.x, p.y, seaHere, surfaceHere) || seaHere != sea || std::abs(surfaceHere - surface) > 0.05f) { ok = false; break; }
-					const float ground = terrain.GetHeight(p.x, p.y);
-					if (surface - ground < rules.MinDepth) { ok = false; break; }
-					floor = std::max(floor, ground);
-				}
-			if (!ok) continue;
+			// the whole area it swims over must be the same water, deep enough
+			float floor = 0.0f;
+			if (!Fits(terrain, home, s.Radius + s.Spread + 0.5f, sea, surface, rules.MinDepth, floor)) continue;
+			s.Surface = surface;
 			s.Top = surface - 0.1f - 0.25f * s.Length;
 			s.Bottom = floor + 0.08f + 0.25f * s.Length;
 			if (s.Kind == FishKind::Open) s.Bottom = std::max(s.Bottom, s.Top - 3.0f);   // the open water's fish stay where they can be seen
@@ -111,6 +173,8 @@ namespace GB
 			if (!apart) continue;
 			schools.push_back(s);
 		}
+		PlanSwimmers(terrain, FishKind::Dolphin, rules.DolphinPods, 40.0f, rules.DolphinDepth, 1e9f, seed, schools);
+		PlanSwimmers(terrain, FishKind::Turtle, rules.Turtles, 16.0f, 0.55f, rules.ReefDepth, seed, schools);
 		return schools;
 	}
 
@@ -124,6 +188,39 @@ namespace GB
 		const glm::vec2 centre = school.Home + 0.7071f * school.Radius * glm::vec2(std::sin(t * w1 + p1), std::sin(t * w2 + p2));
 		const float band = std::max(school.Top - school.Bottom, 0.0f), mid = 0.5f * (school.Top + school.Bottom);
 		const float dir = (Mix(seed ^ 15u) & 1u) ? 1.0f : -1.0f;   // the school circles one way
+		if (school.Kind == FishKind::Dolphin)
+		{
+			// a pod: together round a wide circle over Home, side by side, each leaping out now and then (a leap of LeapSeconds every LeapEvery)
+			constexpr float LeapEvery = 24.0f, LeapSeconds = 1.3f;
+			const float ringR = 0.8f * school.Radius;
+			const float angle = dir * t * school.Speed / ringR + p1;
+			const glm::vec2 radial(std::cos(angle), std::sin(angle)), heading = dir * glm::vec2(-radial.y, radial.x);
+			const glm::vec2 side(-heading.y, heading.x);
+			const glm::vec2 podCentre = school.Home + ringR * radial;
+			for (int i = 0; i < school.Count; ++i)
+			{
+				const uint32_t h = Mix(seed ^ (static_cast<uint32_t>(i) * 0x9E3779B9u));
+				const float across = school.Spread * (Unit(Mix(h ^ 1u)) - 0.5f), along = school.Spread * (Unit(Mix(h ^ 2u)) - 0.5f);
+				const glm::vec2 xz = podCentre + across * side + along * heading + 0.2f * std::sin(t * 0.5f + kTau * Unit(Mix(h ^ 3u))) * side;
+				FishPose pose;
+				const float swim = school.Top - 0.25f * std::max(school.Top - school.Bottom, 0.0f) * (0.5f + 0.5f * std::sin(t * 0.4f + kTau * Unit(Mix(h ^ 4u))));
+				float y = swim, pitch = 0.08f * std::sin(t * 0.4f + kTau * Unit(Mix(h ^ 4u)));
+				const float phase = std::fmod(t + LeapEvery * Unit(Mix(h ^ 5u)), LeapEvery);
+				if (phase < LeapSeconds)   // up from where it swims, out of the water and back in, nose up then down
+				{
+					const float u = phase / LeapSeconds;
+					const float top = school.Surface + kDolphinLeap * (0.6f + 0.4f * Unit(Mix(h ^ 6u)));
+					y = swim + (top - swim) * std::sin(3.14159265f * u);
+					pitch = 0.9f * std::cos(3.14159265f * u);
+				}
+				pose.Position = { xz.x, y, xz.y };
+				pose.Yaw = std::atan2(-heading.y, heading.x);
+				pose.Pitch = pitch;
+				pose.Beat = std::sin(t * 3.0f + kTau * Unit(Mix(h ^ 8u)));
+				out.push_back(pose);
+			}
+			return;
+		}
 		for (int i = 0; i < school.Count; ++i)
 		{
 			const uint32_t h = Mix(seed ^ (static_cast<uint32_t>(i) * 0x9E3779B9u));

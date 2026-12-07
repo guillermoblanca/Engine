@@ -1454,15 +1454,27 @@ namespace GB::Editor
 			for (char& ch : s) if (ch == '\n') ch = '|';
 			return { true, s };
 		});
-		c.Register("fish", "fish [on|off]: the schools of fish of the world's water (the nearest to the camera first), or shows or hides them",
+		c.Register("fish", "fish [on|off|<kind>|gulls]: the schools of fish, dolphins and turtles of the world's water (the nearest to the camera first; of one kind: reef, open, lake, dolphin, turtle), its flocks of gulls, or shows or hides them all",
 			[this](const std::vector<std::string>& a) -> CommandResult
 			{
 				if (!m_World.IsBuilt()) return { false, "no world" };
-				if (a.size() > 1 && (a[1] == "on" || a[1] == "off")) { m_World.ShowFish = a[1] == "on"; return { true, std::string("fish ") + a[1] }; }
-				std::vector<FishSchool> s = m_World.FishSchools();
+				if (!a.empty() && (a[0] == "on" || a[0] == "off")) { m_World.ShowFish = a[0] == "on"; return { true, std::string("fish ") + a[0] }; }
 				const glm::vec2 eye(m_Camera.Position.x, m_Camera.Position.z);
+				if (!a.empty() && a[0] == "gulls")
+				{
+					std::string out = std::to_string(m_World.Gulls().size()) + " flocks of gulls";
+					for (const BirdFlock& f : m_World.Gulls())
+					{
+						char b[128];
+						std::snprintf(b, sizeof b, "\n  %d gulls round %.1f %.1f, %.0f m wide, at %.1f m", f.Count, static_cast<double>(f.Centre.x), static_cast<double>(f.Centre.y), static_cast<double>(2.0f * f.Radius), static_cast<double>(f.Height));
+						out += b;
+					}
+					return { true, out };
+				}
+				std::vector<FishSchool> s = m_World.FishSchools();
+				if (!a.empty()) s.erase(std::remove_if(s.begin(), s.end(), [&a](const FishSchool& x) { return a[0] != FishKindName(x.Kind); }), s.end());
 				std::sort(s.begin(), s.end(), [eye](const FishSchool& x, const FishSchool& y) { return glm::distance(x.Home, eye) < glm::distance(y.Home, eye); });
-				std::string out = std::to_string(s.size()) + " schools of fish";
+				std::string out = std::to_string(s.size()) + " schools of fish, dolphins and turtles, " + std::to_string(m_World.Gulls().size()) + " flocks of gulls";
 				for (size_t i = 0; i < s.size() && i < 6; ++i)
 				{
 					char b[160];
