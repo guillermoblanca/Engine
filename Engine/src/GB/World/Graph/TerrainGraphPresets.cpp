@@ -457,8 +457,31 @@ namespace GB
 		{
 			b.Node("faces", "mask_slope", { { "MinDegrees", 30 }, { "Falloff", 10 } }, "", 2050, 1000);
 			b.Edge(ground, groundPort, "faces", "height");
-			b.Output("out_rock", "splat_rock", "faces", "mask", 2300, 1000);
 		}
+		// What the water leaves on the ground: mud on the lake bed and its shore, gravel in the river bed
+		// and along it, wet grass in a band around the water (layer_wet, sized for a lake of tens of metres, its bands ragged). (No dried mud: its cracked texture reads as paving at the scale of these lakes.) Without it the bed under the water was
+		// the meadow's grass, and the water a film over a lawn. The layers go through layer_normalize as a partition (grass is the rest).
+		const char* rock = mountains ? "faces" : nullptr;
+		const char* rockPort = "mask";
+		if (water)
+		{
+			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "GravelReach", 3 }, { "GravelRise", 0.8 }, { "MudReach", 3.5 }, { "MudRise", 0.5 },
+				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.7 } }, "", 2550, 1160);
+			b.Edge(ground, groundPort, "shore", "height");
+			b.Edge(water, "water", "shore", "water");
+			// (no moisture: its drainage lines would draw straight streaks of wet grass across the meadows; the damp band is the water's)
+			b.Node("layers", "layer_normalize", {}, "", 2800, 1160);
+			b.Edge(ground, groundPort, "layers", "height");
+			for (const char* kind : { "gravel", "mud", "mud_dry", "grass_wet" }) b.Edge("shore", kind, "layers", kind);
+			if (rock) b.Edge(rock, rockPort, "layers", "rock");
+			b.Output("out_gravel", "splat_gravel", "layers", "gravel", 3050, 1080);
+			b.Output("out_mud", "splat_mud", "layers", "mud", 3050, 1160);
+			b.Output("out_mud_dry", "splat_mud_dry", "layers", "mud_dry", 3050, 1240);
+			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 3050, 1320);
+			b.Output("out_grass", "splat_grass", "layers", "grass", 3050, 1400);
+			if (rock) { rock = "layers"; rockPort = "rock"; }
+		}
+		if (rock) b.Output("out_rock", "splat_rock", rock, rockPort, 3050, 1000);
 		return g;
 	}
 

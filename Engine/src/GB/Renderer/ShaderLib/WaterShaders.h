@@ -206,19 +206,21 @@ float CausticNet(vec2 p, float t)
 			if (d < d1) { d2 = d1; d1 = d; }
 			else if (d < d2) d2 = d;
 		}
-	return 1.0 - smoothstep(0.0, 0.18, d2 - d1);
+	// (a line's width wanders along it with the distance to the nearest point: thicker near the junctions, as focused light is)
+	return 1.0 - smoothstep(0.0, 0.06 + 0.16 * d1, d2 - d1);
 }
 // Two nets of different sizes, turned and drifting apart, through a slow warp so the lines wobble; filtered to their mean
-// (about 0.25) as the pixel's footprint on the bed grows past the finer net's cells.
+// (about 0.12) as the pixel's footprint on the bed grows past the finer net's cells.
 float Caustics(vec2 p, float t)
 {
 	float fine = Band(0.5);
-	if (fine <= 0.0) return 0.25;
-	vec2 w = p + NoiseD(p * 0.35 + vec2(t * 0.05, -t * 0.04)).yz * 0.45;
+	if (fine <= 0.0) return 0.12;
+	vec2 w = p + NoiseD(p * 0.35 + vec2(t * 0.05, -t * 0.04)).yz * 0.9 + NoiseD(p * 1.1 - vec2(t * 0.11, t * 0.07) + 9.0).yz * 0.18;
 	float a = CausticNet(mat2(0.8, -0.6, 0.6, 0.8) * w / 0.9, t * 0.9);
 	float b = CausticNet(w / 0.55 + vec2(11.0, 3.0) + vec2(t * 0.06, t * 0.045), t * 1.2);
-	float c = a * 0.62 + b * 0.38;
-	return mix(0.25, c * c * 1.5, fine);
+	// the bright lines are where both nets agree a little: brightest at their crossings, faint on their own
+	float c = a * 0.45 + b * 0.3 + a * b * 0.6;
+	return mix(0.12, c * c, fine);
 }
 )GLSL"   // (two literals: MSVC caps one at 16 KB)
 R"GLSL(
@@ -419,12 +421,12 @@ void main()
 	// so the bed between the lines is a little darker than before.
 	if (uCaustics > 0.0 && L.y > 0.0)
 	{
-		float cw = uCaustics * sunVis * smoothstep(0.0, 0.25, L.y) * smoothstep(0.03, 0.35, vdepth) * exp(-vdepth / max(uClarity * 0.8, 0.05));
+		float cw = uCaustics * sunVis * smoothstep(0.0, 0.25, L.y) * smoothstep(0.03, 0.3, vdepth) * exp(-vdepth / max(uClarity * 0.3, 0.05));
 		if (cw > 0.004)
 		{
 			vec3 bed = vPos - V * rayLen;
 			float c = Caustics(bed.xz, t);
-			seen *= max(1.0 + cw * (c * 2.6 - 0.55), 0.0);
+			seen *= max(1.0 + cw * (c * 2.2 - 0.2), 0.0);
 		}
 	}
 	// Beer-Lambert along that path: red goes first, then green, blue survives longest; what is lost is replaced by the

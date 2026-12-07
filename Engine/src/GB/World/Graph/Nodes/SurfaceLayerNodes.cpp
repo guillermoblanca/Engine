@@ -49,6 +49,24 @@ namespace GB
 		float Clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 		// 1 up to half of `reach`, falling to 0 at `reach` (the edge of a band measured from something)
 		float Near(float d, float reach) { return reach <= 0.0f ? 0.0f : 1.0f - FieldMath::Smoothstep(0.5f * reach, reach, d); }
+		// Smooth value noise in 0..1 at a world position, in cells of `cell` metres (layer_wet's ragged edges): a fixed integer hash, so the
+		// same world gives the same layers on every machine.
+		float ValueNoise(glm::vec2 p, float cell, uint32_t seed)
+		{
+			const glm::vec2 q = p / cell;
+			const glm::vec2 f = q - glm::floor(q);
+			const int32_t x = static_cast<int32_t>(std::floor(q.x)), z = static_cast<int32_t>(std::floor(q.y));
+			auto hash = [seed](int32_t i, int32_t j)
+			{
+				uint32_t n = static_cast<uint32_t>(i) * 1597334673u ^ static_cast<uint32_t>(j) * 3812015801u ^ seed * 2654435761u;
+				n = (n ^ (n >> 16)) * 2246822519u;
+				n ^= n >> 13;
+				return static_cast<float>(n & 0xFFFFFFu) / 16777215.0f;
+			};
+			const glm::vec2 u = f * f * (3.0f - 2.0f * f);
+			const float a = hash(x, z), b = hash(x + 1, z), c = hash(x, z + 1), d = hash(x + 1, z + 1);
+			return a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y;
+		}
 		// 1 under `deg` - 4, 0 over `deg` + 4
 		float Gentle(float slope, float deg) { return 1.0f - FieldMath::Smoothstep(deg - 4.0f, deg + 4.0f, slope); }
 
@@ -240,6 +258,7 @@ namespace GB
 			{ "WetReach", 35, 0, 200, false, "metres from the water of the damp band" },
 			{ "WetRise", 3, 0, 20, false, "metres above the water's level of the damp band" },
 			{ "Beds", 1, 0, 1, true, "1: the lake beds are mud and the river bed gravel (what shows through shallow water)" },
+			{ "Ragged", 0, 0, 1, false, "0..1: how much the width of each band (gravel, mud, dried mud, damp) wanders along the shore, by noise (0: even bands)" },
 			{ "Revision", 1, 1, 1, true, "behaviour version (1)" },
 		};
 		return s;
@@ -280,6 +299,16 @@ namespace GB
 		const float wLo = Param(node, "WetMoisture", 0.6), wHi = Param(node, "WetFull", 0.8), wDeg = Param(node, "WetMaxDegrees", 25.0);
 		const float wReach = Param(node, "WetReach", 35.0), wRise = Param(node, "WetRise", 3.0);
 		const bool beds = TgParam(node, "Beds", 1.0) >= 0.5;
+		const float ragged = Clamp01(Param(node, "Ragged", 0.0));
+		// the factor on every reach at a sample: 1 without Ragged; with it, two octaves of noise (about 14 and 5 m) between 1 - ragged and 1 + ragged,
+		// a different pattern for each band so their edges do not run parallel
+		auto wander = [&](size_t c, uint32_t band)
+		{
+			if (ragged <= 0.0f) return 1.0f;
+			const glm::vec2 p = h.SamplePosition(static_cast<uint32_t>(c % h.N), static_cast<uint32_t>(c / h.N));
+			const float n = 0.65f * ValueNoise(p, 14.0f, band) + 0.35f * ValueNoise(p, 5.0f, band + 17u);
+			return 1.0f + ragged * (2.0f * n - 1.0f) * 1.4f;
+		};
 		auto low = [](float rise, float top) { return top <= 0.0f ? 0.0f : 1.0f - FieldMath::Smoothstep(0.5f * top, top, rise); };
 
 		TgField& gravel = FieldOut(outputs, "gravel", h);
@@ -296,7 +325,10 @@ namespace GB
 			}
 			float g = 0.0f;
 			if (toChannel.Nearest[c] >= 0)
-				g = Near(toChannel.Metres(c, sp), gReach) * low(h.Values[c] - baseOf(toChannel.Nearest[c]), gRise) * Gentle(slope[c], gDeg);
+			{
+				const float wg = wander(c, 1u);
+				g = Near(toChannel.Metres(c, sp), gReach * wg) * low(h.Values[c] - baseOf(toChannel.Nearest[c]), gRise * wg) * Gentle(slope[c], gDeg);
+			}
 			if (alluvium) g = std::max(g, Clamp01(alluvium->Field.Values[c]) * Gentle(slope[c], gDeg));
 			gravel.Values[c] = g;
 
@@ -304,9 +336,11 @@ namespace GB
 			if (toWater.Nearest[c] >= 0)
 			{
 				const float dw = toWater.Metres(c, sp), rise = h.Values[c] - baseOf(toWater.Nearest[c]);
-				m = Near(dw, mReach) * low(rise, mRise) * Gentle(slope[c], mDeg);
-				md = Near(dw, mdReach) * low(rise, mdRise) * Gentle(slope[c], mDeg) * (1.0f - m);
-				band = Near(dw, wReach) * low(rise, wRise) * Gentle(slope[c], wDeg);
+				// (the noise widens the reach and the rise together: on a banked shore the rise decides where a band ends)
+				const float wm = wander(c, 2u), wmd = wander(c, 3u), wb = wander(c, 4u);
+				m = Near(dw, mReach * wm) * low(rise, mRise * wm) * Gentle(slope[c], mDeg);
+				md = Near(dw, mdReach * wmd) * low(rise, mdRise * wmd) * Gentle(slope[c], mDeg) * (1.0f - m);
+				band = Near(dw, wReach * wb) * low(rise, wRise * wb) * Gentle(slope[c], wDeg);
 			}
 			mud.Values[c] = m;
 			mudDry.Values[c] = md;

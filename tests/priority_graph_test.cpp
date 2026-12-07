@@ -77,7 +77,7 @@ namespace
 		std::stringstream ss;
 		ss << f.rdbuf();
 		std::string text = ss.str(), out;   // (a checkout may turn LF into CRLF)
-		for (char c : text) if (c != '') out += c;
+		for (char c : text) if (c != '\r') out += c;
 		return out;
 	}
 
