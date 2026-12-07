@@ -338,13 +338,14 @@ namespace GB
 		// The rock of the waterfalls: round each fall's drop (from its lip to its foot, out to its width and FallRock metres more, ragged), and
 		// along the pool it fills; the water has worn the ground there down to the stone.
 		const float fallReach = std::max(0.0f, Param(node, "FallRock", 0.0));
-		const RiverData* riverData = water ? water->Water.River() : nullptr;
-		if (fallReach > 0.0f && riverData && !riverData->Falls.empty())
+		std::vector<RiverFall> falls;   // (of every river)
+		if (water) for (const RiverData* river : water->Water.Rivers()) falls.insert(falls.end(), river->Falls.begin(), river->Falls.end());
+		if (fallReach > 0.0f && !falls.empty())
 			for (size_t c = 0; c < count; ++c)
 			{
 				const glm::vec2 p = h.SamplePosition(static_cast<uint32_t>(c % h.N), static_cast<uint32_t>(c / h.N));
 				float r = 0.0f;
-				for (const RiverFall& f : riverData->Falls)
+				for (const RiverFall& f : falls)
 				{
 					const glm::vec2 lip(f.Lip.x, f.Lip.z), foot = lip + f.Direction * (1.5f + 0.4f * f.Drop);
 					const glm::vec2 ab = foot - lip;

@@ -98,6 +98,7 @@ namespace GB::Editor
 		std::unique_ptr<GrassGpu> m_GrassGpu;   // after m_Grass: destroyed before it
 		std::unique_ptr<WaterSurface> m_Lake, m_River;
 		std::vector<std::unique_ptr<WaterSurface>> m_MoreLakes;   // WaterField::MoreLakes(), drawn like the lake
+		std::vector<std::unique_ptr<WaterSurface>> m_MoreRivers;  // WaterField::MoreRivers(), drawn like the river
 		std::unique_ptr<WaterSurface> m_SeaHorizon;               // the sea past the map's edge (MakeSeaHorizonSurface)
 		std::shared_ptr<const LakeMesh> m_LakeMesh;               // GetLakeMesh
 		std::vector<FishSchool> m_FishSchools;

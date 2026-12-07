@@ -252,7 +252,7 @@ namespace GB
 					if (wet) cellAt(ci, cj) = 1;
 				}
 		}
-		if (const RiverData* river = m_Water.River())   // the bank zone on both sides of the river axis
+		for (const RiverData* river : m_Water.Rivers())   // the bank zone on both sides of every river's axis
 		{
 			const auto& P = river->Points;
 			for (size_t k = 0; k + 1 < P.size(); ++k)

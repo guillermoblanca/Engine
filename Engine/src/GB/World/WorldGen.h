@@ -7,6 +7,7 @@
 #include "GB/World/Trees.h"
 #include "GB/World/WorldGenVersion.h"
 #include "GB/World/Graph/TerrainGraph.h"
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -125,11 +126,12 @@ namespace GB
 		// The soil's fertility (0..1) the graph published as "fertility" (the "fertility" node, Nodes/SoilNodes.h); empty without it (FertilityAt
 		// then makes one up from the biome, the moisture and the water).
 		TgField FertilityField;
-		// A continent's climate (the "climate" node, GB/World/Climate.h): "temperature", "zone_taiga" and "zone_steppe" as the graph published
-		// them. Empty on every other world: ClimateAt then answers temperate everywhere.
+		// A continent's climate (the "climate" node, GB/World/Climate.h): "temperature", "zone_variant" and "zone_<name>" of each ClimateZone
+		// (indexed by it) as the graph published them. Empty on every other world: ClimateAt then answers temperate everywhere.
 		TgField TemperatureField;
-		TgField TaigaField;
-		TgField SteppeField;
+		TgField VariantField;
+		std::array<TgField, kClimateZoneCount> ZoneFields;
+		bool HasClimate() const { return ZoneFields[0].N > 1; }
 		// Where to settle and the trails, when the graph published them (settlement_sites, route_network, path_grade: GB/World/Settle.h): the
 		// output "settlements" (the sites, best first: Rank 0 is the first choice, with their platform level), "trails" with "trail_info"
 		// (polylines of the levelled ground, what they join), "fords", and the "path" mask (1 on a tread, 0..1 at its edge) in PathField, for a
@@ -150,7 +152,7 @@ namespace GB
 		float MoistureAt(float x, float z) const;  // 0..1 noise field (forest clumps)
 		// 0..1: how rich the soil is: how lush the grass grows and what a field's plots start with (GB/Gameplay/Farming.h, Tribe::SetSoil).
 		float FertilityAt(float x, float z) const;
-		// The climate at a point: its temperature (0 cold .. 1 hot) and how much of it is each zone (temperate, taiga, steppe; they sum to 1).
+		// The climate at a point: its temperature (0 cold .. 1 hot), its zones' weights (they sum to 1) and its variant.
 		ClimateSample ClimateAt(float x, float z) const;
 		// Share of the map of each biome (sampled), indexed by Biome.
 		std::vector<float> BiomeShares(int samples = 48) const;

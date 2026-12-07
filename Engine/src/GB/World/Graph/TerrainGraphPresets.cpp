@@ -349,23 +349,53 @@ namespace GB
 			g.Id = "desert";
 			g.Name = "Desert (generator 4)";
 			b.Node("dunes", "dunes", {}, "", 40, 160);
-			b.Output("out_height", "height", "dunes", "height", 290, 40);
-			b.Node("sand", "constant", { { "Value", 6 } }, "", 40, 320);   // GB::Biome::Dunes everywhere
-			b.Output("out_biome", "biome", "sand", "value", 290, 320);
-			b.Node("palm_chance", "constant", { { "Value", 0.04 } }, "", 290, 480);
+			// oases: a pond or two in the deepest hollows between the dunes, green round their shore
+			b.Node("oasis", "oasis", { { "Count", 2 }, { "Radius", 9 }, { "MinHollow", 0.5 }, { "Reach", 16 } }, "", 290, 160);
+			b.Edge("dunes", "height", "oasis", "height");
+			b.Output("out_height", "height", "oasis", "height", 540, 40);
+			b.Output("out_water", "water", "oasis", "water", 540, 100);
+			b.Node("sand", "constant", { { "Value", 6 } }, "", 40, 320);   // GB::Biome::Dunes everywhere, but in the ponds and on their shore
+			b.Node("biomes", "biome_water", { { "ShoreReach", 2 }, { "ShoreRise", 0.4 } }, "", 290, 320);
+			b.Edge("sand", "value", "biomes", "biome");
+			b.Edge("oasis", "water", "biomes", "water");
+			b.Edge("oasis", "height", "biomes", "height");
+			b.Output("out_biome", "biome", "biomes", "biome", 540, 320);
+			b.Node("palm_chance", "constant", { { "Value", 0.0008 } }, "", 290, 480);   // (a lone palm far out in the sand: the groves are the oases')
 			b.Node("palms", "scatter", { { "Count", o.TreeCount }, { "Variants", 3 }, { "MinSpacing", 18 }, { "MaxSlopeDegrees", 38 }, { "Probabilistic", 1 }, { "Seed", 1 } }, "", 540, 480);
-			b.Edge("dunes", "height", "palms", "height");
+			b.Edge("oasis", "height", "palms", "height");
 			b.Edge("palm_chance", "value", "palms", "density");
 			b.Output("out_trees", "trees", "palms", "placements", 790, 480);
 			b.Node("stone_chance", "constant", { { "Value", 0.05 } }, "", 290, 640);
 			b.Node("stones", "scatter", { { "Count", o.RockCount }, { "Variants", 6 }, { "MinSpacing", 5 }, { "MaxSlopeDegrees", 55 }, { "Probabilistic", 1 }, { "Seed", 2 } }, "", 540, 640);
-			b.Edge("dunes", "height", "stones", "height");
+			b.Edge("oasis", "height", "stones", "height");
 			b.Edge("stone_chance", "value", "stones", "density");
 			b.Output("out_rocks", "rocks", "stones", "placements", 790, 640);
-			// the soil: poor sand everywhere, a little better in the hollows between the dunes
+			// the soil: poor sand everywhere, a little better in the hollows between the dunes, rich round an oasis
 			b.Node("soil", "fertility", { { "Base", 0.1 }, { "Patches", 0.08 }, { "Altitude", 0.08 }, { "SlopeFrom", 12 } }, "", 290, 800);
-			b.Edge("dunes", "height", "soil", "height");
+			b.Edge("oasis", "height", "soil", "height");
+			b.Node("one", "constant", { { "Value", 1 } }, "", 40, 880);
+			b.Node("silt", "combine", { { "Mode", 1 } }, "", 290, 880);   // (mask_water's sense: 0 at the water, 1 far)
+			b.Edge("one", "value", "silt", "a");
+			b.Edge("oasis", "oasis", "silt", "b");
+			b.Edge("silt", "out", "soil", "water_mask");
 			b.Output("out_fertility", "fertility", "soil", "fertility", 540, 800);
+			b.Output("out_oasis", "oasis", "oasis", "oasis", 540, 880);
+			// the ground's layers: sand, and round each pond a ring of green turf with mud at the water
+			b.Node("layers", "layer_normalize", {}, "", 790, 960);
+			b.Edge("oasis", "height", "layers", "height");
+			b.Node("all_sand", "constant", { { "Value", 1 } }, "", 540, 960);
+			b.Edge("all_sand", "value", "layers", "sand");
+			b.Node("turf", "combine", { { "Mode", 2 }, { "WeightB", 1 } }, "", 540, 1040);
+			b.Edge("oasis", "oasis", "turf", "a");
+			b.Edge("oasis", "oasis", "turf", "b");
+			b.Edge("turf", "out", "layers", "grass_wet");
+			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "GravelReach", 0 }, { "MudReach", 1.5 }, { "MudRise", 0.3 }, { "MudDryReach", 0 }, { "WetReach", 0 }, { "Ragged", 0.7 } }, "", 540, 1120);
+			b.Edge("oasis", "height", "shore", "height");
+			b.Edge("oasis", "water", "shore", "water");
+			b.Edge("shore", "mud", "layers", "mud");
+			b.Output("out_sand", "splat_sand", "layers", "sand", 1040, 960);
+			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 1040, 1040);
+			b.Output("out_mud", "splat_mud", "layers", "mud", 1040, 1120);
 			return g;
 		}
 
@@ -422,18 +452,29 @@ namespace GB
 			if (outlets) b.Edge(outlets, outletsPort, "fill", "outlets");
 			b.Node("drainage", "flow_accumulation", {}, "", 1040, 200);
 			b.Edge("fill", "height", "drainage", "height");
-			b.Node("course", "river_trace", { { "MinStartDistance", island ? 0.12 : 0.3 }, { "Spacing", 6 } }, "", 1290, 200);
+			if (climate) b.Node("course", "river_trace", { { "MinStartDistance", 0.3 }, { "Spacing", 6 }, { "Tributaries", 3 }, { "TributaryMinLength", 0.18 } }, "", 1290, 200);
+			else b.Node("course", "river_trace", { { "MinStartDistance", island ? 0.12 : 0.3 }, { "Spacing", 6 } }, "", 1290, 200);
 			b.Edge("fill", "height", "course", "height");
 			b.Edge("drainage", "flow", "course", "flow");
 			if (outlets) b.Edge(outlets, outletsPort, "course", "outlets");
 			if (island) b.Node("river", "river_carve", { { "Width", o.RiverWidth * 0.7 }, { "EndLevel", o.SeaLevel } }, "", 1540, 40);   // (an island's: a smaller river)
+			else if (climate)   // (a continent's: meanders on its flats, a delta into the lake, tributaries; dry beds in the steppe and the desert)
+			{
+				b.Node("river", "river_carve", { { "Width", o.RiverWidth }, { "Meander", 1.1 }, { "Delta", 2 } }, "", 1540, 40);
+				b.Node("climate_pre", "climate", { { "Span", o.ClimateSpan }, { "Wetland", 0 } }, "", 1290, 360);
+				b.Edge(ground, groundPort, "climate_pre", "height");
+				b.Node("dry_country", "combine", { { "Mode", 0 } }, "", 1290, 440);
+				b.Edge("climate_pre", "steppe", "dry_country", "a");
+				b.Edge("climate_pre", "desert", "dry_country", "b");
+				b.Edge("dry_country", "out", "river", "dry");
+			}
 			else b.Node("river", "river_carve", { { "Width", o.RiverWidth } }, "", 1540, 40);
 			b.Edge(ground, groundPort, "river", "height");
 			b.Edge("course", "river", "river", "river");
 			if (water) b.Edge(water, "water", "river", "water");
 			ground = "river"; water = "river"; flow = "drainage";
 		}
-		if (water && !island) b.Output("out_water", "water", water, "water", 1800, 0);   // (an island's is the sea's, below)
+		if (water && !island && !climate) b.Output("out_water", "water", water, "water", 1800, 0);   // (an island's is the sea's, below; a continent's has its oases)
 		// rain everywhere but in the water and along its channel (out to about six half-widths of the river)
 		if (o.Erosion)
 		{
@@ -457,6 +498,23 @@ namespace GB
 				ground = "rockfall";
 			}
 		}
+		// a continent's oases: ponds in the hollows of its desert (the climate's desert zone, measured on the ground before them: it does not
+		// depend on the moisture), after the rain so that it does not fill them
+		if (climate)
+		{
+			const char* zones = "climate_pre";
+			if (!o.River)
+			{
+				b.Node("climate_pre", "climate", { { "Span", o.ClimateSpan }, { "Wetland", 0 } }, "", 1950, 300);
+				b.Edge(ground, groundPort, "climate_pre", "height");
+			}
+			b.Node("oasis", "oasis", { { "Count", 3 }, { "Radius", 8 } }, "", 2050, 300);
+			b.Edge(ground, groundPort, "oasis", "height");
+			b.Edge(zones, "desert", "oasis", "mask");
+			if (water) b.Edge(water, "water", "oasis", "water");
+			ground = "oasis"; water = "oasis";
+			b.Output("out_oasis", "oasis", "oasis", "oasis", 2300, 300);
+		}
 		// the sea round an island: everything under its level the map's edge reaches, flooded on the ground as the rain left it
 		const char* inland = water;   // the lakes and the river (what leaves mud and gravel); the sea leaves sand
 		if (island)
@@ -467,7 +525,7 @@ namespace GB
 			water = "sea";
 			b.Output("out_water", "water", water, "water", 2050, 0);
 		}
-		b.Output("out_height", "height", ground, groundPort, 2050, 40);
+		const char* heightOut = ground;   // (a continent's marsh pools, below, dig the ground once more)
 		// moisture, biomes
 		b.Node("wet", "moisture", { { "Scale", 60 }, { "FlowWetness", flow ? 0.2 : 0.0 }, { "AltitudeDryness", 0 } }, "", 2050, 200);
 		b.Edge(ground, groundPort, "wet", "height");
@@ -481,11 +539,25 @@ namespace GB
 			b.Node("climate", "climate", { { "Span", o.ClimateSpan } }, "", 2050, 120);
 			b.Edge(ground, groundPort, "climate", "height");
 			b.Edge("wet", "moisture", "climate", "moisture");
-			b.Output("out_temperature", "temperature", "climate", "temperature", 2300, 60);
-			b.Output("out_zone_taiga", "zone_taiga", "climate", "taiga", 2300, 100);
-			b.Output("out_zone_steppe", "zone_steppe", "climate", "steppe", 2300, 140);
+			b.Output("out_temperature", "temperature", "climate", "temperature", 2300, 20);
+			b.Output("out_zone_variant", "zone_variant", "climate", "variant", 2300, 40);
+			float y = 60.0f;
+			for (const char* zone : { "temperate", "taiga", "steppe", "desert", "tundra", "wetland" })
+			{
+				const std::string name = std::string("zone_") + zone;
+				b.Output(("out_" + name).c_str(), name.c_str(), "climate", zone, 2300, y += 20.0f);
+			}
 			forestMoisture = "climate"; forestMoisturePort = "forest_moisture";
+			// the marsh's pools: many small, shallow ponds in its wettest hollows (the oasis node, masked to the wetland)
+			b.Node("marsh", "oasis", { { "Count", 7 }, { "Radius", 4.5 }, { "Depth", 0.8 }, { "MinDistance", 26 }, { "MinHollow", 0.05 }, { "Reach", 8 }, { "Seed", 3 } }, "", 2300, 280);
+			b.Edge(ground, groundPort, "marsh", "height");
+			b.Edge("climate", "wetland", "marsh", "mask");
+			b.Edge(water, "water", "marsh", "water");
+			ground = "marsh"; water = "marsh"; inland = "marsh";
+			heightOut = "marsh";
+			b.Output("out_water", "water", water, "water", 2300, 0);
 		}
+		b.Output("out_height", "height", heightOut, groundPort, 2050, 40);
 		b.Node("biomes", "biome_classify", { { "RockSlopeDegrees", mountains ? 26 : 33 }, { "ForestMoisture", o.ForestMoisture }, { "ShoreBand", 0.7 },
 			{ "SnowRelative", mountains ? 0.68 : 0 }, { "WaterLevel", -1e6 } }, "", 2050, 360);
 		b.Edge(ground, groundPort, "biomes", "height");
@@ -494,9 +566,10 @@ namespace GB
 		// biome_classify knows the main lake only: an island's sea is a lake of its own, so biome_water marks it Water and its beaches Shore (no
 		// tree or village in the sea, rocks on the shore)
 		const char* biomes = "biomes";
-		if (island)
+		if (island || climate)   // (and a continent's oases)
 		{
-			b.Node("biomes_sea", "biome_water", { { "ShoreReach", 5 }, { "ShoreRise", 1.0 } }, "", 2300, 440);
+			if (island) b.Node("biomes_sea", "biome_water", { { "ShoreReach", 5 }, { "ShoreRise", 1.0 } }, "", 2300, 440);
+			else b.Node("biomes_sea", "biome_water", { { "ShoreReach", 1.5 }, { "ShoreRise", 0.4 } }, "", 2300, 440);
 			b.Edge("biomes", "biome", "biomes_sea", "biome");
 			b.Edge(water, "water", "biomes_sea", "water");
 			b.Edge(ground, groundPort, "biomes_sea", "height");
@@ -590,6 +663,27 @@ namespace GB
 					b.Edge(id, "out", "layers", kind);
 				}
 			}
+			else if (climate)   // (the marsh's mud and wet grass, the tundra's stones over the shore's)
+			{
+				int y = 1100;
+				b.Edge("shore", "mud_dry", "layers", "mud_dry");
+				if (o.River)   // (and the gravel of the dry beds)
+				{
+					b.Node("bed_gravel", "combine", { { "Mode", 4 } }, "", 2550, 1060);
+					b.Edge("shore", "gravel", "bed_gravel", "a");
+					b.Edge("river", "beds", "bed_gravel", "b");
+					b.Edge("bed_gravel", "out", "layers", "gravel");
+				}
+				else b.Edge("shore", "gravel", "layers", "gravel");
+				const char* merged[][3] = { { "mud", "mud", "wet_mud" }, { "grass_wet", "grass_wet", "wet_grass" } };
+				for (const auto& [kind, from, id] : merged)
+				{
+					b.Node(id, "combine", { { "Mode", 4 } }, "", 2550, static_cast<float>(y += 40));
+					b.Edge("shore", kind, id, "a");
+					b.Edge("climate", from, id, "b");
+					b.Edge(id, "out", "layers", kind);
+				}
+			}
 			else
 				for (const char* kind : { "gravel", "mud", "mud_dry", "grass_wet" }) b.Edge("shore", kind, "layers", kind);
 		}
@@ -598,6 +692,13 @@ namespace GB
 		{
 			b.Edge("climate", "dry", "layers", "dry");
 			b.Edge("climate", "frost", "layers", "snow");
+			b.Edge("climate", "sand", "layers", "sand");
+			b.Edge("climate", "scree", "layers", "scree");
+			if (!inland)
+			{
+				b.Edge("climate", "mud", "layers", "mud");
+				b.Edge("climate", "grass_wet", "layers", "grass_wet");
+			}
 		}
 		if (water)
 		{
@@ -617,9 +718,10 @@ namespace GB
 			b.Output("out_mud_dry", "splat_mud_dry", "layers", "mud_dry", 3050, 1240);
 			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 3050, 1320);
 			b.Output("out_grass", "splat_grass", "layers", "grass", 3050, 1400);
-			if (island) b.Output("out_sand", "splat_sand", "layers", "sand", 3050, 1480);
+			if (island || climate) b.Output("out_sand", "splat_sand", "layers", "sand", 3050, 1480);
 			if (climate)
 			{
+				b.Output("out_scree", "splat_scree", "layers", "scree", 3050, 1720);
 				b.Output("out_dry", "splat_dry", "layers", "dry", 3050, 1560);
 				b.Output("out_snow", "splat_snow", "layers", "snow", 3050, 1640);
 			}
@@ -630,6 +732,7 @@ namespace GB
 		{
 			b.Output("out_dry", "splat_dry", "climate", "dry", 3050, 1560);
 			b.Output("out_snow", "splat_snow", "climate", "frost", 3050, 1640);
+			b.Output("out_sand", "splat_sand", "climate", "sand", 3050, 1480);
 		}
 		return g;
 	}

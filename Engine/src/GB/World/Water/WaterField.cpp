@@ -32,31 +32,73 @@ namespace GB
 		return best;
 	}
 
+	std::vector<const RiverData*> WaterField::Rivers() const
+	{
+		std::vector<const RiverData*> all;
+		if (!m_River.Points.empty()) all.push_back(&m_River);
+		for (const RiverData& r : m_MoreRivers) if (r.Points.size() >= 2) all.push_back(&r);
+		return all;
+	}
+
+	const RiverData* WaterField::RiverOf(const RiverSample& s) const
+	{
+		if (!s.Found) return nullptr;
+		if (s.River == 0) return m_River.Points.empty() ? nullptr : &m_River;
+		const size_t k = static_cast<size_t>(s.River - 1);
+		return k < m_MoreRivers.size() ? &m_MoreRivers[k] : nullptr;
+	}
+
+	RiverSample WaterField::NearestRiver(float x, float z) const
+	{
+		RiverSample best = NearestRiverPoint(m_River, x, z);
+		for (size_t r = 0; r < m_MoreRivers.size(); ++r)
+		{
+			RiverSample s = NearestRiverPoint(m_MoreRivers[r], x, z);
+			s.River = static_cast<int>(r) + 1;
+			if (s.Found && s.Distance < best.Distance) best = s;
+		}
+		return best;
+	}
+
 	void WaterField::BuildRiverIndex()
 	{
 		m_IndexCells.clear();
 		m_IndexW = m_IndexH = 0;
-		const auto& P = m_River.Points;
-		if (P.size() < 2) return;
-		float widest = m_River.HalfWidth;
-		for (const float w : m_River.HalfWidths) widest = std::max(widest, w);
+		std::vector<const RiverData*> rivers;   // (by their index in RiverSample::River: the main one is 0 even when it is empty)
+		rivers.push_back(&m_River);
+		for (const RiverData& r : m_MoreRivers) rivers.push_back(&r);
+		bool any = false;
+		float widest = 0.0f;
+		glm::vec2 lo(1e30f), hi(-1e30f);
+		for (const RiverData* r : rivers)
+		{
+			if (r->Points.size() < 2) continue;
+			any = true;
+			widest = std::max(widest, r->HalfWidth);
+			for (const float w : r->HalfWidths) widest = std::max(widest, w);
+			for (const glm::vec3& p : r->Points) { lo = glm::min(lo, glm::vec2(p.x, p.z)); hi = glm::max(hi, glm::vec2(p.x, p.z)); }
+		}
+		if (!any) return;
 		m_IndexReach = 1.2f * widest;
-		glm::vec2 lo(P[0].x, P[0].z), hi = lo;
-		for (const glm::vec3& p : P) { lo = glm::min(lo, glm::vec2(p.x, p.z)); hi = glm::max(hi, glm::vec2(p.x, p.z)); }
 		m_IndexMin = lo - glm::vec2(m_IndexReach + 1.0f);
 		const glm::vec2 size = hi - lo + glm::vec2(2.0f * (m_IndexReach + 1.0f));
 		m_IndexW = static_cast<int>(std::ceil(size.x / m_IndexCell)) + 1;
 		m_IndexH = static_cast<int>(std::ceil(size.y / m_IndexCell)) + 1;
 		m_IndexCells.assign(static_cast<size_t>(m_IndexW) * static_cast<size_t>(m_IndexH), {});
-		for (size_t k = 0; k + 1 < P.size(); ++k)
+		for (size_t r = 0; r < rivers.size(); ++r)
 		{
-			// the cells the segment's box, grown by the reach, touches (a cell is listed whole: every point of it is covered)
-			const glm::vec2 a(P[k].x, P[k].z), b(P[k + 1].x, P[k + 1].z);
-			const glm::vec2 smin = glm::min(a, b) - glm::vec2(m_IndexReach) - m_IndexMin, smax = glm::max(a, b) + glm::vec2(m_IndexReach) - m_IndexMin;
-			const int i0 = std::max(0, static_cast<int>(std::floor(smin.x / m_IndexCell))), i1 = std::min(m_IndexW - 1, static_cast<int>(std::floor(smax.x / m_IndexCell)));
-			const int j0 = std::max(0, static_cast<int>(std::floor(smin.y / m_IndexCell))), j1 = std::min(m_IndexH - 1, static_cast<int>(std::floor(smax.y / m_IndexCell)));
-			for (int j = j0; j <= j1; ++j)
-				for (int i = i0; i <= i1; ++i) m_IndexCells[static_cast<size_t>(j) * static_cast<size_t>(m_IndexW) + static_cast<size_t>(i)].push_back(static_cast<unsigned>(k));
+			const auto& P = rivers[r]->Points;
+			for (size_t k = 0; k + 1 < P.size(); ++k)
+			{
+				// the cells the segment's box, grown by the reach, touches (a cell is listed whole: every point of it is covered)
+				const glm::vec2 a(P[k].x, P[k].z), b(P[k + 1].x, P[k + 1].z);
+				const glm::vec2 smin = glm::min(a, b) - glm::vec2(m_IndexReach) - m_IndexMin, smax = glm::max(a, b) + glm::vec2(m_IndexReach) - m_IndexMin;
+				const int i0 = std::max(0, static_cast<int>(std::floor(smin.x / m_IndexCell))), i1 = std::min(m_IndexW - 1, static_cast<int>(std::floor(smax.x / m_IndexCell)));
+				const int j0 = std::max(0, static_cast<int>(std::floor(smin.y / m_IndexCell))), j1 = std::min(m_IndexH - 1, static_cast<int>(std::floor(smax.y / m_IndexCell)));
+				const unsigned code = static_cast<unsigned>(r) << 24 | static_cast<unsigned>(k);
+				for (int j = j0; j <= j1; ++j)
+					for (int i = i0; i <= i1; ++i) m_IndexCells[static_cast<size_t>(j) * static_cast<size_t>(m_IndexW) + static_cast<size_t>(i)].push_back(code);
+			}
 		}
 	}
 
@@ -68,9 +110,11 @@ namespace GB
 		const int i = static_cast<int>(std::floor((x - m_IndexMin.x) / m_IndexCell)), j = static_cast<int>(std::floor((z - m_IndexMin.y) / m_IndexCell));
 		if (i < 0 || j < 0 || i >= m_IndexW || j >= m_IndexH) return {};
 		RiverSample best;
-		for (const unsigned k : m_IndexCells[static_cast<size_t>(j) * static_cast<size_t>(m_IndexW) + static_cast<size_t>(i)])
+		for (const unsigned code : m_IndexCells[static_cast<size_t>(j) * static_cast<size_t>(m_IndexW) + static_cast<size_t>(i)])
 		{
-			const RiverSample s = ProbeRiverSegment(m_River, k, x, z);
+			const unsigned r = code >> 24, k = code & 0xFFFFFFu;
+			RiverSample s = ProbeRiverSegment(r == 0 ? m_River : m_MoreRivers[r - 1], k, x, z);
+			s.River = static_cast<int>(r);
 			if (s.Distance < best.Distance) best = s;
 		}
 		return best.Found && best.Distance <= m_IndexReach ? best : RiverSample{};
@@ -78,10 +122,10 @@ namespace GB
 
 	glm::vec2 WaterField::RiverFlow(float x, float z) const
 	{
-		if (m_River.Points.empty()) return glm::vec2(0.0f);
 		const RiverSample s = NearestRiver(x, z);
-		if (!s.Found || s.Distance > s.HalfWidth * 1.1f || glm::length(s.Direction) < 1e-6f) return glm::vec2(0.0f);
-		const float speed = glm::mix(m_River.Speed[s.Segment], m_River.Speed[s.Segment + 1], s.T);
+		const RiverData* river = RiverOf(s);
+		if (!river || s.Distance > s.HalfWidth * 1.1f || glm::length(s.Direction) < 1e-6f || river->Speed.size() != river->Points.size()) return glm::vec2(0.0f);
+		const float speed = glm::mix(river->Speed[s.Segment], river->Speed[s.Segment + 1], s.T);
 		const float edge = glm::clamp(s.Distance / s.HalfWidth, 0.0f, 1.0f);
 		return glm::normalize(s.Direction) * speed * (1.0f - 0.65f * edge * edge);
 	}
@@ -90,7 +134,7 @@ namespace GB
 	{
 		float level = kNoWaterLevel;
 		if (m_Lake.Present && glm::distance(glm::vec2(x, z), m_Lake.Center) < m_Lake.Radius * lakeReach) level = m_Lake.Level;
-		if (River())
+		if (!m_IndexCells.empty())
 		{
 			const RiverSample s = NearestRiver(x, z);
 			if (s.Distance < s.HalfWidth * riverReach) level = std::max(level, s.Level);

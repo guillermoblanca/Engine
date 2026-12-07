@@ -3,6 +3,7 @@
 #include "GB/World/Water/WaterPlanner.h"
 #include "GB/World/Graph/TerrainGraph.h"
 #include "GB/World/Heightmap.h"
+#include <algorithm>
 #include <cmath>
 
 namespace GB
@@ -16,6 +17,33 @@ namespace GB
 		const TgValue* Input(const std::vector<const TgValue*>& inputs, size_t slot, TgPortKind kind)
 		{
 			return inputs.size() > slot && inputs[slot] && inputs[slot]->Kind == kind ? inputs[slot] : nullptr;
+		}
+
+		// Swings a course from side to side where the ground is flat: a sine across the course, its wavelength about 11 river widths, its
+		// amplitude `amount` widths on flat ground and none where the river falls faster than 2 %; still at both ends (the source and the mouth
+		// stay where the trace put them).
+		void Meander(std::vector<glm::vec2>& path, const Heightmap& ground, float width, float amount, uint32_t seed)
+		{
+			if (amount <= 0.0f || path.size() < 5) return;
+			std::vector<float> along(path.size(), 0.0f);
+			for (size_t i = 1; i < path.size(); ++i) along[i] = along[i - 1] + glm::distance(path[i - 1], path[i]);
+			const float total = along.back();
+			if (total < width * 12.0f) return;
+			const float wavelength = width * 11.0f, phase = static_cast<float>(seed % 628u) * 0.01f;
+			std::vector<glm::vec2> out = path;
+			for (size_t i = 1; i + 1 < path.size(); ++i)
+			{
+				const glm::vec2 dir = path[i + 1] - path[i - 1];
+				if (glm::length(dir) < 1e-4f) continue;
+				const glm::vec2 across = glm::normalize(glm::vec2(-dir.y, dir.x));
+				const float drop = std::abs(ground.GetHeight(path[i - 1].x, path[i - 1].y) - ground.GetHeight(path[i + 1].x, path[i + 1].y)) / glm::length(dir);
+				const float flat = 1.0f - glm::smoothstep(0.006f, 0.02f, drop);
+				const float ends = glm::smoothstep(0.0f, wavelength, along[i]) * glm::smoothstep(0.0f, wavelength * 0.7f, total - along[i]);
+				// two sines, so the bends are not all alike
+				const float swing = std::sin(along[i] / wavelength * 6.2831853f + phase) + 0.35f * std::sin(along[i] / wavelength * 2.7f * 6.2831853f + phase * 1.7f);
+				out[i] = path[i] + across * (swing * amount * width * flat * ends);
+			}
+			path = out;
 		}
 
 		LakeShape ShapeOf(const LakeBody& lake)
@@ -91,16 +119,21 @@ namespace GB
 	{
 		TgNodeSchema s;
 		s.Category = "Water";
-		s.Summary = "Carves the world's river along a course, wider and deeper downstream, ending at the lake of the incoming water.";
+		s.Summary = "Carves the world's river along a course, wider and deeper downstream, ending at the lake of the incoming water; its tributaries "
+			"(dry beds in dry country), its meanders on flat ground and its delta.";
 		s.Color = kWater;
-		s.Inputs = { { "height", TgPortKind::Field }, { "river", TgPortKind::Paths, false, "river_trace: the course and the drainage at each point" },
-			{ "water", TgPortKind::Water, true, "water carved before: its lake is the river's mouth" } };
-		s.Outputs = { { "height", TgPortKind::Field }, { "water", TgPortKind::Water } };
+		s.Inputs = { { "height", TgPortKind::Field }, { "river", TgPortKind::Paths, false, "river_trace: the course and the drainage at each point (and its tributaries)" },
+			{ "water", TgPortKind::Water, true, "water carved before: its lake is the river's mouth" },
+			{ "dry", TgPortKind::Field, true, "0..1, dry country: a tributary mostly in it is a dry bed (a wadi), carved with no water" } };
+		s.Outputs = { { "height", TgPortKind::Field }, { "water", TgPortKind::Water }, { "beds", TgPortKind::Field } };
 		s.Params = {
 			{ "Width", 5, 0.5, 40, false, "metres of water at the mouth" },
 			{ "Depth", 1.3, 0.1, 10, false, "metres below the water level at the mouth" },
 			{ "MouthLength", 16, 0, 80, false, "metres over which the river blends into the lake" },
 			{ "EndLevel", -1e9, -1e9, 1000, false, "metres: the level of the still water it ends in when that is not the lake (the sea); -1e9 = none" },
+			{ "Meander", 0, 0, 3, false, "how far the river swings from side to side where the ground is flat (times its width; 0 = as traced)" },
+			{ "Delta", 0, 0, 4, true, "branches the river splits into before its lake (0 = one mouth)" },
+			{ "DryAbove", 0.55, 0, 1, false, "a tributary whose course averages more of the 'dry' input than this is a dry bed" },
 		};
 		return s;
 	}
@@ -119,7 +152,12 @@ namespace GB
 		TgValue& out = outputs["water"];
 		out.Kind = TgPortKind::Water;
 		if (water) out.Water = water->Water;
+		TgValue& bedsOut = outputs["beds"];
+		bedsOut.Kind = TgPortKind::Field;
+		bedsOut.Field.Resize(height->Field.N, height->Field.Size, height->Field.Center);
 		if (course->Paths.Items.empty()) return true;   // no river was traced: nothing to carve
+		const TgValue* dry = Input(inputs, 3, TgPortKind::Field);
+		const float meander = static_cast<float>(TgParam(node, "Meander", 0.0));
 
 		const TgPath& traced = course->Paths.Items[0];
 		RiverShape river;
@@ -177,7 +215,92 @@ namespace GB
 				}
 			}
 		}
-		out.Water.SetRiver(CarveRiver(heightmap, river, lake ? ShapeOf(*lake) : LakeShape{}));
+		Meander(river.Path, heightmap, river.Width, meander, static_cast<uint32_t>(f.N) * 31u + static_cast<uint32_t>(river.Path.size()));
+		const LakeShape mouthLake = lake ? ShapeOf(*lake) : LakeShape{};
+
+		// a delta: before its lake the river splits; besides the main channel, branches leave it a little upstream and fan out to the shore,
+		// each a smaller river of its own into the same lake
+		const int delta = lake ? std::clamp(static_cast<int>(TgParam(node, "Delta", 0.0)), 0, 4) : 0;
+		std::vector<RiverShape> branches;
+		if (delta > 0 && river.Path.size() >= 6)
+		{
+			float back = 0.0f;
+			size_t split = river.Path.size() - 1;
+			while (split > 2 && back < std::max(28.0f, river.Width * 6.0f)) { back += glm::distance(river.Path[split], river.Path[split - 1]); --split; }
+			const glm::vec2 from = river.Path[split], mouth = river.Path.back();
+			for (int b = 0; b < delta; ++b)
+			{
+				// alternately to one side and the other of the main mouth, farther each pair (about 25 and 45 degrees round the lake from it)
+				const float side = (b % 2 == 0 ? 1.0f : -1.0f) * (0.42f + 0.35f * static_cast<float>(b / 2));
+				const glm::vec2 out0 = mouth - lake->Center;
+				const float a0 = std::atan2(out0.y, out0.x) + side * 40.0f / std::max(lake->Radius, 10.0f);
+				const glm::vec2 dir(std::cos(a0), std::sin(a0));
+				const glm::vec2 end = lake->Center + dir * lake->Radius * lake->Outline.RadiusFactor(a0) * 0.95f;
+				RiverShape branch;
+				const glm::vec2 mid = glm::mix(from, end, 0.5f) + (glm::mix(from, end, 0.5f) - glm::mix(from, mouth, 0.5f)) * 0.25f;
+				branch.Path = { from, glm::mix(from, mid, 0.5f), mid, glm::mix(mid, end, 0.5f), end };
+				branch.Discharge.assign(branch.Path.size(), 0.35f);
+				branch.Width = river.Width * 0.55f;
+				branch.Depth = river.Depth * 0.7f;
+				branch.MouthLength = river.MouthLength * 0.6f;
+				branch.SpringLength = 0.0f;
+				branch.FallSlope = 0.0f;
+				branches.push_back(branch);
+			}
+		}
+
+		out.Water.SetRiver(CarveRiver(heightmap, river, mouthLake));
+		for (RiverShape& branch : branches)
+		{
+			// (it leaves the main channel at the main river's level there)
+			const RiverSample at = out.Water.NearestRiver(branch.Path.front().x, branch.Path.front().y);
+			if (at.Found) branch.FromLake = { branch.Path.front(), 0.01f, at.Level, LakeOutline{} };
+			RiverData data = CarveRiver(heightmap, branch, mouthLake);
+			if (data.Points.size() >= 2) out.Water.AddRiver(std::move(data));
+		}
+
+		// the tributaries: each comes down to the level of the river it joins, where it joins it; in dry country a bed with no water
+		const float dryAbove = static_cast<float>(TgParam(node, "DryAbove", 0.55));
+		const float mainFlow = traced.Values.empty() ? 1.0f : std::max(*std::max_element(traced.Values.begin(), traced.Values.end()), 1.0f);
+		for (size_t t = 1; t < course->Paths.Items.size(); ++t)
+		{
+			const TgPath& trib = course->Paths.Items[t];
+			if (trib.Points.size() < 3) continue;
+			RiverShape shape;
+			shape.Path = trib.Points;
+			ShapeRiverCourse(shape.Path, trib.Values, nullptr, shape.Discharge);
+			const float flowHere = trib.Values.empty() ? 1.0f : std::max(*std::max_element(trib.Values.begin(), trib.Values.end()), 1.0f);
+			shape.Width = river.Width * std::clamp(std::sqrt(flowHere / mainFlow), 0.3f, 0.75f);
+			shape.Depth = river.Depth * std::clamp(std::sqrt(flowHere / mainFlow), 0.4f, 0.8f);
+			shape.MouthLength = 6.0f;
+			Meander(shape.Path, heightmap, shape.Width, meander * 0.7f, static_cast<uint32_t>(t) * 977u + static_cast<uint32_t>(trib.Points.size()));
+			const RiverSample join = out.Water.NearestRiver(shape.Path.back().x, shape.Path.back().y);
+			if (!join.Found) continue;
+			shape.EndLevel = join.Level;
+			float dryness = 0.0f;
+			if (dry && dry->Field.N > 1)
+			{
+				for (const glm::vec2& p : trib.Points) dryness += dry->Field.Sample(p.x, p.y);
+				dryness /= static_cast<float>(trib.Points.size());
+			}
+			RiverData data = CarveRiver(heightmap, shape, LakeShape{});
+			if (data.Points.size() < 2) continue;
+			if (dryness > dryAbove)
+			{
+				// a wadi: the channel stays, the water does not; its bed is marked for the gravel and sand of a dry stream
+				const TgField& fb = bedsOut.Field;
+				for (uint32_t j = 0; j < fb.N; ++j)
+					for (uint32_t i = 0; i < fb.N; ++i)
+					{
+						const glm::vec2 p = fb.SamplePosition(i, j);
+						const RiverSample r = NearestRiverPoint(data, p.x, p.y);
+						if (r.Found && r.Distance < r.HalfWidth * 2.2f)
+							bedsOut.Field.At(i, j) = std::max(bedsOut.Field.At(i, j), 1.0f - glm::smoothstep(r.HalfWidth * 1.1f, r.HalfWidth * 2.2f, r.Distance));
+					}
+				continue;
+			}
+			out.Water.AddRiver(std::move(data));
+		}
 		for (uint32_t j = 0; j < f.N; ++j)
 			for (uint32_t i = 0; i < f.N; ++i) ground.Field.At(i, j) = heightmap.At(i, j);
 		return true;

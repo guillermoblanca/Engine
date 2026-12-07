@@ -212,10 +212,28 @@ int GBTest_worldgen(int, char**)
 
 		const GB::GeneratedWorld d4 = GB::WorldGenerator::GenerateData(Small(WorldType::Desert, 3, 4));
 		Audit(d4, "desert 3 v4");
-		Check(d4.BiomeShares()[static_cast<size_t>(GB::Biome::Dunes)] > 0.99f && d4.WaterDistanceAt(0.0f, 0.0f) >= 1e8f, "generator 4: a desert is dunes, far from any water");
+		// (a desert of generator 4 has its oases: a pond or two in the hollows between the dunes, a little water and shore among the sand)
+		const auto d4shares = d4.BiomeShares();
+		Check(d4shares[static_cast<size_t>(GB::Biome::Dunes)] > 0.96f && !d4.TerrainRef->Water().MoreLakes().empty() && !d4.TerrainRef->HasLake() && !d4.TerrainRef->GetRiver(),
+			"generator 4: a desert is dunes, with an oasis or two and no lake or river");
 		Check(!d4.TerrainRef->GetCrestPoints().empty() && !d4.Trees.empty(), "generator 4: a desert keeps its dune crests (blowing sand) and its palms");
 		const GB::GeneratedWorld d3 = GB::WorldGenerator::GenerateData(Small(WorldType::Desert, 3, 3));
-		Check(SameHeights(d4, d3), "generator 4's dunes node rebuilds the built-in dunes exactly");
+		// generator 4's dunes node rebuilds the built-in dunes exactly: everywhere but where the oases are dug (within a few radii of each pond)
+		{
+			const GB::Heightmap& x = d4.TerrainRef->GetHeightmap();
+			const GB::Heightmap& y = d3.TerrainRef->GetHeightmap();
+			bool same = x.GetResolution() == y.GetResolution();
+			for (uint32_t j = 0; same && j < x.GetResolution(); ++j)
+				for (uint32_t i = 0; same && i < x.GetResolution(); ++i)
+				{
+					if (x.At(i, j) == y.At(i, j)) continue;
+					const glm::vec2 p = x.GetMin() + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * x.GetSpacing();
+					bool nearPond = false;
+					for (const GB::LakeBody& pond : d4.TerrainRef->Water().MoreLakes()) nearPond |= glm::distance(p, pond.Center) < pond.Radius * 4.0f;
+					same = nearPond;
+				}
+			Check(same, "generator 4's dunes node rebuilds the built-in dunes exactly (but in its oases)");
+		}
 
 		GB::WorldDesc dry = Small(WorldType::Temperate, 50, 4);
 		dry.River = false; dry.Lake = false;

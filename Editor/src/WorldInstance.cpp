@@ -24,7 +24,7 @@ namespace GB::Editor
 		scene.Lakes.reset();
 		scene.Ripples = nullptr;
 		scene.Ground = nullptr;
-		m_Lake.reset(); m_MoreLakes.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
+		m_Lake.reset(); m_MoreLakes.clear(); m_MoreRivers.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
 		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
 		m_FallMist.reset();
 		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
@@ -154,12 +154,17 @@ namespace GB::Editor
 					dry = std::max(dry, glm::clamp((0.5f - wet) * 1.4f + (patch - 0.5f) * 1.1f, 0.0f, 1.0f) * 0.4f);
 					tint *= glm::mix(glm::vec3(0.97f, 0.97f, 0.98f), glm::vec3(1.04f, 1.0f, 0.9f), glm::clamp(patch * 1.3f - 0.15f, 0.0f, 1.0f));
 				}
-				// a continent's zones (GeneratedWorld::ClimateAt): the steppe's grass sun-cured to straw, the taiga's a darker, cooler green
-				const glm::vec3 zone = world->ClimateAt(x, z).Weights;
-				if (zone.x < 0.999f)
+				// a continent's zones (GeneratedWorld::ClimateAt): the steppe's grass sun-cured to straw, the desert's few tufts bleached, the
+				// taiga's a darker, cooler green, the tundra's brown and mossy, the marsh's a deep, wet green
+				if (world->HasClimate())
 				{
-					tint *= glm::vec3(1.0f) + zone.y * glm::vec3(-0.14f, -0.06f, 0.02f) + zone.z * glm::vec3(0.16f, 0.02f, -0.25f);
-					dry = glm::mix(dry, 0.9f, zone.z) * (1.0f - 0.5f * zone.y);
+					const ClimateSample c = world->ClimateAt(x, z);
+					const float taiga = c.Of(ClimateZone::Taiga), steppe = c.Of(ClimateZone::Steppe), desert = c.Of(ClimateZone::Desert);
+					const float tundra = c.Of(ClimateZone::Tundra), wetland = c.Of(ClimateZone::Wetland);
+					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.14f, -0.06f, 0.02f) + steppe * glm::vec3(0.16f, 0.02f, -0.25f) + desert * glm::vec3(0.22f, 0.08f, -0.2f)
+						+ tundra * glm::vec3(0.2f, -0.06f, -0.3f) + wetland * glm::vec3(-0.12f, 0.02f, -0.08f);
+					dry = glm::mix(dry, 0.9f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
+					dry = std::max(dry, 0.95f * tundra);
 				}
 				return glm::vec4(tint, dry);
 			};
@@ -167,8 +172,9 @@ namespace GB::Editor
 			{
 				const float soil = 0.6f + 0.55f * glm::smoothstep(0.15f, 0.8f, world->FertilityAt(x, z));
 				const float clump = open ? 0.55f + 0.6f * glm::smoothstep(0.35f, 0.75f, TerrainNoise::Fbm(x / 7.0f, z / 7.0f, 3, seed * 31u + 503u)) : 1.0f;
-				const glm::vec3 zone = world->ClimateAt(x, z).Weights;   // (the steppe's grass stands tall, the taiga's is short under the trees)
-				const float climate = 1.0f + 0.45f * zone.z - 0.25f * zone.y;
+				// (the steppe's and the marsh's grass stands tall, the taiga's is short under the trees, the tundra's a low mat)
+				const ClimateSample c = world->ClimateAt(x, z);
+				const float climate = 1.0f + 0.45f * c.Of(ClimateZone::Steppe) + 0.5f * c.Of(ClimateZone::Wetland) - 0.25f * c.Of(ClimateZone::Taiga) - 0.55f * c.Of(ClimateZone::Tundra);
 				return soil * clump * climate * (1.0f - 0.6f * TroddenAt(x, z));
 			};
 			m_Grass = std::make_unique<GrassField>(gp);
@@ -195,6 +201,8 @@ namespace GB::Editor
 		for (const auto& lake : m_MoreLakes) scene.Water.push_back(lake.get());
 		m_River = MakeRiverSurface(terrain->Water());
 		if (m_River) scene.Water.push_back(m_River.get());
+		m_MoreRivers = MakeMoreRiverSurfaces(terrain->Water());   // its tributaries and its delta's branches
+		for (const auto& river : m_MoreRivers) scene.Water.push_back(river.get());
 		// an island's sea goes on past the map to the horizon: a wide grid round it, its hole the map (the lake mesh draws the sea on the map)
 		m_SeaHorizon = MakeSeaHorizonSurface(terrain->Water(), terrain->GetHeightmap().GetMin(), terrain->GetHeightmap().GetMax());
 		if (m_SeaHorizon) scene.Water.push_back(m_SeaHorizon.get());
@@ -208,15 +216,19 @@ namespace GB::Editor
 			scene.Lakes = m_LakeMesh;   // T138: the renderer draws the lakes from it (and skips their discs)
 		}
 		BuildFish(desc.Seed);
-		if (const RiverData* river = m_Terrain->Water().River(); river && !river->Falls.empty())
 		{
-			m_FallMist = std::make_unique<WaterfallMist>(river->Falls, desc.Seed);
-			GB_CLIENT_INFO("waterfalls: {} on the river", river->Falls.size());
+			std::vector<RiverFall> falls;   // (of every river)
+			for (const RiverData* river : m_Terrain->Water().Rivers()) falls.insert(falls.end(), river->Falls.begin(), river->Falls.end());
+			if (!falls.empty())
+			{
+				m_FallMist = std::make_unique<WaterfallMist>(falls, desc.Seed);
+				GB_CLIENT_INFO("waterfalls: {} on the rivers", falls.size());
+			}
 		}
 		scene.Env.ShadowRadius = 70.0f;
-		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
+		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
 			terrain->HasLake() ? ", lake" : "", m_MoreLakes.empty() ? std::string() : ", " + std::to_string(m_MoreLakes.size()) + " more lakes",
-			terrain->GetRiver() ? ", river" : "");
+			terrain->GetRiver() ? ", river" : "", m_MoreRivers.empty() ? std::string() : " and " + std::to_string(m_MoreRivers.size()) + " more");
 	}
 
 	// ---- fish

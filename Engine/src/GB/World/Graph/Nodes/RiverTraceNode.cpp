@@ -13,6 +13,7 @@ namespace GB
 		struct Course
 		{
 			std::vector<uint32_t> Cells;   // flat indices, source first
+			std::vector<std::vector<uint32_t>> Tributaries;   // each from its source to the cell where it joins a course before it
 		};
 
 		bool Follow(const TgNode& node, const std::vector<const TgField*>& inputs, Course& course, std::string& error)
@@ -84,6 +85,68 @@ namespace GB
 				if (course.Cells.size() > count) { error = who + ": the flow lines loop"; return false; }
 			}
 			if (course.Cells.size() < 2) { error = who + ": the river has fewer than two cells"; return false; }
+
+			// Tributaries: the longest flow lines that join a course already traced (the main one, then the tributaries before), each long
+			// enough and starting away from the others (a course claims a band of Gap metres on each side: a line inside it joins at once).
+			const int tributaries = std::max(0, static_cast<int>(TgParam(node, "Tributaries", 0.0)));
+			if (tributaries > 0)
+			{
+				const float minLength = static_cast<float>(TgParam(node, "TributaryMinLength", 0.15)) * height.Size;
+				const int gap = std::max(1, static_cast<int>(std::ceil(static_cast<float>(TgParam(node, "TributaryGap", 24.0)) / spacing)));
+				std::vector<uint8_t> claimed(count, 0), onCourse(count, 0);
+				auto claim = [&](const std::vector<uint32_t>& cells, size_t skipLast)
+				{
+					for (size_t k = 0; k + skipLast < cells.size(); ++k)
+					{
+						const uint32_t c = cells[k];
+						onCourse[c] = 1;
+						const int ci = static_cast<int>(c % n), cj = static_cast<int>(c / n);
+						for (int dj = -gap; dj <= gap; ++dj)
+							for (int di = -gap; di <= gap; ++di)
+							{
+								const int i = ci + di, j = cj + dj;
+								if (i < 0 || j < 0 || i >= static_cast<int>(n) || j >= static_cast<int>(n) || di * di + dj * dj > gap * gap) continue;
+								claimed[static_cast<size_t>(j) * n + static_cast<size_t>(i)] = 1;
+							}
+					}
+				};
+				claim(course.Cells, 3);   // (not the last cells: a tributary does not join the main river in its mouth)
+				std::vector<int> joins(count);
+				std::vector<float> toJoin(count);
+				for (int t = 0; t < tributaries; ++t)
+				{
+					// where each cell's water reaches a course, and how far it flows before it does (from the lowest up, as above)
+					for (uint32_t c : order)
+					{
+						joins[c] = -1; toJoin[c] = 0.0f;
+						if (onCourse[c]) { joins[c] = static_cast<int>(c); continue; }
+						if (isOutlet(c)) continue;
+						const int d = down[c];
+						if (d < 0) continue;
+						const int di = static_cast<int>(c % n) - d % static_cast<int>(n), dj = static_cast<int>(c / n) - d / static_cast<int>(n);
+						joins[c] = joins[static_cast<size_t>(d)];
+						toJoin[c] = toJoin[static_cast<size_t>(d)] + spacing * std::sqrt(static_cast<float>(di * di + dj * dj));
+					}
+					int best = -1;
+					float bestLength = minLength;
+					for (size_t c = 0; c < count; ++c)
+					{
+						if (claimed[c] || joins[c] < 0 || down[c] < 0) continue;
+						// (the length it flows outside the claimed band: a line running along a course inside its band is not a tributary)
+						if (toJoin[c] > bestLength) { bestLength = toJoin[c]; best = static_cast<int>(c); }
+					}
+					if (best < 0) break;
+					std::vector<uint32_t> cells;
+					for (int c = best; c >= 0; c = onCourse[static_cast<size_t>(c)] ? -1 : down[static_cast<size_t>(c)])
+					{
+						cells.push_back(static_cast<uint32_t>(c));
+						if (cells.size() > count) break;
+					}
+					if (cells.size() < 3) break;
+					claim(cells, 1);
+					course.Tributaries.push_back(std::move(cells));
+				}
+			}
 			return true;
 		}
 	}
@@ -106,36 +169,45 @@ namespace GB
 		const TgField& flow = *inputs[1];
 		const uint32_t n = height.N;
 
-		std::vector<glm::vec2> raw;
-		raw.reserve(course.Cells.size());
-		for (uint32_t c : course.Cells) raw.push_back(height.SamplePosition(c % n, c / n));
-
-		// Round the staircase of the D8 steps with a moving average whose window shrinks toward the ends, so the source and the outlet stay put.
 		const int window = std::max(0, static_cast<int>(TgParam(node, "Smooth", 3.0)));
-		const int m = static_cast<int>(raw.size());
-		std::vector<glm::vec2> smooth(raw.size());
-		for (int i = 0; i < m; ++i)
-		{
-			const int w = std::min({ window, i, m - 1 - i });
-			glm::vec2 sum(0.0f);
-			for (int k = i - w; k <= i + w; ++k) sum += raw[static_cast<size_t>(k)];
-			smooth[static_cast<size_t>(i)] = sum / static_cast<float>(2 * w + 1);
-		}
-
-		// One point every `Spacing` metres of course, and the last one.
 		const float spacing = std::max(0.5f, static_cast<float>(TgParam(node, "Spacing", 6.0)));
-		TgPath path;
-		auto keep = [&](int i) { path.Points.push_back(smooth[static_cast<size_t>(i)]); path.Values.push_back(flow.Values[course.Cells[static_cast<size_t>(i)]]); };
-		keep(0);
-		float sinceKept = 0.0f;
-		for (int i = 1; i < m; ++i)
+		auto pathOf = [&](const std::vector<uint32_t>& cells)
 		{
-			sinceKept += glm::distance(smooth[static_cast<size_t>(i)], smooth[static_cast<size_t>(i) - 1]);
-			if (i == m - 1) { keep(i); break; }
-			if (sinceKept >= spacing) { keep(i); sinceKept = 0.0f; }
-		}
+			std::vector<glm::vec2> raw;
+			raw.reserve(cells.size());
+			for (uint32_t c : cells) raw.push_back(height.SamplePosition(c % n, c / n));
+			// Round the staircase of the D8 steps with a moving average whose window shrinks toward the ends, so the source and the outlet stay put.
+			const int m = static_cast<int>(raw.size());
+			std::vector<glm::vec2> smooth(raw.size());
+			for (int i = 0; i < m; ++i)
+			{
+				const int w = std::min({ window, i, m - 1 - i });
+				glm::vec2 sum(0.0f);
+				for (int k = i - w; k <= i + w; ++k) sum += raw[static_cast<size_t>(k)];
+				smooth[static_cast<size_t>(i)] = sum / static_cast<float>(2 * w + 1);
+			}
+			// One point every `Spacing` metres of course, and the last one.
+			TgPath path;
+			auto keep = [&](int i) { path.Points.push_back(smooth[static_cast<size_t>(i)]); path.Values.push_back(flow.Values[cells[static_cast<size_t>(i)]]); };
+			keep(0);
+			float sinceKept = 0.0f;
+			for (int i = 1; i < m; ++i)
+			{
+				sinceKept += glm::distance(smooth[static_cast<size_t>(i)], smooth[static_cast<size_t>(i) - 1]);
+				if (i == m - 1) { keep(i); break; }
+				if (sinceKept >= spacing) { keep(i); sinceKept = 0.0f; }
+			}
+			return path;
+		};
+		TgPath path = pathOf(course.Cells);
 		if (path.Points.size() < 2) { error = "river_trace node '" + node.Id + "': the course is shorter than its spacing"; return false; }
 		out.Items.push_back(std::move(path));
+		// the tributaries after it, in the order they were found (each joins the main river or one before it at its last point)
+		for (const std::vector<uint32_t>& cells : course.Tributaries)
+		{
+			TgPath tributary = pathOf(cells);
+			if (tributary.Points.size() >= 3) out.Items.push_back(std::move(tributary));
+		}
 		return true;
 	}
 
@@ -143,7 +215,7 @@ namespace GB
 	{
 		TgNodeSchema s;
 		s.Category = "Water";
-		s.Summary = "The main river: the longest flow line (to the lake when an outlet is given), with the drainage at each point.";
+		s.Summary = "The main river: the longest flow line (to the lake when an outlet is given), with the drainage at each point; and its tributaries.";
 		s.Color = 0x288282;
 		s.Inputs = { { "height", TgPortKind::Field, false, "filled (depression_fill)" }, { "flow", TgPortKind::Field, false, "its flow accumulation" },
 			{ "outlets", TgPortKind::Field, true, "the lake site: the river ends there" } };
@@ -152,6 +224,9 @@ namespace GB
 			{ "MinStartDistance", 0.3, 0, 1, false, "the source is at least this fraction of the map from the outlet" },
 			{ "Smooth", 3, 0, 12, true, "cells of the moving average that rounds the D8 staircase" },
 			{ "Spacing", 6, 1, 30, false, "metres between points of the course" },
+			{ "Tributaries", 0, 0, 12, true, "more courses after the main one: the longest flow lines that join it (or a tributary before)" },
+			{ "TributaryMinLength", 0.15, 0, 1, false, "the least length of a tributary, as a fraction of the map" },
+			{ "TributaryGap", 24, 2, 200, false, "metres on each side of a course where no other starts (lines in that band join at once)" },
 		};
 		return s;
 	}
