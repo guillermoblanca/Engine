@@ -1454,6 +1454,24 @@ namespace GB::Editor
 			for (char& ch : s) if (ch == '\n') ch = '|';
 			return { true, s };
 		});
+		c.Register("fish", "fish [on|off]: the schools of fish of the world's water (the nearest to the camera first), or shows or hides them",
+			[this](const std::vector<std::string>& a) -> CommandResult
+			{
+				if (!m_World.IsBuilt()) return { false, "no world" };
+				if (a.size() > 1 && (a[1] == "on" || a[1] == "off")) { m_World.ShowFish = a[1] == "on"; return { true, std::string("fish ") + a[1] }; }
+				std::vector<FishSchool> s = m_World.FishSchools();
+				const glm::vec2 eye(m_Camera.Position.x, m_Camera.Position.z);
+				std::sort(s.begin(), s.end(), [eye](const FishSchool& x, const FishSchool& y) { return glm::distance(x.Home, eye) < glm::distance(y.Home, eye); });
+				std::string out = std::to_string(s.size()) + " schools of fish";
+				for (size_t i = 0; i < s.size() && i < 6; ++i)
+				{
+					char b[160];
+					std::snprintf(b, sizeof b, "\n  %s, %d fish at %.1f %.1f, %.2f..%.2f m", FishKindName(s[i].Kind), s[i].Count, static_cast<double>(s[i].Home.x), static_cast<double>(s[i].Home.y),
+						static_cast<double>(s[i].Bottom), static_cast<double>(s[i].Top));
+					out += b;
+				}
+				return { true, out };
+			});
 		c.Register("clear", "clear: empties the console", [this](const std::vector<std::string>&) -> CommandResult { m_Log->Clear(); return { true, "" }; });
 		c.Register("quit", "quit: closes the editor", [this](const std::vector<std::string>&) -> CommandResult { Close(); return { true, "" }; });
 	}
@@ -1620,7 +1638,7 @@ namespace GB::Editor
 			AddToScene(*m_Instance, m_Scene, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), m_ModelPosition), m_ModelYaw, glm::vec3(0, 1, 0)), glm::vec3(m_ModelScale)));
 		if (m_DrawActors) m_ActorRenderer.AddToScene(m_Actors, m_Scene);
 		part(kBuildActors);
-		if (m_World.IsBuilt()) m_World.FollowCamera(m_Camera.Position);
+		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); }
 		part(kBuildWorld);
 		const auto renderStart = std::chrono::steady_clock::now();
 		m_CpuBuildMs = m_CpuBuildMs * 0.9f + 0.1f * static_cast<float>(std::chrono::duration<double, std::milli>(renderStart - buildStart).count());

@@ -2,6 +2,8 @@
 #include "GB/Log.h"
 #include "GB/World/Water/WaterPresets.h"
 #include "GB/World/TerrainNoise.h"
+#include "GB/Visual/ProcMesh.h"
+#include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <chrono>
 
@@ -23,6 +25,7 @@ namespace GB::Editor
 		scene.Ripples = nullptr;
 		scene.Ground = nullptr;
 		m_Lake.reset(); m_MoreLakes.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
+		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
 		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_TreesGpu.reset();
 		m_TerrainGpu.reset();
 		m_Terrain.reset();
@@ -193,10 +196,88 @@ namespace GB::Editor
 			m_LakeMesh = std::move(lakeMesh);
 			scene.Lakes = m_LakeMesh;   // T138: the renderer draws the lakes from it (and skips their discs)
 		}
+		BuildFish(desc.Seed);
 		scene.Env.ShadowRadius = 70.0f;
 		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
 			terrain->HasLake() ? ", lake" : "", m_MoreLakes.empty() ? std::string() : ", " + std::to_string(m_MoreLakes.size()) + " more lakes",
 			terrain->GetRiver() ? ", river" : "");
+	}
+
+	// ---- fish
+	namespace
+	{
+		// One fish a metre long along +X, nose at +0.5: a flattened body, a forked tail fin and a dorsal fin (scaled by its school's Length).
+		MeshData FishMesh(uint32_t seed, float deep)
+		{
+			MeshData fish = ProcMesh::Blob({ 0.5f, 0.15f * deep, 0.07f }, 2, 0.04f, seed);
+			fish.Append(ProcMesh::Blob({ 0.12f, 0.13f * deep, 0.012f }, 1, 0.0f, seed + 1u),
+				glm::rotate(glm::translate(glm::mat4(1.0f), { -0.54f, 0.04f, 0.0f }), glm::radians(30.0f), glm::vec3(0, 0, 1)));
+			fish.Append(ProcMesh::Blob({ 0.12f, 0.13f * deep, 0.012f }, 1, 0.0f, seed + 2u),
+				glm::rotate(glm::translate(glm::mat4(1.0f), { -0.54f, -0.04f, 0.0f }), glm::radians(-30.0f), glm::vec3(0, 0, 1)));
+			fish.Append(ProcMesh::Blob({ 0.16f, 0.07f * deep, 0.01f }, 1, 0.0f, seed + 3u), glm::translate(glm::mat4(1.0f), { -0.02f, 0.13f * deep, 0.0f }));
+			fish.ComputeTangents();
+			return fish;
+		}
+	}
+
+	void WorldInstance::BuildFish(uint32_t seed)
+	{
+		m_FishSchools = PlanFishSchools(*m_Terrain, FishSchoolRules{}, seed);
+		m_FishTime = 0.0;
+		if (m_FishSchools.empty()) return;
+		struct Colour { glm::vec3 Albedo; float Metallic, Roughness, Deep; };
+		const std::vector<Colour> colours[kFishKinds] = {
+			{ { { 1.0f, 0.78f, 0.08f }, 0.0f, 0.4f, 1.5f }, { { 0.12f, 0.42f, 0.95f }, 0.1f, 0.35f, 1.3f }, { { 1.0f, 0.42f, 0.12f }, 0.0f, 0.4f, 1.2f }, { { 0.2f, 0.85f, 0.75f }, 0.1f, 0.35f, 1.0f } },   // reef
+			{ { { 0.72f, 0.76f, 0.8f }, 0.65f, 0.28f, 1.0f }, { { 0.45f, 0.55f, 0.65f }, 0.5f, 0.32f, 1.1f } },   // open water: silver
+			{ { { 0.42f, 0.47f, 0.28f }, 0.15f, 0.45f, 1.1f }, { { 0.55f, 0.5f, 0.35f }, 0.15f, 0.45f, 1.0f } },  // lake: olive and bronze
+		};
+		for (int k = 0; k < kFishKinds; ++k)
+			for (size_t c = 0; c < colours[k].size(); ++c)
+			{
+				const Colour& col = colours[k][c];
+				const MeshData data = FishMesh(seed + static_cast<uint32_t>(k * 16 + c), col.Deep);
+				FishLook look;
+				look.Body = std::make_unique<Mesh>(data.Vertices, data.Indices);
+				look.Mat.Albedo = col.Albedo;
+				look.Mat.Metallic = col.Metallic;
+				look.Mat.Roughness = col.Roughness;
+				look.Mat.HeightScale = 0.0f;
+				m_FishLooks[k].push_back(std::move(look));
+			}
+		int kinds[kFishKinds] = {};
+		for (const FishSchool& s : m_FishSchools) ++kinds[static_cast<int>(s.Kind)];
+		GB_CLIENT_INFO("fish: {} schools ({} reef, {} open water, {} lake)", m_FishSchools.size(), kinds[0], kinds[1], kinds[2]);
+	}
+
+	void WorldInstance::AddFish(Scene& scene, float dt)
+	{
+		m_FishTime += static_cast<double>(dt);
+		if (!ShowFish || m_FishSchools.empty()) return;
+		const glm::vec2 viewer(m_Viewer.x, m_Viewer.z);
+		for (const FishSchool& s : m_FishSchools)
+		{
+			if (glm::distance(viewer, s.Home) > kFishDistance + s.Radius) continue;
+			const std::vector<FishLook>& looks = m_FishLooks[static_cast<int>(s.Kind)];
+			if (looks.empty()) continue;
+			const FishLook& look = looks[s.Seed % looks.size()];
+			m_FishPoses.clear();
+			PoseSchool(s, m_FishTime, m_FishPoses);
+			for (const FishPose& p : m_FishPoses)
+			{
+				RenderObject o;
+				o.MeshPtr = look.Body.get();
+				o.Mat = look.Mat;
+				o.Instanced = true;
+				o.BoundingRadius = 0.6f;
+				o.MaxDistance = kFishDistance;
+				// nose along its heading, a little up or down, the body swinging with the tail beat
+				glm::mat4 m = glm::translate(glm::mat4(1.0f), p.Position);
+				m = glm::rotate(m, p.Yaw + 0.12f * p.Beat, glm::vec3(0, 1, 0));
+				m = glm::rotate(m, p.Pitch, glm::vec3(0, 0, 1));
+				o.Transform = glm::scale(m, glm::vec3(s.Length));
+				scene.Objects.push_back(std::move(o));
+			}
+		}
 	}
 
 	WaterSurface* WorldInstance::Sea()
