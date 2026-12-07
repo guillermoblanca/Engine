@@ -20,13 +20,14 @@ namespace GB
 	// What a world of generator 4 asks of its graph (WorldGen.cpp fills it from the WorldDesc; GB/World/WorldGenVersion.h).
 	struct WorldGraphOptions
 	{
-		enum class Ground { Hills, Mountains, Dunes };   // temperate, alpine, desert
+		enum class Ground { Hills, Mountains, Dunes, Island };   // temperate, alpine, desert, island (hills made an island in the sea)
 		Ground Kind = Ground::Hills;
 		bool Lake = true, River = true, Erosion = true;
 		float LakeRadius = 22.0f, LakeDepth = 3.0f, LakeLevelAbove = 1.0f, LakeIrregularity = 0.12f;
 		float RiverWidth = 5.0f;
 		int TreeCount = 1260, RockCount = 210;   // spots tried (the world keeps its budget of them)
 		float ForestMoisture = 0.525f;           // moister than this is forest
+		float SeaLevel = 0.0f;                   // Island: the sea's level (metres)
 	};
 
 	// The graph of a world of generator 4: the engine's hills or dunes, the lake in the broadest basin and the river down the drainage, dug in;

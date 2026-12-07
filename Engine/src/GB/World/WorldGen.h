@@ -8,11 +8,32 @@
 #include "GB/World/Graph/TerrainGraph.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace GB
 {
-	enum class WorldType { Temperate, Alpine, Desert };
+	// Island: an island in the sea (generator 4 and later: island_shape and sea in its graph; older generators build it as Temperate).
+	enum class WorldType { Temperate, Alpine, Desert, Island };
+	inline constexpr int kWorldTypeCount = 4;
+	// The lower-case name of a type ("temperate", "alpine", "desert", "island"): saves, presets and commands use it.
+	inline const char* WorldTypeName(WorldType type)
+	{
+		switch (type)
+		{
+		case WorldType::Alpine: return "alpine";
+		case WorldType::Desert: return "desert";
+		case WorldType::Island: return "island";
+		default: return "temperate";
+		}
+	}
+	// The type of a lower-case name; false (and `type` untouched) for an unknown one.
+	inline bool ParseWorldType(const std::string& name, WorldType& type)
+	{
+		for (int k = 0; k < kWorldTypeCount; ++k)
+			if (name == WorldTypeName(static_cast<WorldType>(k))) { type = static_cast<WorldType>(k); return true; }
+		return false;
+	}
 
 	struct WorldDesc
 	{

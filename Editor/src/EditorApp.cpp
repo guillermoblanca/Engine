@@ -628,6 +628,8 @@ namespace GB::Editor
 		};
 		add("lake", m_World.Lake());
 		add("river", m_World.River());
+		add("sea", m_World.Sea());
+		add("sea_horizon", m_World.SeaHorizon());
 	}
 
 	// ------------------------------------------------------------------ commands
@@ -700,7 +702,7 @@ namespace GB::Editor
 			const SetResult r = m_Props.Set(a[0], value);
 			return { r.Ok, r.Message };
 		});
-		c.Register("terrain_graph", "terrain_graph list | preset <name> [temperate|alpine|desert] [seed] [mesh_detail] [size] [resolution] [trees] [rocks] | apply | library | load <id|file.json> | save [id] | export <id> <file.json> | reload | preview <node> [port] [map|overlay|both|off] | quick [on|off|<resolution>|auto on|off] | set <node> <param> <value> | memory [budget_mb] | release | panel [on|off]: builds a world from a terrain graph (docs/GRAFO_TERRENO.md): a preset that ships with the engine or a graph of the library (assets/data/terrain_graphs; loaded into the Terrain Graph panel too), or the graph in the panel (apply). The world type picks the ground's palette and the tree and rock recipes; the graph decides everything else", [this](const std::vector<std::string>& a) -> CommandResult
+		c.Register("terrain_graph", "terrain_graph list | preset <name> [temperate|alpine|desert|island] [seed] [mesh_detail] [size] [resolution] [trees] [rocks] | apply | library | load <id|file.json> | save [id] | export <id> <file.json> | reload | preview <node> [port] [map|overlay|both|off] | quick [on|off|<resolution>|auto on|off] | set <node> <param> <value> | memory [budget_mb] | release | panel [on|off]: builds a world from a terrain graph (docs/GRAFO_TERRENO.md): a preset that ships with the engine or a graph of the library (assets/data/terrain_graphs; loaded into the Terrain Graph panel too), or the graph in the panel (apply). The world type picks the ground's palette and the tree and rock recipes; the graph decides everything else", [this](const std::vector<std::string>& a) -> CommandResult
 		{
 			if (a.empty() || a[0] == "list")
 			{
@@ -726,11 +728,7 @@ namespace GB::Editor
 				m_TgUi->LoadGraph(*preset);
 				if (a.size() > 2 && a[2] != "-")
 				{
-					const std::string t = Lower(a[2]);
-					if (t == "temperate") d.Type = WorldType::Temperate;
-					else if (t == "alpine") d.Type = WorldType::Alpine;
-					else if (t == "desert") d.Type = WorldType::Desert;
-					else return { false, "unknown world type '" + a[2] + "'" };
+					if (!ParseWorldType(Lower(a[2]), d.Type)) return { false, "unknown world type '" + a[2] + "'" };
 				}
 				if (a.size() > 3 && a[3] != "-") d.Seed = static_cast<uint32_t>(std::atoi(a[3].c_str()));
 				if (a.size() > 4 && a[4] != "-") d.MeshDetail = static_cast<float>(std::atof(a[4].c_str()));
@@ -747,7 +745,7 @@ namespace GB::Editor
 			if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
 			return { true, "world generation from the terrain graph '" + m_TgUi->Graph()->Id + "' started (seed " + std::to_string(d.Seed) + ")" };
 		});
-		c.Register("generate", "generate <temperate|alpine|desert> [seed] [trees] [rocks] [mesh_detail] [erosion] [generator] (a dash keeps an argument as it is; generator: 1 to the newest, to see the water of an older one): builds a new world (mesh_detail: metres, WorldDesc::MeshDetail, <= 0 off; erosion: 0/1, WorldDesc::Erosion, default on)", [this](const std::vector<std::string>& a) -> CommandResult
+		c.Register("generate", "generate <temperate|alpine|desert|island> [seed] [trees] [rocks] [mesh_detail] [erosion] [generator] (a dash keeps an argument as it is; generator: 1 to the newest, to see the water of an older one): builds a new world (mesh_detail: metres, WorldDesc::MeshDetail, <= 0 off; erosion: 0/1, WorldDesc::Erosion, default on)", [this](const std::vector<std::string>& a) -> CommandResult
 		{
 			WorldDesc d = m_WorldDesc;
 			d.GeneratorVersion = kWorldGeneratorLatest;   // a new world uses the newest generator (a loaded game keeps the version it was made with)
@@ -756,11 +754,7 @@ namespace GB::Editor
 			d.GraphCache.reset();
 			if (!a.empty())
 			{
-				const std::string t = Lower(a[0]);
-				if (t == "temperate") d.Type = WorldType::Temperate;
-				else if (t == "alpine") d.Type = WorldType::Alpine;
-				else if (t == "desert") d.Type = WorldType::Desert;
-				else return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert)" };
+				if (!ParseWorldType(Lower(a[0]), d.Type)) return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert, island)" };
 			}
 			auto given = [&](size_t i) { return a.size() > i && a[i] != "-"; };   // "-" keeps the current value of that argument
 			if (given(1)) d.Seed = static_cast<uint32_t>(std::atoi(a[1].c_str()));
@@ -1830,6 +1824,7 @@ namespace GB::Editor
 				if (ImGui::MenuItem("Temperate")) Execute("generate temperate");
 				if (ImGui::MenuItem("Alpine")) Execute("generate alpine");
 				if (ImGui::MenuItem("Desert")) Execute("generate desert");
+				if (ImGui::MenuItem("Island")) Execute("generate island");
 				ImGui::EndMenu();
 			}
 			if (ImGui::MenuItem("New scene", "empty: camera and sun only")) Execute("scene new");
@@ -2123,10 +2118,10 @@ namespace GB::Editor
 	{
 		if (ImGui::Begin("World", &m_Panels.World))
 		{
-			static const char* types[] = { "Temperate", "Alpine", "Desert" };
-			m_WorldTypeIndex = m_WorldDesc.Type == WorldType::Temperate ? 0 : m_WorldDesc.Type == WorldType::Alpine ? 1 : 2;
-			if (ImGui::Combo("type", &m_WorldTypeIndex, types, 3))
-				m_WorldDesc.Type = m_WorldTypeIndex == 0 ? WorldType::Temperate : m_WorldTypeIndex == 1 ? WorldType::Alpine : WorldType::Desert;
+			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island" };   // (in the order of WorldType)
+			m_WorldTypeIndex = static_cast<int>(m_WorldDesc.Type);
+			if (ImGui::Combo("type", &m_WorldTypeIndex, types, kWorldTypeCount))
+				m_WorldDesc.Type = static_cast<WorldType>(m_WorldTypeIndex);
 			int seed = static_cast<int>(m_WorldDesc.Seed);
 			if (ImGui::InputInt("seed", &seed)) m_WorldDesc.Seed = static_cast<uint32_t>(std::max(seed, 0));
 			ImGui::SliderInt("tree budget", &m_WorldDesc.TreeBudget, 0, 60000);   // (a forest over an open world of a few km wants tens of thousands)
@@ -2135,7 +2130,7 @@ namespace GB::Editor
 			ImGui::Checkbox("river", &m_WorldDesc.River); ImGui::SameLine(); ImGui::Checkbox("lake", &m_WorldDesc.Lake);
 			if (m_WorldBuildPending)
 				ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.25f, 1.0f), "Generating world in background...");
-			if (ImGui::Button("Generate", ImVec2(-1, 0))) Execute("generate " + std::string(m_WorldDesc.Type == WorldType::Temperate ? "temperate" : m_WorldDesc.Type == WorldType::Alpine ? "alpine" : "desert") +
+			if (ImGui::Button("Generate", ImVec2(-1, 0))) Execute("generate " + std::string(WorldTypeName(m_WorldDesc.Type)) +
 				" " + std::to_string(m_WorldDesc.Seed) + " " + std::to_string(m_WorldDesc.TreeBudget) + " " + std::to_string(m_WorldDesc.RockBudget));
 			if (ImGui::Button("Frame world", ImVec2(-1, 0))) FrameWorld();
 			ImGui::Separator();

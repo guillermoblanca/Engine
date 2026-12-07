@@ -69,6 +69,7 @@ uniform float uSSR;           // 0 = sky only, 1 = screen-space reflections
 uniform float uOriginY;
 uniform vec3 uOriginXZ;     // water center
 uniform float uMask;          // > 0: discard beyond this radius (a lake drawn as a disc)
+uniform vec4 uHole;           // min x, min z, max x, max z: discard inside (the sea's horizon round the map); min > max: none
 uniform int uLakeMesh;        // 1: a lake drawn from its mesh (vBody: the depth and the distance to the shore of the vertices)
 uniform float uLakeSpacing;   // m between the samples of the grid the lake mesh lies on
 uniform float uCaustics;      // strength of the sun's caustics on the bed (0 = off)
@@ -234,6 +235,8 @@ R"GLSL(
 void main()
 {
 	if (uMask > 0.0 && length(vPos.xz - uOriginXZ.xz) > uMask)
+		discard;
+	if (uHole.x <= uHole.z && all(greaterThan(vPos.xz, uHole.xy)) && all(lessThan(vPos.xz, uHole.zw)))
 		discard;
 	// T138: a lake mesh ends a little past where its depth (linear between the ground's samples) crosses zero: near the shore
 	// of the heightmap, not at the edge of a triangle of its skirt. The skirt lies under the ground the grid describes, but the

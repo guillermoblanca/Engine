@@ -156,7 +156,7 @@ namespace GB
 		std::vector<const WaterParams*> looks;
 		auto bodyOf = [&](const WaterSurface& water) -> int
 		{
-			if (!lakes || water.IsRiver()) return -1;
+			if (!lakes || water.IsRiver() || water.HasHole()) return -1;   // (the sea's horizon is drawn round the lake mesh, not for it)
 			const LakeMesh& mesh = *scene.Lakes;
 			for (size_t k = 0; k < mesh.Bodies.size(); ++k)
 			{
@@ -180,6 +180,7 @@ namespace GB
 			m_Shader.SetInt("uLakeMesh", 1);
 			m_Shader.SetFloat("uLakeSpacing", lakes->Spacing);
 			m_Shader.SetFloat("uMask", 0.0f);
+			m_Shader.SetVec4("uHole", glm::vec4(1.0f, 1.0f, -1.0f, -1.0f));
 			cmd.BindVertexLayout(lakes->Layout);
 			for (size_t k = 0; k < mesh.Bodies.size() && k < mesh.Ranges.size(); ++k)
 			{
@@ -204,6 +205,7 @@ namespace GB
 			m_Shader.SetFloat("uOriginY", water->Position.y);
 			m_Shader.SetVec3("uOriginXZ", water->Position);
 			m_Shader.SetFloat("uMask", water->Radius);
+			m_Shader.SetVec4("uHole", water->Hole);
 			SetLook(water->Params);
 			MeshFor(*water).Draw();
 		}

@@ -45,6 +45,10 @@ namespace GB
 		WaterParams Params;
 		glm::vec3 Position{ 0.0f };
 		float Radius = 0.0f;           // > 0: only a disc of this radius around Position is drawn (lakes)
+		// The sea's horizon (MakeSeaHorizonSurface): a wide grid round the map that is not drawn inside this box (min x, min z, max x, max z),
+		// where the lake mesh draws the sea on the terrain. Empty (min > max): no hole, a surface as any other.
+		glm::vec4 Hole{ 1.0f, 1.0f, -1.0f, -1.0f };
+		bool HasHole() const { return Hole.x <= Hole.z && Hole.y <= Hole.w; }
 
 		float GetSize() const { return m_Geometry->GridSize; }
 		// The geometry the renderer uploads. Shared and immutable: a renderer may key its GPU mesh on it and notice when it is gone.

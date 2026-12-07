@@ -118,7 +118,7 @@ namespace GB
 		{
 			WaterBodyParams body;
 			body.Level = lake->Level;
-			body.Look = look.Lake;
+			body.Look = lake->Sea ? look.Sea : look.Lake;
 			body.Center = lake->Center;
 			body.Radius = lake->Radius;
 			mesh.Bodies.push_back(body);

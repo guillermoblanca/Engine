@@ -112,7 +112,7 @@ namespace GB::Editor
 		const GeneratedWorld* world = m_World.get();
 		const WorldDesc& desc = world->Desc;
 
-		if (desc.Type == WorldType::Temperate)
+		if (desc.Type == WorldType::Temperate || desc.Type == WorldType::Island)   // (an island's grass is the temperate meadow's)
 		{
 			GrassParams gp;
 			gp.Seed = desc.Seed;
@@ -169,6 +169,9 @@ namespace GB::Editor
 		for (const auto& lake : m_MoreLakes) scene.Water.push_back(lake.get());
 		m_River = MakeRiverSurface(terrain->Water());
 		if (m_River) scene.Water.push_back(m_River.get());
+		// an island's sea goes on past the map to the horizon: a wide grid round it, its hole the map (the lake mesh draws the sea on the map)
+		m_SeaHorizon = MakeSeaHorizonSurface(terrain->Water(), terrain->GetHeightmap().GetMin(), terrain->GetHeightmap().GetMax());
+		if (m_SeaHorizon) scene.Water.push_back(m_SeaHorizon.get());
 		if (!terrain->Water().Lakes().empty())   // T105: the same lakes as one mesh on the terrain grid, for the renderer to take (GetLakeMesh)
 		{
 			const auto t0 = std::chrono::steady_clock::now();
@@ -182,5 +185,19 @@ namespace GB::Editor
 		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
 			terrain->HasLake() ? ", lake" : "", m_MoreLakes.empty() ? std::string() : ", " + std::to_string(m_MoreLakes.size()) + " more lakes",
 			terrain->GetRiver() ? ", river" : "");
+	}
+
+	WaterSurface* WorldInstance::Sea()
+	{
+		// MakeMoreLakeSurfaces made one surface per present lake of MoreLakes(), in order: the sea's is the one at its place among them
+		if (!m_Terrain) return nullptr;
+		size_t k = 0;
+		for (const LakeBody& body : m_Terrain->Water().MoreLakes())
+		{
+			if (!body.Present) continue;
+			if (body.Sea) return k < m_MoreLakes.size() ? m_MoreLakes[k].get() : nullptr;
+			++k;
+		}
+		return nullptr;
 	}
 }

@@ -38,6 +38,8 @@ namespace GB::Editor
 		TerrainGpu& GetTerrainGpu() { return *m_TerrainGpu; }   // its mesh, textures and material (the macro map the trails tint)
 		WaterSurface* Lake() { return m_Lake.get(); }
 		WaterSurface* River() { return m_River.get(); }
+		WaterSurface* Sea();                                    // the sea's surface (an island's), or null
+		WaterSurface* SeaHorizon() { return m_SeaHorizon.get(); }   // the sea round the map out to the horizon, or null
 		// T105: every lake of the terrain's WaterField (the main one first, then lake_fill's) as one mesh on the terrain grid, its triangles only
 		// on the lakes' cells and a skirt under the ground (GB/World/Water/LakeMesh.h), for the renderer to draw in one call instead of a disc
 		// per lake. Null without lakes. Built with the world; the disc surfaces (Lake(), scene.Water) stay until the renderer changes over.
@@ -82,6 +84,7 @@ namespace GB::Editor
 		std::unique_ptr<GrassGpu> m_GrassGpu;   // after m_Grass: destroyed before it
 		std::unique_ptr<WaterSurface> m_Lake, m_River;
 		std::vector<std::unique_ptr<WaterSurface>> m_MoreLakes;   // WaterField::MoreLakes(), drawn like the lake
+		std::unique_ptr<WaterSurface> m_SeaHorizon;               // the sea past the map's edge (MakeSeaHorizonSurface)
 		std::shared_ptr<const LakeMesh> m_LakeMesh;               // GetLakeMesh
 		uint64_t m_BuildCount = 0;
 		struct Trodden { glm::vec2 A, B; float Inner, Outer, Strength; };   // A == B: a clearing; else a path (Inner: half its width)

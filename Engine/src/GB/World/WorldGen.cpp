@@ -107,9 +107,11 @@ namespace GB
 		WorldGraphOptions WorldGraphOptionsOf(const WorldDesc& desc)
 		{
 			WorldGraphOptions o;
-			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes : WorldGraphOptions::Ground::Hills;
-			o.Lake = desc.Lake;
-			o.River = desc.River;
+			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes
+				: desc.Type == WorldType::Island ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
+			// (an island has the sea round it and no lake or river of its own yet: a river would have to find the sea, and lake_site the land)
+			o.Lake = desc.Lake && desc.Type != WorldType::Island;
+			o.River = desc.River && desc.Type != WorldType::Island;
 			o.Erosion = desc.Erosion;
 			const WaterGenParams water = DefaultWaterGen(desc.Type == WorldType::Alpine, true);
 			o.LakeRadius = water.LakeRadius;
