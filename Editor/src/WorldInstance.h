@@ -1,4 +1,5 @@
 #pragma once
+#include "GB/Effects/WaterfallMist.h"
 #include "GB/Game/Entity.h"
 #include "GB/Renderer/GrassGpu.h"
 #include "GB/Renderer/Renderer.h"
@@ -72,6 +73,9 @@ namespace GB::Editor
 		// The schools of fish of the world's still water (GB/World/FishSchools.h), planned with the world: each frame AddFish moves them on by `dt`
 		// and adds the fish near the camera (FollowCamera) to the scene, instanced by kind and colour.
 		void AddFish(Scene& scene, float dt);
+		// The spray and mist at the foot of the river's waterfalls (GB/Effects/WaterfallMist.h), near the camera (FollowCamera): moved on by `dt`
+		// and added to the scene each frame.
+		void AddWaterfalls(Scene& scene, float dt);
 		const std::vector<FishSchool>& FishSchools() const { return m_FishSchools; }
 		const std::vector<BirdFlock>& Birds() const { return m_Birds; }   // gulls over the coast, crows, pigeons and eagles over the land (GB/World/Birds.h)
 		bool ShowFish = true;
@@ -81,6 +85,7 @@ namespace GB::Editor
 		void BuildFish(uint32_t seed);
 
 		std::unique_ptr<GeneratedWorld> m_World;
+		std::unique_ptr<WaterfallMist> m_FallMist;
 		std::unique_ptr<Terrain> m_Terrain;
 		std::unique_ptr<TerrainGpu> m_TerrainGpu;   // after m_Terrain: destroyed before it
 		std::unique_ptr<TreesGpu> m_TreesGpu;   // the bark and leaf textures every variant below points at: destroyed after them

@@ -26,6 +26,7 @@ namespace GB::Editor
 		scene.Ground = nullptr;
 		m_Lake.reset(); m_MoreLakes.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
 		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
+		m_FallMist.reset();
 		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
 		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_TreesGpu.reset();
 		m_TerrainGpu.reset();
@@ -198,6 +199,11 @@ namespace GB::Editor
 			scene.Lakes = m_LakeMesh;   // T138: the renderer draws the lakes from it (and skips their discs)
 		}
 		BuildFish(desc.Seed);
+		if (const RiverData* river = m_Terrain->Water().River(); river && !river->Falls.empty())
+		{
+			m_FallMist = std::make_unique<WaterfallMist>(river->Falls, desc.Seed);
+			GB_CLIENT_INFO("waterfalls: {} on the river", river->Falls.size());
+		}
 		scene.Env.ShadowRadius = 70.0f;
 		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
 			terrain->HasLake() ? ", lake" : "", m_MoreLakes.empty() ? std::string() : ", " + std::to_string(m_MoreLakes.size()) + " more lakes",
@@ -322,6 +328,14 @@ namespace GB::Editor
 		int flocks[kBirdKinds] = {};
 		for (const BirdFlock& b : m_Birds) ++flocks[static_cast<int>(b.Kind)];
 		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds", flocks[0], flocks[1], flocks[2], flocks[3]);
+	}
+
+	void WorldInstance::AddWaterfalls(Scene& scene, float dt)
+	{
+		if (!m_FallMist) return;
+		m_FallMist->SetWind(scene.Env.Wind);
+		m_FallMist->Update(dt, m_Viewer);
+		m_FallMist->AddToScene(scene);
 	}
 
 	void WorldInstance::AddFish(Scene& scene, float dt)

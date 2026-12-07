@@ -49,6 +49,11 @@ namespace GB
 		// A river that flows out of a lake (an island's, whose river runs on to the sea): it leaves at the lake's level and its channel cuts the
 		// lake's bank. Radius 0 = none. (The outline is the lake's own, LakeOutline.h.)
 		struct Outflow { glm::vec2 Center{ 0.0f }; float Radius = 0.0f; float Level = 0.0f; LakeOutline Outline; } FromLake;
+		// A river with a Discharge does not run down a steep reach as one sloping sheet: where its water falls more than FallSlope metres per
+		// metre, the reach becomes a staircase of flat pools cut into the hill, each ending at a waterfall about FallStep metres high (a little
+		// more where it is steeper, varied along the river). 0 = no falls.
+		float FallSlope = 0.14f;
+		float FallStep = 2.2f;
 	};
 
 	// The height of one terrain sample once the lake is dug: `h` is what the hills alone give at `pos`.

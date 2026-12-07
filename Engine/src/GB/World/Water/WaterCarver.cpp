@@ -151,6 +151,53 @@ namespace GB
 			for (float& l : level) l = std::max(l, shape.EndLevel);
 			for (int i = n - 2; i >= 0; --i) level[static_cast<size_t>(i)] = std::max(level[static_cast<size_t>(i)], level[static_cast<size_t>(i) + 1]);
 		}
+		// Pools and falls: the steep reaches (water falling more than FallSlope per metre over about 9 m) become flat pools, each at the level
+		// of its own lowest point (cut into the hill, never standing above it), with a waterfall where one pool gives onto the next. The level
+		// still only goes down; the spring and the mouth are left alone.
+		std::vector<int> fallAt;   // the first point below each fall
+		std::vector<float> poolStart(static_cast<size_t>(n), -1.0f), poolEnd(static_cast<size_t>(n), -1.0f);   // arc of the pool a point is in (-1: none)
+		if (hydraulic && shape.FallSlope > 0.0f && n > 8)
+		{
+			std::vector<uint8_t> steep(static_cast<size_t>(n), 0);
+			for (int i = 0; i < n; ++i)
+			{
+				const int a = std::max(0, i - 3), b = std::min(n - 1, i + 3);
+				const float run = std::max(arc[static_cast<size_t>(b)] - arc[static_cast<size_t>(a)], 1e-3f);
+				const bool calm = arc[static_cast<size_t>(i)] < shape.SpringLength * 0.5f || mouth[static_cast<size_t>(i)] > 0.05f
+					|| (outflow && fromLake(pts[static_cast<size_t>(i)]) < shape.FromLake.Radius * 1.3f);
+				steep[static_cast<size_t>(i)] = !calm && (level[static_cast<size_t>(a)] - level[static_cast<size_t>(b)]) / run > shape.FallSlope ? 1 : 0;
+			}
+			for (int i = 1; i < n; )
+			{
+				if (!steep[static_cast<size_t>(i)]) { ++i; continue; }
+				int end = i;
+				while (end + 1 < n && steep[static_cast<size_t>(end) + 1]) ++end;
+				// the run i..end: pools of about `step` metres of drop each
+				int start = i;
+				while (start <= end)
+				{
+					const float a = arc[static_cast<size_t>(start)];
+					const float vary = 0.75f + 0.5f * (0.5f + 0.5f * std::sin(a * 0.71f + 2.1f));
+					const float run = std::max(arc[static_cast<size_t>(end)] - arc[static_cast<size_t>(i)], 1.0f);
+					const float slope = (level[static_cast<size_t>(i)] - level[static_cast<size_t>(end)]) / run;
+					const float step = shape.FallStep * vary * glm::clamp(slope / 0.3f, 0.8f, 1.8f);
+					const float top = level[static_cast<size_t>(start)];
+					int k = start;
+					while (k < end && top - level[static_cast<size_t>(k) + 1] < step) ++k;
+					const float pool = level[static_cast<size_t>(k)];
+					for (int q = start; q <= k; ++q)
+					{
+						level[static_cast<size_t>(q)] = pool;
+						poolStart[static_cast<size_t>(q)] = arc[static_cast<size_t>(start)];
+						poolEnd[static_cast<size_t>(q)] = arc[static_cast<size_t>(k)];
+					}
+					if (level[static_cast<size_t>(start) - 1] - pool > 0.5f) fallAt.push_back(start);
+					start = k + 1;
+				}
+				i = end + 1;
+			}
+			for (int q = 1; q < n; ++q) level[static_cast<size_t>(q)] = std::min(level[static_cast<size_t>(q)], level[static_cast<size_t>(q) - 1]);
+		}
 		river.HalfWidth = shape.Width * 0.5f;
 		river.Depth = shape.Depth;
 		if (hydraulic)
@@ -175,7 +222,26 @@ namespace GB
 				speed *= glm::smoothstep(0.0f, shape.MouthLength, toSea(arc[static_cast<size_t>(i)]));
 			if (outflow)   // (and it picks up as it leaves its lake)
 				speed *= glm::smoothstep(shape.FromLake.Radius * 0.9f, shape.FromLake.Radius + shape.MouthLength, fromLake(pts[static_cast<size_t>(i)]));
+			if (poolStart[static_cast<size_t>(i)] >= 0.0f)
+			{
+				// in a pool: churning under the fall that fills it, calm in the middle, quickening toward the lip of the next
+				const float a = arc[static_cast<size_t>(i)];
+				const float below = a - poolStart[static_cast<size_t>(i)], toLip = poolEnd[static_cast<size_t>(i)] - a;
+				speed = std::max(glm::mix(3.6f, 0.5f, glm::smoothstep(0.0f, 5.0f, below)), glm::mix(2.2f, 0.5f, glm::smoothstep(0.0f, 3.0f, toLip)));
+			}
 			river.Speed.push_back(speed);
+		}
+		for (const int f : fallAt)
+		{
+			const size_t u = static_cast<size_t>(f);
+			RiverFall fall;
+			fall.Lip = { pts[u - 1].x, level[u - 1], pts[u - 1].y };
+			const glm::vec2 d = pts[u] - pts[u - 1];
+			fall.Direction = glm::length(d) > 1e-4f ? glm::normalize(d) : glm::vec2(1.0f, 0.0f);
+			fall.Drop = level[u - 1] - level[u];
+			fall.HalfWidth = halfWidth[u];
+			fall.Point = u;
+			river.Falls.push_back(fall);
 		}
 		river.MouthLength = hasLake || sea ? shape.MouthLength : 0.0f;
 		river.Sea = sea;
@@ -254,6 +320,7 @@ namespace GB
 			const size_t keep = static_cast<size_t>(std::max(coast + 2, 2));
 			river.Points.resize(keep);
 			river.Speed.resize(keep);
+			while (!river.Falls.empty() && river.Falls.back().Point >= keep) river.Falls.pop_back();
 			if (!river.HalfWidths.empty()) river.HalfWidths.resize(keep);
 		}
 		return river;

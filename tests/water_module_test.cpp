@@ -316,6 +316,47 @@ int GBTest_water_module(int, char**)
 		Check(ground.GetHeight(60.0f, 0.0f) > 6.0f - 0.08f * (60.0f + 96.0f) / 1.5f - 0.6f, "past the coast its channel shoals out into the sea floor (no pit)");
 	}
 
+	// ---------------------------------------------------------------- waterfalls: a steep reach becomes pools and falls
+	{
+		GB::Heightmap ground(129, 192.0f);
+		for (uint32_t j = 0; j < 129; ++j)
+			for (uint32_t i = 0; i < 129; ++i)
+			{
+				const float x = -96.0f + 1.5f * static_cast<float>(i);
+				ground.At(i, j) = x < -20.0f ? 40.0f - 0.03f * (x + 96.0f) : x < 20.0f ? 37.7f - 0.45f * (x + 20.0f) : 19.7f - 0.03f * (x - 20.0f);   // a cliffy reach in the middle
+			}
+		GB::RiverShape shape;
+		for (int k = 0; k <= 8; ++k) { shape.Path.push_back({ -80.0f + 20.0f * static_cast<float>(k), 0.0f }); shape.Discharge.push_back(static_cast<float>(k + 1) / 9.0f); }
+		shape.Width = 6.0f; shape.Depth = 1.2f;
+		const GB::Heightmap before = ground;
+		const GB::RiverData river = GB::CarveRiver(ground, shape, GB::LakeShape{});
+		bool down = true;
+		for (size_t k = 1; k < river.Points.size(); ++k) down = down && river.Points[k].y <= river.Points[k - 1].y + 1e-4f;
+		Check(river.Falls.size() >= 3 && down, "a steep reach falls in steps (the level still only goes down)");
+		bool steps = true, inReach = true;
+		for (const GB::RiverFall& f : river.Falls)
+		{
+			steps = steps && f.Drop >= 0.5f && f.Drop <= 8.0f && f.Point > 0 && f.Point < river.Points.size()
+				&& Near(river.Points[f.Point - 1].y - river.Points[f.Point].y, f.Drop, 1e-3f);
+			inReach = inReach && f.Lip.x > -36.0f && f.Lip.x < 26.0f;   // (the level is smoothed over ~18 m: the reach starts a little early)
+		}
+		Check(steps && inReach, "each fall drops from one pool to the next, on the steep reach only");
+		// a pool is flat and stands in the ground it was cut into, never above it
+		bool cut = true;
+		for (size_t k = 0; k < river.Points.size(); ++k)
+			cut = cut && river.Points[k].y <= before.GetHeight(river.Points[k].x, river.Points[k].z) + 0.05f;
+		Check(cut, "the pools are cut into the hill, not dammed above it");
+		const GB::WaterGeometry ribbon = GB::MakeRiverGeometry(river);
+		float most = 0.0f;
+		for (const GB::Vertex& v : ribbon.RiverVertices) most = std::max(most, v.Normal.y - 1.0f);
+		Check(Near(most, 1.0f, 1e-4f), "the ribbon marks its waterfalls' sheets for the shader");
+		shape.FallSlope = 0.0f;
+		GB::Heightmap again(129, 192.0f);
+		for (uint32_t j = 0; j < 129; ++j)
+			for (uint32_t i = 0; i < 129; ++i) again.At(i, j) = 40.0f;
+		Check(GB::CarveRiver(again, shape, GB::LakeShape{}).Falls.empty(), "no falls when they are turned off");
+	}
+
 	// ---------------------------------------------------------------- the carver with a discharge: the river widens and quickens
 	{
 		GB::Heightmap ground(129, 192.0f);
@@ -354,7 +395,7 @@ int GBTest_water_module(int, char**)
 			{
 				const GB::Vertex* v = &geo.RiverVertices[row * GB::kRiverColumns];
 				const float half = 0.5f * glm::distance(v[0].Position, v[GB::kRiverColumns - 1].Position);
-				for (int c = 0; c < GB::kRiverColumns; ++c) ok = ok && Near(v[c].Normal.z, half, 1e-3f) && v[c].Normal.y == 1.0f && v[c].Normal.x >= 0.0f && v[c].Normal.x <= 1.0f;
+				for (int c = 0; c < GB::kRiverColumns; ++c) ok = ok && Near(v[c].Normal.z, half, 1e-3f) && v[c].Normal.y >= 1.0f && v[c].Normal.y <= 2.0f && v[c].Normal.x >= 0.0f && v[c].Normal.x <= 1.0f;
 				lo = std::min(lo, v[0].Normal.z); hi = std::max(hi, v[0].Normal.z);
 			}
 			return ok;

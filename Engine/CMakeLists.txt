@@ -297,6 +297,7 @@ add_library(GB_Render STATIC
     src/GB/Renderer/EnvironmentMap.cpp
     src/GB/Effects/Lightning.cpp
     src/GB/Effects/SandSpray.cpp
+    src/GB/Effects/WaterfallMist.cpp
     src/GB/Effects/Weather.cpp
     src/GB/Effects/WorkEffects.cpp
     src/GB/Renderer/CameraController.cpp

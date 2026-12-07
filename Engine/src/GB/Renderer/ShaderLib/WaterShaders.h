@@ -27,7 +27,7 @@ uniform int uLakeMesh;   // 1: a lake drawn from its mesh (aDepth, aShore are se
 out vec3 vPos;
 out vec4 vRiver;     // rivers: x = along (m), y = across (-1..1), z = speed (m/s), w = opacity; lakes: 0, 0, 0, 1
 out vec2 vFlowDir;   // rivers: the direction of the current (xz)
-out vec3 vBody;      // lake mesh: x = depth (m), y = distance to the shore (m); rivers: z = half-width (m); otherwise 0
+out vec3 vBody;      // lake mesh: x = depth (m), y = distance to the shore (m); rivers: y = waterfall (0..1), z = half-width (m); otherwise 0
 #include "lib/water_waves"
 
 void main()
@@ -40,7 +40,7 @@ void main()
 	vPos = world;
 	vRiver = uRiver != 0 ? vec4(aUV.y * 4.0, aUV.x, aTangent.z, aNormal.x) : vec4(0.0, 0.0, 0.0, 1.0);
 	vFlowDir = uRiver != 0 ? aTangent.xy : vec2(1.0, 0.0);
-	vBody = uLakeMesh != 0 ? vec3(aDepth, aShore, 0.0) : vec3(0.0, 0.0, uRiver != 0 ? aNormal.z : 0.0);
+	vBody = uLakeMesh != 0 ? vec3(aDepth, aShore, 0.0) : uRiver != 0 ? vec3(0.0, aNormal.y - 1.0, aNormal.z) : vec3(0.0);
 	gl_Position = uViewProj * vec4(world, 1.0);
 	// (T137: no depth bias. The 24-bit buffer of before had steps meters deep far away, and a shallow bed that rounded to
 	// the water's own depth hid it; reversed float depth resolves under a millimetre at 2 km.)
@@ -520,6 +520,26 @@ R"GLSL(
 		float rapids = smoothstep(1.4, 3.4, speed) * foamRapids;
 		foam = max(foam, max(bank, rapids) * flowing * (0.5 + 0.4 * min(uFoam, 1.0)));
 	}
+	// A waterfall: its sheet is white water falling in streaks (stretched down the drop, running fast), the pool under it churns with
+	// foam that thins out downstream, and the lip just above it whitens as the water speeds over it.
+	float fall = uLakeMesh == 0 ? clamp(vBody.y, 0.0, 1.0) : 0.0;
+	float fallSheet = 0.0;
+	if (fall > 0.0)
+	{
+		float halfWidth = clamp(vBody.z, 0.3, 60.0);
+		vec2 fc = vec2(vRiver.y * halfWidth * 2.4, vRiver.x * 0.8 - t * 4.5);
+		float streak = Noise(fc * vec2(1.0, 0.3)) * 0.6 + Noise(fc * vec2(2.6, 0.7) + 7.0) * 0.4;
+		float churn = Noise(vec2(vRiver.x * 1.7 - t * 1.3, vRiver.y * halfWidth * 1.7) + 23.0) * 0.5 + Noise(vec2(vRiver.x * 4.1 - t * 2.2, vRiver.y * halfWidth * 4.1) + 51.0) * 0.5;
+		float sheet = smoothstep(0.85, 1.0, fall);   // (1 only on the drop itself)
+		// the sheet is as wide as the water (two thirds of the ribbon), its edges frayed by the streaks; between the streaks the water shows,
+		// glassy and darker
+		float ragged = 0.5 + 0.18 * (streak - 0.5) * 2.0;
+		float edge = 1.0 - smoothstep(ragged, ragged + 0.18, abs(vRiver.y));
+		float streaks = smoothstep(0.2, 0.75, streak);
+		float white = mix(smoothstep(0.35, 0.75, churn + fall * 0.35), mix(0.35, 1.0, streaks), sheet);
+		foam = max(foam, fall * white * mix(1.0, edge, sheet));
+		fallSheet = sheet * edge * mix(0.55, 1.0, streaks);
+	}
 	foam = clamp(foam, 0.0, 1.0);
 	vec3 foamColor = (amb + uSunColor * max(L.y, 0.0) * 0.1) * vec3(1.6);
 
@@ -529,6 +549,7 @@ R"GLSL(
 	// no hard edge where the water meets the shore; far away the edge is as soft as the depth buffer is coarse
 	float opacity = smoothstep(0.3 * dz, 0.05 + 1.5 * dz, thickSigned);
 	opacity = max(opacity, foam * smoothstep(0.0, 0.01, thick));
+	opacity = max(opacity, fallSheet * 0.92);   // (the sheet of a fall hangs in front of its rock: no depth under it to measure)
 	opacity *= vRiver.w;   // a river dissolves into the lake it flows into
 	opacity *= wet;
 
