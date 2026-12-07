@@ -31,7 +31,8 @@ namespace GB
 
 		// The camera, sun, sky, fog, point lights and time come from the frame block (FrameConstants), bound by Renderer::Render with the
 		// environment map.
-		void Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth);
+		// `shadowMap`: the sun's shadow map (Renderer's), at unit 0 as the objects and the grass read it.
+		void Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap);
 
 	private:
 		// The GPU mesh of a surface, uploaded from its CPU geometry the first time it is drawn and kept while the geometry lives.

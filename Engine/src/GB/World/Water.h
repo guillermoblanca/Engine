@@ -21,6 +21,7 @@ namespace GB
 		float Foam = 1.0f;             // shoreline and crest foam amount
 		float FoamWidth = 0.35f;       // meters of foam along the shore
 		float RippleStrength = 1.0f;   // normal perturbation from WaterRipples
+		float Caustics = 1.0f;         // the sun's caustics on the bed seen through shallow water (0 = off)
 	};
 
 	// A patch of water (waves are displaced in the shader): its look (Params), where it is (Position; Position.y is the

@@ -122,9 +122,10 @@ namespace GB
 		m_Shader.SetFloat("uFoam", p.Foam);
 		m_Shader.SetFloat("uFoamWidth", p.FoamWidth);
 		m_Shader.SetFloat("uRippleStrength", p.RippleStrength);
+		m_Shader.SetFloat("uCaustics", p.Caustics);
 	}
 
-	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth)
+	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap)
 	{
 		const LakeGpu* lakes = LakesFor(scene.Lakes);
 		if (scene.Water.empty() && !lakes)
@@ -140,6 +141,7 @@ namespace GB
 		m_Shader.SetFloat("uSSR", ssr ? 1.0f : 0.0f);
 		cmd.BindTexture(1, sceneDepth.DepthTexture());
 		cmd.BindTexture(3, sceneResolved.ColorTexture());
+		cmd.BindTexture(0, shadowMap);   // the sun's shadow on the glitter, the body and the caustics (lib/shadow)
 		const bool ripples = scene.Ripples && scene.Ripples->IsValid();
 		if (ripples)
 		{

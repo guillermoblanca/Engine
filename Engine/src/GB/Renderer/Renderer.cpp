@@ -488,7 +488,7 @@ namespace GB
 
 	void Renderer::WaterPass(const Scene& scene)
 	{
-		m_WaterRenderer->Render(scene, *m_SceneMSAA, *m_SceneResolved, *m_SceneDepth);
+		m_WaterRenderer->Render(scene, *m_SceneMSAA, *m_SceneResolved, *m_SceneDepth, m_ShadowMap->DepthTexture());
 	}
 
 	void Renderer::Render(const Scene& scene, const Camera& camera, const Framebuffer* target)

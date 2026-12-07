@@ -71,10 +71,13 @@ uniform vec3 uOriginXZ;     // water center
 uniform float uMask;          // > 0: discard beyond this radius (a lake drawn as a disc)
 uniform int uLakeMesh;        // 1: a lake drawn from its mesh (vBody: the depth and the distance to the shore of the vertices)
 uniform float uLakeSpacing;   // m between the samples of the grid the lake mesh lies on
+uniform float uCaustics;      // strength of the sun's caustics on the bed (0 = off)
+layout(binding = 0) uniform sampler2DShadow uShadowMap;   // the sun's shadow map (lib/shadow)
 #include "lib/sky"
 #include "lib/water_waves"
 
 #include "lib/depth"
+#include "lib/shadow"
 
 // Screen-space reflection: march the reflected ray through the depth buffer. Returns rgb + confidence.
 vec4 TraceReflection(vec3 origin, vec3 dir, float jitter)
@@ -185,6 +188,37 @@ vec2 NoiseBand(vec2 g, vec2 scale, float gain, inout float lost)
 	float w = Band(min(scale.x, scale.y));
 	lost += gain * gain * 0.3 * (1.0 - w * w);   // value noise: mean square gradient ~0.3 per unit
 	return g / scale * gain * w;
+}
+
+// Caustics: the sun focused by the waves into a moving net of bright lines on the bed. One layer is the edges of a Voronoi
+// diagram whose points wander in small circles (F2 - F1 is 0 on an edge), in cells of one unit; returns 0..1, 1 on a line.
+float CausticNet(vec2 p, float t)
+{
+	vec2 i = floor(p), f = fract(p);
+	float d1 = 8.0, d2 = 8.0;
+	for (int y = -1; y <= 1; ++y)
+		for (int x = -1; x <= 1; ++x)
+		{
+			vec2 g = vec2(x, y);
+			vec2 h = vec2(Hash(i + g), Hash(i + g + vec2(37.0, 17.0)));
+			vec2 o = 0.5 + 0.38 * sin(t * (0.7 + 0.5 * h.yx) + 6.2831853 * h);
+			float d = length(g + o - f);
+			if (d < d1) { d2 = d1; d1 = d; }
+			else if (d < d2) d2 = d;
+		}
+	return 1.0 - smoothstep(0.0, 0.18, d2 - d1);
+}
+// Two nets of different sizes, turned and drifting apart, through a slow warp so the lines wobble; filtered to their mean
+// (about 0.25) as the pixel's footprint on the bed grows past the finer net's cells.
+float Caustics(vec2 p, float t)
+{
+	float fine = Band(0.5);
+	if (fine <= 0.0) return 0.25;
+	vec2 w = p + NoiseD(p * 0.35 + vec2(t * 0.05, -t * 0.04)).yz * 0.45;
+	float a = CausticNet(mat2(0.8, -0.6, 0.6, 0.8) * w / 0.9, t * 0.9);
+	float b = CausticNet(w / 0.55 + vec2(11.0, 3.0) + vec2(t * 0.06, t * 0.045), t * 1.2);
+	float c = a * 0.62 + b * 0.38;
+	return mix(0.25, c * c * 1.5, fine);
 }
 )GLSL"   // (two literals: MSVC caps one at 16 KB)
 R"GLSL(
@@ -364,11 +398,14 @@ void main()
 	float cosT = sqrt(1.0 - (1.0 - V.y * V.y) / 1.7689);
 	float path = vdepth * (1.0 + 1.0 / max(cosT, 0.25));
 	vec3 L = normalize(-uSunDir);
+	// The sun's shadow on the water: trees and huts on the bank darken the glitter, the light inside the water and the
+	// caustics on the bed (the surface's shadow stands for the bed's: they are a few metres apart at most).
+	float sunVis = Shadow9(vPos, vec3(0.0, 1.0, 0.0), L);
 	vec3 amb = SkyIrradiance(vec3(0, 1, 0)) * uEnvIntensity * 0.55;
 	// What the water scatters back: its shallow colour where it is thin, the deep colour where it is deep (fine silt
 	// and plankton keep it from being a black hole).
 	float absorb = 1.0 - exp(-vdepth / max(uClarity, 0.05));
-	vec3 body = mix(uShallow, uDeep, pow(absorb, 0.8)) * (amb + uSunColor * max(L.y, 0.0) * 0.06);
+	vec3 body = mix(uShallow, uDeep, pow(absorb, 0.8)) * (amb + uSunColor * max(L.y, 0.0) * 0.06 * mix(0.35, 1.0, sunVis));
 
 	// Refraction: look through the surface along a bent ray. Only take samples that lie behind the water
 	// (objects in front of the surface must not smear into it); the bend grows with the water depth.
@@ -377,6 +414,19 @@ void main()
 	float zR = LinearDepth(texture(uSceneDepth, uvR).r);
 	if (zR < surfZ) uvR = uv;
 	vec3 seen = texture(uSceneColor, uvR).rgb;
+	// Caustics on the bed seen through the water: strongest a little under the surface, gone in the deep (the light that
+	// would draw them is absorbed on the way down and back) and where the bank's shadow falls. They move the light around,
+	// so the bed between the lines is a little darker than before.
+	if (uCaustics > 0.0 && L.y > 0.0)
+	{
+		float cw = uCaustics * sunVis * smoothstep(0.0, 0.25, L.y) * smoothstep(0.03, 0.35, vdepth) * exp(-vdepth / max(uClarity * 0.8, 0.05));
+		if (cw > 0.004)
+		{
+			vec3 bed = vPos - V * rayLen;
+			float c = Caustics(bed.xz, t);
+			seen *= max(1.0 + cw * (c * 2.6 - 0.55), 0.0);
+		}
+	}
 	// Beer-Lambert along that path: red goes first, then green, blue survives longest; what is lost is replaced by the
 	// light the water itself scatters toward the eye.
 	vec3 T = exp(-vec3(0.9, 0.25, 0.12) * path / max(uClarity, 0.05));
@@ -401,7 +451,7 @@ void main()
 	float D = a2 / (3.14159265 * dd * dd);
 	float vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2) + 1e-5);
 	float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
-	vec3 glint = uSunColor * min(D * vis * nl * Fh, 40.0) * step(0.0, L.y);
+	vec3 glint = uSunColor * min(D * vis * nl * Fh, 40.0) * step(0.0, L.y) * sunVis;
 	// Lamps and torches glitter on the surface too.
 	for (int i = 0; i < uPointCount; ++i)
 	{
