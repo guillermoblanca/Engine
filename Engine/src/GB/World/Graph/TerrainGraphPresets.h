@@ -28,6 +28,7 @@ namespace GB
 		int TreeCount = 1260, RockCount = 210;   // spots tried (the world keeps its budget of them)
 		float ForestMoisture = 0.525f;           // moister than this is forest
 		float SeaLevel = 0.0f;                   // Island: the sea's level (metres)
+		int Islands = 1;                         // Island: more than one makes an archipelago (island_shape's Islands)
 	};
 
 	// The graph of a world of generator 4: the engine's hills or dunes, the lake in the broadest basin and the river down the drainage, dug in;

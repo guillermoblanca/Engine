@@ -108,10 +108,11 @@ namespace GB
 		{
 			WorldGraphOptions o;
 			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes
-				: desc.Type == WorldType::Island ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
+				: IsSeaWorld(desc.Type) ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
+			o.Islands = desc.Type == WorldType::Archipelago ? 5 : 1;   // (as many as fit: the node places them)
 			// (an island has the sea round it and no lake or river of its own yet: a river would have to find the sea, and lake_site the land)
-			o.Lake = desc.Lake && desc.Type != WorldType::Island;
-			o.River = desc.River && desc.Type != WorldType::Island;
+			o.Lake = desc.Lake && !IsSeaWorld(desc.Type);
+			o.River = desc.River && !IsSeaWorld(desc.Type);
 			o.Erosion = desc.Erosion;
 			const WaterGenParams water = DefaultWaterGen(desc.Type == WorldType::Alpine, true);
 			o.LakeRadius = water.LakeRadius;
@@ -641,7 +642,7 @@ namespace GB
 			add(TreeSpecies::Broadleaf, 8.0f, 1); add(TreeSpecies::Broadleaf, 10.5f, 2); add(TreeSpecies::Broadleaf, 7.0f, 3, { 1.15f, 1.0f, 0.7f });   // 0-2 broadleaf
 			add(TreeSpecies::Conifer, 11.0f, 4); add(TreeSpecies::Conifer, 14.0f, 5); add(TreeSpecies::Conifer, 8.5f, 6);                               // 3-5 conifers
 			add(TreeSpecies::Bare, 8.0f, 7);                                                                                                            // 6 dead tree
-			if (desc.Type == WorldType::Island)   // 7-9 coconut palms, for the coast
+			if (IsSeaWorld(desc.Type))   // 7-9 coconut palms, for the coast
 				for (uint32_t i = 0; i < 3; ++i) add(TreeSpecies::Palm, 6.5f + 1.6f * static_cast<float>(i), 20u + i);
 		}
 		// a graph whose trees come from tree_species chose their species: the recipes are its palette, Variety of each (Variant indexes them)
@@ -684,11 +685,11 @@ namespace GB
 				if (speciesNode) { pl.Variant = std::clamp(pl.Variant, 0, static_cast<int>(w.TreeRecipes.size()) - 1); w.Trees.push_back(pl); continue; }
 				if (desert) { pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, palmVariantSalt) * 2.99f); w.Trees.push_back(pl); continue; }
 				// (an island's heights are measured from the sea's level, not from the sea floor)
-				const float low = desc.Type == WorldType::Island ? std::max(minH, 0.0f) : minH;
+				const float low = IsSeaWorld(desc.Type) ? std::max(minH, 0.0f) : minH;
 				const float alt = glm::clamp((pl.Position.y - low) / std::max(maxH - low, 1.0f), 0.0f, 1.0f);
 				const float r = Hash2(pl.Position.x, pl.Position.z, speciesSalt);
 				// conifers high up (and on a mountain); on an island the lowland is broadleaf, more so where the soil is rich
-				const float conifer = desc.Type == WorldType::Island ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
+				const float conifer = IsSeaWorld(desc.Type) ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
 					: glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
 				const Biome b = w.BiomeAt(pl.Position.x, pl.Position.z);
 				if (b == Biome::Rock && r < 0.15f) pl.Variant = 6;
@@ -698,7 +699,7 @@ namespace GB
 			}
 			// an island's coast: coconut palms along the top of the beach, a few metres to a few tens from the sea, in groves and alone, leaning
 			// and apart from the trees inland (the salt and the sand keep the others back)
-			if (desc.Type == WorldType::Island && !speciesNode && w.TreeRecipes.size() >= 10)
+			if (IsSeaWorld(desc.Type) && !speciesNode && w.TreeRecipes.size() >= 10)
 			{
 				const uint32_t groveSalt = salt(37u), palmSalt2 = salt(41u), palmPickSalt = salt(43u);
 				const std::vector<TreePlacement> inland = w.Trees;

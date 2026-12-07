@@ -755,7 +755,7 @@ namespace GB::Editor
 			d.GraphCache.reset();
 			if (!a.empty())
 			{
-				if (!ParseWorldType(Lower(a[0]), d.Type)) return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert, island)" };
+				if (!ParseWorldType(Lower(a[0]), d.Type)) return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert, island, archipelago)" };
 			}
 			auto given = [&](size_t i) { return a.size() > i && a[i] != "-"; };   // "-" keeps the current value of that argument
 			if (given(1)) d.Seed = static_cast<uint32_t>(std::atoi(a[1].c_str()));
@@ -1859,6 +1859,7 @@ namespace GB::Editor
 				if (ImGui::MenuItem("Alpine")) Execute("generate alpine");
 				if (ImGui::MenuItem("Desert")) Execute("generate desert");
 				if (ImGui::MenuItem("Island")) Execute("generate island");
+				if (ImGui::MenuItem("Archipelago")) Execute("generate archipelago");
 				ImGui::EndMenu();
 			}
 			if (ImGui::MenuItem("New scene", "empty: camera and sun only")) Execute("scene new");
@@ -2152,7 +2153,7 @@ namespace GB::Editor
 	{
 		if (ImGui::Begin("World", &m_Panels.World))
 		{
-			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island" };   // (in the order of WorldType)
+			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island", "Archipelago" };   // (in the order of WorldType)
 			m_WorldTypeIndex = static_cast<int>(m_WorldDesc.Type);
 			if (ImGui::Combo("type", &m_WorldTypeIndex, types, kWorldTypeCount))
 				m_WorldDesc.Type = static_cast<WorldType>(m_WorldTypeIndex);

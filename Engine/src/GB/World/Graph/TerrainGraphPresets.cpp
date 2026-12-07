@@ -377,7 +377,7 @@ namespace GB
 		const char* ground = "ground";
 		if (island)   // the hills made an island: a ragged coast, a shelf down to the sea floor at the map's edge (the sea itself comes after the rain)
 		{
-			b.Node("island", "island_shape", { { "Level", o.SeaLevel } }, "", 290, 360);
+			b.Node("island", "island_shape", { { "Level", o.SeaLevel }, { "Islands", o.Islands } }, "", 290, 360);
 			b.Edge("ground", "height", "island", "height");
 			ground = "island";
 		}
@@ -424,6 +424,14 @@ namespace GB
 				b.Edge("dry", "mask", "rain", "mask");
 			}
 			ground = "rain";
+			// on an island's high ground the droplets dig single-texel pits and leave spikes between them on the steep flanks (metres high):
+			// a little thermal erosion knocks them down, keeping the gullies, the ridges and the cliffs
+			if (island)
+			{
+				b.Node("rockfall", "erosion_thermal", { { "Iterations", 8 }, { "TalusAngleDegrees", 34 }, { "Strength", 0.5 } }, "", 1950, 160);
+				b.Edge("rain", "height", "rockfall", "height");
+				ground = "rockfall";
+			}
 		}
 		// the sea round an island: everything under its level the map's edge reaches, flooded on the ground as the rain left it
 		const char* inland = water;   // the lakes and the river (what leaves mud and gravel); the sea leaves sand
@@ -499,17 +507,17 @@ namespace GB
 		b.Edge(ground, groundPort, "stones", "height");
 		b.Edge("rock_chance", "weight", "stones", "density");
 		b.Output("out_rocks", "rocks", "stones", "placements", 3050, 840);
-		// on mountains, bare rock shows on the faces through the snow
-		if (mountains)
+		// on mountains, bare rock shows on the faces through the snow; on an island, on the steep flanks of its high ground and its cliffs
+		if (mountains || island)
 		{
-			b.Node("faces", "mask_slope", { { "MinDegrees", 30 }, { "Falloff", 10 } }, "", 2050, 1000);
+			b.Node("faces", "mask_slope", { { "MinDegrees", mountains ? 30 : 40 }, { "Falloff", mountains ? 10 : 6 } }, "", 2050, 1000);
 			b.Edge(ground, groundPort, "faces", "height");
 		}
 		// What the water leaves on the ground: mud on the lake bed and its shore, gravel in the river bed and along it, wet grass in a band around
 		// the water (layer_wet, sized for a lake of tens of metres, its bands ragged; no dried mud: its cracked texture reads as paving at the
 		// scale of these lakes); on an island, sand on the beaches and the sea bed. Without them the bed under the water was the meadow's grass,
 		// and the water a film over a lawn. The layers go through layer_normalize as a partition (grass is the rest).
-		const char* rock = mountains ? "faces" : nullptr;
+		const char* rock = mountains || island ? "faces" : nullptr;
 		const char* rockPort = "mask";
 		if (water)
 		{

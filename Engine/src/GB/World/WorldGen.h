@@ -14,9 +14,11 @@
 namespace GB
 {
 	// Island: an island in the sea (generator 4 and later: island_shape and sea in its graph; older generators build it as Temperate).
-	enum class WorldType { Temperate, Alpine, Desert, Island };
-	inline constexpr int kWorldTypeCount = 4;
-	// The lower-case name of a type ("temperate", "alpine", "desert", "island"): saves, presets and commands use it.
+	enum class WorldType { Temperate, Alpine, Desert, Island, Archipelago };
+	inline constexpr int kWorldTypeCount = 5;
+	// An island or an archipelago: a world in the sea (its coast, beaches, reef, palms and sea life).
+	inline bool IsSeaWorld(WorldType type) { return type == WorldType::Island || type == WorldType::Archipelago; }
+	// The lower-case name of a type ("temperate", "alpine", "desert", "island", "archipelago"): saves, presets and commands use it.
 	inline const char* WorldTypeName(WorldType type)
 	{
 		switch (type)
@@ -24,6 +26,7 @@ namespace GB
 		case WorldType::Alpine: return "alpine";
 		case WorldType::Desert: return "desert";
 		case WorldType::Island: return "island";
+		case WorldType::Archipelago: return "archipelago";
 		default: return "temperate";
 		}
 	}
