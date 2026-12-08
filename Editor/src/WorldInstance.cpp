@@ -360,6 +360,30 @@ namespace GB::Editor
 		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds, {} of vultures, {} herons' rounds", flocks[0], flocks[1], flocks[2], flocks[3], flocks[4], flocks[5]);
 	}
 
+	void WorldInstance::ApplyLocalAir(Scene& scene, const glm::vec3& at, float hours) const
+	{
+		if (!m_World || !m_World->HasClimate()) return;
+		const ClimateSample c = m_World->ClimateAt(at.x, at.z);
+		const float marsh = c.Of(ClimateZone::Wetland), desert = c.Of(ClimateZone::Desert);
+		Environment& env = scene.Env;
+		if (marsh > 0.01f)
+		{
+			// the mist lies in the hollows (a steep fall with height) and lifts as the day warms
+			const float h = std::fmod(hours, 24.0f);
+			const float dawn = glm::smoothstep(4.0f, 6.5f, h) * (1.0f - glm::smoothstep(9.0f, 12.0f, h));
+			const float mist = marsh * (0.55f + 0.45f * dawn);
+			env.FogDensity = std::max(env.FogDensity, 0.024f * mist);
+			env.FogHeightFalloff = glm::mix(env.FogHeightFalloff, 0.04f, mist);
+			const float lum = glm::dot(env.FogColor, glm::vec3(0.3f, 0.55f, 0.15f));
+			env.FogColor = glm::mix(env.FogColor, lum * glm::vec3(0.98f, 1.04f, 0.84f), 0.8f * mist);   // (greenish, not the sky's blue)
+		}
+		if (desert > 0.01f)
+		{
+			env.FogDensity = std::max(env.FogDensity, 0.0018f * desert);
+			env.FogColor = glm::mix(env.FogColor, env.FogColor * glm::vec3(1.1f, 0.98f, 0.82f), 0.7f * desert);   // (dust in the air: a warm haze)
+		}
+	}
+
 	void WorldInstance::AddUndergrowth(Scene& scene) const
 	{
 		if (!m_World) return;

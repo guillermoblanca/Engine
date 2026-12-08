@@ -619,7 +619,7 @@ namespace GB
 			}
 			forestMoisture = "climate"; forestMoisturePort = "forest_moisture";
 			// the marsh's pools: many small, shallow ponds in its wettest hollows (the oasis node, masked to the wetland)
-			b.Node("marsh", "oasis", { { "Count", 7 }, { "Radius", 4.5 }, { "Depth", 0.8 }, { "MinDistance", 26 }, { "MinHollow", 0.05 }, { "Reach", 8 }, { "Seed", 3 } }, "", 2300, 280);
+			b.Node("marsh", "oasis", { { "Count", 18 }, { "Radius", 7 }, { "Depth", 0.8 }, { "MinDistance", 20 }, { "MinHollow", 0.05 }, { "Reach", 8 }, { "Seed", 3 } }, "", 2300, 280);
 			b.Edge(ground, groundPort, "marsh", "height");
 			b.Edge("climate", "wetland", "marsh", "mask");
 			b.Edge(water, "water", "marsh", "water");
