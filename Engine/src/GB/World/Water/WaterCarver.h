@@ -54,6 +54,10 @@ namespace GB
 		// more where it is steeper, varied along the river). 0 = no falls.
 		float FallSlope = 0.14f;
 		float FallStep = 2.2f;
+		// Reaches that are not all alike: along the course the width swings by up to this fraction (wide, shallow pools and narrow, deeper
+		// runs, from noise of VariationSeed over a few tens of metres). 0 = the width of the hydraulic geometry alone.
+		float WidthVariation = 0.0f;
+		uint32_t VariationSeed = 0;
 	};
 
 	// The height of one terrain sample once the lake is dug: `h` is what the hills alone give at `pos`.

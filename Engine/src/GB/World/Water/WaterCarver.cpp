@@ -2,6 +2,7 @@
 #include "GB/World/Water/RiverHydraulics.h"
 #include "GB/World/PathGeometry.h"
 #include "GB/World/SegmentGrid.h"
+#include "GB/World/TerrainNoise.h"
 #include <algorithm>
 #include <cmath>
 
@@ -87,6 +88,17 @@ namespace GB
 					const float t = glm::smoothstep(0.0f, shape.SpringLength, arc[static_cast<size_t>(i)]);
 					halfWidth[static_cast<size_t>(i)] *= glm::mix(shape.SourceWidth, 1.0f, t);
 					depth[static_cast<size_t>(i)] *= glm::mix(shape.SourceDepth, 1.0f, t);
+				}
+				// pools and narrows: the width swings along the course (two scales of noise), the depth a little the other way (a narrow run is
+				// deeper); none in the spring and the mouth, which keep their own shapes
+				if (shape.WidthVariation > 0.0f)
+				{
+					const float a = arc[static_cast<size_t>(i)];
+					const float v = 2.0f * (0.65f * TerrainNoise::Fbm(a / 55.0f, 3.7f, 2, shape.VariationSeed) + 0.35f * TerrainNoise::Fbm(a / 17.0f, 9.1f, 2, shape.VariationSeed + 7u)) - 1.0f;
+					const float keep = glm::smoothstep(0.0f, std::max(shape.SpringLength, 1.0f), a) * (1.0f - mouth[static_cast<size_t>(i)]);
+					const float k = 1.0f + shape.WidthVariation * std::clamp(v * 1.6f, -1.0f, 1.0f) * keep;
+					halfWidth[static_cast<size_t>(i)] *= k;
+					depth[static_cast<size_t>(i)] *= glm::mix(1.0f, 1.0f / k, 0.5f);
 				}
 				if (sea)   // past the coast the channel shoals out into the sea floor
 					depth[static_cast<size_t>(i)] *= glm::mix(1.0f, 0.35f, glm::smoothstep(coastArc - 2.0f * shape.MouthLength, coastArc, arc[static_cast<size_t>(i)]))

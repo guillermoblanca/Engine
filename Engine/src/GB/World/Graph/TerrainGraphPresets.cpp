@@ -407,6 +407,15 @@ namespace GB
 		else b.Node("ground", "hills", { { "Height", mountains ? 58 : 16 }, { "Scale", mountains ? 190 : 140 }, { "Flatten", mountains ? 0.05 : 0.25 } }, "", 40, 200);
 		// the water: where the lake goes and where the rain runs, analysed on the ground with the lake dug (as GB/World/Water/WaterPlanner.h does), then carved
 		const char* ground = "ground";
+		if (climate)   // each zone's own ground: plains in the steppe, hummocks in the taiga, ridges in the tundra, dunes in the desert
+		{
+			b.Node("climate_relief", "climate", { { "Span", o.ClimateSpan }, { "Wetland", 0 } }, "", 40, 360);
+			b.Edge("ground", "height", "climate_relief", "height");
+			b.Node("relief", "zone_relief", { { "Dune", 0 } }, "", 290, 200);   // (the dunes come after the water: before, their hollows break the drainage)
+			b.Edge("ground", "height", "relief", "height");
+			for (const char* z : { "taiga", "steppe", "desert", "tundra" }) b.Edge("climate_relief", z, "relief", z);
+			ground = "relief";
+		}
 		if (island)   // the hills made an island: a ragged coast, a shelf down to the sea floor at the map's edge (the sea itself comes after the rain)
 		{
 			b.Node("island", "island_shape", { { "Level", o.SeaLevel }, { "Islands", o.Islands } }, "", 290, 360);
@@ -457,10 +466,10 @@ namespace GB
 			b.Edge("fill", "height", "course", "height");
 			b.Edge("drainage", "flow", "course", "flow");
 			if (outlets) b.Edge(outlets, outletsPort, "course", "outlets");
-			if (island) b.Node("river", "river_carve", { { "Width", o.RiverWidth * 0.7 }, { "EndLevel", o.SeaLevel } }, "", 1540, 40);   // (an island's: a smaller river)
+			if (island) b.Node("river", "river_carve", { { "Width", o.RiverWidth * 0.7 }, { "EndLevel", o.SeaLevel }, { "Meander", 0.6 }, { "WidthVariation", 0.3 } }, "", 1540, 40);   // (an island's: a smaller river)
 			else if (climate)   // (a continent's: meanders on its flats, a delta into the lake, tributaries; dry beds in the steppe and the desert)
 			{
-				b.Node("river", "river_carve", { { "Width", o.RiverWidth }, { "Meander", 1.1 }, { "Delta", 2 } }, "", 1540, 40);
+				b.Node("river", "river_carve", { { "Width", o.RiverWidth }, { "Meander", 1.1 }, { "Delta", 2 }, { "WidthVariation", 0.35 } }, "", 1540, 40);
 				b.Node("climate_pre", "climate", { { "Span", o.ClimateSpan }, { "Wetland", 0 } }, "", 1290, 360);
 				b.Edge(ground, groundPort, "climate_pre", "height");
 				b.Node("dry_country", "combine", { { "Mode", 0 } }, "", 1290, 440);
@@ -468,7 +477,7 @@ namespace GB
 				b.Edge("climate_pre", "desert", "dry_country", "b");
 				b.Edge("dry_country", "out", "river", "dry");
 			}
-			else b.Node("river", "river_carve", { { "Width", o.RiverWidth } }, "", 1540, 40);
+			else b.Node("river", "river_carve", { { "Width", o.RiverWidth }, { "Meander", 0.7 }, { "WidthVariation", 0.3 } }, "", 1540, 40);
 			b.Edge(ground, groundPort, "river", "height");
 			b.Edge("course", "river", "river", "river");
 			if (water) b.Edge(water, "water", "river", "water");
@@ -508,6 +517,18 @@ namespace GB
 				b.Node("climate_pre", "climate", { { "Span", o.ClimateSpan }, { "Wetland", 0 } }, "", 1950, 300);
 				b.Edge(ground, groundPort, "climate_pre", "height");
 			}
+			// the desert's dunes, kept off the water and its banks
+			b.Node("dunes", "zone_relief", { { "Flatten", 0 }, { "Swell", 0 }, { "Hummock", 0 }, { "Ridge", 0 }, { "Knob", 0 }, { "Dune", 3.5 } }, "", 1950, 400);
+			b.Edge(ground, groundPort, "dunes", "height");
+			b.Edge(zones, "desert", "dunes", "desert");
+			if (water)
+			{
+				b.Node("dune_keep", "mask_water", { { "Reach", 6 }, { "Falloff", 30 } }, "", 1800, 400);
+				b.Edge(ground, groundPort, "dune_keep", "height");
+				b.Edge(water, "water", "dune_keep", "water");
+				b.Edge("dune_keep", "mask", "dunes", "mask");
+			}
+			ground = "dunes";
 			b.Node("oasis", "oasis", { { "Count", 3 }, { "Radius", 8 } }, "", 2050, 300);
 			b.Edge(ground, groundPort, "oasis", "height");
 			b.Edge(zones, "desert", "oasis", "mask");
@@ -620,9 +641,24 @@ namespace GB
 		// rocks: mostly on rock, by the water and in the snow
 		b.Node("rock_chance", "biome_weights", { { "Shore", 0.35 }, { "Meadow", 0.05 }, { "Forest", 0.05 }, { "Rock", 0.5 }, { "Snow", 0.25 }, { "Dunes", 0.05 } }, "", 2300, 840);
 		b.Edge(biomes, "biome", "rock_chance", "biome");
-		b.Node("stones", "scatter", { { "Count", o.RockCount }, { "Variants", 6 }, { "MinSpacing", 5 }, { "MaxSlopeDegrees", 55 }, { "Probabilistic", 1 }, { "Seed", 2 } }, "", 2800, 840);
+		const char* rockDensity = "rock_chance";
+		const char* rockDensityPort = "weight";
+		if (climate)   // boulders strewn over the tundra, outcrops of stone in the desert and the steppe, few in the taiga's moss
+		{
+			b.Node("rocks_tundra", "combine", { { "Mode", 4 }, { "WeightB", 0.45 } }, "", 2550, 840);
+			b.Edge("rock_chance", "weight", "rocks_tundra", "a");
+			b.Edge("climate", "tundra", "rocks_tundra", "b");
+			b.Node("rocks_desert", "combine", { { "Mode", 4 }, { "WeightB", 0.12 } }, "", 2550, 900);
+			b.Edge("rocks_tundra", "out", "rocks_desert", "a");
+			b.Edge("climate", "desert", "rocks_desert", "b");
+			b.Node("rocks_steppe", "combine", { { "Mode", 4 }, { "WeightB", 0.05 } }, "", 2550, 960);
+			b.Edge("rocks_desert", "out", "rocks_steppe", "a");
+			b.Edge("climate", "steppe", "rocks_steppe", "b");
+			rockDensity = "rocks_steppe"; rockDensityPort = "out";
+		}
+		b.Node("stones", "scatter", { { "Count", climate ? o.RockCount * 2 : o.RockCount }, { "Variants", 6 }, { "MinSpacing", 5 }, { "MaxSlopeDegrees", 55 }, { "Probabilistic", 1 }, { "Seed", 2 } }, "", 2800, 840);
 		b.Edge(ground, groundPort, "stones", "height");
-		b.Edge("rock_chance", "weight", "stones", "density");
+		b.Edge(rockDensity, rockDensityPort, "stones", "density");
 		b.Output("out_rocks", "rocks", "stones", "placements", 3050, 840);
 		// on mountains, bare rock shows on the faces through the snow; on an island, on the steep flanks of its high ground and its cliffs
 		if (mountains || island)
@@ -634,8 +670,8 @@ namespace GB
 		// the water (layer_wet, sized for a lake of tens of metres, its bands ragged; no dried mud: its cracked texture reads as paving at the
 		// scale of these lakes); on an island, sand on the beaches and the sea bed. Without them the bed under the water was the meadow's grass,
 		// and the water a film over a lawn. The layers go through layer_normalize as a partition (grass is the rest).
-		const char* rock = mountains || island ? "faces" : nullptr;
-		const char* rockPort = "mask";
+		const char* rock = mountains || island ? "faces" : climate ? "relief" : nullptr;   // (a continent's: the tundra's outcrops)
+		const char* rockPort = climate ? "outcrop" : "mask";
 		if (water)
 		{
 			b.Node("layers", "layer_normalize", {}, "", 2800, 1160);
