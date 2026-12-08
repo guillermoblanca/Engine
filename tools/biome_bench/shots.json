@@ -52,7 +52,10 @@
     "ground+25",
     0
    ],
-   "ref": "mountain"
+   "ref": "mountain",
+   "sky": {
+    "clouds": 0.5
+   }
   },
   {
    "name": "taiga",
@@ -67,7 +70,12 @@
     "ground+6",
     -100
    ],
-   "ref": "taiga"
+   "ref": "taiga",
+   "sky": {
+    "clouds": 0.85,
+    "haze": 0.6,
+    "fog": 0.006
+   }
   },
   {
    "name": "alpine_meadow",
@@ -82,7 +90,11 @@
     "ground+20",
     0
    ],
-   "ref": "alpine_meadow"
+   "ref": "alpine_meadow",
+   "sky": {
+    "clouds": 0.6,
+    "haze": 0.3
+   }
   },
   {
    "name": "temperate",
@@ -157,7 +169,11 @@
     "ground+3",
     -120
    ],
-   "ref": "tundra"
+   "ref": "tundra",
+   "sky": {
+    "clouds": 0.6,
+    "haze": 0.3
+   }
   },
   {
    "name": "wetland",
@@ -172,7 +188,12 @@
     "ground+3",
     120
    ],
-   "ref": "wetland"
+   "ref": "wetland",
+   "sky": {
+    "clouds": 0.7,
+    "haze": 0.6,
+    "fog": 0.008
+   }
   },
   {
    "name": "savanna",
@@ -182,12 +203,15 @@
    "camera": [
     90,
     4,
-    60,
-    0,
+    50,
+    100,
     "ground+3",
-    160
+    20
    ],
-   "ref": "savanna"
+   "ref": "savanna",
+   "sky": {
+    "haze": 0.4
+   }
   }
  ]
 }

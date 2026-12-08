@@ -723,12 +723,12 @@ namespace GB
 				break;
 			}
 			case SurfaceLayerKind::Snow: color = glm::vec3(0.93f, 0.95f, 0.99f) * (0.96f + 0.04f * fine); break;
-			case SurfaceLayerKind::Grass: color = glm::vec3(0.30f, 0.45f, 0.16f) * (0.86f + 0.28f * patch) * (0.9f + 0.2f * fine); break;
+			case SurfaceLayerKind::Grass: color = glm::vec3(0.33f, 0.38f, 0.19f) * (0.86f + 0.28f * patch) * (0.9f + 0.2f * fine); break;
 			case SurfaceLayerKind::Dry:
 			{
 				// sun-cured grass: olive where it is only drying, straw where it is dry through, in patches
 				const float cure = glm::clamp(w * 1.2f + (patch - 0.5f) * 0.8f, 0.0f, 1.0f);
-				color = glm::mix(glm::vec3(0.36f, 0.42f, 0.17f), glm::vec3(0.55f, 0.50f, 0.27f), cure) * (0.9f + 0.2f * fine);
+				color = glm::mix(glm::vec3(0.44f, 0.42f, 0.22f), glm::vec3(0.60f, 0.52f, 0.30f), cure) * (0.9f + 0.2f * fine);
 				w = glm::clamp(w * 0.85f, 0.0f, 1.0f);
 				break;
 			}
@@ -737,7 +737,7 @@ namespace GB
 				// crowns of 4-7 m, lit on top and dark in the gaps between them, broadleaf greens mixed with darker conifers in clumps
 				const float crowns = ValueNoise(x / 4.5f, z / 4.5f, 421) * 0.65f + ValueNoise(x / 1.8f, z / 1.8f, 431) * 0.35f;
 				const float species = Fbm(x / 60.0f, z / 60.0f, 3, 433);
-				const glm::vec3 lit = glm::mix(glm::vec3(0.17f, 0.25f, 0.08f), glm::vec3(0.10f, 0.17f, 0.08f), glm::clamp((species - 0.42f) * 5.0f, 0.0f, 1.0f));
+				const glm::vec3 lit = glm::mix(glm::vec3(0.16f, 0.21f, 0.09f), glm::vec3(0.10f, 0.15f, 0.09f), glm::clamp((species - 0.42f) * 5.0f, 0.0f, 1.0f));
 				color = glm::mix(glm::vec3(0.07f, 0.10f, 0.05f), lit * 1.25f, glm::clamp((crowns - 0.25f) * 2.2f, 0.0f, 1.0f));
 				break;
 			}
@@ -779,7 +779,7 @@ namespace GB
 				const float groove = glm::clamp(0.5f - SurfaceDetail(x, z) * 0.9f, 0.0f, 1.0f);
 				const float tone = Fbm(x / 14.0f, z / 14.0f, 3, 311);
 				const float t = glm::clamp(band * 0.45f + (1.0f - tone) * 0.6f - 0.15f, 0.0f, 1.0f);
-				color = layer.Kind == SurfaceLayerKind::Rock ? glm::mix(glm::vec3(0.55f, 0.43f, 0.35f), glm::vec3(0.33f, 0.25f, 0.21f), t)   // warm granite
+				color = layer.Kind == SurfaceLayerKind::Rock ? glm::mix(glm::vec3(0.50f, 0.47f, 0.43f), glm::vec3(0.30f, 0.28f, 0.26f), t)   // granite
 					: glm::mix(glm::vec3(0.47f, 0.45f, 0.43f), glm::vec3(0.27f, 0.26f, 0.25f), t);                                            // a grey wall
 				color *= (0.7f + 0.45f * groove) * (0.9f + 0.2f * fine) * (1.0f - 0.15f * glm::clamp(slope * 1.5f, 0.0f, 1.0f));
 				break;
@@ -806,7 +806,7 @@ namespace GB
 				break;
 			case SurfaceLayerKind::Mud: color = glm::vec3(0.26f, 0.21f, 0.16f) * (0.9f + 0.2f * fine); break;
 			case SurfaceLayerKind::MudDry: color = glm::mix(glm::vec3(0.50f, 0.43f, 0.33f), glm::vec3(0.43f, 0.37f, 0.29f), patch) * (0.85f + 0.3f * fine); break;
-			case SurfaceLayerKind::GrassWet: color = glm::vec3(0.17f, 0.33f, 0.12f) * (0.86f + 0.28f * patch) * (0.9f + 0.2f * fine); break;
+			case SurfaceLayerKind::GrassWet: color = glm::vec3(0.20f, 0.28f, 0.13f) * (0.86f + 0.28f * patch) * (0.9f + 0.2f * fine); break;
 			case SurfaceLayerKind::Path: color = glm::vec3(0.50f, 0.42f, 0.31f) * (0.9f + 0.2f * fine); break;
 			}
 			if (!m_GroundTint.empty()) color *= GroundTintAt(layer.Kind, x, z);

@@ -35,8 +35,8 @@ namespace GB
 				const float shade = 0.9f + 0.18f * Fbm2(x / 55.0f, z / 55.0f, seed + 7u);
 				const glm::vec3 sand = glm::mix(glm::vec3(1.12f, 1.04f, 0.9f), glm::vec3(1.12f, 0.88f, 0.68f), hue) * shade;
 				const glm::vec3 reg = glm::vec3(1.45f, 1.05f, 0.7f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
-				const glm::vec3 sandstone(1.12f, 0.92f, 0.76f);
-				const glm::vec3 granite(0.66f, 0.76f, 0.96f);
+				const glm::vec3 sandstone(1.32f, 0.96f, 0.72f);
+				const glm::vec3 granite(0.92f, 0.95f, 1.0f);
 				float desert = desertWorld ? 1.0f : 0.0f;
 				float taiga = 0.0f, steppe = 0.0f, tundra = 0.0f, wetland = 0.0f;
 				if (!desertWorld && w.HasClimate())
@@ -62,7 +62,7 @@ namespace GB
 					return glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.55f, 0.2f, -0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
 						+ wetland * glm::vec3(-0.35f, -0.08f, -0.2f) + desert * glm::vec3(0.6f, 0.3f, -0.35f), glm::vec3(0.3f)) * (one + patch * glm::vec3(0.3f, 0.16f, -0.12f));
 				}
-				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.08f, 0.02f, -0.12f) + tundra * glm::vec3(0.06f, -0.1f, -0.16f);
+				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.3f, 0.1f, -0.3f) + tundra * glm::vec3(0.06f, -0.1f, -0.16f);
 				case SurfaceLayerKind::Mud:
 				case SurfaceLayerKind::MudDry: return one + desert * glm::vec3(0.2f, 0.06f, -0.1f) + wetland * glm::vec3(-0.12f, -0.08f, -0.04f);
 				default: return one;

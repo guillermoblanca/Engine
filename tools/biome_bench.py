@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Biome bench: the same views of each biome, every time, beside its reference painting, with numbers to compare them.
 
-Each shot in tools/biome_bench/shots.json is a world (type and seed), an hour and a camera; the editor renders them without a window
+Each shot in tools/biome_bench/shots.json is a world (type and seed), an hour, a camera and optionally a sky (clouds, haze, fog density); the editor renders them without a window
 (one run per world), and each render is measured against its reference (tests/biome_refs/<ref>.jpg) in CIELAB:
 
   - lightness: mean and spread (contrast) of L*;
@@ -31,6 +31,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(ROOT, "tools", "biome_bench", "shots.json")
 REFS = os.path.join(ROOT, "tests", "biome_refs")
+SKY = {"clouds": 0.3, "haze": 0.0, "fog": 0.0011}   # the editor's clear day (EditorApp: TimeOfDay, the scene's haze); a shot's "sky" overrides
 SIZE = (448, 336)   # the size both images are measured at (the references' aspect, about 4:3)
 
 
@@ -101,7 +102,9 @@ def render(editor, shots, out, quality):
         cmds = [f"generate {world} {seed}", "wait 40"]
         for s in group:
             c = s["camera"]
-            cmds += [f"time {s.get('hour', 11)}", f"camera {c[0]} {c[1]} {c[2]} {c[3]} {c[4]} {c[5]}", f"wait {s.get('wait', 5)}",
+            sky = {**SKY, **s.get("sky", {})}   # every shot sets the whole sky, so one shot's mist does not carry into the next
+            cmds += [f"set tod.clouds {sky['clouds']}", f"set tod.haze {sky['haze']}", f"set fog.density {sky['fog']}",
+                     f"time {s.get('hour', 11)}", f"camera {c[0]} {c[1]} {c[2]} {c[3]} {c[4]} {c[5]}", f"wait {s.get('wait', 5)}",
                      f"screenshot {os.path.join(out, s['name'] + '.png')}"]
         cmds.append("quit")
         args = [editor, "--hidden", f"--quality={quality}", "--exec=" + "; ".join(cmds)]

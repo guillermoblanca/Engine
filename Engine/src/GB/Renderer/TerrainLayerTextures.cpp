@@ -98,7 +98,7 @@ namespace GB::TerrainLayerTextures
 			Texel t;
 			t.Height = 0.45f * n + Face(big, 0.35f) + Face(small, 0.12f) * split + 0.06f * grain - 0.3f * crack;
 			const float tone = std::clamp(n * 0.7f + RandId(big.Id, 4) * 0.3f + Face(big, 0.4f) - 0.05f, 0.0f, 1.0f);
-			vec3 col = glm::mix(vec3(0.33f, 0.28f, 0.24f), vec3(0.62f, 0.54f, 0.46f), tone) * (0.9f + 0.2f * grain);
+			vec3 col = glm::mix(vec3(0.32f, 0.30f, 0.28f), vec3(0.60f, 0.57f, 0.53f), tone) * (0.9f + 0.2f * grain);
 			col = glm::mix(col, vec3(0.42f, 0.42f, 0.33f), lichen * 0.35f);
 			t.Color = col * (1.0f - 0.45f * crack);
 			t.Rough = 0.85f;
@@ -135,8 +135,8 @@ namespace GB::TerrainLayerTextures
 			return t;
 		}
 		Texel GrassPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.32f, 0.25f, 0.17f), vec3(0.25f, 0.28f, 0.15f), vec3(0.44f, 0.44f, 0.29f), 0.65f, 0.9f); }
-		Texel GrassWetPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.20f, 0.16f, 0.11f), vec3(0.12f, 0.26f, 0.08f), vec3(0.22f, 0.38f, 0.13f), 0.75f, 0.7f); }
-		Texel DryPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.44f, 0.36f, 0.24f), vec3(0.42f, 0.42f, 0.20f), vec3(0.68f, 0.60f, 0.35f), 0.6f, 0.95f); }
+		Texel GrassWetPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.20f, 0.16f, 0.11f), vec3(0.14f, 0.21f, 0.09f), vec3(0.25f, 0.32f, 0.15f), 0.75f, 0.7f); }
+		Texel DryPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.44f, 0.36f, 0.24f), vec3(0.48f, 0.44f, 0.24f), vec3(0.70f, 0.61f, 0.37f), 0.6f, 0.95f); }
 
 		// Forest floor: fallen leaves of browns and ochres over dark humus, a few twigs.
 		Texel ForestPattern(float u, float v, uint32_t s)
@@ -467,18 +467,18 @@ namespace GB::TerrainLayerTextures
 			// (Darker and browner since: a river's wet pebbles, not a light kerb along it; the mud a neutral grey-brown, not red; the damp grass
 			// a little deeper than the meadow's, not a dark halo round the water.)
 			//   name          pattern          tile   triplanar broken flat  contrast relief  mean colour              macro colour
-			{ "rock",      "rock",           6.0f, true,  false, false, 0.70f, 0.30f, { 0.44f, 0.34f, 0.28f }, { 0.44f, 0.34f, 0.28f } },
+			{ "rock",      "rock",           6.0f, true,  false, false, 0.70f, 0.30f, { 0.45f, 0.42f, 0.38f }, { 0.42f, 0.39f, 0.36f } },
 			{ "snow",      "snow",          10.0f, false, false, false, 0.45f, 0.06f, { 0.92f, 0.94f, 0.98f }, { 0.92f, 0.94f, 0.98f } },
-			{ "grass",     "grass",          4.0f, false, false, true,  0.20f, 0.02f, { 0.30f, 0.40f, 0.17f }, { 0.32f, 0.44f, 0.18f } },
+			{ "grass",     "grass",          4.0f, false, false, true,  0.20f, 0.02f, { 0.32f, 0.34f, 0.19f }, { 0.33f, 0.38f, 0.19f } },
 			{ "sand",      "sand",           4.0f, false, false, false, 0.30f, 0.02f, { 0.80f, 0.66f, 0.45f }, { 0.80f, 0.66f, 0.45f } },
-			{ "dry",       "dry_grass",      4.0f, false, false, true,  0.20f, 0.02f, { 0.47f, 0.47f, 0.23f }, { 0.47f, 0.47f, 0.23f } },
-			{ "forest",    "forest_floor",   4.0f, false, false, true,  0.25f, 0.025f, { 0.24f, 0.20f, 0.12f }, { 0.12f, 0.17f, 0.07f } },
+			{ "dry",       "dry_grass",      4.0f, false, false, true,  0.20f, 0.02f, { 0.52f, 0.47f, 0.27f }, { 0.52f, 0.47f, 0.27f } },
+			{ "forest",    "forest_floor",   4.0f, false, false, true,  0.25f, 0.025f, { 0.24f, 0.20f, 0.12f }, { 0.12f, 0.15f, 0.08f } },
 			{ "cliff",     "cliff_strata",  12.0f, true,  false, false, 0.85f, 0.60f, { 0.38f, 0.36f, 0.34f }, { 0.37f, 0.36f, 0.34f } },
 			{ "scree",     "scree_blocks",   6.0f, false, true,  false, 0.65f, 0.85f, { 0.40f, 0.37f, 0.33f }, { 0.38f, 0.35f, 0.30f } },
 			{ "gravel",    "gravel_pebbles", 1.6f, false, true,  false, 0.45f, 0.05f, { 0.355f, 0.330f, 0.285f }, { 0.355f, 0.330f, 0.285f } },
 			{ "mud",       "mud",            5.0f, false, false, false, 0.35f, 0.04f, { 0.20f, 0.175f, 0.145f }, { 0.23f, 0.20f, 0.165f } },
 			{ "mud_dry",   "mud_dry",        4.0f, false, false, false, 0.50f, 0.03f, { 0.47f, 0.40f, 0.31f }, { 0.47f, 0.40f, 0.31f } },
-			{ "grass_wet", "grass_wet",      4.0f, false, false, true,  0.25f, 0.02f, { 0.24f, 0.35f, 0.14f }, { 0.25f, 0.38f, 0.15f } },
+			{ "grass_wet", "grass_wet",      4.0f, false, false, true,  0.25f, 0.02f, { 0.22f, 0.28f, 0.14f }, { 0.22f, 0.29f, 0.14f } },
 			{ "path",      "path_earth",     5.0f, false, false, false, 0.45f, 0.03f, { 0.50f, 0.42f, 0.31f }, { 0.50f, 0.42f, 0.31f } },
 		} };
 		return table;
