@@ -111,7 +111,8 @@
       "breedAbove": 90.0,
       "adultSeconds": 200.0,
       "breedCooldown": 300.0,
-      "starveSeconds": 120.0
+      "starveSeconds": 120.0,
+      "habitat": {"biomes": ["Meadow", "Forest", "Shore"], "zones": ["temperate", "taiga", "steppe"]}
     },
     "rabbit": {
       "name": "Rabbit",
@@ -138,7 +139,8 @@
       "breedAbove": 80.0,
       "adultSeconds": 120.0,
       "breedCooldown": 150.0,
-      "starveSeconds": 40.0
+      "starveSeconds": 40.0,
+      "habitat": {"biomes": ["Meadow", "Shore"], "zones": ["temperate", "steppe"], "maxSlope": 25.0}
     },
     "tortoise": {
       "name": "Tortoise",
@@ -165,7 +167,8 @@
       "breedAbove": 85.0,
       "adultSeconds": 600.0,
       "breedCooldown": 900.0,
-      "starveSeconds": 400.0
+      "starveSeconds": 400.0,
+      "habitat": {"biomes": ["Meadow", "Shore", "Dunes"], "zones": ["temperate", "steppe", "desert"], "maxSlope": 20.0}
     }
   }
 }

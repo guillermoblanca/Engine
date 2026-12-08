@@ -1,6 +1,8 @@
 #pragma once
 #include "GB/Scene/Entity.h"
 #include "GB/Gameplay/GameplayWorld.h"
+#include "GB/World/Biome.h"
+#include "GB/World/Climate.h"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -95,6 +97,34 @@ namespace GB
 		bool operator==(const EcologyConfig&) const = default;
 	};
 
+	// Where a species lives: the ground its wanders keep to and where Spawn puts it. Two things make a place: its cover (GB::Biome: meadow, forest,
+	// rock...) and its climate zone (GB::ClimateZone: temperate, taiga, steppe, desert, tundra, wetland), so a meadow of the steppe has gazelles and
+	// one of the tundra reindeer. The habitat is the home range, not the larder: a hungry animal still goes after the food it sees (Sight) outside it
+	// (the ibex comes down from the crags to graze) and its next leg takes it home. A condition left at its default asks nothing; a species with
+	// none lives anywhere, as every animal did before habitats.
+	struct HabitatDef
+	{
+		std::vector<std::string> Biomes;   // the covers it ranges over (GB::BiomeName: "Meadow", "Forest"...); empty = any
+		std::vector<std::string> Zones;    // the climate zones (GB::ClimateZoneName: "temperate", "taiga"...); empty = any
+		float ZoneShare = 0.35f;           // how much of one of its zones a place needs (in an ecotone two zones share it)
+		float WaterWithin = 0.0f;          // > 0: never farther than this from the lake, the river or the sea (metres)
+		float WaterBeyond = 0.0f;          // > 0: never nearer than this to the water
+		float MinSlope = 0.0f;             // degrees: the steep ground it keeps to (0 = any)
+		float MaxSlope = 0.0f;             // degrees: the steepest it climbs (0 = any)
+		float Search = 80.0f;              // metres Spawn looks round the point it is given for the nearest ground of the habitat
+		bool Any() const { return !Biomes.empty() || !Zones.empty() || WaterWithin > 0.0f || WaterBeyond > 0.0f || MinSlope > 0.0f || MaxSlope > 0.0f; }
+		bool operator==(const HabitatDef&) const = default;
+	};
+	// One spot of the world as a habitat sees it.
+	struct HabitatSample
+	{
+		Biome Cover = Biome::Meadow;
+		ClimateSample Climate;   // temperate everywhere on a world without zones
+		float Water = 1e9f;      // metres to the water
+		float Slope = 0.0f;      // degrees
+	};
+	bool HabitatAccepts(const HabitatDef& habitat, const HabitatSample& at);
+
 	struct SpeciesDef
 	{
 		std::string Id;                  // "rabbit"
@@ -112,6 +142,7 @@ namespace GB
 		float SpawnFood = 0.7f;          // food of one put in the world (Spawn), as a part of FoodMax; it comes adult
 		float LegSeconds = 5.0f;         // a new leg of its wander every this many seconds of age
 		EcologyConfig Life;
+		HabitatDef Habitat;              // where it lives ("habitat": see HabitatDef)
 		bool Hunts() const { return !Eats.empty() && Eats.front().rfind("Animal.", 0) == 0; }
 		bool operator==(const SpeciesDef&) const = default;
 	};
@@ -148,9 +179,23 @@ namespace GB
 		// Height of the ground at x, z (a flat world when empty).
 		using Ground = std::function<float(float x, float z)>;
 
+		// What the world says of a spot: its cover, its climate and the metres to the water (out.Slope is the ecology's, from the Ground); false
+		// when it knows nothing there (no world yet). Without a Place, or where it knows nothing, no habitat is asked: the animals live anywhere.
+		using Place = std::function<bool(float x, float z, HabitatSample& out)>;
+
 		void Bind(EntityWorld& entities, GameplayWorld& gameplay, Ground ground = {});
-		// Puts `count` animals of a species around a point (up to its maximum). 0 for an unknown species.
+		void SetPlace(Place place) { m_Place = std::move(place); }
+		bool HasPlace() const { return static_cast<bool>(m_Place); }
+		// Puts `count` animals of a species around a point (up to its maximum). 0 for an unknown species. With a Place, a species with a habitat
+		// goes to the nearest ground of its habitat within HabitatDef::Search of the point, and none come when there is none (a camp in the meadow
+		// gets no ibex).
 		int Spawn(const glm::vec3& at, int count, const std::string& species = "rabbit");
+		// The spot as the habitats see it; false without a Place or where it knows nothing.
+		bool Sample(glm::vec2 at, HabitatSample& out) const;
+		// Whether a spot is in a species' habitat: always without a Place or for a species with no habitat.
+		bool InHabitat(const SpeciesDef& species, glm::vec2 at) const;
+		// The nearest spot of a species' habitat within `radius` of `near` (rings outward every 4 m): false when there is none.
+		bool FindHabitat(const SpeciesDef& species, glm::vec2 near, float radius, glm::vec2& out) const;
 		void Update(double clock, float dt);
 
 		int Count() const;                                // every animal
@@ -183,6 +228,8 @@ namespace GB
 		EntityWorld* m_Entities = nullptr;
 		GameplayWorld* m_Gameplay = nullptr;
 		Ground m_Ground;
+		Place m_Place;
+		bool Restricted(const SpeciesDef& s) const { return m_Place && s.Habitat.Any(); }
 		std::map<std::string, Walk> m_Walks;
 		std::map<std::string, int> m_Serials;     // species -> the last number given to one
 		std::map<std::string, Counts> m_Counts;   // species -> what happened to them

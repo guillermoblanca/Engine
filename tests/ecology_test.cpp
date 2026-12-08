@@ -129,8 +129,11 @@ int GBTest_ecology(int, char**)
 		const std::string loaded = LoadSpeciesFile(std::string(GB_ASSETS_DIR) + "/data/world.json", file);
 		Check(loaded.empty(), "the species of assets/data/world.json load");
 		if (!loaded.empty()) std::fprintf(stderr, "  %s\n", loaded.c_str());
-		Check(file == DefaultSpecies(), "and say what DefaultSpecies says");
-		if (file != DefaultSpecies()) std::fprintf(stderr, "  expected:\n{ \"species\": %s }\n", SpeciesToJson(DefaultSpecies()).c_str());
+		// (world.json has the species of the meadow; social.json and fauna.json add theirs to DefaultSpecies)
+		bool same = !file.empty();
+		for (const auto& [id, s] : file) same = same && DefaultSpecies().count(id) && DefaultSpecies().at(id) == s;
+		Check(same, "and say what DefaultSpecies says of them");
+		if (!same) std::fprintf(stderr, "  expected:\n{ \"species\": %s }\n", SpeciesToJson(DefaultSpecies()).c_str());
 		std::map<std::string, SpeciesDef> back;
 		Check(LoadSpecies("{ \"species\": " + SpeciesToJson(DefaultSpecies()) + " }", back).empty() && back == DefaultSpecies(), "the species round-trip");
 		Check(DefaultSpecies().at("rabbit").Life == EcologyConfig{} && !DefaultSpecies().at("rabbit").Hunts() && DefaultSpecies().at("fox").Hunts(), "the rabbit has the numbers it always had; the fox hunts");
@@ -150,7 +153,7 @@ int GBTest_ecology(int, char**)
 		Check(refused && keep == DefaultSpecies(), "a damaged species is refused and nothing changes");
 		Check(LoadSpecies(R"({ "items": [] })", keep).empty() && keep == DefaultSpecies(), "a file without species changes nothing");
 		Check(LoadSpecies(R"({ "species": { "deer": { "name": "Deer", "plural": "deer", "tag": "Animal.Deer", "body": "quadruped", "size": 1.6, "speed": 1.8, "maxAnimals": 4 } } })", keep).empty()
-			&& keep.size() == 3 && keep.at("deer").Eats == std::vector<std::string>{ "Resource.Plant" }, "a grazing deer is a few lines of data");
+			&& keep.size() == DefaultSpecies().size() && keep.at("deer").Eats == std::vector<std::string>{ "Resource.Plant" }, "a grazing deer is a few lines of data");
 	}
 
 	// A second species: foxes hunt the rabbits. The rabbits caught are counted apart from the starved, nobody is eaten twice, the foxes live on them,
@@ -256,6 +259,102 @@ int GBTest_ecology(int, char**)
 				together = together && ib != NullEntity && a.Entities.Find(ia)->Transform.Position == entities.Find(ib)->Transform.Position;
 			}
 		Check(together, "and every rabbit stands where its original stands");
+	}
+
+	// Habitats: each species keeps to its own cover, climate zone, water and slope. A made-up world: meadow west of x = 0 and rock east of it,
+	// the taiga north of z = 60 and the temperate south of it, the river along z = 0 (the water is |z| metres off).
+	{
+		std::map<std::string, SpeciesDef> species = DefaultSpecies();
+		std::string loaded = LoadSpecies(R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "maxAnimals": 6, "hungerPerSecond": 0,
+			"habitat": { "biomes": ["Meadow"], "zones": ["temperate"], "waterWithin": 30, "search": 40 } } } })", species);
+		Check(loaded.empty(), "a species with a habitat loads");
+		const HabitatDef& vole = species.at("vole").Habitat;
+		Check(vole.Any() && vole.Biomes == std::vector<std::string>{ "Meadow" } && vole.Zones == std::vector<std::string>{ "temperate" } && vole.WaterWithin == 30.0f && vole.Search == 40.0f, "with what it says");
+		std::map<std::string, SpeciesDef> back;
+		Check(LoadSpecies("{ \"species\": " + SpeciesToJson(species) + " }", back).empty() && back == species, "and the habitat round-trips");
+		std::map<std::string, SpeciesDef> keep = species;
+		const char* bad[] = {
+			R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "habitat": { "biomes": ["Jungle"] } } } })",
+			R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "habitat": { "zones": ["Meadow"] } } } })",
+			R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "habitat": { "minSlope": 30, "maxSlope": 20 } } } })",
+			R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "habitat": { "waterWithin": 10, "waterBeyond": 20 } } } })",
+			R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "habitat": { "altitude": 3 } } } })",
+			R"({ "species": { "vole": { "name": "Vole", "plural": "voles", "tag": "Animal.Vole", "habitat": [] } } })",
+		};
+		bool refused = true;
+		for (const char* text : bad) refused = refused && !LoadSpecies(text, keep).empty();
+		Check(refused && keep == species, "a damaged habitat is refused and nothing changes");
+
+		HabitatSample at;
+		at.Cover = Biome::Meadow;
+		at.Water = 10.0f;
+		Check(HabitatAccepts(vole, at), "a temperate meadow by the river is the vole's");
+		at.Cover = Biome::Rock;
+		Check(!HabitatAccepts(vole, at), "rock is not");
+		at.Cover = Biome::Meadow;
+		at.Water = 50.0f;
+		Check(!HabitatAccepts(vole, at), "nor a meadow far from the water");
+		at.Water = 10.0f;
+		at.Climate.Weights = { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+		Check(!HabitatAccepts(vole, at), "nor a meadow of the taiga");
+		at.Climate.Weights = { 0.4f, 0.6f, 0.0f, 0.0f, 0.0f, 0.0f };
+		Check(HabitatAccepts(vole, at), "but the ecotone where the temperate still has its share is");
+		Check(HabitatAccepts(HabitatDef{}, HabitatSample{}), "no habitat: anywhere");
+
+		Meadow m(true);
+		m.Eco.Species = species;
+		m.Eco.SetPlace([](float x, float z, HabitatSample& out)
+		{
+			out.Cover = x < 0.0f ? Biome::Meadow : Biome::Rock;
+			out.Climate.Weights = z > 60.0f ? std::array<float, kClimateZoneCount>{ 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f } : std::array<float, kClimateZoneCount>{ 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+			out.Water = std::fabs(z);
+			return true;
+		});
+		Check(m.Eco.Spawn({ 20.0f, 0.0f, 5.0f }, 3, "vole") == 3, "spawned on the rock, the voles go to the meadow nearest");
+		bool placed = true;
+		for (const auto& [id, e] : m.Entities.All())
+			if (e.Name.rfind("Vole ", 0) == 0 && e.Name.find(' ', 5) == std::string::npos) placed = placed && e.Transform.Position.x < 0.0f && std::fabs(e.Transform.Position.z) <= 30.0f;
+		Check(placed, "and stand in it");
+		Check(m.Eco.Spawn({ 200.0f, 0.0f, 5.0f }, 3, "vole") == 0, "with no meadow within its search none come");
+		Check(m.Eco.Spawn({ -20.0f, 0.0f, 100.0f }, 3, "vole") == 0, "nor in the taiga");
+		Check(m.Eco.Spawn({ 20.0f, 0.0f, 5.0f }, 1, "rabbit") == 1, "the rabbit (meadow and shore of the temperate and the steppe) finds the meadow too");
+		m.Run(400.0);
+		bool home = true;
+		for (const auto& [id, e] : m.Entities.All())
+			if (e.Name.rfind("Vole ", 0) == 0 && e.Name.find(' ', 5) == std::string::npos) home = home && e.Transform.Position.x < 0.5f && std::fabs(e.Transform.Position.z) <= 30.5f;
+		Check(home && m.Eco.Count("vole") >= 3, "fed voles wander for minutes and never leave their meadow by the river");
+
+		// without a place the habitats ask nothing: the rabbits of before
+		Meadow a(true), b(true);
+		b.Eco.SetPlace([](float, float, HabitatSample&) { return false; });   // a place that knows nothing here (no world yet)
+		a.Run(300.0);
+		b.Run(300.0);
+		Check(a.Fingerprint() == b.Fingerprint(), "a place that knows nothing changes nothing");
+	}
+
+	// The shipped fauna: every species has a habitat of its own (no two alike), and the game the rules let loose round a camp is a species.
+	{
+		const std::map<std::string, SpeciesDef> all = DefaultSpecies();
+		bool each = true, unique = true;
+		for (const auto& [id, s] : all)
+		{
+			if (!s.Habitat.Any()) { each = false; std::fprintf(stderr, "  %s has no habitat\n", id.c_str()); }
+			for (const auto& [other, o] : all)
+				if (other > id && o.Habitat == s.Habitat) { unique = false; std::fprintf(stderr, "  %s and %s share a habitat\n", id.c_str(), other.c_str()); }
+		}
+		Check(each, "every shipped species has a habitat");
+		Check(unique, "and no two species have the same one");
+		for (const char* id : { "reindeer", "elk", "ibex", "gazelle", "wolf", "duck" }) Check(all.count(id) == 1, (std::string("the fauna of the zones has the ") + id).c_str());
+		const auto zone = [&](const char* id, const char* z) { const auto& v = all.at(id).Habitat.Zones; return std::find(v.begin(), v.end(), z) != v.end(); };
+		bool covered = true;   // every climate zone has some animal
+		for (int z = 0; z < kClimateZoneCount; ++z)
+		{
+			bool any = false;
+			for (const auto& [id, s] : all) any = any || zone(id.c_str(), ClimateZoneName(static_cast<ClimateZone>(z)));
+			covered = covered && any;
+		}
+		Check(covered, "every climate zone has animals");
+		Check(all.count("wolf") && all.at("wolf").Hunts(), "the wolf hunts");
 	}
 
 	// The look the season wrote, as a save section.

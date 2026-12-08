@@ -45,6 +45,16 @@ namespace GB::Editor
 		});
 		m_Resources.SyncVisuals(m_Gameplay, m_SceneEditor.World());
 		m_Ecology.Bind(m_SceneEditor.World(), m_Gameplay, [this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; });
+		// each species keeps to its habitat (cover, climate zone, water); with no world built they live anywhere
+		m_Ecology.SetPlace([this](float x, float z, HabitatSample& out)
+		{
+			if (!m_World.IsBuilt()) return false;
+			const GeneratedWorld& w = m_World.World();
+			out.Cover = w.BiomeAt(x, z);
+			out.Climate = w.ClimateAt(x, z);
+			out.Water = w.WaterDistanceAt(x, z);
+			return true;
+		});
 		m_Combat.Bind(m_SceneEditor.World(), m_Gameplay);   // H14: the combat abilities and effects, and the fighters' new ability systems
 		m_Interactives.Items = &m_Items;   // Stoke burns anything tagged wood, each piece for the heat its item says (branch 1, wood 2)
 		m_Interactives.Bind(m_Gameplay,

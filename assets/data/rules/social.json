@@ -140,8 +140,14 @@
       "wildlife": {
         "boar": 2,
         "deer": 3,
+        "duck": 4,
+        "elk": 2,
+        "gazelle": 4,
         "grouse": 4,
-        "rabbit": 6
+        "ibex": 3,
+        "rabbit": 6,
+        "reindeer": 4,
+        "wolf": 2
       }
     },
     "mood": {

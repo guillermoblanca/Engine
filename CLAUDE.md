@@ -90,6 +90,10 @@
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):
   nivelar, desbrozar y repoblar los hacen los aldeanos. Falta: una roca o árbol que el clan no sabe quitar deja sus parcelas esperando (la obra no
   acaba), el relleno no gasta tierra, y documentarlo en `../documentation` (el repo de documentación no estaba en el contenedor).
+- **Fauna por hábitat** (`HabitatDef` en `GB/Gameplay/Ecology.h`, `"habitat"` de cada especie): cobertura (`Biome`), zona climática
+  (`ClimateZone`), agua y pendiente; las especies de taiga, tundra, estepa, desierto y humedal están en `assets/data/fauna.json`. Falta: un
+  nodo de planta en las dunas (las gacelas del desierto comen en los prados cercanos), el lobo como depredador de combate, y verlo en el editor
+  (`visuals creatures`, `hunt wildlife` en un mundo continente) y documentarlo en `../documentation`.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1
