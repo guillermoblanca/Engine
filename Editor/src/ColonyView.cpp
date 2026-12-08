@@ -961,9 +961,56 @@ namespace GB::Editor
 	{
 		const Lang& L = m_Lang;
 		const auto sites = t.SettlementSites();
-		if (sites.empty()) { ImGui::TextDisabled("%s", L.Text("no sites yet").c_str()); return; }
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		const float lh = ImGui::GetTextLineHeight();
+		// the building ensembles (GB/Game/Ensembles.h): first, since they say where the next building pays most; a row each, its slots as segments,
+		// what it gives and, while not complete, what it lacks and how near
+		if (const std::vector<EnsembleState>& sets = t.Ensembles(); !sets.empty())
+		{
+			int complete = 0;
+			for (const EnsembleState& e : sets) complete += e.Complete ? 1 : 0;
+			ImGui::SeparatorText(L.Text("Ensembles: {0} of {1}", complete, static_cast<int>(sets.size())).c_str());
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextDisabled("%s", L.Text("Buildings that stand together give more").c_str());
+			ImGui::PopTextWrapPos();
+			auto building = [&](const std::string& id) { const auto d = m_Buildings.Defs.find(id); return L.Name("building", id, d != m_Buildings.Defs.end() ? d->second.Name : std::string()); };
+			const float segW = std::min(90.0f, ImGui::GetContentRegionAvail().x * 0.25f);
+			for (const EnsembleState& e : sets)
+			{
+				if (!e.Def) continue;
+				ImGui::PushID(e.Def->Id.c_str());
+				const int slots = static_cast<int>(e.Def->Slots.size());
+				const ImU32 col = e.Complete ? T::Good : e.Have > 0 ? T::Ochre : T::BoneDim;
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				ImGui::Dummy(ImVec2(segW, lh));
+				Segments(dl, ImVec2(at.x, at.y + lh * 0.25f), segW, lh * 0.5f, slots, e.Have, col);
+				ImGui::SameLine(0.0f, 10.0f);
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(e.Complete ? T::Good : T::Bone), "%s", Lang::Cap(L.Name("ensemble", e.Def->Id, e.Def->Name)).c_str());
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", e.Complete ? L.Text("complete").c_str() : L.Text("{0} of {1}", e.Have, slots).c_str());
+				ImGui::Indent(segW + 10.0f);
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(e.Complete ? T::Good : T::BoneDim), "%s", Lang::Cap(EnsembleGivesText(e.Def->Gives, L)).c_str());
+				if (!e.Complete)
+				{
+					std::string lacks;
+					for (size_t k = 0; k < e.Def->Slots.size(); ++k)
+					{
+						if (!e.Filled[k].empty()) continue;
+						std::string any;
+						for (size_t i = 0; i < e.Def->Slots[k].size() && i < 3; ++i) any += (i ? L.Text(" or ") : std::string()) + building(e.Def->Slots[k][i]);
+						lacks += (lacks.empty() ? "" : "; ") + any;
+					}
+					const std::string near = e.Anchor.empty() ? L.Text("lacks {0} within {1} m", lacks, L.Num(e.Def->Within, 0))
+						: L.Text("lacks {0} within {1} m of {2}", lacks, L.Num(e.Def->Within, 0), L.Entity(e.Anchor));
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", Lang::Cap(near).c_str());
+				}
+				ImGui::PopTextWrapPos();
+				ImGui::Unindent(segW + 10.0f);
+				ImGui::PopID();
+			}
+		}
+		if (sites.empty()) { ImGui::TextDisabled("%s", L.Text("no sites yet").c_str()); return; }
 		for (const bool done : { false, true })
 		{
 			bool first = true;
