@@ -1,4 +1,5 @@
 #include "GB/World/Plan/RegionSummary.h"
+#include "GB/Core/Jobs.h"
 #include <algorithm>
 #include <cmath>
 
@@ -24,9 +25,9 @@ namespace GB
 		return sum / static_cast<float>(kWorldSeasonCount);
 	}
 
-	RegionSummary BuildRegionSummary(const WorldPlan& plan, const WorldBiomeCatalog& catalog, RegionKey key)
+	PlanRegionSummary BuildRegionSummary(const WorldPlan& plan, const WorldBiomeCatalog& catalog, RegionKey key)
 	{
-		RegionSummary r;
+		PlanRegionSummary r;
 		r.Key = key;
 		const uint32_t rc = static_cast<uint32_t>(std::max(1, plan.Desc.RegionCells));
 		r.FirstI = static_cast<uint32_t>(std::max(0, key.X)) * rc;
@@ -58,6 +59,8 @@ namespace GB
 				c.SeasonAmplitude = catalog.SeasonAmplitude(c.Temperature);
 				c.Precipitation = plan.Precipitation[k];
 				c.FreshWater = plan.FreshWater[k];
+				if (!plan.Materials.empty()) c.Materials = plan.Materials[k];
+				if (!plan.Fertility.empty()) c.Fertility = plan.Fertility[k];
 				if (c.Water == WorldWater::Ocean || c.Water == WorldWater::Lake || c.Biome >= nb) continue;   // Travel 0, nothing to gather
 
 				const float w1 = static_cast<float>(c.BiomeWeight) / 255.0f, w2 = 1.0f - w1;
@@ -105,21 +108,24 @@ namespace GB
 		w.m_Min = plan.Min;
 		w.m_RegionCells = std::max(1, plan.Desc.RegionCells);
 		w.m_Regions = (plan.N + static_cast<uint32_t>(w.m_RegionCells) - 1) / static_cast<uint32_t>(w.m_RegionCells);
-		w.m_Data.reserve(static_cast<size_t>(w.m_Regions) * w.m_Regions);
-		for (uint32_t z = 0; z < w.m_Regions; ++z)
-			for (uint32_t x = 0; x < w.m_Regions; ++x)
-				w.m_Data.push_back(BuildRegionSummary(plan, catalog, { static_cast<int32_t>(x), static_cast<int32_t>(z) }));
+		// Each region is a pure function of its key: they are built in parallel, each into its own slot (GB/Core/Jobs.h).
+		w.m_Data.resize(static_cast<size_t>(w.m_Regions) * w.m_Regions);
+		const uint32_t regions = w.m_Regions;
+		Jobs::ForEach(w.m_Data.size(), [&](size_t k)
+		{
+			w.m_Data[k] = BuildRegionSummary(plan, catalog, { static_cast<int32_t>(k % regions), static_cast<int32_t>(k / regions) });
+		}, 4);
 		return w;
 	}
 
 	const SummaryCell& WorldSummary::At(uint32_t i, uint32_t j) const
 	{
 		const uint32_t rc = static_cast<uint32_t>(m_RegionCells);
-		const RegionSummary& r = m_Data[static_cast<size_t>(j / rc) * m_Regions + i / rc];
+		const PlanRegionSummary& r = m_Data[static_cast<size_t>(j / rc) * m_Regions + i / rc];
 		return r.Cells[static_cast<size_t>(j - r.FirstJ) * r.Width + (i - r.FirstI)];
 	}
 
-	const RegionSummary& WorldSummary::Region(RegionKey key) const
+	const PlanRegionSummary& WorldSummary::Region(RegionKey key) const
 	{
 		return m_Data[static_cast<size_t>(key.Z) * m_Regions + static_cast<size_t>(key.X)];
 	}
@@ -127,14 +133,14 @@ namespace GB
 	size_t WorldSummary::Bytes() const
 	{
 		size_t b = 0;
-		for (const RegionSummary& r : m_Data) b += sizeof(RegionSummary) + r.Cells.size() * sizeof(SummaryCell);
+		for (const PlanRegionSummary& r : m_Data) b += sizeof(PlanRegionSummary) + r.Cells.size() * sizeof(SummaryCell);
 		return b;
 	}
 
 	uint64_t WorldSummary::Hash() const
 	{
 		uint64_t h = 14695981039346656037ull;
-		for (const RegionSummary& r : m_Data)
+		for (const PlanRegionSummary& r : m_Data)
 		{
 			const auto* p = reinterpret_cast<const unsigned char*>(r.Cells.data());
 			const size_t bytes = r.Cells.size() * sizeof(SummaryCell);

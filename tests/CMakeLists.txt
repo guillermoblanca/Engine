@@ -210,6 +210,8 @@ gb_test(ground_footprint ground_footprint_test.cpp POOL GBSimTests LINK GB::Sim 
 gb_test(yards yards_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # T367: yards.json closures and sizes, the houses' saved state
 gb_test(ensembles ensembles_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # building ensembles: data, which group stands, the planner, the bonuses in a clan
 gb_test(world_lab world_lab_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # hundreds of abstract tribes on a large world's summary (GBSim --world-lab)
+gb_test(nomads nomads_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase: bands, orders, camps, settling (GBSim --nomads)
+gb_test(settle_bridge settle_bridge_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase to a local map and a full clan (GBSim --from-plan)
 # The timetable alone (parts of the day, shifts, agenda factors)
 gb_test(schedule schedule_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # The claims on nodes alone (first piece of the logistics)

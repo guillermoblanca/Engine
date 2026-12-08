@@ -18,6 +18,17 @@ namespace GB
 	enum class WorldWater : uint8_t { None, Ocean, Lake, River };
 	inline constexpr uint8_t kNoBiome = 255;   // the biome of a cell under water (sea, lake)
 
+	// What the ground of a cell holds that a clan can find and use, from a simple geology (the river plains, the chalk, the ranges, the dry
+	// pans...). Each one names the item and the resource node of the era-1 content it stands for (assets/data/items, nodes.json), so a local
+	// map made from the plan places those nodes where the plan says (H2).
+	enum class WorldMaterial : uint8_t { Clay, Flint, Stone, Salt, Reed, Sand, Copper, Tin, Iron, Coal, WildGrain, Count };
+	inline constexpr int kWorldMaterialCount = static_cast<int>(WorldMaterial::Count);
+	using MaterialMask = uint16_t;
+	inline constexpr MaterialMask MaterialBit(WorldMaterial m) { return static_cast<MaterialMask>(1u << static_cast<unsigned>(m)); }
+	const char* WorldMaterialItem(WorldMaterial m);   // "clay", "flint", "copper_ore", "grain"...
+	const char* WorldMaterialNode(WorldMaterial m);   // "clay_bank", "flint_outcrop", "copper_vein", "wild_grain"...
+	const char* WorldMaterialName(WorldMaterial m);   // English, for logs and reports: "clay", "copper", "wild grain"
+
 	struct WorldPlanDesc
 	{
 		uint32_t Seed = 1;
@@ -68,6 +79,8 @@ namespace GB
 		std::vector<uint8_t> Water;           // WorldWater
 		std::vector<uint8_t> Biome, Biome2;   // WorldBiomeCatalog indices (kNoBiome under water)
 		std::vector<uint8_t> BiomeWeight;     // how much of Biome, 0..255 (the rest is Biome2)
+		std::vector<MaterialMask> Materials;  // WorldMaterial bits (land only)
+		std::vector<float> Fertility;         // 0..1: how well crops would grow (rain, warmth, flatness, river silt; 0 under water)
 
 		size_t Index(uint32_t i, uint32_t j) const { return static_cast<size_t>(j) * N + i; }
 		float CellArea() const { return Desc.Cell * Desc.Cell * 1e-6f; }   // km2
@@ -77,6 +90,15 @@ namespace GB
 		// Land km2 of each biome (by Biome, the dominant one), indexed like the catalogue.
 		std::vector<float> BiomeAreas(size_t biomeCount) const;
 	};
+
+	// A world smaller than the default 256 km keeps the shapes of the large one: its continents and ranges scale with its Size (GBSim's
+	// --world-lab, --nomads and --from-plan all make their plans this way, so a seed and a size name the same world in all three).
+	inline void ScalePlanShapes(WorldPlanDesc& desc)
+	{
+		const float scale = desc.Size / 256000.0f;
+		desc.ContinentScale *= scale < 0.35f ? 0.35f : (scale > 1.0f ? 1.0f : scale);
+		desc.MountainScale *= scale < 0.5f ? 0.5f : (scale > 1.0f ? 1.0f : scale);
+	}
 
 	WorldPlan BuildWorldPlan(const WorldPlanDesc& desc, const WorldBiomeCatalog& catalog);
 	// A fingerprint of every field (the determinism tests).

@@ -25,11 +25,14 @@ namespace GB
 		uint8_t Biome = kNoBiome, Biome2 = kNoBiome;
 		uint8_t BiomeWeight = 255;            // how much of Biome, 0..255
 		WorldWater Water = WorldWater::None;
+		MaterialMask Materials = 0;           // WorldMaterial bits
+		uint16_t Unused = 0;                  // keeps the record free of padding (WorldSummary::Hash, the tests' memcmp)
 		float Height = 0.0f;                  // metres
 		float Temperature = 0.0f;             // degrees C, yearly mean
 		float SeasonAmplitude = 0.0f;         // degrees: summer is Temperature + this, winter Temperature - this
 		float Precipitation = 0.0f;           // mm a year
 		float FreshWater = 0.0f;              // metres to a river or a lake
+		float Fertility = 0.0f;               // 0..1 (WorldPlan::Fertility)
 		float Travel = 0.0f;                  // cost of crossing the cell, in cells of open flat land; 0 = it cannot be crossed (sea, lake)
 		// What the whole cell gives in a day, in person-days, by WorldResource and season (spring, summer, autumn, winter).
 		std::array<SeasonValues, kWorldResourceCount> Yield{};
@@ -40,7 +43,7 @@ namespace GB
 		float MeanFood() const;               // over the year
 	};
 
-	struct RegionSummary
+	struct PlanRegionSummary
 	{
 		RegionKey Key;
 		uint32_t FirstI = 0, FirstJ = 0;      // the plan cell of its corner
@@ -48,7 +51,7 @@ namespace GB
 		std::vector<SummaryCell> Cells;       // Width * Height, row major
 	};
 
-	RegionSummary BuildRegionSummary(const WorldPlan& plan, const WorldBiomeCatalog& catalog, RegionKey key);
+	PlanRegionSummary BuildRegionSummary(const WorldPlan& plan, const WorldBiomeCatalog& catalog, RegionKey key);
 
 	// Every region of a world, and a cell lookup over them.
 	class WorldSummary
@@ -63,7 +66,7 @@ namespace GB
 		uint32_t Regions() const { return m_Regions; }             // regions a side
 		int RegionCells() const { return m_RegionCells; }
 		const SummaryCell& At(uint32_t i, uint32_t j) const;
-		const RegionSummary& Region(RegionKey key) const;
+		const PlanRegionSummary& Region(RegionKey key) const;
 		glm::vec2 CellCentre(uint32_t i, uint32_t j) const { return m_Min + (glm::vec2(static_cast<float>(i), static_cast<float>(j)) + 0.5f) * m_Cell; }
 		size_t Bytes() const;
 		uint64_t Hash() const;
@@ -73,6 +76,6 @@ namespace GB
 		int m_RegionCells = 16;
 		float m_Cell = 256.0f;
 		glm::vec2 m_Min{ 0.0f };
-		std::vector<RegionSummary> m_Data;   // m_Regions * m_Regions, row major
+		std::vector<PlanRegionSummary> m_Data;   // m_Regions * m_Regions, row major
 	};
 }

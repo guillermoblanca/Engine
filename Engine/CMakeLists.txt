@@ -31,6 +31,7 @@ add_library(GB_Core STATIC
     src/GB/Input/InputActions.cpp
     src/GB/Core/Log.cpp
     src/GB/Core/Fingerprint.cpp
+    src/GB/Core/Jobs.cpp
     src/GB/Scene/Image.cpp)
 
 # GB_WorldGen (L2, CPU only, below GB_Sim): the generation of a world as plain data -- the terrain graph and its nodes (World/Graph), the
@@ -161,6 +162,9 @@ add_library(GB_Sim STATIC
     src/GB/Game/Yard.cpp
     src/GB/Game/Ensembles.cpp
     src/GB/Game/WorldLab.cpp
+    src/GB/Game/Nomads.cpp
+    src/GB/Game/NomadMap.cpp
+    src/GB/Game/SettleBridge.cpp
     src/GB/Game/HouseModules.cpp
     src/GB/Game/HouseWorks.cpp
     src/GB/Game/RecipeChoices.cpp

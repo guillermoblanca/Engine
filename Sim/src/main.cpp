@@ -6,11 +6,13 @@
 //         3000 m and 1025 samples with 40000 trees and 900 rocks unless --size, --resolution, --trees, --rocks say otherwise: the editor's valley;
 //         and as the editor's `village` there, a patch of resources by each starting camp and no wild nodes: --no-patches keeps the wild nodes)
 //   GBSim --world-lab --seed=7 --world-km=256 --tribes=300 --years=100 --out=lab   (hundreds of abstract tribes on a large world's plan: world_lab.cpp)
+//   GBSim --nomads --seed=7 --world-km=64 --bands=8 --years=3 --out=nomads [--orders=file]   (the nomad phase: nomads.cpp)
 //   GBSim ... --director="2:omen eclipse all" --director="3.5:status"   (T195: an order of the god's director at that day, repeatable; its reply is printed)
 //
 // Writes one SQLite file with the telemetry of the run. Ctrl+C stops it cleanly: the file is closed and passes the integrity check.
 #include "GB/Game/GameContent.h"
 #include "GB/Gameplay/Buildings.h"
+#include "GB/Game/SettleBridge.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
@@ -140,11 +142,15 @@ namespace
 }
 
 int RunWorldLab(int argc, char** argv);   // world_lab.cpp
+int RunNomads(int argc, char** argv);     // nomads.cpp
 
 int main(int argc, char** argv)
 {
 	for (int i = 1; i < argc; ++i)
+	{
 		if (!std::strcmp(argv[i], "--world-lab")) return RunWorldLab(argc, argv);   // the abstract tribes of a large world (world_lab.cpp)
+		if (!std::strcmp(argv[i], "--nomads")) return RunNomads(argc, argv);         // the nomad phase on a 64 km world (nomads.cpp)
+	}
 	GB::Log::Init();
 	uint32_t seed = 1;
 	double days = 3.0, every = 60.0, years = 0.0, stagnantDays = 0.0;
@@ -157,6 +163,11 @@ int main(int argc, char** argv)
 	std::vector<std::string> know;
 	std::vector<std::pair<double, std::string>> orders;   // T195: --director=<day>:<order>
 	bool noFarming = false;   // T277: --no-farming
+	// H2: the local map of a site of a large world's plan (what a band of the nomad phase settles on: GBSim --nomads writes the line)
+	bool fromPlan = false;
+	glm::vec2 planSite{ 0.0f };
+	uint32_t planSeed = 0;
+	float planKm = 64.0f;
 	int zonePlots[4] = { 0, 0, 0, 0 };   // T280: --zones=<plotsPerMember>,<min>,<max>[,<columns>]
 	for (int i = 1; i < argc; ++i)
 	{
@@ -188,6 +199,9 @@ int main(int argc, char** argv)
 		else if (Arg(argv[i], "--profile", v)) profile = v;
 		else if (Arg(argv[i], "--note", v)) note = v;
 		else if (Arg(argv[i], "--know", v)) { for (size_t s = 0, e; s <= v.size(); s = e + 1) { e = v.find(',', s); if (e == std::string::npos) e = v.size(); if (e > s) know.push_back(v.substr(s, e - s)); } }   // V5: --know=smelting,... every clan starts knowing them
+		else if (Arg(argv[i], "--from-plan", v)) fromPlan = std::sscanf(v.c_str(), "%f,%f", &planSite.x, &planSite.y) == 2;
+		else if (Arg(argv[i], "--plan-seed", v)) planSeed = static_cast<uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+		else if (Arg(argv[i], "--plan-km", v)) planKm = static_cast<float>(std::atof(v.c_str()));
 		else if (Arg(argv[i], "--graph", v)) graph = v;   // T118: the world of a terrain graph (a .json of assets/data/terrain_graphs)
 		else if (Arg(argv[i], "--size", v)) size = static_cast<float>(std::atof(v.c_str()));
 		else if (Arg(argv[i], "--resolution", v)) resolution = std::atoi(v.c_str());
@@ -241,6 +255,30 @@ int main(int argc, char** argv)
 		desc.RockBudget = made.RockBudget;
 		desc.GeneratorVersion = GB::kWorldGeneratorLatest;
 	}
+	GB::LocalWorldSpec local;
+	if (fromPlan)   // H2 (GB/Game/SettleBridge.h): the type, seed, water and woods of the map from the plan at the site
+	{
+		GB::WorldBiomeCatalog catalog;
+		if (const std::string error = GB::LoadWorldBiomesFile(std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", catalog); !error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }
+		GB::WorldPlanDesc planDesc;
+		planDesc.Seed = planSeed ? planSeed : seed;
+		planDesc.Size = planKm * 1000.0f;
+		GB::ScalePlanShapes(planDesc);
+		const GB::WorldPlan plan = GB::BuildWorldPlan(planDesc, catalog);
+		local = GB::LocalWorldFor(plan, catalog, planSite, desc.Size, desc.Tiles);
+		desc.Type = local.Desc.Type;
+		desc.Seed = local.Desc.Seed;
+		desc.River = local.Desc.River;
+		desc.Lake = local.Desc.Lake;
+		desc.ForestAmount = local.Desc.ForestAmount;
+		std::string mats;
+		for (int m = 0; m < GB::kWorldMaterialCount; ++m)
+			if (local.Materials & GB::MaterialBit(static_cast<GB::WorldMaterial>(m))) mats += (mats.empty() ? "" : ",") + std::string(GB::WorldMaterialName(static_cast<GB::WorldMaterial>(m)));
+		std::fprintf(stderr, "from the plan (seed %u, %.0f km) at %.0f %.0f: %s, %.1f C (winter %.1f), %.0f mm, fertility %.2f, %s world seed %u, river %d, lake %d, forest %.2f, ground: %s\n",
+			planDesc.Seed, static_cast<double>(planKm), static_cast<double>(planSite.x), static_cast<double>(planSite.y), local.Biome.c_str(), static_cast<double>(local.Temperature),
+			static_cast<double>(local.WinterTemperature), static_cast<double>(local.Precipitation), static_cast<double>(local.Fertility), GB::WorldTypeName(desc.Type), desc.Seed,
+			desc.River ? 1 : 0, desc.Lake ? 1 : 0, static_cast<double>(desc.ForestAmount), mats.empty() ? "nothing" : mats.c_str());
+	}
 	if (size > 0.0f) desc.Size = std::max(32.0f, size);
 	if (resolution > 0) desc.Resolution = static_cast<uint32_t>(std::clamp(resolution, 65, 2049));
 	if (trees >= 0) desc.TreeBudget = trees;
@@ -286,6 +324,7 @@ int main(int argc, char** argv)
 			f.ZonePlotsMax = zonePlots[2];
 			if (zonePlots[3] > 0) f.Columns = zonePlots[3];
 		}
+		if (fromPlan) era->Nodes = GB::NodesForGround(era->Nodes, local.Materials);   // H2: the nodes as the plan's ground holds them
 		if (noFarming) era->Config.Econ.Crops.clear();   // T277: no crop, so no seed sows a field (TribeEconomy: "no crops in the loaded content")
 	}
 	GB::SimSetup setup;

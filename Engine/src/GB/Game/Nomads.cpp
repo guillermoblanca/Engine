@@ -1,0 +1,1107 @@
+#include "GB/Game/Nomads.h"
+#include "GB/Core/Jobs.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+
+namespace GB
+{
+	namespace
+	{
+		constexpr float kPlantDays = 30.0f, kGameDays = 150.0f, kFishDays = 120.0f;
+		constexpr float kStep = 128.0f;            // metres of a step of a walk
+		constexpr float kMeetDistance = 3000.0f;
+		constexpr int kCandidates = 40;
+		constexpr size_t kMaxTrail = 6000;
+
+		uint64_t SplitMix(uint64_t x)
+		{
+			x += 0x9E3779B97F4A7C15ull;
+			x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+			x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+			return x ^ (x >> 31);
+		}
+
+		// A uniform number in [0, 1) from the seed and three keys: no stream, so the order of the draws never matters.
+		float Uniform(uint64_t seed, uint64_t a, uint64_t b, uint64_t c)
+		{
+			const uint64_t h = SplitMix(seed ^ SplitMix(a ^ SplitMix(b ^ SplitMix(c))));
+			return static_cast<float>(h >> 40) / static_cast<float>(1ull << 24);
+		}
+
+		float Mean(const SeasonValues& v) { return 0.25f * (v[0] + v[1] + v[2] + v[3]); }
+		float Smooth(float a, float b, float x)
+		{
+			const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+			return t * t * (3.0f - 2.0f * t);
+		}
+		const SeasonValues& YieldOf(const SummaryCell& c, WorldResource r) { return c.Yield[static_cast<size_t>(r)]; }
+
+		uint64_t Mix(uint64_t h, const void* data, size_t bytes)
+		{
+			const auto* p = static_cast<const unsigned char*>(data);
+			for (size_t k = 0; k < bytes; ++k) { h ^= p[k]; h *= 1099511628211ull; }
+			return h;
+		}
+
+		std::string BandName(uint64_t seed, int id)
+		{
+			static const char* const first[] = { "Ar", "Bel", "Cor", "Dun", "El", "Far", "Gal", "Hel", "Ir", "Kar", "Lor", "Mor", "Nar", "Or", "Tal", "Ur" };
+			static const char* const last[] = { "an", "eth", "ira", "on", "uk", "ada", "en", "is", "oro", "um", "ar", "el" };
+			const auto a = static_cast<size_t>(Uniform(seed, 71, static_cast<uint64_t>(id), 1) * 16.0f) % 16;
+			const auto b = static_cast<size_t>(Uniform(seed, 71, static_cast<uint64_t>(id), 2) * 12.0f) % 12;
+			return std::string(first[a]) + last[b];
+		}
+
+		BandSkill SkillOfMaterial(WorldMaterial m, bool& any)
+		{
+			any = true;
+			switch (m)
+			{
+			case WorldMaterial::WildGrain: return BandSkill::Tillage;
+			case WorldMaterial::Clay: return BandSkill::Pottery;
+			case WorldMaterial::Flint: return BandSkill::FlintKnapping;
+			case WorldMaterial::Reed: return BandSkill::Basketry;
+			case WorldMaterial::Salt: return BandSkill::FoodStorage;
+			case WorldMaterial::Copper: return BandSkill::Smelting;
+			default: any = false; return BandSkill::Count;
+			}
+		}
+
+		const char* SkillNameEs(int s)
+		{
+			static const char* const names[] = { "labranza", "alfarería", "talla de sílex", "cestería", "conservación", "pesca", "fundición" };
+			return s >= 0 && s < kBandSkillCount ? names[s] : "";
+		}
+
+		const char* MaterialNameEs(int m)
+		{
+			static const char* const names[] = { "arcilla", "sílex", "piedra", "sal", "junco", "arena", "cobre", "estaño", "hierro", "carbón",
+				"grano silvestre" };
+			return m >= 0 && m < kWorldMaterialCount ? names[m] : "";
+		}
+
+		const char* WarningEs(int w)
+		{
+			static const char* const names[] = { "sin agua", "poca comida", "tierra pobre", "sin arcilla", "sin piedra", "sin leña", "frío duro",
+				"vecinos cerca", "pendiente", "inundable" };
+			return w >= 0 && w < kSiteWarningCount ? names[w] : "";
+		}
+
+		const char* StateEs(BandState s)
+		{
+			switch (s)
+			{
+			case BandState::Moving: return "en marcha";
+			case BandState::Camped: return "acampada";
+			case BandState::Settled: return "asentada";
+			}
+			return "";
+		}
+
+		std::string Fixed(float v, int decimals = 1)
+		{
+			char buf[64];
+			std::snprintf(buf, sizeof buf, "%.*f", decimals, static_cast<double>(v));
+			return buf;
+		}
+	}
+
+	// ---- Orders, warnings, skills -------------------------------------------------------------------------------------------------------
+
+	bool ParseBandOrder(const std::string& text, BandOrder& out, std::string* error)
+	{
+		std::istringstream in(text);
+		std::string word;
+		in >> word;
+		BandOrder o;
+		float x = 0.0f, z = 0.0f;
+		auto point = [&](bool required) -> bool
+		{
+			if (in >> x >> z) { o.Target = { x, z }; o.HasTarget = true; return true; }
+			return !required;
+		};
+		bool ok = true;
+		if (word == "auto") o.Kind = BandOrderKind::Auto;
+		else if (word == "goto") { o.Kind = BandOrderKind::GoTo; ok = point(true); }
+		else if (word == "explore")
+		{
+			o.Kind = BandOrderKind::Explore;
+			ok = point(true);
+			float r = 0.0f;
+			if (ok && in >> r) o.Radius = std::max(500.0f, r);
+		}
+		else if (word == "camp") { o.Kind = BandOrderKind::Camp; point(false); }
+		else if (word == "forage") { o.Kind = BandOrderKind::Forage; point(false); }
+		else if (word == "settle") { o.Kind = BandOrderKind::Settle; point(false); }
+		else
+		{
+			if (error) *error = "unknown order '" + word + "' (auto, goto, explore, camp, forage, settle)";
+			return false;
+		}
+		if (!ok)
+		{
+			if (error) *error = "'" + word + "' needs a point: " + word + " <x> <z>";
+			return false;
+		}
+		out = o;
+		return true;
+	}
+
+	std::string DescribeBandOrder(const BandOrder& o)
+	{
+		static const char* const names[] = { "auto", "goto", "explore", "camp", "forage", "settle" };
+		std::string s = names[static_cast<int>(o.Kind)];
+		if (o.HasTarget) s += " " + Fixed(o.Target.x, 0) + " " + Fixed(o.Target.y, 0);
+		if (o.Kind == BandOrderKind::Explore) s += " " + Fixed(o.Radius, 0);
+		return s;
+	}
+
+	const char* BandStateName(BandState state)
+	{
+		switch (state)
+		{
+		case BandState::Moving: return "moving";
+		case BandState::Camped: return "camped";
+		case BandState::Settled: return "settled";
+		}
+		return "";
+	}
+
+	const char* SiteWarningId(int index)
+	{
+		static const char* const ids[] = { "no_water", "little_food", "infertile", "no_clay", "no_stone", "no_wood", "harsh_cold", "crowded",
+			"steep", "flooding" };
+		return index >= 0 && index < kSiteWarningCount ? ids[index] : "";
+	}
+
+	const char* SiteWarningText(int index)
+	{
+		static const char* const texts[] = { "no water", "little food", "infertile", "no clay", "no stone", "no wood", "harsh cold", "crowded",
+			"steep", "flooding" };
+		return index >= 0 && index < kSiteWarningCount ? texts[index] : "";
+	}
+
+	std::string SiteScore::WarningsText() const
+	{
+		std::string s;
+		for (int w = 0; w < kSiteWarningCount; ++w)
+			if (Warnings & (1u << w)) s += (s.empty() ? "" : ", ") + std::string(SiteWarningText(w));
+		return s.empty() ? "none" : s;
+	}
+
+	const char* BandSkillTech(BandSkill skill)
+	{
+		static const char* const ids[] = { "tillage", "pottery", "flint_knapping", "basketry", "food_storage", "fishing", "smelting" };
+		const int k = static_cast<int>(skill);
+		return k >= 0 && k < kBandSkillCount ? ids[k] : "";
+	}
+
+	// ---- The world -----------------------------------------------------------------------------------------------------------------------
+
+	NomadWorld::NomadWorld(const WorldSummary& world, const NomadParams& params) : m_World(world), m_Params(params)
+	{
+		m_N = world.N();
+		m_Cell = world.Cell();
+		const size_t count = static_cast<size_t>(m_N) * m_N;
+		m_Stocks.resize(count);
+		Jobs::ForEach(m_N, [&](size_t j)
+		{
+			for (uint32_t i = 0; i < m_N; ++i) m_Stocks[Index(i, static_cast<uint32_t>(j))] = Full(m_World.At(i, static_cast<uint32_t>(j)), 0);
+		}, 8);
+		const float reach = std::max({ m_Params.ForageRadius, m_Params.SettledRadius, m_Params.SightRadius * 1.5f, 1500.0f });
+		const int r = static_cast<int>(std::ceil(reach / m_Cell));
+		for (int dj = -r; dj <= r; ++dj)
+			for (int di = -r; di <= r; ++di)
+			{
+				const float d = std::sqrt(static_cast<float>(di * di + dj * dj)) * m_Cell;
+				if (d <= reach) m_Offsets.push_back({ di, dj, d });
+			}
+		std::stable_sort(m_Offsets.begin(), m_Offsets.end(), [](const Offset& a, const Offset& b) { return a.Distance < b.Distance; });
+		Place();
+	}
+
+	NomadWorld::Stock NomadWorld::Full(const SummaryCell& c, int season) const
+	{
+		Stock s;
+		s.Plants = YieldOf(c, WorldResource::Plants)[static_cast<size_t>(season)] * kPlantDays;
+		s.Game = Mean(YieldOf(c, WorldResource::Game)) * kGameDays;
+		s.Fish = Mean(YieldOf(c, WorldResource::Fish)) * kFishDays;
+		return s;
+	}
+
+	int NomadWorld::Season() const { return std::min(3, static_cast<int>(static_cast<float>(m_Day % 365) / 91.25f)); }
+
+	bool NomadWorld::CellAt(glm::vec2 p, uint32_t& i, uint32_t& j) const
+	{
+		const glm::vec2 c = (p - m_World.Min()) / m_Cell;
+		if (c.x < 0.0f || c.y < 0.0f || c.x >= static_cast<float>(m_N) || c.y >= static_cast<float>(m_N)) return false;
+		i = static_cast<uint32_t>(c.x);
+		j = static_cast<uint32_t>(c.y);
+		return true;
+	}
+
+	const SummaryCell* NomadWorld::CellPtr(glm::vec2 p) const
+	{
+		uint32_t i = 0, j = 0;
+		return CellAt(p, i, j) ? &m_World.At(i, j) : nullptr;
+	}
+
+	const Band* NomadWorld::Find(int id) const
+	{
+		for (const Band& b : m_Bands)
+			if (b.Id == id) return &b;
+		return nullptr;
+	}
+
+	bool NomadWorld::Explored(int band, uint32_t i, uint32_t j) const
+	{
+		if (band < 0 || band >= static_cast<int>(m_Explored.size()) || i >= m_N || j >= m_N) return false;
+		return m_Explored[static_cast<size_t>(band)][Index(i, j)] != 0;
+	}
+
+	void NomadWorld::Log(int band, const std::string& text) { m_Events.push_back({ m_Day, band, text }); }
+
+	// The first camps: land with food enough, a climate a band can live in, far from each other (the spacing loosens if the land is short).
+	void NomadWorld::Place()
+	{
+		double sum = 0.0;
+		size_t land = 0;
+		for (uint32_t j = 0; j < m_N; ++j)
+			for (uint32_t i = 0; i < m_N; ++i)
+				if (m_World.At(i, j).Land()) { sum += m_World.At(i, j).MeanFood(); ++land; }
+		const float meanFood = land ? static_cast<float>(sum / static_cast<double>(land)) : 0.0f;
+		const size_t count = static_cast<size_t>(std::max(0, m_Params.Bands));
+		m_Explored.assign(count, std::vector<uint8_t>(static_cast<size_t>(m_N) * m_N, 0));
+		m_Met.assign(count * count, 0);
+		float spacing = m_Params.StartSpacing;
+		for (size_t b = 0; b < count; ++b)
+		{
+			bool placed = false;
+			for (int round = 0; round < 8 && !placed; ++round, spacing *= 0.8f)
+				for (int attempt = 0; attempt < 600 && !placed; ++attempt)
+				{
+					const uint32_t i = std::min(m_N - 1, static_cast<uint32_t>(Uniform(m_Params.Seed, 11, b * 100003ull + static_cast<uint64_t>(round), static_cast<uint64_t>(attempt) * 2) * static_cast<float>(m_N)));
+					const uint32_t j = std::min(m_N - 1, static_cast<uint32_t>(Uniform(m_Params.Seed, 11, b * 100003ull + static_cast<uint64_t>(round), static_cast<uint64_t>(attempt) * 2 + 1) * static_cast<float>(m_N)));
+					const SummaryCell& c = m_World.At(i, j);
+					if (!c.Land() || c.MeanFood() < 0.7f * meanFood || c.Temperature < -3.0f || c.Temperature > 27.0f) continue;
+					const glm::vec2 p = m_World.CellCentre(i, j);
+					bool far = true;
+					for (const Band& o : m_Bands) far = far && glm::length(o.Position - p) >= spacing;
+					if (!far) continue;
+					Band band;
+					band.Id = static_cast<int>(b);
+					band.Name = BandName(m_Params.Seed, band.Id);
+					band.Player = band.Id == m_Params.PlayerBand;
+					band.Position = band.Destination = p;
+					band.Population = m_Params.StartPopulation;
+					band.Stores = m_Params.StartPopulation * 10.0f;
+					band.State = BandState::Camped;
+					band.Camps = 1;
+					band.CampSites.push_back(p);
+					band.Trail.push_back(p);
+					m_Bands.push_back(band);
+					placed = true;
+				}
+		}
+		m_Pick.assign(m_Bands.size(), -1);
+		m_Planning.assign(m_Bands.size(), 0);
+		for (Band& b : m_Bands)
+		{
+			Reveal(b, b.Position);
+			const SiteScore s = EvaluateSite(b.Position, b.Id);
+			b.BestSite = b.Position;
+			b.BestScore = s.Total;
+			Log(b.Id, b.Name + " camps at " + Fixed(b.Position.x, 0) + " " + Fixed(b.Position.y, 0));
+		}
+	}
+
+	bool NomadWorld::Order(int band, const BandOrder& order)
+	{
+		if (band < 0 || band >= static_cast<int>(m_Bands.size())) return false;
+		Band& b = m_Bands[static_cast<size_t>(band)];
+		if (!b.Alive() || b.State == BandState::Settled) return false;
+		b.Order = order;
+		b.Settling = false;
+		b.Wintering = false;
+		if (order.HasTarget && (order.Kind == BandOrderKind::GoTo || order.Kind == BandOrderKind::Camp || order.Kind == BandOrderKind::Forage ||
+			order.Kind == BandOrderKind::Settle))
+		{
+			b.Settling = order.Kind == BandOrderKind::Settle;
+			if (!SetOff(b, order.Target))
+			{
+				if (b.Settling) SettleHere(b);
+				else MakeCamp(b);
+			}
+		}
+		else if (order.Kind == BandOrderKind::Settle)
+			SettleHere(b);
+		else if ((order.Kind == BandOrderKind::Camp || order.Kind == BandOrderKind::Forage) && b.State == BandState::Moving)
+			MakeCamp(b);
+		Log(b.Id, b.Name + " ordered: " + DescribeBandOrder(order));
+		return true;
+	}
+
+	bool NomadWorld::SetDetailed(int band, bool detailed)
+	{
+		if (band < 0 || band >= static_cast<int>(m_Bands.size()) || !m_Bands[static_cast<size_t>(band)].Alive()) return false;
+		Band& b = m_Bands[static_cast<size_t>(band)];
+		if (b.Detailed == detailed) return true;
+		b.Detailed = detailed;
+		Log(b.Id, b.Name + (detailed ? " is simulated in full" : " is simulated abstractly again"));
+		return true;
+	}
+
+	bool NomadWorld::SyncDetailed(int band, float population, float storeDays, float fields)
+	{
+		if (band < 0 || band >= static_cast<int>(m_Bands.size())) return false;
+		Band& b = m_Bands[static_cast<size_t>(band)];
+		if (!b.Detailed) return false;
+		b.Population = std::max(0.0f, population);
+		b.Stores = std::max(0.0f, storeDays) * b.Population;
+		b.Fields = std::max(0.0f, fields);
+		if (b.Population < 1.0f && b.Alive())
+		{
+			b.Died = m_Day;
+			Log(b.Id, b.Name + " is no more");
+		}
+		return true;
+	}
+
+	// ---- Scores --------------------------------------------------------------------------------------------------------------------------
+
+	SiteScore NomadWorld::EvaluateSite(glm::vec2 position, int self) const
+	{
+		SiteScore s;
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(position, ci, cj)) return s;
+		const SummaryCell& centre = m_World.At(ci, cj);
+		if (!centre.Land()) return s;
+		const float radius = m_Params.SettledRadius;
+		double food = 0.0, winter = 0.0, fert = 0.0, wood = 0.0, heights = 0.0, nearHeights = 0.0;
+		int land = 0, near = 0, nearWater = 0, nearCells = 0, fertile = 0;
+		for (const Offset& o : m_Offsets)
+		{
+			if (o.Distance > radius) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+			if (o.Distance <= 1500.0f)
+			{
+				++nearCells;
+				if (!c.Land()) ++nearWater;
+				else { nearHeights += c.Height; ++near; }
+			}
+			if (!c.Land()) continue;
+			++land;
+			food += c.MeanFood();
+			winter += c.Food(3);
+			fert += c.Fertility;
+			fertile += c.Fertility >= 0.45f ? 1 : 0;
+			wood += Mean(YieldOf(c, WorldResource::Wood));
+			heights += c.Height;
+			s.Found |= c.Materials;
+		}
+		if (land == 0) return s;
+		// A village of sixty people lives off what its land gives (before its fields).
+		const float target = 60.0f;
+		s.Food = std::clamp(static_cast<float>(0.6 * food + 0.4 * winter) / target, 0.0f, 1.0f);
+		s.Water = 1.0f - Smooth(400.0f, 2500.0f, centre.FreshWater);
+		const float meanFert = static_cast<float>(fert / land);
+		s.Fertility = std::clamp(0.7f * meanFert / 0.6f + 0.3f * static_cast<float>(fertile) / static_cast<float>(land) / 0.4f, 0.0f, 1.0f);
+		auto has = [&](WorldMaterial m) { return (s.Found & MaterialBit(m)) != 0; };
+		float mat = 0.0f;
+		mat += has(WorldMaterial::Clay) ? 0.24f : 0.0f;
+		mat += has(WorldMaterial::Stone) ? 0.16f : 0.0f;
+		mat += has(WorldMaterial::Flint) ? 0.16f : 0.0f;
+		mat += has(WorldMaterial::WildGrain) ? 0.2f : 0.0f;
+		mat += has(WorldMaterial::Reed) ? 0.08f : 0.0f;
+		mat += has(WorldMaterial::Salt) ? 0.08f : 0.0f;
+		mat += (has(WorldMaterial::Copper) || has(WorldMaterial::Tin) || has(WorldMaterial::Iron)) ? 0.08f : 0.0f;
+		s.Materials = std::clamp(mat, 0.0f, 1.0f);
+		s.Wood = std::clamp(static_cast<float>(wood / land) / 0.02f, 0.0f, 1.0f);
+		const float winterT = centre.SeasonTemperature(3), summerT = centre.SeasonTemperature(1);
+		s.Climate = Smooth(-16.0f, 3.0f, winterT) * Smooth(8.0f, 16.0f, summerT) * (1.0f - Smooth(30.0f, 38.0f, summerT));
+		const float rise = near ? (centre.Height - static_cast<float>(nearHeights / near)) / 40.0f : 0.0f;
+		s.Defense = std::clamp(0.5f * std::max(0.0f, rise) + 2.0f * static_cast<float>(nearWater) / static_cast<float>(std::max(1, nearCells)), 0.0f, 1.0f);
+		float crowd = 0.0f;
+		for (const Band& o : m_Bands)
+		{
+			if (o.Id == self || !o.Alive()) continue;
+			const float d = glm::length(o.Position - position);
+			if (d < 2.5f * radius) crowd += (o.State == BandState::Settled ? 0.6f : 0.3f) * (1.0f - d / (2.5f * radius));
+		}
+		s.Room = std::clamp(1.0f - crowd, 0.0f, 1.0f);
+		s.Total = 0.22f * s.Food + 0.17f * s.Water + 0.2f * s.Fertility + 0.15f * s.Materials + 0.08f * s.Wood + 0.08f * s.Climate +
+			0.05f * s.Defense + 0.05f * s.Room;
+		s.CanFarm = meanFert >= 0.4f && has(WorldMaterial::WildGrain) && (has(WorldMaterial::Clay) || has(WorldMaterial::Flint) || has(WorldMaterial::Stone));
+		auto warn = [&](SiteWarning w, bool on) { if (on) s.Warnings |= static_cast<uint16_t>(w); };
+		warn(SiteWarning::NoWater, s.Water < 0.3f);
+		warn(SiteWarning::LittleFood, s.Food < 0.4f);
+		warn(SiteWarning::Infertile, s.Fertility < 0.35f);
+		warn(SiteWarning::NoClay, !has(WorldMaterial::Clay));
+		warn(SiteWarning::NoStone, !has(WorldMaterial::Stone) && !has(WorldMaterial::Flint));
+		warn(SiteWarning::NoWood, s.Wood < 0.3f);
+		warn(SiteWarning::HarshCold, winterT < -8.0f);
+		warn(SiteWarning::Crowded, s.Room < 0.5f);
+		warn(SiteWarning::Steep, centre.Travel > 2.2f);
+		warn(SiteWarning::Flooding, centre.Water == WorldWater::River);
+		return s;
+	}
+
+	float NomadWorld::Unexplored(const Band& b, glm::vec2 p, float radius) const
+	{
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(p, ci, cj)) return 0.0f;
+		const std::vector<uint8_t>& seen = m_Explored[static_cast<size_t>(b.Id)];
+		int total = 0, unseen = 0;
+		for (size_t k = 0; k < m_Offsets.size(); k += 3)
+		{
+			const Offset& o = m_Offsets[k];
+			if (o.Distance > radius) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			++total;
+			unseen += seen[Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj))] ? 0 : 1;
+		}
+		return total ? static_cast<float>(unseen) / static_cast<float>(total) : 0.0f;
+	}
+
+	float NomadWorld::FoodNow(glm::vec2 p, float radius) const
+	{
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(p, ci, cj)) return 0.0f;
+		double sum = 0.0;
+		for (const Offset& o : m_Offsets)
+		{
+			if (o.Distance > radius) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			const size_t k = Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+			const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+			if (!c.Land()) continue;
+			const Stock& st = m_Stocks[k];
+			sum += 0.5f * st.Plants + std::max(0.0f, st.Game - m_Params.PreyFloor * Mean(YieldOf(c, WorldResource::Game)) * kGameDays) +
+				std::max(0.0f, st.Fish - m_Params.PreyFloor * Mean(YieldOf(c, WorldResource::Fish)) * kFishDays);
+		}
+		return static_cast<float>(sum);
+	}
+
+	// Where to camp next: food standing around it, land the band has not seen, fresh water near; before the winter, firewood and a milder
+	// spot; the farther, the worse.
+	float NomadWorld::CampScore(const Band& b, glm::vec2 p, bool wintering) const
+	{
+		const SummaryCell* c = CellPtr(p);
+		if (!c || !c->Land()) return -1.0f;
+		const float food = std::clamp(FoodNow(p, m_Params.ForageRadius) / std::max(1.0f, b.Population * m_Params.CampDays * 2.0f), 0.0f, 1.0f);
+		const float water = 1.0f - Smooth(300.0f, 2000.0f, c->FreshWater);
+		const float distance = glm::length(p - b.Position) / m_Params.MoveRange;
+		float score = 0.45f * food + 0.15f * water - 0.15f * distance;
+		if (wintering)
+		{
+			const float wood = std::clamp(Mean(YieldOf(*c, WorldResource::Wood)) / 0.02f, 0.0f, 1.0f);
+			score += 0.2f * wood + 0.2f * Smooth(-15.0f, 5.0f, c->SeasonTemperature(3));
+		}
+		else
+			score += 0.3f * Unexplored(b, p, m_Params.SightRadius * 1.5f);
+		return score;
+	}
+
+	// ---- A day ---------------------------------------------------------------------------------------------------------------------------
+
+	void NomadWorld::RunDays(int days)
+	{
+		for (int d = 0; d < days; ++d) Step();
+	}
+
+	void NomadWorld::Step()
+	{
+		Think();
+		const size_t n = m_Bands.size();
+		for (size_t k = 0; k < n; ++k)
+		{
+			Band& b = m_Bands[(k + static_cast<size_t>(m_Day)) % n];
+			if (b.Alive() && !b.Detailed) Act(b);
+		}
+		Meet();
+		Regrow();
+		++m_Day;
+	}
+
+	void NomadWorld::Regrow()
+	{
+		const int s = Season();
+		Jobs::ForEach(m_N, [&](size_t row)
+		{
+			const uint32_t j = static_cast<uint32_t>(row);
+			for (uint32_t i = 0; i < m_N; ++i)
+			{
+				const SummaryCell& c = m_World.At(i, j);
+				if (!c.Land()) continue;
+				Stock& st = m_Stocks[Index(i, j)];
+				const float p = YieldOf(c, WorldResource::Plants)[static_cast<size_t>(s)];
+				st.Plants = std::min(p * kPlantDays, st.Plants + p);
+				auto animals = [&](float& stock, const SeasonValues& y, float days)
+				{
+					const float mean = Mean(y);
+					if (mean <= 0.0f) return;
+					const float cap = mean * days, r = 4.0f / days, season = y[static_cast<size_t>(s)] / mean;
+					stock = std::min(cap, stock + r * stock * (1.0f - stock / cap) * season + 0.001f * cap);
+				};
+				animals(st.Game, YieldOf(c, WorldResource::Game), kGameDays);
+				animals(st.Fish, YieldOf(c, WorldResource::Fish), kFishDays);
+			}
+		}, 8);
+	}
+
+	// Phase 1. Which bands look for a new place today (serially: cheap), their candidates (serially: the draws), then every candidate's
+	// scores in parallel (the costly part: each reads the land and the stocks of yesterday and writes only its own record), then each band's
+	// choice (serially, by band).
+	void NomadWorld::Think()
+	{
+		m_Candidates.clear();
+		const int season = Season();
+		const int doy = m_Day % 365;
+		for (size_t k = 0; k < m_Bands.size(); ++k)
+		{
+			Band& b = m_Bands[k];
+			m_Pick[k] = -1;
+			m_Planning[k] = 0;
+			if (!b.Alive() || b.Detailed || b.State == BandState::Settled || b.State == BandState::Moving) continue;
+			const BandOrderKind order = b.Order.Kind;
+			if (order == BandOrderKind::Camp || order == BandOrderKind::Forage || order == BandOrderKind::Settle || order == BandOrderKind::GoTo)
+				continue;
+			bool plan = false;
+			if (order == BandOrderKind::Explore) plan = true;
+			else
+			{
+				// Auto: the AI's own settling first (never the player's: that is the player's choice).
+				// A band of the AI settles in spring (so there is time to clear the first fields), on the best site it knows, once it
+				// knows how to till and the site can be farmed; after three years of wandering, on a good site anyway.
+				bool settle = !b.Player && b.BestScore >= m_Params.SettleScore && season == 0 &&
+					((m_Day >= static_cast<int>(m_Params.SettleAfterDays) && b.Knows(BandSkill::Tillage)) ||
+					 (m_Day >= 120 && b.Knows(BandSkill::Tillage) && b.BestScore >= m_Params.SettleScore + 0.1f) || m_Day >= 3 * 365);
+				if (settle)
+				{
+					// Look again: another band may have settled by it since (the AI does not settle where it would be crowded or go hungry).
+					const SiteScore now = EvaluateSite(b.BestSite, b.Id);
+					b.BestScore = now.Total;
+					settle = now.Total >= m_Params.SettleScore && !now.Has(SiteWarning::Crowded) && !now.Has(SiteWarning::LittleFood) &&
+						(now.CanFarm || m_Day >= 3 * 365);
+					if (!settle) b.BestScore *= 0.6f;   // look for a better one
+				}
+				if (settle)
+				{
+					b.Settling = true;
+					if (!SetOff(b, b.BestSite)) { SettleHere(b); continue; }
+					Log(b.Id, b.Name + " goes to settle at " + Fixed(b.BestSite.x, 0) + " " + Fixed(b.BestSite.y, 0) + " (score " + Fixed(b.BestScore, 2) + ")");
+					continue;
+				}
+				const bool starving = b.Satisfaction < 0.6f;
+				if (b.Wintering && !starving && !(season == 0 && doy > 20)) continue;
+				b.Wintering = false;
+				plan = starving || b.Satisfaction < 0.8f || b.CampDays >= static_cast<int>(m_Params.CampDays);
+				// In late autumn a band moves once more to where it will spend the winter, and stays.
+				if (season == 2 && doy > 230 && b.CampDays >= 4) plan = true;
+			}
+			if (!plan) continue;
+			m_Planning[k] = 1;
+			const bool explore = order == BandOrderKind::Explore;
+			const glm::vec2 centre = explore ? b.Order.Target : b.Position;
+			const float range = explore ? b.Order.Radius : m_Params.MoveRange;
+			for (int c = 0; c < kCandidates; ++c)
+			{
+				const float a = 6.2831853f * Uniform(m_Params.Seed, 31u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(b.Id), static_cast<uint64_t>(c) * 2);
+				const float r = range * std::sqrt(std::max(0.02f, Uniform(m_Params.Seed, 31u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(b.Id), static_cast<uint64_t>(c) * 2 + 1)));
+				Candidate cand;
+				cand.Band = static_cast<int>(k);
+				cand.Position = centre + glm::vec2(std::cos(a), std::sin(a)) * r;
+				m_Candidates.push_back(cand);
+			}
+		}
+		if (m_Candidates.empty()) return;
+		const bool winterPlan = season == 2 && doy > 230;
+		Jobs::ForEach(m_Candidates.size(), [&](size_t k)
+		{
+			Candidate& c = m_Candidates[k];
+			const Band& b = m_Bands[static_cast<size_t>(c.Band)];
+			if (b.Order.Kind == BandOrderKind::Explore)
+			{
+				const SummaryCell* cell = CellPtr(c.Position);
+				c.Score = (cell && cell->Land()) ? Unexplored(b, c.Position, m_Params.SightRadius) - 0.1f * glm::length(c.Position - b.Position) / b.Order.Radius : -1.0f;
+			}
+			else
+				c.Score = CampScore(b, c.Position, winterPlan);
+			// What it knows of a place it has seen counts towards where it might settle one day.
+			uint32_t i = 0, j = 0;
+			if (CellAt(c.Position, i, j) && m_Explored[static_cast<size_t>(c.Band)][Index(i, j)]) c.Site = EvaluateSite(c.Position, b.Id);
+		}, 4);
+		for (size_t k = 0; k < m_Candidates.size(); ++k)
+		{
+			const Candidate& c = m_Candidates[k];
+			Band& b = m_Bands[static_cast<size_t>(c.Band)];
+			if (c.Site.Total > b.BestScore) { b.BestScore = c.Site.Total; b.BestSite = c.Position; }
+			const int pick = m_Pick[static_cast<size_t>(c.Band)];
+			if (c.Score > -0.5f && (pick < 0 || c.Score > m_Candidates[static_cast<size_t>(pick)].Score)) m_Pick[static_cast<size_t>(c.Band)] = static_cast<int>(k);
+		}
+		for (size_t k = 0; k < m_Bands.size(); ++k)
+		{
+			if (!m_Planning[k]) continue;
+			Band& b = m_Bands[k];
+			const int pick = m_Pick[k];
+			if (b.Order.Kind == BandOrderKind::Explore && (pick < 0 || m_Candidates[static_cast<size_t>(pick)].Score < 0.05f))
+			{
+				Log(b.Id, b.Name + " has explored the area around " + Fixed(b.Order.Target.x, 0) + " " + Fixed(b.Order.Target.y, 0));
+				b.Order = BandOrder{ BandOrderKind::Camp };
+				continue;
+			}
+			if (pick < 0) continue;
+			if (!SetOff(b, m_Candidates[static_cast<size_t>(pick)].Position)) { b.CampDays = 0; continue; }
+			b.Wintering = winterPlan && b.Order.Kind == BandOrderKind::Auto;
+		}
+	}
+
+	void NomadWorld::Act(Band& b)
+	{
+		if (b.State == BandState::Moving) Walk(b);
+		const bool moving = b.State == BandState::Moving;
+		float radius = m_Params.ForageRadius;
+		if (moving) radius *= 0.35f;
+		else if (b.State == BandState::Settled) radius = m_Params.SettledRadius;
+		Gather(b, radius);
+		if (b.State != BandState::Moving) ++b.CampDays;
+		Learn(b);
+		if (b.State == BandState::Settled) Farm(b);
+		Live(b);
+	}
+
+	bool NomadWorld::FindPath(glm::vec2 from, glm::vec2 to, std::vector<glm::vec2>& out) const
+	{
+		out.clear();
+		uint32_t si = 0, sj = 0, ti = 0, tj = 0;
+		if (!CellAt(from, si, sj)) return false;
+		if (!CellAt(to, ti, tj))
+		{
+			const glm::vec2 lo = m_World.Min() + 1.0f, hi = m_World.Min() + static_cast<float>(m_N) * m_Cell - 1.0f;
+			to = glm::clamp(to, lo, hi);
+			CellAt(to, ti, tj);
+		}
+		if (si == ti && sj == tj) { out.push_back(to); return true; }
+		const size_t goal = Index(ti, tj);
+		const int N = static_cast<int>(m_N);
+		// A window around the two ends bounds the search (the bands look for places within a day or two).
+		const int margin = static_cast<int>(12000.0f / m_Cell);
+		const int i0 = std::max(0, static_cast<int>(std::min(si, ti)) - margin), i1 = std::min(N - 1, static_cast<int>(std::max(si, ti)) + margin);
+		const int j0 = std::max(0, static_cast<int>(std::min(sj, tj)) - margin), j1 = std::min(N - 1, static_cast<int>(std::max(sj, tj)) + margin);
+		const int w = i1 - i0 + 1, h = j1 - j0 + 1;
+		auto local = [&](int i, int j) { return static_cast<size_t>(j - j0) * static_cast<size_t>(w) + static_cast<size_t>(i - i0); };
+		std::vector<float> g(static_cast<size_t>(w) * static_cast<size_t>(h), 1e30f);
+		std::vector<int32_t> parent(g.size(), -1);
+		std::vector<uint8_t> closed(g.size(), 0);
+		auto heuristic = [&](int i, int j)
+		{
+			const float dx = static_cast<float>(std::abs(i - static_cast<int>(ti))), dy = static_cast<float>(std::abs(j - static_cast<int>(tj)));
+			return (std::max(dx, dy) + 0.41421356f * std::min(dx, dy));
+		};
+		struct Node { float F; int32_t K; };
+		auto worse = [](const Node& a, const Node& b) { return a.F > b.F || (a.F == b.F && a.K > b.K); };
+		std::vector<Node> open;
+		const size_t ls = local(static_cast<int>(si), static_cast<int>(sj));
+		g[ls] = 0.0f;
+		open.push_back({ heuristic(static_cast<int>(si), static_cast<int>(sj)), static_cast<int32_t>(ls) });
+		size_t best = ls;
+		float bestH = heuristic(static_cast<int>(si), static_cast<int>(sj));
+		bool found = false;
+		auto land = [&](int i, int j) { return m_World.At(static_cast<uint32_t>(i), static_cast<uint32_t>(j)).Land(); };
+		while (!open.empty())
+		{
+			std::pop_heap(open.begin(), open.end(), worse);
+			const Node n = open.back();
+			open.pop_back();
+			const size_t k = static_cast<size_t>(n.K);
+			if (closed[k]) continue;
+			closed[k] = 1;
+			const int i = i0 + static_cast<int>(k % static_cast<size_t>(w)), j = j0 + static_cast<int>(k / static_cast<size_t>(w));
+			const float hh = heuristic(i, j);
+			if (hh < bestH) { bestH = hh; best = k; }
+			if (Index(static_cast<uint32_t>(i), static_cast<uint32_t>(j)) == goal) { found = true; best = k; break; }
+			for (int dj = -1; dj <= 1; ++dj)
+				for (int di = -1; di <= 1; ++di)
+				{
+					if (!di && !dj) continue;
+					const int ii = i + di, jj = j + dj;
+					if (ii < i0 || jj < j0 || ii > i1 || jj > j1 || !land(ii, jj)) continue;
+					if (di && dj && (!land(i + di, j) || !land(i, j + dj))) continue;   // no cutting a corner of the water
+					const size_t nk = local(ii, jj);
+					if (closed[nk]) continue;
+					const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+					const float step = (di && dj ? 1.41421356f : 1.0f) * c.Travel;
+					if (g[k] + step < g[nk])
+					{
+						g[nk] = g[k] + step;
+						parent[nk] = static_cast<int32_t>(k);
+						open.push_back({ g[nk] + heuristic(ii, jj), static_cast<int32_t>(nk) });
+						std::push_heap(open.begin(), open.end(), worse);
+					}
+				}
+		}
+		if (best == ls) return false;
+		std::vector<glm::vec2> rev;
+		for (int32_t k = static_cast<int32_t>(best); k >= 0 && static_cast<size_t>(k) != ls; k = parent[static_cast<size_t>(k)])
+		{
+			const int i = i0 + k % w, j = j0 + k / w;
+			rev.push_back(m_World.CellCentre(static_cast<uint32_t>(i), static_cast<uint32_t>(j)));
+		}
+		out.assign(rev.rbegin(), rev.rend());
+		if (found) out.back() = to;
+		return true;
+	}
+
+	bool NomadWorld::SetOff(Band& b, glm::vec2 to)
+	{
+		std::vector<glm::vec2> path;
+		if (!FindPath(b.Position, to, path) || path.empty() || glm::length(path.back() - b.Position) < kStep) return false;
+		b.Path = std::move(path);
+		b.Destination = b.Path.back();
+		b.State = BandState::Moving;
+		return true;
+	}
+
+	void NomadWorld::Walk(Band& b)
+	{
+		const int season = Season();
+		const SummaryCell* here = CellPtr(b.Position);
+		float budget = m_Params.WalkPerDay * ((season == 3 && here && here->SeasonTemperature(3) < -5.0f) ? 0.6f : 1.0f);
+		float sinceReveal = 0.0f, walked = 0.0f;
+		size_t next = 0;
+		while (budget > 0.0f && next < b.Path.size())
+		{
+			const glm::vec2 to = b.Path[next] - b.Position;
+			const float left = glm::length(to);
+			if (left < 1.0f) { ++next; continue; }
+			const SummaryCell* c = CellPtr(b.Position + to * std::min(1.0f, kStep / left));
+			const float travel = (c && c->Land()) ? c->Travel : 1.0f;
+			const float step = std::min(left, std::min(kStep, budget / travel));
+			if (step <= 0.5f) break;
+			b.Position += to / left * step;
+			budget -= step * travel;
+			walked += step;
+			sinceReveal += step;
+			if (sinceReveal >= 2000.0f) { Reveal(b, b.Position); sinceReveal = 0.0f; }
+		}
+		b.Path.erase(b.Path.begin(), b.Path.begin() + static_cast<std::ptrdiff_t>(next));
+		b.Walked += walked * 0.001f;
+		Reveal(b, b.Position);
+		if (walked > 0.0f && b.Trail.size() < kMaxTrail) b.Trail.push_back(b.Position);
+		if (b.Path.empty())
+		{
+			b.Destination = b.Position;
+			if (b.Settling && !b.Player && b.Order.Kind == BandOrderKind::Auto && EvaluateSite(b.Position, b.Id).Has(SiteWarning::Crowded))
+			{
+				// Another band settled here first: the AI camps and looks for another site.
+				b.Settling = false;
+				b.BestScore *= 0.5f;
+				Log(b.Id, b.Name + " finds its site taken and moves on");
+			}
+			if (b.Settling) { SettleHere(b); return; }
+			MakeCamp(b);
+			if (b.Order.Kind == BandOrderKind::GoTo) b.Order = BandOrder{ BandOrderKind::Camp };
+		}
+	}
+
+	void NomadWorld::MakeCamp(Band& b)
+	{
+		b.State = BandState::Camped;
+		b.Path.clear();
+		b.Destination = b.Position;
+		b.CampDays = 0;
+		++b.Camps;
+		b.CampSites.push_back(b.Position);
+		const SiteScore s = EvaluateSite(b.Position, b.Id);
+		if (s.Total > b.BestScore) { b.BestScore = s.Total; b.BestSite = b.Position; }
+	}
+
+	void NomadWorld::SettleHere(Band& b)
+	{
+		b.State = BandState::Settled;
+		b.Settling = false;
+		b.Wintering = false;
+		b.Order = BandOrder{};
+		b.SettledDay = m_Day;
+		b.CampDays = 0;
+		b.Destination = b.Position;
+		b.Path.clear();
+		b.Site = EvaluateSite(b.Position, b.Id);
+		b.CampSites.push_back(b.Position);
+		Log(b.Id, b.Name + " settles at " + Fixed(b.Position.x, 0) + " " + Fixed(b.Position.y, 0) + ": score " + Fixed(b.Site.Total, 2) +
+			", warnings: " + b.Site.WarningsText() + (b.Site.CanFarm ? ", can farm" : ", cannot farm yet"));
+	}
+
+	void NomadWorld::Gather(Band& b, float radius)
+	{
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(b.Position, ci, cj)) return;
+		const int season = Season();
+		const SummaryCell& here = m_World.At(ci, cj);
+		const bool moving = b.State == BandState::Moving;
+		const float winterT = here.SeasonTemperature(3);
+		const float coldness = std::clamp((5.0f - here.SeasonTemperature(season)) / 20.0f, 0.0f, 1.5f);
+		float need = b.Population * (1.0f + (moving ? 0.25f * coldness : 0.0f));
+		float storeDays = moving ? m_Params.CarryDays : (b.State == BandState::Settled ? m_Params.VillageStoreDays : m_Params.CampStoreDays + 3.0f * std::max(0.0f, -winterT));
+		if (b.Knows(BandSkill::FoodStorage) || b.Knows(BandSkill::Pottery)) storeDays *= 1.25f;
+		const float cap = b.Population * storeDays;
+		const float room = std::max(0.0f, cap - b.Stores);
+		const float extra = b.Order.Kind == BandOrderKind::Camp ? 0.3f : (season == 2 || b.Order.Kind == BandOrderKind::Forage ? 1.2f : 0.7f);
+		const float want = need + std::min(room, need * extra);
+		const float fishSkill = b.Knows(BandSkill::Fishing) ? 1.4f : 1.0f;
+		float got = 0.0f, wood = 0.0f;
+		for (const Offset& o : m_Offsets)
+		{
+			if (o.Distance > radius) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+			if (!c.Land()) continue;
+			if (o.Distance <= 1500.0f) wood += Mean(YieldOf(c, WorldResource::Wood));
+			if (got >= want) continue;
+			Stock& st = m_Stocks[Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj))];
+			const float e = std::clamp((1.0f - 0.5f * o.Distance / std::max(radius, 1.0f)) / std::sqrt(c.Travel), 0.25f, 1.0f);
+			const float plants = 0.5f * st.Plants;
+			const float game = std::max(0.0f, st.Game - m_Params.PreyFloor * Mean(YieldOf(c, WorldResource::Game)) * kGameDays);
+			const float fish = std::max(0.0f, st.Fish - m_Params.PreyFloor * Mean(YieldOf(c, WorldResource::Fish)) * kFishDays);
+			const float avail = plants + game + fish * fishSkill;
+			if (avail <= 0.0f) continue;
+			const float take = std::min(avail, (want - got) / e);
+			const float f = take / avail;
+			st.Plants -= plants * f;
+			st.Game -= game * f;
+			st.Fish -= fish * f;
+			got += take * e;
+		}
+		const float food = got + b.Stores;
+		const float eaten = std::min(need, food);
+		b.Stores = std::min(cap, food - eaten) * (1.0f - m_Params.StoreDecay * (here.SeasonTemperature(season) < 0.0f ? 0.5f : 1.0f));
+		const float sat = need > 0.0f ? eaten / need : 1.0f;
+		b.Satisfaction += (sat - b.Satisfaction) / 7.0f;
+		b.YearSatisfaction += (sat - b.YearSatisfaction) / 120.0f;
+		// The cold: a fire needs wood near the camp; on the move or without it, the cold kills (Live).
+		const float warm = std::clamp(wood / std::max(0.001f, 0.0008f * b.Population), 0.0f, 1.0f);
+		const float harm = coldness * (1.0f - warm) * (moving ? 1.5f : (b.State == BandState::Settled ? 0.5f : 1.0f));
+		b.Cold += (harm - b.Cold) / 30.0f;
+		b.Stores = std::max(0.0f, b.Stores);
+		// Births and deaths (a day's share of the yearly rates): births follow how well it has eaten over the year (more in a village),
+		// deaths add hunger and cold.
+		const float hunger = std::max(0.0f, 0.8f - b.Satisfaction) / 0.8f;
+		const float days = 1.0f / 365.0f;
+		const float growth = m_Params.BirthRate * b.YearSatisfaction * b.YearSatisfaction * (b.State == BandState::Settled ? 1.35f : 1.0f);
+		const float death = m_Params.DeathRate + m_Params.Starvation * hunger * hunger + m_Params.Cold * harm;
+		b.Population = std::max(0.0f, b.Population * (1.0f + (growth - death) * days));
+	}
+
+	void NomadWorld::Live(Band& b)
+	{
+		if (b.Population < 3.0f)
+		{
+			b.Died = m_Day;
+			Log(b.Id, b.Name + " is no more");
+		}
+	}
+
+	void NomadWorld::Learn(Band& b)
+	{
+		if (b.State == BandState::Moving) return;
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(b.Position, ci, cj)) return;
+		// How much of the land within a kilometre holds each material (the more of it, the more the band handles it and learns).
+		std::array<int, kWorldMaterialCount> share{};
+		int cells = 0, fishCells = 0;
+		for (const Offset& o : m_Offsets)
+		{
+			if (o.Distance > 1000.0f) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+			++cells;
+			for (int m = 0; m < kWorldMaterialCount; ++m) share[static_cast<size_t>(m)] += (c.Materials & MaterialBit(static_cast<WorldMaterial>(m))) ? 1 : 0;
+			fishCells += Mean(YieldOf(c, WorldResource::Fish)) > 0.0f ? 1 : 0;
+		}
+		if (cells == 0) return;
+		const int season = Season();
+		auto study = [&](BandSkill s, float amount)
+		{
+			if (b.Knows(s) || amount <= 0.0f) return;
+			float& d = b.Study[static_cast<size_t>(s)];
+			d += amount;
+			if (d >= m_Params.LearnDays)
+			{
+				b.Skills |= 1u << static_cast<unsigned>(s);
+				Log(b.Id, b.Name + " learns " + BandSkillTech(s));
+			}
+		};
+		for (int m = 0; m < kWorldMaterialCount; ++m)
+		{
+			if (share[static_cast<size_t>(m)] == 0) continue;
+			bool any = false;
+			const BandSkill s = SkillOfMaterial(static_cast<WorldMaterial>(m), any);
+			if (!any) continue;
+			if (s == BandSkill::Smelting && (b.State != BandState::Settled || !b.Knows(BandSkill::Pottery))) continue;   // a kiln first
+			if (s == BandSkill::Tillage && season != 1 && season != 2) continue;   // the wild grain is watched as it ripens and seeds
+			if (s == BandSkill::Pottery && !b.Knows(BandSkill::Basketry) && b.State != BandState::Settled) continue;   // a lined basket first
+			const float part = static_cast<float>(share[static_cast<size_t>(m)]) / static_cast<float>(cells);
+			study(s, std::min(1.0f, 0.25f + part));
+		}
+		study(BandSkill::Fishing, fishCells > 0 ? std::min(1.0f, 0.25f + static_cast<float>(fishCells) / static_cast<float>(cells)) : 0.0f);
+	}
+
+	void NomadWorld::Farm(Band& b)
+	{
+		if (!b.Knows(BandSkill::Tillage)) return;
+		if (!b.Site.CanFarm)
+		{
+			b.Site = EvaluateSite(b.Position, b.Id);   // the land does not change, but a learned skill may now let it farm
+			if (!b.Site.CanFarm) return;
+		}
+		const int doy = m_Day % 365;
+		if (Season() <= 1 && doy < 150)
+		{
+			// The fertile land within reach bounds the fields.
+			uint32_t ci = 0, cj = 0;
+			CellAt(b.Position, ci, cj);
+			float fertileHa = 0.0f;
+			for (const Offset& o : m_Offsets)
+			{
+				if (o.Distance > m_Params.SettledRadius) break;
+				const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+				if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+				const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+				if (c.Land() && c.Fertility >= 0.35f) fertileHa += m_World.CellArea() * 100.0f * 0.5f;
+			}
+			const float most = std::min(b.Population * m_Params.FieldsPerPerson, fertileHa);
+			b.Fields = std::min(most, b.Fields + m_Params.ClearPerDay * b.Population * 0.5f);
+		}
+		if (doy == 210 && b.Fields > 0.0f)
+		{
+			const SummaryCell* c = CellPtr(b.Position);
+			const float fert = c ? std::max(0.2f, c->Fertility) : 0.2f;
+			const float harvest = b.Fields * m_Params.FieldYield * fert;
+			b.Harvests += harvest;
+			const float cap = b.Population * m_Params.VillageStoreDays * 1.25f;
+			b.Stores = std::min(cap, b.Stores + harvest);
+			Log(b.Id, b.Name + " harvests " + Fixed(b.Fields, 1) + " ha: " + Fixed(harvest, 0) + " person-days");
+		}
+	}
+
+	void NomadWorld::Reveal(Band& b, glm::vec2 at)
+	{
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(at, ci, cj)) return;
+		std::vector<uint8_t>& seen = m_Explored[static_cast<size_t>(b.Id)];
+		const float area = m_World.CellArea();
+		for (const Offset& o : m_Offsets)
+		{
+			if (o.Distance > m_Params.SightRadius) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			uint8_t& s = seen[Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj))];
+			if (s) continue;
+			s = 1;
+			b.ExploredKm2 += area;
+			const MaterialMask m = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj)).Materials;
+			const MaterialMask fresh = static_cast<MaterialMask>(m & ~b.Seen);
+			if (fresh)
+			{
+				b.Seen |= m;
+				std::string names;
+				for (int k = 0; k < kWorldMaterialCount; ++k)
+					if (fresh & MaterialBit(static_cast<WorldMaterial>(k))) names += (names.empty() ? "" : ", ") + std::string(WorldMaterialName(static_cast<WorldMaterial>(k)));
+				if (m_Day > 0) Log(b.Id, b.Name + " finds " + names);
+			}
+		}
+	}
+
+	void NomadWorld::Meet()
+	{
+		const size_t n = m_Bands.size();
+		for (size_t a = 0; a < n; ++a)
+			for (size_t c = a + 1; c < n; ++c)
+			{
+				const Band& x = m_Bands[a];
+				const Band& y = m_Bands[c];
+				if (!x.Alive() || !y.Alive() || m_Met[a * n + c]) continue;
+				if (glm::length(x.Position - y.Position) > kMeetDistance) continue;
+				m_Met[a * n + c] = m_Met[c * n + a] = 1;
+				Log(x.Id, x.Name + " meets " + y.Name);
+			}
+	}
+
+	// ---- Reports -------------------------------------------------------------------------------------------------------------------------
+
+	std::string NomadWorld::StatusText() const
+	{
+		std::string s;
+		for (const Band& b : m_Bands)
+		{
+			s += "band " + std::to_string(b.Id) + " " + b.Name + (b.Player ? " (player)" : "") + ": " + (b.Alive() ? BandStateName(b.State) : "gone") +
+				" at " + Fixed(b.Position.x, 0) + " " + Fixed(b.Position.y, 0) + ", people " + Fixed(b.Population, 1) + ", stores " +
+				Fixed(b.Population > 0.0f ? b.Stores / b.Population : 0.0f, 1) + " days, fed " + Fixed(b.Satisfaction, 2) + ", cold " + Fixed(b.Cold, 2) + ", walked " +
+				Fixed(b.Walked, 0) + " km, explored " + Fixed(b.ExploredKm2, 0) + " km2, order " + DescribeBandOrder(b.Order);
+			if (b.State == BandState::Settled) s += ", fields " + Fixed(b.Fields, 1) + " ha";
+			s += "\n";
+		}
+		return s;
+	}
+
+	std::string NomadWorld::ReportMarkdown() const
+	{
+		std::string s = "# Fase nómada: " + std::to_string(m_Bands.size()) + " bandas, " + Fixed(Years(), 1) + " años\n\n";
+		s += "Mundo de " + Fixed(static_cast<float>(m_N) * m_Cell * 0.001f, 0) + " km (celdas de " + Fixed(m_Cell, 0) + " m).\n\n";
+		s += "| Banda | Estado | Personas | Reservas (días) | km andados | Campamentos | km² explorados | Materiales vistos | Técnicas | Asentada | Sitio | Avisos | Campos (ha) | Cosechado |\n";
+		s += "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n";
+		for (const Band& b : m_Bands)
+		{
+			std::string mats, skills, warnings;
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+				if (b.Seen & MaterialBit(static_cast<WorldMaterial>(m))) mats += (mats.empty() ? "" : ", ") + std::string(MaterialNameEs(m));
+			for (int k = 0; k < kBandSkillCount; ++k)
+				if (b.Skills & (1u << k)) skills += (skills.empty() ? "" : ", ") + std::string(SkillNameEs(k));
+			for (int w = 0; w < kSiteWarningCount; ++w)
+				if (b.Site.Warnings & (1u << w)) warnings += (warnings.empty() ? "" : ", ") + std::string(WarningEs(w));
+			const bool settled = b.State == BandState::Settled;
+			s += "| " + b.Name + (b.Player ? " (jugador)" : "") + " | " + (b.Alive() ? StateEs(b.State) : "desaparecida") + " | " + Fixed(b.Population, 0) +
+				" | " + Fixed(b.Population > 0.0f ? b.Stores / b.Population : 0.0f, 0) + " | " + Fixed(b.Walked, 0) + " | " + std::to_string(b.Camps) +
+				" | " + Fixed(b.ExploredKm2, 0) + " | " + (mats.empty() ? "-" : mats) + " | " + (skills.empty() ? "-" : skills) + " | " +
+				(settled ? "día " + std::to_string(b.SettledDay) : "-") + " | " + (settled ? Fixed(b.Site.Total, 2) : "mejor visto " + Fixed(b.BestScore, 2)) +
+				" | " + (settled ? (warnings.empty() ? "ninguno" : warnings) : "-") + " | " + (settled ? Fixed(b.Fields, 1) : "-") + " | " +
+				(settled ? Fixed(b.Harvests, 0) : "-") + " |\n";
+		}
+		s += "\n## Sucesos\n\n";
+		size_t shown = 0;
+		for (const NomadEvent& e : m_Events)
+		{
+			if (e.Text.find(" finds ") != std::string::npos) continue;
+			if (++shown > 200) { s += "- ...\n"; break; }
+			s += "- día " + std::to_string(e.Day) + ": " + e.Text + "\n";
+		}
+		return s;
+	}
+
+	uint64_t NomadWorld::Hash() const
+	{
+		uint64_t h = 14695981039346656037ull;
+		h = Mix(h, &m_Day, sizeof m_Day);
+		for (const Band& b : m_Bands)
+		{
+			const float f[] = { b.Position.x, b.Position.y, b.Population, b.Stores, b.Satisfaction, b.Walked, b.Fields, b.ExploredKm2, b.BestScore };
+			h = Mix(h, f, sizeof f);
+			const int i[] = { static_cast<int>(b.State), b.Camps, b.SettledDay, b.Died, static_cast<int>(b.Skills), static_cast<int>(b.Seen) };
+			h = Mix(h, i, sizeof i);
+		}
+		for (const Stock& s : m_Stocks)
+		{
+			const float f[] = { s.Plants, s.Game, s.Fish };
+			h = Mix(h, f, sizeof f);
+		}
+		return h;
+	}
+}

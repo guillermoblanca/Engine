@@ -74,9 +74,7 @@ int RunWorldLab(int argc, char** argv)
 		}
 	}
 	// a smaller world keeps the shapes of the large one: the continents and ranges scale with it
-	const float scale = desc.Size / 256000.0f;
-	desc.ContinentScale *= std::clamp(scale, 0.35f, 1.0f);
-	desc.MountainScale *= std::clamp(scale, 0.5f, 1.0f);
+	GB::ScalePlanShapes(desc);
 
 	GB::WorldBiomeCatalog catalog;
 	if (const std::string error = GB::LoadWorldBiomesFile(biomes, catalog); !error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }

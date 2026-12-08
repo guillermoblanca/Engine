@@ -138,6 +138,20 @@
   `tools/world_lab_png.py` pasa a PNG). Tests `world_plan` y `world_lab`. Falta: objetivos de área por bioma en el plan (la selva y el manglar
   salen muy pequeños), especies y comunidades en datos (hoy los rendimientos van por bioma), región a 8 m y chunks, tecnología y edificios en
   la simulación abstracta, y documentarlo en `../documentation`.
+- **Fase nómada y puente de niveles** (2026-12-08, H1 y H2 del plan de la visión: clanes nómadas que se asientan): `GB/Core/Jobs.h` (pool de
+  hilos de GB_Core, `ParallelFor` determinista: cada índice escribe solo lo suyo y lo compartido se reconcilia después en orden; el resumen
+  regional y la fase nómada lo usan). El plan tiene suelo: `Fertility` y `Materials` por celda (`WorldMaterial`: arcilla, sílex, piedra, sal,
+  junco, arena, cobre, estaño, hierro, carbón, grano silvestre; cada uno nombra su objeto y su nodo de la era 1). `GB/Game/Nomads.h`
+  (`NomadWorld`): 6-8 bandas en un mundo de 64 km, día a día en dos fases (piensan en paralelo, actúan en orden), órdenes del jugador
+  (`auto|goto|explore|camp|forage|settle`, `ParseBandOrder`), caminos A* alrededor del agua, niebla por banda, campamentos e invernada,
+  técnicas aprendidas acampando junto a cada material (`BandSkill` -> ids del árbol), `EvaluateSite` con avisos (`SiteWarning`: asentarse
+  libre con aviso) y campos con cosecha. `GB/Game/NomadMap.h`: mapa 2D de estrategia sin ventana. `GB/Game/SettleBridge.h`: el sitio se
+  vuelve un mapa local del generador existente (`LocalWorldFor`), los nodos siguen al suelo (`NodesForGround`), la banda es la semilla del
+  clan (`SettlersOf`) y `NomadWorld::SetDetailed/SyncDetailed` guardan un solo estado entre niveles. `GBSim --nomads --seed=7 --years=3
+  --out=<dir> [--orders=fichero]` deja informe, sucesos, mapas y `handoff.txt` con la línea `GBSim --from-plan=x,z --plan-seed --plan-km
+  --members --know` que juega el clan completo. Tests `nomads` y `settle_bridge`. Falta: el mapa local por zona climática (tundra, sabana y
+  taiga salen como templado con menos o más bosque), llevar el estado del clan completo de vuelta en la misma partida (editor), el mapa de
+  estrategia en el editor, y documentarlo en `../documentation`.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

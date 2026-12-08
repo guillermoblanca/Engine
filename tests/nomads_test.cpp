@@ -1,0 +1,205 @@
+// The nomad phase (GB/Game/Nomads.h) and what it stands on: the job pool (GB/Core/Jobs.h) and the ground of the world's plan (its
+// materials and fertility). The same seed gives the same days with one thread or four; the bands start on land, apart; they walk, camp, see
+// the land and learn from it; the player's orders are obeyed (go, explore, settle with a warning of what the place lacks); a site's score
+// is sane. CPU only, on a small world so it runs in a moment.
+#include "GB/Core/Jobs.h"
+#include "GB/Game/NomadMap.h"
+#include "GB/Game/Nomads.h"
+#include <atomic>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace
+{
+	int failures = 0;
+	void Check(bool ok, const char* what)
+	{
+		if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what); ++failures; }
+	}
+
+	// A land cell far from the band, with fresh water near, to send it to.
+	bool FindTarget(const GB::WorldSummary& s, glm::vec2 from, float minDistance, glm::vec2& out)
+	{
+		for (uint32_t j = 0; j < s.N(); j += 3)
+			for (uint32_t i = 0; i < s.N(); i += 3)
+			{
+				const GB::SummaryCell& c = s.At(i, j);
+				const glm::vec2 p = s.CellCentre(i, j);
+				if (c.Land() && c.FreshWater < 1500.0f && glm::length(p - from) > minDistance && glm::length(p - from) < minDistance * 1.6f)
+				{
+					out = p;
+					return true;
+				}
+			}
+		return false;
+	}
+}
+
+int GBTest_nomads(int, char**)
+{
+	// The job pool: every index once, whatever the threads.
+	{
+		GB::Jobs::SetThreads(4);
+		std::vector<int> hits(10007, 0);
+		GB::Jobs::ForEach(hits.size(), [&](size_t i) { hits[i] += 1; }, 64);
+		bool once = true;
+		for (const int h : hits) once = once && h == 1;
+		Check(once, "ParallelFor runs every index exactly once");
+		std::atomic<int> inner{ 0 };
+		GB::Jobs::ForEach(8, [&](size_t) { GB::Jobs::ForEach(10, [&](size_t) { inner.fetch_add(1); }); });
+		Check(inner.load() == 80, "a ParallelFor inside another one runs on its thread");
+	}
+
+	GB::WorldBiomeCatalog catalog;
+	const std::string error = GB::LoadWorldBiomesFile(std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", catalog);
+	Check(error.empty(), "the biome catalogue loads");
+	if (!error.empty()) return 1;
+
+	GB::WorldPlanDesc desc;
+	desc.Seed = 3;
+	desc.Size = 40000.0f;
+	desc.ContinentScale = 28000.0f;
+	desc.MountainScale = 13000.0f;
+	const GB::WorldPlan plan = GB::BuildWorldPlan(desc, catalog);
+	const GB::WorldSummary summary = GB::WorldSummary::Build(plan, catalog);
+
+	// The ground: materials on land only, the common ones common, the fertility in range.
+	{
+		size_t land = 0, clay = 0, stone = 0, grain = 0, wet = 0;
+		bool sane = true;
+		for (size_t k = 0; k < plan.Materials.size(); ++k)
+		{
+			const auto w = static_cast<GB::WorldWater>(plan.Water[k]);
+			const bool water = w == GB::WorldWater::Ocean || w == GB::WorldWater::Lake;
+			if (water) { wet += plan.Materials[k] != 0 ? 1 : 0; sane = sane && plan.Fertility[k] == 0.0f; continue; }
+			++land;
+			sane = sane && plan.Fertility[k] >= 0.0f && plan.Fertility[k] <= 1.0f;
+			clay += (plan.Materials[k] & GB::MaterialBit(GB::WorldMaterial::Clay)) ? 1 : 0;
+			stone += (plan.Materials[k] & GB::MaterialBit(GB::WorldMaterial::Stone)) ? 1 : 0;
+			grain += (plan.Materials[k] & GB::MaterialBit(GB::WorldMaterial::WildGrain)) ? 1 : 0;
+		}
+		Check(wet == 0, "no materials under the sea or a lake");
+		Check(sane, "fertility is 0..1 on land and 0 under water");
+		Check(clay > land / 100 && stone > land / 100 && grain > 0, "clay, stone and wild grain are found");
+		Check(std::string(GB::WorldMaterialNode(GB::WorldMaterial::Clay)) == "clay_bank" && std::string(GB::WorldMaterialItem(GB::WorldMaterial::Copper)) == "copper_ore",
+			"materials name the era-1 nodes and items");
+		Check(summary.At(10, 10).Materials == plan.Materials[plan.Index(10, 10)], "the summary keeps the materials");
+	}
+
+	// Orders as typed.
+	{
+		GB::BandOrder o;
+		Check(GB::ParseBandOrder("explore 100 -200 4000", o) && o.Kind == GB::BandOrderKind::Explore && o.Target == glm::vec2(100.0f, -200.0f) && o.Radius == 4000.0f,
+			"an explore order parses");
+		Check(GB::ParseBandOrder("settle", o) && o.Kind == GB::BandOrderKind::Settle && !o.HasTarget, "settle here parses");
+		std::string why;
+		Check(!GB::ParseBandOrder("goto 5", o, &why) && !why.empty(), "goto without a point is refused");
+		Check(!GB::ParseBandOrder("dance", o), "an unknown order is refused");
+	}
+
+	GB::NomadParams params;
+	params.Seed = 3;
+	params.Bands = 6;
+	params.StartSpacing = 7000.0f;
+	GB::Jobs::SetThreads(1);
+	GB::NomadWorld one(summary, params);
+	GB::Jobs::SetThreads(4);
+	GB::NomadWorld four(summary, params);
+	Check(one.Bands().size() == 6, "six bands are placed");
+	bool onLand = true;
+	for (const GB::Band& b : one.Bands())
+	{
+		const GB::SummaryCell* c = nullptr;
+		uint32_t i = 0, j = 0;
+		if (plan.CellOf(b.Position.x, b.Position.y, i, j)) c = &summary.At(i, j);
+		onLand = onLand && c && c->Land();
+	}
+	Check(onLand, "the bands start on land");
+	Check(one.Bands()[0].Player && !one.Bands()[1].Player, "band 0 is the player's");
+
+	GB::Jobs::SetThreads(1);
+	one.RunDays(420);
+	GB::Jobs::SetThreads(4);
+	four.RunDays(420);
+	Check(one.Hash() == four.Hash(), "one thread or four give the same days");
+	Check(one.Day() == 420, "the days asked are run");
+
+	float walked = 0.0f, explored = 0.0f;
+	int camps = 0, skills = 0, alive = 0;
+	for (const GB::Band& b : one.Bands())
+	{
+		walked += b.Walked;
+		explored += b.ExploredKm2;
+		camps += b.Camps;
+		skills += b.Skills != 0 ? 1 : 0;
+		alive += b.Alive() ? 1 : 0;
+	}
+	Check(alive >= 5, "the bands live through their first year");
+	Check(walked > 50.0f * 6.0f, "the bands walk");
+	Check(camps > 6 * 4, "the bands make camps");
+	Check(explored > 6 * 60.0f, "the bands see new land");
+	Check(skills >= 3, "the bands learn from the land they camp on");
+	Check(one.StatusText().find("band 0") != std::string::npos && one.ReportMarkdown().find("| Banda |") != std::string::npos, "status and report");
+
+	// The player's band: go somewhere, explore around it, settle there.
+	{
+		GB::NomadParams p = params;
+		GB::NomadWorld w(summary, p);
+		const glm::vec2 start = w.Bands()[0].Position;
+		glm::vec2 target;
+		Check(FindTarget(summary, start, 9000.0f, target), "a target for the player's band");
+		GB::BandOrder go;
+		go.Kind = GB::BandOrderKind::GoTo;
+		go.Target = target;
+		go.HasTarget = true;
+		Check(w.Order(0, go), "the band takes the order");
+		int days = 0;
+		while (days < 30 && w.Bands()[0].State == GB::BandState::Moving) { w.Step(); ++days; }
+		const GB::Band& b = w.Bands()[0];
+		Check(b.State == GB::BandState::Camped && b.Order.Kind == GB::BandOrderKind::Camp, "it arrives and camps");
+		Check(glm::length(b.Position - target) < 300.0f || b.Walked > 5.0f, "it walks to the target (or as near as the water lets it)");
+		Check(days >= 1 && days <= 10, "a few days for some ten kilometres");
+
+		GB::BandOrder ex;
+		Check(GB::ParseBandOrder("explore " + std::to_string(b.Position.x) + " " + std::to_string(b.Position.y) + " 4000", ex), "explore parses");
+		const float before = b.ExploredKm2;
+		w.Order(0, ex);
+		w.RunDays(40);
+		Check(w.Bands()[0].ExploredKm2 > before + 10.0f, "exploring an area reveals it");
+
+		const GB::SiteScore here = w.EvaluateSite(w.Bands()[0].Position, 0);
+		Check(here.Total > 0.0f && here.Total <= 1.0f, "a site on land has a score");
+		uint32_t si = 0, sj = 0;
+		bool foundSea = false;
+		glm::vec2 sea{ 0.0f };
+		for (uint32_t j = 0; j < summary.N() && !foundSea; ++j)
+			for (uint32_t i = 0; i < summary.N() && !foundSea; ++i)
+				if (summary.At(i, j).Water == GB::WorldWater::Ocean) { sea = summary.CellCentre(i, j); si = i; sj = j; foundSea = true; }
+		Check(foundSea && w.EvaluateSite(sea, 0).Total == 0.0f, "the sea is no site");
+		(void)si; (void)sj;
+
+		GB::BandOrder settle;
+		GB::ParseBandOrder("settle", settle);
+		Check(w.Order(0, settle), "the player can settle anywhere");
+		const GB::Band& s = w.Bands()[0];
+		Check(s.State == GB::BandState::Settled && s.SettledDay == w.Day(), "the band settles at once");
+		Check(s.Site.Total == here.Total || s.Site.Total > 0.0f, "the village keeps its site's score");
+		Check(!w.Order(0, go), "a settled band takes no more nomad orders");
+		bool logged = false;
+		for (const GB::NomadEvent& e : w.Events()) logged = logged || (e.Band == 0 && e.Text.find("settles at") != std::string::npos && e.Text.find("warnings:") != std::string::npos);
+		Check(logged, "settling logs the site's warnings");
+		w.RunDays(400);
+		Check(w.Bands()[0].State == GB::BandState::Settled && w.Bands()[0].Alive(), "the village stays");
+	}
+
+	// The map: the plan's size times the scale.
+	{
+		const GB::Image im = GB::RenderNomadMap(plan, catalog, one, 0, 1, true, 2);
+		Check(im.IsValid() && im.Width == plan.N * 2 && im.Height == plan.N * 2, "the strategy map is drawn");
+	}
+
+	if (failures == 0) std::printf("nomads: ok (hash %016llx)\n", static_cast<unsigned long long>(one.Hash()));
+	GB::Jobs::SetThreads(0);
+	return failures == 0 ? 0 : 1;
+}

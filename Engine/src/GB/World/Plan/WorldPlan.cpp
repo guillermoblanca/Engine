@@ -99,6 +99,78 @@ namespace GB
 			for (size_t k = 0; k < bytes; ++k) { h ^= p[k]; h *= 1099511628211ull; }
 			return h;
 		}
+
+		// 10. The ground. Fertility: rain enough (and not a drenched forest floor), warmth, flat land, not too high; the silt of a river
+		//     plain adds to it, a waterlogged bog takes from it. The materials: a coarse lithology (a broad noise: high = soft sedimentary
+		//     rock, chalk and coal measures; low = hard crystalline rock, granite and tin) and the place (river banks for clay and reeds,
+		//     slopes and heights for stone, ranges for ores, pans and dry coasts for salt), thinned by a fine noise so they come in patches.
+		void Ground(WorldPlan& plan, const std::vector<uint8_t>& pan, uint32_t seed)
+		{
+			const uint32_t n = plan.N;
+			const size_t count = static_cast<size_t>(n) * n;
+			plan.Materials.assign(count, 0);
+			plan.Fertility.assign(count, 0.0f);
+			auto bit = [](WorldMaterial m) { return MaterialBit(m); };
+			for (uint32_t j = 0; j < n; ++j)
+				for (uint32_t i = 0; i < n; ++i)
+				{
+					const size_t k = plan.Index(i, j);
+					const WorldWater w = static_cast<WorldWater>(plan.Water[k]);
+					if (w == WorldWater::Ocean || w == WorldWater::Lake) continue;
+					const glm::vec2 p = plan.CellCentre(i, j);
+					const float t = plan.Temperature[k], r = plan.Precipitation[k], s = plan.Slope[k], h = plan.Height[k];
+					const float wet = plan.Wetness[k], fresh = plan.FreshWater[k], coast = plan.Coast[k];
+					const bool river = w == WorldWater::River;
+
+					float f = SmoothStep(220.0f, 700.0f, r) * (1.0f - 0.35f * SmoothStep(1900.0f, 3000.0f, r));
+					f *= SmoothStep(-3.0f, 9.0f, t) * (1.0f - SmoothStep(5.0f, 16.0f, s)) * (1.0f - SmoothStep(1400.0f, 2600.0f, h));
+					if (fresh < 900.0f && s < 4.0f) f += 0.22f * (1.0f - fresh / 900.0f) * SmoothStep(-2.0f, 6.0f, t);
+					if (wet > 0.75f) f *= 0.65f;
+					plan.Fertility[k] = std::clamp(f, 0.0f, 1.0f);
+
+					const float litho = Fbm(p.x / 21000.0f, p.y / 21000.0f, 3, seed + 9101u);
+					auto patch = [&](uint32_t salt, float scale) { return ValueNoise(p.x / scale, p.y / scale, seed + salt); };
+					auto ore = [&](uint32_t salt) { return Fbm(p.x / 5200.0f, p.y / 5200.0f, 3, seed + salt); };
+					MaterialMask m = 0;
+					if (((fresh < 700.0f && s < 5.0f && h < 900.0f) || wet > 0.55f) && patch(9111u, 1400.0f) > 0.35f) m |= bit(WorldMaterial::Clay);
+					if ((river || (fresh < 450.0f && wet > 0.3f)) && t > 1.0f && patch(9121u, 1100.0f) > 0.3f) m |= bit(WorldMaterial::Reed);
+					if ((coast < 600.0f || (r < 260.0f && s < 4.0f) || (river && patch(9131u, 900.0f) > 0.6f))) m |= bit(WorldMaterial::Sand);
+					if (litho > 0.56f && s > 1.5f && s < 20.0f && h < 1300.0f && patch(9141u, 1600.0f) > 0.42f) m |= bit(WorldMaterial::Flint);
+					if (s > 10.0f || h > 750.0f || (litho < 0.42f && s > 5.0f)) m |= bit(WorldMaterial::Stone);
+					if ((pan[k] || (coast < 700.0f && t > 14.0f && r < 650.0f) || (r < 220.0f && wet > 0.25f)) && patch(9151u, 1200.0f) > 0.3f)
+						m |= bit(WorldMaterial::Salt);
+					if (h > 650.0f && s > 7.0f && ore(9161u) > 0.6f) m |= bit(WorldMaterial::Copper);
+					if (h > 500.0f && s > 6.0f && litho < 0.48f && ore(9171u) > 0.68f) m |= bit(WorldMaterial::Tin);
+					if ((wet > 0.62f && patch(9181u, 1300.0f) > 0.62f) || (h > 350.0f && ore(9191u) > 0.67f)) m |= bit(WorldMaterial::Iron);
+					if (litho > 0.6f && h > 80.0f && h < 1300.0f && ore(9201u) > 0.64f) m |= bit(WorldMaterial::Coal);
+					if (t > 5.0f && t < 25.0f && r > 330.0f && r < 1400.0f && s < 6.0f && wet < 0.72f && plan.Fertility[k] > 0.42f &&
+						patch(9211u, 2200.0f) > 0.42f)
+						m |= bit(WorldMaterial::WildGrain);
+					plan.Materials[k] = m;
+				}
+		}
+	}
+
+	const char* WorldMaterialItem(WorldMaterial m)
+	{
+		static const char* const ids[] = { "clay", "flint", "stone", "salt", "reed", "sand", "copper_ore", "tin_ore", "iron_ore", "coal", "grain" };
+		const int k = static_cast<int>(m);
+		return k >= 0 && k < kWorldMaterialCount ? ids[k] : "";
+	}
+
+	const char* WorldMaterialNode(WorldMaterial m)
+	{
+		static const char* const ids[] = { "clay_bank", "flint_outcrop", "rock", "salt_flat", "reed_bed", "sand_bank", "copper_vein", "tin_vein",
+			"iron_vein", "coal_seam", "wild_grain" };
+		const int k = static_cast<int>(m);
+		return k >= 0 && k < kWorldMaterialCount ? ids[k] : "";
+	}
+
+	const char* WorldMaterialName(WorldMaterial m)
+	{
+		static const char* const names[] = { "clay", "flint", "stone", "salt", "reed", "sand", "copper", "tin", "iron", "coal", "wild grain" };
+		const int k = static_cast<int>(m);
+		return k >= 0 && k < kWorldMaterialCount ? names[k] : "";
 	}
 
 	bool WorldPlan::CellOf(float x, float z, uint32_t& i, uint32_t& j) const
@@ -293,6 +365,7 @@ namespace GB
 		plan.Flow.assign(count, 0.0f);
 		for (size_t k = 0; k < count && k < drainage.Area.size(); ++k)
 			if (!sea[k]) plan.Flow[k] = drainage.Area[k] * 1e-6f;
+		std::vector<uint8_t> pan(count, 0);   // dry pans (salt)
 		// The lakes: every hollow the fill floods (Level above the ground) is a basin; its water stands at most MaxLakeDepth over its lowest
 		// point (a large basin holds a lake at its bottom, not an inland sea up to its rim), and only where the rain or the inflow can keep it.
 		{
@@ -326,7 +399,11 @@ namespace GB
 					}
 				}
 				const float rain = rainSum / static_cast<float>(cells.size());
-				if (rain < desc.LakeRain && inflow < desc.RiverArea * 4.0f) continue;   // a dry pan
+				if (rain < desc.LakeRain && inflow < desc.RiverArea * 4.0f)   // a dry pan
+				{
+					for (const uint32_t c0 : cells) pan[c0] = 1;
+					continue;
+				}
 				for (const uint32_t c0 : cells)
 				{
 					const float surface = std::min(drainage.Level[c0], lowest + desc.MaxLakeDepth);
@@ -369,6 +446,9 @@ namespace GB
 				plan.Biome2[k] = mix.Second;
 				plan.BiomeWeight[k] = static_cast<uint8_t>(std::lround(std::clamp(mix.FirstWeight, 0.0f, 1.0f) * 255.0f));
 			}
+
+		// 10. The ground: how fertile it is and what it holds.
+		Ground(plan, pan, seed);
 		return plan;
 	}
 
@@ -380,6 +460,8 @@ namespace GB
 			if (!v->empty()) h = Mix(h, v->data(), v->size() * sizeof(float));
 		for (const std::vector<uint8_t>* v : { &p.Water, &p.Biome, &p.Biome2, &p.BiomeWeight })
 			if (!v->empty()) h = Mix(h, v->data(), v->size());
+		if (!p.Materials.empty()) h = Mix(h, p.Materials.data(), p.Materials.size() * sizeof(MaterialMask));
+		if (!p.Fertility.empty()) h = Mix(h, p.Fertility.data(), p.Fertility.size() * sizeof(float));
 		return h;
 	}
 }

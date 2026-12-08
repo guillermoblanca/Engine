@@ -104,8 +104,8 @@ int GBTest_world_plan(int argc, char** argv)
 	bool same = true;
 	for (const GB::RegionKey key : { GB::RegionKey{ 0, 0 }, GB::RegionKey{ 3, 5 }, GB::RegionKey{ static_cast<int32_t>(summary.Regions()) - 1, 2 } })
 	{
-		const GB::RegionSummary alone = GB::BuildRegionSummary(plan, catalog, key);
-		const GB::RegionSummary& inWorld = summary.Region(key);
+		const GB::PlanRegionSummary alone = GB::BuildRegionSummary(plan, catalog, key);
+		const GB::PlanRegionSummary& inWorld = summary.Region(key);
 		same = same && alone.Cells.size() == inWorld.Cells.size() &&
 			std::memcmp(alone.Cells.data(), inWorld.Cells.data(), alone.Cells.size() * sizeof(GB::SummaryCell)) == 0;
 	}
