@@ -28,12 +28,6 @@ namespace GB
 			Clan* c = clans->Find(id);
 			return c && c->Folk ? c : nullptr;
 		}
-		const Clan* ClanAt(const ClanWorld* clans, int id)
-		{
-			if (!clans) return nullptr;
-			const Clan* c = clans->Find(id);
-			return c && c->Folk ? c : nullptr;
-		}
 		std::string NameOf(const Clan& c) { return c.Name.empty() && c.Folk ? c.Folk->ClanName() : c.Name; }
 		bool Survival(const Tribe& t) { return t.MaslowTier() == "survival"; }
 		const char* Strength(bool strong) { return strong ? "strong" : "soft"; }

@@ -477,13 +477,15 @@ namespace GB::Editor
 			if (ImGui::MenuItem("Constant")) place("const", "const", "", "", { { "value", 1.0 } });
 			if (ImGui::BeginMenu("Curve"))
 			{
-				for (const std::string& fn : PriorityFunctions("curve"))
+				const std::string type = "curve";   // a named argument: GCC 13 takes a temporary one for what the returned list refers to
+				for (const std::string& fn : PriorityFunctions(type))
 					if (ImGui::MenuItem(fn.c_str())) { std::map<std::string, double> p; for (const auto& [k, d] : CurveParams(fn)) p[k] = d; place("curve", "curve", "", fn, p); }
 				ImGui::EndMenu();
 			}
 			if (ImGui::BeginMenu("Combine"))
 			{
-				for (const std::string& fn : PriorityFunctions("combine")) if (ImGui::MenuItem(fn.c_str())) place(fn.c_str(), "combine", "", fn);
+				const std::string type = "combine";   // a named argument: GCC 13 takes a temporary one for what the returned list refers to
+				for (const std::string& fn : PriorityFunctions(type)) if (ImGui::MenuItem(fn.c_str())) place(fn.c_str(), "combine", "", fn);
 				ImGui::EndMenu();
 			}
 			if (ImGui::MenuItem("Clamp")) place("clamp", "clamp", "", "", { { "lo", 0.0 }, { "hi", 1.0 } });

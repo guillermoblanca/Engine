@@ -57,7 +57,6 @@ namespace GB
 			return b;
 		}
 
-		TelemetryValue V(int64_t v) { return v; }
 		TelemetryValue V(int v) { return static_cast<int64_t>(v); }
 		TelemetryValue V(bool v) { return static_cast<int64_t>(v ? 1 : 0); }
 		TelemetryValue V(double v) { return v; }

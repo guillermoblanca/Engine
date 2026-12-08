@@ -393,7 +393,7 @@ foreach(gb_target GB_Core GB_WorldGen GB_Sim GB_RHI GB_RHI_GL GB_Render GB_Platf
             target_compile_options(${gb_target} PRIVATE /WX)
         endif()
     else()
-        target_compile_options(${gb_target} PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(${gb_target} PRIVATE -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
         if(GB_WARNINGS_AS_ERRORS)
             target_compile_options(${gb_target} PRIVATE -Werror)
         endif()

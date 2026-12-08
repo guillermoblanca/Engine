@@ -128,7 +128,7 @@ namespace GB
 		for (Image& image : splat)
 		{
 			image.Width = image.Height = static_cast<uint32_t>(n);
-			image.Pixels.assign(count * 4, 0);
+			image.Pixels = std::vector<uint8_t>(count * 4, 0);   // not assign(): GCC 13 flags its fill on a fresh vector with a false -Wstringop-overflow
 		}
 		auto byte = [](float w) { return static_cast<uint8_t>(std::clamp(w, 0.0f, 1.0f) * 255.0f + 0.5f); };
 		// (rows in parallel: each writes its own samples)
