@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <string>
 
 namespace GB
 {
@@ -149,6 +151,160 @@ namespace GB
 					plan.Materials[k] = m;
 				}
 		}
+	}
+
+	// 11. The life: the populations of each lineage, one per population region it lives in, shaped by the climate of their cells (bigger and
+	//     fatter in the cold, smaller in the dry; a grain by how well the climate suits it) and by chance (the drift); then, in each cell, the
+	//     population of each kind that gives most.
+	namespace
+	{
+		void Life(WorldPlan& plan, const WorldBiomeCatalog& catalog, uint32_t seed)
+		{
+			const uint32_t n = plan.N;
+			const size_t count = static_cast<size_t>(n) * n;
+			plan.Populations.clear();
+			for (auto& v : plan.Life) v.assign(count, kNoPopulation);
+			if (catalog.Lineages.empty()) return;
+			// The population regions: the nearest of a jittered grid of sites.
+			const float scale = catalog.PopulationScale;
+			const float extent = static_cast<float>(n) * plan.Desc.Cell;
+			const int g = std::max(1, static_cast<int>(std::ceil(extent / scale)));
+			auto site = [&](int gi, int gj)
+			{
+				const uint32_t h = static_cast<uint32_t>(gi * 73856093) ^ static_cast<uint32_t>(gj * 19349663) ^ (seed * 83492791u);
+				const float jx = ValueNoise(static_cast<float>(gi) + 0.31f, static_cast<float>(gj) + 0.77f, h);
+				const float jz = ValueNoise(static_cast<float>(gi) + 0.63f, static_cast<float>(gj) + 0.19f, h + 17u);
+				return plan.Min + glm::vec2((static_cast<float>(gi) + 0.15f + 0.7f * jx) * scale, (static_cast<float>(gj) + 0.15f + 0.7f * jz) * scale);
+			};
+			std::vector<uint16_t> region(count, 0);
+			for (uint32_t j = 0; j < n; ++j)
+				for (uint32_t i = 0; i < n; ++i)
+				{
+					const glm::vec2 p = plan.CellCentre(i, j);
+					const int ci = static_cast<int>((p.x - plan.Min.x) / scale), cj = static_cast<int>((p.y - plan.Min.y) / scale);
+					float best = 1e30f;
+					int bi = ci, bj = cj;
+					for (int dj = -1; dj <= 1; ++dj)
+						for (int di = -1; di <= 1; ++di)
+						{
+							const int gi = ci + di, gj = cj + dj;
+							if (gi < 0 || gj < 0 || gi >= g || gj >= g) continue;
+							const glm::vec2 d = site(gi, gj) - p;
+							const float d2 = glm::dot(d, d);
+							if (d2 < best) { best = d2; bi = gi; bj = gj; }
+						}
+					region[plan.Index(i, j)] = static_cast<uint16_t>(std::min(65535, bj * g + bi));
+				}
+			// Which lineages live in a cell: those of its biome (and of its second one where it is a good part of the mix).
+			auto lives = [&](const LineageDef& l, size_t k)
+			{
+				const uint8_t b1 = plan.Biome[k], b2 = plan.Biome2[k];
+				for (const uint8_t b : l.Biomes)
+					if (b == b1 || (b == b2 && plan.BiomeWeight[k] < 180)) return true;
+				return false;
+			};
+			std::map<uint64_t, uint32_t> index;
+			std::vector<double> sumT, sumP;
+			for (size_t k = 0; k < count; ++k)
+			{
+				if (plan.Biome[k] == kNoBiome) continue;
+				for (size_t l = 0; l < catalog.Lineages.size(); ++l)
+				{
+					if (!lives(catalog.Lineages[l], k)) continue;
+					const uint64_t key = (static_cast<uint64_t>(l) << 16) | region[k];
+					auto [it, fresh] = index.try_emplace(key, static_cast<uint32_t>(plan.Populations.size()));
+					if (fresh)
+					{
+						WorldPopulation pop;
+						pop.Lineage = static_cast<uint16_t>(l);
+						pop.Region = region[k];
+						plan.Populations.push_back(pop);
+						sumT.push_back(0.0);
+						sumP.push_back(0.0);
+					}
+					WorldPopulation& pop = plan.Populations[it->second];
+					++pop.Cells;
+					sumT[it->second] += plan.Temperature[k];
+					sumP[it->second] += plan.Precipitation[k];
+				}
+				if (plan.Populations.size() >= kNoPopulation - 1) break;
+			}
+			for (size_t q = 0; q < plan.Populations.size(); ++q)
+			{
+				WorldPopulation& pop = plan.Populations[q];
+				const LineageDef& l = catalog.Lineages[pop.Lineage];
+				pop.Temperature = static_cast<float>(sumT[q] / pop.Cells);
+				pop.Precipitation = static_cast<float>(sumP[q] / pop.Cells);
+				const uint32_t h = (static_cast<uint32_t>(pop.Lineage) * 2654435761u) ^ (static_cast<uint32_t>(pop.Region) * 40503u) ^ (seed * 2246822519u);
+				const float drift = 1.0f + l.Drift * (2.0f * ValueNoise(0.37f, 0.71f, h) - 1.0f);
+				if (l.Kind == LineageKind::Grain)
+				{
+					const float dt = (pop.Temperature - l.BestTemperature) / l.TemperatureWidth, dr = (pop.Precipitation - l.BestRain) / l.RainWidth;
+					pop.Size = std::exp(-(dt * dt + dr * dr));
+					pop.Fat = 0.0f;
+					pop.Nutrition = l.Nutrition * (0.5f + 0.7f * pop.Size) * drift;
+				}
+				else
+				{
+					pop.Size = std::clamp(1.0f + l.ColdSize * std::max(0.0f, 10.0f - pop.Temperature) - l.DrySize * std::max(0.0f, (600.0f - pop.Precipitation) / 100.0f), 0.6f, 1.6f);
+					pop.Fat = l.ColdFat * std::max(0.0f, 5.0f - pop.Temperature);
+					pop.Nutrition = l.Nutrition * std::sqrt(pop.Size) * (1.0f + pop.Fat) * drift;
+				}
+				pop.Nutrition = std::clamp(pop.Nutrition, 0.3f, 2.5f);
+			}
+			for (size_t k = 0; k < count; ++k)
+			{
+				if (plan.Biome[k] == kNoBiome) continue;
+				for (size_t l = 0; l < catalog.Lineages.size(); ++l)
+				{
+					if (!lives(catalog.Lineages[l], k)) continue;
+					const auto it = index.find((static_cast<uint64_t>(l) << 16) | region[k]);
+					if (it == index.end()) continue;
+					const size_t kind = static_cast<size_t>(catalog.Lineages[l].Kind);
+					uint16_t& at = plan.Life[kind][k];
+					if (at == kNoPopulation || plan.Populations[it->second].Nutrition > plan.Populations[at].Nutrition) at = static_cast<uint16_t>(it->second);
+				}
+			}
+		}
+	}
+
+	float WorldPlan::LifeQuality(LineageKind kind, size_t index) const
+	{
+		const std::vector<uint16_t>& v = Life[static_cast<size_t>(kind)];
+		if (index >= v.size() || v[index] == kNoPopulation || v[index] >= Populations.size()) return 1.0f;
+		return Populations[v[index]].Nutrition;
+	}
+
+	std::string WorldPlan::PopulationName(const WorldBiomeCatalog& catalog, uint16_t population) const
+	{
+		if (population >= Populations.size()) return {};
+		const WorldPopulation& p = Populations[population];
+		if (p.Lineage >= catalog.Lineages.size()) return {};
+		const LineageDef& l = catalog.Lineages[p.Lineage];
+		std::string name = l.Name;
+		const bool f = l.Feminine;
+		if (l.Kind == LineageKind::Grain) name += p.Size > 0.75f ? (f ? " recia" : " recio") : (p.Size < 0.35f ? (f ? " rala" : " ralo") : "");
+		else
+		{
+			name += p.Size > 1.25f ? " grande" : (p.Size < 0.85f ? (f ? " menuda" : " menudo") : "");
+			if (p.Fat > 0.12f) name += f ? " grasa" : " graso";
+		}
+		// named after the lineage's biome whose temperatures fit its climate best
+		if (!l.Biomes.empty() && l.Biomes[0] < catalog.Biomes.size())
+		{
+			uint8_t b = l.Biomes[0];
+			float best = 1e30f;
+			for (const uint8_t c : l.Biomes)
+			{
+				const EnvRange& t = catalog.Biomes[c].Envelope[static_cast<size_t>(WorldEnvVar::Temperature)];
+				const float mid = t.On ? 0.5f * (t.B + t.C) : 10.0f;
+				if (std::abs(mid - p.Temperature) < best) { best = std::abs(mid - p.Temperature); b = c; }
+			}
+			std::string biome = catalog.Biomes[b].Name;
+			if (!biome.empty() && biome[0] >= 'A' && biome[0] <= 'Z') biome[0] = static_cast<char>(biome[0] - 'A' + 'a');
+			name += " de " + biome;
+		}
+		return name;
 	}
 
 	const char* WorldMaterialItem(WorldMaterial m)
@@ -449,6 +605,7 @@ namespace GB
 
 		// 10. The ground: how fertile it is and what it holds.
 		Ground(plan, pan, seed);
+		Life(plan, catalog, seed);
 		return plan;
 	}
 
@@ -462,6 +619,13 @@ namespace GB
 			if (!v->empty()) h = Mix(h, v->data(), v->size());
 		if (!p.Materials.empty()) h = Mix(h, p.Materials.data(), p.Materials.size() * sizeof(MaterialMask));
 		if (!p.Fertility.empty()) h = Mix(h, p.Fertility.data(), p.Fertility.size() * sizeof(float));
+		for (const WorldPopulation& q : p.Populations)
+		{
+			const float f[] = { static_cast<float>(q.Lineage), static_cast<float>(q.Region), static_cast<float>(q.Cells), q.Size, q.Fat, q.Nutrition };
+			h = Mix(h, f, sizeof f);
+		}
+		for (const auto& v : p.Life)
+			if (!v.empty()) h = Mix(h, v.data(), v.size() * sizeof(uint16_t));
 		return h;
 	}
 }

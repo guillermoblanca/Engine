@@ -19,6 +19,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -129,7 +130,37 @@ int RunNomads(int argc, char** argv)
 	}
 	const double tSim = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
 
-	std::ofstream(out + "/report.md") << world.ReportMarkdown();
+	{
+		// H4: the local lineages each band's village lives among (the plan's populations within the land it works)
+		std::string life = "\n## Fauna y grano de cada poblado\n\n";
+		for (const GB::Band& b : world.Bands())
+		{
+			if (b.State != GB::BandState::Settled) continue;
+			uint32_t ci = 0, cj = 0;
+			if (!plan.CellOf(b.Position.x, b.Position.y, ci, cj)) continue;
+			std::map<uint16_t, int> seen;
+			const int r = static_cast<int>(params.SettledRadius / plan.Desc.Cell);
+			for (int dj = -r; dj <= r; ++dj)
+				for (int di = -r; di <= r; ++di)
+				{
+					const int i = static_cast<int>(ci) + di, j = static_cast<int>(cj) + dj;
+					if (i < 0 || j < 0 || i >= static_cast<int>(plan.N) || j >= static_cast<int>(plan.N) || di * di + dj * dj > r * r) continue;
+					for (const auto& v : plan.Life)
+						if (const uint16_t q = v[plan.Index(static_cast<uint32_t>(i), static_cast<uint32_t>(j))]; q != GB::kNoPopulation) ++seen[q];
+				}
+			life += "- " + b.Name + ":";
+			bool first = true;
+			for (const auto& [q, n] : seen)
+			{
+				char buf[160];
+				std::snprintf(buf, sizeof buf, "%s %s (x%.2f)", first ? "" : ",", plan.PopulationName(catalog, q).c_str(), static_cast<double>(plan.Populations[q].Nutrition));
+				life += buf;
+				first = false;
+			}
+			life += first ? " -\n" : "\n";
+		}
+		std::ofstream(out + "/report.md") << world.ReportMarkdown() << life;
+	}
 	std::ofstream(out + "/status.txt") << world.StatusText();
 	{
 		std::ofstream ev(out + "/events.txt");

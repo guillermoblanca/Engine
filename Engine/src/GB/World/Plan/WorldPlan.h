@@ -2,6 +2,8 @@
 #include "GB/World/Plan/WorldBiomes.h"
 #include <cstdint>
 #include <glm/glm.hpp>
+#include <array>
+#include <string>
 #include <vector>
 
 namespace GB
@@ -28,6 +30,20 @@ namespace GB
 	const char* WorldMaterialItem(WorldMaterial m);   // "clay", "flint", "copper_ore", "grain"...
 	const char* WorldMaterialNode(WorldMaterial m);   // "clay_bank", "flint_outcrop", "copper_vein", "wild_grain"...
 	const char* WorldMaterialName(WorldMaterial m);   // English, for logs and reports: "clay", "copper", "wild grain"
+
+	// One isolated population of a lineage (WorldBiomeCatalog::Lineages): the lineage where it lives within one of the world's population
+	// regions (a Voronoi cell of WorldBiomeCatalog::PopulationScale), grown apart by the climate of the cells it holds and by chance.
+	inline constexpr uint16_t kNoPopulation = 0xffff;
+	struct WorldPopulation
+	{
+		uint16_t Lineage = 0;                 // catalogue index
+		uint16_t Region = 0;
+		uint32_t Cells = 0;
+		float Temperature = 0.0f, Precipitation = 0.0f;   // the means over its cells
+		float Size = 1.0f;                    // against the lineage's usual (grain: how well the climate suits it, 0..1)
+		float Fat = 0.0f;
+		float Nutrition = 1.0f;               // what a kill, a catch or a harvest gives, against the biome's yield
+	};
 
 	struct WorldPlanDesc
 	{
@@ -81,6 +97,13 @@ namespace GB
 		std::vector<uint8_t> BiomeWeight;     // how much of Biome, 0..255 (the rest is Biome2)
 		std::vector<MaterialMask> Materials;  // WorldMaterial bits (land only)
 		std::vector<float> Fertility;         // 0..1: how well crops would grow (rain, warmth, flatness, river silt; 0 under water)
+		// H4: the populations of the lineages, and in each cell, by LineageKind, the population there that gives most (kNoPopulation: none)
+		std::vector<WorldPopulation> Populations;
+		std::array<std::vector<uint16_t>, kLineageKindCount> Life;
+		// What a kind gives in a cell against the biome's yield (1 where no lineage of that kind lives).
+		float LifeQuality(LineageKind kind, size_t index) const;
+		// "ciervo grande de taiga": the lineage's name with its size and fat, and its biome (catalogue names)
+		std::string PopulationName(const WorldBiomeCatalog& catalog, uint16_t population) const;
 
 		size_t Index(uint32_t i, uint32_t j) const { return static_cast<size_t>(j) * N + i; }
 		float CellArea() const { return Desc.Cell * Desc.Cell * 1e-6f; }   // km2

@@ -68,5 +68,28 @@
       "envelope": { "temperature": [-9, -6, 9, 13], "height": [1300, 1800, 9000, 9000] }, "priority": 2.0,
       "yields": { "plants": [0.04, 0.32, 0.2, 0.0], "game": [0.05, 0.28, 0.24, 0.02] }, "fish": 0.8, "wood": 0.3, "travel": 2.2
     }
+  ],
+  "_doc_lineages": [
+    "Linajes de fauna y de cultivos silvestres (H4, WorldBiomes.h LineageDef): en cada region de poblacion (celdas de Voronoi de populationScale metros)",
+    "cada linaje que vive alli forma una poblacion propia, moldeada por su clima: mas grande (coldSize por grado bajo 10 C) y mas grasa (coldFat por grado",
+    "bajo 5 C) en el frio, mas pequena en lo seco (drySize por 100 mm bajo 600); un grano rinde segun lo bien que le va el clima (bestTemperature,",
+    "bestRain y sus anchos). drift: cuanto se separan las poblaciones por azar. nutrition multiplica la caza, la pesca o la cosecha del bioma."
+  ],
+  "populationScale": 20000,
+  "lineages": [
+    { "id": "deer", "name": "ciervo", "kind": "game", "biomes": ["temperate_forest", "taiga", "alpine", "wetland", "steppe"], "nutrition": 1.0, "coldSize": 0.02, "drySize": 0.04, "coldFat": 0.012 },
+    { "id": "reindeer", "name": "reno", "kind": "game", "biomes": ["tundra", "taiga", "glacier"], "nutrition": 1.05, "coldSize": 0.015, "drySize": 0.02, "coldFat": 0.02 },
+    { "id": "aurochs", "name": "uro", "kind": "game", "biomes": ["steppe", "temperate_forest", "savanna"], "nutrition": 1.15, "coldSize": 0.02, "drySize": 0.05, "coldFat": 0.01 },
+    { "id": "gazelle", "name": "gacela", "feminine": true, "kind": "game", "biomes": ["desert", "steppe", "savanna"], "nutrition": 0.8, "coldSize": 0.01, "drySize": 0.03, "coldFat": 0.005 },
+    { "id": "boar", "name": "jabalí", "kind": "game", "biomes": ["temperate_forest", "tropical_forest", "wetland", "mangrove"], "nutrition": 1.0, "coldSize": 0.02, "drySize": 0.04, "coldFat": 0.015 },
+    { "id": "ibex", "name": "cabra montés", "feminine": true, "kind": "game", "biomes": ["alpine", "glacier"], "nutrition": 0.9, "coldSize": 0.015, "drySize": 0.02, "coldFat": 0.012 },
+    { "id": "waterfowl", "name": "ánade", "kind": "game", "biomes": ["wetland", "mangrove"], "nutrition": 0.7, "coldSize": 0.01, "drySize": 0.02, "coldFat": 0.02 },
+    { "id": "salmon", "name": "salmón", "kind": "fish", "biomes": ["taiga", "tundra", "temperate_forest", "alpine"], "nutrition": 1.2, "coldSize": 0.02, "drySize": 0.0, "coldFat": 0.02 },
+    { "id": "carp", "name": "carpa", "feminine": true, "kind": "fish", "biomes": ["wetland", "temperate_forest", "savanna", "tropical_forest", "steppe"], "nutrition": 1.0, "coldSize": 0.0, "drySize": 0.01, "coldFat": 0.0 },
+    { "id": "mullet", "name": "lisa", "feminine": true, "kind": "fish", "biomes": ["mangrove", "desert", "savanna", "tropical_forest"], "nutrition": 0.95, "coldSize": 0.0, "drySize": 0.0, "coldFat": 0.0 },
+    { "id": "wild_barley", "name": "cebada silvestre", "feminine": true, "kind": "grain", "biomes": ["steppe", "temperate_forest", "savanna"], "nutrition": 1.0, "bestTemperature": 14, "temperatureWidth": 8, "bestRain": 550, "rainWidth": 350 },
+    { "id": "emmer", "name": "escanda", "feminine": true, "kind": "grain", "biomes": ["temperate_forest", "steppe"], "nutrition": 1.1, "bestTemperature": 12, "temperatureWidth": 6, "bestRain": 750, "rainWidth": 350 },
+    { "id": "millet", "name": "mijo", "kind": "grain", "biomes": ["savanna", "steppe", "desert"], "nutrition": 0.9, "bestTemperature": 22, "temperatureWidth": 7, "bestRain": 450, "rainWidth": 300 },
+    { "id": "wild_rice", "name": "arroz silvestre", "kind": "grain", "biomes": ["wetland", "mangrove", "tropical_forest"], "nutrition": 1.05, "bestTemperature": 22, "temperatureWidth": 6, "bestRain": 1500, "rainWidth": 700 }
   ]
 }

@@ -176,8 +176,65 @@ namespace GB
 			if (b.Priority < 0.0f || b.Fish < 0.0f || b.Wood < 0.0f || b.Travel <= 0.0f) return b.Id + ": priority, fish and wood are >= 0, travel > 0";
 			c.Biomes.push_back(std::move(b));
 		}
+		c.PopulationScale = root.value("populationScale", c.PopulationScale);
+		if (c.PopulationScale < 1000.0f) return "populationScale must be 1000 m or more";
+		if (root.contains("lineages"))
+		{
+			if (!root["lineages"].is_array()) return "\"lineages\" is a list";
+			for (const Json& jl : root["lineages"])
+			{
+				LineageDef l;
+				l.Id = jl.value("id", std::string());
+				if (l.Id.empty()) return "a lineage without \"id\"";
+				for (const LineageDef& o : c.Lineages)
+					if (o.Id == l.Id) return "lineage \"" + l.Id + "\" twice";
+				l.Name = jl.value("name", l.Id);
+				const std::string kind = jl.value("kind", std::string("game"));
+				bool known = false;
+				for (int k = 0; k < kLineageKindCount; ++k)
+					if (kind == LineageKindName(static_cast<LineageKind>(k))) { l.Kind = static_cast<LineageKind>(k); known = true; }
+				if (!known) return l.Id + ": kind is game, fish or grain";
+				if (!jl.contains("biomes") || !jl["biomes"].is_array() || jl["biomes"].empty()) return l.Id + ": no \"biomes\"";
+				for (const Json& b : jl["biomes"])
+				{
+					const int k = c.Find(b.get<std::string>());
+					if (k < 0) return l.Id + ": unknown biome \"" + b.get<std::string>() + "\"";
+					l.Biomes.push_back(static_cast<uint8_t>(k));
+				}
+				l.Feminine = jl.value("feminine", false);
+				l.Nutrition = jl.value("nutrition", l.Nutrition);
+				l.ColdSize = jl.value("coldSize", l.ColdSize);
+				l.DrySize = jl.value("drySize", l.DrySize);
+				l.ColdFat = jl.value("coldFat", l.ColdFat);
+				l.BestTemperature = jl.value("bestTemperature", l.BestTemperature);
+				l.TemperatureWidth = jl.value("temperatureWidth", l.TemperatureWidth);
+				l.BestRain = jl.value("bestRain", l.BestRain);
+				l.RainWidth = jl.value("rainWidth", l.RainWidth);
+				l.Drift = jl.value("drift", l.Drift);
+				if (l.Nutrition <= 0.0f || l.TemperatureWidth <= 0.0f || l.RainWidth <= 0.0f || l.Drift < 0.0f || l.Drift > 0.5f)
+					return l.Id + ": nutrition and the widths are > 0, drift 0..0.5";
+				c.Lineages.push_back(std::move(l));
+			}
+		}
 		out = std::move(c);
 		return {};
+	}
+
+	int WorldBiomeCatalog::FindLineage(const std::string& id) const
+	{
+		for (size_t k = 0; k < Lineages.size(); ++k)
+			if (Lineages[k].Id == id) return static_cast<int>(k);
+		return -1;
+	}
+
+	const char* LineageKindName(LineageKind kind)
+	{
+		switch (kind)
+		{
+		case LineageKind::Fish: return "fish";
+		case LineageKind::Grain: return "grain";
+		default: return "game";
+		}
 	}
 
 	std::string LoadWorldBiomesFile(const std::string& path, WorldBiomeCatalog& out)

@@ -61,6 +61,9 @@ namespace GB
 				c.FreshWater = plan.FreshWater[k];
 				if (!plan.Materials.empty()) c.Materials = plan.Materials[k];
 				if (!plan.Fertility.empty()) c.Fertility = plan.Fertility[k];
+				c.GameQuality = plan.LifeQuality(LineageKind::Game, k);
+				c.FishQuality = plan.LifeQuality(LineageKind::Fish, k);
+				c.GrainQuality = plan.LifeQuality(LineageKind::Grain, k);
 				if (c.Water == WorldWater::Ocean || c.Water == WorldWater::Lake || c.Biome >= nb) continue;   // Travel 0, nothing to gather
 
 				const float w1 = static_cast<float>(c.BiomeWeight) / 255.0f, w2 = 1.0f - w1;
@@ -91,8 +94,8 @@ namespace GB
 					const size_t ss = static_cast<size_t>(s);
 					const float frozen = c.SeasonTemperature(s) < -2.0f ? 0.4f : 1.0f;
 					c.Yield[static_cast<size_t>(WorldResource::Plants)][ss] = (w1 * b1.Plants[ss] + w2 * b2.Plants[ss]) * area * steep;
-					c.Yield[static_cast<size_t>(WorldResource::Game)][ss] = (w1 * b1.Game[ss] + w2 * b2.Game[ss]) * area * steep * watered;
-					c.Yield[static_cast<size_t>(WorldResource::Fish)][ss] = shore * fishBiome * area * frozen;
+					c.Yield[static_cast<size_t>(WorldResource::Game)][ss] = (w1 * b1.Game[ss] + w2 * b2.Game[ss]) * area * steep * watered * c.GameQuality;
+					c.Yield[static_cast<size_t>(WorldResource::Fish)][ss] = shore * fishBiome * area * frozen * c.FishQuality;
 					c.Yield[static_cast<size_t>(WorldResource::Wood)][ss] = (w1 * b1.Wood + w2 * b2.Wood) * area;
 				}
 				c.Travel = (w1 * b1.Travel + w2 * b2.Travel) * (1.0f + slope / 12.0f) + (c.Water == WorldWater::River ? 1.5f : 0.0f);

@@ -158,6 +158,12 @@
   las afueras (`HousingLedger`, registro del clan y `--report`: `housing:`). Solo estado: aún no cambia lo que hacen. Falta: un barracón y una casa
   común en los datos (con visuales), que los mendigos pidan y los de las afueras levanten su choza, porteadores como rol propio y salida de
   producción guardada en cada edificio (hoy el almacén del clan y `ClanStores`).
+- **Linajes de fauna y grano por hábitat** (2026-12-08, H4): `"lineages"` en `assets/data/world/biomes.json` (`LineageDef`: caza, pesca y grano
+  silvestre con sus biomas). El plan forma una población de cada linaje por región de población (Voronoi de `populationScale`), moldeada por su
+  clima (más grande y grasa en el frío, más pequeña en lo seco; el grano según su clima ideal) y por azar (`WorldPlan::Populations`, `Life`,
+  `PopulationName`: «uro grande de estepa»). La caza y la pesca del resumen llevan su `Nutrition`; el grano (`GrainQuality`) multiplica las
+  cosechas de las bandas asentadas. El informe de `--nomads` lista la fauna y el grano de cada poblado. Falta: que el mapa local cree esos
+  animales con su tamaño (hoy usa las especies de `fauna.json`) y llevar las variedades de grano a los cultivos del clan completo.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

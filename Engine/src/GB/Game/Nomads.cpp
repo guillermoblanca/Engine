@@ -984,7 +984,9 @@ namespace GB
 		{
 			const SummaryCell* c = CellPtr(b.Position);
 			const float fert = c ? std::max(0.2f, c->Fertility) : 0.2f;
-			const float harvest = b.Fields * m_Params.FieldYield * fert;
+			// the local wild grain the fields were sown from (H4: a richer landrace gives more)
+			const float grain = c ? c->GrainQuality : 1.0f;
+			const float harvest = b.Fields * m_Params.FieldYield * fert * grain;
 			b.Harvests += harvest;
 			const float cap = b.Population * m_Params.VillageStoreDays * 1.25f;
 			b.Stores = std::min(cap, b.Stores + harvest);

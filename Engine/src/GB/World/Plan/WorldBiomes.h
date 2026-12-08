@@ -58,9 +58,34 @@ namespace GB
 		float FirstWeight = 1.0f;          // 0.5..1; the second has 1 - FirstWeight
 	};
 
+	// A lineage of animals or of a wild crop (H4 of the plan of 2026-12-08): a kind of thing a clan hunts, fishes or sows, which lives in some
+	// biomes and grows apart in each isolated population (a valley, a stretch of coast, a basin: WorldPlan::Populations), shaped by its
+	// climate: bigger and fatter in the cold (more meat for a kill), smaller and leaner in the dry, a crop richer where its climate suits it.
+	enum class LineageKind : uint8_t { Game, Fish, Grain, Count };
+	inline constexpr int kLineageKindCount = static_cast<int>(LineageKind::Count);
+	const char* LineageKindName(LineageKind kind);   // "game", "fish", "grain"
+
+	struct LineageDef
+	{
+		std::string Id, Name;              // "deer", "ciervo" (the name in the people's language: the report and the UI show it)
+		bool Feminine = false;             // the name's gender, for the words that describe a population ("cebada recia", "ciervo menudo")
+		LineageKind Kind = LineageKind::Game;
+		std::vector<uint8_t> Biomes;       // where it lives (catalogue indices)
+		float Nutrition = 1.0f;            // what a kill, a catch or a harvest gives, against the biome's yield (1 = as the biome says)
+		float ColdSize = 0.02f;            // bigger per degree of the yearly mean below 10 C
+		float DrySize = 0.04f;             // smaller per 100 mm of rain below 600
+		float ColdFat = 0.015f;            // fatter per degree below 5 C
+		// Grain: the climate it suits best (the harvest falls away from it).
+		float BestTemperature = 15.0f, TemperatureWidth = 8.0f;
+		float BestRain = 700.0f, RainWidth = 400.0f;
+		float Drift = 0.12f;               // how far apart its populations grow by chance (0.12 = up to 12% either way)
+	};
+
 	struct WorldBiomeCatalog
 	{
 		std::vector<WorldBiomeDef> Biomes;
+		std::vector<LineageDef> Lineages;  // ("lineages": optional)
+		float PopulationScale = 20000.0f;  // metres between the centres of the isolated populations ("populationScale")
 		// The swing of the temperature over the year (degrees C, half of summer minus winter): Base, plus PerDegreeBelow for each degree the mean
 		// is below Pivot (cold lands have harder winters), clamped to [Min, Max].
 		float SeasonBase = 6.0f, SeasonPerDegree = 0.45f, SeasonPivot = 18.0f, SeasonMin = 2.0f, SeasonMax = 20.0f;
@@ -68,6 +93,7 @@ namespace GB
 		float FishRiver = 0.6f, FishLake = 0.9f, FishCoast = 1.1f;
 
 		int Find(const std::string& id) const;   // -1 when there is none
+		int FindLineage(const std::string& id) const;   // -1 when there is none
 		// How well each biome suits `env` (envelope product times priority), and the best two of them.
 		BiomeMix Classify(const WorldEnv& env) const;
 		float SeasonAmplitude(float meanTemperature) const;

@@ -33,6 +33,9 @@ namespace GB
 		float Precipitation = 0.0f;           // mm a year
 		float FreshWater = 0.0f;              // metres to a river or a lake
 		float Fertility = 0.0f;               // 0..1 (WorldPlan::Fertility)
+		// H4: what the local lineages give against the biome's yield (WorldPlan::LifeQuality; 1 = none of that kind lives there). The game and
+		// fish yields below already carry theirs; the grain's is for the fields (a richer wild grain makes a better first harvest).
+		float GameQuality = 1.0f, FishQuality = 1.0f, GrainQuality = 1.0f;
 		float Travel = 0.0f;                  // cost of crossing the cell, in cells of open flat land; 0 = it cannot be crossed (sea, lake)
 		// What the whole cell gives in a day, in person-days, by WorldResource and season (spring, summer, autumn, winter).
 		std::array<SeasonValues, kWorldResourceCount> Yield{};

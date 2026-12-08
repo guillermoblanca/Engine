@@ -123,6 +123,45 @@ int GBTest_world_plan(int argc, char** argv)
 	Check(waterNotLand, "sea and lakes cannot be crossed on foot");
 	Check(nonNegative && someFood, "the yields are >= 0 and some land gives food");
 
+	// H4: the lineages. Every land cell where a lineage lives has its population; the colder populations of a beast are bigger; the summary's
+	// game carries the population's nutrition; a bad lineage is refused.
+	{
+		Check(catalog.Lineages.size() >= 10 && !plan.Populations.empty(), "the lineages make populations");
+		bool sized = true;
+		for (const auto& v : plan.Life) sized = sized && v.size() == plan.Height.size();
+		Check(sized, "a population index per cell and kind");
+		bool coherent = true, named = true;
+		for (size_t k = 0; k < plan.Height.size(); ++k)
+			for (int kind = 0; kind < GB::kLineageKindCount; ++kind)
+			{
+				const uint16_t q = plan.Life[static_cast<size_t>(kind)][k];
+				if (q == GB::kNoPopulation) continue;
+				coherent = coherent && q < plan.Populations.size() && plan.Biome[k] != GB::kNoBiome &&
+					static_cast<int>(catalog.Lineages[plan.Populations[q].Lineage].Kind) == kind;
+				named = named && !plan.PopulationName(catalog, q).empty();
+			}
+		Check(coherent, "a cell's populations live on land and are of their kind");
+		Check(named, "every population has a name");
+		const int deer = catalog.FindLineage("deer");
+		float coldT = 1e9f, coldSize = 0.0f, warmT = -1e9f, warmSize = 0.0f;
+		for (const GB::WorldPopulation& p : plan.Populations)
+		{
+			if (p.Lineage != deer || p.Cells < 20) continue;
+			if (p.Temperature < coldT) { coldT = p.Temperature; coldSize = p.Size; }
+			if (p.Temperature > warmT) { warmT = p.Temperature; warmSize = p.Size; }
+		}
+		Check(deer >= 0 && (warmT - coldT < 3.0f || coldSize >= warmSize - 0.15f), "a colder deer is not much smaller (it is mostly bigger)");
+		bool carried = true;
+		for (uint32_t j = 0; j < plan.N; j += 7)
+			for (uint32_t i = 0; i < plan.N; i += 7)
+				carried = carried && summary.At(i, j).GameQuality == plan.LifeQuality(GB::LineageKind::Game, plan.Index(i, j));
+		Check(carried, "the summary carries the populations' nutrition");
+		GB::WorldBiomeCatalog bad;
+		Check(!GB::LoadWorldBiomes(R"({ "biomes": [ { "id": "a", "yields": { "plants": [1,1,1,1], "game": [1,1,1,1] } } ],
+			"lineages": [ { "id": "x", "kind": "game", "biomes": ["nowhere"] } ] })", bad).empty(), "a lineage of an unknown biome is refused");
+		Check(GB::WorldPlanHash(plan) == GB::WorldPlanHash(GB::BuildWorldPlan(desc, catalog)), "the life is part of the same plan every time");
+	}
+
 	if (print)
 	{
 		std::printf("world %.0f km, %u cells a side, land %.1f%%, river cells %zu, lake cells %zu, summary %.1f MB\n", desc.Size / 1000.0f, plan.N,
