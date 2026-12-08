@@ -212,6 +212,7 @@ gb_test(ensembles ensembles_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido 
 gb_test(world_lab world_lab_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # hundreds of abstract tribes on a large world's summary (GBSim --world-lab)
 gb_test(nomads nomads_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase: bands, orders, camps, settling (GBSim --nomads)
 gb_test(settle_bridge settle_bridge_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase to a local map and a full clan (GBSim --from-plan)
+gb_test(housing housing_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # family homes, common houses, barracks; the homeless, beggars and the outskirts
 # The timetable alone (parts of the day, shifts, agenda factors)
 gb_test(schedule schedule_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # The claims on nodes alone (first piece of the logistics)

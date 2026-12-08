@@ -152,6 +152,12 @@
   --members --know` que juega el clan completo. Tests `nomads` y `settle_bridge`. Falta: el mapa local por zona climática (tundra, sabana y
   taiga salen como templado con menos o más bosque), llevar el estado del clan completo de vuelta en la misma partida (editor), el mapa de
   estrategia en el editor, y documentarlo en `../documentation`.
+- **Vivienda por tipos y mendigos** (2026-12-08, H3): `GB/Game/Housing.h`. Un edificio con camas lleva `"housing"`: `family` (por defecto: hogar
+  de una familia, como antes), `common` (camas de cualquiera; la taberna) o `barracks` (adultos sin pareja ni hijos; `Tribe::Unattached`). Una vez
+  que el clan tiene un edificio con camas, quien duerme fuera (`SleepSpot` cae en `CampSpot`) es sin techo; a los 2 días, mendigo; a los 10, vive en
+  las afueras (`HousingLedger`, registro del clan y `--report`: `housing:`). Solo estado: aún no cambia lo que hacen. Falta: un barracón y una casa
+  común en los datos (con visuales), que los mendigos pidan y los de las afueras levanten su choza, porteadores como rol propio y salida de
+  producción guardada en cada edificio (hoy el almacén del clan y `ClanStores`).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

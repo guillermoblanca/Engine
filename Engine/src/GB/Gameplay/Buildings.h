@@ -69,6 +69,8 @@ namespace GB
 		std::vector<BuildingPhase> Phases;
 		// What it provides once done.
 		int Shelter = 0;                        // beds: members that sleep inside
+		// H3: whose beds they are (GB/Game/Housing.h): "" or "family" (a household's home), "common" (anyone's), "barracks" (the unattached adults')
+		std::string Housing;
 		float Rest = 0.0f;                      // extra rest per second for who sleeps inside (on top of NeedsConfig::SleepGain)
 		float Warmth = 0.0f;                    // warmth per second for who sleeps inside (a roof against the night's cold)
 		std::string Store;                      // a kind of store of the economy rules (H18, EconomyRules::Logistics: "stockpile"): once done it is a secondary store

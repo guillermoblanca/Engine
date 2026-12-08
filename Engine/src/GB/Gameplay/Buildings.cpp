@@ -131,12 +131,14 @@ namespace GB
 					if (!v->is_number_integer() || v->get<int>() < 0) return std::string(key) + " must be a whole number of 0 or more";
 					*field = v->get<int>();
 				}
-			for (const auto& [key, field] : std::initializer_list<std::pair<const char*, std::string*>>{ { "station", &d.Station }, { "tech", &d.Tech }, { "store", &d.Store }, { "near", &d.Near }, { "zone", &d.Zone }, { "rank", &d.Rank } })
+			for (const auto& [key, field] : std::initializer_list<std::pair<const char*, std::string*>>{ { "station", &d.Station }, { "tech", &d.Tech }, { "store", &d.Store }, { "near", &d.Near }, { "zone", &d.Zone }, { "rank", &d.Rank }, { "housing", &d.Housing } })
 				if (const auto v = o.find(key); v != o.end())
 				{
 					if (!v->is_string()) return std::string(key) + " must be a string";
 					*field = v->get<std::string>();
 				}
+			if (!d.Housing.empty() && d.Housing != "family" && d.Housing != "common" && d.Housing != "barracks")
+				return "housing must be family, common or barracks";
 			if (const auto v = o.find("provides"); v != o.end())   // V5: the needs of the packs it answers
 			{
 				if (!v->is_object()) return "provides must be an object: provision -> amount";
@@ -343,6 +345,7 @@ namespace GB
 			}
 			o["phases"] = phases;
 			if (d.Shelter) o["shelter"] = d.Shelter;
+			if (!d.Housing.empty()) o["housing"] = d.Housing;
 			if (d.Rest != 0.0f) o["rest"] = Round(d.Rest);
 			if (d.Warmth != 0.0f) o["warmth"] = Round(d.Warmth);
 			if (!d.Store.empty()) o["store"] = d.Store;

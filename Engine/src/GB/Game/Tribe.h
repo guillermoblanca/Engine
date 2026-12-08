@@ -35,6 +35,7 @@
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/HouseModules.h"
+#include "GB/Game/Housing.h"
 #include "GB/Game/RecipeChoices.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/WorkPriorities.h"
@@ -478,6 +479,8 @@ namespace GB
 			std::string Home;                     // its house (a building's name), "" = none yet
 		};
 		const std::vector<Household>& Households() const { return m_Households; }
+		// H3: who has a bed, who sleeps out, begs or lives on the outskirts (GB/Game/Housing.h)
+		const HousingLedger& Housing() const { return m_Housing; }
 		const Household* HouseholdOf(const std::string& member) const;
 		const Household* HouseholdAt(const std::string& building) const;   // whose house it is (nullptr: nobody's)
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
@@ -1013,6 +1016,8 @@ namespace GB
 		void ShelterNeeds(TribeMember& m, float dt);
 		glm::vec2 SleepSpot(const TribeMember& m) const;                   // its bed in its household's house, else a free bed, else its place at the camp
 		void UpdateHouseholds();                                            // N1: who lives with whom and which house is whose
+		void UpdateHousing();                                               // H3: the housing ledger (who sleeps out, begs, lives on the outskirts)
+		bool Unattached(const TribeMember& m) const;                        // H3: an adult with no living partner and no child: a barracks takes it
 		float HouseholdWork(const Household& h, const glm::vec2& at) const; // N1: what the household's members like to work, known round `at`
 		glm::vec2 StationSpot(const TribeMember& m, const std::string& station) const;   // where to craft at a station: its building, else the camp
 		std::string CraftStation(const std::string& recipe) const;        // the station the recipe can be made at now ("" = none there)
@@ -1116,6 +1121,7 @@ namespace GB
 		bool m_EnsemblesSeeded = false;               // (the first look only learns what stands: a village founded whole, a load, says nothing)
 		std::map<std::string, double> m_SiteWaiting;   // F4: since when each open site's phase waits for materials (PlanSettlement)
 		std::set<std::string> m_NoPlace;               // F6: the buildings the log said have no place (once each)
+		HousingLedger m_Housing;                       // H3 (UpdateHousing; not saved: the beds and the time out come back within a day)
 		std::vector<Household> m_Households;           // N1 (UpdateHouseholds; not saved: the people and the homes give them back)
 		std::map<std::string, std::string> m_Homes;    // N1: building -> household id (kept once given)
 		std::set<std::string> m_Apprentices;           // N3: the members ReviewRoles already gave their household's trade (or found none for)

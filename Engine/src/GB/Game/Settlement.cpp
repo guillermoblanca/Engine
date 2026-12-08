@@ -3,6 +3,7 @@
 // the orders from Execute, what a finished job leaves from Finish and the shelter from the needs. Without buildings (Tribe::SetBuildings) every one of
 // them does nothing, so a tribe without them behaves exactly as before. See docs/ASENTAMIENTOS.md.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Housing.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/UseLearning.h"
@@ -238,7 +239,8 @@ namespace GB
 		}
 		// the houses: kept by their household while it lives and the house stands; a free one goes to the biggest household without one
 		std::set<std::string> shelters;
-		for (const Placed& p : Placements()) if (p.Def->Shelter > 0) shelters.insert(p.Name);   // (a house being built is already its household's)
+		// (a house being built is already its household's; H3: a common house or a barracks is nobody's, GB/Game/Housing.h)
+		for (const Placed& p : Placements()) if (p.Def->Shelter > 0 && (p.Def->Housing.empty() || p.Def->Housing == "family")) shelters.insert(p.Name);
 		// N1c: a better house that stands replaces the one it was built for: the household moves, the old house comes down
 		for (auto it = m_Upgrades.begin(); it != m_Upgrades.end();)
 		{
@@ -302,6 +304,38 @@ namespace GB
 		return v;
 	}
 
+	bool Tribe::Unattached(const TribeMember& m) const
+	{
+		if (IsChild(m)) return false;
+		const Person* p = m_Society.Find(m.Name);
+		if (!p) return true;
+		if (!p->Partner.empty())
+			if (const TribeMember* q = FindMember(p->Partner); q && !q->Dead) return false;
+		for (const TribeMember& o : m_Members)
+		{
+			if (o.Dead) continue;
+			const Person* c = m_Society.Find(o.Name);
+			if (c && (c->Mother == m.Name || c->Father == m.Name) && IsChild(o)) return false;
+		}
+		return true;
+	}
+
+	void Tribe::UpdateHousing()
+	{
+		bool village = false;
+		for (const Placed& p : Placements()) village = village || (p.State.Done && p.Def->Shelter > 0);
+		std::map<std::string, bool> inBed;
+		for (const TribeMember& m : m_Members)
+			if (!m.Dead) inBed[m.Name] = SleepSpot(m) != CampSpot(m);
+		m_Housing.Update(inBed, village, m_Time);
+		for (const std::string& change : m_Housing.Changes())
+		{
+			char t[48];
+			std::snprintf(t, sizeof t, "%6.1f ", m_Time);
+			m_Log.push_back(std::string(t) + change);
+		}
+	}
+
 	glm::vec2 Tribe::SleepSpot(const TribeMember& m) const
 	{
 		auto bed = [](const Placed& p, int slot)
@@ -317,16 +351,31 @@ namespace GB
 					const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
 					if (slot < p.Def->Shelter) return bed(p, slot);
 				}
-		// The beds nobody owns go to the living members in order; who has none sleeps at its place at the camp.
-		int slot = 0;
+		// The beds nobody owns go to the living members in order; who has none sleeps at its place at the camp. H3: a barracks takes only the
+		// unattached adults (counted apart: its slots are theirs).
+		int slot = 0, single = 0;
+		const bool unattached = Unattached(m);
 		for (const TribeMember& o : m_Members)
 		{
 			if (&o == &m) break;
-			if (!o.Dead) ++slot;
+			if (o.Dead) continue;
+			++slot;
+			if (Unattached(o)) ++single;
 		}
 		for (const Placed& p : Placements())
 		{
 			if (!p.State.Done || p.Def->Shelter <= 0 || m_Homes.count(p.Name)) continue;
+			if (p.Def->Housing == "barracks")
+			{
+				if (!unattached) continue;
+				if (single < p.Def->Shelter)
+				{
+					const float x = (-0.5f + (static_cast<float>(single) + 0.5f) / static_cast<float>(p.Def->Shelter)) * 0.7f * p.Def->Footprint.x;
+					return p.Pos + glm::vec2(x, 0.0f);
+				}
+				single -= p.Def->Shelter;
+				continue;
+			}
 			if (slot < p.Def->Shelter)
 			{
 				const float x = (-0.5f + (static_cast<float>(slot) + 0.5f) / static_cast<float>(p.Def->Shelter)) * 0.7f * p.Def->Footprint.x;
@@ -779,6 +828,7 @@ namespace GB
 		}
 		UpdateGoals();   // F5
 		UpdateHouseholds();   // N1
+		UpdateHousing();      // H3: who sleeps out, begs or lives on the outskirts (GB/Game/Housing.h)
 		m_Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h)
 		// the log tells once when a building stands (whoever gave it its last Build)
 		for (const Placed& p : Placements())
