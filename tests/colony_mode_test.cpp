@@ -192,7 +192,8 @@ int GBTest_colony_mode(int, char**)
 			const int stored = clan.Stored(item);
 			std::map<std::string, int> back, left;
 			Check(n == 1 && clan.CancelSite(placed[1], &back, &left).empty(), "(f) the second plan, with one thing brought, is called off");
-			Check(back[item] == 1 && left.empty() && clan.Stored(item) == stored + 1, "(f) what was brought goes back to the store");
+			// (into the store, or left out when the store is full of it: how much the clan has gathered by then depends on its world)
+			Check(back[item] + left[item] == 1 && clan.Stored(item) == stored + back[item], "(f) what was brought goes back to the store (or is left out if it is full)");
 			bool gone = true;
 			for (const Tribe::SettlementSite& x : clan.SettlementSites()) gone = gone && x.Name != placed[1];
 			Check(gone && clan.SettlementSites().size() == before + 2 && !g.Find(placed[1]), "(f) the site is gone, the other two stay");
