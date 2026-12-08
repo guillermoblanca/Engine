@@ -30,7 +30,7 @@ namespace GB
 		// Optional per-place look: rgb multiplies the blade colors, w (0..1) dries the blade toward DryColor (on top of DryAmount's random
 		// share). Unset: every blade is tinted (1, 1, 1, 0), the look of before.
 		std::function<glm::vec4(float, float)> TintFn;
-		std::function<float(float, float)> HeightScaleFn;   // optional multiplier of the blade height (tall clumps, short turf)
+		std::function<float(float, float)> HeightScaleFn;   // optional multiplier of the blade height (tall clumps, short turf; at most ~3.5, the chunks' bounds)
 	};
 
 	struct GrassBlade

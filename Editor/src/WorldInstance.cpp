@@ -154,6 +154,13 @@ namespace GB::Editor
 					dry = std::max(dry, glm::clamp((0.5f - wet) * 1.4f + (patch - 0.5f) * 1.1f, 0.0f, 1.0f) * 0.4f);
 					tint *= glm::mix(glm::vec3(0.97f, 0.97f, 0.98f), glm::vec3(1.04f, 1.0f, 0.9f), glm::clamp(patch * 1.3f - 0.15f, 0.0f, 1.0f));
 				}
+				// a temperate world's summer meadow: a warm yellow-green, sun-cured in patches
+				if (world->Desc.Type == WorldType::Temperate)
+				{
+					const float sun = TerrainNoise::Fbm(x / 34.0f, z / 34.0f, 3, seed * 31u + 509u);
+					tint *= glm::mix(glm::vec3(1.04f, 1.04f, 0.92f), glm::vec3(1.12f, 1.06f, 0.88f), glm::smoothstep(0.35f, 0.7f, sun));
+					dry = std::max(dry, 0.3f * glm::smoothstep(0.5f, 0.75f, sun));
+				}
 				// a continent's zones (GeneratedWorld::ClimateAt): the steppe's grass sun-cured to straw, the desert's few tufts bleached, the
 				// taiga's a darker, cooler green, the tundra's brown and mossy, the marsh's a deep, wet green
 				if (world->HasClimate())
@@ -167,6 +174,9 @@ namespace GB::Editor
 						+ tundra * glm::vec3(0.3f, -0.08f, -0.38f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
 					dry = glm::mix(dry, 1.0f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
 					dry = std::max(dry, 0.95f * tundra);
+					const float reeds = glm::smoothstep(0.1f, 0.4f, wetland) * (1.0f - glm::smoothstep(1.0f, 6.0f, world->WaterDistanceAt(x, z)));   // (the reeds: olive, their tips browning)
+					tint *= glm::mix(glm::vec3(1.0f), glm::vec3(1.12f, 1.0f, 0.7f), reeds);
+					dry = std::max(dry, 0.35f * reeds);
 				}
 				return glm::vec4(tint, dry);
 			};
@@ -174,10 +184,12 @@ namespace GB::Editor
 			{
 				const float soil = 0.6f + 0.55f * glm::smoothstep(0.15f, 0.8f, world->FertilityAt(x, z));
 				const float clump = open ? 0.55f + 0.6f * glm::smoothstep(0.35f, 0.75f, TerrainNoise::Fbm(x / 7.0f, z / 7.0f, 3, seed * 31u + 503u)) : 1.0f;
-				// (the steppe's and the marsh's grass stands tall, the taiga's is short under the trees, the tundra's a low mat)
+				// (the savanna's grass grazed short and open, the marsh's tall, the taiga's is short under the trees, the tundra's a low mat)
 				const ClimateSample c = world->ClimateAt(x, z);
-				const float climate = 1.0f + 0.45f * c.Of(ClimateZone::Steppe) + 0.5f * c.Of(ClimateZone::Wetland) - 0.25f * c.Of(ClimateZone::Taiga) - 0.55f * c.Of(ClimateZone::Tundra);
-				return soil * clump * climate * (1.0f - 0.6f * TroddenAt(x, z));
+				const float climate = 1.0f - 0.3f * c.Of(ClimateZone::Steppe) + 0.5f * c.Of(ClimateZone::Wetland) - 0.25f * c.Of(ClimateZone::Taiga) - 0.55f * c.Of(ClimateZone::Tundra);
+				// the marsh's reeds: a tall, dense fringe round its pools
+				const float reeds = glm::smoothstep(0.1f, 0.4f, c.Of(ClimateZone::Wetland)) * (1.0f - glm::smoothstep(1.0f, 6.0f, world->WaterDistanceAt(x, z)));
+				return std::min(soil * clump * climate * (1.0f - 0.6f * TroddenAt(x, z)) + 2.4f * reeds, 3.4f);
 			};
 			m_Grass = std::make_unique<GrassField>(gp);
 			m_GrassGpu = std::make_unique<GrassGpu>(*m_Grass);   // uploads when first drawn, and again after every Recenter or Regrow
@@ -362,9 +374,12 @@ namespace GB::Editor
 
 	void WorldInstance::ApplyLocalAir(Scene& scene, const glm::vec3& at, float hours) const
 	{
-		if (!m_World || !m_World->HasClimate()) return;
-		const ClimateSample c = m_World->ClimateAt(at.x, at.z);
-		const float marsh = c.Of(ClimateZone::Wetland), desert = std::min(c.Of(ClimateZone::Desert) + 0.6f * c.Of(ClimateZone::Steppe), 1.0f);   // (the steppe's dust too)
+		if (!m_World) return;
+		const bool desertWorld = m_World->Desc.Type == WorldType::Desert;
+		if (!desertWorld && !m_World->HasClimate()) return;
+		const ClimateSample c = desertWorld ? ClimateSample{} : m_World->ClimateAt(at.x, at.z);
+		const float marsh = desertWorld ? 0.0f : c.Of(ClimateZone::Wetland);
+		const float desert = desertWorld ? 1.0f : std::min(c.Of(ClimateZone::Desert) + 0.6f * c.Of(ClimateZone::Steppe), 1.0f);   // (the steppe's dust too)
 		Environment& env = scene.Env;
 		if (marsh > 0.01f)
 		{
@@ -381,6 +396,8 @@ namespace GB::Editor
 		{
 			env.FogDensity = std::max(env.FogDensity, 0.0018f * desert);
 			env.FogColor = glm::mix(env.FogColor, env.FogColor * glm::vec3(1.1f, 0.98f, 0.82f), 0.7f * desert);   // (dust in the air: a warm haze)
+			env.SkyHorizon = glm::mix(env.SkyHorizon, env.SkyHorizon * glm::vec3(1.16f, 1.04f, 0.8f), 0.7f * desert);   // (and a cream horizon)
+			env.SkyTop = glm::mix(env.SkyTop, env.SkyTop * glm::vec3(1.06f, 1.02f, 0.88f), 0.5f * desert);
 		}
 	}
 

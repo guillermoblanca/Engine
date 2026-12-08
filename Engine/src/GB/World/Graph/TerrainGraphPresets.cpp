@@ -349,8 +349,9 @@ namespace GB
 			g.Id = "desert";
 			g.Name = "Desert (generator 4)";
 			// a sand sea: two dune trains crossing in ergs of a few hundred metres, the stony plain of the reg between them with a few buttes
-			b.Node("dunes", "dunes", { { "Wavelength", 58 }, { "Height", 7 }, { "Warp", 0.8 }, { "SizeVariation", 0.6 }, { "BaseHills", 3 },
-				{ "CrossHeight", 0.5 }, { "ErgScale", 230 }, { "ErgCover", 0.62 }, { "Draa", 9 }, { "Buttes", 30 }, { "ButteScale", 95 } }, "", 40, 160);
+			b.Node("dunes", "dunes", { { "Wavelength", 58 }, { "Height", 7 }, { "CrestSharpness", 0.75 }, { "Warp", 0.8 }, { "SizeVariation", 0.6 }, { "BaseHills", 3 },
+				{ "CrossHeight", 0.5 }, { "ErgScale", 230 }, { "ErgCover", 0.62 }, { "Draa", 9 }, { "Buttes", 30 }, { "ButteScale", 95 },
+				{ "CanyonFrom", 0.15 * o.MapSize } }, "", 40, 160);   // (the east of the map: a canyon country of mesas)
 			// oases: a pond or two in the deepest hollows between the dunes, green round their shore
 			b.Node("oasis", "oasis", { { "Count", 2 }, { "Radius", 9 }, { "MinHollow", 0.5 }, { "Reach", 16 } }, "", 290, 160);
 			b.Edge("dunes", "height", "oasis", "height");
@@ -393,12 +394,19 @@ namespace GB
 			b.Edge("one", "value", "reg", "a");
 			b.Edge("dunes", "sand", "reg", "b");
 			b.Edge("reg", "out", "layers", "gravel");
-			b.Node("walls", "mask_slope", { { "MinDegrees", 34 }, { "Falloff", 6 } }, "", 290, 1280);
+			b.Node("walls", "mask_slope", { { "MinDegrees", 38 }, { "Falloff", 6 } }, "", 290, 1280);
 			b.Edge("oasis", "height", "walls", "height");
 			b.Node("butte_rock", "combine", { { "Mode", 2 } }, "", 540, 1280);
 			b.Edge("walls", "mask", "butte_rock", "a");
 			b.Edge("reg", "out", "butte_rock", "b");
-			b.Edge("butte_rock", "out", "layers", "rock");
+			b.Edge("butte_rock", "out", "layers", "cliff");   // (the walls in beds: the cliff's strata)
+			// the debris at a wall's foot and on its ledges: a talus of fallen blocks
+			b.Node("talus_slope", "mask_slope", { { "MinDegrees", 16 }, { "Falloff", 5 } }, "", 290, 1360);
+			b.Edge("oasis", "height", "talus_slope", "height");
+			b.Node("talus", "combine", { { "Mode", 2 } }, "", 540, 1360);
+			b.Edge("talus_slope", "mask", "talus", "a");
+			b.Edge("reg", "out", "talus", "b");
+			b.Edge("talus", "out", "layers", "scree");
 			b.Node("turf", "combine", { { "Mode", 2 }, { "WeightB", 1 } }, "", 540, 1040);
 			b.Edge("oasis", "oasis", "turf", "a");
 			b.Edge("oasis", "oasis", "turf", "b");
@@ -411,7 +419,8 @@ namespace GB
 			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 1040, 1040);
 			b.Output("out_mud", "splat_mud", "layers", "mud", 1040, 1120);
 			b.Output("out_gravel", "splat_gravel", "layers", "gravel", 1040, 1200);
-			b.Output("out_rock", "splat_rock", "layers", "rock", 1040, 1280);
+			b.Output("out_cliff", "splat_cliff", "layers", "cliff", 1040, 1280);
+			b.Output("out_scree", "splat_scree", "layers", "scree", 1040, 1360);
 			return g;
 		}
 
@@ -465,7 +474,7 @@ namespace GB
 		}
 		if (island)   // the hills made an island: a ragged coast, a shelf down to the sea floor at the map's edge (the sea itself comes after the rain)
 		{
-			b.Node("island", "island_shape", { { "Level", o.SeaLevel }, { "Islands", o.Islands }, { "Cliffs", 0.6 } }, "", 290, 360);
+			b.Node("island", "island_shape", { { "Level", o.SeaLevel }, { "Islands", o.Islands }, { "Cliffs", 0.6 }, { "Coast", 0.42 }, { "Elongation", 2.2 } }, "", 290, 360);   // (ragged, long coasts: bays and headlands, never a disc)
 			b.Edge("ground", "height", "island", "height");
 			ground = "island";
 		}

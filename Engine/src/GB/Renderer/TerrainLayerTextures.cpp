@@ -183,10 +183,14 @@ namespace GB::TerrainLayerTextures
 		{
 			const float grain = Noise(u, v, 160, s);
 			const float warp = Fbm(u, v, 3, 2, s + 1u) - 0.5f;
-			const float ripple = 0.5f + 0.5f * std::sin(6.2831853f * (v * 9.0f + warp * 1.5f));
+			// wind ripples: a long gentle stoss slope up to a sharp crest and a short steep lee (not a sine), the lee a shade darker
+			const float phase = v * 9.0f + warp * 1.5f + 0.15f * std::sin(6.2831853f * u * 2.0f);
+			const float f = phase - std::floor(phase);
+			const float ripple = f < 0.72f ? Smoothstep(0.0f, 1.0f, f / 0.72f) : Smoothstep(0.0f, 1.0f, (1.0f - f) / 0.28f);
+			const float lee = f >= 0.72f ? 1.0f - ripple : 0.0f;
 			Texel t;
-			t.Height = 0.75f * ripple + 0.25f * grain;
-			t.Color = vec3(0.80f, 0.68f, 0.48f) * (0.88f + 0.16f * grain + 0.06f * ripple);
+			t.Height = 0.8f * ripple + 0.2f * grain;
+			t.Color = vec3(0.80f, 0.68f, 0.48f) * (0.9f + 0.14f * grain + 0.06f * ripple - 0.1f * lee);
 			t.Rough = 0.95f;
 			return t;
 		}
@@ -470,7 +474,7 @@ namespace GB::TerrainLayerTextures
 			{ "rock",      "rock",           6.0f, true,  false, false, 0.70f, 0.30f, { 0.45f, 0.42f, 0.38f }, { 0.42f, 0.39f, 0.36f } },
 			{ "snow",      "snow",          10.0f, false, false, false, 0.45f, 0.06f, { 0.92f, 0.94f, 0.98f }, { 0.92f, 0.94f, 0.98f } },
 			{ "grass",     "grass",          4.0f, false, false, true,  0.20f, 0.02f, { 0.32f, 0.34f, 0.19f }, { 0.33f, 0.38f, 0.19f } },
-			{ "sand",      "sand",           4.0f, false, false, false, 0.30f, 0.02f, { 0.80f, 0.66f, 0.45f }, { 0.80f, 0.66f, 0.45f } },
+			{ "sand",      "sand",           4.0f, false, false, false, 0.30f, 0.05f, { 0.80f, 0.66f, 0.45f }, { 0.80f, 0.66f, 0.45f } },
 			{ "dry",       "dry_grass",      4.0f, false, false, true,  0.20f, 0.02f, { 0.52f, 0.47f, 0.27f }, { 0.52f, 0.47f, 0.27f } },
 			{ "forest",    "forest_floor",   4.0f, false, false, true,  0.25f, 0.025f, { 0.24f, 0.20f, 0.12f }, { 0.12f, 0.15f, 0.08f } },
 			{ "cliff",     "cliff_strata",  12.0f, true,  false, false, 0.85f, 0.60f, { 0.38f, 0.36f, 0.34f }, { 0.37f, 0.36f, 0.34f } },

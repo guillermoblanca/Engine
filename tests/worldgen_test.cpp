@@ -231,7 +231,7 @@ int GBTest_worldgen(int, char**)
 				{
 					const float px = x.GetMin().x + x.GetSize() * (static_cast<float>(i) + 0.5f) / n, pz = x.GetMin().y + x.GetSize() * (static_cast<float>(j) + 0.5f) / n;
 					reg += d4.TerrainRef->SurfaceLayerWeight(GB::SurfaceLayerKind::Gravel, px, pz);
-					rock += d4.TerrainRef->SurfaceLayerWeight(GB::SurfaceLayerKind::Rock, px, pz);
+					rock += d4.TerrainRef->SurfaceLayerWeight(GB::SurfaceLayerKind::Rock, px, pz) + d4.TerrainRef->SurfaceLayerWeight(GB::SurfaceLayerKind::Cliff, px, pz);   // (the buttes' walls: bedded cliff)
 				}
 			reg /= static_cast<float>(n * n); rock /= static_cast<float>(n * n);
 			Check(reg > 0.02f && reg < 0.9f && rock > 0.0f, "generator 4: a desert has its ergs and the reg between them, and bare rock on its buttes");

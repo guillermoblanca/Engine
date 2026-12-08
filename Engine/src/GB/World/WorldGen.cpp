@@ -28,13 +28,14 @@ namespace GB
 		Terrain::GroundTint GroundTintOf(const WorldDesc& desc, const GeneratedWorld& w)
 		{
 			const bool desertWorld = desc.Type == WorldType::Desert;
+			const float summer = desc.Type == WorldType::Temperate ? 1.0f : 0.0f;   // (a temperate world's meadows: a warm summer green)
 			const uint32_t seed = desc.Seed * 131u + 17u;
-			return [desertWorld, seed, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
+			return [desertWorld, summer, seed, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
 			{
 				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(x / 190.0f, z / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
 				const float shade = 0.9f + 0.18f * Fbm2(x / 55.0f, z / 55.0f, seed + 7u);
 				const glm::vec3 sand = glm::mix(glm::vec3(1.12f, 1.04f, 0.9f), glm::vec3(1.12f, 0.88f, 0.68f), hue) * shade;
-				const glm::vec3 reg = glm::vec3(1.6f, 1.0f, 0.62f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
+				const glm::vec3 reg = glm::vec3(1.8f, 0.98f, 0.6f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
 				const glm::vec3 sandstone(1.32f, 0.96f, 0.72f);
 				const glm::vec3 granite(0.92f, 0.95f, 1.0f);
 				float desert = desertWorld ? 1.0f : 0.0f;
@@ -59,7 +60,10 @@ namespace GB
 				{
 					// (and in patches of tens of metres, lusher and paler, so no zone is one flat colour)
 					const float patch = Fbm2(x / 70.0f, z / 70.0f, seed + 23u) - 0.5f;
-					return glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.7f, 0.24f, 0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
+					// (the savanna in patches: greener round the hollows, bleached straw and bare red earth on the rises)
+					const float dryPatch = glm::smoothstep(0.3f, 0.7f, Fbm2(x / 38.0f, z / 38.0f, seed + 29u));
+					const glm::vec3 savanna = glm::mix(glm::vec3(0.88f, 1.0f, 0.82f), glm::vec3(1.2f, 0.98f, 0.9f), dryPatch);
+					return glm::mix(glm::vec3(1.0f), savanna, steppe) * glm::mix(glm::vec3(1.0f), glm::vec3(1.06f, 1.0f, 0.9f), summer) * glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.7f, 0.24f, 0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
 						+ wetland * glm::vec3(-0.35f, -0.08f, -0.2f) + desert * glm::vec3(0.6f, 0.3f, -0.35f), glm::vec3(0.3f)) * (one + patch * glm::vec3(0.3f, 0.16f, -0.12f));
 				}
 				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.25f, 0.05f, 0.25f) + tundra * glm::vec3(0.06f, -0.1f, -0.16f);
@@ -578,11 +582,18 @@ namespace GB
 		if (biome == Biome::Dunes) grass = 0.35f * glm::smoothstep(0.14f, 0.3f, fertility);
 		else grass *= 0.15f + 0.85f * glm::smoothstep(0.08f, 0.5f, fertility);
 		if (TerrainRef && !TerrainRef->Water().MoreLakes().empty()) grass *= MoreLakesLeaveGrass(*TerrainRef, x, z);
+		float reeds = 0.0f;   // (a marsh's bank: a thick fringe of reeds down to the water, in the mud too)
 		if (HasClimate())   // a continent: the desert is bare but by the water (an oasis), the tundra thin
 		{
 			const ClimateSample c = ClimateAt(x, z);
 			const float oasis = 1.0f - glm::smoothstep(4.0f, 22.0f, WaterDistanceAt(x, z));
 			grass *= 1.0f - c.Of(ClimateZone::Desert) * 0.92f * (1.0f - oasis) - 0.35f * c.Of(ClimateZone::Tundra);
+			if (biome != Biome::Water)
+			{
+				reeds = glm::smoothstep(0.1f, 0.4f, c.Of(ClimateZone::Wetland)) * (1.0f - glm::smoothstep(1.0f, 6.0f, WaterDistanceAt(x, z)));
+				if (TerrainRef && !TerrainRef->Water().MoreLakes().empty()) reeds *= MoreLakesLeaveGrass(*TerrainRef, x, z);
+				grass = std::max(grass, 0.9f * reeds);
+			}
 		}
 		if (!TerrainRef || !TerrainRef->SurfaceLayersArePartition()) return grass;
 		// a world painted with material layers (GRAFO_TERRENO §13) keeps no grass on bare ground: none where the path, gravel, mud, cliff
@@ -594,7 +605,7 @@ namespace GB
 		// sand (a beach, a dune): only a tuft of dune grass here and there, in clumps
 		const float sandy = t.SurfaceLayerWeight(SurfaceLayerKind::Sand, x, z);
 		const float dune = sandy > 0.0f ? sandy * (1.0f - 0.12f * glm::smoothstep(0.55f, 0.8f, Fbm2(x / 9.0f, z / 9.0f, Desc.Seed * 13u + 71u))) : 0.0f;
-		return grass * std::clamp(1.0f - 2.0f * bare - 1.6f * dune, 0.0f, 1.0f);
+		return grass * std::clamp(1.0f - 2.0f * bare * (1.0f - reeds) - 1.6f * dune, 0.0f, 1.0f);
 	}
 
 	std::vector<float> GeneratedWorld::BiomeShares(int samples) const
@@ -750,7 +761,7 @@ namespace GB
 				{
 					TreeParams tp; tp.Species = sp; tp.Style = style; tp.Height = h; tp.Seed = sd; tp.LeafTint = tint; tp.LeafDensity = leaves; w.TreeRecipes.push_back(tp);
 				};
-				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.86f, 0.82f, 0.46f }, 0.85f);  // 7-9 acacias (the umbrella habit)
+				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.8f, 0.76f, 0.4f }, 0.85f);    // 7-9 acacias (the umbrella habit)
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 2, 10.0f + 2.0f * static_cast<float>(i), 60u + i, { 1.0f, 1.04f, 0.68f }, 0.75f);  // 10-11 birches
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 12.0f + 3.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines
@@ -848,7 +859,7 @@ namespace GB
 				const float conifer = IsSeaWorld(desc.Type) ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
 					: zoned ? glm::clamp(0.05f + 0.45f * alt, 0.0f, 0.5f)   // (a continent's temperate woods: oak and beech, pines on the heights)
 					: desc.Type == WorldType::Alpine ? glm::clamp(0.65f + 1.6f * alt, 0.0f, 0.97f)
-					: glm::clamp((alt - 0.6f) * 1.5f, 0.0f, 0.6f);   // (a temperate world: oak, beech and birch woods, a few conifers on the heights)
+					: glm::clamp((alt - 0.78f) * 2.0f, 0.0f, 0.4f);   // (a temperate world: oak, beech and birch woods, a few conifers on the tops)
 				const Biome b = w.BiomeAt(pl.Position.x, pl.Position.z);
 				if (b == Biome::Rock && r < 0.15f) pl.Variant = 6;
 				else if (r < conifer) pl.Variant = 3 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, coniferSalt) * 2.99f);
@@ -946,8 +957,8 @@ namespace GB
 
 		// ---- the undergrowth: shrubs (saplings of a broadleaf and of a conifer, the steppe's thorn scrub), fallen trunks and stumps. Visual only
 		// (GeneratedWorld::Undergrowth): thick in the forest, thin at its edge and in the meadows, none on snow, sand or in the water; on a
-		// continent, by zone (scrub in the steppe, dwarf conifers in the tundra and the taiga, none in the desert).
-		if (!desert && !speciesNode)
+		// continent, by zone (scrub in the steppe, dwarf conifers in the tundra and the taiga, few in the desert); a desert world, thorn scrub.
+		if (!speciesNode)
 		{
 			auto recipe = [&](TreeSpecies sp, TreeStage stage, TreePart part, float h, uint32_t sd, glm::vec3 tint, float leaves)
 			{
@@ -973,15 +984,18 @@ namespace GB
 					const float fi = static_cast<float>(i), fj = static_cast<float>(j);
 					const float x = lo.x + (fi + Hash2(fi, fj, spotSalt)) * kCell, z = lo.y + (fj + Hash2(fj, fi, spotSalt)) * kCell;
 					const Biome b = w.BiomeAt(x, z);
-					float chance = b == Biome::Forest ? 0.55f : b == Biome::Meadow ? 0.05f : b == Biome::Rock ? 0.04f : 0.0f;
+					float chance = desert ? 0.035f   // (a desert world: a thorn scrub here and there)
+						: b == Biome::Forest ? 0.55f : b == Biome::Meadow ? 0.05f : b == Biome::Rock ? 0.04f : 0.0f;
 					if (chance <= 0.0f || w.WaterDistanceAt(x, z) < 2.0f || hm.GetNormal(x, z).y < 0.82f || terrain.GetHeight(x, z) > w.SnowLine) continue;
-					float steppe = 0.0f, tundra = 0.0f, taiga = 0.0f;
+					float steppe = 0.0f, tundra = 0.0f, taiga = 0.0f, bank = 0.0f;
 					if (w.HasClimate())
 					{
 						const ClimateSample c = w.ClimateAt(x, z);
 						steppe = c.Of(ClimateZone::Steppe); tundra = c.Of(ClimateZone::Tundra); taiga = c.Of(ClimateZone::Taiga);
 						chance *= 1.0f - 0.9f * c.Of(ClimateZone::Desert);
 						chance = std::max(chance, 0.06f * steppe + 0.15f * tundra);   // (the open steppe's scrub, the tundra's dwarf shrubs)
+						bank = c.Of(ClimateZone::Wetland) * (1.0f - glm::smoothstep(4.0f, 14.0f, w.WaterDistanceAt(x, z)));
+						chance = std::max(chance, 0.4f * bank);   // (the marsh's banks: willow scrub and drowned trunks)
 					}
 					if (Hash2(x, z, keepSalt) >= chance) continue;
 					const float r = Hash2(z, x, kindSalt);
@@ -989,7 +1003,10 @@ namespace GB
 					pl.Position = { x, terrain.GetHeight(x, z), z };
 					pl.Yaw = Hash2(x, z, turnSalt) * 6.2831853f;
 					pl.Scale = 1.6f + 1.4f * Hash2(z, x, turnSalt);   // (a sapling is a metre or so: grown into a shrub of 1.5-4 m)
-					if (b == Biome::Forest && r < 0.07f) { pl.Variant = 3; pl.Scale = 0.8f + 0.15f * pl.Scale; pl.Position.y -= 0.1f; }   // (bedded in the litter)
+					if (desert) { pl.Variant = 5; pl.Scale = 1.1f + 1.2f * Hash2(z, x, turnSalt); }
+					else if (bank > 0.3f && r < 0.18f) { pl.Variant = 3; pl.Scale = 0.8f + 0.15f * pl.Scale; pl.Position.y -= 0.15f; }   // (a trunk fallen by the water)
+					else if (bank > 0.3f) pl.Variant = r < 0.6f ? 1 : 0;
+					else if (b == Biome::Forest && r < 0.07f) { pl.Variant = 3; pl.Scale = 0.8f + 0.15f * pl.Scale; pl.Position.y -= 0.1f; }   // (bedded in the litter)
 					else if (b == Biome::Forest && r < 0.12f) { pl.Variant = 4; pl.Scale = 1.0f; }
 					else if (Hash2(x, z, kindSalt + 1u) < steppe) pl.Variant = 5;
 					else if (r < 0.12f + 0.6f * std::max(tundra, taiga) || desc.Type == WorldType::Alpine) pl.Variant = 2;

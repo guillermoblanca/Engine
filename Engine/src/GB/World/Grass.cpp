@@ -68,7 +68,7 @@ namespace GB
 		out.Empty = out.Blades.empty();
 		if (out.Empty)
 			return out;
-		const float tallest = p.HeightScaleFn ? p.Height.y * 2.0f : p.Height.y;
+		const float tallest = p.HeightScaleFn ? p.Height.y * 3.5f : p.Height.y;   // (a scale up to ~3.5: a marsh's reeds)
 		out.Chunk.Center = { lo.x + p.ChunkSize * 0.5f, (minY + maxY) * 0.5f + 0.5f, lo.y + p.ChunkSize * 0.5f };
 		out.Chunk.Radius = std::sqrt(2.0f) * p.ChunkSize * 0.5f + (maxY - minY) * 0.5f + tallest;
 		out.Chunk.Count = static_cast<uint32_t>(out.Blades.size());

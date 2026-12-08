@@ -75,8 +75,8 @@ namespace GB::Editor
 		void AddFish(Scene& scene, float dt);
 		// The undergrowth near the viewer (GeneratedWorld::Undergrowth: shrubs, fallen trunks, stumps), each frame: visual only, not entities.
 		void AddUndergrowth(Scene& scene) const;
-		// The air of the climate zone at `at` (a continent's zones; nothing elsewhere), on top of the sky and the weather each frame: the marsh's
-		// low green mist, thickest at dawn (`hours`), and the desert's and the steppe's warm haze. Visual only.
+		// The air of the climate zone at `at` (a continent's zones, a desert world's dust; nothing elsewhere), on top of the sky and the weather each frame: the marsh's
+		// low green mist, thickest at dawn (`hours`), and the desert's and the steppe's warm haze and cream horizon. Visual only.
 		void ApplyLocalAir(Scene& scene, const glm::vec3& at, float hours) const;
 		// The spray and mist at the foot of the river's waterfalls (GB/Effects/WaterfallMist.h), near the camera (FollowCamera): moved on by `dt`
 		// and added to the scene each frame.

@@ -142,6 +142,7 @@ namespace GB
 			{ "Draa", 0, 0, 60, false, "metres of the ergs' long swells" },
 			{ "Buttes", 0, 0, 60, false, "metres of the flat-topped buttes on the plains (0: none)" },
 			{ "ButteScale", 70, 10, 500, false, "metres between the buttes" },
+			{ "CanyonFrom", 0, 0, 2000, false, "metres east (+x) where a canyon country of mesas begins, without sand (0: none)" },
 			{ "Seed", 0, 0, 100, true, "added to the world's seed" },
 		};
 		return s;
@@ -160,6 +161,7 @@ namespace GB
 		p.ErgScale = static_cast<float>(TgParam(node, "ErgScale", 0.0)); p.ErgCover = static_cast<float>(TgParam(node, "ErgCover", 0.6));
 		p.Draa = static_cast<float>(TgParam(node, "Draa", 0.0)); p.Buttes = static_cast<float>(TgParam(node, "Buttes", 0.0));
 		p.ButteScale = static_cast<float>(TgParam(node, "ButteScale", 70.0));
+		p.CanyonFrom = static_cast<float>(TgParam(node, "CanyonFrom", 0.0));
 		const uint32_t seed = ctx.Seed + static_cast<uint32_t>(TgParam(node, "Seed", 0.0));
 		// (without the erg parameters, exactly the dunes of before: Terrain::CreateDunes' ground)
 		const bool field = p.CrossHeight > 0.0f || p.ErgScale > 0.0f || p.Draa > 0.0f || p.Buttes > 0.0f;

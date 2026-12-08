@@ -116,12 +116,16 @@ namespace GB::TerrainNoise
 		float Draa = 0.0f;                // metres of the ergs' long swells
 		float Buttes = 0.0f;              // metres of the buttes on the plains (0: none)
 		float ButteScale = 70.0f;         // metres between them
+		float CanyonFrom = 0.0f;          // metres east (+x) where the canyon country begins: no sand, a plateau of beds cut by canyons (0: none)
 	};
 
 	// The height there, and in `sand` how much of it is under the sand (1 in an erg, 0 on the plain between them).
 	inline float DuneField(const glm::vec2& pos, const DuneFieldParams& p, uint32_t seed, float* sand = nullptr)
 	{
 		float cover = 1.0f, heart = 1.0f;
+		float canyon = 0.0f;   // (how far into the canyon country, 0..1, its edge ragged)
+		if (p.CanyonFrom > 0.0f && p.Buttes > 0.0f)
+			canyon = glm::smoothstep(p.CanyonFrom, p.CanyonFrom + 60.0f, pos.x + 50.0f * (Fbm(pos.x / 120.0f, pos.y / 120.0f, 2, seed + 431u) - 0.5f));
 		if (p.ErgScale > 0.0f)
 		{
 			// (warped, so an erg's edge is a ragged tongue of sand, not a blob)
@@ -131,6 +135,7 @@ namespace GB::TerrainNoise
 			cover = glm::smoothstep(edge - 0.12f, edge + 0.12f, erg);
 			heart = 0.55f + 0.9f * glm::smoothstep(edge, edge + 0.3f, erg);
 		}
+		cover *= 1.0f - canyon;
 		if (sand) *sand = cover;
 		float h = (Fbm(pos.x / 170.0f, pos.y / 170.0f, 3, seed + 3u) - 0.5f) * 2.0f * p.BaseHills;
 		if (cover > 0.0f)
@@ -147,10 +152,15 @@ namespace GB::TerrainNoise
 		}
 		if (p.Buttes > 0.0f && cover < 1.0f)
 		{
-			// a mesa: a flat top over a steep, stepped wall (two treads), only on the plain
-			const float b = Fbm(pos.x / p.ButteScale, pos.y / p.ButteScale, 3, seed + 401u);
-			const float mesa = glm::smoothstep(0.62f, 0.645f, b) + 0.55f * glm::smoothstep(0.69f, 0.705f, b);
-			h += (1.0f - cover) * p.Buttes * mesa;
+			// a mesa: a flat top over a sheer wall of sandstone beds, each bed a step (a ledge of harder rock over a softer one), cut by
+			// gullies, standing on an apron of debris, only on the plain; the higher tiers stand back from the lower ones (a butte on a mesa)
+			const float gully = (Fbm(pos.x / 9.0f, pos.y / 9.0f, 2, seed + 409u) - 0.5f) * 0.018f + (Fbm(pos.x / 30.0f, pos.y / 30.0f, 2, seed + 411u) - 0.5f) * 0.02f;
+			const float b = Fbm(pos.x / p.ButteScale, pos.y / p.ButteScale, 3, seed + 401u) + gully + 0.1f * canyon;   // (in the canyon country the plateau is the rule, the canyons between)
+			const float apron = 0.12f * glm::smoothstep(0.49f, 0.56f, b);
+			float mesa = 0.0f;
+			constexpr float kBeds[5][3] = { { 0.558f, 0.22f, 0.006f }, { 0.566f, 0.2f, 0.005f }, { 0.573f, 0.18f, 0.005f }, { 0.63f, 0.2f, 0.005f }, { 0.638f, 0.16f, 0.005f } };
+			for (const auto& bed : kBeds) mesa += bed[1] * glm::smoothstep(bed[0], bed[0] + bed[2], b);
+			h += (1.0f - cover) * p.Buttes * (apron + mesa * 1.15f);
 		}
 		return h;
 	}

@@ -640,8 +640,8 @@ TerrainSurface TerrainLayersAt(vec3 pos, vec3 N, vec3 macro)
 	layered.N = normalize(N + pert);
 
 	// The macro map's own detail (its colour over the layers' flat colours there), where one layer leads
-	vec3 ratio = clamp(macro / max(flatColor, vec3(1e-3)), vec3(0.45), vec3(2.5));   // (wide enough for a zone's tint: the steppe's straw, the reg's rust)
-	layered.Albedo *= mix(vec3(1.0), ratio, 0.8 * smoothstep(0.2, 0.6, wmax));   // (between layers too: a zone's tint where its ground is mixed)
+	vec3 ratio = clamp(macro / max(flatColor, vec3(1e-3)), vec3(0.45), vec3(3.0));   // (wide enough for a zone's tint: the steppe's straw, the reg's rust)
+	layered.Albedo *= mix(vec3(1.0), ratio, 0.85 * smoothstep(0.05, 0.35, wmax));   // (between layers too: a zone's tint where its ground is mixed)
 	// The forest seen from afar is its canopy (the macro map paints it where the trees are no longer drawn), not the floor under them
 	float canopy = smoothstep(60.0, 220.0, dist);
 	layered.Albedo = mix(layered.Albedo, macro, canopy * clamp(w[5] / max(total, 1e-4), 0.0, 1.0));
