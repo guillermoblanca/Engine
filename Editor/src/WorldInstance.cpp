@@ -392,6 +392,19 @@ namespace GB::Editor
 			const float lum = glm::dot(env.FogColor, glm::vec3(0.3f, 0.55f, 0.15f));
 			env.FogColor = glm::mix(env.FogColor, lum * glm::vec3(0.98f, 1.04f, 0.84f), 0.8f * mist);   // (greenish, not the sky's blue)
 		}
+		const float taiga = desertWorld ? 0.0f : c.Of(ClimateZone::Taiga) * (1.0f - glm::smoothstep(0.1f, 0.4f, marsh)), tundra = desertWorld ? 0.0f : c.Of(ClimateZone::Tundra);   // (the marsh's own mist wins)
+		if (taiga > 0.01f)   // the taiga: a cold, damp air, blue-grey haze between the trunks, the light held low
+		{
+			env.FogDensity = std::max(env.FogDensity, 0.009f * taiga);
+			const float lum = glm::dot(env.FogColor, glm::vec3(0.3f, 0.55f, 0.15f));
+			env.FogColor = glm::mix(env.FogColor, lum * glm::vec3(0.9f, 0.98f, 1.06f), 0.6f * taiga);
+			env.Exposure *= 1.0f - 0.18f * taiga;
+		}
+		if (tundra > 0.01f)   // the tundra: the open snow-light of the north, pale and even
+		{
+			env.Exposure *= 1.0f + 0.12f * tundra;
+			env.FogColor = glm::mix(env.FogColor, glm::vec3(glm::dot(env.FogColor, glm::vec3(0.3f, 0.55f, 0.15f))) * 1.08f, 0.5f * tundra);
+		}
 		if (desert > 0.01f)
 		{
 			env.FogDensity = std::max(env.FogDensity, 0.0018f * desert);

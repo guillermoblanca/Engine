@@ -115,8 +115,8 @@ namespace GB
 				// (the tundra: brown, dry turf, stony patches, frost only in drifts: the snow layer lies over everything, so it is kept patchy)
 				dry.At(ui, uj) = steppe * std::clamp(0.55f + 0.6f * (s.Dryness - 0.5f) + 0.5f * (0.5f - m), 0.0f, 1.0f) + 0.6f * desert * (1.0f - desert) + 0.9f * tundra;
 				sand.At(ui, uj) = Smooth(0.25f, 0.65f, desert + 0.15f * (grain - 0.5f));
-				scree.At(ui, uj) = tundra * Smooth(0.45f, 0.7f, grain) * 0.85f;
-				const float drift = Smooth(0.6f, 0.78f, 1.0f - grain);
+				scree.At(ui, uj) = tundra * Smooth(0.62f, 0.82f, grain) * 0.8f;   // (stones in patches: the turf is the rule)
+				const float drift = Smooth(0.52f, 0.7f, 1.0f - grain);
 				frost.At(ui, uj) = std::max(Smooth(c.TaigaBelow - 0.12f, c.TaigaBelow - 0.28f, s.Temperature) * 0.5f * drift, tundra * 0.85f * drift);
 				grassWet.At(ui, uj) = Smooth(0.2f, 0.6f, wetland);
 				mud.At(ui, uj) = wetland * Smooth(0.6f, 0.8f, m + 0.25f * (grain - 0.5f));
