@@ -34,10 +34,12 @@ namespace GB
 		BackdropShape Normalised(BackdropShape s)
 		{
 			s.Peaks = std::max(s.Peaks, 0.0f); s.Hills = std::max(s.Hills, 0.0f); s.Mesas = std::max(s.Mesas, 0.0f); s.Islets = std::max(s.Islets, 0.0f);
+			s.Canyon = std::max(s.Canyon, 0.0f);
 			s.Bare = std::clamp(s.Bare, 0.0f, 1.0f);
-			const float sum = s.Peaks + s.Hills + s.Mesas + s.Islets;
-			if (sum < 1e-4f) return { 0.0f, 1.0f, 0.0f, 0.0f, s.Bare };
-			return { s.Peaks / sum, s.Hills / sum, s.Mesas / sum, s.Islets / sum, s.Bare };
+			const float sum = s.Peaks + s.Hills + s.Mesas + s.Canyon + s.Islets;
+			if (sum < 1e-4f) { BackdropShape h; h.Hills = 1.0f; h.Bare = s.Bare; return h; }
+			s.Peaks /= sum; s.Hills /= sum; s.Mesas /= sum; s.Canyon /= sum; s.Islets /= sum;
+			return s;
 		}
 
 		// The three landforms, in metres above the edge's height, at a distance `out` past the edge
@@ -111,6 +113,16 @@ namespace GB
 		if (s.Hills > 0.0f) h += s.Hills * (1.0f - 0.55f * s.Bare) * HillsAt(x, z, at.Out, desc.Seed);   // (bare land: low, worn fells)
 		if (s.Peaks > 0.0f) h += s.Peaks * PeaksAt(x, z, at.Out, desc.Seed);
 		if (s.Mesas > 0.0f) h += s.Mesas * MesasAt(x, z, at.Out, desc.Seed);
+		if (s.Canyon > 0.0f)   // (the plateau and the gorge are absolute heights: the map's edge already stands at one or the other)
+		{
+			const float gorge = desc.Gorge ? desc.Gorge(x, z) : 0.0f;
+			// the plateau in tiers: buttes standing on it, side canyons cut into it, both with sheer walls
+			const float n = TerrainNoise::Fbm(x / 160.0f, z / 160.0f, 4, desc.Seed + 73u);
+			const float depth = desc.PlateauTop - desc.GorgeFloor;
+			const float tier = (0.32f * depth * Step(0.6f, 0.61f, n) - 0.45f * depth * Step(0.37f, 0.36f, n)) * Step(200.0f, 380.0f, at.Out);
+			const float c = glm::mix(desc.PlateauTop + tier + 3.0f * TerrainNoise::Fbm(x / 60.0f, z / 60.0f, 3, desc.Seed + 71u), desc.GorgeFloor, gorge);
+			h = glm::mix(h, c, s.Canyon);
+		}
 		if (s.Islets > 0.0f) h = glm::mix(h, IsletsAt(x, z, at.Out, desc.SeaLevel, desc.Seed), s.Islets);
 		return std::max(h, desc.WaterLevel + 0.5f);
 	}
@@ -201,7 +213,28 @@ namespace GB
 				glm::vec3 islets = glm::mix(desc.Forest * 1.25f, desc.Grass, Step(0.55f, 0.7f, grain));
 				islets = glm::mix(islets, glm::mix(desc.Sand, desc.Rock * 1.5f, Step(0.4f, 0.6f, grain)), 1.0f - Step(desc.SeaLevel + 1.5f, desc.SeaLevel + 4.0f, h));
 				islets = glm::mix(islets, desc.Rock * 1.4f, Step(0.9f, 1.5f, slope));
-				const glm::vec3 c = s.Peaks * range + s.Hills * hills + s.Mesas * mesas + s.Islets * islets;
+				// canyon: the plateau's pale sandstone cap, the red beds down the walls, the gorge floor's sand
+				// (the floor only a grid cell or more from a wall: a wall's face spans a cell of the mesh, its colour must not be the floor's)
+				const float reach = 1.5f * std::max(cell.x, cell.y);
+				float wallAt = 0.0f, floorAt = 0.0f;   // (and the plateau's rim within a cell: the wall's face reaches over it too)
+				if (desc.Gorge && s.Canyon > 0.0f)
+				{
+					const float g[5] = { desc.Gorge(x, z), desc.Gorge(x + reach, z), desc.Gorge(x - reach, z), desc.Gorge(x, z + reach), desc.Gorge(x, z - reach) };
+					wallAt = *std::max_element(g, g + 5);
+					floorAt = *std::min_element(g, g + 5);
+				}
+				// (the tiers' walls too: where the tiers' noise crosses its steps)
+				const float tn = TerrainNoise::Fbm(x / 160.0f, z / 160.0f, 4, desc.Seed + 73u);
+				wallAt = std::max(wallAt, Step(200.0f, 380.0f, at.Out) * std::max(1.0f - Step(0.012f, 0.025f, std::abs(tn - 0.605f)), 1.0f - Step(0.012f, 0.025f, std::abs(tn - 0.365f))));
+				glm::vec3 canyon = glm::mix(glm::mix(desc.Bed * 1.25f, desc.Sand, 0.45f) * (0.85f + 0.3f * grain), desc.Bed * (0.8f + 0.3f * grain), Step(0.0f, 0.05f, wallAt));
+				canyon = glm::mix(canyon, desc.Sand * 0.75f, Step(0.97f, 1.0f, floorAt));
+				if (floorAt > 0.97f)   // the river down the middle of the floor: slow, silty green-grey water
+				{
+					const float r = 1.7f * reach;
+					const float mid = std::min({ desc.Gorge(x + r, z), desc.Gorge(x - r, z), desc.Gorge(x, z + r), desc.Gorge(x, z - r) });
+					canyon = glm::mix(canyon, glm::vec3(0.16f, 0.2f, 0.17f), Step(0.97f, 1.0f, mid));
+				}
+				const glm::vec3 c = s.Peaks * range + s.Hills * hills + s.Mesas * mesas + s.Canyon * canyon + s.Islets * islets;
 				uint8_t* px = &out.Colour.Pixels[(static_cast<size_t>(j) * size + i) * 4];
 				px[0] = ToSrgb8(c.r); px[1] = ToSrgb8(c.g); px[2] = ToSrgb8(c.b); px[3] = 255;
 			}

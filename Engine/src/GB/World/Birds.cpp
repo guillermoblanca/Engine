@@ -152,8 +152,8 @@ namespace GB
 					}
 				}
 				bool apart = true;
-				for (const BirdFlock& f : flocks)
-					if (glm::distance(f.Centre, at) < rules.Spacing) { apart = false; break; }
+				for (const BirdFlock& f : flocks)   // (the vultures circle high over the rest: they keep apart from one another only)
+					if ((k.Kind != BirdKind::Vulture || f.Kind == BirdKind::Vulture) && glm::distance(f.Centre, at) < rules.Spacing) { apart = false; break; }
 				if (!apart) continue;
 				BirdFlock f;
 				f.Kind = k.Kind;

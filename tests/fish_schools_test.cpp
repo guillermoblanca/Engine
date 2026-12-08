@@ -56,7 +56,12 @@ int GBTest_fish_schools(int, char**)
 		{
 			Check(kinds[0] >= 5, name + ": reef fish over the reef flat");
 			Check(kinds[1] >= 5, name + ": open-water fish past the drop");
-			Check(kinds[2] == 0, name + ": no lake fish in the sea");
+			int lakeInSea = 0;   // (an island may hold a lake of its own: its fish are lake fish, but never one out in the sea)
+			for (const FishSchool& s : schools)
+				if (s.Kind == FishKind::Lake)
+					for (const LakeBody& body : terrain.Water().MoreLakes())
+						lakeInSea += body.Sea && std::fabs(terrain.GetLakeLevelAt(s.Home.x, s.Home.y) - body.Level) < 0.05f ? 1 : 0;
+			Check(lakeInSea == 0, name + ": no lake fish in the sea");
 			Check(kinds[3] >= 1, name + ": a pod of dolphins in the deep sea");
 			Check(kinds[4] >= 1, name + ": turtles over the reef");
 		}

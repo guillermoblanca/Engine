@@ -274,13 +274,19 @@ namespace GB::Editor
 		bd.EdgeHeight = [terrain, lo, hi](float x, float z) { return terrain->GetHeight(std::clamp(x, lo.x, hi.x), std::clamp(z, lo.y, hi.y)); };
 		const WorldType type = desc.Type;
 		if (sea) bd.SeaLevel = m_SeaHorizon->Position.y;
-		bd.ShapeAt = [world, type](float x, float z) -> BackdropShape
+		bd.ShapeAt = [world, type, &desc](float x, float z) -> BackdropShape
 		{
 			switch (type)
 			{
 			case WorldType::Island:
 			case WorldType::Archipelago: { BackdropShape s; s.Islets = 1.0f; return s; }
-			case WorldType::Desert: return { 0.0f, 0.0f, 1.0f };
+			case WorldType::Desert:   // mesas; east, the canyon country goes on: its plateau and its gorge
+			{
+				BackdropShape s;
+				s.Canyon = glm::smoothstep(0.15f * desc.Size + 40.0f, 0.15f * desc.Size + 100.0f, x);
+				s.Mesas = 1.0f - s.Canyon;
+				return s;
+			}
 			case WorldType::Alpine: return { 1.0f, 0.0f, 0.0f };
 			case WorldType::Temperate: return { 0.3f, 0.7f, 0.0f };
 			default:
@@ -295,7 +301,24 @@ namespace GB::Editor
 			}
 			}
 		};
-		if (type == WorldType::Desert) bd.Sand = { 0.8f, 0.58f, 0.36f };
+		if (type == WorldType::Desert)
+		{
+			bd.Sand = { 0.62f, 0.46f, 0.3f };
+			bd.Bed = { 0.36f, 0.17f, 0.09f };   // (the map's sandstone walls are dark: the far ones as dark, before the haze)
+			bd.Cells = 420; bd.ColourSize = 1024;   // (the gorge's walls are sheer: a finer grid and colour)
+			const uint32_t seed = desc.Seed;
+			bd.Gorge = [seed](float x, float z) { return TerrainNoise::CanyonGorge({ x, z }, seed); };
+			// the plateau's and the gorge's heights where the canyon country meets the east edge
+			float top = -1e9f, floor = 1e9f;
+			for (float z = bd.Min.y + 2.0f; z < bd.Max.y - 2.0f; z += 2.0f)
+			{
+				const float h = terrain->GetHeight(bd.Max.x - 2.0f, z);
+				top = std::max(top, h);
+				if (bd.Gorge(bd.Max.x - 2.0f, z) > 0.9f) floor = std::min(floor, h);
+			}
+			bd.PlateauTop = top;
+			bd.GorgeFloor = floor < 1e8f ? floor : top - 50.0f;
+		}
 		bd.StrataContrast = type == WorldType::Desert ? 1.0f : type == WorldType::Continent ? 0.4f : 0.15f;
 		Backdrop land = BuildBackdrop(bd);
 		if (land.Mesh.Empty()) return;
@@ -304,7 +327,7 @@ namespace GB::Editor
 		m_BackdropStrata = std::make_unique<Texture2D>(land.Strata, TextureEncoding::SRGB);
 		RenderObject o;
 		o.MeshPtr = m_BackdropMesh.get();
-		o.Mat.Albedo = glm::vec3(1.05f);
+		o.Mat.Albedo = glm::vec3(0.95f);
 		o.Mat.Roughness = 0.92f;
 		o.Mat.HeightScale = 0.0f;
 		o.Mat.CavityStrength = 0.0f;
@@ -472,7 +495,7 @@ namespace GB::Editor
 		}
 		if (desert > 0.01f)
 		{
-			env.FogDensity = std::max(env.FogDensity, 0.0018f * desert);
+			env.FogDensity = std::max(env.FogDensity, 0.0013f * desert);
 			env.FogColor = glm::mix(env.FogColor, env.FogColor * glm::vec3(1.1f, 0.98f, 0.82f), 0.7f * desert);   // (dust in the air: a warm haze)
 			env.SkyHorizon = glm::mix(env.SkyHorizon, env.SkyHorizon * glm::vec3(1.16f, 1.04f, 0.8f), 0.7f * desert);   // (and a cream horizon)
 			env.SkyTop = glm::mix(env.SkyTop, env.SkyTop * glm::vec3(1.06f, 1.02f, 0.88f), 0.5f * desert);

@@ -119,6 +119,17 @@ namespace GB::TerrainNoise
 		float CanyonFrom = 0.0f;          // metres east (+x) where the canyon country begins: no sand, a plateau of beds cut by canyons (0: none)
 	};
 
+	// The canyon country's gorge: a river canyon winding west to east (along +x), 1 inside it, 0 on the plateau; its walls a few metres wide.
+	// Shared by the dunes node (the map) and the land past its edge (GB/World/Backdrop.h), so the gorge runs on out of the map.
+	inline float CanyonGorge(const glm::vec2& pos, uint32_t seed)
+	{
+		const float s1 = 6.2832f * Hash(1, 2, seed + 433u), s2 = 6.2832f * Hash(3, 4, seed + 433u);
+		const float centre = 34.0f * std::sin(pos.x / 64.0f + s1) + 14.0f * std::sin(pos.x / 27.0f + s2) + 40.0f * (Fbm(pos.x / 260.0f, 0.5f, 3, seed + 439u) - 0.5f);
+		const float width = 12.0f + 12.0f * Fbm(pos.x / 90.0f, pos.y / 90.0f, 2, seed + 443u) + 0.012f * std::max(pos.x, 0.0f);   // (wider downstream)
+		const float d = std::abs(pos.y - centre) + 3.0f * (Fbm(pos.x / 12.0f, pos.y / 12.0f, 2, seed + 449u) - 0.5f);
+		return 1.0f - Smooth(std::clamp((d - width) / 5.0f, 0.0f, 1.0f));
+	}
+
 	// The height there, and in `sand` how much of it is under the sand (1 in an erg, 0 on the plain between them).
 	inline float DuneField(const glm::vec2& pos, const DuneFieldParams& p, uint32_t seed, float* sand = nullptr)
 	{
@@ -155,12 +166,14 @@ namespace GB::TerrainNoise
 			// a mesa: a flat top over a sheer wall of sandstone beds, each bed a step (a ledge of harder rock over a softer one), cut by
 			// gullies, standing on an apron of debris, only on the plain; the higher tiers stand back from the lower ones (a butte on a mesa)
 			const float gully = (Fbm(pos.x / 9.0f, pos.y / 9.0f, 2, seed + 409u) - 0.5f) * 0.018f + (Fbm(pos.x / 30.0f, pos.y / 30.0f, 2, seed + 411u) - 0.5f) * 0.02f;
-			const float b = Fbm(pos.x / p.ButteScale, pos.y / p.ButteScale, 3, seed + 401u) + gully + 0.1f * canyon;   // (in the canyon country the plateau is the rule, the canyons between)
+			// (in the canyon country the plateau is the rule, side canyons between, and the gorge cut through it all)
+			const float gorge = canyon > 0.0f ? CanyonGorge(pos, seed) : 0.0f;
+			const float b = Fbm(pos.x / p.ButteScale, pos.y / p.ButteScale, 3, seed + 401u) + gully + canyon * (0.2f - 0.55f * gorge);
 			const float apron = 0.12f * glm::smoothstep(0.49f, 0.56f, b);
 			float mesa = 0.0f;
 			constexpr float kBeds[5][3] = { { 0.558f, 0.22f, 0.006f }, { 0.566f, 0.2f, 0.005f }, { 0.573f, 0.18f, 0.005f }, { 0.63f, 0.2f, 0.005f }, { 0.638f, 0.16f, 0.005f } };
 			for (const auto& bed : kBeds) mesa += bed[1] * glm::smoothstep(bed[0], bed[0] + bed[2], b);
-			h += (1.0f - cover) * p.Buttes * (apron + mesa * 1.15f);
+			h += (1.0f - cover) * p.Buttes * (1.0f + 0.6f * canyon) * (apron + mesa * 1.15f);   // (the canyon country's walls the deepest)
 		}
 		return h;
 	}

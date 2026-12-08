@@ -122,10 +122,12 @@
   tiene una cordillera de crestas hacia el borde (`MapSize`), riscos, estratos, desprendimientos y nieve por pendiente y orientación (`Aspect` de
   `snow_accumulate`). Sotobosque (matorral, troncos caídos, tocones) hecho; sabana con acacias (porte de frondosa `Style` 4, pasada propia en la estepa); el humedal con charcas y niebla baja verdosa por zona (`WorldInstance::ApplyLocalAir`, solo editor). País de cañones al este del desierto (`CanyonFrom` del nodo `dunes`, mesas en cinco estratos con taludes), ondulaciones asimétricas, juncos en las orillas del humedal, islas de costa irregular, mar turquesa, y aire por zona (taiga, tundra, desierto, estepa). Banco: media 57,2. Falta: árboles de pantano, río en el cañón, cielo dorado de la sabana.
 - **Forma de los biomas** (2026-12-08): el banco mide también la forma (`forma`: máscara de cielo, altura y dentado del horizonte, orientación y
-  reparto de bordes, masas en 32x24); media 43,5 (color 58,7). Fondo lejano (`GB/World/Backdrop.h`, `WorldInstance::BuildBackdropLand`, test
+  reparto de bordes, masas en 32x24); media 51,3 (color 59,6). Fondo lejano (`GB/World/Backdrop.h`, `WorldInstance::BuildBackdropLand`, test
   `backdrop`): fuera del mapa, cordilleras dentadas (alpino, taiga), colinas (templado, humedal; peladas en la tundra), mesas en estratos (desierto,
-  estepa) e islotes hasta el horizonte (isla, archipiélago). Acantilados marinos (`CliffHeight` de `island_shape`), taiga de piceas altas.
-  Falta: cañón profundo con río (mesa), bosque inundado (humedal), arcos y farallones en la costa, encuadres más parecidos.
+  estepa), islotes hasta el horizonte (isla, archipiélago) y, al este del desierto, la meseta con la garganta (`TerrainNoise::CanyonGorge`,
+  la misma en el mapa y fuera, río pintado al fondo). Acantilados marinos (`CliffHeight` de `island_shape`), taiga de piceas altas, humedal con
+  árboles de pantano grandes y más charcas. Ningún árbol en agua u orilla (filtro final en WorldGen). Los buitres solo se separan de otros buitres.
+  Falta: agua de verdad en la garganta, musgo colgante, arcos y farallones en la costa, isla y archipiélago con encuadres más parecidos.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

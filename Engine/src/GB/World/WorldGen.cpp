@@ -766,7 +766,7 @@ namespace GB
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 18.0f + 6.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces (the taiga's tall dark ones)
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 3.2f + 1.1f * static_cast<float>(i), 90u + i, { 0.8f, 0.88f, 0.78f }, 0.8f);    // 16-17 dwarf conifers
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 1, 7.0f + 1.5f * static_cast<float>(i), 100u + i, { 0.85f, 0.9f, 0.78f }, 0.9f); // 18-19 alders, willows
+				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 0, 16.0f + 4.0f * static_cast<float>(i), 100u + i, { 0.74f, 0.82f, 0.6f }, 0.7f); // 18-19 swamp trees: big, open, grey-green (moss)
 				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Palm, 1, 7.0f + 1.5f * static_cast<float>(i), 110u + i, glm::vec3(1.0f), 1.0f);              // 20-22 date palms
 			}
 		}
@@ -840,8 +840,8 @@ namespace GB
 					case ClimateZone::Tundra:   // dwarf conifers, a dead one
 						pl.Variant = r < 0.15f ? 6 : two(16);
 						break;
-					case ClimateZone::Wetland:   // alders and willows, birches
-						pl.Variant = r < 0.3f ? two(10) : two(18);
+					case ClimateZone::Wetland:   // the swamp wood's big mossy trees, a birch now and then
+						pl.Variant = r < 0.12f ? two(10) : two(18);
 						break;
 					default:   // temperate: an oak and beech wood, a birch grove, or both (the variant); pines on the heights below
 						if (v > 0.62f && r < 0.55f) { pl.Variant = r < 0.4f ? two(10) : 2; break; }
@@ -953,6 +953,13 @@ namespace GB
 					}
 				}
 			}
+			// whichever pass placed it, a tree never stands in the water nor on its edge (a canyon's floor or a pond's bank can turn to shore
+			// between the samples a pass read)
+			w.Trees.erase(std::remove_if(w.Trees.begin(), w.Trees.end(), [&](const TreePlacement& t)
+			{
+				const Biome b = w.BiomeAt(t.Position.x, t.Position.z);
+				return b == Biome::Water || b == Biome::Shore;
+			}), w.Trees.end());
 		}
 
 		// ---- the undergrowth: shrubs (saplings of a broadleaf and of a conifer, the steppe's thorn scrub), fallen trunks and stumps. Visual only
