@@ -1,6 +1,8 @@
 #include "GB/AI/Needs.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <string_view>
 
 namespace GB
 {
@@ -91,7 +93,7 @@ namespace GB
 		Move(a, NeedName::Company, ctx.WithOthers ? dt * 0.3f : -dt * 0.02f);
 
 		float damage = 0.0f;
-		const char* cause = nullptr;
+		std::string_view cause = "Unknown";   // a view, not a char*: GCC 13 misjudges the length of the literals behind one (false -Warray-bounds)
 		float worst = 0.0f;
 		auto hurt = [&](const char* need, float rate)
 		{
@@ -109,7 +111,7 @@ namespace GB
 		if (a.Base(NeedName::Health) <= 0.0f)
 		{
 			who.Tags().Add("State.Dead");
-			who.Tags().Add(std::string(kDeathPrefix) + (cause ? cause : "Unknown"));
+			who.Tags().Add(std::string(kDeathPrefix).append(cause));
 			who.CancelAll();
 		}
 	}

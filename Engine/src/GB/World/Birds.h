@@ -2,6 +2,7 @@
 // Birds in the sky of a world: gulls over an island's coast, crows and pigeons over the land, an eagle or two soaring high. Flocks that circle,
 // gliding and flapping each in its own way. CPU only, no GL: the editor draws them (WorldInstance), a test checks them headless. Like the fish
 // (FishSchools.h) they are life to look at, not entities.
+#include "GB/World/Habitat.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <vector>
@@ -16,8 +17,10 @@ namespace GB
 		Crow,     // black, over the land: flaps more than it glides
 		Pigeon,   // grey, small fast flocks low over the land: flaps nearly all the time
 		Eagle,    // brown and big, alone or in a pair, wide circles high up: soars, hardly a wingbeat
+		Vulture,  // dark and the biggest, a few over the steppe and the desert, the widest circles: soars
+		Heron,    // grey, long-winged, one or two low over the shore and the marsh: slow, heavy wingbeats
 	};
-	inline constexpr int kBirdKinds = 4;
+	inline constexpr int kBirdKinds = 6;
 	const char* BirdKindName(BirdKind kind);
 
 	struct SeaBirdRules
@@ -33,6 +36,7 @@ namespace GB
 	struct LandBirdRules
 	{
 		int CrowFlocks = 3, PigeonFlocks = 2, Eagles = 2;   // most of each on a map (an eagle "flock" is one bird or a pair)
+		int Vultures = 2, Herons = 3;                       // only with a habitat probe: where the steppe or the desert is, by the water
 		float Spacing = 50.0f;            // metres between two flocks' centres
 		float Margin = 25.0f;             // their centres keep this far from the map's edge
 	};
@@ -59,7 +63,12 @@ namespace GB
 
 	std::vector<BirdFlock> PlanGullFlocks(const Terrain& terrain, const SeaBirdRules& rules, uint32_t seed);
 	// Crows, pigeons and eagles over the land (none over water: a lake, a river, the sea). The same terrain and seed give the same flocks.
-	std::vector<BirdFlock> PlanLandBirds(const Terrain& terrain, const LandBirdRules& rules, uint32_t seed);
+	// With a habitat probe each kind keeps to its own (BirdHabitat): the crow to the woods and fields of the temperate, the taiga, the marsh and
+	// the steppe, the pigeon to the open and rocky ground of the warm zones, the eagle to the crags, the snow and the forest, the vulture to the
+	// steppe and the desert, the heron to the water's edge; without one the vultures and the herons stay away and the rest go anywhere.
+	std::vector<BirdFlock> PlanLandBirds(const Terrain& terrain, const LandBirdRules& rules, uint32_t seed, const HabitatProbe& probe = {});
+	// Where a kind of the land flies (the centre of its circles); a gull's is the coastal sea (PlanGullFlocks).
+	const HabitatDef& BirdHabitat(BirdKind kind);
 	// Every bird of a flock at `time` seconds (appended to `out`): circling the flock's centre at its own radius and height, banking into the
 	// turn, gliding and flapping as its kind does, a gull's dip of a few metres now and then. Never under Low, within Radius of the centre.
 	void PoseFlock(const BirdFlock& flock, double time, std::vector<BirdPose>& out);

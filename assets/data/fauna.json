@@ -1,0 +1,159 @@
+{
+  "note": "Fauna by climate zone: the species of the taiga, the tundra, the steppe, the desert and the marshes, each with its own habitat (cover, zone, water, slope), and their procedural bodies. The species of the temperate woods and meadows are in world.json and social.json.",
+  "species": {
+    "reindeer": {"name": "Reindeer", "plural": "reindeer", "tag": "Animal.Reindeer", "body": "quadruped", "color": [0.5, 0.44, 0.38], "size": 1.4, "eats": ["Resource.Plant"], "sight": 30.0, "legSeconds": 7.0, "maxAnimals": 8, "speed": 1.7, "wanderRadius": 28.0, "hungerPerSecond": 0.1, "hungryBelow": 50.0, "adultSeconds": 240.0, "breedCooldown": 360.0, "starveSeconds": 200.0, "breedCost": 25.0, "newbornFood": 70.0, "spawnFood": 0.8, "foodMax": 100.0, "eatReach": 1.1, "eatSeconds": 4.0, "foodPerMeal": 30.0, "breedAbove": 80.0, "habitat": {"biomes": ["Meadow", "Rock", "Snow"], "zones": ["tundra", "taiga"], "maxSlope": 30.0, "search": 120.0}},
+    "elk": {"name": "Elk", "plural": "elk", "tag": "Animal.Elk", "body": "quadruped", "color": [0.24, 0.17, 0.12], "size": 2.0, "eats": ["Resource.Plant"], "sight": 24.0, "legSeconds": 9.0, "maxAnimals": 3, "speed": 1.4, "wanderRadius": 20.0, "hungerPerSecond": 0.08, "hungryBelow": 50.0, "adultSeconds": 360.0, "breedCooldown": 600.0, "starveSeconds": 240.0, "breedCost": 25.0, "newbornFood": 70.0, "spawnFood": 0.8, "foodMax": 100.0, "eatReach": 1.1, "eatSeconds": 4.0, "foodPerMeal": 30.0, "breedAbove": 80.0, "habitat": {"biomes": ["Forest", "Shore", "Meadow"], "zones": ["taiga", "wetland"], "waterWithin": 60.0, "search": 120.0}},
+    "ibex": {"name": "Ibex", "plural": "ibex", "tag": "Animal.Ibex", "body": "quadruped", "color": [0.56, 0.48, 0.38], "size": 0.9, "eats": ["Resource.Plant"], "sight": 36.0, "legSeconds": 6.0, "maxAnimals": 5, "speed": 1.5, "wanderRadius": 16.0, "hungerPerSecond": 0.09, "hungryBelow": 55.0, "adultSeconds": 220.0, "breedCooldown": 360.0, "starveSeconds": 220.0, "breedCost": 25.0, "newbornFood": 70.0, "spawnFood": 0.8, "foodMax": 100.0, "eatReach": 1.1, "eatSeconds": 4.0, "foodPerMeal": 30.0, "breedAbove": 80.0, "habitat": {"biomes": ["Rock", "Snow"], "zones": ["temperate", "taiga", "tundra"], "minSlope": 18.0, "search": 120.0}},
+    "gazelle": {"name": "Gazelle", "plural": "gazelles", "tag": "Animal.Gazelle", "body": "quadruped", "color": [0.78, 0.58, 0.36], "size": 0.85, "eats": ["Resource.Plant"], "sight": 32.0, "legSeconds": 5.0, "maxAnimals": 8, "speed": 2.2, "wanderRadius": 30.0, "hungerPerSecond": 0.11, "hungryBelow": 55.0, "adultSeconds": 180.0, "breedCooldown": 300.0, "starveSeconds": 200.0, "breedCost": 25.0, "newbornFood": 70.0, "spawnFood": 0.8, "foodMax": 100.0, "eatReach": 1.1, "eatSeconds": 4.0, "foodPerMeal": 30.0, "breedAbove": 80.0, "habitat": {"biomes": ["Meadow", "Dunes", "Shore"], "zones": ["steppe", "desert"], "maxSlope": 15.0, "search": 120.0}},
+    "wolf": {"name": "Wolf", "plural": "wolves", "tag": "Animal.Wolf", "body": "quadruped", "color": [0.46, 0.44, 0.42], "size": 1.1, "eats": ["Animal.Reindeer", "Animal.Elk", "Animal.Ibex"], "sight": 28.0, "breedCost": 30.0, "newbornFood": 70.0, "spawnFood": 0.8, "legSeconds": 6.0, "maxAnimals": 3, "speed": 2.6, "wanderRadius": 34.0, "foodMax": 100.0, "hungerPerSecond": 0.1, "hungryBelow": 45.0, "eatReach": 0.9, "eatSeconds": 5.0, "foodPerMeal": 60.0, "breedAbove": 90.0, "adultSeconds": 300.0, "breedCooldown": 600.0, "starveSeconds": 300.0, "habitat": {"biomes": ["Forest", "Meadow", "Snow"], "zones": ["taiga", "tundra"], "search": 120.0}},
+    "duck": {"name": "Duck", "plural": "ducks", "tag": "Animal.Duck", "body": "rabbit", "color": [0.5, 0.42, 0.34], "size": 0.6, "eats": ["Resource.Plant"], "sight": 14.0, "breedCost": 15.0, "newbornFood": 60.0, "spawnFood": 0.7, "legSeconds": 4.0, "maxAnimals": 8, "speed": 1.0, "wanderRadius": 10.0, "foodMax": 100.0, "hungerPerSecond": 0.16, "hungryBelow": 55.0, "eatReach": 1.0, "eatSeconds": 3.0, "foodPerMeal": 25.0, "breedAbove": 80.0, "adultSeconds": 140.0, "breedCooldown": 180.0, "starveSeconds": 80.0, "habitat": {"biomes": ["Shore", "Meadow"], "zones": ["temperate", "taiga", "wetland"], "waterWithin": 12.0, "search": 120.0}}
+  },
+  "visuals": {
+    "materials": {
+      "fur_reindeer": {"color": [0.5, 0.44, 0.38], "texture": "fur", "uvScale": 5.0, "roughness": 0.9},
+      "fur_cream": {"color": [0.88, 0.84, 0.74], "texture": "fur", "uvScale": 6.0, "roughness": 0.9},
+      "fur_elk": {"color": [0.24, 0.17, 0.12], "texture": "fur", "uvScale": 4.0, "roughness": 0.92},
+      "fur_ibex": {"color": [0.56, 0.48, 0.38], "texture": "fur", "uvScale": 5.0, "roughness": 0.9},
+      "fur_gazelle": {"color": [0.78, 0.58, 0.36], "texture": "fur", "uvScale": 5.0, "roughness": 0.88},
+      "fur_wolf": {"color": [0.46, 0.44, 0.42], "texture": "fur", "uvScale": 6.0, "roughness": 0.92},
+      "horn": {"color": [0.36, 0.32, 0.26], "roughness": 0.55},
+      "plumage_duck": {"color": [0.5, 0.42, 0.34], "texture": "fur", "uvScale": 6.0, "roughness": 0.8},
+      "feather_grey": {"color": [0.58, 0.58, 0.56], "texture": "fur", "uvScale": 7.0, "roughness": 0.8},
+      "plumage_green": {"color": [0.08, 0.32, 0.18], "roughness": 0.35},
+      "bill": {"color": [0.86, 0.74, 0.22], "roughness": 0.4},
+      "bill_orange": {"color": [0.92, 0.5, 0.14], "roughness": 0.5}
+    },
+    "models": {
+      "reindeer": {
+        "variants": 3, "note": "fauna: the reindeer of the tundra and the taiga (Animal.Reindeer): grey-brown, a pale mane, wide antlers swept back; front along +Z",
+        "parts": [
+          {"name": "Body", "shape": "blob", "pos": [0.0, 0.85, 0.0], "size": [0.171, 0.212, 0.468], "material": "fur_reindeer", "detail": 2, "rough": 0.05},
+          {"name": "Belly", "shape": "blob", "pos": [0.0, 0.765, 0.018], "size": [0.153, 0.128, 0.396], "material": "fur_cream", "detail": 1, "rough": 0.04},
+          {"name": "Chest", "shape": "blob", "pos": [0.0, 0.867, 0.306], "size": [0.153, 0.221, 0.171], "material": "fur_reindeer", "detail": 1, "rough": 0.04},
+          {"name": "Haunch", "shape": "blob", "pos": [0.0, 0.867, -0.288], "size": [0.081, 0.187, 0.162], "material": "fur_reindeer", "count": 2, "layout": "row", "spacing": 0.153, "detail": 1, "rough": 0.04},
+          {"name": "Rump", "shape": "blob", "pos": [0.0, 0.901, -0.423], "size": [0.108, 0.093, 0.045], "material": "fur_cream", "detail": 1, "rough": 0.05},
+          {"name": "Tail", "shape": "blob", "pos": [0.0, 0.952, -0.468], "size": [0.036, 0.06, 0.027], "material": "fur_reindeer", "detail": 0, "rough": 0.1},
+          {"name": "Neck", "shape": "cylinder", "pos": [0.0, 0.867, 0.342], "rot": [35, 0, 0], "size": [0.198, 0.527, 0.117], "material": "fur_reindeer", "sides": 8},
+          {"name": "Head", "shape": "blob", "pos": [0.0, 1.326, 0.684], "rot": [30, 0, 0], "size": [0.063, 0.068, 0.135], "material": "fur_reindeer", "detail": 2, "rough": 0.03},
+          {"name": "Muzzle", "shape": "blob", "pos": [0.0, 1.258, 0.792], "size": [0.036, 0.038, 0.045], "material": "hoof", "detail": 1, "rough": 0.05},
+          {"name": "Eye", "shape": "blob", "pos": [0.0, 1.36, 0.702], "size": [0.012, 0.011, 0.012], "material": "eye", "count": 2, "layout": "row", "spacing": 0.108, "detail": 0, "rough": 0.0},
+          {"name": "Ear", "shape": "blob", "pos": [0.0, 1.411, 0.621], "size": [0.059, 0.021, 0.032], "material": "fur_reindeer", "count": 2, "layout": "row", "spacing": 0.18, "detail": 1, "rough": 0.05},
+          {"name": "Fore Legs", "shape": "cylinder", "pos": [0.0, 0.034, 0.288], "size": [0.041, 0.807, 0.072], "material": "fur_reindeer", "sides": 6, "count": 2, "layout": "row", "spacing": 0.162},
+          {"name": "Hind Legs", "shape": "cylinder", "pos": [0.0, 0.034, -0.324], "rot": [-5, 0, 0], "size": [0.041, 0.825, 0.081], "material": "fur_reindeer", "sides": 6, "count": 2, "layout": "row", "spacing": 0.162},
+          {"name": "Hooves", "shape": "cylinder", "pos": [0.0, 0.0, 0.288], "size": [0.05, 0.051, 0.041], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.162},
+          {"name": "Hind Hooves", "shape": "cylinder", "pos": [0.0, 0.0, -0.324], "size": [0.05, 0.051, 0.041], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.162},
+          {"name": "Mane", "shape": "blob", "pos": [0, 1.02, 0.4], "size": [0.12, 0.16, 0.12], "material": "fur_cream", "detail": 1, "rough": 0.12},
+          {"name": "Antler L", "shape": "cylinder", "pos": [-0.04, 1.38, 0.62], "size": [0.03, 0.5, 0.014], "material": "antler", "rot": [-45, 0, 25], "sides": 5},
+          {"name": "Antler R", "shape": "cylinder", "pos": [0.04, 1.38, 0.62], "size": [0.03, 0.5, 0.014], "material": "antler", "rot": [-45, 0, -25], "sides": 5},
+          {"name": "Brow Tine", "shape": "cylinder", "pos": [0, 1.45, 0.66], "size": [0.018, 0.2, 0.01], "material": "antler", "rot": [60, 0, 0], "sides": 4},
+          {"name": "Tine L", "shape": "cylinder", "pos": [-0.16, 1.6, 0.42], "size": [0.016, 0.18, 0.006], "material": "antler", "rot": [0, 0, 35], "sides": 4},
+          {"name": "Tine R", "shape": "cylinder", "pos": [0.16, 1.6, 0.42], "size": [0.016, 0.18, 0.006], "material": "antler", "rot": [0, 0, -35], "sides": 4}
+        ]
+      },
+      "elk": {
+        "variants": 3, "note": "fauna: the elk (moose) of the taiga and the marshes (Animal.Elk): tall, dark, a hump and a long muzzle, flat palmate antlers; front along +Z",
+        "parts": [
+          {"name": "Body", "shape": "blob", "pos": [0.0, 1.25, 0.0], "size": [0.247, 0.312, 0.676], "material": "fur_elk", "detail": 2, "rough": 0.05},
+          {"name": "Belly", "shape": "blob", "pos": [0.0, 1.125, 0.026], "size": [0.221, 0.188, 0.572], "material": "fur_elk", "detail": 1, "rough": 0.04},
+          {"name": "Chest", "shape": "blob", "pos": [0.0, 1.275, 0.442], "size": [0.221, 0.325, 0.247], "material": "fur_elk", "detail": 1, "rough": 0.04},
+          {"name": "Haunch", "shape": "blob", "pos": [0.0, 1.275, -0.416], "size": [0.117, 0.275, 0.234], "material": "fur_elk", "count": 2, "layout": "row", "spacing": 0.221, "detail": 1, "rough": 0.04},
+          {"name": "Rump", "shape": "blob", "pos": [0.0, 1.325, -0.611], "size": [0.156, 0.138, 0.065], "material": "fur_elk", "detail": 1, "rough": 0.05},
+          {"name": "Tail", "shape": "blob", "pos": [0.0, 1.4, -0.676], "size": [0.052, 0.088, 0.039], "material": "fur_elk", "detail": 0, "rough": 0.1},
+          {"name": "Neck", "shape": "cylinder", "pos": [0.0, 1.275, 0.494], "rot": [35, 0, 0], "size": [0.286, 0.775, 0.169], "material": "fur_elk", "sides": 8},
+          {"name": "Head", "shape": "blob", "pos": [0.0, 1.95, 0.988], "rot": [30, 0, 0], "size": [0.091, 0.1, 0.195], "material": "fur_elk", "detail": 2, "rough": 0.03},
+          {"name": "Muzzle", "shape": "blob", "pos": [0.0, 1.85, 1.144], "size": [0.052, 0.056, 0.065], "material": "hoof", "detail": 1, "rough": 0.05},
+          {"name": "Eye", "shape": "blob", "pos": [0.0, 2.0, 1.014], "size": [0.017, 0.016, 0.017], "material": "eye", "count": 2, "layout": "row", "spacing": 0.156, "detail": 0, "rough": 0.0},
+          {"name": "Ear", "shape": "blob", "pos": [0.0, 2.075, 0.897], "size": [0.085, 0.031, 0.046], "material": "fur_elk", "count": 2, "layout": "row", "spacing": 0.26, "detail": 1, "rough": 0.05},
+          {"name": "Fore Legs", "shape": "cylinder", "pos": [0.0, 0.05, 0.416], "size": [0.058, 1.188, 0.104], "material": "fur_elk", "sides": 6, "count": 2, "layout": "row", "spacing": 0.234},
+          {"name": "Hind Legs", "shape": "cylinder", "pos": [0.0, 0.05, -0.468], "rot": [-5, 0, 0], "size": [0.058, 1.212, 0.117], "material": "fur_elk", "sides": 6, "count": 2, "layout": "row", "spacing": 0.234},
+          {"name": "Hooves", "shape": "cylinder", "pos": [0.0, 0.0, 0.416], "size": [0.072, 0.075, 0.058], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.234},
+          {"name": "Hind Hooves", "shape": "cylinder", "pos": [0.0, 0.0, -0.468], "size": [0.072, 0.075, 0.058], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.234},
+          {"name": "Hump", "shape": "blob", "pos": [0, 1.5, 0.35], "size": [0.2, 0.16, 0.22], "material": "fur_elk", "detail": 1, "rough": 0.06},
+          {"name": "Snout", "shape": "blob", "pos": [0, 1.86, 1.2], "size": [0.075, 0.08, 0.12], "material": "fur_elk", "detail": 1, "rough": 0.05},
+          {"name": "Beam L", "shape": "cylinder", "pos": [-0.04, 2.0, 0.92], "size": [0.045, 0.3, 0.03], "material": "antler", "rot": [0, 0, 70], "sides": 5},
+          {"name": "Beam R", "shape": "cylinder", "pos": [0.04, 2.0, 0.92], "size": [0.045, 0.3, 0.03], "material": "antler", "rot": [0, 0, -70], "sides": 5},
+          {"name": "Palm L", "shape": "blob", "pos": [-0.36, 2.14, 0.9], "size": [0.15, 0.025, 0.11], "material": "antler", "rot": [0, 0, -25], "detail": 1, "rough": 0.25, "flat": 0.6},
+          {"name": "Palm R", "shape": "blob", "pos": [0.36, 2.14, 0.9], "size": [0.15, 0.025, 0.11], "material": "antler", "rot": [0, 0, 25], "detail": 1, "rough": 0.25, "flat": 0.6}
+        ]
+      },
+      "ibex": {
+        "variants": 3, "note": "fauna: the ibex of the crags (Animal.Ibex): stocky, grey-tan, long horns curving back, a beard; front along +Z",
+        "parts": [
+          {"name": "Body", "shape": "blob", "pos": [0.0, 0.58, 0.0], "size": [0.118, 0.145, 0.322], "material": "fur_ibex", "detail": 2, "rough": 0.05},
+          {"name": "Belly", "shape": "blob", "pos": [0.0, 0.522, 0.012], "size": [0.105, 0.087, 0.273], "material": "fur_cream", "detail": 1, "rough": 0.04},
+          {"name": "Chest", "shape": "blob", "pos": [0.0, 0.592, 0.211], "size": [0.105, 0.151, 0.118], "material": "fur_ibex", "detail": 1, "rough": 0.04},
+          {"name": "Haunch", "shape": "blob", "pos": [0.0, 0.592, -0.198], "size": [0.056, 0.128, 0.112], "material": "fur_ibex", "count": 2, "layout": "row", "spacing": 0.105, "detail": 1, "rough": 0.04},
+          {"name": "Rump", "shape": "blob", "pos": [0.0, 0.615, -0.291], "size": [0.074, 0.064, 0.031], "material": "fur_cream", "detail": 1, "rough": 0.05},
+          {"name": "Tail", "shape": "blob", "pos": [0.0, 0.65, -0.322], "size": [0.025, 0.041, 0.019], "material": "fur_ibex", "detail": 0, "rough": 0.1},
+          {"name": "Neck", "shape": "cylinder", "pos": [0.0, 0.592, 0.236], "rot": [35, 0, 0], "size": [0.136, 0.36, 0.081], "material": "fur_ibex", "sides": 8},
+          {"name": "Head", "shape": "blob", "pos": [0.0, 0.905, 0.471], "rot": [30, 0, 0], "size": [0.043, 0.046, 0.093], "material": "fur_ibex", "detail": 2, "rough": 0.03},
+          {"name": "Muzzle", "shape": "blob", "pos": [0.0, 0.858, 0.546], "size": [0.025, 0.026, 0.031], "material": "hoof", "detail": 1, "rough": 0.05},
+          {"name": "Eye", "shape": "blob", "pos": [0.0, 0.928, 0.484], "size": [0.008, 0.008, 0.008], "material": "eye", "count": 2, "layout": "row", "spacing": 0.074, "detail": 0, "rough": 0.0},
+          {"name": "Ear", "shape": "blob", "pos": [0.0, 0.963, 0.428], "size": [0.04, 0.014, 0.022], "material": "fur_ibex", "count": 2, "layout": "row", "spacing": 0.124, "detail": 1, "rough": 0.05},
+          {"name": "Fore Legs", "shape": "cylinder", "pos": [0.0, 0.023, 0.198], "size": [0.028, 0.551, 0.05], "material": "fur_ibex", "sides": 6, "count": 2, "layout": "row", "spacing": 0.112},
+          {"name": "Hind Legs", "shape": "cylinder", "pos": [0.0, 0.023, -0.223], "rot": [-5, 0, 0], "size": [0.028, 0.563, 0.056], "material": "fur_ibex", "sides": 6, "count": 2, "layout": "row", "spacing": 0.112},
+          {"name": "Hooves", "shape": "cylinder", "pos": [0.0, 0.0, 0.198], "size": [0.034, 0.035, 0.028], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.112},
+          {"name": "Hind Hooves", "shape": "cylinder", "pos": [0.0, 0.0, -0.223], "size": [0.034, 0.035, 0.028], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.112},
+          {"name": "Horn L", "shape": "cylinder", "pos": [-0.035, 0.96, 0.46], "size": [0.04, 0.42, 0.012], "material": "horn", "rot": [-70, 0, 8], "sides": 6, "bend": 0.35},
+          {"name": "Horn R", "shape": "cylinder", "pos": [0.035, 0.96, 0.46], "size": [0.04, 0.42, 0.012], "material": "horn", "rot": [-70, 0, -8], "sides": 6, "bend": 0.35},
+          {"name": "Beard", "shape": "blob", "pos": [0, 0.82, 0.56], "size": [0.022, 0.05, 0.02], "material": "fur_elk", "detail": 0, "rough": 0.2}
+        ]
+      },
+      "gazelle": {
+        "variants": 3, "note": "fauna: the gazelle of the steppe and the desert (Animal.Gazelle): slim, sandy with a white belly and a dark flank stripe, straight horns; front along +Z",
+        "parts": [
+          {"name": "Body", "shape": "blob", "pos": [0.0, 0.62, 0.0], "size": [0.114, 0.155, 0.312], "material": "fur_gazelle", "detail": 2, "rough": 0.05},
+          {"name": "Belly", "shape": "blob", "pos": [0.0, 0.558, 0.012], "size": [0.102, 0.093, 0.264], "material": "fur_white", "detail": 1, "rough": 0.04},
+          {"name": "Chest", "shape": "blob", "pos": [0.0, 0.632, 0.204], "size": [0.102, 0.161, 0.114], "material": "fur_gazelle", "detail": 1, "rough": 0.04},
+          {"name": "Haunch", "shape": "blob", "pos": [0.0, 0.632, -0.192], "size": [0.054, 0.136, 0.108], "material": "fur_gazelle", "count": 2, "layout": "row", "spacing": 0.102, "detail": 1, "rough": 0.04},
+          {"name": "Rump", "shape": "blob", "pos": [0.0, 0.657, -0.282], "size": [0.072, 0.068, 0.03], "material": "fur_white", "detail": 1, "rough": 0.05},
+          {"name": "Tail", "shape": "blob", "pos": [0.0, 0.694, -0.312], "size": [0.024, 0.043, 0.018], "material": "fur_gazelle", "detail": 0, "rough": 0.1},
+          {"name": "Neck", "shape": "cylinder", "pos": [0.0, 0.632, 0.228], "rot": [35, 0, 0], "size": [0.132, 0.384, 0.078], "material": "fur_gazelle", "sides": 8},
+          {"name": "Head", "shape": "blob", "pos": [0.0, 0.967, 0.456], "rot": [30, 0, 0], "size": [0.042, 0.05, 0.09], "material": "fur_gazelle", "detail": 2, "rough": 0.03},
+          {"name": "Muzzle", "shape": "blob", "pos": [0.0, 0.918, 0.528], "size": [0.024, 0.028, 0.03], "material": "hoof", "detail": 1, "rough": 0.05},
+          {"name": "Eye", "shape": "blob", "pos": [0.0, 0.992, 0.468], "size": [0.008, 0.008, 0.008], "material": "eye", "count": 2, "layout": "row", "spacing": 0.072, "detail": 0, "rough": 0.0},
+          {"name": "Ear", "shape": "blob", "pos": [0.0, 1.029, 0.414], "size": [0.039, 0.015, 0.021], "material": "fur_gazelle", "count": 2, "layout": "row", "spacing": 0.12, "detail": 1, "rough": 0.05},
+          {"name": "Fore Legs", "shape": "cylinder", "pos": [0.0, 0.025, 0.192], "size": [0.027, 0.589, 0.048], "material": "fur_gazelle", "sides": 6, "count": 2, "layout": "row", "spacing": 0.108},
+          {"name": "Hind Legs", "shape": "cylinder", "pos": [0.0, 0.025, -0.216], "rot": [-5, 0, 0], "size": [0.027, 0.601, 0.054], "material": "fur_gazelle", "sides": 6, "count": 2, "layout": "row", "spacing": 0.108},
+          {"name": "Hooves", "shape": "cylinder", "pos": [0.0, 0.0, 0.192], "size": [0.033, 0.037, 0.027], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.108},
+          {"name": "Hind Hooves", "shape": "cylinder", "pos": [0.0, 0.0, -0.216], "size": [0.033, 0.037, 0.027], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.108},
+          {"name": "Flank Stripe", "shape": "blob", "pos": [0, 0.6, 0.0], "size": [0.122, 0.025, 0.28], "material": "fur_elk", "detail": 1, "rough": 0.02},
+          {"name": "Horn L", "shape": "cylinder", "pos": [-0.025, 1.02, 0.44], "size": [0.022, 0.26, 0.006], "material": "horn", "rot": [-30, 0, 6], "sides": 5, "bend": 0.12},
+          {"name": "Horn R", "shape": "cylinder", "pos": [0.025, 1.02, 0.44], "size": [0.022, 0.26, 0.006], "material": "horn", "rot": [-30, 0, -6], "sides": 5, "bend": 0.12}
+        ]
+      },
+      "wolf": {
+        "variants": 3, "note": "fauna: the grey wolf of the taiga and the tundra (Animal.Wolf): a long low body, pointed ears, a bushy tail; front along +Z",
+        "parts": [
+          {"name": "Body", "shape": "blob", "pos": [0, 0.55, 0], "size": [0.15, 0.17, 0.42], "material": "fur_wolf", "detail": 2, "rough": 0.08},
+          {"name": "Chest", "shape": "blob", "pos": [0, 0.57, 0.28], "size": [0.14, 0.19, 0.16], "material": "fur_cream", "detail": 1, "rough": 0.08},
+          {"name": "Neck", "shape": "cylinder", "pos": [0, 0.6, 0.34], "size": [0.16, 0.22, 0.12], "material": "fur_wolf", "rot": [50, 0, 0], "sides": 8},
+          {"name": "Head", "shape": "blob", "pos": [0, 0.78, 0.5], "size": [0.09, 0.08, 0.1], "material": "fur_wolf", "detail": 2, "rough": 0.04},
+          {"name": "Muzzle", "shape": "blob", "pos": [0, 0.74, 0.62], "size": [0.045, 0.04, 0.08], "material": "fur_cream", "detail": 1, "rough": 0.03},
+          {"name": "Nose", "shape": "blob", "pos": [0, 0.76, 0.7], "size": [0.018, 0.015, 0.015], "material": "hoof", "detail": 0},
+          {"name": "Ear", "shape": "cylinder", "pos": [0, 0.84, 0.48], "size": [0.04, 0.07, 0.0], "material": "fur_wolf", "sides": 4, "count": 2, "layout": "row", "spacing": 0.1},
+          {"name": "Eye", "shape": "blob", "pos": [0, 0.8, 0.58], "size": [0.01, 0.01, 0.01], "material": "eye", "count": 2, "layout": "row", "spacing": 0.07, "detail": 0, "rough": 0.0},
+          {"name": "Tail", "shape": "cylinder", "pos": [0, 0.6, -0.4], "size": [0.09, 0.4, 0.04], "material": "fur_wolf", "rot": [-130, 0, 0], "sides": 6},
+          {"name": "Fore Legs", "shape": "cylinder", "pos": [0, 0.0, 0.26], "size": [0.045, 0.5, 0.04], "material": "fur_wolf", "sides": 6, "count": 2, "layout": "row", "spacing": 0.15},
+          {"name": "Hind Legs", "shape": "cylinder", "pos": [0, 0.0, -0.28], "size": [0.05, 0.5, 0.04], "material": "fur_wolf", "rot": [-6, 0, 0], "sides": 6, "count": 2, "layout": "row", "spacing": 0.15},
+          {"name": "Paws", "shape": "blob", "pos": [0, 0.02, 0.28], "size": [0.03, 0.02, 0.04], "material": "fur_cream", "count": 2, "layout": "row", "spacing": 0.15, "detail": 0}
+        ]
+      },
+      "duck": {
+        "variants": 3, "note": "fauna: the mallard of the marshes and the shores (Animal.Duck): a green head, a white collar, a flat yellow bill; front along +Z",
+        "parts": [
+          {"name": "Body", "shape": "blob", "pos": [0.0, 0.15, -0.01], "size": [0.1, 0.095, 0.15], "material": "plumage_duck", "detail": 2, "rough": 0.08},
+          {"name": "Breast", "shape": "blob", "pos": [0.0, 0.15, 0.07], "size": [0.08, 0.08, 0.07], "material": "feather_grey", "detail": 1, "rough": 0.05},
+          {"name": "Wing", "shape": "blob", "pos": [0.0, 0.16, -0.03], "size": [0.025, 0.055, 0.11], "material": "feather_grey", "count": 2, "layout": "row", "spacing": 0.13, "detail": 1, "rough": 0.1},
+          {"name": "Eye", "shape": "blob", "pos": [0.0, 0.27, 0.14], "size": [0.007, 0.007, 0.007], "material": "eye", "count": 2, "layout": "row", "spacing": 0.07, "detail": 0, "rough": 0.0},
+          {"name": "Tail", "shape": "blob", "pos": [0.0, 0.2, -0.16], "rot": [-35, 0, 0], "size": [0.06, 0.012, 0.07], "material": "feather_grey", "detail": 1, "rough": 0.15},
+          {"name": "Head", "shape": "blob", "pos": [0, 0.27, 0.13], "size": [0.042, 0.045, 0.05], "material": "plumage_green", "detail": 2, "rough": 0.04},
+          {"name": "Collar", "shape": "blob", "pos": [0, 0.22, 0.11], "size": [0.045, 0.01, 0.04], "material": "fur_white", "detail": 0, "rough": 0.0},
+          {"name": "Bill", "shape": "blob", "pos": [0, 0.255, 0.19], "size": [0.02, 0.008, 0.04], "material": "bill", "detail": 1, "rough": 0.0, "flat": 0.5},
+          {"name": "Feet", "shape": "blob", "pos": [0, 0.01, 0.02], "size": [0.02, 0.006, 0.03], "material": "bill_orange", "count": 2, "layout": "row", "spacing": 0.06, "detail": 0}
+        ]
+      }
+    },
+    "creatures": {"Animal.Reindeer": {"procedural": "reindeer", "length": 1.2}, "Animal.Elk": {"procedural": "elk", "length": 1.8}, "Animal.Ibex": {"procedural": "ibex", "length": 0.85}, "Animal.Gazelle": {"procedural": "gazelle", "length": 0.8}, "Animal.Wolf": {"procedural": "wolf", "length": 1.1}, "Animal.Duck": {"procedural": "duck", "length": 0.35}}
+  }
+}

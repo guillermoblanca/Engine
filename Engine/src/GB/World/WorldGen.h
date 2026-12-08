@@ -1,6 +1,7 @@
 #pragma once
 #include "GB/World/Biome.h"
 #include "GB/World/Climate.h"
+#include "GB/World/Habitat.h"
 #include "GB/World/Rocks.h"
 #include "GB/World/Settle.h"
 #include "GB/World/Terrain.h"
@@ -154,6 +155,9 @@ namespace GB
 		float FertilityAt(float x, float z) const;
 		// The climate at a point: its temperature (0 cold .. 1 hot), its zones' weights (they sum to 1) and its variant.
 		ClimateSample ClimateAt(float x, float z) const;
+		// What the habitats ask of a spot (GB/World/Habitat.h): its biome, its climate and the metres to the water (the slope is left to the asker).
+		// The probe holds a pointer to this world: it must outlive it.
+		HabitatProbe Probe() const;
 		// Share of the map of each biome (sampled), indexed by Biome.
 		std::vector<float> BiomeShares(int samples = 48) const;
 	};

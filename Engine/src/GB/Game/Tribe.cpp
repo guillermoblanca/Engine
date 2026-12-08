@@ -78,20 +78,6 @@ namespace GB
 			std::snprintf(buffer, size, "goto %.2f %.2f | %s", static_cast<double>(at.x), static_cast<double>(at.y), tail);
 		}
 
-		EntityId Part(EntityWorld& w, EntityId parent, const std::string& name, MeshShape shape, const glm::vec3& pos, const glm::vec3& scale, const glm::vec3& color)
-		{
-			const EntityId id = w.Create(name, parent);
-			Entity* e = w.Find(id);
-			e->Transform.Position = pos;
-			e->Transform.Scale = scale;
-			e->Mesh.emplace();
-			e->Mesh->Shape = shape;
-			e->Mesh->Size = 1.0f;
-			e->Mesh->Albedo = color;
-			e->Mesh->Roughness = 0.9f;
-			return id;
-		}
-
 		void Factor(UtilityOption& o, const char* name, float value) { o.Factors.push_back({ name, value }); }
 
 		double Rounded(float v) { return std::round(static_cast<double>(v) * 1000.0) / 1000.0; }   // 0.35f is written as 0.35

@@ -1140,6 +1140,7 @@ namespace GB
 				const Terrain* ground = setup.World->TerrainRef;
 				m_Ecology.Species = *setup.Species;
 				m_Ecology.Bind(m_Entities, m_Gameplay, [ground](float x, float z) { return ground->GetHeight(x, z); });
+				m_Ecology.SetPlace(setup.World->Probe());   // the habitats: each species round the camps only where its cover, zone and water are
 				std::vector<const Tribe*> camps;
 				if (all.empty()) camps.push_back(&m_Tribe);
 				for (const auto& c : all) camps.push_back(c->Folk);

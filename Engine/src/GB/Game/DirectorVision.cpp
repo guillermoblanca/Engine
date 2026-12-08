@@ -30,12 +30,6 @@ namespace GB
 			Clan* c = clans->Find(id);
 			return c && c->Folk ? c : nullptr;
 		}
-		const Clan* ClanAt(const ClanWorld* clans, int id)
-		{
-			if (!clans) return nullptr;
-			const Clan* c = clans->Find(id);
-			return c && c->Folk ? c : nullptr;
-		}
 		std::string NameOf(const Clan& c) { return c.Name.empty() && c.Folk ? c.Folk->ClanName() : c.Name; }
 		std::string Join(const std::vector<std::string>& v, const char* sep = ", ")
 		{

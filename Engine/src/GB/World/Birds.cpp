@@ -64,6 +64,8 @@ namespace GB
 		case BirdKind::Crow: return "crow";
 		case BirdKind::Pigeon: return "pigeon";
 		case BirdKind::Eagle: return "eagle";
+		case BirdKind::Vulture: return "vulture";
+		case BirdKind::Heron: return "heron";
 		}
 		return "bird";
 	}
@@ -97,13 +99,36 @@ namespace GB
 		return flocks;
 	}
 
-	std::vector<BirdFlock> PlanLandBirds(const Terrain& terrain, const LandBirdRules& rules, uint32_t seed)
+	const HabitatDef& BirdHabitat(BirdKind kind)
+	{
+		static const HabitatDef none;
+		static const HabitatDef crow{ { "Meadow", "Forest" }, { "temperate", "taiga", "wetland", "steppe" } };
+		static const HabitatDef pigeon{ { "Meadow", "Rock", "Shore" }, { "temperate", "steppe", "desert" } };
+		static const HabitatDef eagle{ { "Rock", "Snow", "Forest" }, {} };
+		static const HabitatDef vulture{ { "Meadow", "Dunes", "Rock" }, { "steppe", "desert" } };
+		static const HabitatDef heron = [] { HabitatDef h{ { "Shore", "Meadow" }, { "temperate", "wetland", "taiga" } }; h.WaterWithin = 15.0f; return h; }();
+		switch (kind)
+		{
+		case BirdKind::Crow: return crow;
+		case BirdKind::Pigeon: return pigeon;
+		case BirdKind::Eagle: return eagle;
+		case BirdKind::Vulture: return vulture;
+		case BirdKind::Heron: return heron;
+		case BirdKind::Gull: break;
+		}
+		return none;
+	}
+
+	std::vector<BirdFlock> PlanLandBirds(const Terrain& terrain, const LandBirdRules& rules, uint32_t seed, const HabitatProbe& probe)
 	{
 		struct Kind { BirdKind Kind; int Most; float Radius[2], Speed[2], Height[2]; int Birds[2]; };
 		const Kind kinds[] = {
 			{ BirdKind::Eagle, rules.Eagles, { 25.0f, 40.0f }, { 9.0f, 12.0f }, { 35.0f, 55.0f }, { 1, 2 } },
 			{ BirdKind::Crow, rules.CrowFlocks, { 8.0f, 16.0f }, { 6.0f, 8.0f }, { 10.0f, 20.0f }, { 4, 8 } },
 			{ BirdKind::Pigeon, rules.PigeonFlocks, { 6.0f, 11.0f }, { 8.0f, 11.0f }, { 6.0f, 12.0f }, { 6, 12 } },
+			// (after the kinds of before, so their flocks stay where they were on a world without a probe)
+			{ BirdKind::Vulture, probe ? rules.Vultures : 0, { 35.0f, 50.0f }, { 10.0f, 13.0f }, { 40.0f, 60.0f }, { 2, 4 } },
+			{ BirdKind::Heron, probe ? rules.Herons : 0, { 6.0f, 10.0f }, { 4.0f, 5.5f }, { 4.0f, 8.0f }, { 1, 2 } },
 		};
 		std::vector<BirdFlock> flocks;
 		uint32_t salt = Mix(seed * 0x27D4EB2Fu + 0xB12Du);
@@ -116,6 +141,16 @@ namespace GB
 				if (made >= k.Most) break;
 				const float floor = terrain.GetHeight(at.x, at.y);
 				if (terrain.GetLakeLevelAt(at.x, at.y) > floor) continue;   // (over water: a lake, a river, the sea)
+				if (probe)   // its own ground (the slope from the terrain, over two metres each way)
+				{
+					HabitatSample spot;
+					if (probe(at.x, at.y, spot))
+					{
+						const float dx = terrain.GetHeight(at.x + 1.0f, at.y) - terrain.GetHeight(at.x - 1.0f, at.y), dz = terrain.GetHeight(at.x, at.y + 1.0f) - terrain.GetHeight(at.x, at.y - 1.0f);
+						spot.Slope = glm::degrees(std::atan(0.5f * std::sqrt(dx * dx + dz * dz)));
+						if (!HabitatAccepts(BirdHabitat(k.Kind), spot)) continue;
+					}
+				}
 				bool apart = true;
 				for (const BirdFlock& f : flocks)
 					if (glm::distance(f.Centre, at) < rules.Spacing) { apart = false; break; }
@@ -145,6 +180,8 @@ namespace GB
 		// every `cycle`, at `rate` radians a second)
 		struct Style { float Inner, Dip, Cycle, Beats, Rate; };
 		const Style style = flock.Kind == BirdKind::Eagle ? Style{ 0.7f, 0.0f, 40.0f, 1.2f, 6.0f }
+			: flock.Kind == BirdKind::Vulture ? Style{ 0.75f, 0.0f, 55.0f, 1.0f, 5.0f }
+			: flock.Kind == BirdKind::Heron ? Style{ 0.5f, 1.0f, 6.0f, 5.0f, 5.5f }
 			: flock.Kind == BirdKind::Crow ? Style{ 0.45f, 0.0f, 7.0f, 5.0f, 11.0f }
 			: flock.Kind == BirdKind::Pigeon ? Style{ 0.5f, 2.0f, 9.0f, 8.0f, 18.0f }
 			: Style{ 0.45f, 5.0f, 9.0f, 2.2f, 14.0f };

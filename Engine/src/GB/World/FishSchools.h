@@ -2,6 +2,7 @@
 // Schools of fish in the water of a world (the sea round an island, its reef, the lakes): where they live and where each fish is at a time.
 // CPU only, no GL: the editor draws them (WorldInstance), a test checks them headless. The fish are life to look at, not entities: the catch is
 // the resource nodes' (fish_shoal on the reef, fishing_spot by any water, in nodes.json), which grow in the same water.
+#include "GB/World/Habitat.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <string>
@@ -19,8 +20,9 @@ namespace GB
 		Lake,     // olive, fresh water
 		Dolphin,  // a pod of a few, wide rounds in deep sea, each now and then leaping out of the water
 		Turtle,   // a sea turtle or two, slow over the reef
+		Trout,    // speckled, fresh water of the cold zones (the taiga and the tundra): the lake fish there
 	};
-	inline constexpr int kFishKinds = 5;
+	inline constexpr int kFishKinds = 6;
 	const char* FishKindName(FishKind kind);
 
 	struct FishSchoolRules
@@ -62,7 +64,10 @@ namespace GB
 
 	// Where the schools of a world live: one candidate per cell of Spacing, kept by PerHectare, on water that suits a kind all round its area.
 	// The same terrain and seed give the same schools.
-	std::vector<FishSchool> PlanFishSchools(const Terrain& terrain, const FishSchoolRules& rules, uint32_t seed);
+	// With a habitat probe the fresh water of the cold zones has trout (FishHabitat(Trout)) in place of the lake fish.
+	std::vector<FishSchool> PlanFishSchools(const Terrain& terrain, const FishSchoolRules& rules, uint32_t seed, const HabitatProbe& probe = {});
+	// The climate a kind of fresh water asks (only the trout asks one).
+	const HabitatDef& FishHabitat(FishKind kind);
 	// Every fish of a school at `time` seconds (appended to `out`): they circle the wandering centre together, one way, at a little different
 	// radii, depths and phases, and turn up or down with the band they swim in. Always within [Bottom, Top] and within Radius + Spread of Home;
 	// but a dolphin leaps: for a second or so every half a minute it is out of the water, up to Leap metres over the surface.

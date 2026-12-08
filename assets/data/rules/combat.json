@@ -158,6 +158,20 @@
         "boldness": 0.5,
         "meal": 60.0,
         "giveUp": 25.0
+      },
+      "wolf": {
+        "tag": "Animal.Wolf",
+        "prey": "weak",
+        "weakHealth": 45.0,
+        "alone": 12.0,
+        "hungry": 40.0,
+        "sight": 22.0,
+        "weapon": "bite",
+        "health": 55.0,
+        "speed": 3.0,
+        "boldness": 0.65,
+        "meal": 70.0,
+        "giveUp": 35.0
       }
     },
     "hunts": {
@@ -181,7 +195,17 @@
       "boar": { "tag": "Animal.Boar", "item": "meat", "units": 3, "byproduct": "hide", "byproductUnits": 1, "yields": { "bone": 1, "fat": 2 },
                 "health": 30.0, "speed": 2.2, "weapon": "bite", "fightsBack": true, "toolTag": "", "priority": 0.9, "range": 60.0, "hunters": 3, "group": 2 },
       "grouse": { "tag": "Animal.Grouse", "item": "meat", "units": 1, "byproduct": "", "byproductUnits": 0, "yields": { "feather": 3 },
-                  "health": 4.0, "speed": 2.4, "weapon": "fists", "fightsBack": false, "toolTag": "", "priority": 0.7, "range": 40.0, "hunters": 1, "group": 1 }
+                  "health": 4.0, "speed": 2.4, "weapon": "fists", "fightsBack": false, "toolTag": "", "priority": 0.7, "range": 40.0, "hunters": 1, "group": 1 },
+      "reindeer": { "tag": "Animal.Reindeer", "item": "meat", "units": 4, "byproduct": "hide", "byproductUnits": 2, "yields": { "bone": 2, "sinew": 2, "fat": 2 },
+                    "health": 36.0, "speed": 2.6, "weapon": "fists", "fightsBack": false, "toolTag": "", "priority": 1.0, "range": 70.0, "hunters": 3, "group": 2 },
+      "elk": { "tag": "Animal.Elk", "item": "meat", "units": 6, "byproduct": "hide", "byproductUnits": 3, "yields": { "bone": 3, "sinew": 2, "fat": 2 },
+               "health": 60.0, "speed": 2.3, "weapon": "bite", "fightsBack": true, "toolTag": "", "priority": 0.9, "range": 70.0, "hunters": 4, "group": 3 },
+      "ibex": { "tag": "Animal.Ibex", "item": "meat", "units": 2, "byproduct": "hide", "byproductUnits": 1, "yields": { "bone": 1, "sinew": 1 },
+                "health": 22.0, "speed": 2.8, "weapon": "fists", "fightsBack": false, "toolTag": "", "priority": 0.8, "range": 60.0, "hunters": 2, "group": 2 },
+      "gazelle": { "tag": "Animal.Gazelle", "item": "meat", "units": 2, "byproduct": "hide", "byproductUnits": 1, "yields": { "bone": 1, "sinew": 1 },
+                   "health": 18.0, "speed": 3.0, "weapon": "fists", "fightsBack": false, "toolTag": "", "priority": 0.9, "range": 60.0, "hunters": 2, "group": 2 },
+      "duck": { "tag": "Animal.Duck", "item": "meat", "units": 1, "byproduct": "", "byproductUnits": 0, "yields": { "feather": 2 },
+                "health": 4.0, "speed": 2.0, "weapon": "fists", "fightsBack": false, "toolTag": "", "priority": 0.7, "range": 40.0, "hunters": 1, "group": 1 }
     },
     "raids": {
       "every": 60.0,

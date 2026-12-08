@@ -24,6 +24,7 @@
         "Resource.Stone": 0.2,
         "Resource.Wood": 0.25,
         "fiber_grass": 0.9,
+        "dune_grass": 0.7,
         "fire": 0.0
       },
       "nav": { "vegetationWeight": 0.8 },

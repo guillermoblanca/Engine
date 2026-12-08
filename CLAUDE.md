@@ -94,10 +94,15 @@
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):
   nivelar, desbrozar y repoblar los hacen los aldeanos. Falta: una roca o árbol que el clan no sabe quitar deja sus parcelas esperando (la obra no
   acaba), el relleno no gasta tierra, y documentarlo en `../documentation` (el repo de documentación no estaba en el contenedor).
+- **Fauna por hábitat** (`GB/World/Habitat.h`: `HabitatDef`, `HabitatAccepts`, `HabitatProbe`; `GeneratedWorld::Probe()`): cobertura (`Biome`),
+  zona climática (`ClimateZone`), agua y pendiente. Animales de la ecología: `"habitat"` de cada especie (las de taiga, tundra, estepa, desierto y
+  humedal en `assets/data/fauna.json`; el lobo es además depredador de combate; `dune_grass` es la planta de las dunas). Aves y peces del mundo:
+  `BirdHabitat`/`FishHabitat` en código (buitres en estepa y desierto, garzas junto al agua, truchas en el agua dulce de taiga y tundra). En el
+  editor: `ecology habitat [especie] [x z]`, `ecology where`, `visuals creatures`, `fish vultures|herons|trout`. Falta: llevar a
+  `../documentation/02_tecnico/gameplay/FAUNA.md` el borrador de la sesión del 2026-12-08 (el repo de documentación no estaba en el contenedor).
 - **Conjuntos de edificios** (2026-12-08): hechos en código, datos, UI (hoja del poblado y descripción de cada edificio) y test `ensembles`. Falta:
   documentarlos en `../documentation/01_diseno/PROGRESION.md` (el repo de documentación no estaba en el contenedor), medir en GBSim/laboratorio cuántos
-  conjuntos completa un clan en una partida larga y ajustar los bonos, y el compilado con `-DGB_WARNINGS_AS_ERRORS=ON` en GCC (falla antes, en
-  `ITerrainNode.cpp` y otros ficheros ajenos a esto).
+  conjuntos completa un clan en una partida larga y ajustar los bonos.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

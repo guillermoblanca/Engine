@@ -65,20 +65,6 @@ namespace GB::Editor
 			return changed;
 		}
 
-		bool OptionalCheck(const char* label, std::optional<bool>& v, bool base)
-		{
-			bool changed = false;
-			ImGui::PushID(label);
-			bool on = v.has_value();
-			if (ImGui::Checkbox("##set", &on)) { if (on) v = base; else v.reset(); changed = true; }
-			ImGui::SameLine();
-			bool shown = v.value_or(base);
-			ImGui::BeginDisabled(!on);
-			if (ImGui::Checkbox(label, &shown)) { v = shown; changed = true; }
-			ImGui::EndDisabled();
-			ImGui::PopID();
-			return changed;
-		}
 	}
 
 	void EditorApp::DrawAnimBindingsPanel()

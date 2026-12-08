@@ -34,17 +34,6 @@ namespace GB
 			return a;
 		}
 
-		InteractiveAbility Ability(const char* name, const char* montage, const char* notify, const char* event, const char* note)
-		{
-			InteractiveAbility a;
-			a.Name = name;
-			a.Montage = montage;
-			a.Notify = notify;
-			a.Event = event;
-			a.Note = note;
-			return a;
-		}
-
 		// The events each behaviour listens to: an ability of an interactive must send one of them, or it would do nothing.
 		bool KnownEvent(const std::string& kind, const std::string& event)
 		{

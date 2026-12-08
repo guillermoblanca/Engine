@@ -263,6 +263,56 @@ namespace GB
 			return {};
 		}
 
+		std::string ReadHabitat(const Json& o, HabitatDef& h)
+		{
+			if (!o.is_object()) return "expected an object";
+			h = HabitatDef{};
+			for (const auto& [key, v] : o.items())
+			{
+				if (key == "note") continue;
+				if (key == "biomes" || key == "zones")
+				{
+					const bool biomes = key == "biomes";
+					if (!v.is_array()) return key + " must be a list of names";
+					std::vector<std::string>& out = biomes ? h.Biomes : h.Zones;
+					for (const Json& n : v)
+					{
+						if (!n.is_string()) return key + ": bad name " + n.dump();
+						const std::string name = n.get<std::string>();
+						bool known = false;
+						if (biomes) for (int b = 0; b <= static_cast<int>(Biome::Dunes); ++b) known = known || name == BiomeName(static_cast<Biome>(b));
+						else for (int z = 0; z < kClimateZoneCount; ++z) known = known || name == ClimateZoneName(static_cast<ClimateZone>(z));
+						if (!known) return "'" + name + "' is not a " + (biomes ? "biome (Water, Shore, Meadow, Forest, Rock, Snow, Dunes)" : "climate zone (temperate, taiga, steppe, desert, tundra, wetland)");
+						out.push_back(name);
+					}
+				}
+				else if (key != "zoneShare" && key != "waterWithin" && key != "waterBeyond" && key != "minSlope" && key != "maxSlope" && key != "search")
+					return "unknown field '" + key + "' (biomes, zones, zoneShare, waterWithin, waterBeyond, minSlope, maxSlope, search)";
+			}
+			std::string e;
+			if (!(e = Number(o, "zoneShare", h.ZoneShare, 0.0f, true)).empty() || !(e = Number(o, "waterWithin", h.WaterWithin, 0.0f, false)).empty()
+				|| !(e = Number(o, "waterBeyond", h.WaterBeyond, 0.0f, false)).empty() || !(e = Number(o, "minSlope", h.MinSlope, 0.0f, false)).empty()
+				|| !(e = Number(o, "maxSlope", h.MaxSlope, 0.0f, false)).empty() || !(e = Number(o, "search", h.Search, 0.0f, false)).empty()) return e;
+			if (h.ZoneShare > 1.0f) return "zoneShare is a part (0..1]";
+			if (h.WaterWithin > 0.0f && h.WaterBeyond >= h.WaterWithin) return "waterBeyond must be nearer than waterWithin";
+			if (h.MaxSlope > 0.0f && h.MinSlope >= h.MaxSlope) return "minSlope must be under maxSlope";
+			return {};
+		}
+
+		Json HabitatToJson(const HabitatDef& h)
+		{
+			Json out = Json::object();
+			if (!h.Biomes.empty()) out["biomes"] = h.Biomes;
+			if (!h.Zones.empty()) out["zones"] = h.Zones;
+			if (h.ZoneShare != HabitatDef{}.ZoneShare) out["zoneShare"] = Round3(h.ZoneShare);
+			if (h.WaterWithin > 0.0f) out["waterWithin"] = Round3(h.WaterWithin);
+			if (h.WaterBeyond > 0.0f) out["waterBeyond"] = Round3(h.WaterBeyond);
+			if (h.MinSlope > 0.0f) out["minSlope"] = Round3(h.MinSlope);
+			if (h.MaxSlope > 0.0f) out["maxSlope"] = Round3(h.MaxSlope);
+			if (h.Search != HabitatDef{}.Search) out["search"] = Round3(h.Search);
+			return out;
+		}
+
 		std::string ReadSpecies(const std::string& id, const Json& o, SpeciesDef& d)
 		{
 			if (!o.is_object()) return "expected an object";
@@ -307,6 +357,8 @@ namespace GB
 				|| !(e = Number(o, "breedAbove", d.Life.BreedAbove, 0.0f, false)).empty() || !(e = Number(o, "adultSeconds", d.Life.AdultSeconds, 0.0f, false)).empty() || !(e = Number(o, "breedCooldown", d.Life.BreedCooldown, 0.0f, false)).empty()
 				|| !(e = Number(o, "starveSeconds", d.Life.StarveSeconds, 0.0f, false)).empty()) return e;
 			d.Life.MaxAnimals = static_cast<int>(maxAnimals);
+			if (const auto it = o.find("habitat"); it != o.end())
+				if (const std::string h = ReadHabitat(*it, d.Habitat); !h.empty()) return "habitat: " + h;
 			if (d.SpawnFood > 1.0f || d.NewbornFood > d.Life.FoodMax || d.Life.HungryBelow > d.Life.FoodMax) return "spawnFood is a part of foodMax (0..1), and newbornFood and hungryBelow cannot pass foodMax";
 			return {};
 		}
@@ -361,8 +413,43 @@ namespace GB
 				{ "wanderRadius", Round3(l.WanderRadius) }, { "foodMax", Round3(l.FoodMax) }, { "hungerPerSecond", Round3(l.HungerPerSecond) }, { "hungryBelow", Round3(l.HungryBelow) },
 				{ "eatReach", Round3(l.EatReach) }, { "eatSeconds", Round3(l.EatSeconds) }, { "foodPerMeal", Round3(l.FoodPerPlant) }, { "breedAbove", Round3(l.BreedAbove) },
 				{ "adultSeconds", Round3(l.AdultSeconds) }, { "breedCooldown", Round3(l.BreedCooldown) }, { "starveSeconds", Round3(l.StarveSeconds) } };
+			if (d.Habitat.Any() || d.Habitat != HabitatDef{}) out[id]["habitat"] = HabitatToJson(d.Habitat);
 		}
 		return out.dump(2);
+	}
+
+	bool EcologySystem::Sample(glm::vec2 at, HabitatSample& out) const
+	{
+		if (!m_Place) return false;
+		out = HabitatSample{};
+		if (!m_Place(at.x, at.y, out)) return false;
+		// the slope over two metres each way, from the ground the animals walk on
+		const float dx = GroundAt(at.x + 1.0f, at.y) - GroundAt(at.x - 1.0f, at.y), dz = GroundAt(at.x, at.y + 1.0f) - GroundAt(at.x, at.y - 1.0f);
+		out.Slope = glm::degrees(std::atan(0.5f * std::sqrt(dx * dx + dz * dz)));
+		return true;
+	}
+
+	bool EcologySystem::InHabitat(const SpeciesDef& s, glm::vec2 at) const
+	{
+		if (!Restricted(s)) return true;
+		HabitatSample sample;
+		return !Sample(at, sample) || HabitatAccepts(s.Habitat, sample);
+	}
+
+	bool EcologySystem::FindHabitat(const SpeciesDef& s, glm::vec2 near, float radius, glm::vec2& out) const
+	{
+		if (InHabitat(s, near)) { out = near; return true; }
+		for (float r = 4.0f; r <= radius + 1e-3f; r += 4.0f)
+		{
+			const int steps = std::max(8, static_cast<int>(6.2831853f * r / 4.0f));
+			for (int k = 0; k < steps; ++k)
+			{
+				const float angle = 6.2831853f * static_cast<float>(k) / static_cast<float>(steps);
+				const glm::vec2 p = near + glm::vec2(std::sin(angle), std::cos(angle)) * r;
+				if (InHabitat(s, p)) { out = p; return true; }
+			}
+		}
+		return false;
 	}
 
 	const SpeciesDef* EcologySystem::SpeciesOf(const AbilitySystemComponent& a) const
@@ -446,13 +533,17 @@ namespace GB
 		const auto it = Species.find(species);
 		if (it == Species.end()) return 0;
 		const SpeciesDef& s = it->second;
+		glm::vec2 centre(at.x, at.z);
+		if (Restricted(s) && !FindHabitat(s, centre, s.Habitat.Search, centre)) return 0;   // nowhere for it here
 		int made = 0;
 		const int present = Count(species);
 		for (int i = 0; i < count && present + made < s.Life.MaxAnimals; ++i, ++made)
 		{
 			const float angle = static_cast<float>(i) * 2.399963f;   // the golden angle: they do not pile up
 			const float r = 0.6f * std::sqrt(static_cast<float>(i) + 1.0f);
-			Make(s, { at.x + std::cos(angle) * r, 0.0f, at.z + std::sin(angle) * r }, s.Life.FoodMax * s.SpawnFood, s.Life.AdultSeconds);
+			glm::vec2 p = centre + glm::vec2(std::cos(angle), std::sin(angle)) * r;
+			if (!InHabitat(s, p)) p = centre;
+			Make(s, { p.x, 0.0f, p.y }, s.Life.FoodMax * s.SpawnFood, s.Life.AdultSeconds);
 		}
 		return made;
 	}
@@ -668,6 +759,14 @@ namespace GB
 				const float angle = Hash01(name, leg, 1) * 6.2831853f;
 				const float r = std::sqrt(Hash01(name, leg, 2)) * life.WanderRadius;
 				w.Target = w.Home + glm::vec2(std::cos(angle), std::sin(angle)) * r;
+				// it keeps to its habitat: a few other draws, and home when none of them is in it
+				for (int k = 0; Restricted(s) && k < 4 && !InHabitat(s, w.Target); ++k)
+				{
+					const float a2 = Hash01(name, leg, 3 + 2 * k) * 6.2831853f;
+					const float r2 = std::sqrt(Hash01(name, leg, 4 + 2 * k)) * life.WanderRadius;
+					w.Target = w.Home + glm::vec2(std::cos(a2), std::sin(a2)) * r2;
+				}
+				if (Restricted(s) && !InHabitat(s, w.Target)) w.Target = w.Home;
 			}
 			e.Transform.Position = { pos.x, GroundAt(pos.x, pos.y), pos.y };
 
@@ -677,7 +776,10 @@ namespace GB
 			{
 				at.SetBase("Cooldown", life.BreedCooldown);
 				at.AddBase("Food", -s.BreedCost);
-				Make(s, { pos.x, 0.0f, pos.y }, s.NewbornFood, 0.0f);
+				const EntityId young = Make(s, { pos.x, 0.0f, pos.y }, s.NewbornFood, 0.0f);
+				if (Restricted(s) && young != NullEntity)   // a young born while its parent grazed outside shares the parent's home range
+					if (const Entity* ye = m_Entities->Find(young))
+						if (const auto yw = m_Walks.find(ye->Name); yw != m_Walks.end()) yw->second.Home = w.Home;
 				++population[s.Id];
 				++m_Counts[s.Id].Born;
 			}

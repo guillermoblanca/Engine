@@ -84,6 +84,8 @@
       "tomato_flower": {"color": [0.98, 0.85, 0.15], "roughness": 0.6},
       "stalk_green": {"color": [0.3, 0.5, 0.13], "texture": "grass", "uvScale": 4.0, "roughness": 0.7, "wind": 0.35, "windHeight": 1.0, "doubleSided": true, "push": true},
       "ear_green": {"color": [0.36, 0.5, 0.15], "texture": "grass", "uvScale": 6.0, "roughness": 0.7, "wind": 0.35, "windHeight": 1.0, "doubleSided": true, "push": true},
+      "marram":      { "color": [0.52, 0.58, 0.36], "texture": "grass", "uvScale": 3.0, "roughness": 0.8, "wind": 0.25, "doubleSided": true },
+      "sand_drift":  { "color": [0.74, 0.55, 0.32], "roughness": 0.95 },
       "eye":         { "color": [0.03, 0.02, 0.02], "roughness": 0.2 },
       "fur_deer_pale": { "color": [0.86, 0.76, 0.62], "texture": "fur", "uvScale": 5.0, "roughness": 0.9 },
       "hoof":        { "color": [0.12, 0.1, 0.08], "roughness": 0.5 },
@@ -1103,6 +1105,14 @@
         "parts": [
           { "name": "Tuft", "shape": "blade", "size": [0.07, 0.75, 0.28], "material": "grass", "count": 20, "layout": "scatter", "radius": 0.32, "jitter": 0.8, "show": [0, 1], "progressive": true },
           { "name": "Stubble", "shape": "blade", "size": [0.05, 0.16, 0.05], "material": "grass_dry", "count": 9, "layout": "scatter", "radius": 0.28, "jitter": 0.6 }
+        ]
+      },
+      "dune_grass": {
+        "variants": 3, "note": "marram grass on a little drift of sand: the plant of the dunes (fibre, and what the desert's grazers eat); thinner as it is pulled",
+        "parts": [
+          { "name": "Drift", "shape": "blob", "pos": [0, 0.02, 0], "size": [0.45, 0.08, 0.38], "material": "sand_drift", "detail": 1, "rough": 0.2, "flat": 0.4 },
+          { "name": "Tuft", "shape": "blade", "size": [0.06, 0.65, 0.2], "material": "grass_dry", "count": 22, "layout": "scatter", "radius": 0.3, "jitter": 0.9, "show": [0, 1], "progressive": true },
+          { "name": "Green", "shape": "blade", "size": [0.035, 0.45, 0.12], "material": "marram", "count": 6, "layout": "scatter", "radius": 0.2, "jitter": 0.8, "show": [0.4, 1], "progressive": true }
         ]
       },
       "herb_patch": {

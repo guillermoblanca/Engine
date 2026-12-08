@@ -38,6 +38,7 @@ namespace GB
 		case FishKind::Lake: return "lake";
 		case FishKind::Dolphin: return "dolphin";
 		case FishKind::Turtle: return "turtle";
+		case FishKind::Trout: return "trout";
 		}
 		return "?";
 	}
@@ -114,7 +115,14 @@ namespace GB
 		}
 	}
 
-	std::vector<FishSchool> PlanFishSchools(const Terrain& terrain, const FishSchoolRules& rules, uint32_t seed)
+	const HabitatDef& FishHabitat(FishKind kind)
+	{
+		static const HabitatDef none;
+		static const HabitatDef trout{ {}, { "taiga", "tundra" } };
+		return kind == FishKind::Trout ? trout : none;
+	}
+
+	std::vector<FishSchool> PlanFishSchools(const Terrain& terrain, const FishSchoolRules& rules, uint32_t seed, const HabitatProbe& probe)
 	{
 		std::vector<FishSchool> schools;
 		const Heightmap& hm = terrain.GetHeightmap();
@@ -147,6 +155,11 @@ namespace GB
 			if (depth < rules.MinDepth) return false;
 			FishSchool s;
 			s.Kind = !sea ? FishKind::Lake : depth < rules.ReefDepth ? FishKind::Reef : FishKind::Open;
+			if (s.Kind == FishKind::Lake && probe)   // the cold zones' fresh water has trout
+			{
+				HabitatSample spot;
+				if (probe(home.x, home.y, spot) && HabitatAccepts(FishHabitat(FishKind::Trout), spot)) s.Kind = FishKind::Trout;
+			}
 			s.Seed = Mix(h ^ 3u);
 			s.Home = home;
 			const float r = Unit(Mix(h ^ 4u));
@@ -155,6 +168,7 @@ namespace GB
 			case FishKind::Reef: s.Length = 0.2f + 0.1f * r; s.Speed = 0.5f + 0.3f * r; s.Radius = 2.5f; s.Spread = 0.9f; break;
 			case FishKind::Open: s.Length = 0.3f + 0.15f * r; s.Speed = 1.0f + 0.5f * r; s.Radius = 6.0f; s.Spread = 1.8f; break;
 			case FishKind::Lake: s.Length = 0.2f + 0.1f * r; s.Speed = 0.6f + 0.3f * r; s.Radius = 3.5f; s.Spread = 1.2f; break;
+			case FishKind::Trout: s.Length = 0.25f + 0.15f * r; s.Speed = 0.8f + 0.4f * r; s.Radius = 4.0f; s.Spread = 1.0f; break;
 			case FishKind::Dolphin: case FishKind::Turtle: break;   // (PlanSwimmers)
 			}
 			s.Count = rules.MinFish + static_cast<int>(Mix(h ^ 5u) % static_cast<uint32_t>(std::max(1, rules.MaxFish - rules.MinFish + 1)));
@@ -178,7 +192,7 @@ namespace GB
 			tryCell(c, false);
 		}
 		// A small lake may draw no cell by chance: it still has its school, in the first cell of the hashed order that holds one.
-		const bool lakeFish = std::any_of(schools.begin(), schools.end(), [](const FishSchool& f) { return f.Kind == FishKind::Lake; });
+		const bool lakeFish = std::any_of(schools.begin(), schools.end(), [](const FishSchool& f) { return f.Kind == FishKind::Lake || f.Kind == FishKind::Trout; });
 		if (!lakeFish && rules.LakePerHectare > 0.0f && static_cast<int>(schools.size()) < rules.MaxSchools)
 		{
 			std::vector<Cell> all;

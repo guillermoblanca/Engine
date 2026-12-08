@@ -40,12 +40,6 @@ namespace GB
 			return at + glm::vec2(std::cos(a), std::sin(a)) * radius;
 		}
 
-		bool IsTool(const ItemLibrary& items, const std::string& id)
-		{
-			const ItemDef* d = items.Find(id);
-			return d && d->Category == "tool";
-		}
-
 		bool Tagged(const ItemDef& d, const std::string& tag)
 		{
 			if (tag.empty()) return false;
