@@ -28,7 +28,7 @@ namespace GB::Editor
 		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
 		m_FallMist.reset();
 		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
-		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_TreesGpu.reset();
+		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_UndergrowthVariants.clear(); m_TreesGpu.reset();
 		m_TerrainGpu.reset();
 		m_Terrain.reset();
 		m_World.reset();
@@ -193,6 +193,12 @@ namespace GB::Editor
 			m_TreeVariantsFar.push_back(m_TreesGpu->Create(farParams));
 			GB_CLIENT_INFO("tree variant {}: {} triangles, {} far", m_TreeVariants.size() - 1, m_TreeVariants.back()->TriangleCount, m_TreeVariantsFar.back()->TriangleCount);
 		}
+		for (const TreeParams& tp : world->UndergrowthRecipes)
+		{
+			m_UndergrowthVariants.push_back(m_TreesGpu->Create(tp));
+			GB_CLIENT_INFO("undergrowth variant {}: {} triangles", m_UndergrowthVariants.size() - 1, m_UndergrowthVariants.back()->TriangleCount);
+		}
+		if (!world->Undergrowth.empty()) GB_CLIENT_INFO("undergrowth: {} shrubs, trunks and stumps", world->Undergrowth.size());
 		for (const RockParams& rp : world->RockRecipes)
 			m_RockVariants.push_back(RocksGpu::Create(rp));
 
@@ -352,6 +358,21 @@ namespace GB::Editor
 		int flocks[kBirdKinds] = {};
 		for (const BirdFlock& b : m_Birds) ++flocks[static_cast<int>(b.Kind)];
 		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds, {} of vultures, {} herons' rounds", flocks[0], flocks[1], flocks[2], flocks[3], flocks[4], flocks[5]);
+	}
+
+	void WorldInstance::AddUndergrowth(Scene& scene) const
+	{
+		if (!m_World) return;
+		constexpr float kReach = 140.0f;   // metres: past this the shrubs are lost in the grass and the haze (and the macro map paints the wood)
+		for (const TreePlacement& pl : m_World->Undergrowth)
+		{
+			const size_t variant = static_cast<size_t>(pl.Variant);
+			if (variant >= m_UndergrowthVariants.size()) continue;
+			const glm::vec2 d(pl.Position.x - m_Viewer.x, pl.Position.z - m_Viewer.z);
+			if (glm::dot(d, d) > kReach * kReach) continue;
+			if (TroddenAt(pl.Position.x, pl.Position.z) > 0.5f) continue;   // (none on the clans' paths, fields and building plots)
+			m_UndergrowthVariants[variant]->AddToScene(scene, pl.Position, pl.Yaw, pl.Scale, kReach);
+		}
 	}
 
 	void WorldInstance::AddWaterfalls(Scene& scene, float dt)

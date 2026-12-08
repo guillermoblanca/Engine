@@ -26,9 +26,9 @@ namespace GB
 		look.Sea.Steepness = 0.7f;
 		look.Sea.Choppiness = 1.3f;
 		look.Sea.Direction = { 0.8f, 0.6f };
-		look.Sea.ShallowColor = { 0.12f, 0.42f, 0.44f };
+		look.Sea.ShallowColor = { 0.07f, 0.44f, 0.47f };
 		look.Sea.DeepColor = { 0.01f, 0.05f, 0.14f };
-		look.Sea.Clarity = 4.0f;
+		look.Sea.Clarity = 2.2f;   // (the reef flat a clear turquoise over its sand, not the sand itself)
 		look.Sea.Roughness = 0.1f;
 		look.Sea.Foam = 1.6f;
 		look.Sea.FoamWidth = 0.9f;

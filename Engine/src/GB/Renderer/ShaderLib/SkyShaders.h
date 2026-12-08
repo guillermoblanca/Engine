@@ -45,7 +45,9 @@ void main()
 {
 	vec4 w = uInvViewProj * vec4(vUV * 2.0 - 1.0, 0.0, 1.0);   // a point on the far plane (reversed Z: depth 0, T137)
 	vec3 d = normalize(w.xyz / w.w - uCamPos);
-	vec3 col = SkyColor(d) * uEnvIntensity;
+	// (below the horizon the background is what lies past the map's edge: the far land or sea lost in the haze, the horizon's colour; the
+	// sky's grey ground there drew a band under the horizon. SkyColor keeps its lower half for the reflections and the light.)
+	vec3 col = SkyColor(vec3(d.x, max(d.y, 0.0), d.z)) * uEnvIntensity;
 	// Stars (and a moon) where it is dark.
 	if (uStars > 0.0 && d.y > -0.05)
 	{

@@ -73,6 +73,8 @@ namespace GB::Editor
 		// The schools of fish of the world's still water (GB/World/FishSchools.h), planned with the world: each frame AddFish moves them on by `dt`
 		// and adds the fish near the camera (FollowCamera) to the scene, instanced by kind and colour.
 		void AddFish(Scene& scene, float dt);
+		// The undergrowth near the viewer (GeneratedWorld::Undergrowth: shrubs, fallen trunks, stumps), each frame: visual only, not entities.
+		void AddUndergrowth(Scene& scene) const;
 		// The spray and mist at the foot of the river's waterfalls (GB/Effects/WaterfallMist.h), near the camera (FollowCamera): moved on by `dt`
 		// and added to the scene each frame.
 		void AddWaterfalls(Scene& scene, float dt);
@@ -90,6 +92,7 @@ namespace GB::Editor
 		std::unique_ptr<TerrainGpu> m_TerrainGpu;   // after m_Terrain: destroyed before it
 		std::unique_ptr<TreesGpu> m_TreesGpu;   // the bark and leaf textures every variant below points at: destroyed after them
 		std::vector<std::unique_ptr<TreeGpu>> m_TreeVariants;
+		std::vector<std::unique_ptr<TreeGpu>> m_UndergrowthVariants;   // GeneratedWorld::UndergrowthRecipes, uploaded
 		std::vector<std::unique_ptr<TreeGpu>> m_TreeVariantsFar;   // the same trees with half the foliage (TreeParams::Detail 0), drawn past kTreeLodDistance
 		static constexpr float kTreeLodDistance = 70.0f;
 		glm::vec3 m_Viewer{ 0.0f };   // the camera, for the trees' level of detail (FollowCamera)

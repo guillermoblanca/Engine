@@ -733,6 +733,15 @@ namespace GB
 			add(TreeSpecies::Broadleaf, 8.0f, 1); add(TreeSpecies::Broadleaf, 10.5f, 2); add(TreeSpecies::Broadleaf, 7.0f, 3, { 1.15f, 1.0f, 0.7f });   // 0-2 broadleaf
 			add(TreeSpecies::Conifer, 11.0f, 4); add(TreeSpecies::Conifer, 14.0f, 5); add(TreeSpecies::Conifer, 8.5f, 6);                               // 3-5 conifers
 			add(TreeSpecies::Bare, 8.0f, 7);                                                                                                            // 6 dead tree
+			if (desc.Type == WorldType::Temperate)   // 7-9 two birches and an ovate broadleaf (a third of the temperate wood)
+			{
+				for (uint32_t i = 0; i < 2; ++i)
+				{
+					TreeParams tp; tp.Species = TreeSpecies::Broadleaf; tp.Style = 2; tp.Height = 10.0f + 2.0f * static_cast<float>(i); tp.Seed = 60u + i;
+					tp.LeafTint = { 1.0f, 1.04f, 0.68f }; tp.LeafDensity = 0.75f; w.TreeRecipes.push_back(tp);
+				}
+				TreeParams tp; tp.Species = TreeSpecies::Broadleaf; tp.Style = 1; tp.Height = 9.0f; tp.Seed = 62u; w.TreeRecipes.push_back(tp);
+			}
 			if (IsSeaWorld(desc.Type))   // 7-9 coconut palms, for the coast
 				for (uint32_t i = 0; i < 3; ++i) add(TreeSpecies::Palm, 6.5f + 1.6f * static_cast<float>(i), 20u + i);
 			if (desc.Type == WorldType::Continent)   // each zone's trees (kContinentTrees), after the seven every world has
@@ -786,6 +795,7 @@ namespace GB
 			if (static_cast<int>(spots.size()) > desc.TreeBudget) spots.resize(static_cast<size_t>(desc.TreeBudget));
 			const uint32_t palmVariantSalt = salt(3u), speciesSalt = salt(13u), coniferSalt = salt(17u), broadleafSalt = salt(19u), zoneSalt = salt(23u), zoneTreeSalt = salt(29u);
 			const bool zoned = desc.Type == WorldType::Continent && w.TreeRecipes.size() >= 23;
+			const bool temperateBirches = desc.Type == WorldType::Temperate && w.TreeRecipes.size() >= 10;
 			for (TreePlacement& pl : spots)
 			{
 				if (speciesNode) { pl.Variant = std::clamp(pl.Variant, 0, static_cast<int>(w.TreeRecipes.size()) - 1); w.Trees.push_back(pl); continue; }
@@ -837,10 +847,12 @@ namespace GB
 				// conifers high up (and on a mountain); on an island the lowland is broadleaf, more so where the soil is rich
 				const float conifer = IsSeaWorld(desc.Type) ? glm::clamp(-0.25f + 1.9f * alt - 0.4f * (w.FertilityAt(pl.Position.x, pl.Position.z) - 0.5f), 0.0f, 0.9f)
 					: zoned ? glm::clamp(0.05f + 0.45f * alt, 0.0f, 0.5f)   // (a continent's temperate woods: oak and beech, pines on the heights)
-					: glm::clamp(0.15f + 1.6f * alt + (desc.Type == WorldType::Alpine ? 0.5f : 0.0f), 0.0f, 0.97f);
+					: desc.Type == WorldType::Alpine ? glm::clamp(0.65f + 1.6f * alt, 0.0f, 0.97f)
+					: glm::clamp((alt - 0.6f) * 1.5f, 0.0f, 0.6f);   // (a temperate world: oak, beech and birch woods, a few conifers on the heights)
 				const Biome b = w.BiomeAt(pl.Position.x, pl.Position.z);
 				if (b == Biome::Rock && r < 0.15f) pl.Variant = 6;
 				else if (r < conifer) pl.Variant = 3 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, coniferSalt) * 2.99f);
+				else if (temperateBirches && Hash2(pl.Position.z, pl.Position.x, broadleafSalt) < 0.3f) pl.Variant = 7 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, broadleafSalt) * 2.99f);
 				else pl.Variant = static_cast<int>(Hash2(pl.Position.x, pl.Position.z, broadleafSalt) * 2.99f);
 				w.Trees.push_back(pl);
 			}
@@ -905,6 +917,61 @@ namespace GB
 					}
 				}
 			}
+		}
+
+		// ---- the undergrowth: shrubs (saplings of a broadleaf and of a conifer, the steppe's thorn scrub), fallen trunks and stumps. Visual only
+		// (GeneratedWorld::Undergrowth): thick in the forest, thin at its edge and in the meadows, none on snow, sand or in the water; on a
+		// continent, by zone (scrub in the steppe, dwarf conifers in the tundra and the taiga, none in the desert).
+		if (!desert && !speciesNode)
+		{
+			auto recipe = [&](TreeSpecies sp, TreeStage stage, TreePart part, float h, uint32_t sd, glm::vec3 tint, float leaves)
+			{
+				TreeParams tp; tp.Species = sp; tp.Stage = stage; tp.Part = part; tp.Height = h; tp.Seed = sd; tp.LeafTint = tint; tp.LeafDensity = leaves;
+				tp.FallAzimuth = 0.0f; tp.Detail = 0;
+				w.UndergrowthRecipes.push_back(tp);
+			};
+			recipe(TreeSpecies::Broadleaf, TreeStage::Sapling, TreePart::Standing, 7.0f, 301u, { 0.9f, 0.95f, 0.85f }, 1.0f);   // 0-1 hazel, holly
+			recipe(TreeSpecies::Broadleaf, TreeStage::Sapling, TreePart::Standing, 6.0f, 302u, { 0.85f, 0.88f, 0.8f }, 1.0f);
+			recipe(TreeSpecies::Conifer, TreeStage::Sapling, TreePart::Standing, 9.0f, 303u, { 0.9f, 0.95f, 0.9f }, 1.0f);      // 2 a young spruce
+			recipe(TreeSpecies::Bare, TreeStage::Old, TreePart::FallenTrunk, 10.0f, 304u, glm::vec3(1.0f), 1.0f);             // 3 a fallen trunk
+			recipe(TreeSpecies::Bare, TreeStage::Mature, TreePart::Stump, 9.0f, 305u, glm::vec3(1.0f), 1.0f);                 // 4 a stump
+			recipe(TreeSpecies::Broadleaf, TreeStage::Sapling, TreePart::Standing, 6.0f, 306u, { 1.05f, 0.92f, 0.55f }, 0.7f);  // 5 thorn scrub
+			const uint32_t spotSalt = salt(61u), keepSalt = salt(67u), kindSalt = salt(71u), turnSalt = salt(73u);
+			const Heightmap& hm = terrain.GetHeightmap();
+			const glm::vec2 lo = hm.GetMin();
+			const float extent = hm.GetSize();
+			constexpr float kCell = 4.5f;   // metres: one candidate per cell, jittered
+			const int cells = static_cast<int>(extent / kCell);
+			for (int j = 0; j < cells; ++j)
+				for (int i = 0; i < cells; ++i)
+				{
+					const float fi = static_cast<float>(i), fj = static_cast<float>(j);
+					const float x = lo.x + (fi + Hash2(fi, fj, spotSalt)) * kCell, z = lo.y + (fj + Hash2(fj, fi, spotSalt)) * kCell;
+					const Biome b = w.BiomeAt(x, z);
+					float chance = b == Biome::Forest ? 0.55f : b == Biome::Meadow ? 0.05f : b == Biome::Rock ? 0.04f : 0.0f;
+					if (chance <= 0.0f || w.WaterDistanceAt(x, z) < 2.0f || hm.GetNormal(x, z).y < 0.82f || terrain.GetHeight(x, z) > w.SnowLine) continue;
+					float steppe = 0.0f, tundra = 0.0f, taiga = 0.0f;
+					if (w.HasClimate())
+					{
+						const ClimateSample c = w.ClimateAt(x, z);
+						steppe = c.Of(ClimateZone::Steppe); tundra = c.Of(ClimateZone::Tundra); taiga = c.Of(ClimateZone::Taiga);
+						chance *= 1.0f - 0.9f * c.Of(ClimateZone::Desert);
+						chance = std::max(chance, 0.12f * steppe + 0.15f * tundra);   // (the open steppe's scrub, the tundra's dwarf shrubs)
+					}
+					if (Hash2(x, z, keepSalt) >= chance) continue;
+					const float r = Hash2(z, x, kindSalt);
+					TreePlacement pl;
+					pl.Position = { x, terrain.GetHeight(x, z), z };
+					pl.Yaw = Hash2(x, z, turnSalt) * 6.2831853f;
+					pl.Scale = 1.6f + 1.4f * Hash2(z, x, turnSalt);   // (a sapling is a metre or so: grown into a shrub of 1.5-4 m)
+					if (b == Biome::Forest && r < 0.07f) { pl.Variant = 3; pl.Scale = 0.8f + 0.15f * pl.Scale; pl.Position.y -= 0.1f; }   // (bedded in the litter)
+					else if (b == Biome::Forest && r < 0.12f) { pl.Variant = 4; pl.Scale = 1.0f; }
+					else if (Hash2(x, z, kindSalt + 1u) < steppe) pl.Variant = 5;
+					else if (r < 0.12f + 0.6f * std::max(tundra, taiga) || desc.Type == WorldType::Alpine) pl.Variant = 2;
+					else pl.Variant = r < 0.56f ? 0 : 1;
+					if (pl.Variant == 2 && tundra > 0.5f) pl.Scale *= 0.5f;
+					w.Undergrowth.push_back(pl);
+				}
 		}
 
 		// ---- rocks: mostly on rocky ground and by the water. The recipes are data (assets/data/rocks.json, ROCAS.md): the kit of the world's type,

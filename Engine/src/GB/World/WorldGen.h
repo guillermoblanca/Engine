@@ -115,6 +115,10 @@ namespace GB
 		HillParams Hills;
 		std::vector<TreeParams> TreeRecipes;
 		std::vector<TreePlacement> Trees;          // Variant indexes TreeRecipes
+		// The undergrowth (visual only: not wood, not obstacles, not entities): shrubs under the trees and at the wood's edge, fallen trunks
+		// and stumps on the forest floor. Variant indexes UndergrowthRecipes (TreeParams: saplings, FallenTrunk, Stump).
+		std::vector<TreeParams> UndergrowthRecipes;
+		std::vector<TreePlacement> Undergrowth;
 		std::vector<RockParams> RockRecipes;
 		std::vector<RockPlacement> Rocks;          // Variant indexes RockRecipes
 		float SnowLine = 1e9f;                     // world height above which it is snowy
