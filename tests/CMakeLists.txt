@@ -209,6 +209,7 @@ gb_test(settlement_planner settlement_planner_test.cpp POOL GBSimTests LINK GB::
 gb_test(ground_footprint ground_footprint_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(yards yards_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # T367: yards.json closures and sizes, the houses' saved state
 gb_test(ensembles ensembles_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # building ensembles: data, which group stands, the planner, the bonuses in a clan
+gb_test(world_lab world_lab_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # hundreds of abstract tribes on a large world's summary (GBSim --world-lab)
 # The timetable alone (parts of the day, shifts, agenda factors)
 gb_test(schedule schedule_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # The claims on nodes alone (first piece of the logistics)
@@ -336,6 +337,7 @@ gb_test(drainage drainage_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS
 # T105: the combined mesh of the lakes (World/Water/LakeMesh.h): triangles only on the lakes' cells and a skirt under the ground; GB_WorldGen alone.
 gb_test(lake_mesh lake_mesh_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rapido)
 gb_test(backdrop backdrop_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rapido)   # the land past the map's edge (ranges, hills, mesas)
+gb_test(world_plan world_plan_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rapido DEFS ${gb_assets})   # the plan of a large world and its regional summary
 # TERRENO_V5 E2: the stream-power erosion (mass by the formula, valleys on a cone, lakes not incised, the cascade and the preview) and fluvial_erosion.
 gb_test(fluvial_erosion fluvial_erosion_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rapido)
 # TERRENO_V5 E4: the talus with hardness (a step: the hard wall keeps a cliff, the soft one is cut to its angle, scree at the foot, the volume

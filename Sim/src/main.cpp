@@ -5,6 +5,7 @@
 //   GBSim --graph=assets/data/terrain_graphs/highland_valley_settle.json --seed=5 --days=3 --clans=3 --members=6 ...   (T118: a world made by a terrain graph,
 //         3000 m and 1025 samples with 40000 trees and 900 rocks unless --size, --resolution, --trees, --rocks say otherwise: the editor's valley;
 //         and as the editor's `village` there, a patch of resources by each starting camp and no wild nodes: --no-patches keeps the wild nodes)
+//   GBSim --world-lab --seed=7 --world-km=256 --tribes=300 --years=100 --out=lab   (hundreds of abstract tribes on a large world's plan: world_lab.cpp)
 //   GBSim ... --director="2:omen eclipse all" --director="3.5:status"   (T195: an order of the god's director at that day, repeatable; its reply is printed)
 //
 // Writes one SQLite file with the telemetry of the run. Ctrl+C stops it cleanly: the file is closed and passes the integrity check.
@@ -138,8 +139,12 @@ namespace
 	}
 }
 
+int RunWorldLab(int argc, char** argv);   // world_lab.cpp
+
 int main(int argc, char** argv)
 {
+	for (int i = 1; i < argc; ++i)
+		if (!std::strcmp(argv[i], "--world-lab")) return RunWorldLab(argc, argv);   // the abstract tribes of a large world (world_lab.cpp)
 	GB::Log::Init();
 	uint32_t seed = 1;
 	double days = 3.0, every = 60.0, years = 0.0, stagnantDays = 0.0;

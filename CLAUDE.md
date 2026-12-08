@@ -128,6 +128,16 @@
   la misma en el mapa y fuera, río pintado al fondo). Acantilados marinos (`CliffHeight` de `island_shape`), taiga de piceas altas, humedal con
   árboles de pantano grandes y más charcas. Ningún árbol en agua u orilla (filtro final en WorldGen). Los buitres solo se separan de otros buitres.
   Falta: agua de verdad en la garganta, musgo colgante, arcos y farallones en la costa, isla y archipiélago con encuadres más parecidos.
+- **Mundos grandes y laboratorio de tribus** (2026-12-08, primer hito del generador v5; revisión de arquitectura de esa fecha en la conversación,
+  sin llevar aún a `../documentation/02_tecnico/`): `GB/World/Plan/` (GB_WorldGen) hace el plan de un mundo de 32 a 256 km en una rejilla de
+  256 m (`BuildWorldPlan`: continentes, cordilleras, temperatura por latitud y altura, lluvia del viento con sombra orográfica y alisios, drenaje
+  con `ComputeDrainage`, ríos y lagos por cuenca, biomas ecológicos del catálogo `assets/data/world/biomes.json`) y su resumen por regiones de 4 km
+  (`WorldSummary`/`BuildRegionSummary`, función pura de plan + clave: rendimientos por estación, agua y coste de viaje). `GB/Game/WorldLab.h`
+  (GB_Sim) simula cientos de tribus abstractas sobre una rejilla de 1 km (forrajeo, reservas, nacimientos y muertes, migración, fisión, luchas
+  y tratos) y da un informe por bioma: `GBSim --world-lab --seed=7 --world-km=256 --tribes=300 --years=150 --out=<dir>` (unos 15 s; mapas PPM, que
+  `tools/world_lab_png.py` pasa a PNG). Tests `world_plan` y `world_lab`. Falta: objetivos de área por bioma en el plan (la selva y el manglar
+  salen muy pequeños), especies y comunidades en datos (hoy los rendimientos van por bioma), región a 8 m y chunks, tecnología y edificios en
+  la simulación abstracta, y documentarlo en `../documentation`.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

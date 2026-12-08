@@ -94,6 +94,10 @@ add_library(GB_WorldGen STATIC
     src/GB/World/Climate.cpp
     src/GB/World/Habitat.cpp
     src/GB/World/Backdrop.cpp
+    src/GB/World/Plan/WorldBiomes.cpp
+    src/GB/World/Plan/WorldPlan.cpp
+    src/GB/World/Plan/RegionSummary.cpp
+    src/GB/World/Plan/WorldPlanImage.cpp
     src/GB/World/Settle.cpp
     src/GB/World/Graph/Nodes/SettleNodes.cpp)
 
@@ -156,6 +160,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/StockGoals.cpp
     src/GB/Game/Yard.cpp
     src/GB/Game/Ensembles.cpp
+    src/GB/Game/WorldLab.cpp
     src/GB/Game/HouseModules.cpp
     src/GB/Game/HouseWorks.cpp
     src/GB/Game/RecipeChoices.cpp
