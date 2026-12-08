@@ -15,7 +15,8 @@ namespace GB
 	//   tags        "Building", "Building.Kind.<id>", "Building.Site" while it is being built and "Building.Done" once it stands, and "Building.Ready"
 	//               while the materials of the current phase are all there (only then can it be worked)
 	//   attributes  "Phase" (0 .. phases; = phases when done), "Work" (seconds of work put into the current phase) and "Delivered.<item>" (units of
-	//               the current phase's materials already brought to the site)
+	//               the current phase's materials already brought to the site); optionally "WorkRate" (each Build's work is multiplied by it: the
+	//               clan's builders' yard, GB/Game/Ensembles.h; none = 1)
 	// Building goes phase by phase (foundation, frame, roof...): the materials of the phase are carried to the site (DeliverToSite), then someone works
 	// it with the ability Build (the event "Event.Building.Work" on the site; the BuildingSystem adds the work), and when the phase has had its work
 	// the next one starts. Each phase is a visible part that grows while it is built (made of the engine's primitives, like the nodes).

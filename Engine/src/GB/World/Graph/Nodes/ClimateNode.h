@@ -18,4 +18,14 @@ namespace GB
 		TgNodeSchema Describe() const override;
 		bool Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const override;
 	};
+
+	// "zone_relief": the ground each climate zone gives the hills (the zones' weights from a climate node): the steppe's broad, flattened plains
+	// with long low swells, the taiga's hummocks and moraine, the tundra's stony ridges and knobs (and its outcrops of bare rock), the desert's
+	// dunes. Inputs: height; taiga, steppe, desert, tundra (optional, each 0..1). Outputs: height; outcrop (0..1, bare rock on the tundra's ridges).
+	class ZoneReliefNode final : public ITerrainNode
+	{
+	public:
+		TgNodeSchema Describe() const override;
+		bool Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const override;
+	};
 }

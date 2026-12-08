@@ -3,6 +3,7 @@
 #include "GB/World/Water/WaterPlanner.h"
 #include "GB/World/Graph/TerrainGraph.h"
 #include "GB/World/Heightmap.h"
+#include "GB/World/TerrainNoise.h"
 #include <algorithm>
 #include <cmath>
 
@@ -19,29 +20,38 @@ namespace GB
 			return inputs.size() > slot && inputs[slot] && inputs[slot]->Kind == kind ? inputs[slot] : nullptr;
 		}
 
-		// Swings a course from side to side where the ground is flat: a sine across the course, its wavelength about 11 river widths, its
-		// amplitude `amount` widths on flat ground and none where the river falls faster than 2 %; still at both ends (the source and the mouth
-		// stay where the trace put them).
+		// Swings a course from side to side where the ground is flat, so no two reaches are alike: the bends' length (about 11 river widths)
+		// and their reach (`amount` widths) wander along the course with noise of the seed, some reaches run almost straight, the bends lean
+		// (a second harmonic) and the whole course drifts a little on a longer scale. None where the river falls faster than 2 %; still at
+		// both ends (the source and the mouth stay where the trace put them).
 		void Meander(std::vector<glm::vec2>& path, const Heightmap& ground, float width, float amount, uint32_t seed)
 		{
 			if (amount <= 0.0f || path.size() < 5) return;
 			std::vector<float> along(path.size(), 0.0f);
 			for (size_t i = 1; i < path.size(); ++i) along[i] = along[i - 1] + glm::distance(path[i - 1], path[i]);
 			const float total = along.back();
+			const float wavelength = width * 11.0f;
 			if (total < width * 12.0f) return;
-			const float wavelength = width * 11.0f, phase = static_cast<float>(seed % 628u) * 0.01f;
+			const float u0 = static_cast<float>(seed % 997u) * 0.37f;   // (where along the noise this course starts)
+			auto noise = [&](float s, float scale, uint32_t k) { return TerrainNoise::Fbm(u0 + s / scale, 5.3f + static_cast<float>(k), 2, seed * 13u + k); };
 			std::vector<glm::vec2> out = path;
+			float phase = static_cast<float>(seed % 628u) * 0.01f;
+			const float lean = (noise(0.0f, 1.0f, 9) - 0.5f) * 3.0f;
 			for (size_t i = 1; i + 1 < path.size(); ++i)
 			{
+				const float ds = along[i] - along[i - 1];
+				// the bend's length: from 0.55 to 1.7 of the mean, changing over a few bends
+				phase += ds / (wavelength * glm::mix(0.55f, 1.7f, noise(along[i], wavelength * 3.0f, 1))) * 6.2831853f;
 				const glm::vec2 dir = path[i + 1] - path[i - 1];
 				if (glm::length(dir) < 1e-4f) continue;
 				const glm::vec2 across = glm::normalize(glm::vec2(-dir.y, dir.x));
 				const float drop = std::abs(ground.GetHeight(path[i - 1].x, path[i - 1].y) - ground.GetHeight(path[i + 1].x, path[i + 1].y)) / glm::length(dir);
-				const float flat = 1.0f - glm::smoothstep(0.006f, 0.02f, drop);
-				const float ends = glm::smoothstep(0.0f, wavelength, along[i]) * glm::smoothstep(0.0f, wavelength * 0.7f, total - along[i]);
-				// two sines, so the bends are not all alike
-				const float swing = std::sin(along[i] / wavelength * 6.2831853f + phase) + 0.35f * std::sin(along[i] / wavelength * 2.7f * 6.2831853f + phase * 1.7f);
-				out[i] = path[i] + across * (swing * amount * width * flat * ends);
+				const float flat = 1.0f - 0.6f * glm::smoothstep(0.006f, 0.1f, drop);   // (tighter bends down a slope: a stream winds down a hillside too)
+				const float ends = glm::smoothstep(0.0f, wavelength, along[i]) * glm::smoothstep(0.0f, wavelength * 0.35f, total - along[i]);
+				// the bends' reach: from a straight run to wide loops
+				const float reach = glm::smoothstep(0.22f, 0.5f, noise(along[i], wavelength * 2.2f, 2)) * glm::mix(0.5f, 1.45f, noise(along[i], wavelength * 0.9f, 3));
+				const float swing = std::sin(phase) + 0.3f * std::sin(2.0f * phase + lean) + 1.2f * (noise(along[i], wavelength * 4.0f, 4) - 0.5f);
+				out[i] = path[i] + across * (swing * reach * amount * width * flat * ends);
 			}
 			path = out;
 		}
@@ -133,12 +143,14 @@ namespace GB
 			{ "EndLevel", -1e9, -1e9, 1000, false, "metres: the level of the still water it ends in when that is not the lake (the sea); -1e9 = none" },
 			{ "Meander", 0, 0, 3, false, "how far the river swings from side to side where the ground is flat (times its width; 0 = as traced)" },
 			{ "Delta", 0, 0, 4, true, "branches the river splits into before its lake (0 = one mouth)" },
+			{ "WidthVariation", 0, 0, 0.8, false, "how much the width swings along the course: pools and narrows (0 = even)" },
+			{ "Seed", 0, 0, 100, true, "" },
 			{ "DryAbove", 0.55, 0, 1, false, "a tributary whose course averages more of the 'dry' input than this is a dry bed" },
 		};
 		return s;
 	}
 
-	bool RiverCarveNode::Run(const TgNode& node, const TgContext&, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const
+	bool RiverCarveNode::Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const
 	{
 		const TgValue* height = Input(inputs, 0, TgPortKind::Field);
 		const TgValue* course = Input(inputs, 1, TgPortKind::Paths);
@@ -158,6 +170,8 @@ namespace GB
 		if (course->Paths.Items.empty()) return true;   // no river was traced: nothing to carve
 		const TgValue* dry = Input(inputs, 3, TgPortKind::Field);
 		const float meander = static_cast<float>(TgParam(node, "Meander", 0.0));
+		const float widthVariation = static_cast<float>(TgParam(node, "WidthVariation", 0.0));
+		const uint32_t seed = ctx.Seed * 2654435761u + static_cast<uint32_t>(TgParam(node, "Seed", 0.0)) * 97u;
 
 		const TgPath& traced = course->Paths.Items[0];
 		RiverShape river;
@@ -215,34 +229,62 @@ namespace GB
 				}
 			}
 		}
-		Meander(river.Path, heightmap, river.Width, meander, static_cast<uint32_t>(f.N) * 31u + static_cast<uint32_t>(river.Path.size()));
+		Meander(river.Path, heightmap, river.Width, meander, seed + 11u);
+		river.WidthVariation = widthVariation;
+		river.VariationSeed = seed + 23u;
 		const LakeShape mouthLake = lake ? ShapeOf(*lake) : LakeShape{};
 
-		// a delta: before its lake the river splits; besides the main channel, branches leave it a little upstream and fan out to the shore,
-		// each a smaller river of its own into the same lake
+		// a delta: only where the river comes slowly over flat ground into its lake. It splits just before the shore: one to `Delta` branches,
+		// each leaving the main channel at its own point along it, heading on with it before it bends off to its own mouth some way round the
+		// shore, of its own width and with a bend or two of its own; a fan of channels of different lengths, not a fork of straight tines
 		const int delta = lake ? std::clamp(static_cast<int>(TgParam(node, "Delta", 0.0)), 0, 4) : 0;
 		std::vector<RiverShape> branches;
 		if (delta > 0 && river.Path.size() >= 6)
 		{
+			auto rnd = [&](int k, float salt) { return TerrainNoise::ValueNoise(static_cast<float>(k) + 0.5f, salt, seed + 41u); };
+			// where the course reaches the shore, and how steeply it comes down to it over the last 60 m
+			size_t shore = river.Path.size() - 1;
+			for (size_t i = 0; i < river.Path.size(); ++i)
+				if (lake->Outline.EffectiveDistance(river.Path[i], lake->Center) <= lake->Radius) { shore = i; break; }
 			float back = 0.0f;
-			size_t split = river.Path.size() - 1;
-			while (split > 2 && back < std::max(28.0f, river.Width * 6.0f)) { back += glm::distance(river.Path[split], river.Path[split - 1]); --split; }
-			const glm::vec2 from = river.Path[split], mouth = river.Path.back();
-			for (int b = 0; b < delta; ++b)
+			size_t up = shore;
+			while (up > 0 && back < 60.0f) { back += glm::distance(river.Path[up], river.Path[up - 1]); --up; }
+			const float drop = back > 1.0f ? std::abs(heightmap.GetHeight(river.Path[up].x, river.Path[up].y) - heightmap.GetHeight(river.Path[shore].x, river.Path[shore].y)) / back : 1.0f;
+			const int count = drop < 0.03f ? 1 + static_cast<int>(rnd(0, 1.5f) * static_cast<float>(delta) * 0.999f) : 0;
+			const glm::vec2 mouth = river.Path[shore];
+			for (int b = 0; b < count; ++b)
 			{
-				// alternately to one side and the other of the main mouth, farther each pair (about 25 and 45 degrees round the lake from it)
-				const float side = (b % 2 == 0 ? 1.0f : -1.0f) * (0.42f + 0.35f * static_cast<float>(b / 2));
+				// its own split: 0.8 to 2.4 river widths (and at least 10 m) up from the shore
+				const float upstream = std::max(10.0f, river.Width * glm::mix(0.8f, 2.4f, rnd(b, 3.5f)));
+				float along = 0.0f;
+				size_t split = shore;
+				while (split > 1 && along < upstream) { along += glm::distance(river.Path[split], river.Path[split - 1]); --split; }
+				const glm::vec2 from = river.Path[split];
+				const glm::vec2 heading = glm::normalize(river.Path[split + 1] - river.Path[split - 1] + glm::vec2(1e-5f, 0.0f));
+				// its mouth: to one side and the other in turn, 12 to 40 m round the shore from the main one (more for the later ones)
+				const float side = (b % 2 == 0 ? 1.0f : -1.0f) * (1.0f + 0.6f * static_cast<float>(b / 2));
 				const glm::vec2 out0 = mouth - lake->Center;
-				const float a0 = std::atan2(out0.y, out0.x) + side * 40.0f / std::max(lake->Radius, 10.0f);
+				const float a0 = std::atan2(out0.y, out0.x) + side * glm::mix(12.0f, 28.0f, rnd(b, 5.5f)) / std::max(lake->Radius, 10.0f);
 				const glm::vec2 dir(std::cos(a0), std::sin(a0));
-				const glm::vec2 end = lake->Center + dir * lake->Radius * lake->Outline.RadiusFactor(a0) * 0.95f;
+				const glm::vec2 end = lake->Center + dir * lake->Radius * lake->Outline.RadiusFactor(a0) * 0.9f;
+				// a curve that leaves along the main channel and bends to its mouth, with a wiggle of its own
+				const float span = glm::distance(from, end);
+				const glm::vec2 c1 = from + heading * span * glm::mix(0.25f, 0.5f, rnd(b, 7.5f));
+				const float wiggle = glm::mix(-1.0f, 1.0f, rnd(b, 9.5f)) * river.Width * 0.6f, bends = glm::mix(1.0f, 2.0f, rnd(b, 11.5f));
 				RiverShape branch;
-				const glm::vec2 mid = glm::mix(from, end, 0.5f) + (glm::mix(from, end, 0.5f) - glm::mix(from, mouth, 0.5f)) * 0.25f;
-				branch.Path = { from, glm::mix(from, mid, 0.5f), mid, glm::mix(mid, end, 0.5f), end };
+				const int steps = std::max(4, static_cast<int>(span / 5.0f));
+				for (int k = 0; k <= steps; ++k)
+				{
+					const float t = static_cast<float>(k) / static_cast<float>(steps);
+					glm::vec2 p = (1.0f - t) * (1.0f - t) * from + 2.0f * (1.0f - t) * t * c1 + t * t * end;
+					const glm::vec2 tangent = glm::normalize(2.0f * (1.0f - t) * (c1 - from) + 2.0f * t * (end - c1) + glm::vec2(1e-5f, 0.0f));
+					p += glm::vec2(-tangent.y, tangent.x) * wiggle * std::sin(t * 3.14159265f * bends) * std::sin(t * 3.14159265f);
+					branch.Path.push_back(p);
+				}
 				branch.Discharge.assign(branch.Path.size(), 0.35f);
-				branch.Width = river.Width * 0.55f;
-				branch.Depth = river.Depth * 0.7f;
-				branch.MouthLength = river.MouthLength * 0.6f;
+				branch.Width = river.Width * glm::mix(0.35f, 0.6f, rnd(b, 13.5f));
+				branch.Depth = river.Depth * 0.65f;
+				branch.MouthLength = river.MouthLength * 0.5f;
 				branch.SpringLength = 0.0f;
 				branch.FallSlope = 0.0f;
 				branches.push_back(branch);
@@ -273,9 +315,23 @@ namespace GB
 			shape.Width = river.Width * std::clamp(std::sqrt(flowHere / mainFlow), 0.3f, 0.75f);
 			shape.Depth = river.Depth * std::clamp(std::sqrt(flowHere / mainFlow), 0.4f, 0.8f);
 			shape.MouthLength = 6.0f;
-			Meander(shape.Path, heightmap, shape.Width, meander * 0.7f, static_cast<uint32_t>(t) * 977u + static_cast<uint32_t>(trib.Points.size()));
+			Meander(shape.Path, heightmap, shape.Width, meander * 0.7f, seed + static_cast<uint32_t>(t) * 977u);
+			shape.WidthVariation = widthVariation;
+			shape.VariationSeed = seed + static_cast<uint32_t>(t) * 31u + 5u;
 			const RiverSample join = out.Water.NearestRiver(shape.Path.back().x, shape.Path.back().y);
 			if (!join.Found) continue;
+			// (the river it joins was swung by its meanders after the trace: the tributary runs on to where that river now is)
+			if (const RiverData* into = out.Water.RiverOf(join); into && join.Segment + 1 < into->Points.size() && join.Distance > join.HalfWidth * 0.5f)
+			{
+				const glm::vec3 q = glm::mix(into->Points[join.Segment], into->Points[join.Segment + 1], join.T);
+				const glm::vec2 last = shape.Path.back(), to(q.x, q.z);
+				const int steps = std::max(1, static_cast<int>(glm::distance(last, to) / 6.0f));
+				for (int k = 1; k <= steps; ++k)
+				{
+					shape.Path.push_back(glm::mix(last, to, static_cast<float>(k) / static_cast<float>(steps)));
+					if (!shape.Discharge.empty()) shape.Discharge.push_back(shape.Discharge.back());
+				}
+			}
 			shape.EndLevel = join.Level;
 			float dryness = 0.0f;
 			if (dry && dry->Field.N > 1)

@@ -993,6 +993,15 @@
    "miner": "minera",
    "woodcutter": "leñadora",
    "player": "jugadora"
+  },
+  "ensemble": {
+   "hearth_home": "hogar",
+   "builders_yard": "patio de obras",
+   "larder": "despensa",
+   "sacred_ground": "lugar sagrado",
+   "stronghold": "baluarte",
+   "craft_quarter": "barrio artesano",
+   "village_green": "plaza del poblado"
   }
  },
  "entity": {
@@ -1888,6 +1897,22 @@
   {
    "re": "^the clan has learnt (.+), as (\\S+) asked$",
    "to": "el clan ha aprendido {techname:1}, como pidió {2}"
+  },
+  {
+   "re": "^the clan completes the set .+ \\((\\S+)\\): (.+)$",
+   "to": "el clan completa el conjunto {ensemble:1}"
+  },
+  {
+   "re": "^the clan loses the set .+ \\((\\S+)\\)$",
+   "to": "el clan pierde el conjunto {ensemble:1}"
+  },
+  {
+   "re": "^it completes the set .+ \\((\\S+)\\)$",
+   "to": "completa el conjunto {ensemble:1}"
+  },
+  {
+   "re": "^for the set .+ \\((\\S+)\\): (\\d+) of (\\d+)$",
+   "to": "para el conjunto {ensemble:1} ({2} de {3})"
   },
   {
    "re": "^the clan starts (.+) at [^(]+ \\(([^)]*)\\)$",
@@ -4231,6 +4256,24 @@
   "{0} saplings": "{0} plantones",
   "{0} thing to clear first": "{0} cosa que despejar antes",
   "{0} things to clear first": "{0} cosas que despejar antes",
-  "Mark an area of ground: the {0} level it to a height, clear it or plant saplings in it": "Marca un área de terreno: los {0} la nivelan a una altura, la desbrozan o plantan plantones en ella"
+  "Mark an area of ground: the {0} level it to a height, clear it or plant saplings in it": "Marca un área de terreno: los {0} la nivelan a una altura, la desbrozan o plantan plantones en ella",
+  "Ensembles": "Conjuntos",
+  "Buildings that stand together give more: {0} of {1} complete": "Los edificios juntos dan más: {0} de {1} completos",
+  "complete": "completo",
+  "lacks {0} within {1} m": "falta {0} a menos de {1} m",
+  "warmth +{0} around it": "calor +{0} alrededor",
+  "company +{0} around it": "compañía +{0} alrededor",
+  "rest +{0} for who sleeps there": "descanso +{0} a quien duerme allí",
+  "wounds heal +{0} there": "las heridas curan +{0} allí",
+  "defense +{0}": "defensa +{0}",
+  "+{0} store cap": "+{0} de capacidad del almacén",
+  "food keeps x{0}": "la comida dura x{0}",
+  "mood x{0}": "ánimo x{0}",
+  "building x{0}": "obras x{0}",
+  "with {0} within {1} m it makes the ensemble {2}: {3}": "con {0} a menos de {1} m forma el conjunto {2}: {3}",
+  "Completes the ensemble {0}: {1}": "Completa el conjunto {0}: {1}",
+  "Starts the ensemble {0} ({1} of {2})": "Empieza el conjunto {0} ({1} de {2})",
+  "Adds to the ensemble {0} ({1} of {2})": "Suma al conjunto {0} ({1} de {2})",
+  "Too far for the ensemble {0}: within {1} m of {2}": "Lejos del conjunto {0}: ponlo a menos de {1} m de {2}"
  }
 }

@@ -208,6 +208,7 @@ gb_test(settlement_planner settlement_planner_test.cpp POOL GBSimTests LINK GB::
 # T260: no site, building or field on another's footprint (the query, StartSite, the planner, the fields, two clans)
 gb_test(ground_footprint ground_footprint_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(yards yards_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # T367: yards.json closures and sizes, the houses' saved state
+gb_test(ensembles ensembles_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # building ensembles: data, which group stands, the planner, the bonuses in a clan
 # The timetable alone (parts of the day, shifts, agenda factors)
 gb_test(schedule schedule_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # The claims on nodes alone (first piece of the logistics)

@@ -105,6 +105,23 @@ namespace GB::Editor
 		}
 	}
 
+	// What a building ensemble gives (GB/Game/Ensembles.h), in the player's words: "calor +0,12 alrededor, ánimo x1,04".
+	std::string EnsembleGivesText(const EnsembleGives& g, const Lang& L)
+	{
+		std::string s;
+		auto add = [&](const std::string& part) { s += (s.empty() ? "" : ", ") + part; };
+		if (g.Warmth > 0.0f) add(L.Text("warmth +{0} around it", L.Num(g.Warmth, 2)));
+		if (g.Culture > 0.0f) add(L.Text("company +{0} around it", L.Num(g.Culture, 2)));
+		if (g.Rest > 0.0f) add(L.Text("rest +{0} for who sleeps there", L.Num(g.Rest, 2)));
+		if (g.Healing > 0.0f) add(L.Text("wounds heal +{0} there", L.Num(g.Healing, 1)));
+		if (g.Defense > 0.0f) add(L.Text("defense +{0}", L.Num(g.Defense, 2)));
+		if (g.StoreCap > 0) add(L.Text("+{0} store cap", g.StoreCap));
+		if (g.Keep < 1.0f) add(L.Text("food keeps x{0}", L.Num(1.0f / g.Keep, 2)));
+		if (g.Mood > 1.0f) add(L.Text("mood x{0}", L.Num(g.Mood, 2)));
+		if (g.Build > 1.0f) add(L.Text("building x{0}", L.Num(g.Build, 2)));
+		return s;
+	}
+
 	// ------------------------------------------------------------------ the village (Tab, U)
 	void EditorApp::DrawVillageSheet(const Tribe& t)
 	{
@@ -202,6 +219,35 @@ namespace GB::Editor
 			ImGui::TextDisabled("%s", L.Line(n.Why).c_str());
 		}
 
+		// the building ensembles: which stand, how far the others are and what each gives (a list of goals for the village)
+		if (const std::vector<EnsembleState>& sets = t.Ensembles(); !sets.empty())
+		{
+			Heading(L.Text("Ensembles"));
+			int complete = 0;
+			for (const EnsembleState& e : sets) complete += e.Complete ? 1 : 0;
+			Dim(L.Text("Buildings that stand together give more: {0} of {1} complete", complete, static_cast<int>(sets.size())));
+			auto building = [&](const std::string& id) { const auto d = m_Buildings.Defs.find(id); return L.Name("building", id, d != m_Buildings.Defs.end() ? d->second.Name : std::string()); };
+			for (const EnsembleState& e : sets)
+			{
+				const int slots = static_cast<int>(e.Def->Slots.size());
+				std::string note = EnsembleGivesText(e.Def->Gives, L);
+				if (!e.Complete)
+				{
+					std::string lacks;
+					for (size_t k = 0; k < e.Def->Slots.size(); ++k)
+					{
+						if (!e.Filled[k].empty()) continue;
+						std::string any;
+						for (size_t i = 0; i < e.Def->Slots[k].size() && i < 3; ++i) any += (i ? L.Text(" or ") : std::string()) + building(e.Def->Slots[k][i]);
+						lacks += (lacks.empty() ? "" : "; ") + any;
+					}
+					note += ". " + Lang::Cap(L.Text("lacks {0} within {1} m", lacks, L.Num(e.Def->Within, 0)));
+				}
+				Meter(Lang::Cap(L.Name("ensemble", e.Def->Id, e.Def->Name)), static_cast<float>(e.Have) / static_cast<float>(std::max(1, slots)),
+					e.Complete ? L.Text("complete") : L.Text("{0} of {1}", e.Have, slots), e.Complete ? T::Good : e.Have > 0 ? T::Ochre : T::BoneDim, note);
+			}
+		}
+
 		Heading(L.Text("Rites and beliefs"));
 		const SocialState& social = t.Social();
 		if (social.Rite.Active())
@@ -275,6 +321,24 @@ namespace GB::Editor
 			out.push_back(def.FoodCap > 0 ? L.Text("when food goes off, the clan rebuilds its {0} into this one", old)   // T256: a better food store
 				: L.Text("once the clan can raise it, it stops planning {0}", old));
 		}
+		// the building ensembles it is a piece of (GB/Game/Ensembles.h): with whom, how near, and what the set gives
+		if (const EnsembleRules& sets = DefaultEnsembleRules(); !sets.Sets.empty())
+			for (const EnsembleDef& e : sets.Sets)
+			{
+				size_t mine = e.Slots.size();
+				for (size_t k = 0; k < e.Slots.size(); ++k)
+					if (std::find(e.Slots[k].begin(), e.Slots[k].end(), def.Id) != e.Slots[k].end()) mine = k;
+				if (mine == e.Slots.size()) continue;
+				std::string with;
+				for (size_t k = 0; k < e.Slots.size(); ++k)
+				{
+					if (k == mine) continue;
+					std::string any;
+					for (size_t i = 0; i < e.Slots[k].size() && i < 2; ++i) any += (i ? L.Text(" or ") : std::string()) + name(e.Slots[k][i]);
+					with += (with.empty() ? "" : ", ") + any;
+				}
+				out.push_back(L.Text("with {0} within {1} m it makes the ensemble {2}: {3}", with, L.Num(e.Within, 0), L.Name("ensemble", e.Id, e.Name), EnsembleGivesText(e.Gives, L)));
+			}
 		if (out.empty()) out.push_back(L.Text("no lasting effect"));
 		return out;
 	}

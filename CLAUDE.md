@@ -31,6 +31,10 @@
 - Los efectos son solo provisiones genéricas (`shelter`, `rest`, `warmth`, `station`, `store`, `storeCap`, `keep`, `defense`, `healing`, `culture`, `aura`,
   `supersedes`); nada de código por edificio. `defense` se suma entre edificios; `keep` cuenta el menor de los que están en pie (> 0).
 - Objetos y recetas no tienen copia en C++, pero uno nuevo arrastra reachability, montones y props: evitarlos si un intermedio existente sirve.
+- **Conjuntos** (`assets/data/ensembles.json`, `GB/Game/Ensembles.h`): edificios que, en pie a menos de `within` m del primero (su ancla), dan bonos
+  genéricos extra (`warmth`, `culture`, `rest`, `healing`, `defense`, `storeCap`, `keep`, `mood`, `build`). Cada conjunto cuenta una vez por clan; el
+  planificador pide la pieza que falta y la coloca cerca. Un edificio nuevo puede entrar en un hueco (`slots`) de un conjunto sin código; el test
+  `ensembles` comprueba que cada id nombrado existe. Nombre en español en `names.ensemble` de `assets/ui/lang/es.json`.
 - Al añadir o cambiar edificios, actualizar `../documentation/01_diseno/PROGRESION.md` (§3 tabla y árbol, §4 tabla y recuento) y el recuento de `../documentation/02_tecnico/gameplay/ASENTAMIENTOS.md`.
 
 ## Piezas visuales (`visuals.json`)
@@ -96,6 +100,9 @@
   `BirdHabitat`/`FishHabitat` en código (buitres en estepa y desierto, garzas junto al agua, truchas en el agua dulce de taiga y tundra). En el
   editor: `ecology habitat [especie] [x z]`, `ecology where`, `visuals creatures`, `fish vultures|herons|trout`. Falta: llevar a
   `../documentation/02_tecnico/gameplay/FAUNA.md` el borrador de la sesión del 2026-12-08 (el repo de documentación no estaba en el contenedor).
+- **Conjuntos de edificios** (2026-12-08): hechos en código, datos, UI (hoja del poblado y descripción de cada edificio) y test `ensembles`. Falta:
+  documentarlos en `../documentation/01_diseno/PROGRESION.md` (el repo de documentación no estaba en el contenedor), medir en GBSim/laboratorio cuántos
+  conjuntos completa un clan en una partida larga y ajustar los bonos.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

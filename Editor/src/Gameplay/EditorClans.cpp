@@ -50,6 +50,7 @@ namespace GB::Editor
 		t.SetInteractives(&m_Interactives.Defs);
 		t.SetTechs(&m_Techs);
 		t.SetBuildings(&m_Buildings.Defs);   // H8: every clan builds
+		t.SetEnsembles(&DefaultEnsembleRules());   // and its buildings make sets that give more together (assets/data/ensembles.json)
 		t.SetGround([this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; });
 		t.SetSoil([this](float x, float z) { return m_World.IsBuilt() ? m_World.World().FertilityAt(x, z) : 0.5f; });   // the fields' soil: the world's fertility
 		t.SetWellDigger([this](const std::string& name, const glm::vec2& at) { PlaceWell(name, at); });   // a big village digs more wells

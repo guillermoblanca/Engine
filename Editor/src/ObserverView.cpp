@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -2445,13 +2446,76 @@ namespace GB::Editor
 			dl->AddCircleFilled(front, 4.0f, col);
 		}
 		else centre = mouse;
+		// the building ensembles it is a piece of (GB/Game/Ensembles.h): on the ground, the reach round the group it could join (green when the ghost is
+		// inside it, ochre when not); on the card, whether here it completes the set, adds to it, starts it or stands too far from it
+		struct SetHint { std::string Text; ImU32 Colour; };
+		std::vector<SetHint> sets;
+		if (const EnsembleRules* rules = clan->Folk->EnsembleSet())
+		{
+			std::vector<EnsemblePiece> pieces = clan->Folk->EnsemblePieces();
+			std::vector<EnsemblePiece> with = pieces;
+			with.push_back({ def->first, "(here)", { x, z }, true });
+			for (const EnsembleDef& e : rules->Sets)
+			{
+				bool member = false;
+				for (const auto& slot : e.Slots) member = member || std::find(slot.begin(), slot.end(), def->first) != slot.end();
+				if (!member) continue;
+				const EnsembleState before = EvaluateEnsemble(e, pieces, true);
+				if (before.Complete) continue;   // (the clan has it: one more changes nothing)
+				const EnsembleState after = EvaluateEnsemble(e, with, true);
+				const int slots = static_cast<int>(e.Slots.size());
+				const std::string name = L.Name("ensemble", e.Id, e.Name);
+				const bool inside = before.Have > 0 && glm::distance(before.Centre, glm::vec2(x, z)) <= e.Within;
+				if (before.Have > 0)   // the reach round the group it could join
+				{
+					ImVec2 ring[48];
+					bool on = true;
+					for (int i = 0; i < 48 && on; ++i)
+					{
+						const float t = static_cast<float>(i) * 6.2831853f / 48.0f;
+						on = screen(before.Centre.x + e.Within * std::cos(t), before.Centre.y + e.Within * std::sin(t), 0.2f, ring[i]);
+					}
+					const ImU32 rc = after.Complete || inside ? T::Good : T::Ochre;
+					if (on)
+					{
+						dl->AddPolyline(ring, 48, T::Faded(T::Outline, 0.6f), ImDrawFlags_Closed, 3.5f);
+						dl->AddPolyline(ring, 48, T::Faded(rc, 0.85f), ImDrawFlags_Closed, 2.0f);
+					}
+					// and a tie from the ghost to the piece it would join: the ring can be wider than the view, the tie always reads
+					if (ImVec2 anchor; ok && screen(before.Centre.x, before.Centre.y, 0.3f, anchor))
+					{
+						const ImVec2 d(centre.x - anchor.x, centre.y - anchor.y);
+						const float len = std::sqrt(d.x * d.x + d.y * d.y);
+						for (float t = 0.0f; t < len; t += 14.0f)   // (dashed: a link, not a wall)
+						{
+							const float t1 = std::min(t + 8.0f, len);
+							const ImVec2 a0(anchor.x + d.x * t / len, anchor.y + d.y * t / len), a1(anchor.x + d.x * t1 / len, anchor.y + d.y * t1 / len);
+							dl->AddLine(a0, a1, T::Outline, 4.5f);
+							dl->AddLine(a0, a1, rc, 2.5f);
+						}
+						dl->AddCircleFilled(anchor, 6.0f, T::Outline);
+						dl->AddCircleFilled(anchor, 4.5f, rc);
+					}
+				}
+				if (after.Complete) sets.push_back({ L.Text("Completes the ensemble {0}: {1}", name, EnsembleGivesText(e.Gives, L)), T::Good });
+				else if (after.Have > before.Have)
+					sets.push_back({ before.Have == 0 ? L.Text("Starts the ensemble {0} ({1} of {2})", name, after.Have, slots) : L.Text("Adds to the ensemble {0} ({1} of {2})", name, after.Have, slots), T::Ochre });
+				else if (before.Have > 0)
+				{
+					const std::string anchor = before.Anchor.empty() ? std::string() : L.Entity(before.Anchor);
+					sets.push_back({ L.Text("Too far for the ensemble {0}: within {1} m of {2}", name, L.Num(e.Within, 0), anchor), T::Warn });
+				}
+			}
+		}
 		// beside the cursor (or the pinned ghost): what it costs and the vote foreseen, or why not
 		const ImVec2 at = m_Hand.Pinned ? centre : mouse;
 		const bool flipX = at.x > ox + w * 0.62f, flipY = at.y > oy + h * 0.7f;   // (the card turns to the side with room: it never leaves the window)
 		ImGui::SetNextWindowPos(ImVec2(at.x + (flipX ? -22.0f : 22.0f), at.y + (flipY ? -18.0f : 18.0f)), ImGuiCond_Always, ImVec2(flipX ? 1.0f : 0.0f, flipY ? 1.0f : 0.0f));
 		if (ImGui::Begin("Ghost##hand", nullptr, card))
 		{
+			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());   // (over the clan's sheet: the card is what the hand is reading now)
 			ImGui::TextUnformatted(Lang::Cap(L.Name("building", def->first, def->second.Name)).c_str());
+			for (const SetHint& hint : sets) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(hint.Colour), "%s", hint.Text.c_str());
 			if (p.Ok && m_Director.Colony())   // T269: a plan, at once: no cost, no vote
 			{
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Good), "%s", L.Text("The clan raises it here with its own material").c_str());

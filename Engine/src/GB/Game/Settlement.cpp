@@ -345,7 +345,7 @@ namespace GB
 		AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
 		if (!asc) return;
 		const glm::vec2 pos = Where(m);
-		bool roof = m.Job != "sleep";
+		bool roof = m.Job != "sleep", underRoof = false;
 		for (const Placed& p : Placements())
 		{
 			if (!p.State.Done) continue;
@@ -353,7 +353,7 @@ namespace GB
 			const float distance = glm::distance(pos, p.Pos);
 			if (!roof && d.Shelter > 0 && distance < d.Radius() + 0.6f)
 			{
-				roof = true;
+				roof = underRoof = true;
 				if (d.Rest > 0.0f) SatisfyNeed(*asc, NeedName::Rest, d.Rest * dt);
 				if (d.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, d.Warmth * dt);
 				continue;
@@ -362,13 +362,22 @@ namespace GB
 			if (d.Shelter == 0 && d.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, d.Warmth * dt);
 			if (d.Culture > 0.0f) SatisfyNeed(*asc, NeedName::Company, d.Culture * dt);
 		}
+		// the standing ensembles round it (a hearth among the houses warms the yard between them; who sleeps there rests better)
+		for (const EnsembleState& e : Ensembles())
+		{
+			if (!e.Complete || glm::distance(pos, e.Centre) > e.Reach()) continue;
+			const EnsembleGives& g = e.Def->Gives;
+			if (g.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, g.Warmth * dt);
+			if (g.Culture > 0.0f) SatisfyNeed(*asc, NeedName::Company, g.Culture * dt);
+			if (g.Rest > 0.0f && underRoof) SatisfyNeed(*asc, NeedName::Rest, g.Rest * dt);
+		}
 	}
 
 	float Tribe::Defense() const
 	{
 		float d = 0.0f;
 		for (const Placed& p : Placements()) if (p.State.Done) d += p.Def->Defense;
-		return d + m_Modules.ClosureDefense();   // T367f: the yards' closures (capped: yards.json rules.defenseCap)
+		return d + m_Modules.ClosureDefense() + (m_Ensembles ? EnsembleBonus().Defense : 0.0f);   // T367f: the yards' closures (capped: yards.json rules.defenseCap); the ensembles
 	}
 
 	float Tribe::HealingAt(const glm::vec2& at) const
@@ -377,6 +386,9 @@ namespace GB
 		if (!m_Buildings) return h;
 		for (const Placed& p : Placements())
 			if (p.State.Done && p.Def->Healing > 0.0f && glm::distance(at, p.Pos) <= p.Def->Reach()) h += p.Def->Healing;
+		if (m_Ensembles)
+			for (const EnsembleState& e : Ensembles())
+				if (e.Complete && e.Def->Gives.Healing > 0.0f && glm::distance(at, e.Centre) <= e.Reach()) h += e.Def->Gives.Healing;
 		return h;
 	}
 
@@ -400,6 +412,7 @@ namespace GB
 				if (!p.Def->Store.empty() && p.Def->Store != "main")
 					if (const auto k = Config.Econ.Logistics.Stores.find(p.Def->Store); k != Config.Econ.Logistics.Stores.end()) n += std::max(0, k->second.Cap);
 			}
+		if (m_Ensembles) n += EnsembleBonus().StoreCap;
 		return n;
 	}
 
@@ -408,7 +421,49 @@ namespace GB
 		float k = 1.0f;
 		if (!m_Buildings) return k;
 		for (const Placed& p : Placements()) if (p.State.Done) k = std::min(k, p.Def->Keep);
+		if (m_Ensembles) k *= EnsembleBonus().Keep;
 		return k;
+	}
+
+	std::vector<EnsemblePiece> Tribe::EnsemblePieces() const
+	{
+		std::vector<EnsemblePiece> out;
+		if (!m_Buildings) return out;
+		for (const Placed& p : Placements()) out.push_back({ p.Def->Id, p.Name, p.Pos, p.State.Done });
+		return out;
+	}
+
+	const std::vector<EnsembleState>& Tribe::Ensembles() const
+	{
+		if (!m_Ensembles || !m_Buildings) { m_EnsembleCache.clear(); return m_EnsembleCache; }
+		// (every second of the clan's time: a building stands or falls far more seldom, and ShelterNeeds asks for every member on every step)
+		if (m_EnsemblesAt < 0.0 || m_Time < m_EnsemblesAt || m_Time - m_EnsemblesAt >= 1.0 || m_EnsembleCache.size() != m_Ensembles->Sets.size())
+		{
+			m_EnsembleCache = EvaluateEnsembles(*m_Ensembles, EnsemblePieces());
+			m_EnsemblesAt = m_Time;
+		}
+		return m_EnsembleCache;
+	}
+
+	EnsembleGives Tribe::EnsembleBonus() const { return CombinedGives(Ensembles()); }
+
+	std::string Tribe::EnsembleReport() const
+	{
+		std::string s;
+		for (const EnsembleState& e : Ensembles())
+		{
+			s += e.Def->Id + " (" + e.Def->Name + "): " + (e.Complete ? std::string("complete") : std::to_string(e.Have) + " of " + std::to_string(e.Def->Slots.size()));
+			s += " - gives " + DescribeGives(e.Def->Gives);
+			if (!e.Complete)
+			{
+				std::string lacks;
+				for (size_t k = 0; k < e.Def->Slots.size(); ++k)
+					if (e.Filled[k].empty()) lacks += (lacks.empty() ? "" : "; ") + e.Def->Slots[k].front() + (e.Def->Slots[k].size() > 1 ? " or another" : "");
+				s += " - lacks " + lacks;
+			}
+			s += "\n";
+		}
+		return s;
 	}
 
 	int Tribe::InFlight(const std::string& site, const std::string& item) const
@@ -532,6 +587,7 @@ namespace GB
 			}
 			return std::string();
 		};
+		if (m_Ensembles) facts.EnsembleWant = EnsembleWishes(*m_Ensembles, EnsemblePieces());
 		std::vector<BuildingNeed> needs = PlanBuildingNeeds(facts);
 		if (sheltersOnly)
 			needs.erase(std::remove_if(needs.begin(), needs.end(), [&](const BuildingNeed& n) { return m_Buildings->at(n.Building).Shelter <= 0; }), needs.end());
@@ -732,6 +788,42 @@ namespace GB
 				std::snprintf(t, sizeof t, "%6.1f ", m_Time);
 				m_Log.push_back(std::string(t) + p.Name + " stands: " + Provides(*p.Def));
 			}
+		// the ensembles: the log tells when one is completed (or broken), and the work of the clan's open sites goes as fast as its builders' yard lets it
+		if (m_Ensembles)
+		{
+			std::set<std::string> standing;
+			for (const EnsembleState& e : Ensembles())
+				if (e.Complete)
+				{
+					standing.insert(e.Def->Id);
+					if (m_EnsemblesSeeded && !m_EnsemblesStanding.count(e.Def->Id))
+					{
+						char t[48];
+						std::snprintf(t, sizeof t, "%6.1f ", m_Time);
+						m_Log.push_back(std::string(t) + "the clan completes the set " + e.Def->Name + " (" + e.Def->Id + "): " + DescribeGives(e.Def->Gives));
+					}
+				}
+			for (const std::string& id : m_EnsemblesStanding)
+				if (m_EnsemblesSeeded && !standing.count(id))
+					if (const EnsembleDef* d = m_Ensembles->Find(id))
+					{
+						char t[48];
+						std::snprintf(t, sizeof t, "%6.1f ", m_Time);
+						m_Log.push_back(std::string(t) + "the clan loses the set " + d->Name + " (" + d->Id + ")");
+					}
+			m_EnsemblesStanding = std::move(standing);
+			m_EnsemblesSeeded = true;
+			const float rate = EnsembleBonus().Build;
+			for (const Placed& p : Placements())
+			{
+				if (p.State.Done) continue;
+				AbilitySystemComponent* a = m_Gameplay->Find(p.Name);
+				if (!a) continue;
+				AttributeSet& at = a->Attributes();
+				if (at.Has("WorkRate")) { if (at.Base("WorkRate") != rate) at.SetBase("WorkRate", rate); }
+				else if (rate != 1.0f) at.Define("WorkRate", rate, 0.1f, 10.0f);
+			}
+		}
 		if (m_DigWell && m_Entities)   // a dug well that stands gets its well (once: it is found by name, a save keeps it)
 			for (const Placed& p : Placements())
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
@@ -819,6 +911,19 @@ namespace GB
 						return std::log1p(HouseholdWork(home, p)) + 1.5f * near - 2.0f * glm::distance(p, Config.Economy.Camp) / reach;
 					};
 				}
+			}
+			// the piece of a building ensemble goes by the others (within its reach, the nearer the better), wherever else it would like to be
+			if (need.Within > 0.0f)
+			{
+				const float reach = std::max(Config.Exploration.HomeRadius, 20.0f);
+				const float within = std::max(0.5f, need.Within - 0.5f);
+				where.Rings = std::max(where.Rings, std::max(5, static_cast<int>((VillageReach() - where.SiteRadius) / 3.0f)));
+				where.Prefer = [this, before = where.Prefer, near = need.Near, within, reach](const glm::vec2& p)
+				{
+					const float d = glm::distance(p, near);
+					const float base = before ? before(p) : -0.5f * glm::distance(p, Config.Economy.Camp) / reach;
+					return base + (d <= within ? 4.0f - d / within : 0.0f);
+				};
 			}
 			if (const std::optional<glm::vec2> spot = PlaceSite(where))
 			{

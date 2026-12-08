@@ -479,6 +479,9 @@ namespace GB
 		m_Placed.clear();
 		m_PlacedAt = -1.0;
 		m_Announced.clear();
+		m_EnsemblesStanding.clear();
+		m_EnsemblesSeeded = false;
+		m_EnsemblesAt = -1.0;
 		m_SiteWaiting.clear();
 		m_NoPlace.clear();
 		m_Households.clear();
