@@ -59,10 +59,10 @@ namespace GB
 				{
 					// (and in patches of tens of metres, lusher and paler, so no zone is one flat colour)
 					const float patch = Fbm2(x / 70.0f, z / 70.0f, seed + 23u) - 0.5f;
-					return glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.55f, 0.2f, -0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
+					return glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.7f, 0.24f, 0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
 						+ wetland * glm::vec3(-0.35f, -0.08f, -0.2f) + desert * glm::vec3(0.6f, 0.3f, -0.35f), glm::vec3(0.3f)) * (one + patch * glm::vec3(0.3f, 0.16f, -0.12f));
 				}
-				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.3f, 0.1f, -0.3f) + tundra * glm::vec3(0.06f, -0.1f, -0.16f);
+				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.25f, 0.05f, 0.25f) + tundra * glm::vec3(0.06f, -0.1f, -0.16f);
 				case SurfaceLayerKind::Mud:
 				case SurfaceLayerKind::MudDry: return one + desert * glm::vec3(0.2f, 0.06f, -0.1f) + wetland * glm::vec3(-0.12f, -0.08f, -0.04f);
 				default: return one;
@@ -750,7 +750,7 @@ namespace GB
 				{
 					TreeParams tp; tp.Species = sp; tp.Style = style; tp.Height = h; tp.Seed = sd; tp.LeafTint = tint; tp.LeafDensity = leaves; w.TreeRecipes.push_back(tp);
 				};
-				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.9f, 0.84f, 0.48f }, 0.85f);   // 7-9 acacias (the umbrella habit)
+				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.86f, 0.82f, 0.46f }, 0.85f);  // 7-9 acacias (the umbrella habit)
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 2, 10.0f + 2.0f * static_cast<float>(i), 60u + i, { 1.0f, 1.04f, 0.68f }, 0.75f);  // 10-11 birches
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 12.0f + 3.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines
@@ -881,6 +881,31 @@ namespace GB
 					w.Trees.push_back(pl);
 				}
 			}
+			// a continent's savanna: acacias over the steppe's open grass, tens of metres apart and now and then two or three together (the
+			// budget above goes to the woods first, so the steppe's own trees are a pass of their own)
+			if (zoned && !speciesNode)
+			{
+				const uint32_t savSalt = salt(47u), clumpSalt = salt(53u), acaciaSalt = salt(59u);
+				const std::vector<TreePlacement> others = w.Trees;
+				auto acacias = ScatterTrees(terrain.GetHeightmap(), std::max(desc.TreeBudget / 4, 12) * 3, 3, 9.0f, desc.Seed + 31, -1e9f, w.SnowLine, 20.0f, [&](float x, float z)
+				{
+					const Biome b = w.BiomeAt(x, z);
+					if (b != Biome::Meadow) return false;
+					const float steppe = w.ClimateAt(x, z).Of(ClimateZone::Steppe);
+					if (steppe < 0.5f || w.WaterDistanceAt(x, z) < 4.0f) return false;
+					const float clump = 0.1f + 0.5f * glm::smoothstep(0.5f, 0.75f, Fbm2(x / 45.0f, z / 45.0f, clumpSalt));
+					if (Hash2(x, z, savSalt) >= clump * steppe) return false;
+					for (const TreePlacement& t : others) if (glm::distance(glm::vec2(t.Position.x, t.Position.z), glm::vec2(x, z)) < 6.0f) return false;
+					return true;
+				});
+				const size_t most = static_cast<size_t>(std::max(desc.TreeBudget / 5, 8));
+				if (acacias.size() > most) acacias.resize(most);
+				for (TreePlacement& pl : acacias)
+				{
+					pl.Variant = 7 + static_cast<int>(Hash2(pl.Position.x, pl.Position.z, acaciaSalt) * 2.99f);
+					w.Trees.push_back(pl);
+				}
+			}
 			// an oasis (a pond of the oasis node, in a desert world or a continent's desert): a grove of date palms round its shore, thick at the
 			// water and thinning out, none in the water
 			const bool continentPalms = zoned;
@@ -935,7 +960,7 @@ namespace GB
 			recipe(TreeSpecies::Conifer, TreeStage::Sapling, TreePart::Standing, 9.0f, 303u, { 0.9f, 0.95f, 0.9f }, 1.0f);      // 2 a young spruce
 			recipe(TreeSpecies::Bare, TreeStage::Old, TreePart::FallenTrunk, 10.0f, 304u, glm::vec3(1.0f), 1.0f);             // 3 a fallen trunk
 			recipe(TreeSpecies::Bare, TreeStage::Mature, TreePart::Stump, 9.0f, 305u, glm::vec3(1.0f), 1.0f);                 // 4 a stump
-			recipe(TreeSpecies::Broadleaf, TreeStage::Sapling, TreePart::Standing, 6.0f, 306u, { 1.05f, 0.92f, 0.55f }, 0.7f);  // 5 thorn scrub
+			recipe(TreeSpecies::Broadleaf, TreeStage::Sapling, TreePart::Standing, 6.0f, 306u, { 0.85f, 0.8f, 0.48f }, 0.6f);   // 5 thorn scrub
 			const uint32_t spotSalt = salt(61u), keepSalt = salt(67u), kindSalt = salt(71u), turnSalt = salt(73u);
 			const Heightmap& hm = terrain.GetHeightmap();
 			const glm::vec2 lo = hm.GetMin();
@@ -956,7 +981,7 @@ namespace GB
 						const ClimateSample c = w.ClimateAt(x, z);
 						steppe = c.Of(ClimateZone::Steppe); tundra = c.Of(ClimateZone::Tundra); taiga = c.Of(ClimateZone::Taiga);
 						chance *= 1.0f - 0.9f * c.Of(ClimateZone::Desert);
-						chance = std::max(chance, 0.12f * steppe + 0.15f * tundra);   // (the open steppe's scrub, the tundra's dwarf shrubs)
+						chance = std::max(chance, 0.06f * steppe + 0.15f * tundra);   // (the open steppe's scrub, the tundra's dwarf shrubs)
 					}
 					if (Hash2(x, z, keepSalt) >= chance) continue;
 					const float r = Hash2(z, x, kindSalt);

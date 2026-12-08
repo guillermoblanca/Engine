@@ -163,9 +163,9 @@ namespace GB::Editor
 					const float tundra = c.Of(ClimateZone::Tundra), wetland = c.Of(ClimateZone::Wetland);
 					// (strong: each zone reads at a glance; the taiga's dark blue-green, the steppe's gold, the desert's pale straw, the tundra's
 					// russet-olive, the marsh's deep lush green)
-					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.26f, -0.12f, 0.06f) + steppe * glm::vec3(0.6f, 0.15f, -0.5f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
+					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.26f, -0.12f, 0.06f) + steppe * glm::vec3(0.75f, 0.32f, 0.05f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
 						+ tundra * glm::vec3(0.3f, -0.08f, -0.38f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
-					dry = glm::mix(dry, 0.9f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
+					dry = glm::mix(dry, 1.0f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
 					dry = std::max(dry, 0.95f * tundra);
 				}
 				return glm::vec4(tint, dry);
@@ -364,7 +364,7 @@ namespace GB::Editor
 	{
 		if (!m_World || !m_World->HasClimate()) return;
 		const ClimateSample c = m_World->ClimateAt(at.x, at.z);
-		const float marsh = c.Of(ClimateZone::Wetland), desert = c.Of(ClimateZone::Desert);
+		const float marsh = c.Of(ClimateZone::Wetland), desert = std::min(c.Of(ClimateZone::Desert) + 0.6f * c.Of(ClimateZone::Steppe), 1.0f);   // (the steppe's dust too)
 		Environment& env = scene.Env;
 		if (marsh > 0.01f)
 		{

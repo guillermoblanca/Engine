@@ -199,14 +199,14 @@
    "name": "savanna",
    "world": "continent",
    "seed": 5,
-   "hour": 17,
+   "hour": 10,
    "camera": [
-    90,
-    4,
-    50,
-    100,
+    270,
+    3,
+    60,
+    110,
     "ground+3",
-    20
+    -55
    ],
    "ref": "savanna",
    "sky": {

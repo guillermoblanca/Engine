@@ -120,7 +120,7 @@
   Windows. Pase de luz y color (2026-12-08): bruma con tinte de sol (`FogTint`), cielo y sol más cálidos, contraste en potencia alrededor del gris
   medio (el pivote lineal en 0,5 recortaba los verdes oscuros a lima puro), follaje y hierba oliva, roca de granito gris. El alpino del generador 4
   tiene una cordillera de crestas hacia el borde (`MapSize`), riscos, estratos, desprendimientos y nieve por pendiente y orientación (`Aspect` de
-  `snow_accumulate`). Falta: matorral, troncos caídos y más especies; acantilados en la costa; niebla de valle en el humedal.
+  `snow_accumulate`). Sotobosque (matorral, troncos caídos, tocones) hecho; sabana con acacias (porte de frondosa `Style` 4, pasada propia en la estepa); el humedal con charcas y niebla baja verdosa por zona (`WorldInstance::ApplyLocalAir`, solo editor). Falta: cañón en la meseta (el desierto 5 solo tiene una mesa), acantilados en la costa, árboles de pantano.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1
