@@ -538,11 +538,14 @@ R"GLSL(
 		float streaks = smoothstep(0.2, 0.75, streak);
 		float white = mix(smoothstep(0.35, 0.75, churn + fall * 0.35), mix(0.35, 1.0, streaks), sheet);
 		foam = max(foam, fall * white * mix(1.0, edge, sheet));
-		fallSheet = sheet * edge * mix(0.55, 1.0, streaks);
+		fallSheet = sheet * edge * mix(0.75, 1.0, streaks);
 	}
 	foam = clamp(foam, 0.0, 1.0);
 	vec3 foamColor = (amb + uSunColor * max(L.y, 0.0) * 0.1) * vec3(1.6);
 
+	// (the falling water is broken and aerated, no mirror: on a steep sheet the Fresnel term turned it into a pane of glass reflecting the sky)
+	F *= 1.0 - 0.8 * fall;
+	glint *= 1.0 - fall;
 	vec3 color = mix(transmitted, refl, F) + glint;
 	color += (uSkyHorizon * uEnvIntensity * 0.8 + 0.06) * ringLight * 0.8;   // rings catch the light of the sky
 	color = mix(color, foamColor, foam);

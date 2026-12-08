@@ -679,8 +679,8 @@ namespace GB
 		}
 		if (inland)
 		{
-			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "FallRock", 2.5 }, { "GravelReach", 3 }, { "GravelRise", 0.8 }, { "GravelByWidth", 1 }, { "MudReach", 3.5 }, { "MudRise", 0.5 },
-				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.7 } }, "", 2550, 1160);
+			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "FallRock", 2.5 }, { "GravelReach", 1.8 }, { "GravelRise", 0.8 }, { "GravelByWidth", 1 }, { "MudReach", 2.2 }, { "MudRise", 0.5 },
+				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.85 } }, "", 2550, 1160);
 			b.Edge(ground, groundPort, "shore", "height");
 			b.Edge(inland, "water", "shore", "water");
 			// (no moisture: its drainage lines would draw straight streaks of wet grass across the meadows; the damp band is the water's)
@@ -729,7 +729,7 @@ namespace GB
 			b.Edge("climate", "dry", "layers", "dry");
 			b.Edge("climate", "frost", "layers", "snow");
 			b.Edge("climate", "sand", "layers", "sand");
-			b.Edge("climate", "scree", "layers", "scree");
+			if (!inland) b.Edge("climate", "scree", "layers", "scree");
 			if (!inland)
 			{
 				b.Edge("climate", "mud", "layers", "mud");
@@ -738,17 +738,24 @@ namespace GB
 		}
 		if (water)
 		{
-			// the rock: the faces (mountains, an island's flanks) and the waterfalls' wet stone
-			if (inland && rock)
+			// the rock: the faces (mountains, an island's flanks, the tundra's outcrops); round the waterfalls, the loose blocks and cobbles of
+			// the scree (the rock's warm, cracked look read as dried mud there, the cliff's strata as paving)
+			if (rock) b.Edge(rock, rockPort, "layers", "rock");
+			if (inland)
 			{
-				b.Node("rock_all", "combine", { { "Mode", 4 } }, "", 2550, 1000);
-				b.Edge(rock, rockPort, "rock_all", "a");
-				b.Edge("shore", "rock", "rock_all", "b");
-				b.Edge("rock_all", "out", "layers", "rock");
+				if (climate)   // (with the tundra's scree)
+				{
+					b.Node("scree_all", "combine", { { "Mode", 4 } }, "", 2550, 1000);
+					b.Edge("climate", "scree", "scree_all", "a");
+					b.Edge("shore", "rock", "scree_all", "b");
+					b.Edge("scree_all", "out", "layers", "scree");
+				}
+				else
+				{
+					b.Edge("shore", "rock", "layers", "scree");
+					b.Output("out_scree", "splat_scree", "layers", "scree", 3050, 1720);
+				}
 			}
-			else if (inland) b.Edge("shore", "rock", "layers", "rock");
-			else if (rock) b.Edge(rock, rockPort, "layers", "rock");
-			if (inland && !rock) { rock = "layers"; rockPort = "rock"; }
 			b.Output("out_gravel", "splat_gravel", "layers", "gravel", 3050, 1080);
 			b.Output("out_mud", "splat_mud", "layers", "mud", 3050, 1160);
 			b.Output("out_mud_dry", "splat_mud_dry", "layers", "mud_dry", 3050, 1240);
