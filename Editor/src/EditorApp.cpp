@@ -1465,13 +1465,13 @@ namespace GB::Editor
 			for (char& ch : s) if (ch == '\n') ch = '|';
 			return { true, s };
 		});
-		c.Register("fish", "fish [on|off|<kind>|birds|gulls|crows|pigeons|eagles]: the schools of fish, dolphins and turtles of the world's water (the nearest to the camera first; of one kind: reef, open, lake, dolphin, turtle), its flocks of birds (of one kind), or shows or hides them all",
+		c.Register("fish", "fish [on|off|<kind>|birds|gulls|crows|pigeons|eagles|vultures|herons]: the schools of fish, dolphins and turtles of the world's water (the nearest to the camera first; of one kind: reef, open, lake, trout, dolphin, turtle), its flocks of birds (of one kind), or shows or hides them all",
 			[this](const std::vector<std::string>& a) -> CommandResult
 			{
 				if (!m_World.IsBuilt()) return { false, "no world" };
 				if (!a.empty() && (a[0] == "on" || a[0] == "off")) { m_World.ShowFish = a[0] == "on"; return { true, std::string("fish ") + a[0] }; }
 				const glm::vec2 eye(m_Camera.Position.x, m_Camera.Position.z);
-				if (!a.empty() && (a[0] == "birds" || a[0] == "gulls" || a[0] == "crows" || a[0] == "pigeons" || a[0] == "eagles"))
+				if (!a.empty() && (a[0] == "birds" || a[0] == "gulls" || a[0] == "crows" || a[0] == "pigeons" || a[0] == "eagles" || a[0] == "vultures" || a[0] == "herons"))
 				{
 					std::vector<BirdFlock> b = m_World.Birds();
 					if (a[0] != "birds") b.erase(std::remove_if(b.begin(), b.end(), [&a](const BirdFlock& x) { return a[0] != std::string(BirdKindName(x.Kind)) + "s"; }), b.end());

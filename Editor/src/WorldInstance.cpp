@@ -304,7 +304,7 @@ namespace GB::Editor
 
 	void WorldInstance::BuildFish(uint32_t seed)
 	{
-		m_FishSchools = PlanFishSchools(*m_Terrain, FishSchoolRules{}, seed);
+		m_FishSchools = PlanFishSchools(*m_Terrain, FishSchoolRules{}, seed, m_World ? m_World->Probe() : HabitatProbe{});   // (each kind in its water)
 		m_FishTime = 0.0;
 		struct Colour { glm::vec3 Albedo; float Metallic, Roughness, Deep; };
 		const std::vector<Colour> colours[kFishKinds] = {
@@ -313,6 +313,7 @@ namespace GB::Editor
 			{ { { 0.42f, 0.47f, 0.28f }, 0.15f, 0.45f, 1.1f }, { { 0.55f, 0.5f, 0.35f }, 0.15f, 0.45f, 1.0f } },  // lake: olive and bronze
 			{ { { 0.48f, 0.52f, 0.58f }, 0.1f, 0.3f, 1.0f } },                                                   // dolphin: grey
 			{ { { 0.38f, 0.36f, 0.22f }, 0.0f, 0.55f, 1.0f }, { { 0.45f, 0.33f, 0.2f }, 0.0f, 0.55f, 1.0f } },   // turtle: olive and brown shells
+			{ { { 0.52f, 0.5f, 0.4f }, 0.3f, 0.4f, 1.2f }, { { 0.6f, 0.48f, 0.42f }, 0.25f, 0.4f, 1.1f } },     // trout: speckled grey-olive and a pinkish flank
 		};
 		for (int k = 0; k < kFishKinds; ++k)
 			for (size_t c = 0; c < colours[k].size(); ++c)
@@ -331,11 +332,11 @@ namespace GB::Editor
 			}
 		int kinds[kFishKinds] = {};
 		for (const FishSchool& s : m_FishSchools) ++kinds[static_cast<int>(s.Kind)];
-		GB_CLIENT_INFO("fish: {} schools ({} reef, {} open water, {} lake), {} dolphin pods, {} turtles", m_FishSchools.size() - kinds[3] - kinds[4], kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]);
+		GB_CLIENT_INFO("fish: {} schools ({} reef, {} open water, {} lake, {} trout), {} dolphin pods, {} turtles", m_FishSchools.size() - kinds[3] - kinds[4], kinds[0], kinds[1], kinds[2], kinds[5], kinds[3], kinds[4]);
 		m_Birds = PlanGullFlocks(*m_Terrain, SeaBirdRules{}, seed);
-		const std::vector<BirdFlock> land = PlanLandBirds(*m_Terrain, LandBirdRules{}, seed);
+		const std::vector<BirdFlock> land = PlanLandBirds(*m_Terrain, LandBirdRules{}, seed, m_World ? m_World->Probe() : HabitatProbe{});
 		m_Birds.insert(m_Birds.end(), land.begin(), land.end());
-		const glm::vec3 plumage[kBirdKinds] = { { 0.92f, 0.92f, 0.94f }, { 0.05f, 0.05f, 0.06f }, { 0.48f, 0.5f, 0.56f }, { 0.34f, 0.22f, 0.12f } };
+		const glm::vec3 plumage[kBirdKinds] = { { 0.92f, 0.92f, 0.94f }, { 0.05f, 0.05f, 0.06f }, { 0.48f, 0.5f, 0.56f }, { 0.34f, 0.22f, 0.12f }, { 0.16f, 0.13f, 0.11f }, { 0.6f, 0.63f, 0.68f } };
 		const float flaps[3] = { -25.0f, 5.0f, 35.0f };
 		for (int k = 0; k < kBirdKinds; ++k)
 			for (int f = 0; f < 3; ++f)
@@ -348,7 +349,7 @@ namespace GB::Editor
 			}
 		int flocks[kBirdKinds] = {};
 		for (const BirdFlock& b : m_Birds) ++flocks[static_cast<int>(b.Kind)];
-		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds", flocks[0], flocks[1], flocks[2], flocks[3]);
+		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds, {} of vultures, {} herons' rounds", flocks[0], flocks[1], flocks[2], flocks[3], flocks[4], flocks[5]);
 	}
 
 	void WorldInstance::AddWaterfalls(Scene& scene, float dt)
@@ -368,7 +369,7 @@ namespace GB::Editor
 		for (const BirdFlock& f : m_Birds)
 		{
 			if (glm::distance(viewer, f.Centre) > 2.0f * kFishDistance + f.Radius) continue;
-			const float scale[kBirdKinds] = { 1.0f, 0.85f, 0.65f, 2.1f };   // (the gull's mesh, made bigger or smaller: wingspans of about 1.3, 1.1, 0.85 and 2.7 m)
+			const float scale[kBirdKinds] = { 1.0f, 0.85f, 0.65f, 2.1f, 2.3f, 1.4f };   // (the gull's mesh, made bigger or smaller: wingspans of about 1.3, 1.1, 0.85, 2.7, 3 and 1.8 m)
 			const float size = scale[static_cast<int>(f.Kind)];
 			birds.clear();
 			PoseFlock(f, m_FishTime, birds);

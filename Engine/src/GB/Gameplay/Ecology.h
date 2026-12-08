@@ -1,8 +1,7 @@
 #pragma once
 #include "GB/Scene/Entity.h"
 #include "GB/Gameplay/GameplayWorld.h"
-#include "GB/World/Biome.h"
-#include "GB/World/Climate.h"
+#include "GB/World/Habitat.h"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -97,33 +96,6 @@ namespace GB
 		bool operator==(const EcologyConfig&) const = default;
 	};
 
-	// Where a species lives: the ground its wanders keep to and where Spawn puts it. Two things make a place: its cover (GB::Biome: meadow, forest,
-	// rock...) and its climate zone (GB::ClimateZone: temperate, taiga, steppe, desert, tundra, wetland), so a meadow of the steppe has gazelles and
-	// one of the tundra reindeer. The habitat is the home range, not the larder: a hungry animal still goes after the food it sees (Sight) outside it
-	// (the ibex comes down from the crags to graze) and its next leg takes it home. A condition left at its default asks nothing; a species with
-	// none lives anywhere, as every animal did before habitats.
-	struct HabitatDef
-	{
-		std::vector<std::string> Biomes;   // the covers it ranges over (GB::BiomeName: "Meadow", "Forest"...); empty = any
-		std::vector<std::string> Zones;    // the climate zones (GB::ClimateZoneName: "temperate", "taiga"...); empty = any
-		float ZoneShare = 0.35f;           // how much of one of its zones a place needs (in an ecotone two zones share it)
-		float WaterWithin = 0.0f;          // > 0: never farther than this from the lake, the river or the sea (metres)
-		float WaterBeyond = 0.0f;          // > 0: never nearer than this to the water
-		float MinSlope = 0.0f;             // degrees: the steep ground it keeps to (0 = any)
-		float MaxSlope = 0.0f;             // degrees: the steepest it climbs (0 = any)
-		float Search = 80.0f;              // metres Spawn looks round the point it is given for the nearest ground of the habitat
-		bool Any() const { return !Biomes.empty() || !Zones.empty() || WaterWithin > 0.0f || WaterBeyond > 0.0f || MinSlope > 0.0f || MaxSlope > 0.0f; }
-		bool operator==(const HabitatDef&) const = default;
-	};
-	// One spot of the world as a habitat sees it.
-	struct HabitatSample
-	{
-		Biome Cover = Biome::Meadow;
-		ClimateSample Climate;   // temperate everywhere on a world without zones
-		float Water = 1e9f;      // metres to the water
-		float Slope = 0.0f;      // degrees
-	};
-	bool HabitatAccepts(const HabitatDef& habitat, const HabitatSample& at);
 
 	struct SpeciesDef
 	{
@@ -181,7 +153,7 @@ namespace GB
 
 		// What the world says of a spot: its cover, its climate and the metres to the water (out.Slope is the ecology's, from the Ground); false
 		// when it knows nothing there (no world yet). Without a Place, or where it knows nothing, no habitat is asked: the animals live anywhere.
-		using Place = std::function<bool(float x, float z, HabitatSample& out)>;
+		using Place = HabitatProbe;
 
 		void Bind(EntityWorld& entities, GameplayWorld& gameplay, Ground ground = {});
 		void SetPlace(Place place) { m_Place = std::move(place); }

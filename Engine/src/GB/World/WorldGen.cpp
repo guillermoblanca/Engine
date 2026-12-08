@@ -421,6 +421,17 @@ namespace GB
 
 	float GeneratedWorld::MoistureAt(float x, float z) const { return MoistureField.N > 1 ? MoistureField.Sample(x, z) : Fbm2(x / 60.0f, z / 60.0f, Desc.Seed * 7u + 3u); }
 
+	HabitatProbe GeneratedWorld::Probe() const
+	{
+		return [this](float x, float z, HabitatSample& out)
+		{
+			out.Cover = BiomeAt(x, z);
+			out.Climate = ClimateAt(x, z);
+			out.Water = WaterDistanceAt(x, z);
+			return true;
+		};
+	}
+
 	ClimateSample GeneratedWorld::ClimateAt(float x, float z) const
 	{
 		ClimateSample s;

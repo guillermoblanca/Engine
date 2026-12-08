@@ -3,12 +3,14 @@
 // near its school's home, and moves; the same terrain and seed give the same schools, another seed others. The dolphins leap out of the water
 // now and then, no higher than their leap. Gulls (Birds.h) circle over an island's coast, never low over the ground or the sea, and a world
 // without a sea has none; crows, pigeons and eagles circle over the land of every world, the eagles highest and nearly without a wingbeat, the
-// pigeons flapping most. CPU only.
+// pigeons flapping most. With a habitat probe each kind of bird flies over its own ground (vultures over the steppe, herons by the water) and the
+// cold zones' fresh water has trout. CPU only.
 #include "GB/World/FishSchools.h"
 #include "GB/World/Birds.h"
 #include "GB/World/Terrain.h"
 #include "GB/World/WorldGen.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -165,6 +167,48 @@ int GBTest_fish_schools(int, char**)
 		bool sameBirds = landAgain.size() == land.size();
 		for (size_t i = 0; sameBirds && i < land.size(); ++i) sameBirds = landAgain[i].Centre == land[i].Centre && landAgain[i].Kind == land[i].Kind;
 		Check(sameBirds, name + ": the same seed gives the same land birds");
+
+		// Habitats (GB/World/Habitat.h): with a probe each kind keeps to its own ground. The world's covers and water, and made-up zones: the
+		// taiga west of x = 0, the steppe east of it.
+		{
+			const HabitatProbe zones = [&w](float x, float z, HabitatSample& out)
+			{
+				out.Cover = w.BiomeAt(x, z);
+				out.Water = w.WaterDistanceAt(x, z);
+				out.Climate.Weights = x < 0.0f ? std::array<float, kClimateZoneCount>{ 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f } : std::array<float, kClimateZoneCount>{ 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+				return true;
+			};
+			const std::vector<BirdFlock> placed = PlanLandBirds(terrain, LandBirdRules{}, 77, zones);
+			int byKind[kBirdKinds] = {}, astray = 0;
+			for (const BirdFlock& f : placed)
+			{
+				++byKind[static_cast<int>(f.Kind)];
+				HabitatSample spot;
+				zones(f.Centre.x, f.Centre.y, spot);
+				const float dx = terrain.GetHeight(f.Centre.x + 1.0f, f.Centre.y) - terrain.GetHeight(f.Centre.x - 1.0f, f.Centre.y), dz = terrain.GetHeight(f.Centre.x, f.Centre.y + 1.0f) - terrain.GetHeight(f.Centre.x, f.Centre.y - 1.0f);
+				spot.Slope = glm::degrees(std::atan(0.5f * std::sqrt(dx * dx + dz * dz)));
+				if (!HabitatAccepts(BirdHabitat(f.Kind), spot)) ++astray;
+				if (f.Kind == BirdKind::Vulture && f.Centre.x < 0.0f) ++astray;   // (the vulture's is the steppe, east)
+			}
+			std::fprintf(stderr, "info: %s with zones: %d crow, %d pigeon, %d eagle, %d vulture, %d heron flocks\n", name.c_str(), byKind[1], byKind[2], byKind[3], byKind[4], byKind[5]);
+			Check(astray == 0, name + ": with a probe every land flock circles over its own habitat");
+			Check(byKind[4] > 0, name + ": vultures over the steppe");
+			Check(PlanLandBirds(terrain, LandBirdRules{}, 77).size() == land.size(), name + ": without a probe, no vultures nor herons (the birds of before)");
+
+			const std::vector<FishSchool> fresh = PlanFishSchools(terrain, rules, 77, zones);
+			int trout = 0, lake = 0, wrong = 0;
+			for (const FishSchool& f : fresh)
+			{
+				if (f.Kind == FishKind::Trout) { ++trout; wrong += f.Home.x >= 0.0f; }
+				if (f.Kind == FishKind::Lake) { ++lake; wrong += f.Home.x < 0.0f; }
+			}
+			std::fprintf(stderr, "info: %s with zones: %d trout, %d lake schools\n", name.c_str(), trout, lake);
+			Check(wrong == 0, name + ": trout in the taiga's fresh water, the lake fish in the steppe's");
+			Check(trout + lake == kinds[static_cast<int>(FishKind::Lake)], name + ": the probe changes the kind of the fresh water's schools, not how many");
+			int realTrout = 0;
+			for (const FishSchool& f : PlanFishSchools(terrain, rules, 77, w.Probe())) realTrout += f.Kind == FishKind::Trout;
+			Check(realTrout == 0, name + ": a world without zones (temperate everywhere) has no trout");
+		}
 
 		const std::vector<FishSchool> again = PlanFishSchools(terrain, rules, 77), other = PlanFishSchools(terrain, rules, 78);
 		bool same = again.size() == schools.size();
