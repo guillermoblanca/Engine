@@ -231,7 +231,7 @@ namespace GB
 	void Tribe::SocialDay()
 	{
 		const SocialRules& R = Config.Social;
-		const float mood = TechModifiers::Of(*this, "mood");   // T331
+		const float mood = TechModifiers::Of(*this, "mood") * (m_Ensembles ? EnsembleBonus().Mood : 1.0f);   // T331; and the pride in the village's ensembles
 		++m_Social.Day;
 		for (const TribeMember& m : m_Members)
 		{

@@ -1,6 +1,7 @@
 #include "GB/Game/GameContent.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Game/Yard.h"
+#include "GB/Game/Ensembles.h"
 
 namespace GB
 {
@@ -181,5 +182,8 @@ namespace GB
 		// TALLERES section 10 (prototype): the yards of the houses; read and checked here, used from DefaultYardRules (GB/Game/Yard.h)
 		static YardRules unreadYards;
 		if (to.Buildings) packs.AddSection(StagedSection("yards", { "yards" }, [](const std::string& json, YardRules& r) { return LoadYardRules(json, r); }, nullptr, unreadYards));
+		// the ensembles of buildings (GB/Game/Ensembles.h); read and checked here, used from DefaultEnsembleRules
+		static EnsembleRules unreadEnsembles;
+		if (to.Buildings) packs.AddSection(StagedSection("ensembles", { "ensembles" }, [](const std::string& json, EnsembleRules& r) { return LoadEnsembleRules(json, r); }, nullptr, unreadEnsembles));
 	}
 }

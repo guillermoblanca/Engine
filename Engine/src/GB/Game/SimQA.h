@@ -294,6 +294,7 @@ namespace GB
 		const TechTree* Techs = nullptr;         // H11: the technologies (null: the built-in DefaultTechs(), what the era1 pack says)
 		const RegionMap* Regions = nullptr;      // H12: the regions (null: cut from the world with the clan's rules and the planned nodes); must outlive the run
 		const std::map<std::string, BuildingDef>* Buildings = nullptr;   // H8: with them the clan builds (null: it builds nothing, as before); must outlive the run
+		const EnsembleRules* Ensembles = nullptr;   // with Buildings: the sets of buildings that give more together (GB/Game/Ensembles.h; null: none, as before)
 		// H16, scale: several clans on the world (a ClanWorld; the first is the tribe of the run, Brain()). Members are shared out among them and each
 		// further clan settles where ClanWorld::ChooseHome says (at least ClanApart from every camp), with a well of its own.
 		int Clans = 1;

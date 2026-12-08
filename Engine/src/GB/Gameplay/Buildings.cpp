@@ -597,7 +597,9 @@ namespace GB
 		m_Bound[name].second = a->AddListener("Event.Building", [this, a](const GameplayEventData& e)
 		{
 			if (e.Tag != "Event.Building.Work") return;
-			if (const BuildingDef* def = BuildingOf(*a, Defs)) WorkOnSite(*a, *def, WorkPerUse);
+			// (a site may carry a "WorkRate": what its clan's builders' yard makes of each Build, Tribe::SetEnsembles; none = 1)
+			const float rate = a->Attributes().Has("WorkRate") ? a->Attributes().Base("WorkRate") : 1.0f;
+			if (const BuildingDef* def = BuildingOf(*a, Defs)) WorkOnSite(*a, *def, WorkPerUse * rate);
 		});
 	}
 

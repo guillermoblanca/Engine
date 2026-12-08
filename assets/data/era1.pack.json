@@ -18,6 +18,7 @@
     "crops.json",
     "buildings.json",
     "yards.json",
+    "ensembles.json",
     "techs/tree.json",
     "techs/later.json",
     "rules/tribe.json",

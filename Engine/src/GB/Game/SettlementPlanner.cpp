@@ -135,6 +135,14 @@ namespace GB
 					need.Why = "the camp only has an improvised " + def.Station;
 				}
 			}
+			// a building ensemble it completes (a hearth among the houses, a workbench by the storage): wanted a little, and whatever it is wanted
+			// for, placed by the others
+			if (const auto e = f.EnsembleWant.find(id); e != f.EnsembleWant.end() && !superseded.count(id))
+			{
+				if (e->second.Urgency > need.Urgency) { need.Urgency = e->second.Urgency; need.Why = e->second.Why; }
+				need.Near = e->second.Near;
+				need.Within = e->second.Within;
+			}
 			if (need.Urgency > 0.0f) out.push_back(need);
 		}
 		std::sort(out.begin(), out.end(), [](const BuildingNeed& a, const BuildingNeed& b) { return a.Urgency != b.Urgency ? a.Urgency > b.Urgency : a.Building < b.Building; });
