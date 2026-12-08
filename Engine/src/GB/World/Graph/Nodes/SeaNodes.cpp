@@ -158,6 +158,8 @@ namespace GB
 			{ "SeaDepth", 40, 0.5, 200, false, "metres under the level of the sea floor at the map's edge" },
 			{ "Apron", 0.1, 0, 0.5, false, "the width of the beach and of the gentle rise behind it, a share of half the map: the hills fade down over it" },
 			{ "Cliffs", 0.2, 0, 1, false, "the share of the coast where the hills come down steep to the beach (headlands)" },
+			{ "CliffHeight", 0, 0, 60, false, "metres: 0, the headlands' cliffs come down to a beach; more, they are sheer sea cliffs straight into the water, the land behind them "
+				"lifted into a plateau this much over the hills (no beach under them)" },
 			{ "Relief", -1, -1, 3, false, "the high ground: -1 the seed picks, 0 rolling hills only, 1 a volcano (a crater on top), 2 a ridge, 3 twin peaks" },
 			{ "Peak", 55, 0, 150, false, "metres the high ground rises over the hills, at most (the seed takes 55-100% of it; rolling hills a fifth)" },
 			{ "Reef", 0.1, 0, 0.5, false, "the mean width of the reef flat past the coast, a share of half the map: a bed a wader's depth under the level (seaweed, corals) before the drop" },
@@ -179,6 +181,7 @@ namespace GB
 		const float level = Param(node, "Level", 0.0), coast = Param(node, "Coast", 0.22);
 		const float shelf = std::max(Param(node, "Shelf", 0.16), 0.01f), rise = Param(node, "Rise", 1.2), seaDepth = Param(node, "SeaDepth", 40.0);
 		const float apron = std::max(Param(node, "Apron", 0.1), 0.0f), cliffs = std::clamp(Param(node, "Cliffs", 0.2), 0.0f, 1.0f);
+		const float cliffHeight = std::max(Param(node, "CliffHeight", 0.0), 0.0f);
 		const float reef = std::max(Param(node, "Reef", 0.1), 0.0f), reefDepth = Param(node, "ReefDepth", 0.65);
 		const float passes = std::clamp(Param(node, "Passes", 0.25), 0.0f, 1.0f);
 		const float half = 0.5f * h.Size;
@@ -268,9 +271,11 @@ namespace GB
 			{
 				// (how much of a cliff, 0..1, blended along the coast: a switch would leave a step where it turns on)
 				const float cliff = cliffs > 0.0f ? Smoothstep(1.0f - 0.5f * cliffs, 1.0f - 0.5f * cliffs + 0.08f, ValueNoise(p, h.Size * 0.12f, ps + 43u)) : 0.0f;
-				const float fade = Mix(2.2f, 0.6f, cliff) * ap;
-				const float strip = level + 0.35f + 1.4f * Smoothstep(0.0f, ap, in);
-				const float t = Smoothstep(0.0f, fade, in - Mix(0.3f, 0.15f, cliff) * ap);   // 0 on the beach, 1 inland
+				const float sheer = cliffHeight > 0.0f ? cliff : 0.0f;   // a sea cliff: no beach, the plateau's edge straight into the water
+				const float fade = Mix(Mix(2.2f, 0.6f, cliff) * ap, 0.03f, sheer);
+				const float strip = Mix(level + 0.35f + 1.4f * Smoothstep(0.0f, ap, in), level - 1.5f, sheer);
+				land += sheer * cliffHeight * Smoothstep(0.0f, 1.5f * ap, in) * (0.75f + 0.5f * ValueNoise(p, h.Size * 0.05f, ps + 47u));
+				const float t = Smoothstep(0.0f, fade, in - Mix(Mix(0.3f, 0.15f, cliff) * ap, 0.0f, sheer));   // 0 on the beach (or the cliff's foot), 1 inland
 				land = std::max(strip, strip + (land - strip) * t);
 			}
 			// the sea floor: a little under the level at the coast; then the reef flat (its width wandering along the coast, cut by passes), a

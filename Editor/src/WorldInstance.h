@@ -106,6 +106,9 @@ namespace GB::Editor
 		std::vector<std::unique_ptr<WaterSurface>> m_MoreLakes;   // WaterField::MoreLakes(), drawn like the lake
 		std::vector<std::unique_ptr<WaterSurface>> m_MoreRivers;  // WaterField::MoreRivers(), drawn like the river
 		std::unique_ptr<WaterSurface> m_SeaHorizon;               // the sea past the map's edge (MakeSeaHorizonSurface)
+		std::unique_ptr<Mesh> m_BackdropMesh;                      // the land past the map's edge (GB/World/Backdrop.h)
+		std::unique_ptr<Texture2D> m_BackdropColour, m_BackdropStrata;
+		void BuildBackdropLand(Scene& scene);
 		std::shared_ptr<const LakeMesh> m_LakeMesh;               // GetLakeMesh
 		std::vector<FishSchool> m_FishSchools;
 		struct FishLook { std::unique_ptr<Mesh> Body; Material Mat; };

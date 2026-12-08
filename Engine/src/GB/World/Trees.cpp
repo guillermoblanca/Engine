@@ -1894,7 +1894,7 @@ namespace GB
 			const int habit = p.Style == 2 ? 2 : (style % 2);
 			const bool pine = habit == 1, cypress = habit == 2;
 			const float bareFrac = pine ? rng.range(0.28f, 0.38f) : cypress ? rng.range(0.03f, 0.07f) : rng.range(0.10f, 0.18f);
-			const float maxReach = H * (pine ? 0.25f : cypress ? 0.085f : 0.20f) * rng.range(0.9f, 1.1f);
+			const float maxReach = H * (pine ? 0.25f : cypress ? 0.085f : 0.17f) * rng.range(0.9f, 1.1f);   // (a spruce: a narrow spire)
 			const int segs = 12;
 			const float phase = rng.range(0.0f, 2.0f * kPi);
 			// T111: the trunk leans a little and bends back up toward the top

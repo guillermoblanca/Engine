@@ -2,6 +2,7 @@
 #include "GB/Log.h"
 #include "GB/World/Water/WaterPresets.h"
 #include "GB/World/TerrainNoise.h"
+#include "GB/World/Backdrop.h"
 #include "GB/Visual/ProcMesh.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -29,6 +30,7 @@ namespace GB::Editor
 		m_FallMist.reset();
 		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
 		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_UndergrowthVariants.clear(); m_TreesGpu.reset();
+		m_BackdropMesh.reset(); m_BackdropColour.reset(); m_BackdropStrata.reset();
 		m_TerrainGpu.reset();
 		m_Terrain.reset();
 		m_World.reset();
@@ -236,6 +238,7 @@ namespace GB::Editor
 			scene.Lakes = m_LakeMesh;   // T138: the renderer draws the lakes from it (and skips their discs)
 		}
 		BuildFish(desc.Seed);
+		BuildBackdropLand(scene);
 		{
 			std::vector<RiverFall> falls;   // (of every river)
 			for (const RiverData* river : m_Terrain->Water().Rivers()) falls.insert(falls.end(), river->Falls.begin(), river->Falls.end());
@@ -249,6 +252,68 @@ namespace GB::Editor
 		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
 			terrain->HasLake() ? ", lake" : "", m_MoreLakes.empty() ? std::string() : ", " + std::to_string(m_MoreLakes.size()) + " more lakes",
 			terrain->GetRiver() ? ", river" : "", m_MoreRivers.empty() ? std::string() : " and " + std::to_string(m_MoreRivers.size()) + " more");
+	}
+
+	// ---- the land past the map's edge: ranges, hills or mesas by the land at the nearest edge; round a sea world, islands out to the horizon
+	void WorldInstance::BuildBackdropLand(Scene& scene)
+	{
+		const WorldDesc& desc = m_World->Desc;
+		const bool sea = IsSeaWorld(desc.Type);
+		if (sea && !m_SeaHorizon) return;
+		const auto t0 = std::chrono::steady_clock::now();
+		const Heightmap& hm = m_Terrain->GetHeightmap();
+		BackdropDesc bd;
+		bd.Min = hm.GetMin(); bd.Max = hm.GetMax();
+		bd.Seed = desc.Seed * 977u + 5u;
+		bd.Reach = 1100.0f;   // (the camera's far plane is 1500 m)
+		bd.Cells = 240;
+		bd.ColourSize = 384;
+		const Terrain* terrain = m_Terrain.get();
+		const GeneratedWorld* world = m_World.get();
+		const glm::vec2 lo = bd.Min + glm::vec2(1.0f), hi = bd.Max - glm::vec2(1.0f);
+		bd.EdgeHeight = [terrain, lo, hi](float x, float z) { return terrain->GetHeight(std::clamp(x, lo.x, hi.x), std::clamp(z, lo.y, hi.y)); };
+		const WorldType type = desc.Type;
+		if (sea) bd.SeaLevel = m_SeaHorizon->Position.y;
+		bd.ShapeAt = [world, type](float x, float z) -> BackdropShape
+		{
+			switch (type)
+			{
+			case WorldType::Island:
+			case WorldType::Archipelago: { BackdropShape s; s.Islets = 1.0f; return s; }
+			case WorldType::Desert: return { 0.0f, 0.0f, 1.0f };
+			case WorldType::Alpine: return { 1.0f, 0.0f, 0.0f };
+			case WorldType::Temperate: return { 0.3f, 0.7f, 0.0f };
+			default:
+			{
+				const ClimateSample c = world->ClimateAt(x, z);
+				BackdropShape s;
+				s.Peaks = c.Of(ClimateZone::Taiga);
+				s.Hills = c.Of(ClimateZone::Temperate) + c.Of(ClimateZone::Wetland) + c.Of(ClimateZone::Tundra);
+				s.Mesas = c.Of(ClimateZone::Desert) + c.Of(ClimateZone::Steppe);
+				s.Bare = c.Of(ClimateZone::Tundra);
+				return s;
+			}
+			}
+		};
+		if (type == WorldType::Desert) bd.Sand = { 0.8f, 0.58f, 0.36f };
+		bd.StrataContrast = type == WorldType::Desert ? 1.0f : type == WorldType::Continent ? 0.4f : 0.15f;
+		Backdrop land = BuildBackdrop(bd);
+		if (land.Mesh.Empty()) return;
+		m_BackdropMesh = std::make_unique<Mesh>(land.Mesh.Vertices, land.Mesh.Indices);
+		m_BackdropColour = std::make_unique<Texture2D>(land.Colour, TextureEncoding::SRGB);
+		m_BackdropStrata = std::make_unique<Texture2D>(land.Strata, TextureEncoding::SRGB);
+		RenderObject o;
+		o.MeshPtr = m_BackdropMesh.get();
+		o.Mat.Albedo = glm::vec3(1.05f);
+		o.Mat.Roughness = 0.92f;
+		o.Mat.HeightScale = 0.0f;
+		o.Mat.CavityStrength = 0.0f;
+		o.Mat.AlbedoMap = m_BackdropStrata.get();
+		o.Mat.MacroMap = m_BackdropColour.get();
+		o.Mat.MacroRect = land.ColourRect;
+		scene.Objects.push_back(std::move(o));
+		GB_CLIENT_INFO("backdrop: {} triangles in {:.0f} ms", land.Mesh.Triangles(),
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	}
 
 	// ---- fish

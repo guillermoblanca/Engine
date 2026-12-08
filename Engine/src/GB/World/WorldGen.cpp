@@ -162,7 +162,7 @@ namespace GB
 			WorldGraphOptions o;
 			o.Kind = desc.Type == WorldType::Alpine ? WorldGraphOptions::Ground::Mountains : desc.Type == WorldType::Desert ? WorldGraphOptions::Ground::Dunes
 				: IsSeaWorld(desc.Type) ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
-			o.Islands = desc.Type == WorldType::Archipelago ? 5 : 1;   // (as many as fit: the node places them)
+			o.Islands = desc.Type == WorldType::Archipelago ? 8 : 1;   // (as many as fit: the node places them)
 			o.Climate = desc.Type == WorldType::Continent;
 			o.MapSize = desc.Size;
 			// (an island's lake is in its high ground, its river runs to the sea: TerrainGraphPresets.cpp)
@@ -763,7 +763,7 @@ namespace GB
 				};
 				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.8f, 0.76f, 0.4f }, 0.85f);    // 7-9 acacias (the umbrella habit)
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 2, 10.0f + 2.0f * static_cast<float>(i), 60u + i, { 1.0f, 1.04f, 0.68f }, 0.75f);  // 10-11 birches
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 12.0f + 3.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces
+				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 18.0f + 6.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces (the taiga's tall dark ones)
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 3.2f + 1.1f * static_cast<float>(i), 90u + i, { 0.8f, 0.88f, 0.78f }, 0.8f);    // 16-17 dwarf conifers
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 1, 7.0f + 1.5f * static_cast<float>(i), 100u + i, { 0.85f, 0.9f, 0.78f }, 0.9f); // 18-19 alders, willows
@@ -825,9 +825,9 @@ namespace GB
 					bool placed = true;
 					switch (zone)
 					{
-					case ClimateZone::Taiga:   // a spruce forest or a pine forest (the variant), a birch in seven
-						if (r < 0.15f) pl.Variant = two(10);
-						else pl.Variant = (r < 0.3f) == (v < 0.5f) ? two(14) : two(12);
+					case ClimateZone::Taiga:   // a dark spruce forest, pines on the drier side (the variant), a birch in ten
+						if (r < 0.1f) pl.Variant = two(10);
+						else pl.Variant = r < (v < 0.5f ? 0.2f : 0.45f) ? two(14) : two(12);
 						break;
 					case ClimateZone::Steppe:   // a savanna of thorn trees, or open grassland with few
 						if (r < (v < 0.5f ? 0.1f : 0.7f)) { placed = false; break; }

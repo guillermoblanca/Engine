@@ -474,7 +474,8 @@ namespace GB
 		}
 		if (island)   // the hills made an island: a ragged coast, a shelf down to the sea floor at the map's edge (the sea itself comes after the rain)
 		{
-			b.Node("island", "island_shape", { { "Level", o.SeaLevel }, { "Islands", o.Islands }, { "Cliffs", 0.6 }, { "Coast", 0.42 }, { "Elongation", 2.2 } }, "", 290, 360);   // (ragged, long coasts: bays and headlands, never a disc)
+			b.Node("island", "island_shape", { { "Level", o.SeaLevel }, { "Islands", o.Islands }, { "Cliffs", 0.8 }, { "Coast", 0.42 }, { "Elongation", 2.2 },
+				{ "CliffHeight", o.Islands > 1 ? 6 : 16 }, { "Relief", o.Islands > 1 ? -1 : 2 }, { "Peak", o.Islands > 1 ? 55 : 30 } }, "", 290, 360);   // (ragged, long coasts: bays, sheer headlands, never a disc)
 			b.Edge("ground", "height", "island", "height");
 			ground = "island";
 		}

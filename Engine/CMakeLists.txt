@@ -93,6 +93,7 @@ add_library(GB_WorldGen STATIC
     src/GB/World/Biome.cpp
     src/GB/World/Climate.cpp
     src/GB/World/Habitat.cpp
+    src/GB/World/Backdrop.cpp
     src/GB/World/Settle.cpp
     src/GB/World/Graph/Nodes/SettleNodes.cpp)
 
