@@ -7,7 +7,9 @@ Each shot in tools/biome_bench/shots.json is a world (type and seed), an hour, a
   - lightness: mean and spread (contrast) of L*;
   - colour: mean chroma (saturation) and the mean a*/b* (the hue cast);
   - palette: the overlap of the two images' Lab histograms (1 = the same colours in the same amounts);
-  - layout: the same statistics on the top, middle and bottom thirds (sky, distance, foreground).
+  - layout: the same statistics on the top, middle and bottom thirds (sky, distance, foreground);
+  - form ("forma", apart from the colour score, strict on purpose): the sky's overlap, the skyline's height and how jagged it is, the
+    edges' directions, where the edges are and the layout of lights and darks (32x24), each 0..1, their mean as 0..100.
 
 The score is 0..100, higher is closer to the reference. Outputs, in --out: <shot>.png (the render), bench.jpg (render | reference, with
 the numbers), bench.md (a table) and bench.json (every number, for comparing two passes: --compare old/bench.json).
@@ -90,6 +92,103 @@ def measure(render, ref):
         ])
     parts = [out["palette"] * 1.5, closeness(out["render"], out["ref"])] + [closeness(b["render"], b["ref"]) * 0.5 for b in out["bands"]]
     out["score"] = float(100 * sum(parts) / (1.5 + 1 + 1.5))
+    out["form"] = form(lr, lf)
+    return out
+
+
+# ---------------------------------------------------------------- form
+def blur(x, r):
+    """A box blur of radius r, three times (about a gaussian)."""
+    for _ in range(3):
+        k = 2 * r + 1
+        p = np.pad(x, ((r, r), (0, 0)), mode="edge")
+        c = np.cumsum(np.vstack([np.zeros((1, p.shape[1])), p]), axis=0)
+        x = (c[k:] - c[:-k]) / k
+        p = np.pad(x, ((0, 0), (r, r)), mode="edge")
+        c = np.cumsum(np.hstack([np.zeros((p.shape[0], 1)), p]), axis=1)
+        x = (c[:, k:] - c[:, :-k]) / k
+    return x
+
+
+def sky_mask(lab):
+    """Where the sky is: grown down from the top edge through pixels with little texture whose colour changes only gently from the one
+    above (a sky's gradient, haze and soft clouds pass; a ridge, a canopy or a cliff edge stops it). Each channel is blurred on its own."""
+    h, w, _ = lab.shape
+    sm = np.stack([blur(lab[..., c], 1) for c in range(3)], axis=2)
+    gx, gy = gradients(lab)
+    tex = blur(np.hypot(gx, gy), 1)
+    smooth = tex < 3.5
+    top = max(2, h // 25)
+    if (smooth[:top] & (sm[:top, :, 0] > 45)).mean() < 0.5:   # no smooth, light band at the top (a close view of the ground): no sky
+        return np.zeros((h, w), bool)
+    sky = np.median(sm[:top].reshape(-1, 3), axis=0)
+    mask = np.zeros((h, w), bool)
+    mask[0] = smooth[0]
+    for y in range(1, h):                       # flood down a row at a time, with one pixel of sideways slack
+        up = mask[y - 1] | np.roll(mask[y - 1], 1) | np.roll(mask[y - 1], -1)
+        step = np.linalg.norm(sm[y] - sm[y - 1], axis=1) < 2.5
+        like = np.linalg.norm(sm[y] - sky, axis=1) < 28        # but never far from the sky's colour (smooth sea or sand is not sky)
+        mask[y] = smooth[y] & step & like & up
+    return mask
+
+
+def skyline(mask):
+    """Per column, where the sky ends (0 top .. 1 bottom), from the sky mask."""
+    h, w = mask.shape
+    out = np.array([np.argmin(mask[:, x]) if not mask[:, x].all() else h for x in range(w)], float) / h
+    k = 4                                       # a running median over 9 columns: a cloud's gap or a lone trunk is not the horizon
+    p = np.pad(out, k, mode="edge")
+    return np.median(np.stack([p[i:i + w] for i in range(2 * k + 1)]), axis=0)
+
+
+def gradients(lab):
+    L = blur(lab[..., 0], 1)
+    gx = np.zeros_like(L); gy = np.zeros_like(L)
+    gx[:, 1:-1] = L[:, 2:] - L[:, :-2]
+    gy[1:-1] = L[2:] - L[:-2]
+    return gx, gy
+
+
+def pool(x, rows, cols):
+    hs, ws = x.shape[0] // rows, x.shape[1] // cols
+    return x[: hs * rows, : ws * cols].reshape(rows, hs, cols, ws).mean(axis=(1, 3))
+
+
+def corr(a, b):
+    a = (a - a.mean()) / max(a.std(), 1e-6)
+    b = (b - b.mean()) / max(b.std(), 1e-6)
+    return float(max(0.0, np.mean(a * b)))
+
+
+def form(lr, lf):
+    """How close the shapes are, whatever their colours. Strict on purpose: two different landscapes should score low.
+    sky: overlap (IoU) of the sky masks; skyline: the horizon's height column by column (0 at a mean gap of 8% of the image);
+    jagged: how broken the horizon is; edges: the edges' directions (beds and horizons against walls and trunks), as a 0.6..1 overlap;
+    structure: where the edges are, correlated on a 32x24 grid; layout: lights and darks correlated on 32x24. Each 0..1."""
+    out = {}
+    mr, mf = sky_mask(lr), sky_mask(lf)
+    union = (mr | mf).sum()
+    out["sky"] = float((mr & mf).sum() / union) if union > 0.01 * mr.size else 1.0
+    sr, sf = skyline(mr), skyline(mf)
+    out["skyline"] = float(max(0.0, 1 - np.mean(np.abs(sr - sf)) / 0.08))
+    def rough(s):                               # the horizon's roughness, in pixels: its distance from a smoothed copy of itself
+        return float(np.mean(np.abs(s - blur(s[None, :], 12)[0])) * SIZE[1])
+    jr, jf = rough(sr), rough(sf)
+    out["jagged"] = float(max(0.0, 1 - abs(np.log((jr + 0.5) / (jf + 0.5))) / 1.2))
+    hists, maps = [], []
+    for lab in (lr, lf):
+        gx, gy = gradients(lab)
+        mag = np.hypot(gx, gy)
+        ang = (np.arctan2(gy, gx) % np.pi) / np.pi
+        strong = mag > np.percentile(mag, 70)
+        hist, _ = np.histogram(ang[strong], bins=12, range=(0, 1), weights=mag[strong])
+        hists.append(hist / max(hist.sum(), 1e-9))
+        maps.append(pool(mag, 24, 32))
+    out["edges"] = float(max(0.0, (np.minimum(hists[0], hists[1]).sum() - 0.6) / 0.4))
+    out["structure"] = corr(maps[0], maps[1])
+    out["layout"] = corr(pool(lr[..., 0], 24, 32), pool(lf[..., 0], 24, 32))
+    keys = ["sky", "skyline", "jagged", "edges", "structure", "layout"]
+    out["score"] = float(100 * np.mean([out[k] for k in keys]))
     return out
 
 
@@ -135,7 +234,7 @@ def report(shots, out, previous):
     W, H, pad = SIZE[0], SIZE[1], 30
     sheet = Image.new("RGB", (W * 2 + 230, (H + pad) * len(rows)), (24, 24, 24))
     d = ImageDraw.Draw(sheet)
-    lines = ["| toma | referencia | puntos | paleta | L (render/ref) | contraste | croma | antes |", "|---|---|---|---|---|---|---|---|"]
+    lines = ["| toma | referencia | forma | puntos | paleta | L (render/ref) | contraste | croma | antes |", "|---|---|---|---|---|---|---|---|---|"]
     for k, (s, m, path, ref_path) in enumerate(rows):
         y = k * (H + pad)
         sheet.paste(fit(Image.open(path).convert("RGB")), (0, y + pad))
@@ -144,16 +243,21 @@ def report(shots, out, previous):
         delta = f" ({m['score'] - before:+.1f})" if before is not None else ""
         d.text((6, y + 6), f"{s['name']}  —  {s.get('note', '')}", fill=(240, 228, 200), font=font)
         r, f = m["render"], m["ref"]
-        info = [f"puntos {m['score']:.1f}{delta}", f"paleta {m['palette']:.2f}", f"L {r['L']:.0f} / {f['L']:.0f}", f"contraste {r['Lstd']:.0f} / {f['Lstd']:.0f}",
+        fb = previous.get(s["name"], {}).get("form", {}).get("score")
+        fdelta = f" ({m['form']['score'] - fb:+.1f})" if fb is not None else ""
+        fm = m["form"]
+        info = [f"forma {fm['score']:.1f}{fdelta}", f"  cielo {fm['sky']:.2f} horizonte {fm['skyline']:.2f} dentado {fm['jagged']:.2f}", f"  bordes {fm['edges']:.2f} estructura {fm['structure']:.2f} masas {fm['layout']:.2f}",
+                f"puntos {m['score']:.1f}{delta}", f"paleta {m['palette']:.2f}", f"L {r['L']:.0f} / {f['L']:.0f}", f"contraste {r['Lstd']:.0f} / {f['Lstd']:.0f}",
                 f"croma {r['C']:.0f} / {f['C']:.0f}", f"tono a {r['a']:+.0f}/{f['a']:+.0f}", f"tono b {r['b']:+.0f}/{f['b']:+.0f}"]
         for j, t in enumerate(info):
             d.text((W * 2 + 10, y + pad + 8 + j * 22), t, fill=(230, 230, 230), font=small)
-        lines.append(f"| {s['name']} | {s['ref']} | {m['score']:.1f} | {m['palette']:.2f} | {r['L']:.0f} / {f['L']:.0f} | {r['Lstd']:.0f} / {f['Lstd']:.0f} | "
+        lines.append(f"| {s['name']} | {s['ref']} | {m['form']['score']:.1f} | {m['score']:.1f} | {m['palette']:.2f} | {r['L']:.0f} / {f['L']:.0f} | {r['Lstd']:.0f} / {f['Lstd']:.0f} | "
                      f"{r['C']:.0f} / {f['C']:.0f} | {'' if before is None else f'{before:.1f}'} |")
     if rows:
         mean = sum(m["score"] for _, m, _, _ in rows) / len(rows)
-        lines.append(f"\nMedia: {mean:.1f}")
-        print(f"mean score {mean:.1f} over {len(rows)} shots")
+        fmean = sum(m["form"]["score"] for _, m, _, _ in rows) / len(rows)
+        lines.append(f"\nMedia: color {mean:.1f}, forma {fmean:.1f}")
+        print(f"mean score {mean:.1f}, form {fmean:.1f} over {len(rows)} shots")
     sheet.save(os.path.join(out, "bench.jpg"), quality=86)
     with open(os.path.join(out, "bench.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
