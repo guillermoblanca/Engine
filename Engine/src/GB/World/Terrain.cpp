@@ -644,6 +644,39 @@ namespace GB
 		return 0.0f;
 	}
 
+	void Terrain::SetGroundTint(const GroundTint& tint)
+	{
+		m_GroundTint.clear();
+		if (!tint) return;
+		constexpr int kKinds = static_cast<int>(SurfaceLayerKind::Path) + 1;
+		m_GroundTint.resize(kKinds);
+		const glm::vec2 lo = m_Heightmap.GetMin();
+		const float size = m_Heightmap.GetSize();
+		for (int k = 0; k < kKinds; ++k)
+		{
+			std::vector<glm::vec3>& grid = m_GroundTint[static_cast<size_t>(k)];
+			grid.resize(static_cast<size_t>(kTintGrid) * kTintGrid);
+			for (int j = 0; j < kTintGrid; ++j)
+				for (int i = 0; i < kTintGrid; ++i)
+					grid[static_cast<size_t>(j) * kTintGrid + static_cast<size_t>(i)] = tint(lo.x + size * static_cast<float>(i) / (kTintGrid - 1),
+						lo.y + size * static_cast<float>(j) / (kTintGrid - 1), static_cast<SurfaceLayerKind>(k));
+		}
+	}
+
+	glm::vec3 Terrain::GroundTintAt(SurfaceLayerKind kind, float x, float z) const
+	{
+		const size_t k = static_cast<size_t>(kind);
+		if (k >= m_GroundTint.size()) return glm::vec3(1.0f);
+		const std::vector<glm::vec3>& grid = m_GroundTint[k];
+		const float size = std::max(m_Heightmap.GetSize(), 1e-3f);
+		const float fx = std::clamp((x - m_Heightmap.GetMin().x) / size, 0.0f, 1.0f) * (kTintGrid - 1);
+		const float fz = std::clamp((z - m_Heightmap.GetMin().y) / size, 0.0f, 1.0f) * (kTintGrid - 1);
+		const int i = std::min(static_cast<int>(fx), kTintGrid - 2), j = std::min(static_cast<int>(fz), kTintGrid - 2);
+		const float tx = fx - static_cast<float>(i), tz = fz - static_cast<float>(j);
+		auto G = [&](int a, int b) { return grid[static_cast<size_t>(b) * kTintGrid + static_cast<size_t>(a)]; };
+		return glm::mix(glm::mix(G(i, j), G(i + 1, j), tx), glm::mix(G(i, j + 1), G(i + 1, j + 1), tx), tz);
+	}
+
 	// Rock flutes: the grooves that rockfall and meltwater cut down a cliff, which run down its fall line. A noise stretched along the downhill
 	// direction (narrow across the slope, long down it), stronger the steeper the face, on the rock layer only.
 	float Terrain::SurfaceDetail(float x, float z) const
@@ -776,6 +809,7 @@ namespace GB
 			case SurfaceLayerKind::GrassWet: color = glm::vec3(0.17f, 0.33f, 0.12f) * (0.86f + 0.28f * patch) * (0.9f + 0.2f * fine); break;
 			case SurfaceLayerKind::Path: color = glm::vec3(0.50f, 0.42f, 0.31f) * (0.9f + 0.2f * fine); break;
 			}
+			if (!m_GroundTint.empty()) color *= GroundTintAt(layer.Kind, x, z);
 			sum += color * w;
 			total += w;
 		}

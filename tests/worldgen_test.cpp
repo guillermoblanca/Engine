@@ -3,6 +3,7 @@
 // biome map agrees with the biome measured at its samples, that the distance to the water is a real distance, and the usual invariants of a world.
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Log.h"
+#include "GB/World/TerrainNoise.h"
 #include "GB/World/WorldGen.h"
 #include <chrono>
 #include <cmath>
@@ -218,21 +219,31 @@ int GBTest_worldgen(int, char**)
 			"generator 4: a desert is dunes, with an oasis or two and no lake or river");
 		Check(!d4.TerrainRef->GetCrestPoints().empty() && !d4.Trees.empty(), "generator 4: a desert keeps its dune crests (blowing sand) and its palms");
 		const GB::GeneratedWorld d3 = GB::WorldGenerator::GenerateData(Small(WorldType::Desert, 3, 3));
-		// generator 4's dunes node rebuilds the built-in dunes exactly: everywhere but where the oases are dug (within a few radii of each pond)
+		// generator 4's desert is a sand sea (TerrainNoise::DuneField): its ergs of crossing dunes between the stony plain of the reg and its buttes,
+		// so it is no longer generator 3's ground; the dune field without its erg parameters is still exactly the built-in dunes
 		{
+			Check(!SameHeights(d4, d3), "generator 4's desert is a sand sea, not generator 3's dunes");
+			float reg = 0.0f, rock = 0.0f;
 			const GB::Heightmap& x = d4.TerrainRef->GetHeightmap();
-			const GB::Heightmap& y = d3.TerrainRef->GetHeightmap();
-			bool same = x.GetResolution() == y.GetResolution();
-			for (uint32_t j = 0; same && j < x.GetResolution(); ++j)
-				for (uint32_t i = 0; same && i < x.GetResolution(); ++i)
+			const int n = 40;
+			for (int j = 0; j < n; ++j)
+				for (int i = 0; i < n; ++i)
 				{
-					if (x.At(i, j) == y.At(i, j)) continue;
-					const glm::vec2 p = x.GetMin() + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * x.GetSpacing();
-					bool nearPond = false;
-					for (const GB::LakeBody& pond : d4.TerrainRef->Water().MoreLakes()) nearPond |= glm::distance(p, pond.Center) < pond.Radius * 4.0f;
-					same = nearPond;
+					const float px = x.GetMin().x + x.GetSize() * (static_cast<float>(i) + 0.5f) / n, pz = x.GetMin().y + x.GetSize() * (static_cast<float>(j) + 0.5f) / n;
+					reg += d4.TerrainRef->SurfaceLayerWeight(GB::SurfaceLayerKind::Gravel, px, pz);
+					rock += d4.TerrainRef->SurfaceLayerWeight(GB::SurfaceLayerKind::Rock, px, pz);
 				}
-			Check(same, "generator 4's dunes node rebuilds the built-in dunes exactly (but in its oases)");
+			reg /= static_cast<float>(n * n); rock /= static_cast<float>(n * n);
+			Check(reg > 0.02f && reg < 0.9f && rock > 0.0f, "generator 4: a desert has its ergs and the reg between them, and bare rock on its buttes");
+			GB::TerrainNoise::DuneFieldParams plain;   // (no second train, no ergs, no swells, no buttes)
+			bool same = true;
+			for (int k = 0; k < 200 && same; ++k)
+			{
+				const glm::vec2 p(static_cast<float>(k) * 3.7f - 300.0f, static_cast<float>(k * 7 % 97) * 5.3f - 250.0f);
+				same = GB::TerrainNoise::DuneField(p, plain, 11u) == GB::TerrainNoise::DuneHeight(p, plain.WindAngle, plain.Wavelength, plain.Height, plain.CrestPosition,
+					plain.CrestSharpness, plain.Warp, plain.WarpScale, plain.SizeVariation, plain.BaseHills, 11u);
+			}
+			Check(same, "the dune field without its erg parameters is the built-in dunes, exactly");
 		}
 
 		GB::WorldDesc dry = Small(WorldType::Temperate, 50, 4);

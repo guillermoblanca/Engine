@@ -209,9 +209,14 @@ namespace GB
 				const float fold = 1.0f - std::abs(2.0f * TerrainNoise::Fbm(p.x / 85.0f, p.y / 85.0f, 3, seed * 61u + 7u) - 1.0f);
 				const float crest = fold * fold * fold;
 				v += tundra * (ridge * crest + knob * 2.0f * (TerrainNoise::Fbm(p.x / 11.0f, p.y / 11.0f, 2, seed * 67u + 11u) - 0.5f));
-				// the desert: dunes over the worn-down country
+				// the desert: dunes over the worn-down country, a second train crossing the first and long swells under them
 				if (desert > 0.01f)
-					v += desert * TerrainNoise::DuneHeight(p, 0.6f, 38.0f, dune, 0.78f, 0.55f, 0.5f, 110.0f, 0.45f, 0.0f, seed * 71u + 13u);
+				{
+					TerrainNoise::DuneFieldParams f;
+					f.WindAngle = 0.6f; f.Wavelength = 38.0f; f.Height = dune; f.Warp = 0.7f; f.SizeVariation = 0.55f; f.BaseHills = 0.0f;
+					f.CrossHeight = 0.5f; f.Draa = dune * 0.8f;
+					v += desert * TerrainNoise::DuneField(p, f, seed * 71u + 13u);
+				}
 				outH.Field.At(ui, uj) = mask ? h0 + (v - h0) * mask->Values[c] : v;
 				outR.Field.At(ui, uj) = tundra * glm::smoothstep(0.45f, 0.75f, crest);
 			}

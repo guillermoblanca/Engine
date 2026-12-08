@@ -120,9 +120,10 @@ namespace GB
 	{
 		TgNodeSchema s;
 		s.Category = "Generate";
-		s.Summary = "The engine's built-in dunes: crests across the wind that meander, over gentle large hills.";
+		s.Summary = "The engine's built-in dunes: crests across the wind that meander, over gentle large hills; with its erg parameters, a sand sea of crossing "
+			"dune trains in ergs between stony plains and buttes.";
 		s.Color = kGenerate;
-		s.Outputs = { { "height", TgPortKind::Field } };
+		s.Outputs = { { "height", TgPortKind::Field }, { "sand", TgPortKind::Field, false, "1 under an erg's sand, 0 on the plain between the ergs" } };
 		s.Params = {
 			{ "WindAngleDegrees", 30, 0, 360, false, "the direction the wind blows toward" },
 			{ "Wavelength", 45, 5, 300, false, "metres between crests" },
@@ -133,23 +134,50 @@ namespace GB
 			{ "WarpScale", 110, 10, 1000, false, "metres of the meanders" },
 			{ "SizeVariation", 0.45, 0, 1, false, "" },
 			{ "BaseHills", 2.5, 0, 50, false, "metres of the large undulation underneath" },
+			{ "CrossAngleDegrees", 63, 0, 180, false, "the angle of the second dune train to the first" },
+			{ "CrossWavelength", 0.55, 0.1, 2, false, "the second train's wavelength, a fraction of the first's" },
+			{ "CrossHeight", 0, 0, 2, false, "the second train's height, a fraction of the first's (0: none)" },
+			{ "ErgScale", 0, 0, 2000, false, "metres of the ergs (0: dunes everywhere)" },
+			{ "ErgCover", 0.6, 0, 1, false, "the share of the ground the ergs cover" },
+			{ "Draa", 0, 0, 60, false, "metres of the ergs' long swells" },
+			{ "Buttes", 0, 0, 60, false, "metres of the flat-topped buttes on the plains (0: none)" },
+			{ "ButteScale", 70, 10, 500, false, "metres between the buttes" },
 			{ "Seed", 0, 0, 100, true, "added to the world's seed" },
 		};
 		return s;
 	}
 
-	bool DunesNode::Evaluate(const TgNode& node, const TgContext& ctx, const std::vector<const TgField*>&, TgField& out, std::string&) const
+	bool DunesNode::Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>&, std::map<std::string, TgValue>& outputs, std::string&) const
 	{
-		const float wind = static_cast<float>(TgParam(node, "WindAngleDegrees", 30.0)) * 0.0174532925f;
-		const float wavelength = static_cast<float>(TgParam(node, "Wavelength", 45.0)), height = static_cast<float>(TgParam(node, "Height", 6.0));
-		const float crest = static_cast<float>(TgParam(node, "CrestPosition", 0.78)), sharp = static_cast<float>(TgParam(node, "CrestSharpness", 0.55));
-		const float warp = static_cast<float>(TgParam(node, "Warp", 0.5)), warpScale = static_cast<float>(TgParam(node, "WarpScale", 110.0));
-		const float variation = static_cast<float>(TgParam(node, "SizeVariation", 0.45)), base = static_cast<float>(TgParam(node, "BaseHills", 2.5));
+		TerrainNoise::DuneFieldParams p;
+		p.WindAngle = static_cast<float>(TgParam(node, "WindAngleDegrees", 30.0)) * 0.0174532925f;
+		p.Wavelength = static_cast<float>(TgParam(node, "Wavelength", 45.0)); p.Height = static_cast<float>(TgParam(node, "Height", 6.0));
+		p.CrestPosition = static_cast<float>(TgParam(node, "CrestPosition", 0.78)); p.CrestSharpness = static_cast<float>(TgParam(node, "CrestSharpness", 0.55));
+		p.Warp = static_cast<float>(TgParam(node, "Warp", 0.5)); p.WarpScale = static_cast<float>(TgParam(node, "WarpScale", 110.0));
+		p.SizeVariation = static_cast<float>(TgParam(node, "SizeVariation", 0.45)); p.BaseHills = static_cast<float>(TgParam(node, "BaseHills", 2.5));
+		p.CrossAngle = static_cast<float>(TgParam(node, "CrossAngleDegrees", 63.0)) * 0.0174532925f;
+		p.CrossWavelength = static_cast<float>(TgParam(node, "CrossWavelength", 0.55)); p.CrossHeight = static_cast<float>(TgParam(node, "CrossHeight", 0.0));
+		p.ErgScale = static_cast<float>(TgParam(node, "ErgScale", 0.0)); p.ErgCover = static_cast<float>(TgParam(node, "ErgCover", 0.6));
+		p.Draa = static_cast<float>(TgParam(node, "Draa", 0.0)); p.Buttes = static_cast<float>(TgParam(node, "Buttes", 0.0));
+		p.ButteScale = static_cast<float>(TgParam(node, "ButteScale", 70.0));
 		const uint32_t seed = ctx.Seed + static_cast<uint32_t>(TgParam(node, "Seed", 0.0));
-		out.Resize(ctx.Resolution, ctx.Size, ctx.Center);
-		for (uint32_t j = 0; j < out.N; ++j)
-			for (uint32_t i = 0; i < out.N; ++i)
-				out.At(i, j) = TerrainNoise::DuneHeight(out.SamplePosition(i, j), wind, wavelength, height, crest, sharp, warp, warpScale, variation, base, seed);
+		// (without the erg parameters, exactly the dunes of before: Terrain::CreateDunes' ground)
+		const bool field = p.CrossHeight > 0.0f || p.ErgScale > 0.0f || p.Draa > 0.0f || p.Buttes > 0.0f;
+		TgValue& h = outputs["height"];
+		h.Kind = TgPortKind::Field;
+		h.Field.Resize(ctx.Resolution, ctx.Size, ctx.Center);
+		TgValue& sand = outputs["sand"];
+		sand.Kind = TgPortKind::Field;
+		sand.Field.Resize(ctx.Resolution, ctx.Size, ctx.Center);
+		for (uint32_t j = 0; j < h.Field.N; ++j)
+			for (uint32_t i = 0; i < h.Field.N; ++i)
+			{
+				const glm::vec2 pos = h.Field.SamplePosition(i, j);
+				float cover = 1.0f;
+				h.Field.At(i, j) = field ? TerrainNoise::DuneField(pos, p, seed, &cover)
+					: TerrainNoise::DuneHeight(pos, p.WindAngle, p.Wavelength, p.Height, p.CrestPosition, p.CrestSharpness, p.Warp, p.WarpScale, p.SizeVariation, p.BaseHills, seed);
+				sand.Field.At(i, j) = cover;
+			}
 		return true;
 	}
 

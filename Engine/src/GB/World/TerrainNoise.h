@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -97,5 +98,60 @@ namespace GB::TerrainNoise
 		const float amplitude = height * (1.0f + sizeVariation * (size01 - 0.5f) * 2.0f);
 		const float hills = (Fbm(pos.x / 170.0f, pos.y / 170.0f, 3, seed + 3) - 0.5f) * 2.0f * baseHills;
 		return amplitude * DuneProfile(phase, crestPosition, crestSharpness) + hills;
+	}
+
+	// A sand sea (the graph's "dunes" node with its erg parameters): the dunes of DuneHeight crossed by a second, smaller train at an angle (where
+	// the two meet they pile into linked and star-like peaks), gathered in ergs of a few hundred metres between flat, stony plains (the reg),
+	// bigger toward an erg's heart and over its long swells (the draa), with a few flat-topped buttes of rock standing out of the plains.
+	struct DuneFieldParams
+	{
+		float WindAngle = 0.52f;          // radians: the direction the wind blows toward
+		float Wavelength = 45.0f, Height = 6.0f, CrestPosition = 0.78f, CrestSharpness = 0.55f, Warp = 0.5f, WarpScale = 110.0f, SizeVariation = 0.45f;
+		float BaseHills = 2.5f;
+		float CrossAngle = 1.1f;          // radians between the main train and the second
+		float CrossWavelength = 0.55f;    // the second train's wavelength and height, as fractions of the main one's
+		float CrossHeight = 0.0f;         // 0: no second train
+		float ErgScale = 0.0f;            // metres of the ergs (0: dunes everywhere, as DuneHeight)
+		float ErgCover = 0.6f;            // the share of the ground under sand
+		float Draa = 0.0f;                // metres of the ergs' long swells
+		float Buttes = 0.0f;              // metres of the buttes on the plains (0: none)
+		float ButteScale = 70.0f;         // metres between them
+	};
+
+	// The height there, and in `sand` how much of it is under the sand (1 in an erg, 0 on the plain between them).
+	inline float DuneField(const glm::vec2& pos, const DuneFieldParams& p, uint32_t seed, float* sand = nullptr)
+	{
+		float cover = 1.0f, heart = 1.0f;
+		if (p.ErgScale > 0.0f)
+		{
+			// (warped, so an erg's edge is a ragged tongue of sand, not a blob)
+			const glm::vec2 q = pos + 40.0f * glm::vec2(Fbm(pos.x / 90.0f, pos.y / 90.0f, 2, seed + 223u) - 0.5f, Fbm(pos.x / 90.0f, pos.y / 90.0f, 2, seed + 227u) - 0.5f);
+			const float erg = Fbm(q.x / p.ErgScale, q.y / p.ErgScale, 4, seed + 211u);
+			const float edge = 1.0f - p.ErgCover;
+			cover = glm::smoothstep(edge - 0.12f, edge + 0.12f, erg);
+			heart = 0.55f + 0.9f * glm::smoothstep(edge, edge + 0.3f, erg);
+		}
+		if (sand) *sand = cover;
+		float h = (Fbm(pos.x / 170.0f, pos.y / 170.0f, 3, seed + 3u) - 0.5f) * 2.0f * p.BaseHills;
+		if (cover > 0.0f)
+		{
+			float d = DuneHeight(pos, p.WindAngle, p.Wavelength, p.Height, p.CrestPosition, p.CrestSharpness, p.Warp, p.WarpScale, p.SizeVariation, 0.0f, seed);
+			if (p.CrossHeight > 0.0f)
+			{
+				const float e = DuneHeight(pos, p.WindAngle + p.CrossAngle, p.Wavelength * p.CrossWavelength, p.Height * p.CrossHeight, 0.62f, 0.35f,
+					p.Warp * 1.3f, p.WarpScale * 0.8f, p.SizeVariation, 0.0f, seed + 101u);
+				d = std::max(d, e) + 0.45f * std::min(d, e);   // (where the crests cross they rise together)
+			}
+			const float draa = p.Draa > 0.0f ? p.Draa * Fbm(pos.x / 260.0f, pos.y / 260.0f, 3, seed + 307u) : 0.0f;
+			h += cover * (d * heart + draa);
+		}
+		if (p.Buttes > 0.0f && cover < 1.0f)
+		{
+			// a mesa: a flat top over a steep, stepped wall (two treads), only on the plain
+			const float b = Fbm(pos.x / p.ButteScale, pos.y / p.ButteScale, 3, seed + 401u);
+			const float mesa = glm::smoothstep(0.62f, 0.645f, b) + 0.55f * glm::smoothstep(0.69f, 0.705f, b);
+			h += (1.0f - cover) * p.Buttes * mesa;
+		}
+		return h;
 	}
 }

@@ -35,7 +35,7 @@ namespace GB
 	{
 	public:
 		TgNodeSchema Describe() const override;
-		bool Evaluate(const TgNode& node, const TgContext& ctx, const std::vector<const TgField*>& inputs, TgField& out, std::string& error) const override;
+		bool Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const override;
 	};
 
 	// "remap": a linear map from one range to another, with an optional clamp and gamma (curve).

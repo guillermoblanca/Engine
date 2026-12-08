@@ -103,6 +103,11 @@
 - **Conjuntos de edificios** (2026-12-08): hechos en código, datos, UI (hoja del poblado y descripción de cada edificio) y test `ensembles`. Falta:
   documentarlos en `../documentation/01_diseno/PROGRESION.md` (el repo de documentación no estaba en el contenedor), medir en GBSim/laboratorio cuántos
   conjuntos completa un clan en una partida larga y ajustar los bonos.
+- **Biomas con más contraste** (2026-12-08): el desierto (mundo y zona del continente) es un mar de arena (`TerrainNoise::DuneField`, parámetros de erg
+  del nodo `dunes`): dos trenes de dunas cruzados, ergs entre llanos de grava (reg) y mesetas con paredes de roca. `Terrain::SetGroundTint` tiñe cada
+  capa por lugar (`GroundTintOf` en WorldGen.cpp: arena de crema a óxido, reg pardo, verde/oro/rojizo por zona del continente) y las rocas del
+  continente usan el kit de su zona. Falta: regenerar en Windows los hashes del desierto del generador 4 en `tests/rocks_test_hashes.inl`
+  (`GBSimTests rocks --print`; en Linux no coinciden), revisar las imágenes golden en Windows, y árboles con follaje menos saturado por zona.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

@@ -21,6 +21,54 @@ namespace GB
 		using WorldGenDetail::Noise2;
 		using WorldGenDetail::Fbm2;
 
+		// The ground's colour by place (Terrain::SetGroundTint): a desert's sand in hues from cream to rust and its reg darkened by the desert's
+		// varnish; on a continent, each zone's own ground (the taiga's dark, cool green, the steppe's gold, the tundra's russet, the marsh's deep
+		// green, the desert's sand and reg as a desert world's). Visual only: nothing reads it but the macro map.
+		Terrain::GroundTint GroundTintOf(const WorldDesc& desc, const GeneratedWorld& w)
+		{
+			const bool desertWorld = desc.Type == WorldType::Desert;
+			if (!desertWorld && !w.HasClimate()) return {};
+			const uint32_t seed = desc.Seed * 131u + 17u;
+			return [desertWorld, seed, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
+			{
+				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(x / 190.0f, z / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
+				const float shade = 0.9f + 0.18f * Fbm2(x / 55.0f, z / 55.0f, seed + 7u);
+				const glm::vec3 sand = glm::mix(glm::vec3(1.08f, 1.08f, 1.06f), glm::vec3(1.04f, 0.9f, 0.76f), hue) * shade;
+				const glm::vec3 reg = glm::vec3(1.3f, 1.0f, 0.74f) * (0.8f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
+				const glm::vec3 sandstone(1.12f, 0.92f, 0.76f);
+				float desert = desertWorld ? 1.0f : 0.0f;
+				float taiga = 0.0f, steppe = 0.0f, tundra = 0.0f, wetland = 0.0f;
+				if (!desertWorld)
+				{
+					const ClimateSample c = w.ClimateAt(x, z);
+					desert = c.Of(ClimateZone::Desert); taiga = c.Of(ClimateZone::Taiga); steppe = c.Of(ClimateZone::Steppe);
+					tundra = c.Of(ClimateZone::Tundra); wetland = c.Of(ClimateZone::Wetland);
+				}
+				const glm::vec3 one(1.0f);
+				switch (kind)
+				{
+				case SurfaceLayerKind::Sand: return glm::mix(one, sand, desert);
+				case SurfaceLayerKind::Gravel:
+				case SurfaceLayerKind::Scree: return glm::mix(one, reg, desert) * (one + tundra * glm::vec3(0.06f, -0.02f, -0.08f));
+				case SurfaceLayerKind::Rock:
+				case SurfaceLayerKind::Cliff: return glm::mix(one, sandstone, std::max(desert, 0.6f * steppe));
+				case SurfaceLayerKind::Grass:
+				case SurfaceLayerKind::GrassWet:
+				case SurfaceLayerKind::Forest:
+				{
+					// (and in patches of tens of metres, lusher and paler, so no zone is one flat colour)
+					const float patch = Fbm2(x / 70.0f, z / 70.0f, seed + 23u) - 0.5f;
+					return glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.55f, 0.2f, -0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
+						+ wetland * glm::vec3(-0.35f, -0.08f, -0.2f) + desert * glm::vec3(0.6f, 0.3f, -0.35f), glm::vec3(0.3f)) * (one + patch * glm::vec3(0.3f, 0.16f, -0.12f));
+				}
+				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.08f, 0.02f, -0.12f) + tundra * glm::vec3(0.06f, -0.1f, -0.16f);
+				case SurfaceLayerKind::Mud:
+				case SurfaceLayerKind::MudDry: return one + desert * glm::vec3(0.2f, 0.06f, -0.1f) + wetland * glm::vec3(-0.12f, -0.08f, -0.04f);
+				default: return one;
+				}
+			};
+		}
+
 		constexpr float kBiomeCell = 1.0f;   // meters between the samples of the baked biome map (BiomeMap)
 
 		// The salt of a placement hash mixed with the seed of the world (generator 2): without it, accepting or rejecting a tree at a place and
@@ -656,6 +704,7 @@ namespace GB
 		if (const auto it = graph.PathOutputs.find("fords"); it != graph.PathOutputs.end()) DecodeFords(it->second, w.Fords);
 		if (const auto it = graph.Outputs.find("path"); it != graph.Outputs.end()) w.PathField = it->second;
 		Terrain& terrain = *w.TerrainPtr;
+		if (!graph.Outputs.empty()) terrain.SetGroundTint(GroundTintOf(desc, w));   // (a graph's world: generators 1-3 keep their look)
 		if (!v1) w.Maps = BakeBiomes(w);   // generator 2 places everything below on the baked map
 
 		// Spawn: the flattest dry point near the middle.
@@ -915,8 +964,37 @@ namespace GB
 			if (graphRocks != graph.PlacementOutputs.end())
 				spots.erase(std::remove_if(spots.begin(), spots.end(), [&](const TreePlacement& p) { return w.BiomeAt(p.Position.x, p.Position.z) == Biome::Water; }), spots.end());
 			if (static_cast<int>(spots.size()) > desc.RockBudget) spots.resize(static_cast<size_t>(desc.RockBudget));
+			// a continent's rocks are its zones' (with the kit's own sizes, so the navigation blocks the same): bare, sun-reddened stone in the
+			// desert and the steppe, lichen-grey in the tundra, the mossy kit in the woods and the marsh
+			const int kitSize = static_cast<int>(w.RockRecipes.size());
+			int desertKit = -1, coldKit = -1;
+			if (w.HasClimate() && palette.empty())
+				for (const char* name : { "desert", "alpine" })
+					if (const std::vector<RockVariantDef>* more = kitLibrary->Kit(name); more && static_cast<int>(more->size()) == kitSize)
+					{
+						(std::string(name) == "desert" ? desertKit : coldKit) = static_cast<int>(w.RockRecipes.size());
+						for (uint32_t i = 0; i < static_cast<uint32_t>(more->size()); ++i)
+						{
+							RockParams rp;
+							kitLibrary->Resolve((*more)[i], rp);
+							rp.Seed = desc.Seed * 31u + static_cast<uint32_t>(w.RockRecipes.size()) + 1u;
+							w.RockRecipes.push_back(rp);
+						}
+					}
+			const uint32_t rockZoneSalt = salt(47u);
 			for (const TreePlacement& pl : spots)
-				w.Rocks.push_back({ pl.Variant % static_cast<int>(w.RockRecipes.size()), pl.Position, pl.Yaw, pl.Scale });
+			{
+				int variant = pl.Variant % kitSize;
+				if (desertKit >= 0 || coldKit >= 0)
+				{
+					const ClimateSample c = w.ClimateAt(pl.Position.x, pl.Position.z);
+					const float pick = Hash2(pl.Position.x, pl.Position.z, rockZoneSalt);
+					const float dry = c.Of(ClimateZone::Desert) + 0.8f * c.Of(ClimateZone::Steppe), cold = c.Of(ClimateZone::Tundra);
+					if (desertKit >= 0 && pick < dry) variant += desertKit;
+					else if (coldKit >= 0 && pick < dry + cold) variant += coldKit;
+				}
+				w.Rocks.push_back({ variant, pl.Position, pl.Yaw, pl.Scale });
+			}
 		}
 		if (v1) w.Maps = BakeBiomes(w);   // generator 1 placed with the measured biome; from here on the queries read the map
 		return w;

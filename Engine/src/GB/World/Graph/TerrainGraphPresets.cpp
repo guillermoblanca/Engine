@@ -348,7 +348,9 @@ namespace GB
 		{
 			g.Id = "desert";
 			g.Name = "Desert (generator 4)";
-			b.Node("dunes", "dunes", {}, "", 40, 160);
+			// a sand sea: two dune trains crossing in ergs of a few hundred metres, the stony plain of the reg between them with a few buttes
+			b.Node("dunes", "dunes", { { "Wavelength", 58 }, { "Height", 7 }, { "Warp", 0.8 }, { "SizeVariation", 0.6 }, { "BaseHills", 3 },
+				{ "CrossHeight", 0.5 }, { "ErgScale", 230 }, { "ErgCover", 0.62 }, { "Draa", 9 }, { "Buttes", 20 }, { "ButteScale", 95 } }, "", 40, 160);
 			// oases: a pond or two in the deepest hollows between the dunes, green round their shore
 			b.Node("oasis", "oasis", { { "Count", 2 }, { "Radius", 9 }, { "MinHollow", 0.5 }, { "Reach", 16 } }, "", 290, 160);
 			b.Edge("dunes", "height", "oasis", "height");
@@ -365,10 +367,12 @@ namespace GB
 			b.Edge("oasis", "height", "palms", "height");
 			b.Edge("palm_chance", "value", "palms", "density");
 			b.Output("out_trees", "trees", "palms", "placements", 790, 480);
-			b.Node("stone_chance", "constant", { { "Value", 0.05 } }, "", 290, 640);
+			// stones on the reg and round the buttes, hardly any out on the sand
+			b.Node("stone_chance", "remap", { { "InMin", 0 }, { "InMax", 1 }, { "OutMin", 0.35 }, { "OutMax", 0.01 }, { "Clamp", 1 } }, "", 290, 640);
+			b.Edge("dunes", "sand", "stone_chance", "in");
 			b.Node("stones", "scatter", { { "Count", o.RockCount }, { "Variants", 6 }, { "MinSpacing", 5 }, { "MaxSlopeDegrees", 55 }, { "Probabilistic", 1 }, { "Seed", 2 } }, "", 540, 640);
 			b.Edge("oasis", "height", "stones", "height");
-			b.Edge("stone_chance", "value", "stones", "density");
+			b.Edge("stone_chance", "out", "stones", "density");
 			b.Output("out_rocks", "rocks", "stones", "placements", 790, 640);
 			// the soil: poor sand everywhere, a little better in the hollows between the dunes, rich round an oasis
 			b.Node("soil", "fertility", { { "Base", 0.1 }, { "Patches", 0.08 }, { "Altitude", 0.08 }, { "SlopeFrom", 12 } }, "", 290, 800);
@@ -383,8 +387,18 @@ namespace GB
 			// the ground's layers: sand, and round each pond a ring of green turf with mud at the water
 			b.Node("layers", "layer_normalize", {}, "", 790, 960);
 			b.Edge("oasis", "height", "layers", "height");
-			b.Node("all_sand", "constant", { { "Value", 1 } }, "", 540, 960);
-			b.Edge("all_sand", "value", "layers", "sand");
+			b.Edge("dunes", "sand", "layers", "sand");
+			// the reg between the ergs: a pavement of stones; the buttes' walls bare rock
+			b.Node("reg", "combine", { { "Mode", 1 } }, "", 290, 1200);   // (1 - sand)
+			b.Edge("one", "value", "reg", "a");
+			b.Edge("dunes", "sand", "reg", "b");
+			b.Edge("reg", "out", "layers", "gravel");
+			b.Node("walls", "mask_slope", { { "MinDegrees", 34 }, { "Falloff", 6 } }, "", 290, 1280);
+			b.Edge("oasis", "height", "walls", "height");
+			b.Node("butte_rock", "combine", { { "Mode", 2 } }, "", 540, 1280);
+			b.Edge("walls", "mask", "butte_rock", "a");
+			b.Edge("reg", "out", "butte_rock", "b");
+			b.Edge("butte_rock", "out", "layers", "rock");
 			b.Node("turf", "combine", { { "Mode", 2 }, { "WeightB", 1 } }, "", 540, 1040);
 			b.Edge("oasis", "oasis", "turf", "a");
 			b.Edge("oasis", "oasis", "turf", "b");
@@ -396,6 +410,8 @@ namespace GB
 			b.Output("out_sand", "splat_sand", "layers", "sand", 1040, 960);
 			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 1040, 1040);
 			b.Output("out_mud", "splat_mud", "layers", "mud", 1040, 1120);
+			b.Output("out_gravel", "splat_gravel", "layers", "gravel", 1040, 1200);
+			b.Output("out_rock", "splat_rock", "layers", "rock", 1040, 1280);
 			return g;
 		}
 

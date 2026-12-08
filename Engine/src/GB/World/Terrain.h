@@ -101,6 +101,12 @@ namespace GB
 		// True when the layers hold any kind after Forest: they are a partition (sum 1 at every sample) and are painted as one.
 		bool SurfaceLayersArePartition() const { return m_LayersPartition; }
 		float SurfaceLayerWeight(SurfaceLayerKind kind, float x, float z) const;   // bilinear; 0 without that layer
+		// A colour by place for each layer (a partition's): multiplies the flat colour the macro map paints for it, so the same material reads
+		// warmer or cooler, paler or darker from place to place (the sand's hues, a continent's zones). Sampled now on a coarse grid (smooth
+		// features of tens of metres and up); set it after the heightmap and before the surface maps are built. Null clears it.
+		using GroundTint = std::function<glm::vec3(float x, float z, SurfaceLayerKind kind)>;
+		void SetGroundTint(const GroundTint& tint);
+		glm::vec3 GroundTintAt(SurfaceLayerKind kind, float x, float z) const;   // 1 without a tint
 
 		const Heightmap& GetHeightmap() const { return m_Heightmap; }
 		Heightmap& GetEditableHeightmap() { return m_Heightmap; }   // call RefreshMesh after editing
@@ -192,5 +198,7 @@ namespace GB
 		std::vector<glm::vec3> m_Crests;
 		std::vector<SurfaceLayer> m_Layers;
 		bool m_LayersPartition = false;
+		static constexpr int kTintGrid = 129;
+		std::vector<std::vector<glm::vec3>> m_GroundTint;   // by SurfaceLayerKind: kTintGrid^2 colours over the heightmap (empty: none)
 	};
 }
