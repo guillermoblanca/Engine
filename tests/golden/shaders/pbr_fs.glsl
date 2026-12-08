@@ -460,12 +460,13 @@ TerrainSurface TerrainLayersAt(vec3 pos, vec3 N, vec3 macro)
 	int ids[3] = int[3](2, 2, 2);
 	float ws[3] = float[3](0.0, 0.0, 0.0);
 	vec3 flatColor = vec3(0.0);
-	float total = 0.0;
+	float total = 0.0, total2 = 0.0;
 	for (int k = 0; k < 13; ++k)
 	{
 		float v = w[k];
-		flatColor += uLayerMacro[k].rgb * v;
+		flatColor += uLayerMacro[k].rgb * (v * v);   // (squared, as Terrain::PaintPartition weighs the layers: the same blend as the macro map's)
 		total += v;
+		total2 += v * v;
 		if (v > ws[2])
 		{
 			if (v > ws[1])
@@ -477,6 +478,7 @@ TerrainSurface TerrainLayersAt(vec3 pos, vec3 N, vec3 macro)
 			else { ws[2] = v; ids[2] = k; }
 		}
 	}
+	flatColor /= max(total2, 1e-6);
 	float top = max(ws[0] + ws[1] + ws[2], 1e-4);
 	float wmax = ws[0] / max(total, 1e-4);
 	float contrast = 0.0;
@@ -516,9 +518,9 @@ TerrainSurface TerrainLayersAt(vec3 pos, vec3 N, vec3 macro)
 	pert -= N * dot(pert, N);
 	layered.N = normalize(N + pert);
 
-	// The macro map's own detail (its colour over the layers' flat colours there), inside a layer only
-	vec3 ratio = clamp(macro / max(flatColor, vec3(1e-3)), vec3(0.6), vec3(1.5));
-	layered.Albedo *= mix(vec3(1.0), ratio, 0.8 * smoothstep(0.55, 0.9, wmax));
+	// The macro map's own detail (its colour over the layers' flat colours there), where one layer leads
+	vec3 ratio = clamp(macro / max(flatColor, vec3(1e-3)), vec3(0.45), vec3(2.0));   // (wide enough for a zone's tint: the steppe's straw, the reg's rust)
+	layered.Albedo *= mix(vec3(1.0), ratio, 0.8 * smoothstep(0.2, 0.6, wmax));   // (between layers too: a zone's tint where its ground is mixed)
 	// The forest seen from afar is its canopy (the macro map paints it where the trees are no longer drawn), not the floor under them
 	float canopy = smoothstep(60.0, 220.0, dist);
 	layered.Albedo = mix(layered.Albedo, macro, canopy * clamp(w[5] / max(total, 1e-4), 0.0, 1.0));
