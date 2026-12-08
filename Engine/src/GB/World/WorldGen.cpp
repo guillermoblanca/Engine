@@ -34,7 +34,7 @@ namespace GB
 				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(x / 190.0f, z / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
 				const float shade = 0.9f + 0.18f * Fbm2(x / 55.0f, z / 55.0f, seed + 7u);
 				const glm::vec3 sand = glm::mix(glm::vec3(1.12f, 1.04f, 0.9f), glm::vec3(1.12f, 0.88f, 0.68f), hue) * shade;
-				const glm::vec3 reg = glm::vec3(1.75f, 1.3f, 0.85f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
+				const glm::vec3 reg = glm::vec3(1.6f, 1.0f, 0.62f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
 				const glm::vec3 sandstone(1.32f, 0.96f, 0.72f);
 				const glm::vec3 granite(0.92f, 0.95f, 1.0f);
 				float desert = desertWorld ? 1.0f : 0.0f;
@@ -750,7 +750,7 @@ namespace GB
 				{
 					TreeParams tp; tp.Species = sp; tp.Style = style; tp.Height = h; tp.Seed = sd; tp.LeafTint = tint; tp.LeafDensity = leaves; w.TreeRecipes.push_back(tp);
 				};
-				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 0, 5.0f + 1.0f * static_cast<float>(i), 50u + i, { 0.95f, 0.82f, 0.45f }, 0.55f);   // 7-9 thorn trees
+				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.9f, 0.84f, 0.48f }, 0.85f);   // 7-9 acacias (the umbrella habit)
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 2, 10.0f + 2.0f * static_cast<float>(i), 60u + i, { 1.0f, 1.04f, 0.68f }, 0.75f);  // 10-11 birches
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 12.0f + 3.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines

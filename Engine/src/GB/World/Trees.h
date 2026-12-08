@@ -51,7 +51,7 @@ namespace GB
 		float TrunkRadius = 0.0f;       // 0 = derive from the height
 		glm::vec3 LeafTint{ 1.0f };     // multiplies the leaf texture (autumn colors, etc.)
 		float LeafDensity = 1.0f;       // 1 = full crown
-		int Style = -1;                 // habit within the species (broadleaf: spreading / ovate / columnar; conifer: spruce / pine;
+		int Style = -1;                 // habit within the species (broadleaf: spreading / ovate / columnar / sapling / umbrella; conifer: spruce / pine;
 		                                // palm: coconut / date); -1 = derived from the seed
 		float Fruit = 0.35f;            // palms: amount of coconuts / dates under the crown (0 = none)
 		int Detail = 1;                 // 0 = low (about half the foliage; far trees), 1 = normal, 2 = high

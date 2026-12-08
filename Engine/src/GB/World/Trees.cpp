@@ -1417,7 +1417,7 @@ namespace GB
 		if (p.Species == TreeSpecies::Broadleaf || p.Species == TreeSpecies::Bare)
 		{
 			const bool bare = p.Species == TreeSpecies::Bare;
-			// T111: habit by style: 0 spreading (oak), 1 ovate (lime, birch), 2 columnar (poplar), 3 sapling (only when asked for: the style
+			// T111: habit by style: 0 spreading (oak), 1 ovate (lime, birch), 2 columnar (poplar), 3 sapling, 4 umbrella (acacia) (only when asked for: the style
 			// derived from the seed stays 0..2, so the game's recipes keep their habits). How a tree grows:
 			// - the radii follow the pipe model (Leonardo's rule): a side branch takes its cross-section off its parent's, so the parent
 			//   narrows past every fork and the area of a mother is about the sum of her daughters';
@@ -1427,12 +1427,14 @@ namespace GB
 			//   the light (Light); the crown leans toward a light side (longer branches there, fewer on the shaded one);
 			// - the trunk leans and bends gently (a dead tree more, and wobbling), and stands on a flared foot with roots of every size.
 			struct Habit { float TrunkFrac, AngLo, AngHi, LenLo, LenHi, Up, Gravity, Light, LeafSize, RadiusK, Leaves; int ForkKids, TrunkKids, LeaderKids; };
-			static const Habit habits[4] = {
+			static const Habit habits[5] = {
 				{ 0.34f, 42.0f, 70.0f, 0.55f, 0.80f, 0.07f, 0.06f, 0.12f, 1.40f, 1.00f, 7.6f, 3, 2, 3 },
 				{ 0.40f, 32.0f, 58.0f, 0.50f, 0.75f, 0.12f, 0.05f, 0.12f, 1.30f, 1.00f, 5.8f, 2, 4, 4 },
 				{ 0.30f, 16.0f, 34.0f, 0.45f, 0.70f, 0.22f, 0.03f, 0.08f, 1.30f, 1.00f, 4.6f, 1, 7, 5 },
-				{ 0.46f, 38.0f, 64.0f, 0.45f, 0.70f, 0.14f, 0.05f, 0.14f, 1.05f, 0.42f, 1.7f, 0, 4, 5 } };
-			const int habit = p.Style == 3 ? 3 : style % 3;
+				{ 0.46f, 38.0f, 64.0f, 0.45f, 0.70f, 0.14f, 0.05f, 0.14f, 1.05f, 0.42f, 1.7f, 0, 4, 5 },
+				{ 0.42f, 62.0f, 84.0f, 0.60f, 0.85f, 0.00f, 0.02f, 0.03f, 1.20f, 0.85f, 6.4f, 4, 0, 2 } };   // (4: umbrella, the savanna's acacia)
+			const int habit = p.Style == 3 || p.Style == 4 ? p.Style : style % 3;
+			const bool umbrella = habit == 4;
 			const Habit hb = habits[habit];
 			const bool sapling = habit == 3;
 			const float baseR = p.TrunkRadius > 0.0f ? trunkR : trunkR * hb.RadiusK;
@@ -1554,7 +1556,7 @@ namespace GB
 					b.az += 2.399963f + rng.range(-0.6f, 0.6f);
 					const glm::vec3 axis = glm::normalize(side * std::cos(b.az) + glm::cross(d, side) * std::sin(b.az));
 					float angDeg;
-					if (kind == 1) angDeg = habit == 0 ? rng.range(18.0f, 36.0f) : (habit == 1 ? rng.range(18.0f, 34.0f) : rng.range(10.0f, 22.0f));
+					if (kind == 1) angDeg = umbrella ? rng.range(34.0f, 52.0f) : habit == 0 ? rng.range(18.0f, 36.0f) : (habit == 1 ? rng.range(18.0f, 34.0f) : rng.range(10.0f, 22.0f));
 					else if (kind == 2) angDeg = b.level == 0 ? (habit == 0 ? rng.range(8.0f, 26.0f) : rng.range(2.0f, 10.0f)) : rng.range(hb.AngLo, hb.AngHi) * 0.45f;
 					else angDeg = rng.range(hb.AngLo, hb.AngHi);
 					const float ang = angDeg * kPi / 180.0f;
@@ -1811,6 +1813,14 @@ namespace GB
 					for (const Site& st : endSites) if (!unborn[static_cast<size_t>(st.strip)] && !continued[static_cast<size_t>(st.strip)]) grown.push_back(st);
 				for (Site& st : grown) st.pos = T(st.pos);
 				sites = std::move(grown);
+			}
+			if (umbrella && !sites.empty())   // the acacia's flat top: the clusters gathered into a thin canopy over the spread limbs
+			{
+				float top = -1e9f;
+				for (const Site& st : sites) top = std::max(top, st.pos.y);
+				const float floorY = trunkLen * 0.9f;
+				for (Site& st : sites)
+					if (st.pos.y > floorY) st.pos.y = top - (top - st.pos.y) * 0.16f;
 			}
 			glm::vec3 centre(0.0f, H * 0.65f, 0.0f), ext(H * 0.35f);
 			if (!sites.empty())
