@@ -91,9 +91,10 @@
   nivelar, desbrozar y repoblar los hacen los aldeanos. Falta: una roca o árbol que el clan no sabe quitar deja sus parcelas esperando (la obra no
   acaba), el relleno no gasta tierra, y documentarlo en `../documentation` (el repo de documentación no estaba en el contenedor).
 - **Fauna por hábitat** (`HabitatDef` en `GB/Gameplay/Ecology.h`, `"habitat"` de cada especie): cobertura (`Biome`), zona climática
-  (`ClimateZone`), agua y pendiente; las especies de taiga, tundra, estepa, desierto y humedal están en `assets/data/fauna.json`. Falta: un
-  nodo de planta en las dunas (las gacelas del desierto comen en los prados cercanos), el lobo como depredador de combate, y verlo en el editor
-  (`visuals creatures`, `hunt wildlife` en un mundo continente) y documentarlo en `../documentation`.
+  (`ClimateZone`), agua y pendiente; las especies de taiga, tundra, estepa, desierto y humedal están en `assets/data/fauna.json`, el lobo es
+  además depredador de combate y `dune_grass` es la planta de las dunas. En el editor: `ecology habitat [especie] [x z]`, `ecology where`,
+  `visuals creatures`. Falta: llevar a `../documentation/02_tecnico/gameplay/FAUNA.md` el borrador de la sesión del 2026-12-08 (el repo de
+  documentación no estaba en el contenedor); los peces y las aves (`FishSchools`, `Birds`) siguen con su propio reparto, sin `HabitatDef`.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

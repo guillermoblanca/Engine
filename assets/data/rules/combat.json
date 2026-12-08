@@ -158,6 +158,20 @@
         "boldness": 0.5,
         "meal": 60.0,
         "giveUp": 25.0
+      },
+      "wolf": {
+        "tag": "Animal.Wolf",
+        "prey": "weak",
+        "weakHealth": 45.0,
+        "alone": 12.0,
+        "hungry": 40.0,
+        "sight": 22.0,
+        "weapon": "bite",
+        "health": 55.0,
+        "speed": 3.0,
+        "boldness": 0.65,
+        "meal": 70.0,
+        "giveUp": 35.0
       }
     },
     "hunts": {

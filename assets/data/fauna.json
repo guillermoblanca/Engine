@@ -70,9 +70,10 @@
           {"name": "Hind Hooves", "shape": "cylinder", "pos": [0.0, 0.0, -0.468], "size": [0.072, 0.075, 0.058], "material": "hoof", "sides": 6, "count": 2, "layout": "row", "spacing": 0.234},
           {"name": "Hump", "shape": "blob", "pos": [0, 1.5, 0.35], "size": [0.2, 0.16, 0.22], "material": "fur_elk", "detail": 1, "rough": 0.06},
           {"name": "Snout", "shape": "blob", "pos": [0, 1.86, 1.2], "size": [0.075, 0.08, 0.12], "material": "fur_elk", "detail": 1, "rough": 0.05},
-          {"name": "Bell", "shape": "blob", "pos": [0, 1.62, 0.98], "size": [0.03, 0.09, 0.03], "material": "fur_elk", "detail": 0, "rough": 0.1},
-          {"name": "Palm L", "shape": "blob", "pos": [-0.3, 2.22, 0.88], "size": [0.2, 0.03, 0.14], "material": "antler", "rot": [0, 20, 20], "detail": 1, "rough": 0.2, "flat": 0.6},
-          {"name": "Palm R", "shape": "blob", "pos": [0.3, 2.22, 0.88], "size": [0.2, 0.03, 0.14], "material": "antler", "rot": [0, -20, -20], "detail": 1, "rough": 0.2, "flat": 0.6}
+          {"name": "Beam L", "shape": "cylinder", "pos": [-0.04, 2.0, 0.92], "size": [0.045, 0.3, 0.03], "material": "antler", "rot": [0, 0, 70], "sides": 5},
+          {"name": "Beam R", "shape": "cylinder", "pos": [0.04, 2.0, 0.92], "size": [0.045, 0.3, 0.03], "material": "antler", "rot": [0, 0, -70], "sides": 5},
+          {"name": "Palm L", "shape": "blob", "pos": [-0.36, 2.14, 0.9], "size": [0.15, 0.025, 0.11], "material": "antler", "rot": [0, 0, -25], "detail": 1, "rough": 0.25, "flat": 0.6},
+          {"name": "Palm R", "shape": "blob", "pos": [0.36, 2.14, 0.9], "size": [0.15, 0.025, 0.11], "material": "antler", "rot": [0, 0, 25], "detail": 1, "rough": 0.25, "flat": 0.6}
         ]
       },
       "ibex": {

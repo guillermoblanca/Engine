@@ -45,16 +45,6 @@ namespace GB::Editor
 		});
 		m_Resources.SyncVisuals(m_Gameplay, m_SceneEditor.World());
 		m_Ecology.Bind(m_SceneEditor.World(), m_Gameplay, [this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; });
-		// each species keeps to its habitat (cover, climate zone, water); with no world built they live anywhere
-		m_Ecology.SetPlace([this](float x, float z, HabitatSample& out)
-		{
-			if (!m_World.IsBuilt()) return false;
-			const GeneratedWorld& w = m_World.World();
-			out.Cover = w.BiomeAt(x, z);
-			out.Climate = w.ClimateAt(x, z);
-			out.Water = w.WaterDistanceAt(x, z);
-			return true;
-		});
 		m_Combat.Bind(m_SceneEditor.World(), m_Gameplay);   // H14: the combat abilities and effects, and the fighters' new ability systems
 		m_Interactives.Items = &m_Items;   // Stoke burns anything tagged wood, each piece for the heat its item says (branch 1, wood 2)
 		m_Interactives.Bind(m_Gameplay,
@@ -689,6 +679,62 @@ namespace GB::Editor
 			const auto def = m_Ecology.Species.find(species);
 			return { made > 0, std::to_string(made) + " " + (def != m_Ecology.Species.end() ? def->second.Plural : species) + " at (" + std::to_string(static_cast<int>(at.x)) + ", " + std::to_string(static_cast<int>(at.z)) + "); " + m_Ecology.Describe() };
 		}
+		if (sub == "habitat")
+		{
+			// what a spot is to the habitats (its cover, climate zone, water and slope) and which species live there; with a species, also the
+			// nearest ground of its habitat
+			glm::vec3 at = m_Orbit.Target;
+			std::vector<std::string> args(a.begin() + 1, a.end());
+			std::string species;
+			for (auto it = args.begin(); it != args.end(); ++it)
+				if (m_Ecology.Species.count(*it)) { species = *it; args.erase(it); break; }
+			if (args.size() >= 2) { at.x = static_cast<float>(std::atof(args[0].c_str())); at.z = static_cast<float>(std::atof(args[1].c_str())); }
+			HabitatSample spot;
+			if (!m_Ecology.Sample({ at.x, at.z }, spot)) return { false, "no world: the habitats ask nothing" };
+			char head[200];
+			std::snprintf(head, sizeof head, "(%d, %d): %s, %s, water %.0f m, slope %.0f deg", static_cast<int>(at.x), static_cast<int>(at.z), BiomeName(spot.Cover),
+				ClimateZoneName(spot.Climate.Dominant()), std::min(spot.Water, 9999.0f), spot.Slope);
+			std::string out = head, here;
+			for (const auto& [id, s] : m_Ecology.Species) if (HabitatAccepts(s.Habitat, spot)) here += (here.empty() ? "" : ", ") + s.Plural;
+			out += "; lives here: " + (here.empty() ? std::string("none") : here);
+			if (!species.empty())
+			{
+				glm::vec2 found;
+				const SpeciesDef& s = m_Ecology.Species.at(species);
+				out += m_Ecology.FindHabitat(s, { at.x, at.z }, s.Habitat.Search, found)
+					? "; nearest " + s.Name + " ground at (" + std::to_string(static_cast<int>(found.x)) + ", " + std::to_string(static_cast<int>(found.y)) + ")"
+					: "; no " + s.Name + " ground within " + std::to_string(static_cast<int>(s.Habitat.Search)) + " m";
+			}
+			return { true, out };
+		}
+		if (sub == "where")
+		{
+			// every species in the world: how many, how many stand in their habitat, and the covers and zones they stand on
+			std::map<std::string, std::pair<int, int>> counts;
+			std::map<std::string, std::map<std::string, int>> grounds;
+			for (const auto& [id, e] : m_SceneEditor.World().All())
+			{
+				if (!e.Gameplay) continue;
+				for (const auto& [sid, s] : m_Ecology.Species)
+				{
+					if (std::find(e.Gameplay->Tags.begin(), e.Gameplay->Tags.end(), s.Tag) == e.Gameplay->Tags.end() || e.Name.rfind(s.Name + " ", 0) != 0) continue;
+					const glm::vec2 p(e.Transform.Position.x, e.Transform.Position.z);
+					auto& c = counts[sid];
+					++c.first;
+					if (m_Ecology.InHabitat(s, p)) ++c.second;
+					HabitatSample spot;
+					if (m_Ecology.Sample(p, spot)) ++grounds[sid][std::string(BiomeName(spot.Cover)) + "/" + ClimateZoneName(spot.Climate.Dominant())];
+				}
+			}
+			std::string out;
+			for (const auto& [sid, c] : counts)
+			{
+				out += (out.empty() ? "" : "; ") + std::to_string(c.first) + " " + m_Ecology.Species.at(sid).Plural + " (" + std::to_string(c.second) + " in habitat:";
+				for (const auto& [g, n] : grounds[sid]) out += " " + g + " " + std::to_string(n);
+				out += ")";
+			}
+			return { true, out.empty() ? std::string("no animals") : out };
+		}
 		if (sub == "visuals")
 		{
 			if (a.size() > 1) { m_SeasonVisuals = a[1] != "off" && a[1] != "0"; m_AutoWeather.clear(); m_AutoSnow = -1.0f; m_AutoLeaf = glm::vec3(-1.0f); }
@@ -710,7 +756,7 @@ namespace GB::Editor
 			std::snprintf(rate, sizeof rate, "%.1f", static_cast<double>(SeasonClock::GrowthRate(now)));
 			return { true, std::string(SeasonClock::Name(now)) + " (" + std::to_string(static_cast<int>(SeasonClock().Progress(clock) * 100.0f)) + "% through it, plants grow x" + rate + ")" };
 		}
-		if (sub != "status") return { false, "usage: ecology spawn [n] [x z] [species] | status | season [spring|summer|autumn|winter]" };
+		if (sub != "status") return { false, "usage: ecology spawn [n] [x z] [species] | habitat [species] [x z] | where | status | season [spring|summer|autumn|winter]" };
 		const double clock = static_cast<double>(m_SimTick) / 60.0;
 		return { true, std::string(SeasonClock::Name(SeasonClock().At(clock))) + "; " + m_Ecology.Describe() };
 	}

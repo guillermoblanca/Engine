@@ -140,6 +140,16 @@ namespace GB::Editor
 			});
 		}
 		RegisterGardenContent(m_Gameplay.Library);
+		// each species keeps to its habitat (cover, climate zone, water); with no world built they live anywhere
+		m_Ecology.SetPlace([this](float x, float z, HabitatSample& out)
+		{
+			if (!m_World.IsBuilt()) return false;
+			const GeneratedWorld& w = m_World.World();
+			out.Cover = w.BiomeAt(x, z);
+			out.Climate = w.ClimateAt(x, z);
+			out.Water = w.WaterDistanceAt(x, z);
+			return true;
+		});
 		// The game's content is the pack it plays (GamePack(): assets/data/era1.pack.json lists every file): every section of it goes through the
 		// loaders registered below, all or nothing. There is no catalogue in the code (ShippedContent.h); the check is only reported: a gap must not
 		// stop the editor.
@@ -1235,7 +1245,7 @@ namespace GB::Editor
 		c.Register("site", "site best | score [x z] | list [n]: where a clan would settle (H8): every place of the generated world scored by the water, the resource nodes the clan wants near, flat ground, the biome and shelter; `tribe build` without a place uses the best", [this](const std::vector<std::string>& a) { return SiteCommand(a); });
 		c.Register("settlement", "settlement status | start <building> [x z] | buildings: the buildings and construction sites of the tribe (H8): the clan plans them from its needs (beds, a full store, a station), carries the materials and works each phase with Build", [this](const std::vector<std::string>& a) { return SettlementCommand(a); });
 		c.Register("interactives", "interactives build [x z] | status: puts a campfire (Stoke with wood), a well (DrawWater) and a gate (OpenDoor, CloseDoor) in the scene; their state is saved with the game", [this](const std::vector<std::string>& a) { return InteractivesCommand(a); });
-		c.Register("ecology", "ecology spawn [n] [x z] [species] | status | season [spring|summer|autumn|winter]: animals of the species of assets/data/world.json (rabbits eat berry bushes and fibre tufts, foxes hunt rabbits) wander, eat, breed when fed (not in winter) and starve; season shows or sets the season (it follows the simulation clock)", [this](const std::vector<std::string>& a) { return EcologyCommand(a); });
+		c.Register("ecology", "ecology spawn [n] [x z] [species] | habitat [species] [x z] | where | status | season [spring|summer|autumn|winter]: animals of the species of the content (world.json, social.json, fauna.json: rabbits eat berry bushes and fibre tufts, foxes hunt rabbits, wolves reindeer) wander, eat, breed when fed (not in winter) and starve, each in its habitat (cover, climate zone, water, slope); spawn puts them on the nearest ground of their habitat; habitat tells what a spot is and who lives there; where counts every species and the ground it stands on; season shows or sets the season (it follows the simulation clock)", [this](const std::vector<std::string>& a) { return EcologyCommand(a); });
 		c.Register("ai", "ai debug [on|off] | status [name] | memory <name> | scream <name>: the brain of the tribe members: needs, what they decide and why, what they know; `debug` draws their view cones, the obstacles and their memory in the viewport", [this](const std::vector<std::string>& a) { return AiCommand(a); });
 		c.Register("knowledge", "knowledge status [name|clan] | grant <name|clan> <tech> | techs: what each tribe member and the clan know of the technologies (H11), what they are learning and trying; grant teaches one at once", [this](const std::vector<std::string>& a) { return KnowledgeCommand(a); });
 		c.Register("nav", "nav status | debug on|off | rebuild | sync | path <x1 z1 x2 z2> [load 0-1]: navigation over the terrain: the grid the characters plan their paths on (trunks, rocks, deep water and cliffs are walls; wading and slopes cost), the paths they follow and what the planning has cost", [this](const std::vector<std::string>& a) { return NavCommand(a); });
