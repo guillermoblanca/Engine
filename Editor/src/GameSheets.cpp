@@ -94,23 +94,6 @@ namespace GB::Editor
 			return T::BoneDim;
 		}
 
-		// What a building ensemble gives (GB/Game/Ensembles.h), in the player's words: "calor +0,12 alrededor, ánimo x1,04".
-		std::string EnsembleGivesText(const EnsembleGives& g, const Lang& L)
-		{
-			std::string s;
-			auto add = [&](const std::string& part) { s += (s.empty() ? "" : ", ") + part; };
-			if (g.Warmth > 0.0f) add(L.Text("warmth +{0} around it", L.Num(g.Warmth, 2)));
-			if (g.Culture > 0.0f) add(L.Text("company +{0} around it", L.Num(g.Culture, 2)));
-			if (g.Rest > 0.0f) add(L.Text("rest +{0} for who sleeps there", L.Num(g.Rest, 2)));
-			if (g.Healing > 0.0f) add(L.Text("wounds heal +{0} there", L.Num(g.Healing, 1)));
-			if (g.Defense > 0.0f) add(L.Text("defense +{0}", L.Num(g.Defense, 2)));
-			if (g.StoreCap > 0) add(L.Text("+{0} store cap", g.StoreCap));
-			if (g.Keep < 1.0f) add(L.Text("food keeps x{0}", L.Num(1.0f / g.Keep, 2)));
-			if (g.Mood > 1.0f) add(L.Text("mood x{0}", L.Num(g.Mood, 2)));
-			if (g.Build > 1.0f) add(L.Text("building x{0}", L.Num(g.Build, 2)));
-			return s;
-		}
-
 		// a number with a printf format; Spanish wants a decimal comma (Lang::Num for the plain ones)
 		std::string Number(float v, const char* format, const Lang& L)
 		{
@@ -120,6 +103,23 @@ namespace GB::Editor
 			if (L.Code() == "es") for (char& c : out) if (c == '.') c = ',';
 			return out;
 		}
+	}
+
+	// What a building ensemble gives (GB/Game/Ensembles.h), in the player's words: "calor +0,12 alrededor, ánimo x1,04".
+	std::string EnsembleGivesText(const EnsembleGives& g, const Lang& L)
+	{
+		std::string s;
+		auto add = [&](const std::string& part) { s += (s.empty() ? "" : ", ") + part; };
+		if (g.Warmth > 0.0f) add(L.Text("warmth +{0} around it", L.Num(g.Warmth, 2)));
+		if (g.Culture > 0.0f) add(L.Text("company +{0} around it", L.Num(g.Culture, 2)));
+		if (g.Rest > 0.0f) add(L.Text("rest +{0} for who sleeps there", L.Num(g.Rest, 2)));
+		if (g.Healing > 0.0f) add(L.Text("wounds heal +{0} there", L.Num(g.Healing, 1)));
+		if (g.Defense > 0.0f) add(L.Text("defense +{0}", L.Num(g.Defense, 2)));
+		if (g.StoreCap > 0) add(L.Text("+{0} store cap", g.StoreCap));
+		if (g.Keep < 1.0f) add(L.Text("food keeps x{0}", L.Num(1.0f / g.Keep, 2)));
+		if (g.Mood > 1.0f) add(L.Text("mood x{0}", L.Num(g.Mood, 2)));
+		if (g.Build > 1.0f) add(L.Text("building x{0}", L.Num(g.Build, 2)));
+		return s;
 	}
 
 	// ------------------------------------------------------------------ the village (Tab, U)

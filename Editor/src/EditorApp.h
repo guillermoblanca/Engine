@@ -70,6 +70,9 @@ namespace GB::Editor
 	// Everything it shows is also reachable by text commands (EditorApp::Execute), so people, scripts and agents
 	// drive the same thing: `set post.ssao 0.8`, `generate alpine 4`, `time 21.5`, `screenshot out.png`...
 	struct PriorityGraphUi;   // EditorPriorityGraph.cpp
+	// What a building ensemble gives (GB/Game/Ensembles.h), in the player's words ("calor +0,12 alrededor, ánimo x1,04"; GameSheets.cpp)
+	std::string EnsembleGivesText(const EnsembleGives& g, const Lang& L);
+
 	class EditorApp : public Application
 	{
 		friend class EditorSaveHost;

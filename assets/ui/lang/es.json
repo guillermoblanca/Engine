@@ -4260,6 +4260,10 @@
   "food keeps x{0}": "la comida dura x{0}",
   "mood x{0}": "ánimo x{0}",
   "building x{0}": "obras x{0}",
-  "with {0} within {1} m it makes the ensemble {2}: {3}": "con {0} a menos de {1} m forma el conjunto {2}: {3}"
+  "with {0} within {1} m it makes the ensemble {2}: {3}": "con {0} a menos de {1} m forma el conjunto {2}: {3}",
+  "Completes the ensemble {0}: {1}": "Completa el conjunto {0}: {1}",
+  "Starts the ensemble {0} ({1} of {2})": "Empieza el conjunto {0} ({1} de {2})",
+  "Adds to the ensemble {0} ({1} of {2})": "Suma al conjunto {0} ({1} de {2})",
+  "Too far for the ensemble {0}: within {1} m of {2}": "Lejos del conjunto {0}: ponlo a menos de {1} m de {2}"
  }
 }
