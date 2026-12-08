@@ -261,6 +261,7 @@ namespace GB
 			{ "WetReach", 35, 0, 200, false, "metres from the water of the damp band" },
 			{ "WetRise", 3, 0, 20, false, "metres above the water's level of the damp band" },
 			{ "Beds", 1, 0, 1, true, "1: the lake beds are mud and the river bed gravel (what shows through shallow water)" },
+			{ "MudBreaks", 0, 0, 1, false, "0..1: how much of the shore has no mud (grass or shingle to the water there, in stretches)" },
 			{ "Ragged", 0, 0, 1, false, "0..1: how much the width of each band (gravel, mud, dried mud, damp) wanders along the shore, by noise (0: even bands)" },
 			{ "Revision", 1, 1, 1, true, "behaviour version (1)" },
 		};
@@ -315,6 +316,7 @@ namespace GB
 		}
 		const float mReach = Param(node, "MudReach", 8.0), mRise = Param(node, "MudRise", 0.8), mdReach = Param(node, "MudDryReach", 20.0), mdRise = Param(node, "MudDryRise", 2.0);
 		const float mDeg = Param(node, "MudMaxDegrees", 18.0);
+		const float mudBreaks = Clamp01(Param(node, "MudBreaks", 0.0));
 		const float wLo = Param(node, "WetMoisture", 0.6), wHi = Param(node, "WetFull", 0.8), wDeg = Param(node, "WetMaxDegrees", 25.0);
 		const float wReach = Param(node, "WetReach", 35.0), wRise = Param(node, "WetRise", 3.0);
 		const bool beds = TgParam(node, "Beds", 1.0) >= 0.5;
@@ -361,7 +363,21 @@ namespace GB
 			const uint8_t k = kind(c);
 			if (k != WaterRaster::Dry)
 			{
-				if (beds) { mud.Values[c] = k == WaterRaster::Lake ? 1.0f : 0.0f; gravel.Values[c] = k == WaterRaster::River ? 1.0f : 0.0f; }
+				if (beds)
+				{
+					mud.Values[c] = k == WaterRaster::Lake ? 1.0f : 0.0f;
+					gravel.Values[c] = k == WaterRaster::River ? 1.0f : 0.0f;
+					// (with MudBreaks, the lake's bed is shingle where its shore has no mud: through the shallows it read as a dark ring)
+					if (k == WaterRaster::Lake && mudBreaks > 0.0f)
+					{
+						const glm::vec2 p = h.SamplePosition(static_cast<uint32_t>(c % h.N), static_cast<uint32_t>(c / h.N));
+						const float n = 0.7f * ValueNoise(p, 26.0f, 6u) + 0.3f * ValueNoise(p, 9.0f, 23u);
+						const float shallow = 1.0f - FieldMath::Smoothstep(0.35f, 0.8f, raster.Level[c] - h.Values[c]);   // (only the margin: the deep bed stays mud)
+						const float keep = 1.0f - (1.0f - FieldMath::Smoothstep(mudBreaks - 0.1f, mudBreaks + 0.1f, n)) * shallow;
+						mud.Values[c] = keep;
+						gravel.Values[c] = 1.0f - keep;
+					}
+				}
 				continue;
 			}
 			float g = 0.0f;
@@ -373,18 +389,29 @@ namespace GB
 			if (alluvium) g = std::max(g, Clamp01(alluvium->Field.Values[c]) * Gentle(slope[c], gDeg));
 			gravel.Values[c] = g * (1.0f - rock.Values[c]);
 
-			float m = 0.0f, md = 0.0f, band = 0.0f;
+			float m = 0.0f, md = 0.0f, band = 0.0f, shingle = 0.0f;
 			if (toWater.Nearest[c] >= 0)
 			{
 				const float dw = toWater.Metres(c, sp), rise = h.Values[c] - baseOf(toWater.Nearest[c]);
 				// (the noise widens the reach and the rise together: on a banked shore the rise decides where a band ends)
 				const float wm = wander(c, 2u), wmd = wander(c, 3u), wb = wander(c, 4u);
 				m = Near(dw, mReach * wm) * low(rise, mRise * wm) * Gentle(slope[c], mDeg);
+				// stretches of shore with no mud (MudBreaks of it): the grass or a strip of shingle comes down to the water there, so the mud is
+				// patches along the shore and not one dark ring round the lake
+				if (mudBreaks > 0.0f)
+				{
+					const glm::vec2 p = h.SamplePosition(static_cast<uint32_t>(c % h.N), static_cast<uint32_t>(c / h.N));
+					const float n = 0.7f * ValueNoise(p, 26.0f, 6u) + 0.3f * ValueNoise(p, 9.0f, 23u);
+					const float keep = FieldMath::Smoothstep(mudBreaks - 0.1f, mudBreaks + 0.1f, n);
+					shingle = Near(dw, 1.6f * wm) * low(rise, 0.5f) * (1.0f - keep) * FieldMath::Smoothstep(0.2f, 0.6f, ValueNoise(p, 4.0f, 29u));
+					m *= keep;
+				}
 				md = Near(dw, mdReach * wmd) * low(rise, mdRise * wmd) * Gentle(slope[c], mDeg) * (1.0f - m);
 				band = Near(dw, wReach * wb) * low(rise, wRise * wb) * Gentle(slope[c], wDeg);
 			}
 			mud.Values[c] = m;
 			mudDry.Values[c] = md;
+			gravel.Values[c] = std::max(gravel.Values[c], shingle * (1.0f - rock.Values[c]));
 			const float damp = moisture ? FieldMath::Smoothstep(wLo, std::max(wHi, wLo + 1e-3f), moisture->Field.Values[c]) * Gentle(slope[c], wDeg) : 0.0f;
 			grassWet.Values[c] = Clamp01(std::max(damp, 0.7f * band));
 		}

@@ -530,14 +530,17 @@ R"GLSL(
 		vec2 fc = vec2(vRiver.y * halfWidth * 2.4, vRiver.x * 0.8 - t * 4.5);
 		float streak = Noise(fc * vec2(1.0, 0.3)) * 0.6 + Noise(fc * vec2(2.6, 0.7) + 7.0) * 0.4;
 		float churn = Noise(vec2(vRiver.x * 1.7 - t * 1.3, vRiver.y * halfWidth * 1.7) + 23.0) * 0.5 + Noise(vec2(vRiver.x * 4.1 - t * 2.2, vRiver.y * halfWidth * 4.1) + 51.0) * 0.5;
-		float sheet = smoothstep(0.85, 1.0, fall);   // (1 only on the drop itself)
+		// (1 only on the drop itself; where it starts and where its foam ends wander across the river, so the lip and the foot are no ruled lines)
+		float across = Noise(vec2(vRiver.y * halfWidth * 1.3, 3.0)) * 0.65 + Noise(vec2(vRiver.y * halfWidth * 3.1, 11.0)) * 0.35;
+		float sheet = smoothstep(0.62 + 0.3 * across, 1.0, fall);
 		// the sheet is as wide as the water (two thirds of the ribbon), its edges frayed by the streaks; between the streaks the water shows,
 		// glassy and darker
 		float ragged = 0.5 + 0.18 * (streak - 0.5) * 2.0;
 		float edge = 1.0 - smoothstep(ragged, ragged + 0.18, abs(vRiver.y));
 		float streaks = smoothstep(0.2, 0.75, streak);
 		float white = mix(smoothstep(0.35, 0.75, churn + fall * 0.35), mix(0.35, 1.0, streaks), sheet);
-		foam = max(foam, fall * white * mix(1.0, edge, sheet));
+		float frayed = smoothstep(0.15, 0.55, fall + 0.45 * (across - 0.5) + 0.25 * (churn - 0.5));
+		foam = max(foam, fall * frayed * white * mix(1.0, edge, sheet));
 		fallSheet = sheet * edge * mix(0.75, 1.0, streaks);
 	}
 	foam = clamp(foam, 0.0, 1.0);

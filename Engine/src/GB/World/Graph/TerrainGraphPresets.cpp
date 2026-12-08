@@ -680,7 +680,7 @@ namespace GB
 		if (inland)
 		{
 			b.Node("shore", "layer_wet", { { "ChannelArea", 0 }, { "FallRock", 2.5 }, { "GravelReach", 1.8 }, { "GravelRise", 0.8 }, { "GravelByWidth", 1 }, { "MudReach", 2.2 }, { "MudRise", 0.5 },
-				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.85 } }, "", 2550, 1160);
+				{ "MudDryReach", 0 }, { "MudDryRise", 0 }, { "WetReach", 9 }, { "WetRise", 1.5 }, { "Ragged", 0.85 }, { "MudBreaks", 0.45 } }, "", 2550, 1160);
 			b.Edge(ground, groundPort, "shore", "height");
 			b.Edge(inland, "water", "shore", "water");
 			// (no moisture: its drainage lines would draw straight streaks of wet grass across the meadows; the damp band is the water's)
