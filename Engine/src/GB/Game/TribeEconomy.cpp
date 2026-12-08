@@ -514,6 +514,7 @@ namespace GB
 		}
 
 		m_Zones.Post(*this);   // farm: the clan's fields and the player's zones (T280: FarmZones.h)
+		m_Works.Post(*this);   // the works on the ground the player marked (Earthworks.h)
 
 		// haul: a stockpile whose kind is hauled holds things: someone carries them to the main store
 		for (const Stockpile& p : m_Econ.Stockpiles)

@@ -106,6 +106,20 @@ namespace GB
 			return s;
 		}
 
+		// Whether the sea is within `reach` metres of `p`: probed on two rings round it (the node is already within reach of some water).
+		bool NearSea(const ResourceGround& ground, glm::vec2 p, float reach)
+		{
+			if (!ground.InSea) return false;
+			for (float share : { 0.5f, 1.0f })
+				for (int k = 0; k < 12; ++k)
+				{
+					const float a = 6.2831853f * static_cast<float>(k) / 12.0f;
+					const glm::vec2 q = p + share * reach * glm::vec2(std::cos(a), std::sin(a));
+					if (ground.InSea(q.x, q.y)) return true;
+				}
+			return false;
+		}
+
 		void PlanBase(const ResourceGround& ground, const std::map<std::string, ResourceNodeDef>& nodes, uint32_t seed, float density, Occupancy& taken, Occupancy& blockers,
 			std::vector<ResourceSpot>& spots)
 		{
@@ -163,7 +177,11 @@ namespace GB
 						if (depth < sp.DepthMin || depth > sp.DepthMax) continue;   // a node of the water bed: only at its depth
 						if (sp.Sea && !(ground.InSea && ground.InSea(p.x, p.y))) continue;   // salt water only
 					}
-					else if (ground.WaterDistance && ground.WaterDistance(p.x, p.y) < 1.0f) continue;   // never with its feet in the water
+					else
+					{
+						if (ground.WaterDistance && ground.WaterDistance(p.x, p.y) < 1.0f) continue;   // never with its feet in the water
+						if (sp.Sea && !NearSea(ground, p, sp.WaterWithin)) continue;                  // by the sea, not by a lake
+					}
 					if (!ground.Blockers.empty() && !blockers.Free(p, 1.0f, true)) continue;            // a node's own footprint against each tree or rock's radius
 					if (!taken.Free(p, sp.Spacing)) continue;
 					taken.Add(p, sp.Spacing);

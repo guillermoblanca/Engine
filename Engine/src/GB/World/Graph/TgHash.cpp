@@ -72,7 +72,20 @@ namespace GB
 				for (const glm::vec3& p : river->Points) h = Pod(p.z, Pod(p.y, Pod(p.x, h)));
 				h = Floats(river->Speed, h);
 				h = Floats(river->HalfWidths, h);
-				h = Pod(river->HalfWidth, Pod(river->Depth, Pod(river->MouthLength, h)));
+				h = Pod(river->HalfWidth, Pod(river->Depth, Pod(river->MouthLength, Pod(river->Sea, h))));
+			}
+			// the rivers added to it (tributaries, a delta's branches): hashed only when there are any, as the lakes below
+			if (!v.Water.MoreRivers().empty())
+			{
+				h = Pod(static_cast<uint64_t>(v.Water.MoreRivers().size()), h);
+				for (const RiverData& more : v.Water.MoreRivers())
+				{
+					h = Pod(static_cast<uint64_t>(more.Points.size()), h);
+					for (const glm::vec3& p : more.Points) h = Pod(p.z, Pod(p.y, Pod(p.x, h)));
+					h = Floats(more.Speed, h);
+					h = Floats(more.HalfWidths, h);
+					h = Pod(more.HalfWidth, Pod(more.Depth, Pod(more.MouthLength, Pod(more.Sea, h))));
+				}
 			}
 			// the lakes lake_fill adds (E1), and a main lake with a mask: hashed only when there are any, so the water of every graph without
 			// them hashes as it always did

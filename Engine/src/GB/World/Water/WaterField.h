@@ -74,6 +74,7 @@ namespace GB
 		float HalfWidth = 0.0f;         // half-width of the river at that point (it can widen downstream)
 		glm::vec2 Direction{ 0.0f };    // the segment's xz vector (not normalised)
 		bool Found = false;
+		int River = 0;                  // which river (WaterField::Rivers(): 0 the main one, k the k-th of MoreRivers()); Segment is that river's
 	};
 
 	// Distance from (x, z) to segment k of the river and the water level at the nearest point of it. The one
@@ -99,6 +100,14 @@ namespace GB
 		// costs a few compares per lake and allocates nothing.
 		const LakeBody* MoreLakeAt(float x, float z) const;
 		void SetRiver(RiverData river) { m_River = std::move(river); BuildRiverIndex(); }
+		// Another river (a tributary of the main one, a branch of its delta, a river of its own): every river query below sees it as it sees the
+		// main river; River() stays the main one.
+		void AddRiver(RiverData river) { m_MoreRivers.push_back(std::move(river)); BuildRiverIndex(); }
+		const std::vector<RiverData>& MoreRivers() const { return m_MoreRivers; }
+		// Every river: River() first when there is one, then MoreRivers().
+		std::vector<const RiverData*> Rivers() const;
+		// The river a RiverSample's River names (null for none).
+		const RiverData* RiverOf(const RiverSample& s) const;
 
 		bool HasLake() const { return m_Lake.Present; }
 		const LakeBody& Lake() const { return m_Lake; }
@@ -109,7 +118,7 @@ namespace GB
 		const RiverData* River() const { return m_River.Points.empty() ? nullptr : &m_River; }
 
 		// River queries (what Terrain::GetRiver*/DistanceToRiver used to compute).
-		RiverSample NearestRiver(float x, float z) const { return NearestRiverPoint(m_River, x, z); }
+		RiverSample NearestRiver(float x, float z) const;   // of every river
 		// The sample counts as "in the water band" of the river: within 1.2 half-widths of its axis. Whether the ground is under the
 		// surface there is the caller's to check, since the ground belongs to the terrain.
 		bool InRiverBand(const RiverSample& s) const { return s.Found && s.Distance <= s.HalfWidth * 1.2f; }
@@ -134,7 +143,9 @@ namespace GB
 		std::vector<LakeBody> m_MoreLakes;
 		std::vector<glm::vec4> m_MoreBoxes;   // per lake of m_MoreLakes: min x, min z, max x, max z of the water it can cover
 		RiverData m_River;
-		// The river's segments filed by square cells: each in every cell within m_IndexReach (1.2 of the widest half-width) of it, in order.
+		std::vector<RiverData> m_MoreRivers;
+		// The rivers' segments filed by square cells: each in every cell within m_IndexReach (1.2 of the widest half-width) of it, in order
+		// (river << 24 | segment).
 		float m_IndexCell = 16.0f, m_IndexReach = 0.0f;
 		glm::vec2 m_IndexMin{ 0.0f };
 		int m_IndexW = 0, m_IndexH = 0;

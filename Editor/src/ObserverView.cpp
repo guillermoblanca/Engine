@@ -2850,6 +2850,10 @@ namespace GB::Editor
 				if (TechVerbs::Allows(*clan->Folk, "farm", "till"))
 					buttons.insert(buttons.begin() + 1, Button{ "field", "Field", "till", m_Colony.Tab == "field", m_Colony.Tab == "field" ? "colony tab off" : "colony zone start",
 						L.Text("Mark out a field on the ground, point by point, and choose what the {0} sow in it", name) });
+				// [Works]: level the ground, clear it or plant a wood, the clan's people do it (ColonyWorks.cpp); there once the clan tills or tends plants
+				if (TechVerbs::Allows(*clan->Folk, "farm", "till") || TechVerbs::Allows(*clan->Folk, "transplant", ""))
+					buttons.insert(buttons.begin() + 2, Button{ "works", "Works", "stone_hoe", m_Colony.Tab == "works", m_Colony.Tab == "works" ? "colony tab off" : "colony works start",
+						L.Text("Mark an area of ground: the {0} level it to a height, clear it or plant saplings in it", name) });
 				bool first = true;
 				for (const Button& bt : buttons)
 				{

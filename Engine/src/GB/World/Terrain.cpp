@@ -131,7 +131,12 @@ namespace GB
 		const float ground = m_Heightmap.GetHeight(x, z);
 		if (!m_Water.MoreLakes().empty())
 			if (const LakeBody* lake = m_Water.MoreLakeAt(x, z); lake && ground < lake->Level) return lake->Level;
-		return m_Water.HasLake() && ground < m_Water.LakeLevel() ? m_Water.LakeLevel() : kNoWaterLevel;
+		// the main lake: ground under its level near it (its drawn disc reaches 1.2 of its lobed radius). Not over the whole map: a lake in an
+		// island's high ground would have flooded every lower place of it, and a hollow under a valley lake's level far from it is dry ground
+		// (no water is drawn there).
+		if (!m_Water.HasLake() || ground >= m_Water.LakeLevel()) return kNoWaterLevel;
+		const LakeBody& lake = m_Water.Lake();
+		return lake.Outline.EffectiveDistance({ x, z }, lake.Center) <= lake.Radius * 1.25f ? lake.Level : kNoWaterLevel;
 	}
 	// ------------------------------------------------------------------ shore refinement
 	// The grid is uniform, so where the water meets the ground (lake shore, river banks) the waterline follows its
@@ -247,7 +252,7 @@ namespace GB
 					if (wet) cellAt(ci, cj) = 1;
 				}
 		}
-		if (const RiverData* river = m_Water.River())   // the bank zone on both sides of the river axis
+		for (const RiverData* river : m_Water.Rivers())   // the bank zone on both sides of every river's axis
 		{
 			const auto& P = river->Points;
 			for (size_t k = 0; k + 1 < P.size(); ++k)

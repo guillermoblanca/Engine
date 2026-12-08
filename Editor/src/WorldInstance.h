@@ -1,10 +1,13 @@
 #pragma once
+#include "GB/Effects/WaterfallMist.h"
 #include "GB/Game/Entity.h"
 #include "GB/Renderer/GrassGpu.h"
 #include "GB/Renderer/Renderer.h"
 #include "GB/Renderer/RocksGpu.h"
 #include "GB/Renderer/TerrainGpu.h"
 #include "GB/Renderer/TreesGpu.h"
+#include "GB/World/FishSchools.h"
+#include "GB/World/Birds.h"
 #include "GB/World/Grass.h"
 #include "GB/World/Rocks.h"
 #include "GB/World/Terrain.h"
@@ -67,11 +70,22 @@ namespace GB::Editor
 		// T332 (TrailsView.cpp): the ground under the clans' fields and under the buildings and sites, 0..1: no grass grows there (TroddenAt). Unset: none.
 		std::function<float(float, float)> GroundCleared;
 		bool RegrowGrassAreas(const std::vector<glm::vec4>& rects) { return m_Grass && m_Grass->RegrowAreas(rects); }
+		// The schools of fish of the world's still water (GB/World/FishSchools.h), planned with the world: each frame AddFish moves them on by `dt`
+		// and adds the fish near the camera (FollowCamera) to the scene, instanced by kind and colour.
+		void AddFish(Scene& scene, float dt);
+		// The spray and mist at the foot of the river's waterfalls (GB/Effects/WaterfallMist.h), near the camera (FollowCamera): moved on by `dt`
+		// and added to the scene each frame.
+		void AddWaterfalls(Scene& scene, float dt);
+		const std::vector<FishSchool>& FishSchools() const { return m_FishSchools; }
+		const std::vector<BirdFlock>& Birds() const { return m_Birds; }   // gulls over the coast, crows, pigeons and eagles over the land (GB/World/Birds.h)
+		bool ShowFish = true;
 
 	private:
 		float WaterLevelAt(float x, float z) const;
+		void BuildFish(uint32_t seed);
 
 		std::unique_ptr<GeneratedWorld> m_World;
+		std::unique_ptr<WaterfallMist> m_FallMist;
 		std::unique_ptr<Terrain> m_Terrain;
 		std::unique_ptr<TerrainGpu> m_TerrainGpu;   // after m_Terrain: destroyed before it
 		std::unique_ptr<TreesGpu> m_TreesGpu;   // the bark and leaf textures every variant below points at: destroyed after them
@@ -84,8 +98,17 @@ namespace GB::Editor
 		std::unique_ptr<GrassGpu> m_GrassGpu;   // after m_Grass: destroyed before it
 		std::unique_ptr<WaterSurface> m_Lake, m_River;
 		std::vector<std::unique_ptr<WaterSurface>> m_MoreLakes;   // WaterField::MoreLakes(), drawn like the lake
+		std::vector<std::unique_ptr<WaterSurface>> m_MoreRivers;  // WaterField::MoreRivers(), drawn like the river
 		std::unique_ptr<WaterSurface> m_SeaHorizon;               // the sea past the map's edge (MakeSeaHorizonSurface)
 		std::shared_ptr<const LakeMesh> m_LakeMesh;               // GetLakeMesh
+		std::vector<FishSchool> m_FishSchools;
+		struct FishLook { std::unique_ptr<Mesh> Body; Material Mat; };
+		std::vector<FishLook> m_FishLooks[kFishKinds];   // the colours of each kind (a school takes one by its seed)
+		std::vector<FishPose> m_FishPoses;
+		std::vector<BirdFlock> m_Birds;
+		FishLook m_BirdLooks[kBirdKinds][3];   // each kind's wings down, level, up
+		double m_FishTime = 0.0;
+		static constexpr float kFishDistance = 110.0f;
 		uint64_t m_BuildCount = 0;
 		struct Trodden { glm::vec2 A, B; float Inner, Outer, Strength; };   // A == B: a clearing; else a path (Inner: half its width)
 		std::vector<Trodden> m_Trodden;

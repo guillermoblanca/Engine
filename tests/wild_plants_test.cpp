@@ -218,7 +218,7 @@ ResourceSpot Spot(const std::string& node, float x, float z)
 	return s;
 }
 
-const std::set<std::string> kSeeds = { "grain_seed", "barley_seed", "lentil_seed", "pea_seed", "flax_seed" };
+const std::set<std::string> kSeeds = { "grain_seed", "barley_seed", "lentil_seed", "pea_seed", "flax_seed", "potato_seed", "carrot_seed", "tomato_seed", "pepper_seed" };
 bool GivesSeed(const ResourceNodeDef& d) { return kSeeds.count(d.Item) || kSeeds.count(d.ExtraItem); }
 int Seeds(const Tribe& t) { int n = 0; for (const std::string& s : kSeeds) n += t.Stored(s); return n; }
 

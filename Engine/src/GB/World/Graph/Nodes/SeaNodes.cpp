@@ -67,24 +67,104 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ island_shape
+	namespace
+	{
+		// 0..1 from the seed and a salt: the island's own draw of its shape and relief
+		float Draw(uint32_t seed, uint32_t salt)
+		{
+			uint32_t n = seed * 747796405u + salt * 2891336453u + 1442695041u;
+			n = ((n >> ((n >> 28u) + 4u)) ^ n) * 277803737u;
+			n = (n >> 22u) ^ n;
+			return static_cast<float>(n & 0xFFFFFFu) / 16777215.0f;
+		}
+		float Mix(float a, float b, float t) { return a + (b - a) * t; }
+		// distance from p to the segment a-b
+		float Segment(glm::vec2 p, glm::vec2 a, glm::vec2 b)
+		{
+			const glm::vec2 ab = b - a;
+			const float t = std::clamp(glm::dot(p - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+			return glm::length(p - (a + ab * t));
+		}
+
+		// The island a seed draws (IslandShapeNode): where it lies, how long and which way, and the high ground on it.
+		struct IslandPlan
+		{
+			glm::vec2 Centre{ 0.0f };
+			float Angle = 0.0f, Aspect = 1.0f, Radius = 0.66f;
+			int Relief = 0;               // 0 rolling, 1 volcano, 2 ridge, 3 twin peaks
+			float Peak = 0.0f;            // metres the high ground rises over the hills
+			glm::vec2 A{ 0.0f }, B{ 0.0f };   // the peak (A) or the ridge's ends / the two peaks (A, B), in metres
+			float Reach = 1.0f;           // metres from the peak (or the ridge) the high ground goes out to
+			float Scale = 1.0f;           // the shelf, the beach and the reef of a small island of an archipelago are narrower
+			uint32_t Seed = 0;
+		};
+
+		// An island centred at `centre` of `radius` (a share of half the map): its length, the way it lies and its high ground, drawn from `seed`.
+		IslandPlan PlanIsland(uint32_t seed, glm::vec2 centre, float radius, float half, float elongation, float coast, int relief, float peakMax)
+		{
+			IslandPlan plan;
+			plan.Seed = seed;
+			plan.Centre = centre;
+			plan.Radius = radius;
+			// (no longer than keeps its bays, shelf and reef inside the map: the coast at most 0.8 of half the map out along the axis)
+			plan.Aspect = std::min(Mix(1.0f, std::max(elongation, 1.0f), Draw(seed, 2)), std::max(1.0f, 0.8f / (radius * (1.0f + 0.5f * coast))));
+			plan.Angle = 6.2831853f * Draw(seed, 3);
+			plan.Relief = relief >= 0 && relief <= 3 ? relief : std::min(3, static_cast<int>(Draw(seed, 6) * 4.0f));
+			plan.Peak = peakMax * Mix(0.55f, 1.0f, Draw(seed, 7)) * (plan.Relief == 0 ? 0.2f : 1.0f);
+			const glm::vec2 along(std::cos(plan.Angle), std::sin(plan.Angle)), across(-along.y, along.x);
+			const float inland = radius * half;            // metres from the centre to the coast, across the island
+			// the high ground stands off the middle, on the long axis, a little to one side
+			const float off = Mix(-0.3f, 0.3f, Draw(seed, 8)) * inland * plan.Aspect, side = Mix(-0.15f, 0.15f, Draw(seed, 9)) * inland;
+			const glm::vec2 c = centre + along * off + across * side;
+			switch (plan.Relief)
+			{
+			case 2:   // a ridge along the island's length
+				plan.A = c - along * (0.55f * inland * plan.Aspect);
+				plan.B = c + along * (0.55f * inland * plan.Aspect);
+				plan.Reach = 0.45f * inland;
+				break;
+			case 3:   // twin peaks, apart along it
+				plan.A = c - along * (0.35f * inland * plan.Aspect);
+				plan.B = c + along * (0.35f * inland * plan.Aspect) + across * (0.15f * inland);
+				plan.Reach = 0.42f * inland;
+				break;
+			default:   // a volcano, or the hump of rolling hills
+				plan.A = plan.B = c;
+				plan.Reach = (plan.Relief == 1 ? 0.62f : 0.9f) * inland;   // (the mountains leave a coastal plain to farm round them)
+				break;
+			}
+			// no higher than its reach allows: flanks a climb (some 30 degrees on average), not a wall, on a small map or a small island too
+			plan.Peak = std::min(plan.Peak, 0.65f * plan.Reach);
+			return plan;
+		}
+	}
+
 	TgNodeSchema IslandShapeNode::Describe() const
 	{
 		TgNodeSchema s;
 		s.Category = "Water";
-		s.Summary = "Makes the land an island: a ragged coast holds it above the sea's level; past it the ground goes down over a shelf to the sea floor at the map's edge.";
+		s.Summary = "Makes the land an island the seed shapes: round or long, its bays, and its high ground (rolling hills, a volcano, a ridge or twin peaks); "
+			"the hills fade down to the beach (cliffs on a few headlands only); past the coast a reef flat of varying width, with passes, then the drop to the sea floor.";
 		s.Color = kWater;
 		s.Inputs = { { "height", TgPortKind::Field, false, "the land (hills): its relief is kept, lifted above the level" } };
 		s.Outputs = { { "height", TgPortKind::Field, false, "" } };
 		s.Params = {
 			{ "Level", 0, -100, 100, false, "metres: the sea's level (the sea node's)" },
-			{ "Radius", 0.66, 0.1, 1, false, "the coast's mean distance from the centre, a share of half the map" },
+			{ "Radius", 0.66, 0.1, 1, false, "the coast's mean distance from the centre, a share of half the map (the seed takes it down by up to a sixth)" },
 			{ "Coast", 0.22, 0, 0.6, false, "how far the coast wanders in and out (bays and headlands), a share of the radius" },
+			{ "Elongation", 1.5, 1, 3, false, "the longest the island gets: its length over its width at most (the seed picks between round and this, and the way it lies)" },
 			{ "Shelf", 0.16, 0.02, 0.6, false, "the width of the slope from the land down to the sea floor, a share of half the map" },
 			{ "Rise", 1.2, 0, 20, false, "metres the land's lowest point stands above the level" },
 			{ "SeaDepth", 40, 0.5, 200, false, "metres under the level of the sea floor at the map's edge" },
-			{ "Apron", 0.1, 0, 0.5, false, "the width of the gentle strip inland of the coast (the beach), a share of half the map: the land is laid down to it" },
-			{ "Reef", 0.1, 0, 0.5, false, "the width of the reef flat past the coast, a share of half the map: a bed a wader's depth under the level (seaweed, corals) before the drop" },
+			{ "Apron", 0.1, 0, 0.5, false, "the width of the beach and of the gentle rise behind it, a share of half the map: the hills fade down over it" },
+			{ "Cliffs", 0.2, 0, 1, false, "the share of the coast where the hills come down steep to the beach (headlands)" },
+			{ "Relief", -1, -1, 3, false, "the high ground: -1 the seed picks, 0 rolling hills only, 1 a volcano (a crater on top), 2 a ridge, 3 twin peaks" },
+			{ "Peak", 55, 0, 150, false, "metres the high ground rises over the hills, at most (the seed takes 55-100% of it; rolling hills a fifth)" },
+			{ "Reef", 0.1, 0, 0.5, false, "the mean width of the reef flat past the coast, a share of half the map: a bed a wader's depth under the level (seaweed, corals) before the drop" },
 			{ "ReefDepth", 0.65, 0.2, 3, false, "metres of water over the reef flat, on average (sand channels go deeper, coral heads shallower)" },
+			{ "Passes", 0.25, 0, 1, false, "how much of the reef is cut by passes: deeper channels from the beach out to the drop" },
+			{ "Islands", 1, 1, 8, true, "1 one island; more, an archipelago: a main island (its high ground as Relief says) and smaller ones round it, the channels between "
+				"them some a wade over the reef, some deep water" },
 			{ "Revision", 1, 1, 1, true, "behaviour version (1)" },
 		};
 		return s;
@@ -96,41 +176,124 @@ namespace GB
 		const TgValue* height = Input(inputs, 0, TgPortKind::Field);
 		if (!height || height->Field.N == 0) { error = Who(node) + ": input 'height' is not connected"; return false; }
 		const TgField& h = height->Field;
-		const float level = Param(node, "Level", 0.0), radius = Param(node, "Radius", 0.66), coast = Param(node, "Coast", 0.22);
+		const float level = Param(node, "Level", 0.0), coast = Param(node, "Coast", 0.22);
 		const float shelf = std::max(Param(node, "Shelf", 0.16), 0.01f), rise = Param(node, "Rise", 1.2), seaDepth = Param(node, "SeaDepth", 40.0);
-		const float apron = std::max(Param(node, "Apron", 0.1), 0.0f);
+		const float apron = std::max(Param(node, "Apron", 0.1), 0.0f), cliffs = std::clamp(Param(node, "Cliffs", 0.2), 0.0f, 1.0f);
 		const float reef = std::max(Param(node, "Reef", 0.1), 0.0f), reefDepth = Param(node, "ReefDepth", 0.65);
+		const float passes = std::clamp(Param(node, "Passes", 0.25), 0.0f, 1.0f);
 		const float half = 0.5f * h.Size;
 		const float lowest = *std::min_element(h.Values.begin(), h.Values.end());
 		const uint32_t seed = ctx.Seed * 7919u + 101u;
+
+		// the island the seed draws, or the islands of an archipelago
+		const float radius = Param(node, "Radius", 0.66), elongation = Param(node, "Elongation", 1.5);
+		const float peakMax = std::max(Param(node, "Peak", 55.0), 0.0f);
+		const int relief = static_cast<int>(std::lround(Param(node, "Relief", -1.0)));
+		const int islands = std::clamp(static_cast<int>(std::lround(Param(node, "Islands", 1.0))), 1, 8);
+		std::vector<IslandPlan> plans;
+		if (islands == 1)
+		{
+			const float a = 6.2831853f * Draw(seed, 4), r = 0.06f * Draw(seed, 5) * half;
+			plans.push_back(PlanIsland(seed, h.Center + glm::vec2(std::cos(a), std::sin(a)) * r, radius * (1.0f - 0.16f * Draw(seed, 1)), half, elongation, coast, relief, peakMax));
+		}
+		else
+		{
+			// the main island off the middle, then the others where they fit: inside the map with their shelf, apart from the ones placed by a
+			// channel the seed draws (narrow ones the reefs close into a wade, wide ones deep water)
+			const float main = radius * Mix(0.46f, 0.58f, Draw(seed, 1));
+			{
+				const float a = 6.2831853f * Draw(seed, 4), r = Mix(0.1f, 0.3f, Draw(seed, 5)) * half;
+				IslandPlan first = PlanIsland(seed, h.Center + glm::vec2(std::cos(a), std::sin(a)) * r, main, half, std::min(elongation, 1.35f), coast, relief,
+					peakMax * std::min(1.0f, main / 0.5f));   // (a smaller island, a lower peak: not a spike)
+				first.Scale = 0.75f;
+				plans.push_back(first);
+			}
+			for (uint32_t k = 1, tries = 0; static_cast<int>(plans.size()) < islands && tries < 400; ++tries)
+			{
+				const uint32_t is = seed + 1009u * (tries + 1u);
+				const float r = main * Mix(0.28f, 0.6f, Draw(is, 10));
+				const glm::vec2 at = h.Center + glm::vec2(Mix(-1.0f, 1.0f, Draw(is, 11)), Mix(-1.0f, 1.0f, Draw(is, 12))) * half;
+				const float scale = std::clamp(r / 0.45f, 0.35f, 0.75f);
+				if (glm::length(at - h.Center) / half + 1.15f * r + 0.5f * shelf * scale > 0.97f) continue;   // its shelf inside the map
+				const float channel = Mix(0.02f, 0.16f, Draw(is, 13));
+				bool clear = true;
+				for (const IslandPlan& o : plans)
+					clear = clear && glm::length(at - o.Centre) / half > 1.12f * (r + o.Radius * o.Aspect) + channel;
+				if (!clear) continue;
+				IslandPlan next = PlanIsland(is, at, r, half, elongation, coast, Draw(is, 14) < 0.5f ? 0 : -1, peakMax * std::min(1.0f, r / main) * 0.8f);
+				next.Scale = scale;
+				plans.push_back(next);
+				++k;
+			}
+		}
+
+		// one island's height at p (land, beach, reef and sea floor); the map is the highest of them
+		auto islandAt = [&](const IslandPlan& plan, glm::vec2 p, float hills) -> float
+		{
+			const uint32_t ps = plan.Seed;
+			const float sh = shelf * plan.Scale, ap = apron * plan.Scale, rf = reef * plan.Scale;
+			const glm::vec2 along(std::cos(plan.Angle), std::sin(plan.Angle)), across(-along.y, along.x);
+			// distance from the centre as a share of half the map, the island stretched along its axis (the square's corners are past 1: deeper still)
+			const glm::vec2 q = p - plan.Centre;
+			const glm::vec2 local(glm::dot(q, along) / plan.Aspect, glm::dot(q, across));
+			const float d = glm::length(local) / half;
+			// the coast: big bays and headlands (a share of the island), and coves on them
+			const float size = std::max(plan.Radius, 0.2f) * h.Size;
+			const float wander = 0.75f * Fbm(p, size * 0.33f, ps) + 0.35f * Fbm(p, size * 0.1f, ps + 5u);
+			const float coastAt = plan.Radius * (1.0f + coast * wander);
+			const float sea = Smoothstep(coastAt - 0.5f * sh, coastAt + 0.5f * sh, d);   // 0 on land, 1 out at sea
+			// inland of the waterline, as a share of half the map
+			const float in = (coastAt - 0.25f * sh) - d;
+			// the high ground: a cone (with a crater on a volcano), a ridge or two peaks; its flanks gullied by a noise of the angle
+			float high = 0.0f;
+			if (plan.Peak > 0.0f)
+			{
+				// warped, so the peaks are not round nor the ridge straight; the crest rounded (no crease along a ridge or on a summit)
+				const glm::vec2 w = p + 0.22f * plan.Reach * glm::vec2(Fbm(p, 0.7f * plan.Reach, ps + 61u), Fbm(p, 0.7f * plan.Reach, ps + 67u));
+				const float r = std::min(glm::length(w - plan.A), glm::length(w - plan.B));
+				const float raw = plan.Relief == 2 ? Segment(w, plan.A, plan.B) : r;
+				const float round = 0.12f * plan.Reach;
+				const float dist = std::sqrt(raw * raw + round * round) - round;
+				const float s = std::clamp(dist / plan.Reach, 0.0f, 1.0f);
+				float cone = plan.Relief == 0 ? Smoothstep(1.0f, 0.0f, s) : std::pow(1.0f - s, plan.Relief == 1 ? 1.6f : 1.35f);
+				if (plan.Relief == 1) cone -= 0.22f * Smoothstep(0.12f, 0.0f, s);   // the crater
+				const float gullies = 1.0f + 0.12f * Fbm(p, 0.4f * plan.Reach, ps + 31u) * Smoothstep(0.0f, 0.4f, s);   // (wide: narrow ones are cliffs everywhere)
+				const float ridge = plan.Relief == 2 ? 1.0f + 0.25f * Fbm(p, 0.8f * plan.Reach, ps + 37u) : 1.0f;
+				high = plan.Peak * std::max(cone, 0.0f) * gullies * ridge;
+			}
+			float land = level + rise + hills * std::min(1.0f, plan.Radius * half / 90.0f) + high;   // (the hills as tall as the island is wide: a small one is gentler)
+			// the beach and the rise behind it: the hills (and the high ground) fade down to a gentle strip just over the level; on the headlands
+			// the seed picks, they come down steeply (cliffs) over a fraction of it
+			if (ap > 0.0f)
+			{
+				// (how much of a cliff, 0..1, blended along the coast: a switch would leave a step where it turns on)
+				const float cliff = cliffs > 0.0f ? Smoothstep(1.0f - 0.5f * cliffs, 1.0f - 0.5f * cliffs + 0.08f, ValueNoise(p, h.Size * 0.12f, ps + 43u)) : 0.0f;
+				const float fade = Mix(2.2f, 0.6f, cliff) * ap;
+				const float strip = level + 0.35f + 1.4f * Smoothstep(0.0f, ap, in);
+				const float t = Smoothstep(0.0f, fade, in - Mix(0.3f, 0.15f, cliff) * ap);   // 0 on the beach, 1 inland
+				land = std::max(strip, strip + (land - strip) * t);
+			}
+			// the sea floor: a little under the level at the coast; then the reef flat (its width wandering along the coast, cut by passes), a
+			// wader's depth with shallower heads and deeper sand channels; then down to SeaDepth (out to the map's edge)
+			const float width = rf * Mix(0.45f, 1.55f, ValueNoise(p, h.Size * 0.15f, ps + 53u));
+			const float pass = passes > 0.0f ? Smoothstep(1.0f - 0.18f * passes, 1.0f - 0.06f * passes, ValueNoise(p, h.Size * 0.05f, ps + 59u)) : 0.0f;
+			const float reefOut = coastAt + 0.5f * sh + width * (1.0f - pass);
+			const float lumps = rf > 0.0f ? 0.35f * Fbm(p, 22.0f, ps + 17u) : 0.0f;
+			const float flat = level - 0.4f - (reefDepth - 0.4f + lumps + 2.0f * pass) * Smoothstep(coastAt, coastAt + 0.5f * sh, d);
+			const float drop = plans.size() > 1 ? reefOut + 2.0f * shelf : std::max(1.0f, reefOut + shelf);   // (an archipelago's deep water is between its islands too)
+			const float seaFloor = std::min(flat, level - 0.25f) - seaDepth * Smoothstep(reefOut, drop, d);
+			return land + (seaFloor - land) * sea;
+		};
 
 		TgField& out = FieldOut(outputs, "height", h);
 		for (uint32_t j = 0; j < h.N; ++j)
 			for (uint32_t i = 0; i < h.N; ++i)
 			{
 				const glm::vec2 p = h.SamplePosition(i, j);
-				// distance from the centre as a share of half the map (the square's corners are past 1: deeper still)
-				const float d = glm::length(p - h.Center) / half;
-				// the coast: bays and headlands of a few hundred metres on a big map, a share of the map on a small one
-				const float coastAt = radius * (1.0f + coast * Fbm(p, h.Size * 0.22f, seed));
-				const float sea = Smoothstep(coastAt - 0.5f * shelf, coastAt + 0.5f * shelf, d);   // 0 on land, 1 out at sea
-				float land = level + rise + (h.At(i, j) - lowest);
-				// the beach: inland of the coast the land is laid down to a gentle strip that rises from just over the level to a metre and a
-				// half, and meets the hills further in
-				if (apron > 0.0f)
-				{
-					const float inner = coastAt - 0.5f * shelf - apron;
-					const float t = Smoothstep(inner, coastAt - 0.25f * shelf, d);   // 0 inland, 1 at the water
-					const float strip = level + 0.35f + 1.4f * Smoothstep(0.0f, 1.0f, (coastAt - 0.25f * shelf - d) / std::max(apron + 0.25f * shelf, 1e-3f));
-					land = land + (std::min(strip, land) - land) * t;
-				}
-				// the sea floor: a little under the level at the coast; then the reef flat, a wader's depth with shallower heads and deeper sand
-				// channels (a noise of some 20 m); then down to SeaDepth at the map's edge
-				const float reefOut = coastAt + 0.5f * shelf + reef;
-				const float lumps = reef > 0.0f ? 0.35f * Fbm(p, 22.0f, seed + 17u) : 0.0f;
-				const float flat = level - 0.4f - (reefDepth - 0.4f + lumps) * Smoothstep(coastAt, coastAt + 0.5f * shelf, d);
-				const float seaFloor = std::min(flat, level - 0.25f) - seaDepth * Smoothstep(reefOut, std::max(1.0f, reefOut + shelf), d);
-				out.At(i, j) = land + (seaFloor - land) * sea;
+				const float hills = h.At(i, j) - lowest;
+				float best = -1e30f;
+				for (const IslandPlan& plan : plans) best = std::max(best, islandAt(plan, p, hills));
+				out.At(i, j) = best;
 			}
 		return true;
 	}

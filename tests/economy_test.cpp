@@ -390,7 +390,7 @@ int GBTest_economy(int, char**)
 	{
 		Clan k(4);
 		k.Tribe_.Store().Add(k.Items, "branch", 6);
-		k.Tribe_.Store().Add(k.Items, "flint", 6);
+		k.Tribe_.Store().Add(k.Items, "flint", 12);   // (enough for the miner's pickaxes too: which trade gets flint first depends on who has a stone tool first)
 		k.Tribe_.Store().Add(k.Items, "cordage", 2);
 		k.Run(240.0);
 		const size_t wc = k.Index("woodcutter");

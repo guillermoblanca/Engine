@@ -27,7 +27,7 @@ static ResourceGround Synthetic()
 	g.Max = { 120.0f, 120.0f };
 	g.Height = [](float x, float z) { return 0.04f * x + 0.5f * std::sin(z * 0.05f); };
 	g.WaterDistance = [](float, float z) { return std::max(0.0f, 90.0f - z); };
-	g.WaterDepth = [](float, float z) { return std::max(0.0f, 0.03f * (z - 90.0f)); };   // the bed slopes down from its shore: 0.9 m at the edge
+	g.WaterDepth = [](float, float z) { return std::max(0.0f, 0.04f * (z - 90.0f)); };   // the bed slopes down from its shore: 1.2 m at the edge
 	g.InSea = [](float x, float z) { return z >= 90.0f && x > -100.0f; };                  // the water is a sea, but for a lake in the far west
 	g.Biome = [](float x, float z) -> std::string
 	{

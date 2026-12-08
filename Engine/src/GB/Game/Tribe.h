@@ -12,6 +12,7 @@
 #include "GB/Game/MealLog.h"
 #include "GB/Game/Conflict.h"
 #include "GB/Game/DataNeeds.h"
+#include "GB/Game/Earthworks.h"
 #include "GB/Game/Economy.h"
 #include "GB/Game/Entity.h"
 #include "GB/Game/Exploration.h"
@@ -367,6 +368,7 @@ namespace GB
 		friend class ResearchQueue;   // T324: the player's research queue (GB/Game/ResearchQueue.h), out of this class
 		friend class TechTiers;       // T323: the steps of the tree of technologies (GB/Game/TechTiers.h), out of this class
 		friend class FarmZones;       // T280: the farm zones the player paints (GB/Game/FarmZones.h), out of this class
+		friend class Earthworks;      // the ground the player reshapes and the clan works (GB/Game/Earthworks.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
 		friend class WildSeeds;       // T328: wild seed from afar when the clan may till and has none (GB/Game/WildSeeds.h), out of this class
 		friend class BushKeeper;      // T335: a berry bush moved by the camp (GB/Game/BushKeeper.h), out of this class
@@ -676,6 +678,11 @@ namespace GB
 		const WorkPriorities& WorkTable() const { return m_Work; }
 		StockGoals& Goals() { return m_Goals; }
 		FarmZones& Zones() { return m_Zones; }   // T280: the farm zones the player paints (GB/Game/FarmZones.h)
+		Earthworks& Works() { return m_Works; }   // the works on the ground the player marks (GB/Game/Earthworks.h)
+		const Earthworks& Works() const { return m_Works; }
+		// How the clan changes the ground (levelling a work): the host's heightmap (GB/Game/Earthworks.h). None: nothing can be levelled.
+		void SetGroundHost(GroundHost host) { m_GroundHost = std::move(host); }
+		const GroundHost& GroundChanges() const { return m_GroundHost; }
 		const FarmZones& Zones() const { return m_Zones; }
 		const StockGoals& Goals() const { return m_Goals; }
 		HouseModules& Modules() { return m_Modules; }   // TALLERES 10 (prototype): the modules of the houses' yards
@@ -1043,6 +1050,8 @@ namespace GB
 		WorkPriorities m_Work;   // T306: the people's tables of work priorities (saved under "priorities" when there is one)
 		StockGoals m_Goals;      // T307: the stock goals (saved under "stock" when there is one)
 		FarmZones m_Zones;       // T280: the player's farm zones (saved under "farmzones" when there is one)
+		Earthworks m_Works;      // the player's works on the ground (saved under "earthworks" when there is one)
+		GroundHost m_GroundHost; // how the ground is changed (the host's; not saved)
 		ResearchQueue m_Research;   // T324: the player's research queue (saved under "research" when there is one)
 		HouseModules m_Modules;     // TALLERES 10 (prototype): the modules of the houses (saved under "modules" when there is one)
 		RecipeChoices m_RecipeChoices;   // TL4 (prototype): the recipes forbidden or kept per building (saved under "recipeChoices" when there is one)

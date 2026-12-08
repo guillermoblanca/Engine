@@ -43,7 +43,7 @@ namespace GB
 				}
 		}
 
-		if (const RiverData* river = water.River())
+		for (const RiverData* river : water.Rivers())   // (every river: the main one, its tributaries, its delta's branches)
 		{
 			// the nearest segment of every sample within 3.2 of the widest half-widths (the segments in order, the first of equals: as NearestRiver)
 			float widest = river->HalfWidth;

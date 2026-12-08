@@ -25,6 +25,7 @@ add_library(GBEditor STATIC
     src/RadialMenu.cpp
     src/ColonyTabs.cpp
     src/ColonyZones.cpp
+    src/ColonyWorks.cpp
     src/ColonyView.cpp
     src/ColonyYard.cpp
     src/MapOverlay.cpp
@@ -44,6 +45,7 @@ add_library(GBEditor STATIC
     src/Gameplay/EditorColonyWork.cpp
     src/Gameplay/EditorModules.cpp
     src/Gameplay/EditorFarmZones.cpp
+    src/Gameplay/EditorEarthworks.cpp
     src/EditorVisuals.cpp
     src/Gameplay/EditorEconomy.cpp
     src/Gameplay/EditorConflict.cpp

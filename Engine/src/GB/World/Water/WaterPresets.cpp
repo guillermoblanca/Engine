@@ -102,4 +102,17 @@ namespace GB
 		surface->Params = look.River;
 		return surface;
 	}
+
+	std::vector<std::unique_ptr<WaterSurface>> MakeMoreRiverSurfaces(const WaterField& field, const WaterLook& look)
+	{
+		std::vector<std::unique_ptr<WaterSurface>> surfaces;
+		for (const RiverData& river : field.MoreRivers())
+		{
+			if (river.Points.size() < 2) continue;
+			auto surface = std::make_unique<WaterSurface>(river);
+			surface->Params = look.River;
+			surfaces.push_back(std::move(surface));
+		}
+		return surfaces;
+	}
 }

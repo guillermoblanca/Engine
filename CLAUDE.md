@@ -87,6 +87,9 @@
 - `settlement_test` comprueba el número exacto de edificios (`file.size() == 49`): subirlo al añadir uno.
 - Vasijas como objeto (contenedor del almacén) hechas en el horno: hoy las tinajas de la despensa son ladrillo cocido y arcilla.
 - Huecos del árbol sin edificio: `fishing`, `trapping`, `butchery`, `shamanism`, `storytelling` (../documentation/01_diseno/PROGRESION.md §6.8). Corral (sin animales de cría) y pozo de piedra.
+- **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):
+  nivelar, desbrozar y repoblar los hacen los aldeanos. Falta: una roca o árbol que el clan no sabe quitar deja sus parcelas esperando (la obra no
+  acaba), el relleno no gasta tierra, y documentarlo en `../documentation` (el repo de documentación no estaba en el contenedor).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

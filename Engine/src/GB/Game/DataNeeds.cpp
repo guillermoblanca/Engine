@@ -24,7 +24,7 @@ namespace GB
 	{
 		// the kinds of option Tribe::Decide and its lanes already build (Execute and Finish tell them apart by this name)
 		static const char* const kTaken[] = { "eat", "drink", "sleep", "warm", "regroup", "socialize", "tool", "craft", "gather", "approach", "deposit", "fire", "stoke",
-			"explore", "experiment", "rest", "build", "haul", "make", "farm", "hunt", "recover", "care", "talk", "rite", "snare", "gear", "expedition", "migrate", "pave",
+			"explore", "experiment", "rest", "build", "haul", "make", "farm", "hunt", "recover", "care", "talk", "rite", "snare", "gear", "expedition", "migrate", "pave", "earthwork",
 			"envoy", "raid", "defend", "flee", "fight", "player" };
 		return std::any_of(std::begin(kTaken), std::end(kTaken), [&](const char* k) { return verb == k; });
 	}

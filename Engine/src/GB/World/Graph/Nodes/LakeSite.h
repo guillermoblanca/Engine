@@ -11,6 +11,9 @@ namespace GB
 	{
 		glm::vec2 Position{ 0.0f };
 		float Height = 0.0f;   // the smoothed height there
+		bool Found = true;     // false: no place met minHeight and inland (then there is no lake)
 	};
-	LakeSiteResult FindLakeSite(const TgField& field, int coarse = 65, int margin = 12);
+	// The lowest smoothed place away from the borders. With minHeight, only a place at least that high whose coarse cells within `inland`
+	// all are too (an island's lake: above the sea and away from the coast).
+	LakeSiteResult FindLakeSite(const TgField& field, int coarse = 65, int margin = 12, float minHeight = -1e9f, int inland = 0);
 }

@@ -2,6 +2,8 @@
 #include "GB/Log.h"
 #include "GB/World/Water/WaterPresets.h"
 #include "GB/World/TerrainNoise.h"
+#include "GB/Visual/ProcMesh.h"
+#include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <chrono>
 
@@ -22,7 +24,10 @@ namespace GB::Editor
 		scene.Lakes.reset();
 		scene.Ripples = nullptr;
 		scene.Ground = nullptr;
-		m_Lake.reset(); m_MoreLakes.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
+		m_Lake.reset(); m_MoreLakes.clear(); m_MoreRivers.clear(); m_LakeMesh.reset(); m_River.reset(); m_GrassGpu.reset(); m_Grass.reset();
+		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
+		m_FallMist.reset();
+		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
 		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_TreesGpu.reset();
 		m_TerrainGpu.reset();
 		m_Terrain.reset();
@@ -149,13 +154,30 @@ namespace GB::Editor
 					dry = std::max(dry, glm::clamp((0.5f - wet) * 1.4f + (patch - 0.5f) * 1.1f, 0.0f, 1.0f) * 0.4f);
 					tint *= glm::mix(glm::vec3(0.97f, 0.97f, 0.98f), glm::vec3(1.04f, 1.0f, 0.9f), glm::clamp(patch * 1.3f - 0.15f, 0.0f, 1.0f));
 				}
+				// a continent's zones (GeneratedWorld::ClimateAt): the steppe's grass sun-cured to straw, the desert's few tufts bleached, the
+				// taiga's a darker, cooler green, the tundra's brown and mossy, the marsh's a deep, wet green
+				if (world->HasClimate())
+				{
+					const ClimateSample c = world->ClimateAt(x, z);
+					const float taiga = c.Of(ClimateZone::Taiga), steppe = c.Of(ClimateZone::Steppe), desert = c.Of(ClimateZone::Desert);
+					const float tundra = c.Of(ClimateZone::Tundra), wetland = c.Of(ClimateZone::Wetland);
+					// (strong: each zone reads at a glance; the taiga's dark blue-green, the steppe's gold, the desert's pale straw, the tundra's
+					// russet-olive, the marsh's deep lush green)
+					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.26f, -0.12f, 0.06f) + steppe * glm::vec3(0.34f, 0.1f, -0.42f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
+						+ tundra * glm::vec3(0.3f, -0.08f, -0.38f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
+					dry = glm::mix(dry, 0.9f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
+					dry = std::max(dry, 0.95f * tundra);
+				}
 				return glm::vec4(tint, dry);
 			};
 			gp.HeightScaleFn = [this, world, seed, open](float x, float z)
 			{
 				const float soil = 0.6f + 0.55f * glm::smoothstep(0.15f, 0.8f, world->FertilityAt(x, z));
 				const float clump = open ? 0.55f + 0.6f * glm::smoothstep(0.35f, 0.75f, TerrainNoise::Fbm(x / 7.0f, z / 7.0f, 3, seed * 31u + 503u)) : 1.0f;
-				return soil * clump * (1.0f - 0.6f * TroddenAt(x, z));
+				// (the steppe's and the marsh's grass stands tall, the taiga's is short under the trees, the tundra's a low mat)
+				const ClimateSample c = world->ClimateAt(x, z);
+				const float climate = 1.0f + 0.45f * c.Of(ClimateZone::Steppe) + 0.5f * c.Of(ClimateZone::Wetland) - 0.25f * c.Of(ClimateZone::Taiga) - 0.55f * c.Of(ClimateZone::Tundra);
+				return soil * clump * climate * (1.0f - 0.6f * TroddenAt(x, z));
 			};
 			m_Grass = std::make_unique<GrassField>(gp);
 			m_GrassGpu = std::make_unique<GrassGpu>(*m_Grass);   // uploads when first drawn, and again after every Recenter or Regrow
@@ -181,6 +203,8 @@ namespace GB::Editor
 		for (const auto& lake : m_MoreLakes) scene.Water.push_back(lake.get());
 		m_River = MakeRiverSurface(terrain->Water());
 		if (m_River) scene.Water.push_back(m_River.get());
+		m_MoreRivers = MakeMoreRiverSurfaces(terrain->Water());   // its tributaries and its delta's branches
+		for (const auto& river : m_MoreRivers) scene.Water.push_back(river.get());
 		// an island's sea goes on past the map to the horizon: a wide grid round it, its hole the map (the lake mesh draws the sea on the map)
 		m_SeaHorizon = MakeSeaHorizonSurface(terrain->Water(), terrain->GetHeightmap().GetMin(), terrain->GetHeightmap().GetMax());
 		if (m_SeaHorizon) scene.Water.push_back(m_SeaHorizon.get());
@@ -193,10 +217,202 @@ namespace GB::Editor
 			m_LakeMesh = std::move(lakeMesh);
 			scene.Lakes = m_LakeMesh;   // T138: the renderer draws the lakes from it (and skips their discs)
 		}
+		BuildFish(desc.Seed);
+		{
+			std::vector<RiverFall> falls;   // (of every river)
+			for (const RiverData* river : m_Terrain->Water().Rivers()) falls.insert(falls.end(), river->Falls.begin(), river->Falls.end());
+			if (!falls.empty())
+			{
+				m_FallMist = std::make_unique<WaterfallMist>(falls, desc.Seed);
+				GB_CLIENT_INFO("waterfalls: {} on the rivers", falls.size());
+			}
+		}
 		scene.Env.ShadowRadius = 70.0f;
-		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
+		GB_CLIENT_INFO("World built: {} trees, {} rocks, {} grass blades{}{}{}{}", world->Trees.size(), world->Rocks.size(), GrassBlades(),
 			terrain->HasLake() ? ", lake" : "", m_MoreLakes.empty() ? std::string() : ", " + std::to_string(m_MoreLakes.size()) + " more lakes",
-			terrain->GetRiver() ? ", river" : "");
+			terrain->GetRiver() ? ", river" : "", m_MoreRivers.empty() ? std::string() : " and " + std::to_string(m_MoreRivers.size()) + " more");
+	}
+
+	// ---- fish
+	namespace
+	{
+		// One fish a metre long along +X, nose at +0.5: a flattened body, a forked tail fin and a dorsal fin (scaled by its school's Length).
+		MeshData FishMesh(uint32_t seed, float deep)
+		{
+			MeshData fish = ProcMesh::Blob({ 0.5f, 0.15f * deep, 0.07f }, 2, 0.04f, seed);
+			fish.Append(ProcMesh::Blob({ 0.12f, 0.13f * deep, 0.012f }, 1, 0.0f, seed + 1u),
+				glm::rotate(glm::translate(glm::mat4(1.0f), { -0.54f, 0.04f, 0.0f }), glm::radians(30.0f), glm::vec3(0, 0, 1)));
+			fish.Append(ProcMesh::Blob({ 0.12f, 0.13f * deep, 0.012f }, 1, 0.0f, seed + 2u),
+				glm::rotate(glm::translate(glm::mat4(1.0f), { -0.54f, -0.04f, 0.0f }), glm::radians(-30.0f), glm::vec3(0, 0, 1)));
+			fish.Append(ProcMesh::Blob({ 0.16f, 0.07f * deep, 0.01f }, 1, 0.0f, seed + 3u), glm::translate(glm::mat4(1.0f), { -0.02f, 0.13f * deep, 0.0f }));
+			fish.ComputeTangents();
+			return fish;
+		}
+
+		glm::mat4 At(const glm::vec3& p, float rollDeg = 0.0f, float yawDeg = 0.0f, float pitchDeg = 0.0f)
+		{
+			glm::mat4 m = glm::translate(glm::mat4(1.0f), p);
+			m = glm::rotate(m, glm::radians(yawDeg), glm::vec3(0, 1, 0));
+			m = glm::rotate(m, glm::radians(pitchDeg), glm::vec3(0, 0, 1));
+			return glm::rotate(m, glm::radians(rollDeg), glm::vec3(1, 0, 0));
+		}
+
+		// A dolphin a metre long (scaled by its pod's Length): a long body, a beak, a dorsal fin swept back, flippers and horizontal flukes.
+		MeshData DolphinMesh(uint32_t seed)
+		{
+			MeshData d = ProcMesh::Blob({ 0.5f, 0.1f, 0.095f }, 2, 0.02f, seed);
+			d.Append(ProcMesh::Blob({ 0.09f, 0.03f, 0.03f }, 1, 0.0f, seed + 1u), At({ 0.5f, -0.02f, 0.0f }));
+			d.Append(ProcMesh::Blob({ 0.07f, 0.09f, 0.012f }, 1, 0.0f, seed + 2u), At({ -0.04f, 0.12f, 0.0f }, 0.0f, 0.0f, -35.0f));
+			for (float s : { -1.0f, 1.0f })
+			{
+				d.Append(ProcMesh::Blob({ 0.07f, 0.01f, 0.04f }, 1, 0.0f, seed + 3u), At({ 0.22f, -0.06f, 0.09f * s }, 25.0f * s, 30.0f * s));
+				d.Append(ProcMesh::Blob({ 0.06f, 0.01f, 0.1f }, 1, 0.0f, seed + 4u), At({ -0.52f, 0.0f, 0.06f * s }, 0.0f, 25.0f * s));
+			}
+			d.ComputeTangents();
+			return d;
+		}
+
+		// A sea turtle a metre long: a domed shell, a head, four flippers (the front ones long).
+		MeshData TurtleMesh(uint32_t seed)
+		{
+			MeshData t = ProcMesh::Blob({ 0.4f, 0.13f, 0.33f }, 2, 0.08f, seed, -0.4f);
+			t.Append(ProcMesh::Blob({ 0.1f, 0.07f, 0.075f }, 1, 0.02f, seed + 1u), At({ 0.45f, 0.0f, 0.0f }));
+			for (float s : { -1.0f, 1.0f })
+			{
+				t.Append(ProcMesh::Blob({ 0.24f, 0.015f, 0.07f }, 1, 0.0f, seed + 2u), At({ 0.2f, -0.02f, 0.38f * s }, 0.0f, -35.0f * s));
+				t.Append(ProcMesh::Blob({ 0.1f, 0.015f, 0.06f }, 1, 0.0f, seed + 3u), At({ -0.36f, -0.02f, 0.22f * s }, 0.0f, 30.0f * s));
+			}
+			t.ComputeTangents();
+			return t;
+		}
+
+		// A gull in metres: a white body and head, a short tail, the wings `flap` degrees up (negative: down) from level.
+		MeshData GullMesh(float flap)
+		{
+			MeshData g = ProcMesh::Blob({ 0.2f, 0.065f, 0.065f }, 1, 0.0f, 3u);
+			g.Append(ProcMesh::Blob({ 0.06f, 0.055f, 0.05f }, 1, 0.0f, 4u), At({ 0.2f, 0.04f, 0.0f }));
+			g.Append(ProcMesh::Box({ 0.12f, 0.012f, 0.1f }), At({ -0.22f, 0.0f, 0.0f }));
+			for (float s : { -1.0f, 1.0f })
+			{
+				// the inner wing from the shoulder, the outer bent a little more
+				const glm::mat4 inner = At({ 0.03f, 0.03f, 0.0f }, -flap * s);
+				g.Append(ProcMesh::Box({ 0.17f, 0.012f, 0.34f }), inner * At({ 0.0f, 0.0f, 0.18f * s }));
+				g.Append(ProcMesh::Box({ 0.11f, 0.01f, 0.32f }), inner * At({ 0.0f, 0.0f, 0.34f * s }, -0.6f * flap * s) * At({ -0.03f, 0.0f, 0.16f * s }, 0.0f, 12.0f * s));
+			}
+			g.ComputeTangents();
+			return g;
+		}
+	}
+
+	void WorldInstance::BuildFish(uint32_t seed)
+	{
+		m_FishSchools = PlanFishSchools(*m_Terrain, FishSchoolRules{}, seed);
+		m_FishTime = 0.0;
+		struct Colour { glm::vec3 Albedo; float Metallic, Roughness, Deep; };
+		const std::vector<Colour> colours[kFishKinds] = {
+			{ { { 1.0f, 0.78f, 0.08f }, 0.0f, 0.4f, 1.5f }, { { 0.12f, 0.42f, 0.95f }, 0.1f, 0.35f, 1.3f }, { { 1.0f, 0.42f, 0.12f }, 0.0f, 0.4f, 1.2f }, { { 0.2f, 0.85f, 0.75f }, 0.1f, 0.35f, 1.0f } },   // reef
+			{ { { 0.72f, 0.76f, 0.8f }, 0.65f, 0.28f, 1.0f }, { { 0.45f, 0.55f, 0.65f }, 0.5f, 0.32f, 1.1f } },   // open water: silver
+			{ { { 0.42f, 0.47f, 0.28f }, 0.15f, 0.45f, 1.1f }, { { 0.55f, 0.5f, 0.35f }, 0.15f, 0.45f, 1.0f } },  // lake: olive and bronze
+			{ { { 0.48f, 0.52f, 0.58f }, 0.1f, 0.3f, 1.0f } },                                                   // dolphin: grey
+			{ { { 0.38f, 0.36f, 0.22f }, 0.0f, 0.55f, 1.0f }, { { 0.45f, 0.33f, 0.2f }, 0.0f, 0.55f, 1.0f } },   // turtle: olive and brown shells
+		};
+		for (int k = 0; k < kFishKinds; ++k)
+			for (size_t c = 0; c < colours[k].size(); ++c)
+			{
+				const Colour& col = colours[k][c];
+				const uint32_t s = seed + static_cast<uint32_t>(k * 16 + c);
+				const FishKind kind = static_cast<FishKind>(k);
+				const MeshData data = kind == FishKind::Dolphin ? DolphinMesh(s) : kind == FishKind::Turtle ? TurtleMesh(s) : FishMesh(s, col.Deep);
+				FishLook look;
+				look.Body = std::make_unique<Mesh>(data.Vertices, data.Indices);
+				look.Mat.Albedo = col.Albedo;
+				look.Mat.Metallic = col.Metallic;
+				look.Mat.Roughness = col.Roughness;
+				look.Mat.HeightScale = 0.0f;
+				m_FishLooks[k].push_back(std::move(look));
+			}
+		int kinds[kFishKinds] = {};
+		for (const FishSchool& s : m_FishSchools) ++kinds[static_cast<int>(s.Kind)];
+		GB_CLIENT_INFO("fish: {} schools ({} reef, {} open water, {} lake), {} dolphin pods, {} turtles", m_FishSchools.size() - kinds[3] - kinds[4], kinds[0], kinds[1], kinds[2], kinds[3], kinds[4]);
+		m_Birds = PlanGullFlocks(*m_Terrain, SeaBirdRules{}, seed);
+		const std::vector<BirdFlock> land = PlanLandBirds(*m_Terrain, LandBirdRules{}, seed);
+		m_Birds.insert(m_Birds.end(), land.begin(), land.end());
+		const glm::vec3 plumage[kBirdKinds] = { { 0.92f, 0.92f, 0.94f }, { 0.05f, 0.05f, 0.06f }, { 0.48f, 0.5f, 0.56f }, { 0.34f, 0.22f, 0.12f } };
+		const float flaps[3] = { -25.0f, 5.0f, 35.0f };
+		for (int k = 0; k < kBirdKinds; ++k)
+			for (int f = 0; f < 3; ++f)
+			{
+				const MeshData data = GullMesh(flaps[f]);
+				m_BirdLooks[k][f].Body = std::make_unique<Mesh>(data.Vertices, data.Indices);
+				m_BirdLooks[k][f].Mat.Albedo = plumage[k];
+				m_BirdLooks[k][f].Mat.Roughness = k == static_cast<int>(BirdKind::Crow) ? 0.45f : 0.7f;
+				m_BirdLooks[k][f].Mat.HeightScale = 0.0f;
+			}
+		int flocks[kBirdKinds] = {};
+		for (const BirdFlock& b : m_Birds) ++flocks[static_cast<int>(b.Kind)];
+		GB_CLIENT_INFO("birds: {} flocks of gulls, {} of crows, {} of pigeons, {} eagles' rounds", flocks[0], flocks[1], flocks[2], flocks[3]);
+	}
+
+	void WorldInstance::AddWaterfalls(Scene& scene, float dt)
+	{
+		if (!m_FallMist) return;
+		m_FallMist->SetWind(scene.Env.Wind);
+		m_FallMist->Update(dt, m_Viewer);
+		m_FallMist->AddToScene(scene);
+	}
+
+	void WorldInstance::AddFish(Scene& scene, float dt)
+	{
+		m_FishTime += static_cast<double>(dt);
+		if (!ShowFish) return;
+		const glm::vec2 viewer(m_Viewer.x, m_Viewer.z);
+		std::vector<BirdPose> birds;
+		for (const BirdFlock& f : m_Birds)
+		{
+			if (glm::distance(viewer, f.Centre) > 2.0f * kFishDistance + f.Radius) continue;
+			const float scale[kBirdKinds] = { 1.0f, 0.85f, 0.65f, 2.1f };   // (the gull's mesh, made bigger or smaller: wingspans of about 1.3, 1.1, 0.85 and 2.7 m)
+			const float size = scale[static_cast<int>(f.Kind)];
+			birds.clear();
+			PoseFlock(f, m_FishTime, birds);
+			for (const BirdPose& p : birds)
+			{
+				const FishLook& look = m_BirdLooks[static_cast<int>(f.Kind)][p.Flap > 0.33f ? 2 : p.Flap < -0.33f ? 0 : 1];
+				RenderObject o;
+				o.MeshPtr = look.Body.get();
+				o.Mat = look.Mat;
+				o.Instanced = true;
+				o.BoundingRadius = 0.7f * size;
+				o.MaxDistance = 2.0f * kFishDistance;
+				glm::mat4 m = glm::translate(glm::mat4(1.0f), p.Position);
+				m = glm::rotate(m, p.Yaw, glm::vec3(0, 1, 0));
+				o.Transform = glm::scale(glm::rotate(m, p.Bank, glm::vec3(1, 0, 0)), glm::vec3(size));
+				scene.Objects.push_back(std::move(o));
+			}
+		}
+		for (const FishSchool& s : m_FishSchools)
+		{
+			if (glm::distance(viewer, s.Home) > kFishDistance + s.Radius) continue;
+			const std::vector<FishLook>& looks = m_FishLooks[static_cast<int>(s.Kind)];
+			if (looks.empty()) continue;
+			const FishLook& look = looks[s.Seed % looks.size()];
+			m_FishPoses.clear();
+			PoseSchool(s, m_FishTime, m_FishPoses);
+			for (const FishPose& p : m_FishPoses)
+			{
+				RenderObject o;
+				o.MeshPtr = look.Body.get();
+				o.Mat = look.Mat;
+				o.Instanced = true;
+				o.BoundingRadius = 0.6f;
+				o.MaxDistance = kFishDistance;
+				// nose along its heading, a little up or down, the body swinging with the tail beat
+				glm::mat4 m = glm::translate(glm::mat4(1.0f), p.Position);
+				m = glm::rotate(m, p.Yaw + 0.12f * p.Beat, glm::vec3(0, 1, 0));
+				m = glm::rotate(m, p.Pitch, glm::vec3(0, 0, 1));
+				o.Transform = glm::scale(m, glm::vec3(s.Length));
+				scene.Objects.push_back(std::move(o));
+			}
+		}
 	}
 
 	WaterSurface* WorldInstance::Sea()

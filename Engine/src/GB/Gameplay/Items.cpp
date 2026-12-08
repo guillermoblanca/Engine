@@ -507,12 +507,13 @@ namespace GB
 						d.Spawn.WaterWithin = sp->value("waterWithin", 0.0f);
 						d.Spawn.Clump = sp->value("clump", 0.0f);
 						d.Spawn.Max = sp->value("max", 0);
+						d.Spawn.Sea = sp->value("sea", false);
+						if (d.Spawn.Sea && !(sp->contains("depth") || d.Spawn.WaterWithin > 0.0f)) return "node '" + d.Id + "': spawn sea needs a depth or a waterWithin";
 						if (auto dp = sp->find("depth"); dp != sp->end())
 						{
 							if (!dp->is_array() || dp->size() != 2 || !(*dp)[0].is_number() || !(*dp)[1].is_number()) return "node '" + d.Id + "': spawn depth must be [min, max]";
 							d.Spawn.DepthMin = (*dp)[0].get<float>();
 							d.Spawn.DepthMax = (*dp)[1].get<float>();
-							d.Spawn.Sea = sp->value("sea", false);
 							if (!(d.Spawn.DepthMin >= 0.0f && d.Spawn.DepthMax > d.Spawn.DepthMin && d.Spawn.DepthMax <= 50.0f)) return "node '" + d.Id + "': spawn depth must be 0 <= min < max <= 50";
 						}
 						str(*sp, "prop", d.Spawn.Prop);

@@ -148,6 +148,8 @@ gb_test(world world_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)
 # The world generator without a window (WorldGenerator::GenerateData): determinism, generator versions, the baked biome map and distance to the water.
 gb_test(worldgen worldgen_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 gb_test(fertility fertility_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # the soil's fertility mask and the grass on it
+gb_test(climate_zones climate_zones_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # a continent's climate zones: partition, bands, trees
+gb_test(fish_schools fish_schools_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # the schools of fish in the sea, the reef and the lakes
 gb_test(destruction destruction_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 gb_test(post post_test.cpp POOL GBGLTests LINK GB::GB LABELS "imagen;gl" SKIP77)
 gb_test(rhi_gl rhi_gl_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)   # T71: the RHI's API of M1 on GL (BC, arrays, ranges, ring)
@@ -281,6 +283,7 @@ gb_test(founding founding_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;s
 gb_test(colony_priorities colony_priorities_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T280 (AGRICULTURA A1): the farm zones the player paints (crop, plan, auto, remove, save) and the zones the AI marks out by plotsPerMember
 gb_test(farm_zones farm_zones_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+gb_test(earthworks earthworks_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(farm_zones_scenery farm_zones_scenery_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T324 (ARBOL_TECNICO §11.2.4): the research queue of the player's clan: refusals, the order of the experiments, a learnt entry leaves, a run, save
 gb_test(research_queue research_queue_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})

@@ -159,7 +159,8 @@ namespace GB
 		// "depth": [min, max] metres of water over the ground: > 0 makes it a node of the water bed (seaweed, coral), which grows only there, in
 		// the biome "Water" or any other listed; without it a node never stands with its feet in the water.
 		float DepthMin = 0.0f, DepthMax = 0.0f;
-		bool Sea = false;                   // "sea": true = only in the sea (salt water round an island), never in a lake or the river
+		bool Sea = false;                   // "sea": true = a node of the water bed only in the sea, never in a lake or the river; a node of dry
+		                                    // ground only by the sea, within WaterWithin of it (a coconut palm, a wild tomato of the coast)
 		bool Underwater() const { return DepthMax > 0.0f; }
 		// How a placed node looks (docs/BOSQUES.md): "tree" or "rock" = drawn with a procedural model of the generated world (a Prop, chosen by the seed)
 		// instead of primitives; ScaleMin..ScaleMax = the size of that model; Stack = most extra smaller rocks piled on top of a rock.

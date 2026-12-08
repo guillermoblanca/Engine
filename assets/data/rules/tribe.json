@@ -150,7 +150,8 @@
           { "id": "build", "match": [ "build" ] },
           { "id": "haul", "match": [ "deliver", "haul" ] },
           { "id": "repair", "match": [ "repair" ] },
-          { "id": "pave", "match": [ "pave" ] } ] },
+          { "id": "pave", "match": [ "pave" ] },
+          { "id": "earthwork", "match": [ "earthwork" ] } ] },
         { "id": "crafting", "default": 2, "suggest": { "crafter": 1 }, "jobs": [
           { "id": "tools", "match": [ "craft", "tool", "make:Item.Tool", "make:Item.Weapon", "make:Item.Container" ] },
           { "id": "make", "match": [ "make" ] } ] },

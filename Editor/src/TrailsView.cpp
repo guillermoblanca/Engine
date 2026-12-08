@@ -127,6 +127,23 @@ namespace GB::Editor
 							it = next;
 						}
 					}
+			// the works on the ground (Earthworks.h): the patches already worked are bare (a level's grass grows back when it is done if it says so)
+			for (const auto& clan : m_Clans.All())
+				if (clan->Folk)
+					for (const auto& [name, work] : clan->Folk->Works().All())
+					{
+						if (work.What == Earthworks::Kind::Forest || work.Worked.empty() || (work.Done && work.Grass)) continue;
+						const std::vector<glm::vec2> centres = Earthworks::PatchCentres(work);
+						for (const int k : work.Worked)
+						{
+							if (k < 0 || k >= static_cast<int>(centres.size())) continue;
+							GroundClearing::Patch p;
+							p.Centre = centres[static_cast<size_t>(k)];
+							p.Half = glm::vec2(0.5f * Earthworks::kPatch + 0.3f);
+							p.Clip = work.Outline;
+							patches.push_back(std::move(p));
+						}
+					}
 			// the buildings and sites as drawn (SceneVisuals: H8's sites, the clans' buildings, the editor's `building`), looked up again only when
 			// the scene's entities change; where they stand is read every frame
 			const EntityWorld& world = m_SceneEditor.World();

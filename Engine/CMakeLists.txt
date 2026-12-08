@@ -84,11 +84,14 @@ add_library(GB_WorldGen STATIC
     src/GB/World/Graph/Nodes/SurfaceLayerNodes.cpp
     src/GB/World/Graph/Nodes/SeaNodes.cpp
     src/GB/World/Graph/Nodes/SoilNodes.cpp
+    src/GB/World/Graph/Nodes/ClimateNode.cpp
+    src/GB/World/Graph/Nodes/OasisNode.cpp
     src/GB/World/Graph/Nodes/ValleyNodes.cpp
     src/GB/World/Graph/Nodes/ScatterNode.cpp
     src/GB/World/Graph/Nodes/BiomeClassifyNode.cpp
     src/GB/World/Graph/Nodes/BuiltinNodes.cpp
     src/GB/World/Biome.cpp
+    src/GB/World/Climate.cpp
     src/GB/World/Settle.cpp
     src/GB/World/Graph/Nodes/SettleNodes.cpp)
 
@@ -143,6 +146,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/ClanStores.cpp
     src/GB/Game/ColonyDesignations.cpp
     src/GB/Game/FarmZones.cpp
+    src/GB/Game/Earthworks.cpp
     src/GB/Game/Scenery.cpp
     src/GB/Game/TechVerbs.cpp
     src/GB/Game/WorkCategories.cpp
@@ -273,6 +277,8 @@ add_library(GB_Sim STATIC
     src/GB/World/Trees.cpp
     src/GB/World/Physics.cpp
     src/GB/World/Rocks.cpp
+    src/GB/World/FishSchools.cpp
+    src/GB/World/Birds.cpp
     src/GB/World/Destruction.cpp
     src/GB/World/WorldGen.cpp
     src/GB/World/WorldGenLegacy.cpp
@@ -294,6 +300,7 @@ add_library(GB_Render STATIC
     src/GB/Renderer/EnvironmentMap.cpp
     src/GB/Effects/Lightning.cpp
     src/GB/Effects/SandSpray.cpp
+    src/GB/Effects/WaterfallMist.cpp
     src/GB/Effects/Weather.cpp
     src/GB/Effects/WorkEffects.cpp
     src/GB/Renderer/CameraController.cpp

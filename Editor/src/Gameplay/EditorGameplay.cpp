@@ -1173,6 +1173,23 @@ namespace GB::Editor
 			}
 			return { true, s };
 		}
+		if (sub == "grant" && a.size() > 2 && a[1] == "colony")   // the player's clan of the colony (a try, a capture): the technology and what it needs
+		{
+			Tribe* t = const_cast<Tribe*>(ColonyTribe());
+			if (!t) return { false, "no colony: director colony on, and a world with clans" };
+			std::vector<std::string> todo{ a[2] };
+			std::string s;
+			while (!todo.empty())
+			{
+				const std::string id = todo.back();
+				todo.pop_back();
+				const TechDef* tech = t->Knowledge().Techs() ? t->Knowledge().Techs()->Find(id) : nullptr;
+				if (!tech) return { false, "no technology " + id };
+				if (t->Knowledge().GrantClan(id).empty()) s += (s.empty() ? "" : ", ") + id;
+				todo.insert(todo.end(), tech->Requires.begin(), tech->Requires.end());
+			}
+			return { true, "the colony's clan now knows " + a[2] + (s.empty() ? std::string() : " (" + s + ")") };
+		}
 		if (m_Tribe.Members().empty()) return { false, "no tribe (tribe build [model.fbx])" };
 		if (sub == "status")
 		{
@@ -1188,7 +1205,7 @@ namespace GB::Editor
 			if (!error.empty()) return { false, error };
 			return { true, (a[1] == "clan" ? std::string("the whole clan") : a[1]) + " now knows " + k.Name(a[2]) };
 		}
-		return { false, "knowledge status [name|clan] | grant <name|clan> <tech> | techs" };
+		return { false, "knowledge status [name|clan] | grant <name|clan|colony> <tech> | techs" };
 	}
 
 	namespace

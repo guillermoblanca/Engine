@@ -677,6 +677,7 @@ namespace GB::Editor
 			return { true, std::string(ColonyScreen() ? "colony screen" : "not the colony's screen") + "; " + selection() + "; " + (m_Colony.Open ? list() : std::string("no radial open")) };
 		if (sub == "tab" || sub == "work" || sub == "stock") return ColonyTabCommand(a);   // T308 (ColonyTabs.cpp)
 		if (sub == "zone") return ZoneCommand(a);   // T281 (ColonyZones.cpp)
+		if (sub == "works") return WorksCommand(a);   // (ColonyWorks.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
 		if (sub == "select")

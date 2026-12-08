@@ -54,6 +54,7 @@ namespace GB::Editor
 		t.SetSoil([this](float x, float z) { return m_World.IsBuilt() ? m_World.World().FertilityAt(x, z) : 0.5f; });   // the fields' soil: the world's fertility
 		t.SetWellDigger([this](const std::string& name, const glm::vec2& at) { PlaceWell(name, at); });   // a big village digs more wells
 		t.SetScenery(SceneScenery());   // T343
+		t.SetGroundHost(SceneGround());   // the works on the ground
 		if (!m_Regions.Empty()) t.SetRegions(&m_Regions, [this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; });
 		if (!m_Regions.Empty() && m_World.IsBuilt()) t.SetSiteChooser(SettlementSiteChooser(t, ResourceGroundOf(m_World.World())));   // H8: where it moves to
 		// its children get actors of the clan's model (that of the first tribe: the editor keeps one)

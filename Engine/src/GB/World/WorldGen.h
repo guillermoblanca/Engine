@@ -1,11 +1,13 @@
 #pragma once
 #include "GB/World/Biome.h"
+#include "GB/World/Climate.h"
 #include "GB/World/Rocks.h"
 #include "GB/World/Settle.h"
 #include "GB/World/Terrain.h"
 #include "GB/World/Trees.h"
 #include "GB/World/WorldGenVersion.h"
 #include "GB/World/Graph/TerrainGraph.h"
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -14,9 +16,12 @@
 namespace GB
 {
 	// Island: an island in the sea (generator 4 and later: island_shape and sea in its graph; older generators build it as Temperate).
-	enum class WorldType { Temperate, Alpine, Desert, Island };
-	inline constexpr int kWorldTypeCount = 4;
-	// The lower-case name of a type ("temperate", "alpine", "desert", "island"): saves, presets and commands use it.
+	// Continent: one map across climates (GB/World/Climate.h): temperate woods and meadows, cold taiga, dry steppe, with mixed bands between them.
+	enum class WorldType { Temperate, Alpine, Desert, Island, Archipelago, Continent };
+	inline constexpr int kWorldTypeCount = 6;
+	// An island or an archipelago: a world in the sea (its coast, beaches, reef, palms and sea life).
+	inline bool IsSeaWorld(WorldType type) { return type == WorldType::Island || type == WorldType::Archipelago; }
+	// The lower-case name of a type ("temperate", "alpine", "desert", "island", "archipelago", "continent"): saves, presets and commands use it.
 	inline const char* WorldTypeName(WorldType type)
 	{
 		switch (type)
@@ -24,6 +29,8 @@ namespace GB
 		case WorldType::Alpine: return "alpine";
 		case WorldType::Desert: return "desert";
 		case WorldType::Island: return "island";
+		case WorldType::Archipelago: return "archipelago";
+		case WorldType::Continent: return "continent";
 		default: return "temperate";
 		}
 	}
@@ -119,6 +126,12 @@ namespace GB
 		// The soil's fertility (0..1) the graph published as "fertility" (the "fertility" node, Nodes/SoilNodes.h); empty without it (FertilityAt
 		// then makes one up from the biome, the moisture and the water).
 		TgField FertilityField;
+		// A continent's climate (the "climate" node, GB/World/Climate.h): "temperature", "zone_variant" and "zone_<name>" of each ClimateZone
+		// (indexed by it) as the graph published them. Empty on every other world: ClimateAt then answers temperate everywhere.
+		TgField TemperatureField;
+		TgField VariantField;
+		std::array<TgField, kClimateZoneCount> ZoneFields;
+		bool HasClimate() const { return ZoneFields[0].N > 1; }
 		// Where to settle and the trails, when the graph published them (settlement_sites, route_network, path_grade: GB/World/Settle.h): the
 		// output "settlements" (the sites, best first: Rank 0 is the first choice, with their platform level), "trails" with "trail_info"
 		// (polylines of the levelled ground, what they join), "fords", and the "path" mask (1 on a tread, 0..1 at its edge) in PathField, for a
@@ -139,6 +152,8 @@ namespace GB
 		float MoistureAt(float x, float z) const;  // 0..1 noise field (forest clumps)
 		// 0..1: how rich the soil is: how lush the grass grows and what a field's plots start with (GB/Gameplay/Farming.h, Tribe::SetSoil).
 		float FertilityAt(float x, float z) const;
+		// The climate at a point: its temperature (0 cold .. 1 hot), its zones' weights (they sum to 1) and its variant.
+		ClimateSample ClimateAt(float x, float z) const;
 		// Share of the map of each biome (sampled), indexed by Biome.
 		std::vector<float> BiomeShares(int samples = 48) const;
 	};

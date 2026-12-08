@@ -179,6 +179,7 @@ namespace GB::Editor
 		m_Tribe.SetSoil([this](float x, float z) { return m_World.IsBuilt() ? m_World.World().FertilityAt(x, z) : 0.5f; });   // the fields' soil: the world's fertility
 		m_Tribe.SetWellDigger([this](const std::string& name, const glm::vec2& at) { PlaceWell(name, at); });   // a big village digs more wells
 		m_Tribe.SetScenery(SceneScenery());   // T343: a farm zone clears the trees and rocks of the scenery in it
+		m_Tribe.SetGroundHost(SceneGround());   // the works on the ground level the terrain (Gameplay/EditorEarthworks.cpp)
 		RegisterBuildingContent(m_Gameplay.Library);     // the ability Build
 		m_Hostility.FromRules(m_Combat.Rules);
 		m_ClanHostility.Bind(&m_Clans, &m_Hostility);   // H14: hostility between clans is the diplomacy's (H13); predators and the table are the rest
@@ -755,7 +756,7 @@ namespace GB::Editor
 			d.GraphCache.reset();
 			if (!a.empty())
 			{
-				if (!ParseWorldType(Lower(a[0]), d.Type)) return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert, island)" };
+				if (!ParseWorldType(Lower(a[0]), d.Type)) return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert, island, archipelago)" };
 			}
 			auto given = [&](size_t i) { return a.size() > i && a[i] != "-"; };   // "-" keeps the current value of that argument
 			if (given(1)) d.Seed = static_cast<uint32_t>(std::atoi(a[1].c_str()));
@@ -1454,6 +1455,39 @@ namespace GB::Editor
 			for (char& ch : s) if (ch == '\n') ch = '|';
 			return { true, s };
 		});
+		c.Register("fish", "fish [on|off|<kind>|birds|gulls|crows|pigeons|eagles]: the schools of fish, dolphins and turtles of the world's water (the nearest to the camera first; of one kind: reef, open, lake, dolphin, turtle), its flocks of birds (of one kind), or shows or hides them all",
+			[this](const std::vector<std::string>& a) -> CommandResult
+			{
+				if (!m_World.IsBuilt()) return { false, "no world" };
+				if (!a.empty() && (a[0] == "on" || a[0] == "off")) { m_World.ShowFish = a[0] == "on"; return { true, std::string("fish ") + a[0] }; }
+				const glm::vec2 eye(m_Camera.Position.x, m_Camera.Position.z);
+				if (!a.empty() && (a[0] == "birds" || a[0] == "gulls" || a[0] == "crows" || a[0] == "pigeons" || a[0] == "eagles"))
+				{
+					std::vector<BirdFlock> b = m_World.Birds();
+					if (a[0] != "birds") b.erase(std::remove_if(b.begin(), b.end(), [&a](const BirdFlock& x) { return a[0] != std::string(BirdKindName(x.Kind)) + "s"; }), b.end());
+					std::sort(b.begin(), b.end(), [eye](const BirdFlock& x, const BirdFlock& y) { return glm::distance(x.Centre, eye) < glm::distance(y.Centre, eye); });
+					std::string out = std::to_string(b.size()) + " flocks of " + (a[0] == "birds" ? std::string("birds") : a[0]);
+					for (const BirdFlock& f : b)
+					{
+						char line[160];
+						std::snprintf(line, sizeof line, "\n  %d %ss round %.1f %.1f, %.0f m wide, at %.1f m", f.Count, BirdKindName(f.Kind), static_cast<double>(f.Centre.x), static_cast<double>(f.Centre.y), static_cast<double>(2.0f * f.Radius), static_cast<double>(f.Height));
+						out += line;
+					}
+					return { true, out };
+				}
+				std::vector<FishSchool> s = m_World.FishSchools();
+				if (!a.empty()) s.erase(std::remove_if(s.begin(), s.end(), [&a](const FishSchool& x) { return a[0] != FishKindName(x.Kind); }), s.end());
+				std::sort(s.begin(), s.end(), [eye](const FishSchool& x, const FishSchool& y) { return glm::distance(x.Home, eye) < glm::distance(y.Home, eye); });
+				std::string out = std::to_string(s.size()) + " schools of fish, dolphins and turtles, " + std::to_string(m_World.Birds().size()) + " flocks of birds";
+				for (size_t i = 0; i < s.size() && i < 6; ++i)
+				{
+					char b[160];
+					std::snprintf(b, sizeof b, "\n  %s, %d fish at %.1f %.1f, %.2f..%.2f m", FishKindName(s[i].Kind), s[i].Count, static_cast<double>(s[i].Home.x), static_cast<double>(s[i].Home.y),
+						static_cast<double>(s[i].Bottom), static_cast<double>(s[i].Top));
+					out += b;
+				}
+				return { true, out };
+			});
 		c.Register("clear", "clear: empties the console", [this](const std::vector<std::string>&) -> CommandResult { m_Log->Clear(); return { true, "" }; });
 		c.Register("quit", "quit: closes the editor", [this](const std::vector<std::string>&) -> CommandResult { Close(); return { true, "" }; });
 	}
@@ -1620,7 +1654,7 @@ namespace GB::Editor
 			AddToScene(*m_Instance, m_Scene, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), m_ModelPosition), m_ModelYaw, glm::vec3(0, 1, 0)), glm::vec3(m_ModelScale)));
 		if (m_DrawActors) m_ActorRenderer.AddToScene(m_Actors, m_Scene);
 		part(kBuildActors);
-		if (m_World.IsBuilt()) m_World.FollowCamera(m_Camera.Position);
+		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); }
 		part(kBuildWorld);
 		const auto renderStart = std::chrono::steady_clock::now();
 		m_CpuBuildMs = m_CpuBuildMs * 0.9f + 0.1f * static_cast<float>(std::chrono::duration<double, std::milli>(renderStart - buildStart).count());
@@ -1826,6 +1860,8 @@ namespace GB::Editor
 				if (ImGui::MenuItem("Alpine")) Execute("generate alpine");
 				if (ImGui::MenuItem("Desert")) Execute("generate desert");
 				if (ImGui::MenuItem("Island")) Execute("generate island");
+				if (ImGui::MenuItem("Archipelago")) Execute("generate archipelago");
+				if (ImGui::MenuItem("Continent")) Execute("generate continent");
 				ImGui::EndMenu();
 			}
 			if (ImGui::MenuItem("New scene", "empty: camera and sun only")) Execute("scene new");
@@ -2119,7 +2155,7 @@ namespace GB::Editor
 	{
 		if (ImGui::Begin("World", &m_Panels.World))
 		{
-			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island" };   // (in the order of WorldType)
+			static const char* types[] = { "Temperate", "Alpine", "Desert", "Island", "Archipelago", "Continent" };   // (in the order of WorldType)
 			m_WorldTypeIndex = static_cast<int>(m_WorldDesc.Type);
 			if (ImGui::Combo("type", &m_WorldTypeIndex, types, kWorldTypeCount))
 				m_WorldDesc.Type = static_cast<WorldType>(m_WorldTypeIndex);

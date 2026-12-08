@@ -53,7 +53,11 @@
     "barley_seed": "the wild seed: the extra of wild_grain (chance 0.5, era1.json)",
     "lentil_seed": "the wild seed: the extra of wild_greens (chance 0.2, social.json)",
     "pea_seed": "the wild seed: the extra of berry_bush (chance 0.05, era1.json)",
-    "flax_seed": "the wild seed: the extra of fiber_grass (chance 0.1, era1.json)"
+    "flax_seed": "the wild seed: the extra of fiber_grass (chance 0.1, era1.json)",
+    "potato_seed": "the wild seed: the extra of wild_potato (chance 0.4, nodes.json)",
+    "carrot_seed": "the wild seed: the extra of wild_carrot (chance 0.4, nodes.json)",
+    "tomato_seed": "the wild seed: the extra of wild_tomato, by the sea (chance 0.5, nodes.json)",
+    "pepper_seed": "the wild seed: the extra of wild_pepper, by the sea (chance 0.5, nodes.json)"
   },
   "stations": [
     "workbench"

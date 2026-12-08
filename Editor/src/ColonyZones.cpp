@@ -111,12 +111,12 @@ namespace GB::Editor
 	// ------------------------------------------------------------------ state
 	bool EditorApp::ZoneTakesClicks() const
 	{
-		return ColonyScreen() && m_Colony.Tab == "field" && !m_Observer.Tree;
+		return ColonyScreen() && (m_Colony.Tab == "field" || m_Colony.Tab == "works") && !m_Observer.Tree;
 	}
 
 	bool EditorApp::ZonePainting() const
 	{
-		return ZoneTakesClicks() && m_Colony.Zone.Painting;
+		return ZoneTakesClicks() && (m_Colony.Tab == "works" ? m_Colony.Works.Painting : m_Colony.Zone.Painting);
 	}
 
 	void EditorApp::ZoneEvaluate(const Tribe& t, const std::vector<glm::vec2>& outline)
@@ -196,6 +196,7 @@ namespace GB::Editor
 	void EditorApp::ZoneKeys()
 	{
 		if (!ZoneTakesClicks() || ImGui::GetIO().WantTextInput) return;
+		if (m_Colony.Tab == "works") { WorksKeys(); return; }
 		const ColonyUiState::ZoneTool& z = m_Colony.Zone;
 		if (z.Painting && z.Points.size() >= 3 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) m_UiCommands.push_back("colony zone close");
 		if ((z.Painting && !z.Points.empty()) || z.Closed)
@@ -214,9 +215,11 @@ namespace GB::Editor
 	void EditorApp::DrawZoneWorld(float ox, float oy, float w, float h)
 	{
 		ColonyUiState::ZoneTool& z = m_Colony.Zone;
-		if (!ZoneTakesClicks())
+		if (m_Colony.Tab != "works" && (m_Colony.Works.Painting || m_Colony.Works.Closed || !m_Colony.Works.Selected.empty())) m_Colony.Works = ColonyUiState::WorksTool{};
+		if (!ZoneTakesClicks() || m_Colony.Tab != "field")
 		{
 			if (m_Colony.Tab != "field") z = ColonyUiState::ZoneTool{};   // (the tab closed: the tool lets go of everything)
+			if (ZoneTakesClicks()) DrawWorksWorld(ox, oy, w, h);   // (ColonyWorks.cpp)
 			return;
 		}
 		const Tribe& t = *ColonyTribe();
@@ -579,7 +582,7 @@ namespace GB::Editor
 		ColonyUiState::ZoneTool& z = m_Colony.Zone;
 		const Tribe* t = ColonyTribe();
 		std::string s = "zone tool: ";
-		s += !ZoneTakesClicks() ? "off" : z.Painting ? "painting" : z.Closed ? "closed" : "idle";
+		s += !ZoneTakesClicks() || m_Colony.Tab != "field" ? "off" : z.Painting ? "painting" : z.Closed ? "closed" : "idle";
 		std::vector<glm::vec2> outline = z.Points;
 		if (z.Painting && z.HeldCursor) outline.push_back(z.Cursor);
 		if (t) ZoneEvaluate(*t, outline);

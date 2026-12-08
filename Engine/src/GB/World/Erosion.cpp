@@ -34,7 +34,8 @@ namespace GB
 		const glm::vec2 lo = hm.GetMin();
 		Rng rng{ p.Seed * 2654435761u + 12345u };
 		if (rng.s == 0) rng.s = 1;
-		const int R = std::max(p.BrushRadius, 1);
+		constexpr int kMostBrush = 8;   // (the node's BrushRadius goes up to 8; the weights below are sized for it)
+		const int R = std::clamp(p.BrushRadius, 1, kMostBrush);
 		auto touch = [&](int i, int j)
 		{
 			stats.MinI = std::min(stats.MinI, i); stats.MaxI = std::max(stats.MaxI, i);
@@ -97,7 +98,7 @@ namespace GB
 					const float amount = std::min((capacity - sediment) * p.ErodeSpeed * p.Strength, -dh);   // never digs deeper than the drop of this step
 					// take it from a small brush so the gullies are smooth
 					float wsum = 0.0f;
-					float weights[25];
+					float weights[(2 * kMostBrush + 1) * (2 * kMostBrush + 1)];
 					int count = 0;
 					for (int oj = -R; oj <= R; ++oj)
 						for (int oi = -R; oi <= R; ++oi)

@@ -89,6 +89,31 @@ namespace GB::Editor
 			std::vector<glm::vec2> Walled;    // ... and of those left out: walled by what nobody can clear (red dots)
 		};
 		ZoneTool Zone;
+		// The tool Works, in the tab "works" (ColonyWorks.cpp): a perimeter drawn as the Field's, then what is done in it (level, clear, forest) and
+		// how (the height, its edge, the grass back; the saplings' spacing); or a work of the clan chosen. The clicks only queue `colony works ...`.
+		struct WorksTool
+		{
+			bool Painting = false, Closed = false;
+			std::vector<glm::vec2> Points;
+			std::string Kind = "level";       // level, clear, forest
+			bool Mean = true;                 // level: the mean of the ground under it (else Height)
+			float Height = 0.0f, Edge = 2.0f, Spacing = 5.0f;
+			bool Grass = false;
+			std::string Selected;             // a work of the clan chosen ("works 2"; "": none)
+			float DragHeight = 0.0f;          // the chosen work's height while its slider is dragged
+			bool HeldCursor = false;
+			glm::vec2 Cursor{ 0.0f };
+			bool DownL = false, DownR = false;
+			glm::vec2 PressL{ 0.0f }, PressR{ 0.0f };
+			// what the perimeter gives (Earthworks::Check), cached on its points and settings
+			std::string Key;
+			bool Ok = false, Crosses = false;
+			std::string Why;
+			float Target = 0.0f;              // the height it would level to (the mean or Height)
+			float Area = 0.0f, Low = 0.0f, High = 0.0f, MeanGround = 0.0f, Cut = 0.0f, Fill = 0.0f;
+			int Clear = 0, Saplings = 0;
+		};
+		WorksTool Works;
 		// T336 (L4/L5): a drag on a cell of Work or on a goal's bar of Stock: which ("person what" / the goal), where it started and the value it
 		// shows now; the order is queued once, when the button is let go
 		std::string Drag;

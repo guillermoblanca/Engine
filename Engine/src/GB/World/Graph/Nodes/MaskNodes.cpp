@@ -178,21 +178,21 @@ namespace GB
 		// needs the nearest segment only when that is within so many of the widest half-widths (a hair more, for the rounding of HalfWidthAt):
 		// the nearest of the segments filed near it, which is then NearestRiver's own (the same segment, the first of equals; SegmentGrid.h).
 		// T125: walking the whole river for every sample was ~18 s on the 3 km valley. (Odd parameters -- a negative falloff -- keep the walk.)
-		const RiverData* river = w.River();
-		float riverReach = -1.0f;
-		SegmentGrid riverGrid;
-		if (river && falloff >= 0.0f && 1.0f + reach + falloff > 0.0f)
+		const std::vector<const RiverData*> rivers = w.Rivers();   // (every river: the main one, its tributaries, its delta's branches)
+		std::vector<float> riverReaches(rivers.size(), -1.0f);
+		std::vector<SegmentGrid> riverGrids(rivers.size());
+		for (size_t r = 0; r < rivers.size(); ++r)
 		{
+			const RiverData* river = rivers[r];
+			if (falloff < 0.0f || 1.0f + reach + falloff <= 0.0f) continue;
 			float widest = river->HalfWidth;
 			for (const float hw : river->HalfWidths) widest = std::max(widest, hw);
-			if (widest > 0.0f)
-			{
-				riverReach = (1.0f + reach + falloff) * widest * 1.001f;
-				std::vector<glm::vec2> axis;
-				axis.reserve(river->Points.size());
-				for (const glm::vec3& q : river->Points) axis.push_back({ q.x, q.z });
-				riverGrid.Build(axis, riverReach + 1.0f);
-			}
+			if (widest <= 0.0f) continue;
+			riverReaches[r] = (1.0f + reach + falloff) * widest * 1.001f;
+			std::vector<glm::vec2> axis;
+			axis.reserve(river->Points.size());
+			for (const glm::vec3& q : river->Points) axis.push_back({ q.x, q.z });
+			riverGrids[r].Build(axis, riverReaches[r] + 1.0f);
 		}
 		for (uint32_t j = 0; j < footprint.N; ++j)
 			for (uint32_t i = 0; i < footprint.N; ++i)
@@ -205,18 +205,18 @@ namespace GB
 					const float past = (lake.Outline.EffectiveDistance(p, lake.Center) - lake.Radius);
 					m = std::min(m, Smoothstep(reach, reach + falloff, past));
 				}
-				if (river)
+				for (size_t ri = 0; ri < rivers.size(); ++ri)
 				{
 					RiverSample r;
-					if (riverReach < 0.0f) r = w.NearestRiver(p.x, p.y);
+					if (riverReaches[ri] < 0.0f) r = NearestRiverPoint(*rivers[ri], p.x, p.y);
 					else
 					{
-						for (const uint32_t k : riverGrid.Candidates(p.x, p.y))
+						for (const uint32_t k : riverGrids[ri].Candidates(p.x, p.y))
 						{
-							const RiverSample s = ProbeRiverSegment(*river, k, p.x, p.y);
+							const RiverSample s = ProbeRiverSegment(*rivers[ri], k, p.x, p.y);
 							if (s.Distance < r.Distance) r = s;
 						}
-						if (r.Distance > riverReach) r = RiverSample{};
+						if (r.Distance > riverReaches[ri]) r = RiverSample{};
 					}
 					if (r.Found && r.HalfWidth > 0.0f) m = std::min(m, Smoothstep(1.0f + reach, 1.0f + reach + falloff, r.Distance / r.HalfWidth));
 				}

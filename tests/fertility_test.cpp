@@ -60,13 +60,13 @@ int GBTest_fertility(int, char**)
 				if (d < 12.0f) nearWater.Add(f); else if (d > 50.0f) farWater.Add(f);
 				const float slope = std::acos(std::clamp(hm.GetNormal(x, z).y, -1.0f, 1.0f)) * 57.29578f;
 				if (slope < 6.0f) flat.Add(f); else if (slope > 28.0f) steep.Add(f);
-				if (b == Biome::Shore) shore.Add(f);
+				if (b == Biome::Shore && (type != WorldType::Island || hm.GetHeight(x, z) < 2.5f)) shore.Add(f);   // (an island's beaches: the shore of its lake and river is silt)
 				if (b == Biome::Meadow) meadow.Add(f);
 				if (b == Biome::Meadow) (f > 0.55f ? grassRich : f < 0.3f ? grassPoor : all).Add(f > 0.55f || f < 0.3f ? w.GrassDensityAt(x, z) : f);
 			}
-		std::printf("%s: mean %.2f, by the water %.2f (%d), far %.2f (%d), flat %.2f (%d), steep %.2f (%d), shore %.2f, meadow %.2f, grass rich %.2f poor %.2f\n",
+		std::printf("%s: mean %.2f, by the water %.2f (%d), far %.2f (%d), flat %.2f (%d), steep %.2f (%d), shore %.2f (%d), meadow %.2f, grass rich %.2f poor %.2f\n",
 			name.c_str(), all.Get(), nearWater.Get(), nearWater.Count, farWater.Get(), farWater.Count, flat.Get(), flat.Count, steep.Get(), steep.Count,
-			shore.Get(), meadow.Get(), grassRich.Get(), grassPoor.Get());
+			shore.Get(), shore.Count, meadow.Get(), grassRich.Get(), grassPoor.Get());
 		if (dump)
 		{
 			if (FILE* out = std::fopen((std::string(dump) + "/fertility_" + name + ".pgm").c_str(), "wb"))

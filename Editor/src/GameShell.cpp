@@ -34,8 +34,8 @@ namespace GB::Editor
 	{
 		namespace fs = std::filesystem;
 		using Json = nlohmann::json;
-		constexpr const char* kBiomes[] = { "temperate", "alpine", "desert", "island" };   // (in the order of WorldType)
-		constexpr const char* kBiomeLabels[] = { "Temperate", "Alpine", "Desert", "Island" };
+		constexpr const char* kBiomes[] = { "temperate", "alpine", "desert", "island", "archipelago", "continent" };   // (in the order of WorldType)
+		constexpr const char* kBiomeLabels[] = { "Temperate", "Alpine", "Desert", "Island", "Archipelago", "Continent" };
 		constexpr int kBiomeCount = 4;
 
 		// "2026-11-15 10:42:07" (separators: "-" and ":"), or a name for a folder ("2026-11-15_10-42-07")
