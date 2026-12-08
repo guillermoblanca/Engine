@@ -193,6 +193,51 @@ int GBTest_nomads(int, char**)
 		Check(w.Bands()[0].State == GB::BandState::Settled && w.Bands()[0].Alive(), "the village stays");
 	}
 
+	// H5: two villages near each other open a road, trade along it and grow friendlier; a village that goes hungry long loses people
+	// to banditry.
+	{
+		GB::NomadParams p = params;
+		p.RouteRange = 60000.0f;
+		p.TradeEvery = 10;
+		p.QuarrelChance = 0.0f;
+		p.Rivalry = 0.0f;
+		GB::NomadWorld w(summary, p);
+		GB::BandOrder settle;
+		GB::ParseBandOrder("settle", settle);
+		Check(w.Order(0, settle) && w.Order(1, settle), "two bands settle where they stand");
+		w.RunDays(1);
+		w.RunDays(40);
+		Check(!w.Routes().empty(), "the two villages open a road");
+		if (!w.Routes().empty())
+		{
+			const GB::NomadRoute& r = w.Routes().front();
+			Check(r.Length > 1.0f && !r.Cells.empty() && r.Trades >= 1, "the road has a way and carries trade");
+			const uint32_t k = r.Cells[r.Cells.size() / 2];
+			Check(w.RoadAt(k % plan.N, k / plan.N) > 0.3f, "the road wears with use");
+			Check(w.Relation(r.A, r.B) > 0.0f && w.Relation(r.A, r.B) == w.Relation(r.B, r.A), "trade makes friends (both ways)");
+		}
+		const GB::Image im = GB::RenderNomadMap(plan, catalog, w, -1, 1, false, 2);
+		Check(im.IsValid(), "the map draws the roads");
+	}
+	{
+		GB::NomadParams p = params;
+		p.StartPopulation = 60.0f;
+		p.SettledRadius = 300.0f;
+		p.VillageStoreDays = 4.0f;
+		p.FieldYield = 0.0f;
+		p.BanditAfterDays = 20;
+		GB::NomadWorld w(summary, p);
+		GB::BandOrder settle;
+		GB::ParseBandOrder("settle", settle);
+		w.Order(0, settle);
+		w.RunDays(150);
+		bool outlaws = false;
+		for (const GB::Band& b : w.Bands()) outlaws = outlaws || (b.Bandit && b.Origin == 0 && b.Since > 0);
+		Check(outlaws, "a hungry village loses people to banditry");
+		Check(w.Bands().size() > 6 && w.Bands().back().Id == static_cast<int>(w.Bands().size()) - 1, "the outlaws are a band of their own");
+		Check(w.ReportMarkdown().find("Bandoleros") != std::string::npos, "the report names the outlaws");
+	}
+
 	// The map: the plan's size times the scale.
 	{
 		const GB::Image im = GB::RenderNomadMap(plan, catalog, one, 0, 1, true, 2);

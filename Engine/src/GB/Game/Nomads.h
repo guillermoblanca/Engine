@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <glm/glm.hpp>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,31 @@ namespace GB
 		float FieldYield = 900.0f;         // person-days a hectare of field gives a year at fertility 1 (harvest in late summer)
 		float FieldsPerPerson = 0.3f;      // hectares of field a village works per person
 		float ClearPerDay = 0.004f;        // hectares a person clears in a day of spring
+		// H5: the peoples between them. Bands that meet trade (and grow friendlier, and learn from each other) or fight (when hunger
+		// presses and they are not friends); villages at peace within RouteRange of each other open a road and trade along it every
+		// TradeEvery days; friends become allies, enemies go to war (and raid each other); a village that goes hungry long loses some of its
+		// people to banditry, and the bandits raid whoever they find.
+		float TradeChance = 0.05f;         // a day, two fed bands that meet and are not enemies
+		float FightChance = 0.03f;         // a day, two bands that meet, one of them hungry, not friends
+		float RouteRange = 25000.0f;       // metres between two villages that open a road
+		int TradeEvery = 30;               // days between two trades along a road (and between two raids in a war)
+		float AllianceAt = 0.6f, WarAt = -0.6f;   // relations (-1..1) that make allies and enemies
+		float RoadSpeed = 0.55f;           // a road's cost of crossing a cell, against the ground's (at full wear)
+		int BanditAfterDays = 60;          // days hungry (fed below 0.6) before some of a village take to banditry
+		float BanditShare = 0.15f;         // of its people
+		float RaidChance = 0.1f;           // a day, bandits that are near a band or a village with stores
+		int BanditYears = 2;               // bandits disperse after so long
+		float QuarrelChance = 0.05f;       // each TradeEvery days, of a quarrel between two villages within RouteRange that are not allies
+		float Rivalry = 0.12f;             // each TradeEvery days, what two villages lose to each other when their lands overlap fully
+	};
+
+	// A road between two villages (H5): the cells of its way and how worn it is.
+	struct NomadRoute
+	{
+		int A = -1, B = -1;                // band ids
+		std::vector<uint32_t> Cells;       // plan/summary cell indices, from A to B
+		float Length = 0.0f;               // km
+		int Opened = 0, Trades = 0;
 	};
 
 	struct Band
@@ -110,6 +136,12 @@ namespace GB
 		bool Settling = false;             // it settles when it reaches Destination
 		bool Wintering = false;            // it stays in this camp until the spring
 		bool Detailed = false;             // simulated in full on its local map (SettleBridge.h): this world only keeps its numbers
+		bool Bandit = false;               // H5: bandits (from the village Origin): they never settle and raid who they find
+		int Origin = -1;
+		int HungryDays = 0;                // days in a row fed below 0.6 (a village's: banditry)
+		int Trades = 0, Fights = 0, Raids = 0;
+		int Since = 0;                     // the day it took to banditry
+		int LastTarget = -1, LastRaidDay = -1000;
 		float Population = 0.0f, Stores = 0.0f;
 		float Satisfaction = 1.0f;         // running mean of eaten over needed (about a week)
 		float YearSatisfaction = 1.0f;
@@ -160,6 +192,12 @@ namespace GB
 		// How good a place is to settle (the same score the bands use), for band `self` (its own camp does not crowd it).
 		SiteScore EvaluateSite(glm::vec2 position, int self = -1) const;
 		bool Explored(int band, uint32_t i, uint32_t j) const;
+		// H5: what two bands are to each other (-1 enemies .. 1 friends; 0 strangers), allies and wars, the roads and their wear.
+		float Relation(int a, int b) const;
+		bool Allied(int a, int b) const { return Relation(a, b) >= m_Params.AllianceAt; }
+		bool AtWar(int a, int b) const { return Relation(a, b) <= m_Params.WarAt; }
+		const std::vector<NomadRoute>& Routes() const { return m_Routes; }
+		float RoadAt(uint32_t i, uint32_t j) const { return i < m_N && j < m_N ? m_Road[Index(i, j)] : 0.0f; }
 		const std::vector<NomadEvent>& Events() const { return m_Events; }
 		const WorldSummary& World() const { return m_World; }
 
@@ -190,6 +228,14 @@ namespace GB
 		void MakeCamp(Band& b);
 		void SettleHere(Band& b);
 		void Meet();
+		// H5
+		void Relate(int a, int b, float change);
+		void Encounter(Band& x, Band& y);
+		void Peoples();                       // every TradeEvery days: roads, trade along them, alliances and wars, raids
+		void Banditry();
+		bool Fight(Band& attacker, Band& defender, const char* what);
+		void Exchange(Band& x, Band& y, float warmth);
+		float TravelAt(const SummaryCell& c, size_t index) const;
 		void Log(int band, const std::string& text);
 		bool CellAt(glm::vec2 p, uint32_t& i, uint32_t& j) const;
 		const SummaryCell* CellPtr(glm::vec2 p) const;
@@ -210,7 +256,9 @@ namespace GB
 		std::vector<Candidate> m_Candidates;  // this day's (Think)
 		std::vector<int> m_Pick;              // by band: the candidate it chose this day (-1 none)
 		std::vector<uint8_t> m_Planning;      // by band: whether it looks for a new place this day
-		std::vector<uint8_t> m_Met;           // bands * bands
+		std::map<uint64_t, float> m_Relations;   // by pair of ids (low << 32 | high); a pair that has met is here
+		std::vector<NomadRoute> m_Routes;
+		std::vector<float> m_Road;            // N * N: 0..1 wear of the roads
 		std::vector<NomadEvent> m_Events;
 	};
 }

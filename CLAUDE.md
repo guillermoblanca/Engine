@@ -164,6 +164,13 @@
   `PopulationName`: «uro grande de estepa»). La caza y la pesca del resumen llevan su `Nutrition`; el grano (`GrainQuality`) multiplica las
   cosechas de las bandas asentadas. El informe de `--nomads` lista la fauna y el grano de cada poblado. Falta: que el mapa local cree esos
   animales con su tamaño (hoy usa las especies de `fauna.json`) y llevar las variedades de grano a los cultivos del clan completo.
+- **Pueblos: relaciones, caminos y bandoleros** (2026-12-08, H5, `NomadWorld`): relación por pareja (-1..1, `Relation`, `Allied`, `AtWar`) que
+  sube al tratar (las bandas que se cruzan, y los poblados cada `TradeEvery` días por su camino: comida del rico al pobre y técnicas a medias)
+  y baja con peleas (el hambriento ataca), rivalidad por tierra solapada y riñas; aliados desde 0,6, guerra desde -0,6 (incursiones hasta que
+  se cansan y hacen las paces). Poblados en paz a menos de `RouteRange` abren un camino (A*, `Routes`, `RoadAt`) que abarata el paso y se
+  gasta con el uso. Un poblado con hambre 60 días pierde gente que se echa al monte (`Band::Bandit`, banda propia): asaltan y se dispersan a
+  los 2 años. Mapa (caminos, lazos verdes y rojos, bandoleros) e informe (§ «Pueblos»). Falta: llevarlo al clan completo y al editor, comercio
+  de materiales (no solo comida) y que el jugador elija aliarse o pelear.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

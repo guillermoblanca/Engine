@@ -274,7 +274,7 @@ namespace GB
 		const float meanFood = land ? static_cast<float>(sum / static_cast<double>(land)) : 0.0f;
 		const size_t count = static_cast<size_t>(std::max(0, m_Params.Bands));
 		m_Explored.assign(count, std::vector<uint8_t>(static_cast<size_t>(m_N) * m_N, 0));
-		m_Met.assign(count * count, 0);
+		m_Road.assign(static_cast<size_t>(m_N) * m_N, 0.0f);
 		float spacing = m_Params.StartSpacing;
 		for (size_t b = 0; b < count; ++b)
 		{
@@ -525,6 +525,8 @@ namespace GB
 			if (b.Alive() && !b.Detailed) Act(b);
 		}
 		Meet();
+		Banditry();
+		if (m_Day > 0 && m_Params.TradeEvery > 0 && m_Day % m_Params.TradeEvery == 0) Peoples();
 		Regrow();
 		++m_Day;
 	}
@@ -579,7 +581,21 @@ namespace GB
 				// Auto: the AI's own settling first (never the player's: that is the player's choice).
 				// A band of the AI settles in spring (so there is time to clear the first fields), on the best site it knows, once it
 				// knows how to till and the site can be farmed; after three years of wandering, on a good site anyway.
-				bool settle = !b.Player && b.BestScore >= m_Params.SettleScore && season == 0 &&
+				if (b.Bandit)
+				{
+					// Bandits go for the nearest village (or band) with food that is not their own and they did not rob lately.
+					int target = -1;
+					float bestD = 20000.0f;
+					for (const Band& o : m_Bands)
+					{
+						if (!o.Alive() || o.Bandit || o.Id == b.Origin || o.Stores < 2.0f * o.Population) continue;
+						if (o.Id == b.LastTarget && m_Day - b.LastRaidDay < 90) continue;
+						const float d = glm::length(o.Position - b.Position);
+						if (d < bestD) { bestD = d; target = o.Id; }
+					}
+					if (target >= 0 && bestD > 0.5f * kMeetDistance && SetOff(b, m_Bands[static_cast<size_t>(target)].Position)) continue;
+				}
+				bool settle = !b.Player && !b.Bandit && b.BestScore >= m_Params.SettleScore && season == 0 &&
 					((m_Day >= static_cast<int>(m_Params.SettleAfterDays) && b.Knows(BandSkill::Tillage)) ||
 					 (m_Day >= 120 && b.Knows(BandSkill::Tillage) && b.BestScore >= m_Params.SettleScore + 0.1f) || m_Day >= 3 * 365);
 				if (settle)
@@ -736,7 +752,7 @@ namespace GB
 					const size_t nk = local(ii, jj);
 					if (closed[nk]) continue;
 					const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
-					const float step = (di && dj ? 1.41421356f : 1.0f) * c.Travel;
+					const float step = (di && dj ? 1.41421356f : 1.0f) * TravelAt(c, Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj)));
 					if (g[k] + step < g[nk])
 					{
 						g[nk] = g[k] + step;
@@ -780,8 +796,10 @@ namespace GB
 			const glm::vec2 to = b.Path[next] - b.Position;
 			const float left = glm::length(to);
 			if (left < 1.0f) { ++next; continue; }
-			const SummaryCell* c = CellPtr(b.Position + to * std::min(1.0f, kStep / left));
-			const float travel = (c && c->Land()) ? c->Travel : 1.0f;
+			uint32_t wi = 0, wj = 0;
+			const bool inside = CellAt(b.Position + to * std::min(1.0f, kStep / left), wi, wj);
+			const SummaryCell* c = inside ? &m_World.At(wi, wj) : nullptr;
+			const float travel = (c && c->Land()) ? TravelAt(*c, Index(wi, wj)) : 1.0f;
 			const float step = std::min(left, std::min(kStep, budget / travel));
 			if (step <= 0.5f) break;
 			b.Position += to / left * step;
@@ -1022,19 +1040,268 @@ namespace GB
 		}
 	}
 
+	float NomadWorld::TravelAt(const SummaryCell& c, size_t index) const
+	{
+		const float road = index < m_Road.size() ? m_Road[index] : 0.0f;
+		return road > 0.0f ? std::max(0.5f, c.Travel * (1.0f - (1.0f - m_Params.RoadSpeed) * road)) : c.Travel;
+	}
+
+	namespace
+	{
+		uint64_t PairKey(int a, int b)
+		{
+			const auto lo = static_cast<uint64_t>(std::min(a, b)), hi = static_cast<uint64_t>(std::max(a, b));
+			return lo << 32 | hi;
+		}
+	}
+
+	float NomadWorld::Relation(int a, int b) const
+	{
+		const auto it = m_Relations.find(PairKey(a, b));
+		return it == m_Relations.end() ? 0.0f : it->second;
+	}
+
+	void NomadWorld::Relate(int a, int b, float change)
+	{
+		float& r = m_Relations[PairKey(a, b)];
+		const float before = r;
+		r = std::clamp(r + change, -1.0f, 1.0f);
+		const std::string& x = m_Bands[static_cast<size_t>(a)].Name;
+		const std::string& y = m_Bands[static_cast<size_t>(b)].Name;
+		if (before < m_Params.AllianceAt && r >= m_Params.AllianceAt) Log(a, x + " and " + y + " become allies");
+		else if (before >= m_Params.AllianceAt && r < m_Params.AllianceAt) Log(a, x + " and " + y + " are allies no more");
+		if (before > m_Params.WarAt && r <= m_Params.WarAt) Log(a, x + " and " + y + " go to war");
+		else if (before <= m_Params.WarAt && r > m_Params.WarAt) Log(a, x + " and " + y + " make peace");
+	}
+
+	// Two bands share what they know (each skill the other lacks comes a good way nearer) and the better fed gives some of its surplus.
+	void NomadWorld::Exchange(Band& x, Band& y, float warmth)
+	{
+		auto teach = [&](const Band& from, Band& to)
+		{
+			for (int k = 0; k < kBandSkillCount; ++k)
+			{
+				const auto s = static_cast<BandSkill>(k);
+				if (!from.Knows(s) || to.Knows(s)) continue;
+				if (s == BandSkill::Smelting && to.State != BandState::Settled) continue;   // a furnace needs a village
+				float& d = to.Study[static_cast<size_t>(k)];
+				d += 0.25f * m_Params.LearnDays;
+				if (d >= m_Params.LearnDays)
+				{
+					to.Skills |= 1u << static_cast<unsigned>(k);
+					Log(to.Id, to.Name + " learns " + BandSkillTech(s) + " from " + from.Name);
+				}
+			}
+		};
+		teach(x, y);
+		teach(y, x);
+		const float dx = x.Population > 0.0f ? x.Stores / x.Population : 0.0f, dy = y.Population > 0.0f ? y.Stores / y.Population : 0.0f;
+		Band& rich = dx >= dy ? x : y;
+		Band& poor = dx >= dy ? y : x;
+		if (std::max(dx, dy) > 1.5f * std::min(dx, dy) + 5.0f)
+		{
+			const float give = 0.1f * rich.Stores;
+			rich.Stores -= give;
+			poor.Stores += give;
+		}
+		if (x.Trades == 0 || y.Trades == 0 || Relation(x.Id, y.Id) <= 0.0f) Log(x.Id, x.Name + " trades with " + y.Name);
+		++x.Trades;
+		++y.Trades;
+		Relate(x.Id, y.Id, warmth);
+	}
+
+	// A raid: the stronger side (by people, fed or not; a village defends itself better) wins, takes stores and kills a few.
+	bool NomadWorld::Fight(Band& attacker, Band& defender, const char* what)
+	{
+		const float a = attacker.Population * (0.5f + 0.5f * std::min(1.0f, attacker.Satisfaction)) * (attacker.Bandit ? 1.3f : 1.0f);
+		const float d = defender.Population * (0.5f + 0.5f * std::min(1.0f, defender.Satisfaction)) * (defender.State == BandState::Settled ? 1.4f : 1.0f);
+		const float roll = Uniform(m_Params.Seed, 97u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(attacker.Id), static_cast<uint64_t>(defender.Id));
+		const bool won = roll < a / std::max(1.0f, a + d);
+		Band& winner = won ? attacker : defender;
+		Band& loser = won ? defender : attacker;
+		if (won)
+		{
+			const float loot = 0.3f * defender.Stores;
+			defender.Stores -= loot;
+			attacker.Stores += loot;
+		}
+		loser.Population *= 0.96f;
+		winner.Population *= 0.99f;
+		++attacker.Fights;
+		++defender.Fights;
+		if (won) ++attacker.Raids;
+		attacker.LastTarget = defender.Id;
+		attacker.LastRaidDay = m_Day;
+		Log(attacker.Id, attacker.Name + " " + what + " " + defender.Name + (won ? " and wins" : " and is driven off"));
+		if (!attacker.Bandit && !defender.Bandit) Relate(attacker.Id, defender.Id, -0.3f);
+		for (Band* b : { &attacker, &defender })
+			if (b->Alive() && b->Population < 3.0f) Live(*b);
+		return won;
+	}
+
+	void NomadWorld::Encounter(Band& x, Band& y)
+	{
+		const uint64_t key = PairKey(x.Id, y.Id);
+		if (!m_Relations.count(key))
+		{
+			m_Relations[key] = 0.0f;
+			Log(x.Id, x.Name + " meets " + y.Name);
+		}
+		const float roll = Uniform(m_Params.Seed, 91u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(x.Id), static_cast<uint64_t>(y.Id));
+		if (x.Bandit || y.Bandit)
+		{
+			if (x.Bandit && y.Bandit) return;
+			Band& bandit = x.Bandit ? x : y;
+			Band& victim = x.Bandit ? y : x;
+			if (victim.Id == bandit.Origin) return;
+			if (roll < m_Params.RaidChance) Fight(bandit, victim, "raids");
+			return;
+		}
+		const float rel = Relation(x.Id, y.Id);
+		const bool hungryX = x.Satisfaction < 0.6f, hungryY = y.Satisfaction < 0.6f;
+		if ((hungryX || hungryY) && rel < 0.5f * m_Params.AllianceAt && roll < m_Params.FightChance * (rel <= m_Params.WarAt ? 2.0f : 1.0f))
+		{
+			const bool xAttacks = hungryX && (!hungryY || x.Population >= y.Population);
+			Fight(xAttacks ? x : y, xAttacks ? y : x, "attacks");
+			return;
+		}
+		if (!hungryX && !hungryY && rel > m_Params.WarAt && roll < m_Params.TradeChance) Exchange(x, y, 0.08f);
+	}
+
 	void NomadWorld::Meet()
 	{
 		const size_t n = m_Bands.size();
 		for (size_t a = 0; a < n; ++a)
 			for (size_t c = a + 1; c < n; ++c)
 			{
-				const Band& x = m_Bands[a];
-				const Band& y = m_Bands[c];
-				if (!x.Alive() || !y.Alive() || m_Met[a * n + c]) continue;
+				Band& x = m_Bands[a];
+				Band& y = m_Bands[c];
+				if (!x.Alive() || !y.Alive() || x.Detailed || y.Detailed) continue;
 				if (glm::length(x.Position - y.Position) > kMeetDistance) continue;
-				m_Met[a * n + c] = m_Met[c * n + a] = 1;
-				Log(x.Id, x.Name + " meets " + y.Name);
+				Encounter(x, y);
 			}
+	}
+
+	// Every TradeEvery days: villages at peace and near open roads, trade along them (and wear them), enemies raid, and what two peoples
+	// feel for each other fades a little when nothing feeds it.
+	void NomadWorld::Peoples()
+	{
+		auto village = [](const Band& b) { return b.Alive() && !b.Bandit && b.State == BandState::Settled; };
+		const size_t n = m_Bands.size();
+		for (size_t a = 0; a < n; ++a)
+			for (size_t c = a + 1; c < n; ++c)
+			{
+				Band& x = m_Bands[a];
+				Band& y = m_Bands[c];
+				if (!village(x) || !village(y)) continue;
+				const float d = glm::length(x.Position - y.Position);
+				if (d > m_Params.RouteRange) continue;
+				// Rivalry over land (the nearer, the more their fields and hunting grounds overlap) and the quarrels of neighbours.
+				const float overlap = std::clamp(1.0f - d / (3.0f * m_Params.SettledRadius), 0.0f, 1.0f);
+				const float quarrel = Uniform(m_Params.Seed, 95u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(x.Id), static_cast<uint64_t>(y.Id));
+				const bool hungry = x.Satisfaction < 0.7f || y.Satisfaction < 0.7f;
+				float strain = m_Params.Rivalry * overlap * (hungry ? 2.0f : 1.0f);
+				if (quarrel < m_Params.QuarrelChance * (hungry ? 2.0f : 1.0f) && !Allied(x.Id, y.Id)) strain += 0.1f + 0.2f * quarrel / m_Params.QuarrelChance;
+				if (strain > 0.0f && m_Relations.count(PairKey(x.Id, y.Id))) Relate(x.Id, y.Id, -strain);
+				const float rel = Relation(x.Id, y.Id);
+				if (rel <= m_Params.WarAt)
+				{
+					// War: the stronger raids the other now and then.
+					// ... until they tire of it (about a year and a half, on average).
+					if (Uniform(m_Params.Seed, 94u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(x.Id), static_cast<uint64_t>(y.Id)) < 0.08f)
+					{
+						Relate(x.Id, y.Id, 0.6f);
+						continue;
+					}
+					const bool xStronger = x.Population >= y.Population;
+					if (Uniform(m_Params.Seed, 93u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(x.Id), static_cast<uint64_t>(y.Id)) < 0.3f) Fight(xStronger ? x : y, xStronger ? y : x, "raids the village of");
+					continue;
+				}
+				NomadRoute* route = nullptr;
+				for (NomadRoute& r : m_Routes)
+					if ((r.A == x.Id && r.B == y.Id) || (r.A == y.Id && r.B == x.Id)) route = &r;
+				if (!route && rel >= 0.0f)
+				{
+					std::vector<glm::vec2> path;
+					if (!FindPath(x.Position, y.Position, path) || path.empty() || glm::length(path.back() - y.Position) > m_Cell * 2.0f) continue;
+					NomadRoute r;
+					r.A = x.Id;
+					r.B = y.Id;
+					r.Opened = m_Day;
+					glm::vec2 last = x.Position;
+					for (const glm::vec2& p : path)
+					{
+						uint32_t i = 0, j = 0;
+						if (!CellAt(p, i, j)) continue;
+						const auto k = static_cast<uint32_t>(Index(i, j));
+						if (r.Cells.empty() || r.Cells.back() != k) r.Cells.push_back(k);
+						r.Length += glm::length(p - last) * 0.001f;
+						last = p;
+					}
+					for (const uint32_t k : r.Cells) m_Road[k] = std::max(m_Road[k], 0.3f);
+					Log(x.Id, x.Name + " and " + y.Name + " open a road of " + Fixed(r.Length, 1) + " km");
+					m_Relations.emplace(PairKey(x.Id, y.Id), 0.0f);
+					m_Routes.push_back(std::move(r));
+					route = &m_Routes.back();
+				}
+				if (!route || rel < 0.0f || hungry) continue;   // no trade with a hostile neighbour, nor surplus when hungry
+				Exchange(x, y, 0.05f + 0.05f * (1.0f - overlap));
+				++route->Trades;
+				for (const uint32_t k : route->Cells) m_Road[k] = std::min(1.0f, m_Road[k] + 0.05f);
+			}
+		std::vector<std::pair<uint64_t, float>> fade;
+		for (const auto& [key, r] : m_Relations) fade.push_back({ key, r });
+		for (const auto& [key, r] : fade) Relate(static_cast<int>(key >> 32), static_cast<int>(key & 0xffffffffull), -0.03f * r);
+	}
+
+	// A village that goes hungry for long loses some of its people to banditry; bandits disperse (home, if it still stands) after a while.
+	void NomadWorld::Banditry()
+	{
+		std::vector<Band> fresh;
+		for (Band& b : m_Bands)
+		{
+			if (!b.Alive() || b.Detailed) continue;
+			if (b.Bandit)
+			{
+				if (m_Day - b.Since < m_Params.BanditYears * 365 && b.Population >= 3.0f) continue;
+				b.Died = m_Day;
+				Band& home = m_Bands[static_cast<size_t>(b.Origin)];
+				if (home.Alive()) home.Population += b.Population;
+				Log(b.Id, "the outlaws " + b.Name + " disperse" + (home.Alive() ? " and go back to " + home.Name : ""));
+				continue;
+			}
+			if (b.State != BandState::Settled) continue;
+			b.HungryDays = b.Satisfaction < 0.6f ? b.HungryDays + 1 : 0;
+			if (b.HungryDays < m_Params.BanditAfterDays || b.Population < 20.0f) continue;
+			b.HungryDays = 0;
+			Band o;
+			o.Id = static_cast<int>(m_Bands.size() + fresh.size());
+			o.Name = BandName(m_Params.Seed, o.Id);
+			o.Bandit = true;
+			o.Origin = b.Id;
+			o.Since = m_Day;
+			o.Position = o.Destination = b.Position;
+			o.Population = std::max(5.0f, b.Population * m_Params.BanditShare);
+			b.Population -= o.Population;
+			o.Stores = std::min(b.Stores, o.Population * 5.0f);
+			b.Stores -= o.Stores;
+			o.State = BandState::Camped;
+			o.Skills = b.Skills;
+			o.Seen = b.Seen;
+			o.Satisfaction = o.YearSatisfaction = 0.6f;
+			o.BestScore = -1.0f;
+			o.CampSites.push_back(o.Position);
+			o.Trail.push_back(o.Position);
+			Log(b.Id, Fixed(o.Population, 0) + " of " + b.Name + ", hungry, take to banditry as the outlaws " + o.Name);
+			fresh.push_back(std::move(o));
+		}
+		for (Band& o : fresh)
+		{
+			m_Explored.push_back(m_Explored[static_cast<size_t>(o.Origin)]);
+			m_Pick.push_back(-1);
+			m_Planning.push_back(0);
+			m_Bands.push_back(std::move(o));
+		}
 	}
 
 	// ---- Reports -------------------------------------------------------------------------------------------------------------------------
@@ -1070,12 +1337,36 @@ namespace GB
 			for (int w = 0; w < kSiteWarningCount; ++w)
 				if (b.Site.Warnings & (1u << w)) warnings += (warnings.empty() ? "" : ", ") + std::string(WarningEs(w));
 			const bool settled = b.State == BandState::Settled;
-			s += "| " + b.Name + (b.Player ? " (jugador)" : "") + " | " + (b.Alive() ? StateEs(b.State) : "desaparecida") + " | " + Fixed(b.Population, 0) +
+			s += "| " + b.Name + (b.Player ? " (jugador)" : "") + (b.Bandit ? " (bandoleros)" : "") + " | " + (b.Alive() ? StateEs(b.State) : "desaparecida") + " | " + Fixed(b.Population, 0) +
 				" | " + Fixed(b.Population > 0.0f ? b.Stores / b.Population : 0.0f, 0) + " | " + Fixed(b.Walked, 0) + " | " + std::to_string(b.Camps) +
 				" | " + Fixed(b.ExploredKm2, 0) + " | " + (mats.empty() ? "-" : mats) + " | " + (skills.empty() ? "-" : skills) + " | " +
 				(settled ? "día " + std::to_string(b.SettledDay) : "-") + " | " + (settled ? Fixed(b.Site.Total, 2) : "mejor visto " + Fixed(b.BestScore, 2)) +
 				" | " + (settled ? (warnings.empty() ? "ninguno" : warnings) : "-") + " | " + (settled ? Fixed(b.Fields, 1) : "-") + " | " +
 				(settled ? Fixed(b.Harvests, 0) : "-") + " |\n";
+		}
+		s += "\n## Pueblos: relaciones, caminos y bandoleros\n\n";
+		if (m_Relations.empty()) s += "Ninguna banda se ha encontrado con otra.\n";
+		else
+		{
+			s += "| Pueblos | Relación | Estado |\n|---|---|---|\n";
+			for (const auto& [key, r] : m_Relations)
+			{
+				const auto a = static_cast<size_t>(key >> 32), b = static_cast<size_t>(key & 0xffffffffull);
+				const char* state = r >= m_Params.AllianceAt ? "aliados" : (r <= m_Params.WarAt ? "en guerra" : (r > 0.15f ? "amigos" : (r < -0.15f ? "enemistados" : "neutrales")));
+				s += "| " + m_Bands[a].Name + " y " + m_Bands[b].Name + " | " + Fixed(r, 2) + " | " + state + " |\n";
+			}
+		}
+		s += "\n";
+		for (const NomadRoute& r : m_Routes)
+			s += "- Camino de " + m_Bands[static_cast<size_t>(r.A)].Name + " a " + m_Bands[static_cast<size_t>(r.B)].Name + ": " + Fixed(r.Length, 1) +
+				" km, abierto el día " + std::to_string(r.Opened) + ", " + std::to_string(r.Trades) + " tratos\n";
+		for (const Band& b : m_Bands)
+		{
+			if (b.Bandit)
+				s += "- Bandoleros " + b.Name + " (salidos de " + m_Bands[static_cast<size_t>(b.Origin)].Name + " el día " + std::to_string(b.Since) + "): " +
+					std::to_string(b.Raids) + " asaltos con éxito de " + std::to_string(b.Fights) + (b.Alive() ? "" : ", ya dispersos") + "\n";
+			else if (b.Trades || b.Fights)
+				s += "- " + b.Name + ": " + std::to_string(b.Trades) + " tratos, " + std::to_string(b.Fights) + " peleas\n";
 		}
 		s += "\n## Sucesos\n\n";
 		size_t shown = 0;
@@ -1097,6 +1388,21 @@ namespace GB
 			const float f[] = { b.Position.x, b.Position.y, b.Population, b.Stores, b.Satisfaction, b.Walked, b.Fields, b.ExploredKm2, b.BestScore };
 			h = Mix(h, f, sizeof f);
 			const int i[] = { static_cast<int>(b.State), b.Camps, b.SettledDay, b.Died, static_cast<int>(b.Skills), static_cast<int>(b.Seen) };
+			h = Mix(h, i, sizeof i);
+		}
+		for (const Band& b : m_Bands)
+		{
+			const int i[] = { b.Bandit ? 1 : 0, b.Origin, b.Trades, b.Fights, b.Raids };
+			h = Mix(h, i, sizeof i);
+		}
+		for (const auto& [key, r] : m_Relations)
+		{
+			h = Mix(h, &key, sizeof key);
+			h = Mix(h, &r, sizeof r);
+		}
+		for (const NomadRoute& r : m_Routes)
+		{
+			const int i[] = { r.A, r.B, r.Opened, r.Trades };
 			h = Mix(h, i, sizeof i);
 		}
 		for (const Stock& s : m_Stocks)

@@ -88,7 +88,7 @@ namespace GB
 		for (const Band& b : world.Bands())
 		{
 			uint8_t r, g, bl;
-			BandColour(b.Id, r, g, bl);
+			BandColour(b.Bandit ? 9 : b.Id, r, g, bl);
 			for (size_t k = 1; k < b.Trail.size(); ++k)
 			{
 				const glm::vec2 a = toPixel(b.Trail[k - 1]), c = toPixel(b.Trail[k]);
@@ -99,11 +99,47 @@ namespace GB
 				const glm::vec2 p = toPixel(c);
 				DrawDisc(im, p.x, p.y, 1.5f, r, g, bl);
 			}
+		}
+		// Roads (H5): darker the more worn; then the bonds between villages (allies green, at war red).
+		for (uint32_t j = 0; j < plan.N; j += step)
+			for (uint32_t i = 0; i < plan.N; i += step)
+			{
+				const float w = world.RoadAt(i, j);
+				if (w <= 0.0f) continue;
+				const glm::vec2 c = toPixel(plan.CellCentre(i, j));
+				const auto v = static_cast<uint8_t>(150.0f - 90.0f * w);
+				const int half = static_cast<int>(scale / 2);
+				for (int dy = -half; dy <= half; ++dy)
+					for (int dx = -half; dx <= half; ++dx) Put(im, static_cast<int>(c.x) + dx, static_cast<int>(c.y) + dy, v, static_cast<uint8_t>(v * 0.8f), static_cast<uint8_t>(v * 0.55f));
+			}
+		const auto& bands = world.Bands();
+		for (size_t a = 0; a < bands.size(); ++a)
+			for (size_t c = a + 1; c < bands.size(); ++c)
+			{
+				const Band& x = bands[a];
+				const Band& y = bands[c];
+				if (!x.Alive() || !y.Alive() || x.State != BandState::Settled || y.State != BandState::Settled) continue;
+				const bool allies = world.Allied(x.Id, y.Id), war = world.AtWar(x.Id, y.Id);
+				if (!allies && !war) continue;
+				const glm::vec2 p = toPixel(x.Position), q = toPixel(y.Position);
+				Line(im, p.x, p.y, q.x, q.y, war ? 220 : 60, war ? 30 : 200, war ? 30 : 60);
+			}
+		for (const Band& b : world.Bands())
+		{
+			if (b.Bandit && !b.Alive()) continue;
+			uint8_t r, g, bl;
+			BandColour(b.Bandit ? 9 : b.Id, r, g, bl);
 			const glm::vec2 p = toPixel(b.Position);
 			if (b.State == BandState::Settled)
 			{
 				DrawDisc(im, p.x, p.y, 7.0f, 255, 255, 255);
 				DrawDisc(im, p.x, p.y, 5.0f, r, g, bl);
+			}
+			else if (b.Bandit)
+			{
+				Line(im, p.x - 4.0f, p.y - 4.0f, p.x + 4.0f, p.y + 4.0f, 0, 0, 0);
+				Line(im, p.x - 4.0f, p.y + 4.0f, p.x + 4.0f, p.y - 4.0f, 0, 0, 0);
+				DrawDisc(im, p.x, p.y, 2.0f, 200, 20, 20);
 			}
 			else
 			{
