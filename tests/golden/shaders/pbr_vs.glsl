@@ -22,6 +22,13 @@ layout(std140, binding = 0) uniform FrameBlock
 	int uPushCount;    float uPushBend;  float uPushDown;  float uPushPad;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 };
+// The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
+// light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
+vec3 FogTint(vec3 view)
+{
+	float s = max(dot(view, -uSunDir), 0.0);
+	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
 struct MaterialData
 {
 	vec4 BaseColor;     // rgb albedo, a opacity
@@ -120,13 +127,13 @@ vec3 FoliageVary(vec3 c, vec3 origin, vec3 world, float amount, float macro)
 		const vec3 k = vec3(0.57735027);
 		c = c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
 		float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-		c = mix(vec3(lum), c, 1.0 + (0.4 - h2) * amount * 0.6);   // less saturated (olive) or a little more
+		c = mix(vec3(lum), c, 1.0 - h2 * amount * 0.45);   // only toward grey (olive): more saturation pushed a green's blue below zero (lime)
 		c *= 1.0 + (h3 - 0.5) * amount * 0.7;
 	}
 	if (macro > 0.0)
 	{
 		float m = FNoise2(world.xz * 0.07) * 0.65 + FNoise2(world.xz * 0.19 + 7.0) * 0.35;
-		vec3 patchTint = mix(vec3(1.16, 1.06, 0.62), vec3(0.78, 0.84, 0.62), smoothstep(0.3, 0.7, m));
+		vec3 patchTint = mix(vec3(1.06, 1.02, 0.9), vec3(0.86, 0.87, 0.8), smoothstep(0.3, 0.7, m));
 		c *= mix(vec3(1.0), patchTint, macro);
 	}
 	return max(c, vec3(0.0));
@@ -144,7 +151,7 @@ mat3 FoliageInstanceMatrix(vec3 origin, float amount)
 	const vec3 k = vec3(0.57735027);
 	float ca = cos(a), sa = sin(a);
 	mat3 R = ca * mat3(1.0) + sa * mat3(0.0, k.z, -k.y, -k.z, 0.0, k.x, k.y, -k.x, 0.0) + (1.0 - ca) * outerProduct(k, k);   // cross(k, c) as a matrix
-	float s = 1.0 + (0.4 - h2) * amount * 0.6;
+	float s = 1.0 - h2 * amount * 0.45;   // only ever toward grey: more saturation pushed a green's blue below zero (lime)
 	mat3 S = s * mat3(1.0) + (1.0 - s) * outerProduct(vec3(1.0), vec3(0.2126, 0.7152, 0.0722));   // mix(vec3(lum), c, s)
 	return (1.0 + (h3 - 0.5) * amount * 0.7) * S * R;
 }
@@ -153,7 +160,7 @@ vec3 FoliagePatchTint(vec3 world, float macro)
 	if (macro <= 0.0)
 		return vec3(1.0);
 	float m = FNoise2(world.xz * 0.07) * 0.65 + FNoise2(world.xz * 0.19 + 7.0) * 0.35;
-	return mix(vec3(1.0), mix(vec3(1.16, 1.06, 0.62), vec3(0.78, 0.84, 0.62), smoothstep(0.3, 0.7, m)), macro);
+	return mix(vec3(1.0), mix(vec3(1.06, 1.02, 0.9), vec3(0.86, 0.87, 0.8), smoothstep(0.3, 0.7, m)), macro);
 }
 float FoliageThrough(vec3 N, vec3 V, vec3 L)
 {

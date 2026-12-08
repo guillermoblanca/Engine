@@ -11,7 +11,7 @@ namespace GB
 		glm::vec3 SkyGround{ 0.14f, 0.13f, 0.12f };
 		float Intensity = 1.0f;
 
-		glm::vec3 FogColor{ 0.55f, 0.62f, 0.72f };
+		glm::vec3 FogColor{ 0.58f, 0.66f, 0.78f };
 		float FogDensity = 0.0f;
 		float FogHeightFalloff = 0.0f;
 		float Wetness = 0.0f;

@@ -611,9 +611,9 @@ void main()
 		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
 		fogKeep = exp(-density * density * dist * dist);
 		if (transmission > 0.0)   // the fog on the surface's own light only: the transmitted light has it already (the copy is fogged)
-			color = mix(uFogColor * uEnvIntensity * (1.0 - dot(passing, vec3(1.0 / 3.0))), color, fogKeep);
+			color = mix(FogTint((vPos - uCamPos) / max(dist, 1e-3)) * uEnvIntensity * (1.0 - dot(passing, vec3(1.0 / 3.0))), color, fogKeep);
 		else
-			color = mix(uFogColor * uEnvIntensity, color, fogKeep);
+			color = mix(FogTint((vPos - uCamPos) / max(dist, 1e-3)) * uEnvIntensity, color, fogKeep);
 	}
 	color += through;
 	float outAlpha = (MATERIAL.Flags.z == 2u || (MATERIAL.Flags.z == 1u && HasFlag(FLAG_ALPHA_TO_COVERAGE))) ? alpha : 1.0;

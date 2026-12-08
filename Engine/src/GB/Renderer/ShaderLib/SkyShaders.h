@@ -74,7 +74,7 @@ void main()
 		col = mix(col, cloudCol, cl * 0.92);
 	}
 	float fogAmount = clamp(uFogDensity * 30.0, 0.0, 1.0);
-	col = mix(col, uFogColor, fogAmount * (1.0 - smoothstep(0.0, 0.6, d.y)));
+	col = mix(col, FogTint(d), fogAmount * (1.0 - smoothstep(0.0, 0.6, d.y)));
 	float s = sd;
 	col += uSunColor * (pow(s, 1500.0) * 40.0 + pow(s, 24.0) * 0.06) * (1.0 - fogAmount * 0.85) * (1.0 - cl * 0.85);
 	outColor = vec4(col, 1.0);

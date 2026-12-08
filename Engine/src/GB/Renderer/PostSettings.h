@@ -20,7 +20,8 @@ namespace GB
 		float MinExposure = 0.25f, MaxExposure = 6.0f;
 		float DeltaTime = 1.0f / 60.0f;
 		float Saturation = 1.0f;
-		float Contrast = 1.0f;
+		float Contrast = 1.06f;     // a gentle S-curve: the flat noon light keeps some depth
+		float SplitTone = 1.0f;     // cool shadows and warm lights (0: none): the colour of the light, not one grey
 		glm::vec3 Tint{ 1.0f };
 		float ChromaticAberration = 0.0f;
 		float Grain = 0.0f;

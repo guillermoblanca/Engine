@@ -16,8 +16,8 @@ namespace GB
 		glm::vec2 Height{ 0.25f, 0.62f };  // blade height range (m)
 		float Width = 0.04f;               // blade width at the root (m)
 		float Lean = 0.22f;                // natural forward curve, fraction of the height
-		glm::vec3 BaseColor{ 0.07f, 0.17f, 0.04f };
-		glm::vec3 TipColor{ 0.34f, 0.52f, 0.13f };
+		glm::vec3 BaseColor{ 0.07f, 0.09f, 0.05f };
+		glm::vec3 TipColor{ 0.30f, 0.32f, 0.17f };
 		glm::vec3 DryColor{ 0.60f, 0.52f, 0.24f };   // some blades dry out toward this
 		float DryAmount = 0.22f;
 		float ChunkSize = 12.0f;           // blades are grouped in chunks so far ones can be skipped

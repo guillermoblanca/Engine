@@ -350,7 +350,7 @@ namespace GB
 			g.Name = "Desert (generator 4)";
 			// a sand sea: two dune trains crossing in ergs of a few hundred metres, the stony plain of the reg between them with a few buttes
 			b.Node("dunes", "dunes", { { "Wavelength", 58 }, { "Height", 7 }, { "Warp", 0.8 }, { "SizeVariation", 0.6 }, { "BaseHills", 3 },
-				{ "CrossHeight", 0.5 }, { "ErgScale", 230 }, { "ErgCover", 0.62 }, { "Draa", 9 }, { "Buttes", 20 }, { "ButteScale", 95 } }, "", 40, 160);
+				{ "CrossHeight", 0.5 }, { "ErgScale", 230 }, { "ErgCover", 0.62 }, { "Draa", 9 }, { "Buttes", 30 }, { "ButteScale", 95 } }, "", 40, 160);
 			// oases: a pond or two in the deepest hollows between the dunes, green round their shore
 			b.Node("oasis", "oasis", { { "Count", 2 }, { "Radius", 9 }, { "MinHollow", 0.5 }, { "Reach", 16 } }, "", 290, 160);
 			b.Edge("dunes", "height", "oasis", "height");
@@ -420,9 +420,40 @@ namespace GB
 		g.Id = mountains ? "alpine" : island ? "island" : climate ? "continent" : "temperate";
 		g.Name = mountains ? "Alpine (generator 4)" : island ? "Island (generator 4)" : climate ? "Continent (generator 4)" : "Temperate (generator 4)";
 		if (climate) b.Node("ground", "hills", { { "Height", 24 }, { "Scale", 210 }, { "Flatten", 0.22 } }, "", 40, 200);   // (broader country)
-		else b.Node("ground", "hills", { { "Height", mountains ? 58 : 16 }, { "Scale", mountains ? 190 : 140 }, { "Flatten", mountains ? 0.05 : 0.25 } }, "", 40, 200);
-		// the water: where the lake goes and where the rain runs, analysed on the ground with the lake dug (as GB/World/Water/WaterPlanner.h does), then carved
+		else b.Node("ground", "hills", { { "Height", mountains ? 40 : 16 }, { "Scale", mountains ? 190 : 140 }, { "Flatten", mountains ? 0.15 : 0.25 } }, "", 40, 200);
 		const char* ground = "ground";
+		if (mountains)
+		{
+			// a range of sharp crests (ridged noise, bent by a warp) rising toward the rim, over the valley the hills leave in the middle for the
+			// lake and the village; its steep faces broken into crags and bedded into strata, as the alpine_peaks massif
+			b.Node("crests", "heightfield_noise", { { "Mode", 1 }, { "Frequency", 0.0075 }, { "Octaves", 6 }, { "Amplitude", 1 }, { "Lacunarity", 2.1 },
+				{ "Gain", 0.48 }, { "WarpAmount", 30 }, { "WarpFrequency", 0.005 }, { "Seed", 11 } }, "", 40, 40);
+			b.Node("valley", "gradient", { { "Mode", 1 }, { "Radius", 0.64 * o.MapSize } }, "", 40, 120);
+			b.Node("rim", "remap", { { "InMin", 1 }, { "InMax", 0 }, { "Gamma", 2.4 } }, "", 290, 120);   // 0 in the middle, toward 1 at the rim
+			b.Edge("valley", "mask", "rim", "in");
+			b.Node("range", "combine", { { "Mode", 2 } }, "", 290, 40);
+			b.Edge("crests", "height", "range", "a");
+			b.Edge("rim", "out", "range", "b");
+			b.Node("range_m", "remap", { { "AutoRange", 1 }, { "OutMin", 0 }, { "OutMax", 115.0 * o.MapSize / 360.0 }, { "Gamma", 1.25 } }, "", 540, 40);
+			b.Edge("range", "out", "range_m", "in");
+			b.Node("massif", "combine", { { "Mode", 0 } }, "", 540, 200);
+			b.Edge("ground", "height", "massif", "a");
+			b.Edge("range_m", "out", "massif", "b");
+			b.Node("crags", "heightfield_noise", { { "Mode", 1 }, { "Frequency", 0.022 }, { "Octaves", 3 }, { "Amplitude", 3.5 }, { "Gain", 0.5 },
+				{ "WarpAmount", 5 }, { "WarpFrequency", 0.02 }, { "Seed", 7 } }, "", 540, 280);
+			b.Node("steep", "mask_slope", { { "MinDegrees", 24 }, { "Falloff", 14 } }, "", 540, 360);
+			b.Edge("massif", "out", "steep", "height");
+			b.Node("crag_mask", "combine", { { "Mode", 2 } }, "", 790, 320);
+			b.Edge("crags", "height", "crag_mask", "a");
+			b.Edge("steep", "mask", "crag_mask", "b");
+			b.Node("cragged", "combine", { { "Mode", 0 } }, "", 790, 200);
+			b.Edge("massif", "out", "cragged", "a");
+			b.Edge("crag_mask", "out", "cragged", "b");
+			b.Node("bedding", "strata", { { "Spacing", 6 }, { "Strength", 0.5 }, { "Sharpness", 0.8 }, { "Waver", 4 }, { "MinSlopeDegrees", 28 }, { "FullSlopeDegrees", 45 } }, "", 1040, 200);
+			b.Edge("cragged", "out", "bedding", "height");
+			ground = "bedding";
+		}
+		// the water: where the lake goes and where the rain runs, analysed on the ground with the lake dug (as GB/World/Water/WaterPlanner.h does), then carved
 		if (climate)   // each zone's own ground: plains in the steppe, hummocks in the taiga, ridges in the tundra, dunes in the desert
 		{
 			b.Node("climate_relief", "climate", { { "Span", o.ClimateSpan }, { "Wetland", 0 } }, "", 40, 360);
@@ -515,9 +546,11 @@ namespace GB
 			ground = "rain";
 			// on an island's high ground the droplets dig single-texel pits and leave spikes between them on the steep flanks (metres high):
 			// a little thermal erosion knocks them down, keeping the gullies, the ridges and the cliffs
-			if (island)
+			// (and on a mountain range's crests: its spires slump to a steep angle of repose, which keeps the cliffs and the couloirs)
+			if (island || mountains)
 			{
-				b.Node("rockfall", "erosion_thermal", { { "Iterations", 8 }, { "TalusAngleDegrees", 34 }, { "Strength", 0.5 } }, "", 1950, 160);
+				if (mountains) b.Node("rockfall", "erosion_thermal", { { "Iterations", 10 }, { "TalusAngleDegrees", 44 }, { "Strength", 0.4 } }, "", 1950, 160);
+				else b.Node("rockfall", "erosion_thermal", { { "Iterations", 8 }, { "TalusAngleDegrees", 34 }, { "Strength", 0.5 } }, "", 1950, 160);
 				b.Edge("rain", "height", "rockfall", "height");
 				if (water) b.Edge("dry", "mask", "rockfall", "mask");   // (not into the river's channel and the lake: it filled the spring on a steep flank)
 				ground = "rockfall";
@@ -679,7 +712,7 @@ namespace GB
 		// on mountains, bare rock shows on the faces through the snow; on an island, on the steep flanks of its high ground and its cliffs
 		if (mountains || island)
 		{
-			b.Node("faces", "mask_slope", { { "MinDegrees", mountains ? 30 : 40 }, { "Falloff", mountains ? 10 : 6 } }, "", 2050, 1000);
+			b.Node("faces", "mask_slope", { { "MinDegrees", mountains ? 26 : 40 }, { "Falloff", mountains ? 10 : 6 } }, "", 2050, 1000);
 			b.Edge(ground, groundPort, "faces", "height");
 		}
 		// What the water leaves on the ground: mud on the lake bed and its shore, gravel in the river bed and along it, wet grass in a band around
@@ -757,6 +790,14 @@ namespace GB
 			// the rock: the faces (mountains, an island's flanks, the tundra's outcrops); round the waterfalls, the loose blocks and cobbles of
 			// the scree (the rock's warm, cracked look read as dried mud there, the cliff's strata as paving)
 			if (rock) b.Edge(rock, rockPort, "layers", "rock");
+			if (mountains)   // snow on the upper half of the range: off the steepest faces, in its hollows and couloirs, lower on the shaded north faces
+			{
+				b.Node("snowfield", "snow_accumulate", { { "FullSlopeDegrees", 30 }, { "BareSlopeDegrees", 46 }, { "HollowBoost", 0.3 }, { "RidgeLoss", 0.35 },
+					{ "HollowRadius", 4 }, { "FlowBoost", 0.5 }, { "MinRelativeHeight", 0.5 }, { "Breakup", 0.3 }, { "BreakupScale", 7 }, { "Aspect", 0.8 } }, "", 2550, 1500);
+				b.Edge(ground, groundPort, "snowfield", "height");
+				if (flow) b.Edge(flow, "flow", "snowfield", "flow");
+				b.Edge("snowfield", "snow", "layers", "snow");
+			}
 			if (inland)
 			{
 				if (climate)   // (with the tundra's scree)
@@ -778,6 +819,7 @@ namespace GB
 			b.Output("out_grass_wet", "splat_grass_wet", "layers", "grass_wet", 3050, 1320);
 			b.Output("out_grass", "splat_grass", "layers", "grass", 3050, 1400);
 			if (island || climate) b.Output("out_sand", "splat_sand", "layers", "sand", 3050, 1480);
+			if (mountains) b.Output("out_snow", "splat_snow", "layers", "snow", 3050, 1640);
 			if (climate)
 			{
 				b.Output("out_scree", "splat_scree", "layers", "scree", 3050, 1720);

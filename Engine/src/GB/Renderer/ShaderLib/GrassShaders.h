@@ -194,7 +194,7 @@ void main()
 		float dist = length(vWorld - uCamPos);
 		float density = uFogDensity * exp(-uFogHeight * max(vWorld.y, 0.0));
 		fogKeep = exp(-density * density * dist * dist);
-		color = mix(uFogColor * uEnvIntensity, color, fogKeep);
+		color = mix(FogTint((vWorld - uCamPos) / max(dist, 1e-3)) * uEnvIntensity, color, fogKeep);
 	}
 	float alpha = 1.0 - smoothstep(0.7, 1.0, abs(vSide));   // soft edges, resolved by alpha-to-coverage
 	outColor = vec4(clamp(color, vec3(0.0), vec3(4096.0)), alpha);

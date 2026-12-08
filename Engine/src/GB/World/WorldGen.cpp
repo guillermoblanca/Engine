@@ -23,22 +23,23 @@ namespace GB
 
 		// The ground's colour by place (Terrain::SetGroundTint): a desert's sand in hues from cream to rust and its reg darkened by the desert's
 		// varnish; on a continent, each zone's own ground (the taiga's dark, cool green, the steppe's gold, the tundra's russet, the marsh's deep
-		// green, the desert's sand and reg as a desert world's). Visual only: nothing reads it but the macro map.
+		// green, the desert's sand and reg as a desert world's); in every world, grey granite for the rock and patches in the grass. Visual only:
+		// nothing reads it but the macro map.
 		Terrain::GroundTint GroundTintOf(const WorldDesc& desc, const GeneratedWorld& w)
 		{
 			const bool desertWorld = desc.Type == WorldType::Desert;
-			if (!desertWorld && !w.HasClimate()) return {};
 			const uint32_t seed = desc.Seed * 131u + 17u;
 			return [desertWorld, seed, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
 			{
 				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(x / 190.0f, z / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
 				const float shade = 0.9f + 0.18f * Fbm2(x / 55.0f, z / 55.0f, seed + 7u);
-				const glm::vec3 sand = glm::mix(glm::vec3(1.08f, 1.08f, 1.06f), glm::vec3(1.04f, 0.9f, 0.76f), hue) * shade;
-				const glm::vec3 reg = glm::vec3(1.3f, 1.0f, 0.74f) * (0.8f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
+				const glm::vec3 sand = glm::mix(glm::vec3(1.12f, 1.04f, 0.9f), glm::vec3(1.12f, 0.88f, 0.68f), hue) * shade;
+				const glm::vec3 reg = glm::vec3(1.45f, 1.05f, 0.7f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
 				const glm::vec3 sandstone(1.12f, 0.92f, 0.76f);
+				const glm::vec3 granite(0.66f, 0.76f, 0.96f);
 				float desert = desertWorld ? 1.0f : 0.0f;
 				float taiga = 0.0f, steppe = 0.0f, tundra = 0.0f, wetland = 0.0f;
-				if (!desertWorld)
+				if (!desertWorld && w.HasClimate())
 				{
 					const ClimateSample c = w.ClimateAt(x, z);
 					desert = c.Of(ClimateZone::Desert); taiga = c.Of(ClimateZone::Taiga); steppe = c.Of(ClimateZone::Steppe);
@@ -51,7 +52,7 @@ namespace GB
 				case SurfaceLayerKind::Gravel:
 				case SurfaceLayerKind::Scree: return glm::mix(one, reg, desert) * (one + tundra * glm::vec3(0.06f, -0.02f, -0.08f));
 				case SurfaceLayerKind::Rock:
-				case SurfaceLayerKind::Cliff: return glm::mix(one, sandstone, std::max(desert, 0.6f * steppe));
+				case SurfaceLayerKind::Cliff: return glm::mix(granite, sandstone, std::max(desert, 0.6f * steppe));   // (grey granite, not the texture's brown, but in the dry country)
 				case SurfaceLayerKind::Grass:
 				case SurfaceLayerKind::GrassWet:
 				case SurfaceLayerKind::Forest:
@@ -159,6 +160,7 @@ namespace GB
 				: IsSeaWorld(desc.Type) ? WorldGraphOptions::Ground::Island : WorldGraphOptions::Ground::Hills;
 			o.Islands = desc.Type == WorldType::Archipelago ? 5 : 1;   // (as many as fit: the node places them)
 			o.Climate = desc.Type == WorldType::Continent;
+			o.MapSize = desc.Size;
 			// (an island's lake is in its high ground, its river runs to the sea: TerrainGraphPresets.cpp)
 			o.Lake = desc.Lake;
 			o.River = desc.River;
@@ -744,7 +746,7 @@ namespace GB
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 12.0f + 3.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines
 				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 3.2f + 1.1f * static_cast<float>(i), 90u + i, { 0.8f, 0.88f, 0.78f }, 0.8f);    // 16-17 dwarf conifers
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 1, 7.0f + 1.5f * static_cast<float>(i), 100u + i, { 0.82f, 0.95f, 0.72f }, 0.9f); // 18-19 alders, willows
+				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 1, 7.0f + 1.5f * static_cast<float>(i), 100u + i, { 0.85f, 0.9f, 0.78f }, 0.9f); // 18-19 alders, willows
 				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Palm, 1, 7.0f + 1.5f * static_cast<float>(i), 110u + i, glm::vec3(1.0f), 1.0f);              // 20-22 date palms
 			}
 		}

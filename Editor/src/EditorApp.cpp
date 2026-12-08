@@ -113,6 +113,10 @@ namespace GB::Editor
 		m_SceneEditor.OnWorldReplaced = [this]() { if (m_EntityRenderer) m_EntityRenderer->Reset(); };   // T53: the old world's models, kept by id, go with it
 		m_SceneEditor.SetPropBounds([this](const PropComponent& p, glm::vec3& center, float& radius) { return m_World.PropBounds(p, center, radius); });
 		m_Weather = std::make_unique<Weather>(5);
+		// a clear day's air: a light haze that thickens with distance (exp2: 10% at 300 m, half at 750 m) and lies lower in the valleys, so the
+		// far hills and the mountains pale into the sky's colour behind the near ground (the aerial perspective; FogTint warms it toward the sun)
+		m_Scene.Env.FogDensity = 0.0011f;
+		m_Scene.Env.FogHeightFalloff = 0.006f;
 		m_Orbit.Pitch = 0.3f; m_Orbit.Yaw = 0.6f; m_Orbit.Distance = 60.0f; m_Orbit.MinDistance = 0.6f; m_Orbit.MaxDistance = 600.0f;
 		m_Orbit.Keys = OrbitController::KeyScheme::Walk;   // WASD walks over the ground, Q/E turn, the wheel zooms towards the cursor
 		m_Orbit.Ground = [this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; };
@@ -533,7 +537,7 @@ namespace GB::Editor
 		if (name == "low" || minimum) {}
 		else if (name == "medium") { p.SSAO = 0.4f; }
 		else if (name == "high") { p.SSAO = 0.55f; p.Grain = 0.15f; }
-		else if (name == "ultra") { p.SSAO = 0.75f; p.AutoExposure = true; p.Grain = 0.25f; p.ChromaticAberration = 0.2f; p.Saturation = 1.08f; p.Contrast = 1.06f; }
+		else if (name == "ultra") { p.SSAO = 0.75f; p.AutoExposure = true; p.Grain = 0.25f; p.ChromaticAberration = 0.2f; p.Saturation = 1.05f; p.Contrast = 1.1f; }
 		m_Actors.SetAnimLod(AnimLodForQuality(name));   // H16: how far the characters keep their full animation
 		m_Visuals.NodeDrawDistance = minimum ? 90.0f : name == "low" ? 120.0f : name == "medium" ? 170.0f : name == "high" ? 240.0f : 0.0f;   // H16: resource nodes culled by distance
 		m_QualityLevel = name;

@@ -22,6 +22,13 @@ layout(std140, binding = 0) uniform FrameBlock
 	int uPushCount;    float uPushBend;  float uPushDown;  float uPushPad;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 };
+// The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
+// light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
+vec3 FogTint(vec3 view)
+{
+	float s = max(dot(view, -uSunDir), 0.0);
+	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
 in vec2 vUV;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outAmbient;   // the ambient (indirect) part of outColor, for the SSAO (Renderer::m_SceneAmbient)
@@ -125,7 +132,7 @@ void main()
 		col = mix(col, cloudCol, cl * 0.92);
 	}
 	float fogAmount = clamp(uFogDensity * 30.0, 0.0, 1.0);
-	col = mix(col, uFogColor, fogAmount * (1.0 - smoothstep(0.0, 0.6, d.y)));
+	col = mix(col, FogTint(d), fogAmount * (1.0 - smoothstep(0.0, 0.6, d.y)));
 	float s = sd;
 	col += uSunColor * (pow(s, 1500.0) * 40.0 + pow(s, 24.0) * 0.06) * (1.0 - fogAmount * 0.85) * (1.0 - cl * 0.85);
 	outColor = vec4(col, 1.0);

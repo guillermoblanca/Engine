@@ -1,0 +1,193 @@
+{
+ "note": "One fixed view per biome reference (tests/biome_refs). camera: yaw pitch distance x y z (y may be ground+N). Biomes the generator has no counterpart for are listed in 'missing'.",
+ "missing": [
+  "rainforest",
+  "bamboo",
+  "glacier",
+  "volcanic",
+  "mangrove",
+  "autumn"
+ ],
+ "shots": [
+  {
+   "name": "desert",
+   "world": "desert",
+   "seed": 5,
+   "hour": 16,
+   "camera": [
+    270,
+    4,
+    120,
+    0,
+    "ground+6",
+    0
+   ],
+   "ref": "desert"
+  },
+  {
+   "name": "mesa",
+   "world": "desert",
+   "seed": 5,
+   "hour": 15,
+   "camera": [
+    300,
+    6,
+    90,
+    140,
+    "ground+6",
+    60
+   ],
+   "ref": "mesa"
+  },
+  {
+   "name": "mountain",
+   "world": "alpine",
+   "seed": 3,
+   "hour": 10,
+   "camera": [
+    180,
+    6,
+    220,
+    0,
+    "ground+25",
+    0
+   ],
+   "ref": "mountain"
+  },
+  {
+   "name": "taiga",
+   "world": "continent",
+   "seed": 7,
+   "hour": 9,
+   "camera": [
+    180,
+    5,
+    100,
+    0,
+    "ground+6",
+    -100
+   ],
+   "ref": "taiga"
+  },
+  {
+   "name": "alpine_meadow",
+   "world": "alpine",
+   "seed": 3,
+   "hour": 11,
+   "camera": [
+    200,
+    8,
+    200,
+    0,
+    "ground+20",
+    0
+   ],
+   "ref": "alpine_meadow"
+  },
+  {
+   "name": "temperate",
+   "world": "temperate",
+   "seed": 5,
+   "hour": 10,
+   "camera": [
+    20,
+    6,
+    50,
+    -12,
+    "ground+4",
+    10
+   ],
+   "ref": "temperate"
+  },
+  {
+   "name": "island",
+   "world": "island",
+   "seed": 4,
+   "hour": 12,
+   "camera": [
+    30,
+    18,
+    320,
+    0,
+    "ground+0",
+    0
+   ],
+   "ref": "island"
+  },
+  {
+   "name": "rocky_coast",
+   "world": "island",
+   "seed": 4,
+   "hour": 13,
+   "camera": [
+    90,
+    8,
+    70,
+    110,
+    "ground+2",
+    0
+   ],
+   "ref": "rocky_coast"
+  },
+  {
+   "name": "archipelago",
+   "world": "archipelago",
+   "seed": 4,
+   "hour": 12,
+   "camera": [
+    20,
+    32,
+    420,
+    0,
+    "ground+0",
+    0
+   ],
+   "ref": "archipelago"
+  },
+  {
+   "name": "tundra",
+   "world": "continent",
+   "seed": 7,
+   "hour": 11,
+   "camera": [
+    45,
+    8,
+    90,
+    -160,
+    "ground+3",
+    -120
+   ],
+   "ref": "tundra"
+  },
+  {
+   "name": "wetland",
+   "world": "continent",
+   "seed": 7,
+   "hour": 8,
+   "camera": [
+    0,
+    4,
+    50,
+    -120,
+    "ground+3",
+    120
+   ],
+   "ref": "wetland"
+  },
+  {
+   "name": "savanna",
+   "world": "continent",
+   "seed": 5,
+   "hour": 17,
+   "camera": [
+    90,
+    4,
+    60,
+    0,
+    "ground+3",
+    160
+   ],
+   "ref": "savanna"
+  }
+ ]
+}

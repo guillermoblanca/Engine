@@ -55,6 +55,15 @@
 - `screenshot` acepta rutas con `..` pero no crea carpetas: la de destino (en `../documentation/img/...`) tiene que existir.
 - Abrir cada PNG y mirarlo antes de darlo por bueno.
 
+## Banco de biomas (calidad visual)
+
+- `tools/biome_bench.py` renderiza una vista fija por bioma (mundo, semilla, hora y cámara en `tools/biome_bench/shots.json`) y la mide contra su
+  pintura de referencia (`tests/biome_refs/<bioma>.jpg`) en CIELAB: luminosidad, contraste, croma, tono, paleta y tercios. Puntos 0-100.
+- `python tools/biome_bench.py --editor build/Editor/Release/Editor.exe --out <dir> [--compare <dir_anterior>/bench.json] [--only desert,taiga]`; deja
+  `bench.jpg` (render | referencia con los números), `bench.md` y `bench.json`. Mirar `bench.jpg`: una cámara que sale del mapa o choca con un árbol
+  baja la nota sin que el bioma sea peor.
+- Sin equivalente en el generador aún (`missing` en shots.json): selva, bambú, glaciar, volcán, manglar y otoño.
+
 ## Interfaz del juego
 
 - Skill del proyecto `gb-game-ui` (`D:/__game_engine__/.claude/skills/gb-game-ui/`): diseño y auditoría de la UI del modo `play` (HUD, paneles,
@@ -107,7 +116,11 @@
   del nodo `dunes`): dos trenes de dunas cruzados, ergs entre llanos de grava (reg) y mesetas con paredes de roca. `Terrain::SetGroundTint` tiñe cada
   capa por lugar (`GroundTintOf` en WorldGen.cpp: arena de crema a óxido, reg pardo, verde/oro/rojizo por zona del continente) y las rocas del
   continente usan el kit de su zona. Falta: regenerar en Windows los hashes del desierto del generador 4 en `tests/rocks_test_hashes.inl`
-  (`GBSimTests rocks --print`; en Linux no coinciden), revisar las imágenes golden en Windows, y árboles con follaje menos saturado por zona.
+  (`GBSimTests rocks --print`; en Linux no coinciden; también los alpinos: el generador 4 alpino tiene ahora cordillera), revisar las imágenes golden en
+  Windows. Pase de luz y color (2026-12-08): bruma con tinte de sol (`FogTint`), cielo y sol más cálidos, contraste en potencia alrededor del gris
+  medio (el pivote lineal en 0,5 recortaba los verdes oscuros a lima puro), follaje y hierba oliva, roca de granito gris. El alpino del generador 4
+  tiene una cordillera de crestas hacia el borde (`MapSize`), riscos, estratos, desprendimientos y nieve por pendiente y orientación (`Aspect` de
+  `snow_accumulate`). Falta: matorral, troncos caídos y más especies; acantilados en la costa; niebla de valle en el humedal.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

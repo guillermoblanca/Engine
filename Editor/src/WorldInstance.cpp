@@ -129,7 +129,7 @@ namespace GB::Editor
 			if (desc.Extent() > 1000.0f)   // an open world: a thick sward around the camera, a deeper green
 			{
 				gp.Density = 55.0f; gp.Width = 0.055f; gp.Size = 2.0f * (gp.DrawDistance + gp.ChunkSize);
-				gp.TipColor = { 0.29f, 0.46f, 0.11f }; gp.DryColor = { 0.52f, 0.47f, 0.22f };
+				gp.TipColor = { 0.29f, 0.31f, 0.16f }; gp.DryColor = { 0.52f, 0.47f, 0.22f };
 			}
 			if (desc.Type == WorldType::Desert) { gp.TipColor = { 0.5f, 0.5f, 0.24f }; gp.DryColor = { 0.68f, 0.58f, 0.34f }; gp.DryAmount = 0.6f; }
 			if (desc.Type == WorldType::Alpine) gp.Height = { 0.16f, 0.42f };   // a mountain pasture's short turf
@@ -163,7 +163,7 @@ namespace GB::Editor
 					const float tundra = c.Of(ClimateZone::Tundra), wetland = c.Of(ClimateZone::Wetland);
 					// (strong: each zone reads at a glance; the taiga's dark blue-green, the steppe's gold, the desert's pale straw, the tundra's
 					// russet-olive, the marsh's deep lush green)
-					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.26f, -0.12f, 0.06f) + steppe * glm::vec3(0.34f, 0.1f, -0.42f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
+					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.26f, -0.12f, 0.06f) + steppe * glm::vec3(0.6f, 0.15f, -0.5f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
 						+ tundra * glm::vec3(0.3f, -0.08f, -0.38f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
 					dry = glm::mix(dry, 0.9f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
 					dry = std::max(dry, 0.95f * tundra);

@@ -20,6 +20,7 @@ uniform int uOrtho;
 uniform int uAutoExposure;
 uniform float uSaturation;
 uniform float uContrast;
+uniform float uSplitTone;
 uniform vec3 uTint;
 uniform float uCA;
 uniform float uGrain;
@@ -115,7 +116,17 @@ void main()
 	// grading
 	float luma = dot(ldr, vec3(0.2126, 0.7152, 0.0722));
 	ldr = mix(vec3(luma), ldr, uSaturation);
-	ldr = clamp((ldr - 0.5) * uContrast + 0.5, 0.0, 1.0) * uTint;
+	// contrast as a power around middle grey (0.18 linear): a linear pivot at 0.5 sent a dark channel below zero, which clamped a deep
+	// green's red and blue to nothing (pure lime)
+	ldr = max(ldr, vec3(0.0));
+	ldr = clamp(0.18 * pow(ldr / 0.18, vec3(uContrast)), 0.0, 1.0) * uTint;
+	// split toning: the shadows toward the sky's blue, the lights toward the sun's warmth (luma kept)
+	if (uSplitTone > 0.0)
+	{
+		float l = dot(ldr, vec3(0.2126, 0.7152, 0.0722));
+		vec3 tone = mix(vec3(0.94, 0.98, 1.07), vec3(1.04, 1.0, 0.93), smoothstep(0.08, 0.6, l));
+		ldr = mix(ldr, ldr * tone, uSplitTone);
+	}
 	ldr *= 1.0 - uVignette * dot(q, q) * 1.6;
 	vec3 srgb = LinearToSRGB(clamp(ldr, 0.0, 1.0));
 	if (uGrain > 0.0)

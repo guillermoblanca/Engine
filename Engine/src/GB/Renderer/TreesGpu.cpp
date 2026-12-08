@@ -102,8 +102,8 @@ namespace GB
 			//   metres: a tree placed at scale s keeps its unscaled height here).
 			// The palm is not in the gallery (not of era 1): it takes the broadleaf's values.
 			const bool needles = p.Species == TreeSpecies::Conifer;
-			foliage.Translucency = needles ? 0.8f : 1.0f;
-			foliage.TransmissionTint = glm::vec3(1.45f, 1.35f, 0.45f);
+			foliage.Translucency = needles ? 0.6f : 0.75f;
+			foliage.TransmissionTint = glm::vec3(1.0f, 1.0f, 0.88f);   // (a yellower or stronger glow reads as lime plastic)
 			foliage.ColorVariation = needles ? 0.3f : 0.4f;
 			foliage.MacroVariation = needles ? 0.2f : 0.25f;
 			foliage.AlphaMipScale = needles ? 0.2f : 0.25f;

@@ -562,7 +562,7 @@ R"GLSL(
 	if (uFogDensity > 0.0)
 	{
 		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
-		color = mix(uFogColor * uEnvIntensity, color, exp(-density * density * camDist * camDist));
+		color = mix(FogTint(normalize(vPos - uCamPos)) * uEnvIntensity, color, exp(-density * density * camDist * camDist));
 	}
 	outColor = vec4(min(color, vec3(64.0)), opacity);
 	outAmbient = vec4(0.0, 0.0, 0.0, opacity);   // no SSAO on the water: it hides the ambient of the bed behind it

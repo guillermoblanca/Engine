@@ -22,6 +22,13 @@ layout(std140, binding = 0) uniform FrameBlock
 	int uPushCount;    float uPushBend;  float uPushDown;  float uPushPad;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 };
+// The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
+// light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
+vec3 FogTint(vec3 view)
+{
+	float s = max(dot(view, -uSunDir), 0.0);
+	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
 layout(location = 0) in vec4 aPosYaw;   // x, y, z of the root, yaw
 layout(location = 1) in vec4 aShape;    // height, width, seed, lean
 layout(location = 2) in vec4 aTint;     // color multiplier, dryness

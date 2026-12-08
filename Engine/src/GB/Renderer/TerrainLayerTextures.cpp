@@ -134,7 +134,7 @@ namespace GB::TerrainLayerTextures
 			t.AO = 0.7f + 0.3f * plant;
 			return t;
 		}
-		Texel GrassPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.32f, 0.25f, 0.17f), vec3(0.22f, 0.36f, 0.10f), vec3(0.42f, 0.54f, 0.20f), 0.65f, 0.9f); }
+		Texel GrassPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.32f, 0.25f, 0.17f), vec3(0.25f, 0.28f, 0.15f), vec3(0.44f, 0.44f, 0.29f), 0.65f, 0.9f); }
 		Texel GrassWetPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.20f, 0.16f, 0.11f), vec3(0.12f, 0.26f, 0.08f), vec3(0.22f, 0.38f, 0.13f), 0.75f, 0.7f); }
 		Texel DryPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.44f, 0.36f, 0.24f), vec3(0.42f, 0.42f, 0.20f), vec3(0.68f, 0.60f, 0.35f), 0.6f, 0.95f); }
 

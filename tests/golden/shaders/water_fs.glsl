@@ -22,6 +22,13 @@ layout(std140, binding = 0) uniform FrameBlock
 	int uPushCount;    float uPushBend;  float uPushDown;  float uPushPad;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 };
+// The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
+// light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
+vec3 FogTint(vec3 view)
+{
+	float s = max(dot(view, -uSunDir), 0.0);
+	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
 in vec3 vPos;
 in vec4 vRiver;
 in vec2 vFlowDir;
@@ -636,7 +643,7 @@ void main()
 	if (uFogDensity > 0.0)
 	{
 		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
-		color = mix(uFogColor * uEnvIntensity, color, exp(-density * density * camDist * camDist));
+		color = mix(FogTint(normalize(vPos - uCamPos)) * uEnvIntensity, color, exp(-density * density * camDist * camDist));
 	}
 	outColor = vec4(min(color, vec3(64.0)), opacity);
 	outAmbient = vec4(0.0, 0.0, 0.0, opacity);   // no SSAO on the water: it hides the ambient of the bed behind it

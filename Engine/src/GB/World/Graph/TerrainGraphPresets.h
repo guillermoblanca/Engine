@@ -29,6 +29,7 @@ namespace GB
 		float ForestMoisture = 0.525f;           // moister than this is forest
 		float SeaLevel = 0.0f;                   // Island: the sea's level (metres)
 		int Islands = 1;                         // Island: more than one makes an archipelago (island_shape's Islands)
+		float MapSize = 360.0f;                  // Mountains: metres per side (the range rises toward its rim)
 		// Hills across climates (a continent, GB/World/Climate.h): broader, higher hills, and a climate node that splits the map into temperate,
 		// taiga and steppe with mixed bands between them. It moves the forest line (more forest in the taiga, less in the steppe), lays sun-dried
 		// grass on the steppe and frost on the coldest ground, and publishes "temperature", "zone_taiga" and "zone_steppe" (temperate is the rest).

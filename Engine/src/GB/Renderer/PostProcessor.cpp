@@ -226,6 +226,7 @@ namespace GB
 		m_Composite->SetInt("uAutoExposure", post.AutoExposure ? 1 : 0);
 		m_Composite->SetFloat("uSaturation", post.Saturation);
 		m_Composite->SetFloat("uContrast", post.Contrast);
+		m_Composite->SetFloat("uSplitTone", post.SplitTone);
 		m_Composite->SetVec3("uTint", post.Tint);
 		m_Composite->SetFloat("uCA", post.ChromaticAberration);
 		m_Composite->SetFloat("uGrain", post.Grain);

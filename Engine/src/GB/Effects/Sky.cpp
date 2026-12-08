@@ -24,7 +24,7 @@ namespace GB
 		const float twilight = std::exp(-std::pow(h / 0.16f, 2.0f)) * (1.0f - 0.5f * d.Haze);   // glow around the horizon
 		st.NightFactor = glm::clamp(1.0f - glm::smoothstep(-0.12f, 0.06f, h), 0.0f, 1.0f);
 
-		const glm::vec3 dayTop(0.14f, 0.30f, 0.62f), dayHorizon(0.64f, 0.74f, 0.88f), dayGround(0.22f, 0.21f, 0.19f);
+		const glm::vec3 dayTop(0.11f, 0.27f, 0.64f), dayHorizon(0.66f, 0.74f, 0.86f), dayGround(0.25f, 0.21f, 0.16f);   // (a warm bounce from the ground)
 		const glm::vec3 nightTop(0.004f, 0.008f, 0.028f), nightHorizon(0.018f, 0.026f, 0.055f), nightGround(0.006f, 0.007f, 0.012f);
 		const glm::vec3 duskTop(0.10f, 0.13f, 0.34f), duskHorizon(1.0f, 0.46f, 0.20f);
 
@@ -52,7 +52,7 @@ namespace GB
 		if (day > 0.02f || st.NightFactor < 0.5f)
 		{
 			const float low = 1.0f - glm::smoothstep(0.0f, 0.45f, h);
-			st.Sun.Color = glm::mix(glm::vec3(1.0f, 0.95f, 0.85f), glm::vec3(1.0f, 0.55f, 0.28f), low);
+			st.Sun.Color = glm::mix(glm::vec3(1.0f, 0.93f, 0.80f), glm::vec3(1.0f, 0.55f, 0.28f), low);
 			st.Sun.Intensity = baseSun.Intensity * glm::smoothstep(-0.04f, 0.22f, h) * (1.0f - 0.3f * d.Haze);
 			st.Sun.Direction = -sunPos;
 		}

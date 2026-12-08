@@ -269,6 +269,7 @@ namespace GB
 			{ "Breakup", 0.25, 0, 1, false, "noise that breaks the edges up" },
 			{ "BreakupScale", 9, 0.5, 100, false, "metres of the breakup noise" },
 			{ "Seed", 0, 0, 100, true, "" },
+			{ "Aspect", 0, 0, 1, false, "the faces turned from the sun (toward -Z, north) keep more snow and lower, the sunny ones lose it" },
 		};
 		return s;
 	}
@@ -285,6 +286,7 @@ namespace GB
 		const float minRelative = static_cast<float>(TgParam(node, "MinRelativeHeight", 0.0));
 		const float breakup = static_cast<float>(TgParam(node, "Breakup", 0.25)), breakupScale = std::max(static_cast<float>(TgParam(node, "BreakupScale", 9.0)), 0.1f);
 		const uint32_t seed = ctx.Seed + static_cast<uint32_t>(TgParam(node, "Seed", 0.0)) * 97u;
+		const float aspect = static_cast<float>(TgParam(node, "Aspect", 0.0));
 
 		const auto [lo, hi] = std::minmax_element(in->Values.begin(), in->Values.end());
 		const float low = *lo, range = std::max(*hi - *lo, 1e-6f);
@@ -349,7 +351,15 @@ namespace GB
 					norm += amp;
 				}
 				snow += noise / norm * 2.0f * breakup;
-				snow *= Smoothstep(minRelative - 0.04f, minRelative + 0.04f, (in->At(i, j) - low) / range);
+				float lowest = minRelative;
+				if (aspect > 0.0f)   // the shade: a face whose ground rises toward +Z looks north, away from the sun
+				{
+					const float rise = (smooth.Sample(p.x, p.y + spacing) - smooth.Sample(p.x, p.y - spacing)) / (2.0f * spacing);
+					const float north = std::clamp(rise * 2.5f, -1.0f, 1.0f);
+					snow += aspect * 0.35f * north;
+					lowest -= aspect * 0.12f * north;
+				}
+				snow *= Smoothstep(lowest - 0.04f, lowest + 0.04f, (in->At(i, j) - low) / range);
 				out.At(i, j) = std::clamp(snow, 0.0f, 1.0f);
 			}
 		GaussianBlur(out, kFinalBlur);

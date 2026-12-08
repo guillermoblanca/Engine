@@ -460,7 +460,7 @@ namespace GB
 			const bool midrib = a < 0.010f + 0.012f * (1.0f - along);
 			const float lateral = std::fabs(std::fmod(along * 8.0f - a * 2.4f + 4.0f, 1.0f) - 0.5f);
 			const bool vein = lateral < 0.045f && a < half * 0.92f;
-			glm::vec3 c = glm::mix(glm::vec3(0.08f, 0.22f, 0.05f), glm::vec3(0.20f, 0.40f, 0.08f), l.Tone);
+			glm::vec3 c = glm::mix(glm::vec3(0.10f, 0.16f, 0.07f), glm::vec3(0.24f, 0.30f, 0.14f), l.Tone);
 			c *= 0.75f + 0.45f * noise;
 			c *= 0.72f + 0.38f * rim;                 // darker toward the margin
 			c = glm::mix(c, c * 1.25f + glm::vec3(0.03f, 0.05f, 0.0f), glm::smoothstep(0.4f, 1.0f, along));   // lighter young tip
@@ -647,7 +647,7 @@ namespace GB
 							const float edge = radius * (0.30f + 0.70f * std::pow(lobe, 1.7f));
 							const bool stalk = SegmentDistance(p, l.Base, centre) < 0.006f;
 							if (r > edge && !stalk) continue;
-							glm::vec3 c = glm::mix(glm::vec3(0.12f, 0.26f, 0.05f), glm::vec3(0.24f, 0.40f, 0.07f), l.Tone) * (0.75f + 0.45f * g);
+							glm::vec3 c = glm::mix(glm::vec3(0.13f, 0.16f, 0.08f), glm::vec3(0.25f, 0.27f, 0.15f), l.Tone) * (0.75f + 0.45f * g);
 							c *= 0.7f + 0.4f * glm::clamp(1.0f - r / std::max(edge, 1e-3f), 0.0f, 1.0f);
 							if (std::fabs(std::sin(2.5f * theta)) * r < 0.006f || stalk) c = c * 1.5f + glm::vec3(0.04f, 0.05f, 0.0f);
 							s.Hit = true;
@@ -694,7 +694,7 @@ namespace GB
 						if (SegmentDistance(p, n.A, n.B, &t) < 0.017f * (1.0f - 0.5f * t))
 						{
 							best.Hit = true;
-							best.Color = glm::mix(glm::vec3(0.07f, 0.20f, 0.08f), glm::vec3(0.17f, 0.38f, 0.15f), t) * (0.8f + 0.4f * n.Tone);
+							best.Color = glm::mix(glm::vec3(0.08f, 0.11f, 0.09f), glm::vec3(0.16f, 0.20f, 0.15f), t) * (0.8f + 0.4f * n.Tone);
 						}
 					}
 					return best;
@@ -708,7 +708,7 @@ namespace GB
 				if (std::fabs(u) < 0.03f && v > -0.98f)
 				{
 					best.Hit = true;
-					best.Color = glm::vec3(0.18f, 0.26f, 0.07f);
+					best.Color = glm::vec3(0.18f, 0.22f, 0.10f);
 				}
 				const int pairs = 44;
 				for (int k = 0; k < pairs; ++k)
@@ -725,7 +725,7 @@ namespace GB
 						if (glm::length(p - (a + ab * s)) < 0.024f * (1.0f - 0.6f * s))
 						{
 							best.Hit = true;
-							best.Color = glm::mix(glm::vec3(0.12f, 0.28f, 0.06f), glm::vec3(0.22f, 0.40f, 0.09f), s) * (0.85f + 0.3f * Noise(static_cast<float>(k) * 1.7f, static_cast<float>(side + 2), 31, 64));
+							best.Color = glm::mix(glm::vec3(0.14f, 0.22f, 0.08f), glm::vec3(0.25f, 0.33f, 0.13f), s) * (0.85f + 0.3f * Noise(static_cast<float>(k) * 1.7f, static_cast<float>(side + 2), 31, 64));
 						}
 					}
 				}
