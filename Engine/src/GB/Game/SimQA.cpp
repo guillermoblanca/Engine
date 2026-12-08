@@ -1033,6 +1033,7 @@ namespace GB
 			m_Builds.Defs = *setup.Buildings;
 			m_Builds.Bind(m_Gameplay);
 			m_Tribe.SetBuildings(&m_Builds.Defs);
+			m_Tribe.SetEnsembles(setup.Ensembles);
 			m_Tribe.SetGround([terrain = world.TerrainRef](float x, float z) { return terrain->GetHeight(x, z); });
 			m_Tribe.SetWellDigger([this](const std::string& well, const glm::vec2& at) { DigWell(well, at); });   // (a big village digs more)
 		}
@@ -1270,7 +1271,7 @@ namespace GB
 		t.Bind(m_Entities, m_Gameplay, m_Items, m_Recipes, m_Defs);
 		t.SetInteractives(&m_Rules.Defs);
 		t.SetTechs(&m_Techs);
-		if (m_Setup.Buildings) { t.SetBuildings(&m_Builds.Defs); t.SetGround([terrain](float x, float z) { return terrain->GetHeight(x, z); }); }   // (H8, as the first clan)
+		if (m_Setup.Buildings) { t.SetBuildings(&m_Builds.Defs); t.SetEnsembles(m_Setup.Ensembles); t.SetGround([terrain](float x, float z) { return terrain->GetHeight(x, z); }); }   // (H8, as the first clan)
 		t.SetRegions(m_Setup.Regions ? m_Setup.Regions : &m_Regions, [terrain](float x, float z) { return terrain->GetHeight(x, z); });
 		t.Config.Economy.Camp = home;
 		t.Config.Economy.CampY = CampGround(*m_Setup.World, home);

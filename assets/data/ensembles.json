@@ -1,0 +1,47 @@
+{
+  "note": "Building ensembles (conjuntos, GB/Game/Ensembles.h): buildings that work together give the clan more than each alone. A set stands when one finished building of every slot (any id of the slot, each a different building) is within 'within' metres of the first one found (its anchor). What it gives is generic: warmth, culture (company) and rest per second and healing within its reach (the anchor plus 'within'); defense and storeCap added to the clan's; keep (food spoils x this), mood (where the mood returns to, x this) and build (the work of each Build on the clan's sites, x this) multiplied. Each set counts once per clan. The planner asks for the missing piece and places it near the others.",
+  "ensembles": {
+    "hearth_home": {
+      "name": "Hearth and home",
+      "within": 12.0,
+      "slots": [ [ "hearth", "yard_hearth" ], [ "hut", "longhouse", "family_hall", "mudbrick_house", "timber_house", "townhouse", "stone_house" ] ],
+      "gives": { "warmth": 0.12, "rest": 0.08, "mood": 1.04 }
+    },
+    "builders_yard": {
+      "name": "Builders' yard",
+      "within": 14.0,
+      "slots": [ [ "workbench", "craft_lodge", "lean_to_bench" ], [ "storage", "trade_post" ] ],
+      "gives": { "build": 1.2, "storeCap": 2 }
+    },
+    "larder": {
+      "name": "Larder",
+      "within": 14.0,
+      "slots": [ [ "drying_rack", "smoking_rack", "bread_oven" ], [ "cache_pit", "granary", "jar_store", "cellar", "yard_store" ] ],
+      "gives": { "keep": 0.85, "storeCap": 3 }
+    },
+    "sacred_ground": {
+      "name": "Sacred ground",
+      "within": 16.0,
+      "slots": [ [ "totem", "stone_circle", "ancestor_shrine", "spirit_grove" ], [ "healer_hut", "temple" ] ],
+      "gives": { "healing": 0.5, "culture": 0.06, "mood": 1.05 }
+    },
+    "stronghold": {
+      "name": "Stronghold",
+      "within": 20.0,
+      "slots": [ [ "palisade" ], [ "watchtower", "war_lodge" ] ],
+      "gives": { "defense": 0.6 }
+    },
+    "craft_quarter": {
+      "name": "Craft quarter",
+      "within": 16.0,
+      "slots": [ [ "workbench", "craft_lodge", "lean_to_bench" ], [ "hide_frame", "loom_frame" ], [ "kiln", "potter_wheel", "forge", "smithy" ] ],
+      "gives": { "build": 1.1, "storeCap": 4, "culture": 0.04 }
+    },
+    "village_green": {
+      "name": "Village green",
+      "within": 18.0,
+      "slots": [ [ "hearth", "yard_hearth", "tavern" ], [ "totem", "stone_circle", "story_lodge", "temple" ], [ "town_hall", "chief_hall", "family_hall", "longhouse" ] ],
+      "gives": { "culture": 0.1, "mood": 1.06 }
+    }
+  }
+}

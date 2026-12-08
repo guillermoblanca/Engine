@@ -153,6 +153,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/WorkPriorities.cpp
     src/GB/Game/StockGoals.cpp
     src/GB/Game/Yard.cpp
+    src/GB/Game/Ensembles.cpp
     src/GB/Game/HouseModules.cpp
     src/GB/Game/HouseWorks.cpp
     src/GB/Game/RecipeChoices.cpp

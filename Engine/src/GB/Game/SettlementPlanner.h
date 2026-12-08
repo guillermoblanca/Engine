@@ -5,6 +5,7 @@
 //
 // Made to grow into "several works at once with a priority": the answer is already a ranked list, and the caller decides how many it starts
 // (SettlementFacts::MaxOpenSites). Pending: backlog T153 and T10.
+#include "GB/Game/Ensembles.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Gameplay/Buildings.h"
 #include <functional>
@@ -22,6 +23,9 @@ namespace GB
 		std::string Building;   // def id
 		float Urgency = 0.0f;   // shelter for everyone 3, a full store 2, a station a recipe needs 1.5, food going off 1.2... (see docs/PROGRESION.md)
 		std::string Why;
+		// The piece that completes a building ensemble (SettlementFacts::EnsembleWant) wants to stand within `Within` metres of `Near` (0: anywhere)
+		glm::vec2 Near{ 0.0f };
+		float Within = 0.0f;
 	};
 
 	// A site or a finished building of the scene.
@@ -65,6 +69,8 @@ namespace GB
 		std::function<bool(const BuildingDef&)> ModuleRoom;
 		std::function<bool(const BuildingDef&)> Absorbed;
 		int BedsComing = 0;   // T367: the beds the houses growing now will add (a growth answers the need for beds as a site does)
+		// The pieces that would complete a building ensemble (EnsembleWishes, GB/Game/Ensembles.h): building id -> how much, why and where. Empty: none
+		std::map<std::string, EnsembleWish> EnsembleWant;
 	};
 
 	// The needs now, most urgent first (ties by building id). Empty when the clan has no buildings, nobody alive or as many sites open as allowed.

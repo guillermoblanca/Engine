@@ -14,6 +14,7 @@
 #include "GB/Game/DataNeeds.h"
 #include "GB/Game/Earthworks.h"
 #include "GB/Game/Economy.h"
+#include "GB/Game/Ensembles.h"
 #include "GB/Game/Entity.h"
 #include "GB/Game/Exploration.h"
 #include "GB/Game/FarmZones.h"
@@ -545,6 +546,16 @@ namespace GB
 		glm::vec2 RecoverSpot(const TribeMember& m) const;
 		int StoreBonus(bool food = false) const;   // (W5: with food, the buildings' foodCap too)
 		float StoreKeep() const;
+		// Building ensembles (GB/Game/Ensembles.h): the sets the clan's buildings make (a hearth by a house, a workbench by the storage...) and what
+		// the standing ones give on top of the buildings' own provisions (read by ShelterNeeds, Defense, HealingAt, StoreBonus, StoreKeep, the mood
+		// of SocialDay and the work of the clan's sites). Without rules (the default) no set counts and a run is as before; the game and GBSim give
+		// DefaultEnsembleRules(). The rules must outlive the tribe.
+		void SetEnsembles(const EnsembleRules* rules) { if (rules != m_Ensembles) m_EnsemblesSeeded = false; m_Ensembles = rules; m_EnsemblesAt = -1.0; }   // (the same rules again: look again now)
+		const EnsembleRules* EnsembleSet() const { return m_Ensembles; }
+		std::vector<EnsemblePiece> EnsemblePieces() const;      // the clan's sites and buildings as the sets see them
+		const std::vector<EnsembleState>& Ensembles() const;    // every set of the rules with the standing buildings (looked at again every second)
+		EnsembleGives EnsembleBonus() const;                    // what the complete ones give together
+		std::string EnsembleReport() const;                     // one line per set: complete or how far, and what it gives
 
 		// ---- H12: regions, expeditions and migration (TribeExplore.cpp). Without regions none of it runs (the members still explore around the camp).
 		// The regions of the world the tribe lives in (they must outlive it, or be set again) and the height of the ground (for a camp that moves).
@@ -1098,6 +1109,11 @@ namespace GB
 		mutable std::shared_ptr<const std::vector<Placed>> m_PlacedOut;   // what Placements() said in this Update (see Placements)
 		bool m_Updating = false;
 		std::set<std::string> m_Announced;   // the buildings whose end the log has told
+		const EnsembleRules* m_Ensembles = nullptr;
+		mutable std::vector<EnsembleState> m_EnsembleCache;
+		mutable double m_EnsemblesAt = -1.0;
+		std::set<std::string> m_EnsemblesStanding;    // the sets the log last said stand (it tells when one is completed or broken)
+		bool m_EnsemblesSeeded = false;               // (the first look only learns what stands: a village founded whole, a load, says nothing)
 		std::map<std::string, double> m_SiteWaiting;   // F4: since when each open site's phase waits for materials (PlanSettlement)
 		std::set<std::string> m_NoPlace;               // F6: the buildings the log said have no place (once each)
 		std::vector<Household> m_Households;           // N1 (UpdateHouseholds; not saved: the people and the homes give them back)

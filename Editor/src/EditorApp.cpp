@@ -175,6 +175,7 @@ namespace GB::Editor
 		m_Director.SetColony(true);   // T269 (MODO_COLONIA C-1, C-2): the player's game is the colony: its first clan, no faith, no influence, no votes (`director colony off`: the god's)
 		m_Clans.FoundClan = [this](ClanId parent, const glm::vec2& camp, const std::string& name) { return FoundClan(parent, camp, name); };   // N7: a split founds a clan
 		m_Tribe.SetBuildings(&m_Buildings.Defs);         // and it builds what the data says (H8)
+		m_Tribe.SetEnsembles(&DefaultEnsembleRules());   // and its buildings make sets (assets/data/ensembles.json)
 		m_Tribe.SetGround([this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; });
 		m_Tribe.SetSoil([this](float x, float z) { return m_World.IsBuilt() ? m_World.World().FertilityAt(x, z) : 0.5f; });   // the fields' soil: the world's fertility
 		m_Tribe.SetWellDigger([this](const std::string& name, const glm::vec2& at) { PlaceWell(name, at); });   // a big village digs more wells

@@ -85,7 +85,7 @@ namespace GB::Editor
 		{
 			if (line.find("is born") != std::string::npos) return "birth";
 			if (line.find("dies") != std::string::npos || line.find("killed") != std::string::npos) return "death";
-			if (line.find(" stands: ") != std::string::npos) return "build";
+			if (line.find(" stands: ") != std::string::npos || line.find("completes the set") != std::string::npos) return "build";
 			if (line.find("discovers ") != std::string::npos || line.find(" enters the ") != std::string::npos) return "know";
 			if (line.find("raid") != std::string::npos || line.find("attacked") != std::string::npos) return "fight";
 			for (const char* k : { "leave to found", "alliance", "truce", "are hostile", "are allied", "marries", "first meet" })
@@ -97,7 +97,7 @@ namespace GB::Editor
 		bool Newsworthy(const std::string& line, const std::string& player)
 		{
 			if (line.find(" " + player + " ") != std::string::npos || line.find(player + " (") != std::string::npos) return true;
-			for (const char* k : { "dies", "is born", "raid", "attacked", "killed", "takes up the trade", "tradition", "has done what", "agrees", "lights the campfire", "finishes",
+			for (const char* k : { "dies", "is born", "raid", "attacked", "killed", "takes up the trade", "tradition", "has done what", "agrees", "lights the campfire", "finishes", "completes the set", "loses the set",
 				"the order", "is ordered to" })   // (T268: a direct order taken, done, refused or dropped, ColonyOrders.h)
 				if (line.find(k) != std::string::npos) return true;
 			return false;

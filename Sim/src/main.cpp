@@ -295,6 +295,7 @@ int main(int argc, char** argv)
 		setup.Config = &era->Config;
 		setup.Techs = &era->Techs;
 		setup.Buildings = &era->Buildings;
+		setup.Ensembles = &GB::DefaultEnsembleRules();   // the sets of buildings that give more together (assets/data/ensembles.json)
 		setup.Diplomacy = &era->Diplomacy;
 		setup.CombatRules = &era->Combat;
 		setup.Species = &era->Species;
@@ -550,6 +551,13 @@ int main(int argc, char** argv)
 				std::fprintf(stderr, "\nfootprints: %zu, %zu overlapping pairs\n", ground.size(), pairs.size());
 				for (const auto& [a, b] : pairs) std::fprintf(stderr, "  overlap: %s / %s\n", ground[a].What.c_str(), ground[b].What.c_str());
 			}
+		}
+		// the building ensembles of each clan (GB/Game/Ensembles.h): which stand and how far the others are
+		{
+			std::fprintf(stderr, "\nensembles:\n");
+			if (run.Clans().Count() > 0)
+				for (const auto& c : run.Clans().All()) std::fprintf(stderr, "  %s\n%s", c->Name.c_str(), c->Folk->EnsembleReport().c_str());
+			else std::fprintf(stderr, "%s", run.Brain().EnsembleReport().c_str());
 		}
 		// V1: how big the world's history and its memories grew (bounded: GB/Game/History.h)
 		const GB::WorldHistory& past = run.Clans().Past();
