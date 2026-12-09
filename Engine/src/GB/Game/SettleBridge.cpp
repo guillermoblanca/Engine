@@ -111,6 +111,9 @@ namespace GB
 		d.River = ground->Rivers > 0;
 		d.Lake = ground->Lakes > 0;
 		d.Ground = std::move(ground);
+		// the ground's look continues from map to map of the plan (its chunks, the map played among them)
+		d.NoiseOrigin = s.Site;
+		d.NoiseSeed = plan.Desc.Seed * 2654435761u + 1u;
 	}
 
 	std::map<std::string, ResourceNodeDef> NodesForGround(const std::map<std::string, ResourceNodeDef>& nodes, MaterialMask present)

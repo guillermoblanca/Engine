@@ -586,7 +586,7 @@ namespace GB
 		std::vector<float> patches(static_cast<size_t>(kPatch) * kPatch);
 		for (int y = 0; y < kPatch; ++y)
 			for (int x = 0; x < kPatch; ++x)
-				patches[static_cast<size_t>(y) * kPatch + static_cast<size_t>(x)] = Fbm((lo.x + static_cast<float>(x) / (kPatch - 1) * hm.GetSize()) / 38.0f, (lo.y + static_cast<float>(y) / (kPatch - 1) * hm.GetSize()) / 38.0f, 4, 71);
+				patches[static_cast<size_t>(y) * kPatch + static_cast<size_t>(x)] = Fbm((m_NoiseOrigin.x + lo.x + static_cast<float>(x) / (kPatch - 1) * hm.GetSize()) / 38.0f, (m_NoiseOrigin.y + lo.y + static_cast<float>(y) / (kPatch - 1) * hm.GetSize()) / 38.0f, 4, 71);
 		auto patchAt = [&](float u, float v)
 		{
 			const float fx = u * (kPatch - 1), fy = v * (kPatch - 1);
@@ -615,7 +615,8 @@ namespace GB
 				const float slope = 1.0f - nrm.y;
 				const float altitude = (H(x, y) - low) / (high - low);
 				const float patch = patchAt(static_cast<float>(x) / static_cast<float>(R - 1), static_cast<float>(y) / static_cast<float>(R - 1));
-				const float fine = ValueNoise(wx / 1.9f, wz / 1.9f, 83) * 0.6f + ValueNoise(wx / 0.6f, wz / 0.6f, 97) * 0.4f;   // meter-scale mottling
+				const float nx = wx + m_NoiseOrigin.x, nz = wz + m_NoiseOrigin.y;   // (the noises read where the map lies on a larger world: SetNoiseOrigin)
+				const float fine = ValueNoise(nx / 1.9f, nz / 1.9f, 83) * 0.6f + ValueNoise(nx / 0.6f, nz / 0.6f, 97) * 0.4f;   // meter-scale mottling
 				glm::vec3 c = glm::mix(sunlit, shade, glm::clamp(slope * 4.5f, 0.0f, 1.0f));
 				c = glm::mix(c, crest, glm::clamp((altitude - 0.55f) * 2.4f, 0.0f, 1.0f) * (1.0f - glm::clamp(slope * 6.0f, 0.0f, 1.0f)));
 				c *= (0.86f + 0.28f * patch) * (0.9f + 0.2f * fine);
@@ -698,7 +699,7 @@ namespace GB
 		if (steep <= 0.0f) return 0.0f;
 		const glm::vec2 down = grad / std::max(glm::length(grad), 1e-4f);
 		const glm::vec2 across(-down.y, down.x);
-		const glm::vec2 p(x, z);
+		const glm::vec2 p = glm::vec2(x, z) + m_NoiseOrigin;
 		const float u = glm::dot(p, across), v = glm::dot(p, down);
 		const float ribs = Fbm(u / 7.0f, v / 40.0f, 4, 401) - 0.5f;            // ribs and gullies ~8 m apart, tens of metres long
 		const float flutes = Fbm(u / 1.8f, v / 12.0f, 3, 403) - 0.5f;          // grooves ~2 m apart
@@ -711,7 +712,7 @@ namespace GB
 		if (m_LayersPartition) return PaintPartition(base, x, z, height, normal, patch, fine);
 		glm::vec3 c = base;
 		const float slope = 1.0f - normal.y;
-		const float jitter = (ValueNoise(x / 2.3f, z / 2.3f, 211) - 0.5f) * 0.35f + (ValueNoise(x / 0.7f, z / 0.7f, 223) - 0.5f) * 0.15f;   // ragged edges
+		const float jitter = (ValueNoise((x + m_NoiseOrigin.x) / 2.3f, (z + m_NoiseOrigin.y) / 2.3f, 211) - 0.5f) * 0.35f + (ValueNoise((x + m_NoiseOrigin.x) / 0.7f, (z + m_NoiseOrigin.y) / 0.7f, 223) - 0.5f) * 0.15f;   // ragged edges
 		for (const SurfaceLayer& layer : m_Layers)
 		{
 			float w = SurfaceLayerWeight(layer.Kind, x, z);
@@ -723,9 +724,9 @@ namespace GB
 			case SurfaceLayerKind::Rock:
 			{
 				// warm granite, banded by its bedding and darker in the grooves and on the steepest faces
-				const float band = std::sin(height * 1.3f + (Fbm(x / 40.0f, z / 40.0f, 2, 307) - 0.5f) * 6.0f) * 0.5f + 0.5f;
+				const float band = std::sin(height * 1.3f + (Fbm((x + m_NoiseOrigin.x) / 40.0f, (z + m_NoiseOrigin.y) / 40.0f, 2, 307) - 0.5f) * 6.0f) * 0.5f + 0.5f;
 				const float groove = glm::clamp(0.5f - SurfaceDetail(x, z) * 0.9f, 0.0f, 1.0f);
-				const float tone = Fbm(x / 14.0f, z / 14.0f, 3, 311);   // lighter and darker slabs
+				const float tone = Fbm((x + m_NoiseOrigin.x) / 14.0f, (z + m_NoiseOrigin.y) / 14.0f, 3, 311);   // lighter and darker slabs
 				color = glm::mix(glm::vec3(0.55f, 0.43f, 0.35f), glm::vec3(0.33f, 0.25f, 0.21f), glm::clamp(band * 0.45f + (1.0f - tone) * 0.6f - 0.15f, 0.0f, 1.0f));
 				color *= (0.7f + 0.45f * groove) * (0.9f + 0.2f * fine) * (1.0f - 0.15f * glm::clamp(slope * 1.5f, 0.0f, 1.0f));
 				break;
@@ -743,8 +744,8 @@ namespace GB
 			case SurfaceLayerKind::Forest:
 			{
 				// crowns of 4-7 m, lit on top and dark in the gaps between them, broadleaf greens mixed with darker conifers in clumps
-				const float crowns = ValueNoise(x / 4.5f, z / 4.5f, 421) * 0.65f + ValueNoise(x / 1.8f, z / 1.8f, 431) * 0.35f;
-				const float species = Fbm(x / 60.0f, z / 60.0f, 3, 433);
+				const float crowns = ValueNoise((x + m_NoiseOrigin.x) / 4.5f, (z + m_NoiseOrigin.y) / 4.5f, 421) * 0.65f + ValueNoise((x + m_NoiseOrigin.x) / 1.8f, (z + m_NoiseOrigin.y) / 1.8f, 431) * 0.35f;
+				const float species = Fbm((x + m_NoiseOrigin.x) / 60.0f, (z + m_NoiseOrigin.y) / 60.0f, 3, 433);
 				const glm::vec3 lit = glm::mix(glm::vec3(0.16f, 0.21f, 0.09f), glm::vec3(0.10f, 0.15f, 0.09f), glm::clamp((species - 0.42f) * 5.0f, 0.0f, 1.0f));
 				color = glm::mix(glm::vec3(0.07f, 0.10f, 0.05f), lit * 1.25f, glm::clamp((crowns - 0.25f) * 2.2f, 0.0f, 1.0f));
 				break;
@@ -783,9 +784,9 @@ namespace GB
 			case SurfaceLayerKind::Rock:
 			case SurfaceLayerKind::Cliff:
 			{
-				const float band = std::sin(height * 1.3f + (Fbm(x / 40.0f, z / 40.0f, 2, 307) - 0.5f) * 6.0f) * 0.5f + 0.5f;
+				const float band = std::sin(height * 1.3f + (Fbm((x + m_NoiseOrigin.x) / 40.0f, (z + m_NoiseOrigin.y) / 40.0f, 2, 307) - 0.5f) * 6.0f) * 0.5f + 0.5f;
 				const float groove = glm::clamp(0.5f - SurfaceDetail(x, z) * 0.9f, 0.0f, 1.0f);
-				const float tone = Fbm(x / 14.0f, z / 14.0f, 3, 311);
+				const float tone = Fbm((x + m_NoiseOrigin.x) / 14.0f, (z + m_NoiseOrigin.y) / 14.0f, 3, 311);
 				const float t = glm::clamp(band * 0.45f + (1.0f - tone) * 0.6f - 0.15f, 0.0f, 1.0f);
 				color = layer.Kind == SurfaceLayerKind::Rock ? glm::mix(glm::vec3(0.50f, 0.47f, 0.43f), glm::vec3(0.30f, 0.28f, 0.26f), t)   // granite
 					: glm::mix(glm::vec3(0.47f, 0.45f, 0.43f), glm::vec3(0.27f, 0.26f, 0.25f), t);                                            // a grey wall
@@ -800,17 +801,17 @@ namespace GB
 				break;
 			case SurfaceLayerKind::Forest:
 			{
-				const float crowns = ValueNoise(x / 4.5f, z / 4.5f, 421) * 0.65f + ValueNoise(x / 1.8f, z / 1.8f, 431) * 0.35f;
-				const float species = Fbm(x / 60.0f, z / 60.0f, 3, 433);
+				const float crowns = ValueNoise((x + m_NoiseOrigin.x) / 4.5f, (z + m_NoiseOrigin.y) / 4.5f, 421) * 0.65f + ValueNoise((x + m_NoiseOrigin.x) / 1.8f, (z + m_NoiseOrigin.y) / 1.8f, 431) * 0.35f;
+				const float species = Fbm((x + m_NoiseOrigin.x) / 60.0f, (z + m_NoiseOrigin.y) / 60.0f, 3, 433);
 				const glm::vec3 lit = glm::mix(glm::vec3(0.17f, 0.25f, 0.08f), glm::vec3(0.10f, 0.17f, 0.08f), glm::clamp((species - 0.42f) * 5.0f, 0.0f, 1.0f));
 				color = glm::mix(glm::vec3(0.07f, 0.10f, 0.05f), lit * 1.25f, glm::clamp((crowns - 0.25f) * 2.2f, 0.0f, 1.0f));
 				break;
 			}
 			case SurfaceLayerKind::Scree:   // broken blocks of a brownish debris grey, half a metre across: darker than the wall, far from snow
-				color = glm::vec3(0.40f, 0.37f, 0.32f) * (0.72f + 0.45f * ValueNoise(x / 0.55f, z / 0.55f, 241)) * (0.92f + 0.16f * fine);
+				color = glm::vec3(0.40f, 0.37f, 0.32f) * (0.72f + 0.45f * ValueNoise((x + m_NoiseOrigin.x) / 0.55f, (z + m_NoiseOrigin.y) / 0.55f, 241)) * (0.92f + 0.16f * fine);
 				break;
 			case SurfaceLayerKind::Gravel:   // rounded pebbles, a speckled stone grey a shade lighter than the scree (T133: pale 0.62 read as snow from afar)
-				color = glm::vec3(0.48f, 0.45f, 0.39f) * (0.80f + 0.35f * ValueNoise(x / 0.3f, z / 0.3f, 251)) * (0.94f + 0.12f * fine);
+				color = glm::vec3(0.48f, 0.45f, 0.39f) * (0.80f + 0.35f * ValueNoise((x + m_NoiseOrigin.x) / 0.3f, (z + m_NoiseOrigin.y) / 0.3f, 251)) * (0.94f + 0.12f * fine);
 				break;
 			case SurfaceLayerKind::Mud: color = glm::vec3(0.26f, 0.21f, 0.16f) * (0.9f + 0.2f * fine); break;
 			case SurfaceLayerKind::MudDry: color = glm::mix(glm::vec3(0.50f, 0.43f, 0.33f), glm::vec3(0.43f, 0.37f, 0.29f), patch) * (0.85f + 0.3f * fine); break;

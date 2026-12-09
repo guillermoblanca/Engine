@@ -245,9 +245,10 @@
   de terrenos: las texturas de capas se comparten entre `TerrainGpu`, `Terrain::SetSurfaceMapLimit` (512 cercanos, 64 lejanos; antes 2048
   por trozo: 11 GB y pantalla negra), `MeshDetail` 0,3/0 y las rocas con la semilla del plan (se hacen 18, no una por trozo); cada trozo
   suelta su `GeneratedWorld` al subirse. Bordes: normales de un lado en el borde (`Heightmap::GetNormal`, `GetSmoothNormal`, mapas de
-  superficie) y tinte por altitud con rango fijo en los mapas del plan (`SetSurfaceAltitudeRange`). Falta: el moteado del suelo cambia de
-  patrón en el borde de cada trozo (ruidos del generador con la semilla y las coordenadas locales de cada mapa: pasarlos a coordenadas del
-  mundo), que aldeanos y animales vivan
+  superficie) y tinte por altitud con rango fijo en los mapas del plan (`SetSurfaceAltitudeRange`). Los ruidos visuales del suelo (tinte,
+  manchas, moteado, la roca) leen donde está el mapa en el plan con una semilla común (`WorldDesc::NoiseOrigin`/`NoiseSeed`,
+  `Terrain::SetNoiseOrigin`, puestos por `UsePlanGround`); los árboles se aclaran (uno de cada tres) de 380 a 700 m. Falta: un salto de tono
+  suave en el borde de los trozos (la capa de suelo de bosque, por trozo), que aldeanos y animales vivan
   fuera del mapa jugable (hoy solo en él), árboles lejanos (impostores), las grietas entre trozo cercano y lejano, guardar la partida con su
   sitio del plan, y el paso 3 (jugar el poblado de la fase nómada).
 - **Costas del plan** (2026-12-09, calidad de los biomas sobre el camino del plan, para construir el mundo por trozos): en `ChunkGroundAt`

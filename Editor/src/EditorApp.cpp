@@ -773,6 +773,8 @@ namespace GB::Editor
 			d.TerrainGraphDefinition.reset();
 			d.GraphCache.reset();
 			d.Ground.reset();
+			d.NoiseOrigin = glm::vec2(0.0f);   // (a plan map's: the next world is its own)
+			d.NoiseSeed = 0;
 			if (!a.empty() && Lower(a[0]) == "plan")   // a site of a large world's plan, on the plan's own ground (GB/Game/SettleBridge.h)
 			{
 				if (a.size() < 3) return { false, "usage: generate plan <x> <z> [plan_seed] [km] [size]" };
@@ -802,6 +804,8 @@ namespace GB::Editor
 				d.River = spec.Desc.River;
 				d.Lake = spec.Desc.Lake;
 				d.Ground = spec.Desc.Ground;
+				d.NoiseOrigin = spec.Desc.NoiseOrigin;
+				d.NoiseSeed = spec.Desc.NoiseSeed;
 				d.TreeBudget = spec.Desc.TreeBudget;   // (UsePlanGround: as many as the map's woods hold)
 				d.RockBudget = spec.Desc.RockBudget;
 				if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };

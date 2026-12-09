@@ -54,6 +54,11 @@ namespace GB
 		uint32_t GeneratorVersion = kWorldGeneratorLatest;
 		float Size = 360.0f;
 		uint32_t Resolution = 641;
+		// A map of a large world's plan (SettleBridge's UsePlanGround): where its centre lies on the plan and one seed for every map of it. The
+		// ground's visual noises (the tint, the surface maps' patches and mottling) read at the plan's position with that seed, so the chunks
+		// and the map played among them continue one another. Zero: the map's own (every other world).
+		glm::vec2 NoiseOrigin{ 0.0f };
+		uint32_t NoiseSeed = 0;
 		bool River = true;               // a river from the high ground down to the lake (or across the map)
 		bool Lake = true;                // a lake in the lowest basin
 		// Hydraulic erosion (GB::HydraulicErosion, GB/World/Erosion.h) carved into the hills after the lake and river, before anything reads the

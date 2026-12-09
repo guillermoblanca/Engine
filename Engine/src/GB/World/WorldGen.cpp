@@ -31,13 +31,15 @@ namespace GB
 		{
 			const bool desertWorld = desc.Type == WorldType::Desert;
 			const float summer = desc.Type == WorldType::Temperate ? 1.0f : 0.0f;   // (a temperate world's meadows: a warm summer green)
-			const uint32_t seed = desc.Seed * 131u + 17u;
-			return [desertWorld, summer, seed, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
+			const uint32_t seed = (desc.NoiseSeed ? desc.NoiseSeed : desc.Seed) * 131u + 17u;
+			const glm::vec2 origin = desc.NoiseOrigin;   // (a map of a plan: its noises where it lies, with the plan's seed)
+			return [desertWorld, summer, seed, origin, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
 			{
-				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(x / 190.0f, z / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
-				const float shade = 0.9f + 0.18f * Fbm2(x / 55.0f, z / 55.0f, seed + 7u);
+				const float nx = x + origin.x, nz = z + origin.y;
+				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(nx / 190.0f, nz / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
+				const float shade = 0.9f + 0.18f * Fbm2(nx / 55.0f, nz / 55.0f, seed + 7u);
 				const glm::vec3 sand = glm::mix(glm::vec3(1.12f, 1.04f, 0.9f), glm::vec3(1.12f, 0.88f, 0.68f), hue) * shade;
-				const glm::vec3 reg = glm::vec3(1.8f, 0.98f, 0.6f) * (0.85f + 0.3f * Fbm2(x / 40.0f, z / 40.0f, seed + 11u));
+				const glm::vec3 reg = glm::vec3(1.8f, 0.98f, 0.6f) * (0.85f + 0.3f * Fbm2(nx / 40.0f, nz / 40.0f, seed + 11u));
 				const glm::vec3 sandstone(1.32f, 0.96f, 0.72f);
 				const glm::vec3 granite(0.92f, 0.95f, 1.0f);
 				float desert = desertWorld ? 1.0f : 0.0f;
@@ -61,9 +63,9 @@ namespace GB
 				case SurfaceLayerKind::Forest:
 				{
 					// (and in patches of tens of metres, lusher and paler, so no zone is one flat colour)
-					const float patch = Fbm2(x / 70.0f, z / 70.0f, seed + 23u) - 0.5f;
+					const float patch = Fbm2(nx / 70.0f, nz / 70.0f, seed + 23u) - 0.5f;
 					// (the savanna in patches: greener round the hollows, bleached straw and bare red earth on the rises)
-					const float dryPatch = glm::smoothstep(0.3f, 0.7f, Fbm2(x / 38.0f, z / 38.0f, seed + 29u));
+					const float dryPatch = glm::smoothstep(0.3f, 0.7f, Fbm2(nx / 38.0f, nz / 38.0f, seed + 29u));
 					const glm::vec3 savanna = glm::mix(glm::vec3(0.88f, 1.0f, 0.82f), glm::vec3(1.2f, 0.98f, 0.9f), dryPatch);
 					return glm::mix(glm::vec3(1.0f), savanna, steppe) * glm::mix(glm::vec3(1.0f), glm::vec3(1.06f, 1.0f, 0.9f), summer) * glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.7f, 0.24f, 0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
 						+ wetland * glm::vec3(-0.35f, -0.08f, -0.2f) + desert * glm::vec3(0.6f, 0.3f, -0.35f), glm::vec3(0.3f)) * (one + patch * glm::vec3(0.3f, 0.16f, -0.12f));
@@ -835,7 +837,8 @@ namespace GB
 		if (const auto it = graph.PathOutputs.find("fords"); it != graph.PathOutputs.end()) DecodeFords(it->second, w.Fords);
 		if (const auto it = graph.Outputs.find("path"); it != graph.Outputs.end()) w.PathField = it->second;
 		Terrain& terrain = *w.TerrainPtr;
-		if (!graph.Outputs.empty() || desc.Ground) terrain.SetGroundTint(GroundTintOf(desc, w));   // (a graph's world: generators 1-3 keep their look)
+		if (!graph.Outputs.empty() || desc.Ground) terrain.SetGroundTint(GroundTintOf(desc, w));
+		terrain.SetNoiseOrigin(desc.NoiseOrigin);   // (a map of a plan: its surface maps' noises where it lies)   // (a graph's world: generators 1-3 keep their look)
 		if (!v1) w.Maps = BakeBiomes(w);   // generator 2 places everything below on the baked map
 
 		// Spawn: the flattest dry point near the middle.

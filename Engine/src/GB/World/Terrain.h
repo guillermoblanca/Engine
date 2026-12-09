@@ -89,6 +89,9 @@ namespace GB
 		// The heights the macro colour's altitude tint spans (the terrain's own lowest and highest by default): terrains side by side (a large
 		// world's chunks and the map played among them) give the same height the same colour only with one range. Set before PrepareRenderData.
 		void SetSurfaceAltitudeRange(float low, float high) { m_AltitudeLow = low; m_AltitudeHigh = high; }
+		// Where the map lies on a larger world (its centre's world position): the surface maps' noises (patches, mottling, the rock's ribs and
+		// bands) read there, so maps side by side (a large world's chunks) continue one another. Set before PrepareRenderData.
+		void SetNoiseOrigin(const glm::vec2& origin) { m_NoiseOrigin = origin; }
 		bool HasRenderData() const { return m_Prepared != nullptr || !m_Vertices.empty(); }   // prepared, or already handed to a renderer
 		// For the renderer, once: the prepared data moved out (null when there is none). The vertices move to GetVertices, where the edits go.
 		std::unique_ptr<TerrainRenderData> TakeRenderData();
@@ -201,6 +204,7 @@ namespace GB
 		uint32_t m_NormalRes = 0;
 		uint32_t m_SurfaceMapLimit = 2048;
 		float m_AltitudeLow = 0.0f, m_AltitudeHigh = -1.0f;   // (high < low: the terrain's own)
+		glm::vec2 m_NoiseOrigin{ 0.0f };
 		TerrainEdits m_Edits;                                // what RefreshMesh rewrote since the renderer last took the edits
 		uint64_t m_EditRevision = 0;
 		std::vector<glm::vec3> m_Crests;
