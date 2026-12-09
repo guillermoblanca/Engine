@@ -181,6 +181,13 @@ namespace GB
 			bool operator==(const ZoneRule&) const = default;
 		};
 		ZoneRule Zones;
+		// The climate it grows in, besides the cover (Biomes): "climates" the climate zones of the world where it may stand (GB::ClimateZoneName:
+		// "temperate", "taiga", "steppe", "desert", "tundra", "wetland"; the dominant one of the spot; a world of one climate is the zone of its
+		// type: ResourceGroundOf), empty = any; "warmth": [min, max] of the spot's warmth (0 cold .. 1 hot: the world's temperature, or its
+		// type's), so a coconut palm or a reef keeps to the hot coasts and never stands in the taiga. Checked wherever a node is placed: by
+		// biome, in its resource zones and in the patches of the nature config (ClimateFits).
+		std::vector<std::string> Climates;
+		float WarmthMin = 0.0f, WarmthMax = 1.0f;
 		bool Placed() const { return PerHectare > 0.0f && !Biomes.empty(); }
 	};
 

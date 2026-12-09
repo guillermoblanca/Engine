@@ -1073,6 +1073,24 @@ namespace GB
 				const Biome b = w.BiomeAt(t.Position.x, t.Position.z);
 				return b == Biome::Water || b == Biome::Shore;
 			}), w.Trees.end());
+			// ... and on a world of zones, never outside the climate of its species (trees.json "zones"): the woods of each zone are chosen by
+			// zone, but at the edges between zones a pass could leave a beech in the taiga or a swamp tree in the steppe. In an ecotone any zone
+			// with a fifth of the spot will do.
+			if (w.HasClimate() && w.TreeSpeciesIds.size() == w.TreeRecipes.size())
+			{
+				const std::shared_ptr<const TreeLibrary> lib = ShippedTreeLibrary();
+				w.Trees.erase(std::remove_if(w.Trees.begin(), w.Trees.end(), [&](const TreePlacement& t)
+				{
+					if (t.Variant < 0 || static_cast<size_t>(t.Variant) >= w.TreeSpeciesIds.size()) return false;
+					const auto sp = lib->Species.find(w.TreeSpeciesIds[static_cast<size_t>(t.Variant)]);
+					if (sp == lib->Species.end() || sp->second.Zones.empty()) return false;
+					const ClimateSample c = w.ClimateAt(t.Position.x, t.Position.z);
+					for (int k = 0; k < kClimateZoneCount; ++k)
+						if (c.Weights[static_cast<size_t>(k)] >= 0.2f
+							&& std::find(sp->second.Zones.begin(), sp->second.Zones.end(), ClimateZoneName(static_cast<ClimateZone>(k))) != sp->second.Zones.end()) return false;
+					return true;
+				}), w.Trees.end());
+			}
 		}
 
 		// ---- the undergrowth: shrubs (saplings of a broadleaf and of a conifer, the steppe's thorn scrub), fallen trunks and stumps. Visual only

@@ -900,7 +900,8 @@ namespace GB::Editor
 					stack.insert(stack.end(), e->Children.begin(), e->Children.end());
 				}
 			}
-			const ResourceLayout layout = BuildResourcePatch(m_SceneEditor.World(), origin, m_NodeDefs, workers);
+			const ResourceLayout layout = BuildResourcePatch(m_SceneEditor.World(), origin,
+				m_World.IsBuilt() ? PatchNodesFor(m_NodeDefs, ResourceGroundOf(m_World.World()), { origin.x, origin.z }) : m_NodeDefs, workers);   // (what grows in its climate)
 			if (m_World.IsBuilt()) SnapToGround(m_SceneEditor.World(), layout, [this](float x, float z) { return m_World.GetTerrain().GetHeight(x, z); });
 			m_SceneEditor.Select(NullEntity);
 			SyncNewGameplay();   // (the new nodes get their systems; what runs already keeps running)

@@ -28,6 +28,8 @@ namespace GB
 		std::function<float(float, float)> WaterDistance;        // metres to the lake or the river (0 in the water, large when there is none)
 		std::function<float(float, float)> WaterDepth;           // metres of water over the ground (0 on dry ground; unset = no water bed)
 		std::function<bool(float, float)> InSea;                 // the point is in the sea, not a lake or the river (unset = no sea)
+		std::function<std::string(float, float)> Climate;       // the dominant climate zone ("temperate", "taiga"...; unset = no climate rule asks)
+		std::function<float(float, float)> Warmth;               // 0 cold .. 1 hot (unset = no warmth rule asks)
 		std::vector<Blocker> Blockers;
 		int TreeVariants = 0, RockVariants = 0;                  // how many procedural trees and rocks the world has (0 = none: the nodes are drawn with primitives)
 		// The variant of the world's own tree nearest a point (within a few tens of metres; -1: none, or unset). A node drawn as a tree takes it, so it
@@ -62,6 +64,12 @@ namespace GB
 
 	// Where every node goes. The same ground, data and seed always give the same spots, in the same order. `density` scales every PerHectare
 	// (and Max), for a richer or poorer world. Rare types are placed first, so the common ones cannot crowd them out.
+	// Whether a node type's climate (ResourceSpawnDef::Climates, WarmthMin..WarmthMax) lets it stand at p: true when the ground cannot say.
+	bool ClimateFits(const ResourceSpawnDef& spawn, const ResourceGround& ground, const glm::vec2& p);
+	// The node types for a camp's patch at `at` (BuildResourcePatch): those whose climate does not fit there keep no place in it (their patch is
+	// emptied: no berry bush in a desert camp).
+	std::map<std::string, ResourceNodeDef> PatchNodesFor(const std::map<std::string, ResourceNodeDef>& nodes, const ResourceGround& ground, const glm::vec2& at);
+
 	std::vector<ResourceSpot> PlanWorldResources(const ResourceGround& ground, const std::map<std::string, ResourceNodeDef>& nodes, uint32_t seed, float density = 1.0f);
 
 	// How many spots of each type, in id order (for the editor and the tests).

@@ -918,11 +918,12 @@ namespace GB
 			std::vector<glm::vec2> camps{ camp };
 			for (const glm::vec2& at : GraphStartCamps(world.Settlements, clans - 1, { camp }, setup.ClanApart)) camps.push_back(at);
 			const Terrain* terrain = world.TerrainRef;
+			const ResourceGround ground = ResourceGroundOf(world);
 			for (size_t i = 0; i < camps.size(); ++i)
 			{
 				const int workers = i == 0 ? std::max(1, setup.Members / clans + setup.Members % clans) : std::max(1, setup.Members / clans);
 				const glm::vec2 at = camps[i] + glm::vec2(34.0f, 20.0f);
-				const ResourceLayout layout = BuildResourcePatch(m_Entities, { at.x, terrain->GetHeight(at.x, at.y), at.y }, m_Defs, workers);
+				const ResourceLayout layout = BuildResourcePatch(m_Entities, { at.x, terrain->GetHeight(at.x, at.y), at.y }, PatchNodesFor(m_Defs, ground, at), workers);   // (what grows in its climate)
 				SnapToGround(m_Entities, layout, [terrain](float x, float z) { return terrain->GetHeight(x, z); });
 				if (const EntityId root = m_Entities.FindByName(layout.Root); root != NullEntity) m_Entities.Rename(root, "Village resources " + std::to_string(i + 1));   // (the next patch replaces "Resources")
 			}

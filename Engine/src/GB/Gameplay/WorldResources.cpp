@@ -173,6 +173,7 @@ namespace GB
 					const std::string biome = ground.Biome(p.x, p.y);
 					const bool fallback = in && in->Fallback && std::find(sp.Zones.Fallback.begin(), sp.Zones.Fallback.end(), biome) != sp.Zones.Fallback.end();
 					if (!fallback && std::find(sp.Biomes.begin(), sp.Biomes.end(), biome) == sp.Biomes.end()) continue;
+					if (!ClimateFits(sp, ground, p)) continue;   // (its climate: no coconut palm in the taiga)
 					if (ground.SlopeDegrees && ground.SlopeDegrees(p.x, p.y) > sp.MaxSlope) continue;
 					if (sp.WaterWithin > 0.0f && !(ground.WaterDistance && ground.WaterDistance(p.x, p.y) <= sp.WaterWithin)) continue;
 					if (sp.Underwater())
@@ -251,6 +252,7 @@ namespace GB
 							float pick = Unit(Mix(ph ^ 4u)) * total;
 							const ResourceNodeDef* def = mix.back().first;
 							for (const auto& [d, w] : mix) { if (pick < w) { def = d; break; } pick -= w; }
+							if (!ClimateFits(def->Spawn, ground, p)) continue;   // (a kind of the mix that does not grow in this climate: a gap)
 							ResourceSpot probe = MakeSpot(ground, *def, p, ph, pd.Spacing);
 							probe.Radius = pd.Spacing * std::sqrt(probe.Scale);   // a big tree wants more room than a sapling
 							if (!ground.Blockers.empty() && !blockers.Free(p, 1.0f, true)) continue;
@@ -263,6 +265,25 @@ namespace GB
 				}
 			}
 		}
+	}
+
+	bool ClimateFits(const ResourceSpawnDef& spawn, const ResourceGround& ground, const glm::vec2& p)
+	{
+		if (!spawn.Climates.empty() && ground.Climate && std::find(spawn.Climates.begin(), spawn.Climates.end(), ground.Climate(p.x, p.y)) == spawn.Climates.end()) return false;
+		if ((spawn.WarmthMin > 0.0f || spawn.WarmthMax < 1.0f) && ground.Warmth)
+		{
+			const float w = ground.Warmth(p.x, p.y);
+			if (w < spawn.WarmthMin || w > spawn.WarmthMax) return false;
+		}
+		return true;
+	}
+
+	std::map<std::string, ResourceNodeDef> PatchNodesFor(const std::map<std::string, ResourceNodeDef>& nodes, const ResourceGround& ground, const glm::vec2& at)
+	{
+		std::map<std::string, ResourceNodeDef> out = nodes;
+		for (auto& [id, def] : out)
+			if (!ClimateFits(def.Spawn, ground, at)) { def.Patch.Count = 0; def.Patch.PerWorker = 0; }
+		return out;
 	}
 
 	std::vector<ResourceZone> PlanResourceZones(const ResourceGround& ground, const std::map<std::string, ResourceNodeDef>& nodes, uint32_t seed)
@@ -299,6 +320,7 @@ namespace GB
 					if (centre.x - radius < lo.x || centre.y - radius < lo.y || centre.x + radius > hi.x || centre.y + radius > hi.y) continue;
 					const std::string biome = ground.Biome(centre.x, centre.y);
 					if (std::find(biomes.begin(), biomes.end(), biome) == biomes.end()) continue;
+					if (!ClimateFits(sp, ground, centre)) continue;
 					// a type that keeps to the water (clay, salt) has its zone on the water's edge, not out on the lake (where none of it can lie)
 					if (sp.WaterWithin > 0.0f && !(ground.WaterDistance && ground.WaterDistance(centre.x, centre.y) <= std::max(sp.WaterWithin, 0.5f * radius))) continue;
 					if (sp.WaterWithin > 0.0f && ground.WaterDistance(centre.x, centre.y) < 1.0f) continue;
@@ -501,6 +523,24 @@ namespace GB
 		};
 		g.WaterDepth = [t](float x, float z) { return std::max(0.0f, t->GetWaterLevelAt(x, z) - t->GetHeight(x, z)); };
 		g.InSea = [t](float x, float z) { const LakeBody* body = t->Water().MoreLakeAt(x, z); return body && body->Sea; };
+		// the climate: a world of zones (a continent, a site of the plan) by its zone fields and its temperature; a world of one climate by its type
+		const WorldType type = world.Desc.Type;
+		g.Climate = [w, type](float x, float z)
+		{
+			if (w->HasClimate()) return std::string(ClimateZoneName(w->ClimateAt(x, z).Dominant()));
+			return std::string(type == WorldType::Desert ? "desert" : "temperate");   // (an alpine world is temperate, cool: its warmth)
+		};
+		g.Warmth = [w, type](float x, float z)
+		{
+			if (w->HasClimate() || w->TemperatureField.N > 1) return w->ClimateAt(x, z).Temperature;
+			switch (type)
+			{
+			case WorldType::Desert: return 0.85f;
+			case WorldType::Island: case WorldType::Archipelago: return 0.75f;   // (warm seas: palms and reefs)
+			case WorldType::Alpine: return 0.35f;
+			default: return 0.5f;
+			}
+		};
 		for (const TreePlacement& tree : world.Trees) g.Blockers.push_back({ glm::vec2(tree.Position.x, tree.Position.z), 1.2f * tree.Scale });
 		// the species of the place: the variant of the nearest of the world's trees, on a grid of 32 m cells, looked for up to 3 cells away
 		{

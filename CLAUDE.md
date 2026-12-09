@@ -223,6 +223,14 @@
   Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
   `referencias/` (sin versionar). Tests `tree_library` y `felling`. Falta: estacionalidad de los productos (bellotas en otoño) y verlo en
   una partida larga.
+- **Cada nodo en su clima** (2026-12-09): el `spawn` de `nodes.json` lleva `"climates"` (zonas climáticas donde puede salir; la dominante
+  del sitio) y `"warmth": [mín, máx]` (0 frío .. 1 caliente), aparte de los biomas. `ResourceGroundOf` da `Climate` y `Warmth`: un continente
+  o un sitio del plan por sus campos de zona y temperatura; un mundo de un clima por su tipo (desierto: desert 0,85; isla y archipiélago:
+  temperate 0,75; alpino: temperate 0,35; templado 0,5). `ClimateFits` se mira al repartir por bioma, en las zonas de recurso, en los
+  parches de `bosques.json` y en la parcela del campamento (`PatchNodesFor`). Lo tropical (cocotero, coral, tomate y pimiento silvestres)
+  pide calor >= 0,6-0,68; bellotas, cereal, zanahoria, nogal y colmena, templado (y estepa); nada de bayas, hierbas ni setas en el desierto.
+  Los árboles del generador en un mundo de zonas no quedan fuera de las `zones` de su especie (filtro final en WorldGen; antes un 2-4 % en
+  los bordes). Test `node_climate` (imprime el calor de cada zona de cada mundo).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

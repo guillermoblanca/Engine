@@ -537,6 +537,25 @@ namespace GB
 							if (!(r.PerKm2 >= 0.0f && r.PerKm2 <= 100.0f) || r.Min < 0 || r.Max < 0 || (r.Max > 0 && r.Max < r.Min)) return "node '" + d.Id + "': spawn zones perKm2 (0..100), min or max out of range";
 							if (!(r.RadiusMin >= 5.0f && r.RadiusMax >= r.RadiusMin && r.RadiusMax <= 500.0f)) return "node '" + d.Id + "': spawn zones radius (5..500) out of range";
 						}
+						if (auto cl = sp->find("climates"); cl != sp->end())
+						{
+							static const char* const kClimates[] = { "temperate", "taiga", "steppe", "desert", "tundra", "wetland" };   // (GB::ClimateZoneName)
+							if (!cl->is_array()) return "node '" + d.Id + "': spawn climates must be a list of climate zones";
+							for (const Json& c : *cl)
+							{
+								const std::string name = c.is_string() ? c.get<std::string>() : std::string();
+								if (std::find(std::begin(kClimates), std::end(kClimates), name) == std::end(kClimates))
+									return "node '" + d.Id + "': unknown spawn climate '" + name + "' (temperate, taiga, steppe, desert, tundra, wetland)";
+								d.Spawn.Climates.push_back(name);
+							}
+						}
+						if (auto wm = sp->find("warmth"); wm != sp->end())
+						{
+							if (!wm->is_array() || wm->size() != 2 || !(*wm)[0].is_number() || !(*wm)[1].is_number()) return "node '" + d.Id + "': spawn warmth must be [min, max]";
+							d.Spawn.WarmthMin = (*wm)[0].get<float>();
+							d.Spawn.WarmthMax = (*wm)[1].get<float>();
+							if (!(d.Spawn.WarmthMin >= 0.0f && d.Spawn.WarmthMax <= 1.0f && d.Spawn.WarmthMin < d.Spawn.WarmthMax)) return "node '" + d.Id + "': spawn warmth must be 0 <= min < max <= 1";
+						}
 						if (!d.Spawn.Prop.empty() && d.Spawn.Prop != "tree" && d.Spawn.Prop != "rock") return "node '" + d.Id + "': spawn prop must be tree or rock";
 						if (!(d.Spawn.ScaleMin >= 0.1f && d.Spawn.ScaleMax >= d.Spawn.ScaleMin && d.Spawn.ScaleMax <= 6.0f) || d.Spawn.Stack < 0 || d.Spawn.Stack > 4) return "node '" + d.Id + "': spawn scaleMin/scaleMax (0.1..6) or stack (0..4) out of range";
 						if (!(d.Spawn.PerHectare >= 0.0f && d.Spawn.PerHectare <= 500.0f)) return "node '" + d.Id + "': spawn perHectare must be between 0 and 500";
@@ -644,6 +663,8 @@ namespace GB
 				if (!d.Spawn.Prop.empty()) sp["prop"] = d.Spawn.Prop;
 				if (d.Spawn.ScaleMin != 1.0f || d.Spawn.ScaleMax != 1.0f) { sp["scaleMin"] = Round3(d.Spawn.ScaleMin); sp["scaleMax"] = Round3(d.Spawn.ScaleMax); }
 				if (d.Spawn.Stack > 0) sp["stack"] = d.Spawn.Stack;
+				if (!d.Spawn.Climates.empty()) sp["climates"] = d.Spawn.Climates;
+				if (d.Spawn.WarmthMin > 0.0f || d.Spawn.WarmthMax < 1.0f) sp["warmth"] = { Round3(d.Spawn.WarmthMin), Round3(d.Spawn.WarmthMax) };
 				if (const ResourceSpawnDef::ZoneRule& r = d.Spawn.Zones; r.PerKm2 > 0.0f)
 				{
 					Json z = { { "perKm2", Round3(r.PerKm2) }, { "min", r.Min }, { "radiusMin", Round3(r.RadiusMin) }, { "radiusMax", Round3(r.RadiusMax) } };
