@@ -168,8 +168,11 @@ namespace GB
 	glm::vec3 Terrain::GetSmoothNormal(float x, float z) const
 	{
 		const float e = m_Heightmap.GetSpacing() * 0.5f;
-		const float dx = SmoothHeight(x + e, z) - SmoothHeight(x - e, z);
-		const float dz = SmoothHeight(x, z + e) - SmoothHeight(x, z - e);
+		// (one-sided at the map's edge over the same span, as Heightmap::GetNormal: no lighter rim, no seam between terrains side by side)
+		const glm::vec2 lo = m_Heightmap.GetMin(), hi = m_Heightmap.GetMax();
+		const float x0 = std::max(x - e, lo.x), x1 = std::min(x + e, hi.x), z0 = std::max(z - e, lo.y), z1 = std::min(z + e, hi.y);
+		const float dx = x1 > x0 ? (SmoothHeight(x1, z) - SmoothHeight(x0, z)) * (2.0f * e / (x1 - x0)) : 0.0f;
+		const float dz = z1 > z0 ? (SmoothHeight(x, z1) - SmoothHeight(x, z0)) * (2.0f * e / (z1 - z0)) : 0.0f;
 		return glm::normalize(glm::vec3(-dx, 2.0f * e, -dz));
 	}
 
@@ -560,8 +563,9 @@ namespace GB
 	{
 		(void)style;
 		const Heightmap& hm = m_Heightmap;
-		uint32_t res = 512;
-		while (res < 2048 && static_cast<float>(res) * 0.25f < hm.GetSize()) res *= 2;
+		const uint32_t limit = std::max(m_SurfaceMapLimit, 16u);
+		uint32_t res = std::min(512u, limit);
+		while (res < std::min(2048u, limit) && static_cast<float>(res) * 0.25f < hm.GetSize()) res *= 2;
 		m_NormalRes = res;
 		const float texel = hm.GetSize() / static_cast<float>(res);
 		const glm::vec2 lo = hm.GetMin();
@@ -594,11 +598,15 @@ namespace GB
 
 		m_NormalImage = Image::Solid(res, res, 128, 128, 255);
 		Image macro = Image::Solid(res, res, 255, 255, 255);
-		const float low = hm.GetMinHeight(), high = std::max(hm.GetMaxHeight(), low + 1e-3f);
+		const bool fixedRange = m_AltitudeHigh > m_AltitudeLow;
+		const float low = fixedRange ? m_AltitudeLow : hm.GetMinHeight(), high = fixedRange ? m_AltitudeHigh : std::max(hm.GetMaxHeight(), low + 1e-3f);
 		for (int y = 0; y < R; ++y)
 			for (int x = 0; x < R; ++x)
 			{
-				const float dx = H(x + 1, y) - H(x - 1, y), dz = H(x, y + 1) - H(x, y - 1);
+				// (central differences; one-sided at the edge, scaled to the same two texels: a half slope there drew a light line round the map,
+				// a seam between terrains side by side)
+				const float sx = 2.0f / static_cast<float>(std::min(x + 1, R - 1) - std::max(x - 1, 0)), sz = 2.0f / static_cast<float>(std::min(y + 1, R - 1) - std::max(y - 1, 0));
+				const float dx = (H(x + 1, y) - H(x - 1, y)) * sx, dz = (H(x, y + 1) - H(x, y - 1)) * sz;
 				const glm::vec3 nrm = glm::normalize(glm::vec3(-dx, 2.0f * texel, -dz));
 				const size_t o = (static_cast<size_t>(y) * res + static_cast<size_t>(x)) * 4;
 				for (int k = 0; k < 3; ++k) m_NormalImage.Pixels[o + static_cast<size_t>(k)] = static_cast<uint8_t>(glm::clamp(nrm[k] * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);

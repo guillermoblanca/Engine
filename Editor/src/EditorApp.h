@@ -15,6 +15,7 @@
 #include "SceneEditor.h"
 #include "TestScenarios.h"
 #include "WorldInstance.h"
+#include "PlanWorldView.h"
 #include "GB/Platform/Application.h"
 #include "GB/Audio/FootstepSounds.h"
 #include "GB/Assets/Model.h"
@@ -181,6 +182,12 @@ namespace GB::Editor
 		void BindResources();                                    // resource nodes of the scene: what is gathered goes to the actor's bag
 		void StepResources();                                    // tools as tags and depleted nodes, once per simulation step
 		CommandResult ResourcesCommand(const std::vector<std::string>& a);
+		CommandResult PlanWorldCommand(const std::vector<std::string>& a);   // `planworld` (PlanWorldCommand.cpp)
+		CommandResult PlayPlanSite(glm::vec2 at, int chunks);
+		void DrawPlanWorldMap();      // the plan from above: where the camera and the map played are; a click takes the camera there
+		bool m_ShowPlanMap = false;
+		glm::vec2 m_PlanMapPick{ 0.0f };   // the last point clicked on it (world metres)
+		bool m_PlanMapPicked = false;
 		CommandResult TribeCommand(const std::vector<std::string>& a);
 		CommandResult TelemetryCommand(const std::vector<std::string>& a);
 		// H12 (EditorExplore.cpp): the regions of the generated world, kept in step with it and handed to the tribe; `region list|info`.
@@ -362,6 +369,8 @@ namespace GB::Editor
 		std::unique_ptr<Framebuffer> m_ViewportFb;
 		std::unique_ptr<Weather> m_Weather;
 		WorldInstance m_World;
+		PlanWorldView m_PlanView;   // step 2 of docs/SIGUIENTES_PASOS.md: a large world's plan round the map played (`planworld`)
+		std::unique_ptr<PlaySite> m_PendingPlay;   // the site of the map being built for it (applied when the world is built)
 		std::future<GeneratedWorld> m_WorldBuild;
 		bool m_WorldBuildPending = false;
 		WorldDesc m_WorldDesc;

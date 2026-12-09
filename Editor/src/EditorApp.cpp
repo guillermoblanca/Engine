@@ -325,6 +325,7 @@ namespace GB::Editor
 		m_SceneEditor.RemoveEnvironment();   // the old trees, rocks and wild resource nodes go with the old world; what the user added stays
 		m_World.Build(std::move(world), m_Scene);
 		m_StaticObjects = m_Scene.Objects.size();   // the terrain; entities are appended every frame
+		if (m_PendingPlay) { m_PlanView.SetPlay(*m_PendingPlay); m_PendingPlay.reset(); }   // (the plan's chunks round the new map)
 		m_SceneEditor.PopulateEnvironment(m_World.World().Trees, m_World.World().Rocks);
 		// the actors' host (ground, water, obstacles) is made again for this world: the old one held the freed terrain, and the QA monitor and the
 		// next spawn read it (a use after free: the crashes right after "World generation completed")
@@ -830,6 +831,12 @@ namespace GB::Editor
 				return { false, "world generation already in progress" };
 			return { true, "world generation started in background (seed " + std::to_string(d.Seed) + ")" };
 		});
+		// Step 2 of docs/SIGUIENTES_PASOS.md: a large world's plan in 3D (PlanWorldView.h). `planworld open [seed] [km] [x z] [chunks]` builds the
+		// plan and a map to play of whole chunks round x z (1 or 2 chunks a side, 512 m each), the plan's chunks drawn round it as far as the eye
+		// goes; `planworld play <x z> [chunks]` moves the map played there; `planworld go <x z>` takes the camera there (world metres of the plan:
+		// the chunks round it come in); `planworld status`, `planworld reach <trees m>`, `planworld close`.
+		c.Register("planworld", "planworld open [seed] [km] [x z] [chunks] | play <x z> [chunks] | go <x z> | status | reach <m> | close: a large world's plan walked in 3D, a map of whole chunks played in it",
+			[this](const std::vector<std::string>& a) -> CommandResult { return PlanWorldCommand(a); });
 		c.Register("time", "time <hours>: sets the hour of the day (0-24) and turns time of day on", [this](const std::vector<std::string>& a) -> CommandResult
 		{
 			if (a.empty()) return { false, "usage: time <hours>" };
@@ -1710,6 +1717,7 @@ namespace GB::Editor
 		if (m_DrawActors) m_ActorRenderer.AddToScene(m_Actors, m_Scene);
 		part(kBuildActors);
 		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); if (m_Undergrowth) m_World.AddUndergrowth(m_Scene); m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
+		if (m_PlanView.IsOpen()) { m_PlanView.Update(m_Camera.Position); m_PlanView.AddToScene(m_Scene, m_Camera.Position); }   // (the plan's chunks round the map)
 		part(kBuildWorld);
 		const auto renderStart = std::chrono::steady_clock::now();
 		m_CpuBuildMs = m_CpuBuildMs * 0.9f + 0.1f * static_cast<float>(std::chrono::duration<double, std::milli>(renderStart - buildStart).count());
@@ -1835,6 +1843,7 @@ namespace GB::Editor
 		if (m_Panels.Properties) DrawProperties();
 		mark(kUiProperties);
 		if (m_Panels.World) DrawWorldPanel();
+		if (m_ShowPlanMap && m_PlanView.IsOpen()) DrawPlanWorldMap();   // (`planworld`: PlanWorldCommand.cpp)
 		mark(kUiWorld);
 		if (m_Panels.Stats) DrawStats();
 		mark(kUiStats);

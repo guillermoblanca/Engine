@@ -59,7 +59,10 @@ namespace GB
 		uint64_t m_Revision = 0;   // the terrain's edit revision last uploaded
 		std::unique_ptr<Mesh> m_Mesh;
 		std::unique_ptr<Texture2D> m_Grain, m_Ripples, m_Macro, m_NormalMap;
-		std::unique_ptr<TextureArray> m_Splat, m_LayerAlbedo, m_LayerSurface;   // T115 (partition terrains only)
+		std::unique_ptr<TextureArray> m_Splat;   // T115 (partition terrains only)
+		// the layers' own maps (the same images for every terrain): uploaded once and shared by every TerrainGpu alive (a large world's chunks
+		// are tens of terrains: one copy each was gigabytes and some 100 ms an upload)
+		std::shared_ptr<TextureArray> m_LayerAlbedo, m_LayerSurface;
 		TerrainLayerMaps m_LayerMaps;
 		Material m_Material;
 		Material m_PlainMaterial;   // T132 (GetPlainMaterial)

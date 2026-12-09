@@ -234,6 +234,22 @@
   pide calor >= 0,6-0,68; bellotas, cereal, zanahoria, nogal y colmena, templado (y estepa); nada de bayas, hierbas ni setas en el desierto.
   Los árboles del generador en un mundo de zonas no quedan fuera de las `zones` de su especie (filtro final en WorldGen; antes un 2-4 % en
   los bordes). Test `node_climate` (imprime el calor de cada zona de cada mundo).
+- **El mundo del plan en 3D en el editor** (2026-12-09, paso 2 de `docs/SIGUIENTES_PASOS.md`): `GB/Game/PlanWorld.h` (GB_Sim) hace de cada
+  trozo del plan (512 m) un mundo del generador sobre el suelo del plan (`LocalWorldFor` + `UsePlanGround` centrados en el trozo; dos vecinos
+  comparten el borde, test `plan_world`); `PlaySiteAt` da un mapa jugable de trozos enteros. `Editor/src/PlanWorldView.h` los carga en hilos
+  alrededor de la cámara (cercanos hasta 1,1 km con árboles y rocas; lejanos de 33 muestras sin árboles hasta 4,5 km), sube uno por
+  fotograma (~3 ms) y los dibuja alrededor del mapa jugable (el `WorldInstance` de siempre, sin fondo lejano ni horizonte de mar:
+  `NoSurroundings`), con un mar a 0 m bajo todos. Órdenes: `planworld open [semilla] [km] [x z] [trozos]`, `play <x z>`, `start [miembros]
+  [clanes]` (clanes y jugador, `play here`), `go <x z>`, `map`, `status`, `reach`, `ring <m> [muestras]`, `far <m>`, `close`; ventana
+  «Plan map» (clic: la cámara allí; «Play at»). Test de editor `editor_plan_world` (`Editor/tests/plan_world.txt`). Para que quepan cientos
+  de terrenos: las texturas de capas se comparten entre `TerrainGpu`, `Terrain::SetSurfaceMapLimit` (512 cercanos, 64 lejanos; antes 2048
+  por trozo: 11 GB y pantalla negra), `MeshDetail` 0,3/0 y las rocas con la semilla del plan (se hacen 18, no una por trozo); cada trozo
+  suelta su `GeneratedWorld` al subirse. Bordes: normales de un lado en el borde (`Heightmap::GetNormal`, `GetSmoothNormal`, mapas de
+  superficie) y tinte por altitud con rango fijo en los mapas del plan (`SetSurfaceAltitudeRange`). Falta: el moteado del suelo cambia de
+  patrón en el borde de cada trozo (ruidos del generador con la semilla y las coordenadas locales de cada mapa: pasarlos a coordenadas del
+  mundo), que aldeanos y animales vivan
+  fuera del mapa jugable (hoy solo en él), árboles lejanos (impostores), las grietas entre trozo cercano y lejano, guardar la partida con su
+  sitio del plan, y el paso 3 (jugar el poblado de la fase nómada).
 - **Costas del plan** (2026-12-09, calidad de los biomas sobre el camino del plan, para construir el mundo por trozos): en `ChunkGroundAt`
   (PlanChunks.cpp), función pura del punto (los trozos casan; `ChunkDesc::Coasts`, por defecto sí): cerca del mar la altura del plan se lee
   en un punto desplazado (bahías y cabos de unos 200 m, calas de unos 60 m); en un tercio de la costa (ruido de 650 m) acantilados de 14-50 m

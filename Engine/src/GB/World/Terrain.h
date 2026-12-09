@@ -83,6 +83,12 @@ namespace GB
 		// a world generated in the background prepares it there, so the main thread only uploads it (a 3 km map froze the window for seconds).
 		// Nothing when it is prepared already. A TerrainGpu calls it when nobody did.
 		void PrepareRenderData();
+		// The most texels a side of the surface maps (the normal and macro colour images PrepareRenderData makes: 512 to 2048 by the size, some
+		// 0.25 m a texel). A large world's chunks are hundreds of terrains: a lower limit keeps them in memory (PlanWorld.h). Set before it.
+		void SetSurfaceMapLimit(uint32_t texels) { m_SurfaceMapLimit = texels; }
+		// The heights the macro colour's altitude tint spans (the terrain's own lowest and highest by default): terrains side by side (a large
+		// world's chunks and the map played among them) give the same height the same colour only with one range. Set before PrepareRenderData.
+		void SetSurfaceAltitudeRange(float low, float high) { m_AltitudeLow = low; m_AltitudeHigh = high; }
 		bool HasRenderData() const { return m_Prepared != nullptr || !m_Vertices.empty(); }   // prepared, or already handed to a renderer
 		// For the renderer, once: the prepared data moved out (null when there is none). The vertices move to GetVertices, where the edits go.
 		std::unique_ptr<TerrainRenderData> TakeRenderData();
@@ -193,6 +199,8 @@ namespace GB
 		void SortIntoTiles(const std::vector<Vertex>& vertices, std::vector<uint32_t>& indices);
 		Image m_NormalImage;                                 // CPU copy of the normal map, for partial updates
 		uint32_t m_NormalRes = 0;
+		uint32_t m_SurfaceMapLimit = 2048;
+		float m_AltitudeLow = 0.0f, m_AltitudeHigh = -1.0f;   // (high < low: the terrain's own)
 		TerrainEdits m_Edits;                                // what RefreshMesh rewrote since the renderer last took the edits
 		uint64_t m_EditRevision = 0;
 		std::vector<glm::vec3> m_Crests;

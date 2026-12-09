@@ -84,6 +84,9 @@ namespace GB::Editor
 		const std::vector<FishSchool>& FishSchools() const { return m_FishSchools; }
 		const std::vector<BirdFlock>& Birds() const { return m_Birds; }   // gulls over the coast, crows, pigeons and eagles over the land (GB/World/Birds.h)
 		bool ShowFish = true;
+		// The land and the sea past the map's edge (the backdrop, the sea's horizon) are not built: the chunks of a large world's plan stand
+		// there (PlanWorldView). Read by the next Build.
+		bool NoSurroundings = false;
 
 	private:
 		float WaterLevelAt(float x, float z) const;

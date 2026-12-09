@@ -1,0 +1,22 @@
+# Step 2 of docs/SIGUIENTES_PASOS.md: a large world's plan in 3D (PlanWorldView, `planworld`). The plan of seed 7 (64 km) opens with a map to
+# play of one chunk (512 m) at the bench's temperate site; the chunks round it come in (near ones with their trees, far ones to 1.5 km here to
+# keep the test short); a game is played on the map among them (`planworld start`: two clans and the player); the camera goes over the plan far from
+# the map and the chunks there come in; the map played moves there. A failed line fails the test (--strict=1).
+planworld ring 1500 33
+planworld open 7 64 11648 -1920 1
+wait 400
+qa expect "planworld status" "playing at 11776 -2048 \(1 x 1 chunks of 512 m\); [1-9][0-9]* chunks drawn"
+planworld start 4 2
+qa expect "game status" "player: "
+timescale 10
+wait 300
+qa expect "game status" "needs: Hunger [0-9]+ Thirst"
+play off
+planworld go 14000 -1900
+wait 300
+qa expect "planworld status" "[1-9][0-9]* chunks drawn"
+planworld play 14000 -1900
+wait 400
+qa expect "planworld status" "playing at 13824 -2048"
+planworld close
+quit

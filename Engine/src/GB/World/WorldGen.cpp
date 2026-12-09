@@ -1246,6 +1246,8 @@ namespace GB
 			}
 		}
 		if (v1) w.Maps = BakeBiomes(w);   // generator 1 placed with the measured biome; from here on the queries read the map
+		// a map on a large world's plan: its colours by altitude on the plan's scale, so it and the chunks round it agree (PlanWorld.h)
+		if (desc.Ground && w.TerrainPtr) w.TerrainPtr->SetSurfaceAltitudeRange(-50.0f, 2500.0f);
 		return w;
 	}
 }

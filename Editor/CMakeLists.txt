@@ -27,6 +27,8 @@ add_library(GBEditor STATIC
     src/ColonyZones.cpp
     src/ColonyWorks.cpp
     src/ColonySettle.cpp
+    src/PlanWorldView.cpp
+    src/PlanWorldCommand.cpp
     src/ColonyView.cpp
     src/ColonyYard.cpp
     src/MapOverlay.cpp
@@ -166,6 +168,8 @@ gb_editor_script_test(editor_demo_h8 h8_settlement.txt "says /.*live checks, 0 v
 # H15: the game mode headless: play, the player's actions, save and load, the HUD. In the game the characters follow the frame time (a player drives one),
 # so the test fixes it (--step=60, extra arguments go to the editor): the same stretch of game per `wait` on a fast machine and on a slow one.
 gb_editor_script_test(editor_play play.txt "says /.*live checks, 0 violation" --step=60)   # (the line qa expect writes when the live checks held)
+# Step 2 of docs/SIGUIENTES_PASOS.md: a large world's plan in 3D, its chunks round a map played among them (PlanWorldView, `planworld`)
+gb_editor_script_test(editor_plan_world plan_world.txt "planworld status' says" --step=60)
 # V0 (docs/VISION_MUNDO_VIVO.md): the player takes over a member of another clan (`game become`), saves, loads and is still that member
 gb_editor_script_test(editor_become v0_become.txt "says /.*live checks, 0 violation" --step=60)
 # V1: the world's history and the members' memories are written while the clans live, shown in the story sheet and kept by save and load

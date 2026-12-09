@@ -226,7 +226,7 @@ namespace GB::Editor
 		m_MoreRivers = MakeMoreRiverSurfaces(terrain->Water());   // its tributaries and its delta's branches
 		for (const auto& river : m_MoreRivers) scene.Water.push_back(river.get());
 		// an island's sea goes on past the map to the horizon: a wide grid round it, its hole the map (the lake mesh draws the sea on the map)
-		m_SeaHorizon = MakeSeaHorizonSurface(terrain->Water(), terrain->GetHeightmap().GetMin(), terrain->GetHeightmap().GetMax());
+		if (!NoSurroundings) m_SeaHorizon = MakeSeaHorizonSurface(terrain->Water(), terrain->GetHeightmap().GetMin(), terrain->GetHeightmap().GetMax());
 		if (m_SeaHorizon) scene.Water.push_back(m_SeaHorizon.get());
 		if (!terrain->Water().Lakes().empty())   // T105: the same lakes as one mesh on the terrain grid, for the renderer to take (GetLakeMesh)
 		{
@@ -238,7 +238,7 @@ namespace GB::Editor
 			scene.Lakes = m_LakeMesh;   // T138: the renderer draws the lakes from it (and skips their discs)
 		}
 		BuildFish(desc.Seed);
-		BuildBackdropLand(scene);
+		if (!NoSurroundings) BuildBackdropLand(scene);
 		{
 			std::vector<RiverFall> falls;   // (of every river)
 			for (const RiverData* river : m_Terrain->Water().Rivers()) falls.insert(falls.end(), river->Falls.begin(), river->Falls.end());

@@ -166,6 +166,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/Nomads.cpp
     src/GB/Game/NomadMap.cpp
     src/GB/Game/SettleBridge.cpp
+    src/GB/Game/PlanWorld.cpp
     src/GB/Game/Housing.cpp
     src/GB/Game/HouseModules.cpp
     src/GB/Game/HouseWorks.cpp

@@ -35,8 +35,12 @@ namespace GB
 	glm::vec3 Heightmap::GetNormal(float x, float z) const
 	{
 		const float e = GetSpacing();
-		const float dx = GetHeight(x + e, z) - GetHeight(x - e, z);
-		const float dz = GetHeight(x, z + e) - GetHeight(x, z - e);
+		// (central differences, one-sided at the edge over the same span: the heights are clamped past it, and a half slope there drew a
+		// light line round the map, a seam between terrains side by side)
+		const glm::vec2 lo = GetMin(), hi = GetMax();
+		const float x0 = std::max(x - e, lo.x), x1 = std::min(x + e, hi.x), z0 = std::max(z - e, lo.y), z1 = std::min(z + e, hi.y);
+		const float dx = x1 > x0 ? (GetHeight(x1, z) - GetHeight(x0, z)) * (2.0f * e / (x1 - x0)) : 0.0f;
+		const float dz = z1 > z0 ? (GetHeight(x, z1) - GetHeight(x, z0)) * (2.0f * e / (z1 - z0)) : 0.0f;
 		return glm::normalize(glm::vec3(-dx, 2.0f * e, -dz));
 	}
 

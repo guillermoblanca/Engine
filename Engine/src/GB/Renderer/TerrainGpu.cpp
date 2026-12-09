@@ -182,14 +182,28 @@ namespace GB
 		const auto mapsStart = std::chrono::steady_clock::now();
 		const std::shared_ptr<const TerrainLayerTextures::Maps> maps = TerrainLayerTextures::Get(TerrainLayerTextures::Size(false));
 		const double mapsMs = msSince(mapsStart);
-		std::vector<const Image*> albedo, surface;
-		for (int k = 0; k < kKinds; ++k)
+		// (shared: the same maps are uploaded once while any terrain draws with them)
+		static std::weak_ptr<const TerrainLayerTextures::Maps> sharedSource;
+		static std::weak_ptr<TextureArray> sharedAlbedo, sharedSurface;
+		if (sharedSource.lock() == maps)
 		{
-			albedo.push_back(&maps->Albedo[static_cast<size_t>(k)]);
-			surface.push_back(&maps->Surface[static_cast<size_t>(k)]);
+			m_LayerAlbedo = sharedAlbedo.lock();
+			m_LayerSurface = sharedSurface.lock();
 		}
-		m_LayerAlbedo = std::make_unique<TextureArray>(albedo, TextureEncoding::SRGB, true);
-		m_LayerSurface = std::make_unique<TextureArray>(surface, TextureEncoding::Linear, true);
+		if (!m_LayerAlbedo || !m_LayerSurface)
+		{
+			std::vector<const Image*> albedo, surface;
+			for (int k = 0; k < kKinds; ++k)
+			{
+				albedo.push_back(&maps->Albedo[static_cast<size_t>(k)]);
+				surface.push_back(&maps->Surface[static_cast<size_t>(k)]);
+			}
+			m_LayerAlbedo = std::make_shared<TextureArray>(albedo, TextureEncoding::SRGB, true);
+			m_LayerSurface = std::make_shared<TextureArray>(surface, TextureEncoding::Linear, true);
+			sharedSource = maps;
+			sharedAlbedo = m_LayerAlbedo;
+			sharedSurface = m_LayerSurface;
+		}
 		if (!m_Splat->IsValid() || !m_LayerAlbedo->IsValid() || !m_LayerSurface->IsValid()) return;
 
 		m_LayerMaps = {};
