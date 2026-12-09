@@ -556,8 +556,8 @@ namespace GB
 						stack.push_back(static_cast<uint32_t>(nk));
 					}
 				}
-				const float rain = rainSum / static_cast<float>(cells.size());
-				if (rain < desc.LakeRain && inflow < desc.RiverArea * 4.0f)   // a dry pan
+				const float basinRain = rainSum / static_cast<float>(cells.size());
+				if (basinRain < desc.LakeRain && inflow < desc.RiverArea * 4.0f)   // a dry pan
 				{
 					for (const uint32_t c0 : cells) pan[c0] = 1;
 					continue;

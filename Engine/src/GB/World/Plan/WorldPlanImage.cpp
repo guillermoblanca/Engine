@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 
 namespace GB
 {
@@ -76,12 +77,12 @@ namespace GB
 	bool WritePpm(const Image& image, const std::string& path)
 	{
 		if (!image.IsValid()) return false;
-		FILE* f = std::fopen(path.c_str(), "wb");
+		std::ofstream f(path, std::ios::binary);
 		if (!f) return false;
-		std::fprintf(f, "P6\n%u %u\n255\n", image.Width, image.Height);
+		f << "P6\n" << image.Width << " " << image.Height << "\n255\n";
 		for (size_t k = 0; k < static_cast<size_t>(image.Width) * image.Height; ++k)
-			std::fwrite(&image.Pixels[k * 4], 1, 3, f);
-		return std::fclose(f) == 0;
+			f.write(reinterpret_cast<const char*>(&image.Pixels[k * 4]), 3);
+		return static_cast<bool>(f.flush());
 	}
 
 	Image RenderChunkGround(const ChunkStreamer& chunks, const WorldBiomeCatalog& catalog, glm::vec2 centre, float size, float metresPerPixel)

@@ -261,7 +261,7 @@ namespace GB
 				fractions.push_back({ exact - std::floor(exact), b });
 			}
 			std::stable_sort(fractions.begin(), fractions.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-			for (size_t k = 0; handed < rest && k < fractions.size(); ++k, ++handed) ++quota[fractions[k].second];
+			for (size_t f = 0; handed < rest && f < fractions.size(); ++f, ++handed) ++quota[fractions[f].second];
 		}
 
 		// rare biomes first, so their few good places are not taken by the spacing of their neighbours
@@ -274,15 +274,15 @@ namespace GB
 			std::vector<uint32_t>& list = candidates[b];
 			std::vector<std::pair<uint64_t, uint32_t>> keyed;
 			keyed.reserve(list.size());
-			for (const uint32_t k : list) keyed.push_back({ DeriveSeed(m_Params.Seed, "world_lab_place", k), k });
+			for (const uint32_t spot : list) keyed.push_back({ DeriveSeed(m_Params.Seed, "world_lab_place", spot), spot });
 			std::sort(keyed.begin(), keyed.end());
 			int placed = 0;
 			float spacing = m_Params.MinSpacing;
 			for (int round = 0; round < 4 && placed < quota[b]; ++round, spacing *= 0.7f)
-				for (const auto& [key, k] : keyed)
+				for (const auto& [key, spot] : keyed)
 				{
 					if (placed >= quota[b]) break;
-					const uint32_t i = k % m_N, j = k / m_N;
+					const uint32_t i = spot % m_N, j = spot / m_N;
 					bool clear = true;
 					for (const LabTribe& t : m_Tribes)
 					{
@@ -293,7 +293,7 @@ namespace GB
 					LabTribe t;
 					t.Id = static_cast<int>(m_Tribes.size());
 					t.I = i; t.J = j;
-					t.Population = std::round(m_Params.StartPopulation * (0.8f + 0.4f * Uniform(m_Params.Seed, 11, k, 0)));
+					t.Population = std::round(m_Params.StartPopulation * (0.8f + 0.4f * Uniform(m_Params.Seed, 11, spot, 0)));
 					t.FirstPopulation = t.Population;
 					t.Stores = t.Population * 10.0f;
 					t.Lineage = t.Biome = static_cast<uint8_t>(b);

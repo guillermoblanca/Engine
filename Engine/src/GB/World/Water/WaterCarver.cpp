@@ -237,8 +237,8 @@ namespace GB
 			if (poolStart[static_cast<size_t>(i)] >= 0.0f)
 			{
 				// in a pool: churning under the fall that fills it, calm in the middle, quickening toward the lip of the next
-				const float a = arc[static_cast<size_t>(i)];
-				const float below = a - poolStart[static_cast<size_t>(i)], toLip = poolEnd[static_cast<size_t>(i)] - a;
+				const float along = arc[static_cast<size_t>(i)];
+				const float below = along - poolStart[static_cast<size_t>(i)], toLip = poolEnd[static_cast<size_t>(i)] - along;
 				speed = std::max(glm::mix(3.6f, 0.5f, glm::smoothstep(0.0f, 5.0f, below)), glm::mix(2.2f, 0.5f, glm::smoothstep(0.0f, 3.0f, toLip)));
 			}
 			river.Speed.push_back(speed);
