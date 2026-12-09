@@ -13,6 +13,7 @@
 #include "GB/Game/GameContent.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Game/SettleBridge.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
@@ -168,6 +169,7 @@ int main(int argc, char** argv)
 	glm::vec2 planSite{ 0.0f };
 	uint32_t planSeed = 0;
 	float planKm = 64.0f;
+	bool genericGround = false;   // --generic-ground: the generator's own terrain for the plan's type (before the plan's ground, WorldDesc::Ground)
 	int zonePlots[4] = { 0, 0, 0, 0 };   // T280: --zones=<plotsPerMember>,<min>,<max>[,<columns>]
 	for (int i = 1; i < argc; ++i)
 	{
@@ -201,6 +203,7 @@ int main(int argc, char** argv)
 		else if (Arg(argv[i], "--know", v)) { for (size_t s = 0, e; s <= v.size(); s = e + 1) { e = v.find(',', s); if (e == std::string::npos) e = v.size(); if (e > s) know.push_back(v.substr(s, e - s)); } }   // V5: --know=smelting,... every clan starts knowing them
 		else if (Arg(argv[i], "--from-plan", v)) fromPlan = std::sscanf(v.c_str(), "%f,%f", &planSite.x, &planSite.y) == 2;
 		else if (Arg(argv[i], "--plan-seed", v)) planSeed = static_cast<uint32_t>(std::strtoul(v.c_str(), nullptr, 10));
+		else if (std::strcmp(argv[i], "--generic-ground") == 0) genericGround = true;
 		else if (Arg(argv[i], "--plan-km", v)) planKm = static_cast<float>(std::atof(v.c_str()));
 		else if (Arg(argv[i], "--graph", v)) graph = v;   // T118: the world of a terrain graph (a .json of assets/data/terrain_graphs)
 		else if (Arg(argv[i], "--size", v)) size = static_cast<float>(std::atof(v.c_str()));
@@ -255,6 +258,8 @@ int main(int argc, char** argv)
 		desc.RockBudget = made.RockBudget;
 		desc.GeneratorVersion = GB::kWorldGeneratorLatest;
 	}
+	if (size > 0.0f) desc.Size = std::max(32.0f, size);
+	if (resolution > 0) desc.Resolution = static_cast<uint32_t>(std::clamp(resolution, 65, 2049));
 	GB::LocalWorldSpec local;
 	if (fromPlan)   // H2 (GB/Game/SettleBridge.h): the type, seed, water and woods of the map from the plan at the site
 	{
@@ -271,6 +276,19 @@ int main(int argc, char** argv)
 		desc.River = local.Desc.River;
 		desc.Lake = local.Desc.Lake;
 		desc.ForestAmount = local.Desc.ForestAmount;
+		if (!genericGround)   // the plan's own relief and water (WorldDesc::Ground), not the generator's for the type
+		{
+			local.Desc.Resolution = desc.Resolution;
+			const auto cut = std::chrono::steady_clock::now();
+			GB::UsePlanGround(local, plan, catalog);
+			desc.Type = local.Desc.Type;
+			desc.River = local.Desc.River;
+			desc.Lake = local.Desc.Lake;
+			desc.ForestAmount = local.Desc.ForestAmount;
+			desc.Ground = local.Desc.Ground;
+			std::fprintf(stderr, "the plan's ground: %.0f m, %u samples, %d lakes, %d rivers, sea %d (%.2f s)\n", static_cast<double>(desc.Extent()), desc.Ground->Height.GetResolution(),
+				desc.Ground->Lakes, desc.Ground->Rivers, desc.Ground->Sea ? 1 : 0, std::chrono::duration<double>(std::chrono::steady_clock::now() - cut).count());
+		}
 		std::string mats;
 		for (int m = 0; m < GB::kWorldMaterialCount; ++m)
 			if (local.Materials & GB::MaterialBit(static_cast<GB::WorldMaterial>(m))) mats += (mats.empty() ? "" : ",") + std::string(GB::WorldMaterialName(static_cast<GB::WorldMaterial>(m)));
@@ -279,8 +297,6 @@ int main(int argc, char** argv)
 			static_cast<double>(local.WinterTemperature), static_cast<double>(local.Precipitation), static_cast<double>(local.Fertility), GB::WorldTypeName(desc.Type), desc.Seed,
 			desc.River ? 1 : 0, desc.Lake ? 1 : 0, static_cast<double>(desc.ForestAmount), mats.empty() ? "nothing" : mats.c_str());
 	}
-	if (size > 0.0f) desc.Size = std::max(32.0f, size);
-	if (resolution > 0) desc.Resolution = static_cast<uint32_t>(std::clamp(resolution, 65, 2049));
 	if (trees >= 0) desc.TreeBudget = trees;
 	if (rocks >= 0) desc.RockBudget = rocks;
 	const auto made = std::chrono::steady_clock::now();

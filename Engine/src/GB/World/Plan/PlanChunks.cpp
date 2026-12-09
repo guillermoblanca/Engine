@@ -1,5 +1,6 @@
 #include "GB/World/Plan/PlanChunks.h"
 #include "GB/Core/Jobs.h"
+#include "GB/World/Biome.h"
 #include "GB/World/TerrainNoise.h"
 #include <algorithm>
 #include <cmath>
@@ -96,6 +97,66 @@ namespace GB
 			}
 		};
 
+		// The river cell that drains into (i, j) with the most flow, if any.
+		bool Upstream(const Field& f, int i, int j, int& ui, int& uj)
+		{
+			float best = -1.0f;
+			for (int y = -1; y <= 1; ++y)
+				for (int x = -1; x <= 1; ++x)
+				{
+					const int a = i + x, b = j + y;
+					if ((!x && !y) || a < 0 || b < 0 || a >= f.N || b >= f.N || f.Water(a, b) != WorldWater::River) continue;
+					int di = a, dj = b;
+					if (!f.Downstream(a, b, di, dj) || di != i || dj != j) continue;
+					const float flow = f.Plan.Flow[f.Cell(a, b)];
+					if (flow > best) { best = flow; ui = a; uj = b; }
+				}
+			return best >= 0.0f;
+		}
+
+		// The axis of a river cell's reach, from its centre to where its water goes: a Catmull-Rom piece through the centres before and after,
+		// so the river turns smoothly at each centre instead of in a kink. kRiverPieces + 1 points.
+		constexpr int kRiverPieces = 8;
+		struct RiverReach
+		{
+			glm::vec2 Points[kRiverPieces + 1];
+			float HighA = 0.0f, HighB = 0.0f;   // the valley floor at its two ends
+			float Half = 0.0f, Depth = 0.0f, Flow = 0.0f;
+			bool Down = false;
+			int Di = 0, Dj = 0;
+			WorldWater Into = WorldWater::None;
+		};
+		RiverReach ReachOf(const Field& f, int i, int j)
+		{
+			const WorldPlan& plan = f.Plan;
+			RiverReach r;
+			const glm::vec2 a = plan.CellCentre(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
+			glm::vec2 b = a;
+			r.HighA = r.HighB = plan.Height[f.Cell(i, j)];
+			r.Di = i; r.Dj = j;
+			r.Down = f.Downstream(i, j, r.Di, r.Dj);
+			glm::vec2 after = a;
+			if (r.Down)
+			{
+				b = plan.CellCentre(static_cast<uint32_t>(r.Di), static_cast<uint32_t>(r.Dj));
+				r.Into = f.Water(r.Di, r.Dj);
+				r.HighB = r.Into == WorldWater::Ocean ? 0.3f : (r.Into == WorldWater::Lake ? plan.WaterLevel[f.Cell(r.Di, r.Dj)] : plan.Height[f.Cell(r.Di, r.Dj)]);
+				int ei = r.Di, ej = r.Dj;
+				after = r.Into == WorldWater::River && f.Downstream(r.Di, r.Dj, ei, ej) ? plan.CellCentre(static_cast<uint32_t>(ei), static_cast<uint32_t>(ej)) : b + (b - a);
+			}
+			int ui = i, uj = j;
+			const glm::vec2 before = Upstream(f, i, j, ui, uj) ? plan.CellCentre(static_cast<uint32_t>(ui), static_cast<uint32_t>(uj)) : a - (b - a);
+			for (int k = 0; k <= kRiverPieces; ++k)
+			{
+				const float t = static_cast<float>(k) / static_cast<float>(kRiverPieces), t2 = t * t, t3 = t2 * t;
+				r.Points[k] = 0.5f * (2.0f * a + (b - before) * t + (2.0f * before - 5.0f * a + 4.0f * b - after) * t2 + (3.0f * (a - b) + after - before) * t3);
+			}
+			r.Flow = plan.Flow[f.Cell(i, j)];
+			r.Half = std::clamp(3.0f + 1.2f * std::sqrt(r.Flow), 4.0f, 40.0f);
+			r.Depth = std::clamp(1.0f + 0.12f * std::sqrt(r.Flow), 1.2f, 5.0f);
+			return r;
+		}
+
 		bool HeavyMaterial(WorldMaterial m)
 		{
 			return m == WorldMaterial::Copper || m == WorldMaterial::Tin || m == WorldMaterial::Iron || m == WorldMaterial::Coal || m == WorldMaterial::Salt;
@@ -148,6 +209,13 @@ namespace GB
 		return h;
 	}
 
+	glm::vec2 RiverWarp(const WorldPlan& plan, glm::vec2 p)
+	{
+		const uint32_t seed = plan.Desc.Seed * 2654435761u ^ 0x6a09e667u;
+		return p + 160.0f * glm::vec2(TerrainNoise::Fbm(p.x / 300.0f, p.y / 300.0f, 3, seed + 21u) - 0.5f,
+			TerrainNoise::Fbm(p.x / 300.0f, p.y / 300.0f, 3, seed + 22u) - 0.5f);
+	}
+
 	float ChunkGroundAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p, uint8_t* water, float* surface, uint8_t* biome)
 	{
 		const Field f(plan);
@@ -172,35 +240,27 @@ namespace GB
 		if (f.Bilinear(plan.FreshWater, p) < 700.0f)
 		{
 			// The bed meanders: the distance is taken at a point the noise moves (up to some 80 m), so the line between centres bends.
-			const glm::vec2 q = p + 160.0f * glm::vec2(TerrainNoise::Fbm(p.x / 300.0f, p.y / 300.0f, 3, seed + 21u) - 0.5f,
-				TerrainNoise::Fbm(p.x / 300.0f, p.y / 300.0f, 3, seed + 22u) - 0.5f);
+			const glm::vec2 q = RiverWarp(plan, p);
 			float bestD = 1e30f, bank = 0.0f, half = 0.0f, depth = 0.0f;
 			for (int y = -2; y <= 2; ++y)
 				for (int x = -2; x <= 2; ++x)
 				{
 					const int i = ci + x, j = cj + y;
 					if (i < 0 || j < 0 || i >= f.N || j >= f.N || f.Water(i, j) != WorldWater::River) continue;
-					const glm::vec2 a = plan.CellCentre(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
-					int di = i, dj = j;
-					glm::vec2 b = a;
-					float hb = plan.Height[f.Cell(i, j)];
-					if (f.Downstream(i, j, di, dj))
+					const RiverReach r = ReachOf(f, i, j);
+					for (int k = 0; k < kRiverPieces; ++k)
 					{
-						b = plan.CellCentre(static_cast<uint32_t>(di), static_cast<uint32_t>(dj));
-						const WorldWater dw = f.Water(di, dj);
-						hb = dw == WorldWater::Ocean ? 0.3f : (dw == WorldWater::Lake ? plan.WaterLevel[f.Cell(di, dj)] : plan.Height[f.Cell(di, dj)]);
-					}
-					const glm::vec2 ab = b - a;
-					const float len2 = glm::dot(ab, ab);
-					const float t = len2 > 0.0f ? std::clamp(glm::dot(q - a, ab) / len2, 0.0f, 1.0f) : 0.0f;
-					const float d = glm::length(q - (a + ab * t));
-					if (d < bestD)
-					{
-						bestD = d;
-						const float flow = plan.Flow[f.Cell(i, j)];
-						half = std::clamp(3.0f + 1.2f * std::sqrt(flow), 4.0f, 40.0f);
-						depth = std::clamp(1.0f + 0.12f * std::sqrt(flow), 1.2f, 5.0f);
-						bank = glm::mix(plan.Height[f.Cell(i, j)], hb, t);
+						const glm::vec2 a = r.Points[k], ab = r.Points[k + 1] - a;
+						const float len2 = glm::dot(ab, ab);
+						const float t = len2 > 0.0f ? std::clamp(glm::dot(q - a, ab) / len2, 0.0f, 1.0f) : 0.0f;
+						const float d = glm::length(q - (a + ab * t));
+						if (d < bestD)
+						{
+							bestD = d;
+							half = r.Half;
+							depth = r.Depth;
+							bank = glm::mix(r.HighA, r.HighB, (static_cast<float>(k) + t) / static_cast<float>(kRiverPieces));
+						}
 					}
 				}
 			const float reach = 3.0f * half + 30.0f;
@@ -224,16 +284,25 @@ namespace GB
 		if (w == WorldWater::None)
 		{
 			// (by the distance to the lake cells' centres, not by the cell the point is in: no straight shore along a cell's edge)
-			float level = -1e30f;
+			float level = -1e30f, nearest = 1e30f, nearLevel = 0.0f;
 			const float within = 1.6f * plan.Desc.Cell;
 			for (int y = -2; y <= 2; ++y)
 				for (int x = -2; x <= 2; ++x)
 				{
 					const int i = ci + x, j = cj + y;
 					if (i < 0 || j < 0 || i >= f.N || j >= f.N || f.Water(i, j) != WorldWater::Lake) continue;
-					if (glm::length(p - plan.CellCentre(static_cast<uint32_t>(i), static_cast<uint32_t>(j))) < within) level = std::max(level, plan.WaterLevel[f.Cell(i, j)]);
+					const float d = glm::length(p - plan.CellCentre(static_cast<uint32_t>(i), static_cast<uint32_t>(j)));
+					if (d < within) level = std::max(level, plan.WaterLevel[f.Cell(i, j)]);
+					if (d < nearest) { nearest = d; nearLevel = plan.WaterLevel[f.Cell(i, j)]; }
 				}
 			if (g < level - 0.2f) { w = WorldWater::Lake; top = level; }
+			else if (nearest < 2.4f * plan.Desc.Cell)
+			{
+				// past the reach of the lake's cells, low ground is held up to a low rim over its level: the water ends on a bank, not on an arc
+				const float c = plan.Desc.Cell;
+				const float s = Smoothstep(1.2f * c, 1.6f * c, nearest) * (1.0f - Smoothstep(1.6f * c, 2.4f * c, nearest));
+				if (g < nearLevel + 0.4f) g = glm::mix(g, nearLevel + 0.4f, s);
+			}
 		}
 		if (w == WorldWater::None && g < 0.0f) { w = WorldWater::Ocean; top = 0.0f; }
 		if (w == WorldWater::None) top = g;
@@ -479,5 +548,307 @@ namespace GB
 			}
 		}, 8);
 		return map;
+	}
+	namespace
+	{
+		// The point p whose warp is s (RiverWarp(p) == s), from a guess near it: Newton with the Jacobian by differences. False where the warp
+		// folds (no single point) or the guess is too far off.
+		bool InvertRiverWarp(const WorldPlan& plan, glm::vec2 s, glm::vec2& p)
+		{
+			for (int it = 0; it < 14; ++it)
+			{
+				const glm::vec2 w = RiverWarp(plan, p);
+				const glm::vec2 r = s - w;
+				if (glm::dot(r, r) < 0.04f) return true;
+				const glm::vec2 dx = RiverWarp(plan, p + glm::vec2(1.0f, 0.0f)) - w, dz = RiverWarp(plan, p + glm::vec2(0.0f, 1.0f)) - w;
+				const float det = dx.x * dz.y - dz.x * dx.y;
+				if (det < 0.05f) return false;   // folded (or nearly): the bed has more than one branch here
+				glm::vec2 d((r.x * dz.y - dz.x * r.y) / det, (dx.x * r.y - dx.y * r.x) / det);
+				const float len = glm::length(d);
+				if (len > 40.0f) d *= 40.0f / len;
+				p += d;
+			}
+			return glm::length(RiverWarp(plan, p) - s) < 0.5f;
+		}
+
+		// The samples of one connected body of water (4-neighbours of `kind`), as a LakeBody with its mask: those samples and, around them, the
+		// ground just under its level (the shore the drawn water reaches).
+		LakeBody WaterBody(const Heightmap& hm, const std::vector<uint32_t>& cells, float level, bool sea)
+		{
+			const uint32_t n = hm.GetResolution();
+			uint32_t i0 = n, j0 = n, i1 = 0, j1 = 0;
+			for (const uint32_t c : cells)
+			{
+				const uint32_t i = c % n, j = c / n;
+				i0 = std::min(i0, i); i1 = std::max(i1, i); j0 = std::min(j0, j); j1 = std::max(j1, j);
+			}
+			i0 = i0 > 0 ? i0 - 1 : 0; j0 = j0 > 0 ? j0 - 1 : 0; i1 = std::min(n - 1, i1 + 1); j1 = std::min(n - 1, j1 + 1);
+			LakeBody b;
+			b.Present = true;
+			b.Sea = sea;
+			b.Level = level;
+			const float sp = hm.GetSpacing();
+			b.Mask.Origin = hm.SamplePosition(i0, j0);
+			b.Mask.Spacing = sp;
+			b.Mask.W = static_cast<int>(i1 - i0 + 1);
+			b.Mask.H = static_cast<int>(j1 - j0 + 1);
+			b.Mask.Cells.assign(static_cast<size_t>(b.Mask.W) * static_cast<size_t>(b.Mask.H), 0);
+			auto at = [&](uint32_t i, uint32_t j) -> uint8_t& { return b.Mask.Cells[static_cast<size_t>(j - j0) * static_cast<size_t>(b.Mask.W) + (i - i0)]; };
+			for (const uint32_t c : cells) at(c % n, c / n) = 1;
+			std::vector<uint32_t> rim;
+			for (const uint32_t c : cells)
+			{
+				const uint32_t i = c % n, j = c / n;
+				for (int y = -1; y <= 1; ++y)
+					for (int x = -1; x <= 1; ++x)
+					{
+						const int ii = static_cast<int>(i) + x, jj = static_cast<int>(j) + y;
+						if (ii < static_cast<int>(i0) || jj < static_cast<int>(j0) || ii > static_cast<int>(i1) || jj > static_cast<int>(j1)) continue;
+						if (!at(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj)) && hm.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj)) < level)
+							rim.push_back(static_cast<uint32_t>(jj) * n + static_cast<uint32_t>(ii));
+					}
+			}
+			for (const uint32_t c : rim) at(c % n, c / n) = 1;
+			b.Center = 0.5f * (hm.SamplePosition(i0, j0) + hm.SamplePosition(i1, j1));
+			float radius = 0.0f, deepest = 0.0f;
+			double volume = 0.0;
+			for (const uint32_t c : cells)
+			{
+				const uint32_t i = c % n, j = c / n;
+				radius = std::max(radius, glm::distance(b.Center, hm.SamplePosition(i, j)));
+				const float depth = std::max(0.0f, level - hm.At(i, j));
+				deepest = std::max(deepest, depth);
+				volume += static_cast<double>(depth) * sp * sp;
+			}
+			b.Radius = radius + sp;
+			b.Outlet = b.Center;
+			b.Area = static_cast<float>(cells.size()) * sp * sp;
+			b.Volume = static_cast<float>(volume);
+			b.MaxDepth = deepest;
+			return b;
+		}
+	}
+
+	PlanLocalGround BuildPlanLocalGround(const WorldPlan& plan, const WorldBiomeCatalog& catalog, glm::vec2 site, float size, uint32_t resolution,
+		const ChunkDesc& desc, const std::vector<ChunkEdit>& edits)
+	{
+		PlanLocalGround g;
+		g.Site = site;
+		g.Size = size;
+		const uint32_t n = std::max(2u, resolution);
+		g.Height = Heightmap(n, size);
+		const size_t count = static_cast<size_t>(n) * n;
+		std::vector<uint8_t> water(count);
+		std::vector<float> surface(count);
+		g.PlanBiome.resize(count);
+		g.LocalBiome.resize(count);
+		g.Moisture.resize(count);
+		g.Fertility.resize(count);
+		g.Dryness.resize(count);
+		g.Wetness.resize(count);
+		std::vector<ChunkEdit> near;
+		const glm::vec2 lo = site - 0.5f * size, hi = site + 0.5f * size;
+		for (const ChunkEdit& e : edits)
+			if (glm::length(e.Centre - glm::clamp(e.Centre, lo, hi)) < e.Radius) near.push_back(e);
+		float maxWood = 0.0f;
+		for (const WorldBiomeDef& b : catalog.Biomes) maxWood = std::max(maxWood, b.Wood);
+		const uint32_t seed = plan.Desc.Seed * 2654435761u ^ 0x6a09e667u;
+		const Field f(plan);
+		Heightmap& hm = g.Height;
+		// The samples, as a chunk has them (the same function at the same world points), and the plan's fertility and wood there.
+		Jobs::ForEach(n, [&](size_t row)
+		{
+			const uint32_t j = static_cast<uint32_t>(row);
+			for (uint32_t i = 0; i < n; ++i)
+			{
+				const glm::vec2 p = site + hm.SamplePosition(i, j);
+				const size_t k = g.Index(i, j);
+				float top = 0.0f;
+				float h = ChunkGroundAt(plan, desc, p, &water[k], &top, &g.PlanBiome[k]);
+				if (!near.empty())
+				{
+					h += EditAt(near, p);
+					top = water[k] == static_cast<uint8_t>(WorldWater::None) ? h : std::max(top, h);
+				}
+				hm.At(i, j) = h;
+				surface[k] = top;
+				g.Fertility[k] = plan.Fertility.empty() ? 0.5f : std::clamp(f.Bilinear(plan.Fertility, p), 0.0f, 1.0f);
+				// Groves: clumps some tens of metres across, as many as the biome's wood (its share of the land under trees).
+				const uint8_t b = g.PlanBiome[k];
+				const float cover = b < catalog.Biomes.size() && maxWood > 0.0f ? std::clamp(0.9f * catalog.Biomes[b].Wood / maxWood, 0.0f, 0.9f) : 0.0f;
+				const float grove = 0.75f * TerrainNoise::Fbm(p.x / 70.0f, p.y / 70.0f, 4, seed + 31u) + 0.25f * TerrainNoise::ValueNoise(p.x / 11.0f, p.y / 11.0f, seed + 32u);
+				// (Fbm stays mostly in 0.3..0.7: the cover is spread over that span)
+				g.Moisture[k] = std::clamp(g.ForestThreshold + (grove - (0.7f - 0.4f * cover)), 0.0f, 1.0f);
+			}
+		}, 4);
+
+		// The local biomes: water, the shore just above it, bare rock on the steep, snow on a glacier, dunes in a desert, forest or meadow.
+		const float sp = hm.GetSpacing();
+		const int reach = std::max(1, static_cast<int>(std::ceil(3.0f / sp)));
+		int desertSamples = 0, land = 0;
+		auto biomeId = [&](uint8_t b) -> const std::string& { static const std::string none; return b < catalog.Biomes.size() ? catalog.Biomes[b].Id : none; };
+		for (uint32_t j = 0; j < n; ++j)
+			for (uint32_t i = 0; i < n; ++i)
+			{
+				const size_t k = g.Index(i, j);
+				const float h = hm.At(i, j);
+				if (water[k] != static_cast<uint8_t>(WorldWater::None) && h < surface[k] - 0.02f) { g.LocalBiome[k] = static_cast<uint8_t>(Biome::Water); continue; }
+				++land;
+				const std::string& id = biomeId(g.PlanBiome[k]);
+				if (id == "desert") ++desertSamples;
+				g.Dryness[k] = id == "steppe" || id == "savanna" || id == "desert" ? 1.0f : id == "tundra" || id == "mediterranean" ? 0.45f : 0.0f;
+				g.Wetness[k] = id == "wetland" || id == "mangrove" ? 1.0f : 0.0f;
+				bool shore = false;
+				for (int y = -reach; y <= reach && !shore; ++y)
+					for (int x = -reach; x <= reach; ++x)
+					{
+						const int ii = static_cast<int>(i) + x, jj = static_cast<int>(j) + y;
+						if (ii < 0 || jj < 0 || ii >= static_cast<int>(n) || jj >= static_cast<int>(n)) continue;
+						const size_t o = g.Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+						if (water[o] != static_cast<uint8_t>(WorldWater::None) && h < surface[o] + 0.8f) { shore = true; break; }
+					}
+				const uint32_t il = i > 0 ? i - 1 : i, ir = std::min(n - 1, i + 1), jl = j > 0 ? j - 1 : j, jr = std::min(n - 1, j + 1);
+				const float gx = (hm.At(ir, j) - hm.At(il, j)) / (static_cast<float>(ir - il) * sp), gz = (hm.At(i, jr) - hm.At(i, jl)) / (static_cast<float>(jr - jl) * sp);
+				const float slopeDeg = glm::degrees(std::atan(std::sqrt(gx * gx + gz * gz)));
+				const bool high = id == "alpine" || id == "glacier";
+				Biome b = Biome::Meadow;
+				if (shore) b = Biome::Shore;
+				else if (slopeDeg > (high ? 26.0f : 33.0f)) b = Biome::Rock;
+				else if (id == "glacier") b = Biome::Snow;
+				else if (id == "desert") b = Biome::Dunes;
+				else if (g.Moisture[k] > g.ForestThreshold) b = Biome::Forest;
+				g.LocalBiome[k] = static_cast<uint8_t>(b);
+			}
+		g.Desert = land > 0 && desertSamples * 2 > land;
+
+		// The lakes and the sea: each connected body of lake samples one lake (at the highest surface in it), all the sea one body.
+		{
+			std::vector<uint8_t> seen(count, 0);
+			std::vector<uint32_t> stack, cells, sea;
+			std::vector<LakeBody> lakes;
+			for (size_t start = 0; start < count; ++start)
+			{
+				const WorldWater w = static_cast<WorldWater>(water[start]);
+				if (seen[start] || (w != WorldWater::Lake && w != WorldWater::Ocean)) continue;
+				if (w == WorldWater::Ocean) { seen[start] = 1; sea.push_back(static_cast<uint32_t>(start)); continue; }
+				cells.clear();
+				stack.assign(1, static_cast<uint32_t>(start));
+				seen[start] = 1;
+				float level = -1e30f;
+				while (!stack.empty())
+				{
+					const uint32_t c = stack.back();
+					stack.pop_back();
+					cells.push_back(c);
+					level = std::max(level, surface[c]);
+					const uint32_t i = c % n, j = c / n;
+					const uint32_t next[4][2] = { { i + 1, j }, { i - 1, j }, { i, j + 1 }, { i, j - 1 } };
+					for (const auto& q : next)
+					{
+						if (q[0] >= n || q[1] >= n) continue;   // (i - 1 at 0 wraps past n)
+						const uint32_t o = q[1] * n + q[0];
+						if (!seen[o] && water[o] == static_cast<uint8_t>(WorldWater::Lake)) { seen[o] = 1; stack.push_back(o); }
+					}
+				}
+				if (cells.size() >= 4) lakes.push_back(WaterBody(hm, cells, level, false));
+			}
+			std::sort(lakes.begin(), lakes.end(), [](const LakeBody& a, const LakeBody& b) { return a.Area > b.Area; });
+			for (size_t k = 0; k < lakes.size(); ++k)
+			{
+				if (k == 0) g.Water.SetLake(lakes[k]);
+				else g.Water.AddLake(lakes[k]);
+			}
+			g.Lakes = static_cast<int>(lakes.size());
+			if (!sea.empty()) { g.Water.AddLake(WaterBody(hm, sea, 0.0f, true)); g.Sea = true; }
+		}
+
+		// The rivers: the plan's river cells near the map, chained downstream from where each starts (or enters the map) to the lake or the
+		// sea it reaches, the edge, or the river it joins. Each cell's line is walked in warped space and taken back to the ground.
+		{
+			const int N = f.N;
+			const float cell = plan.Desc.Cell;
+			const float margin = 0.5f * size + 2.0f * cell;
+			int ci0 = 0, cj0 = 0, ci1 = 0, cj1 = 0;
+			f.Locate(site - margin, ci0, cj0);
+			f.Locate(site + margin, ci1, cj1);
+			auto inSet = [&](int i, int j) { return i >= ci0 && j >= cj0 && i <= ci1 && j <= cj1 && f.Water(i, j) == WorldWater::River; };
+			std::vector<uint8_t> hasUp(static_cast<size_t>(N) * N, 0), used(static_cast<size_t>(N) * N, 0);
+			for (int j = cj0; j <= cj1; ++j)
+				for (int i = ci0; i <= ci1; ++i)
+				{
+					int di = i, dj = j;
+					if (inSet(i, j) && f.Downstream(i, j, di, dj) && inSet(di, dj)) hasUp[f.Cell(di, dj)] = 1;
+				}
+			// sources first, then (a loop of cells, or what is left) any cell not yet walked; in a fixed order
+			std::vector<std::pair<int, int>> starts;
+			for (int pass = 0; pass < 2; ++pass)
+				for (int j = cj0; j <= cj1; ++j)
+					for (int i = ci0; i <= ci1; ++i)
+						if (inSet(i, j) && (pass == 1 || !hasUp[f.Cell(i, j)])) starts.emplace_back(i, j);
+			const float halfMap = 0.5f * size;
+			for (const auto& [si, sj] : starts)
+			{
+				if (used[f.Cell(si, sj)]) continue;
+				RiverData r;
+				float widest = 0.0f, deepest = 0.0f;
+				glm::vec2 guess(0.0f);
+				bool haveGuess = false;
+				auto flush = [&]()
+				{
+					if (r.Points.size() >= 2)
+					{
+						r.HalfWidth = widest;
+						r.Depth = deepest;
+						g.Water.AddRiver(r);
+						++g.Rivers;
+					}
+					r = RiverData();
+					widest = deepest = 0.0f;
+				};
+				int i = si, j = sj;
+				while (true)
+				{
+					used[f.Cell(i, j)] = 1;
+					const RiverReach reachOf = ReachOf(f, i, j);
+					const int di = reachOf.Di, dj = reachOf.Dj;
+					const bool down = reachOf.Down;
+					const WorldWater dw = reachOf.Into;
+					const float ha = reachOf.HighA, hb = reachOf.HighB, flow = reachOf.Flow, half = reachOf.Half, depth = reachOf.Depth;
+					float len = 0.0f;
+					for (int k = 0; k < kRiverPieces; ++k) len += glm::length(reachOf.Points[k + 1] - reachOf.Points[k]);
+					const int steps = std::max(1, static_cast<int>(std::ceil(len / 5.0f)));
+					const bool last = !down || dw != WorldWater::River || !inSet(di, dj) || used[f.Cell(di, dj)];
+					for (int s = 0; s < steps + (last ? 1 : 0); ++s)
+					{
+						const float t = static_cast<float>(s) / static_cast<float>(steps);
+						const float u = t * static_cast<float>(kRiverPieces);
+						const int piece = std::min(kRiverPieces - 1, static_cast<int>(u));
+						const glm::vec2 target = glm::mix(reachOf.Points[piece], reachOf.Points[piece + 1], u - static_cast<float>(piece));
+						glm::vec2 p = haveGuess ? guess : target - (RiverWarp(plan, target) - target);
+						if (!InvertRiverWarp(plan, target, p)) { haveGuess = false; continue; }
+						guess = p;
+						haveGuess = true;
+						const glm::vec2 local = p - site;
+						if (std::abs(local.x) > halfMap || std::abs(local.y) > halfMap) { flush(); continue; }
+						// (a point that jumped, where the warp nearly folds, starts a new piece rather than drawing water across the land)
+						if (!r.Points.empty() && glm::length(glm::vec2(r.Points.back().x, r.Points.back().z) - local) > 30.0f) flush();
+						r.Points.emplace_back(local.x, glm::mix(ha, hb, t) - 0.4f, local.y);
+						r.Speed.push_back(std::clamp(0.4f + 0.04f * std::sqrt(flow), 0.4f, 1.6f));
+						r.HalfWidths.push_back(half);
+						widest = std::max(widest, half);
+						deepest = std::max(deepest, depth);
+					}
+					if (last)
+					{
+						if (down && dw == WorldWater::Lake) r.MouthLength = 3.0f * half;
+						r.Sea = down && dw == WorldWater::Ocean;
+						break;
+					}
+					i = di; j = dj;
+				}
+				flush();
+			}
+		}
+		return g;
 	}
 }

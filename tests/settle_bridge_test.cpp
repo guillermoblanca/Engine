@@ -120,6 +120,22 @@ int GBTest_settle_bridge(int, char**)
 		s.Desc.RockBudget = 20;
 		const GB::GeneratedWorld w = GB::WorldGenerator::GenerateData(s.Desc);
 		Check(w.TerrainRef != nullptr && !w.Maps.Empty(), "the local map generates");
+
+		// On the plan's own ground: its heights, as they are, and its water.
+		GB::LocalWorldSpec g = GB::LocalWorldFor(plan, catalog, p, 192.0f);
+		g.Desc.Resolution = 129;
+		g.Desc.TreeBudget = 60;
+		g.Desc.RockBudget = 20;
+		GB::UsePlanGround(g, plan, catalog);
+		Check(g.Desc.Ground && g.Desc.Ground->Height.GetResolution() == 129 && g.Desc.Ground->Height.GetSize() == 192.0f, "the plan's ground is cut for the map");
+		const GB::GeneratedWorld pw = GB::WorldGenerator::GenerateData(g.Desc);
+		Check(pw.TerrainRef != nullptr && !pw.Maps.Empty(), "the local map generates on the plan's ground");
+		if (pw.TerrainRef)
+		{
+			const GB::Heightmap& hm = pw.TerrainRef->GetHeightmap();
+			Check(hm.At(64, 64) == g.Desc.Ground->Height.At(64, 64) && hm.At(3, 100) == g.Desc.Ground->Height.At(3, 100), "its terrain is the plan's ground");
+			Check(pw.TerrainRef->Water().Rivers().size() == static_cast<size_t>(g.Desc.Ground->Rivers), "and its rivers");
+		}
 	}
 
 	if (failures == 0) std::printf("settle_bridge: ok\n");

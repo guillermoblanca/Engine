@@ -1,6 +1,8 @@
 #include "GB/Game/SettleBridge.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <cstdio>
 
 namespace GB
@@ -89,6 +91,19 @@ namespace GB
 		forest *= std::clamp(0.6f + static_cast<float>(land ? wood / land : 0.0) / 2000.0f, 0.5f, 1.2f);
 		d.ForestAmount = std::clamp(forest, 0.0f, 0.9f);
 		return s;
+	}
+
+	void UsePlanGround(LocalWorldSpec& s, const WorldPlan& plan, const WorldBiomeCatalog& catalog)
+	{
+		WorldDesc& d = s.Desc;
+		const int tiles = std::clamp(d.Tiles, 1, 4);
+		const uint32_t samples = (std::max(d.Resolution, 2u) - 1u) * static_cast<uint32_t>(tiles) + 1u;
+		auto ground = std::make_shared<PlanLocalGround>(BuildPlanLocalGround(plan, catalog, s.Site, d.Extent(), samples));
+		if (ground->Desert) { d.Type = WorldType::Desert; d.ForestAmount = 0.0f; }
+		else if (d.Type == WorldType::Desert) d.Type = WorldType::Temperate;
+		d.River = ground->Rivers > 0;
+		d.Lake = ground->Lakes > 0;
+		d.Ground = std::move(ground);
 	}
 
 	std::map<std::string, ResourceNodeDef> NodesForGround(const std::map<std::string, ResourceNodeDef>& nodes, MaterialMask present)

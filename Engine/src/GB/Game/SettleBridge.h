@@ -1,6 +1,7 @@
 #pragma once
 #include "GB/Game/Nomads.h"
 #include "GB/Gameplay/Items.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Plan/WorldPlan.h"
 #include "GB/World/WorldGen.h"
 #include <map>
@@ -34,6 +35,11 @@ namespace GB
 
 	// The local map for a site of the plan: `size` metres a side (the generator's), `tiles` a side (WorldDesc::Tiles).
 	LocalWorldSpec LocalWorldFor(const WorldPlan& plan, const WorldBiomeCatalog& catalog, glm::vec2 site, float size = 360.0f, int tiles = 1);
+
+	// The plan's own ground for the map (WorldDesc::Ground: its relief, rivers, lakes, sea, biomes and groves, GB/World/Plan/PlanChunks.h)
+	// instead of the generator's terrain for the type: cut from the plan at the site, Extent() metres a side, at the desc's samples. Some
+	// tenths of a second for a 360 m map (it runs on GB/Core/Jobs.h). A map of mostly desert becomes the desert type.
+	void UsePlanGround(LocalWorldSpec& spec, const WorldPlan& plan, const WorldBiomeCatalog& catalog);
 
 	// The content's resource nodes as the local ground holds them: the nodes of a material the plan has there grow in more zones and more
 	// thickly; those of a material it lacks grow in one small zone at most (clay, flint, reeds, sand, wild grain: a trace a clan can still

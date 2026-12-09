@@ -1,5 +1,6 @@
 #pragma once
 #include "GB/World/Heightmap.h"
+#include "GB/World/Water/WaterField.h"
 #include "GB/World/Plan/WorldPlan.h"
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -70,10 +71,41 @@ namespace GB
 	// The ground at a point, as every chunk computes it (no edits): the plan's relief (bicubic), the detail, the river beds and the lake floors.
 	// `water`, `surface` and `biome` (any may be null) take what lies there.
 	float ChunkGroundAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p, uint8_t* water = nullptr, float* surface = nullptr, uint8_t* biome = nullptr);
+	// Where a river's bed is measured from: the beds lie along the lines between river cells' centres in this warped space (the meanders), so
+	// a point p is on a river's axis when RiverWarp(p) is on its line.
+	glm::vec2 RiverWarp(const WorldPlan& plan, glm::vec2 p);
 	ChunkKey ChunkKeyAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p);
 	int ChunksPerSide(const WorldPlan& plan, const ChunkDesc& desc);
 	// `edits`: all the world's (only those that reach the chunk count), applied in their order.
 	WorldChunk BuildChunk(const WorldPlan& plan, const ChunkDesc& desc, ChunkKey key, const std::vector<ChunkEdit>& edits = {});
+
+	// The ground of a local map (a settled clan's, the editor's view of a site) cut from the plan: the same samples a chunk has (ChunkGroundAt,
+	// the edits), on a square of `Size` metres centred on `Site` with the map's own origin at its centre (local = world - Site), and its water
+	// as the engine's WaterField holds it: each lake a body with its mask and level, the sea one body (Sea), each river of the plan a polyline
+	// along its bed (the meander warp inverted point by point) with its level and width. Plus what the local generator places by: the local
+	// biome of each sample (Biome: water, shore, meadow, forest, rock, snow, dunes), a moisture whose forest threshold is the plan's wood, and
+	// the plan's fertility. Plain CPU data (GB_WorldGen); WorldDesc::Ground hands it to the generator (GB/World/WorldGen.h).
+	struct PlanLocalGround
+	{
+		glm::vec2 Site{ 0.0f };
+		float Size = 0.0f;
+		Heightmap Height{ 2, 1.0f };
+		WaterField Water;
+		std::vector<uint8_t> LocalBiome;   // Biome (GB/World/Biome.h), per sample of Height
+		std::vector<uint8_t> PlanBiome;    // the catalogue's biome (kNoBiome under water)
+		std::vector<float> Moisture;       // 0..1: forest where it is over ForestThreshold
+		std::vector<float> Fertility;      // 0..1, the plan's
+		std::vector<float> Dryness;        // 0..1: dry grass (steppe, savanna, desert's edge)
+		std::vector<float> Wetness;        // 0..1: damp ground (wetland, mangrove, a river's banks)
+		float ForestThreshold = 0.5f;
+		bool Desert = false;               // most of the land is a desert biome: dunes, no forest
+		int Lakes = 0, Rivers = 0;
+		bool Sea = false;
+
+		size_t Index(uint32_t i, uint32_t j) const { return static_cast<size_t>(j) * Height.GetResolution() + i; }
+	};
+	PlanLocalGround BuildPlanLocalGround(const WorldPlan& plan, const WorldBiomeCatalog& catalog, glm::vec2 site, float size, uint32_t resolution,
+		const ChunkDesc& desc = ChunkDesc(), const std::vector<ChunkEdit>& edits = {});
 
 	struct ChunkStreamConfig
 	{
