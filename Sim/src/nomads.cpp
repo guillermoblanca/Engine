@@ -10,6 +10,8 @@
 // H6: with --chunks[=radius in m, 1000 by default] the ground is built in chunks of 512 m (4 m a sample) around the player's band and every
 // village, day by day as they move, and dropped behind them (GB/World/Plan/PlanChunks.h): the report gives what it cost, and ground.ppm shows
 // the ground around the player's band (4 km, 4 m a pixel).
+// --photos=5,100 takes a photo of every village (2 km, 2 m a pixel: GB/Game/NomadMap.h, RenderVillage) at the end of each year listed, into
+// photos/ with photos/index.tsv; tools/village_photos.py puts them side by side (each village then and now).
 #include "GB/Core/Jobs.h"
 #include "GB/Game/NomadMap.h"
 #include "GB/Game/Nomads.h"
@@ -80,6 +82,7 @@ int RunNomads(int argc, char** argv)
 	GB::NomadParams params;
 	float years = 3.0f;
 	float chunkRadius = 0.0f;   // H6: 0 = no chunks
+	std::vector<int> photoYears;
 	int mapsEvery = 0;
 	std::string out = "nomads", biomes = std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", ordersPath;
 	for (int i = 1; i < argc; ++i)
@@ -96,6 +99,13 @@ int RunNomads(int argc, char** argv)
 		else if (NomadArg(argv[i], "--threads", v)) GB::Jobs::SetThreads(static_cast<uint32_t>(std::max(0, std::atoi(v.c_str()))));
 		else if (NomadArg(argv[i], "--maps-every", v)) mapsEvery = std::max(0, std::atoi(v.c_str()));
 		else if (NomadArg(argv[i], "--biomes", v)) biomes = v;
+		else if (NomadArg(argv[i], "--photos", v))
+		{
+			std::stringstream list(v);
+			std::string item;
+			while (std::getline(list, item, ','))
+				if (const int y = std::atoi(item.c_str()); y > 0) photoYears.push_back(y);
+		}
 		else if (!std::strcmp(argv[i], "--chunks")) chunkRadius = 1000.0f;
 		else if (NomadArg(argv[i], "--chunks", v)) chunkRadius = std::max(100.0f, static_cast<float>(std::atof(v.c_str())));
 		else
@@ -146,6 +156,40 @@ int RunNomads(int argc, char** argv)
 		chunkPeakBytes = std::max(chunkPeakBytes, chunks.Bytes());
 	};
 	streamChunks();
+	// The photos of the villages (each year asked, at its end).
+	if (!photoYears.empty())
+	{
+		std::filesystem::create_directories(out + "/photos");
+		std::ofstream(out + "/photos/index.tsv") << "year\tid\tname\torigin\tpeople\tfields\tskills\ttrades\tfights\tallies\twars\tsettled\tbiome\tfile\n";
+	}
+	auto takePhotos = [&]()
+	{
+		const int year = world.Day() / 365;
+		std::ofstream index(out + "/photos/index.tsv", std::ios::app);
+		for (const GB::Band& b : world.Bands())
+		{
+			if (!b.Alive() || b.Bandit || b.State != GB::BandState::Settled) continue;
+			char name[96];
+			std::snprintf(name, sizeof name, "y%03d_b%03d.ppm", year, b.Id);
+			GB::WritePpm(GB::RenderVillage(plan, catalog, world, b.Id), out + "/photos/" + name);
+			std::string skills;
+			for (int k = 0; k < GB::kBandSkillCount; ++k)
+				if (b.Skills & (1u << k)) skills += (skills.empty() ? "" : ",") + std::string(GB::BandSkillTech(static_cast<GB::BandSkill>(k)));
+			int allies = 0, wars = 0;
+			for (const GB::Band& o : world.Bands())
+			{
+				if (o.Id == b.Id || !o.Alive()) continue;
+				allies += world.Allied(b.Id, o.Id) ? 1 : 0;
+				wars += world.AtWar(b.Id, o.Id) ? 1 : 0;
+			}
+			uint32_t ci = 0, cj = 0;
+			std::string biome = "-";
+			if (plan.CellOf(b.Position.x, b.Position.y, ci, cj) && plan.Biome[plan.Index(ci, cj)] < catalog.Biomes.size()) biome = catalog.Biomes[plan.Biome[plan.Index(ci, cj)]].Name;
+			index << year << "\t" << b.Id << "\t" << b.Name << "\t" << (b.Origin >= 0 ? world.Bands()[static_cast<size_t>(b.Origin)].Name : "-") << "\t" << b.Population << "\t"
+				<< b.Fields << "\t" << (skills.empty() ? "-" : skills) << "\t" << b.Trades << "\t" << b.Fights << "\t" << allies << "\t" << wars << "\t" << b.SettledDay / 365
+				<< "\t" << biome << "\t" << name << "\n";
+		}
+	};
 	const auto t1 = std::chrono::steady_clock::now();
 	for (int d = 0; d < days; ++d)
 	{
@@ -154,6 +198,7 @@ int RunNomads(int argc, char** argv)
 				std::fprintf(stderr, "day %d: band %d cannot take '%s'\n", world.Day(), orders[next].Band, GB::DescribeBandOrder(orders[next].Order).c_str());
 		world.Step();
 		streamChunks();
+		if (std::find(photoYears.begin(), photoYears.end(), world.Day() / 365) != photoYears.end() && world.Day() % 365 == 0) takePhotos();
 		if (mapsEvery > 0 && world.Day() % mapsEvery == 0)
 		{
 			char name[64];

@@ -5,6 +5,7 @@
 #include "GB/Core/Jobs.h"
 #include "GB/Game/NomadMap.h"
 #include "GB/Game/Nomads.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <string>
@@ -236,6 +237,27 @@ int GBTest_nomads(int, char**)
 		Check(outlaws, "a hungry village loses people to banditry");
 		Check(w.Bands().size() > 6 && w.Bands().back().Id == static_cast<int>(w.Bands().size()) - 1, "the outlaws are a band of their own");
 		Check(w.ReportMarkdown().find("Bandoleros") != std::string::npos, "the report names the outlaws");
+	}
+
+	// A photo of a village: an image of the size asked, the same twice; and a village past FissionAt founds a daughter village.
+	{
+		GB::NomadParams p = params;
+		p.FissionAt = 20.0f;
+		GB::NomadWorld w(summary, p);
+		GB::BandOrder settle;
+		GB::ParseBandOrder("settle", settle);
+		w.Order(0, settle);
+		w.RunDays(1);
+		const GB::Image a = GB::RenderVillage(plan, catalog, w, 0, 600.0f, 2.0f);
+		Check(a.IsValid() && a.Width == 300 && a.Pixels == GB::RenderVillage(plan, catalog, w, 0, 600.0f, 2.0f).Pixels, "a village's photo is drawn, the same twice");
+		w.RunDays(365);
+		bool daughter = false;
+		for (const GB::Band& b : w.Bands()) daughter = daughter || (!b.Bandit && b.Origin == 0 && b.State == GB::BandState::Settled);
+		Check(daughter, "a village past its size founds a daughter village");
+		std::vector<std::string> names;
+		for (const GB::Band& b : w.Bands()) names.push_back(b.Name);
+		std::sort(names.begin(), names.end());
+		Check(std::adjacent_find(names.begin(), names.end()) == names.end(), "no two bands share a name");
 	}
 
 	// The map: the plan's size times the scale.

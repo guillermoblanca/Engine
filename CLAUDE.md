@@ -180,6 +180,13 @@
   poblados (unos 12 ms por trozo, unos 160 KB cada uno) y deja `ground.ppm` y `ground_village.ppm` (`RenderChunkGround`); test `world_chunks`.
   Falta: dibujar los trozos en el editor (mallas por trozo como `WorldTilesGpu`), que el mapa local de un clan salga de los trozos (hoy
   `LocalWorldFor` usa el generador de siempre), árboles y rocas por trozo, y que los aldeanos y animales vivan solo en los trozos cargados.
+- **Fotos de los pueblos y crecimiento en siglos** (2026-12-09): `GBSim --nomads --years=100 --photos=5,100 --out=<dir>` hace una foto cenital de
+  cada poblado (`RenderVillage` en `GB/Game/NomadMap.h`: suelo de los trozos, una choza por familia, granero, campos por sus hectáreas sin
+  cruzar agua, caminos por su desgaste, empalizada si ha peleado, árboles del bioma talados alrededor según gente y años) y
+  `python tools/village_photos.py <dir>` las pone lado a lado (`photos/pueblos.png`, `pueblo_<id>.png`). Para que un pueblo crezca en un
+  siglo: campos de 0,6 ha por persona, granero de 400 días que se pudre menos (`GranaryDecay`), incursiones menos mortales y **fisión**
+  (`FissionAt` 90: un tercio funda una aldea hija a menos de 9 km; parentesco 0,7). Semilla 7: de 8 bandas de 25 a 27 poblados y ~1 400
+  personas en 100 años (unos 25 s). Nombres de banda únicos. Falta: el banco visual en 3D (editor) de esas mismas fotos.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

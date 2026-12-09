@@ -1,5 +1,7 @@
 #include "GB/Game/NomadMap.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Plan/WorldPlanImage.h"
+#include "GB/World/TerrainNoise.h"
 #include <algorithm>
 #include <cmath>
 
@@ -146,6 +148,252 @@ namespace GB
 				DrawDisc(im, p.x, p.y, 4.0f, 0, 0, 0);
 				DrawDisc(im, p.x, p.y, 3.0f, r, g, bl);
 			}
+		}
+		return im;
+	}
+
+	namespace
+	{
+		uint64_t PhotoMix(uint64_t x)
+		{
+			x += 0x9E3779B97F4A7C15ull;
+			x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+			x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+			return x ^ (x >> 31);
+		}
+		float PhotoUnit(uint64_t a, uint64_t b) { return static_cast<float>(PhotoMix(a * 0x100000001B3ull ^ PhotoMix(b)) >> 40) / static_cast<float>(1ull << 24); }
+
+		float Smoothstep01(float x)
+		{
+			const float t = std::clamp(x, 0.0f, 1.0f);
+			return t * t * (3.0f - 2.0f * t);
+		}
+		void Rect(Image& im, float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b)
+		{
+			for (int y = static_cast<int>(std::floor(y0)); y <= static_cast<int>(std::floor(y1)); ++y)
+				for (int x = static_cast<int>(std::floor(x0)); x <= static_cast<int>(std::floor(x1)); ++x) Put(im, x, y, r, g, b);
+		}
+		// A disc with no rim (DrawDisc rims its discs: a small one would be all rim).
+		void Fill(Image& im, float x, float y, float radius, uint8_t r, uint8_t g, uint8_t b)
+		{
+			radius = std::max(radius, 0.5f);
+			for (int py = static_cast<int>(std::floor(y - radius)); py <= static_cast<int>(std::ceil(y + radius)); ++py)
+				for (int px = static_cast<int>(std::floor(x - radius)); px <= static_cast<int>(std::ceil(x + radius)); ++px)
+				{
+					const float dx = static_cast<float>(px) + 0.5f - x, dy = static_cast<float>(py) + 0.5f - y;
+					if (dx * dx + dy * dy <= radius * radius) Put(im, px, py, r, g, b);
+				}
+		}
+		void Thick(Image& im, glm::vec2 a, glm::vec2 c, float width, uint8_t r, uint8_t g, uint8_t b)
+		{
+			const float len = glm::length(c - a);
+			const int steps = std::max(1, static_cast<int>(std::ceil(len)));
+			for (int s = 0; s <= steps; ++s)
+			{
+				const glm::vec2 p = a + (c - a) * (static_cast<float>(s) / static_cast<float>(steps));
+				Fill(im, p.x, p.y, width * 0.5f, r, g, b);
+			}
+		}
+	}
+
+	Image RenderVillage(const WorldPlan& plan, const WorldBiomeCatalog& catalog, const NomadWorld& world, int band, float size, float metresPerPixel)
+	{
+		const Band* v = world.Find(band);
+		if (!v) return Image();
+		const glm::vec2 centre = v->Position;
+		ChunkStreamer chunks(plan);
+		ChunkStreamConfig config;
+		config.LoadRadius = size * 0.75f;
+		config.DropRadius = size;
+		config.MaxBuilds = 4096;
+		config.MaxResident = 4096;
+		chunks.Update({ centre }, config);
+		Image im = RenderChunkGround(chunks, catalog, centre, size, metresPerPixel);
+		const glm::vec2 min = centre - size * 0.5f;
+		auto px = [&](glm::vec2 p) { return (p - min) / metresPerPixel; };
+		auto dry = [&](glm::vec2 p, float* slope = nullptr)
+		{
+			const WorldChunk* c = chunks.At(p);
+			if (!c) return false;
+			const float s = c->Spacing();
+			const uint32_t i = std::min(c->Samples - 2, static_cast<uint32_t>(std::max(0.0f, (p.x - c->Min.x) / s)));
+			const uint32_t j = std::min(c->Samples - 2, static_cast<uint32_t>(std::max(0.0f, (p.y - c->Min.y) / s)));
+			if (c->Water[c->Index(i, j)] != 0) return false;
+			if (slope)
+			{
+				const float h = c->Height[c->Index(i, j)];
+				*slope = std::max(std::abs(c->Height[c->Index(i + 1, j)] - h), std::abs(c->Height[c->Index(i, j + 1)] - h)) / s;
+			}
+			return true;
+		};
+		auto nearWater = [&](glm::vec2 p, float r)
+		{
+			for (int k = 0; k < 8; ++k)
+			{
+				const float a = 0.785398f * static_cast<float>(k);
+				if (!dry(p + glm::vec2(std::cos(a), std::sin(a)) * r)) return true;
+			}
+			return !dry(p);
+		};
+
+		// The trees of the biome (as many as its wood allows, in groves), cut back around the village: the clearing grows with its people and
+		// the years it has burnt wood (the photo of a village a century old shows the woods gone far around it).
+		{
+			float maxWood = 0.001f;
+			for (const WorldBiomeDef& b : catalog.Biomes) maxWood = std::max(maxWood, b.Wood);
+			const float years = v->State == BandState::Settled ? static_cast<float>(world.Day() - v->SettledDay) / 365.0f : 0.0f;
+			const float cleared = v->State == BandState::Settled ? 60.0f + 5.5f * std::sqrt(v->Population * std::max(1.0f, years)) : 25.0f;
+			const float stepT = 7.0f;
+			const int cells = static_cast<int>(size / stepT);
+			for (int j = 0; j <= cells; ++j)
+				for (int i = 0; i <= cells; ++i)
+				{
+					const uint64_t key = static_cast<uint64_t>(static_cast<int64_t>(std::floor((min.x) / stepT)) + i) * 1000003ull ^ static_cast<uint64_t>(static_cast<int64_t>(std::floor(min.y / stepT)) + j);
+					const glm::vec2 p = glm::vec2(std::floor(min.x / stepT) + static_cast<float>(i), std::floor(min.y / stepT) + static_cast<float>(j)) * stepT +
+						glm::vec2(PhotoUnit(key, 1), PhotoUnit(key, 2)) * stepT;
+					const WorldChunk* c = chunks.At(p);
+					if (!c) continue;
+					const float sp = c->Spacing();
+					const uint32_t si = std::min(c->Samples - 1, static_cast<uint32_t>(std::max(0.0f, (p.x - c->Min.x) / sp)));
+					const uint32_t sj = std::min(c->Samples - 1, static_cast<uint32_t>(std::max(0.0f, (p.y - c->Min.y) / sp)));
+					const size_t k = c->Index(si, sj);
+					if (c->Water[k] != 0 || c->Biome[k] >= catalog.Biomes.size()) continue;
+					const float wood = catalog.Biomes[c->Biome[k]].Wood / maxWood;
+					const float grove = std::clamp((GB::TerrainNoise::Fbm(p.x / 140.0f, p.y / 140.0f, 3, 977u) - 0.35f) * 2.5f, 0.0f, 1.0f);
+					float keep = wood * (0.25f + 0.75f * grove);
+					const float d = glm::length(p - centre);
+					keep *= Smoothstep01((d - cleared) / (0.6f * cleared + 40.0f));
+					if (PhotoUnit(key, 3) >= keep) continue;
+					const glm::vec2 q = px(p);
+					const float r = (2.2f + 1.8f * PhotoUnit(key, 4)) / metresPerPixel;
+					const auto& col = catalog.Biomes[c->Biome[k]].Color;
+					Fill(im, q.x + 0.6f, q.y + 0.8f, r, static_cast<uint8_t>(col[0] * 0.25f), static_cast<uint8_t>(col[1] * 0.3f), static_cast<uint8_t>(col[2] * 0.25f));
+					Fill(im, q.x, q.y, r * 0.9f, static_cast<uint8_t>(30 + col[0] * 0.2f), static_cast<uint8_t>(60 + col[1] * 0.25f), static_cast<uint8_t>(25 + col[2] * 0.15f));
+					Fill(im, q.x - r * 0.25f, q.y - r * 0.3f, r * 0.45f, static_cast<uint8_t>(60 + col[0] * 0.25f), static_cast<uint8_t>(95 + col[1] * 0.25f), static_cast<uint8_t>(45 + col[2] * 0.15f));
+				}
+		}
+
+		// The roads: earth tracks from village to village, a smooth curve through the centres of their cells, wider the more worn.
+		for (const NomadRoute& r : world.Routes())
+		{
+			const Band* ra = world.Find(r.A);
+			const Band* rb = world.Find(r.B);
+			if (!ra || !rb) continue;
+			const uint32_t n = plan.N;
+			std::vector<glm::vec2> pts{ ra->Position };
+			std::vector<float> wear{ 0.0f };
+			for (const uint32_t cell : r.Cells) { pts.push_back(plan.CellCentre(cell % n, cell / n)); wear.push_back(world.RoadAt(cell % n, cell / n)); }
+			pts.push_back(rb->Position);
+			wear.push_back(0.0f);
+			for (size_t k = 0; k + 1 < pts.size(); ++k)
+			{
+				const glm::vec2 p0 = pts[k == 0 ? 0 : k - 1], p1 = pts[k], p2 = pts[k + 1], p3 = pts[std::min(pts.size() - 1, k + 2)];
+				if (glm::length(p1 - centre) > size && glm::length(p2 - centre) > size) continue;
+				const float w = std::max(wear[k], wear[k + 1]);
+				const float width = (2.5f + 4.0f * w) / metresPerPixel;
+				glm::vec2 last = px(p1);
+				for (int t = 1; t <= 16; ++t)
+				{
+					const float u = static_cast<float>(t) / 16.0f, u2 = u * u, u3 = u2 * u;
+					const glm::vec2 p = 0.5f * (2.0f * p1 + (p2 - p0) * u + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * u2 + (3.0f * p1 - p0 - 3.0f * p2 + p3) * u3);
+					const glm::vec2 q = px(p);
+					if (dry(p))   // over water the track stops (a ford, a ferry): no road drawn across a lake
+					{
+						Thick(im, last, q, width + 1.5f, 120, 95, 60);
+						Thick(im, last, q, width, 196, 170, 120);
+					}
+					last = q;
+				}
+			}
+		}
+
+		// The huts, then the fields around them (nearest first on a grid of plots, dry and not too steep).
+		const int huts = v->State == BandState::Settled ? std::max(1, static_cast<int>(std::ceil(v->Population / 5.0f))) : 0;
+		const float hamlet = 24.0f + 13.0f * std::sqrt(static_cast<float>(huts));
+		std::vector<glm::vec2> placed;
+		for (int k = 0, tries = 0; k < huts && tries < huts * 60; ++tries)
+		{
+			const float a = 6.2831853f * PhotoUnit(static_cast<uint64_t>(band) * 7919 + 1, static_cast<uint64_t>(tries) * 2);
+			const float r = hamlet * std::sqrt(PhotoUnit(static_cast<uint64_t>(band) * 7919 + 1, static_cast<uint64_t>(tries) * 2 + 1));
+			const glm::vec2 p = centre + glm::vec2(std::cos(a), std::sin(a)) * r;
+			if (!dry(p)) continue;
+			bool room = true;
+			for (const glm::vec2& q : placed) room = room && glm::length(q - p) > 16.0f;
+			if (!room) continue;
+			placed.push_back(p);
+			++k;
+		}
+		const float plot = 40.0f, gap = 4.0f;   // 0.16 ha a plot
+		int plots = v->State == BandState::Settled ? static_cast<int>(std::round(v->Fields / (plot * plot * 1e-4f))) : 0;
+		struct Plot { float D; glm::vec2 P; };
+		std::vector<Plot> grid;
+		const int reach = static_cast<int>(size * 0.5f / (plot + gap));
+		for (int j = -reach; j <= reach; ++j)
+			for (int i = -reach; i <= reach; ++i)
+			{
+				const glm::vec2 p = centre + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * (plot + gap);
+				const float d = glm::length(p - centre) * (0.85f + 0.3f * PhotoUnit(static_cast<uint64_t>(band) * 31 + 5, static_cast<uint64_t>((j + 512) * 1024 + i + 512)));
+				if (glm::length(p - centre) < hamlet + plot) continue;
+				grid.push_back({ d, p });
+			}
+		std::sort(grid.begin(), grid.end(), [](const Plot& a, const Plot& b) { return a.D < b.D || (a.D == b.D && (a.P.x < b.P.x || (a.P.x == b.P.x && a.P.y < b.P.y))); });
+		for (const Plot& g : grid)
+		{
+			if (plots <= 0) break;
+			float slope = 0.0f;
+			if (!dry(g.P, &slope) || slope > 0.25f || nearWater(g.P, plot * 0.6f)) continue;
+			bool reachable = true;   // a field the village walks to: none across a lake or a bay
+			for (int k = 1; k < 12 && reachable; ++k) reachable = dry(glm::mix(centre, g.P, static_cast<float>(k) / 12.0f));
+			if (!reachable) continue;
+			const float crop = PhotoUnit(static_cast<uint64_t>(band) * 131 + 9, static_cast<uint64_t>(g.P.x * 7.0f + g.P.y * 13.0f));
+			// grain gold, barley pale, pulses green, fallow earth
+			static const uint8_t crops[][3] = { { 212, 180, 90 }, { 222, 205, 140 }, { 150, 170, 80 }, { 140, 105, 70 } };
+			const auto& cc = crops[crop < 0.45f ? 0 : (crop < 0.65f ? 1 : (crop < 0.82f ? 2 : 3))];
+			const uint8_t r = cc[0], gr = cc[1], b = cc[2];
+			const float shrink = plot * 0.5f * (0.82f + 0.18f * PhotoUnit(static_cast<uint64_t>(band) * 17 + 3, static_cast<uint64_t>(g.P.x * 3.0f + g.P.y * 5.0f)));
+			const glm::vec2 a = px(g.P - shrink), c = px(g.P + shrink);
+			Rect(im, a.x, a.y, c.x, c.y, r, gr, b);
+			// furrows
+			for (float y = a.y + 1.0f; y < c.y; y += 3.0f) Line(im, a.x, y, c.x, y, static_cast<uint8_t>(r * 0.85f), static_cast<uint8_t>(gr * 0.85f), static_cast<uint8_t>(b * 0.85f));
+			--plots;
+		}
+		// A palisade once the village has fought; the granary in the middle (bigger with pottery: jars), a kiln or a furnace with the skills.
+		if (v->Fights > 0 && v->State == BandState::Settled)
+		{
+			const glm::vec2 c = px(centre);
+			const float r = (hamlet + 8.0f) / metresPerPixel;
+			for (int k = 0; k < 720; ++k)
+			{
+				const float a = 6.2831853f * static_cast<float>(k) / 720.0f;
+				Fill(im, c.x + std::cos(a) * r, c.y + std::sin(a) * r, 1.0f, 90, 60, 30);
+			}
+		}
+		for (const glm::vec2& p : placed)
+		{
+			const glm::vec2 q = px(p);
+			Fill(im, q.x + 1.5f, q.y + 1.8f, 6.0f / metresPerPixel, 35, 30, 20);
+			Fill(im, q.x, q.y, 6.0f / metresPerPixel, 90, 55, 30);
+			Fill(im, q.x - 0.8f, q.y - 0.8f, 4.4f / metresPerPixel, 185, 140, 80);
+			Fill(im, q.x, q.y, 1.2f / metresPerPixel, 60, 40, 25);
+		}
+		if (v->State == BandState::Settled)
+		{
+			const glm::vec2 q = px(centre);
+			const float g = (v->Knows(BandSkill::Pottery) ? 7.0f : 5.0f) / metresPerPixel;
+			Rect(im, q.x - g, q.y - g, q.x + g, q.y + g, 70, 50, 30);
+			Rect(im, q.x - g + 1, q.y - g + 1, q.x + g - 1, q.y + g - 1, 185, 150, 95);
+			if (v->Knows(BandSkill::Pottery)) Fill(im, q.x + g + 6.0f, q.y, 2.5f, 160, 70, 40);
+			if (v->Knows(BandSkill::Smelting)) { Fill(im, q.x - g - 6.0f, q.y, 3.0f, 40, 40, 40); Fill(im, q.x - g - 6.0f, q.y, 1.5f, 240, 120, 30); }
+		}
+		// The others nearby: villages as a ring, bands as a dot.
+		for (const Band& o : world.Bands())
+		{
+			if (o.Id == band || !o.Alive()) continue;
+			const glm::vec2 q = px(o.Position);
+			if (q.x < -10.0f || q.y < -10.0f || q.x > static_cast<float>(im.Width) + 10.0f || q.y > static_cast<float>(im.Height) + 10.0f) continue;
+			uint8_t r, g, b;
+			BandColour(o.Bandit ? 9 : o.Id, r, g, b);
+			DrawDisc(im, q.x, q.y, o.State == BandState::Settled ? 6.0f : 4.0f, r, g, b);
 		}
 		return im;
 	}

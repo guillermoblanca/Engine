@@ -82,8 +82,9 @@ namespace GB
 		float SettledRadius = 3000.0f;     // metres of the land a village works (and EvaluateSite looks at)
 		float CarryDays = 8.0f;            // days of food a moving band carries
 		float CampStoreDays = 45.0f;       // days of food a band can lay up in a camp (more in the cold)
-		float VillageStoreDays = 180.0f;   // in a village (pits and jars)
+		float VillageStoreDays = 400.0f;   // in a village (pits and jars)
 		float StoreDecay = 0.006f;         // part of the store that spoils a day (half in the frost)
+		float GranaryDecay = 0.0015f;      // the same in a village's granary (dry grain in pits and jars)
 		float BirthRate = 0.045f, DeathRate = 0.022f;   // a year, with full bellies
 		float Starvation = 0.9f;           // extra deaths a year with nothing to eat
 		float Cold = 0.4f;                 // extra deaths a year with no fire in the hardest cold (more on the move, less in a village)
@@ -94,7 +95,7 @@ namespace GB
 		float SettleScore = 0.66f;         // a band settles on a site at least this good it knows...
 		float SettleAfterDays = 540.0f;    // ...after wandering this long (or sooner, on a site of SettleScore + 0.1), once it knows tillage
 		float FieldYield = 900.0f;         // person-days a hectare of field gives a year at fertility 1 (harvest in late summer)
-		float FieldsPerPerson = 0.3f;      // hectares of field a village works per person
+		float FieldsPerPerson = 0.6f;      // hectares of field a village works per person
 		float ClearPerDay = 0.004f;        // hectares a person clears in a day of spring
 		// H5: the peoples between them. Bands that meet trade (and grow friendlier, and learn from each other) or fight (when hunger
 		// presses and they are not friends); villages at peace within RouteRange of each other open a road and trade along it every
@@ -110,6 +111,11 @@ namespace GB
 		float BanditShare = 0.15f;         // of its people
 		float RaidChance = 0.1f;           // a day, bandits that are near a band or a village with stores
 		int BanditYears = 2;               // bandits disperse after so long
+		// A village that outgrows itself sends some of its people to found a daughter village (the way farming spread): after the harvest,
+		// past FissionAt people, FissionShare of them go to the best free site within FissionRange.
+		float FissionAt = 90.0f;
+		float FissionShare = 0.35f;
+		float FissionRange = 9000.0f;
 		float QuarrelChance = 0.05f;       // each TradeEvery days, of a quarrel between two villages within RouteRange that are not allies
 		float Rivalry = 0.12f;             // each TradeEvery days, what two villages lose to each other when their lands overlap fully
 	};
@@ -233,6 +239,7 @@ namespace GB
 		void Encounter(Band& x, Band& y);
 		void Peoples();                       // every TradeEvery days: roads, trade along them, alliances and wars, raids
 		void Banditry();
+		void Fission();
 		bool Fight(Band& attacker, Band& defender, const char* what);
 		void Exchange(Band& x, Band& y, float warmth);
 		float TravelAt(const SummaryCell& c, size_t index) const;

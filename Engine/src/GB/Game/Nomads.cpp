@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <iterator>
 #include <sstream>
 
 namespace GB
@@ -45,13 +47,27 @@ namespace GB
 			return h;
 		}
 
-		std::string BandName(uint64_t seed, int id)
+		// A name no other band has (the bands, and those about to join them): a draw from the seed and the id, drawn again if taken.
+		std::string BandName(uint64_t seed, int id, const std::vector<Band>& bands, const std::vector<Band>& fresh = {})
 		{
-			static const char* const first[] = { "Ar", "Bel", "Cor", "Dun", "El", "Far", "Gal", "Hel", "Ir", "Kar", "Lor", "Mor", "Nar", "Or", "Tal", "Ur" };
-			static const char* const last[] = { "an", "eth", "ira", "on", "uk", "ada", "en", "is", "oro", "um", "ar", "el" };
-			const auto a = static_cast<size_t>(Uniform(seed, 71, static_cast<uint64_t>(id), 1) * 16.0f) % 16;
-			const auto b = static_cast<size_t>(Uniform(seed, 71, static_cast<uint64_t>(id), 2) * 12.0f) % 12;
-			return std::string(first[a]) + last[b];
+			static const char* const first[] = { "Ar", "Bel", "Cor", "Dun", "El", "Far", "Gal", "Hel", "Ir", "Kar", "Lor", "Mor", "Nar", "Or", "Tal", "Ur",
+				"As", "Bor", "Del", "Ham", "Is", "Ken", "Ner", "Sar" };
+			static const char* const last[] = { "an", "eth", "ira", "on", "uk", "ada", "en", "is", "oro", "um", "ar", "el", "ia", "ost", "ane", "ur" };
+			auto taken = [&](const std::string& n)
+			{
+				for (const Band& b : bands) if (b.Name == n) return true;
+				for (const Band& b : fresh) if (b.Name == n) return true;
+				return false;
+			};
+			std::string name;
+			for (uint64_t attempt = 0; attempt < 256; ++attempt)
+			{
+				const auto a = static_cast<size_t>(Uniform(seed, 71 + attempt * 2, static_cast<uint64_t>(id), 1) * 24.0f) % 24;
+				const auto b = static_cast<size_t>(Uniform(seed, 71 + attempt * 2, static_cast<uint64_t>(id), 2) * 16.0f) % 16;
+				name = std::string(first[a]) + last[b];
+				if (!taken(name)) return name;
+			}
+			return name + " " + std::to_string(id);
 		}
 
 		BandSkill SkillOfMaterial(WorldMaterial m, bool& any)
@@ -292,7 +308,7 @@ namespace GB
 					if (!far) continue;
 					Band band;
 					band.Id = static_cast<int>(b);
-					band.Name = BandName(m_Params.Seed, band.Id);
+					band.Name = BandName(m_Params.Seed, band.Id, m_Bands);
 					band.Player = band.Id == m_Params.PlayerBand;
 					band.Position = band.Destination = p;
 					band.Population = m_Params.StartPopulation;
@@ -526,6 +542,7 @@ namespace GB
 		}
 		Meet();
 		Banditry();
+		if (m_Day % 365 == 240) Fission();
 		if (m_Day > 0 && m_Params.TradeEvery > 0 && m_Day % m_Params.TradeEvery == 0) Peoples();
 		Regrow();
 		++m_Day;
@@ -899,7 +916,8 @@ namespace GB
 		}
 		const float food = got + b.Stores;
 		const float eaten = std::min(need, food);
-		b.Stores = std::min(cap, food - eaten) * (1.0f - m_Params.StoreDecay * (here.SeasonTemperature(season) < 0.0f ? 0.5f : 1.0f));
+		const float decay = b.State == BandState::Settled ? m_Params.GranaryDecay : m_Params.StoreDecay;
+		b.Stores = std::min(cap, food - eaten) * (1.0f - decay * (here.SeasonTemperature(season) < 0.0f ? 0.5f : 1.0f));
 		const float sat = need > 0.0f ? eaten / need : 1.0f;
 		b.Satisfaction += (sat - b.Satisfaction) / 7.0f;
 		b.YearSatisfaction += (sat - b.YearSatisfaction) / 120.0f;
@@ -1125,8 +1143,8 @@ namespace GB
 			defender.Stores -= loot;
 			attacker.Stores += loot;
 		}
-		loser.Population *= 0.96f;
-		winner.Population *= 0.99f;
+		loser.Population *= 0.97f;
+		winner.Population *= 0.995f;
 		++attacker.Fights;
 		++defender.Fights;
 		if (won) ++attacker.Raids;
@@ -1214,7 +1232,7 @@ namespace GB
 						continue;
 					}
 					const bool xStronger = x.Population >= y.Population;
-					if (Uniform(m_Params.Seed, 93u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(x.Id), static_cast<uint64_t>(y.Id)) < 0.3f) Fight(xStronger ? x : y, xStronger ? y : x, "raids the village of");
+					if (Uniform(m_Params.Seed, 93u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(x.Id), static_cast<uint64_t>(y.Id)) < 0.2f) Fight(xStronger ? x : y, xStronger ? y : x, "raids the village of");
 					continue;
 				}
 				NomadRoute* route = nullptr;
@@ -1249,6 +1267,12 @@ namespace GB
 				++route->Trades;
 				for (const uint32_t k : route->Cells) m_Road[k] = std::min(1.0f, m_Road[k] + 0.05f);
 			}
+		// a people that is gone has no more friends nor enemies
+		for (auto it = m_Relations.begin(); it != m_Relations.end();)
+		{
+			const bool gone = !m_Bands[static_cast<size_t>(it->first >> 32)].Alive() || !m_Bands[static_cast<size_t>(it->first & 0xffffffffull)].Alive();
+			it = gone ? m_Relations.erase(it) : std::next(it);
+		}
 		std::vector<std::pair<uint64_t, float>> fade;
 		for (const auto& [key, r] : m_Relations) fade.push_back({ key, r });
 		for (const auto& [key, r] : fade) Relate(static_cast<int>(key >> 32), static_cast<int>(key & 0xffffffffull), -0.03f * r);
@@ -1276,7 +1300,7 @@ namespace GB
 			b.HungryDays = 0;
 			Band o;
 			o.Id = static_cast<int>(m_Bands.size() + fresh.size());
-			o.Name = BandName(m_Params.Seed, o.Id);
+			o.Name = BandName(m_Params.Seed, o.Id, m_Bands, fresh);
 			o.Bandit = true;
 			o.Origin = b.Id;
 			o.Since = m_Day;
@@ -1301,6 +1325,70 @@ namespace GB
 			m_Pick.push_back(-1);
 			m_Planning.push_back(0);
 			m_Bands.push_back(std::move(o));
+		}
+	}
+
+	// After the harvest, a village past FissionAt sends some of its people to found a daughter village on the best free site it can farm
+	// within FissionRange (kin: friends from the start).
+	void NomadWorld::Fission()
+	{
+		std::vector<Band> fresh;
+		for (Band& b : m_Bands)
+		{
+			if (!b.Alive() || b.Bandit || b.Detailed || b.State != BandState::Settled || b.Population < m_Params.FissionAt) continue;
+			glm::vec2 best{ 0.0f };
+			float bestScore = -1.0f;
+			for (int c = 0; c < 48; ++c)
+			{
+				const float a = 6.2831853f * Uniform(m_Params.Seed, 61u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(b.Id), static_cast<uint64_t>(c) * 2);
+				const float r = m_Params.FissionRange * (0.35f + 0.65f * Uniform(m_Params.Seed, 61u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(b.Id), static_cast<uint64_t>(c) * 2 + 1));
+				const glm::vec2 p = b.Position + glm::vec2(std::cos(a), std::sin(a)) * r;
+				const SummaryCell* cell = CellPtr(p);
+				if (!cell || !cell->Land()) continue;
+				SiteScore s = EvaluateSite(p, -1);
+				for (const Band& f : fresh) s.Total -= glm::length(f.Position - p) < 2.0f * m_Params.SettledRadius ? 1.0f : 0.0f;
+				if (s.Has(SiteWarning::Crowded) || !s.CanFarm) continue;
+				if (s.Total > bestScore) { bestScore = s.Total; best = p; }
+			}
+			if (bestScore < 0.5f) continue;
+			Band d;
+			d.Id = static_cast<int>(m_Bands.size() + fresh.size());
+			d.Name = BandName(m_Params.Seed, d.Id, m_Bands, fresh);
+			d.Origin = b.Id;
+			d.Since = m_Day;
+			d.Position = d.Destination = best;
+			d.Population = b.Population * m_Params.FissionShare;
+			b.Population -= d.Population;
+			d.Stores = b.Stores * m_Params.FissionShare;
+			b.Stores -= d.Stores;
+			d.Skills = b.Skills;
+			d.Seen = b.Seen;
+			d.Study = b.Study;
+			d.Satisfaction = b.Satisfaction;
+			d.YearSatisfaction = b.YearSatisfaction;
+			d.State = BandState::Settled;
+			d.SettledDay = m_Day;
+			d.Fields = std::min(b.Fields * m_Params.FissionShare, d.Population * m_Params.FieldsPerPerson * 0.5f);
+			b.Fields -= d.Fields * 0.5f;   // the daughter clears new land; the mother's fields shrink with its people
+			d.CampSites.push_back(best);
+			d.Trail = { b.Position, best };
+			d.Walked = glm::length(best - b.Position) * 0.001f;
+			d.BestSite = best;
+			d.BestScore = bestScore;
+			Log(b.Id, Fixed(d.Population, 0) + " of " + b.Name + " leave to found " + d.Name + " at " + Fixed(best.x, 0) + " " + Fixed(best.y, 0));
+			fresh.push_back(std::move(d));
+		}
+		for (Band& d : fresh)
+		{
+			const int parent = d.Origin;
+			m_Explored.push_back(m_Explored[static_cast<size_t>(parent)]);
+			m_Pick.push_back(-1);
+			m_Planning.push_back(0);
+			m_Bands.push_back(std::move(d));
+			Band& n = m_Bands.back();
+			n.Site = EvaluateSite(n.Position, n.Id);
+			Reveal(n, n.Position);
+			m_Relations[PairKey(parent, n.Id)] = 0.7f;
 		}
 	}
 
