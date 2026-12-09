@@ -94,6 +94,8 @@
 
 ## Pendiente
 
+- **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
+  y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en
   `../documentation/img/edificios/`. Compila en Release y `ctest -C Release` pasa salvo los fallos ya conocidos (`editor_*`, `golden_images hills_grass_trees`).
   Falta: compilar con `-DGB_WARNINGS_AS_ERRORS=ON` y la Debug, y ver en una partida larga (o QA de simulación) que el planificador los levanta.
@@ -192,7 +194,8 @@
   El relieve por zona del nodo `zone_relief` es ahora una función (`ZoneReliefAt`, ClimateNode.h) que también usan los trozos (estepa
   gastada, montículos de taiga, crestas y afloramientos de tundra, dunas). Los árboles salen según el bosque real del mapa (`ForestShare`).
   Banco: tomas `plan_*` en `tools/biome_bench/shots.json` (`world: "plan"`, sitios de `GBSim --plan-sites`), para comparar cada bioma del
-  plan con el del generador. Falta: la sabana del plan (aún por debajo del generador), selva y humedal sin sitio claro en el plan de 64 km,
+  plan con el del generador. Mapa cenital de los biomas con máscara y leyenda: `GBSim --biome-map --out=<dir> [--plan-km=64] [--mpp=32]`
+  y `python tools/biome_map.py <dir> --sites tools/biome_bench/shots.json`. Falta: la sabana del plan (aún por debajo del generador), selva y humedal sin sitio claro en el plan de 64 km,
   guardar `Ground` en las partidas (hoy se rehace desde el plan y el sitio) y que el editor juegue el clan del poblado de la fase nómada.
 - **Fotos de los pueblos y crecimiento en siglos** (2026-12-09): `GBSim --nomads --years=100 --photos=5,100 --out=<dir>` hace una foto cenital de
   cada poblado (`RenderVillage` en `GB/Game/NomadMap.h`: suelo de los trozos, una choza por familia, granero, campos por sus hectáreas sin

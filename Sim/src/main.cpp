@@ -15,6 +15,7 @@
 #include "GB/Game/SettleBridge.h"
 #include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Plan/WorldPlanImage.h"
+#include "GB/Core/Jobs.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
@@ -294,12 +295,78 @@ static int RunPlanView(int argc, char** argv)
 	return 0;
 }
 
+// --biome-map --out=dir [--plan-seed=7] [--plan-km=64] [--mpp=32]: the plan's ground seen from above, one sample every `mpp` metres
+// (ChunkGroundAt: the same height, water and biome the chunks and local maps get). Writes biome.pgm (the catalogue's index, 255 under water),
+// water.pgm (WorldWater), height.pfm (metres) and biomes.txt (index id name); tools/biome_map.py turns them into the masked map with a key.
+static int RunBiomeMap(int argc, char** argv)
+{
+	uint32_t seed = 7;
+	float km = 64.0f, mpp = 32.0f;
+	std::string out = ".";
+	for (int i = 1; i < argc; ++i)
+	{
+		if (!std::strncmp(argv[i], "--plan-seed=", 12)) seed = static_cast<uint32_t>(std::strtoul(argv[i] + 12, nullptr, 10));
+		if (!std::strncmp(argv[i], "--plan-km=", 10)) km = static_cast<float>(std::atof(argv[i] + 10));
+		if (!std::strncmp(argv[i], "--mpp=", 6)) mpp = std::max(4.0f, static_cast<float>(std::atof(argv[i] + 6)));
+		if (!std::strncmp(argv[i], "--out=", 6)) out = argv[i] + 6;
+	}
+	GB::WorldBiomeCatalog catalog;
+	if (const std::string error = GB::LoadWorldBiomesFile(std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", catalog); !error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }
+	GB::WorldPlanDesc pd;
+	pd.Seed = seed;
+	pd.Size = km * 1000.0f;
+	GB::ScalePlanShapes(pd);
+	const GB::WorldPlan plan = GB::BuildWorldPlan(pd, catalog);
+	const GB::ChunkDesc cd;
+	const float extent = static_cast<float>(plan.N) * plan.Desc.Cell;
+	const size_t n = static_cast<size_t>(extent / mpp);
+	std::vector<uint8_t> biome(n * n), water(n * n);
+	std::vector<float> height(n * n);
+	GB::Jobs::ParallelFor(n, [&](size_t begin, size_t end)
+	{
+		for (size_t j = begin; j < end; ++j)
+			for (size_t i = 0; i < n; ++i)
+			{
+				const glm::vec2 p = plan.Min + (glm::vec2(static_cast<float>(i), static_cast<float>(j)) + 0.5f) * mpp;
+				const size_t k = j * n + i;
+				height[k] = GB::ChunkGroundAt(plan, cd, p, &water[k], nullptr, &biome[k]);
+			}
+	});
+	auto write = [&](const char* name, const char* head, const void* data, size_t bytes)
+	{
+		FILE* f = std::fopen((out + "/" + name).c_str(), "wb");
+		if (!f) return false;
+		std::fputs(head, f);
+		std::fwrite(data, 1, bytes, f);
+		std::fclose(f);
+		return true;
+	};
+	const std::string pgm = "P5\n" + std::to_string(n) + " " + std::to_string(n) + "\n255\n";
+	const std::string pfm = "Pf\n" + std::to_string(n) + " " + std::to_string(n) + "\n-1.0\n";   // little endian, rows bottom to top (read as written)
+	if (!write("biome.pgm", pgm.c_str(), biome.data(), biome.size()) || !write("water.pgm", pgm.c_str(), water.data(), water.size()) ||
+		!write("height.pfm", pfm.c_str(), height.data(), height.size() * sizeof(float)))
+	{
+		std::fprintf(stderr, "cannot write to %s\n", out.c_str());
+		return 1;
+	}
+	if (FILE* f = std::fopen((out + "/biomes.txt").c_str(), "w"))
+	{
+		std::fprintf(f, "# seed %u, %.0f km, %.0f m a pixel, min %.0f %.0f\n", seed, static_cast<double>(km), static_cast<double>(mpp), static_cast<double>(plan.Min.x), static_cast<double>(plan.Min.y));
+		for (size_t b = 0; b < catalog.Biomes.size(); ++b)
+			std::fprintf(f, "%zu %s %s\n", b, catalog.Biomes[b].Id.c_str(), catalog.Biomes[b].Name.c_str());
+		std::fclose(f);
+	}
+	std::printf("biome map: %zu x %zu pixels of %.0f m in %s\n", n, n, static_cast<double>(mpp), out.c_str());
+	return 0;
+}
+
 int main(int argc, char** argv)
 {
 	for (int i = 1; i < argc; ++i)
 	{
-		if (!std::strcmp(argv[i], "--plan-sites")) return RunPlanSites(argc, argv);
-		if (!std::strncmp(argv[i], "--plan-view=", 12)) return RunPlanView(argc, argv);   // the plan's ground round a point, shaded (the coasts' shape)   // a site of each biome on a plan (the biome bench's)
+		if (!std::strcmp(argv[i], "--plan-sites")) return RunPlanSites(argc, argv);   // a site of each biome on a plan (the biome bench's)
+		if (!std::strcmp(argv[i], "--biome-map")) return RunBiomeMap(argc, argv);     // the plan's biomes from above (tools/biome_map.py)
+		if (!std::strncmp(argv[i], "--plan-view=", 12)) return RunPlanView(argc, argv);   // the plan's ground round a point, shaded (the coasts' shape)
 		if (!std::strcmp(argv[i], "--world-lab")) return RunWorldLab(argc, argv);   // the abstract tribes of a large world (world_lab.cpp)
 		if (!std::strcmp(argv[i], "--nomads")) return RunNomads(argc, argv);         // the nomad phase on a 64 km world (nomads.cpp)
 	}

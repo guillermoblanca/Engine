@@ -787,8 +787,9 @@ namespace GB::Editor
 				if (!plan.CellOf(site.x, site.y, ci, cj)) return { false, "the site is outside the plan" };
 				const float size = a.size() > 5 ? std::clamp(static_cast<float>(std::atof(a[5].c_str())), 64.0f, 2048.0f) : d.Size;
 				LocalWorldSpec spec = LocalWorldFor(plan, catalog, site, size, 1);
-				spec.Desc.TreeBudget = d.TreeBudget;
-				spec.Desc.RockBudget = d.RockBudget;
+				const WorldDesc fresh;   // (a default map's budgets: the current world's may be a plan map's, already scaled)
+				spec.Desc.TreeBudget = fresh.TreeBudget;
+				spec.Desc.RockBudget = fresh.RockBudget;
 				spec.Desc.Resolution = std::clamp(static_cast<uint32_t>(size / d.Size * static_cast<float>(d.Resolution - 1)) + 1u, 129u, 2049u);
 				UsePlanGround(spec, plan, catalog);
 				d.Type = spec.Desc.Type;
@@ -804,8 +805,8 @@ namespace GB::Editor
 				d.RockBudget = spec.Desc.RockBudget;
 				if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
 				char text[256];
-				std::snprintf(text, sizeof text, "plan site %.0f %.0f: %s, %s map of %.0f m, %d lakes, %d rivers, sea %d", static_cast<double>(site.x), static_cast<double>(site.y), spec.Biome.c_str(),
-					WorldTypeName(d.Type), static_cast<double>(size), d.Ground->Lakes, d.Ground->Rivers, d.Ground->Sea ? 1 : 0);
+				std::snprintf(text, sizeof text, "plan site %.0f %.0f: %s, %s map of %.0f m, %d lakes, %d rivers, sea %d, forest %.2f, %d trees, %d rocks", static_cast<double>(site.x), static_cast<double>(site.y), spec.Biome.c_str(),
+					WorldTypeName(d.Type), static_cast<double>(size), d.Ground->Lakes, d.Ground->Rivers, d.Ground->Sea ? 1 : 0, static_cast<double>(d.Ground->ForestShare), d.TreeBudget, d.RockBudget);
 				return { true, text };
 			}
 			if (!a.empty())

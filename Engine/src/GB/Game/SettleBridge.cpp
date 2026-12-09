@@ -105,8 +105,9 @@ namespace GB
 		if (ground->Desert) d.ForestAmount = 0.0f;
 		// as many trees as the map's woods hold (the default budget is a 360 m map's scattered woods): a taiga gets thousands, a savanna few
 		const float area = (d.Extent() / 360.0f) * (d.Extent() / 360.0f);
-		d.TreeBudget = std::max(static_cast<int>(static_cast<float>(d.TreeBudget) * area * 0.5f), static_cast<int>(7000.0f * area * ground->ForestShare));
-		d.RockBudget = std::max(d.RockBudget, static_cast<int>(static_cast<float>(d.RockBudget) * area));
+		// (scattered trees on the open land, a third of a generated map's, and the woods' own)
+		d.TreeBudget = static_cast<int>(static_cast<float>(d.TreeBudget) * area * 0.35f + 6000.0f * area * ground->ForestShare);
+		d.RockBudget = std::max(8, static_cast<int>(static_cast<float>(d.RockBudget) * area * 0.6f));
 		d.River = ground->Rivers > 0;
 		d.Lake = ground->Lakes > 0;
 		d.Ground = std::move(ground);
