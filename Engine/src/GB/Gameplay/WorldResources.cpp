@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <unordered_map>
@@ -99,6 +100,8 @@ namespace GB
 				if (count > 0)
 				{
 					s.Variant = static_cast<int>(Mix(h ^ 4u) % static_cast<uint32_t>(count));
+					if (sp.Prop == "tree" && ground.TreeVariantAt)   // the species the world grows there (the nearest of its own trees), else any
+						if (const int local = ground.TreeVariantAt(p.x, p.y); local >= 0 && local < count) s.Variant = local;
 					s.Scale = sp.ScaleMin + (sp.ScaleMax - sp.ScaleMin) * Unit(Mix(h ^ 5u));
 					if (sp.Stack > 0) s.Stack = static_cast<int>(Mix(h ^ 6u) % static_cast<uint32_t>(sp.Stack + 1));
 				}
@@ -493,6 +496,32 @@ namespace GB
 		g.WaterDepth = [t](float x, float z) { return std::max(0.0f, t->GetWaterLevelAt(x, z) - t->GetHeight(x, z)); };
 		g.InSea = [t](float x, float z) { const LakeBody* body = t->Water().MoreLakeAt(x, z); return body && body->Sea; };
 		for (const TreePlacement& tree : world.Trees) g.Blockers.push_back({ glm::vec2(tree.Position.x, tree.Position.z), 1.2f * tree.Scale });
+		// the species of the place: the variant of the nearest of the world's trees, on a grid of 32 m cells, looked for up to 3 cells away
+		{
+			static constexpr float kCell = 32.0f;
+			static constexpr int kReach = 3;
+			auto grid = std::make_shared<std::unordered_map<int64_t, std::vector<std::pair<glm::vec2, int>>>>();
+			auto key = [](int i, int j) { return (static_cast<int64_t>(i) << 32) ^ static_cast<int64_t>(static_cast<uint32_t>(j)); };
+			for (const TreePlacement& tree : world.Trees)
+				(*grid)[key(static_cast<int>(std::floor(tree.Position.x / kCell)), static_cast<int>(std::floor(tree.Position.z / kCell)))].push_back({ glm::vec2(tree.Position.x, tree.Position.z), tree.Variant });
+			if (!grid->empty())
+				g.TreeVariantAt = [grid, key](float x, float z)
+				{
+					const int ci = static_cast<int>(std::floor(x / kCell)), cj = static_cast<int>(std::floor(z / kCell));
+					float best = 1e30f;
+					int variant = -1;
+					for (int dj = -kReach; dj <= kReach; ++dj)
+						for (int di = -kReach; di <= kReach; ++di)
+							if (const auto it = grid->find(key(ci + di, cj + dj)); it != grid->end())
+								for (const auto& [at, v] : it->second)
+								{
+									const glm::vec2 d = at - glm::vec2(x, z);
+									const float dd = d.x * d.x + d.y * d.y;
+									if (dd < best || (dd == best && v < variant)) { best = dd; variant = v; }   // (ties: the lower variant, whatever the order)
+								}
+					return variant;
+				};
+		}
 		for (const RockPlacement& rock : world.Rocks)
 		{
 			const float size = rock.Variant >= 0 && rock.Variant < static_cast<int>(world.RockRecipes.size()) ? world.RockRecipes[static_cast<size_t>(rock.Variant)].Size : 1.0f;

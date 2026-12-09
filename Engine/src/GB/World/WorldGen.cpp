@@ -1,6 +1,7 @@
 #include "WorldGen.h"
 #include "GB/Log.h"
 #include "GB/World/Plan/PlanChunks.h"
+#include "GB/World/TreeLibrary.h"
 #include "GB/World/Water/WaterPresets.h"
 #include "GB/World/Graph/ITerrainTarget.h"
 #include "GB/World/Graph/TerrainGraphIO.h"
@@ -850,41 +851,31 @@ namespace GB
 			}
 		}
 
-		// ---- trees: species recipes and placement by biome
-		if (desert)
+		// ---- trees: species recipes and placement by biome. The recipes are data (assets/data/trees.json, GB/World/TreeLibrary.h): the kits of the
+		// world's type in order (desert; common, then temperate, sea or continent), each recipe a species at a height and a seed. The placements
+		// below pick them by index, as they did when they were code.
 		{
-			for (uint32_t i = 0; i < 3; ++i) { TreeParams tp; tp.Species = TreeSpecies::Palm; tp.Height = 6.0f + 1.5f * static_cast<float>(i); tp.Seed = i + 1; w.TreeRecipes.push_back(tp); }
-		}
-		else
-		{
-			auto add = [&](TreeSpecies sp, float h, uint32_t sd, glm::vec3 tint = glm::vec3(1.0f)) { TreeParams tp; tp.Species = sp; tp.Height = h; tp.Seed = sd; tp.LeafTint = tint; w.TreeRecipes.push_back(tp); };
-			add(TreeSpecies::Broadleaf, 8.0f, 1); add(TreeSpecies::Broadleaf, 10.5f, 2); add(TreeSpecies::Broadleaf, 7.0f, 3, { 1.15f, 1.0f, 0.7f });   // 0-2 broadleaf
-			add(TreeSpecies::Conifer, 11.0f, 4); add(TreeSpecies::Conifer, 14.0f, 5); add(TreeSpecies::Conifer, 8.5f, 6);                               // 3-5 conifers
-			add(TreeSpecies::Bare, 8.0f, 7);                                                                                                            // 6 dead tree
-			if (desc.Type == WorldType::Temperate)   // 7-9 two birches and an ovate broadleaf (a third of the temperate wood)
+			const std::shared_ptr<const TreeLibrary> treeLibrary = ShippedTreeLibrary();
+			auto addKit = [&](const char* name)
 			{
-				for (uint32_t i = 0; i < 2; ++i)
+				const TreeLibrary* library = treeLibrary.get();
+				const std::vector<TreeVariantDef>* kit = library->Kit(name);
+				if (!kit || kit->size() != TreeKitSize(name))
 				{
-					TreeParams tp; tp.Species = TreeSpecies::Broadleaf; tp.Style = 2; tp.Height = 10.0f + 2.0f * static_cast<float>(i); tp.Seed = 60u + i;
-					tp.LeafTint = { 1.0f, 1.04f, 0.68f }; tp.LeafDensity = 0.75f; w.TreeRecipes.push_back(tp);
+					GB_CORE_WARN("trees: {} has no '{}' kit of {} recipes; the built-in one is used", library->Source, name, TreeKitSize(name));
+					library = &BuiltinTreeLibrary();
+					kit = library->Kit(name);
 				}
-				TreeParams tp; tp.Species = TreeSpecies::Broadleaf; tp.Style = 1; tp.Height = 9.0f; tp.Seed = 62u; w.TreeRecipes.push_back(tp);
-			}
-			if (IsSeaWorld(desc.Type))   // 7-9 coconut palms, for the coast
-				for (uint32_t i = 0; i < 3; ++i) add(TreeSpecies::Palm, 6.5f + 1.6f * static_cast<float>(i), 20u + i);
-			if (desc.Type == WorldType::Continent)   // each zone's trees (kContinentTrees), after the seven every world has
+				for (const TreeVariantDef& v : *kit) { w.TreeRecipes.push_back(v.Params); w.TreeSpeciesIds.push_back(v.Species); }
+			};
+			if (desert) addKit("desert");
+			else
 			{
-				auto recipe = [&](TreeSpecies sp, int style, float h, uint32_t sd, glm::vec3 tint, float leaves)
-				{
-					TreeParams tp; tp.Species = sp; tp.Style = style; tp.Height = h; tp.Seed = sd; tp.LeafTint = tint; tp.LeafDensity = leaves; w.TreeRecipes.push_back(tp);
-				};
-				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Broadleaf, 4, 6.0f + 1.2f * static_cast<float>(i), 50u + i, { 0.8f, 0.76f, 0.4f }, 0.85f);    // 7-9 acacias (the umbrella habit)
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 2, 10.0f + 2.0f * static_cast<float>(i), 60u + i, { 1.0f, 1.04f, 0.68f }, 0.75f);  // 10-11 birches
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 18.0f + 6.0f * static_cast<float>(i), 70u + i, { 0.85f, 0.95f, 0.9f }, 1.0f);     // 12-13 spruces (the taiga's tall dark ones)
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 1, 12.5f + 2.5f * static_cast<float>(i), 80u + i, glm::vec3(1.0f), 0.9f);           // 14-15 pines
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Conifer, 0, 3.2f + 1.1f * static_cast<float>(i), 90u + i, { 0.8f, 0.88f, 0.78f }, 0.8f);    // 16-17 dwarf conifers
-				for (uint32_t i = 0; i < 2; ++i) recipe(TreeSpecies::Broadleaf, 0, 16.0f + 4.0f * static_cast<float>(i), 100u + i, { 0.74f, 0.82f, 0.6f }, 0.7f); // 18-19 swamp trees: big, open, grey-green (moss)
-				for (uint32_t i = 0; i < 3; ++i) recipe(TreeSpecies::Palm, 1, 7.0f + 1.5f * static_cast<float>(i), 110u + i, glm::vec3(1.0f), 1.0f);              // 20-22 date palms
+				addKit("common");                                          // 0-2 broadleaf, 3-5 conifers, 6 dead tree
+				if (desc.Type == WorldType::Temperate) addKit("temperate");   // 7-9 two birches and an ovate broadleaf (a third of the temperate wood)
+				if (IsSeaWorld(desc.Type)) addKit("sea");                     // 7-9 coconut palms, for the coast
+				if (desc.Type == WorldType::Continent) addKit("continent");   // each zone's trees (kContinentTrees): 7-9 acacias, 10-11 birches, 12-13 spruces,
+				                                                             // 14-15 pines, 16-17 dwarf conifers, 18-19 swamp trees, 20-22 date palms
 			}
 		}
 		// a graph whose trees come from tree_species chose their species: the recipes are its palette, Variety of each (Variant indexes them)
@@ -894,8 +885,13 @@ namespace GB
 			const std::vector<std::string> palette = TreeSpeciesPalette(*speciesNode);
 			const int variety = TreeSpeciesVariety(*speciesNode);
 			w.TreeRecipes.clear();
+			w.TreeSpeciesIds.clear();
 			for (size_t kind = 0; kind < palette.size(); ++kind)
-				for (int k = 0; k < variety; ++k) w.TreeRecipes.push_back(TreeRecipeOf(palette[kind], static_cast<uint32_t>(kind * 8 + static_cast<size_t>(k) + 1), k));
+				for (int k = 0; k < variety; ++k)
+				{
+					w.TreeRecipes.push_back(TreeRecipeOf(palette[kind], static_cast<uint32_t>(kind * 8 + static_cast<size_t>(k) + 1), k));
+					w.TreeSpeciesIds.push_back(palette[kind]);   // (the graph's name: "Broadleaf/2"...)
+				}
 			if (w.TreeRecipes.empty()) speciesNode = nullptr;
 		}
 		{

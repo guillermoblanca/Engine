@@ -30,6 +30,9 @@ namespace GB
 		std::function<bool(float, float)> InSea;                 // the point is in the sea, not a lake or the river (unset = no sea)
 		std::vector<Blocker> Blockers;
 		int TreeVariants = 0, RockVariants = 0;                  // how many procedural trees and rocks the world has (0 = none: the nodes are drawn with primitives)
+		// The variant of the world's own tree nearest a point (within a few tens of metres; -1: none, or unset). A node drawn as a tree takes it, so it
+		// is of the species the world grows there (spruce in the taiga, acacia in the steppe), not any of the world's recipes (a palm in the taiga).
+		std::function<int(float, float)> TreeVariantAt;
 	};
 
 	struct ResourceSpot

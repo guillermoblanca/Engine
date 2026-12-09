@@ -199,6 +199,9 @@ gb_test(world_resources world_resources_test.cpp POOL GBSimTests LINK GB::Sim LA
 gb_test(lake_consumers lake_consumers_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # T104: walkers, rain, grass, nodes and shore see every lake of a graph
 # Forests, stony ground, flowers and wild food over a generated world (WorldResources patches, bosques.json), and the soft grass between zones
 gb_test(forest forest_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
+# The trees of the world as data (GB/World/TreeLibrary.h, assets/data/trees.json): the recipes of before bit for bit, the species of each recipe,
+# and a tree node of the species the world grows where it stands (ResourceGround::TreeVariantAt)
+gb_test(tree_library tree_library_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
 gb_test(tribe tribe_test.cpp POOL GBSimTests LINK GB::Sim sqlite3 LABELS "lento;sim" DEFS ${gb_assets})
 gb_test(settlement settlement_test.cpp POOL GBSimTests LINK GB::Sim LABELS "lento;sim" DEFS ${gb_assets})
 # T255: the store buildings keep the clan's things (deposits walk to them, takes come from them, the ledger saves and loads)

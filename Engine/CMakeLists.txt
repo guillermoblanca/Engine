@@ -291,6 +291,7 @@ add_library(GB_Sim STATIC
     src/GB/World/Trees.cpp
     src/GB/World/Physics.cpp
     src/GB/World/Rocks.cpp
+    src/GB/World/TreeLibrary.cpp
     src/GB/World/FishSchools.cpp
     src/GB/World/Birds.cpp
     src/GB/World/Destruction.cpp

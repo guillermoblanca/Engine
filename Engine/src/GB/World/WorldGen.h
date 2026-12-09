@@ -120,6 +120,7 @@ namespace GB
 		const Terrain* TerrainRef = nullptr;
 		HillParams Hills;
 		std::vector<TreeParams> TreeRecipes;
+		std::vector<std::string> TreeSpeciesIds;   // the species of each recipe (GB/World/TreeLibrary.h: "oak", "spruce"...; a graph's palette entry)
 		std::vector<TreePlacement> Trees;          // Variant indexes TreeRecipes
 		// The undergrowth (visual only: not wood, not obstacles, not entities): shrubs under the trees and at the wood's edge, fallen trunks
 		// and stumps on the forest floor. Variant indexes UndergrowthRecipes (TreeParams: saplings, FallenTrunk, Stump).

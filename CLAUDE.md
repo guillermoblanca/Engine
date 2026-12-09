@@ -97,7 +97,7 @@
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en
   `../documentation/img/edificios/`. Compila en Release y `ctest -C Release` pasa salvo los fallos ya conocidos (`editor_*`, `golden_images hills_grass_trees`).
   Falta: compilar con `-DGB_WARNINGS_AS_ERRORS=ON` y la Debug, y ver en una partida larga (o QA de simulación) que el planificador los levanta.
-- `settlement_test` comprueba el número exacto de edificios (`file.size() == 49`): subirlo al añadir uno.
+- `settlement_test` comprueba el número exacto de edificios (`file.size() == 52`): subirlo al añadir uno.
 - Vasijas como objeto (contenedor del almacén) hechas en el horno: hoy las tinajas de la despensa son ladrillo cocido y arcilla.
 - Huecos del árbol sin edificio: `fishing`, `trapping`, `butchery`, `shamanism`, `storytelling` (../documentation/01_diseno/PROGRESION.md §6.8). Corral (sin animales de cría) y pozo de piedra.
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):
@@ -201,6 +201,19 @@
   siglo: campos de 0,6 ha por persona, granero de 400 días que se pudre menos (`GranaryDecay`), incursiones menos mortales y **fisión**
   (`FissionAt` 90: un tercio funda una aldea hija a menos de 9 km; parentesco 0,7). Semilla 7: de 8 bandas de 25 a 27 poblados y ~1 400
   personas en 100 años (unos 25 s). Nombres de banda únicos. Falta: el banco visual en 3D (editor) de esas mismas fotos.
+- **De nómada a sedentario** (2026-12-09, `Tribe::SurveySite`/`SettleAt`, `MigrationRules::Rooted`, pestaña «Hogar» del modo colonia en
+  `Editor/src/ColonySettle.cpp`, `game settle [x z] | here <x z>`): el jugador elige dónde se asienta el clan mirando lo que el clan sabe del sitio
+  (solo informativo); un clan asentado no se muda; la IA se asienta sola con `rooted` edificios en pie, y el clan de `GBSim --from-plan`
+  empieza asentado (la banda ya eligió el sitio en la fase nómada). Agricultura: `farming.frostMargin`,
+  `harvestRush` y `workers` (`economy.json`). Falta: compilar y pasar `ctest` (escrito en una máquina sin compilador), verlo en una partida y
+  documentarlo en `../documentation` (EXPLORACION.md, AGRICULTURA.md).
+- **Árboles como datos** (2026-12-09, pasos 1 y 2 de «árboles que son nodos de recurso»): `assets/data/trees.json` (`GB/World/TreeLibrary.h`,
+  como `rocks.json`): especies con nombre (`oak`, `spruce`, `acacia`...: arquetipo, porte, copa, zonas y biomas) y los kits de recetas de cada tipo
+  de mundo, que `WorldGen` lee por índice (tamaños fijos: desert 3, common 7, temperate 3, sea 3, continent 16; la biblioteca de serie es el código
+  de antes, bit a bit). `GeneratedWorld::TreeSpeciesIds` nombra cada receta. Un nodo dibujado como árbol toma la especie del árbol del mundo más
+  cercano (`ResourceGround::TreeVariantAt`; antes cualquier receta: palmeras en la taiga). Test `tree_library`. Falta: compilar; un nodo por
+  especie con sus productos (bellotas, resina...), talar cualquier árbol del mundo convirtiéndolo al vuelo (generalizar T343), varias acciones
+  por nodo, y láminas de referencia por bioma (`visuals trees <bioma>`, `tests/tree_refs/`).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1
