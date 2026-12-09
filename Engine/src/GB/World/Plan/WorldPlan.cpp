@@ -522,6 +522,8 @@ namespace GB
 		for (size_t k = 0; k < count && k < drainage.Area.size(); ++k)
 			if (!sea[k]) plan.Flow[k] = drainage.Area[k] * 1e-6f;
 		std::vector<uint8_t> pan(count, 0);   // dry pans (salt)
+		plan.WaterLevel.resize(count);
+		for (size_t k = 0; k < count; ++k) plan.WaterLevel[k] = sea[k] ? 0.0f : plan.Height[k];
 		// The lakes: every hollow the fill floods (Level above the ground) is a basin; its water stands at most MaxLakeDepth over its lowest
 		// point (a large basin holds a lake at its bottom, not an inland sea up to its rim), and only where the rain or the inflow can keep it.
 		{
@@ -563,7 +565,11 @@ namespace GB
 				for (const uint32_t c0 : cells)
 				{
 					const float surface = std::min(drainage.Level[c0], lowest + desc.MaxLakeDepth);
-					if (surface - land[c0] > desc.LakeDepth) plan.Water[c0] = static_cast<uint8_t>(WorldWater::Lake);
+					if (surface - land[c0] > desc.LakeDepth)
+					{
+						plan.Water[c0] = static_cast<uint8_t>(WorldWater::Lake);
+						plan.WaterLevel[c0] = surface;
+					}
 				}
 			}
 		}
@@ -613,7 +619,7 @@ namespace GB
 	{
 		uint64_t h = 14695981039346656037ull;
 		h = Mix(h, &p.N, sizeof p.N);
-		for (const std::vector<float>* v : { &p.Height, &p.Temperature, &p.Precipitation, &p.Slope, &p.Flow, &p.Wetness, &p.Coast, &p.FreshWater })
+		for (const std::vector<float>* v : { &p.Height, &p.WaterLevel, &p.Temperature, &p.Precipitation, &p.Slope, &p.Flow, &p.Wetness, &p.Coast, &p.FreshWater })
 			if (!v->empty()) h = Mix(h, v->data(), v->size() * sizeof(float));
 		for (const std::vector<uint8_t>* v : { &p.Water, &p.Biome, &p.Biome2, &p.BiomeWeight })
 			if (!v->empty()) h = Mix(h, v->data(), v->size());

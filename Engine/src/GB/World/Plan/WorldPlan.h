@@ -93,6 +93,7 @@ namespace GB
 		std::vector<float> Coast;             // metres to the sea
 		std::vector<float> FreshWater;        // metres to a river or a lake
 		std::vector<uint8_t> Water;           // WorldWater
+		std::vector<float> WaterLevel;        // metres: the surface of a lake (its basin's), 0 at sea, the ground elsewhere (H6: the chunks fill lakes to it)
 		std::vector<uint8_t> Biome, Biome2;   // WorldBiomeCatalog indices (kNoBiome under water)
 		std::vector<uint8_t> BiomeWeight;     // how much of Biome, 0..255 (the rest is Biome2)
 		std::vector<MaterialMask> Materials;  // WorldMaterial bits (land only)

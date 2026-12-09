@@ -171,6 +171,15 @@
   gasta con el uso. Un poblado con hambre 60 días pierde gente que se echa al monte (`Band::Bandit`, banda propia): asaltan y se dispersan a
   los 2 años. Mapa (caminos, lazos verdes y rojos, bandoleros) e informe (§ «Pueblos»). Falta: llevarlo al clan completo y al editor, comercio
   de materiales (no solo comida) y que el jugador elija aliarse o pelear.
+- **Trozos del suelo y streaming** (2026-12-09, H6): `GB/World/Plan/PlanChunks.h` (GB_WorldGen, solo CPU). El plan baja al suelo en trozos de
+  512 m (una muestra cada 4 m): relieve bicúbico del plan más detalle por pendiente, ríos con meandros y cauce según su caudal (`Flow`), lagos a su
+  nivel (`WorldPlan::WaterLevel`, nuevo), mar, biomas del plan mezclados por manchas y yacimientos de los materiales de cada celda
+  (`ChunkNode`, id estable). Cada muestra es función pura de su posición: dos vecinos hechos por separado comparten el borde y un trozo soltado se
+  rehace igual. `ChunkStreamer` construye en paralelo (Jobs) lo cercano a sus focos y suelta lo lejano (histéresis y tope); las obras
+  (`ChunkEdit`) se guardan para siempre y `Stitch` da un `Heightmap`. `GBSim --nomads --chunks[=m]` lo mueve con la banda del jugador y los
+  poblados (unos 12 ms por trozo, unos 160 KB cada uno) y deja `ground.ppm` y `ground_village.ppm` (`RenderChunkGround`); test `world_chunks`.
+  Falta: dibujar los trozos en el editor (mallas por trozo como `WorldTilesGpu`), que el mapa local de un clan salga de los trozos (hoy
+  `LocalWorldFor` usa el generador de siempre), árboles y rocas por trozo, y que los aldeanos y animales vivan solo en los trozos cargados.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

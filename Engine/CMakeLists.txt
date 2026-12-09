@@ -99,6 +99,7 @@ add_library(GB_WorldGen STATIC
     src/GB/World/Plan/WorldPlan.cpp
     src/GB/World/Plan/RegionSummary.cpp
     src/GB/World/Plan/WorldPlanImage.cpp
+    src/GB/World/Plan/PlanChunks.cpp
     src/GB/World/Settle.cpp
     src/GB/World/Graph/Nodes/SettleNodes.cpp)
 

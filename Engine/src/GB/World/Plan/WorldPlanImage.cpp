@@ -83,4 +83,58 @@ namespace GB
 			std::fwrite(&image.Pixels[k * 4], 1, 3, f);
 		return std::fclose(f) == 0;
 	}
+
+	Image RenderChunkGround(const ChunkStreamer& chunks, const WorldBiomeCatalog& catalog, glm::vec2 centre, float size, float metresPerPixel)
+	{
+		const uint32_t n = std::max(1u, static_cast<uint32_t>(size / std::max(0.5f, metresPerPixel)));
+		Image im;
+		im.Width = im.Height = n;
+		im.Pixels.assign(static_cast<size_t>(n) * n * 4, 255);
+		const glm::vec2 min = centre - size * 0.5f;
+		const float mpp = size / static_cast<float>(n);
+		const glm::vec3 sun = glm::normalize(glm::vec3(-0.6f, 0.7f, -0.4f));
+		for (uint32_t y = 0; y < n; ++y)
+			for (uint32_t x = 0; x < n; ++x)
+			{
+				uint8_t* d = &im.Pixels[(static_cast<size_t>(y) * n + x) * 4];
+				const glm::vec2 p = min + (glm::vec2(static_cast<float>(x), static_cast<float>(y)) + 0.5f) * mpp;
+				const WorldChunk* c = chunks.At(p);
+				if (!c) { d[0] = d[1] = d[2] = 70; continue; }
+				const float s = c->Spacing();
+				const uint32_t i = std::min(c->Samples - 2, static_cast<uint32_t>(std::max(0.0f, (p.x - c->Min.x) / s)));
+				const uint32_t j = std::min(c->Samples - 2, static_cast<uint32_t>(std::max(0.0f, (p.y - c->Min.y) / s)));
+				const size_t k = c->Index(i, j);
+				const float h = c->Height[k];
+				const glm::vec3 normal = glm::normalize(glm::vec3(h - c->Height[c->Index(i + 1, j)], s, h - c->Height[c->Index(i, j + 1)]));
+				const float light = std::clamp(0.35f + 0.85f * glm::dot(normal, sun), 0.2f, 1.25f);
+				float r = 120.0f, g = 120.0f, b = 120.0f;
+				const auto w = static_cast<WorldWater>(c->Water[k]);
+				if (w != WorldWater::None)
+				{
+					const float depth = std::clamp((c->Surface[k] - h) / 12.0f, 0.0f, 1.0f);
+					r = 70.0f - 40.0f * depth; g = 140.0f - 50.0f * depth; b = 200.0f - 40.0f * depth;
+				}
+				else
+				{
+					const uint8_t bi = c->Biome[k];
+					if (bi < catalog.Biomes.size()) { r = catalog.Biomes[bi].Color[0]; g = catalog.Biomes[bi].Color[1]; b = catalog.Biomes[bi].Color[2]; }
+					r *= light; g *= light; b *= light;
+				}
+				const bool border = i == 0 || j == 0;
+				d[0] = static_cast<uint8_t>(std::clamp(r * (border ? 0.85f : 1.0f), 0.0f, 255.0f));
+				d[1] = static_cast<uint8_t>(std::clamp(g * (border ? 0.85f : 1.0f), 0.0f, 255.0f));
+				d[2] = static_cast<uint8_t>(std::clamp(b * (border ? 0.85f : 1.0f), 0.0f, 255.0f));
+			}
+		static const uint8_t mat[][3] = { { 200, 110, 60 }, { 40, 40, 50 }, { 150, 150, 150 }, { 250, 250, 250 }, { 120, 170, 60 }, { 240, 220, 150 },
+			{ 60, 200, 170 }, { 170, 170, 210 }, { 150, 60, 40 }, { 20, 20, 20 }, { 250, 200, 40 } };
+		for (const auto& [packed, c] : chunks.Chunks())
+			for (const ChunkNode& node : c.Nodes)
+			{
+				const glm::vec2 q = (node.Position - min) / mpp;
+				const auto& k = mat[static_cast<size_t>(node.Material) % 11];
+				DrawDisc(im, q.x, q.y, 2.5f, 0, 0, 0);
+				DrawDisc(im, q.x, q.y, 1.8f, k[0], k[1], k[2]);
+			}
+		return im;
+	}
 }

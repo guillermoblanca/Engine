@@ -7,10 +7,14 @@
 // camp [x z], forage [x z], settle [x z]); '#' starts a comment. Writes into --out: report.md (Spanish), status.txt, events.txt,
 // handoff.txt (the GBSim line that plays each settled band in full: --from-plan), map_all.ppm (every band, no fog, the materials), map_player.ppm (what the player's band has seen) and, with --maps-every, one map every so
 // many days in days/ (tools/world_lab_png.py turns them into PNG).
+// H6: with --chunks[=radius in m, 1000 by default] the ground is built in chunks of 512 m (4 m a sample) around the player's band and every
+// village, day by day as they move, and dropped behind them (GB/World/Plan/PlanChunks.h): the report gives what it cost, and ground.ppm shows
+// the ground around the player's band (4 km, 4 m a pixel).
 #include "GB/Core/Jobs.h"
 #include "GB/Game/NomadMap.h"
 #include "GB/Game/Nomads.h"
 #include "GB/Game/SettleBridge.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Plan/WorldPlanImage.h"
 #include <algorithm>
 #include <chrono>
@@ -75,6 +79,7 @@ int RunNomads(int argc, char** argv)
 	desc.Size = 64000.0f;
 	GB::NomadParams params;
 	float years = 3.0f;
+	float chunkRadius = 0.0f;   // H6: 0 = no chunks
 	int mapsEvery = 0;
 	std::string out = "nomads", biomes = std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", ordersPath;
 	for (int i = 1; i < argc; ++i)
@@ -91,9 +96,11 @@ int RunNomads(int argc, char** argv)
 		else if (NomadArg(argv[i], "--threads", v)) GB::Jobs::SetThreads(static_cast<uint32_t>(std::max(0, std::atoi(v.c_str()))));
 		else if (NomadArg(argv[i], "--maps-every", v)) mapsEvery = std::max(0, std::atoi(v.c_str()));
 		else if (NomadArg(argv[i], "--biomes", v)) biomes = v;
+		else if (!std::strcmp(argv[i], "--chunks")) chunkRadius = 1000.0f;
+		else if (NomadArg(argv[i], "--chunks", v)) chunkRadius = std::max(100.0f, static_cast<float>(std::atof(v.c_str())));
 		else
 		{
-			std::fprintf(stderr, "unknown argument '%s'\nusage: GBSim --nomads --seed=N --world-km=64 --bands=8 --years=3 --out=dir [--player=0] [--orders=file] [--threads=N] [--maps-every=DAYS]\n", argv[i]);
+			std::fprintf(stderr, "unknown argument '%s'\nusage: GBSim --nomads --seed=N --world-km=64 --bands=8 --years=3 --out=dir [--player=0] [--orders=file] [--threads=N] [--maps-every=DAYS] [--chunks[=METRES]]\n", argv[i]);
 			return 2;
 		}
 	}
@@ -114,6 +121,31 @@ int RunNomads(int argc, char** argv)
 	if (mapsEvery > 0) std::filesystem::create_directories(out + "/days");
 	const int days = static_cast<int>(years * 365.0f);
 	size_t next = 0;
+	// H6: the chunks around the player and the villages.
+	GB::ChunkStreamer chunks(plan);
+	GB::ChunkStreamConfig chunkConfig;
+	chunkConfig.LoadRadius = chunkRadius;
+	chunkConfig.DropRadius = chunkRadius * 1.4f;
+	chunkConfig.MaxBuilds = 256;
+	chunkConfig.MaxResident = 4096;
+	size_t chunkPeak = 0, chunkPeakBytes = 0, chunkDropped = 0;
+	double chunkSeconds = 0.0, chunkWorstDay = 0.0;
+	auto streamChunks = [&]()
+	{
+		if (chunkRadius <= 0.0f) return;
+		std::vector<glm::vec2> foci;
+		for (const GB::Band& b : world.Bands())
+			if (b.Alive() && !b.Bandit && (b.Player || b.State == GB::BandState::Settled)) foci.push_back(b.Position);
+		const auto c0 = std::chrono::steady_clock::now();
+		const GB::ChunkStreamer::Work work = chunks.Update(foci, chunkConfig);
+		const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
+		chunkSeconds += sec;
+		chunkWorstDay = std::max(chunkWorstDay, sec);
+		chunkDropped += work.Dropped.size();
+		chunkPeak = std::max(chunkPeak, chunks.ResidentCount());
+		chunkPeakBytes = std::max(chunkPeakBytes, chunks.Bytes());
+	};
+	streamChunks();
 	const auto t1 = std::chrono::steady_clock::now();
 	for (int d = 0; d < days; ++d)
 	{
@@ -121,6 +153,7 @@ int RunNomads(int argc, char** argv)
 			if (!world.Order(orders[next].Band, orders[next].Order))
 				std::fprintf(stderr, "day %d: band %d cannot take '%s'\n", world.Day(), orders[next].Band, GB::DescribeBandOrder(orders[next].Order).c_str());
 		world.Step();
+		streamChunks();
 		if (mapsEvery > 0 && world.Day() % mapsEvery == 0)
 		{
 			char name[64];
@@ -159,6 +192,16 @@ int RunNomads(int argc, char** argv)
 			}
 			life += first ? " -\n" : "\n";
 		}
+		if (chunkRadius > 0.0f)
+		{
+			char buf[512];
+			std::snprintf(buf, sizeof buf, "\n## Trozos del suelo (H6)\n\nTrozos de %.0f m (una muestra cada %.0f m) a menos de %.0f m de la banda del jugador y de cada poblado: "
+				"%llu construidos, %zu soltados, %zu en memoria al final (máximo %zu, %.1f MB), %.2f s en total (el peor día %.0f ms, %u hilos).\n",
+				static_cast<double>(chunks.Desc().Size), static_cast<double>(chunks.Desc().Size / static_cast<float>(chunks.Desc().Samples - 1)),
+				static_cast<double>(chunkRadius), static_cast<unsigned long long>(chunks.BuiltCount()), chunkDropped, chunks.ResidentCount(), chunkPeak,
+				static_cast<double>(chunkPeakBytes) / 1048576.0, chunkSeconds, chunkWorstDay * 1000.0, GB::Jobs::Threads());
+			life += buf;
+		}
 		std::ofstream(out + "/report.md") << world.ReportMarkdown() << life;
 	}
 	std::ofstream(out + "/status.txt") << world.StatusText();
@@ -179,6 +222,20 @@ int RunNomads(int argc, char** argv)
 	}
 	GB::WritePpm(GB::RenderNomadMap(plan, catalog, world, -1, 1, true), out + "/map_all.ppm");
 	if (params.PlayerBand >= 0) GB::WritePpm(GB::RenderNomadMap(plan, catalog, world, params.PlayerBand, 1, true), out + "/map_player.ppm");
+	if (chunkRadius > 0.0f)
+		if (const GB::Band* player = world.Find(params.PlayerBand))
+			GB::WritePpm(GB::RenderChunkGround(chunks, catalog, player->Position, 4000.0f, 4.0f), out + "/ground.ppm");
+	if (chunkRadius > 0.0f)
+		for (const GB::Band& b : world.Bands())
+			if (b.Alive() && !b.Bandit && b.State == GB::BandState::Settled)
+			{
+				GB::WritePpm(GB::RenderChunkGround(chunks, catalog, b.Position, 2000.0f, 2.0f), out + "/ground_village.ppm");
+				break;
+			}
+	if (chunkRadius > 0.0f)
+		std::printf("chunks: %llu built, %zu dropped, %zu resident (peak %zu, %.1f MB), %.2f s (worst day %.0f ms)\n",
+			static_cast<unsigned long long>(chunks.BuiltCount()), chunkDropped, chunks.ResidentCount(), chunkPeak, static_cast<double>(chunkPeakBytes) / 1048576.0,
+			chunkSeconds, chunkWorstDay * 1000.0);
 	std::printf("%s", world.StatusText().c_str());
 	std::printf("world %.1f s, %d days %.2f s (%u threads), hash %016llx -> %s\n", tWorld, days, tSim, GB::Jobs::Threads(),
 		static_cast<unsigned long long>(world.Hash()), out.c_str());
