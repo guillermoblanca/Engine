@@ -201,6 +201,11 @@ namespace GB
 		// H5: what two bands are to each other (-1 enemies .. 1 friends; 0 strangers), allies and wars, the roads and their wear.
 		float Relation(int a, int b) const;
 		bool Allied(int a, int b) const { return Relation(a, b) >= m_Params.AllianceAt; }
+		// Step 5 of docs/SIGUIENTES_PASOS.md: what the player's band (or any) says to another. "ally": an offer of alliance, taken when the other
+		// already likes it (a relation of 0.2 or more and no war): they are allies; refused, it is a gesture that warms them a little. "peace": at
+		// war, the other makes peace unless it is much the stronger (half again as many people): refused, the war goes on. "war": declared, it is
+		// war at once (the raids of Peoples follow). The answer (English: the console, the tests); "" when there is no such pair.
+		std::string Propose(int from, int to, const std::string& what);
 		bool AtWar(int a, int b) const { return Relation(a, b) <= m_Params.WarAt; }
 		const std::vector<NomadRoute>& Routes() const { return m_Routes; }
 		float RoadAt(uint32_t i, uint32_t j) const { return i < m_N && j < m_N ? m_Road[Index(i, j)] : 0.0f; }

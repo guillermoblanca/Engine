@@ -161,6 +161,8 @@
   },
   "building_a": {
    "longhouse": "una casa larga",
+   "barracks": "un barracón",
+   "common_house": "una casa común",
    "granary": "un granero elevado",
    "jar_store": "una despensa de tinajas",
    "watchtower": "una atalaya",
@@ -174,6 +176,8 @@
    "drying_rack": "secadero",
    "hut": "choza de zarzo",
    "longhouse": "casa larga",
+   "barracks": "barracón",
+   "common_house": "casa común",
    "cache_pit": "silo de hoyo",
    "granary": "granero elevado",
    "dug_well": "pozo excavado",

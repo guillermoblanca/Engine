@@ -266,6 +266,26 @@ int GBTest_nomads(int, char**)
 		Check(im.IsValid() && im.Width == plan.N * 2 && im.Height == plan.N * 2, "the strategy map is drawn");
 	}
 
+	// Step 5: the player's word to another band (NomadWorld::Propose): war at once, peace when the other is not much the stronger, an alliance
+	// only when it already likes you (else a gesture that warms it)
+	{
+		GB::NomadWorld w(summary, params);
+		Check(w.Propose(0, 1, "war").find("declares war") != std::string::npos && w.AtWar(0, 1), "war is declared at once");
+		Check(w.Propose(0, 1, "ally").find("at war") != std::string::npos && !w.Allied(0, 1), "no alliance in a war");
+		const bool stronger = w.Bands()[1].Population > 1.5f * w.Bands()[0].Population;
+		const std::string peace = w.Propose(0, 1, "peace");
+		Check(stronger ? w.AtWar(0, 1) : !w.AtWar(0, 1), ("peace unless the other is much the stronger: " + peace).c_str());
+		if (!w.AtWar(0, 1))
+		{
+			const float before = w.Relation(0, 1);
+			w.Propose(0, 1, "ally");
+			Check(w.Relation(0, 1) > before, "an alliance it is not ready for warms it a little");
+			for (int k = 0; k < 10 && !w.Allied(0, 1); ++k) w.Propose(0, 1, "ally");
+			Check(w.Allied(0, 1), "and once it likes you, the alliance is made");
+		}
+		Check(w.Propose(0, 0, "war").empty() && w.Propose(0, 99, "ally").empty(), "no word to oneself nor to a band that is not");
+	}
+
 	if (failures == 0) std::printf("nomads: ok (hash %016llx)\n", static_cast<unsigned long long>(one.Hash()));
 	GB::Jobs::SetThreads(0);
 	return failures == 0 ? 0 : 1;

@@ -1092,6 +1092,45 @@ namespace GB
 		else if (before <= m_Params.WarAt && r > m_Params.WarAt) Log(a, x + " and " + y + " make peace");
 	}
 
+	std::string NomadWorld::Propose(int from, int to, const std::string& what)
+	{
+		if (from == to || from < 0 || to < 0 || from >= static_cast<int>(m_Bands.size()) || to >= static_cast<int>(m_Bands.size())) return {};
+		const Band& a = m_Bands[static_cast<size_t>(from)];
+		const Band& b = m_Bands[static_cast<size_t>(to)];
+		if (!a.Alive() || !b.Alive()) return {};
+		const float r = Relation(from, to);
+		if (what == "war")
+		{
+			if (AtWar(from, to)) return a.Name + " is at war with " + b.Name + " already";
+			Relate(from, to, (m_Params.WarAt - 0.05f) - r);
+			return a.Name + " declares war on " + b.Name;
+		}
+		if (what == "peace")
+		{
+			if (!AtWar(from, to)) return a.Name + " is not at war with " + b.Name;
+			if (b.Population > 1.5f * a.Population)
+			{
+				Log(from, b.Name + " will not make peace with " + a.Name);
+				return b.Name + " refuses: it is much the stronger";
+			}
+			Relate(from, to, (m_Params.WarAt + 0.15f) - r);
+			return a.Name + " and " + b.Name + " make peace";
+		}
+		if (what == "ally")
+		{
+			if (Allied(from, to)) return a.Name + " and " + b.Name + " are allies already";
+			if (AtWar(from, to)) return b.Name + " refuses: they are at war (ask for peace first)";
+			if (r >= 0.2f)
+			{
+				Relate(from, to, m_Params.AllianceAt - r);
+				return a.Name + " and " + b.Name + " are allies now";
+			}
+			Relate(from, to, 0.1f);
+			return b.Name + " is not ready for it, but takes the offer kindly";
+		}
+		return {};
+	}
+
 	// Two bands share what they know (each skill the other lacks comes a good way nearer) and the better fed gives some of its surplus.
 	void NomadWorld::Exchange(Band& x, Band& y, float warmth)
 	{

@@ -98,6 +98,9 @@ aún no la fase nómada entera).
 
 ## Paso 4. Vivienda y roles con comportamiento real
 
+**Estado (2026-12-09): a medias.** Hecho: barracón y casa común en los datos, el planificador los pide por su necesidad y los mendigos
+reciben comida. Falta: porteadores como rol propio y la producción guardada en cada edificio.
+
 **Objetivo.** Que los mendigos y la gente de las afueras hagan algo y que haya porteadores.
 
 **Dónde.**
@@ -116,6 +119,9 @@ aún no la fase nómada entera).
 - Existe un test de rol de porteador.
 
 ## Paso 5. Diplomacia y comercio en el clan completo
+
+**Estado (2026-12-09): a medias.** Hecho: el jugador propone alianza, pide la paz o declara la guerra en la fase nómada
+(`NomadWorld::Propose`, `nomads ally|peace|war`). Falta: comercio de materiales, llevarlo al clan completo, caminos como obra y murallas.
 
 **Objetivo.** Lo que `NomadWorld` ya simula, en el nivel detallado y en manos del jugador.
 

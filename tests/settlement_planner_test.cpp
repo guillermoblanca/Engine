@@ -194,6 +194,26 @@ int GBTest_settlement_planner(int, char**)
 		Check(!GB::PlaceField(wanted, plots, columns, spacing, [](const glm::vec2&) { return false; }).has_value(), "no free ground: no field there");
 	}
 
+	// H3: a common house for those with no roof, a barracks for the unattached; neither for "beds for all" as a family home is
+	{
+		std::map<std::string, GB::BuildingDef> kinds;
+		kinds["commons"] = Def("commons", 8);
+		kinds["commons"].Housing = "common";
+		kinds["barracks"] = Def("barracks", 10);
+		kinds["barracks"].Housing = "barracks";
+		GB::SettlementFacts f = facts;
+		f.Buildings = &kinds;
+		f.Alive = 12;
+		Check(GB::PlanBuildingNeeds(f).empty(), "nobody without a roof and few unattached: neither a common house nor a barracks");
+		f.Unhoused = 3;
+		auto needs = GB::PlanBuildingNeeds(f);
+		Check(needs.size() == 1 && needs[0].Building == "commons" && needs[0].Why == "3 of the clan have no roof", "three without a roof: a common house");
+		f.Unhoused = 0;
+		f.Unattached = 5;
+		needs = GB::PlanBuildingNeeds(f);
+		Check(needs.size() == 1 && needs[0].Building == "barracks", "five unattached and beds short: a barracks");
+	}
+
 	if (failures == 0) std::printf("settlement planner: all checks passed\n");
 	return failures == 0 ? 0 : 1;
 }

@@ -328,12 +328,24 @@ namespace GB
 		for (const TribeMember& m : m_Members)
 			if (!m.Dead) inBed[m.Name] = SleepSpot(m) != CampSpot(m);
 		m_Housing.Update(inBed, village, m_Time);
-		for (const std::string& change : m_Housing.Changes())
-		{
-			char t[48];
-			std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-			m_Log.push_back(std::string(t) + change);
-		}
+		char t[48];
+		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
+		for (const std::string& change : m_Housing.Changes()) m_Log.push_back(std::string(t) + change);
+		// H3: a beggar (or one of the outskirts) who is hungry asks, and the clan gives from its store: a meal, if it has one (the common house
+		// the planner then raises is what gives them a roof)
+		if (m_Gameplay && m_Items)
+			for (TribeMember& m : m_Members)
+			{
+				if (m.Dead || m.Player) continue;
+				const HousingStatus status = m_Housing.Of(m.Name);
+				if (status != HousingStatus::Beggar && status != HousingStatus::Outskirts) continue;
+				AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
+				if (!asc || !asc->Attributes().Has(NeedName::Hunger) || asc->Attribute(NeedName::Hunger) >= 35.0f) continue;
+				const std::string food = FoodToEat(m_Store);
+				if (food.empty() || m_Store.RemoveOldest(food, 1) != 1) continue;
+				SatisfyNeed(*asc, NeedName::Hunger, static_cast<float>(Config.Needs.FoodHunger));
+				m_Log.push_back(std::string(t) + m.Name + " begs and is given " + food + " from the store");
+			}
 	}
 
 	glm::vec2 Tribe::SleepSpot(const TribeMember& m) const
@@ -556,6 +568,8 @@ namespace GB
 		int open = 0;
 		for (const PlannerSite& p : facts.Sites) if (!p.Done) ++open;
 		for (const TribeMember& m : m_Members) if (!m.Dead) ++facts.Alive;
+		facts.Unhoused = m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts);   // H3
+		for (const TribeMember& m : m_Members) if (!m.Dead && Unattached(m)) ++facts.Unattached;
 		facts.MaxOpenSites = Config.Econ.Construction.SitesFor(facts.Alive);
 		if (anyTech) facts.MaxOpenSites = open + 1;   // (what it would want next, whatever is open now)
 		if (facts.Alive == 0 || open >= facts.MaxOpenSites) return none;

@@ -77,7 +77,25 @@ namespace GB
 			BuildingNeed need;
 			need.Building = id;
 			auto want = [&](float urgency, const std::string& text) { if (urgency > need.Urgency) { need.Urgency = urgency; need.Why = text; } };
-			if (def.Shelter > 0 && beds < alive && !superseded.count(id))
+			// H3: a common house for those with no roof, a barracks for the unattached (four or more of them, and beds short): each only for its
+			// own; a family home as always for beds for all
+			if (def.Housing == "common")
+			{
+				if (f.Unhoused > 0 && count[id] < 1 + alive / 30)
+				{
+					std::snprintf(why, sizeof why, "%d of the clan have no roof", f.Unhoused);
+					want(std::min(3.0f, 2.0f + 0.25f * static_cast<float>(f.Unhoused)), why);
+				}
+			}
+			else if (def.Housing == "barracks")
+			{
+				if (f.Unattached >= 4 && beds < alive && count[id] < std::max(1, f.Unattached / 10))
+				{
+					std::snprintf(why, sizeof why, "beds for %d unattached (beds for %d of %d)", f.Unattached, beds, alive);
+					want(3.0f * static_cast<float>(alive - beds) / static_cast<float>(alive) + 0.2f, why);
+				}
+			}
+			else if (def.Shelter > 0 && beds < alive && !superseded.count(id))
 			{
 				need.Urgency = std::max(need.Urgency, 3.0f * static_cast<float>(alive - beds) / static_cast<float>(alive));
 				std::snprintf(why, sizeof why, "beds for %d of %d", beds, alive);

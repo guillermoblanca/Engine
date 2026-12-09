@@ -99,7 +99,7 @@
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en
   `../documentation/img/edificios/`. Compila en Release y `ctest -C Release` pasa salvo los fallos ya conocidos (`editor_*`, `golden_images hills_grass_trees`).
   Falta: compilar con `-DGB_WARNINGS_AS_ERRORS=ON` y la Debug, y ver en una partida larga (o QA de simulación) que el planificador los levanta.
-- `settlement_test` comprueba el número exacto de edificios (`file.size() == 52`): subirlo al añadir uno.
+- `settlement_test` comprueba el número exacto de edificios (`file.size() == 54`): subirlo al añadir uno.
 - Vasijas como objeto (contenedor del almacén) hechas en el horno: hoy las tinajas de la despensa son ladrillo cocido y arcilla.
 - Huecos del árbol sin edificio: `fishing`, `trapping`, `butchery`, `shamanism`, `storytelling` (../documentation/01_diseno/PROGRESION.md §6.8). Corral (sin animales de cría) y pozo de piedra.
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):
@@ -160,6 +160,11 @@
   las afueras (`HousingLedger`, registro del clan y `--report`: `housing:`). Solo estado: aún no cambia lo que hacen. Falta: un barracón y una casa
   común en los datos (con visuales), que los mendigos pidan y los de las afueras levanten su choza, porteadores como rol propio y salida de
   producción guardada en cada edificio (hoy el almacén del clan y `ClanStores`).
+  Paso 4 (2026-12-09): `barracks` (barracón, `timber_framing`) y `common_house` (casa común, `storytelling`; no confundir con `commons`, el
+  lugar del gremio), con modelos hechos de las piezas de la casa larga y de la choza; el planificador pide la casa común cuando hay gente sin
+  techo (`SettlementFacts::Unhoused`) y el barracón con cuatro o más adultos sin pareja ni hijos y camas cortas (`Unattached`); un mendigo o
+  uno de las afueras con hambre pide y el clan le da comida del almacén (`UpdateHousing`, en el registro). Falta: porteadores como rol
+  (toca el reparto de oficios) y la producción guardada en cada edificio.
 - **Linajes de fauna y grano por hábitat** (2026-12-08, H4): `"lineages"` en `assets/data/world/biomes.json` (`LineageDef`: caza, pesca y grano
   silvestre con sus biomas). El plan forma una población de cada linaje por región de población (Voronoi de `populationScale`), moldeada por su
   clima (más grande y grasa en el frío, más pequeña en lo seco; el grano según su clima ideal) y por azar (`WorldPlan::Populations`, `Life`,
@@ -173,6 +178,7 @@
   gasta con el uso. Un poblado con hambre 60 días pierde gente que se echa al monte (`Band::Bandit`, banda propia): asaltan y se dispersan a
   los 2 años. Mapa (caminos, lazos verdes y rojos, bandoleros) e informe (§ «Pueblos»). Falta: llevarlo al clan completo y al editor, comercio
   de materiales (no solo comida) y que el jugador elija aliarse o pelear.
+  Paso 5 (2026-12-09): el jugador decide (`NomadWorld::Propose`; `nomads ally|peace|war <banda>` y botones en «Nomads»; test `nomads`).
 - **Trozos del suelo y streaming** (2026-12-09, H6): `GB/World/Plan/PlanChunks.h` (GB_WorldGen, solo CPU). El plan baja al suelo en trozos de
   512 m (una muestra cada 4 m): relieve bicúbico del plan más detalle por pendiente, ríos con meandros y cauce según su caudal (`Flow`), lagos a su
   nivel (`WorldPlan::WaterLevel`, nuevo), mar, biomas del plan mezclados por manchas y yacimientos de los materiales de cada celda

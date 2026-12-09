@@ -126,8 +126,17 @@ namespace GB::Editor
 				static_cast<double>(people), alive, seed.Members, static_cast<double>(food), static_cast<double>(fields));
 			return { true, text };
 		}
+		// step 5 of docs/SIGUIENTES_PASOS.md: your band's word to another (NomadWorld::Propose)
+		if (sub == "ally" || sub == "peace" || sub == "war")
+		{
+			if (a.size() < 2) return { false, "usage: nomads " + sub + " <band>" };
+			const std::string answer = world.Propose(0, std::atoi(a[1].c_str()), sub);
+			if (answer.empty()) return { false, "no such band to speak to" };
+			m_Nomads->Dirty = true;
+			return { true, answer };
+		}
 		if (sub == "close") { m_Nomads.reset(); m_ShowNomads = false; return { true, "nomad phase closed" }; }
-		return { false, "usage: nomads open [seed] [km] [bands] | days <n> | order <band> <order> | play [band] [chunks] | back | map [off] | status | close" };
+		return { false, "usage: nomads open [seed] [km] [bands] | days <n> | order <band> <order> | play [band] [chunks] | back | ally|peace|war <band> | map [off] | status | close" };
 	}
 
 	void EditorApp::DrawNomadsWindow()
@@ -168,7 +177,7 @@ namespace GB::Editor
 			if (ImGui::Button(label)) m_Commands.Execute("nomads days " + std::to_string(days));
 		}
 		if (s.Playing >= 0 && ImGui::Button("Back to the nomad world")) m_Commands.Execute("nomads back");
-		if (ImGui::BeginTable("bands", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 180.0f)))
+		if (ImGui::BeginTable("bands", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 200.0f)))
 		{
 			for (const Band& b : s.World->Bands())
 			{
@@ -180,6 +189,18 @@ namespace GB::Editor
 				ImGui::TableNextColumn();
 				ImGui::PushID(b.Id);
 				if (s.Playing < 0 && !b.Bandit && ImGui::SmallButton("Play")) m_Commands.Execute("nomads play " + std::to_string(b.Id));
+				// your band's word to this one (step 5): where you stand with it and the three choices
+				ImGui::TableNextColumn();
+				if (b.Id != 0)
+				{
+					const float r = s.World->Relation(0, b.Id);
+					ImGui::Text("%s %+.1f", s.World->AtWar(0, b.Id) ? "war" : s.World->Allied(0, b.Id) ? "ally" : "", static_cast<double>(r));
+					for (const char* word : { "ally", "peace", "war" })
+					{
+						ImGui::SameLine();
+						if (ImGui::SmallButton(word)) m_Commands.Execute(std::string("nomads ") + word + " " + std::to_string(b.Id));
+					}
+				}
 				ImGui::PopID();
 			}
 			ImGui::EndTable();

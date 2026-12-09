@@ -66,6 +66,42 @@
       "color": [ 0.5, 0.38, 0.26 ],
       "yard": { "margin": 2.5, "marginBack": 1.5, "marginFront": 3.1, "eave": 0.45, "cornerR": 1.5, "gateW": 1.4, "slotStep": 2.4, "maxModules": 3 }
     },
+    "barracks": {
+      "name": "Barracks",
+      "housing": "barracks",
+      "note": "beds for the grown-ups of the clan with no partner nor child of their own (Tribe::Unattached, GB/Game/Housing.h): it frees the family homes",
+      "footprint": [ 8.2, 4.6 ],
+      "phases": [
+        { "name": "footings", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
+        { "name": "frame", "work": 16.0, "needs": { "wood": 10, "cordage": 2 }, "part": "posts" },
+        { "name": "walls", "work": 16.0, "needs": { "branch": 10, "daub": 8 }, "substitutes": { "branch": [ "wood" ], "daub": [ "clay" ] }, "part": "walls" },
+        { "name": "roof", "work": 12.0, "needs": { "reed": 12 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" }
+      ],
+      "tech": "timber_framing",
+      "shelter": 10,
+      "rest": 0.3,
+      "warmth": 0.45,
+      "color": [ 0.44, 0.33, 0.22 ]
+    },
+    "common_house": {
+      "name": "Common house",
+      "housing": "common",
+      "note": "a round hall where the clan gathers for the stories and anyone may sleep: a roof for those with none (the beggars of GB/Game/Housing.h)",
+      "footprint": [ 6.4, 6.4 ],
+      "zone": "civic",
+      "phases": [
+        { "name": "foundation", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
+        { "name": "frame", "work": 14.0, "needs": { "branch": 10, "wood": 4 }, "part": "posts" },
+        { "name": "walls", "work": 16.0, "needs": { "branch": 8, "daub": 10 }, "substitutes": { "branch": [ "wood" ], "daub": [ "clay" ] }, "part": "walls" },
+        { "name": "roof", "work": 12.0, "needs": { "reed": 14, "fiber": 4 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" }
+      ],
+      "tech": "storytelling",
+      "shelter": 8,
+      "rest": 0.25,
+      "warmth": 0.5,
+      "culture": 0.2,
+      "color": [ 0.52, 0.4, 0.28 ]
+    },
     "longhouse": {
       "name": "Longhouse",
       "footprint": [ 7.0, 4.0 ],

@@ -69,6 +69,11 @@ namespace GB
 		std::function<bool(const BuildingDef&)> ModuleRoom;
 		std::function<bool(const BuildingDef&)> Absorbed;
 		int BedsComing = 0;   // T367: the beds the houses growing now will add (a growth answers the need for beds as a site does)
+		// H3 (GB/Game/Housing.h): the living who sleep out once the clan has beds (homeless, beggars, the outskirts) and the grown-ups with no
+		// partner nor child (Tribe::Unattached). A common house ("housing": "common") is wanted for the first, a barracks for the second: each
+		// kind answers its own need, not only "beds for all" as a family home does.
+		int Unhoused = 0;
+		int Unattached = 0;
 		// The pieces that would complete a building ensemble (EnsembleWishes, GB/Game/Ensembles.h): building id -> how much, why and where. Empty: none
 		std::map<std::string, EnsembleWish> EnsembleWant;
 	};
