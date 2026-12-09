@@ -275,10 +275,116 @@ namespace GB
 				if (outcrop) *outcrop = rock * calm;
 			}
 		}
-		WorldWater w = WorldWater::None;
-		float top = g;
 		int ci = 0, cj = 0;
 		f.Locate(p, ci, cj);
+		// The coast. The plan's shore (cells of 256 m) is a smooth curve and its slope a ramp into the sea; here, near it (pure functions of the
+		// point, so the chunks meet), it wanders into bays and headlands, the headlands the noise picks stand over the sea on cliffs (walls in
+		// tiers, a plateau behind them falling back to the land), the sea is deep at their foot with stacks off them, and the coves between
+		// keep their low shore (the local map's beaches).
+		{
+			const bool landHere = base >= 0.0f;
+			float nearSea = 0.0f;   // 1 at the shore, 0 far from it on either side
+			if (landHere) nearSea = 1.0f - Smoothstep(250.0f, 700.0f, f.Bilinear(plan.Coast, p));
+			else
+			{
+				float toLand = 1e30f;
+				for (int y = -3; y <= 3; ++y)
+					for (int x = -3; x <= 3; ++x)
+					{
+						const int i = ci + x, j = cj + y;
+						if (i < 0 || j < 0 || i >= f.N || j >= f.N || plan.Height[f.Cell(i, j)] < 0.0f) continue;
+						toLand = std::min(toLand, glm::length(p - plan.CellCentre(static_cast<uint32_t>(i), static_cast<uint32_t>(j))));
+					}
+				nearSea = 1.0f - Smoothstep(350.0f, 800.0f, toLand);
+			}
+			if (nearSea > 0.0f && desc.Coasts)
+			{
+				// the shoreline wanders: the plan's relief read at a point moved some 200 m (bays, headlands) and some 60 m (coves on them)
+				auto warped = [&](glm::vec2 q)
+				{
+					const glm::vec2 big(TerrainNoise::Fbm(q.x / 520.0f, q.y / 520.0f, 3, seed + 81u) - 0.5f, TerrainNoise::Fbm(q.x / 520.0f, q.y / 520.0f, 3, seed + 82u) - 0.5f);
+					const glm::vec2 small(TerrainNoise::Fbm(q.x / 140.0f, q.y / 140.0f, 2, seed + 83u) - 0.5f, TerrainNoise::Fbm(q.x / 140.0f, q.y / 140.0f, 2, seed + 84u) - 0.5f);
+					return f.Bicubic(plan.Height, q + nearSea * (520.0f * big + 170.0f * small));
+				};
+				const float e = warped(p);
+				g += e - base;
+				// how far inland of the new shoreline (negative out at sea): the height over the slope, measured a few metres apart
+				const float gx = (warped(p + glm::vec2(6.0f, 0.0f)) - e) / 6.0f, gz = (warped(p + glm::vec2(0.0f, 6.0f)) - e) / 6.0f;
+				const float slope = std::sqrt(gx * gx + gz * gz);
+				const float inland = std::clamp(e / std::max(slope, 0.002f), -600.0f, 600.0f);
+				// ... trusted only where it is the sea's shore: down the slope, that far and a little more, the ground is under the sea (out at
+				// sea, up the slope it is land); low flat ground inland (a hollow, a plain a few metres up) is no shore and gets no cliff
+				// (a weight, not a switch: where it turned on and off at once the cliffs would stand up as walls inland)
+				float shore = 0.0f;
+				if (slope > 0.0005f && std::abs(inland) < 400.0f)
+				{
+					const glm::vec2 down = -glm::vec2(gx, gz) / slope;
+					const float beyond = warped(p + down * (inland + (inland >= 0.0f ? 14.0f : -14.0f)));
+					shore = (inland >= 0.0f ? Smoothstep(0.0f, -3.0f, beyond) : Smoothstep(0.0f, 3.0f, beyond)) * (1.0f - Smoothstep(250.0f, 400.0f, std::abs(inland)));
+				}
+				// the headlands with cliffs (a third of the coast, in stretches of some hundreds of metres) and their height
+				// (not weighed by `shore`: the plateau behind a cliff must not stand up or sink where that estimate changes inland)
+				const float cliff = nearSea * Smoothstep(0.52f, 0.66f, TerrainNoise::ValueNoise(p.x / 650.0f, p.y / 650.0f, seed + 91u));
+				// the coves: a beach some 35 m wide (sand a little over the sea, rising 4 in 100), where no cliff is
+				if (shore > 0.0f && inland > 0.0f && inland < 60.0f)
+				{
+					const float beach = (0.25f + 0.04f * inland) + Smoothstep(35.0f, 60.0f, inland) * 40.0f;
+					g = glm::mix(g, std::min(g, beach), shore * nearSea * (1.0f - Smoothstep(0.2f, 0.5f, cliff)));
+				}
+				if (cliff > 0.0f)
+				{
+					const float tall = 14.0f + 36.0f * TerrainNoise::ValueNoise(p.x / 260.0f, p.y / 260.0f, seed + 93u);
+					if (e > 0.0f)
+					{
+						// the plateau: the land lifted, less and less back from the sea (the plan's own distance to it: smooth, so no wall inland);
+						// it meets the sea at the shoreline as a wall, in three tiers over its first 18 m where the shore is sure (strata: a rise, a
+						// ledge, a rise...), sheer where it is not
+						const float back = 1.0f - Smoothstep(140.0f, 420.0f, f.Bilinear(plan.Coast, p));
+						// (the ledges are not even: each tier's share of the height wanders along the coast)
+						const float t = std::clamp(inland / 18.0f, 0.0f, 1.0f) * 3.0f;
+						const float step = std::floor(std::min(t, 2.999f));
+						const float lean = 0.25f * (TerrainNoise::ValueNoise(p.x / 90.0f, p.y / 90.0f, seed + 102u) - 0.5f);
+						const float tier = std::clamp((step + Smoothstep(0.55f, 1.0f, t - step)) / 3.0f + lean * Smoothstep(0.0f, 1.0f, t) * (1.0f - Smoothstep(2.0f, 3.0f, t)), 0.0f, 1.0f);
+						g += cliff * tall * back * glm::mix(1.0f, tier, shore);
+						if (outcrop) *outcrop = std::max(*outcrop, cliff * back * shore * (1.0f - Smoothstep(14.0f, 24.0f, inland)));
+					}
+					else
+					{
+						// deep water at the foot, and the stacks the sea left: one in some 64 m cells within 170 m of the wall
+						g -= cliff * 6.0f * Smoothstep(0.0f, 8.0f, -inland) * (1.0f - Smoothstep(60.0f, 160.0f, -inland));
+						if (-inland > 6.0f && -inland < 170.0f)
+						{
+							const glm::vec2 cell = glm::floor(p / 64.0f);
+							for (int y = -1; y <= 1; ++y)
+								for (int x = -1; x <= 1; ++x)
+								{
+									const glm::vec2 c = cell + glm::vec2(static_cast<float>(x), static_cast<float>(y));
+									const float roll = TerrainNoise::ValueNoise(c.x + 0.5f, c.y + 0.5f, seed + 95u);
+									if (roll > 0.3f) continue;
+									const glm::vec2 at = (c + glm::vec2(0.2f + 0.6f * TerrainNoise::ValueNoise(c.x + 0.5f, c.y + 0.5f, seed + 96u),
+										0.2f + 0.6f * TerrainNoise::ValueNoise(c.x + 0.5f, c.y + 0.5f, seed + 97u))) * 64.0f;
+									// a ragged outline (its radius by the bearing), a broken top and a skirt of fallen rock at its foot; too low a stack is
+									// none (a flat rock awash looks like a sandbar)
+									const float r = 5.0f + 8.0f * roll / 0.3f;
+									const glm::vec2 q = p - at;
+									const float d = glm::length(q);
+									if (d >= 1.6f * r) continue;
+									const float rim = r * (0.7f + 0.6f * TerrainNoise::ValueNoise(q.x / (0.6f * r) + c.x * 7.0f, q.y / (0.6f * r) + c.y * 7.0f, seed + 99u));
+									const float stack = cliff * tall * (0.45f + 0.4f * TerrainNoise::ValueNoise(c.x + 0.5f, c.y + 0.5f, seed + 98u));
+									if (stack < 6.0f) continue;
+									const float crown = 1.0f - 0.18f * TerrainNoise::ValueNoise(p.x / 5.0f, p.y / 5.0f, seed + 100u);
+									const float column = stack * crown * (1.0f - Smoothstep(0.75f * rim, rim, d));
+									const float skirt = 0.18f * stack * (1.0f - Smoothstep(rim, 1.6f * rim, d)) * (0.6f + 0.8f * TerrainNoise::ValueNoise(p.x / 3.0f, p.y / 3.0f, seed + 101u));
+									g = std::max(g, std::max(column, skirt - 1.0f));
+									if (outcrop) *outcrop = std::max(*outcrop, cliff);
+								}
+						}
+					}
+				}
+			}
+		}
+		WorldWater w = WorldWater::None;
+		float top = g;
 		// Rivers: a bed along the line from each river cell's centre to where its water goes, as wide and deep as its flow, in a valley floor
 		// that slopes with the river (the line's level from the two centres).
 		if (f.Bilinear(plan.FreshWater, p) < 700.0f)
@@ -760,6 +866,19 @@ namespace GB
 						const size_t o = g.Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
 						if (water[o] != static_cast<uint8_t>(WorldWater::None) && h < surface[o] + 0.8f) { shore = true; break; }
 					}
+				// the beach of a cove (ChunkGroundAt's coast): low ground with the sea within some 40 m is sand, not only the water's edge
+				if (!shore && h < 1.9f)
+				{
+					const int beach = std::max(1, static_cast<int>(std::ceil(40.0f / sp)));
+					const int stride = std::max(1, beach / 8);
+					for (int y = -beach; y <= beach && !shore; y += stride)
+						for (int x = -beach; x <= beach; x += stride)
+						{
+							const int ii = static_cast<int>(i) + x, jj = static_cast<int>(j) + y;
+							if (ii < 0 || jj < 0 || ii >= static_cast<int>(n) || jj >= static_cast<int>(n)) continue;
+							if (water[g.Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj))] == static_cast<uint8_t>(WorldWater::Ocean)) { shore = true; break; }
+						}
+				}
 				const uint32_t il = i > 0 ? i - 1 : i, ir = std::min(n - 1, i + 1), jl = j > 0 ? j - 1 : j, jr = std::min(n - 1, j + 1);
 				const float gx = (hm.At(ir, j) - hm.At(il, j)) / (static_cast<float>(ir - il) * sp), gz = (hm.At(i, jr) - hm.At(i, jl)) / (static_cast<float>(jr - jl) * sp);
 				const float slopeDeg = glm::degrees(std::atan(std::sqrt(gx * gx + gz * gz)));

@@ -14,6 +14,7 @@
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Game/SettleBridge.h"
 #include "GB/World/Plan/PlanChunks.h"
+#include "GB/World/Plan/WorldPlanImage.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
@@ -188,6 +189,108 @@ static int RunPlanSites(int argc, char** argv)
 			static_cast<double>(plan.Height[plan.Index(bi, bj)]), static_cast<double>(plan.Temperature[plan.Index(bi, bj)]), static_cast<double>(plan.Precipitation[plan.Index(bi, bj)]),
 			static_cast<double>(c.x), static_cast<double>(c.y), seed, static_cast<double>(km));
 	}
+	// the coasts: for each biome, the land cell of it with the sea on about half of the 5 x 5 round it (the shore runs by its centre),
+	// the most of its land of that biome: where the bench frames a coast of the plan
+	for (size_t b = 0; b < catalog.Biomes.size(); ++b)
+	{
+		float best = -1.0f;
+		uint32_t bi = 0, bj = 0;
+		for (int j = 3; j < n - 3; ++j)
+			for (int i = 3; i < n - 3; ++i)
+			{
+				const size_t k0 = plan.Index(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
+				if (plan.Water[k0] != static_cast<uint8_t>(GB::WorldWater::None) || plan.Biome[k0] != b) continue;
+				int sea = 0, mine = 0;
+				for (int y = -2; y <= 2; ++y)
+					for (int x = -2; x <= 2; ++x)
+					{
+						const size_t k = plan.Index(static_cast<uint32_t>(i + x), static_cast<uint32_t>(j + y));
+						if (plan.Water[k] == static_cast<uint8_t>(GB::WorldWater::Ocean)) ++sea;
+						else if (plan.Biome[k] == b) ++mine;
+					}
+				if (sea < 8 || sea > 15) continue;
+				const float score = static_cast<float>(mine) - 0.5f * std::abs(static_cast<float>(sea) - 11.0f);
+				if (score > best) { best = score; bi = static_cast<uint32_t>(i); bj = static_cast<uint32_t>(j); }
+			}
+		if (best < 0.0f) continue;
+		const glm::vec2 c = plan.CellCentre(bi, bj);
+		std::printf("coast %-12s %.0f %.0f  generate plan %.0f %.0f %u %.0f\n", catalog.Biomes[b].Id.c_str(), static_cast<double>(c.x), static_cast<double>(c.y),
+			static_cast<double>(c.x), static_cast<double>(c.y), seed, static_cast<double>(km));
+	}
+	return 0;
+}
+
+// --plan-view=x,z [--plan-seed=7] [--plan-km=64] [--view-size=1600] [--view-mpp=2] [--out=view.ppm]: the ground of the plan round a point as
+// every chunk computes it (ChunkGroundAt, at any spacing): its relief shaded, the water by depth, bare rock (outcrop) grey and the biomes'
+// colours, north up. For working on the shape of the ground (coasts, cliffs) without the editor's light and air.
+static int RunPlanView(int argc, char** argv)
+{
+	uint32_t seed = 7;
+	float km = 64.0f, size = 1600.0f, mpp = 2.0f;
+	glm::vec2 at(0.0f);
+	std::string out = "view.ppm";
+	for (int i = 1; i < argc; ++i)
+	{
+		if (!std::strncmp(argv[i], "--plan-view=", 12)) std::sscanf(argv[i] + 12, "%f,%f", &at.x, &at.y);
+		if (!std::strncmp(argv[i], "--plan-seed=", 12)) seed = static_cast<uint32_t>(std::strtoul(argv[i] + 12, nullptr, 10));
+		if (!std::strncmp(argv[i], "--plan-km=", 10)) km = static_cast<float>(std::atof(argv[i] + 10));
+		if (!std::strncmp(argv[i], "--view-size=", 12)) size = static_cast<float>(std::atof(argv[i] + 12));
+		if (!std::strncmp(argv[i], "--view-mpp=", 11)) mpp = std::max(0.25f, static_cast<float>(std::atof(argv[i] + 11)));
+		if (!std::strncmp(argv[i], "--out=", 6)) out = argv[i] + 6;
+	}
+	GB::WorldBiomeCatalog catalog;
+	if (const std::string error = GB::LoadWorldBiomesFile(std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", catalog); !error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }
+	GB::WorldPlanDesc pd;
+	pd.Seed = seed;
+	pd.Size = km * 1000.0f;
+	GB::ScalePlanShapes(pd);
+	const GB::WorldPlan plan = GB::BuildWorldPlan(pd, catalog);
+	GB::ChunkDesc desc;
+	for (int i = 1; i < argc; ++i) if (!std::strcmp(argv[i], "--no-coasts")) desc.Coasts = false;   // (the plan's smooth shore, to compare)
+	const uint32_t n = static_cast<uint32_t>(size / mpp);
+	std::vector<float> h(static_cast<size_t>(n) * n), top(h.size()), rock(h.size());
+	std::vector<uint8_t> water(h.size()), biome(h.size());
+	const glm::vec2 min = at - 0.5f * size;
+	for (uint32_t j = 0; j < n; ++j)
+		for (uint32_t i = 0; i < n; ++i)
+		{
+			const size_t k = static_cast<size_t>(j) * n + i;
+			h[k] = GB::ChunkGroundAt(plan, desc, min + (glm::vec2(static_cast<float>(i), static_cast<float>(j)) + 0.5f) * mpp, &water[k], &top[k], &biome[k], &rock[k]);
+		}
+	GB::Image im;
+	im.Width = im.Height = n;
+	im.Pixels.assign(static_cast<size_t>(n) * n * 4, 255);
+	const glm::vec3 sun = glm::normalize(glm::vec3(-0.6f, 0.7f, -0.4f));
+	for (uint32_t j = 0; j < n; ++j)
+		for (uint32_t i = 0; i < n; ++i)
+		{
+			const size_t k = static_cast<size_t>(j) * n + i;
+			const size_t kx = static_cast<size_t>(j) * n + std::min(i + 1, n - 1), kz = static_cast<size_t>(std::min(j + 1, n - 1)) * n + i;
+			const glm::vec3 normal = glm::normalize(glm::vec3(h[k] - h[kx], mpp, h[k] - h[kz]));
+			const float light = std::clamp(0.3f + 0.9f * glm::dot(normal, sun), 0.15f, 1.3f);
+			float r = 120.0f, g = 120.0f, b = 120.0f;
+			if (water[k] != static_cast<uint8_t>(GB::WorldWater::None) && top[k] > h[k])
+			{
+				const float depth = std::clamp((top[k] - h[k]) / 12.0f, 0.0f, 1.0f);
+				r = 80.0f - 50.0f * depth; g = 170.0f - 70.0f * depth; b = 200.0f - 40.0f * depth;
+				r *= 0.8f + 0.2f * light; g *= 0.8f + 0.2f * light; b *= 0.8f + 0.2f * light;
+			}
+			else
+			{
+				if (biome[k] < catalog.Biomes.size()) { r = catalog.Biomes[biome[k]].Color[0]; g = catalog.Biomes[biome[k]].Color[1]; b = catalog.Biomes[biome[k]].Color[2]; }
+				const float slope = glm::degrees(std::acos(std::clamp(normal.y, -1.0f, 1.0f)));
+				const float bare = std::max(rock[k], slope > 33.0f ? 1.0f : 0.0f);
+				r = glm::mix(r, 150.0f, bare); g = glm::mix(g, 140.0f, bare); b = glm::mix(b, 125.0f, bare);
+				if (h[k] < 1.6f) { r = glm::mix(r, 225.0f, 0.6f); g = glm::mix(g, 205.0f, 0.6f); b = glm::mix(b, 150.0f, 0.6f); }   // (low shore: sand)
+				r *= light; g *= light; b *= light;
+			}
+			uint8_t* d = &im.Pixels[k * 4];
+			d[0] = static_cast<uint8_t>(std::clamp(r, 0.0f, 255.0f));
+			d[1] = static_cast<uint8_t>(std::clamp(g, 0.0f, 255.0f));
+			d[2] = static_cast<uint8_t>(std::clamp(b, 0.0f, 255.0f));
+		}
+	if (!GB::WritePpm(im, out)) { std::fprintf(stderr, "cannot write %s\n", out.c_str()); return 1; }
+	std::printf("%s: %u x %u, %.1f m a pixel round %.0f %.0f\n", out.c_str(), n, n, static_cast<double>(mpp), static_cast<double>(at.x), static_cast<double>(at.y));
 	return 0;
 }
 
@@ -195,7 +298,8 @@ int main(int argc, char** argv)
 {
 	for (int i = 1; i < argc; ++i)
 	{
-		if (!std::strcmp(argv[i], "--plan-sites")) return RunPlanSites(argc, argv);   // a site of each biome on a plan (the biome bench's)
+		if (!std::strcmp(argv[i], "--plan-sites")) return RunPlanSites(argc, argv);
+		if (!std::strncmp(argv[i], "--plan-view=", 12)) return RunPlanView(argc, argv);   // the plan's ground round a point, shaded (the coasts' shape)   // a site of each biome on a plan (the biome bench's)
 		if (!std::strcmp(argv[i], "--world-lab")) return RunWorldLab(argc, argv);   // the abstract tribes of a large world (world_lab.cpp)
 		if (!std::strcmp(argv[i], "--nomads")) return RunNomads(argc, argv);         // the nomad phase on a 64 km world (nomads.cpp)
 	}

@@ -231,6 +231,17 @@
   pide calor >= 0,6-0,68; bellotas, cereal, zanahoria, nogal y colmena, templado (y estepa); nada de bayas, hierbas ni setas en el desierto.
   Los árboles del generador en un mundo de zonas no quedan fuera de las `zones` de su especie (filtro final en WorldGen; antes un 2-4 % en
   los bordes). Test `node_climate` (imprime el calor de cada zona de cada mundo).
+- **Costas del plan** (2026-12-09, calidad de los biomas sobre el camino del plan, para construir el mundo por trozos): en `ChunkGroundAt`
+  (PlanChunks.cpp), función pura del punto (los trozos casan; `ChunkDesc::Coasts`, por defecto sí): cerca del mar la altura del plan se lee
+  en un punto desplazado (bahías y cabos de unos 200 m, calas de unos 60 m); en un tercio de la costa (ruido de 650 m) acantilados de 14-50 m
+  con la pared en tres escalones desiguales los primeros 18 m (estratos) y meseta detrás que baja según la distancia al mar del plan; agua
+  honda al pie y farallones irregulares con talud de rocas; en las calas, playa de unos 35 m (el mapa local pone arena en lo bajo a menos de
+  40 m del mar). La distancia a la orilla es altura/pendiente comprobada mirando cuesta abajo (un peso continuo: un interruptor levantaba
+  paredes tierra adentro). Coste: unos 9 ms más por trozo de costa con un hilo. Vista para trabajar la forma sin el editor:
+  `GBSim --plan-view=x,z [--view-size=1600] [--view-mpp=2] [--no-coasts] --out=f.ppm`; sitios de costa: `GBSim --plan-sites` (líneas
+  `coast`). Banco: tomas `plan_rocky_coast` y `plan_island`. Falta: encuadres de esas tomas como las pinturas, arcos (no caben en un mapa
+  de alturas: piezas), el material de roca (color cálido por bioma, sin estiramiento en las paredes), y llevar al plan lo demás de la lista
+  (masas de bosque y claros, especies de cactus, baobab y matorral de tundra, ríos trenzados, luz).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

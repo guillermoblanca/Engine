@@ -22,6 +22,7 @@ namespace GB
 		float Detail = 1.0f;          // the relief the plan does not hold (hills, hollows): 0 leaves the plan's smooth relief
 		float DetailScale = 260.0f;   // metres of its broadest shapes
 		float NodesPerKm2 = 6.0f;     // deposits of each material a cell holds, per km2 (ores, coal and salt a third)
+		bool Coasts = true;           // the coast's shape (ChunkGroundAt): bays and headlands, cliffs, stacks; false = the plan's smooth shore
 	};
 
 	struct ChunkKey
