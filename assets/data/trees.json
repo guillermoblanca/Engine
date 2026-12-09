@@ -1,20 +1,20 @@
 {
-  "note": "The trees of the world (GB/World/TreeLibrary.h). species: kinds of tree with a name; archetype is the procedural tree that draws it (broadleaf, conifer, palm, bare), style its habit within it (-1: from the seed; broadleaf 0 spreading, 1 ovate, 2 columnar, 3 sapling, 4 umbrella; conifer 0 spruce, 1 pine; palm 0 coconut, 1 date), tint and leaves its crown (colours in linear RGB), zones the climate zones of a continent and biomes the biomes of a map it grows in, node the resource node of nodes.json a tree of it is when the clans fell it (Felling.h; the generic tree when the content has none). kits: the recipes the generator gives each type of world, in order (desert; common, then temperate, sea or continent). A placement picks its recipe by index (the woods of each zone of a continent are chosen by those indexes), so every kit keeps the size it has (desert 3, common 7, temperate 3, sea 3, continent 16) and a change of a height or a seed changes the worlds already made. Read again by the next world generated after the file changes.",
+  "note": "The trees of the world (GB/World/TreeLibrary.h). species: kinds of tree with a name; archetype is the procedural tree that draws it (broadleaf, conifer, palm, bare), style its habit within it (-1: from the seed; broadleaf 0 spreading, 1 ovate, 2 columnar, 3 sapling, 4 umbrella; conifer 0 spruce, 1 pine; palm 0 coconut, 1 date), tint and leaves its crown (colours in linear RGB), zones the climate zones of a continent and biomes the biomes of a map it grows in, node the resource node of nodes.json a tree of it is when the clans fell it (Felling.h; the generic tree when the content has none), yield the node of what it gives besides its wood, made at its foot with it (acorns, resin, nuts, coconuts, bast, fungus, dry wood). kits: the recipes the generator gives each type of world, in order (desert; common, then temperate, sea or continent). A placement picks its recipe by index (the woods of each zone of a continent are chosen by those indexes), so every kit keeps the size it has (desert 3, common 7, temperate 3, sea 3, continent 16) and a change of a height or a seed changes the worlds already made. Read again by the next world generated after the file changes.",
   "species": {
-    "oak": { "node": "oak_tree", "archetype": "broadleaf", "zones": [ "temperate" ], "biomes": [ "Forest", "Meadow" ] },
-    "beech": { "node": "beech_tree", "archetype": "broadleaf", "zones": [ "temperate" ], "biomes": [ "Forest" ] },
-    "fir": { "node": "fir_tree", "archetype": "conifer", "zones": [ "temperate" ], "biomes": [ "Forest", "Rock" ] },
-    "dead_tree": { "node": "dead_tree", "archetype": "bare", "zones": [ "desert", "tundra" ], "biomes": [ "Rock", "Forest" ] },
-    "birch": { "node": "birch_tree", "archetype": "broadleaf", "style": 2, "tint": [ 1.0, 1.04, 0.68 ], "leaves": 0.75, "zones": [ "temperate", "taiga", "wetland" ], "biomes": [ "Forest", "Meadow" ] },
-    "lime": { "node": "lime_tree", "archetype": "broadleaf", "style": 1, "zones": [ "temperate" ], "biomes": [ "Forest", "Meadow" ] },
-    "coconut_palm": { "node": "palm_tree", "archetype": "palm", "zones": [], "biomes": [ "Meadow", "Forest" ], "note": "the coast of an island or an archipelago" },
-    "acacia": { "node": "acacia_tree", "archetype": "broadleaf", "style": 4, "tint": [ 0.8, 0.76, 0.4 ], "leaves": 0.85, "zones": [ "steppe" ], "biomes": [ "Meadow" ] },
-    "spruce": { "node": "spruce_tree", "archetype": "conifer", "style": 0, "tint": [ 0.85, 0.95, 0.9 ], "zones": [ "taiga" ], "biomes": [ "Forest" ] },
-    "pine": { "node": "pine_tree", "archetype": "conifer", "style": 1, "leaves": 0.9, "zones": [ "taiga", "temperate" ], "biomes": [ "Forest", "Rock" ] },
-    "dwarf_conifer": { "node": "dwarf_conifer", "archetype": "conifer", "style": 0, "tint": [ 0.8, 0.88, 0.78 ], "leaves": 0.8, "zones": [ "tundra" ], "biomes": [ "Meadow", "Rock" ] },
-    "swamp_tree": { "node": "swamp_tree", "archetype": "broadleaf", "style": 0, "tint": [ 0.74, 0.82, 0.6 ], "leaves": 0.7, "zones": [ "wetland" ], "biomes": [ "Forest" ], "note": "big, open, grey-green with moss" },
-    "date_palm": { "node": "palm_tree", "archetype": "palm", "style": 1, "zones": [ "desert" ], "biomes": [ "Meadow", "Dunes" ], "note": "the oases of a continent's desert" },
-    "palm": { "node": "palm_tree", "archetype": "palm", "zones": [ "desert" ], "biomes": [ "Dunes", "Meadow" ], "note": "the oases of a desert world" }
+    "oak": { "node": "oak_tree", "yield": "tree_acorns", "archetype": "broadleaf", "zones": [ "temperate" ], "biomes": [ "Forest", "Meadow" ] },
+    "beech": { "node": "beech_tree", "yield": "tree_nuts", "archetype": "broadleaf", "zones": [ "temperate" ], "biomes": [ "Forest" ] },
+    "fir": { "node": "fir_tree", "yield": "tree_resin", "archetype": "conifer", "zones": [ "temperate" ], "biomes": [ "Forest", "Rock" ] },
+    "dead_tree": { "node": "dead_tree", "yield": "dead_wood", "archetype": "bare", "zones": [ "desert", "tundra" ], "biomes": [ "Rock", "Forest" ] },
+    "birch": { "node": "birch_tree", "yield": "tree_resin", "archetype": "broadleaf", "style": 2, "tint": [ 1.0, 1.04, 0.68 ], "leaves": 0.75, "zones": [ "temperate", "taiga", "wetland" ], "biomes": [ "Forest", "Meadow" ] },
+    "lime": { "node": "lime_tree", "yield": "tree_bast", "archetype": "broadleaf", "style": 1, "zones": [ "temperate" ], "biomes": [ "Forest", "Meadow" ] },
+    "coconut_palm": { "node": "palm_tree", "yield": "tree_coconuts", "archetype": "palm", "zones": [], "biomes": [ "Meadow", "Forest" ], "note": "the coast of an island or an archipelago" },
+    "acacia": { "node": "acacia_tree", "yield": "tree_resin", "archetype": "broadleaf", "style": 4, "tint": [ 0.8, 0.76, 0.4 ], "leaves": 0.85, "zones": [ "steppe" ], "biomes": [ "Meadow" ] },
+    "spruce": { "node": "spruce_tree", "yield": "tree_resin", "archetype": "conifer", "style": 0, "tint": [ 0.85, 0.95, 0.9 ], "zones": [ "taiga" ], "biomes": [ "Forest" ] },
+    "pine": { "node": "pine_tree", "yield": "tree_resin", "archetype": "conifer", "style": 1, "leaves": 0.9, "zones": [ "taiga", "temperate" ], "biomes": [ "Forest", "Rock" ] },
+    "dwarf_conifer": { "node": "dwarf_conifer", "yield": "tree_resin", "archetype": "conifer", "style": 0, "tint": [ 0.8, 0.88, 0.78 ], "leaves": 0.8, "zones": [ "tundra" ], "biomes": [ "Meadow", "Rock" ] },
+    "swamp_tree": { "node": "swamp_tree", "yield": "tree_fungus", "archetype": "broadleaf", "style": 0, "tint": [ 0.74, 0.82, 0.6 ], "leaves": 0.7, "zones": [ "wetland" ], "biomes": [ "Forest" ], "note": "big, open, grey-green with moss" },
+    "date_palm": { "node": "palm_tree", "yield": "palm_fronds", "archetype": "palm", "style": 1, "zones": [ "desert" ], "biomes": [ "Meadow", "Dunes" ], "note": "the oases of a continent's desert" },
+    "palm": { "node": "palm_tree", "yield": "palm_fronds", "archetype": "palm", "zones": [ "desert" ], "biomes": [ "Dunes", "Meadow" ], "note": "the oases of a desert world" }
   },
   "kits": {
     "desert": [

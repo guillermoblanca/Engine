@@ -1708,7 +1708,7 @@ namespace GB::Editor
 			AddToScene(*m_Instance, m_Scene, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), m_ModelPosition), m_ModelYaw, glm::vec3(0, 1, 0)), glm::vec3(m_ModelScale)));
 		if (m_DrawActors) m_ActorRenderer.AddToScene(m_Actors, m_Scene);
 		part(kBuildActors);
-		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); m_World.AddUndergrowth(m_Scene); m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
+		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); if (m_Undergrowth) m_World.AddUndergrowth(m_Scene); m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
 		part(kBuildWorld);
 		const auto renderStart = std::chrono::steady_clock::now();
 		m_CpuBuildMs = m_CpuBuildMs * 0.9f + 0.1f * static_cast<float>(std::chrono::duration<double, std::milli>(renderStart - buildStart).count());

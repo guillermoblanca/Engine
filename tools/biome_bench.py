@@ -50,6 +50,17 @@ def srgb_to_lab(img):
     return np.stack([L, A, B], axis=-1)
 
 
+def shot_path(out, name):
+    """Where the editor writes a shot: relative to ROOT (the editor's folder) when it can be, since `screenshot` takes one word and an
+    absolute path may hold a space (a user folder such as C:/Users/Name Surname)."""
+    path = os.path.join(out, name + ".png")
+    try:
+        rel = os.path.relpath(path, ROOT)
+    except ValueError:   # (another drive)
+        return path
+    return rel.replace(os.sep, "/") if " " not in rel else path
+
+
 def fit(img):
     """Centre-crop to SIZE's aspect, then resize."""
     w, h = img.size
@@ -206,7 +217,7 @@ def render(editor, shots, out, quality):
             sky = {**SKY, **s.get("sky", {})}   # every shot sets the whole sky, so one shot's mist does not carry into the next
             cmds += [f"set tod.clouds {sky['clouds']}", f"set tod.haze {sky['haze']}", f"set fog.density {sky['fog']}", f"set fog.heightFalloff {sky['falloff']}",
                      f"time {s.get('hour', 11)}", f"camera {c[0]} {c[1]} {c[2]} {c[3]} {c[4]} {c[5]}", f"wait {s.get('wait', 5)}",
-                     f"screenshot {os.path.join(out, s['name'] + '.png')}"]
+                     f"screenshot {shot_path(out, s['name'])}"]
         cmds.append("quit")
         args = [editor, "--hidden", f"--quality={quality}", "--exec=" + "; ".join(cmds)]
         if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):

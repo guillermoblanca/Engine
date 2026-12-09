@@ -345,6 +345,7 @@ namespace GB::Editor
 		void DrawPriorityGraphPanel();
 		void DrawTerrainGraphPanel();
 		bool m_ShowPriorityGraph = false;
+		bool m_Undergrowth = true;   // `visuals undergrowth on|off` (reference pictures: tools/tree_refs.py)
 		bool m_ShowTerrainGraph = false;
 		std::shared_ptr<PriorityGraphUi> m_PgUi;
 		std::unique_ptr<class TerrainGraphUi> m_TgUi;

@@ -817,16 +817,24 @@ namespace GB::Editor
 		// Nomad to settled (GB/Game/Exploration.h, MigrationRules::Rooted): `game settle [x z]` tells what the clan knows of a place as its home (the camp
 		// by default; Tribe::SurveySite, only information), `game settle here <x z>` settles the clan there for good (Tribe::SettleAt: the camp moves
 		// there and never moves by itself again). The colony's tab "settle" (ColonySettle.cpp) runs them.
-		// Any tree of the world is wood (GB/Game/Felling.h): `game fell <x> <z> [priority]` marks the tree nearest the point (within 3 m) to fell first;
-		// a tree of the world is made a node of its species first. The radial's "Fell" on a tree runs it.
+		// Any tree of the world is wood (GB/Game/Felling.h): `game fell <x> <z> [priority] [yield]` marks the tree nearest the point (within 3 m) to
+		// fell first, or with `yield` what it gives besides (acorns, resin, nuts...) to gather; a tree of the world is made the nodes of its species
+		// first. The radial's "Fell" and "Harvest" on a tree run it.
 		if (sub == "fell")
 		{
 			const Clan* fc = m_Clans.Find(HandClan());
 			if (!fc || !fc->Folk) return { false, "no clan of yours" };
-			if (a.size() < 3) return { false, "usage: game fell <x> <z> [priority 1-10]" };
+			if (a.size() < 3) return { false, "usage: game fell <x> <z> [priority 1-10] [yield]" };
 			const glm::vec2 at(static_cast<float>(std::atof(a[1].c_str())), static_cast<float>(std::atof(a[2].c_str())));
-			const int priority = a.size() > 3 ? std::atoi(a[3].c_str()) : ColonyDesignations::kDefaultPriority;
-			const Felling::Reply r = Felling::Mark(*fc->Folk, at, priority);
+			int priority = ColonyDesignations::kDefaultPriority;
+			bool yield = false;
+			for (size_t i = 3; i < a.size(); ++i)
+			{
+				if (a[i] == "yield") yield = true;
+				else if (!a[i].empty() && a[i].find_first_not_of("0123456789") == std::string::npos) priority = std::atoi(a[i].c_str());
+				else return { false, "usage: game fell <x> <z> [priority 1-10] [yield]" };
+			}
+			const Felling::Reply r = Felling::Mark(*fc->Folk, at, priority, yield);
 			return { r.Ok, r.Text };
 		}
 		if (sub == "settle")

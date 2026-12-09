@@ -9,6 +9,7 @@
 #include "SceneEditor.h"
 #include "GB/Game/Scenery.h"
 #include "GB/Game/TechVerbs.h"
+#include "GB/World/TreeLibrary.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
@@ -245,6 +246,21 @@ namespace GB::Editor
 				std::string label, icon;
 				NodeWork("Chop", label, icon);
 				add("fell", icon, "Fell", "For the clan: whoever can fell it takes it, for its wood", { "game fell " + Num(target.At.x) + " " + Num(target.At.z) }, false);
+			}
+			if (!target.Name.empty())   // ... and what it gives besides (acorns, resin, nuts...): gathered by hand, the tree left standing
+			{
+				std::vector<SceneryProp> found;
+				if (t->Scenery()) t->Scenery().Around(glm::vec2(target.At.x, target.At.z) - glm::vec2(0.2f), glm::vec2(target.At.x, target.At.z) + glm::vec2(0.2f), found);
+				for (const SceneryProp& s : found)
+				{
+					if (s.Name != target.Name) continue;
+					const auto yield = m_NodeDefs.find(TreeYieldOf(s.Species));
+					if (yield == m_NodeDefs.end() || !knows("designate", yield->first)) break;
+					std::string label, icon;
+					NodeWork(yield->second.Ability, label, icon);
+					add("harvest", icon, "Harvest", "For the clan: what this tree gives besides its wood, gathered by hand", { "game fell " + Num(target.At.x) + " " + Num(target.At.z) + " yield" }, false);
+					break;
+				}
 			}
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281

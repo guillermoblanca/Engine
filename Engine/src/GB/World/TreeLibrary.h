@@ -35,6 +35,9 @@ namespace GB
 		// The resource node a tree of the species is when the clans work it (assets/data/nodes.json: "oak_tree"...; "" = the generic "tree"). The
 		// world layer does not check it: the game falls back to "tree" when the content has no node of that id (Felling.h, FarmZones::SceneryDef).
 		std::string Node;
+		// What a tree of it gives besides its wood (nodes.json: "tree_acorns", "tree_resin"...; "" = nothing): a node of its own made at the tree's
+		// foot with it (Felling.h), gathered without felling the tree.
+		std::string Yield;
 		bool operator==(const TreeSpeciesDef&) const = default;
 	};
 
@@ -72,4 +75,6 @@ namespace GB
 	void SetTreeLibraryDir(const std::string& dir);
 	// The node of a species in the shipped library ("" = none: an unknown species, a graph's palette entry, a species with no node).
 	std::string TreeNodeOf(const std::string& species);
+	// ... and the node of what it gives besides its wood ("" = none).
+	std::string TreeYieldOf(const std::string& species);
 }

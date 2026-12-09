@@ -103,6 +103,7 @@ namespace GB
 				else if (key == "zones") e = ReadNames(v, s.Zones, KnownZone, "climate zone (temperate, taiga, steppe, desert, tundra, wetland)");
 				else if (key == "biomes") e = ReadNames(v, s.Biomes, KnownBiome, "biome (Water, Shore, Meadow, Forest, Rock, Snow, Dunes)");
 				else if (key == "node") { if (!v.is_string()) e = "is not a node id"; else s.Node = v.get<std::string>(); }
+				else if (key == "yield") { if (!v.is_string()) e = "is not a node id"; else s.Yield = v.get<std::string>(); }
 				else if (key != "note") return "'" + key + "' is not a key of a tree species";
 				if (!e.empty()) return "'" + key + "' " + e;
 			}
@@ -237,6 +238,11 @@ namespace GB
 				{ "spruce", "spruce_tree" }, { "pine", "pine_tree" }, { "dwarf_conifer", "dwarf_conifer" }, { "swamp_tree", "swamp_tree" },
 				{ "date_palm", "palm_tree" }, { "palm", "palm_tree" } })
 				l.Species[id].Node = node;   // (the nodes of nodes.json each species is when it is worked)
+			for (const auto& [id, yield] : std::map<std::string, std::string>{ { "oak", "tree_acorns" }, { "beech", "tree_nuts" }, { "fir", "tree_resin" },
+				{ "dead_tree", "dead_wood" }, { "birch", "tree_resin" }, { "lime", "tree_bast" }, { "coconut_palm", "tree_coconuts" }, { "acacia", "tree_resin" },
+				{ "spruce", "tree_resin" }, { "pine", "tree_resin" }, { "dwarf_conifer", "tree_resin" }, { "swamp_tree", "tree_fungus" },
+				{ "date_palm", "palm_fronds" }, { "palm", "palm_fronds" } })
+				l.Species[id].Yield = yield;   // (what each gives besides its wood)
 			auto add = [&l](const char* kit, const char* id, float height, uint32_t seed)
 			{
 				TreeVariantDef v;
@@ -328,5 +334,12 @@ namespace GB
 		const std::shared_ptr<const TreeLibrary> lib = ShippedTreeLibrary();
 		const auto it = lib->Species.find(species);
 		return it != lib->Species.end() ? it->second.Node : std::string();
+	}
+
+	std::string TreeYieldOf(const std::string& species)
+	{
+		const std::shared_ptr<const TreeLibrary> lib = ShippedTreeLibrary();
+		const auto it = lib->Species.find(species);
+		return it != lib->Species.end() ? it->second.Yield : std::string();
 	}
 }

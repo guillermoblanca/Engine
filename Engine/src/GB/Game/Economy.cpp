@@ -340,7 +340,7 @@ namespace GB
 				x = ForestryRules();
 				Reader r{ *p, "forestry", {} };
 				if (!(e = r.Float("reach", x.Reach, 0.0f, 2000.0f)).empty() || !(e = r.Int("want", x.Want, 0, 1000)).empty() || !(e = r.Int("batch", x.Batch, 1, 100)).empty()
-					|| !(e = r.Float("every", x.Every, 1.0f, 1e6f)).empty()) return e;
+					|| !(e = r.Float("every", x.Every, 1.0f, 1e6f)).empty() || !(e = r.Float("foodDays", x.FoodDays, 0.0f, 365.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
 		}
@@ -451,7 +451,7 @@ namespace GB
 		const Json w = { { "days", Rounded(r.WinterStock.Days) }, { "from", Rounded(r.WinterStock.From) } };
 		Json out{ { "production", p }, { "spoilage", s }, { "winterStock", w }, { "farming", f }, { "crops", c }, { "logistics", l }, { "construction", k } };
 		if (r.Forestry.Reach > 0.0f)   // (only when it is on)
-			out["forestry"] = Json{ { "reach", Rounded(r.Forestry.Reach) }, { "want", r.Forestry.Want }, { "batch", r.Forestry.Batch }, { "every", Rounded(r.Forestry.Every) } };
+			out["forestry"] = Json{ { "reach", Rounded(r.Forestry.Reach) }, { "want", r.Forestry.Want }, { "batch", r.Forestry.Batch }, { "every", Rounded(r.Forestry.Every) }, { "foodDays", Rounded(r.Forestry.FoodDays) } };
 		return out.dump();
 	}
 

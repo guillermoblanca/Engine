@@ -163,6 +163,9 @@ namespace GB
 		int Want = 4;
 		int Batch = 2;
 		float Every = 60.0f;
+		// ... and a tree that gives food (acorns, nuts, coconuts, fungus: trees.json "yield") when the clan has fewer than this many days of food
+		// (Tribe::FoodDays) and knows no node of that food near. 0 = off. (An item its plan lacks, resin for a dugout, is always looked for.)
+		float FoodDays = 0.0f;
 		bool operator==(const ForestryRules&) const = default;
 	};
 

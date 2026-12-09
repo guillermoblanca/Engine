@@ -357,7 +357,11 @@ namespace GB
 		std::set<std::string> inPatch;
 		for (const NaturePatchDef& p : nature.Patches)
 			for (const NaturePatchMix& m : p.Mix) inPatch.insert(m.Node);
-		for (const auto& [species, s] : ShippedTreeLibrary()->Species) if (!s.Node.empty()) inPatch.insert(s.Node);   // (the world's own trees become them: Felling.h)
+		for (const auto& [species, s] : ShippedTreeLibrary()->Species)   // (the world's own trees become them, and what they give: Felling.h)
+		{
+			if (!s.Node.empty()) inPatch.insert(s.Node);
+			if (!s.Yield.empty()) inPatch.insert(s.Yield);
+		}
 		std::vector<std::string> out;
 		for (const auto& [id, n] : nodes)
 			if (!n.Spawn.Placed() && n.Patch.Count <= 0 && n.Patch.PerWorker <= 0 && !inPatch.count(id))

@@ -215,8 +215,14 @@
   mundo, y `UnplacedNodes` los cuenta). **Cualquier árbol del mundo se tala** (`GB/Game/Felling.h`): se convierte en el nodo de su especie solo
   cuando hace falta (`FarmZones::Convert`, T343 generalizado): el jugador con `game fell <x z> [prioridad]` o «Talar» en el radial sobre un árbol,
   y la IA con `economy.forestry` (`reach`, `want`, `batch`, `every`: si conoce menos de `want` árboles junto al campamento, convierte los más
-  cercanos). Tests `tree_library` y `felling`. Falta: varias acciones por nodo (bellotas del roble, resina del pino, cocos: hoy un nodo tiene
-  una acción y un extra), láminas de referencia por bioma (`visuals trees <bioma>`, `tests/tree_refs/`) y verlo en una partida larga.
+  cercanos). **Productos por especie** (`"yield"` de cada especie): un nodo propio al pie del árbol, hecho con él y recogido a mano sin
+  talarlo: `tree_acorns` (roble: harina de bellota y semilla), `tree_nuts` (haya), `tree_coconuts` (cocotero) y `tree_fungus` (pantano):
+  comida; `tree_resin` (coníferas, abedul, acacia): piragua y rollo; `tree_bast` (tilo) y `palm_fronds` (palmeras): fibra; `dead_wood`
+  (árbol seco): ramas sin hacha. Modelos en `visuals.json`. La IA convierte el árbol que da lo que su plan pide (`ProductionPlan::Raw`) o
+  comida cuando le quedan menos de `forestry.foodDays` días; el jugador, «Recoger» en el radial o `game fell <x z> [prioridad] yield`.
+  Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
+  `referencias/` (sin versionar). Tests `tree_library` y `felling`. Falta: estacionalidad de los productos (bellotas en otoño) y verlo en
+  una partida larga.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

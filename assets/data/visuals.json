@@ -1156,6 +1156,57 @@
           { "name": "Resin", "shape": "blob", "pos": [0.2, 1.1, 0.05], "size": [0.05, 0.08, 0.04], "material": "resin", "count": 3, "radius": 0.18, "detail": 1, "rough": 0.1, "show": [0, 1], "progressive": true }
         ]
       },
+      "tree_acorns": {
+        "variants": 2, "note": "what an oak of the world gives besides its wood: acorns on the ground round its foot (drawn under the tree)",
+        "parts": [
+          { "name": "Acorns", "shape": "blob", "pos": [0, 0.03, 0], "size": [0.03, 0.04, 0.03], "material": "acorn", "count": 14, "layout": "scatter", "radius": 1.6, "detail": 0, "rough": 0.1, "show": [0, 1], "progressive": true }
+        ]
+      },
+      "tree_nuts": {
+        "variants": 2, "note": "a beech's nuts on the ground round its foot",
+        "parts": [
+          { "name": "Nuts", "shape": "blob", "pos": [0, 0.03, 0], "size": [0.025, 0.03, 0.025], "material": "legume_dry", "count": 16, "layout": "scatter", "radius": 1.5, "detail": 0, "rough": 0.2, "show": [0, 1], "progressive": true },
+          { "name": "Husks", "shape": "blob", "pos": [0, 0.02, 0], "size": [0.04, 0.03, 0.04], "material": "bark", "count": 6, "layout": "scatter", "radius": 1.4, "detail": 0, "rough": 0.5 }
+        ]
+      },
+      "tree_resin": {
+        "variants": 2, "note": "resin welling from cuts in the trunk of a conifer, a birch or an acacia (the trunk is the tree's own)",
+        "parts": [
+          { "name": "Cuts", "shape": "box", "pos": [0.3, 1.2, 0], "size": [0.04, 0.22, 0.1], "material": "wood_cut", "count": 3, "layout": "ring", "radius": 0.3, "face": true },
+          { "name": "Resin", "shape": "blob", "pos": [0.33, 1.05, 0], "size": [0.05, 0.09, 0.05], "material": "resin", "count": 3, "layout": "ring", "radius": 0.3, "face": true, "detail": 1, "rough": 0.1, "show": [0, 1], "progressive": true }
+        ]
+      },
+      "tree_bast": {
+        "variants": 2, "note": "strips of a lime's inner bark hanging from the trunk, for cordage",
+        "parts": [
+          { "name": "Strips", "shape": "box", "pos": [0.32, 1.0, 0], "size": [0.02, 0.8, 0.07], "material": "bark_pale", "count": 4, "layout": "ring", "radius": 0.3, "face": true, "show": [0, 1], "progressive": true },
+          { "name": "Peeled", "shape": "box", "pos": [0.31, 1.3, 0], "size": [0.02, 0.4, 0.14], "material": "wood_cut", "count": 2, "layout": "ring", "radius": 0.29, "face": true }
+        ]
+      },
+      "tree_coconuts": {
+        "variants": 2, "note": "coconuts fallen round a coconut palm",
+        "parts": [
+          { "name": "Nuts", "shape": "blob", "pos": [0, 0.11, 0], "size": [0.13, 0.11, 0.13], "material": "coconut", "count": 4, "layout": "scatter", "radius": 1.3, "detail": 1, "rough": 0.1, "jitter": 1.0, "show": [0, 1], "progressive": true }
+        ]
+      },
+      "palm_fronds": {
+        "variants": 2, "note": "old fronds fallen from a palm: fibre for cordage and thatch",
+        "parts": [
+          { "name": "Fronds", "shape": "blade", "pos": [0, 0.04, 0], "size": [0.2, 2.0, 0.9], "rot": [0, 0, -88], "material": "palm_frond", "count": 3, "layout": "ring", "radius": 0.9, "jitter": 0.4, "show": [0, 1], "progressive": true }
+        ]
+      },
+      "tree_fungus": {
+        "variants": 2, "note": "bracket fungi on the trunk of a swamp tree",
+        "parts": [
+          { "name": "Brackets", "shape": "blob", "pos": [0.34, 0.7, 0], "size": [0.14, 0.05, 0.2], "material": "legume_dry", "count": 4, "layout": "ring", "radius": 0.3, "face": true, "detail": 1, "rough": 0.3, "show": [0, 1], "progressive": true }
+        ]
+      },
+      "dead_wood": {
+        "variants": 2, "note": "dry sticks round a dead tree: kindling gathered by hand",
+        "parts": [
+          { "name": "Sticks", "shape": "cylinder", "pos": [0, 0.04, 0], "rot": [0, 0, 90], "size": [0.05, 1.1, 0.03], "material": "bark_pale", "count": 5, "layout": "scatter", "radius": 1.4, "jitter": 1.0, "show": [0, 1], "progressive": true }
+        ]
+      },
       "wild_grain": {
         "variants": 3,
         "parts": [

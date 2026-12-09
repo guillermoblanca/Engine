@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <sstream>
 
@@ -191,7 +192,54 @@ namespace GB::Editor
 				}
 				return { true, std::to_string(n) + " creatures laid out from " + std::to_string(static_cast<int>(x0)) + ", " + std::to_string(static_cast<int>(z0)) + " to x " + std::to_string(static_cast<int>(x)) };
 			}
-			return { false, "usage: visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|creatures [x z]]" };
+			if (a.size() >= 2 && a[0] == "undergrowth") { m_Undergrowth = flag(a[1]); return { true, "undergrowth " + a[1] }; }
+			if (a[0] == "trees")
+			{
+				// the trees of this world, one recipe at a time, for reference pictures (tools/tree_refs.py): `visuals trees list <file>` writes
+				// "variant<TAB>species<TAB>height<TAB>x<TAB>z" for each of the world's recipes (x z: where the world grows one of it, nearest the
+				// middle; "-" when none); `visuals trees <x> <z> <variant>` stands that recipe alone at x z (a showcase entity with its prop, not a
+				// node) and hides the world's trees, rocks and resource nodes within 40 m so it stands in a clearing
+				if (!m_World.IsBuilt()) return { false, "no world: generate one first" };
+				const GeneratedWorld& gw = m_World.World();
+				if (a.size() >= 3 && a[1] == "list")
+				{
+					std::ofstream out(a[2]);
+					if (!out) return { false, "cannot write " + a[2] };
+					for (size_t i = 0; i < gw.TreeRecipes.size(); ++i)
+					{
+						const TreePlacement* at = nullptr;
+						for (const TreePlacement& p : gw.Trees)
+							if (p.Variant == static_cast<int>(i) && (!at || glm::length(glm::vec2(p.Position.x, p.Position.z)) < glm::length(glm::vec2(at->Position.x, at->Position.z)))) at = &p;
+						out << i << "\t" << (i < gw.TreeSpeciesIds.size() ? gw.TreeSpeciesIds[i] : std::string("?")) << "\t" << gw.TreeRecipes[i].Height;
+						if (at) out << "\t" << at->Position.x << "\t" << at->Position.z << "\n";
+						else out << "\t-\t-\n";
+					}
+					return { true, std::to_string(gw.TreeRecipes.size()) + " tree recipes written to " + a[2] };
+				}
+				if (a.size() < 4) return { false, "usage: visuals trees list <file> | visuals trees <x> <z> <variant>" };
+				const float x = static_cast<float>(std::atof(a[1].c_str())), z = static_cast<float>(std::atof(a[2].c_str()));
+				const int variant = std::atoi(a[3].c_str());
+				if (variant < 0 || static_cast<size_t>(variant) >= gw.TreeRecipes.size()) return { false, "no tree recipe " + a[3] + " in this world (" + std::to_string(gw.TreeRecipes.size()) + ")" };
+				EntityWorld& w = m_SceneEditor.World();
+				if (const EntityId old = w.FindByName("Visual tree"); old != NullEntity) w.Destroy(old);
+				int hidden = 0;
+				for (auto& [id, e] : w.All())
+				{
+					const bool node = e.Gameplay && std::find(e.Gameplay->Tags.begin(), e.Gameplay->Tags.end(), "Resource.Node") != e.Gameplay->Tags.end();
+					if (!(e.Prop && !e.Gameplay) && !node) continue;
+					const glm::vec3 at(w.WorldMatrix(id)[3]);
+					if (glm::distance(glm::vec2(at.x, at.z), glm::vec2(x, z)) < 40.0f && e.Active) { w.Find(id)->Active = false; ++hidden; }
+				}
+				const EntityId root = w.Create("Visual tree");
+				Entity& ent = *w.Find(root);
+				ent.Transform.Position = { x, m_World.GetTerrain().GetHeight(x, z), z };
+				ent.Tags = { "visual-demo" };
+				ent.Prop = PropComponent{ PropKind::Tree, variant };
+				const std::string species = static_cast<size_t>(variant) < gw.TreeSpeciesIds.size() ? gw.TreeSpeciesIds[static_cast<size_t>(variant)] : std::string("?");
+				return { true, "tree recipe " + a[3] + " (" + species + ", " + std::to_string(gw.TreeRecipes[static_cast<size_t>(variant)].Height) + " m) at " + a[1] + " " + a[2] + "; "
+					+ std::to_string(hidden) + " props hidden round it" };
+			}
+			return { false, "usage: visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|creatures [x z]|trees list <file> | trees <x z variant>]" };
 		});
 
 		c.Register("building", "building <id> [phase] [progress] [x z] [name] | building <id> phases [x z]: a building site as H8 will make it (BuildingVisuals::Build); `phases` lays out every phase of it",

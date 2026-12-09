@@ -359,7 +359,10 @@ int GBTest_visuals(int, char**)
 		{
 			const std::string model = def.Model.empty() ? id : def.Model;
 			const auto it = lib.Models.find(model);
-			Check(it != lib.Models.end(), "node " + id + " has a visual model");
+			// (the node of a species of tree, trees.json: drawn with the world's own procedural tree it was made from, Felling.h; a model here
+			// would draw over it)
+			const bool byProp = def.Model.empty() && def.Spawn.Prop == "tree" && !def.Spawn.Placed() && def.Patch.Count <= 0 && def.Patch.PerWorker <= 0;
+			Check(it != lib.Models.end() || byProp, "node " + id + " has a visual model");
 			if (it == lib.Models.end()) continue;
 			const int full = Visible(VisibleCopies(it->second, 1.0f)), half = Visible(VisibleCopies(it->second, 0.5f)), empty = Visible(VisibleCopies(it->second, 0.0f));
 			Check(full > 0, "node " + id + ": drawn when full");

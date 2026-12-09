@@ -37,3 +37,6 @@ editor_layout.ini
 # Laboratory runs (telemetry files)
 /lab_runs/
 __pycache__/
+
+# reference pictures rendered locally (tools/biome_bench.py, tools/tree_refs.py)
+referencias/
