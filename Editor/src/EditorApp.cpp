@@ -845,6 +845,9 @@ namespace GB::Editor
 		// the chunks round it come in); `planworld status`, `planworld reach <trees m>`, `planworld close`.
 		c.Register("planworld", "planworld open [seed] [km] [x z] [chunks] | play <x z> [chunks] | go <x z> | status | reach <m> | close: a large world's plan walked in 3D, a map of whole chunks played in it",
 			[this](const std::vector<std::string>& a) -> CommandResult { return PlanWorldCommand(a); });
+		// Step 3 of docs/SIGUIENTES_PASOS.md: the nomad phase and a band played in full on its village's map and back (NomadsCommand.cpp)
+		c.Register("nomads", "nomads open [seed] [km] [bands] | days <n> | order <band> <order> | play [band] [chunks] | back | map [off] | status | close: the nomad phase; a band played in full on its village and back",
+			[this](const std::vector<std::string>& a) -> CommandResult { return NomadsCommand(a); });
 		c.Register("time", "time <hours>: sets the hour of the day (0-24) and turns time of day on", [this](const std::vector<std::string>& a) -> CommandResult
 		{
 			if (a.empty()) return { false, "usage: time <hours>" };
@@ -1852,6 +1855,7 @@ namespace GB::Editor
 		mark(kUiProperties);
 		if (m_Panels.World) DrawWorldPanel();
 		if (m_ShowPlanMap && m_PlanView.IsOpen()) DrawPlanWorldMap();   // (`planworld`: PlanWorldCommand.cpp)
+		if (m_ShowNomads && m_Nomads) DrawNomadsWindow();   // (`nomads`: NomadsCommand.cpp)
 		mark(kUiWorld);
 		if (m_Panels.Stats) DrawStats();
 		mark(kUiStats);

@@ -16,6 +16,7 @@
 #include "TestScenarios.h"
 #include "WorldInstance.h"
 #include "PlanWorldView.h"
+#include "NomadSession.h"
 #include "GB/Platform/Application.h"
 #include "GB/Audio/FootstepSounds.h"
 #include "GB/Assets/Model.h"
@@ -185,6 +186,13 @@ namespace GB::Editor
 		CommandResult PlanWorldCommand(const std::vector<std::string>& a);   // `planworld` (PlanWorldCommand.cpp)
 		CommandResult PlayPlanSite(glm::vec2 at, int chunks);
 		void ReopenPlanView(uint32_t seed, float km, glm::vec2 site, float size);   // a loaded game on a plan's map: its chunks round it
+		// a game on the plan's map (built): the wild resources, a clan of `members` (and clans - 1 more), the player in it (`play here`); a band
+		// of the nomad phase brings what it knows, its food (days) and its village chosen for good (`settled`)
+		CommandResult StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled);
+		CommandResult NomadsCommand(const std::vector<std::string>& a);   // `nomads` (NomadsCommand.cpp): step 3 of docs/SIGUIENTES_PASOS.md
+		void DrawNomadsWindow();
+		std::unique_ptr<NomadSession> m_Nomads;
+		bool m_ShowNomads = false;
 		void DrawPlanWorldMap();      // the plan from above: where the camera and the map played are; a click takes the camera there
 		bool m_ShowPlanMap = false;
 		glm::vec2 m_PlanMapPick{ 0.0f };   // the last point clicked on it (world metres)

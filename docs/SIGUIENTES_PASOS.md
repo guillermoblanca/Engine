@@ -47,6 +47,9 @@ los trozos) toca la zona de render que esta revisión reordena.
 
 ## Paso 2. Los trozos del suelo dibujados en el editor
 
+**Estado (2026-12-09): hecho** salvo que aldeanos y animales vivan fuera del mapa jugable, impostores de árboles y las grietas entre
+trozos cercanos y lejanos (`planworld`, `Editor/src/PlanWorldView.h`, `GB/Game/PlanWorld.h`; ver `CLAUDE.md`).
+
 **Objetivo.** Recorrer el mundo de 64 km en 3D sin cortar mapas locales sueltos.
 
 **Dónde.**
@@ -70,6 +73,9 @@ los trozos) toca la zona de render que esta revisión reordena.
 - El tiempo por trozo queda medido.
 
 ## Paso 3. Jugar en el editor el clan del poblado nómada (ida y vuelta)
+
+**Estado (2026-12-09): hecho** (`nomads`, `Editor/src/NomadsCommand.cpp`; la partida guarda el mapa jugado con su sitio del plan,
+aún no la fase nómada entera).
 
 **Objetivo.** Elegir un poblado de la fase nómada y jugarlo en 3D. Al salir, que el mundo nómada siga con lo que pasó.
 

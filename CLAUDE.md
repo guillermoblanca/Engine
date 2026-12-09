@@ -252,6 +252,13 @@
   (tests de editor `editor_plan_world` y `editor_plan_world_load`, este en un editor recién abierto). Falta: un salto de tono
   suave en el borde de los trozos (la capa de suelo de bosque, por trozo), que aldeanos y animales vivan
   fuera del mapa jugable (hoy solo en él), árboles lejanos (impostores), las grietas entre trozo cercano y lejano, y el paso 3 (jugar el poblado de la fase nómada).
+- **La fase nómada jugable en el editor** (2026-12-09, paso 3 de `docs/SIGUIENTES_PASOS.md`): `nomads open [semilla] [km] [bandas]`
+  (plan, resumen y `NomadWorld`; ventana «Nomads» con el mapa de estrategia, la lista de bandas, días y «Play»; clic en el mapa: tu banda
+  va allí), `nomads days <n>`, `nomads order <banda> <orden>` (`ParseBandOrder`), `nomads play [banda] [trozos]` (se asienta si no lo está,
+  `SetDetailed`, su poblado como mapa de trozos del plan con los trozos alrededor, el clan de `SettlersOf`: miembros, técnicas aprendidas,
+  comida y asentado; `StartPlanGame`), `nomads back` (`SyncDetailed`: gente según los miembros vivos, días de comida, hectáreas de campos; la
+  banda vuelve a lo abstracto), `status`, `close` (`Editor/src/NomadsCommand.cpp`, `NomadSession.h`). Test de editor `editor_nomads_play`.
+  Falta: guardar la fase nómada en la partida (hoy solo el mapa jugado), y que los otros poblados cercanos aparezcan como clanes.
 - **Costas del plan** (2026-12-09, calidad de los biomas sobre el camino del plan, para construir el mundo por trozos): en `ChunkGroundAt`
   (PlanChunks.cpp), función pura del punto (los trozos casan; `ChunkDesc::Coasts`, por defecto sí): cerca del mar la altura del plan se lee
   en un punto desplazado (bahías y cabos de unos 200 m, calas de unos 60 m); en un tercio de la costa (ruido de 650 m) acantilados de 14-50 m

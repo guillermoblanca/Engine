@@ -1,0 +1,21 @@
+# Step 3 of docs/SIGUIENTES_PASOS.md: the nomad phase in the editor (`nomads`, NomadsCommand.cpp). The world of seed 7 (64 km) with its bands;
+# some months pass; your band (0) settles where it stands and is played in full on its village's map (whole chunks of the plan, the plan's
+# chunks round it: PlanWorldView), as a clan of its people with what it learned and the food it carried; some days pass in the game; it goes
+# back to the nomad world with what happened (NomadWorld::SyncDetailed) and the nomad world lives it again. A failed line fails the test.
+nomads open 7 64 6
+qa expect "nomads status" "day 0"
+nomads days 90
+qa expect "nomads status" "day 90"
+nomads play 0
+qa expect "nomads status" "band 0 played in full"
+qa expect "planworld status" "chunks of 512 m\); [0-9]+ chunks drawn"
+qa expect "game status" "player: "
+timescale 10
+wait 300
+nomads back
+qa expect "nomads status" "day 90\n"
+nomads days 30
+qa expect "nomads status" "day 120"
+nomads close
+planworld close
+quit

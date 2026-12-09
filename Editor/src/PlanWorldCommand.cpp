@@ -35,6 +35,43 @@ namespace GB::Editor
 		m_Camera.FarPlane = 6000.0f;
 	}
 
+	CommandResult EditorApp::StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled)
+	{
+		if (!m_World.IsBuilt()) return { false, "no map to play on yet" };
+		const GameSetup& setup = m_Controls.Game;
+		std::string model = setup.Model;
+		if (PlayerMode::IsFbx(model))
+		{
+			namespace fs = std::filesystem;
+			std::error_code ec;
+			const fs::path asGiven(model), beside = fs::path(m_AssetRoot) / ".." / model;
+			if (fs::exists(asGiven, ec)) model = fs::absolute(asGiven, ec).generic_string();
+			else if (fs::exists(beside, ec)) model = fs::weakly_canonical(beside, ec).generic_string();
+			else model = setup.Fallback;
+		}
+		CommandResult r = Execute("resources world " + std::to_string(setup.Resources));
+		if (!r.Ok) return r;
+		r = Execute("tribe build \"" + model + "\" " + std::to_string(members));
+		if (!r.Ok && model != setup.Fallback)   // (a character that does not load: the fallback's)
+		{
+			model = setup.Fallback;
+			r = Execute("tribe build \"" + model + "\" " + std::to_string(members));
+		}
+		if (!r.Ok) return r;
+		// a band of the nomad phase becomes the clan: what it learned on the way, the food it carries, and its village chosen for good
+		std::string learnt;
+		for (const std::string& id : know) if (m_Tribe.Knowledge().GrantClan(id).empty()) learnt += (learnt.empty() ? "" : ", ") + id;
+		if (foodDays > 0.0f && m_Items.Find("nuts"))
+			m_Tribe.Store().Add(m_Items, "nuts", std::clamp(static_cast<int>(std::lround(static_cast<float>(members) * foodDays * 0.5f)), 1, 120));
+		if (settled)
+			if (const std::string why = m_Tribe.SettleAt(m_Tribe.Config.Economy.Camp); !why.empty()) GB_CLIENT_WARN("the clan is not settled: {}", why);
+		static const char* const kNames[] = { "Blue", "Red", "Green", "Gold", "Ash" };
+		for (int i = 1; i < clans; ++i) Execute(std::string("clan new ") + kNames[i - 1] + " " + std::to_string(members) + " \"" + model + "\"");
+		r = Execute("play here");
+		if (r.Ok && !learnt.empty()) r.Message += "; the clan knows " + learnt;
+		return r;
+	}
+
 	CommandResult EditorApp::PlanWorldCommand(const std::vector<std::string>& a)
 	{
 		const std::string sub = a.empty() ? "status" : a[0];
@@ -100,32 +137,7 @@ namespace GB::Editor
 		if (sub == "start")
 		{
 			FinishWorldBuild();   // (the map of the last `open` or `play` may still be in the oven)
-			if (!m_World.IsBuilt()) return { false, "no map to play on yet" };
-			const GameSetup& setup = m_Controls.Game;
-			const int members = std::max(1, static_cast<int>(number(1, static_cast<float>(setup.Members))));
-			const int clans = std::clamp(static_cast<int>(number(2, 1.0f)), 1, 6);
-			std::string model = setup.Model;
-			if (PlayerMode::IsFbx(model))
-			{
-				namespace fs = std::filesystem;
-				std::error_code ec;
-				const fs::path asGiven(model), beside = fs::path(m_AssetRoot) / ".." / model;
-				if (fs::exists(asGiven, ec)) model = fs::absolute(asGiven, ec).generic_string();
-				else if (fs::exists(beside, ec)) model = fs::weakly_canonical(beside, ec).generic_string();
-				else model = setup.Fallback;
-			}
-			CommandResult r = Execute("resources world " + std::to_string(setup.Resources));
-			if (!r.Ok) return r;
-			r = Execute("tribe build \"" + model + "\" " + std::to_string(members));
-			if (!r.Ok && model != setup.Fallback)   // (a character that does not load: the fallback's)
-			{
-				model = setup.Fallback;
-				r = Execute("tribe build \"" + model + "\" " + std::to_string(members));
-			}
-			if (!r.Ok) return r;
-			static const char* const kNames[] = { "Blue", "Red", "Green", "Gold", "Ash" };
-			for (int i = 1; i < clans; ++i) Execute(std::string("clan new ") + kNames[i - 1] + " " + std::to_string(members) + " \"" + model + "\"");
-			return Execute("play here");
+			return StartPlanGame(std::max(1, static_cast<int>(number(1, static_cast<float>(m_Controls.Game.Members)))), std::clamp(static_cast<int>(number(2, 1.0f)), 1, 6), {}, 0.0f, false);
 		}
 		if (sub == "go")
 		{
