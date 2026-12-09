@@ -670,6 +670,10 @@ namespace GB::Editor
 		void WorksKeys();
 		std::string WorksStatus();
 		CommandResult WorksCommand(const std::vector<std::string>& a);   // `colony works ...`
+		// nomad to settled (ColonySettle.cpp): a place looked at as the clan's home, its circle on the ground and the tab with what it has and lacks
+		void DrawSettleWorld(float ox, float oy, float w, float h);
+		void DrawSettleTab(const Tribe& t, float width);
+		CommandResult SettleCommand(const std::vector<std::string>& a);   // `colony settle ...`
 		std::string ZoneStatus();                      // `colony zone status`
 		std::string ZoneLabel(const std::string& zone) const;            // "zone 3" -> "Field 3" (in the player's language)
 		std::string CropLabel(const Tribe& t, const std::string& crop) const;

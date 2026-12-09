@@ -239,6 +239,8 @@ namespace GB::Editor
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281
 			add("build_here", "build", "Build here...", "The buildings, to place one here", { "director hand build" }, false);
+			if (!t->Settled())   // nomad to settled (ColonySettle.cpp): what the clan knows of the place as its home, and settling there
+				add("settle_here", "explore", "A home here...", "What the clan knows of this place as its home; it settles here if you say so", { "colony settle " + at }, false);
 			break;
 		case K::Node:
 		{
@@ -678,6 +680,7 @@ namespace GB::Editor
 		if (sub == "tab" || sub == "work" || sub == "stock") return ColonyTabCommand(a);   // T308 (ColonyTabs.cpp)
 		if (sub == "zone") return ZoneCommand(a);   // T281 (ColonyZones.cpp)
 		if (sub == "works") return WorksCommand(a);   // (ColonyWorks.cpp)
+		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
 		if (sub == "select")

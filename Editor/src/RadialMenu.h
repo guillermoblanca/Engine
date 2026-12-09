@@ -114,6 +114,14 @@ namespace GB::Editor
 			int Clear = 0, Saplings = 0;
 		};
 		WorksTool Works;
+		// Nomad to settled (ColonySettle.cpp), the tab "settle": a place of the ground looked at as the clan's home (the radial's "A home here...",
+		// `colony settle <x> <z>`): what the clan knows of it and the button that settles the clan there for good.
+		struct SettleTool
+		{
+			bool Picked = false;
+			glm::vec2 At{ 0.0f };
+		};
+		SettleTool Settle;
 		// T336 (L4/L5): a drag on a cell of Work or on a goal's bar of Stock: which ("person what" / the goal), where it started and the value it
 		// shows now; the order is queued once, when the button is let go
 		std::string Drag;

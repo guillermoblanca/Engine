@@ -220,6 +220,8 @@ namespace GB::Editor
 		{
 			if (m_Colony.Tab != "field") z = ColonyUiState::ZoneTool{};   // (the tab closed: the tool lets go of everything)
 			if (ZoneTakesClicks()) DrawWorksWorld(ox, oy, w, h);   // (ColonyWorks.cpp)
+			else if (ColonyScreen() && m_Colony.Tab == "settle") DrawSettleWorld(ox, oy, w, h);   // nomad to settled (ColonySettle.cpp)
+			else if (m_Colony.Tab != "settle") m_Colony.Settle = ColonyUiState::SettleTool{};   // (the tab closed: the place looked at goes)
 			return;
 		}
 		const Tribe& t = *ColonyTribe();
@@ -455,15 +457,16 @@ namespace GB::Editor
 			for (const auto& [id, crop] : t.Config.Econ.Crops)
 			{
 				if (!FarmZones::Knows(t, id)) continue;   // T344
-				const bool seed = t.Store().Count(crop.Seed) > 0, now = crop.SowsIn(season);
+				const bool seed = t.Store().Count(crop.Seed) > 0, now = crop.SowsIn(season), ripens = !now || FarmZones::RipensBeforeFrost(t, id);
 				ImGui::SameLine();
 				std::string icon = id;
 				glm::vec2 a(0.0f), b(0.0f);
 				if (!IconUv(icon, a, b)) icon = IconUv(crop.Seed, a, b) ? crop.Seed : std::string("sow");
-				if (IconLabelButton("crop_" + id, icon, CropLabel(t, id), chosen == id, !seed || !now)) run(command + id);
+				if (IconLabelButton("crop_" + id, icon, CropLabel(t, id), chosen == id, !seed || !now || !ripens)) run(command + id);
 				std::string why = L.Text("{0} seeds in the store", t.Store().Count(crop.Seed));
 				if (!seed) why = L.Text("No seed in the store: it waits until there is");
 				else if (!now) why = L.Text("Not its season to sow: it waits");
+				else if (!ripens) why = L.Text("It would not ripen before the frost: it waits for spring");
 				tip(why);
 			}
 			// the crop chosen cannot be sown now: why, under the chips (not only in the tooltip)
@@ -471,6 +474,7 @@ namespace GB::Editor
 			{
 				if (t.Store().Count(c->second.Seed) <= 0) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("No seed in the store: it waits until there is").c_str());
 				else if (!c->second.SowsIn(season)) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("Not its season to sow: it waits").c_str());
+				else if (!FarmZones::RipensBeforeFrost(t, chosen)) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("It would not ripen before the frost: it waits for spring").c_str());
 			}
 		};
 		auto plans = [&](const std::string& chosen, const std::string& command)

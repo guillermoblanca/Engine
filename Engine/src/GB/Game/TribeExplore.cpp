@@ -436,6 +436,26 @@ namespace GB
 		}
 	}
 
+	void Tribe::MarkArrived(const TribeMember& m)
+	{
+		ExplorationState& x = m_Explore;
+		if (!x.Moving || x.Arrived.count(m.Name)) return;
+		x.Arrived.insert(m.Name);
+		// the move is over when every member of the AI is there: a player goes where the person wants (StepPlayer counts it when it gets there), and
+		// waiting for it held the clan in its move (no expedition, no look at the home) until the stragglers' rule
+		bool all = true, any = false;
+		for (const TribeMember& t : m_Members)
+		{
+			if (t.Dead || !t.Body || t.Player) continue;
+			any = true;
+			if (!x.Arrived.count(t.Name)) all = false;
+		}
+		if (!all || (!any && !m.Player)) return;
+		x.Moving = false;
+		x.Arrived.clear();
+		TellClan("has all its members at its new camp " + Place(Config.Economy.Camp));
+	}
+
 	bool Tribe::ExecuteExplore(TribeMember& m, const UtilityOption& o)
 	{
 		char go[96];
@@ -471,16 +491,8 @@ namespace GB
 		if (job == "migrate")
 		{
 			if (glm::distance(pos, Config.Economy.Camp) > Config.Explore.Migration.Arrive) return;   // (did not get there: it chooses again)
-			m_Explore.Arrived.insert(m.Name);
 			Say(m, "is at the new camp");
-			bool all = true;
-			for (const TribeMember& t : m_Members) if (!t.Dead && t.Body && !m_Explore.Arrived.count(t.Name)) all = false;
-			if (all)
-			{
-				m_Explore.Moving = false;
-				m_Explore.Arrived.clear();
-				TellClan("has all its members at its new camp " + Place(Config.Economy.Camp));
-			}
+			MarkArrived(m);
 			return;
 		}
 		Expedition& e = m_Explore.Current;
@@ -589,6 +601,18 @@ namespace GB
 			if (!x.Moves.empty() && m_Time - x.Moves.back().At > 2.0 * static_cast<double>(rules.Settle)) { x.Moving = false; x.Arrived.clear(); }   // stragglers: they find it in their own time
 			return;
 		}
+		// nomad to settled: a clan of the AI with Rooted buildings of its own standing stays (the player's settles when the person says, SettleAt)
+		if (!x.Settled && rules.Rooted > 0 && !LedByPlayer())
+		{
+			int built = 0;
+			for (const Placed& p : Placements()) if (p.State.Done) ++built;
+			if (built >= rules.Rooted)
+			{
+				x.Settled = true;
+				x.SettledSince = m_Time;
+				TellClan("settles for good at " + Place(Config.Economy.Camp) + ": " + std::to_string(built) + " buildings of its own stand there");
+			}
+		}
 		if (m_Time - x.CampSince < static_cast<double>(rules.Settle)) return;
 		const float score = SiteScore(Config.Economy.Camp);
 		x.Peak = std::max(x.Peak, score);
@@ -611,6 +635,12 @@ namespace GB
 		x.Poor += step;
 		x.PoorWhy = why;
 		if (x.Poor < rules.After) return;
+		if (x.Settled)   // a village does not walk away from its houses: it only says so now and then (and its expeditions go on looking)
+		{
+			TellClan("is settled and stays, though " + why);
+			x.Poor = rules.After * 0.5f;
+			return;
+		}
 		if (!x.Moves.empty() && m_Time - x.Moves.back().At < static_cast<double>(rules.Cooldown)) return;
 		CampSiteRequest request;
 		request.From = Config.Economy.Camp;
@@ -662,6 +692,89 @@ namespace GB
 		return true;
 	}
 
+	// ------------------------------------------------------------------ nomad to settled
+	bool Tribe::LedByPlayer() const
+	{
+		return m_Zones.Player() || PlayerMember() != nullptr;
+	}
+
+	SiteSurvey Tribe::SurveySite(const glm::vec2& at) const
+	{
+		const MigrationRules& rules = Config.Explore.Migration;
+		SiteSurvey s;
+		s.At = at;
+		s.Radius = rules.HomeRadius;
+		s.Score = SiteScore(at);
+		s.HomeScore = SiteScore(Config.Economy.Camp);
+		// what the clan knows there, and what it has by its camp now (to tell what the place lacks)
+		std::set<std::string> home;
+		bool seen = false;
+		for (const auto& [name, e] : m_Clan.All())
+		{
+			const bool here = glm::distance(e.Pos, at) <= rules.HomeRadius;
+			const bool camp = glm::distance(e.Pos, Config.Economy.Camp) <= rules.HomeRadius;
+			if (!here && !camp) continue;
+			if (e.Kind == "well") { s.Well = s.Well || here; seen = seen || here; continue; }
+			const auto def = m_Defs.find(e.Kind);
+			if (def == m_Defs.end()) continue;
+			const std::string& item = def->second.Item;
+			const bool alive = e.Amount != 0 || def->second.RegenSeconds > 0.0f;   // (as SiteScore: a bush picked bare grows again)
+			if (camp && alive) home.insert(item);
+			if (!here) continue;
+			seen = true;
+			if (!alive) ++s.Spent[item];
+			else if (IsFood(item)) ++s.Food[item];
+			else ++s.Other[item];
+		}
+		s.Water = s.Well;
+		if (m_Regions)
+		{
+			const int region = m_Regions->RegionAt(at);
+			if (const RegionSummary* g = m_Regions->Find(region))
+			{
+				s.Region = g->Name;
+				s.Danger = g->Danger;
+				if (g->Water) { s.Ok = false; s.Why = "it is water"; }
+			}
+			const auto lore = m_Explore.Atlas.Lore.find(region);
+			seen = seen || (lore != m_Explore.Atlas.Lore.end() && lore->second.SeenCells > 0);
+			s.WaterDistance = m_Regions->WaterDistanceAt(at);
+			s.Water = s.Water || s.WaterDistance <= rules.WaterLost;
+		}
+		s.Known = seen || glm::distance(at, Config.Economy.Camp) <= rules.HomeRadius;   // (the ground round the camp is the clan's own)
+		if (s.Ok)
+		{
+			const TribeMember* walker = nullptr;
+			for (const TribeMember& m : m_Members) if (!m.Dead && m.Body) { walker = &m; break; }
+			if (!walker) { s.Ok = false; s.Why = "nobody of the clan is alive"; }
+			else if (!walker->Body->CanReach(at)) { s.Ok = false; s.Why = "nobody of the clan can get there"; }
+		}
+		if (m_Regions && !s.Water) s.Missing.push_back("water");
+		if (s.Food.empty()) s.Missing.push_back("food");
+		for (const std::string& item : home)
+			if (!s.Food.count(item) && !s.Other.count(item)) s.Missing.push_back(item);
+		for (const Placed& p : Placements())
+			if (p.State.Done) ++(glm::distance(p.Pos, at) <= Config.SettlementRadius ? s.Buildings : s.Left);
+		return s;
+	}
+
+	std::string Tribe::SettleAt(const glm::vec2& at)
+	{
+		ExplorationState& x = m_Explore;
+		if (x.Settled) return "the clan has settled already, at " + Place(Config.Economy.Camp);
+		const SiteSurvey s = SurveySite(at);
+		if (!s.Ok) return "the clan cannot settle there: " + s.Why;
+		if (!s.Known) return "nobody of the clan has seen that ground yet: explore it first";
+		const bool move = glm::distance(at, Config.Economy.Camp) > Config.Explore.Migration.Arrive;
+		if (move && !MoveCamp(at, "the clan settles there")) return "nobody of the clan is alive";
+		x.Settled = true;
+		x.SettledSince = m_Time;
+		x.Poor = 0.0f;
+		x.PoorWhy.clear();
+		TellClan("settles for good at " + Place(Config.Economy.Camp) + (s.Region.empty() ? std::string() : " in " + s.Region));
+		return {};
+	}
+
 	// ------------------------------------------------------------------ for people
 	std::string Tribe::ExploreReport() const
 	{
@@ -671,7 +784,7 @@ namespace GB
 		std::string s;
 		const int home = m_Regions->RegionAt(Config.Economy.Camp);
 		std::snprintf(buf, sizeof buf, "camp %s in %s; home worth %.2f (best %.2f)%s\n", Place(Config.Economy.Camp).c_str(), m_Regions->Find(home) ? m_Regions->Find(home)->Name.c_str() : "?",
-			static_cast<double>(SiteScore(Config.Economy.Camp)), static_cast<double>(x.Peak), x.Moving ? "; the clan is moving" : "");
+			static_cast<double>(SiteScore(Config.Economy.Camp)), static_cast<double>(x.Peak), x.Moving ? "; the clan is moving" : x.Settled ? "; settled" : "; nomad");
 		s += buf;
 		if (x.Poor > 0.0f) { std::snprintf(buf, sizeof buf, "  poor for %.0f s of %.0f: %s\n", static_cast<double>(x.Poor), static_cast<double>(Config.Explore.Migration.After), x.PoorWhy.c_str()); s += buf; }
 		const Expedition& e = x.Current;

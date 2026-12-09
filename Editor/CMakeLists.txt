@@ -26,6 +26,7 @@ add_library(GBEditor STATIC
     src/ColonyTabs.cpp
     src/ColonyZones.cpp
     src/ColonyWorks.cpp
+    src/ColonySettle.cpp
     src/ColonyView.cpp
     src/ColonyYard.cpp
     src/MapOverlay.cpp

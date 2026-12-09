@@ -438,6 +438,29 @@ namespace GB
 		return c != tribe.Config.Econ.Crops.end() && (c->second.Tech.empty() || tribe.ClanKnowsTech(c->second.Tech));
 	}
 
+	bool FarmZones::RipensBeforeFrost(const Tribe& tribe, const std::string& id, const Field* field)
+	{
+		const FarmRules& f = tribe.Config.Econ.Farming;
+		if (f.FrostMargin <= 0.0f) return true;
+		const auto c = tribe.Config.Econ.Crops.find(id);
+		if (c == tribe.Config.Econ.Crops.end()) return false;
+		const SeasonClock& clock = tribe.Config.Seasons;
+		const float soil = f.Soil.On && field && field->HasSoil() ? f.Soil.Growth(field->MeanSoil()) : 1.0f;
+		float need = 2.0f * std::max(c->second.StageSeconds, 0.01f) * f.FrostMargin;   // growth at rate 1: sown -> sprout -> grown (Field::Update)
+		double t = tribe.WorldSeconds();
+		for (int i = 0; i < 4; ++i)   // the seasons left until the winter (at most three)
+		{
+			const Season s = clock.At(t);
+			if (s == Season::Winter) return false;
+			const float left = (1.0f - clock.Progress(t)) * clock.SeasonSeconds;
+			const float grows = c->second.Rate(s) * soil * left;
+			if (grows >= need) return true;
+			need -= grows;
+			t += static_cast<double>(left) + 1.0;   // (into the next season)
+		}
+		return false;
+	}
+
 	std::string FarmZones::AutoCrop(const Tribe& tribe)
 	{
 		const EconomyRules& econ = tribe.Config.Econ;
@@ -460,7 +483,7 @@ namespace GB
 			int bestStock = 0, bestYield = 0;
 			for (const auto& [id, crop] : econ.Crops)
 			{
-				if (!crop.SowsIn(season) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id)) continue;
+				if (!crop.SowsIn(season) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id) || !RipensBeforeFrost(tribe, id)) continue;
 				int yield = 0, most = 0;
 				const std::string produce = produceOf(crop, yield, most);
 				const int stock = produce.empty() ? 0 : tribe.Stored(produce);
@@ -488,7 +511,7 @@ namespace GB
 		float bestHave = 0.0f, bestFeeds = 0.0f;
 		for (const auto& [id, crop] : econ.Crops)
 		{
-			if (!crop.SowsIn(season) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id)) continue;
+			if (!crop.SowsIn(season) || tribe.m_Store.Count(crop.Seed) <= 0 || !Knows(tribe, id) || !RipensBeforeFrost(tribe, id)) continue;
 			int yield = 0, most = 0;
 			const std::string produce = produceOf(crop, yield, most);
 			if (produce.empty()) continue;
@@ -525,9 +548,11 @@ namespace GB
 		if (!z->Crop.empty())
 		{
 			const auto c = econ.Crops.find(z->Crop);
-			return c != econ.Crops.end() && c->second.SowsIn(season) && tribe.m_Store.Count(c->second.Seed) > 0 && Knows(tribe, z->Crop) ? z->Crop : std::string();
+			return c != econ.Crops.end() && c->second.SowsIn(season) && tribe.m_Store.Count(c->second.Seed) > 0 && Knows(tribe, z->Crop) && RipensBeforeFrost(tribe, z->Crop, &field)
+				? z->Crop : std::string();
 		}
-		for (const auto& [id, crop] : econ.Crops) if (crop.SowsIn(season) && tribe.m_Store.Count(crop.Seed) > 0 && Knows(tribe, id)) return id;   // the first by id (as before)
+		for (const auto& [id, crop] : econ.Crops)
+			if (crop.SowsIn(season) && tribe.m_Store.Count(crop.Seed) > 0 && Knows(tribe, id) && RipensBeforeFrost(tribe, id, &field)) return id;   // the first by id (as before)
 		return {};
 	}
 
@@ -565,16 +590,35 @@ namespace GB
 	bool FarmZones::Pick(const Tribe& tribe, const std::string& action, size_t most, size_t& fieldIndex, std::vector<size_t>& plots, std::string& crop) const
 	{
 		const std::vector<Field>& fields = tribe.m_Econ.Fields;
+		// the plots other farmers are on their way to work (their Detail: "<action> <field> <crop|-> <plot>..."): never given twice, or the second
+		// walks to plots the first has done and works none
+		std::set<std::pair<size_t, size_t>> held;
+		for (const TribeMember& o : tribe.m_Members)
+		{
+			if (o.Dead || o.Job != "farm") continue;
+			std::istringstream in(o.Detail);
+			std::string act, c;
+			size_t fi = 0, p = 0;
+			if (!(in >> act >> fi >> c)) continue;
+			while (in >> p) held.insert({ fi, p });
+		}
 		for (size_t i = 0; i < fields.size(); ++i)
 		{
 			const Field& field = fields[i];
 			if (!Works(field, action)) continue;
+			auto unheld = [&](const std::vector<size_t>& all)
+			{
+				std::vector<size_t> out;
+				for (const size_t p : all) if (out.size() < most && !held.count({ i, p })) out.push_back(p);
+				return out;
+			};
+			const size_t every = field.Plots.size();
 			std::string c;
 			if (action == "sow" && (c = CropFor(tribe, field)).empty()) continue;
 			if (action == "amend")   // the soil: a tilled plot that an amendment would still lift (SoilRules)
 			{
 				if ((c = AmendItem(tribe)).empty()) continue;
-				plots = Amendable(tribe, field, most);
+				plots = unheld(Amendable(tribe, field, every));
 				if (plots.empty()) continue;
 				fieldIndex = i;
 				crop = c;
@@ -584,9 +628,9 @@ namespace GB
 			{
 				const std::set<size_t>& wait = *Blocked(field.Name);
 				plots.clear();
-				for (const size_t p : field.Find("grass", field.Plots.size())) if (!wait.count(p) && plots.size() < most) plots.push_back(p);
+				for (const size_t p : field.Find("grass", every)) if (!wait.count(p) && !held.count({ i, p }) && plots.size() < most) plots.push_back(p);
 			}
-			else plots = action == "till" ? field.Find("grass", most) : action == "sow" ? field.Find("dug", most) : action == "tend" ? field.Dry(most) : field.Find("grown", most);
+			else plots = unheld(action == "till" ? field.Find("grass", every) : action == "sow" ? field.Find("dug", every) : action == "tend" ? field.Dry(every) : field.Find("grown", every));
 			if (plots.empty()) continue;
 			fieldIndex = i;
 			crop = action == "sow" ? c : std::string("-");
@@ -661,7 +705,9 @@ namespace GB
 		int hoes = f.ToolTag.empty() ? 1 : tribe.m_Store.CountTagged(*tribe.m_Items, f.ToolTag);
 		for (const TribeMember& m : tribe.m_Members) if (!m.Dead && m.Body && !f.ToolTag.empty()) hoes += m.Body->Bag().CountTagged(*tribe.m_Items, f.ToolTag);
 		const int trip = std::max(1, f.PlotsPerTrip);
-		auto slots = [&](int plots) { return std::clamp((plots + trip - 1) / trip, 1, 2); };
+		auto slots = [&](int plots) { return std::clamp((plots + trip - 1) / trip, 1, std::max(1, f.Workers)); };
+		// the frost comes at the end of the autumn: the harvest weighs more as it nears (FarmRules::HarvestRush)
+		const float rush = season == Season::Autumn ? 1.0f + f.HarvestRush * tribe.Config.Seasons.Progress(tribe.WorldSeconds()) : 1.0f;
 		JobBoard& board = tribe.m_Board;
 		const double now = tribe.m_Time;
 		if (grass > 0 && hoes > 0 && season != Season::Winter)
@@ -671,7 +717,7 @@ namespace GB
 		if (dry > 0)
 			board.Post("farm", "tend", "", static_cast<float>(dry), f.Priority, slots(dry), std::to_string(dry) + " plots of growing crops are dry", now, rules);
 		if (grown > 0)
-			board.Post("farm", "harvest", "", static_cast<float>(grown), f.Priority * 1.3f, slots(grown), std::to_string(grown) + " plots are ripe", now, rules);
+			board.Post("farm", "harvest", "", static_cast<float>(grown), f.Priority * 1.3f * rush, slots(grown), std::to_string(grown) + " plots are ripe", now, rules);
 		if (poor > 0)   // the soil: below the sowing, so a plot is amended while it waits (in winter, or for seed)
 			board.Post("farm", "amend", "", static_cast<float>(poor), f.Priority * 0.8f, slots(poor), std::to_string(poor) + " tilled plots would grow more with " + amend, now, rules);
 	}

@@ -95,6 +95,15 @@ namespace GB
 		// The soil of the fields (GB/Gameplay/Farming.h, SoilRules): plots that grow and yield by their fertility, which the harvests take, the
 		// fallow gives back and amendments (the farm action "amend") raise. Off without a "soil" block (as before).
 		SoilRules Soil;
+		// How many members may work one farm action (till, sow, tend, harvest, amend) at once: the job's slots, one per PlotsPerTrip plots up to
+		// this. Each takes plots nobody else holds (FarmZones::Pick), so more hands go faster. The old rule: 2.
+		int Workers = 2;
+		// The frost. With FrostMargin > 0 a crop is only sown when it would ripen before the winter at the pace of the seasons left (CropDef::Rate,
+		// the field's soil), needing this much more growth than it takes (1.1: a tenth to spare for dry days and late hands); 0 = off (the old
+		// rule: sown whenever its season allows, and lost to the frost). And with HarvestRush > 0 the harvest's priority grows through the
+		// autumn, up to 1 + HarvestRush times at its end, so what is ripe is in before the frost takes it; 0 = off.
+		float FrostMargin = 0.0f;
+		float HarvestRush = 0.0f;
 		bool operator==(const FarmRules&) const = default;
 	};
 

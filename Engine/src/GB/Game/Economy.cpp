@@ -231,7 +231,9 @@ namespace GB
 					|| !(e = r.Int("fields", x.Fields, 0, 64)).empty() || !(e = r.Int("membersPerField", x.MembersPerField, 0, 1000)).empty()
 					|| !(e = r.Int("plotsPerMember", x.PlotsPerMember, 0, 100)).empty() || !(e = r.Int("clearPriority", x.ClearPriority, 1, 10)).empty()
 					|| !(e = r.Float("clearReach", x.ClearReach, 0.0f, 50.0f)).empty() || !(e = r.Float("foodDays", x.FoodDays, 0.0f, 365.0f)).empty()
-					|| !(e = r.Float("wildSeedReach", x.WildSeedReach, 0.0f, 2000.0f)).empty() || !(e = r.Float("transplantNear", x.TransplantNear, 0.0f, 500.0f)).empty()) return e;
+					|| !(e = r.Float("wildSeedReach", x.WildSeedReach, 0.0f, 2000.0f)).empty() || !(e = r.Float("transplantNear", x.TransplantNear, 0.0f, 500.0f)).empty()
+					|| !(e = r.Int("workers", x.Workers, 1, 64)).empty() || !(e = r.Float("frostMargin", x.FrostMargin, 0.0f, 10.0f)).empty()
+					|| !(e = r.Float("harvestRush", x.HarvestRush, 0.0f, 100.0f)).empty()) return e;
 				if (r.Has("zonePlots"))   // T280: a number, or [min, max]
 				{
 					const Json& z = (*p)["zonePlots"];
@@ -392,6 +394,9 @@ namespace GB
 		if (m.FoodDays > 0.0f) f["foodDays"] = Rounded(m.FoodDays);   // T344 (only when the data says so)
 		if (m.WildSeedReach > 0.0f) f["wildSeedReach"] = Rounded(m.WildSeedReach);    // T328 (only when the data says so)
 		if (m.TransplantNear > 0.0f) f["transplantNear"] = Rounded(m.TransplantNear);   // T335 (only when the data says so)
+		if (m.Workers != FarmRules().Workers) f["workers"] = m.Workers;   // (only when not the default)
+		if (m.FrostMargin > 0.0f) f["frostMargin"] = Rounded(m.FrostMargin);
+		if (m.HarvestRush > 0.0f) f["harvestRush"] = Rounded(m.HarvestRush);
 		if (m.Soil.On)   // (only when the data says so)
 		{
 			const SoilRules& k = m.Soil;

@@ -432,6 +432,9 @@ int main(int argc, char** argv)
 	if (game) { setup.GameStart = true; setup.ClanApart = 90.0f; }   // (`clan new` asks ClanWorld::ChooseHome for 90 m apart)
 	GB::SimRun run(setup);
 	if (!run.Ok()) { std::fprintf(stderr, "the run could not start: %s\n", run.Error().c_str()); sink.Stop(); return 1; }
+	if (fromPlan)   // H2: the band chose this place for good in the nomad phase: the clan starts settled (Tribe::SettleAt: it never moves its camp away)
+		if (const std::string why = run.Brain().SettleAt(run.Brain().Config.Economy.Camp); !why.empty())
+			std::fprintf(stderr, "from the plan: the clan is not settled: %s\n", why.c_str());
 	if (game)   // where each clan settled and dug its well: GB.exe's `clan list` and `entity info "Well <clan>"` say the same
 	{
 		const GB::SimView view = run.View();

@@ -497,6 +497,39 @@ int GBTest_exploration(int, char**)
 			Check(arrived && near >= 1, "the members walk to the new camp");
 		}
 	}
+	// ---- a move with a player in the clan: it ends when the members of the AI are at the new camp (the person walks where it wants; waiting for
+	// it held the clan in its move, with no expedition and no look at its home, until the stragglers' rule)
+	{
+		Clan clan(land, camp, 4, moving);
+		Check(clan.Tribe_.SetPlayer(clan.Names[0], true) && clan.Tribe_.LedByPlayer(), "a member is the player's: a person leads the clan");
+		glm::vec2 to = camp;
+		for (const glm::vec2 d : { glm::vec2(40.0f, 0.0f), glm::vec2(-40.0f, 0.0f), glm::vec2(0.0f, 40.0f), glm::vec2(0.0f, -40.0f), glm::vec2(30.0f, 30.0f), glm::vec2(-30.0f, -30.0f) })
+			if (to == camp && clan.Tribe_.SurveySite(camp + d).Ok) to = camp + d;
+		Check(to != camp && clan.Tribe_.MoveCamp(to, "a test"), "the camp moves");
+		const bool over = clan.Run(900.0, [&] { return !clan.Tribe_.Exploration().Moving; });
+		Check(over, "the move is over when the members of the AI are there, with the player still at the old camp");
+	}
+	// ---- nomad to settled: the clan settles where the person says, the survey tells what the place has and lacks, and a settled clan stays
+	{
+		const float bare = 75.0f;
+		Clan clan(land, camp, 4, moving, [&](const ResourceSpot& s) { return glm::distance(glm::vec2(s.Position.x, s.Position.z), camp) > bare; });
+		clan.Tribe_.Store().Add(clan.Items, "berry", 20);
+		clan.Run(120.0);
+		const SiteSurvey here = clan.Tribe_.SurveySite(camp);
+		std::printf("%s\n", here.Text().c_str());
+		Check(here.Ok && here.Known && here.Food.empty(), "the camp's ground is known, the clan can live there, and no food grows round it (it was stripped)");
+		Check(std::find(here.Missing.begin(), here.Missing.end(), "food") != here.Missing.end(), "so the survey says it lacks food");
+		Check(!clan.Tribe_.Settled() && clan.Tribe_.SettleAt(camp).empty() && clan.Tribe_.Settled(), "the clan settles where it stands");
+		Check(!clan.Tribe_.SettleAt(camp + glm::vec2(60.0f, 0.0f)).empty(), "only once");
+		clan.Run(2400.0, [&] { return !clan.Tribe_.Exploration().Moves.empty(); });
+		Check(clan.Tribe_.Exploration().Moves.empty() && clan.Tribe_.Config.Economy.Camp == camp, "a settled clan does not move its camp though its home was stripped bare");
+		ExplorationState back;
+		Check(back.FromJson(clan.Tribe_.Exploration().ToJson()) && back.Settled, "being settled is saved");
+		nlohmann::json j = nlohmann::json::parse(clan.Tribe_.Exploration().ToJson());
+		j.erase("settled");
+		ExplorationState older;
+		Check(older.FromJson(j.dump()) && !older.Settled, "an older save loads as a nomad clan");
+	}
 	std::printf("(migration: %.1f s)\n", std::chrono::duration<double>(Clock::now() - t0).count());
 
 	if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

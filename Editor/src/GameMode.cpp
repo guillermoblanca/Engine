@@ -813,6 +813,25 @@ namespace GB::Editor
 		// `game site cancel <name>` calls it off (what was brought goes back to the store). Names with _ for their spaces, or in several words.
 		if (sub == "founding") return FoundingCommand(std::vector<std::string>(a.begin() + 1, a.end()));   // T310 (Gameplay/EditorFounding.cpp)
 		if (sub == "works") { const Clan* wc = m_Clans.Find(HandClan()); return EarthworksCommand(wc ? wc->Folk : nullptr, std::vector<std::string>(a.begin() + 1, a.end())); }   // (Gameplay/EditorEarthworks.cpp)
+		// Nomad to settled (GB/Game/Exploration.h, MigrationRules::Rooted): `game settle [x z]` tells what the clan knows of a place as its home (the camp
+		// by default; Tribe::SurveySite, only information), `game settle here <x z>` settles the clan there for good (Tribe::SettleAt: the camp moves
+		// there and never moves by itself again). The colony's tab "settle" (ColonySettle.cpp) runs them.
+		if (sub == "settle")
+		{
+			const Clan* sc = m_Clans.Find(HandClan());
+			if (!sc || !sc->Folk) return { false, "no clan of yours" };
+			Tribe& st = *sc->Folk;
+			const bool here = a.size() > 1 && a[1] == "here";
+			const size_t first = here ? 2 : 1;
+			glm::vec2 at = st.Config.Economy.Camp;
+			if (a.size() >= first + 2) at = { static_cast<float>(std::atof(a[first].c_str())), static_cast<float>(std::atof(a[first + 1].c_str())) };
+			else if (here || a.size() > first) return { false, "usage: game settle [<x> <z>] | game settle here <x> <z>" };
+			if (!here) return { true, std::string(st.Settled() ? "settled; " : "nomad; ") + st.SurveySite(at).Text() };
+			const std::string why = st.SettleAt(at);
+			if (!why.empty()) return { false, why };
+			return { true, "the clan settles for good at " + std::to_string(static_cast<int>(std::lround(st.Config.Economy.Camp.x))) + " "
+				+ std::to_string(static_cast<int>(std::lround(st.Config.Economy.Camp.y))) };
+		}
 		if (sub == "zone" || sub == "zones") { const Clan* zc = m_Clans.Find(HandClan()); return FarmZoneCommand(zc ? zc->Folk : nullptr, sub, std::vector<std::string>(a.begin() + 1, a.end())); }   // T280 (Gameplay/EditorFarmZones.cpp)
 		if (sub == "verbs") { const Clan* vc = m_Clans.Find(HandClan()); if (!vc || !vc->Folk) return { false, "no clan of yours" }; const std::string r = TechVerbs::Report(*vc->Folk); return { true, r.empty() ? std::string("no technology unlocks a verb: every work is free") : r }; }   // T322 (GB/Game/TechVerbs.h)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)

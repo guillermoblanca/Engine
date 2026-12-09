@@ -104,6 +104,9 @@ namespace GB
 		// T344 (P-F13): whether the clan may sow a crop: it knows the crop's own technology (CropDef::Tech; none = yes). The field's technology
 		// (FarmRules::Tech) is checked per member as before (Tribe::CanFarm). A crop the data has not: false.
 		static bool Knows(const Tribe& tribe, const std::string& crop);
+		// The frost (FarmRules::FrostMargin): whether a crop sown now would ripen before the winter, at the pace of the seasons left (CropDef::Rate)
+		// and of the field's soil (none: as rich as the mean); true with the rule off. The clan does not sow what the frost would take.
+		static bool RipensBeforeFrost(const Tribe& tribe, const std::string& crop, const Field* field = nullptr);
 
 		// ---- the tribe's hooks
 		// PostEconomyJobs: marks out a new field of the clan's own (not for the player's clan in the colony) and posts the farm jobs.

@@ -193,10 +193,22 @@ namespace GB::Editor
 					sown += p.State == "sown" || p.State == "sprout" ? 1 : 0;
 					ripe += p.State == "grown" ? 1 : 0;
 				}
-			const int wanted = t.Zones().FieldsWanted(t);   // T329: the number of the zones' rule (FarmZones::FieldsWanted), the one the clan acts on
-			Meter(L.Text("Fields"), wanted ? static_cast<float>(fields.size()) / static_cast<float>(wanted) : 1.0f,
-				L.Text("{0} of {1} ({2} growing, {3} ripe)", static_cast<int>(fields.size()), wanted, sown, ripe), fields.empty() ? T::BoneDim : T::Good,
-				fields.empty() ? L.Text("no fields yet: the clan needs tillage, seeds and a hoe") : std::string());
+			const int lost = t.Economy().Ruined;
+			if (t.Zones().Player())   // the player paints the clan's fields (T280): no number of the AI to reach, the plots it has and what they do
+			{
+				int plots = 0;
+				for (const Field& f : fields) plots += static_cast<int>(f.Plots.size());
+				Meter(L.Text("Fields"), plots ? static_cast<float>(sown + ripe) / static_cast<float>(plots) : 0.0f,
+					L.Text("{0} plots ({1} growing, {2} ripe)", plots, sown, ripe), fields.empty() ? T::BoneDim : lost > 0 ? T::Warn : T::Good,
+					fields.empty() ? L.Text("no fields yet: mark one out in the tab Field") : lost > 0 ? L.Text("{0} plots lost to the frost so far", lost) : std::string());
+			}
+			else
+			{
+				const int wanted = t.Zones().FieldsWanted(t);   // T329: the number of the zones' rule (FarmZones::FieldsWanted), the one the clan acts on
+				Meter(L.Text("Fields"), wanted ? static_cast<float>(fields.size()) / static_cast<float>(wanted) : 1.0f,
+					L.Text("{0} of {1} ({2} growing, {3} ripe)", static_cast<int>(fields.size()), wanted, sown, ripe), fields.empty() ? T::BoneDim : T::Good,
+					fields.empty() ? L.Text("no fields yet: the clan needs tillage, seeds and a hoe") : std::string());
+			}
 		}
 		// store
 		{

@@ -37,6 +37,9 @@
       "foodDays": 3.0,
       "wildSeedReach": 200.0,
       "transplantNear": 20.0,
+      "workers": 4,
+      "frostMargin": 1.1,
+      "harvestRush": 1.0,
       "soil": { "growthPoor": 0.6, "growthRich": 1.3, "yieldPoor": 0.5, "yieldRich": 1.5, "recoverSeconds": 36000.0, "above": 0.3, "improve": 0.25, "amend": { "bone": 0.06, "charcoal": 0.1, "seaweed": 0.08 } }
     },
     "logistics": {

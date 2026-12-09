@@ -48,7 +48,8 @@
       "minGain": 0.25,
       "cooldown": 7200.0,
       "arrive": 8.0,
-      "score": 1.8
+      "score": 1.8,
+      "rooted": 3
     }
   }
 }

@@ -477,6 +477,53 @@ int GBTest_farm_zones(int, char**)
 		Check(std::fabs(q.Plots[0].Growth - 2.0f * s.Plots[0].Growth) < 1e-5f && s.Plots[0].Growth > 0.0f, "a crop grows at its own pace");
 	}
 
+	// ---- the frost: a crop is only sown when it would ripen before the winter (FarmRules::FrostMargin); the rules of the farm work read and save
+	{
+		Clan k(4, true);
+		Tribe& t = k.Tribe_;
+		FarmRules& f = t.Config.Econ.Farming;
+		f.FrostMargin = 1.1f;
+		const float season = t.Config.Seasons.SeasonSeconds;
+		t.SetWorldClock(0.0);   // the first day of spring
+		Check(FarmZones::RipensBeforeFrost(t, "grain"), "grain sown on the first day of spring ripens long before the frost");
+		t.SetWorldClock(2.9 * static_cast<double>(season));   // near the end of the autumn
+		Check(!FarmZones::RipensBeforeFrost(t, "grain") && !FarmZones::RipensBeforeFrost(t, "barley"), "sown at the end of the autumn it would not: the frost would take it");
+		t.Store().Add(k.Items, "grain_seed", 10);
+		t.Store().Add(k.Items, "barley_seed", 10);
+		Check(FarmZones::AutoCrop(t).empty(), "so the clan sows nothing then, though it has seed");
+		f.FrostMargin = 0.0f;
+		Check(FarmZones::RipensBeforeFrost(t, "grain") && !FarmZones::AutoCrop(t).empty(), "with the rule off: as before");
+		EconomyRules rules = DefaultEconomyRules();
+		Check(LoadEconomyRules(R"({ "economy": { "farming": { "workers": 5, "frostMargin": 1.2, "harvestRush": 2 } } })", rules).empty() && rules.Farming.Workers == 5
+			&& std::fabs(rules.Farming.FrostMargin - 1.2f) < 1e-5f && std::fabs(rules.Farming.HarvestRush - 2.0f) < 1e-5f, "workers, frostMargin and harvestRush read");
+		EconomyRules back = DefaultEconomyRules();
+		Check(LoadEconomyRules(std::string("{\"economy\":") + EconomyRulesToJson(rules) + "}", back).empty() && back.Farming == rules.Farming, "and save and read back");
+	}
+
+	// ---- two farmers on one field: the plots one is on its way to work are not given to the other (it would walk there and work none)
+	{
+		Clan k(4, true);
+		Tribe& t = k.Tribe_;
+		t.SetWorldClock(0.0);
+		t.Config.Econ.Farming.FrostMargin = 0.0f;
+		t.Store().Add(k.Items, "grain_seed", 20);
+		Field& field = t.MarkField(t.Config.Economy.Camp + glm::vec2(12.0f, 0.0f), 6);
+		for (FieldPlot& p : field.Plots) p.State = "dug";
+		size_t index = 99;
+		std::vector<size_t> first, second;
+		std::string crop;
+		Check(t.Zones().Pick(t, "sow", 3, index, first, crop) && first.size() == 3 && !crop.empty(), "a farmer gets three tilled plots to sow");
+		TribeMember& m = t.Members()[0];
+		m.Job = "farm";
+		m.Detail = "sow " + std::to_string(index) + " " + crop;
+		for (const size_t p : first) m.Detail += " " + std::to_string(p);
+		Check(t.Zones().Pick(t, "sow", 3, index, second, crop) && second.size() == 3, "a second one gets three too");
+		bool apart = true;
+		for (const size_t p : second) apart = apart && std::find(first.begin(), first.end(), p) == first.end();
+		Check(apart, "and none of the first one's");
+		m.Job.clear();
+	}
+
 	// ---- T337: a zone painted over trees and a rock is accepted; clearing them is its first work (the wood and the stone go to the store and
 	// the nodes go for good), then its plots are tilled and sown. Without an axe it says so and the free plots are worked all the same.
 	{

@@ -50,6 +50,10 @@ namespace GB
 		float Cooldown = 7200.0f;       // seconds after a move before the next one
 		float Arrive = 8.0f;            // a member this close to the new camp has arrived
 		float Score = 1.8f;             // what walking to the new camp scores
+		// Nomad to settled. A clan the player leads settles where the player chooses (Tribe::SettleAt); a clan of the AI settles by itself when this
+		// many finished buildings of its own stand within its settlement radius (at least 1; a big number: never by itself). A settled clan never moves its camp: when its
+		// home grows poor it only worries (and keeps sending expeditions), as a village does not walk away from its houses.
+		int Rooted = 3;
 		bool operator==(const MigrationRules&) const = default;
 	};
 
@@ -150,10 +154,38 @@ namespace GB
 		std::vector<MigrationRecord> Moves;
 		std::set<std::string> Arrived;           // during a move: the members already at the new camp
 		bool Moving = false;
+		// nomad or settled (Tribe::SettleAt, MigrationRules::Rooted): a settled clan does not move its camp any more
+		bool Settled = false;
+		double SettledSince = 0.0;
 		bool operator==(const ExplorationState&) const = default;
 
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on malformed text
+	};
+
+	// Nomad to settled: what a place would be as the clan's home (Tribe::SurveySite), for the player who marks where the clan settles. It is what the
+	// CLAN KNOWS of the place (its map), measured as the AI measures a camp (Tribe::SiteScore, the checks of a poor home): only information, it
+	// changes nothing.
+	struct SiteSurvey
+	{
+		glm::vec2 At{ 0.0f };
+		float Radius = 0.0f;                    // the home ground looked at (MigrationRules::HomeRadius)
+		bool Ok = true;                         // false: the clan cannot set its camp there (Why)
+		std::string Why;
+		bool Known = true;                      // false: nobody of the clan has seen that ground (what it says of it is empty, not poor)
+		std::string Region;                     // its region's name ("" without regions)
+		float Score = 0.0f, HomeScore = 0.0f;   // SiteScore there, and at the camp now
+		bool Well = false;                      // a well of the clan there
+		float WaterDistance = -1.0f;            // metres to the open water (-1: not known, no regions)
+		bool Water = false;                     // a well, or the water within MigrationRules::WaterLost
+		float Danger = 0.0f;                    // of its region, 0..1
+		std::map<std::string, int> Food;        // food item -> nodes of it known there with something in them (or that grow again)
+		std::map<std::string, int> Other;       // the other things (wood, stone, flint, clay...) -> nodes of them known there
+		std::map<std::string, int> Spent;       // item -> nodes known there that are empty and do not grow again
+		std::vector<std::string> Missing;       // "water", "food", and the things the clan has by its camp now that the place lacks
+		int Buildings = 0;                      // the clan's finished buildings within its settlement radius of the place (they stay the clan's)
+		int Left = 0;                           // ... and those it would leave behind
+		std::string Text() const;               // one line (the console, the tests): "site (12, -40) in Meadows: worth 0.82 (camp 0.61); ..."
 	};
 
 	// Where a clan could set its camp, and what the place is worth: the input and output of a camp-site chooser. The default chooser (in

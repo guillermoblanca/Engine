@@ -573,6 +573,16 @@ namespace GB
 		bool ChooseCampSite(const CampSiteRequest& request, CampSite& site) const;
 		// Moves the camp (the store, the campfire and the members' places go with it); the members walk there. False without members alive.
 		bool MoveCamp(const glm::vec2& to, const std::string& why);
+		// Nomad to settled (MigrationRules::Rooted). What a place would be as the clan's home: what the clan knows of it, measured as the AI measures a
+		// camp (SiteSurvey). Only information.
+		SiteSurvey SurveySite(const glm::vec2& at) const;
+		// The clan settles at `at` for good: the camp moves there (the members walk to it) and from then on it never moves by itself. "" or why not
+		// (settled already, nobody of the clan has seen the place, it cannot live there). The player chooses the place; the AI settles by Rooted.
+		std::string SettleAt(const glm::vec2& at);
+		bool Settled() const { return m_Explore.Settled; }
+		// A person leads the clan: a member is the player's (H15) or the colony's player paints its fields (T280). Such a clan settles when the player
+		// says, never by MigrationRules::Rooted.
+		bool LedByPlayer() const;
 		// For people: the expedition, the home and the moves; and what the clan knows of a region.
 		std::string ExploreReport() const;
 		std::string RegionLoreReport(int region) const;
@@ -924,6 +934,7 @@ namespace GB
 		void ExploreOptions(TribeMember& m, std::vector<UtilityOption>& options);
 		bool ExecuteExplore(TribeMember& m, const UtilityOption& option);
 		void FinishExplore(TribeMember& m, const std::string& job);
+		void MarkArrived(const TribeMember& m);   // during a move: `m` is at the new camp (the move ends when every member of the AI is)
 		void ShareAtlas(TribeMember& m);
 		void PostExpedition();
 		float ExpeditionJobScore(const TribeMember& m, const Job& job) const;

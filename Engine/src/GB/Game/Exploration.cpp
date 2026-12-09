@@ -2,6 +2,7 @@
 #include "GB/Gameplay/ShippedContent.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <nlohmann/json.hpp>
@@ -30,7 +31,7 @@ namespace GB
 		const FloatField<MigrationRules> kMigrationFloats[] = { { "every", &MigrationRules::Every }, { "homeRadius", &MigrationRules::HomeRadius }, { "settle", &MigrationRules::Settle },
 			{ "poor", &MigrationRules::Poor }, { "waterLost", &MigrationRules::WaterLost }, { "after", &MigrationRules::After }, { "recover", &MigrationRules::Recover },
 			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score } };
-		const IntField<MigrationRules> kMigrationInts[] = { { "_", nullptr } };
+		const IntField<MigrationRules> kMigrationInts[] = { { "rooted", &MigrationRules::Rooted } };
 
 		template <typename T, size_t NF, size_t NI>
 		std::string ReadPart(const Json& o, const char* part, const FloatField<T> (&floats)[NF], const IntField<T> (&ints)[NI], T& into, std::initializer_list<const char*> others)
@@ -259,7 +260,38 @@ namespace GB
 		j["moves"] = moves;
 		j["arrived"] = Strings(std::vector<std::string>(Arrived.begin(), Arrived.end()));
 		j["moving"] = Moving ? 1 : 0;
+		if (Settled) { j["settled"] = 1; j["settledSince"] = SettledSince; }
 		return j.dump();
+	}
+
+	std::string SiteSurvey::Text() const
+	{
+		char buf[160];
+		std::snprintf(buf, sizeof buf, "site (%d, %d)", static_cast<int>(std::lround(At.x)), static_cast<int>(std::lround(At.y)));
+		std::string s = buf;
+		if (!Region.empty()) s += " in " + Region;
+		if (!Ok) return s + ": refused, " + Why;
+		if (!Known) return s + ": nobody of the clan has seen it";
+		std::snprintf(buf, sizeof buf, ": worth %.2f (the camp %.2f), danger %.2f", static_cast<double>(Score), static_cast<double>(HomeScore), static_cast<double>(Danger));
+		s += buf;
+		if (Well) s += ", a well";
+		else if (WaterDistance >= 0.0f) { std::snprintf(buf, sizeof buf, ", water %.0f m", static_cast<double>(WaterDistance)); s += buf; }
+		auto list = [&s](const char* what, const std::map<std::string, int>& items)
+		{
+			if (items.empty()) return;
+			s += std::string("; ") + what;
+			for (const auto& [item, n] : items) s += " " + item + " " + std::to_string(n);
+		};
+		list("food", Food);
+		list("other", Other);
+		list("spent", Spent);
+		if (!Missing.empty())
+		{
+			s += "; lacks";
+			for (size_t i = 0; i < Missing.size(); ++i) s += (i == 0 ? " " : ", ") + Missing[i];
+		}
+		if (Buildings > 0 || Left > 0) s += "; keeps " + std::to_string(Buildings) + " buildings, leaves " + std::to_string(Left);
+		return s;
 	}
 
 	bool ExplorationState::FromJson(const std::string& json)
@@ -358,6 +390,8 @@ namespace GB
 			}
 		for (const std::string& a : ReadStrings(j.value("arrived", Json::array()))) s.Arrived.insert(a);
 		s.Moving = j.value("moving", 0) != 0;
+		s.Settled = j.value("settled", 0) != 0;   // (an older save: nomad)
+		s.SettledSince = j.value("settledSince", 0.0);
 		*this = std::move(s);
 		return true;
 	}

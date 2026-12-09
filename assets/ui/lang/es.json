@@ -1383,6 +1383,74 @@
    "to": "el clan traslada su campamento"
   },
   {
+   "re": "^the clan settles for good at \\([^)]*\\) in (.+)$",
+   "to": "el clan se asienta para siempre en {line:1}"
+  },
+  {
+   "re": "^the clan settles for good at \\([^)]*\\): (\\d+) buildings of its own stand there$",
+   "to": "el clan se asienta para siempre: ya tiene {1} edificios en pie"
+  },
+  {
+   "re": "^the clan settles for good at \\([^)]*\\)$",
+   "to": "el clan se asienta para siempre"
+  },
+  {
+   "re": "^the clan is settled and stays, though (.+)$",
+   "to": "el clan está asentado y se queda, aunque {line:1}"
+  },
+  {
+   "re": "^the clan worries: (.+)$",
+   "to": "el clan se preocupa: {line:1}"
+  },
+  {
+   "re": "^the clan would leave \\((.+)\\) but knows no better place yet$",
+   "to": "el clan se iría ({line:1}), pero aún no conoce un sitio mejor"
+  },
+  {
+   "re": "^the clan has all its members at its new camp \\([^)]*\\)$",
+   "to": "todo el clan ha llegado al campamento nuevo"
+  },
+  {
+   "re": "^the clan calls the expedition to (.+) home: it is moving$",
+   "to": "el clan hace volver a la expedición a {line:1}: se traslada"
+  },
+  {
+   "re": "^the clan settles there$",
+   "to": "el clan se asienta allí"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) is at the new camp$",
+   "to": "{1} llega al campamento nuevo"
+  },
+  {
+   "re": "^nothing to eat is known near the camp$",
+   "to": "no se conoce nada que comer cerca del campamento"
+  },
+  {
+   "re": "^there is no water near the camp$",
+   "to": "no hay agua cerca del campamento"
+  },
+  {
+   "re": "^the land near the camp gives little now$",
+   "to": "la tierra cerca del campamento ya da poco"
+  },
+  {
+   "re": "^it is water$",
+   "to": "es agua"
+  },
+  {
+   "re": "^nobody of the clan can get there$",
+   "to": "nadie del clan puede llegar allí"
+  },
+  {
+   "re": "^nobody of the clan is alive$",
+   "to": "no queda nadie vivo en el clan"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) amends (\\d+) plots of field (\\d+) with (\\S+)(?::.*)?$",
+   "to": "{1} abona {2} parcelas del campo {3} con {item:4}"
+  },
+  {
    "re": "^(\\S+) \\([^)]*\\) paves (\\d+) cells of the path with (\\S+)$",
    "to": "{1} empiedra {2} tramos del camino con {item:3}"
   },
@@ -4274,6 +4342,34 @@
   "Completes the ensemble {0}: {1}": "Completa el conjunto {0}: {1}",
   "Starts the ensemble {0} ({1} of {2})": "Empieza el conjunto {0} ({1} de {2})",
   "Adds to the ensemble {0} ({1} of {2})": "Suma al conjunto {0} ({1} de {2})",
-  "Too far for the ensemble {0}: within {1} m of {2}": "Lejos del conjunto {0}: ponlo a menos de {1} m de {2}"
+  "Too far for the ensemble {0}: within {1} m of {2}": "Lejos del conjunto {0}: ponlo a menos de {1} m de {2}",
+  "A home here...": "Un hogar aquí...",
+  "What the clan knows of this place as its home; it settles here if you say so": "Lo que el clan sabe de este lugar como hogar; se asienta aquí si tú lo dices",
+  "A home": "Hogar",
+  "The clan has settled: it does not move its camp any more": "El clan se ha asentado: ya no traslada su campamento",
+  "Where the clan settles for good: what it knows of the place, as its people judge a camp": "Dónde se asienta el clan para siempre: lo que sabe del lugar, juzgado como juzga su gente un campamento",
+  "Right click on the ground and choose A home here...": "Haz clic derecho en el suelo y elige Un hogar aquí...",
+  "The place": "El lugar",
+  "{0} m round it": "{0} m a la redonda",
+  "Nobody of the clan has seen this ground: explore it first": "Nadie del clan ha visto este terreno: explóralo antes",
+  "Worth {0} as a home (the camp now: {1})": "Vale {0} como hogar (el campamento actual: {1})",
+  "Water: a well": "Agua: un pozo",
+  "Water at {0} m": "Agua a {0} m",
+  "Danger {0} %": "Peligro {0} %",
+  "Food: nothing the clan knows of": "Comida: nada que el clan conozca",
+  "Other resources": "Otros recursos",
+  "Spent": "Agotado",
+  "It lacks": "Le falta",
+  "water": "agua",
+  "It has all the clan has by its camp now": "Tiene todo lo que el clan tiene ahora junto a su campamento",
+  "Keeps {0} buildings of the clan, leaves {1}": "Conserva {0} edificios del clan, abandona {1}",
+  "Settle here": "Asentarse aquí",
+  "The clan has settled already": "El clan ya se ha asentado",
+  "The clan moves its camp here and stays for good": "El clan traslada aquí su campamento y se queda para siempre",
+  "The clan cannot settle here": "El clan no puede asentarse aquí",
+  "It would not ripen before the frost: it waits for spring": "No maduraría antes de la helada: espera a la primavera",
+  "{0} plots ({1} growing, {2} ripe)": "{0} parcelas ({1} creciendo, {2} maduras)",
+  "no fields yet: mark one out in the tab Field": "aún no hay campos: marca uno en la pestaña Campo",
+  "{0} plots lost to the frost so far": "{0} parcelas perdidas por la helada hasta ahora"
  }
 }

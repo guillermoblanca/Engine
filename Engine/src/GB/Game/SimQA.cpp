@@ -341,7 +341,7 @@ namespace GB
 				{
 					t.LastMoveAt = last.At;
 					t.NotArrived.clear();
-					for (const TribeMember& m : clan.Members()) if (!m.Dead) t.NotArrived[m.Name] = v.Clock;
+					for (const TribeMember& m : clan.Members()) if (!m.Dead && !m.Player) t.NotArrived[m.Name] = v.Clock;   // (a player walks where the person wants)
 				}
 				if (glm::distance(last.To, clan.Config.Economy.Camp) > 0.01f)
 					r.Add("camp", "the camp is at (" + Fixed(clan.Config.Economy.Camp.x) + ", " + Fixed(clan.Config.Economy.Camp.y) + "), the last move went to (" + Fixed(last.To.x) + ", " + Fixed(last.To.y) + ")");
