@@ -186,8 +186,14 @@
   `WorldDesc::Ground` lo pasa al generador (`PlanTerrain` en WorldGen.cpp: sin grafo ni erosión, capas de material desde los biomas locales).
   `UsePlanGround` (SettleBridge.h) lo usa: `GBSim --from-plan` juega el clan en el suelo real (`--generic-ground` vuelve al de antes) y el
   editor carga un sitio con `generate plan <x> <z> [semilla] [km] [tamaño]`. Los cauces son ahora curvas Catmull-Rom entre centros de celda y
-  los lagos acaban en un ribazo, no en un arco. Falta: árboles por zona climática (la taiga sale con frondosas), guardar `Ground` en las
-  partidas (hoy no se guarda: se rehace desde el plan y el sitio) y que el editor juegue el clan del poblado de la fase nómada.
+  los lagos acaban en un ribazo, no en un arco. **Sigue lo afinado de los biomas**: cada bioma del catálogo nombra su zona climática
+  (`"zone"` en biomes.json, `WorldPlan::BiomeZones`); `PlanZonesAt` mezcla las zonas entre celdas y el mapa local es un `Continent` con los
+  campos de zona, temperatura y variante (`HasClimate`): sus árboles, rocas, tinte de suelo y hierba, aire y fondo lejano por zona salen solos.
+  El relieve por zona del nodo `zone_relief` es ahora una función (`ZoneReliefAt`, ClimateNode.h) que también usan los trozos (estepa
+  gastada, montículos de taiga, crestas y afloramientos de tundra, dunas). Los árboles salen según el bosque real del mapa (`ForestShare`).
+  Banco: tomas `plan_*` en `tools/biome_bench/shots.json` (`world: "plan"`, sitios de `GBSim --plan-sites`), para comparar cada bioma del
+  plan con el del generador. Falta: la sabana del plan (aún por debajo del generador), selva y humedal sin sitio claro en el plan de 64 km,
+  guardar `Ground` en las partidas (hoy se rehace desde el plan y el sitio) y que el editor juegue el clan del poblado de la fase nómada.
 - **Fotos de los pueblos y crecimiento en siglos** (2026-12-09): `GBSim --nomads --years=100 --photos=5,100 --out=<dir>` hace una foto cenital de
   cada poblado (`RenderVillage` en `GB/Game/NomadMap.h`: suelo de los trozos, una choza por familia, granero, campos por sus hectáreas sin
   cruzar agua, caminos por su desgaste, empalizada si ha peleado, árboles del bioma talados alrededor según gente y años) y

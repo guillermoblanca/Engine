@@ -1,4 +1,5 @@
 #pragma once
+#include "GB/World/Climate.h"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -41,6 +42,8 @@ namespace GB
 		float Fish = 1.0f;                 // multiplies the fishing of the water by it (WorldBiomeCatalog::Fishing)
 		float Wood = 0.0f;                 // person-days of firewood per km2 per day
 		float Travel = 1.0f;               // cost of crossing a kilometre (1 = open flat land)
+		// The climate zone of the local map's look (GB/World/Climate.h): its trees, rocks, grass colour, relief and air ("zone" in the data).
+		ClimateZone Zone = ClimateZone::Temperate;
 	};
 
 	// What the environment of a cell is, for the classification.

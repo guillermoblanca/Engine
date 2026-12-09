@@ -145,10 +145,57 @@ namespace
 int RunWorldLab(int argc, char** argv);   // world_lab.cpp
 int RunNomads(int argc, char** argv);     // nomads.cpp
 
+// --plan-sites [--plan-seed=7] [--plan-km=64]: for each biome of the catalogue, the site of the plan most wholly of it (the 5 x 5 cells round
+// it of that biome, dry and gentle, the farthest from other biomes): what the biome bench (tools/biome_bench) frames on the plan's own ground.
+static int RunPlanSites(int argc, char** argv)
+{
+	uint32_t seed = 7;
+	float km = 64.0f;
+	for (int i = 1; i < argc; ++i)
+	{
+		if (!std::strncmp(argv[i], "--plan-seed=", 12)) seed = static_cast<uint32_t>(std::strtoul(argv[i] + 12, nullptr, 10));
+		if (!std::strncmp(argv[i], "--plan-km=", 10)) km = static_cast<float>(std::atof(argv[i] + 10));
+	}
+	GB::WorldBiomeCatalog catalog;
+	if (const std::string error = GB::LoadWorldBiomesFile(std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", catalog); !error.empty()) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }
+	GB::WorldPlanDesc pd;
+	pd.Seed = seed;
+	pd.Size = km * 1000.0f;
+	GB::ScalePlanShapes(pd);
+	const GB::WorldPlan plan = GB::BuildWorldPlan(pd, catalog);
+	const int n = static_cast<int>(plan.N);
+	for (size_t b = 0; b < catalog.Biomes.size(); ++b)
+	{
+		float best = -1.0f;
+		uint32_t bi = 0, bj = 0;
+		for (int j = 3; j < n - 3; ++j)
+			for (int i = 3; i < n - 3; ++i)
+			{
+				float score = 0.0f;
+				bool ok = true;
+				for (int y = -2; y <= 2 && ok; ++y)
+					for (int x = -2; x <= 2; ++x)
+					{
+						const size_t k = plan.Index(static_cast<uint32_t>(i + x), static_cast<uint32_t>(j + y));
+						if (plan.Water[k] != static_cast<uint8_t>(GB::WorldWater::None) || plan.Biome[k] != b) { ok = false; break; }
+						score += static_cast<float>(plan.BiomeWeight[k]) / 255.0f - 0.02f * plan.Slope[k];
+					}
+				if (ok && score > best) { best = score; bi = static_cast<uint32_t>(i); bj = static_cast<uint32_t>(j); }
+			}
+		if (best < 0.0f) { std::printf("%-18s none\n", catalog.Biomes[b].Id.c_str()); continue; }
+		const glm::vec2 c = plan.CellCentre(bi, bj);
+		std::printf("%-18s %.0f %.0f  (%.0f m, %.1f C, %.0f mm)  generate plan %.0f %.0f %u %.0f\n", catalog.Biomes[b].Id.c_str(), static_cast<double>(c.x), static_cast<double>(c.y),
+			static_cast<double>(plan.Height[plan.Index(bi, bj)]), static_cast<double>(plan.Temperature[plan.Index(bi, bj)]), static_cast<double>(plan.Precipitation[plan.Index(bi, bj)]),
+			static_cast<double>(c.x), static_cast<double>(c.y), seed, static_cast<double>(km));
+	}
+	return 0;
+}
+
 int main(int argc, char** argv)
 {
 	for (int i = 1; i < argc; ++i)
 	{
+		if (!std::strcmp(argv[i], "--plan-sites")) return RunPlanSites(argc, argv);   // a site of each biome on a plan (the biome bench's)
 		if (!std::strcmp(argv[i], "--world-lab")) return RunWorldLab(argc, argv);   // the abstract tribes of a large world (world_lab.cpp)
 		if (!std::strcmp(argv[i], "--nomads")) return RunNomads(argc, argv);         // the nomad phase on a 64 km world (nomads.cpp)
 	}
@@ -279,8 +326,12 @@ int main(int argc, char** argv)
 		if (!genericGround)   // the plan's own relief and water (WorldDesc::Ground), not the generator's for the type
 		{
 			local.Desc.Resolution = desc.Resolution;
+			local.Desc.TreeBudget = desc.TreeBudget;
+			local.Desc.RockBudget = desc.RockBudget;
 			const auto cut = std::chrono::steady_clock::now();
 			GB::UsePlanGround(local, plan, catalog);
+			if (trees < 0) desc.TreeBudget = local.Desc.TreeBudget;
+			if (rocks < 0) desc.RockBudget = local.Desc.RockBudget;
 			desc.Type = local.Desc.Type;
 			desc.River = local.Desc.River;
 			desc.Lake = local.Desc.Lake;

@@ -38,7 +38,7 @@ namespace GB
 
 	// The plan's own ground for the map (WorldDesc::Ground: its relief, rivers, lakes, sea, biomes and groves, GB/World/Plan/PlanChunks.h)
 	// instead of the generator's terrain for the type: cut from the plan at the site, Extent() metres a side, at the desc's samples. Some
-	// tenths of a second for a 360 m map (it runs on GB/Core/Jobs.h). A map of mostly desert becomes the desert type.
+	// tenths of a second for a 360 m map (it runs on GB/Core/Jobs.h). The map is a continent: the climate zones of the plan's biomes choose its trees, rocks, grass and air.
 	void UsePlanGround(LocalWorldSpec& spec, const WorldPlan& plan, const WorldBiomeCatalog& catalog);
 
 	// The content's resource nodes as the local ground holds them: the nodes of a material the plan has there grow in more zones and more
