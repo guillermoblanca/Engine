@@ -185,7 +185,7 @@ namespace GB
 		m_Requests.Clear();
 		m_NextMeeting = 1;
 		m_Time = 0.0;
-		m_EncounterTimer = m_TerritoryTimer = m_TradeTimer = m_WeddingTimer = 0.0f;
+		m_EncounterTimer = m_TerritoryTimer = m_TradeTimer = m_WeddingTimer = m_MovingTimer = 0.0f;
 		m_DayTimer = 0.0;
 		m_Days = 0;
 		m_Log.clear();
@@ -422,6 +422,8 @@ namespace GB
 		if (m_TradeTimer >= Rules.Trade.Every) { m_TradeTimer = 0.0f; CheckPacts(); Trade(); CheckStances(); }
 		m_WeddingTimer += dt;
 		if (m_WeddingTimer >= Rules.Marriage.Every) { m_WeddingTimer = 0.0f; Weddings(); }
+		m_MovingTimer += dt;
+		if (Rules.Moving.Chance > 0.0f && m_MovingTimer >= Rules.Moving.Every) { m_MovingTimer = 0.0f; Movings(); }
 		m_FissionTimer += dt;
 		if (m_FissionTimer >= Rules.Fission.Every) { m_FissionTimer = 0.0f; Fissions(); }
 		m_DayTimer += static_cast<double>(dt);
@@ -1327,6 +1329,36 @@ namespace GB
 			}
 	}
 
+	void ClanWorld::Movings()
+	{
+		for (size_t i = 0; i < m_Clans.size(); ++i)
+			for (size_t j = 0; j < m_Clans.size(); ++j)
+			{
+				if (i == j || !m_Clans[i]->Folk || !m_Clans[j]->Folk) continue;
+				const ClanId from = m_Clans[i]->Id, to = m_Clans[j]->Id;
+				if (!Met(from, to) || Stance(from, to) == "hostile") continue;
+				const Tribe& poor = *m_Clans[i]->Folk;
+				const float here = poor.QualityOfLife(), there = m_Clans[j]->Folk->QualityOfLife();
+				if (there - here < Rules.Moving.Gap) continue;
+				// the unhappiest who is free to go: an adult, no partner, not a player, not away
+				std::string who;
+				float lowest = Rules.Moving.MaxMood;
+				for (const TribeMember& m : poor.Members())
+				{
+					if (m.Dead || !m.Body || m.Player || IsEnvoy(m.Name) || poor.People().IsChild(poor.Config.Society, m.Name)) continue;
+					const Person* p = poor.People().Find(m.Name);
+					if (!p || !p->Partner.empty()) continue;
+					const float mood = poor.Mood(m.Name);
+					if (mood <= lowest) { lowest = mood; who = m.Name; }
+				}
+				if (who.empty()) continue;
+				if (Roll(Rules.Seed, "move|" + who + "|" + std::to_string(static_cast<long long>(m_Time))) >= static_cast<double>(Rules.Moving.Chance)) continue;
+				char why[96];
+				std::snprintf(why, sizeof why, "life is better there: %.2f against %.2f", static_cast<double>(there), static_cast<double>(here));
+				if (MoveMember(who, to, why).empty()) return;   // one a look: the clans changed
+			}
+	}
+
 	// ------------------------------------------------------------------ the days, pacts and stances
 	void ClanWorld::Day()
 	{
@@ -1530,7 +1562,7 @@ namespace GB
 	{
 		Json j;
 		j["time"] = m_Time;
-		j["timers"] = Json::array({ m_EncounterTimer, m_TerritoryTimer, m_TradeTimer, m_WeddingTimer });
+		j["timers"] = Json::array({ m_EncounterTimer, m_TerritoryTimer, m_TradeTimer, m_WeddingTimer, m_MovingTimer });
 		j["day"] = m_DayTimer;
 		j["days"] = m_Days;
 		j["nextClan"] = m_NextId;
@@ -1635,12 +1667,13 @@ namespace GB
 			if (!c->Folk->FromJson(o["tribe"].dump(), reissue)) ok = false;
 		}
 		m_Time = j.value("time", 0.0);
-		if (j.contains("timers") && j["timers"].is_array() && j["timers"].size() == 4)
+		if (j.contains("timers") && j["timers"].is_array() && j["timers"].size() >= 4)
 		{
 			m_EncounterTimer = j["timers"][0].get<float>();
 			m_TerritoryTimer = j["timers"][1].get<float>();
 			m_TradeTimer = j["timers"][2].get<float>();
 			m_WeddingTimer = j["timers"][3].get<float>();
+			m_MovingTimer = j["timers"].size() > 4 ? j["timers"][4].get<float>() : 0.0f;   // (a save of before: 0)
 		}
 		m_DayTimer = j.value("day", 0.0);
 		m_Days = j.value("days", 0);

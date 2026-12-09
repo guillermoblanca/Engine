@@ -27,7 +27,7 @@ namespace GB
 				{ "criticalHunger", &JobRules::CriticalHunger }, { "foodCeilingDays", &JobRules::FoodCeilingDays } };
 		struct RoleField { const char* Key; float RoleRules::*Field; };
 		constexpr RoleField kRoleFields[] = { { "review", &RoleRules::Review }, { "inertia", &RoleRules::Inertia }, { "skillSwitch", &RoleRules::SkillSwitch },
-			{ "fireDemand", &RoleRules::FireDemand } };
+			{ "fireDemand", &RoleRules::FireDemand }, { "specialise", &RoleRules::Specialise } };
 
 		// Reads the numbers of `o` into `into` through the table; an unknown key or a negative number is a mistake.
 		template <typename T, typename F, size_t N>

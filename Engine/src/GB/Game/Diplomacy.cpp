@@ -37,6 +37,8 @@ namespace GB
 		const FloatField<ExchangeRules> kExchangeFloats[] = { { "minAttitude", &ExchangeRules::MinAttitude, true }, { "teach", &ExchangeRules::Teach }, { "visitEvery", &ExchangeRules::VisitEvery } };
 		const FloatField<MarriageRules> kMarriageFloats[] = { { "every", &MarriageRules::Every }, { "minAttitude", &MarriageRules::MinAttitude, true }, { "minBond", &MarriageRules::MinBond, true },
 			{ "chance", &MarriageRules::Chance } };
+		const FloatField<MovingRules> kMovingFloats[] = { { "every", &MovingRules::Every }, { "gap", &MovingRules::Gap }, { "maxMood", &MovingRules::MaxMood },
+			{ "chance", &MovingRules::Chance } };
 		const FloatField<FissionRules> kFissionFloats[] = { { "every", &FissionRules::Every }, { "share", &FissionRules::Share }, { "minApart", &FissionRules::MinApart },
 			{ "outpostReach", &FissionRules::OutpostReach } };
 		const IntField<FissionRules> kFissionInts[] = { { "minMembers", &FissionRules::MinMembers }, { "minHouseholds", &FissionRules::MinHouseholds }, { "outpostMembers", &FissionRules::OutpostMembers } };
@@ -135,6 +137,7 @@ namespace GB
 			else if (key == "exchange") { e = ReadPart(v, "exchange", kExchangeFloats, NoInts<ExchangeRules>::List, NoMaps<ExchangeRules>::List, rules.Exchange); }
 			else if (key == "marriage") { e = ReadPart(v, "marriage", kMarriageFloats, NoInts<MarriageRules>::List, NoMaps<MarriageRules>::List, rules.Marriage); }
 			else if (key == "fission") { e = ReadPart(v, "fission", kFissionFloats, kFissionInts, NoMaps<FissionRules>::List, rules.Fission); }
+			else if (key == "moving") { e = ReadPart(v, "moving", kMovingFloats, NoInts<MovingRules>::List, NoMaps<MovingRules>::List, rules.Moving); }
 			else if (key == "ranks")   // V7: the whole list (a later pack gives it whole)
 			{
 				if (!v.is_array()) return "diplomacy: ranks must be a list";
@@ -188,6 +191,7 @@ namespace GB
 		o["marriage"] = WritePart(kMarriageFloats, NoInts<MarriageRules>::List, NoMaps<MarriageRules>::List, r.Marriage);
 		o["pacts"] = WritePart(kPactFloats, NoInts<PactRules>::List, NoMaps<PactRules>::List, r.Pacts);
 		o["fission"] = WritePart(kFissionFloats, kFissionInts, NoMaps<FissionRules>::List, r.Fission);
+		o["moving"] = WritePart(kMovingFloats, NoInts<MovingRules>::List, NoMaps<MovingRules>::List, r.Moving);
 		if (!r.Ranks.empty())
 		{
 			Json ranks = Json::array();

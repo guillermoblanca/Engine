@@ -266,6 +266,7 @@ namespace GB
 		void Trade();
 		void Fissions();
 		void Weddings();
+		void Movings();   // someone unhappy leaves for a clan where life is better (DiplomacyRules::Moving)
 		void Day();
 		void CheckPacts();
 		void CheckStances();
@@ -308,7 +309,7 @@ namespace GB
 		RequestBoard m_Requests;
 		int m_NextMeeting = 1;
 		double m_Time = 0.0;
-		float m_EncounterTimer = 0.0f, m_TerritoryTimer = 0.0f, m_TradeTimer = 0.0f, m_WeddingTimer = 0.0f;
+		float m_EncounterTimer = 0.0f, m_TerritoryTimer = 0.0f, m_TradeTimer = 0.0f, m_WeddingTimer = 0.0f, m_MovingTimer = 0.0f;
 		double m_DayTimer = 0.0;
 		int m_Days = 0;
 		std::vector<std::string> m_Log;

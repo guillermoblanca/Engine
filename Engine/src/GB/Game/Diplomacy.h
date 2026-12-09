@@ -105,6 +105,18 @@ namespace GB
 		bool operator==(const MarriageRules&) const = default;
 	};
 
+	// Moving for a better life: every Every seconds, between two clans that met and are not hostile, the unhappiest adult of the clan where life is
+	// worse (Tribe::QualityOfLife at least Gap below the other's), with a mood at most MaxMood, no partner and not a player, leaves for the
+	// other with chance Chance (one a look). Who lives well keeps its people and draws others'. Chance 0 = never.
+	struct MovingRules
+	{
+		float Every = 900.0f;
+		float Gap = 0.2f;
+		float MaxMood = 0.35f;
+		float Chance = 0.4f;
+		bool operator==(const MovingRules&) const = default;
+	};
+
 	// Pacts.
 	struct PactRules
 	{
@@ -151,6 +163,7 @@ namespace GB
 		TradeRules Trade;
 		ExchangeRules Exchange;
 		MarriageRules Marriage;
+		MovingRules Moving;
 		PactRules Pacts;
 		FissionRules Fission;
 		uint32_t Seed = 1;

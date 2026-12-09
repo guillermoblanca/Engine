@@ -283,7 +283,9 @@
   pisa a otro, ensancha la tierra que trabaja (`Band::Radius`, `VillageRadius`, hasta `GrowMost` veces `SettledRadius`). La buena vida
   retiene a la gente: se divide pasado `FissionAt x (1 + StayBonus x calidad)` (`split`: en `FissionAt`). En el clan completo el radio del
   poblado asentado (`Tribe::VillageReach`) crece hasta `migration.growRadius` veces el de partida en `growDays` días, según su comida y techo.
-  Falta: que la calidad de vida del clan completo (ánimo, cultura, vivienda) mueva quién se va o llega, y especialistas como oficios.
+  Calidad de vida del clan completo (`Tribe::QualityOfLife`: ánimo, comida guardada y techo): quien vive peor y está triste se muda a un
+  clan conocido que vive mejor (`diplomacy.moving`: `every`, `gap`, `maxMood`, `chance`; `ClanWorld::Movings`, test `clans`) y un clan que
+  vive bien reparte más manos a fabricar, construir y cultivar (`work.roles.specialise`, `PlanRoles`). Falta: verlo en una partida larga.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

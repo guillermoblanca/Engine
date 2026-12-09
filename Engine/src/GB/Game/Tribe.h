@@ -509,6 +509,9 @@ namespace GB
 		// the days it wants, 1 = none) and the lowest tier not covered: "survival" (food), "warmth" (no fire and no roof), "safety" (a member afraid) or
 		// "growth" (everything below is covered: tools, buildings, knowledge, company).
 		float FoodDays() const;
+		// How good life is in the clan, 0..1: its members' mood, its food laid by and a roof for all. A clan that lives well keeps its people
+		// and draws others' (DiplomacyRules::Moving), widens its village (MigrationRules::GrowRadius) and specialises more (RoleRules::Specialise).
+		float QualityOfLife() const;
 		float FoodShortage() const;
 		std::string MaslowTier() const;
 		float SurvivalFactor(const Job& job) const;   // the pyramid on a job: food jobs worth more while the clan is short of food, the rest worth less

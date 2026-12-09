@@ -453,6 +453,28 @@ int GBTest_clans(int, char**)
 	}
 	std::printf("(knowledge: %.1f s)\n", std::chrono::duration<double>(Clock::now() - t0).count());
 
+	// ---- moving for a better life (DiplomacyRules::Moving): someone of the clan where life is worse leaves for the one where it is better
+	{
+		DiplomacyRules rules = defaults;
+		rules.Moving.Every = 30.0f;
+		rules.Moving.Chance = 1.0f;
+		rules.Moving.Gap = 0.05f;
+		rules.Moving.MaxMood = 1.0f;
+		Valley v(land, { red, blue }, rules, true);
+		const ClanId a = v.Id(0), b = v.Id(1);
+		v.Clans.Relate(a, b, "gift", 3.0f, "a test makes them friends");
+		v.T(1).Store().Add(v.Items, "dried_berry", 400);   // (the Blue live better: their food laid by)
+		const float red0 = v.T(0).QualityOfLife(), blue0 = v.T(1).QualityOfLife();
+		std::snprintf(text, sizeof text, "the Blue live better than the Red (%.2f against %.2f)", static_cast<double>(blue0), static_cast<double>(red0));
+		Check(blue0 > red0 + 0.05f && blue0 <= 1.0f && red0 >= 0.0f, text);
+		const size_t reds = v.T(0).Members().size();
+		const bool moved = v.Run(2400.0, [&] { return v.T(0).Members().size() < reds; });
+		Check(moved && v.T(1).Members().size() > 4, "one of the Red leaves for the Blue, where life is better");
+		DiplomacyRules back;
+		Check(LoadDiplomacyRules(R"({ "diplomacy": { "moving": { "gap": 0.3, "chance": 0 } } })", back).empty() && back.Moving.Gap == 0.3f && back.Moving.Chance == 0.0f,
+			"the moving rules are read");
+	}
+
 	// ---- marriage: a member moves to the other clan
 	{
 		Valley v(land, { red, blue }, defaults, true);

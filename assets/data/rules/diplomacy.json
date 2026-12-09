@@ -199,6 +199,7 @@
     "exchange": { "minAttitude": 0.15, "teach": 0.5, "visitEvery": 900.0 },
     "fission": { "every": 600.0, "minMembers": 30, "minHouseholds": 6, "share": 0.4, "minApart": 120.0, "outpostReach": 150.0, "outpostMembers": 24 },
     "marriage": { "every": 600.0, "minAttitude": 0.1, "minBond": 0.04, "chance": 0.5 },
+    "moving": { "every": 900.0, "gap": 0.2, "maxMood": 0.35, "chance": 0.4 },
     "pacts": {
       "allianceAttitude": 0.45,
       "allianceTrust": 0.4,

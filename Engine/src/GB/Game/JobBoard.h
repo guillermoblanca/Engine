@@ -51,6 +51,9 @@ namespace GB
 		float SkillSwitch = 25.0f;      // a member whose skill in another trade is this many points above its own's takes that trade
 		int MinClan = 3;                // a clan smaller than this does not specialise: nobody changes trade
 		float FireDemand = 6.0f;        // what keeping the campfire weighs, in units of stock, when the trades are shared out
+		// a clan that lives well specialises more: what is to be made, built and farmed weighs up to 1 + Specialise times more in the share of the
+		// trades, as its quality of life (Tribe::QualityOfLife) goes from 0.5 to 1 (0: as before)
+		float Specialise = 1.0f;
 		bool operator==(const RoleRules&) const = default;
 	};
 

@@ -128,6 +128,11 @@ namespace GB
 					build += 4.0f;
 					for (const auto& [item, n] : p.State.Missing) build += static_cast<float>(n);
 				}
+			// a clan that lives well specialises more (RoleRules::Specialise)
+			const float special = 1.0f + Config.Work.Roles.Specialise * std::clamp(2.0f * (QualityOfLife() - 0.5f), 0.0f, 1.0f);
+			craft *= special;
+			build *= special;
+			farm *= special;
 			for (const auto& [activity, want] : { std::pair<const char*, float>{ "craft", craft }, { "build", build }, { "farm", farm } })
 			{
 				if (want <= 0.0f) continue;

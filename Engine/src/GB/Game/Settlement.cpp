@@ -1129,11 +1129,21 @@ namespace GB
 		if (m_Explore.Settled && g.GrowRadius > 1.0f && alive > 0)
 		{
 			const float days = static_cast<float>(m_Time - m_Explore.SettledSince) / 1200.0f;
-			const float unhoused = static_cast<float>(m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts));
-			const float life = 0.5f * std::clamp(FoodDays() / 10.0f, 0.0f, 1.0f) + 0.5f * (1.0f - std::clamp(unhoused / static_cast<float>(alive), 0.0f, 1.0f));
-			most *= 1.0f + (g.GrowRadius - 1.0f) * std::clamp(days / std::max(1.0f, g.GrowDays), 0.0f, 1.0f) * life;
+			most *= 1.0f + (g.GrowRadius - 1.0f) * std::clamp(days / std::max(1.0f, g.GrowDays), 0.0f, 1.0f) * QualityOfLife();
 		}
 		return std::clamp(reach, 30.0f, std::max(30.0f, most));
+	}
+
+	float Tribe::QualityOfLife() const
+	{
+		int alive = 0;
+		float mood = 0.0f;
+		for (const TribeMember& m : m_Members)
+			if (!m.Dead && m.Body) { ++alive; mood += Mood(m.Name); }
+		if (alive == 0) return 0.0f;
+		const float unhoused = static_cast<float>(m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts));
+		return std::clamp(0.4f * mood / static_cast<float>(alive) + 0.3f * std::clamp(FoodDays() / 10.0f, 0.0f, 1.0f)
+			+ 0.3f * (1.0f - std::clamp(unhoused / static_cast<float>(alive), 0.0f, 1.0f)), 0.0f, 1.0f);
 	}
 
 	float Tribe::SiteAge(const std::string& site) const
