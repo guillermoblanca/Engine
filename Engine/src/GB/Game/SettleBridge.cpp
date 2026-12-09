@@ -99,8 +99,14 @@ namespace GB
 		const int tiles = std::clamp(d.Tiles, 1, 4);
 		const uint32_t samples = (std::max(d.Resolution, 2u) - 1u) * static_cast<uint32_t>(tiles) + 1u;
 		auto ground = std::make_shared<PlanLocalGround>(BuildPlanLocalGround(plan, catalog, s.Site, d.Extent(), samples));
-		if (ground->Desert) { d.Type = WorldType::Desert; d.ForestAmount = 0.0f; }
-		else if (d.Type == WorldType::Desert) d.Type = WorldType::Temperate;
+		// a continent: the zones of the plan's biomes choose the trees, rocks, grass and air (the generator's tuned looks of each zone)
+		// (a desert too: the desert world's own look is its graph's ergs and canyon country, not this ground; the continent's desert zone is)
+		d.Type = WorldType::Continent;
+		if (ground->Desert) d.ForestAmount = 0.0f;
+		// as many trees as the map's woods hold (the default budget is a 360 m map's scattered woods): a taiga gets thousands, a savanna few
+		const float area = (d.Extent() / 360.0f) * (d.Extent() / 360.0f);
+		d.TreeBudget = std::max(static_cast<int>(static_cast<float>(d.TreeBudget) * area * 0.5f), static_cast<int>(7000.0f * area * ground->ForestShare));
+		d.RockBudget = std::max(d.RockBudget, static_cast<int>(static_cast<float>(d.RockBudget) * area));
 		d.River = ground->Rivers > 0;
 		d.Lake = ground->Lakes > 0;
 		d.Ground = std::move(ground);

@@ -148,6 +148,31 @@ namespace GB
 		return s;
 	}
 
+	float ZoneReliefAt(glm::vec2 p, float h0, float mean, float taiga, float steppe, float desert, float tundra, const ZoneReliefParams& params,
+		uint32_t seed, float* outcrop)
+	{
+		const float flatten = params.Flatten, swell = params.Swell, hummock = params.Hummock, ridge = params.Ridge, knob = params.Knob, dune = params.Dune;
+		float v = h0;
+		// the steppe: the hills worn down toward the plain (only what stands above it: the valleys and their drainage stay), long low swells
+		v += -flatten * (steppe + 0.6f * desert) * std::max(v - mean, 0.0f) + steppe * swell * 2.0f * (TerrainNoise::Fbm(p.x / 140.0f, p.y / 140.0f, 2, seed * 53u + 3u) - 0.5f);
+		// the taiga: hummocks and the low mounds of old moraine
+		v += taiga * hummock * 2.0f * (TerrainNoise::Fbm(p.x / 48.0f, p.y / 48.0f, 2, seed * 59u + 5u) - 0.5f);
+		// the tundra: sharp ridges (folded noise), stony knobs on them and between
+		const float fold = 1.0f - std::abs(2.0f * TerrainNoise::Fbm(p.x / 85.0f, p.y / 85.0f, 3, seed * 61u + 7u) - 1.0f);
+		const float crest = fold * fold * fold;
+		v += tundra * (ridge * crest + knob * 2.0f * (TerrainNoise::Fbm(p.x / 11.0f, p.y / 11.0f, 2, seed * 67u + 11u) - 0.5f));
+		// the desert: dunes over the worn-down country, a second train crossing the first and long swells under them
+		if (desert > 0.01f)
+		{
+			TerrainNoise::DuneFieldParams f;
+			f.WindAngle = 0.6f; f.Wavelength = 38.0f; f.Height = dune; f.Warp = 0.7f; f.SizeVariation = 0.55f; f.BaseHills = 0.0f;
+			f.CrossHeight = 0.5f; f.Draa = dune * 0.8f;
+			v += desert * TerrainNoise::DuneField(p, f, seed * 71u + 13u);
+		}
+		if (outcrop) *outcrop = tundra * glm::smoothstep(0.45f, 0.75f, crest);
+		return v;
+	}
+
 	bool ZoneReliefNode::Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const
 	{
 		const TgValue* height = inputs.size() > 0 && inputs[0] && inputs[0]->Kind == TgPortKind::Field ? inputs[0] : nullptr;
@@ -157,10 +182,12 @@ namespace GB
 		for (size_t k = 0; k < 4; ++k)
 			if (inputs.size() > k + 1 && inputs[k + 1] && inputs[k + 1]->Kind == TgPortKind::Field && inputs[k + 1]->Field.N == h.N) zone[k] = &inputs[k + 1]->Field;
 		const TgField* mask = inputs.size() > 5 && inputs[5] && inputs[5]->Kind == TgPortKind::Field && inputs[5]->Field.N == h.N ? &inputs[5]->Field : nullptr;
-		const float flatten = static_cast<float>(TgParam(node, "Flatten", 0.55)), reach = static_cast<float>(TgParam(node, "Reach", 45.0));
-		const float swell = static_cast<float>(TgParam(node, "Swell", 1.6)), hummock = static_cast<float>(TgParam(node, "Hummock", 1.4));
-		const float ridge = static_cast<float>(TgParam(node, "Ridge", 7.0)), knob = static_cast<float>(TgParam(node, "Knob", 1.6));
-		const float dune = static_cast<float>(TgParam(node, "Dune", 3.5));
+		const float reach = static_cast<float>(TgParam(node, "Reach", 45.0));
+		ZoneReliefParams params;
+		params.Flatten = static_cast<float>(TgParam(node, "Flatten", 0.55));
+		params.Swell = static_cast<float>(TgParam(node, "Swell", 1.6)); params.Hummock = static_cast<float>(TgParam(node, "Hummock", 1.4));
+		params.Ridge = static_cast<float>(TgParam(node, "Ridge", 7.0)); params.Knob = static_cast<float>(TgParam(node, "Knob", 1.6));
+		params.Dune = static_cast<float>(TgParam(node, "Dune", 3.5));
 		const uint32_t seed = ctx.Seed + static_cast<uint32_t>(TgParam(node, "Seed", 0.0)) * 97u;
 		const int n = static_cast<int>(h.N);
 		const float spacing = h.N > 1 ? h.Size / static_cast<float>(h.N - 1) : 1.0f;
@@ -200,25 +227,10 @@ namespace GB
 				const float taiga = zone[0] ? zone[0]->Values[c] : 0.0f, steppe = zone[1] ? zone[1]->Values[c] : 0.0f;
 				const float desert = zone[2] ? zone[2]->Values[c] : 0.0f, tundra = zone[3] ? zone[3]->Values[c] : 0.0f;
 				const float h0 = h.Values[c];
-				float v = h0;
-				// the steppe: the hills worn down toward the plain (only what stands above it: the valleys and their drainage stay), long low swells
-				v += -flatten * (steppe + 0.6f * desert) * std::max(v - mean[c], 0.0f) + steppe * swell * 2.0f * (TerrainNoise::Fbm(p.x / 140.0f, p.y / 140.0f, 2, seed * 53u + 3u) - 0.5f);
-				// the taiga: hummocks and the low mounds of old moraine
-				v += taiga * hummock * 2.0f * (TerrainNoise::Fbm(p.x / 48.0f, p.y / 48.0f, 2, seed * 59u + 5u) - 0.5f);
-				// the tundra: sharp ridges (folded noise), stony knobs on them and between
-				const float fold = 1.0f - std::abs(2.0f * TerrainNoise::Fbm(p.x / 85.0f, p.y / 85.0f, 3, seed * 61u + 7u) - 1.0f);
-				const float crest = fold * fold * fold;
-				v += tundra * (ridge * crest + knob * 2.0f * (TerrainNoise::Fbm(p.x / 11.0f, p.y / 11.0f, 2, seed * 67u + 11u) - 0.5f));
-				// the desert: dunes over the worn-down country, a second train crossing the first and long swells under them
-				if (desert > 0.01f)
-				{
-					TerrainNoise::DuneFieldParams f;
-					f.WindAngle = 0.6f; f.Wavelength = 38.0f; f.Height = dune; f.Warp = 0.7f; f.SizeVariation = 0.55f; f.BaseHills = 0.0f;
-					f.CrossHeight = 0.5f; f.Draa = dune * 0.8f;
-					v += desert * TerrainNoise::DuneField(p, f, seed * 71u + 13u);
-				}
+				float outcrop = 0.0f;
+				const float v = ZoneReliefAt(p, h0, mean[c], taiga, steppe, desert, tundra, params, seed, &outcrop);
 				outH.Field.At(ui, uj) = mask ? h0 + (v - h0) * mask->Values[c] : v;
-				outR.Field.At(ui, uj) = tundra * glm::smoothstep(0.45f, 0.75f, crest);
+				outR.Field.At(ui, uj) = outcrop;
 			}
 		return true;
 	}

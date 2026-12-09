@@ -1,6 +1,7 @@
 #include "GB/World/Plan/PlanChunks.h"
 #include "GB/Core/Jobs.h"
 #include "GB/World/Biome.h"
+#include "GB/World/Graph/Nodes/ClimateNode.h"
 #include "GB/World/TerrainNoise.h"
 #include <algorithm>
 #include <cmath>
@@ -216,20 +217,63 @@ namespace GB
 			TerrainNoise::Fbm(p.x / 300.0f, p.y / 300.0f, 3, seed + 22u) - 0.5f);
 	}
 
-	float ChunkGroundAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p, uint8_t* water, float* surface, uint8_t* biome)
+	std::array<float, kClimateZoneCount> PlanZonesAt(const WorldPlan& plan, glm::vec2 p)
 	{
+		std::array<float, kClimateZoneCount> z{};
+		const Field f(plan);
+		const uint32_t seed = plan.Desc.Seed * 2654435761u ^ 0x6a09e667u;
+		const glm::vec2 jitter(TerrainNoise::ValueNoise(p.x / 90.0f, p.y / 90.0f, seed + 11u) - 0.5f, TerrainNoise::ValueNoise(p.x / 90.0f, p.y / 90.0f, seed + 12u) - 0.5f);
+		const glm::vec2 c = f.Centres(p + jitter * (0.7f * plan.Desc.Cell));
+		const int i = static_cast<int>(std::floor(c.x)), j = static_cast<int>(std::floor(c.y));
+		const float tx = c.x - static_cast<float>(i), ty = c.y - static_cast<float>(j);
+		float total = 0.0f;
+		auto add = [&](uint8_t b, float w)
+		{
+			if (b == kNoBiome || b >= plan.BiomeZones.size() || w <= 0.0f) return;
+			z[plan.BiomeZones[b]] += w;
+			total += w;
+		};
+		for (int y = 0; y < 2; ++y)
+			for (int x = 0; x < 2; ++x)
+			{
+				const size_t k = f.Cell(i + x, j + y);
+				const float w = (x ? tx : 1.0f - tx) * (y ? ty : 1.0f - ty);
+				const float first = static_cast<float>(plan.BiomeWeight[k]) / 255.0f;
+				add(plan.Biome[k], w * first);
+				add(plan.Biome2[k], w * (1.0f - first));
+			}
+		if (total <= 0.0f) { z = {}; z[static_cast<size_t>(ClimateZone::Temperate)] = 1.0f; return z; }
+		for (float& v : z) v /= total;
+		return z;
+	}
+
+	float ChunkGroundAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p, uint8_t* water, float* surface, uint8_t* biome, float* outcrop)
+	{
+		if (outcrop) *outcrop = 0.0f;
 		const Field f(plan);
 		const uint32_t seed = plan.Desc.Seed * 2654435761u ^ 0x6a09e667u;
 		// The plan's relief, and the detail it does not hold (more on its slopes, none by the water, where the beds and shores take over).
-		float g = f.Bicubic(plan.Height, p);
+		const float base = f.Bicubic(plan.Height, p);
+		float g = base;
+		const float calm = Smoothstep(0.0f, 400.0f, f.Bilinear(plan.FreshWater, p)) * Smoothstep(0.0f, 400.0f, f.Bilinear(plan.Coast, p));
 		if (desc.Detail > 0.0f)
 		{
 			const float slope = f.Bilinear(plan.Slope, p);
-			const float calm = Smoothstep(0.0f, 400.0f, f.Bilinear(plan.FreshWater, p)) * Smoothstep(0.0f, 400.0f, f.Bilinear(plan.Coast, p));
 			const float amp = desc.Detail * std::min(28.0f, 1.5f + 0.7f * slope) * calm;
 			const float hills = TerrainNoise::Fbm(p.x / desc.DetailScale, p.y / desc.DetailScale, 5, seed) - 0.5f;
 			const float bumps = TerrainNoise::Fbm(p.x / 24.0f, p.y / 24.0f, 2, seed + 7u) - 0.5f;
 			g += amp * 2.0f * hills + desc.Detail * 0.6f * bumps * calm;
+			// the ground each climate zone gives (the continent graph's zone_relief, the same function): the steppe's worn plains and swells,
+			// the taiga's hummocks, the tundra's ridges and knobs, the desert's dunes; none by the water
+			if (calm > 0.0f && !plan.BiomeZones.empty())
+			{
+				const std::array<float, kClimateZoneCount> z = PlanZonesAt(plan, p);
+				auto of = [&](ClimateZone c) { return z[static_cast<size_t>(c)]; };
+				float rock = 0.0f;
+				const float relief = ZoneReliefAt(p, g, base, of(ClimateZone::Taiga), of(ClimateZone::Steppe), of(ClimateZone::Desert), of(ClimateZone::Tundra), ZoneReliefParams(), seed + 41u, &rock);
+				g += (relief - g) * calm * desc.Detail;
+				if (outcrop) *outcrop = rock * calm;
+			}
 		}
 		WorldWater w = WorldWater::None;
 		float top = g;
@@ -646,6 +690,10 @@ namespace GB
 		g.Fertility.resize(count);
 		g.Dryness.resize(count);
 		g.Wetness.resize(count);
+		for (auto& zf : g.Zones) zf.resize(count);
+		g.Temperature.resize(count);
+		g.Variant.resize(count);
+		g.Outcrop.resize(count);
 		std::vector<ChunkEdit> near;
 		const glm::vec2 lo = site - 0.5f * size, hi = site + 0.5f * size;
 		for (const ChunkEdit& e : edits)
@@ -664,7 +712,7 @@ namespace GB
 				const glm::vec2 p = site + hm.SamplePosition(i, j);
 				const size_t k = g.Index(i, j);
 				float top = 0.0f;
-				float h = ChunkGroundAt(plan, desc, p, &water[k], &top, &g.PlanBiome[k]);
+				float h = ChunkGroundAt(plan, desc, p, &water[k], &top, &g.PlanBiome[k], &g.Outcrop[k]);
 				if (!near.empty())
 				{
 					h += EditAt(near, p);
@@ -673,9 +721,14 @@ namespace GB
 				hm.At(i, j) = h;
 				surface[k] = top;
 				g.Fertility[k] = plan.Fertility.empty() ? 0.5f : std::clamp(f.Bilinear(plan.Fertility, p), 0.0f, 1.0f);
+				const std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, p);
+				for (int z = 0; z < kClimateZoneCount; ++z) g.Zones[static_cast<size_t>(z)][k] = zones[static_cast<size_t>(z)];
+				g.Temperature[k] = std::clamp((f.Bilinear(plan.Temperature, p) + 8.0f) / 36.0f, 0.0f, 1.0f);
+				g.Variant[k] = std::clamp((TerrainNoise::Fbm(p.x / 170.0f, p.y / 170.0f, 3, seed + 33u) - 0.5f) * 2.2f + 0.5f, 0.0f, 1.0f);
 				// Groves: clumps some tens of metres across, as many as the biome's wood (its share of the land under trees).
 				const uint8_t b = g.PlanBiome[k];
-				const float cover = b < catalog.Biomes.size() && maxWood > 0.0f ? std::clamp(0.9f * catalog.Biomes[b].Wood / maxWood, 0.0f, 0.9f) : 0.0f;
+				// (the share under trees grows faster than the wood: a savanna's scattered trees are no wood at all, a taiga is mostly forest)
+				const float cover = b < catalog.Biomes.size() && maxWood > 0.0f ? std::clamp(0.9f * std::pow(catalog.Biomes[b].Wood / maxWood, 1.5f), 0.0f, 0.9f) : 0.0f;
 				const float grove = 0.75f * TerrainNoise::Fbm(p.x / 70.0f, p.y / 70.0f, 4, seed + 31u) + 0.25f * TerrainNoise::ValueNoise(p.x / 11.0f, p.y / 11.0f, seed + 32u);
 				// (Fbm stays mostly in 0.3..0.7: the cover is spread over that span)
 				g.Moisture[k] = std::clamp(g.ForestThreshold + (grove - (0.7f - 0.4f * cover)), 0.0f, 1.0f);
@@ -720,6 +773,9 @@ namespace GB
 				g.LocalBiome[k] = static_cast<uint8_t>(b);
 			}
 		g.Desert = land > 0 && desertSamples * 2 > land;
+		size_t forest = 0;
+		for (uint8_t b : g.LocalBiome) forest += b == static_cast<uint8_t>(Biome::Forest) ? 1u : 0u;
+		g.ForestShare = land > 0 ? static_cast<float>(forest) / static_cast<float>(land) : 0.0f;
 
 		// The lakes and the sea: each connected body of lake samples one lake (at the highest surface in it), all the sea one body.
 		{

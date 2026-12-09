@@ -212,6 +212,142 @@
    "sky": {
     "haze": 0.4
    }
+  },
+  {
+   "name": "plan_taiga",
+   "world": "plan",
+   "plan": [
+    3456,
+    -12416,
+    7,
+    64,
+    400
+   ],
+   "hour": 9,
+   "camera": [
+    180,
+    5,
+    100,
+    0,
+    "ground+14",
+    40
+   ],
+   "ref": "taiga",
+   "sky": {
+    "clouds": 0.85,
+    "haze": 0.6,
+    "fog": 0.006
+   }
+  },
+  {
+   "name": "plan_temperate",
+   "world": "plan",
+   "plan": [
+    11648,
+    -1920,
+    7,
+    64,
+    400
+   ],
+   "hour": 10,
+   "camera": [
+    20,
+    6,
+    60,
+    0,
+    "ground+4",
+    0
+   ],
+   "ref": "temperate"
+  },
+  {
+   "name": "plan_tundra",
+   "world": "plan",
+   "plan": [
+    18560,
+    -26752,
+    7,
+    64,
+    400
+   ],
+   "hour": 11,
+   "camera": [
+    60,
+    8,
+    90,
+    0,
+    "ground+3",
+    0
+   ],
+   "ref": "tundra"
+  },
+  {
+   "name": "plan_savanna",
+   "world": "plan",
+   "plan": [
+    9088,
+    21632,
+    7,
+    64,
+    400
+   ],
+   "hour": 16,
+   "camera": [
+    300,
+    3,
+    60,
+    0,
+    "ground+3",
+    0
+   ],
+   "ref": "savanna"
+  },
+  {
+   "name": "plan_desert",
+   "world": "plan",
+   "plan": [
+    56448,
+    24960,
+    7,
+    128,
+    400
+   ],
+   "hour": 16,
+   "camera": [
+    270,
+    4,
+    120,
+    0,
+    "ground+6",
+    0
+   ],
+   "ref": "desert"
+  },
+  {
+   "name": "plan_alpine",
+   "world": "plan",
+   "plan": [
+    -9344,
+    22144,
+    7,
+    64,
+    400
+   ],
+   "hour": 11,
+   "camera": [
+    200,
+    8,
+    160,
+    0,
+    "ground+20",
+    0
+   ],
+   "ref": "alpine_meadow",
+   "sky": {
+    "clouds": 0.6,
+    "haze": 0.3
+   }
   }
- ]
+ ],
+ "note_plan": "Shots named plan_*: the same biome on a site of a large world's plan (world 'plan', plan: x, z, plan seed, km, map size; GBSim --plan-sites finds them), to compare with the generator's own world of that biome."
 }

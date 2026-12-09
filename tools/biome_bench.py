@@ -196,9 +196,11 @@ def form(lr, lf):
 def render(editor, shots, out, quality):
     worlds = {}
     for s in shots:
-        worlds.setdefault((s["world"], s["seed"]), []).append(s)
-    for (world, seed), group in worlds.items():
-        cmds = [f"generate {world} {seed}", "wait 40"]
+        worlds.setdefault((s["world"], s.get("seed", 0), tuple(s.get("plan", []))), []).append(s)
+    for (world, seed, plan), group in worlds.items():
+        # "plan": [x, z, plan_seed, km(, size)]: a site of a large world's plan on its own ground (the editor's `generate plan`)
+        made = f"generate plan {' '.join(str(v) for v in plan)}" if world == "plan" else f"generate {world} {seed}"
+        cmds = [made, "wait 40"]
         for s in group:
             c = s["camera"]
             sky = {**SKY, **s.get("sky", {})}   # every shot sets the whole sky, so one shot's mist does not carry into the next
@@ -209,8 +211,9 @@ def render(editor, shots, out, quality):
         args = [editor, "--hidden", f"--quality={quality}", "--exec=" + "; ".join(cmds)]
         if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
             args = ["xvfb-run", "-a", "-s", "-screen 0 1600x900x24"] + args
-        print(f"rendering {world} {seed}: {', '.join(s['name'] for s in group)}", flush=True)
-        with open(os.path.join(out, f"log_{world}_{seed}.txt"), "w") as log:
+        print(f"rendering {made}: {', '.join(s['name'] for s in group)}", flush=True)
+        tag = f"plan_{plan[0]}_{plan[1]}" if world == "plan" else f"{world}_{seed}"
+        with open(os.path.join(out, f"log_{tag}.txt"), "w") as log:
             subprocess.run(args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=900)
 
 

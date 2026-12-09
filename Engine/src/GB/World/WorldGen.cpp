@@ -291,6 +291,20 @@ namespace GB
 			field(w.BiomeField);
 			field(w.MoistureField);
 			field(w.FertilityField);
+			// the climate zones, as a continent's graph publishes them: its trees, rocks, grass and air follow them (HasClimate)
+			const bool zoned = g.Zones[0].size() == static_cast<size_t>(n) * n;
+			if (zoned)
+			{
+				field(w.TemperatureField);
+				field(w.VariantField);
+				for (int z = 0; z < kClimateZoneCount; ++z)
+				{
+					field(w.ZoneFields[static_cast<size_t>(z)]);
+					w.ZoneFields[static_cast<size_t>(z)].Values = g.Zones[static_cast<size_t>(z)];
+				}
+				w.TemperatureField.Values = g.Temperature;
+				w.VariantField.Values = g.Variant;
+			}
 			// (the moisture moved so the generator's forest threshold, 0.8 - 0.5 x ForestAmount, falls where the plan's groves end)
 			const float shift = (0.8f - 0.5f * desc.ForestAmount) - g.ForestThreshold;
 			for (uint32_t j = 0; j < n; ++j)
@@ -321,10 +335,13 @@ namespace GB
 					const float gx = (hm.At(ir, j) - hm.At(il, j)) / (static_cast<float>(ir - il) * sp), gz = (hm.At(i, jr) - hm.At(i, jl)) / (static_cast<float>(jr - jl) * sp);
 					const float deg = glm::degrees(std::atan(std::sqrt(gx * gx + gz * gz)));
 					const float cliff = glm::smoothstep(42.0f, 55.0f, deg), rock = glm::smoothstep(24.0f, 38.0f, deg) * (1.0f - cliff), scree = glm::smoothstep(16.0f, 26.0f, deg) * (1.0f - rock - cliff);
-					const float soft = std::max(0.0f, 1.0f - cliff - rock - scree);
+					float soft = std::max(0.0f, 1.0f - cliff - rock - scree);
 					float* v[L];
 					for (size_t l = 0; l < L; ++l) v[l] = &layer[l][k];
 					*v[4] += rock; *v[5] += cliff; *v[6] += scree;
+					const float outcrop = g.Outcrop.empty() ? 0.0f : std::min(g.Outcrop[k], soft);   // (the tundra's ridges: bare rock, as the graph's outcrop)
+					*v[4] += outcrop;
+					soft -= outcrop;
 					switch (static_cast<Biome>(g.LocalBiome[k]))
 					{
 					case Biome::Water: *v[7] += 0.6f * soft; *v[8] += 0.4f * soft; break;

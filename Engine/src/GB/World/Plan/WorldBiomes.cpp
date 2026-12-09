@@ -173,6 +173,14 @@ namespace GB
 			b.Fish = jb.value("fish", 1.0f);
 			b.Wood = jb.value("wood", 0.0f);
 			b.Travel = jb.value("travel", 1.0f);
+			if (jb.contains("zone"))
+			{
+				const std::string zone = jb.value("zone", std::string());
+				bool found = false;
+				for (int z = 0; z < kClimateZoneCount && !found; ++z)
+					if (zone == ClimateZoneName(static_cast<ClimateZone>(z))) { b.Zone = static_cast<ClimateZone>(z); found = true; }
+				if (!found) return b.Id + ": unknown zone \"" + zone + "\" (temperate, taiga, steppe, desert, tundra, wetland)";
+			}
 			if (b.Priority < 0.0f || b.Fish < 0.0f || b.Wood < 0.0f || b.Travel <= 0.0f) return b.Id + ": priority, fish and wood are >= 0, travel > 0";
 			c.Biomes.push_back(std::move(b));
 		}

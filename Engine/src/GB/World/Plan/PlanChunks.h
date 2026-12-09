@@ -1,7 +1,9 @@
 #pragma once
+#include "GB/World/Climate.h"
 #include "GB/World/Heightmap.h"
 #include "GB/World/Water/WaterField.h"
 #include "GB/World/Plan/WorldPlan.h"
+#include <array>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <map>
@@ -70,10 +72,15 @@ namespace GB
 
 	// The ground at a point, as every chunk computes it (no edits): the plan's relief (bicubic), the detail, the river beds and the lake floors.
 	// `water`, `surface` and `biome` (any may be null) take what lies there.
-	float ChunkGroundAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p, uint8_t* water = nullptr, float* surface = nullptr, uint8_t* biome = nullptr);
+	// `outcrop` (may be null): bare rock the tundra's ridges show (0..1, ZoneReliefAt's).
+	float ChunkGroundAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p, uint8_t* water = nullptr, float* surface = nullptr, uint8_t* biome = nullptr,
+		float* outcrop = nullptr);
 	// Where a river's bed is measured from: the beds lie along the lines between river cells' centres in this warped space (the meanders), so
 	// a point p is on a river's axis when RiverWarp(p) is on its line.
 	glm::vec2 RiverWarp(const WorldPlan& plan, glm::vec2 p);
+	// The climate zones at a point (indexed by ClimateZone, summing to 1): those of the plan's biomes around it (WorldPlan::BiomeZones), blended
+	// between the cells' centres over a wavering border, so a zone ends in a band some hundreds of metres wide. All temperate under water.
+	std::array<float, kClimateZoneCount> PlanZonesAt(const WorldPlan& plan, glm::vec2 p);
 	ChunkKey ChunkKeyAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 p);
 	int ChunksPerSide(const WorldPlan& plan, const ChunkDesc& desc);
 	// `edits`: all the world's (only those that reach the chunk count), applied in their order.
@@ -97,8 +104,14 @@ namespace GB
 		std::vector<float> Fertility;      // 0..1, the plan's
 		std::vector<float> Dryness;        // 0..1: dry grass (steppe, savanna, desert's edge)
 		std::vector<float> Wetness;        // 0..1: damp ground (wetland, mangrove, a river's banks)
+		// The climate as a continent's graph publishes it (GeneratedWorld::ZoneFields, TemperatureField, VariantField): the zones' weights
+		// per sample (PlanZonesAt), the temperature (0 cold .. 1 hot) and the variant of the zone (patches of some 170 m).
+		std::array<std::vector<float>, kClimateZoneCount> Zones;
+		std::vector<float> Temperature, Variant;
+		std::vector<float> Outcrop;        // 0..1: bare rock on the tundra's ridges
 		float ForestThreshold = 0.5f;
 		bool Desert = false;               // most of the land is a desert biome: dunes, no forest
+		float ForestShare = 0.0f;          // of the land, the share that is forest (LocalBiome)
 		int Lakes = 0, Rivers = 0;
 		bool Sea = false;
 

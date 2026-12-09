@@ -96,6 +96,7 @@ namespace GB
 		std::vector<float> WaterLevel;        // metres: the surface of a lake (its basin's), 0 at sea, the ground elsewhere (H6: the chunks fill lakes to it)
 		std::vector<uint8_t> Biome, Biome2;   // WorldBiomeCatalog indices (kNoBiome under water)
 		std::vector<uint8_t> BiomeWeight;     // how much of Biome, 0..255 (the rest is Biome2)
+		std::vector<uint8_t> BiomeZones;      // per catalogue biome: its ClimateZone (the chunks and the local maps read it without the catalogue)
 		std::vector<MaterialMask> Materials;  // WorldMaterial bits (land only)
 		std::vector<float> Fertility;         // 0..1: how well crops would grow (rain, warmth, flatness, river silt; 0 under water)
 		// H4: the populations of the lineages, and in each cell, by LineageKind, the population there that gives most (kNoPopulation: none)

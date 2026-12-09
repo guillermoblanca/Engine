@@ -1,5 +1,7 @@
 #pragma once
 #include "GB/World/Graph/ITerrainNode.h"
+#include <cstdint>
+#include <glm/glm.hpp>
 
 namespace GB
 {
@@ -18,6 +20,15 @@ namespace GB
 		TgNodeSchema Describe() const override;
 		bool Run(const TgNode& node, const TgContext& ctx, const std::vector<const TgValue*>& inputs, std::map<std::string, TgValue>& outputs, std::string& error) const override;
 	};
+
+	// The relief a climate zone gives the ground at one point (what zone_relief adds, sample by sample): `height` the ground there, `mean` the mean
+	// of the country around it (some tens of metres), the zones' weights. Returns the new height; `outcrop` (may be null) the tundra's bare rock.
+	struct ZoneReliefParams
+	{
+		float Flatten = 0.55f, Swell = 1.6f, Hummock = 1.4f, Ridge = 7.0f, Knob = 1.6f, Dune = 3.5f;
+	};
+	float ZoneReliefAt(glm::vec2 p, float height, float mean, float taiga, float steppe, float desert, float tundra, const ZoneReliefParams& params,
+		uint32_t seed, float* outcrop = nullptr);
 
 	// "zone_relief": the ground each climate zone gives the hills (the zones' weights from a climate node): the steppe's broad, flattened plains
 	// with long low swells, the taiga's hummocks and moraine, the tundra's stony ridges and knobs (and its outcrops of bare rock), the desert's

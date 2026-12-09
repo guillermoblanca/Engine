@@ -598,6 +598,7 @@ namespace GB
 		plan.Biome.assign(count, kNoBiome);
 		plan.Biome2.assign(count, kNoBiome);
 		plan.BiomeWeight.assign(count, 255);
+		for (const WorldBiomeDef& b : catalog.Biomes) plan.BiomeZones.push_back(static_cast<uint8_t>(b.Zone));
 		if (!catalog.Biomes.empty())
 			for (size_t k = 0; k < count; ++k)
 			{
