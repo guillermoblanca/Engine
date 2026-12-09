@@ -65,7 +65,7 @@ def main():
     by = {}
     for r in rows:
         by.setdefault(int(r["id"]), {})[int(r["year"])] = r
-    ids = sorted(by)
+    ids = [v for v in sorted(by) if then in by[v] or now in by[v]]   # one born and gone between the two photos has neither
     w = a.width
     caption = 98
     title_h = 40
