@@ -7,6 +7,7 @@
 #include "EditorApp.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
+#include "GB/Game/Scenery.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Gameplay/Buildings.h"
@@ -187,6 +188,9 @@ namespace GB::Editor
 		const EntityWorld& world = m_SceneEditor.World();
 		if (const EntityId id = world.FindByName(name); id != NullEntity) r.At = glm::vec3(world.WorldMatrix(id)[3]);
 		const AbilitySystemComponent* asc = m_Gameplay.Find(name);
+		PropKind prop;
+		int index = 0;
+		if (!asc && ParseSceneryName(name, prop, index) && prop == PropKind::Tree) { r.What = RadialTarget::Kind::Ground; return r; }   // a tree of the world: the ground at its foot (Fell)
 		if (!asc) { r.What = RadialTarget::Kind::None; return r; }
 		if (asc->HasTag("Resource.Node")) r.What = RadialTarget::Kind::Node;
 		else if (BuildingOf(*asc, m_Buildings.Defs))
@@ -236,6 +240,12 @@ namespace GB::Editor
 		switch (target.What)
 		{
 		case K::Ground:
+			if (!target.Name.empty() && knows("designate", "tree"))   // a tree of the world: made a node of its species and marked (GB/Game/Felling.h)
+			{
+				std::string label, icon;
+				NodeWork("Chop", label, icon);
+				add("fell", icon, "Fell", "For the clan: whoever can fell it takes it, for its wood", { "game fell " + Num(target.At.x) + " " + Num(target.At.z) }, false);
+			}
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281
 			add("build_here", "build", "Build here...", "The buildings, to place one here", { "director hand build" }, false);

@@ -23,6 +23,7 @@ namespace GB
 		PropKind Kind = PropKind::Tree;
 		int Index = 0;                // its number in the name (1 = the first placement of its kind)
 		int Variant = 0;              // which procedural tree or rock of the world draws it
+		std::string Species;          // a tree's species (GeneratedWorld::TreeSpeciesIds of its variant: "oak", "spruce"...; "" = unknown, a rock)
 		glm::vec3 Position{ 0.0f };   // its foot
 		float Yaw = 0.0f;             // degrees
 		float Scale = 1.0f;
@@ -40,5 +41,6 @@ namespace GB
 	bool ParseSceneryName(const std::string& name, PropKind& kind, int& index);
 	// The scenery of an entity world as the editor fills it: the entities "Tree N" and "Rock N" with a prop and no ability system nor parts (a
 	// resource node drawn with a prop has both). `radius` gives the wall of a prop (PlayerMode::MakeHost's), or none. The world must outlive it.
-	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float scale)> radius = {});
+	// `species` names the species of a tree variant (the world's TreeSpeciesIds), or none.
+	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float scale)> radius = {}, std::function<std::string(int variant)> species = {});
 }

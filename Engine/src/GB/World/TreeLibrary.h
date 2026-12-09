@@ -32,6 +32,9 @@ namespace GB
 		float LeafDensity = 1.0f;
 		std::vector<std::string> Zones;      // the climate zones it grows in (ClimateZoneName: "temperate", "taiga"...)
 		std::vector<std::string> Biomes;     // the biomes of a map it grows on (BiomeName: "Forest", "Meadow"...)
+		// The resource node a tree of the species is when the clans work it (assets/data/nodes.json: "oak_tree"...; "" = the generic "tree"). The
+		// world layer does not check it: the game falls back to "tree" when the content has no node of that id (Felling.h, FarmZones::SceneryDef).
+		std::string Node;
 		bool operator==(const TreeSpeciesDef&) const = default;
 	};
 
@@ -67,4 +70,6 @@ namespace GB
 	std::shared_ptr<const TreeLibrary> ShippedTreeLibrary();
 	// Points ShippedTreeLibrary at another folder (a test, a tool); "" goes back to the engine's assets/data.
 	void SetTreeLibraryDir(const std::string& dir);
+	// The node of a species in the shipped library ("" = none: an unknown species, a graph's palette entry, a species with no node).
+	std::string TreeNodeOf(const std::string& species);
 }

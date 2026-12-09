@@ -444,16 +444,16 @@ namespace GB
 				int index = 0;
 				if (!a && ParseSceneryName(node, pk, index))
 				{
-					const ResourceNodeDef* def = FarmZones::SceneryDef(tribe, pk);
+					// the prop itself (its species names the node it becomes), then that node, made now if it is not yet
+					std::vector<SceneryProp> found;
+					tribe.m_Scenery.Around(at - glm::vec2(0.1f), at + glm::vec2(0.1f), found);
+					const SceneryProp* prop = nullptr;
+					for (const SceneryProp& p : found) if (p.Name == node) prop = &p;
+					const ResourceNodeDef* def = prop ? FarmZones::SceneryDef(tribe, *prop) : nullptr;
 					if (!def) continue;   // (scenery the data has no node for: left standing)
 					id = FarmZones::SceneryNode(*def, index);
 					a = tribe.m_Gameplay ? tribe.m_Gameplay->Find(id) : nullptr;
-					if (!a)
-					{
-						std::vector<SceneryProp> found;
-						tribe.m_Scenery.Around(at - glm::vec2(0.1f), at + glm::vec2(0.1f), found);
-						for (const SceneryProp& p : found) if (p.Name == node) a = FarmZones::Convert(tribe, p, id, name);
-					}
+					if (!a) a = FarmZones::Convert(tribe, *prop, id, name);
 				}
 				if (!a) continue;
 				if (ResourceSystem::Amount(*a) <= 0)

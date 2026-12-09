@@ -153,7 +153,7 @@ namespace GB
 		EconomyRules rules = live;
 		std::string e;
 		for (const auto& [key, v] : section->items())
-			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction")
+			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction" && key != "forestry")
 				return "economy: unknown part " + key;
 		try
 		{
@@ -333,6 +333,16 @@ namespace GB
 					|| !(e = r.Float("ageSeconds", x.AgeSeconds, 1.0f, 1e6f)).empty() || !(e = r.Float("ageMax", x.AgeMax, 0.0f, 100.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
+			if (const auto p = section->find("forestry"); p != section->end())
+			{
+				if (!p->is_object()) return "economy: forestry must be an object";
+				ForestryRules& x = rules.Forestry;
+				x = ForestryRules();
+				Reader r{ *p, "forestry", {} };
+				if (!(e = r.Float("reach", x.Reach, 0.0f, 2000.0f)).empty() || !(e = r.Int("want", x.Want, 0, 1000)).empty() || !(e = r.Int("batch", x.Batch, 1, 100)).empty()
+					|| !(e = r.Float("every", x.Every, 1.0f, 1e6f)).empty()) return e;
+				if (!(e = r.Unknown()).empty()) return e;
+			}
 		}
 		catch (const Json::exception& ex)
 		{
@@ -439,7 +449,10 @@ namespace GB
 		const Json k = { { "maxSites", r.Construction.MaxSites }, { "membersPerSite", r.Construction.MembersPerSite }, { "ageSeconds", Rounded(r.Construction.AgeSeconds) },
 			{ "ageMax", Rounded(r.Construction.AgeMax) } };
 		const Json w = { { "days", Rounded(r.WinterStock.Days) }, { "from", Rounded(r.WinterStock.From) } };
-		return Json{ { "production", p }, { "spoilage", s }, { "winterStock", w }, { "farming", f }, { "crops", c }, { "logistics", l }, { "construction", k } }.dump();
+		Json out{ { "production", p }, { "spoilage", s }, { "winterStock", w }, { "farming", f }, { "crops", c }, { "logistics", l }, { "construction", k } };
+		if (r.Forestry.Reach > 0.0f)   // (only when it is on)
+			out["forestry"] = Json{ { "reach", Rounded(r.Forestry.Reach) }, { "want", r.Forestry.Want }, { "batch", r.Forestry.Batch }, { "every", Rounded(r.Forestry.Every) } };
+		return out.dump();
 	}
 
 	float WinterStockDays(const EconomyRules& rules, const SeasonClock& clock, double now, const ItemDef& food, float storeRate)

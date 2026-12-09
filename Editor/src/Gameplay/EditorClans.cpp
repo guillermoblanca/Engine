@@ -41,6 +41,12 @@ namespace GB::Editor
 			if (!e.Prop) return 0.0f;
 			if (e.Prop->Kind == PropKind::Tree) return 0.3f * scale;
 			return m_World.IsBuilt() && m_World.PropBounds(*e.Prop, centre, radius) ? radius * scale * 0.65f : 0.0f;
+		}, [this](int variant)
+		{
+			// a tree's species: the world's name of its recipe (the node it becomes when felled: Felling.h)
+			if (!m_World.IsBuilt() || variant < 0) return std::string();
+			const std::vector<std::string>& ids = m_World.World().TreeSpeciesIds;
+			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
 		});
 	}
 

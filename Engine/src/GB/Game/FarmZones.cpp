@@ -7,6 +7,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
+#include "GB/World/TreeLibrary.h"
 #include <cctype>
 #include <algorithm>
 #include <cmath>
@@ -173,7 +174,7 @@ namespace GB
 			std::vector<SceneryProp> found;
 			tribe.m_Scenery.Around(from - glm::vec2(kWiderBox), to + glm::vec2(kWiderBox), found);
 			for (SceneryProp& s : found)
-				if (const ResourceNodeDef* def = SceneryDef(tribe, s.Kind))
+				if (const ResourceNodeDef* def = SceneryDef(tribe, s))
 				{
 					std::string node = SceneryNode(*def, s.Index);
 					if (tribe.m_Gameplay && tribe.m_Gameplay->Find(node)) continue;   // (already one)
@@ -747,9 +748,11 @@ namespace GB
 		Logged(tribe, zone + ": " + node + " is cleared away");
 	}
 
-	const ResourceNodeDef* FarmZones::SceneryDef(const Tribe& tribe, PropKind kind)
+	const ResourceNodeDef* FarmZones::SceneryDef(const Tribe& tribe, const SceneryProp& prop)
 	{
-		const auto it = tribe.m_Defs.find(kind == PropKind::Tree ? "tree" : "rock");
+		if (prop.Kind == PropKind::Tree && !prop.Species.empty())
+			if (const auto own = tribe.m_Defs.find(TreeNodeOf(prop.Species)); own != tribe.m_Defs.end()) return &own->second;   // (its species' node)
+		const auto it = tribe.m_Defs.find(prop.Kind == PropKind::Tree ? "tree" : "rock");
 		return it != tribe.m_Defs.end() ? &it->second : nullptr;
 	}
 
@@ -758,9 +761,9 @@ namespace GB
 		return "scenery " + Spaced(def.Id) + " " + std::to_string(index);   // (BuildNodeAt's name with the prefix "scenery ")
 	}
 
-	AbilitySystemComponent* FarmZones::Convert(Tribe& tribe, const SceneryProp& prop, const std::string& node, const std::string& zone)
+	AbilitySystemComponent* FarmZones::Convert(Tribe& tribe, const SceneryProp& prop, const std::string& node, const std::string& zone, bool log)
 	{
-		const ResourceNodeDef* def = SceneryDef(tribe, prop.Kind);
+		const ResourceNodeDef* def = SceneryDef(tribe, prop);
 		if (!def || !tribe.m_Entities || !tribe.m_Gameplay || !tribe.m_Scenery || SceneryNode(*def, prop.Index) != node) return nullptr;
 		if (tribe.m_Entities->FindByName(node) != NullEntity || tribe.m_Gameplay->Find(node)) return nullptr;
 		if (!tribe.m_Scenery.Remove(prop.Name)) return nullptr;
@@ -774,7 +777,7 @@ namespace GB
 		if (!e || !e->Gameplay) return nullptr;
 		AbilitySystemComponent* a = tribe.m_Gameplay->Create(e->Name);
 		a->FromComponent(*e->Gameplay);
-		Logged(tribe, zone + ": " + prop.Name + " of the scenery is in the way: " + node + " to clear");
+		if (log) Logged(tribe, zone + ": " + prop.Name + " of the scenery is in the way: " + node + " to clear");
 		return a;
 	}
 

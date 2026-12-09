@@ -102,6 +102,7 @@ namespace GB
 				else if (key == "leaves") { if (!v.is_number() || v.get<float>() < 0.0f || v.get<float>() > 1.0f) e = "is not a number from 0 to 1"; else s.LeafDensity = v.get<float>(); }
 				else if (key == "zones") e = ReadNames(v, s.Zones, KnownZone, "climate zone (temperate, taiga, steppe, desert, tundra, wetland)");
 				else if (key == "biomes") e = ReadNames(v, s.Biomes, KnownBiome, "biome (Water, Shore, Meadow, Forest, Rock, Snow, Dunes)");
+				else if (key == "node") { if (!v.is_string()) e = "is not a node id"; else s.Node = v.get<std::string>(); }
 				else if (key != "note") return "'" + key + "' is not a key of a tree species";
 				if (!e.empty()) return "'" + key + "' " + e;
 			}
@@ -231,6 +232,11 @@ namespace GB
 			species("swamp_tree", TreeSpecies::Broadleaf, 0, { 0.74f, 0.82f, 0.6f }, 0.7f, { "wetland" }, { "Forest" });
 			species("date_palm", TreeSpecies::Palm, 1, glm::vec3(1.0f), 1.0f, { "desert" }, { "Meadow", "Dunes" });
 			species("palm", TreeSpecies::Palm, -1, glm::vec3(1.0f), 1.0f, { "desert" }, { "Dunes", "Meadow" });
+			for (const auto& [id, node] : std::map<std::string, std::string>{ { "oak", "oak_tree" }, { "beech", "beech_tree" }, { "fir", "fir_tree" },
+				{ "dead_tree", "dead_tree" }, { "birch", "birch_tree" }, { "lime", "lime_tree" }, { "coconut_palm", "palm_tree" }, { "acacia", "acacia_tree" },
+				{ "spruce", "spruce_tree" }, { "pine", "pine_tree" }, { "dwarf_conifer", "dwarf_conifer" }, { "swamp_tree", "swamp_tree" },
+				{ "date_palm", "palm_tree" }, { "palm", "palm_tree" } })
+				l.Species[id].Node = node;   // (the nodes of nodes.json each species is when it is worked)
 			auto add = [&l](const char* kit, const char* id, float height, uint32_t seed)
 			{
 				TreeVariantDef v;
@@ -315,5 +321,12 @@ namespace GB
 		}
 		if (!s.Library) return std::shared_ptr<const TreeLibrary>(std::shared_ptr<const TreeLibrary>(), &BuiltinTreeLibrary());
 		return s.Library;
+	}
+
+	std::string TreeNodeOf(const std::string& species)
+	{
+		const std::shared_ptr<const TreeLibrary> lib = ShippedTreeLibrary();
+		const auto it = lib->Species.find(species);
+		return it != lib->Species.end() ? it->second.Node : std::string();
 	}
 }

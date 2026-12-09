@@ -2,6 +2,7 @@
 // runs it (SimRun: the members on the real navigation grid, the world's trunks and rocks as its walls): the 64 squares of T337 leave out only
 // the plots on water or a cliff (a tree or a rock of the scenery is cleared as a node is), and a zone painted over one turns it into a node of
 // the data that is marked, worked and cleared away, its wall gone from the grid. CPU only.
+#include "GB/Game/Felling.h"
 #include "GB/Game/GameContent.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/Tribe.h"
@@ -126,8 +127,15 @@ int GBTest_farm_zones_scenery(int, char**)
 			Check(pick < world.Trees.size(), "a tree of the scenery near the camp where a zone can be painted");
 			if (pick < world.Trees.size())
 			{
-				const std::string prop = "Tree " + std::to_string(pick + 1), node = "scenery tree " + std::to_string(pick + 1);
+				const std::string prop = "Tree " + std::to_string(pick + 1);
 				const glm::vec2 at(world.Trees[pick].Position.x, world.Trees[pick].Position.z);
+				std::string node;   // (the node of its species: "scenery oak tree 12")
+				{
+					std::vector<SceneryProp> here;
+					t.Scenery().Around(at - glm::vec2(0.5f), at + glm::vec2(0.5f), here);
+					for (const SceneryProp& x : here) if (x.Name == prop) node = Felling::NodeFor(t, x);
+				}
+				Check(node.rfind("scenery ", 0) == 0 && node != "scenery tree " + std::to_string(pick + 1), "the tree becomes the node of its species");
 				const glm::vec2 a = glm::round(at) - glm::vec2(3.0f);
 				const size_t walls = run.Ground().Obstacles.size();
 				const FarmZones::Reply r = t.Zones().Paint(t, a, a + glm::vec2(6.0f), "");

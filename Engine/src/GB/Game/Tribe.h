@@ -375,6 +375,7 @@ namespace GB
 		friend class WildSeeds;       // T328: wild seed from afar when the clan may till and has none (GB/Game/WildSeeds.h), out of this class
 		friend class BushKeeper;      // T335: a berry bush moved by the camp (GB/Game/BushKeeper.h), out of this class
 		friend class HouseModules;    // TALLERES 10 (prototype): the modules of the houses' yards (GB/Game/HouseModules.h), out of this class
+		friend class Felling;         // any tree of the world is wood (GB/Game/Felling.h), out of this class
 		friend class RecipeChoices;   // TL4 (prototype): which recipes each building makes (GB/Game/RecipeChoices.h), out of this class
 	public:
 		TribeConfig Config;
@@ -1068,6 +1069,7 @@ namespace GB
 		const ItemLibrary* m_Items = nullptr;
 		const RecipeBook* m_Recipes = nullptr;
 		std::map<std::string, ResourceNodeDef> m_Defs;
+		double m_FellNext = 0.0;   // Felling::Supply: when the clan looks again for trees of the world to make nodes (not saved: it looks again at once)
 		std::vector<TribeMember> m_Members;
 		NodeClaims m_Claims;   // node -> worker that goes there (Logistics.h)
 		Inventory m_Store{ Config.Economy.StoreCapacity, 0.0f };

@@ -132,11 +132,13 @@ namespace GB
 		// ---- clearing, shared with the works on the ground (Earthworks)
 		static void ClearAway(Tribe& tribe, const std::string& node, const std::string& zone);
 		// T343: the node type a tree or a rock of the scenery becomes ("tree", "rock": nullptr when the data has none) and its name ("scenery tree 12").
-		static const ResourceNodeDef* SceneryDef(const Tribe& tribe, PropKind kind);
+		// A tree becomes the node of its species when the content has it (trees.json "node": "scenery oak tree 12"), else the generic "tree".
+		static const ResourceNodeDef* SceneryDef(const Tribe& tribe, const SceneryProp& prop);
 		static std::string SceneryNode(const ResourceNodeDef& def, int index);
 		// T343: the prop goes from the scenery (and its wall from the navigation) and a node of its type stands where it stood, with its ability
 		// system: nullptr when it cannot (no node type, the name taken, the host has no such prop).
-		static AbilitySystemComponent* Convert(Tribe& tribe, const SceneryProp& prop, const std::string& node, const std::string& zone);
+		// `log` false: the caller says why itself (Felling.h).
+		static AbilitySystemComponent* Convert(Tribe& tribe, const SceneryProp& prop, const std::string& node, const std::string& zone, bool log = true);
 
 		bool Empty() const { return m_Zones.empty(); }
 		void Clear() { m_Zones.clear(); m_Blocked.clear(); m_ClearText.clear(); m_Clean.clear(); }

@@ -1,0 +1,150 @@
+// Any tree of the world is wood (GB/Game/Felling.h): the species of trees.json name their nodes, a tree of the scenery carries its species, the
+// player's `fell` makes the tree nearest a point a node of its species and marks it (felled for its wood), and a clan that knows too few trees by
+// its camp makes the nearest of the world's own into nodes (economy.forestry). On a generated world run as GBSim runs it (SimRun). CPU only.
+#include "GB/Game/Felling.h"
+#include "GB/Game/GameContent.h"
+#include "GB/Game/SimQA.h"
+#include "GB/Game/Tribe.h"
+#include "GB/Gameplay/Buildings.h"
+#include "GB/Gameplay/ContentPack.h"
+#include "GB/Gameplay/Resources.h"
+#include "GB/Gameplay/ShippedContent.h"
+#include "GB/World/TreeLibrary.h"
+#include "GB/World/WorldGen.h"
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace
+{
+	int failures = 0;
+	void Check(bool ok, const std::string& what)
+	{
+		if (!ok) { std::fprintf(stderr, "FAIL: %s\n", what.c_str()); ++failures; }
+	}
+}
+
+int GBTest_felling(int, char**)
+{
+	using namespace GB;
+	ContentTargets to;
+	ItemLibrary items;
+	RecipeBook recipes;
+	std::map<std::string, ResourceNodeDef> nodes;
+	TribeConfig config;
+	TechTree techs;
+	std::map<std::string, BuildingDef> buildings;
+	to.Items = &items; to.Recipes = &recipes; to.Nodes = &nodes; to.Techs = &techs; to.Buildings = &buildings;
+	to.Roles = &config.Roles; to.Agenda = &config.Agenda; to.Economy = &config.Economy; to.Work = &config.Work;
+	to.Explore = &config.Explore; to.Econ = &config.Econ; to.Player = &config.Player; to.Social = &config.Social; to.Society = &config.Society;
+	to.Needs = &config.DataNeeds; to.Climate = &config.Seasons.Climate; to.Founding = &config.Founding;
+	ContentPacks packs;
+	AddContentSections(packs, to);
+	Check(packs.Load(GamePack(), std::string(GB_ASSETS_DIR) + "/data").empty(), "the game's pack loads");
+
+	// ---- the data: every species names a node of the content that is felled with an axe, for wood
+	SetTreeLibraryDir(std::string(GB_ASSETS_DIR) + "/data");
+	const std::shared_ptr<const TreeLibrary> lib = ShippedTreeLibrary();
+	Check(!lib->Source.empty(), "the shipped trees.json loads");
+	for (const auto& [id, s] : lib->Species)
+	{
+		const auto def = nodes.find(s.Node);
+		Check(def != nodes.end(), "the node of the species " + id + " (" + s.Node + ") is in nodes.json");
+		if (def == nodes.end()) continue;
+		Check(def->second.Ability == "Chop" && def->second.Item == "wood" && def->second.Spawn.Prop == "tree" && !def->second.Spawn.Placed(),
+			"the node " + s.Node + " is felled for wood, drawn as a tree of the world and never spawned by itself");
+		Check(TreeNodeOf(id) == s.Node, "TreeNodeOf names it");
+	}
+	Check(BuiltinTreeLibrary().Species.at("oak").Node == "oak_tree" && lib->Species.at("oak") == BuiltinTreeLibrary().Species.at("oak"), "the built-in library names the same nodes");
+
+	WorldDesc d;   // GB.exe's `generate temperate 5`
+	d.Type = WorldType::Temperate;
+	d.Seed = 5;
+	const GeneratedWorld world = WorldGenerator::GenerateData(d);
+	SimSetup setup;
+	setup.World = &world;
+	setup.Items = &items; setup.Recipes = &recipes; setup.Nodes = &nodes; setup.Config = &config; setup.Techs = &techs; setup.Buildings = &buildings;
+	setup.Members = 4;
+	SimRun run(setup);
+	Check(run.Ok(), "a run on the generated world");
+	if (!run.Ok()) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
+	Tribe& t = run.Brain();
+	const glm::vec2 camp = run.Camp();
+
+	// ---- a tree of the scenery carries its species (the world's name of its recipe)
+	std::vector<SceneryProp> round;
+	t.Scenery().Around(camp - glm::vec2(90.0f), camp + glm::vec2(90.0f), round);
+	const SceneryProp* tree = nullptr;
+	for (const SceneryProp& s : round)
+	{
+		if (s.Kind != PropKind::Tree) continue;
+		Check(s.Species == world.TreeSpeciesIds[static_cast<size_t>(s.Variant)], "a tree of the scenery carries the species of its recipe");
+		const float dist = glm::distance(glm::vec2(s.Position.x, s.Position.z), camp);
+		if (!tree && dist > 20.0f && dist < 90.0f) tree = &s;
+	}
+	Check(tree != nullptr, "a tree of the world some way from the camp");
+	if (!tree) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
+	const SceneryProp chosen = *tree;
+	const std::string node = Felling::NodeFor(t, chosen);
+	const std::string own = TreeNodeOf(chosen.Species);
+	std::string spaced = own;
+	for (char& c : spaced) if (c == '_') c = ' ';
+	Check(!own.empty() && node == "scenery " + spaced + " " + std::to_string(chosen.Index), "it becomes the node of its species (" + node + ")");
+
+	// ---- the player's mark: `fell x z`
+	const glm::vec2 at(chosen.Position.x, chosen.Position.z);
+	const size_t walls = run.Ground().Obstacles.size();
+	const Felling::Reply r = Felling::Mark(t, at + glm::vec2(0.5f, 0.0f));
+	std::fprintf(stderr, "  fell %.1f %.1f: %s\n", static_cast<double>(at.x), static_cast<double>(at.y), r.Text.c_str());
+	Check(r.Ok, "the tree is marked to fell");
+	Check(run.View().Gameplay->Find(node) != nullptr && run.View().Entities->FindByName(node) != NullEntity, "it is a node now");
+	Check(t.Designations().MarkOf(node) != nullptr, "marked for the clan");
+	Check(run.Ground().Obstacles.size() == walls - 1, "its wall went with the tree of the world (the node walls nothing, as any node)");
+	{
+		std::vector<SceneryProp> left;
+		t.Scenery().Around(at - glm::vec2(0.5f), at + glm::vec2(0.5f), left);
+		bool gone = true;
+		for (const SceneryProp& s : left) gone = gone && s.Name != chosen.Name;
+		Check(gone, "and the tree is gone from the scenery");
+	}
+	Check(Felling::Mark(t, at).Ok && run.View().Gameplay->Find(node), "marking it again marks the same node");
+	Check(!Felling::Mark(t, at, 11).Ok, "a priority out of 1..10 is refused");
+
+	// felled by the clan for its wood: the mark goes once it is empty
+	for (const TribeMember& m : t.Members()) if (m.Body) m.Body->Bag().Add(items, "stone_axe", 1);
+	for (int i = 0; i < 40 && t.Designations().MarkOf(node); ++i) run.Run(60.0);
+	const AbilitySystemComponent* felled = run.View().Gameplay->Find(node);
+	std::fprintf(stderr, "  after %.0f s: %s amount %d, mark %s\n", run.Clock(), node.c_str(), felled ? ResourceSystem::Amount(*felled) : -1, t.Designations().MarkOf(node) ? "still there" : "gone");
+	Check(!t.Designations().MarkOf(node), "the clan fells it");
+
+	// ---- the clan's own: too few trees known by the camp and an axe -> the nearest of the world's trees become nodes
+	ForestryRules& f = t.Config.Econ.Forestry;
+	Check(f.Reach > 0.0f, "economy.forestry is on in the shipped data");
+	f.Reach = 45.0f;
+	f.Want = 1000;   // (more than it can ever know: it always wants more)
+	f.Batch = 3;
+	f.Every = 600.0f;
+	auto made = [&]()
+	{
+		int n = 0;
+		for (const GameplayWorld::Tagged& tg : run.View().Gameplay->WithTag("Resource.Node")) n += tg.Name->rfind("scenery ", 0) == 0 ? 1 : 0;
+		return n;
+	};
+	const int before = made();
+	run.Run(61.0);   // (the clan looks at its posting of jobs: once in this minute, then not for `every` seconds)
+	const int after = made();
+	std::fprintf(stderr, "  supply: %d trees of the world made nodes\n", after - before);
+	Check(after - before == 3, "a clan that wants trees makes a batch of the world's own into nodes");
+	Check(Felling::Supply(t) == 0, "and waits before the next");
+	int known = 0;
+	for (const auto& [name, e] : t.ClanMemory().All())
+		if (name.rfind("scenery ", 0) == 0 && glm::distance(e.Pos, camp) <= f.Reach && run.View().Gameplay->Find(name)) ++known;
+	Check(known >= 3, "the clan knows of them");
+	f.Want = 0;
+	Check(Felling::Supply(t) == 0, "a clan that wants none makes none");
+
+	if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
+	else std::printf("felling: ok\n");
+	return failures ? 1 : 0;
+}

@@ -154,6 +154,18 @@ namespace GB
 		int SitesFor(int alive) const { return MembersPerSite > 0 ? std::clamp(alive / MembersPerSite, 1, std::max(1, MaxSites)) : std::max(1, MaxSites); }
 	};
 
+	// The trees of the world as wood (GB/Game/Felling.h): a clan that can fell and knows fewer than Want standing trees (nodes it chops) within
+	// Reach of its camp makes up to Batch of the world's own trees nearest the camp into nodes of their species, at most every Every seconds.
+	// Reach 0 = off (as before: only the trees that were nodes, and those a farm zone or a work clears, give wood).
+	struct ForestryRules
+	{
+		float Reach = 0.0f;
+		int Want = 4;
+		int Batch = 2;
+		float Every = 60.0f;
+		bool operator==(const ForestryRules&) const = default;
+	};
+
 	// W1: the food laid by for a season in which nothing grows (winter: SeasonClock::GrowthRate 0; the wild nodes do not regrow, the fields freeze,
 	// the animals do not breed). One rule for every source of food (gathering now; the hunt of CAZA.md §3.3 is to read the same WinterStockDays).
 	struct WinterStockRules
@@ -172,6 +184,7 @@ namespace GB
 		std::map<std::string, CropDef> Crops;    // by id: the crops a field can grow (a later file adds to them)
 		LogisticsRules Logistics;
 		ConstructionRules Construction;
+		ForestryRules Forestry;
 		bool operator==(const EconomyRules&) const = default;
 		const StoreKind& Main() const;
 	};

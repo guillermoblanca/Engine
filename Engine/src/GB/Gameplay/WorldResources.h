@@ -101,7 +101,8 @@ namespace GB
 	// The "nature" section of a pack document: "" and nothing changes when the document has none.
 	std::string LoadNatureSection(const std::string& json, NatureConfig& out);
 	// Every resource node of the catalogue has a way into the world: spread by biome (its spawn), in the patch a clan's camp gets, or in a patch of the
-	// nature config; a problem for each one that has none (designed and never seen in a game: what happened to the grain).
+	// nature config, or as the node of a species of tree (trees.json: the world's own trees are made it when they are felled); a problem for each
+	// one that has none (designed and never seen in a game: what happened to the grain).
 	std::vector<std::string> UnplacedNodes(const std::map<std::string, ResourceNodeDef>& nodes, const NatureConfig& nature);
 	std::string LoadNatureConfigFile(const std::string& path, NatureConfig& out);
 	std::string NatureConfigToJson(const NatureConfig& cfg);

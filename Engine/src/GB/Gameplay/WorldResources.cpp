@@ -1,4 +1,5 @@
 #include "GB/Gameplay/WorldResources.h"
+#include "GB/World/TreeLibrary.h"
 #include "GB/World/WorldGen.h"
 #include "GB/World/Water/WaterField.h"
 #include <set>
@@ -356,6 +357,7 @@ namespace GB
 		std::set<std::string> inPatch;
 		for (const NaturePatchDef& p : nature.Patches)
 			for (const NaturePatchMix& m : p.Mix) inPatch.insert(m.Node);
+		for (const auto& [species, s] : ShippedTreeLibrary()->Species) if (!s.Node.empty()) inPatch.insert(s.Node);   // (the world's own trees become them: Felling.h)
 		std::vector<std::string> out;
 		for (const auto& [id, n] : nodes)
 			if (!n.Spawn.Placed() && n.Patch.Count <= 0 && n.Patch.PerWorker <= 0 && !inPatch.count(id))

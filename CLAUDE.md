@@ -205,15 +205,18 @@
   `Editor/src/ColonySettle.cpp`, `game settle [x z] | here <x z>`): el jugador elige dónde se asienta el clan mirando lo que el clan sabe del sitio
   (solo informativo); un clan asentado no se muda; la IA se asienta sola con `rooted` edificios en pie, y el clan de `GBSim --from-plan`
   empieza asentado (la banda ya eligió el sitio en la fase nómada). Agricultura: `farming.frostMargin`,
-  `harvestRush` y `workers` (`economy.json`). Falta: compilar y pasar `ctest` (escrito en una máquina sin compilador), verlo en una partida y
-  documentarlo en `../documentation` (EXPLORACION.md, AGRICULTURA.md).
-- **Árboles como datos** (2026-12-09, pasos 1 y 2 de «árboles que son nodos de recurso»): `assets/data/trees.json` (`GB/World/TreeLibrary.h`,
-  como `rocks.json`): especies con nombre (`oak`, `spruce`, `acacia`...: arquetipo, porte, copa, zonas y biomas) y los kits de recetas de cada tipo
-  de mundo, que `WorldGen` lee por índice (tamaños fijos: desert 3, common 7, temperate 3, sea 3, continent 16; la biblioteca de serie es el código
-  de antes, bit a bit). `GeneratedWorld::TreeSpeciesIds` nombra cada receta. Un nodo dibujado como árbol toma la especie del árbol del mundo más
-  cercano (`ResourceGround::TreeVariantAt`; antes cualquier receta: palmeras en la taiga). Test `tree_library`. Falta: compilar; un nodo por
-  especie con sus productos (bellotas, resina...), talar cualquier árbol del mundo convirtiéndolo al vuelo (generalizar T343), varias acciones
-  por nodo, y láminas de referencia por bioma (`visuals trees <bioma>`, `tests/tree_refs/`).
+  `harvestRush` y `workers` (`economy.json`). Falta: verlo en una partida y documentarlo en `../documentation` (EXPLORACION.md, AGRICULTURA.md).
+- **Árboles como datos y como madera** (2026-12-09, «árboles que son nodos de recurso»): `assets/data/trees.json` (`GB/World/TreeLibrary.h`,
+  como `rocks.json`): especies con nombre (`oak`, `spruce`, `acacia`...: arquetipo, porte, copa, zonas, biomas y su `node`) y los kits de recetas de
+  cada tipo de mundo, que `WorldGen` lee por índice (tamaños fijos: desert 3, common 7, temperate 3, sea 3, continent 16; la biblioteca de serie es el
+  código de antes, bit a bit). `GeneratedWorld::TreeSpeciesIds` nombra cada receta y `SceneryProp::Species` la lleva a los clanes. Un nodo dibujado
+  como árbol toma la especie del árbol del mundo más cercano (`ResourceGround::TreeVariantAt`). Cada especie tiene su nodo en `nodes.json`
+  (`oak_tree`, `spruce_tree`, `palm_tree`, `dead_tree`...: madera, ramas y rebrote propios; sin `spawn` por bioma: salen de los árboles del
+  mundo, y `UnplacedNodes` los cuenta). **Cualquier árbol del mundo se tala** (`GB/Game/Felling.h`): se convierte en el nodo de su especie solo
+  cuando hace falta (`FarmZones::Convert`, T343 generalizado): el jugador con `game fell <x z> [prioridad]` o «Talar» en el radial sobre un árbol,
+  y la IA con `economy.forestry` (`reach`, `want`, `batch`, `every`: si conoce menos de `want` árboles junto al campamento, convierte los más
+  cercanos). Tests `tree_library` y `felling`. Falta: varias acciones por nodo (bellotas del roble, resina del pino, cocos: hoy un nodo tiene
+  una acción y un extra), láminas de referencia por bioma (`visuals trees <bioma>`, `tests/tree_refs/`) y verlo en una partida larga.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

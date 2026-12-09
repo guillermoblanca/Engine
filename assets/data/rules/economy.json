@@ -57,6 +57,7 @@
       "foodStoresPer": 8,
       "spoilMemory": 1200
     },
-    "construction": { "maxSites": 3, "membersPerSite": 4 }
+    "construction": { "maxSites": 3, "membersPerSite": 4 },
+    "forestry": { "reach": 45, "want": 4, "batch": 2, "every": 60 }
   }
 }
