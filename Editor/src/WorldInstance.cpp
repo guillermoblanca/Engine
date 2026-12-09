@@ -172,8 +172,9 @@ namespace GB::Editor
 					const float tundra = c.Of(ClimateZone::Tundra), wetland = c.Of(ClimateZone::Wetland);
 					// (strong: each zone reads at a glance; the taiga's dark blue-green, the steppe's gold, the desert's pale straw, the tundra's
 					// russet-olive, the marsh's deep lush green)
-					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.26f, -0.12f, 0.06f) + steppe * glm::vec3(0.75f, 0.32f, 0.05f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
-						+ tundra * glm::vec3(0.3f, -0.08f, -0.38f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
+					// (the bench: the paintings' tundra and taiga greens are greyer than these were, the savanna's straw more golden)
+					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.18f, -0.1f, 0.02f) + steppe * glm::vec3(0.9f, 0.42f, -0.05f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
+						+ tundra * glm::vec3(0.16f, 0.0f, -0.16f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
 					dry = glm::mix(dry, 1.0f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
 					dry = std::max(dry, 0.95f * tundra);
 					const float reeds = glm::smoothstep(0.1f, 0.4f, wetland) * (1.0f - glm::smoothstep(1.0f, 6.0f, world->WaterDistanceAt(x, z)));   // (the reeds: olive, their tips browning)
@@ -486,12 +487,21 @@ namespace GB::Editor
 			env.FogDensity = std::max(env.FogDensity, 0.009f * taiga);
 			const float lum = glm::dot(env.FogColor, glm::vec3(0.3f, 0.55f, 0.15f));
 			env.FogColor = glm::mix(env.FogColor, lum * glm::vec3(0.9f, 0.98f, 1.06f), 0.6f * taiga);
-			env.Exposure *= 1.0f - 0.18f * taiga;
+			env.Exposure *= 1.0f + 0.1f * taiga;   // (the biome bench: the paintings' taiga is a grey, open light, L 43; held low it read 28)
 		}
 		if (tundra > 0.01f)   // the tundra: the open snow-light of the north, pale and even
 		{
-			env.Exposure *= 1.0f + 0.12f * tundra;
+			env.Exposure *= 1.0f + 0.22f * tundra;   // (the bench: the paintings' tundra is pale, L 70)
 			env.FogColor = glm::mix(env.FogColor, glm::vec3(glm::dot(env.FogColor, glm::vec3(0.3f, 0.55f, 0.15f))) * 1.08f, 0.5f * tundra);
+		}
+		// the temperate country and the steppe in their paintings' light (the bench: a little brighter; the savanna golden at the horizon)
+		const float temperate = desertWorld ? 0.0f : c.Of(ClimateZone::Temperate), steppe = desertWorld ? 0.0f : c.Of(ClimateZone::Steppe);
+		if (temperate > 0.01f) env.Exposure *= 1.0f + 0.1f * temperate;
+		if (steppe > 0.01f)
+		{
+			env.Exposure *= 1.0f + 0.18f * steppe;
+			env.SkyHorizon = glm::mix(env.SkyHorizon, env.SkyHorizon * glm::vec3(1.18f, 1.06f, 0.78f), 0.7f * steppe);
+			env.FogColor = glm::mix(env.FogColor, env.FogColor * glm::vec3(1.12f, 1.02f, 0.84f), 0.6f * steppe);
 		}
 		if (desert > 0.01f)
 		{

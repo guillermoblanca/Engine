@@ -67,7 +67,7 @@ namespace GB
 					// (the savanna in patches: greener round the hollows, bleached straw and bare red earth on the rises)
 					const float dryPatch = glm::smoothstep(0.3f, 0.7f, Fbm2(nx / 38.0f, nz / 38.0f, seed + 29u));
 					const glm::vec3 savanna = glm::mix(glm::vec3(0.88f, 1.0f, 0.82f), glm::vec3(1.2f, 0.98f, 0.9f), dryPatch);
-					return glm::mix(glm::vec3(1.0f), savanna, steppe) * glm::mix(glm::vec3(1.0f), glm::vec3(1.06f, 1.0f, 0.9f), summer) * glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.7f, 0.24f, 0.5f) + tundra * glm::vec3(0.45f, -0.05f, -0.45f)
+					return glm::mix(glm::vec3(1.0f), savanna, steppe) * glm::mix(glm::vec3(1.0f), glm::vec3(1.06f, 1.0f, 0.9f), summer) * glm::max(one + taiga * glm::vec3(-0.42f, -0.26f, -0.08f) + steppe * glm::vec3(0.75f, 0.32f, 0.1f) + tundra * glm::vec3(0.22f, 0.02f, -0.2f)
 						+ wetland * glm::vec3(-0.35f, -0.08f, -0.2f) + desert * glm::vec3(0.6f, 0.3f, -0.35f), glm::vec3(0.3f)) * (one + patch * glm::vec3(0.3f, 0.16f, -0.12f));
 				}
 				case SurfaceLayerKind::Dry: return one + steppe * glm::vec3(0.25f, 0.05f, 0.25f) + tundra * glm::vec3(0.3f, -0.04f, -0.22f);   // (the tundra's turf russet and ochre)
