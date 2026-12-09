@@ -1,5 +1,6 @@
 #include "WorldGen.h"
 #include "GB/Log.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Water/WaterPresets.h"
 #include "GB/World/Graph/ITerrainTarget.h"
 #include "GB/World/Graph/TerrainGraphIO.h"
@@ -266,6 +267,103 @@ namespace GB
 			if (desc.Type == WorldType::Alpine)
 				w.SnowLine = ground.GetMinHeight() + 0.68f * (ground.GetMaxHeight() - ground.GetMinHeight());
 			return true;
+		}
+
+		// The ground of a world plan's site (WorldDesc::Ground): its heights and water as they are, and its biomes, groves and fertility as the
+		// fields a graph would publish (the baked map and the placements below read them).
+		void PlanTerrain(const WorldDesc& desc, GeneratedWorld& w)
+		{
+			const PlanLocalGround& g = *desc.Ground;
+			const TerrainStyle style = desc.Type == WorldType::Desert ? TerrainStyle::Desert : desc.Type == WorldType::Alpine ? TerrainStyle::Snow : TerrainStyle::Meadow;
+			HillParams recipe;
+			recipe.Seed = desc.Seed;
+			recipe.DetailThreshold = desc.MeshDetail;
+			recipe.SurfaceMaps = true;
+			w.TerrainPtr = Terrain::CreateFromHeightmap(g.Height, g.Water, recipe, style);
+			if (g.Water.HasLake())
+			{
+				const LakeBody& lake = g.Water.Lake();
+				recipe.LakeCenter = lake.Center; recipe.LakeRadius = lake.Radius; recipe.WaterLevel = lake.Level;
+			}
+			w.Hills = recipe;
+			const uint32_t n = g.Height.GetResolution();
+			auto field = [&](TgField& f) { f.Resize(n, g.Size, { 0.0f, 0.0f }); };
+			field(w.BiomeField);
+			field(w.MoistureField);
+			field(w.FertilityField);
+			// (the moisture moved so the generator's forest threshold, 0.8 - 0.5 x ForestAmount, falls where the plan's groves end)
+			const float shift = (0.8f - 0.5f * desc.ForestAmount) - g.ForestThreshold;
+			for (uint32_t j = 0; j < n; ++j)
+				for (uint32_t i = 0; i < n; ++i)
+				{
+					const size_t k = g.Index(i, j);
+					w.BiomeField.At(i, j) = static_cast<float>(g.LocalBiome[k]);
+					w.MoistureField.At(i, j) = g.Moisture[k] + shift;
+					w.FertilityField.At(i, j) = g.Fertility[k];
+				}
+			for (size_t k = 0; k < g.LocalBiome.size(); ++k)
+				if (g.LocalBiome[k] == static_cast<uint8_t>(Biome::Snow)) w.SnowLine = std::min(w.SnowLine, g.Height.Data()[k]);
+
+			// The material layers a graph would paint, from the local biomes: grass, forest floor, dry grass, damp grass, rock and cliff by the
+			// slope, scree under them, mud and gravel under the water, sand and dried mud on the shore; softened over a few metres and normalised.
+			const SurfaceLayerKind kinds[] = { SurfaceLayerKind::Grass, SurfaceLayerKind::Forest, SurfaceLayerKind::Dry, SurfaceLayerKind::GrassWet, SurfaceLayerKind::Rock,
+				SurfaceLayerKind::Cliff, SurfaceLayerKind::Scree, SurfaceLayerKind::Mud, SurfaceLayerKind::Gravel, SurfaceLayerKind::Sand, SurfaceLayerKind::MudDry, SurfaceLayerKind::Snow };
+			constexpr size_t L = sizeof kinds / sizeof kinds[0];
+			const size_t count = static_cast<size_t>(n) * n;
+			std::vector<std::vector<float>> layer(L, std::vector<float>(count, 0.0f));
+			const Heightmap& hm = g.Height;
+			const float sp = hm.GetSpacing();
+			for (uint32_t j = 0; j < n; ++j)
+				for (uint32_t i = 0; i < n; ++i)
+				{
+					const size_t k = g.Index(i, j);
+					const uint32_t il = i > 0 ? i - 1 : i, ir = std::min(n - 1, i + 1), jl = j > 0 ? j - 1 : j, jr = std::min(n - 1, j + 1);
+					const float gx = (hm.At(ir, j) - hm.At(il, j)) / (static_cast<float>(ir - il) * sp), gz = (hm.At(i, jr) - hm.At(i, jl)) / (static_cast<float>(jr - jl) * sp);
+					const float deg = glm::degrees(std::atan(std::sqrt(gx * gx + gz * gz)));
+					const float cliff = glm::smoothstep(42.0f, 55.0f, deg), rock = glm::smoothstep(24.0f, 38.0f, deg) * (1.0f - cliff), scree = glm::smoothstep(16.0f, 26.0f, deg) * (1.0f - rock - cliff);
+					const float soft = std::max(0.0f, 1.0f - cliff - rock - scree);
+					float* v[L];
+					for (size_t l = 0; l < L; ++l) v[l] = &layer[l][k];
+					*v[4] += rock; *v[5] += cliff; *v[6] += scree;
+					switch (static_cast<Biome>(g.LocalBiome[k]))
+					{
+					case Biome::Water: *v[7] += 0.6f * soft; *v[8] += 0.4f * soft; break;
+					case Biome::Shore: *v[9] += (g.Sea ? 0.7f : 0.35f) * soft; *v[10] += (g.Sea ? 0.3f : 0.4f) * soft; *v[3] += (g.Sea ? 0.0f : 0.25f) * soft; break;
+					case Biome::Dunes: *v[9] += soft; break;
+					case Biome::Snow: *v[11] += soft; break;
+					case Biome::Forest: *v[1] += 0.75f * soft; *v[0] += 0.25f * soft; break;
+					default:
+					{
+						const float dry = g.Dryness[k], wet = std::max(g.Wetness[k], 0.0f);
+						*v[2] += dry * soft;
+						*v[3] += wet * (1.0f - dry) * soft;
+						*v[0] += (1.0f - dry) * (1.0f - wet) * soft;
+						break;
+					}
+					}
+				}
+			// two box passes of one sample (a soft ramp of some metres between materials), then each sample's weights summed to 1
+			std::vector<float> tmp(count);
+			for (auto& f : layer)
+				for (int pass = 0; pass < 2; ++pass)
+				{
+					for (uint32_t j = 0; j < n; ++j)
+						for (uint32_t i = 0; i < n; ++i)
+							tmp[g.Index(i, j)] = (f[g.Index(i > 0 ? i - 1 : i, j)] + f[g.Index(i, j)] + f[g.Index(std::min(n - 1, i + 1), j)]) / 3.0f;
+					for (uint32_t j = 0; j < n; ++j)
+						for (uint32_t i = 0; i < n; ++i)
+							f[g.Index(i, j)] = (tmp[g.Index(i, j > 0 ? j - 1 : j)] + tmp[g.Index(i, j)] + tmp[g.Index(i, std::min(n - 1, j + 1))]) / 3.0f;
+				}
+			for (size_t k = 0; k < count; ++k)
+			{
+				float sum = 0.0f;
+				for (size_t l = 0; l < L; ++l) sum += layer[l][k];
+				if (sum <= 1e-6f) { layer[0][k] = 1.0f; continue; }
+				for (size_t l = 0; l < L; ++l) layer[l][k] /= sum;
+			}
+			std::vector<SurfaceLayer> layers;
+			for (size_t l = 0; l < L; ++l) layers.push_back({ kinds[l], std::move(layer[l]) });
+			w.TerrainPtr->SetSurfaceLayers(std::move(layers));
 		}
 
 		// The biome from what is measured at a point. `riverD` and `riverLevel` are the distance to the river axis and the water level at its
@@ -692,7 +790,9 @@ namespace GB
 
 		// Generator 4 (and any world given a graph of its own) is a terrain graph; generators 1-3 keep their code (WorldGenLegacy.cpp). A graph that
 		// fails leaves a warning and the world of generator 3.
-		if (!(desc.TerrainGraphDefinition || desc.GeneratorVersion >= kWorldGeneratorV4) || !GraphTerrain(desc, w, graph))
+		if (desc.Ground)
+			PlanTerrain(desc, w);
+		else if (!(desc.TerrainGraphDefinition || desc.GeneratorVersion >= kWorldGeneratorV4) || !GraphTerrain(desc, w, graph))
 		{
 			graph = TgResult();
 			WorldGenDetail::LegacyTerrain(desc, w);
@@ -717,7 +817,7 @@ namespace GB
 		if (const auto it = graph.PathOutputs.find("fords"); it != graph.PathOutputs.end()) DecodeFords(it->second, w.Fords);
 		if (const auto it = graph.Outputs.find("path"); it != graph.Outputs.end()) w.PathField = it->second;
 		Terrain& terrain = *w.TerrainPtr;
-		if (!graph.Outputs.empty()) terrain.SetGroundTint(GroundTintOf(desc, w));   // (a graph's world: generators 1-3 keep their look)
+		if (!graph.Outputs.empty() || desc.Ground) terrain.SetGroundTint(GroundTintOf(desc, w));   // (a graph's world: generators 1-3 keep their look)
 		if (!v1) w.Maps = BakeBiomes(w);   // generator 2 places everything below on the baked map
 
 		// Spawn: the flattest dry point near the middle.

@@ -3,6 +3,8 @@
 #include "GB/World/Water/WaterParamInfo.h"
 #include "GB/AI/Needs.h"
 #include "GB/Game/GameSeeds.h"
+#include "GB/Game/SettleBridge.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/Animation/Character.h"
 #include "GB/Animation/ClipAnalysis.h"
 #include "GB/Log.h"
@@ -769,6 +771,43 @@ namespace GB::Editor
 			// the generator's own world: not the Terrain Graph panel's graph a previous world was built from (T84: it would be saved with this one)
 			d.TerrainGraphDefinition.reset();
 			d.GraphCache.reset();
+			d.Ground.reset();
+			if (!a.empty() && Lower(a[0]) == "plan")   // a site of a large world's plan, on the plan's own ground (GB/Game/SettleBridge.h)
+			{
+				if (a.size() < 3) return { false, "usage: generate plan <x> <z> [plan_seed] [km] [size]" };
+				WorldBiomeCatalog catalog;
+				if (const std::string error = LoadWorldBiomesFile(m_AssetRoot + "/data/world/biomes.json", catalog); !error.empty()) return { false, error };
+				WorldPlanDesc pd;
+				pd.Seed = a.size() > 3 ? static_cast<uint32_t>(std::atoi(a[3].c_str())) : 7u;
+				pd.Size = (a.size() > 4 ? static_cast<float>(std::atof(a[4].c_str())) : 64.0f) * 1000.0f;
+				ScalePlanShapes(pd);
+				const WorldPlan plan = BuildWorldPlan(pd, catalog);
+				const glm::vec2 site(static_cast<float>(std::atof(a[1].c_str())), static_cast<float>(std::atof(a[2].c_str())));
+				uint32_t ci = 0, cj = 0;
+				if (!plan.CellOf(site.x, site.y, ci, cj)) return { false, "the site is outside the plan" };
+				const float size = a.size() > 5 ? std::clamp(static_cast<float>(std::atof(a[5].c_str())), 64.0f, 2048.0f) : d.Size;
+				LocalWorldSpec spec = LocalWorldFor(plan, catalog, site, size, 1);
+				spec.Desc.Resolution = std::clamp(static_cast<uint32_t>(size / d.Size * static_cast<float>(d.Resolution - 1)) + 1u, 129u, 2049u);
+				UsePlanGround(spec, plan, catalog);
+				d.Type = spec.Desc.Type;
+				d.Seed = spec.Desc.Seed;
+				d.Size = size;
+				d.Resolution = spec.Desc.Resolution;
+				d.Tiles = 1;
+				d.ForestAmount = spec.Desc.ForestAmount;
+				d.River = spec.Desc.River;
+				d.Lake = spec.Desc.Lake;
+				d.Ground = spec.Desc.Ground;
+				// (the plan's groves are woods, not scattered trees: as many trees as the map's size and forest ask)
+				const float area = (size / 360.0f) * (size / 360.0f);
+				d.TreeBudget = std::max(d.TreeBudget, static_cast<int>(5000.0f * area * d.ForestAmount));
+				d.RockBudget = std::max(d.RockBudget, static_cast<int>(70.0f * area));
+				if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
+				char text[256];
+				std::snprintf(text, sizeof text, "plan site %.0f %.0f: %s, %s map of %.0f m, %d lakes, %d rivers, sea %d", static_cast<double>(site.x), static_cast<double>(site.y), spec.Biome.c_str(),
+					WorldTypeName(d.Type), static_cast<double>(size), d.Ground->Lakes, d.Ground->Rivers, d.Ground->Sea ? 1 : 0);
+				return { true, text };
+			}
 			if (!a.empty())
 			{
 				if (!ParseWorldType(Lower(a[0]), d.Type)) return { false, "unknown world type '" + a[0] + "' (temperate, alpine, desert, island, archipelago)" };

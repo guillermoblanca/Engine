@@ -3,6 +3,7 @@
 // deposits of the materials the plan holds), the streamer keeps what is near its foci and drops the rest, and an earthwork stays through a
 // drop and a rebuild, the same on both sides of a border. CPU only. `GBWorldGenTests world_chunks --print` prints the timings.
 #include "GB/Core/Jobs.h"
+#include "GB/World/Biome.h"
 #include "GB/World/Plan/PlanChunks.h"
 #include <chrono>
 #include <cmath>
@@ -186,6 +187,39 @@ int GBTest_world_chunks(int argc, char** argv)
 		Check(s.HeightAt(border, again) && again == after, "built again, it keeps the edit");
 		const GB::Heightmap map = s.Stitch(border, 2000.0f, 201);
 		Check(std::abs(map.GetHeight(border.x, border.y) - after) < 0.5f, "a stitched heightmap has the same ground (and the edit)");
+	}
+
+	// The ground of a local map cut from the plan: the chunks' samples, its lakes as masks, its rivers as polylines with water over the bed.
+	{
+		const glm::vec2 site = a.Min + 0.5f * a.Size;   // (the river chunk's middle)
+		const auto t1 = std::chrono::steady_clock::now();
+		const GB::PlanLocalGround g = GB::BuildPlanLocalGround(plan, catalog, site, 400.0f, 201);
+		const double localMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+		Check(g.Height.GetResolution() == 201 && g.Height.GetSize() == 400.0f && g.Height.SamplePosition(100, 100) == glm::vec2(0.0f), "the local ground is centred on the site");
+		bool same = true;
+		for (uint32_t j = 0; j < 201 && same; j += 20)
+			for (uint32_t i = 0; i < 201; i += 20)
+				same = same && g.Height.At(i, j) == GB::ChunkGroundAt(plan, cd, site + g.Height.SamplePosition(i, j));
+		Check(same, "the local ground is the chunks' ground");
+		Check(g.Rivers > 0 && !g.Water.Rivers().empty(), "the river of the chunk is a river of the local map");
+		int wet = 0, points = 0;
+		for (const GB::RiverData* r : g.Water.Rivers())
+			for (const glm::vec3& p : r->Points)
+			{
+				if (std::abs(p.x) > 190.0f || std::abs(p.z) > 190.0f) continue;
+				++points;
+				wet += g.Height.GetHeight(p.x, p.z) < p.y ? 1 : 0;
+			}
+		Check(points > 10 && wet * 10 >= points * 9, "the river's axis runs along its bed, under its water");
+		bool masks = true;
+		for (const GB::LakeBody* l : g.Water.Lakes()) masks = masks && !l->Mask.Empty() && l->Area > 0.0f;
+		Check(masks, "every lake has its mask");
+		bool biomes = g.LocalBiome.size() == g.Moisture.size() && g.LocalBiome.size() == 201u * 201u;
+		for (uint8_t b : g.LocalBiome) biomes = biomes && b <= static_cast<uint8_t>(GB::Biome::Dunes);
+		Check(biomes, "every sample has a local biome");
+		const GB::PlanLocalGround again = GB::BuildPlanLocalGround(plan, catalog, site, 400.0f, 201);
+		Check(std::memcmp(again.Height.Data(), g.Height.Data(), sizeof(float) * 201u * 201u) == 0 && again.Rivers == g.Rivers && again.LocalBiome == g.LocalBiome, "the same site, the same ground");
+		if (print) std::printf("local ground 400 m, 201 samples: %.1f ms, %d lakes, %d rivers (%d points), sea %d\n", localMs, g.Lakes, g.Rivers, points, g.Sea ? 1 : 0);
 	}
 
 	GB::Jobs::SetThreads(0);

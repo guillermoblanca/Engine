@@ -16,6 +16,8 @@
 
 namespace GB
 {
+	struct PlanLocalGround;   // GB/World/Plan/PlanChunks.h
+
 	// Island: an island in the sea (generator 4 and later: island_shape and sea in its graph; older generators build it as Temperate).
 	// Continent: one map across climates (GB/World/Climate.h): temperate woods and meadows, cold taiga, dry steppe, with mixed bands between them.
 	enum class WorldType { Temperate, Alpine, Desert, Island, Archipelago, Continent };
@@ -72,6 +74,10 @@ namespace GB
 		// parameter change only runs that node and what depends on it. Null = every node runs. It never changes the world: a reused output is
 		// the output the node would give again.
 		std::shared_ptr<TerrainGraphCache> GraphCache;
+		// The ground cut from a world plan (GB/World/Plan/PlanChunks.h, BuildPlanLocalGround: a settled clan's map, GB/Game/SettleBridge.h): its
+		// relief, lakes, sea and rivers, and the biomes and groves it places by, instead of the generator's own terrain (no graph, no erosion).
+		// Its Size must be Extent(). Not saved: whoever made it keeps the plan and the site to make it again.
+		std::shared_ptr<const PlanLocalGround> Ground;
 		float Extent() const { return Size * static_cast<float>(Tiles < 1 ? 1 : Tiles); }   // metres per side of the whole world
 	};
 

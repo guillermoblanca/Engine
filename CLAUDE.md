@@ -178,8 +178,16 @@
   rehace igual. `ChunkStreamer` construye en paralelo (Jobs) lo cercano a sus focos y suelta lo lejano (histéresis y tope); las obras
   (`ChunkEdit`) se guardan para siempre y `Stitch` da un `Heightmap`. `GBSim --nomads --chunks[=m]` lo mueve con la banda del jugador y los
   poblados (unos 12 ms por trozo, unos 160 KB cada uno) y deja `ground.ppm` y `ground_village.ppm` (`RenderChunkGround`); test `world_chunks`.
-  Falta: dibujar los trozos en el editor (mallas por trozo como `WorldTilesGpu`), que el mapa local de un clan salga de los trozos (hoy
-  `LocalWorldFor` usa el generador de siempre), árboles y rocas por trozo, y que los aldeanos y animales vivan solo en los trozos cargados.
+  Falta: dibujar los trozos en el editor (mallas por trozo como `WorldTilesGpu`), árboles y rocas por trozo, y que los aldeanos y animales
+  vivan solo en los trozos cargados.
+- **Mapa local sobre el suelo del plan** (2026-12-09): `BuildPlanLocalGround` (PlanChunks.h) corta del plan el suelo de un mapa local (las
+  mismas muestras que los trozos, centrado en el sitio): cada lago un `LakeBody` con máscara, el mar uno (`Sea`), cada río del plan una
+  polilínea por su cauce (`RiverWarp` invertido por Newton), biomas locales, arboledas según la madera del bioma, sequedad y humedad.
+  `WorldDesc::Ground` lo pasa al generador (`PlanTerrain` en WorldGen.cpp: sin grafo ni erosión, capas de material desde los biomas locales).
+  `UsePlanGround` (SettleBridge.h) lo usa: `GBSim --from-plan` juega el clan en el suelo real (`--generic-ground` vuelve al de antes) y el
+  editor carga un sitio con `generate plan <x> <z> [semilla] [km] [tamaño]`. Los cauces son ahora curvas Catmull-Rom entre centros de celda y
+  los lagos acaban en un ribazo, no en un arco. Falta: árboles por zona climática (la taiga sale con frondosas), guardar `Ground` en las
+  partidas (hoy no se guarda: se rehace desde el plan y el sitio) y que el editor juegue el clan del poblado de la fase nómada.
 - **Fotos de los pueblos y crecimiento en siglos** (2026-12-09): `GBSim --nomads --years=100 --photos=5,100 --out=<dir>` hace una foto cenital de
   cada poblado (`RenderVillage` en `GB/Game/NomadMap.h`: suelo de los trozos, una choza por familia, granero, campos por sus hectáreas sin
   cruzar agua, caminos por su desgaste, empalizada si ha peleado, árboles del bioma talados alrededor según gente y años) y
