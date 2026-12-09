@@ -2,6 +2,7 @@
 // autosave / replay, the fixed simulation tick they rely on and the File > Save game / Load game menus. The format lives in GB/Save.
 #include "EditorApp.h"
 #include "GB/Game/SceneIO.h"
+#include "GB/Game/SettleBridge.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Log.h"
 #include "GB/World/WorldGen.h"
@@ -54,11 +55,19 @@ namespace GB::Editor
 			p.Tiles = d.Tiles;
 			p.Erosion = d.Erosion;
 			p.TerrainGraph = generated ? WorldGraphJson(d) : std::string();   // T84: a world made from the Terrain Graph panel keeps its graph, whole
+			if (generated && d.PlanKm > 0.0f)   // a map of a large world's plan: the load makes its ground again from the plan
+			{
+				p.PlanSeed = d.PlanSeed;
+				p.PlanKm = d.PlanKm;
+				p.PlanX = d.NoiseOrigin.x;
+				p.PlanZ = d.NoiseOrigin.y;
+			}
 			return p;
 		}
 
 		// `error`: why the save's terrain graph cannot make the world (then the desc has none); checked by BuildBaseline before anything is loaded.
-		WorldDesc DescOf(const WorldParams& p, std::string* error = nullptr)
+		// `assetRoot`: where the biome catalogue is, for a map of a plan (its ground is made again from the plan; without it the map has none).
+		WorldDesc DescOf(const WorldParams& p, std::string* error = nullptr, const std::string& assetRoot = std::string())
 		{
 			WorldDesc d;
 			d.Type = WorldType::Temperate;
@@ -74,7 +83,18 @@ namespace GB::Editor
 			d.Tiles = p.Tiles;
 			d.RockBudget = p.RockBudget;
 			d.Erosion = p.Erosion;
-			const std::string why = SetWorldGraphJson(d, p.TerrainGraph);
+			std::string why = SetWorldGraphJson(d, p.TerrainGraph);
+			if (p.PlanKm > 0.0f)
+			{
+				d.PlanSeed = p.PlanSeed;
+				d.PlanKm = p.PlanKm;
+				d.NoiseOrigin = { p.PlanX, p.PlanZ };
+				d.NoiseSeed = p.PlanSeed * 2654435761u + 1u;   // (as UsePlanGround)
+				WorldBiomeCatalog catalog;
+				std::string e = assetRoot.empty() ? std::string("no asset root to read the biome catalogue from") : LoadWorldBiomesFile(assetRoot + "/data/world/biomes.json", catalog);
+				if (e.empty()) e = RestorePlanGround(d, catalog);
+				if (!e.empty() && why.empty()) why = "the plan's ground cannot be made again: " + e;
+			}
 			if (error) *error = why;
 			return d;
 		}
@@ -187,7 +207,7 @@ namespace GB::Editor
 				return false;
 			}
 			std::string why;
-			const WorldDesc desc = DescOf(world, &why);
+			const WorldDesc desc = DescOf(world, &why, m_App.m_AssetRoot);
 			if (!why.empty()) { error = why; return false; }
 			// No GL here: only the heights, biomes and placements are needed, not the mesh (WorldGenerator::GenerateData).
 			populate(WorldGenerator::GenerateData(desc));
@@ -359,7 +379,13 @@ namespace GB::Editor
 		// H14: the fighters of the run that ends go first. Left until after the ability systems are rebuilt, anything that arms them in between gave the
 		// new systems the old run's weapons ("Attack.pickaxe" before "Attack.fists"), and a replay did not end identical
 		app.m_Combat.Clear();
-		if (game.World.Generated && (!app.m_World.IsBuilt() || ParamsOf(app.m_WorldDesc, true, game.World.WildResources) != game.World)) app.BuildWorld(DescOf(game.World));
+		if (game.World.Generated && (!app.m_World.IsBuilt() || ParamsOf(app.m_WorldDesc, true, game.World.WildResources) != game.World))
+		{
+			if (game.World.PlanKm > 0.0f) app.m_World.NoSurroundings = true;   // (the plan's chunks stand round it: below)
+			app.BuildWorld(DescOf(game.World, nullptr, app.m_AssetRoot));
+		}
+		if (game.World.Generated && game.World.PlanKm > 0.0f)   // a map of a large world's plan: its chunks round it again
+			app.ReopenPlanView(game.World.PlanSeed, game.World.PlanKm, { game.World.PlanX, game.World.PlanZ }, app.m_WorldDesc.Extent());
 		app.m_WildResources = game.World.Generated ? game.World.WildResources : 0.0f;   // the wild nodes themselves come in with the entities
 		app.m_Player.Stop();
 		EntityWorld scene;

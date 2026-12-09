@@ -114,6 +114,22 @@ namespace GB
 		// the ground's look continues from map to map of the plan (its chunks, the map played among them)
 		d.NoiseOrigin = s.Site;
 		d.NoiseSeed = plan.Desc.Seed * 2654435761u + 1u;
+		d.PlanSeed = plan.Desc.Seed;   // (a saved game makes the ground again from these: RestorePlanGround)
+		d.PlanKm = plan.Desc.Size / 1000.0f;
+	}
+
+	std::string RestorePlanGround(WorldDesc& d, const WorldBiomeCatalog& catalog)
+	{
+		if (d.PlanKm <= 0.0f) return "the world is not a map of a plan";
+		WorldPlanDesc pd;
+		pd.Seed = d.PlanSeed;
+		pd.Size = d.PlanKm * 1000.0f;
+		ScalePlanShapes(pd);
+		const WorldPlan plan = BuildWorldPlan(pd, catalog);
+		const int tiles = std::clamp(d.Tiles, 1, 4);
+		const uint32_t samples = (std::max(d.Resolution, 2u) - 1u) * static_cast<uint32_t>(tiles) + 1u;
+		d.Ground = std::make_shared<PlanLocalGround>(BuildPlanLocalGround(plan, catalog, d.NoiseOrigin, d.Extent(), samples));
+		return {};
 	}
 
 	std::map<std::string, ResourceNodeDef> NodesForGround(const std::map<std::string, ResourceNodeDef>& nodes, MaterialMask present)

@@ -247,10 +247,11 @@
   suelta su `GeneratedWorld` al subirse. Bordes: normales de un lado en el borde (`Heightmap::GetNormal`, `GetSmoothNormal`, mapas de
   superficie) y tinte por altitud con rango fijo en los mapas del plan (`SetSurfaceAltitudeRange`). Los ruidos visuales del suelo (tinte,
   manchas, moteado, la roca) leen donde está el mapa en el plan con una semilla común (`WorldDesc::NoiseOrigin`/`NoiseSeed`,
-  `Terrain::SetNoiseOrigin`, puestos por `UsePlanGround`); los árboles se aclaran (uno de cada tres) de 380 a 700 m. Falta: un salto de tono
+  `Terrain::SetNoiseOrigin`, puestos por `UsePlanGround`); los árboles se aclaran (uno de cada tres) de 380 a 700 m. Partida guardada: `world.plan`
+  (`WorldDesc::PlanSeed`, `PlanKm`, el sitio en `NoiseOrigin`); al cargar, `RestorePlanGround` rehace el suelo y `ReopenPlanView` los trozos
+  (tests de editor `editor_plan_world` y `editor_plan_world_load`, este en un editor recién abierto). Falta: un salto de tono
   suave en el borde de los trozos (la capa de suelo de bosque, por trozo), que aldeanos y animales vivan
-  fuera del mapa jugable (hoy solo en él), árboles lejanos (impostores), las grietas entre trozo cercano y lejano, guardar la partida con su
-  sitio del plan, y el paso 3 (jugar el poblado de la fase nómada).
+  fuera del mapa jugable (hoy solo en él), árboles lejanos (impostores), las grietas entre trozo cercano y lejano, y el paso 3 (jugar el poblado de la fase nómada).
 - **Costas del plan** (2026-12-09, calidad de los biomas sobre el camino del plan, para construir el mundo por trozos): en `ChunkGroundAt`
   (PlanChunks.cpp), función pura del punto (los trozos casan; `ChunkDesc::Coasts`, por defecto sí): cerca del mar la altura del plan se lee
   en un punto desplazado (bahías y cabos de unos 200 m, calas de unos 60 m); en un tercio de la costa (ruido de 650 m) acantilados de 14-50 m

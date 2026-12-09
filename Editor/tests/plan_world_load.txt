@@ -1,0 +1,8 @@
+# Step 2 of docs/SIGUIENTES_PASOS.md: the game plan_world.txt saved on a map of the plan, loaded as the first thing of a fresh editor. The
+# map's ground is made again from the plan (WorldDesc::PlanSeed, PlanKm, NoiseOrigin: RestorePlanGround) and the plan's chunks come back round
+# it (ReopenPlanView); the clan and the player are there. A failed line fails the test (--strict=1).
+load plan_world
+wait 300
+qa expect "planworld status" "playing at 11776 -2048 \(1 x 1 chunks of 512 m\); [1-9][0-9]* chunks drawn"
+qa expect "tribe status" "Player"
+quit

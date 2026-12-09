@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <cstdio>
 #include <filesystem>
+#include "GB/Log.h"
 #include <cstdlib>
 
 namespace GB::Editor
@@ -23,6 +24,15 @@ namespace GB::Editor
 		std::snprintf(text, sizeof text, "playing on %d x %d chunks round %.0f %.0f (%.0f m): ", site.Chunks, site.Chunks, static_cast<double>(site.Site.x), static_cast<double>(site.Site.y),
 			static_cast<double>(site.Size));
 		return { true, text + r.Message };
+	}
+
+	void EditorApp::ReopenPlanView(uint32_t seed, float km, glm::vec2 site, float size)
+	{
+		if (!m_PlanView.IsOpen() || m_PlanView.Seed() != seed || m_PlanView.Km() != km)
+			if (const std::string error = m_PlanView.Open(m_AssetRoot, seed, km, m_Scene); !error.empty()) { GB_CLIENT_WARN("plan world: {}", error); return; }
+		m_PlanView.SetPlay(PlaySiteAt(m_PlanView.Plan(), m_PlanView.Chunks(), site, std::max(1, static_cast<int>(std::lround(size / m_PlanView.Chunks().Size)))));
+		m_World.NoSurroundings = true;
+		m_Camera.FarPlane = 6000.0f;
 	}
 
 	CommandResult EditorApp::PlanWorldCommand(const std::vector<std::string>& a)

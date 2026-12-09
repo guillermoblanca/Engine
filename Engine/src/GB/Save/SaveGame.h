@@ -56,11 +56,15 @@ namespace GB::Save
 		// not its id in the library: the save rebuilds the world it was made with even when that graph was edited or deleted since. Kept as text so
 		// GB/Save does not depend on the graph. Written only when there is one, so the saves of before read the same bytes.
 		std::string TerrainGraph;
+		// A map of a large world's plan (WorldDesc::PlanSeed, PlanKm, NoiseOrigin; GB/Game/PlanWorld.h): the load makes its ground again from
+		// the plan. Written only for such a map ("plan": { seed, km, x, z }).
+		uint32_t PlanSeed = 0;
+		float PlanKm = 0.0f, PlanX = 0.0f, PlanZ = 0.0f;
 		bool operator==(const WorldParams& o) const
 		{
 			return Generated == o.Generated && Type == o.Type && Seed == o.Seed && GeneratorVersion == o.GeneratorVersion && Size == o.Size && Resolution == o.Resolution &&
 				River == o.River && Lake == o.Lake && ForestAmount == o.ForestAmount && TreeBudget == o.TreeBudget && RockBudget == o.RockBudget && WildResources == o.WildResources && Tiles == o.Tiles &&
-				Erosion == o.Erosion && TerrainGraph == o.TerrainGraph;
+				Erosion == o.Erosion && TerrainGraph == o.TerrainGraph && PlanSeed == o.PlanSeed && PlanKm == o.PlanKm && PlanX == o.PlanX && PlanZ == o.PlanZ;
 		}
 		bool operator!=(const WorldParams& o) const { return !(*this == o); }
 	};

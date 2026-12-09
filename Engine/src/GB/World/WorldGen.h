@@ -59,6 +59,10 @@ namespace GB
 		// and the map played among them continue one another. Zero: the map's own (every other world).
 		glm::vec2 NoiseOrigin{ 0.0f };
 		uint32_t NoiseSeed = 0;
+		// ... and which plan (its seed and size, km; 0 km = no plan): a saved game makes its ground again from these and NoiseOrigin, its site
+		// (SettleBridge's RestorePlanGround). Ground itself is not saved.
+		uint32_t PlanSeed = 0;
+		float PlanKm = 0.0f;
 		bool River = true;               // a river from the high ground down to the lake (or across the map)
 		bool Lake = true;                // a lake in the lowest basin
 		// Hydraulic erosion (GB::HydraulicErosion, GB/World/Erosion.h) carved into the hills after the lake and river, before anything reads the

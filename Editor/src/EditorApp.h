@@ -184,6 +184,7 @@ namespace GB::Editor
 		CommandResult ResourcesCommand(const std::vector<std::string>& a);
 		CommandResult PlanWorldCommand(const std::vector<std::string>& a);   // `planworld` (PlanWorldCommand.cpp)
 		CommandResult PlayPlanSite(glm::vec2 at, int chunks);
+		void ReopenPlanView(uint32_t seed, float km, glm::vec2 site, float size);   // a loaded game on a plan's map: its chunks round it
 		void DrawPlanWorldMap();      // the plan from above: where the camera and the map played are; a click takes the camera there
 		bool m_ShowPlanMap = false;
 		glm::vec2 m_PlanMapPick{ 0.0f };   // the last point clicked on it (world metres)

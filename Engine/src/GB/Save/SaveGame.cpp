@@ -52,6 +52,7 @@ namespace GB::Save
 			if (w.WildResources != 0.0f) root["world"]["wild"] = Round(w.WildResources);
 			if (w.Tiles > 1) root["world"]["tiles"] = w.Tiles;
 			if (!w.Erosion) root["world"]["erosion"] = false;
+			if (w.PlanKm > 0.0f) root["world"]["plan"] = Json{ { "seed", w.PlanSeed }, { "km", Round(w.PlanKm) }, { "x", Round(w.PlanX) }, { "z", Round(w.PlanZ) } };
 			if (!w.TerrainGraph.empty())   // T84: the world's own terrain graph, as an object (readable in the file); read back to the same compact text
 			{
 				Json graph = Json::parse(w.TerrainGraph, nullptr, false);
@@ -160,6 +161,13 @@ namespace GB::Save
 				Read(*it, "rocks", w.RockBudget);
 				Read(*it, "tiles", w.Tiles);
 				Read(*it, "erosion", w.Erosion);
+				if (auto plan = it->find("plan"); plan != it->end() && plan->is_object())
+				{
+					Read(*plan, "seed", w.PlanSeed);
+					Read(*plan, "km", w.PlanKm);
+					Read(*plan, "x", w.PlanX);
+					Read(*plan, "z", w.PlanZ);
+				}
 				if (auto graph = it->find("graph"); graph != it->end())
 				{
 					if (!graph->is_object()) throw std::runtime_error("the world's terrain graph is not a JSON object");

@@ -40,6 +40,9 @@ namespace GB
 	// instead of the generator's terrain for the type: cut from the plan at the site, Extent() metres a side, at the desc's samples. Some
 	// tenths of a second for a 360 m map (it runs on GB/Core/Jobs.h). The map is a continent: the climate zones of the plan's biomes choose its trees, rocks, grass and air.
 	void UsePlanGround(LocalWorldSpec& spec, const WorldPlan& plan, const WorldBiomeCatalog& catalog);
+	// A plan map's ground made again from its desc (a saved game): the plan of PlanSeed and PlanKm, the map at NoiseOrigin, as UsePlanGround
+	// made it. "" or why not (no plan in the desc).
+	std::string RestorePlanGround(WorldDesc& desc, const WorldBiomeCatalog& catalog);
 
 	// The content's resource nodes as the local ground holds them: the nodes of a material the plan has there grow in more zones and more
 	// thickly; those of a material it lacks grow in one small zone at most (clay, flint, reeds, sand, wild grain: a trace a clan can still
