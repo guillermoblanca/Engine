@@ -54,6 +54,11 @@ namespace GB
 		// many finished buildings of its own stand within its settlement radius (at least 1; a big number: never by itself). A settled clan never moves its camp: when its
 		// home grows poor it only worries (and keeps sending expeditions), as a village does not walk away from its houses.
 		int Rooted = 3;
+		// A settled clan grows in place past the radius it started with: the most its village reaches (Tribe::VillageReach) widens from the
+		// settlement radius to GrowRadius times it over GrowDays days settled (of 1200 s), as far as its life is good (its food laid by and a
+		// roof for all): a village that lives well spreads, one that does not stays small. GrowRadius 1 = off (as before).
+		float GrowRadius = 1.0f;
+		float GrowDays = 120.0f;
 		bool operator==(const MigrationRules&) const = default;
 	};
 

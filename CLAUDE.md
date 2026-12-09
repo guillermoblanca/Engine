@@ -276,6 +276,14 @@
   `coast`). Banco: tomas `plan_rocky_coast` y `plan_island`. Falta: encuadres de esas tomas como las pinturas, arcos (no caben en un mapa
   de alturas: piezas), el material de roca (color cálido por bioma, sin estiramiento en las paredes), y llevar al plan lo demás de la lista
   (masas de bosque y claros, especies de cactus, baobab y matorral de tundra, ríos trenzados, luz).
+- **Poblados que crecen en su sitio** (2026-12-10): en la fase nómada cada poblado tiene una regla de crecimiento (`VillageGrowth`: `auto`,
+  `grow`, `split`, `hold`; `NomadWorld::SetGrowth`, `nomads rules <banda> <regla>` y botones en «Nomads»). Cada año (`NomadWorld::Grow`,
+  antes de `Fission`) calcula su calidad de vida (`Band::Quality`: comida del año, frío, paz y técnicas) y sus especialistas (`Specialists`:
+  hasta la mitad de la gente en un poblado grande que vive bien; suben la cosecha y el aprendizaje), y si necesita tierra, vive bien y no
+  pisa a otro, ensancha la tierra que trabaja (`Band::Radius`, `VillageRadius`, hasta `GrowMost` veces `SettledRadius`). La buena vida
+  retiene a la gente: se divide pasado `FissionAt x (1 + StayBonus x calidad)` (`split`: en `FissionAt`). En el clan completo el radio del
+  poblado asentado (`Tribe::VillageReach`) crece hasta `migration.growRadius` veces el de partida en `growDays` días, según su comida y techo.
+  Falta: que la calidad de vida del clan completo (ánimo, cultura, vivienda) mueva quién se va o llega, y especialistas como oficios.
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

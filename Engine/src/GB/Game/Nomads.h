@@ -26,6 +26,13 @@ namespace GB
 	// Deterministic: the same summary and parameters give the same days, bit for bit (Hash), whatever the number of threads.
 
 	enum class BandState : uint8_t { Moving, Camped, Settled };
+	// A village's rule for growing (its people decide, or the player for theirs): auto (it widens its land while life there is good, else part
+	// of it leaves to found a daughter village), grow (it widens its land whenever it can and holds on to its people longer), split (it never
+	// widens: past its size a part leaves, as villages always did), hold (neither: it stays as it is, and so do its people for as long as they
+	// can bear it)
+	enum class VillageGrowth : uint8_t { Auto, Grow, Split, Hold };
+	const char* VillageGrowthName(VillageGrowth g);   // "auto", "grow", "split", "hold"
+	bool ParseVillageGrowth(const std::string& name, VillageGrowth& out);
 	enum class BandOrderKind : uint8_t { Auto, GoTo, Explore, Camp, Forage, Settle };
 
 	struct BandOrder
@@ -116,6 +123,18 @@ namespace GB
 		float FissionAt = 90.0f;
 		float FissionShare = 0.35f;
 		float FissionRange = 9000.0f;
+		// A village grows in place (VillageGrowth): every year after the harvest it widens the land it works by GrowPerYear x SettledRadius, to
+		// GrowMost x SettledRadius, while it needs land (its fields fill what it has, or it goes hungry), its life is good enough (GrowQuality;
+		// grow: a tenth less) and no other village's land is in the way. Good life keeps its people: it splits past FissionAt x (1 + StayBonus x
+		// quality) people (split: FissionAt). Its specialists are SpecialistsMost of its people at best (quality 1, SpecialistsFull people) and
+		// add SpecialistYield of the fields' yield and of the pace of learning at most.
+		float GrowPerYear = 0.12f;
+		float GrowMost = 2.0f;
+		float GrowQuality = 0.55f;
+		float StayBonus = 1.5f;
+		float SpecialistsMost = 0.5f;
+		float SpecialistsFull = 150.0f;
+		float SpecialistYield = 0.6f;
 		float QuarrelChance = 0.05f;       // each TradeEvery days, of a quarrel between two villages within RouteRange that are not allies
 		float Rivalry = 0.12f;             // each TradeEvery days, what two villages lose to each other when their lands overlap fully
 	};
@@ -162,6 +181,13 @@ namespace GB
 		uint32_t Skills = 0;               // BandSkill bits
 		std::array<float, kBandSkillCount> Study{};   // days towards each skill
 		float Fields = 0.0f;               // hectares (Settled)
+		// A village that grows in place (Grow): the land it works (metres; 0 = NomadParams::SettledRadius), how good life is there (0..1, each
+		// year: fed, warm, at peace, what it knows) and the share of its people who are specialists (none but in a big village that lives well:
+		// they make its fields and its learning worth more). Its rule for growing.
+		float Radius = 0.0f;
+		float Quality = 0.5f;
+		float Specialists = 0.0f;
+		VillageGrowth Growth = VillageGrowth::Auto;
 		float Harvests = 0.0f;             // person-days harvested, all together
 		float ExploredKm2 = 0.0f;
 		std::vector<glm::vec2> Trail;      // where it slept, a point a day it moved (at most a few thousand)
@@ -206,6 +232,9 @@ namespace GB
 		// war, the other makes peace unless it is much the stronger (half again as many people): refused, the war goes on. "war": declared, it is
 		// war at once (the raids of Peoples follow). The answer (English: the console, the tests); "" when there is no such pair.
 		std::string Propose(int from, int to, const std::string& what);
+		// A village's rule for growing (the player's for its own, the tests'); false if there is no such band alive.
+		bool SetGrowth(int band, VillageGrowth growth);
+		float VillageRadius(const Band& b) const { return b.Radius > 0.0f ? b.Radius : m_Params.SettledRadius; }
 		bool AtWar(int a, int b) const { return Relation(a, b) <= m_Params.WarAt; }
 		const std::vector<NomadRoute>& Routes() const { return m_Routes; }
 		float RoadAt(uint32_t i, uint32_t j) const { return i < m_N && j < m_N ? m_Road[Index(i, j)] : 0.0f; }
@@ -245,6 +274,7 @@ namespace GB
 		void Peoples();                       // every TradeEvery days: roads, trade along them, alliances and wars, raids
 		void Banditry();
 		void Fission();
+		void Grow();                          // every year, before Fission: quality, specialists and the land of each village
 		bool Fight(Band& attacker, Band& defender, const char* what);
 		void Exchange(Band& x, Band& y, float warmth);
 		float TravelAt(const SummaryCell& c, size_t index) const;

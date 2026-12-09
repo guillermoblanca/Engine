@@ -135,8 +135,17 @@ namespace GB::Editor
 			m_Nomads->Dirty = true;
 			return { true, answer };
 		}
+		// a village's rule for growing (NomadWorld::Grow): auto, grow (widen its land, keep its people), split (found daughter villages), hold
+		if (sub == "rules")
+		{
+			VillageGrowth g;
+			if (a.size() < 3 || !ParseVillageGrowth(a[2], g)) return { false, "usage: nomads rules <band> <auto|grow|split|hold>" };
+			if (!world.SetGrowth(std::atoi(a[1].c_str()), g)) return { false, "no such band alive" };
+			m_Nomads->Dirty = true;
+			return { true, "band " + a[1] + " grows: " + VillageGrowthName(g) };
+		}
 		if (sub == "close") { m_Nomads.reset(); m_ShowNomads = false; return { true, "nomad phase closed" }; }
-		return { false, "usage: nomads open [seed] [km] [bands] | days <n> | order <band> <order> | play [band] [chunks] | back | ally|peace|war <band> | map [off] | status | close" };
+		return { false, "usage: nomads open [seed] [km] [bands] | days <n> | order <band> <order> | play [band] [chunks] | back | ally|peace|war <band> | rules <band> <auto|grow|split|hold> | map [off] | status | close" };
 	}
 
 	void EditorApp::DrawNomadsWindow()
@@ -177,6 +186,16 @@ namespace GB::Editor
 			if (ImGui::Button(label)) m_Commands.Execute("nomads days " + std::to_string(days));
 		}
 		if (s.Playing >= 0 && ImGui::Button("Back to the nomad world")) m_Commands.Execute("nomads back");
+		// your village's rule for growing
+		if (const Band* mine = s.World->Find(0); mine && mine->Alive() && mine->State == BandState::Settled)
+		{
+			ImGui::Text("Your village grows: %s (life %.2f, %.0f%% specialists)", VillageGrowthName(mine->Growth), static_cast<double>(mine->Quality), static_cast<double>(100.0f * mine->Specialists));
+			for (const char* rule : { "auto", "grow", "split", "hold" })
+			{
+				ImGui::SameLine();
+				if (ImGui::SmallButton(rule)) m_Commands.Execute(std::string("nomads rules 0 ") + rule);
+			}
+		}
 		if (ImGui::BeginTable("bands", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 200.0f)))
 		{
 			for (const Band& b : s.World->Bands())
@@ -185,7 +204,14 @@ namespace GB::Editor
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn(); ImGui::Text("%d %s%s", b.Id, b.Name.c_str(), b.Player ? " (yours)" : b.Bandit ? " (bandits)" : "");
 				ImGui::TableNextColumn(); ImGui::Text("%.0f people", static_cast<double>(b.Population));
-				ImGui::TableNextColumn(); ImGui::TextUnformatted(BandStateName(b.State));
+				ImGui::TableNextColumn();
+				if (b.State == BandState::Settled)   // the village: its land, how good life is, its specialists (NomadWorld::Grow)
+				{
+					ImGui::Text("village, %.1f km", static_cast<double>(s.World->VillageRadius(b) * 0.001f));
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("life %.2f, %.0f%% specialists, rule: %s", static_cast<double>(b.Quality), static_cast<double>(100.0f * b.Specialists), VillageGrowthName(b.Growth));
+				}
+				else ImGui::TextUnformatted(BandStateName(b.State));
 				ImGui::TableNextColumn();
 				ImGui::PushID(b.Id);
 				if (s.Playing < 0 && !b.Bandit && ImGui::SmallButton("Play")) m_Commands.Execute("nomads play " + std::to_string(b.Id));

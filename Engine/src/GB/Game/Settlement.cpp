@@ -1122,7 +1122,18 @@ namespace GB
 		int alive = 0;
 		for (const TribeMember& m : m_Members) if (!m.Dead) ++alive;
 		const float reach = 20.0f + 2.5f * static_cast<float>(alive) + 1.0f * static_cast<float>(BuildingCount());
-		return std::clamp(reach, 30.0f, std::max(30.0f, Config.SettlementRadius - 4.0f));
+		float most = Config.SettlementRadius - 4.0f;
+		// a settled clan grows in place past it (MigrationRules::GrowRadius): with the days settled, as far as its life is good (food laid by,
+		// a roof for all)
+		const MigrationRules& g = Config.Explore.Migration;
+		if (m_Explore.Settled && g.GrowRadius > 1.0f && alive > 0)
+		{
+			const float days = static_cast<float>(m_Time - m_Explore.SettledSince) / 1200.0f;
+			const float unhoused = static_cast<float>(m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts));
+			const float life = 0.5f * std::clamp(FoodDays() / 10.0f, 0.0f, 1.0f) + 0.5f * (1.0f - std::clamp(unhoused / static_cast<float>(alive), 0.0f, 1.0f));
+			most *= 1.0f + (g.GrowRadius - 1.0f) * std::clamp(days / std::max(1.0f, g.GrowDays), 0.0f, 1.0f) * life;
+		}
+		return std::clamp(reach, 30.0f, std::max(30.0f, most));
 	}
 
 	float Tribe::SiteAge(const std::string& site) const

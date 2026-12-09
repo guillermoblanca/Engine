@@ -30,7 +30,8 @@ namespace GB
 			{ "scoutPoints", &ExpeditionRules::ScoutPoints }, { "food", &ExpeditionRules::Food } };
 		const FloatField<MigrationRules> kMigrationFloats[] = { { "every", &MigrationRules::Every }, { "homeRadius", &MigrationRules::HomeRadius }, { "settle", &MigrationRules::Settle },
 			{ "poor", &MigrationRules::Poor }, { "waterLost", &MigrationRules::WaterLost }, { "after", &MigrationRules::After }, { "recover", &MigrationRules::Recover },
-			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score } };
+			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score },
+			{ "growRadius", &MigrationRules::GrowRadius }, { "growDays", &MigrationRules::GrowDays } };
 		const IntField<MigrationRules> kMigrationInts[] = { { "rooted", &MigrationRules::Rooted } };
 
 		template <typename T, size_t NF, size_t NI>

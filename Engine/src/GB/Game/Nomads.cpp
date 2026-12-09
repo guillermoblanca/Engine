@@ -542,7 +542,7 @@ namespace GB
 		}
 		Meet();
 		Banditry();
-		if (m_Day % 365 == 240) Fission();
+		if (m_Day % 365 == 240) { Grow(); Fission(); }
 		if (m_Day > 0 && m_Params.TradeEvery > 0 && m_Day % m_Params.TradeEvery == 0) Peoples();
 		Regrow();
 		++m_Day;
@@ -701,7 +701,7 @@ namespace GB
 		const bool moving = b.State == BandState::Moving;
 		float radius = m_Params.ForageRadius;
 		if (moving) radius *= 0.35f;
-		else if (b.State == BandState::Settled) radius = m_Params.SettledRadius;
+		else if (b.State == BandState::Settled) radius = VillageRadius(b);   // (the land it works: it widens as it grows, Grow)
 		Gather(b, radius);
 		if (b.State != BandState::Moving) ++b.CampDays;
 		Learn(b);
@@ -968,7 +968,7 @@ namespace GB
 		{
 			if (b.Knows(s) || amount <= 0.0f) return;
 			float& d = b.Study[static_cast<size_t>(s)];
-			d += amount;
+			d += amount * (1.0f + m_Params.SpecialistYield * b.Specialists);   // (a village's specialists learn faster: Grow)
 			if (d >= m_Params.LearnDays)
 			{
 				b.Skills |= 1u << static_cast<unsigned>(s);
@@ -1007,7 +1007,7 @@ namespace GB
 			float fertileHa = 0.0f;
 			for (const Offset& o : m_Offsets)
 			{
-				if (o.Distance > m_Params.SettledRadius) break;
+				if (o.Distance > VillageRadius(b)) break;
 				const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
 				if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
 				const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
@@ -1022,7 +1022,7 @@ namespace GB
 			const float fert = c ? std::max(0.2f, c->Fertility) : 0.2f;
 			// the local wild grain the fields were sown from (H4: a richer landrace gives more)
 			const float grain = c ? c->GrainQuality : 1.0f;
-			const float harvest = b.Fields * m_Params.FieldYield * fert * grain;
+			const float harvest = b.Fields * m_Params.FieldYield * fert * grain * (1.0f + m_Params.SpecialistYield * b.Specialists);   // (its specialists: Grow)
 			b.Harvests += harvest;
 			const float cap = b.Population * m_Params.VillageStoreDays * 1.25f;
 			b.Stores = std::min(cap, b.Stores + harvest);
@@ -1369,12 +1369,73 @@ namespace GB
 
 	// After the harvest, a village past FissionAt sends some of its people to found a daughter village on the best free site it can farm
 	// within FissionRange (kin: friends from the start).
+	const char* VillageGrowthName(VillageGrowth g)
+	{
+		switch (g)
+		{
+		case VillageGrowth::Grow: return "grow";
+		case VillageGrowth::Split: return "split";
+		case VillageGrowth::Hold: return "hold";
+		default: return "auto";
+		}
+	}
+
+	bool ParseVillageGrowth(const std::string& name, VillageGrowth& out)
+	{
+		for (const VillageGrowth g : { VillageGrowth::Auto, VillageGrowth::Grow, VillageGrowth::Split, VillageGrowth::Hold })
+			if (name == VillageGrowthName(g)) { out = g; return true; }
+		return false;
+	}
+
+	bool NomadWorld::SetGrowth(int band, VillageGrowth growth)
+	{
+		if (band < 0 || band >= static_cast<int>(m_Bands.size()) || !m_Bands[static_cast<size_t>(band)].Alive()) return false;
+		Band& b = m_Bands[static_cast<size_t>(band)];
+		if (b.Growth != growth) Log(band, b.Name + " will " + (growth == VillageGrowth::Grow ? std::string("grow in place") : growth == VillageGrowth::Split ? std::string("send its young to found villages")
+			: growth == VillageGrowth::Hold ? std::string("stay as it is") : std::string("decide by itself how to grow")));
+		b.Growth = growth;
+		return true;
+	}
+
+	void NomadWorld::Grow()
+	{
+		for (Band& b : m_Bands)
+		{
+			if (!b.Alive() || b.Bandit || b.Detailed || b.State != BandState::Settled) continue;
+			// how good life is: fed through the year, warm, at peace, and what it knows
+			bool war = false;
+			for (const Band& o : m_Bands) war = war || (o.Id != b.Id && o.Alive() && AtWar(b.Id, o.Id));
+			int skills = 0;
+			for (int k = 0; k < kBandSkillCount; ++k) skills += b.Knows(static_cast<BandSkill>(k)) ? 1 : 0;
+			b.Quality = std::clamp(0.5f * std::min(b.YearSatisfaction, 1.0f) + 0.2f * (1.0f - std::min(b.Cold, 1.0f)) + 0.15f * static_cast<float>(skills) / static_cast<float>(kBandSkillCount)
+				+ (war ? 0.0f : 0.15f), 0.0f, 1.0f);
+			b.Specialists = m_Params.SpecialistsMost * b.Quality * std::clamp((b.Population - 15.0f) / std::max(1.0f, m_Params.SpecialistsFull - 15.0f), 0.0f, 1.0f);
+			// the land: widened while it needs more (its fields fill what it has, or it went hungry) and its rule and its life let it
+			if (b.Growth == VillageGrowth::Split || b.Growth == VillageGrowth::Hold) continue;
+			const float most = m_Params.GrowMost * m_Params.SettledRadius, radius = VillageRadius(b);
+			const float quality = b.Growth == VillageGrowth::Grow ? m_Params.GrowQuality - 0.1f : m_Params.GrowQuality;
+			const bool needs = b.YearSatisfaction < 0.9f || b.Fields >= 0.9f * b.Population * m_Params.FieldsPerPerson;
+			if (radius >= most || b.Quality < quality || !needs) continue;
+			const float wider = std::min(most, radius + m_Params.GrowPerYear * m_Params.SettledRadius);
+			bool room = true;   // (not into another village's land)
+			for (const Band& o : m_Bands)
+				if (o.Id != b.Id && o.Alive() && o.State == BandState::Settled && glm::length(o.Position - b.Position) < 0.85f * (wider + VillageRadius(o))) { room = false; break; }
+			if (!room) continue;
+			b.Radius = wider;
+			Log(b.Id, b.Name + " widens the land it works to " + Fixed(wider * 0.001f, 1) + " km (quality of life " + Fixed(b.Quality, 2) + ", " + Fixed(100.0f * b.Specialists, 0) + "% specialists)");
+		}
+	}
+
 	void NomadWorld::Fission()
 	{
 		std::vector<Band> fresh;
 		for (Band& b : m_Bands)
 		{
-			if (!b.Alive() || b.Bandit || b.Detailed || b.State != BandState::Settled || b.Population < m_Params.FissionAt) continue;
+			if (!b.Alive() || b.Bandit || b.Detailed || b.State != BandState::Settled) continue;
+			// good life keeps the people (a village of quality q splits later); a village that splits by its rule, at the old size
+			float splitAt = b.Growth == VillageGrowth::Split ? m_Params.FissionAt : m_Params.FissionAt * (1.0f + m_Params.StayBonus * b.Quality);
+			if (b.Growth == VillageGrowth::Hold) splitAt *= 1.5f;   // (it holds on to its people till it can bear it no longer)
+			if (b.Population < splitAt) continue;
 			glm::vec2 best{ 0.0f };
 			float bestScore = -1.0f;
 			for (int c = 0; c < 48; ++c)
@@ -1442,7 +1503,8 @@ namespace GB
 				" at " + Fixed(b.Position.x, 0) + " " + Fixed(b.Position.y, 0) + ", people " + Fixed(b.Population, 1) + ", stores " +
 				Fixed(b.Population > 0.0f ? b.Stores / b.Population : 0.0f, 1) + " days, fed " + Fixed(b.Satisfaction, 2) + ", cold " + Fixed(b.Cold, 2) + ", walked " +
 				Fixed(b.Walked, 0) + " km, explored " + Fixed(b.ExploredKm2, 0) + " km2, order " + DescribeBandOrder(b.Order);
-			if (b.State == BandState::Settled) s += ", fields " + Fixed(b.Fields, 1) + " ha";
+			if (b.State == BandState::Settled)
+				s += ", fields " + Fixed(b.Fields, 1) + " ha, land " + Fixed(VillageRadius(b) * 0.001f, 1) + " km, life " + Fixed(b.Quality, 2) + ", specialists " + Fixed(100.0f * b.Specialists, 0) + "%, grows " + VillageGrowthName(b.Growth);
 			s += "\n";
 		}
 		return s;

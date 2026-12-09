@@ -247,6 +247,7 @@ int GBTest_nomads(int, char**)
 		GB::BandOrder settle;
 		GB::ParseBandOrder("settle", settle);
 		w.Order(0, settle);
+		w.SetGrowth(0, GB::VillageGrowth::Split);   // (its rule: past its size a part leaves, whatever its life; the default keeps them longer)
 		w.RunDays(1);
 		const GB::Image a = GB::RenderVillage(plan, catalog, w, 0, 600.0f, 2.0f);
 		Check(a.IsValid() && a.Width == 300 && a.Pixels == GB::RenderVillage(plan, catalog, w, 0, 600.0f, 2.0f).Pixels, "a village's photo is drawn, the same twice");
@@ -284,6 +285,34 @@ int GBTest_nomads(int, char**)
 			Check(w.Allied(0, 1), "and once it likes you, the alliance is made");
 		}
 		Check(w.Propose(0, 0, "war").empty() && w.Propose(0, 99, "ally").empty(), "no word to oneself nor to a band that is not");
+	}
+
+	// A village grows in place (VillageGrowth, NomadWorld::Grow): by its own rule a village that lives well widens the land it works instead of
+	// moving; good life keeps its people and makes specialists; a village whose rule is to split never widens
+	{
+		GB::NomadWorld grows(summary, params);
+		grows.RunDays(365 * 6);
+		int widened = 0, settled = 0;
+		float bestLife = 0.0f;
+		for (const GB::Band& b : grows.Bands())
+		{
+			if (!b.Alive() || b.State != GB::BandState::Settled) continue;
+			++settled;
+			widened += grows.VillageRadius(b) > params.SettledRadius + 1.0f ? 1 : 0;
+			bestLife = std::max(bestLife, b.Quality);
+		}
+		std::fprintf(stderr, "  in 6 years: %d villages, %d widened their land, best quality of life %.2f\n", settled, widened, static_cast<double>(bestLife));
+		Check(settled > 0 && bestLife > 0.0f, "the villages have a quality of life");
+		Check(widened > 0, "and some widen their land instead of moving");
+		Check(grows.StatusText().find("land ") != std::string::npos && grows.StatusText().find("grows auto") != std::string::npos, "the status says so");
+		GB::NomadWorld splits(summary, params);
+		for (const GB::Band& b : splits.Bands()) splits.SetGrowth(b.Id, GB::VillageGrowth::Split);
+		splits.RunDays(365 * 6);
+		bool any = false;
+		for (const GB::Band& b : splits.Bands()) any = any || (b.Alive() && b.Growth == GB::VillageGrowth::Split && splits.VillageRadius(b) > params.SettledRadius + 1.0f);
+		Check(!any, "a village whose rule is to split never widens");
+		GB::VillageGrowth g;
+		Check(GB::ParseVillageGrowth("hold", g) && g == GB::VillageGrowth::Hold && !GB::ParseVillageGrowth("grown", g), "the rules by name");
 	}
 
 	if (failures == 0) std::printf("nomads: ok (hash %016llx)\n", static_cast<unsigned long long>(one.Hash()));
