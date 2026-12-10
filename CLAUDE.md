@@ -264,16 +264,20 @@
   (`Terrain::SetSkirt`): no hay rendija junto a un trozo del otro detalle. Fuera del mapa jugable, cada trozo cercano tiene manadas de
   las especies de pasto de la ecología donde está su hábitat (`GB/Game/PlanFauna.h`: `PlanHerdsFor`, y `PlanHerdAnimal` da el sitio de cada
   animal como función pura del tiempo; nada se guarda), dibujadas hasta 260 m con el cuerpo de la ecología (`planworld herds [n]`; test
-  `plan_fauna`). Solo visuales: nadie las caza. Falta: un salto de tono
-  suave en el borde de los trozos (la capa de suelo de bosque, por trozo), que aldeanos y animales vivan
-  fuera del mapa jugable (hoy solo en él), y el paso 3 (jugar el poblado de la fase nómada).
+  `plan_fauna`). Solo visuales: nadie las caza. Los otros poblados de la fase nómada cerca del mapa jugado (a menos de 6 km) se
+  ven en sus trozos: `LayVillage` (NomadMap.h, la misma disposición que su foto de `RenderVillage`: chozas, parcelas por cultivo, granero,
+  horno, empalizada, bosque talado alrededor y sobre los campos) y su gente por la hora (`VillagerAt`: de día a los campos y al granero, de
+  noche en casa), hasta 1,5 km y 320 m (`PlanWorldView::SetVillages`, `EditorApp::SyncPlanVillages`, `planworld villages [n]`; test de
+  editor `editor_nomads_villages`). Solo visuales. `camera ... ground+<m>` fuera del mapa lee el suelo de los trozos. Falta: un salto de
+  tono suave en el borde de los trozos (la capa de suelo de bosque, por trozo), los caminos entre poblados en 3D, y que los aldeanos del
+  mapa jugado salgan de él.
 - **La fase nómada jugable en el editor** (2026-12-09, paso 3 de `docs/SIGUIENTES_PASOS.md`): `nomads open [semilla] [km] [bandas]`
   (plan, resumen y `NomadWorld`; ventana «Nomads» con el mapa de estrategia, la lista de bandas, días y «Play»; clic en el mapa: tu banda
   va allí), `nomads days <n>`, `nomads order <banda> <orden>` (`ParseBandOrder`), `nomads play [banda] [trozos]` (se asienta si no lo está,
   `SetDetailed`, su poblado como mapa de trozos del plan con los trozos alrededor, el clan de `SettlersOf`: miembros, técnicas aprendidas,
   comida y asentado; `StartPlanGame`), `nomads back` (`SyncDetailed`: gente según los miembros vivos, días de comida, hectáreas de campos; la
   banda vuelve a lo abstracto), `status`, `close` (`Editor/src/NomadsCommand.cpp`, `NomadSession.h`). Test de editor `editor_nomads_play`.
-  Falta: guardar la fase nómada en la partida (hoy solo el mapa jugado), y que los otros poblados cercanos aparezcan como clanes.
+  Los poblados vecinos se ven en 3D (arriba). Falta: guardar la fase nómada en la partida (hoy solo el mapa jugado), y que los otros poblados cercanos sean clanes jugables o con los que tratar en el mapa local.
 - **Costas del plan** (2026-12-09, calidad de los biomas sobre el camino del plan, para construir el mundo por trozos): en `ChunkGroundAt`
   (PlanChunks.cpp), función pura del punto (los trozos casan; `ChunkDesc::Coasts`, por defecto sí): cerca del mar la altura del plan se lee
   en un punto desplazado (bahías y cabos de unos 200 m, calas de unos 60 m); en un tercio de la costa (ruido de 650 m) acantilados de 14-50 m
