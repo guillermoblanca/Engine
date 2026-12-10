@@ -148,6 +148,10 @@ reciben comida. Falta: porteadores como rol propio y la producción guardada en 
 
 ## Paso 7. Pulido visual de los biomas del plan
 
+**Estado (2026-12-10): en curso.** Hecho: límite del bosque por altura (alpino sin frondosas), área por bioma en mundos pequeños
+(`ScalePlanShapes` escala `InlandDecay` y `RiverArea`; desierto cálido del 2 al 6 % a 64 km, humedal del 1 al 2 %), sitios del banco
+nuevos y `biome_bench.py --shots` para probar candidatos. Banco del plan: color 51,9, forma 50,4.
+
 Medir con el banco antes y después: `tools/biome_bench.py --only plan_<bioma> --compare ...`.
 
 - **Alpino:** salen frondosas a casi 2 000 m. La altura (`Temperature`, la cota de nieve) debe pesar más que la zona en

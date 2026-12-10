@@ -217,8 +217,8 @@
    "name": "plan_taiga",
    "world": "plan",
    "plan": [
-    3456,
-    -12416,
+    -20608,
+    -6784,
     7,
     64,
     400
@@ -243,8 +243,8 @@
    "name": "plan_temperate",
    "world": "plan",
    "plan": [
-    11648,
-    -1920,
+    -20608,
+    9344,
     7,
     64,
     400
@@ -252,10 +252,10 @@
    "hour": 10,
    "camera": [
     20,
-    6,
-    60,
+    12,
+    140,
     0,
-    "ground+4",
+    "ground+30",
     0
    ],
    "ref": "temperate"
@@ -264,8 +264,8 @@
    "name": "plan_tundra",
    "world": "plan",
    "plan": [
-    18560,
-    -26752,
+    24448,
+    -20352,
     7,
     64,
     400
@@ -285,8 +285,8 @@
    "name": "plan_savanna",
    "world": "plan",
    "plan": [
-    9088,
-    21632,
+    8832,
+    21376,
     7,
     64,
     400
@@ -306,10 +306,10 @@
    "name": "plan_desert",
    "world": "plan",
    "plan": [
-    56448,
-    24960,
+    19584,
+    15744,
     7,
-    128,
+    64,
     400
    ],
    "hour": 16,
@@ -351,9 +351,9 @@
   {
    "name": "plan_rocky_coast",
    "world": "plan",
-   "plan": [ -28182, -5664, 7, 64, 500 ],
+   "plan": [ 22400, 2176, 7, 64, 500 ],
    "hour": 11,
-   "camera": [ 200, 12, 160, 0, "ground+8", 0 ],
+   "camera": [ 0, 12, 160, 0, "ground+8", 0 ],
    "ref": "rocky_coast"
   },
   {

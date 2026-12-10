@@ -289,8 +289,9 @@ def main():
     p.add_argument("--quality", default="medium")
     p.add_argument("--measure-only", action="store_true")
     p.add_argument("--compare", default="", help="a bench.json of an earlier pass: its scores are shown beside the new ones")
+    p.add_argument("--shots", default=SHOTS, help="another shots file (to try candidate sites or cameras; refs relative to the default's)")
     a = p.parse_args()
-    with open(SHOTS, encoding="utf-8") as f:
+    with open(a.shots, encoding="utf-8") as f:
         shots = json.load(f)["shots"]
     if a.only:
         wanted = set(a.only.split(","))

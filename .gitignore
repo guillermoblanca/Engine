@@ -40,3 +40,5 @@ __pycache__/
 
 # reference pictures rendered locally (tools/biome_bench.py, tools/tree_refs.py)
 referencias/
+
+qa_artifacts/

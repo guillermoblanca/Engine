@@ -589,7 +589,8 @@ namespace GB
 		for (size_t k = 0; k < count; ++k)
 		{
 			if (sea[k]) continue;
-			float w = 0.33f * std::log10(1.0f + plan.Flow[k]) + 0.00035f * plan.Precipitation[k] - 0.22f * plan.Slope[k];
+			// (the flow as many river-makers as it holds: a small world's RiverArea is smaller, ScalePlanShapes, and so are its basins)
+			float w = 0.33f * std::log10(1.0f + plan.Flow[k] * 80.0f / std::max(1.0f, desc.RiverArea)) + 0.00035f * plan.Precipitation[k] - 0.22f * plan.Slope[k];
 			if (plan.FreshWater[k] < desc.Cell * 1.5f && plan.Slope[k] < 2.0f) w += 0.12f;
 			plan.Wetness[k] = std::clamp(w, 0.0f, 1.0f);
 		}

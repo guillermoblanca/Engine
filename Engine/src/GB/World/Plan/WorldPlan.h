@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include "GB/World/Plan/WorldBiomes.h"
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -67,7 +68,7 @@ namespace GB
 		float Orographic = 0.55f;             // how much of the wind's water a 1000 m climb of the broad relief wrings out (e^-x)
 		float UpslopeRain = 14.0f;            // extra rain per unit of upslope gradient (a windward slope is wetter)
 		float TradeWindsAbove = 21.0f;        // where the sea-level mean is warmer, the wind comes from the east (trade winds); else from the west
-		float DryBelt = 22.0f, DryBeltWidth = 4.0f, DryBeltStrength = 0.42f;   // the subtropical dry belt, by sea-level temperature
+		float DryBelt = 22.0f, DryBeltWidth = 4.0f, DryBeltStrength = 0.6f;   // the subtropical dry belt, by sea-level temperature
 		// Water
 		float RiverArea = 80.0f;              // km2 of drainage (weighted by the rain, relative to 1000 mm) that make a river
 		float LakeDepth = 3.0f;               // metres a hollow must fill to be a lake
@@ -123,6 +124,10 @@ namespace GB
 		const float scale = desc.Size / 256000.0f;
 		desc.ContinentScale *= scale < 0.35f ? 0.35f : (scale > 1.0f ? 1.0f : scale);
 		desc.MountainScale *= scale < 0.5f ? 0.5f : (scale > 1.0f ? 1.0f : scale);
+		// a small world is a continent in little: the wind dries over its width as over a big one's (else no desert inland), and the
+		// rivers that gather its smaller basins wet its lowlands as much (else hardly a marsh)
+		desc.InlandDecay *= scale < 0.25f ? 0.125f : (scale > 1.0f ? 1.0f : scale * std::sqrt(scale));   // (a little faster than the size)
+		desc.RiverArea *= scale < 0.25f ? 0.25f : (scale > 1.0f ? 1.0f : scale);
 	}
 
 	WorldPlan BuildWorldPlan(const WorldPlanDesc& desc, const WorldBiomeCatalog& catalog);
