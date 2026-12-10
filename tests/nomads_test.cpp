@@ -4,6 +4,7 @@
 // is sane. CPU only, on a small world so it runs in a moment.
 #include "GB/Core/Jobs.h"
 #include "GB/Game/NomadMap.h"
+#include "GB/World/Plan/PlanChunks.h"
 #include "GB/Game/Nomads.h"
 #include <algorithm>
 #include <atomic>
@@ -251,6 +252,33 @@ int GBTest_nomads(int, char**)
 		w.RunDays(1);
 		const GB::Image a = GB::RenderVillage(plan, catalog, w, 0, 600.0f, 2.0f);
 		Check(a.IsValid() && a.Width == 300 && a.Pixels == GB::RenderVillage(plan, catalog, w, 0, 600.0f, 2.0f).Pixels, "a village's photo is drawn, the same twice");
+		// the village's things as the editor's 3D view lays them (LayVillage: the photo draws the same), and its people by the hour
+		{
+			const GB::ChunkDesc chunks;
+			const GB::VillageGround dry = [&](glm::vec2 q, float* slope)
+			{
+				uint8_t water = 0;
+				const float h = GB::ChunkGroundAt(plan, chunks, q, &water);
+				if (slope) *slope = std::max(std::abs(GB::ChunkGroundAt(plan, chunks, q + glm::vec2(4.0f, 0.0f)) - h), std::abs(GB::ChunkGroundAt(plan, chunks, q + glm::vec2(0.0f, 4.0f)) - h)) / 4.0f;
+				return water == 0;
+			};
+			const GB::VillageLayout lay = GB::LayVillage(w, 0, dry, 600.0f);
+			const GB::Band& v = *w.Find(0);
+			Check(lay.Settled && static_cast<int>(lay.Huts.size()) == static_cast<int>(std::ceil(v.Population / 5.0f)) && lay.Granary > 0.0f, "a settled village has a hut a family and its granary");
+			bool apart = true;
+			for (size_t i = 0; i < lay.Huts.size(); ++i) for (size_t j = i + 1; j < lay.Huts.size(); ++j) apart = apart && glm::length(lay.Huts[i] - lay.Huts[j]) > 16.0f;
+			Check(apart, "its huts stand apart");
+			int out = 0, asleep = 0, same = 0;
+			for (int i = 0; i < 40; ++i)
+			{
+				const GB::Villager noon = GB::VillagerAt(lay, i, 3, 12.0f), night = GB::VillagerAt(lay, i, 3, 1.0f);
+				out += noon.Visible ? 1 : 0;
+				asleep += night.Visible ? 0 : 1;
+				same += noon.Position == GB::VillagerAt(lay, i, 3, 12.0f).Position ? 1 : 0;
+			}
+			std::printf("village 0: %zu huts, %zu plots, %d of 40 out at noon, %d asleep at 1 h\n", lay.Huts.size(), lay.Plots.size(), out, asleep);
+			Check(out == 40 && asleep == 40 && same == 40, "its people are out by day and home at night, the same each time");
+		}
 		w.RunDays(365);
 		bool daughter = false;
 		for (const GB::Band& b : w.Bands()) daughter = daughter || (!b.Bandit && b.Origin == 0 && b.State == GB::BandState::Settled);

@@ -912,7 +912,13 @@ namespace GB::Editor
 				// y "ground" (or "ground+<m>"): the height of the terrain there, plus that much (an eye-level shot without knowing the ground's height)
 				const float x = static_cast<float>(std::atof(a[3].c_str())), z = static_cast<float>(std::atof(a[5].c_str()));
 				float y = static_cast<float>(std::atof(a[4].c_str()));
-				if (a[4].rfind("ground", 0) == 0 && m_World.IsBuilt()) y = m_World.GetTerrain().GetHeight(x, z) + (a[4].size() > 7 ? static_cast<float>(std::atof(a[4].c_str() + 7)) : 0.0f);
+				if (a[4].rfind("ground", 0) == 0 && (m_World.IsBuilt() || m_PlanView.IsOpen()))
+				{
+					// (past the map played, over the plan's chunks: their ground)
+					const float half = 0.5f * m_PlanView.Play().Size;
+					const bool past = m_PlanView.IsOpen() && (!m_World.IsBuilt() || std::abs(x) > half || std::abs(z) > half);
+					y = (past ? m_PlanView.GroundAt(x, z) : m_World.GetTerrain().GetHeight(x, z)) + (a[4].size() > 7 ? static_cast<float>(std::atof(a[4].c_str() + 7)) : 0.0f);
+				}
 				m_Orbit.Target = { x, y, z };
 			}
 			return { true, "camera placed" };
@@ -1730,6 +1736,7 @@ namespace GB::Editor
 		part(kBuildActors);
 		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); if (m_Undergrowth) m_World.AddUndergrowth(m_Scene); m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
 		m_PlanView.Species = &m_Ecology.Species;   // (the herds of the plan's chunks: the ecology's grazing species, PlanFauna.h)
+		SyncPlanVillages();
 		if (m_PlanView.IsOpen()) { m_PlanView.Update(m_Camera.Position); m_PlanView.AddToScene(m_Scene, m_Camera.Position); }   // (the plan's chunks round the map)
 		part(kBuildWorld);
 		const auto renderStart = std::chrono::steady_clock::now();

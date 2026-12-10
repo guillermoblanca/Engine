@@ -26,5 +26,9 @@ namespace GB::Editor
 		std::unique_ptr<Texture2D> Map;          // the strategy map, made again when Dirty
 		bool Dirty = true;
 		int MapWidth = 0, MapHeight = 0;
+		// the villages drawn round the map played (PlanWorldView::SetVillages): laid out again when the days go by or the map moves
+		int VillagesDay = -1, VillagesPlaying = -2;
+		glm::vec2 VillagesSite{ 0.0f };
+		float VillagesNear = 6000.0f;            // metres from the map played: the villages nearer are drawn
 	};
 }

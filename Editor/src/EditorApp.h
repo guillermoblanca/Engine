@@ -191,6 +191,7 @@ namespace GB::Editor
 		CommandResult StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled);
 		CommandResult NomadsCommand(const std::vector<std::string>& a);   // `nomads` (NomadsCommand.cpp): step 3 of docs/SIGUIENTES_PASOS.md
 		void DrawNomadsWindow();
+		void SyncPlanVillages();   // the nomad phase's villages round the map played, drawn by m_PlanView (NomadsCommand.cpp)
 		std::unique_ptr<NomadSession> m_Nomads;
 		bool m_ShowNomads = false;
 		void DrawPlanWorldMap();      // the plan from above: where the camera and the map played are; a click takes the camera there

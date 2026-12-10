@@ -127,6 +127,7 @@ namespace GB::Editor
 			return { true, "far chunks to " + std::to_string(static_cast<int>(m_PlanView.FarRadius)) + " m, " + std::to_string(m_PlanView.FarResolution) + " samples a side, maps of " +
 				std::to_string(m_PlanView.FarSurfaceMap) + " texels" };
 		}
+		if (sub == "villages") return { true, m_PlanView.VillagesNear({ m_Camera.Position.x, m_Camera.Position.z }, static_cast<int>(number(1, 5.0f))) };
 		if (sub == "herds") return { true, m_PlanView.HerdsNear({ m_Camera.Position.x, m_Camera.Position.z }, static_cast<int>(number(1, 5.0f))) };
 		if (sub == "far")
 		{
@@ -170,7 +171,7 @@ namespace GB::Editor
 				static_cast<double>(local.x), static_cast<double>(local.z));
 			return { true, text };
 		}
-		return { false, "usage: planworld open [seed] [km] [x z] [chunks] | play <x z> [chunks] | start [members] [clans] | go <x z> | map [off] | status | reach <m> | ring <m> [samples] | far <m> | close" };
+		return { false, "usage: planworld open [seed] [km] [x z] [chunks] | play <x z> [chunks] | start [members] [clans] | go <x z> | map [off] | status | reach <m> | ring <m> [samples] | far <m> | herds [n] | villages [n] | close" };
 	}
 
 	void EditorApp::DrawPlanWorldMap()

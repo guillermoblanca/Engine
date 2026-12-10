@@ -1,0 +1,19 @@
+# The other villages of the nomad phase round the map played (PlanWorldView::SetVillages, NomadMap.h's LayVillage): the world of seed 7 (64 km,
+# 8 bands) twenty years on; band 2 (Isira) is played on its village's map and its neighbour band 4 (Galel, about 4 km west) stands on the plan's
+# chunks with its huts, fields, granary and palisade, its people out by day and home at night (VillagerAt). A failed line fails the test.
+nomads open 7 64 8
+nomads days 7300
+nomads play 2
+play off
+wait 1
+qa expect "planworld villages" "band 4 at -4107 29: 5 huts, [0-9]+ plots, 25 people"
+time 10
+camera 20 18 45 -4107 ground+1 29
+wait 30
+qa expect "planworld status" "1 villages \([1-9][0-9]* people drawn\)"
+time 1
+wait 2
+qa expect "planworld status" "1 villages .0 people drawn"
+nomads close
+planworld close
+quit

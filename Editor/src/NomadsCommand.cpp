@@ -148,6 +148,41 @@ namespace GB::Editor
 		return { false, "usage: nomads open [seed] [km] [bands] | days <n> | order <band> <order> | play [band] [chunks] | back | ally|peace|war <band> | rules <band> <auto|grow|split|hold> | map [off] | status | close" };
 	}
 
+	void EditorApp::SyncPlanVillages()
+	{
+		m_PlanView.Hour = std::fmod(m_Tod.Hours, 24.0f);
+		const bool same = m_Nomads && m_PlanView.IsOpen() && m_PlanView.Seed() == m_Nomads->Seed && m_PlanView.Km() == m_Nomads->Km;
+		if (!same)
+		{
+			if (!m_PlanView.Villages().empty()) m_PlanView.SetVillages({});
+			if (m_Nomads) m_Nomads->VillagesDay = -1;
+			return;
+		}
+		NomadSession& s = *m_Nomads;
+		const NomadWorld& world = *s.World;
+		const glm::vec2 site = m_PlanView.Origin();
+		if (s.VillagesDay == world.Day() && s.VillagesPlaying == s.Playing && s.VillagesSite == site) return;
+		s.VillagesDay = world.Day();
+		s.VillagesPlaying = s.Playing;
+		s.VillagesSite = site;
+		// the other villages near the map (the one played is the map itself), laid out as their photos are (LayVillage) on the plan's ground
+		const WorldPlan& plan = m_PlanView.Plan();
+		const ChunkDesc chunks = m_PlanView.Chunks();
+		const VillageGround dry = [&](glm::vec2 p, float* slope)
+		{
+			uint8_t water = 0;
+			const float h = ChunkGroundAt(plan, chunks, p, &water);
+			if (slope) *slope = std::max(std::abs(ChunkGroundAt(plan, chunks, p + glm::vec2(4.0f, 0.0f)) - h), std::abs(ChunkGroundAt(plan, chunks, p + glm::vec2(0.0f, 4.0f)) - h)) / 4.0f;
+			return water == 0;
+		};
+		std::vector<VillageLayout> villages;
+		for (const Band& b : world.Bands())
+			if (b.Alive() && !b.Bandit && b.State == BandState::Settled && b.Id != s.Playing && glm::distance(b.Position, site) < s.VillagesNear)
+				villages.push_back(LayVillage(world, b.Id, dry));
+		m_PlanView.Day = world.Day();
+		m_PlanView.SetVillages(std::move(villages));
+	}
+
 	void EditorApp::DrawNomadsWindow()
 	{
 		if (!m_Nomads) return;

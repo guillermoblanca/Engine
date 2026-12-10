@@ -4,6 +4,7 @@
 // the map being played (the editor's own world: a map of whole chunks, PlaySite), which they leave out; far ones are dropped. Each chunk
 // draws its terrain (its layers, tints and zones), its trees and rocks near the camera, its lakes and rivers; one sea at the plan's level
 // (0 m) runs under them all. Coordinates: the editor's are the play map's (local = world - Origin).
+#include "GB/Game/NomadMap.h"
 #include "GB/Game/PlanFauna.h"
 #include "GB/Game/PlanWorld.h"
 #include "GB/Renderer/Mesh.h"
@@ -78,6 +79,18 @@ namespace GB::Editor
 		float FaunaReach = 260.0f;
 		int HerdsDrawn() const { return m_HerdsDrawn; }
 		std::string HerdsNear(glm::vec2 eye, int most) const;   // the nearest herds: "<species> x<count> at <x> <z>" (editor coordinates), one a line
+		// The villages of the nomad phase round the map played (NomadMap.h's LayVillage: the same huts, fields, granary and palisade as its photo),
+		// in world metres; the editor gives them (`nomads`: those near the map, again when its days go by). Their things are drawn to VillageReach
+		// on the ground of the plan (none inside the map played), their people (VillagerAt, by Day and Hour) to PeopleReach, and the chunks'
+		// trees are cut round each as its photo cuts them. Visual only.
+		void SetVillages(std::vector<VillageLayout> villages);
+		const std::vector<VillageLayout>& Villages() const { return m_VillageLayouts; }
+		float VillageReach = 1500.0f;
+		float PeopleReach = 320.0f;
+		int Day = 0;
+		float Hour = 12.0f;
+		int PeopleDrawn() const { return m_PeopleDrawn; }
+		std::string VillagesNear(glm::vec2 eye, int most) const;   // "<band> at <x> <z>: <huts> huts, <plots> plots, <people> people" (editor coordinates)
 		int Workers = 3;              // chunks built at once
 		int UploadsPerFrame = 1;
 
@@ -126,5 +139,19 @@ namespace GB::Editor
 		std::chrono::steady_clock::time_point m_Start = std::chrono::steady_clock::now();
 		int m_HerdsDrawn = 0;
 		void AddHerds(Scene& scene, const Chunk& c, const glm::vec3& off, glm::vec2 eye, double time);   // a procedural rock costs tens of ms: made once for every chunk with it
+		struct VillageMesh
+		{
+			glm::vec2 Centre{ 0.0f };     // world metres
+			float Cleared = 0.0f;
+			float Extent = 0.0f;         // metres from the centre to its farthest field
+			size_t Layout = 0;            // its index in m_VillageLayouts
+			std::unique_ptr<Mesh> Walls, Roofs, Wood, Fields[4];
+		};
+		std::vector<VillageLayout> m_VillageLayouts;
+		std::vector<VillageMesh> m_VillageMeshes;
+		int m_PeopleDrawn = 0;
+		bool InPlay(glm::vec2 world) const;   // inside the map played (drawn by it, not here)
+		void AddVillages(Scene& scene, glm::vec2 eye);
+		bool InClearing(glm::vec2 world, uint32_t salt, const std::vector<int>& near) const;   // a tree there is cut (a village's clearing, thinning out at its edge, or its fields)
 	};
 }

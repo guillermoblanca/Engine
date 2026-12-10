@@ -176,6 +176,7 @@ set_tests_properties(editor_plan_world PROPERTIES FIXTURES_SETUP plan_world_save
 set_tests_properties(editor_plan_world_load PROPERTIES FIXTURES_REQUIRED plan_world_save)
 # Step 3: the nomad phase, a band played in full on its village and back (NomadsCommand.cpp)
 gb_editor_script_test(editor_nomads_play nomads_play.txt "nomads status' says /day 120" --step=60)
+gb_editor_script_test(editor_nomads_villages nomads_villages.txt "planworld status' says /1 villages .0 people" --step=60)   # (the other villages drawn round it)
 # V0 (docs/VISION_MUNDO_VIVO.md): the player takes over a member of another clan (`game become`), saves, loads and is still that member
 gb_editor_script_test(editor_become v0_become.txt "says /.*live checks, 0 violation" --step=60)
 # V1: the world's history and the members' memories are written while the clans live, shown in the story sheet and kept by save and load
