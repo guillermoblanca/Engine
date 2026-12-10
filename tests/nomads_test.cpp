@@ -266,7 +266,7 @@ int GBTest_nomads(int, char**)
 			const GB::Band& v = *w.Find(0);
 			Check(lay.Settled && static_cast<int>(lay.Huts.size()) == static_cast<int>(std::ceil(v.Population / 5.0f)) && lay.Granary > 0.0f, "a settled village has a hut a family and its granary");
 			bool apart = true;
-			for (size_t i = 0; i < lay.Huts.size(); ++i) for (size_t j = i + 1; j < lay.Huts.size(); ++j) apart = apart && glm::length(lay.Huts[i] - lay.Huts[j]) > 16.0f;
+			for (size_t i = 0; i < lay.Huts.size(); ++i) for (size_t j = i + 1; j < lay.Huts.size(); ++j) apart = apart && glm::length(lay.Huts[i] - lay.Huts[j]) > 12.0f;
 			Check(apart, "its huts stand apart");
 			int out = 0, asleep = 0, same = 0;
 			for (int i = 0; i < 40; ++i)
@@ -278,6 +278,43 @@ int GBTest_nomads(int, char**)
 			}
 			std::printf("village 0: %zu huts, %zu plots, %d of 40 out at noon, %d asleep at 1 h\n", lay.Huts.size(), lay.Plots.size(), out, asleep);
 			Check(out == 40 && asleep == 40 && same == 40, "its people are out by day and home at night, the same each time");
+		}
+		{
+			// a village of given numbers on open dry ground: its fields a patchwork (no field over another, turned several ways, as many
+			// hectares as it works), its palisade round every hut and not a circle
+			GB::VillageSpec spec;
+			spec.Band = 3;
+			spec.People = 35.0f;
+			spec.Fields = 17.0f;
+			spec.Fought = true;
+			const GB::VillageLayout lay = GB::LayVillage(spec, [](glm::vec2, float* slope) { if (slope) *slope = 0.0f; return true; });
+			float area = 0.0f;
+			bool overlap = false;
+			std::vector<int> ways(12, 0);
+			for (size_t i = 0; i < lay.Plots.size(); ++i)
+			{
+				const GB::VillagePlot& f = lay.Plots[i];
+				area += 4.0f * f.Half * f.Half;
+				for (size_t j = 0; j < lay.Plots.size(); ++j) overlap = overlap || (i != j && lay.Plots[j].Inside(f.Centre));
+				const glm::vec2 e = f.Corners[3] - f.Corners[0];
+				ways[static_cast<size_t>(std::fmod(std::atan2(e.y, e.x) + 6.2831853f, 3.14159265f) / 3.14159265f * 12.0f) % 12] = 1;
+			}
+			int turned = 0;
+			for (const int w : ways) turned += w;
+			bool inside = !lay.Wall.empty();
+			for (const glm::vec2& h : lay.Huts)
+			{
+				bool in = false;   // (even-odd rule)
+				for (size_t k = 0, j = lay.Wall.size() - 1; k < lay.Wall.size(); j = k++)
+					if ((lay.Wall[k].y > h.y) != (lay.Wall[j].y > h.y) && h.x < (lay.Wall[j].x - lay.Wall[k].x) * (h.y - lay.Wall[k].y) / (lay.Wall[j].y - lay.Wall[k].y) + lay.Wall[k].x) in = !in;
+				inside = inside && in;
+			}
+			float nearest = 1e9f, farthest = 0.0f;
+			for (const glm::vec2& q : lay.Wall) { nearest = std::min(nearest, glm::length(q - lay.Centre)); farthest = std::max(farthest, glm::length(q - lay.Centre)); }
+			std::printf("test village: %zu huts, %zu fields (%.1f ha, %d ways), %zu tracks, palisade %.0f-%.0f m out\n", lay.Huts.size(), lay.Plots.size(),
+				static_cast<double>(area * 1e-4f), turned, lay.Paths.size(), static_cast<double>(nearest), static_cast<double>(farthest));
+			Check(area >= 0.9f * spec.Fields * 1e4f && !overlap && turned >= 4, "its fields are a patchwork of its hectares");
+			Check(inside && farthest > 1.2f * nearest && !lay.Gates.empty(), "its palisade goes round every hut, not in a circle, with gates");
 		}
 		w.RunDays(365);
 		bool daughter = false;

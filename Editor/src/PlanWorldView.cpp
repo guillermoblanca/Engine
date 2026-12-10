@@ -54,6 +54,11 @@ namespace GB::Editor
 		m_Sea.reset();
 		m_Map.reset();
 		m_RockCache.clear();
+		m_NomadVillages.clear();
+		m_TestVillages.clear();
+		m_VillageLayouts.clear();
+		m_VillageMeshes.clear();
+		m_Desc.Villages.reset();
 		m_PartMs[0] = m_PartMs[1] = m_PartMs[2] = 0.0;
 		m_Plan.reset();
 		m_Catalog.reset();
@@ -92,6 +97,14 @@ namespace GB::Editor
 	{
 		if (!m_Plan) return;
 		const glm::vec2 eye = ToWorld(camera);
+		// chunks built before the villages' ground changed: dropped once their build is done (then built again as any other wanted)
+		for (auto it = m_Resident.begin(); it != m_Resident.end();)
+		{
+			Chunk& c = it->second;
+			if (c.Stale && c.Pending.valid() && c.Pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready) c.Pending.get();
+			if (c.Stale && !c.Pending.valid()) it = m_Resident.erase(it);
+			else ++it;
+		}
 		// done builds: uploaded a few a frame (the GPU's part is on this thread)
 		int uploads = 0;
 		for (auto& [k, c] : m_Resident)
@@ -270,6 +283,7 @@ namespace GB::Editor
 				{
 					const glm::vec3 p = r.Position + off;
 					if (glm::distance(glm::vec2(p.x, p.z), eye) > RockReach || r.Variant < 0 || static_cast<size_t>(r.Variant) >= c.Rocks.size()) continue;
+					if (!villages.empty() && OnVillageGround(c.Centre + glm::vec2(r.Position.x, r.Position.z), villages)) continue;   // (none in a hamlet, on a field or a track)
 					c.Rocks[static_cast<size_t>(r.Variant)]->AddToScene(scene, p, r.Yaw, r.Scale, 0.12f * r.Scale);
 				}
 		}
@@ -419,7 +433,20 @@ namespace GB::Editor
 
 	void PlanWorldView::SetVillages(std::vector<VillageLayout> villages)
 	{
-		m_VillageLayouts = std::move(villages);
+		m_NomadVillages = std::move(villages);
+		LayVillageMeshes();
+	}
+
+	void PlanWorldView::SetTestVillages(std::vector<VillageLayout> villages)
+	{
+		m_TestVillages = std::move(villages);
+		LayVillageMeshes();
+	}
+
+	void PlanWorldView::LayVillageMeshes()
+	{
+		m_VillageLayouts = m_NomadVillages;
+		m_VillageLayouts.insert(m_VillageLayouts.end(), m_TestVillages.begin(), m_TestVillages.end());
 		m_VillageMeshes.clear();
 		if (!m_Plan) return;
 		auto ground = [&](glm::vec2 w, bool* wet = nullptr)
@@ -429,6 +456,31 @@ namespace GB::Editor
 			if (wet) *wet = water != 0;
 			return h;
 		};
+		// what they make of the ground: the chunks they touch are built again with it
+		auto marks = std::make_shared<PlanVillageGround>();
+		for (const VillageLayout& v : m_VillageLayouts)
+		{
+			if (!v.Settled) continue;
+			marks->Clearings.push_back({ v.Centre, v.Cleared, 0.6f * v.Cleared + 40.0f });
+			for (const VillagePlot& f : v.Plots) marks->Fields.push_back(f.Corners);
+			for (const auto& path : v.Paths)
+				for (size_t k = 1; k < path.size(); ++k) marks->Tracks.push_back({ path[k - 1], path[k], 4.0f });
+			for (const glm::vec2& h : v.Huts) marks->Yards.push_back({ h, 7.0f, 0.7f });
+			marks->Yards.push_back({ v.Centre, 0.55f * v.Hamlet, 0.45f });
+		}
+		const PlanVillageGround none;
+		const PlanVillageGround& before = m_Desc.Villages ? *m_Desc.Villages : none;
+		if (!(before == *marks))
+		{
+			for (auto& [k, c] : m_Resident)
+			{
+				const glm::vec2 half(0.5f * m_Chunks.Size);
+				if (before.Touches(c.Centre - half, c.Centre + half) || marks->Touches(c.Centre - half, c.Centre + half)) c.Stale = true;
+			}
+			m_Desc.Villages = marks->Clearings.empty() ? nullptr : std::shared_ptr<const PlanVillageGround>(marks);
+		}
+		const VisualLibrary* library = Visuals ? &Visuals->Library() : nullptr;
+		auto has = [&](const char* id) { return library && library->Buildings.count(id) > 0; };
 		for (size_t index = 0; index < m_VillageLayouts.size(); ++index)
 		{
 			const VillageLayout& v = m_VillageLayouts[index];
@@ -438,84 +490,122 @@ namespace GB::Editor
 			vm.Cleared = v.Cleared;
 			vm.Extent = std::max(v.Cleared + 0.6f * v.Cleared + 40.0f, v.Hamlet + 12.0f);
 			vm.Layout = index;
-			MeshData walls, roofs, wood, fields[4];
-			// (each mesh in metres from the village's centre at the plan's height 0: drawn moved there)
+			// (each thing in metres from the village's centre at the plan's height 0: drawn moved there)
 			auto local = [&](glm::vec2 w, float y) { return glm::vec3(w.x - v.Centre.x, y, w.y - v.Centre.y); };
-			// a round hut a family: wattle and daub walls under a thatch cone, sunk a little into the ground (level on a slope)
-			const MeshData wall = ProcMesh::Cylinder(2.8f, 2.7f, 1.7f, 12, false), roof = ProcMesh::Cylinder(3.6f, 0.0f, 2.9f, 12, true);
-			for (const glm::vec2& hut : v.Huts)
+			auto level = [&](glm::vec2 p, float r)   // (the lowest ground under a footprint: no floor in the air on a slope)
 			{
-				if (InPlay(hut)) continue;
-				const float h = std::min({ ground(hut), ground(hut + glm::vec2(2.5f, 0.0f)), ground(hut - glm::vec2(2.5f, 0.0f)), ground(hut + glm::vec2(0.0f, 2.5f)), ground(hut - glm::vec2(0.0f, 2.5f)) });
-				const float yaw = 6.2831853f * VillageUnit(static_cast<uint64_t>(v.Band), static_cast<uint64_t>(hut.x * 3.0f + hut.y * 7.0f));
-				walls.Append(wall, PlaceAt(local(hut, h - 0.25f), yaw));
-				roofs.Append(roof, PlaceAt(local(hut, h + 1.3f), yaw));
-			}
-			// the granary in the middle on its posts (bigger with pottery), a kiln's dome beside it, a furnace's stack
-			if (v.Granary > 0.0f && !InPlay(v.Centre))
+				return std::min({ ground(p), ground(p + glm::vec2(r, 0.0f)), ground(p - glm::vec2(r, 0.0f)), ground(p + glm::vec2(0.0f, r)), ground(p - glm::vec2(0.0f, r)) });
+			};
+			auto put = [&](const char* id, glm::vec2 p, float yaw, float r)
 			{
-				const float h = ground(v.Centre), side = 0.9f * v.Granary;
-				for (int k = 0; k < 4; ++k)
-					wood.Append(ProcMesh::Box({ 0.3f, 1.4f, 0.3f }), PlaceAt(local(v.Centre + glm::vec2(k % 2 ? 0.4f : -0.4f, k < 2 ? 0.4f : -0.4f) * side, h + 0.4f)));
-				walls.Append(ProcMesh::Box({ side, 2.0f, side }), PlaceAt(local(v.Centre, h + 2.0f)));
-				roofs.Append(ProcMesh::Cylinder(0.85f * side, 0.0f, 1.8f, 4, true), PlaceAt(local(v.Centre, h + 3.0f), 0.785398f));
-				const glm::vec2 east = v.Centre + glm::vec2(side + 4.0f, 0.0f), west = v.Centre - glm::vec2(side + 4.0f, 0.0f);
-				if (v.Kiln) walls.Append(ProcMesh::Blob({ 1.4f, 1.1f, 1.4f }, 1, 0.08f, 7u, -0.2f), PlaceAt(local(east, ground(east))));
-				if (v.Furnace) walls.Append(ProcMesh::Cylinder(0.9f, 0.5f, 2.4f, 8, true), PlaceAt(local(west, ground(west) - 0.2f)));
-			}
-			// the palisade once it has fought: a post every metre and a bit round the hamlet, none in the water, gaps for the gates
-			if (v.Palisade)
+				if (!has(id) || InPlay(p)) return;
+				vm.Things.emplace_back(id, PlaceAt(local(p, level(p, r) - 0.05f), yaw));
+			};
+			// the huts, each with its door to the middle, and now and then a rack, a frame or a quern beside it
+			static const char* const kYard[] = { "drying_rack", "smoking_rack", "hide_frame", "quern" };
+			for (size_t h = 0; h < v.Huts.size(); ++h)
 			{
-				const float r = v.Hamlet + 8.0f;
-				const int posts = static_cast<int>(6.2831853f * r / 1.1f);
-				const MeshData post = ProcMesh::Cylinder(0.16f, 0.1f, 2.6f, 5, true);
-				for (int k = 0; k < posts; ++k)
+				const glm::vec2 hut = v.Huts[h], toMiddle = v.Centre - hut;
+				const float yaw = std::atan2(toMiddle.x, toMiddle.y);
+				// (the house of its climate: a hide shelter on the tundra, now and then a longhouse among the taiga's huts)
+				const bool tundra = v.Zone == ClimateZone::Tundra, hall = v.Zone == ClimateZone::Taiga && h % 3 == 1;
+				put(tundra ? "shelter" : hall ? "longhouse" : "hut", hut, hall ? yaw + 1.5707963f : yaw, hall ? 3.6f : 2.0f);
+				const float u = VillageUnit(static_cast<uint64_t>(v.Band) * 977 + 3, h);
+				if (u < 0.4f)
 				{
-					const float a = 6.2831853f * static_cast<float>(k) / static_cast<float>(posts);
-					const glm::vec2 p = v.Centre + glm::vec2(std::cos(a), std::sin(a)) * r;
-					bool wet = false;
-					const float h = ground(p, &wet);
-					if (wet || InPlay(p) || k % 37 < 2) continue;
-					wood.Append(post, PlaceAt(local(p, h - 0.4f)));
+					const float side = (u < 0.2f ? 1.0f : -1.0f) * 4.5f;
+					const glm::vec2 across = glm::normalize(glm::vec2(toMiddle.y, -toMiddle.x) + glm::vec2(1e-4f, 0.0f));
+					put(kYard[static_cast<size_t>(u * 10.0f) % 4], hut + across * side + glm::normalize(toMiddle + glm::vec2(1e-4f, 0.0f)) * 2.0f, yaw, 1.0f);
 				}
 			}
-			// the fields: each plot a sheet laid on the ground (5 x 5 samples), in its crop's colour
-			for (const VillagePlot& f : v.Plots)
+			// the granary in the middle, the hearth beside it, a kiln and a forge with the skills
+			if (v.Granary > 0.0f)
 			{
-				vm.Extent = std::max(vm.Extent, glm::length(f.Centre - v.Centre) + 1.42f * f.Half);
-				if (InPlay(f.Centre)) continue;
-				MeshData& m = fields[std::clamp(f.Crop, 0, 3)];
-				const uint32_t first = static_cast<uint32_t>(m.Vertices.size());
-				constexpr int kN = 5;
-				auto sample = [&](int i, int j) { return f.Centre + (glm::vec2(static_cast<float>(i), static_cast<float>(j)) / static_cast<float>(kN - 1) * 2.0f - 1.0f) * f.Half; };
-				float hs[kN][kN];
-				for (int j = 0; j < kN; ++j)
-					for (int i = 0; i < kN; ++i) hs[j][i] = ground(sample(i, j));
-				const float step = 2.0f * f.Half / static_cast<float>(kN - 1);
-				for (int j = 0; j < kN; ++j)
-					for (int i = 0; i < kN; ++i)
+				put("granary", v.Centre, 0.785398f * static_cast<float>(v.Band % 4), 1.5f);
+				put("hearth", v.Centre + glm::vec2(5.5f, 3.0f), 0.0f, 1.2f);
+				if (v.Kiln) put("kiln", v.Centre + glm::vec2(-1.0f, 9.0f), 0.0f, 1.0f);
+				if (v.Furnace) put("forge", v.Centre + glm::vec2(-9.0f, -2.0f), 1.5707963f, 2.0f);
+			}
+			// the palisade: a section every 4 m along its line (no circle: LayVillage's outline of the huts), none in water, open at the gates
+			if (v.Palisade && v.Wall.size() > 2)
+			{
+				const size_t n = v.Wall.size();
+				float carried = 0.0f;
+				for (size_t k = 0; k < n; ++k)
+				{
+					const glm::vec2 a = v.Wall[k], b = v.Wall[(k + 1) % n];
+					const float len = glm::length(b - a);
+					if (len < 1e-3f) continue;
+					const glm::vec2 d = (b - a) / len;
+					for (float s = carried; s < len; s += 4.0f)
 					{
-						const int i0 = std::max(i - 1, 0), i1 = std::min(i + 1, kN - 1), j0 = std::max(j - 1, 0), j1 = std::min(j + 1, kN - 1);
-						const float dx = (hs[j][i1] - hs[j][i0]) / (step * static_cast<float>(i1 - i0)), dz = (hs[j1][i] - hs[j0][i]) / (step * static_cast<float>(j1 - j0));
-						const glm::vec2 w = sample(i, j);
+						const glm::vec2 p = a + d * (s + 2.0f);
+						bool gate = false;
+						for (const int g : v.Gates) gate = gate || glm::length(p - v.Wall[static_cast<size_t>(g)]) < 4.5f;
+						bool wet = false;
+						const float h = ground(p, &wet);
+						if (gate || wet || InPlay(p) || !has("palisade")) continue;
+						vm.Things.emplace_back("palisade", PlaceAt(local(p, h - 0.25f), std::atan2(-d.y, d.x)));
+					}
+					carried = std::fmod(carried - len, 4.0f);
+					if (carried < 0.0f) carried += 4.0f;
+				}
+			}
+			// the fields: each a sheet laid on the ground between its four corners (a vertex every 4 m or so), its texture's furrows along its
+			// longer side; grouped by crop and one of three shades (a patchwork, not one colour)
+			std::map<std::pair<int, int>, MeshData> sheets;
+			for (size_t fi = 0; fi < v.Plots.size(); ++fi)
+			{
+				const VillagePlot& f = v.Plots[fi];
+				for (const glm::vec2& q : f.Corners) vm.Extent = std::max(vm.Extent, glm::length(q - v.Centre) + 4.0f);
+				if (InPlay(f.Centre)) continue;
+				const int shade = static_cast<int>(VillageUnit(static_cast<uint64_t>(v.Band) * 31 + 7, fi) * 3.0f) % 3;
+				MeshData& m = sheets[{ std::clamp(f.Crop, 0, 3), shade }];
+				const glm::vec2 c0 = f.Corners[0], c1 = f.Corners[1], c2 = f.Corners[2], c3 = f.Corners[3];
+				const float ls = 0.5f * (glm::length(c1 - c0) + glm::length(c2 - c3)), lt = 0.5f * (glm::length(c3 - c0) + glm::length(c2 - c1));
+				const int ns = std::clamp(static_cast<int>(ls / 4.0f) + 1, 2, 24), nt = std::clamp(static_cast<int>(lt / 4.0f) + 1, 2, 24);
+				const glm::vec2 alongDir = glm::normalize((ls >= lt ? (c1 - c0) : (c3 - c0)) + glm::vec2(1e-4f, 0.0f)), acrossDir(-alongDir.y, alongDir.x);
+				const uint32_t first = static_cast<uint32_t>(m.Vertices.size());
+				std::vector<glm::vec3> pos(static_cast<size_t>((ns + 1) * (nt + 1)));
+				for (int j = 0; j <= nt; ++j)
+					for (int i = 0; i <= ns; ++i)
+					{
+						const float s = static_cast<float>(i) / static_cast<float>(ns), t = static_cast<float>(j) / static_cast<float>(nt);
+						const glm::vec2 w = glm::mix(glm::mix(c0, c1, s), glm::mix(c3, c2, s), t);
+						// (over the highest ground round it: hummocks between the vertices stay under the sheet)
+						const float top = std::max({ ground(w), ground(w + glm::vec2(2.0f, 0.0f)), ground(w - glm::vec2(2.0f, 0.0f)), ground(w + glm::vec2(0.0f, 2.0f)), ground(w - glm::vec2(0.0f, 2.0f)) });
+						pos[static_cast<size_t>(j * (ns + 1) + i)] = local(w, top + 0.12f);
+					}
+				for (int j = 0; j <= nt; ++j)
+					for (int i = 0; i <= ns; ++i)
+					{
+						auto at = [&](int ii, int jj) { return pos[static_cast<size_t>(std::clamp(jj, 0, nt) * (ns + 1) + std::clamp(ii, 0, ns))]; };
+						glm::vec3 n = glm::cross(at(i, j + 1) - at(i, j - 1), at(i + 1, j) - at(i - 1, j));
+						if (n.y < 0.0f) n = -n;
 						Vertex vert{};
-						vert.Position = local(w, hs[j][i] + 0.12f);
-						vert.Normal = glm::normalize(glm::vec3(-dx, 1.0f, -dz));
-						vert.UV = { w.x * 0.25f, w.y * 0.25f };
+						vert.Position = at(i, j);
+						vert.Normal = glm::length(n) > 1e-6f ? glm::normalize(n) : glm::vec3(0, 1, 0);
+						const glm::vec2 w(vert.Position.x + v.Centre.x, vert.Position.z + v.Centre.y);
+						vert.UV = { glm::dot(w, acrossDir) / 6.0f, glm::dot(w, alongDir) / 6.0f };   // (the furrows of tilled_soil run across v: along the field)
 						m.Vertices.push_back(vert);
 					}
-				for (int j = 0; j + 1 < kN; ++j)
-					for (int i = 0; i + 1 < kN; ++i)
+				for (int j = 0; j < nt; ++j)
+					for (int i = 0; i < ns; ++i)
 					{
-						const uint32_t a = first + static_cast<uint32_t>(j * kN + i), b = a + 1, c = a + kN, d = c + 1;
-						m.Indices.insert(m.Indices.end(), { a, c, b, b, c, d });
+						const uint32_t a = first + static_cast<uint32_t>(j * (ns + 1) + i), b = a + 1, c = a + static_cast<uint32_t>(ns + 1), d = c + 1;
+						// (wound so the sheet faces up whichever way round the corners go)
+						const glm::vec3 up = glm::cross(m.Vertices[c].Position - m.Vertices[a].Position, m.Vertices[b].Position - m.Vertices[a].Position);
+						if (up.y >= 0.0f) m.Indices.insert(m.Indices.end(), { a, c, b, b, c, d });
+						else m.Indices.insert(m.Indices.end(), { a, b, c, b, d, c });
 					}
 			}
-			for (MeshData& m : fields) if (!m.Empty()) m.ComputeTangents();
-			vm.Walls = UploadMesh(walls);
-			vm.Roofs = UploadMesh(roofs);
-			vm.Wood = UploadMesh(wood);
-			for (int k = 0; k < 4; ++k) vm.Fields[k] = UploadMesh(fields[k]);
+			static const float kShade[3] = { 0.86f, 1.0f, 1.12f };
+			for (auto& [key, m] : sheets)
+			{
+				if (m.Empty()) continue;
+				m.ComputeTangents();
+				vm.Fields.push_back({ UploadMesh(m), key.first, kShade[key.second] });
+			}
 			m_VillageMeshes.push_back(std::move(vm));
 		}
 	}
@@ -533,10 +623,48 @@ namespace GB::Editor
 				const float t = (d - vm.Cleared) / edge;
 				if (VillageUnit(salt, static_cast<uint64_t>(static_cast<int64_t>(world.x * 5.0f)) ^ static_cast<uint64_t>(static_cast<int64_t>(world.y * 11.0f))) >= t * t * (3.0f - 2.0f * t)) return true;
 			}
-			for (const VillagePlot& f : m_VillageLayouts[vm.Layout].Plots)   // (none on a field)
-				if (std::abs(world.x - f.Centre.x) < f.Half + 3.0f && std::abs(world.y - f.Centre.y) < f.Half + 3.0f) return true;
+			if (OnVillageGround(world, { index })) return true;
 		}
 		return false;
+	}
+
+	bool PlanWorldView::OnVillageGround(glm::vec2 world, const std::vector<int>& near) const
+	{
+		for (const int index : near)
+		{
+			const VillageMesh& vm = m_VillageMeshes[static_cast<size_t>(index)];
+			const VillageLayout& v = m_VillageLayouts[vm.Layout];
+			if (glm::length(world - v.Centre) < 1.9f * v.Hamlet + 14.0f) return true;   // (the hamlet: as long as LayVillage's stretch at the most)
+			for (const VillagePlot& f : v.Plots)   // (a field)
+				if (glm::length(world - f.Centre) < 3.0f * f.Half + 6.0f && f.Inside(world, 3.0f)) return true;
+			for (const auto& path : v.Paths)   // (a track)
+				for (size_t k = 1; k < path.size(); ++k)
+				{
+					const glm::vec2 e = path[k] - path[k - 1];
+					const float s = std::clamp(glm::dot(world - path[k - 1], e) / std::max(glm::dot(e, e), 1e-4f), 0.0f, 1.0f);
+					if (glm::length(world - (path[k - 1] + e * s)) < 4.0f) return true;
+				}
+		}
+		return false;
+	}
+
+	namespace
+	{
+		// What a field looks like on a day of the year (day 0 the first of spring, NomadWorld::Season): dug earth through the winter and the
+		// sowing, the green blade, the ripe crop in summer (grain gold, barley pale, pulses green), stubble after the harvest; fallow is weeds.
+		const char* FieldMaterial(int crop, int day, glm::vec3& tint)
+		{
+			const int d = ((day % 365) + 365) % 365;
+			tint = glm::vec3(1.0f);
+			if (crop == 3) { tint = { 0.5f, 0.56f, 0.4f }; return "grass_dry"; }
+			if (d < 35 || d >= 320) { tint = { 0.62f, 0.58f, 0.54f }; return "soil"; }
+			if (d < 85) { tint = { 0.78f, 0.74f, 0.68f }; return "soil"; }
+			if (d < 150) return "ear_green";
+			if (d < 235) return crop == 0 ? "emmer" : crop == 1 ? "barley" : "legume_green";
+			if (d < 290) { if (crop == 2) return "legume_dry"; tint = { 0.72f, 0.64f, 0.5f }; return "grass_dry"; }
+			tint = { 0.7f, 0.66f, 0.6f };
+			return "soil";
+		}
 	}
 
 	void PlanWorldView::AddVillages(Scene& scene, glm::vec2 eye)
@@ -545,29 +673,39 @@ namespace GB::Editor
 		if (m_VillageMeshes.empty() || !m_Plan) return;
 		if (!m_Sphere) m_Sphere = std::make_unique<Mesh>(Mesh::CreateSphere(0.5f, 12, 6));
 		if (!m_Cube) m_Cube = std::make_unique<Mesh>(Mesh::CreateCube(1.0f));
-		static const glm::vec3 kCrops[4] = { { 0.24f, 0.18f, 0.07f }, { 0.26f, 0.22f, 0.12f }, { 0.11f, 0.15f, 0.05f }, { 0.15f, 0.1f, 0.06f } };   // (grain, barley, pulses, fallow: as dark as the ground round them)
 		static const glm::vec3 kCloth[5] = { { 0.26f, 0.18f, 0.1f }, { 0.32f, 0.27f, 0.18f }, { 0.2f, 0.16f, 0.11f }, { 0.3f, 0.14f, 0.08f }, { 0.22f, 0.22f, 0.16f } };   // (undyed wool, linen, ochre: the light makes them twice as bright)
 		for (const VillageMesh& vm : m_VillageMeshes)
 		{
 			const glm::vec3 at = ToLocal(vm.Centre);
 			const float d = glm::distance(glm::vec2(at.x, at.z), eye);
 			if (d > VillageReach + vm.Extent) continue;
-			auto draw = [&](const Mesh* mesh, const glm::vec3& albedo, float roughness)
+			const glm::mat4 move = glm::translate(glm::mat4(1.0f), at);
+			for (const auto& field : vm.Fields)
 			{
-				if (!mesh) return;
+				if (!field.Sheet) continue;
+				glm::vec3 tint;
+				const char* material = FieldMaterial(field.Crop, Day, tint);
 				RenderObject o;
-				o.MeshPtr = mesh;
-				o.Transform = glm::translate(glm::mat4(1.0f), at);
+				o.MeshPtr = field.Sheet.get();
+				o.Transform = move;
 				o.BoundingRadius = vm.Extent + 10.0f;
 				o.MaxDistance = VillageReach + vm.Extent;
-				o.Mat.Albedo = albedo;
-				o.Mat.Roughness = roughness;
+				if (Visuals) o.Mat = Visuals->MaterialFor(material);
+				else o.Mat.Albedo = glm::vec3(0.3f, 0.25f, 0.15f);
+				o.Mat.Albedo *= tint * field.Bright * 0.72f;   // (a sheet seen from afar: the crop's shade between its stalks)
+				o.Mat.WindSway = 0.0f;   // (a sheet: no sway)
+				o.Mat.Pushable = false;
 				scene.Objects.push_back(std::move(o));
-			};
-			draw(vm.Walls.get(), { 0.3f, 0.23f, 0.16f }, 0.95f);   // (daub)
-			draw(vm.Roofs.get(), { 0.3f, 0.24f, 0.12f }, 0.9f);   // (thatch)
-			draw(vm.Wood.get(), { 0.16f, 0.11f, 0.07f }, 0.85f);
-			for (int k = 0; k < 4; ++k) draw(vm.Fields[k].get(), kCrops[k], 0.95f);
+			}
+			if (Visuals)
+				for (const auto& [id, where] : vm.Things)
+				{
+					const auto b = Visuals->Library().Buildings.find(id);
+					if (b == Visuals->Library().Buildings.end() || b->second.Phases.empty()) continue;
+					const glm::vec3 p = glm::vec3(where[3]) + at;
+					if (glm::distance(glm::vec2(p.x, p.z), eye) > VillageReach) continue;
+					Visuals->AddBuilding(id, static_cast<int>(b->second.Phases.size()) - 1, 1.0f, move * where, scene);
+				}
 			// its people, where VillagerAt has them at this hour
 			if (d > PeopleReach + vm.Extent) continue;
 			const VillageLayout& v = m_VillageLayouts[vm.Layout];

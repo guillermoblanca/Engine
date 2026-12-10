@@ -22,6 +22,7 @@ namespace GB
 	{
 	public:
 		explicit VisualCache(const VisualLibrary& library) : m_Library(library) {}
+		const VisualLibrary& Library() const { return m_Library; }
 		std::string AssetDir;   // where the kit pieces' paths start (the visuals' asset folder)
 
 		// Forgets every mesh and texture (after the library was reloaded, or the quality changed).

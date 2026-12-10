@@ -13,6 +13,7 @@
 #include "GB/Renderer/Texture.h"
 #include "GB/Renderer/TerrainGpu.h"
 #include "GB/Renderer/TreesGpu.h"
+#include "GB/Visual/SceneVisuals.h"
 #include "GB/World/Terrain.h"
 #include "GB/World/Water.h"
 #include <chrono>
@@ -80,11 +81,17 @@ namespace GB::Editor
 		int HerdsDrawn() const { return m_HerdsDrawn; }
 		std::string HerdsNear(glm::vec2 eye, int most) const;   // the nearest herds: "<species> x<count> at <x> <z>" (editor coordinates), one a line
 		// The villages of the nomad phase round the map played (NomadMap.h's LayVillage: the same huts, fields, granary and palisade as its photo),
-		// in world metres; the editor gives them (`nomads`: those near the map, again when its days go by). Their things are drawn to VillageReach
-		// on the ground of the plan (none inside the map played), their people (VillagerAt, by Day and Hour) to PeopleReach, and the chunks'
-		// trees are cut round each as its photo cuts them. Visual only.
+		// in world metres; the editor gives them (`nomads`: those near the map, again when its days go by). Their buildings are the era 1's own
+		// models (visuals.json through Visuals: hut, granary, kiln, palisade...), their fields sheets of the crops' materials by the season of
+		// Day, drawn to VillageReach on the ground of the plan (none inside the map played), their people (VillagerAt, by Day and Hour) to
+		// PeopleReach. The chunks they touch are built again with their clearing (meadow, no wood), their fields and their trodden yards and
+		// tracks (PlanVillageGround). Visual only. Test villages (`planworld village`) are kept apart from the nomads' and drawn with them.
 		void SetVillages(std::vector<VillageLayout> villages);
+		void SetTestVillages(std::vector<VillageLayout> villages);
 		const std::vector<VillageLayout>& Villages() const { return m_VillageLayouts; }
+		const std::vector<VillageLayout>& TestVillages() const { return m_TestVillages; }
+		size_t NomadVillages() const { return m_NomadVillages.size(); }
+		VisualCache* Visuals = nullptr;   // the editor's (its library's buildings and materials); null: no buildings drawn
 		float VillageReach = 1500.0f;
 		float PeopleReach = 320.0f;
 		int Day = 0;
@@ -110,6 +117,7 @@ namespace GB::Editor
 			std::vector<std::unique_ptr<WaterSurface>> Water;
 			std::vector<std::shared_ptr<RockGpu>> Rocks;   // by the world's rock recipe (shared between chunks: RockKey)
 			double BuildMs = 0.0;
+			bool Stale = false;   // built before the villages' ground changed: dropped (and built again)
 			bool Ready() const { return Gpu != nullptr; }
 		};
 		void Upload(Chunk& c);
@@ -145,13 +153,17 @@ namespace GB::Editor
 			float Cleared = 0.0f;
 			float Extent = 0.0f;         // metres from the centre to its farthest field
 			size_t Layout = 0;            // its index in m_VillageLayouts
-			std::unique_ptr<Mesh> Walls, Roofs, Wood, Fields[4];
+			std::vector<std::pair<std::string, glm::mat4>> Things;   // the buildings (visuals.json ids) and where (editor coordinates less the centre)
+			struct Field { std::unique_ptr<Mesh> Sheet; int Crop = 0; float Bright = 1.0f; };
+			std::vector<Field> Fields;   // by crop and a shade
 		};
-		std::vector<VillageLayout> m_VillageLayouts;
+		void LayVillageMeshes();
+		std::vector<VillageLayout> m_NomadVillages, m_TestVillages, m_VillageLayouts;
 		std::vector<VillageMesh> m_VillageMeshes;
 		int m_PeopleDrawn = 0;
 		bool InPlay(glm::vec2 world) const;   // inside the map played (drawn by it, not here)
 		void AddVillages(Scene& scene, glm::vec2 eye);
-		bool InClearing(glm::vec2 world, uint32_t salt, const std::vector<int>& near) const;   // a tree there is cut (a village's clearing, thinning out at its edge, or its fields)
+		bool InClearing(glm::vec2 world, uint32_t salt, const std::vector<int>& near) const;   // a tree there is cut (a village's clearing, thinning out at its edge, or its fields)
+		bool OnVillageGround(glm::vec2 world, const std::vector<int>& near) const;   // in a hamlet, on a field or a track (no rock there)
 	};
 }

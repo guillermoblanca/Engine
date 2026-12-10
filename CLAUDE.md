@@ -265,10 +265,16 @@
   las especies de pasto de la ecología donde está su hábitat (`GB/Game/PlanFauna.h`: `PlanHerdsFor`, y `PlanHerdAnimal` da el sitio de cada
   animal como función pura del tiempo; nada se guarda), dibujadas hasta 260 m con el cuerpo de la ecología (`planworld herds [n]`; test
   `plan_fauna`). Solo visuales: nadie las caza. Los otros poblados de la fase nómada cerca del mapa jugado (a menos de 6 km) se
-  ven en sus trozos: `LayVillage` (NomadMap.h, la misma disposición que su foto de `RenderVillage`: chozas, parcelas por cultivo, granero,
-  horno, empalizada, bosque talado alrededor y sobre los campos) y su gente por la hora (`VillagerAt`: de día a los campos y al granero, de
-  noche en casa), hasta 1,5 km y 320 m (`PlanWorldView::SetVillages`, `EditorApp::SyncPlanVillages`, `planworld villages [n]`; test de
-  editor `editor_nomads_villages`). Solo visuales. `camera ... ground+<m>` fuera del mapa lee el suelo de los trozos. Falta: un salto de
+  ven en sus trozos: `LayVillage` (NomadMap.h, la misma disposición que su foto de `RenderVillage`: chozas en un caserío alargado, un
+  mosaico de campos en bloques de franjas sobre una rejilla torcida con lindes de hierba, caminos de tierra, granero, hogar, horno, empalizada
+  por el contorno de las chozas con puertas en los caminos, no en círculo) y su gente por la hora (`VillagerAt`: de día a los campos y al
+  granero, de noche en casa), hasta 1,5 km y 320 m (`PlanWorldView::SetVillages`, `EditorApp::SyncPlanVillages`, `planworld villages [n]`;
+  test de editor `editor_nomads_villages`). Los edificios son los modelos de la era 1 de `visuals.json` (`hut`, `granary`, `hearth`, `kiln`,
+  `forge`, `palisade` por tramos, secaderos junto a algunas chozas; refugios de piel en la tundra y alguna casa larga en la taiga), los campos
+  usan los materiales de los cultivos según la estación (`planworld season <día>`), y los trozos que tocan se rehacen con el claro en prado,
+  sin bosque en los campos y con tierra pisada en patios y caminos (`PlanVillageGround`, `ApplyVillageGround` en PlanWorld.h; capa `Path`).
+  Poblado de prueba en cualquier sitio: `planworld village <x z> [gente] [años] [ha] [peleó] [alfarería]` (campos por clima:
+  `VillageFieldsFor`; en el desierto solo junto al agua); fotos por bioma en `referencias/pueblos_biomas/`. Solo visuales. `camera ... ground+<m>` fuera del mapa lee el suelo de los trozos. Falta: un salto de
   tono suave en el borde de los trozos (la capa de suelo de bosque, por trozo), los caminos entre poblados en 3D, y que los aldeanos del
   mapa jugado salgan de él.
 - **La fase nómada jugable en el editor** (2026-12-09, paso 3 de `docs/SIGUIENTES_PASOS.md`): `nomads open [semilla] [km] [bandas]`

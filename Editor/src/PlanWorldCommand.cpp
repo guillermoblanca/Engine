@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 #include "GB/Log.h"
+#include <algorithm>
 #include <cstdlib>
 
 namespace GB::Editor
@@ -127,6 +128,44 @@ namespace GB::Editor
 			return { true, "far chunks to " + std::to_string(static_cast<int>(m_PlanView.FarRadius)) + " m, " + std::to_string(m_PlanView.FarResolution) + " samples a side, maps of " +
 				std::to_string(m_PlanView.FarSurfaceMap) + " texels" };
 		}
+		if (sub == "village")   // a test village of the given numbers at a point (editor coordinates), laid out as the nomads' are; "clear" drops them
+		{
+			if (a.size() > 1 && a[1] == "clear") { m_PlanView.SetTestVillages({}); return { true, "test villages cleared" }; }
+			if (a.size() < 3) return { false, "usage: planworld village <x z> [people] [years] [fields ha] [fought 0|1] [pottery 0|1] | village clear" };
+			const WorldPlan& plan = m_PlanView.Plan();
+			const ChunkDesc chunks = m_PlanView.Chunks();
+			const VillageGround dry = [&](glm::vec2 p, float* slope)
+			{
+				uint8_t water = 0;
+				const float h = ChunkGroundAt(plan, chunks, p, &water);
+				if (slope) *slope = std::max(std::abs(ChunkGroundAt(plan, chunks, p + glm::vec2(4.0f, 0.0f)) - h), std::abs(ChunkGroundAt(plan, chunks, p + glm::vec2(0.0f, 4.0f)) - h)) / 4.0f;
+				return water == 0;
+			};
+			VillageSpec spec;
+			spec.Band = 1000 + static_cast<int>(m_PlanView.TestVillages().size());
+			spec.Centre = m_PlanView.ToWorld({ number(1, 0.0f), 0.0f, number(2, 0.0f) });
+			spec.People = std::max(1.0f, number(3, 30.0f));
+			spec.Years = std::max(0.0f, number(4, 20.0f));
+			const std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, spec.Centre);
+			spec.Zone = static_cast<ClimateZone>(std::max_element(zones.begin(), zones.end()) - zones.begin());
+			spec.Fields = std::max(0.0f, number(5, VillageFieldsFor(spec.Zone, spec.People)));
+			spec.Fought = number(6, 1.0f) != 0.0f;
+			spec.Pottery = spec.Smelting = number(7, 1.0f) != 0.0f;
+			std::vector<VillageLayout> all = m_PlanView.TestVillages();
+			all.push_back(LayVillage(spec, dry));
+			const VillageLayout& v = all.back();
+			char line[200];
+			std::snprintf(line, sizeof line, "test village %d at %.0f %.0f (%s): %zu huts, %zu fields, %zu tracks, palisade of %zu points", spec.Band, static_cast<double>(number(1, 0.0f)),
+				static_cast<double>(number(2, 0.0f)), ClimateZoneName(spec.Zone), v.Huts.size(), v.Plots.size(), v.Paths.size(), v.Wall.size());
+			m_PlanView.Visuals = &m_Visuals.Cache();
+			m_PlanView.SetTestVillages(std::move(all));
+			return { true, line };
+		}
+		if (sub == "season")   // the day of the year the villages' fields show (0 the first of spring; the nomad phase sets its own)
+		{
+			m_PlanView.Day = static_cast<int>(number(1, 0.0f));
+			return { true, "the villages' fields on day " + std::to_string(m_PlanView.Day) };
+		}
 		if (sub == "villages") return { true, m_PlanView.VillagesNear({ m_Camera.Position.x, m_Camera.Position.z }, static_cast<int>(number(1, 5.0f))) };
 		if (sub == "herds") return { true, m_PlanView.HerdsNear({ m_Camera.Position.x, m_Camera.Position.z }, static_cast<int>(number(1, 5.0f))) };
 		if (sub == "far")
@@ -171,7 +210,7 @@ namespace GB::Editor
 				static_cast<double>(local.x), static_cast<double>(local.z));
 			return { true, text };
 		}
-		return { false, "usage: planworld open [seed] [km] [x z] [chunks] | play <x z> [chunks] | start [members] [clans] | go <x z> | map [off] | status | reach <m> | ring <m> [samples] | far <m> | herds [n] | villages [n] | close" };
+		return { false, "usage: planworld open [seed] [km] [x z] [chunks] | play <x z> [chunks] | start [members] [clans] | go <x z> | map [off] | status | reach <m> | ring <m> [samples] | far <m> | herds [n] | villages [n] | village <x z> [people] [years] [ha] [fought] [pottery] | village clear | season <day> | close" };
 	}
 
 	void EditorApp::DrawPlanWorldMap()

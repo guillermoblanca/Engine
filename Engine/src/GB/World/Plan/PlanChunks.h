@@ -110,6 +110,7 @@ namespace GB
 		std::array<std::vector<float>, kClimateZoneCount> Zones;
 		std::vector<float> Temperature, Variant;
 		std::vector<float> Outcrop;        // 0..1: bare rock on the tundra's ridges
+		std::vector<float> Trodden;        // 0..1: trodden earth (a village's yards and tracks); empty: none
 		float ForestThreshold = 0.5f;
 		bool Desert = false;               // most of the land is a desert biome: dunes, no forest
 		float ForestShare = 0.0f;          // of the land, the share that is forest (LocalBiome)

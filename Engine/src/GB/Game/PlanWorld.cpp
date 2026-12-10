@@ -1,6 +1,8 @@
 // A large world's plan as chunks of the generator's worlds (see PlanWorld.h).
 #include "GB/Game/PlanWorld.h"
 #include "GB/Game/SettleBridge.h"
+#include "GB/World/Biome.h"
+#include "GB/World/TerrainNoise.h"
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +23,16 @@ namespace GB
 		spec.Desc.Resolution = std::max(desc.Resolution, 17u);
 		spec.Desc.Tiles = 1;
 		UsePlanGround(spec, plan, catalog);
+		if (desc.Villages && spec.Desc.Ground)
+		{
+			const glm::vec2 half(0.5f * spec.Desc.Ground->Size);
+			if (desc.Villages->Touches(spec.Desc.Ground->Site - half, spec.Desc.Ground->Site + half))
+			{
+				auto marked = std::make_shared<PlanLocalGround>(*spec.Desc.Ground);
+				ApplyVillageGround(*marked, *desc.Villages);
+				spec.Desc.Ground = std::move(marked);
+			}
+		}
 		WorldDesc d = spec.Desc;
 		d.Size = chunks.Size;
 		d.TreeBudget = std::max(0, static_cast<int>(std::lround(static_cast<float>(d.TreeBudget) * desc.TreeShare)));
@@ -38,6 +50,81 @@ namespace GB
 			w.TerrainPtr->SetSkirt(desc.Skirt);
 		}
 		return w;
+	}
+
+	bool PlanVillageGround::Touches(glm::vec2 min, glm::vec2 max) const
+	{
+		auto near = [&](glm::vec2 c, float r) { return glm::length(c - glm::clamp(c, min, max)) < r; };
+		for (const Clearing& c : Clearings) if (near(c.Centre, c.Radius + c.Edge)) return true;
+		for (const auto& f : Fields) for (const glm::vec2& q : f) if (near(q, 8.0f)) return true;
+		for (const Track& t : Tracks) if (near(t.A, t.Width + 8.0f) || near(t.B, t.Width + 8.0f)) return true;
+		for (const Yard& y : Yards) if (near(y.Centre, y.Radius + 4.0f)) return true;
+		return false;
+	}
+
+	namespace
+	{
+		bool InQuad(const std::array<glm::vec2, 4>& q, glm::vec2 p, float margin)
+		{
+			float area = 0.0f;
+			for (size_t k = 0; k < 4; ++k) area += q[k].x * q[(k + 1) % 4].y - q[(k + 1) % 4].x * q[k].y;
+			const float sign = area < 0.0f ? -1.0f : 1.0f;
+			for (size_t k = 0; k < 4; ++k)
+			{
+				const glm::vec2 a = q[k], e = q[(k + 1) % 4] - a;
+				const float len = glm::length(e);
+				if (len > 1e-4f && sign * (e.x * (p.y - a.y) - e.y * (p.x - a.x)) / len < -margin) return false;
+			}
+			return true;
+		}
+	}
+
+	void ApplyVillageGround(PlanLocalGround& g, const PlanVillageGround& v)
+	{
+		const uint32_t n = g.Height.GetResolution();
+		const size_t count = static_cast<size_t>(n) * n;
+		const float sp = g.Height.GetSpacing();
+		for (uint32_t j = 0; j < n; ++j)
+			for (uint32_t i = 0; i < n; ++i)
+			{
+				const size_t k = g.Index(i, j);
+				const glm::vec2 p = g.Site + g.Height.SamplePosition(i, j);
+				bool clear = false;
+				for (const auto& c : v.Clearings)
+				{
+					const float t = (glm::length(p - c.Centre) - c.Radius) / std::max(c.Edge, 1.0f);
+					// (ragged: groves reach in and glades out, over some 60 m)
+					clear = clear || t < 0.0f || (t < 1.0f && TerrainNoise::Fbm(p.x / 60.0f, p.y / 60.0f, 3, 4111u) > 0.25f + 0.6f * t);
+				}
+				bool field = false;
+				for (size_t f = 0; f < v.Fields.size() && !field; ++f) field = InQuad(v.Fields[f], p, sp);
+				if (clear && !field)   // (grazed: patches of dry grass in the pasture round the village)
+					g.Dryness[k] = std::max(g.Dryness[k], 0.55f * std::clamp((TerrainNoise::Fbm(p.x / 28.0f, p.y / 28.0f, 3, 5113u) - 0.42f) * 3.0f, 0.0f, 1.0f));
+				clear = clear || field;
+				if (clear)
+				{
+					if (g.LocalBiome[k] == static_cast<uint8_t>(Biome::Forest)) g.LocalBiome[k] = static_cast<uint8_t>(Biome::Meadow);
+					g.Moisture[k] = std::min(g.Moisture[k], g.ForestThreshold - 0.08f);
+				}
+				float trod = 0.0f;
+				for (const auto& y : v.Yards)
+				{
+					const float d = glm::length(p - y.Centre);
+					if (d < y.Radius) trod = std::max(trod, y.Trodden * (1.0f - d / y.Radius) * (0.6f + 0.8f * TerrainNoise::Fbm(p.x / 9.0f, p.y / 9.0f, 2, 977u)));
+				}
+				for (const auto& t : v.Tracks)
+				{
+					const glm::vec2 e = t.B - t.A;
+					const float s = std::clamp(glm::dot(p - t.A, e) / std::max(glm::dot(e, e), 1e-4f), 0.0f, 1.0f);
+					const float d = glm::length(p - (t.A + e * s));
+					if (d < t.Width) trod = std::max(trod, 1.0f - std::max(0.0f, d - 0.5f * t.Width) / (0.5f * t.Width));
+				}
+				if (trod > 0.0f)
+				{
+					if (g.Trodden.empty()) g.Trodden.assign(count, 0.0f);
+					g.Trodden[k] = std::max(g.Trodden[k], std::min(trod, 1.0f));
+				}
+			}
 	}
 
 	PlaySite PlaySiteAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 at, int chunks)

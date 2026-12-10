@@ -196,81 +196,275 @@ namespace GB
 		}
 	}
 
-	VillageLayout LayVillage(const NomadWorld& world, int band, const VillageGround& dry, float size)
+	bool VillagePlot::Inside(glm::vec2 p, float margin) const
+	{
+		float area = 0.0f;   // (twice the signed area: which way round the corners go)
+		for (size_t k = 0; k < 4; ++k) area += Corners[k].x * Corners[(k + 1) % 4].y - Corners[(k + 1) % 4].x * Corners[k].y;
+		const float sign = area < 0.0f ? -1.0f : 1.0f;
+		for (size_t k = 0; k < 4; ++k)
+		{
+			const glm::vec2 a = Corners[k], e = Corners[(k + 1) % 4] - a;
+			const float len = glm::length(e);
+			if (len < 1e-4f) continue;
+			if (sign * (e.x * (p.y - a.y) - e.y * (p.x - a.x)) / len < -margin) return false;
+		}
+		return true;
+	}
+
+	float VillageFieldsFor(ClimateZone zone, float people)
+	{
+		switch (zone)
+		{
+		case ClimateZone::Tundra: return 0.0f;
+		case ClimateZone::Taiga: return 0.2f * people;
+		case ClimateZone::Desert: return 0.25f * people;
+		case ClimateZone::Steppe: return 0.45f * people;
+		case ClimateZone::Wetland: return 0.4f * people;
+		default: return 0.5f * people;
+		}
+	}
+
+	VillageLayout LayVillage(const NomadWorld& world, int band, const VillageGround& dry, float size, ClimateZone zone)
+	{
+		const Band* v = world.Find(band);
+		if (!v) return VillageLayout();
+		if (v->State != BandState::Settled)
+		{
+			VillageLayout lay;
+			lay.Band = band;
+			lay.Centre = v->Position;
+			lay.People = static_cast<int>(std::round(v->Population));
+			lay.Zone = zone;
+			return lay;
+		}
+		VillageSpec spec;
+		spec.Zone = zone;
+		spec.Band = band;
+		spec.Centre = v->Position;
+		spec.People = v->Population;
+		spec.Years = static_cast<float>(world.Day() - v->SettledDay) / 365.0f;
+		spec.Fields = v->Fields;
+		spec.Fought = v->Fights > 0;
+		spec.Pottery = v->Knows(BandSkill::Pottery);
+		spec.Smelting = v->Knows(BandSkill::Smelting);
+		return LayVillage(spec, dry, size);
+	}
+
+	VillageLayout LayVillage(const VillageSpec& spec, const VillageGround& dry, float size)
 	{
 		VillageLayout lay;
-		const Band* v = world.Find(band);
-		if (!v) return lay;
-		const glm::vec2 centre = v->Position;
+		const int band = spec.Band;
+		const uint64_t seed = static_cast<uint64_t>(static_cast<uint32_t>(band));
+		auto U = [&](uint64_t salt, uint64_t i) { return PhotoUnit(seed * 0x9E37ull + salt, i); };
+		const glm::vec2 centre = spec.Centre;
+		auto dir = [](float a) { return glm::vec2(std::cos(a), std::sin(a)); };
 		lay.Band = band;
 		lay.Centre = centre;
-		lay.Settled = v->State == BandState::Settled;
-		lay.People = static_cast<int>(std::round(v->Population));
-		const float years = lay.Settled ? static_cast<float>(world.Day() - v->SettledDay) / 365.0f : 0.0f;
-		lay.Cleared = lay.Settled ? 60.0f + 5.5f * std::sqrt(v->Population * std::max(1.0f, years)) : 25.0f;
+		lay.Zone = spec.Zone;
+		lay.Settled = true;
+		lay.People = static_cast<int>(std::round(spec.People));
+		lay.Cleared = 60.0f + 5.5f * std::sqrt(std::max(spec.People, 0.0f) * std::max(1.0f, spec.Years));
 		auto nearWater = [&](glm::vec2 p, float r)
 		{
 			for (int k = 0; k < 8; ++k)
-			{
-				const float a = 0.785398f * static_cast<float>(k);
-				if (!dry(p + glm::vec2(std::cos(a), std::sin(a)) * r, nullptr)) return true;
-			}
+				if (!dry(p + dir(0.785398f * static_cast<float>(k)) * r, nullptr)) return true;
 			return !dry(p, nullptr);
 		};
-		// The huts, then the fields around them (nearest first on a grid of plots, dry and not too steep).
-		const int huts = lay.Settled ? std::max(1, static_cast<int>(std::ceil(v->Population / 5.0f))) : 0;
-		const float hamlet = 24.0f + 13.0f * std::sqrt(static_cast<float>(huts));
+		// The huts: one a family, at least 16 m apart, in a hamlet that is longer one way than the other (along a turn of its own), not a disc.
+		const int huts = std::max(1, static_cast<int>(std::ceil(spec.People / 5.0f)));
+		const float hamlet = 14.0f + 9.0f * std::sqrt(static_cast<float>(huts));
 		lay.Hamlet = hamlet;
-		for (int k = 0, tries = 0; k < huts && tries < huts * 60; ++tries)
+		const float along = 6.2831853f * U(1, 0), stretch = 1.25f + 0.5f * U(1, 1);
+		const glm::vec2 ax = dir(along), az(-ax.y, ax.x);
+		for (int k = 0, tries = 0; k < huts && tries < huts * 80; ++tries)
 		{
-			const float a = 6.2831853f * PhotoUnit(static_cast<uint64_t>(band) * 7919 + 1, static_cast<uint64_t>(tries) * 2);
-			const float r = hamlet * std::sqrt(PhotoUnit(static_cast<uint64_t>(band) * 7919 + 1, static_cast<uint64_t>(tries) * 2 + 1));
-			const glm::vec2 p = centre + glm::vec2(std::cos(a), std::sin(a)) * r;
-			if (!dry(p, nullptr)) continue;
+			const float a = 6.2831853f * U(2, static_cast<uint64_t>(tries) * 2);
+			const float r = hamlet * std::sqrt(U(2, static_cast<uint64_t>(tries) * 2 + 1));
+			const glm::vec2 p = centre + ax * (std::cos(a) * r * stretch) + az * (std::sin(a) * r / stretch);
+			float steep = 0.0f;
+			if (!dry(p, &steep) || steep > 0.3f || glm::length(p - centre) < 9.0f) continue;   // (the granary stands in the middle; no hut on a cliff)
 			bool room = true;
-			for (const glm::vec2& q : lay.Huts) room = room && glm::length(q - p) > 16.0f;
+			for (const glm::vec2& q : lay.Huts) room = room && glm::length(q - p) > 12.0f;
 			if (!room) continue;
 			lay.Huts.push_back(p);
 			++k;
 		}
-		const float plot = 40.0f, gap = 4.0f;   // 0.16 ha a plot
-		int plots = lay.Settled ? static_cast<int>(std::round(v->Fields / (plot * plot * 1e-4f))) : 0;
-		struct Plot { float D; glm::vec2 P; };
-		std::vector<Plot> grid;
-		const int reach = static_cast<int>(size * 0.5f / (plot + gap));
-		for (int j = -reach; j <= reach && plots > 0; ++j)
-			for (int i = -reach; i <= reach; ++i)
+		// The fields: a patchwork of blocks round the hamlet, nearest first (a ragged edge where they end): a grid of some 80 m turned its own
+		// way whose corners wander a third of a block (neighbours share them: no gaps but the balks), each block cut into strips of 12-30 m
+		// along one of its sides or the other, a balk of grass between any two strips, now and then a block or a strip left as meadow; on dry,
+		// gentle ground it can walk to, until they make the hectares it works.
+		const float reach = size * 0.5f, inner = hamlet * stretch + 14.0f;
+		const float want = std::max(spec.Fields, 0.0f) * 1e4f;
+		float worked = 0.0f;
+		const float cell = 72.0f + 20.0f * U(20, 0), grid = 6.2831853f * U(20, 1);
+		const glm::vec2 gx = dir(grid), gz(-gx.y, gx.x);
+		const int span = static_cast<int>(reach / cell) + 1;
+		auto corner = [&](int i, int j)
+		{
+			const uint64_t key = static_cast<uint64_t>(i + 4096) * 8192 + static_cast<uint64_t>(j + 4096);
+			const glm::vec2 g = (glm::vec2(static_cast<float>(i), static_cast<float>(j)) + 0.66f * glm::vec2(U(21, key) - 0.5f, U(22, key) - 0.5f) - 0.5f) * cell;
+			return centre + gx * g.x + gz * g.y;
+		};
+		struct Spot { float D; int I, J; };
+		std::vector<Spot> spots;
+		for (int j = -span; j < span; ++j)
+			for (int i = -span; i < span; ++i)
 			{
-				const glm::vec2 p = centre + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * (plot + gap);
-				const float d = glm::length(p - centre) * (0.85f + 0.3f * PhotoUnit(static_cast<uint64_t>(band) * 31 + 5, static_cast<uint64_t>((j + 512) * 1024 + i + 512)));
-				if (glm::length(p - centre) < hamlet + plot) continue;
-				grid.push_back({ d, p });
+				const glm::vec2 mid = 0.25f * (corner(i, j) + corner(i + 1, j) + corner(i + 1, j + 1) + corner(i, j + 1));
+				const uint64_t key = static_cast<uint64_t>(i + 4096) * 8192 + static_cast<uint64_t>(j + 4096);
+				spots.push_back({ glm::length(mid - centre) * (0.85f + 0.3f * U(23, key)), i, j });
 			}
-		std::sort(grid.begin(), grid.end(), [](const Plot& a, const Plot& b) { return a.D < b.D || (a.D == b.D && (a.P.x < b.P.x || (a.P.x == b.P.x && a.P.y < b.P.y))); });
-		for (const Plot& g : grid)
+		std::sort(spots.begin(), spots.end(), [](const Spot& a, const Spot& b) { return a.D < b.D || (a.D == b.D && (a.I < b.I || (a.I == b.I && a.J < b.J))); });
+		auto quadArea = [](const std::array<glm::vec2, 4>& c)
 		{
-			if (plots <= 0) break;
-			float slope = 0.0f;
-			if (!dry(g.P, &slope) || slope > 0.25f || nearWater(g.P, plot * 0.6f)) continue;
-			bool reachable = true;   // a field the village walks to: none across a lake or a bay
-			for (int k = 1; k < 12 && reachable; ++k) reachable = dry(glm::mix(centre, g.P, static_cast<float>(k) / 12.0f), nullptr);
-			if (!reachable) continue;
-			const float crop = PhotoUnit(static_cast<uint64_t>(band) * 131 + 9, static_cast<uint64_t>(g.P.x * 7.0f + g.P.y * 13.0f));
-			VillagePlot f;
-			f.Centre = g.P;
-			f.Crop = crop < 0.45f ? 0 : (crop < 0.65f ? 1 : (crop < 0.82f ? 2 : 3));
-			f.Half = plot * 0.5f * (0.82f + 0.18f * PhotoUnit(static_cast<uint64_t>(band) * 17 + 3, static_cast<uint64_t>(g.P.x * 3.0f + g.P.y * 5.0f)));
-			lay.Plots.push_back(f);
-			--plots;
-		}
-		// A palisade once the village has fought; the granary in the middle (bigger with pottery: jars), a kiln or a furnace with the skills.
-		lay.Palisade = lay.Settled && v->Fights > 0;
-		if (lay.Settled)
+			float s = 0.0f;
+			for (size_t e = 0; e < 4; ++e) s += c[e].x * c[(e + 1) % 4].y - c[(e + 1) % 4].x * c[e].y;
+			return 0.5f * std::abs(s);
+		};
+		for (const Spot& spot : spots)
 		{
-			lay.Granary = v->Knows(BandSkill::Pottery) ? 7.0f : 5.0f;
-			lay.Kiln = v->Knows(BandSkill::Pottery);
-			lay.Furnace = v->Knows(BandSkill::Smelting);
+			if (worked >= want) break;
+			const uint64_t id = static_cast<uint64_t>(spot.I + 4096) * 8192 + static_cast<uint64_t>(spot.J + 4096);
+			std::array<glm::vec2, 4> b = { corner(spot.I, spot.J), corner(spot.I + 1, spot.J), corner(spot.I + 1, spot.J + 1), corner(spot.I, spot.J + 1) };
+			bool off = false;
+			for (const glm::vec2& q : b) off = off || glm::length(q - centre) < hamlet * stretch + 12.0f || glm::length(q - centre) > reach;   // (outside the palisade's line)
+			off = off || glm::length(0.25f * (b[0] + b[1] + b[2] + b[3]) - centre) < inner + 10.0f;
+			if (off || U(24, id) < 0.1f) continue;   // (over the hamlet or beyond; a pasture or a copse among the blocks)
+			if (U(25, id) < 0.5f) b = { b[1], b[2], b[3], b[0] };   // (its strips along one side or the other)
+			const float w = 0.5f * (glm::length(b[1] - b[0]) + glm::length(b[2] - b[3]));
+			const int strips = std::max(1, static_cast<int>(std::round(w / (12.0f + 18.0f * U(26, id)))));
+			std::vector<float> cuts(static_cast<size_t>(strips) + 1);
+			for (int s = 0; s <= strips; ++s)
+				cuts[static_cast<size_t>(s)] = s == 0 || s == strips ? static_cast<float>(s) / static_cast<float>(strips)
+					: (static_cast<float>(s) + 0.3f * (U(27, id * 64 + static_cast<uint64_t>(s)) - 0.5f)) / static_cast<float>(strips);
+			for (int s = 0; s < strips && worked < want; ++s)
+			{
+				const uint64_t sid = id * 64 + static_cast<uint64_t>(s);
+				if (U(28, sid) < 0.08f) continue;   // (a strip of meadow)
+				const float t0 = cuts[static_cast<size_t>(s)], t1 = cuts[static_cast<size_t>(s) + 1];
+				VillagePlot f;
+				f.Corners = { glm::mix(b[0], b[1], t0), glm::mix(b[0], b[1], t1), glm::mix(b[3], b[2], t1), glm::mix(b[3], b[2], t0) };
+				glm::vec2 mean(0.0f);
+				for (const glm::vec2& q : f.Corners) mean += 0.25f * q;
+				for (glm::vec2& q : f.Corners)   // (the balk: each corner a little in)
+				{
+					const float len = glm::length(mean - q);
+					if (len > 1e-3f) q += (mean - q) / len * std::min(1.6f, 0.25f * len);
+				}
+				f.Centre = mean;
+				const float area = quadArea(f.Corners);
+				f.Half = 0.5f * std::sqrt(area);
+				const float crop = U(9, sid);
+				f.Crop = crop < 0.45f ? 0 : (crop < 0.65f ? 1 : (crop < 0.82f ? 2 : 3));
+				float slope = 0.0f;
+				if (!dry(f.Centre, &slope) || slope > 0.25f || nearWater(f.Centre, std::min(f.Half * 1.1f, 25.0f))) continue;
+				if (spec.Zone == ClimateZone::Desert && !nearWater(f.Centre, 90.0f) && !nearWater(f.Centre, 160.0f)) continue;   // (an oasis's fields: by the water)
+				bool ok = true;
+				for (const glm::vec2& q : f.Corners)
+				{
+					float steep = 0.0f;
+					ok = ok && dry(q, &steep) && steep < 0.3f;
+				}
+				for (int k = 1; k < 12 && ok; ++k) ok = dry(glm::mix(centre, f.Centre, static_cast<float>(k) / 12.0f), nullptr);   // (none across a lake or a bay)
+				if (!ok) continue;
+				lay.Plots.push_back(f);
+				worked += area;
+			}
 		}
+		// The tracks: out along the hamlet's length both ways and one or two more, to the far edge of the fields that way, wandering a little.
+		float farthest = hamlet * stretch + 30.0f;
+		for (const VillagePlot& f : lay.Plots) farthest = std::max(farthest, glm::length(f.Centre - centre) + f.Half);
+		std::vector<float> ways = { along, along + 3.14159265f };
+		const int more = 1 + static_cast<int>(U(12, 0) * 2.0f);
+		for (int k = 0; k < more; ++k) ways.push_back(along + 1.5707963f * (k % 2 ? -1.0f : 1.0f) + 0.6f * (U(12, static_cast<uint64_t>(k) + 1) - 0.5f));
+		for (size_t w = 0; w < ways.size(); ++w)
+		{
+			std::vector<glm::vec2> path;
+			const float phase = 6.2831853f * U(13, w);
+			for (float d = 0.0f; d <= farthest; d += 12.0f)
+			{
+				const float a = ways[w] + 0.08f * std::sin(d / 70.0f + phase);
+				const glm::vec2 p = centre + dir(a) * d;
+				if (!dry(p, nullptr)) break;
+				path.push_back(p);
+			}
+			if (path.size() > 2) lay.Paths.push_back(std::move(path));
+		}
+		// The palisade once it has fought: the outline of the huts (their convex hull, the granary's middle in it) grown by 9 m, a point every
+		// 3 m, wobbling along it; a gate where each track leaves.
+		if (spec.Fought)
+		{
+			lay.Palisade = true;
+			std::vector<glm::vec2> pts = lay.Huts;
+			pts.push_back(centre);
+			if (pts.size() < 3) for (int k = 0; k < 3; ++k) pts.push_back(centre + dir(along + 2.0943951f * static_cast<float>(k)) * 10.0f);
+			std::sort(pts.begin(), pts.end(), [](const glm::vec2& a, const glm::vec2& b) { return a.x < b.x || (a.x == b.x && a.y < b.y); });
+			auto cross = [](glm::vec2 o, glm::vec2 a, glm::vec2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); };
+			std::vector<glm::vec2> hull;   // (Andrew's monotone chain: counter-clockwise)
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				const size_t start = hull.size();
+				for (size_t i = 0; i < pts.size(); ++i)
+				{
+					const glm::vec2 p = pass == 0 ? pts[i] : pts[pts.size() - 1 - i];
+					while (hull.size() >= start + 2 && cross(hull[hull.size() - 2], hull.back(), p) <= 0.0f) hull.pop_back();
+					hull.push_back(p);
+				}
+				hull.pop_back();
+			}
+			// grown by 9 m: each corner an arc between the outward normals of its two sides
+			std::vector<glm::vec2> ring;
+			const size_t hn = hull.size();
+			for (size_t i = 0; i < hn; ++i)
+			{
+				const glm::vec2 prev = hull[(i + hn - 1) % hn], here = hull[i], next = hull[(i + 1) % hn];
+				const glm::vec2 e0 = glm::normalize(here - prev + glm::vec2(1e-5f, 0.0f)), e1 = glm::normalize(next - here + glm::vec2(1e-5f, 0.0f));
+				float a0 = std::atan2(e0.y, e0.x) - 1.5707963f, a1 = std::atan2(e1.y, e1.x) - 1.5707963f;   // (outward of a counter-clockwise hull: each side turned right)
+				while (a1 < a0) a1 += 6.2831853f;
+				const int steps = std::max(1, static_cast<int>((a1 - a0) / 0.3f));
+				for (int s = 0; s <= steps; ++s) ring.push_back(here + dir(a0 + (a1 - a0) * static_cast<float>(s) / static_cast<float>(steps)) * 9.0f);
+			}
+			// a point every 3 m along it, moved along its normal by a slow wobble (and a little at random)
+			float perimeter = 0.0f;
+			for (size_t i = 0; i < ring.size(); ++i) perimeter += glm::length(ring[(i + 1) % ring.size()] - ring[i]);
+			const int n = std::max(24, static_cast<int>(perimeter / 3.0f));
+			const float phase0 = 6.2831853f * U(14, 0), phase1 = 6.2831853f * U(14, 1);
+			size_t seg = 0;
+			float segStart = 0.0f;
+			for (int k = 0; k < n; ++k)
+			{
+				const float s = perimeter * static_cast<float>(k) / static_cast<float>(n);
+				float segLen = glm::length(ring[(seg + 1) % ring.size()] - ring[seg]);
+				while (s > segStart + segLen && seg + 1 < ring.size()) { segStart += segLen; ++seg; segLen = glm::length(ring[(seg + 1) % ring.size()] - ring[seg]); }
+				const glm::vec2 a = ring[seg], b = ring[(seg + 1) % ring.size()];
+				const glm::vec2 p = glm::mix(a, b, segLen > 1e-4f ? (s - segStart) / segLen : 0.0f);
+				const glm::vec2 t = glm::normalize(b - a + glm::vec2(1e-5f, 0.0f)), normal(t.y, -t.x);
+				const float wobble = 1.8f * std::sin(s / 23.0f + phase0) + 1.0f * std::sin(s / 9.0f + phase1) + 0.6f * (U(15, static_cast<uint64_t>(k)) - 0.5f);
+				lay.Wall.push_back(p + normal * wobble);
+			}
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				std::vector<glm::vec2> sm(lay.Wall.size());
+				for (size_t k = 0; k < sm.size(); ++k)
+					sm[k] = 0.25f * lay.Wall[(k + sm.size() - 1) % sm.size()] + 0.5f * lay.Wall[k] + 0.25f * lay.Wall[(k + 1) % sm.size()];
+				lay.Wall = std::move(sm);
+			}
+			for (const std::vector<glm::vec2>& path : lay.Paths)
+			{
+				const glm::vec2 way = path.back() - centre;
+				int best = 0;
+				float most = -2.0f;
+				for (size_t k = 0; k < lay.Wall.size(); ++k)
+				{
+					const float c = glm::dot(glm::normalize(lay.Wall[k] - centre), glm::normalize(way));
+					if (c > most) { most = c; best = static_cast<int>(k); }
+				}
+				lay.Gates.push_back(best);
+			}
+		}
+		lay.Granary = spec.Pottery ? 7.0f : 5.0f;
+		lay.Kiln = spec.Pottery;
+		lay.Furnace = spec.Smelting;
 		return lay;
 	}
 
@@ -412,27 +606,32 @@ namespace GB
 
 		// The village's things (LayVillage, as the editor's 3D view lays them): the fields, the palisade, the huts, the granary.
 		const VillageLayout lay = LayVillage(world, band, dry, size);
+		for (const std::vector<glm::vec2>& path : lay.Paths)   // (the tracks: trodden earth)
+			for (size_t k = 1; k < path.size(); ++k) Thick(im, px(path[k - 1]), px(path[k]), std::max(1.0f, 3.0f / metresPerPixel), 150, 125, 90);
 		for (const VillagePlot& f : lay.Plots)
 		{
-			// grain gold, barley pale, pulses green, fallow earth
+			// grain gold, barley pale, pulses green, fallow earth; furrows along the field's first side
 			static const uint8_t crops[][3] = { { 212, 180, 90 }, { 222, 205, 140 }, { 150, 170, 80 }, { 140, 105, 70 } };
 			const auto& cc = crops[std::clamp(f.Crop, 0, 3)];
-			const uint8_t r = cc[0], gr = cc[1], b = cc[2];
-			const glm::vec2 a = px(f.Centre - f.Half), c = px(f.Centre + f.Half);
-			Rect(im, a.x, a.y, c.x, c.y, r, gr, b);
-			// furrows
-			for (float y = a.y + 1.0f; y < c.y; y += 3.0f) Line(im, a.x, y, c.x, y, static_cast<uint8_t>(r * 0.85f), static_cast<uint8_t>(gr * 0.85f), static_cast<uint8_t>(b * 0.85f));
+			glm::vec2 lo(1e9f), hi(-1e9f);
+			for (const glm::vec2& q : f.Corners) { lo = glm::min(lo, px(q)); hi = glm::max(hi, px(q)); }
+			const glm::vec2 along = glm::normalize(f.Corners[1] - f.Corners[0] + glm::vec2(1e-4f, 0.0f));
+			for (int y = static_cast<int>(std::floor(lo.y)); y <= static_cast<int>(std::ceil(hi.y)); ++y)
+				for (int x = static_cast<int>(std::floor(lo.x)); x <= static_cast<int>(std::ceil(hi.x)); ++x)
+				{
+					const glm::vec2 w = min + (glm::vec2(static_cast<float>(x), static_cast<float>(y)) + 0.5f) * metresPerPixel;
+					if (!f.Inside(w)) continue;
+					const float furrow = std::fmod(std::abs(glm::dot(w, glm::vec2(-along.y, along.x))), 3.6f) < 1.2f ? 0.85f : 1.0f;
+					Put(im, x, y, static_cast<uint8_t>(cc[0] * furrow), static_cast<uint8_t>(cc[1] * furrow), static_cast<uint8_t>(cc[2] * furrow));
+				}
 		}
 		if (lay.Palisade)
-		{
-			const glm::vec2 c = px(centre);
-			const float r = (lay.Hamlet + 8.0f) / metresPerPixel;
-			for (int k = 0; k < 720; ++k)
+			for (size_t k = 0; k < lay.Wall.size(); ++k)
 			{
-				const float a = 6.2831853f * static_cast<float>(k) / 720.0f;
-				Fill(im, c.x + std::cos(a) * r, c.y + std::sin(a) * r, 1.0f, 90, 60, 30);
+				bool gate = false;
+				for (const int g : lay.Gates) gate = gate || k == static_cast<size_t>(g) || (k + 1) % lay.Wall.size() == static_cast<size_t>(g);
+				if (!gate) Thick(im, px(lay.Wall[k]), px(lay.Wall[(k + 1) % lay.Wall.size()]), 1.0f, 90, 60, 30);
 			}
-		}
 		for (const glm::vec2& p : lay.Huts)
 		{
 			const glm::vec2 q = px(p);

@@ -328,6 +328,7 @@ namespace GB
 			constexpr size_t L = sizeof kinds / sizeof kinds[0];
 			const size_t count = static_cast<size_t>(n) * n;
 			std::vector<std::vector<float>> layer(L, std::vector<float>(count, 0.0f));
+			std::vector<float> path(g.Trodden.empty() ? 0 : count, 0.0f);   // the trodden earth (Path), only where a village marked some
 			const Heightmap& hm = g.Height;
 			const float sp = hm.GetSpacing();
 			for (uint32_t j = 0; j < n; ++j)
@@ -345,6 +346,8 @@ namespace GB
 					const float outcrop = g.Outcrop.empty() ? 0.0f : std::min(g.Outcrop[k], soft);   // (the tundra's ridges: bare rock, as the graph's outcrop)
 					*v[4] += outcrop;
 					soft -= outcrop;
+					const float trod = g.Trodden.empty() ? 0.0f : std::clamp(g.Trodden[k], 0.0f, soft);   // (a village's yards and tracks)
+					if (trod > 0.0f) { path[k] = trod; soft -= trod; }
 					switch (static_cast<Biome>(g.LocalBiome[k]))
 					{
 					case Biome::Water: *v[7] += 0.6f * soft; *v[8] += 0.4f * soft; break;
@@ -364,6 +367,7 @@ namespace GB
 				}
 			// two box passes of one sample (a soft ramp of some metres between materials), then each sample's weights summed to 1
 			std::vector<float> tmp(count);
+			if (!path.empty()) layer.push_back(std::move(path));
 			for (auto& f : layer)
 				for (int pass = 0; pass < 2; ++pass)
 				{
@@ -377,12 +381,12 @@ namespace GB
 			for (size_t k = 0; k < count; ++k)
 			{
 				float sum = 0.0f;
-				for (size_t l = 0; l < L; ++l) sum += layer[l][k];
+				for (auto& f : layer) sum += f[k];
 				if (sum <= 1e-6f) { layer[0][k] = 1.0f; continue; }
-				for (size_t l = 0; l < L; ++l) layer[l][k] /= sum;
+				for (auto& f : layer) f[k] /= sum;
 			}
 			std::vector<SurfaceLayer> layers;
-			for (size_t l = 0; l < L; ++l) layers.push_back({ kinds[l], std::move(layer[l]) });
+			for (size_t l = 0; l < layer.size(); ++l) layers.push_back({ l < L ? kinds[l] : SurfaceLayerKind::Path, std::move(layer[l]) });
 			w.TerrainPtr->SetSurfaceLayers(std::move(layers));
 		}
 

@@ -1,7 +1,9 @@
 #pragma once
 #include "GB/Game/Nomads.h"
 #include "GB/Scene/Image.h"
+#include "GB/World/Climate.h"
 #include "GB/World/Plan/WorldPlan.h"
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -23,15 +25,19 @@ namespace GB
 		float metresPerPixel = 1.2f);
 
 	// Where a village's things stand (RenderVillage's photo and the editor's 3D view of the plan's chunks draw the same village): its huts (one a
-	// family, about five people, at least 16 m apart in the hamlet), its field plots (as many as its hectares, on dry, gentle ground it can walk
+	// family, about five people, at least 12 m apart in a hamlet longer one way than the other), its field plots (as many as its hectares, on dry, gentle ground it can walk
 	// to, nearest first), its granary in the middle, a palisade once it has fought, and how far round it the trees are cut. A band not settled
 	// has no huts nor fields. `dry(p, slope)` says whether a point of the plan (world metres) is dry land and, when slope is given, its slope
 	// (rise over run); `size` metres a side bounds the fields. Deterministic.
+	// The fields are a patchwork, not a grid: rings of plots round the hamlet, each ring cut into fields whose sides slant and whose corners
+	// wobble (neighbours share their sides), some cut again into long strips, a few left as meadow, a balk of grass between any two.
 	struct VillagePlot
 	{
-		glm::vec2 Centre{ 0.0f };
-		float Half = 20.0f;       // metres from its centre to its edge (a square)
+		std::array<glm::vec2, 4> Corners{};   // in order round it (world metres): inner side first
+		glm::vec2 Centre{ 0.0f };             // the middle of its corners
+		float Half = 20.0f;       // half the side of a square of its area (metres)
 		int Crop = 0;             // 0 grain, 1 barley, 2 pulses, 3 fallow
+		bool Inside(glm::vec2 p, float margin = 0.0f) const;   // p within the field (grown by margin metres)
 	};
 	struct VillageLayout
 	{
@@ -45,9 +51,31 @@ namespace GB
 		bool Palisade = false, Kiln = false, Furnace = false;
 		std::vector<glm::vec2> Huts;
 		std::vector<VillagePlot> Plots;
+		// the palisade's line (closed, a point every few metres: the huts' outline grown by some metres and wobbled, not a circle) and the
+		// points of it that are gates (left open), when there is a palisade
+		std::vector<glm::vec2> Wall;
+		std::vector<int> Gates;
+		// the tracks out of the hamlet to the fields (each a line of points from the middle; trodden earth)
+		std::vector<std::vector<glm::vec2>> Paths;
+		ClimateZone Zone = ClimateZone::Temperate;   // where it stands: its houses (hide shelters on the tundra, a longhouse among the taiga's huts)
 	};
 	using VillageGround = std::function<bool(glm::vec2 p, float* slope)>;
-	VillageLayout LayVillage(const NomadWorld& world, int band, const VillageGround& dry, float size = 1200.0f);
+	// (`zone`: the climate where it stands; in a desert its fields keep near water, an oasis's, where elsewhere they keep off the banks)
+	VillageLayout LayVillage(const NomadWorld& world, int band, const VillageGround& dry, float size = 1200.0f, ClimateZone zone = ClimateZone::Temperate);
+	// The same for a village given by its numbers (a test village anywhere: `planworld village`): its band's id seeds the layout.
+	struct VillageSpec
+	{
+		int Band = 0;
+		glm::vec2 Centre{ 0.0f };
+		float People = 25.0f;
+		float Years = 10.0f;      // since it settled
+		float Fields = 4.0f;      // hectares it works
+		bool Fought = false, Pottery = false, Smelting = false;
+		ClimateZone Zone = ClimateZone::Temperate;
+	};
+	// The hectares a village of `people` would work in a climate (a test village's default): fewer in the taiga and the desert, none on the tundra.
+	float VillageFieldsFor(ClimateZone zone, float people);
+	VillageLayout LayVillage(const VillageSpec& spec, const VillageGround& dry, float size = 1200.0f);
 
 	// Where villager `index` of a village is at `hour` (0..24) of day `day`: asleep at home at night (Visible false), out to the fields and the
 	// granary by day, walking between them at dawn and dusk. A pure function of its arguments (the editor draws the villages of the nomad

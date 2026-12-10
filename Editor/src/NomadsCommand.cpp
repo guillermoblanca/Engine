@@ -4,6 +4,7 @@
 #include "NomadSession.h"
 #include "GB/Game/NomadMap.h"
 #include "GB/Log.h"
+#include <algorithm>
 #include <imgui.h>
 #include <cstdio>
 #include <cstdlib>
@@ -154,7 +155,7 @@ namespace GB::Editor
 		const bool same = m_Nomads && m_PlanView.IsOpen() && m_PlanView.Seed() == m_Nomads->Seed && m_PlanView.Km() == m_Nomads->Km;
 		if (!same)
 		{
-			if (!m_PlanView.Villages().empty()) m_PlanView.SetVillages({});
+			if (m_PlanView.NomadVillages() > 0) m_PlanView.SetVillages({});
 			if (m_Nomads) m_Nomads->VillagesDay = -1;
 			return;
 		}
@@ -178,7 +179,10 @@ namespace GB::Editor
 		std::vector<VillageLayout> villages;
 		for (const Band& b : world.Bands())
 			if (b.Alive() && !b.Bandit && b.State == BandState::Settled && b.Id != s.Playing && glm::distance(b.Position, site) < s.VillagesNear)
-				villages.push_back(LayVillage(world, b.Id, dry));
+			{
+				const std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, b.Position);
+				villages.push_back(LayVillage(world, b.Id, dry, 1200.0f, static_cast<ClimateZone>(std::max_element(zones.begin(), zones.end()) - zones.begin())));
+			}
 		m_PlanView.Day = world.Day();
 		m_PlanView.SetVillages(std::move(villages));
 	}
