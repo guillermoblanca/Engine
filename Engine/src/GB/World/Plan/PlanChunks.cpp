@@ -827,14 +827,31 @@ namespace GB
 				hm.At(i, j) = h;
 				surface[k] = top;
 				g.Fertility[k] = plan.Fertility.empty() ? 0.5f : std::clamp(f.Bilinear(plan.Fertility, p), 0.0f, 1.0f);
-				const std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, p);
+				std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, p);
+				// The height outweighs the zone (the catalogue's alpine meadow starts at 1 800 m): from 1 100 to 1 500 m the broadleaf wood gives
+				// way to conifers, from 1 500 to 1 850 m the conifers to the treeless meadow (the tree line), whatever the zones mixed around say.
+				// The temperature, at this very height: its cell's, less 6.5 degrees a kilometre above the cell's mean height.
+				const float local = f.Bilinear(plan.Temperature, p) - 0.0065f * (h - f.Bicubic(plan.Height, p));
+				const float treeless = Smoothstep(1500.0f, 1850.0f, h);   // (above the tree line: the groves thin out to nothing)
+				{
+					float& temperate = zones[static_cast<size_t>(ClimateZone::Temperate)];
+					float& taiga = zones[static_cast<size_t>(ClimateZone::Taiga)];
+					float& tundra = zones[static_cast<size_t>(ClimateZone::Tundra)];
+					const float conifer = Smoothstep(1100.0f, 1500.0f, h), bare = treeless;
+					const float toTaiga = temperate * conifer;
+					temperate -= toTaiga;
+					taiga += toTaiga;
+					const float toTundra = taiga * bare;
+					taiga -= toTundra;
+					tundra += toTundra;
+				}
 				for (int z = 0; z < kClimateZoneCount; ++z) g.Zones[static_cast<size_t>(z)][k] = zones[static_cast<size_t>(z)];
-				g.Temperature[k] = std::clamp((f.Bilinear(plan.Temperature, p) + 8.0f) / 36.0f, 0.0f, 1.0f);
+				g.Temperature[k] = std::clamp((local + 8.0f) / 36.0f, 0.0f, 1.0f);
 				g.Variant[k] = std::clamp((TerrainNoise::Fbm(p.x / 170.0f, p.y / 170.0f, 3, seed + 33u) - 0.5f) * 2.2f + 0.5f, 0.0f, 1.0f);
 				// Groves: clumps some tens of metres across, as many as the biome's wood (its share of the land under trees).
 				const uint8_t b = g.PlanBiome[k];
 				// (the share under trees grows faster than the wood: a savanna's scattered trees are no wood at all, a taiga is mostly forest)
-				const float cover = b < catalog.Biomes.size() && maxWood > 0.0f ? std::clamp(0.9f * std::pow(catalog.Biomes[b].Wood / maxWood, 1.5f), 0.0f, 0.9f) : 0.0f;
+				const float cover = (1.0f - treeless) * (b < catalog.Biomes.size() && maxWood > 0.0f ? std::clamp(0.9f * std::pow(catalog.Biomes[b].Wood / maxWood, 1.5f), 0.0f, 0.9f) : 0.0f);
 				const float grove = 0.75f * TerrainNoise::Fbm(p.x / 70.0f, p.y / 70.0f, 4, seed + 31u) + 0.25f * TerrainNoise::ValueNoise(p.x / 11.0f, p.y / 11.0f, seed + 32u);
 				// (Fbm stays mostly in 0.3..0.7: the cover is spread over that span)
 				g.Moisture[k] = std::clamp(g.ForestThreshold + (grove - (0.7f - 0.4f * cover)), 0.0f, 1.0f);
