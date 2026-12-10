@@ -123,7 +123,9 @@ namespace GB::Editor
 			m_PlanView.FarRadius = std::max(number(1, m_PlanView.FarRadius), 0.0f);
 			m_PlanView.FarDrop = m_PlanView.FarRadius + 700.0f;
 			if (a.size() > 2) m_PlanView.FarResolution = static_cast<uint32_t>(std::clamp(number(2, 33.0f), 17.0f, 257.0f));
-			return { true, "far chunks to " + std::to_string(static_cast<int>(m_PlanView.FarRadius)) + " m, " + std::to_string(m_PlanView.FarResolution) + " samples a side" };
+			if (a.size() > 3) m_PlanView.FarSurfaceMap = static_cast<uint32_t>(std::clamp(number(3, 64.0f), 16.0f, 1024.0f));
+			return { true, "far chunks to " + std::to_string(static_cast<int>(m_PlanView.FarRadius)) + " m, " + std::to_string(m_PlanView.FarResolution) + " samples a side, maps of " +
+				std::to_string(m_PlanView.FarSurfaceMap) + " texels" };
 		}
 		if (sub == "far")
 		{

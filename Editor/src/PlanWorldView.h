@@ -62,6 +62,7 @@ namespace GB::Editor
 		float FarRadius = 4500.0f;    // far ones to here
 		float FarDrop = 5200.0f;
 		uint32_t FarResolution = 33;  // samples a side of a far chunk
+		uint32_t FarSurfaceMap = 64;  // texels a side of a far chunk's normal and colour maps
 		float TreeReach = 380.0f;     // every tree drawn to here
 		float ThinReach = 700.0f;     // ... and one in ThinEvery to here (past it the terrain's colours paint the woods)
 		int ThinEvery = 3;

@@ -32,6 +32,9 @@ namespace GB
 		float LeafDensity = 1.0f;
 		std::vector<std::string> Zones;      // the climate zones it grows in (ClimateZoneName: "temperate", "taiga"...)
 		std::vector<std::string> Biomes;     // the biomes of a map it grows on (BiomeName: "Forest", "Meadow"...)
+		// The warmth it grows in ("warmth": [min, max], 0 cold .. 1 hot: GeneratedWorld's temperature field, (yearly mean + 8) / 36): on a
+		// world of zones a tree past it is left out (no spruce in the tropical forest, which shares the temperate zone)
+		float WarmthMin = 0.0f, WarmthMax = 1.0f;
 		// The resource node a tree of the species is when the clans work it (assets/data/nodes.json: "oak_tree"...; "" = the generic "tree"). The
 		// world layer does not check it: the game falls back to "tree" when the content has no node of that id (Felling.h, FarmZones::SceneryDef).
 		std::string Node;

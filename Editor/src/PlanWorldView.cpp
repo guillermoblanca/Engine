@@ -145,7 +145,7 @@ namespace GB::Editor
 			std::shared_ptr<const WorldBiomeCatalog> catalog = m_Catalog;
 			const ChunkDesc chunks = m_Chunks;
 			PlanWorldDesc desc = m_Desc;
-			if (w.Lod == 1) { desc.Resolution = FarResolution; desc.TreeShare = 0.0f; desc.MeshDetail = 0.0f; desc.SurfaceMap = 64; }
+			if (w.Lod == 1) { desc.Resolution = FarResolution; desc.TreeShare = 0.0f; desc.MeshDetail = 0.0f; desc.SurfaceMap = FarSurfaceMap; }
 			const ChunkKey key = w.Key;
 			c.Pending = std::async(std::launch::async, [plan, catalog, chunks, key, desc]()
 			{

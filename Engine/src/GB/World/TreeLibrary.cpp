@@ -104,6 +104,11 @@ namespace GB
 				else if (key == "biomes") e = ReadNames(v, s.Biomes, KnownBiome, "biome (Water, Shore, Meadow, Forest, Rock, Snow, Dunes)");
 				else if (key == "node") { if (!v.is_string()) e = "is not a node id"; else s.Node = v.get<std::string>(); }
 				else if (key == "yield") { if (!v.is_string()) e = "is not a node id"; else s.Yield = v.get<std::string>(); }
+				else if (key == "warmth")
+				{
+					if (!v.is_array() || v.size() != 2 || !v[0].is_number() || !v[1].is_number() || v[0].get<float>() > v[1].get<float>()) e = "is not [min, max] from 0 to 1";
+					else { s.WarmthMin = v[0].get<float>(); s.WarmthMax = v[1].get<float>(); }
+				}
 				else if (key != "note") return "'" + key + "' is not a key of a tree species";
 				if (!e.empty()) return "'" + key + "' " + e;
 			}
@@ -243,6 +248,7 @@ namespace GB
 				{ "spruce", "tree_resin" }, { "pine", "tree_resin" }, { "dwarf_conifer", "tree_resin" }, { "swamp_tree", "tree_fungus" },
 				{ "date_palm", "palm_fronds" }, { "palm", "palm_fronds" } })
 				l.Species[id].Yield = yield;   // (what each gives besides its wood)
+			for (const char* id : { "spruce", "pine", "fir" }) l.Species[id].WarmthMax = 0.66f;   // (the conifers: none past ~16 degrees a year)
 			auto add = [&l](const char* kit, const char* id, float height, uint32_t seed)
 			{
 				TreeVariantDef v;

@@ -219,7 +219,8 @@
   empieza asentado (la banda ya eligió el sitio en la fase nómada). Agricultura: `farming.frostMargin`,
   `harvestRush` y `workers` (`economy.json`). Falta: verlo en una partida y documentarlo en `../documentation` (EXPLORACION.md, AGRICULTURA.md).
 - **Árboles como datos y como madera** (2026-12-09, «árboles que son nodos de recurso»): `assets/data/trees.json` (`GB/World/TreeLibrary.h`,
-  como `rocks.json`): especies con nombre (`oak`, `spruce`, `acacia`...: arquetipo, porte, copa, zonas, biomas y su `node`) y los kits de recetas de
+  como `rocks.json`): especies con nombre (`oak`, `spruce`, `acacia`...: arquetipo, porte, copa, zonas, biomas, `warmth` y su `node`; las coníferas no pasan de 0,66, unos
+  16 grados al año: ninguna en la selva, que comparte la zona templada) y los kits de recetas de
   cada tipo de mundo, que `WorldGen` lee por índice (tamaños fijos: desert 3, common 7, temperate 3, sea 3, continent 16; la biblioteca de serie es el
   código de antes, bit a bit). `GeneratedWorld::TreeSpeciesIds` nombra cada receta y `SceneryProp::Species` la lleva a los clanes. Un nodo dibujado
   como árbol toma la especie del árbol del mundo más cercano (`ResourceGround::TreeVariantAt`). Cada especie tiene su nodo en `nodes.json`

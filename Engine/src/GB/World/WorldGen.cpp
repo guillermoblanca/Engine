@@ -1088,6 +1088,7 @@ namespace GB
 					const auto sp = lib->Species.find(w.TreeSpeciesIds[static_cast<size_t>(t.Variant)]);
 					if (sp == lib->Species.end() || sp->second.Zones.empty()) return false;
 					const ClimateSample c = w.ClimateAt(t.Position.x, t.Position.z);
+					if (w.TemperatureField.N > 1 && (c.Temperature < sp->second.WarmthMin || c.Temperature > sp->second.WarmthMax)) return true;   // (its warmth)
 					for (int k = 0; k < kClimateZoneCount; ++k)
 						if (c.Weights[static_cast<size_t>(k)] >= 0.2f
 							&& std::find(sp->second.Zones.begin(), sp->second.Zones.end(), ClimateZoneName(static_cast<ClimateZone>(k))) != sp->second.Zones.end()) return false;
