@@ -476,6 +476,28 @@ namespace GB
 			}
 		}
 		BuildMeshRefinement(vertices, indices);
+		if (m_Skirt > 0.0f && n >= 2)   // the skirt: each edge's vertices again, lowered, and a quad between (both faces: seen from either side)
+		{
+			auto edge = [&](auto at)
+			{
+				for (uint32_t k = 0; k + 1 < n; ++k)
+				{
+					const uint32_t a = at(k), b = at(k + 1);
+					const uint32_t a2 = static_cast<uint32_t>(vertices.size());
+					Vertex va = vertices[a], vb = vertices[b];
+					va.Position.y -= m_Skirt;
+					vb.Position.y -= m_Skirt;
+					vertices.push_back(va);
+					vertices.push_back(vb);
+					const uint32_t b2 = a2 + 1;
+					indices.insert(indices.end(), { a, a2, b, b, a2, b2, a, b, a2, b, b2, a2 });
+				}
+			};
+			edge([&](uint32_t k) { return k; });                     // the first row
+			edge([&](uint32_t k) { return (n - 1) * n + k; });       // the last row
+			edge([&](uint32_t k) { return k * n; });                 // the first column
+			edge([&](uint32_t k) { return k * n + n - 1; });         // the last column
+		}
 		SortIntoTiles(vertices, indices);
 		m_PreparedVertices = std::move(vertices);
 		d.Indices = std::move(indices);

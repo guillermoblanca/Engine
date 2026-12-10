@@ -259,9 +259,10 @@
   `Terrain::SetNoiseOrigin`, puestos por `UsePlanGround`); los árboles se aclaran (uno de cada tres) de 380 a 700 m y uno de cada ocho, más grandes, hasta 1 500 m (también los del mapa
   jugable: `WorldInstance::TreeReach/ThinReach/SparseReach`; `planworld reach <todos> [tercio] [octavo]`); más allá pinta el suelo. Partida guardada: `world.plan`
   (`WorldDesc::PlanSeed`, `PlanKm`, el sitio en `NoiseOrigin`); al cargar, `RestorePlanGround` rehace el suelo y `ReopenPlanView` los trozos
-  (tests de editor `editor_plan_world` y `editor_plan_world_load`, este en un editor recién abierto). Falta: un salto de tono
+  (tests de editor `editor_plan_world` y `editor_plan_world_load`, este en un editor recién abierto). Cada trozo lleva un faldón de 8 m bajo su borde
+  (`Terrain::SetSkirt`): no hay rendija junto a un trozo del otro detalle. Falta: un salto de tono
   suave en el borde de los trozos (la capa de suelo de bosque, por trozo), que aldeanos y animales vivan
-  fuera del mapa jugable (hoy solo en él), árboles lejanos (impostores), las grietas entre trozo cercano y lejano, y el paso 3 (jugar el poblado de la fase nómada).
+  fuera del mapa jugable (hoy solo en él), y el paso 3 (jugar el poblado de la fase nómada).
 - **La fase nómada jugable en el editor** (2026-12-09, paso 3 de `docs/SIGUIENTES_PASOS.md`): `nomads open [semilla] [km] [bandas]`
   (plan, resumen y `NomadWorld`; ventana «Nomads» con el mapa de estrategia, la lista de bandas, días y «Play»; clic en el mapa: tu banda
   va allí), `nomads days <n>`, `nomads order <banda> <orden>` (`ParseBandOrder`), `nomads play [banda] [trozos]` (se asienta si no lo está,

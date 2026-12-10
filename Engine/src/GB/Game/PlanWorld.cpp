@@ -32,7 +32,11 @@ namespace GB
 	{
 		GeneratedWorld w = WorldGenerator::GenerateData(PlanChunkDesc(plan, catalog, chunks, key, desc));
 		for (size_t i = 0; i < w.RockRecipes.size(); ++i) w.RockRecipes[i].Seed = plan.Desc.Seed * 31u + static_cast<uint32_t>(i) + 1u;
-		if (w.TerrainPtr) w.TerrainPtr->SetSurfaceMapLimit(desc.SurfaceMap);   // (before its render data is made)
+		if (w.TerrainPtr)   // (before its render data is made)
+		{
+			w.TerrainPtr->SetSurfaceMapLimit(desc.SurfaceMap);
+			w.TerrainPtr->SetSkirt(desc.Skirt);
+		}
 		return w;
 	}
 

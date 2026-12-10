@@ -47,8 +47,9 @@ los trozos) toca la zona de render que esta revisión reordena.
 
 ## Paso 2. Los trozos del suelo dibujados en el editor
 
-**Estado (2026-12-09): hecho** salvo que aldeanos y animales vivan fuera del mapa jugable, impostores de árboles y las grietas entre
-trozos cercanos y lejanos (`planworld`, `Editor/src/PlanWorldView.h`, `GB/Game/PlanWorld.h`; ver `CLAUDE.md`).
+**Estado (2026-12-10): hecho** salvo que aldeanos y animales vivan fuera del mapa jugable y el salto de tono entre trozos cercanos y
+lejanos (las grietas las tapa un faldón de 8 m bajo el borde de cada trozo, `Terrain::SetSkirt`, `PlanWorldDesc::Skirt`; los árboles
+lejanos, una banda de uno de cada ocho hasta 1 500 m) (`planworld`, `Editor/src/PlanWorldView.h`, `GB/Game/PlanWorld.h`; ver `CLAUDE.md`).
 
 **Objetivo.** Recorrer el mundo de 64 km en 3D sin cortar mapas locales sueltos.
 

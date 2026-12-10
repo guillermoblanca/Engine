@@ -86,6 +86,10 @@ namespace GB
 		// The most texels a side of the surface maps (the normal and macro colour images PrepareRenderData makes: 512 to 2048 by the size, some
 		// 0.25 m a texel). A large world's chunks are hundreds of terrains: a lower limit keeps them in memory (PlanWorld.h). Set before it.
 		void SetSurfaceMapLimit(uint32_t texels) { m_SurfaceMapLimit = texels; }
+		// A skirt: a band this many metres deep hanging from the mesh's edge (0: none). It hides the slit between two terrains side by side
+		// whose edges are sampled differently (a near chunk of the plan beside a far one). Before its render data is made; edits to the edge
+		// do not move it.
+		void SetSkirt(float metres) { m_Skirt = metres; }
 		// The heights the macro colour's altitude tint spans (the terrain's own lowest and highest by default): terrains side by side (a large
 		// world's chunks and the map played among them) give the same height the same colour only with one range. Set before PrepareRenderData.
 		void SetSurfaceAltitudeRange(float low, float high) { m_AltitudeLow = low; m_AltitudeHigh = high; }
@@ -203,6 +207,7 @@ namespace GB
 		Image m_NormalImage;                                 // CPU copy of the normal map, for partial updates
 		uint32_t m_NormalRes = 0;
 		uint32_t m_SurfaceMapLimit = 2048;
+		float m_Skirt = 0.0f;
 		float m_AltitudeLow = 0.0f, m_AltitudeHigh = -1.0f;   // (high < low: the terrain's own)
 		glm::vec2 m_NoiseOrigin{ 0.0f };
 		TerrainEdits m_Edits;                                // what RefreshMesh rewrote since the renderer last took the edits

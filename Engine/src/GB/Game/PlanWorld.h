@@ -19,6 +19,7 @@ namespace GB
 		float TreeShare = 1.0f;      // the chunk's tree budget times this (a far chunk may want fewer)
 		float MeshDetail = 0.3f;     // WorldDesc::MeshDetail of a chunk (<= 0: no refinement, the 4 m grid: a far chunk)
 		uint32_t SurfaceMap = 512;   // texels a side of its terrain's normal and colour maps (Terrain::SetSurfaceMapLimit: 1 m at 512)
+		float Skirt = 8.0f;          // metres of skirt under its edge (Terrain::SetSkirt): no slit beside a chunk of the other detail
 	};
 
 	// The middle of a chunk (world metres).
