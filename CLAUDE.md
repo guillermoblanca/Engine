@@ -10,6 +10,9 @@
   - Cambio no visual: `ctest -C Release -LE "imagen|editor" -j 8` (sin capturas ni golden)
   - Test nuevo: `gb_test(<nombre> <fuente>.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)` y la función `int GBTest_<fichero>(int, char**)`.
 - Usar `#include "GB/..."` con `/` (nunca `\`).
+- Rutas con acentos: la carpeta del repo puede tener una (`C:/Users/...Sánchez/`). En Windows los `std::string` de rutas van en la página ANSI,
+  no en UTF-8: una biblioteca C que pide UTF-8 no abre el fichero (ufbx: ahora `ModelFbx.cpp` lee los bytes con `std::ifstream`), y nlohmann
+  lanza al escribir esa cadena (`SaveGame.cpp` pasa a UTF-8 lo que no lo es). Guardar rutas relativas al repo (`packs/full/X Bot.fbx`).
 - No versionar binarios ni salidas de build (ver `.gitignore`). Dependencias vía FetchContent con versión fija.
 - Todo código nuevo del motor debe poder ejecutarse headless (sin ventana) para tests y QA visual por capturas.
 - El motor son cuatro bibliotecas estáticas por capas (`GB_Core`, `GB_Sim`, `GB_Render`, `GB_Platform`) y `GB`, un objetivo INTERFACE que las enlaza todas (paso 7, T24); no usar `__declspec(dllexport)`. Un ejecutable o test sin ventana enlaza el objetivo más bajo que le basta (`GBSim` y los tests de CPU: `GB::Sim`, sin GL ni GLFW).
@@ -274,7 +277,12 @@
   usan los materiales de los cultivos según la estación (`planworld season <día>`), y los trozos que tocan se rehacen con el claro en prado,
   sin bosque en los campos y con tierra pisada en patios y caminos (`PlanVillageGround`, `ApplyVillageGround` en PlanWorld.h; capa `Path`).
   Poblado de prueba en cualquier sitio: `planworld village <x z> [gente] [años] [ha] [peleó] [alfarería]` (campos por clima:
-  `VillageFieldsFor`; en el desierto solo junto al agua); fotos por bioma en `referencias/pueblos_biomas/`. Solo visuales. `camera ... ground+<m>` fuera del mapa lee el suelo de los trozos. Falta: un salto de
+  `VillageFieldsFor`; en el desierto solo junto al agua); fotos por bioma en `referencias/pueblos_biomas/`. Solo visuales.
+  Los caminos entre poblados (`MarkRoads`, de `NomadWorld::Routes`) son tierra pisada en el suelo de los trozos y del mapa jugado. Al jugar
+  un poblado (`nomads play`) su mapa se hace con su claro, campos, patios y caminos (`EditorApp::m_PlayVillageGround`, `UsePlanGround(...,
+  village)`: el claro cuenta antes del presupuesto de árboles y `PlanLocalGround::Cleared` quita los árboles sueltos), el campamento del clan
+  queda en su centro y sus campos más cercanos son campos del clan (`Tribe::MarkField`: tierra labrada y plantas de los cultivos). Lo que del
+  poblado jugado cae fuera del mapa se dibuja en los trozos. Falta: guardar ese suelo en la partida (al cargar se rehace sin el poblado). `camera ... ground+<m>` fuera del mapa lee el suelo de los trozos. Falta: un salto de
   tono suave en el borde de los trozos (la capa de suelo de bosque, por trozo), los caminos entre poblados en 3D, y que los aldeanos del
   mapa jugado salgan de él.
 - **La fase nómada jugable en el editor** (2026-12-09, paso 3 de `docs/SIGUIENTES_PASOS.md`): `nomads open [semilla] [km] [bandas]`

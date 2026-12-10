@@ -796,7 +796,13 @@ namespace GB::Editor
 				spec.Desc.TreeBudget = fresh.TreeBudget;
 				spec.Desc.RockBudget = fresh.RockBudget;
 				spec.Desc.Resolution = std::clamp(static_cast<uint32_t>(size / d.Size * static_cast<float>(d.Resolution - 1)) + 1u, 129u, 2049u);
-				UsePlanGround(spec, plan, catalog);
+				UsePlanGround(spec, plan, catalog, m_PlayVillageGround.get());   // (a village played: its clearing, fields, yards and tracks on its map)
+				if (m_PlayVillageGround && spec.Desc.Ground)
+				{
+					GB_CLIENT_INFO("generate plan: the village's ground ({} clearings, {} fields, {} tracks) laid on the map at {:.0f} {:.0f}", m_PlayVillageGround->Clearings.size(),
+						m_PlayVillageGround->Fields.size(), m_PlayVillageGround->Tracks.size(), static_cast<double>(spec.Desc.Ground->Site.x), static_cast<double>(spec.Desc.Ground->Site.y));
+				}
+				m_PlayVillageGround.reset();
 				d.Type = spec.Desc.Type;
 				d.Seed = spec.Desc.Seed;
 				d.Size = size;

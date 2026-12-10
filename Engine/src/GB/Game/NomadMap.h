@@ -73,6 +73,13 @@ namespace GB
 		bool Fought = false, Pottery = false, Smelting = false;
 		ClimateZone Zone = ClimateZone::Temperate;
 	};
+	// What a village makes of the ground round it (PlanWorld.h): its clearing, its fields, its yards (each hut's and the hamlet's) and its tracks,
+	// added to `out`; the editor's chunks round the map played and the map of a village played are built with them.
+	struct PlanVillageGround;
+	void MarkVillageGround(const VillageLayout& village, PlanVillageGround& out);
+	// The roads between villages (NomadWorld::Routes: a smooth curve through the centres of their cells, as the photos draw them, 3 to 7 m wide
+	// as they wear) within `radius` of `near`, as tracks of trodden earth; none across water (a ford, a ferry).
+	void MarkRoads(const NomadWorld& world, const WorldPlan& plan, glm::vec2 near, float radius, const VillageGround& dry, PlanVillageGround& out);
 	// The hectares a village of `people` would work in a climate (a test village's default): fewer in the taiga and the desert, none on the tundra.
 	float VillageFieldsFor(ClimateZone zone, float people);
 	VillageLayout LayVillage(const VillageSpec& spec, const VillageGround& dry, float size = 1200.0f);

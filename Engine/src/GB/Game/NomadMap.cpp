@@ -1,4 +1,5 @@
 #include "GB/Game/NomadMap.h"
+#include "GB/Game/PlanWorld.h"
 #include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Plan/WorldPlanImage.h"
 #include "GB/World/TerrainNoise.h"
@@ -209,6 +210,48 @@ namespace GB
 			if (sign * (e.x * (p.y - a.y) - e.y * (p.x - a.x)) / len < -margin) return false;
 		}
 		return true;
+	}
+
+	void MarkVillageGround(const VillageLayout& v, PlanVillageGround& out)
+	{
+		if (!v.Settled) return;
+		out.Clearings.push_back({ v.Centre, v.Cleared, 0.6f * v.Cleared + 40.0f });
+		for (const VillagePlot& f : v.Plots) out.Fields.push_back(f.Corners);
+		for (const auto& path : v.Paths)
+			for (size_t k = 1; k < path.size(); ++k) out.Tracks.push_back({ path[k - 1], path[k], 4.0f });
+		for (const glm::vec2& h : v.Huts) out.Yards.push_back({ h, 7.0f, 0.7f });
+		out.Yards.push_back({ v.Centre, 0.55f * v.Hamlet, 0.45f });
+	}
+
+	void MarkRoads(const NomadWorld& world, const WorldPlan& plan, glm::vec2 near, float radius, const VillageGround& dry, PlanVillageGround& out)
+	{
+		for (const NomadRoute& r : world.Routes())
+		{
+			const Band* ra = world.Find(r.A);
+			const Band* rb = world.Find(r.B);
+			if (!ra || !rb) continue;
+			const uint32_t n = plan.N;
+			std::vector<glm::vec2> pts{ ra->Position };
+			std::vector<float> wear{ 0.0f };
+			for (const uint32_t cell : r.Cells) { pts.push_back(plan.CellCentre(cell % n, cell / n)); wear.push_back(world.RoadAt(cell % n, cell / n)); }
+			pts.push_back(rb->Position);
+			wear.push_back(0.0f);
+			for (size_t k = 0; k + 1 < pts.size(); ++k)
+			{
+				const glm::vec2 p0 = pts[k == 0 ? 0 : k - 1], p1 = pts[k], p2 = pts[k + 1], p3 = pts[std::min(pts.size() - 1, k + 2)];
+				if (glm::length(p1 - near) > radius + 600.0f && glm::length(p2 - near) > radius + 600.0f) continue;
+				const float width = 3.0f + 4.0f * std::max(wear[k], wear[k + 1]);
+				glm::vec2 last = p1;
+				const int steps = std::max(2, static_cast<int>(glm::length(p2 - p1) / 12.0f));
+				for (int t = 1; t <= steps; ++t)
+				{
+					const float u = static_cast<float>(t) / static_cast<float>(steps), u2 = u * u, u3 = u2 * u;
+					const glm::vec2 p = 0.5f * (2.0f * p1 + (p2 - p0) * u + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * u2 + (3.0f * p1 - p0 - 3.0f * p2 + p3) * u3);
+					if (dry(p, nullptr) && dry(last, nullptr) && glm::length(p - near) < radius) out.Tracks.push_back({ last, p, width });
+					last = p;
+				}
+			}
+		}
 	}
 
 	float VillageFieldsFor(ClimateZone zone, float people)

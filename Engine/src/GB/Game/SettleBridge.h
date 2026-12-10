@@ -39,7 +39,9 @@ namespace GB
 	// The plan's own ground for the map (WorldDesc::Ground: its relief, rivers, lakes, sea, biomes and groves, GB/World/Plan/PlanChunks.h)
 	// instead of the generator's terrain for the type: cut from the plan at the site, Extent() metres a side, at the desc's samples. Some
 	// tenths of a second for a 360 m map (it runs on GB/Core/Jobs.h). The map is a continent: the climate zones of the plan's biomes choose its trees, rocks, grass and air.
-	void UsePlanGround(LocalWorldSpec& spec, const WorldPlan& plan, const WorldBiomeCatalog& catalog);
+	// (`village`: what villages made of the ground there, PlanWorld.h's PlanVillageGround: laid on it before the trees are counted)
+	struct PlanVillageGround;
+	void UsePlanGround(LocalWorldSpec& spec, const WorldPlan& plan, const WorldBiomeCatalog& catalog, const PlanVillageGround* village = nullptr);
 	// A plan map's ground made again from its desc (a saved game): the plan of PlanSeed and PlanKm, the map at NoiseOrigin, as UsePlanGround
 	// made it. "" or why not (no plan in the desc).
 	std::string RestorePlanGround(WorldDesc& desc, const WorldBiomeCatalog& catalog);

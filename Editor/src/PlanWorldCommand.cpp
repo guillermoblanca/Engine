@@ -42,7 +42,7 @@ namespace GB::Editor
 		m_Camera.FarPlane = 6000.0f;
 	}
 
-	CommandResult EditorApp::StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled)
+	CommandResult EditorApp::StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled, const glm::vec2* camp)
 	{
 		if (!m_World.IsBuilt()) return { false, "no map to play on yet" };
 		const GameSetup& setup = m_Controls.Game;
@@ -52,17 +52,19 @@ namespace GB::Editor
 			namespace fs = std::filesystem;
 			std::error_code ec;
 			const fs::path asGiven(model), beside = fs::path(m_AssetRoot) / ".." / model;
-			if (fs::exists(asGiven, ec)) model = fs::absolute(asGiven, ec).generic_string();
-			else if (fs::exists(beside, ec)) model = fs::weakly_canonical(beside, ec).generic_string();
-			else model = setup.Fallback;
+			// (kept as given, relative: the actors find it beside the assets too, and a save holds no absolute path, which on Windows is in the
+			// ANSI code page and would not go into the save's JSON with an accent in a folder's name)
+			if (!fs::exists(asGiven, ec) && !fs::exists(beside, ec)) model = setup.Fallback;
 		}
 		CommandResult r = Execute("resources world " + std::to_string(setup.Resources));
 		if (!r.Ok) return r;
-		r = Execute("tribe build \"" + model + "\" " + std::to_string(members));
+		// (with a camp given: the origin 8 m north of it, as `tribe build <model> <x z> <workers>` puts its camp)
+		const std::string where = camp ? std::to_string(camp->x) + " " + std::to_string(camp->y - 8.0f) + " " : std::string();
+		r = Execute("tribe build \"" + model + "\" " + where + std::to_string(members));
 		if (!r.Ok && model != setup.Fallback)   // (a character that does not load: the fallback's)
 		{
 			model = setup.Fallback;
-			r = Execute("tribe build \"" + model + "\" " + std::to_string(members));
+			r = Execute("tribe build \"" + model + "\" " + where + std::to_string(members));
 		}
 		if (!r.Ok) return r;
 		// a band of the nomad phase becomes the clan: what it learned on the way, the food it carries, and its village chosen for good

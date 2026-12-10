@@ -188,7 +188,10 @@ namespace GB::Editor
 		void ReopenPlanView(uint32_t seed, float km, glm::vec2 site, float size);   // a loaded game on a plan's map: its chunks round it
 		// a game on the plan's map (built): the wild resources, a clan of `members` (and clans - 1 more), the player in it (`play here`); a band
 		// of the nomad phase brings what it knows, its food (days) and its village chosen for good (`settled`)
-		CommandResult StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled);
+		// (`camp`: where the clan's camp goes on the map, editor coordinates; null: where the site choice says)
+		CommandResult StartPlanGame(int members, int clans, const std::vector<std::string>& know, float foodDays, bool settled, const glm::vec2* camp = nullptr);
+		// the ground a village played makes (its clearing, fields, yards and tracks): the next `generate plan` builds its map with it, once
+		std::shared_ptr<const PlanVillageGround> m_PlayVillageGround;
 		CommandResult NomadsCommand(const std::vector<std::string>& a);   // `nomads` (NomadsCommand.cpp): step 3 of docs/SIGUIENTES_PASOS.md
 		void DrawNomadsWindow();
 		void SyncPlanVillages();   // the nomad phase's villages round the map played, drawn by m_PlanView (NomadsCommand.cpp)

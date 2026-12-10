@@ -94,12 +94,41 @@ namespace GB::Editor
 			if (!m_PlanView.IsOpen() || m_PlanView.Seed() != m_Nomads->Seed || m_PlanView.Km() != m_Nomads->Km)
 				if (const std::string error = m_PlanView.Open(m_AssetRoot, m_Nomads->Seed, m_Nomads->Km, m_Scene); !error.empty()) return { false, error };
 			m_Camera.FarPlane = 6000.0f;
-			CommandResult r = PlayPlanSite(b->Position, static_cast<int>(number(2, 1.0f)));
-			if (!r.Ok) { world.SetDetailed(band, false); m_Nomads->Playing = -1; return r; }
+			// its village as the chunks round would show it (LayVillage): the map is made with its clearing, fields, yards and tracks, the clan's
+			// camp in its middle and its nearest fields marked as the clan's own (tilled, sown and drawn with the crops' models as they grow)
+			const WorldPlan& plan = m_PlanView.Plan();
+			const ChunkDesc chunks = m_PlanView.Chunks();
+			const VillageGround dry = [&](glm::vec2 p, float* slope)
+			{
+				uint8_t water = 0;
+				const float h = ChunkGroundAt(plan, chunks, p, &water);
+				if (slope) *slope = std::max(std::abs(ChunkGroundAt(plan, chunks, p + glm::vec2(4.0f, 0.0f)) - h), std::abs(ChunkGroundAt(plan, chunks, p + glm::vec2(0.0f, 4.0f)) - h)) / 4.0f;
+				return water == 0;
+			};
+			const std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, b->Position);
+			const VillageLayout village = LayVillage(world, band, dry, 1200.0f, static_cast<ClimateZone>(std::max_element(zones.begin(), zones.end()) - zones.begin()));
+			auto marks = std::make_shared<PlanVillageGround>();
+			MarkVillageGround(village, *marks);
+			MarkRoads(world, plan, b->Position, 800.0f, dry, *marks);
+			m_PlayVillageGround = marks;
+			const glm::vec2 home = b->Position;
+			CommandResult r = PlayPlanSite(home, static_cast<int>(number(2, 1.0f)));
+			if (!r.Ok) { m_PlayVillageGround.reset(); world.SetDetailed(band, false); m_Nomads->Playing = -1; return r; }
 			FinishWorldBuild();
 			const SettlerSeed& seed = m_Nomads->Settlers;
-			CommandResult game = StartPlanGame(std::max(1, seed.Members), 1, seed.Know, seed.FoodDays, true);
+			const glm::vec2 camp = home - m_PlanView.Origin();
+			CommandResult game = StartPlanGame(std::max(1, seed.Members), 1, seed.Know, seed.FoodDays, true, &camp);
 			if (!game.Ok) return game;
+			// (its nearest fields on the map, up to one a few members: the clan's to work)
+			std::vector<const VillagePlot*> near;
+			for (const VillagePlot& f : village.Plots)
+			{
+				const glm::vec2 l = f.Centre - m_PlanView.Origin();
+				if (std::abs(l.x) < 0.5f * m_PlanView.Play().Size - 20.0f && std::abs(l.y) < 0.5f * m_PlanView.Play().Size - 20.0f) near.push_back(&f);
+			}
+			std::sort(near.begin(), near.end(), [&](const VillagePlot* x, const VillagePlot* y) { return glm::length(x->Centre - home) < glm::length(y->Centre - home); });
+			const int fields = std::min(static_cast<int>(near.size()), std::max(1, seed.Members / 4));
+			for (int k = 0; k < fields && village.Plots.size() > 0; ++k) m_Tribe.MarkField(near[static_cast<size_t>(k)]->Centre - m_PlanView.Origin() - glm::vec2(3.0f), 0);
 			char text[256];
 			std::snprintf(text, sizeof text, "band %d (%s, %.0f people) plays its village at %.0f %.0f: %d members, %.0f days of food; ", band, seed.Name.c_str(),
 				static_cast<double>(seed.People), static_cast<double>(b->Position.x), static_cast<double>(b->Position.y), seed.Members, static_cast<double>(seed.FoodDays));
@@ -155,7 +184,7 @@ namespace GB::Editor
 		const bool same = m_Nomads && m_PlanView.IsOpen() && m_PlanView.Seed() == m_Nomads->Seed && m_PlanView.Km() == m_Nomads->Km;
 		if (!same)
 		{
-			if (m_PlanView.NomadVillages() > 0) m_PlanView.SetVillages({});
+			if (m_PlanView.NomadVillages() > 0) { m_PlanView.SetRoads({}); m_PlanView.SetVillages({}); }
 			if (m_Nomads) m_Nomads->VillagesDay = -1;
 			return;
 		}
@@ -178,12 +207,15 @@ namespace GB::Editor
 		};
 		std::vector<VillageLayout> villages;
 		for (const Band& b : world.Bands())
-			if (b.Alive() && !b.Bandit && b.State == BandState::Settled && b.Id != s.Playing && glm::distance(b.Position, site) < s.VillagesNear)
+			if (b.Alive() && !b.Bandit && b.State == BandState::Settled && glm::distance(b.Position, site) < s.VillagesNear)   // (the one played too: what of it lies past its map)
 			{
 				const std::array<float, kClimateZoneCount> zones = PlanZonesAt(plan, b.Position);
 				villages.push_back(LayVillage(world, b.Id, dry, 1200.0f, static_cast<ClimateZone>(std::max_element(zones.begin(), zones.end()) - zones.begin())));
 			}
 		m_PlanView.Day = world.Day();
+		PlanVillageGround roads;   // (the roads between the villages round the map, worn by their trade)
+		MarkRoads(world, plan, site, s.VillagesNear, dry, roads);
+		m_PlanView.SetRoads(std::move(roads.Tracks));
 		m_PlanView.SetVillages(std::move(villages));
 	}
 

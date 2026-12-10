@@ -11,6 +11,40 @@ namespace GB::Save
 {
 	namespace
 	{
+		// A string that is not UTF-8 (a path in the Windows ANSI code page: a folder "Sanchez" with an a-acute) made UTF-8, each byte that
+		// does not start a valid sequence read as Latin-1: the JSON writer throws on invalid UTF-8, and a save must never fail on a name.
+		std::string AsUtf8(const std::string& s)
+		{
+			std::string out;
+			out.reserve(s.size() + 8);
+			for (size_t i = 0; i < s.size();)
+			{
+				const unsigned char c = static_cast<unsigned char>(s[i]);
+				size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 0;
+				bool ok = len > 0 && i + len <= s.size();
+				for (size_t k = 1; ok && k < len; ++k) ok = (static_cast<unsigned char>(s[i + k]) & 0xC0) == 0x80;
+				if (ok) { out.append(s, i, len); i += len; continue; }
+				out += static_cast<char>(0xC0 | (c >> 6));
+				out += static_cast<char>(0x80 | (c & 0x3F));
+				++i;
+			}
+			return out;
+		}
+
+		template <typename J>
+		void FixStrings(J& j)
+		{
+			if (j.is_string()) { const std::string& s = j.template get_ref<const std::string&>(); std::string u = AsUtf8(s); if (u != s) j = u; }
+			else if (j.is_array()) for (auto& e : j) FixStrings(e);
+			else if (j.is_object())
+			{
+				J fixed = J::object();
+				bool renamed = false;
+				for (auto it = j.begin(); it != j.end(); ++it) { FixStrings(it.value()); renamed = renamed || AsUtf8(it.key()) != it.key(); }
+				if (renamed) { for (auto it = j.begin(); it != j.end(); ++it) fixed[AsUtf8(it.key())] = it.value(); j = std::move(fixed); }
+			}
+		}
+
 		using Json = nlohmann::ordered_json;
 
 		// A float prints as the shortest text that reads back as the same float (see SceneIO.cpp).
@@ -133,6 +167,7 @@ namespace GB::Save
 				sections[s.Name] = Json{ { "version", s.Version }, { "data", data.is_discarded() ? Json() : data } };
 			}
 			root["sections"] = std::move(sections);
+			FixStrings(root);   // (no string in it that the writer would refuse)
 
 			if (withChecksum) root["checksum"] = HashText(root.dump());
 			return root;

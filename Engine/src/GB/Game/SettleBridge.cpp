@@ -1,4 +1,5 @@
 #include "GB/Game/SettleBridge.h"
+#include "GB/Game/PlanWorld.h"
 #include "GB/World/Plan/PlanChunks.h"
 #include <algorithm>
 #include <cmath>
@@ -93,12 +94,13 @@ namespace GB
 		return s;
 	}
 
-	void UsePlanGround(LocalWorldSpec& s, const WorldPlan& plan, const WorldBiomeCatalog& catalog)
+	void UsePlanGround(LocalWorldSpec& s, const WorldPlan& plan, const WorldBiomeCatalog& catalog, const PlanVillageGround* village)
 	{
 		WorldDesc& d = s.Desc;
 		const int tiles = std::clamp(d.Tiles, 1, 4);
 		const uint32_t samples = (std::max(d.Resolution, 2u) - 1u) * static_cast<uint32_t>(tiles) + 1u;
 		auto ground = std::make_shared<PlanLocalGround>(BuildPlanLocalGround(plan, catalog, s.Site, d.Extent(), samples));
+		if (village) ApplyVillageGround(*ground, *village);   // (its clearing counts as open land: fewer trees)
 		// a continent: the zones of the plan's biomes choose the trees, rocks, grass and air (the generator's tuned looks of each zone)
 		// (a desert too: the desert world's own look is its graph's ergs and canyon country, not this ground; the continent's desert zone is)
 		d.Type = WorldType::Continent;

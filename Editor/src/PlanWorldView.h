@@ -88,6 +88,8 @@ namespace GB::Editor
 		// tracks (PlanVillageGround). Visual only. Test villages (`planworld village`) are kept apart from the nomads' and drawn with them.
 		void SetVillages(std::vector<VillageLayout> villages);
 		void SetTestVillages(std::vector<VillageLayout> villages);
+		// the roads between them (MarkRoads: tracks of trodden earth on the chunks' ground; set with the villages)
+		void SetRoads(std::vector<PlanVillageGround::Track> roads) { m_Roads = std::move(roads); }
 		const std::vector<VillageLayout>& Villages() const { return m_VillageLayouts; }
 		const std::vector<VillageLayout>& TestVillages() const { return m_TestVillages; }
 		size_t NomadVillages() const { return m_NomadVillages.size(); }
@@ -159,6 +161,7 @@ namespace GB::Editor
 		};
 		void LayVillageMeshes();
 		std::vector<VillageLayout> m_NomadVillages, m_TestVillages, m_VillageLayouts;
+		std::vector<PlanVillageGround::Track> m_Roads;
 		std::vector<VillageMesh> m_VillageMeshes;
 		int m_PeopleDrawn = 0;
 		bool InPlay(glm::vec2 world) const;   // inside the map played (drawn by it, not here)

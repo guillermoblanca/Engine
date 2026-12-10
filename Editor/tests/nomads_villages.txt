@@ -10,10 +10,10 @@ qa expect "planworld villages" "band 4 at -4107 29: 5 huts, [0-9]+ plots, 25 peo
 time 10
 camera 20 18 45 -4107 ground+1 29
 wait 30
-qa expect "planworld status" "1 villages \([1-9][0-9]* people drawn\)"
+qa expect "planworld status" "2 villages \([1-9][0-9]* people drawn\)"
 time 1
 wait 2
-qa expect "planworld status" "1 villages .0 people drawn"
+qa expect "planworld status" "2 villages .0 people drawn"
 nomads close
 planworld close
 quit

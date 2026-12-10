@@ -56,6 +56,7 @@ namespace GB::Editor
 		m_RockCache.clear();
 		m_NomadVillages.clear();
 		m_TestVillages.clear();
+		m_Roads.clear();
 		m_VillageLayouts.clear();
 		m_VillageMeshes.clear();
 		m_Desc.Villages.reset();
@@ -458,16 +459,8 @@ namespace GB::Editor
 		};
 		// what they make of the ground: the chunks they touch are built again with it
 		auto marks = std::make_shared<PlanVillageGround>();
-		for (const VillageLayout& v : m_VillageLayouts)
-		{
-			if (!v.Settled) continue;
-			marks->Clearings.push_back({ v.Centre, v.Cleared, 0.6f * v.Cleared + 40.0f });
-			for (const VillagePlot& f : v.Plots) marks->Fields.push_back(f.Corners);
-			for (const auto& path : v.Paths)
-				for (size_t k = 1; k < path.size(); ++k) marks->Tracks.push_back({ path[k - 1], path[k], 4.0f });
-			for (const glm::vec2& h : v.Huts) marks->Yards.push_back({ h, 7.0f, 0.7f });
-			marks->Yards.push_back({ v.Centre, 0.55f * v.Hamlet, 0.45f });
-		}
+		for (const VillageLayout& v : m_VillageLayouts) MarkVillageGround(v, *marks);
+		marks->Tracks.insert(marks->Tracks.end(), m_Roads.begin(), m_Roads.end());
 		const PlanVillageGround none;
 		const PlanVillageGround& before = m_Desc.Villages ? *m_Desc.Villages : none;
 		if (!(before == *marks))
@@ -477,7 +470,7 @@ namespace GB::Editor
 				const glm::vec2 half(0.5f * m_Chunks.Size);
 				if (before.Touches(c.Centre - half, c.Centre + half) || marks->Touches(c.Centre - half, c.Centre + half)) c.Stale = true;
 			}
-			m_Desc.Villages = marks->Clearings.empty() ? nullptr : std::shared_ptr<const PlanVillageGround>(marks);
+			m_Desc.Villages = marks->Clearings.empty() && marks->Tracks.empty() ? nullptr : std::shared_ptr<const PlanVillageGround>(marks);
 		}
 		const VisualLibrary* library = Visuals ? &Visuals->Library() : nullptr;
 		auto has = [&](const char* id) { return library && library->Buildings.count(id) > 0; };

@@ -1080,6 +1080,21 @@ namespace GB
 				const Biome b = w.BiomeAt(t.Position.x, t.Position.z);
 				return b == Biome::Water || b == Biome::Shore;
 			}), w.Trees.end());
+			// ... nor where a village cleared the land (its clearing, fields, yards and tracks: PlanLocalGround::Cleared)
+			if (desc.Ground && !desc.Ground->Cleared.empty())
+			{
+				const PlanLocalGround& g = *desc.Ground;
+				const Heightmap& hm = g.Height;
+				const glm::vec2 first = hm.SamplePosition(0, 0);
+				const float sp = hm.GetSpacing();
+				const int n = static_cast<int>(hm.GetResolution());
+				w.Trees.erase(std::remove_if(w.Trees.begin(), w.Trees.end(), [&](const TreePlacement& t)
+				{
+					const int i = std::clamp(static_cast<int>(std::lround((t.Position.x - first.x) / sp)), 0, n - 1);
+					const int j = std::clamp(static_cast<int>(std::lround((t.Position.z - first.y) / sp)), 0, n - 1);
+					return g.Cleared[g.Index(static_cast<uint32_t>(i), static_cast<uint32_t>(j))] != 0;
+				}), w.Trees.end());
+			}
 			// ... and on a world of zones, never outside the climate of its species (trees.json "zones"): the woods of each zone are chosen by
 			// zone, but at the edges between zones a pass could leave a beech in the taiga or a swamp tree in the steppe. In an ecotone any zone
 			// with a fifth of the spot will do.

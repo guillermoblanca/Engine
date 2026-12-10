@@ -22,17 +22,8 @@ namespace GB
 		spec.Desc.RockBudget = fresh.RockBudget;
 		spec.Desc.Resolution = std::max(desc.Resolution, 17u);
 		spec.Desc.Tiles = 1;
-		UsePlanGround(spec, plan, catalog);
-		if (desc.Villages && spec.Desc.Ground)
-		{
-			const glm::vec2 half(0.5f * spec.Desc.Ground->Size);
-			if (desc.Villages->Touches(spec.Desc.Ground->Site - half, spec.Desc.Ground->Site + half))
-			{
-				auto marked = std::make_shared<PlanLocalGround>(*spec.Desc.Ground);
-				ApplyVillageGround(*marked, *desc.Villages);
-				spec.Desc.Ground = std::move(marked);
-			}
-		}
+		const glm::vec2 half(0.5f * chunks.Size);
+		UsePlanGround(spec, plan, catalog, desc.Villages && desc.Villages->Touches(site - half, site + half) ? desc.Villages.get() : nullptr);
 		WorldDesc d = spec.Desc;
 		d.Size = chunks.Size;
 		d.TreeBudget = std::max(0, static_cast<int>(std::lround(static_cast<float>(d.TreeBudget) * desc.TreeShare)));
@@ -101,6 +92,8 @@ namespace GB
 				if (clear && !field)   // (grazed: patches of dry grass in the pasture round the village)
 					g.Dryness[k] = std::max(g.Dryness[k], 0.55f * std::clamp((TerrainNoise::Fbm(p.x / 28.0f, p.y / 28.0f, 3, 5113u) - 0.42f) * 3.0f, 0.0f, 1.0f));
 				clear = clear || field;
+				bool bare = field;   // (no lone tree either: the clearing's heart, a field, a yard or a track)
+				for (const auto& c : v.Clearings) bare = bare || glm::length(p - c.Centre) < c.Radius;
 				if (clear)
 				{
 					if (g.LocalBiome[k] == static_cast<uint8_t>(Biome::Forest)) g.LocalBiome[k] = static_cast<uint8_t>(Biome::Meadow);
@@ -119,12 +112,27 @@ namespace GB
 					const float d = glm::length(p - (t.A + e * s));
 					if (d < t.Width) trod = std::max(trod, 1.0f - std::max(0.0f, d - 0.5f * t.Width) / (0.5f * t.Width));
 				}
+				if (bare || trod > 0.05f)
+				{
+					if (g.Cleared.empty()) g.Cleared.assign(count, 0);
+					g.Cleared[k] = 1;
+				}
 				if (trod > 0.0f)
 				{
 					if (g.Trodden.empty()) g.Trodden.assign(count, 0.0f);
 					g.Trodden[k] = std::max(g.Trodden[k], std::min(trod, 1.0f));
 				}
 			}
+		// the share of the land that is forest, again (UsePlanGround counts the trees by it)
+		size_t land = 0, forest = 0;
+		for (size_t k = 0; k < count; ++k)
+		{
+			const Biome b = static_cast<Biome>(g.LocalBiome[k]);
+			if (b == Biome::Water) continue;
+			++land;
+			forest += b == Biome::Forest ? 1 : 0;
+		}
+		g.ForestShare = land > 0 ? static_cast<float>(forest) / static_cast<float>(land) : 0.0f;
 	}
 
 	PlaySite PlaySiteAt(const WorldPlan& plan, const ChunkDesc& desc, glm::vec2 at, int chunks)

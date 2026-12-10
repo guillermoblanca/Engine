@@ -367,9 +367,9 @@ namespace GB::Editor
 			namespace fs = std::filesystem;
 			std::error_code ec;
 			const fs::path asGiven(model), beside = fs::path(m_AssetRoot) / ".." / model;
-			if (fs::exists(asGiven, ec)) model = fs::absolute(asGiven, ec).generic_string();
-			else if (fs::exists(beside, ec)) model = fs::weakly_canonical(beside, ec).generic_string();
-			else model = setup.Fallback;
+			// (kept as given, relative: the actors find it beside the assets too, and a save holds no absolute path, which on Windows is in the
+			// ANSI code page and would not go into the save's JSON with an accent in a folder's name)
+			if (!fs::exists(asGiven, ec) && !fs::exists(beside, ec)) model = setup.Fallback;
 		}
 		if (here) model = m_TribeModel;   // (the clan's own look)
 		m_Game.Model = model;

@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <functional>
 #include <map>
 #include <ufbx.h>
@@ -56,7 +59,18 @@ namespace GB
 			// meters and Y up in the data itself: node transforms keep unit scale, vertices and bind matrices are converted
 			opts.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
 			opts.generate_missing_normals = true;
-			return ufbx_load_file(path.c_str(), &opts, &error);
+			// read here and parsed from memory: ufbx takes the path as UTF-8, and on Windows the paths the engine passes (std::filesystem's string(),
+			// argv) are in the ANSI code page, so a folder with an accent ("Sanchez" with an a-acute) was "not found"; the standard streams open
+			// either as the rest of the engine's files are opened
+			std::ifstream in(path, std::ios::binary);
+			if (!in)
+			{
+				in.open(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), std::ios::binary);   // (a path given in UTF-8)
+			}
+			if (!in) return ufbx_load_file(path.c_str(), &opts, &error);
+			const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+			opts.filename = { path.c_str(), path.size() };
+			return ufbx_load_memory(bytes.data(), bytes.size(), &opts, &error);
 		}
 
 		// Clips shorter than this are single-frame poses (Mixamo files carry a T-pose "take"); they are not animations.

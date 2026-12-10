@@ -332,7 +332,7 @@ namespace GB::Editor
 		// the people: the X Bot of packs/full beside the assets (the package carries it), else CesiumMan
 		std::error_code ec;
 		const fs::path xbot = fs::path(m_AssetRoot) / ".." / "packs" / "full" / "X Bot.fbx";
-		const std::string model = fs::exists(xbot, ec) ? fs::weakly_canonical(xbot, ec).generic_string() : std::string("cesium");
+		const std::string model = fs::exists(xbot, ec) ? std::string("packs/full/X Bot.fbx") : std::string("cesium");   // (relative: see GameMode's)
 		r = Execute("village " + std::to_string(clans) + " " + std::to_string(members) + " " + Quoted(model) + (bare ? " bare" : "") + (party > 0 ? " party " + std::to_string(party) : std::string()));
 		if (!r.Ok) return r;
 		Execute("observer screen on");
