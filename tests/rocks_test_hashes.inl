@@ -1,36 +1,36 @@
-		{ GB::WorldType::Temperate, 5u, 1u, 0x76acd818455e528cull },   // 60 rocks
-		{ GB::WorldType::Temperate, 5u, 2u, 0xa449807b5e9c1b79ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 5u, 3u, 0x343bc205b5e15d72ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 5u, 4u, 0x7125880de1f298f2ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 7u, 1u, 0x0eadd8676a99d3c8ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 7u, 2u, 0x04dfe3c90307d736ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 7u, 3u, 0x3204707eb7069d93ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 7u, 4u, 0x37a0f77cb36c36e4ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 77u, 1u, 0x092217afef251ae0ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 77u, 2u, 0x3f6fd19e113967a4ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 77u, 3u, 0xbab3b3a2fe5a3862ull },   // 60 rocks
-		{ GB::WorldType::Temperate, 77u, 4u, 0x7178755379d8a94dull },   // 60 rocks
-		{ GB::WorldType::Alpine, 5u, 1u, 0x00757c2bcdf46e6dull },   // 60 rocks
-		{ GB::WorldType::Alpine, 5u, 2u, 0x62da3e47806aa8bbull },   // 60 rocks
-		{ GB::WorldType::Alpine, 5u, 3u, 0x9c5a850349aa16b6ull },   // 60 rocks
-		{ GB::WorldType::Alpine, 5u, 4u, 0x7ed918f089c15995ull },   // 60 rocks
-		{ GB::WorldType::Alpine, 7u, 1u, 0xc654bd3d30ad418bull },   // 60 rocks
-		{ GB::WorldType::Alpine, 7u, 2u, 0x82a25838061aef9eull },   // 60 rocks
-		{ GB::WorldType::Alpine, 7u, 3u, 0xa4917b4a9cc59135ull },   // 60 rocks
-		{ GB::WorldType::Alpine, 7u, 4u, 0x7a5ced031bff60cfull },   // 60 rocks
-		{ GB::WorldType::Alpine, 77u, 1u, 0xe3bab245932188d6ull },   // 60 rocks
-		{ GB::WorldType::Alpine, 77u, 2u, 0xeb60a5ddd9ae0311ull },   // 60 rocks
-		{ GB::WorldType::Alpine, 77u, 3u, 0xc9afbf0c9667e3d2ull },   // 60 rocks
-		{ GB::WorldType::Alpine, 77u, 4u, 0xdbd6dd4efc9c3380ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 5u, 1u, 0xd6c6c582f32bd297ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 5u, 2u, 0x3e7ca2e796bacc0eull },   // 60 rocks
+		{ GB::WorldType::Temperate, 5u, 3u, 0x7c0a13888673cee1ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 5u, 4u, 0x697e484ac5661be0ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 7u, 1u, 0x2e6caf90bef25ff3ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 7u, 2u, 0xbdb24444b7c1474full },   // 60 rocks
+		{ GB::WorldType::Temperate, 7u, 3u, 0x92cfe11cbabd2914ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 7u, 4u, 0xecf7d4ef15ca58e3ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 77u, 1u, 0x875786bc4527cb5eull },   // 60 rocks
+		{ GB::WorldType::Temperate, 77u, 2u, 0xab4955cfa057215aull },   // 60 rocks
+		{ GB::WorldType::Temperate, 77u, 3u, 0x9ef4306132fcfea0ull },   // 60 rocks
+		{ GB::WorldType::Temperate, 77u, 4u, 0x69ece2036320996cull },   // 60 rocks
+		{ GB::WorldType::Alpine, 5u, 1u, 0x94f25c21bbab966full },   // 60 rocks
+		{ GB::WorldType::Alpine, 5u, 2u, 0x537abb7009054adbull },   // 60 rocks
+		{ GB::WorldType::Alpine, 5u, 3u, 0x7f84a985b76a52e1ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 5u, 4u, 0x105a808cd93a2ceaull },   // 60 rocks
+		{ GB::WorldType::Alpine, 7u, 1u, 0x1cc7e39ea8b22584ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 7u, 2u, 0xf678e3ad876c7289ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 7u, 3u, 0x831a398aa3ca7001ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 7u, 4u, 0x8d8a9be593aebd09ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 77u, 1u, 0xd5c5bf77f0019f04ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 77u, 2u, 0x1c8754d544913573ull },   // 60 rocks
+		{ GB::WorldType::Alpine, 77u, 3u, 0x8f9d96749e3d11afull },   // 60 rocks
+		{ GB::WorldType::Alpine, 77u, 4u, 0xd41c271713efd8a1ull },   // 60 rocks
 		{ GB::WorldType::Desert, 5u, 1u, 0x2394a61c16663ac3ull },   // 60 rocks
 		{ GB::WorldType::Desert, 5u, 2u, 0x34b4640cfa33185eull },   // 60 rocks
 		{ GB::WorldType::Desert, 5u, 3u, 0x34b4640cfa33185eull },   // 60 rocks
-		{ GB::WorldType::Desert, 5u, 4u, 0x28ca688215cf9b17ull },   // 60 rocks
+		{ GB::WorldType::Desert, 5u, 4u, 0x175928d1947e73acull },   // 60 rocks
 		{ GB::WorldType::Desert, 7u, 1u, 0xa1bfc223f70bf512ull },   // 60 rocks
 		{ GB::WorldType::Desert, 7u, 2u, 0xbdc706c90f2bfd18ull },   // 60 rocks
 		{ GB::WorldType::Desert, 7u, 3u, 0xbdc706c90f2bfd18ull },   // 60 rocks
-		{ GB::WorldType::Desert, 7u, 4u, 0x69f7d2d3b963147cull },   // 60 rocks
+		{ GB::WorldType::Desert, 7u, 4u, 0xd478bd9ab27e2dbbull },   // 60 rocks
 		{ GB::WorldType::Desert, 77u, 1u, 0xf31d0562046b8aa7ull },   // 60 rocks
 		{ GB::WorldType::Desert, 77u, 2u, 0x3d7a9348689827d0ull },   // 60 rocks
 		{ GB::WorldType::Desert, 77u, 3u, 0x3d7a9348689827d0ull },   // 60 rocks
-		{ GB::WorldType::Desert, 77u, 4u, 0x8de34db11f6f554aull },   // 60 rocks
+		{ GB::WorldType::Desert, 77u, 4u, 0xa9fedcd89f62d116ull },   // 60 rocks
