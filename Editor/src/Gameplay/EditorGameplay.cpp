@@ -692,8 +692,8 @@ namespace GB::Editor
 			HabitatSample spot;
 			if (!m_Ecology.Sample({ at.x, at.z }, spot)) return { false, "no world: the habitats ask nothing" };
 			char head[200];
-			std::snprintf(head, sizeof head, "(%d, %d): %s, %s, water %.0f m, slope %.0f deg", static_cast<int>(at.x), static_cast<int>(at.z), BiomeName(spot.Cover),
-				ClimateZoneName(spot.Climate.Dominant()), std::min(spot.Water, 9999.0f), spot.Slope);
+			std::snprintf(head, sizeof head, "(%d, %d): %s, %s (warmth %.2f), water %.0f m, slope %.0f deg", static_cast<int>(at.x), static_cast<int>(at.z), BiomeName(spot.Cover),
+				ClimateZoneName(spot.Climate.Dominant()), spot.Climate.Temperature, std::min(spot.Water, 9999.0f), spot.Slope);
 			std::string out = head, here;
 			for (const auto& [id, s] : m_Ecology.Species) if (HabitatAccepts(s.Habitat, spot)) here += (here.empty() ? "" : ", ") + s.Plural;
 			out += "; lives here: " + (here.empty() ? std::string("none") : here);

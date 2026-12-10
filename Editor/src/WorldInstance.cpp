@@ -187,6 +187,8 @@ namespace GB::Editor
 					tint *= glm::vec3(1.0f) + taiga * glm::vec3(-0.18f, -0.1f, 0.02f) + steppe * glm::vec3(0.9f, 0.42f, -0.05f) + desert * glm::vec3(0.42f, 0.2f, -0.3f)
 						+ tundra * glm::vec3(0.16f, 0.0f, -0.16f) + wetland * glm::vec3(-0.24f, 0.08f, -0.1f);
 					dry = glm::mix(dry, 1.0f, steppe + desert) * (1.0f - 0.5f * taiga - 0.8f * wetland);
+					const float savanna = steppe * glm::smoothstep(0.55f, 0.75f, c.Temperature);   // (the warm steppe's straw: a warm gold, not the cold steppe's grey-olive)
+					tint *= glm::mix(glm::vec3(1.0f), glm::vec3(1.1f, 1.0f, 0.74f), savanna);
 					dry = std::max(dry, 0.95f * tundra);
 					const float reeds = glm::smoothstep(0.1f, 0.4f, wetland) * (1.0f - glm::smoothstep(1.0f, 6.0f, world->WaterDistanceAt(x, z)));   // (the reeds: olive, their tips browning)
 					tint *= glm::mix(glm::vec3(1.0f), glm::vec3(1.12f, 1.0f, 0.7f), reeds);
@@ -513,6 +515,16 @@ namespace GB::Editor
 			env.Exposure *= 1.0f + 0.18f * steppe;
 			env.SkyHorizon = glm::mix(env.SkyHorizon, env.SkyHorizon * glm::vec3(1.18f, 1.06f, 0.78f), 0.7f * steppe);
 			env.FogColor = glm::mix(env.FogColor, env.FogColor * glm::vec3(1.12f, 1.02f, 0.84f), 0.6f * steppe);
+			// the warm steppe is the savanna: its painting's whole sky is a hazy gold, the blue only high up and pale
+			const float savanna = steppe * glm::smoothstep(0.55f, 0.75f, c.Temperature);
+			if (savanna > 0.01f)
+			{
+				env.SkyHorizon = glm::mix(env.SkyHorizon, env.SkyHorizon * glm::vec3(1.14f, 1.04f, 0.8f), savanna);
+				const float top = glm::dot(env.SkyTop, glm::vec3(0.3f, 0.55f, 0.15f));
+				env.SkyTop = glm::mix(env.SkyTop, top * glm::vec3(1.08f, 1.02f, 0.86f), 0.55f * savanna);
+				env.FogColor = glm::mix(env.FogColor, env.FogColor * glm::vec3(1.08f, 1.0f, 0.82f), 0.6f * savanna);
+				env.FogDensity = std::max(env.FogDensity, 0.0016f * savanna);   // (the dry season's dust: the far mesas fade into the gold)
+			}
 		}
 		if (desert > 0.01f)
 		{

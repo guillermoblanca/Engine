@@ -122,7 +122,7 @@
   Windows. Pase de luz y color (2026-12-08): bruma con tinte de sol (`FogTint`), cielo y sol más cálidos, contraste en potencia alrededor del gris
   medio (el pivote lineal en 0,5 recortaba los verdes oscuros a lima puro), follaje y hierba oliva, roca de granito gris. El alpino del generador 4
   tiene una cordillera de crestas hacia el borde (`MapSize`), riscos, estratos, desprendimientos y nieve por pendiente y orientación (`Aspect` de
-  `snow_accumulate`). Sotobosque (matorral, troncos caídos, tocones) hecho; sabana con acacias (porte de frondosa `Style` 4, pasada propia en la estepa); el humedal con charcas y niebla baja verdosa por zona (`WorldInstance::ApplyLocalAir`, solo editor). País de cañones al este del desierto (`CanyonFrom` del nodo `dunes`, mesas en cinco estratos con taludes), ondulaciones asimétricas, juncos en las orillas del humedal, islas de costa irregular, mar turquesa, y aire por zona (taiga, tundra, desierto, estepa). Banco: media 57,2. Falta: árboles de pantano, río en el cañón, cielo dorado de la sabana.
+  `snow_accumulate`). Sotobosque (matorral, troncos caídos, tocones) hecho; sabana con acacias (porte de frondosa `Style` 4, pasada propia en la estepa); el humedal con charcas y niebla baja verdosa por zona (`WorldInstance::ApplyLocalAir`, solo editor). País de cañones al este del desierto (`CanyonFrom` del nodo `dunes`, mesas en cinco estratos con taludes), ondulaciones asimétricas, juncos en las orillas del humedal, islas de costa irregular, mar turquesa, y aire por zona (taiga, tundra, desierto, estepa). Banco: media 57,2. La sabana (estepa caliente, `ClimateSample::Temperature` sobre 0,55-0,75) tiene el cielo entero dorado y la paja cálida (banco: 64,6 la del plan, 56,6 la del generador). Falta: árboles de pantano, río en el cañón.
 - **Forma de los biomas** (2026-12-08): el banco mide también la forma (`forma`: máscara de cielo, altura y dentado del horizonte, orientación y
   reparto de bordes, masas en 32x24); media 51,3 (color 59,6). Fondo lejano (`GB/World/Backdrop.h`, `WorldInstance::BuildBackdropLand`, test
   `backdrop`): fuera del mapa, cordilleras dentadas (alpino, taiga), colinas (templado, humedal; peladas en la tundra), mesas en estratos (desierto,
@@ -204,7 +204,7 @@
   relativo a `RiverArea`); el desierto del catálogo es cálido (desde 8 grados; los secos fríos son estepa).
   Banco: tomas `plan_*` en `tools/biome_bench/shots.json` (`--shots <fichero>` prueba sitios y cámaras candidatos) (`world: "plan"`, sitios de `GBSim --plan-sites`), para comparar cada bioma del
   plan con el del generador. Mapa cenital de los biomas con máscara y leyenda: `GBSim --biome-map --out=<dir> [--plan-km=64] [--mpp=32]`
-  y `python tools/biome_map.py <dir> --sites tools/biome_bench/shots.json`. Falta: la sabana del plan (aún por debajo del generador), selva y humedal sin sitio claro en el plan de 64 km,
+  y `python tools/biome_map.py <dir> --sites tools/biome_bench/shots.json`. Falta: selva y humedal sin sitio claro en el plan de 64 km,
   guardar `Ground` en las partidas (hoy se rehace desde el plan y el sitio) y que el editor juegue el clan del poblado de la fase nómada.
 - **Fotos de los pueblos y crecimiento en siglos** (2026-12-09): `GBSim --nomads --years=100 --photos=5,100 --out=<dir>` hace una foto cenital de
   cada poblado (`RenderVillage` en `GB/Game/NomadMap.h`: suelo de los trozos, una choza por familia, granero, campos por sus hectáreas sin
