@@ -127,6 +127,7 @@ namespace GB::Editor
 			return { true, "far chunks to " + std::to_string(static_cast<int>(m_PlanView.FarRadius)) + " m, " + std::to_string(m_PlanView.FarResolution) + " samples a side, maps of " +
 				std::to_string(m_PlanView.FarSurfaceMap) + " texels" };
 		}
+		if (sub == "herds") return { true, m_PlanView.HerdsNear({ m_Camera.Position.x, m_Camera.Position.z }, static_cast<int>(number(1, 5.0f))) };
 		if (sub == "far")
 		{
 			m_Camera.FarPlane = std::clamp(number(1, m_Camera.FarPlane), 200.0f, 20000.0f);

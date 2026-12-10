@@ -1729,6 +1729,7 @@ namespace GB::Editor
 		if (m_DrawActors) m_ActorRenderer.AddToScene(m_Actors, m_Scene);
 		part(kBuildActors);
 		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); if (m_Undergrowth) m_World.AddUndergrowth(m_Scene); m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
+		m_PlanView.Species = &m_Ecology.Species;   // (the herds of the plan's chunks: the ecology's grazing species, PlanFauna.h)
 		if (m_PlanView.IsOpen()) { m_PlanView.Update(m_Camera.Position); m_PlanView.AddToScene(m_Scene, m_Camera.Position); }   // (the plan's chunks round the map)
 		part(kBuildWorld);
 		const auto renderStart = std::chrono::steady_clock::now();

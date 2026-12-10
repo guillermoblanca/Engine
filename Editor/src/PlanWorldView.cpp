@@ -206,6 +206,7 @@ namespace GB::Editor
 		if (w.TreeSpeciesIds != m_TreeIds)
 			GB_CLIENT_WARN("plan world: chunk {} {} has other tree recipes ({}): its trees are not drawn", c.Key.X, c.Key.Z, w.TreeRecipes.size());
 		else c.TreeSpots = std::move(w.Trees);
+		if (c.Lod == 0 && Species) c.Herds = PlanHerdsFor(w, *Species, c.Key.Packed());   // (its grazing herds, where their habitat is)
 		if (c.Lod == 0) c.RockSpots = std::move(w.Rocks);
 		c.World.reset();   // (its fields, its plan ground and its undergrowth: hundreds of chunks would hold gigabytes)
 		const auto t3 = std::chrono::steady_clock::now();
@@ -230,6 +231,8 @@ namespace GB::Editor
 			m_Added.push_back(m_Sea.get());
 		}
 		const glm::vec2 eye(camera.x, camera.z);
+		const double time = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_Start).count();
+		m_HerdsDrawn = 0;
 		for (const auto& [k, c] : m_Resident)
 		{
 			if (!c.Ready() || (c.Lod == 1 && Drawn(c.Key, 0))) continue;   // (a far one under its near one: not drawn twice)
@@ -253,6 +256,7 @@ namespace GB::Editor
 					const float scale = sparse ? 1.35f * t.Scale : thin ? 1.15f * t.Scale : t.Scale;
 					(d > 70.0f ? m_TreesFar : m_Trees)[static_cast<size_t>(t.Variant)]->AddToScene(scene, p, t.Yaw, scale, reach);
 				}
+			if (near < FaunaReach && !c.Herds.empty()) AddHerds(scene, c, off, eye, time);
 			if (near < RockReach)
 				for (const RockPlacement& r : c.RockSpots)
 				{
@@ -261,6 +265,79 @@ namespace GB::Editor
 					c.Rocks[static_cast<size_t>(r.Variant)]->AddToScene(scene, p, r.Yaw, r.Scale, 0.12f * r.Scale);
 				}
 		}
+	}
+
+	// The herds of a near chunk: each animal at its place of the moment (PlanHerdAnimal) on the chunk's ground, with the ecology's own body of
+	// its species (Ecology.cpp, EcologySystem::Make: a quadruped's or a rabbit's spheres and boxes).
+	void PlanWorldView::AddHerds(Scene& scene, const Chunk& c, const glm::vec3& off, glm::vec2 eye, double time)
+	{
+		if (!c.Ground || !Species) return;
+		if (!m_Sphere) m_Sphere = std::make_unique<Mesh>(Mesh::CreateSphere(0.5f, 12, 6));
+		if (!m_Cube) m_Cube = std::make_unique<Mesh>(Mesh::CreateCube(1.0f));
+		for (const PlanHerd& h : c.Herds)
+		{
+			const auto sp = Species->find(h.Species);
+			if (sp == Species->end()) continue;
+			const bool quadruped = sp->second.Body == "quadruped";
+			for (int i = 0; i < h.Count; ++i)
+			{
+				const PlanAnimal a = PlanHerdAnimal(h, i, time);
+				const glm::vec3 p(a.Position.x + off.x, 0.0f, a.Position.y + off.z);
+				if (glm::distance(glm::vec2(p.x, p.z), eye) > FaunaReach) continue;
+				const glm::mat4 base = glm::rotate(glm::translate(glm::mat4(1.0f), { p.x, c.Ground->GetHeight(a.Position.x, a.Position.y) + off.y, p.z }), a.Yaw, glm::vec3(0, 1, 0));
+				const float k = h.Size;
+				auto part = [&](const Mesh* mesh, glm::vec3 at, glm::vec3 size, glm::vec3 color)
+				{
+					RenderObject o;
+					o.MeshPtr = mesh;
+					o.Transform = base * glm::translate(glm::mat4(1.0f), at * k) * glm::scale(glm::mat4(1.0f), size * k);   // (a unit primitive scaled to the part, as Ecology.cpp's Part)
+					o.BoundingRadius = 0.6f * k;
+					o.MaxDistance = FaunaReach + 20.0f;
+					o.Mat.Albedo = color;
+					o.Mat.Roughness = 0.9f;
+					scene.Objects.push_back(std::move(o));
+				};
+				const glm::vec3 fur = h.Color;
+				if (quadruped)
+				{
+					part(m_Sphere.get(), { 0.0f, 0.38f, 0.0f }, { 0.3f, 0.28f, 0.7f }, fur);
+					part(m_Sphere.get(), { 0.0f, 0.52f, 0.4f }, { 0.22f, 0.2f, 0.24f }, fur);
+					part(m_Sphere.get(), { 0.0f, 0.48f, 0.55f }, { 0.09f, 0.08f, 0.16f }, fur * 0.8f);
+					for (int leg = 0; leg < 4; ++leg)
+						part(m_Cube.get(), { leg % 2 ? 0.1f : -0.1f, 0.13f, leg < 2 ? 0.22f : -0.22f }, { 0.06f, 0.26f, 0.06f }, fur * 0.5f);
+					part(m_Sphere.get(), { 0.0f, 0.4f, -0.45f }, { 0.12f, 0.12f, 0.32f }, { 0.95f, 0.95f, 0.92f });
+				}
+				else
+				{
+					part(m_Sphere.get(), { 0.0f, 0.22f, 0.0f }, { 0.3f, 0.26f, 0.45f }, fur);
+					part(m_Sphere.get(), { 0.0f, 0.34f, 0.24f }, { 0.2f, 0.18f, 0.2f }, fur);
+					part(m_Cube.get(), { -0.05f, 0.52f, 0.22f }, { 0.04f, 0.2f, 0.06f }, fur);
+					part(m_Cube.get(), { 0.05f, 0.52f, 0.22f }, { 0.04f, 0.2f, 0.06f }, fur);
+				}
+				++m_HerdsDrawn;
+			}
+		}
+	}
+
+	std::string PlanWorldView::HerdsNear(glm::vec2 eye, int most) const
+	{
+		std::vector<std::pair<float, std::string>> found;
+		for (const auto& [k, c] : m_Resident)
+		{
+			if (!c.Ready()) continue;
+			const glm::vec3 off = ToLocal(c.Centre);
+			for (const PlanHerd& h : c.Herds)
+			{
+				const glm::vec2 at(h.Home.x + off.x, h.Home.y + off.z);
+				char line[128];
+				std::snprintf(line, sizeof line, "%s x%d at %.0f %.0f", h.Species.c_str(), h.Count, static_cast<double>(at.x), static_cast<double>(at.y));
+				found.emplace_back(glm::distance(at, eye), line);
+			}
+		}
+		std::sort(found.begin(), found.end());
+		std::string out;
+		for (int i = 0; i < most && i < static_cast<int>(found.size()); ++i) out += (out.empty() ? "" : "\n") + found[static_cast<size_t>(i)].second;
+		return out.empty() ? std::string("no herds in the chunks round here") : out;
 	}
 
 	const Texture2D* PlanWorldView::MapTexture()
@@ -284,19 +361,20 @@ namespace GB::Editor
 	{
 		if (!m_Plan) return "plan world: closed";
 		int ready = 0, pending = 0, far = 0;
-		size_t trees = 0;
+		size_t trees = 0, herds = 0;
 		for (const auto& [k, c] : m_Resident)
 		{
 			ready += c.Ready() ? 1 : 0;
 			far += c.Ready() && c.Lod == 1 ? 1 : 0;
 			pending += c.Pending.valid() ? 1 : 0;
 			trees += c.TreeSpots.size();
+			herds += c.Herds.size();
 		}
 		char text[512];
 		std::snprintf(text, sizeof text, "plan world: seed %u, %.0f km (%d chunks a side); playing at %.0f %.0f (%d x %d chunks of %.0f m); %d chunks drawn (%d far), %d building, %zu trees; %d built, %.0f ms upload each (terrain %.0f, water %.0f, rocks and trees %.0f; %zu rocks made)",
 			m_Seed, static_cast<double>(m_Km), ChunksPerSide(*m_Plan, m_Chunks), static_cast<double>(m_Play.Site.x), static_cast<double>(m_Play.Site.y), m_Play.Chunks, m_Play.Chunks,
 			static_cast<double>(m_Chunks.Size), ready, far, pending, trees, m_Built, m_Built ? m_TotalMs / m_Built : 0.0,
 			m_Built ? m_PartMs[0] / m_Built : 0.0, m_Built ? m_PartMs[1] / m_Built : 0.0, m_Built ? m_PartMs[2] / m_Built : 0.0, m_RockCache.size());
-		return text;
+		return std::string(text) + "; " + std::to_string(herds) + " herds (" + std::to_string(m_HerdsDrawn) + " animals drawn)";
 	}
 }

@@ -4,7 +4,9 @@
 // the map being played (the editor's own world: a map of whole chunks, PlaySite), which they leave out; far ones are dropped. Each chunk
 // draws its terrain (its layers, tints and zones), its trees and rocks near the camera, its lakes and rivers; one sea at the plan's level
 // (0 m) runs under them all. Coordinates: the editor's are the play map's (local = world - Origin).
+#include "GB/Game/PlanFauna.h"
 #include "GB/Game/PlanWorld.h"
+#include "GB/Renderer/Mesh.h"
 #include "GB/Renderer/RocksGpu.h"
 #include "GB/Renderer/Scene.h"
 #include "GB/Renderer/Texture.h"
@@ -12,6 +14,7 @@
 #include "GB/Renderer/TreesGpu.h"
 #include "GB/World/Terrain.h"
 #include "GB/World/Water.h"
+#include <chrono>
 #include <future>
 #include <map>
 #include <memory>
@@ -69,6 +72,12 @@ namespace GB::Editor
 		float SparseReach = 1500.0f;  // ... and one in SparseEvery to here, bigger (an aerial view: the wood fades into the painted canopy, no line)
 		int SparseEvery = 8;
 		float RockReach = 220.0f;
+		// The herds of the near chunks (PlanFauna.h: the ecology's grazing species by habitat, visual only), drawn to FaunaReach m; null species:
+		// none. The editor gives its ecology's species.
+		const std::map<std::string, SpeciesDef>* Species = nullptr;
+		float FaunaReach = 260.0f;
+		int HerdsDrawn() const { return m_HerdsDrawn; }
+		std::string HerdsNear(glm::vec2 eye, int most) const;   // the nearest herds: "<species> x<count> at <x> <z>" (editor coordinates), one a line
 		int Workers = 3;              // chunks built at once
 		int UploadsPerFrame = 1;
 
@@ -82,6 +91,7 @@ namespace GB::Editor
 			std::unique_ptr<GeneratedWorld> World;   // only until it is uploaded: then its trees and rocks are kept and the rest goes
 			std::vector<TreePlacement> TreeSpots;    // (empty when its recipes are not the shared ones)
 			std::vector<RockPlacement> RockSpots;
+			std::vector<PlanHerd> Herds;
 			std::unique_ptr<Terrain> Ground;
 			std::unique_ptr<TerrainGpu> Gpu;   // after Ground: destroyed before it
 			std::vector<std::unique_ptr<WaterSurface>> Water;
@@ -111,6 +121,10 @@ namespace GB::Editor
 		double m_TotalMs = 0.0;
 		double m_PartMs[3] = { 0.0, 0.0, 0.0 };   // the upload's parts: terrain, water, rocks and trees
 		int m_Built = 0;
-		std::map<uint64_t, std::shared_ptr<RockGpu>> m_RockCache;   // a procedural rock costs tens of ms: made once for every chunk with it
+		std::map<uint64_t, std::shared_ptr<RockGpu>> m_RockCache;
+		std::unique_ptr<Mesh> m_Sphere, m_Cube;   // the herds' bodies (unit primitives, scaled), as the ecology's animals are built
+		std::chrono::steady_clock::time_point m_Start = std::chrono::steady_clock::now();
+		int m_HerdsDrawn = 0;
+		void AddHerds(Scene& scene, const Chunk& c, const glm::vec3& off, glm::vec2 eye, double time);   // a procedural rock costs tens of ms: made once for every chunk with it
 	};
 }
