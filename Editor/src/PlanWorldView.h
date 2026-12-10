@@ -65,6 +65,8 @@ namespace GB::Editor
 		float TreeReach = 380.0f;     // every tree drawn to here
 		float ThinReach = 700.0f;     // ... and one in ThinEvery to here (past it the terrain's colours paint the woods)
 		int ThinEvery = 3;
+		float SparseReach = 1500.0f;  // ... and one in SparseEvery to here, bigger (an aerial view: the wood fades into the painted canopy, no line)
+		int SparseEvery = 8;
 		float RockReach = 220.0f;
 		int Workers = 3;              // chunks built at once
 		int UploadsPerFrame = 1;

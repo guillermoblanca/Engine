@@ -52,8 +52,19 @@ namespace GB::Editor
 		if (prop.Kind == PropKind::Tree)
 		{
 			if (variant >= m_TreeVariants.size()) return false;
+			const float d = glm::distance(glm::vec2(t.Position.x, t.Position.z), glm::vec2(m_Viewer.x, m_Viewer.z));
+			const float reach = std::max({ TreeReach, ThinReach, SparseReach });
+			if (d > reach) return true;
+			float size = scale;
+			if (d > TreeReach)   // (one in 3, then one in 8, by a hash of its place: the same ones every frame)
+			{
+				const uint32_t h = (static_cast<uint32_t>(std::lround(t.Position.x * 4.0f)) * 73856093u) ^ (static_cast<uint32_t>(std::lround(t.Position.z * 4.0f)) * 19349663u);
+				const bool sparse = d > ThinReach;
+				if (h % (sparse ? 8u : 3u) != 0u) return true;
+				size *= sparse ? 1.35f : 1.15f;
+			}
 			const bool far = variant < m_TreeVariantsFar.size() && glm::distance(t.Position, m_Viewer) > kTreeLodDistance;
-			(far ? m_TreeVariantsFar : m_TreeVariants)[variant]->AddToScene(scene, t.Position, yaw, scale, 340.0f);
+			(far ? m_TreeVariantsFar : m_TreeVariants)[variant]->AddToScene(scene, t.Position, yaw, size, reach);
 			return true;
 		}
 		if (variant >= m_RockVariants.size()) return false;

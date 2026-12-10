@@ -239,7 +239,7 @@ namespace GB::Editor
 			const float near = glm::length(glm::max(glm::abs(eye - glm::vec2(off.x, off.z)) - glm::vec2(0.5f * m_Chunks.Size), glm::vec2(0.0f)));
 			// the trees: all of them to TreeReach; past it to ThinReach one in ThinEvery, their far look a little bigger (the wood thins out into
 			// the terrain's colours instead of ending at a line)
-			const float reach = std::max(TreeReach, ThinReach);
+			const float reach = std::max({ TreeReach, ThinReach, SparseReach });
 			if (near < reach)
 				for (size_t i = 0; i < c.TreeSpots.size(); ++i)
 				{
@@ -247,9 +247,11 @@ namespace GB::Editor
 					const glm::vec3 p = t.Position + off;
 					const float d = glm::distance(glm::vec2(p.x, p.z), eye);
 					if (d > reach || t.Variant < 0 || static_cast<size_t>(t.Variant) >= m_Trees.size()) continue;
-					const bool thin = d > TreeReach;
-					if (thin && (ThinEvery <= 0 || i % static_cast<size_t>(ThinEvery) != 0)) continue;
-					(d > 70.0f ? m_TreesFar : m_Trees)[static_cast<size_t>(t.Variant)]->AddToScene(scene, p, t.Yaw, thin ? 1.15f * t.Scale : t.Scale, reach);
+					const bool thin = d > TreeReach, sparse = d > ThinReach;
+					if (sparse && (SparseEvery <= 0 || i % static_cast<size_t>(SparseEvery) != 0)) continue;
+					else if (!sparse && thin && (ThinEvery <= 0 || i % static_cast<size_t>(ThinEvery) != 0)) continue;
+					const float scale = sparse ? 1.35f * t.Scale : thin ? 1.15f * t.Scale : t.Scale;
+					(d > 70.0f ? m_TreesFar : m_Trees)[static_cast<size_t>(t.Variant)]->AddToScene(scene, p, t.Yaw, scale, reach);
 				}
 			if (near < RockReach)
 				for (const RockPlacement& r : c.RockSpots)

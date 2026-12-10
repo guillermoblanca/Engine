@@ -150,7 +150,9 @@ reciben comida. Falta: porteadores como rol propio y la producción guardada en 
 
 **Estado (2026-12-10): en curso.** Hecho: límite del bosque por altura (alpino sin frondosas), área por bioma en mundos pequeños
 (`ScalePlanShapes` escala `InlandDecay` y `RiverArea`; desierto cálido del 2 al 6 % a 64 km, humedal del 1 al 2 %), sitios del banco
-nuevos y `biome_bench.py --shots` para probar candidatos. Banco del plan: color 51,9, forma 50,4.
+nuevos y `biome_bench.py --shots` para probar candidatos. Banco del plan: color 51,9, forma 50,4. Vista aérea: el bosque se aclara
+hasta 1 500 m (uno de cada ocho árboles) sin la raya donde acababan y sin hueco sobre el mapa jugable (cuesta un 30 % de CPU en el
+editor sin ventana: el mapa jugable recorre sus árboles como entidades).
 
 Medir con el banco antes y después: `tools/biome_bench.py --only plan_<bioma> --compare ...`.
 

@@ -256,7 +256,8 @@
   suelta su `GeneratedWorld` al subirse. Bordes: normales de un lado en el borde (`Heightmap::GetNormal`, `GetSmoothNormal`, mapas de
   superficie) y tinte por altitud con rango fijo en los mapas del plan (`SetSurfaceAltitudeRange`). Los ruidos visuales del suelo (tinte,
   manchas, moteado, la roca) leen donde está el mapa en el plan con una semilla común (`WorldDesc::NoiseOrigin`/`NoiseSeed`,
-  `Terrain::SetNoiseOrigin`, puestos por `UsePlanGround`); los árboles se aclaran (uno de cada tres) de 380 a 700 m. Partida guardada: `world.plan`
+  `Terrain::SetNoiseOrigin`, puestos por `UsePlanGround`); los árboles se aclaran (uno de cada tres) de 380 a 700 m y uno de cada ocho, más grandes, hasta 1 500 m (también los del mapa
+  jugable: `WorldInstance::TreeReach/ThinReach/SparseReach`; `planworld reach <todos> [tercio] [octavo]`); más allá pinta el suelo. Partida guardada: `world.plan`
   (`WorldDesc::PlanSeed`, `PlanKm`, el sitio en `NoiseOrigin`); al cargar, `RestorePlanGround` rehace el suelo y `ReopenPlanView` los trozos
   (tests de editor `editor_plan_world` y `editor_plan_world_load`, este en un editor recién abierto). Falta: un salto de tono
   suave en el borde de los trozos (la capa de suelo de bosque, por trozo), que aldeanos y animales vivan

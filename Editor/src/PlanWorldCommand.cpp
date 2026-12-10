@@ -14,6 +14,9 @@ namespace GB::Editor
 		uint32_t ci = 0, cj = 0;
 		if (!m_PlanView.Plan().CellOf(site.Site.x, site.Site.y, ci, cj)) return { false, "that place is outside the plan" };
 		m_World.NoSurroundings = true;   // (the chunks stand round the map: no backdrop, no sea's horizon)
+		m_World.ThinReach = m_PlanView.ThinReach;   // (its trees fade out as the chunks' do)
+		m_World.SparseReach = m_PlanView.SparseReach;
+		m_World.TreeReach = m_PlanView.TreeReach;
 		m_PendingPlay = std::make_unique<PlaySite>(site);
 		char line[160];
 		std::snprintf(line, sizeof line, "generate plan %.0f %.0f %u %.0f %.0f", static_cast<double>(site.Site.x), static_cast<double>(site.Site.y), m_PlanView.Seed(),
@@ -32,6 +35,9 @@ namespace GB::Editor
 			if (const std::string error = m_PlanView.Open(m_AssetRoot, seed, km, m_Scene); !error.empty()) { GB_CLIENT_WARN("plan world: {}", error); return; }
 		m_PlanView.SetPlay(PlaySiteAt(m_PlanView.Plan(), m_PlanView.Chunks(), site, std::max(1, static_cast<int>(std::lround(size / m_PlanView.Chunks().Size)))));
 		m_World.NoSurroundings = true;
+		m_World.TreeReach = m_PlanView.TreeReach;
+		m_World.ThinReach = m_PlanView.ThinReach;
+		m_World.SparseReach = m_PlanView.SparseReach;
 		m_Camera.FarPlane = 6000.0f;
 	}
 
@@ -82,6 +88,8 @@ namespace GB::Editor
 		{
 			m_PlanView.Close(m_Scene);
 			m_World.NoSurroundings = false;
+			m_World.TreeReach = 340.0f;
+			m_World.ThinReach = m_World.SparseReach = 0.0f;
 			m_Camera.FarPlane = 1500.0f;
 			return { true, "plan world closed (the next world has its backdrop again)" };
 		}
@@ -124,8 +132,18 @@ namespace GB::Editor
 		}
 		if (sub == "reach")
 		{
+			// planworld reach <all> [thin] [sparse]: every tree to <all> m, one in 3 to [thin], one in 8 to [sparse]
 			m_PlanView.TreeReach = std::clamp(number(1, m_PlanView.TreeReach), 0.0f, 1500.0f);
-			return { true, "trees of the chunks drawn to " + std::to_string(static_cast<int>(m_PlanView.TreeReach)) + " m" };
+			m_PlanView.ThinReach = std::clamp(number(2, m_PlanView.ThinReach), 0.0f, 3000.0f);
+			m_PlanView.SparseReach = std::clamp(number(3, m_PlanView.SparseReach), 0.0f, 3000.0f);
+			if (m_World.NoSurroundings)
+			{
+				m_World.TreeReach = m_PlanView.TreeReach;
+				m_World.ThinReach = m_PlanView.ThinReach;
+				m_World.SparseReach = m_PlanView.SparseReach;
+			}
+			return { true, "trees of the chunks drawn: all to " + std::to_string(static_cast<int>(m_PlanView.TreeReach)) + " m, a third to " +
+				std::to_string(static_cast<int>(m_PlanView.ThinReach)) + " m, an eighth to " + std::to_string(static_cast<int>(m_PlanView.SparseReach)) + " m" };
 		}
 		if (!m_PlanView.IsOpen()) return { false, "no plan open: planworld open [seed] [km] [x z]" };
 		if (sub == "play")

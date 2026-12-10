@@ -87,6 +87,9 @@ namespace GB::Editor
 		// The land and the sea past the map's edge (the backdrop, the sea's horizon) are not built: the chunks of a large world's plan stand
 		// there (PlanWorldView). Read by the next Build.
 		bool NoSurroundings = false;
+		// How far its trees are drawn: all of them to TreeReach; with ThinReach or SparseReach above it, one in 3 to ThinReach and one in 8 to
+		// SparseReach, bigger (the plan world's chunks round it draw theirs so: PlanWorldView)
+		float TreeReach = 340.0f, ThinReach = 0.0f, SparseReach = 0.0f;
 
 	private:
 		float WaterLevelAt(float x, float z) const;

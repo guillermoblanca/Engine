@@ -1713,7 +1713,8 @@ namespace GB::Editor
 		part(kBuildVisuals);
 		UpdateTrailsView();   // T5c: the trails on the ground, the grass and the navigation (TrailsView.cpp)
 		part(kBuildTrails);
-		m_EntityRenderer->SetPropCull(m_Camera.Position, 420.0f);   // (a map of kilometres: the far props are not built at all; the trees are drawn to 340 m)
+		// (a map of kilometres: the far props are not built at all; the trees are drawn to WorldInstance::TreeReach, thinned further out in the plan world)
+		m_EntityRenderer->SetPropCull(m_Camera.Position, std::max(420.0f, 30.0f + std::max({ m_World.TreeReach, m_World.ThinReach, m_World.SparseReach })));
 		m_EntityRenderer->Build(m_SceneEditor.World(), m_Scene, m_SceneEditor.Selected());
 		{
 			const EntityRenderer::BuildStats& es = m_EntityRenderer->LastBuild();
