@@ -101,6 +101,8 @@
 
 - **Dirección: de simulación a relato** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Dirección», líneas D0-D5 (lo que ves es verdad, primera hora que
   enseña jugando, personas distinguibles, capítulos, biomas que obligan a decidir, ritmo de generaciones). Van antes de los pasos 4-7.
+- **Identidad visual** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Identidad visual», V1-V5 (personas, pueblo legible con patrón de casas
+  hacia la plaza, recursos, luz, interfaz tranquila). El planificador aún no gira edificios ni reserva plaza (`PlaceSite`).
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
   y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en

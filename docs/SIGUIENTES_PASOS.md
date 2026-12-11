@@ -123,6 +123,85 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
 
 ---
 
+## Identidad visual (2026-12-11)
+
+Objetivo: al mirar una captura se sabe en qué época estás, quién vive ahí y qué hace cada uno. No se cambia el estilo: se le da identidad.
+Referencia: una pintura de un poblado al atardecer con cabañas de troncos alrededor de la hoguera y la piedra del saber. Cada línea se da por
+buena con una captura del editor que se mira contra esa referencia.
+
+### V1. Personas de verdad (amplía D2)
+
+- **Ya:** todos son el X Bot (`packs/full/X Bot.fbx`) o CesiumMan. Los genes, la edad, la pareja y el oficio existen en la simulación.
+- **Falta:**
+  - Un `Appearance` por persona como función pura de sus genes, su edad, su sexo y su clan (GB_Sim, sin GPU): altura, complexión, tono de
+    piel y de pelo, barba, canas y postura del anciano.
+  - Un modelo base humano con ropa por capas, que se muestran según las técnicas: `hide_working`, pieles; `weaving`, lino.
+  - La herramienta del oficio en la mano: hacha, cesta, haz de leña.
+  - Niños de verdad: proporciones de niño, no un adulto escalado (hoy `childHeight` 0,55).
+- **Hecho cuando:** en una captura de 12 personas del clan, quien conoce a Gala y a Dan los reconoce sin leer el nombre. Con un test
+  `imagen` y la misma semilla.
+
+### V2. Pueblo legible
+
+- **Ya:**
+  - Hogar, tótem y piedra del saber (`lore_stone`).
+  - Patios con vallas (`yards.json`), sendas que salen de caminar (`ClanTrails`) y el almacén que dibuja lo que guarda (`StoreLayout`).
+  - `LayVillage` (`NomadMap.h`), que organiza los pueblos vecinos.
+- **Falta:** `PlaceSite` coloca por anillos y el planificador nunca gira un edificio: todas las puertas miran al mismo lado.
+  1. Un patrón de pueblo en datos (`village_patterns.json`):
+     - núcleo con el hogar, la piedra del saber y una plaza libre;
+     - anillo de casas con la puerta hacia la plaza;
+     - huerto y leñera por casa;
+     - un anillo exterior para almacén y talleres, y los campos más allá;
+     - variantes por bioma: corro, calle junto al río, disperso.
+  2. `LotFor(patrón, edificio, lo que hay) -> posición + giro` en GB_Sim. `PlaceSite` prueba antes las parcelas libres y el planificador
+     pasa el giro a `StartSite`, que ya lo admite. La plaza entra en el suelo ocupado (`Taken`).
+  3. Caminos de tierra pisada de cada puerta a la plaza, y de la plaza al agua y a los campos, marcados con `ClanTrails` al terminar cada
+     edificio.
+  4. Un huerto cercado por casa: un módulo `garden` del patio, con parcelas pequeñas y valla de zarzo.
+  5. Arte:
+     - cabaña de troncos con zócalo de piedra, tejado de paja a dos aguas y cuernos en el hastial (falta decidir si es la casa de
+       `timber_framing` y de los tamaños M y L de la choza);
+     - troncos-banco alrededor del hogar;
+     - barriles, cajas y leña fuera de las casas.
+  6. `LayVillage` usa el mismo patrón.
+- **Hecho cuando:** un test `village_layout` comprueba, para N casas, que todas las puertas quedan a menos de 30 grados del centro, que la
+  plaza está libre, que cada casa tiene camino y que la semilla da siempre lo mismo. Además, una captura de un pueblo de 10 casas.
+
+### V3. Recursos que se entienden (amplía D0)
+
+- **Ya:** los marcadores de la guía (`ColonyGuide`: capas y un icono por nodo conocido hasta 150 m) y la tala de cualquier árbol.
+- **Falta:**
+  - Una marca sutil en los árboles talables que se conocen: corte en la corteza o cinta, dibujada en el árbol, no como icono flotante.
+  - Rocas minables con aspecto propio (veta clara) y su icono.
+  - Marcadores agrupados por zona («madera x8», como en el mapa) que se hacen más pequeños con la distancia, con un tope en pantalla.
+- **Hecho cuando:** en la captura de referencia hay como mucho unos 6 marcadores sobre el mundo y se distingue sin icono qué roca se puede
+  picar.
+
+### V4. Luz y atmósfera
+
+- **Ya:** bruma con tinte de sol (`FogTint`), aire por zona, partículas de humo (`Particles.cpp`, `Smoke`) y la hora del día.
+- **Falta:**
+  - Humo que sube de cada hogar y de cada casa con fuego dentro, y se dobla con el viento.
+  - Una niebla baja en el fondo y en los valles al amanecer y al atardecer.
+  - Una toma «atardecer en el poblado» en el banco de biomas, medida contra la referencia.
+- **Hecho cuando:** la toma del banco sube de nota y la captura muestra el humo del hogar.
+
+### V5. Interfaz tranquila (con D1)
+
+- **Ya:** tutorial por pasos, minimapa con capas y barra inferior (`ColonyGuide`, tema de la era 1).
+- **Falta:**
+  - Tarjeta del tutorial de dos líneas, plegable.
+  - El panel de recursos y el minimapa más pequeños y transparentes cuando no hay nada urgente.
+  - Que ningún panel tape el centro de la pantalla.
+  - Auditarlo con la skill `gb-game-ui`: capturas de todos los estados y contraste de los colores.
+- **Hecho cuando:** en la captura a 1080p los paneles ocupan menos del 20 % de la pantalla y el centro queda libre.
+
+Orden: V2 (pasos 1 a 3, sin arte nuevo) y V3 primero, porque cambian la captura con poco. V5 junto con D1. V1 es lo más largo: modelo, ropa
+y rasgos. V4 a ratos.
+
+---
+
 ## Paso 1. Arquitectura, paso 1 (`GB/Scene/`) — prioritario
 
 **Por qué va primero.** `CLAUDE.md` pone la revisión de arquitectura por delante de toda funcionalidad nueva. Además, el paso 2 (dibujar
