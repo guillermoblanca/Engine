@@ -238,7 +238,12 @@
   comida; `tree_resin` (coníferas, abedul, acacia): piragua y rollo; `tree_bast` (tilo) y `palm_fronds` (palmeras): fibra; `dead_wood`
   (árbol seco): ramas sin hacha. Modelos en `visuals.json`. La IA convierte el árbol que da lo que su plan pide (`ProductionPlan::Raw`) o
   comida cuando le quedan menos de `forestry.foodDays` días; el jugador, «Recoger» en el radial o `game fell <x z> [prioridad] yield`.
-  Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
+  **El sotobosque también da madera** (2026-12-11): `SceneryHost::Loose` lista el sotobosque (`GeneratedWorld::Undergrowth`) y
+  `SceneryProp::Node` dice en qué nodo se convierte: un tronco caído en `fallen_trunk` (troncos, con hacha) y un arbusto o retoño en `young_tree`
+  (ramas a mano); los tocones siguen de adorno. Solo la tala lo pide (`Felling::TreeAt`, `Supply`: la IA lo usa como los árboles), así que no
+  estorba a campos ni obras. En el editor (`EditorApp::SceneScenery`) la pieza convertida se oculta (`WorldInstance::HideUndergrowth`, y tras
+  cargar por los nombres `scenery fallen trunk N`/`scenery young tree N`); radial «Coger el tronco»/«Coger las ramas» sobre el suelo;
+  `visuals undergrowth near <x z>`; test de editor `editor_undergrowth`. Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
   `referencias/` (sin versionar). Tests `tree_library` y `felling`. Falta: estacionalidad de los productos (bellotas en otoño) y verlo en
   una partida larga.
 - **Cada nodo en su clima** (2026-12-09): el `spawn` de `nodes.json` lleva `"climates"` (zonas climáticas donde puede salir; la dominante
@@ -315,6 +320,15 @@
   Calidad de vida del clan completo (`Tribe::QualityOfLife`: ánimo, comida guardada y techo): quien vive peor y está triste se muda a un
   clan conocido que vive mejor (`diplomacy.moving`: `every`, `gap`, `maxMood`, `chance`; `ClanWorld::Movings`, test `clans`) y un clan que
   vive bien reparte más manos a fabricar, construir y cultivar (`work.roles.specialise`, `PlanRoles`). Falta: verlo en una partida larga.
+- **Guía de la colonia** (2026-12-11, `Editor/src/ColonyGuide.cpp`/`.h`, test de editor `editor_colony_guide`): mapa abajo a la izquierda
+  (terreno por bioma con sombreado, niebla de lo no explorado según `Atlas.Seen`, la gente del clan con una línea hasta su destino de
+  `RouteLog`, los campamentos, la cámara; clic: la cámara allí; clic derecho: `colony settle`; con M, o `colony map big`, se abre en grande en el centro para planificar: se arrastra, la rueda acerca y la cámara no se mueve; M o Esc lo cierra), capas de los recursos que el clan **conoce**
+  (su `ClanMemory`: madera, comida, piedra, fibra, agua, lo demás) en el mapa y como iconos sobre el mundo cerca de la cámara, y «Sitios»:
+  dónde conviene asentarse (la misma cuenta que `ClanExplore::SiteScore`, en rejilla sobre lo explorado; los tres mejores se comprueban con
+  `SurveySite`; la niebla y la rejilla cuentan también lo que un miembro vio y aún no contó, `Atlas.Pending`, como UNI-3b). Tutorial por pasos en `assets/ui/tutorial.json` (textos en inglés, traducción en `es.json`; cada paso acaba solo con su
+  `done`); una partida nueva del menú lo abre. Órdenes: `colony map ...` y `colony tutorial ...`. Piedra: los cimientos de los primeros edificios
+  (refugio, almacén, banco, choza, fosa, bastidor, cobertizo...) aceptan madera o ramas en lugar de piedra (`substitutes`; nunca un material que
+  la misma fase ya pide: `ReadSite` sumaría la entrega dos veces). Falta: llevarlo a `../documentation` (PROGRESION.md §3-4 por los sustitutos).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

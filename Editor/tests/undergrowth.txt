@@ -1,0 +1,14 @@
+# The undergrowth gives wood (Felling.h, EditorApp::SceneScenery): a fallen trunk of the forest floor becomes a fallen_trunk node (logs, with an
+# axe) and a shrub a young_tree node (branches, by hand) when the clan wants one; the piece of undergrowth is hidden then. Headless:
+# Editor --shell --hidden --step=60 --script=<this>. Seed 5: the camp at (60, -76), a fallen trunk 8 m away and a shrub 3 m away.
+shell new custom temperate 5 2 3
+wait 30
+qa expect "visuals undergrowth near 60 -76" "^fallen trunk 669 at 52.3 -77.1 \(8 m\); shrub 696 at 62.2 -74.8 \(3 m\)$"
+qa expect "game fell 52.3 -77.1" "^scenery fallen trunk 669 is marked to fell"
+qa expect "game fell 62.2 -74.8" "^scenery young tree 696 is marked to fell"
+qa expect "visuals undergrowth near 60 -76" "^fallen trunk [0-9]+ at .*; shrub [0-9]+ at"
+qa expect "visuals undergrowth near 52.3 -77.1" "^fallen trunk (?!669 )"
+advance 600
+wait 3
+echo undergrowth: fallen trunks and shrubs give wood
+quit

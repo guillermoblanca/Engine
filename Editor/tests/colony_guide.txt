@@ -1,0 +1,38 @@
+# The colony's guide (ColonyGuide.cpp), headless (Editor --shell --hidden --step=60 --script=<this>): the map at the bottom left and its
+# layers, the resources the clan knows, the places worth settling and the tutorial a new game opens (assets/ui/tutorial.json).
+shell new custom temperate 5 2 3
+wait 30
+qa expect "colony tutorial" "^tutorial on, step 1/12 welcome: Your clan \(done: next\)$"
+qa expect "colony tutorial next" "^tutorial on, step 2/12 camera"
+qa expect "colony tutorial back" "^tutorial on, step 1/12 welcome"
+qa expect "colony map" "^map on, span 500 m, layers none, moves on, sites off, markers on$"
+qa expect "colony map show wood" "layers wood,"
+qa expect "colony map show food on" "layers wood food,"
+qa expect "colony map show stone off" "layers wood food,"
+qa expect "colony map zoom in" "span 250 m"
+qa expect "colony map zoom all" "span all"
+qa expect "colony map zoom 500" "span 500 m"
+qa expect "colony map show nothing" "^no layer 'nothing'"
+qa expect "colony map known" "^known: wood [0-9]+ food [0-9]+ stone [0-9]+ fiber [0-9]+ water [0-9]+ other [0-9]+$"
+advance 1200
+qa expect "colony map show sites on" "sites on"
+qa expect "colony map show water on" "water"
+qa expect "colony map sites" "^places worth settling"
+qa expect "colony map look 10 12" "^camera over \(10.0, 12.0\)$"
+wait 10
+shot_ui qa_artifacts/colony_guide.png
+qa expect "colony map big" "big \(span all\)$"
+qa expect "colony map zoom in" "big \(span 4000 m\)$"
+qa expect "colony map zoom 1500" "^map on, span 500 m.*big \(span 1500 m\)$"
+qa expect "colony map zoom in" "big \(span 1000 m\)$"
+qa expect "colony map zoom out" "big \(span 2000 m\)$"
+wait 10
+shot_ui qa_artifacts/colony_guide_big.png
+qa expect "colony map big off" "markers on$"
+qa expect "colony tutorial step 4" "^tutorial on, step 4/12 markers"
+wait 3
+qa expect "colony tutorial" "^tutorial on, step [5-9]/12"
+qa expect "colony tutorial off" "^tutorial off"
+qa expect "colony map off" "^map off"
+echo guide: the map, its layers, the places and the tutorial
+quit

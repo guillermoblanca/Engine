@@ -224,6 +224,7 @@ namespace GB::Editor
 		// P3-U2: the route of `colony route` (ColonyHomes.cpp), only while its person's sheet is open: another selection puts it off
 		if (!m_Colony.Route.empty() && m_Colony.Route != m_FreeSelected) m_Colony.Route.clear();
 		DrawColonyRoute(ox, oy, w, h);
+		DrawGuideWorld(ox, oy, w, h, t);   // the resources the clan knows and the places worth settling (ColonyGuide.cpp)
 		// T371: the last post seen of each person of the clan (the sheet's "Post" when it is doing something else now; this session only)
 		if (ColonyTribe() == &t && ImGui::GetFrameCount() % 30 == 0)
 			for (const TribeMember& m : t.Members())

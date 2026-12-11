@@ -5,8 +5,10 @@
 #include "EditorApp.h"
 #include "GB/Log.h"
 #include "GB/Visual/BuildingVisuals.h"
+#include "GB/World/Trees.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -191,6 +193,33 @@ namespace GB::Editor
 					++n;
 				}
 				return { true, std::to_string(n) + " creatures laid out from " + std::to_string(static_cast<int>(x0)) + ", " + std::to_string(static_cast<int>(z0)) + " to x " + std::to_string(static_cast<int>(x)) };
+			}
+			if (a.size() >= 4 && a[0] == "undergrowth" && a[1] == "near")
+			{
+				// the nearest fallen trunk and the nearest shrub of the undergrowth still standing as scenery (a clan makes nodes of them: Felling.h)
+				if (!m_World.IsBuilt()) return { false, "no world" };
+				const glm::vec2 p(std::strtof(a[2].c_str(), nullptr), std::strtof(a[3].c_str(), nullptr));
+				const GeneratedWorld& world = m_World.World();
+				std::string out;
+				for (const TreePart part : { TreePart::FallenTrunk, TreePart::Standing })
+				{
+					float best = 1e30f;
+					size_t at = world.Undergrowth.size();
+					for (size_t i = 0; i < world.Undergrowth.size(); ++i)
+					{
+						const TreePlacement& pl = world.Undergrowth[i];
+						if (pl.Variant < 0 || static_cast<size_t>(pl.Variant) >= world.UndergrowthRecipes.size() || world.UndergrowthRecipes[static_cast<size_t>(pl.Variant)].Part != part || m_World.UndergrowthGone(i)) continue;
+						const float d = glm::distance(glm::vec2(pl.Position.x, pl.Position.z), p);
+						if (d < best) { best = d; at = i; }
+					}
+					out += out.empty() ? "" : "; ";
+					out += part == TreePart::FallenTrunk ? "fallen trunk" : "shrub";
+					if (at == world.Undergrowth.size()) { out += " none"; continue; }
+					char buf[96];
+					std::snprintf(buf, sizeof buf, " %zu at %.1f %.1f (%.0f m)", at + 1, world.Undergrowth[at].Position.x, world.Undergrowth[at].Position.z, best);
+					out += buf;
+				}
+				return { true, out };
 			}
 			if (a.size() >= 2 && a[0] == "undergrowth") { m_Undergrowth = flag(a[1]); return { true, "undergrowth " + a[1] }; }
 			if (a[0] == "trees")

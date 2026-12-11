@@ -1888,7 +1888,9 @@ namespace GB::Editor
 			"on the colony's screen, the people of the player's clan selected (a click, Shift+click, a box: `game order sel ...` gives them the order) and the right click's radial "
 			"over a target (its bubbles: id, icon, label and the commands it queues, or why it is off); `do <id>` runs a bubble as its click does; "
 			"T308: tab [work|stock|off] opens the panel Work or Stock over the god's bar; work fold|unfold <category>; work step <person> <category|job> up|down and work reset <person> "
-			"run what a click on the Work table runs (`game priority`); stock pick <item|tag> [n] | set <item|tag> <n> | off <item|tag> what the Stock panel runs (`game stock`)",
+			"run what a click on the Work table runs (`game priority`); stock pick <item|tag> [n] | set <item|tag> <n> | off <item|tag> what the Stock panel runs (`game stock`); "
+			"map [status|on|off|fold|zoom <m>|in|out|all|look <x> <z>|show <wood|food|stone|fiber|water|other|moves|sites|markers|all|none> [on|off]|sites|known] the map at the bottom left, the resources the clan knows and the places worth settling; "
+			"tutorial [status|on|off|next|back|reset|step <n>] the guide of the first steps (assets/ui/tutorial.json)",
 			[this](const std::vector<std::string>& a) { return ColonyCommand(a); });
 		// T195: the god's director (GB/Game/WorldDirector.h), the same orders GBSim runs with --director=<day>:<order>
 		c.Register("director", "director status | sandbox on|off | faith <clan> <0..1> (sandbox only) | omen <id> [clan <c>|all] | sign [preview] <clan> <building> <x> <z>|camp <dx> <dz> [yaw] | signs | log: the god of the world: its influence comes from the faith of the clans "

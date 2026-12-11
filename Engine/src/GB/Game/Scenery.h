@@ -28,12 +28,18 @@ namespace GB
 		float Yaw = 0.0f;             // degrees
 		float Scale = 1.0f;
 		float Radius = 0.0f;          // the wall it makes for the walkers (0: the host does not know)
+		// The node type it becomes, when the host names it (the undergrowth: a fallen trunk is "fallen_trunk", a shrub "young_tree"); "" = by
+		// its kind and species. Such a node is drawn with its own model (visuals.json), not with the prop.
+		std::string Node;
 	};
 
 	struct SceneryHost
 	{
 		std::function<void(const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)> Around;
 		std::function<bool(const std::string& name)> Remove;
+		// Optional: the undergrowth whose foot is inside a box (fallen trunks, shrubs: SceneryProp::Node says what each becomes), for the
+		// felling only (Felling.h): it is never in the way of a field or a work, as it never was. Remove takes one of its names away as well.
+		std::function<void(const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)> Loose;
 		explicit operator bool() const { return Around && Remove; }
 	};
 

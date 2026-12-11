@@ -551,6 +551,9 @@ namespace GB::Editor
 		m_Orbit.Distance = 70.0f;
 		m_Orbit.Pitch = 0.55f;
 		m_Shell.Now = ShellState::Screen::God;
+		m_Guide.Tutorial = true;   // a new game opens the guide of the first steps (ColonyGuide.cpp; `colony tutorial off` or its button closes it)
+		m_Guide.At = 0;
+		m_Guide.Begun = false;
 		m_Director.SetStakes(true);   // §6.2 A: the god's game can be lost (saved with it; the editor and the player's game never)
 		m_Shell.Pause = false;
 		m_Shell.Page = m_Shell.PausePage = "main";

@@ -18,6 +18,7 @@
 #include "GB/Gameplay/Resources.h"
 #include "GB/Input/InputSource.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -265,6 +266,24 @@ namespace GB::Editor
 					break;
 				}
 			}
+			if (target.Name.empty() && t->Scenery() && t->Scenery().Loose)   // a fallen trunk or a shrub of the undergrowth here: logs or branches (Felling.h)
+			{
+				std::vector<SceneryProp> loose;
+				const glm::vec2 p(target.At.x, target.At.z);
+				t->Scenery().Loose(p - glm::vec2(1.5f), p + glm::vec2(1.5f), loose);
+				const SceneryProp* best = nullptr;
+				for (const SceneryProp& s : loose)
+					if (!best || glm::distance(glm::vec2(s.Position.x, s.Position.z), p) < glm::distance(glm::vec2(best->Position.x, best->Position.z), p)) best = &s;
+				if (const auto def = best ? m_NodeDefs.find(best->Node) : m_NodeDefs.end(); def != m_NodeDefs.end() && knows("designate", "tree"))
+				{
+					std::string label, icon;
+					NodeWork(def->second.Ability, label, icon);
+					const bool chop = def->second.Ability == "Chop";
+					add(chop ? "fell" : "harvest", icon, chop ? "Take the trunk" : "Take the branches",
+						chop ? "For the clan: whoever can cut it takes this fallen trunk, for its logs" : "For the clan: the branches of this shrub, gathered by hand",
+						{ "game fell " + Num(best->Position.x) + " " + Num(best->Position.z) }, false);
+				}
+			}
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281
 			add("build_here", "build", "Build here...", "The buildings, to place one here", { "director hand build" }, false);
@@ -435,6 +454,32 @@ namespace GB::Editor
 
 	void EditorApp::ColonyKeys()
 	{
+		// the big map (ColonyGuide.cpp): the controls' key "map" (M) opens and closes it on the colony's screen, Esc closes it before anything else
+		if (ColonyScreen() && !ImGui::GetIO().WantTextInput)
+		{
+			ImGuiKey k = ImGuiKey_M;
+			if (const auto key = m_Controls.Keys.find("map"); key != m_Controls.Keys.end())
+			{
+				k = ImGuiKey_None;
+				for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i)
+				{
+					const std::string n = ImGui::GetKeyName(static_cast<ImGuiKey>(i));
+					if (n.size() == key->second.size() && std::equal(n.begin(), n.end(), key->second.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
+					{
+						k = static_cast<ImGuiKey>(i);
+						break;
+					}
+				}
+			}
+			if (k != ImGuiKey_None && ImGui::IsKeyPressed(k, false))
+				m_UiCommands.push_back("colony map big");
+			else if (m_Guide.Big && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			{
+				m_UiCommands.push_back("colony map big off");
+				ImGui::SetKeyOwner(ImGuiKey_Escape, ImHashStr("colony_radial"), ImGuiInputFlags_LockThisFrame);
+				return;
+			}
+		}
 		ZoneKeys();   // T281: Enter, Backspace and Esc of the tool Field first (its Esc drops the perimeter before the tab closes)
 		// T333: Esc drops the transplant being placed before anything else
 		if (!m_Colony.Transplant.empty() && ColonyScreen() && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -723,6 +768,7 @@ namespace GB::Editor
 		if (sub == "zone") return ZoneCommand(a);   // T281 (ColonyZones.cpp)
 		if (sub == "works") return WorksCommand(a);   // (ColonyWorks.cpp)
 		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
+		if (sub == "map" || sub == "tutorial") return GuideCommand(a);   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
 		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)
