@@ -594,6 +594,24 @@ namespace GB
 			s.WaterDistance = m_Regions->WaterDistanceAt(at);
 			s.Water = s.Water || s.WaterDistance <= rules.WaterLost;
 		}
+		// UNI-3b: what a member sees there the clan knows, to settle (before it walks back to the camp and the clan's map takes it, ShareAtlas): a
+		// member standing within HomeRadius of the place, a node of its own memory there, or a cell it had in view and has not told yet
+		for (const TribeMember& m : ctx.Members)
+		{
+			if (seen) break;
+			if (m.Dead || !m.Body) continue;
+			if (glm::distance(ctx.Do.Where(m), at) <= rules.HomeRadius) { seen = true; break; }
+			for (const auto& [name, e] : m.Mind.Memory.All())
+				if (glm::distance(e.Pos, at) <= rules.HomeRadius) { seen = true; break; }
+		}
+		if (!seen && m_Regions && !m_Explore.Atlas.Pending.empty())
+		{
+			std::vector<int> cells;
+			m_Regions->CellsNear(at, rules.HomeRadius, cells);
+			for (const auto& [who, mine] : m_Explore.Atlas.Pending)
+				for (const int c : cells)
+					if (mine.count(c)) { seen = true; break; }
+		}
 		s.Known = seen || glm::distance(at, campAt) <= rules.HomeRadius;   // (the ground round the camp is the clan's own)
 		if (s.Ok)
 		{
