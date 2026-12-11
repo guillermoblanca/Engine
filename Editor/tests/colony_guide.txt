@@ -2,9 +2,9 @@
 # layers, the resources the clan knows, the places worth settling and the tutorial a new game opens (assets/ui/tutorial.json).
 shell new custom temperate 5 2 3
 wait 30
-qa expect "colony tutorial" "^tutorial on, step 1/12 welcome: Your clan \(done: next\)$"
-qa expect "colony tutorial next" "^tutorial on, step 2/12 camera"
-qa expect "colony tutorial back" "^tutorial on, step 1/12 welcome"
+qa expect "colony tutorial" "^tutorial on, step 1/10 welcome: Your clan \(done: next\)$"
+qa expect "colony tutorial next" "^tutorial on, step 2/10 explore: Explore: water and food \(done: found_water_food, water [01]/1, food [01]/1"
+qa expect "colony tutorial back" "^tutorial on, step 1/10 welcome"
 qa expect "colony map" "^map on, span 500 m, layers none, moves on, sites off, markers on$"
 qa expect "colony map show wood" "layers wood,"
 qa expect "colony map show food on" "layers wood food,"
@@ -29,9 +29,9 @@ qa expect "colony map zoom out" "big \(span 2000 m\)$"
 wait 10
 shot_ui qa_artifacts/colony_guide_big.png
 qa expect "colony map big off" "markers on$"
-qa expect "colony tutorial step 4" "^tutorial on, step 4/12 markers"
+qa expect "colony tutorial step 4" "^tutorial on, step 4/10 settle: Settle \(done: settled, [01]/1"
 wait 3
-qa expect "colony tutorial" "^tutorial on, step [5-9]/12"
+qa expect "colony tutorial" "^tutorial on, step [4-9]/10"
 qa expect "colony tutorial off" "^tutorial off"
 qa expect "colony map off" "^map off"
 echo guide: the map, its layers, the places and the tutorial

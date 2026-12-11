@@ -7,6 +7,9 @@
 #include "EditorApp.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
+#include "GB/Game/ClanStores.h"
+#include "GB/Game/FoodStock.h"
+#include "GB/Game/ResearchQueue.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/Tribe.h"
 #include "GB/World/Biome.h"
@@ -119,6 +122,36 @@ namespace GB::Editor
 
 		bool IsWood(const std::string& item) { return item == "wood" || item == "log" || item == "branch"; }
 		bool IsStone(const std::string& item) { return item == "stone" || item == "flint" || item == "granite"; }
+
+		// T407: a mission's objective with its numbers ({0}, {1}... -> values; a placeholder with no value stays as it is)
+		std::string FillObjective(std::string text, const std::vector<int>& values)
+		{
+			for (size_t i = 0; i < values.size(); ++i)
+			{
+				const std::string mark = "{" + std::to_string(i) + "}", value = std::to_string(values[i]);
+				for (size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + value.size())) text.replace(at, mark.size(), value);
+			}
+			return text;
+		}
+
+		// The objective cut into what it asks ("Find water and food") and its parts ("water 0/1", "food 1/1"): after the first ": ", split at
+		// ", ", without the closing full stop. No ": " -> no parts (the whole sentence is the head).
+		void SplitObjective(const std::string& text, std::string& head, std::vector<std::string>& parts)
+		{
+			parts.clear();
+			const size_t colon = text.find(": ");
+			if (colon == std::string::npos) { head = text; return; }
+			head = text.substr(0, colon);
+			std::string tail = text.substr(colon + 2);
+			while (!tail.empty() && (tail.back() == '.' || tail.back() == ' ')) tail.pop_back();
+			for (size_t from = 0;;)
+			{
+				const size_t comma = tail.find(", ", from);
+				parts.push_back(tail.substr(from, comma == std::string::npos ? std::string::npos : comma - from));
+				if (comma == std::string::npos) break;
+				from = comma + 2;
+			}
+		}
 	}
 
 	// ------------------------------------------------------------------ what a node of the memory is, as a layer
@@ -705,6 +738,7 @@ namespace GB::Editor
 			ColonyGuideState::TutorialStep step;
 			step.Id = s.value("id", std::string());
 			step.Title = s.value("title", std::string());
+			step.Objective = s.value("objective", std::string());
 			step.Text = s.value("text", std::string());
 			step.Done = s.value("done", std::string("next"));
 			step.Point = s.value("point", std::string());
@@ -716,22 +750,132 @@ namespace GB::Editor
 	// Whether the player has done what a step asks. "next" waits for the button.
 	bool EditorApp::GuideStepDone(const std::string& done, const Tribe& t) const
 	{
+		return GuideStepProgress(done, t).Done;
+	}
+
+	// T407 (ARRANQUE_NOMADA.md D102.3): what a step's "done" asks, how far the clan is and the numbers of its objective. Everything is read from
+	// the player's clan as the game keeps it; nothing here decides or changes anything.
+	GuideProgress EditorApp::GuideStepProgress(const std::string& done, const Tribe& t) const
+	{
 		const ColonyGuideState& g = m_Guide;
-		if (done == "camera") return g.Begun && glm::distance(m_Camera.Position, g.StartEye) > 6.0f;
-		if (done == "map_click") return g.Clicked;
-		if (done == "markers") return std::any_of(g.Show.begin(), g.Show.end(), [](bool b) { return b; });
-		if (done == "select") { const TribeMember* m = m_FreeSelected.empty() ? nullptr : t.FindMember(m_FreeSelected); return m && !m->Dead; }
-		if (done == "sites") return g.Sites || t.Settled();
-		if (done == "look_site") return m_Colony.Settle.Picked || t.Settled();
-		if (done == "settled") return t.Settled();
-		if (done == "fire") return t.HasFire();
-		if (done == "site") return !t.SettlementSites().empty();
-		if (done == "built")
+		GuideProgress p;
+		auto single = [&](bool yes)   // a mission of one part: "{0}/1"
 		{
-			for (const Tribe::SettlementSite& s : t.SettlementSites()) if (s.State.Done) return true;
-			return false;
+			p.Known = true;
+			p.Done = yes;
+			p.Values = { yes ? 1 : 0 };
+			p.Parts = { yes };
+			return p;
+		};
+		int living = 0;
+		for (const TribeMember& m : t.Members()) if (!m.Dead) ++living;
+		if (done == "next") return p;
+		if (done == "camera") return single(g.Begun && glm::distance(m_Camera.Position, g.StartEye) > 6.0f);
+		if (done == "map_click") return single(g.Clicked);
+		if (done == "markers") return single(std::any_of(g.Show.begin(), g.Show.end(), [](bool b) { return b; }));
+		if (done == "select") { const TribeMember* m = m_FreeSelected.empty() ? nullptr : t.FindMember(m_FreeSelected); return single(m && !m->Dead); }
+		if (done == "sites") return single(g.Sites || t.Settled());
+		if (done == "look_site") return single(m_Colony.Settle.Picked || t.Settled());
+		if (done == "settled") return single(t.Settled());
+		if (done == "fire") return single(t.HasFire());
+		if (done == "site") return single(!t.SettlementSites().empty());
+		if (done == "built" || done.rfind("built:", 0) == 0)   // any building finished, or one of an id ("built:workbench")
+		{
+			// (a site says its building by the def's Name, "Workbench": the id is looked up in the clan's buildings)
+			const std::string id = done == "built" ? std::string() : done.substr(6);
+			std::string name = id;
+			if (const auto* defs = t.Buildings(); defs && !id.empty())
+				if (const auto def = defs->find(id); def != defs->end()) name = def->second.Name;
+			bool yes = false;
+			for (const Tribe::SettlementSite& s : t.SettlementSites()) if (s.State.Done && (id.empty() || s.Building == name)) yes = true;
+			return single(yes);
 		}
-		return false;
+		if (done == "found_water_food")
+		{
+			// water: a well the clan remembers, or water on the ground it has seen (its atlas: ClanAtlas::Seen and what a member saw and has not told);
+			// food: a node of wild food in its memory that was not empty when last seen
+			bool water = false, food = false;
+			for (const auto& [name, e] : t.ClanMemory().All())
+			{
+				const int layer = GuideLayerOf(e.Kind, t);
+				if (layer == static_cast<int>(GuideLayer::Water)) water = true;
+				else if (layer == static_cast<int>(GuideLayer::Food) && e.Amount != 0) food = true;
+			}
+			if (const RegionMap* regions = t.Regions(); !water && regions && !regions->Empty())
+			{
+				const float nearWater = regions->Rules().NearWater;
+				auto wet = [&](int cell)
+				{
+					const RegionSummary* r = regions->Find(regions->CellRegion(cell));
+					return (r && r->Water) || regions->WaterDistanceAt(regions->CellCenter(cell)) <= nearWater;
+				};
+				const std::vector<uint8_t> seen = SeenGround(t);
+				for (size_t c = 0; c < seen.size() && !water; ++c) if (seen[c] && wet(static_cast<int>(c))) water = true;
+				if (seen.empty())   // (no atlas yet: the home round the camp, as the map shows it known)
+				{
+					std::vector<int> home;
+					regions->CellsNear(t.Config.Economy.Camp, t.Config.Explore.Migration.HomeRadius, home);
+					for (const int c : home) if (wet(c)) { water = true; break; }
+				}
+			}
+			p.Known = true;
+			p.Done = water && food;
+			p.Values = { water ? 1 : 0, food ? 1 : 0 };
+			p.Parts = { water, food };
+			return p;
+		}
+		if (done == "all_bedded")   // a roof with beds stands and nobody of the living sleeps at the camp (Households::Unbedded)
+		{
+			bool roof = false;
+			for (const Tribe::SettlementSite& s : t.SettlementSites()) if (s.State.Done && s.Beds > 0) roof = true;
+			const int bedded = roof ? std::max(0, living - t.Unbedded()) : 0;
+			p.Known = true;
+			p.Done = roof && living > 0 && bedded >= living;
+			p.Values = { bedded, living };
+			p.Parts = { p.Done };
+			return p;
+		}
+		std::vector<std::string> foods;
+		if (const ItemLibrary* items = t.Items()) for (const std::string& id : items->Ids()) if (t.IsFood(id)) foods.push_back(id);
+		if (done == "store_food")   // a store building finished, holding food for a day of everyone (2 units a head)
+		{
+			const bool store = ClanStores::Active(t);
+			int held = 0;
+			for (const auto& [building, inside] : t.Stores().Ledger())
+			{
+				if (building.find('#') != std::string::npos) continue;   // (a workshop's input or output, not a store)
+				for (const std::string& f : foods) if (const auto it = inside.find(f); it != inside.end()) held += it->second;
+			}
+			const int want = 2 * living;
+			p.Known = true;
+			p.Done = store && living > 0 && held >= want;
+			p.Values = { store ? 1 : 0, held, want };
+			p.Parts = { store, living > 0 && held >= want };
+			return p;
+		}
+		if (done == "research_queued") return single(!t.Research().Empty());   // a technology queued, or one being studied at its seats
+		if (done == "winter_ready")
+		{
+			// food: the meals in hand against what the living eat in economy.winterStock.days; fuel: the store's fuel (items' "fuel")
+			// against what the campfire burns in as many days (FireHeat every FireSeconds)
+			// (the food as the HUD's days of food measure it, Tribe::FoodDays: what will be eaten before it spoils, store and bags; in plain meals)
+			const float days = t.Config.Econ.WinterStock.Days;
+			const float rate = static_cast<float>(living) * FoodStock::PerDay(t.Config.Needs);
+			const int food = static_cast<int>(t.FoodDays() * rate);
+			const int foodWant = static_cast<int>(std::ceil(days * rate));
+			int fuel = 0;
+			if (const ItemLibrary* items = t.Items())
+				for (const std::string& id : items->Ids())
+					if (const ItemDef* def = items->Find(id); def && def->Fuel > 0) fuel += def->Fuel * t.Store().Count(id);
+			const float burnt = t.Config.Needs.DaySeconds * t.Config.FireHeat / std::max(t.Config.Economy.FireSeconds, 1.0f);
+			const int fuelWant = static_cast<int>(std::ceil(days * burnt));
+			p.Known = true;
+			p.Parts = { food >= foodWant, fuel >= fuelWant };
+			p.Done = p.Parts[0] && p.Parts[1];
+			p.Values = { food, foodWant, fuel, fuelWant };
+			return p;
+		}
+		return p;   // not known: the Next button passes it
 	}
 
 	void EditorApp::DrawColonyTutorial(float ox, float oy, float w, float h, const Tribe& t)
@@ -761,12 +905,39 @@ namespace GB::Editor
 			ImGui::TextDisabled("%s", (L.Text("Tutorial") + "  \xC2\xB7  " + L.Text("step {0} of {1}", g.At + 1, static_cast<int>(g.Steps.size()))).c_str());
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text(step.Title).c_str());
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - 2.0f * ImGui::GetStyle().WindowPadding.x);
-			ImGui::TextUnformatted(L.Text(step.Text).c_str());
-			if (step.Done != "next")
+			const GuideProgress progress = GuideStepProgress(step.Done, t);
+			if (!step.Objective.empty())
 			{
-				const bool done = GuideStepDone(step.Done, t);
-				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(done ? T::Good : T::BoneDim), "%s", L.Text(done ? "Done" : "It goes on by itself when you do it").c_str());
+				// T407: the mission, with its numbers; a mark per part (done: a green tick, else an empty ring) so the colour is not alone
+				std::string head;
+				std::vector<std::string> parts;
+				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), head, parts);
+				if (parts.size() != progress.Parts.size()) { head = FillObjective(L.Text(step.Objective), progress.Values); parts.clear(); }
+				ImGui::TextUnformatted(head.c_str());
+				ImDrawList* dl = ImGui::GetWindowDrawList();
+				const float line = ImGui::GetTextLineHeight();
+				for (size_t i = 0; i < parts.size(); ++i)
+				{
+					const bool yes = progress.Parts[i];
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					const ImVec2 c(at.x + line * 0.5f, at.y + line * 0.5f);
+					if (yes)
+					{
+						dl->AddCircleFilled(c, line * 0.42f, T::Good);
+						const ImVec2 tick[3] = { ImVec2(c.x - line * 0.22f, c.y), ImVec2(c.x - line * 0.06f, c.y + line * 0.17f), ImVec2(c.x + line * 0.24f, c.y - line * 0.17f) };
+						dl->AddPolyline(tick, 3, T::Outline, 0, 2.0f);
+					}
+					else dl->AddCircle(c, line * 0.38f, T::BoneDim, 16, 1.5f);
+					ImGui::Dummy(ImVec2(line, line));
+					ImGui::SameLine(0.0f, 4.0f);
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(yes ? T::Good : T::Bone), "%s", parts[i].c_str());
+					if (i + 1 < parts.size()) ImGui::SameLine(0.0f, 14.0f);
+				}
+				ImGui::Spacing();
 			}
+			ImGui::TextUnformatted(L.Text(step.Text).c_str());
+			if (progress.Known)   // (a "done" the code does not know waits for the Next button: the card does not promise it goes on alone)
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(progress.Done ? T::Good : T::BoneDim), "%s", L.Text(progress.Done ? "Done" : "It goes on by itself when you do it").c_str());
 			ImGui::PopTextWrapPos();
 			ImGui::Spacing();
 			ImGui::BeginDisabled(g.At == 0);
@@ -819,8 +990,25 @@ namespace GB::Editor
 			{
 				if (g.Steps.empty()) return std::string("tutorial: ") + (g.LoadError.empty() ? "no steps" : g.LoadError);
 				const ColonyGuideState::TutorialStep& s = g.Steps[static_cast<size_t>(std::clamp(g.At, 0, static_cast<int>(g.Steps.size()) - 1))];
+				// T407: the mission's progress as its English objective says it ("(done: all_bedded, 3/4)", "(done: found_water_food, water 0/1,
+				// food 1/1)"), then ", yes" once done; a "done" the code does not know says ", unknown"
+				std::string state;
+				if (t && s.Done != "next")
+				{
+					const GuideProgress p = GuideStepProgress(s.Done, *t);
+					if (!p.Known) state = ", unknown";
+					else
+					{
+						std::string head;
+						std::vector<std::string> parts;
+						SplitObjective(FillObjective(s.Objective, p.Values), head, parts);
+						for (const std::string& part : parts) state += ", " + part;
+						if (parts.empty()) state += p.Done ? ", yes" : ", not yet";
+						else if (p.Done) state += ", yes";
+					}
+				}
 				return std::string("tutorial ") + (g.Tutorial ? "on" : "off") + ", step " + std::to_string(g.At + 1) + "/" + std::to_string(g.Steps.size()) + " " + s.Id + ": " + s.Title
-					+ " (done: " + s.Done + (t && s.Done != "next" ? std::string(GuideStepDone(s.Done, *t) ? ", yes" : ", not yet") : std::string()) + ")";
+					+ " (done: " + s.Done + state + ")";
 			};
 			if (sub == "status") return { true, describe() };
 			if (g.Steps.empty()) return { false, describe() };

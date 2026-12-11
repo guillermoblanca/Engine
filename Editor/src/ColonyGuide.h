@@ -22,6 +22,16 @@ namespace GB::Editor
 	inline constexpr int kGuideLayers = static_cast<int>(GuideLayer::Count);
 	inline constexpr const char* kGuideLayerIds[kGuideLayers] = { "wood", "food", "stone", "fiber", "water", "other" };
 
+	// T407: how far the player is in a step's mission (EditorApp::GuideStepProgress), read from the game (never decided here). Values fill the
+	// step's objective ({0}, {1}...); Parts says which of the objective's parts (its pieces after ": ", split at ", ") are done, in order.
+	struct GuideProgress
+	{
+		bool Known = false;                   // a condition the code knows (else the step waits for the Next button)
+		bool Done = false;
+		std::vector<int> Values;
+		std::vector<bool> Parts;
+	};
+
 	struct ColonyGuideState
 	{
 		// ---- the map
@@ -68,7 +78,7 @@ namespace GB::Editor
 		std::vector<Pick> Picks;              // the best three, apart from each other
 
 		// ---- the tutorial
-		struct TutorialStep { std::string Id, Title, Text, Done, Point; };
+		struct TutorialStep { std::string Id, Title, Objective, Text, Done, Point; };
 		std::vector<TutorialStep> Steps;      // assets/ui/tutorial.json
 		bool Loaded = false;
 		std::string LoadError;

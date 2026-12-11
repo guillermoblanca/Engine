@@ -794,6 +794,7 @@ namespace GB::Editor
 		void DrawGuideWorld(float ox, float oy, float w, float h, const Tribe& t);
 		void LoadTutorial();
 		bool GuideStepDone(const std::string& done, const Tribe& t) const;
+		GuideProgress GuideStepProgress(const std::string& done, const Tribe& t) const;   // T407: the mission's numbers (ColonyGuide.cpp)
 		void DrawColonyTutorial(float ox, float oy, float w, float h, const Tribe& t);
 		std::string GuideStatus() const;
 		CommandResult GuideCommand(const std::vector<std::string>& a);   // `colony map ...`, `colony tutorial ...`
