@@ -16,10 +16,11 @@ qa expect "colony map show nothing" "^no layer 'nothing'"
 qa expect "colony map known" "^known: wood [0-9]+ food [0-9]+ stone [0-9]+ fiber [0-9]+ water [0-9]+ other [0-9]+$"
 advance 1200
 qa expect "colony map show sites on" "sites on"
+qa expect "colony map show water on" "water"
 qa expect "colony map sites" "^places worth settling"
 qa expect "colony map look 10 12" "^camera over \(10.0, 12.0\)$"
 wait 10
-screenshot qa_artifacts/colony_guide.png
+shot_ui qa_artifacts/colony_guide.png
 qa expect "colony tutorial step 4" "^tutorial on, step 4/12 markers"
 wait 3
 qa expect "colony tutorial" "^tutorial on, step [5-9]/12"
