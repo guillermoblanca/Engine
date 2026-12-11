@@ -601,7 +601,8 @@ namespace GB::Editor
 			{
 				const Ray ray = ScreenRay(m_Camera, mouse / size, w / std::max(h, 1.0f));
 				glm::vec3 ground(0.0f);
-				const std::string picked = PickSelectable(ray);
+				std::string picked = PickSelectable(ray);
+				if (picked.empty()) picked = PickSceneryTree(ray);   // T410: a tree of the world is wood too ("Fell")
 				const bool hit = m_World.IsBuilt() && GroundHit(m_World.GetTerrain(), ray, ground);
 				if (!picked.empty() || hit) OpenRadial(RadialTargetOf(picked, ground));
 				else m_Colony.Open = false;
@@ -860,7 +861,8 @@ namespace GB::Editor
 				const glm::vec2 size(static_cast<float>(std::max(m_ViewportW, 1u)), static_cast<float>(std::max(m_ViewportH, 1u)));
 				const Ray ray = ScreenRay(m_Camera, glm::vec2(std::strtof(a[2].c_str(), nullptr), std::strtof(a[3].c_str(), nullptr)) / size, size.x / size.y);
 				glm::vec3 ground(0.0f);
-				const std::string picked = PickSelectable(ray);
+				std::string picked = PickSelectable(ray);
+				if (picked.empty()) picked = PickSceneryTree(ray);   // T410
 				if (picked.empty() && !(m_World.IsBuilt() && GroundHit(m_World.GetTerrain(), ray, ground))) return { false, "nothing there" };
 				target = RadialTargetOf(picked, ground);
 			}

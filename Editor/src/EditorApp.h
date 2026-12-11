@@ -325,6 +325,9 @@ namespace GB::Editor
 		void DrawBubble(float ox, float oy, float w, float h, const std::string& name);
 		void DrawResearch(const ClanKnowledge& k);                  // U6: a bar for each technology the clan is working out, and who is on it
 		std::string PickSelectable(const struct Ray& ray) const;
+		// T410: a tree of the world's scenery ("Tree 12": no ability system, so PickSelectable passes it by) under the ray, "" = none. The radial
+		// takes it when nothing selectable is there, so a right click on any tree offers "Fell" (GB/Game/Felling.h makes it a node then).
+		std::string PickSceneryTree(const struct Ray& ray) const;
 		// U1 (MapOverlay.cpp): the map of areas painted on the ground, with its filters
 		struct MapAreas
 		{

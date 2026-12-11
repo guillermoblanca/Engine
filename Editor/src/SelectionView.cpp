@@ -7,6 +7,7 @@
 #include "SceneEditor.h"
 #include "GB/Game/StoreLayout.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/Scenery.h"
 #include "GB/Assets/AssetPath.h"
 #include "GB/Assets/Model.h"
 #include "GB/Gameplay/Buildings.h"
@@ -161,6 +162,15 @@ namespace GB::Editor
 					if (m_Gameplay.Find(at->Name)) picked = at->Name;
 			}
 		return picked;
+	}
+
+	std::string EditorApp::PickSceneryTree(const Ray& ray) const
+	{
+		const GB::Entity* e = m_SceneEditor.World().Find(m_SceneEditor.Pick(ray));
+		PropKind kind;
+		int index = 0;
+		if (!e || !e->Prop || m_Gameplay.Find(e->Name) || !ParseSceneryName(e->Name, kind, index) || kind != PropKind::Tree) return {};
+		return e->Name;
 	}
 
 	// U2: a building by the box over its footprint (turned with it, 3 m high), an animal by a ball of its size: the nearest along the ray

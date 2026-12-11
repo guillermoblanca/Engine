@@ -41,6 +41,7 @@ namespace GB
 		static constexpr float kAllRadius = 30.0f;   // ... within this of the node chosen
 		static constexpr int kAllMost = 60;          // ... and at most this many
 		static constexpr float kLater = 0.15f;       // a site behind the first open one of the queue is worth this much
+		static constexpr float kStandOff = 1.2f;     // T410: a node is worked from this far from its middle (JobScore asks whether that is reachable)
 
 		struct Mark
 		{

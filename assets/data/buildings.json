@@ -20,6 +20,21 @@
       "color": [ 0.42, 0.3, 0.17 ],
       "yard": { "margin": 2.3, "marginBack": 1.4, "marginFront": 2.9, "eave": 0.35, "cornerR": 1.4, "gateW": 1.4, "slotStep": 2.4, "maxModules": 2 }
     },
+    "common_shelter": {
+      "name": "Common shelter",
+      "housing": "common",
+      "note": "D102: the band's first big roof, from day one and with no technology: a long lean-to of branches and reeds where anyone with no house sleeps (GB/Game/Housing.h, common). Provisional: less rest and warmth than a family home; the huts take its people one household at a time, but it stays for whoever is left. Cheaper per bed than shelters or huts (44 things for 12 beds), not free",
+      "footprint": [ 7.0, 4.0 ],
+      "phases": [
+        { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "wood", "branch" ] }, "part": "slab" },
+        { "name": "frame", "work": 20.0, "needs": { "branch": 16 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" },
+        { "name": "roof", "work": 18.0, "needs": { "reed": 16, "fiber": 8 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" }
+      ],
+      "shelter": 12,
+      "rest": 0.15,
+      "warmth": 0.25,
+      "color": [ 0.4, 0.31, 0.19 ]
+    },
     "storage": {
       "name": "Storage",
       "footprint": [ 3.0, 2.5 ],

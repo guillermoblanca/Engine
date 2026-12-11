@@ -304,7 +304,25 @@ namespace GB
 		if (!ctx.Knowledge.CanGather(m.Name, kind)) return 0.0f;   // a node only those who know a technology work (H11)
 		if (ctx.Claims.HeldByOther(job.Target, m.Name)) return 0.0f;
 		glm::vec2 at;
-		if (!NodePos(ctx, job.Target, at) || !m.Body->CanReach(at)) return 0.0f;
+		if (!NodePos(ctx, job.Target, at)) return 0.0f;
+		// T410: it is worked from beside it, not from its middle: a big tree's trunk (a tree of the world made a node: Felling.h) walls its own
+		// cell, so the point asked is the first one a step short of it that can be stood on (the member's side first, then round it). One
+		// search for a way at most: a node past a river costs one failed search, not one a point.
+		glm::vec2 stand = at;
+		if (!m.Body->CanStandAt(at))
+		{
+			const glm::vec2 d = ctx.Do.Where(m) - at;
+			const float a0 = glm::length(d) > 1e-3f ? std::atan2(d.y, d.x) : 0.0f;
+			bool found = false;
+			for (int k = 0; k < 8 && !found; ++k)
+			{
+				const float a = a0 + static_cast<float>((k + 1) / 2) * (k % 2 ? 1.0f : -1.0f) * 0.785398f;
+				stand = at + kStandOff * glm::vec2(std::cos(a), std::sin(a));
+				found = m.Body->CanStandAt(stand);
+			}
+			if (!found) return 0.0f;
+		}
+		if (!m.Body->CanReach(stand)) return 0.0f;
 		if (ctx.Reach && !ctx.Reach->Now(ctx).Within(at)) return 0.0f;   // O5: a mark the ring left behind (the camp moved) is not worked
 		const AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name);
 		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;

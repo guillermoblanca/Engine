@@ -1,0 +1,12 @@
+# T410: every tree of the world is wood (GB/Game/Felling.h). The world's own trees ("Tree N", the scenery) all have the node of their species
+# to become (`resources trees`: 0 without a node), and the radial over one offers "Fell": the tree is made that node, where it stood, and
+# marked for the clan. Headless: Editor --shell --hidden --step=60 --script=<this>. Seed 5: the camp at (60, -76), Tree 408 a birch 8 m away.
+shell new custom temperate 5 2 3
+wait 30
+qa expect "resources trees" "^[0-9]+ trees: [0-9]+ of the world's scenery \(0 without a node\).*0 other trees without a node"
+qa expect "resources trees near 60 -76" "^Tree 408 \(birch\) at 56.5 -83.3 \(8 m\) becomes scenery birch tree 408$"
+qa expect "colony radial Tree_408" "Fell -> game fell 56.5 -83.3"
+qa expect "colony radial do fell" "-> scenery birch tree 408 is marked to fell"
+qa expect "resources trees near 56.5 -83.3" "^Tree (?!408 )"
+echo world trees: every tree is wood
+quit

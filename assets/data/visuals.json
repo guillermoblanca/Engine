@@ -1656,6 +1656,23 @@
             { "name": "Bark Slab", "shape": "model", "model": "models/era1/shelter/shelter_slabs.gltf" } ] }
         ]
       },
+      "common_shelter": {
+        "footprint": [7.0, 4.0], "note": "D102 placeholder until A53: the lean-to shelter's pieces stretched into a long low hall of branches and reeds (2.06 x 1.3 x 1.18)",
+        "phases": [
+          { "name": "foundation", "parts": [
+            { "name": "Floor", "shape": "model", "model": "models/era1/shelter/shelter_floor.gltf", "size": [2.06, 1.3, 1.18] },
+            { "name": "Stake", "shape": "model", "model": "models/era1/shelter/shelter_stakes.gltf", "size": [2.06, 1.3, 1.18] } ] },
+          { "name": "frame", "parts": [
+            { "name": "Pole", "shape": "model", "model": "models/era1/shelter/shelter_poles.gltf", "size": [2.06, 1.3, 1.18] },
+            { "name": "Ring", "shape": "model", "model": "models/era1/shelter/shelter_ring.gltf", "size": [2.06, 1.3, 1.18] } ] },
+          { "name": "walls", "parts": [
+            { "name": "Wattle", "shape": "model", "model": "models/era1/shelter/shelter_wattle.gltf", "size": [2.06, 1.3, 1.18] },
+            { "name": "Door Flap", "shape": "model", "model": "models/era1/shelter/shelter_door.gltf", "size": [2.06, 1.3, 1.18] } ] },
+          { "name": "roof", "parts": [
+            { "name": "Thatch", "shape": "model", "model": "models/era1/shelter/shelter_cover.gltf", "size": [2.06, 1.3, 1.18] },
+            { "name": "Bark Slab", "shape": "model", "model": "models/era1/shelter/shelter_slabs.gltf", "size": [2.06, 1.3, 1.18] } ] }
+        ]
+      },
       "storage": {
         "footprint": [2.6, 2.2], "note": "a raised store: posts, a platform, plank walls, a pitched thatch roof. What it keeps is drawn under its raised floor, between the posts (T256)",
         "storeSlots": [

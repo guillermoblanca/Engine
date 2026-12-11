@@ -202,7 +202,7 @@ int GBTest_settlement(int, char**)
 		Check(LoadShippedSection(file, [](const std::string& doc, std::map<std::string, BuildingDef>& b) { return LoadBuildings(doc, b); }).empty(),
 			"the buildings of the game's pack load (T347: every file of it)");
 		Check(file == DefaultBuildings(), "and say what DefaultBuildings says");
-		Check(file.size() == 55 && file.count("lore_stone") && file.count("barracks") && file.count("common_house") && file.count("shelter") && file.count("storage") && file.count("workbench") && file.count("drying_rack") && file.count("hut") && file.count("forge")
+		Check(file.size() == 56 && file.count("lore_stone") && file.count("barracks") && file.count("common_house") && file.count("shelter") && file.count("storage") && file.count("workbench") && file.count("drying_rack") && file.count("hut") && file.count("forge")
 			&& file.count("watchtower") && file.count("jar_store"), "the 55 buildings of the pack (A and B joined): shelter, storage, workbench, drying rack, lore stone (T380), barracks and common house (H3), the Stone-Age progression (PROGRESION.md) and the later ones");
 		Check(file.at("hut").Supersedes == std::vector<std::string>{ "shelter" } && file.at("granary").Keep == 0.5f && file.at("palisade").Defense == 1.0f && file.at("totem").Aura == 9.0f,
 			"with their provisions");

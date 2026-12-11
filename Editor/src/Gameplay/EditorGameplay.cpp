@@ -8,6 +8,9 @@
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Game/StartSites.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/Felling.h"
+#include "GB/Game/Scenery.h"
+#include "GB/Game/TechVerbs.h"
 #include <cfloat>
 #include <chrono>
 #include <algorithm>
@@ -938,7 +941,75 @@ namespace GB::Editor
 			for (const auto& [id, n] : CountSpots(spots)) kinds += (kinds.empty() ? "" : ", ") + std::to_string(n) + " " + id;
 			return { true, std::to_string(layout.Nodes.size()) + " resource nodes spread over the world (density " + std::to_string(density).substr(0, 4) + ", " + std::to_string(m_Nature.Patches.size()) + " kinds of patch): " + (kinds.empty() ? "none" : kinds) + took };
 		}
-		if (sub != "status") return { false, "usage: resources build [x z [workers]] | world [density] | status" };
+		if (sub == "trees")
+		{
+			// T410: every tree that stands in the world is wood. The world's own trees (the scenery, "Tree N") are made the node of their species
+			// when someone wants them (GB/Game/Felling.h: the radial's "Fell", `game fell`, a clan's Felling::Supply); the planned trees are nodes
+			// already. This counts them and says how many have no node they would become (0 = any tree that is seen can be felled).
+			if (!m_World.IsBuilt()) return { false, "resources trees needs a generated world" };
+			const Tribe* t = ColonyTribe() ? ColonyTribe() : &m_Tribe;
+			const SceneryHost host = t->Scenery() ? t->Scenery() : SceneScenery();
+			std::vector<SceneryProp> props;
+			if (a.size() >= 4 && a[1] == "near")   // `resources trees near <x> <z>`: the world's tree nearest a point (for the scripts: its name, species and node)
+			{
+				const glm::vec2 p(static_cast<float>(std::atof(a[2].c_str())), static_cast<float>(std::atof(a[3].c_str())));
+				for (float r = 8.0f; r <= 256.0f && props.empty(); r *= 2.0f) host.Around(p - glm::vec2(r), p + glm::vec2(r), props);
+				const SceneryProp* best = nullptr;
+				for (const SceneryProp& s : props)
+					if (s.Kind == PropKind::Tree && (!best || glm::distance(glm::vec2(s.Position.x, s.Position.z), p) < glm::distance(glm::vec2(best->Position.x, best->Position.z), p))) best = &s;
+				if (!best) return { false, "no tree of the world within 256 m" };
+				char line[256];
+				std::snprintf(line, sizeof line, "%s (%s) at %.1f %.1f (%.0f m) becomes %s", best->Name.c_str(), best->Species.c_str(), static_cast<double>(best->Position.x), static_cast<double>(best->Position.z),
+					static_cast<double>(glm::distance(glm::vec2(best->Position.x, best->Position.z), p)), Felling::NodeFor(*t, *best).c_str());
+				return { true, line };
+			}
+			host.Around(glm::vec2(-1e9f), glm::vec2(1e9f), props);
+			int world = 0, noNode = 0, loose = 0;
+			std::string firstMissing;
+			for (const SceneryProp& p : props)
+			{
+				if (p.Kind != PropKind::Tree) continue;
+				++world;
+				if (Felling::NodeFor(*t, p).empty()) { ++noNode; if (firstMissing.empty()) firstMissing = p.Name + " (" + (p.Species.empty() ? std::string("no species") : p.Species) + ")"; }
+			}
+			if (host.Loose)
+			{
+				props.clear();
+				host.Loose(glm::vec2(-1e9f), glm::vec2(1e9f), props);
+				loose = static_cast<int>(props.size());
+			}
+			// the trees that are nodes (planned, or made of the scenery): standing, or felled to a stump that grows back
+			int nodes = 0, standing = 0;
+			for (const std::string& n : m_Gameplay.Names())
+			{
+				const AbilitySystemComponent* node = m_Gameplay.Find(n);
+				if (!node || !node->HasTag("Resource.Node")) continue;
+				bool chop = false;
+				for (const auto& [kind, def] : m_NodeDefs) chop = chop || (def.Ability == "Chop" && node->HasTag("Resource.Node." + kind));
+				if (!chop) continue;
+				++nodes;
+				standing += ResourceSystem::Amount(*node) > 0 ? 1 : 0;
+			}
+			// any other tree drawn in the scene that is neither (no ability system of its own or of an ancestor, not a tree of the scenery)
+			int other = 0;
+			const EntityWorld& ew = m_SceneEditor.World();
+			for (const auto& [id, e] : ew.All())
+			{
+				if (!e.Prop || e.Prop->Kind != PropKind::Tree) continue;
+				PropKind kind;
+				int index = 0;
+				if (ParseSceneryName(e.Name, kind, index)) continue;
+				bool owned = false;
+				for (const Entity* at = &e; at && !owned; at = at->Parent != NullEntity ? ew.Find(at->Parent) : nullptr) owned = m_Gameplay.Find(at->Name) != nullptr;
+				other += owned ? 0 : 1;
+			}
+			const int total = world + nodes;
+			char line[512];
+			std::snprintf(line, sizeof line, "%d trees: %d of the world's scenery (%d without a node), %d tree nodes (%d standing); %d fallen trunks and shrubs; %d other trees without a node; %d entities; the clan %s fell",
+				total, world, noNode, nodes, standing, loose, other, static_cast<int>(ew.Count()), TechVerbs::Allows(*t, "designate", "tree") ? "can" : "cannot yet");
+			return { true, std::string(line) + (firstMissing.empty() ? std::string() : "; first without a node: " + firstMissing) };
+		}
+		if (sub != "status") return { false, "usage: resources build [x z [workers]] | world [density] | trees | status" };
 			// Grouped by type: "tree: 3 nodes, 11 units, 1 depleted [tree 1: 5, tree 2: 0 (depleted), ...]"
 		struct Group { int Nodes = 0, Units = 0, Depleted = 0; std::string Each; };
 		std::map<std::string, Group> groups;

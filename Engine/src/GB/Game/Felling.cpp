@@ -191,8 +191,8 @@ namespace GB
 		float reach = rules.Reach;
 		if (ctx.Reach) if (const WorkReach::Area& r = ctx.Reach->Now(ctx); r.On) reach = std::min(reach, r.Radius);
 
-		// what the clan knows standing by its camp: trees it chops, and the items its nodes give
-		int trees = 0;
+		// what the clan knows standing by its camp: trees it chops (how far each is), and the items its nodes give
+		std::vector<float> known;
 		std::set<std::string> nearItems;
 		for (const auto& [name, e] : ctx.ClanMemory.All())
 		{
@@ -200,7 +200,7 @@ namespace GB
 			if (def == ctx.Defs.end() || glm::distance(e.Pos, camp) > reach) continue;
 			const AbilitySystemComponent* a = ctx.World.Gameplay->Find(name);
 			if (!a || ResourceSystem::Amount(*a) <= 0) continue;
-			if (Chopped(def->second)) ++trees;
+			if (Chopped(def->second)) known.push_back(glm::distance(e.Pos, camp));
 			nearItems.insert(def->second.Item);
 		}
 		// wood: an axe, and fewer trees known than it wants
@@ -208,12 +208,21 @@ namespace GB
 		const std::string tool = tree != ctx.Defs.end() ? tree->second.RequiresTag : std::string("Item.Tool.Axe");
 		int axes = tool.empty() ? 1 : ctx.Store.CountTagged(*ctx.World.Items, tool);
 		for (const TribeMember& m : ctx.Members) if (!tool.empty() && !m.Dead && m.Body) axes += m.Body->Bag().CountTagged(*ctx.World.Items, tool);
+		const int trees = static_cast<int>(known.size());
 		const int forWood = axes > 0 ? std::max(0, rules.Want - trees) : 0;
+		// T410: a tree of the world is wood as a node is: one nearer the camp than the `want`-th tree the clan knows is made a node too, so the
+		// clan fells the trees nearest its camp whichever they are (the world's own or the planned nodes), `batch` at a time
+		float nearer = 0.0f;
+		if (axes > 0 && rules.Want > 0 && trees >= rules.Want)
+		{
+			std::nth_element(known.begin(), known.begin() + (rules.Want - 1), known.end());
+			nearer = known[static_cast<size_t>(rules.Want - 1)];
+		}
 		// what a tree gives: an item its plan lacks, or food when it is short of it, that no node it knows by the camp gives
 		std::set<std::string> wanted;
 		for (const auto& [item, units] : ctx.ColonyDo->Plan().Raw) if (units > 0 && !nearItems.count(item)) wanted.insert(item);
 		const bool hungry = rules.FoodDays > 0.0f && ctx.Do.FoodDays() < rules.FoodDays;
-		if (forWood == 0 && wanted.empty() && !hungry) return 0;
+		if (forWood == 0 && nearer <= 0.0f && wanted.empty() && !hungry) return 0;
 
 		// the world's trees nearest the camp (not on the land another clan holds)
 		std::vector<SceneryProp> found;
@@ -249,9 +258,10 @@ namespace GB
 		int wood = 0;
 		for (const auto& [d, s] : near)
 		{
-			if (made >= rules.Batch || wood >= forWood) break;
+			const bool few = wood < forWood, closer = d < nearer;
+			if (made >= rules.Batch || (!few && !closer)) break;
 			const ResourceNodeDef* def = FarmZones::SceneryDef(ctx, *s);
-			if (used.count(s) || !def || !Chopped(*def) || !Make(ctx, *s, "the clan has too few trees by its camp")) continue;
+			if (used.count(s) || !def || !Chopped(*def) || !Make(ctx, *s, few ? "the clan has too few trees by its camp" : "it stands nearer the camp than the trees the clan knows")) continue;
 			++wood;
 			++made;
 		}
