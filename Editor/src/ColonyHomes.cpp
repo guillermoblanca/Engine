@@ -11,6 +11,7 @@
 //   colony route [<person> [on|off] | off]  P3-U2: its last legs (Routes, T372) drawn on the ground; the sheet's "Show route" queues it
 // T381: a technology's "Improves" (its `modifiers`) drawn as the "Gives" of a building (TechImproves, DrawGiveLines).
 #include "EditorApp.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "GB/Game/HouseModules.h"
@@ -163,6 +164,7 @@ namespace GB::Editor
 		Post post;
 		if (m.Dead) return post;
 		if (std::string shop = t.Shops().WorkplaceOf(t, m.Name); !shop.empty()) { post.Building = std::move(shop); return post; }   // TL3: the workshop it is assigned to
+		if (std::string seat = ResearchSeats::PostOf(t, m.Name); !seat.empty()) { post.Building = std::move(seat); post.Research = true; return post; }   // T412: its research seat
 		const std::vector<Tribe::SettlementSite> sites = t.SettlementSites();
 		if (m.Job == "make")
 			if (const Recipe* r = m_Recipes.Find(m.Detail); r && !r->Station.empty())

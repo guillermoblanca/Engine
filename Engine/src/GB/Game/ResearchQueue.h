@@ -11,6 +11,7 @@
 //
 // The tribe owns one (Tribe::Research()) and calls it from one line in Tribe::UpdateGoals (Settlement.cpp). CPU only, deterministic.
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -85,10 +86,27 @@ namespace GB
 		// Tribe::UpdateGoals: drops the entries the clan knows (and ids the tree has not) and puts the researchable ones first, in order.
 		void Lead(TribeContext& ctx, std::vector<std::string>& goals);
 
-		bool Empty() const { return m_Queue.empty(); }
-		void Reset() { m_Queue.clear(); }
+		// ---- T412 (HOGARES_Y_SABER T412): the research posts, who the player assigned to which seat of a research station. Only the state
+		// lives here (saved with the queue); what it means (the seat, the rank of the work, the commands) is ResearchSeats'.
+		struct Post
+		{
+			std::string Building;   // the building's name ("Lore stone 1")
+			int Seat = 0;           // which of its seats (0-based)
+			bool operator==(const Post&) const = default;
+		};
+		const std::map<std::string, Post>& Posts() const { return m_Posts; }   // member -> its seat
+		const Post* PostOf(const std::string& member) const
+		{
+			const auto it = m_Posts.find(member);
+			return it == m_Posts.end() ? nullptr : &it->second;
+		}
+		void SetPost(const std::string& member, const Post& post) { m_Posts[member] = post; }
+		bool DropPost(const std::string& member) { return m_Posts.erase(member) != 0; }
 
-		// Saving (the tribe's "research" section, only written with a queue).
+		bool Empty() const { return m_Queue.empty() && m_Posts.empty(); }
+		void Reset() { m_Queue.clear(); m_Posts.clear(); }
+
+		// Saving (the tribe's "research" section, only written with a queue or a post; T412: "posts" only when there is one).
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
@@ -96,5 +114,6 @@ namespace GB
 		static std::string Name(const TribeContext& ctx, const std::string& tech);
 		std::vector<std::string> m_Queue;   // technology ids, the first first
 		bool m_Player = false;              // T373: the player's clan in the colony mode (SetPlayer)
+		std::map<std::string, Post> m_Posts;   // T412: member -> its research seat
 	};
 }

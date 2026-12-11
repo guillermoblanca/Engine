@@ -7,6 +7,8 @@
 #include "EditorApp.h"
 #include "GameTheme.h"
 #include "GB/Game/RecipeChoices.h"
+#include "GB/Game/ResearchSeats.h"
+#include "GB/Gameplay/Techs.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/WorkCategories.h"
 #include "GB/Game/WorkPriorities.h"
@@ -30,6 +32,7 @@ namespace GB::Editor
 		std::string s_PickFor;    // the workshop whose list of workers is open ("" none): UI state only
 		std::string s_AddFor;     // the workshop whose list of recipes to order is open
 		std::string s_PostFor;    // the person whose list of workshops ("Change post...") is open
+		std::string s_SeatFor;    // T412: the research station whose list of people is open
 		std::string s_DragKey;    // the order whose number is being dragged ("<building>#<i>") and the number it shows meanwhile
 		int s_DragValue = 0;
 		constexpr int kNewKeep = 5;   // a new order keeps this many (as the station's "Keep some", ColonyYard.cpp) when the clan has no goal of it
@@ -605,14 +608,20 @@ namespace GB::Editor
 		std::vector<Workshops::Site> sites;
 		for (const Tribe::SettlementSite& s : t.SettlementSites())
 			if (Workshops::Site w; s.State.Done && Workshops::Find(t, s.Name, w)) sites.push_back(w);
-		const std::string current = t.Shops().WorkplaceOf(t, m.Name);
+		const std::string shopNow = t.Shops().WorkplaceOf(t, m.Name);
+		// T412: the clan's research stations too (a seat is a post as a workshop is: one or the other)
+		std::vector<std::string> stations;
+		for (const Tribe::SettlementSite& s : t.SettlementSites())
+			if (s.State.Done && ResearchSeats::Places(t.Context(), s.Name) > 0) stations.push_back(s.Name);
+		const std::string seatNow = ResearchSeats::PostOf(t, m.Name);
+		const std::string current = shopNow.empty() ? seatNow : shopNow;
 		const bool open = s_PostFor == m.Name;
-		ImGui::BeginDisabled(sites.empty());
+		ImGui::BeginDisabled(sites.empty() && stations.empty());
 		if (ImGui::SmallButton(((open ? L.Text("Close the list") : L.Text("Change post...")) + "###post").c_str())) run("colony workshop post " + Under(m.Name));
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-			ImGui::SetTooltip("%s", (sites.empty() ? L.Text("The clan has no workshop yet") : L.Text("The workshop where {0} works first, before its table of work", m.Name)).c_str());
-		if (!open || sites.empty()) return;
+			ImGui::SetTooltip("%s", (sites.empty() && stations.empty() ? L.Text("The clan has no workshop yet") : L.Text("The workshop where {0} works first, before its table of work", m.Name)).c_str());
+		if (!open || (sites.empty() && stations.empty())) return;
 		const float left = ImGui::GetCursorScreenPos().x;
 		width = std::max(60.0f, std::min(width, ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - left));
 		const float right = left + width;
@@ -658,8 +667,17 @@ namespace GB::Editor
 			rowOf(s.Name.c_str(), Lang::Cap(L.Entity(s.Name)), note, here, !full || s.Def->Workshop.Workers == 1, "colony workshop " + Under(s.Name) + " pick " + Under(m.Name),
 				full && s.Def->Workshop.Workers > 1 ? L.Text("It has no free place") : tip);
 		}
+		for (const std::string& b : stations)   // T412
+		{
+			const std::vector<std::string> seats = ResearchSeats::Assigned(t, b);
+			const int count = static_cast<int>(std::count_if(seats.begin(), seats.end(), [](const std::string& w) { return !w.empty(); }));
+			const bool here = b == seatNow;
+			const bool full = count >= static_cast<int>(seats.size()) && !here;
+			rowOf(("seat:" + b).c_str(), Lang::Cap(L.Entity(b)), L.Text("{0} of {1} seats", count, static_cast<int>(seats.size())), here, !full, "colony seat " + Under(b) + " pick " + Under(m.Name),
+				full ? L.Text("Every seat is taken: remove someone first") : here ? L.Text("{0} already has a seat here", m.Name) : L.Text("{0} researches here", m.Name));
+		}
 		if (!current.empty())
-			rowOf("none", L.Text("No fixed post"), std::string(), false, true, "colony workshop " + Under(current) + " drop " + Under(m.Name),
+			rowOf("none", L.Text("No fixed post"), std::string(), false, true, (shopNow.empty() ? "colony seat " : "colony workshop ") + Under(current) + " drop " + Under(m.Name),
 				L.Text("{0} leaves {1} and works wherever the clan needs it", m.Name, Lang::Cap(L.Entity(current))));
 		ImGui::Dummy(ImVec2(1.0f, 2.0f));
 		const ImVec2 end(right, ImGui::GetCursorScreenPos().y);
@@ -731,6 +749,183 @@ namespace GB::Editor
 		const Recipe* recipe = m_Recipes.Find(a[k + 1]);
 		const CommandResult r = Execute("game workshop " + under + " order add " + a[k + 1] + " keep " + std::to_string(recipe ? NewKeep(*t, recipe->Output) : kNewKeep));
 		if (r.Ok) s_AddFor.clear();
+		return r;
+	}
+
+	// ------------------------------------------------------------------ T412: the seats of a research station
+	// What a posted person does about its seat (ResearchSeats::DutyOf), in the player's words
+	std::string EditorApp::ResearchDutyText(const Tribe& t, const TribeMember& m) const
+	{
+		const Lang& L = m_Lang;
+		const ResearchSeats::Duty d = ResearchSeats::DutyOf(t, m);
+		const TechTree* tree = t.Knowledge().Techs();
+		const TechDef* def = tree && !d.Tech.empty() ? tree->Find(d.Tech) : nullptr;
+		const std::string tech = d.Tech.empty() ? std::string() : L.Name("tech", d.Tech, def ? def->Name : d.Tech);
+		switch (d.What)
+		{
+		case ResearchSeats::Duty::State::Working: return L.Text("works out {0}", tech);
+		case ResearchSeats::Duty::State::Going: return L.Text("goes to its seat to work out {0}", tech);
+		case ResearchSeats::Duty::State::EmptyQueue: return L.Text("nothing in the research queue");
+		case ResearchSeats::Duty::State::Critical: return L.Text("a critical need first");
+		case ResearchSeats::Duty::State::Waiting: return L.Text("between one try and the next at {0}", tech);
+		case ResearchSeats::Duty::State::Lacks: return L.Text("lacks what {0} needs to be tried", tech);
+		case ResearchSeats::Duty::State::Cannot: return L.Text("cannot work out {0} alone", tech);
+		default: return {};
+		}
+	}
+
+	// "Working here" of a research station of the player's clan: each seat with its person (a link, what it does, "Remove") or "free", and
+	// "Assign..." with the clan's people (a click queues `colony seat <b> pick <person>`, which runs `game research seat <b> assign <person>`)
+	void EditorApp::DrawResearchSeats(const std::string& name, float width)
+	{
+		const Tribe* own = ColonyTribe();
+		if (!own) return;
+		const Tribe& t = *own;
+		const std::vector<std::string> seats = ResearchSeats::Assigned(t, name);
+		if (seats.empty()) return;
+		const Lang& L = m_Lang;
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const float lh = ImGui::GetTextLineHeight();
+		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
+		const std::string under = Under(name);
+		const float left = ImGui::GetCursorScreenPos().x;
+		width = std::max(60.0f, std::min(width, ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - left));
+		const float right = left + width;
+		int taken = 0;
+		for (const std::string& w : seats) if (!w.empty()) ++taken;
+		// the head: "Working here  1 of 2 seats"
+		{
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			ImGui::Dummy(ImVec2(lh + 2.0f, lh));
+			if (!IconAt(dl, "experiment", at.x, at.y - 1.0f, lh + 2.0f)) dl->AddRect(at, ImVec2(at.x + lh, at.y + lh), T::BoneDim, 2.0f);
+			ImGui::SameLine(0.0f, 6.0f);
+			ImGui::TextDisabled("%s", L.Text("Working here").c_str());
+			ImGui::SameLine();
+			ImGui::TextUnformatted(L.Text("{0} of {1} seats", taken, static_cast<int>(seats.size())).c_str());
+		}
+		const std::string removeText = L.Text("Remove");
+		const float removeW = ImGui::CalcTextSize(removeText.c_str()).x + 2.0f * style.FramePadding.x;
+		for (size_t i = 0; i < seats.size(); ++i)
+		{
+			ImGui::PushID(static_cast<int>(i));
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			const float x0 = at.x + lh + 8.0f;
+			const std::string label = L.Text("Seat {0}", static_cast<int>(i) + 1) + ": ";
+			dl->AddText(ImVec2(x0, at.y), T::BoneDim, label.c_str());
+			const float nx = x0 + ImGui::CalcTextSize(label.c_str()).x;
+			const TribeMember* m = seats[i].empty() ? nullptr : t.FindMember(seats[i]);
+			if (!m)
+			{
+				dl->AddText(ImVec2(nx, at.y), T::BoneDim, L.Text("free").c_str());
+				ImGui::Dummy(ImVec2(width, lh + 2.0f));
+				ImGui::PopID();
+				continue;
+			}
+			const float edge = right - removeW - 8.0f;
+			const ImVec2 ns = ImGui::CalcTextSize(m->Name.c_str());
+			ImGui::SetCursorScreenPos(ImVec2(nx, at.y));
+			if (ImGui::InvisibleButton("who", ImVec2(std::max(1.0f, std::min(ns.x, edge - nx)), lh + 2.0f))) { run("colony select " + Under(m->Name)); run("colony focus " + Under(m->Name)); }
+			const bool hovered = ImGui::IsItemHovered();
+			const std::string duty = ResearchDutyText(t, *m);
+			if (hovered) ImGui::SetTooltip("%s", (L.Text("Select {0}; the camera goes to {0}", m->Name) + "\n" + Lang::Cap(duty)).c_str());
+			const ImVec4 clip(nx, at.y, edge, at.y + lh + 2.0f);
+			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(nx, at.y), hovered ? T::OchreHover : T::Good, m->Name.c_str(), nullptr, 0.0f, &clip);
+			ImGui::SetCursorScreenPos(ImVec2(right - removeW, at.y - 1.0f));
+			if (ImGui::SmallButton((removeText + "###rm").c_str())) run("game research seat " + under + " unassign " + Under(m->Name));
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("{0} leaves the seat: back to its table of work", m->Name).c_str());
+			// the second line: what it does about the seat ("nothing in the research queue", "works out Basketry"...)
+			ImGui::SetCursorScreenPos(ImVec2(nx, at.y + lh + 2.0f));
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(20.0f, right - nx));
+			ImGui::TextDisabled("%s", Lang::Cap(duty).c_str());
+			ImGui::PopTextWrapPos();
+			ImGui::SetCursorScreenPos(ImVec2(at.x, ImGui::GetCursorScreenPos().y + 2.0f));
+			ImGui::Dummy(ImVec2(0.0f, 0.0f));
+			ImGui::PopID();
+		}
+		// [Assign...]: the clan's people; a click seats the one picked at the first free seat (it leaves its workshop or other seat)
+		const bool open = s_SeatFor == name;
+		ImGui::BeginDisabled(!open && taken >= static_cast<int>(seats.size()));
+		if (IconLabelButton("seatassign", "experiment", open ? L.Text("Close the list") : L.Text("Assign..."), open)) run("colony seat " + under + (open ? " off" : " assign"));
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("%s", (taken >= static_cast<int>(seats.size()) ? L.Text("Every seat is taken: remove someone first")
+				: L.Text("Who researches here: what the clan's research queue holds, before its table of work")).c_str());
+		if (!open) return;
+		const ImVec2 top = ImGui::GetCursorScreenPos();
+		ImDrawListSplitter split;
+		split.Split(dl, 3);   // 0 the card, 1 the lit row, 2 the rows
+		split.SetCurrentChannel(dl, 2);
+		ImGui::Dummy(ImVec2(1.0f, 3.0f));
+		std::vector<const TribeMember*> people;
+		for (const TribeMember& m : t.Members()) if (!m.Dead && !m.Player) people.push_back(&m);
+		// the readiest for ideas first (its intellect: what it can work out alone, ClanKnowledge::CanInvent)
+		auto wits = [&](const TribeMember& m) { return static_cast<int>(std::lround(100.0f * t.Knowledge().Intellect(m.Name))); };
+		std::stable_sort(people.begin(), people.end(), [&](const TribeMember* a, const TribeMember* b) { return wits(*a) > wits(*b); });
+		const bool full = taken >= static_cast<int>(seats.size());
+		const float x0 = top.x + 8.0f, x1 = right - 8.0f;
+		for (const TribeMember* m : people)
+		{
+			ImGui::PushID(m->Name.c_str());
+			const ImVec2 row = ImGui::GetCursorScreenPos();
+			const bool here = std::find(seats.begin(), seats.end(), m->Name) != seats.end();
+			std::string elsewhere = t.Shops().WorkplaceOf(t, m->Name);
+			if (elsewhere.empty() && !here) elsewhere = ResearchSeats::PostOf(t, m->Name);
+			const float rowH = lh + 6.0f;
+			const bool pressed = ImGui::InvisibleButton("pick", ImVec2(std::max(1.0f, right - row.x), rowH));
+			const bool hovered = ImGui::IsItemHovered();
+			if (pressed && !here && !full) run("colony seat " + under + " pick " + Under(m->Name));
+			if (hovered || here)
+			{
+				split.SetCurrentChannel(dl, 1);
+				dl->AddRectFilled(ImVec2(top.x + 2.0f, row.y), ImVec2(right - 2.0f, row.y + rowH), here ? T::Faded(T::Ochre, 0.18f) : T::HideHover, 3.0f);
+				split.SetCurrentChannel(dl, 2);
+			}
+			if (hovered)
+			{
+				std::string tip = here ? L.Text("{0} already has a seat here", m->Name) : full ? L.Text("Every seat is taken: remove someone first") : L.Text("{0} researches here", m->Name);
+				if (!elsewhere.empty() && !here && !full) tip += "\n" + L.Text("It leaves {0}", Lang::Cap(L.Entity(elsewhere)));
+				ImGui::SetTooltip("%s", tip.c_str());
+			}
+			const std::string note = elsewhere.empty() ? L.Text("wits {0}", wits(*m)) : L.Text("wits {0}", wits(*m)) + " \xC2\xB7 " + Lang::Cap(L.Entity(elsewhere));
+			const float fw = ImGui::CalcTextSize(note.c_str()).x;
+			dl->AddText(ImVec2(x1 - fw, row.y + 3.0f), T::BoneDim, note.c_str());
+			const ImVec4 clip(x0, row.y, x1 - fw - 6.0f, row.y + rowH);
+			const std::string who = m->Name + ", " + RoleName(t, *m);
+			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(x0, row.y + 3.0f), here ? T::Ochre : full ? T::BoneDim : hovered ? T::OchreHover : T::Bone, who.c_str(), nullptr, 0.0f, &clip);
+			ImGui::PopID();
+		}
+		ImGui::Dummy(ImVec2(1.0f, 2.0f));
+		const ImVec2 end(right, ImGui::GetCursorScreenPos().y);
+		split.SetCurrentChannel(dl, 0);
+		dl->AddRectFilled(top, end, T::HideRaised, T::Radius);
+		dl->AddRect(top, end, T::Faded(T::Ochre, 0.5f), T::Radius);
+		split.Merge(dl);
+	}
+
+	// `colony seat [<building> assign|off | <building> pick|drop <person>]`: the list of a research station's sheet as its click opens it (the
+	// captures), and its clicks: `pick` and `drop` run `game research seat <b> assign|unassign <p>`
+	CommandResult EditorApp::ResearchSeatUiCommand(const std::vector<std::string>& a)
+	{
+		const Tribe* t = ColonyTribe();
+		if (!t) return { false, "no colony: director colony on, and a world with clans" };
+		auto state = [&]() { return std::string("seats list ") + (s_SeatFor.empty() ? "closed" : "of " + s_SeatFor); };
+		const char* usage = "usage: colony seat [<building> assign|off | <building> pick|drop <person>]";
+		if (a.size() < 2) return { true, state() };
+		size_t k = 1;
+		while (k < a.size() && a[k] != "assign" && a[k] != "off" && a[k] != "pick" && a[k] != "drop") ++k;
+		if (k == a.size()) return { false, usage };
+		std::string building;
+		for (size_t i = 1; i < k; ++i) building += (building.empty() ? "" : " ") + Spaced(a[i]);
+		if (ResearchSeats::Places(t->Context(), building) == 0) return { false, building + " is not a standing research station of your clan" };
+		const std::string& verb = a[k];
+		const std::string under = Under(building);
+		if (verb == "assign") { s_SeatFor = s_SeatFor == building ? std::string() : building; return { true, state() }; }
+		if (verb == "off") { if (s_SeatFor == building) s_SeatFor.clear(); return { true, state() }; }
+		if (k + 2 != a.size()) return { false, usage };
+		const std::string person = Under(Spaced(a[k + 1]));
+		const CommandResult r = Execute("game research seat " + under + (verb == "pick" ? " assign " : " unassign ") + person);
+		if (r.Ok) { s_SeatFor.clear(); s_PostFor.clear(); }
 		return r;
 	}
 }

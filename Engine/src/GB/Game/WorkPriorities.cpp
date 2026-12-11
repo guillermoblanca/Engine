@@ -2,6 +2,8 @@
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GB/Game/Workshops.h"
 #include <algorithm>
 #include <nlohmann/json.hpp>
@@ -58,6 +60,7 @@ namespace GB
 	bool WorkPriorities::Ranked(const TribeContext& ctx, const TribeMember& m) const
 	{
 		if (Rules(m) && !CategoriesOf(ctx).Empty()) return true;
+		if (!m.Player && !m.Dead && !ctx.Colony.Research.Posts().empty() && ResearchSeats::PostSeat(ctx, m).Found()) return true;   // T412: a research seat's, too
 		return !m.Player && !m.Dead && !ctx.Colony.Shops.Empty() && !ctx.Colony.Shops.WorkplaceOf(ctx, m.Name).empty();   // TL3: a workshop's worker, table or not
 	}
 
@@ -199,7 +202,7 @@ namespace GB
 		{
 			UtilityOption& o = options[i];
 			if (o.Kind == "rest") continue;   // nothing to do is always there
-			if (ctx.Colony.Shops.Mine(ctx, m, o.Kind, o.Target)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
+			if (ctx.Colony.Shops.Mine(ctx, m, o.Kind, o.Target) || ResearchSeats::Mine(ctx, m, o.Kind)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
 			const std::string job = JobOf(ctx, &m, o.Kind, o.Target);
 			if (job.empty()) continue;   // free: eating, sleeping, talking...
 			const int rank = Rank(ctx, m, job);

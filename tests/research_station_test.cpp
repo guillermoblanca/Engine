@@ -1,7 +1,8 @@
 // T380 (documentation/01_diseno/HOGARES_Y_SABER.md B8): the research station. The rule of the shipped data (knowledge.researchStation) and the
 // lore stone that gives it; the rule round-trips and a tree without it names no station; the planner asks for one place to research per clan;
-// the ledger of what moved a technology on, by origin, and its save. CPU only, no Tribe.
+// the ledger of what moved a technology on, by origin, and its save; T412: the research posts are saved with the queue. CPU only, no Tribe.
 #include "GB/Game/Knowledge.h"
+#include "GB/Game/ResearchQueue.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/ShippedContent.h"
@@ -87,6 +88,21 @@ int GBTest_research_station(int, char**)
 		Check(old.FromJson(R"({ "known": [], "lesson": 0, "agents": { "Ana": { "progress": { "basketry": 0.2 } } } })") && old.Of("Ana")->Ledger.empty(), "a save from before has none");
 		k.Instruct("Ana", "basketry", 1.0f, "by working fiber", LearnFrom::Using);
 		Check(k.Knows("Ana", "basketry") && k.Of("Ana")->Ledger.empty(), "a technology learnt leaves the ledger");
+	}
+
+	// ---- T412: the research posts, saved with the queue (a save from before has none)
+	{
+		ResearchQueue q;
+		Check(q.Empty() && q.Posts().empty(), "no queue and no post: empty (nothing saved)");
+		q.SetPost("Ana", { "Lore stone 1", 1 });
+		Check(!q.Empty() && q.PostOf("Ana") && q.PostOf("Ana")->Seat == 1 && !q.PostOf("Biel"), "a post alone makes it worth saving");
+		ResearchQueue back;
+		Check(back.FromJson(q.ToJson()) && back.Posts() == q.Posts(), "the posts round-trip");
+		ResearchQueue old;
+		Check(old.FromJson(R"({ "version": 1, "queue": [ "pottery" ] })") && old.Posts().empty() && old.All().size() == 1, "a save from before has no post");
+		Check(!old.FromJson(R"({ "version": 1, "queue": [], "posts": [ { "member": "Ana", "building": "Lore stone 1", "seat": -1 } ] })") && old.All().size() == 1,
+			"a post with no seat is refused (and nothing changes)");
+		Check(back.DropPost("Ana") && back.Empty() && !back.DropPost("Ana"), "a post dropped");
 	}
 
 	if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

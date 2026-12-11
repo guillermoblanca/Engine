@@ -1724,6 +1724,7 @@ namespace GB
 				Factor(o, "distance", reach);
 				if (const float room = UseLearning::Room(*this, m); room < 1.0f) { o.Score *= room; Factor(o, "survival first", room); }   // T181: a priority, not a block
 				o.Note = "has what the " + (recipe.empty() ? tech : recipe) + " needs and does not know " + m_Knowledge.Name(tech);
+				ResearchSeats::Weigh(Context(), m, o);   // T412: a posted member's try is worth its post (its rank: WorkPriorities)
 				opts.push_back(o);
 			}
 		}
@@ -2486,7 +2487,7 @@ namespace GB
 		if (!m_Colony->Goals.Empty()) j["stock"] = Json::parse(m_Colony->Goals.ToJson());   // T307 (only with a goal)
 		if (!m_Colony->Zones.Empty()) j["farmzones"] = Json::parse(m_Colony->Zones.ToJson());   // T280 (only with a zone)
 		if (!m_Colony->Works.Empty()) j["earthworks"] = Json::parse(m_Colony->Works.ToJson());   // (only with a work)
-		if (!m_Colony->Research.Empty()) j["research"] = Json::parse(m_Colony->Research.ToJson());   // T324 (only with a queue)
+		if (!m_Colony->Research.Empty()) j["research"] = Json::parse(m_Colony->Research.ToJson());   // T324 (only with a queue; T412: or a research post)
 		if (!m_Colony->Modules.Empty()) j["modules"] = Json::parse(m_Colony->Modules.ToJson());   // TALLERES 10, prototype (only with a module)
 		if (!m_Colony->Modules.NoHouses()) j["yards"] = Json::parse(m_Colony->Modules.HousesToJson());   // T367: sizes, closures, works on houses (only with one)
 		if (!m_Colony->Choices.Empty()) j["recipeChoices"] = Json::parse(m_Colony->Choices.ToJson());   // TL4, prototype (only with a choice)

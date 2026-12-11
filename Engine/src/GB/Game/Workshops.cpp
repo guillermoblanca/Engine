@@ -4,6 +4,8 @@
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/FoodStock.h"
 #include "GB/Game/Production.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Skills.h"
 #include "GB/Game/Tribe.h"
@@ -224,6 +226,7 @@ namespace GB
 		if (std::find(shop.Workers.begin(), shop.Workers.end(), member) != shop.Workers.end()) return true;
 		if (static_cast<int>(shop.Workers.size()) >= s.Def->Workshop.Workers) { if (why) *why = building + " has no free place"; return false; }
 		for (auto& [other, o] : m_Shops) if (other != building) o.Workers.erase(std::remove(o.Workers.begin(), o.Workers.end(), member), o.Workers.end());   // (one workshop a person)
+		ctx.Colony.Research.DropPost(member);   // T412: a workshop or a research seat, never both
 		shop.Workers.push_back(member);
 		return true;
 	}
@@ -386,7 +389,12 @@ namespace GB
 		const std::string building = Joined(w, 0, k);
 		Site site;
 		if (k == w.size()) return { Find(ctx, building, site), Status(ctx, building) };
-		if (!Find(ctx, building, site)) return { false, building + " is not a finished workshop of the clan" };
+		if (!Find(ctx, building, site))
+		{
+			if (ResearchSeats::Places(ctx, building) > 0)   // T412: a research station has seats, not a workshop's places
+				return { false, building + " is a research station, not a workshop: game research seat <building> assign|unassign <person>" };
+			return { false, building + " is not a finished workshop of the clan" };
+		}
 		const std::string& verb = w[k];
 		const size_t rest = w.size() - k - 1;
 		if (verb == "assign" || verb == "unassign")
@@ -396,8 +404,10 @@ namespace GB
 			if (verb == "unassign")
 				return Unassign(ctx, building, member) ? Reply{ true, building + ": " + member + " no longer works here" } : Reply{ false, member + " does not work at " + building };
 			std::string why;
+			const std::string seat = ResearchSeats::PostOf(ctx, member);   // T412: the research seat it leaves (Assign drops it)
 			if (!Assign(ctx, building, member, &why)) return { false, why };
 			std::string text = building + ": " + member + " works here";
+			if (!seat.empty()) text += "; " + member + " leaves its seat at " + seat;
 			// TA-2: the work here goes before the table, even with its category at "-" (the sheet says so)
 			const WorkPriorities& table = ctx.Colony.WorkTable;
 			std::set<std::string> off;

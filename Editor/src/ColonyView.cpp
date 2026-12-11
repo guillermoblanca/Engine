@@ -7,6 +7,7 @@
 // The god's book (ObserverView.cpp) stays as it was for the editor's observer and the god's game. The UI decides nothing: every button queues a
 // `colony ...`, `game ...`, `director ...` or `observer ...` command.
 #include "EditorApp.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "StoryKinds.h"
@@ -459,7 +460,8 @@ namespace GB::Editor
 				if (!IconAt(dl, icon, at.x, at.y - 1.0f, lh + 2.0f)) DrawMark(dl, "", at, lh, T::BoneDim);
 				ImGui::SameLine(0.0f, 6.0f);
 				ImGui::TextDisabled("%s", label.c_str());
-				ImGui::SameLine(at.x - ImGui::GetWindowPos().x + valueX);
+				// (T412: a label longer than its column, "Puesto de saber", pushes the value right instead of under it)
+				ImGui::SameLine(std::max(at.x + valueX, ImGui::GetItemRectMax().x + 8.0f) - ImGui::GetWindowPos().x);
 				const std::string see = L.Text("see");
 				const float bw = building.empty() ? 0.0f : ImGui::CalcTextSize(see.c_str()).x + 2.0f * style.FramePadding.x + 6.0f;
 				const ImVec2 v = ImGui::GetCursorScreenPos();
@@ -487,7 +489,10 @@ namespace GB::Editor
 					L.Text("Its family has no house yet: it sleeps by the campfire until the clan raises one"));
 			const Post post = PostOf(t, m);
 			const auto last = m_Colony.LastPost.find(m.Name);
-			if (!post.Building.empty())
+			if (post.Research)   // T412: "Research post: Lore stone 1", what it does about it in the tooltip
+				place("seepost", "experiment", L.Text("Research post"), Lang::Cap(L.Entity(post.Building)), T::Bone, std::string(), post.Building,
+					L.Text("Where {0} researches what the clan's queue holds, before its table of work", m.Name) + "\n" + Lang::Cap(ResearchDutyText(t, m)));
+			else if (!post.Building.empty())
 				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Entity(post.Building)), T::Bone, L.Text("now"), post.Building, L.Text("Where {0} works now", m.Name));
 			else if (!post.Station.empty())
 				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Name("station", post.Station, post.Station)), T::Bone, L.Text("at the camp"), std::string(),
@@ -1686,8 +1691,10 @@ namespace GB::Editor
 						}
 					}
 				}
-				// who works at its station now (a workshop says it in its own block)
-				if (!def->Station.empty() && !def->Workshop.Any())
+				// who works at its station now (a workshop says it in its own block; T412: a research station of the player's clan, its seats)
+				const Tribe* seats = ColonyTribe();
+				if (seats && !def->Station.empty() && !def->Workshop.Any() && ResearchSeats::Places(seats->Context(), name) > 0) DrawResearchSeats(name, width);
+				else if (!def->Station.empty() && !def->Workshop.Any())
 				{
 					std::string workers;
 					auto scan = [&](const Tribe& tt)

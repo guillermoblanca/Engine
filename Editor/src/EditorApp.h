@@ -259,6 +259,10 @@ namespace GB::Editor
 		void DrawWorkshopSheet(const std::string& name, const BuildingDef& def, float width);
 		void DrawPostPicker(const Tribe& t, const TribeMember& m, float width);
 		CommandResult WorkshopUiCommand(const std::vector<std::string>& a);
+		// T412 (ColonyWorkshop.cpp): the seats of a research station in its sheet ("Working here", "Assign...", "Remove") and `colony seat ...`
+		void DrawResearchSeats(const std::string& name, float width);
+		CommandResult ResearchSeatUiCommand(const std::vector<std::string>& a);
+		std::string ResearchDutyText(const Tribe& t, const TribeMember& m) const;   // what a posted person does about its seat, in the player's words
 		std::string WorkshopWhy(const std::string& why) const;   // why an order is skipped (Workshops::Orders, English) in the player's words    // prototype: the slots and work points of the selected house on the ground (ColonyYard.cpp)
 		// T370/T371 (D90 B1, B2; ColonyHomes.cpp): what a building gives as icons and numbers, where a person lives and works, who lives in a house
 		CommandResult HomeCommand(const std::string& sub, const std::vector<std::string>& a);   // `game home <person>`, `game residents <house>`, `game gives <building>`
@@ -266,7 +270,7 @@ namespace GB::Editor
 		GiveLine GiveLineOf(const Provision& p, bool added) const;            // one provision in the player's words, with its atlas icon
 		Provisions HouseGives(const Tribe& t, const std::string& name, const BuildingDef& def, std::string* tip) const;   // a building with its size and standing modules
 		bool DrawGives(const Provisions& list, bool added, float width, const std::string& tip);   // the lines of a "Gives" block; false (nothing drawn) when empty
-		struct Post { std::string Building, Station; };                      // where a person works: a building of the clan, else a station of the camp
+		struct Post { std::string Building, Station; bool Research = false; };   // where a person works: a building of the clan, else a station of the camp (T412: Research, its seat at a research station)
 		Post PostOf(const Tribe& t, const TribeMember& m) const;
 		void DrawColonyFlash(float ox, float oy, float w, float h);           // the ring of `colony focus` round a building, a few seconds
 		// P3-U2 (D90 B2; ColonyHomes.cpp): `colony route <person> on|off` and the last legs of that person drawn on the ground (Routes, T372)

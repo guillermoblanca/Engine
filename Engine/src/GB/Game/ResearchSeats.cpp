@@ -1,5 +1,10 @@
 #include "GB/Game/ResearchSeats.h"
+#include "GB/Game/ColonyOrders.h"
+#include "GB/Game/ResearchQueue.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Workshops.h"
+#include "GB/AI/Utility.h"
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -11,6 +16,21 @@ namespace GB
 		std::string Share(float v)
 		{
 			return std::to_string(static_cast<int>(std::lround(std::max(0.0f, v) * 100.0f))) + "%";
+		}
+
+		// "Lore_stone_1" -> "Lore stone 1" (the words of a command)
+		std::string Joined(const std::vector<std::string>& words, size_t from, size_t to)
+		{
+			std::string s;
+			for (size_t i = from; i < to && i < words.size(); ++i) s += (s.empty() ? "" : " ") + words[i];
+			for (char& c : s) if (c == '_') c = ' ';
+			return s;
+		}
+
+		const TribeMember* Living(const TribeContext& ctx, const std::string& name)
+		{
+			for (const TribeMember& m : ctx.Members) if (m.Name == name && !m.Dead) return &m;
+			return nullptr;
 		}
 
 		// "use (+8%)", or "use 0" when it gave nothing
@@ -30,6 +50,9 @@ namespace GB
 
 	bool ResearchSeats::Taken(const TribeContext& ctx, const std::string& key, const std::string& by)
 	{
+		// T412: a seat someone living is assigned to is that one's, whatever it does now
+		for (const auto& [member, post] : ctx.Colony.Research.Posts())
+			if (member != by && Key(post.Building, post.Seat) == key && Living(ctx, member)) return true;
 		const auto& held = ctx.Claims.All();
 		const auto it = held.find(key);
 		if (it == held.end() || it->second == by) return false;
@@ -44,6 +67,7 @@ namespace GB
 		Seat best;
 		const ResearchStationRule* rule = Rule(ctx);
 		if (!rule) return best;
+		if (const Seat mine = PostSeat(ctx, m); mine.Found()) return mine;   // T412: a posted member sits at its own seat, at no other
 		const glm::vec2 from = ctx.Do.Where(m);
 		float bestGap = 0.0f;
 		const int seats = std::max(1, rule->Seats);
@@ -57,13 +81,204 @@ namespace GB
 				if (Taken(ctx, Key(p.Name, i), m.Name)) continue;
 				best.Building = p.Name;
 				best.Index = i;
-				best.Where = SiteFront(p.Pos, *p.Def, 0.8f * (static_cast<float>(i) - 0.5f * static_cast<float>(seats - 1)));
+				best.Where = SeatWhere(p, i, seats);
 				bestGap = gap;
 				break;
 			}
 		}
 		return best;
 	}
+
+	glm::vec2 ResearchSeats::SeatWhere(const TribePlaced& p, int index, int seats)
+	{
+		return SiteFront(p.Pos, *p.Def, 0.8f * (static_cast<float>(index) - 0.5f * static_cast<float>(seats - 1)));
+	}
+
+	bool ResearchSeats::Station(const TribeContext& ctx, const std::string& building, TribePlaced* out)
+	{
+		const ResearchStationRule* rule = Rule(ctx);
+		if (!rule) return false;
+		for (const TribePlaced& p : ctx.Do.Placements())
+			if (p.Name == building && p.State.Done && p.Def && p.Def->Station == rule->Station)
+			{
+				if (out) *out = p;
+				return true;
+			}
+		return false;
+	}
+
+	// ------------------------------------------------------------------ T412: the posts
+	int ResearchSeats::Places(const TribeContext& ctx, const std::string& building)
+	{
+		return Station(ctx, building) ? std::max(1, Rule(ctx)->Seats) : 0;
+	}
+
+	std::vector<std::string> ResearchSeats::Assigned(const TribeContext& ctx, const std::string& building)
+	{
+		std::vector<std::string> out(static_cast<size_t>(Places(ctx, building)));
+		for (const auto& [member, post] : ctx.Colony.Research.Posts())
+			if (post.Building == building && post.Seat >= 0 && post.Seat < static_cast<int>(out.size()) && out[static_cast<size_t>(post.Seat)].empty() && Living(ctx, member))
+				out[static_cast<size_t>(post.Seat)] = member;
+		return out;
+	}
+	std::vector<std::string> ResearchSeats::Assigned(const Tribe& t, const std::string& building) { return Assigned(t.Context(), building); }
+
+	ResearchSeats::Seat ResearchSeats::PostSeat(const TribeContext& ctx, const TribeMember& m)
+	{
+		Seat seat;
+		if (m.Dead) return seat;
+		const ResearchQueue::Post* post = ctx.Colony.Research.PostOf(m.Name);
+		TribePlaced p;
+		if (!post || !Station(ctx, post->Building, &p)) return seat;
+		const int seats = std::max(1, Rule(ctx)->Seats);
+		if (post->Seat < 0 || post->Seat >= seats) return seat;
+		seat.Building = p.Name;
+		seat.Index = post->Seat;
+		seat.Where = SeatWhere(p, post->Seat, seats);
+		return seat;
+	}
+
+	std::string ResearchSeats::PostOf(const TribeContext& ctx, const std::string& member)
+	{
+		const TribeMember* m = Living(ctx, member);
+		return m ? PostSeat(ctx, *m).Building : std::string();
+	}
+	std::string ResearchSeats::PostOf(const Tribe& t, const std::string& member) { return PostOf(t.Context(), member); }
+
+	ResearchSeats::Reply ResearchSeats::Assign(TribeContext& ctx, const std::string& building, const std::string& member, std::string* left)
+	{
+		if (left) left->clear();
+		if (!Station(ctx, building)) return { false, building + " is not a standing research station of the clan" };
+		const TribeMember* m = Living(ctx, member);
+		if (!m || m->Player) return { false, "no living member is called " + member };
+		const std::vector<std::string> seats = Assigned(ctx, building);
+		if (const auto at = std::find(seats.begin(), seats.end(), member); at != seats.end())
+			return { true, building + ": " + member + " has seat " + std::to_string(at - seats.begin() + 1) + " already" };
+		const auto free = std::find(seats.begin(), seats.end(), std::string());
+		if (free == seats.end()) return { false, building + " has no free seat" };
+		const int index = static_cast<int>(free - seats.begin());
+		std::string text = building + ": " + member + " takes seat " + std::to_string(index + 1);
+		// one post a person: another seat, or a workshop, is left (the answer says which)
+		if (const std::string before = PostOf(ctx, member); !before.empty())
+		{
+			text += "; " + member + " leaves its seat at " + before;
+			if (left) *left = before;
+		}
+		if (const std::string shop = ctx.Colony.Shops.WorkplaceOf(ctx, member); !shop.empty())
+		{
+			ctx.Colony.Shops.Unassign(ctx, shop, member);
+			text += "; " + member + " no longer works at " + shop;
+			if (left) *left = shop;
+		}
+		ctx.Colony.Research.SetPost(member, { building, index });
+		if (ctx.Colony.Research.Current(ctx).empty()) text += "; nothing in the research queue: it works by its table until there is";
+		return { true, text };
+	}
+
+	ResearchSeats::Reply ResearchSeats::Unassign(TribeContext& ctx, const std::string& building, const std::string& member)
+	{
+		const ResearchQueue::Post* post = ctx.Colony.Research.PostOf(member);
+		if (!post || post->Building != building) return { false, member + " has no seat at " + building };
+		ctx.Colony.Research.DropPost(member);
+		return { true, building + ": " + member + " leaves its seat (back to its table of work)" };
+	}
+
+	bool ResearchSeats::Mine(const TribeContext& ctx, const TribeMember& m, const std::string& kind)
+	{
+		if (kind != "experiment" || ctx.Colony.Research.Posts().empty()) return false;
+		return PostSeat(ctx, m).Found() && ColonyOrders::Unfit(ctx, m).empty();   // (a critical need cuts it, as a workshop's work)
+	}
+
+	void ResearchSeats::Weigh(const TribeContext& ctx, const TribeMember& m, UtilityOption& o)
+	{
+		if (o.Kind != "experiment" || !Mine(ctx, m, o.Kind) || o.Score >= kPostWant) return;
+		o.Score = kPostWant;
+		o.Factors.push_back({ "its research post", kPostWant });
+	}
+
+	ResearchSeats::Duty ResearchSeats::DutyOf(const TribeContext& ctx, const TribeMember& m)
+	{
+		Duty d;
+		const Seat seat = PostSeat(ctx, m);
+		if (!seat.Found()) return d;
+		d.Building = seat.Building;
+		if (m.Job == "experiment") { d.What = Duty::State::Working; d.Tech = m.Detail; return d; }
+		d.Tech = ctx.Colony.Research.Current(ctx);
+		if (d.Tech.empty()) { d.What = Duty::State::EmptyQueue; return d; }
+		if (const std::string why = ColonyOrders::Unfit(ctx, m); !why.empty()) { d.What = Duty::State::Critical; d.Why = why; return d; }
+		const ClanKnowledge& k = ctx.Knowledge;
+		if (m.Body && ctx.World.Recipes)
+			if (const std::string next = k.NextExperiment(m.Name, ctx.Time, ctx.Store, m.Body->Bag(), *ctx.World.Recipes); !next.empty())
+			{
+				d.What = Duty::State::Going;
+				d.Tech = next;
+				return d;
+			}
+		if (const AgentKnowledge* a = k.Of(m.Name); a && a->NextTry > ctx.Time) { d.What = Duty::State::Waiting; return d; }
+		d.What = k.CanInvent(m.Name, d.Tech) ? Duty::State::Lacks : Duty::State::Cannot;
+		return d;
+	}
+	ResearchSeats::Duty ResearchSeats::DutyOf(const Tribe& t, const TribeMember& m) { return DutyOf(t.Context(), m); }
+
+	std::string ResearchSeats::DutyText(const Duty& d)
+	{
+		switch (d.What)
+		{
+		case Duty::State::None: return {};
+		case Duty::State::Working: return "works out " + d.Tech;
+		case Duty::State::Going: return "goes to its seat to work out " + d.Tech;
+		case Duty::State::EmptyQueue: return "nothing in the research queue";
+		case Duty::State::Critical: return "a critical need first (" + d.Why + ")";
+		case Duty::State::Waiting: return "waits for its next try at " + d.Tech;
+		case Duty::State::Lacks: return "lacks what " + d.Tech + " needs to be tried";
+		case Duty::State::Cannot: return "cannot work out " + d.Tech + " alone";
+		}
+		return {};
+	}
+
+	std::string ResearchSeats::Report(const TribeContext& ctx, const std::string& building)
+	{
+		const ResearchStationRule* rule = Rule(ctx);
+		if (!rule) return "the rules name no research station";
+		if (!building.empty() && !Station(ctx, building)) return building + " is not a standing research station of the clan";
+		std::string out;
+		for (const TribePlaced& p : ctx.Do.Placements())
+		{
+			if (!p.State.Done || !p.Def || p.Def->Station != rule->Station || (!building.empty() && p.Name != building)) continue;
+			std::string line = p.Name + ":";
+			const std::vector<std::string> seats = Assigned(ctx, p.Name);
+			for (size_t i = 0; i < seats.size(); ++i)
+			{
+				line += std::string(i ? "," : "") + " seat " + std::to_string(i + 1) + " ";
+				const TribeMember* m = seats[i].empty() ? nullptr : Living(ctx, seats[i]);
+				if (!m) { line += "free"; continue; }
+				line += m->Name + " (" + DutyText(DutyOf(ctx, *m)) + ")";
+			}
+			out += (out.empty() ? "" : "\n") + line;
+		}
+		if (out.empty()) return "the clan has no standing research station";
+		return out;
+	}
+
+	ResearchSeats::Reply ResearchSeats::Command(TribeContext& ctx, const std::vector<std::string>& w)
+	{
+		const char* usage = "usage: game research seat <building> assign|unassign <person> | game research seats [<building>]";
+		if (w.empty()) return { false, usage };
+		if (w[0] == "seats")
+		{
+			const std::string building = Joined(w, 1, w.size());
+			const std::string text = Report(ctx, building);
+			return { Rule(ctx) && (building.empty() || Station(ctx, building)), text };
+		}
+		if (w[0] != "seat") return { false, usage };
+		size_t k = 1;
+		while (k < w.size() && w[k] != "assign" && w[k] != "unassign") ++k;
+		const std::string building = Joined(w, 1, k);
+		const std::string member = Joined(w, k + 1, w.size());
+		if (k == w.size() || building.empty() || member.empty()) return { false, usage };
+		return w[k] == "assign" ? Assign(ctx, building, member) : Unassign(ctx, building, member);
+	}
+	ResearchSeats::Reply ResearchSeats::Command(Tribe& t, const std::vector<std::string>& words) { TribeContext ctx = t.Context(); return Command(ctx, words); }
 
 	float ResearchSeats::Seconds(const TribeContext& ctx, const Seat& seat, float seconds)
 	{

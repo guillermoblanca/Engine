@@ -240,7 +240,14 @@ namespace GB
 
 	std::string ResearchQueue::ToJson() const
 	{
-		return Json{ { "version", 1 }, { "queue", m_Queue } }.dump();
+		Json j{ { "version", 1 }, { "queue", m_Queue } };
+		if (!m_Posts.empty())   // T412 (absent in older saves: nobody posted)
+		{
+			Json posts = Json::array();
+			for (const auto& [member, post] : m_Posts) posts.push_back(Json{ { "member", member }, { "building", post.Building }, { "seat", post.Seat } });
+			j["posts"] = posts;
+		}
+		return j.dump();
 	}
 
 	bool ResearchQueue::FromJson(const std::string& json)
@@ -254,7 +261,22 @@ namespace GB
 			if (std::find(queue.begin(), queue.end(), t.get<std::string>()) != queue.end()) return false;
 			queue.push_back(t.get<std::string>());
 		}
+		std::map<std::string, Post> posts;
+		if (const auto p = j.find("posts"); p != j.end())
+		{
+			if (!p->is_array()) return false;
+			for (const Json& o : *p)
+			{
+				if (!o.is_object() || !o.contains("member") || !o["member"].is_string() || !o.contains("building") || !o["building"].is_string()
+					|| !o.contains("seat") || !o["seat"].is_number_integer()) return false;
+				const std::string member = o["member"].get<std::string>();
+				Post post{ o["building"].get<std::string>(), o["seat"].get<int>() };
+				if (member.empty() || post.Building.empty() || post.Seat < 0 || posts.count(member)) return false;
+				posts[member] = std::move(post);
+			}
+		}
 		m_Queue = std::move(queue);
+		m_Posts = std::move(posts);
 		return true;
 	}
 }

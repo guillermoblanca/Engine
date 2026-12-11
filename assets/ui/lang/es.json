@@ -4776,6 +4776,24 @@
   "For the clan: the branches of this shrub, gathered by hand": "Para el clan: las ramas de este arbusto, recogidas a mano",
   "Drag to move it, wheel to zoom; M or Esc closes it": "Arrastra para moverlo, rueda para acercar; M o Esc lo cierra",
   "Close the big map (M)": "Cerrar el mapa grande (M)",
-  "The big map, to plan (M)": "El mapa grande, para planificar (M)"
+  "The big map, to plan (M)": "El mapa grande, para planificar (M)",
+  "Research post": "Puesto de saber",
+  "Where {0} researches what the clan's queue holds, before its table of work": "Donde {0} investiga lo que tiene la cola del clan, antes que su tabla de trabajo",
+  "works out {0}": "investiga {0}",
+  "goes to its seat to work out {0}": "va a su asiento a investigar {0}",
+  "nothing in the research queue": "nada en la cola de investigación",
+  "a critical need first": "primero una necesidad urgente",
+  "between one try and the next at {0}": "entre un intento y otro de {0}",
+  "lacks what {0} needs to be tried": "le falta lo que pide {0} para probarlo",
+  "cannot work out {0} alone": "no le da el ingenio para {0}",
+  "{0} of {1} seats": "{0} de {1} asientos",
+  "Seat {0}": "Asiento {0}",
+  "free": "libre",
+  "{0} leaves the seat: back to its table of work": "{0} deja el asiento: vuelve a su tabla de trabajo",
+  "Every seat is taken: remove someone first": "Todos los asientos están ocupados: quita antes a alguien",
+  "Who researches here: what the clan's research queue holds, before its table of work": "Quién investiga aquí: lo que tiene la cola de investigación del clan, antes que su tabla de trabajo",
+  "{0} already has a seat here": "{0} ya tiene asiento aquí",
+  "{0} researches here": "{0} investiga aquí",
+  "wits {0}": "ingenio {0}"
  }
 }
