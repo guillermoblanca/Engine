@@ -15,6 +15,7 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/WinterOutlook.h"
 #include "GB/Game/WorldAlerts.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Game/ResearchQueue.h"
 #include <algorithm>
 #include <cctype>
@@ -2530,6 +2531,20 @@ namespace GB::Editor
 				}
 			}
 		}
+		// T408: a house that settles widens the clan's work reach (GB/Game/WorkReach.h): the ring of now and the one with it, on the ground, and
+		// their numbers on the card (only the player's colony: the god's signs are the clan's to vote)
+		if (m_Director.Colony() && def->second.Settles)
+			if (const WorkReach::Area& reach = clan->Folk->Reach().Now(clan->Folk->Context()); reach.On)
+			{
+				const float wider = ReachWith(*clan->Folk, def->second);
+				const std::string rNow = L.Num(reach.Radius, 0), rWith = L.Num(wider, 0);
+				const bool grows = wider > reach.Radius + 0.05f;
+				// (one card for both: the two rings are a few metres apart and their cards would meet)
+				DrawReachRing(dl, ox, oy, w, h, reach.Centre, reach.Radius, T::Faded(T::Ochre, 0.85f), grows ? std::string() : L.Text("Work reach now {0} m", rNow), grows, false);
+				if (grows) DrawReachRing(dl, ox, oy, w, h, reach.Centre, wider, T::Good, L.Text("Work reach {0} m, with this house {1} m", rNow, rWith), false, false);
+				sets.push_back(grows ? SetHint{ L.Text("Work reach: {0} m, with it {1} m (+{2} m) once a family lives in it", rNow, rWith, L.Num(wider - reach.Radius, 0)), T::Good }
+					: SetHint{ L.Text("Work reach: {0} m; this house does not widen it (the clan has as many homes as widen it)", rNow), T::BoneDim });
+			}
 		// beside the cursor (or the pinned ghost): what it costs and the vote foreseen, or why not
 		const ImVec2 at = m_Hand.Pinned ? centre : mouse;
 		const bool flipX = at.x > ox + w * 0.62f, flipY = at.y > oy + h * 0.7f;   // (the card turns to the side with room: it never leaves the window)

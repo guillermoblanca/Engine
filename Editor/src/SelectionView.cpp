@@ -80,15 +80,19 @@ namespace GB::Editor
 			return {};
 		}
 
+		// the needs a person can be short of, with their state icon (the bubble over its head, and T408's strip of people)
+		const std::pair<const char*, const char*> kStateNeeds[] = {
+			{ "Health", "state.wounded" }, { "Thirst", "state.thirsty" }, { "Hunger", "state.hungry" }, { "Warmth", "state.cold" }, { "Rest", "state.tired" }, { "Safety", "state.afraid" } };
+		constexpr float kStateLow = 30.0f;      // under it a need shows its icon over the head
+		constexpr float kSheetDanger = 25.0f;   // at or under it the person's sheet draws the need in danger (red)
+
 		// The need it feels most, when one is low ("" = none).
 		std::string StateIcon(const std::map<std::string, float>& levels, bool fleeing)
 		{
 			if (fleeing) return "state.afraid";
-			static const std::pair<const char*, const char*> kNeeds[] = {
-				{ "Health", "state.wounded" }, { "Thirst", "state.thirsty" }, { "Hunger", "state.hungry" }, { "Warmth", "state.cold" }, { "Rest", "state.tired" }, { "Safety", "state.afraid" } };
 			std::string out;
-			float low = 30.0f;
-			for (const auto& [need, icon] : kNeeds)
+			float low = kStateLow;
+			for (const auto& [need, icon] : kStateNeeds)
 				if (const auto it = levels.find(need); it != levels.end() && it->second < low) { low = it->second; out = icon; }
 			return out;
 		}
@@ -997,4 +1001,20 @@ namespace GB::Editor
 	}
 	// T336: what a person is doing as its atlas icon, for the colony's sheet of the person (ColonyView.cpp)
 	std::string EditorApp::MemberTaskIcon(const TribeMember& m) const { return TaskIcon(m, m_NodeDefs); }
+
+	// T408: every trouble of a person, the worst first: the needs the person's sheet marks in danger (25 or less: ColonyView.cpp, its needs), fleeing,
+	// and low spirits (under the clan's Mood.Low, red on the sheet too; the atlas has no sad face, so "state.angry")
+	std::vector<EditorApp::Trouble> EditorApp::MemberTroubles(const Tribe& t, const TribeMember& m) const
+	{
+		std::vector<Trouble> out;
+		if (m.Dead) return out;
+		if (m.Job == "flee") out.push_back({ "fear", "state.afraid", 0.0f });
+		const std::map<std::string, float> levels = t.NeedLevels(m);
+		for (const auto& [need, icon] : kStateNeeds)
+			if (const auto it = levels.find(need); it != levels.end() && it->second <= kSheetDanger)
+				if (std::none_of(out.begin(), out.end(), [&](const Trouble& x) { return x.Icon == icon; })) out.push_back({ need, icon, it->second });
+		if (const float mood = t.Mood(m.Name); mood < t.Config.Social.Mood.Low) out.push_back({ "Mood", "state.angry", mood * 100.0f });
+		std::stable_sort(out.begin(), out.end(), [](const Trouble& a, const Trouble& b) { return a.Level < b.Level; });
+		return out;
+	}
 }

@@ -145,5 +145,8 @@ namespace GB::Editor
 		// P3-U2 (D90 B2, N7): `colony route <person> on|off` (the "Show route" of a person's sheet): whose last legs are drawn on the ground
 		// (Routes, T372); "" none. It goes off when the selection changes (ColonyView.cpp)
 		std::string Route;
+		// T408 (ColonyStrip.cpp): the strip of people on the right (`colony strip on|off`) and where it was drawn this frame (empty: off)
+		bool Strip = true;
+		Box StripBox;
 	};
 }

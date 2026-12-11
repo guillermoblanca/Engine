@@ -4794,6 +4794,18 @@
   "Who researches here: what the clan's research queue holds, before its table of work": "Quién investiga aquí: lo que tiene la cola de investigación del clan, antes que su tabla de trabajo",
   "{0} already has a seat here": "{0} ya tiene asiento aquí",
   "{0} researches here": "{0} investiga aquí",
-  "wits {0}": "ingenio {0}"
+  "wits {0}": "ingenio {0}",
+  "low spirits ({0})": "ánimo hundido ({0})",
+  "{0} in danger ({1})": "{0} en peligro ({1})",
+  "Click: the camera to it and select it. Double click: follow it. Shift+click: add it to the selection": "Clic: la cámara hasta allí y seleccionarlo. Doble clic: seguirlo. Mayús+clic: añadirlo a la selección",
+  "Work reach {0} m": "Alcance de trabajo {0} m",
+  "+{0} m of work reach": "+{0} m de alcance",
+  "+{0} m of work reach once a family lives in it": "+{0} m de alcance cuando viva en ella una familia",
+  "The clan works within {0} m of its camp (the ring on the ground); each house with a family widens it": "El clan trabaja a menos de {0} m de su campamento (el anillo del suelo); cada casa con familia lo ensancha",
+  "This one adds nothing more: the clan has as many homes as widen the reach": "Esta ya no añade nada: el clan tiene todas las casas que ensanchan el alcance",
+  "Work reach now {0} m": "Alcance ahora {0} m",
+  "Work reach {0} m, with this house {1} m": "Alcance {0} m; con esta casa, {1} m",
+  "Work reach: {0} m, with it {1} m (+{2} m) once a family lives in it": "Alcance de trabajo: {0} m; con ella, {1} m (+{2} m) cuando viva en ella una familia",
+  "Work reach: {0} m; this house does not widen it (the clan has as many homes as widen it)": "Alcance de trabajo: {0} m; esta casa no lo ensancha (el clan tiene todas las casas que lo ensanchan)"
  }
 }

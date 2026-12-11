@@ -762,6 +762,19 @@ namespace GB::Editor
 		CommandResult TransplantCommand(const std::vector<std::string>& a);   // `colony transplant <node> | to <x> <z> | off`
 		void DrawTransplantWorld(float ox, float oy, float w, float h);       // the hint and the ring where it would go; the click that places it
 		std::string MemberTaskIcon(const TribeMember& m) const;   // the atlas icon of what a person is doing (SelectionView.cpp)
+		struct Trouble { std::string Need, Icon; float Level = 0.0f; };   // T408: a need in danger ("Hunger"; "Mood", "fear"), its state icon and level 0..100
+		std::vector<Trouble> MemberTroubles(const Tribe& t, const TribeMember& m) const;   // the worst first; empty: nothing wrong (SelectionView.cpp)
+		// T408 (ColonyStrip.cpp): the strip of people on the right of the colony's screen, and the ring of the clan's work reach on the ground
+		struct StripCard { std::string Name, Doing, Job, Detail; std::vector<Trouble> Troubles; bool Selected = false; };
+		std::vector<StripCard> StripCards(const Tribe& t) const;   // one per living member of the player's clan, as the strip draws them
+		void DrawColonyStrip(float ox, float oy, float w, float h, float top, const Tribe& t);   // sets m_Colony.StripBox (empty when off)
+		CommandResult StripCommand(const std::vector<std::string>& a);          // `colony strip [on|off|status] | click <person> | double <person>`
+		struct ReachGain { bool Settles = false, Counts = false; float Metres = 0.0f; std::string Why; };
+		ReachGain HouseReachGain(const Tribe& t, const std::string& name, const BuildingDef& def) const;   // what a house adds (or would add) to the reach
+		float ReachWith(const Tribe& t, const BuildingDef& def) const;          // the reach once one more such building stands with a family (the ghost)
+		void DrawReachRing(ImDrawList* dl, float ox, float oy, float w, float h, const glm::vec2& centre, float radius, unsigned int colour, const std::string& label, bool dashed, bool upper);
+		void DrawReachOfSelected(float ox, float oy, float w, float h);         // the ring while a house of the clan is the selection
+		CommandResult ReachUiCommand(const std::vector<std::string>& a);        // `colony reach [<building>]`
 		void DrawWorkTab(const Tribe& t, float width, float maxH);
 		void DrawStockTab(const Tribe& t, float width, float maxH);
 		void DrawResearchTab(const Tribe& t, float width, float maxH);   // T324: the research queue

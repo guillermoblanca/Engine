@@ -36,6 +36,7 @@ add_library(GBEditor STATIC
     src/ColonyYard.cpp
     src/ColonyWorkshop.cpp
     src/ColonyHomes.cpp
+    src/ColonyStrip.cpp
     src/MapOverlay.cpp
     src/ObserverView.cpp
     src/TechTreeView.cpp

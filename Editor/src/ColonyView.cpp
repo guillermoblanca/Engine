@@ -19,6 +19,7 @@
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
@@ -232,8 +233,23 @@ namespace GB::Editor
 				if (!m.Dead && !m.Player)
 					if (const Post post = PostOf(t, m); !post.Building.empty()) m_Colony.LastPost[m.Name] = post.Building;
 		DrawColonyUrgent(ox, top, clan);
+		// T408: right, the strip of people (ColonyStrip.cpp); the sheet of the selection opens on its left
+		DrawColonyStrip(ox, oy, w, h, top, t);
+		const ColonyUiState::Box& strip = m_Colony.StripBox;
+		const bool stripOn = strip.X1 > strip.X0;
+		const float sheetRight = stripOn ? strip.X0 - T::Gap : ox + w - T::Margin;
+		// the strip and the sheet are the screen's "book": the news, the alerts, the follow chip, the bar and the radial keep clear of both
+		auto joinBook = [&]()
+		{
+			if (!stripOn) return;
+			ObserverState::Box& book = m_Observer.BookBox;
+			if (book.X1 > book.X0) book = { std::min(book.X0, strip.X0), std::min(book.Y0, strip.Y0), std::max(book.X1, strip.X1), std::max(book.Y1, strip.Y1) };
+			else book = { strip.X0, strip.Y0, strip.X1, strip.Y1 };
+			m_Observer.BookWidth = ox + w - book.X0;
+		};
 		// right: the sheet of the selection, nothing without one
-		if (!m_FreeSelected.empty())
+		if (m_FreeSelected.empty()) joinBook();
+		else
 		{
 			const float pw = std::clamp(w * 0.27f, 340.0f, 430.0f), maxH = std::max(oy + h - top - T::Margin, 160.0f);
 			const TribeMember* m = AnyMember(m_FreeSelected);
@@ -241,8 +257,8 @@ namespace GB::Editor
 			if (!m && !m_Gameplay.Find(m_FreeSelected)) m_FreeSelected.clear();
 			else
 			{
-				if (!m) { DrawArea(ox, oy, w, h, m_FreeSelected); DrawYardWorld(ox, oy, w, h, m_FreeSelected); }   // (prototype TALLERES 10: a house's slots)
-				ImGui::SetNextWindowPos(ImVec2(ox + w - T::Margin, top), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+				if (!m) { DrawArea(ox, oy, w, h, m_FreeSelected); DrawYardWorld(ox, oy, w, h, m_FreeSelected); DrawReachOfSelected(ox, oy, w, h); }   // (prototype TALLERES 10: a house's slots; T408: a house's reach)
+				ImGui::SetNextWindowPos(ImVec2(sheetRight, top), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 				ImGui::SetNextWindowSizeConstraints(ImVec2(pw, 0.0f), ImVec2(pw, maxH));
 				const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 					| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking;
@@ -255,6 +271,7 @@ namespace GB::Editor
 				ImGui::End();
 			}
 			if (m_Observer.BookBox.X1 > m_Observer.BookBox.X0) m_Observer.BookWidth = ox + w - m_Observer.BookBox.X0;
+			joinBook();
 		}
 	}
 
@@ -1629,13 +1646,25 @@ namespace GB::Editor
 						for (const auto& site : c->Folk->SettlementSites()) if (site.Name == name) { holder = c->Folk; break; }
 				std::string tip;
 				const Provisions gives = s.Done && holder ? HouseGives(*holder, name, *def, &tip) : ProvisionsOf(*def);
-				if (!gives.empty())
+				std::vector<GiveLine> lines;
+				for (const Provision& p : gives) lines.push_back(GiveLineOf(p, false));
+				// T408: a house of the player's clan that settles widens the clan's work reach (the ring on the ground: DrawReachOfSelected)
+				if (holder && holder == own && def->Settles && holder->Reach().Now(holder->Context()).On)
+				{
+					const ReachGain g = HouseReachGain(*holder, name, *def);
+					const std::string n = L.Num(g.Metres, g.Metres < 9.95f && std::fabs(g.Metres - std::round(g.Metres)) > 0.05f ? 1 : 0);
+					lines.push_back({ "explore", g.Counts ? L.Text("+{0} m of work reach", n) : L.Text("+{0} m of work reach once a family lives in it", n) });
+					const float r = holder->Reach().Now(holder->Context()).Radius;
+					tip += (tip.empty() ? "" : "\n") + L.Text("The clan works within {0} m of its camp (the ring on the ground); each house with a family widens it", L.Num(r, 0));
+					if (g.Counts && g.Metres < 0.05f) tip += "\n" + L.Text("This one adds nothing more: the clan has as many homes as widen the reach");
+				}
+				if (!lines.empty())
 				{
 					for (const std::string& line : BuildingDoes(*def)) tip += (tip.empty() ? "" : "\n") + Lang::Cap(line);
 					edged([&]()
 					{
 						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", (s.Done ? L.Text("Gives") : L.Text("When it stands it gives")).c_str());
-						DrawGives(gives, false, width - 20.0f, tip);
+						DrawGiveLines(lines, T::Bone, width - 20.0f, tip);
 					});
 				}
 			}
