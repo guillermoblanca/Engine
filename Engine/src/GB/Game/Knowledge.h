@@ -156,6 +156,12 @@ namespace GB
 			const auto it = m_Agents.find(name);
 			if (it != m_Agents.end() && factor > 1.0 && it->second.NextTry > now) it->second.NextTry = now + (it->second.NextTry - now) * factor;
 		}
+		// D103: a member the player put on a research seat (T412) tries again with no wait between tries
+		void ClearNextTry(const std::string& name, double now)
+		{
+			const auto it = m_Agents.find(name);
+			if (it != m_Agents.end() && it->second.NextTry > now) it->second.NextTry = now;
+		}
 		// `doer` made `recipe` / worked `node` at `where`: those around who do not know the technology it used understand a bit more of it.
 		std::vector<KnowledgeEvent> WitnessRecipe(const std::string& doer, const std::string& recipe, const glm::vec2& where, const std::vector<KnowledgeAgent>& agents);
 		std::vector<KnowledgeEvent> WitnessNode(const std::string& doer, const std::string& node, const glm::vec2& where, const std::vector<KnowledgeAgent>& agents);

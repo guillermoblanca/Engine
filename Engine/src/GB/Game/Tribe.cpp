@@ -2246,6 +2246,7 @@ namespace GB
 			{
 				Tell(m_Knowledge.Experiment(m.Name, m_Time, m_Store, bag, *m_Recipes, UseLearning::Pace(*this, m)));   // T181: curiosity speeds it
 				if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(Context(), ResearchSeats::Seat{}, 1.0f));
+				else if (!ResearchSeats::PostOf(Context(), m.Name).empty()) m_Knowledge.ClearNextTry(m.Name, m_Time);   // D103: an assigned researcher does not wait
 				Practise(m, "craft", "craft", 1.0f);   // trying a recipe is crafting practice (H7)
 			}
 			Share(m);

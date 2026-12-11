@@ -837,15 +837,11 @@ namespace GB::Editor
 		}
 		std::vector<std::string> foods;
 		if (const ItemLibrary* items = t.Items()) for (const std::string& id : items->Ids()) if (t.IsFood(id)) foods.push_back(id);
-		if (done == "store_food")   // a store building finished, holding food for a day of everyone (2 units a head)
+		if (done == "store_food")   // D104: a store building finished and the clan's food (the whole pantry) for a day of everyone (2 units a head)
 		{
 			const bool store = ClanStores::Active(t);
 			int held = 0;
-			for (const auto& [building, inside] : t.Stores().Ledger())
-			{
-				if (building.find('#') != std::string::npos) continue;   // (a workshop's input or output, not a store)
-				for (const std::string& f : foods) if (const auto it = inside.find(f); it != inside.end()) held += it->second;
-			}
+			for (const std::string& f : foods) held += t.Store().Count(f);
 			const int want = 2 * living;
 			p.Known = true;
 			p.Done = store && living > 0 && held >= want;
