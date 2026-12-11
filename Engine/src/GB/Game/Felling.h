@@ -28,6 +28,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct SceneryProp;
 
 	class Felling
@@ -43,26 +44,30 @@ namespace GB
 		};
 
 		// The node `prop` (a tree of the scenery) is made into: its name ("scenery oak tree 12"), "" when the content has no node for it.
+		static std::string NodeFor(const TribeContext& ctx, const SceneryProp& prop);
 		static std::string NodeFor(const Tribe& tribe, const SceneryProp& prop);
 		// ... and the node of what it gives besides ("scenery tree acorns 12"; "" = nothing, or the content has no such node).
+		static std::string YieldFor(const TribeContext& ctx, const SceneryProp& prop);
 		static std::string YieldFor(const Tribe& tribe, const SceneryProp& prop);
 		// The item that yield gives ("acorn"; "" = none).
-		static std::string YieldItem(const Tribe& tribe, const SceneryProp& prop);
+		static std::string YieldItem(const TribeContext& ctx, const SceneryProp& prop);
 		// Makes the tree its nodes (the tree's and its yield's), known to the clan from then on; false when it cannot (no node for it, the host
 		// has no such tree). `why` goes to the log.
-		static bool Make(Tribe& tribe, const SceneryProp& prop, const std::string& why);
+		static bool Make(TribeContext& ctx, const SceneryProp& prop, const std::string& why);
 		// The node of the tree nearest `at` within kPick (made now from a tree of the world if it is not one yet), or with `yield` the node of
 		// what it gives; "" when there is none (and `why` says so).
-		static std::string TreeAt(Tribe& tribe, const glm::vec2& at, bool yield, std::string& why);
+		static std::string TreeAt(TribeContext& ctx, const glm::vec2& at, bool yield, std::string& why);
 		// The player's mark: the tree at `at` felled first, or (`yield`) what it gives gathered first (priority 1..10, as the marks).
+		static Reply Mark(TribeContext& ctx, const glm::vec2& at, int priority = 1, bool yield = false);
 		static Reply Mark(Tribe& tribe, const glm::vec2& at, int priority = 1, bool yield = false);
 		// The clan's own: how many trees of the world it made nodes now (0: the rule off, not yet time, nothing wanted).
+		static int Supply(TribeContext& ctx, double& next);   // `next`: when it looks again (the tribe keeps it: Tribe::SupplyTrees)
 		static int Supply(Tribe& tribe);
 
 		// ---- the tribe's hook (one line in Tribe::PostJobs)
 		static void Post(Tribe& tribe) { (void)Supply(tribe); }
 
 	private:
-		static void Logged(Tribe& tribe, const std::string& text);
+		static void Logged(TribeContext& ctx, const std::string& text);
 	};
 }

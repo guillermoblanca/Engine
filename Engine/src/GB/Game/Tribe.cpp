@@ -782,8 +782,9 @@ namespace GB
 	void Tribe::Services::PostExpedition() { m_Tribe.PostExpedition(); }
 	void Tribe::Services::PostConflictJobs() { m_Tribe.PostConflictJobs(); }
 	void Tribe::Services::PostStockGoals() { m_Tribe.m_Colony->Goals.Post(m_Tribe); }
-	void Tribe::Services::PostBushes() { Felling::Post(m_Tribe); BushKeeper::Post(m_Tribe); }   // (UNI-1: B's trees of the world made nodes by the camp, Felling.h, before the bushes as in B)
+	void Tribe::Services::PostBushes() { m_Tribe.SupplyTrees(); BushKeeper::Post(m_Tribe); }   // (UNI-1: B's trees of the world made nodes by the camp, Felling.h, before the bushes as in B)
 	float Tribe::Services::QualityOfLife() const { return m_Tribe.QualityOfLife(); }
+	int Tribe::SupplyTrees() { TribeContext ctx = Context(); return Felling::Supply(ctx, m_FellNext); }
 	void Tribe::Services::WithdrawUnknown(JobBoard& board) { TechVerbs::Withdraw(m_Tribe, board); }
 	float Tribe::Services::StockFor(const std::string& item, size_t members) const { return m_Tribe.StockFor(item, members); }
 	bool Tribe::Services::FoodCeilingReached() const { return FoodCeiling::Reached(m_Tribe); }

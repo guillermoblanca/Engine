@@ -341,16 +341,6 @@ namespace GB
 		return s;
 	}
 
-	int Tribe::InFlight(const std::string& site, const std::string& item) const
-	{
-		const SiteState* state = nullptr;   // (what is carried for it may be a substitute)
-		for (const Placed& p : Placements()) if (p.Name == site) state = &p.State;
-		int n = 0;
-		for (const TribeMember& o : m_Members)
-			if (o.Job == "deliver" && o.Detail == site && o.Body) n += state ? WithSubstitutes(o.Body->Bag(), *state, item) : o.Body->Bag().Count(item);
-		return n;
-	}
-
 	std::map<std::string, int> Tribe::SiteDemand() const
 	{
 		std::map<std::string, int> out;
@@ -680,7 +670,7 @@ namespace GB
 					{
 						char t[48];
 						std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-						m_Log.push_back(std::string(t) + "the clan completes the set " + e.Def->Name + " (" + e.Def->Id + "): " + DescribeGives(e.Def->Gives));
+						m_Journal.Lines().push_back(std::string(t) + "the clan completes the set " + e.Def->Name + " (" + e.Def->Id + "): " + DescribeGives(e.Def->Gives));
 					}
 				}
 			for (const std::string& id : m_EnsemblesStanding)
@@ -689,7 +679,7 @@ namespace GB
 					{
 						char t[48];
 						std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-						m_Log.push_back(std::string(t) + "the clan loses the set " + d->Name + " (" + d->Id + ")");
+						m_Journal.Lines().push_back(std::string(t) + "the clan loses the set " + d->Name + " (" + d->Id + ")");
 					}
 			m_EnsemblesStanding = std::move(standing);
 			m_EnsemblesSeeded = true;
@@ -844,9 +834,9 @@ namespace GB
 		// a settled clan grows in place past it (MigrationRules::GrowRadius): with the days settled, as far as its life is good (food laid by,
 		// a roof for all)
 		const MigrationRules& g = Config.Explore.Migration;
-		if (m_Explore.Settled && g.GrowRadius > 1.0f && alive > 0)
+		if (m_ExplorePart.State().Settled && g.GrowRadius > 1.0f && alive > 0)
 		{
-			const float days = static_cast<float>(m_Time - m_Explore.SettledSince) / 1200.0f;
+			const float days = static_cast<float>(m_Time - m_ExplorePart.State().SettledSince) / 1200.0f;
 			most *= 1.0f + (g.GrowRadius - 1.0f) * std::clamp(days / std::max(1.0f, g.GrowDays), 0.0f, 1.0f) * QualityOfLife();
 		}
 		return std::clamp(reach, 30.0f, std::max(30.0f, most));

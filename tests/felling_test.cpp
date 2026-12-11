@@ -1,6 +1,7 @@
 // Any tree of the world is wood (GB/Game/Felling.h): the species of trees.json name their nodes, a tree of the scenery carries its species, the
 // player's `fell` makes the tree nearest a point a node of its species and marks it (felled for its wood), and a clan that knows too few trees by
 // its camp makes the nearest of the world's own into nodes (economy.forestry). On a generated world run as GBSim runs it (SimRun). CPU only.
+#include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/GameContent.h"
 #include "GB/Game/SimQA.h"

@@ -1,5 +1,6 @@
 // Earthworks: the ground the player reshapes and the clan works (see Earthworks.h).
 #include "GB/Game/Earthworks.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/TechVerbs.h"
@@ -110,7 +111,7 @@ namespace GB
 	{
 		char t[48];
 		std::snprintf(t, sizeof t, "%6.1f ", tribe.m_Time);
-		tribe.m_Log.push_back(std::string(t) + text);
+		tribe.m_Journal.Lines().push_back(std::string(t) + text);
 	}
 
 	bool Earthworks::Inside(const std::vector<glm::vec2>& poly, glm::vec2 p)
@@ -403,8 +404,8 @@ namespace GB
 		const std::string name = Find(work);
 		if (name.empty()) return { false, "the clan has no work " + work };
 		std::vector<std::string> lift;
-		for (const auto& [node, mark] : tribe.m_Designations.Marks()) if (mark.Field == name) lift.push_back(node);
-		for (const std::string& node : lift) tribe.m_Designations.Undesignate(tribe, node);
+		for (const auto& [node, mark] : tribe.m_Colony->Designations.Marks()) if (mark.Field == name) lift.push_back(node);
+		for (const std::string& node : lift) tribe.m_Colony->Designations.Undesignate(tribe, node);
 		m_Zones.erase(name);
 		m_Open.erase(name);
 		m_Blocked.erase(name);
@@ -449,20 +450,20 @@ namespace GB
 					tribe.m_Scenery.Around(at - glm::vec2(0.1f), at + glm::vec2(0.1f), found);
 					const SceneryProp* prop = nullptr;
 					for (const SceneryProp& p : found) if (p.Name == node) prop = &p;
-					const ResourceNodeDef* def = prop ? FarmZones::SceneryDef(tribe, *prop) : nullptr;
+					const ResourceNodeDef* def = prop ? FarmZones::SceneryDef(tribe.Context(), *prop) : nullptr;
 					if (!def) continue;   // (scenery the data has no node for: left standing)
 					id = FarmZones::SceneryNode(*def, index);
 					a = tribe.m_Gameplay ? tribe.m_Gameplay->Find(id) : nullptr;
-					if (!a) a = FarmZones::Convert(tribe, *prop, id, name);
+					if (!a) { TribeContext ctx = tribe.Context(); a = FarmZones::Convert(ctx, *prop, id, name); }
 				}
 				if (!a) continue;
 				if (ResourceSystem::Amount(*a) <= 0)
 				{
 					bool busy = false;
 					for (const TribeMember& m : tribe.m_Members) busy = busy || (!m.Dead && m.Detail == id && (m.Job == "gather" || m.Job == "designate"));
-					if (!busy) { FarmZones::ClearAway(tribe, id, name); continue; }
+					if (!busy) { TribeContext ctx = tribe.Context(); FarmZones::ClearAway(ctx, id, name); continue; }
 				}
-				else tribe.m_Designations.Clear(tribe, id, kClearPriority, name);
+				else tribe.m_Colony->Designations.Clear(tribe, id, kClearPriority, name);
 				for (int p = 0; p < patches; ++p)
 				{
 					const glm::vec2 c = PatchCentre(z, p);

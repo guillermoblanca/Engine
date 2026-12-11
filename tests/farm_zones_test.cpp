@@ -515,12 +515,12 @@ int GBTest_farm_zones(int, char**)
 		size_t index = 99;
 		std::vector<size_t> first, second;
 		std::string crop;
-		Check(t.Zones().Pick(t, "sow", 3, index, first, crop) && first.size() == 3 && !crop.empty(), "a farmer gets three tilled plots to sow");
+		Check(t.Zones().Pick(t.Context(), "sow", 3, index, first, crop) && first.size() == 3 && !crop.empty(), "a farmer gets three tilled plots to sow");
 		TribeMember& m = t.Members()[0];
 		m.Job = "farm";
 		m.Detail = "sow " + std::to_string(index) + " " + crop;
 		for (const size_t p : first) m.Detail += " " + std::to_string(p);
-		Check(t.Zones().Pick(t, "sow", 3, index, second, crop) && second.size() == 3, "a second one gets three too");
+		Check(t.Zones().Pick(t.Context(), "sow", 3, index, second, crop) && second.size() == 3, "a second one gets three too");
 		bool apart = true;
 		for (const size_t p : second) apart = apart && std::find(first.begin(), first.end(), p) == first.end();
 		Check(apart, "and none of the first one's");

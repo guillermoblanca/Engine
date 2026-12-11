@@ -89,9 +89,8 @@ namespace GB
 	{
 		friend class StockGoals;      // T307: the stock goals of the clan (GB/Game/StockGoals.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
-		// UNI-1 (B, to move to the context in UNI-2): the works on the ground and the trees of the world still read the tribe's members
+		// UNI-1 (B, to move to the context in UNI-2): the works on the ground still read the tribe's members
 		friend class Earthworks;      // the ground the player reshapes and the clan works (GB/Game/Earthworks.h), out of this class
-		friend class Felling;         // any tree of the world is wood (GB/Game/Felling.h), out of this class
 	public:
 		TribeConfig Config;
 
@@ -440,6 +439,7 @@ namespace GB
 		Workshops& Shops(); const Workshops& Shops() const;   // TL2: the workshops (GB/Game/Workshops.h)
 		ResearchQueue& Research();   // T324: the player's research queue (GB/Game/ResearchQueue.h)
 		const ResearchQueue& Research() const;
+		int SupplyTrees();   // the world's trees by the camp made nodes when the clan knows too few (Felling::Supply on its timer; GB/Game/Felling.h)
 		Earthworks& Works() { return m_Works; }   // the works on the ground the player marks (GB/Game/Earthworks.h)
 		const Earthworks& Works() const { return m_Works; }
 		// How the clan changes the ground (levelling a work): the host's heightmap (GB/Game/Earthworks.h). None: nothing can be levelled.

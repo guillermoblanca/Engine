@@ -143,7 +143,7 @@ namespace GB
 		if (m.Job == "sleep" && m.Body && m.Body->Busy()) { m.Job.clear(); Say(m, "gets up"); }   // it walked off: awake (its orders are a person's)
 		Share(m);   // at the camp it tells the clan what it has seen, like anyone (Share checks how near it is)
 		// H12: the camp moved and the person walked there (the AI's members are counted when their "migrate" ends; a player has none)
-		if (m_Explore.Moving && m.Body && glm::distance(Where(m), Config.Economy.Camp) <= Config.Explore.Migration.Arrive) MarkArrived(m);
+		if (m_ExplorePart.State().Moving && m.Body && glm::distance(Where(m), Config.Economy.Camp) <= Config.Explore.Migration.Arrive) MarkArrived(m);
 		m.Why = "a person decides what it does";
 		// H14: what its blows did. A kill of an animal is a hunt (its meat came with the combat's event), of a person a defence of the clan.
 		if (const Combatant* c = m_Combat ? m_Combat->Find(m.Name) : nullptr)
