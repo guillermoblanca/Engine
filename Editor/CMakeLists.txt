@@ -28,6 +28,7 @@ add_library(GBEditor STATIC
     src/ColonyWorks.cpp
     src/ColonySettle.cpp
     src/ColonyGuide.cpp
+    src/ColonyCamera.cpp
     src/PlanWorldView.cpp
     src/PlanWorldCommand.cpp
     src/NomadsCommand.cpp

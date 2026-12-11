@@ -6,7 +6,7 @@
       "text": "You lead a small band. Each person decides by itself what to do at each moment; you choose where they live, what they build and what they learn. Follow the missions one by one: each says what to do and goes on by itself when it is done." },
     { "id": "explore", "done": "found_water_food", "point": "map", "title": "Explore: water and food",
       "objective": "Find water and food: water {0}/1, food {1}/1.",
-      "text": "Your people only know what they have seen. Click a person of your clan to pick it, then right click far ground and choose Go here; drag with the right button to move the camera and use the wheel to come nearer. The map at the bottom left shows what they found: turn on its Water and Food buttons." },
+      "text": "Your people only know what they have seen. Click a person of your clan to pick it, then right click far ground and choose Go here; drag with the right button to move the camera, use the wheel to come nearer, and drag with the middle button (or hold R or F) to turn and tilt it. The map at the bottom left shows what they found: turn on its Water and Food buttons." },
     { "id": "site", "done": "look_site", "point": "map", "title": "Choose a place",
       "objective": "Look at a place to live: {0}/1.",
       "text": "Turn on Places on the map: green is good ground (food, water, wood and stone known near it), red is poor, and the three best places have a number. Right click a place (or the ground, and choose A home here...): its sheet says what your clan knows of it and what it lacks." },

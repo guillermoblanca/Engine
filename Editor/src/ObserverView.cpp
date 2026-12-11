@@ -219,6 +219,15 @@ namespace GB::Editor
 	// does the game overview take the place, as before.
 	CommandResult EditorApp::ObserverLookAt(const glm::vec2& where)
 	{
+		if (ColonyScreen())   // T409: the colony has one camera: its orbit glides there (a game camera left on gives the view back first)
+		{
+			OrbitTakeFromGameView();
+			if (m_CamMode != CamMode::Free) SetCamMode(CamMode::Free);
+			OrbitGlideTo(where, std::clamp(m_Orbit.Distance, 20.0f, 60.0f));
+			char buf[96];
+			std::snprintf(buf, sizeof buf, "camera over (%.1f, %.1f)", static_cast<double>(where.x), static_cast<double>(where.y));
+			return { true, buf };
+		}
 		if (m_GameView.Active())
 		{
 			char x[32], z[32];
@@ -294,8 +303,8 @@ namespace GB::Editor
 					m_Observer.TabsNeed <= m_Observer.TabsRoom ? "fit" : "narrowed", m_Observer.MoreRows);
 				s += line;
 			}
-			const glm::vec3 focus = m_GameView.Focus();
-			if (const std::string who = m_GameView.Following(); !who.empty())   // (U6: where the followed member is in the simulation and how far the camera looks from it)
+			const glm::vec3 focus = m_GameView.Active() ? m_GameView.Focus() : m_Orbit.Target;
+			if (const std::string who = CameraFollowing(); !who.empty())   // (U6: where the followed member is in the simulation and how far the camera looks from it)
 			{
 				const Tribe* clan = ClanOfMember(who);
 				const TribeMember* m = clan ? clan->FindMember(who) : nullptr;
@@ -458,8 +467,9 @@ namespace GB::Editor
 		if (a[0] == "follow")
 		{
 			const std::string name = a.size() > 1 ? a[1] : m_Observer.Person;
-			if (name == "off") { m_GameView.Command({ "off" }, m_Actors, m_Player, m_World, m_Camera); return { true, "nobody followed" }; }
+			if (name == "off") { m_GameView.Command({ "off" }, m_Actors, m_Player, m_World, m_Camera); if (m_CamMode == CamMode::Follow) SetCamMode(CamMode::Free); return { true, "nobody followed" }; }
 			if (name.empty()) return { false, "observer follow <name>|off (or open a person's sheet first)" };
+			if (ColonyScreen()) return SetCamMode(CamMode::Follow, name);   // T409: the colony's orbit follows (no game camera)
 			const CommandResult r = m_GameView.Command({ "follow", name }, m_Actors, m_Player, m_World, m_Camera);
 			return { r.Ok, r.Message };
 		}
@@ -643,7 +653,7 @@ namespace GB::Editor
 			if (m_Observer.Paused && !god)   // (the god's screen says it in its bar)
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("Time stopped (observer pause)").c_str());
 			const glm::vec2 camp = t.Config.Economy.Camp;
-			if (ImGui::Button((L.Text("Go to the camp") + "###camp").c_str())) run("camera 0 45 45 " + std::to_string(camp.x) + " ground " + std::to_string(camp.y));
+			if (ImGui::Button((L.Text("Go to the camp") + "###camp").c_str())) run(ColonyScreen() ? "colony camera look " + std::to_string(camp.x) + " " + std::to_string(camp.y) : "camera 0 45 45 " + std::to_string(camp.x) + " ground " + std::to_string(camp.y));   // (T409: the colony's orbit glides)
 			ImGui::SameLine();
 			if (ImGui::Button("<###prev")) run("observer prev");
 			ImGui::SameLine();
@@ -1000,7 +1010,7 @@ namespace GB::Editor
 		ImGui::SameLine();
 		ImGui::TextDisabled("%s", (dead ? L.Text("{0} alive, {1} dead", alive, dead) : L.Text("{0} alive", alive)).c_str());
 		const glm::vec2 camp = t.Config.Economy.Camp;
-		if (ImGui::Button((L.Text("Go to the camp") + "###camp").c_str())) run("camera 0 45 45 " + std::to_string(camp.x) + " ground " + std::to_string(camp.y));
+		if (ImGui::Button((L.Text("Go to the camp") + "###camp").c_str())) run(ColonyScreen() ? "colony camera look " + std::to_string(camp.x) + " " + std::to_string(camp.y) : "camera 0 45 45 " + std::to_string(camp.x) + " ground " + std::to_string(camp.y));   // (T409: the colony's orbit glides)
 		ImGui::SameLine();
 		if (ImGui::Button((L.Text("Tree of knowledge") + "###tree").c_str())) run("observer tree");
 		ImGui::Separator();
@@ -1749,7 +1759,7 @@ namespace GB::Editor
 		if (m.Dead) value(m.Cause.empty() ? L.Text("dead") : L.Text("dead of {0}", L.Name("need", m.Cause)), T::Bad);
 		else
 		{
-			const bool following = m_GameView.Following() == m.Name;
+			const bool following = CameraFollowing() == m.Name;
 			{
 				std::optional<T::PrimaryScope> lit;
 				if (following) lit.emplace();
@@ -1763,7 +1773,13 @@ namespace GB::Editor
 				char x[32], z[32];
 				std::snprintf(x, sizeof x, "%.2f", static_cast<double>(at.x));
 				std::snprintf(z, sizeof z, "%.2f", static_cast<double>(at.z));
-				run(std::string("camera game overview ") + x + " " + z + " 30");
+				if (ColonyScreen())   // T409: the colony's orbit glides there (no game camera)
+				{
+					std::string named = m.Name;
+					for (char& c : named) if (c == ' ') c = '_';
+					run("colony focus " + named);
+				}
+				else run(std::string("camera game overview ") + x + " " + z + " 30");
 			}
 			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The camera to where {0} is now", m.Name).c_str());
 			// T269 (MODO_COLONIA §6): in the colony, [Change trade]: the player picks it, it takes it up now and keeps it (`director role`)
@@ -1993,7 +2009,7 @@ namespace GB::Editor
 	void EditorApp::DrawFollowChip(float ox, float w)
 	{
 		namespace T = GameTheme;
-		const std::string who = m_GameView.Following();
+		const std::string who = CameraFollowing();
 		if (who.empty()) return;
 		const Lang& L = m_Lang;
 		const Tribe* t = ClanOfMember(who);

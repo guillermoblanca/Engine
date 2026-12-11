@@ -122,7 +122,15 @@ namespace GB::Editor
 		m_Orbit.Pitch = 0.3f; m_Orbit.Yaw = 0.6f; m_Orbit.Distance = 60.0f; m_Orbit.MinDistance = 0.6f; m_Orbit.MaxDistance = 600.0f;
 		m_Orbit.Keys = OrbitController::KeyScheme::Walk;   // WASD walks over the ground, Q/E turn, the wheel zooms towards the cursor
 		m_Orbit.Ground = [this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; };
-		m_Orbit.CursorPoint = [this](glm::vec3& p) { return GroundUnderCursor(p); };
+		m_Orbit.CursorPoint = [this](glm::vec3& p)
+		{
+			// T409: the wheel zooms towards the ground under the mouse, but never towards the bed under a lake or a river (its surface instead)
+			// nor towards a point near the horizon, hundreds of metres off, that would throw the look point far away in one notch: then it zooms on
+			// what the camera looks at, as over the sky
+			if (!GroundUnderCursor(p)) return false;
+			if (m_World.IsBuilt()) p.y = std::max(p.y, m_World.GetTerrain().GetWaterLevelAt(p.x, p.z));
+			return glm::distance(glm::vec2(p.x, p.z), glm::vec2(m_Orbit.Target.x, m_Orbit.Target.z)) <= 4.0f * m_Orbit.Distance + 20.0f;
+		};
 		m_Camera.FarPlane = 1500.0f;
 
 		{
@@ -482,20 +490,27 @@ namespace GB::Editor
 		{
 			std::string name = member;
 			if (name.empty()) name = m_AbilityActor;
-			bool found = false;
-			for (const TribeMember& m : m_Tribe.Members()) if (m.Name == name && !m.Dead) found = true;
+			const TribeMember* named = name.empty() ? nullptr : AnyMember(name);   // (T409: any clan's member, the colony's people too)
+			bool found = named && !named->Dead;
+			if (!found && ColonyScreen()) return { false, (name.empty() ? std::string("nobody") : name) + " cannot be followed: nobody alive by that name" };   // (T409: never someone else, of another clan)
 			if (!found)   // the selected actor is not a tribe member: the first one alive
 				for (const TribeMember& m : m_Tribe.Members()) if (!m.Dead) { name = m.Name; found = true; break; }
 			if (!found) return { false, "no tribe member to follow (tribe build [model.fbx])" };
 			m_FollowMember = name;
+			m_OrbitGlide = false;
 			m_Orbit.SetTopDown(false);
 			m_Orbit.Following = true;
-			m_Orbit.Distance = std::min(m_Orbit.Distance, 14.0f);
-			m_Orbit.Pitch = 0.35f;
+			if (ColonyScreen()) m_Orbit.Distance = std::clamp(m_Orbit.Distance, 8.0f, 40.0f);   // T409: the colony keeps its heading and tilt (no jump of the view)
+			else
+			{
+				m_Orbit.Distance = std::min(m_Orbit.Distance, 14.0f);
+				m_Orbit.Pitch = 0.35f;
+			}
 			m_CamMode = mode;
 			return { true, "camera follows " + name + " (drag to orbit, wheel to zoom, camera free to leave)" };
 		}
 		m_Orbit.Following = false;
+		if (mode == CamMode::TopDown) m_OrbitGlide = false;
 		m_Orbit.SetTopDown(mode == CamMode::TopDown);
 		if (mode == CamMode::TopDown) m_Orbit.Distance = std::max(m_Orbit.Distance, 40.0f);
 		m_CamMode = mode;
@@ -905,6 +920,7 @@ namespace GB::Editor
 				std::snprintf(where, sizeof(where), " (target %.2f %.2f %.2f, distance %.1f)", static_cast<double>(target.x), static_cast<double>(target.y), static_cast<double>(target.z), static_cast<double>(m_Orbit.Distance));
 				return { true, "camera on the " + a[0] + where };
 			}
+			if (!a.empty() && a[0] == "status") return { true, CameraStatus() };   // T409: which camera has the view, and how it looks
 			if (!a.empty() && a[0] == "free") return SetCamMode(CamMode::Free);
 			if (!a.empty() && (a[0] == "top" || a[0] == "topdown")) return SetCamMode(CamMode::TopDown);
 			if (!a.empty() && a[0] == "follow") return SetCamMode(CamMode::Follow, a.size() > 1 ? a[1] : std::string());
@@ -1641,17 +1657,28 @@ namespace GB::Editor
 			m_Player.ApplyCamera(m_Camera);
 			m_Orbit.Target = m_Player.GetPosition();   // the shadows and the weather follow the player
 		}
-		else if (!m_GameView.Active())
+		else if (!m_GameView.Active() || ColonyScreen())
 		{
-			if (m_ViewportHovered && !io.WantTextInput && m_GizmoAxis < 0) m_Orbit.Update(dt, ColonyMasksLeft() ? ColonyInput() : GetInput());   // (T271: not while a box is drawn)
+			// T409: a slow frame (a high timescale, a stall) must not throw the camera across the map: it moves by at most a tenth of a second
+			const float camDt = std::min(dt, 0.1f);
+			const bool colony = ColonyScreen();
+			if (colony) ColonyCameraBefore(camDt);   // (turns a game camera left on off: the orbit is the colony's only camera)
+			else m_ColonyPitchSet = false;
+			const glm::vec2 before(m_Orbit.Target.x, m_Orbit.Target.z);
+			if (m_ViewportHovered && !io.WantTextInput && m_GizmoAxis < 0) m_Orbit.Update(camDt, colony ? ColonyCameraInput() : ColonyMasksLeft() ? ColonyInput() : GetInput());   // (T271: not while a box is drawn)
+			if (m_OrbitGlide && glm::distance(before, glm::vec2(m_Orbit.Target.x, m_Orbit.Target.z)) > 1e-4f) m_OrbitGlide = false;   // the player moved it: the [go] gives way
+			OrbitGlide(camDt);
 			if (m_CamMode == CamMode::Follow)   // the target eases to the member; dragging still orbits it
 			{
+				// (any clan's member: the colony's people are not always the editor's tribe)
+				const TribeMember* member = AnyMember(m_FollowMember);
 				const Actor* actor = m_Actors.Find(m_FollowMember);
-				bool alive = false;
-				for (const TribeMember& m : m_Tribe.Members()) if (m.Name == m_FollowMember && !m.Dead) alive = true;
-				if (actor && alive) m_Orbit.FollowTo(actor->GetPosition() + glm::vec3(0.0f, 1.2f, 0.0f), dt);
+				glm::vec3 at(0.0f);
+				if (member && !member->Dead && actor) m_Orbit.FollowTo(actor->GetPosition() + glm::vec3(0.0f, 1.2f, 0.0f), camDt);
+				else if (member && !member->Dead && MemberWhere(m_FollowMember, at)) m_Orbit.FollowTo(at + glm::vec3(0.0f, 1.2f, 0.0f), camDt);
 				else SetCamMode(CamMode::Free);   // gone or dead: back to the free camera where it stands
 			}
+			if (colony) ColonyCameraAfter();
 			m_Orbit.Apply(m_Camera);
 		}
 		if (m_GameView.Active())   // a game camera (camera game ...) owns the view; shadows and weather centre on what it looks at
@@ -2168,7 +2195,7 @@ namespace GB::Editor
 			if (m_TgUi && m_World.IsBuilt() && m_World.World().TerrainRef)   // the terrain graph's previewed port (TerrainGraphUi::SetPreview)
 				m_TgUi->DrawViewportOverlay(ImGui::GetWindowDrawList(), m_Camera.GetProjection(static_cast<float>(m_ViewportW) / std::max(static_cast<float>(m_ViewportH), 1.0f)) * m_Camera.GetView(),
 					origin.x, origin.y, static_cast<float>(m_ViewportW), static_cast<float>(m_ViewportH), *m_World.World().TerrainRef);
-			DrawBubble(origin.x, origin.y, static_cast<float>(m_ViewportW), static_cast<float>(m_ViewportH), m_Game.Active ? m_Game.Selected : !m_FreeSelected.empty() ? m_FreeSelected : m_GameView.Following());   // over the selected character (or, with none, the followed one: T230)
+			DrawBubble(origin.x, origin.y, static_cast<float>(m_ViewportW), static_cast<float>(m_ViewportH), m_Game.Active ? m_Game.Selected : !m_FreeSelected.empty() ? m_FreeSelected : CameraFollowing());   // over the selected character (or, with none, the followed one: T230)
 			if (!m_Game.Active && !god) DrawMapPanel();   // (in a game the map is a sheet of the clan book; the god's screen will have its layers: U9)
 			if (!m_Game.Active)
 			{
@@ -2288,6 +2315,7 @@ namespace GB::Editor
 		else if (ImGui::IsKeyPressed(ImGuiKey_F5, false)) Execute("quicksave");
 		else if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) Execute("quickload");
 		else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && m_SceneEditor.Selected() != NullEntity) Execute("entity delete");
+		else if (ColonyScreen()) return;   // T409: on the colony's screen F and R tilt the camera (ColonyCameraBefore) and there is no top-down mode to switch to
 		else if (m_ViewportHovered && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) Execute(m_CamMode == CamMode::Follow ? "camera free" : "camera follow");
 		else if (m_ViewportHovered && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_T, false)) Execute(m_CamMode == CamMode::TopDown ? "camera free" : "camera top");
 	}

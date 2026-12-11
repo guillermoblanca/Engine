@@ -777,7 +777,8 @@ namespace GB::Editor
 		if (sub == "zone") return ZoneCommand(a);   // T281 (ColonyZones.cpp)
 		if (sub == "works") return WorksCommand(a);   // (ColonyWorks.cpp)
 		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
-		if (sub == "map" || sub == "tutorial") return GuideCommand(a);   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
+		if (sub == "map" || sub == "tutorial") return GuideCommand(a);
+		if (sub == "camera") return ColonyCameraCommand(a);   // T409: the colony's one camera (ColonyCamera.cpp)   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
 		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)
@@ -822,20 +823,24 @@ namespace GB::Editor
 			glm::vec3 where(0.0f);
 			const bool person = AnyMember(name) != nullptr;
 			if (person) { if (!MemberWhere(name, where)) return { false, name + " is nowhere to be seen" }; }
-			else
+			bool building = false;
+			if (!person)
 			{
 				const EntityId id = m_SceneEditor.World().FindByName(name);
 				const AbilitySystemComponent* asc = m_Gameplay.Find(name);
-				if (id == NullEntity || !asc || !BuildingOf(*asc, m_Buildings.Defs)) return { false, "no building or person called " + name };
+				building = asc && BuildingOf(*asc, m_Buildings.Defs);
+				// (T409: the sheet of a node, a site or an animal sends the camera to it too, without the ring of a building)
+				if (id == NullEntity || (!building && !(ColonyScreen() && asc))) return { false, "no building or person called " + name };
 				where = glm::vec3(m_SceneEditor.World().WorldMatrix(id)[3]);
 			}
 			char x[32], z[32];
 			std::snprintf(x, sizeof x, "%.2f", static_cast<double>(where.x));
 			std::snprintf(z, sizeof z, "%.2f", static_cast<double>(where.z));
-			const CommandResult moved = Execute(std::string("camera game overview ") + x + " " + z + " 30");
+			// T409: on the colony's screen its orbit glides there (ObserverLookAt); elsewhere the game's overview, as before
+			const CommandResult moved = ColonyScreen() ? ObserverLookAt({ where.x, where.z }) : Execute(std::string("camera game overview ") + x + " " + z + " 30");
 			if (!moved.Ok) return { false, "the camera cannot go to " + name + ": " + moved.Message };
-			if (!person) { m_Colony.Flash = name; m_Colony.FlashUntil = ImGui::GetTime() + 4.0; }
-			return { true, "camera to " + name + " at " + x + " " + z + (person ? std::string() : "; ringed for 4 s") };
+			if (building) { m_Colony.Flash = name; m_Colony.FlashUntil = ImGui::GetTime() + 4.0; }
+			return { true, "camera to " + name + " at " + x + " " + z + (building ? "; ringed for 4 s" : std::string()) };
 		}
 		// T336 (L1): what a left click on a thing does, for a script: a node, a building, a site or an animal goes to the selection's sheet
 		// ("_" for the spaces of its name, as the radial's targets); `off` lets it go (a person of the clan goes through `colony select`)

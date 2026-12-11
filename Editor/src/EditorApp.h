@@ -444,6 +444,11 @@ namespace GB::Editor
 		OrbitController m_Orbit;
 		CamMode m_CamMode = CamMode::Free;
 		std::string m_FollowMember;                              // whose tribe member the Follow camera orbits
+		bool m_OrbitGlide = false;                               // T409: the orbit's look point sliding to m_OrbitGoal (a [go] of the colony)
+		glm::vec3 m_OrbitGoal{ 0.0f };
+		float m_OrbitGoalDistance = 40.0f;
+		float m_ColonyPitch = 0.55f;                             // T409: the tilt the player chose on the colony's screen (a slope only raises the frame's own)
+		bool m_ColonyPitchSet = false;                           // (false off the colony's screen: taken from the orbit on coming back)
 		glm::vec2 m_CursorNorm{ 0.5f };                          // the mouse over the viewport, 0..1 (top-left origin), for the ground pick
 		std::unique_ptr<Renderer> m_Renderer;
 		std::unique_ptr<Framebuffer> m_ViewportFb;
@@ -713,6 +718,16 @@ namespace GB::Editor
 		void ColonyNotices();                          // the orders of the clan that were cut, as news of the god's screen
 		bool ColonyMasksLeft() const;                  // a box is being drawn: the camera does not take the left button
 		const IInputSource& ColonyInput() const;      // the window's input without the left button (the camera's, while ColonyMasksLeft)
+		// T409: the colony's one camera (ColonyCamera.cpp): the orbit with the same controls always, never a game camera
+		const IInputSource& ColonyCameraInput() const;   // the orbit's input on the colony's screen: no middle button (the tilt's), no left while ColonyMasksLeft
+		void ColonyCameraBefore(float dt);             // a game camera left on is turned off, walking/dragging lets the followed go, middle drag and R/F tilt
+		void ColonyCameraAfter();                      // the tilt between 20 and 85 degrees, the camera never under a slope before what it looks at
+		void OrbitTakeFromGameView();                  // the game camera off, the orbit looking where it looked from where it was
+		void OrbitGlideTo(const glm::vec2& where, float distance);   // [go]: the orbit's look point slides there (OrbitGlide), heading and tilt kept
+		void OrbitGlide(float dt);
+		std::string CameraFollowing() const;           // whom the camera follows: the orbit's Follow or the game camera's
+		std::string CameraStatus() const;              // `camera status`, `colony camera`
+		CommandResult ColonyCameraCommand(const std::vector<std::string>& a);
 		CommandResult ColonyCommand(const std::vector<std::string>& a);
 		// T308 (ColonyTabs.cpp): the colony's tabs Work and Stock over the god's bar, and the person's priorities in its sheet
 		CommandResult ColonyTabCommand(const std::vector<std::string>& a);   // `colony tab|work|stock ...`

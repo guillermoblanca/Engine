@@ -357,19 +357,15 @@ namespace GB::Editor
 			};
 			if (!m.Dead)
 			{
-				const bool following = m_GameView.Following() == m.Name;
+				const bool following = CameraFollowing() == m.Name;
 				if (iconButton("###follow", "", "eye", following, L.Text(following ? "The camera follows {0}: click to let go" : "The camera follows {0} wherever it goes", m.Name)))
 					run(following ? std::string("observer follow off") : "observer follow " + m.Name);
 				if (iconButton("###goto", "goto", "", false, L.Text("The camera to where {0} is now", m.Name)))
 				{
-					glm::vec3 where(0.0f);
-					if (MemberWhere(m.Name, where))
-					{
-						char x[32], z[32];
-						std::snprintf(x, sizeof x, "%.2f", static_cast<double>(where.x));
-						std::snprintf(z, sizeof z, "%.2f", static_cast<double>(where.z));
-						run(std::string("camera game overview ") + x + " " + z + " 30");
-					}
+					// T409: the colony's orbit glides there, keeping its heading and tilt (`colony focus`: no game camera)
+					std::string named = m.Name;
+					for (char& c : named) if (c == ' ') c = '_';
+					run("colony focus " + named);
 				}
 				if (own && iconButton("###trade", "", "swap", m_Hand.Calling == m.Name, L.Text("Pick the trade of {0}: it takes it up now and keeps it until you set it free", m.Name)))
 					run(m_Hand.Calling == m.Name ? "director hand calling off" : "director hand calling " + m.Name);
@@ -847,7 +843,7 @@ namespace GB::Editor
 			const float cw = ImGui::CalcTextSize(camp.c_str()).x + style.FramePadding.x * 2.0f;
 			ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 10.0f, at.x - ImGui::GetWindowPos().x + leftW - cw));
 			const glm::vec2 c = t.Config.Economy.Camp;
-			if (ImGui::Button((camp + "###camp").c_str())) run("camera 0 45 45 " + std::to_string(c.x) + " ground " + std::to_string(c.y));
+			if (ImGui::Button((camp + "###camp").c_str())) run("colony camera look " + std::to_string(c.x) + " " + std::to_string(c.y));   // T409: the orbit glides there, heading and tilt kept
 		}
 		if (!measure || alive == 0) { ImGui::TextDisabled("%s", L.Text("extinct").c_str()); ImGui::EndGroup(); return; }
 		// how it lives: a word, 5 segments and its trend
@@ -1528,14 +1524,12 @@ namespace GB::Editor
 			{
 				const ImVec2 bt = ImGui::GetCursorScreenPos();
 				if (ImGui::Button("###goto", ImVec2(b, b)))
-					if (const EntityId id = m_SceneEditor.World().FindByName(name); id != NullEntity)
-					{
-						const glm::vec3 p(m_SceneEditor.World().WorldMatrix(id)[3]);
-						char x[32], z[32];
-						std::snprintf(x, sizeof x, "%.2f", static_cast<double>(p.x));
-						std::snprintf(z, sizeof z, "%.2f", static_cast<double>(p.z));
-						run(std::string("camera game overview ") + x + " " + z + " 30");
-					}
+				{
+					// T409: the colony's orbit glides there (`colony focus`: a building is ringed a moment; no game camera)
+					std::string named = name;
+					for (char& c : named) if (c == ' ') c = '_';
+					run("colony focus " + named);
+				}
 				IconAt(dl, "goto", bt.x + 4.0f, bt.y + 4.0f, b - 8.0f);
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The camera to it").c_str());
 			}
