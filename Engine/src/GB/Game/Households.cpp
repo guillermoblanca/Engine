@@ -10,6 +10,7 @@
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Society.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/AI/Needs.h"
@@ -368,7 +369,8 @@ namespace GB
 					where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 					where.Prefer = [this, &ctx, home, reach](const glm::vec2& p) { return std::log1p(HouseholdWork(ctx, home, p)) - 2.0f * glm::distance(p, ctx.Config.Economy.Camp) / reach; };
 					std::string site;
-					if (const std::optional<glm::vec2> spot = PlaceSite(where); spot && ctx.ColonyDo->StartSite(pick->Id, *spot, &site).empty() && !site.empty())
+					LayoutPlacement(where, *pick, ctx.Config.Economy.Camp);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+					if (const std::optional<SiteSpot> spot = PlaceSiteTurned(where); spot && ctx.ColonyDo->StartSite(pick->Id, spot->Pos, &site, spot->Yaw).empty() && !site.empty())
 					{
 						m_Homes[site] = home.Id;
 						ctx.Journal.Lines().back() += ": the house of " + home.Id + "'s household, which has none";
@@ -381,11 +383,12 @@ namespace GB
 		const TribeHousehold* who = nullptr;
 		const TribePlaced* house = nullptr;
 		const BuildingDef* better = nullptr;
+		const TribePlacedList placed = ctx.Do.Placements();   // (kept while `house` points into it: outside an Update the list is a new one each call)
 		for (const TribeHousehold& h : m_Households)
 		{
 			if (h.Home.empty() || (who && who->Members.size() >= h.Members.size())) continue;
 			const TribePlaced* home = nullptr;
-			for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == h.Home && p.State.Done) home = &p;
+			for (const TribePlaced& p : placed) if (p.Name == h.Home && p.State.Done) home = &p;
 			if (!home) continue;
 			const BuildingDef* best = nullptr;
 			for (const auto& [id, def] : *ctx.World.Buildings)
@@ -411,10 +414,11 @@ namespace GB
 		const glm::vec2 old = house->Pos;
 		where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 		where.Prefer = [old](const glm::vec2& p) { return -glm::distance(p, old); };   // as near the old house as it fits
-		const std::optional<glm::vec2> spot = PlaceSite(where);
+		LayoutPlacement(where, *better, ctx.Config.Economy.Camp);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+		const std::optional<SiteSpot> spot = PlaceSiteTurned(where);
 		if (!spot) return false;
 		std::string site;
-		if (!ctx.ColonyDo->StartSite(better->Id, *spot, &site).empty() || site.empty()) return false;
+		if (!ctx.ColonyDo->StartSite(better->Id, spot->Pos, &site, spot->Yaw).empty() || site.empty()) return false;
 		m_Homes[site] = who->Id;
 		m_Upgrades[site] = house->Name;
 		ctx.Journal.Lines().back() += ": a better house for " + who->Id + "'s household (" + std::to_string(better->Shelter) + " beds instead of " + std::to_string(house->Def->Shelter) + ")";

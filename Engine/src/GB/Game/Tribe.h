@@ -960,7 +960,8 @@ namespace GB
 		SceneryHost m_Scenery;   // T343
 		std::function<bool(const std::string&)> m_KnowsTech;
 		float m_PlanTimer = 0.0f;
-		mutable std::vector<std::pair<std::string, glm::vec2>> m_Placed;   // the sites and buildings of the scene (name, x z), looked up once per tick
+		struct PlacedSpot { std::string Name; glm::vec2 Pos{ 0.0f }; float Yaw = 0.0f; };
+		mutable std::vector<PlacedSpot> m_Placed;   // the sites and buildings of the scene (name, x z, yaw), looked up once per tick
 		mutable double m_PlacedAt = -1.0;
 		mutable size_t m_PlacedSystems = 0;
 		mutable std::shared_ptr<const std::vector<Placed>> m_PlacedOut;   // what Placements() said in this Update (see Placements)

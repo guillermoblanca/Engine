@@ -343,7 +343,7 @@ namespace GB
 		std::vector<std::string> Members;     // living, by name
 		std::string Home;                     // its house (a building's name), "" = none yet
 	};
-	struct TribeSettlementSite { std::string Name, Building; glm::vec2 Pos{ 0.0f }; SiteState State; int Beds = 0; std::string Station, Store; };
+	struct TribeSettlementSite { std::string Name, Building; glm::vec2 Pos{ 0.0f }; SiteState State; int Beds = 0; std::string Station, Store; float Yaw = 0.0f; };   // (Yaw: degrees, as Transform.Rotation.y)
 	struct TribeProductivityCell { glm::vec2 Pos{ 0.0f }; float Value = 0.0f; };
 	struct TribePlayerAct
 	{
@@ -361,7 +361,7 @@ namespace GB
 	struct TribeLeapResult { float Years = 0.0f; int Born = 0; int Died = 0; std::vector<std::string> Learnt; };
 	struct TribeSight { std::string Name, Kind; glm::vec2 Pos{ 0.0f }; int Amount = -1; };
 	struct TribeNearest { std::string Name; float Distance = 1e30f; bool Any = false; };
-	struct TribePlaced { std::string Name; const BuildingDef* Def = nullptr; glm::vec2 Pos{ 0.0f }; SiteState State; };
+	struct TribePlaced { std::string Name; const BuildingDef* Def = nullptr; glm::vec2 Pos{ 0.0f }; SiteState State; float Yaw = 0.0f; };   // (Yaw: degrees, as Transform.Rotation.y: its front is SiteFrontTurned)
 	struct TribePlacedList
 	{
 		std::shared_ptr<const std::vector<TribePlaced>> List;

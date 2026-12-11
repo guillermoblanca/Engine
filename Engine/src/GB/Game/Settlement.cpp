@@ -5,6 +5,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Game/Housing.h"
 #include "GB/Game/WorkReach.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Households.h"
@@ -57,7 +58,7 @@ namespace GB
 		}
 
 		// Where a member stands to work a site: in front of it (the "work" point of BuildSite), a little to the side for each builder.
-		glm::vec2 FrontOf(const glm::vec2& pos, const BuildingDef& def, float side = 0.0f) { return SiteFront(pos, def, side); }
+		glm::vec2 FrontOf(const glm::vec2& pos, const BuildingDef& def, float yaw, float side = 0.0f) { return SiteFrontTurned(pos, def, yaw, side); }
 	}
 
 	SiteWeights ClanSiteWeights(const Tribe& tribe, const std::vector<std::string>& roles)
@@ -131,18 +132,19 @@ namespace GB
 				const EntityId id = m_Entities->FindByName(name);
 				if (id == NullEntity) continue;
 				const glm::vec4 p = m_Entities->WorldMatrix(id)[3];
-				m_Placed.emplace_back(name, glm::vec2(p.x, p.z));
+				const Entity* e = m_Entities->Find(id);
+				m_Placed.push_back({ name, glm::vec2(p.x, p.z), e ? e->Transform.Rotation.y : 0.0f });
 			}
 			m_PlacedAt = m_Time;
 			m_PlacedSystems = m_Gameplay->Count();
 		}
-		for (const auto& [name, pos] : m_Placed)
+		for (const auto& [name, pos, yaw] : m_Placed)
 		{
 			if (glm::distance(pos, Config.Economy.Camp) > std::max(Config.SettlementRadius, Config.Econ.Reach.On() ? Config.Econ.Reach.Max : 0.0f)) continue;   // left behind by a move of the camp (H12): not the clan's any more (O5: nor what stands within the largest work reach)
 			const AbilitySystemComponent* a = m_Gameplay->Find(name);
 			const BuildingDef* def = m_Colony->Modules.Variant(name, a ? BuildingOf(*a, *m_Buildings) : nullptr);   // (T367: a house's size, HouseModules.h)
 			if (!def) continue;
-			out.push_back({ name, def, pos, ReadSite(*a, *def) });
+			out.push_back({ name, def, pos, ReadSite(*a, *def), yaw });
 		}
 		if (m_Updating) m_PlacedOut = list;
 		return { list };
@@ -152,7 +154,7 @@ namespace GB
 	{
 		std::vector<SettlementSite> out;
 		for (const Placed& p : Placements())
-			out.push_back({ p.Name, p.Def->Name, p.Pos, p.State, p.Def->Shelter, p.Def->Station, p.Def->Store });
+			out.push_back({ p.Name, p.Def->Name, p.Pos, p.State, p.Def->Shelter, p.Def->Station, p.Def->Store, p.Yaw });
 		return out;
 	}
 
@@ -164,7 +166,7 @@ namespace GB
 		m_Stations = [this](const std::string& station, glm::vec2& where)
 		{
 			for (const Placed& p : Placements())
-				if (p.State.Done && p.Def->Station == station) { where = FrontOf(p.Pos, *p.Def); return true; }
+				if (p.State.Done && p.Def->Station == station) { where = FrontOf(p.Pos, *p.Def, p.Yaw); return true; }
 			return false;
 		};
 	}
@@ -198,7 +200,7 @@ namespace GB
 		if (!station.empty())
 			for (const Placed& p : Placements())
 				if (p.State.Done && p.Def->Station == station)
-					return FrontOf(p.Pos, *p.Def, 0.6f * (static_cast<float>(IndexOf(m) % 3) - 1.0f));
+					return FrontOf(p.Pos, *p.Def, p.Yaw, 0.6f * (static_cast<float>(IndexOf(m) % 3) - 1.0f));
 		return CampSpot(m);   // the camp's improvised station (Config.Econ.Production.CampStations)
 	}
 
@@ -243,7 +245,7 @@ namespace GB
 	{
 		if (m_Buildings)
 			for (const Placed& p : Placements())
-				if (p.State.Done && p.Def->Healing > 0.0f) return FrontOf(p.Pos, *p.Def, 0.7f * (static_cast<float>(IndexOf(m) % 3) - 1.0f));
+				if (p.State.Done && p.Def->Healing > 0.0f) return FrontOf(p.Pos, *p.Def, p.Yaw, 0.7f * (static_cast<float>(IndexOf(m) % 3) - 1.0f));
 		return CampSpot(m);
 	}
 
@@ -704,10 +706,23 @@ namespace GB
 					return base + (d <= within ? 4.0f - d / within : 0.0f);
 				};
 			}
-			if (const std::optional<glm::vec2> spot = PlaceSite(where))
+			// the village's layout (GB/Game/VillageLayout.h): each building likes its band from the centre and faces the plaza; nothing but the
+			// hearth, the lore stone and the totem stands in the plaza. A preference added to the others, never a veto on building.
+			LayoutPlacement(where, def, Config.Economy.Camp);
+			if (const VillageGrammar* grammar = DefaultVillageLayoutRules().Pick())
+			{
+				const float reach = std::max(Config.Exploration.HomeRadius, 20.0f);
+				where.Rings = std::max(where.Rings, std::max(5, static_cast<int>((VillageReach() - where.SiteRadius) / 3.0f)));
+				where.Prefer = [this, before = where.Prefer, grammar, d = &def, reach](const glm::vec2& p)
+				{
+					const float base = before ? before(p) : -0.5f * glm::distance(p, Config.Economy.Camp) / reach;
+					return base + LayoutScore(*grammar, *d, p, Config.Economy.Camp);
+				};
+			}
+			if (const std::optional<SiteSpot> spot = PlaceSiteTurned(where))
 			{
 				std::string site;
-				StartSite(def.Id, *spot, &site);
+				StartSite(def.Id, spot->Pos, &site, spot->Yaw);
 				if (!forWhom.empty() && !site.empty()) m_HomesPart->GiveHome(site, forWhom);   // (T10 K13: m_Homes[site] = forWhom)
 				m_Journal.Lines().back() += ": " + need.Why + (forWhom.empty() ? std::string() : " (the house of " + forWhom + "'s household)");
 				m_NoPlace.erase(def.Id);
@@ -819,7 +834,7 @@ namespace GB
 		for (const Placed& p : Placements())
 		{
 			if (p.State.Done) continue;
-			const glm::vec2 front = FrontOf(p.Pos, *p.Def, 0.7f * (static_cast<float>(IndexOf(m) % 3) - 1.0f));   // (each its own place at the front: one point for all was a queue)
+			const glm::vec2 front = FrontOf(p.Pos, *p.Def, p.Yaw, 0.7f * (static_cast<float>(IndexOf(m) % 3) - 1.0f));   // (each its own place at the front: one point for all was a queue)
 			const float reach = Falloff(glm::distance(pos, front), 120.0f);
 			// carry what the phase lacks from the store
 			int bring = 0;
@@ -1015,7 +1030,7 @@ namespace GB
 		for (const Placed& p : Placements())
 		{
 			if (p.Name != job.Target || p.State.Done) continue;
-			const float distance = Falloff(glm::distance(Where(m), FrontOf(p.Pos, *p.Def)), 100.0f);
+			const float distance = Falloff(glm::distance(Where(m), FrontOf(p.Pos, *p.Def, p.Yaw)), 100.0f);
 			const float liking = std::max(0.6f, MemberWeight(m, job.Kind));
 			if (job.Kind == "build")
 			{

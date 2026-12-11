@@ -241,6 +241,29 @@ namespace GB
 				if (!v->is_boolean()) return "dining must be true or false";
 				d.Dining = v->get<bool>();
 			}
+			if (const auto v = o.find("layout"); v != o.end())   // where it stands in its village (GB/Game/VillageLayout.h)
+			{
+				if (!v->is_object()) return "layout must be an object: band, face, plaza";
+				for (const auto& [key, x] : v->items())
+					if (key != "band" && key != "face" && key != "plaza") return "layout has no " + key;
+				if (const auto b = v->find("band"); b != v->end())
+				{
+					if (!b->is_array() || b->size() != 2 || !(*b)[0].is_number() || !(*b)[1].is_number() || (*b)[0].get<float>() < 0.0f || (*b)[1].get<float>() <= (*b)[0].get<float>()
+						|| (*b)[1].get<float>() > 500.0f)
+						return "layout.band must be [min, max] in metres from the centre, 0 <= min < max <= 500";
+					d.Layout.Band = { (*b)[0].get<float>(), (*b)[1].get<float>() };
+				}
+				if (const auto f = v->find("face"); f != v->end())
+				{
+					if (!f->is_string() || (f->get<std::string>() != "plaza" && f->get<std::string>() != "none")) return "layout.face must be plaza or none";
+					d.Layout.Face = f->get<std::string>();
+				}
+				if (const auto pl = v->find("plaza"); pl != v->end())
+				{
+					if (!pl->is_boolean()) return "layout.plaza must be true or false";
+					d.Layout.Plaza = pl->get<bool>();
+				}
+			}
 			if (const auto v = o.find("allowWater"); v != o.end())
 			{
 				if (!v->is_boolean()) return "allowWater must be true or false";
@@ -434,6 +457,14 @@ namespace GB
 			if (!d.Store.empty()) o["store"] = d.Store;
 			if (!d.Near.empty()) o["near"] = d.Near;
 			if (!d.Zone.empty()) o["zone"] = d.Zone;
+			if (d.Layout.Any())
+			{
+				Json lay = Json::object();
+				if (d.Layout.Band.y > 0.0f) lay["band"] = { Round(d.Layout.Band.x), Round(d.Layout.Band.y) };
+				if (!d.Layout.Face.empty()) lay["face"] = d.Layout.Face;
+				if (d.Layout.Plaza) lay["plaza"] = true;
+				o["layout"] = lay;
+			}
 			if (!d.Rank.empty()) o["rank"] = d.Rank;
 			if (!d.Station.empty()) o["station"] = d.Station;
 			if (!d.Tech.empty()) o["tech"] = d.Tech;

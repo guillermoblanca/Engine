@@ -1,12 +1,13 @@
 {
   "note": "Every building of the game (T347, from era1.json, tree_neolithic.json, medieval.json and era2..era9.json): its phases, its footprint and its generic provisions (PROGRESION.md). The technology that opens one names it in techs[].buildings; its model is in visuals.json.",
   "buildings": {
-    "town_hall": { "name": "Town hall", "rank": "town", "zone": "craft", "footprint": [ 3.6, 3.0 ], "culture": 0.6, "aura": 4.0,
+    "town_hall": { "name": "Town hall", "rank": "town", "zone": "civic", "footprint": [ 3.6, 3.0 ], "culture": 0.6, "aura": 4.0,
       "phases": [ { "name": "base", "work": 12.0, "needs": { "stone": 10 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "walls", "work": 12.0, "needs": { "wood": 8, "daub": 4 }, "substitutes": { "wood": [ "log", "plank" ] }, "part": "walls" },
                   { "name": "roof", "work": 8.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "wood": [ "log", "plank" ] }, "part": "roof" } ],
       "color": [ 0.58, 0.46, 0.34 ] },
     "shelter": {
+      "zone": "homes",
       "name": "Shelter",
       "footprint": [ 3.0, 3.0 ],
       "phases": [
@@ -21,6 +22,7 @@
       "yard": { "margin": 2.3, "marginBack": 1.4, "marginFront": 2.9, "eave": 0.35, "cornerR": 1.4, "gateW": 1.4, "slotStep": 2.4, "maxModules": 2 }
     },
     "storage": {
+      "zone": "store",
       "name": "Storage",
       "footprint": [ 3.0, 2.5 ],
       "phases": [
@@ -41,6 +43,8 @@
       "color": [ 0.55, 0.4, 0.22 ]
     },
     "lore_stone": {
+      "zone": "sacred",
+      "layout": { "band": [ 4.0, 9.0 ], "plaza": true },
       "name": "Lore stone",
       "footprint": [ 2.4, 2.0 ],
       "phases": [ { "name": "slab", "work": 6.0, "needs": { "stone": 3 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
@@ -60,6 +64,7 @@
       "color": [ 0.5, 0.38, 0.22 ]
     },
     "hut": {
+      "zone": "homes",
       "name": "Wattle hut",
       "settles": true,
       "footprint": [ 3.6, 3.6 ],
@@ -77,6 +82,7 @@
       "yard": { "margin": 2.5, "marginBack": 1.5, "marginFront": 3.1, "eave": 0.45, "cornerR": 1.5, "gateW": 1.4, "slotStep": 2.4, "maxModules": 3 }
     },
     "barracks": {
+      "zone": "homes",
       "name": "Barracks",
       "housing": "barracks",
       "note": "beds for the grown-ups of the clan with no partner nor child of their own (Tribe::Unattached, GB/Game/Housing.h): it frees the family homes",
@@ -113,6 +119,7 @@
       "color": [ 0.52, 0.4, 0.28 ]
     },
     "longhouse": {
+      "zone": "homes",
       "name": "Longhouse",
       "settles": true,
       "footprint": [ 7.0, 4.0 ],
@@ -159,6 +166,7 @@
       "color": [ 0.55, 0.42, 0.26 ]
     },
     "dug_well": {
+      "zone": "civic",
       "name": "Dug well",
       "footprint": [ 2.2, 2.2 ],
       "phases": [
@@ -169,6 +177,8 @@
       "color": [ 0.45, 0.42, 0.38 ]
     },
     "hearth": {
+      "zone": "civic",
+      "layout": { "band": [ 4.0, 9.0 ], "plaza": true },
       "name": "Communal hearth",
       "footprint": [ 2.4, 2.4 ],
       "phases": [
@@ -206,6 +216,7 @@
       "color": [ 0.52, 0.4, 0.28 ]
     },
     "healer_hut": {
+      "zone": "civic",
       "name": "Healer's hut",
       "footprint": [ 2.6, 2.6 ],
       "phases": [
@@ -218,6 +229,8 @@
       "color": [ 0.4, 0.42, 0.28 ]
     },
     "totem": {
+      "zone": "sacred",
+      "layout": { "band": [ 4.0, 9.0 ], "plaza": true },
       "name": "Totem",
       "footprint": [ 3.0, 3.0 ],
       "phases": [
@@ -229,6 +242,8 @@
       "color": [ 0.5, 0.32, 0.2 ]
     },
     "palisade": {
+      "zone": "defense",
+      "layout": { "face": "none" },
       "name": "Palisade",
       "footprint": [ 6.0, 0.8 ],
       "phases": [
@@ -239,6 +254,8 @@
       "color": [ 0.45, 0.33, 0.2 ]
     },
     "watchtower": {
+      "zone": "defense",
+      "layout": { "face": "none" },
       "name": "Watchtower",
       "footprint": [ 2.4, 2.4 ],
       "phases": [
@@ -292,6 +309,7 @@
       "color": [ 0.6, 0.44, 0.32 ]
     },
     "ancestor_shrine": {
+      "zone": "sacred",
       "name": "Ancestor shrine",
       "values": { "tradition": 10 },
       "tech": "ritual",
@@ -305,6 +323,7 @@
       "color": [ 0.55, 0.5, 0.42 ]
     },
     "story_lodge": {
+      "zone": "civic",
       "name": "Story lodge",
       "values": { "knowledge": 10 },
       "footprint": [ 3.2, 3.2 ],
@@ -318,6 +337,7 @@
       "color": [ 0.5, 0.38, 0.24 ]
     },
     "trade_post": {
+      "zone": "market",
       "name": "Trade post",
       "values": { "trade": 5 },
       "footprint": [ 3.0, 2.4 ],
@@ -330,6 +350,7 @@
       "color": [ 0.62, 0.48, 0.26 ]
     },
     "war_lodge": {
+      "zone": "defense",
       "name": "War lodge",
       "values": { "peace": -10 },
       "footprint": [ 3.0, 3.0 ],
@@ -341,6 +362,7 @@
       "color": [ 0.4, 0.26, 0.2 ]
     },
     "family_hall": {
+      "zone": "homes",
       "name": "Family hall",
       "settles": true,
       "values": { "family": 10 },
@@ -370,6 +392,7 @@
       "color": [ 0.52, 0.4, 0.3 ]
     },
     "chief_hall": {
+      "zone": "civic",
       "name": "Chief's hall",
       "values": { "power": 10 },
       "footprint": [ 3.6, 3.0 ],
@@ -384,6 +407,7 @@
       "color": [ 0.5, 0.3, 0.22 ]
     },
     "spirit_grove": {
+      "zone": "sacred",
       "name": "Spirit grove",
       "values": { "nature": 10 },
       "footprint": [ 3.5, 3.5 ],
@@ -693,7 +717,7 @@
         0.42
       ]
     },
-    "temple": { "name": "Temple", "provides": { "faith": 1.5 }, "zone": "craft", "footprint": [ 3.0, 3.0 ], "aura": 3.0,
+    "temple": { "name": "Temple", "provides": { "faith": 1.5 }, "zone": "sacred", "footprint": [ 3.0, 3.0 ], "aura": 3.0,
       "phases": [ { "name": "base", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "roof", "work": 10.0, "needs": { "wood": 6 }, "substitutes": { "wood": [ "log" ] }, "part": "roof" } ],
       "color": [ 0.72, 0.62, 0.42 ] },
@@ -747,7 +771,7 @@
     },
     "school": {
       "name": "School",
-      "zone": "craft",
+      "zone": "civic",
       "footprint": [
         3.0,
         3.0
@@ -845,7 +869,7 @@
     },
     "library": {
       "name": "Library",
-      "zone": "craft",
+      "zone": "civic",
       "footprint": [
         3.0,
         3.0
@@ -1187,7 +1211,7 @@
                   { "name": "walls", "work": 16.0, "needs": { "mud_brick": 10, "mortar": 4 }, "substitutes": { "mortar": [ "clay", "lime" ] }, "part": "walls" },
                   { "name": "roof", "work": 10.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" } ],
       "shelter": 5, "rest": 0.35, "warmth": 0.5, "color": [ 0.66, 0.52, 0.38 ] },
-    "stone_circle": { "name": "Stone circle", "footprint": [ 5.0, 5.0 ],
+    "stone_circle": { "zone": "sacred", "name": "Stone circle", "footprint": [ 5.0, 5.0 ],
       "phases": [ { "name": "stones", "work": 20.0, "needs": { "granite": 6, "stone": 6, "sledge": 1 }, "part": "slab" } ],
       "culture": 0.3, "aura": 8.0, "color": [ 0.55, 0.53, 0.5 ] }
   }

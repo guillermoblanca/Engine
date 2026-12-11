@@ -1386,7 +1386,7 @@ namespace GB
 				}
 			}
 			if (o.Target == "pantry")   // at home: in front of its house (or at the camp while it has none)
-				for (const Placed& p : Placements()) if (p.Name == household->Home && p.State.Done) o.Where = SiteFront(p.Pos, *p.Def);
+				for (const Placed& p : Placements()) if (p.Name == household->Home && p.State.Done) o.Where = SiteFrontTurned(p.Pos, *p.Def, p.Yaw);
 			const float reach = Falloff(glm::distance(pos, o.Where), 60.0f);
 			o.Score = 2.2f * hungerUrgency * reach;
 			o.Commit = 4.0f;

@@ -164,6 +164,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/StockGoals.cpp
     src/GB/Game/Yard.cpp
     src/GB/Game/Ensembles.cpp
+    src/GB/Game/VillageLayout.cpp
     src/GB/Game/WorldLab.cpp
     src/GB/Game/Nomads.cpp
     src/GB/Game/NomadMap.cpp

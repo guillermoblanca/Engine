@@ -1,0 +1,26 @@
+{
+  "note": "The layout of a village (GB/Game/VillageLayout.h; design in docs/SIGUIENTES_PASOS.md, Identidad visual V2): a grammar says how far from the village's centre (the camp) each zone of buildings likes to stand (bands, metres), the plaza kept free round the centre (only buildings with layout.plaza stand in it), and which way the buildings face (plaza: the door to the centre). A preference added to the planner's score, never a veto: out of its band a building costs bandWeight for every bandScale metres, and still goes up where there is room. A building's own layout block in buildings.json (band, face, plaza) wins over its zone's. Phase 1: one grammar, hearth_ring; river_line, lineage_clusters and the others come with the choice of grammar by site (phase 2).",
+  "layouts": {
+    "default": "hearth_ring",
+    "grammars": {
+      "hearth_ring": {
+        "name": "Hearth ring",
+        "note": "The first village on open ground: a plaza round the fire with the hearth, the lore stone and the totem at its edge; the houses round it with their doors to it; the store, the wells and the food racks in a second ring; workshops further out; fields beyond.",
+        "plazaRadius": 6.0,
+        "face": "plaza",
+        "bandWeight": 1.2,
+        "bandScale": 10.0,
+        "bands": {
+          "sacred": [ 4.0, 12.0 ],
+          "civic": [ 6.0, 16.0 ],
+          "homes": [ 8.0, 22.0 ],
+          "store": [ 8.0, 20.0 ],
+          "food": [ 8.0, 24.0 ],
+          "craft": [ 12.0, 30.0 ],
+          "market": [ 14.0, 40.0 ],
+          "farm": [ 14.0, 60.0 ]
+        }
+      }
+    }
+  }
+}

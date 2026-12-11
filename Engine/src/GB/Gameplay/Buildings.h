@@ -86,6 +86,17 @@ namespace GB
 		bool operator==(const BuildingWorkshop&) const = default;
 	};
 
+	// Where a building wants to stand in its village (GB/Game/VillageLayout.h: the grammars of the village, assets/data/layouts.json). All
+	// optional: with none, the band of its zone in the clan's grammar and the grammar's way of facing. A preference, never a veto ("layout").
+	struct BuildingLayout
+	{
+		glm::vec2 Band{ 0.0f };   // metres from the village's centre it likes to stand at (x min, y max); 0 0: its zone's in the grammar
+		std::string Face;         // "plaza": its door towards the centre, "none": never turned; "": the grammar's default
+		bool Plaza = false;       // it may stand in the plaza kept free round the centre (the hearth, the lore stone, the totem)
+		bool Any() const { return Band.y > 0.0f || !Face.empty() || Plaza; }
+		bool operator==(const BuildingLayout&) const = default;
+	};
+
 	struct BuildingDef
 	{
 		std::string Id;                         // "shelter"
@@ -129,6 +140,7 @@ namespace GB
 		glm::vec3 Color{ 0.45f, 0.32f, 0.18f }; // the colour of its parts
 		BuildingModule Module;                  // TALLERES section 10: it may stand in a slot of a house's yard ("module")
 		BuildingYard Yard;                      // TALLERES section 10: a house with a yard for modules ("yard")
+		BuildingLayout Layout;                  // where it stands in its village ("layout"; GB/Game/VillageLayout.h)
 		BuildingWorkshop Workshop;              // TL2: a workshop with its workers, input and output ("workshop"; GB/Game/Workshops.h)
 		bool operator==(const BuildingDef&) const = default;
 

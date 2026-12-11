@@ -1,4 +1,5 @@
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/VillageLayout.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -20,10 +21,10 @@ namespace GB
 		}
 	}
 
-	glm::vec2 SiteFrontTurned(const glm::vec2& pos, const BuildingDef& def, float yawDegrees)
+	glm::vec2 SiteFrontTurned(const glm::vec2& pos, const BuildingDef& def, float yawDegrees, float side)
 	{
-		if (yawDegrees == 0.0f) return SiteFront(pos, def);
-		return pos + Turned({ 0.0f, 0.5f * def.Footprint.y + 0.8f }, yawDegrees);
+		if (yawDegrees == 0.0f) return SiteFront(pos, def, side);
+		return pos + Turned({ side, 0.5f * def.Footprint.y + 0.8f }, yawDegrees);
 	}
 
 	std::vector<BuildingNeed> PlanBuildingNeeds(const SettlementFacts& f)
@@ -184,6 +185,7 @@ namespace GB
 		}
 		if (glm::distance(p, s.Camp) < r + 2.5f) return "too near the camp";
 		if (glm::distance(p, s.Fire) < r + 2.5f) return "too near the fire";
+		if (s.PlazaRadius > 0.0f && !def.Layout.Plaza && glm::distance(p, s.Centre) < s.PlazaRadius + r) return "in the plaza";
 		for (const PlannerSite& o : s.Others) if (glm::distance(p, o.Pos) < r + o.Def->Radius() + 1.5f) return "too near " + o.Def->Name;
 		for (const glm::vec2& o : s.Obstacles) if (glm::distance(p, o) < r + 1.2f) return "something stands there";
 		if (std::string on = GroundFree(BuildingGround(def, p, s.Yaw), s.Taken, kFieldGap); !on.empty()) return on;   // T260 (a field has no circle in Others); T269 turned
@@ -247,11 +249,19 @@ namespace GB
 
 	std::optional<glm::vec2> PlaceSite(const SitePlacement& s)
 	{
-		const float start = 0.6f + 1.1f * static_cast<float>(s.Others.size());
-		auto fits = [&](const glm::vec2& p) { return SiteFits(s, p).empty(); };
+		const std::optional<SiteSpot> spot = PlaceSiteTurned(s);
+		return spot ? std::optional<glm::vec2>(spot->Pos) : std::nullopt;
+	}
+
+	std::optional<SiteSpot> PlaceSiteTurned(const SitePlacement& placement)
+	{
+		const float start = 0.6f + 1.1f * static_cast<float>(placement.Others.size());
+		SitePlacement s = placement;   // (its Yaw is the spot's: towards the centre with FaceCentre)
+		const auto yawAt = [&](const glm::vec2& p) { return placement.FaceCentre ? FaceYaw(p, placement.Centre) : placement.Yaw; };
+		auto fits = [&](const glm::vec2& p) { s.Yaw = yawAt(p); return SiteFits(s, p).empty(); };
 		if (s.Prefer)
 		{
-			std::optional<glm::vec2> best;
+			std::optional<SiteSpot> best;
 			float top = -1e30f;
 			for (int ring = 0; ring < std::max(1, s.Rings); ++ring)
 				for (int k = 0; k < 24; ++k)
@@ -259,7 +269,7 @@ namespace GB
 					const float a = start + static_cast<float>(k) * 0.2618f;
 					const glm::vec2 p = s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring));
 					if (!fits(p)) continue;
-					if (const float v = s.Prefer(p); v > top) { top = v; best = p; }
+					if (const float v = s.Prefer(p); v > top) { top = v; best = SiteSpot{ p, s.Yaw }; }
 				}
 			return best;
 		}
@@ -268,7 +278,7 @@ namespace GB
 			{
 				const float a = start + static_cast<float>(k) * 0.5236f;
 				const glm::vec2 p = s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring));
-				if (fits(p)) return p;
+				if (fits(p)) return SiteSpot{ p, s.Yaw };
 			}
 		return std::nullopt;
 	}

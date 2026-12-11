@@ -46,7 +46,7 @@ namespace GB
 			place.Name = p.Name;
 			place.Kind = p.Def->Id;
 			place.Pos = p.Pos;
-			place.Door = SiteFront(p.Pos, *p.Def);
+			place.Door = SiteFrontTurned(p.Pos, *p.Def, p.Yaw);
 			place.Reach = p.Def->Radius() + 3.0f;
 			place.Keep = p.Def->Keep;
 			place.FoodRoom = std::max(0, p.Def->FoodCap);

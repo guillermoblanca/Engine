@@ -409,7 +409,8 @@ namespace GB
 	int ClanLogistics::InFlight(const TribeContext& ctx, const std::string& site, const std::string& item) const
 	{
 		const SiteState* state = nullptr;   // (what is carried for it may be a substitute)
-		for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == site) state = &p.State;
+		const TribePlacedList placed = ctx.Do.Placements();   // (kept while `state` points into it: outside an Update the list is a new one each call)
+		for (const TribePlaced& p : placed) if (p.Name == site) state = &p.State;
 		int n = 0;
 		for (const TribeMember& o : ctx.Members)
 			if (o.Job == "deliver" && o.Detail == site && o.Body) n += state ? WithSubstitutes(o.Body->Bag(), *state, item) : o.Body->Bag().Count(item);

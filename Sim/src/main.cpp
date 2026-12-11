@@ -22,6 +22,7 @@
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
 #include "GB/Game/StoreLayout.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
@@ -386,7 +387,7 @@ int main(int argc, char** argv)
 	int clans = 1, members = 4, party = 0;
 	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = false, game = false, countNodes = false, timing = false;
 	float countAbundance = 0.0f;
-	std::string biome = "temperate", path, profile, note, pack, graph;
+	std::string biome = "temperate", path, profile, note, pack, graph, layoutCsv;
 	float size = 0.0f;
 	int resolution = 0, trees = -1, rocks = -1;
 	std::vector<std::string> know;
@@ -448,6 +449,7 @@ int main(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--patches")) patches = true;   // T399: a graph's world with a patch of resources by each camp and no wild nodes (the start before T399)
 		else if (!std::strcmp(argv[i], "--no-patches")) patches = false;   // (T118; since T399 the default: kept so old command lines still run)
 		else if (!std::strcmp(argv[i], "--timing")) timing = true;   // T399: at the end, the seconds the run took to set up, its nodes and the wall time of a step (p50, p95, max)
+		else if (Arg(argv[i], "--layout", v)) layoutCsv = v;   // phase 0 of the village layout: each building's distance and bearing by zone, as CSV (GB/Game/VillageLayout.h)
 		else if (!std::strcmp(argv[i], "--report")) report = true;   // at the end, each clan's settlement, fields, economy and goals
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
 		else if (!std::strcmp(argv[i], "--no-farming")) noFarming = true;   // T277: no crops (the content's economy.crops emptied): clans that never sow
@@ -794,6 +796,25 @@ int main(int argc, char** argv)
 	const GB::TelemetryStats st = sink.Stats();
 	std::fprintf(stderr, "%s after %.2f days: %llu samples, %llu dropped, %llu events, %d violations\n", g_Stop ? "stopped" : "finished", done / kDay,
 		static_cast<unsigned long long>(st.SamplesWritten), static_cast<unsigned long long>(st.SamplesDropped), static_cast<unsigned long long>(st.EventsWritten), run.Monitor().Violations());
+	// the buildings of a clan's village, for the layout's measure (GB/Game/VillageLayout.h)
+	auto layoutPieces = [](const GB::Tribe& t)
+	{
+		std::vector<GB::LayoutPiece> pieces;
+		for (const GB::Tribe::SettlementSite& s : t.SettlementSites())
+			for (const auto& [id, def] : *t.Buildings())
+				if (def.Name == s.Building) { pieces.push_back({ &def, s.Pos, s.Yaw, s.State.Done }); break; }
+		return pieces;
+	};
+	if (const GB::VillageGrammar* g = GB::DefaultVillageLayoutRules().Pick(); g && !layoutCsv.empty())   // --layout=<file.csv>: every building, by clan
+	{
+		std::ofstream csv(layoutCsv, std::ios::binary);
+		csv << GB::LayoutCsvHeader();
+		std::vector<std::pair<std::string, const GB::Tribe*>> all;
+		if (run.Clans().Count() > 1) for (const auto& c : run.Clans().All()) all.emplace_back(c->Name, c->Folk);
+		else all.emplace_back("Clan 1", &run.Brain());
+		for (const auto& [name, t] : all) if (t->Buildings()) csv << GB::LayoutCsv(name, *g, layoutPieces(*t), t->Config.Economy.Camp);
+		std::fprintf(stderr, "layout: %s written\n", layoutCsv.c_str());
+	}
 	if (report)
 	{
 		// T14: the weather of the run, day by day (the clans share it: the first clan's clock), and the wet days of each season
@@ -838,6 +859,8 @@ int main(int argc, char** argv)
 			for (const GB::BuildingNeed& n : t->PublicBuildingNeeds()) std::fprintf(stderr, "  needs %s (%.2f): %s\n", n.Building.c_str(), n.Urgency, n.Why.c_str());
 			if (const std::string verbs = GB::TechVerbs::Report(*t); !verbs.empty()) std::fprintf(stderr, "  %s\n", verbs.c_str());   // T322 (only with "verbs" in the data)
 			std::fprintf(stderr, "  housing: %d beds; %s\n", t->Beds(), t->Housing().Summary().c_str());   // H3 (GB/Game/Housing.h)
+			if (const GB::VillageGrammar* g = GB::DefaultVillageLayoutRules().Pick(); g && t->Buildings())   // the layout of the village, measured (GB/Game/VillageLayout.h)
+				std::fprintf(stderr, "  %s\n", GB::LayoutLine(GB::MeasureLayout(*g, layoutPieces(*t), t->Config.Economy.Camp)).c_str());
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
 			{   // O5: the work reach (the line of `game reach`)
 				int id = 0;

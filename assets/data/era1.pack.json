@@ -19,6 +19,7 @@
     "buildings.json",
     "yards.json",
     "ensembles.json",
+    "layouts.json",
     "techs/tree.json",
     "techs/later.json",
     "rules/tribe.json",
