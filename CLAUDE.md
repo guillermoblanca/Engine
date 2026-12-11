@@ -325,7 +325,7 @@
   `RouteLog`, los campamentos, la cámara; clic: la cámara allí; clic derecho: `colony settle`), capas de los recursos que el clan **conoce**
   (su `ClanMemory`: madera, comida, piedra, fibra, agua, lo demás) en el mapa y como iconos sobre el mundo cerca de la cámara, y «Sitios»:
   dónde conviene asentarse (la misma cuenta que `ClanExplore::SiteScore`, en rejilla sobre lo explorado; los tres mejores se comprueban con
-  `SurveySite`). Tutorial por pasos en `assets/ui/tutorial.json` (textos en inglés, traducción en `es.json`; cada paso acaba solo con su
+  `SurveySite`; la niebla y la rejilla cuentan también lo que un miembro vio y aún no contó, `Atlas.Pending`, como UNI-3b). Tutorial por pasos en `assets/ui/tutorial.json` (textos en inglés, traducción en `es.json`; cada paso acaba solo con su
   `done`); una partida nueva del menú lo abre. Órdenes: `colony map ...` y `colony tutorial ...`. Piedra: los cimientos de los primeros edificios
   (refugio, almacén, banco, choza, fosa, bastidor, cobertizo...) aceptan madera o ramas en lugar de piedra (`substitutes`; nunca un material que
   la misma fase ya pide: `ReadSite` sumaría la entrega dos veces). Falta: llevarlo a `../documentation` (PROGRESION.md §3-4 por los sustitutos).

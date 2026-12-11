@@ -244,7 +244,7 @@ int GBTest_settlement(int, char**)
 		SiteState s = ReadSite(*site, def);
 		Check(s.Phase == 0 && !s.Ready && !s.Done && s.Missing.at("stone") == 3 && s.PhaseName == "foundation", "it starts at its foundation, lacking 3 stone");
 		Check(!me->Activate("Build", site), "Build is refused while the phase lacks materials");
-		Check(DeliverToSite(*site, def, "branch", 4) == 0, "the site takes nothing the phase does not need");
+		Check(DeliverToSite(*site, def, "hide", 4) == 0, "the site takes nothing the phase does not need");   // (not branch: it stands in for stone there)
 		Check(DeliverToSite(*site, def, "stone", 5) == 3 && site->HasTag("Building.Ready"), "it takes what the phase lacks, and then it can be worked");
 		int uses = 0;
 		for (int frame = 0; frame < 60 * 400 && !site->HasTag("Building.Done"); ++frame)

@@ -28,6 +28,19 @@ namespace GB::Editor
 	namespace
 	{
 		namespace T = GameTheme;
+
+		// The ground the clan has seen: its map (Atlas.Seen) and what a member had in view and has not told at the camp yet (Atlas.Pending), as
+		// SurveySite counts it (UNI-3b): the fog lifts where a member walks, before it walks back.
+		std::vector<uint8_t> SeenGround(const Tribe& t)
+		{
+			const ClanAtlas& atlas = t.Exploration().Atlas;
+			std::vector<uint8_t> seen = atlas.Seen;
+			if (seen.empty()) return seen;
+			for (const auto& [who, cells] : atlas.Pending)
+				for (const auto& [cell, when] : cells)
+					if (cell >= 0 && cell < static_cast<int>(seen.size())) seen[static_cast<size_t>(cell)] = 1;
+			return seen;
+		}
 		using Json = nlohmann::json;
 
 		ImU32 Rgb(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
@@ -211,7 +224,7 @@ namespace GB::Editor
 			bins[static_cast<size_t>(j) * static_cast<size_t>(bx) + static_cast<size_t>(i)].push_back({ e.Pos, item });
 		}
 		const RegionMap* regions = t.Regions();
-		const std::vector<uint8_t>& seen = t.Exploration().Atlas.Seen;
+		const std::vector<uint8_t> seen = SeenGround(t);
 		const glm::vec2 camp = t.Config.Economy.Camp;
 		const float risk = t.Config.Explore.Expeditions.RiskWeight;
 		g.Score.assign(static_cast<size_t>(g.SitesX) * static_cast<size_t>(g.SitesZ), -9.0f);
@@ -367,7 +380,7 @@ namespace GB::Editor
 				dl->PushClipRect(at, ImVec2(at.x + side, at.y + side), true);
 				dl->AddRectFilled(at, ImVec2(at.x + side, at.y + side), Rgb(18, 14, 10));
 				const RegionMap* regions = t.Regions();
-				const std::vector<uint8_t>& seen = t.Exploration().Atlas.Seen;
+				const std::vector<uint8_t> seen = SeenGround(t);
 				const bool fog = regions && !seen.empty();
 				const glm::vec2 camp = t.Config.Economy.Camp;
 				const float home = t.Config.Explore.Migration.HomeRadius;
