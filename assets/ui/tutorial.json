@@ -6,7 +6,7 @@
     { "id": "camera", "done": "camera", "title": "Look around",
       "text": "Drag with the right button to move the camera, use the wheel to come nearer or go further, and Alt and a drag to turn it." },
     { "id": "map", "done": "map_click", "point": "map", "title": "The map",
-      "text": "Bottom left is the map of the land round the camera. The dots are your people and each line shows where one of them is going. The dark ground is what your clan has not explored yet. Click the map to take the camera there." },
+      "text": "Bottom left is the map of the land round the camera. The dots are your people and each line shows where one of them is going. The dark ground is what your clan has not explored yet. Click the map to take the camera there. Press M for the big map, to plan." },
     { "id": "markers", "done": "markers", "point": "map", "title": "Resources",
       "text": "The map's buttons show where the resources are: wood, food, stone, fibre, water and the rest. Only what your people have seen shows, on the map and over the world near the camera. Turn one on." },
     { "id": "select", "done": "select", "title": "Your people",

@@ -1,6 +1,6 @@
 #pragma once
 // The colony's guide (ColonyGuide.cpp): what helps a new player read the world of the colony's screen.
-//   the map:      bottom left, the ground round the camera seen from above (what the clan has not explored is dark), the people of the clan
+//   the map:      bottom left (big in the middle of the screen with M, to plan), the ground round the camera seen from above (what the clan has not explored is dark), the people of the clan
 //                 as dots with a line to where each is going, the camps of the clans, and the layers the player turns on: the resources the
 //                 clan KNOWS of (its memory: wood, food, stone, fibre, water, the rest) and the places worth settling.
 //   the markers:  the same layers of resources drawn over the world near the camera, each node with its item's icon.
@@ -28,6 +28,12 @@ namespace GB::Editor
 		bool MapOn = true;                    // `colony map on|off`
 		bool Folded = false;                  // only its title bar
 		float Span = 500.0f;                  // metres across what it shows (0: the whole world)
+		// the big map, to plan (key M, the controls' "map"; `colony map big [on|off]`): in the middle of the screen, its own span and centre,
+		// moved by dragging and zoomed with the wheel without moving the camera; Esc or M closes it
+		bool Big = false;
+		float BigSpan = 0.0f;                 // metres across (0: the whole world)
+		glm::vec2 BigCentre{ 0.0f };          // the middle of what it shows (the camera's target when it opens)
+		bool BigDragged = false;              // the map was dragged since the button went down (its release is no click)
 		bool Moves = true;                    // the people of the clan and where each is going
 		bool Sites = false;                   // the places worth settling (a tint over the ground and the best three)
 		std::array<bool, kGuideLayers> Show{};   // the layers of resources, on the map and over the world

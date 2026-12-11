@@ -18,6 +18,7 @@
 #include "GB/Gameplay/Resources.h"
 #include "GB/Input/InputSource.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -453,6 +454,32 @@ namespace GB::Editor
 
 	void EditorApp::ColonyKeys()
 	{
+		// the big map (ColonyGuide.cpp): the controls' key "map" (M) opens and closes it on the colony's screen, Esc closes it before anything else
+		if (ColonyScreen() && !ImGui::GetIO().WantTextInput)
+		{
+			ImGuiKey k = ImGuiKey_M;
+			if (const auto key = m_Controls.Keys.find("map"); key != m_Controls.Keys.end())
+			{
+				k = ImGuiKey_None;
+				for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i)
+				{
+					const std::string n = ImGui::GetKeyName(static_cast<ImGuiKey>(i));
+					if (n.size() == key->second.size() && std::equal(n.begin(), n.end(), key->second.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
+					{
+						k = static_cast<ImGuiKey>(i);
+						break;
+					}
+				}
+			}
+			if (k != ImGuiKey_None && ImGui::IsKeyPressed(k, false))
+				m_UiCommands.push_back("colony map big");
+			else if (m_Guide.Big && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			{
+				m_UiCommands.push_back("colony map big off");
+				ImGui::SetKeyOwner(ImGuiKey_Escape, ImHashStr("colony_radial"), ImGuiInputFlags_LockThisFrame);
+				return;
+			}
+		}
 		ZoneKeys();   // T281: Enter, Backspace and Esc of the tool Field first (its Esc drops the perimeter before the tab closes)
 		// T333: Esc drops the transplant being placed before anything else
 		if (!m_Colony.Transplant.empty() && ColonyScreen() && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false))

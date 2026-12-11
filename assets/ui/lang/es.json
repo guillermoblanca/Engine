@@ -4674,7 +4674,7 @@
   "Pick from {0} to {1} people first": "Elige antes de {0} a {1} personas",
   "Trade: {0}": "Oficio: {0}",
   "A well": "Un pozo",
-  "Bottom left is the map of the land round the camera. The dots are your people and each line shows where one of them is going. The dark ground is what your clan has not explored yet. Click the map to take the camera there.": "Abajo a la izquierda está el mapa de la tierra que rodea la cámara. Los puntos son tu gente y cada línea muestra adónde va cada uno. El terreno oscuro es lo que tu clan aún no ha explorado. Haz clic en el mapa para llevar la cámara allí.",
+  "Bottom left is the map of the land round the camera. The dots are your people and each line shows where one of them is going. The dark ground is what your clan has not explored yet. Click the map to take the camera there. Press M for the big map, to plan.": "Abajo a la izquierda está el mapa de la tierra que rodea la cámara. Los puntos son tu gente y cada línea muestra adónde va cada uno. El terreno oscuro es lo que tu clan aún no ha explorado. Haz clic en el mapa para llevar la cámara allí. Pulsa M para ver el mapa en grande y planificar.",
   "Click a person of your clan to see who it is, what it is doing and why. A right click on the ground or on a thing gives orders.": "Haz clic en una persona de tu clan para ver quién es, qué hace y por qué. Con el clic derecho en el suelo o en una cosa das órdenes.",
   "Click: the camera there. Right click: look at it as a home": "Clic: la cámara allí. Clic derecho: mirarlo como hogar",
   "Close the tutorial": "Cerrar el tutorial",
@@ -4739,6 +4739,9 @@
   "Take the trunk": "Coger el tronco",
   "Take the branches": "Coger las ramas",
   "For the clan: whoever can cut it takes this fallen trunk, for its logs": "Para el clan: quien pueda cortarlo se lleva este tronco caído, por sus troncos",
-  "For the clan: the branches of this shrub, gathered by hand": "Para el clan: las ramas de este arbusto, recogidas a mano"
+  "For the clan: the branches of this shrub, gathered by hand": "Para el clan: las ramas de este arbusto, recogidas a mano",
+  "Drag to move it, wheel to zoom; M or Esc closes it": "Arrastra para moverlo, rueda para acercar; M o Esc lo cierra",
+  "Close the big map (M)": "Cerrar el mapa grande (M)",
+  "The big map, to plan (M)": "El mapa grande, para planificar (M)"
  }
 }

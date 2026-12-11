@@ -2,7 +2,7 @@
 // worth settling and the tutorial's card. What it reads is the clan's own knowledge (its memory and the ground it has seen), never more:
 // the map shows what the clan could tell a newcomer. The UI decides nothing: the clicks queue `colony map ...`, `colony tutorial ...` and
 // `colony settle ...`, which the scripts use as well.
-//   colony map [status] | on | off | fold | zoom <metres>|in|out|all | look <x> <z> | show <wood|food|stone|fiber|water|other|moves|sites|markers|all|none> [on|off] | sites
+//   colony map [status] | on | off | fold | big [on|off] | zoom <metres>|in|out|all | look <x> <z> | show <wood|food|stone|fiber|water|other|moves|sites|markers|all|none> [on|off] | sites
 //   colony tutorial [status] | on | off | next | back | reset | step <n>
 #include "EditorApp.h"
 #include "GameTheme.h"
@@ -302,21 +302,26 @@ namespace GB::Editor
 		const Lang& L = m_Lang;
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
 		auto tip = [&](const std::string& text) { if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", text.c_str()); };
-		const float side = std::clamp(std::min(w, h) * 0.27f, 180.0f, 270.0f);
+		const bool big = g.Big;
+		const bool folded = g.Folded && !big;
+		// (the big one fits between the top bar and the hand's bar: its title and layers above it, the best places below)
+		const float side = big ? std::clamp(std::min(w * 0.8f, h - (g.Sites ? 350.0f : 280.0f)), 300.0f, 1600.0f) : std::clamp(std::min(w, h) * 0.27f, 180.0f, 270.0f);
 		const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar;
-		ImGui::SetNextWindowPos(ImVec2(ox + T::Margin, oy + h - T::Margin), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+		if (big) ImGui::SetNextWindowPos(ImVec2(ox + w * 0.5f, oy + 44.0f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+		else ImGui::SetNextWindowPos(ImVec2(ox + T::Margin, oy + h - T::Margin), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
 		if (ImGui::Begin("Map##colonyguide", nullptr, fixed))
 		{
-			// ---- the title: the name, the zoom, the tutorial and the fold
+			// ---- the title: the name, the zoom, the tutorial, the big map and the fold
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Map").c_str());
-			const float buttons = 4.0f * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) + ImGui::CalcTextSize(L.Text("Tutorial").c_str()).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+			float buttons = 4.0f * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) + ImGui::CalcTextSize(L.Text("Tutorial").c_str()).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+			if (!big) buttons += ImGui::CalcTextSize("[ ]").x + 2.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;   // (the big map's button)
 			ImGui::SameLine(std::max(ImGui::GetCursorPosX(), side - buttons + ImGui::GetStyle().WindowPadding.x));
 			if (ImGui::Button((L.Text("Tutorial") + "###maptutorial").c_str())) run(g.Tutorial ? "colony tutorial off" : "colony tutorial on");
 			tip(L.Text("Open or close the guide of the first steps"));
 			ImGui::SameLine();
-			ImGui::BeginDisabled(g.Folded);
+			ImGui::BeginDisabled(folded);
 			if (ImGui::Button("-###mapout", ImVec2(ImGui::GetFrameHeight(), 0.0f))) run("colony map zoom out");
 			tip(L.Text("See more ground"));
 			ImGui::SameLine();
@@ -324,9 +329,20 @@ namespace GB::Editor
 			tip(L.Text("See closer"));
 			ImGui::EndDisabled();
 			ImGui::SameLine();
-			if (ImGui::Button(g.Folded ? "^###mapfold" : "v###mapfold", ImVec2(ImGui::GetFrameHeight(), 0.0f))) run("colony map fold");
-			tip(L.Text(g.Folded ? "Show the map" : "Fold the map"));
-			if (!g.Folded)
+			if (big)
+			{
+				if (ImGui::Button("x###mapbig", ImVec2(ImGui::GetFrameHeight(), 0.0f))) run("colony map big off");
+				tip(L.Text("Close the big map (M)"));
+			}
+			else
+			{
+				if (ImGui::Button("[ ]###mapbig", ImVec2(0.0f, 0.0f))) run("colony map big on");
+				tip(L.Text("The big map, to plan (M)"));
+				ImGui::SameLine();
+				if (ImGui::Button(g.Folded ? "^###mapfold" : "v###mapfold", ImVec2(ImGui::GetFrameHeight(), 0.0f))) run("colony map fold");
+				tip(L.Text(g.Folded ? "Show the map" : "Fold the map"));
+			}
+			if (!folded)
 			{
 				// ---- the layers: a button each, lit when on
 				const float bw = (side - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f;
@@ -364,8 +380,9 @@ namespace GB::Editor
 				// ---- the ground
 				const glm::vec2 worldSize = g.Max - g.Min;
 				const float whole = std::max(worldSize.x, worldSize.y);
-				const float span = g.Span > 0.0f ? std::min(g.Span, whole) : whole;
-				glm::vec2 centre(m_Camera.Target.x, m_Camera.Target.z);
+				const float wanted = big ? g.BigSpan : g.Span;
+				const float span = wanted > 0.0f ? std::min(wanted, whole) : whole;
+				glm::vec2 centre = big ? g.BigCentre : glm::vec2(m_Camera.Target.x, m_Camera.Target.z);
 				if (span >= whole) centre = (g.Min + g.Max) * 0.5f;
 				else centre = glm::clamp(centre, g.Min + span * 0.5f, g.Max - span * 0.5f);
 				const glm::vec2 from = centre - span * 0.5f;
@@ -390,7 +407,7 @@ namespace GB::Editor
 					const int cell = regions->CellAt(p);
 					return cell >= 0 && cell < static_cast<int>(seen.size()) && seen[static_cast<size_t>(cell)] != 0;
 				};
-				constexpr int kCells = 72;
+				const int kCells = big ? 180 : 72;
 				const float cell = side / static_cast<float>(kCells);
 				const float range = g.Best - g.Worst;
 				for (int j = 0; j < kCells; ++j)
@@ -501,12 +518,31 @@ namespace GB::Editor
 				// ---- north and the scale
 				dl->AddText(ImVec2(at.x + side - 14.0f, at.y + 2.0f), T::BoneDim, "N");
 				{
-					const float metres = span >= 1500.0f ? 500.0f : span >= 600.0f ? 200.0f : span >= 300.0f ? 100.0f : 50.0f;
+					const float metres = big && span >= 3000.0f ? 1000.0f : span >= 1500.0f ? 500.0f : span >= 600.0f ? 200.0f : span >= 300.0f ? 100.0f : 50.0f;
 					const float px = metres * scale;
 					const ImVec2 a(at.x + 6.0f, at.y + side - 8.0f);
 					dl->AddLine(a, ImVec2(a.x + px, a.y), T::Bone, 2.0f);
 					const std::string label = L.Text("{0} m", static_cast<int>(metres));
 					dl->AddText(ImVec2(a.x + px + 4.0f, a.y - ImGui::GetTextLineHeight() * 0.6f), T::Bone, label.c_str());
+				}
+				// ---- the big map: dragged to move it, the wheel zooms round the mouse (the camera stays where it is)
+				if (big)
+				{
+					ImGuiIO& io = ImGui::GetIO();
+					if (ImGui::IsItemActivated()) g.BigDragged = false;
+					if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 4.0f))
+					{
+						g.BigDragged = true;
+						g.BigCentre = centre - glm::vec2(io.MouseDelta.x, io.MouseDelta.y) / scale;
+					}
+					else g.BigCentre = centre;   // (kept inside the world)
+					if (hovered && io.MouseWheel != 0.0f)
+					{
+						const glm::vec2 under = toWorld(io.MousePos);
+						const float next = std::clamp(span * (io.MouseWheel > 0.0f ? 0.8f : 1.25f), 120.0f, whole);
+						g.BigSpan = next >= whole ? 0.0f : next;
+						g.BigCentre = under + (centre - under) * (next / span);   // (the ground under the mouse stays under it)
+					}
 				}
 				// ---- the mouse: a click takes the camera there, a right click looks at the place as a home
 				if (hovered)
@@ -531,9 +567,10 @@ namespace GB::Editor
 					}
 					text += "\n" + L.Text("Click: the camera there. Right click: look at it as a home");
 					ImGui::SetTooltip("%s", text.c_str());
-					if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) run("colony map look " + Coord(p.x) + " " + Coord(p.y));
+					if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !(big && g.BigDragged)) run("colony map look " + Coord(p.x) + " " + Coord(p.y));
 					if (ImGui::IsMouseReleased(ImGuiMouseButton_Right)) run("colony settle " + Coord(p.x) + " " + Coord(p.y));
 				}
+				if (big) ImGui::TextDisabled("%s", L.Text("Drag to move it, wheel to zoom; M or Esc closes it").c_str());
 				// ---- the best places, in words
 				if (g.Sites)
 				{
@@ -558,7 +595,8 @@ namespace GB::Editor
 					}
 				}
 			}
-			g.MapBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
+			if (big) g.MapBox = {};   // (the bar and the tutorial's frame keep to the small one)
+			else g.MapBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
 		}
 		ImGui::End();
 	}
@@ -765,6 +803,7 @@ namespace GB::Editor
 		std::string layers;
 		for (int i = 0; i < kGuideLayers; ++i) if (g.Show[static_cast<size_t>(i)]) layers += std::string(layers.empty() ? "" : " ") + kGuideLayerIds[i];
 		s += ", layers " + (layers.empty() ? std::string("none") : layers) + ", moves " + (g.Moves ? "on" : "off") + ", sites " + (g.Sites ? "on" : "off") + ", markers " + (g.Markers ? "on" : "off");
+		if (g.Big) s += ", big (span " + (g.BigSpan > 0.0f ? std::to_string(static_cast<int>(g.BigSpan)) + " m" : std::string("all")) + ")";
 		return s;
 	}
 
@@ -801,16 +840,34 @@ namespace GB::Editor
 		if (sub == "on") { g.MapOn = true; return { true, GuideStatus() }; }
 		if (sub == "off") { g.MapOn = false; return { true, GuideStatus() }; }
 		if (sub == "fold") { g.Folded = !g.Folded; return { true, GuideStatus() }; }
+		if (sub == "big")
+		{
+			const bool open = a.size() > 2 ? a[2] == "on" : !g.Big;
+			if (open && !g.Big) { g.BigCentre = { m_Camera.Target.x, m_Camera.Target.z }; g.BigDragged = false; }   // (it opens over what the camera looks at)
+			g.Big = open;
+			if (open) g.MapOn = true;
+			return { true, GuideStatus() };
+		}
 		if (sub == "zoom")
 		{
-			static const float kSpans[] = { 250.0f, 500.0f, 1000.0f, 2000.0f, 0.0f };
-			int i = 0;
-			while (i < 4 && kSpans[i] != g.Span) ++i;
+			// (the big map's span when it is open, the small one's otherwise)
+			float& span = g.Big ? g.BigSpan : g.Span;
+			static const float kSpans[] = { 250.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f };   // (then the whole world, 0)
 			if (a.size() < 3) return { false, "usage: colony map zoom <metres>|in|out|all" };
-			if (a[2] == "in") g.Span = kSpans[std::max(0, (g.Span <= 0.0f ? 4 : i) - 1)];
-			else if (a[2] == "out") g.Span = g.Span <= 0.0f ? 0.0f : kSpans[std::min(4, i + 1)];
-			else if (a[2] == "all") g.Span = 0.0f;
-			else g.Span = std::max(0.0f, static_cast<float>(std::atof(a[2].c_str())));
+			if (a[2] == "in")   // the step below (the wheel leaves spans between them)
+			{
+				float to = kSpans[0];
+				for (const float k : kSpans) if (span <= 0.0f || k < span - 1.0f) to = k;
+				span = to;
+			}
+			else if (a[2] == "out")
+			{
+				float to = 0.0f;
+				for (auto k = std::rbegin(kSpans); k != std::rend(kSpans); ++k) if (span > 0.0f && *k > span + 1.0f) to = *k;
+				span = span <= 0.0f ? 0.0f : to;
+			}
+			else if (a[2] == "all") span = 0.0f;
+			else span = std::max(0.0f, static_cast<float>(std::atof(a[2].c_str())));
 			return { true, GuideStatus() };
 		}
 		if (sub == "look")
@@ -862,6 +919,6 @@ namespace GB::Editor
 			for (int i = 0; i < kGuideLayers; ++i) s += std::string(" ") + kGuideLayerIds[i] + " " + std::to_string(n[i]);
 			return { true, s };
 		}
-		return { false, "usage: colony map [status|on|off|fold|zoom <m>|in|out|all|look <x> <z>|show <layer> [on|off]|sites|known]" };
+		return { false, "usage: colony map [status|on|off|fold|big [on|off]|zoom <m>|in|out|all|look <x> <z>|show <layer> [on|off]|sites|known]" };
 	}
 }

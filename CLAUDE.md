@@ -322,7 +322,7 @@
   vive bien reparte más manos a fabricar, construir y cultivar (`work.roles.specialise`, `PlanRoles`). Falta: verlo en una partida larga.
 - **Guía de la colonia** (2026-12-11, `Editor/src/ColonyGuide.cpp`/`.h`, test de editor `editor_colony_guide`): mapa abajo a la izquierda
   (terreno por bioma con sombreado, niebla de lo no explorado según `Atlas.Seen`, la gente del clan con una línea hasta su destino de
-  `RouteLog`, los campamentos, la cámara; clic: la cámara allí; clic derecho: `colony settle`), capas de los recursos que el clan **conoce**
+  `RouteLog`, los campamentos, la cámara; clic: la cámara allí; clic derecho: `colony settle`; con M, o `colony map big`, se abre en grande en el centro para planificar: se arrastra, la rueda acerca y la cámara no se mueve; M o Esc lo cierra), capas de los recursos que el clan **conoce**
   (su `ClanMemory`: madera, comida, piedra, fibra, agua, lo demás) en el mapa y como iconos sobre el mundo cerca de la cámara, y «Sitios»:
   dónde conviene asentarse (la misma cuenta que `ClanExplore::SiteScore`, en rejilla sobre lo explorado; los tres mejores se comprueban con
   `SurveySite`; la niebla y la rejilla cuentan también lo que un miembro vio y aún no contó, `Atlas.Pending`, como UNI-3b). Tutorial por pasos en `assets/ui/tutorial.json` (textos en inglés, traducción en `es.json`; cada paso acaba solo con su
