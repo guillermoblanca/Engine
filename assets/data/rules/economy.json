@@ -59,6 +59,6 @@
     },
     "construction": { "maxSites": 3, "membersPerSite": 4 },
     "forestry": { "reach": 45, "want": 4, "batch": 2, "every": 60, "foodDays": 3 },
-    "reach": { "camp": 35.0, "settled": 50.0, "perHome": 4.0, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16.0, "max": 90.0, "huntBeyond": 30.0, "perQuality": 16.0, "qualityDays": 32.0 }
+    "reach": { "camp": 35.0, "settled": 50.0, "perHome": 4.0, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16.0, "max": 90.0, "huntBeyond": 30.0, "gatherBeyond": 40.0, "gatherBeyondSettled": 80.0, "perQuality": 16.0, "qualityDays": 32.0 }
   }
 }

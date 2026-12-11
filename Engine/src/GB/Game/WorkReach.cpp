@@ -34,6 +34,7 @@ namespace GB
 		a.QualityMetres = r.PerQuality * a.Quality;
 		a.Radius = std::min(a.Base + a.HomesMetres + a.PathMetres + a.QualityMetres, r.Max);
 		a.HuntBeyond = r.HuntBeyond;
+		a.GatherBeyond = settled && r.GatherBeyondSettled >= 0.0f ? r.GatherBeyondSettled : r.GatherBeyond;   // UNI-3
 		return a;
 	}
 
@@ -116,9 +117,9 @@ namespace GB
 	std::string WorkReach::Line(int clan, const Area& a)
 	{
 		char b[192];
-		std::snprintf(b, sizeof b, "reach clan=%d r=%.1f center=%.1f,%.1f settled=%d base=%.0f homes=%d path=%.1f%s", clan, static_cast<double>(a.Radius),
+		std::snprintf(b, sizeof b, "reach clan=%d r=%.1f center=%.1f,%.1f settled=%d base=%.0f homes=%d path=%.1f gather=%.0f%s", clan, static_cast<double>(a.Radius),
 			static_cast<double>(a.Centre.x), static_cast<double>(a.Centre.y), a.Settled ? 1 : 0, static_cast<double>(a.Base), a.Homes, static_cast<double>(a.PathMetres),
-			a.On ? "" : " off");
+			static_cast<double>(a.GatherBeyond), a.On ? "" : " off");
 		return b;
 	}
 

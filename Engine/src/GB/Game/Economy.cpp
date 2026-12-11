@@ -354,6 +354,7 @@ namespace GB
 					|| !(e = r.Float("perHome", x.PerHome, 0.0f, 1000.0f)).empty() || !(e = r.Int("homesMax", x.HomesMax, 0, 1000)).empty()
 					|| !(e = r.Float("perPathCell", x.PerPathCell, 0.0f, 100.0f)).empty() || !(e = r.Float("pathMax", x.PathMax, 0.0f, 10000.0f)).empty()
 					|| !(e = r.Float("max", x.Max, 0.0f, 100000.0f)).empty() || !(e = r.Float("huntBeyond", x.HuntBeyond, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("gatherBeyond", x.GatherBeyond, 0.0f, 10000.0f)).empty() || !(e = r.Float("gatherBeyondSettled", x.GatherBeyondSettled, 0.0f, 10000.0f)).empty()
 					|| !(e = r.Float("perQuality", x.PerQuality, 0.0f, 10000.0f)).empty() || !(e = r.Float("qualityDays", x.QualityDays, 0.01f, 100000.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
@@ -469,6 +470,8 @@ namespace GB
 			const ReachRules& rr = r.Reach;
 			out["reach"] = Json{ { "camp", Rounded(rr.Camp) }, { "settled", Rounded(rr.Settled) }, { "perHome", Rounded(rr.PerHome) }, { "homesMax", rr.HomesMax },
 				{ "perPathCell", Rounded(rr.PerPathCell) }, { "pathMax", Rounded(rr.PathMax) }, { "max", Rounded(rr.Max) }, { "huntBeyond", Rounded(rr.HuntBeyond) } };
+			if (rr.GatherBeyond > 0.0f) out["reach"]["gatherBeyond"] = Rounded(rr.GatherBeyond);   // UNI-3 (only when the data says so)
+			if (rr.GatherBeyondSettled >= 0.0f) out["reach"]["gatherBeyondSettled"] = Rounded(rr.GatherBeyondSettled);
 			if (rr.PerQuality > 0.0f) { out["reach"]["perQuality"] = Rounded(rr.PerQuality); out["reach"]["qualityDays"] = Rounded(rr.QualityDays); }
 		}
 		if (r.Forestry.Reach > 0.0f)   // (only when it is on)

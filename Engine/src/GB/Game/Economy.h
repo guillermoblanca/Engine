@@ -180,7 +180,8 @@ namespace GB
 
 	// O5 (ARRANQUE_NOMADA §D3.7): the clan's work reach, a circle round its camp (GB/Game/WorkReach.h). R = (Settled once a building with "settles"
 	// stands, else Camp) + PerHome x min(houses with a household, HomesMax) + min(PerPathCell x paved trail cells inside, PathMax), at most Max.
-	// The board's gathering takes no node outside R, a hunt chases up to R + HuntBeyond, and the player's sites and zones outside R are refused
+	// The board's gathering takes nodes up to R + GatherBeyond (UNI-3: trips past the ring; settled, GatherBeyondSettled when it is given), a hunt
+	// chases up to R + HuntBeyond, and the player's sites, zones, fellings, works and marks outside R are refused
 	// ("outside_reach"). UNI-2: once settled, PerQuality x the clan's quality of life (Households::QualityOfLife, 0..1) more, reached over
 	// QualityDays days settled (B's village that grows in place as far as its life is good; it was MigrationRules::GrowRadius). One rule for the
 	// player's clan and the AI's (B's reach.ai is gone: the AI settles by itself, MigrationRules::Rooted, and takes the settled R).
@@ -195,6 +196,8 @@ namespace GB
 		float PathMax = 16.0f;
 		float Max = 0.0f;
 		float HuntBeyond = 30.0f;
+		float GatherBeyond = 0.0f;           // UNI-3: a gathering trip goes this far past R (0: the ring bounds the gathering too)
+		float GatherBeyondSettled = -1.0f;   // UNI-3: the same for a settled clan (< 0: GatherBeyond)
 		float PerQuality = 0.0f;
 		float QualityDays = 32.0f;
 		bool On() const { return Max > 0.0f; }
@@ -223,7 +226,7 @@ namespace GB
 	//   "crops": [ { "id", "seed", "yield": { "grain": 3 }, "stageSeconds", "sow": [ "spring" ], "seasons": { "spring": 1.2 }, "tech" } ],
 	//   "logistics": { "stores": { "main": { "cap", "slots", "spoilRate", "accepts": [], "haul" } }, "perBagSlot", "priority", "haulAt", "fieldStore" },
 	//   "construction": { "maxSites", "membersPerSite" },
-	//   "reach": { "camp", "settled", "perHome", "homesMax", "perPathCell", "pathMax", "max", "huntBeyond", "ai" } } } (O5; "reach" replaces that part whole).
+	//   "reach": { "camp", "settled", "perHome", "homesMax", "perPathCell", "pathMax", "max", "huntBeyond", "gatherBeyond", "gatherBeyondSettled", "perQuality", "qualityDays" } } } (O5; "reach" replaces that part whole).
 	// Each of "production", "spoilage", "farming" and "logistics" replaces that part whole (what it does not say is the default, and a map or a list it
 	// gives, such as "stock", "seasons" or "stores", replaces the default one); "crops" adds or
 	// replaces crops by id (an era pack adds its own). A file without the section changes nothing; on a mistake it returns why and changes nothing.
