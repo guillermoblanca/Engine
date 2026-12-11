@@ -4,6 +4,8 @@
 #include "EditorApp.h"
 #include <imgui.h>
 #include <cmath>
+#include <set>
+#include "GB/Gameplay/FishingSites.h"
 
 namespace GB::Editor
 {
@@ -57,7 +59,8 @@ namespace GB::Editor
 		});
 	}
 
-	// The game of social.hunting.wildlife around a camp (on a ring 15-35 m out, one herd per species), as `ecology spawn` would.
+	// The game of social.hunting.wildlife around a camp (on a ring 15-35 m out, one herd per species), as `ecology spawn` would; T411: then, once a
+	// game, the herds of the whole map (EcologySystem::SeedWorld).
 	std::string EditorApp::SpawnWildlife(const Tribe& t)
 	{
 		std::string out;
@@ -72,8 +75,107 @@ namespace GB::Editor
 			const int made = m_Ecology.Spawn(at, n, species);
 			if (made > 0) out += (out.empty() ? "" : ", ") + std::to_string(made) + " " + m_Ecology.Species.at(species).Plural;
 		}
-		if (!out.empty()) { m_SeasonVisuals = true; m_SceneEditor.Commit(); }
-		return out.empty() ? std::string("no wildlife in the rules") : "game around the camp: " + out;
+		// T411: and, once a game, the fauna of the whole map (each species with a "world" over the ground of its habitat), as GBSim's SimRun
+		std::string world;
+		if (m_World.IsBuilt())
+		{
+			const Heightmap& hm = m_World.GetTerrain().GetHeightmap();
+			if (m_Ecology.SeedWorld(hm.GetMin(), hm.GetMax(), &world)) GB_CLIENT_INFO("fauna: {}", world);
+		}
+		if (!out.empty() || !world.empty()) { m_SeasonVisuals = true; m_SceneEditor.Commit(); }
+		const std::string camp = out.empty() ? std::string("no wildlife in the rules") : "game around the camp: " + out;
+		return world.empty() ? camp : camp + "; " + world;
+	}
+
+	const std::vector<std::string>& EditorApp::FishingSiteNames() const
+	{
+		FishingLinks& f = m_FishingLinks;
+		if (!m_World.IsBuilt()) { f = FishingLinks{}; return f.Sites; }
+		const std::vector<FishSchool>& schools = m_World.FishSchools();
+		if (f.World != &m_World.World() || f.Schools != schools.size())   // a new world: the banks again (the planner's own, FishingBank)
+		{
+			const ResourceGround ground = ResourceGroundOf(m_World.World());
+			const auto def = m_NodeDefs.find(kFishingNode);
+			const float slope = def != m_NodeDefs.end() ? def->second.Spawn.MaxSlope : 25.0f;
+			f.World = &m_World.World();
+			f.Schools = schools.size();
+			f.Banks.assign(schools.size(), glm::vec2(0.0f));
+			f.HasBank.assign(schools.size(), 0);
+			for (size_t i = 0; i < schools.size(); ++i)
+				if (Fishable(schools[i])) f.HasBank[i] = FishingBank(ground, schools[i], f.Banks[i], slope) ? 1 : 0;
+			f.Revision = 0;
+		}
+		if (f.Revision != m_Gameplay.Revision() || f.Sites.size() != schools.size())
+		{
+			f.Revision = m_Gameplay.Revision();
+			std::vector<std::string> names;
+			std::vector<glm::vec2> where;
+			const EntityWorld& world = m_SceneEditor.World();
+			for (const GameplayWorld::Tagged& n : m_Gameplay.WithTag(std::string("Resource.Node.") + kFishingNode))
+				if (const EntityId id = world.FindByName(*n.Name); id != NullEntity)
+				{
+					const glm::vec4 p = world.WorldMatrix(id)[3];
+					names.push_back(*n.Name);
+					where.push_back({ p.x, p.z });
+				}
+			f.Sites.assign(schools.size(), std::string());
+			for (size_t i = 0; i < schools.size(); ++i)
+				if (f.HasBank[i]) if (const int k = FishingSiteOf(f.Banks[i], where); k >= 0) f.Sites[i] = names[static_cast<size_t>(k)];
+		}
+		return f.Sites;
+	}
+
+	void EditorApp::UpdateFishFullness(float dt)
+	{
+		FishingLinks& f = m_FishingLinks;
+		f.Timer -= dt;
+		if (f.Timer > 0.0f || !m_World.IsBuilt()) return;
+		f.Timer = 0.5f;
+		const std::vector<std::string>& sites = FishingSiteNames();
+		const auto def = m_NodeDefs.find(kFishingNode);
+		const float capacity = def != m_NodeDefs.end() ? static_cast<float>(std::max(1, def->second.Capacity)) : 1.0f;
+		std::vector<float>& full = m_World.FishFullness;
+		full.assign(sites.size(), 1.0f);
+		for (size_t i = 0; i < sites.size(); ++i)
+			if (!sites[i].empty())
+				if (const AbilitySystemComponent* node = m_Gameplay.Find(sites[i])) full[i] = static_cast<float>(ResourceSystem::Amount(*node)) / capacity;
+	}
+
+	std::string EditorApp::FishingSitesReport() const
+	{
+		if (!m_World.IsBuilt()) return "no world";
+		const std::vector<std::string>& sites = FishingSiteNames();
+		const std::vector<FishSchool>& schools = m_World.FishSchools();
+		int fishable = 0, linked = 0, noBank = 0;
+		std::set<std::string> used;
+		for (size_t i = 0; i < schools.size(); ++i)
+		{
+			if (!Fishable(schools[i])) continue;
+			++fishable;
+			if (!m_FishingLinks.HasBank[i]) ++noBank;
+			else if (!sites[i].empty()) { ++linked; used.insert(sites[i]); }
+		}
+		int spots = 0, empty = 0;
+		for (const GameplayWorld::Tagged& n : m_Gameplay.WithTag(std::string("Resource.Node.") + kFishingNode)) { ++spots; if (ResourceSystem::Amount(*n.System) <= 0) ++empty; }
+		return std::to_string(fishable) + " schools to fish: " + std::to_string(linked) + " with a fishing site, " + std::to_string(fishable - linked) + " without (" + std::to_string(noBank)
+			+ " with no bank); " + std::to_string(spots) + " fishing spots (" + std::to_string(used.size()) + " fish a school), " + std::to_string(empty) + " fished empty";
+	}
+
+	std::string EditorApp::FishingSiteAt(const glm::vec3& at) const
+	{
+		if (!m_World.IsBuilt()) return {};
+		const std::vector<std::string>& sites = FishingSiteNames();
+		const std::vector<FishSchool>& schools = m_World.FishSchools();
+		const glm::vec2 p(at.x, at.z);
+		float best = 1e9f;
+		std::string out;
+		for (size_t i = 0; i < schools.size() && i < sites.size(); ++i)
+		{
+			if (sites[i].empty()) continue;
+			const float d = glm::distance(schools[i].Home, p);
+			if (d <= schools[i].Radius + schools[i].Spread + 4.0f && d < best) { best = d; out = sites[i]; }
+		}
+		return out;
 	}
 
 	void EditorApp::DrawSocialSection()

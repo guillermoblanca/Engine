@@ -87,6 +87,9 @@ namespace GB::Editor
 		const std::vector<FishSchool>& FishSchools() const { return m_FishSchools; }
 		const std::vector<BirdFlock>& Birds() const { return m_Birds; }   // gulls over the coast, crows, pigeons and eagles over the land (GB/World/Birds.h)
 		bool ShowFish = true;
+		// T411: how full each school's fishing spot is (by school, 0..1; FishingSites.h): a school whose spot was fished empty shows fewer fish,
+		// none at 0. Empty or shorter than the schools: full. Visual only.
+		std::vector<float> FishFullness;
 		// The land and the sea past the map's edge (the backdrop, the sea's horizon) are not built: the chunks of a large world's plan stand
 		// there (PlanWorldView). Read by the next Build.
 		bool NoSurroundings = false;

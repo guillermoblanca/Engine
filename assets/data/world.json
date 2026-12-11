@@ -113,6 +113,7 @@
       "adultSeconds": 200.0,
       "breedCooldown": 300.0,
       "starveSeconds": 120.0,
+      "world": {"perHectare": 0.008, "max": 8, "herd": [1, 2], "apart": 300.0},
       "habitat": {"biomes": ["Meadow", "Forest", "Shore"], "zones": ["temperate", "taiga", "steppe"]}
     },
     "rabbit": {
@@ -141,6 +142,7 @@
       "adultSeconds": 120.0,
       "breedCooldown": 150.0,
       "starveSeconds": 40.0,
+      "world": {"perHectare": 0.08, "max": 40, "herd": [2, 4], "apart": 60.0},
       "habitat": {"biomes": ["Meadow", "Shore"], "zones": ["temperate", "steppe"], "maxSlope": 25.0}
     },
     "tortoise": {
@@ -169,6 +171,7 @@
       "adultSeconds": 600.0,
       "breedCooldown": 900.0,
       "starveSeconds": 400.0,
+      "world": {"perHectare": 0.02, "max": 12, "herd": [1, 2], "apart": 120.0},
       "habitat": {"biomes": ["Meadow", "Shore", "Dunes"], "zones": ["temperate", "steppe", "desert"], "maxSlope": 20.0}
     }
   }

@@ -1,0 +1,27 @@
+# T411: the fauna of the whole map and the fish of every school (Ecology.h SeedWorld, GB/Gameplay/FishingSites.h). In the nomad preset (seed 5,
+# the player's camp at -401 153) the species of the temperate valley live all over the map, every school of the lakes has a fishing spot on its
+# bank, the radial hunts an animal and fishes a school, and a save keeps the animals and a spot fished down.
+# Headless: Editor --shell --hidden --step=60 --script=<this>.
+shell new preset nomad
+wait 30
+qa expect "ecology where" "deer .*; [0-9]+ animals, [1-9][0-9]* beyond 500 m of the camp$"
+qa expect "fish sites" "^[1-9][0-9]* schools to fish: [1-9][0-9]* with a fishing site, 0 without"
+colony select Ana
+qa expect "colony radial Grouse_1" "Hunt -> game order sel hunt Grouse_1"
+qa expect "colony radial do hunt" "Ana goes hunting Grouse 1"
+game settle here -318 162
+actor bag Biel add fish_trap
+knowledge grant colony fishing
+colony select Biel
+qa expect "colony radial ground -296.6 113.0" "Fish here -> game order sel use wild_fishing_spot_29"
+qa expect "colony radial do fish" "Biel goes to use wild fishing spot 29"
+wait 6000
+qa expect "tribe log 400" "Ana \(forager\) kills Grouse 1: 1 meat"
+qa expect "actor bag Biel" "fish x[1-9]"
+qa expect "fish sites" "[1-9][0-9]* fished empty$"
+save t411_fauna
+load t411_fauna
+qa expect "ecology where" "deer .*; [0-9]+ animals, [1-9][0-9]* beyond 500 m of the camp$"
+qa expect "fish sites" "with a fishing site, 0 without .* [1-9][0-9]* fished empty$"
+echo t411 fauna: game over the whole map and a fishing spot for every school
+quit

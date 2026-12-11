@@ -119,6 +119,23 @@
             "meat": 3
           }
         },
+        "fowl_snare": {
+          "arm": 60.0,
+          "cost": {
+            "snare": 1
+          },
+          "max": 1,
+          "name": "Fowl snare",
+          "priority": 0.5,
+          "radius": 6.0,
+          "seconds": 4.0,
+          "tag": "Animal.Grouse",
+          "tech": "trapping",
+          "yields": {
+            "feather": 2,
+            "meat": 1
+          }
+        },
         "snare": {
           "arm": 60.0,
           "cost": {

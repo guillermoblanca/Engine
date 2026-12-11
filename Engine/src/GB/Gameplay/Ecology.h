@@ -2,6 +2,7 @@
 #include "GB/Scene/Entity.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/World/Habitat.h"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -105,6 +106,19 @@ namespace GB
 	};
 
 
+	// T411: a species over the whole map from the start of a game (EcologySystem::SeedWorld): herds (HerdMin..HerdMax animals) on the ground of
+	// its habitat, PerHectare animals a hectare of that ground, never more than Max on the map, the herds at least Apart metres from each other.
+	// Max is also its cap from then on (births stop there) when it is over Life.MaxAnimals, the cap of the few let loose round a camp.
+	struct WorldFaunaDef
+	{
+		float PerHectare = 0.0f;         // 0: not spread over the map (only round the camps)
+		int Max = 0;
+		int HerdMin = 1, HerdMax = 1;
+		float Apart = 60.0f;
+		bool Any() const { return PerHectare > 0.0f && Max > 0; }
+		bool operator==(const WorldFaunaDef&) const = default;
+	};
+
 	struct SpeciesDef
 	{
 		std::string Id;                  // "rabbit"
@@ -123,6 +137,8 @@ namespace GB
 		float LegSeconds = 5.0f;         // a new leg of its wander every this many seconds of age
 		EcologyConfig Life;
 		HabitatDef Habitat;              // where it lives ("habitat": see HabitatDef)
+		WorldFaunaDef World;             // T411: over the whole map ("world": { "perHectare", "max", "herd": [min, max], "apart" })
+		int Cap() const { return std::max(Life.MaxAnimals, World.Max); }   // how many there may be at once on a seeded map (EcologySystem::CapOf)
 		bool Hunts() const { return !Eats.empty() && Eats.front().rfind("Animal.", 0) == 0; }
 		bool operator==(const SpeciesDef&) const = default;
 	};
@@ -177,6 +193,16 @@ namespace GB
 		// The nearest spot of a species' habitat within `radius` of `near` (rings outward every 4 m): false when there is none.
 		bool FindHabitat(const SpeciesDef& species, glm::vec2 near, float radius, glm::vec2& out) const;
 		void Update(double clock, float dt);
+		// T411: the fauna of the whole map at the start of a game: every species with a "world" spread in herds over the ground of its habitat
+		// between `min` and `max` (a grid of kWorldCell metres, each cell asked once; deterministic: Seed and the species). Once a game: false
+		// (and nothing made) when it was done already (saved with the ecology; a scene with no animals left is seeded again) or there is no Place.
+		// `report`: "212 animals over the map: 40 deer, ...".
+		static constexpr float kWorldCell = 32.0f;
+		bool SeedWorld(glm::vec2 min, glm::vec2 max, std::string* report = nullptr);
+		bool WorldSeeded() const { return m_WorldSeeded; }
+		// How many of a species there may be at once: its Life.MaxAnimals, and its World.Max once the map was seeded (a world without it, a test
+		// meadow, keeps the caps of before).
+		int CapOf(const SpeciesDef& s) const { return m_WorldSeeded ? s.Cap() : s.Life.MaxAnimals; }
 
 		int Count() const;                                // every animal
 		int Count(const std::string& species) const;
@@ -198,6 +224,16 @@ namespace GB
 		struct Walk { glm::vec2 Home{ 0.0f }, Target{ 0.0f }; std::string Plant; float Eating = 0.0f; bool Has = false; EntityId Id = NullEntity; };
 		struct Counts { int Born = 0, Starved = 0, Eaten = 0, Killed = 0; };
 		struct Plant { std::string Name; glm::vec2 At; };
+		// T411: the plants of a diet in cells of kPlantCell metres, so a hungry grazer asks the cells within its sight, not every plant of the map;
+		// listed again only when the set of plants changes (Signature), not at every birth or death of an animal.
+		static constexpr float kPlantCell = 32.0f;
+		struct PlantList
+		{
+			std::vector<Plant> All;
+			std::map<std::pair<int, int>, std::vector<uint32_t>> Cells;
+			uint64_t Signature = 0;
+			bool Built = false;
+		};
 
 		EntityId Make(const SpeciesDef& species, const glm::vec3& at, float food, float age);
 		const SpeciesDef* SpeciesOf(const AbilitySystemComponent& a) const;
@@ -215,9 +251,10 @@ namespace GB
 		std::map<std::string, Counts> m_Counts;   // species -> what happened to them
 		// The plants of each species' diet and where they stand, kept while the scene's systems and entities stay as many (plants do not move;
 		// whether one still has something is asked at the moment of choosing).
-		std::map<std::string, std::vector<Plant>> m_Plants;
+		std::map<std::string, PlantList> m_Plants;
 		uint64_t m_PlantsRevision = 0;
-		size_t m_PlantsEntities = 0;
+		uint64_t PlantSignature(const SpeciesDef& s) const;
+		bool m_WorldSeeded = false;   // T411: SeedWorld ran in this game (saved)
 		// The systems that may be animals (every species' tag is Animal.<something>), listed again only when the world gains or loses one: the
 		// scan of every system (thousands of resource nodes) cost more than the animals themselves.
 		mutable TaggedSystems m_Animals{ { "Animal" } };

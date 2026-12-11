@@ -1,4 +1,5 @@
 #include "GB/Gameplay/WorldResources.h"
+#include "GB/Gameplay/FishingSites.h"
 #include "GB/World/TreeLibrary.h"
 #include "GB/World/WorldGen.h"
 #include "GB/World/Water/WaterField.h"
@@ -359,6 +360,7 @@ namespace GB
 		Occupancy taken(8.0f), blockers(8.0f);
 		for (const ResourceGround::Blocker& b : ground.Blockers) blockers.Add(b.At, b.Radius);
 		PlanBase(ground, nodes, seed, density, taken, blockers, spots);
+		if (ground.Fish) AddFishingSites(spots, ground, ground.Fish(), nodes);   // T411: after every other node (their names stay)
 		return spots;
 	}
 
@@ -370,6 +372,7 @@ namespace GB
 		for (const ResourceGround::Blocker& b : ground.Blockers) blockers.Add(b.At, b.Radius);
 		PlanBase(ground, nodes, seed, config.Abundance, taken, blockers, spots);
 		PlanPatches(ground, nodes, config, seed, taken, blockers, spots);
+		if (ground.Fish) AddFishingSites(spots, ground, ground.Fish(), nodes);   // T411: after every other node (their names stay)
 		return spots;
 	}
 
@@ -530,6 +533,8 @@ namespace GB
 			return w->WaterDistanceAt(x, z);
 		};
 		g.WaterDepth = [t](float x, float z) { return std::max(0.0f, t->GetWaterLevelAt(x, z) - t->GetHeight(x, z)); };
+		// T411: the schools as the editor draws them (WorldInstance::BuildFish: the world's seed and its habitats)
+		g.Fish = [w, t] { return PlanFishSchools(*t, FishSchoolRules{}, w->Desc.Seed, w->Probe()); };
 		g.InSea = [t](float x, float z) { const LakeBody* body = t->Water().MoreLakeAt(x, z); return body && body->Sea; };
 		// the climate: a world of zones (a continent, a site of the plan) by its zone fields and its temperature; a world of one climate by its type
 		const WorldType type = world.Desc.Type;

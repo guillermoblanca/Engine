@@ -1540,11 +1540,12 @@ namespace GB::Editor
 			for (char& ch : s) if (ch == '\n') ch = '|';
 			return { true, s };
 		});
-		c.Register("fish", "fish [on|off|<kind>|birds|gulls|crows|pigeons|eagles|vultures|herons]: the schools of fish, dolphins and turtles of the world's water (the nearest to the camera first; of one kind: reef, open, lake, trout, dolphin, turtle), its flocks of birds (of one kind), or shows or hides them all",
+		c.Register("fish", "fish [on|off|sites|<kind>|birds|gulls|crows|pigeons|eagles|vultures|herons]: the schools of fish, dolphins and turtles of the world's water (the nearest to the camera first; of one kind: reef, open, lake, trout, dolphin, turtle), its flocks of birds (of one kind), or shows or hides them all; sites: how many schools have a fishing spot on their bank (T411)",
 			[this](const std::vector<std::string>& a) -> CommandResult
 			{
 				if (!m_World.IsBuilt()) return { false, "no world" };
 				if (!a.empty() && (a[0] == "on" || a[0] == "off")) { m_World.ShowFish = a[0] == "on"; return { true, std::string("fish ") + a[0] }; }
+				if (!a.empty() && a[0] == "sites") return { true, FishingSitesReport() };   // T411: each school's fishing spot
 				const glm::vec2 eye(m_Camera.Position.x, m_Camera.Position.z);
 				if (!a.empty() && (a[0] == "birds" || a[0] == "gulls" || a[0] == "crows" || a[0] == "pigeons" || a[0] == "eagles" || a[0] == "vultures" || a[0] == "herons"))
 				{
@@ -1740,7 +1741,7 @@ namespace GB::Editor
 			AddToScene(*m_Instance, m_Scene, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), m_ModelPosition), m_ModelYaw, glm::vec3(0, 1, 0)), glm::vec3(m_ModelScale)));
 		if (m_DrawActors) m_ActorRenderer.AddToScene(m_Actors, m_Scene);
 		part(kBuildActors);
-		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); if (m_Undergrowth) { SyncTakenUndergrowth(); m_World.AddUndergrowth(m_Scene); } m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
+		if (m_World.IsBuilt()) { m_World.FollowCamera(m_Camera.Position); UpdateFishFullness(m_FrameDt); m_World.AddFish(m_Scene, m_FrameDt); m_World.AddWaterfalls(m_Scene, m_FrameDt); if (m_Undergrowth) { SyncTakenUndergrowth(); m_World.AddUndergrowth(m_Scene); } m_World.ApplyLocalAir(m_Scene, m_Orbit.Target, m_Tod.Hours); }
 		m_PlanView.Species = &m_Ecology.Species;   // (the herds of the plan's chunks: the ecology's grazing species, PlanFauna.h)
 		m_PlanView.Visuals = &m_Visuals.Cache();   // (the villages' buildings and fields: the era 1's models and the crops' materials)
 		SyncPlanVillages();

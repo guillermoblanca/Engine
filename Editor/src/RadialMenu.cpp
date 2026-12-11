@@ -16,6 +16,7 @@
 #include "GB/Game/Workshops.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
+#include "GB/Gameplay/FishingSites.h"
 #include "GB/Input/InputSource.h"
 #include <algorithm>
 #include <cctype>
@@ -284,6 +285,13 @@ namespace GB::Editor
 						{ "game fell " + Num(best->Position.x) + " " + Num(best->Position.z) }, false);
 				}
 			}
+			// T411: on the water over a school of fish, its fishing spot on the bank (FishingSites.h): fished by the people selected now, or marked
+			if (const std::string spot = target.Name.empty() ? FishingSiteAt(target.At) : std::string(); !spot.empty() && (any ? knows("use", kFishingNode) : knows("designate", kFishingNode)))
+			{
+				const size_t fish = add("fish", "fish", "Fish here", any ? "The people selected fish here now, from the bank" : "For the clan: whoever can fish takes it",
+					{ any ? "game order sel use " + Word(spot) : "game designate " + Word(spot) }, false);
+				if (const AbilitySystemComponent* node = m_Gameplay.Find(spot); node && ResourceSystem::Amount(*node) <= 0) off(fish, "Fished empty: the fish come back in a while");
+			}
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281
 			add("build_here", "build", "Build here...", "The buildings, to place one here", { "director hand build" }, false);
@@ -350,7 +358,7 @@ namespace GB::Editor
 			off(add("invite", "migrate", "Invite to join", "Ask this person to join your clan", {}, false), later);
 			break;
 		case K::Animal:
-			off(add("hunt", "hunt", "Hunt", "The people selected hunt it", {}, false), later);
+			if (knows("hunt")) add("hunt", "hunt", "Hunt", "The people selected hunt it", { "game order sel hunt " + name }, true);   // T411
 			off(add("follow", "expedition", "Follow", "The people selected follow it", {}, false), "Only with the people of your clan, for now");
 			break;
 		case K::Site:

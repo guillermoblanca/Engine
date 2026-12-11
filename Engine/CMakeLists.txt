@@ -137,6 +137,7 @@ add_library(GB_Sim STATIC
     src/GB/Gameplay/ContentPack.cpp
     src/GB/Gameplay/Resources.cpp
     src/GB/Gameplay/WorldResources.cpp
+    src/GB/Gameplay/FishingSites.cpp
     src/GB/Gameplay/Buildings.cpp
     src/GB/Gameplay/SiteChoice.cpp
     src/GB/Gameplay/Interactives.cpp

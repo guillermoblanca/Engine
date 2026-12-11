@@ -223,6 +223,8 @@ gb_editor_script_test(editor_colony_guide colony_guide.txt "guide: the map, its 
 gb_editor_script_test(editor_undergrowth undergrowth.txt "undergrowth: fallen trunks and shrubs give wood" --shell --step=60)
 # T410: every tree of the world is wood: none without a node to become, and the radial's "Fell" on one (Felling.h)
 gb_editor_script_test(editor_world_trees world_trees.txt "world trees: every tree is wood" --shell --step=60)
+# T411: the fauna over the whole map, a fishing spot for every school, the radial's hunt and fishing, and a save that keeps them
+gb_editor_script_test(editor_t411_fauna t411_fauna.txt "t411 fauna: game over the whole map" --shell --step=60)
 # TL3/TL4: a worker assigned to the bench and an order kept there (Workshops.cpp)
 gb_editor_script_test(editor_tl3_workshop tl3_workshop.txt "workshops: Cleo works at the bench" --shell --step=60)
 # TL9: the workshop's sheet through the commands its clicks queue (ColonyWorkshop.cpp): a worker picked and an order added from the sheet

@@ -589,14 +589,18 @@ namespace GB::Editor
 				scene.Objects.push_back(std::move(o));
 			}
 		}
-		for (const FishSchool& s : m_FishSchools)
+		for (size_t si = 0; si < m_FishSchools.size(); ++si)
 		{
+			const FishSchool& s = m_FishSchools[si];
 			if (glm::distance(viewer, s.Home) > kFishDistance + s.Radius) continue;
+			const float full = si < FishFullness.size() ? std::clamp(FishFullness[si], 0.0f, 1.0f) : 1.0f;   // T411: its fishing spot fished empty
+			if (full <= 0.0f) continue;
 			const std::vector<FishLook>& looks = m_FishLooks[static_cast<int>(s.Kind)];
 			if (looks.empty()) continue;
 			const FishLook& look = looks[s.Seed % looks.size()];
 			m_FishPoses.clear();
 			PoseSchool(s, m_FishTime, m_FishPoses);
+			if (full < 1.0f) m_FishPoses.resize(static_cast<size_t>(std::max(1.0f, std::ceil(full * static_cast<float>(m_FishPoses.size())))));
 			for (const FishPose& p : m_FishPoses)
 			{
 				RenderObject o;

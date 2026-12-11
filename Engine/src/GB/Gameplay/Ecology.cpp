@@ -335,6 +335,27 @@ namespace GB
 			return out;
 		}
 
+		// T411: { "perHectare": f, "max": n, "herd": [min, max], "apart": m }
+		std::string ReadWorld(const Json& o, WorldFaunaDef& w)
+		{
+			if (!o.is_object()) return "expected an object";
+			w = WorldFaunaDef{};
+			for (const auto& [key, v] : o.items())
+				if (key != "perHectare" && key != "max" && key != "herd" && key != "apart") return "unknown field '" + key + "' (perHectare, max, herd, apart)";
+			float most = 0.0f;
+			std::string e;
+			if (!(e = Number(o, "perHectare", w.PerHectare, 0.0f, false)).empty() || !(e = Number(o, "max", most, 0.0f, false)).empty() || !(e = Number(o, "apart", w.Apart, 0.0f, false)).empty()) return e;
+			w.Max = static_cast<int>(most);
+			if (const auto it = o.find("herd"); it != o.end())
+			{
+				if (!it->is_array() || it->size() != 2 || !(*it)[0].is_number_integer() || !(*it)[1].is_number_integer()) return "herd must be [least, most]";
+				w.HerdMin = (*it)[0].get<int>();
+				w.HerdMax = (*it)[1].get<int>();
+				if (w.HerdMin < 1 || w.HerdMax < w.HerdMin) return "herd must be [least, most] with 1 <= least <= most";
+			}
+			return {};
+		}
+
 		std::string ReadSpecies(const std::string& id, const Json& o, SpeciesDef& d)
 		{
 			if (!o.is_object()) return "expected an object";
@@ -381,6 +402,8 @@ namespace GB
 			d.Life.MaxAnimals = static_cast<int>(maxAnimals);
 			if (const auto it = o.find("habitat"); it != o.end())
 				if (const std::string h = ReadHabitat(*it, d.Habitat); !h.empty()) return "habitat: " + h;
+			if (const auto it = o.find("world"); it != o.end())
+				if (const std::string w = ReadWorld(*it, d.World); !w.empty()) return "world: " + w;
 			if (d.SpawnFood > 1.0f || d.NewbornFood > d.Life.FoodMax || d.Life.HungryBelow > d.Life.FoodMax) return "spawnFood is a part of foodMax (0..1), and newbornFood and hungryBelow cannot pass foodMax";
 			return {};
 		}
@@ -436,6 +459,8 @@ namespace GB
 				{ "eatReach", Round3(l.EatReach) }, { "eatSeconds", Round3(l.EatSeconds) }, { "foodPerMeal", Round3(l.FoodPerPlant) }, { "breedAbove", Round3(l.BreedAbove) },
 				{ "adultSeconds", Round3(l.AdultSeconds) }, { "breedCooldown", Round3(l.BreedCooldown) }, { "starveSeconds", Round3(l.StarveSeconds) } };
 			if (d.Habitat.Any() || d.Habitat != HabitatDef{}) out[id]["habitat"] = HabitatToJson(d.Habitat);
+			if (d.World != WorldFaunaDef{})
+				out[id]["world"] = { { "perHectare", Round3(d.World.PerHectare) }, { "max", d.World.Max }, { "herd", { d.World.HerdMin, d.World.HerdMax } }, { "apart", Round3(d.World.Apart) } };
 		}
 		return out.dump(2);
 	}
@@ -487,11 +512,14 @@ namespace GB
 		m_Ground = std::move(ground);
 		m_Walks.clear();
 		m_Serials.clear();
+		m_Plants.clear();
+		bool animals = false;
 		for (const std::string& name : gameplay.Names())
 		{
 			const AbilitySystemComponent* a = gameplay.Find(name);
 			const SpeciesDef* s = a ? SpeciesOf(*a) : nullptr;
 			if (!s) continue;
+			animals = true;
 			const std::string prefix = s->Name + " ";
 			if (name.rfind(prefix, 0) == 0) m_Serials[s->Id] = std::max(m_Serials[s->Id], std::atoi(name.c_str() + prefix.size()));
 			Walk& w = m_Walks[name];
@@ -502,6 +530,9 @@ namespace GB
 				w.Target = w.Home;
 			}
 		}
+		// T411: a scene with no animals is a new world (its map not seeded yet); one with animals keeps what it was (a bind in the middle of a
+		// game, or after a load, whose FromJson said it)
+		if (!animals) m_WorldSeeded = false;
 	}
 
 	EntityId EcologySystem::Make(const SpeciesDef& s, const glm::vec3& at, float food, float age)
@@ -559,7 +590,7 @@ namespace GB
 		if (Restricted(s) && !FindHabitat(s, centre, s.Habitat.Search, centre)) return 0;   // nowhere for it here
 		int made = 0;
 		const int present = Count(species);
-		for (int i = 0; i < count && present + made < s.Life.MaxAnimals; ++i, ++made)
+		for (int i = 0; i < count && present + made < CapOf(s); ++i, ++made)
 		{
 			const float angle = static_cast<float>(i) * 2.399963f;   // the golden angle: they do not pile up
 			const float r = 0.6f * std::sqrt(static_cast<float>(i) + 1.0f);
@@ -616,6 +647,103 @@ namespace GB
 		m_Walks.erase(name);
 	}
 
+	uint64_t EcologySystem::PlantSignature(const SpeciesDef& s) const
+	{
+		// how many plants each tag of the diet lists, and which (the names live in the world's map: their addresses are the systems')
+		uint64_t h = 1469598103934665603ull;
+		for (const std::string& t : s.Eats)
+		{
+			const std::vector<GameplayWorld::Tagged>& list = m_Gameplay->WithTag(t);
+			h = (h ^ static_cast<uint64_t>(list.size())) * 1099511628211ull;
+			for (const GameplayWorld::Tagged& p : list) h = (h ^ static_cast<uint64_t>(reinterpret_cast<uintptr_t>(p.Name))) * 1099511628211ull;
+		}
+		return h;
+	}
+
+	bool EcologySystem::SeedWorld(glm::vec2 min, glm::vec2 max, std::string* report)
+	{
+		if (report) report->clear();
+		if (!m_Entities || !m_Gameplay || !m_Place || (m_WorldSeeded && Count() > 0)) return false;   // (once a game: a world emptied of animals may be seeded again)
+		m_WorldSeeded = true;
+		auto hash = [this](uint32_t a, uint32_t b, uint32_t c)
+		{
+			uint32_t h = 2166136261u ^ Seed ^ 0x5EEDFA0Au;
+			h = (h ^ a) * 16777619u;
+			h = (h ^ b) * 16777619u;
+			h = (h ^ c) * 2654435761u;
+			h ^= h >> 15;
+			h *= 2246822519u;
+			h ^= h >> 13;
+			return h;
+		};
+		auto unit = [](uint32_t h) { return static_cast<float>(h & 0xFFFFFFu) / 16777216.0f; };
+		auto idOf = [](const std::string& id) { uint32_t h = 2166136261u; for (const char c : id) h = (h ^ static_cast<uint32_t>(static_cast<unsigned char>(c))) * 16777619u; return h; };
+
+		// every cell of the map asked once: a spot jittered in it, and what it is to the habitats
+		struct Cell { glm::vec2 At; HabitatSample Spot; };
+		std::vector<Cell> cells;
+		const int nx = std::max(1, static_cast<int>((max.x - min.x) / kWorldCell)), nz = std::max(1, static_cast<int>((max.y - min.y) / kWorldCell));
+		cells.reserve(static_cast<size_t>(nx) * static_cast<size_t>(nz));
+		for (int ix = 0; ix < nx; ++ix)
+			for (int iz = 0; iz < nz; ++iz)
+			{
+				const uint32_t h = hash(static_cast<uint32_t>(ix), static_cast<uint32_t>(iz), 1u);
+				const glm::vec2 at = min + glm::vec2((static_cast<float>(ix) + 0.2f + 0.6f * unit(h)) * kWorldCell, (static_cast<float>(iz) + 0.2f + 0.6f * unit(h >> 7 ^ h << 9)) * kWorldCell);
+				Cell c{ at, {} };
+				if (!Sample(at, c.Spot) || c.Spot.Cover == Biome::Water) continue;   // (nothing grazes in the lake)
+				cells.push_back(c);
+			}
+		const float cellHectares = kWorldCell * kWorldCell / 10000.0f;
+		std::map<std::string, int> made;
+		int total = 0;
+		for (const auto& [id, s] : Species)   // (in id order: the same map, seed and data always give the same herds)
+		{
+			if (!s.World.Any()) continue;
+			std::vector<std::pair<uint32_t, size_t>> fit;   // (its hash, the cell)
+			const uint32_t sid = idOf(id);
+			for (size_t i = 0; i < cells.size(); ++i)
+				if (!s.Habitat.Any() || HabitatAccepts(s.Habitat, cells[i].Spot)) fit.push_back({ hash(sid, static_cast<uint32_t>(i), 2u), i });
+			if (fit.empty()) continue;
+			const int present = Count(id);
+			const int want = std::min(s.World.Max - present, static_cast<int>(std::lround(s.World.PerHectare * cellHectares * static_cast<float>(fit.size()))));
+			if (want <= 0) continue;
+			std::sort(fit.begin(), fit.end());
+			std::vector<glm::vec2> homes;
+			int n = 0;
+			for (const auto& [h, i] : fit)
+			{
+				if (n >= want) break;
+				const glm::vec2 home = cells[i].At;
+				if (std::any_of(homes.begin(), homes.end(), [&](const glm::vec2& o) { return glm::distance(o, home) < s.World.Apart; })) continue;
+				homes.push_back(home);
+				const int herd = std::min(want - n, s.World.HerdMin + static_cast<int>(unit(h >> 3) * static_cast<float>(s.World.HerdMax - s.World.HerdMin + 1) * 0.999f));
+				for (int k = 0; k < herd; ++k, ++n)
+				{
+					const float angle = static_cast<float>(k) * 2.399963f + 6.2831853f * unit(h >> 5);
+					glm::vec2 p = home + glm::vec2(std::cos(angle), std::sin(angle)) * (1.5f * std::sqrt(static_cast<float>(k) + 1.0f));
+					if (!InHabitat(s, p)) p = home;
+					// not all of a kind hungry, nor ready to breed, at the same moment
+					const uint32_t ha = hash(sid, static_cast<uint32_t>(n), 3u);
+					const EntityId e = Make(s, { p.x, 0.0f, p.y }, s.Life.FoodMax * s.SpawnFood * (0.75f + 0.25f * unit(ha)), s.Life.AdultSeconds * (1.0f + unit(ha >> 8)));
+					if (const Entity* ent = m_Entities->Find(e))
+					{
+						if (AbilitySystemComponent* a = m_Gameplay->Find(ent->Name)) a->Attributes().SetBase("Cooldown", s.Life.BreedCooldown * unit(ha >> 4));
+						if (const auto w = m_Walks.find(ent->Name); w != m_Walks.end()) w->second.Home = home;   // (the herd keeps one home range)
+					}
+				}
+			}
+			made[s.Plural] = n;
+			total += n;
+		}
+		if (report)
+		{
+			std::string out;
+			for (const auto& [plural, n] : made) if (n > 0) out += (out.empty() ? "" : ", ") + std::to_string(n) + " " + plural;
+			*report = std::to_string(total) + " animals over the map" + (out.empty() ? std::string() : ": " + out);
+		}
+		return true;
+	}
+
 	void EcologySystem::Update(double clock, float dt)
 	{
 		if (!m_Entities || !m_Gameplay) return;
@@ -631,25 +759,32 @@ namespace GB
 		// The plants each grazer may eat and where they stand, listed the first time one looks for food and kept from update to update while the
 		// scene's systems stay the same and its entities as many (the search by name is linear in the entities of the scene, and plants do not
 		// move). Whether a plant still has something is asked again at the moment of choosing.
-		if (m_PlantsRevision != m_Gameplay->Revision() || m_PlantsEntities != m_Entities->Count())   // (a node gone or a new one: list them again)
+		// T411: a change of the systems (an animal born or dead is one) only asks whether the set of plants changed (PlantSignature, from the
+		// world's lists by tag); their places are read again only then.
+		const bool revised = m_PlantsRevision != m_Gameplay->Revision();
+		m_PlantsRevision = m_Gameplay->Revision();
+		std::map<std::string, PlantList>& plants = m_Plants;   // species -> the plants of its diet
+		auto listPlants = [&](const SpeciesDef& s) -> const PlantList&
 		{
-			m_Plants.clear();
-			m_PlantsRevision = m_Gameplay->Revision();
-			m_PlantsEntities = m_Entities->Count();
-		}
-		std::map<std::string, std::vector<Plant>>& plants = m_Plants;   // species -> the plants of its diet
-		auto listPlants = [&](const SpeciesDef& s) -> const std::vector<Plant>&
-		{
-			if (const auto it = plants.find(s.Id); it != plants.end()) return it->second;
-			std::vector<Plant>& list = plants[s.Id];
-			for (const auto& [n, system] : m_Gameplay->Systems())
+			PlantList& list = plants[s.Id];
+			if (list.Built && !revised) return list;
+			const uint64_t signature = PlantSignature(s);
+			if (list.Built && list.Signature == signature) return list;
+			list = PlantList{};
+			list.Built = true;
+			list.Signature = signature;
+			std::vector<std::pair<const std::string*, const AbilitySystemComponent*>> found;
+			for (const std::string& t : s.Eats)
+				for (const GameplayWorld::Tagged& p : m_Gameplay->WithTag(t)) found.push_back({ p.Name, p.System });
+			std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return *a.first < *b.first; });   // (name order, as the scan of before)
+			found.erase(std::unique(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first == b.first; }), found.end());
+			for (const auto& [n, system] : found)
 			{
-				const AbilitySystemComponent* plant = system.get();
-				if (!plant || !std::any_of(s.Eats.begin(), s.Eats.end(), [&](const std::string& t) { return plant->HasTag(t); })) continue;
-				const EntityId pid = m_Entities->FindByName(n);
+				const EntityId pid = m_Entities->FindByName(*n);
 				if (pid == NullEntity) continue;
 				const glm::vec4 pp = m_Entities->WorldMatrix(pid)[3];
-				list.push_back({ n, { pp.x, pp.z } });
+				list.Cells[{ static_cast<int>(std::floor(pp.x / kPlantCell)), static_cast<int>(std::floor(pp.z / kPlantCell)) }].push_back(static_cast<uint32_t>(list.All.size()));
+				list.All.push_back({ *n, { pp.x, pp.z } });
 			}
 			return list;
 		};
@@ -718,13 +853,30 @@ namespace GB
 					}
 				}
 				else
-					for (const Plant& p : listPlants(s))
-					{
-						const AbilitySystemComponent* plant = m_Gameplay->Find(p.Name);
-						if (!plant || ResourceSystem::Amount(*plant) <= 0) continue;
-						const float d = glm::distance(pos, p.At);
-						if (d < best) { best = d; w.Plant = p.Name; w.Target = p.At; }
-					}
+				{
+					// the cells within its sight (T411), each plant in the order it was listed: the nearest with something left
+					const PlantList& list = listPlants(s);
+					const int x0 = static_cast<int>(std::floor((pos.x - s.Sight) / kPlantCell)), x1 = static_cast<int>(std::floor((pos.x + s.Sight) / kPlantCell));
+					const int z0 = static_cast<int>(std::floor((pos.y - s.Sight) / kPlantCell)), z1 = static_cast<int>(std::floor((pos.y + s.Sight) / kPlantCell));
+					uint32_t chosen = UINT32_MAX;
+					for (int cx = x0; cx <= x1; ++cx)
+						for (int cz = z0; cz <= z1; ++cz)
+						{
+							const auto cell = list.Cells.find({ cx, cz });
+							if (cell == list.Cells.end()) continue;
+							for (const uint32_t i : cell->second)
+							{
+								const Plant& p = list.All[i];
+								const float d = glm::distance(pos, p.At);
+								if (d > best || (d == best && (chosen == UINT32_MAX || i > chosen))) continue;
+								const AbilitySystemComponent* plant = m_Gameplay->Find(p.Name);
+								if (!plant || ResourceSystem::Amount(*plant) <= 0) continue;
+								best = d;
+								chosen = i;
+							}
+						}
+					if (chosen != UINT32_MAX) { w.Plant = list.All[chosen].Name; w.Target = list.All[chosen].At; }
+				}
 			}
 			if (hunts && !w.Plant.empty())   // the prey runs on: follow it, or give up when it is gone (caught by another, starved) or out of sight
 			{
@@ -793,7 +945,7 @@ namespace GB
 			e.Transform.Position = { pos.x, GroundAt(pos.x, pos.y), pos.y };
 
 			// breeding
-			if (population[s.Id] < life.MaxAnimals && season != Season::Winter && at.Current("Food") >= life.BreedAbove
+			if (population[s.Id] < CapOf(s) && season != Season::Winter && at.Current("Food") >= life.BreedAbove
 				&& at.Current("Age") >= life.AdultSeconds && at.Current("Cooldown") <= 0.0f)
 			{
 				at.SetBase("Cooldown", life.BreedCooldown);
@@ -846,6 +998,7 @@ namespace GB
 		}
 		// the totals as before (a save of rabbits alone reads the same), and each species' own counters when there is more than the rabbits
 		Json j{ { "born", Born() }, { "starved", Starved() }, { "eaten", Eaten() }, { "walks", walks } };
+		if (m_WorldSeeded) j["world"] = true;   // T411 (only when set: a save of before reads the same)
 		const bool others = std::any_of(m_Counts.begin(), m_Counts.end(), [](const auto& c) { return c.first != "rabbit"; }) || Killed() > 0;
 		if (others)
 		{
@@ -887,6 +1040,7 @@ namespace GB
 				if (c.Born == 0 && c.Starved == 0 && c.Eaten == 0) counts.clear();
 			}
 			m_Counts = std::move(counts);
+			m_WorldSeeded = j.value("world", false);
 			for (auto& [name, w] : walks)
 				if (const auto it = m_Walks.find(name); it != m_Walks.end()) it->second = w;   // (an animal the scene does not have is dropped)
 		}

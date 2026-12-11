@@ -727,6 +727,7 @@
    "Gazelle": "gacela",
    "Duck": "ánade",
    "Wolf": "lobo",
+   "Aurochs": "uro",
    "Bear": "oso"
   },
   "ability": {
@@ -1112,6 +1113,7 @@
   "gazelle": "Gacela",
   "duck": "Ánade",
   "wolf": "Lobo",
+  "aurochs": "Uro",
   "campfire": "la hoguera",
   "well": "Pozo",
   "timber house": "Casa de madera",

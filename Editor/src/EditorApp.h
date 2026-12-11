@@ -225,6 +225,25 @@ namespace GB::Editor
 		void RegisterSocialCommands();
 		std::string SpawnWildlife(const Tribe& tribe);
 		void DrawSocialSection();
+		// T411 (EditorSocial.cpp, GB/Gameplay/FishingSites.h): the fishing spot of each school of the world's water (by school: its name, "" none),
+		// its bank found once per world and the spots read again when the scene's systems change; `fish sites` counts them; each half second the
+		// schools of a spot fished empty show fewer fish (WorldInstance::FishFullness).
+		struct FishingLinks
+		{
+			const GeneratedWorld* World = nullptr;
+			size_t Schools = 0;
+			std::vector<glm::vec2> Banks;
+			std::vector<char> HasBank;
+			uint64_t Revision = 0;
+			std::vector<std::string> Sites;
+			float Timer = 0.0f;
+		};
+		mutable FishingLinks m_FishingLinks;
+		const std::vector<std::string>& FishingSiteNames() const;
+		void UpdateFishFullness(float dt);
+		std::string FishingSitesReport() const;
+		// The fishing spot of the school nearest `at` (on the water: within the school's circle and a few metres more), "" when none.
+		std::string FishingSiteAt(const glm::vec3& at) const;
 		// H15 (GameMode.cpp): `play` makes a game and puts the player in clan 0; `game <action>` is what its keys do; each frame the keys, the
 		// quality, the body and camera of the player, the news; the interface over the viewport and the clan panel.
 		void RegisterGameCommands();

@@ -178,7 +178,9 @@ namespace GB
 			if (const std::string why = ctx.ColonyDo->TransplantPrepare(m, joined(), d); !why.empty())
 				return { false, why.rfind("does not know", 0) == 0 || why.rfind("cannot get", 0) == 0 ? member + " " + why : why };
 		}
-		else return { false, "unknown order " + verb + " (goto, use, build, deliver, talk, follow, cancel)" };
+		else if (verb == "hunt")   // T411: no mandate (a hunt is a fight, and a fight cuts a mandate): the clan's own hunt takes it from here
+			return Hunt(ctx, m, joined());
+		else return { false, "unknown order " + verb + " (goto, use, build, deliver, talk, follow, hunt, cancel)" };
 		// T322: a verb some technology unlocks needs the clan to know one of them ("use" is matched as use:<kind of node>)
 		std::string what;
 		if (verb == "use")
@@ -220,6 +222,50 @@ namespace GB
 			return { true, member + " has already done it (" + Describe(d) + ")" };
 		}
 		return { true, member + " goes to " + Describe(d) };
+	}
+
+	// T411: `hunt <animal>`: the member drops what it was doing and goes after that animal as the clan's hunters do (TribeConflict: the chase, a
+	// group hunt's wait, the kill and its butchering into the store). Nothing is held here: when the hunt ends the member goes back to its own life.
+	ColonyOrders::Reply ColonyOrders::Hunt(TribeContext& ctx, TribeMember& m, const std::string& prey)
+	{
+		const AbilitySystemComponent* animal = ctx.World.Gameplay->Find(prey);
+		if (!animal || !animal->HasTag("Animal") || animal->HasTag("State.Dead")) return { false, "there is no animal called " + prey };
+		const CombatSystem* combat = ctx.World.Combat;
+		if (!combat || (!combat->Rules.HuntFor(*animal) && !combat->Rules.PredatorFor(*animal))) return { false, prey + " is not an animal the clan hunts" };
+		if (const HuntRule* rule = combat->Rules.HuntFor(*animal); rule && !rule->ToolTag.empty() && ctx.World.Items && m.Body->Bag().CountTagged(*ctx.World.Items, rule->ToolTag) == 0)
+			return { false, m.Name + " cannot hunt " + prey + " without a weapon for it (" + rule->ToolTag + ")" };   // (as the clan's own hunters: ConflictJobScore)
+		if (const std::string why = ctx.ColonyDo->TechWhyNot("hunt", ""); !why.empty()) return { false, m.Name + " " + why };
+		glm::vec2 at(0.0f);
+		if (const EntityId e = ctx.World.Entities ? ctx.World.Entities->FindByName(prey) : NullEntity; e != NullEntity)
+		{
+			const glm::vec4 p = ctx.World.Entities->WorldMatrix(e)[3];
+			at = { p.x, p.z };
+			if (ctx.Reach)   // O5: the work is within the reach
+				if (const std::string why = WorkReach::Why(ctx.Reach->Now(ctx), at); !why.empty()) return { false, m.Name + " cannot hunt " + prey + ": " + why };
+		}
+		if (const auto old = m_Mandates.find(m.Name); old != m_Mandates.end())   // (an order it held goes: the hunt is the order now)
+		{
+			if (old->second.Verb == "transplant") ctx.ColonyDo->TransplantAbandon(m, old->second);
+			if (const auto held = ctx.Claims.All().find(old->second.Target); held != ctx.Claims.All().end() && held->second == m.Name) ctx.Claims.Release(old->second.Target);
+			m_Mandates.erase(old);
+		}
+		if (m.Job == "gather" || m.Job == "approach" || m.Job == "stoke") ctx.Claims.Release(m.Detail);
+		ctx.Board.Release(m.Name);
+		m.Job.clear();
+		m.Detail.clear();
+		m.Why.clear();
+		m.Mind.Orders.clear();
+		if (AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name)) asc->CancelAll();
+		UtilityOption o;
+		o.Kind = "hunt";
+		o.Target = prey;
+		o.Where = at;
+		o.Score = 1.0f;
+		o.Commit = 5.0f;
+		o.Note = "ordered";
+		ctx.Do.Say(m, "is ordered to hunt " + prey);
+		if (!ctx.ColonyDo->Execute(m, o)) { ctx.ColonyDo->Decide(m); return { false, m.Name + " cannot hunt " + prey + " now" }; }
+		return { true, m.Name + " goes hunting " + prey };
 	}
 
 	void ColonyOrders::CloseJob(TribeContext& ctx, TribeMember& m)

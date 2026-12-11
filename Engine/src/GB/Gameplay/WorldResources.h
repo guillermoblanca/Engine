@@ -2,6 +2,7 @@
 #include "GB/Scene/Entity.h"
 #include "GB/Gameplay/Items.h"
 #include "GB/Gameplay/Resources.h"
+#include "GB/World/FishSchools.h"
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -35,6 +36,8 @@ namespace GB
 		// The variant of the world's own tree nearest a point (within a few tens of metres; -1: none, or unset). A node drawn as a tree takes it, so it
 		// is of the species the world grows there (spruce in the taiga, acacia in the steppe), not any of the world's recipes (a palm in the taiga).
 		std::function<int(float, float)> TreeVariantAt;
+		// T411: the schools of fish of the world's water (unset = none): each gets a fishing spot on its bank (FishingSites.h, appended by the planners)
+		std::function<std::vector<FishSchool>()> Fish;
 	};
 
 	struct ResourceSpot

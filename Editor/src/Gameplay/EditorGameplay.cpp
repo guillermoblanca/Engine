@@ -716,6 +716,8 @@ namespace GB::Editor
 			// every species in the world: how many, how many stand in their habitat, and the covers and zones they stand on
 			std::map<std::string, std::pair<int, int>> counts;
 			std::map<std::string, std::map<std::string, int>> grounds;
+			const glm::vec2 camp = ActiveTribe().Config.Economy.Camp;   // T411: how many live far from the camp (the whole map, not a ring round it)
+			int far = 0, all = 0;
 			for (const auto& [id, e] : m_SceneEditor.World().All())
 			{
 				if (!e.Gameplay) continue;
@@ -725,6 +727,8 @@ namespace GB::Editor
 					const glm::vec2 p(e.Transform.Position.x, e.Transform.Position.z);
 					auto& c = counts[sid];
 					++c.first;
+					++all;
+					if (glm::distance(p, camp) > 500.0f) ++far;
 					if (m_Ecology.InHabitat(s, p)) ++c.second;
 					HabitatSample spot;
 					if (m_Ecology.Sample(p, spot)) ++grounds[sid][std::string(BiomeName(spot.Cover)) + "/" + ClimateZoneName(spot.Climate.Dominant())];
@@ -737,6 +741,7 @@ namespace GB::Editor
 				for (const auto& [g, n] : grounds[sid]) out += " " + g + " " + std::to_string(n);
 				out += ")";
 			}
+			if (!out.empty()) out += "; " + std::to_string(all) + " animals, " + std::to_string(far) + " beyond 500 m of the camp";
 			return { true, out.empty() ? std::string("no animals") : out };
 		}
 		if (sub == "visuals")

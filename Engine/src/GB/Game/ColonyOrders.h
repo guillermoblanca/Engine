@@ -3,7 +3,8 @@
 //
 // An order is a verb and its target given to one member: `goto x z`, `use <node>` (gather, fell, dig: the node's own ability), `build <site>` (work
 // on an open site, carrying what its phase lacks first), `deliver <site>` (only carry), `talk <member>`, `follow <member>`, `transplant <node|x z>
-// to <x> <z>` (T325: dig a plant up and plant it there, GB/Game/Transplant.h), and `cancel`. While the
+// to <x> <z>` (T325: dig a plant up and plant it there, GB/Game/Transplant.h), `hunt <animal>` (T411: the clan's own hunt takes the member at
+// once; no mandate is held, since the fight of a hunt would cut it) and `cancel`. While the
 // member holds the order (its mandate) its brain does not decide for it, the board does not hand it a job and nobody pulls it into a talk; it
 // carries the order out step by step from here (each step is one of the tribe's own jobs, so its accounting, its log and its telemetry are the
 // usual ones) and goes back to its own life when the order is done. C-3: the order is cut, with a line in the log ("drops the order: very
@@ -95,6 +96,7 @@ namespace GB
 		Outcome StepSite(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
 		Outcome StepTalk(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
 		Outcome StepFollow(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		Reply Hunt(TribeContext& ctx, TribeMember& m, const std::string& prey);   // T411: `hunt <animal>` (no mandate)
 		void End(TribeContext& ctx, TribeMember& m, const std::string& reason, bool decide);   // reason "": done; else cut, with a notice
 		static void CloseJob(TribeContext& ctx, TribeMember& m);   // the job the member is on ends now (the tribe's Finish for its own jobs)
 		static std::string Describe(const Mandate& d);

@@ -1164,6 +1164,8 @@ namespace GB
 						m_Ecology.Spawn({ at.x, ground->GetHeight(at.x, at.y), at.y }, n, species);
 					}
 				}
+				// T411: then the herds of the whole map, as the editor's SpawnWildlife (EcologySystem::SeedWorld)
+				m_Ecology.SeedWorld(ground->GetHeightmap().GetMin(), ground->GetHeightmap().GetMax());
 			}
 			if (setup.HostileClans)
 				for (size_t a = 0; a < all.size(); ++a)
