@@ -116,15 +116,19 @@ int GBTest_farm_zones_scenery(int, char**)
 			Check(after.Plots == before.Plots && after.Walled == before.Walled - before.ByScenery, "the plots it walled are to clear now; the steep ones are still left out");
 
 			// a zone painted over a tree of the scenery: it becomes a node of the data, marked, felled and cleared away; its wall goes at once
+			// (UNI-2: its zone within the camp's work reach of 35 m, GB/Game/WorkReach.h; of those, the tree with the fewest plots to clear: a
+			// tree's wall can hide ground nobody stands on, a slope or the shore, which then waits for good)
 			size_t pick = world.Trees.size();
-			for (size_t i = 0; i < world.Trees.size() && pick == world.Trees.size(); ++i)
+			size_t fewest = 0;
+			for (size_t i = 0; i < world.Trees.size(); ++i)
 			{
 				const glm::vec2 at(world.Trees[i].Position.x, world.Trees[i].Position.z);
 				const float d = glm::distance(at, camp);
-				if (d < 20.0f || d > 90.0f) continue;
+				if (d < 8.0f || d > 34.0f) continue;   // (FarmZones::Check refuses a square past R)
 				const glm::vec2 a = glm::round(at) - glm::vec2(3.0f), b = a + glm::vec2(6.0f);
-				std::vector<glm::vec2> clear;
-				if (FarmZones::Check(t, { a, { b.x, a.y }, b, { a.x, b.y } }, "", nullptr, &clear).Ok && !clear.empty()) pick = i;
+				std::vector<glm::vec2> clear, walled;
+				if (FarmZones::Check(t, { a, { b.x, a.y }, b, { a.x, b.y } }, "", nullptr, &clear, &walled).Ok && !clear.empty() && walled.empty()
+					&& (pick == world.Trees.size() || clear.size() < fewest)) { pick = i; fewest = clear.size(); }
 			}
 			Check(pick < world.Trees.size(), "a tree of the scenery near the camp where a zone can be painted");
 			if (pick < world.Trees.size())
