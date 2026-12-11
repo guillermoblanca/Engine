@@ -46,6 +46,16 @@ namespace GB
 			return true;
 		}
 
+		// The world's trees in a box and, when the host has it, its undergrowth (fallen trunks, shrubs) after them.
+		void TreesAround(const SceneryHost& host, const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
+		{
+			host.Around(lo, hi, out);
+			if (!host.Loose) return;
+			std::vector<SceneryProp> loose;
+			host.Loose(lo, hi, loose);
+			for (SceneryProp& s : loose) out.push_back(std::move(s));
+		}
+
 		// The yield's node type of a tree of the world (nullptr = none in the content).
 		const ResourceNodeDef* YieldDef(const TribeContext& ctx, const SceneryProp& prop)
 		{
@@ -124,7 +134,7 @@ namespace GB
 		const SceneryProp* prop = nullptr;
 		if (ctx.ColonyDo->Scenery())
 		{
-			ctx.ColonyDo->Scenery().Around(at - glm::vec2(kPick), at + glm::vec2(kPick), found);
+			TreesAround(ctx.ColonyDo->Scenery(), at - glm::vec2(kPick), at + glm::vec2(kPick), found);
 			for (const SceneryProp& s : found)
 			{
 				if (s.Kind != PropKind::Tree || NodeFor(ctx, s).empty()) continue;
@@ -207,7 +217,7 @@ namespace GB
 
 		// the world's trees nearest the camp (not on the land another clan holds)
 		std::vector<SceneryProp> found;
-		ctx.ColonyDo->Scenery().Around(camp - glm::vec2(reach), camp + glm::vec2(reach), found);
+		TreesAround(ctx.ColonyDo->Scenery(), camp - glm::vec2(reach), camp + glm::vec2(reach), found);
 		std::vector<std::pair<float, const SceneryProp*>> near;
 		for (const SceneryProp& s : found)
 		{
@@ -225,7 +235,9 @@ namespace GB
 		for (const auto& [d, s] : near)
 		{
 			if (made >= rules.Batch) break;
-			const std::string item = YieldItem(ctx, *s);
+			std::string item = YieldItem(ctx, *s);
+			if (item.empty() && !s->Node.empty())   // (the undergrowth: what its own node gives, a shrub's branches)
+				if (const ResourceNodeDef* def = FarmZones::SceneryDef(ctx, *s); def && !Chopped(*def)) item = def->Item;
 			if (item.empty() || served.count(item) || nearItems.count(item)) continue;
 			const bool lacks = wanted.count(item) != 0, food = hungry && ctx.Do.IsFood(item);
 			if (!lacks && !food) continue;
@@ -238,7 +250,8 @@ namespace GB
 		for (const auto& [d, s] : near)
 		{
 			if (made >= rules.Batch || wood >= forWood) break;
-			if (used.count(s) || !Make(ctx, *s, "the clan has too few trees by its camp")) continue;
+			const ResourceNodeDef* def = FarmZones::SceneryDef(ctx, *s);
+			if (used.count(s) || !def || !Chopped(*def) || !Make(ctx, *s, "the clan has too few trees by its camp")) continue;
 			++wood;
 			++made;
 		}

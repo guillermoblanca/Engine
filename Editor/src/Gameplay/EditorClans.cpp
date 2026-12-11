@@ -6,6 +6,7 @@
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Game/StartSites.h"
+#include "GB/World/Trees.h"
 #include <chrono>
 #include <algorithm>
 #include <cstdlib>
@@ -32,9 +33,45 @@ namespace GB::Editor
 	// T343: the scene's trees and rocks for the farm zones that clear them (GB/Game/Scenery.h). A prop's wall is the one the actors' host gives it
 	// (PlayerMode::MakeHost): a trunk 0.3 m at scale 1, a rock a little less than its bounding sphere. Removed, the grid follows within a second
 	// (EditorApp's navigation sync) and the save keeps it as a change of the world's baseline.
+	// The node type a piece of the undergrowth becomes (Felling.h): a fallen trunk logs (with an axe), a shrub or a sapling branches (by hand);
+	// a stump nothing ("" ). Its index in GeneratedWorld::Undergrowth from a node's or a prop's name ("Undergrowth N", "scenery fallen trunk N").
+	namespace
+	{
+		const char* UndergrowthNode(const GeneratedWorld& world, const TreePlacement& pl)
+		{
+			if (pl.Variant < 0 || static_cast<size_t>(pl.Variant) >= world.UndergrowthRecipes.size()) return "";
+			switch (world.UndergrowthRecipes[static_cast<size_t>(pl.Variant)].Part)
+			{
+			case TreePart::FallenTrunk: return "fallen_trunk";
+			case TreePart::Standing: return "young_tree";
+			default: return "";
+			}
+		}
+
+		int NumberAfter(const std::string& name, const std::string& prefix)
+		{
+			if (name.rfind(prefix, 0) != 0 || name.size() == prefix.size() || name.size() > prefix.size() + 9) return 0;
+			for (size_t i = prefix.size(); i < name.size(); ++i) if (name[i] < '0' || name[i] > '9') return 0;
+			return std::atoi(name.c_str() + prefix.size());
+		}
+	}
+
+	void EditorApp::SyncTakenUndergrowth()
+	{
+		// (after a load, or a node made of it: the entities say which are nodes now; a node used up and gone leaves its piece hidden till the
+		// world is built again, as a felled tree of the world stays gone)
+		if (!m_World.IsBuilt()) return;
+		const size_t count = m_SceneEditor.World().All().size();
+		if (m_UndergrowthSync.first == m_World.BuildCount() && m_UndergrowthSync.second == count) return;
+		m_UndergrowthSync = { m_World.BuildCount(), count };
+		for (const auto& [id, e] : m_SceneEditor.World().All())
+			for (const char* prefix : { "scenery fallen trunk ", "scenery young tree " })
+				if (const int n = NumberAfter(e.Name, prefix); n > 0) m_World.HideUndergrowth(static_cast<size_t>(n - 1));
+	}
+
 	SceneryHost EditorApp::SceneScenery()
 	{
-		return EntityScenery(m_SceneEditor.World(), [this](const Entity& e, float scale)
+		SceneryHost host = EntityScenery(m_SceneEditor.World(), [this](const Entity& e, float scale)
 		{
 			glm::vec3 centre(0.0f);
 			float radius = 0.0f;
@@ -48,6 +85,40 @@ namespace GB::Editor
 			const std::vector<std::string>& ids = m_World.World().TreeSpeciesIds;
 			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
 		});
+		// the undergrowth (GeneratedWorld::Undergrowth: visual only till a clan wants it): fallen trunks give logs, shrubs branches
+		host.Loose = [this](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
+		{
+			if (!m_World.IsBuilt()) return;
+			const GeneratedWorld& world = m_World.World();
+			for (size_t i = 0; i < world.Undergrowth.size(); ++i)
+			{
+				const TreePlacement& pl = world.Undergrowth[i];
+				if (pl.Position.x < lo.x || pl.Position.x > hi.x || pl.Position.z < lo.y || pl.Position.z > hi.y || m_World.UndergrowthGone(i)) continue;
+				const char* node = UndergrowthNode(world, pl);
+				if (!*node) continue;
+				SceneryProp p;
+				p.Name = "Undergrowth " + std::to_string(i + 1);
+				p.Kind = PropKind::Tree;
+				p.Index = static_cast<int>(i + 1);
+				p.Variant = pl.Variant;
+				p.Node = node;
+				p.Position = pl.Position;
+				p.Yaw = pl.Yaw;
+				p.Scale = pl.Scale;
+				out.push_back(std::move(p));
+			}
+		};
+		host.Remove = [this, entities = host.Remove](const std::string& name)
+		{
+			if (const int n = NumberAfter(name, "Undergrowth "); n > 0)
+			{
+				if (!m_World.IsBuilt() || static_cast<size_t>(n) > m_World.World().Undergrowth.size()) return false;
+				m_World.HideUndergrowth(static_cast<size_t>(n - 1));
+				return true;
+			}
+			return entities(name);
+		};
+		return host;
 	}
 
 	void EditorApp::PrepareClanTribe(Tribe& t)

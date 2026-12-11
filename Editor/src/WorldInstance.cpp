@@ -123,6 +123,7 @@ namespace GB::Editor
 		Clear(scene);
 		m_World = std::make_unique<GeneratedWorld>(std::move(generated));
 		++m_BuildCount;
+		m_UndergrowthGone.clear();
 		m_Terrain = std::move(m_World->TerrainPtr);
 		m_TerrainGpu = std::make_unique<TerrainGpu>(*m_Terrain);   // uploads what the generation prepared (or prepares it here first)
 		m_TerrainGpu->AddToScene(scene);
@@ -539,8 +540,10 @@ namespace GB::Editor
 	{
 		if (!m_World) return;
 		constexpr float kReach = 140.0f;   // metres: past this the shrubs are lost in the grass and the haze (and the macro map paints the wood)
-		for (const TreePlacement& pl : m_World->Undergrowth)
+		for (size_t i = 0; i < m_World->Undergrowth.size(); ++i)
 		{
+			const TreePlacement& pl = m_World->Undergrowth[i];
+			if (UndergrowthGone(i)) continue;   // (made a resource node: drawn as that)
 			const size_t variant = static_cast<size_t>(pl.Variant);
 			if (variant >= m_UndergrowthVariants.size()) continue;
 			const glm::vec2 d(pl.Position.x - m_Viewer.x, pl.Position.z - m_Viewer.z);

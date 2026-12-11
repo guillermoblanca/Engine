@@ -238,7 +238,12 @@
   comida; `tree_resin` (coníferas, abedul, acacia): piragua y rollo; `tree_bast` (tilo) y `palm_fronds` (palmeras): fibra; `dead_wood`
   (árbol seco): ramas sin hacha. Modelos en `visuals.json`. La IA convierte el árbol que da lo que su plan pide (`ProductionPlan::Raw`) o
   comida cuando le quedan menos de `forestry.foodDays` días; el jugador, «Recoger» en el radial o `game fell <x z> [prioridad] yield`.
-  Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
+  **El sotobosque también da madera** (2026-12-11): `SceneryHost::Loose` lista el sotobosque (`GeneratedWorld::Undergrowth`) y
+  `SceneryProp::Node` dice en qué nodo se convierte: un tronco caído en `fallen_trunk` (troncos, con hacha) y un arbusto o retoño en `young_tree`
+  (ramas a mano); los tocones siguen de adorno. Solo la tala lo pide (`Felling::TreeAt`, `Supply`: la IA lo usa como los árboles), así que no
+  estorba a campos ni obras. En el editor (`EditorApp::SceneScenery`) la pieza convertida se oculta (`WorldInstance::HideUndergrowth`, y tras
+  cargar por los nombres `scenery fallen trunk N`/`scenery young tree N`); radial «Coger el tronco»/«Coger las ramas» sobre el suelo;
+  `visuals undergrowth near <x z>`; test de editor `editor_undergrowth`. Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
   `referencias/` (sin versionar). Tests `tree_library` y `felling`. Falta: estacionalidad de los productos (bellotas en otoño) y verlo en
   una partida larga.
 - **Cada nodo en su clima** (2026-12-09): el `spawn` de `nodes.json` lleva `"climates"` (zonas climáticas donde puede salir; la dominante

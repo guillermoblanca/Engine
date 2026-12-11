@@ -757,6 +757,11 @@ namespace GB
 
 	const ResourceNodeDef* FarmZones::SceneryDef(const TribeContext& ctx, const SceneryProp& prop)
 	{
+		if (!prop.Node.empty())   // (named by the host: the undergrowth)
+		{
+			const auto own = ctx.Defs.find(prop.Node);
+			return own != ctx.Defs.end() ? &own->second : nullptr;
+		}
 		if (prop.Kind == PropKind::Tree && !prop.Species.empty())
 			if (const auto own = ctx.Defs.find(TreeNodeOf(prop.Species)); own != ctx.Defs.end()) return &own->second;   // (its species' node)
 		const auto it = ctx.Defs.find(prop.Kind == PropKind::Tree ? "tree" : "rock");
@@ -780,6 +785,7 @@ namespace GB
 		spot.Yaw = prop.Yaw;
 		spot.Scale = prop.Scale;
 		spot.Variant = prop.Variant;
+		if (!prop.Node.empty()) { spot.Variant = -1; spot.Scale = std::clamp(prop.Scale, 0.7f, 1.3f); }   // (the undergrowth: the node's own model)
 		const Entity* e = ctx.World.Entities->Find(BuildNodeAt(*ctx.World.Entities, spot, *def, prop.Index, "scenery "));
 		if (!e || !e->Gameplay) return nullptr;
 		AbilitySystemComponent* a = ctx.World.Gameplay->Create(e->Name);

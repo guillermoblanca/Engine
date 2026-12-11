@@ -824,6 +824,8 @@ namespace GB::Editor
 		std::string SimStatsLine() const;
 		std::vector<glm::vec2> PickVillageSites(int count, std::vector<glm::vec2> sites = {}) const;   // after the given ones
 		void PrepareClanTribe(Tribe& tribe);                     // binds a kept clan's tribe to the scene, the content, the regions and a spawner
+		void SyncTakenUndergrowth();                             // hides the undergrowth that is a resource node now (after a load: EditorClans.cpp)
+		std::pair<uint64_t, size_t> m_UndergrowthSync{ 0, 0 };
 		SceneryHost SceneScenery();                              // T343: the scene's trees and rocks "Tree N"/"Rock N" for the clans (walls as PlayerMode::MakeHost's)
 		// The works on the ground (GB/Game/Earthworks.h, Gameplay/EditorEarthworks.cpp): the clans change the terrain through this host. Every sample
 		// of the heightmap it changes keeps its height of before the first change (m_TerrainEdits), so a save writes the changed ones and a load puts

@@ -265,6 +265,24 @@ namespace GB::Editor
 					break;
 				}
 			}
+			if (target.Name.empty() && t->Scenery() && t->Scenery().Loose)   // a fallen trunk or a shrub of the undergrowth here: logs or branches (Felling.h)
+			{
+				std::vector<SceneryProp> loose;
+				const glm::vec2 p(target.At.x, target.At.z);
+				t->Scenery().Loose(p - glm::vec2(1.5f), p + glm::vec2(1.5f), loose);
+				const SceneryProp* best = nullptr;
+				for (const SceneryProp& s : loose)
+					if (!best || glm::distance(glm::vec2(s.Position.x, s.Position.z), p) < glm::distance(glm::vec2(best->Position.x, best->Position.z), p)) best = &s;
+				if (const auto def = best ? m_NodeDefs.find(best->Node) : m_NodeDefs.end(); def != m_NodeDefs.end() && knows("designate", "tree"))
+				{
+					std::string label, icon;
+					NodeWork(def->second.Ability, label, icon);
+					const bool chop = def->second.Ability == "Chop";
+					add(chop ? "fell" : "harvest", icon, chop ? "Take the trunk" : "Take the branches",
+						chop ? "For the clan: whoever can cut it takes this fallen trunk, for its logs" : "For the clan: the branches of this shrub, gathered by hand",
+						{ "game fell " + Num(best->Position.x) + " " + Num(best->Position.z) }, false);
+				}
+			}
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281
 			add("build_here", "build", "Build here...", "The buildings, to place one here", { "director hand build" }, false);

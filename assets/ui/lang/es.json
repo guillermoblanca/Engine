@@ -4735,6 +4735,10 @@
   "wood": "madera",
   "stone": "piedra",
   "fibre and reeds": "fibra y juncos",
-  "clay, salt, ores and the rest": "arcilla, sal, menas y lo demás"
+  "clay, salt, ores and the rest": "arcilla, sal, menas y lo demás",
+  "Take the trunk": "Coger el tronco",
+  "Take the branches": "Coger las ramas",
+  "For the clan: whoever can cut it takes this fallen trunk, for its logs": "Para el clan: quien pueda cortarlo se lleva este tronco caído, por sus troncos",
+  "For the clan: the branches of this shrub, gathered by hand": "Para el clan: las ramas de este arbusto, recogidas a mano"
  }
 }

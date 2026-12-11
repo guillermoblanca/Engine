@@ -75,6 +75,9 @@ namespace GB::Editor
 		void AddFish(Scene& scene, float dt);
 		// The undergrowth near the viewer (GeneratedWorld::Undergrowth: shrubs, fallen trunks, stumps), each frame: visual only, not entities.
 		void AddUndergrowth(Scene& scene) const;
+		// One of it taken away (a fallen trunk or a shrub made a resource node: Felling.h, EditorApp::SceneScenery), till the next Build.
+		void HideUndergrowth(size_t index) { if (m_World && index < m_World->Undergrowth.size()) { m_UndergrowthGone.resize(m_World->Undergrowth.size(), 0); m_UndergrowthGone[index] = 1; } }
+		bool UndergrowthGone(size_t index) const { return index < m_UndergrowthGone.size() && m_UndergrowthGone[index]; }
 		// The air of the climate zone at `at` (a continent's zones, a desert world's dust; nothing elsewhere), on top of the sky and the weather each frame: the marsh's
 		// low green mist, thickest at dawn (`hours`), the taiga's cold blue haze and low light, the tundra's pale snow-light, and the desert's and the steppe's warm haze and cream horizon. Visual only.
 		void ApplyLocalAir(Scene& scene, const glm::vec3& at, float hours) const;
@@ -102,6 +105,7 @@ namespace GB::Editor
 		std::unique_ptr<TreesGpu> m_TreesGpu;   // the bark and leaf textures every variant below points at: destroyed after them
 		std::vector<std::unique_ptr<TreeGpu>> m_TreeVariants;
 		std::vector<std::unique_ptr<TreeGpu>> m_UndergrowthVariants;   // GeneratedWorld::UndergrowthRecipes, uploaded
+		std::vector<uint8_t> m_UndergrowthGone;   // HideUndergrowth
 		std::vector<std::unique_ptr<TreeGpu>> m_TreeVariantsFar;   // the same trees with half the foliage (TreeParams::Detail 0), drawn past kTreeLodDistance
 		static constexpr float kTreeLodDistance = 70.0f;
 		glm::vec3 m_Viewer{ 0.0f };   // the camera, for the trees' level of detail (FollowCamera)
