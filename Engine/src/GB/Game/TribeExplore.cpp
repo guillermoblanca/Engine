@@ -50,7 +50,7 @@ namespace GB
 			for (const auto& [name, e] : memory.All())
 			{
 				const auto def = m_Defs.find(e.Kind);
-				if (def != m_Defs.end() && (def->second.Item == item || def->second.ExtraItem == item) && (e.Amount != 0 || def->second.RegenSeconds > 0.0f) && reach.Within(e.Pos)) return true;   // (a tree gives branches too)
+				if (def != m_Defs.end() && (def->second.Item == item || def->second.ExtraItem == item) && (e.Amount != 0 || def->second.RegenSeconds > 0.0f) && reach.Within(e.Pos, reach.GatherBeyond)) return true;   // (a tree gives branches too)
 			}
 			return false;
 		};

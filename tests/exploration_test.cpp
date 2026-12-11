@@ -46,6 +46,7 @@ public:
 	bool Busy() const override { return !m_Steps.empty(); }
 	bool Failed() const override { return m_Failed; }
 	glm::vec2 Position() const override { return m_Pos; }
+	void Teleport(const glm::vec2& p) override { m_Pos = p; m_Steps.clear(); m_Started = false; }
 	Inventory& Bag() override { return m_Bag; }
 	bool Do(const std::string& tasks, std::string& error) override
 	{
@@ -529,6 +530,19 @@ int GBTest_exploration(int, char**)
 		j.erase("settled");
 		ExplorationState older;
 		Check(older.FromJson(j.dump()) && !older.Settled, "an older save loads as a nomad clan");
+	}
+	// ---- UNI-3b: the player's member stands on far ground and asks to settle there: what it sees there the clan knows (before it walks back to
+	// the camp and shares it), so the survey says known and SettleAt does not answer "explore it first"
+	{
+		Clan clan(land, camp, 4, moving);
+		glm::vec2 far = camp;
+		for (const glm::vec2 d : { glm::vec2(150.0f, 0.0f), glm::vec2(-150.0f, 0.0f), glm::vec2(0.0f, 150.0f), glm::vec2(0.0f, -150.0f), glm::vec2(110.0f, 110.0f), glm::vec2(-110.0f, -110.0f) })
+			if (far == camp && clan.Tribe_.SurveySite(camp + d).Ok && !clan.Tribe_.SurveySite(camp + d).Known) far = camp + d;
+		Check(far != camp, "a far place the clan has not seen");
+		clan.Tribe_.Members()[0].Body->Teleport(far + glm::vec2(5.0f, 0.0f));
+		Check(clan.Tribe_.SurveySite(far).Known, "a member standing there: the ground is known (UNI-3b)");
+		const std::string why = clan.Tribe_.SettleAt(far);
+		Check(why.find("explore it first") == std::string::npos, why.c_str());
 	}
 	std::printf("(migration: %.1f s)\n", std::chrono::duration<double>(Clock::now() - t0).count());
 

@@ -55,7 +55,7 @@ namespace GB
 			++known;
 			if (e.Amount == 0) ++empty;
 			else if (ctx.Claims.HeldByOther(name, m.Name)) ++claimed;
-			else if (reach && !reach->Within(e.Pos)) ++outside;
+			else if (reach && !reach->Within(e.Pos, reach->GatherBeyond)) ++outside;   // (UNI-3: a gathering trip goes past R)
 			else if (const auto u = m.Unreachable.find(name); u != m.Unreachable.end() && u->second.first > ctx.Time) ++away;
 		}
 		if (known == 0) return "it knows no " + kind + " yet";
@@ -323,8 +323,10 @@ namespace GB
 		{
 			if (e.Kind == "agent") continue;
 			Nearest& n = out[e.Kind];
+			// (O5: known, but out of the ring; a well or the water is no work. UNI-3: the ring + GatherBeyond, a gathering trip; one farther is not
+			// "heard" either, so a member short of it looks for nearer ones instead of resting)
+			if (reach && !reach->Within(e.Pos, reach->GatherBeyond) && ctx.Defs.count(e.Kind)) continue;
 			n.Any = true;
-			if (reach && !reach->Within(e.Pos) && ctx.Defs.count(e.Kind)) continue;   // (O5: known, but out of the ring; a well or the water is no work)
 			const float d = glm::distance(from, e.Pos);
 			if (d >= n.Distance) continue;
 			if (SpatialMemory::Confidence(e, ctx.Time, ctx.Config.Memory) <= 0.0f) continue;

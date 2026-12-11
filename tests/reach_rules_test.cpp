@@ -43,7 +43,14 @@ int GBTest_reach_rules(int, char**)
 	Check(GB::WorkReach::Why(a, c).empty(), "no reason inside");
 	Check(GB::WorkReach::Why(a, c + glm::vec2(40.0f, 0.0f)).rfind(GB::WorkReach::kOutside, 0) == 0, "the reason outside starts with outside_reach");
 	const std::string line = GB::WorkReach::Line(1, a);
-	Check(line == "reach clan=1 r=35.0 center=10.0,-4.0 settled=0 base=35 homes=0 path=0.0", line.c_str());
+	Check(line == "reach clan=1 r=35.0 center=10.0,-4.0 settled=0 base=35 homes=0 path=0.0 gather=0", line.c_str());
+	// UNI-3: gathering trips past the ring (reach.gatherBeyond; settled, gatherBeyondSettled when given)
+	Check(GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "settled": 50, "max": 90, "gatherBeyond": 40 } } })", e).empty() && Near(e.Reach.GatherBeyond, 40.0f), "gatherBeyond loads");
+	const GB::WorkReach::Area g = GB::WorkReach::Compute(e.Reach, c, false, 0, 0);
+	Check(Near(g.GatherBeyond, 40.0f) && g.Within(c + glm::vec2(74.0f, 0.0f), g.GatherBeyond) && !g.Within(c + glm::vec2(76.0f, 0.0f), g.GatherBeyond) && !g.Within(c + glm::vec2(36.0f, 0.0f)), "a gathering trip: within 75, the ring still 35");
+	Check(Near(GB::WorkReach::Compute(e.Reach, c, true, 0, 0).GatherBeyond, 40.0f), "settled without gatherBeyondSettled: gatherBeyond");
+	Check(GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "settled": 50, "max": 90, "gatherBeyond": 40, "gatherBeyondSettled": 60 } } })", e).empty() && Near(GB::WorkReach::Compute(e.Reach, c, true, 0, 0).GatherBeyond, 60.0f) && Near(GB::WorkReach::Compute(e.Reach, c, false, 0, 0).GatherBeyond, 40.0f), "gatherBeyondSettled: settled only");
+	Check(GB::WorkReach::Line(1, GB::WorkReach::Compute(e.Reach, c, false, 0, 0)) == "reach clan=1 r=35.0 center=10.0,-4.0 settled=0 base=35 homes=0 path=0.0 gather=40", "the line ends with gather=");
 	if (failures == 0) std::printf("reach_rules: ok\n");
 	return failures == 0 ? 0 : 1;
 }

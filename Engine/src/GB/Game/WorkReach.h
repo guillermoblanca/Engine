@@ -9,7 +9,8 @@
 //   take its place), or by itself, a clan of the AI, by MigrationRules::Rooted. The quality of life: Households::QualityOfLife (B's village that
 //   grows in place as far as its life is good). One rule for the player's clan and the AI's.
 //
-// What reads it: the nodes a member weighs for gathering (ClanPerception::Scan: a node of a resource kind outside R is not there for the work),
+// What reads it: the nodes a member weighs for gathering (ClanPerception::Scan, WhyNot and Tribe::KnowsNodeOf: UNI-3, up to R + GatherBeyond, a
+// gathering trip past the ring; farther it is not there for the work and the member may look for nearer ones; exploring is never bounded),
 // the hunt (Tribe::HuntAllowed: up to R + huntBeyond), the player's marks and orders on nodes (ColonyDesignations, ColonyOrders "use"), the
 // sites (SitePlacement::ReachRadius, checked in SiteFits: the planner's and the player's; Tribe::VillageReach is R), the player's farm zones
 // (FarmZones), the works on the ground (Earthworks), the trees felled (Felling: the player's mark and the clan's own supply) and those planted
@@ -49,6 +50,7 @@ namespace GB
 			float Quality = 0.0f;       // settled: the quality of life x the share of qualityDays settled, 0..1 (UNI-2)
 			float QualityMetres = 0.0f;
 			float HuntBeyond = 0.0f;    // a hunt follows its prey this much past R
+			float GatherBeyond = 0.0f;  // UNI-3: a gathering trip goes this much past R (ReachRules::GatherBeyond, settled GatherBeyondSettled)
 			bool Within(const glm::vec2& p, float beyond = 0.0f) const { return !On || glm::distance(p, Centre) <= Radius + beyond; }
 		};
 
@@ -59,7 +61,7 @@ namespace GB
 		// (const: a cache of the clan's own; the hosts ask it as tribe.Reach().Now(tribe.Context()))
 		const Area& Now(const TribeContext& ctx) const;
 		// The line of `game reach` and of GBSim's report (stable: the tests and the UI read it):
-		// "reach clan=<id> r=<R> center=<x>,<z> settled=<0|1> base=<base> homes=<n> path=<metres>"
+		// "reach clan=<id> r=<R> center=<x>,<z> settled=<0|1> base=<base> homes=<n> path=<metres> gather=<metres past R>"
 		static std::string Line(int clan, const Area& a);
 		// A site's placement bounded by the reach of now (SitePlacement::ReachRadius; nothing when the rules have none).
 		void Bound(const TribeContext& ctx, SitePlacement& where) const;
