@@ -71,6 +71,7 @@ int GBTest_felling(int, char**)
 	Check(run.Ok(), "a run on the generated world");
 	if (!run.Ok()) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
 	Tribe& t = run.Brain();
+	t.Config.Econ.Reach.Max = 0.0f;   // UNI-1: no work reach (O5) here: the trees marked lie past the camp's 35 m (the reach has its own test, reach_rules)
 	const glm::vec2 camp = run.Camp();
 
 	// ---- a tree of the scenery carries its species (the world's name of its recipe)

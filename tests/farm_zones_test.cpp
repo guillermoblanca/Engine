@@ -135,6 +135,7 @@ struct Clan
 		for (const char* far : { "oak_acorns", "granite_rock", "pine_resin", "wild_grain", "salt_flat", "old_bones", "fallen_trunk" }) Defs.erase(far);   // (not placed here)
 		if (extended)
 			Check(LoadShippedSection(Tribe_.Config.Econ, [](const std::string& doc, EconomyRules& r) { return LoadEconomyRules(doc, r); }).empty(), "and the economy section of the game, with its crops");
+		Tribe_.Config.Econ.Reach.Max = 0.0f;   // UNI-1: no work reach (O5) here: these zones and marks lie past the camp's 35 m (the reach has its own test, reach_rules)
 		RegisterResourceContent(Gameplay.Library, Defs);
 		RegisterInteractiveContent(Gameplay.Library);
 		const ResourceCounts c = ScaledResources(n);
@@ -495,7 +496,8 @@ int GBTest_farm_zones(int, char**)
 		t.Store().Add(k.Items, "barley_seed", 10);
 		Check(FarmZones::AutoCrop(t).empty(), "so the clan sows nothing then, though it has seed");
 		f.FrostMargin = 0.0f;
-		Check(FarmZones::RipensBeforeFrost(t, "grain") && !FarmZones::AutoCrop(t).empty(), "with the rule off: as before");
+		// UNI-1: with B's rule off, A's T398 (FarmZones::SowsNow, RipensInTime) still keeps the clan from sowing what the frost would take
+		Check(FarmZones::RipensBeforeFrost(t, "grain") && FarmZones::AutoCrop(t).empty(), "with the rule off it says yes, and T398 still sows nothing then");
 		EconomyRules rules = DefaultEconomyRules();
 		Check(LoadEconomyRules(R"({ "economy": { "farming": { "workers": 5, "frostMargin": 1.2, "harvestRush": 2 } } })", rules).empty() && rules.Farming.Workers == 5
 			&& std::fabs(rules.Farming.FrostMargin - 1.2f) < 1e-5f && std::fabs(rules.Farming.HarvestRush - 2.0f) < 1e-5f, "workers, frostMargin and harvestRush read");
