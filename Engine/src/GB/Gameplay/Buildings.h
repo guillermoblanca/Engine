@@ -119,6 +119,7 @@ namespace GB
 		// V5: what doing a need's verb there gives (GB/Game/DataNeeds.h): provision -> how much ({ "faith": 1.5 }: praying there counts 1.5 times)
 		std::map<std::string, float> Provides;
 		std::vector<std::string> Supersedes;    // buildings the clan stops planning for beds once it can plan this one (the hut over the shelter)
+		bool Settles = false;                   // O5 (ARRANQUE_NOMADA §D3.8): a clan with one standing is settled (its work reach, GB/Game/WorkReach.h; "settles")
 		bool Well = false;                      // once done the host puts a well there (Tribe::SetWellDigger): a big village digs more ("well")
 		bool Dining = false;                    // T372 (HOGARES_Y_SABER B2): a household whose house (or a standing module of its yard) has it keeps its own pantry and eats at home (GB/Game/HomeMeals.h; "dining")
 		bool AllowWater = false;                // T245: it may stand with water under its footprint (a jetty, a fish weir); every other one never does ("allowWater")
@@ -142,7 +143,7 @@ namespace GB
 	// Reads the "buildings" section of a content file:
 	//   { "buildings": { "<id>": { "name": ..., "footprint": [x, z], "phases": [ { "name": ..., "work": s, "needs": { "<item>": n }, "part": ... } ],
 	//                              "shelter": n, "rest": r, "warmth": w, "store": ..., "station": ..., "tech": ..., "color": [r, g, b],
-	//                              "storeCap": n, "keep": k, "defense": d, "healing": h, "culture": c, "aura": m, "supersedes": [ "<id>" ], "well": true, "dining": true,
+	//                              "storeCap": n, "keep": k, "defense": d, "healing": h, "culture": c, "aura": m, "supersedes": [ "<id>" ], "well": true, "dining": true, "settles": true,
 	//                              "workshop": { "workers": n, "input": n, "output": n, "area": m, "speed": x, "recipes": [ "<id>" ],
 	//                                            "bonus": [ { "near" | "nearNode" | "tech" | "tool", "within": m, "recipes": [], "speed": x, "output": x } ] } } } }
 	// A building is added or replaced whole. A file without the section changes nothing; on a mistake it returns why and changes nothing.

@@ -63,6 +63,7 @@ namespace GB
 	class FarmZones;
 	class HouseModules;
 	class Households;   // T10 K13: the households and their houses (GB/Game/Households.h)
+	class WorkReach;    // O5: the work reach (GB/Game/WorkReach.h)
 	class MealLog;
 	class RecipeChoices;
 	class ResearchQueue;
@@ -165,6 +166,8 @@ namespace GB
 		// Who reads the ground again when a trail's tier changes (the editor: its navigation grid's UpdateRegion over the rectangle min..max, x z).
 		// Called within Update, so a run is the same whatever its frames. Unset: nobody (a test, a headless run).
 		void SetTrailNavigation(std::function<void(const glm::vec2& min, const glm::vec2& max)> refresh) { m_TrailsPart.SetNavigation(std::move(refresh)); }
+		// O5: the clan's work reach (GB/Game/WorkReach.h): reach.Now(Context()) gives R, its centre and its parts. Never null.
+		const WorkReach& Reach() const { return *m_ReachPart; }
 		const std::map<std::string, BuildingDef>* Buildings() const { return m_Buildings; }
 		// The finished buildings of the camp (what makes a clan's claims stronger, H13).
 		int BuildingCount() const;
@@ -925,6 +928,7 @@ namespace GB
 		// T10 K13: the households, their homes and the upgrades in course (GB/Game/Households.h; not saved: the people and the homes give them
 		// back), behind a pointer so that Tribe.h only names its type. Made in the constructor; never null.
 		std::unique_ptr<GB::Households> m_HomesPart;
+		std::unique_ptr<GB::WorkReach> m_ReachPart;    // O5: the work reach (GB/Game/WorkReach.h; nothing saved), made in the constructor; never null
 		bool UpgradeHouse();                           // N1c: starts the better house of one household (false: none to do now)
 		float VillageReach() const;                    // how far from the fire the clan builds now (grows with its people and buildings)
 		int FieldsWanted() const;                      // G2: the fields the clan marks out now (FarmRules::FieldsFor its living members)

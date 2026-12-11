@@ -2,6 +2,7 @@
 // clan's map of its home ground, a member's scan of its memory, why it does not go for a kind of node, and the productivity map.
 // T10 K7: the bodies are the tribe's of before (Tribe.cpp), moved as they were; only the reads of the tribe go through the context.
 #include "GB/Game/ClanPerception.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/AI/Memory.h"
 #include "GB/AI/Needs.h"
 #include "GB/AI/Utility.h"
@@ -46,17 +47,20 @@ namespace GB
 		if (def != ctx.Defs.end() && ctx.Store.Count(def->second.Item) >= ctx.Do.StoreCap(def->second.Item))
 			return "the store has enough " + def->second.Item + " (" + std::to_string(ctx.Store.Count(def->second.Item)) + "/" + std::to_string(ctx.Do.StoreCap(def->second.Item)) + ")";
 		// what it remembers of that kind: it decides on its memory, not on what the world has (at the start it knows nothing)
-		int known = 0, empty = 0, claimed = 0, away = 0;
+		int known = 0, empty = 0, claimed = 0, away = 0, outside = 0;
+		const WorkReach::Area* reach = ctx.Reach ? &ctx.Reach->Now(ctx) : nullptr;   // O5
 		for (const auto& [name, e] : m.Mind.Memory.All())
 		{
 			if (e.Kind != kind) continue;
 			++known;
 			if (e.Amount == 0) ++empty;
 			else if (ctx.Claims.HeldByOther(name, m.Name)) ++claimed;
+			else if (reach && !reach->Within(e.Pos)) ++outside;
 			else if (const auto u = m.Unreachable.find(name); u != m.Unreachable.end() && u->second.first > ctx.Time) ++away;
 		}
 		if (known == 0) return "it knows no " + kind + " yet";
 		if (empty == known) return "every " + kind + " it knows is empty: it waits for them to regrow or looks for more";
+		if (outside > 0 && outside + empty == known) return "the " + kind + " it knows lie outside the work reach (" + WorkReach::kOutside + ")";
 		if (claimed > 0 && claimed + empty == known) return "the " + kind + " nodes it knows are taken by others";
 		if (away > 0) return "the " + kind + " it knows could not be reached a moment ago";
 		return "the " + kind + " it knows are not worth the walk now";
@@ -314,11 +318,13 @@ namespace GB
 	{
 		std::map<std::string, Nearest> out;
 		const glm::vec2 from = ctx.Do.Where(m);
+		const WorkReach::Area* reach = ctx.Reach ? &ctx.Reach->Now(ctx) : nullptr;   // O5: a resource node outside the work reach is not there for the work
 		for (const auto& [name, e] : m.Mind.Memory.All())   // in name order: ties keep the first
 		{
 			if (e.Kind == "agent") continue;
 			Nearest& n = out[e.Kind];
 			n.Any = true;
+			if (reach && !reach->Within(e.Pos) && ctx.Defs.count(e.Kind)) continue;   // (O5: known, but out of the ring; a well or the water is no work)
 			const float d = glm::distance(from, e.Pos);
 			if (d >= n.Distance) continue;
 			if (SpatialMemory::Confidence(e, ctx.Time, ctx.Config.Memory) <= 0.0f) continue;

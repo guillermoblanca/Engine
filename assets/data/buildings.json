@@ -61,6 +61,7 @@
     },
     "hut": {
       "name": "Wattle hut",
+      "settles": true,
       "footprint": [ 3.6, 3.6 ],
       "phases": [
         { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
@@ -77,6 +78,7 @@
     },
     "longhouse": {
       "name": "Longhouse",
+      "settles": true,
       "footprint": [ 7.0, 4.0 ],
       "phases": [
         { "name": "footings", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
@@ -304,6 +306,7 @@
     },
     "family_hall": {
       "name": "Family hall",
+      "settles": true,
       "values": { "family": 10 },
       "footprint": [ 4.0, 3.2 ],
       "phases": [
@@ -357,6 +360,7 @@
     },
     "timber_house": {
       "name": "Timber house",
+      "settles": true,
       "footprint": [
         4.4,
         6.4
@@ -438,6 +442,7 @@
     },
     "townhouse": {
       "name": "Townhouse",
+      "settles": true,
       "footprint": [
         6.4,
         6.4
@@ -503,6 +508,7 @@
     },
     "stone_house": {
       "name": "Stone house",
+      "settles": true,
       "footprint": [
         6.4,
         8.4
@@ -1139,7 +1145,7 @@
                   { "name": "jars", "work": 6.0, "needs": { "storage_jar": 4 }, "substitutes": { "storage_jar": [ "glazed_jar" ] }, "part": "table" },
                   { "name": "cover", "work": 8.0, "needs": { "wood": 3, "reed": 4 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" } ],
       "storeCap": 15, "keep": 0.4, "color": [ 0.5, 0.4, 0.3 ] },
-    "mudbrick_house": { "name": "Mud-brick house", "zone": "homes", "footprint": [ 4.0, 3.6 ],
+    "mudbrick_house": { "name": "Mud-brick house", "settles": true, "zone": "homes", "footprint": [ 4.0, 3.6 ],
       "phases": [ { "name": "footings", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "walls", "work": 16.0, "needs": { "mud_brick": 10, "mortar": 4 }, "substitutes": { "mortar": [ "clay", "lime" ] }, "part": "walls" },
                   { "name": "roof", "work": 10.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" } ],

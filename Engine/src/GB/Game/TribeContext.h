@@ -48,6 +48,8 @@ namespace GB
 	class StockGoals;
 	class WorkPriorities;
 	class Workshops;
+	class TrailState;       // (GB/Game/Trails.h: the clan's worn ground, ClanTrails::State)
+	class WorkReach;        // (GB/Game/WorkReach.h: the clan's work reach, O5)
 
 	// The tribe's methods a component calls, split by who asks them (T10 K11b): a service one component asks goes in that component's interface,
 	// one that two or more ask goes in ITribeBase. The tribe implements them all (Tribe::Services, through ITribeServices) with one-line calls on
@@ -380,5 +382,8 @@ namespace GB
 		IWildSeedServices* SeedDo = nullptr;    // WildSeeds (K12b)
 		IHouseServices* HouseDo = nullptr;      // HouseModules (K13)
 		IHouseholdServices* HomeDo = nullptr;   // Households (K13)
+		// O5: the clan's trails (read only) and its work reach (WorkReach::Now(ctx)); null in a test's context that does not set them
+		const TrailState* Trails = nullptr;
+		WorkReach* Reach = nullptr;
 	};
 }

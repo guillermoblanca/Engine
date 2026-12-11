@@ -5,6 +5,7 @@
 #include "GB/Game/Transplant.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/TribeContext.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>
@@ -152,6 +153,11 @@ namespace GB
 			for (const auto& [id, def] : ctx.Defs) if (node->HasTag("Resource.Node." + id)) known = true;
 			if (!known) return { false, d.Target + " is not a node the clan can work" };
 			if (ResourceSystem::Amount(*node) <= 0) return { false, d.Target + " is empty" };
+			if (const EntityId e = ctx.World.Entities ? ctx.World.Entities->FindByName(d.Target) : NullEntity; e != NullEntity && ctx.Reach)   // O5: the work is within the reach
+			{
+				const glm::vec4 p = ctx.World.Entities->WorldMatrix(e)[3];
+				if (const std::string why = WorkReach::Why(ctx.Reach->Now(ctx), { p.x, p.z }); !why.empty()) return { false, member + " cannot work " + d.Target + ": " + why };
+			}
 		}
 		else if (verb == "build" || verb == "deliver")
 		{

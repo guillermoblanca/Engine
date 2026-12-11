@@ -150,6 +150,12 @@ namespace GB
 		if (!s.Def) return "no building";
 		const BuildingDef& def = *s.Def;
 		const float r = def.Radius();
+		if (s.ReachRadius > 0.0f && glm::distance(p, s.ReachCentre) > s.ReachRadius)   // O5: first, so that the reason is the same wherever the spot falls
+		{
+			char why[128];   // (WorkReach::Why's words: the reason's id first, WorkReach::kOutside)
+			std::snprintf(why, sizeof why, "outside_reach (%.0f m from the camp, the reach is %.0f m)", static_cast<double>(glm::distance(p, s.ReachCentre)), static_cast<double>(s.ReachRadius));
+			return why;
+		}
 		if (glm::distance(p, s.Camp) < r + 2.5f) return "too near the camp";
 		if (glm::distance(p, s.Fire) < r + 2.5f) return "too near the fire";
 		for (const PlannerSite& o : s.Others) if (glm::distance(p, o.Pos) < r + o.Def->Radius() + 1.5f) return "too near " + o.Def->Name;

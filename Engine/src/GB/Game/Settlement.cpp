@@ -3,6 +3,7 @@
 // the orders from Execute, what a finished job leaves from Finish and the shelter from the needs. Without buildings (Tribe::SetBuildings) every one of
 // them does nothing, so a tribe without them behaves exactly as before. See docs/ASENTAMIENTOS.md.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Households.h"
@@ -136,7 +137,7 @@ namespace GB
 		}
 		for (const auto& [name, pos] : m_Placed)
 		{
-			if (glm::distance(pos, Config.Economy.Camp) > Config.SettlementRadius) continue;   // left behind by a move of the camp (H12): not the clan's any more
+			if (glm::distance(pos, Config.Economy.Camp) > std::max(Config.SettlementRadius, Config.Econ.Reach.On() ? Config.Econ.Reach.Max : 0.0f)) continue;   // left behind by a move of the camp (H12): not the clan's any more (O5: nor what stands within the largest work reach)
 			const AbilitySystemComponent* a = m_Gameplay->Find(name);
 			const BuildingDef* def = m_Colony->Modules.Variant(name, a ? BuildingOf(*a, *m_Buildings) : nullptr);   // (T367: a house's size, HouseModules.h)
 			if (!def) continue;
@@ -458,6 +459,7 @@ namespace GB
 		where.Camp = Config.Economy.Camp;
 		where.Fire = FirePos();
 		where.SiteRadius = Config.SiteRadius;
+		m_ReachPart->Bound(Context(), where);   // O5: within the work reach (GB/Game/WorkReach.h)
 		where.Def = &def;
 		for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
 		for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);
@@ -590,6 +592,7 @@ namespace GB
 		where.Camp = Config.Economy.Camp;
 		where.Fire = FirePos();
 		where.SiteRadius = Config.SiteRadius;
+		m_ReachPart->Bound(Context(), where);   // O5: within the work reach (GB/Game/WorkReach.h)
 		for (const Placed& p : Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
 		if (m_Perception.Sights().empty()) m_Perception.Refresh(Context(), m_PosCache, m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
 		for (const Sight& sight : m_Perception.Sights()) where.Obstacles.push_back(sight.Pos);

@@ -53,6 +53,7 @@
       "foodStoresPer": 8,
       "spoilMemory": 1200
     },
-    "construction": { "maxSites": 3, "membersPerSite": 4 }
+    "construction": { "maxSites": 3, "membersPerSite": 4 },
+    "reach": { "camp": 35.0, "settled": 50.0, "perHome": 4.0, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16.0, "max": 90.0, "huntBeyond": 30.0 }
   }
 }

@@ -17,6 +17,7 @@
 #include "GB/Game/TribeExtension.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/Game/WildSeeds.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include "GB/Telemetry/TelemetrySink.h"
 #include "GB/Gameplay/Resources.h"
@@ -389,6 +390,7 @@ namespace GB
 	Tribe::Tribe()
 		: m_Colony(std::make_unique<ColonyState>())   // T10 K4b-2: where m_Stores was among the members (after m_Store), before anything reads it
 		, m_HomesPart(std::make_unique<GB::Households>())   // T10 K13: the households (GB/Game/Households.h), where m_Households was
+		, m_ReachPart(std::make_unique<GB::WorkReach>())   // O5 (GB/Game/WorkReach.h)
 	{
 		Config.Roles = DefaultRoles();
 		Config.Agenda = DefaultAgenda();
@@ -710,7 +712,7 @@ namespace GB
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
 			m_Logistics, m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog,
 			m_Colony->Designations, m_Colony->Choices }, m_Do,
-			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
+			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_TrailsPart.State(), m_ReachPart.get() };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -1098,6 +1100,7 @@ namespace GB
 		Upkeep(dt);
 		StepEconomy(dt);   // H18: spoilage and the fields (TribeEconomy.cpp)
 		PlanSettlement(dt);   // what to build next (H8; nothing without buildings)
+		m_ReachPart->Now(Context());   // O5: the work reach of now (GB/Game/WorkReach.h: its telemetry hears when it changes)
 		{ TribeContext ctx = Context(); m_Colony->Modules.Step(ctx); }   // TALLERES 10 (prototype): the yards' modules and fences (HouseModules.h; nothing with no module)
 		{ TribeContext ctx = Context(); m_Perception.KnowHome(ctx, dt, m_PosCache, m_CacheEntities); }   // the nodes round the camp are on the clan's map (T10 K7: GB/Game/ClanPerception.h)
 		lap(m_Cost.EconomyMs);

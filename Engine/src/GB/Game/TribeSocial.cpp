@@ -7,6 +7,7 @@
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyState.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>
@@ -370,6 +371,7 @@ namespace GB
 
 	bool Tribe::HuntAllowed(const glm::vec2& at) const
 	{
+		if (const WorkReach::Area& reach = m_ReachPart->Now(Context()); !reach.Within(at, reach.HuntBeyond)) return false;   // O5: no game past the work reach + huntBeyond (GB/Game/WorkReach.h)
 		if (!Config.Social.On || !m_Social.HasSacred) return true;
 		for (const auto& [id, t] : Config.Social.Beliefs.Taboos)
 			if (t.Kind == "sacred_hunt" && m_Social.Holds(Config.Social, id) && glm::distance(at, m_Social.Sacred) < t.Radius) return false;

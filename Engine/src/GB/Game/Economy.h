@@ -151,6 +151,26 @@ namespace GB
 		bool operator==(const WinterStockRules&) const = default;
 	};
 
+	// O5 (ARRANQUE_NOMADA §D3.7): the clan's work reach, a circle round its camp (GB/Game/WorkReach.h). R = (Settled once a building with "settles"
+	// stands, else Camp) + PerHome x min(houses with a household, HomesMax) + min(PerPathCell x paved trail cells inside, PathMax), at most Max.
+	// The board's gathering takes no node outside R, a hunt chases up to R + HuntBeyond, and the player's sites and zones outside R are refused
+	// ("outside_reach"). Ai > 0: the clans of the AI (not the player's) use this R instead (a wider one, if the AI cannot live with the player's).
+	// Max 0 = no reach at all (the default in C++: what does not load the section keeps the old, unbounded behaviour).
+	struct ReachRules
+	{
+		float Camp = 35.0f;
+		float Settled = 50.0f;
+		float PerHome = 4.0f;
+		int HomesMax = 6;
+		float PerPathCell = 0.1f;
+		float PathMax = 16.0f;
+		float Max = 0.0f;
+		float HuntBeyond = 30.0f;
+		float Ai = 0.0f;
+		bool On() const { return Max > 0.0f; }
+		bool operator==(const ReachRules&) const = default;
+	};
+
 	struct EconomyRules
 	{
 		ProductionRules Production;
@@ -160,6 +180,7 @@ namespace GB
 		std::map<std::string, CropDef> Crops;    // by id: the crops a field can grow (a later file adds to them)
 		LogisticsRules Logistics;
 		ConstructionRules Construction;
+		ReachRules Reach;                        // O5: "reach"
 		bool operator==(const EconomyRules&) const = default;
 		const StoreKind& Main() const;
 	};
@@ -170,7 +191,8 @@ namespace GB
 	//   "plots", "columns", "spacing", "offset": [ x, z ], "moistureSeconds", "workSeconds", "plotsPerTrip", "priority", "fields", "foodDays" },
 	//   "crops": [ { "id", "seed", "yield": { "grain": 3 }, "stageSeconds", "sow": [ "spring" ], "seasons": { "spring": 1.2 }, "tech" } ],
 	//   "logistics": { "stores": { "main": { "cap", "slots", "spoilRate", "accepts": [], "haul" } }, "perBagSlot", "priority", "haulAt", "fieldStore" },
-	//   "construction": { "maxSites", "membersPerSite" } } }.
+	//   "construction": { "maxSites", "membersPerSite" },
+	//   "reach": { "camp", "settled", "perHome", "homesMax", "perPathCell", "pathMax", "max", "huntBeyond", "ai" } } } (O5; "reach" replaces that part whole).
 	// Each of "production", "spoilage", "farming" and "logistics" replaces that part whole (what it does not say is the default, and a map or a list it
 	// gives, such as "stock", "seasons" or "stores", replaces the default one); "crops" adds or
 	// replaces crops by id (an era pack adds its own). A file without the section changes nothing; on a mistake it returns why and changes nothing.

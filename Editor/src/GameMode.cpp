@@ -17,6 +17,7 @@
 #include "GB/Game/Routes.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Workshops.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Input/InputSource.h"
 #include "GB/Log.h"
 #include <algorithm>
@@ -819,6 +820,14 @@ namespace GB::Editor
 		// T276 (MODO_COLONIA §4.4): a site of the player's clan (also on the colony's screen, with no character): `game site <name>` its sheet in a line,
 		// `game site cancel <name>` calls it off (what was brought goes back to the store). Names with _ for their spaces, or in several words.
 		if (sub == "founding") return FoundingCommand(std::vector<std::string>(a.begin() + 1, a.end()));   // T310 (Gameplay/EditorFounding.cpp)
+		// O5 (ARRANQUE_NOMADA §D3.7): `game reach`: each clan's work reach, one line each (GB/Game/WorkReach.h; the UI's ring and the tests read it)
+		if (sub == "reach")
+		{
+			std::string s;
+			for (const auto& c : m_Clans.All()) if (c && c->Folk) s += (s.empty() ? "" : "\n") + WorkReach::Line(static_cast<int>(c->Id), c->Folk->Reach().Now(c->Folk->Context()));
+			if (s.empty()) s = WorkReach::Line(0, ActiveTribe().Reach().Now(ActiveTribe().Context()));   // (a scene with one tribe and no clans)
+			return { true, s };
+		}
 		if (sub == "zone" || sub == "zones") { const Clan* zc = m_Clans.Find(HandClan()); return FarmZoneCommand(zc ? zc->Folk : nullptr, sub, std::vector<std::string>(a.begin() + 1, a.end())); }   // T280 (Gameplay/EditorFarmZones.cpp)
 		if (sub == "verbs") { const Clan* vc = m_Clans.Find(HandClan()); if (!vc || !vc->Folk) return { false, "no clan of yours" }; const std::string r = TechVerbs::Report(*vc->Folk); return { true, r.empty() ? std::string("no technology unlocks a verb: every work is free") : r }; }   // T322 (GB/Game/TechVerbs.h)
 		if (sub == "route") { const Clan* rc = m_Clans.Find(HandClan()); if (!rc || !rc->Folk) return { false, "no clan of yours" }; if (a.size() < 2) return { true, Routes::Beds(*rc->Folk) }; std::string r; const bool ok = Routes::Text(*rc->Folk, a[1], r); return { ok, r }; }   // T372: `game route [<person>]` (GB/Game/Routes.h)

@@ -7,6 +7,7 @@
 #include "GB/Game/RaidPlanner.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkReach.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -347,6 +348,7 @@ namespace GB
 			}
 			const float d = glm::distance(pos, at);
 			if (d > std::max(t.Sight, 2.0f * t.SafeDistance)) { LeaveFight(m, "loses " + target); return false; }
+			if (m.Job == "hunt" && !m_ReachPart->Now(Context()).Within(at, Config.Econ.Reach.HuntBeyond)) { LeaveFight(m, "lets " + target + " go past the work reach"); return false; }   // O5 (GB/Game/WorkReach.h)
 			if (m.Job != "hunt") m.Job = "fight";
 			m.Detail = target;
 			const float reach = cs.Rules.Weapon(c->Weapon).Reach;

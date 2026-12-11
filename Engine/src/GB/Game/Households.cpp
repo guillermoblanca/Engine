@@ -1,6 +1,7 @@
 // T10 K13 (documentation/02_tecnico/arquitectura/TRIBE_REFACTOR.md section 3.1): the households of the clan and their houses, out of Settlement.cpp with
 // their bodies as they were (the tribe's parts reached through the context). See Households.h.
 #include "GB/Game/Households.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Game/ClanJournal.h"
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ColonyState.h"
@@ -286,6 +287,7 @@ namespace GB
 					where.Camp = ctx.Config.Economy.Camp;
 					where.Fire = ctx.HomeDo->FirePos();
 					where.SiteRadius = ctx.Config.SiteRadius;
+					if (ctx.Reach) ctx.Reach->Bound(ctx, where);   // O5: within the work reach (GB/Game/WorkReach.h)
 					where.Def = pick;
 					for (const TribePlaced& p : ctx.Do.Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
 					for (const TribeSight& sight : ctx.HomeDo->SightsNow()) where.Obstacles.push_back(sight.Pos);   // T10 K7, K13: the senses (looked at first when nothing is seen yet: ClanPerception::Refresh)
@@ -329,6 +331,7 @@ namespace GB
 		where.Camp = ctx.Config.Economy.Camp;
 		where.Fire = ctx.HomeDo->FirePos();
 		where.SiteRadius = ctx.Config.SiteRadius;
+		if (ctx.Reach) ctx.Reach->Bound(ctx, where);   // O5: within the work reach (GB/Game/WorkReach.h)
 		where.Def = better;
 		for (const TribePlaced& p : ctx.Do.Placements()) where.Others.push_back({ p.Def, p.Pos, p.State.Done });
 		for (const TribeSight& sight : ctx.HomeDo->SightsNow()) where.Obstacles.push_back(sight.Pos);   // T10 K7, K13: the senses (looked at first when nothing is seen yet: ClanPerception::Refresh)

@@ -4,6 +4,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>
@@ -77,6 +78,8 @@ namespace GB
 		if (KindOf(ctx, node).empty()) return { false, node + " is not a node the clan can work" };
 		if (const std::string why = ctx.ColonyDo->TechWhyNot("designate", KindOf(ctx, node)); !why.empty()) return { false, "the clan " + why };   // T322
 		if (AmountOf(ctx, node) <= 0) return { false, node + " is empty" };
+		if (glm::vec2 at{ 0.0f }; ctx.Reach && NodePos(ctx, node, at))   // O5: the player's marks too stay within the work reach (GB/Game/WorkReach.h)
+			if (const std::string why = WorkReach::Why(ctx.Reach->Now(ctx), at); !why.empty()) return { false, node + ": " + why };
 		const bool again = m_Marks.count(node) != 0;
 		Mark& mark = m_Marks[node];
 		if (!again) mark.Since = ctx.Time;
@@ -148,6 +151,7 @@ namespace GB
 		int n = 0;
 		for (const std::string& other : Stand(ctx, node))
 		{
+			if (glm::vec2 at{ 0.0f }; ctx.Reach && NodePos(ctx, other, at) && !ctx.Reach->Now(ctx).Within(at)) continue;   // O5: the stand's nodes out of the ring stay unmarked
 			Mark& mark = m_Marks[other];
 			if (mark.Since == 0.0 && other != node) mark.Since = ctx.Time;
 			mark.Priority = priority;
@@ -301,6 +305,7 @@ namespace GB
 		if (ctx.Claims.HeldByOther(job.Target, m.Name)) return 0.0f;
 		glm::vec2 at;
 		if (!NodePos(ctx, job.Target, at) || !m.Body->CanReach(at)) return 0.0f;
+		if (ctx.Reach && !ctx.Reach->Now(ctx).Within(at)) return 0.0f;   // O5: a mark the ring left behind (the camp moved) is not worked
 		const AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name);
 		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;
 		const float liking = std::max(0.6f, ctx.Do.MemberWeight(m, kind));   // anyone helps; its trade, more
@@ -318,6 +323,7 @@ namespace GB
 		const int amount = AmountOf(ctx, held->Target);
 		glm::vec2 at;
 		if (mark == m_Marks.end() || def == ctx.Defs.end() || amount <= 0 || !NodePos(ctx, held->Target, at)) return;
+		if (ctx.Reach && !ctx.Reach->Now(ctx).Within(at)) return;   // O5
 		Inventory probe = m.Body->Bag();
 		if (probe.Add(*ctx.World.Items, def->second.Item, std::max(1, def->second.PerGather)) <= 0) return;   // its bag is full: the store first
 		// the player showed the clan where it is: it knows the node as it is now

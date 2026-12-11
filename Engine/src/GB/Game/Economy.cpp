@@ -153,7 +153,7 @@ namespace GB
 		EconomyRules rules = live;
 		std::string e;
 		for (const auto& [key, v] : section->items())
-			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction")
+			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction" && key != "reach")
 				return "economy: unknown part " + key;
 		try
 		{
@@ -308,6 +308,20 @@ namespace GB
 					|| !(e = r.Float("ageSeconds", x.AgeSeconds, 1.0f, 1e6f)).empty() || !(e = r.Float("ageMax", x.AgeMax, 0.0f, 100.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
+			if (const auto p = section->find("reach"); p != section->end())   // O5 (WorkReach.h)
+			{
+				if (!p->is_object()) return "economy: reach must be an object";
+				ReachRules& x = rules.Reach;
+				x = ReachRules();
+				x.Max = 90.0f;   // (a reach in the data is on unless it says max 0)
+				Reader r{ *p, "reach", {} };
+				if (!(e = r.Float("camp", x.Camp, 0.0f, 10000.0f)).empty() || !(e = r.Float("settled", x.Settled, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("perHome", x.PerHome, 0.0f, 1000.0f)).empty() || !(e = r.Int("homesMax", x.HomesMax, 0, 1000)).empty()
+					|| !(e = r.Float("perPathCell", x.PerPathCell, 0.0f, 100.0f)).empty() || !(e = r.Float("pathMax", x.PathMax, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("max", x.Max, 0.0f, 100000.0f)).empty() || !(e = r.Float("huntBeyond", x.HuntBeyond, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("ai", x.Ai, 0.0f, 100000.0f)).empty()) return e;
+				if (!(e = r.Unknown()).empty()) return e;
+			}
 		}
 		catch (const Json::exception& ex)
 		{
@@ -401,7 +415,15 @@ namespace GB
 		const Json k = { { "maxSites", r.Construction.MaxSites }, { "membersPerSite", r.Construction.MembersPerSite }, { "ageSeconds", Rounded(r.Construction.AgeSeconds) },
 			{ "ageMax", Rounded(r.Construction.AgeMax) } };
 		const Json w = { { "days", Rounded(r.WinterStock.Days) }, { "from", Rounded(r.WinterStock.From) } };
-		return Json{ { "production", p }, { "spoilage", s }, { "winterStock", w }, { "farming", f }, { "crops", c }, { "logistics", l }, { "construction", k } }.dump();
+		Json out{ { "production", p }, { "spoilage", s }, { "winterStock", w }, { "farming", f }, { "crops", c }, { "logistics", l }, { "construction", k } };
+		if (r.Reach.On())   // O5 (only when the data has one: without it the dump is as before)
+		{
+			const ReachRules& rr = r.Reach;
+			out["reach"] = Json{ { "camp", Rounded(rr.Camp) }, { "settled", Rounded(rr.Settled) }, { "perHome", Rounded(rr.PerHome) }, { "homesMax", rr.HomesMax },
+				{ "perPathCell", Rounded(rr.PerPathCell) }, { "pathMax", Rounded(rr.PathMax) }, { "max", Rounded(rr.Max) }, { "huntBeyond", Rounded(rr.HuntBeyond) } };
+			if (rr.Ai > 0.0f) out["reach"]["ai"] = Rounded(rr.Ai);
+		}
+		return out.dump();
 	}
 
 	float WinterStockDays(const EconomyRules& rules, const SeasonClock& clock, double now, const ItemDef& food, float storeRate)

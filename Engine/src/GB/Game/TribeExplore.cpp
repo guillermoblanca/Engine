@@ -20,6 +20,7 @@
 // calls on it, the clan's line (TellClan), the queries the economy and the clans ask too (KnowsNodeOf, ForeignNeeds, CanGatherItem) and
 // MoveCamp, which writes the tribe's rules (the camp).
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkReach.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -43,12 +44,13 @@ namespace GB
 	// A node is worth knowing about while it has something or grows back (an empty bush regrows; a quarried rock does not).
 	bool Tribe::KnowsNodeOf(const std::string& item, bool clanOnly) const
 	{
+		const WorkReach::Area& reach = m_ReachPart->Now(Context());   // O5: a node outside the work reach is as good as unknown (the clan looks for one within; GB/Game/WorkReach.h)
 		auto knows = [&](const SpatialMemory& memory)
 		{
 			for (const auto& [name, e] : memory.All())
 			{
 				const auto def = m_Defs.find(e.Kind);
-				if (def != m_Defs.end() && (def->second.Item == item || def->second.ExtraItem == item) && (e.Amount != 0 || def->second.RegenSeconds > 0.0f)) return true;   // (a tree gives branches too)
+				if (def != m_Defs.end() && (def->second.Item == item || def->second.ExtraItem == item) && (e.Amount != 0 || def->second.RegenSeconds > 0.0f) && reach.Within(e.Pos)) return true;   // (a tree gives branches too)
 			}
 			return false;
 		};

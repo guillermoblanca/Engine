@@ -4,6 +4,7 @@
 #include "GB/Game/MealLog.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/TechVerbs.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Resources.h"
@@ -102,6 +103,9 @@ namespace GB
 			if (const std::string why = ctx.ColonyDo->TechWhyNot("farm", "till"); !why.empty()) return { false, "cannot paint a farm zone: the clan " + why };   // T322
 			if (!crop.empty() && !ctx.Config.Econ.Crops.count(crop)) return { false, "no crop called " + crop + " in the loaded content" };
 			if (!crop.empty() && !FarmZones::Knows(ctx, crop)) return { false, "the clan does not know how to grow " + crop };   // T344
+			if (ctx.Reach)   // O5: every corner within the work reach (a circle holds what its points enclose; GB/Game/WorkReach.h)
+				for (const glm::vec2& p : outline)
+					if (const std::string why = WorkReach::Why(ctx.Reach->Now(ctx), p); !why.empty()) return { false, "cannot paint there: " + why };
 			const float sp = std::max(0.5f, f.Spacing);
 			glm::vec2 lo = outline[0], hi = outline[0];
 			for (const glm::vec2& p : outline) { lo = glm::min(lo, p); hi = glm::max(hi, p); }

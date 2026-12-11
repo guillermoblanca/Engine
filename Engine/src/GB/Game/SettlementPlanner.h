@@ -97,6 +97,9 @@ namespace GB
 		std::function<float(const glm::vec2&)> Prefer;
 		int Rings = 5;
 		float Yaw = 0.0f;                         // T269: the building turned this many degrees (the player's; the planner's are never turned)
+		// O5: the clan's work reach (GB/Game/WorkReach.h): a spot farther than ReachRadius from ReachCentre does not fit ("outside_reach ..."). 0: none
+		glm::vec2 ReachCentre{ 0.0f };
+		float ReachRadius = 0.0f;
 	};
 
 	// Whether the site fits at this spot (off the camp and the fire, off the other sites and the obstacles, every corner and its front on ground
