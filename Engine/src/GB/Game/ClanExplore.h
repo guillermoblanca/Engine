@@ -46,13 +46,19 @@ namespace GB
 		bool ChooseCampSite(const TribeContext& ctx, const CampSiteRequest& request, CampSite& site) const;
 		std::string Report(const TribeContext& ctx) const;
 		std::string RegionLoreReport(int region) const;
-		// Nomad to settled (UNI-1: B's, moved here from the tribe). `m` is at the new camp during a move (the move ends when every member of the
-		// AI is); what a place would be as the clan's home (only information); the clan settles at `at` for good ("" or why not); a person leads
-		// the clan (a player member, or the colony's player paints its fields), so it settles when the player says, never by MigrationRules::Rooted.
+		// Nomad to settled (UNI-1: B's, moved here from the tribe; UNI-2: the clan's one settled state, ExplorationState::Settled, which the work
+		// reach reads, GB/Game/WorkReach.h). `m` is at the new camp during a move (the move ends when every member of the AI is); what a place would
+		// be as the clan's home (only information); the clan settles at `at` for good ("" or why not: the player's "a home here", `game settle`);
+		// a person leads the clan (a player member, the colony's player clan, or the colony's player paints its fields), so the rule of Rooted
+		// never settles it.
 		void MarkArrived(TribeContext& ctx, const TribeMember& m);
 		SiteSurvey SurveySite(const TribeContext& ctx, const glm::vec2& at) const;
 		std::string SettleAt(TribeContext& ctx, const glm::vec2& at);
 		static bool LedByPlayer(const TribeContext& ctx);
+		// UNI-2: the other two ways, looked at every step of the tribe (with or without regions; nothing once settled): the clan settles where its
+		// camp is when its first building with "settles" stands (BuildingDef::Settles: the hut, ARRANQUE_NOMADA §D3.8; any clan, the player's
+		// too), and a clan of the AI by itself when MigrationRules::Rooted finished buildings of its own stand (not while it is on the move).
+		void CheckSettled(TribeContext& ctx);
 
 	private:
 		void RefreshLore(const TribeContext& ctx);
@@ -60,6 +66,7 @@ namespace GB
 		void StepExpedition(TribeContext& ctx, float step);
 		void EndExpedition(TribeContext& ctx);
 		void CheckHome(TribeContext& ctx, float step);
+		void Settle(TribeContext& ctx, const std::string& why);   // the clan is settled from now on: the clan hears it ("settles for good at (x, z)" + why), the telemetry too ("settle")
 
 		ExplorationState m_Explore;   // H12: the clan's map, its expedition and its moves (saved by the tribe under "explore")
 		const RegionMap* m_Regions = nullptr;

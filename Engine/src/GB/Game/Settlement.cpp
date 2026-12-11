@@ -212,34 +212,7 @@ namespace GB
 
 	bool Tribe::Unattached(const TribeMember& m) const { return Households::Unattached(Context(), m); }   // (UNI-1: B's H3, in Households)
 
-	// H3 (UNI-1: B's, a hook on the tribe for now; UNI-2 joins it with Households): the housing ledger, and a hungry beggar fed from the store
-	void Tribe::UpdateHousing()
-	{
-		bool village = false;
-		for (const Placed& p : Placements()) village = village || (p.State.Done && p.Def->Shelter > 0);
-		std::map<std::string, bool> inBed;
-		for (const TribeMember& m : m_Members)
-			if (!m.Dead) inBed[m.Name] = SleepSpot(m) != CampSpot(m);
-		m_Housing.Update(inBed, village, m_Time);
-		char t[48];
-		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		for (const std::string& change : m_Housing.Changes()) m_Journal.Lines().push_back(std::string(t) + change);
-		// H3: a beggar (or one of the outskirts) who is hungry asks, and the clan gives from its store: a meal, if it has one (the common house
-		// the planner then raises is what gives them a roof)
-		if (m_Gameplay && m_Items)
-			for (TribeMember& m : m_Members)
-			{
-				if (m.Dead || m.Player) continue;
-				const HousingStatus status = m_Housing.Of(m.Name);
-				if (status != HousingStatus::Beggar && status != HousingStatus::Outskirts) continue;
-				AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
-				if (!asc || !asc->Attributes().Has(NeedName::Hunger) || asc->Attribute(NeedName::Hunger) >= 35.0f) continue;
-				const std::string food = FoodToEat(m_Store);
-				if (food.empty() || m_Store.RemoveOldest(food, 1) != 1) continue;
-				SatisfyNeed(*asc, NeedName::Hunger, static_cast<float>(Config.Needs.FoodHunger));
-				m_Journal.Lines().push_back(std::string(t) + m.Name + " begs and is given " + food + " from the store");
-			}
-	}
+	const HousingLedger& Tribe::Housing() const { return m_HomesPart->Housing(); }   // (UNI-2: B's H3 in Households)
 
 	glm::vec2 Tribe::SleepSpot(const TribeMember& m) const { return m_HomesPart->SleepSpot(Context(), m); }   // (T10 K13)
 
@@ -251,7 +224,7 @@ namespace GB
 	{
 		float d = 0.0f;
 		for (const Placed& p : Placements()) if (p.State.Done) d += p.Def->Defense;
-		return d + m_Colony->Modules.ClosureDefense() + (m_Ensembles ? EnsembleBonus().Defense : 0.0f);   // T367f: the yards' closures (capped: yards.json rules.defenseCap); the ensembles
+		return d + m_Colony->Modules.ClosureDefense() + (EnsembleSet() ? EnsembleBonus().Defense : 0.0f);   // T367f: the yards' closures (capped: yards.json rules.defenseCap); the ensembles
 	}
 
 	float Tribe::HealingAt(const glm::vec2& at) const
@@ -260,7 +233,7 @@ namespace GB
 		if (!m_Buildings) return h;
 		for (const Placed& p : Placements())
 			if (p.State.Done && p.Def->Healing > 0.0f && glm::distance(at, p.Pos) <= p.Def->Reach()) h += p.Def->Healing;
-		if (m_Ensembles)
+		if (EnsembleSet())
 			for (const EnsembleState& e : Ensembles())
 				if (e.Complete && e.Def->Gives.Healing > 0.0f && glm::distance(at, e.Centre) <= e.Reach()) h += e.Def->Gives.Healing;
 		return h;
@@ -286,7 +259,7 @@ namespace GB
 				if (!p.Def->Store.empty() && p.Def->Store != "main")
 					if (const auto k = Config.Econ.Logistics.Stores.find(p.Def->Store); k != Config.Econ.Logistics.Stores.end()) n += std::max(0, k->second.Cap);
 			}
-		if (m_Ensembles) n += EnsembleBonus().StoreCap;
+		if (EnsembleSet()) n += EnsembleBonus().StoreCap;
 		return n;
 	}
 
@@ -295,51 +268,18 @@ namespace GB
 		float k = 1.0f;
 		if (!m_Buildings) return k;
 		for (const Placed& p : Placements()) if (p.State.Done) k = std::min(k, p.Def->Keep);
-		if (m_Ensembles) k *= EnsembleBonus().Keep;
+		if (EnsembleSet()) k *= EnsembleBonus().Keep;
 		return k;
 	}
 
 	int Tribe::InFlight(const std::string& site, const std::string& item) const { return m_Logistics.InFlight(Context(), site, item); }   // (T10 K12a: GB/Game/ClanLogistics.h)
-	std::vector<EnsemblePiece> Tribe::EnsemblePieces() const
-	{
-		std::vector<EnsemblePiece> out;
-		if (!m_Buildings) return out;
-		for (const Placed& p : Placements()) out.push_back({ p.Def->Id, p.Name, p.Pos, p.State.Done });
-		return out;
-	}
-
-	const std::vector<EnsembleState>& Tribe::Ensembles() const
-	{
-		if (!m_Ensembles || !m_Buildings) { m_EnsembleCache.clear(); return m_EnsembleCache; }
-		// (every second of the clan's time: a building stands or falls far more seldom, and ShelterNeeds asks for every member on every step)
-		if (m_EnsemblesAt < 0.0 || m_Time < m_EnsemblesAt || m_Time - m_EnsemblesAt >= 1.0 || m_EnsembleCache.size() != m_Ensembles->Sets.size())
-		{
-			m_EnsembleCache = EvaluateEnsembles(*m_Ensembles, EnsemblePieces());
-			m_EnsemblesAt = m_Time;
-		}
-		return m_EnsembleCache;
-	}
-
-	EnsembleGives Tribe::EnsembleBonus() const { return CombinedGives(Ensembles()); }
-
-	std::string Tribe::EnsembleReport() const
-	{
-		std::string s;
-		for (const EnsembleState& e : Ensembles())
-		{
-			s += e.Def->Id + " (" + e.Def->Name + "): " + (e.Complete ? std::string("complete") : std::to_string(e.Have) + " of " + std::to_string(e.Def->Slots.size()));
-			s += " - gives " + DescribeGives(e.Def->Gives);
-			if (!e.Complete)
-			{
-				std::string lacks;
-				for (size_t k = 0; k < e.Def->Slots.size(); ++k)
-					if (e.Filled[k].empty()) lacks += (lacks.empty() ? "" : "; ") + e.Def->Slots[k].front() + (e.Def->Slots[k].size() > 1 ? " or another" : "");
-				s += " - lacks " + lacks;
-			}
-			s += "\n";
-		}
-		return s;
-	}
+	// the building ensembles (UNI-2: a colony slot, GB/Game/ClanEnsembles.h)
+	void Tribe::SetEnsembles(const EnsembleRules* rules) { m_Colony->Ensembles.Set(rules); }
+	const EnsembleRules* Tribe::EnsembleSet() const { return m_Colony->Ensembles.Rules(); }
+	std::vector<EnsemblePiece> Tribe::EnsemblePieces() const { return m_Colony->Ensembles.Pieces(Context()); }
+	const std::vector<EnsembleState>& Tribe::Ensembles() const { return m_Colony->Ensembles.States(Context()); }
+	EnsembleGives Tribe::EnsembleBonus() const { return m_Colony->Ensembles.Bonus(Context()); }
+	std::string Tribe::EnsembleReport() const { return m_Colony->Ensembles.Report(Context()); }
 
 	std::map<std::string, int> Tribe::SiteDemand() const
 	{
@@ -372,7 +312,7 @@ namespace GB
 		int open = 0;
 		for (const PlannerSite& p : facts.Sites) if (!p.Done) ++open;
 		for (const TribeMember& m : m_Members) if (!m.Dead) ++facts.Alive;
-		facts.Unhoused = m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts);   // H3
+		facts.Unhoused = Housing().Count(HousingStatus::Homeless) + Housing().Count(HousingStatus::Beggar) + Housing().Count(HousingStatus::Outskirts);   // H3
 		for (const TribeMember& m : m_Members) if (!m.Dead && Unattached(m)) ++facts.Unattached;
 		facts.MaxOpenSites = Config.Econ.Construction.SitesFor(facts.Alive);
 		if (anyTech) facts.MaxOpenSites = open + 1;   // (what it would want next, whatever is open now)
@@ -455,7 +395,7 @@ namespace GB
 			}
 			return std::string();
 		};
-		if (m_Ensembles) facts.EnsembleWant = EnsembleWishes(*m_Ensembles, EnsemblePieces());
+		if (const EnsembleRules* sets = EnsembleSet()) facts.EnsembleWant = EnsembleWishes(*sets, EnsemblePieces());
 		std::vector<BuildingNeed> needs = PlanBuildingNeeds(facts);
 		if (sheltersOnly)
 			needs.erase(std::remove_if(needs.begin(), needs.end(), [&](const BuildingNeed& n) { return m_Buildings->at(n.Building).Shelter <= 0; }), needs.end());
@@ -648,7 +588,7 @@ namespace GB
 		}
 		UpdateGoals();   // F5
 		UpdateHouseholds();   // N1
-		UpdateHousing();      // H3: who sleeps out, begs or lives on the outskirts (GB/Game/Housing.h)
+		{ TribeContext ctx = Context(); m_HomesPart->UpdateHousing(ctx); }   // H3: who sleeps out, begs or lives on the outskirts (GB/Game/Housing.h; UNI-2: Households)
 		if (!m_Colony->PlayerClan) m_Colony->Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h; T388: never the player's)
 		// the log tells once when a building stands (whoever gave it its last Build)
 		for (const Placed& p : Placements())
@@ -659,41 +599,7 @@ namespace GB
 				m_Journal.Lines().push_back(std::string(t) + p.Name + " stands: " + Provides(*p.Def));
 			}
 		// the ensembles: the log tells when one is completed (or broken), and the work of the clan's open sites goes as fast as its builders' yard lets it
-		if (m_Ensembles)
-		{
-			std::set<std::string> standing;
-			for (const EnsembleState& e : Ensembles())
-				if (e.Complete)
-				{
-					standing.insert(e.Def->Id);
-					if (m_EnsemblesSeeded && !m_EnsemblesStanding.count(e.Def->Id))
-					{
-						char t[48];
-						std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-						m_Journal.Lines().push_back(std::string(t) + "the clan completes the set " + e.Def->Name + " (" + e.Def->Id + "): " + DescribeGives(e.Def->Gives));
-					}
-				}
-			for (const std::string& id : m_EnsemblesStanding)
-				if (m_EnsemblesSeeded && !standing.count(id))
-					if (const EnsembleDef* d = m_Ensembles->Find(id))
-					{
-						char t[48];
-						std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-						m_Journal.Lines().push_back(std::string(t) + "the clan loses the set " + d->Name + " (" + d->Id + ")");
-					}
-			m_EnsemblesStanding = std::move(standing);
-			m_EnsemblesSeeded = true;
-			const float rate = EnsembleBonus().Build;
-			for (const Placed& p : Placements())
-			{
-				if (p.State.Done) continue;
-				AbilitySystemComponent* a = m_Gameplay->Find(p.Name);
-				if (!a) continue;
-				AttributeSet& at = a->Attributes();
-				if (at.Has("WorkRate")) { if (at.Base("WorkRate") != rate) at.SetBase("WorkRate", rate); }
-				else if (rate != 1.0f) at.Define("WorkRate", rate, 0.1f, 10.0f);
-			}
-		}
+		{ TribeContext ctx = Context(); m_Colony->Ensembles.Announce(ctx); }   // (UNI-2: GB/Game/ClanEnsembles.h)
 		if (m_DigWell && m_Entities)   // a dug well that stands gets its well (once: it is found by name, a save keeps it)
 			for (const Placed& p : Placements())
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
@@ -751,7 +657,7 @@ namespace GB
 			}
 			// N1: a house goes up for the biggest household without one, where its work is near, by its kin and not far from the fire
 			std::string forWhom;
-			if (def.Shelter > 0)
+			if (def.Shelter > 0 && (def.Housing.empty() || def.Housing == "family"))   // (H3, UNI-2: a common house or a barracks is nobody's home)
 			{
 				const Household* h = nullptr;
 				for (const Household& o : m_HomesPart->List()) if (o.Home.empty() && (!h || o.Members.size() > h->Members.size())) h = &o;
@@ -827,32 +733,17 @@ namespace GB
 
 	float Tribe::VillageReach() const
 	{
+		// UNI-2: one radius. With a work reach in the rules (O5, GB/Game/WorkReach.h) the clan builds within it: R (which grows once settled with
+		// its homes, its paths and its quality of life, ReachRules). Without one, as before: a small clan keeps close, a growing one spreads its
+		// houses and workshops out (within SettlementRadius, past which a building is not the clan's any more).
+		if (const WorkReach::Area& r = m_ReachPart->Now(Context()); r.On) return r.Radius;
 		int alive = 0;
 		for (const TribeMember& m : m_Members) if (!m.Dead) ++alive;
 		const float reach = 20.0f + 2.5f * static_cast<float>(alive) + 1.0f * static_cast<float>(BuildingCount());
-		float most = Config.SettlementRadius - 4.0f;
-		// a settled clan grows in place past it (MigrationRules::GrowRadius): with the days settled, as far as its life is good (food laid by,
-		// a roof for all)
-		const MigrationRules& g = Config.Explore.Migration;
-		if (m_ExplorePart.State().Settled && g.GrowRadius > 1.0f && alive > 0)
-		{
-			const float days = static_cast<float>(m_Time - m_ExplorePart.State().SettledSince) / 1200.0f;
-			most *= 1.0f + (g.GrowRadius - 1.0f) * std::clamp(days / std::max(1.0f, g.GrowDays), 0.0f, 1.0f) * QualityOfLife();
-		}
-		return std::clamp(reach, 30.0f, std::max(30.0f, most));
+		return std::clamp(reach, 30.0f, std::max(30.0f, Config.SettlementRadius - 4.0f));
 	}
 
-	float Tribe::QualityOfLife() const
-	{
-		int alive = 0;
-		float mood = 0.0f;
-		for (const TribeMember& m : m_Members)
-			if (!m.Dead && m.Body) { ++alive; mood += Mood(m.Name); }
-		if (alive == 0) return 0.0f;
-		const float unhoused = static_cast<float>(m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts));
-		return std::clamp(0.4f * mood / static_cast<float>(alive) + 0.3f * std::clamp(FoodDays() / 10.0f, 0.0f, 1.0f)
-			+ 0.3f * (1.0f - std::clamp(unhoused / static_cast<float>(alive), 0.0f, 1.0f)), 0.0f, 1.0f);
-	}
+	float Tribe::QualityOfLife() const { return m_HomesPart->QualityOfLife(Context()); }   // (UNI-2: Households)
 
 	float Tribe::SiteAge(const std::string& site) const
 	{

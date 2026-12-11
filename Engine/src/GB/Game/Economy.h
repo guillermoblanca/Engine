@@ -98,9 +98,9 @@ namespace GB
 		// How many members may work one farm action (till, sow, tend, harvest, amend) at once: the job's slots, one per PlotsPerTrip plots up to
 		// this. Each takes plots nobody else holds (FarmZones::Pick), so more hands go faster. The old rule: 2.
 		int Workers = 2;
-		// The frost. With FrostMargin > 0 a crop is only sown when it would ripen before the winter at the pace of the seasons left (CropDef::Rate,
-		// the field's soil), needing this much more growth than it takes (1.1: a tenth to spare for dry days and late hands); 0 = off (the old
-		// rule: sown whenever its season allows, and lost to the frost). And with HarvestRush > 0 the harvest's priority grows through the
+		// The frost. A crop is only sown when it would ripen before the winter at the pace of the seasons left (CropDef::Rate, the field's soil),
+		// needing FrostMargin times the growth it takes (1.1: a tenth to spare for dry days and late hands); below 1 (0, unset) it counts as 1:
+		// T398's rule, the frost check is never off (FarmZones::RipensInTime, one check since UNI-2). And with HarvestRush > 0 the harvest's priority grows through the
 		// autumn, up to 1 + HarvestRush times at its end, so what is ripe is in before the frost takes it; 0 = off.
 		float FrostMargin = 0.0f;
 		float HarvestRush = 0.0f;
@@ -181,7 +181,9 @@ namespace GB
 	// O5 (ARRANQUE_NOMADA §D3.7): the clan's work reach, a circle round its camp (GB/Game/WorkReach.h). R = (Settled once a building with "settles"
 	// stands, else Camp) + PerHome x min(houses with a household, HomesMax) + min(PerPathCell x paved trail cells inside, PathMax), at most Max.
 	// The board's gathering takes no node outside R, a hunt chases up to R + HuntBeyond, and the player's sites and zones outside R are refused
-	// ("outside_reach"). Ai > 0: the clans of the AI (not the player's) use this R instead (a wider one, if the AI cannot live with the player's).
+	// ("outside_reach"). UNI-2: once settled, PerQuality x the clan's quality of life (Households::QualityOfLife, 0..1) more, reached over
+	// QualityDays days settled (B's village that grows in place as far as its life is good; it was MigrationRules::GrowRadius). One rule for the
+	// player's clan and the AI's (B's reach.ai is gone: the AI settles by itself, MigrationRules::Rooted, and takes the settled R).
 	// Max 0 = no reach at all (the default in C++: what does not load the section keeps the old, unbounded behaviour).
 	struct ReachRules
 	{
@@ -193,7 +195,8 @@ namespace GB
 		float PathMax = 16.0f;
 		float Max = 0.0f;
 		float HuntBeyond = 30.0f;
-		float Ai = 0.0f;
+		float PerQuality = 0.0f;
+		float QualityDays = 32.0f;
 		bool On() const { return Max > 0.0f; }
 		bool operator==(const ReachRules&) const = default;
 	};

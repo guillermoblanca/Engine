@@ -1,5 +1,7 @@
 #include "GB/Game/WorkReach.h"
+#include "GB/Game/ClanExplore.h"
 #include "GB/Game/Economy.h"
+#include "GB/Game/Households.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Trails.h"
 #include "GB/Gameplay/Buildings.h"
@@ -17,18 +19,20 @@ namespace GB
 		constexpr TrailTier kPathTier = TrailTier::Paved;
 	}
 
-	WorkReach::Area WorkReach::Compute(const ReachRules& r, const glm::vec2& centre, bool settled, int homes, int pathCells, float base)
+	WorkReach::Area WorkReach::Compute(const ReachRules& r, const glm::vec2& centre, bool settled, int homes, int pathCells, float quality)
 	{
 		Area a;
 		a.On = r.On();
 		a.Centre = centre;
 		a.Settled = settled;
-		a.Base = base >= 0.0f ? base : settled ? r.Settled : r.Camp;
+		a.Base = settled ? r.Settled : r.Camp;
 		a.Homes = std::max(0, homes);
 		a.HomesMetres = r.PerHome * static_cast<float>(std::min(a.Homes, std::max(0, r.HomesMax)));
 		a.PathCells = std::max(0, pathCells);
 		a.PathMetres = std::min(r.PerPathCell * static_cast<float>(a.PathCells), r.PathMax);
-		a.Radius = std::min(a.Base + a.HomesMetres + a.PathMetres, r.Max);
+		a.Quality = settled ? std::clamp(quality, 0.0f, 1.0f) : 0.0f;
+		a.QualityMetres = r.PerQuality * a.Quality;
+		a.Radius = std::min(a.Base + a.HomesMetres + a.PathMetres + a.QualityMetres, r.Max);
 		a.HuntBeyond = r.HuntBeyond;
 		return a;
 	}
@@ -58,30 +62,34 @@ namespace GB
 		const ReachRules& r = ctx.Config.Econ.Reach;
 		const glm::vec2 centre = ctx.Config.Economy.Camp;
 		if (!r.On()) { m_Area = Area(); m_Area.Centre = centre; return m_Area; }
-		// settled, and the houses with a household that stand
+		// settled (UNI-2: the clan's one state, its exploration's), and the houses with a household that stand
 		// (a home counts only in a building that settles: the hut's line and the family houses, never a shelter: a nomad clan keeps its camp's R)
-		bool settled = false;
+		const ExplorationState* explore = ctx.Explore ? &ctx.Explore->State() : nullptr;
+		const bool settled = explore && explore->Settled;
 		std::set<std::string> standing;
 		for (const TribePlaced& p : ctx.Do.Placements())
-		{
-			if (!p.Def || !p.State.Done || !p.Def->Settles) continue;
-			settled = true;
-			standing.insert(p.Name);
-		}
+			if (p.Def && p.State.Done && p.Def->Settles) standing.insert(p.Name);
 		int homes = 0;
 		if (ctx.ColonyDo)
 			for (const TribeHousehold& h : ctx.ColonyDo->Households())
 				if (!h.Home.empty() && !h.Members.empty() && standing.count(h.Home)) ++homes;
-		const bool ai = r.Ai > 0.0f && !(ctx.HomeDo && ctx.HomeDo->PlayerClan());
-		const float base = ai ? r.Ai : -1.0f;
-		// the trail cells inside base + homes (not inside R itself: the paths would count the ring they widen), every kPathSeconds
-		const Area core = Compute(r, centre, settled, homes, 0, base);
-		if (m_PathAt < 0.0 || ctx.Time - m_PathAt >= kPathSeconds || ctx.Time < m_PathAt)
+		// every kPathSeconds (and when the clan settles): the trail cells inside base + homes (not inside R itself: the paths would count the ring
+		// they widen), and the quality of life once settled, reached over qualityDays (B's village that grows in place as far as its life is good)
+		if (m_PathAt < 0.0 || ctx.Time - m_PathAt >= kPathSeconds || ctx.Time < m_PathAt || settled != m_PathSettled)
 		{
 			m_PathAt = ctx.Time;
+			m_PathSettled = settled;
+			m_Quality = 0.0f;
+			if (settled && r.PerQuality > 0.0f && ctx.Homes)
+			{
+				const double day = static_cast<double>(std::max(1.0f, ctx.Config.Seasons.Climate.DaySeconds));
+				const float days = static_cast<float>(std::max(0.0, ctx.Time - explore->SettledSince) / day);
+				m_Quality = ctx.Homes->QualityOfLife(ctx) * std::clamp(days / std::max(0.01f, r.QualityDays), 0.0f, 1.0f);
+			}
+			const Area core = Compute(r, centre, settled, homes, 0);
 			m_Paths = r.PerPathCell > 0.0f && r.PathMax > 0.0f ? TrailCellsWithin(ctx, centre, core.Base + core.HomesMetres) : 0;
 		}
-		m_Area = Compute(r, centre, settled, homes, m_Paths, base);
+		m_Area = Compute(r, centre, settled, homes, m_Paths, m_Quality);
 		// the telemetry hears when it changes (the measure of O5: what was gathered outside the R of its time)
 		if (std::abs(m_Area.Radius - m_ToldRadius) > 0.05f || glm::distance(m_Area.Centre, m_ToldCentre) > 0.05f)
 		{

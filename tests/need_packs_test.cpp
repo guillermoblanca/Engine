@@ -1,10 +1,12 @@
 // T10 K4 (documentation/02_tecnico/arquitectura/TRIBE_REFACTOR.md §3.3): the contract of the tribe's components works without a Tribe. A
 // TribeContext over test state and a fake of the services it asks (ITribeBase, INeedPackServices) are enough to ask NeedPacks (the needs of the content packs) what it answers.
+#include "GB/Game/ClanEnsembles.h"
 #include "GB/Game/ClanJournal.h"
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
+#include "GB/Game/Earthworks.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/NeedPacks.h"
@@ -60,6 +62,7 @@ namespace
 		float FoodDays() const override { return 0.0f; }                  // (K12b-2: up to ITribeBase)
 		bool CanFarm(const TribeMember&) const override { return false; }  // (K12b-2: up to ITribeBase)
 		void Practise(TribeMember&, const std::string&, const std::string&, float) override {}   // (K12b-2: up to ITribeBase)
+		const std::function<float(float, float)>& GroundHeight() const override { static const std::function<float(float, float)> none; return none; }   // (UNI-2: up to ITribeBase)
 	};
 }
 
@@ -92,8 +95,11 @@ int GBTest_need_packs(int, char**)
 	ColonyDesignations designations;
 	RecipeChoices choices;
 	ClanLogistics logistics;   // (K12b: the stores and the economy's state, which NeedPacks does not ask)
+	Earthworks works;          // (UNI-2: B's colony slots, which NeedPacks does not ask)
+	GroundHost ground;
+	ClanEnsembles ensembles;
 	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, logistics, defs,
-		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations, choices }, services, &services };
+		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations, choices, works, ground, ensembles }, services, &services };
 
 	NeedDef faith;
 	faith.Id = "faith";

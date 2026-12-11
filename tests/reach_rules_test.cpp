@@ -20,7 +20,7 @@ int GBTest_reach_rules(int, char**)
 {
 	GB::EconomyRules e;
 	Check(!e.Reach.On(), "without the section there is no reach");
-	Check(GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "settled": 50, "perHome": 4, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16, "max": 90, "huntBeyond": 30 } } })", e).empty(), "the reach loads");
+	Check(GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "settled": 50, "perHome": 4, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16, "max": 90, "huntBeyond": 30, "perQuality": 16 } } })", e).empty(), "the reach loads");
 	Check(e.Reach.On(), "the reach is on");
 	Check(!GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "nope": 1 } } })", e).empty(), "an unknown key is refused");
 	const GB::ReachRules& r = e.Reach;
@@ -31,7 +31,12 @@ int GBTest_reach_rules(int, char**)
 	Check(Near(GB::WorkReach::Compute(r, c, true, 9, 0).Radius, 74.0f), "the homes count homesMax at most: 74");
 	Check(Near(GB::WorkReach::Compute(r, c, true, 6, 100).Radius, 84.0f), "100 path cells: +10");
 	Check(Near(GB::WorkReach::Compute(r, c, true, 6, 1000).Radius, 90.0f), "the paths count pathMax at most and R max: 90");
-	Check(Near(GB::WorkReach::Compute(r, c, false, 0, 0, 70.0f).Radius, 70.0f), "a base given (reach.ai): 70");
+	Check(Near(GB::WorkReach::Compute(r, c, false, 0, 0, 1.0f).Radius, 35.0f), "the quality of life widens no nomad clan: 35");
+	Check(Near(GB::WorkReach::Compute(r, c, true, 0, 0, 0.5f).Radius, 58.0f), "settled, half the quality reached (perQuality 16): 58");
+	Check(Near(GB::WorkReach::Compute(r, c, true, 9, 1000, 1.0f).Radius, 90.0f), "and within max: 90");
+	Check(!GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "ai": 70 } } })", e).empty(), "reach.ai is gone (UNI-2: one rule for every clan)");
+	Check(GB::LoadEconomyRules(R"({ "economy": { "reach": { "camp": 35, "settled": 50, "perHome": 4, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16, "max": 90, "huntBeyond": 30, "perQuality": 16, "qualityDays": 32 } } })", e).empty()
+		&& Near(e.Reach.PerQuality, 16.0f) && Near(e.Reach.QualityDays, 32.0f), "perQuality and qualityDays load");
 	const GB::WorkReach::Area a = GB::WorkReach::Compute(r, c, false, 0, 0);
 	Check(a.Within(c + glm::vec2(34.0f, 0.0f)) && !a.Within(c + glm::vec2(36.0f, 0.0f)), "within 35, not at 36");
 	Check(a.Within(c + glm::vec2(64.0f, 0.0f), a.HuntBeyond) && !a.Within(c + glm::vec2(66.0f, 0.0f), a.HuntBeyond), "a hunt: within 65");

@@ -294,7 +294,7 @@ namespace GB
 		if (!yard.Valid || yard.Posts.size() < 2) return;
 		const YardClosure* closure = DefaultYardRules().Closure(ClosureOf(host));
 		const YardFenceLook& look = closure ? closure->Look : DefaultYardRules().Fence;
-		auto ground = [&](const glm::vec2& p) { return ctx.HouseDo->GroundHeight() ? ctx.HouseDo->GroundHeight()(p.x, p.y) : ctx.Config.Economy.CampY; };
+		auto ground = [&](const glm::vec2& p) { return ctx.Do.GroundHeight() ? ctx.Do.GroundHeight()(p.x, p.y) : ctx.Config.Economy.CampY; };
 		const EntityId root = w.Create(FenceRoot(host));
 		auto piece = [&](const std::string& name, const glm::vec3& pos, const glm::vec3& scale, float yaw, const glm::vec3& colour)
 		{

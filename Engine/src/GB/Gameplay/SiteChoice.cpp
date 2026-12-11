@@ -6,6 +6,12 @@
 
 namespace GB
 {
+	namespace
+	{
+		const char* const kInTheWay = "a tree or a rock of the world is in the way";
+		const char* const kNodeInTheWay = "a resource node is in the way";
+	}
+
 	std::string SiteRating::Text() const
 	{
 		char b[256];
@@ -80,7 +86,7 @@ namespace GB
 		for (const ResourceGround::Blocker& k : ground.Blockers)
 		{
 			const float d = glm::distance(k.At, at);
-			if (d < w.ClearRadius + k.Radius) return refuse("a tree or a rock of the world is in the way");
+			if (d < w.ClearRadius + k.Radius) return refuse(kInTheWay);
 			if (d < w.ShelterRadius) ++around;
 		}
 		s.Shelter = std::min(1.0f, static_cast<float>(around) / std::max(w.ShelterEnough, 1e-3f));
@@ -91,7 +97,7 @@ namespace GB
 		{
 			const float d = glm::distance(r.At, at);
 			if (d > w.ResourceRadius) continue;
-			if (d < w.ClearRadius) return refuse("a resource node is in the way");
+			if (d < w.ClearRadius) return refuse(kNodeInTheWay);
 			++s.Near[r.Kind];
 			found[r.Kind] += 1.0f - 0.5f * d / w.ResourceRadius;
 		}
@@ -121,6 +127,26 @@ namespace GB
 				SiteRating s = ScoreSite(ground, resources, w, { x, z });
 				if (s.Ok) out.push_back(std::move(s));
 			}
+		// No place of the grid fits: a steep world may have only a few flat spots, and a tree or a node of the world may stand on each (the alpine
+		// worlds of UNI-2: 343 of 442 candidates too steep). Then each candidate refused only for what stands on it is tried a few metres off,
+		// within half the spacing (so it stays its own cell): the first that fits of each, in a fixed order. Only then: where the grid finds a
+		// place, the camp is where it always was.
+		if (out.empty())
+			for (float z = from.y; z <= to.y + 1e-3f; z += step)
+				for (float x = from.x; x <= to.x + 1e-3f; x += step)
+				{
+					const SiteRating s = ScoreSite(ground, resources, w, { x, z });
+					if (s.Ok || (s.Why != kInTheWay && s.Why != kNodeInTheWay)) continue;
+					SiteRating best;
+					for (const float share : { 0.25f, 0.5f })
+						for (int k = 0; k < 8; ++k)
+						{
+							const float a = static_cast<float>(k) * 0.785398f;
+							SiteRating n = ScoreSite(ground, resources, w, glm::vec2(x, z) + share * step * glm::vec2(std::cos(a), std::sin(a)));
+							if (n.Ok && (!best.Ok || n.Total > best.Total)) best = std::move(n);
+						}
+					if (best.Ok) out.push_back(std::move(best));
+				}
 		std::sort(out.begin(), out.end(), [](const SiteRating& a, const SiteRating& b)
 		{
 			if (a.Total != b.Total) return a.Total > b.Total;

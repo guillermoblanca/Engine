@@ -6,7 +6,10 @@
 #include "GB/AI/Memory.h"
 #include "GB/AI/Needs.h"
 #include "GB/AI/Utility.h"
+#include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/Felling.h"
+#include "GB/Game/Households.h"
 #include "GB/Game/Production.h"
 #include "GB/Game/Skills.h"
 #include "GB/Game/Society.h"
@@ -112,7 +115,7 @@ namespace GB
 					for (const auto& [item, n] : p.State.Missing) build += static_cast<float>(n);
 				}
 			// a clan that lives well specialises more (RoleRules::Specialise)
-			const float special = 1.0f + ctx.Config.Work.Roles.Specialise * std::clamp(2.0f * (ctx.WorkDo->QualityOfLife() - 0.5f), 0.0f, 1.0f);
+			const float special = 1.0f + ctx.Config.Work.Roles.Specialise * std::clamp(2.0f * ((ctx.Homes ? ctx.Homes->QualityOfLife(ctx) : 0.0f) - 0.5f), 0.0f, 1.0f);
 			craft *= special;
 			build *= special;
 			farm *= special;
@@ -375,6 +378,7 @@ namespace GB
 		if (alive > 0) ctx.WorkDo->PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
 		ctx.Colony.Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
 		ctx.WorkDo->PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
+		(void)Felling::Supply(ctx, ctx.Logistics.FellNext());   // the trees of the world by the camp made nodes when the clan knows too few (Felling.h; UNI-2: here, before the bushes as in B)
 		ctx.WorkDo->PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
 		ctx.WorkDo->WithdrawUnknown(m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
 		for (const std::string& gone : m_Board.End(ctx.Time, rules)) (void)gone;   // (met needs and lapsed claims: the member chooses again when it next decides)

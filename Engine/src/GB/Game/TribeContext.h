@@ -51,6 +51,11 @@ namespace GB
 	class TrailState;       // (GB/Game/Trails.h: the clan's worn ground, ClanTrails::State)
 	class WorkReach;        // (GB/Game/WorkReach.h: the clan's work reach, O5)
 	struct EnsembleState;   // (GB/Game/Ensembles.h: a set of buildings and whether it stands)
+	class ClanEnsembles;    // (GB/Game/ClanEnsembles.h: the clan's building ensembles, a colony slot; UNI-2)
+	class Earthworks;       // (GB/Game/Earthworks.h: the works on the ground, a colony slot; UNI-2)
+	struct GroundHost;      // (GB/Game/Earthworks.h: how the host's ground is changed)
+	class Households;       // (GB/Game/Households.h: who lives with whom, the beds, the housing ledger; UNI-2 on the context)
+	class ClanExplore;      // (GB/Game/ClanExplore.h: the clan's map, its moves and whether it settled; UNI-2 on the context)
 
 	// The tribe's methods a component calls, split by who asks them (T10 K11b): a service one component asks goes in that component's interface,
 	// one that two or more ask goes in ITribeBase. The tribe implements them all (Tribe::Services, through ITribeServices) with one-line calls on
@@ -86,6 +91,7 @@ namespace GB
 		virtual float FoodDays() const = 0;                                 // days of food in hand (FoodStock::Days; K12b-2: up from IWorkServices, FarmZones and Workshops ask it too)
 		virtual bool CanFarm(const TribeMember& m) const = 0;               // it may farm (K12b-2: up from IWildSeedServices, FarmZones asks it too)
 		virtual void Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) = 0;   // the member trains a skill (K12b-2: up from ITrailServices, Workshops asks it too)
+		virtual const std::function<float(float, float)>& GroundHeight() const = 0;   // the height of the ground (x, z) the host gave (Tribe::SetGround; empty: none). UNI-2: up from IHouseServices, Earthworks asks it too
 
 	protected:
 		~ITribeBase() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -145,7 +151,7 @@ namespace GB
 		virtual bool StationAvailable(const std::string& station) const = 0;   // a station of that kind is there (or none is needed)
 		virtual bool ClanKnowsBuilding(const BuildingDef& def) const = 0;      // no technology locks it, or a living member knows one that unlocks it
 		virtual SitePlacement SitePlacementFor(const BuildingDef& def) const = 0;   // what a new site of it must clear now, as the planner sees it
-		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now
+		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now (UNI-2: the work reach R when the rules have one)
 		// a building site of `building` at `at` ("" = started); K13: turned `yawDegrees` (0: not turned, as Tribe::StartSite), for HouseModules' modules
 		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees = 0.0f) = 0;
 		virtual void ForgetPlacements() = 0;                                 // the list Placements() handed out is stale (a building came down)
@@ -160,7 +166,6 @@ namespace GB
 		virtual std::optional<glm::vec2> FieldOriginFor(const glm::vec2& wanted, int plots) const = 0;   // a field's origin on free ground (FieldPlacement.h)
 		virtual void ForgetPosition(const std::string& node) = 0;            // the place of a node that is gone leaves the tribe's cache of positions
 		virtual const SceneryHost& Scenery() const = 0;                      // the host's trees and rocks (Tribe::SetScenery)
-		virtual const std::function<float(float, float)>& Soil() const = 0;   // the land's fertility at x, z (Tribe::SetSoil; unset: no known soil)
 		virtual bool IsProfession(const TribeMember& m, const std::string& family) const = 0;   // the skill family is its trade
 		virtual void Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node) = 0;   // the people round it see it make the recipe (learning by watching)
 		virtual bool SetGoal(const std::string& what, int n, std::string& why) = 0;   // StockGoals::Set (false: refused, and why)
@@ -245,7 +250,7 @@ namespace GB
 		// (K12b-2: FoodDays went up to ITribeBase, FarmZones and Workshops ask it too)
 		virtual std::string CraftStation(const std::string& recipe) const = 0;   // the station the recipe can be made at now ("" = none there)
 		virtual float RoleWeight(const std::string& role, const std::string& kind) const = 0;   // how much a role likes an option
-		virtual float QualityOfLife() const = 0;                            // how good life is in the clan, 0..1 (Tribe::QualityOfLife; UNI-1: B's RoleRules::Specialise)
+		// (UNI-2: QualityOfLife went to Households, ctx.Homes->QualityOfLife(ctx))
 
 	protected:
 		~IWorkServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -294,7 +299,7 @@ namespace GB
 	public:
 		virtual bool CanBuild(const std::string& building) const = 0;       // the clan knows how to raise it (Tribe::CanBuild)
 		virtual std::string CancelSite(const std::string& site, std::map<std::string, int>* returned) = 0;   // an open site comes down, what was brought back to the store ("" = done)
-		virtual const std::function<float(float, float)>& GroundHeight() const = 0;   // the height of the ground (x, z) the host gave (Tribe::SetGround; empty: none)
+		// (UNI-2: GroundHeight went up to ITribeBase, Earthworks asks it too)
 		virtual void ReadPlacementsAgain() = 0;                              // the scene changed under the sites: look up their places again (not only ForgetPlacements)
 		virtual const std::vector<TribeSight>& Sights() const = 0;          // what the members see now, as it is (ClanPerception::Sights; not refreshed)
 		virtual void OutsideGround(std::vector<GroundRect>& out) const = 0;  // the ground the other clans take (TribeOutside::Ground, when the host set one)
@@ -310,7 +315,8 @@ namespace GB
 		virtual bool PlayerClan() const = 0;                                 // the player's clan of the colony (Tribe::PlayerClan)
 		virtual glm::vec2 FirePos() const = 0;                               // where the campfire is
 		virtual const std::vector<TribeSight>& SightsNow() = 0;             // what the members see, looked at first when nothing is seen yet (ClanPerception::Refresh)
-		virtual const std::vector<EnsembleState>& Ensembles() const = 0;    // the building ensembles of the clan (Tribe::Ensembles; UNI-1: B's, for ShelterNeeds)
+		virtual std::string FoodToEat(const Inventory& inv) const = 0;      // what a member eats first from `inv` (Tribe::FoodToEat; UNI-2: a hungry beggar fed from the store)
+		// (UNI-2: Ensembles went: ClanEnsembles is a colony slot, ctx.Colony.Ensembles)
 
 	protected:
 		~IHouseholdServices() = default;   // never deleted through the interface: the tribe owns what implements it
@@ -353,6 +359,10 @@ namespace GB
 		Routes& RouteLog;
 		ColonyDesignations& Designations;   // K11: the player's marks (their jobs are posted in ClanWork::PostJobs)
 		RecipeChoices& Choices;             // K12b: which recipes each building makes (TL4)
+		// UNI-2: B's slots of the tribe, colony slots now
+		Earthworks& Works;                  // the player's works on the ground (posted in ClanLogistics::PostEconomyJobs, after the farm zones)
+		GroundHost& Ground;                 // how the host's ground is changed (Tribe::SetGroundHost; none: nothing can be levelled)
+		ClanEnsembles& Ensembles;           // the building ensembles of the clan and what they give
 	};
 
 	struct TribeContext
@@ -389,5 +399,9 @@ namespace GB
 		// O5: the clan's trails (read only) and its work reach (WorkReach::Now(ctx)); null in a test's context that does not set them
 		const TrailState* Trails = nullptr;
 		WorkReach* Reach = nullptr;
+		// UNI-2: the households (the beds, the housing ledger, the quality of life) and the exploration (whether the clan settled: WorkReach
+		// reads it); null in a test's context that does not set them (no households; a nomad clan)
+		Households* Homes = nullptr;
+		const ClanExplore* Explore = nullptr;
 	};
 }

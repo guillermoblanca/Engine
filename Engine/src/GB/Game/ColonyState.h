@@ -1,7 +1,9 @@
 #pragma once
+#include "GB/Game/ClanEnsembles.h"
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
+#include "GB/Game/Earthworks.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/MealLog.h"
@@ -32,5 +34,9 @@ namespace GB
 		MealLog Meals;       // T277: what was eaten (only counts; not saved)
 		Routes RouteLog;       // T372: the last legs of each person's walks (only presentation; not saved)
 		bool PlayerClan = false;                     // T388: the player's clan of the colony (SetPlayerClan; saved as "playerClan")
+		// UNI-2: B's slots of the tribe, here as the rest (TribeColonyRefs gives them to the components)
+		Earthworks Works;              // the player's works on the ground (saved under "earthworks" when there is one)
+		GroundHost Ground;             // how the ground is changed (the host's; not saved)
+		ClanEnsembles Ensembles;       // the building ensembles (not saved: the buildings give them back)
 	};
 }

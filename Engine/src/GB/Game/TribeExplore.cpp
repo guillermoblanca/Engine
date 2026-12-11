@@ -78,7 +78,7 @@ namespace GB
 
 	// ------------------------------------------------------------------ T10 K8: one-line calls on ClanExplore (GB/Game/ClanExplore.h)
 	void Tribe::ShareAtlas(TribeMember& m) { m_ExplorePart.ShareAtlas(Context(), m); }   // (the services' ShareAtlas: Share, ClanPerception)
-	void Tribe::StepExploration(float dt) { TribeContext ctx = Context(); m_ExplorePart.Step(ctx, dt, m_Shore); }
+	void Tribe::StepExploration(float dt) { TribeContext ctx = Context(); m_ExplorePart.CheckSettled(ctx); m_ExplorePart.Step(ctx, dt, m_Shore); }   // (UNI-2: settled first, GB/Game/ClanExplore.h)
 	void Tribe::PostExpedition() { TribeContext ctx = Context(); m_ExplorePart.PostJobs(ctx); }
 	float Tribe::ExpeditionJobScore(const TribeMember& m, const Job& job) const { return m_ExplorePart.JobScore(Context(), m, job); }
 	void Tribe::ExploreOptions(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options) { m_ExplorePart.Options(ctx, m, options); }

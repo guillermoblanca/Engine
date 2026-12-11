@@ -49,8 +49,6 @@
       "cooldown": 7200.0,
       "arrive": 8.0,
       "score": 1.8,
-      "growRadius": 2.0,
-      "growDays": 120.0,
       "rooted": 3
     }
   }

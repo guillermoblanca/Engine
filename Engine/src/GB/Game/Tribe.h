@@ -89,8 +89,6 @@ namespace GB
 	{
 		friend class StockGoals;      // T307: the stock goals of the clan (GB/Game/StockGoals.h), out of this class
 		friend class Transplant;      // T325: moving a resource node (GB/Game/Transplant.h), out of this class
-		// UNI-1 (B, to move to the context in UNI-2): the works on the ground still read the tribe's members
-		friend class Earthworks;      // the ground the player reshapes and the clan works (GB/Game/Earthworks.h), out of this class
 	public:
 		TribeConfig Config;
 
@@ -180,8 +178,8 @@ namespace GB
 		void SetGround(std::function<float(float, float)> height) { m_Ground = std::move(height); }
 		// The land's fertility (0..1) at x, z (the world's mask: GeneratedWorld::FertilityAt): the soil a new field's plots start with, when the
 		// farming rules have soil (SoilRules). Unset: fields of no known soil (as before).
-		void SetSoil(std::function<float(float, float)> fertility) { m_Soil = std::move(fertility); }
-		const std::function<float(float, float)>& Soil() const { return m_Soil; }
+		void SetSoil(std::function<float(float, float)> fertility);   // (UNI-2: FarmZones keeps it, GB/Game/FarmZones.h)
+		const std::function<float(float, float)>& Soil() const;
 		// Who puts a well where a dug well (BuildingDef::Well) stands: the host builds the interactive called `name` and its ability system.
 		void SetWellDigger(std::function<void(const std::string& name, const glm::vec2& at)> dig) { m_DigWell = std::move(dig); }
 		// T343: the trees and rocks of the scenery (GB/Game/Scenery.h): a farm zone painted over one clears it (FarmZones). None: they wall plots.
@@ -197,7 +195,7 @@ namespace GB
 		using Household = GB::TribeHousehold;
 		const std::vector<Household>& Households() const;   // (T10 K13: out of line, GB/Game/Households.h)
 		// H3: who has a bed, who sleeps out, begs or lives on the outskirts (GB/Game/Housing.h)
-		const HousingLedger& Housing() const { return m_Housing; }
+		const HousingLedger& Housing() const;   // (UNI-2: Households keeps it, GB/Game/Households.h)
 		const Household* HouseholdOf(const std::string& member) const;
 		const Household* HouseholdAt(const std::string& building) const;   // whose house it is (nullptr: nobody's)
 		// T388 (RECORRIDO_JUGADOR P-1 "nothing"): the player's clan of the colony. The host (WorldDirector::Update, as ResearchQueue::SetPlayer)
@@ -234,7 +232,8 @@ namespace GB
 		// "growth" (everything below is covered: tools, buildings, knowledge, company).
 		float FoodDays() const;
 		// How good life is in the clan, 0..1: its members' mood, its food laid by and a roof for all. A clan that lives well keeps its people
-		// and draws others' (DiplomacyRules::Moving), widens its village (MigrationRules::GrowRadius) and specialises more (RoleRules::Specialise).
+		// and draws others' (DiplomacyRules::Moving), widens its work reach once settled (ReachRules::PerQuality, GB/Game/WorkReach.h) and
+		// specialises more (RoleRules::Specialise). (UNI-2: Households::QualityOfLife)
 		float QualityOfLife() const;
 		float FoodShortage() const;
 		std::string MaslowTier() const;
@@ -281,8 +280,9 @@ namespace GB
 		// the standing ones give on top of the buildings' own provisions (read by ShelterNeeds, Defense, HealingAt, StoreBonus, StoreKeep, the mood
 		// of SocialDay and the work of the clan's sites). Without rules (the default) no set counts and a run is as before; the game and GBSim give
 		// DefaultEnsembleRules(). The rules must outlive the tribe.
-		void SetEnsembles(const EnsembleRules* rules) { if (rules != m_Ensembles) m_EnsemblesSeeded = false; m_Ensembles = rules; m_EnsemblesAt = -1.0; }   // (the same rules again: look again now)
-		const EnsembleRules* EnsembleSet() const { return m_Ensembles; }
+		// (UNI-2: a colony slot, GB/Game/ClanEnsembles.h; these call it in one line)
+		void SetEnsembles(const EnsembleRules* rules);   // (the same rules again: look again now)
+		const EnsembleRules* EnsembleSet() const;
 		std::vector<EnsemblePiece> EnsemblePieces() const;      // the clan's sites and buildings as the sets see them
 		const std::vector<EnsembleState>& Ensembles() const;    // every set of the rules with the standing buildings (looked at again every second)
 		EnsembleGives EnsembleBonus() const;                    // what the complete ones give together
@@ -440,11 +440,11 @@ namespace GB
 		ResearchQueue& Research();   // T324: the player's research queue (GB/Game/ResearchQueue.h)
 		const ResearchQueue& Research() const;
 		int SupplyTrees();   // the world's trees by the camp made nodes when the clan knows too few (Felling::Supply on its timer; GB/Game/Felling.h)
-		Earthworks& Works() { return m_Works; }   // the works on the ground the player marks (GB/Game/Earthworks.h)
-		const Earthworks& Works() const { return m_Works; }
+		Earthworks& Works();   // the works on the ground the player marks (GB/Game/Earthworks.h; UNI-2: a colony slot)
+		const Earthworks& Works() const;
 		// How the clan changes the ground (levelling a work): the host's heightmap (GB/Game/Earthworks.h). None: nothing can be levelled.
-		void SetGroundHost(GroundHost host) { m_GroundHost = std::move(host); }
-		const GroundHost& GroundChanges() const { return m_GroundHost; }
+		void SetGroundHost(GroundHost host);
+		const GroundHost& GroundChanges() const;
 		// T277: what its people ate since the run began, by food and by source (GB/Game/MealLog.h; GBSim --report)
 		const MealLog& Meals() const;
 		// T372: the last legs of each person's walks (GB/Game/Routes.h; `game route`; not saved)
@@ -748,8 +748,7 @@ namespace GB
 		void ShelterNeeds(TribeMember& m, float dt);
 		glm::vec2 SleepSpot(const TribeMember& m) const;                   // its bed in its household's house, else a free bed, else its place at the camp
 		void UpdateHouseholds();                                            // N1: who lives with whom and which house is whose
-		void UpdateHousing();                                               // H3: the housing ledger (who sleeps out, begs, lives on the outskirts)
-		bool Unattached(const TribeMember& m) const;                        // H3: an adult with no living partner and no child: a barracks takes it
+		bool Unattached(const TribeMember& m) const;                        // H3: an adult with no living partner and no child: a barracks takes it (Households::Unattached)
 		float HouseholdWork(const Household& h, const glm::vec2& at) const; // N1: what the household's members like to work, known round `at`
 		glm::vec2 StationSpot(const TribeMember& m, const std::string& station) const;   // where to craft at a station: its building, else the camp
 		std::string CraftStation(const std::string& recipe) const;        // the station the recipe can be made at now ("" = none there)
@@ -789,7 +788,6 @@ namespace GB
 		const ItemLibrary* m_Items = nullptr;
 		const RecipeBook* m_Recipes = nullptr;
 		std::map<std::string, ResourceNodeDef> m_Defs;
-		double m_FellNext = 0.0;   // Felling::Supply: when the clan looks again for trees of the world to make nodes (not saved: it looks again at once)
 		std::vector<TribeMember> m_Members;
 		NodeClaims m_Claims;   // node -> worker that goes there (Logistics.h)
 		Inventory m_Store{ Config.Economy.StoreCapacity, 0.0f };
@@ -897,7 +895,6 @@ namespace GB
 			float FoodDays() const override;
 			std::string CraftStation(const std::string& recipe) const override;
 			float RoleWeight(const std::string& role, const std::string& kind) const override;
-			float QualityOfLife() const override;
 			int CarryLimit(const TribeMember& m) const override;
 			float TechModifier(const std::string& key) const override;
 			bool StationAt(const std::string& station, glm::vec2* where) const override;
@@ -916,7 +913,6 @@ namespace GB
 			std::optional<glm::vec2> FieldOriginFor(const glm::vec2& wanted, int plots) const override;
 			void ForgetPosition(const std::string& node) override;
 			const SceneryHost& Scenery() const override;
-			const std::function<float(float, float)>& Soil() const override;
 			bool IsProfession(const TribeMember& m, const std::string& family) const override;
 			void Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node) override;
 			bool SetGoal(const std::string& what, int n, std::string& why) override;
@@ -935,7 +931,7 @@ namespace GB
 			bool PlayerClan() const override;
 			glm::vec2 FirePos() const override;
 			const std::vector<TribeSight>& SightsNow() override;
-			const std::vector<EnsembleState>& Ensembles() const override;
+			std::string FoodToEat(const Inventory& inv) const override;
 		private:
 			Tribe& m_Tribe;
 		};
@@ -960,7 +956,6 @@ namespace GB
 		const std::map<std::string, InteractiveDef>* m_InteractiveDefs = nullptr;
 		const std::map<std::string, BuildingDef>* m_Buildings = nullptr;
 		std::function<float(float, float)> m_Ground;
-		std::function<float(float, float)> m_Soil;
 		std::function<void(const std::string&, const glm::vec2&)> m_DigWell;
 		SceneryHost m_Scenery;   // T343
 		std::function<bool(const std::string&)> m_KnowsTech;
@@ -971,22 +966,14 @@ namespace GB
 		mutable std::shared_ptr<const std::vector<Placed>> m_PlacedOut;   // what Placements() said in this Update (see Placements)
 		bool m_Updating = false;
 		std::set<std::string> m_Announced;   // the buildings whose end the log has told
-		const EnsembleRules* m_Ensembles = nullptr;
-		mutable std::vector<EnsembleState> m_EnsembleCache;
-		mutable double m_EnsemblesAt = -1.0;
-		std::set<std::string> m_EnsemblesStanding;    // the sets the log last said stand (it tells when one is completed or broken)
-		bool m_EnsemblesSeeded = false;               // (the first look only learns what stands: a village founded whole, a load, says nothing)
 		std::map<std::string, double> m_SiteWaiting;   // F4: since when each open site's phase waits for materials (PlanSettlement)
 		std::set<std::string> m_NoPlace;               // F6: the buildings the log said have no place (once each)
 		// T10 K13: the households, their homes and the upgrades in course (GB/Game/Households.h; not saved: the people and the homes give them
 		// back), behind a pointer so that Tribe.h only names its type. Made in the constructor; never null.
 		std::unique_ptr<GB::Households> m_HomesPart;
-		HousingLedger m_Housing;                       // H3 (UpdateHousing; not saved: the beds and the time out come back within a day)
-		Earthworks m_Works;      // the player's works on the ground (saved under "earthworks" when there is one; UNI-2: to ColonyState)
-		GroundHost m_GroundHost; // how the ground is changed (the host's; not saved)
 		std::unique_ptr<GB::WorkReach> m_ReachPart;    // O5: the work reach (GB/Game/WorkReach.h; nothing saved), made in the constructor; never null
 		bool UpgradeHouse();                           // N1c: starts the better house of one household (false: none to do now)
-		float VillageReach() const;                    // how far from the fire the clan builds now (grows with its people and buildings)
+		float VillageReach() const;                    // how far from the fire the clan builds now: the work reach R (UNI-2), else it grows with its people and buildings
 		int FieldsWanted() const;                      // G2: the fields the clan marks out now (FarmRules::FieldsFor its living members)
 		bool KnowsNearHome(const TribeMember& m, const std::string& item) const;   // a node of `item`, not empty, on the home ground (its memory or the clan's)
 		// F4: how much more a site (or what a site lacks) is worth for the time its phase has waited: 1 .. 1 + Construction.AgeMax

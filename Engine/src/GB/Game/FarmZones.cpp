@@ -290,7 +290,7 @@ namespace GB
 		const std::string name = kPrefix + std::to_string(n);
 		Field field(name, lo, plots, columns, sp);
 		if (plots != columns * rows) field.Cells = cells;   // (a rectangle keeps the plain grid)
-		if (ctx.Config.Econ.Farming.Soil.On && ctx.ColonyDo->Soil()) field.SetLand(ctx.ColonyDo->Soil());   // the soil: its plots start at the land's own
+		if (ctx.Config.Econ.Farming.Soil.On && ctx.Logistics.Soil()) field.SetLand(ctx.Logistics.Soil());   // the soil: its plots start at the land's own
 		ctx.Logistics.State().Fields.push_back(std::move(field));
 		if (!ctx.Config.Econ.Logistics.FieldStore.empty())   // the harvest is left beside the zone and hauled to the camp (as Tribe::MarkField)
 			ctx.ColonyDo->AddStockpile(name + " store", FieldStoreSpot(lo, columns, sp, plots != columns * rows ? cells : std::vector<int>()), ctx.Config.Econ.Logistics.FieldStore);   // (T337: beside its first plot)
@@ -445,40 +445,20 @@ namespace GB
 		return c != ctx.Config.Econ.Crops.end() && (c->second.Tech.empty() || ctx.ColonyDo->ClanKnowsTech(c->second.Tech));
 	}
 
-	bool FarmZones::RipensBeforeFrost(const TribeContext& ctx, const std::string& id, const Field* field)
+	bool FarmZones::RipensInTime(const TribeContext& ctx, const CropDef& crop, const Field* field)
 	{
 		const FarmRules& f = ctx.Config.Econ.Farming;
-		if (f.FrostMargin <= 0.0f) return true;
-		const auto c = ctx.Config.Econ.Crops.find(id);
-		if (c == ctx.Config.Econ.Crops.end()) return false;
-		const SeasonClock& clock = ctx.Config.Seasons;
-		const float soil = f.Soil.On && field && field->HasSoil() ? f.Soil.Growth(field->MeanSoil()) : 1.0f;
-		float need = 2.0f * std::max(c->second.StageSeconds, 0.01f) * f.FrostMargin;   // growth at rate 1: sown -> sprout -> grown (Field::Update)
-		double t = ctx.Do.WorldSeconds();
-		for (int i = 0; i < 4; ++i)   // the seasons left until the winter (at most three)
-		{
-			const Season s = clock.At(t);
-			if (s == Season::Winter) return false;
-			const float left = (1.0f - clock.Progress(t)) * clock.SeasonSeconds;
-			const float grows = c->second.Rate(s) * soil * left;
-			if (grows >= need) return true;
-			need -= grows;
-			t += static_cast<double>(left) + 1.0;   // (into the next season)
-		}
-		return false;
-	}
-	bool FarmZones::RipensBeforeFrost(const Tribe& tribe, const std::string& id, const Field* field) { return RipensBeforeFrost(tribe.Context(), id, field); }
-
-	bool FarmZones::RipensInTime(const TribeContext& ctx, const CropDef& crop)
-	{
 		const SeasonClock& clock = ctx.Config.Seasons;
 		const double now = ctx.Do.WorldSeconds();
 		Season s = clock.At(now);
 		double left = static_cast<double>(clock.SeasonSeconds) * (1.0 - static_cast<double>(clock.Progress(now)));
-		double growth = 2.0 * static_cast<double>(std::max(crop.StageSeconds, 0.01f));   // seconds of growth at rate 1: sown -> sprout -> grown
+		// the field's soil (B's frost rule; none known: as rich as the mean)
+		const double soil = f.Soil.On && field && field->HasSoil() ? static_cast<double>(f.Soil.Growth(field->MeanSoil())) : 1.0;
+		// seconds of growth at rate 1: sown -> sprout -> grown, with FrostMargin to spare (UNI-2: B's margin, never below T398's 1)
+		double growth = 2.0 * static_cast<double>(std::max(crop.StageSeconds, 0.01f)) * static_cast<double>(std::max(1.0f, f.FrostMargin));
 		for (int k = 0; k < 4 && s != Season::Winter; ++k)
 		{
-			growth -= left * static_cast<double>(crop.Rate(s));
+			growth -= left * static_cast<double>(crop.Rate(s)) * soil;
 			if (growth <= 0.0) return true;
 			s = static_cast<Season>((static_cast<int>(s) + 1) % 4);
 			left = static_cast<double>(clock.SeasonSeconds);
@@ -486,9 +466,9 @@ namespace GB
 		return false;
 	}
 
-	bool FarmZones::SowsNow(const TribeContext& ctx, const CropDef& crop)
+	bool FarmZones::SowsNow(const TribeContext& ctx, const CropDef& crop, const Field* field)
 	{
-		return crop.SowsIn(ctx.Do.CurrentSeason()) && RipensInTime(ctx, crop);
+		return crop.SowsIn(ctx.Do.CurrentSeason()) && RipensInTime(ctx, crop, field);
 	}
 
 	std::string FarmZones::AutoCrop(const TribeContext& ctx)
@@ -576,11 +556,11 @@ namespace GB
 		if (!z->Crop.empty())
 		{
 			const auto c = econ.Crops.find(z->Crop);
-			return c != econ.Crops.end() && SowsNow(ctx, c->second) && ctx.Store.Count(c->second.Seed) > 0 && Knows(ctx, z->Crop) && RipensBeforeFrost(ctx, z->Crop, &field)
+			return c != econ.Crops.end() && SowsNow(ctx, c->second, &field) && ctx.Store.Count(c->second.Seed) > 0 && Knows(ctx, z->Crop)
 				? z->Crop : std::string();
 		}
 		for (const auto& [id, crop] : econ.Crops)
-			if (SowsNow(ctx, crop) && ctx.Store.Count(crop.Seed) > 0 && Knows(ctx, id) && RipensBeforeFrost(ctx, id, &field)) return id;   // the first by id (as before)
+			if (SowsNow(ctx, crop, &field) && ctx.Store.Count(crop.Seed) > 0 && Knows(ctx, id)) return id;   // the first by id (as before)
 		return {};
 	}
 
@@ -949,8 +929,8 @@ namespace GB
 	int FarmZones::NextPlots(const Tribe& tribe) { return NextPlots(tribe.Context()); }
 	std::string FarmZones::AutoCrop(const Tribe& tribe) { return AutoCrop(tribe.Context()); }
 	bool FarmZones::Knows(const Tribe& tribe, const std::string& crop) { return Knows(tribe.Context(), crop); }
-	bool FarmZones::RipensInTime(const Tribe& tribe, const CropDef& crop) { return RipensInTime(tribe.Context(), crop); }
-	bool FarmZones::SowsNow(const Tribe& tribe, const CropDef& crop) { return SowsNow(tribe.Context(), crop); }
+	bool FarmZones::RipensInTime(const Tribe& tribe, const CropDef& crop, const Field* field) { return RipensInTime(tribe.Context(), crop, field); }
+	bool FarmZones::SowsNow(const Tribe& tribe, const CropDef& crop, const Field* field) { return SowsNow(tribe.Context(), crop, field); }
 	std::string FarmZones::CropFor(const Tribe& tribe, const Field& field) const { return CropFor(tribe.Context(), field); }
 	std::optional<FieldStall> FarmZones::StallOf(const Tribe& tribe, const Field& field) const { return StallOf(tribe.Context(), field); }   // (FieldStall.cpp)
 	std::vector<FieldStall> FarmZones::Stalls(const Tribe& tribe) const { return Stalls(tribe.Context()); }

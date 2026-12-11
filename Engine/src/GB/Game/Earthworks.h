@@ -25,8 +25,12 @@
 // round the spot. At most kMostWorkers people are on one work at a time. A work is done when nothing is left; it is kept (its perimeter and
 // what it moved) until the player removes it. Removing it leaves the ground as it is.
 //
-// The tribe owns one (Tribe::Works()) and calls it from one line in each place: PostEconomyJobs (Post), Decide (Options), Execute and Finish.
-// Saved under "earthworks" when there is a work. CPU only, deterministic (works in name order, patches in index order).
+// A slot of the colony (ColonyState::Works, ctx.Colony.Works; Tribe::Works()), on the tribe's context (GB/Game/TribeContext.h; UNI-2: no
+// friend of the tribe any more): it keeps no reference to it. The ground host is the colony's too (ctx.Colony.Ground). Its hooks are called in one
+// line: ClanLogistics::PostEconomyJobs (Post, after the farm zones' as in B), the tribe's Decide (Options), Execute and Finish. The player's
+// calls (Mark, Check, SetHeight, Remove, List, Report, Progress) take the context, or the tribe (they build its context). Marked outside the
+// clan's work reach (GB/Game/WorkReach.h): refused, "outside_reach". Saved under "earthworks" when there is a work. CPU only, deterministic
+// (works in name order, patches in index order).
 #include "GB/AI/Utility.h"
 #include <functional>
 #include <glm/glm.hpp>
@@ -38,6 +42,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 
 	// What a tribe needs of the host's terrain to change it (see above).
@@ -117,24 +122,32 @@ namespace GB
 		static bool ParseKind(const std::string& name, Kind& out);
 
 		// ---- the player's works
-		// Marks a work. Refused: fewer than 3 points, more than kMostArea m2, ground a building, a site or a field takes, another open work under it,
-		// a level below the water it stands in (+ kWaterMargin) or with no ground host, the technology or the tool missing (the tool: only
-		// warned, the work waits for one), a forest where no sapling fits. Ok: "works 3 marked: ...".
+		// Marks a work. Refused: fewer than 3 points, more than kMostArea m2, a point outside the clan's work reach (WorkReach::kOutside), ground a
+		// building, a site or a field takes, another open work under it, a level below the water it stands in (+ kWaterMargin) or with no ground
+		// host, the technology or the tool missing (the tool: only warned, the work waits for one), a forest where no sapling fits. Ok: "works 3
+		// marked: ...".
+		Reply Mark(TribeContext& ctx, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, bool grass, float spacing);
 		Reply Mark(Tribe& tribe, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, bool grass, float spacing);
 		// The refusals of Mark without marking, and the survey (the UI's preview while the perimeter is drawn). Changes nothing.
+		static Reply Check(const TribeContext& ctx, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, float spacing, Survey* survey = nullptr);
 		static Reply Check(const Tribe& tribe, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, float spacing, Survey* survey = nullptr);
 		// A level's height (a work not done; what was moved stays moved).
+		Reply SetHeight(TribeContext& ctx, const std::string& work, float height);
 		Reply SetHeight(Tribe& tribe, const std::string& work, float height);
 		// The work goes (the ground stays as it is; the marks to clear it asked for are lifted).
+		Reply Remove(TribeContext& ctx, const std::string& work);
 		Reply Remove(Tribe& tribe, const std::string& work);
 		// Every work in a line each; a work's report ("works 2: level to 3.5 m, 420 m2, 60 % done, 35 m3 moved").
+		std::string List(const TribeContext& ctx) const;
 		std::string List(const Tribe& tribe) const;
+		std::string Report(const TribeContext& ctx, const std::string& name) const;
 		std::string Report(const Tribe& tribe, const std::string& name) const;
 		// The name a work id gives: "3" or "works 3" ("" = none).
 		std::string Find(const std::string& work) const;
 		const Zone* Of(const std::string& name) const;
 		const std::map<std::string, Zone>& All() const { return m_Zones; }
 		// 0..1: how much of a work is done (level: of the ground to move; clear: of the patches; forest: of the saplings).
+		float Progress(const TribeContext& ctx, const std::string& name) const;
 		float Progress(const Tribe& tribe, const std::string& name) const;
 		// The height a level wants at a point (its ground as it was where it does not count).
 		static float Target(const Zone& z, float x, float z2);
@@ -143,10 +156,10 @@ namespace GB
 		const std::set<int>* Open(const std::string& name) const;
 
 		// ---- the tribe's hooks
-		void Post(Tribe& tribe);
-		void Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& opts) const;
-		bool Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o);
-		bool Finish(Tribe& tribe, TribeMember& m, const std::string& job);   // false: not "earthwork"
+		void Post(TribeContext& ctx);
+		void Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& opts) const;
+		bool Execute(TribeContext& ctx, TribeMember& m, const UtilityOption& o);
+		bool Finish(TribeContext& ctx, TribeMember& m, const std::string& job);   // false: not "earthwork"
 
 		bool Empty() const { return m_Zones.empty(); }
 		void Clear() { m_Zones.clear(); m_Open.clear(); m_Blocked.clear(); m_Next = 1; m_PlantedCount = 0; m_LastPost = -1e9; }
@@ -154,16 +167,16 @@ namespace GB
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
-		static void Logged(Tribe& tribe, const std::string& text);
+		static void Logged(TribeContext& ctx, const std::string& text);
 		static bool Inside(const std::vector<glm::vec2>& poly, glm::vec2 p);
 		static float EdgeDistance(const std::vector<glm::vec2>& poly, glm::vec2 p);
 		// The nodes (and the trees and rocks of the scenery) standing inside a perimeter: by name, with where they stand.
-		static std::vector<std::pair<std::string, glm::vec2>> Standing(const Tribe& tribe, const std::vector<glm::vec2>& outline, bool scenery);
+		static std::vector<std::pair<std::string, glm::vec2>> Standing(const TribeContext& ctx, const std::vector<glm::vec2>& outline, bool scenery);
 		// The patches of a work that still have work, and the reason a patch waits (something to clear on it).
-		void Refresh(Tribe& tribe, const std::string& name, Zone& z);
-		bool HasTool(const Tribe& tribe, const TribeMember& m) const;
-		int Workers(const Tribe& tribe, const std::string& name) const;
-		std::vector<int> Claimed(const Tribe& tribe, const std::string& name, const TribeMember* except) const;
+		void Refresh(TribeContext& ctx, const std::string& name, Zone& z);
+		bool HasTool(const TribeContext& ctx, const TribeMember& m) const;
+		int Workers(const TribeContext& ctx, const std::string& name) const;
+		std::vector<int> Claimed(const TribeContext& ctx, const std::string& name, const TribeMember* except) const;
 
 		std::map<std::string, Zone> m_Zones;
 		int m_Next = 1;                // the number of the next work

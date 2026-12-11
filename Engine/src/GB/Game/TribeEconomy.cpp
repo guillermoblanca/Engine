@@ -187,7 +187,7 @@ namespace GB
 		const std::string name = "field " + std::to_string(n);
 		m_Econ.Fields.emplace_back(name, origin, plots, f.Columns, f.Spacing);
 		Field& field = m_Econ.Fields.back();
-		if (f.Soil.On && m_Soil) field.SetLand(m_Soil);   // the soil: its plots start at the land's own (the world's fertility)
+		if (f.Soil.On && m_Logistics.Soil()) field.SetLand(m_Logistics.Soil());   // the soil: its plots start at the land's own (the world's fertility)
 		if (!Config.Econ.Logistics.FieldStore.empty())   // the harvest is left beside the field and hauled to the camp (E11)
 			AddStockpile(name + " store", field.Origin + glm::vec2(-f.Spacing, 0.0f), Config.Econ.Logistics.FieldStore);
 		char at[64];
@@ -284,7 +284,7 @@ namespace GB
 	void Tribe::PlanEconomy() { m_Plan = PlanNow(); }
 
 	// ------------------------------------------------------------------ T10 K12a-2: the jobs (make, farm, haul) are ClanLogistics' (GB/Game/ClanLogistics.h)
-	void Tribe::PostEconomyJobs() { TribeContext ctx = Context(); m_Logistics.PostEconomyJobs(ctx, m_Plan); m_Works.Post(*this); }   // (UNI-1: B's works on the ground, Earthworks.h, after the farm and the haul)
+	void Tribe::PostEconomyJobs() { TribeContext ctx = Context(); m_Logistics.PostEconomyJobs(ctx, m_Plan); }   // (UNI-2: the works on the ground are posted there, after the farm zones, Earthworks.h)
 	float Tribe::EconomyJobScore(const TribeMember& m, const Job& job) const { return m_Logistics.EconomyJobScore(Context(), m, job); }
 	void Tribe::EconomyOptions(TribeMember& m, std::vector<UtilityOption>& options) { TribeContext ctx = Context(); m_Logistics.EconomyOptions(ctx, m, options); }
 	bool Tribe::ExecuteEconomy(TribeMember& m, const UtilityOption& option) { TribeContext ctx = Context(); return m_Logistics.ExecuteEconomy(ctx, m, option); }

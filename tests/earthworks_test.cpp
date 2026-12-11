@@ -75,7 +75,6 @@ int GBTest_earthworks(int, char**)
 	Check(run.Ok(), "a run on the generated world");
 	if (!run.Ok()) return 1;
 	Tribe& t = run.Brain();
-	t.Config.Econ.Reach.Max = 0.0f;   // UNI-1: no work reach (O5) here: the works lie past the camp's 35 m (the reach has its own test, reach_rules)
 	const glm::vec2 camp = run.Camp();
 
 	// without the technology, a ground host or a perimeter, nothing is marked
@@ -124,9 +123,18 @@ int GBTest_earthworks(int, char**)
 	const float side = 9.0f;
 	std::vector<glm::vec2> level;
 	Earthworks::Survey survey;
-	for (int k = 0; k < 64 && level.empty(); ++k)
+	// UNI-2: past the clan's work reach (GB/Game/WorkReach.h) a work is refused; the squares tried are the nearest to the camp first, all within it
 	{
-		const glm::vec2 a = glm::round(camp + glm::vec2(-40.0f + 10.0f * static_cast<float>(k % 8), -40.0f + 10.0f * static_cast<float>(k / 8)));
+		const Earthworks::Reply far = Earthworks::Check(t, Earthworks::Kind::Clear, Square(camp + glm::vec2(70.0f, 0.0f), 6.0f), 0.0f, 0.0f, 5.0f);
+		std::fprintf(stderr, "  past the reach: %s\n", far.Text.c_str());
+		Check(!far.Ok && far.Text.find("outside_reach") != std::string::npos, "a work past the work reach is refused (outside_reach)");
+	}
+	std::vector<glm::vec2> corners;
+	for (int k = 0; k < 64; ++k) corners.push_back(glm::round(camp + glm::vec2(-40.0f + 10.0f * static_cast<float>(k % 8), -40.0f + 10.0f * static_cast<float>(k / 8))));
+	std::stable_sort(corners.begin(), corners.end(), [&](const glm::vec2& a, const glm::vec2& b) { return glm::distance(a + glm::vec2(0.5f * side), camp) < glm::distance(b + glm::vec2(0.5f * side), camp); });
+	for (const glm::vec2& a : corners)
+	{
+		if (!level.empty()) break;
 		if (glm::distance(a + glm::vec2(0.5f * side), camp) < 10.0f) continue;
 		Earthworks::Survey s;
 		Earthworks::Check(t, Earthworks::Kind::Level, Square(a, side), 0.0f, 2.0f, 5.0f, &s);   // (the mean, whatever the height is refused for)

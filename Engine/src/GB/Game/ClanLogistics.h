@@ -11,7 +11,9 @@
 // context since K12b-2; the tribe keeps a one-line hook for each (TribeEconomy.cpp).
 #include "GB/Game/Economy.h"
 #include "GB/Game/TribeContext.h"
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GB
@@ -24,6 +26,13 @@ namespace GB
 		EconomyState& State() { return m_Econ; }
 		const EconomyState& State() const { return m_Econ; }
 		Stockpile* FindStockpile(const std::string& name);
+		// UNI-2 (B's, out of the tribe): the land's fertility (0..1) at x, z (Tribe::SetSoil: the world's mask), the soil a new field's plots
+		// start with when the farming rules have soil (unset: no known soil); and when the clan looks again for trees of the world to make nodes
+		// (Felling::Supply, called from ClanWork::PostJobs; not saved: it looks again at once). Links of the host and a clock, not the economy's
+		// state: a load keeps them.
+		void SetSoil(std::function<float(float, float)> fertility) { m_Soil = std::move(fertility); }
+		const std::function<float(float, float)>& Soil() const { return m_Soil; }
+		double& FellNext() { return m_FellNext; }
 
 		// Update's step 7: the day's food, then on Spoilage.Step what goes off and how the fields grow
 		void StepEconomy(TribeContext& ctx, float dt);
@@ -50,5 +59,7 @@ namespace GB
 		int ToPantry(TribeContext& ctx, TribeMember& m, const std::string& item, int count);   // N1b: what of `count` goes to its household's pantry (and is moved there)
 
 		EconomyState m_Econ;          // H18: fields, stockpiles and counters (saved by the tribe under "economy")
+		std::function<float(float, float)> m_Soil;   // UNI-2 (see SetSoil)
+		double m_FellNext = 0.0;                     // UNI-2 (see FellNext)
 	};
 }

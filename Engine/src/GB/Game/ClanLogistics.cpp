@@ -7,6 +7,7 @@
 // and the recipe choices on the context (ctx.Colony.Shops, Zones, Stores, Choices); a station's place through ctx.LogisticsDo->StationAt.
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/Earthworks.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Production.h"
@@ -429,6 +430,7 @@ namespace GB
 		}
 
 		ctx.Colony.Zones.Post(ctx);   // farm: the clan's fields and the player's zones (T280: FarmZones.h)
+		ctx.Colony.Works.Post(ctx);   // the player's works on the ground (Earthworks.h; UNI-2: here again, right after the farm zones, as in B)
 		ctx.Colony.Shops.Post(ctx);   // TL2: make at a workshop, supply its input, haul from its output (Workshops.h)
 
 		// haul: a stockpile whose kind is hauled holds things: someone carries them to the main store

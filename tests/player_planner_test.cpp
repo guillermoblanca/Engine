@@ -6,6 +6,8 @@
 //       one (F5: one alone in a hut of five left four empty), and the "homeless" alert counts only who finds none;
 //   (c) someone of the player's clan whose last trips failed in a row is "stuck" (important; critical with its thirst under the rule's need);
 //   (d) the player's clan splits: the "split" alert is raised for it (F16).
+#include "GB/Game/Households.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/History.h"
 #include "GB/Game/SimQA.h"
@@ -99,6 +101,7 @@ int GBTest_player_planner(int, char**)
 	Check(clan.PlayerClan() && !them.PlayerClan(), "(a) the mark is on the player's clan only");
 	Check(clan.SettlementSites().empty(), "(a) after a day the player's clan has no site: " + std::to_string(clan.SettlementSites().size()));
 	Check(!them.SettlementSites().empty(), "(a) the clan of the AI builds: " + std::to_string(them.SettlementSites().size()) + " sites");
+	Check(!clan.Settled() && !clan.Reach().Now(clan.Context()).Settled, "(a) UNI-2: the player's clan is not settled by itself (no hut, and the rule of Rooted is the AI's)");
 	Check(clan.ToJson().find("\"playerClan\"") != std::string::npos && them.ToJson().find("\"playerClan\"") == std::string::npos, "(a) saved: only the player's clan says so");
 
 	// ---- (b) a hut the player places: raised, given to a household; the others sleep in its spare beds
@@ -120,6 +123,18 @@ int GBTest_player_planner(int, char**)
 		Check(a && ReadSite(*a, shelter).Done, "(b) the test raises it");
 	}
 	run.Run(30.0);
+	{
+		// UNI-2: the first building with "settles" standing settles the clan where it is: one state, the work reach reads it (base 35 -> 50)
+		// (this run reads no economy section: the reach is turned on here with the game's numbers, a camp of 35 m and 90 at most)
+		const ReachRules before = clan.Config.Econ.Reach;
+		clan.Config.Econ.Reach.Max = 90.0f;
+		const WorkReach::Area reach = clan.Reach().Now(clan.Context());
+		std::fprintf(stderr, "  hut: %s\n", WorkReach::Line(mine, reach).c_str());
+		Check(clan.Settled() && reach.Settled && reach.Base == clan.Config.Econ.Reach.Settled && reach.Radius >= clan.Config.Econ.Reach.Settled,
+			"(b) UNI-2: the hut standing settles the clan, and its work reach is the settled one");
+		clan.Config.Econ.Reach = before;
+		(void)clan.Reach().Now(clan.Context());
+	}
 	const Tribe::Household* home = clan.HouseholdAt(site);
 	Check(home != nullptr, "(b) the planner gives the house to a household: " + (home ? home->Id : std::string("nobody")));
 	Check(clan.SettlementSites().size() == 1, "(b) and still places nothing else");
@@ -133,6 +148,44 @@ int GBTest_player_planner(int, char**)
 		board.Look(run.Clans(), alertRules);
 		const Alert* a = Find(board.All(), "homeless:" + std::to_string(mine));
 		Check(a && static_cast<int>(a->Value) == clan.Unbedded(), "(b) the homeless alert says as many");
+	}
+
+	// ---- (b2) UNI-2 (H3 in the player's beds): a barracks the player raises gives its beds only to the unattached adults, never to a family
+	{
+		for (const TribeMember& m : clan.Members()) if (!m.Dead) (void)clan.Knowledge().Grant(m.Name, "timber_framing");
+		const DirectorReply barracks = Order(god, "build " + std::to_string(mine) + " barracks near");
+		if (!barracks.Ok) std::fprintf(stderr, "build barracks: %s\n", barracks.Text.c_str());
+		Check(barracks.Ok && clan.SettlementSites().size() == 2, "(b2) director build <clan> barracks near: a second site");
+		std::string hall;   // (the site that is not the hut)
+		for (const auto& s : clan.SettlementSites()) if (s.Name != site) hall = s.Name;
+		GameplayWorld& g = const_cast<GameplayWorld&>(*run.View().Gameplay);
+		AbilitySystemComponent* a = g.Find(hall);
+		const BuildingDef& def = defs.at("barracks");
+		for (size_t phase = 0; a && phase <= def.Phases.size(); ++phase)
+		{
+			const SiteState st = ReadSite(*a, def);
+			if (st.Done) break;
+			for (const auto& [item, k] : st.Missing) DeliverToSite(*a, def, item, k);
+			WorkOnSite(*a, def, std::max(st.WorkNeeded, 0.0f) + 1.0f);
+		}
+		Check(a && ReadSite(*a, def).Done, "(b2) the test raises it");
+		run.Run(30.0);
+		const TribeContext ctx = clan.Context();
+		const TribePlacedList placed = ctx.Do.Placements();
+		const auto given = ctx.Homes ? ctx.Homes->SpareAssignment(ctx, placed) : std::vector<std::pair<const TribePlaced*, int>>();
+		int inHall = 0, wrong = 0, unattachedOut = 0;
+		for (size_t i = 0; i < given.size() && i < clan.Members().size(); ++i)
+		{
+			const TribeMember& m = clan.Members()[i];
+			const bool hallBed = given[i].first && given[i].first->Name == hall;
+			inHall += hallBed ? 1 : 0;
+			if (hallBed && !Households::Unattached(ctx, m)) ++wrong;
+			if (!m.Dead && !given[i].first && Households::Unattached(ctx, m) && clan.HouseholdAt(hall) == nullptr) ++unattachedOut;
+		}
+		std::fprintf(stderr, "  barracks: %d in its beds, %d not unattached, %d unattached left out; unbedded %d\n", inHall, wrong, unattachedOut, clan.Unbedded());
+		Check(wrong == 0, "(b2) only unattached adults sleep in the barracks");
+		Check(inHall + unattachedOut > 0 ? unattachedOut == 0 || inHall == def.Shelter : true, "(b2) an unattached adult with no bed of its own finds one in it while it has room");
+		Check(clan.HouseholdAt(hall) == nullptr, "(b2) the barracks is no household's home");
 	}
 
 	// ---- (c) stuck: five failed trips in a row (the tribe counts them in Finish; here set by hand)

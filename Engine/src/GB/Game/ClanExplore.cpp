@@ -9,6 +9,7 @@
 #include "GB/AI/Utility.h"
 #include "GB/Game/JobBoard.h"
 #include "GB/Game/ShoreWater.h"
+#include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/Gameplay/Items.h"
 #include <algorithm>
@@ -544,6 +545,7 @@ namespace GB
 	bool ClanExplore::LedByPlayer(const TribeContext& ctx)
 	{
 		if (ctx.Colony.Zones.Player()) return true;
+		if (ctx.HomeDo && ctx.HomeDo->PlayerClan()) return true;   // (UNI-2: the colony's player clan, T388)
 		for (const TribeMember& m : ctx.Members) if (m.Player && !m.Dead) return true;
 		return false;
 	}
@@ -618,12 +620,44 @@ namespace GB
 		if (!s.Known) return "nobody of the clan has seen that ground yet: explore it first";
 		const bool move = glm::distance(at, ctx.Config.Economy.Camp) > ctx.Config.Explore.Migration.Arrive;
 		if (move && !ctx.ExploreDo->MoveCamp(at, "the clan settles there")) return "nobody of the clan is alive";
+		Settle(ctx, s.Region.empty() ? std::string() : " in " + s.Region);   // (the same line as before UNI-2: es.json reads it)
+		return {};
+	}
+
+	void ClanExplore::Settle(TribeContext& ctx, const std::string& why)
+	{
+		ExplorationState& x = m_Explore;
 		x.Settled = true;
 		x.SettledSince = ctx.Time;
 		x.Poor = 0.0f;
 		x.PoorWhy.clear();
-		ctx.Do.TellClan("settles for good at " + Place(ctx.Config.Economy.Camp) + (s.Region.empty() ? std::string() : " in " + s.Region));
-		return {};
+		const std::string text = "settles for good at " + Place(ctx.Config.Economy.Camp) + why;
+		ctx.Do.TellClan(text);
+		if (ctx.ColonyDo)
+		{
+			char b[96];
+			std::snprintf(b, sizeof b, "x=%.1f z=%.1f day=%.2f", static_cast<double>(ctx.Config.Economy.Camp.x), static_cast<double>(ctx.Config.Economy.Camp.y),
+				ctx.Time / static_cast<double>(std::max(1.0f, ctx.Config.Seasons.Climate.DaySeconds)));
+			ctx.ColonyDo->EmitEvent("settle", std::string(), std::string(), b, text);
+		}
+	}
+
+	void ClanExplore::CheckSettled(TribeContext& ctx)
+	{
+		ExplorationState& x = m_Explore;
+		if (x.Settled) return;
+		const MigrationRules& rules = ctx.Config.Explore.Migration;
+		int built = 0;
+		std::string hut;
+		for (const TribePlaced& p : ctx.Do.Placements())
+		{
+			if (!p.State.Done) continue;
+			++built;
+			if (hut.empty() && p.Def && p.Def->Settles) hut = p.Name;
+		}
+		if (!hut.empty()) { Settle(ctx, ": " + hut + " stands"); return; }   // (§D3.8: where it lives, as a village)
+		if (x.Moving || rules.Rooted <= 0 || built < rules.Rooted || LedByPlayer(ctx)) return;
+		Settle(ctx, ": " + std::to_string(built) + " buildings of its own stand there");
 	}
 
 	void ClanExplore::CheckHome(TribeContext& ctx, float step)
@@ -638,18 +672,7 @@ namespace GB
 			if (!x.Moves.empty() && ctx.Time - x.Moves.back().At > 2.0 * static_cast<double>(rules.Settle)) { x.Moving = false; x.Arrived.clear(); }   // stragglers: they find it in their own time
 			return;
 		}
-		// nomad to settled: a clan of the AI with Rooted buildings of its own standing stays (the player's settles when the person says, SettleAt)
-		if (!x.Settled && rules.Rooted > 0 && !LedByPlayer(ctx))
-		{
-			int built = 0;
-			for (const TribePlaced& p : ctx.Do.Placements()) if (p.State.Done) ++built;
-			if (built >= rules.Rooted)
-			{
-				x.Settled = true;
-				x.SettledSince = ctx.Time;
-				ctx.Do.TellClan("settles for good at " + Place(ctx.Config.Economy.Camp) + ": " + std::to_string(built) + " buildings of its own stand there");
-			}
-		}
+		// (nomad to settled: CheckSettled, every step of the tribe; UNI-2)
 		if (ctx.Time - x.CampSince < static_cast<double>(rules.Settle)) return;
 		const float score = SiteScore(ctx, ctx.Config.Economy.Camp);
 		x.Peak = std::max(x.Peak, score);

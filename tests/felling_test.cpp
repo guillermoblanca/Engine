@@ -3,6 +3,7 @@
 // its camp makes the nearest of the world's own into nodes (economy.forestry). On a generated world run as GBSim runs it (SimRun). CPU only.
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Game/GameContent.h"
 #include "GB/Game/SimQA.h"
 #include "GB/Game/Tribe.h"
@@ -71,19 +72,20 @@ int GBTest_felling(int, char**)
 	Check(run.Ok(), "a run on the generated world");
 	if (!run.Ok()) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
 	Tribe& t = run.Brain();
-	t.Config.Econ.Reach.Max = 0.0f;   // UNI-1: no work reach (O5) here: the trees marked lie past the camp's 35 m (the reach has its own test, reach_rules)
 	const glm::vec2 camp = run.Camp();
 
 	// ---- a tree of the scenery carries its species (the world's name of its recipe)
 	std::vector<SceneryProp> round;
 	t.Scenery().Around(camp - glm::vec2(90.0f), camp + glm::vec2(90.0f), round);
 	const SceneryProp* tree = nullptr;
+	const SceneryProp* far = nullptr;   // (UNI-2: one past the clan's work reach, GB/Game/WorkReach.h)
 	for (const SceneryProp& s : round)
 	{
 		if (s.Kind != PropKind::Tree) continue;
 		Check(s.Species == world.TreeSpeciesIds[static_cast<size_t>(s.Variant)], "a tree of the scenery carries the species of its recipe");
 		const float dist = glm::distance(glm::vec2(s.Position.x, s.Position.z), camp);
-		if (!tree && dist > 20.0f && dist < 90.0f) tree = &s;
+		if (!tree && dist > 20.0f && dist < 32.0f) tree = &s;   // (within the camp's work reach of 35 m)
+		if (!far && dist > 45.0f && dist < 90.0f) far = &s;
 	}
 	Check(tree != nullptr, "a tree of the world some way from the camp");
 	if (!tree) { std::fprintf(stderr, "%d check(s) failed\n", failures); return 1; }
@@ -94,7 +96,13 @@ int GBTest_felling(int, char**)
 	for (char& c : spaced) if (c == '_') c = ' ';
 	Check(!own.empty() && node == "scenery " + spaced + " " + std::to_string(chosen.Index), "it becomes the node of its species (" + node + ")");
 
-	// ---- the player's mark: `fell x z`
+	// ---- the player's mark: `fell x z` (UNI-2: a tree past the work reach is refused, and stays a tree of the world)
+	if (far)
+	{
+		const Felling::Reply out = Felling::Mark(t, glm::vec2(far->Position.x, far->Position.z));
+		std::fprintf(stderr, "  fell past the reach: %s\n", out.Text.c_str());
+		Check(!out.Ok && out.Text.find("outside_reach") != std::string::npos && Felling::NodeFor(t, *far) != "" && !run.View().Gameplay->Find(Felling::NodeFor(t, *far)), "a tree past the work reach is refused (outside_reach) and is not made a node");
+	}
 	const glm::vec2 at(chosen.Position.x, chosen.Position.z);
 	const size_t walls = run.Ground().Obstacles.size();
 	const Felling::Reply r = Felling::Mark(t, at + glm::vec2(0.5f, 0.0f));
@@ -135,7 +143,7 @@ int GBTest_felling(int, char**)
 	Check(f.Reach > 0.0f, "economy.forestry is on in the shipped data");
 	f.Reach = 45.0f;
 	f.Want = 1000;   // (more than it can ever know: it always wants more)
-	f.Batch = 3;
+	f.Batch = 2;   // (UNI-2: the trees it makes nodes of stand within its work reach of 35 m, GB/Game/WorkReach.h: fewer of them than within 45)
 	f.Every = 600.0f;
 	auto made = [&](bool food)   // trees of the world made nodes (food: those whose yield is food)
 	{
@@ -154,7 +162,14 @@ int GBTest_felling(int, char**)
 	run.Run(61.0);   // (the clan looks at its posting of jobs: once in this minute, then not for `every` seconds)
 	const int after = made(false);
 	std::fprintf(stderr, "  supply: %d trees of the world made nodes\n", after - before);
-	Check(after - before == 3, "a clan that wants trees makes a batch of the world's own into nodes");
+	Check(after - before == 2, "a clan that wants trees makes a batch of the world's own into nodes");
+	{
+		const WorkReach::Area& reach = t.Reach().Now(t.Context());
+		bool within = true;
+		for (const auto& [name, e] : t.ClanMemory().All())
+			if (name.rfind("scenery ", 0) == 0 && run.View().Gameplay->Find(name)) within = within && reach.Within(e.Pos, 1.0f);
+		Check(within, "every tree of the world it made a node stands within its work reach");
+	}
 	Check(Felling::Supply(t) == 0, "and waits before the next");
 	int known = 0;
 	for (const auto& [name, e] : t.ClanMemory().All())

@@ -478,7 +478,7 @@ namespace GB::Editor
 			for (const auto& [id, crop] : t.Config.Econ.Crops)
 			{
 				if (!FarmZones::Knows(t, id)) continue;   // T344
-				const bool seed = t.Store().Count(crop.Seed) > 0, now = crop.SowsIn(season), ripens = !now || FarmZones::RipensBeforeFrost(t, id);
+				const bool seed = t.Store().Count(crop.Seed) > 0, now = crop.SowsIn(season), ripens = !now || FarmZones::RipensInTime(t, crop);
 				ImGui::SameLine();
 				std::string icon = id;
 				glm::vec2 a(0.0f), b(0.0f);
@@ -495,7 +495,7 @@ namespace GB::Editor
 			{
 				if (t.Store().Count(c->second.Seed) <= 0) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("No seed in the store: it waits until there is").c_str());
 				else if (!c->second.SowsIn(season)) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("Not its season to sow: it waits").c_str());
-				else if (!FarmZones::RipensBeforeFrost(t, chosen)) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("It would not ripen before the frost: it waits for spring").c_str());
+				else if (!FarmZones::RipensInTime(t, c->second)) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("It would not ripen before the frost: it waits for spring").c_str());
 			}
 		};
 		auto plans = [&](const std::string& chosen, const std::string& command)

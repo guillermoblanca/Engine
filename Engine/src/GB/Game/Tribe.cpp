@@ -508,7 +508,7 @@ namespace GB
 		m_Colony->WorkTable.Clear();   // T306
 		m_Colony->Goals.Clear();   // T307
 		m_Colony->Zones.Clear();   // T280
-		m_Works.Clear();
+		m_Colony->Works.Clear();
 		m_Colony->Research.Reset();   // T324
 		m_Colony->Modules.Clear(); m_Colony->Choices.Clear(); m_Colony->Shops.Clear();   // TALLERES 10, TL4 (prototype), TL2
 		m_Claims.Clear();
@@ -528,9 +528,7 @@ namespace GB
 		m_Placed.clear();
 		m_PlacedAt = -1.0;
 		m_Announced.clear();
-		m_EnsemblesStanding.clear();
-		m_EnsemblesSeeded = false;
-		m_EnsemblesAt = -1.0;
+		m_Colony->Ensembles.Forget();
 		m_SiteWaiting.clear();
 		m_NoPlace.clear();
 		m_HomesPart->Clear();   // (T10 K13: the households, the homes and the upgrades, GB/Game/Households.h)
@@ -702,8 +700,8 @@ namespace GB
 	{
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
 			m_Logistics, m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog,
-			m_Colony->Designations, m_Colony->Choices }, m_Do,
-			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_TrailsPart.State(), m_ReachPart.get() };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
+			m_Colony->Designations, m_Colony->Choices, m_Colony->Works, m_Colony->Ground, m_Colony->Ensembles }, m_Do,
+			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_TrailsPart.State(), m_ReachPart.get(), m_HomesPart.get(), &m_ExplorePart };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
 
@@ -782,9 +780,15 @@ namespace GB
 	void Tribe::Services::PostExpedition() { m_Tribe.PostExpedition(); }
 	void Tribe::Services::PostConflictJobs() { m_Tribe.PostConflictJobs(); }
 	void Tribe::Services::PostStockGoals() { m_Tribe.m_Colony->Goals.Post(m_Tribe); }
-	void Tribe::Services::PostBushes() { m_Tribe.SupplyTrees(); BushKeeper::Post(m_Tribe); }   // (UNI-1: B's trees of the world made nodes by the camp, Felling.h, before the bushes as in B)
-	float Tribe::Services::QualityOfLife() const { return m_Tribe.QualityOfLife(); }
-	int Tribe::SupplyTrees() { TribeContext ctx = Context(); return Felling::Supply(ctx, m_FellNext); }
+	void Tribe::Services::PostBushes() { BushKeeper::Post(m_Tribe); }   // (UNI-2: the trees of the world made nodes before it, Felling::Supply in ClanWork::PostJobs)
+	// UNI-2: B's slots, out of the tribe (the soil: ClanLogistics; the works and the ground host: the colony's)
+	void Tribe::SetSoil(std::function<float(float, float)> fertility) { m_Logistics.SetSoil(std::move(fertility)); }
+	const std::function<float(float, float)>& Tribe::Soil() const { return m_Logistics.Soil(); }
+	Earthworks& Tribe::Works() { return m_Colony->Works; }
+	const Earthworks& Tribe::Works() const { return m_Colony->Works; }
+	void Tribe::SetGroundHost(GroundHost host) { m_Colony->Ground = std::move(host); }
+	const GroundHost& Tribe::GroundChanges() const { return m_Colony->Ground; }
+	int Tribe::SupplyTrees() { TribeContext ctx = Context(); return Felling::Supply(ctx, m_Logistics.FellNext()); }   // (UNI-2: its clock is ClanLogistics')
 	void Tribe::Services::WithdrawUnknown(JobBoard& board) { TechVerbs::Withdraw(m_Tribe, board); }
 	float Tribe::Services::StockFor(const std::string& item, size_t members) const { return m_Tribe.StockFor(item, members); }
 	bool Tribe::Services::FoodCeilingReached() const { return FoodCeiling::Reached(m_Tribe); }
@@ -837,8 +841,7 @@ namespace GB
 	std::optional<glm::vec2> Tribe::Services::FieldOriginFor(const glm::vec2& wanted, int plots) const { return GB::FieldOriginFor(m_Tribe, wanted, plots); }
 	void Tribe::Services::ForgetPosition(const std::string& node) { m_Tribe.m_PosCache.erase(node); }
 	const SceneryHost& Tribe::Services::Scenery() const { return m_Tribe.Scenery(); }
-	const std::function<float(float, float)>& Tribe::Services::Soil() const { return m_Tribe.Soil(); }
-	const std::vector<EnsembleState>& Tribe::Services::Ensembles() const { return m_Tribe.Ensembles(); }
+	std::string Tribe::Services::FoodToEat(const Inventory& inv) const { return m_Tribe.FoodToEat(inv); }
 	bool Tribe::Services::IsProfession(const TribeMember& m, const std::string& family) const { return m_Tribe.IsProfession(m, family); }
 	void Tribe::Services::Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node) { m_Tribe.Witnessed(m, recipe, node); }
 	bool Tribe::Services::SetGoal(const std::string& what, int n, std::string& why)
@@ -1727,7 +1730,7 @@ namespace GB
 		// carry materials to a construction site and build it (H8)
 		SettlementOptions(m, opts);
 		TrailOptions(m, opts);   // T5c: pave the stretch of path the clan marked (Trails.cpp; the agenda of work is applied there)
-		m_Works.Options(*this, m, opts);   // the works on the ground the player marked (Earthworks.h)
+		{ TribeContext ctx = Context(); m_Colony->Works.Options(ctx, m, opts); }   // the works on the ground the player marked (Earthworks.h)
 		DataNeedOptions(m, opts);   // V5: the verbs of the needs the packs add (TribeNeeds.cpp)
 		WildSeeds::Options(*this, m, opts);   // T328: wild seed from afar when the clan may till and has none (WildSeeds.h)
 
@@ -1865,7 +1868,7 @@ namespace GB
 		if (o.Kind == "expedition" || o.Kind == "migrate") return ExecuteExplore(m, o);   // H12 (TribeExplore.cpp)
 		if (o.Kind == "make" || o.Kind == "farm" || o.Kind == "haul") return ExecuteEconomy(m, o);   // H18 (TribeEconomy.cpp)
 		if (o.Kind == "pave") return ExecuteTrails(m, o);   // T5c (Trails.cpp)
-		if (o.Kind == "earthwork") return m_Works.Execute(*this, m, o);   // (Earthworks.cpp)
+		if (o.Kind == "earthwork") { TribeContext ctx = Context(); return m_Colony->Works.Execute(ctx, m, o); }   // (Earthworks.cpp)
 		if (Config.DataNeeds.ByVerb(o.Kind)) return ExecuteDataNeed(m, o);   // V5 (TribeNeeds.cpp)
 		if (IsOutside(o.Kind)) return m_Outside.Execute && m_Outside.Execute(*this, m, o);   // H13 (Clans.cpp)
 		if (o.Kind == "hunt" || o.Kind == "recover" || o.Kind == "care") return ExecuteConflict(m, o);   // H14 (TribeConflict.cpp)
@@ -2338,7 +2341,7 @@ namespace GB
 		else if (job == "expedition" || job == "migrate") FinishExplore(m, job);   // H12 (TribeExplore.cpp)
 		else if (IsOutside(job)) { if (m_Outside.Finish) m_Outside.Finish(*this, m, job); }   // H13 (Clans.cpp)
 		else if (FinishTrails(m, job)) {}   // T5c: "pave" (Trails.cpp)
-		else if (m_Works.Finish(*this, m, job)) {}   // "earthwork" (Earthworks.cpp)
+		else if ([&] { TribeContext c = Context(); return m_Colony->Works.Finish(c, m, job); }()) {}   // "earthwork" (Earthworks.cpp)
 		else if (FinishSettlement(m, job)) {}
 		else if (job == "sleep" || job == "warm" || job == "regroup" || job == "socialize" || job == "explore")
 		{
@@ -2482,7 +2485,7 @@ namespace GB
 		if (!m_Colony->WorkTable.Empty()) j["priorities"] = Json::parse(m_Colony->WorkTable.ToJson());   // T306 (only with a table)
 		if (!m_Colony->Goals.Empty()) j["stock"] = Json::parse(m_Colony->Goals.ToJson());   // T307 (only with a goal)
 		if (!m_Colony->Zones.Empty()) j["farmzones"] = Json::parse(m_Colony->Zones.ToJson());   // T280 (only with a zone)
-		if (!m_Works.Empty()) j["earthworks"] = Json::parse(m_Works.ToJson());   // (only with a work)
+		if (!m_Colony->Works.Empty()) j["earthworks"] = Json::parse(m_Colony->Works.ToJson());   // (only with a work)
 		if (!m_Colony->Research.Empty()) j["research"] = Json::parse(m_Colony->Research.ToJson());   // T324 (only with a queue)
 		if (!m_Colony->Modules.Empty()) j["modules"] = Json::parse(m_Colony->Modules.ToJson());   // TALLERES 10, prototype (only with a module)
 		if (!m_Colony->Modules.NoHouses()) j["yards"] = Json::parse(m_Colony->Modules.HousesToJson());   // T367: sizes, closures, works on houses (only with one)
@@ -2595,7 +2598,7 @@ namespace GB
 		m_Colony->Goals = std::move(goals);   // T307
 		zones.SetPlayer(m_Colony->Zones.Player());   // T280 (the host's switch is not saved)
 		m_Colony->Zones = std::move(zones);
-		m_Works = std::move(works);
+		m_Colony->Works = std::move(works);
 		m_Colony->Research = std::move(research);   // T324
 		m_Colony->Modules = std::move(modules); m_Colony->Choices = std::move(choices); shops.Config = m_Colony->Shops.Config; m_Colony->Shops = std::move(shops);   // TALLERES 10, TL4 (prototype), TL2
 		m_WorkPart.SetTimers(j.value("boardTimer", 0.0f), j.value("reviewTimer", 0.0f));

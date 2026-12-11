@@ -6,6 +6,7 @@
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ClanJournal.h"
 #include "GB/Game/Production.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/World/TreeLibrary.h"
@@ -154,6 +155,9 @@ namespace GB
 	Felling::Reply Felling::Mark(TribeContext& ctx, const glm::vec2& at, int priority, bool yield)
 	{
 		if (priority < 1 || priority > 10) return { false, "the priority goes from 1 (first) to 10 (last)" };
+		// UNI-2: within the work reach (GB/Game/WorkReach.h), asked before a tree of the world is made a node
+		if (ctx.Reach)
+			if (const std::string why = WorkReach::Why(ctx.Reach->Now(ctx), at); !why.empty()) return { false, "cannot fell there: " + why };
 		// (asked before a tree of the world is made a node: a clan that cannot fell leaves it as it is)
 		if (!yield)
 			if (const auto tree = ctx.Defs.find("tree"); tree != ctx.Defs.end())
@@ -173,6 +177,9 @@ namespace GB
 		if (ctx.Time < next) return 0;
 		next = ctx.Time + static_cast<double>(rules.Every);
 		const glm::vec2 camp = ctx.Config.Economy.Camp;
+		// UNI-2: what it makes nodes of stays within its work reach (GB/Game/WorkReach.h): it fells only there
+		float reach = rules.Reach;
+		if (ctx.Reach) if (const WorkReach::Area& r = ctx.Reach->Now(ctx); r.On) reach = std::min(reach, r.Radius);
 
 		// what the clan knows standing by its camp: trees it chops, and the items its nodes give
 		int trees = 0;
@@ -180,7 +187,7 @@ namespace GB
 		for (const auto& [name, e] : ctx.ClanMemory.All())
 		{
 			const auto def = ctx.Defs.find(e.Kind);
-			if (def == ctx.Defs.end() || glm::distance(e.Pos, camp) > rules.Reach) continue;
+			if (def == ctx.Defs.end() || glm::distance(e.Pos, camp) > reach) continue;
 			const AbilitySystemComponent* a = ctx.World.Gameplay->Find(name);
 			if (!a || ResourceSystem::Amount(*a) <= 0) continue;
 			if (Chopped(def->second)) ++trees;
@@ -200,14 +207,14 @@ namespace GB
 
 		// the world's trees nearest the camp (not on the land another clan holds)
 		std::vector<SceneryProp> found;
-		ctx.ColonyDo->Scenery().Around(camp - glm::vec2(rules.Reach), camp + glm::vec2(rules.Reach), found);
+		ctx.ColonyDo->Scenery().Around(camp - glm::vec2(reach), camp + glm::vec2(reach), found);
 		std::vector<std::pair<float, const SceneryProp*>> near;
 		for (const SceneryProp& s : found)
 		{
 			if (s.Kind != PropKind::Tree) continue;
 			const glm::vec2 at(s.Position.x, s.Position.z);
 			const float d = glm::distance(at, camp);
-			if (d > rules.Reach || NodeFor(ctx, s).empty() || !ctx.ColonyDo->TransplantHeld(std::string(), at).empty()) continue;
+			if (d > reach || NodeFor(ctx, s).empty() || !ctx.ColonyDo->TransplantHeld(std::string(), at).empty()) continue;
 			near.push_back({ d, &s });
 		}
 		std::sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second->Index < b.second->Index; });

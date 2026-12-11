@@ -85,7 +85,7 @@ namespace GB
 				if (c == econ.Crops.end() || !Knows(ctx, z->Crop)) return stall("crop_tech", z->Crop, "the clan does not know how to grow " + z->Crop);
 				if (ctx.Store.Count(c->second.Seed) <= 0) return stall("seed", z->Crop, "no " + z->Crop + " seed in the store (" + c->second.Seed + ")");
 				if (waiting && !c->second.SowsIn(season)) return stall("season", z->Crop, "it is not the season to sow " + z->Crop);
-				if (waiting && !RipensInTime(ctx, c->second)) return stall("late", z->Crop, "too late to sow " + z->Crop + ": it would not ripen before the winter");   // T398
+				if (waiting && !RipensInTime(ctx, c->second, &field)) return stall("late", z->Crop, "too late to sow " + z->Crop + ": it would not ripen before the winter");   // T398
 			}
 			else
 			{

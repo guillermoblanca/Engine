@@ -581,7 +581,7 @@ namespace GB
 		{
 			e->Transform.Position.x = at.x;
 			e->Transform.Position.z = at.y;
-			if (ctx.HouseDo->GroundHeight()) e->Transform.Position.y = GroundUnder(ctx.HouseDo->GroundHeight(), at, def->Radius());
+			if (ctx.Do.GroundHeight()) e->Transform.Position.y = GroundUnder(ctx.Do.GroundHeight(), at, def->Radius());
 			e->Transform.Scale = now.Footprint.x > 0.0f && now.Footprint.y > 0.0f ? glm::vec3(def->Footprint.x / now.Footprint.x, 1.0f, def->Footprint.y / now.Footprint.y) : glm::vec3(1.0f);
 		}
 		// its modules go with their slots, which keep their names (TALLERES 10.4.3)
@@ -594,7 +594,7 @@ namespace GB
 			if (slot == yard.Slots.end() || !m) { ctx.Journal.Lines().push_back(Stamp(ctx.Time) + site + " keeps its place: the yard of " + house + " has no " + e.Slot + " now"); continue; }
 			m->Transform.Position.x = slot->Pos.x;
 			m->Transform.Position.z = slot->Pos.y;
-			if (ctx.HouseDo->GroundHeight()) m->Transform.Position.y = ctx.HouseDo->GroundHeight()(slot->Pos.x, slot->Pos.y);
+			if (ctx.Do.GroundHeight()) m->Transform.Position.y = ctx.Do.GroundHeight()(slot->Pos.x, slot->Pos.y);
 			m->Transform.Rotation.y = std::fabs(slot->Yaw) < 0.01f ? 360.0f : slot->Yaw;
 		}
 		if (h->second.Empty()) m_Houses.erase(h);

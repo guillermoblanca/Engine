@@ -124,19 +124,16 @@ namespace GB
 		// (FarmRules::Tech) is checked per member as before (Tribe::CanFarm). A crop the data has not: false.
 		static bool Knows(const TribeContext& ctx, const std::string& crop);
 		static bool Knows(const Tribe& tribe, const std::string& crop);
-		// T398: whether a crop sown now ripens before the frost of the winter, watered all the time (the best it can do): from now to the end
-		// of the autumn, the seconds left of each season at the crop's pace of it (CropDef::Rate) against its two stages (2 x StageSeconds), on
-		// the clan's clock (Config.Seasons: climate.seasonDays). Field::Update grows a plot the same way. In the winter: false.
-		static bool RipensInTime(const TribeContext& ctx, const CropDef& crop);
-		static bool RipensInTime(const Tribe& tribe, const CropDef& crop);
+		// T398 + UNI-2 (B's frost margin, one check): whether a crop sown now ripens before the frost of the winter, watered all the time: from now
+		// to the end of the autumn, the seconds left of each season at the crop's pace of it (CropDef::Rate) and of the field's soil (`field`:
+		// none, or the soil rules off, as rich as the mean), against its two stages (2 x StageSeconds) times FarmRules::FrostMargin (at least 1:
+		// 1.1 is a tenth to spare for dry days and late hands), on the clan's clock (Config.Seasons: climate.seasonDays). Field::Update grows a plot
+		// the same way. In the winter: false.
+		static bool RipensInTime(const TribeContext& ctx, const CropDef& crop, const Field* field = nullptr);
+		static bool RipensInTime(const Tribe& tribe, const CropDef& crop, const Field* field = nullptr);
 		// T398: it is the season to sow it (CropDef::SowsIn) and it ripens in time (RipensInTime): what every sowing asks, the AI's and the player's
-		static bool SowsNow(const TribeContext& ctx, const CropDef& crop);
-		static bool SowsNow(const Tribe& tribe, const CropDef& crop);
-		// The frost (FarmRules::FrostMargin): whether a crop sown now would ripen before the winter, at the pace of the seasons left (CropDef::Rate)
-		// and of the field's soil (none: as rich as the mean); true with the rule off. The clan does not sow what the frost would take.
-		// (UNI-1: B's, kept beside T398's RipensInTime; UNI-2 makes them one)
-		static bool RipensBeforeFrost(const TribeContext& ctx, const std::string& crop, const Field* field = nullptr);
-		static bool RipensBeforeFrost(const Tribe& tribe, const std::string& crop, const Field* field = nullptr);
+		static bool SowsNow(const TribeContext& ctx, const CropDef& crop, const Field* field = nullptr);
+		static bool SowsNow(const Tribe& tribe, const CropDef& crop, const Field* field = nullptr);
 
 		// ---- the tribe's hooks
 		// PostEconomyJobs: marks out a new field of the clan's own (not for the player's clan in the colony) and posts the farm jobs.

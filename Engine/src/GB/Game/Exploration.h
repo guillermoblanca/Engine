@@ -50,15 +50,12 @@ namespace GB
 		float Cooldown = 7200.0f;       // seconds after a move before the next one
 		float Arrive = 8.0f;            // a member this close to the new camp has arrived
 		float Score = 1.8f;             // what walking to the new camp scores
-		// Nomad to settled. A clan the player leads settles where the player chooses (Tribe::SettleAt); a clan of the AI settles by itself when this
-		// many finished buildings of its own stand within its settlement radius (at least 1; a big number: never by itself). A settled clan never moves its camp: when its
-		// home grows poor it only worries (and keeps sending expeditions), as a village does not walk away from its houses.
+		// Nomad to settled (UNI-2: one state, ExplorationState::Settled; ClanExplore::CheckSettled). A clan settles where the player chooses
+		// (Tribe::SettleAt), or where it stands when its first building with "settles" stands (BuildingDef::Settles: the hut), or, a clan of the AI,
+		// by itself when this many finished buildings of its own stand (at least 1; a big number: never by itself). A settled clan never moves its
+		// camp: when its home grows poor it only worries (and keeps sending expeditions), as a village does not walk away from its houses. (Its
+		// village growing in place as far as its life is good is the work reach's now: ReachRules::PerQuality, GB/Game/Economy.h.)
 		int Rooted = 3;
-		// A settled clan grows in place past the radius it started with: the most its village reaches (Tribe::VillageReach) widens from the
-		// settlement radius to GrowRadius times it over GrowDays days settled (of 1200 s), as far as its life is good (its food laid by and a
-		// roof for all): a village that lives well spreads, one that does not stays small. GrowRadius 1 = off (as before).
-		float GrowRadius = 1.0f;
-		float GrowDays = 120.0f;
 		bool operator==(const MigrationRules&) const = default;
 	};
 

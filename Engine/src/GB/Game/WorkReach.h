@@ -2,13 +2,18 @@
 // O5 (documentation/01_diseno/ARRANQUE_NOMADA.md §D3.7): the clan's work reach, a circle round its camp (Config.Economy.Camp) inside which it
 // works. The rules are data (rules/economy.json "reach", ReachRules in GB/Game/Economy.h):
 //
-//   R = (settled ? settled : camp) + perHome x min(houses with a household that stand and settle, homesMax) + min(perPathCell x trail cells inside, pathMax),
-//   at most max. Settled: a building with "settles" (BuildingDef::Settles: the hut and the houses that take its place) stands.
-//   reach.ai > 0: a clan of the AI (not the player's) uses that as its base instead (a wider ring if the AI cannot live with the player's).
+//   R = (settled ? settled : camp) + perHome x min(houses with a household that stand and settle, homesMax) + min(perPathCell x trail cells inside, pathMax)
+//       + (settled ? perQuality x quality of life x min(1, days settled / qualityDays) : 0), at most max.
+//   Settled (UNI-2: one state, the clan's exploration's, ExplorationState::Settled; GB/Game/ClanExplore.h): the clan settled where the player said
+//   (SettleAt, "a home here"), or where it stood when its first building with "settles" stood (BuildingDef::Settles: the hut and the houses that
+//   take its place), or by itself, a clan of the AI, by MigrationRules::Rooted. The quality of life: Households::QualityOfLife (B's village that
+//   grows in place as far as its life is good). One rule for the player's clan and the AI's.
 //
 // What reads it: the nodes a member weighs for gathering (ClanPerception::Scan: a node of a resource kind outside R is not there for the work),
 // the hunt (Tribe::HuntAllowed: up to R + huntBeyond), the player's marks and orders on nodes (ColonyDesignations, ColonyOrders "use"), the
-// sites (SitePlacement::ReachRadius, checked in SiteFits: the planner's and the player's) and the player's farm zones (FarmZones). Refused:
+// sites (SitePlacement::ReachRadius, checked in SiteFits: the planner's and the player's; Tribe::VillageReach is R), the player's farm zones
+// (FarmZones), the works on the ground (Earthworks), the trees felled (Felling: the player's mark and the clan's own supply) and those planted
+// (Forestry: at most R from the camp). Refused:
 // the reason starts with kOutside ("outside_reach"). Exploring is never bounded; the travel food (§D3.12, O11) and the outposts (§D3.13, O14)
 // will widen it here (Area grows a part each; Within stays the one test).
 //
@@ -36,17 +41,20 @@ namespace GB
 			glm::vec2 Centre{ 0.0f };   // the camp
 			float Radius = 0.0f;        // R
 			bool Settled = false;
-			float Base = 0.0f;          // camp, settled (or the AI's)
+			float Base = 0.0f;          // camp or settled
 			int Homes = 0;              // houses with a household that stand and settle (BuildingDef::Settles; the metres count homesMax at most)
 			float HomesMetres = 0.0f;
 			int PathCells = 0;          // trail cells inside base + homes
 			float PathMetres = 0.0f;
+			float Quality = 0.0f;       // settled: the quality of life x the share of qualityDays settled, 0..1 (UNI-2)
+			float QualityMetres = 0.0f;
 			float HuntBeyond = 0.0f;    // a hunt follows its prey this much past R
 			bool Within(const glm::vec2& p, float beyond = 0.0f) const { return !On || glm::distance(p, Centre) <= Radius + beyond; }
 		};
 
-		// The formula alone (the reach_rules test): `base` < 0 takes camp or settled from the rules.
-		static Area Compute(const ReachRules& rules, const glm::vec2& centre, bool settled, int homes, int pathCells, float base = -1.0f);
+		// The formula alone (the reach_rules test): `quality` 0..1 is the quality of life times the share of qualityDays the clan has been settled
+		// (it counts only when settled).
+		static Area Compute(const ReachRules& rules, const glm::vec2& centre, bool settled, int homes, int pathCells, float quality = 0.0f);
 		// The reach of now, refreshed (see above). With no reach in the rules: an Area that is not On.
 		// (const: a cache of the clan's own; the hosts ask it as tribe.Reach().Now(tribe.Context()))
 		const Area& Now(const TribeContext& ctx) const;
@@ -63,6 +71,8 @@ namespace GB
 		mutable Area m_Area;
 		mutable double m_PathAt = -1.0;
 		mutable int m_Paths = 0;
+		mutable float m_Quality = 0.0f;     // (refreshed with the paths)
+		mutable bool m_PathSettled = false;
 		mutable float m_ToldRadius = -1.0f;
 		mutable glm::vec2 m_ToldCentre{ 0.0f };
 	};

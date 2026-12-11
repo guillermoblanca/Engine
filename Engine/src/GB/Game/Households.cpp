@@ -145,22 +145,12 @@ namespace GB
 					const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
 					if (slot < p.Def->Shelter) return bed(p, slot);
 				}
-		if (ctx.HomeDo->PlayerClan())   // T388 (F5): in the player's clan who has no bed of its own takes the next spare one, in any house, in the members' order
+		if (ctx.HomeDo->PlayerClan())   // T388 (F5): in the player's clan who has no bed of its own takes a spare one (H3: a barracks only an unattached adult)
 		{
-			int slot = 0;
-			for (const TribeMember& o : ctx.Members)
-			{
-				if (&o == &m) break;
-				if (!o.Dead && !HasOwnBed(ctx, o)) ++slot;
-			}
 			const TribePlacedList placed = ctx.Do.Placements();
-			std::vector<std::pair<const TribePlaced*, int>> beds;
-			SpareBeds(ctx, placed, &beds);
-			for (const auto& [p, first] : beds)
-			{
-				if (slot < p->Def->Shelter - first) return bed(*p, first + slot);
-				slot -= p->Def->Shelter - first;
-			}
+			const std::vector<std::pair<const TribePlaced*, int>> given = SpareAssignment(ctx, placed);
+			const size_t i = static_cast<size_t>(&m - ctx.Members.data());
+			if (i < given.size() && given[i].first) return bed(*given[i].first, given[i].second);
 			return ctx.Do.CampSpot(m);
 		}
 		// The beds nobody owns go to the living members in order; who has none sleeps at its place at the camp. H3: a barracks takes only the
@@ -209,8 +199,10 @@ namespace GB
 	}
 
 	// T388 (F5): the beds of the standing houses nobody sleeps in: a house nobody owns, all of it; in the player's clan also those its household
-	// leaves (a hut of five for one), after the household's own. In house order.
-	int Households::SpareBeds(const TribeContext& ctx, const TribePlacedList& placed, std::vector<std::pair<const TribePlaced*, int>>* beds) const
+	// leaves (a hut of five for one), after the household's own. In house order. H3 (UNI-2): a barracks' beds apart (`barracks`), as only an
+	// unattached adult takes one; with no `barracks` they count with the rest.
+	int Households::SpareBeds(const TribeContext& ctx, const TribePlacedList& placed, std::vector<std::pair<const TribePlaced*, int>>* beds,
+		std::vector<std::pair<const TribePlaced*, int>>* barracks) const
 	{
 		int n = 0;
 		for (const TribePlaced& p : placed)
@@ -224,17 +216,52 @@ namespace GB
 				first = h && h->Home == p.Name ? std::min(static_cast<int>(h->Members.size()), p.Def->Shelter) : p.Def->Shelter;
 			}
 			if (first >= p.Def->Shelter) continue;
+			if (barracks && p.Def->Housing == "barracks") { barracks->push_back({ &p, first }); continue; }
 			if (beds) beds->push_back({ &p, first });
 			n += p.Def->Shelter - first;
 		}
 		return n;
 	}
 
+	// T388 + H3 (UNI-2): the spare beds of the player's clan given out, by member index (nullptr: none): the barracks' to the unattached adults with
+	// no bed of their own, in the members' order; the rest (the family houses' spare beds, the common houses': GB/Game/Housing.h) to everyone
+	// still without one, in the members' order. The same answer every call (SleepSpot asks it per member; Unbedded counts it).
+	std::vector<std::pair<const TribePlaced*, int>> Households::SpareAssignment(const TribeContext& ctx, const TribePlacedList& placed) const
+	{
+		std::vector<std::pair<const TribePlaced*, int>> out(ctx.Members.size(), { nullptr, 0 });
+		std::vector<std::pair<const TribePlaced*, int>> beds, barracks;
+		SpareBeds(ctx, placed, &beds, &barracks);
+		auto next = [](std::vector<std::pair<const TribePlaced*, int>>& list, size_t& house, int& slot, std::pair<const TribePlaced*, int>& to)
+		{
+			while (house < list.size() && list[house].second + slot >= list[house].first->Def->Shelter) { ++house; slot = 0; }
+			if (house >= list.size()) return false;
+			to = { list[house].first, list[house].second + slot };
+			++slot;
+			return true;
+		};
+		std::vector<size_t> rest;
+		size_t house = 0;
+		int slot = 0;
+		for (size_t i = 0; i < ctx.Members.size(); ++i)
+		{
+			const TribeMember& o = ctx.Members[i];
+			if (o.Dead || HasOwnBed(ctx, o)) continue;
+			if (!(Unattached(ctx, o) && next(barracks, house, slot, out[i]))) rest.push_back(i);
+		}
+		house = 0;
+		slot = 0;
+		for (const size_t i : rest) if (!next(beds, house, slot, out[i])) break;
+		return out;
+	}
+
 	int Households::Unbedded(const TribeContext& ctx) const
 	{
+		const TribePlacedList placed = ctx.Do.Placements();
+		const std::vector<std::pair<const TribePlaced*, int>> given = SpareAssignment(ctx, placed);
 		int without = 0;
-		for (const TribeMember& m : ctx.Members) if (!m.Dead && !HasOwnBed(ctx, m)) ++without;
-		return std::max(0, without - SpareBeds(ctx, ctx.Do.Placements()));
+		for (size_t i = 0; i < ctx.Members.size(); ++i)
+			if (!ctx.Members[i].Dead && !HasOwnBed(ctx, ctx.Members[i]) && !given[i].first) ++without;
+		return without;
 	}
 
 	// What the finished buildings give the people in and around them: rest and warmth to who sleeps under a roof (one roof), and within a building's
@@ -263,7 +290,7 @@ namespace GB
 			if (d.Culture > 0.0f) SatisfyNeed(*asc, NeedName::Company, d.Culture * dt);
 		}
 		// the standing ensembles round it (a hearth among the houses warms the yard between them; who sleeps there rests better)
-		for (const EnsembleState& e : ctx.HomeDo->Ensembles())
+		for (const EnsembleState& e : ctx.Colony.Ensembles.States(ctx))
 		{
 			if (!e.Complete || glm::distance(pos, e.Centre) > e.Reach()) continue;
 			const EnsembleGives& g = e.Def->Gives;
@@ -319,6 +346,7 @@ namespace GB
 				for (const auto& [id, def] : *ctx.World.Buildings)
 				{
 					if (def.Shelter <= 0 || !ctx.ColonyDo->ClanKnowsBuilding(def) || !payable(def) || HouseModules::Absorbs(def.Id)) continue;   // (T367: a longhouse is a hut grown)
+					if (!def.Housing.empty() && def.Housing != "family") continue;   // (H3: a common house or a barracks is nobody's home, GB/Game/Housing.h)
 					const bool fits = def.Shelter >= static_cast<int>(homeless->Members.size());
 					const bool pickFits = pick && pick->Shelter >= static_cast<int>(homeless->Members.size());
 					if (!pick || (fits && (!pickFits || def.Shelter < pick->Shelter)) || (!fits && !pickFits && def.Shelter > pick->Shelter)) pick = &def;
@@ -363,6 +391,7 @@ namespace GB
 			for (const auto& [id, def] : *ctx.World.Buildings)
 			{
 				if (def.Shelter <= home->Def->Shelter || std::find(def.Supersedes.begin(), def.Supersedes.end(), home->Def->Id) == def.Supersedes.end()) continue;
+				if (!def.Housing.empty() && def.Housing != "family") continue;   // (H3: never a household's home)
 				if (!ctx.ColonyDo->ClanKnowsBuilding(def) || HouseModules::Absorbs(def.Id)) continue;   // (T367: grown into, not raised beside)
 				if (payable(def) && (!best || def.Shelter > best->Shelter)) best = &def;
 			}
@@ -390,5 +419,47 @@ namespace GB
 		m_Upgrades[site] = house->Name;
 		ctx.Journal.Lines().back() += ": a better house for " + who->Id + "'s household (" + std::to_string(better->Shelter) + " beds instead of " + std::to_string(house->Def->Shelter) + ")";
 		return true;
+	}
+
+	// H3 (UNI-2: B's, out of the tribe): the housing ledger, and a hungry beggar fed from the store
+	void Households::UpdateHousing(TribeContext& ctx)
+	{
+		bool village = false;
+		for (const TribePlaced& p : ctx.Do.Placements()) village = village || (p.State.Done && p.Def->Shelter > 0);
+		std::map<std::string, bool> inBed;
+		for (const TribeMember& m : ctx.Members)
+			if (!m.Dead) inBed[m.Name] = SleepSpot(ctx, m) != ctx.Do.CampSpot(m);
+		m_Housing.Update(inBed, village, ctx.Time);
+		char t[48];
+		std::snprintf(t, sizeof t, "%6.1f ", ctx.Time);
+		for (const std::string& change : m_Housing.Changes()) ctx.Journal.Lines().push_back(std::string(t) + change);
+		// a beggar (or one of the outskirts) who is hungry asks, and the clan gives from its store: a meal, if it has one (the common house the
+		// planner then raises is what gives them a roof)
+		if (!ctx.World.Gameplay || !ctx.World.Items) return;
+		for (TribeMember& m : ctx.Members)
+		{
+			if (m.Dead || m.Player) continue;
+			const HousingStatus status = m_Housing.Of(m.Name);
+			if (status != HousingStatus::Beggar && status != HousingStatus::Outskirts) continue;
+			AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name);
+			if (!asc || !asc->Attributes().Has(NeedName::Hunger) || asc->Attribute(NeedName::Hunger) >= 35.0f) continue;
+			const std::string food = ctx.HomeDo->FoodToEat(ctx.Store);
+			if (food.empty() || ctx.Store.RemoveOldest(food, 1) != 1) continue;
+			SatisfyNeed(*asc, NeedName::Hunger, static_cast<float>(ctx.Config.Needs.FoodHunger));
+			ctx.Journal.Lines().push_back(std::string(t) + m.Name + " begs and is given " + food + " from the store");
+		}
+	}
+
+	// How good life is in the clan, 0..1: its members' mood, its food laid by and a roof for all (UNI-2: B's, out of the tribe)
+	float Households::QualityOfLife(const TribeContext& ctx) const
+	{
+		int alive = 0;
+		float mood = 0.0f;
+		for (const TribeMember& m : ctx.Members)
+			if (!m.Dead && m.Body) { ++alive; mood += ctx.ColonyDo->Mood(m.Name); }
+		if (alive == 0) return 0.0f;
+		const float unhoused = static_cast<float>(m_Housing.Count(HousingStatus::Homeless) + m_Housing.Count(HousingStatus::Beggar) + m_Housing.Count(HousingStatus::Outskirts));
+		return std::clamp(0.4f * mood / static_cast<float>(alive) + 0.3f * std::clamp(ctx.Do.FoodDays() / 10.0f, 0.0f, 1.0f)
+			+ 0.3f * (1.0f - std::clamp(unhoused / static_cast<float>(alive), 0.0f, 1.0f)), 0.0f, 1.0f);
 	}
 }

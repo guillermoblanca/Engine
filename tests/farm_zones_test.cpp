@@ -135,7 +135,6 @@ struct Clan
 		for (const char* far : { "oak_acorns", "granite_rock", "pine_resin", "wild_grain", "salt_flat", "old_bones", "fallen_trunk" }) Defs.erase(far);   // (not placed here)
 		if (extended)
 			Check(LoadShippedSection(Tribe_.Config.Econ, [](const std::string& doc, EconomyRules& r) { return LoadEconomyRules(doc, r); }).empty(), "and the economy section of the game, with its crops");
-		Tribe_.Config.Econ.Reach.Max = 0.0f;   // UNI-1: no work reach (O5) here: these zones and marks lie past the camp's 35 m (the reach has its own test, reach_rules)
 		RegisterResourceContent(Gameplay.Library, Defs);
 		RegisterInteractiveContent(Gameplay.Library);
 		const ResourceCounts c = ScaledResources(n);
@@ -489,15 +488,26 @@ int GBTest_farm_zones(int, char**)
 		f.FrostMargin = 1.1f;
 		const float season = t.Config.Seasons.SeasonSeconds;
 		t.SetWorldClock(0.0);   // the first day of spring
-		Check(FarmZones::RipensBeforeFrost(t, "grain"), "grain sown on the first day of spring ripens long before the frost");
+		const CropDef& grain = t.Config.Econ.Crops.at("grain");
+		const CropDef& barley = t.Config.Econ.Crops.at("barley");
+		Check(FarmZones::RipensInTime(t, grain), "grain sown on the first day of spring ripens long before the frost");
 		t.SetWorldClock(2.9 * static_cast<double>(season));   // near the end of the autumn
-		Check(!FarmZones::RipensBeforeFrost(t, "grain") && !FarmZones::RipensBeforeFrost(t, "barley"), "sown at the end of the autumn it would not: the frost would take it");
+		Check(!FarmZones::RipensInTime(t, grain) && !FarmZones::RipensInTime(t, barley), "sown at the end of the autumn it would not: the frost would take it");
 		t.Store().Add(k.Items, "grain_seed", 10);
 		t.Store().Add(k.Items, "barley_seed", 10);
 		Check(FarmZones::AutoCrop(t).empty(), "so the clan sows nothing then, though it has seed");
 		f.FrostMargin = 0.0f;
-		// UNI-1: with B's rule off, A's T398 (FarmZones::SowsNow, RipensInTime) still keeps the clan from sowing what the frost would take
-		Check(FarmZones::RipensBeforeFrost(t, "grain") && FarmZones::AutoCrop(t).empty(), "with the rule off it says yes, and T398 still sows nothing then");
+		// UNI-2: one check (FarmZones::RipensInTime, T398 with B's margin): a margin below 1 counts as 1, so the frost check is never off
+		Check(!FarmZones::RipensInTime(t, grain) && FarmZones::AutoCrop(t).empty(), "with no margin the frost check still says no, and the clan sows nothing then");
+		// the margin asks more growth: a crop that just ripens with none does not with a big one
+		{
+			double lo = 0.0, hi = 3.0 * static_cast<double>(season);   // the last moment it ripens with no margin
+			for (int i = 0; i < 40; ++i) { const double mid = 0.5 * (lo + hi); t.SetWorldClock(mid); (FarmZones::RipensInTime(t, grain) ? lo : hi) = mid; }
+			t.SetWorldClock(lo);
+			f.FrostMargin = 1.5f;
+			Check(!FarmZones::RipensInTime(t, grain), "the margin of the rules asks more growth than the crop takes");
+			f.FrostMargin = 1.1f;
+		}
 		EconomyRules rules = DefaultEconomyRules();
 		Check(LoadEconomyRules(R"({ "economy": { "farming": { "workers": 5, "frostMargin": 1.2, "harvestRush": 2 } } })", rules).empty() && rules.Farming.Workers == 5
 			&& std::fabs(rules.Farming.FrostMargin - 1.2f) < 1e-5f && std::fabs(rules.Farming.HarvestRush - 2.0f) < 1e-5f, "workers, frostMargin and harvestRush read");
@@ -533,7 +543,8 @@ int GBTest_farm_zones(int, char**)
 	// the nodes go for good), then its plots are tilled and sown. Without an axe it says so and the free plots are worked all the same.
 	{
 		auto spot = [](const char* node, float x, float z) { ResourceSpot s; s.Node = node; s.Position = { x, 0.0f, z }; return s; };
-		const std::vector<ResourceSpot> wild{ spot("tree", 34.3f, 4.2f), spot("tree", 40.1f, 8.0f), spot("tree", 46.0f, 2.1f), spot("rock", 37.9f, 11.9f) };
+		// (UNI-2: nearer the camp than before, within its work reach of 35 m (GB/Game/WorkReach.h), on the side with none of its rows of nodes)
+		const std::vector<ResourceSpot> wild{ spot("tree", 10.3f, -25.8f), spot("tree", 16.1f, -22.0f), spot("tree", 22.0f, -27.9f), spot("rock", 13.9f, -18.1f) };
 		for (const bool axe : { true, false })
 		{
 			Clan k(4, true, wild, !axe);
@@ -549,9 +560,9 @@ int GBTest_farm_zones(int, char**)
 			}
 			int clearOut = 0;
 			std::vector<glm::vec2> clear;
-			const FarmZones::Reply checked = FarmZones::Check(t, { { 30.0f, 0.0f }, { 50.0f, 0.0f }, { 50.0f, 14.0f }, { 30.0f, 14.0f } }, "grain", &clearOut, &clear);
+			const FarmZones::Reply checked = FarmZones::Check(t, { { 6.0f, -30.0f }, { 26.0f, -30.0f }, { 26.0f, -16.0f }, { 6.0f, -16.0f } }, "grain", &clearOut, &clear);
 			Check(checked.Ok && clearOut == 88 && clear.size() >= 4, "Check accepts a zone with trees and a rock in it and tells the plots to clear");
-			const FarmZones::Reply r = t.Zones().Paint(t, { 30.0f, 0.0f }, { 50.0f, 14.0f }, "grain");
+			const FarmZones::Reply r = t.Zones().Paint(t, { 6.0f, -30.0f }, { 26.0f, -16.0f }, "grain");
 			std::fprintf(stderr, "  clear (%s axe): %s | %s\n", axe ? "with" : "no", r.Text.c_str(), t.Zones().Clearing("zone 1").c_str());
 			Check(r.Ok && r.Text.find("to clear first") != std::string::npos, "the zone is painted over the trees and the rock");
 			const std::set<size_t>* wait = t.Zones().Blocked("zone 1");
@@ -599,13 +610,13 @@ int GBTest_farm_zones(int, char**)
 		Clan k(4, true);
 		Tribe& t = k.Tribe_;
 		t.Zones().SetPlayer(true);
-		const FarmZones::Reply l = t.Zones().PaintOutline(t, { { 60.0f, 0.0f }, { 72.0f, 0.0f }, { 72.0f, 4.0f }, { 64.0f, 4.0f }, { 64.0f, 12.0f }, { 60.0f, 12.0f } }, "grain");
+		const FarmZones::Reply l = t.Zones().PaintOutline(t, { { 10.0f, 0.0f }, { 22.0f, 0.0f }, { 22.0f, 4.0f }, { 14.0f, 4.0f }, { 14.0f, 12.0f }, { 10.0f, 12.0f } }, "grain");
 		Check(l.Ok && !t.Economy().Fields.back().Cells.empty(), "an L");
-		const FarmZones::Reply notch = t.Zones().Paint(t, { 68.0f, 6.0f }, { 72.0f, 12.0f }, "grain");
+		const FarmZones::Reply notch = t.Zones().Paint(t, { 18.0f, 6.0f }, { 22.0f, 12.0f }, "grain");
 		std::fprintf(stderr, "  L: %s | notch: %s\n", l.Text.c_str(), notch.Text.c_str());
 		Check(notch.Ok, "a zone in its notch is painted (its plots and its store off the L's)");
-		Check(!t.Zones().Paint(t, { 62.0f, 6.0f }, { 66.0f, 8.0f }, "grain").Ok, "one over the L's plots is still refused");
-		Check(!FarmZones::Check(t, { { 66.0f, 6.0f }, { 66.0f, 12.0f }, { 66.5f, 12.0f }, { 66.5f, 6.0f } }, "grain").Ok, "and one on the notch zone's store too");
+		Check(!t.Zones().Paint(t, { 12.0f, 6.0f }, { 16.0f, 8.0f }, "grain").Ok, "one over the L's plots is still refused");
+		Check(!FarmZones::Check(t, { { 16.0f, 6.0f }, { 16.0f, 12.0f }, { 16.5f, 12.0f }, { 16.5f, 6.0f } }, "grain").Ok, "and one on the notch zone's store too");
 	}
 
 	// ---- T344: the pack check of a crop's own technology (CheckReachability): one the tree has not is a problem

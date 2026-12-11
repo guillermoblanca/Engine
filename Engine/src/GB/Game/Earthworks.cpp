@@ -3,8 +3,8 @@
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/GroundFootprint.h"
-#include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
 #include <algorithm>
@@ -107,11 +107,11 @@ namespace GB
 		return false;
 	}
 
-	void Earthworks::Logged(Tribe& tribe, const std::string& text)
+	void Earthworks::Logged(TribeContext& ctx, const std::string& text)
 	{
 		char t[48];
-		std::snprintf(t, sizeof t, "%6.1f ", tribe.m_Time);
-		tribe.m_Journal.Lines().push_back(std::string(t) + text);
+		std::snprintf(t, sizeof t, "%6.1f ", ctx.Time);
+		ctx.Journal.Lines().push_back(std::string(t) + text);
 	}
 
 	bool Earthworks::Inside(const std::vector<glm::vec2>& poly, glm::vec2 p)
@@ -168,7 +168,7 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ what stands in a work
-	std::vector<std::pair<std::string, glm::vec2>> Earthworks::Standing(const Tribe& tribe, const std::vector<glm::vec2>& outline, bool scenery)
+	std::vector<std::pair<std::string, glm::vec2>> Earthworks::Standing(const TribeContext& ctx, const std::vector<glm::vec2>& outline, bool scenery)
 	{
 		std::vector<std::pair<std::string, glm::vec2>> out;
 		if (outline.size() < 3) return out;
@@ -176,19 +176,19 @@ namespace GB
 		for (const glm::vec2& p : outline) { lo = glm::min(lo, p); hi = glm::max(hi, p); }
 		constexpr float kMargin = 0.6f;   // (a trunk on the perimeter is in the way of its edge)
 		auto in = [&](glm::vec2 p) { return Inside(outline, p) || EdgeDistance(outline, p) <= kMargin; };
-		if (tribe.m_Gameplay && tribe.m_Entities)
-			for (const GameplayWorld::Tagged& t : tribe.m_Gameplay->WithTag("Resource.Node"))
+		if (ctx.World.Gameplay && ctx.World.Entities)
+			for (const GameplayWorld::Tagged& t : ctx.World.Gameplay->WithTag("Resource.Node"))
 			{
-				const EntityId id = tribe.m_Entities->FindByName(*t.Name);
+				const EntityId id = ctx.World.Entities->FindByName(*t.Name);
 				if (id == NullEntity) continue;
-				const glm::vec4 p = tribe.m_Entities->WorldMatrix(id)[3];
+				const glm::vec4 p = ctx.World.Entities->WorldMatrix(id)[3];
 				if (p.x < lo.x - kMargin || p.x > hi.x + kMargin || p.z < lo.y - kMargin || p.z > hi.y + kMargin) continue;
 				if (in({ p.x, p.z })) out.push_back({ *t.Name, { p.x, p.z } });
 			}
-		if (scenery && tribe.m_Scenery)
+		if (scenery && ctx.ColonyDo->Scenery())
 		{
 			std::vector<SceneryProp> found;
-			tribe.m_Scenery.Around(lo - glm::vec2(kMargin), hi + glm::vec2(kMargin), found);
+			ctx.ColonyDo->Scenery().Around(lo - glm::vec2(kMargin), hi + glm::vec2(kMargin), found);
 			for (const SceneryProp& s : found)
 				if (in({ s.Position.x, s.Position.z })) out.push_back({ s.Name, { s.Position.x, s.Position.z } });
 		}
@@ -197,7 +197,7 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ marking
-	Earthworks::Reply Earthworks::Check(const Tribe& tribe, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, float spacing, Survey* survey)
+	Earthworks::Reply Earthworks::Check(const TribeContext& ctx, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, float spacing, Survey* survey)
 	{
 		Survey s;
 		if (survey) *survey = s;
@@ -206,20 +206,26 @@ namespace GB
 		if (survey) survey->Area = s.Area;
 		if (s.Area < 2.0f) return { false, "the work is too small" };
 		if (s.Area > kMostArea) return { false, "the work is too big: " + Num(s.Area, 0) + " m2, at most " + Num(kMostArea, 0) };
-		if (kind == Kind::Level && !tribe.m_GroundHost) return { false, "the ground here cannot be changed (no terrain)" };
+		if (ctx.Reach)   // O5 (UNI-2): the clan's people work within its reach (GB/Game/WorkReach.h)
+		{
+			const WorkReach::Area& reach = ctx.Reach->Now(ctx);
+			for (const glm::vec2& p : outline)
+				if (const std::string why = WorkReach::Why(reach, p); !why.empty()) return { false, "cannot mark the work there: " + why };
+		}
+		if (kind == Kind::Level && !ctx.Colony.Ground) return { false, "the ground here cannot be changed (no terrain)" };
 		if (kind != Kind::Forest)
 		{
-			if (const std::string why = TechVerbs::WhyNot(tribe, "farm", "till"); !why.empty()) return { false, "cannot mark the work: the clan " + why };
+			if (const std::string why = ctx.ColonyDo->TechWhyNot("farm", "till"); !why.empty()) return { false, "cannot mark the work: the clan " + why };
 		}
-		else if (const std::string why = TechVerbs::WhyNot(tribe, "transplant", ""); !why.empty()) return { false, "cannot plant a wood: the clan " + why };
-		if (!tribe.m_Defs.count(kSapling) && kind == Kind::Forest) return { false, "the data has no sapling (" + std::string(kSapling) + ")" };
+		else if (const std::string why = ctx.ColonyDo->TechWhyNot("transplant", ""); !why.empty()) return { false, "cannot plant a wood: the clan " + why };
+		if (!ctx.Defs.count(kSapling) && kind == Kind::Forest) return { false, "the data has no sapling (" + std::string(kSapling) + ")" };
 
 		glm::vec2 origin;
 		int columns = 0, rows = 0;
 		GridOf(outline, origin, columns, rows);
-		const std::vector<GroundRect> taken = TakenGround(tribe);
-		const std::function<float(float, float)>& ground = tribe.m_Ground;
-		const std::function<float(float, float)>& water = tribe.m_GroundHost.Water;
+		const std::vector<GroundRect> taken = ctx.ColonyDo->TakenGround();
+		const std::function<float(float, float)>& ground = ctx.Do.GroundHeight();
+		const std::function<float(float, float)>& water = ctx.Colony.Ground.Water;
 		double sum = 0.0;
 		int count = 0;
 		s.Low = 1e30f;
@@ -255,7 +261,7 @@ namespace GB
 					std::snprintf(at, sizeof at, " (at %.0f, %.0f)", static_cast<double>(p.x), static_cast<double>(p.y));
 					return { false, why + at };
 				}
-				for (const auto& [name, other] : tribe.m_Works.m_Zones)
+				for (const auto& [name, other] : ctx.Colony.Works.m_Zones)
 					if (!other.Done && other.Outline.size() >= 3 && Inside(other.Outline, p)) return { false, "it overlaps " + name + ", not done yet" };
 				if (kind == Kind::Level)
 				{
@@ -271,12 +277,12 @@ namespace GB
 						}
 				}
 			}
-		s.Clear = kind == Kind::Forest ? 0 : static_cast<int>(Standing(tribe, outline, true).size());
+		s.Clear = kind == Kind::Forest ? 0 : static_cast<int>(Standing(ctx, outline, true).size());
 		if (kind == Kind::Forest)
 		{
 			// the saplings: a shaken grid `spacing` apart, away from what stands there
 			const float sp = std::clamp(spacing, kMinSpacing, kMaxSpacing);
-			const auto standing = Standing(tribe, outline, true);
+			const auto standing = Standing(ctx, outline, true);
 			glm::vec2 lo = outline[0], hi = outline[0];
 			for (const glm::vec2& p : outline) { lo = glm::min(lo, p); hi = glm::max(hi, p); }
 			for (float z = lo.y + 0.5f * sp; z <= hi.y; z += sp)
@@ -297,10 +303,10 @@ namespace GB
 		return { true, std::string() };
 	}
 
-	Earthworks::Reply Earthworks::Mark(Tribe& tribe, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, bool grass, float spacing)
+	Earthworks::Reply Earthworks::Mark(TribeContext& ctx, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, bool grass, float spacing)
 	{
 		Survey survey;
-		if (const Reply r = Check(tribe, kind, outline, height, edge, spacing, &survey); !r.Ok) return r;
+		if (const Reply r = Check(ctx, kind, outline, height, edge, spacing, &survey); !r.Ok) return r;
 		const std::string name = kPrefix + std::to_string(m_Next++);
 		Zone& z = m_Zones[name];
 		z.What = kind;
@@ -309,7 +315,7 @@ namespace GB
 		z.Edge = std::clamp(edge, 0.0f, kMostEdge);
 		z.Grass = kind == Kind::Level && grass;
 		z.Spacing = std::clamp(spacing, kMinSpacing, kMaxSpacing);
-		z.Since = tribe.m_Time;
+		z.Since = ctx.Time;
 		GridOf(outline, z.Origin, z.Columns, z.Rows);
 		z.Base.assign(static_cast<size_t>(z.Columns) * static_cast<size_t>(z.Rows), 0.0f);
 		z.Weight.assign(z.Base.size(), 0.0f);
@@ -318,17 +324,17 @@ namespace GB
 			{
 				const glm::vec2 p = SampleAt(z, i, j);
 				const size_t k = static_cast<size_t>(j * z.Columns + i);
-				z.Base[k] = tribe.m_Ground ? tribe.m_Ground(p.x, p.y) : 0.0f;
+				z.Base[k] = ctx.Do.GroundHeight() ? ctx.Do.GroundHeight()(p.x, p.y) : 0.0f;
 				if (!Inside(outline, p)) continue;
 				z.Weight[k] = kind == Kind::Level && z.Edge > 0.0f ? Smooth(0.0f, z.Edge, EdgeDistance(outline, p)) : 1.0f;
 			}
 		if (kind == Kind::Forest)   // the spots, as Check counted them
 		{
-			const auto standing = Standing(tribe, outline, true);
+			const auto standing = Standing(ctx, outline, true);
 			const float sp = z.Spacing;
 			glm::vec2 lo = outline[0], hi = outline[0];
 			for (const glm::vec2& p : outline) { lo = glm::min(lo, p); hi = glm::max(hi, p); }
-			const std::function<float(float, float)>& water = tribe.m_GroundHost.Water;
+			const std::function<float(float, float)>& water = ctx.Colony.Ground.Water;
 			for (float zz = lo.y + 0.5f * sp; zz <= hi.y; zz += sp)
 				for (float x = lo.x + 0.5f * sp; x <= hi.x; x += sp)
 				{
@@ -337,25 +343,25 @@ namespace GB
 					if (!Inside(outline, p) || EdgeDistance(outline, p) < 0.5f) continue;
 					bool clear = true;
 					for (const auto& [n, at] : standing) clear = clear && glm::distance(at, p) >= 0.7f * sp;
-					if (water) if (const float level = water(p.x, p.y); level > kNoWater && tribe.m_Ground && tribe.m_Ground(p.x, p.y) < level + 0.1f) clear = false;
+					if (water) if (const float level = water(p.x, p.y); level > kNoWater && ctx.Do.GroundHeight() && ctx.Do.GroundHeight()(p.x, p.y) < level + 0.1f) clear = false;
 					if (clear) z.Spots.push_back(p);
 				}
 		}
-		Refresh(tribe, name, z);
+		Refresh(ctx, name, z);
 		std::string what;
 		if (kind == Kind::Level)
 			what = "level to " + Num(height, 2) + " m (" + Num(survey.Cut, 0) + " m3 to dig, " + Num(survey.Fill, 0) + " m3 to fill" + (survey.Clear ? ", " + std::to_string(survey.Clear) + (survey.Clear == 1 ? " thing to clear first" : " things to clear first") : std::string()) + ")";
 		else if (kind == Kind::Clear) what = "clear" + (survey.Clear ? " (" + std::to_string(survey.Clear) + " things to clear, then the grass)" : std::string(" (the grass)"));
 		else what = "plant a wood of " + std::to_string(z.Spots.size()) + " saplings";
-		Logged(tribe, "the clan is to work " + name + ": " + what);
+		Logged(ctx, "the clan is to work " + name + ": " + what);
 		std::string reply = name + " marked: " + what + ", " + Num(survey.Area, 0) + " m2";
 		if (kind == Kind::Level)
 		{
 			bool tool = false;
-			if (tribe.m_Items)
+			if (ctx.World.Items)
 			{
-				tool = tribe.m_Store.CountTagged(*tribe.m_Items, kToolTag) > 0;
-				for (const TribeMember& m : tribe.m_Members) tool = tool || (!m.Dead && m.Body && m.Body->Bag().CountTagged(*tribe.m_Items, kToolTag) > 0);
+				tool = ctx.Store.CountTagged(*ctx.World.Items, kToolTag) > 0;
+				for (const TribeMember& m : ctx.Members) tool = tool || (!m.Dead && m.Body && m.Body->Bag().CountTagged(*ctx.World.Items, kToolTag) > 0);
 			}
 			if (!tool) reply += "; nobody has a digging tool yet: the work waits for one";
 		}
@@ -375,13 +381,13 @@ namespace GB
 		return it == m_Zones.end() ? nullptr : &it->second;
 	}
 
-	Earthworks::Reply Earthworks::SetHeight(Tribe& tribe, const std::string& work, float height)
+	Earthworks::Reply Earthworks::SetHeight(TribeContext& ctx, const std::string& work, float height)
 	{
 		const std::string name = Find(work);
 		if (name.empty()) return { false, "the clan has no work " + work };
 		Zone& z = m_Zones[name];
 		if (z.What != Kind::Level) return { false, name + " is no level" };
-		if (const std::function<float(float, float)>& water = tribe.m_GroundHost.Water)
+		if (const std::function<float(float, float)>& water = ctx.Colony.Ground.Water)
 			for (int j = 0; j < z.Rows; ++j)
 				for (int i = 0; i < z.Columns; ++i)
 				{
@@ -394,27 +400,27 @@ namespace GB
 				}
 		z.Height = height;
 		z.Done = false;
-		Refresh(tribe, name, z);
-		Logged(tribe, name + " is to be levelled to " + Num(height, 2) + " m now");
+		Refresh(ctx, name, z);
+		Logged(ctx, name + " is to be levelled to " + Num(height, 2) + " m now");
 		return { true, name + ": level to " + Num(height, 2) + " m" };
 	}
 
-	Earthworks::Reply Earthworks::Remove(Tribe& tribe, const std::string& work)
+	Earthworks::Reply Earthworks::Remove(TribeContext& ctx, const std::string& work)
 	{
 		const std::string name = Find(work);
 		if (name.empty()) return { false, "the clan has no work " + work };
 		std::vector<std::string> lift;
-		for (const auto& [node, mark] : tribe.m_Colony->Designations.Marks()) if (mark.Field == name) lift.push_back(node);
-		for (const std::string& node : lift) tribe.m_Colony->Designations.Undesignate(tribe, node);
+		for (const auto& [node, mark] : ctx.Colony.Designations.Marks()) if (mark.Field == name) lift.push_back(node);
+		for (const std::string& node : lift) ctx.Colony.Designations.Undesignate(ctx, node);
 		m_Zones.erase(name);
 		m_Open.erase(name);
 		m_Blocked.erase(name);
-		Logged(tribe, name + " is given up: the ground stays as it is");
+		Logged(ctx, name + " is given up: the ground stays as it is");
 		return { true, name + " removed (the ground stays as it is)" };
 	}
 
 	// ------------------------------------------------------------------ the work left
-	void Earthworks::Refresh(Tribe& tribe, const std::string& name, Zone& z)
+	void Earthworks::Refresh(TribeContext& ctx, const std::string& name, Zone& z)
 	{
 		std::set<int>& open = m_Open[name];
 		std::set<int>& blocked = m_Blocked[name];
@@ -424,7 +430,7 @@ namespace GB
 		const int patches = PatchColumns(z) * PatchRows(z);
 		if (z.What == Kind::Forest)
 		{
-			const auto standing = Standing(tribe, z.Outline, true);
+			const auto standing = Standing(ctx, z.Outline, true);
 			for (int k = 0; k < static_cast<int>(z.Spots.size()); ++k)
 			{
 				if (z.Planted.count(k)) continue;
@@ -437,33 +443,33 @@ namespace GB
 		else
 		{
 			// what stands in it is marked to clear; a spent node goes for good; the patches under what is still there wait
-			for (const auto& [node, at] : Standing(tribe, z.Outline, true))
+			for (const auto& [node, at] : Standing(ctx, z.Outline, true))
 			{
 				std::string id = node;
-				const AbilitySystemComponent* a = tribe.m_Gameplay ? tribe.m_Gameplay->Find(node) : nullptr;
+				const AbilitySystemComponent* a = ctx.World.Gameplay ? ctx.World.Gameplay->Find(node) : nullptr;
 				PropKind pk;
 				int index = 0;
 				if (!a && ParseSceneryName(node, pk, index))
 				{
 					// the prop itself (its species names the node it becomes), then that node, made now if it is not yet
 					std::vector<SceneryProp> found;
-					tribe.m_Scenery.Around(at - glm::vec2(0.1f), at + glm::vec2(0.1f), found);
+					ctx.ColonyDo->Scenery().Around(at - glm::vec2(0.1f), at + glm::vec2(0.1f), found);
 					const SceneryProp* prop = nullptr;
 					for (const SceneryProp& p : found) if (p.Name == node) prop = &p;
-					const ResourceNodeDef* def = prop ? FarmZones::SceneryDef(tribe.Context(), *prop) : nullptr;
+					const ResourceNodeDef* def = prop ? FarmZones::SceneryDef(ctx, *prop) : nullptr;
 					if (!def) continue;   // (scenery the data has no node for: left standing)
 					id = FarmZones::SceneryNode(*def, index);
-					a = tribe.m_Gameplay ? tribe.m_Gameplay->Find(id) : nullptr;
-					if (!a) { TribeContext ctx = tribe.Context(); a = FarmZones::Convert(ctx, *prop, id, name); }
+					a = ctx.World.Gameplay ? ctx.World.Gameplay->Find(id) : nullptr;
+					if (!a) a = FarmZones::Convert(ctx, *prop, id, name);
 				}
 				if (!a) continue;
 				if (ResourceSystem::Amount(*a) <= 0)
 				{
 					bool busy = false;
-					for (const TribeMember& m : tribe.m_Members) busy = busy || (!m.Dead && m.Detail == id && (m.Job == "gather" || m.Job == "designate"));
-					if (!busy) { TribeContext ctx = tribe.Context(); FarmZones::ClearAway(ctx, id, name); continue; }
+					for (const TribeMember& m : ctx.Members) busy = busy || (!m.Dead && m.Detail == id && (m.Job == "gather" || m.Job == "designate"));
+					if (!busy) { FarmZones::ClearAway(ctx, id, name); continue; }
 				}
-				else tribe.m_Colony->Designations.Clear(tribe, id, kClearPriority, name);
+				else ctx.Colony.Designations.Clear(ctx, id, kClearPriority, name);
 				for (int p = 0; p < patches; ++p)
 				{
 					const glm::vec2 c = PatchCentre(z, p);
@@ -477,10 +483,10 @@ namespace GB
 				ForSamples(z, p, [&](int k, glm::vec2 at)
 				{
 					counts = true;
-					if (z.What == Kind::Level && tribe.m_Ground)
+					if (z.What == Kind::Level && ctx.Do.GroundHeight())
 					{
 						const float t = z.Base[static_cast<size_t>(k)] + z.Weight[static_cast<size_t>(k)] * (z.Height - z.Base[static_cast<size_t>(k)]);
-						work = work || std::abs(tribe.m_Ground(at.x, at.y) - t) > kTolerance;
+						work = work || std::abs(ctx.Do.GroundHeight()(at.x, at.y) - t) > kTolerance;
 					}
 				});
 				if (!counts) continue;
@@ -490,11 +496,11 @@ namespace GB
 		if (open.empty() && blocked.empty())
 		{
 			z.Done = true;
-			Logged(tribe, "finishes " + name + (z.What == Kind::Level ? " (" + Num(z.Moved, 0) + " m3 of ground moved)" : std::string()));
+			Logged(ctx, "finishes " + name + (z.What == Kind::Level ? " (" + Num(z.Moved, 0) + " m3 of ground moved)" : std::string()));
 		}
 	}
 
-	float Earthworks::Progress(const Tribe& tribe, const std::string& name) const
+	float Earthworks::Progress(const TribeContext& ctx, const std::string& name) const
 	{
 		const Zone* z = Of(name);
 		if (!z) return 0.0f;
@@ -515,36 +521,36 @@ namespace GB
 				if (z->Weight[k] <= 0.0f) continue;
 				const float t = z->Base[k] + z->Weight[k] * (z->Height - z->Base[k]);
 				total += std::abs(t - z->Base[k]);
-				if (tribe.m_Ground) { const glm::vec2 p = SampleAt(*z, i, j); const float gap = std::abs(tribe.m_Ground(p.x, p.y) - t); left += gap > kTolerance ? gap : 0.0f; }
+				if (ctx.Do.GroundHeight()) { const glm::vec2 p = SampleAt(*z, i, j); const float gap = std::abs(ctx.Do.GroundHeight()(p.x, p.y) - t); left += gap > kTolerance ? gap : 0.0f; }
 			}
 		return total <= 1e-6 ? 1.0f : static_cast<float>(std::clamp(1.0 - left / total, 0.0, 1.0));
 	}
 
-	void Earthworks::Post(Tribe& tribe)
+	void Earthworks::Post(TribeContext& ctx)
 	{
-		if (m_Zones.empty() || tribe.m_Time - m_LastPost < static_cast<double>(kPostSeconds)) return;
-		m_LastPost = tribe.m_Time;
-		for (auto& [name, z] : m_Zones) if (!z.Done) Refresh(tribe, name, z);
+		if (m_Zones.empty() || ctx.Time - m_LastPost < static_cast<double>(kPostSeconds)) return;
+		m_LastPost = ctx.Time;
+		for (auto& [name, z] : m_Zones) if (!z.Done) Refresh(ctx, name, z);
 	}
 
 	// ------------------------------------------------------------------ the people
-	bool Earthworks::HasTool(const Tribe& tribe, const TribeMember& m) const
+	bool Earthworks::HasTool(const TribeContext& ctx, const TribeMember& m) const
 	{
-		if (!tribe.m_Items || !m.Body) return false;
-		return m.Body->Bag().CountTagged(*tribe.m_Items, kToolTag) > 0 || tribe.m_Store.CountTagged(*tribe.m_Items, kToolTag) > 0;
+		if (!ctx.World.Items || !m.Body) return false;
+		return m.Body->Bag().CountTagged(*ctx.World.Items, kToolTag) > 0 || ctx.Store.CountTagged(*ctx.World.Items, kToolTag) > 0;
 	}
 
-	int Earthworks::Workers(const Tribe& tribe, const std::string& name) const
+	int Earthworks::Workers(const TribeContext& ctx, const std::string& name) const
 	{
 		int n = 0;
-		for (const TribeMember& m : tribe.m_Members) n += !m.Dead && m.Job == "earthwork" && m.Detail.rfind(name + "|", 0) == 0 ? 1 : 0;
+		for (const TribeMember& m : ctx.Members) n += !m.Dead && m.Job == "earthwork" && m.Detail.rfind(name + "|", 0) == 0 ? 1 : 0;
 		return n;
 	}
 
-	std::vector<int> Earthworks::Claimed(const Tribe& tribe, const std::string& name, const TribeMember* except) const
+	std::vector<int> Earthworks::Claimed(const TribeContext& ctx, const std::string& name, const TribeMember* except) const
 	{
 		std::vector<int> out;
-		for (const TribeMember& m : tribe.m_Members)
+		for (const TribeMember& m : ctx.Members)
 		{
 			if (&m == except || m.Dead || m.Job != "earthwork") continue;
 			std::string work;
@@ -554,10 +560,10 @@ namespace GB
 		return out;
 	}
 
-	void Earthworks::Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& opts) const
+	void Earthworks::Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& opts) const
 	{
-		if (m_Zones.empty() || m.Player || m.Dead || !m.Body || tribe.IsChild(m)) return;
-		const glm::vec2 pos = tribe.Where(m);
+		if (m_Zones.empty() || m.Player || m.Dead || !m.Body || ctx.People.IsChild(ctx.Config.Society, m.Name)) return;
+		const glm::vec2 pos = ctx.Do.Where(m);
 		const UtilityOption* best = nullptr;
 		UtilityOption o;
 		for (const auto& [name, z] : m_Zones)
@@ -565,12 +571,12 @@ namespace GB
 			if (z.Done) continue;
 			const auto open = m_Open.find(name);
 			if (open == m_Open.end() || open->second.empty()) continue;
-			if (z.What == Kind::Level && (!HasTool(tribe, m) || !TechVerbs::Allows(tribe, "farm", "till") || !tribe.m_GroundHost)) continue;
-			if (z.What == Kind::Clear && !TechVerbs::Allows(tribe, "farm", "till")) continue;
-			if (z.What == Kind::Forest && !TechVerbs::Allows(tribe, "transplant", "")) continue;
+			if (z.What == Kind::Level && (!HasTool(ctx, m) || !ctx.ColonyDo->TechWhyNot("farm", "till").empty() || !ctx.Colony.Ground)) continue;
+			if (z.What == Kind::Clear && !ctx.ColonyDo->TechWhyNot("farm", "till").empty()) continue;
+			if (z.What == Kind::Forest && !ctx.ColonyDo->TechWhyNot("transplant", "").empty()) continue;
 			const bool mine = m.Job == "earthwork" && m.Detail.rfind(name + "|", 0) == 0;
-			if (!mine && Workers(tribe, name) >= kMostWorkers) continue;
-			const std::vector<int> taken = Claimed(tribe, name, &m);
+			if (!mine && Workers(ctx, name) >= kMostWorkers) continue;
+			const std::vector<int> taken = Claimed(ctx, name, &m);
 			float nearest = 1e30f;
 			glm::vec2 at(0.0f);
 			for (const int p : open->second)
@@ -581,9 +587,9 @@ namespace GB
 				if (d < nearest) { nearest = d; at = c; }
 			}
 			if (nearest >= 1e29f) continue;
-			const float role = 0.75f + 0.25f * std::clamp(tribe.MemberWeight(m, "build"), 0.0f, 1.0f);   // (anyone digs; the builders first)
+			const float role = 0.75f + 0.25f * std::clamp(ctx.Do.MemberWeight(m, "build"), 0.0f, 1.0f);   // (anyone digs; the builders first)
 			const float reach = Falloff(nearest, 120.0f);
-			const float day = tribe.AgendaFactor(m.Role, "gather", tribe.Hour(), tribe.CurrentSeason());
+			const float day = ctx.Do.AgendaFactor(m.Role, "gather", ctx.Do.Hour(), ctx.Do.CurrentSeason());
 			UtilityOption c;
 			c.Kind = "earthwork";
 			c.Target = name;
@@ -600,16 +606,16 @@ namespace GB
 		if (best) opts.push_back(o);
 	}
 
-	bool Earthworks::Execute(Tribe& tribe, TribeMember& m, const UtilityOption& o)
+	bool Earthworks::Execute(TribeContext& ctx, TribeMember& m, const UtilityOption& o)
 	{
 		const auto zit = m_Zones.find(o.Target);
 		const auto open = m_Open.find(o.Target);
 		if (zit == m_Zones.end() || open == m_Open.end() || zit->second.Done || !m.Body) return false;
 		const Zone& z = zit->second;
-		const std::vector<int> taken = Claimed(tribe, o.Target, &m);
+		const std::vector<int> taken = Claimed(ctx, o.Target, &m);
 		// the nearest free patches (or spots), each from the last
 		std::vector<int> trip;
-		glm::vec2 from = tribe.Where(m);
+		glm::vec2 from = ctx.Do.Where(m);
 		std::vector<glm::vec2> where;
 		while (static_cast<int>(trip.size()) < kSpotsPerTrip)
 		{
@@ -637,12 +643,12 @@ namespace GB
 			from = at;
 		}
 		if (trip.empty()) return false;
-		if (z.What == Kind::Level && tribe.m_Items && m.Body->Bag().CountTagged(*tribe.m_Items, kToolTag) == 0)
+		if (z.What == Kind::Level && ctx.World.Items && m.Body->Bag().CountTagged(*ctx.World.Items, kToolTag) == 0)
 		{
 			// it takes a digging tool from the store (and keeps it, as a farmer its hoe)
-			const ItemDef* tool = tribe.m_Store.BestTool(*tribe.m_Items, kToolTag);
-			if (!tool || tribe.m_Store.Transfer(*tribe.m_Items, m.Body->Bag(), tool->Id, 1) != 1) return false;
-			tribe.Say(m, "takes the " + tool->Id + " from the store");
+			const ItemDef* tool = ctx.Store.BestTool(*ctx.World.Items, kToolTag);
+			if (!tool || ctx.Store.Transfer(*ctx.World.Items, m.Body->Bag(), tool->Id, 1) != 1) return false;
+			ctx.Do.Say(m, "takes the " + tool->Id + " from the store");
 		}
 		const float seconds = z.What == Kind::Level ? kWorkSeconds : z.What == Kind::Clear ? kCutSeconds : kPlantSeconds;
 		std::string orders, detail = o.Target + "|";
@@ -653,16 +659,16 @@ namespace GB
 			orders += step;
 			detail += (i ? " " : "") + std::to_string(trip[i]);
 		}
-		if (!tribe.Order(m, orders)) return false;
+		if (!ctx.Do.Order(m, orders)) return false;
 		const bool again = m.Job == "earthwork";
 		m.Job = "earthwork";
 		m.Detail = detail;
 		if (!again)
-			tribe.Say(m, std::string("goes to ") + (z.What == Kind::Level ? "dig and fill the ground of " : z.What == Kind::Clear ? "clear the ground of " : "plant saplings in ") + o.Target);
+			ctx.Do.Say(m, std::string("goes to ") + (z.What == Kind::Level ? "dig and fill the ground of " : z.What == Kind::Clear ? "clear the ground of " : "plant saplings in ") + o.Target);
 		return true;
 	}
 
-	bool Earthworks::Finish(Tribe& tribe, TribeMember& m, const std::string& job)
+	bool Earthworks::Finish(TribeContext& ctx, TribeMember& m, const std::string& job)
 	{
 		if (job != "earthwork") return false;
 		std::string name;
@@ -672,9 +678,9 @@ namespace GB
 		if (zit == m_Zones.end() || zit->second.Done) return true;   // (removed, or done by others while it was on its way)
 		Zone& z = zit->second;
 		// how far it got: all of the trip, or (it failed on the way) up to the spot it stands by
-		const glm::vec2 pos = tribe.Where(m);
+		const glm::vec2 pos = ctx.Do.Where(m);
 		size_t done = trip.size();
-		if (tribe.HasFailed(m))
+		if (ctx.Do.HasFailed(m))
 		{
 			done = 0;
 			for (size_t i = 0; i < trip.size(); ++i)
@@ -689,33 +695,33 @@ namespace GB
 			const int p = trip[i];
 			if (z.What == Kind::Forest)
 			{
-				if (z.Planted.count(p) || !tribe.m_Entities || !tribe.m_Gameplay) continue;
-				const auto def = tribe.m_Defs.find(kSapling);
-				if (def == tribe.m_Defs.end()) continue;
+				if (z.Planted.count(p) || !ctx.World.Entities || !ctx.World.Gameplay) continue;
+				const auto def = ctx.Defs.find(kSapling);
+				if (def == ctx.Defs.end()) continue;
 				const glm::vec2 at = z.Spots[static_cast<size_t>(p)];
 				ResourceSpot spot;
 				spot.Node = kSapling;
-				spot.Position = glm::vec3(at.x, tribe.m_Ground ? tribe.m_Ground(at.x, at.y) : 0.0f, at.y);
+				spot.Position = glm::vec3(at.x, ctx.Do.GroundHeight() ? ctx.Do.GroundHeight()(at.x, at.y) : 0.0f, at.y);
 				const uint32_t h = Hash(static_cast<uint32_t>(m_PlantedCount + 1), 977u);
 				spot.Yaw = 360.0f * Unit(h);
 				spot.Scale = 0.4f + 0.2f * Unit(Hash(h, 2));
 				// the tree of the world that draws it: the one of the nearest tree that stands round it (the wood keeps the kind of the land)
 				float nearest = 1e30f;
-				if (tribe.m_Scenery)
+				if (ctx.ColonyDo->Scenery())
 				{
 					std::vector<SceneryProp> found;
-					tribe.m_Scenery.Around(at - glm::vec2(40.0f), at + glm::vec2(40.0f), found);
+					ctx.ColonyDo->Scenery().Around(at - glm::vec2(40.0f), at + glm::vec2(40.0f), found);
 					for (const SceneryProp& s : found)
 						if (s.Kind == PropKind::Tree && glm::distance(glm::vec2(s.Position.x, s.Position.z), at) < nearest) { nearest = glm::distance(glm::vec2(s.Position.x, s.Position.z), at); spot.Variant = s.Variant; }
 				}
 				if (spot.Variant < 0)
-					for (const auto& [id, e] : tribe.m_Entities->All())
+					for (const auto& [id, e] : ctx.World.Entities->All())
 						if (e.Prop && e.Prop->Kind == PropKind::Tree) { spot.Variant = e.Prop->Variant; break; }
 				EntityId made = NullEntity;
-				for (int tries = 0; tries < 64 && made == NullEntity; ++tries) made = BuildNodeAt(*tribe.m_Entities, spot, def->second, ++m_PlantedCount, "planted ");
-				const Entity* e = tribe.m_Entities->Find(made);
+				for (int tries = 0; tries < 64 && made == NullEntity; ++tries) made = BuildNodeAt(*ctx.World.Entities, spot, def->second, ++m_PlantedCount, "planted ");
+				const Entity* e = ctx.World.Entities->Find(made);
 				if (!e || !e->Gameplay) continue;
-				AbilitySystemComponent* a = tribe.m_Gameplay->Create(e->Name);
+				AbilitySystemComponent* a = ctx.World.Gameplay->Create(e->Name);
 				a->FromComponent(*e->Gameplay);
 				z.Planted.insert(p);
 				++worked;
@@ -723,13 +729,13 @@ namespace GB
 			}
 			z.Worked.insert(p);
 			++worked;
-			if (z.What == Kind::Clear || !tribe.m_GroundHost) continue;
+			if (z.What == Kind::Clear || !ctx.Colony.Ground) continue;
 			// the ground of the patch's disc moves toward the target, at most the rate, fading at its rim
 			glm::vec2 c = PatchCentre(z, p);
 			if (glm::distance(pos, c) > 0.5f * kPatch + 1.0f && i + 1 == done) c = pos;   // (worked from where it stood)
-			const float rate = tribe.m_Items && m.Body->Bag().CountTagged(*tribe.m_Items, kToolTag) > 0 ? kRate : kHandRate;
+			const float rate = ctx.World.Items && m.Body->Bag().CountTagged(*ctx.World.Items, kToolTag) > 0 ? kRate : kHandRate;
 			const Zone& zone = z;
-			z.Moved += tribe.m_GroundHost.Shape(c - glm::vec2(kReach), c + glm::vec2(kReach), [&zone, c, rate](float x, float zz, float h)
+			z.Moved += ctx.Colony.Ground.Shape(c - glm::vec2(kReach), c + glm::vec2(kReach), [&zone, c, rate](float x, float zz, float h)
 			{
 				const float r = glm::distance(glm::vec2(x, zz), c);
 				const float f = 1.0f - Smooth(0.75f * kReach, kReach, r);
@@ -742,16 +748,16 @@ namespace GB
 		}
 		if (worked > 0)
 		{
-			tribe.Practise(m, "build", "build", static_cast<float>(worked));   // (earthworks train building)
-			if (z.What == Kind::Forest) tribe.Say(m, "plants " + std::to_string(worked) + (worked == 1 ? " sapling in " : " saplings in ") + name);
+			ctx.Do.Practise(m, "build", "build", static_cast<float>(worked));   // (earthworks train building)
+			if (z.What == Kind::Forest) ctx.Do.Say(m, "plants " + std::to_string(worked) + (worked == 1 ? " sapling in " : " saplings in ") + name);
 			m_LastPost = -1e9;   // (the next Post looks at the work again at once)
-			Refresh(tribe, name, z);
+			Refresh(ctx, name, z);
 		}
 		return true;
 	}
 
 	// ------------------------------------------------------------------ texts
-	std::string Earthworks::Report(const Tribe& tribe, const std::string& name) const
+	std::string Earthworks::Report(const TribeContext& ctx, const std::string& name) const
 	{
 		const Zone* z = Of(name);
 		if (!z) return "no work " + name;
@@ -763,23 +769,23 @@ namespace GB
 		if (z->Done) s += ", done";
 		else
 		{
-			s += ", " + std::to_string(static_cast<int>(std::lround(100.0f * Progress(tribe, name)))) + " % done";
+			s += ", " + std::to_string(static_cast<int>(std::lround(100.0f * Progress(ctx, name)))) + " % done";
 			const auto open = m_Open.find(name);
 			const auto blocked = m_Blocked.find(name);
 			if (open != m_Open.end()) s += ", " + std::to_string(open->second.size()) + (z->What == Kind::Forest ? " to plant" : " patches left");
 			if (blocked != m_Blocked.end() && !blocked->second.empty()) s += " (" + std::to_string(blocked->second.size()) + " wait for something to be cleared)";
-			const int n = Workers(tribe, name);
+			const int n = Workers(ctx, name);
 			if (n > 0) s += ", " + std::to_string(n) + " at work";
 		}
 		if (z->What == Kind::Level) s += ", " + Num(z->Moved, 1) + " m3 moved";
 		return s;
 	}
 
-	std::string Earthworks::List(const Tribe& tribe) const
+	std::string Earthworks::List(const TribeContext& ctx) const
 	{
 		if (m_Zones.empty()) return "the clan has no works";
 		std::string s;
-		for (const auto& [name, z] : m_Zones) s += (s.empty() ? "" : "\n") + Report(tribe, name);
+		for (const auto& [name, z] : m_Zones) s += (s.empty() ? "" : "\n") + Report(ctx, name);
 		return s;
 	}
 
@@ -855,4 +861,13 @@ namespace GB
 		m_LastPost = -1e9;
 		return true;
 	}
+
+	// ---- the player's calls on the tribe (its context)
+	Earthworks::Reply Earthworks::Mark(Tribe& tribe, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, bool grass, float spacing) { TribeContext ctx = tribe.Context(); return Mark(ctx, kind, outline, height, edge, grass, spacing); }
+	Earthworks::Reply Earthworks::Check(const Tribe& tribe, Kind kind, const std::vector<glm::vec2>& outline, float height, float edge, float spacing, Survey* survey) { return Check(tribe.Context(), kind, outline, height, edge, spacing, survey); }
+	Earthworks::Reply Earthworks::SetHeight(Tribe& tribe, const std::string& work, float height) { TribeContext ctx = tribe.Context(); return SetHeight(ctx, work, height); }
+	Earthworks::Reply Earthworks::Remove(Tribe& tribe, const std::string& work) { TribeContext ctx = tribe.Context(); return Remove(ctx, work); }
+	std::string Earthworks::List(const Tribe& tribe) const { return List(tribe.Context()); }
+	std::string Earthworks::Report(const Tribe& tribe, const std::string& name) const { return Report(tribe.Context(), name); }
+	float Earthworks::Progress(const Tribe& tribe, const std::string& name) const { return Progress(tribe.Context(), name); }
 }
