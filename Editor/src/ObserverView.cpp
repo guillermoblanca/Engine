@@ -558,6 +558,8 @@ namespace GB::Editor
 				DrawFollowChip(ox, w);
 				DrawObserverAlerts(ox, w);
 				DrawObserverNews(ox, w);
+				DrawColonyMap(ox, oy, w, h, *own->Folk);        // the map at the bottom left (ColonyGuide.cpp): before the bar, which keeps clear of it
+				DrawColonyTutorial(ox, oy, w, h, *own->Folk);
 				DrawHandBar(ox, oy, w, h);
 				DrawColonyTabs(ox, oy, w, h);
 				if (m_Director.Defeated() && !m_Director.DefeatSeen()) DrawDefeat(ox, oy, w, h);
@@ -2834,7 +2836,8 @@ namespace GB::Editor
 		// at the bottom, between the clans' list and the book when they reach down that far (a folded book or a short list leave the width free)
 		const float bottomZone = oy + h - 90.0f;
 		const ObserverState::Box& list = m_Observer.ClansBox.X1 > m_Observer.ClansBox.X0 ? m_Observer.ClansBox : m_Observer.CardBox;
-		const float left = list.X1 > list.X0 && list.Y1 > bottomZone ? list.X1 + T::Gap : ox + T::Margin;
+		float left = list.X1 > list.X0 && list.Y1 > bottomZone ? list.X1 + T::Gap : ox + T::Margin;
+		if (colony && m_Guide.MapBox.X1 > m_Guide.MapBox.X0) left = std::max(left, m_Guide.MapBox.X1 + T::Gap);   // (the colony's map, ColonyGuide.cpp)
 		const float right = m_Observer.BookBox.X1 > m_Observer.BookBox.X0 && m_Observer.BookBox.Y1 > bottomZone ? m_Observer.BookBox.X0 - T::Gap : ox + w - T::Margin;
 		const float room = std::max(right - left, 120.0f);
 		const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings

@@ -1,0 +1,29 @@
+{
+  "_doc": "The tutorial of the colony's screen (Editor/src/ColonyGuide.cpp): a card under the urgent one, a step at a time; a new game from the menu opens it, `colony tutorial on|off|next|back|reset|step <n>` and the map's button Tutorial too. title and text are English; the interface translates them (assets/ui/lang/es.json, ui). done: what ends the step by itself (next: only the button; camera: the camera moved; map_click: a click on the map; markers: a layer of resources on; select: a person of the clan picked; sites: Places on, or settled; look_site: a place looked at as a home, or settled; settled; fire: the clan has a campfire; site: a building begun; built: a building finished). A step already done when it comes is passed at once. point: what the card points at with a frame (map, bar, urgent).",
+  "steps": [
+    { "id": "welcome", "done": "next", "title": "Your clan",
+      "text": "You guide a band of a few people. They decide by themselves what to do at each moment; you choose where they live, what they build and what they learn. This guide shows the first steps: press Next, or close it whenever you like." },
+    { "id": "camera", "done": "camera", "title": "Look around",
+      "text": "Drag with the right button to move the camera, use the wheel to come nearer or go further, and Alt and a drag to turn it." },
+    { "id": "map", "done": "map_click", "point": "map", "title": "The map",
+      "text": "Bottom left is the map of the land round the camera. The dots are your people and each line shows where one of them is going. The dark ground is what your clan has not explored yet. Click the map to take the camera there." },
+    { "id": "markers", "done": "markers", "point": "map", "title": "Resources",
+      "text": "The map's buttons show where the resources are: wood, food, stone, fibre, water and the rest. Only what your people have seen shows, on the map and over the world near the camera. Turn one on." },
+    { "id": "select", "done": "select", "title": "Your people",
+      "text": "Click a person of your clan to see who it is, what it is doing and why. A right click on the ground or on a thing gives orders." },
+    { "id": "sites", "done": "sites", "point": "map", "title": "Where to settle",
+      "text": "Your band is still nomad. Turn on Places on the map: green is good ground (food, water, wood and stone known near it), red is poor. The three best places have a number." },
+    { "id": "look", "done": "look_site", "point": "map", "title": "Look at a place",
+      "text": "Right click a place on the map (or on the ground, and choose A home here...): its sheet says what your clan knows of it and what it lacks. The numbers under the map do the same." },
+    { "id": "settle", "done": "settled", "title": "Settle",
+      "text": "When a place has water and food near, press Settle here. The clan moves its camp there and stays for good." },
+    { "id": "fire", "done": "fire", "point": "urgent", "title": "The fire",
+      "text": "The clan lights a campfire at its camp: it warms and cooks. Top left you see the food, the fire and the winter; when something runs short a sign shows." },
+    { "id": "build", "done": "site", "point": "bar", "title": "Build",
+      "text": "The bar at the bottom opens Build. The first buildings (shelter, storage, workbench) are raised with branches, wood and reeds; where there is no stone, wood or branches stand in for it in the foundations. Choose one and place it near the camp." },
+    { "id": "built", "done": "built", "point": "bar", "title": "The work",
+      "text": "Your people bring the materials and raise it by themselves. In the bar, Knowledge chooses what they learn next and Work who does what." },
+    { "id": "end", "done": "next", "title": "Ready",
+      "text": "That is all to begin with. The map and its buttons stay; its Tutorial button opens this guide again." }
+  ]
+}

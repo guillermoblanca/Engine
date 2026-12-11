@@ -723,6 +723,7 @@ namespace GB::Editor
 		if (sub == "zone") return ZoneCommand(a);   // T281 (ColonyZones.cpp)
 		if (sub == "works") return WorksCommand(a);   // (ColonyWorks.cpp)
 		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
+		if (sub == "map" || sub == "tutorial") return GuideCommand(a);   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
 		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)

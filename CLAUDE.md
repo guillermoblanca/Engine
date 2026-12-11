@@ -315,6 +315,15 @@
   Calidad de vida del clan completo (`Tribe::QualityOfLife`: ánimo, comida guardada y techo): quien vive peor y está triste se muda a un
   clan conocido que vive mejor (`diplomacy.moving`: `every`, `gap`, `maxMood`, `chance`; `ClanWorld::Movings`, test `clans`) y un clan que
   vive bien reparte más manos a fabricar, construir y cultivar (`work.roles.specialise`, `PlanRoles`). Falta: verlo en una partida larga.
+- **Guía de la colonia** (2026-12-11, `Editor/src/ColonyGuide.cpp`/`.h`, test de editor `editor_colony_guide`): mapa abajo a la izquierda
+  (terreno por bioma con sombreado, niebla de lo no explorado según `Atlas.Seen`, la gente del clan con una línea hasta su destino de
+  `RouteLog`, los campamentos, la cámara; clic: la cámara allí; clic derecho: `colony settle`), capas de los recursos que el clan **conoce**
+  (su `ClanMemory`: madera, comida, piedra, fibra, agua, lo demás) en el mapa y como iconos sobre el mundo cerca de la cámara, y «Sitios»:
+  dónde conviene asentarse (la misma cuenta que `ClanExplore::SiteScore`, en rejilla sobre lo explorado; los tres mejores se comprueban con
+  `SurveySite`). Tutorial por pasos en `assets/ui/tutorial.json` (textos en inglés, traducción en `es.json`; cada paso acaba solo con su
+  `done`); una partida nueva del menú lo abre. Órdenes: `colony map ...` y `colony tutorial ...`. Piedra: los cimientos de los primeros edificios
+  (refugio, almacén, banco, choza, fosa, bastidor, cobertizo...) aceptan madera o ramas en lugar de piedra (`substitutes`; nunca un material que
+  la misma fase ya pide: `ReadSite` sumaría la entrega dos veces). Falta: llevarlo a `../documentation` (PROGRESION.md §3-4 por los sustitutos).
 - Los edificios no son obstáculos de navegación; la empalizada con puerta espera a que la navegación sepa de puertas.
 - **Arquitectura (prioritario, ver «Revisión de arquitectura»)**: revisión del 2026-11-03 en `../documentation/02_tecnico/arquitectura/ARQUITECTURA_REVISION.md` (dos ciclos de módulos,
   datos con recursos de GPU, `GB` enlaza glad/glfw PUBLIC; plan por pasos y la vía para backends Vulkan/D3D). Sin código aún: empezar por el paso 1

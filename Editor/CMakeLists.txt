@@ -27,6 +27,7 @@ add_library(GBEditor STATIC
     src/ColonyZones.cpp
     src/ColonyWorks.cpp
     src/ColonySettle.cpp
+    src/ColonyGuide.cpp
     src/PlanWorldView.cpp
     src/PlanWorldCommand.cpp
     src/NomadsCommand.cpp
@@ -217,6 +218,8 @@ gb_editor_script_test(editor_t395_season t395_season.txt "season: winter, day 1 
 gb_editor_script_test(editor_t388_planner t388_planner_off.txt "planner off: the player's clan places nothing, builds what the player places and gives it a household" --shell --step=60)
 set_tests_properties(editor_t388_planner PROPERTIES TIMEOUT 3600)   # (three days of game: 10-40 min)
 gb_editor_script_test(editor_p3u2_route p3u2_route.txt "route: a person's last legs on the ground, on and off" --shell --step=60)
+# the colony's guide (ColonyGuide.cpp): the map, its layers of resources, the places worth settling and the tutorial
+gb_editor_script_test(editor_colony_guide colony_guide.txt "guide: the map, its layers, the places and the tutorial" --shell --step=60)
 # TL3/TL4: a worker assigned to the bench and an order kept there (Workshops.cpp)
 gb_editor_script_test(editor_tl3_workshop tl3_workshop.txt "workshops: Cleo works at the bench" --shell --step=60)
 # TL9: the workshop's sheet through the commands its clicks queue (ColonyWorkshop.cpp): a worker picked and an order added from the sheet

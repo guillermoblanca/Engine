@@ -45,6 +45,7 @@
 #include "GB/Gameplay/Interactives.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
+#include "ColonyGuide.h"
 #include "GB/Renderer/Camera.h"
 #include "GB/Renderer/CameraController.h"
 #include "GB/Renderer/Framebuffer.h"
@@ -742,6 +743,19 @@ namespace GB::Editor
 		void DrawSettleWorld(float ox, float oy, float w, float h);
 		void DrawSettleTab(const Tribe& t, float width);
 		CommandResult SettleCommand(const std::vector<std::string>& a);   // `colony settle ...`
+		// the colony's guide (ColonyGuide.cpp): the map at the bottom left, the markers of the resources the clan knows, the places worth
+		// settling and the tutorial's card
+		ColonyGuideState m_Guide;
+		int GuideLayerOf(const std::string& kind, const Tribe& t) const;   // the layer of a node of the memory (-1: none)
+		void GuideGround();                            // the ground's colours of the map, once per world
+		void GuideSites(const Tribe& t, bool now);     // the places worth settling (every few seconds, or now)
+		void DrawColonyMap(float ox, float oy, float w, float h, const Tribe& t);
+		void DrawGuideWorld(float ox, float oy, float w, float h, const Tribe& t);
+		void LoadTutorial();
+		bool GuideStepDone(const std::string& done, const Tribe& t) const;
+		void DrawColonyTutorial(float ox, float oy, float w, float h, const Tribe& t);
+		std::string GuideStatus() const;
+		CommandResult GuideCommand(const std::vector<std::string>& a);   // `colony map ...`, `colony tutorial ...`
 		std::string ZoneStatus();                      // `colony zone status`
 		std::string ZoneLabel(const std::string& zone) const;            // "zone 3" -> "Field 3" (in the player's language)
 		std::string CropLabel(const Tribe& t, const std::string& crop) const;
