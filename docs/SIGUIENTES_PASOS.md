@@ -32,6 +32,97 @@ detallado: el clan completo que se juega en el editor, en 3D.
 
 ---
 
+## Dirección: de simulación a relato (2026-12-11)
+
+La simulación ya tiene casi todo: nombres, parejas, hijos, rumores, reputación, crónica (`ClanJournal`, `Chronicle`, `WorldHistory`),
+fases del dios (`WorldDirector`, `director.json` `stages`) y una guía (`ColonyGuide`, `tutorial.json`). Falta que el jugador la **lea como
+una historia**. Estas seis líneas van por delante de los pasos 4 a 7 de abajo, que amplían sistemas. La revisión de arquitectura (paso 1)
+sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fija los números que D3 y D4 usan, y D2 es la más larga.
+
+### D0. Que lo que ves sea verdad
+
+- **Ya:** cualquier árbol y el sotobosque se convierten en su nodo al talar (`Felling.h`, `FarmZones::Convert`, `SceneryHost::Loose`).
+- **Falta:**
+  - Las rocas del paisaje (`Scenery`, «Rock N») son solo adorno. Que se conviertan en un nodo de piedra igual que los árboles: el mismo
+    camino que `Felling`, con su especie de roca del kit de `rocks.json`.
+  - Un test que recorra lo que se dibuja en un mapa (árboles, sotobosque, rocas, arbustos) y compruebe que cada pieza da algo o está en una
+    lista de adornos declarados.
+  - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
+    sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.
+- **Hecho cuando:** picar una roca grande da piedra, y el test de lo dibujado pasa en las semillas de los biomas del banco.
+
+### D1. Una primera hora que enseñe jugando
+
+- **Ya:** `tutorial.json` con pasos que se cierran solos (`settled`, `fire`, `site`, `built`).
+- **Falta:**
+  - Que los pasos sean objetivos de supervivencia con reloj, no recorridos por la interfaz: explora, elige sitio, asiéntate, comida para
+    dos días, fuego antes de la primera noche.
+  - Nuevos `done`: `food_days`, `shelter`, `night_survived`.
+  - Una cuenta atrás visible hasta el anochecer.
+  - Una flecha sobre el mundo (`point: world`) hacia el recurso o el sitio que hace falta.
+  - Textos de dos líneas como máximo. Lo de la cámara y el mapa, como pistas que salen solo si el jugador no lo ha hecho.
+  - Que la primera noche sin fuego tenga consecuencia (frío y ánimo) y la crónica la cuente.
+- **Hecho cuando:** un test de editor juega la primera hora siguiendo solo las flechas y llega a la primera noche con fuego y comida, y
+  ningún paso pasa de dos líneas.
+
+### D2. Personas, no maniquíes
+
+- **Ya:** todos son el X Bot (`packs/full/X Bot.fbx`). Los genes y la edad existen (`society.json` `genes`, `childHeight`).
+- **Falta:**
+  - Una apariencia por persona como función pura de sus genes, su edad y su clan, en GB_Sim y sin GPU: altura, complexión, tono de piel y
+    pelo, canas, encorvarse de viejo.
+  - Ropa según las técnicas (`hide_working`: pieles; `weaving`: tela) y la herramienta del oficio en la mano.
+  - El render tiñe y escala cada instancia del mismo modelo. Es la arista de Sim a Render permitida: datos, no tipos de GPU; comprobarlo con
+    `gb_deps.py`.
+  - Un retrato en la ficha de la persona.
+  - Al morir, una tumba o un túmulo en el poblado, y su línea en la crónica.
+- **Hecho cuando:** una captura de 12 personas de un clan permite distinguir niños, viejos, parejas y oficios. Con un test `imagen`.
+
+### D3. Un horizonte: capítulos
+
+- **Ya:** las fases del dios (`DirectorStageDef` con metas `population`, `building`, `techs`, `no_hunger_winter`, `peace`), pero solo en
+  el modo dios.
+- **Falta:**
+  - Capítulos del clan del jugador en datos (`chapters.json`) con los mismos tipos de meta y otros nuevos: primer invierno, primera aldea
+    (asentado y N casas), primer mercado (trato con otro clan), primera escuela (institución de D5) y primera ciudad.
+  - Siempre visible el siguiente capítulo y lo que le falta.
+  - Al cerrar un capítulo, una tarjeta que lo cuente con nombres sacados de la crónica: quién nació, quién murió, qué se levantó.
+  - La crónica agrupada por capítulos (`StoryKinds`).
+- **Hecho cuando:** en una partida de GBSim larga, el registro muestra los capítulos con su día, y la tarjeta tiene una captura de UI.
+
+### D4. Que el mundo obligue a decidir
+
+- **Ya:** rendimientos por bioma en el resumen del plan, materiales por celda (`WorldMaterial`) y `WorldLab` con informe por bioma.
+- **Falta:**
+  - **Medir:** en `WorldLab` y en GBSim, supervivencia y excedente por bioma. Hoy el desierto es inviable y el templado sobra.
+  - **Objetivo:** todos los biomas son viables con su forma de vida, y ninguno es cómodo sin especializarse.
+  - **Palancas:**
+    - Escasez de materiales por bioma: un bioma sin piedra o sin madera empuja a comerciar.
+    - Comercio de materiales (paso 5.1).
+    - Técnicas y edificios propios de cada bioma, que el árbol ya admite como provisiones genéricas: desierto con pozo, adobe, oasis y
+      pastoreo nómada; taiga con ahumadero y reservas de invierno; templado con más competencia y gente.
+- **Hecho cuando:** el informe de `WorldLab` da cada bioma dentro de una banda de supervivencia y excedente fijada aquí, medida antes y
+  después.
+
+### D5. Ritmo de generaciones
+
+- **Ya:** nacimientos con `chance` 0,35 y `spacing` de 1 año. Se aprende por uso (`knowledge.json` `use`) y por escalones con metas de gente
+  y edificios.
+- **Falta:**
+  - Que una técnica pida, en datos de `techs/`:
+    - maestros: alguien vivo que la sepa y tenga edad para enseñarla;
+    - excedente: días de comida guardada;
+    - población;
+    - institución: un edificio de enseñanza a partir de cierto escalón.
+  - Que el saber se pierda si mueren sus maestros sin aprendices.
+  - Nacimientos más espaciados y mortalidad infantil, para que una vida sea un capítulo.
+  - El freno es gente y excedente, no atascarse sin un material.
+- **Medir:** los años por escalón en GBSim con varias semillas. Objetivo inicial: la era 1 en 2-3 generaciones (unos 60 años), con el
+  número fijado aquí cuando se mida.
+- **Hecho cuando:** un test comprueba que una técnica no se aprende sin maestro ni excedente, y el informe da los años por escalón.
+
+---
+
 ## Paso 1. Arquitectura, paso 1 (`GB/Scene/`) — prioritario
 
 **Por qué va primero.** `CLAUDE.md` pone la revisión de arquitectura por delante de toda funcionalidad nueva. Además, el paso 2 (dibujar
