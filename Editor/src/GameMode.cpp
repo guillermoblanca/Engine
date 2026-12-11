@@ -11,8 +11,15 @@
 #include "SceneEditor.h"
 #include "UserSettings.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
+#include "GB/Game/WinterOutlook.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/Routes.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/Workshops.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Input/InputSource.h"
 #include "GB/Log.h"
 #include <algorithm>
@@ -684,6 +691,7 @@ namespace GB::Editor
 		if (const std::string orders = t.Colony().Line(); !orders.empty()) out.push_back("orders: " + orders);   // T268 (only while someone holds one)
 		if (const std::string marks = t.Designations().Line(); !marks.empty()) out.push_back("designations: " + marks);   // T270 (only with a mark or a queue)
 		if (const std::string stock = t.Goals().Line(t); !stock.empty()) out.push_back("stock: " + stock);   // T307 (only with a goal)
+		if (const std::string shops = t.Shops().Line(t); !shops.empty()) out.push_back(shops);   // TL3: "workshops N/M staffed" (only with a workshop at work)
 		if (me->Job == "sleep") out.push_back("asleep (move to wake up)");
 		if (m_Controls.Hud.Clock)
 		{
@@ -692,6 +700,7 @@ namespace GB::Editor
 			std::snprintf(clock, sizeof clock, "time: day %d, %02d:%02d, %s; speed x%d%s", DayOf(t),
 				static_cast<int>(hour), static_cast<int>((hour - std::floor(hour)) * 60.0f), SeasonText(t.CurrentSeason()), m_TimeScale, m_Game.Paused ? ", paused" : "");
 			out.push_back(clock);
+			out.push_back(SeasonDayLine(ForecastWinter(t)));   // T395: the day of the season (a line of its own: the time line is as it was)
 		}
 		const std::string interact = m_Controls.Keys.count("interact") ? m_Controls.Keys.at("interact") : std::string("interact");
 		if (m_Controls.Hud.Prompt && !m_Game.Prompt.empty()) out.push_back("prompt: [" + interact + "] " + m_Game.Prompt);
@@ -853,10 +862,23 @@ namespace GB::Editor
 			return { true, "the clan settles for good at " + std::to_string(static_cast<int>(std::lround(st.Config.Economy.Camp.x))) + " "
 				+ std::to_string(static_cast<int>(std::lround(st.Config.Economy.Camp.y))) };
 		}
+		// O5 (ARRANQUE_NOMADA §D3.7): `game reach`: each clan's work reach, one line each (GB/Game/WorkReach.h; the UI's ring and the tests read it)
+		if (sub == "reach")
+		{
+			std::string s;
+			for (const auto& c : m_Clans.All()) if (c && c->Folk) s += (s.empty() ? "" : "\n") + WorkReach::Line(static_cast<int>(c->Id), c->Folk->Reach().Now(c->Folk->Context()));
+			if (s.empty()) s = WorkReach::Line(0, ActiveTribe().Reach().Now(ActiveTribe().Context()));   // (a scene with one tribe and no clans)
+			return { true, s };
+		}
 		if (sub == "zone" || sub == "zones") { const Clan* zc = m_Clans.Find(HandClan()); return FarmZoneCommand(zc ? zc->Folk : nullptr, sub, std::vector<std::string>(a.begin() + 1, a.end())); }   // T280 (Gameplay/EditorFarmZones.cpp)
 		if (sub == "verbs") { const Clan* vc = m_Clans.Find(HandClan()); if (!vc || !vc->Folk) return { false, "no clan of yours" }; const std::string r = TechVerbs::Report(*vc->Folk); return { true, r.empty() ? std::string("no technology unlocks a verb: every work is free") : r }; }   // T322 (GB/Game/TechVerbs.h)
+		if (sub == "route") { const Clan* rc = m_Clans.Find(HandClan()); if (!rc || !rc->Folk) return { false, "no clan of yours" }; if (a.size() < 2) return { true, Routes::Beds(*rc->Folk) }; std::string r; const bool ok = Routes::Text(*rc->Folk, a[1], r); return { ok, r }; }   // T372: `game route [<person>]` (GB/Game/Routes.h)
+		if (sub == "home" || sub == "residents" || sub == "gives") return HomeCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // T370/T371 (ColonyHomes.cpp)
+		if (sub == "workshop" || sub == "workshops") { const Clan* wc = m_Clans.Find(HandClan()); if (!wc || !wc->Folk) return { false, "no clan of yours" }; const Workshops::Reply r = wc->Folk->Shops().Command(*wc->Folk, std::vector<std::string>(a.begin() + 1, a.end())); return { r.Ok, r.Text }; }   // TL2-TL4: `game workshop[s] [<building> [assign|unassign <p> | others on|off | order ...]]` (GB/Game/Workshops.h)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)
 		if (sub == "priority" || sub == "stock") return (sub == "priority" ? PriorityCommand(std::vector<std::string>(a.begin() + 1, a.end())) : StockCommand(std::vector<std::string>(a.begin() + 1, a.end())));   // T306/T307 (Gameplay/EditorColonyWork.cpp)
+		// T380: `game research why <tech>`: what moved it on, by origin, and who is on it now and where (GB/Game/ResearchSeats.h), read only
+		if (sub == "research" && a.size() >= 2 && a[1] == "why") { if (a.size() != 3) return { false, "usage: game research why <tech>" }; const Clan* yc = m_Clans.Find(HandClan()); if (!yc || !yc->Folk) return { false, "no clan of yours" }; return { true, ResearchSeats::Why(*yc->Folk, a[2]) }; }
 		// T324: the research queue of the player's clan (Gameplay/EditorColonyWork.cpp); `game research <tech>|none` below is still the clan's aim
 		if (sub == "research" && (a.size() == 1 || a[1] == "add" || a[1] == "remove" || a[1] == "clear" || a[1] == "top" || a[1] == "move")) return ResearchCommand(std::vector<std::string>(a.begin() + 1, a.end()));
 		if (sub == "site")
@@ -1862,7 +1884,7 @@ namespace GB::Editor
 			"person <name>|sample|off: a person's sheet (any clan) and its fields; follow [name]|off: the game camera follows the person of the sheet (status: follow: and go: lines with the camera's distance)",
 			[this](const std::vector<std::string>& a) { return ObserverCommand(a); });
 		// T271 (RadialMenu.cpp): the colony's selection and its radial, as the mouse makes them (the tests and the captures)
-		c.Register("colony", "colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off]: "
+		c.Register("colony", "colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | focus <building|person> | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off]: "
 			"on the colony's screen, the people of the player's clan selected (a click, Shift+click, a box: `game order sel ...` gives them the order) and the right click's radial "
 			"over a target (its bubbles: id, icon, label and the commands it queues, or why it is off); `do <id>` runs a bubble as its click does; "
 			"T308: tab [work|stock|off] opens the panel Work or Stock over the god's bar; work fold|unfold <category>; work step <person> <category|job> up|down and work reset <person> "

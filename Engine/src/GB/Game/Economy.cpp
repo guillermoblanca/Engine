@@ -153,7 +153,7 @@ namespace GB
 		EconomyRules rules = live;
 		std::string e;
 		for (const auto& [key, v] : section->items())
-			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction" && key != "forestry")
+			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction" && key != "forestry" && key != "reach")
 				return "economy: unknown part " + key;
 		try
 		{
@@ -343,6 +343,20 @@ namespace GB
 					|| !(e = r.Float("every", x.Every, 1.0f, 1e6f)).empty() || !(e = r.Float("foodDays", x.FoodDays, 0.0f, 365.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
+			if (const auto p = section->find("reach"); p != section->end())   // O5 (WorkReach.h)
+			{
+				if (!p->is_object()) return "economy: reach must be an object";
+				ReachRules& x = rules.Reach;
+				x = ReachRules();
+				x.Max = 90.0f;   // (a reach in the data is on unless it says max 0)
+				Reader r{ *p, "reach", {} };
+				if (!(e = r.Float("camp", x.Camp, 0.0f, 10000.0f)).empty() || !(e = r.Float("settled", x.Settled, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("perHome", x.PerHome, 0.0f, 1000.0f)).empty() || !(e = r.Int("homesMax", x.HomesMax, 0, 1000)).empty()
+					|| !(e = r.Float("perPathCell", x.PerPathCell, 0.0f, 100.0f)).empty() || !(e = r.Float("pathMax", x.PathMax, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("max", x.Max, 0.0f, 100000.0f)).empty() || !(e = r.Float("huntBeyond", x.HuntBeyond, 0.0f, 10000.0f)).empty()
+					|| !(e = r.Float("ai", x.Ai, 0.0f, 100000.0f)).empty()) return e;
+				if (!(e = r.Unknown()).empty()) return e;
+			}
 		}
 		catch (const Json::exception& ex)
 		{
@@ -450,6 +464,13 @@ namespace GB
 			{ "ageMax", Rounded(r.Construction.AgeMax) } };
 		const Json w = { { "days", Rounded(r.WinterStock.Days) }, { "from", Rounded(r.WinterStock.From) } };
 		Json out{ { "production", p }, { "spoilage", s }, { "winterStock", w }, { "farming", f }, { "crops", c }, { "logistics", l }, { "construction", k } };
+		if (r.Reach.On())   // O5 (only when the data has one: without it the dump is as before)
+		{
+			const ReachRules& rr = r.Reach;
+			out["reach"] = Json{ { "camp", Rounded(rr.Camp) }, { "settled", Rounded(rr.Settled) }, { "perHome", Rounded(rr.PerHome) }, { "homesMax", rr.HomesMax },
+				{ "perPathCell", Rounded(rr.PerPathCell) }, { "pathMax", Rounded(rr.PathMax) }, { "max", Rounded(rr.Max) }, { "huntBeyond", Rounded(rr.HuntBeyond) } };
+			if (rr.Ai > 0.0f) out["reach"]["ai"] = Rounded(rr.Ai);
+		}
 		if (r.Forestry.Reach > 0.0f)   // (only when it is on)
 			out["forestry"] = Json{ { "reach", Rounded(r.Forestry.Reach) }, { "want", r.Forestry.Want }, { "batch", r.Forestry.Batch }, { "every", Rounded(r.Forestry.Every) }, { "foodDays", Rounded(r.Forestry.FoodDays) } };
 		return out.dump();

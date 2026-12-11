@@ -21,6 +21,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 
 	class BushKeeper
 	{
@@ -29,9 +30,10 @@ namespace GB
 		static constexpr int kRings = 3;       // rings at 0.4, 0.6 and 0.8 of transplantNear
 
 		// The node the clan would move now and where to ("" when nothing: the rule off, the verb unknown, a bush near already, none known).
-		static std::string Pick(const Tribe& tribe, glm::vec2& to);
+		static std::string Pick(const TribeContext& ctx, glm::vec2& to);
 
-		// ---- the tribe's hook (one line in Tribe::PostJobs)
+		// ---- the tribe's hook (one line in Tribe::PostJobs). It keeps the tribe for Transplant::Assign (a friend of Tribe until K14 or K20,
+		// whose ColonyOrders::Reply is no type of TribeContext.h); the rest goes on tribe.Context().
 		static void Post(Tribe& tribe);
 	};
 }

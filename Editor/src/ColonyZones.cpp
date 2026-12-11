@@ -159,6 +159,24 @@ namespace GB::Editor
 		return id.find_first_not_of("0123456789") == std::string::npos ? m_Lang.Text("Field {0}", id) : Lang::Cap(m_Lang.Entity(zone));
 	}
 
+	// T369: why a zone is stopped (FieldStall.h's codes), in the player's language; a code it does not know: the English line through the patterns
+	std::string EditorApp::FieldStallText(const FieldStall& s) const
+	{
+		const Lang& L = m_Lang;
+		const std::string arg = s.Code == "nobody" ? L.Name("tech", s.Arg, s.Arg) : L.Name("item", s.Arg, s.Arg);
+		if (s.Code == "tech") return L.Text("the clan does not know how to till");
+		if (s.Code == "nobody") return L.Text("nobody in the clan knows {0}", arg);
+		if (s.Code == "table") return L.Text("nobody who can farm has Field ({0}) in the work table", L.Name("work", s.Arg));
+		if (s.Code == "winter") return L.Text("it is winter: nothing is tilled until the spring");
+		if (s.Code == "hoe") return L.Text("no hoe in the store to till");
+		if (s.Code == "hoe_carried") return L.Text("the only hoes are carried by people who do not till");
+		if (s.Code == "crop_tech") return L.Text("the clan does not know how to grow {0}", arg);
+		if (s.Code == "seed") return L.Text("no {0} seed in the store", arg);
+		if (s.Code == "no_crop") return L.Text("no seed in the store of any crop the clan can grow");
+		if (s.Code == "season") return s.Arg.empty() ? L.Text("not the season to sow any crop it has seed of") : L.Text("not the season to sow {0}", arg);
+		return L.Line(s.Text);
+	}
+
 	std::string EditorApp::CropLabel(const Tribe& t, const std::string& crop) const
 	{
 		if (crop.empty()) return m_Lang.Text("Auto");
@@ -218,7 +236,10 @@ namespace GB::Editor
 		if (m_Colony.Tab != "works" && (m_Colony.Works.Painting || m_Colony.Works.Closed || !m_Colony.Works.Selected.empty())) m_Colony.Works = ColonyUiState::WorksTool{};
 		if (!ZoneTakesClicks() || m_Colony.Tab != "field")
 		{
-			if (m_Colony.Tab != "field") z = ColonyUiState::ZoneTool{};   // (the tab closed: the tool lets go of everything)
+			// T369: a perimeter closed and valid is the field the player wanted: when another panel takes the bar (the hand's menu, another tab)
+			// it is marked as [Mark the field] would, never dropped without a word (the director's game of 2026-11-20 lost three that way)
+			if (m_Colony.Tab != "field" && z.Closed && ColonyTribe()) m_UiCommands.push_back("colony zone confirm");
+			else if (m_Colony.Tab != "field") z = ColonyUiState::ZoneTool{};   // (the tab closed: the tool lets go of everything else)
 			if (ZoneTakesClicks()) DrawWorksWorld(ox, oy, w, h);   // (ColonyWorks.cpp)
 			else if (ColonyScreen() && m_Colony.Tab == "settle") DrawSettleWorld(ox, oy, w, h);   // nomad to settled (ColonySettle.cpp)
 			else if (m_Colony.Tab != "settle") m_Colony.Settle = ColonyUiState::SettleTool{};   // (the tab closed: the place looked at goes)
@@ -550,6 +571,8 @@ namespace GB::Editor
 					ImGui::SameLine(0.0f, 12.0f);
 					ImGui::TextDisabled("%s", L.Text("{0} growing, {1} ripe", growing, ripe).c_str());
 				}
+				if (const std::optional<FieldStall> stall = t.Zones().StallOf(t, *f))   // T369: why it is stopped, over its crop and plan
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("Stopped: {0}", FieldStallText(*stall)).c_str());
 				crops(zone->Auto ? std::string() : zone->Crop, "game zone " + id + " crop ");
 				plans(zone->Plan, "game zone " + id + " plan ");
 				ImGui::Separator();
@@ -692,7 +715,11 @@ namespace GB::Editor
 			if (!z.Crop.empty()) command += " " + z.Crop;
 			const CommandResult r = Execute(command);
 			std::string done = command + " -> " + r.Message;
-			if (!r.Ok) return { false, done };
+			if (!r.Ok)
+			{
+				if (m_Colony.Tab != "field") z = ColonyUiState::ZoneTool{};   // T369: marked on leaving the tab and refused: said once, then let go
+				return { false, done };
+			}
 			const size_t painted = r.Message.find(" painted");
 			const std::string name = painted == std::string::npos ? std::string() : r.Message.substr(0, painted);
 			if (z.Plan != "sow" && !name.empty())

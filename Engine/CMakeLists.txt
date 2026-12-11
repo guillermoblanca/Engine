@@ -155,6 +155,8 @@ add_library(GB_Sim STATIC
     src/GB/Game/ColonyDesignations.cpp
     src/GB/Game/FarmZones.cpp
     src/GB/Game/Earthworks.cpp
+    src/GB/Game/FieldStall.cpp
+    src/GB/Game/ShoreWater.cpp
     src/GB/Game/Scenery.cpp
     src/GB/Game/TechVerbs.cpp
     src/GB/Game/WorkCategories.cpp
@@ -171,7 +173,13 @@ add_library(GB_Sim STATIC
     src/GB/Game/Housing.cpp
     src/GB/Game/HouseModules.cpp
     src/GB/Game/HouseWorks.cpp
+    src/GB/Game/Households.cpp
+    src/GB/Game/WorkReach.cpp
+    src/GB/Game/BuildingProvisions.cpp
+    src/GB/Game/HomeMeals.cpp
+    src/GB/Game/Routes.cpp
     src/GB/Game/RecipeChoices.cpp
+    src/GB/Game/Workshops.cpp
     src/GB/Game/ResearchQueue.cpp
     src/GB/Game/TechStatus.cpp
     src/GB/Game/TechTiers.cpp
@@ -195,6 +203,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/Skills.cpp
     src/GB/Game/JobBoard.cpp
     src/GB/Game/Knowledge.cpp
+    src/GB/Game/ResearchSeats.cpp
     src/GB/Game/UseLearning.cpp
     src/GB/Game/Society.cpp
     src/GB/Game/FoundingRules.cpp
@@ -209,6 +218,8 @@ add_library(GB_Sim STATIC
     src/GB/Game/Chronicle.cpp
     src/GB/Telemetry/TelemetrySink.cpp
     src/GB/Game/TribeTelemetry.cpp
+    src/GB/Game/ClanTelemetry.cpp
+    src/GB/Game/ClanJournal.cpp
     src/GB/Game/Settlement.cpp
     src/GB/Game/SettlementPlanner.cpp
     src/GB/Game/FieldPlacement.cpp
@@ -218,6 +229,13 @@ add_library(GB_Sim STATIC
     src/GB/Game/TribeClans.cpp
     src/GB/Game/TribeHistory.cpp
     src/GB/Game/TribeNeeds.cpp
+    src/GB/Game/NeedPacks.cpp
+    src/GB/Game/ClanTrails.cpp
+    src/GB/Game/ClanPerception.cpp
+    src/GB/Game/ClanExplore.cpp
+    src/GB/Game/ClanWork.cpp
+    src/GB/Game/ClanLogistics.cpp
+    src/GB/Game/RaidPlanner.cpp
     src/GB/Game/TribeLeap.cpp
     src/GB/Game/ClansPolity.cpp
     src/GB/Game/DataNeeds.cpp

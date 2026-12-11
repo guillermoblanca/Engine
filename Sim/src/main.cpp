@@ -4,7 +4,9 @@
 //   GBSim --seed=7 --days=30 --clans=3 --members=6 --biome=temperate --telemetry=run.db [--every=60] [--combat] [--hostile] [--years=Y] [--stop=clan_dead|extinct|stagnant:D] [--profile=x] [--note=text] [--pack=id] [--know=tech,tech]
 //   GBSim --graph=assets/data/terrain_graphs/highland_valley_settle.json --seed=5 --days=3 --clans=3 --members=6 ...   (T118: a world made by a terrain graph,
 //         3000 m and 1025 samples with 40000 trees and 900 rocks unless --size, --resolution, --trees, --rocks say otherwise: the editor's valley;
-//         and as the editor's `village` there, a patch of resources by each starting camp and no wild nodes: --no-patches keeps the wild nodes)
+//         and as the editor's `village` there, the wild nodes over the whole map (PlanWorldNature at the pack's abundance, as `resources world`; T399);
+//         --patches: the old start instead, no wild nodes but a patch of resources by each starting camp (`village ... patches`)
+//   GBSim --graph=... --party=4 --no-well ...   (T402: GB.exe's nomad start, `village ... nowell`: no starting clan gets a well, they drink at the shore)
 //   GBSim --world-lab --seed=7 --world-km=256 --tribes=300 --years=100 --out=lab   (hundreds of abstract tribes on a large world's plan: world_lab.cpp)
 //   GBSim --nomads --seed=7 --world-km=64 --bands=8 --years=3 --out=nomads [--orders=file]   (the nomad phase: nomads.cpp)
 //   GBSim ... --director="2:omen eclipse all" --director="3.5:status"   (T195: an order of the god's director at that day, repeatable; its reply is printed)
@@ -23,12 +25,17 @@
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ClanStores.h"
+#include "GB/Game/FarmZones.h"
+#include "GB/Game/MealLog.h"
 #include "GB/Game/WorldAlerts.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/ContentPack.h"
 #include "GB/Gameplay/Items.h"
 #include "GB/Gameplay/Ecology.h"
 #include "GB/Gameplay/Interactives.h"
 #include "GB/Gameplay/ShippedContent.h"
+#include "GB/Gameplay/WorldResources.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/Gameplay/AbilitySystemComponent.h"
 #include "GB/Log.h"
@@ -132,6 +139,8 @@ namespace
 			GB::ContentReport report;
 			Error = Packs.Load(pack.empty() ? std::string(GB::GamePack()) : pack, assets + "/data", &report);
 			for (const std::string& problem : report.Problems) std::fprintf(stderr, "content check: %s\n", problem.c_str());
+			Config.Seasons.FromClimate();                                 // T395: the pack's season (climate.seasonDays x daySeconds)
+			Config.Needs.DaySeconds = Config.Seasons.Climate.DaySeconds;  // and its day
 		}
 	};
 
@@ -375,7 +384,8 @@ int main(int argc, char** argv)
 	double days = 3.0, every = 60.0, years = 0.0, stagnantDays = 0.0;
 	bool stopClanDead = false, stopExtinct = false;
 	int clans = 1, members = 4, party = 0;
-	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = true, game = false;
+	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = false, game = false, countNodes = false, timing = false;
+	float countAbundance = 0.0f;
 	std::string biome = "temperate", path, profile, note, pack, graph;
 	float size = 0.0f;
 	int resolution = 0, trees = -1, rocks = -1;
@@ -388,6 +398,7 @@ int main(int argc, char** argv)
 	uint32_t planSeed = 0;
 	float planKm = 64.0f;
 	bool genericGround = false;   // --generic-ground: the generator's own terrain for the plan's type (before the plan's ground, WorldDesc::Ground)
+	bool noWell = false;      // T402: --no-well
 	int zonePlots[4] = { 0, 0, 0, 0 };   // T280: --zones=<plotsPerMember>,<min>,<max>[,<columns>]
 	for (int i = 1; i < argc; ++i)
 	{
@@ -433,10 +444,15 @@ int main(int argc, char** argv)
 		// GB.exe's new game (`shell new`: `generate <biome> <seed>` and `village <clans> <members>`): its world, its wild nodes (the content's
 		// nature, --forest), its camps and wells, its game animals (--combat); the run is then the menu's start with the same seed
 		else if (!std::strcmp(argv[i], "--game")) game = forests = combat = true;
-		else if (!std::strcmp(argv[i], "--no-patches")) patches = false;   // T118: a graph's world with the wild nodes instead of a patch by each camp
+		else if (!std::strcmp(argv[i], "--no-well")) noWell = true;   // T402: the nomad start, no clan starts with a well (`village ... nowell`)
+		else if (!std::strcmp(argv[i], "--patches")) patches = true;   // T399: a graph's world with a patch of resources by each camp and no wild nodes (the start before T399)
+		else if (!std::strcmp(argv[i], "--no-patches")) patches = false;   // (T118; since T399 the default: kept so old command lines still run)
+		else if (!std::strcmp(argv[i], "--timing")) timing = true;   // T399: at the end, the seconds the run took to set up, its nodes and the wall time of a step (p50, p95, max)
 		else if (!std::strcmp(argv[i], "--report")) report = true;   // at the end, each clan's settlement, fields, economy and goals
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
 		else if (!std::strcmp(argv[i], "--no-farming")) noFarming = true;   // T277: no crops (the content's economy.crops emptied): clans that never sow
+		else if (!std::strcmp(argv[i], "--count-nodes")) countNodes = true;   // T397: generate the world, plan its wild nodes as `resources world` does, print them by type and quit
+		else if (Arg(argv[i], "--abundance", v)) countAbundance = static_cast<float>(std::atof(v.c_str()));   // T397: --count-nodes at this density (`resources world <density>`)
 		else if (!std::strcmp(argv[i], "--combat")) combat = true;
 		else if (!std::strcmp(argv[i], "--no-content")) content = false;   // the bare engine: no buildings, no technologies (the old runs)
 		else if (!std::strcmp(argv[i], "--hostile")) hostile = combat = true;
@@ -565,6 +581,36 @@ int main(int argc, char** argv)
 		if (fromPlan) era->Nodes = GB::NodesForGround(era->Nodes, local.Materials);   // H2: the nodes as the plan's ground holds them
 		if (noFarming) era->Config.Econ.Crops.clear();   // T277: no crop, so no seed sows a field (TribeEconomy: "no crops in the loaded content")
 	}
+	if (countNodes)   // T397: the wild nodes of this world as the editor's `resources world` with no density plants them (PlanWorldNature at the pack's abundance), no simulation
+	{
+		if (!era) { std::fprintf(stderr, "--count-nodes needs the content (not --no-content)\n"); return 2; }
+		GB::NatureConfig nature = era->Nature;
+		if (countAbundance > 0.0f) nature.Abundance = countAbundance;
+		if (!(nature.Abundance > 0.0f)) nature.Abundance = 1.0f;
+		const GB::ResourceGround ground = GB::ResourceGroundOf(world);
+		const std::vector<GB::ResourceSpot> spots = GB::PlanWorldNature(ground, era->Nodes, nature, seed);
+		uint32_t print = 2166136261u;   // a fingerprint of every spot (type and position, in order): the same number = the same layout
+		for (const GB::ResourceSpot& s : spots)
+		{
+			for (const char c : s.Node) { print ^= static_cast<uint8_t>(c); print *= 16777619u; }
+			for (const float v : { s.Position.x, s.Position.z })
+			{
+				uint32_t bits = 0;
+				std::memcpy(&bits, &v, sizeof bits);
+				print ^= bits; print *= 16777619u;
+			}
+		}
+		std::map<std::string, int> zones;
+		for (const GB::ResourceZone& z : GB::PlanResourceZones(ground, era->Nodes, seed)) ++zones[z.Node];
+		std::printf("nodes seed %u, %.0f m, %zu spots, fingerprint %08x\n", seed, static_cast<double>(desc.Extent()), spots.size(), print);
+		for (const auto& [id, n] : GB::CountSpots(spots))
+			if (const auto z = zones.find(id); z != zones.end()) std::printf("  %-16s %4d  (%d zones)\n", id.c_str(), n, z->second);
+			else std::printf("  %-16s %4d\n", id.c_str(), n);
+		const std::map<std::string, int> counted = GB::CountSpots(spots);
+		for (const auto& [id, n] : zones)
+			if (!counted.count(id)) std::printf("  %-16s %4d  (%d zones)\n", id.c_str(), 0, n);
+		return 0;
+	}
 	GB::SimSetup setup;
 	setup.World = &world;
 	setup.Know = know;
@@ -585,8 +631,16 @@ int main(int argc, char** argv)
 		setup.Director = &era->Director;
 	}
 	if (forests && era) setup.Nature = &era->Nature;   // --forest: the patches of bosques.json (docs/BOSQUES.md); the game's pack already has the forest nodes
+	GB::NatureConfig graphNature;   // T399: a graph's world (the valley) without --patches: its wild nodes as the editor's `village` plants them there (`resources world`
+	if (!graph.empty() && !patches && era)   // with no density: PlanWorldNature at the pack's abundance, as --count-nodes counts them)
+	{
+		graphNature = era->Nature;
+		if (!(graphNature.Abundance > 0.0f)) graphNature.Abundance = 1.0f;
+		setup.Nature = &graphNature;
+	}
 	setup.Members = members * clans;
 	setup.Party = party;   // T310
+	setup.NoWell = noWell;   // T402
 	setup.CampPatches = !graph.empty() && patches && era;   // T118 (the patches need the content's node definitions)
 	setup.Clans = clans;
 	setup.Combat = combat;
@@ -601,7 +655,11 @@ int main(int argc, char** argv)
 	setup.Telemetry = path.empty() ? nullptr : &sink;
 	setup.TelemetryEvery = every;
 	if (game) { setup.GameStart = true; setup.ClanApart = 90.0f; }   // (`clan new` asks ClanWorld::ChooseHome for 90 m apart)
+	const auto setUp = std::chrono::steady_clock::now();
 	GB::SimRun run(setup);
+	const double setUpSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - setUp).count();
+	std::vector<double> stepMs;   // T399 (--timing): each step's wall time
+	double tribesMs = 0.0, bodiesMs = 0.0, combatMs = 0.0;   // (and where it went, summed)
 	if (!run.Ok()) { std::fprintf(stderr, "the run could not start: %s\n", run.Error().c_str()); sink.Stop(); return 1; }
 	if (fromPlan)   // H2: the band chose this place for good in the nomad phase: the clan starts settled (Tribe::SettleAt: it never moves its camp away)
 		if (const std::string why = run.Brain().SettleAt(run.Brain().Config.Economy.Camp); !why.empty())
@@ -674,7 +732,20 @@ int main(int argc, char** argv)
 		runOrders();
 		double chunk = std::min(60.0, total - done);
 		if (nextOrder < orders.size() && orders[nextOrder].first * kDay > done) chunk = std::min(chunk, orders[nextOrder].first * kDay - done);
-		run.Run(chunk);
+		if (timing)   // one step at a time (SimRun::Run of one step is one Frame, the same run): the cost of each
+		{
+			const long frames = static_cast<long>(chunk / static_cast<double>(setup.Step) + 0.5);
+			for (long f = 0; f < frames; ++f)
+			{
+				run.Run(static_cast<double>(setup.Step));
+				const GB::SimRun::StepCost& cost = run.LastCost();
+				stepMs.push_back(cost.Ms);
+				tribesMs += cost.TribesMs;
+				bodiesMs += cost.BodiesMs;
+				combatMs += cost.CombatMs;
+			}
+		}
+		else run.Run(chunk);
 		done += chunk;
 		if (report)   // D47: the food each clan brought in over the run (the tribe keeps only today's and yesterday's): yesterday's, at each new day of its
 		{
@@ -704,6 +775,17 @@ int main(int argc, char** argv)
 		}
 	}
 	run.Finish();
+	if (timing)
+	{
+		std::vector<double> sorted = stepMs;
+		std::sort(sorted.begin(), sorted.end());
+		auto at = [&sorted](double q) { return sorted.empty() ? 0.0 : sorted[std::min(sorted.size() - 1, static_cast<size_t>(q * static_cast<double>(sorted.size())))]; };
+		std::fprintf(stderr, "timing: set up %.2f s, %zu resource nodes, %zu steps: p50 %.3f ms, p95 %.3f ms, max %.1f ms\n", setUpSeconds, run.Nodes(), sorted.size(), at(0.5), at(0.95), sorted.empty() ? 0.0 : sorted.back());
+		double sum = 0.0;
+		for (const double ms : stepMs) sum += ms;
+		const double n = std::max<double>(1.0, static_cast<double>(stepMs.size()));
+		std::fprintf(stderr, "timing: a step %.3f ms on average: clans %.3f, bodies %.3f, combat %.3f, the rest (gameplay, resources, rules, buildings, walls) %.3f\n", sum / n, tribesMs / n, bodiesMs / n, combatMs / n, (sum - tribesMs - bodiesMs - combatMs) / n);
+	}
 	if (setup.Telemetry) WriteWorld(run, sink, done);
 	// T204: the society of the last day, when the clan world's clock stopped short of closing it (one clan: the clan world does not run, no rows)
 	if (setup.Telemetry && run.Clans().Count() > 1 && run.Clans().Days() < static_cast<int>(std::lround(done / kDay)))
@@ -729,6 +811,8 @@ int main(int argc, char** argv)
 				days += w == "clear" ? '.' : w == "lightrain" ? 'l' : w == "rain" ? 'r' : w == "storm" ? 's' : w == "snow" ? 'n' : w == "blizzard" ? 'b' : '?';
 			}
 			std::fprintf(stderr, "\nclimate: seed %u, days %s (. clear, l light rain, r rain, s storm, n snow, b blizzard)\n", sky.Climate.Seed, days.c_str());
+			std::fprintf(stderr, "climate: 4 seasons of %.0f days (%.0f s; days of %.0f s), a year of %.0f days\n", static_cast<double>(sky.SeasonSeconds / run.Brain().Config.Needs.DaySeconds),
+				static_cast<double>(sky.SeasonSeconds), static_cast<double>(run.Brain().Config.Needs.DaySeconds), 4.0 * static_cast<double>(sky.SeasonSeconds / run.Brain().Config.Needs.DaySeconds));   // T395
 			for (const char* season : { "spring", "summer", "autumn", "winter" })
 			{
 				const auto it = bySeason.find(season);
@@ -755,6 +839,11 @@ int main(int argc, char** argv)
 			if (const std::string verbs = GB::TechVerbs::Report(*t); !verbs.empty()) std::fprintf(stderr, "  %s\n", verbs.c_str());   // T322 (only with "verbs" in the data)
 			std::fprintf(stderr, "  housing: %d beds; %s\n", t->Beds(), t->Housing().Summary().c_str());   // H3 (GB/Game/Housing.h)
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
+			{   // O5: the work reach (the line of `game reach`)
+				int id = 0;
+				for (const auto& c : run.Clans().All()) if (c->Folk == t) id = static_cast<int>(c->Id);
+				std::fprintf(stderr, "  %s\n", GB::WorkReach::Line(id, t->Reach().Now(t->Context())).c_str());
+			}
 			// T248: where the store's things lie (in its store buildings or by the fire)
 			const GB::StoreLayout layout = GB::StoreLayout::Of(*t);
 			std::string lay;

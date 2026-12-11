@@ -63,6 +63,24 @@ int GBTest_climate(int, char**)
 			&& part.Seasons[1] == data.Seasons[1], "a season given in part keeps the rest of what it had");
 	}
 
+	// --- T395: the length of the day and of the season are data (climate.daySeconds, climate.seasonDays): one source for the whole game
+	{
+		Check(data.SeasonDays == 8.0f && SeasonClock().SeasonSeconds == 8.0f * data.DaySeconds, "the shipped season is 8 days (a clock built with nothing else has it)");
+		Check(NeedsConfig().DaySeconds == data.DaySeconds && TribeConfig().Needs.DaySeconds == data.DaySeconds, "the needs' day is the climate's");
+		ClimateRules none;
+		Check(LoadClimate(R"({ "climate": { "daySeconds": 1200 } })", none).empty() && none.SeasonDays == 14.0f && SeasonSecondsOf(none) == 16800.0f, "without seasonDays a season is 14 days (16800 s), as before");
+		ClimateRules keep = data;
+		Check(!LoadClimate(R"({ "climate": { "seasonDays": 0 } })", keep).empty() && keep == data, "a season of 0 days is refused and nothing changes");
+		SeasonClock eight;
+		eight.FromClimate();
+		Check(eight.At(8.0 * 1200.0 - 1.0) == Season::Spring && eight.At(8.0 * 1200.0) == Season::Summer && eight.At(32.0 * 1200.0) == Season::Spring, "8 days of spring, then the summer; a year of 32 days");
+		SeasonClock fourteen;
+		fourteen.Climate = none;
+		fourteen.FromClimate();
+		Check(fourteen.At(14.0 * 1200.0 - 1.0) == Season::Spring && fourteen.At(14.0 * 1200.0) == Season::Summer, "without the key: 14 days of spring");
+		Check(SeasonClock().At(0.0) == Season::Spring, "the game starts in spring");
+	}
+
 	// --- seed 0: the fixed calendar of before (the unseeded clock of tests and tools)
 	{
 		const SeasonClock fixed;

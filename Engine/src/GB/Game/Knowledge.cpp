@@ -19,6 +19,19 @@ namespace GB
 			return b;
 		}
 
+		// T380: what an origin adds to in a ledger
+		float& LedgerOf(ResearchLedger& l, LearnFrom from)
+		{
+			switch (from)
+			{
+			case LearnFrom::Trying: return l.Trying;
+			case LearnFrom::Using: return l.Using;
+			case LearnFrom::Watching: return l.Watching;
+			case LearnFrom::Lessons: return l.Lessons;
+			default: return l.Other;
+			}
+		}
+
 		// 64-bit FNV-1a over the bytes of the parts, with a separator so "ab"+"c" is not "a"+"bc".
 		uint64_t Mix(uint64_t h, const std::string& s)
 		{
@@ -69,12 +82,12 @@ namespace GB
 			for (const std::string& t : m_Techs->Starting()) k.Known.insert(t);
 	}
 
-	std::vector<KnowledgeEvent> ClanKnowledge::Instruct(const std::string& learner, const std::string& tech, float amount, const std::string& how)
+	std::vector<KnowledgeEvent> ClanKnowledge::Instruct(const std::string& learner, const std::string& tech, float amount, const std::string& how, LearnFrom from)
 	{
 		std::vector<KnowledgeEvent> out;
 		const auto it = m_Agents.find(learner);
 		if (!m_Techs || it == m_Agents.end() || amount <= 0.0f || !CanLearn(learner, tech)) return out;
-		Understand(learner, it->second, tech, amount, how, out);
+		Understand(learner, it->second, tech, amount, how, from, out);
 		return out;
 	}
 
@@ -98,7 +111,13 @@ namespace GB
 		if (!m_Techs) return false;
 		const TechDef* t = m_Techs->Find(tech);
 		if (!t || Knows(name, tech)) return false;
-		return Physical(tech);   // T181: what it requires only speeds or slows it (Pace)
+		return Physical(tech) && Chosen(tech);   // T181: what it requires only speeds or slows it (Pace); T373: the player's clan, only what it chose
+	}
+
+	void ClanKnowledge::SetGoals(std::vector<std::string> goals)
+	{
+		if (m_Chosen) goals.erase(std::remove_if(goals.begin(), goals.end(), [&](const std::string& t) { return !Chosen(t); }), goals.end());   // T373
+		m_Goals = std::move(goals);
 	}
 
 	bool ClanKnowledge::CanInvent(const std::string& name, const std::string& tech) const
@@ -163,6 +182,7 @@ namespace GB
 		k.Known.insert(tech);
 		k.Progress.erase(tech);
 		k.Tries.erase(tech);
+		k.Ledger.erase(tech);   // T380
 	}
 
 	std::string ClanKnowledge::Grant(const std::string& name, const std::string& tech)
@@ -263,10 +283,12 @@ namespace GB
 		const double prereq = static_cast<double>(PrereqFactor(*m_Techs, tech, k.Known));   // T181: what it requires, known or not, speeds or slows it
 		const double chance = std::min(1.0, static_cast<double>(t.Discovery.Experiment) * prereq * (1.0 + static_cast<double>(m_Techs->Rules.Growth) * tries));
 		k.NextTry = now + static_cast<double>(t.Discovery.Seconds);
+		ResearchLedger& ledger = k.Ledger[tech];   // T380 (Learn drops it when the try finds it)
+		++ledger.Tries;
 		const std::string with = rid.empty() ? std::string() : " with the materials of the " + rid;
 		if (Roll(name, tech, 1, tries) < chance)
 		{
-			Learn(name, k, tech);
+			Learn(name, k, tech);   // (T380: what the try gave goes with the ledger: the technology is learnt)
 			out.push_back({ name, "discovers " + Name(tech) + " by experimenting" + with + " (try " + std::to_string(tries + 1) + ")", std::string(), tech });
 			return out;
 		}
@@ -276,7 +298,9 @@ namespace GB
 		if (const float step = static_cast<float>(chance) * m_Techs->Rules.ExperimentProgress * std::max(0.0f, curiosity); step > 0.0f)
 		{
 			float& p = k.Progress[tech];
+			const float before = p;
 			p = std::min(1.0f, p + step);
+			ledger.Trying += p - before;   // T380
 			if (p >= 1.0f - 1e-5f)
 			{
 				Learn(name, k, tech);
@@ -296,11 +320,13 @@ namespace GB
 		return out;
 	}
 
-	void ClanKnowledge::Understand(const std::string& name, AgentKnowledge& k, const std::string& tech, float amount, const std::string& how, std::vector<KnowledgeEvent>& out)
+	void ClanKnowledge::Understand(const std::string& name, AgentKnowledge& k, const std::string& tech, float amount, const std::string& how, LearnFrom from, std::vector<KnowledgeEvent>& out)
 	{
 		float& p = k.Progress[tech];
+		const float before = p;
 		// T181: watched, taught or used: what it requires speeds or slows it; (2) and so does the intellect it lacks for the technology's complexity
 		p = std::min(1.0f, p + amount * PrereqFactor(*m_Techs, tech, k.Known) * GraspFactor(*m_Techs, tech, Intellect(name)));
+		if (p > before) LedgerOf(k.Ledger[tech], from) += p - before;   // T380 (Learn drops it below when it is learnt)
 		if (p >= 1.0f - 1e-5f)
 		{
 			Learn(name, k, tech);
@@ -319,7 +345,7 @@ namespace GB
 			if (a.Name == doer || !a.Alive || glm::distance(a.Pos, where) > m_Techs->Rules.ObserveRadius || !CanLearn(a.Name, tech)) continue;
 			const auto it = m_Agents.find(a.Name);
 			if (it == m_Agents.end()) continue;
-			Understand(a.Name, it->second, tech, t->Discovery.Observe, "by watching " + doer, out);
+			Understand(a.Name, it->second, tech, t->Discovery.Observe, "by watching " + doer, LearnFrom::Watching, out);
 		}
 		return out;
 	}
@@ -390,7 +416,7 @@ namespace GB
 				}
 				if (teacher == agents.end()) teacher = std::find_if(agents.begin(), agents.end(), canTeach);
 				if (teacher == agents.end()) continue;
-				Understand(learner.Name, me->second, id, t.Discovery.Teach * learner.Learn * teacher->Teach, "from " + teacher->Name + " at the camp", out);
+				Understand(learner.Name, me->second, id, t.Discovery.Teach * learner.Learn * teacher->Teach, "from " + teacher->Name + " at the camp", LearnFrom::Lessons, out);
 				out.back().Other = teacher->Name;
 				break;   // one technology per lesson
 			}
@@ -500,11 +526,17 @@ namespace GB
 		Json agents = Json::object();
 		for (const auto& [name, k] : m_Agents)
 		{
-			if (k.Progress.empty() && k.Tries.empty() && k.NextTry == 0.0) continue;   // what it knows travels with its actor
+			if (k.Progress.empty() && k.Tries.empty() && k.NextTry == 0.0 && k.Ledger.empty()) continue;   // what it knows travels with its actor
 			Json a = Json::object();
 			if (!k.Progress.empty()) a["progress"] = k.Progress;
 			if (!k.Tries.empty()) a["tries"] = k.Tries;
 			if (k.NextTry != 0.0) a["nextTry"] = k.NextTry;
+			if (!k.Ledger.empty())   // T380: tech -> [ tries, trying, using, watching, lessons, other ] (an older save has none)
+			{
+				Json ledger = Json::object();
+				for (const auto& [tech, l] : k.Ledger) ledger[tech] = Json::array({ l.Tries, l.Trying, l.Using, l.Watching, l.Lessons, l.Other });
+				a["ledger"] = ledger;
+			}
 			agents[name] = a;
 		}
 		Json j = { { "known", known }, { "lesson", m_LessonTimer } };
@@ -524,7 +556,7 @@ namespace GB
 		std::vector<std::string> goals;
 		int tier = 0;
 		std::map<std::string, AgentKnowledge> agents = m_Agents;
-		for (auto& [name, k] : agents) { k.Progress.clear(); k.Tries.clear(); k.NextTry = 0.0; }   // only what the section says is half done
+		for (auto& [name, k] : agents) { k.Progress.clear(); k.Tries.clear(); k.NextTry = 0.0; k.Ledger.clear(); }   // only what the section says is half done
 		try
 		{
 			const std::string prefix = kPrefix;
@@ -566,6 +598,18 @@ namespace GB
 					if (const auto p = a.find("tries"); p != a.end())
 						for (const auto& [t, v] : p->items()) { if (!v.is_number_integer() || v.get<long long>() < 0) return false; k->second.Tries[t] = v.get<int>(); }
 					if (const auto p = a.find("nextTry"); p != a.end()) { if (!p->is_number()) return false; k->second.NextTry = p->get<double>(); }
+					if (const auto p = a.find("ledger"); p != a.end())   // T380
+					{
+						if (!p->is_object()) return false;
+						for (const auto& [t, v] : p->items())
+						{
+							if (!v.is_array() || v.size() != 6 || !v[0].is_number_integer() || v[0].get<long long>() < 0) return false;
+							for (size_t i = 1; i < 6; ++i) if (!v[i].is_number()) return false;
+							ResearchLedger& l = k->second.Ledger[t];
+							l.Tries = v[0].get<int>();
+							l.Trying = v[1].get<float>(); l.Using = v[2].get<float>(); l.Watching = v[3].get<float>(); l.Lessons = v[4].get<float>(); l.Other = v[5].get<float>();
+						}
+					}
 				}
 			}
 		}

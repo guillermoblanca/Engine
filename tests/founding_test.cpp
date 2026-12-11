@@ -1,7 +1,8 @@
 // T310 (C2, documentation/01_diseno/ARRANQUE_Y_LLEGADAS.md §2, §5): the founding of the player's clan (GB/Game/Founding.h, FoundingRules.h).
 //   (a) colony.json's "founding" comes through the era1 pack and says what DefaultFoundingRules says; every item of the kit is an item of the game;
 //       a bad block is refused whole;
-//   (b) the kit: the base for any clan (today's wood 2 + 2 n, stone 3 n), the extra of its number only with a party; 6 people = today's kit;
+//   (b) the kit: the base and the band's tools for any clan (T402, ARRANQUE_NOMADA D3.1: berries, branches, fiber 4/2/2 a head, 3 stones, axe,
+//       pickaxe, digging stick, 2 cordage; no flint), the extra of its number only with a party; 4 and 6 people carry no extra;
 //   (c) the candidates: 8, deterministic, half women; roll draws one again (the others stay), lock keeps one through `roll all`, pick checks
 //       its 1..6 and the party is the picked ones; the default choice of 1 is the most versatile, of 4 two women and two men;
 //   (d) a run founded with party 1 (SimRun::Party, as GBSim --party=1 and GB.exe's `tribe build ... party 1`): one member, the person drawn
@@ -105,10 +106,14 @@ int GBTest_founding(int, char**)
 
 	// ---- (b) the kit
 	using Kit = std::vector<std::pair<std::string, int>>;
-	Check(FoundingKit(rules, 6, true) == Kit{ { "wood", 14 }, { "stone", 18 } }, "6 people with a party: today's kit (wood 14, stone 18)");
-	Check(FoundingKit(rules, 4, false) == Kit{ { "wood", 10 }, { "stone", 12 } }, "4 people without a party: the base alone (today's)");
-	Check(FoundingKit(rules, 1, true) == Kit{ { "wood", 8 }, { "stone", 6 }, { "dried_berry", 12 }, { "stone_axe", 1 }, { "cordage", 2 }, { "flint", 4 }, { "hide", 2 }, { "herbs", 3 } },
-		"1 person with a party: the base and the extra of 1 (ARRANQUE §2.3)");
+	const Kit tools = { { "stone_axe", 1 }, { "stone_pickaxe", 1 }, { "digging_stick", 1 }, { "cordage", 2 } };
+	auto band = [&tools](int n) { Kit k{ { "dried_berry", 4 * n }, { "branch", 2 * n }, { "fiber", 2 * n }, { "stone", 3 } }; k.insert(k.end(), tools.begin(), tools.end()); return k; };
+	Check(FoundingKit(rules, 6, true) == band(6), "6 people with a party: the base and the tools, no extra");
+	Check(FoundingKit(rules, 4, false) == band(4) && FoundingKit(rules, 4, true) == band(4), "4 people: 16 dried berries, 8 branches, 8 fiber, 3 stones and the tools, with a party or not (T402)");
+	Check(FoundingKit(rules, 1, true) == Kit{ { "dried_berry", 16 }, { "branch", 2 }, { "fiber", 2 }, { "stone", 6 }, { "stone_axe", 2 }, { "stone_pickaxe", 1 }, { "digging_stick", 1 }, { "cordage", 4 },
+		{ "wood", 4 }, { "hide", 2 }, { "herbs", 3 } }, "1 person with a party: the base, the tools and the extra of 1 (ARRANQUE §2.3)");
+	for (int n = 1; n <= 6; ++n)
+		for (const auto& [item, count] : FoundingKit(rules, n, true)) Check(item != "flint" && item != "clay", "no flint nor clay in the kit of " + std::to_string(n) + " (Q4)");
 
 	// ---- (c) the candidates
 	ColonyFounding pool, again;
@@ -215,8 +220,8 @@ int GBTest_founding(int, char**)
 		plain.Members = 6;
 		SimRun b(plain);
 		Check(a.Ok() && b.Ok() && a.Brain().Members().size() == 6 && b.Brain().Members().size() == 6, "party 6 and members 6: six each");
-		Check(StoreText(a.Brain().Store()) == StoreText(b.Brain().Store()) && a.Brain().Store().Count("wood") == 14 && a.Brain().Store().Count("stone") == 18,
-			"party 6: today's kit, the same store as without a party (" + StoreText(a.Brain().Store()) + ")");
+		Check(StoreText(a.Brain().Store()) == StoreText(b.Brain().Store()) && a.Brain().Store().Count("dried_berry") == 24 && a.Brain().Store().Count("stone") == 3,
+			"party 6: the base and the tools, the same store as without a party (" + StoreText(a.Brain().Store()) + ")");
 
 		SimSetup two = SetupOf(content, world);
 		two.Party = 1;

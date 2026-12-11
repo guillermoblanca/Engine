@@ -14,6 +14,10 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/WinterOutlook.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/HouseModules.h"
+#include "GB/Game/Routes.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
@@ -216,6 +220,15 @@ namespace GB::Editor
 		}
 		m_Observer.Tab = m_Colony.Tab.empty() ? std::string("selection") : m_Colony.Tab;   // (`observer status`'s "sheet")
 		const float top = m_Observer.BarBottom + T::Gap;
+		DrawColonyFlash(ox, oy, w, h);   // T371: the ring of `colony focus` (ColonyHomes.cpp)
+		// P3-U2: the route of `colony route` (ColonyHomes.cpp), only while its person's sheet is open: another selection puts it off
+		if (!m_Colony.Route.empty() && m_Colony.Route != m_FreeSelected) m_Colony.Route.clear();
+		DrawColonyRoute(ox, oy, w, h);
+		// T371: the last post seen of each person of the clan (the sheet's "Post" when it is doing something else now; this session only)
+		if (ColonyTribe() == &t && ImGui::GetFrameCount() % 30 == 0)
+			for (const TribeMember& m : t.Members())
+				if (!m.Dead && !m.Player)
+					if (const Post post = PostOf(t, m); !post.Building.empty()) m_Colony.LastPost[m.Name] = post.Building;
 		DrawColonyUrgent(ox, top, clan);
 		// right: the sheet of the selection, nothing without one
 		if (!m_FreeSelected.empty())
@@ -437,6 +450,78 @@ namespace GB::Editor
 			dl->AddRectFilled(at, end, T::HideRaised, T::Radius);
 			dl->AddRectFilled(at, ImVec2(at.x + 3.0f, end.y), order ? T::Ochre : T::Faded(T::Ochre, 0.7f), T::Radius, ImDrawFlags_RoundCornersLeft);
 			dl->ChannelsMerge();
+		}
+		// ---- T371 (D90 B2): where it lives and where it works, each with [see] (the camera there and a ring round the building)
+		{
+			const float valueX = lh + 70.0f;
+			auto place = [&](const char* id, const std::string& icon, const std::string& label, const std::string& value, ImU32 ink, const std::string& note,
+				const std::string& building, const std::string& tip)
+			{
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				ImGui::Dummy(ImVec2(lh + 2.0f, lh));
+				if (!IconAt(dl, icon, at.x, at.y - 1.0f, lh + 2.0f)) DrawMark(dl, "", at, lh, T::BoneDim);
+				ImGui::SameLine(0.0f, 6.0f);
+				ImGui::TextDisabled("%s", label.c_str());
+				ImGui::SameLine(at.x - ImGui::GetWindowPos().x + valueX);
+				const std::string see = L.Text("see");
+				const float bw = building.empty() ? 0.0f : ImGui::CalcTextSize(see.c_str()).x + 2.0f * style.FramePadding.x + 6.0f;
+				const ImVec2 v = ImGui::GetCursorScreenPos();
+				const ImVec4 clip(v.x, v.y, at.x + width - bw, v.y + lh + 2.0f);
+				dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), v, ink, value.c_str(), nullptr, 0.0f, &clip);
+				if (!note.empty())
+					dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(v.x + ImGui::CalcTextSize(value.c_str()).x + 6.0f, v.y), T::BoneDim, note.c_str(), nullptr, 0.0f, &clip);
+				ImGui::Dummy(ImVec2(std::max(1.0f, at.x + width - bw - v.x), lh));
+				if (!tip.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
+				if (!building.empty())
+				{
+					ImGui::SameLine();
+					ImGui::SetCursorScreenPos(ImVec2(at.x + width - bw + 6.0f, at.y - 1.0f));
+					std::string under = building;
+					for (char& c : under) if (c == ' ') c = '_';
+					if (ImGui::SmallButton((see + "###" + id).c_str())) run("colony focus " + under);
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The camera to {0}, ringed for a few seconds", L.Entity(building)).c_str());
+				}
+			};
+			const Tribe::Household* home = t.HouseholdOf(m.Name);
+			if (home && !home->Home.empty())
+				place("seehome", "building.shelter", L.Text("Home"), Lang::Cap(L.Entity(home->Home)), T::Bone, std::string(), home->Home, L.Text("The house of the {0} family", home->Id));
+			else
+				place("seehome", "building.shelter", L.Text("Home"), L.Text("no house"), T::Warn, std::string(), std::string(),
+					L.Text("Its family has no house yet: it sleeps by the campfire until the clan raises one"));
+			const Post post = PostOf(t, m);
+			const auto last = m_Colony.LastPost.find(m.Name);
+			if (!post.Building.empty())
+				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Entity(post.Building)), T::Bone, L.Text("now"), post.Building, L.Text("Where {0} works now", m.Name));
+			else if (!post.Station.empty())
+				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Name("station", post.Station, post.Station)), T::Bone, L.Text("at the camp"), std::string(),
+					L.Text("Where {0} works now: the camp has no building with this station yet", m.Name));
+			else if (last != m_Colony.LastPost.end() && m_Gameplay.Find(last->second))
+				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Entity(last->second)), T::Bone, L.Text("last time"), last->second, L.Text("The last place {0} was seen working at", m.Name));
+			else
+				place("seepost", "make", L.Text("Post"), "-", T::BoneDim, std::string(), std::string(),
+					L.Text("No fixed post: {0} works wherever the clan needs it (posts come with the workshops)", m.Name));
+			// TL9 (TALLERES 5.3): "Change post...": the clan's workshops, a click assigns it there (ColonyWorkshop.cpp)
+			DrawPostPicker(t, m, width);
+			// P3-U2 (D90 B2, N7): [Show route] draws its last legs on the ground (`colony route <person> on|off`)
+			{
+				const bool shown = m_Colony.Route == m.Name;
+				const size_t legs = t.RouteLog().Of(m.Name).size();
+				std::string under = m.Name;
+				for (char& c : under) if (c == ' ') c = '_';
+				ImGui::BeginDisabled(legs == 0 && !shown);
+				{
+					std::optional<T::PrimaryScope> primary;
+					if (shown) primary.emplace();
+					if (ImGui::SmallButton(((shown ? L.Text("Hide route") : L.Text("Show route")) + "###route").c_str()))
+						run("colony route " + under + (shown ? " off" : " on"));
+				}
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					ImGui::SetTooltip("%s", (legs == 0 ? L.Text("{0} has not walked anywhere yet since the game was loaded", m.Name)
+						: L.Text("Where {0} went lately: its last {1} walks on the ground, the oldest paler, the one it is on now in ochre", m.Name, static_cast<int>(legs))).c_str());
+				ImGui::SameLine(0.0f, 8.0f);
+				ImGui::TextDisabled("%s", legs == 0 ? L.Text("no walks yet").c_str() : L.Text("{0} walks", static_cast<int>(legs)).c_str());
+			}
 		}
 		ImGui::Separator();
 		// ---- the needs, two columns: icon, word, bar, number (a glance: no scroll)
@@ -1535,14 +1620,29 @@ namespace GB::Editor
 				head(def->Shelter > 0 ? "building.shelter" : "build", sub);
 			}
 			else head("build", L.Text("a work under way") + " \xC2\xB7 " + L.Text("phase {0} of {1}", s.Phase + 1, s.Phases));
-			// what it does (or will do)
-			edged([&]()
+			// T370 (D90 B1): what it gives (or will give) as icons and numbers, from its provisions: a house of the clan with its size and its standing
+			// modules (where each comes from in the tooltip, then the words of BuildingDoes). Nothing lasting: no block at all.
 			{
-				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", (s.Done ? L.Text("What it does") : L.Text("When it stands")).c_str());
-				for (const std::string& line : BuildingDoes(*def)) { ImGui::Bullet(); ImGui::SameLine(); ImGui::TextUnformatted(line.c_str()); }
-			});
+				const Tribe* holder = nullptr;
+				for (const auto& c : m_Clans.All())
+					if (c->Folk && !holder)
+						for (const auto& site : c->Folk->SettlementSites()) if (site.Name == name) { holder = c->Folk; break; }
+				std::string tip;
+				const Provisions gives = s.Done && holder ? HouseGives(*holder, name, *def, &tip) : ProvisionsOf(*def);
+				if (!gives.empty())
+				{
+					for (const std::string& line : BuildingDoes(*def)) tip += (tip.empty() ? "" : "\n") + Lang::Cap(line);
+					edged([&]()
+					{
+						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", (s.Done ? L.Text("Gives") : L.Text("When it stands it gives")).c_str());
+						DrawGives(gives, false, width - 20.0f, tip);
+					});
+				}
+			}
 			if (s.Done)
 			{
+				// TL9 (TALLERES 5.1): a workshop's block (its workers, input, output, batch and orders) right under what it gives (ColonyWorkshop.cpp)
+				if (def->Workshop.Any()) DrawWorkshopSheet(name, *def, width);
 				// whose house it is and who lives in it
 				if (def->Shelter > 0)
 				{
@@ -1555,24 +1655,44 @@ namespace GB::Editor
 					else
 					{
 						row("building.shelter", L.Text("Home of"), L.Text("The {0} family", home->Id), T::Bone, std::string());
+						// T371 (D90 B2): who lives here, each name a link to its person (the player's clan: selected and the camera to it)
+						const int beds = owner->Modules().Variant(name, def)->Shelter;
+						row("sleep", L.Text("Live here"), L.Text("{0} of {1} beds", static_cast<int>(home->Members.size()), beds), T::Bone, std::string());
 						const GB::Entity* e = m_SceneEditor.World().Find(m_SceneEditor.World().FindByName(name));
+						const bool mine = owner == ColonyTribe();
 						for (const std::string& dweller : home->Members)
 						{
 							const TribeMember* m = owner->FindMember(dweller);
 							const Actor* actor = m_Actors.Find(dweller);
 							const bool inside = actor && e && glm::distance(glm::vec2(actor->GetPosition().x, actor->GetPosition().z), glm::vec2(e->Transform.Position.x, e->Transform.Position.z)) < def->Radius() + 0.8f;
 							ImGui::SetCursorPosX(ImGui::GetCursorPosX() + valueX);
-							std::string line = dweller + (m ? ", " + RoleName(*owner, *m) : std::string());
+							const ImVec2 at = ImGui::GetCursorScreenPos();
+							const ImVec2 ns = ImGui::CalcTextSize(dweller.c_str());
+							const bool link = mine && m && !m->Dead && !m->Player;
+							bool hovered = false;
+							ImGui::PushID(dweller.c_str());
+							if (link)
+							{
+								if (ImGui::InvisibleButton("dweller", ImVec2(ns.x + 2.0f, lh + 2.0f))) { run("colony select " + dweller); run("colony focus " + dweller); }
+								hovered = ImGui::IsItemHovered();
+								if (hovered) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); ImGui::SetTooltip("%s", L.Text("Select {0}; the camera goes to {0}", dweller).c_str()); }
+								dl->AddText(at, hovered ? T::OchreHover : T::Good, dweller.c_str());
+								dl->AddLine(ImVec2(at.x, at.y + lh + 1.0f), ImVec2(at.x + ns.x, at.y + lh + 1.0f), T::Faded(T::Good, hovered ? 1.0f : 0.4f), 1.0f);
+								ImGui::SameLine(0.0f, 0.0f);
+							}
+							else { ImGui::TextUnformatted(dweller.c_str()); ImGui::SameLine(0.0f, 0.0f); }
+							ImGui::PopID();
+							std::string line = m ? ", " + RoleName(*owner, *m) : std::string();
 							if (inside) line += " \xC2\xB7 " + L.Text("inside");
 							else if (m) line += " \xC2\xB7 " + L.Doing(m->Job, m->Detail);
-							ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - valueX);
+							ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x);
 							ImGui::TextDisabled("%s", line.c_str());
 							ImGui::PopTextWrapPos();
 						}
 					}
 				}
-				// who works at its station now
-				if (!def->Station.empty())
+				// who works at its station now (a workshop says it in its own block)
+				if (!def->Station.empty() && !def->Workshop.Any())
 				{
 					std::string workers;
 					auto scan = [&](const Tribe& tt)

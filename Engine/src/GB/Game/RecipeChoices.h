@@ -19,6 +19,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct Recipe;
 
 	class RecipeChoices
@@ -32,20 +33,24 @@ namespace GB
 		};
 
 		// The recipes made at a station (by id).
-		static std::vector<const Recipe*> RecipesOf(const Tribe& tribe, const std::string& station);
-		static bool Known(const Tribe& tribe, const Recipe& r);   // some living member knows how to make it (Tribe::ClanKnows)
+		static std::vector<const Recipe*> RecipesOf(const TribeContext& ctx, const std::string& station);
+		static bool Known(const TribeContext& ctx, const Recipe& r);   // some living member knows how to make it (Tribe::ClanKnows)
+		static bool Known(const Tribe& tribe, const Recipe& r);        // (the same, for the hosts: on tribe.Context())
 		// 0 auto, kOff forbidden, n keep n
 		int State(const std::string& building, const std::string& recipe) const;
+		// (Set keeps the tribe for StockGoals::Set, a friend of Tribe until K17; the rest goes on tribe.Context())
 		Reply Set(Tribe& tribe, const std::string& building, const std::string& recipe, const std::string& mode, int n = 0);
+		std::string List(const TribeContext& ctx, const std::string& building) const;
 		std::string List(const Tribe& tribe, const std::string& building) const;
-		void Forget(Tribe& tribe, const std::string& building);   // the building is gone: its choices (and the goals they set) go
+		void Forget(TribeContext& ctx, const std::string& building);   // the building is gone: its choices (and the goals they set) go
+		void Forget(Tribe& tribe, const std::string& building);
 
 		// ---- the tribe's hooks
 		// The planner may use the recipe: some standing building of its station allows it (or there is none).
-		bool Allows(const Tribe& tribe, const Recipe& r) const;
+		bool Allows(const TribeContext& ctx, const Recipe& r) const;
 		// Where to make it: the nearest standing building of its station that allows it (its module's work point, else its front). False (and
 		// `at` untouched) with no choice and no module, as before.
-		bool Spot(const Tribe& tribe, const Recipe& r, const glm::vec2& from, glm::vec2& at) const;
+		bool Spot(const TribeContext& ctx, const Recipe& r, const glm::vec2& from, glm::vec2& at) const;
 
 		bool Empty() const { return m_Choices.empty(); }
 		void Clear() { m_Choices.clear(); }

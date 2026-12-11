@@ -176,6 +176,11 @@ namespace GB
 				if (!v.is_number() || v.get<double>() <= 0.0) return "climate: daySeconds must be a number above 0";
 				read.DaySeconds = v.get<float>();
 			}
+			else if (key == "seasonDays")   // T395
+			{
+				if (!v.is_number() || v.get<double>() < 1.0 || v.get<double>() > 1000.0) return "climate: seasonDays must be a number from 1 to 1000";
+				read.SeasonDays = v.get<float>();
+			}
 			else if (key == "yearSpread" || key == "seasonSpread")
 			{
 				if (const std::string e = Share(*section, key.c_str(), key == "yearSpread" ? read.YearSpread : read.SeasonSpread); !e.empty()) return "climate: " + e;
@@ -199,7 +204,7 @@ namespace GB
 					}
 				}
 			}
-			else return "climate: unknown field '" + key + "' (daySeconds, yearSpread, seasonSpread, seasons)";
+			else return "climate: unknown field '" + key + "' (daySeconds, seasonDays, yearSpread, seasonSpread, seasons)";
 		}
 		read.Seed = rules.Seed;   // (the seed is the game's, not the data's)
 		rules = read;
@@ -216,13 +221,30 @@ namespace GB
 			const SeasonWeather& w = rules.Seasons[i];
 			seasons[kSeasonNames[i]] = { { "wet", round3(w.Wet) }, { "persist", round3(w.Persist) }, { "storm", round3(w.Storm) }, { "snow", round3(w.Snow) }, { "heavy", round3(w.Heavy) } };
 		}
-		return Json{ { "daySeconds", round3(rules.DaySeconds) }, { "yearSpread", round3(rules.YearSpread) }, { "seasonSpread", round3(rules.SeasonSpread) }, { "seasons", seasons } }.dump(2);
+		return Json{ { "daySeconds", round3(rules.DaySeconds) }, { "seasonDays", round3(rules.SeasonDays) }, { "yearSpread", round3(rules.YearSpread) }, { "seasonSpread", round3(rules.SeasonSpread) }, { "seasons", seasons } }.dump(2);
 	}
 
 	ClimateRules DefaultClimate()
 	{
 		static const ClimateRules rules = ShippedSection<ClimateRules>([](const std::string& doc, ClimateRules& r) { return LoadClimate(doc, r); });
 		return rules;
+	}
+
+	float SeasonSecondsOf(const ClimateRules& rules)
+	{
+		return std::max(1.0f, rules.SeasonDays) * std::max(1.0f, rules.DaySeconds);
+	}
+
+	float DefaultSeasonSeconds()
+	{
+		static const float seconds = SeasonSecondsOf(DefaultClimate());
+		return seconds;
+	}
+
+	float DefaultDaySeconds()
+	{
+		static const float seconds = DefaultClimate().DaySeconds;
+		return seconds;
 	}
 
 	namespace

@@ -16,7 +16,7 @@
       "meals": { "perMember": 2.0, "rawSoon": 600.0 }
     },
     "spoilage": { "step": 10.0, "bag": 1.0, "seasons": { "winter": 0.5 } },
-    "winterStock": { "days": 17.0, "from": 0.0 },
+    "winterStock": { "days": 9.0, "from": 0.0 },
     "farming": {
       "tech": "tillage",
       "tool": "Item.Tool.Hoe",
@@ -58,6 +58,7 @@
       "spoilMemory": 1200
     },
     "construction": { "maxSites": 3, "membersPerSite": 4 },
-    "forestry": { "reach": 45, "want": 4, "batch": 2, "every": 60, "foodDays": 3 }
+    "forestry": { "reach": 45, "want": 4, "batch": 2, "every": 60, "foodDays": 3 },
+    "reach": { "camp": 35.0, "settled": 50.0, "perHome": 4.0, "homesMax": 6, "perPathCell": 0.1, "pathMax": 16.0, "max": 90.0, "huntBeyond": 30.0 }
   }
 }

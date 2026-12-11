@@ -76,6 +76,9 @@ namespace GB
 		int Unattached = 0;
 		// The pieces that would complete a building ensemble (EnsembleWishes, GB/Game/Ensembles.h): building id -> how much, why and where. Empty: none
 		std::map<std::string, EnsembleWish> EnsembleWant;
+		// T380 (HOGARES_Y_SABER B8): the station where the clan works out what it does not know (KnowledgeRules::ResearchStation; "" = none): one
+		// building with it is wanted, low-middle (0.6), while the clan has none standing or being built
+		std::string ResearchStation;
 	};
 
 	// The needs now, most urgent first (ties by building id). Empty when the clan has no buildings, nobody alive or as many sites open as allowed.
@@ -105,6 +108,9 @@ namespace GB
 		std::function<float(const glm::vec2&)> Prefer;
 		int Rings = 5;
 		float Yaw = 0.0f;                         // T269: the building turned this many degrees (the player's; the planner's are never turned)
+		// O5: the clan's work reach (GB/Game/WorkReach.h): a spot farther than ReachRadius from ReachCentre does not fit ("outside_reach ..."). 0: none
+		glm::vec2 ReachCentre{ 0.0f };
+		float ReachRadius = 0.0f;
 	};
 
 	// Whether the site fits at this spot (off the camp and the fire, off the other sites and the obstacles, every corner and its front on ground

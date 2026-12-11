@@ -4,8 +4,10 @@
 // walk with navigation), rests and tends its wounded, hunts for meat, and raids or is raided through IHostility (H13 plugs the real attitudes
 // of the clans in). Tribe.cpp only calls these hooks: StepConflict in Update, ConflictTurn in a member's turn, ConflictOptions in Decide,
 // ExecuteConflict and FinishConflict, PostConflictJobs and ConflictJobScore on the job board. Deterministic like the rest of the tribe.
+#include "GB/Game/RaidPlanner.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkReach.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -273,7 +275,7 @@ namespace GB
 				const float hostility = m_Hostility ? std::max(m_Hostility->Hostility(f.Side, m_ClanName), m_Hostility->Hostility(m_ClanName, f.Side)) : 0.0f;
 				if (!engagedOurs && (hostility < t.Hostile || (!f.Animal && m_Hostility && !m_Hostility->AtWar(m_ClanName, f.Side)))) continue;   // (a stranger: only at war)
 				const bool heard = mc.Threat == name && m_Time - mc.SeenAt < 3.0;   // a clanmate's cry about it
-				const bool seen = d <= t.Sight && (d <= Config.Vision.NearRange || CanSeeIn(Config.Vision, pos, m.Mind.Facing, f.Pos, m_OccGrid, name));
+				const bool seen = d <= t.Sight && (d <= Config.Vision.NearRange || CanSeeIn(Config.Vision, pos, m.Mind.Facing, f.Pos, m_Perception.OccGrid(), name));
 				if (!seen && !heard) continue;
 				notice(name, f.Pos);
 				bool must = false;
@@ -346,6 +348,7 @@ namespace GB
 			}
 			const float d = glm::distance(pos, at);
 			if (d > std::max(t.Sight, 2.0f * t.SafeDistance)) { LeaveFight(m, "loses " + target); return false; }
+			if (m.Job == "hunt" && !m_ReachPart->Now(Context()).Within(at, Config.Econ.Reach.HuntBeyond)) { LeaveFight(m, "lets " + target + " go past the work reach"); return false; }   // O5 (GB/Game/WorkReach.h)
 			if (m.Job != "hunt") m.Job = "fight";
 			m.Detail = target;
 			const float reach = cs.Rules.Weapon(c->Weapon).Reach;
@@ -416,90 +419,7 @@ namespace GB
 		// running ends too. A charge aims past the foe (kChaseLead) and that point can fall inside a rock, where a walk never arrives; only the next
 		// SteerFight replaced it, and none comes now, so it stood there busy until it died of thirst. A short wait lets Finish close the job.
 		else if (mc.Ordered && (m.Job == "hunt" || m.Job == "fight") && Order(m, "wait 0.2")) mc.Ordered = false;
-		if (threat.empty())
-		{
-			// a raid it is on
-			RaidState& raid = m_Conflict.Raid;
-			if (!raid.Active() || std::find(raid.Party.begin(), raid.Party.end(), m.Name) == raid.Party.end() || raid.Home[m.Name]) return false;
-			// one dying of thirst, hunger or tiredness leaves the raid: it must see to itself
-			if (const AbilitySystemComponent* need = m_Gameplay->Find(m.Name))
-				if (need->Attribute(NeedName::Hunger) < 25.0f || need->Attribute(NeedName::Thirst) < 25.0f || need->Attribute(NeedName::Rest) < 20.0f)
-				{
-					raid.Home[m.Name] = true;
-					mc.Ordered = false;
-					m.Job.clear();
-					m.Detail.clear();
-					Say(m, "abandons the raid on " + raid.Target + ": in need");
-					return false;
-				}
-			const glm::vec2 pos = Where(m);
-			const RaidRules& rules = cs.Rules.Raids;
-			m.Job = "raid";
-			m.Detail = raid.Target;
-			const bool took = raid.Took.count(m.Name) > 0;
-			if (raid.Phase == "retreat" || took)
-			{
-				if (glm::distance(pos, Config.Economy.Camp) > Config.Community.NearCampRadius)
-				{
-					if (!mc.Ordered || !IsBusy(m)) { const glm::vec2 home = CampSpot(m); if (Order(m, GoTo(home, "wait 0.5"))) { mc.Goal = home; mc.Ordered = true; } }
-					return true;
-				}
-				// home: what it took goes into the store
-				int brought = 0;
-				if (const auto t = raid.Took.find(m.Name); t != raid.Took.end())
-					for (const auto& [item, units] : t->second)
-					{
-						const int moved = m.Body->Bag().Transfer(*m_Items, m_Store, item, units);
-						raid.Loot[item] += moved;
-						brought += moved;
-					}
-				raid.Stolen += brought;
-				raid.Home[m.Name] = true;
-				mc.Ordered = false;
-				m.Job.clear();
-				m.Detail.clear();
-				Say(m, "is back from the raid on " + raid.Target + (brought > 0 ? " with " + std::to_string(brought) + " things for the store" : std::string(" empty-handed")));
-				return false;
-			}
-			const size_t index = static_cast<size_t>(std::find(raid.Party.begin(), raid.Party.end(), m.Name) - raid.Party.begin());
-			const glm::vec2 spot = raid.TargetCamp + Rotate(glm::vec2(rules.Reach * 0.5f, 0.0f), static_cast<float>(index) * 1.3f);
-			if (glm::distance(pos, raid.TargetCamp) > rules.Reach)
-			{
-				if (!mc.Ordered || !IsBusy(m)) { if (Order(m, GoTo(spot, "wait 0.3"))) { mc.Goal = spot; mc.Ordered = true; } }
-				return true;
-			}
-			if (IsBusy(m) && mc.Ordered) return true;
-			// at the store: it takes what it can carry, food first
-			Inventory* store = nullptr;
-			if (m_Hostility)
-				for (const RaidTarget& rt : m_Hostility->RaidTargets(m_ClanName)) if (rt.Clan == raid.Target) store = rt.Store;
-			std::map<std::string, int>& took2 = raid.Took[m.Name];
-			int left = rules.Carry;
-			if (store)
-			{
-				std::vector<std::string> order;
-				for (const std::string& tag : rules.Steal)
-					for (const ItemSlot& s : store->Stacks())
-						if (const ItemDef* d = m_Items->Find(s.Id); d && std::any_of(d->Tags.begin(), d->Tags.end(), [&](const std::string& x) { return x == tag || x.rfind(tag + ".", 0) == 0; })
-							&& std::find(order.begin(), order.end(), s.Id) == order.end()) order.push_back(s.Id);
-				for (const ItemSlot& s : store->Stacks()) if (std::find(order.begin(), order.end(), s.Id) == order.end()) order.push_back(s.Id);
-				for (const std::string& item : order)
-				{
-					if (left <= 0) break;
-					const int moved = store->Transfer(*m_Items, m.Body->Bag(), item, left);
-					if (moved > 0) { took2[item] += moved; left -= moved; }
-				}
-			}
-			const int n = rules.Carry - left;
-			if (raid.Phase == "march")
-			{
-				raid.Phase = "steal";
-				if (m_Hostility) m_Hostility->Wronged(raid.Target, m_ClanName, "raid", rules.Wrong);
-			}
-			Say(m, n > 0 ? "takes " + std::to_string(n) + " things from the store of " + raid.Target : "finds nothing to take in the store of " + raid.Target);
-			if (Order(m, WaitFor(rules.StealSeconds))) mc.Ordered = true;
-			return true;
-		}
+		if (threat.empty()) { TribeContext ctx = Context(); return RaidPlanner::Turn(ctx, m_Conflict, m, mc, cs); }   // a raid it is on (T10 K9: GB/Game/RaidPlanner.h)
 
 		// a threat it must answer: fight or flee
 		const AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
@@ -747,131 +667,9 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ raids
-	bool Tribe::StartRaid(const std::string& clan, std::string* why)
-	{
-		auto fail = [&](const std::string& w) { if (why) *why = w; return false; };
-		if (!m_Combat || !m_Hostility) return fail("the clan has no combat or no hostility (SetCombat)");
-		RaidState& raid = m_Conflict.Raid;
-		if (raid.Active()) return fail("it is raiding " + raid.Target + " already");
-		m_Hostility->Settled(m_ClanName, Config.Economy.Camp, &m_Store, Defense());
-		const RaidTarget* target = nullptr;
-		const std::vector<RaidTarget> targets = m_Hostility->RaidTargets(m_ClanName);
-		for (const RaidTarget& t : targets) if (t.Clan == clan) target = &t;
-		if (!target) return fail("no camp of " + clan + " to raid (it must be hostile and have told where it lives)");
-		std::vector<RaiderCandidate> candidates;
-		for (const TribeMember& m : m_Members)
-		{
-			if (m.Dead || !m.Body || m.Player) continue;   // (a player joins a raid by itself: H15)
-			const AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
-			const Combatant* c = m_Combat->Find(m.Name);
-			candidates.push_back({ m.Name, asc ? asc->Attribute(NeedName::Health) : 100.0f, c ? c->Boldness : 0.5f, c ? c->Strength : 0.5f, IsChild(m),
-				m_Combat->InFight(m.Name) || m.Job == "expedition" || m.Job == "migrate" });
-		}
-		const std::vector<std::string> party = ChooseRaidParty(m_Combat->Rules.Raids, candidates);
-		if (party.empty()) return fail("too few fit adults (" + std::to_string(m_Combat->Rules.Raids.Party) + " at least)");
-		const RaidState before = raid;
-		raid = RaidState();
-		raid.Raids = before.Raids;
-		raid.Stolen = before.Stolen;
-		raid.NextAllowed = before.NextAllowed;
-		raid.Phase = "march";
-		raid.Target = clan;
-		raid.TargetCamp = target->Camp;
-		raid.Party = party;
-		raid.Started = m_Time;
-		raid.Why = why && !why->empty() ? *why : "ordered";
-		std::string names;
-		for (TribeMember& m : m_Members)
-		{
-			if (std::find(party.begin(), party.end(), m.Name) == party.end()) continue;
-			if (m.Job == "gather") m_Claims.Release(m.Detail);
-			m_Board.Release(m.Name);
-			m.Job = "raid";
-			m.Detail = clan;
-			m_Conflict.Members[m.Name].Ordered = false;
-			m.Mind.NextThink = m_Time;
-			names += (names.empty() ? "" : ", ") + m.Name;
-		}
-		TellClan("raids " + clan + ": " + names + " (" + raid.Why + ")");
-		return true;
-	}
+	bool Tribe::StartRaid(const std::string& clan, std::string* why) { TribeContext ctx = Context(); return RaidPlanner::Start(ctx, m_Conflict, clan, why); }   // T10 K9
 
-	void Tribe::StepRaid(float dt)
-	{
-		CombatSystem& cs = *m_Combat;
-		const RaidRules& rules = cs.Rules.Raids;
-		RaidState& raid = m_Conflict.Raid;
-		if (raid.Active())
-		{
-			int out = 0;
-			for (const std::string& name : raid.Party)
-			{
-				const TribeMember* m = nullptr;
-				for (const TribeMember& x : m_Members) if (x.Name == name) m = &x;
-				if (!m || m->Dead) raid.Home[name] = true;
-				const Combatant* c = cs.Find(name);
-				if (raid.Home[name] || (c && c->Mode == FightMode::Flee)) ++out;
-			}
-			const int party = static_cast<int>(raid.Party.size());
-			// a pact made meanwhile (a truce, an alliance: the hostility no longer lets it raid them) calls the raid off
-			m_Conflict.RaidTimer += dt;
-			if (raid.Phase != "retreat" && m_Hostility && m_Conflict.RaidTimer >= kScan)
-			{
-				m_Conflict.RaidTimer = 0.0f;
-				const std::vector<RaidTarget> targets = m_Hostility->RaidTargets(m_ClanName);
-				if (std::none_of(targets.begin(), targets.end(), [&](const RaidTarget& t) { return t.Clan == raid.Target; }))
-				{
-					raid.Phase = "retreat";
-					TellClan("calls off the raid on " + raid.Target + ": it may not raid them now (a pact, or the ill will is gone)");
-				}
-			}
-			if (raid.Phase != "retreat" && (m_Time - raid.Started > static_cast<double>(rules.MaxSeconds) || static_cast<float>(out) >= rules.Retreat * static_cast<float>(party)))
-			{
-				raid.Phase = "retreat";
-				TellClan("turns back from the raid on " + raid.Target);
-			}
-			if (std::all_of(raid.Party.begin(), raid.Party.end(), [&](const std::string& n) { return raid.Home[n]; }))
-			{
-				std::string loot;
-				for (const auto& [item, units] : raid.Loot) loot += (loot.empty() ? "" : ", ") + std::to_string(units) + " " + item;
-				TellClan("is back from the raid on " + raid.Target + (loot.empty() ? std::string(": nothing taken") : ": " + loot));
-				++raid.Raids;
-				raid.NextAllowed = m_Time + static_cast<double>(rules.Cooldown);
-				raid.Phase.clear();
-				ClanEvent("raid");
-				for (const std::string& n : raid.Party) m_Conflict.Members[n].Ordered = false;
-			}
-			return;
-		}
-		// weigh a raid now and then: on the clan whose camp the motive is strongest for
-		m_Conflict.RaidTimer += dt;
-		if (m_Conflict.RaidTimer < rules.Every || !m_Hostility) return;
-		m_Conflict.RaidTimer = 0.0f;
-		if (m_Time < raid.NextAllowed) return;
-		int adults = 0, alive = 0;
-		float boldness = 0.0f;
-		for (const TribeMember& m : m_Members)
-		{
-			if (m.Dead || !m.Body) continue;
-			++alive;
-			if (IsChild(m)) continue;
-			++adults;
-			if (const Combatant* c = cs.Find(m.Name)) boldness += c->Boldness;
-		}
-		if (adults < rules.Party) return;
-		boldness /= static_cast<float>(adults);
-		const float hunger = std::clamp(1.0f - static_cast<float>(FoodIn(m_Store)) / (static_cast<float>(alive) * 3.0f), 0.0f, 1.0f);
-		std::string best;
-		RaidMotive bestMotive;
-		for (const RaidTarget& t : m_Hostility->RaidTargets(m_ClanName))
-		{
-			const RaidMotive motive = WeighRaid(rules, boldness, hunger, m_Hostility->Grievance(m_ClanName, t.Clan), m_Hostility->Hostility(m_ClanName, t.Clan), t.Defense);
-			if (motive.Score > bestMotive.Score || best.empty()) { best = t.Clan; bestMotive = motive; }
-		}
-		if (best.empty() || bestMotive.Score < rules.Want) return;
-		std::string why = bestMotive.Why();
-		StartRaid(best, &why);
-	}
+	void Tribe::StepRaid(float dt) { TribeContext ctx = Context(); RaidPlanner::Step(ctx, m_Conflict, dt); }   // T10 K9 (GB/Game/RaidPlanner.h)
 
 	// ------------------------------------------------------------------ for people
 	std::string Tribe::ConflictReport() const

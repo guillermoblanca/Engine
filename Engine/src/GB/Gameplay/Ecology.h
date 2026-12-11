@@ -28,7 +28,8 @@ namespace GB
 
 	struct ClimateRules
 	{
-		float DaySeconds = 1200.0f;   // the length of a day of weather (NeedsConfig::DaySeconds)
+		float DaySeconds = 1200.0f;   // the length of a day (T395: the one source; NeedsConfig::DaySeconds and the weather's day come from it)
+		float SeasonDays = 14.0f;     // T395: the days of a season ("seasonDays"; a year is four of them); without the key, 14 (as before)
 		float YearSpread = 0.0f;      // 0..1: each year is wetter or drier than the mean by up to this part (one draw a year: a dry year, a wet year)
 		float SeasonSpread = 0.0f;    // 0..1: the same for each season of each year, on top of its year's
 		std::array<SeasonWeather, 4> Seasons{};   // by Season
@@ -39,15 +40,22 @@ namespace GB
 	};
 	// What the data says (the "climate" section of the game's pack), read once.
 	ClimateRules DefaultClimate();
-	// Reads the "climate" section: { "climate": { "daySeconds": s, "yearSpread": f, "seasonSpread": f, "seasons": { "<season>": { "wet": f, "persist": f,
+	// T395: the length of a season in seconds (SeasonDays x DaySeconds), and the shipped data's (SeasonClock's and NeedsConfig's defaults).
+	float SeasonSecondsOf(const ClimateRules& rules);
+	float DefaultSeasonSeconds();
+	float DefaultDaySeconds();
+	// Reads the "climate" section: { "climate": { "daySeconds": s, "seasonDays": d, "yearSpread": f, "seasonSpread": f, "seasons": { "<season>": { "wet": f, "persist": f,
 	// "storm": f, "snow": f, "heavy": f } } } }. A season given in part keeps the rest. No section changes nothing; on a mistake it says why and changes nothing.
 	std::string LoadClimate(const std::string& json, ClimateRules& rules);
 	std::string ClimateToJson(const ClimateRules& rules);   // the section's object
 
 	struct SeasonClock
 	{
-		float SeasonSeconds = 16800.0f;   // one season: two weeks of 1200 s days (NeedsConfig::DaySeconds); a year is four of them, 56 days
+		// one season (a year is four of them): T395, from the data (climate.seasonDays x climate.daySeconds; 8 x 1200 s shipped, 14 x 1200 without the key).
+		// A clock whose Climate is loaded after it is built takes the new length with FromClimate().
+		float SeasonSeconds = DefaultSeasonSeconds();
 		ClimateRules Climate = DefaultClimate();   // T14: the weather of each day (WeatherAt)
+		void FromClimate() { SeasonSeconds = SeasonSecondsOf(Climate); }
 
 		Season At(double seconds) const;
 		float Progress(double seconds) const;           // 0..1 through the current season

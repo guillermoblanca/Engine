@@ -1,11 +1,24 @@
 #include "GB/Game/Tribe.h"
+#include "GB/Game/BushKeeper.h"
+#include "GB/Game/Felling.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Game/FoodCeiling.h"
+#include "GB/Game/FieldPlacement.h"
+#include "GB/Game/FoodStock.h"
+#include "GB/Game/GroundFootprint.h"
+#include "GB/Game/HomeMeals.h"
+#include "GB/Game/Households.h"
+#include "GB/Game/ResearchSeats.h"
+#include "GB/Game/StockGoals.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/TribePriorities.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechModifiers.h"
+#include "GB/Game/Transplant.h"
+#include "GB/Game/TribeExtension.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/Game/WildSeeds.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include "GB/Telemetry/TelemetrySink.h"
 #include "GB/Gameplay/Resources.h"
@@ -328,6 +341,7 @@ namespace GB
 			if (!p->is_number_integer() || p->get<int>() < 0 || p->get<int>() > 1000) return "tribe: membersPerWell must be a whole number from 0 to 1000";
 			economy.MembersPerWell = p->get<int>();
 		}
+		if (std::string e = LoadShoreRules(t.dump(), economy.Shore); !e.empty()) return e;   // T396 (GB/Game/ShoreWater.h)
 		liveAgenda = agenda;
 		liveEconomy = economy;
 		return {};
@@ -361,12 +375,48 @@ namespace GB
 	}
 
 	Tribe::Tribe()
+		: m_Colony(std::make_unique<ColonyState>())   // T10 K4b-2: where m_Stores was among the members (after m_Store), before anything reads it
+		, m_HomesPart(std::make_unique<GB::Households>())   // T10 K13: the households (GB/Game/Households.h), where m_Households was
+		, m_ReachPart(std::make_unique<GB::WorkReach>())   // O5 (GB/Game/WorkReach.h)
 	{
 		Config.Roles = DefaultRoles();
 		Config.Agenda = DefaultAgenda();
 		Config.Economy = DefaultEconomy();
 		Config.Work = DefaultWorkRules();
 	}
+
+	Tribe::~Tribe() = default;   // T10 K4b-2: here, where ColonyState is complete (T10 K13: and Households)
+
+	// T10 K13: the households' accessors (GB/Game/Households.h), out of line because Tribe.h only declares its type
+	const std::vector<Tribe::Household>& Tribe::Households() const { return m_HomesPart->List(); }
+	float Tribe::HouseholdWorkAt(const Household& h, const glm::vec2& at) const { return HouseholdWork(h, at); }
+
+	void Tribe::AddExtension(std::unique_ptr<ITribeExtension> extension) { if (extension) m_Extensions.push_back(std::move(extension)); }   // T10 K5
+
+	// T10 K4b-2: the colony's accessors (GB/Game/ColonyState.h), out of line because Tribe.h only declares their types
+	void Tribe::SetPlayerClan(bool on) { m_Colony->PlayerClan = on; }
+	bool Tribe::PlayerClan() const { return m_Colony->PlayerClan; }
+	const ClanStores& Tribe::Stores() const { return m_Colony->Stores; }
+	ColonyOrders& Tribe::Colony() { return m_Colony->Orders; }
+	const ColonyOrders& Tribe::Colony() const { return m_Colony->Orders; }
+	ColonyDesignations& Tribe::Designations() { return m_Colony->Designations; }
+	const ColonyDesignations& Tribe::Designations() const { return m_Colony->Designations; }
+	WorkPriorities& Tribe::WorkTable() { return m_Colony->WorkTable; }
+	const WorkPriorities& Tribe::WorkTable() const { return m_Colony->WorkTable; }
+	StockGoals& Tribe::Goals() { return m_Colony->Goals; }
+	FarmZones& Tribe::Zones() { return m_Colony->Zones; }
+	const FarmZones& Tribe::Zones() const { return m_Colony->Zones; }
+	const StockGoals& Tribe::Goals() const { return m_Colony->Goals; }
+	HouseModules& Tribe::Modules() { return m_Colony->Modules; }
+	const HouseModules& Tribe::Modules() const { return m_Colony->Modules; }
+	RecipeChoices& Tribe::Choices() { return m_Colony->Choices; }
+	const RecipeChoices& Tribe::Choices() const { return m_Colony->Choices; }
+	Workshops& Tribe::Shops() { return m_Colony->Shops; }
+	const Workshops& Tribe::Shops() const { return m_Colony->Shops; }
+	ResearchQueue& Tribe::Research() { return m_Colony->Research; }
+	const ResearchQueue& Tribe::Research() const { return m_Colony->Research; }
+	const MealLog& Tribe::Meals() const { return m_Colony->Meals; }
+	const Routes& Tribe::RouteLog() const { return m_Colony->RouteLog; }
 
 	// ------------------------------------------------------------------ data: food, stock and the way a member walks
 	bool Tribe::IsFood(const std::string& item) const
@@ -432,7 +482,7 @@ namespace GB
 		m_Recipes = &recipes;
 		m_PosCache.clear();
 		m_CacheEntities = 0;
-		m_SightsWorld = nullptr;   // (the nodes' sights are listed again)
+		m_Perception.ListNodesAgain();   // (the nodes' sights are listed again)
 		RegisterNeedContent(gameplay.Library);
 	}
 
@@ -453,21 +503,20 @@ namespace GB
 	void Tribe::Clear()
 	{
 		m_Members.clear();
-		m_Orders.Clear();   // T268
-		m_Designations.Clear();   // T270
-		m_Work.Clear();   // T306
-		m_Goals.Clear();   // T307
-		m_Zones.Clear();   // T280
+		m_Colony->Orders.Clear();   // T268
+		m_Colony->Designations.Clear();   // T270
+		m_Colony->WorkTable.Clear();   // T306
+		m_Colony->Goals.Clear();   // T307
+		m_Colony->Zones.Clear();   // T280
 		m_Works.Clear();
-		m_Research.Reset();   // T324
-		m_Modules.Clear(); m_RecipeChoices.Clear();   // TALLERES 10, TL4 (prototype)
+		m_Colony->Research.Reset();   // T324
+		m_Colony->Modules.Clear(); m_Colony->Choices.Clear(); m_Colony->Shops.Clear();   // TALLERES 10, TL4 (prototype), TL2
 		m_Claims.Clear();
-		m_Log.clear();
-		m_Chronicle.Clear();
-		m_TelemetryKnown.clear();
-		m_TelemetryNext = 0.0;
+		m_Journal.Lines().clear();
+		m_Journal.Record().Clear();
+		m_Telemetry.Clear();
 		m_Store = Inventory(StoreSlots(), 0.0f);
-		m_Stores.Clear();
+		m_Colony->Stores.Clear();
 		m_Time = 0.0;
 		m_Clock = 0.0;
 		m_ClockSet = false;
@@ -484,40 +533,23 @@ namespace GB
 		m_EnsemblesAt = -1.0;
 		m_SiteWaiting.clear();
 		m_NoPlace.clear();
-		m_Households.clear();
-		m_Homes.clear();
-		m_Apprentices.clear();
-		m_Upgrades.clear();
+		m_HomesPart->Clear();   // (T10 K13: the households, the homes and the upgrades, GB/Game/Households.h)
+		m_WorkPart.ForgetApprentices();   // (N3, T10 K11: ClanWork)
 		m_Econ.Pantries.clear();
+		m_Colony->RouteLog.Clear();   // T372
 		ReplaceTrails(TrailState());   // T5c
-		m_Searches.clear();
-		m_HomeTimer = 0.0f;
-		m_HomeKnown = false;
-		m_Sounds.Clear();
+		m_Perception.Clear();   // T10 K7: the searches, the home ground's clock, the sounds, the sights and the occluders (ClanPerception::Clear)
 		m_Clan.Clear();
-		m_Sights.clear();
-		m_SightIndex.clear();
-		m_Occluders.clear();
 		m_PosCache.clear();
-		m_ByKind.clear();
-		m_SightSystems.clear();
-		m_SightCells.clear();
-		m_AgentCells.clear();
-		m_NodeSights = 0;
-		m_SightsWorld = nullptr;
 		m_Runtimes.clear();
 		m_Cursor = 0;
 		m_UpkeepTimer = m_SpoilTimer = 0.0f;
-		m_SightsTime = -1e9;
 		m_CostTotalMs = m_CostPeakMs = 0.0;
 		m_CostTicks = 0;
 		m_LodTimer = 0.0f;
-		m_OccBuilt.clear();
-		m_OccGrid.Clear();
-		m_Board.Clear();
-		m_BoardTimer = m_ReviewTimer = 0.0f;
+		m_WorkPart.ClearBoard();   // (the board and its two clocks, T10 K11: ClanWork)
 		m_Knowledge.Clear();
-		m_Explore = ExplorationState();   // (the regions stay: they are the world's)
+		m_ExplorePart.State() = ExplorationState();   // (the regions stay: they are the world's)
 		m_Society.Clear();   // (the spawner stays: it is the host's)
 		m_CampTimer = 0.0f;
 		m_FoodBy.clear();
@@ -562,28 +594,6 @@ namespace GB
 		if (burning == m_WasBurning || !HasFire()) return;
 		m_WasBurning = burning;
 		if (!m_Members.empty()) Say(m_Members.front(), burning ? "the campfire burns again" : "the campfire has no wood and goes out");
-	}
-
-	std::string Tribe::WhyNot(const TribeMember& m, const std::string& kind) const
-	{
-		const auto def = m_Defs.find(kind);
-		if (def != m_Defs.end() && m_Store.Count(def->second.Item) >= StoreCap(def->second.Item))
-			return "the store has enough " + def->second.Item + " (" + std::to_string(m_Store.Count(def->second.Item)) + "/" + std::to_string(StoreCap(def->second.Item)) + ")";
-		// what it remembers of that kind: it decides on its memory, not on what the world has (at the start it knows nothing)
-		int known = 0, empty = 0, claimed = 0, away = 0;
-		for (const auto& [name, e] : m.Mind.Memory.All())
-		{
-			if (e.Kind != kind) continue;
-			++known;
-			if (e.Amount == 0) ++empty;
-			else if (m_Claims.HeldByOther(name, m.Name)) ++claimed;
-			else if (const auto u = m.Unreachable.find(name); u != m.Unreachable.end() && u->second.first > m_Time) ++away;
-		}
-		if (known == 0) return "it knows no " + kind + " yet";
-		if (empty == known) return "every " + kind + " it knows is empty: it waits for them to regrow or looks for more";
-		if (claimed > 0 && claimed + empty == known) return "the " + kind + " nodes it knows are taken by others";
-		if (away > 0) return "the " + kind + " it knows could not be reached a moment ago";
-		return "the " + kind + " it knows are not worth the walk now";
 	}
 
 	// What the clan needs now, the only things worth looking for far from what it knows (explore, expeditions): food when it is short of it, what
@@ -633,57 +643,6 @@ namespace GB
 				if (pick.empty() || h > top || (h == top && slot.Id < pick)) { pick = slot.Id; top = h; }
 			}
 		return !best.empty() ? best : night ? needed : std::string();
-	}
-
-	// The clan knows its home ground (it was founded there and walks it every day): every node within HomeRadius + HomeFalloff of the camp is on the
-	// clan's map with what it holds, refreshed every 30 s, and the members learn it at the camp (Share). Without it the nine reed beds of a
-	// village's own patch, 40 m off on the far side, were never seen: 2 reed gathers in 20 minutes while every shelter waited for its roof.
-	void Tribe::KnowHome(float dt)
-	{
-		m_HomeTimer -= dt;
-		if (m_HomeTimer > 0.0f) return;
-		const bool founding = !m_HomeKnown;
-		m_HomeTimer = 30.0f;
-		if (m_Sights.empty()) RefreshSights();
-		const float radius = Config.Exploration.HomeRadius + Config.Exploration.HomeFalloff;   // (the home ground and its edge: a village's own patch reaches ~85 m)
-		for (const Sight& s : m_Sights)
-		{
-			if (glm::distance(s.Pos, Config.Economy.Camp) > radius) continue;
-			const AbilitySystemComponent* node = m_Gameplay->Find(s.Name);
-			const int amount = node && node->Attributes().Has("Amount") ? ResourceSystem::Amount(*node) : s.Amount;
-			m_Clan.Observe({ s.Name, s.Kind, s.Pos, amount, m_Time, false });
-		}
-		if (founding)   // the first members were born there: they know it already, without waiting for their first visit to the camp
-			for (TribeMember& m : m_Members) if (!m.Dead) m.Mind.Memory.Merge(m_Clan);
-		m_HomeKnown = true;
-	}
-
-	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const
-	{
-		std::vector<ProductivityCell> out;
-		cell = std::max(cell, 2.0f);
-		struct Source { glm::vec2 Pos; float Worth; };
-		std::vector<Source> sources;
-		for (const auto& [name, e] : m_Clan.All())
-		{
-			const auto def = m_Defs.find(e.Kind);
-			if (def == m_Defs.end() || (def->second.Item != item && def->second.ExtraItem != item)) continue;
-			if (glm::distance(e.Pos, Config.Economy.Camp) > radius + 3.0f * reach) continue;
-			const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity);
-			sources.push_back({ e.Pos, amount * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f) });
-		}
-		if (sources.empty()) return out;
-		const int n = static_cast<int>(std::ceil(radius / cell));
-		for (int j = -n; j <= n; ++j)
-			for (int i = -n; i <= n; ++i)
-			{
-				const glm::vec2 p = Config.Economy.Camp + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * cell;
-				if (glm::distance(p, Config.Economy.Camp) > radius) continue;
-				float v = 0.0f;
-				for (const Source& s : sources) v += s.Worth * Falloff(glm::distance(p, s.Pos), reach);
-				if (v > 0.01f) out.push_back({ p, v });
-			}
-		return out;
 	}
 
 	bool Tribe::KnowsNearHome(const TribeMember& m, const std::string& item) const
@@ -736,21 +695,166 @@ namespace GB
 		return StandingSpot(m, FirePos(), angle, 1.3f, false);
 	}
 
-	void Tribe::Say(const TribeMember& m, const std::string& text)
+	void Tribe::Say(const TribeMember& m, const std::string& text) { m_Journal.Say(*this, m_Telemetry, m_Time, Config.Simulation.LogLines, m, text); }
+
+	// ------------------------------------------------------------------ T10 K4: the context of the components and the tribe's services (TribeContext.h)
+	TribeContext Tribe::Context()
 	{
-		char t[32];
-		std::snprintf(t, sizeof t, "%6.1f ", m_Time);
-		m_Log.push_back(t + m.Name + " (" + m.Role + ") " + text);
-		m_Chronicle.Event(m_Time, m.Name, text);
-		if (m_Telemetry) EmitEvent("say", m.Name, std::string(), std::string(), text);
-		if (m_History) Chronicled(m, text);
-		if (static_cast<int>(m_Log.size()) > Config.Simulation.LogLines + Config.Simulation.LogLines / 4)   // a ring: the oldest quarter goes at once
-			m_Log.erase(m_Log.begin(), m_Log.begin() + static_cast<std::ptrdiff_t>(m_Log.size() - static_cast<size_t>(Config.Simulation.LogLines)));
+		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
+			m_Logistics, m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog,
+			m_Colony->Designations, m_Colony->Choices }, m_Do,
+			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_TrailsPart.State(), m_ReachPart.get() };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
 	}
+	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
+
+	glm::vec2 Tribe::Services::Where(const TribeMember& m) const { return m_Tribe.Where(m); }
+	size_t Tribe::Services::IndexOf(const TribeMember& m) const { return m_Tribe.IndexOf(m); }
+	glm::vec2 Tribe::Services::CampSpot(const TribeMember& m) const { return m_Tribe.CampSpot(m); }
+	bool Tribe::Services::Order(TribeMember& m, const std::string& orders) { return m_Tribe.Order(m, orders); }
+	bool Tribe::Services::HasFailed(const TribeMember& m) const { return m_Tribe.HasFailed(m); }
+	TribePlacedList Tribe::Services::Placements() const { return m_Tribe.Placements(); }
+	void Tribe::Services::Say(const TribeMember& m, const std::string& text) { m_Tribe.Say(m, text); }
+	int Tribe::Services::InFlight(const std::string& site, const std::string& item) const { return m_Tribe.InFlight(site, item); }
+	void Tribe::Services::UpdateGoals() { m_Tribe.UpdateGoals(); }
+	glm::vec2 Tribe::Services::SleepSpot(const TribeMember& m) const { return m_Tribe.SleepSpot(m); }
+	bool Tribe::Services::IsFood(const std::string& item) const { return m_Tribe.IsFood(item); }
+	const TribeMember* Tribe::Services::FindMember(const std::string& name) const { return m_Tribe.FindMember(name); }
+	float Tribe::Services::SurvivalFactor(const Job& job) const { return m_Tribe.SurvivalFactor(job); }
+	void Tribe::Services::TellClan(const std::string& text) { m_Tribe.TellClan(text); }
+	void Tribe::Services::NoteClan(const std::string& text) { m_Tribe.NoteClan(text); }
+	bool Tribe::Services::ClanKnows(const Recipe& r) const { return m_Tribe.ClanKnows(r); }
+	float Tribe::Services::Hour() const { return m_Tribe.Hour(); }
+	Season Tribe::Services::CurrentSeason() const { return m_Tribe.CurrentSeason(); }
+	double Tribe::Services::WorldSeconds() const { return m_Tribe.WorldSeconds(); }
+	float Tribe::Services::AgendaFactor(const std::string& role, const std::string& kind, float hour, Season season) const { return m_Tribe.AgendaFactor(role, kind, hour, season); }
+	float Tribe::Services::MemberWeight(const TribeMember& m, const std::string& kind) const { return m_Tribe.MemberWeight(m, kind); }
+	std::string Tribe::Services::SkillFamilyOf(const std::string& kind) const { return m_Tribe.SkillFamilyOf(kind); }
+	bool Tribe::Services::HasFire() const { return m_Tribe.HasFire(); }
+	std::vector<TribeSettlementSite> Tribe::Services::SettlementSites() const { return m_Tribe.SettlementSites(); }
+	void Tribe::Services::EmitEvent(const char* kind, const std::string& who, const std::string& other, const std::string& result, const std::string& text) { m_Tribe.EmitEvent(kind, who, other, result, text); }
+	int Tribe::Services::FoodIn(const Inventory& inv) const { return m_Tribe.FoodIn(inv); }
+	const TribeHousehold* Tribe::Services::HouseholdOf(const std::string& member) const { return m_Tribe.HouseholdOf(member); }
+	const Inventory* Tribe::Services::Pantry(const std::string& household) const { return m_Tribe.Pantry(household); }
+	bool Tribe::Services::ModuleUseSpot(const std::string& site, glm::vec2& at) const { return m_Tribe.m_Colony->Modules.UseSpot(m_Tribe.Context(), site, at); }
+	bool Tribe::Services::ModuleWorkOpenFor(const std::string& house, const std::string& kind, const TribeMember* asking) const { return m_Tribe.Modules().WorkOpenFor(m_Tribe.Context(), house, kind, asking); }
+	bool Tribe::Services::HomeDines(const std::string& home) const { return HomeMeals::Dines(m_Tribe.Context(), home); }
+	bool Tribe::Services::TechKnows(const std::string& verb) const { return TechVerbs::Knows(m_Tribe, verb); }
+	std::string Tribe::Services::TechWhyNot(const std::string& kind, const std::string& what) const { return TechVerbs::WhyNot(m_Tribe, kind, what); }
+	std::string Tribe::Services::TransplantHeld(const std::string& node, const glm::vec2& at) const { return Transplant::Held(m_Tribe, node, at); }
+	std::string Tribe::Services::TransplantWhyNot(const TribeMember& m, const std::string& node, const glm::vec2& to) const { return Transplant::WhyNot(m_Tribe, m, node, to); }
+	std::string Tribe::Services::TransplantPrepare(const TribeMember& m, const std::string& text, ColonyMandate& d) const { return Transplant::Prepare(m_Tribe, m, text, d); }
+	int Tribe::Services::TransplantStep(TribeMember& m, ColonyMandate& d, std::string& why) { return static_cast<int>(Transplant::Step(m_Tribe, m, d, why)); }
+	void Tribe::Services::TransplantAbandon(TribeMember& m, const ColonyMandate& d) { Transplant::Abandon(m_Tribe, m, d); }
+	void Tribe::Services::Decide(TribeMember& m) { m_Tribe.Decide(m); }
+	bool Tribe::Services::Execute(TribeMember& m, const UtilityOption& option) { return m_Tribe.Execute(m, option); }
+	void Tribe::Services::Finish(TribeMember& m) { m_Tribe.Finish(m); }
+	TribeMember* Tribe::Services::MemberNamed(const std::string& name) { return m_Tribe.MemberNamed(name); }
+	bool Tribe::Services::IsBusy(const TribeMember& m) const { return m_Tribe.IsBusy(m); }
+	std::string Tribe::Services::WhyFailed(const TribeMember& m) const { return m_Tribe.WhyFailed(m); }
+	int Tribe::Services::ExecuteSettlement(TribeMember& m, const UtilityOption& o) { return m_Tribe.ExecuteSettlement(m, o); }
+	bool Tribe::Services::SiteWorkable(const std::string& site) const { return m_Tribe.SiteWorkable(site); }
+	void Tribe::Services::SettlementOptions(TribeMember& m, std::vector<UtilityOption>& opts) const { m_Tribe.SettlementOptions(m, opts); }
+	bool Tribe::Services::ExecuteSocial(TribeMember& m, const UtilityOption& option) { return m_Tribe.ExecuteSocial(m, option); }
+	std::string Tribe::Services::DepositPlace(const TribeMember& m, glm::vec2& where) const { return m_Tribe.DepositPlace(m, where); }
+	float Tribe::Services::Mood(const std::string& member) const { return m_Tribe.Mood(member); }
+	void Tribe::Services::TrailNote(const std::string& text) { m_Tribe.TrailNote(text); }
+	std::map<std::string, int> Tribe::Services::SiteDemand() const { return m_Tribe.SiteDemand(); }
+	float Tribe::Services::StockWanted(const std::string& item) const { return m_Tribe.StockWanted(item); }
+	void Tribe::Services::Practise(TribeMember& m, const std::string& activity, const std::string& key, float units) { m_Tribe.Practise(m, activity, key, units); }
+	void Tribe::Services::Tell(const std::vector<KnowledgeEvent>& events) { m_Tribe.Tell(events); }
+	void Tribe::Services::ShareAtlas(TribeMember& m) { m_Tribe.ShareAtlas(m); }
+	int Tribe::Services::StoreCap(const std::string& item) const { return m_Tribe.StoreCap(item); }
+	bool Tribe::Services::KnowsNodeOf(const std::string& item, bool clanOnly) const { return m_Tribe.KnowsNodeOf(item, clanOnly); }
+	bool Tribe::Services::CanGatherItem(const TribeMember& m, const std::string& item) const { return m_Tribe.CanGatherItem(m, item); }
+	bool Tribe::Services::NeededNow(const std::string& item, bool hungry) const { return m_Tribe.NeededNow(item, hungry); }
+	float Tribe::Services::FoodShortage() const { return m_Tribe.FoodShortage(); }
+	std::string Tribe::Services::FirstFood(const Inventory& inv) const { return m_Tribe.FirstFood(inv); }
+	void Tribe::Services::PostJobs() { m_Tribe.PostJobs(); }
+	void Tribe::Services::Share(TribeMember& m) { m_Tribe.Share(m); }
+	bool Tribe::Services::MoveCamp(const glm::vec2& to, const std::string& why) { return m_Tribe.MoveCamp(to, why); }
+	const std::string& Tribe::Services::ClanName() const { return m_Tribe.ClanName(); }
+	float Tribe::Services::Defense() const { return m_Tribe.Defense(); }
+	void Tribe::Services::ClanEvent(const std::string& event) { m_Tribe.ClanEvent(event); }
+	// K11 (ClanWork)
+	void Tribe::Services::PlanEconomy() { m_Tribe.PlanEconomy(); }
+	void Tribe::Services::PostSettlementJobs() { m_Tribe.PostSettlementJobs(); }
+	void Tribe::Services::PostEconomyJobs() { m_Tribe.PostEconomyJobs(); }
+	void Tribe::Services::PostExpedition() { m_Tribe.PostExpedition(); }
+	void Tribe::Services::PostConflictJobs() { m_Tribe.PostConflictJobs(); }
+	void Tribe::Services::PostStockGoals() { m_Tribe.m_Colony->Goals.Post(m_Tribe); }
+	void Tribe::Services::PostBushes() { Felling::Post(m_Tribe); BushKeeper::Post(m_Tribe); }   // (UNI-1: B's trees of the world made nodes by the camp, Felling.h, before the bushes as in B)
+	float Tribe::Services::QualityOfLife() const { return m_Tribe.QualityOfLife(); }
+	void Tribe::Services::WithdrawUnknown(JobBoard& board) { TechVerbs::Withdraw(m_Tribe, board); }
+	float Tribe::Services::StockFor(const std::string& item, size_t members) const { return m_Tribe.StockFor(item, members); }
+	bool Tribe::Services::FoodCeilingReached() const { return FoodCeiling::Reached(m_Tribe); }
+	float Tribe::Services::FoodUnitsFor(const std::string& item, float days, float mouths) const { return FoodStock::UnitsFor(m_Tribe, item, days, mouths); }
+	float Tribe::Services::StoreKeep() const { return m_Tribe.StoreKeep(); }
+	int Tribe::Services::Stored(const std::string& item) const { return m_Tribe.Stored(item); }
+	bool Tribe::Services::ToolsReady() const { return m_Tribe.ToolsReady(); }
+	float Tribe::Services::FireFuel() const { return m_Tribe.FireFuel(); }
+	bool Tribe::Services::FireBurning() const { return m_Tribe.FireBurning(); }
+	float Tribe::Services::FoodDays() const { return m_Tribe.FoodDays(); }
+	std::string Tribe::Services::CraftStation(const std::string& recipe) const { return m_Tribe.CraftStation(recipe); }
+	float Tribe::Services::RoleWeight(const std::string& role, const std::string& kind) const { return m_Tribe.RoleWeight(role, kind); }
+	// K12a (ClanLogistics)
+	int Tribe::Services::CarryLimit(const TribeMember& m) const { return m_Tribe.CarryLimit(m); }
+	float Tribe::Services::TechModifier(const std::string& key) const { return TechModifiers::Of(m_Tribe, key); }
+	bool Tribe::Services::StationAt(const std::string& station, glm::vec2* where) const { return m_Tribe.StationAt(station, where); }   // K12a-2 (the job pipeline)
+	// K12b (ClanStores, HomeMeals, UseLearning, WildSeeds)
+	bool Tribe::Services::StationAvailable(const std::string& station) const { return m_Tribe.StationAvailable(station); }
+	bool Tribe::Services::ClanKnowsBuilding(const BuildingDef& def) const { return m_Tribe.ClanKnowsBuilding(def); }
+	SitePlacement Tribe::Services::SitePlacementFor(const BuildingDef& def) const { return m_Tribe.SitePlacementFor(def); }
+	float Tribe::Services::VillageReach() const { return m_Tribe.VillageReach(); }
+	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) { return m_Tribe.StartSite(building, at, name, yawDegrees); }
+	void Tribe::Services::ForgetPlacements() { m_Tribe.ForgetPlacements(); }
+	const std::vector<TribeHousehold>& Tribe::Services::Households() const { return m_Tribe.Households(); }
+	bool Tribe::Services::StationAt(const std::string& station) const { return m_Tribe.StationAt(station); }
+	int Tribe::Services::Beds() const { return m_Tribe.Beds(); }
+	bool Tribe::Services::TelemetryOn() const { return static_cast<bool>(m_Tribe.m_Telemetry); }
+	bool Tribe::Services::CanFarm(const TribeMember& m) const { return m_Tribe.CanFarm(m); }
+	const std::map<std::string, std::pair<int, double>>& Tribe::Services::Searches() const { return m_Tribe.m_Perception.Searches(); }
+	// T10 K13: what HouseModules (IHouseServices) and Households (IHouseholdServices) ask
+	bool Tribe::Services::CanBuild(const std::string& building) const { return m_Tribe.CanBuild(building); }
+	std::string Tribe::Services::CancelSite(const std::string& site, std::map<std::string, int>* returned) { return m_Tribe.CancelSite(site, returned); }
+	const std::function<float(float, float)>& Tribe::Services::GroundHeight() const { return m_Tribe.m_Ground; }
+	void Tribe::Services::ReadPlacementsAgain() { m_Tribe.m_PlacedAt = -1.0; m_Tribe.ForgetPlacements(); }
+	const std::vector<TribeSight>& Tribe::Services::Sights() const { return m_Tribe.m_Perception.Sights(); }
+	void Tribe::Services::OutsideGround(std::vector<GroundRect>& out) const { if (m_Tribe.m_Outside.Ground) m_Tribe.m_Outside.Ground(m_Tribe, out); }
+	bool Tribe::Services::PlayerClan() const { return m_Tribe.PlayerClan(); }
+	glm::vec2 Tribe::Services::FirePos() const { return m_Tribe.FirePos(); }
+	const std::vector<TribeSight>& Tribe::Services::SightsNow()
+	{
+		if (m_Tribe.m_Perception.Sights().empty()) m_Tribe.m_Perception.Refresh(m_Tribe.Context(), m_Tribe.m_PosCache, m_Tribe.m_CacheEntities);   // T10 K7: the senses (GB/Game/ClanPerception.h)
+		return m_Tribe.m_Perception.Sights();
+	}
+	// K12b-2 (FarmZones, Workshops)
+	const ProductionPlan& Tribe::Services::Plan() const { return m_Tribe.Plan(); }
+	bool Tribe::Services::ClanKnowsTech(const std::string& tech) const { return m_Tribe.ClanKnowsTech(tech); }
+	Field& Tribe::Services::MarkField(const glm::vec2& origin, int plots) { return m_Tribe.MarkField(origin, plots); }
+	Stockpile* Tribe::Services::AddStockpile(const std::string& name, const glm::vec2& pos, const std::string& kind) { return m_Tribe.AddStockpile(name, pos, kind); }
+	std::vector<GroundRect> Tribe::Services::TakenGround() const { return GB::TakenGround(m_Tribe); }
+	std::optional<glm::vec2> Tribe::Services::FieldOriginFor(const glm::vec2& wanted, int plots) const { return GB::FieldOriginFor(m_Tribe, wanted, plots); }
+	void Tribe::Services::ForgetPosition(const std::string& node) { m_Tribe.m_PosCache.erase(node); }
+	const SceneryHost& Tribe::Services::Scenery() const { return m_Tribe.Scenery(); }
+	const std::function<float(float, float)>& Tribe::Services::Soil() const { return m_Tribe.Soil(); }
+	const std::vector<EnsembleState>& Tribe::Services::Ensembles() const { return m_Tribe.Ensembles(); }
+	bool Tribe::Services::IsProfession(const TribeMember& m, const std::string& family) const { return m_Tribe.IsProfession(m, family); }
+	void Tribe::Services::Witnessed(const TribeMember& m, const std::string& recipe, const std::string& node) { m_Tribe.Witnessed(m, recipe, node); }
+	bool Tribe::Services::SetGoal(const std::string& what, int n, std::string& why)
+	{
+		const StockGoals::Reply g = m_Tribe.Goals().Set(m_Tribe, what, n);
+		if (!g.Ok) why = g.Text;
+		return g.Ok;
+	}
+	int Tribe::Services::GoalHave(const std::string& what) const { return StockGoals::Have(m_Tribe, what); }
+
+	// T10 K7: the senses are in GB/Game/ClanPerception.h; these two keep their callers (the editor's map, and the jobs that end at the camp)
+	std::vector<Tribe::ProductivityCell> Tribe::ProductivityMap(const std::string& item, float cell, float radius, float reach) const { return m_Perception.ProductivityMap(Context(), item, cell, radius, reach); }
+	void Tribe::Share(TribeMember& m) { TribeContext ctx = Context(); m_Perception.Share(ctx, m); }
 
 	void Tribe::Shout(const std::string& who, const glm::vec2& pos, float radius)
 	{
-		m_Sounds.Emit("scream", who, "", pos, radius, m_Time);
+		m_Perception.Sounds().Emit("scream", who, "", pos, radius, m_Time);
 	}
 
 	std::map<std::string, float> Tribe::NeedLevels(const TribeMember& m) const
@@ -855,7 +959,7 @@ namespace GB
 			if (m_Members[i].Abstract) SetDetail(m_Members[i], true);
 			m_Claims.ReleaseBy(name);
 			m_Board.Release(name);
-			m_Orders.Drop(*this, m_Members[i]);   // T268 (T333: a cutting carried goes back in the ground)
+			{ TribeContext ctx = Context(); m_Colony->Orders.Drop(ctx, m_Members[i]); }   // T268 (T333: a cutting carried goes back in the ground)
 			m_Members.erase(m_Members.begin() + static_cast<std::ptrdiff_t>(i));
 			m_Knowledge.Leave(name);
 			m_Society.Leave(name);
@@ -894,203 +998,6 @@ namespace GB
 		// (the berries that spoiled here every SpoilSeconds now go off by their shelf life: StepEconomy, E6)
 	}
 
-	// ------------------------------------------------------------------ the senses
-	void Tribe::RefreshSights()
-	{
-		m_SightsTime = m_Time;
-		auto cellOf = [](const glm::vec2& p) { return (static_cast<long long>(static_cast<int>(std::floor(p.x / kSightCell))) << 32) ^ static_cast<long long>(static_cast<unsigned>(static_cast<int>(std::floor(p.y / kSightCell)))); };
-		bool occluders = false;
-		// A new revision with the same nodes and wells (an animal born or killed, a building's system made) changes nothing here: only a node or a
-		// well made or removed lists them again (the three clans of a big world rebuilt eleven thousand sights at every birth).
-		if (m_SightsWorld == m_Gameplay && m_SightsRevision != m_Gameplay->Revision() && !m_SightsMissing)
-		{
-			const auto& nodes = m_Gameplay->WithTag("Resource.Node");
-			const auto& wells = m_Gameplay->WithTag("Interactive.Well");
-			bool same = nodes.size() + wells.size() == m_SightSet.size();
-			for (size_t i = 0; same && i < nodes.size(); ++i) same = m_SightSet[i].first == nodes[i].System && m_SightSet[i].second == *nodes[i].Name;
-			for (size_t i = 0; same && i < wells.size(); ++i) same = m_SightSet[nodes.size() + i].first == wells[i].System && m_SightSet[nodes.size() + i].second == *wells[i].Name;
-			if (same) m_SightsRevision = m_Gameplay->Revision();
-		}
-		// (a node whose entity was not there yet is looked for again when the scene's entities change)
-		if (m_SightsWorld != m_Gameplay || m_SightsRevision != m_Gameplay->Revision() || (m_SightsMissing && m_Entities->Count() != m_CacheEntities))
-		{
-			m_SightsMissing = false;
-			// the nodes of the scene: listed again only when a system is made or removed (nodes do not move, nor change kind)
-			m_Sights.clear();
-			m_SightIndex.clear();
-			m_ByKind.clear();
-			m_SightSystems.clear();
-			m_SightCells.clear();
-			if (m_Entities->Count() != m_CacheEntities) { m_PosCache.clear(); m_CacheEntities = m_Entities->Count(); }
-			for (const auto& [name, system] : m_Gameplay->Systems())   // (nothing is made or removed here: no copy of the thousands of names)
-			{
-				const AbilitySystemComponent* asc = system.get();
-				if (!asc) continue;
-				std::string kind;
-				if (asc->HasTag("Resource.Node"))
-				{
-					// the kind is the first segment after "Resource.Node." of its tags (in their order, which is the defs' order): read off the
-					// sorted tags instead of asking for every kind of node in turn
-					static const std::string prefix = "Resource.Node.";
-					const auto& tags = asc->Tags().All();
-					for (auto it = tags.lower_bound(prefix); it != tags.end() && it->first.compare(0, prefix.size(), prefix) == 0 && kind.empty(); ++it)
-					{
-						const std::string id = it->first.substr(prefix.size(), it->first.find('.', prefix.size()) - prefix.size());
-						if (m_Defs.count(id)) kind = id;
-					}
-				}
-				else if (asc->HasTag("Interactive.Well")) kind = "well";
-				if (kind.empty()) continue;
-				auto cached = m_PosCache.find(name);
-				if (cached == m_PosCache.end())
-				{
-					const EntityId id = m_Entities->FindByName(name);
-					if (id == NullEntity) { m_SightsMissing = true; continue; }
-					const glm::vec4 p = m_Entities->WorldMatrix(id)[3];
-					cached = m_PosCache.emplace(name, glm::vec2(p.x, p.z)).first;
-				}
-				Sight s;
-				s.Name = name;
-				s.Kind = kind;
-				s.Pos = cached->second;
-				m_SightIndex[name] = m_Sights.size();
-				m_ByKind[kind].push_back(m_Sights.size());
-				m_SightCells[cellOf(s.Pos)].push_back(m_Sights.size());
-				m_Sights.push_back(std::move(s));
-				m_SightSystems.push_back(asc);
-			}
-			m_NodeSights = m_Sights.size();
-			m_SightsWorld = m_Gameplay;
-			m_SightsRevision = m_Gameplay->Revision();
-			m_SightSet.clear();   // (what the next revisions compare against)
-			for (const auto* list : { &m_Gameplay->WithTag("Resource.Node"), &m_Gameplay->WithTag("Interactive.Well") })
-				for (const GameplayWorld::Tagged& t : *list) m_SightSet.emplace_back(t.System, *t.Name);
-			occluders = true;
-		}
-		else
-		{
-			// the members of the last refresh go (they are filed again below)
-			for (size_t i = m_NodeSights; i < m_Sights.size(); ++i) m_SightIndex.erase(m_Sights[i].Name);
-			m_Sights.resize(m_NodeSights);
-		}
-		// what is left in each node; the occluders change only when a tree or a rock is used up or grows back
-		for (size_t i = 0; i < m_NodeSights; ++i)
-		{
-			Sight& s = m_Sights[i];
-			const int amount = s.Kind == "well" ? static_cast<int>(m_SightSystems[i]->Attribute("Water")) : ResourceSystem::Amount(*m_SightSystems[i]);
-			if ((s.Kind == "tree" || s.Kind == "rock") && (amount > 0) != (s.Amount > 0)) occluders = true;
-			s.Amount = amount;
-		}
-		if (occluders)
-		{
-			m_Occluders.clear();
-			for (size_t i = 0; i < m_NodeSights; ++i)
-				if ((m_Sights[i].Kind == "tree" || m_Sights[i].Kind == "rock") && m_Sights[i].Amount > 0) m_Occluders.push_back({ m_Sights[i].Name, m_Sights[i].Pos, m_Sights[i].Kind == "tree" ? 0.6f : 0.9f });
-			bool same = m_Occluders.size() == m_OccBuilt.size();
-			for (size_t i = 0; same && i < m_Occluders.size(); ++i) same = m_Occluders[i].Id == m_OccBuilt[i].Id;
-			if (!same) { m_OccGrid.Build(m_Occluders); m_OccBuilt = m_Occluders; }   // trees and rocks stay where they are: only felled ones change the set
-		}
-		m_AgentCells.clear();
-		for (const TribeMember& m : m_Members)
-		{
-			if (m.Dead || !m.Body) continue;
-			Sight s;
-			s.Name = m.Name;
-			s.Kind = "agent";
-			s.Pos = Where(m);
-			m_SightIndex[m.Name] = m_Sights.size();
-			m_AgentCells[cellOf(s.Pos)].push_back(m_Sights.size());
-			m_Sights.push_back(std::move(s));
-		}
-	}
-
-	// Turns the head (it follows the way it walks, and scans all round when it stands still) and sees what is in view.
-	void Tribe::Look(TribeMember& m)
-	{
-		AgentMind& mind = m.Mind;
-		const glm::vec2 pos = Where(m);
-		if (!mind.HasLast)
-		{
-			mind.LastPos = pos;
-			mind.HasLast = true;
-			mind.ScanAngle = std::atan2(mind.Facing.y, mind.Facing.x);
-		}
-		const glm::vec2 moved = pos - mind.LastPos;
-		if (glm::length(moved) > 0.2f)
-		{
-			mind.Facing = glm::normalize(moved);
-			mind.ScanAngle = std::atan2(mind.Facing.y, mind.Facing.x);
-		}
-		else
-		{
-			mind.ScanAngle += 1.0f;
-			if (mind.ScanAngle > kPi) mind.ScanAngle -= 2.0f * kPi;
-			mind.Facing = { std::cos(mind.ScanAngle), std::sin(mind.ScanAngle) };
-		}
-		mind.LastPos = pos;
-
-		mind.Visible.clear();
-		const float reach = std::max(Config.Vision.Range, Config.Vision.NearRange);
-		const int cx0 = static_cast<int>(std::floor((pos.x - reach) / kSightCell)), cx1 = static_cast<int>(std::floor((pos.x + reach) / kSightCell));
-		const int cz0 = static_cast<int>(std::floor((pos.y - reach) / kSightCell)), cz1 = static_cast<int>(std::floor((pos.y + reach) / kSightCell));
-		for (int cx = cx0; cx <= cx1; ++cx)
-			for (int cz = cz0; cz <= cz1; ++cz)
-		{
-			const long long key = (static_cast<long long>(cx) << 32) ^ static_cast<long long>(static_cast<unsigned>(cz));
-			for (const auto* cells : { &m_SightCells, &m_AgentCells })
-		{
-			const auto cell = cells->find(key);
-			if (cell == cells->end()) continue;
-			for (const size_t index : cell->second)
-		{
-			const Sight& s = m_Sights[index];
-			if (s.Kind == "agent" && s.Name == m.Name) continue;
-			if (!CanSeeIn(Config.Vision, pos, mind.Facing, s.Pos, m_OccGrid, s.Name)) continue;
-			if (!mind.Memory.Refresh(s.Name, s.Pos, s.Amount, m_Time)) mind.Memory.Observe({ s.Name, s.Kind, s.Pos, s.Amount, m_Time, false });
-			if (mind.Visible.size() < 12) mind.Visible.push_back(s.Name);
-		}
-		}
-		}
-		// what it remembers here and is no longer there (felled, taken)
-		std::vector<std::string> gone;
-		for (const auto& [name, e] : mind.Memory.All())
-			if (e.Kind != "agent" && InCone(Config.Vision, pos, mind.Facing, e.Pos) && m_SightIndex.find(name) == m_SightIndex.end()) gone.push_back(name);
-		for (const std::string& name : gone) mind.Memory.Forget(name);
-		for (const std::string& name : gone) if (m.Gone.size() < 64) m.Gone.push_back(name);   // H12: the clan forgets them too when it tells it at the camp
-		if (m_Time - mind.ExpiredAt >= 10.0) { mind.Memory.Expire(m_Time, Config.Memory); mind.ExpiredAt = m_Time; }
-	}
-
-	void Tribe::Listen(TribeMember& m)
-	{
-		AgentMind& mind = m.Mind;
-		if (mind.HeardSeq > m_Sounds.LastSeq()) mind.HeardSeq = m_Sounds.LastSeq();   // the bus started over (a loaded game)
-		const std::vector<SoundEvent> heard = m_Sounds.Heard(m.Name, Where(m), Config.Community.Hearing, mind.HeardSeq);
-		mind.Heard.clear();
-		AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
-		for (const SoundEvent& e : heard)
-		{
-			mind.HeardSeq = std::max(mind.HeardSeq, e.Seq);
-			if (e.Kind == "chop" && !e.Subject.empty()) mind.Memory.Observe({ e.Subject, "tree", e.Pos, -1, e.Time, true });
-			else if (e.Kind == "steps" || e.Kind == "scream") mind.Memory.Observe({ e.Source, "agent", e.Pos, -1, e.Time, true });
-			if (e.Kind == "scream" && asc) SatisfyNeed(*asc, NeedName::Safety, -35.0f);
-			if (mind.Heard.size() < 6) mind.Heard.push_back(e.Kind + " from " + e.Source);
-		}
-	}
-
-	// At the camp the members tell the clan what they know and learn what the others told.
-	void Tribe::Share(TribeMember& m)
-	{
-		if (glm::distance(Where(m), Config.Economy.Camp) > Config.Community.NearCampRadius) return;
-		Tell(m_Knowledge.Share(m.Name));   // what it has found out (H11): a few names, cheap on every visit
-		if (m_Time - m.Mind.SharedAt < static_cast<double>(Config.Community.ShareSeconds)) return;   // (merging whole memories is not cheap: not on every visit)
-		m.Mind.SharedAt = m_Time;
-		for (const std::string& name : m.Gone) m_Clan.Forget(name);   // what it found gone (an older sighting the clan kept would send others there again)
-		m.Gone.clear();
-		m_Clan.Merge(m.Mind.Memory);
-		m.Mind.Memory.Merge(m_Clan);
-		ShareAtlas(m);   // H12: the ground it saw joins the clan's map
-	}
-
 	// ------------------------------------------------------------------ the needs
 	void Tribe::StepNeeds(TribeMember& m, float dt)
 	{
@@ -1123,7 +1030,7 @@ namespace GB
 		m.Cause = !cause.empty() ? cause : asc ? CauseOfDeath(*asc) : "Unknown";
 		m_Claims.ReleaseBy(m.Name);
 		m_Board.Release(m.Name);
-		m_Orders.Drop(*this, m);   // T268 (T333: a cutting carried goes back in the ground)
+		{ TribeContext ctx = Context(); m_Colony->Orders.Drop(ctx, m); }   // T268 (T333: a cutting carried goes back in the ground)
 		m.Job = "dead";
 		m.Detail.clear();
 		std::string error;
@@ -1173,8 +1080,8 @@ namespace GB
 		m_Cost.Thinks = m_Cost.Budget = m_Cost.Due = 0;
 		m_Cost.ThinkMs = 0.0;
 		m_Time += static_cast<double>(dt);
-		if (m_Chronicle.Due(m_Time)) RecordRow();
-		if (m_Telemetry && m_Time + 1e-6 >= m_TelemetryNext) EmitTelemetry();
+		if (m_Journal.Record().Due(m_Time)) RecordRow();
+		if (m_Telemetry.Due(m_Time)) EmitTelemetry();
 		// (H16: the milliseconds of each part, for `stats ai` and the scale tests; laps of the wall clock, never read by the simulation)
 		auto mark = std::chrono::steady_clock::now();
 		auto lap = [&mark](double& into)
@@ -1187,8 +1094,9 @@ namespace GB
 		Upkeep(dt);
 		StepEconomy(dt);   // H18: spoilage and the fields (TribeEconomy.cpp)
 		PlanSettlement(dt);   // what to build next (H8; nothing without buildings)
-		m_Modules.Step(*this);   // TALLERES 10 (prototype): the yards' modules and fences (HouseModules.h; nothing with no module)
-		KnowHome(dt);         // the nodes round the camp are on the clan's map
+		m_ReachPart->Now(Context());   // O5: the work reach of now (GB/Game/WorkReach.h: its telemetry hears when it changes)
+		{ TribeContext ctx = Context(); m_Colony->Modules.Step(ctx); }   // TALLERES 10 (prototype): the yards' modules and fences (HouseModules.h; nothing with no module)
+		{ TribeContext ctx = Context(); m_Perception.KnowHome(ctx, dt, m_PosCache, m_CacheEntities); }   // the nodes round the camp are on the clan's map (T10 K7: GB/Game/ClanPerception.h)
 		lap(m_Cost.EconomyMs);
 		m_NeedTimer += dt;
 		if (m_NeedTimer >= Config.Simulation.NeedSeconds)
@@ -1204,10 +1112,7 @@ namespace GB
 		StepSociety(dt);   // H9 + H10: the days of the society (ages, deaths, pairs, births, culture) and the bonds made at the camp
 		StepPlayers(dt);   // H15: the days of the players' standing and the wants of their proposals (TribePlayer.cpp)
 		// H7: the clan posts what it needs on the job board, and now and then reviews who does which trade
-		m_BoardTimer += dt;
-		if (m_BoardTimer >= Config.Work.Jobs.Every) { m_BoardTimer = 0.0f; PostJobs(); }
-		m_ReviewTimer += dt;
-		if (m_ReviewTimer >= Config.Work.Roles.Review) { m_ReviewTimer = 0.0f; ReviewRoles(); }
+		{ TribeContext ctx = Context(); m_WorkPart.Step(ctx, dt, m_Plan, Bias); }   // (Jobs.Every: PostJobs; Roles.Review: ReviewRoles; T10 K11: ClanWork::Step)
 		lap(m_Cost.SocietyMs);
 		StepExploration(dt);   // H12: what the members have in view, the expedition and the home (TribeExplore.cpp)
 		lap(m_Cost.ExploreMs);
@@ -1216,8 +1121,9 @@ namespace GB
 		lap(m_Cost.ConflictMs);
 		StepAbstract(dt);
 		StepTrails(dt);   // T5c: the walks wear the trails, they fade, the clan marks a stretch to pave (Trails.cpp)
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Step(ctx, dt); }   // T10 K5 (GB/Game/TribeExtension.h)
 		lap(m_Cost.AbstractMs);
-		if (m_Knowledge.Tick(dt)) { TechTiers::Raise(*this); Tell(m_Knowledge.Lesson(KnowledgeView(true))); }   // a lesson at the camp, and what the clan forgets (H11); T323: the steps its goals open
+		if (m_Knowledge.Tick(dt)) { TribeContext ctx = Context(); TechTiers::Raise(ctx); Tell(m_Knowledge.Lesson(KnowledgeView(true))); }   // a lesson at the camp, and what the clan forgets (H11); T323: the steps its goals open
 		m_LodTimer += dt;
 		if (m_LodTimer >= Config.Simulation.LodUpdateSeconds)   // the level of detail follows the viewer
 		{
@@ -1268,6 +1174,7 @@ namespace GB
 		size_t last = m_Cursor % n;
 		// its turn, or its orders just ended (a player's orders are its own: H15)
 		auto due = [this](const TribeMember& m) { return !m.Dead && m.Body && (m_Time >= m.Mind.NextThink || (!m.Player && !m.Job.empty() && !IsBusy(m))); };
+		TribeContext ctx = Context();   // T10 K7: one for the whole loop (the senses of each turn and the orders); the same at any point of Update
 		// H16 + H15: the player's member never waits for the budget (it does not use a turn of it, nor move the cursor of the others)
 		for (size_t k = 0; k < n; ++k)
 		{
@@ -1275,24 +1182,24 @@ namespace GB
 			TribeMember& m = m_Members[i];
 			if (!due(m)) continue;
 			if (!m.Player && budget <= 0) { ++m_Cost.Due; continue; }   // (only counted: it gets one of the first turns of the next frame)
-			if (!refreshed && m_Time - m_SightsTime >= static_cast<double>(Config.Simulation.PerceptionSeconds) * 0.9)
+			if (!refreshed && m_Time - m_Perception.SightsTime() >= static_cast<double>(Config.Simulation.PerceptionSeconds) * 0.9)
 			{
-				RefreshSights();
+				m_Perception.Refresh(ctx, m_PosCache, m_CacheEntities);
 			}
-			if (!refreshed) { m_Sounds.Prune(m_Time); refreshed = true; }
+			if (!refreshed) { m_Perception.Sounds().Prune(m_Time); refreshed = true; }
 			if (!m.Player) { --budget; last = (i + 1) % n; }
 
 			const glm::vec2 before = m.Mind.HasLast ? m.Mind.LastPos : Where(m);
-			Look(m);
+			m_Perception.Look(ctx, m);
 			const glm::vec2 pos = Where(m);
-			if (glm::distance(pos, before) > 0.2f) m_Sounds.Emit("steps", m.Name, "", pos, 8.0f, m_Time);   // the noises of the work
+			if (glm::distance(pos, before) > 0.2f) m_Perception.Sounds().Emit("steps", m.Name, "", pos, 8.0f, m_Time);   // the noises of the work
 			if (m.Job == "gather")
 				if (const MemoryEntry* node = m.Mind.Memory.Find(m.Detail); node && node->Kind == "tree" && glm::distance(pos, node->Pos) < 3.5f)
-					m_Sounds.Emit("chop", m.Name, node->Name, node->Pos, 28.0f, m_Time);
-			Listen(m);
+					m_Perception.Sounds().Emit("chop", m.Name, node->Name, node->Pos, 28.0f, m_Time);
+			m_Perception.Listen(ctx, m);
 			if (m.Player) StepPlayer(m);   // H15: a person decides for it (fights too); the clan only hears of it
-			else if (ConflictTurn(m)) { m_Orders.Threat(*this, m); m.Mind.NextThink = m_Time + static_cast<double>(Config.Simulation.DecisionSeconds) * 0.5; continue; }   // H14: a threat, a fight, a flight or a raid steers it
-			else if (m_Orders.Turn(*this, m)) {}   // T268: a direct order drives it, or is cut by a need (ColonyOrders.h)
+			else if (ConflictTurn(m)) { m_Colony->Orders.Threat(ctx, m); m.Mind.NextThink = m_Time + static_cast<double>(Config.Simulation.DecisionSeconds) * 0.5; continue; }   // H14: a threat, a fight, a flight or a raid steers it
+			else if (m_Colony->Orders.Turn(ctx, m)) {}   // T268: a direct order drives it, or is cut by a need (ColonyOrders.h)
 			else if (!IsBusy(m))
 			{
 				if (!m.Job.empty()) Finish(m);
@@ -1303,35 +1210,7 @@ namespace GB
 		m_Cost.Thinks = m_Cost.Budget - budget;
 		m_Cost.ThinkMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - thinkStart).count();
 		m_Cursor = last;
-		m_Stores.Reconcile(*this);   // T255: after this frame's takes, the store buildings' ledger follows the store again (GB/Game/ClanStores.h)
-	}
-
-	// What the member remembers, in one pass: for each kind the nearest place worth going to (trusted, not claimed by another) and whether it knows any at all.
-	std::map<std::string, Tribe::Nearest> Tribe::ScanMemory(const TribeMember& m) const
-	{
-		std::map<std::string, Nearest> out;
-		const glm::vec2 from = Where(m);
-		for (const auto& [name, e] : m.Mind.Memory.All())   // in name order: ties keep the first
-		{
-			if (e.Kind == "agent") continue;
-			Nearest& n = out[e.Kind];
-			n.Any = true;
-			const float d = glm::distance(from, e.Pos);
-			if (d >= n.Distance) continue;
-			if (SpatialMemory::Confidence(e, m_Time, Config.Memory) <= 0.0f) continue;
-			if (e.Amount == 0)   // seen empty: not worth the walk before it can have grown back a few units (never, if it does not grow back)
-				if (const auto def = m_Defs.find(e.Kind); def != m_Defs.end())
-				{
-					if (def->second.RegenSeconds <= 0.0f) continue;
-					const double back = static_cast<double>(def->second.RegenSeconds) * std::min(def->second.Capacity, 3) / std::max(1, def->second.Regen);
-					if (m_Time - e.Seen < back) continue;
-				}
-			if (m_Claims.HeldByOther(name, m.Name)) continue;
-			if (const auto away = m.Unreachable.find(name); away != m.Unreachable.end() && away->second.first > m_Time) continue;   // it failed to get there a moment ago
-			n.Distance = d;
-			n.Name = name;
-		}
-		return out;
+		m_Colony->Stores.Reconcile(*this);   // T255: after this frame's takes, the store buildings' ledger follows the store again (GB/Game/ClanStores.h)
 	}
 
 	// Every worker has the tool of its trade: the campfire must not eat the stone a pickaxe still needs.
@@ -1405,7 +1284,12 @@ namespace GB
 	void Tribe::SetTechs(const TechTree* techs)
 	{
 		m_Knowledge.SetTechs(techs);
-		UseLearning::Bind(*this);   // T181: the world (physical gate) and the people (intellect) behind what can be learnt
+		// T181: the world (physical gate) and the people (intellect) behind what can be learnt, forgetting what was worked out. T10 K12b: the tribe
+		// hooks its own knowledge (was UseLearning::Bind); each call asks UseLearning on the context of now
+		UseLearning::Forget();
+		m_Knowledge.SetPhysical([this](const std::string& tech) { return UseLearning::Physical(Context(), tech); });   // T181: the world is the gate
+		m_Knowledge.SetIntellect([this](const std::string& name) { return UseLearning::Intellect(Context(), name); });   // T181 (2): and the intellect, to invent
+		m_Knowledge.SetChosen([this](const std::string& tech) { return m_Colony->Research.Allows(*this, tech); });   // T373: the player's clan, only its research queue
 	}
 
 	// How much the role likes an option: by the node's id, then by its kind from the most specific up ("Resource.Stone.Flint", "Resource.Stone"),
@@ -1423,7 +1307,27 @@ namespace GB
 	}
 
 	// ------------------------------------------------------------------ deciding
+	// T10 K5 (TRIBE_REFACTOR.md §0, §2.5): the pipeline of a decision, in a fixed order. The list of options fills in this order and the ties go
+	// to the first; the agenda scales only what phase A offered; the filter of what failed, the god's bias and the graphs come after the factors,
+	// and the colony's phase C after them. The extensions' slots (GB/Game/TribeExtension.h) are inside the phases, after what each already does.
 	void Tribe::Decide(TribeMember& m)
+	{
+		DecideFrame f;
+		std::vector<UtilityOption> opts;
+		DecideCore(m, f, opts);           // 1. phase A
+		DecideAgenda(m, opts);            // 2. the agenda
+		DecideJobs(m, opts);              // 3. phase B (+ the extensions' Options)
+		DecideFactors(m, f, opts);        // 4. the factors (+ the extensions' Factors)
+		DecideFilterFailed(m, f, opts);   // 5. what failed a moment ago
+		DecideBias(m, opts);              // 6. the god's bias
+		DecideGraphs(m, opts);            // 7. the priority graphs
+		DecideColony(m, opts);            // 8. phase C of the colony (+ the extensions' Filter)
+		DecideChoose(m, f, opts);         // 9. the choice
+	}
+
+	// 1. Phase A: the core's own options (eat, drink, sleep, warm, regroup, socialize, the tool, gather, deposit, the fire, stoke, explore,
+	// experiment), then the settlement's, the trails', the data needs', the wild seeds' and "rest".
+	void Tribe::DecideCore(TribeMember& m, DecideFrame& f, std::vector<UtilityOption>& opts)
 	{
 		AgentMind& mind = m.Mind;
 		Inventory& bag = m.Body->Bag();
@@ -1436,8 +1340,7 @@ namespace GB
 		const bool night = IsNight(Config.Needs, Hour());
 		auto weight = [&](const std::string& kind) { return RoleWeight(m, kind); };
 		char buffer[160];
-		std::vector<UtilityOption> opts;
-		const std::map<std::string, Nearest> known = ScanMemory(m);
+		const std::map<std::string, Nearest> known = m_Perception.Scan(Context(), m);
 		ClaimJob(m, known);   // H7: the job of the board worth most to it now (it adds the "job" factor below)
 		auto nearest = [&](const std::string& kind, float* distance) -> std::string
 		{
@@ -1471,7 +1374,7 @@ namespace GB
 			if (o.Target == "store" && ClanStores::Active(*this))   // T255: at the nearest place that holds food (the fire's reserve, or a store building)
 			{
 				StoreLayout::Place shed;
-				if (const std::string from = m_Stores.FoodSource(*this, pos, &shed); from != "-" && !from.empty())
+				if (const std::string from = m_Colony->Stores.FoodSource(*this, pos, &shed); from != "-" && !from.empty())
 				{
 					o.Target = "store@" + from;
 					const float a = static_cast<float>(IndexOf(m)) * 2.3999632f;   // (each its own place at the door)
@@ -1491,27 +1394,37 @@ namespace GB
 			opts.push_back(o);
 		}
 
-		// drink: from the bag, else at the nearest well it knows
+		// drink: from the bag, else at the nearest well it knows, else (T396) at the shore of a river or a lake when that is nearer
+		bool shoreNear = false;
 		{
 			const int water = bag.Count("water");
 			std::string well;
 			float wellDistance = 0.0f;
 			if (water == 0) well = nearest("well", &wellDistance);
-			if (water > 0 || !well.empty())
+			glm::vec2 shore{ 0.0f };
+			float shoreDistance = 0.0f;
+			if (water == 0 && Urgency(thirst, 60.0f) > 0.0f && m.Body && m_Shore.Find(*m.Body, pos, Config.Economy.Shore, shore))
+			{
+				const auto away = m.Unreachable.find("shore");   // (it failed to get there a moment ago)
+				shoreDistance = glm::distance(pos, shore);
+				shoreNear = away == m.Unreachable.end() || away->second.first <= m_Time;
+				if (shoreNear && !well.empty() && wellDistance <= shoreDistance) shoreNear = false;   // the well is nearer: it goes there
+			}
+			if (water > 0 || !well.empty() || shoreNear)
 			{
 				UtilityOption o;
 				o.Kind = "drink";
-				o.Target = water > 0 ? "bag" : well;
-				const MemoryEntry* e = water > 0 ? nullptr : mind.Memory.Find(well);
-				o.Where = e ? e->Pos : pos;
+				o.Target = water > 0 ? "bag" : shoreNear ? "shore" : well;
+				const MemoryEntry* e = water > 0 || shoreNear ? nullptr : mind.Memory.Find(well);
+				o.Where = shoreNear ? shore : e ? e->Pos : pos;
 				const float u = Urgency(thirst, 60.0f);
-				const float reach = Falloff(water > 0 ? 0.0f : wellDistance, 80.0f);
+				const float reach = Falloff(water > 0 ? 0.0f : shoreNear ? shoreDistance : wellDistance, 80.0f);
 				o.Score = 2.0f * u * reach;
 				o.Commit = 4.0f;
 				Factor(o, "thirst", u);
 				Factor(o, "weight", 2.0f);
 				Factor(o, "distance", reach);
-				std::snprintf(buffer, sizeof buffer, "thirst %.0f/100, %s", static_cast<double>(thirst), water > 0 ? "water in the bag" : "knows a well");
+				std::snprintf(buffer, sizeof buffer, "thirst %.0f/100, %s", static_cast<double>(thirst), water > 0 ? "water in the bag" : shoreNear ? "water by the shore" : "knows a well");
 				o.Note = buffer;
 				opts.push_back(o);
 			}
@@ -1752,7 +1665,7 @@ namespace GB
 				if (!m_Knowledge.CanGather(m.Name, kind)) continue;
 				if (within.count(def.Item) || !NeededNow(def.Item, lacksFood)) continue;
 				if (KnowsNearHome(m, def.Item)) continue;   // there is some on the home ground: what it lacks is the tool (a pickaxe), not a place (2906 searches for loose stones in 13 days)
-				if (const auto s = m_Searches.find(def.Item); s != m_Searches.end() && s->second.second > now) continue;   // (it looked a moment ago and found none)
+				if (const auto s = m_Perception.Searches().find(def.Item); s != m_Perception.Searches().end() && s->second.second > now) continue;   // (it looked a moment ago and found none)
 				float u = 0.8f * weight(kind);
 				if (u < 0.5f) continue;
 				if (heard.count(def.Item)) u *= 0.2f;   // it knows where they are, they are only empty for now: it only goes looking for more when it has nothing better
@@ -1765,8 +1678,8 @@ namespace GB
 			}
 			// thirsty and it knows no well: it goes to look for water (F3 in documentation/04_produccion/qa/QA_SIMULACION.md: with no well in its memory there was no option
 			// for water at all, and members died of thirst with food in the store)
-			const auto wellSearch = m_Searches.find("well");
-			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && (wellSearch == m_Searches.end() || wellSearch->second.second <= now))
+			const auto wellSearch = m_Perception.Searches().find("well");
+			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && !shoreNear && (wellSearch == m_Perception.Searches().end() || wellSearch->second.second <= now))
 				if (const float u = 0.5f + 1.2f * dry; u > want) { want = u; what = "well"; }
 			if (want > 0.0f)
 			{
@@ -1793,7 +1706,8 @@ namespace GB
 				UtilityOption o;
 				o.Kind = "experiment";
 				o.Target = tech;
-				o.Where = CampSpot(m);
+				const ResearchSeats::Seat seat = ResearchSeats::Free(Context(), m);   // T380: a free seat of a research station, else the camp
+				o.Where = seat.Found() ? seat.Where : CampSpot(m);
 				const float reach = Falloff(glm::distance(pos, o.Where), 60.0f);
 				// curiosity, or need: the technology would let it make the tool of its trade, which it lacks (then it is worth as much as making it)
 				const TechDef* def = m_Knowledge.Techs()->Find(tech);
@@ -1825,7 +1739,17 @@ namespace GB
 			o.Note = "nothing to do";
 			opts.push_back(o);
 		}
+		f.Now = now;   // T10 K5: what the later phases read (all const above: the values as they were worked out)
+		f.Pos = pos;
+		f.Hunger = hunger;
+		f.Thirst = thirst;
+		f.Berries = berries;
+		f.FoodHeld = foodHeld;
+	}
 
+	// 2. The agenda: it scales only what phase A offered (phase B and the rest stay out of it).
+	void Tribe::DecideAgenda(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
 		// the agenda of the day (and of the season, and of its role) scales what it would do
 		const float hourNow = Hour();
 		for (UtilityOption& o : opts)
@@ -1835,16 +1759,34 @@ namespace GB
 			o.Score *= f;
 			Factor(o, "agenda", f);
 		}
+	}
+
+	// 3. Phase B: the jobs it holds and the systems around it, out of the agenda; SocialOptions also puts the mood on every option before it.
+	void Tribe::DecideJobs(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
+		TribeContext ctx = Context();   // (T10 K8: built first, for ExploreOptions too; it only gathers references)
 		EconomyOptions(m, opts);   // H18: the "make", "farm" or "haul" job it holds
 		ConflictOptions(m, opts);   // H14: hunting (the job it holds), resting its wounds, caring for a wounded clanmate
-		ExploreOptions(m, opts);   // H12: going on with an expedition, walking to the new camp
+		ExploreOptions(ctx, m, opts);   // H12: going on with an expedition, walking to the new camp
 		if (m_Outside.Options) m_Outside.Options(*this, m, opts);   // H13: what the clans around ask of it (an envoy to a meeting; Clans.cpp)
 		SocialOptions(m, opts);   // social life: the mood on every option, talking, the rite of the clan, traps (TribeSocial.cpp)
-		m_Designations.Options(*this, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
+		m_Colony->Designations.Options(ctx, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
+		for (const auto& e : m_Extensions) e->Options(ctx, m, opts);   // T10 K5: the extensions' options (GB/Game/TribeExtension.h)
+	}
+
+	// 4. The passes of factors on every option there is.
+	void Tribe::DecideFactors(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts)
+	{
 		JobBonus(m, opts);   // H7: what does the job it claimed is worth more (a factor on the options, not a new chooser)
 		SocietyFactors(m, opts);   // H9 + H10: its genes, personality, stage of life and the clan's culture (and the companion it likes best)
-		MaslowOptions(m, hunger, thirst, berries, foodHeld > 0, opts);   // the pyramid: staying alive before anything above it (TribeWork.cpp)
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Factors(ctx, m, opts); }   // T10 K5
+		MaslowOptions(m, f.Hunger, f.Thirst, f.Berries, f.FoodHeld > 0, opts);   // the pyramid: staying alive before anything above it (TribeWork.cpp)
+	}
 
+	// 5. The filter of what failed a moment ago.
+	void Tribe::DecideFilterFailed(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts)
+	{
+		const double now = f.Now;
 		// what failed a moment ago is not offered again at once (a campfire it cannot reach, a bed it cannot get to: telemetry showed one member failing the same
 		// stoke 3400 times, and envoys dying of thirst on an errand that never opened); the pause doubles with each failure in a row, and "rest" is always left
 		opts.erase(std::remove_if(opts.begin(), opts.end(), [&](const UtilityOption& o)
@@ -1853,14 +1795,36 @@ namespace GB
 			const auto it = m.Unreachable.find("job:" + o.Kind);
 			return it != m.Unreachable.end() && it->second.first > now;
 		}), opts.end());
-		if (Bias.Focus.Active()) ApplyFocusBias(*this, m, opts);   // T238: the god's focus of the clan pushes one group of options (TribeBias.cpp)
+	}
 
+	// 6. The god's bias, after the filter.
+	void Tribe::DecideBias(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
+		if (Bias.Focus.Active()) ApplyFocusBias(*this, m, opts);   // T238: the god's focus of the clan pushes one group of options (TribeBias.cpp)
+	}
+
+	// 7. The priority graphs, after the bias.
+	void Tribe::DecideGraphs(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
 		// PRIORITY-GRAPH HOOK (2/2): the graph of its role or of itself rescores the options (only when a library is set; GB/Game/TribePriorities.cpp)
 		if (Priorities) ApplyPriorityGraphs(*this, m, *Priorities, opts);
-		m_Work.Options(*this, m, opts);   // T306: the person's table of work priorities, in the colony (WorkPriorities.h)
-		m_Goals.Options(*this, m, opts);   // T307: no make past a stock goal met (StockGoals.h)
-		TechVerbs::Options(*this, opts);   // T322: nothing of a verb the clan does not know (TechVerbs.h)
+	}
 
+	// 8. Phase C, the colony's: the player's tables and goals and what the clan knows, last before the choice.
+	void Tribe::DecideColony(TribeMember& m, std::vector<UtilityOption>& opts)
+	{
+		m_Colony->WorkTable.Options(Context(), m, opts);   // T306: the person's table of work priorities, in the colony (WorkPriorities.h)
+		m_Colony->Goals.Options(*this, m, opts);   // T307: no make past a stock goal met (StockGoals.h)
+		TechVerbs::Options(*this, opts);   // T322: nothing of a verb the clan does not know (TechVerbs.h)
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Filter(ctx, m, opts); }   // T10 K5
+	}
+
+	// 9. The choice: the best option whose orders can be given, what it shows of its mind, the telemetry and the leg of its route.
+	void Tribe::DecideChoose(TribeMember& m, const DecideFrame& f, std::vector<UtilityOption>& opts)
+	{
+		AgentMind& mind = m.Mind;
+		const double now = f.Now;
+		const glm::vec2 pos = f.Pos;
 		// choose, and fall back on the next best when the orders cannot be given
 		Commitment current = mind.Current;
 		int pick = ChooseOption(opts, current, now, Config.Chooser);
@@ -1879,7 +1843,7 @@ namespace GB
 		if (pick >= 0)
 		{
 			const UtilityOption& o = opts[static_cast<size_t>(pick)];
-			if (o.Kind != mind.Current.Kind || o.Target != mind.Current.Target) mind.Current = { o.Kind, o.Target, now, o.Commit };
+			if (o.Kind != mind.Current.Kind || o.Target != mind.Current.Target) { m_Colony->RouteLog.Record(Context(), m, pos, o); mind.Current = { o.Kind, o.Target, now, o.Commit }; }   // T372: a leg of its route (GB/Game/Routes.h)
 		}
 	}
 
@@ -1892,6 +1856,7 @@ namespace GB
 		return true;
 	}
 
+	// The chain (T10 K5): expedition/migrate, make/farm/haul, pave, a data need's verb, outside, hunt/recover/care, talk/rite/snare/gear, the core's, deliver/build, the extensions', rest.
 	bool Tribe::Execute(TribeMember& m, const UtilityOption& o)
 	{
 		char go[96];
@@ -1915,6 +1880,13 @@ namespace GB
 		if (o.Kind == "drink")
 		{
 			if (o.Target == "bag") { if (!Order(m, "wait 2")) return false; }
+			else if (o.Target == "shore")   // T396: a walk to the water and a while there (GB/Game/ShoreWater.h)
+			{
+				char tail[32];
+				std::snprintf(tail, sizeof tail, "wait %.1f", static_cast<double>(Config.Economy.Shore.Seconds));
+				Wait(go, sizeof go, o.Where, tail);
+				if (!Order(m, go)) return false;
+			}
 			else if (!Order(m, "ability DrawWater " + Underscored(o.Target) + " | wait 1")) return false;
 			m.Job = "drink";
 			m.Detail = o.Target;
@@ -1932,7 +1904,7 @@ namespace GB
 		}
 		if (o.Kind == "tool")
 		{
-			Wait(go, sizeof go, o.Where, "wait 1");
+			Wait(go, sizeof go, o.Where, Workshops::CraftWait(Context(), m, o.Target).c_str());   // TL1: the recipe's seconds at its pace ("wait 1" without them)
 			if (!Order(m, go)) return false;
 			m.Job = "craft";
 			m.Detail = o.Target;
@@ -1970,11 +1942,15 @@ namespace GB
 		{
 			const TechDef* tech = m_Knowledge.Techs() ? m_Knowledge.Techs()->Find(o.Target) : nullptr;
 			if (!tech) return false;
-			Wait(go, sizeof go, o.Where, ("wait " + std::to_string(std::max(1, static_cast<int>(std::lround(tech->Discovery.Seconds))))).c_str());
+			const ResearchSeats::Seat seat = ResearchSeats::Free(Context(), m);   // T380 (the option's: the same state); at the camp a try may last longer
+			const float seconds = ResearchSeats::Seconds(Context(), seat, tech->Discovery.Seconds);
+			Wait(go, sizeof go, seat.Found() ? seat.Where : o.Where, ("wait " + std::to_string(std::max(1, static_cast<int>(std::lround(seconds))))).c_str());
 			if (!Order(m, go)) return false;
 			m.Job = "experiment";
 			m.Detail = o.Target;
-			Say(m, "sits down at the camp to work out " + m_Knowledge.Name(o.Target));
+			TribeContext ctx = Context();
+			ResearchSeats::Sit(ctx, m, seat);
+			Say(m, "sits down at " + (seat.Found() ? seat.Building : std::string("the camp")) + " to work out " + m_Knowledge.Name(o.Target));
 			return true;
 		}
 		if (o.Kind == "explore")
@@ -2041,15 +2017,26 @@ namespace GB
 			return true;
 		}
 		if (const int settled = ExecuteSettlement(m, o); settled >= 0) return settled > 0;
+		if (!m_Extensions.empty())   // T10 K5: an option of an extension (GB/Game/TribeExtension.h), last of the chain before the default
+		{
+			TribeContext ctx = Context();
+			for (const auto& e : m_Extensions)
+			{
+				bool handled = false;
+				const bool given = e->Execute(ctx, m, o, handled);
+				if (handled) return given;
+			}
+		}
 		// rest
 		{
 			const std::string reason = [&]()
 			{
 				std::string r;
+				const TribeContext ctx = Context();   // T10 K7: one for every kind
 				for (const auto& [kind, def] : m_Defs)
 				{
 					if (RoleWeight(m, kind) < 0.5f) continue;
-					r += (r.empty() ? "" : "; ") + WhyNot(m, kind);
+					r += (r.empty() ? "" : "; ") + m_Perception.WhyNot(ctx, m, kind);
 				}
 				return r;
 			}();
@@ -2075,10 +2062,10 @@ namespace GB
 		const bool fromHome = !carried.empty() && FirstFood(m.Body->Bag()) != carried;
 		// T255: the store's food where it went to eat ("store@<building>": that building's; else the fire's, the whole store while it has none)
 		const std::string shed = m.Detail.rfind("store@", 0) == 0 ? m.Detail.substr(6) : std::string();
-		std::string stored = carried.empty() ? FirstFood(m_Stores.At(*this, shed)) : std::string();
+		std::string stored = carried.empty() ? FirstFood(m_Colony->Stores.At(*this, shed)) : std::string();
 		if (!fromHome && shed.empty()) ChooseMeal(m, carried, stored);   // social life: a varied meal from the store when it can (TribeSocial.cpp)
 		const bool ate = fromHome || (!carried.empty() && m.Body->Bag().RemoveOldest(carried, 1) == 1) || (!stored.empty() && m_Store.RemoveOldest(stored, 1) == 1);   // the oldest (E6)
-		if (ate && carried.empty() && !shed.empty()) m_Stores.Take(shed, stored, 1);
+		if (ate && carried.empty() && !shed.empty()) m_Colony->Stores.Take(shed, stored, 1);
 		if (ate)
 		{
 			++m.Meals;
@@ -2090,7 +2077,8 @@ namespace GB
 			Ate(m, carried.empty() ? stored : carried);   // social life: what it sates and the variety of the diet (TribeSocial.cpp)
 			const std::string eaten = carried.empty() ? stored : carried, from = MealLog::Source(fromHome, !carried.empty(), shed);   // T277 (GB/Game/MealLog.h)
 			const float sated = MealLog::Nutrition(Config.Social.Diet, Config.Social.On, Config.Needs.FoodHunger, eaten);
-			m_Meals.Record(eaten, from, sated);
+			m_Colony->Meals.Record(eaten, from, sated);
+			if (fromHome) HomeMeals::Ate(*this, m);   // T372: "eats at home" when its house dines (GB/Game/HomeMeals.h)
 			if (m_Telemetry) EmitEvent("ate", m.Name, eaten, from, "eats " + eaten + " from the " + from + " (" + std::to_string(static_cast<int>(std::lround(sated))) + " nutrition)");
 			if (m.Hungry) Say(m, "eats again");
 			if (carried.empty()) SharedFood(m);   // what another brought (H10)
@@ -2112,6 +2100,32 @@ namespace GB
 		if (units) Say(m, "drinks");
 	}
 
+	// T396: at the end of a walk to the shore: only where it got to (a walk that failed drank nothing, as a deposit leaves nothing)
+	void Tribe::DrinkAtShore(TribeMember& m)
+	{
+		AbilitySystemComponent* asc = m_Gameplay->Find(m.Name);
+		if (!asc || !m.Body || !m_Items) return;
+		if (HasFailed(m)) return;   // (Finish said why, and keeps it from the shore for a while)
+		if (!ShoreWater::AtWater(*m.Body, Where(m), Config.Economy.Shore))
+		{
+			auto& away = m.Unreachable["shore"];   // it stopped short of the water: not there again for a while, as a walk that failed
+			away.first = m_Time + 120.0 * static_cast<double>(1 << std::min(away.second, 5));
+			++away.second;
+			Say(m, "could not get to the water");
+			return;
+		}
+		m.Unreachable.erase("shore");
+		ShoreWater::Drink(*asc, m.Body->Bag(), *m_Items, Config.Economy.Shore, Config.Needs.WaterThirst);
+		Say(m, "drinks at the river");
+		if (m_Telemetry)
+		{
+			char at[48];
+			std::snprintf(at, sizeof at, "%.0f, %.0f", static_cast<double>(Where(m).x), static_cast<double>(Where(m).y));
+			EmitEvent("drank", m.Name, "shore", at, "drinks at the river");
+		}
+	}
+
+	// The chain (T10 K5): the common prologue; the core's; economy, conflict, social, data needs; craft, fire, eat, drink, expedition/migrate, outside; trails, settlement; sleep/warm/regroup/socialize/explore; the extensions'.
 	void Tribe::Finish(TribeMember& m)
 	{
 		Inventory& bag = m.Body->Bag();
@@ -2132,12 +2146,25 @@ namespace GB
 		// F7: the Build orders still queued when the phase (or the building) ends fail "needs Building.Ready": the work is done, not a fault
 		const bool phaseOver = job == "build" && HasFailed(m) && !SiteWorkable(m.Detail);
 		if (phaseOver) reason.clear();
+		if (!job.empty() && job != "rest")   // T388: the trips that could not get there, in a row (the "stuck" alert of the player's clan; nothing else reads it). Any
+		{                                    // other end halves the run: one walled in still does a few things where it stands (D94: Dan, 211 in a run with an "ok"
+			                                 // talk among them), a free one ends it in a few. Only the failures to get there count: with every failure counted, 7
+			                                 // healthy people of the D94 game passed 5 for a moment (a craft, a gather that failed where they stood)
+			const bool failed = HasFailed(m) && !emptiedIt && !phaseOver && reason.find("Depleted") == std::string::npos;
+			const bool away = failed && (reason.find("reach") != std::string::npos || reason.find("headway") != std::string::npos || reason.find("get next to") != std::string::npos);
+			m.FailRun = away ? m.FailRun + 1 : m.FailRun / 2;
+			if (away)   // where: the building or the node it was going to (a store's "store@<b>" or "@<b>": the building); else the camp (a talk, a try, its bed)
+			{
+				std::string to = m.Detail.rfind("store@", 0) == 0 ? m.Detail.substr(6) : m.Detail.rfind('@', 0) == 0 ? m.Detail.substr(1) : m.Detail;
+				m.FailedTo = !to.empty() && m_Entities && m_Entities->FindByName(to) != NullEntity ? to : std::string("the camp");
+			}
+		}
 		if (m_Telemetry && !job.empty() && job != "rest")   // how every task ended: the base of the loops and repetitions the analysis looks for (a rest is no task: the samples show who idles)
 		{
 			const char* result = reason.empty() ? (job != "rest" && HasFailed(m) && !emptiedIt && !phaseOver ? "failed" : "ok") : reason.find("Depleted") != std::string::npos ? "empty" : reason.find("cannot get next to") != std::string::npos ? "unreachable" : "failed";
 			EmitEvent("task_end", m.Name, job, result, m.Detail + (reason.empty() ? std::string() : ": " + reason));
 			TelemetryTask task;
-			task.Clan = m_TelemetryClan;
+			task.Clan = m_Telemetry.Clan();
 			task.Member = m.Name;
 			task.Kind = job;
 			task.Target = m.Detail;
@@ -2145,7 +2172,7 @@ namespace GB
 			task.End = m_Time;
 			task.Result = result;
 			task.Reason = reason;
-			m_Telemetry->Task(task);
+			m_Telemetry.Sink()->Task(task);
 		}
 		if (emptiedIt)   // it took the last of it: it remembers the node empty (it regrows), and nobody is to blame
 		{
@@ -2196,7 +2223,8 @@ namespace GB
 					Worked(m);   // side by side with others: closer to them (H10)
 					if (m_Outside.Gathered) m_Outside.Gathered(*this, m, m.Detail, gathered);   // H13: whose land it was on
 					if (const Job* held = m_Board.ClaimOf(m.Name); held && held->Kind == "gather" && held->Target == def->second.Item) m_Board.Progress(m.Name, 0.0f, m_Time);
-					m_Designations.Gathered(*this, m);   // T270: a mark's claim stays alive
+					TribeContext ctx = Context();
+					m_Colony->Designations.Gathered(ctx, m);   // T270: a mark's claim stays alive
 				}
 			}
 			m.WorkKind.clear();
@@ -2206,9 +2234,13 @@ namespace GB
 		}
 		else if (job == "experiment")
 		{
+			const bool seated = !ResearchSeats::SeatOf(Context(), m.Name).empty();   // T380: a try at the camp also waits longer for the next one
+			TribeContext ctx = Context();
+			ResearchSeats::Stand(ctx, m);   // T380
 			if (!HasFailed(m))
 			{
 				Tell(m_Knowledge.Experiment(m.Name, m_Time, m_Store, bag, *m_Recipes, UseLearning::Pace(*this, m)));   // T181: curiosity speeds it
+				if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(Context(), ResearchSeats::Seat{}, 1.0f));
 				Practise(m, "craft", "craft", 1.0f);   // trying a recipe is crafting practice (H7)
 			}
 			Share(m);
@@ -2227,7 +2259,7 @@ namespace GB
 		else if (job == "approach")
 		{
 			m_Claims.Release(m.Detail);
-			Look(m);   // it is next to the node now: what it sees is what is there
+			m_Perception.Look(Context(), m);   // it is next to the node now: what it sees is what is there
 		}
 		else if (job == "deposit")
 		{
@@ -2300,6 +2332,7 @@ namespace GB
 			Eat(m);
 			Share(m);
 		}
+		else if (job == "drink" && m.Detail == "shore") DrinkAtShore(m);   // T396 (GB/Game/ShoreWater.h)
 		else if (job == "drink") Drink(m);
 		else if (job == "expedition" || job == "migrate") FinishExplore(m, job);   // H12 (TribeExplore.cpp)
 		else if (IsOutside(job)) { if (m_Outside.Finish) m_Outside.Finish(*this, m, job); }   // H13 (Clans.cpp)
@@ -2316,8 +2349,8 @@ namespace GB
 				const std::string item = def != m_Defs.end() ? def->second.Item : m.Detail;
 				// found: a place of it on the home ground, as the search asked (F4 looks again for what it knows only far away: with "any place
 				// anywhere" here the wait was undone at every return, and a clan walked 119 searches for stone in three days)
-				const bool found = def != m_Defs.end() ? KnowsNearHome(m, item) : ScanMemory(m).count(m.Detail) > 0;
-				auto& s = m_Searches[item];
+				const bool found = def != m_Defs.end() ? KnowsNearHome(m, item) : m_Perception.Scan(Context(), m).count(m.Detail) > 0;
+				auto& s = m_Perception.Searches()[item];
 				if (found) s = { 0, 0.0 };
 				else
 				{
@@ -2326,6 +2359,7 @@ namespace GB
 				}
 			}
 		}
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Finish(ctx, m, job); }   // T10 K5: last of the chain, with Detail still set
 		if (job != "rest") m.Detail.clear();
 	}
 
@@ -2403,26 +2437,27 @@ namespace GB
 		j["upkeep"] = m_UpkeepTimer;
 		j["spoil"] = m_SpoilTimer;
 		j["cursor"] = m_Cursor;
-		j["sights"] = m_SightsTime;
+		j["sights"] = m_Perception.SightsTime();
 		j["needTimer"] = m_NeedTimer;
 		if (m_LodTimer != 0.0f) j["lod"] = m_LodTimer;   // the clock of the level of detail: abstract members walk otherwise, so a load must look at the viewer when the run did
 		if (m_PlanTimer != 0.0f) j["plan"] = m_PlanTimer;   // the settlement planner's clock (its sites are entities, saved with the scene)
+		if (m_Colony->PlayerClan) j["playerClan"] = 1;   // T388: the player's clan of the colony (its planner places nothing from a load's first tick: T376)
 		j["fire"] = m_Fire ? 1 : 0;   // its state is the interactive's (tags and attributes, saved with the gameplay)
 		j["camp"] = Json::array({ Config.Economy.Camp.x, Config.Economy.Camp.y, Config.Economy.CampY });
 		j["store"] = Json::parse(m_Store.ToJson());
-		if (!m_Stores.Empty()) j["stores"] = Json::parse(m_Stores.ToJson());   // T255 (an older save has none: everything lies by the fire)
+		if (!m_Colony->Stores.Empty()) j["stores"] = Json::parse(m_Colony->Stores.ToJson());   // T255 (an older save has none: everything lies by the fire)
 		j["clan"] = Json::parse(m_Clan.ToJson());
-		j["soundSeq"] = m_Sounds.LastSeq();
+		j["soundSeq"] = m_Perception.Sounds().LastSeq();
 		Json claims = Json::object();
 		for (const auto& [node, who] : m_Claims.All()) claims[node] = who;
 		j["claims"] = claims;
 		Json log = Json::array();
-		for (size_t i = m_Log.size() > 200 ? m_Log.size() - 200 : 0; i < m_Log.size(); ++i) log.push_back(m_Log[i]);
+		for (size_t i = m_Journal.Lines().size() > 200 ? m_Journal.Lines().size() - 200 : 0; i < m_Journal.Lines().size(); ++i) log.push_back(m_Journal.Lines()[i]);
 		j["log"] = log;
 		j["board"] = Json::parse(m_Board.ToJson());   // H7 (an older save has none: the board starts empty and the skills at 0)
-		j["boardTimer"] = m_BoardTimer;
-		j["reviewTimer"] = m_ReviewTimer;
-		j["explore"] = Json::parse(m_Explore.ToJson());   // H12 (an older save has none: the clan knows no region and has sent nobody)
+		j["boardTimer"] = m_WorkPart.BoardTimer();
+		j["reviewTimer"] = m_WorkPart.ReviewTimer();
+		j["explore"] = Json::parse(m_ExplorePart.State().ToJson());   // H12 (an older save has none: the clan knows no region and has sent nobody)
 		j["society"] = Json::parse(m_Society.ToJson());   // H9 + H10 (an older save has none: the members are founders with their ages and genes from their names)
 		j["campTimer"] = m_CampTimer;
 		j["foodBy"] = m_FoodBy;
@@ -2432,25 +2467,34 @@ namespace GB
 		j["economy"] = Json::parse(m_Econ.ToJson());   // H18 (an older save has none: no fields, no stockpiles; its stacks are fresh)
 		j["conflict"] = Json::parse(m_Conflict.ToJson());
 		j["social"] = Json::parse(m_Social.ToJson());   // social life (an older save has none: moods at their start, no rites on the agenda)   // H14 (an older save has none: no threats, no raid; the fights themselves are the combat system's)
-		if (m_Trails.Ready()) j["trails"] = Json::parse(m_Trails.ToJson());   // T5c (an older save has none: the ground is unworn)
+		if (Trails().Ready()) j["trails"] = Json::parse(Trails().ToJson());   // T5c (an older save has none: the ground is unworn)
 		Json members = Json::array();
 		for (const TribeMember& m : m_Members)
 			members.push_back(Json{ { "name", m.Name }, { "role", m.Role }, { "job", m.Job }, { "detail", m.Detail }, { "deposited", m.Deposited }, { "made", m.Made },
 				{ "failures", m.Failures }, { "why", m.Why }, { "meals", m.Meals }, { "hungry", m.Hungry ? 1 : 0 }, { "dead", m.Dead ? 1 : 0 }, { "cause", m.Cause },
 				{ "mind", Json::parse(m.Mind.ToJson()) }, { "skills", Json::parse(SkillsToJson(m.Skills)) }, { "workKind", m.WorkKind }, { "workStart", m.WorkStart } });
 		for (size_t i = 0; i < m_Members.size(); ++i) if (m_Members[i].Player) members[i]["player"] = 1;   // H15 (only a player's says so)
+		for (size_t i = 0; i < m_Members.size(); ++i) if (m_Members[i].FailRun > 0) { members[i]["failRun"] = m_Members[i].FailRun; members[i]["failedTo"] = m_Members[i].FailedTo; }   // T388 (only while a run lasts)
 		j["members"] = members;
-		if (!m_Orders.Empty()) j["orders"] = Json::parse(m_Orders.ToJson());   // T268 (only with a direct order in course)
-		if (!m_Designations.Empty()) j["designations"] = Json::parse(m_Designations.ToJson());   // T270 (only with a mark or a queue of sites)
-		if (!m_Work.Empty()) j["priorities"] = Json::parse(m_Work.ToJson());   // T306 (only with a table)
-		if (!m_Goals.Empty()) j["stock"] = Json::parse(m_Goals.ToJson());   // T307 (only with a goal)
-		if (!m_Zones.Empty()) j["farmzones"] = Json::parse(m_Zones.ToJson());   // T280 (only with a zone)
+		if (!m_Colony->Orders.Empty()) j["orders"] = Json::parse(m_Colony->Orders.ToJson());   // T268 (only with a direct order in course)
+		if (!m_Colony->Designations.Empty()) j["designations"] = Json::parse(m_Colony->Designations.ToJson());   // T270 (only with a mark or a queue of sites)
+		if (!m_Colony->WorkTable.Empty()) j["priorities"] = Json::parse(m_Colony->WorkTable.ToJson());   // T306 (only with a table)
+		if (!m_Colony->Goals.Empty()) j["stock"] = Json::parse(m_Colony->Goals.ToJson());   // T307 (only with a goal)
+		if (!m_Colony->Zones.Empty()) j["farmzones"] = Json::parse(m_Colony->Zones.ToJson());   // T280 (only with a zone)
 		if (!m_Works.Empty()) j["earthworks"] = Json::parse(m_Works.ToJson());   // (only with a work)
-		if (!m_Research.Empty()) j["research"] = Json::parse(m_Research.ToJson());   // T324 (only with a queue)
-		if (!m_Modules.Empty()) j["modules"] = Json::parse(m_Modules.ToJson());   // TALLERES 10, prototype (only with a module)
-		if (!m_Modules.NoHouses()) j["yards"] = Json::parse(m_Modules.HousesToJson());   // T367: sizes, closures, works on houses (only with one)
-		if (!m_RecipeChoices.Empty()) j["recipeChoices"] = Json::parse(m_RecipeChoices.ToJson());   // TL4, prototype (only with a choice)
+		if (!m_Colony->Research.Empty()) j["research"] = Json::parse(m_Colony->Research.ToJson());   // T324 (only with a queue)
+		if (!m_Colony->Modules.Empty()) j["modules"] = Json::parse(m_Colony->Modules.ToJson());   // TALLERES 10, prototype (only with a module)
+		if (!m_Colony->Modules.NoHouses()) j["yards"] = Json::parse(m_Colony->Modules.HousesToJson());   // T367: sizes, closures, works on houses (only with one)
+		if (!m_Colony->Choices.Empty()) j["recipeChoices"] = Json::parse(m_Colony->Choices.ToJson());   // TL4, prototype (only with a choice)
+		if (!m_Colony->Shops.Empty()) j["workshops"] = Json::parse(m_Colony->Shops.ToJson());   // TL2 (only with a workshop at work)
 		if (!m_Players.Players.empty() || !m_Players.Proposals.empty() || !m_Players.Aim.empty()) j["player"] = Json::parse(m_Players.ToJson());   // H15: standing and proposals
+		for (const auto& e : m_Extensions)   // T10 K5: each extension's own key, only when it has one and something to keep (GB/Game/TribeExtension.h)
+			if (const char* key = e->SaveKey())
+			{
+				Json s;
+				e->Save(s);
+				if (!s.is_null()) j[key] = std::move(s);
+			}
 		return j.dump();
 	}
 
@@ -2508,6 +2552,8 @@ namespace GB
 		if (j.contains("yards") && !modules.HousesFromJson(j["yards"].dump())) return false;   // T367
 		RecipeChoices choices;   // TL4, prototype (a save with no choice: every recipe allowed)
 		if (j.contains("recipeChoices") && !choices.FromJson(j["recipeChoices"].dump())) return false;
+		Workshops shops;   // TL2 (a save with none: no workshop at work)
+		if (j.contains("workshops") && !shops.FromJson(j["workshops"].dump())) return false;
 		std::vector<AgentMind> minds(m_Members.size());
 		std::vector<bool> found(m_Members.size(), false);
 		for (const Json& jm : j["members"])
@@ -2522,7 +2568,7 @@ namespace GB
 		}
 		// all checked: nothing above changed the tribe
 		m_Store = store;
-		m_Stores = std::move(stores);
+		m_Colony->Stores = std::move(stores);
 		m_Clan = clan;
 		m_Time = j.value("time", 0.0);
 		m_Clock = j.value("clock", 0.0);
@@ -2531,28 +2577,27 @@ namespace GB
 		m_UpkeepTimer = j.value("upkeep", 0.0f);
 		m_SpoilTimer = j.value("spoil", 0.0f);
 		m_Cursor = j.value("cursor", static_cast<size_t>(0));
-		m_SightsTime = j.value("sights", -1e9);
+		m_Perception.SetSightsTime(j.value("sights", -1e9));
 		m_NeedTimer = j.value("needTimer", 0.0f);
 		m_LodTimer = j.value("lod", 0.0f);
 		m_Board = std::move(board);
-		m_Explore = std::move(explore);
+		m_ExplorePart.State() = std::move(explore);
 		m_Econ = std::move(econ);
 		m_Conflict = std::move(conflict);
 		m_Social = std::move(social);
 		ReplaceTrails(std::move(trails));
 		m_Players = std::move(players);
-		m_Orders = std::move(orders);
-		m_Designations = std::move(designations);   // T270
-		work.SetActive(m_Work.Active());   // T306 (the host's switch is not saved)
-		m_Work = std::move(work);
-		m_Goals = std::move(goals);   // T307
-		zones.SetPlayer(m_Zones.Player());   // T280 (the host's switch is not saved)
-		m_Zones = std::move(zones);
+		m_Colony->Orders = std::move(orders);
+		m_Colony->Designations = std::move(designations);   // T270
+		work.SetActive(m_Colony->WorkTable.Active());   // T306 (the host's switch is not saved)
+		m_Colony->WorkTable = std::move(work);
+		m_Colony->Goals = std::move(goals);   // T307
+		zones.SetPlayer(m_Colony->Zones.Player());   // T280 (the host's switch is not saved)
+		m_Colony->Zones = std::move(zones);
 		m_Works = std::move(works);
-		m_Research = std::move(research);   // T324
-		m_Modules = std::move(modules); m_RecipeChoices = std::move(choices);   // TALLERES 10, TL4 (prototype)
-		m_BoardTimer = j.value("boardTimer", 0.0f);
-		m_ReviewTimer = j.value("reviewTimer", 0.0f);
+		m_Colony->Research = std::move(research);   // T324
+		m_Colony->Modules = std::move(modules); m_Colony->Choices = std::move(choices); shops.Config = m_Colony->Shops.Config; m_Colony->Shops = std::move(shops);   // TALLERES 10, TL4 (prototype), TL2
+		m_WorkPart.SetTimers(j.value("boardTimer", 0.0f), j.value("reviewTimer", 0.0f));
 		m_Society = std::move(society);
 		m_CampTimer = j.value("campTimer", 0.0f);
 		m_FoodBy = j.value("foodBy", std::string());
@@ -2560,6 +2605,7 @@ namespace GB
 		if (j.contains("lastWorker") && j["lastWorker"].is_object())
 			for (const auto& [node, who] : j["lastWorker"].items()) if (who.is_string()) m_LastWorker[node] = who.get<std::string>();
 		m_PlanTimer = j.value("plan", 0.0f);   // (H8; a save from before has none)
+		m_Colony->PlayerClan = j.value("playerClan", 0) != 0;   // T388 (an older save: the host sets it after the first tick)
 		// (T181: an older save's "era" is ignored: there are no eras)
 		m_Fire = j.value("fire", 0) != 0;
 		if (j.contains("camp") && j["camp"].is_array() && j["camp"].size() == 3)
@@ -2570,11 +2616,11 @@ namespace GB
 		m_Claims.Clear();
 		if (j.contains("claims") && j["claims"].is_object())
 			for (const auto& [node, who] : j["claims"].items()) if (who.is_string()) m_Claims.Claim(node, who.get<std::string>());
-		m_Log.clear();
+		m_Journal.Lines().clear();
 		if (j.contains("log") && j["log"].is_array())
-			for (const Json& l : j["log"]) if (l.is_string()) m_Log.push_back(l.get<std::string>());
-		m_Sounds.Clear();
-		m_Sounds.SetSeq(j.value("soundSeq", static_cast<uint64_t>(0)));
+			for (const Json& l : j["log"]) if (l.is_string()) m_Journal.Lines().push_back(l.get<std::string>());
+		m_Perception.Sounds().Clear();
+		m_Perception.Sounds().SetSeq(j.value("soundSeq", static_cast<uint64_t>(0)));
 		// A save from before the campfire was an interactive kept its own burning state: the fire pit is built from it, with the heat it had left
 		// (what was put in and not burnt, and the rest of the current burn when it was burning).
 		if (m_Fire && j.contains("burning") && m_Gameplay && !m_Gameplay->Find(Config.FireName))
@@ -2596,6 +2642,8 @@ namespace GB
 				m.Deposited = jm.value("deposited", 0);
 				m.Made = jm.value("made", 0);
 				m.Failures = jm.value("failures", 0);
+				m.FailRun = jm.value("failRun", 0);   // T388
+				m.FailedTo = jm.value("failedTo", std::string());
 				m.Why = jm.value("why", std::string());
 				m.Meals = jm.value("meals", 0);
 				m.Hungry = jm.value("hungry", 0) != 0;
@@ -2613,6 +2661,8 @@ namespace GB
 					if (m.Mind.Orders.empty() || !Run(m, m.Mind.Orders, error)) { m_Claims.Release(m.Detail); m.Job.clear(); m.Mind.Orders.clear(); }
 				}
 			}
+		for (const auto& e : m_Extensions)   // T10 K5: once the tribe is loaded; a save without the key gives a null value (the extension starts fresh)
+			if (const char* key = e->SaveKey()) e->Load(j.contains(key) ? j[key] : Json());
 		return true;
 	}
 }

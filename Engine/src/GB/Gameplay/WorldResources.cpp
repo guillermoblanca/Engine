@@ -131,8 +131,14 @@ namespace GB
 		std::vector<const ResourceNodeDef*> order;
 		for (const auto& [id, def] : nodes)
 			if (def.Spawn.Placed()) order.push_back(&def);
-		// rarest first (then by id, so the order never depends on anything but the data)
-		std::stable_sort(order.begin(), order.end(), [](const ResourceNodeDef* a, const ResourceNodeDef* b) { return a->Spawn.PerHectare < b->Spawn.PerHectare; });
+		// rarest first (then by id, so the order never depends on anything but the data). T397: a type whose zones have their own `ground` goes before
+		// all the others: its zones are few and small, and placed last (by its PerHectare, the density inside them) the trees and bushes of the map
+		// had taken the room of its few candidates (the menu's map, seed 5: 20 of 35 copper candidates). Without `ground`, the order of before.
+		std::stable_sort(order.begin(), order.end(), [](const ResourceNodeDef* a, const ResourceNodeDef* b)
+		{
+			const bool za = !a->Spawn.Zones.Ground.empty(), zb = !b->Spawn.Zones.Ground.empty();
+			return za != zb ? za : a->Spawn.PerHectare < b->Spawn.PerHectare;
+		});
 
 		const float margin = 2.0f;   // never right at the edge of the map
 		const glm::vec2 lo = ground.Min + glm::vec2(margin), hi = ground.Max - glm::vec2(margin);
@@ -172,7 +178,9 @@ namespace GB
 					}
 					const std::string biome = ground.Biome(p.x, p.y);
 					const bool fallback = in && in->Fallback && std::find(sp.Zones.Fallback.begin(), sp.Zones.Fallback.end(), biome) != sp.Zones.Fallback.end();
-					if (!fallback && std::find(sp.Biomes.begin(), sp.Biomes.end(), biome) == sp.Biomes.end()) continue;
+					// T397: inside a zone, the rule's `ground` widens where a node may stand (the centre's biome chose the zone; a thin shore no longer starves it)
+					const bool zoneGround = in && std::find(sp.Zones.Ground.begin(), sp.Zones.Ground.end(), biome) != sp.Zones.Ground.end();
+					if (!fallback && !zoneGround && std::find(sp.Biomes.begin(), sp.Biomes.end(), biome) == sp.Biomes.end()) continue;
 					if (!ClimateFits(sp, ground, p)) continue;   // (its climate: no coconut palm in the taiga)
 					if (ground.SlopeDegrees && ground.SlopeDegrees(p.x, p.y) > sp.MaxSlope) continue;
 					if (sp.WaterWithin > 0.0f && !(ground.WaterDistance && ground.WaterDistance(p.x, p.y) <= sp.WaterWithin)) continue;

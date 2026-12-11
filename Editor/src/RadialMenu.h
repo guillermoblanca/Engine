@@ -5,6 +5,7 @@
 // `colony select` and `colony radial` drive the same code without a mouse (the tests and the captures).
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -136,5 +137,13 @@ namespace GB::Editor
 		bool TransplantFailed = false;
 		bool TransplantHeld = false;      // `colony transplant cursor <x> <z>`: where the mouse would be (the captures)
 		glm::vec2 TransplantCursor{ 0.0f };
+		// T371 (D90 B2): `colony focus <thing>` (the [see] of a person's house and post): the camera went there and the building is ringed until
+		// FlashUntil (ImGui's clock); the last post seen of each person this session (not saved: the game has no history of where each one works)
+		std::string Flash;
+		double FlashUntil = 0.0;
+		std::map<std::string, std::string> LastPost;
+		// P3-U2 (D90 B2, N7): `colony route <person> on|off` (the "Show route" of a person's sheet): whose last legs are drawn on the ground
+		// (Routes, T372); "" none. It goes off when the selection changes (ColonyView.cpp)
+		std::string Route;
 	};
 }

@@ -6,6 +6,7 @@
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "GB/Game/StoreLayout.h"
+#include "GB/Game/ColonyDesignations.h"
 #include "GB/Assets/AssetPath.h"
 #include "GB/Assets/Model.h"
 #include "GB/Gameplay/Buildings.h"

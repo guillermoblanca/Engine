@@ -1,4 +1,5 @@
 #pragma once
+#include "GB/Game/FieldStall.h"
 #include "GB/Game/WinterOutlook.h"
 #include <glm/glm.hpp>
 #include <functional>
@@ -29,6 +30,14 @@ namespace GB
 	//                        number of discoveries goes up and the last one is named (GBSim 3x6 makes about 12 a day); it goes Rules.EventDays
 	//                        days after the last
 	//   split     important  a clan splits and founds another (the history's "found")
+	//   field     important  T369: a farm zone the player painted is stopped, with why (FarmZones::StallOf: no seed, no hoe, nobody who knows how,
+	//                        the work table...); one per zone, it goes when the zone works again. Only the player's zones: never a clan of the AI
+	//   homeless  important  T372: people of the player's clan (the colony's: Tribe::WorkTable().Active()) whose household has no house; one per
+	//                        clan with how many, it goes when everyone has one. Not in the world's first Rules.GraceDays days. Never a clan of the AI.
+	//                        T388: only those who find no spare bed either (Tribe::Unbedded: they sleep at the camp)
+	//   stuck     important  T388: someone of the player's clan whose last Rules.StuckTrips trips could not get there, in a row (TribeMember::FailRun): one per
+	//                        person, naming where it could not get to and how many tries; critical once its thirst or its hunger is under
+	//                        Rules.StuckNeed. It goes when its tasks end well again (each halves the run). Never a clan of the AI
 	// The thresholds are data: the "alerts" section (assets/data/director.json), read by the editor and GBSim alike.
 	struct AlertRules
 	{
@@ -38,6 +47,8 @@ namespace GB
 		float WinterWithinDays = 7.0f;    // how close the winter must be to warn of it (0: only in it)
 		float WarDays = 2.0f;             // a war alert goes this many days after the last clash
 		float EventDays = 1.0f;           // an important one (inventor, split) goes after this many days
+		float StuckTrips = 5.0f;          // T388: this many failed trips in a row: stuck
+		float StuckNeed = 25.0f;          // T388: ... critical with its thirst or hunger under this (of 100)
 		bool operator==(const AlertRules&) const = default;
 	};
 	// Reads the "alerts" section of a pack file over `rules` (all or nothing): "" or what is wrong. A file without it changes nothing.
@@ -57,10 +68,11 @@ namespace GB
 		int Other = -1;                // war: the other clan; split: the new one
 		std::string ClanName, OtherName;   // as the clan world names them (the editor translates: "Clan 1" -> Roble)
 		AlertLevel Level = AlertLevel::Important;
-		float Value = 0.0f;            // hunger: days of food; winter: days short; war: clashes; extinct: the dead; inventor: discoveries
-		float Value2 = 0.0f;           // hunger: people alive; winter: days of food in hand; war: unused
+		float Value = 0.0f;            // hunger: days of food; winter: days short; war: clashes; extinct: the dead; inventor: discoveries; homeless: people; stuck: tries
+		float Value2 = 0.0f;           // hunger, homeless: people alive; winter: days of food in hand; stuck: its lowest of thirst and hunger; war: unused
 		float Value3 = 0.0f;           // winter: days until the winter (0 in it); the others: unused
-		std::string Who, What;         // inventor: who and the line the log said; war, split: the last event's line
+		std::string Who, What;         // inventor: who and the line the log said; war, split: the last event's line; stuck: who and where it cannot get to
+		FieldStall Stall;              // field: the zone and why it is stopped (FieldStall.h)
 		std::string Text;              // in English, for `observer alerts` and the report
 		glm::vec2 Where{ 0.0f };       // where the camera goes ([go]): the clan's camp, or where the event happened
 		bool HasWhere = false;
@@ -78,6 +90,11 @@ namespace GB
 		bool Survival = false;          // Tribe::MaslowTier() == "survival"
 		WinterOutlook Winter;
 		glm::vec2 Camp{ 0.0f };
+		struct FieldAlert { FieldStall Stall; glm::vec2 At{ 0.0f }; };
+		std::vector<FieldAlert> Fields;   // T369: the player's zones that are stopped, and where (the zone's middle)
+		int Homeless = 0;                 // T372: the player's clan only: living people whose household has no house (T388: nor a spare bed)
+		struct StuckAlert { std::string Who, To; int Tries = 0; float Need = 100.0f; glm::vec2 At{ 0.0f }; };
+		std::vector<StuckAlert> Stuck;    // T388: the player's clan only: who failed its last trips in a row (all of them: the rules choose)
 	};
 	struct AlertInput
 	{

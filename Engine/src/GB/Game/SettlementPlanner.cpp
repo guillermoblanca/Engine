@@ -66,6 +66,9 @@ namespace GB
 		// A clan with no food store standing yet may raise the plain one beside the better one it waits for: "payable" only says where the things
 		// come from, not that they come (GBSim seed 77: a granary waited 20 days for its stone and the clan of 20 had no food store at all, food days 3)
 		const bool noFoodStore = foodStoresDone == 0;
+		// T380: a place to research, one per clan (any building with the station, done or being built)
+		const bool researchWanted = !f.ResearchStation.empty()
+			&& std::none_of(f.Sites.begin(), f.Sites.end(), [&](const PlannerSite& p) { return p.Def->Station == f.ResearchStation; });
 		const bool foodStoresFull = f.FoodStoreAt > 0 && foodStores >= std::max(1, alive / std::max(1, f.FoodStoresPer)) + (noFoodStore && foodSiteOpen ? 1 : 0);
 		const auto passedOver = [&](const std::string& id) { return superseded.count(id) > 0 && !noFoodStore; };
 		for (const auto& [id, def] : *f.Buildings)
@@ -126,6 +129,7 @@ namespace GB
 				if (def.Culture > 0.0f && def.Aura > 0.0f) want(std::min(0.8f, 0.3f + 0.05f * static_cast<float>(alive)), "a place for the clan to meet");
 				if (def.Shelter == 0 && def.Warmth > 0.0f && def.Aura > 0.0f) want(0.4f, "a fire to gather round");
 				if (def.Trade > 0.0f) want(0.45f, "a place to trade with the other clans");   // V4
+				if (researchWanted && def.Station == f.ResearchStation) want(0.6f, "a place to work out what the clan does not know");   // T380
 				if (!def.Values.empty()) want(0.5f, "what the clan holds dear");   // V4: a building of its culture (only built where the culture holds it)
 				if (!def.Rank.empty()) want(0.6f, "the hall of a " + def.Rank);   // V7: what a settlement of its rank raises
 				for (const auto& [provision, amount] : def.Provides)   // V5: the place for a need of the packs (a temple to pray in)
@@ -172,6 +176,12 @@ namespace GB
 		if (!s.Def) return "no building";
 		const BuildingDef& def = *s.Def;
 		const float r = def.Radius();
+		if (s.ReachRadius > 0.0f && glm::distance(p, s.ReachCentre) > s.ReachRadius)   // O5: first, so that the reason is the same wherever the spot falls
+		{
+			char why[128];   // (WorkReach::Why's words: the reason's id first, WorkReach::kOutside)
+			std::snprintf(why, sizeof why, "outside_reach (%.0f m from the camp, the reach is %.0f m)", static_cast<double>(glm::distance(p, s.ReachCentre)), static_cast<double>(s.ReachRadius));
+			return why;
+		}
 		if (glm::distance(p, s.Camp) < r + 2.5f) return "too near the camp";
 		if (glm::distance(p, s.Fire) < r + 2.5f) return "too near the fire";
 		for (const PlannerSite& o : s.Others) if (glm::distance(p, o.Pos) < r + o.Def->Radius() + 1.5f) return "too near " + o.Def->Name;

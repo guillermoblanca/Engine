@@ -6,6 +6,8 @@
 // of H14 call Hunted and HuntAllowed (TribeConflict.cpp), and the save has a "social" key. Deterministic like the rest: every die is SocialRoll.
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>
@@ -369,6 +371,7 @@ namespace GB
 
 	bool Tribe::HuntAllowed(const glm::vec2& at) const
 	{
+		if (const WorkReach::Area& reach = m_ReachPart->Now(Context()); !reach.Within(at, reach.HuntBeyond)) return false;   // O5: no game past the work reach + huntBeyond (GB/Game/WorkReach.h)
 		if (!Config.Social.On || !m_Social.HasSacred) return true;
 		for (const auto& [id, t] : Config.Social.Beliefs.Taboos)
 			if (t.Kind == "sacred_hunt" && m_Social.Holds(Config.Social, id) && glm::distance(at, m_Social.Sacred) < t.Radius) return false;
@@ -677,7 +680,7 @@ namespace GB
 			for (const TribeMember& o : m_Members)
 			{
 				if (&o == &m || o.Dead || !o.Body || o.Player || !(Idle(o) || EveningFree(o, eveningNow)) || o.Abstract != m.Abstract) continue;
-				if (m_Orders.Has(o.Name)) continue;   // T268: someone under an order is not called to talk
+				if (m_Colony->Orders.Has(o.Name)) continue;   // T268: someone under an order is not called to talk
 				const float d = glm::distance(pos, Where(o));
 				if (d > T.Radius * (eveningNow ? 3.0f : 1.0f)) continue;   // (in the evening the clan comes together: those further out are called too)
 				const float s = 1.0f + m_Society.Affinity(Config.Society, m.Name, o.Name) + (Grief(o.Name) > T.ConsoleAbove ? 1.0f : 0.0f) - 0.5f * d / T.Radius;
@@ -839,7 +842,7 @@ namespace GB
 		if (!Order(m, GoTo(o.Where - dir * 0.6f, WaitFor(k.Seconds)))) return false;
 		m.Job = "talk";
 		m.Detail = kind + " " + other->Name + (about.empty() ? std::string() : " " + about);
-		if ((Idle(*other) || EveningFree(*other, IsEvening(Day(), Hour()))) && !m_Orders.Has(other->Name)) Send(*other, GoTo(o.Where + dir * 0.6f, WaitFor(k.Seconds + 1.5f)), "talk", kind + " " + m.Name + " listening");
+		if ((Idle(*other) || EveningFree(*other, IsEvening(Day(), Hour()))) && !m_Colony->Orders.Has(other->Name)) Send(*other, GoTo(o.Where + dir * 0.6f, WaitFor(k.Seconds + 1.5f)), "talk", kind + " " + m.Name + " listening");
 		return true;
 	}
 
@@ -933,7 +936,7 @@ namespace GB
 		static const std::map<std::string, std::string> kSay = { { "chat", "chats with " }, { "story", "tells a story to " }, { "gossip", "gossips with " },
 			{ "teach", "shows something to " }, { "console", "consoles " }, { "settle", "makes peace with " }, { "greet", "greets " }, { "share", "shares food with " },
 			{ "groom", "grooms " }, { "play", "plays with " } };
-		if (m_History) Gossip(m, *other, kind, about);   // V2: what they remember passes from one to the other (TribeHistory.cpp)
+		if (m_Journal.History()) Gossip(m, *other, kind, about);   // V2: what they remember passes from one to the other (TribeHistory.cpp)
 		const auto said = kSay.find(kind);
 		Say(m, (said != kSay.end() ? said->second : kind + " with ") + other->Name + (kind == "gossip" || about.empty() ? std::string() : " (" + about + ")"));
 		return true;

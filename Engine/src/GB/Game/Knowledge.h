@@ -27,6 +27,18 @@ namespace GB
 	//     someone else at the camp knows and it can learn.
 	// Without technologies (SetTechs(nullptr), the default) everything is known and nothing is gated: the code that does not care keeps working.
 
+	// T380 (documentation/01_diseno/HOGARES_Y_SABER.md B8): where the understanding of a technology came from.
+	enum class LearnFrom { Trying, Using, Watching, Lessons, Other };
+	// What moved one technology on for one agent, by origin (the share of understanding each gave, 0..1): the tries made and what they gave, using
+	// its material (UseLearning), watching someone use it, the camp's lessons, and the rest (an envoy, a talk). Read by `game research why`
+	// (ResearchSeats::Why); it goes when the technology is learnt.
+	struct ResearchLedger
+	{
+		int Tries = 0;
+		float Trying = 0.0f, Using = 0.0f, Watching = 0.0f, Lessons = 0.0f, Other = 0.0f;
+		bool operator==(const ResearchLedger&) const = default;
+	};
+
 	struct AgentKnowledge
 	{
 		std::set<std::string> Known;                  // technology ids
@@ -34,6 +46,7 @@ namespace GB
 		std::map<std::string, int> Tries;             // experiments made with each technology it has not found yet
 		double NextTry = 0.0;                         // it does not experiment again before this time (the tribe's clock)
 		std::vector<std::string> Other;               // names a save gave it that are not technologies ("place.camp"): kept as they came
+		std::map<std::string, ResearchLedger> Ledger; // T380: what moved each technology it is learning on (saved with "knowledge-clan")
 		bool operator==(const AgentKnowledge&) const = default;
 	};
 
@@ -77,6 +90,12 @@ namespace GB
 		// It can learn it and has the intellect to work it out alone: intellect >= the technology's complexity (the gate of experimenting); T323:
 		// and its tier is open to the clan (TierOpen).
 		bool CanInvent(const std::string& name, const std::string& tech) const;
+		// T373 (documentation/01_diseno/HOGARES_Y_SABER.md B5): whether the clan may come to know `tech` at all. The tribe sets it (UseLearning::Bind:
+		// the player's clan in the colony mode learns only what its research queue holds, ResearchQueue::Allows); unset, or a technology the clan
+		// knows already (teaching it among its people), always. CanLearn asks it, so every way of learning (trying, using, watching, a lesson, a
+		// talk, an envoy) and the clan's goals (SetGoals) go through it.
+		void SetChosen(std::function<bool(const std::string& tech)> chosen) { m_Chosen = std::move(chosen); }
+		bool Chosen(const std::string& tech) const { return !m_Chosen || m_Clan.count(tech) != 0 || m_Chosen(tech); }
 
 		// ---- T323 (ARBOL_TECNICO.md §11.4): the steps of the tree. The open step only grows (GB/Game/TechTiers.h works it out from the clan's
 		// goals and calls RaiseTier). Without steps in the rules (or without technologies) it is kNoTierGate: nothing is held back.
@@ -94,7 +113,8 @@ namespace GB
 		// H13: an agent from another clan joins with what it knew there (and the technologies of the start). It replaces what this clan had of the name.
 		void Admit(const std::string& name, const AgentKnowledge& knows);
 		// H13: someone of another clan shows `learner` a technology (a meeting of envoys): it gains `amount` of understanding when it can learn it.
-		std::vector<KnowledgeEvent> Instruct(const std::string& learner, const std::string& tech, float amount, const std::string& how);
+		// T380: `from` says what it counts as in the agent's ledger (UseLearning: Using; an envoy, a talk: Other).
+		std::vector<KnowledgeEvent> Instruct(const std::string& learner, const std::string& tech, float amount, const std::string& how, LearnFrom from = LearnFrom::Other);
 		const AgentKnowledge* Of(const std::string& name) const;
 		const std::map<std::string, AgentKnowledge>& Agents() const { return m_Agents; }
 		// What the clan knows: what its members told it at the camp, and the technologies of the start.
@@ -121,7 +141,8 @@ namespace GB
 		std::string NextExperiment(const std::string& name, double now, const Inventory& store, const Inventory& bag, const RecipeBook& book, std::string* recipe = nullptr) const;
 		// The clan's next steps (F5 in documentation/04_produccion/qa/QA_SIMULACION.md: the experiments went to whatever came first by id, trapping, and basketry, which opens the
 		// cabin, came on day 4 or never): NextExperiment tries these first, in this order. The tribe sets them (Tribe::UpdateGoals).
-		void SetGoals(std::vector<std::string> goals) { m_Goals = std::move(goals); }
+		// T373: a goal the clan may not learn (Chosen) is dropped: nobody tries it and nobody gathers for it.
+		void SetGoals(std::vector<std::string> goals);
 		const std::vector<std::string>& Goals() const { return m_Goals; }
 		// One try with that technology at `now` (the agent has spent its Seconds already): it finds it or not, and may spoil a unit of material (from the
 		// store first). Nothing happens when there is nothing to try.
@@ -129,6 +150,12 @@ namespace GB
 		// T181 (2): only what it CanInvent is chosen or tried (intellect >= complexity); what it learns from others (watching, lessons, talk, use,
 		// another clan) goes at GraspFactor of its intellect.
 		std::vector<KnowledgeEvent> Experiment(const std::string& name, double now, Inventory& store, Inventory& bag, const RecipeBook& book, float curiosity = 1.0f);
+		// T380: the wait until `name`'s next try (NextTry - now) times `factor` (a try at the camp with no research seat: the whole cycle slows alike)
+		void SlowNextTry(const std::string& name, double now, double factor)
+		{
+			const auto it = m_Agents.find(name);
+			if (it != m_Agents.end() && factor > 1.0 && it->second.NextTry > now) it->second.NextTry = now + (it->second.NextTry - now) * factor;
+		}
 		// `doer` made `recipe` / worked `node` at `where`: those around who do not know the technology it used understand a bit more of it.
 		std::vector<KnowledgeEvent> WitnessRecipe(const std::string& doer, const std::string& recipe, const glm::vec2& where, const std::vector<KnowledgeAgent>& agents);
 		std::vector<KnowledgeEvent> WitnessNode(const std::string& doer, const std::string& node, const glm::vec2& where, const std::vector<KnowledgeAgent>& agents);
@@ -161,11 +188,12 @@ namespace GB
 	private:
 		double Roll(const std::string& name, const std::string& tech, int salt, int n) const;   // deterministic 0..1
 		void Learn(const std::string& name, AgentKnowledge& k, const std::string& tech);
-		void Understand(const std::string& name, AgentKnowledge& k, const std::string& tech, float amount, const std::string& how, std::vector<KnowledgeEvent>& out);
+		void Understand(const std::string& name, AgentKnowledge& k, const std::string& tech, float amount, const std::string& how, LearnFrom from, std::vector<KnowledgeEvent>& out);
 
 		const TechTree* m_Techs = nullptr;
 		std::function<bool(const std::string&)> m_Physical;   // T181 (not saved: the tribe sets it again)
 		std::function<float(const std::string&)> m_Intellect;   // T181 (2) (not saved: the gene is the society's)
+		std::function<bool(const std::string&)> m_Chosen;   // T373 (not saved: the tribe sets it again; the host says whose clan is the player's)
 		std::map<std::string, AgentKnowledge> m_Agents;
 		std::set<std::string> m_Clan;
 		std::vector<std::string> m_ClanOther;   // names of a save that are not technologies, kept

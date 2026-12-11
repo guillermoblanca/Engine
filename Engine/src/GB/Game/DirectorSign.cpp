@@ -1,6 +1,9 @@
 #include "GB/Game/WorldDirector.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/WorkReach.h"
 #include "GB/World/Regions.h"
 #include <algorithm>
 #include <cmath>
@@ -165,6 +168,7 @@ namespace GB
 		if (const DirectorSign* open = OpenSign(clan)) { p.Why = "a sign already waits on " + name + " (#" + std::to_string(open->Id) + ")"; return p; }
 		// the land: the camp's own ground, or a region the clan holds
 		const glm::vec2 at(x, z);
+		if (std::string why = WorkReach::Why(t.Reach().Now(t.Context()), at); !why.empty()) { p.Why = std::move(why); return p; }   // O5: the work reach first (GB/Game/WorkReach.h)
 		bool inside = glm::distance(at, t.Config.Economy.Camp) <= Rules.Sign.Reach;
 		if (!inside && m_To.Clans->Regions())
 			if (const int region = m_To.Clans->Regions()->RegionAt(at); region >= 0) inside = m_To.Clans->OwnerOf(region) == clan;
@@ -423,7 +427,9 @@ namespace GB
 		if (!t.CanBuild(building)) { p.Why = name + " does not know how to raise a " + d.Name + " yet"; return p; }
 		// the land: the camp's own ground, or a region the clan holds (as the sign's)
 		const glm::vec2 at(x, z);
-		bool inside = glm::distance(at, t.Config.Economy.Camp) <= Rules.Sign.Reach;
+		const WorkReach::Area& reach = t.Reach().Now(t.Context());
+		if (std::string why = WorkReach::Why(reach, at); !why.empty()) { p.Why = std::move(why); return p; }   // O5: the work reach first (GB/Game/WorkReach.h)
+		bool inside = reach.On || glm::distance(at, t.Config.Economy.Camp) <= Rules.Sign.Reach;   // (O5: with a reach, the ring is the land of the player's plans)
 		if (!inside && m_To.Clans->Regions())
 			if (const int region = m_To.Clans->Regions()->RegionAt(at); region >= 0) inside = m_To.Clans->OwnerOf(region) == clan;
 		if (!inside) { p.Why = "outside the land of " + name + " (" + Num(glm::distance(at, t.Config.Economy.Camp), 0) + " m from its camp)"; return p; }
@@ -475,6 +481,12 @@ namespace GB
 		{
 			if (VisionOf(clan)) EndVision(clan, "replaced");
 			t.SetAim("", "");
+			// T383: the player's clan of the colony learns only what is queued (ResearchQueue::Player, T373): it chooses nothing by itself
+			if (t.Research().Player())
+			{
+				Write("research", name, 0.0f, "no project: the clan studies only what is in its queue", clan);
+				return { true, "director research: " + name + " study only what is in their queue" };
+			}
 			Write("research", name, 0.0f, "no project: the clan chooses what to seek", clan);
 			return { true, "director research: " + name + " choose what to seek again" };
 		}

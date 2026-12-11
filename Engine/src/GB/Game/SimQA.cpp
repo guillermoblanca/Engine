@@ -1,4 +1,5 @@
 #include "GB/Game/SimQA.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Game/GameSeeds.h"
 #include "GB/Game/Founding.h"
 #include "GB/Game/StartSites.h"
@@ -37,15 +38,19 @@ namespace GB
 		// No node, store or bag holds a negative or empty count, and no node more than its capacity.
 		void CheckCounts(const SimView& v, SimTrack&, SimReport& r)
 		{
+			static const std::string kAmount = "Amount";
 			if (v.Gameplay)
-				for (const std::string& n : v.Gameplay->Names())
+				for (const GameplayWorld::Tagged& node : v.Gameplay->WithTag("Resource.Node"))   // T400: the nodes' index, in name order (not a copy of every name)
 				{
-					const AbilitySystemComponent* a = v.Gameplay->Find(n);
-					if (!a || !a->HasTag("Resource.Node")) continue;
-					const int amount = ResourceSystem::Amount(*a);
+					const std::string& n = *node.Name;
+					const AbilitySystemComponent* a = node.System;
+					if (!a) continue;   // (the index holds the systems with the tag; nothing takes "Resource.Node" away from a node)
+					const AttributeSet::Attribute* held = nullptr;   // (its Amount found once, not three times: ~27 000 nodes every step)
+					for (const AttributeSet::Attribute& at : a->Attributes().All()) if (at.Name == kAmount) { held = &at; break; }
+					const float current = held ? held->Current : 0.0f, max = held ? held->Max : 0.0f;
+					const int amount = static_cast<int>(std::lround(current));   // (ResourceSystem::Amount)
 					if (amount < 0) r.Add(n, "holds " + std::to_string(amount));
-					const float max = a->Attributes().Max("Amount");
-					if (max > 0.0f && a->Attributes().Current("Amount") > max + 0.5f) r.Add(n, "holds " + std::to_string(amount) + ", over its capacity " + Fixed(max, 0));
+					if (max > 0.0f && current > max + 0.5f) r.Add(n, "holds " + std::to_string(amount) + ", over its capacity " + Fixed(max, 0));
 				}
 			if (!v.Clan) return;
 			for (const ItemSlot& s : v.Clan->Store().Stacks()) if (s.Count <= 0) r.Add("store", s.Id + " x" + std::to_string(s.Count));
@@ -211,6 +216,7 @@ namespace GB
 				for (const ItemSlot& s : pile.Store.Stacks()) if (s.Count <= 0) r.Add(pile.Name, s.Id + " x" + std::to_string(s.Count));
 				check(pile.Name, pile.Store, kind->second.Cap, nullptr);
 			}
+			for (const std::string& w : Workshops::Violations(*v.Clan)) r.Add("ledger", w);   // TL2: the ledger within the store; a workshop's places within its room
 		}
 
 		// The tribe's fire is the interactive it says it is: the entity is there, its fuel is within limits, it is lit exactly when it has fuel to burn
@@ -411,9 +417,10 @@ namespace GB
 		void CheckBuildings(const SimView& v, SimTrack& t, SimReport& r)
 		{
 			if (!v.Clan || !v.Gameplay || !v.Clan->Buildings()) return;
-			for (const std::string& name : v.Gameplay->Names())
+			for (const GameplayWorld::Tagged& building : v.Gameplay->WithTag("Building"))   // T400: the buildings' index, in name order (not every node's name)
 			{
-				const AbilitySystemComponent* a = v.Gameplay->Find(name);
+				const std::string& name = *building.Name;
+				const AbilitySystemComponent* a = building.System;
 				if (!a || !a->HasTag("Building")) continue;
 				const BuildingDef* def = BuildingOf(*a, *v.Clan->Buildings());
 				if (!def) { r.Add(name, "a building of a kind the data does not have"); continue; }
@@ -949,7 +956,7 @@ namespace GB
 				if (best.Ok) camp = best.At;
 			}
 		}
-		if (m_Entities.FindByName("Well") == NullEntity)   // a well near the camp (the members get thirsty), as `tribe build` puts one
+		if (!setup.NoWell && m_Entities.FindByName("Well") == NullEntity)   // a well near the camp (the members get thirsty), as `tribe build` puts one (T402: not for the nomads)
 		{
 			const glm::vec2 well = StartWellSpot(m_Ground, camp);
 			const InteractiveDef& def = m_Rules.Defs.at("well");
@@ -1040,7 +1047,7 @@ namespace GB
 		}
 		// H12: the regions of the world (the editor's, or cut here with the clan's rules and the nodes planned on it), so expeditions and moves can happen
 		if (setup.Config) { m_Tribe.Config.Explore = setup.Config->Explore; m_Tribe.Config.Society = setup.Config->Society; m_Tribe.Config.Econ = setup.Config->Econ; }
-		if (setup.Config) m_Tribe.Config.Seasons = setup.Config->Seasons;   // T14: the climate of the content (seeded below with the game's seeds)
+		if (setup.Config) { m_Tribe.Config.Seasons = setup.Config->Seasons; m_Tribe.Config.Needs.DaySeconds = setup.Config->Needs.DaySeconds; }   // T14: the climate of the content (seeded below with the game's seeds); T395: its day
 		const uint64_t master = MasterSeedOf(world.Desc.Seed);   // T0: (with GameSeeds) the seeds of this game, before the first member joins
 		if (setup.GameSeeds) { ApplyGameSeeds(master, { &m_Techs.Rules, &m_Tribe.Config, nullptr, nullptr, nullptr }); m_Clans.Rules.Seed = StreamSeed(master, SeedStream::Diplomacy); }
 		if (!setup.Regions) m_Regions = RegionMap::Build(world, m_Tribe.Config.Explore.Regions, RegionThingsOf(m_Spots));
@@ -1096,7 +1103,7 @@ namespace GB
 				Clan& clan = m_Clans.Add(name, nullptr, -1, &m_Tribe.Config);
 				Tribe& t = *clan.Folk;
 				const glm::vec2 home = ClanHomeSpot(m_Ground, site.At);
-				SetUpClan(t, name, home);
+				SetUpClan(t, name, home, !setup.NoWell);
 				AddFoundingKit(t.Store(), m_Items, t.Config.Founding, each, false);
 				const std::vector<std::string> roles = t.PlanRoles(each);
 				for (int i = 0; i < each; ++i)
@@ -1264,10 +1271,10 @@ namespace GB
 	}
 
 	// A further clan's tribe (H16, N7): its well by the camp, bound to the run's world and content, and a stand-in body for each one born.
-	void SimRun::SetUpClan(Tribe& t, const std::string& name, const glm::vec2& home)
+	void SimRun::SetUpClan(Tribe& t, const std::string& name, const glm::vec2& home, bool well)
 	{
 		const Terrain* terrain = m_Setup.World->TerrainRef;
-		DigWell("Well " + name, StartWellSpot(m_Ground, home));
+		if (well) DigWell("Well " + name, StartWellSpot(m_Ground, home));
 		t.SetWellDigger([this](const std::string& well, const glm::vec2& at) { DigWell(well, at); });
 		t.SetScenery(MakeScenery());   // T343
 		t.SetSoil([w = m_Setup.World](float x, float z) { return w->FertilityAt(x, z); });

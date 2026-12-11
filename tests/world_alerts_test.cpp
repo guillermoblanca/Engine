@@ -40,7 +40,8 @@ using namespace GB;
 
 int GBTest_world_alerts(int, char**)
 {
-	const SeasonClock seasons;   // 14-day seasons of 1200 s days
+	SeasonClock seasons;   // 14-day seasons of 1200 s days (T395: set here; the shipped data has 8)
+	seasons.SeasonSeconds = 16800.0f;
 	// ---- T219: the winter's outlook
 	{
 		const WinterOutlook w = ForecastWinter(seasons, kWinter - 6.0 * kDay, 1200.0f, 6.0f);
@@ -54,6 +55,10 @@ int GBTest_world_alerts(int, char**)
 		const WinterOutlook spring = ForecastWinter(seasons, 0.0, 1200.0f, 6.0f);
 		Check(!spring.In && Near(spring.ToWinter, 42.0f) && Near(spring.UntilSpring, 56.0f), "the first morning of the spring: 42 days to the winter, 56 to the next spring");
 		Check(ForecastWinter(seasons, kWinter - 6.0 * kDay, 1200.0f, -3.0f).FoodDays == 0.0f, "no food is 0 days, never less");
+		// T395: the day of the season, as the HUD and `game status` say it
+		Check(spring.SeasonDay == 1 && SeasonDayLine(spring) == "season: spring, day 1 of 14; winter in 42 days", "the first morning: " + SeasonDayLine(spring));
+		const std::string winterDay = SeasonDayLine(ForecastWinter(seasons, kWinter + 4.5 * kDay, 1200.0f, 3.0f));
+		Check(winterDay == "season: winter, day 5 of 14; spring in 10 days", "4.5 days into the winter: " + winterDay);
 	}
 
 	// ---- T220: the alerts of a look
@@ -177,14 +182,72 @@ int GBTest_world_alerts(int, char**)
 		for (const Alert& a : board.All()) warLeft = warLeft || a.Kind == "war";
 		Check(!warLeft && board.All().empty(), "two and a half days of peace: the war goes; nothing holds: the board is empty");
 		Check(board.Text() == "no alerts", "and says so");
-		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1", "the count by kind: " + board.RaisedLine());
+		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0, homeless 0, stuck 0", "the count by kind: " + board.RaisedLine());
+	}
+
+	// ---- T369: a zone of the player's that is stopped is an important alert at the zone, with why; it goes when the zone works again
+	{
+		const double spring = 2.0 * kDay;
+		AlertInput f;
+		f.Now = spring;
+		f.Clans = { clan(0, "Clan 1", 6, 40.0f, spring) };
+		f.Clans[0].Fields.push_back({ FieldStall{ "zone 1", "seed", "barley", "no barley seed in the store (barley_seed)" }, glm::vec2(20.0f, -4.0f) });
+		AlertBoard board;
+		board.Update(WorldAlerts(f, rules), spring, rules, 1200.0f);
+		const Alert* a = Find(board.All(), "field:0:zone 1:seed");
+		Check(a && a->Level == AlertLevel::Important && a->Where == glm::vec2(20.0f, -4.0f) && a->Text == "Clan 1: zone 1 stopped: no barley seed in the store (barley_seed)",
+			"a zone with no seed of its crop: an important alert at the zone" + (a ? ": " + a->Text : std::string()));
+		f.Clans[0].Fields.clear();
+		board.Update(WorldAlerts(f, rules), spring + 60.0, rules, 1200.0f);
+		Check(board.All().empty() && board.Raised().at("field") == 1, "seed in the store again: the alert goes");
+	}
+
+	// ---- T372: people of the player's clan without a home: one important alert per clan with how many; it goes when all have one
+	{
+		const double spring = 2.0 * kDay;
+		AlertInput h;
+		h.Now = spring;
+		h.Clans = { clan(0, "Clan 1", 6, 40.0f, spring) };
+		h.Clans[0].Homeless = 2;
+		AlertBoard board;
+		board.Update(WorldAlerts(h, rules), spring, rules, 1200.0f);
+		const Alert* a = Find(board.All(), "homeless:0");
+		Check(a && a->Level == AlertLevel::Important && Near(a->Value, 2.0f) && a->Text == "Clan 1: 2 of 6 without a home (they sleep at the camp)",
+			"two without a home: one alert for the clan" + (a ? ": " + a->Text : std::string()));
+		h.Clans[0].Homeless = 0;
+		board.Update(WorldAlerts(h, rules), spring + 60.0, rules, 1200.0f);
+		Check(board.All().empty() && board.Raised().at("homeless") == 1, "everyone has a home: the alert goes");
+	}
+
+	// ---- T388: someone of the player's clan whose last trips failed in a row: stuck (important), critical with thirst or hunger low
+	{
+		const double spring = 2.0 * kDay;
+		AlertInput h;
+		h.Now = spring;
+		h.Clans = { clan(0, "Clan 1", 6, 40.0f, spring) };
+		h.Clans[0].Stuck.push_back({ "Dan", "Well 3", 4, 60.0f, glm::vec2(5.0f, 6.0f) });
+		AlertBoard board;
+		board.Update(WorldAlerts(h, rules), spring, rules, 1200.0f);
+		Check(!Find(board.All(), "stuck:0:Dan"), "four failed trips in a row: not stuck yet");
+		h.Clans[0].Stuck[0].Tries = 5;
+		board.Update(WorldAlerts(h, rules), spring + 1.0, rules, 1200.0f);
+		const Alert* a = Find(board.All(), "stuck:0:Dan");
+		Check(a && a->Level == AlertLevel::Important && a->Where == glm::vec2(5.0f, 6.0f) && a->Text == "Clan 1: Dan cannot get to Well 3 (5 tries)",
+			"five: stuck, where it is" + (a ? ": " + a->Text : std::string()));
+		h.Clans[0].Stuck[0].Need = 20.0f;
+		board.Update(WorldAlerts(h, rules), spring + 2.0, rules, 1200.0f);
+		a = Find(board.All(), "stuck:0:Dan");
+		Check(a && a->Level == AlertLevel::Critical && board.Raised().at("stuck") == 1, "its thirst under 25: critical, the same alert");
+		h.Clans[0].Stuck.clear();
+		board.Update(WorldAlerts(h, rules), spring + 3.0, rules, 1200.0f);
+		Check(board.All().empty(), "a trip that ends well: it goes");
 	}
 
 	// ---- the section
 	{
 		AlertRules r;
-		Check(LoadAlertRules(R"({ "alerts": { "hungerDays": 2, "hungerOnSurvival": false, "graceDays": 1, "winterWithinDays": 10, "warDays": 3, "eventDays": 0.5 } })", r).empty()
-			&& r.HungerDays == 2.0f && !r.HungerOnSurvival && r.GraceDays == 1.0f && r.WinterWithinDays == 10.0f && r.WarDays == 3.0f && r.EventDays == 0.5f, "the section reads");
+		Check(LoadAlertRules(R"({ "alerts": { "hungerDays": 2, "hungerOnSurvival": false, "graceDays": 1, "winterWithinDays": 10, "warDays": 3, "eventDays": 0.5, "stuckTrips": 8, "stuckNeed": 30 } })", r).empty()
+			&& r.HungerDays == 2.0f && !r.HungerOnSurvival && r.GraceDays == 1.0f && r.WinterWithinDays == 10.0f && r.WarDays == 3.0f && r.EventDays == 0.5f && r.StuckTrips == 8.0f && r.StuckNeed == 30.0f, "the section reads");
 		AlertRules back;
 		Check(LoadAlertRules("{ \"alerts\": " + AlertRulesToJson(r) + " }", back).empty() && back == r, "and is written back as it reads");
 		AlertRules same = r;

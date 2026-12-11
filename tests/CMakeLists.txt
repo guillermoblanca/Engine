@@ -150,6 +150,7 @@ gb_test(worldgen worldgen_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 gb_test(fertility fertility_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # the soil's fertility mask and the grass on it
 gb_test(climate_zones climate_zones_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # a continent's climate zones: partition, bands, trees
 gb_test(fish_schools fish_schools_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # the schools of fish in the sea, the reef and the lakes
+gb_test(reach_rules reach_rules_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)   # O5: the work reach (GB/Game/WorkReach.h)
 gb_test(destruction destruction_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 gb_test(post post_test.cpp POOL GBGLTests LINK GB::GB LABELS "imagen;gl" SKIP77)
 gb_test(rhi_gl rhi_gl_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)   # T71: the RHI's API of M1 on GL (BC, arrays, ranges, ring)
@@ -206,6 +207,8 @@ gb_test(tribe tribe_test.cpp POOL GBSimTests LINK GB::Sim sqlite3 LABELS "lento;
 gb_test(settlement settlement_test.cpp POOL GBSimTests LINK GB::Sim LABELS "lento;sim" DEFS ${gb_assets})
 # T255: the store buildings keep the clan's things (deposits walk to them, takes come from them, the ledger saves and loads)
 gb_test(clan_stores clan_stores_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# TL1, TL2: the time of a batch and the workshops (a quern with a worker: its input, its batches, its output, the reserve, the save)
+gb_test(workshops workshops_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # The settlement planner alone (needs and sites from plain facts, no Tribe)
 gb_test(settlement_planner settlement_planner_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # T260: no site, building or field on another's footprint (the query, StartSite, the planner, the fields, two clans)
@@ -232,6 +235,8 @@ gb_test(combat combat_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" 
 # Social life: conversations, rites, beliefs, diet, more game and traps (Social, TribeSocial, ClansBeliefs; docs/VIDA_SOCIAL.md)
 gb_test(social social_test.cpp POOL GBSimTests LINK GB::Sim LABELS "lento;sim" DEFS ${gb_assets})
 gb_test(knowledge knowledge_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# T380 (HOGARES_Y_SABER B8): the research station: the rule and the lore stone of the data, the planner's one per clan, the ledger by origin and its save
+gb_test(research_station research_station_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T181: no eras; knowledge won by using materials, sped by curiosity, gated by what the world gives (UseLearning)
 gb_test(use_learning use_learning_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # H9 + H10: demography, inheritance, relations, personality and culture (Society, TribeSociety)
@@ -283,6 +288,8 @@ gb_test(director_focus director_focus_test.cpp POOL GBSimTests LINK GB::Sim LABE
 gb_test(colony_orders colony_orders_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T269 + T276 (MODO_COLONIA C1-c): the colony mode: build turned with no vote nor cost, the defeat, the stages of the player's clan, plans called off
 gb_test(colony_mode colony_mode_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# T388 (RECORRIDO_JUGADOR P-1): in the colony the planner places nothing in the player's clan; spare beds; the stuck and split alerts
+gb_test(player_planner player_planner_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T270 (MODO_COLONIA C1-d): the work the player designates to the clan (marked nodes, whole stands) and the real order of its sites
 gb_test(colony_designations colony_designations_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T310 (ARRANQUE_Y_LLEGADAS §2): the founding: colony.json, the kit by people, the candidates (roll, lock, pick), a clan of one for two days, save and load
@@ -292,6 +299,8 @@ gb_test(colony_priorities colony_priorities_test.cpp POOL GBSimTests LINK GB::Si
 # T280 (AGRICULTURA A1): the farm zones the player paints (crop, plan, auto, remove, save) and the zones the AI marks out by plotsPerMember
 gb_test(farm_zones farm_zones_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(earthworks earthworks_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# T396 (ARRANQUE_NOMADA O2): drinking at the shore of a river or a lake with no well (tribe.shore), and the well when it is nearer
+gb_test(shore_drink shore_drink_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(farm_zones_scenery farm_zones_scenery_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(felling felling_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(node_climate node_climate_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
@@ -328,6 +337,12 @@ gb_test(world_alerts world_alerts_test.cpp POOL GBSimTests LINK GB::Sim LABELS "
 # K0 of the refactor of Tribe (TRIBE_REFACTOR.md section 4): a clan's save after half a day is the golden tests/data/saves/tribe_k0.json and
 # loads and saves again the same text. Regenerate after an intended change of the save: GB_UPDATE_GOLDEN=1 ctest -C Release -R "^tribe_roundtrip$"
 gb_test(tribe_roundtrip tribe_roundtrip_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_data} JSON)
+# T10 K4: the contract of the tribe's components (TribeContext.h) works without a Tribe: NeedPacks on a fake of the services it asks (ITribeBase, INeedPackServices)
+gb_test(need_packs need_packs_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
+# T10 K10: what a clan wants made (ProductionWants, GB/Game/Production.h) from a hand-made input, without a Tribe
+gb_test(production_wants production_wants_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
+# T10 K5: the tribe calls the slots of an extension (TribeExtension.h): a counting extension on a clan of six for a minute, and its save key
+gb_test(tribe_extension tribe_extension_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" JSON)
 # V5: eras as packs (needs and eras that a later pack adds, what a building provides)
 gb_test(era_pack era_pack_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
 # T0: the master seed of a game (GB/Core/Seed.h, GB/Game/GameSeeds.h): pinned derivation, and the same master mounts the same game.

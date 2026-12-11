@@ -32,9 +32,12 @@ add_library(GBEditor STATIC
     src/NomadsCommand.cpp
     src/ColonyView.cpp
     src/ColonyYard.cpp
+    src/ColonyWorkshop.cpp
+    src/ColonyHomes.cpp
     src/MapOverlay.cpp
     src/ObserverView.cpp
     src/TechTreeView.cpp
+    src/ResearchProgress.cpp
     src/Lang.cpp
     src/UserSettings.cpp
     src/TrailsView.cpp
@@ -198,6 +201,28 @@ gb_editor_script_test(editor_adventure v3_adventure.txt "says /.*live checks, 0 
 gb_editor_script_test(editor_colony_radial t271_radial.txt "colony radial: two people sent to the clay" --shell --step=60)
 # T308: the colony's tabs Work and Stock (ColonyTabs.cpp): a priority and a stock goal set the way their clicks set them
 gb_editor_script_test(editor_colony_work t308_work.txt "colony work: a priority and a stock goal set through the tabs" --shell --step=60)
+# T373: in the colony the player's clan learns only what its research queue holds; "Research this" queues it; using its material speeds it
+gb_editor_script_test(editor_t373_off t373_research_off.txt "research off: the player's clan learns only what it queues" --shell --step=60)
+gb_editor_script_test(editor_t373_use t373_research_use.txt "research use: using the material speeds the queued project" --shell --step=60)
+gb_editor_script_test(editor_t380_lore t380_lore_stone.txt "lore stone: a try goes to its seat, at the camp half, research why" --shell --step=60)
+# T382: what moves a technology on, as the Knowledge tab and the tree's card draw it (ResearchProgress.cpp): who and where, the share by origin, the seat
+gb_editor_script_test(editor_t382_why t382_research_why.txt "research why: who and where, the share by origin and the seat, as the Knowledge tab draws it" --shell --step=60)
+# T370/T371: what a building gives (its provisions, a module or a size added), where each person lives and works, the [see] of the sheets
+gb_editor_script_test(editor_t370_homes t370_homes.txt "homes: what a building gives, where each one lives and works" --shell --step=60)
+# T372: the kitchen hearth's pantry and eating at home, own beds, the homeless alert, `game route`
+gb_editor_script_test(editor_t372_homes t372_homes.txt "homes: the pantry, eating at home, own beds, the homeless alert and the routes" --shell --step=60)
+# T395: the season and the day are data (climate.seasonDays 8): spring day 1 of 8, the summer at 8 x 1200 s, the winter forecast
+gb_editor_script_test(editor_t395_season t395_season.txt "season: winter, day 1 of 8" --shell --step=60)
+# T388: in the colony the planner places nothing in the player's clan; it builds what the player places and gives it a household
+gb_editor_script_test(editor_t388_planner t388_planner_off.txt "planner off: the player's clan places nothing, builds what the player places and gives it a household" --shell --step=60)
+set_tests_properties(editor_t388_planner PROPERTIES TIMEOUT 3600)   # (three days of game: 10-40 min)
+gb_editor_script_test(editor_p3u2_route p3u2_route.txt "route: a person's last legs on the ground, on and off" --shell --step=60)
+# TL3/TL4: a worker assigned to the bench and an order kept there (Workshops.cpp)
+gb_editor_script_test(editor_tl3_workshop tl3_workshop.txt "workshops: Cleo works at the bench" --shell --step=60)
+# TL9: the workshop's sheet through the commands its clicks queue (ColonyWorkshop.cpp): a worker picked and an order added from the sheet
+gb_editor_script_test(editor_tl9_workshop_ui tl9_workshop_ui.txt "workshop ui: Cleo picked and an order added through the sheet" --shell --step=60)
+# T389: every station of a trade is a workshop; the idle one says why (no orders, the input it lacks); a new order keeps the stock goal
+gb_editor_script_test(editor_t389_stations t389_stations.txt "stations: Cleo and Biel work their workshops" --shell --step=60)
 # G1/G2: GB.exe (the game) headless: start menu, new god's game, pause menu, save, back to the menu, load (the same day, clans and living), the
 # director's note and the session folder, every text translated. Its saves and sessions go to a folder of its own in the build directory.
 add_test(NAME editor_game_shell COMMAND GBGame --hidden --quality=low --strict=1 --step=60 --settings=${CMAKE_CURRENT_BINARY_DIR}/test_settings/editor_game_shell.json

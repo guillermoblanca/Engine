@@ -16,7 +16,9 @@ wait 500
 qa expect "tribe log 80" "Ana \(forager\) has done the order: use wild clay bank 8"
 qa expect "tribe log 80" "Biel \(woodcutter\) has done the order: use wild clay bank 8"
 qa expect "tribe status" "clay x[1-9]"
-qa expect "colony radial Family_hall_1" "cancel_plan \[state.cannot\] Cancel the plan -> game site cancel Family_hall_1"
+# T388: the planner places nothing in the player's clan: the plan whose radial is read is the player's (the sites are numbered across the clans)
+qa expect "director build 0 shelter near" "site Shelter 2;"
+qa expect "colony radial Shelter_2" "cancel_plan \[state.cannot\] Cancel the plan -> game site cancel Shelter_2"
 qa expect "colony radial off" "radial closed"
 qa expect "lang missing" "^0 texts of the interface without translation"
 echo colony radial: two people sent to the clay

@@ -1,5 +1,6 @@
 #include "EditorFarmZones.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/FarmZones.h"
 #include <cstdlib>
 
 namespace GB::Editor
@@ -57,8 +58,9 @@ namespace GB::Editor
 			if (!f) return { false, "the clan has no zone " + a[0] };
 			const FarmZones::Zone* z = zones.Of(f->Name);
 			const std::string clear = zones.Clearing(f->Name);   // T337: what still stands in it (only while something does)
+			const std::optional<FieldStall> stall = zones.StallOf(*t, *f);   // T369: why it is stopped (only while it is)
 			return { true, f->Report() + (z ? " [crop " + (z->Auto ? std::string("auto") : z->Crop.empty() ? std::string("any") : z->Crop) + ", plan " + z->Plan + "]" : std::string(" [the clan's, auto]"))
-				+ (clear.empty() ? std::string() : "; " + clear) };
+				+ (clear.empty() ? std::string() : "; " + clear) + (stall ? "; stopped: " + stall->Text : std::string()) };
 		}
 		return { false, kUsage };
 	}

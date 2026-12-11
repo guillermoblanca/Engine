@@ -2,6 +2,7 @@
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Workshops.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,22 +16,22 @@ namespace GB
 	namespace
 	{
 		// the store buildings with what the ledger says each holds
-		std::vector<StoreLayout::Place> Filled(const Tribe& tribe, const std::map<std::string, ClanStores::Items>& held)
+		std::vector<StoreLayout::Place> Filled(const TribeContext& ctx, const std::map<std::string, ClanStores::Items>& held)
 		{
-			std::vector<StoreLayout::Place> places = StoreLayout::Buildings(tribe);
+			std::vector<StoreLayout::Place> places = StoreLayout::Buildings(ctx);
 			for (StoreLayout::Place& p : places)
 				if (const auto it = held.find(p.Name); it != held.end()) p.Held = it->second;
 			return places;
 		}
 
-		bool Perishes(const Tribe& tribe, const std::string& item)
+		bool Perishes(const TribeContext& ctx, const std::string& item)
 		{
-			const ItemDef* d = tribe.Items() ? tribe.Items()->Find(item) : nullptr;
-			return d && d->Perishable() && tribe.IsFood(item);
+			const ItemDef* d = ctx.World.Items ? ctx.World.Items->Find(item) : nullptr;
+			return d && d->Perishable() && ctx.Do.IsFood(item);
 		}
 	}
 
-	bool ClanStores::Active(const Tribe& tribe) { return !StoreLayout::Buildings(tribe).empty(); }
+	bool ClanStores::Active(const TribeContext& ctx) { return !StoreLayout::Buildings(ctx).empty(); }
 
 	int ClanStores::Held(const std::string& building, const std::string& item) const
 	{
@@ -55,57 +56,57 @@ namespace GB
 		return n;
 	}
 
-	int ClanStores::AtCamp(const Tribe& tribe, const std::string& item) const { return std::max(0, tribe.Store().Count(item) - InBuildings(item)); }
+	int ClanStores::AtCamp(const TribeContext& ctx, const std::string& item) const { return std::max(0, ctx.Store.Count(item) - InBuildings(item)); }
 
-	int ClanStores::ReserveShort(const Tribe& tribe, const std::string& item) const
+	int ClanStores::ReserveShort(const TribeContext& ctx, const std::string& item) const
 	{
-		const auto& reserve = tribe.Config.Econ.Logistics.CampReserve;
-		if (tribe.IsFood(item))
+		const auto& reserve = ctx.Config.Econ.Logistics.CampReserve;
+		if (ctx.Do.IsFood(item))
 			if (const auto f = reserve.find("food"); f != reserve.end())
 			{
 				int food = 0;
-				for (const ItemSlot& s : tribe.Store().Stacks()) if (tribe.IsFood(s.Id)) food += s.Count;
-				for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) if (tribe.IsFood(id)) food -= k;
+				for (const ItemSlot& s : ctx.Store.Stacks()) if (ctx.Do.IsFood(s.Id)) food += s.Count;
+				for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) if (ctx.Do.IsFood(id)) food -= k;
 				return std::max(0, f->second - std::max(0, food));
 			}
 		const auto r = reserve.find(item);
-		return r == reserve.end() ? 0 : std::max(0, r->second - AtCamp(tribe, item));
+		return r == reserve.end() ? 0 : std::max(0, r->second - AtCamp(ctx, item));
 	}
 
-	int ClanStores::Surplus(const Tribe& tribe, const std::string& item) const
+	int ClanStores::Surplus(const TribeContext& ctx, const std::string& item) const
 	{
-		const int camp = AtCamp(tribe, item);
-		const auto& reserve = tribe.Config.Econ.Logistics.CampReserve;
-		if (tribe.IsFood(item))
+		const int camp = AtCamp(ctx, item);
+		const auto& reserve = ctx.Config.Econ.Logistics.CampReserve;
+		if (ctx.Do.IsFood(item))
 			if (const auto f = reserve.find("food"); f != reserve.end())
 			{
 				int food = 0;   // the fire's food together, past the reserve
-				for (const ItemSlot& s : tribe.Store().Stacks()) if (tribe.IsFood(s.Id)) food += s.Count;
-				for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) if (tribe.IsFood(id)) food -= k;
+				for (const ItemSlot& s : ctx.Store.Stacks()) if (ctx.Do.IsFood(s.Id)) food += s.Count;
+				for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) if (ctx.Do.IsFood(id)) food -= k;
 				return std::clamp(food - f->second, 0, camp);
 			}
 		const auto r = reserve.find(item);
 		return std::max(0, camp - (r == reserve.end() ? 0 : r->second));
 	}
 
-	bool ClanStores::Find(const Tribe& tribe, const std::string& building, StoreLayout::Place& out)
+	bool ClanStores::Find(const TribeContext& ctx, const std::string& building, StoreLayout::Place& out)
 	{
-		for (StoreLayout::Place& p : StoreLayout::Buildings(tribe))
+		for (StoreLayout::Place& p : StoreLayout::Buildings(ctx))
 			if (p.Name == building) { out = std::move(p); return true; }
 		return false;
 	}
 
-	std::string ClanStores::Destination(const Tribe& tribe, const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const
+	std::string ClanStores::Destination(const TribeContext& ctx, const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const
 	{
-		const std::vector<StoreLayout::Place> places = Filled(tribe, m_Held);
+		const std::vector<StoreLayout::Place> places = Filled(ctx, m_Held);
 		// food that goes off soon: the best keeper first; food that keeps long: the worst keeper with room (the good ones stay for what goes off
 		// soon); the rest: the nearest. Ties: the nearest, then the first in the settlement's order
-		const ItemDef* def = tribe.Items() ? tribe.Items()->Find(item) : nullptr;
-		const int order = !Perishes(tribe, item) ? 0 : def && def->ShelfLife < tribe.Config.Econ.Logistics.KeepBestBelow ? 1 : -1;   // (+1: the lowest Keep wins; -1: the highest)
+		const ItemDef* def = ctx.World.Items ? ctx.World.Items->Find(item) : nullptr;
+		const int order = !Perishes(ctx, item) ? 0 : def && def->ShelfLife < ctx.Config.Econ.Logistics.KeepBestBelow ? 1 : -1;   // (+1: the lowest Keep wins; -1: the highest)
 		auto foodRoom = [&](const StoreLayout::Place& p)   // (food that keeps long goes to a granary's food room before a storage's room for anything)
 		{
 			int food = 0;
-			for (const auto& [id, n] : p.Held) if (tribe.IsFood(id)) food += n;
+			for (const auto& [id, n] : p.Held) if (ctx.Do.IsFood(id)) food += n;
 			return order < 0 && p.FoodRoom > food;
 		};
 		const StoreLayout::Place* best = nullptr;
@@ -113,7 +114,7 @@ namespace GB
 		bool bestRoom = false;
 		for (const StoreLayout::Place& p : places)
 		{
-			if (StoreLayout::Free(tribe, p, item) <= 0) continue;
+			if (StoreLayout::Free(ctx, p, item) <= 0) continue;
 			const float d = glm::distance(from, p.Door);
 			const bool room = foodRoom(p);
 			const float keep = static_cast<float>(order) * p.Keep, bestKeep = best ? static_cast<float>(order) * best->Keep : 0.0f;   // (lower is better)
@@ -125,10 +126,10 @@ namespace GB
 		return best->Name;
 	}
 
-	std::string ClanStores::Source(const Tribe& tribe, const std::string& item, int units, const glm::vec2& from, StoreLayout::Place* place) const
+	std::string ClanStores::Source(const TribeContext& ctx, const std::string& item, int units, const glm::vec2& from, StoreLayout::Place* place) const
 	{
-		const int camp = AtCamp(tribe, item);
-		const std::vector<StoreLayout::Place> places = Filled(tribe, m_Held);
+		const int camp = AtCamp(ctx, item);
+		const std::vector<StoreLayout::Place> places = Filled(ctx, m_Held);
 		std::string best = "-";
 		float bestDistance = 0.0f;
 		bool bestEnough = false;
@@ -145,26 +146,42 @@ namespace GB
 				if (place && p) *place = *p;
 			}
 		};
-		consider(std::string(), tribe.Config.Economy.Camp, camp, nullptr);
+		consider(std::string(), ctx.Config.Economy.Camp, camp, nullptr);
 		for (const StoreLayout::Place& p : places)
 		{
 			const auto it = p.Held.find(item);
 			consider(p.Name, p.Door, it == p.Held.end() ? 0 : it->second, &p);
 		}
+		// TL2: a workshop's output is open: what it made is taken there as at a store building (its input never: it is reserved)
+		for (const auto& [key, items] : m_Held)
+		{
+			std::string building;
+			bool output = false;
+			Workshops::Site site;   // (K12b-2: Workshops on the context)
+			const auto it = items.find(item);
+			if (it == items.end() || !Workshops::IsPlace(key, &building, &output) || !output || !Workshops::Find(ctx, building, site)) continue;
+			StoreLayout::Place p;
+			p.Name = key;
+			p.Kind = site.Def->Id;
+			p.Pos = p.Door = site.Pos;
+			p.Reach = site.Def->Radius() + 3.0f;
+			p.Held = items;
+			consider(key, p.Door, it->second, &p);
+		}
 		return best;
 	}
 
-	std::string ClanStores::FoodSource(const Tribe& tribe, const glm::vec2& from, StoreLayout::Place* place) const
+	std::string ClanStores::FoodSource(const TribeContext& ctx, const glm::vec2& from, StoreLayout::Place* place) const
 	{
 		int camp = 0;
-		for (const ItemSlot& s : tribe.Store().Stacks()) if (tribe.IsFood(s.Id)) camp += s.Count;
-		camp -= [&] { int n = 0; for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) if (tribe.IsFood(id)) n += k; return n; }();
+		for (const ItemSlot& s : ctx.Store.Stacks()) if (ctx.Do.IsFood(s.Id)) camp += s.Count;
+		camp -= [&] { int n = 0; for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) if (ctx.Do.IsFood(id)) n += k; return n; }();
 		std::string best = camp > 0 ? std::string() : std::string("-");
-		float bestDistance = camp > 0 ? glm::distance(from, tribe.Config.Economy.Camp) : 0.0f;
-		for (const StoreLayout::Place& p : Filled(tribe, m_Held))
+		float bestDistance = camp > 0 ? glm::distance(from, ctx.Config.Economy.Camp) : 0.0f;
+		for (const StoreLayout::Place& p : Filled(ctx, m_Held))
 		{
 			int food = 0;
-			for (const auto& [id, n] : p.Held) if (tribe.IsFood(id)) food += n;
+			for (const auto& [id, n] : p.Held) if (ctx.Do.IsFood(id)) food += n;
 			const float d = glm::distance(from, p.Door);
 			if (food <= 0 || (best != "-" && d >= bestDistance)) continue;
 			best = p.Name;
@@ -174,12 +191,12 @@ namespace GB
 		return best;
 	}
 
-	Inventory ClanStores::At(const Tribe& tribe, const std::string& building) const
+	Inventory ClanStores::At(const TribeContext& ctx, const std::string& building) const
 	{
-		if (!tribe.Items() || !Active(tribe)) return tribe.Store();
-		Inventory here(tribe.Store().Slots(), 0.0f);
-		for (const ItemSlot& s : tribe.Store().Stacks())
-			if (const int n = building.empty() ? AtCamp(tribe, s.Id) : Held(building, s.Id); n > 0 && here.Count(s.Id) == 0) here.Add(*tribe.Items(), s.Id, n, s.Age);
+		if (!ctx.World.Items || !Active(ctx)) return ctx.Store;
+		Inventory here(ctx.Store.Slots(), 0.0f);
+		for (const ItemSlot& s : ctx.Store.Stacks())
+			if (const int n = building.empty() ? AtCamp(ctx, s.Id) : Held(building, s.Id); n > 0 && here.Count(s.Id) == 0) here.Add(*ctx.World.Items, s.Id, n, s.Age);
 		return here;
 	}
 
@@ -202,50 +219,61 @@ namespace GB
 		return n;
 	}
 
-	void ClanStores::Reconcile(Tribe& tribe)
+	void ClanStores::Reconcile(TribeContext& ctx)
 	{
-		const std::vector<StoreLayout::Place> places = StoreLayout::Buildings(tribe);
+		const std::vector<StoreLayout::Place> places = StoreLayout::Buildings(ctx);
 		// an older save: a store building's things were a stockpile of its name (they move into the total, in that building)
-		if (tribe.m_Items)
-			for (auto pile = tribe.m_Econ.Stockpiles.begin(); pile != tribe.m_Econ.Stockpiles.end();)
+		if (ctx.World.Items)
+			for (auto pile = ctx.Logistics.State().Stockpiles.begin(); pile != ctx.Logistics.State().Stockpiles.end();)
 			{
 				const bool building = std::any_of(places.begin(), places.end(), [&](const StoreLayout::Place& p) { return p.Name == pile->Name; });
 				if (!building) { ++pile; continue; }
 				for (const ItemSlot& s : std::vector<ItemSlot>(pile->Store.Stacks()))
-					Put(pile->Name, s.Id, pile->Store.Transfer(*tribe.m_Items, tribe.m_Store, s.Id, s.Count));
-				if (pile->Store.Stacks().empty()) pile = tribe.m_Econ.Stockpiles.erase(pile);
+					Put(pile->Name, s.Id, pile->Store.Transfer(*ctx.World.Items, ctx.Store, s.Id, s.Count));
+				if (pile->Store.Stacks().empty()) pile = ctx.Logistics.State().Stockpiles.erase(pile);
 				else ++pile;
 			}
-		// a building that is gone (or no longer keeps things) lets go of what it held: it lies by the fire
+		// a building that is gone (or no longer keeps things) lets go of what it held: it lies by the fire (TL2: a workshop's places stay while
+		// it stands)
 		for (auto b = m_Held.begin(); b != m_Held.end();)
 		{
-			const bool there = std::any_of(places.begin(), places.end(), [&](const StoreLayout::Place& p) { return p.Name == b->first; });
+			std::string shop;
+			Workshops::Site site;
+			const bool there = Workshops::IsPlace(b->first, &shop) ? Workshops::Find(ctx, shop, site)
+				: std::any_of(places.begin(), places.end(), [&](const StoreLayout::Place& p) { return p.Name == b->first; });
 			b = there ? std::next(b) : m_Held.erase(b);
 		}
 		// the buildings hold no more than the total: what was taken without saying where came from the fire first, then from the buildings
+		// (TL2: then from the workshops' outputs, and from their inputs last: what they reserve is the last to go)
 		std::map<std::string, int> over;
 		for (const auto& [b, items] : m_Held) for (const auto& [id, k] : items) over[id] += k;
-		for (auto& [id, n] : over) n -= tribe.m_Store.Count(id);
-		for (auto& [b, items] : m_Held)
-			for (auto i = items.begin(); i != items.end();)
+		for (auto& [id, n] : over) n -= ctx.Store.Count(id);
+		for (int pass = 0; pass < 3; ++pass)
+			for (auto& [b, items] : m_Held)
 			{
-				int& o = over[i->first];
-				if (o > 0) { const int k = std::min(o, i->second); i->second -= k; o -= k; }
-				i = i->second > 0 ? std::next(i) : items.erase(i);
+				bool output = false;
+				const int rank = Workshops::IsPlace(b, nullptr, &output) ? (output ? 1 : 2) : 0;
+				if (rank != pass) continue;
+				for (auto i = items.begin(); i != items.end();)
+				{
+					int& o = over[i->first];
+					if (o > 0) { const int k = std::min(o, i->second); i->second -= k; o -= k; }
+					i = i->second > 0 ? std::next(i) : items.erase(i);
+				}
 			}
 		for (auto b = m_Held.begin(); b != m_Held.end();) b = b->second.empty() ? m_Held.erase(b) : std::next(b);
 	}
 
-	float ClanStores::Keep(const Tribe& tribe) const
+	float ClanStores::Keep(const TribeContext& ctx) const
 	{
-		const std::vector<StoreLayout::Place> places = Filled(tribe, m_Held);
+		const std::vector<StoreLayout::Place> places = Filled(ctx, m_Held);
 		double units = 0.0, kept = 0.0;
-		for (const ItemSlot& s : tribe.Store().Stacks())
-			if (Perishes(tribe, s.Id)) units += s.Count;
+		for (const ItemSlot& s : ctx.Store.Stacks())
+			if (Perishes(ctx, s.Id)) units += s.Count;
 		double inBuildings = 0.0;
 		for (const StoreLayout::Place& p : places)
 			for (const auto& [id, n] : p.Held)
-				if (Perishes(tribe, id)) { kept += static_cast<double>(n) * p.Keep; inBuildings += n; }
+				if (Perishes(ctx, id)) { kept += static_cast<double>(n) * p.Keep; inBuildings += n; }
 		if (units <= 0.0) return 1.0f;
 		kept += std::max(0.0, units - inBuildings);   // the fire's share keeps at the base rate
 		return static_cast<float>(std::clamp(kept / units, 0.0, 1.0));
@@ -342,28 +370,28 @@ namespace GB
 		}
 
 		// what the fire lacks of each item of its reserve that the buildings (or one) hold ("food": the foods they hold, the lack shared out)
-		std::map<std::string, int> Lacking(const Tribe& tribe, const ClanStores& stores, const std::string& building = std::string())
+		std::map<std::string, int> Lacking(const TribeContext& ctx, const ClanStores& stores, const std::string& building = std::string())
 		{
 			std::map<std::string, int> out;
-			for (const auto& [key, units] : tribe.Config.Econ.Logistics.CampReserve)
+			for (const auto& [key, units] : ctx.Config.Econ.Logistics.CampReserve)
 			{
 				if (key == "food")
 				{
 					int lack = -1;
 					for (const auto& [b, items] : stores.Ledger())
-						if (building.empty() || b == building)
+						if ((building.empty() || b == building) && !Workshops::IsPlace(b))   // (TL2: a workshop's places are not the fire's stores)
 							for (const auto& [id, n] : items)
 							{
-								if (!tribe.IsFood(id) || n <= 0) continue;
-								if (lack < 0) lack = stores.ReserveShort(tribe, id);
+								if (!ctx.Do.IsFood(id) || n <= 0) continue;
+								if (lack < 0) lack = stores.ReserveShort(ctx, id);
 								if (const int k = std::min(lack, n); k > 0) { out[id] += k; lack -= k; }
 							}
 					continue;
 				}
-				const int lack = stores.ReserveShort(tribe, key);
+				const int lack = stores.ReserveShort(ctx, key);
 				int held = 0;
 				for (const auto& [b, items] : stores.Ledger())
-					if (building.empty() || b == building)
+					if ((building.empty() || b == building) && !Workshops::IsPlace(b))
 						if (const auto i = items.find(key); i != items.end()) held += i->second;
 				if (const int k = std::min(lack, held); k > 0) out[key] = k;
 			}
@@ -371,83 +399,83 @@ namespace GB
 		}
 	}
 
-	void ClanStores::PostRestock(Tribe& tribe) const
+	void ClanStores::PostRestock(TribeContext& ctx) const
 	{
-		if (!tribe.m_Items || !Active(tribe) || m_Held.empty()) return;
+		if (!ctx.World.Items || !Active(ctx) || m_Held.empty()) return;
 		int units = 0;
 		bool low = false;   // (a fire short of half of some reserve: a trip worth making)
-		const std::map<std::string, int> lack = Lacking(tribe, *this);
+		const std::map<std::string, int> lack = Lacking(ctx, *this);
 		for (const auto& [id, n] : lack) units += n;
-		for (const auto& [key, want] : tribe.Config.Econ.Logistics.CampReserve)
+		for (const auto& [key, want] : ctx.Config.Econ.Logistics.CampReserve)
 		{
 			int shortBy = 0;
-			if (key == "food") { for (const auto& [id, n] : lack) if (tribe.IsFood(id)) shortBy += n; }
+			if (key == "food") { for (const auto& [id, n] : lack) if (ctx.Do.IsFood(id)) shortBy += n; }
 			else if (const auto it = lack.find(key); it != lack.end()) shortBy = it->second;
 			low = low || (want > 0 && 2 * shortBy >= want);
 		}
 		if (units <= 0 || !low) return;
-		tribe.m_Board.Post("haul", kRestock, "", static_cast<float>(units), tribe.Config.Econ.Logistics.Priority * 1.2f, 1,
-			"the fire is short of " + std::to_string(units) + " things of its reserve: they are in the store buildings", tribe.m_Time, tribe.Config.Work.Jobs);
+		ctx.Board.Post("haul", kRestock, "", static_cast<float>(units), ctx.Config.Econ.Logistics.Priority * 1.2f, 1,
+			"the fire is short of " + std::to_string(units) + " things of its reserve: they are in the store buildings", ctx.Time, ctx.Config.Work.Jobs);
 	}
 
-	bool ClanStores::StartRestock(Tribe& tribe, TribeMember& m) const
+	bool ClanStores::StartRestock(TribeContext& ctx, TribeMember& m) const
 	{
 		if (!m.Body) return false;
 		// the building that holds the most of what the fire lacks (ties: the nearest)
-		const glm::vec2 from = tribe.Where(m);
-		const std::vector<StoreLayout::Place> places = StoreLayout::Buildings(tribe);
+		const glm::vec2 from = ctx.Do.Where(m);
+		const std::vector<StoreLayout::Place> places = StoreLayout::Buildings(ctx);
 		const StoreLayout::Place* best = nullptr;
 		int bestUnits = 0;
 		float bestDistance = 0.0f;
 		for (const StoreLayout::Place& p : places)
 		{
 			int units = 0;
-			for (const auto& [id, n] : Lacking(tribe, *this, p.Name)) units += n;
+			for (const auto& [id, n] : Lacking(ctx, *this, p.Name)) units += n;
 			const float d = glm::distance(from, p.Door);
 			if (units > 0 && (!best || units > bestUnits || (units == bestUnits && d < bestDistance))) { best = &p; bestUnits = units; bestDistance = d; }
 		}
 		if (!best) return false;
-		if (!tribe.Order(m, GoTo(Beside(best->Door, tribe.IndexOf(m), m.Body), "wait 1"))) return false;
+		if (!ctx.Do.Order(m, GoTo(Beside(best->Door, ctx.Do.IndexOf(m), m.Body), "wait 1"))) return false;
 		m.Job = "haul";
 		m.Detail = std::string(kRestock) + "@" + best->Name;
-		tribe.Say(m, "goes to " + best->Name + " for what the fire is short of");
+		ctx.Do.Say(m, "goes to " + best->Name + " for what the fire is short of");
 		return true;
 	}
 
-	bool ClanStores::FinishRestock(Tribe& tribe, TribeMember& m)
+	bool ClanStores::FinishRestock(TribeContext& ctx, TribeMember& m)
 	{
 		const size_t at = m.Detail.find('@');
 		const std::string building = at == std::string::npos ? std::string() : m.Detail.substr(at + 1);
 		StoreLayout::Place place;
-		if (building.empty() || !m.Body || !tribe.m_Items || !Find(tribe, building, place)) return true;
-		if (glm::distance(tribe.Where(m), place.Door) > place.Reach) { tribe.Say(m, "could not get to " + building); return true; }
+		if (building.empty() || !m.Body || !ctx.World.Items || !Find(ctx, building, place)) return true;
+		if (glm::distance(ctx.Do.Where(m), place.Door) > place.Reach) { ctx.Do.Say(m, "could not get to " + building); return true; }
 		Inventory& bag = m.Body->Bag();
-		int room = tribe.CarryLimit(m), moved = 0;
-		for (const auto& [id, n] : Lacking(tribe, *this, building))
+		int room = ctx.Do.CarryLimit(m), moved = 0;
+		for (const auto& [id, n] : Lacking(ctx, *this, building))
 		{
 			if (room <= 0) break;
-			const int k = tribe.m_Store.Transfer(*tribe.m_Items, bag, id, std::min(room, n));
+			const int k = ctx.Store.Transfer(*ctx.World.Items, bag, id, std::min(room, n));
 			Take(building, id, k);
 			room -= k;
 			moved += k;
 		}
 		if (moved == 0) return true;
-		tribe.m_Econ.Hauled += moved;
-		if (const Job* held = tribe.m_Board.ClaimOf(m.Name); held && held->Kind == "haul") tribe.m_Board.Progress(m.Name, static_cast<float>(moved), tribe.m_Time);
-		tribe.Say(m, "takes " + std::to_string(moved) + " things from " + building + " to the fire");
-		if (tribe.Order(m, GoTo(tribe.CampSpot(m), "wait 1"))) { m.Job = "deposit"; m.Detail = "hauled"; }
+		ctx.Logistics.State().Hauled += moved;
+		if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "haul") ctx.Board.Progress(m.Name, static_cast<float>(moved), ctx.Time);
+		ctx.Do.Say(m, "takes " + std::to_string(moved) + " things from " + building + " to the fire");
+		if (ctx.Do.Order(m, GoTo(ctx.Do.CampSpot(m), "wait 1"))) { m.Job = "deposit"; m.Detail = "hauled"; }
 		return true;
 	}
 
 	// ------------------------------------------------------------------ T256: a food store rebuilt into a better one
-	void ClanStores::PlanUpgrade(Tribe& tribe)
+	void ClanStores::PlanUpgrade(TribeContext& ctx)
 	{
-		if (!tribe.m_Buildings || !tribe.m_Entities || !tribe.m_Gameplay) return;
+		if (!ctx.World.Buildings || !ctx.World.Entities || !ctx.World.Gameplay) return;
 		// a better store that stands takes what the old one held; the old one comes down
 		for (auto it = m_Upgrades.begin(); it != m_Upgrades.end();)
 		{
 			bool standing = false, gone = true, oldThere = false;
-			for (const Tribe::Placed& p : tribe.Placements())
+			for (const TribePlaced& p : ctx.Do.Placements())
 			{
 				if (p.Name == it->first) { gone = false; standing = p.State.Done; }
 				if (p.Name == it->second) oldThere = true;
@@ -457,88 +485,105 @@ namespace GB
 			const std::string site = it->first, old = it->second;
 			StoreLayout::Place to;
 			int moved = 0;
-			if (Find(tribe, site, to))
+			if (Find(ctx, site, to))
 				if (const auto held = m_Held.find(old); held != m_Held.end())
 					for (const auto& [id, n] : Items(held->second))
 					{
 						const auto now = m_Held.find(site);
 						to.Held = now != m_Held.end() ? now->second : Items();
-						const int k = std::min(n, StoreLayout::Free(tribe, to, id));
+						const int k = std::min(n, StoreLayout::Free(ctx, to, id));
 						if (k <= 0) continue;
 						Put(site, id, Take(old, id, k));
 						moved += k;
 					}
 			m_Held.erase(old);   // (what did not fit lies by the fire)
-			if (const EntityId e = tribe.m_Entities->FindByName(old); e != NullEntity) tribe.m_Entities->Destroy(e);
-			tribe.m_Gameplay->Remove(old);
-			tribe.ForgetPlacements();
+			if (const EntityId e = ctx.World.Entities->FindByName(old); e != NullEntity) ctx.World.Entities->Destroy(e);
+			ctx.World.Gameplay->Remove(old);
+			ctx.ColonyDo->ForgetPlacements();
 			++m_Upgraded;
 			char t[48];
-			std::snprintf(t, sizeof t, "%6.1f ", tribe.m_Time);
-			tribe.m_Log.push_back(std::string(t) + "the clan moves " + std::to_string(moved) + " things from " + old + " into " + site + " and pulls " + old + " down: a better store");
+			std::snprintf(t, sizeof t, "%6.1f ", ctx.Time);
+			ctx.Journal.Lines().push_back(std::string(t) + "the clan moves " + std::to_string(moved) + " things from " + old + " into " + site + " and pulls " + old + " down: a better store");
 			it = m_Upgrades.erase(it);
 		}
 		// one at a time, while food goes off or lies by the fire with no room, and a site is free
-		const LogisticsRules& rules = tribe.Config.Econ.Logistics;
-		if (rules.FoodStoreAt <= 0 || !m_Upgrades.empty() || !tribe.HasFire()) return;
+		const LogisticsRules& rules = ctx.Config.Econ.Logistics;
+		if (rules.FoodStoreAt <= 0 || !m_Upgrades.empty() || !ctx.Do.HasFire()) return;
 		int open = 0, alive = 0;
 		bool foodSite = false;   // (a food store being raised already answers the food: one at a time, as the planner)
-		for (const Tribe::Placed& p : tribe.Placements()) if (!p.State.Done) { ++open; foodSite = foodSite || (p.Def && p.Def->FoodCap > 0); }
-		for (const TribeMember& m : tribe.m_Members) if (!m.Dead) ++alive;
+		for (const TribePlaced& p : ctx.Do.Placements()) if (!p.State.Done) { ++open; foodSite = foodSite || (p.Def && p.Def->FoodCap > 0); }
+		for (const TribeMember& m : ctx.Members) if (!m.Dead) ++alive;
 		// (D47: one site past the limit: with the food stores capped the rebuild is the only way to a better one, and a storage waiting for its stone
 		// held the one site of a small clan while its food went off)
-		if (alive == 0 || foodSite || open > tribe.Config.Econ.Construction.SitesFor(alive)) return;
+		if (alive == 0 || foodSite || open > ctx.Config.Econ.Construction.SitesFor(alive)) return;
 		int campFood = 0;
-		for (const ItemSlot& s : tribe.m_Store.Stacks())
-			if (tribe.IsFood(s.Id))
-				if (const int n = Surplus(tribe, s.Id); n > 0 && Destination(tribe, s.Id, tribe.Config.Economy.Camp).empty()) campFood += n;
-		if (SpoiledLately(tribe.m_Time, rules.SpoilMemory) + campFood < rules.FoodStoreAt) return;
+		for (const ItemSlot& s : ctx.Store.Stacks())
+			if (ctx.Do.IsFood(s.Id))
+				if (const int n = Surplus(ctx, s.Id); n > 0 && Destination(ctx, s.Id, ctx.Config.Economy.Camp).empty()) campFood += n;
+		if (SpoiledLately(ctx.Time, rules.SpoilMemory) + campFood < rules.FoodStoreAt) return;
 		auto payable = [&](const BuildingDef& def)
 		{
 			for (const auto& [item, n] : def.TotalNeeds())
 			{
-				bool from = tribe.m_Store.Count(item) > 0;
-				for (const auto& [kind, node] : tribe.m_Defs) from = from || node.Item == item;
+				bool from = ctx.Store.Count(item) > 0;
+				for (const auto& [kind, node] : ctx.Defs) from = from || node.Item == item;
 				// or made by a recipe it knows, as the planner pays (D47: the daub of a granary was only there when a granary had been raised beside)
-				for (const std::string& rid : tribe.m_Recipes->Ids())
+				for (const std::string& rid : ctx.World.Recipes->Ids())
 				{
 					if (from) break;
-					const Recipe& r = *tribe.m_Recipes->Find(rid);
-					from = r.Output == item && tribe.ClanKnows(r) && tribe.StationAvailable(r.Station);
+					const Recipe& r = *ctx.World.Recipes->Find(rid);
+					from = r.Output == item && ctx.ColonyDo->ClanKnows(r) && ctx.ColonyDo->StationAvailable(r.Station);
 				}
 				if (!from) return false;
 			}
 			return true;
 		};
 		// the worst-keeping food store that a better one the clan knows and can pay supersedes
-		const Tribe::Placed* old = nullptr;
+		const TribePlaced* old = nullptr;
 		const BuildingDef* better = nullptr;
-		const auto placed = tribe.Placements();   // (kept while `old` points into it)
-		for (const Tribe::Placed& p : placed)
+		const auto placed = ctx.Do.Placements();   // (kept while `old` points into it)
+		for (const TribePlaced& p : placed)
 		{
 			if (!p.State.Done || !p.Def || p.Def->FoodCap <= 0) continue;
 			if (old && p.Def->Keep <= old->Def->Keep) continue;
 			const BuildingDef* best = nullptr;
-			for (const auto& [id, def] : *tribe.m_Buildings)
+			for (const auto& [id, def] : *ctx.World.Buildings)
 			{
 				if (def.FoodCap <= p.Def->FoodCap || def.Keep >= p.Def->Keep) continue;
 				if (std::find(def.Supersedes.begin(), def.Supersedes.end(), p.Def->Id) == def.Supersedes.end()) continue;
-				if (!tribe.ClanKnowsBuilding(def) || !payable(def)) continue;
+				if (!ctx.ColonyDo->ClanKnowsBuilding(def) || !payable(def)) continue;
 				if (!best || def.Keep < best->Keep) best = &def;
 			}
 			if (best) { old = &p; better = best; }
 		}
 		if (!old) return;
-		SitePlacement where = tribe.SitePlacementFor(*better);
+		SitePlacement where = ctx.ColonyDo->SitePlacementFor(*better);
 		const glm::vec2 near = old->Pos;
-		where.Rings = std::max(5, static_cast<int>((tribe.VillageReach() - where.SiteRadius) / 3.0f));
+		where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 		where.Prefer = [near](const glm::vec2& p) { return -glm::distance(p, near); };   // as near the old store as it fits
 		const std::optional<glm::vec2> spot = PlaceSite(where);
 		if (!spot) return;
 		const std::string oldName = old->Name;
 		std::string site;
-		if (!tribe.StartSite(better->Id, *spot, &site).empty() || site.empty()) return;
+		if (!ctx.ColonyDo->StartSite(better->Id, *spot, &site).empty() || site.empty()) return;
 		m_Upgrades[site] = oldName;
-		tribe.m_Log.back() += ": a better store for the clan's food than " + oldName;
+		ctx.Journal.Lines().back() += ": a better store for the clan's food than " + oldName;
 	}
+
+	// ------------------------------------------------------------------ T10 K12b: the same for the hosts that hold a tribe (on tribe.Context())
+	bool ClanStores::Active(const Tribe& tribe) { return Active(tribe.Context()); }
+	int ClanStores::AtCamp(const Tribe& tribe, const std::string& item) const { return AtCamp(tribe.Context(), item); }
+	int ClanStores::ReserveShort(const Tribe& tribe, const std::string& item) const { return ReserveShort(tribe.Context(), item); }
+	int ClanStores::Surplus(const Tribe& tribe, const std::string& item) const { return Surplus(tribe.Context(), item); }
+	std::string ClanStores::Destination(const Tribe& tribe, const std::string& item, const glm::vec2& from, StoreLayout::Place* place) const { return Destination(tribe.Context(), item, from, place); }
+	std::string ClanStores::Source(const Tribe& tribe, const std::string& item, int units, const glm::vec2& from, StoreLayout::Place* place) const { return Source(tribe.Context(), item, units, from, place); }
+	std::string ClanStores::FoodSource(const Tribe& tribe, const glm::vec2& from, StoreLayout::Place* place) const { return FoodSource(tribe.Context(), from, place); }
+	Inventory ClanStores::At(const Tribe& tribe, const std::string& building) const { return At(tribe.Context(), building); }
+	bool ClanStores::Find(const Tribe& tribe, const std::string& building, StoreLayout::Place& out) { return Find(tribe.Context(), building, out); }
+	void ClanStores::Reconcile(Tribe& tribe) { TribeContext ctx = tribe.Context(); Reconcile(ctx); }
+	float ClanStores::Keep(const Tribe& tribe) const { return Keep(tribe.Context()); }
+	void ClanStores::PostRestock(Tribe& tribe) const { TribeContext ctx = tribe.Context(); PostRestock(ctx); }
+	bool ClanStores::StartRestock(Tribe& tribe, TribeMember& m) const { TribeContext ctx = tribe.Context(); return StartRestock(ctx, m); }
+	bool ClanStores::FinishRestock(Tribe& tribe, TribeMember& m) { TribeContext ctx = tribe.Context(); return FinishRestock(ctx, m); }
+	void ClanStores::PlanUpgrade(Tribe& tribe) { TribeContext ctx = tribe.Context(); PlanUpgrade(ctx); }
 }

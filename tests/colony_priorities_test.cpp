@@ -13,6 +13,7 @@
 #include "GB/Log.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Interactives.h"

@@ -29,6 +29,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 	struct Job;
 
@@ -56,27 +57,35 @@ namespace GB
 
 		// ---- the marks
 		// Marks a node of the clan's kinds (refused: unknown, empty, a priority out of 1..10). Marking it again changes its priority.
+		Reply Designate(TribeContext& ctx, const std::string& node, int priority = kDefaultPriority);
 		Reply Designate(Tribe& tribe, const std::string& node, int priority = kDefaultPriority);
 		// Marks every node of the node's kind in its stand or deposit (see above): the answer says how many.
+		Reply DesignateAll(TribeContext& ctx, const std::string& node, int priority = kDefaultPriority);
 		Reply DesignateAll(Tribe& tribe, const std::string& node, int priority = kDefaultPriority);
 		// T337: the mark a farm zone asks for, of a node that stands in its way (FarmZones::Post): Designate's checks and refusals, the mark
 		// carrying the zone's name. Marking a node the player marked keeps the player's mark as it is.
+		Reply Clear(TribeContext& ctx, const std::string& node, int priority, const std::string& field);
 		Reply Clear(Tribe& tribe, const std::string& node, int priority, const std::string& field);
 		// Lifts the mark of a node (all: of its whole stand).
+		Reply Undesignate(TribeContext& ctx, const std::string& node, bool all = false);
 		Reply Undesignate(Tribe& tribe, const std::string& node, bool all = false);
 		const Mark* MarkOf(const std::string& node) const;
 		const std::map<std::string, Mark>& Marks() const { return m_Marks; }
 		// The nodes of the stand of `node` (itself first, then by name): what `all` marks.
-		static std::vector<std::string> Stand(const Tribe& tribe, const std::string& node);
+		static std::vector<std::string> Stand(const TribeContext& ctx, const std::string& node);
 		// The kind of node it is ("" = none the clan can work).
+		static std::string KindOf(const TribeContext& ctx, const std::string& node);
 		static std::string KindOf(const Tribe& tribe, const std::string& node);
 
 		// ---- the site queue
 		// Puts an open site of the clan at the end of the queue (a plan of the player's). False when it is no open site or is queued already.
+		bool QueueSite(const TribeContext& ctx, const std::string& site);
 		bool QueueSite(const Tribe& tribe, const std::string& site);
 		// up, down, top or bottom. The first move puts every open site of the clan in the queue, in the order it shows (SiteOrder).
+		Reply MoveSite(const TribeContext& ctx, const std::string& site, const std::string& how);
 		Reply MoveSite(const Tribe& tribe, const std::string& site, const std::string& how);
 		// The clan's open sites in the order they are worked: the queued ones first, then the others in the clan's own order.
+		std::vector<std::string> SiteOrder(const TribeContext& ctx) const;
 		std::vector<std::string> SiteOrder(const Tribe& tribe) const;
 		bool Queued() const { return !m_Sites.empty(); }
 		const std::vector<std::string>& QueuedSites() const { return m_Sites; }
@@ -84,22 +93,23 @@ namespace GB
 
 		// ---- the tribe's hooks
 		// PostJobs: lifts spent marks and posts a job for each mark (before the board's End).
-		void Post(Tribe& tribe);
+		void Post(TribeContext& ctx);
 		// JobScore of a "designate" job for a member (0 = it cannot do it now).
-		float JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const;
+		float JobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const;
 		// Decide: the member holding a mark's job is offered a gather at its node.
-		void Options(Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& options) const;
+		void Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options) const;
 		// Finish of a gather that brought something: the claim of the mark stays alive.
-		void Gathered(Tribe& tribe, const TribeMember& m) const;
+		void Gathered(TribeContext& ctx, const TribeMember& m) const;
 		// The site queue on a site's options and jobs: 1, or kLater for a site behind the first one open for `kind` ("deliver" or "build").
 		// `asking`: the member that weighs it (it does not count among the builders); nullptr for the board.
+		float SiteFactor(const TribeContext& ctx, const std::string& site, const std::string& kind, const TribeMember* asking) const;
 		float SiteFactor(const Tribe& tribe, const std::string& site, const std::string& kind, const TribeMember* asking) const;
 
 		// What the mark's priority gives its job: 1 at priority 1, 0.1 at 10.
 		static float PriorityFactor(int priority);
 		// C2 (WorkPriorities): a member's own priority for the work of a mark. 1 today: the table is not there yet.
 		// T306: 0 when the person's table has the gather of `node` at "-" (WorkPriorities::MarkFactor), else 1.
-		static float MemberPriority(const Tribe& tribe, const TribeMember& m, const std::string& node);
+		static float MemberPriority(const TribeContext& ctx, const TribeMember& m, const std::string& node);
 
 		bool Empty() const { return m_Marks.empty() && m_Sites.empty(); }
 		void Clear() { m_Marks.clear(); m_Sites.clear(); }
@@ -112,10 +122,10 @@ namespace GB
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
-		static bool NodePos(const Tribe& tribe, const std::string& node, glm::vec2& out);
-		static int AmountOf(const Tribe& tribe, const std::string& node);   // -1: no node
-		static void Logged(Tribe& tribe, const std::string& text);
-		bool OpenFor(const Tribe& tribe, const std::string& site, const std::string& kind, const TribeMember* asking) const;
+		static bool NodePos(const TribeContext& ctx, const std::string& node, glm::vec2& out);
+		static int AmountOf(const TribeContext& ctx, const std::string& node);   // -1: no node
+		static void Logged(TribeContext& ctx, const std::string& text);
+		bool OpenFor(const TribeContext& ctx, const std::string& site, const std::string& kind, const TribeMember* asking) const;
 
 		std::map<std::string, Mark> m_Marks;   // node -> its mark
 		std::vector<std::string> m_Sites;      // the queue of sites, first first

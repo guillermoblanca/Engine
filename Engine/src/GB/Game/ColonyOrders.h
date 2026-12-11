@@ -21,24 +21,29 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
+
+	// T10 K5b: the order a member holds, at namespace scope so that TribeContext.h (IColonyServices) can name it ahead (ColonyOrders::Mandate is
+	// the same type).
+	struct ColonyMandate
+	{
+		std::string Verb;            // "goto", "use", "build", "deliver", "talk", "follow"
+		std::string Target;          // the node, the site or the member ("" for goto)
+		glm::vec2 At{ 0.0f };        // goto: the point; follow: where the leader was when it last set off
+		double Since = 0.0;          // tribe seconds when it was given
+		int Steps = 0;               // jobs it has started for the order
+		int Fails = 0;               // steps that came to nothing (a few in a row cut the order)
+		int Waits = 0;               // build: turns it waited for materials (too many cut the order)
+		bool Spent = false;          // use: the node was found empty (what it carries goes to the store, and the order is done)
+		std::string Carry;           // T325 transplant: the node type dug up and carried ("" = not dug up yet; saved only when set)
+		bool operator==(const ColonyMandate&) const = default;
+	};
 
 	class ColonyOrders
 	{
 	public:
-		struct Mandate
-		{
-			std::string Verb;            // "goto", "use", "build", "deliver", "talk", "follow"
-			std::string Target;          // the node, the site or the member ("" for goto)
-			glm::vec2 At{ 0.0f };        // goto: the point; follow: where the leader was when it last set off
-			double Since = 0.0;          // tribe seconds when it was given
-			int Steps = 0;               // jobs it has started for the order
-			int Fails = 0;               // steps that came to nothing (a few in a row cut the order)
-			int Waits = 0;               // build: turns it waited for materials (too many cut the order)
-			bool Spent = false;          // use: the node was found empty (what it carries goes to the store, and the order is done)
-			std::string Carry;           // T325 transplant: the node type dug up and carried ("" = not dug up yet; saved only when set)
-			bool operator==(const Mandate&) const = default;
-		};
+		using Mandate = ColonyMandate;
 		struct Notice
 		{
 			std::string Member, Verb, Target, Reason;   // Reason: "very hungry", "very thirsty", "exhausted", "in low spirits", "a threat", ...
@@ -53,15 +58,17 @@ namespace GB
 		// Gives `member` of `tribe` an order (`args` are the verb's words: "goto" x z; "use" node; "talk" member...). It starts at once: the
 		// member drops what it was doing. "cancel" lets it go. Refused (Ok false, with why) for an unknown member, verb or target, a player's
 		// character, someone fighting, raiding or away, and someone too hungry, thirsty, tired or low to obey.
+		Reply Give(TribeContext& ctx, const std::string& member, const std::string& verb, const std::vector<std::string>& args);
 		Reply Give(Tribe& tribe, const std::string& member, const std::string& verb, const std::vector<std::string>& args);
+		Reply Cancel(TribeContext& ctx, const std::string& member);
 		Reply Cancel(Tribe& tribe, const std::string& member);
 
 		// The tribe's hooks. Turn: the member's turn while it holds an order (true: handled here, it does not decide as usual). Threat: a fight,
 		// a flight or a raid took the member (ConflictTurn): its order is cut. Drop: it died or left (T333: what a transplant carried goes back in
 		// the ground where the node was, with a notice "died" or "left").
-		bool Turn(Tribe& tribe, TribeMember& m);
-		void Threat(Tribe& tribe, TribeMember& m);
-		void Drop(Tribe& tribe, TribeMember& m);
+		bool Turn(TribeContext& ctx, TribeMember& m);
+		void Threat(TribeContext& ctx, TribeMember& m);
+		void Drop(TribeContext& ctx, TribeMember& m);
 		void Clear() { m_Mandates.clear(); m_Notices.clear(); }
 
 		bool Has(const std::string& member) const { return m_Mandates.count(member) != 0; }
@@ -73,6 +80,7 @@ namespace GB
 		// "Ana use clay bank 3, Biel goto 10.0 4.0" ("" with no orders): the line `game status` adds.
 		std::string Line() const;
 		// Why a member could not take or keep an order now ("" = it can): its needs and mood, as C-3 says.
+		static std::string Unfit(const TribeContext& ctx, const TribeMember& m);
 		static std::string Unfit(const Tribe& tribe, const TribeMember& m);
 
 		// Saving (the tribe's "orders" section, only written when there is one): the mandates; the notices are news, not state.
@@ -81,14 +89,14 @@ namespace GB
 
 	private:
 		enum class Outcome { Going, Done, Failed };
-		Outcome Step(Tribe& tribe, TribeMember& m, Mandate& d, std::string& why);
-		Outcome StepGoto(Tribe& tribe, TribeMember& m, Mandate& d, std::string& why);
-		Outcome StepUse(Tribe& tribe, TribeMember& m, Mandate& d, std::string& why);
-		Outcome StepSite(Tribe& tribe, TribeMember& m, Mandate& d, std::string& why);
-		Outcome StepTalk(Tribe& tribe, TribeMember& m, Mandate& d, std::string& why);
-		Outcome StepFollow(Tribe& tribe, TribeMember& m, Mandate& d, std::string& why);
-		void End(Tribe& tribe, TribeMember& m, const std::string& reason, bool decide);   // reason "": done; else cut, with a notice
-		static void CloseJob(Tribe& tribe, TribeMember& m);   // the job the member is on ends now (the tribe's Finish for its own jobs)
+		Outcome Step(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		Outcome StepGoto(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		Outcome StepUse(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		Outcome StepSite(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		Outcome StepTalk(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		Outcome StepFollow(TribeContext& ctx, TribeMember& m, Mandate& d, std::string& why);
+		void End(TribeContext& ctx, TribeMember& m, const std::string& reason, bool decide);   // reason "": done; else cut, with a notice
+		static void CloseJob(TribeContext& ctx, TribeMember& m);   // the job the member is on ends now (the tribe's Finish for its own jobs)
 		static std::string Describe(const Mandate& d);
 
 		std::map<std::string, Mandate> m_Mandates;   // member -> its order

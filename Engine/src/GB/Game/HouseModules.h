@@ -36,6 +36,7 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 	struct TribeMember;
 
 	class HouseModules
@@ -105,49 +106,66 @@ namespace GB
 			float Progress = 0.0f;            // of the work in course, 0..1
 		};
 
+		// T10 K13: it talks to the tribe through the context (GB/Game/TribeContext.h: the clan's core, ctx.Do, ctx.ColonyDo and its own
+		// ctx.HouseDo); each Tribe& form is for the hosts that hold a tribe (the editor, the tests, TakenGround), on tribe.Context().
 		// The yard of a standing house of the clan (Valid false when `host` is none, not standing or has no yard block).
+		static YardShape YardOf(const TribeContext& ctx, const std::string& host);
 		static YardShape YardOf(const Tribe& tribe, const std::string& host);
+		std::vector<SlotView> Slots(const TribeContext& ctx, const std::string& host) const;
 		std::vector<SlotView> Slots(const Tribe& tribe, const std::string& host) const;
+		std::vector<Offer> Offers(const TribeContext& ctx, const std::string& host) const;
 		std::vector<Offer> Offers(const Tribe& tribe, const std::string& host) const;
 		int Count(const std::string& host) const;
-		int Max(const Tribe& tribe, const std::string& host) const;
+		int Max(const TribeContext& ctx, const std::string& host) const;
 		const Entry* Of(const std::string& site) const;
 		// Where the worker of a module stands (its slot's work point); false when `site` is no module.
-		bool UseSpot(const Tribe& tribe, const std::string& site, glm::vec2& at) const;
+		bool UseSpot(const TribeContext& ctx, const std::string& site, glm::vec2& at) const;
 
+		Reply Add(TribeContext& ctx, const std::string& host, const std::string& module, bool now = false);
 		Reply Add(Tribe& tribe, const std::string& host, const std::string& module, bool now = false);
+		Reply Remove(TribeContext& ctx, const std::string& host, const std::string& what);
 		Reply Remove(Tribe& tribe, const std::string& host, const std::string& what);
+		std::string Status(const TribeContext& ctx, const std::string& host) const;
 		std::string Status(const Tribe& tribe, const std::string& host) const;
 
 		// ---- T367: sizes, closures and works on a house (HouseWorks.cpp)
+		Info InfoOf(const TribeContext& ctx, const std::string& house) const;
 		Info InfoOf(const Tribe& tribe, const std::string& house) const;
-		std::string SizeOf(const Tribe& tribe, const std::string& house) const;   // "S" when it has no sizes
+		std::string SizeOf(const TribeContext& ctx, const std::string& house) const;   // "S" when it has no sizes
+		std::string SizeOf(const Tribe& tribe, const std::string& house) const;
 		int ClosureOf(const std::string& house) const;
 		const Work* WorkOn(const std::string& house) const;
 		bool Reserved(const std::string& house) const;   // its yard is ground taken (a module, a closure or a closure being made)
+		Reply Grow(TribeContext& ctx, const std::string& house, const std::string& size, bool now = false);
 		Reply Grow(Tribe& tribe, const std::string& house, const std::string& size, bool now = false);
+		Reply SetClosure(TribeContext& ctx, const std::string& house, const std::string& closure, bool now = false);
 		Reply SetClosure(Tribe& tribe, const std::string& house, const std::string& closure, bool now = false);
+		Reply CancelWork(TribeContext& ctx, const std::string& house);
 		Reply CancelWork(Tribe& tribe, const std::string& house);
+		std::string YardStatus(const TribeContext& ctx, const std::string& house) const;
 		std::string YardStatus(const Tribe& tribe, const std::string& house) const;
 
 		// ---- the tribe's hooks (one line each)
-		void Step(Tribe& tribe);   // forgets the modules and houses that are gone and keeps the fences and the sizes' look in step (once a second)
+		void Step(TribeContext& ctx);   // forgets the modules and houses that are gone and keeps the fences and the sizes' look in step (once a second)
 		const BuildingDef* Variant(const std::string& name, const BuildingDef* def) const;   // Tribe::Placements: the def of the house's size
-		void Ground(const Tribe& tribe, std::vector<GroundRect>& out) const;   // TakenGround: the reserved yards, the bigger sizes, the ground of a growth
+		void Ground(const TribeContext& ctx, std::vector<GroundRect>& out) const;   // TakenGround: the reserved yards, the bigger sizes, the ground of a growth
+		void Ground(const Tribe& tribe, std::vector<GroundRect>& out) const;
 		float ClosureDefense() const;                                           // Tribe::Defense: the closures', at most YardRules::DefenseCap
-		void WorkOptions(const Tribe& tribe, TribeMember& m, std::vector<UtilityOption>& opts) const;   // SettlementOptions
-		int ExecuteWork(Tribe& tribe, TribeMember& m, const UtilityOption& o);    // ExecuteSettlement: -1 not a work on a house
-		bool FinishWork(Tribe& tribe, TribeMember& m, const std::string& job);   // FinishSettlement: false not a work on a house
-		void WorkDemand(const Tribe& tribe, std::map<std::string, std::map<std::string, int>>& now) const;   // PlanSettlement: what the works lack
-		void PostJobs(Tribe& tribe) const;   // PostSettlementJobs: "deliver <house>" and "build <house>" on the job board, as a site's
-		float JobScore(const Tribe& tribe, const TribeMember& m, const Job& job) const;   // SettlementJobScore: -1 not a work on a house
+		void WorkOptions(const TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& opts) const;   // SettlementOptions
+		int ExecuteWork(TribeContext& ctx, TribeMember& m, const UtilityOption& o);    // ExecuteSettlement: -1 not a work on a house
+		bool FinishWork(TribeContext& ctx, TribeMember& m, const std::string& job);   // FinishSettlement: false not a work on a house
+		void WorkDemand(const TribeContext& ctx, std::map<std::string, std::map<std::string, int>>& now) const;   // PlanSettlement: what the works lack
+		void PostJobs(TribeContext& ctx) const;   // PostSettlementJobs: "deliver <house>" and "build <house>" on the job board, as a site's
+		float JobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const;   // SettlementJobScore: -1 not a work on a house
 		void OpenWorks(std::vector<std::string>& out) const;   // ColonyDesignations: the houses with a work in course (open sites of the queue)
-		bool WorkOpenFor(const Tribe& tribe, const std::string& house, const std::string& kind, const TribeMember* asking) const;   // ... that work can take `kind` now
-		void Facts(const Tribe& tribe, SettlementFacts& facts) const;            // BuildingNeeds: modules with room, the ids a size absorbs
-		int PlanNeed(Tribe& tribe, const BuildingNeed& need);   // PlanSettlement: 1 answered (a module in a slot, a house grown), -1 skip it, 0 as before
-		bool PlanGrow(Tribe& tribe, bool any = false);   // UpgradeHouse: a household with more members than beds grows its house first (any: or any house)
+		bool WorkOpenFor(const TribeContext& ctx, const std::string& house, const std::string& kind, const TribeMember* asking) const;   // ... that work can take `kind` now
+		// BuildingNeeds: modules with room, the ids a size absorbs. (T10 K13: facts.ModuleRoom holds a copy of `ctx`, a struct of references to the
+		// tribe's parts: it may be called while the tribe lives, as BuildingNeeds does after this returns; it is never kept past BuildingNeeds.)
+		void Facts(const TribeContext& ctx, SettlementFacts& facts) const;
+		int PlanNeed(TribeContext& ctx, const BuildingNeed& need);   // PlanSettlement: 1 answered (a module in a slot, a house grown), -1 skip it, 0 as before
+		bool PlanGrow(TribeContext& ctx, bool any = false);   // UpgradeHouse: a household with more members than beds grows its house first (any: or any house)
 		static bool Absorbs(const std::string& id);      // a building a size of a house stands for (the longhouse): grown into, never raised on its own
-		bool PlanClosure(Tribe& tribe);   // PlanSettlement with nothing else to build: a yard closed (low priority)
+		bool PlanClosure(TribeContext& ctx);   // PlanSettlement with nothing else to build: a yard closed (low priority)
 
 		bool Empty() const { return m_Sites.empty(); }
 		bool NoHouses() const { return m_Houses.empty(); }
@@ -165,14 +183,14 @@ namespace GB
 			Work Doing;
 			bool Empty() const { return Size.empty() && Closure == 0 && !Doing.Any(); }
 		};
-		void BuildFence(Tribe& tribe, const std::string& host) const;
-		static void TakeDownFence(Tribe& tribe, const std::string& host);
-		void Complete(Tribe& tribe, const std::string& house);
-		int Bring(const Tribe& tribe, const std::string& house, const Work& w, std::string* what) const;   // units the store can send the work now (nobody bringing them)
-		int Builders(const Tribe& tribe, const std::string& house, const TribeMember* asking) const;
-		std::string FreeHost(const Tribe& tribe, const BuildingDef& module) const;   // the house whose yard takes the module now ("" = none)
+		void BuildFence(TribeContext& ctx, const std::string& host) const;
+		static void TakeDownFence(TribeContext& ctx, const std::string& host);
+		void Complete(TribeContext& ctx, const std::string& house);
+		int Bring(const TribeContext& ctx, const std::string& house, const Work& w, std::string* what) const;   // units the store can send the work now (nobody bringing them)
+		int Builders(const TribeContext& ctx, const std::string& house, const TribeMember* asking) const;
+		std::string FreeHost(const TribeContext& ctx, const BuildingDef& module) const;   // the house whose yard takes the module now ("" = none)
 		// why `house` as `to` at `at` would not fit ("" = it fits): its yard (`yard`) or its walls against the rest of the clan's ground, the nodes, water
-		std::string GrowRoom(const Tribe& tribe, const std::string& house, const BuildingDef& to, const glm::vec2& at, float yaw, bool yard) const;
+		std::string GrowRoom(const TribeContext& ctx, const std::string& house, const BuildingDef& to, const glm::vec2& at, float yaw, bool yard) const;
 		std::map<std::string, Entry> m_Sites;   // module site -> its house and slot (saved)
 		std::map<std::string, House> m_Houses;  // house -> its size, closure and work (saved under "yards")
 		std::map<std::string, size_t> m_Fenced; // house -> the posts of the fence it has now (not saved: rebuilt by name)

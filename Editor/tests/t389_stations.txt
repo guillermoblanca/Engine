@@ -1,0 +1,50 @@
+# T389 (RECORRIDO_JUGADOR.md §1.5 F6 and §4.1 gap 4; decision P-2 (b) of 2026-11-21), headless (Editor --shell --hidden --step=60
+# --script=<this>). Every station of a trade is a workshop (buildings.json "workshop"); the hearth and the drying rack are not. The player
+# picks Cleo for the workbench and Biel for the hide frame from the sheet (`colony workshop ... pick`): a workshop nothing is asked of says
+# "no orders: add a recipe" and its sheet opens the list of recipes; a new order keeps the clan's stock goal of its product (3, not 5); with
+# no flint it says "lacks flint"; with flint and hides both make their pieces (and the workbench its auto recipes the plan asks for).
+shell new custom temperate 5 2 3
+wait 3
+knowledge grant clan flint_knapping
+knowledge grant clan hide_working
+knowledge grant clan blade_cores
+qa expect "settlement raise workbench" "^Workbench 1 stands"
+qa expect "settlement raise hide_frame" "^Hide frame 1 stands"
+qa expect "settlement raise hearth" "^Communal hearth 1 stands"
+qa expect "settlement raise drying_rack" "^Drying rack 1 stands"
+qa expect "economy give berry 40" "in the main store"
+# the hearth and the drying rack are stations for anyone (no workshop); `game gives` keeps its text
+qa expect "game workshop Communal_hearth_1" "^Communal hearth 1 is not a finished workshop of the clan$"
+qa expect "game workshop Drying_rack_1" "^Drying rack 1 is not a finished workshop of the clan$"
+qa expect "game gives Communal_hearth_1" "station hearth"
+qa expect "game workshops" "^Hide frame 1: inactive"
+# Cleo to the workbench from its sheet: nothing is asked of it, so it says so and the list of recipes opens
+qa expect "colony inspect Workbench_1" "^inspecting Workbench 1$"
+qa expect "colony workshop Workbench_1 assign" "^workers list of Workbench 1; recipes list closed"
+wait 3
+qa expect "colony workshop Workbench_1 pick Cleo" "^Workbench 1: Cleo works here$"
+qa expect "colony workshop" "^workers list closed; recipes list of Workbench 1;"
+qa expect "game workshop Workbench_1" "^Workbench 1: active; workers Cleo of 1; .*idle: no orders: add a recipe$"
+wait 3
+# the clan keeps 3 flint blades (the Stock tab): the new order keeps 3, it does not overwrite the goal with 5
+qa expect "colony stock set flint_blade 3" "keep 3 flint_blade"
+qa expect "colony workshop Workbench_1 order flint_blade" "^Workbench 1: order 1 flint_blade keep 3$"
+qa expect "game stock" "flint_blade [0-9]+ / 3"
+# no flint in the store: the first input it lacks, by id
+qa expect "game workshop Workbench_1" "idle: skips flint_blade \(lacks flint\); orders 1 flint_blade keep 3 \(lacks flint\)$"
+wait 3
+# Biel to the hide frame, leather ordered (no goal of it: keep 5)
+qa expect "colony workshop Hide_frame_1 pick Biel" "^Hide frame 1: Biel works here$"
+qa expect "colony workshop Hide_frame_1 order leather" "^Hide frame 1: order 1 leather keep 5$"
+qa expect "economy give hide 8" "in the main store"
+qa expect "economy give flint 6" "in the main store"
+advance 36000
+qa expect "game home Cleo" "; post Workbench 1 "
+qa expect "game home Biel" "; post Hide frame 1 "
+qa expect "game workshops" "Hide frame 1: active; workers Biel of 1"
+qa expect "economy status" "made: [^|]*flint_blade"
+qa expect "economy status" "made: [^|]*leather"
+qa expect "game stock" "flint_blade [3-9] / 3 ok"
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo stations: Cleo and Biel work their workshops, the idle one says why and the order keeps the stock goal
+quit

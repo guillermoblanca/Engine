@@ -6,6 +6,7 @@
 // player adds: STANDING, a score of contributions that fades a little every day and makes the clan follow the player's proposals.
 // The hooks in Tribe.cpp are one line each.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cmath>
@@ -355,7 +356,7 @@ namespace GB
 		TribeMember* m = MemberNamed(player);
 		if (!m || !m->Player || m->Dead || !m->Body) return { false, "no player called " + player + " in the clan" };
 		std::string shed;   // T255: at a store building of the clan, it leaves things in it; by the fire, by the fire (the clan carries them in)
-		for (const StoreLayout::Place& p : StoreLayout::Buildings(*this)) if (shed.empty() && glm::distance(Where(*m), p.Pos) <= p.Reach) shed = p.Name;
+		for (const StoreLayout::Place& p : StoreLayout::Buildings(Context())) if (shed.empty() && glm::distance(Where(*m), p.Pos) <= p.Reach) shed = p.Name;
 		if (shed.empty() && !NearCampForPlayer(*m)) return { false, "the store is at the camp (" + Fixed(glm::distance(Where(*m), Config.Economy.Camp)) + " m away)" };
 		Inventory& bag = m->Body->Bag();
 		const Job* held = m_Board.ClaimOf(player);
@@ -366,7 +367,7 @@ namespace GB
 		else
 		{
 			moved = bag.Transfer(*m_Items, m_Store, item, count > 0 ? count : bag.Count(item));
-			m_Stores.Put(shed, item, moved);
+			m_Colony->Stores.Put(shed, item, moved);
 			if (moved > 0 && item == jobItem) m_Board.Progress(player, static_cast<float>(moved), m_Time);
 			if (moved > 0 && IsFood(item)) { m_Econ.FoodToday += moved; m_FoodBy = player; }
 		}
@@ -578,6 +579,8 @@ namespace GB
 		if (tech.empty() || tech == "none")
 		{
 			SetAim("", "");
+			// T383: the player's clan of the colony learns only what is queued (ResearchQueue::Player, T373): it chooses nothing by itself
+			if (m_Colony->Research.Player()) return { true, "the aim is cleared: the clan studies only what is in its queue" };
 			return { true, "the clan chooses what to seek again" };
 		}
 		const TechTree* tree = m_Knowledge.Techs();

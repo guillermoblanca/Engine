@@ -433,6 +433,11 @@ namespace GB
 					str(o, "output", r.Output);
 					str(o, "ability", r.Ability);
 					r.OutputCount = o.value("count", 1);
+					if (auto sec = o.find("seconds"); sec != o.end())   // TL1: seconds of work of a batch at pace 1 (none: economy.production.seconds)
+					{
+						if (!sec->is_number() || !(sec->get<float>() > 0.0f)) return "recipe '" + r.Id + "': seconds must be a number more than 0";
+						r.Seconds = sec->get<float>();
+					}
 					if (r.Output.empty() || r.OutputCount < 1) return "recipe '" + r.Id + "': it needs an output and a count of at least 1";
 					if (auto in = o.find("inputs"); in != o.end())
 						for (auto kv = in->begin(); kv != in->end(); ++kv)
@@ -534,6 +539,17 @@ namespace GB
 								if (!f->is_array()) return "node '" + d.Id + "': spawn zones fallback must be a list of biomes";
 								for (const auto& b : *f) { if (!b.is_string()) return "node '" + d.Id + "': spawn zones fallback must be a list of biomes"; r.Fallback.push_back(b.get<std::string>()); }
 							}
+							if (const auto g = z->find("ground"); g != z->end())   // T397
+							{
+								if (!g->is_array()) return "node '" + d.Id + "': spawn zones ground must be a list of biomes";
+								for (const auto& b : *g)
+								{
+									if (!b.is_string()) return "node '" + d.Id + "': spawn zones ground must be a list of biomes";
+									const std::string name = b.get<std::string>();
+									if (std::find(std::begin(kBiomes), std::end(kBiomes), name) == std::end(kBiomes)) return "node '" + d.Id + "': unknown spawn zones ground biome '" + name + "'";
+									r.Ground.push_back(name);
+								}
+							}
 							if (!(r.PerKm2 >= 0.0f && r.PerKm2 <= 100.0f) || r.Min < 0 || r.Max < 0 || (r.Max > 0 && r.Max < r.Min)) return "node '" + d.Id + "': spawn zones perKm2 (0..100), min or max out of range";
 							if (!(r.RadiusMin >= 5.0f && r.RadiusMax >= r.RadiusMin && r.RadiusMax <= 500.0f)) return "node '" + d.Id + "': spawn zones radius (5..500) out of range";
 						}
@@ -628,6 +644,7 @@ namespace GB
 			if (!r.Station.empty()) o["station"] = r.Station;
 			if (!r.ToolTag.empty()) o["tool"] = r.ToolTag;
 			if (!r.Ability.empty()) o["ability"] = r.Ability;
+			if (r.Seconds > 0.0f) o["seconds"] = Round3(r.Seconds);   // TL1 (only when given)
 			jr.push_back(o);
 		}
 		j["recipes"] = jr;
@@ -670,6 +687,7 @@ namespace GB
 					Json z = { { "perKm2", Round3(r.PerKm2) }, { "min", r.Min }, { "radiusMin", Round3(r.RadiusMin) }, { "radiusMax", Round3(r.RadiusMax) } };
 					if (r.Max > 0) z["max"] = r.Max;
 					if (!r.Fallback.empty()) z["fallback"] = r.Fallback;
+					if (!r.Ground.empty()) z["ground"] = r.Ground;
 					sp["zones"] = z;
 				}
 				o["spawn"] = sp;

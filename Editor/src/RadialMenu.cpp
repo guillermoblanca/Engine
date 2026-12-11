@@ -11,6 +11,9 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/World/TreeLibrary.h"
 #include "GB/Game/Transplant.h"
+#include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/Workshops.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Input/InputSource.h"
@@ -297,6 +300,10 @@ namespace GB::Editor
 			// knows (T327: else no bubble, not even a dimmed one)
 			if (const ResourceNodeDef* movable = Transplant::DefOf(*t, target.Name); movable && TechVerbs::Knows(*t, movable->Transplant.Verb))
 				add("transplant", "sow", "Transplant...", "Dig it up and plant it somewhere else: then a click on the ground", { "colony transplant " + name }, false);
+			// T373 (HOGARES_Y_SABER B5, P1): the clan does not experiment on its own; this puts what the node teaches first in the research queue
+			// (added, or moved up when it was there). Only a technology it may research now or has queued (the unknown stays hidden).
+			if (const std::string tech = ResearchQueue::ForNode(*t, nodeKind); !tech.empty())
+				add("research", "experiment", "Research this", "What this teaches goes first in the research queue", { "game research top " + tech }, false);
 			if (knows("goto")) add("goto", "goto", "Go", "The people selected walk to it", { "game order sel goto " + at }, true);
 			break;
 		}
@@ -343,6 +350,15 @@ namespace GB::Editor
 			break;
 		}
 		case K::Building:
+			// TL9 (TALLERES 5.3): over a workshop of the clan, who works it and what it makes; with people selected they are assigned there
+			if (Workshops::Site shop; Workshops::Find(*t, target.Name, shop))
+			{
+				std::vector<std::string> assign;
+				for (const std::string& n : sel) assign.push_back("game workshop " + name + " assign " + Word(n));
+				if (assign.empty()) assign = { "colony inspect " + name, "colony workshop " + name + " assign" };
+				add("assign", "talk", "Assign to...", any ? "The people selected work here: its work goes before their table" : "Its sheet, with the list of who can work here", assign, false);
+				add("orders", "make", "Order...", "Its sheet, with the recipes to order here", { "colony inspect " + name, "colony workshop " + name + " add" }, false);
+			}
 			off(add("repair", "build", "Repair", "Mend what is worn", {}, false), later);
 			off(add("upgrade", "make", "Improve", "Make it a better building", {}, false), later);
 			off(add("move", "haul", "Move", "Take it somewhere else", {}, false), later);
@@ -709,6 +725,9 @@ namespace GB::Editor
 		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
+		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)
+		if (sub == "workshop") return WorkshopUiCommand(a);   // TL9: the lists of a workshop's sheet and of "Change post..." (ColonyWorkshop.cpp)
+		if (sub == "research") return ResearchUiCommand(a);   // T382: what moves a technology on, as the Knowledge tab and the tree's card draw it (ResearchProgress.cpp)
 		if (sub == "select")
 		{
 			if (a.size() == 1) return { true, selection() };
@@ -736,6 +755,32 @@ namespace GB::Editor
 				ColonyClicked(before, true);
 			}
 			return { true, selection() };
+		}
+		// T371 (D90 B2): the [see] of a person's house and post, and a click on a dweller: the camera to a building (ringed for a few seconds) or to a
+		// person ("_" for the spaces of a name)
+		if (sub == "focus")
+		{
+			if (a.size() < 2) return { true, m_Colony.Flash.empty() ? std::string("nothing ringed") : "ringed: " + m_Colony.Flash };
+			std::string name;
+			for (size_t i = 1; i < a.size(); ++i) name += (name.empty() ? "" : " ") + a[i];
+			for (char& c : name) if (c == '_') c = ' ';
+			glm::vec3 where(0.0f);
+			const bool person = AnyMember(name) != nullptr;
+			if (person) { if (!MemberWhere(name, where)) return { false, name + " is nowhere to be seen" }; }
+			else
+			{
+				const EntityId id = m_SceneEditor.World().FindByName(name);
+				const AbilitySystemComponent* asc = m_Gameplay.Find(name);
+				if (id == NullEntity || !asc || !BuildingOf(*asc, m_Buildings.Defs)) return { false, "no building or person called " + name };
+				where = glm::vec3(m_SceneEditor.World().WorldMatrix(id)[3]);
+			}
+			char x[32], z[32];
+			std::snprintf(x, sizeof x, "%.2f", static_cast<double>(where.x));
+			std::snprintf(z, sizeof z, "%.2f", static_cast<double>(where.z));
+			const CommandResult moved = Execute(std::string("camera game overview ") + x + " " + z + " 30");
+			if (!moved.Ok) return { false, "the camera cannot go to " + name + ": " + moved.Message };
+			if (!person) { m_Colony.Flash = name; m_Colony.FlashUntil = ImGui::GetTime() + 4.0; }
+			return { true, "camera to " + name + " at " + x + " " + z + (person ? std::string() : "; ringed for 4 s") };
 		}
 		// T336 (L1): what a left click on a thing does, for a script: a node, a building, a site or an animal goes to the selection's sheet
 		// ("_" for the spaces of its name, as the radial's targets); `off` lets it go (a person of the clan goes through `colony select`)
@@ -785,7 +830,7 @@ namespace GB::Editor
 			if (!m_Colony.Open) return { false, "nothing to do there" };
 			return { true, list() };
 		}
-		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
+		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | focus <building|person> | route [<person> [on|off] | off] | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | workshop <building> assign|add|off|pick <p>|drop <p>|order <recipe> | workshop post <person> | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
 	}
 	// ------------------------------------------------------------------ T333 (UI): the Transplant tool
 	// The radial's bubble over a node (or the button of its sheet) runs `colony transplant <node>`: from then a left click on the ground runs

@@ -30,6 +30,7 @@
 #include "GB/Visual/VisualContent.h"
 #include "GB/Visual/SceneVisuals.h"
 #include "GB/Gameplay/Garden.h"
+#include "GB/Game/BuildingProvisions.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/Values.h"
 #include "GB/Gameplay/WorldResources.h"
@@ -233,7 +234,28 @@ namespace GB::Editor
 		CommandResult StockCommand(const std::vector<std::string>& a);      // T307: `game stock ...` (Gameplay/EditorColonyWork.cpp)
 		CommandResult ModuleCommand(const std::string& sub, const std::vector<std::string>& a);   // prototype TALLERES 10 / TL4: `game module|recipe ...` (Gameplay/EditorModules.cpp)
 		void DrawYardSheet(const std::string& name, const BuildingDef& def, float width);     // prototype: the "Yard" and "Recipes" sections of a building's sheet (ColonyYard.cpp)
-		void DrawYardWorld(float ox, float oy, float w, float h, const std::string& name);    // prototype: the slots and work points of the selected house on the ground (ColonyYard.cpp)
+		void DrawYardWorld(float ox, float oy, float w, float h, const std::string& name);
+		// TL9 (TALLERES 5; ColonyWorkshop.cpp): the workshop's block of a building's sheet, a person's "Change post...", `colony workshop ...`
+		void DrawWorkshopSheet(const std::string& name, const BuildingDef& def, float width);
+		void DrawPostPicker(const Tribe& t, const TribeMember& m, float width);
+		CommandResult WorkshopUiCommand(const std::vector<std::string>& a);
+		std::string WorkshopWhy(const std::string& why) const;   // why an order is skipped (Workshops::Orders, English) in the player's words    // prototype: the slots and work points of the selected house on the ground (ColonyYard.cpp)
+		// T370/T371 (D90 B1, B2; ColonyHomes.cpp): what a building gives as icons and numbers, where a person lives and works, who lives in a house
+		CommandResult HomeCommand(const std::string& sub, const std::vector<std::string>& a);   // `game home <person>`, `game residents <house>`, `game gives <building>`
+		struct GiveLine { std::string Icon, Text; };
+		GiveLine GiveLineOf(const Provision& p, bool added) const;            // one provision in the player's words, with its atlas icon
+		Provisions HouseGives(const Tribe& t, const std::string& name, const BuildingDef& def, std::string* tip) const;   // a building with its size and standing modules
+		bool DrawGives(const Provisions& list, bool added, float width, const std::string& tip);   // the lines of a "Gives" block; false (nothing drawn) when empty
+		struct Post { std::string Building, Station; };                      // where a person works: a building of the clan, else a station of the camp
+		Post PostOf(const Tribe& t, const TribeMember& m) const;
+		void DrawColonyFlash(float ox, float oy, float w, float h);           // the ring of `colony focus` round a building, a few seconds
+		// P3-U2 (D90 B2; ColonyHomes.cpp): `colony route <person> on|off` and the last legs of that person drawn on the ground (Routes, T372)
+		CommandResult RouteCommand(const std::vector<std::string>& a);
+		void DrawColonyRoute(float ox, float oy, float w, float h);
+		std::string RoutePlace(const std::string& place) const;              // a leg's place in the player's words ("the camp", a building, a node)
+		// T381: the lines of a "Gives" or "Improves" block, flowing in rows inside `width` (DrawGives draws a building's with it)
+		bool DrawGiveLines(const std::vector<GiveLine>& lines, unsigned int ink, float width, const std::string& tip);
+		std::vector<GiveLine> TechImproves(const TechDef& def) const;          // T381: what a technology's `modifiers` change, one line per key
 		CommandResult ResearchCommand(const std::vector<std::string>& a);   // T324: `game research [add|remove|top <tech>|clear]` (Gameplay/EditorColonyWork.cpp)
 		void StepGame(float dt);
 		void GameKeys();
@@ -249,7 +271,7 @@ namespace GB::Editor
 		// T341: the one state of every technology for t (GB/Game/TechStatus.h, with the clans t has dealings with), and it in the player's words:
 		// "being studied, 34 %", "no flint at hand", "after Tillage"... (TechTreeView.cpp; the tree, the Knowledge tab and the sheet read them)
 		TechStatus TechStatusOf(const Tribe& t) const;
-		std::string TechStateText(const TechStatus& s, const std::string& tech) const;
+		std::string TechStateText(const TechStatus& s, const std::string& tech, bool queueOnly = false) const;   // T383: queueOnly, a clan that learns only what is queued
 		std::string TechWhyText(const TechStatus& s, const std::string& tech) const;
 		// T340 (TechTreeView.cpp): the goals that open `tier` in the player's words ("the longhouse or 14 buildings", with `numbers` "... 3/14"),
 		// who studies (each living person and its number for the job "research" in the work table: 0 = never), the strip of the queue under the
@@ -258,6 +280,28 @@ namespace GB::Editor
 		std::vector<std::pair<std::string, int>> StudyPeople(const Tribe& t) const;
 		void DrawStudyStrip(const Tribe& t, const TechStatus& status, float width);
 		void DrawTechCard(const Tribe& t, const TechStatus& status, bool playing, bool ownQueue, std::string& pick);
+		// T382 (D90 B8; ResearchProgress.cpp): what moves a technology on (GB/Game/ResearchSeats.h's Explain) in the player's words: who is on it
+		// now and where (or nobody and why), the bar by origin (its parts add up to its percentage), no research seat (half pace, [Build ...]) and
+		// the ways; drawn under the queue's current one in the Knowledge tab and in the tree's card; `colony research why <tech>` prints it
+		struct ResearchProgressView
+		{
+			struct Part { int Kind = 0; std::string Icon, Label, Value; float Share = 0.0f; };   // Kind: tries, use, watching, lessons, other, before
+			bool Shown = false;          // false: it is not being learnt (known, or no such technology)
+			std::string Now;             // "Ana at lore stone 1" / "nobody on it now: ..."
+			bool NowIdle = false;
+			std::vector<Part> Parts;
+			float Total = 0.0f;          // the bar, 0..1
+			std::string TotalText;       // "46 %"
+			std::string Whose;           // whose record it is, when not the one sitting at it ("" = theirs)
+			std::string Seat;            // the warning of the research seat ("" = none)
+			std::string BuildId, BuildLabel, BuildTip;   // the building that gives the seat ([Build ...]: `director hand place <id>`)
+			bool BuildOk = false;
+			std::string Ways;
+		};
+		ResearchProgressView ResearchProgressOf(const Tribe& t, const TechStatus& status, const std::string& tech) const;
+		void DrawResearchProgress(const Tribe& t, const TechStatus& status, const std::string& tech, float width, bool act, const std::string& closeTree,
+			const std::string& title = std::string());
+		CommandResult ResearchUiCommand(const std::vector<std::string>& a);   // `colony research why <tech>`
 		bool* BookFlag(const std::string& sheet);   // the flag of a sheet of the clan book (BookSheets(), GameMode.h); null when there is no such sheet
 		void DrawKeysSheet();        // the clan book's Keys sheet
 		// the sheets that look at the clan and the world (GameSheets.cpp)
@@ -481,6 +525,7 @@ namespace GB::Editor
 			bool On = false;                // `observer on|off`, the Clans button over the viewport, View > Observe the clans
 			std::string Tab = "clan";       // the sheet of the observed clan's book shown ...
 			std::string Ask;                // ... and one a command asked for (selected on the next frame)
+			std::string HeldTip;            // `observer tip <bar button>|off`: its tooltip held open over it, as a hover would (the captures)
 			bool Folded = false;
 			bool Tree = false;              // the tree of knowledge of the observed clan (`observer tree`)
 			std::string TreePick;            // the book shows only its tabs (`observer fold`, the card's button)
@@ -700,6 +745,7 @@ namespace GB::Editor
 		std::string ZoneStatus();                      // `colony zone status`
 		std::string ZoneLabel(const std::string& zone) const;            // "zone 3" -> "Field 3" (in the player's language)
 		std::string CropLabel(const Tribe& t, const std::string& crop) const;
+		std::string FieldStallText(const FieldStall& stall) const;       // T369: why a zone is stopped, in the player's language
 		bool IconLabelButton(const std::string& id, const std::string& icon, const std::string& label, bool lit, bool dim = false);   // an atlas icon and its word, lit ochre when chosen
 		void DrawPersonWork(const Tribe& t, const TribeMember& m);
 		std::string PersonWhy(const Tribe& t, const TribeMember& m) const;

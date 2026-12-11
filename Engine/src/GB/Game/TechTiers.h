@@ -15,30 +15,36 @@
 namespace GB
 {
 	class Tribe;
+	struct TribeContext;
 
 	class TechTiers
 	{
 	public:
 		// ---- for the UI (the tree, the research list) and the commands
 		// The clan's open step (0..4), or kNoTierGate (99) when the data has no steps.
+		static int Open(const TribeContext& ctx);
 		static int Open(const Tribe& tribe);
 		// The step `tech` waits for: its tier when it is above the open step, else 0 ("needs tier N" in the tree; 0 = nothing missing).
+		static int Missing(const TribeContext& ctx, const std::string& tech);
 		static int Missing(const Tribe& tribe, const std::string& tech);
 		// "tier 2 open; tier 3: 1/2 goals (people 18/25, seasons 0/1)" ("no tiers" without steps): `game tiers`, GBSim --report.
+		static std::string Text(const TribeContext& ctx);
 		static std::string Text(const Tribe& tribe);
 
 		// ---- the rules
 		// Whether the tribe meets a goal now, and how far it is (value / target) for Text.
+		static bool Met(const TribeContext& ctx, const TierGoal& goal, int* value = nullptr);
 		static bool Met(const Tribe& tribe, const TierGoal& goal, int* value = nullptr);
 		// The highest step the tribe's goals reach now (each step needs the one before it); 0 with none met.
-		static int Reached(const Tribe& tribe);
+		static int Reached(const TribeContext& ctx);
 
 		// ---- the tribe's hook (Tribe::UpdateGoals): opens what the goals reach (saying it in the log and the telemetry, kind "tier") and drops the
 		// goals of the plan whose step is not open (the clan would gather for an experiment it cannot make).
-		static void Update(Tribe& tribe, std::vector<std::string>& goals);
+		static void Update(TribeContext& ctx, std::vector<std::string>& goals);
 		// Only the opening (the tribe's clock of lessons, every KnowledgeRules::LessonSeconds: a clan with no buildings to plan opens its steps too).
-		static void Raise(Tribe& tribe);
+		static void Raise(TribeContext& ctx);
 		// The same without a plan (the editor's console and the tests, after a building is finished): true when a step opened.
+		static bool Refresh(TribeContext& ctx);
 		static bool Refresh(Tribe& tribe);
 	};
 }

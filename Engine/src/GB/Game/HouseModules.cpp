@@ -1,6 +1,7 @@
 // PROTOTYPE of TALLERES.md section 10 (see HouseModules.h).
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ColonyState.h"
 #include "GB/Game/GroundFootprint.h"
 #include <algorithm>
 #include <cmath>
@@ -15,9 +16,9 @@ namespace GB
 	{
 		std::string FenceRoot(const std::string& host) { return host + " Yard"; }
 
-		float HostYaw(const Tribe& tribe, const EntityWorld& w, const std::string& host)
+		float HostYaw(const TribeContext& ctx, const EntityWorld& w, const std::string& host)
 		{
-			(void)tribe;
+			(void)ctx;
 			const Entity* e = w.Find(w.FindByName(host));
 			return e ? e->Transform.Rotation.y : 0.0f;
 		}
@@ -29,25 +30,25 @@ namespace GB
 			return b;
 		}
 
-		std::vector<std::string> TechsOf(const Tribe& tribe, const BuildingDef& d)
+		std::vector<std::string> TechsOf(const TribeContext& ctx, const BuildingDef& d)
 		{
 			std::vector<std::string> out;
 			if (!d.Tech.empty()) out.push_back(d.Tech);
-			if (const TechTree* tree = tribe.Knowledge().Techs())
+			if (const TechTree* tree = ctx.Knowledge.Techs())
 				for (const auto& [id, t] : tree->Techs)
 					if (std::find(t.Buildings.begin(), t.Buildings.end(), d.Id) != t.Buildings.end() && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
 			return out;
 		}
 	}
 
-	YardShape HouseModules::YardOf(const Tribe& tribe, const std::string& host)
+	YardShape HouseModules::YardOf(const TribeContext& ctx, const std::string& host)
 	{
-		if (!tribe.m_Entities) return {};
-		for (const Tribe::Placed& p : tribe.Placements())
+		if (!ctx.World.Entities) return {};
+		for (const TribePlaced& p : ctx.Do.Placements())
 			if (p.Name == host)
 			{
 				if (!p.State.Done || !p.Def->Yard.Any()) return {};
-				return ComputeYard(*p.Def, p.Pos, HostYaw(tribe, *tribe.m_Entities, host), DefaultYardRules());
+				return ComputeYard(*p.Def, p.Pos, HostYaw(ctx, *ctx.World.Entities, host), DefaultYardRules());
 			}
 		return {};
 	}
@@ -65,10 +66,10 @@ namespace GB
 		return it == m_Sites.end() ? nullptr : &it->second;
 	}
 
-	std::vector<HouseModules::SlotView> HouseModules::Slots(const Tribe& tribe, const std::string& host) const
+	std::vector<HouseModules::SlotView> HouseModules::Slots(const TribeContext& ctx, const std::string& host) const
 	{
 		std::vector<SlotView> out;
-		const YardShape yard = YardOf(tribe, host);
+		const YardShape yard = YardOf(ctx, host);
 		if (!yard.Valid) return out;
 		for (const YardSlot& s : yard.Slots)
 		{
@@ -78,28 +79,28 @@ namespace GB
 				if (e.Host == host && e.Slot == s.Id)
 				{
 					v.Site = site;
-					for (const Tribe::Placed& p : tribe.Placements()) if (p.Name == site) { v.Module = p.Def->Id; v.Done = p.State.Done; }
+					for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == site) { v.Module = p.Def->Id; v.Done = p.State.Done; }
 				}
 			out.push_back(v);
 		}
 		return out;
 	}
 
-	std::vector<HouseModules::Offer> HouseModules::Offers(const Tribe& tribe, const std::string& host) const
+	std::vector<HouseModules::Offer> HouseModules::Offers(const TribeContext& ctx, const std::string& host) const
 	{
 		std::vector<Offer> out;
-		const auto* defs = tribe.Buildings();
+		const auto* defs = ctx.World.Buildings;
 		if (!defs) return out;
 		std::string hostId;
-		for (const Tribe::Placed& p : tribe.Placements()) if (p.Name == host) hostId = p.Def->Id;
-		const std::vector<SlotView> slots = Slots(tribe, host);
+		for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == host) hostId = p.Def->Id;
+		const std::vector<SlotView> slots = Slots(ctx, host);
 		for (const auto& [id, d] : *defs)
 		{
 			if (!d.Module.Any() || (!d.Module.Hosts.empty() && std::find(d.Module.Hosts.begin(), d.Module.Hosts.end(), hostId) == d.Module.Hosts.end())) continue;
 			Offer o;
 			o.Id = id;
-			o.Known = tribe.CanBuild(id);
-			if (!o.Known) o.Techs = TechsOf(tribe, d);
+			o.Known = ctx.HouseDo->CanBuild(id);
+			if (!o.Known) o.Techs = TechsOf(ctx, d);
 			for (const SlotView& s : slots)
 				if (s.Site.empty() && std::find(d.Module.Slots.begin(), d.Module.Slots.end(), s.Slot.Kind) != d.Module.Slots.end()) o.Room = true;
 			out.push_back(o);
@@ -107,33 +108,33 @@ namespace GB
 		return out;
 	}
 
-	bool HouseModules::UseSpot(const Tribe& tribe, const std::string& site, glm::vec2& at) const
+	bool HouseModules::UseSpot(const TribeContext& ctx, const std::string& site, glm::vec2& at) const
 	{
 		const Entry* e = Of(site);
 		if (!e) return false;
-		for (const YardSlot& s : YardOf(tribe, e->Host).Slots) if (s.Id == e->Slot) { at = s.Use; return true; }
+		for (const YardSlot& s : YardOf(ctx, e->Host).Slots) if (s.Id == e->Slot) { at = s.Use; return true; }
 		return false;
 	}
 
-	HouseModules::Reply HouseModules::Add(Tribe& tribe, const std::string& host, const std::string& module, bool now)
+	HouseModules::Reply HouseModules::Add(TribeContext& ctx, const std::string& host, const std::string& module, bool now)
 	{
-		const auto* defs = tribe.Buildings();
-		if (!defs || !tribe.m_Entities || !tribe.m_Gameplay) return { false, "the clan has no buildings" };
+		const auto* defs = ctx.World.Buildings;
+		if (!defs || !ctx.World.Entities || !ctx.World.Gameplay) return { false, "the clan has no buildings" };
 		const auto def = defs->find(module);
 		if (def == defs->end() || !def->second.Module.Any()) return { false, "no module '" + module + "'" };
 		const BuildingDef& d = def->second;
-		const YardShape yard = YardOf(tribe, host);
+		const YardShape yard = YardOf(ctx, host);
 		if (!yard.Valid) return { false, "no standing house of the clan with a yard called '" + host + "'" };
 		std::string hostId;
-		for (const Tribe::Placed& p : tribe.Placements()) if (p.Name == host) hostId = p.Def->Id;
+		for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == host) hostId = p.Def->Id;
 		if (!d.Module.Hosts.empty() && std::find(d.Module.Hosts.begin(), d.Module.Hosts.end(), hostId) == d.Module.Hosts.end()) return { false, "a " + d.Name + " does not go in the yard of a " + hostId };
-		if (!tribe.CanBuild(module))
+		if (!ctx.HouseDo->CanBuild(module))
 		{
 			std::string techs;
-			for (const std::string& t : TechsOf(tribe, d)) techs += (techs.empty() ? "" : " or ") + t;
+			for (const std::string& t : TechsOf(ctx, d)) techs += (techs.empty() ? "" : " or ") + t;
 			return { false, "the clan does not know how to raise a " + d.Name + " yet" + (techs.empty() ? std::string() : ": it needs " + techs) };
 		}
-		const int max = Max(tribe, host);
+		const int max = Max(ctx, host);
 		if (Count(host) >= max) return { false, host + " has " + std::to_string(max) + " modules already, its most" };
 		std::string why = "no free slot of its kind (" , kinds;
 		for (const std::string& k : d.Module.Slots) kinds += (kinds.empty() ? "" : ", ") + k;
@@ -147,15 +148,15 @@ namespace GB
 			std::string site;
 			const float yaw = std::fabs(s.Yaw) < 0.01f ? 360.0f : s.Yaw;   // (StartSite reads 0 as "not turned" and keeps the planner's gap round it)
 			m_Placing = host;   // (T367, Y-2: its own yard is not in the way of its module)
-			const std::string error = tribe.StartSite(module, s.Pos, &site, yaw);
+			const std::string error = ctx.ColonyDo->StartSite(module, s.Pos, &site, yaw);
 			m_Placing.clear();
 			if (!error.empty() || site.empty()) { why = s.Id + ": " + error; continue; }
 			m_Sites[site] = { host, s.Id };
-			if (!now && !m_Planning) tribe.Designations().QueueSite(tribe, site);   // (the player's plans are worked in the order of its queue; T367: not the planner's)
+			if (!now && !m_Planning) ctx.Colony.Designations.QueueSite(ctx, site);   // (the player's plans are worked in the order of its queue; T367: not the planner's)
 			std::string text = site + " in " + s.Id + " of " + host;
 			if (now)   // (as Tribe::RaiseBuilding: each phase its materials, then its work)
 			{
-				AbilitySystemComponent* a = tribe.m_Gameplay->Find(site);
+				AbilitySystemComponent* a = ctx.World.Gameplay->Find(site);
 				for (size_t phase = 0; a && phase <= d.Phases.size(); ++phase)
 				{
 					const SiteState st = ReadSite(*a, d);
@@ -163,72 +164,70 @@ namespace GB
 					for (const auto& [item, k] : st.Missing) DeliverToSite(*a, d, item, k);
 					WorkOnSite(*a, d, std::max(st.WorkNeeded, 0.0f) + 1.0f);
 				}
-				if (a) if (Entity* e = tribe.m_Entities->Find(tribe.m_Entities->FindByName(site))) e->Gameplay = a->ToComponent();
-				if (a) SyncSiteVisuals(*tribe.m_Entities, site, d, ReadSite(*a, d));
-				tribe.m_PlacedAt = -1.0;
-				tribe.ForgetPlacements();
+				if (a) if (Entity* e = ctx.World.Entities->Find(ctx.World.Entities->FindByName(site))) e->Gameplay = a->ToComponent();
+				if (a) SyncSiteVisuals(*ctx.World.Entities, site, d, ReadSite(*a, d));
+				ctx.HouseDo->ReadPlacementsAgain();   // (T10 K13: m_PlacedAt = -1 and ForgetPlacements, in that order)
 				text += ", standing";
 			}
 			else text += ": the clan will bring its materials and build it";
 			m_Next = 0.0;   // (the fence at the next step)
-			Step(tribe);
+			Step(ctx);
 			return { true, "module " + text };
 		}
 		return { false, "cannot: " + why };
 	}
 
-	HouseModules::Reply HouseModules::Remove(Tribe& tribe, const std::string& host, const std::string& what)
+	HouseModules::Reply HouseModules::Remove(TribeContext& ctx, const std::string& host, const std::string& what)
 	{
 		std::string site;
 		for (const auto& [s, e] : m_Sites)
 			if (e.Host == host && (s == what || e.Slot == what)) site = s;
 		if (site.empty())
-			for (const Tribe::Placed& p : tribe.Placements())
+			for (const TribePlaced& p : ctx.Do.Placements())
 				if (p.Def->Id == what) if (const Entry* e = Of(p.Name); e && e->Host == host) site = p.Name;
 		if (site.empty()) return { false, "no module '" + what + "' in the yard of " + host };
 		std::string text;
 		bool done = false;
-		for (const Tribe::Placed& p : tribe.Placements()) if (p.Name == site) done = p.State.Done;
+		for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == site) done = p.State.Done;
 		if (!done)
 		{
 			std::map<std::string, int> back;
-			if (tribe.m_Gameplay->Find(site))
-				if (const std::string error = tribe.CancelSite(site, &back); !error.empty()) return { false, "cannot: " + error };
+			if (ctx.World.Gameplay->Find(site))
+				if (const std::string error = ctx.HouseDo->CancelSite(site, &back); !error.empty()) return { false, "cannot: " + error };
 			for (const auto& [item, n] : back) text += (text.empty() ? "" : ", ") + std::to_string(n) + " " + item;
 		}
 		else
 		{
 			// a module that stands: all it cost goes back to the store (TALLERES 10.3, refundOnRemove 1.0) and it is gone
 			const BuildingDef* d = nullptr;
-			for (const Tribe::Placed& p : tribe.Placements()) if (p.Name == site) d = p.Def;
-			if (d && tribe.m_Items)
+			for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == site) d = p.Def;
+			if (d && ctx.World.Items)
 				for (const auto& [item, n] : d->TotalNeeds())
-					if (tribe.m_Items->Find(item)) { const int in = tribe.m_Store.Add(*tribe.m_Items, item, n); if (in > 0) text += (text.empty() ? "" : ", ") + std::to_string(in) + " " + item; }
-			if (const EntityId e = tribe.m_Entities->FindByName(site); e != NullEntity) tribe.m_Entities->Destroy(e);
-			tribe.m_Gameplay->Remove(site);
-			tribe.m_Designations.SiteGone(site);
-			tribe.m_PlacedAt = -1.0;
-			tribe.ForgetPlacements();
-			tribe.m_Log.push_back(Stamp(tribe.m_Time) + "the clan pulls down " + site + " (back to the store: " + (text.empty() ? std::string("nothing") : text) + ")");
+					if (ctx.World.Items->Find(item)) { const int in = ctx.Store.Add(*ctx.World.Items, item, n); if (in > 0) text += (text.empty() ? "" : ", ") + std::to_string(in) + " " + item; }
+			if (const EntityId e = ctx.World.Entities->FindByName(site); e != NullEntity) ctx.World.Entities->Destroy(e);
+			ctx.World.Gameplay->Remove(site);
+			ctx.Colony.Designations.SiteGone(site);
+			ctx.HouseDo->ReadPlacementsAgain();   // (T10 K13: m_PlacedAt = -1 and ForgetPlacements, in that order)
+			ctx.Journal.Lines().push_back(Stamp(ctx.Time) + "the clan pulls down " + site + " (back to the store: " + (text.empty() ? std::string("nothing") : text) + ")");
 		}
 		m_Sites.erase(site);
-		tribe.m_RecipeChoices.Forget(tribe, site);
+		ctx.Colony.Choices.Forget(ctx, site);
 		m_Next = 0.0;   // (T367: the fence and the reserved ground at the next step)
 		return { true, "module " + site + " of " + host + " pulled down; back to the store: " + (text.empty() ? std::string("nothing") : text) };
 	}
 
-	std::string HouseModules::Status(const Tribe& tribe, const std::string& host) const
+	std::string HouseModules::Status(const TribeContext& ctx, const std::string& host) const
 	{
-		const YardShape yard = YardOf(tribe, host);
+		const YardShape yard = YardOf(ctx, host);
 		if (!yard.Valid) return "no standing house of the clan with a yard called '" + host + "'";
 		char b[64];
 		std::snprintf(b, sizeof b, "%.1f", static_cast<double>(yard.Length));
 		const YardClosure* closure = DefaultYardRules().Closure(ClosureOf(host));
 		std::string s = host + ": yard, fence " + b + " m" + (closure ? " (" + closure->Id + ")" : std::string(" (no closure)"));
-		s += "; modules " + std::to_string(Count(host)) + "/" + std::to_string(Max(tribe, host));
+		s += "; modules " + std::to_string(Count(host)) + "/" + std::to_string(Max(ctx, host));
 		std::string used, free;
 		int nfree = 0;
-		for (const SlotView& v : Slots(tribe, host))
+		for (const SlotView& v : Slots(ctx, host))
 		{
 			if (!v.Site.empty()) used += (used.empty() ? "" : ", ") + v.Slot.Id + " " + v.Site + " (" + v.Module + (v.Done ? ", standing" : ", site") + ")";
 			else { free += (free.empty() ? "" : " ") + v.Slot.Id; ++nfree; }
@@ -238,30 +237,30 @@ namespace GB
 		return s;
 	}
 
-	void HouseModules::Step(Tribe& tribe)
+	void HouseModules::Step(TribeContext& ctx)
 	{
 		if (m_Sites.empty() && m_Fenced.empty() && m_Houses.empty()) return;
-		if (tribe.m_Time < m_Next) return;
-		m_Next = tribe.m_Time + 1.0;
-		if (!tribe.m_Entities || !tribe.m_Gameplay) return;
+		if (ctx.Time < m_Next) return;
+		m_Next = ctx.Time + 1.0;
+		if (!ctx.World.Entities || !ctx.World.Gameplay) return;
 		// the modules whose site is gone (called off, pulled down by another way)
 		for (auto it = m_Sites.begin(); it != m_Sites.end();)
 		{
-			if (!tribe.m_Gameplay->Find(it->first) && tribe.m_Entities->FindByName(it->first) == NullEntity) { tribe.m_RecipeChoices.Forget(tribe, it->first); it = m_Sites.erase(it); }
+			if (!ctx.World.Gameplay->Find(it->first) && ctx.World.Entities->FindByName(it->first) == NullEntity) { ctx.Colony.Choices.Forget(ctx, it->first); it = m_Sites.erase(it); }
 			else ++it;
 		}
 		// T367: the houses that are gone (pulled down, or turned into another building that is no house of a line) forget their size and work
 		for (auto it = m_Houses.begin(); it != m_Houses.end();)
 		{
-			if (!tribe.m_Gameplay->Find(it->first) && tribe.m_Entities->FindByName(it->first) == NullEntity) it = m_Houses.erase(it);
+			if (!ctx.World.Gameplay->Find(it->first) && ctx.World.Entities->FindByName(it->first) == NullEntity) it = m_Houses.erase(it);
 			else ++it;
 		}
 		// T367 (Y-3): a house of a size of its own building (M) is drawn as its model scaled to the size's footprint, until A51 models it
-		for (const Tribe::Placed& p : tribe.Placements())
+		for (const TribePlaced& p : ctx.Do.Placements())
 			if (const auto h = m_Houses.find(p.Name); h != m_Houses.end() || p.Def->Yard.Any())
-				if (Entity* e = tribe.m_Entities->Find(tribe.m_Entities->FindByName(p.Name)))
+				if (Entity* e = ctx.World.Entities->Find(ctx.World.Entities->FindByName(p.Name)))
 				{
-					const BuildingDef* base = tribe.m_Buildings ? &tribe.m_Buildings->at(p.Def->Id) : nullptr;
+					const BuildingDef* base = ctx.World.Buildings ? &ctx.World.Buildings->at(p.Def->Id) : nullptr;
 					glm::vec3 scale(1.0f);
 					if (base && base != p.Def && base->Footprint.x > 0.0f && base->Footprint.y > 0.0f) scale = { p.Def->Footprint.x / base->Footprint.x, 1.0f, p.Def->Footprint.y / base->Footprint.y };
 					if (h != m_Houses.end() || scale != glm::vec3(1.0f))
@@ -271,31 +270,31 @@ namespace GB
 		std::map<std::string, int> hosts;
 		for (const auto& [house, h] : m_Houses) if (h.Closure > 0) hosts[house] = h.Closure;
 		for (const auto& [site, e] : m_Sites)   // (the prototype's free fence of a yard with modules, brought back by an older save: gone)
-			if (!hosts.count(e.Host) && !m_Fenced.count(e.Host)) TakeDownFence(tribe, e.Host);
+			if (!hosts.count(e.Host) && !m_Fenced.count(e.Host)) TakeDownFence(ctx, e.Host);
 		for (auto it = m_Fenced.begin(); it != m_Fenced.end();)
 		{
-			if (!hosts.count(it->first)) { TakeDownFence(tribe, it->first); it = m_Fenced.erase(it); }
+			if (!hosts.count(it->first)) { TakeDownFence(ctx, it->first); it = m_Fenced.erase(it); }
 			else ++it;
 		}
 		for (const auto& [host, level] : hosts)
 		{
 			if (m_Fenced.count(host)) continue;
-			TakeDownFence(tribe, host);   // (a level changed, or the house grew: the fence is made again)
-			const YardShape yard = YardOf(tribe, host);
+			TakeDownFence(ctx, host);   // (a level changed, or the house grew: the fence is made again)
+			const YardShape yard = YardOf(ctx, host);
 			if (!yard.Valid) continue;   // (the house is gone or not standing: its modules stay where they are)
-			if (tribe.m_Entities->FindByName(FenceRoot(host)) == NullEntity) BuildFence(tribe, host);
+			if (ctx.World.Entities->FindByName(FenceRoot(host)) == NullEntity) BuildFence(ctx, host);
 			m_Fenced[host] = yard.Posts.size();
 		}
 	}
 
-	void HouseModules::BuildFence(Tribe& tribe, const std::string& host) const
+	void HouseModules::BuildFence(TribeContext& ctx, const std::string& host) const
 	{
-		EntityWorld& w = *tribe.m_Entities;
-		const YardShape yard = YardOf(tribe, host);
+		EntityWorld& w = *ctx.World.Entities;
+		const YardShape yard = YardOf(ctx, host);
 		if (!yard.Valid || yard.Posts.size() < 2) return;
 		const YardClosure* closure = DefaultYardRules().Closure(ClosureOf(host));
 		const YardFenceLook& look = closure ? closure->Look : DefaultYardRules().Fence;
-		auto ground = [&](const glm::vec2& p) { return tribe.m_Ground ? tribe.m_Ground(p.x, p.y) : tribe.Config.Economy.CampY; };
+		auto ground = [&](const glm::vec2& p) { return ctx.HouseDo->GroundHeight() ? ctx.HouseDo->GroundHeight()(p.x, p.y) : ctx.Config.Economy.CampY; };
 		const EntityId root = w.Create(FenceRoot(host));
 		auto piece = [&](const std::string& name, const glm::vec3& pos, const glm::vec3& scale, float yaw, const glm::vec3& colour)
 		{
@@ -337,10 +336,10 @@ namespace GB
 		}
 	}
 
-	void HouseModules::TakeDownFence(Tribe& tribe, const std::string& host)
+	void HouseModules::TakeDownFence(TribeContext& ctx, const std::string& host)
 	{
-		if (!tribe.m_Entities) return;
-		if (const EntityId root = tribe.m_Entities->FindByName(FenceRoot(host)); root != NullEntity) tribe.m_Entities->Destroy(root);
+		if (!ctx.World.Entities) return;
+		if (const EntityId root = ctx.World.Entities->FindByName(FenceRoot(host)); root != NullEntity) ctx.World.Entities->Destroy(root);
 	}
 
 	std::string HouseModules::ToJson() const
@@ -365,4 +364,19 @@ namespace GB
 		m_Next = 0.0;
 		return true;
 	}
+
+	// ------------------------------------------------------------------ T10 K13: the Tribe& forms, for the hosts (one line each, on tribe.Context())
+	YardShape HouseModules::YardOf(const Tribe& tribe, const std::string& host) { return YardOf(tribe.Context(), host); }
+	std::vector<HouseModules::SlotView> HouseModules::Slots(const Tribe& tribe, const std::string& host) const { return Slots(tribe.Context(), host); }
+	std::vector<HouseModules::Offer> HouseModules::Offers(const Tribe& tribe, const std::string& host) const { return Offers(tribe.Context(), host); }
+	HouseModules::Reply HouseModules::Add(Tribe& tribe, const std::string& host, const std::string& module, bool now) { TribeContext ctx = tribe.Context(); return Add(ctx, host, module, now); }
+	HouseModules::Reply HouseModules::Remove(Tribe& tribe, const std::string& host, const std::string& what) { TribeContext ctx = tribe.Context(); return Remove(ctx, host, what); }
+	std::string HouseModules::Status(const Tribe& tribe, const std::string& host) const { return Status(tribe.Context(), host); }
+	HouseModules::Info HouseModules::InfoOf(const Tribe& tribe, const std::string& house) const { return InfoOf(tribe.Context(), house); }
+	std::string HouseModules::SizeOf(const Tribe& tribe, const std::string& house) const { return SizeOf(tribe.Context(), house); }
+	HouseModules::Reply HouseModules::Grow(Tribe& tribe, const std::string& house, const std::string& size, bool now) { TribeContext ctx = tribe.Context(); return Grow(ctx, house, size, now); }
+	HouseModules::Reply HouseModules::SetClosure(Tribe& tribe, const std::string& house, const std::string& closure, bool now) { TribeContext ctx = tribe.Context(); return SetClosure(ctx, house, closure, now); }
+	HouseModules::Reply HouseModules::CancelWork(Tribe& tribe, const std::string& house) { TribeContext ctx = tribe.Context(); return CancelWork(ctx, house); }
+	std::string HouseModules::YardStatus(const Tribe& tribe, const std::string& house) const { return YardStatus(tribe.Context(), house); }
+	void HouseModules::Ground(const Tribe& tribe, std::vector<GroundRect>& out) const { Ground(tribe.Context(), out); }
 }

@@ -2,6 +2,7 @@
 #include "GB/Game/StoreLayout.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ClanStores.h"
 #include <algorithm>
 
 namespace GB
@@ -33,12 +34,12 @@ namespace GB
 		return n;
 	}
 
-	std::vector<StoreLayout::Place> StoreLayout::Buildings(const Tribe& tribe)
+	std::vector<StoreLayout::Place> StoreLayout::Buildings(const TribeContext& ctx)
 	{
 		std::vector<Place> out;
-		if (!tribe.Items() || !tribe.Buildings()) return out;
-		const auto& kinds = tribe.Config.Econ.Logistics.Stores;
-		for (const Tribe::Placed& p : tribe.Placements())
+		if (!ctx.World.Items || !ctx.World.Buildings) return out;
+		const auto& kinds = ctx.Config.Econ.Logistics.Stores;
+		for (const TribePlaced& p : ctx.Do.Placements())
 		{
 			if (!p.State.Done || !p.Def) continue;
 			Place place;
@@ -56,26 +57,28 @@ namespace GB
 		}
 		return out;
 	}
+	std::vector<StoreLayout::Place> StoreLayout::Buildings(const Tribe& tribe) { return Buildings(tribe.Context()); }
 
-	int StoreLayout::Free(const Tribe& tribe, const Place& place, const std::string& item)
+	int StoreLayout::Free(const TribeContext& ctx, const Place& place, const std::string& item)
 	{
 		int food = 0, rest = 0;
-		for (const auto& [id, n] : place.Held) (tribe.IsFood(id) ? food : rest) += n;
+		for (const auto& [id, n] : place.Held) (ctx.Do.IsFood(id) ? food : rest) += n;
 		const int roomUsed = rest + std::max(0, food - place.FoodRoom);
 		const int roomFree = std::max(0, place.Room - roomUsed);
-		if (!tribe.IsFood(item)) return roomFree;
+		if (!ctx.Do.IsFood(item)) return roomFree;
 		return std::max(0, place.FoodRoom - food) + roomFree;
 	}
+	int StoreLayout::Free(const Tribe& tribe, const Place& place, const std::string& item) { return Free(tribe.Context(), place, item); }
 
-	StoreLayout StoreLayout::Of(const Tribe& tribe)
+	StoreLayout StoreLayout::Of(const TribeContext& ctx)
 	{
 		StoreLayout out;
-		out.m_Places = Buildings(tribe);
-		const ClanStores& stores = tribe.Stores();
+		out.m_Places = Buildings(ctx);
+		const ClanStores& stores = ctx.Colony.Stores;
 		for (Place& p : out.m_Places)
 			if (const auto it = stores.Ledger().find(p.Name); it != stores.Ledger().end())
 				for (const auto& [id, n] : it->second) if (n > 0) p.Held[id] = n;
-		for (const ItemSlot& s : tribe.Store().Stacks())
+		for (const ItemSlot& s : ctx.Store.Stacks())
 			if (s.Count > 0) out.m_Camp[s.Id] += s.Count;
 		for (auto it = out.m_Camp.begin(); it != out.m_Camp.end();)
 		{
@@ -84,4 +87,5 @@ namespace GB
 		}
 		return out;
 	}
+	StoreLayout StoreLayout::Of(const Tribe& tribe) { return Of(tribe.Context()); }
 }

@@ -70,6 +70,7 @@
     "property": "communal",
     "pantryPerMember": 4,
     "membersPerWell": 25,
+    "shore": { "reach": 1.5, "seconds": 5.0, "fill": 2, "maxDistance": 60.0 },
     "stock": { "berry": { "min": 6.0, "perMember": 3.0 }, "default": 12.0, "herbs": 4.0, "stone": 8.0, "wood": 10.0 }
   },
   "work": {

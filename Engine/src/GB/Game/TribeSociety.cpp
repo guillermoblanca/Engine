@@ -4,6 +4,7 @@
 // teaches whom, and Finish/Eat/Tell report what happened between members (Worked, SharedFood, Quarrel, ClanEvent). Deterministic like the rest.
 #include "GB/Game/Tribe.h"
 #include "GB/Game/FoodStock.h"
+#include "GB/Game/TribeExtension.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -67,6 +68,7 @@ namespace GB
 		for (TribeMember& m : m_Members)
 			if (!m.Dead && m.Body)
 				if (const Person* p = m_Society.Find(m.Name); p && p->Age < rules.Life.ChildUntil + 1.0f) m.Body->SetGrowth(m_Society.Growth(rules, m.Name));
+		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->OnSocietyDay(ctx); }   // T10 K5 (GB/Game/TribeExtension.h)
 	}
 
 	void Tribe::SocietyEvents(const std::vector<SocietyEvent>& events)
@@ -87,7 +89,7 @@ namespace GB
 		for (const SocietyEvent& e : events)
 		{
 			if (m_Telemetry) EmitEvent(e.Kind.c_str(), e.Who, e.Other, std::string(), e.Text);
-			if (m_History && (e.Kind == "pair" || e.Kind == "norm" || e.Kind == "tradition")) Happen(e.Kind, e.Kind == "pair" ? e.Who : std::string(), e.Kind == "pair" ? e.Other : std::string(), (e.Kind == "pair" ? e.Who + " " : std::string()) + e.Text);   // V1 (as a log line: "Ana pairs with Biel")
+			if (m_Journal.History() && (e.Kind == "pair" || e.Kind == "norm" || e.Kind == "tradition")) Happen(e.Kind, e.Kind == "pair" ? e.Who : std::string(), e.Kind == "pair" ? e.Other : std::string(), (e.Kind == "pair" ? e.Who + " " : std::string()) + e.Text);   // V1 (as a log line: "Ana pairs with Biel")
 			if (e.Kind != "birth" && e.Kind != "death") SocialHears(e);   // social life: the rites of passage (TribeSocial.cpp; a birth is told by Born)
 			if (e.Kind == "death")
 			{

@@ -15,6 +15,7 @@
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/WinterOutlook.h"
 #include "GB/Game/WorldAlerts.h"
+#include "GB/Game/ResearchQueue.h"
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
@@ -61,7 +62,7 @@ namespace GB::Editor
 
 		// T219 (U3): the winter's outlook is GB's (GB/Game/WinterOutlook.h, the one definition the list, the sheet, the alerts and GBSim read): the
 		// days until the spring against the days of food the clan has in hand today. Short 0 = covered.
-		bool IsConditionKind(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct"; }   // (T220: the alerts that are a state, not an event)
+		bool IsConditionKind(const std::string& kind) { return kind == "hunger" || kind == "winter" || kind == "extinct" || kind == "field" || kind == "homeless" || kind == "stuck"; }   // (T220: the alerts that are a state, not an event)
 		using WinterGuess = WinterOutlook;
 		WinterGuess GuessWinter(const Tribe& t) { return ForecastWinter(t); }
 		// covered: good; short in the winter or 3 days before it: bad; short with the winter the next season: warn; short with the winter further off
@@ -248,11 +249,12 @@ namespace GB::Editor
 		if (a[0] == "off") return off();
 		if (a[0] == "tree" && a.size() >= 2) { m_Observer.Tree = m_Observer.On = true; m_Observer.TreePick = a[1]; return { true, "tree of knowledge open on " + a[1] }; }   // T242: open on a technology
 		if (a[0] == "tree") { m_Observer.Tree = !m_Observer.Tree; m_Observer.On = true; return { true, m_Observer.Tree ? "tree of knowledge open" : "tree of knowledge closed" }; }
+		if (a[0] == "tip") { m_Observer.HeldTip = a.size() > 1 && a[1] != "off" ? a[1] : std::string(); return { true, m_Observer.HeldTip.empty() ? "no tooltip held" : "tooltip of " + m_Observer.HeldTip + " held" }; }   // (the captures)
 		if (a[0] == "fold") { m_Observer.Folded = !m_Observer.Folded; m_Observer.On = true; return { true, m_Observer.Folded ? "book folded" : "book open" }; }
 		if (a[0] == "status")   // (the first line as it was; the clock under it and, on the god's screen, what its panels cover of the world)
 		{
 			std::string s = std::string(m_Observer.On ? "observer on" : "observer off") + ", clan " + std::to_string(m_ActiveClan) + ", sheet " + m_Observer.Tab
-				+ (m_Observer.Screen ? ", screen on" : "") + "\n" + ObserverTimeLine();
+				+ (m_Observer.Screen ? ", screen on" : "") + "\n" + ObserverTimeLine() + "\n" + SeasonDayLine(ForecastWinter(m_Tribe));   // T395: the day of the season
 			const ObserverState::Box& v = m_Observer.ViewBox;
 			if (m_Observer.Screen && v.X1 > v.X0 && v.Y1 > v.Y0)
 			{
@@ -1537,6 +1539,9 @@ namespace GB::Editor
 		if (a.Kind == "inventor")
 			return a.Value > 1.0f ? L.Text("Inventor ({0}): {1} ({2} discoveries)", clan, Lang::Cap(L.Line(a.What)), static_cast<int>(a.Value)) : L.Text("Inventor ({0}): {1}", clan, Lang::Cap(L.Line(a.What)));
 		if (a.Kind == "split") return L.Text("{0} splits: {1} is founded", clan, other);
+		if (a.Kind == "field") return L.Text("{0}: {1} stopped: {2}", clan, ZoneLabel(a.Stall.Zone), FieldStallText(a.Stall));   // T369
+		if (a.Kind == "homeless") return L.Text("{0}: {1} of {2} without a home", clan, static_cast<int>(a.Value), static_cast<int>(a.Value2));   // T372
+		if (a.Kind == "stuck") return L.Text("{0} cannot get to {1} ({2} tries)", a.Who, a.What == "the camp" ? L.Text("the camp") : a.What, static_cast<int>(a.Value));   // T388
 		return a.Text;
 	}
 
@@ -2902,7 +2907,9 @@ namespace GB::Editor
 					{ "build", "Build", "build", building, building ? "director hand off" : "director hand build",
 						L.Text("Choose a building and where it goes: the {0} raise it with their own material", name) },
 					{ "research", "Knowledge", "experiment", m_Colony.Tab == "research", m_Colony.Tab == "research" ? "colony tab off" : "colony tab research",
-						L.Text("What the clan studies, in order: the research queue") + "\n" + (studying.empty() ? L.Text("The study queue is empty: the {0} find things out by themselves", name)
+						L.Text("What the clan studies, in order: the research queue") + "\n" + (studying.empty() ? (clan->Folk->Research().Player()   // T383: the player's clan learns only what it queues (T373)
+							? L.Text("The study queue is empty: nobody researches. Add what to study in the tree of knowledge")
+							: L.Text("The study queue is empty: the {0} find things out by themselves", name))
 							: L.Text("The {0} study {1}", name, Lang::Cap(L.Name("tech", studying, def ? def->Name : studying)))) },
 					{ "work", "Work", "", m_Colony.Tab == "work", m_Colony.Tab == "work" ? "colony tab off" : "colony tab work", L.Text("Who does what first: the priorities of each person") },
 					{ "stock", "Stock", "deposit", m_Colony.Tab == "stock", m_Colony.Tab == "stock" ? "colony tab off" : "colony tab stock",
@@ -2930,7 +2937,12 @@ namespace GB::Editor
 					const bool hovered = ImGui::IsItemHovered();
 					ImGui::PopID();
 					if (pressed) run(bt.Command);
-					tip(bt.Tip);
+					if (m_Observer.HeldTip == bt.Id)   // `observer tip <id>`: as a hover, above the button (the captures have no mouse)
+					{
+						ImGui::SetNextWindowPos(ImVec2(at.x, at.y - 6.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+						ImGui::SetTooltip("%s", bt.Tip.c_str());
+					}
+					else tip(bt.Tip);
 					dl->AddRectFilled(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::HideActive : hovered ? T::HideHover : T::HideRaised, T::Radius);
 					dl->AddRect(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::Ochre : T::HideLine, T::Radius, 0, bt.On ? 2.0f : 1.0f);
 					const float ix = at.x + (bw - is) * 0.5f, iy = at.y + 5.0f;

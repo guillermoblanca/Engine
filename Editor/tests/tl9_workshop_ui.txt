@@ -1,0 +1,33 @@
+# TL9 (TALLERES §5), headless (Editor --shell --hidden --step=60 --script=<this>). The workshop's sheet driven by the commands its clicks queue
+# (`colony workshop ...`, ColonyWorkshop.cpp): the list of workers opens, Cleo (crafting at "-") is picked from it, a recipe is ordered from the
+# list of recipes (a keep of 5, the clan's stock goal), the radial over the bench offers "Assign to..." and "Order...", and the person's
+# "Change post..." lists the bench.
+shell new custom temperate 5 2 3
+wait 30
+knowledge grant clan flint_knapping
+qa expect "settlement raise lean_to_bench" "^Lean-to bench 1 stands"
+qa expect "game priority Cleo crafting -" "Cleo: crafting -"
+qa expect "colony inspect Lean-to_bench_1" "^inspecting Lean-to bench 1$"
+qa expect "colony workshop Lean-to_bench_1 assign" "^workers list of Lean-to bench 1; recipes list closed"
+wait 3
+qa expect "colony workshop Lean-to_bench_1 pick Cleo" "^Lean-to bench 1: Cleo works here; Cleo has crafting at - and works here all the same$"
+qa expect "colony workshop" "^workers list closed"
+qa expect "game home Cleo" "; post Lean-to bench 1 "
+qa expect "colony workshop Lean-to_bench_1 add" "recipes list of Lean-to bench 1;"
+wait 3
+qa expect "colony workshop Lean-to_bench_1 order flint_axe" "^Lean-to bench 1: order 1 flint_axe keep 5$"
+qa expect "colony workshop" "recipes list closed"
+qa expect "game stock" "flint_axe [0-9]+ / 5"
+qa expect "game workshop Lean-to_bench_1" "workers Cleo of 1; .*orders 1 flint_axe keep 5"
+wait 3
+qa expect "colony radial Lean-to_bench_1" "assign \[talk\] Assign to\.\.\. -> colony inspect Lean-to_bench_1; colony workshop Lean-to_bench_1 assign"
+qa expect "colony radial" "orders \[make\] Order\.\.\. -> colony inspect Lean-to_bench_1; colony workshop Lean-to_bench_1 add"
+qa expect "colony radial off" "radial closed"
+qa expect "colony select Cleo" "^selected 1: Cleo$"
+qa expect "colony workshop post Cleo" "posts list of Cleo$"
+wait 3
+qa expect "colony workshop Lean-to_bench_1 drop Cleo" "^Lean-to bench 1: Cleo no longer works here$"
+qa expect "colony workshop Lean-to_bench_1 pick Nobody" "no living member is called Nobody"
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo workshop ui: Cleo picked and an order added through the sheet
+quit
