@@ -147,7 +147,10 @@ buena con una captura del editor que se mira contra esa referencia.
   - Hogar, tótem y piedra del saber (`lore_stone`).
   - Patios con vallas (`yards.json`), sendas que salen de caminar (`ClanTrails`) y el almacén que dibuja lo que guarda (`StoreLayout`).
   - `LayVillage` (`NomadMap.h`), que organiza los pueblos vecinos.
-- **Falta:** `PlaceSite` coloca por anillos y el planificador nunca gira un edificio: todas las puertas miran al mismo lado.
+- **Hecho (2026-12-11), pasos 1 y 2 en su forma mínima** (`docs/DISTRIBUCION_PUEBLO.md`, fases 0 y 1): gramática `hearth_ring` en
+  `assets/data/layouts.json` (bandas por zona, plaza de 6 m, cara hacia la plaza), `GB/Game/VillageLayout.h`, `PlaceSiteTurned` da posición y
+  giro, y el planificador, las casas nuevas y los almacenes mejores giran la puerta hacia el hogar. Medida: línea `layout:` de `GBSim --report`.
+- **Falta:** el resto del patrón (huerto por casa, caminos de cada puerta, variantes por bioma):
   1. Un patrón de pueblo en datos (`village_patterns.json`):
      - núcleo con el hogar, la piedra del saber y una plaza libre;
      - anillo de casas con la puerta hacia la plaza;

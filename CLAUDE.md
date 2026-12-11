@@ -102,7 +102,18 @@
 - **Dirección: de simulación a relato** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Dirección», líneas D0-D5 (lo que ves es verdad, primera hora que
   enseña jugando, personas distinguibles, capítulos, biomas que obligan a decidir, ritmo de generaciones). Van antes de los pasos 4-7.
 - **Identidad visual** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Identidad visual», V1-V5 (personas, pueblo legible con patrón de casas
-  hacia la plaza, recursos, luz, interfaz tranquila). El planificador aún no gira edificios ni reserva plaza (`PlaceSite`).
+  hacia la plaza, recursos, luz, interfaz tranquila).
+- **Distribución del pueblo** (2026-12-11, `docs/DISTRIBUCION_PUEBLO.md`, provisional ahí): gramáticas de asentamiento por datos
+  (`assets/data/layouts.json`, `GB/Game/VillageLayout.h`). Hecho: fase 0 (línea `layout:` por clan en `GBSim --report`: en banda, error de
+  cara, plaza, legibilidad 0-100) y fase 1 (`hearth_ring`: zona de cada edificio en `buildings.json` con `homes`, `civic`, `sacred`, `market`;
+  bloque `layout` opcional con `band`, `face`, `plaza`; plaza de 6 m reservada en `SiteFits` salvo hogar, piedra del saber y tótem; bandas
+  como preferencia en `Prefer`; `PlaceSiteTurned` gira cada edificio hacia el hogar, también casas y almacenes mejores con `LayoutPlacement`).
+  `GBSim --layout=<f.csv>` guarda distancia, rumbo y giro de cada edificio por zona. `hearth_ring` es solo la primera gramática: no hacer
+  pueblos circulares por defecto. Regla: la distribución decide dónde, nunca si se construye. La puerta, la huella y los puestos ya respetan el giro (`SiteFrontTurned`). Test
+  `village_layout`. Falta: fases 2-5 (ejes y `river_line`, `lineage_clusters`, oficios, `hill_fort`, `harbour`, `grid_city`), elegir gramática
+  por terreno y cultura con histéresis (hoy siempre la de `default`), pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
+  master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp) y `settlement` falla en master («food keeps longer
+  in a camp with a granary»).
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
   y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en

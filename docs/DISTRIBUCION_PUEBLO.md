@@ -1,0 +1,176 @@
+# GB Engine — diseño de distribuciones por tipo de pueblo
+
+Provisional aquí, como `SIGUIENTES_PASOS.md`: su sitio es `../documentation/01_diseno/`. Base: master `1043f9a`.
+
+**Estado (2026-12-11):** fase 0 (medida en `GBSim --report`, línea `layout:`) y fase 1 (gramática `hearth_ring`: zonas, bandas, plaza
+reservada y edificios mirando a la plaza) hechas en `GB/Game/VillageLayout.h`, `assets/data/layouts.json` y el bloque `layout` de
+`buildings.json`. Lo demás, sin código. **El corro de la hoguera no es «el» pueblo**: es la primera gramática, la del campamento, y hoy
+la única porque aún no hay elección (fase 2). Ningún pueblo debe salir circular por defecto una vez que haya otras.
+
+## Idea central
+
+Las ciudades no son circulares. Un pueblo no debe salir de una plantilla, sino de una **gramática de asentamiento** elegida por el terreno, la
+economía y la cultura del clan, y cada oficio debe dejar huella en el mapa: la casa del leñador junto al bosque, el pescador junto al
+embarcadero, el herrero lejos de las casas. Al mirar un pueblo desde arriba se debería leer de qué vive, qué teme, qué adora y cómo creció.
+
+Regla de oro: **la distribución es preferencia suave sobre dónde, jamás veto sobre si se construye**. Si no hay hueco en el sitio ideal, se
+construye fuera. La urgencia de construcción (`PlanBuildingNeeds`) no se toca.
+
+## Lo que ya existía (1043f9a)
+
+- `PlaceSite` (`SettlementPlanner.cpp`) prueba candidatos en anillos desde 7 m, +3 m por anillo; con `SitePlacement::Prefer` puntúa todos
+  hasta `VillageReach()` × 24 ángulos.
+- Preferencias: casa familiar (trabajo del hogar + parentela − distancia), `near` (`cache_pit`/`granary`→campo, `kiln`/`potter_wheel`→arcilla),
+  atracción de `zone` (solo con compañero) y ensemble (+4 − d/within).
+- 55 edificios; 20 sin `zone` ni `near` (los cívicos); templo, escuela, biblioteca y ayuntamiento estaban en `craft`.
+- 7 ensembles por datos, germen de «barrio». Senderos por desgaste (`Trails`). Punto de encuentro entre clanes (`Meeting::Point`).
+- Campos por fertilidad (`FieldOriginFor`), sin sur ni agua.
+- La IA nunca giraba edificios (yaw 0); el giro existía para el jugador (T269), pero la puerta, los puestos de trabajo, el almacén y la huella
+  se calculaban sin giro en varios sitios (arreglado al empezar la fase 1).
+- Roles: `woodcutter`, `miner`, `farmer`, `forager`, `crafter`, `builder`. Cazador, pescador, comerciante y chamán no son roles.
+- 11 biomas; tecnologías relevantes: `palisade_building`, `timber_framing`, `masonry`, `writing`, `carpentry`, `irrigation`,
+  `dugout_canoes`, `the_wheel`, `charcoal_burning`, `bronze_working`/`forging`, `ritual`/`shamanism`/`megaliths`, `storytelling`.
+- El clan del jugador no se planifica solo (T388): esto es para clanes IA y, como mucho, sugerencia visual en la guía de colonia.
+
+## 1. Gramáticas de asentamiento
+
+Cada gramática es un campo de puntuación, no una plantilla de posiciones: dónde está el centro, qué ejes mandan, qué bandas de distancia usa cada
+categoría y hacia dónde crece.
+
+1. **Hoguera radial (`hearth_ring`)**: terreno llano sin rasgo dominante, población pequeña; la primera aldea por defecto. Plaza central con
+   hoguera y piedra del saber; primer anillo de casas y casa común mirando a la plaza; segundo anillo de almacén, talleres y pozo; campos
+   fuera. Mercado en el borde hacia el vecino. Crece por anillos y, pasados ~25 vivos, se estira hacia el agua o el camino.
+2. **Lineal de río o camino (`river_line` / `road_line`)**: agua a < 40 m, o camino de tránsito intenso, o comercio en una dirección.
+   Calle paralela al río; casas en el lado seco; talleres y almacenes en la calle; embarcadero o mercado en el centro de la línea; campos
+   detrás. Crece por los extremos y con calles paralelas.
+3. **Aldeas agrupadas por linajes (`lineage_clusters`)**: varios linajes con parentela densa, terreno fragmentado o fusión de bandas. 2–5
+   núcleos con su hoguera, casas emparentadas y almacén chico; en el centro común, piedra del saber, casa común y templo.
+4. **Colina y terrazas (`hill_fort`)**: pendiente, amenaza o cultura defensiva. Templo y almacén arriba, casas en terrazas por curvas de nivel,
+   talleres y campos abajo, empalizada por la curva con una puerta; el mercado fuera de la puerta.
+5. **Puerto (`harbour`)**: costa o lago grande y pesca o comercio. Muelles y almacenes en primera línea, mercado detrás, ahumaderos a
+   sotavento. Crece a lo largo de la costa. Exige embarcadero (`AllowWater`): fase tardía; antes, lineal de costa.
+6. **Retícula (`grid_city`)**: autoridad (población ≥ 60–100, `writing`, edificio de gobierno). Calles rectas, manzanas, plaza mayor,
+   barrios por oficio, muralla. Solo para edificios nuevos: el casco viejo queda.
+7. **Granjeros dispersos (`dispersed_farms`)**: agricultura dominante, suelo fértil, poca amenaza. Cada casa en su parcela con sus campos;
+   en el centro, solo lo común.
+8. **Variantes por bioma** (parámetros, no gramáticas): oasis (todo gira al agua), valle alpino (ladera soleada, nada en la vaguada),
+   taiga y tundra (núcleo compacto: la banda de casas se estrecha), humedal y manglar (suelo seco, pasarelas como ejes), bosque tropical
+   (claros por linaje).
+
+## 2. Selección y evolución
+
+Al asentarse, cada gramática se puntúa con factores del sitio, con pesos en `layouts.json`:
+
+| Factor | Empuja hacia |
+|---|---|
+| Agua a < 40 m | lineal, puerto |
+| Pendiente | colina |
+| Amenaza registrada | colina, radial cerrado |
+| Suelo fértil + agricultura conocida | dispersos |
+| Linajes ≥ 3 con parentela densa | agrupadas |
+| Comercio en una dirección | lineal de camino, mercado al borde |
+| Bioma | parámetros de §1.8 |
+
+Más un sesgo de cultura y semilla (±15 %, determinista: semilla del mundo + id del clan). Se guarda en el clan la gramática, el eje y las
+anclas; es estado de planificación: si se pierde, se recalcula.
+
+Se reevalúa en umbrales (población 15/30/60/100, `writing` o `masonry`, amenaza nueva o desaparecida, primer comercio regular) con
+histéresis. La transición solo afecta a edificios nuevos: nada se mueve ni se demuele por estética. Con el jugador, su libertad manda: la
+gramática solo sugiere en la guía y las anclas se recalculan desde lo construido.
+
+## 3. Oficios y adyacencias
+
+La casa de un oficio busca su trabajo; el taller busca su materia prima y su cliente; lo que huele, quema o hace ruido se aleja de las casas
+sin alejarse del pueblo. Todo como atracción o repulsión suave. El paso nuevo: que el «trabajo del hogar» de la casa familiar sepa *dónde*
+trabaja cada oficio (nodos y estación de cada miembro según su rol).
+
+| Oficio | Estado | Casa busca | Edificio | Cerca | Evita |
+|---|---|---|---|---|---|
+| Leñador | rol | borde del bosque | (falta aserradero; `workbench`/`craft_lodge`) | árboles, troncos | centro |
+| Minero | rol | camino a la roca | `kiln`/`forge`/`smithy` | roca, carbón | casas |
+| Granjero | rol | sus campos | `granary`/`cache_pit` | campos, agua, sur | sombra, vaguada |
+| Recolector | rol | borde hacia lo silvestre | `drying_rack`/`smoking_rack` | comida, agua | — |
+| Artesano | rol | barrio de talleres | `workbench`, `loom_frame`, `potter_wheel` | materia, mercado | — |
+| Constructor | rol | almacén | `builders_yard` | `storage`, obra | — |
+| Cazador | no es rol | borde del bosque | `hide_frame`, `smoking_rack` | fauna | centro (curtido) |
+| Pescador | no es rol | agua | (falta embarcadero) | agua, almacén | — |
+| Herrero | no es rol | talleres | `forge`/`smithy` | carbón, agua, mercado | casas pegadas |
+| Alfarero | no es rol | arcilla | `kiln`/`potter_wheel` | arcilla, agua, leña | casas pegadas |
+| Comerciante | no es rol | mercado | `trade_post` | cruce, borde hacia el vecino | fondo sin salida |
+| Chamán | no es rol | lo sagrado | `totem`, `stone_circle`, `ancestor_shrine`, `spirit_grove`, `temple` | plaza o alto | talleres |
+| Sanador | `healer_hut` | tranquilo | `healer_hut` | agua, hierbas, casas | humo |
+| Autoridad | `chief_hall`, `town_hall` | plaza o alto | | plaza, puerta, mercado | — |
+| Maestro | `school`, `library` | plaza tranquila | | `lore_stone`, templo | talleres |
+| Tabernero | `tavern` | plaza, mercado | | camino | — |
+
+La repulsión es el término más suave. Los barrios salen solos: zona + materia prima + casas que buscan su trabajo.
+
+## 3b. Pueblos especializados
+
+Que un pueblo minero, leñador, pesquero, granero, de cruce comercial, de templo o fortaleza **emerja**, sin elegirlo en un menú. Ya existen
+la escasez geográfica, el comercio con excedente y déficit, el precio por escasez y la fisión hacia el recurso escaso. Falta la pieza madre:
+
+1. **Demanda externa conocida → objetivos de producción.** Lo que un vecino conocido compra caro (precio por escasez, tratos recientes)
+   sube el objetivo de producción de ese bien y la demanda del oficio que lo saca, en proporción a los nodos cercanos del pueblo. Con un
+   **suelo de comida intocable**: la especialización nunca baja la comida guardada por debajo de lo que pide `PlanBuildingNeeds`/la
+   economía. Así, el pueblo junto a la veta pone más mineros porque el vecino paga bien.
+2. **Sitio que premie la ventaja**, no solo la variedad: al elegir dónde asentarse o hacia dónde se divide un pueblo, puntúa tener mucho
+   de algo que otros no tienen (y un comprador al alcance), no solo tener un poco de todo.
+3. **Caravanas que escalen en volumen** con la diferencia de precio y el camino gastado.
+4. **Contratos entre pueblo padre e hijo** tras la fisión: el hijo junto al recurso escaso envía, el padre paga en comida o técnicas.
+
+Se mide con el mismo informe: reparto de roles por pueblo frente a sus nodos cercanos y lo que vende, a días 3, 10 y en partidas largas.
+
+## 4. Modelo de datos
+
+- **`layout` por edificio** (`buildings.json`, hecho en fase 1: `band`, `face`, `plaza`). Por hacer: `anchors` (`building`, `node`,
+  `water`, `field`, `plaza`, `market`, `gate`, `neighbour`, `axis`, cada una con peso y caída; `near` como azúcar de un ancla), `repel` y
+  `axis` (0–1).
+- **Gramáticas** (`assets/data/layouts.json`, hecho para `hearth_ring`: `plazaRadius`, `face`, `bandWeight`, `bandScale`, `bands` por zona).
+  Por hacer: `pick` (pesos de §2), `centre`, `axisWeight`, `plazaRadius` como intervalo.
+- **Puntuación** (fase 1: banda + centro; el resto, después):
+
+  ```
+  score = términos actuales (hogar, parentela, near, zona, ensemble)
+        − wBand * fuera_de_banda / bandScale
+        + Σ anclas w * caída(distancia)
+        − Σ repel  w * caída(distancia)
+        + wAxis * cercanía_al_eje
+        − wCentre * d / reach
+  ```
+
+  Ningún término nuevo puede ganarle solo al ensemble (+4) ni convertir la preferencia en veto. `SiteFits` solo gana la plaza. Sin `friend
+  class` nuevos en `Tribe`. Determinismo: candidatos y desempates fijos.
+
+## 5. Variación
+
+El terreno manda primero; sesgo de cultura y semilla acotado; linajes; historia (nada se mueve, el pueblo acumula capas); orden de llegada.
+Nunca azar sin semilla en la colocación.
+
+## 6. Fases
+
+- **Fase 0 — Medir** (hecha): `GBSim --report` da por clan la línea `layout:` (`MeasureLayout`): edificios en su banda, error de orientación
+  respecto a la plaza, edificios en la plaza y, por zona, distancia mediana y dispersión angular, con un índice de legibilidad solo para
+  comparar versiones. `GBSim --layout=<f.csv>` guarda cada edificio de cada clan (zona, posición, distancia y rumbo desde el centro,
+  giro, error de cara, banda, si está fuera del pueblo). Los edificios más allá de la banda más ancha (un campamento anterior) se cuentan
+  aparte («elsewhere»). Falta: campos al sur.
+- **Fase 1 — Semántica básica** (hecha): zonas a los cívicos (`homes`, `civic`, `sacred`, `store`, `market`, `defense`; templo, escuela,
+  biblioteca y ayuntamiento fuera de `craft`), `layout` con `band`, `face` y `plaza`, `Prefer` siempre activo, plaza reservada con hogar,
+  piedra del saber y tótem en su borde, orientación hacia la plaza (yaw en pasos de 15°; también la casa de un hogar sin casa, la casa
+  mejor y el almacén mejor, con `LayoutPlacement`, que guardan su propia preferencia de sitio). Test `village_layout`. Las bandas solo pesan
+  en el planificador general: la casa de un hogar sigue prefiriendo cerca de su trabajo (fase 3).
+- **Fase 2 — Ejes y tres gramáticas**: estado de gramática por clan, `river_line` y `lineage_clusters`, anclas de terreno, mercado hacia el
+  vecino, campos con sur, agua y banda, ejes de camino sembrados en `Trails`.
+- **Fase 3 — Oficios que dejan huella**: la casa puntúa por dónde trabaja su hogar, `repel` para horno, herrero y curtido. Que el viaje al
+  trabajo no empeore.
+- **Fase 4 — Resto de gramáticas**: `hill_fort`, `dispersed_farms`, parámetros de bioma, empalizada perimetral con puertas, embarcadero.
+- **Fase 5 — Ciudad y retícula**.
+- **Fase 6 — Pueblos especializados** (§3b): demanda externa a objetivos con suelo de comida, sitio por ventaja, caravanas, contratos.
+
+Riesgos: atascar la construcción por estética (vigilar edificios a día 3), tests con conteos exactos, rendimiento de puntuar todos los
+candidatos, patios con giro, senderos que inflan el alcance.
+
+## 7. Qué no tocar
+
+La urgencia de construcción, los sustitutos de piedra y la recogida fuera del alcance, `SiteFits` como red de seguridad, los ensembles, la
+libertad del jugador, el determinismo y las normas del proyecto (datos, `Lang` en Latin-1, órdenes en inglés, ningún `friend class` nuevo).
