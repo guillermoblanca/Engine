@@ -323,6 +323,37 @@ int GBTest_clan_stores(int, char**)
 		const std::vector<BuildingNeed> manyNeeds = PlanBuildingNeeds(many);
 		Check(std::none_of(manyNeeds.begin(), manyNeeds.end(), [](const BuildingNeed& n) { return n.Why.find("went off lately") != std::string::npos; }), "at most one food store for every 4 living");
 
+		// step 2 of the village trades: a work place by its resource (BuildingDef::Works), wanted once WorksAt of its items were brought in
+		{
+			std::map<std::string, BuildingDef> wd;
+			for (const char* id : { "fishing_post", "woodcutter_hut" }) if (shipped.count(id)) wd[id] = shipped.at(id);
+			Check(wd.size() == 2 && wd["fishing_post"].Works == std::vector<std::string>{ "fish" } && wd["fishing_post"].WorksAt > 0, "the shipped fishing post works fish");
+			SettlementFacts w;
+			w.Buildings = &wd;
+			w.Alive = 8;
+			w.MaxOpenSites = 2;
+			auto wants = [](const SettlementFacts& x, const char* id) {
+				const std::vector<BuildingNeed> n = PlanBuildingNeeds(x);
+				return std::any_of(n.begin(), n.end(), [&](const BuildingNeed& b) { return b.Building == id; }); };
+			w.Brought["fish"] = wd["fishing_post"].WorksAt - 1;
+			Check(!wants(w, "fishing_post"), "fewer fish brought than worksAt: no fishing post");
+			w.Brought["fish"] = wd["fishing_post"].WorksAt;
+			Check(wants(w, "fishing_post") && !wants(w, "woodcutter_hut"), "worksAt fish brought: a fishing post, and no woodcutter's hut");
+			SettlementFacts dry = w;
+			dry.WorkFar.insert("fishing_post");
+			Check(!wants(dry, "fishing_post"), "but not where the clan knows no water or fish near its village");
+			w.Sites.push_back({ &wd["fishing_post"], { 30.0f, 0.0f }, true });
+			w.Brought["fish"] = 100 * wd["fishing_post"].WorksAt;
+			Check(!wants(w, "fishing_post"), "however many brought, one for every 15 living (8: one)");
+			SettlementFacts full = w;
+			full.Brought.clear();
+			full.Sites.clear();
+			full.FullItem = "wood";
+			full.FullCount = 100;
+			full.CampPile = 400;
+			Check(!wants(full, "fishing_post") && !wants(full, "woodcutter_hut"), "a full store and a pile by the fire do not ask for a work place (it keeps only its own items)");
+		}
+
 		// D47: one store that keeps food for every FoodStoresPer living, whichever rule asks (the pile by the fire, the full store, the first of
 		// its kind): with 17 and one for every 8, two; a third never comes beside them (seed 7, 20 days: 11 food stores for 19 before)
 		SettlementFacts d47 = f;

@@ -62,7 +62,7 @@ namespace GB
 		// D47: the stores that keep food (room for food, or a store that slows its spoiling: a cache pit, a granary, a jar store, a cellar) are one
 		// for every FoodStoresPer living at most, whichever rule asks for them (with T256 on: FoodStoreAt > 0). A better one comes by rebuilding an
 		// old one (ClanStores::PlanUpgrade), not beside it. Before, the pile's, the full store's and T256's rules each added their own: 11 for 19.
-		const auto keepsFood = [](const BuildingDef& d) { return d.FoodCap > 0 || (d.Keep < 1.0f && (d.StoreCap > 0 || !d.Store.empty())); };
+		const auto keepsFood = [](const BuildingDef& d) { return d.Works.empty() && (d.FoodCap > 0 || (d.Keep < 1.0f && (d.StoreCap > 0 || !d.Store.empty()))); };
 		int foodStores = 0, foodStoresDone = 0;
 		bool foodSiteOpen = false;
 		for (const PlannerSite& p : f.Sites)
@@ -122,12 +122,13 @@ namespace GB
 				std::snprintf(why, sizeof why, "beds for %d of %d", beds, alive);
 				need.Why = why;
 			}
-			// (one more for every 25 living while the store stays full: a big village keeps more than one granary)
-			if ((!def.Store.empty() || def.StoreCap > 0 || def.FoodCap > 0) && !f.FullItem.empty() && count[id] < std::max(1, alive / 25))
+			// (one more for every 25 living while the store stays full: a big village keeps more than one granary; a work place, BuildingDef::Works,
+			// keeps only its own items and is not a store for these rules)
+			if (def.Works.empty() && (!def.Store.empty() || def.StoreCap > 0 || def.FoodCap > 0) && !f.FullItem.empty() && count[id] < std::max(1, alive / 25))
 				want(2.0f, "the store is full of " + f.FullItem + " (" + std::to_string(f.FullCount) + "/" + std::to_string(f.StoreCap) + ")");
 			// T255: a pile by the fire that no store building has room for: one more store for every 120 units of it (at most one for every 6 living)
 			// (the food's pile asks for a building that keeps food, the rest's for one that keeps anything)
-			if (const int pile = def.FoodCap > 0 ? f.CampFood : (!def.Store.empty() || def.StoreCap > 0) ? f.CampPile - f.CampFood : 0;
+			if (const int pile = !def.Works.empty() ? 0 : def.FoodCap > 0 ? f.CampFood : (!def.Store.empty() || def.StoreCap > 0) ? f.CampPile - f.CampFood : 0;
 				pile >= 120 && count[id] < std::max(1, alive / 25) + std::min(pile / 120, std::max(1, alive / 6)))
 				if (!(def.FoodCap > 0 && passedOver(id))) want(1.5f, std::to_string(pile) + " things lie by the fire: the stores are full");   // (T256: not a store the clan knows a better one of)
 			// T256: food that went off lately and food by the fire with no room ask for the best food store the clan knows, one at a time (above the
@@ -173,6 +174,18 @@ namespace GB
 				{
 					need.Urgency = 0.5f;
 					need.Why = "the camp only has an improvised " + def.Station;
+				}
+			}
+			// a work place by its resource (BuildingDef::Works): once the clan has brought WorksAt of its items in all, one (and one more for every
+			// four times that, up to one for every 15 living: what was brought is counted for ever); a little, as a store is
+			if (!def.Works.empty() && def.WorksAt > 0 && !f.WorkFar.count(id))
+			{
+				int brought = 0;
+				for (const std::string& item : def.Works) if (const auto b = f.Brought.find(item); b != f.Brought.end()) brought += b->second;
+				if (brought >= def.WorksAt && count[id] < std::min(1 + brought / (4 * def.WorksAt), 1 + f.Alive / 15))
+				{
+					std::snprintf(why, sizeof why, "%d %s brought in: a place for that work by where it comes from", brought, def.Works.front().c_str());
+					want(0.5f, why);
 				}
 			}
 			// a building ensemble it completes (a hearth among the houses, a workbench by the storage): wanted a little, and whatever it is wanted

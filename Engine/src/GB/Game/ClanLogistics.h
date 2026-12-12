@@ -57,6 +57,7 @@ namespace GB
 
 	private:
 		int ToPantry(TribeContext& ctx, TribeMember& m, const std::string& item, int count);   // N1b: what of `count` goes to its household's pantry (and is moved there)
+		void Brought(const TribeContext& ctx, const TribeMember& m, const std::string& item, int count);   // EconomyState::Brought and BroughtBy
 
 		EconomyState m_Econ;          // H18: fields, stockpiles and counters (saved by the tribe under "economy")
 		std::function<float(float, float)> m_Soil;   // UNI-2 (see SetSoil)

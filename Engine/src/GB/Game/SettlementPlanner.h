@@ -12,6 +12,7 @@
 #include <glm/glm.hpp>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,12 @@ namespace GB
 		// partner nor child (Tribe::Unattached). A common house ("housing": "common") is wanted for the first, a barracks for the second: each
 		// kind answers its own need, not only "beds for all" as a family home does.
 		int Unhoused = 0;
+		// item -> units the clan has brought to its stores in all (EconomyState::Brought): a work place (BuildingDef::Works) is wanted once its
+		// items reach its WorksAt
+		std::map<std::string, int> Brought;
+		// the work places (by id) whose resource (a layout.seek of LayoutSeeksResource) the clan knows of nowhere near its village: not wanted
+		// however much of their items was brought (a fishing post where the fish come from afar would stand by no water)
+		std::set<std::string> WorkFar;
 		int Unattached = 0;
 		// The pieces that would complete a building ensemble (EnsembleWishes, GB/Game/Ensembles.h): building id -> how much, why and where. Empty: none
 		std::map<std::string, EnsembleWish> EnsembleWant;

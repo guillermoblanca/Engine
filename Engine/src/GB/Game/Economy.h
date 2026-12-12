@@ -270,6 +270,10 @@ namespace GB
 		double DayStart = 0.0;                   // start of the day the food counter is for
 		int FoodToday = 0, FoodYesterday = 0;    // food units brought to the stores this day and the day before (the clan's carrying capacity)
 		std::map<std::string, Inventory> Pantries;   // N1b: household id -> what it keeps at home (Tribe::ToPantry)
+		// item -> units brought to the stores in all, and by household (household id -> item -> units): what the clan works, and what each of its
+		// households lives by (BuildingDef::Works: a work place is wanted for it, a household's house stands near its own). Hauls are not counted.
+		std::map<std::string, int> Brought;
+		std::map<std::string, std::map<std::string, int>> BroughtBy;
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 	};

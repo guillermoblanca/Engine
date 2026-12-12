@@ -253,10 +253,10 @@ namespace GB
 				}
 				if (const auto sk = v->find("seek"); sk != v->end())
 				{
-					if (!sk->is_array()) return "layout.seek must be a list of building ids or zone:<zone>";
+					if (!sk->is_array()) return "layout.seek must be a list of building ids, zone:<zone>, node:<kind>, item:<item>, forest or water";
 					for (const auto& x : *sk)
 					{
-						if (!x.is_string() || x.get<std::string>().empty()) return "layout.seek must be a list of building ids or zone:<zone>";
+						if (!x.is_string() || x.get<std::string>().empty()) return "layout.seek must be a list of building ids, zone:<zone>, node:<kind>, item:<item>, forest or water";
 						d.Layout.Seek.push_back(x.get<std::string>());
 					}
 				}
@@ -293,6 +293,21 @@ namespace GB
 				if (!v->is_number() || v->get<float>() <= 0.0f || v->get<float>() > 1.0f) return "keep must be a number more than 0 and at most 1";
 				d.Keep = v->get<float>();
 			}
+			if (const auto v = o.find("works"); v != o.end())   // the work place of these items (BuildingDef::Works)
+			{
+				if (!v->is_array() || v->empty()) return "works must be a list of item ids";
+				for (const auto& x : *v)
+				{
+					if (!x.is_string() || x.get<std::string>().empty()) return "works must be a list of item ids";
+					d.Works.push_back(x.get<std::string>());
+				}
+			}
+			if (const auto v = o.find("worksAt"); v != o.end())
+			{
+				if (!v->is_number_integer() || v->get<int>() < 0) return "worksAt must be a whole number of 0 or more";
+				d.WorksAt = v->get<int>();
+			}
+			if (d.WorksAt > 0 && d.Works.empty()) return "worksAt needs works";
 			if (const auto v = o.find("supersedes"); v != o.end())
 			{
 				if (!v->is_array()) return "supersedes must be a list of building ids";
@@ -505,6 +520,8 @@ namespace GB
 			if (!d.Values.empty()) o["values"] = d.Values;
 			if (!d.Provides.empty()) { Json p = Json::object(); for (const auto& [k, v] : d.Provides) p[k] = Round(v); o["provides"] = p; }
 			if (!d.Supersedes.empty()) o["supersedes"] = d.Supersedes;
+			if (!d.Works.empty()) o["works"] = d.Works;
+			if (d.WorksAt) o["worksAt"] = d.WorksAt;
 			if (d.Color != plain.Color) o["color"] = Json::array({ Round(d.Color.r), Round(d.Color.g), Round(d.Color.b) });
 			if (d.Module.Any())   // TALLERES section 10 (prototype)
 			{

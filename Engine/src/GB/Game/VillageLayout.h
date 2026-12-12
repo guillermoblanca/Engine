@@ -174,6 +174,13 @@ namespace GB
 		glm::vec2 WaterDir{ 0.0f };                                 // the way to the water (a shore street's)
 		std::function<float(const glm::vec2&)> ShoreDistance;      // metres from a point to the water along WaterDir (null: none known)
 		std::vector<std::pair<const BuildingDef*, glm::vec2>> Around;   // the village's buildings and sites (phase 3: repel and seek)
+		// Metres from a point to the nearest resource a layout.seek names (LayoutSeeksResource: "node:<kind>", "item:<item>", "forest", "water")
+		// as the clan knows it; < 0: none known. Null: none (a frame of the tests, a clan with no body).
+		std::function<float(const std::string& target, const glm::vec2& at)> ResourceGap;
+		// The work place of the household whose house is being laid (the one of what it brings in most, BuildingDef::Works): its house likes
+		// to stand near it. Set only while laying that house.
+		bool HasWork = false;
+		glm::vec2 Work{ 0.0f };
 	};
 	// Metres from `at` to water deeper than 0.2 m walking along `dir`, up to `most` (then `most`): a shore street's measure.
 	float MarchToWater(const std::function<float(const glm::vec2&)>& depth, const glm::vec2& at, const glm::vec2& dir, float most = 80.0f);
@@ -190,6 +197,11 @@ namespace GB
 	// the nearest building it seeks (gap: metres between the footprints' edges, roughly). Soft: never more than an ensemble's +4.
 	inline constexpr float kRepelBand = 8.0f;   // a repeller's band: from the houses' outer edge, this deep at least (LayoutBandOf)
 	inline constexpr float kRepelWeight = 2.0f, kSeekWeight = 0.8f, kSeekHalf = 8.0f;
+	// A seek of a resource rather than a building: "node:<kind>", "item:<item>", "forest" (standing trees), "water" (the shore). Its pull is
+	// kResourceWeight x 1 / (1 + gap / kResourceHalf) by the nearest (LayoutFrame::ResourceGap); a house's to its household's work place
+	// kWorkWeight x 1 / (1 + gap / kSeekHalf).
+	bool LayoutSeeksResource(const std::string& entry);
+	inline constexpr float kResourceWeight = 2.0f, kResourceHalf = 6.0f, kWorkWeight = 1.5f;
 	float LayoutTradeScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at);
 	// The civic lots of a frame (VillageGrammar::CivicLots, LotSize), in order: a ring's and the hamlets' on the side away from the water (else
 	// along the axis), then across; a line's across its street at the plaza, the land side first (none on a wet one); a grid's the four blocks

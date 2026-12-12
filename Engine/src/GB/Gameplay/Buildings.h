@@ -125,6 +125,13 @@ namespace GB
 		// Generic provisions (docs/PROGRESION.md): numbers any building may carry, read by the systems that care, never per-building code.
 		int StoreCap = 0;                       // more units of each item the clan's main store takes (H18: Tribe::StoreCap)
 		int FoodCap = 0;                        // W5: more units of each food (Tribe::IsFood) on top of StoreCap; water, fibre and the rest do not get it
+		// The work place of these items (a trade by its resource: the fishing post of the fish, the woodcutter's hut of the wood): its StoreCap is
+		// room for them only (not for every item, as a storage's), so what is gathered nearby is left there and the walk to the camp is saved
+		// (ClanStores::Destination, the nearest with room). The planner wants one once the clan has brought WorksAt units of them to its stores
+		// in all (EconomyState::Brought); where it stands is its layout.seek (node:<kind>, item:<item>, forest, water). A household that brings
+		// in mostly one of them builds its house near it.
+		std::vector<std::string> Works;
+		int WorksAt = 0;
 		float Keep = 1.0f;                      // multiplies how fast the main store's food goes off (the lowest of the standing buildings counts)
 		float Defense = 0.0f;                   // a raider weighs it against its motive; defenders at the camp fight harder (H14)
 		float Healing = 0.0f;                   // wounds heal (1 + this) times as fast within its reach (H14)
