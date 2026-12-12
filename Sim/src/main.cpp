@@ -378,11 +378,13 @@ static int RunBiomeMap(int argc, char** argv)
 static int RunLayoutDemo(int argc, char** argv)
 {
 	std::string out = "layout_demo.csv";
+	bool trades = true;
 	bool town = false;   // --town: a town of some 90 buildings (stone houses, a town hall, a school, a temple...) in place of the 36 of a village
 	for (int i = 1; i < argc; ++i)
 	{
 		if (!std::strncmp(argv[i], "--out=", 6)) out = argv[i] + 6;
 		if (!std::strcmp(argv[i], "--town")) town = true;
+		if (!std::strcmp(argv[i], "--no-trades")) trades = false;   // phase 3 off: no repel, no seek (to compare)
 	}
 	const auto& defs = GB::Shipped().Buildings;
 	const GB::VillageLayoutRules& shipped = GB::DefaultVillageLayoutRules();
@@ -450,6 +452,7 @@ static int RunLayoutDemo(int argc, char** argv)
 		}
 		std::vector<GB::PlannerSite> others;
 		std::vector<GB::GroundRect> taken;
+		GB::LayoutFrame live = frame;   // phase 3: the buildings placed so far (repel and seek; none with --no-trades)
 		int placed = 0;
 		for (const auto& [id, lineage] : order)
 		{
@@ -464,11 +467,12 @@ static int RunLayoutDemo(int argc, char** argv)
 			where.Taken = taken;
 			where.WaterDepth = depth;
 			where.Rings = town ? 34 : 22;
-			GB::LayoutPlacement(where, def, frame, home);
-			where.Prefer = [&](const glm::vec2& p) { return GB::LayoutPull(frame, p, town ? 40.0f : 20.0f) + GB::LayoutScoreIn(frame, def, p, home); };
+			GB::LayoutPlacement(where, def, live, home);
+			where.Prefer = [&](const glm::vec2& p) { return GB::LayoutPull(live, p, town ? 40.0f : 20.0f) + GB::LayoutScoreIn(live, def, p, home); };
 			const std::optional<GB::SiteSpot> spot = GB::PlaceSiteTurned(where);
 			if (!spot) { std::fprintf(stderr, "%s: no place for %s\n", gid.c_str(), id.c_str()); continue; }
 			others.push_back({ &def, spot->Pos, true });
+			if (trades) live.Around.emplace_back(&def, spot->Pos);
 			taken.push_back(GB::BuildingGround(def, spot->Pos, spot->Yaw));
 			std::snprintf(row, sizeof row, "%s,building,%s,%s,%.2f,%.2f,%.1f,%.2f,%.2f,%s\n", gid.c_str(), id.c_str(), GB::LayoutZoneOf(def).c_str(),
 				static_cast<double>(spot->Pos.x), static_cast<double>(spot->Pos.y), static_cast<double>(spot->Yaw), static_cast<double>(def.Footprint.x),

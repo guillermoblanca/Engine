@@ -28,6 +28,11 @@ def main():
         print(__doc__)
         return 2
     size = float(opts.get("size", 130))
+    defs = {}
+    if "trades" in opts:   # --trades[=buildings.json]: draw the smoke and the seek lines (phase 3)
+        import json, os
+        path = opts["trades"] if opts["trades"] != "1" else os.path.join(os.path.dirname(__file__), "..", "assets", "data", "buildings.json")
+        defs = json.load(open(path, encoding="utf-8"))["buildings"]
     river = "river" in opts
     panels = defaultdict(list)
     with open(args[0], newline="") as f:
@@ -104,6 +109,31 @@ def main():
                 d.ellipse([c[0] - rad, c[1] - rad, c[0] + rad, c[1] + rad], outline=col, width=3)
                 d.ellipse([c[0] - 6, c[1] - 6, c[0] + 6, c[1] + 6], fill=col)
                 d.text((c[0] + 8, c[1] - 20), r["lineage"], fill=(20, 20, 20), font=small)
+        if defs:   # phase 3: each repeller's smoke (its repel past its edge) and each seeker's line to what it seeks
+            halo = Image.new("RGBA", panel.size, (0, 0, 0, 0))
+            hd = ImageDraw.Draw(halo)
+            blds = [r for r in rs if r["kind"] in ("building", "")]
+            for r in blds:
+                lay = defs.get(r["id"], {}).get("layout", {})
+                if lay.get("repel"):
+                    rad = (lay["repel"] + max(float(r.get("w") or 3), float(r.get("d") or 3)) / 2) * px
+                    c = to(float(r["x"]), float(r["z"]))
+                    hd.ellipse([c[0] - rad, c[1] - rad, c[0] + rad, c[1] + rad], fill=(90, 80, 70, 70), outline=(70, 60, 50, 200), width=2)
+            for r in blds:
+                seek = defs.get(r["id"], {}).get("layout", {}).get("seek", [])
+                best = None
+                for q in blds:
+                    if q is r:
+                        continue
+                    ok = any((e[5:] == q.get("zone") if e.startswith("zone:") else e == q["id"]) for e in seek)
+                    dist = math.dist((float(r["x"]), float(r["z"])), (float(q["x"]), float(q["z"])))
+                    if ok and (best is None or dist < best[0]):
+                        best = (dist, q)
+                if best:
+                    q = best[1]
+                    hd.line([to(float(r["x"]), float(r["z"])), to(float(q["x"]), float(q["z"]))], fill=(250, 240, 200, 230), width=3)
+            panel.paste(Image.alpha_composite(panel.convert("RGBA"), halo).convert("RGB"))
+            d = ImageDraw.Draw(panel)
         for r in rs:
             if r["kind"] not in ("building", ""):
                 continue
@@ -135,7 +165,8 @@ def main():
         lg.rectangle([x, y + 4, x + 16, y + 20], fill=ZONE[zone], outline=(20, 20, 20))
         lg.text((x + 22, y + 2), label, fill=(235, 225, 200), font=font)
         x += 34 + int(lg.textlength(label, font=font))
-    lg.text((x + 10, y + 2), "barra negra = puerta", fill=(235, 225, 200), font=font)
+    lg.text((x + 10, y + 2), "barra negra = puerta" + ("; gris = humo de horno o curtido; línea clara = taller junto a lo que busca" if defs else ""),
+            fill=(235, 225, 200), font=font)
     img.save(args[1])
     print("written", args[1])
     return 0
