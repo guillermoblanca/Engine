@@ -787,6 +787,14 @@ namespace GB
 		}
 	}
 
+	LayoutFrame Tribe::VillageFrame() const
+	{
+		LayoutFrame f = m_Village.Frame(DefaultVillageLayoutRules());
+		const PlacedList placed = Placements();   // (a copy: the list is rebuilt when a site changes)
+		for (const Placed& p : placed) f.Around.emplace_back(p.Def, p.Pos);
+		return f;
+	}
+
 	bool Tribe::UpgradeHouse() { TribeContext ctx = Context(); return m_HomesPart->UpgradeHouse(ctx); }   // (T10 K13)
 
 	// How far from the fire the clan builds now: a small clan keeps close, a growing one spreads its houses and workshops out (within

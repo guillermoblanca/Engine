@@ -926,6 +926,8 @@ int main(int argc, char** argv)
 		if (run.Clans().Count() > 1) for (const auto& c : run.Clans().All()) all.emplace_back(c->Name, c->Folk);
 		else all.emplace_back("Clan 1", &run.Brain());
 		for (const auto& [name, t] : all) if (t->Buildings()) csv << GB::LayoutCsv(name, t->VillageFrame(), layoutPieces(*t));
+		std::ofstream log(layoutCsv + ".journal.txt", std::ios::binary);   // (and each clan's journal beside it: when and why each site was started)
+		for (const auto& [name, t] : all) for (const std::string& line : t->Log()) log << name << ": " << line << "\n";
 		std::fprintf(stderr, "layout: %s written\n", layoutCsv.c_str());
 	}
 	if (report)
@@ -973,7 +975,11 @@ int main(int argc, char** argv)
 			if (const std::string verbs = GB::TechVerbs::Report(*t); !verbs.empty()) std::fprintf(stderr, "  %s\n", verbs.c_str());   // T322 (only with "verbs" in the data)
 			std::fprintf(stderr, "  housing: %d beds; %s\n", t->Beds(), t->Housing().Summary().c_str());   // H3 (GB/Game/Housing.h)
 			if (const GB::LayoutFrame frame = t->VillageFrame(); frame.Grammar && t->Buildings())   // the layout of the village, measured (GB/Game/VillageLayout.h)
-				std::fprintf(stderr, "  %s\n  %s\n", t->Village().Line().c_str(), GB::LayoutLine(GB::MeasureLayout(frame, layoutPieces(*t))).c_str());
+			{
+				const std::vector<GB::LayoutPiece> pieces = layoutPieces(*t);
+				std::fprintf(stderr, "  %s\n  %s\n  %s\n", t->Village().Line().c_str(), GB::LayoutLine(GB::MeasureLayout(frame, pieces)).c_str(),
+					GB::TradesLine(GB::MeasureTrades(pieces), t->HouseholdCommute()).c_str());   // phase 3: the trades' footprint
+			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
 			{   // O5: the work reach (the line of `game reach`)
 				int id = 0;

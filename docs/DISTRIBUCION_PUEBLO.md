@@ -174,8 +174,21 @@ Nunca azar sin semilla en la colocación.
   redondeado a 15°, cada edificio con su borde a `setback` m de su calle; `LayoutSnap` lleva cada sitio probado a su parcela) y
   `requires` (técnicas, todas, y edificios, uno en pie: `GrammarAllowed`); la retícula pide `writing` y una casa del consejo o del jefe.
   `GBSim --layout-demo [--town]` (36 o 96 edificios) dibuja las cinco formas; la calle de la orilla y la cuadrícula salen en el PNG.
-- **Fase 3 — Oficios que dejan huella**: la casa puntúa por dónde trabaja su hogar, `repel` para horno, herrero y curtido. Que el viaje al
-  trabajo no empeore.
+- **Fase 3 — Oficios que dejan huella** (2026-12-12, primer corte): el bloque `layout` de cada edificio admite `repel` (metros que guarda de
+  las casas, y las casas de él: horno 10, fragua 10, herrería 12, curtido 12, ahumadero 8, fábrica 20, central 25, imprenta 4) y `seek`
+  (edificios o zonas `zone:<zona>` junto a los que quiere estar: el horno junto al torno y el almacén, el torno junto al horno, el curtido junto
+  al ahumadero, el molino junto al granero, el horno de pan junto al molino, la herrería junto al almacén y el mercado, el puesto de trueque
+  junto al almacén, la taberna junto al puesto, la escuela junto a la biblioteca y la piedra del saber). `LayoutTradeScore` los pesa contra los
+  edificios del pueblo (`LayoutFrame::Around`, que llena `Tribe::VillageFrame`): como mucho −2 por humo (raíz: fuerte hasta el borde de su alcance) y +0,8 por vecino buscado, nunca más
+  que un conjunto (+4) ni un veto. La casa de un hogar cuenta como trabajo también los talleres donde trabajan sus artesanos (`HouseholdWork`,
+  cada estación como un nodo de 40 unidades). Medida: línea `trades:` de `GBSim --report` (casas al alcance del humo, talleres con lo que
+  buscan a mano y su hueco medio, y el viaje medio de cada casa a su trabajo, `Tribe::HouseholdCommute`). Lo que huele tiene además su
+  banda por fuera de la de las casas (`LayoutBandOf`: desde el borde de las casas, al menos `kRepelBand` = 8 m de hondo). Medido a día 10
+  (A/B con y sin `repel`/`seek` en los datos, mismo binario): los edificios no bajan, el viaje al trabajo igual (±2 m), los talleres tienen
+  lo que buscan a mano (4 de cada 5); el humo baja en templado (1 de 11 casas frente a 2 de 13, semilla 6) pero no en alpino (6 de 12 frente a
+  5 de 11): el horno es pieza del barrio de artesanos (`craft_quarter`, +4 junto al banco de trabajo, que está entre las casas), y un
+  conjunto gana por diseño. Falta: que la pieza de un conjunto elija, dentro de su radio, el sitio más lejos de las casas; el sanador que evita el humo
+  (repulsión también a edificios tranquilos), la casa del leñador junto al bosque y la del pescador junto al agua (oficios que hoy no son rol).
 - **Fase 4 — Resto de gramáticas**: `hill_fort`, `dispersed_farms`, parámetros de bioma, empalizada perimetral con puertas, embarcadero.
 - **Fase 5 — Ciudad y retícula**.
 - **Fase 6 — Pueblos especializados** (§3b): demanda externa a objetivos con suelo de comida, sitio por ventaja, caravanas, contratos.

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <set>
 #include <string>
 
 namespace
@@ -375,6 +376,43 @@ int GBTest_village_layout(int, char**)
 			const std::optional<SiteSpot> plainSpot = PlaceSiteTurned(still);
 			Check(one && plainSpot && one->Pos != plainSpot->Pos, "with jitter the spots are not on the rings");
 		}
+	}
+	// phase 3: a trade's footprint (repel and seek), measured
+	{
+		BuildingDef house = Def("hut", "homes", 4), kiln = Def("kiln", "craft"), wheel = Def("potter_wheel", "craft"), store = Def("storage", "store");
+		kiln.Layout.Repel = 10.0f;
+		kiln.Layout.Seek = { "potter_wheel", "zone:store" };
+		Check(LayoutSeeks("zone:store", store) && LayoutSeeks("potter_wheel", wheel) && !LayoutSeeks("zone:store", wheel), "a seek names an id or a zone");
+		LayoutFrame f;   // (no grammar: the trades still weigh)
+		f.Around = { { &house, { 0.0f, 0.0f } }, { &wheel, { 30.0f, 0.0f } } };
+		const float byHouse = LayoutTradeScore(f, kiln, { 5.0f, 0.0f }), apart = LayoutTradeScore(f, kiln, { 20.0f, 0.0f }), byWheel = LayoutTradeScore(f, kiln, { 26.0f, 0.0f });
+		Check(byHouse < 0.0f && apart > byHouse && byWheel > apart, "a kiln keeps from the houses and goes by the potter's wheel");
+		Check(byHouse >= -kRepelWeight && byWheel <= kSeekWeight, "soft: never more than its weights");
+		LayoutFrame g;
+		g.Around = { { &kiln, { 0.0f, 0.0f } } };
+		Check(LayoutTradeScore(g, house, { 4.0f, 0.0f }) < LayoutTradeScore(g, house, { 16.0f, 0.0f }) && LayoutTradeScore(g, house, { 16.0f, 0.0f }) == 0.0f,
+			"a house keeps from the kiln, and past its reach does not mind it");
+		Check(LayoutTradeScore(g, wheel, { 4.0f, 0.0f }) == 0.0f, "a building that neither smells nor seeks: nothing");
+		VillageGrammar ring;
+		ring.Bands["homes"] = { 8.0f, 22.0f };
+		ring.Bands["craft"] = { 12.0f, 26.0f };
+		Check(LayoutBandOf(ring, kiln) == glm::vec2(22.0f, 30.0f) && LayoutBandOf(ring, wheel) == glm::vec2(12.0f, 26.0f), "what smells stands past the houses' band; a wheel keeps its zone's");
+		std::vector<LayoutPiece> pieces = { { &house, { 0.0f, 0.0f }, 0.0f, true }, { &house, { 30.0f, 0.0f }, 0.0f, true }, { &kiln, { 8.0f, 0.0f }, 0.0f, true },
+			{ &wheel, { 12.0f, 0.0f }, 0.0f, true } };
+		const TradeStats st = MeasureTrades(pieces);
+		Check(st.Houses == 2 && st.Smoked == 1 && st.Repellers == 1, "one house of two within the kiln's smoke");
+		Check(st.Seekers == 1 && st.SeekMet == 1 && st.SeekGap < 2.0f, "the kiln has its wheel at hand (the store it seeks is not built: not counted)");
+		Check(TradesLine(st, 12.5f).rfind("trades: smoke on 1/2 houses (1 repellers), seek met 1/1", 0) == 0 && TradesLine(st, 12.5f).find("commute 12.5 m") != std::string::npos,
+			"the report's line: " + TradesLine(st, 12.5f));
+		// the shipped data: what smells keeps away, and every seek names a building or a zone that exists
+		const auto& lib = Shipped().Buildings;
+		for (const char* id : { "kiln", "forge", "smithy", "hide_frame", "smoking_rack" })
+			Check(lib.count(id) && lib.at(id).Layout.Repel > 0.0f, std::string(id) + " keeps from the houses");
+		std::set<std::string> zones;
+		for (const auto& [id, d] : lib) zones.insert(LayoutZoneOf(d));
+		for (const auto& [id, d] : lib)
+			for (const std::string& e : d.Layout.Seek)
+				Check(e.rfind("zone:", 0) == 0 ? zones.count(e.substr(5)) > 0 : lib.count(e) > 0, id + " seeks " + e + ", which exists");
 	}
 	return failures == 0 ? 0 : 1;
 }

@@ -182,7 +182,16 @@ namespace GB
 	{
 		if (def.Layout.Band.y > 0.0f) return def.Layout.Band;
 		const auto it = g.Bands.find(LayoutZoneOf(def));
-		return it == g.Bands.end() ? glm::vec2(0.0f) : it->second;
+		if (it == g.Bands.end()) return glm::vec2(0.0f);
+		glm::vec2 band = it->second;
+		// phase 3: what smells or burns stands past the houses' band (on the village's edge, not out of it): from the houses' outer edge,
+		// at least kRepelBand metres deep
+		if (const auto homes = g.Bands.find("homes"); def.Layout.Repel > 0.0f && homes != g.Bands.end() && LayoutZoneOf(def) != "homes")
+		{
+			band.x = std::max(band.x, homes->second.y);
+			band.y = std::max(band.y, band.x + kRepelBand);
+		}
+		return band;
 	}
 
 	bool LayoutFaces(const VillageGrammar& g, const BuildingDef& def)
@@ -410,9 +419,33 @@ namespace GB
 		return LayoutBandOf(*f.Grammar, def);
 	}
 
+	bool LayoutSeeks(const std::string& entry, const BuildingDef& d)
+	{
+		if (entry.rfind("zone:", 0) == 0) return LayoutZoneOf(d) == entry.substr(5);
+		return d.Id == entry;
+	}
+
+	float LayoutTradeScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at)
+	{
+		const bool home = LayoutZoneOf(def) == "homes";
+		if (def.Layout.Repel <= 0.0f && def.Layout.Seek.empty() && !home) return 0.0f;
+		const float mine = 0.5f * std::max(def.Footprint.x, def.Footprint.y);
+		float smoke = 0.0f, like = 0.0f;
+		for (const auto& [d, p] : f.Around)
+		{
+			if (!d || d == &def && glm::distance(p, at) < 0.01f) continue;
+			const float gap = std::max(0.0f, glm::distance(p, at) - mine - 0.5f * std::max(d->Footprint.x, d->Footprint.y));
+			if (def.Layout.Repel > 0.0f && LayoutZoneOf(*d) == "homes") smoke = std::max(smoke, 1.0f - gap / def.Layout.Repel);
+			if (home && d->Layout.Repel > 0.0f) smoke = std::max(smoke, 1.0f - gap / d->Layout.Repel);
+			for (const std::string& s : def.Layout.Seek)
+				if (LayoutSeeks(s, *d)) like = std::max(like, 1.0f / (1.0f + gap / kSeekHalf));
+		}
+		return -kRepelWeight * std::sqrt(std::max(0.0f, smoke)) + kSeekWeight * like;
+	}
+
 	float LayoutScoreIn(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
 	{
-		if (!f.Grammar) return 0.0f;
+		if (!f.Grammar) return LayoutTradeScore(f, def, at);
 		const VillageGrammar& g = *f.Grammar;
 		const glm::vec2 band = LayoutBandIn(f, def, lineage);
 		float out = 0.0f;
@@ -431,7 +464,7 @@ namespace GB
 			const float edge = street - 0.5f * std::min(def.Footprint.x, def.Footprint.y);
 			out += 2.0f * (std::max(0.0f, g.Setback.x - edge) + std::max(0.0f, edge - g.Setback.y));
 		}
-		return -g.BandWeight * out / std::max(1.0f, g.BandScale);
+		return -g.BandWeight * out / std::max(1.0f, g.BandScale) + LayoutTradeScore(f, def, at);
 	}
 
 	glm::vec2 LayoutSnap(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at)
@@ -634,6 +667,50 @@ namespace GB
 		const float plaza = s.Count ? 1.0f - static_cast<float>(s.InPlaza) / static_cast<float>(s.Count) : 1.0f;
 		s.Legibility = 100.0f * (inBand + facing + plaza) / 3.0f;
 		return s;
+	}
+
+	TradeStats MeasureTrades(const std::vector<LayoutPiece>& pieces)
+	{
+		TradeStats s;
+		auto gapOf = [](const LayoutPiece& a, const LayoutPiece& b)
+		{
+			return std::max(0.0f, glm::distance(a.Pos, b.Pos) - 0.5f * std::max(a.Def->Footprint.x, a.Def->Footprint.y) - 0.5f * std::max(b.Def->Footprint.x, b.Def->Footprint.y));
+		};
+		float gaps = 0.0f;
+		for (const LayoutPiece& p : pieces)
+		{
+			if (!p.Def) continue;
+			if (p.Def->Layout.Repel > 0.0f) ++s.Repellers;
+			if (LayoutZoneOf(*p.Def) == "homes")
+			{
+				++s.Houses;
+				bool smoked = false;
+				for (const LayoutPiece& q : pieces) if (q.Def && q.Def->Layout.Repel > 0.0f && gapOf(p, q) < q.Def->Layout.Repel) smoked = true;
+				if (smoked) ++s.Smoked;
+			}
+			if (p.Def->Layout.Seek.empty()) continue;
+			float best = -1.0f;
+			for (const LayoutPiece& q : pieces)
+				if (q.Def && &q != &p)
+					for (const std::string& e : p.Def->Layout.Seek)
+						if (LayoutSeeks(e, *q.Def) && (best < 0.0f || gapOf(p, q) < best)) best = gapOf(p, q);
+			if (best < 0.0f) continue;
+			++s.Seekers;
+			gaps += best;
+			if (best <= 2.0f * kSeekHalf) ++s.SeekMet;
+		}
+		s.SeekGap = s.Seekers ? gaps / static_cast<float>(s.Seekers) : 0.0f;
+		return s;
+	}
+
+	std::string TradesLine(const TradeStats& s, float commute)
+	{
+		char b[200];
+		std::snprintf(b, sizeof b, "trades: smoke on %d/%d houses (%d repellers), seek met %d/%d (gap %.1f m)", s.Smoked, s.Houses, s.Repellers, s.SeekMet, s.Seekers,
+			static_cast<double>(s.SeekGap));
+		std::string out = b;
+		if (commute >= 0.0f) { std::snprintf(b, sizeof b, ", commute %.1f m", static_cast<double>(commute)); out += b; }
+		return out;
 	}
 
 	std::string LayoutLine(const LayoutStats& s)

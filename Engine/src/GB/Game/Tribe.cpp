@@ -390,6 +390,7 @@ namespace GB
 	// T10 K13: the households' accessors (GB/Game/Households.h), out of line because Tribe.h only declares its type
 	const std::vector<Tribe::Household>& Tribe::Households() const { return m_HomesPart->List(); }
 	float Tribe::HouseholdWorkAt(const Household& h, const glm::vec2& at) const { return HouseholdWork(h, at); }
+	float Tribe::HouseholdCommute() const { return m_HomesPart->Commute(Context()); }
 
 	void Tribe::AddExtension(std::unique_ptr<ITribeExtension> extension) { if (extension) m_Extensions.push_back(std::move(extension)); }   // T10 K5
 

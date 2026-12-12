@@ -209,7 +209,8 @@ namespace GB
 		int Unbedded() const;
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
 		std::map<std::string, int> ForeignNeeds() const;   // V5: what its production chains want and it knows nowhere to gather (the tin of bronze: it trades for it)
-		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const;   // N7: where a household would go (T10 K13: out of line)
+		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const;
+		float HouseholdCommute() const;   // phase 3 of the village layout: metres from the houses to their work (Households::Commute; -1: no house)   // N7: where a household would go (T10 K13: out of line)
 		// N1b: what a household keeps in its house (its food, by the clan's Property); nullptr = nothing yet
 		const Inventory* Pantry(const std::string& household) const { const auto it = m_Econ.Pantries.find(household); return it != m_Econ.Pantries.end() ? &it->second : nullptr; }
 		// A station is there: the camp's (Config.Econ.Production.CampStations) or a finished building's.
@@ -231,7 +232,7 @@ namespace GB
 		// The village's layout (GB/Game/VillageLayout.h, docs/DISTRIBUCION_PUEBLO.md): the camp's grammar until the clan settles, then the one it
 		// chooses from its site, weighed again as it grows; and the frame its new buildings are laid in (grammar, centre, street, lineage anchors).
 		const VillagePlan& Village() const { return m_Village; }
-		LayoutFrame VillageFrame() const { return m_Village.Frame(DefaultVillageLayoutRules()); }
+		LayoutFrame VillageFrame() const;   // (with the village's buildings and sites round it: phase 3's repel and seek)
 		// The pyramid of needs as the clan lives it (JobRules::Survival*): days of food in hand (store and bags), how short of it the clan is (0 = it has
 		// the days it wants, 1 = none) and the lowest tier not covered: "survival" (food), "warmth" (no fire and no roof), "safety" (a member afraid) or
 		// "growth" (everything below is covered: tools, buildings, knowledge, company).

@@ -22,6 +22,8 @@
 
 namespace GB
 {
+	namespace { constexpr float kStationWork = 40.0f; }   // a station's weight as work, as a node of 40 units
+
 	int Households::Beds(const TribeContext& ctx) const
 	{
 		int beds = 0;
@@ -128,7 +130,58 @@ namespace GB
 			const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity) * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f);
 			v += like * amount * Falloff(glm::distance(e.Pos, at), 25.0f);
 		}
+		// phase 3 (a trade's footprint): the stations its crafters work at count as its work too, like a rich node each
+		float craft = 0.0f;
+		for (const std::string& who : h.Members) if (const TribeMember* m = ctx.Do.FindMember(who)) craft += ctx.Do.MemberWeight(*m, "craft");
+		craft /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
+		if (craft > 0.0f)
+		{
+			const TribePlacedList placed = ctx.Do.Placements();
+			for (const TribePlaced& p : placed)
+				if (p.State.Done && p.Def && (p.Def->Workshop.Workers > 0 || !p.Def->Station.empty()) && glm::distance(p.Pos, at) <= 90.0f)
+					v += craft * kStationWork * Falloff(glm::distance(p.Pos, at), 25.0f);
+		}
 		return v;
+	}
+
+	float Households::Commute(const TribeContext& ctx) const
+	{
+		const TribePlacedList placed = ctx.Do.Placements();
+		float total = 0.0f;
+		int n = 0;
+		for (const TribeHousehold& h : m_Households)
+		{
+			const TribePlaced* house = nullptr;
+			for (const TribePlaced& p : placed) if (p.Name == h.Home && p.State.Done) house = &p;
+			if (!house) continue;
+			float w = 0.0f, wd = 0.0f, craft = 0.0f;
+			const glm::vec2 at = house->Pos;
+			for (const std::string& who : h.Members) if (const TribeMember* m = ctx.Do.FindMember(who)) craft += ctx.Do.MemberWeight(*m, "craft");
+			craft /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
+			for (const auto& [name, e] : ctx.ClanMemory.All())
+			{
+				const auto def = ctx.Defs.find(e.Kind);
+				const float d = glm::distance(e.Pos, at);
+				if (def == ctx.Defs.end() || d > 90.0f) continue;
+				float like = 0.0f;
+				for (const std::string& who : h.Members) if (const TribeMember* m = ctx.Do.FindMember(who)) like += ctx.Do.MemberWeight(*m, e.Kind);
+				like /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
+				const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity) * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f);
+				w += like * amount;
+				wd += like * amount * d;
+			}
+			if (craft > 0.0f)
+				for (const TribePlaced& p : placed)
+					if (p.State.Done && p.Def && (p.Def->Workshop.Workers > 0 || !p.Def->Station.empty()) && glm::distance(p.Pos, at) <= 90.0f)
+					{
+						w += craft * kStationWork;
+						wd += craft * kStationWork * glm::distance(p.Pos, at);
+					}
+			if (w <= 0.0f) continue;
+			total += wd / w;
+			++n;
+		}
+		return n ? total / static_cast<float>(n) : -1.0f;
 	}
 
 	glm::vec2 Households::SleepSpot(const TribeContext& ctx, const TribeMember& m) const

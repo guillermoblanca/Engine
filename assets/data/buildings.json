@@ -192,6 +192,7 @@
       "color": [ 0.45, 0.4, 0.36 ]
     },
     "smoking_rack": {
+      "layout": { "repel": 8, "seek": [ "zone:store" ] },
       "name": "Smoking rack",
       "zone": "food",
       "footprint": [ 2.2, 1.6 ],
@@ -204,6 +205,7 @@
       "color": [ 0.4, 0.3, 0.2 ]
     },
     "hide_frame": {
+      "layout": { "repel": 12, "seek": [ "smoking_rack" ] },
       "name": "Hide frame",
       "zone": "craft",
       "footprint": [ 2.0, 1.2 ],
@@ -268,6 +270,7 @@
       "color": [ 0.44, 0.32, 0.2 ]
     },
     "kiln": {
+      "layout": { "repel": 10, "seek": [ "potter_wheel", "zone:store" ] },
       "name": "Kiln",
       "near": "clay_bank", "zone": "craft",
       "footprint": [ 1.8, 1.8 ],
@@ -281,6 +284,7 @@
       "color": [ 0.62, 0.42, 0.3 ]
     },
     "forge": {
+      "layout": { "repel": 10, "seek": [ "zone:store" ] },
       "name": "Forge",
       "zone": "craft",
       "footprint": [ 2.2, 2.0 ],
@@ -337,6 +341,7 @@
       "color": [ 0.5, 0.38, 0.24 ]
     },
     "trade_post": {
+      "layout": { "seek": [ "zone:store" ] },
       "zone": "market",
       "name": "Trade post",
       "values": { "trade": 5 },
@@ -648,6 +653,7 @@
       ]
     },
     "tavern": {
+      "layout": { "seek": [ "trade_post" ] },
       "name": "Tavern",
       "housing": "common",
       "footprint": [
@@ -722,6 +728,7 @@
                   { "name": "roof", "work": 10.0, "needs": { "wood": 6 }, "substitutes": { "wood": [ "log" ] }, "part": "roof" } ],
       "color": [ 0.72, 0.62, 0.42 ] },
     "smithy": {
+      "layout": { "repel": 12, "seek": [ "zone:store", "zone:market" ] },
       "name": "Smithy",
       "zone": "craft",
       "footprint": [
@@ -770,6 +777,7 @@
       "station": "forge"
     },
     "school": {
+      "layout": { "seek": [ "library", "lore_stone" ] },
       "name": "School",
       "zone": "civic",
       "footprint": [
@@ -820,6 +828,7 @@
       "aura": 3.0
     },
     "print_shop": {
+      "layout": { "repel": 4, "seek": [ "library", "school" ] },
       "name": "Print shop",
       "zone": "craft",
       "footprint": [
@@ -918,6 +927,7 @@
       "aura": 3.0
     },
     "factory": {
+      "layout": { "repel": 20, "seek": [ "zone:store" ] },
       "name": "Factory",
       "zone": "craft",
       "footprint": [
@@ -967,6 +977,7 @@
       "station": "factory"
     },
     "power_station": {
+      "layout": { "repel": 25 },
       "name": "Power station",
       "zone": "craft",
       "footprint": [
@@ -1162,12 +1173,16 @@
       },
       "aura": 3.0
     },
-    "loom_frame": { "name": "Loom", "zone": "craft", "footprint": [ 2.0, 1.4 ],
+    "loom_frame": {
+      "name": "Loom", "zone": "craft", "footprint": [ 2.0, 1.4 ],
+      "layout": { "seek": [ "zone:store" ] },
       "phases": [ { "name": "frame", "work": 8.0, "needs": { "branch": 6, "wood": 2 }, "part": "posts" },
                   { "name": "warp", "work": 6.0, "needs": { "cordage": 2, "stone": 2 }, "part": "rack" } ],
       "workshop": { "workers": 1, "input": 18, "output": 8, "area": 0, "recipes": [ "yarn" ], "bonus": [ { "near": "hearth", "within": 12, "speed": 0.15 } ] },
       "station": "loom", "color": [ 0.56, 0.44, 0.3 ] },
-    "quern": { "name": "Quern", "zone": "food", "footprint": [ 1.4, 1.4 ],
+    "quern": {
+      "name": "Quern", "zone": "food", "footprint": [ 1.4, 1.4 ],
+      "layout": { "seek": [ "granary", "cache_pit" ] },
       "phases": [ { "name": "stones", "work": 10.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" } ],
       "station": "quern", "color": [ 0.5, 0.48, 0.44 ],
       "module": { "slots": [ "wall", "corner", "gate", "front" ], "standalone": true, "category": "mill" },
@@ -1191,12 +1206,16 @@
                   { "name": "baskets", "work": 2.0, "needs": { "basket_wicker": 2 }, "part": "slab" } ],
       "station": "drying_rack", "storeCap": 3, "foodCap": 40, "keep": 0.8, "color": [ 0.6, 0.48, 0.3 ],
       "module": { "slots": [ "gate", "front", "wall" ], "standalone": false, "category": "store" } },
-    "bread_oven": { "name": "Bread oven", "zone": "food", "footprint": [ 1.8, 1.8 ],
+    "bread_oven": {
+      "name": "Bread oven", "zone": "food", "footprint": [ 1.8, 1.8 ],
+      "layout": { "seek": [ "quern" ] },
       "phases": [ { "name": "base", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "dome", "work": 10.0, "needs": { "clay": 6, "fired_brick": 2 }, "part": "roof" } ],
       "workshop": { "workers": 1, "input": 12, "output": 12, "area": 0, "bonus": [ { "near": "quern", "within": 12, "speed": 0.20 } ] },
       "station": "oven", "color": [ 0.64, 0.46, 0.34 ] },
-    "potter_wheel": { "name": "Potter's wheel", "near": "clay_bank", "zone": "craft", "footprint": [ 1.6, 1.6 ],
+    "potter_wheel": {
+      "name": "Potter's wheel", "near": "clay_bank", "zone": "craft", "footprint": [ 1.6, 1.6 ],
+      "layout": { "seek": [ "kiln" ] },
       "phases": [ { "name": "pivot", "work": 8.0, "needs": { "stone": 2, "wood": 2 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "wheel", "work": 6.0, "needs": { "clay": 2, "wood": 1 }, "part": "table" } ],
       "workshop": { "workers": 1, "input": 12, "output": 6, "area": 30, "bonus": [ { "near": "kiln", "within": 10, "speed": 0.20 } ] },

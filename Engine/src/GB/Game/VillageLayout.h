@@ -151,6 +151,7 @@ namespace GB
 		std::map<std::string, glm::vec2> Anchors;
 		glm::vec2 WaterDir{ 0.0f };                                 // the way to the water (a shore street's)
 		std::function<float(const glm::vec2&)> ShoreDistance;      // metres from a point to the water along WaterDir (null: none known)
+		std::vector<std::pair<const BuildingDef*, glm::vec2>> Around;   // the village's buildings and sites (phase 3: repel and seek)
 	};
 	// Metres from `at` to water deeper than 0.2 m walking along `dir`, up to `most` (then `most`): a shore street's measure.
 	float MarchToWater(const std::function<float(const glm::vec2&)>& depth, const glm::vec2& at, const glm::vec2& dir, float most = 80.0f);
@@ -162,6 +163,14 @@ namespace GB
 	// Its distance as its band counts it (to the centre, off the street, to the anchor) and the band.
 	float LayoutDistance(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage = {});
 	glm::vec2 LayoutBandIn(const LayoutFrame& f, const BuildingDef& def, const std::string& lineage = {});
+	// Phase 3, a trade's footprint (BuildingLayout::Repel, Seek), weighed against the frame's Around: minus kRepelWeight x sqrt(1 - gap / repel)
+	// (strong to the edge of its reach) for the nearest house within a repeller's reach (or the nearest repeller, for a house), plus kSeekWeight x Falloff(gap, kSeekHalf) for
+	// the nearest building it seeks (gap: metres between the footprints' edges, roughly). Soft: never more than an ensemble's +4.
+	inline constexpr float kRepelBand = 8.0f;   // a repeller's band: from the houses' outer edge, this deep at least (LayoutBandOf)
+	inline constexpr float kRepelWeight = 2.0f, kSeekWeight = 0.8f, kSeekHalf = 8.0f;
+	float LayoutTradeScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at);
+	// Whether `d` is what a Seek entry names: its id, or "zone:<zone>".
+	bool LayoutSeeks(const std::string& entry, const BuildingDef& d);
 	// What the frame adds to a spot's preference (LayoutScore of the frame's shape; a line also pays past half its length along the street).
 	float LayoutScoreIn(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage = {});
 
@@ -230,6 +239,17 @@ namespace GB
 		std::map<std::string, LayoutZoneStats> Zones;   // by LayoutZoneOf ("" = none)
 		float Legibility = 0.0f;           // 0..100: the mean of in band, facing (1 - error / 180) and the plaza kept (1 - in plaza / count)
 	};
+	// Phase 3, a trade's footprint measured: the houses within a repeller's reach (BuildingLayout::Repel) and the buildings that seek something
+	// with it standing near (gap within 2 x kSeekHalf; counted only when what they seek stands somewhere in the village).
+	struct TradeStats
+	{
+		int Houses = 0, Smoked = 0, Repellers = 0;
+		int Seekers = 0, SeekMet = 0;
+		float SeekGap = 0.0f;   // the seekers' mean gap to the nearest building they seek, metres
+	};
+	TradeStats MeasureTrades(const std::vector<LayoutPiece>& pieces);
+	// "trades: smoke on S/H houses (R repellers), seek met M/N (gap G m)"; with commute >= 0: ", commute C m" (Tribe::HouseholdCommute).
+	std::string TradesLine(const TradeStats& s, float commute = -1.0f);
 	struct SitePlacement;
 	// The plaza and the facing of the default grammar on a placement (its Centre, PlazaRadius and FaceCentre) for `def` around `centre`;
 	// nothing when no grammar is chosen. The band (LayoutScore) is left to the caller's Prefer: a house or a better store keeps its own.

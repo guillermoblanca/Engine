@@ -243,9 +243,23 @@ namespace GB
 			}
 			if (const auto v = o.find("layout"); v != o.end())   // where it stands in its village (GB/Game/VillageLayout.h)
 			{
-				if (!v->is_object()) return "layout must be an object: band, face, plaza";
+				if (!v->is_object()) return "layout must be an object: band, face, plaza, repel, seek";
 				for (const auto& [key, x] : v->items())
-					if (key != "band" && key != "face" && key != "plaza") return "layout has no " + key;
+					if (key != "band" && key != "face" && key != "plaza" && key != "repel" && key != "seek") return "layout has no " + key;
+				if (const auto r = v->find("repel"); r != v->end())
+				{
+					if (!r->is_number() || r->get<float>() < 0.0f || r->get<float>() > 100.0f) return "layout.repel must be metres from the houses, 0..100";
+					d.Layout.Repel = r->get<float>();
+				}
+				if (const auto sk = v->find("seek"); sk != v->end())
+				{
+					if (!sk->is_array()) return "layout.seek must be a list of building ids or zone:<zone>";
+					for (const auto& x : *sk)
+					{
+						if (!x.is_string() || x.get<std::string>().empty()) return "layout.seek must be a list of building ids or zone:<zone>";
+						d.Layout.Seek.push_back(x.get<std::string>());
+					}
+				}
 				if (const auto b = v->find("band"); b != v->end())
 				{
 					if (!b->is_array() || b->size() != 2 || !(*b)[0].is_number() || !(*b)[1].is_number() || (*b)[0].get<float>() < 0.0f || (*b)[1].get<float>() <= (*b)[0].get<float>()
@@ -463,6 +477,8 @@ namespace GB
 				if (d.Layout.Band.y > 0.0f) lay["band"] = { Round(d.Layout.Band.x), Round(d.Layout.Band.y) };
 				if (!d.Layout.Face.empty()) lay["face"] = d.Layout.Face;
 				if (d.Layout.Plaza) lay["plaza"] = true;
+				if (d.Layout.Repel > 0.0f) lay["repel"] = Round(d.Layout.Repel);
+				if (!d.Layout.Seek.empty()) lay["seek"] = d.Layout.Seek;
 				o["layout"] = lay;
 			}
 			if (!d.Rank.empty()) o["rank"] = d.Rank;

@@ -93,7 +93,11 @@ namespace GB
 		glm::vec2 Band{ 0.0f };   // metres from the village's centre it likes to stand at (x min, y max); 0 0: its zone's in the grammar
 		std::string Face;         // "plaza": its door towards the centre, "none": never turned; "": the grammar's default
 		bool Plaza = false;       // it may stand in the plaza kept free round the centre (the hearth, the lore stone, the totem)
-		bool Any() const { return Band.y > 0.0f || !Face.empty() || Plaza; }
+		// Phase 3 (a trade's footprint): what smells, burns or is loud keeps Repel metres from the houses and the houses from it (soft: within
+		// the village); Seek names the buildings ("storage") or zones ("zone:store") it likes to stand by: its supply or its customer.
+		float Repel = 0.0f;
+		std::vector<std::string> Seek;
+		bool Any() const { return Band.y > 0.0f || !Face.empty() || Plaza || Repel > 0.0f || !Seek.empty(); }
 		bool operator==(const BuildingLayout&) const = default;
 	};
 

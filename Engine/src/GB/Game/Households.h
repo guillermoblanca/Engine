@@ -32,6 +32,9 @@ namespace GB
 		const TribeHousehold* HouseholdAt(const std::string& building) const;   // whose house it is (nullptr: nobody's)
 		void UpdateHouseholds(TribeContext& ctx);                                  // N1: who lives with whom and which house is whose
 		float HouseholdWork(const TribeContext& ctx, const TribeHousehold& h, const glm::vec2& at) const;   // N1: what the household's members like to work, known round `at`
+		// Phase 3 (measure): the mean, over the households with a standing house, of the metres from the house to their work weighed as
+		// HouseholdWork weighs it (within 90 m); -1 when none has one.
+		float Commute(const TribeContext& ctx) const;
 		glm::vec2 SleepSpot(const TribeContext& ctx, const TribeMember& m) const;   // its bed in its household's house, else a free bed, else its place at the camp
 		bool HasOwnBed(const TribeContext& ctx, const TribeMember& m) const;        // T388: a bed in its household's standing house
 		// T388: the player's clan's free beds (house in `placed`, its first free bed); H3: a barracks' apart in `barracks` when given
