@@ -45,6 +45,8 @@ namespace GB
 		float Poor = 0.25f;             // the home is poor when what it is known to offer falls below this share of the best it offered
 		float WaterLost = 60.0f;        // ... or no well is known at home and the water is farther than this
 		float After = 3600.0f;          // seconds of a poor home in a row before the clan moves (a good look takes back Recover x the time)
+		float AfterNoFood = 0.0f;       // ... when nothing to eat is known near the camp at all (0: After). A camp that never had food (deep dunes,
+		                                // desert seeds 5 and 11) starved for After before it moved: never better than the best it offered, never "poor"
 		float Recover = 2.0f;
 		float MinGain = 0.25f;          // the new place must be worth this much more than home (SiteScore)
 		float Cooldown = 7200.0f;       // seconds after a move before the next one

@@ -44,6 +44,7 @@
       "poor": 0.25,
       "waterLost": 60.0,
       "after": 3600.0,
+      "afterNoFood": 1200.0,
       "recover": 2.0,
       "minGain": 0.25,
       "cooldown": 7200.0,

@@ -390,7 +390,7 @@
       "values": { "family": 10 },
       "footprint": [ 4.0, 3.2 ],
       "phases": [
-        { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "wood" ] }, "part": "slab" },
+        { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "wood", "branch" ] }, "part": "slab" },
         { "name": "frame", "work": 14.0, "needs": { "wood": 4, "branch": 6 }, "part": "posts" },
         { "name": "roof", "work": 12.0, "needs": { "reed": 6, "fiber": 3 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" }
       ],
