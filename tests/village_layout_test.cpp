@@ -3,13 +3,18 @@
 // 15 degrees, and its error; the band's score (0 inside, less the further out); only a building with layout.plaza stands in the plaza; a spot
 // placed with FaceCentre looks at the centre and is the same every time; the measure of a village; and the shipped buildings: the hearth, the
 // lore stone and the totem may stand in the plaza, and every zone a building names has a band in the default grammar (but the defences,
-// which go where they are needed). CPU only.
+// which go where they are needed). Phase 2: each shipped grammar has its zones' bands; a grammar's fit and the clan's taste; the choice with
+// hysteresis; the site's facts from a made-up ground (water, slope, a neighbour, fights, lineages); lineages by the mother; the frame of a
+// street (bands off it, facing its foot) and of lineage hamlets (a house by its anchor); and the plan: the camp's grammar until it settles,
+// a river village on the shore, weighed again only at its marks, and the same clan choosing the same. CPU only.
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/Society.h"
 #include "GB/Game/VillageLayout.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 namespace
@@ -152,6 +157,149 @@ int GBTest_village_layout(int, char**)
 			if (g && zone != "defense" && def.Layout.Band.y <= 0.0f) Check(g->Bands.count(zone) > 0, id + "'s zone " + zone + " has a band in the default grammar");
 		}
 		Check(noZone == 0, "every shipped building has a zone (or beds)");
+	}
+	// phase 2: the shipped grammars
+	{
+		const VillageLayoutRules& rules = DefaultVillageLayoutRules();
+		for (const char* id : { "hearth_ring", "river_line", "road_line", "lineage_clusters" }) Check(rules.Find(id) != nullptr, std::string("a shipped grammar: ") + id);
+		const auto& defs = Shipped().Buildings;
+		for (const auto& [gid, g] : rules.Grammars)
+			for (const auto& [id, def] : defs)
+				if (const std::string zone = LayoutZoneOf(def); !zone.empty() && zone != "defense" && def.Layout.Band.y <= 0.0f)
+					Check(g.Bands.count(zone) > 0, gid + " has a band for " + id + "'s zone " + zone);
+		Check(rules.Find("river_line")->Shape == "line" && rules.Find("lineage_clusters")->Shape == "clusters", "the shapes read");
+		VillageLayoutRules bad;
+		Check(!LoadVillageLayoutRules(R"({ "layouts": { "grammars": { "a": { "shape": "star" } } } })", bad).empty(), "an unknown shape is refused");
+		Check(!LoadVillageLayoutRules(R"({ "layouts": { "grammars": { "a": { "score": { "luck": 1 } } } } })", bad).empty(), "an unknown factor is refused");
+		Check(!LoadVillageLayoutRules(R"({ "layouts": { "reassess": [ 30, 15 ] } })", bad).empty(), "reassess must rise");
+	}
+	// the fit, the taste and the choice
+	{
+		VillageLayoutRules r;
+		Check(LoadVillageLayoutRules(R"({ "layouts": { "default": "ring", "bias": 0.1, "hysteresis": 0.2, "grammars": {
+			"ring": { "score": { "base": 0.5 } }, "river": { "shape": "line", "score": { "water": 1.0 } }, "kin": { "shape": "clusters", "score": { "lineages": 1.0 } } } } })", r).empty(), "rules read");
+		VillageSiteFacts dry, wet, kin;
+		wet.Water = 1.0f;
+		kin.Lineages = 6;
+		Check(std::fabs(GrammarFit(*r.Find("river"), wet) - 1.0f) < 1e-5f && GrammarFit(*r.Find("river"), dry) == 0.0f, "the fit is the weighted facts");
+		Check(LineagesFactor(2) == 0.0f && LineagesFactor(6) == 1.0f && LineagesFactor(4) > 0.0f, "the lineages factor: none below 3, full from 6");
+		const float taste = GrammarBias("Clan 1", "river", 0.15f);
+		Check(taste >= 0.85f && taste <= 1.15f && taste == GrammarBias("Clan 1", "river", 0.15f), "a clan's taste is within the bias and always the same");
+		bool differs = false;
+		for (int k = 0; k < 8; ++k) differs |= GrammarBias("Clan " + std::to_string(k), "river", 0.15f) != taste;
+		Check(differs, "clans differ in taste");
+		Check(ChooseGrammar(r, dry, "C", "") == "ring", "dry, flat, few lineages: the ring");
+		Check(ChooseGrammar(r, wet, "C", "") == "river", "on the water: the river line");
+		Check(ChooseGrammar(r, kin, "C", "") == "kin", "many lineages: their hamlets");
+		VillageSiteFacts some;
+		some.Water = 0.6f;   // the river 0.6 +- 0.06 against the ring's 0.5 +- 0.05: the river unless the ring is held
+		Check(ChooseGrammar(r, some, "C", "ring") == "ring", "the grammar in use is kept unless another beats it by the hysteresis");
+	}
+	// the site's facts
+	{
+		const auto depth = [](const glm::vec2& p) { return p.x > 12.0f ? 1.0f : 0.0f; };   // a river east of x 12
+		const auto flat = [](float, float) { return 5.0f; };
+		const auto steep = [](float x, float) { return 0.4f * x; };
+		const VillageSiteFacts f = ProbeVillageSite({ 0.0f, 0.0f }, flat, depth, nullptr, false, { { 300.0f, 0.0f } }, 1, 4);
+		Check(f.Water == 1.0f && f.WaterDir.x > 0.99f, "the river 12 m east: water 1, the way east");
+		Check(f.Slope == 0.0f && f.Fertile == 0.0f, "flat; not farming: no fertility counted");
+		Check(std::fabs(f.Neighbour - 0.6f) < 1e-4f && f.NeighbourDir.x > 0.99f, "a clan 300 m east: neighbour 0.6, east");
+		Check(f.Threat == 0.5f && f.Lineages == 4, "one killed in a fight: threat 0.5; the lineages as counted");
+		Check(ProbeVillageSite({ 0.0f, 0.0f }, steep, nullptr, nullptr, false, {}, 0, 0).Slope == 1.0f, "a grade of 0.4: steep");
+		Check(ProbeVillageSite({ 0.0f, 0.0f }, flat, [](const glm::vec2&) { return 0.0f; }, [](float, float) { return 0.8f; }, true, {}, 0, 0).Fertile > 0.79f, "farming fertile land");
+	}
+	// lineages
+	{
+		Society people;
+		SocietyRules rules;
+		people.Join(rules, "Ada");
+		people.Join(rules, "Bo");
+		people.Bear(rules, "Cy", "Ada", "Bo");
+		people.Bear(rules, "Di", "Ada", "Bo");
+		people.Bear(rules, "Ed", "Cy", "Bo");
+		Check(LineageOf(people, "Ed") == "Ada" && LineageOf(people, "Bo") == "Bo" && LineageOf(people, "Nobody") == "Nobody", "a lineage goes up by the mother");
+		const std::vector<std::string> dense = DenseLineages(people, { "Ada", "Bo", "Cy", "Di", "Ed" });
+		Check(dense == std::vector<std::string>{ "Ada" }, "Ada's line has four living, Bo's one: one lineage with dense kin");
+	}
+	// a street and lineage hamlets
+	{
+		VillageGrammar line;
+		line.Id = "line";
+		line.Shape = "line";
+		line.AxisLength = 40.0f;
+		line.Face = "plaza";
+		line.Bands["homes"] = { 4.0f, 10.0f };
+		LayoutFrame f;
+		f.Grammar = &line;
+		f.Axis = { 0.0f, 1.0f };   // the street runs along z through the centre
+		const BuildingDef hut = Def("hut", "homes", 4);
+		Check(std::fabs(LayoutDistance(f, hut, { 6.0f, 15.0f }) - 6.0f) < 1e-4f, "a line's band counts metres off the street");
+		Check(LayoutScoreIn(f, hut, { 6.0f, 15.0f }) == 0.0f && LayoutScoreIn(f, hut, { 6.0f, 30.0f }) < 0.0f, "in its band near the centre: 0; past half the street's length: less");
+		Check(LayoutScoreIn(f, hut, { 20.0f, 0.0f }) < 0.0f, "far off the street: less");
+		Check(std::fabs(FaceYaw({ 6.0f, 15.0f }, LayoutTarget(f, hut, { 6.0f, 15.0f })) + 90.0f) < 1e-3f, "a house east of the street faces west, to it");
+		VillageGrammar kin;
+		kin.Id = "kin";
+		kin.Shape = "clusters";
+		kin.Face = "plaza";
+		kin.HomeBand = { 3.0f, 9.0f };
+		kin.Bands["homes"] = { 8.0f, 22.0f };
+		LayoutFrame k;
+		k.Grammar = &kin;
+		k.Anchors["Ada"] = { 0.0f, 22.0f };
+		Check(LayoutTarget(k, hut, { 5.0f, 22.0f }, "Ada") == glm::vec2(0.0f, 22.0f) && LayoutBandIn(k, hut, "Ada") == glm::vec2(3.0f, 9.0f), "Ada's house faces her lineage's anchor, in the hamlet's band");
+		Check(LayoutTarget(k, hut, { 5.0f, 22.0f }, "") == glm::vec2(0.0f) && LayoutBandIn(k, hut, "") == glm::vec2(8.0f, 22.0f), "a house of no anchored lineage: round the core");
+		Check(LayoutScoreIn(k, hut, { 5.0f, 22.0f }, "Ada") == 0.0f && LayoutScoreIn(k, hut, { 0.0f, -15.0f }, "Ada") < 0.0f, "by the anchor: 0; across the village: less");
+		std::vector<LayoutPiece> pieces = { { &hut, { 5.0f, 22.0f }, FaceYaw({ 5.0f, 22.0f }, { 0.0f, 22.0f }), true } };
+		const LayoutStats st = MeasureLayout(k, pieces);
+		Check(st.InBand == 1 && st.FacingError < 8.0f, "the measure counts a hamlet's house from its anchor");
+		// placed in the frame: facing the street's foot
+		SitePlacement s;
+		s.Def = &hut;
+		s.SiteRadius = 7.0f;
+		s.Rings = 6;
+		LayoutPlacement(s, hut, f);
+		s.Prefer = [&](const glm::vec2& p) { return LayoutScoreIn(f, hut, p); };
+		const std::optional<SiteSpot> spot = PlaceSiteTurned(s);
+		Check(spot && LayoutScoreIn(f, hut, spot->Pos) == 0.0f, "the planner puts the house in the street's band");
+		Check(spot && FacingError(spot->Pos, spot->Yaw, LayoutTarget(f, hut, spot->Pos)) <= 7.6f, "with its front to the street");
+	}
+	// the plan
+	{
+		VillageLayoutRules r;
+		LoadVillageLayoutRules(R"({ "layouts": { "default": "ring", "bias": 0.0, "hysteresis": 0.1, "reassess": [ 10 ], "grammars": {
+			"ring": { "score": { "base": 0.5 } }, "river": { "shape": "line", "axis": "water", "score": { "water": 1.0 } },
+			"kin": { "shape": "clusters", "anchorRadius": 20, "score": { "lineages": 1.0 } } } } })", r);
+		VillageSiteFacts wet;
+		wet.Water = 1.0f;
+		wet.WaterDir = { 1.0f, 0.0f };
+		VillagePlan plan;
+		plan.Update(r, false, wet, {}, "C", 6, {}, nullptr);
+		Check(plan.Grammar() == "ring", "a camp not settled keeps the camp's grammar, even on the water");
+		Check(plan.Update(r, true, wet, {}, "C", 6, {}, nullptr) && plan.Grammar() == "river", "settled on the water: the river line");
+		Check(std::fabs(plan.Frame(r).Axis.y) > 0.99f, "its street runs along the shore (across the way to the water)");
+		VillageSiteFacts kin = wet;
+		kin.Water = 0.0f;
+		kin.Lineages = 6;
+		Check(!plan.Update(r, true, kin, {}, "C", 9, {}, nullptr) && plan.Grammar() == "river", "between marks the grammar is not weighed again");
+		const std::vector<std::string> lines = { "Ada", "Bo", "Cy" };
+		Check(plan.Update(r, true, kin, {}, "C", 10, lines, nullptr) && plan.Grammar() == "kin" && plan.Changes() == 2, "at the mark of 10: the lineages' hamlets");
+		const LayoutFrame f = plan.Frame(r);
+		Check(f.Anchors.size() == 3, "an anchor for each lineage");
+		float closest = 1e9f;
+		for (const auto& [a, p] : f.Anchors)
+		{
+			Check(std::fabs(glm::length(p) - 20.0f) < 1e-3f, "each anchor 20 m from the centre");
+			for (const auto& [b, q] : f.Anchors) if (a != b) closest = std::min(closest, glm::distance(p, q));
+		}
+		Check(closest > 15.0f, "the hamlets apart from each other");
+		plan.Update(r, true, kin, {}, "C", 11, { "Ada", "Bo", "Cy", "Di" }, [](const glm::vec2& p) { return p.y < 0.0f; });
+		Check(plan.Frame(r).Anchors.size() == 4 && plan.Frame(r).Anchors.at("Ada") == f.Anchors.at("Ada") && plan.Frame(r).Anchors.at("Di").y < 0.0f,
+			"anchors stay where they are; a new lineage gets a dry one");
+		VillagePlan again;
+		again.Update(r, true, wet, {}, "C", 6, {}, nullptr);
+		Check(again.Grammar() == "river" && again.Line().rfind("village: river (settled", 0) == 0, "the same clan chooses the same: " + again.Line());
+		again.Update(r, true, kin, { 100.0f, 0.0f }, "C", 6, lines, nullptr);
+		Check(again.Grammar() == "kin", "a camp moved: weighed anew there");
 	}
 	std::printf("village_layout: %s\n", failures ? "FAILED" : "ok");
 	return failures == 0 ? 0 : 1;

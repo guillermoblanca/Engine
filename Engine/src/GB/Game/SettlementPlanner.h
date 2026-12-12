@@ -114,6 +114,8 @@ namespace GB
 		glm::vec2 Centre{ 0.0f };
 		float PlazaRadius = 0.0f;
 		bool FaceCentre = false;
+		// Phase 2: the point a building at a spot faces (a street's foot, its lineage's anchor: VillageLayout's LayoutTarget); null: Centre.
+		std::function<glm::vec2(const glm::vec2&)> FaceTarget;
 		// O5: the clan's work reach (GB/Game/WorkReach.h): a spot farther than ReachRadius from ReachCentre does not fit ("outside_reach ..."). 0: none
 		glm::vec2 ReachCentre{ 0.0f };
 		float ReachRadius = 0.0f;

@@ -257,7 +257,7 @@ namespace GB
 	{
 		const float start = 0.6f + 1.1f * static_cast<float>(placement.Others.size());
 		SitePlacement s = placement;   // (its Yaw is the spot's: towards the centre with FaceCentre)
-		const auto yawAt = [&](const glm::vec2& p) { return placement.FaceCentre ? FaceYaw(p, placement.Centre) : placement.Yaw; };
+		const auto yawAt = [&](const glm::vec2& p) { return placement.FaceCentre ? FaceYaw(p, placement.FaceTarget ? placement.FaceTarget(p) : placement.Centre) : placement.Yaw; };
 		auto fits = [&](const glm::vec2& p) { s.Yaw = yawAt(p); return SiteFits(s, p).empty(); };
 		if (s.Prefer)
 		{

@@ -555,12 +555,48 @@ namespace GB
 		return a && a->HasTag("Building.Site") && a->HasTag("Building.Ready");
 	}
 
+	void Tribe::UpdateVillagePlan()
+	{
+		std::vector<std::string> living;
+		int killed = 0;
+		const ITribeBody* body = nullptr;
+		for (const TribeMember& m : m_Members)
+		{
+			if (m.Dead) { if (m.Cause == "Wounds") ++killed; continue; }   // (Wounds: killed in a fight, H14)
+			living.push_back(m.Name);
+			if (!body && m.Body) body = m.Body;
+		}
+		const std::vector<std::string> lineages = DenseLineages(m_Society, living);
+		std::vector<glm::vec2> neighbours;
+		if (m_Outside.Ground)
+		{
+			std::vector<GroundRect> rects;
+			m_Outside.Ground(*this, rects);
+			for (const GroundRect& r : rects) neighbours.push_back(r.Centre);
+		}
+		std::function<float(const glm::vec2&)> depth;
+		std::function<bool(const glm::vec2&)> dry;
+		if (body)
+		{
+			depth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); };
+			dry = [body](const glm::vec2& p) { return body->CanStandAt(p) && body->WaterDepthAt(p) <= kWetDepth; };
+		}
+		const VillageSiteFacts facts = ProbeVillageSite(Config.Economy.Camp, m_Ground, depth, Soil(), FieldsWanted() > 0, neighbours, killed, static_cast<int>(lineages.size()));
+		if (m_Village.Update(DefaultVillageLayoutRules(), Settled(), facts, Config.Economy.Camp, m_ClanName, static_cast<int>(living.size()), lineages, dry))
+		{
+			char t[48];
+			std::snprintf(t, sizeof t, "%6.1f ", m_Time);
+			m_Journal.Lines().push_back(std::string(t) + "the village grows as a " + m_Village.Grammar() + " from now on (" + m_Village.Line() + ")");
+		}
+	}
+
 	void Tribe::PlanSettlement(float dt)
 	{
 		if (!m_Buildings) return;
 		m_PlanTimer += dt;
 		if (m_PlanTimer < Config.PlanSeconds) return;
 		m_PlanTimer = 0.0f;
+		UpdateVillagePlan();   // the village's grammar (GB/Game/VillageLayout.h): the camp's until it settles
 		// T255: a finished store building keeps the clan's things itself (ClanStores: no stockpile of its own, as H18 made; an older save's moves in)
 		// what the open sites still lack goes to the economy as a demand (its plan makes what it can, its gather jobs ask for the rest)
 		{
@@ -708,15 +744,20 @@ namespace GB
 			}
 			// the village's layout (GB/Game/VillageLayout.h): each building likes its band from the centre and faces the plaza; nothing but the
 			// hearth, the lore stone and the totem stands in the plaza. A preference added to the others, never a veto on building.
-			LayoutPlacement(where, def, Config.Economy.Camp);
-			if (const VillageGrammar* grammar = DefaultVillageLayoutRules().Pick())
+			const LayoutFrame frame = VillageFrame();
+			std::string lineage;   // a household's house in a clusters village stands by its lineage's anchor
+			if (!forWhom.empty())
+				for (const TribeHousehold& h : Households())
+					if (h.Id == forWhom) lineage = HouseholdLineage(m_Society, h.Members, frame);
+			LayoutPlacement(where, def, frame, lineage);
+			if (frame.Grammar)
 			{
 				const float reach = std::max(Config.Exploration.HomeRadius, 20.0f);
 				where.Rings = std::max(where.Rings, std::max(5, static_cast<int>((VillageReach() - where.SiteRadius) / 3.0f)));
-				where.Prefer = [this, before = where.Prefer, grammar, d = &def, reach](const glm::vec2& p)
+				where.Prefer = [this, before = where.Prefer, frame, d = &def, reach, lineage](const glm::vec2& p)
 				{
-					const float base = before ? before(p) : -0.5f * glm::distance(p, Config.Economy.Camp) / reach;
-					return base + LayoutScore(*grammar, *d, p, Config.Economy.Camp);
+					const float base = before ? before(p) : LayoutPull(frame, p, reach);   // (a line village grows along its street)
+					return base + LayoutScoreIn(frame, *d, p, lineage);
 				};
 			}
 			if (const std::optional<SiteSpot> spot = PlaceSiteTurned(where))

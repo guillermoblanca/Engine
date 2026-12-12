@@ -369,7 +369,11 @@ namespace GB
 					where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 					where.Prefer = [this, &ctx, home, reach](const glm::vec2& p) { return std::log1p(HouseholdWork(ctx, home, p)) - 2.0f * glm::distance(p, ctx.Config.Economy.Camp) / reach; };
 					std::string site;
-					LayoutPlacement(where, *pick, ctx.Config.Economy.Camp);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+					LayoutFrame frame;
+					ctx.ColonyDo->VillageLayoutOf(frame);
+					const std::string lineage = HouseholdLineage(ctx.People, homeless->Members, frame);
+					LayoutPlacement(where, *pick, frame, lineage);   // out of the plaza, facing it, by its lineage's anchor (GB/Game/VillageLayout.h)
+					if (frame.Grammar) where.Prefer = [before = where.Prefer, frame, d = pick, lineage](const glm::vec2& p) { return before(p) + LayoutScoreIn(frame, *d, p, lineage); };
 					if (const std::optional<SiteSpot> spot = PlaceSiteTurned(where); spot && ctx.ColonyDo->StartSite(pick->Id, spot->Pos, &site, spot->Yaw).empty() && !site.empty())
 					{
 						m_Homes[site] = home.Id;
@@ -414,7 +418,11 @@ namespace GB
 		const glm::vec2 old = house->Pos;
 		where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 		where.Prefer = [old](const glm::vec2& p) { return -glm::distance(p, old); };   // as near the old house as it fits
-		LayoutPlacement(where, *better, ctx.Config.Economy.Camp);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+		{
+			LayoutFrame frame;
+			ctx.ColonyDo->VillageLayoutOf(frame);
+			LayoutPlacement(where, *better, frame, HouseholdLineage(ctx.People, who->Members, frame));   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+		}
 		const std::optional<SiteSpot> spot = PlaceSiteTurned(where);
 		if (!spot) return false;
 		std::string site;

@@ -562,7 +562,9 @@ namespace GB
 		const glm::vec2 near = old->Pos;
 		where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 		where.Prefer = [near](const glm::vec2& p) { return -glm::distance(p, near); };   // as near the old store as it fits
-		LayoutPlacement(where, *better, ctx.Config.Economy.Camp);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+		LayoutFrame frame;
+		ctx.ColonyDo->VillageLayoutOf(frame);
+		LayoutPlacement(where, *better, frame);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
 		const std::optional<SiteSpot> spot = PlaceSiteTurned(where);
 		if (!spot) return;
 		const std::string oldName = old->Name;

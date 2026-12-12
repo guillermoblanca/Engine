@@ -1,11 +1,14 @@
 // The layout of a village (see VillageLayout.h).
 #include "GB/Game/VillageLayout.h"
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/Society.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <set>
 
 namespace GB
 {
@@ -37,9 +40,20 @@ namespace GB
 		if (section == doc.end()) return {};
 		if (!section->is_object()) return "layouts: expected an object";
 		for (const auto& [key, v] : section->items())
-			if (key != "default" && key != "grammars" && key != "note") return "layouts: unknown key '" + key + "'";
+			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess") return "layouts: unknown key '" + key + "'";
 		VillageLayoutRules r = live;
 		std::string error;
+		if (!Number(*section, "bias", r.Bias, 0.0f, 0.9f, error, "layouts") || !Number(*section, "hysteresis", r.Hysteresis, 0.0f, 5.0f, error, "layouts")) return error;
+		if (const auto m = section->find("reassess"); m != section->end())
+		{
+			if (!m->is_array()) return "layouts.reassess: an array of people counts, rising";
+			r.Reassess.clear();
+			for (const Json& n : *m)
+			{
+				if (!n.is_number_integer() || n.get<int>() < 1 || (!r.Reassess.empty() && n.get<int>() <= r.Reassess.back())) return "layouts.reassess: an array of people counts, rising";
+				r.Reassess.push_back(n.get<int>());
+			}
+		}
 		if (const auto g = section->find("grammars"); g != section->end())
 		{
 			if (!g->is_object()) return "layouts.grammars: expected an object of id -> grammar";
@@ -48,7 +62,8 @@ namespace GB
 				const std::string where = "layouts.grammars." + id;
 				if (!o.is_object()) return where + ": expected an object";
 				for (const auto& [key, v] : o.items())
-					if (key != "name" && key != "plazaRadius" && key != "face" && key != "bandWeight" && key != "bandScale" && key != "bands" && key != "note")
+					if (key != "name" && key != "plazaRadius" && key != "face" && key != "bandWeight" && key != "bandScale" && key != "bands" && key != "note"
+						&& key != "shape" && key != "axis" && key != "axisLength" && key != "anchorRadius" && key != "homeBand" && key != "score")
 						return where + ": unknown key '" + key + "'";
 				VillageGrammar d;
 				d.Id = id;
@@ -56,6 +71,42 @@ namespace GB
 				if (!Number(o, "plazaRadius", d.PlazaRadius, 0.0f, 60.0f, error, where) || !Number(o, "bandWeight", d.BandWeight, 0.0f, 10.0f, error, where)
 					|| !Number(o, "bandScale", d.BandScale, 1.0f, 200.0f, error, where))
 					return error;
+				if (!Number(o, "axisLength", d.AxisLength, 4.0f, 1000.0f, error, where) || !Number(o, "anchorRadius", d.AnchorRadius, 4.0f, 200.0f, error, where)) return error;
+				if (const auto f = o.find("shape"); f != o.end())
+				{
+					if (!f->is_string() || (f->get<std::string>() != "ring" && f->get<std::string>() != "line" && f->get<std::string>() != "clusters")) return where + ".shape: ring, line or clusters";
+					d.Shape = f->get<std::string>();
+				}
+				if (const auto f = o.find("axis"); f != o.end())
+				{
+					if (!f->is_string() || (f->get<std::string>() != "water" && f->get<std::string>() != "neighbour")) return where + ".axis: water or neighbour";
+					d.Axis = f->get<std::string>();
+				}
+				if (const auto b = o.find("homeBand"); b != o.end())
+				{
+					if (!b->is_array() || b->size() != 2 || !(*b)[0].is_number() || !(*b)[1].is_number() || (*b)[0].get<float>() < 0.0f || (*b)[1].get<float>() <= (*b)[0].get<float>())
+						return where + ".homeBand: [min, max] in metres, 0 <= min < max";
+					d.HomeBand = { (*b)[0].get<float>(), (*b)[1].get<float>() };
+				}
+				if (const auto sc = o.find("score"); sc != o.end())
+				{
+					if (!sc->is_object()) return where + ".score: an object of factor -> weight";
+					static const std::pair<const char*, float GrammarWeights::*> kWeights[] = { { "base", &GrammarWeights::Base }, { "water", &GrammarWeights::Water },
+						{ "slope", &GrammarWeights::Slope }, { "threat", &GrammarWeights::Threat }, { "fertile", &GrammarWeights::Fertile },
+						{ "lineages", &GrammarWeights::Lineages }, { "neighbour", &GrammarWeights::Neighbour } };
+					for (const auto& [key, v] : sc->items())
+					{
+						bool known = false;
+						for (const auto& [name, member] : kWeights)
+							if (key == name)
+							{
+								if (!v.is_number() || v.get<float>() < -5.0f || v.get<float>() > 5.0f) return where + ".score." + key + ": a weight in -5..5";
+								d.Score.*member = v.get<float>();
+								known = true;
+							}
+						if (!known) return where + ".score: unknown factor '" + key + "'";
+					}
+				}
 				if (const auto f = o.find("face"); f != o.end())
 				{
 					if (!f->is_string() || (f->get<std::string>() != "plaza" && f->get<std::string>() != "none")) return where + ".face: plaza or none";
@@ -138,39 +189,325 @@ namespace GB
 		return -g.BandWeight * out / std::max(1.0f, g.BandScale);
 	}
 
+	// ---- phase 2
+
+	float LineagesFactor(int lineages) { return std::clamp((static_cast<float>(lineages) - 2.0f) / 4.0f, 0.0f, 1.0f); }
+
+	float GrammarFit(const VillageGrammar& g, const VillageSiteFacts& f)
+	{
+		const GrammarWeights& w = g.Score;
+		return w.Base + w.Water * f.Water + w.Slope * f.Slope + w.Threat * f.Threat + w.Fertile * f.Fertile + w.Lineages * LineagesFactor(f.Lineages)
+			+ w.Neighbour * f.Neighbour;
+	}
+
+	float GrammarBias(const std::string& seedKey, const std::string& grammar, float bias)
+	{
+		uint32_t h = 2166136261u;   // FNV-1a: the same on every platform
+		for (const char c : seedKey + "|" + grammar) { h ^= static_cast<uint8_t>(c); h *= 16777619u; }
+		h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 12;
+		const float u = static_cast<float>(h % 10007u) / 10006.0f;   // 0..1
+		return 1.0f + bias * (2.0f * u - 1.0f);
+	}
+
+	std::string ChooseGrammar(const VillageLayoutRules& rules, const VillageSiteFacts& f, const std::string& seedKey, const std::string& current,
+		std::map<std::string, float>* scores)
+	{
+		std::string best;
+		float top = -1e30f;
+		for (const auto& [id, g] : rules.Grammars)
+		{
+			const float v = GrammarFit(g, f) * GrammarBias(seedKey, id, rules.Bias);
+			if (scores) (*scores)[id] = v;
+			const float held = id == current ? v + rules.Hysteresis : v;
+			if (held > top) { top = held; best = id; }
+		}
+		return best;
+	}
+
+	VillageSiteFacts ProbeVillageSite(const glm::vec2& centre, const std::function<float(float, float)>& height, const std::function<float(const glm::vec2&)>& waterDepth,
+		const std::function<float(float, float)>& fertility, bool farms, const std::vector<glm::vec2>& neighbours, int killedInFights, int lineages)
+	{
+		VillageSiteFacts f;
+		constexpr int kAngles = 24;
+		auto dir = [](int k) { const float a = static_cast<float>(k) * 6.2831853f / static_cast<float>(kAngles); return glm::vec2(std::sin(a), std::cos(a)); };
+		if (waterDepth)
+			for (float r = 5.0f; r <= 60.0f && f.Water <= 0.0f; r += 5.0f)
+			{
+				glm::vec2 sum(0.0f);
+				int wet = 0;
+				for (int k = 0; k < kAngles; ++k)
+					if (waterDepth(centre + dir(k) * r) > 0.2f) { sum += dir(k); ++wet; }
+				if (wet > 0)
+				{
+					f.Water = std::clamp(1.0f - (r - 15.0f) / 45.0f, 0.0f, 1.0f);
+					f.WaterDir = glm::length(sum) > 1e-3f ? glm::normalize(sum) : glm::vec2(0.0f);
+					if (f.Water <= 0.0f) break;
+				}
+			}
+		if (height)
+		{
+			float lo = 1e30f, hi = -1e30f;
+			for (const float r : { 10.0f, 20.0f })
+				for (int k = 0; k < kAngles; ++k)
+				{
+					const glm::vec2 p = centre + dir(k) * r;
+					if (waterDepth && waterDepth(p) > 0.2f) continue;
+					const float y = height(p.x, p.y);
+					lo = std::min(lo, y);
+					hi = std::max(hi, y);
+				}
+			if (hi >= lo) f.Slope = std::clamp((hi - lo) / 40.0f / 0.3f, 0.0f, 1.0f);   // the drop across 40 m; a grade of 0.3 is 1
+		}
+		if (fertility && farms)
+		{
+			float sum = 0.0f;
+			for (int k = 0; k < kAngles; ++k) { const glm::vec2 p = centre + dir(k) * 30.0f; sum += std::clamp(fertility(p.x, p.y), 0.0f, 1.0f); }
+			f.Fertile = sum / static_cast<float>(kAngles);
+		}
+		f.Threat = std::clamp(static_cast<float>(killedInFights) / 2.0f, 0.0f, 1.0f);
+		f.Lineages = lineages;
+		float nearest = 1e30f;
+		for (const glm::vec2& n : neighbours)
+			if (const float d = glm::distance(n, centre); d < nearest && d > 1e-3f) { nearest = d; f.NeighbourDir = (n - centre) / d; }
+		if (nearest < 1e29f) f.Neighbour = std::clamp(1.0f - (nearest - 100.0f) / 500.0f, 0.0f, 1.0f);
+		return f;
+	}
+
+	std::string LineageOf(const Society& people, const std::string& member)
+	{
+		std::string at = member;
+		for (int guard = 0; guard < 64; ++guard)
+		{
+			const Person* p = people.Find(at);
+			if (!p) break;
+			if (!p->Mother.empty() && people.Find(p->Mother)) at = p->Mother;
+			else if (!p->Father.empty() && people.Find(p->Father)) at = p->Father;
+			else break;
+		}
+		return at;
+	}
+
+	std::vector<std::string> DenseLineages(const Society& people, const std::vector<std::string>& living, int dense)
+	{
+		std::map<std::string, int> count;
+		for (const std::string& m : living) ++count[LineageOf(people, m)];
+		std::vector<std::string> out;
+		for (const auto& [lineage, n] : count) if (n >= dense) out.push_back(lineage);
+		return out;
+	}
+
+	std::string HouseholdLineage(const Society& people, const std::vector<std::string>& members, const LayoutFrame& frame)
+	{
+		for (const std::string& m : members)
+			if (const std::string l = LineageOf(people, m); frame.Anchors.count(l)) return l;
+		return {};
+	}
+
+	const glm::vec2* LayoutAnchor(const LayoutFrame& f, const BuildingDef& def, const std::string& lineage)
+	{
+		if (!f.Grammar || f.Grammar->Shape != "clusters" || lineage.empty() || LayoutZoneOf(def) != "homes") return nullptr;
+		const auto it = f.Anchors.find(lineage);
+		return it == f.Anchors.end() ? nullptr : &it->second;
+	}
+
+	glm::vec2 LayoutTarget(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
+	{
+		if (!f.Grammar) return f.Centre;
+		if (const glm::vec2* anchor = LayoutAnchor(f, def, lineage)) return *anchor;
+		if (f.Grammar->Shape == "line")
+		{
+			const glm::vec2 foot = f.Centre + f.Axis * glm::dot(at - f.Centre, f.Axis);
+			return glm::distance(foot, at) < 0.5f ? f.Centre : foot;   // (on the street itself: towards the centre)
+		}
+		return f.Centre;
+	}
+
+	float LayoutDistance(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
+	{
+		if (f.Grammar && f.Grammar->Shape == "line" && !def.Layout.Plaza) return glm::distance(at, LayoutTarget(f, def, at, lineage));
+		if (const glm::vec2* anchor = LayoutAnchor(f, def, lineage)) return glm::distance(at, *anchor);
+		return glm::distance(at, f.Centre);
+	}
+
+	glm::vec2 LayoutBandIn(const LayoutFrame& f, const BuildingDef& def, const std::string& lineage)
+	{
+		if (!f.Grammar) return glm::vec2(0.0f);
+		if (def.Layout.Band.y <= 0.0f && LayoutAnchor(f, def, lineage)) return f.Grammar->HomeBand;
+		return LayoutBandOf(*f.Grammar, def);
+	}
+
+	float LayoutScoreIn(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
+	{
+		if (!f.Grammar) return 0.0f;
+		const VillageGrammar& g = *f.Grammar;
+		const glm::vec2 band = LayoutBandIn(f, def, lineage);
+		float out = 0.0f;
+		if (band.y > 0.0f)
+		{
+			const float d = LayoutDistance(f, def, at, lineage);
+			out = std::max(0.0f, band.x - d) + std::max(0.0f, d - band.y);
+		}
+		if (g.Shape == "line" && !def.Layout.Plaza)
+			out += 0.5f * std::max(0.0f, std::fabs(glm::dot(at - f.Centre, f.Axis)) - 0.5f * g.AxisLength);
+		return -g.BandWeight * out / std::max(1.0f, g.BandScale);
+	}
+
+	float LayoutPull(const LayoutFrame& f, const glm::vec2& at, float reach)
+	{
+		const glm::vec2 d = at - f.Centre;
+		float metres = glm::length(d);
+		if (f.Grammar && f.Grammar->Shape == "line")
+		{
+			const float along = std::fabs(glm::dot(d, f.Axis));
+			metres = std::sqrt(std::max(0.0f, glm::dot(d, d) - along * along)) + kAlongPull * along;
+		}
+		return -0.5f * metres / std::max(1.0f, reach);
+	}
+
+	bool VillagePlan::Update(const VillageLayoutRules& rules, bool settled, const VillageSiteFacts& facts, const glm::vec2& centre, const std::string& seedKey,
+		int people, const std::vector<std::string>& lineages, const std::function<bool(const glm::vec2&)>& dry)
+	{
+		const std::string before = m_Grammar;
+		const bool moved = glm::distance(centre, m_Centre) > 30.0f;
+		if (moved || settled != m_Settled) { m_Anchors.clear(); m_Mark = -1; m_Threat = false; m_Chosen = false; }
+		m_Settled = settled;
+		m_Centre = centre;
+		m_People = people;
+		m_Facts = facts;
+		int mark = -1;
+		for (size_t i = 0; i < rules.Reassess.size(); ++i) if (people >= rules.Reassess[i]) mark = static_cast<int>(i);
+		const bool threat = facts.Threat > 0.0f;
+		if (!settled) m_Grammar = rules.Default;   // the camp's
+		else if (!m_Chosen || mark > m_Mark || (threat && !m_Threat))
+		{
+			m_Scores.clear();
+			m_Grammar = ChooseGrammar(rules, facts, seedKey, m_Chosen ? m_Grammar : std::string(), &m_Scores);   // (on settling: no grammar held yet)
+			m_Chosen = true;
+			m_Mark = mark;
+			m_Threat = threat;
+		}
+		if (m_Grammar != before && !before.empty()) ++m_Changes;
+		const VillageGrammar* g = rules.Find(m_Grammar);
+		if (g && g->Shape == "line")
+		{
+			const glm::vec2 way = g->Axis == "neighbour" ? facts.NeighbourDir : facts.WaterDir;
+			// along the shore: the street runs across the way to the water; towards the neighbour: along the way to it
+			if (glm::dot(way, way) > 1e-6f) m_Axis = g->Axis == "neighbour" ? glm::normalize(way) : glm::normalize(glm::vec2(-way.y, way.x));
+		}
+		if (g && g->Shape == "clusters")
+		{
+			const float start = (GrammarBias(seedKey, "anchors", 1.0f) - 1.0f) * 3.14159f;   // each clan its own turn of the hamlets
+			for (const std::string& lineage : lineages)
+			{
+				if (m_Anchors.count(lineage)) continue;
+				std::optional<glm::vec2> best;
+				float far = -1.0f;
+				for (int k = 0; k < 12; ++k)
+				{
+					const float a = start + static_cast<float>(k) * 0.5236f;
+					const glm::vec2 p = centre + glm::vec2(std::sin(a), std::cos(a)) * g->AnchorRadius;
+					if (dry && !dry(p)) continue;
+					float nearest = 1e30f;
+					for (const auto& [id, q] : m_Anchors) nearest = std::min(nearest, glm::distance(p, q));
+					if (facts.Water > 0.0f) nearest -= 0.25f * g->AnchorRadius * std::max(0.0f, glm::dot(glm::normalize(p - centre), facts.WaterDir));   // (away from the water)
+					if (nearest > far) { far = nearest; best = p; }
+				}
+				if (best) m_Anchors[lineage] = *best;
+			}
+		}
+		return m_Grammar != before && !before.empty();
+	}
+
+	LayoutFrame VillagePlan::Frame(const VillageLayoutRules& rules) const
+	{
+		LayoutFrame f;
+		f.Grammar = rules.Find(m_Grammar);
+		f.Centre = m_Centre;
+		f.Axis = m_Axis;
+		f.Anchors = m_Anchors;
+		return f;
+	}
+
+	std::string VillagePlan::Line() const
+	{
+		char b[320];
+		std::snprintf(b, sizeof b, "village: %s (%s, %d changes, %d people; water %.2f slope %.2f threat %.2f fertile %.2f lineages %d neighbour %.2f; %d anchors; scores",
+			m_Grammar.empty() ? "none" : m_Grammar.c_str(), m_Settled ? "settled" : "camp", m_Changes, m_People, static_cast<double>(m_Facts.Water),
+			static_cast<double>(m_Facts.Slope), static_cast<double>(m_Facts.Threat), static_cast<double>(m_Facts.Fertile), m_Facts.Lineages,
+			static_cast<double>(m_Facts.Neighbour), static_cast<int>(m_Anchors.size()));
+		std::string out = b;
+		for (const auto& [id, v] : m_Scores) { std::snprintf(b, sizeof b, " %s %.2f", id.c_str(), static_cast<double>(v)); out += b; }
+		return out + ")";
+	}
+
 	void LayoutPlacement(SitePlacement& where, const BuildingDef& def, const glm::vec2& centre)
 	{
-		where.Centre = centre;
+		LayoutPlacement(where, def, RingFrame(DefaultVillageLayoutRules().Pick(), centre));
+	}
+
+	void LayoutPlacement(SitePlacement& where, const BuildingDef& def, const LayoutFrame& frame, const std::string& lineage)
+	{
+		where.Centre = frame.Centre;
 		where.PlazaRadius = 0.0f;
 		where.FaceCentre = false;
-		if (const VillageGrammar* grammar = DefaultVillageLayoutRules().Pick())
+		where.FaceTarget = nullptr;
+		if (!frame.Grammar) return;
+		where.PlazaRadius = frame.Grammar->PlazaRadius;
+		where.FaceCentre = LayoutFaces(*frame.Grammar, def);
+		if (where.FaceCentre && (frame.Grammar->Shape != "ring" || !frame.Anchors.empty()))
+			where.FaceTarget = [frame, d = &def, lineage](const glm::vec2& p) { return LayoutTarget(frame, *d, p, lineage); };
+	}
+
+	namespace
+	{
+		// a piece's lineage as the measure sees it: a house of a clusters village counts to its nearest anchor
+		std::string MeasuredLineage(const LayoutFrame& f, const LayoutPiece& p)
 		{
-			where.PlazaRadius = grammar->PlazaRadius;
-			where.FaceCentre = LayoutFaces(*grammar, def);
+			if (!f.Grammar || f.Grammar->Shape != "clusters" || LayoutZoneOf(*p.Def) != "homes" || f.Anchors.empty()) return {};
+			std::string best;
+			float d = 1e30f;
+			for (const auto& [id, q] : f.Anchors) if (const float e = glm::distance(p.Pos, q); e < d) { d = e; best = id; }
+			return best;
+		}
+		float Widest(const LayoutFrame& f)
+		{
+			float widest = 0.0f;
+			for (const auto& [zone, band] : f.Grammar->Bands) widest = std::max(widest, band.y);
+			if (f.Grammar->Shape == "line") widest = std::max(widest, 0.5f * f.Grammar->AxisLength + 10.0f);
+			if (f.Grammar->Shape == "clusters") widest = std::max(widest, f.Grammar->AnchorRadius + f.Grammar->HomeBand.y);
+			return widest;
 		}
 	}
 
 	LayoutStats MeasureLayout(const VillageGrammar& g, const std::vector<LayoutPiece>& pieces, const glm::vec2& centre)
 	{
+		return MeasureLayout(RingFrame(&g, centre), pieces);
+	}
+
+	LayoutStats MeasureLayout(const LayoutFrame& f, const std::vector<LayoutPiece>& pieces)
+	{
 		LayoutStats s;
+		if (!f.Grammar) return s;
+		const VillageGrammar& g = *f.Grammar;
 		s.Grammar = g.Id;
 		std::map<std::string, std::vector<float>> distances;
 		std::map<std::string, glm::vec2> bearings;
 		float error = 0.0f;
-		float widest = 0.0f;
-		for (const auto& [zone, band] : g.Bands) widest = std::max(widest, band.y);
+		const float widest = Widest(f);
 		for (const LayoutPiece& p : pieces)
 		{
 			if (!p.Def || (p.Def->Module.Any() && !p.Def->Module.Standalone)) continue;   // (a yard's module stands where its house is)
-			const float d = glm::distance(p.Pos, centre);
+			const float d = glm::distance(p.Pos, f.Centre);
 			if (widest > 0.0f && d > widest) { ++s.Elsewhere; continue; }
 			++s.Count;
 			const std::string zone = LayoutZoneOf(*p.Def);
+			const std::string lineage = MeasuredLineage(f, p);
 			distances[zone].push_back(d);
-			if (d > 1e-3f) bearings[zone] += (p.Pos - centre) / d;
-			const glm::vec2 band = LayoutBandOf(g, *p.Def);
-			if (band.y > 0.0f) { ++s.Banded; if (d >= band.x && d <= band.y) ++s.InBand; }
-			if (LayoutFaces(g, *p.Def)) { ++s.Facing; error += FacingError(p.Pos, p.Yaw, centre); }
+			if (d > 1e-3f) bearings[zone] += (p.Pos - f.Centre) / d;
+			const glm::vec2 band = LayoutBandIn(f, *p.Def, lineage);
+			const float bd = LayoutDistance(f, *p.Def, p.Pos, lineage);
+			if (band.y > 0.0f) { ++s.Banded; if (bd >= band.x && bd <= band.y) ++s.InBand; }
+			if (LayoutFaces(g, *p.Def)) { ++s.Facing; error += FacingError(p.Pos, p.Yaw, LayoutTarget(f, *p.Def, p.Pos, lineage)); }
 			if (g.PlazaRadius > 0.0f && !LayoutInPlaza(*p.Def) && d < g.PlazaRadius) ++s.InPlaza;
 		}
 		for (auto& [zone, list] : distances)
@@ -208,22 +545,30 @@ namespace GB
 
 	std::string LayoutCsv(const std::string& clan, const VillageGrammar& g, const std::vector<LayoutPiece>& pieces, const glm::vec2& centre)
 	{
-		float widest = 0.0f;
-		for (const auto& [zone, band] : g.Bands) widest = std::max(widest, band.y);
+		return LayoutCsv(clan, RingFrame(&g, centre), pieces);
+	}
+
+	std::string LayoutCsv(const std::string& clan, const LayoutFrame& f, const std::vector<LayoutPiece>& pieces)
+	{
+		if (!f.Grammar) return {};
+		const float widest = Widest(f);
 		std::string out;
 		char b[384];
 		for (const LayoutPiece& p : pieces)
 		{
 			if (!p.Def || (p.Def->Module.Any() && !p.Def->Module.Standalone)) continue;
-			const glm::vec2 d = p.Pos - centre;
+			const glm::vec2 d = p.Pos - f.Centre;
 			const float dist = glm::length(d);
 			const float bearing = dist > 1e-3f ? glm::degrees(std::atan2(d.x, d.y)) : 0.0f;
-			const glm::vec2 band = LayoutBandOf(g, *p.Def);
-			const bool faces = LayoutFaces(g, *p.Def);
+			const std::string lineage = MeasuredLineage(f, p);
+			const glm::vec2 band = LayoutBandIn(f, *p.Def, lineage);
+			const float bd = LayoutDistance(f, *p.Def, p.Pos, lineage);
+			const bool faces = LayoutFaces(*f.Grammar, *p.Def);
 			std::snprintf(b, sizeof b, "%s,%s,%s,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%d,%d,%d,%d\n", clan.c_str(), p.Def->Id.c_str(),
 				LayoutZoneOf(*p.Def).c_str(), static_cast<double>(p.Pos.x), static_cast<double>(p.Pos.y), static_cast<double>(dist), static_cast<double>(bearing),
-				static_cast<double>(p.Yaw), static_cast<double>(faces ? FacingError(p.Pos, p.Yaw, centre) : 0.0f), static_cast<double>(band.x), static_cast<double>(band.y),
-				band.y > 0.0f && dist >= band.x && dist <= band.y ? 1 : 0, faces ? 1 : 0, p.Done ? 1 : 0, widest > 0.0f && dist > widest ? 1 : 0);
+				static_cast<double>(p.Yaw), static_cast<double>(faces ? FacingError(p.Pos, p.Yaw, LayoutTarget(f, *p.Def, p.Pos, lineage)) : 0.0f),
+				static_cast<double>(band.x), static_cast<double>(band.y), band.y > 0.0f && bd >= band.x && bd <= band.y ? 1 : 0, faces ? 1 : 0, p.Done ? 1 : 0,
+				widest > 0.0f && dist > widest ? 1 : 0);
 			out += b;
 		}
 		return out;

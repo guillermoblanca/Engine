@@ -159,7 +159,13 @@ Nunca azar sin semilla en la colocación.
   piedra del saber y tótem en su borde, orientación hacia la plaza (yaw en pasos de 15°; también la casa de un hogar sin casa, la casa
   mejor y el almacén mejor, con `LayoutPlacement`, que guardan su propia preferencia de sitio). Test `village_layout`. Las bandas solo pesan
   en el planificador general: la casa de un hogar sigue prefiriendo cerca de su trabajo (fase 3).
-- **Fase 2 — Ejes y tres gramáticas**: estado de gramática por clan, `river_line` y `lineage_clusters`, anclas de terreno, mercado hacia el
+- **Fase 2 — Ejes y tres gramáticas** (en curso, 2026-12-12): hecho `VillagePlan` (el clan usa `hearth_ring` hasta asentarse; al asentarse
+  puntúa cada gramática por agua, pendiente, amenaza (muertos en peleas), fertilidad si cultiva, linajes con parentela densa y vecino
+  cercano, con un gusto propio de ±15 % por clan, y la reevalúa a 15/30/60/100 personas o con la primera amenaza, con histéresis 0,1);
+  formas `line` (`river_line` a lo largo de la orilla, `road_line` hacia el vecino: bandas contadas desde la calle, puertas a la calle,
+  `LayoutPull` estira el pueblo a lo largo de ella) y `clusters` (`lineage_clusters`: un ancla por linaje alrededor de un núcleo común,
+  la casa de cada hogar junto a la de su linaje). `GBSim --report` da la línea `village:`; `GBSim --layout-demo --out=f.csv` y
+  `tools/village_layout_png.py f.csv out.png --river` dibujan las gramáticas en un mismo sitio. Falta de la fase: estado de gramática por clan, `river_line` y `lineage_clusters`, anclas de terreno, mercado hacia el
   vecino, campos con sur, agua y banda, ejes de camino sembrados en `Trails`.
 - **Fase 3 — Oficios que dejan huella**: la casa puntúa por dónde trabaja su hogar, `repel` para horno, herrero y curtido. Que el viaje al
   trabajo no empeore.

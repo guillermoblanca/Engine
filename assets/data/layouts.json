@@ -1,5 +1,5 @@
 {
-  "note": "The layout of a village (GB/Game/VillageLayout.h; design in docs/SIGUIENTES_PASOS.md, Identidad visual V2): a grammar says how far from the village's centre (the camp) each zone of buildings likes to stand (bands, metres), the plaza kept free round the centre (only buildings with layout.plaza stand in it), and which way the buildings face (plaza: the door to the centre). A preference added to the planner's score, never a veto: out of its band a building costs bandWeight for every bandScale metres, and still goes up where there is room. A building's own layout block in buildings.json (band, face, plaza) wins over its zone's. Phase 1: one grammar, hearth_ring; river_line, lineage_clusters and the others come with the choice of grammar by site (phase 2).",
+  "note": "The layout of a village (GB/Game/VillageLayout.h; design in docs/DISTRIBUCION_PUEBLO.md): a grammar says where each zone of buildings likes to stand (bands, metres), the plaza kept free round the centre (only buildings with layout.plaza stand in it) and which way the buildings face. A preference added to the planner's score, never a veto: out of its band a building costs bandWeight for every bandScale metres, and still goes up where there is room. A building's own layout block in buildings.json (band, face, plaza) wins over its zone's. Shapes: ring (bands from the centre), line (bands are metres off a street through the centre, along the shore or towards the nearest clan; past half its axisLength a building pays as out of its band, half), clusters (each lineage with dense kin gets an anchor anchorRadius from the centre and its households' houses stand homeBand from it; the rest round the centre as a ring). 'default' is the camp's: an unsettled clan always uses it. Once settled, the clan scores every grammar: score.base + each weight x its site's fact (0..1: water near, slope, threat lived, fertile farmland, lineages with dense kin, a clan near), times its own taste 1 +- bias (seed: the clan); the one in use keeps it unless another beats it by hysteresis, weighed again at the 'reassess' people counts or when a threat first comes. A new grammar is only for the buildings still to come.",
   "layouts": {
     "default": "hearth_ring",
     "grammars": {
@@ -11,16 +11,210 @@
         "bandWeight": 1.2,
         "bandScale": 10.0,
         "bands": {
-          "sacred": [ 4.0, 12.0 ],
-          "civic": [ 6.0, 16.0 ],
-          "homes": [ 8.0, 22.0 ],
-          "store": [ 8.0, 20.0 ],
-          "food": [ 8.0, 24.0 ],
-          "craft": [ 12.0, 30.0 ],
-          "market": [ 14.0, 40.0 ],
-          "farm": [ 14.0, 60.0 ]
+          "sacred": [
+            4.0,
+            12.0
+          ],
+          "civic": [
+            6.0,
+            16.0
+          ],
+          "homes": [
+            8.0,
+            22.0
+          ],
+          "store": [
+            8.0,
+            20.0
+          ],
+          "food": [
+            8.0,
+            24.0
+          ],
+          "craft": [
+            12.0,
+            30.0
+          ],
+          "market": [
+            14.0,
+            40.0
+          ],
+          "farm": [
+            14.0,
+            60.0
+          ]
+        },
+        "shape": "ring",
+        "score": {
+          "base": 0.5,
+          "threat": 0.3,
+          "slope": -0.1
+        }
+      },
+      "river_line": {
+        "name": "River line",
+        "note": "A street along the shore: houses on both sides with their doors to it, the plaza where the street meets the camp, workshops and fields further off the street. Taken where water is near and the ground flat.",
+        "shape": "line",
+        "axis": "water",
+        "axisLength": 80.0,
+        "plazaRadius": 5.0,
+        "face": "plaza",
+        "bandWeight": 1.2,
+        "bandScale": 10.0,
+        "bands": {
+          "sacred": [
+            2.0,
+            10.0
+          ],
+          "civic": [
+            3.0,
+            10.0
+          ],
+          "homes": [
+            4.0,
+            12.0
+          ],
+          "store": [
+            5.0,
+            14.0
+          ],
+          "food": [
+            5.0,
+            16.0
+          ],
+          "craft": [
+            8.0,
+            22.0
+          ],
+          "market": [
+            3.0,
+            14.0
+          ],
+          "farm": [
+            12.0,
+            50.0
+          ]
+        },
+        "score": {
+          "base": 0.05,
+          "water": 0.75,
+          "slope": -0.3,
+          "threat": -0.2
+        }
+      },
+      "road_line": {
+        "name": "Road line",
+        "note": "A street towards the nearest clan, where the trade comes from: houses along it with their doors to it, the market by the street.",
+        "shape": "line",
+        "axis": "neighbour",
+        "axisLength": 80.0,
+        "plazaRadius": 5.0,
+        "face": "plaza",
+        "bandWeight": 1.2,
+        "bandScale": 10.0,
+        "bands": {
+          "sacred": [
+            2.0,
+            10.0
+          ],
+          "civic": [
+            3.0,
+            10.0
+          ],
+          "homes": [
+            4.0,
+            12.0
+          ],
+          "store": [
+            5.0,
+            14.0
+          ],
+          "food": [
+            5.0,
+            16.0
+          ],
+          "craft": [
+            8.0,
+            22.0
+          ],
+          "market": [
+            3.0,
+            12.0
+          ],
+          "farm": [
+            12.0,
+            50.0
+          ]
+        },
+        "score": {
+          "base": 0.1,
+          "neighbour": 0.45,
+          "threat": -0.3,
+          "water": -0.1
+        }
+      },
+      "lineage_clusters": {
+        "name": "Lineage clusters",
+        "note": "Hamlets of each lineage round their own anchor, round a common core (the hearth, the lore stone, the common house and the store). Taken by a clan of several lineages with dense kin.",
+        "shape": "clusters",
+        "anchorRadius": 22.0,
+        "homeBand": [
+          3.0,
+          9.0
+        ],
+        "plazaRadius": 6.0,
+        "face": "plaza",
+        "bandWeight": 1.2,
+        "bandScale": 10.0,
+        "bands": {
+          "sacred": [
+            4.0,
+            12.0
+          ],
+          "civic": [
+            6.0,
+            14.0
+          ],
+          "homes": [
+            8.0,
+            22.0
+          ],
+          "store": [
+            8.0,
+            16.0
+          ],
+          "food": [
+            8.0,
+            24.0
+          ],
+          "craft": [
+            14.0,
+            32.0
+          ],
+          "market": [
+            14.0,
+            40.0
+          ],
+          "farm": [
+            18.0,
+            60.0
+          ]
+        },
+        "score": {
+          "base": 0.1,
+          "lineages": 0.6,
+          "fertile": 0.1,
+          "threat": -0.4
         }
       }
-    }
+    },
+    "bias": 0.15,
+    "hysteresis": 0.1,
+    "reassess": [
+      15,
+      30,
+      60,
+      100
+    ]
   }
 }

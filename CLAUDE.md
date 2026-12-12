@@ -110,8 +110,9 @@
   como preferencia en `Prefer`; `PlaceSiteTurned` gira cada edificio hacia el hogar, también casas y almacenes mejores con `LayoutPlacement`).
   `GBSim --layout=<f.csv>` guarda distancia, rumbo y giro de cada edificio por zona. `hearth_ring` es solo la primera gramática: no hacer
   pueblos circulares por defecto. Regla: la distribución decide dónde, nunca si se construye. La puerta, la huella y los puestos ya respetan el giro (`SiteFrontTurned`). Test
-  `village_layout`. Falta: fases 2-5 (ejes y `river_line`, `lineage_clusters`, oficios, `hill_fort`, `harbour`, `grid_city`), elegir gramática
-  por terreno y cultura con histéresis (hoy siempre la de `default`), pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
+  `village_layout`. Fase 2 en curso (2026-12-12): `VillagePlan` elige al asentarse entre `hearth_ring`, `river_line`, `road_line` y
+  `lineage_clusters` por hechos medidos del sitio, con gusto por clan e histéresis (línea `village:` de `--report`); vista: `GBSim --layout-demo`
+  + `tools/village_layout_png.py`. Falta: campos con sur y agua, ejes en `Trails`, oficios (fase 3), `hill_fort`, `harbour`, `grid_city`, pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
   master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp) y `settlement` falla en master («food keeps longer
   in a camp with a granary»).
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
