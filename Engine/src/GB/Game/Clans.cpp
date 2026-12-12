@@ -115,6 +115,12 @@ namespace GB
 				if (other->Id != id && other->Folk)
 					for (const Field& f : other->Folk->Economy().Fields) FieldGrounds(f, out);   // (T337: a shaped one plot by plot)
 		};
+		o.Known = [this, id](const Tribe&, std::vector<KnownClan>& out)   // the clans it has met: the village's plan weighs a neighbour and trade
+		{
+			for (const auto& other : m_Clans)
+				if (other->Id != id && other->Folk && !other->Folk->Members().empty() && Met(id, other->Id))
+					out.push_back({ other->Folk->Config.Economy.Camp, Relation(id, other->Id)->Trades });
+		};
 		o.NodeHeld = [this, id](const Tribe&, const std::string& node, const glm::vec2& at) -> std::string   // T333: moving it, or on their land
 		{
 			for (const auto& other : m_Clans)

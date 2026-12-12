@@ -99,6 +99,24 @@
 
 ## Pendiente
 
+- **Dirección: de simulación a relato** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Dirección», líneas D0-D5 (lo que ves es verdad, primera hora que
+  enseña jugando, personas distinguibles, capítulos, biomas que obligan a decidir, ritmo de generaciones). Van antes de los pasos 4-7.
+- **Identidad visual** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Identidad visual», V1-V5 (personas, pueblo legible con patrón de casas
+  hacia la plaza, recursos, luz, interfaz tranquila).
+- **Distribución del pueblo** (2026-12-11, `docs/DISTRIBUCION_PUEBLO.md`, provisional ahí): gramáticas de asentamiento por datos
+  (`assets/data/layouts.json`, `GB/Game/VillageLayout.h`). Hecho: fase 0 (línea `layout:` por clan en `GBSim --report`: en banda, error de
+  cara, plaza, legibilidad 0-100) y fase 1 (`hearth_ring`: zona de cada edificio en `buildings.json` con `homes`, `civic`, `sacred`, `market`;
+  bloque `layout` opcional con `band`, `face`, `plaza`; plaza de 6 m reservada en `SiteFits` salvo hogar, piedra del saber y tótem; bandas
+  como preferencia en `Prefer`; `PlaceSiteTurned` gira cada edificio hacia el hogar, también casas y almacenes mejores con `LayoutPlacement`).
+  `GBSim --layout=<f.csv>` guarda distancia, rumbo y giro de cada edificio por zona. `hearth_ring` es solo la primera gramática: no hacer
+  pueblos circulares por defecto. Regla: la distribución decide dónde, nunca si se construye. La puerta, la huella y los puestos ya respetan el giro (`SiteFrontTurned`). Test
+  `village_layout`. Fase 2 en curso (2026-12-12): `VillagePlan` elige al asentarse entre `hearth_ring`, `river_line`, `road_line` y
+  `lineage_clusters` por hechos medidos del sitio, con gusto por clan e histéresis (línea `village:` de `--report`); vista: `GBSim --layout-demo [--town]`
+  + `tools/village_layout_png.py`. Pueblos naturales (`jitter`, `skew`, calle que sigue la orilla) y primera retícula (`grid_city`: `requires`
+  `writing` y casa del consejo o del jefe; `LayoutSnap` pone cada edificio en su parcela). Fase 3, primer corte: `layout.repel` (lo que huele o quema guarda metros de
+  las casas) y `layout.seek` (junto a qué edificio o `zone:<zona>` quiere estar), `LayoutTradeScore`, talleres como trabajo de la casa del
+  hogar, línea `trades:` del informe. Campos al sur y hacia el agua (`fieldSouth`, `fieldWater` en `layouts.json`) y calles y plaza pisadas en `Trails` (`streetWear`, `LayoutStreetPoints`, línea `streets:`). Gramáticas que ocurren en partida (clanes conocidos y comercio en `TribeOutside::Known`, `VillageFactsMoved`, gusto por clan y mundo; 20 semillas: corro 19, río 14, camino 10, linajes 6), solares cívicos (`civicLots`, `layout.lot`), banda `defense`, plaza que cede y `VillagePlan` guardado (`village`; la fixture `tests/data/saves/tribe_k0.json` hay que regenerarla en Windows). Falta: sanador tranquilo y casas de leñador y pescador, `hill_fort`, `harbour`, pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
+  master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp).
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
   y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en

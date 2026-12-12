@@ -87,7 +87,7 @@ namespace GB
 	// Where a member stands to work a site: in front of it (the "work" point of BuildSite), a little to the side for each builder.
 	glm::vec2 SiteFront(const glm::vec2& pos, const BuildingDef& def, float side = 0.0f);
 	// T269: the same point for a building turned `yawDegrees` (as Transform.Rotation.y; 0 is SiteFront exactly).
-	glm::vec2 SiteFrontTurned(const glm::vec2& pos, const BuildingDef& def, float yawDegrees);
+	glm::vec2 SiteFrontTurned(const glm::vec2& pos, const BuildingDef& def, float yawDegrees, float side = 0.0f);
 
 	// What a spot for a new site has to clear.
 	struct SitePlacement
@@ -107,7 +107,20 @@ namespace GB
 		// (as always); set: every spot of `Rings` rings x 24 angles is weighed and the best that fits wins (ties: the first).
 		std::function<float(const glm::vec2&)> Prefer;
 		int Rings = 5;
-		float Yaw = 0.0f;                         // T269: the building turned this many degrees (the player's; the planner's are never turned)
+		float Yaw = 0.0f;                         // T269: the building turned this many degrees (the player's; the planner's: FaceCentre)
+		// The village's layout (GB/Game/VillageLayout.h): no building but one that may (layout.plaza) stands with any of its footprint in the
+		// plaza of PlazaRadius metres round Centre ("in the plaza"; 0: no plaza), and with FaceCentre each spot is tried with the building
+		// turned so its front looks at Centre (FaceYaw), in place of Yaw.
+		glm::vec2 Centre{ 0.0f };
+		float PlazaRadius = 0.0f;
+		bool FaceCentre = false;
+		// Phase 2: the point a building at a spot faces (a street's foot, its lineage's anchor: VillageLayout's LayoutTarget); null: Centre.
+		std::function<glm::vec2(const glm::vec2&)> FaceTarget;
+		// How natural the village looks (VillageGrammar::Jitter, Skew): each spot tried moves up to Jitter metres and a turned building is a 15
+		// degree step off its facing with the chance Skew, both fixed by the spot (the same scene gives the same village).
+		float Jitter = 0.0f, Skew = 0.0f;
+		// A planned layout's lots (a grid: VillageLayout's LayoutSnap): each spot tried moves onto its lot before the Jitter; null: as it is.
+		std::function<glm::vec2(const glm::vec2&)> Snap;
 		// O5: the clan's work reach (GB/Game/WorkReach.h): a spot farther than ReachRadius from ReachCentre does not fit ("outside_reach ..."). 0: none
 		glm::vec2 ReachCentre{ 0.0f };
 		float ReachRadius = 0.0f;
@@ -125,6 +138,10 @@ namespace GB
 
 	// Rings round the camp, each building at its own angle: the first spot that fits, or nothing. The same scene gives the same place.
 	std::optional<glm::vec2> PlaceSite(const SitePlacement& placement);
+	// The same, with the yaw the building stands at there (SitePlacement::FaceCentre: towards the centre; else its Yaw). The plaza (PlazaRadius)
+	// gives way when nothing fits outside it: a preference, never a veto on building.
+	struct SiteSpot { glm::vec2 Pos{ 0.0f }; float Yaw = 0.0f; };
+	std::optional<SiteSpot> PlaceSiteTurned(const SitePlacement& placement);
 
 	// T215: where a field of `plots` plots (`columns` a row, `spacing` m apart, the first at the origin: Field::PlotPos) is marked out. The wanted
 	// origin when every plot is on free ground (`free`: a member can stand there, no rock, trunk or water); else the nearest origin that has it, on

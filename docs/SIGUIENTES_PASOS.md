@@ -32,6 +32,179 @@ detallado: el clan completo que se juega en el editor, en 3D.
 
 ---
 
+## Dirección: de simulación a relato (2026-12-11)
+
+La simulación ya tiene casi todo: nombres, parejas, hijos, rumores, reputación, crónica (`ClanJournal`, `Chronicle`, `WorldHistory`),
+fases del dios (`WorldDirector`, `director.json` `stages`) y una guía (`ColonyGuide`, `tutorial.json`). Falta que el jugador la **lea como
+una historia**. Estas seis líneas van por delante de los pasos 4 a 7 de abajo, que amplían sistemas. La revisión de arquitectura (paso 1)
+sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fija los números que D3 y D4 usan, y D2 es la más larga.
+
+### D0. Que lo que ves sea verdad
+
+- **Ya:** cualquier árbol y el sotobosque se convierten en su nodo al talar (`Felling.h`, `FarmZones::Convert`, `SceneryHost::Loose`).
+- **Falta:**
+  - Las rocas del paisaje (`Scenery`, «Rock N») son solo adorno. Que se conviertan en un nodo de piedra igual que los árboles: el mismo
+    camino que `Felling`, con su especie de roca del kit de `rocks.json`.
+  - Un test que recorra lo que se dibuja en un mapa (árboles, sotobosque, rocas, arbustos) y compruebe que cada pieza da algo o está en una
+    lista de adornos declarados.
+  - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
+    sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.
+- **Hecho cuando:** picar una roca grande da piedra, y el test de lo dibujado pasa en las semillas de los biomas del banco.
+
+### D1. Una primera hora que enseñe jugando
+
+- **Ya:** `tutorial.json` con pasos que se cierran solos (`settled`, `fire`, `site`, `built`).
+- **Falta:**
+  - Que los pasos sean objetivos de supervivencia con reloj, no recorridos por la interfaz: explora, elige sitio, asiéntate, comida para
+    dos días, fuego antes de la primera noche.
+  - Nuevos `done`: `food_days`, `shelter`, `night_survived`.
+  - Una cuenta atrás visible hasta el anochecer.
+  - Una flecha sobre el mundo (`point: world`) hacia el recurso o el sitio que hace falta.
+  - Textos de dos líneas como máximo. Lo de la cámara y el mapa, como pistas que salen solo si el jugador no lo ha hecho.
+  - Que la primera noche sin fuego tenga consecuencia (frío y ánimo) y la crónica la cuente.
+- **Hecho cuando:** un test de editor juega la primera hora siguiendo solo las flechas y llega a la primera noche con fuego y comida, y
+  ningún paso pasa de dos líneas.
+
+### D2. Personas, no maniquíes
+
+- **Ya:** todos son el X Bot (`packs/full/X Bot.fbx`). Los genes y la edad existen (`society.json` `genes`, `childHeight`).
+- **Falta:**
+  - Una apariencia por persona como función pura de sus genes, su edad y su clan, en GB_Sim y sin GPU: altura, complexión, tono de piel y
+    pelo, canas, encorvarse de viejo.
+  - Ropa según las técnicas (`hide_working`: pieles; `weaving`: tela) y la herramienta del oficio en la mano.
+  - El render tiñe y escala cada instancia del mismo modelo. Es la arista de Sim a Render permitida: datos, no tipos de GPU; comprobarlo con
+    `gb_deps.py`.
+  - Un retrato en la ficha de la persona.
+  - Al morir, una tumba o un túmulo en el poblado, y su línea en la crónica.
+- **Hecho cuando:** una captura de 12 personas de un clan permite distinguir niños, viejos, parejas y oficios. Con un test `imagen`.
+
+### D3. Un horizonte: capítulos
+
+- **Ya:** las fases del dios (`DirectorStageDef` con metas `population`, `building`, `techs`, `no_hunger_winter`, `peace`), pero solo en
+  el modo dios.
+- **Falta:**
+  - Capítulos del clan del jugador en datos (`chapters.json`) con los mismos tipos de meta y otros nuevos: primer invierno, primera aldea
+    (asentado y N casas), primer mercado (trato con otro clan), primera escuela (institución de D5) y primera ciudad.
+  - Siempre visible el siguiente capítulo y lo que le falta.
+  - Al cerrar un capítulo, una tarjeta que lo cuente con nombres sacados de la crónica: quién nació, quién murió, qué se levantó.
+  - La crónica agrupada por capítulos (`StoryKinds`).
+- **Hecho cuando:** en una partida de GBSim larga, el registro muestra los capítulos con su día, y la tarjeta tiene una captura de UI.
+
+### D4. Que el mundo obligue a decidir
+
+- **Ya:** rendimientos por bioma en el resumen del plan, materiales por celda (`WorldMaterial`) y `WorldLab` con informe por bioma.
+- **Falta:**
+  - **Medir:** en `WorldLab` y en GBSim, supervivencia y excedente por bioma. Hoy el desierto es inviable y el templado sobra.
+  - **Objetivo:** todos los biomas son viables con su forma de vida, y ninguno es cómodo sin especializarse.
+  - **Palancas:**
+    - Escasez de materiales por bioma: un bioma sin piedra o sin madera empuja a comerciar.
+    - Comercio de materiales (paso 5.1).
+    - Técnicas y edificios propios de cada bioma, que el árbol ya admite como provisiones genéricas: desierto con pozo, adobe, oasis y
+      pastoreo nómada; taiga con ahumadero y reservas de invierno; templado con más competencia y gente.
+- **Hecho cuando:** el informe de `WorldLab` da cada bioma dentro de una banda de supervivencia y excedente fijada aquí, medida antes y
+  después.
+
+### D5. Ritmo de generaciones
+
+- **Ya:** nacimientos con `chance` 0,35 y `spacing` de 1 año. Se aprende por uso (`knowledge.json` `use`) y por escalones con metas de gente
+  y edificios.
+- **Falta:**
+  - Que una técnica pida, en datos de `techs/`:
+    - maestros: alguien vivo que la sepa y tenga edad para enseñarla;
+    - excedente: días de comida guardada;
+    - población;
+    - institución: un edificio de enseñanza a partir de cierto escalón.
+  - Que el saber se pierda si mueren sus maestros sin aprendices.
+  - Nacimientos más espaciados y mortalidad infantil, para que una vida sea un capítulo.
+  - El freno es gente y excedente, no atascarse sin un material.
+- **Medir:** los años por escalón en GBSim con varias semillas. Objetivo inicial: la era 1 en 2-3 generaciones (unos 60 años), con el
+  número fijado aquí cuando se mida.
+- **Hecho cuando:** un test comprueba que una técnica no se aprende sin maestro ni excedente, y el informe da los años por escalón.
+
+---
+
+## Identidad visual (2026-12-11)
+
+Objetivo: al mirar una captura se sabe en qué época estás, quién vive ahí y qué hace cada uno. No se cambia el estilo: se le da identidad.
+Referencia: una pintura de un poblado al atardecer con cabañas de troncos alrededor de la hoguera y la piedra del saber. Cada línea se da por
+buena con una captura del editor que se mira contra esa referencia.
+
+### V1. Personas de verdad (amplía D2)
+
+- **Ya:** todos son el X Bot (`packs/full/X Bot.fbx`) o CesiumMan. Los genes, la edad, la pareja y el oficio existen en la simulación.
+- **Falta:**
+  - Un `Appearance` por persona como función pura de sus genes, su edad, su sexo y su clan (GB_Sim, sin GPU): altura, complexión, tono de
+    piel y de pelo, barba, canas y postura del anciano.
+  - Un modelo base humano con ropa por capas, que se muestran según las técnicas: `hide_working`, pieles; `weaving`, lino.
+  - La herramienta del oficio en la mano: hacha, cesta, haz de leña.
+  - Niños de verdad: proporciones de niño, no un adulto escalado (hoy `childHeight` 0,55).
+- **Hecho cuando:** en una captura de 12 personas del clan, quien conoce a Gala y a Dan los reconoce sin leer el nombre. Con un test
+  `imagen` y la misma semilla.
+
+### V2. Pueblo legible
+
+- **Ya:**
+  - Hogar, tótem y piedra del saber (`lore_stone`).
+  - Patios con vallas (`yards.json`), sendas que salen de caminar (`ClanTrails`) y el almacén que dibuja lo que guarda (`StoreLayout`).
+  - `LayVillage` (`NomadMap.h`), que organiza los pueblos vecinos.
+- **Hecho (2026-12-11), pasos 1 y 2 en su forma mínima** (`docs/DISTRIBUCION_PUEBLO.md`, fases 0 y 1): gramática `hearth_ring` en
+  `assets/data/layouts.json` (bandas por zona, plaza de 6 m, cara hacia la plaza), `GB/Game/VillageLayout.h`, `PlaceSiteTurned` da posición y
+  giro, y el planificador, las casas nuevas y los almacenes mejores giran la puerta hacia el hogar. Medida: línea `layout:` de `GBSim --report`.
+- **Falta:** el resto del patrón (huerto por casa, caminos de cada puerta, variantes por bioma):
+  1. Un patrón de pueblo en datos (`village_patterns.json`):
+     - núcleo con el hogar, la piedra del saber y una plaza libre;
+     - anillo de casas con la puerta hacia la plaza;
+     - huerto y leñera por casa;
+     - un anillo exterior para almacén y talleres, y los campos más allá;
+     - variantes por bioma: corro, calle junto al río, disperso.
+  2. `LotFor(patrón, edificio, lo que hay) -> posición + giro` en GB_Sim. `PlaceSite` prueba antes las parcelas libres y el planificador
+     pasa el giro a `StartSite`, que ya lo admite. La plaza entra en el suelo ocupado (`Taken`).
+  3. Caminos de tierra pisada de cada puerta a la plaza, y de la plaza al agua y a los campos, marcados con `ClanTrails` al terminar cada
+     edificio.
+  4. Un huerto cercado por casa: un módulo `garden` del patio, con parcelas pequeñas y valla de zarzo.
+  5. Arte:
+     - cabaña de troncos con zócalo de piedra, tejado de paja a dos aguas y cuernos en el hastial (falta decidir si es la casa de
+       `timber_framing` y de los tamaños M y L de la choza);
+     - troncos-banco alrededor del hogar;
+     - barriles, cajas y leña fuera de las casas.
+  6. `LayVillage` usa el mismo patrón.
+- **Hecho cuando:** un test `village_layout` comprueba, para N casas, que todas las puertas quedan a menos de 30 grados del centro, que la
+  plaza está libre, que cada casa tiene camino y que la semilla da siempre lo mismo. Además, una captura de un pueblo de 10 casas.
+
+### V3. Recursos que se entienden (amplía D0)
+
+- **Ya:** los marcadores de la guía (`ColonyGuide`: capas y un icono por nodo conocido hasta 150 m) y la tala de cualquier árbol.
+- **Falta:**
+  - Una marca sutil en los árboles talables que se conocen: corte en la corteza o cinta, dibujada en el árbol, no como icono flotante.
+  - Rocas minables con aspecto propio (veta clara) y su icono.
+  - Marcadores agrupados por zona («madera x8», como en el mapa) que se hacen más pequeños con la distancia, con un tope en pantalla.
+- **Hecho cuando:** en la captura de referencia hay como mucho unos 6 marcadores sobre el mundo y se distingue sin icono qué roca se puede
+  picar.
+
+### V4. Luz y atmósfera
+
+- **Ya:** bruma con tinte de sol (`FogTint`), aire por zona, partículas de humo (`Particles.cpp`, `Smoke`) y la hora del día.
+- **Falta:**
+  - Humo que sube de cada hogar y de cada casa con fuego dentro, y se dobla con el viento.
+  - Una niebla baja en el fondo y en los valles al amanecer y al atardecer.
+  - Una toma «atardecer en el poblado» en el banco de biomas, medida contra la referencia.
+- **Hecho cuando:** la toma del banco sube de nota y la captura muestra el humo del hogar.
+
+### V5. Interfaz tranquila (con D1)
+
+- **Ya:** tutorial por pasos, minimapa con capas y barra inferior (`ColonyGuide`, tema de la era 1).
+- **Falta:**
+  - Tarjeta del tutorial de dos líneas, plegable.
+  - El panel de recursos y el minimapa más pequeños y transparentes cuando no hay nada urgente.
+  - Que ningún panel tape el centro de la pantalla.
+  - Auditarlo con la skill `gb-game-ui`: capturas de todos los estados y contraste de los colores.
+- **Hecho cuando:** en la captura a 1080p los paneles ocupan menos del 20 % de la pantalla y el centro queda libre.
+
+Orden: V2 (pasos 1 a 3, sin arte nuevo) y V3 primero, porque cambian la captura con poco. V5 junto con D1. V1 es lo más largo: modelo, ropa
+y rasgos. V4 a ratos.
+
+---
+
 ## Paso 1. Arquitectura, paso 1 (`GB/Scene/`) — prioritario
 
 **Por qué va primero.** `CLAUDE.md` pone la revisión de arquitectura por delante de toda funcionalidad nueva. Además, el paso 2 (dibujar

@@ -24,6 +24,7 @@
 #include "GB/Game/Logistics.h"
 #include "GB/Game/PlayerMember.h"
 #include "GB/Game/Society.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/Game/FoundingRules.h"
 #include "GB/Game/Social.h"
 #include "GB/Game/ClanPerception.h"
@@ -208,7 +209,8 @@ namespace GB
 		int Unbedded() const;
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
 		std::map<std::string, int> ForeignNeeds() const;   // V5: what its production chains want and it knows nowhere to gather (the tin of bronze: it trades for it)
-		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const;   // N7: where a household would go (T10 K13: out of line)
+		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const;
+		float HouseholdCommute() const;   // phase 3 of the village layout: metres from the houses to their work (Households::Commute; -1: no house)   // N7: where a household would go (T10 K13: out of line)
 		// N1b: what a household keeps in its house (its food, by the clan's Property); nullptr = nothing yet
 		const Inventory* Pantry(const std::string& household) const { const auto it = m_Econ.Pantries.find(household); return it != m_Econ.Pantries.end() ? &it->second : nullptr; }
 		// A station is there: the camp's (Config.Econ.Production.CampStations) or a finished building's.
@@ -227,6 +229,10 @@ namespace GB
 		// The same as data, for an interface that draws them: where each is, how far it is built and what it gives once done.
 		using SettlementSite = GB::TribeSettlementSite;
 		std::vector<SettlementSite> SettlementSites() const;
+		// The village's layout (GB/Game/VillageLayout.h, docs/DISTRIBUCION_PUEBLO.md): the camp's grammar until the clan settles, then the one it
+		// chooses from its site, weighed again as it grows; and the frame its new buildings are laid in (grammar, centre, street, lineage anchors).
+		const VillagePlan& Village() const { return m_Village; }
+		LayoutFrame VillageFrame() const;   // (with the village's buildings and sites round it: phase 3's repel and seek)
 		// The pyramid of needs as the clan lives it (JobRules::Survival*): days of food in hand (store and bags), how short of it the clan is (0 = it has
 		// the days it wants, 1 = none) and the lowest tier not covered: "survival" (food), "warmth" (no fire and no roof), "safety" (a member afraid) or
 		// "growth" (everything below is covered: tools, buildings, knowledge, company).
@@ -902,6 +908,7 @@ namespace GB
 			bool ClanKnowsBuilding(const BuildingDef& def) const override;
 			SitePlacement SitePlacementFor(const BuildingDef& def) const override;
 			float VillageReach() const override;
+			void VillageLayoutOf(LayoutFrame& out) const override;
 			std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) override;
 			void ForgetPlacements() override;
 			const std::vector<TribeHousehold>& Households() const override;
@@ -960,7 +967,8 @@ namespace GB
 		SceneryHost m_Scenery;   // T343
 		std::function<bool(const std::string&)> m_KnowsTech;
 		float m_PlanTimer = 0.0f;
-		mutable std::vector<std::pair<std::string, glm::vec2>> m_Placed;   // the sites and buildings of the scene (name, x z), looked up once per tick
+		struct PlacedSpot { std::string Name; glm::vec2 Pos{ 0.0f }; float Yaw = 0.0f; };
+		mutable std::vector<PlacedSpot> m_Placed;   // the sites and buildings of the scene (name, x z, yaw), looked up once per tick
 		mutable double m_PlacedAt = -1.0;
 		mutable size_t m_PlacedSystems = 0;
 		mutable std::shared_ptr<const std::vector<Placed>> m_PlacedOut;   // what Placements() said in this Update (see Placements)
@@ -973,6 +981,7 @@ namespace GB
 		std::unique_ptr<GB::Households> m_HomesPart;
 		std::unique_ptr<GB::WorkReach> m_ReachPart;    // O5: the work reach (GB/Game/WorkReach.h; nothing saved), made in the constructor; never null
 		bool UpgradeHouse();                           // N1c: starts the better house of one household (false: none to do now)
+		void UpdateVillagePlan();                      // measures the site and weighs the grammar (VillagePlan::Update), at each plan
 		float VillageReach() const;                    // how far from the fire the clan builds now: the work reach R (UNI-2), else it grows with its people and buildings
 		int FieldsWanted() const;                      // G2: the fields the clan marks out now (FarmRules::FieldsFor its living members)
 		bool KnowsNearHome(const TribeMember& m, const std::string& item) const;   // a node of `item`, not empty, on the home ground (its memory or the clan's)
@@ -1021,6 +1030,7 @@ namespace GB
 		ProductionPlan m_Plan;
 		StationFinder m_Stations;
 		std::map<std::string, std::map<std::string, int>> m_Demand;   // source -> item -> units
+		VillagePlan m_Village;        // the village's grammar, its axis and the lineages' anchors (saved: "village")
 		TribeOutside m_Outside;       // H13: the clans around (none for a tribe alone)
 		std::function<bool(const std::string&)> m_NameTaken;
 		PlayerSociety m_Players;      // H15: standing and proposals of the players of the clan (saved under "player")

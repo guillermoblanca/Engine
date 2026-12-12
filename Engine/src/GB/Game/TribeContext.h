@@ -24,6 +24,7 @@
 //   - What a component needs and is not here is added when the cut that needs it comes (a reference here, or one service there), not before.
 namespace GB
 {
+	struct LayoutFrame;
 	class ClanJournal;      // (GB/Game/ClanJournal.h; the rest of the core comes with TribeTypes.h)
 	class GameplayWorld;
 	class EntityWorld;
@@ -152,6 +153,7 @@ namespace GB
 		virtual bool ClanKnowsBuilding(const BuildingDef& def) const = 0;      // no technology locks it, or a living member knows one that unlocks it
 		virtual SitePlacement SitePlacementFor(const BuildingDef& def) const = 0;   // what a new site of it must clear now, as the planner sees it
 		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now (UNI-2: the work reach R when the rules have one)
+		virtual void VillageLayoutOf(LayoutFrame& out) const = 0;           // the village's layout now (Tribe::VillageFrame, GB/Game/VillageLayout.h)
 		// a building site of `building` at `at` ("" = started); K13: turned `yawDegrees` (0: not turned, as Tribe::StartSite), for HouseModules' modules
 		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees = 0.0f) = 0;
 		virtual void ForgetPlacements() = 0;                                 // the list Placements() handed out is stale (a building came down)

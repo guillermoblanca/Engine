@@ -10,6 +10,7 @@
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Society.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include "GB/AI/Needs.h"
@@ -21,6 +22,8 @@
 
 namespace GB
 {
+	namespace { constexpr float kStationWork = 40.0f; }   // a station's weight as work, as a node of 40 units
+
 	int Households::Beds(const TribeContext& ctx) const
 	{
 		int beds = 0;
@@ -127,7 +130,58 @@ namespace GB
 			const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity) * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f);
 			v += like * amount * Falloff(glm::distance(e.Pos, at), 25.0f);
 		}
+		// phase 3 (a trade's footprint): the stations its crafters work at count as its work too, like a rich node each
+		float craft = 0.0f;
+		for (const std::string& who : h.Members) if (const TribeMember* m = ctx.Do.FindMember(who)) craft += ctx.Do.MemberWeight(*m, "craft");
+		craft /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
+		if (craft > 0.0f)
+		{
+			const TribePlacedList placed = ctx.Do.Placements();
+			for (const TribePlaced& p : placed)
+				if (p.State.Done && p.Def && (p.Def->Workshop.Workers > 0 || !p.Def->Station.empty()) && glm::distance(p.Pos, at) <= 90.0f)
+					v += craft * kStationWork * Falloff(glm::distance(p.Pos, at), 25.0f);
+		}
 		return v;
+	}
+
+	float Households::Commute(const TribeContext& ctx) const
+	{
+		const TribePlacedList placed = ctx.Do.Placements();
+		float total = 0.0f;
+		int n = 0;
+		for (const TribeHousehold& h : m_Households)
+		{
+			const TribePlaced* house = nullptr;
+			for (const TribePlaced& p : placed) if (p.Name == h.Home && p.State.Done) house = &p;
+			if (!house) continue;
+			float w = 0.0f, wd = 0.0f, craft = 0.0f;
+			const glm::vec2 at = house->Pos;
+			for (const std::string& who : h.Members) if (const TribeMember* m = ctx.Do.FindMember(who)) craft += ctx.Do.MemberWeight(*m, "craft");
+			craft /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
+			for (const auto& [name, e] : ctx.ClanMemory.All())
+			{
+				const auto def = ctx.Defs.find(e.Kind);
+				const float d = glm::distance(e.Pos, at);
+				if (def == ctx.Defs.end() || d > 90.0f) continue;
+				float like = 0.0f;
+				for (const std::string& who : h.Members) if (const TribeMember* m = ctx.Do.FindMember(who)) like += ctx.Do.MemberWeight(*m, e.Kind);
+				like /= static_cast<float>(std::max<size_t>(1, h.Members.size()));
+				const float amount = static_cast<float>(e.Amount >= 0 ? e.Amount : def->second.Capacity) * (def->second.RegenSeconds > 0.0f ? 2.0f : 1.0f);
+				w += like * amount;
+				wd += like * amount * d;
+			}
+			if (craft > 0.0f)
+				for (const TribePlaced& p : placed)
+					if (p.State.Done && p.Def && (p.Def->Workshop.Workers > 0 || !p.Def->Station.empty()) && glm::distance(p.Pos, at) <= 90.0f)
+					{
+						w += craft * kStationWork;
+						wd += craft * kStationWork * glm::distance(p.Pos, at);
+					}
+			if (w <= 0.0f) continue;
+			total += wd / w;
+			++n;
+		}
+		return n ? total / static_cast<float>(n) : -1.0f;
 	}
 
 	glm::vec2 Households::SleepSpot(const TribeContext& ctx, const TribeMember& m) const
@@ -368,7 +422,12 @@ namespace GB
 					where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 					where.Prefer = [this, &ctx, home, reach](const glm::vec2& p) { return std::log1p(HouseholdWork(ctx, home, p)) - 2.0f * glm::distance(p, ctx.Config.Economy.Camp) / reach; };
 					std::string site;
-					if (const std::optional<glm::vec2> spot = PlaceSite(where); spot && ctx.ColonyDo->StartSite(pick->Id, *spot, &site).empty() && !site.empty())
+					LayoutFrame frame;
+					ctx.ColonyDo->VillageLayoutOf(frame);
+					const std::string lineage = HouseholdLineage(ctx.People, homeless->Members, frame);
+					LayoutPlacement(where, *pick, frame, lineage);   // out of the plaza, facing it, by its lineage's anchor (GB/Game/VillageLayout.h)
+					if (frame.Grammar) where.Prefer = [before = where.Prefer, frame, d = pick, lineage](const glm::vec2& p) { return before(p) + LayoutScoreIn(frame, *d, p, lineage); };
+					if (const std::optional<SiteSpot> spot = PlaceSiteTurned(where); spot && ctx.ColonyDo->StartSite(pick->Id, spot->Pos, &site, spot->Yaw).empty() && !site.empty())
 					{
 						m_Homes[site] = home.Id;
 						ctx.Journal.Lines().back() += ": the house of " + home.Id + "'s household, which has none";
@@ -381,11 +440,12 @@ namespace GB
 		const TribeHousehold* who = nullptr;
 		const TribePlaced* house = nullptr;
 		const BuildingDef* better = nullptr;
+		const TribePlacedList placed = ctx.Do.Placements();   // (kept while `house` points into it: outside an Update the list is a new one each call)
 		for (const TribeHousehold& h : m_Households)
 		{
 			if (h.Home.empty() || (who && who->Members.size() >= h.Members.size())) continue;
 			const TribePlaced* home = nullptr;
-			for (const TribePlaced& p : ctx.Do.Placements()) if (p.Name == h.Home && p.State.Done) home = &p;
+			for (const TribePlaced& p : placed) if (p.Name == h.Home && p.State.Done) home = &p;
 			if (!home) continue;
 			const BuildingDef* best = nullptr;
 			for (const auto& [id, def] : *ctx.World.Buildings)
@@ -411,10 +471,15 @@ namespace GB
 		const glm::vec2 old = house->Pos;
 		where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 		where.Prefer = [old](const glm::vec2& p) { return -glm::distance(p, old); };   // as near the old house as it fits
-		const std::optional<glm::vec2> spot = PlaceSite(where);
+		{
+			LayoutFrame frame;
+			ctx.ColonyDo->VillageLayoutOf(frame);
+			LayoutPlacement(where, *better, frame, HouseholdLineage(ctx.People, who->Members, frame));   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+		}
+		const std::optional<SiteSpot> spot = PlaceSiteTurned(where);
 		if (!spot) return false;
 		std::string site;
-		if (!ctx.ColonyDo->StartSite(better->Id, *spot, &site).empty() || site.empty()) return false;
+		if (!ctx.ColonyDo->StartSite(better->Id, spot->Pos, &site, spot->Yaw).empty() || site.empty()) return false;
 		m_Homes[site] = who->Id;
 		m_Upgrades[site] = house->Name;
 		ctx.Journal.Lines().back() += ": a better house for " + who->Id + "'s household (" + std::to_string(better->Shelter) + " beds instead of " + std::to_string(house->Def->Shelter) + ")";

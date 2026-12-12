@@ -22,6 +22,9 @@
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
 #include "GB/Game/StoreLayout.h"
+#include "GB/Game/Trails.h"
+#include "GB/Game/VillageLayout.h"
+#include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
@@ -369,6 +372,121 @@ static int RunBiomeMap(int argc, char** argv)
 	return 0;
 }
 
+// --layout-demo --out=<file.csv>: each grammar of the village layout (assets/data/layouts.json) laid out by the planner on the same made-up
+// site (flat ground, a river from 26 m east, the nearest clan to the north-west, four lineages with dense kin), with the same buildings in the
+// same order: one row per building (its footprint, yaw and lineage) and the frame (plaza, street, anchors). tools/village_layout_png.py draws it.
+// It also prints what the clan would choose there with the shipped rules. Uses PlaceSiteTurned and LayoutScoreIn as Tribe::PlanSettlement does.
+static int RunLayoutDemo(int argc, char** argv)
+{
+	std::string out = "layout_demo.csv";
+	bool trades = true;
+	bool town = false;   // --town: a town of some 90 buildings (stone houses, a town hall, a school, a temple...) in place of the 36 of a village
+	for (int i = 1; i < argc; ++i)
+	{
+		if (!std::strncmp(argv[i], "--out=", 6)) out = argv[i] + 6;
+		if (!std::strcmp(argv[i], "--town")) town = true;
+		if (!std::strcmp(argv[i], "--no-trades")) trades = false;   // phase 3 off: no repel, no seek (to compare)
+	}
+	const auto& defs = GB::Shipped().Buildings;
+	const GB::VillageLayoutRules& shipped = GB::DefaultVillageLayoutRules();
+	const auto depth = [](const glm::vec2& p) { return p.x > 26.0f + 3.0f * std::sin(p.y * 0.05f) ? 1.0f : 0.0f; };
+	const std::vector<std::string> lineages = { "Ada", "Bo", "Cy", "Di" };
+	const glm::vec2 neighbour(-160.0f, 220.0f);
+	const GB::VillageSiteFacts facts = GB::ProbeVillageSite({ 0.0f, 0.0f }, nullptr, depth, [](float, float) { return 0.7f; }, true, { neighbour }, 0, 4);
+	std::map<std::string, float> scores;
+	const std::string choice = GB::ChooseGrammar(shipped, facts, "Clan 1", "", &scores);
+	std::fprintf(stderr, "site: water %.2f neighbour %.2f lineages %d; the clan would choose %s (", static_cast<double>(facts.Water), static_cast<double>(facts.Neighbour), facts.Lineages, choice.c_str());
+	for (const auto& [id, v] : scores) std::fprintf(stderr, " %s %.2f", id.c_str(), static_cast<double>(v));
+	std::fprintf(stderr, " )\n");
+	// the village, in the order a clan raises it
+	std::vector<std::pair<std::string, std::string>> order = { { "hearth", "" }, { "lore_stone", "" }, { "totem", "" }, { "storage", "" } };
+	const char* rest[] = { "cache_pit", "drying_rack", "workbench", "dug_well", "healer_hut", "smoking_rack", "kiln", "hide_frame", "common_house",
+		"granary", "potter_wheel", "trade_post", "loom_frame", "ancestor_shrine", "craft_lodge", "storage" };
+	for (int k = 0; k < 16; ++k)
+	{
+		order.push_back({ "hut", lineages[static_cast<size_t>(k) % lineages.size()] });
+		order.push_back({ rest[k], "" });
+	}
+	if (town)   // the town grows on: a hall, a school, a temple, a tavern, stone and timber houses, more workshops and stores
+	{
+		const char* more[] = { "town_hall", "school", "temple", "tavern", "library", "storage", "granary", "smithy", "craft_lodge", "trade_post", "kiln", "workbench" };
+		for (int k = 0; k < 48; ++k)
+		{
+			order.push_back({ k % 3 == 0 ? "stone_house" : k % 3 == 1 ? "townhouse" : "timber_house", lineages[static_cast<size_t>(k) % lineages.size()] });
+			if (k % 4 == 0) order.push_back({ more[(k / 4) % 12], "" });
+		}
+	}
+	std::ofstream csv(out, std::ios::binary);
+	csv << "grammar,kind,id,zone,x,z,yaw,w,d,lineage\n";
+	for (const auto& [gid, grammar] : shipped.Grammars)
+	{
+		GB::VillageLayoutRules only = shipped;   // the plan's own path, with this grammar the only one to choose
+		only.Grammars = { { gid, grammar } };
+		only.Default = gid;
+		GB::VillagePlan plan;
+		GB::VillageSiteFacts allowed = facts;   // (the demo lays every grammar out, whatever it requires)
+		allowed.Techs = grammar.RequireTechs;
+		allowed.Standing = grammar.RequireBuildings;
+		plan.Update(only, true, allowed, { 0.0f, 0.0f }, "Clan 1", 20, lineages, [&](const glm::vec2& p) { return depth(p) <= 0.0f; }, depth);
+		const GB::LayoutFrame frame = plan.Frame(only);
+		char row[256];
+		std::snprintf(row, sizeof row, "%s,plaza,,,0,0,0,%.2f,0,\n", gid.c_str(), static_cast<double>(grammar.PlazaRadius));
+		csv << row;
+		if (grammar.Shape == "line" && grammar.Follow == "shore" && frame.ShoreDistance)   // the street along the shore, point by point
+			for (float t = -0.5f * grammar.AxisLength - 20.0f; t <= 0.5f * grammar.AxisLength + 20.0f; t += 2.0f)
+			{
+				const glm::vec2 p = frame.Centre + frame.Axis * t;
+				const glm::vec2 q = p + frame.WaterDir * (frame.ShoreDistance(p) - grammar.StreetOffset);
+				std::snprintf(row, sizeof row, "%s,street,,,%.2f,%.2f,0,0,0,\n", gid.c_str(), static_cast<double>(q.x), static_cast<double>(q.y));
+				csv << row;
+			}
+		else if (grammar.Shape == "line" || grammar.Shape == "grid")
+		{
+			std::snprintf(row, sizeof row, "%s,%s,,,%.4f,%.4f,0,%.2f,%.2f,\n", gid.c_str(), grammar.Shape == "grid" ? "grid" : "axis", static_cast<double>(frame.Axis.x),
+				static_cast<double>(frame.Axis.y), static_cast<double>(grammar.AxisLength), static_cast<double>(grammar.Block));
+			csv << row;
+		}
+		for (const auto& [l, a] : frame.Anchors)
+		{
+			std::snprintf(row, sizeof row, "%s,anchor,,,%.2f,%.2f,0,0,0,%s\n", gid.c_str(), static_cast<double>(a.x), static_cast<double>(a.y), l.c_str());
+			csv << row;
+		}
+		std::vector<GB::PlannerSite> others;
+		std::vector<GB::GroundRect> taken;
+		GB::LayoutFrame live = frame;   // phase 3: the buildings placed so far (repel and seek; none with --no-trades)
+		int placed = 0;
+		for (const auto& [id, lineage] : order)
+		{
+			const auto it = defs.find(id);
+			if (it == defs.end()) continue;
+			const GB::BuildingDef& def = it->second;
+			const std::string home = grammar.Shape == "clusters" ? lineage : std::string();
+			GB::SitePlacement where;
+			where.Def = &def;
+			where.SiteRadius = 7.0f;
+			where.Others = others;
+			where.Taken = taken;
+			where.WaterDepth = depth;
+			where.Rings = town ? 34 : 22;
+			GB::LayoutPlacement(where, def, live, home);
+			where.Prefer = [&](const glm::vec2& p) { return GB::LayoutPull(live, p, town ? 40.0f : 20.0f) + GB::LayoutScoreIn(live, def, p, home); };
+			const std::optional<GB::SiteSpot> spot = GB::PlaceSiteTurned(where);
+			if (!spot) { std::fprintf(stderr, "%s: no place for %s\n", gid.c_str(), id.c_str()); continue; }
+			others.push_back({ &def, spot->Pos, true });
+			if (trades) live.Around.emplace_back(&def, spot->Pos);
+			taken.push_back(GB::BuildingGround(def, spot->Pos, spot->Yaw));
+			std::snprintf(row, sizeof row, "%s,building,%s,%s,%.2f,%.2f,%.1f,%.2f,%.2f,%s\n", gid.c_str(), id.c_str(), GB::LayoutZoneOf(def).c_str(),
+				static_cast<double>(spot->Pos.x), static_cast<double>(spot->Pos.y), static_cast<double>(spot->Yaw), static_cast<double>(def.Footprint.x),
+				static_cast<double>(def.Footprint.y), lineage.c_str());
+			csv << row;
+			++placed;
+		}
+		std::fprintf(stderr, "%s: %d buildings placed\n", gid.c_str(), placed);
+	}
+	std::fprintf(stderr, "layout demo: %s written\n", out.c_str());
+	return 0;
+}
+
 int main(int argc, char** argv)
 {
 	for (int i = 1; i < argc; ++i)
@@ -377,7 +495,8 @@ int main(int argc, char** argv)
 		if (!std::strcmp(argv[i], "--biome-map")) return RunBiomeMap(argc, argv);     // the plan's biomes from above (tools/biome_map.py)
 		if (!std::strncmp(argv[i], "--plan-view=", 12)) return RunPlanView(argc, argv);   // the plan's ground round a point, shaded (the coasts' shape)
 		if (!std::strcmp(argv[i], "--world-lab")) return RunWorldLab(argc, argv);   // the abstract tribes of a large world (world_lab.cpp)
-		if (!std::strcmp(argv[i], "--nomads")) return RunNomads(argc, argv);         // the nomad phase on a 64 km world (nomads.cpp)
+		if (!std::strcmp(argv[i], "--nomads")) return RunNomads(argc, argv);
+		if (!std::strcmp(argv[i], "--layout-demo")) return RunLayoutDemo(argc, argv);   // each village grammar laid out on the same site (tools/village_layout_png.py)         // the nomad phase on a 64 km world (nomads.cpp)
 	}
 	GB::Log::Init();
 	uint32_t seed = 1;
@@ -386,7 +505,7 @@ int main(int argc, char** argv)
 	int clans = 1, members = 4, party = 0;
 	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = false, game = false, countNodes = false, timing = false;
 	float countAbundance = 0.0f;
-	std::string biome = "temperate", path, profile, note, pack, graph;
+	std::string biome = "temperate", path, profile, note, pack, graph, layoutCsv;
 	float size = 0.0f;
 	int resolution = 0, trees = -1, rocks = -1;
 	std::vector<std::string> know;
@@ -448,6 +567,7 @@ int main(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--patches")) patches = true;   // T399: a graph's world with a patch of resources by each camp and no wild nodes (the start before T399)
 		else if (!std::strcmp(argv[i], "--no-patches")) patches = false;   // (T118; since T399 the default: kept so old command lines still run)
 		else if (!std::strcmp(argv[i], "--timing")) timing = true;   // T399: at the end, the seconds the run took to set up, its nodes and the wall time of a step (p50, p95, max)
+		else if (Arg(argv[i], "--layout", v)) layoutCsv = v;   // phase 0 of the village layout: each building's distance and bearing by zone, as CSV (GB/Game/VillageLayout.h)
 		else if (!std::strcmp(argv[i], "--report")) report = true;   // at the end, each clan's settlement, fields, economy and goals
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
 		else if (!std::strcmp(argv[i], "--no-farming")) noFarming = true;   // T277: no crops (the content's economy.crops emptied): clans that never sow
@@ -794,6 +914,27 @@ int main(int argc, char** argv)
 	const GB::TelemetryStats st = sink.Stats();
 	std::fprintf(stderr, "%s after %.2f days: %llu samples, %llu dropped, %llu events, %d violations\n", g_Stop ? "stopped" : "finished", done / kDay,
 		static_cast<unsigned long long>(st.SamplesWritten), static_cast<unsigned long long>(st.SamplesDropped), static_cast<unsigned long long>(st.EventsWritten), run.Monitor().Violations());
+	// the buildings of a clan's village, for the layout's measure (GB/Game/VillageLayout.h)
+	auto layoutPieces = [](const GB::Tribe& t)
+	{
+		std::vector<GB::LayoutPiece> pieces;
+		for (const GB::Tribe::SettlementSite& s : t.SettlementSites())
+			for (const auto& [id, def] : *t.Buildings())
+				if (def.Name == s.Building) { pieces.push_back({ &def, s.Pos, s.Yaw, s.State.Done }); break; }
+		return pieces;
+	};
+	if (!layoutCsv.empty())   // --layout=<file.csv>: every building, by clan, in its village's frame
+	{
+		std::ofstream csv(layoutCsv, std::ios::binary);
+		csv << GB::LayoutCsvHeader();
+		std::vector<std::pair<std::string, const GB::Tribe*>> all;
+		if (run.Clans().Count() > 1) for (const auto& c : run.Clans().All()) all.emplace_back(c->Name, c->Folk);
+		else all.emplace_back("Clan 1", &run.Brain());
+		for (const auto& [name, t] : all) if (t->Buildings()) csv << GB::LayoutCsv(name, t->VillageFrame(), layoutPieces(*t));
+		std::ofstream log(layoutCsv + ".journal.txt", std::ios::binary);   // (and each clan's journal beside it: when and why each site was started)
+		for (const auto& [name, t] : all) for (const std::string& line : t->Log()) log << name << ": " << line << "\n";
+		std::fprintf(stderr, "layout: %s written\n", layoutCsv.c_str());
+	}
 	if (report)
 	{
 		// T14: the weather of the run, day by day (the clans share it: the first clan's clock), and the wet days of each season
@@ -838,6 +979,31 @@ int main(int argc, char** argv)
 			for (const GB::BuildingNeed& n : t->PublicBuildingNeeds()) std::fprintf(stderr, "  needs %s (%.2f): %s\n", n.Building.c_str(), n.Urgency, n.Why.c_str());
 			if (const std::string verbs = GB::TechVerbs::Report(*t); !verbs.empty()) std::fprintf(stderr, "  %s\n", verbs.c_str());   // T322 (only with "verbs" in the data)
 			std::fprintf(stderr, "  housing: %d beds; %s\n", t->Beds(), t->Housing().Summary().c_str());   // H3 (GB/Game/Housing.h)
+			if (const GB::LayoutFrame frame = t->VillageFrame(); frame.Grammar && t->Buildings())   // the layout of the village, measured (GB/Game/VillageLayout.h)
+			{
+				const std::vector<GB::LayoutPiece> pieces = layoutPieces(*t);
+				std::fprintf(stderr, "  %s\n  %s\n  %s\n", t->Village().Line().c_str(), GB::LayoutLine(GB::MeasureLayout(frame, pieces)).c_str(),
+					GB::TradesLine(GB::MeasureTrades(pieces), t->HouseholdCommute()).c_str());   // phase 3: the trades' footprint
+				int fields = 0, south = 0, wet = 0;   // where the fields lie from the camp: the sun's side (+z) and the water's (VillageLayoutRules::FieldSouth, FieldWater)
+				for (const GB::Field& fl : t->Economy().Fields)
+				{
+					const glm::vec2 d = fl.Centre() - t->Config.Economy.Camp;
+					++fields;
+					if (d.y > 0.0f) ++south;
+					if (glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f && glm::dot(d, frame.WaterDir) > 0.0f) ++wet;
+				}
+				int streets = 0, worn = 0, trodden = 0;   // the streets and plaza as trails (TrailRules::StreetWear), and the cells worn in all
+				const GB::TrailState& tr = t->Trails();
+				if (tr.Ready())
+				{
+					for (const glm::vec2& p : GB::LayoutStreetPoints(frame, tr.Cell()))
+						if (GB::TrailTier tier = tr.TierAt(p, t->Config.Trails); ++streets, tier >= GB::TrailTier::Worn) ++worn;
+					for (int k = 0; k < tr.Side() * tr.Side(); ++k)
+						if (tr.TierAt(k, t->Config.Trails) >= GB::TrailTier::Worn) ++trodden;
+				}
+				std::fprintf(stderr, "  streets: %d/%d points worn; %d cells worn or paved\n", worn, streets, trodden);
+				std::fprintf(stderr, "  fields: %d, %d south of the camp, %d towards the water%s\n", fields, south, wet, glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f ? "" : " (no water known)");
+			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
 			{   // O5: the work reach (the line of `game reach`)
 				int id = 0;

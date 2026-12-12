@@ -390,6 +390,7 @@ namespace GB
 	// T10 K13: the households' accessors (GB/Game/Households.h), out of line because Tribe.h only declares its type
 	const std::vector<Tribe::Household>& Tribe::Households() const { return m_HomesPart->List(); }
 	float Tribe::HouseholdWorkAt(const Household& h, const glm::vec2& at) const { return HouseholdWork(h, at); }
+	float Tribe::HouseholdCommute() const { return m_HomesPart->Commute(Context()); }
 
 	void Tribe::AddExtension(std::unique_ptr<ITribeExtension> extension) { if (extension) m_Extensions.push_back(std::move(extension)); }   // T10 K5
 
@@ -810,6 +811,7 @@ namespace GB
 	bool Tribe::Services::ClanKnowsBuilding(const BuildingDef& def) const { return m_Tribe.ClanKnowsBuilding(def); }
 	SitePlacement Tribe::Services::SitePlacementFor(const BuildingDef& def) const { return m_Tribe.SitePlacementFor(def); }
 	float Tribe::Services::VillageReach() const { return m_Tribe.VillageReach(); }
+	void Tribe::Services::VillageLayoutOf(LayoutFrame& out) const { out = m_Tribe.VillageFrame(); }
 	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) { return m_Tribe.StartSite(building, at, name, yawDegrees); }
 	void Tribe::Services::ForgetPlacements() { m_Tribe.ForgetPlacements(); }
 	const std::vector<TribeHousehold>& Tribe::Services::Households() const { return m_Tribe.Households(); }
@@ -1386,7 +1388,7 @@ namespace GB
 				}
 			}
 			if (o.Target == "pantry")   // at home: in front of its house (or at the camp while it has none)
-				for (const Placed& p : Placements()) if (p.Name == household->Home && p.State.Done) o.Where = SiteFront(p.Pos, *p.Def);
+				for (const Placed& p : Placements()) if (p.Name == household->Home && p.State.Done) o.Where = SiteFrontTurned(p.Pos, *p.Def, p.Yaw);
 			const float reach = Falloff(glm::distance(pos, o.Where), 60.0f);
 			o.Score = 2.2f * hungerUrgency * reach;
 			o.Commit = 4.0f;
@@ -2472,6 +2474,7 @@ namespace GB
 		j["conflict"] = Json::parse(m_Conflict.ToJson());
 		j["social"] = Json::parse(m_Social.ToJson());   // social life (an older save has none: moods at their start, no rites on the agenda)   // H14 (an older save has none: no threats, no raid; the fights themselves are the combat system's)
 		if (Trails().Ready()) j["trails"] = Json::parse(Trails().ToJson());   // T5c (an older save has none: the ground is unworn)
+		j["village"] = Json::parse(m_Village.ToJson());   // the village's grammar, axis and anchors (an older save has none: weighed again from what stands)
 		Json members = Json::array();
 		for (const TribeMember& m : m_Members)
 			members.push_back(Json{ { "name", m.Name }, { "role", m.Role }, { "job", m.Job }, { "detail", m.Detail }, { "deposited", m.Deposited }, { "made", m.Made },
@@ -2535,6 +2538,8 @@ namespace GB
 		if (j.contains("social") && !social.FromJson(j["social"].dump())) return false;
 		TrailState trails;   // T5c (an older save has none)
 		if (j.contains("trails") && !trails.FromJson(j["trails"].dump(), Config.Trails)) return false;
+		VillagePlan village;   // (an older save has none)
+		if (j.contains("village") && !village.FromJson(j["village"].dump())) return false;
 		PlayerSociety players;   // H15 (an older save has none)
 		if (j.contains("player") && !players.FromJson(j["player"].dump())) return false;
 		ColonyOrders orders;   // T268 (a save with no order in course has none)
@@ -2590,6 +2595,7 @@ namespace GB
 		m_Conflict = std::move(conflict);
 		m_Social = std::move(social);
 		ReplaceTrails(std::move(trails));
+		m_Village = std::move(village);
 		m_Players = std::move(players);
 		m_Colony->Orders = std::move(orders);
 		m_Colony->Designations = std::move(designations);   // T270

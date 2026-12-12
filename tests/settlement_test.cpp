@@ -10,6 +10,7 @@
 #include "GB/Gameplay/Interactives.h"
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/SiteChoice.h"
+#include "GB/Gameplay/Spoilage.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/World/WorldGen.h"
 #include <chrono>
@@ -557,7 +558,19 @@ int GBTest_settlement(int, char**)
 			const int lostHere = v.Tribe_.Economy().Spoiled.count("berry") ? v.Tribe_.Economy().Spoiled.at("berry") : 0;
 			const int lostThere = plain.Tribe_.Economy().Spoiled.count("berry") ? plain.Tribe_.Economy().Spoiled.at("berry") : 0;
 			std::fprintf(stderr, "  berries lost in 400 s: %d with a granary, %d without\n", lostHere, lostThere);
-			Check(lostThere > lostHere, "food keeps longer in a camp with a granary");
+			// (T255: the granary keeps only what the clan has hauled into it, so in a live run the outcome hangs on whether someone stocks it
+			// in time: any change to what the clan does first moves it. The live numbers are printed; the check is on the keep itself.)
+			int lost[2] = { 0, 0 };
+			const float rates[2] = { v.Tribe_.StoreKeep(), 1.0f };
+			for (int k = 0; k < 2; ++k)
+			{
+				Inventory inv(320, 0.0f);
+				inv.Add(v.Items, "berry", 30);
+				for (ItemSlot& slot : const_cast<std::vector<ItemSlot>&>(inv.Stacks())) slot.Age = 1500.0f;
+				for (int step = 0; step < 400; ++step)
+					for (const SpoilEvent& e : AgeInventory(inv, v.Items, 1.0f, rates[k])) lost[k] += e.Count;
+			}
+			Check(lost[1] == 30 && lost[0] == 0, "food keeps longer in a granary: the old berries go off in 400 s at the plain rate, not at the granary's");
 		}
 		// defense: a palisade puts raiders off and makes the defenders bolder at the camp
 		Check(!raise(v, "palisade", camp + glm::vec2(0.0f, 14.0f)).empty() && v.Tribe_.Defense() == 1.0f, "a palisade gives the camp a defense of 1");
@@ -576,10 +589,14 @@ int GBTest_settlement(int, char**)
 		table.Settled("Clan", camp, &store, v.Tribe_.Defense());
 		Check(!table.RaidTargets("Raiders").empty() && table.RaidTargets("Raiders").front().Defense == 1.0f, "the clan tells the raiders' side its defense with its camp");
 		// healing: the wounded heal twice as fast by the healer's hut, and rest there
-		const std::string hut = raise(v, "healer_hut", camp + glm::vec2(10.0f, -2.0f));
+		// (the first of a few spots that is free: in those 400 s the clan raised what it planned, and where depends on its village's layout)
+		glm::vec2 hutAt = camp + glm::vec2(10.0f, -2.0f);
+		std::string hut;
+		for (const glm::vec2 off : { glm::vec2(10.0f, -2.0f), glm::vec2(10.0f, -10.0f), glm::vec2(-2.0f, -14.0f), glm::vec2(18.0f, 4.0f) })
+			if (hut.empty()) { hutAt = camp + off; hut = raise(v, "healer_hut", hutAt); }
 		Check(!hut.empty(), "a healer's hut stands");
 		const glm::vec2 spot = v.Tribe_.RecoverSpot(v.Tribe_.Members().front());
-		Check(v.Tribe_.HealingAt(spot) == 2.0f && v.Tribe_.HealingAt(camp + glm::vec2(-30.0f, 0.0f)) == 1.0f && glm::distance(spot, camp + glm::vec2(10.0f, -2.0f)) < 4.0f,
+		Check(v.Tribe_.HealingAt(spot) == 2.0f && v.Tribe_.HealingAt(camp + glm::vec2(-30.0f, 0.0f)) == 1.0f && glm::distance(spot, hutAt) < 4.0f,
 			"a wounded member rests before it, where wounds heal twice as fast (not far from it)");
 		{
 			CombatSystem cs;

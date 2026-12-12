@@ -2,6 +2,7 @@
 // marking a stretch to pave and the "pave" option (carried out and finished here).
 // T10 K6: the bodies are the tribe's of before (Trails.cpp), moved as they were; only the reads of the tribe go through the context.
 #include "GB/Game/ClanTrails.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/AI/Utility.h"
 #include <algorithm>
 #include <cmath>
@@ -115,6 +116,16 @@ namespace GB
 		{
 			t.Decay(t.DecayTimer, ctx.Config.Needs.DaySeconds, r);
 			t.DecayTimer = 0.0f;
+			if (r.StreetWear > 0.0f && ctx.ColonyDo)   // the village's streets and plaza stay worn (its layout: GB/Game/VillageLayout.h)
+			{
+				LayoutFrame frame;
+				ctx.ColonyDo->VillageLayoutOf(frame);
+				const ITribeBody* body = nullptr;
+				for (const TribeMember& m : ctx.Members) if (!m.Dead && m.Body) { body = m.Body; break; }
+				int i = 0, j = 0;
+				for (const glm::vec2& p : LayoutStreetPoints(frame, 0.5f * t.Cell()))
+					if (t.CellOf(p, i, j) && (!body || (body->CanStandAt(p) && body->WaterDepthAt(p) <= 0.2f))) t.Lay(t.Index(i, j), r.StreetWear, r);
+			}
 		}
 		PlanPaving(ctx, dt);
 		// what changed in this step (walks, fading, paving since the last step) reaches the navigation now; all of it the first time (a load, switched on)

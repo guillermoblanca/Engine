@@ -57,7 +57,7 @@ namespace GB
 				if (Taken(ctx, Key(p.Name, i), m.Name)) continue;
 				best.Building = p.Name;
 				best.Index = i;
-				best.Where = SiteFront(p.Pos, *p.Def, 0.8f * (static_cast<float>(i) - 0.5f * static_cast<float>(seats - 1)));
+				best.Where = SiteFrontTurned(p.Pos, *p.Def, p.Yaw, 0.8f * (static_cast<float>(i) - 0.5f * static_cast<float>(seats - 1)));
 				bestGap = gap;
 				break;
 			}
