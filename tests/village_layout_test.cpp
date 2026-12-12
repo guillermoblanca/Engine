@@ -414,5 +414,16 @@ int GBTest_village_layout(int, char**)
 			for (const std::string& e : d.Layout.Seek)
 				Check(e.rfind("zone:", 0) == 0 ? zones.count(e.substr(5)) > 0 : lib.count(e) > 0, id + " seeks " + e + ", which exists");
 	}
+	// the fields' way round the camp: the sun's side (+z: the world's north, -z, is cold) and the water's
+	{
+		VillageLayoutRules r;
+		Check(LoadVillageLayoutRules(R"({ "layouts": { "fieldSouth": 0.2, "fieldWater": 0.1 } })", r).empty() && r.FieldSouth == 0.2f && r.FieldWater == 0.1f, "fieldSouth and fieldWater read");
+		VillageLayoutRules bad;
+		Check(!LoadVillageLayoutRules(R"({ "layouts": { "fieldSouth": 3 } })", bad).empty(), "a weight past 1 is refused");
+		const glm::vec2 east(1.0f, 0.0f);
+		Check(FieldWayScore(r, { 0.0f, 1.0f }, {}) > FieldWayScore(r, east, {}) && FieldWayScore(r, east, {}) > FieldWayScore(r, { 0.0f, -1.0f }, {}), "south before east before north");
+		Check(FieldWayScore(r, east, east) > FieldWayScore(r, east, {}) && FieldWayScore(r, { -1.0f, 0.0f }, east) == 0.0f, "towards the water: more; away from it: nothing");
+		Check(DefaultVillageLayoutRules().FieldSouth > 0.05f, "the shipped rules beat the 0.05 kept for the wanted way with the south");
+	}
 	return failures == 0 ? 0 : 1;
 }

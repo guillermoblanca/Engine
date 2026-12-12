@@ -174,6 +174,10 @@ Nunca azar sin semilla en la colocación.
   redondeado a 15°, cada edificio con su borde a `setback` m de su calle; `LayoutSnap` lleva cada sitio probado a su parcela) y
   `requires` (técnicas, todas, y edificios, uno en pie: `GrammarAllowed`); la retícula pide `writing` y una casa del consejo o del jefe.
   `GBSim --layout-demo [--town]` (36 o 96 edificios) dibuja las cinco formas; la calle de la orilla y la cuadrícula salen en el PNG.
+- **Campos al sol y junto al agua** (2026-12-12, de la fase 2): `FieldOriginFor` pesa las 8 direcciones alrededor del campamento por la
+  fertilidad media (como antes, si hay suelo) más `fieldSouth` x lo que mira al sur (+z: el norte del mundo, -z, es frío) y `fieldWater` x lo
+  que mira al agua (`WaterDir` del marco), en `layouts.json` (0,1 y 0,08; la dirección pedida conserva su ventaja de 0,05). Línea `fields:` de
+  `GBSim --report` (cuántos al sur del campamento y hacia el agua).
 - **Fase 3 — Oficios que dejan huella** (2026-12-12, primer corte): el bloque `layout` de cada edificio admite `repel` (metros que guarda de
   las casas, y las casas de él: horno 10, fragua 10, herrería 12, curtido 12, ahumadero 8, fábrica 20, central 25, imprenta 4) y `seek`
   (edificios o zonas `zone:<zona>` junto a los que quiere estar: el horno junto al torno y el almacén, el torno junto al horno, el curtido junto
@@ -187,7 +191,9 @@ Nunca azar sin semilla en la colocación.
   (A/B con y sin `repel`/`seek` en los datos, mismo binario): los edificios no bajan, el viaje al trabajo igual (±2 m), los talleres tienen
   lo que buscan a mano (4 de cada 5); el humo baja en templado (1 de 11 casas frente a 2 de 13, semilla 6) pero no en alpino (6 de 12 frente a
   5 de 11): el horno es pieza del barrio de artesanos (`craft_quarter`, +4 junto al banco de trabajo, que está entre las casas), y un
-  conjunto gana por diseño. Falta: que la pieza de un conjunto elija, dentro de su radio, el sitio más lejos de las casas; el sanador que evita el humo
+  conjunto gana por diseño. Arreglo (mismo día): la franja de los talleres sale por fuera de la de las casas en cada gramática
+  (corro 18-34 m, calles 10-24 m del eje, linajes 20-36 m), así que el barrio de artesanos nace en el borde y su horno con él: alpino
+  semilla 5, 1 casa de 11 con humo (antes 6 de 12); templado semilla 6, 2 de 14; semilla 5, 1 de 10. Falta: el sanador que evita el humo
   (repulsión también a edificios tranquilos), la casa del leñador junto al bosque y la del pescador junto al agua (oficios que hoy no son rol).
 - **Fase 4 — Resto de gramáticas**: `hill_fort`, `dispersed_farms`, parámetros de bioma, empalizada perimetral con puertas, embarcadero.
 - **Fase 5 — Ciudad y retícula**.

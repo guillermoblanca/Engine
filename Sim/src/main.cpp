@@ -983,6 +983,15 @@ int main(int argc, char** argv)
 				const std::vector<GB::LayoutPiece> pieces = layoutPieces(*t);
 				std::fprintf(stderr, "  %s\n  %s\n  %s\n", t->Village().Line().c_str(), GB::LayoutLine(GB::MeasureLayout(frame, pieces)).c_str(),
 					GB::TradesLine(GB::MeasureTrades(pieces), t->HouseholdCommute()).c_str());   // phase 3: the trades' footprint
+				int fields = 0, south = 0, wet = 0;   // where the fields lie from the camp: the sun's side (+z) and the water's (VillageLayoutRules::FieldSouth, FieldWater)
+				for (const GB::Field& fl : t->Economy().Fields)
+				{
+					const glm::vec2 d = fl.Centre() - t->Config.Economy.Camp;
+					++fields;
+					if (d.y > 0.0f) ++south;
+					if (glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f && glm::dot(d, frame.WaterDir) > 0.0f) ++wet;
+				}
+				std::fprintf(stderr, "  fields: %d, %d south of the camp, %d towards the water%s\n", fields, south, wet, glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f ? "" : " (no water known)");
 			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
 			{   // O5: the work reach (the line of `game reach`)

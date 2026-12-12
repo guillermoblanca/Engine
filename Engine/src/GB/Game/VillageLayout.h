@@ -68,13 +68,18 @@ namespace GB
 		float Bias = 0.15f;                         // each clan's own taste: every grammar's fit times 1 +- Bias (its seed: GrammarBias)
 		float Hysteresis = 0.1f;                    // what another grammar must beat the one in use by to replace it
 		std::vector<int> Reassess{ 15, 30, 60, 100 };   // the people at which a settled village weighs its grammar again
+		// Where its fields go (FieldOriginFor, each of the 8 ways round the camp): + FieldSouth x the way's southing (+z: the sun's side; the
+		// world's north, -z, is cold) and + FieldWater x its share towards the water (the frame's WaterDir), as mean fertility (0..1) is weighed.
+		float FieldSouth = 0.1f, FieldWater = 0.08f;
 		const VillageGrammar* Find(const std::string& id) const;
 		const VillageGrammar* Pick() const { return Find(Default); }
 		bool operator==(const VillageLayoutRules&) const = default;
 	};
 
+	// The way round the camp a field likes (VillageLayoutRules::FieldSouth, FieldWater): `dir` a unit vector from the camp.
+	float FieldWayScore(const VillageLayoutRules& rules, const glm::vec2& dir, const glm::vec2& waterDir);
 	// The "layouts" section over `rules`: "" or why it is wrong (then nothing changed). A grammar is added or replaced whole, by id.
-	//   { "layouts": { "default": "<id>", "bias": b, "hysteresis": h, "reassess": [ people, ... ], "grammars": { "<id>": { "name": ...,
+	//   { "layouts": { "default": "<id>", "bias": b, "hysteresis": h, "reassess": [ people, ... ], "fieldSouth": w, "fieldWater": w, "grammars": { "<id>": { "name": ...,
 	//     "shape": "ring|line|clusters", "axis": "water|neighbour", "axisLength": m, "anchorRadius": m, "homeBand": [ min, max ],
 	//     "plazaRadius": m, "face": "plaza|none", "bandWeight": w, "bandScale": m, "bands": { "<zone>": [ min, max ], ... },
 	//     "score": { "base", "water", "slope", "threat", "fertile", "lineages", "neighbour" } } } } }

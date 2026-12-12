@@ -40,10 +40,11 @@ namespace GB
 		if (section == doc.end()) return {};
 		if (!section->is_object()) return "layouts: expected an object";
 		for (const auto& [key, v] : section->items())
-			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess") return "layouts: unknown key '" + key + "'";
+			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess" && key != "fieldSouth" && key != "fieldWater") return "layouts: unknown key '" + key + "'";
 		VillageLayoutRules r = live;
 		std::string error;
-		if (!Number(*section, "bias", r.Bias, 0.0f, 0.9f, error, "layouts") || !Number(*section, "hysteresis", r.Hysteresis, 0.0f, 5.0f, error, "layouts")) return error;
+		if (!Number(*section, "bias", r.Bias, 0.0f, 0.9f, error, "layouts") || !Number(*section, "hysteresis", r.Hysteresis, 0.0f, 5.0f, error, "layouts")
+			|| !Number(*section, "fieldSouth", r.FieldSouth, 0.0f, 1.0f, error, "layouts") || !Number(*section, "fieldWater", r.FieldWater, 0.0f, 1.0f, error, "layouts")) return error;
 		if (const auto m = section->find("reassess"); m != section->end())
 		{
 			if (!m->is_array()) return "layouts.reassess: an array of people counts, rising";
@@ -417,6 +418,11 @@ namespace GB
 		if (!f.Grammar) return glm::vec2(0.0f);
 		if (def.Layout.Band.y <= 0.0f && LayoutAnchor(f, def, lineage)) return f.Grammar->HomeBand;
 		return LayoutBandOf(*f.Grammar, def);
+	}
+
+	float FieldWayScore(const VillageLayoutRules& rules, const glm::vec2& dir, const glm::vec2& waterDir)
+	{
+		return rules.FieldSouth * dir.y + rules.FieldWater * std::max(0.0f, glm::dot(dir, waterDir));
 	}
 
 	bool LayoutSeeks(const std::string& entry, const BuildingDef& d)
