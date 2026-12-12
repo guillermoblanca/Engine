@@ -2,6 +2,7 @@
 #include "GB/Game/VillageLayout.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <set>
 
@@ -257,7 +258,28 @@ namespace GB
 	{
 		const float start = 0.6f + 1.1f * static_cast<float>(placement.Others.size());
 		SitePlacement s = placement;   // (its Yaw is the spot's: towards the centre with FaceCentre)
-		const auto yawAt = [&](const glm::vec2& p) { return placement.FaceCentre ? FaceYaw(p, placement.FaceTarget ? placement.FaceTarget(p) : placement.Centre) : placement.Yaw; };
+		// a spot's own dice (VillageGrammar::Jitter, Skew): a hash of where it is, the same on every platform
+		const auto dice = [](const glm::vec2& p, uint32_t salt)
+		{
+			uint32_t h = static_cast<uint32_t>(static_cast<int32_t>(std::floor(p.x * 8.0f))) * 73856093u ^ static_cast<uint32_t>(static_cast<int32_t>(std::floor(p.y * 8.0f))) * 19349663u ^ salt * 83492791u;
+			h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+			return static_cast<float>(h % 10007u) / 10006.0f;   // 0..1
+		};
+		const auto moved = [&](glm::vec2 p)
+		{
+			if (placement.Snap) p = placement.Snap(p);
+			if (placement.Jitter <= 0.0f) return p;
+			return p + placement.Jitter * glm::vec2(2.0f * dice(p, 1u) - 1.0f, 2.0f * dice(p, 2u) - 1.0f);
+		};
+		const auto yawAt = [&](const glm::vec2& p)
+		{
+			if (!placement.FaceCentre) return placement.Yaw;
+			float yaw = FaceYaw(p, placement.FaceTarget ? placement.FaceTarget(p) : placement.Centre);
+			if (placement.Skew > 0.0f && dice(p, 3u) < placement.Skew) yaw += dice(p, 4u) < 0.5f ? -15.0f : 15.0f;
+			if (yaw > 180.0f) yaw -= 360.0f;
+			if (yaw <= -180.0f) yaw += 360.0f;
+			return yaw;
+		};
 		auto fits = [&](const glm::vec2& p) { s.Yaw = yawAt(p); return SiteFits(s, p).empty(); };
 		if (s.Prefer)
 		{
@@ -267,7 +289,7 @@ namespace GB
 				for (int k = 0; k < 24; ++k)
 				{
 					const float a = start + static_cast<float>(k) * 0.2618f;
-					const glm::vec2 p = s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring));
+					const glm::vec2 p = moved(s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring)));
 					if (!fits(p)) continue;
 					if (const float v = s.Prefer(p); v > top) { top = v; best = SiteSpot{ p, s.Yaw }; }
 				}

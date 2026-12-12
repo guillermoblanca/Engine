@@ -576,10 +576,14 @@ int GBTest_settlement(int, char**)
 		table.Settled("Clan", camp, &store, v.Tribe_.Defense());
 		Check(!table.RaidTargets("Raiders").empty() && table.RaidTargets("Raiders").front().Defense == 1.0f, "the clan tells the raiders' side its defense with its camp");
 		// healing: the wounded heal twice as fast by the healer's hut, and rest there
-		const std::string hut = raise(v, "healer_hut", camp + glm::vec2(10.0f, -2.0f));
+		// (the first of a few spots that is free: in those 400 s the clan raised what it planned, and where depends on its village's layout)
+		glm::vec2 hutAt = camp + glm::vec2(10.0f, -2.0f);
+		std::string hut;
+		for (const glm::vec2 off : { glm::vec2(10.0f, -2.0f), glm::vec2(10.0f, -10.0f), glm::vec2(-2.0f, -14.0f), glm::vec2(18.0f, 4.0f) })
+			if (hut.empty()) { hutAt = camp + off; hut = raise(v, "healer_hut", hutAt); }
 		Check(!hut.empty(), "a healer's hut stands");
 		const glm::vec2 spot = v.Tribe_.RecoverSpot(v.Tribe_.Members().front());
-		Check(v.Tribe_.HealingAt(spot) == 2.0f && v.Tribe_.HealingAt(camp + glm::vec2(-30.0f, 0.0f)) == 1.0f && glm::distance(spot, camp + glm::vec2(10.0f, -2.0f)) < 4.0f,
+		Check(v.Tribe_.HealingAt(spot) == 2.0f && v.Tribe_.HealingAt(camp + glm::vec2(-30.0f, 0.0f)) == 1.0f && glm::distance(spot, hutAt) < 4.0f,
 			"a wounded member rests before it, where wounds heal twice as fast (not far from it)");
 		{
 			CombatSystem cs;

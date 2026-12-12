@@ -581,8 +581,17 @@ namespace GB
 			depth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); };
 			dry = [body](const glm::vec2& p) { return body->CanStandAt(p) && body->WaterDepthAt(p) <= kWetDepth; };
 		}
-		const VillageSiteFacts facts = ProbeVillageSite(Config.Economy.Camp, m_Ground, depth, Soil(), FieldsWanted() > 0, neighbours, killed, static_cast<int>(lineages.size()));
-		if (m_Village.Update(DefaultVillageLayoutRules(), Settled(), facts, Config.Economy.Camp, m_ClanName, static_cast<int>(living.size()), lineages, dry))
+		VillageSiteFacts facts = ProbeVillageSite(Config.Economy.Camp, m_Ground, depth, Soil(), FieldsWanted() > 0, neighbours, killed, static_cast<int>(lineages.size()));
+		const VillageLayoutRules& rules = DefaultVillageLayoutRules();
+		for (const auto& [id, g] : rules.Grammars)   // what the grammars require: the technologies known and the buildings standing (a planned grid: writing and an authority)
+		{
+			for (const std::string& t : g.RequireTechs)
+				if (ClanKnowsTech(t) && std::find(facts.Techs.begin(), facts.Techs.end(), t) == facts.Techs.end()) facts.Techs.push_back(t);
+			for (const std::string& b : g.RequireBuildings)
+				for (const Placed& p : Placements())
+					if (p.State.Done && p.Def && p.Def->Id == b && std::find(facts.Standing.begin(), facts.Standing.end(), b) == facts.Standing.end()) facts.Standing.push_back(b);
+		}
+		if (m_Village.Update(rules, Settled(), facts, Config.Economy.Camp, m_ClanName, static_cast<int>(living.size()), lineages, dry, depth))
 		{
 			char t[48];
 			std::snprintf(t, sizeof t, "%6.1f ", m_Time);

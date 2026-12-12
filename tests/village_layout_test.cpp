@@ -302,5 +302,79 @@ int GBTest_village_layout(int, char**)
 		Check(again.Grammar() == "kin", "a camp moved: weighed anew there");
 	}
 	std::printf("village_layout: %s\n", failures ? "FAILED" : "ok");
+	// natural and planned: jitter and skew, the shore street, the grid and what a grammar requires
+	{
+		VillageLayoutRules r;
+		const std::string err = LoadVillageLayoutRules(R"({ "layouts": { "default": "ring", "bias": 0.0, "hysteresis": 0.0, "reassess": [ 1 ], "grammars": {
+			"ring": { "jitter": 1.5, "skew": 0.4, "score": { "base": 0.5 } },
+			"shore": { "shape": "line", "axis": "water", "follow": "shore", "streetOffset": 10, "score": { "base": 0.1 } },
+			"grid": { "shape": "grid", "axis": "neighbour", "block": 20, "setback": [ 1, 3 ], "requires": { "techs": [ "writing" ], "buildings": [ "town_hall", "chief_hall" ] },
+				"score": { "base": 2.0 } } } } })", r);
+		Check(err.empty(), "the new keys read: " + err);
+		const VillageGrammar* ring = r.Find("ring");
+		const VillageGrammar* shore = r.Find("shore");
+		const VillageGrammar* grid = r.Find("grid");
+		Check(ring && ring->Jitter == 1.5f && ring->Skew == 0.4f, "jitter and skew read");
+		Check(shore && shore->Follow == "shore" && shore->StreetOffset == 10.0f, "follow and streetOffset read");
+		Check(grid && grid->Shape == "grid" && grid->Block == 20.0f && grid->Setback == glm::vec2(1.0f, 3.0f) && grid->RequireTechs.size() == 1 && grid->RequireBuildings.size() == 2,
+			"a grid's block, setback and requirements read");
+		VillageLayoutRules bad;
+		Check(!LoadVillageLayoutRules(R"({ "layouts": { "default": "x", "grammars": { "x": { "shape": "spiral" } } } })", bad).empty(), "an unknown shape is refused");
+		if (ring && shore && grid)
+		{
+			VillageSiteFacts plain;
+			Check(!GrammarAllowed(*grid, plain), "no writing, no hall: no grid");
+			plain.Techs = { "writing" };
+			Check(!GrammarAllowed(*grid, plain), "writing without a hall standing: no grid");
+			plain.Standing = { "chief_hall" };
+			Check(GrammarAllowed(*grid, plain) && GrammarAllowed(*ring, {}), "writing and one of the halls: the grid may be chosen (a grammar without requirements always may)");
+			VillagePlan plan;
+			plan.Update(r, true, {}, {}, "C", 30, {}, nullptr);
+			Check(plan.Grammar() == "ring", "the best fit is not chosen while it is not allowed");
+			VillagePlan town;
+			town.Update(r, true, plain, {}, "C", 30, {}, nullptr);
+			Check(town.Grammar() == "grid", "allowed, the grid wins");
+			// the grid's lots: square to the nearest street, the edge in the middle of the setback
+			LayoutFrame g;
+			g.Grammar = grid;
+			g.Axis = { 1.0f, 0.0f };
+			const BuildingDef hut = Def("hut", "homes", 4);   // 3 x 3: its centre 1.5 + 2 = 3.5 m off the street
+			const glm::vec2 lot = LayoutSnap(g, hut, { 6.0f, 9.0f });   // nearest street: x = 0 (6 m), then z = 0 and z = 20 (9 and 11 m)
+			Check(std::fabs(lot.x - 3.5f) < 1e-4f && lot.y == 9.0f, "a lot 3.5 m off its street, moved square to it");
+			Check(LayoutScoreIn(g, hut, lot) == 0.0f && LayoutScoreIn(g, hut, { 0.5f, 9.0f }) < 0.0f && LayoutScoreIn(g, hut, { 9.5f, 9.5f }) < 0.0f,
+				"on its lot: 0; on the street or in the block's middle: less");
+			Check(LayoutSnap(g, hut, { 25.0f, 4.0f }) == glm::vec2(25.0f, 3.5f) && LayoutSnap(LayoutFrame{}, hut, { 6.0f, 9.0f }) == glm::vec2(6.0f, 9.0f), "every street of the grid; no grammar: as it is");
+			SitePlacement s;
+			s.Def = &hut;
+			s.Rings = 6;
+			LayoutPlacement(s, hut, g);
+			Check(s.Snap != nullptr && s.Jitter == 0.0f, "a grid's placement moves each spot onto its lot");
+			s.Prefer = [&](const glm::vec2& p) { return LayoutScoreIn(g, hut, p); };
+			const std::optional<SiteSpot> spot = PlaceSiteTurned(s);
+			Check(spot && LayoutScoreIn(g, hut, spot->Pos) == 0.0f, "the planner puts the house on a lot");
+			// the shore street: a fixed offset from a bent shore
+			LayoutFrame sh;
+			sh.Grammar = shore;
+			sh.Axis = { 0.0f, 1.0f };
+			sh.WaterDir = { 1.0f, 0.0f };
+			sh.ShoreDistance = [](const glm::vec2& p) { return 30.0f + 0.2f * p.y - p.x; };   // the shore at x = 30 + 0.2 z
+			const glm::vec2 foot = LayoutTarget(sh, hut, { 5.0f, 20.0f });
+			Check(std::fabs(foot.x - 24.0f) < 1e-3f && foot.y == 20.0f, "the street bends with the shore, 10 m off it");
+			Check(std::fabs(LayoutDistance(sh, hut, { 30.0f, 20.0f }) - 6.0f) < 1e-3f, "a shore street's band counts metres off it");
+			// jitter and skew: the same scene, the same village; and they do move it
+			SitePlacement a;
+			a.Def = &hut;
+			a.Rings = 4;
+			LayoutPlacement(a, hut, RingFrame(ring, {}));
+			Check(a.Jitter == 1.5f && a.Skew == 0.4f, "a grammar's jitter and skew reach the placement");
+			a.Prefer = [](const glm::vec2& p) { return -glm::length(p - glm::vec2(9.0f, 4.0f)); };
+			const std::optional<SiteSpot> one = PlaceSiteTurned(a), two = PlaceSiteTurned(a);
+			Check(one && two && one->Pos == two->Pos && one->Yaw == two->Yaw, "the same spot every time");
+			SitePlacement still = a;
+			still.Jitter = still.Skew = 0.0f;
+			const std::optional<SiteSpot> plainSpot = PlaceSiteTurned(still);
+			Check(one && plainSpot && one->Pos != plainSpot->Pos, "with jitter the spots are not on the rings");
+		}
+	}
 	return failures == 0 ? 0 : 1;
 }

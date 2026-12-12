@@ -167,6 +167,13 @@ Nunca azar sin semilla en la colocación.
   la casa de cada hogar junto a la de su linaje). `GBSim --report` da la línea `village:`; `GBSim --layout-demo --out=f.csv` y
   `tools/village_layout_png.py f.csv out.png --river` dibujan las gramáticas en un mismo sitio. Falta de la fase: estado de gramática por clan, `river_line` y `lineage_clusters`, anclas de terreno, mercado hacia el
   vecino, campos con sur, agua y banda, ejes de camino sembrados en `Trails`.
+- **Pueblos más naturales y primera retícula** (2026-12-12): cada gramática lleva `jitter` (metros que se mueve cada sitio probado) y `skew`
+  (probabilidad de girar un edificio 15° respecto a su calle o su centro), ambos fijados por la posición (`SitePlacement::Jitter/Skew`: la
+  misma escena da el mismo pueblo); `river_line` sigue la orilla (`follow: "shore"`, la calle a `streetOffset` m del agua, medida por
+  `MarchToWater`), no una recta. Adelanto de la fase 5: forma `grid` (`grid_city`: manzanas de `block` m con el eje hacia el vecino
+  redondeado a 15°, cada edificio con su borde a `setback` m de su calle; `LayoutSnap` lleva cada sitio probado a su parcela) y
+  `requires` (técnicas, todas, y edificios, uno en pie: `GrammarAllowed`); la retícula pide `writing` y una casa del consejo o del jefe.
+  `GBSim --layout-demo [--town]` (36 o 96 edificios) dibuja las cinco formas; la calle de la orilla y la cuadrícula salen en el PNG.
 - **Fase 3 — Oficios que dejan huella**: la casa puntúa por dónde trabaja su hogar, `repel` para horno, herrero y curtido. Que el viaje al
   trabajo no empeore.
 - **Fase 4 — Resto de gramáticas**: `hill_fort`, `dispersed_farms`, parámetros de bioma, empalizada perimetral con puertas, embarcadero.

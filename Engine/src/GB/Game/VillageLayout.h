@@ -33,12 +33,26 @@ namespace GB
 	struct VillageGrammar
 	{
 		std::string Id, Name;                       // "hearth_ring"; Name in English (the interface translates it)
-		std::string Shape = "ring";                 // "ring", "line" or "clusters" (see above)
+		std::string Shape = "ring";                 // "ring", "line", "clusters" or "grid" (see above)
 		std::string Axis = "water";                 // a line's street: "water" (along the shore) or "neighbour" (towards the nearest clan)
 		float AxisLength = 70.0f;                   // a line's length: past half of it from the centre a building pays as out of its band (half)
 		float AnchorRadius = 22.0f;                 // clusters: how far from the centre each lineage's anchor stands
 		glm::vec2 HomeBand{ 3.0f, 10.0f };          // clusters: metres from its lineage's anchor a house likes to stand at
 		GrammarWeights Score;                       // how well it suits a site (ChooseGrammar)
+		// What the clan must have for the grammar to be weighed at all: every technology of RequireTechs known, and one of RequireBuildings
+		// standing (an O; empty: none). The planned grid waits for writing and an authority (a chief's or town hall).
+		std::vector<std::string> RequireTechs, RequireBuildings;
+		// A line along the water: "straight" (the axis across the way to the water) or "shore" (a street that follows the shore StreetOffset
+		// metres from it: LayoutFrame::ShoreDistance).
+		std::string Follow = "straight";
+		float StreetOffset = 12.0f;
+		// Grid: a block's side in metres (streets every Block metres along and across the axis, the main avenue through the centre), and how far
+		// from its street a building's edge likes to stand (Setback, [min, max]); the bands from the centre still sort the zones.
+		float Block = 18.0f;
+		glm::vec2 Setback{ 0.5f, 4.0f };
+		// How natural it looks: each spot tried moves up to Jitter metres (fixed by where it is: the same scene, the same spot), and a turned
+		// building is a step of 15 degrees off its facing with the chance Skew. 0, 0: drawn with a ruler.
+		float Jitter = 0.0f, Skew = 0.0f;
 		float PlazaRadius = 0.0f;                   // metres round the centre no building stands in but those with layout.plaza (0: no plaza)
 		std::map<std::string, glm::vec2> Bands;     // zone -> metres from the centre (min, max) its buildings like to stand at
 		std::string Face = "none";                  // how the buildings face by default: "plaza" (the door to the centre) or "none" (never turned)
@@ -99,7 +113,11 @@ namespace GB
 		int Lineages = 0;
 		float Neighbour = 0.0f;
 		glm::vec2 NeighbourDir{ 0.0f };
+		std::vector<std::string> Techs;       // the technologies the clan knows of those a grammar requires
+		std::vector<std::string> Standing;    // the buildings it has standing of those a grammar requires
 	};
+	// Whether the clan has what `g` requires (RequireTechs all known, one of RequireBuildings standing).
+	bool GrammarAllowed(const VillageGrammar& g, const VillageSiteFacts& f);
 	// The lineages factor: 0 below 3 lineages with dense kin, 1 from 6.
 	float LineagesFactor(int lineages);
 	// How well `g` suits the site: Base + the weighted facts.
@@ -131,7 +149,11 @@ namespace GB
 		glm::vec2 Centre{ 0.0f };
 		glm::vec2 Axis{ 1.0f, 0.0f };
 		std::map<std::string, glm::vec2> Anchors;
+		glm::vec2 WaterDir{ 0.0f };                                 // the way to the water (a shore street's)
+		std::function<float(const glm::vec2&)> ShoreDistance;      // metres from a point to the water along WaterDir (null: none known)
 	};
+	// Metres from `at` to water deeper than 0.2 m walking along `dir`, up to `most` (then `most`): a shore street's measure.
+	float MarchToWater(const std::function<float(const glm::vec2&)>& depth, const glm::vec2& at, const glm::vec2& dir, float most = 80.0f);
 	inline LayoutFrame RingFrame(const VillageGrammar* g, const glm::vec2& centre) { LayoutFrame f; f.Grammar = g; f.Centre = centre; return f; }
 	// A house of `lineage` in a clusters village has its anchor (else the core): the anchor, or null.
 	const glm::vec2* LayoutAnchor(const LayoutFrame& f, const BuildingDef& def, const std::string& lineage);
@@ -142,6 +164,10 @@ namespace GB
 	glm::vec2 LayoutBandIn(const LayoutFrame& f, const BuildingDef& def, const std::string& lineage = {});
 	// What the frame adds to a spot's preference (LayoutScore of the frame's shape; a line also pays past half its length along the street).
 	float LayoutScoreIn(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage = {});
+
+	// A grid's lot for `at`: the spot moved square to its nearest street until the building's edge is in the middle of the Setback (other shapes,
+	// and the plaza's buildings: `at` itself). LayoutPlacement sets it as SitePlacement::Snap.
+	glm::vec2 LayoutSnap(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at);
 
 	// The planner's pull towards the village (its base preference when nothing else is weighed): -0.5 x distance / reach from the centre; in a
 	// line village the distance off the street counts whole and along it only AlongPull of it, so the village grows as a street.
@@ -156,7 +182,8 @@ namespace GB
 		// the centre moves. Lineage anchors are kept once placed (a new dense lineage gets the free bearing farthest from the others on dry
 		// ground: `dry`, null: all). True when the grammar changed.
 		bool Update(const VillageLayoutRules& rules, bool settled, const VillageSiteFacts& facts, const glm::vec2& centre, const std::string& seedKey, int people,
-			const std::vector<std::string>& lineages, const std::function<bool(const glm::vec2&)>& dry);
+			const std::vector<std::string>& lineages, const std::function<bool(const glm::vec2&)>& dry,
+			const std::function<float(const glm::vec2&)>& waterDepth = nullptr);
 		LayoutFrame Frame(const VillageLayoutRules& rules) const;
 		const std::string& Grammar() const { return m_Grammar; }
 		int Changes() const { return m_Changes; }
@@ -169,6 +196,7 @@ namespace GB
 		glm::vec2 m_Centre{ 0.0f };
 		glm::vec2 m_Axis{ 1.0f, 0.0f };
 		std::map<std::string, glm::vec2> m_Anchors;
+		std::function<float(const glm::vec2&)> m_Depth;
 		int m_Mark = -1;               // the last Reassess mark passed
 		bool m_Threat = false;
 		int m_Changes = 0, m_People = 0;

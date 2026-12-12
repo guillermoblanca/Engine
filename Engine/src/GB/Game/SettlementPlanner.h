@@ -116,6 +116,11 @@ namespace GB
 		bool FaceCentre = false;
 		// Phase 2: the point a building at a spot faces (a street's foot, its lineage's anchor: VillageLayout's LayoutTarget); null: Centre.
 		std::function<glm::vec2(const glm::vec2&)> FaceTarget;
+		// How natural the village looks (VillageGrammar::Jitter, Skew): each spot tried moves up to Jitter metres and a turned building is a 15
+		// degree step off its facing with the chance Skew, both fixed by the spot (the same scene gives the same village).
+		float Jitter = 0.0f, Skew = 0.0f;
+		// A planned layout's lots (a grid: VillageLayout's LayoutSnap): each spot tried moves onto its lot before the Jitter; null: as it is.
+		std::function<glm::vec2(const glm::vec2&)> Snap;
 		// O5: the clan's work reach (GB/Game/WorkReach.h): a spot farther than ReachRadius from ReachCentre does not fit ("outside_reach ..."). 0: none
 		glm::vec2 ReachCentre{ 0.0f };
 		float ReachRadius = 0.0f;

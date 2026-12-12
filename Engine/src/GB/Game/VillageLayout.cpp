@@ -63,7 +63,8 @@ namespace GB
 				if (!o.is_object()) return where + ": expected an object";
 				for (const auto& [key, v] : o.items())
 					if (key != "name" && key != "plazaRadius" && key != "face" && key != "bandWeight" && key != "bandScale" && key != "bands" && key != "note"
-						&& key != "shape" && key != "axis" && key != "axisLength" && key != "anchorRadius" && key != "homeBand" && key != "score")
+						&& key != "shape" && key != "axis" && key != "axisLength" && key != "anchorRadius" && key != "homeBand" && key != "score"
+						&& key != "requires" && key != "follow" && key != "streetOffset" && key != "block" && key != "setback" && key != "jitter" && key != "skew")
 						return where + ": unknown key '" + key + "'";
 				VillageGrammar d;
 				d.Id = id;
@@ -72,9 +73,38 @@ namespace GB
 					|| !Number(o, "bandScale", d.BandScale, 1.0f, 200.0f, error, where))
 					return error;
 				if (!Number(o, "axisLength", d.AxisLength, 4.0f, 1000.0f, error, where) || !Number(o, "anchorRadius", d.AnchorRadius, 4.0f, 200.0f, error, where)) return error;
+				if (!Number(o, "streetOffset", d.StreetOffset, 0.0f, 100.0f, error, where) || !Number(o, "block", d.Block, 6.0f, 200.0f, error, where)
+					|| !Number(o, "jitter", d.Jitter, 0.0f, 5.0f, error, where) || !Number(o, "skew", d.Skew, 0.0f, 1.0f, error, where))
+					return error;
+				if (const auto f = o.find("follow"); f != o.end())
+				{
+					if (!f->is_string() || (f->get<std::string>() != "straight" && f->get<std::string>() != "shore")) return where + ".follow: straight or shore";
+					d.Follow = f->get<std::string>();
+				}
+				if (const auto b = o.find("setback"); b != o.end())
+				{
+					if (!b->is_array() || b->size() != 2 || !(*b)[0].is_number() || !(*b)[1].is_number() || (*b)[0].get<float>() < 0.0f || (*b)[1].get<float>() <= (*b)[0].get<float>())
+						return where + ".setback: [min, max] in metres, 0 <= min < max";
+					d.Setback = { (*b)[0].get<float>(), (*b)[1].get<float>() };
+				}
+				if (const auto rq = o.find("requires"); rq != o.end())
+				{
+					if (!rq->is_object()) return where + ".requires: { \"techs\": [ ids ], \"buildings\": [ ids ] }";
+					for (const auto& [key, v] : rq->items())
+					{
+						if (key != "techs" && key != "buildings") return where + ".requires: unknown key '" + key + "'";
+						if (!v.is_array()) return where + ".requires." + key + ": an array of ids";
+						for (const Json& id : v)
+						{
+							if (!id.is_string()) return where + ".requires." + key + ": an array of ids";
+							(key == "techs" ? d.RequireTechs : d.RequireBuildings).push_back(id.get<std::string>());
+						}
+					}
+				}
 				if (const auto f = o.find("shape"); f != o.end())
 				{
-					if (!f->is_string() || (f->get<std::string>() != "ring" && f->get<std::string>() != "line" && f->get<std::string>() != "clusters")) return where + ".shape: ring, line or clusters";
+					if (!f->is_string() || (f->get<std::string>() != "ring" && f->get<std::string>() != "line" && f->get<std::string>() != "clusters" && f->get<std::string>() != "grid"))
+						return where + ".shape: ring, line, clusters or grid";
 					d.Shape = f->get<std::string>();
 				}
 				if (const auto f = o.find("axis"); f != o.end())
@@ -209,6 +239,16 @@ namespace GB
 		return 1.0f + bias * (2.0f * u - 1.0f);
 	}
 
+	bool GrammarAllowed(const VillageGrammar& g, const VillageSiteFacts& f)
+	{
+		for (const std::string& t : g.RequireTechs)
+			if (std::find(f.Techs.begin(), f.Techs.end(), t) == f.Techs.end()) return false;
+		if (g.RequireBuildings.empty()) return true;
+		for (const std::string& b : g.RequireBuildings)
+			if (std::find(f.Standing.begin(), f.Standing.end(), b) != f.Standing.end()) return true;
+		return false;
+	}
+
 	std::string ChooseGrammar(const VillageLayoutRules& rules, const VillageSiteFacts& f, const std::string& seedKey, const std::string& current,
 		std::map<std::string, float>* scores)
 	{
@@ -216,6 +256,7 @@ namespace GB
 		float top = -1e30f;
 		for (const auto& [id, g] : rules.Grammars)
 		{
+			if (!GrammarAllowed(g, f)) continue;   // (not weighed: the clan lacks what it needs)
 			const float v = GrammarFit(g, f) * GrammarBias(seedKey, id, rules.Bias);
 			if (scores) (*scores)[id] = v;
 			const float held = id == current ? v + rules.Hysteresis : v;
@@ -310,23 +351,56 @@ namespace GB
 		return it == f.Anchors.end() ? nullptr : &it->second;
 	}
 
+	float MarchToWater(const std::function<float(const glm::vec2&)>& depth, const glm::vec2& at, const glm::vec2& dir, float most)
+	{
+		if (!depth || glm::dot(dir, dir) < 1e-6f) return most;
+		for (float t = 0.0f; t < most; t += 1.0f)
+			if (depth(at + dir * t) > 0.2f)
+			{
+				float lo = std::max(0.0f, t - 1.0f), hi = t;   // (to a tenth of a metre)
+				for (int k = 0; k < 4; ++k) { const float m = 0.5f * (lo + hi); (depth(at + dir * m) > 0.2f ? hi : lo) = m; }
+				return hi;
+			}
+		return most;
+	}
+
+	namespace
+	{
+		bool ShoreStreet(const LayoutFrame& f) { return f.Grammar && f.Grammar->Shape == "line" && f.Grammar->Follow == "shore" && f.ShoreDistance && glm::dot(f.WaterDir, f.WaterDir) > 1e-6f; }
+		// the nearest street of a grid: its foot from `at` and how far it is
+		void GridStreet(const LayoutFrame& f, const glm::vec2& at, glm::vec2& foot, float& distance)
+		{
+			const float b = std::max(1.0f, f.Grammar->Block);
+			const glm::vec2 perp(-f.Axis.y, f.Axis.x);
+			const glm::vec2 d = at - f.Centre;
+			const float u = glm::dot(d, f.Axis), v = glm::dot(d, perp);
+			const float su = std::round(u / b) * b, sv = std::round(v / b) * b;
+			if (std::fabs(u - su) <= std::fabs(v - sv)) { foot = f.Centre + f.Axis * su + perp * v; distance = std::fabs(u - su); }
+			else { foot = f.Centre + f.Axis * u + perp * sv; distance = std::fabs(v - sv); }
+		}
+	}
+
 	glm::vec2 LayoutTarget(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
 	{
 		if (!f.Grammar) return f.Centre;
 		if (const glm::vec2* anchor = LayoutAnchor(f, def, lineage)) return *anchor;
-		if (f.Grammar->Shape == "line")
-		{
-			const glm::vec2 foot = f.Centre + f.Axis * glm::dot(at - f.Centre, f.Axis);
-			return glm::distance(foot, at) < 0.5f ? f.Centre : foot;   // (on the street itself: towards the centre)
-		}
-		return f.Centre;
+		glm::vec2 foot = f.Centre;
+		if (ShoreStreet(f)) foot = at + f.WaterDir * (f.ShoreDistance(at) - f.Grammar->StreetOffset);   // the street that follows the shore
+		else if (f.Grammar->Shape == "line") foot = f.Centre + f.Axis * glm::dot(at - f.Centre, f.Axis);
+		else if (f.Grammar->Shape == "grid") { float d = 0.0f; GridStreet(f, at, foot, d); }
+		else return f.Centre;
+		return glm::distance(foot, at) < 0.5f ? f.Centre : foot;   // (on the street itself: towards the centre)
 	}
 
 	float LayoutDistance(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
 	{
-		if (f.Grammar && f.Grammar->Shape == "line" && !def.Layout.Plaza) return glm::distance(at, LayoutTarget(f, def, at, lineage));
+		if (f.Grammar && f.Grammar->Shape == "line" && !def.Layout.Plaza)
+		{
+			if (ShoreStreet(f)) return std::fabs(f.ShoreDistance(at) - f.Grammar->StreetOffset);
+			return glm::distance(at, LayoutTarget(f, def, at, lineage));
+		}
 		if (const glm::vec2* anchor = LayoutAnchor(f, def, lineage)) return glm::distance(at, *anchor);
-		return glm::distance(at, f.Centre);
+		return glm::distance(at, f.Centre);   // (a grid sorts its zones by the bands from the centre; the street is its setback)
 	}
 
 	glm::vec2 LayoutBandIn(const LayoutFrame& f, const BuildingDef& def, const std::string& lineage)
@@ -349,7 +423,28 @@ namespace GB
 		}
 		if (g.Shape == "line" && !def.Layout.Plaza)
 			out += 0.5f * std::max(0.0f, std::fabs(glm::dot(at - f.Centre, f.Axis)) - 0.5f * g.AxisLength);
+		if (g.Shape == "grid" && !def.Layout.Plaza)   // a grid's building stands with its edge Setback from its street: never on it, never in the block's middle
+		{
+			glm::vec2 foot;
+			float street = 0.0f;
+			GridStreet(f, at, foot, street);
+			const float edge = street - 0.5f * std::min(def.Footprint.x, def.Footprint.y);
+			out += 2.0f * (std::max(0.0f, g.Setback.x - edge) + std::max(0.0f, edge - g.Setback.y));
+		}
 		return -g.BandWeight * out / std::max(1.0f, g.BandScale);
+	}
+
+	glm::vec2 LayoutSnap(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at)
+	{
+		if (!f.Grammar || f.Grammar->Shape != "grid" || def.Layout.Plaza) return at;
+		glm::vec2 foot;
+		float street = 0.0f;
+		GridStreet(f, at, foot, street);
+		if (street < 1e-3f) return at;
+		// the lot: its edge in the middle of the Setback, never past the block's middle (a building too big for it stays where it is)
+		const float want = 0.5f * std::min(def.Footprint.x, def.Footprint.y) + 0.5f * (f.Grammar->Setback.x + f.Grammar->Setback.y);
+		if (want > 0.5f * f.Grammar->Block) return at;
+		return foot + (at - foot) * (want / street);
 	}
 
 	float LayoutPull(const LayoutFrame& f, const glm::vec2& at, float reach)
@@ -365,8 +460,9 @@ namespace GB
 	}
 
 	bool VillagePlan::Update(const VillageLayoutRules& rules, bool settled, const VillageSiteFacts& facts, const glm::vec2& centre, const std::string& seedKey,
-		int people, const std::vector<std::string>& lineages, const std::function<bool(const glm::vec2&)>& dry)
+		int people, const std::vector<std::string>& lineages, const std::function<bool(const glm::vec2&)>& dry, const std::function<float(const glm::vec2&)>& waterDepth)
 	{
+		m_Depth = waterDepth;
 		const std::string before = m_Grammar;
 		const bool moved = glm::distance(centre, m_Centre) > 30.0f;
 		if (moved || settled != m_Settled) { m_Anchors.clear(); m_Mark = -1; m_Threat = false; m_Chosen = false; }
@@ -388,11 +484,16 @@ namespace GB
 		}
 		if (m_Grammar != before && !before.empty()) ++m_Changes;
 		const VillageGrammar* g = rules.Find(m_Grammar);
-		if (g && g->Shape == "line")
+		if (g && (g->Shape == "line" || g->Shape == "grid"))
 		{
 			const glm::vec2 way = g->Axis == "neighbour" ? facts.NeighbourDir : facts.WaterDir;
 			// along the shore: the street runs across the way to the water; towards the neighbour: along the way to it
 			if (glm::dot(way, way) > 1e-6f) m_Axis = g->Axis == "neighbour" ? glm::normalize(way) : glm::normalize(glm::vec2(-way.y, way.x));
+			if (g->Shape == "grid")   // a grid's streets on whole steps of 15 degrees: its buildings, turned in those steps, stand square to them
+			{
+				const float a = std::round(std::atan2(m_Axis.x, m_Axis.y) / 0.2617994f) * 0.2617994f;
+				m_Axis = { std::sin(a), std::cos(a) };
+			}
 		}
 		if (g && g->Shape == "clusters")
 		{
@@ -425,6 +526,9 @@ namespace GB
 		f.Centre = m_Centre;
 		f.Axis = m_Axis;
 		f.Anchors = m_Anchors;
+		f.WaterDir = m_Facts.WaterDir;
+		if (m_Depth && glm::dot(f.WaterDir, f.WaterDir) > 1e-6f)
+			f.ShoreDistance = [depth = m_Depth, dir = f.WaterDir](const glm::vec2& p) { return MarchToWater(depth, p, dir); };
 		return f;
 	}
 
@@ -451,9 +555,15 @@ namespace GB
 		where.PlazaRadius = 0.0f;
 		where.FaceCentre = false;
 		where.FaceTarget = nullptr;
+		where.Jitter = where.Skew = 0.0f;
+		where.Snap = nullptr;
 		if (!frame.Grammar) return;
+		if (frame.Grammar->Shape == "grid" && !def.Layout.Plaza)
+			where.Snap = [frame, d = &def](const glm::vec2& p) { return LayoutSnap(frame, *d, p); };
 		where.PlazaRadius = frame.Grammar->PlazaRadius;
 		where.FaceCentre = LayoutFaces(*frame.Grammar, def);
+		where.Jitter = frame.Grammar->Jitter;
+		where.Skew = frame.Grammar->Skew;
 		if (where.FaceCentre && (frame.Grammar->Shape != "ring" || !frame.Anchors.empty()))
 			where.FaceTarget = [frame, d = &def, lineage](const glm::vec2& p) { return LayoutTarget(frame, *d, p, lineage); };
 	}

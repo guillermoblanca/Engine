@@ -378,7 +378,12 @@ static int RunBiomeMap(int argc, char** argv)
 static int RunLayoutDemo(int argc, char** argv)
 {
 	std::string out = "layout_demo.csv";
-	for (int i = 1; i < argc; ++i) if (!std::strncmp(argv[i], "--out=", 6)) out = argv[i] + 6;
+	bool town = false;   // --town: a town of some 90 buildings (stone houses, a town hall, a school, a temple...) in place of the 36 of a village
+	for (int i = 1; i < argc; ++i)
+	{
+		if (!std::strncmp(argv[i], "--out=", 6)) out = argv[i] + 6;
+		if (!std::strcmp(argv[i], "--town")) town = true;
+	}
 	const auto& defs = GB::Shipped().Buildings;
 	const GB::VillageLayoutRules& shipped = GB::DefaultVillageLayoutRules();
 	const auto depth = [](const glm::vec2& p) { return p.x > 26.0f + 3.0f * std::sin(p.y * 0.05f) ? 1.0f : 0.0f; };
@@ -397,7 +402,16 @@ static int RunLayoutDemo(int argc, char** argv)
 	for (int k = 0; k < 16; ++k)
 	{
 		order.push_back({ "hut", lineages[static_cast<size_t>(k) % lineages.size()] });
-		if (k < 16) order.push_back({ rest[k], "" });
+		order.push_back({ rest[k], "" });
+	}
+	if (town)   // the town grows on: a hall, a school, a temple, a tavern, stone and timber houses, more workshops and stores
+	{
+		const char* more[] = { "town_hall", "school", "temple", "tavern", "library", "storage", "granary", "smithy", "craft_lodge", "trade_post", "kiln", "workbench" };
+		for (int k = 0; k < 48; ++k)
+		{
+			order.push_back({ k % 3 == 0 ? "stone_house" : k % 3 == 1 ? "townhouse" : "timber_house", lineages[static_cast<size_t>(k) % lineages.size()] });
+			if (k % 4 == 0) order.push_back({ more[(k / 4) % 12], "" });
+		}
 	}
 	std::ofstream csv(out, std::ios::binary);
 	csv << "grammar,kind,id,zone,x,z,yaw,w,d,lineage\n";
@@ -407,14 +421,26 @@ static int RunLayoutDemo(int argc, char** argv)
 		only.Grammars = { { gid, grammar } };
 		only.Default = gid;
 		GB::VillagePlan plan;
-		plan.Update(only, true, facts, { 0.0f, 0.0f }, "Clan 1", 20, lineages, [&](const glm::vec2& p) { return depth(p) <= 0.0f; });
+		GB::VillageSiteFacts allowed = facts;   // (the demo lays every grammar out, whatever it requires)
+		allowed.Techs = grammar.RequireTechs;
+		allowed.Standing = grammar.RequireBuildings;
+		plan.Update(only, true, allowed, { 0.0f, 0.0f }, "Clan 1", 20, lineages, [&](const glm::vec2& p) { return depth(p) <= 0.0f; }, depth);
 		const GB::LayoutFrame frame = plan.Frame(only);
 		char row[256];
 		std::snprintf(row, sizeof row, "%s,plaza,,,0,0,0,%.2f,0,\n", gid.c_str(), static_cast<double>(grammar.PlazaRadius));
 		csv << row;
-		if (grammar.Shape == "line")
+		if (grammar.Shape == "line" && grammar.Follow == "shore" && frame.ShoreDistance)   // the street along the shore, point by point
+			for (float t = -0.5f * grammar.AxisLength - 20.0f; t <= 0.5f * grammar.AxisLength + 20.0f; t += 2.0f)
+			{
+				const glm::vec2 p = frame.Centre + frame.Axis * t;
+				const glm::vec2 q = p + frame.WaterDir * (frame.ShoreDistance(p) - grammar.StreetOffset);
+				std::snprintf(row, sizeof row, "%s,street,,,%.2f,%.2f,0,0,0,\n", gid.c_str(), static_cast<double>(q.x), static_cast<double>(q.y));
+				csv << row;
+			}
+		else if (grammar.Shape == "line" || grammar.Shape == "grid")
 		{
-			std::snprintf(row, sizeof row, "%s,axis,,,%.4f,%.4f,0,%.2f,0,\n", gid.c_str(), static_cast<double>(frame.Axis.x), static_cast<double>(frame.Axis.y), static_cast<double>(grammar.AxisLength));
+			std::snprintf(row, sizeof row, "%s,%s,,,%.4f,%.4f,0,%.2f,%.2f,\n", gid.c_str(), grammar.Shape == "grid" ? "grid" : "axis", static_cast<double>(frame.Axis.x),
+				static_cast<double>(frame.Axis.y), static_cast<double>(grammar.AxisLength), static_cast<double>(grammar.Block));
 			csv << row;
 		}
 		for (const auto& [l, a] : frame.Anchors)
@@ -437,9 +463,9 @@ static int RunLayoutDemo(int argc, char** argv)
 			where.Others = others;
 			where.Taken = taken;
 			where.WaterDepth = depth;
-			where.Rings = 22;
+			where.Rings = town ? 34 : 22;
 			GB::LayoutPlacement(where, def, frame, home);
-			where.Prefer = [&](const glm::vec2& p) { return GB::LayoutPull(frame, p, 20.0f) + GB::LayoutScoreIn(frame, def, p, home); };
+			where.Prefer = [&](const glm::vec2& p) { return GB::LayoutPull(frame, p, town ? 40.0f : 20.0f) + GB::LayoutScoreIn(frame, def, p, home); };
 			const std::optional<GB::SiteSpot> spot = GB::PlaceSiteTurned(where);
 			if (!spot) { std::fprintf(stderr, "%s: no place for %s\n", gid.c_str(), id.c_str()); continue; }
 			others.push_back({ &def, spot->Pos, true });

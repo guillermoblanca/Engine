@@ -18,7 +18,7 @@ ZONE = {
     "craft": (90, 110, 150), "market": (40, 150, 160), "farm": (215, 200, 120), "defense": (80, 80, 80), "": (160, 160, 160),
 }
 LINEAGE = [(196, 92, 52), (70, 120, 200), (210, 160, 40), (140, 80, 170), (60, 150, 90), (200, 80, 140)]
-NAMES = {"hearth_ring": "Corro de la hoguera", "river_line": "Calle del río", "road_line": "Calle del camino", "lineage_clusters": "Aldeas de linaje"}
+NAMES = {"hearth_ring": "Corro de la hoguera", "river_line": "Calle del río", "road_line": "Calle del camino", "lineage_clusters": "Aldeas de linaje", "grid_city": "Ciudad en retícula"}
 
 
 def main():
@@ -35,10 +35,10 @@ def main():
     for r in rows:
         key = r.get("grammar") or r.get("clan")
         panels[key].append(r)
-    order = [k for k in ("hearth_ring", "river_line", "road_line", "lineage_clusters") if k in panels] + [k for k in panels if k not in NAMES]
+    order = [k for k in ("hearth_ring", "river_line", "road_line", "lineage_clusters", "grid_city") if k in panels] + [k for k in panels if k not in NAMES]
     px = 5.0
     side = int(size * px)
-    cols = 2 if len(order) > 1 else 1
+    cols = int(opts.get("cols", 3 if len(order) > 4 else 2 if len(order) > 1 else 1))
     rows_n = (len(order) + cols - 1) // cols
     title_h = 34
     legend_h = 40
@@ -66,6 +66,26 @@ def main():
             d.polygon(pts + [to(size, size), to(size, -size)], fill=(70, 120, 170))
         rs = panels[key]
         lineages = sorted({r["lineage"] for r in rs if r["kind"] == "anchor"})
+        street = [to(float(r["x"]), float(r["z"])) for r in rs if r["kind"] == "street"]
+        if len(street) > 1:
+            d.line(street, fill=(160, 130, 90), width=int(4 * px), joint="curve")
+        for r in rs:
+            if r["kind"] == "grid":
+                ax, az, block = float(r["x"]), float(r["z"]), float(r["d"])
+                pxv, pzv = -az, ax
+                reach = size * 0.75
+                n = int(reach // block) + 1
+                for k in range(-n, n + 1):
+                    o = k * block
+                    wide = 5 if k == 0 else 3.5   # the main avenue a little wider
+                    a = to(ax * o - pxv * reach, az * o - pzv * reach)
+                    b = to(ax * o + pxv * reach, az * o + pzv * reach)
+                    d.line([a, b], fill=(168, 140, 100), width=int(wide * px))
+                    a = to(pxv * o - ax * reach, pzv * o - az * reach)
+                    b = to(pxv * o + ax * reach, pzv * o + az * reach)
+                    d.line([a, b], fill=(168, 140, 100), width=int(wide * px))
+        if river:   # the water over the streets drawn past the shore
+            d.polygon(pts + [to(size, size), to(size, -size)], fill=(70, 120, 170))
         for r in rs:
             if r["kind"] == "axis":
                 ax, az, length = float(r["x"]), float(r["z"]), float(r["w"])
