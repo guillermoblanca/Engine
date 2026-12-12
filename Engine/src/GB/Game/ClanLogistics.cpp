@@ -201,6 +201,12 @@ namespace GB
 		return place;
 	}
 
+	void ClanLogistics::Brought(const TribeContext& ctx, const TribeMember& m, const std::string& item, int count)
+	{
+		m_Econ.Brought[item] += count;
+		if (const TribeHousehold* h = ctx.Do.HouseholdOf(m.Name)) m_Econ.BroughtBy[h->Id][item] += count;
+	}
+
 	int ClanLogistics::ToPantry(TribeContext& ctx, TribeMember& m, const std::string& item, int count)
 	{
 		if (!m.Body || !ctx.World.Items || count <= 0) return 0;
@@ -263,7 +269,7 @@ namespace GB
 				count = std::min(count, std::max(0, kind->Cap - to.Count(s.Id)));
 			}
 			if (!pile && !hauled && ctx.Do.IsFood(s.Id))   // N1b: the household's share goes home
-				if (const int home = ToPantry(ctx, m, s.Id, count); home > 0) { moved += home; count -= home; m_Econ.FoodToday += home; foodBy = m.Name; }
+				if (const int home = ToPantry(ctx, m, s.Id, count); home > 0) { moved += home; count -= home; m_Econ.FoodToday += home; foodBy = m.Name; Brought(ctx, m, s.Id, home); }
 			if (!(pile && kind))
 			{
 				// the main store takes each thing up to its cap; what is past it is left (else 900 grain in a store of 100 filled every slot, and
@@ -282,6 +288,7 @@ namespace GB
 			moved += n;
 			if (n > 0 && s.Id == jobItem) ctx.Board.Progress(m.Name, static_cast<float>(n), ctx.Time);   // delivered: the claim is alive
 			if (n > 0 && !hauled && ctx.Do.IsFood(s.Id)) { m_Econ.FoodToday += n; foodBy = m.Name; }   // (hauled food was counted where it was first left; who feeds the others, H10)
+			if (n > 0 && !hauled) Brought(ctx, m, s.Id, n);
 		}
 		return moved;
 	}

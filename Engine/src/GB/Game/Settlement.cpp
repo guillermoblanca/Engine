@@ -9,6 +9,7 @@
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Households.h"
+#include "GB/Game/Scenery.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/UseLearning.h"
@@ -16,6 +17,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
+#include <optional>
 
 namespace GB
 {
@@ -249,6 +252,15 @@ namespace GB
 		return CampSpot(m);
 	}
 
+	int Tribe::WorksCap(const std::string& item) const
+	{
+		int n = 0;
+		if (!m_Buildings || item.empty()) return n;
+		for (const Placed& p : Placements())
+			if (p.State.Done && std::find(p.Def->Works.begin(), p.Def->Works.end(), item) != p.Def->Works.end()) n += p.Def->StoreCap;
+		return n;
+	}
+
 	int Tribe::StoreBonus(bool food) const
 	{
 		int n = 0;
@@ -256,7 +268,7 @@ namespace GB
 		for (const Placed& p : Placements())
 			if (p.State.Done)
 			{
-				n += p.Def->StoreCap + (food ? p.Def->FoodCap : 0);
+				n += (p.Def->Works.empty() ? p.Def->StoreCap : 0) + (food ? p.Def->FoodCap : 0);   // (a work place's room is for its own items: WorksCap)
 				// T255: a storage keeps the clan's things (no stockpile of its own): its kind's cap adds to the cap of each item
 				if (!p.Def->Store.empty() && p.Def->Store != "main")
 					if (const auto k = Config.Econ.Logistics.Stores.find(p.Def->Store); k != Config.Econ.Logistics.Stores.end()) n += std::max(0, k->second.Cap);
@@ -314,6 +326,26 @@ namespace GB
 		int open = 0;
 		for (const PlannerSite& p : facts.Sites) if (!p.Done) ++open;
 		for (const TribeMember& m : m_Members) if (!m.Dead) ++facts.Alive;
+		facts.Brought = m_Econ.Brought;
+		{   // a work place is wanted only by a resource it seeks within the village's reach, where it can stand (VillageFrame's ResourceGap)
+			std::optional<LayoutFrame> frame;
+			for (const auto& [id, def] : *m_Buildings)
+			{
+				if (def.Works.empty() || def.WorksAt <= 0) continue;
+				int brought = 0;
+				for (const std::string& item : def.Works) if (const auto b = m_Econ.Brought.find(item); b != m_Econ.Brought.end()) brought += b->second;
+				if (brought < def.WorksAt) continue;   // (the frame only when one could be wanted)
+				bool seeks = false, near = false;
+				for (const std::string& e : def.Layout.Seek)
+				{
+					if (!LayoutSeeksResource(e)) continue;
+					seeks = true;
+					if (!frame) frame = VillageFrame();
+					if (const float gap = frame->ResourceGap ? frame->ResourceGap(e, Config.Economy.Camp) : -1.0f; gap >= 0.0f && gap <= VillageReach()) near = true;
+				}
+				if (seeks && !near) facts.WorkFar.insert(id);
+			}
+		}
 		facts.Unhoused = Housing().Count(HousingStatus::Homeless) + Housing().Count(HousingStatus::Beggar) + Housing().Count(HousingStatus::Outskirts);   // H3
 		for (const TribeMember& m : m_Members) if (!m.Dead && Unattached(m)) ++facts.Unattached;
 		facts.MaxOpenSites = Config.Econ.Construction.SitesFor(facts.Alive);
@@ -761,11 +793,12 @@ namespace GB
 			}
 			// the village's layout (GB/Game/VillageLayout.h): each building likes its band from the centre and faces the plaza; nothing but the
 			// hearth, the lore stone and the totem stands in the plaza. A preference added to the others, never a veto on building.
-			const LayoutFrame frame = VillageFrame();
+			LayoutFrame frame = VillageFrame();
 			std::string lineage;   // a household's house in a clusters village stands by its lineage's anchor
 			if (!forWhom.empty())
 				for (const TribeHousehold& h : Households())
 					if (h.Id == forWhom) lineage = HouseholdLineage(m_Society, h.Members, frame);
+			if (!forWhom.empty()) frame.HasWork = HouseholdWork(forWhom, frame.Work);   // ... and by its work place (BuildingDef::Works)
 			LayoutPlacement(where, def, frame, lineage);
 			if (frame.Grammar)
 			{
@@ -800,7 +833,94 @@ namespace GB
 		LayoutFrame f = m_Village.Frame(DefaultVillageLayoutRules());
 		const PlacedList placed = Placements();   // (a copy: the list is rebuilt when a site changes)
 		for (const Placed& p : placed) f.Around.emplace_back(p.Def, p.Pos);
+		// the resources a layout.seek names (LayoutSeeksResource), as the clan knows them within the village's reach and a little past it: its
+		// memory's nodes, the standing trees that have three others within 8 m (a wood, not a lone tree) and the trees it knows as nodes of wood and the shore (dry ground with water
+		// deeper than kWetDepth a step away). Gathered once here: the placement asks for every spot it tries.
+		struct Known { std::string Kind, Item; glm::vec2 Pos; };
+		struct Resources { bool Ready = false; std::vector<Known> Nodes; std::vector<glm::vec2> Woods, Shore; };
+		auto res = std::make_shared<Resources>();
+		const Tribe* self = this;   // (a frame lives only while one building is placed)
+		auto gather = [self, res]()
+		{
+			res->Ready = true;
+			const glm::vec2 camp = self->Config.Economy.Camp;
+			const float far = self->VillageReach() + 30.0f;
+			for (const auto& [name, e] : self->m_Clan.All())
+			{
+				if (glm::distance(e.Pos, camp) > far) continue;
+				const auto def = self->m_Defs.find(e.Kind);
+				res->Nodes.push_back({ e.Kind, def != self->m_Defs.end() ? def->second.Item : std::string(), e.Pos });
+				if (def != self->m_Defs.end() && (def->second.Item == "wood" || def->second.Item == "log")) res->Woods.push_back(e.Pos);   // (a tree known as a node)
+			}
+			if (self->m_Scenery.Around)
+			{
+				std::vector<SceneryProp> trees;
+				self->m_Scenery.Around(camp - glm::vec2(far), camp + glm::vec2(far), trees);
+				std::vector<glm::vec2> at;
+				for (const SceneryProp& t : trees) if (t.Kind == PropKind::Tree) at.emplace_back(t.Position.x, t.Position.z);
+				for (const glm::vec2& p : at)
+				{
+					int near = 0;
+					for (const glm::vec2& q : at) if (glm::distance(p, q) < 8.0f) ++near;
+					if (near >= 4) res->Woods.push_back(p);   // (itself and three others)
+				}
+			}
+			const ITribeBody* body = nullptr;
+			for (const TribeMember& m : self->m_Members) if (!m.Dead && m.Body) { body = m.Body; break; }
+			if (body)
+				for (float x = -far; x <= far; x += 4.0f)
+					for (float z = -far; z <= far; z += 4.0f)
+					{
+						const glm::vec2 p = camp + glm::vec2(x, z);
+						if (glm::length(glm::vec2(x, z)) > far || body->WaterDepthAt(p) > kWetDepth) continue;
+						bool wet = false;
+						for (const glm::vec2 d : { glm::vec2(4.0f, 0.0f), glm::vec2(-4.0f, 0.0f), glm::vec2(0.0f, 4.0f), glm::vec2(0.0f, -4.0f) }) wet = wet || body->WaterDepthAt(p + d) > kWetDepth;
+						if (wet) res->Shore.push_back(p);
+					}
+		};
+		f.ResourceGap = [res, gather](const std::string& target, const glm::vec2& at)
+		{
+			if (!res->Ready) gather();   // (once, at the first spot a seek of a resource weighs)
+			float best = -1.0f;
+			auto take = [&](const glm::vec2& p) { const float d = glm::distance(p, at); if (best < 0.0f || d < best) best = d; };
+			if (target == "forest") for (const glm::vec2& p : res->Woods) take(p);
+			else if (target == "water") for (const glm::vec2& p : res->Shore) take(p);
+			else if (target.rfind("node:", 0) == 0) { for (const Known& k : res->Nodes) if (k.Kind == target.substr(5)) take(k.Pos); }
+			else if (target.rfind("item:", 0) == 0) { for (const Known& k : res->Nodes) if (k.Item == target.substr(5)) take(k.Pos); }
+			return best;
+		};
 		return f;
+	}
+
+	bool Tribe::HouseholdWork(const std::string& household, glm::vec2& at) const
+	{
+		// the household's work: of the items that have a work place standing or begun (BuildingDef::Works), the one it brings the greatest share
+		// of the clan's of (at least kWorkShare and 10 units: the clan's fishers, not whoever brought most of anything); then the nearest work
+		// place of it to the camp
+		constexpr float kWorkShare = 0.35f;
+		const auto by = m_Econ.BroughtBy.find(household);
+		if (by == m_Econ.BroughtBy.end()) return false;
+		const PlacedList placed = Placements();
+		bool found = false;
+		float share = 0.0f;
+		for (const auto& [item, n] : by->second)
+		{
+			const auto all = m_Econ.Brought.find(item);
+			if (n < 10 || all == m_Econ.Brought.end() || all->second <= 0) continue;
+			const float s = static_cast<float>(n) / static_cast<float>(all->second);
+			if (s < kWorkShare || (found && s <= share)) continue;
+			bool any = false;
+			float best = 0.0f;
+			glm::vec2 where{ 0.0f };
+			for (const Placed& p : placed)
+				if (p.Def && std::find(p.Def->Works.begin(), p.Def->Works.end(), item) != p.Def->Works.end())
+					if (const float d = glm::distance(p.Pos, Config.Economy.Camp); !any || d < best) { any = true; best = d; where = p.Pos; }
+			if (!any) continue;
+			found = true;
+			share = s;
+			at = where;
+		}
+		return found;
 	}
 
 	bool Tribe::UpgradeHouse() { TribeContext ctx = Context(); return m_HomesPart->UpgradeHouse(ctx); }   // (T10 K13)

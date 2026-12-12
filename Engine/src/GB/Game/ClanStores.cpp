@@ -119,7 +119,10 @@ namespace GB
 			const float d = glm::distance(from, p.Door);
 			const bool room = foodRoom(p);
 			const float keep = static_cast<float>(order) * p.Keep, bestKeep = best ? static_cast<float>(order) * best->Keep : 0.0f;   // (lower is better)
-			const bool better = !best || (room && !bestRoom) || (room == bestRoom && ((order != 0 && keep < bestKeep - 1e-4f) || ((order == 0 || std::abs(keep - bestKeep) <= 1e-4f) && d < bestDistance)));
+			// a work place of the item (BuildingDef::Works) first, the nearest of them: the fish to the fishing post, the logs to the yard
+			const bool own = !p.Only.empty(), bestOwn = best && !best->Only.empty();
+			const bool better = !best || (own && !bestOwn) || (own == bestOwn && (own ? d < bestDistance
+				: (room && !bestRoom) || (room == bestRoom && ((order != 0 && keep < bestKeep - 1e-4f) || ((order == 0 || std::abs(keep - bestKeep) <= 1e-4f) && d < bestDistance)))));
 			if (better) { best = &p; bestDistance = d; bestRoom = room; }
 		}
 		if (!best) return {};

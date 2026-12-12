@@ -489,10 +489,21 @@ namespace GB
 		return d.Id == entry;
 	}
 
+	bool LayoutSeeksResource(const std::string& entry)
+	{
+		return entry.rfind("node:", 0) == 0 || entry.rfind("item:", 0) == 0 || entry == "forest" || entry == "water";
+	}
+
 	float LayoutTradeScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at)
 	{
 		const bool home = LayoutZoneOf(def) == "homes";
 		if (def.Layout.Repel <= 0.0f && def.Layout.Seek.empty() && !home) return 0.0f;
+		float resource = 0.0f, work = 0.0f;   // by what it works (its resource), and a house by its household's work place
+		if (f.ResourceGap)
+			for (const std::string& s : def.Layout.Seek)
+				if (LayoutSeeksResource(s))
+					if (const float gap = f.ResourceGap(s, at); gap >= 0.0f) resource = std::max(resource, 1.0f / (1.0f + gap / kResourceHalf));
+		if (home && f.HasWork) work = 1.0f / (1.0f + std::max(0.0f, glm::distance(at, f.Work) - 4.0f) / kSeekHalf);
 		const float mine = 0.5f * std::max(def.Footprint.x, def.Footprint.y);
 		float smoke = 0.0f, like = 0.0f;
 		for (const auto& [d, p] : f.Around)
@@ -502,9 +513,9 @@ namespace GB
 			if (def.Layout.Repel > 0.0f && LayoutZoneOf(*d) == "homes") smoke = std::max(smoke, 1.0f - gap / def.Layout.Repel);
 			if (home && d->Layout.Repel > 0.0f) smoke = std::max(smoke, 1.0f - gap / d->Layout.Repel);
 			for (const std::string& s : def.Layout.Seek)
-				if (LayoutSeeks(s, *d)) like = std::max(like, 1.0f / (1.0f + gap / kSeekHalf));
+				if (!LayoutSeeksResource(s) && LayoutSeeks(s, *d)) like = std::max(like, 1.0f / (1.0f + gap / kSeekHalf));
 		}
-		return -kRepelWeight * std::sqrt(std::max(0.0f, smoke)) + kSeekWeight * like;
+		return -kRepelWeight * std::sqrt(std::max(0.0f, smoke)) + kSeekWeight * like + kResourceWeight * resource + kWorkWeight * work;
 	}
 
 	float LayoutScoreIn(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)

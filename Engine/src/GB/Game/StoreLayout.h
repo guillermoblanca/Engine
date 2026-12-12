@@ -8,6 +8,7 @@
 // it, the nearest of those; anything else to the nearest building with room for it (a storage: its store kind's cap x slots; any building's
 // StoreCap). A building's FoodCap takes only food; its Room takes anything.
 #include <glm/vec2.hpp>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -31,6 +32,8 @@ namespace GB
 			int FoodRoom = 0;                   // units of food it holds (FoodCap)
 			int Room = 0;                       // units of anything (StoreCap, and its store kind's cap x slots)
 			std::map<std::string, int> Held;    // item -> units of the clan's store that lie in it
+			std::vector<std::string> Only;      // a work place's items (BuildingDef::Works): the only things it has room for; empty: anything
+			bool Takes(const std::string& item) const { return Only.empty() || std::find(Only.begin(), Only.end(), item) != Only.end(); }
 			int Units() const;
 		};
 

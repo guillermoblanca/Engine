@@ -233,6 +233,9 @@ namespace GB
 		// chooses from its site, weighed again as it grows; and the frame its new buildings are laid in (grammar, centre, street, lineage anchors).
 		const VillagePlan& Village() const { return m_Village; }
 		LayoutFrame VillageFrame() const;   // (with the village's buildings and sites round it: phase 3's repel and seek)
+		// The work place of the item a household brings the greatest share of the clan's of (EconomyState::BroughtBy, BuildingDef::Works; at
+		// least 35 % and 10 units): false when it is no one trade's.
+		bool HouseholdWork(const std::string& household, glm::vec2& at) const;
 		// The pyramid of needs as the clan lives it (JobRules::Survival*): days of food in hand (store and bags), how short of it the clan is (0 = it has
 		// the days it wants, 1 = none) and the lowest tier not covered: "survival" (food), "warmth" (no fire and no roof), "safety" (a member afraid) or
 		// "growth" (everything below is covered: tools, buildings, knowledge, company).
@@ -281,6 +284,7 @@ namespace GB
 		float HealingAt(const glm::vec2& at) const;
 		glm::vec2 RecoverSpot(const TribeMember& m) const;
 		int StoreBonus(bool food = false) const;   // (W5: with food, the buildings' foodCap too)
+		int WorksCap(const std::string& item) const;   // the room of the work places of this item (BuildingDef::Works: their StoreCap, for their own items only)
 		float StoreKeep() const;
 		// Building ensembles (GB/Game/Ensembles.h): the sets the clan's buildings make (a hearth by a house, a workbench by the storage...) and what
 		// the standing ones give on top of the buildings' own provisions (read by ShelterNeeds, Defense, HealingAt, StoreBonus, StoreKeep, the mood

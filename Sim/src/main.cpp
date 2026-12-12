@@ -984,6 +984,40 @@ int main(int argc, char** argv)
 				const std::vector<GB::LayoutPiece> pieces = layoutPieces(*t);
 				std::fprintf(stderr, "  %s\n  %s\n  %s\n", t->Village().Line().c_str(), GB::LayoutLine(GB::MeasureLayout(frame, pieces)).c_str(),
 					GB::TradesLine(GB::MeasureTrades(pieces), t->HouseholdCommute()).c_str());   // phase 3: the trades' footprint
+				{   // the work places by their resource (BuildingDef::Works) and the houses of the households that work them (Tribe::HouseholdWork)
+					std::string works;
+					const std::vector<GB::Tribe::SettlementSite> sites = t->SettlementSites();
+					auto defOf = [&](const std::string& name) -> const GB::BuildingDef* {
+						for (const auto& [id, def] : *t->Buildings()) if (def.Name == name) return &def;
+						return nullptr; };
+					for (const GB::Tribe::SettlementSite& s : sites)
+					{
+						const GB::BuildingDef* def = defOf(s.Building);
+						if (!def || def->Works.empty()) continue;
+						float gap = -1.0f;
+						for (const std::string& e : def->Layout.Seek)
+							if (GB::LayoutSeeksResource(e) && frame.ResourceGap)
+								if (const float g = frame.ResourceGap(e, s.Pos); gap < 0.0f || g < gap) gap = g;
+						char b[200];
+						std::snprintf(b, sizeof b, "%s%s%s at %.0f m from the camp, %.0f m from its resource", works.empty() ? "" : "; ", s.Building.c_str(),
+							s.State.Done ? "" : " (building)", static_cast<double>(glm::distance(s.Pos, t->Config.Economy.Camp)), static_cast<double>(gap));
+						works += b;
+						for (const GB::Tribe::Household& h : t->Households())
+						{
+							glm::vec2 at{ 0.0f };
+							if (h.Home.empty() || !t->HouseholdWork(h.Id, at) || glm::distance(at, s.Pos) > 0.5f) continue;
+							for (const GB::Tribe::SettlementSite& home : sites)
+								if (home.Name == h.Home)
+								{
+									std::snprintf(b, sizeof b, ", house of %s %.0f m from it", h.Id.c_str(), static_cast<double>(glm::distance(home.Pos, s.Pos)));
+									works += b;
+								}
+						}
+					}
+					std::string brought;
+					for (const auto& [item, n] : t->Economy().Brought) if (n >= 10) brought += " " + item + " " + std::to_string(n);
+					std::fprintf(stderr, "  works: %s; brought in:%s\n", works.empty() ? "none" : works.c_str(), brought.empty() ? " -" : brought.c_str());
+				}
 				int fields = 0, south = 0, wet = 0;   // where the fields lie from the camp: the sun's side (+z) and the water's (VillageLayoutRules::FieldSouth, FieldWater)
 				for (const GB::Field& fl : t->Economy().Fields)
 				{

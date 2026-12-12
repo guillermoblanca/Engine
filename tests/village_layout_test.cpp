@@ -489,6 +489,20 @@ int GBTest_village_layout(int, char**)
 		Check(LayoutTradeScore(g, house, { 4.0f, 0.0f }) < LayoutTradeScore(g, house, { 16.0f, 0.0f }) && LayoutTradeScore(g, house, { 16.0f, 0.0f }) == 0.0f,
 			"a house keeps from the kiln, and past its reach does not mind it");
 		Check(LayoutTradeScore(g, wheel, { 4.0f, 0.0f }) == 0.0f, "a building that neither smells nor seeks: nothing");
+		// step 2 of the village trades: a work place seeks its resource (LayoutFrame::ResourceGap), a house its household's work place
+		BuildingDef post = Def("fishing_post", "work");
+		post.Layout.Seek = { "node:fish_shoal", "water" };
+		Check(LayoutSeeksResource("node:fish_shoal") && LayoutSeeksResource("water") && LayoutSeeksResource("forest") && LayoutSeeksResource("item:wood")
+			&& !LayoutSeeksResource("zone:store") && !LayoutSeeksResource("kiln"), "the resources a seek can name");
+		LayoutFrame r;
+		r.ResourceGap = [](const std::string& target, const glm::vec2& at) { return target == "water" ? std::fabs(at.x - 40.0f) : -1.0f; };   // (a shore along x = 40)
+		const float shore = LayoutTradeScore(r, post, { 38.0f, 0.0f }), inland = LayoutTradeScore(r, post, { 10.0f, 0.0f });
+		Check(shore > inland && shore <= kResourceWeight && inland > 0.0f, "a fishing post goes by the shore; soft: never more than its weight");
+		Check(LayoutTradeScore(r, house, { 38.0f, 0.0f }) == 0.0f, "a house with no work does not seek the shore");
+		r.HasWork = true;
+		r.Work = { 40.0f, 0.0f };
+		Check(LayoutTradeScore(r, house, { 34.0f, 0.0f }) > LayoutTradeScore(r, house, { 10.0f, 0.0f }) && LayoutTradeScore(r, house, { 34.0f, 0.0f }) <= kWorkWeight,
+			"the house of a household of fishers goes by its fishing post");
 		VillageGrammar ring;
 		ring.Bands["homes"] = { 8.0f, 22.0f };
 		ring.Bands["craft"] = { 12.0f, 26.0f };
@@ -508,7 +522,14 @@ int GBTest_village_layout(int, char**)
 		for (const auto& [id, d] : lib) zones.insert(LayoutZoneOf(d));
 		for (const auto& [id, d] : lib)
 			for (const std::string& e : d.Layout.Seek)
-				Check(e.rfind("zone:", 0) == 0 ? zones.count(e.substr(5)) > 0 : lib.count(e) > 0, id + " seeks " + e + ", which exists");
+			{
+				bool exists = lib.count(e) > 0;
+				if (e.rfind("zone:", 0) == 0) exists = zones.count(e.substr(5)) > 0;
+				else if (e.rfind("node:", 0) == 0) exists = Shipped().Nodes.count(e.substr(5)) > 0;
+				else if (e.rfind("item:", 0) == 0) exists = Shipped().Items.Find(e.substr(5)) != nullptr;
+				else if (e == "forest" || e == "water") exists = true;
+				Check(exists, id + " seeks " + e + ", which exists");
+			}
 	}
 	// the fields' way round the camp: the sun's side (+z: the world's north, -z, is cold) and the water's
 	{
