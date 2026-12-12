@@ -117,6 +117,10 @@
   las casas) y `layout.seek` (junto a qué edificio o `zone:<zona>` quiere estar), `LayoutTradeScore`, talleres como trabajo de la casa del
   hogar, línea `trades:` del informe. Campos al sur y hacia el agua (`fieldSouth`, `fieldWater` en `layouts.json`) y calles y plaza pisadas en `Trails` (`streetWear`, `LayoutStreetPoints`, línea `streets:`). Gramáticas que ocurren en partida (clanes conocidos y comercio en `TribeOutside::Known`, `VillageFactsMoved`, gusto por clan y mundo; 20 semillas: corro 19, río 14, camino 10, linajes 6), solares cívicos (`civicLots`, `layout.lot`), banda `defense`, plaza que cede y `VillagePlan` guardado (`village`; la fixture `tests/data/saves/tribe_k0.json` hay que regenerarla en Windows). Falta: sanador tranquilo y casas de leñador y pescador, `hill_fort`, `harbour`, pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
   master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp).
+- **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
+  de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de
+  duna se arranca (PullFiber vale para todo nodo que lo nombra), cimientos de la casa familiar con ramas y `migration.afterNoFood` (1200 s). Falta: comida
+  del desierto por datos (palmera datilera y oasis, fruto de cactus, caza de la fauna del desierto) o que el clan migre fuera del mapa hacia el agua.
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
   y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en

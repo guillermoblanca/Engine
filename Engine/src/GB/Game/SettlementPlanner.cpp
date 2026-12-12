@@ -48,6 +48,8 @@ namespace GB
 		const auto payable = [&](const BuildingDef& d) { return !f.Payable || f.Payable(d); };
 
 		char why[160];
+		// the things a building costs in all (its phases' needs): what a bed of it costs
+		const auto things = [](const BuildingDef& d) { int n = 0; for (const BuildingPhase& p : d.Phases) for (const auto& [item, k] : p.Needs) n += k; return n; };
 		// a better home the clan can raise takes the place of the ones it supersedes (the hut over the shelter): those are not raised for beds any more
 		std::set<std::string> superseded;
 		for (const auto& [id, def] : *f.Buildings)
@@ -86,7 +88,21 @@ namespace GB
 			// own; a family home as always for beds for all
 			if (def.Housing == "common")
 			{
-				if (f.Unhoused > 0 && count[id] < 1 + alive / 30)
+				// D102: the common roof only when it is the cheaper roof for those who lack one: its things over the beds it would fill, against the
+				// cheapest family home's (with a fifth off for being one site, not several). For one or two with no roof a shelter does: in the desert
+				// (seeds 5-12, clans of 4) the 12-bed roof waited days for its fiber, counted as 12 beds coming the while (no other home was raised)
+				// and held a site, so nothing else started.
+				bool cheaper = true;
+				if (f.Unhoused > 0)
+					for (const auto& [otherId, other] : *f.Buildings)
+						if (other.Shelter > 0 && (other.Housing.empty() || other.Housing == "family") && known(other) && payable(other) && !superseded.count(otherId))
+						{
+							const int homes = (f.Unhoused + other.Shelter - 1) / other.Shelter;   // (as many of it as it takes for all of them)
+							const float perBedOther = static_cast<float>(things(other) * homes) / static_cast<float>(f.Unhoused);
+							const float perBed = static_cast<float>(things(def)) / static_cast<float>(std::max(1, std::min(def.Shelter, f.Unhoused)));
+							if (0.8f * perBed > perBedOther) cheaper = false;
+						}
+				if (f.Unhoused > 0 && cheaper && count[id] < 1 + alive / 30)
 				{
 					std::snprintf(why, sizeof why, "%d of the clan have no roof", f.Unhoused);
 					want(std::min(3.0f, 2.0f + 0.25f * static_cast<float>(f.Unhoused)), why);

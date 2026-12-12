@@ -65,13 +65,29 @@ def main():
     cols = int(opts.get("cols", 3 if len(order) > 4 else 2 if len(order) > 1 else 1))
     rows_n = (len(order) + cols - 1) // cols
     title_h = 34
-    legend_h = 40
-    img = Image.new("RGB", (cols * side + (cols + 1) * 10, rows_n * (side + title_h) + (rows_n + 1) * 10 + legend_h), (34, 34, 30))
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 20)
         small = ImageFont.truetype("DejaVuSans.ttf", 13)
     except OSError:
         font = small = ImageFont.load_default()
+    width = cols * side + (cols + 1) * 10
+    # legend items wrap to the image width (it used to run off the right edge)
+    labels = [("homes", "casas"), ("civic", "cívico"), ("sacred", "sagrado"), ("store", "almacén"), ("food", "comida"), ("craft", "talleres"),
+              ("market", "mercado"), ("farm", "granero")]
+    notes = ["barra negra = puerta"] + (["gris = humo de horno o curtido", "línea clara = taller junto a lo que busca"] if defs else [])
+    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    items = [(zone, label, 22 + int(measure.textlength(label, font=font))) for zone, label in labels] + \
+            [(None, note, int(measure.textlength(note, font=font))) for note in notes]
+    legend_rows, row, x = [], [], 14
+    for item in items:
+        if row and x + item[2] > width - 14:
+            legend_rows.append(row)
+            row, x = [], 14
+        row.append((x, item))
+        x += item[2] + 24
+    legend_rows.append(row)
+    legend_h = 16 + 30 * len(legend_rows)
+    img = Image.new("RGB", (width, rows_n * (side + title_h) + (rows_n + 1) * 10 + legend_h), (34, 34, 30))
     for n, key in enumerate(order):
         ox = 10 + (n % cols) * (side + 10)
         oy = 10 + (n // cols) * (side + title_h + 10)
@@ -175,17 +191,17 @@ def main():
         d.text((14, side - 34), "20 m", fill=(250, 250, 250), font=small)
         img.paste(panel, (ox, oy + title_h))
         ImageDraw.Draw(img).text((ox + 4, oy + 4), NAMES.get(key, key), fill=(235, 225, 200), font=font)
-    # legend: the zones' colours
+    # legend: the zones' colours, then the notes, wrapped
     lg = ImageDraw.Draw(img)
-    labels = [("homes", "casas"), ("civic", "cívico"), ("sacred", "sagrado"), ("store", "almacén"), ("food", "comida"), ("craft", "talleres"),
-              ("market", "mercado"), ("farm", "granero")]
-    x, y = 14, img.size[1] - legend_h + 8
-    for zone, label in labels:
-        lg.rectangle([x, y + 4, x + 16, y + 20], fill=ZONE[zone], outline=(20, 20, 20))
-        lg.text((x + 22, y + 2), label, fill=(235, 225, 200), font=font)
-        x += 34 + int(lg.textlength(label, font=font))
-    lg.text((x + 10, y + 2), "barra negra = puerta" + ("; gris = humo de horno o curtido; línea clara = taller junto a lo que busca" if defs else ""),
-            fill=(235, 225, 200), font=font)
+    y = img.size[1] - legend_h + 8
+    for row in legend_rows:
+        for x, (zone, label, _) in row:
+            if zone:
+                lg.rectangle([x, y + 4, x + 16, y + 20], fill=ZONE[zone], outline=(20, 20, 20))
+                lg.text((x + 22, y + 2), label, fill=(235, 225, 200), font=font)
+            else:
+                lg.text((x, y + 2), label, fill=(235, 225, 200), font=font)
+        y += 30
     img.save(args[1])
     print("written", args[1])
     return 0

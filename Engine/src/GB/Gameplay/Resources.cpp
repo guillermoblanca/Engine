@@ -79,15 +79,23 @@ namespace GB
 		mine.EquipProp = "tool";
 		mine.Note = "mines a rock (needs a pickaxe)";
 		lib.AddAbility(mine);
+		// every node whose ability is PullFiber is pulled, not picked: the tuft of grass and the desert's dune grass (only fiber_grass was, and the
+		// dune grass, the only fibre of the dunes, could be neither: desert seed 5, roofs waiting for their fibre all game)
+		std::vector<std::string> tufts;
+		for (const auto& [id, def] : nodes)
+			if (def.Ability == "PullFiber") tufts.push_back("Resource.Node." + id);
+		if (std::find(tufts.begin(), tufts.end(), "Resource.Node.fiber_grass") == tufts.end()) tufts.push_back("Resource.Node.fiber_grass");   // (no data: the tuft)
 		AbilityDef pick = GatherAbility("Gather", "pick_fruit_2", "gather", "Resource.Plant", "");
-		pick.TargetBlockedTags = { "State.Depleted", "Resource.Node.fiber_grass" };
+		pick.TargetBlockedTags = { "State.Depleted" };
+		pick.TargetBlockedTags.insert(pick.TargetBlockedTags.end(), tufts.begin(), tufts.end());
 		pick.Note = "picks berries by hand";
 		lib.AddAbility(pick);
 		// Loose things lying on the ground (E1): clay from a bank, reeds from a bed. By hand, bending down like for a tuft of grass.
 		AbilityDef collect = GatherAbility("Collect", "pull_plant", "collect", "Resource.Loose", "");
 		collect.Note = "collects clay or reeds by hand";
 		lib.AddAbility(collect);
-		AbilityDef pull = GatherAbility("PullFiber", "pull_plant", "pull", "Resource.Node.fiber_grass", "");
+		AbilityDef pull = GatherAbility("PullFiber", "pull_plant", "pull", "Resource.Node", "");
+		pull.TargetRequiredAnyTags = tufts;
 		pull.Note = "pulls fibre from a tuft of grass";
 		lib.AddAbility(pull);
 	}
