@@ -192,6 +192,27 @@ Nunca azar sin semilla en la colocación.
   tribus usan `TrailRules` por defecto, solo el editor carga la sección): a día 2, con calles casi todos los puntos pisados (plaza 29/29,
   calle del río 41-46 de 42-48) frente a 12-26 de 29 y 17-20 de 42-48 sin ellas; a día 10, plaza 28-29/29 frente a 23-29 y la calle del
   río 54-57/57 frente a 31-35/57 (andar solo gasta el tramo central). La gente viva es la misma en las tres semillas.
+- **Gramáticas que ocurren** (2026-12-12, tras la revisión externa: en 18 aldeas de partida solo salían corro y río). Causas: el vecino
+  solo se veía por los campos de otro clan (al asentarse valía 0), la gramática solo se volvía a pesar en 15/30/60/100 personas, el techo
+  de `road_line` quedaba por debajo del corro con histéresis, y el gusto se sembraba con el nombre («Clan 1» repetía sesgo en todos los
+  mundos). Cambios: `TribeOutside::Known` (Clans.cpp) da a cada clan los campamentos de los clanes que ha conocido y los intercambios con
+  cada uno; hecho nuevo `Trade` (`VillageTradeFactor`, lleno en `kTradesFull` = 10) con su peso `trade`; `VillageFactsMoved` vuelve a pesar
+  la gramática cuando el vecino, el comercio o los linajes se mueven `kFactsMoved` (0,25), el agua el doble, o cambia lo que el clan puede
+  cumplir (la escritura y una casa del consejo abren la retícula en el acto); el gusto se siembra con el clan y la semilla del mundo
+  (`Config.Society.Seed`); `road_line` pesa vecino 0,3 y comercio 0,3 (techo 0,6 frente al 0,5 del corro: decide el gusto);
+  `LineagesFactor` cuenta desde el segundo linaje (lleno con 5); `lineage_clusters` base 0,15 y linajes 0,8. Medido en 20 semillas
+  (templado, alpino, desierto, isla; 3 clanes de 6, 10 días): de 49 aldeas asentadas, corro 19, río 14, camino 10, linajes 6, retícula 0
+  (nadie aprende escritura en 10 días; la prueba de la retícula está en el test). 27 aldeas no cambian de gramática, 28 una vez y 2 dos.
+- **Solares cívicos y banda de defensa** (2026-12-12): cada gramática guarda `civicLots` solares de `lotSize` m junto a la plaza
+  (`CivicLotsOf`: corro y linajes del lado contrario al agua, calle a los dos lados de la plaza o solo del de tierra, retícula en las cuatro
+  manzanas del cruce). Un edificio con `layout.lot` (casa del consejo, casa del jefe, casa común, casa de los relatos, templo, biblioteca)
+  gana hasta +1,5 por uno libre; los demás pagan hasta −1,5 por pisarlo (`LayoutLotScore`: preferencia, nunca veto). La línea `layout:`
+  dice quién ocupa cada solar. Banda `defense` en cada gramática, pasada la de las casas (corro 26-44 m, calles 14-30 m del eje,
+  linajes 28-46 m, retícula 70-120 m): en las 20 semillas la defensa queda a una mediana de 27 m del centro frente a 11 m de las casas.
+  En esas partidas los solares los ocupan 20 veces edificios de solar y 27 veces otros: sobre todo lo que se levantó antes de asentarse
+  (refugios, secaderos). Falta reservar el solar también en el campamento o retirar lo que estorba cuando llega el cívico.
+- **La plaza cede** (2026-12-12): `PlaceSiteTurned` vuelve a probar sin plaza si fuera de ella no cabe nada (la regla «preferencia, nunca
+  veto»). **El plan del pueblo se guarda** con la tribu (sección `village`: gramática, eje, anclas, hechos de la última elección).
 - **Fase 3 — Oficios que dejan huella** (2026-12-12, primer corte): el bloque `layout` de cada edificio admite `repel` (metros que guarda de
   las casas, y las casas de él: horno 10, fragua 10, herrería 12, curtido 12, ahumadero 8, fábrica 20, central 25, imprenta 4) y `seek`
   (edificios o zonas `zone:<zona>` junto a los que quiere estar: el horno junto al torno y el almacén, el torno junto al horno, el curtido junto
