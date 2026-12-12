@@ -184,7 +184,7 @@ int GBTest_village_layout(int, char**)
 		wet.Water = 1.0f;
 		kin.Lineages = 6;
 		Check(std::fabs(GrammarFit(*r.Find("river"), wet) - 1.0f) < 1e-5f && GrammarFit(*r.Find("river"), dry) == 0.0f, "the fit is the weighted facts");
-		Check(LineagesFactor(2) == 0.0f && LineagesFactor(6) == 1.0f && LineagesFactor(4) > 0.0f, "the lineages factor: none below 3, full from 6");
+		Check(LineagesFactor(1) == 0.0f && LineagesFactor(3) == 0.5f && LineagesFactor(5) == 1.0f && LineagesFactor(9) == 1.0f, "the lineages factor: none with one, full from 5");
 		const float taste = GrammarBias("Clan 1", "river", 0.15f);
 		Check(taste >= 0.85f && taste <= 1.15f && taste == GrammarBias("Clan 1", "river", 0.15f), "a clan's taste is within the bias and always the same");
 		bool differs = false;
@@ -282,9 +282,14 @@ int GBTest_village_layout(int, char**)
 		VillageSiteFacts kin = wet;
 		kin.Water = 0.0f;
 		kin.Lineages = 6;
-		Check(!plan.Update(r, true, kin, {}, "C", 9, {}, nullptr) && plan.Grammar() == "river", "between marks the grammar is not weighed again");
+		VillageSiteFacts damp = wet;   // a little less water, two lineages: nothing that moves the facts enough
+		damp.Water = 0.6f;
+		damp.Lineages = 1;
+		Check(!VillageFactsMoved(r, wet, damp) && !plan.Update(r, true, damp, {}, "C", 9, {}, nullptr) && plan.Grammar() == "river",
+			"between marks, with the facts barely moved, the grammar is not weighed again");
+		Check(VillageFactsMoved(r, wet, kin), "six lineages and no water: the facts moved");
 		const std::vector<std::string> lines = { "Ada", "Bo", "Cy" };
-		Check(plan.Update(r, true, kin, {}, "C", 10, lines, nullptr) && plan.Grammar() == "kin" && plan.Changes() == 2, "at the mark of 10: the lineages' hamlets");
+		Check(plan.Update(r, true, kin, {}, "C", 9, lines, nullptr) && plan.Grammar() == "kin" && plan.Changes() == 2, "the facts moved, before the mark: the lineages' hamlets");
 		const LayoutFrame f = plan.Frame(r);
 		Check(f.Anchors.size() == 3, "an anchor for each lineage");
 		float closest = 1e9f;
@@ -302,6 +307,74 @@ int GBTest_village_layout(int, char**)
 		Check(again.Grammar() == "river" && again.Line().rfind("village: river (settled", 0) == 0, "the same clan chooses the same: " + again.Line());
 		again.Update(r, true, kin, { 100.0f, 0.0f }, "C", 6, lines, nullptr);
 		Check(again.Grammar() == "kin", "a camp moved: weighed anew there");
+	}
+	// the civic lots kept by the plaza, and the defence's band on the edge
+	{
+		VillageLayoutRules r;
+		Check(LoadVillageLayoutRules(R"({ "layouts": { "grammars": { "ring": { "plazaRadius": 6, "civicLots": 2, "lotSize": 8, "bands": { "civic": [ 6, 16 ] } } } } })", r).empty()
+			&& r.Grammars.at("ring").CivicLots == 2 && r.Grammars.at("ring").LotSize == 8.0f, "civicLots and lotSize read");
+		VillageLayoutRules bad;
+		Check(!LoadVillageLayoutRules(R"({ "layouts": { "grammars": { "ring": { "civicLots": 1.5 } } } })", bad).empty(), "half a lot is refused");
+		LayoutFrame f = RingFrame(&r.Grammars.at("ring"), { 0.0f, 0.0f });
+		f.WaterDir = { 1.0f, 0.0f };
+		const std::vector<glm::vec2> lots = CivicLotsOf(f);
+		Check(lots.size() == 2 && lots[0].x < -9.0f && std::fabs(glm::length(lots[0]) - 10.5f) < 1e-3f, "a ring's first lot away from the water, past the plaza");
+		BuildingDef hall = Def("town_hall", "civic");
+		hall.Layout.Lot = true;
+		const BuildingDef hut = Def("hut", "homes", 4);
+		Check(LayoutLotScore(f, hall, lots[0]) == kLotWeight && LayoutLotScore(f, hut, lots[0]) == -kLotWeight, "the hall gains on a free lot; a house pays for it");
+		Check(LayoutLotScore(f, hut, { 0.0f, 30.0f }) == 0.0f, "far from the lots: nothing");
+		f.Around = { { &hall, lots[0] } };
+		bool civic = false;
+		Check(LotTaken(f, lots[0], &civic) && civic && LayoutLotScore(f, hut, lots[0]) == 0.0f, "taken by the hall: no longer kept");
+		Check(LayoutLotScore(f, hall, lots[0] + glm::vec2(0.0f, 1.0f)) < LayoutLotScore(f, hall, lots[1]), "the next hall goes to the free one");
+		std::vector<LayoutPiece> pieces = { { &hall, lots[0], 0.0f, true }, { &hut, lots[1], 0.0f, true } };
+		const LayoutStats st = MeasureLayout(f, pieces);
+		Check(st.Lots == 2 && st.LotsCivic == 1 && st.LotsOther == 1 && LayoutLine(st).find("lots 1 civic 1 other of 2") != std::string::npos, "the measure: " + LayoutLine(st));
+		VillageGrammar line = r.Grammars.at("ring");
+		line.Shape = "line";
+		LayoutFrame lf = RingFrame(&line, {});
+		lf.Axis = { 0.0f, 1.0f };
+		lf.WaterDir = { 1.0f, 0.0f };
+		for (const glm::vec2& lot : CivicLotsOf(lf)) Check(lot.x < 0.0f, "a street on the water keeps its lots on the land side");
+		VillageGrammar grid = line;
+		grid.Shape = "grid";
+		grid.Block = 18.0f;
+		grid.CivicLots = 4;
+		for (const glm::vec2& lot : CivicLotsOf(RingFrame(&grid, {}))) Check(std::fabs(std::fabs(lot.x) - 9.0f) < 1e-3f && std::fabs(std::fabs(lot.y) - 9.0f) < 1e-3f, "a grid's lots: the blocks round the crossing");
+		// the shipped data
+		for (const auto& [id, g] : DefaultVillageLayoutRules().Grammars)
+		{
+			Check(g.CivicLots > 0, id + " keeps civic lots");
+			const auto homes = g.Bands.find("homes"), defense = g.Bands.find("defense");
+			Check(defense != g.Bands.end() && homes != g.Bands.end() && defense->second.x >= homes->second.y, id + ": the defence stands past the houses");
+		}
+		for (const char* id : { "town_hall", "chief_hall", "temple" }) Check(Shipped().Buildings.count(id) && Shipped().Buildings.at(id).Layout.Lot, std::string(id) + " takes a lot");
+	}
+	// weighed again when the facts move: a neighbour met and trade begun, a grammar's requirements met
+	{
+		VillageLayoutRules r;
+		Check(LoadVillageLayoutRules(R"({ "layouts": { "default": "ring", "bias": 0.0, "hysteresis": 0.1, "reassess": [ 50 ], "grammars": {
+			"ring": { "score": { "base": 0.5 } }, "road": { "shape": "line", "axis": "neighbour", "score": { "neighbour": 0.35, "trade": 0.35 } },
+			"grid": { "shape": "grid", "requires": { "techs": [ "writing" ] }, "score": { "base": 0.9 } } } } })", r).empty() && r.Grammars.at("road").Score.Trade == 0.35f,
+			"the trade weight read");
+		Check(VillageTradeFactor(0) == 0.0f && VillageTradeFactor(kTradesFull / 2) == 0.5f && VillageTradeFactor(kTradesFull + 3) == 1.0f, "the trade factor");
+		VillageSiteFacts alone;
+		VillagePlan plan;
+		plan.Update(r, true, alone, {}, "C", 6, {}, nullptr);
+		Check(plan.Grammar() == "ring", "alone: the ring");
+		VillageSiteFacts met = alone;
+		met.Neighbour = 1.0f;
+		met.NeighbourDir = { 0.0f, 1.0f };
+		Check(!plan.Update(r, true, met, {}, "C", 7, {}, nullptr) && plan.Grammar() == "ring", "a neighbour met but no trade: still the ring (0.35 against 0.5)");
+		VillageSiteFacts trading = met;
+		trading.Trade = VillageTradeFactor(kTradesFull);
+		Check(plan.Update(r, true, trading, {}, "C", 8, {}, nullptr) && plan.Grammar() == "road", "trade with it: the road towards it, before any mark");
+		Check(std::fabs(plan.Frame(r).Axis.y - 1.0f) < 1e-4f, "its street runs towards the neighbour");
+		VillageSiteFacts writing = trading;
+		writing.Techs = { "writing" };
+		Check(VillageFactsMoved(r, trading, writing) && plan.Update(r, true, writing, {}, "C", 9, {}, nullptr) && plan.Grammar() == "grid",
+			"writing learnt: the grid is weighed at once");
 	}
 	std::printf("village_layout: %s\n", failures ? "FAILED" : "ok");
 	// natural and planned: jitter and skew, the shore street, the grid and what a grammar requires

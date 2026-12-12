@@ -65,7 +65,8 @@ namespace GB
 				for (const auto& [key, v] : o.items())
 					if (key != "name" && key != "plazaRadius" && key != "face" && key != "bandWeight" && key != "bandScale" && key != "bands" && key != "note"
 						&& key != "shape" && key != "axis" && key != "axisLength" && key != "anchorRadius" && key != "homeBand" && key != "score"
-						&& key != "requires" && key != "follow" && key != "streetOffset" && key != "block" && key != "setback" && key != "jitter" && key != "skew")
+						&& key != "requires" && key != "follow" && key != "streetOffset" && key != "block" && key != "setback" && key != "jitter" && key != "skew"
+						&& key != "civicLots" && key != "lotSize")
 						return where + ": unknown key '" + key + "'";
 				VillageGrammar d;
 				d.Id = id;
@@ -73,6 +74,10 @@ namespace GB
 				if (!Number(o, "plazaRadius", d.PlazaRadius, 0.0f, 60.0f, error, where) || !Number(o, "bandWeight", d.BandWeight, 0.0f, 10.0f, error, where)
 					|| !Number(o, "bandScale", d.BandScale, 1.0f, 200.0f, error, where))
 					return error;
+				float lots = 0.0f;
+				if (!Number(o, "civicLots", lots, 0.0f, 4.0f, error, where) || !Number(o, "lotSize", d.LotSize, 3.0f, 30.0f, error, where)) return error;
+				if (lots != std::floor(lots)) return where + ".civicLots: a whole number 0..4";
+				d.CivicLots = static_cast<int>(lots);
 				if (!Number(o, "axisLength", d.AxisLength, 4.0f, 1000.0f, error, where) || !Number(o, "anchorRadius", d.AnchorRadius, 4.0f, 200.0f, error, where)) return error;
 				if (!Number(o, "streetOffset", d.StreetOffset, 0.0f, 100.0f, error, where) || !Number(o, "block", d.Block, 6.0f, 200.0f, error, where)
 					|| !Number(o, "jitter", d.Jitter, 0.0f, 5.0f, error, where) || !Number(o, "skew", d.Skew, 0.0f, 1.0f, error, where))
@@ -124,7 +129,7 @@ namespace GB
 					if (!sc->is_object()) return where + ".score: an object of factor -> weight";
 					static const std::pair<const char*, float GrammarWeights::*> kWeights[] = { { "base", &GrammarWeights::Base }, { "water", &GrammarWeights::Water },
 						{ "slope", &GrammarWeights::Slope }, { "threat", &GrammarWeights::Threat }, { "fertile", &GrammarWeights::Fertile },
-						{ "lineages", &GrammarWeights::Lineages }, { "neighbour", &GrammarWeights::Neighbour } };
+						{ "lineages", &GrammarWeights::Lineages }, { "neighbour", &GrammarWeights::Neighbour }, { "trade", &GrammarWeights::Trade } };
 					for (const auto& [key, v] : sc->items())
 					{
 						bool known = false;
@@ -231,13 +236,25 @@ namespace GB
 
 	// ---- phase 2
 
-	float LineagesFactor(int lineages) { return std::clamp((static_cast<float>(lineages) - 2.0f) / 4.0f, 0.0f, 1.0f); }
+	float LineagesFactor(int lineages) { return std::clamp((static_cast<float>(lineages) - 1.0f) / 4.0f, 0.0f, 1.0f); }
 
 	float GrammarFit(const VillageGrammar& g, const VillageSiteFacts& f)
 	{
 		const GrammarWeights& w = g.Score;
 		return w.Base + w.Water * f.Water + w.Slope * f.Slope + w.Threat * f.Threat + w.Fertile * f.Fertile + w.Lineages * LineagesFactor(f.Lineages)
-			+ w.Neighbour * f.Neighbour;
+			+ w.Neighbour * f.Neighbour + w.Trade * f.Trade;
+	}
+
+	float VillageTradeFactor(int trades) { return std::clamp(static_cast<float>(trades) / static_cast<float>(kTradesFull), 0.0f, 1.0f); }
+
+	bool VillageFactsMoved(const VillageLayoutRules& rules, const VillageSiteFacts& then, const VillageSiteFacts& now)
+	{
+		if (std::fabs(now.Neighbour - then.Neighbour) >= kFactsMoved || std::fabs(now.Trade - then.Trade) >= kFactsMoved
+			|| std::fabs(LineagesFactor(now.Lineages) - LineagesFactor(then.Lineages)) >= kFactsMoved || std::fabs(now.Water - then.Water) >= 2.0f * kFactsMoved)
+			return true;
+		for (const auto& [id, g] : rules.Grammars)
+			if (GrammarAllowed(g, then) != GrammarAllowed(g, now)) return true;
+		return false;
 	}
 
 	float GrammarBias(const std::string& seedKey, const std::string& grammar, float bias)
@@ -477,7 +494,7 @@ namespace GB
 		float smoke = 0.0f, like = 0.0f;
 		for (const auto& [d, p] : f.Around)
 		{
-			if (!d || d == &def && glm::distance(p, at) < 0.01f) continue;
+			if (!d || (d == &def && glm::distance(p, at) < 0.01f)) continue;
 			const float gap = std::max(0.0f, glm::distance(p, at) - mine - 0.5f * std::max(d->Footprint.x, d->Footprint.y));
 			if (def.Layout.Repel > 0.0f && LayoutZoneOf(*d) == "homes") smoke = std::max(smoke, 1.0f - gap / def.Layout.Repel);
 			if (home && d->Layout.Repel > 0.0f) smoke = std::max(smoke, 1.0f - gap / d->Layout.Repel);
@@ -508,7 +525,68 @@ namespace GB
 			const float edge = street - 0.5f * std::min(def.Footprint.x, def.Footprint.y);
 			out += 2.0f * (std::max(0.0f, g.Setback.x - edge) + std::max(0.0f, edge - g.Setback.y));
 		}
-		return -g.BandWeight * out / std::max(1.0f, g.BandScale) + LayoutTradeScore(f, def, at);
+		return -g.BandWeight * out / std::max(1.0f, g.BandScale) + LayoutTradeScore(f, def, at) + LayoutLotScore(f, def, at);
+	}
+
+	std::vector<glm::vec2> CivicLotsOf(const LayoutFrame& f)
+	{
+		std::vector<glm::vec2> out;
+		if (!f.Grammar || f.Grammar->CivicLots <= 0) return out;
+		const VillageGrammar& g = *f.Grammar;
+		const float r = g.PlazaRadius + 0.5f * g.LotSize + 0.5f;
+		const bool wet = glm::dot(f.WaterDir, f.WaterDir) > 1e-6f;
+		std::vector<glm::vec2> ways;
+		if (g.Shape == "grid")
+		{
+			const glm::vec2 perp(-f.Axis.y, f.Axis.x);
+			const float h = 0.5f * std::max(g.Block, g.LotSize);
+			for (const glm::vec2 d : { f.Axis + perp, -f.Axis - perp, f.Axis - perp, -f.Axis + perp }) out.push_back(f.Centre + d * h);
+		}
+		else if (g.Shape == "line")
+		{
+			const glm::vec2 perp(-f.Axis.y, f.Axis.x);
+			const glm::vec2 land = wet ? (glm::dot(perp, f.WaterDir) > 0.0f ? -perp : perp) : perp;
+			out.push_back(f.Centre + land * r);
+			if (!wet) out.push_back(f.Centre - land * r);   // (a street on the water: across it is the shore)
+			out.push_back(f.Centre + land * r + f.Axis * (g.LotSize + 1.0f));
+			out.push_back(f.Centre + land * r - f.Axis * (g.LotSize + 1.0f));
+		}
+		else
+		{
+			const glm::vec2 base = wet ? -glm::normalize(f.WaterDir) : f.Axis;
+			const glm::vec2 side(-base.y, base.x);
+			for (const glm::vec2 d : { base, side, -side, -base }) out.push_back(f.Centre + d * r);
+		}
+		if (static_cast<int>(out.size()) > g.CivicLots) out.resize(static_cast<size_t>(g.CivicLots));
+		return out;
+	}
+
+	bool LotTaken(const LayoutFrame& f, const glm::vec2& lot, bool* civic)
+	{
+		if (!f.Grammar) return false;
+		const float half = 0.5f * f.Grammar->LotSize;
+		for (const auto& [d, p] : f.Around)
+			if (d && glm::distance(p, lot) < half)
+			{
+				if (civic) *civic = d->Layout.Lot;
+				return true;
+			}
+		return false;
+	}
+
+	float LayoutLotScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at)
+	{
+		if (!f.Grammar || f.Grammar->CivicLots <= 0 || def.Layout.Plaza) return 0.0f;
+		const float size = f.Grammar->LotSize, mine = 0.5f * std::max(def.Footprint.x, def.Footprint.y);
+		float best = 0.0f;
+		for (const glm::vec2& lot : CivicLotsOf(f))
+		{
+			if (LotTaken(f, lot)) continue;
+			const float d = glm::distance(at, lot);
+			if (def.Layout.Lot) best = std::max(best, 1.0f - d / size);
+			else best = std::max(best, 1.0f - std::max(0.0f, d - mine) / (0.5f * size));
+		}
+		return (def.Layout.Lot ? kLotWeight : -kLotWeight) * std::max(0.0f, best);
 	}
 
 	glm::vec2 LayoutSnap(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at)
@@ -551,8 +629,9 @@ namespace GB
 		for (size_t i = 0; i < rules.Reassess.size(); ++i) if (people >= rules.Reassess[i]) mark = static_cast<int>(i);
 		const bool threat = facts.Threat > 0.0f;
 		if (!settled) m_Grammar = rules.Default;   // the camp's
-		else if (!m_Chosen || mark > m_Mark || (threat && !m_Threat))
+		else if (!m_Chosen || mark > m_Mark || (threat && !m_Threat) || VillageFactsMoved(rules, m_ChosenOn, facts))
 		{
+			m_ChosenOn = facts;
 			m_Scores.clear();
 			m_Grammar = ChooseGrammar(rules, facts, seedKey, m_Chosen ? m_Grammar : std::string(), &m_Scores);   // (on settling: no grammar held yet)
 			m_Chosen = true;
@@ -612,10 +691,10 @@ namespace GB
 	std::string VillagePlan::Line() const
 	{
 		char b[320];
-		std::snprintf(b, sizeof b, "village: %s (%s, %d changes, %d people; water %.2f slope %.2f threat %.2f fertile %.2f lineages %d neighbour %.2f; %d anchors; scores",
+		std::snprintf(b, sizeof b, "village: %s (%s, %d changes, %d people; water %.2f slope %.2f threat %.2f fertile %.2f lineages %d neighbour %.2f trade %.2f; %d anchors; scores",
 			m_Grammar.empty() ? "none" : m_Grammar.c_str(), m_Settled ? "settled" : "camp", m_Changes, m_People, static_cast<double>(m_Facts.Water),
 			static_cast<double>(m_Facts.Slope), static_cast<double>(m_Facts.Threat), static_cast<double>(m_Facts.Fertile), m_Facts.Lineages,
-			static_cast<double>(m_Facts.Neighbour), static_cast<int>(m_Anchors.size()));
+			static_cast<double>(m_Facts.Neighbour), static_cast<double>(m_Facts.Trade), static_cast<int>(m_Anchors.size()));
 		std::string out = b;
 		for (const auto& [id, v] : m_Scores) { std::snprintf(b, sizeof b, " %s %.2f", id.c_str(), static_cast<double>(v)); out += b; }
 		return out + ")";
@@ -710,6 +789,14 @@ namespace GB
 		const float facing = 1.0f - s.FacingError / 180.0f;
 		const float plaza = s.Count ? 1.0f - static_cast<float>(s.InPlaza) / static_cast<float>(s.Count) : 1.0f;
 		s.Legibility = 100.0f * (inBand + facing + plaza) / 3.0f;
+		for (const glm::vec2& lot : CivicLotsOf(f))   // the civic lots: who took each (the nearest piece within half a lot)
+		{
+			++s.Lots;
+			const LayoutPiece* who = nullptr;
+			float near = 0.5f * f.Grammar->LotSize;
+			for (const LayoutPiece& p : pieces) if (p.Def && glm::distance(p.Pos, lot) < near) { near = glm::distance(p.Pos, lot); who = &p; }
+			if (who) ++(who->Def->Layout.Lot ? s.LotsCivic : s.LotsOther);
+		}
 		return s;
 	}
 
@@ -763,6 +850,7 @@ namespace GB
 		std::snprintf(b, sizeof b, "layout: %s, %d buildings, %d/%d in band, facing off %.0f deg (%d), %d in the plaza, legibility %.0f", s.Grammar.c_str(), s.Count, s.InBand,
 			s.Banded, static_cast<double>(s.FacingError), s.Facing, s.InPlaza, static_cast<double>(s.Legibility));
 		std::string out = b;
+		if (s.Lots > 0) { std::snprintf(b, sizeof b, ", lots %d civic %d other of %d", s.LotsCivic, s.LotsOther, s.Lots); out += b; }
 		if (s.Elsewhere > 0) out += ", " + std::to_string(s.Elsewhere) + " elsewhere";
 		for (const auto& [zone, z] : s.Zones)
 		{

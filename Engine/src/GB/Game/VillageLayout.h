@@ -26,7 +26,7 @@ namespace GB
 	// What a site gives a grammar, each 0..1 (VillageSiteFacts), times these weights, plus Base: how well the grammar suits the site.
 	struct GrammarWeights
 	{
-		float Base = 0.0f, Water = 0.0f, Slope = 0.0f, Threat = 0.0f, Fertile = 0.0f, Lineages = 0.0f, Neighbour = 0.0f;
+		float Base = 0.0f, Water = 0.0f, Slope = 0.0f, Threat = 0.0f, Fertile = 0.0f, Lineages = 0.0f, Neighbour = 0.0f, Trade = 0.0f;
 		bool operator==(const GrammarWeights&) const = default;
 	};
 
@@ -54,6 +54,10 @@ namespace GB
 		// building is a step of 15 degrees off its facing with the chance Skew. 0, 0: drawn with a ruler.
 		float Jitter = 0.0f, Skew = 0.0f;
 		float PlazaRadius = 0.0f;                   // metres round the centre no building stands in but those with layout.plaza (0: no plaza)
+		// Lots kept by the plaza for the large civic buildings that come late (layout.lot: the council's, the chief's, the temple): CivicLots of
+		// them, LotSize metres across (CivicLotsOf). Soft: the others pay for standing on a free one, a lot building gains for taking one.
+		int CivicLots = 0;
+		float LotSize = 8.0f;
 		std::map<std::string, glm::vec2> Bands;     // zone -> metres from the centre (min, max) its buildings like to stand at
 		std::string Face = "none";                  // how the buildings face by default: "plaza" (the door to the centre) or "none" (never turned)
 		float BandWeight = 1.2f;                    // how much standing out of the band costs: BandWeight for every BandScale metres out
@@ -123,13 +127,21 @@ namespace GB
 		int Lineages = 0;
 		float Neighbour = 0.0f;
 		glm::vec2 NeighbourDir{ 0.0f };
+		float Trade = 0.0f;                   // the trades with the clans it knows, 0..1 (VillageTradeFactor)
 		std::vector<std::string> Techs;       // the technologies the clan knows of those a grammar requires
 		std::vector<std::string> Standing;    // the buildings it has standing of those a grammar requires
 	};
 	// Whether the clan has what `g` requires (RequireTechs all known, one of RequireBuildings standing).
 	bool GrammarAllowed(const VillageGrammar& g, const VillageSiteFacts& f);
-	// The lineages factor: 0 below 3 lineages with dense kin, 1 from 6.
+	// The lineages factor: 0 with one lineage of dense kin (or none), a quarter more with each other, 1 from 5.
 	float LineagesFactor(int lineages);
+	// The trade factor: the trades made with the clans it knows, 0 none, 1 from kTradesFull.
+	inline constexpr int kTradesFull = 10;
+	float VillageTradeFactor(int trades);
+	// Whether a settled village's facts moved enough since its grammar was chosen (`then`) to weigh it again: the neighbour, the trade or the
+	// lineages factor by kFactsMoved or more, the water by twice that, or the set of grammars the clan has what they require for changed.
+	inline constexpr float kFactsMoved = 0.25f;
+	bool VillageFactsMoved(const VillageLayoutRules& rules, const VillageSiteFacts& then, const VillageSiteFacts& now);
 	// How well `g` suits the site: Base + the weighted facts.
 	float GrammarFit(const VillageGrammar& g, const VillageSiteFacts& f);
 	// A clan's taste for a grammar: 1 +- bias, from a hash of `seedKey` and the grammar's id (the same clan, the same taste).
@@ -179,6 +191,16 @@ namespace GB
 	inline constexpr float kRepelBand = 8.0f;   // a repeller's band: from the houses' outer edge, this deep at least (LayoutBandOf)
 	inline constexpr float kRepelWeight = 2.0f, kSeekWeight = 0.8f, kSeekHalf = 8.0f;
 	float LayoutTradeScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at);
+	// The civic lots of a frame (VillageGrammar::CivicLots, LotSize), in order: a ring's and the hamlets' on the side away from the water (else
+	// along the axis), then across; a line's across its street at the plaza, the land side first (none on a wet one); a grid's the four blocks
+	// round the central crossing. Pure.
+	std::vector<glm::vec2> CivicLotsOf(const LayoutFrame& f);
+	// Whether a lot is taken: a building of the frame's Around within half a lot of it (`civic`: set to whether it was a lot building).
+	bool LotTaken(const LayoutFrame& f, const glm::vec2& lot, bool* civic = nullptr);
+	// What the free lots add to a spot: + kLotWeight x (1 - d / LotSize) by the nearest for a lot building, - kLotWeight x (1 - gap / half a
+	// lot) for any other standing on one (not the plaza's own: the hearth, the lore stone).
+	inline constexpr float kLotWeight = 1.5f;
+	float LayoutLotScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at);
 	// Whether `d` is what a Seek entry names: its id, or "zone:<zone>".
 	bool LayoutSeeks(const std::string& entry, const BuildingDef& d);
 	// What the frame adds to a spot's preference (LayoutScore of the frame's shape; a line also pays past half its length along the street).
@@ -197,8 +219,8 @@ namespace GB
 	class VillagePlan
 	{
 	public:
-		// The camp's grammar until `settled`; then the chosen one, weighed again when the people pass a Reassess mark, a threat first appears or
-		// the centre moves. Lineage anchors are kept once placed (a new dense lineage gets the free bearing farthest from the others on dry
+		// The camp's grammar until `settled`; then the chosen one, weighed again when the people pass a Reassess mark, a threat first appears,
+		// the facts move (VillageFactsMoved: a neighbour met, trade begun, lineages grown, a grammar's requirements met) or the centre moves. Lineage anchors are kept once placed (a new dense lineage gets the free bearing farthest from the others on dry
 		// ground: `dry`, null: all). True when the grammar changed.
 		bool Update(const VillageLayoutRules& rules, bool settled, const VillageSiteFacts& facts, const glm::vec2& centre, const std::string& seedKey, int people,
 			const std::vector<std::string>& lineages, const std::function<bool(const glm::vec2&)>& dry,
@@ -220,6 +242,7 @@ namespace GB
 		bool m_Threat = false;
 		int m_Changes = 0, m_People = 0;
 		VillageSiteFacts m_Facts;
+		VillageSiteFacts m_ChosenOn;   // the facts the grammar was last weighed on
 		std::map<std::string, float> m_Scores;
 	};
 
@@ -248,6 +271,7 @@ namespace GB
 		int InPlaza = 0;                   // buildings in the plaza that may not be there
 		std::map<std::string, LayoutZoneStats> Zones;   // by LayoutZoneOf ("" = none)
 		float Legibility = 0.0f;           // 0..100: the mean of in band, facing (1 - error / 180) and the plaza kept (1 - in plaza / count)
+		int Lots = 0, LotsCivic = 0, LotsOther = 0;   // the civic lots, those a lot building took and those another took
 	};
 	// Phase 3, a trade's footprint measured: the houses within a repeller's reach (BuildingLayout::Repel) and the buildings that seek something
 	// with it standing near (gap within 2 x kSeekHalf; counted only when what they seek stands somewhere in the village).

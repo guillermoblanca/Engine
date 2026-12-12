@@ -1,7 +1,7 @@
 {
   "note": "Every building of the game (T347, from era1.json, tree_neolithic.json, medieval.json and era2..era9.json): its phases, its footprint and its generic provisions (PROGRESION.md). The technology that opens one names it in techs[].buildings; its model is in visuals.json.",
   "buildings": {
-    "town_hall": { "name": "Town hall", "rank": "town", "zone": "civic", "footprint": [ 3.6, 3.0 ], "culture": 0.6, "aura": 4.0,
+    "town_hall": { "name": "Town hall", "rank": "town", "zone": "civic", "footprint": [ 3.6, 3.0 ], "culture": 0.6, "aura": 4.0, "layout": { "lot": true },
       "phases": [ { "name": "base", "work": 12.0, "needs": { "stone": 10 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "walls", "work": 12.0, "needs": { "wood": 8, "daub": 4 }, "substitutes": { "wood": [ "log", "plank" ] }, "part": "walls" },
                   { "name": "roof", "work": 8.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "wood": [ "log", "plank" ] }, "part": "roof" } ],
@@ -100,6 +100,7 @@
       "color": [ 0.44, 0.33, 0.22 ]
     },
     "common_house": {
+      "layout": { "lot": true },
       "name": "Common house",
       "housing": "common",
       "note": "a round hall where the clan gathers for the stories and anyone may sleep: a roof for those with none (the beggars of GB/Game/Housing.h)",
@@ -327,6 +328,7 @@
       "color": [ 0.55, 0.5, 0.42 ]
     },
     "story_lodge": {
+      "layout": { "lot": true },
       "zone": "civic",
       "name": "Story lodge",
       "values": { "knowledge": 10 },
@@ -397,6 +399,7 @@
       "color": [ 0.52, 0.4, 0.3 ]
     },
     "chief_hall": {
+      "layout": { "lot": true },
       "zone": "civic",
       "name": "Chief's hall",
       "values": { "power": 10 },
@@ -723,7 +726,7 @@
         0.42
       ]
     },
-    "temple": { "name": "Temple", "provides": { "faith": 1.5 }, "zone": "sacred", "footprint": [ 3.0, 3.0 ], "aura": 3.0,
+    "temple": { "name": "Temple", "provides": { "faith": 1.5 }, "zone": "sacred", "footprint": [ 3.0, 3.0 ], "aura": 3.0, "layout": { "lot": true },
       "phases": [ { "name": "base", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
                   { "name": "roof", "work": 10.0, "needs": { "wood": 6 }, "substitutes": { "wood": [ "log" ] }, "part": "roof" } ],
       "color": [ 0.72, 0.62, 0.42 ] },
@@ -877,6 +880,7 @@
       "station": "press"
     },
     "library": {
+      "layout": { "lot": true },
       "name": "Library",
       "zone": "civic",
       "footprint": [

@@ -97,7 +97,8 @@ namespace GB
 		// the village); Seek names the buildings ("storage") or zones ("zone:store") it likes to stand by: its supply or its customer.
 		float Repel = 0.0f;
 		std::vector<std::string> Seek;
-		bool Any() const { return Band.y > 0.0f || !Face.empty() || Plaza || Repel > 0.0f || !Seek.empty(); }
+		bool Lot = false;         // it takes one of the lots the grammar keeps by the plaza for the large civic buildings (VillageGrammar::CivicLots)
+		bool Any() const { return Band.y > 0.0f || !Face.empty() || Plaza || Repel > 0.0f || !Seek.empty() || Lot; }
 		bool operator==(const BuildingLayout&) const = default;
 	};
 

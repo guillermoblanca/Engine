@@ -245,7 +245,7 @@ namespace GB
 			{
 				if (!v->is_object()) return "layout must be an object: band, face, plaza, repel, seek";
 				for (const auto& [key, x] : v->items())
-					if (key != "band" && key != "face" && key != "plaza" && key != "repel" && key != "seek") return "layout has no " + key;
+					if (key != "band" && key != "face" && key != "plaza" && key != "repel" && key != "seek" && key != "lot") return "layout has no " + key;
 				if (const auto r = v->find("repel"); r != v->end())
 				{
 					if (!r->is_number() || r->get<float>() < 0.0f || r->get<float>() > 100.0f) return "layout.repel must be metres from the houses, 0..100";
@@ -276,6 +276,11 @@ namespace GB
 				{
 					if (!pl->is_boolean()) return "layout.plaza must be true or false";
 					d.Layout.Plaza = pl->get<bool>();
+				}
+				if (const auto lt = v->find("lot"); lt != v->end())
+				{
+					if (!lt->is_boolean()) return "layout.lot must be true or false";
+					d.Layout.Lot = lt->get<bool>();
 				}
 			}
 			if (const auto v = o.find("allowWater"); v != o.end())
@@ -477,6 +482,7 @@ namespace GB
 				if (d.Layout.Band.y > 0.0f) lay["band"] = { Round(d.Layout.Band.x), Round(d.Layout.Band.y) };
 				if (!d.Layout.Face.empty()) lay["face"] = d.Layout.Face;
 				if (d.Layout.Plaza) lay["plaza"] = true;
+				if (d.Layout.Lot) lay["lot"] = true;
 				if (d.Layout.Repel > 0.0f) lay["repel"] = Round(d.Layout.Repel);
 				if (!d.Layout.Seek.empty()) lay["seek"] = d.Layout.Seek;
 				o["layout"] = lay;

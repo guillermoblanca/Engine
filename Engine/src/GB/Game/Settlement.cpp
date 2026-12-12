@@ -574,6 +574,13 @@ namespace GB
 			m_Outside.Ground(*this, rects);
 			for (const GroundRect& r : rects) neighbours.push_back(r.Centre);
 		}
+		int trades = 0;
+		if (m_Outside.Known)   // the clans it has met: their camps are neighbours too, and the trades with them weigh a street towards them
+		{
+			std::vector<KnownClan> known;
+			m_Outside.Known(*this, known);
+			for (const KnownClan& k : known) { neighbours.push_back(k.Camp); trades += k.Trades; }
+		}
 		std::function<float(const glm::vec2&)> depth;
 		std::function<bool(const glm::vec2&)> dry;
 		if (body)
@@ -582,6 +589,7 @@ namespace GB
 			dry = [body](const glm::vec2& p) { return body->CanStandAt(p) && body->WaterDepthAt(p) <= kWetDepth; };
 		}
 		VillageSiteFacts facts = ProbeVillageSite(Config.Economy.Camp, m_Ground, depth, Soil(), FieldsWanted() > 0, neighbours, killed, static_cast<int>(lineages.size()));
+		facts.Trade = VillageTradeFactor(trades);
 		const VillageLayoutRules& rules = DefaultVillageLayoutRules();
 		for (const auto& [id, g] : rules.Grammars)   // what the grammars require: the technologies known and the buildings standing (a planned grid: writing and an authority)
 		{
@@ -591,7 +599,7 @@ namespace GB
 				for (const Placed& p : Placements())
 					if (p.State.Done && p.Def && p.Def->Id == b && std::find(facts.Standing.begin(), facts.Standing.end(), b) == facts.Standing.end()) facts.Standing.push_back(b);
 		}
-		if (m_Village.Update(rules, Settled(), facts, Config.Economy.Camp, m_ClanName, static_cast<int>(living.size()), lineages, dry, depth))
+		if (m_Village.Update(rules, Settled(), facts, Config.Economy.Camp, m_ClanName + "#" + std::to_string(Config.Society.Seed), static_cast<int>(living.size()), lineages, dry, depth))
 		{
 			char t[48];
 			std::snprintf(t, sizeof t, "%6.1f ", m_Time);
