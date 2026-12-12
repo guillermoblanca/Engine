@@ -417,8 +417,11 @@ namespace GB
 			for (float z = -g.PlazaRadius; z <= g.PlazaRadius; z += step)
 				if (x * x + z * z <= g.PlazaRadius * g.PlazaRadius) out.push_back(f.Centre + glm::vec2(x, z));
 		float extent = g.PlazaRadius + 8.0f, along = g.PlazaRadius + 4.0f;   // the built ground: as far as the buildings stand
+		float widest = 0.0f;   // (a building past the widest band is an old camp's, left behind: it draws no street)
+		for (const auto& [zone, band] : g.Bands) widest = std::max(widest, band.y);
 		for (const auto& [d, p] : f.Around)
 		{
+			if (widest > 0.0f && glm::distance(p, f.Centre) > widest + 2.0f) continue;
 			extent = std::max(extent, glm::distance(p, f.Centre) + 2.0f);
 			along = std::max(along, std::fabs(glm::dot(p - f.Centre, f.Axis)) + 4.0f);
 		}
@@ -686,6 +689,75 @@ namespace GB
 		if (m_Depth && glm::dot(f.WaterDir, f.WaterDir) > 1e-6f)
 			f.ShoreDistance = [depth = m_Depth, dir = f.WaterDir](const glm::vec2& p) { return MarchToWater(depth, p, dir); };
 		return f;
+	}
+
+	namespace
+	{
+		using Json = nlohmann::json;
+		Json FactsJson(const VillageSiteFacts& f)
+		{
+			return Json{ { "water", f.Water }, { "waterDir", { f.WaterDir.x, f.WaterDir.y } }, { "slope", f.Slope }, { "threat", f.Threat }, { "fertile", f.Fertile },
+				{ "lineages", f.Lineages }, { "neighbour", f.Neighbour }, { "neighbourDir", { f.NeighbourDir.x, f.NeighbourDir.y } }, { "trade", f.Trade },
+				{ "techs", f.Techs }, { "standing", f.Standing } };
+		}
+		glm::vec2 Vec(const Json& j, const char* key)
+		{
+			const Json& v = j.at(key);
+			return { v.at(0).get<float>(), v.at(1).get<float>() };
+		}
+		VillageSiteFacts FactsOf(const Json& j)
+		{
+			VillageSiteFacts f;
+			f.Water = j.at("water").get<float>();
+			f.WaterDir = Vec(j, "waterDir");
+			f.Slope = j.at("slope").get<float>();
+			f.Threat = j.at("threat").get<float>();
+			f.Fertile = j.at("fertile").get<float>();
+			f.Lineages = j.at("lineages").get<int>();
+			f.Neighbour = j.at("neighbour").get<float>();
+			f.NeighbourDir = Vec(j, "neighbourDir");
+			f.Trade = j.at("trade").get<float>();
+			f.Techs = j.at("techs").get<std::vector<std::string>>();
+			f.Standing = j.at("standing").get<std::vector<std::string>>();
+			return f;
+		}
+	}
+
+	std::string VillagePlan::ToJson() const
+	{
+		Json anchors = Json::object();
+		for (const auto& [id, p] : m_Anchors) anchors[id] = { p.x, p.y };
+		Json scores = Json::object();
+		for (const auto& [id, v] : m_Scores) scores[id] = v;
+		const Json j{ { "grammar", m_Grammar }, { "settled", m_Settled }, { "chosen", m_Chosen }, { "centre", { m_Centre.x, m_Centre.y } },
+			{ "axis", { m_Axis.x, m_Axis.y } }, { "anchors", anchors }, { "mark", m_Mark }, { "threat", m_Threat }, { "changes", m_Changes },
+			{ "people", m_People }, { "facts", FactsJson(m_Facts) }, { "chosenOn", FactsJson(m_ChosenOn) }, { "scores", scores } };
+		return j.dump();
+	}
+
+	bool VillagePlan::FromJson(const std::string& json)
+	{
+		try
+		{
+			const Json j = Json::parse(json);
+			VillagePlan p;
+			p.m_Grammar = j.at("grammar").get<std::string>();
+			p.m_Settled = j.at("settled").get<bool>();
+			p.m_Chosen = j.at("chosen").get<bool>();
+			p.m_Centre = Vec(j, "centre");
+			p.m_Axis = Vec(j, "axis");
+			for (const auto& [id, v] : j.at("anchors").items()) p.m_Anchors[id] = { v.at(0).get<float>(), v.at(1).get<float>() };
+			p.m_Mark = j.at("mark").get<int>();
+			p.m_Threat = j.at("threat").get<bool>();
+			p.m_Changes = j.at("changes").get<int>();
+			p.m_People = j.at("people").get<int>();
+			p.m_Facts = FactsOf(j.at("facts"));
+			p.m_ChosenOn = FactsOf(j.at("chosenOn"));
+			for (const auto& [id, v] : j.at("scores").items()) p.m_Scores[id] = v.get<float>();
+			*this = std::move(p);
+			return true;
+		}
+		catch (const std::exception&) { return false; }
 	}
 
 	std::string VillagePlan::Line() const

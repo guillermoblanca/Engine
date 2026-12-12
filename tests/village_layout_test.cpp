@@ -264,6 +264,10 @@ int GBTest_village_layout(int, char**)
 		const std::optional<SiteSpot> spot = PlaceSiteTurned(s);
 		Check(spot && LayoutScoreIn(f, hut, spot->Pos) == 0.0f, "the planner puts the house in the street's band");
 		Check(spot && FacingError(spot->Pos, spot->Yaw, LayoutTarget(f, hut, spot->Pos)) <= 7.6f, "with its front to the street");
+		SitePlacement tight = s;   // only the plaza has room: it gives way rather than nothing being built
+		tight.PlazaRadius = 40.0f;
+		tight.Rings = 1;
+		Check(PlaceSiteTurned(tight).has_value(), "the plaza is a preference: with no room outside it, a building still finds a site");
 	}
 	// the plan
 	{
@@ -307,6 +311,11 @@ int GBTest_village_layout(int, char**)
 		Check(again.Grammar() == "river" && again.Line().rfind("village: river (settled", 0) == 0, "the same clan chooses the same: " + again.Line());
 		again.Update(r, true, kin, { 100.0f, 0.0f }, "C", 6, lines, nullptr);
 		Check(again.Grammar() == "kin", "a camp moved: weighed anew there");
+		VillagePlan back;   // saved and loaded: the same grammar, axis, anchors and line
+		Check(back.FromJson(plan.ToJson()) && back.ToJson() == plan.ToJson() && back.Grammar() == plan.Grammar() && back.Line() == plan.Line()
+			&& back.Frame(r).Anchors == plan.Frame(r).Anchors, "the plan round-trips");
+		VillagePlan broken = back;
+		Check(!broken.FromJson(R"({ "grammar": 3 })") && broken.ToJson() == back.ToJson(), "a broken plan is refused and changes nothing");
 	}
 	// the civic lots kept by the plaza, and the defence's band on the edge
 	{
@@ -525,6 +534,10 @@ int GBTest_village_layout(int, char**)
 		reach = 0.0f;
 		for (const glm::vec2& p : LayoutStreetPoints(f, 1.0f)) reach = std::max(reach, std::fabs(p.x));
 		Check(reach <= 30.0f + 1e-3f, "... never past half its length");
+		line.Bands["homes"] = { 4.0f, 12.0f };
+		reach = 0.0f;
+		for (const glm::vec2& p : LayoutStreetPoints(f, 1.0f)) reach = std::max(reach, std::fabs(p.x));
+		Check(reach <= 2.0f + 4.0f + 1e-3f, "a building past the widest band (an old camp's) draws no street");
 		VillageGrammar grid;
 		grid.Id = "grid";
 		grid.Shape = "grid";

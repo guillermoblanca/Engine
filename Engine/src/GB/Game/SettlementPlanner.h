@@ -138,7 +138,8 @@ namespace GB
 
 	// Rings round the camp, each building at its own angle: the first spot that fits, or nothing. The same scene gives the same place.
 	std::optional<glm::vec2> PlaceSite(const SitePlacement& placement);
-	// The same, with the yaw the building stands at there (SitePlacement::FaceCentre: towards the centre; else its Yaw).
+	// The same, with the yaw the building stands at there (SitePlacement::FaceCentre: towards the centre; else its Yaw). The plaza (PlazaRadius)
+	// gives way when nothing fits outside it: a preference, never a veto on building.
 	struct SiteSpot { glm::vec2 Pos{ 0.0f }; float Yaw = 0.0f; };
 	std::optional<SiteSpot> PlaceSiteTurned(const SitePlacement& placement);
 

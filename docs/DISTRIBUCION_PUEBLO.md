@@ -2,10 +2,14 @@
 
 Provisional aquí, como `SIGUIENTES_PASOS.md`: su sitio es `../documentation/01_diseno/`. Base: master `1043f9a`.
 
-**Estado (2026-12-11):** fase 0 (medida en `GBSim --report`, línea `layout:`) y fase 1 (gramática `hearth_ring`: zonas, bandas, plaza
-reservada y edificios mirando a la plaza) hechas en `GB/Game/VillageLayout.h`, `assets/data/layouts.json` y el bloque `layout` de
-`buildings.json`. Lo demás, sin código. **El corro de la hoguera no es «el» pueblo**: es la primera gramática, la del campamento, y hoy
-la única porque aún no hay elección (fase 2). Ningún pueblo debe salir circular por defecto una vez que haya otras.
+**Estado (2026-12-12):** hechas las fases 0 y 1, casi toda la 2 y el primer corte de la 3, en `GB/Game/VillageLayout.h`,
+`assets/data/layouts.json` y el bloque `layout` de `buildings.json`. Hay cinco gramáticas por datos: `hearth_ring`, `river_line`,
+`road_line`, `lineage_clusters` y `grid_city`. Al asentarse, cada clan elige una por lo que mide de su sitio, y la vuelve a pesar al
+crecer o cuando cambian sus hechos. Además: plaza, bandas por zona (también la defensa), solares cívicos, orientación, oficios que
+repelen y buscan, campos al sur y hacia el agua, y calles pisadas en `Trails`. Falta: muelle, leñador y demás oficios ligados a un
+recurso, la colina fortificada, el puerto y los pueblos especializados (§3b). Revisión externa del 2026-12-12: en partida solo salían
+corro y río; abajo, en «Gramáticas que ocurren», lo que se cambió y lo medido. **El corro de la hoguera no es «el» pueblo**: es la
+gramática del campamento. Ningún pueblo debe salir circular por defecto.
 
 ## Idea central
 

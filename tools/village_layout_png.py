@@ -4,7 +4,9 @@
 
 Each building is its footprint turned by its yaw (its front, the door, is the dark notch), coloured by its zone (houses by their lineage in
 a clusters village); the plaza is the dashed circle, a line village's street the brown band, a lineage's anchor a ring. --river draws the
-demo's river (x > 26 + 3 sin(0.05 z)). North (+z) is up.
+demo's river (x > 26 + 3 sin(0.05 z)). North (-z, the cold side) is up and the sunny south (+z) down, as seen from above.
+A game's CSV (`GBSim --layout`) is drawn round each clan's centre (from each row's distance and bearing), its old buildings left
+elsewhere (`elsewhere` 1) greyed, with the footprints of assets/data/buildings.json.
 """
 import csv
 import math
@@ -37,6 +39,23 @@ def main():
     panels = defaultdict(list)
     with open(args[0], newline="") as f:
         rows = list(csv.DictReader(f))
+    if rows and "kind" not in rows[0]:   # a game's CSV (VillageLayout's LayoutCsv): buildings only, in world coordinates
+        import json, os
+        lib = defs or json.load(open(os.path.join(os.path.dirname(__file__), "..", "assets", "data", "buildings.json"), encoding="utf-8"))["buildings"]
+        centres = defaultdict(list)
+        for r in rows:
+            b = math.radians(float(r["bearing"]))
+            dist = float(r["distance"])
+            centres[r["clan"]].append((float(r["x"]) - dist * math.sin(b), float(r["z"]) - dist * math.cos(b)))
+        for r in rows:
+            cs = centres[r["clan"]]
+            cx, cz = sum(c[0] for c in cs) / len(cs), sum(c[1] for c in cs) / len(cs)
+            r["kind"], r["id"], r["lineage"] = "building", r["building"], ""
+            r["x"], r["z"] = str(float(r["x"]) - cx), str(float(r["z"]) - cz)
+            fp = lib.get(r["id"], {}).get("footprint", [3, 3])
+            r["w"], r["d"] = str(fp[0]), str(fp[1])
+            if r.get("elsewhere") == "1":
+                r["zone"] = ""
     for r in rows:
         key = r.get("grammar") or r.get("clan")
         panels[key].append(r)
@@ -60,7 +79,7 @@ def main():
         d = ImageDraw.Draw(panel)
 
         def to(x, z):
-            return (side / 2 + x * px, side / 2 - z * px)
+            return (side / 2 + x * px, side / 2 + z * px)   # north (-z) up: the world seen from above
 
         # grass texture: a faint grid every 10 m
         for k in range(-int(size), int(size) + 1, 10):

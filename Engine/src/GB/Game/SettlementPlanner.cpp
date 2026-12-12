@@ -254,7 +254,23 @@ namespace GB
 		return spot ? std::optional<glm::vec2>(spot->Pos) : std::nullopt;
 	}
 
+	namespace
+	{
+		std::optional<SiteSpot> PlaceSiteTurnedIn(const SitePlacement& placement);
+	}
+
 	std::optional<SiteSpot> PlaceSiteTurned(const SitePlacement& placement)
+	{
+		if (placement.PlazaRadius <= 0.0f) return PlaceSiteTurnedIn(placement);
+		if (std::optional<SiteSpot> spot = PlaceSiteTurnedIn(placement)) return spot;
+		SitePlacement open = placement;   // nothing fits outside the plaza: it gives way (a preference, never a veto on building)
+		open.PlazaRadius = 0.0f;
+		return PlaceSiteTurnedIn(open);
+	}
+
+	namespace
+	{
+	std::optional<SiteSpot> PlaceSiteTurnedIn(const SitePlacement& placement)
 	{
 		const float start = 0.6f + 1.1f * static_cast<float>(placement.Others.size());
 		SitePlacement s = placement;   // (its Yaw is the spot's: towards the centre with FaceCentre)
@@ -303,5 +319,6 @@ namespace GB
 				if (fits(p)) return SiteSpot{ p, s.Yaw };
 			}
 		return std::nullopt;
+	}
 	}
 }

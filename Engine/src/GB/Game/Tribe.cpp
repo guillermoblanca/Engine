@@ -2474,6 +2474,7 @@ namespace GB
 		j["conflict"] = Json::parse(m_Conflict.ToJson());
 		j["social"] = Json::parse(m_Social.ToJson());   // social life (an older save has none: moods at their start, no rites on the agenda)   // H14 (an older save has none: no threats, no raid; the fights themselves are the combat system's)
 		if (Trails().Ready()) j["trails"] = Json::parse(Trails().ToJson());   // T5c (an older save has none: the ground is unworn)
+		j["village"] = Json::parse(m_Village.ToJson());   // the village's grammar, axis and anchors (an older save has none: weighed again from what stands)
 		Json members = Json::array();
 		for (const TribeMember& m : m_Members)
 			members.push_back(Json{ { "name", m.Name }, { "role", m.Role }, { "job", m.Job }, { "detail", m.Detail }, { "deposited", m.Deposited }, { "made", m.Made },
@@ -2537,6 +2538,8 @@ namespace GB
 		if (j.contains("social") && !social.FromJson(j["social"].dump())) return false;
 		TrailState trails;   // T5c (an older save has none)
 		if (j.contains("trails") && !trails.FromJson(j["trails"].dump(), Config.Trails)) return false;
+		VillagePlan village;   // (an older save has none)
+		if (j.contains("village") && !village.FromJson(j["village"].dump())) return false;
 		PlayerSociety players;   // H15 (an older save has none)
 		if (j.contains("player") && !players.FromJson(j["player"].dump())) return false;
 		ColonyOrders orders;   // T268 (a save with no order in course has none)
@@ -2592,6 +2595,7 @@ namespace GB
 		m_Conflict = std::move(conflict);
 		m_Social = std::move(social);
 		ReplaceTrails(std::move(trails));
+		m_Village = std::move(village);
 		m_Players = std::move(players);
 		m_Colony->Orders = std::move(orders);
 		m_Colony->Designations = std::move(designations);   // T270

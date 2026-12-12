@@ -215,7 +215,7 @@ namespace GB
 	inline constexpr float kAlongPull = 0.25f;
 	float LayoutPull(const LayoutFrame& f, const glm::vec2& at, float reach);
 
-	// A clan's choice of grammar, kept while it plans (planning state: not saved; lost, it is weighed again from what stands).
+	// A clan's choice of grammar, kept while it plans and saved with the tribe (ToJson: an older save has none; it is weighed again from what stands).
 	class VillagePlan
 	{
 	public:
@@ -231,6 +231,10 @@ namespace GB
 		// "village: river_line (2 changes, at 15 people; water 0.8 slope 0.1 threat 0.0 fertile 0.4 lineages 1 neighbour 0.3; scores ...)"
 		std::string Line() const;
 		void Clear() { *this = VillagePlan(); }
+		// Saved with the tribe ("village"): the grammar, its axis and the lineages' anchors stay as they were after a load. FromJson: false (and
+		// nothing changed) on a mistake.
+		std::string ToJson() const;
+		bool FromJson(const std::string& json);
 	private:
 		std::string m_Grammar;
 		bool m_Settled = false, m_Chosen = false;

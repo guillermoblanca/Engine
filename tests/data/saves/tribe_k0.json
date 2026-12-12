@@ -11129,5 +11129,67 @@
 			0.0
 		]
 	},
-	"upkeep": 59.99656677246094
+	"upkeep": 59.99656677246094,
+	"village": {
+		"anchors": {},
+		"axis": [
+			1.0,
+			0.0
+		],
+		"centre": [
+			-36.248130798339844,
+			-11.750346183776855
+		],
+		"changes": 0,
+		"chosen": true,
+		"chosenOn": {
+			"fertile": 0.5235190391540527,
+			"lineages": 0,
+			"neighbour": 0.0,
+			"neighbourDir": [
+				0.0,
+				0.0
+			],
+			"slope": 0.2709007263183594,
+			"standing": [],
+			"techs": [],
+			"threat": 0.0,
+			"trade": 0.0,
+			"water": 0.0,
+			"waterDir": [
+				0.0,
+				0.0
+			]
+		},
+		"facts": {
+			"fertile": 0.5235190391540527,
+			"lineages": 0,
+			"neighbour": 0.0,
+			"neighbourDir": [
+				0.0,
+				0.0
+			],
+			"slope": 0.2709007263183594,
+			"standing": [],
+			"techs": [],
+			"threat": 0.0,
+			"trade": 0.0,
+			"water": 0.0,
+			"waterDir": [
+				0.0,
+				0.0
+			]
+		},
+		"grammar": "hearth_ring",
+		"mark": -1,
+		"people": 6,
+		"scores": {
+			"hearth_ring": 0.5274982452392578,
+			"lineage_clusters": 0.193664088845253,
+			"river_line": -0.034337859600782394,
+			"road_line": 0.0
+		},
+		"settled": true,
+		"threat": false
+	}
 }

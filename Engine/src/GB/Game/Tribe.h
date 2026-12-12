@@ -1030,7 +1030,7 @@ namespace GB
 		ProductionPlan m_Plan;
 		StationFinder m_Stations;
 		std::map<std::string, std::map<std::string, int>> m_Demand;   // source -> item -> units
-		VillagePlan m_Village;        // the village's grammar (planning state, not saved: weighed again after a load)
+		VillagePlan m_Village;        // the village's grammar, its axis and the lineages' anchors (saved: "village")
 		TribeOutside m_Outside;       // H13: the clans around (none for a tribe alone)
 		std::function<bool(const std::string&)> m_NameTaken;
 		PlayerSociety m_Players;      // H15: standing and proposals of the players of the clan (saved under "player")
