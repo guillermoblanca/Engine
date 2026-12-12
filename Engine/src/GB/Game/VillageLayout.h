@@ -193,7 +193,9 @@ namespace GB
 	float LayoutTradeScore(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at);
 	// The civic lots of a frame (VillageGrammar::CivicLots, LotSize), in order: a ring's and the hamlets' on the side away from the water (else
 	// along the axis), then across; a line's across its street at the plaza, the land side first (none on a wet one); a grid's the four blocks
-	// round the central crossing. Pure.
+	// round the central crossing. Then further places in the same order (a second ring, further along the street, the next blocks): a place
+	// another building already stands on (not a lot building) or at the water's edge passes its lot to the next, so the lots stay free from the
+	// camp's first day whatever grammar comes later. Pure.
 	std::vector<glm::vec2> CivicLotsOf(const LayoutFrame& f);
 	// Whether a lot is taken: a building of the frame's Around within half a lot of it (`civic`: set to whether it was a lot building).
 	bool LotTaken(const LayoutFrame& f, const glm::vec2& lot, bool* civic = nullptr);
@@ -276,6 +278,7 @@ namespace GB
 		std::map<std::string, LayoutZoneStats> Zones;   // by LayoutZoneOf ("" = none)
 		float Legibility = 0.0f;           // 0..100: the mean of in band, facing (1 - error / 180) and the plaza kept (1 - in plaza / count)
 		int Lots = 0, LotsCivic = 0, LotsOther = 0;   // the civic lots, those a lot building took and those another took
+		std::vector<std::string> LotOthers;               // ... the kinds of the others that took one
 	};
 	// Phase 3, a trade's footprint measured: the houses within a repeller's reach (BuildingLayout::Repel) and the buildings that seek something
 	// with it standing near (gap within 2 x kSeekHalf; counted only when what they seek stands somewhere in the village).

@@ -340,6 +340,19 @@ int GBTest_village_layout(int, char**)
 		std::vector<LayoutPiece> pieces = { { &hall, lots[0], 0.0f, true }, { &hut, lots[1], 0.0f, true } };
 		const LayoutStats st = MeasureLayout(f, pieces);
 		Check(st.Lots == 2 && st.LotsCivic == 1 && st.LotsOther == 1 && LayoutLine(st).find("lots 1 civic 1 other of 2") != std::string::npos, "the measure: " + LayoutLine(st));
+		{
+			// a workshop raised on a lot before the village chose its grammar: the lot passes to the next free place, never under it
+			LayoutFrame w = f;
+			const BuildingDef bench = Def("workbench", "craft");
+			w.Around = { { &bench, lots[0] } };
+			const std::vector<glm::vec2> moved = CivicLotsOf(w);
+			bool clear = moved.size() == 2;
+			for (const glm::vec2& lot : moved) clear = clear && glm::distance(lot, lots[0]) >= 4.0f;
+			Check(clear && glm::distance(moved[0], lots[1]) < 1e-3f, "a lot under a workshop passes to the next free place");
+			Check(LayoutLotScore(w, hut, moved[1]) == -kLotWeight, "and that one is kept as the first was");
+			w.Around.push_back({ &hall, lots[0] + glm::vec2(1.0f, 0.0f) });
+			Check(glm::distance(CivicLotsOf(w)[0], lots[0]) < 1e-3f, "a hall beside the workshop keeps that lot its own");
+		}
 		VillageGrammar line = r.Grammars.at("ring");
 		line.Shape = "line";
 		LayoutFrame lf = RingFrame(&line, {});

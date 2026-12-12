@@ -538,29 +538,50 @@ namespace GB
 		const VillageGrammar& g = *f.Grammar;
 		const float r = g.PlazaRadius + 0.5f * g.LotSize + 0.5f;
 		const bool wet = glm::dot(f.WaterDir, f.WaterDir) > 1e-6f;
-		std::vector<glm::vec2> ways;
+		// the places a lot may have, best first: the first CivicLots of them are the lots while they are free. One another building already
+		// stands on (built under the camp's grammar, before the village chose its own, or with nowhere else to go) passes its lot to the next:
+		// the lots are kept from the camp's first day, and a later grammar does not draw them on top of a workshop.
+		std::vector<glm::vec2> places;
 		if (g.Shape == "grid")
 		{
 			const glm::vec2 perp(-f.Axis.y, f.Axis.x);
 			const float h = 0.5f * std::max(g.Block, g.LotSize);
-			for (const glm::vec2 d : { f.Axis + perp, -f.Axis - perp, f.Axis - perp, -f.Axis + perp }) out.push_back(f.Centre + d * h);
+			for (const float k : { 1.0f, 3.0f })
+				for (const glm::vec2 d : { f.Axis + perp, -f.Axis - perp, f.Axis - perp, -f.Axis + perp }) places.push_back(f.Centre + d * (h * k));
 		}
 		else if (g.Shape == "line")
 		{
 			const glm::vec2 perp(-f.Axis.y, f.Axis.x);
 			const glm::vec2 land = wet ? (glm::dot(perp, f.WaterDir) > 0.0f ? -perp : perp) : perp;
-			out.push_back(f.Centre + land * r);
-			if (!wet) out.push_back(f.Centre - land * r);   // (a street on the water: across it is the shore)
-			out.push_back(f.Centre + land * r + f.Axis * (g.LotSize + 1.0f));
-			out.push_back(f.Centre + land * r - f.Axis * (g.LotSize + 1.0f));
+			const float step = g.LotSize + 1.0f;
+			for (const float k : { 0.0f, 1.0f, -1.0f, 2.0f, -2.0f, 3.0f, -3.0f })
+			{
+				places.push_back(f.Centre + land * r + f.Axis * (k * step));
+				if (!wet) places.push_back(f.Centre - land * r + f.Axis * (k * step));   // (a street on the water: across it is the shore)
+			}
 		}
 		else
 		{
 			const glm::vec2 base = wet ? -glm::normalize(f.WaterDir) : f.Axis;
 			const glm::vec2 side(-base.y, base.x);
-			for (const glm::vec2 d : { base, side, -side, -base }) out.push_back(f.Centre + d * r);
+			for (const float ring : { r, r + g.LotSize + 1.0f })
+				for (const glm::vec2 d : { base, side, -side, -base, glm::normalize(base + side), glm::normalize(base - side), glm::normalize(side - base), glm::normalize(-side - base) })
+					places.push_back(f.Centre + d * ring);
 		}
-		if (static_cast<int>(out.size()) > g.CivicLots) out.resize(static_cast<size_t>(g.CivicLots));
+		const float half = 0.5f * g.LotSize;
+		for (const glm::vec2& p : places)
+		{
+			if (static_cast<int>(out.size()) >= g.CivicLots) break;
+			bool civic = false;
+			if (LotTaken(f, p, &civic) && !civic)
+			{
+				bool any = false;   // (a lot building there too: it is that one's)
+				for (const auto& [d, q] : f.Around) any = any || (d && d->Layout.Lot && glm::distance(q, p) < half);
+				if (!any) continue;
+			}
+			if (f.ShoreDistance && f.ShoreDistance(p) < half) continue;   // (not at the water's edge)
+			out.push_back(p);
+		}
 		return out;
 	}
 
@@ -868,6 +889,7 @@ namespace GB
 			float near = 0.5f * f.Grammar->LotSize;
 			for (const LayoutPiece& p : pieces) if (p.Def && glm::distance(p.Pos, lot) < near) { near = glm::distance(p.Pos, lot); who = &p; }
 			if (who) ++(who->Def->Layout.Lot ? s.LotsCivic : s.LotsOther);
+			if (who && !who->Def->Layout.Lot) s.LotOthers.push_back(who->Def->Id);
 		}
 		return s;
 	}
@@ -922,7 +944,12 @@ namespace GB
 		std::snprintf(b, sizeof b, "layout: %s, %d buildings, %d/%d in band, facing off %.0f deg (%d), %d in the plaza, legibility %.0f", s.Grammar.c_str(), s.Count, s.InBand,
 			s.Banded, static_cast<double>(s.FacingError), s.Facing, s.InPlaza, static_cast<double>(s.Legibility));
 		std::string out = b;
-		if (s.Lots > 0) { std::snprintf(b, sizeof b, ", lots %d civic %d other of %d", s.LotsCivic, s.LotsOther, s.Lots); out += b; }
+		if (s.Lots > 0)
+		{
+			std::snprintf(b, sizeof b, ", lots %d civic %d other of %d", s.LotsCivic, s.LotsOther, s.Lots);
+			out += b;
+			for (size_t i = 0; i < s.LotOthers.size(); ++i) out += (i ? "," : " (") + s.LotOthers[i] + (i + 1 == s.LotOthers.size() ? ")" : "");
+		}
 		if (s.Elsewhere > 0) out += ", " + std::to_string(s.Elsewhere) + " elsewhere";
 		for (const auto& [zone, z] : s.Zones)
 		{
