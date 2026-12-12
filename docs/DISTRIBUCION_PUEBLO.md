@@ -184,7 +184,10 @@ Nunca azar sin semilla en la colocación.
   retícula dentro de lo construido) en al menos `streetWear` pasos (`trails.json`, 18: el escalón `worn`) con `TrailState::Lay`, si se puede
   pisar y no es agua. Andar por encima solo lo gasta más; la calle no baja de ahí. Así el suelo, la hierba y la navegación (más rápida por
   lo pisado) ven el trazado del pueblo aunque nadie haya andado aún por él. Línea `streets:` de `GBSim --report` (puntos de calle pisados y
-  celdas pisadas en total).
+  celdas pisadas en total). Medido (mismas semillas, binario con `streetWear` 18 frente a 0; ojo: `GBSim` no lee `trails.json`, sus
+  tribus usan `TrailRules` por defecto, solo el editor carga la sección): a día 2, con calles casi todos los puntos pisados (plaza 29/29,
+  calle del río 41-46 de 42-48) frente a 12-26 de 29 y 17-20 de 42-48 sin ellas; a día 10, plaza 28-29/29 frente a 23-29 y la calle del
+  río 54-57/57 frente a 31-35/57 (andar solo gasta el tramo central). La gente viva es la misma en las tres semillas.
 - **Fase 3 — Oficios que dejan huella** (2026-12-12, primer corte): el bloque `layout` de cada edificio admite `repel` (metros que guarda de
   las casas, y las casas de él: horno 10, fragua 10, herrería 12, curtido 12, ahumadero 8, fábrica 20, central 25, imprenta 4) y `seek`
   (edificios o zonas `zone:<zona>` junto a los que quiere estar: el horno junto al torno y el almacén, el torno junto al horno, el curtido junto
