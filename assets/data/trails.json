@@ -12,6 +12,7 @@
     "trailAt": 6.0,
     "wornAt": 18.0,
     "maxJump": 40.0,
+    "streetWear": 18.0,
     "speed": { "trail": 1.1, "worn": 1.2, "paved": 1.35 },
     "navEase": { "trail": 0.5, "worn": 0.8, "paved": 1.0 },
     "pave": {

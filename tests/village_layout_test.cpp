@@ -9,6 +9,7 @@
 // a river village on the shore, weighed again only at its marks, and the same clan choosing the same. CPU only.
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Society.h"
+#include "GB/Game/Trails.h"
 #include "GB/Game/VillageLayout.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include <algorithm>
@@ -424,6 +425,62 @@ int GBTest_village_layout(int, char**)
 		Check(FieldWayScore(r, { 0.0f, 1.0f }, {}) > FieldWayScore(r, east, {}) && FieldWayScore(r, east, {}) > FieldWayScore(r, { 0.0f, -1.0f }, {}), "south before east before north");
 		Check(FieldWayScore(r, east, east) > FieldWayScore(r, east, {}) && FieldWayScore(r, { -1.0f, 0.0f }, east) == 0.0f, "towards the water: more; away from it: nothing");
 		Check(DefaultVillageLayoutRules().FieldSouth > 0.05f, "the shipped rules beat the 0.05 kept for the wanted way with the south");
+	}
+	// the streets as trails: the plaza and the street's points, kept worn in the clan's trail grid
+	{
+		VillageGrammar ring;
+		ring.Id = "ring";
+		ring.PlazaRadius = 3.0f;
+		LayoutFrame f;
+		Check(LayoutStreetPoints(f, 2.0f).empty(), "no grammar: no streets");
+		f.Grammar = &ring;
+		std::vector<glm::vec2> pts = LayoutStreetPoints(f, 2.0f);
+		Check(!pts.empty() && std::all_of(pts.begin(), pts.end(), [](const glm::vec2& p) { return glm::length(p) <= 3.0f + 1e-4f; }), "a ring: only its plaza");
+		VillageGrammar line;
+		line.Id = "line";
+		line.Shape = "line";
+		line.AxisLength = 60.0f;
+		line.PlazaRadius = 2.0f;
+		f.Grammar = &line;
+		f.Axis = { 1.0f, 0.0f };
+		f.Around = { { nullptr, { 14.0f, 4.0f } } };
+		pts = LayoutStreetPoints(f, 1.0f);
+		float reach = 0.0f;
+		for (const glm::vec2& p : pts) reach = std::max(reach, std::fabs(p.x));
+		Check(reach >= 14.0f && reach <= 19.0f, "a line's street runs as far as its buildings, a bit past (" + std::to_string(reach) + " m)");
+		f.Around = { { nullptr, { 200.0f, 0.0f } } };
+		reach = 0.0f;
+		for (const glm::vec2& p : LayoutStreetPoints(f, 1.0f)) reach = std::max(reach, std::fabs(p.x));
+		Check(reach <= 30.0f + 1e-3f, "... never past half its length");
+		VillageGrammar grid;
+		grid.Id = "grid";
+		grid.Shape = "grid";
+		grid.Block = 10.0f;
+		grid.PlazaRadius = 2.0f;
+		f.Grammar = &grid;
+		f.Around = { { nullptr, { 18.0f, 0.0f } } };
+		pts = LayoutStreetPoints(f, 1.0f);
+		const bool onLines = std::all_of(pts.begin(), pts.end(), [](const glm::vec2& p) {
+			const float dx = std::fabs(p.x - 10.0f * std::round(p.x / 10.0f)), dz = std::fabs(p.y - 10.0f * std::round(p.y / 10.0f));
+			return glm::length(p) <= 2.0f + 1e-4f || dx < 1e-3f || dz < 1e-3f;
+		});
+		Check(onLines, "a grid's streets lie on its lines every block");
+		// the trail grid keeps them worn
+		TrailRules tr;
+		Check(LoadTrailRules(R"({ "trails": { "streetWear": 25 } })", tr).empty() && tr.StreetWear == 25.0f, "streetWear read");
+		TrailRules bad;
+		Check(!LoadTrailRules(R"({ "trails": { "streetWear": -1 } })", bad).empty(), "a negative street wear is refused");
+		TrailRules r;
+		TrailState t;
+		t.Reset({ 0.0f, 0.0f }, r);
+		int i = 0, j = 0;
+		Check(t.CellOf({ 0.0f, 0.0f }, i, j), "the centre has a cell");
+		const int k = t.Index(i, j);
+		Check(t.TierAt(k, r) == TrailTier::None && t.Lay(k, r.StreetWear, r) && t.TierAt(k, r) == TrailTier::Worn, "a laid street is worn at once");
+		Check(!t.Lay(k, r.StreetWear, r), "laid again: nothing to do");
+		bool all = false;
+		Check(!t.TakeChanged(all).empty() || all, "the views hear of it");
+		Check(!t.Lay(k, 1.0f, r) && t.Wear(k) >= r.StreetWear, "a lesser wear never lowers it");
 	}
 	return failures == 0 ? 0 : 1;
 }

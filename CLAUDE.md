@@ -115,7 +115,7 @@
   + `tools/village_layout_png.py`. Pueblos naturales (`jitter`, `skew`, calle que sigue la orilla) y primera retícula (`grid_city`: `requires`
   `writing` y casa del consejo o del jefe; `LayoutSnap` pone cada edificio en su parcela). Fase 3, primer corte: `layout.repel` (lo que huele o quema guarda metros de
   las casas) y `layout.seek` (junto a qué edificio o `zone:<zona>` quiere estar), `LayoutTradeScore`, talleres como trabajo de la casa del
-  hogar, línea `trades:` del informe. Falta: campos con sur y agua, ejes en `Trails`, sanador tranquilo y casas de leñador y pescador, `hill_fort`, `harbour`, pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
+  hogar, línea `trades:` del informe. Campos al sur y hacia el agua (`fieldSouth`, `fieldWater` en `layouts.json`) y calles y plaza pisadas en `Trails` (`streetWear`, `LayoutStreetPoints`, línea `streets:`). Falta: sanador tranquilo y casas de leñador y pescador, `hill_fort`, `harbour`, pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
   master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp).
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
   y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.

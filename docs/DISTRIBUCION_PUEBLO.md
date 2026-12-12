@@ -166,7 +166,7 @@ Nunca azar sin semilla en la colocación.
   `LayoutPull` estira el pueblo a lo largo de ella) y `clusters` (`lineage_clusters`: un ancla por linaje alrededor de un núcleo común,
   la casa de cada hogar junto a la de su linaje). `GBSim --report` da la línea `village:`; `GBSim --layout-demo --out=f.csv` y
   `tools/village_layout_png.py f.csv out.png --river` dibujan las gramáticas en un mismo sitio. Falta de la fase: estado de gramática por clan, `river_line` y `lineage_clusters`, anclas de terreno, mercado hacia el
-  vecino, campos con sur, agua y banda, ejes de camino sembrados en `Trails`.
+  vecino. Hechos aparte (abajo): campos con sur y agua, y las calles sembradas en `Trails`.
 - **Pueblos más naturales y primera retícula** (2026-12-12): cada gramática lleva `jitter` (metros que se mueve cada sitio probado) y `skew`
   (probabilidad de girar un edificio 15° respecto a su calle o su centro), ambos fijados por la posición (`SitePlacement::Jitter/Skew`: la
   misma escena da el mismo pueblo); `river_line` sigue la orilla (`follow: "shore"`, la calle a `streetOffset` m del agua, medida por
@@ -178,6 +178,13 @@ Nunca azar sin semilla en la colocación.
   fertilidad media (como antes, si hay suelo) más `fieldSouth` x lo que mira al sur (+z: el norte del mundo, -z, es frío) y `fieldWater` x lo
   que mira al agua (`WaterDir` del marco), en `layouts.json` (0,1 y 0,08; la dirección pedida conserva su ventaja de 0,05). Línea `fields:` de
   `GBSim --report` (cuántos al sur del campamento y hacia el agua).
+- **Calles como caminos** (2026-12-12, de la fase 2): la plaza y las calles del pueblo quedan pisadas en la rejilla de senderos del clan
+  (`Trails`): cada vez que se desgastan (`decaySeconds`), `ClanTrails::Step` pone cada punto de `LayoutStreetPoints` (el disco de la plaza;
+  en `line`, el eje o la calle de la orilla hasta donde llegan los edificios, nunca más de media `axisLength`; en `grid`, las líneas de la
+  retícula dentro de lo construido) en al menos `streetWear` pasos (`trails.json`, 18: el escalón `worn`) con `TrailState::Lay`, si se puede
+  pisar y no es agua. Andar por encima solo lo gasta más; la calle no baja de ahí. Así el suelo, la hierba y la navegación (más rápida por
+  lo pisado) ven el trazado del pueblo aunque nadie haya andado aún por él. Línea `streets:` de `GBSim --report` (puntos de calle pisados y
+  celdas pisadas en total).
 - **Fase 3 — Oficios que dejan huella** (2026-12-12, primer corte): el bloque `layout` de cada edificio admite `repel` (metros que guarda de
   las casas, y las casas de él: horno 10, fragua 10, herrería 12, curtido 12, ahumadero 8, fábrica 20, central 25, imprenta 4) y `seek`
   (edificios o zonas `zone:<zona>` junto a los que quiere estar: el horno junto al torno y el almacén, el torno junto al horno, el curtido junto

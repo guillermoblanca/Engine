@@ -390,6 +390,44 @@ namespace GB
 		}
 	}
 
+	std::vector<glm::vec2> LayoutStreetPoints(const LayoutFrame& f, float step)
+	{
+		std::vector<glm::vec2> out;
+		if (!f.Grammar) return out;
+		const VillageGrammar& g = *f.Grammar;
+		step = std::max(step, 0.25f);
+		for (float x = -g.PlazaRadius; x <= g.PlazaRadius; x += step)   // the plaza, trodden
+			for (float z = -g.PlazaRadius; z <= g.PlazaRadius; z += step)
+				if (x * x + z * z <= g.PlazaRadius * g.PlazaRadius) out.push_back(f.Centre + glm::vec2(x, z));
+		float extent = g.PlazaRadius + 8.0f, along = g.PlazaRadius + 4.0f;   // the built ground: as far as the buildings stand
+		for (const auto& [d, p] : f.Around)
+		{
+			extent = std::max(extent, glm::distance(p, f.Centre) + 2.0f);
+			along = std::max(along, std::fabs(glm::dot(p - f.Centre, f.Axis)) + 4.0f);
+		}
+		if (g.Shape == "line")
+		{
+			const float half = std::min(0.5f * g.AxisLength, along);
+			for (float t = -half; t <= half; t += step)
+			{
+				glm::vec2 p = f.Centre + f.Axis * t;
+				if (ShoreStreet(f)) p += f.WaterDir * (f.ShoreDistance(p) - g.StreetOffset);
+				out.push_back(p);
+			}
+		}
+		else if (g.Shape == "grid")
+		{
+			const float b = std::max(1.0f, g.Block);
+			const glm::vec2 perp(-f.Axis.y, f.Axis.x);
+			const int n = static_cast<int>(std::ceil(extent / b));
+			for (int k = -n; k <= n; ++k)
+				for (float t = -extent; t <= extent; t += step)
+					for (const glm::vec2 p : { f.Centre + f.Axis * (static_cast<float>(k) * b) + perp * t, f.Centre + perp * (static_cast<float>(k) * b) + f.Axis * t })
+						if (glm::distance(p, f.Centre) <= extent) out.push_back(p);
+		}
+		return out;
+	}
+
 	glm::vec2 LayoutTarget(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
 	{
 		if (!f.Grammar) return f.Centre;

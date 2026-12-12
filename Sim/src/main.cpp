@@ -22,6 +22,7 @@
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
 #include "GB/Game/StoreLayout.h"
+#include "GB/Game/Trails.h"
 #include "GB/Game/VillageLayout.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/TechTiers.h"
@@ -991,6 +992,16 @@ int main(int argc, char** argv)
 					if (d.y > 0.0f) ++south;
 					if (glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f && glm::dot(d, frame.WaterDir) > 0.0f) ++wet;
 				}
+				int streets = 0, worn = 0, trodden = 0;   // the streets and plaza as trails (TrailRules::StreetWear), and the cells worn in all
+				const GB::TrailState& tr = t->Trails();
+				if (tr.Ready())
+				{
+					for (const glm::vec2& p : GB::LayoutStreetPoints(frame, tr.Cell()))
+						if (GB::TrailTier tier = tr.TierAt(p, t->Config.Trails); ++streets, tier >= GB::TrailTier::Worn) ++worn;
+					for (int k = 0; k < tr.Side() * tr.Side(); ++k)
+						if (tr.TierAt(k, t->Config.Trails) >= GB::TrailTier::Worn) ++trodden;
+				}
+				std::fprintf(stderr, "  streets: %d/%d points worn; %d cells worn or paved\n", worn, streets, trodden);
 				std::fprintf(stderr, "  fields: %d, %d south of the camp, %d towards the water%s\n", fields, south, wet, glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f ? "" : " (no water known)");
 			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for

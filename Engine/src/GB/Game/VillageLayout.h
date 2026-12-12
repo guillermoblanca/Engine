@@ -76,6 +76,11 @@ namespace GB
 		bool operator==(const VillageLayoutRules&) const = default;
 	};
 
+	// The village's streets and plaza as points every `step` metres, for the trails to keep worn (TrailRules::StreetWear): the plaza's disc
+	// (any grammar), a line's street (straight, or along the shore) as long as the village stands along it, and a grid's streets over the
+	// built ground (round the frame's Around). Nothing without a grammar.
+	struct LayoutFrame;
+	std::vector<glm::vec2> LayoutStreetPoints(const LayoutFrame& f, float step);
 	// The way round the camp a field likes (VillageLayoutRules::FieldSouth, FieldWater): `dir` a unit vector from the camp.
 	float FieldWayScore(const VillageLayoutRules& rules, const glm::vec2& dir, const glm::vec2& waterDir);
 	// The "layouts" section over `rules`: "" or why it is wrong (then nothing changed). A grammar is added or replaced whole, by id.
