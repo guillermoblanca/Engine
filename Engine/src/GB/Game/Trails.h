@@ -62,6 +62,7 @@ namespace GB
 		float TrailAt = 6.0f;          // wear of a trail (a dirt path) ...
 		float WornAt = 18.0f;          // ... and of a worn path
 		float MaxJump = 40.0f;         // a member that moved farther than this between two reads was moved, not walking: no wear
+		float StreetWear = 18.0f;      // the wear the village's streets keep (its layout's: VillageLayout's LayoutStreetPoints); 0: none
 		// how much faster a member walks on each tier (1 = as on open ground)
 		float TrailSpeed = 1.10f, WornSpeed = 1.20f, PavedSpeed = 1.35f;
 		// how much of the undergrowth's cost each tier takes away for the navigation (0 = none, 1 = all of it)
@@ -108,6 +109,8 @@ namespace GB
 		// The fading of `seconds` of time (paved cells keep theirs).
 		void Decay(float seconds, float daySeconds, const TrailRules& rules);
 		void SetPaved(int index, const TrailRules& rules);
+		// A cell kept worn at least `wear` passes (the village's streets): never less, more if it is walked. False: already that worn.
+		bool Lay(int index, float wear, const TrailRules& rules);
 
 		// The cells whose tier changed since the last call (for the views: ground, grass, navigation). `all`: too many to list, redo everything.
 		std::vector<int> TakeChanged(bool& all);

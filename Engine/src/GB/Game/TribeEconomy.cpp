@@ -146,7 +146,7 @@ namespace GB
 		}
 	}
 
-	int Tribe::StoreCap(const std::string& item) const { return Config.Econ.Main().Cap + StoreBonus(!item.empty() && IsFood(item)); }   // (a cache pit or a granary adds to it, H8; to food more, W5)
+	int Tribe::StoreCap(const std::string& item) const { return Config.Econ.Main().Cap + StoreBonus(!item.empty() && IsFood(item)) + WorksCap(item); }   // (a cache pit or a granary adds to it, H8; to food more, W5)
 
 	int Tribe::Stored(const std::string& item) const
 	{

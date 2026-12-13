@@ -99,12 +99,34 @@
 
 ## Pendiente
 
+- **Dirección: de simulación a relato** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Dirección», líneas D0-D5 (lo que ves es verdad, primera hora que
+  enseña jugando, personas distinguibles, capítulos, biomas que obligan a decidir, ritmo de generaciones). Van antes de los pasos 4-7.
+- **Identidad visual** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Identidad visual», V1-V5 (personas, pueblo legible con patrón de casas
+  hacia la plaza, recursos, luz, interfaz tranquila).
+- **Distribución del pueblo** (2026-12-11, `docs/DISTRIBUCION_PUEBLO.md`, provisional ahí): gramáticas de asentamiento por datos
+  (`assets/data/layouts.json`, `GB/Game/VillageLayout.h`). Hecho: fase 0 (línea `layout:` por clan en `GBSim --report`: en banda, error de
+  cara, plaza, legibilidad 0-100) y fase 1 (`hearth_ring`: zona de cada edificio en `buildings.json` con `homes`, `civic`, `sacred`, `market`;
+  bloque `layout` opcional con `band`, `face`, `plaza`; plaza de 6 m reservada en `SiteFits` salvo hogar, piedra del saber y tótem; bandas
+  como preferencia en `Prefer`; `PlaceSiteTurned` gira cada edificio hacia el hogar, también casas y almacenes mejores con `LayoutPlacement`).
+  `GBSim --layout=<f.csv>` guarda distancia, rumbo y giro de cada edificio por zona. `hearth_ring` es solo la primera gramática: no hacer
+  pueblos circulares por defecto. Regla: la distribución decide dónde, nunca si se construye. La puerta, la huella y los puestos ya respetan el giro (`SiteFrontTurned`). Test
+  `village_layout`. Fase 2 en curso (2026-12-12): `VillagePlan` elige al asentarse entre `hearth_ring`, `river_line`, `road_line` y
+  `lineage_clusters` por hechos medidos del sitio, con gusto por clan e histéresis (línea `village:` de `--report`); vista: `GBSim --layout-demo [--town]`
+  + `tools/village_layout_png.py`. Pueblos naturales (`jitter`, `skew`, calle que sigue la orilla) y primera retícula (`grid_city`: `requires`
+  `writing` y casa del consejo o del jefe; `LayoutSnap` pone cada edificio en su parcela). Fase 3, primer corte: `layout.repel` (lo que huele o quema guarda metros de
+  las casas) y `layout.seek` (junto a qué edificio o `zone:<zona>` quiere estar), `LayoutTradeScore`, talleres como trabajo de la casa del
+  hogar, línea `trades:` del informe. Campos al sur y hacia el agua (`fieldSouth`, `fieldWater` en `layouts.json`) y calles y plaza pisadas en `Trails` (`streetWear`, `LayoutStreetPoints`, línea `streets:`). Gramáticas que ocurren en partida (clanes conocidos y comercio en `TribeOutside::Known`, `VillageFactsMoved`, gusto por clan y mundo; 20 semillas: corro 19, río 14, camino 10, linajes 6), solares cívicos (`civicLots`, `layout.lot`; desde el primer día: un sitio con otro edificio encima pasa el solar al siguiente libre, `CivicLotsOf`), banda `defense`, plaza que cede y `VillagePlan` guardado (`village`; la fixture `tests/data/saves/tribe_k0.json` hay que regenerarla en Windows). Oficios por su recurso (2026-12-12): `works`/`worksAt` de un edificio (puesto de pesca, embarcadero, cabaña del leñador, parque de troncos, zona `work`) lo pide el planificador cuando el clan ha traído `worksAt` de esos objetos (`EconomyState::Brought`, por casa en `BroughtBy`; uno más por cada 4 veces, hasta uno por cada 15 vivos); su `storeCap` solo guarda sus objetos y es el primer destino de ellos (`ClanStores::Destination`); `layout.seek` acepta `node:<tipo>`, `item:<objeto>`, `forest` y `water` (`LayoutFrame::ResourceGap`), y la casa de una familia que trae sobre todo un objeto nace junto a su lugar de trabajo (`Tribe::HouseholdWork`). Línea `works:` del informe. Falta: sanador tranquilo, `hill_fort`, `harbour`, pueblos especializados por demanda externa (§3b) y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
+  master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp).
+- **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
+  de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de
+  duna se arranca (PullFiber vale para todo nodo que lo nombra), cimientos de la casa familiar con ramas y `migration.afterNoFood` (1200 s). Falta: comida
+  del desierto por datos (palmera datilera y oasis, fruto de cactus, caza de la fauna del desierto) o que el clan migre fuera del mapa hacia el agua.
 - **Orden de los siguientes pasos** (2026-12-09): `docs/SIGUIENTES_PASOS.md` (qué falta para completar la visión, en qué orden, dónde se toca
   y cómo se da por bueno). Provisional ahí hasta llevarlo a `../documentation/04_produccion/`.
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en
   `../documentation/img/edificios/`. Compila en Release y `ctest -C Release` pasa salvo los fallos ya conocidos (`editor_*`, `golden_images hills_grass_trees`).
   Falta: compilar con `-DGB_WARNINGS_AS_ERRORS=ON` y la Debug, y ver en una partida larga (o QA de simulación) que el planificador los levanta.
-- `settlement_test` comprueba el número exacto de edificios (`file.size() == 54`): subirlo al añadir uno.
+- `settlement_test` comprueba el número exacto de edificios (`file.size() == 60`): subirlo al añadir uno.
 - Vasijas como objeto (contenedor del almacén) hechas en el horno: hoy las tinajas de la despensa son ladrillo cocido y arcilla.
 - Huecos del árbol sin edificio: `fishing`, `trapping`, `butchery`, `shamanism`, `storytelling` (../documentation/01_diseno/PROGRESION.md §6.8). Corral (sin animales de cría) y pozo de piedra.
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):

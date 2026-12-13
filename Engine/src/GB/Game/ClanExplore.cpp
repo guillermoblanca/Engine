@@ -260,6 +260,7 @@ namespace GB
 				for (TribeMember& m : ctx.Members)   // some food for the road
 				{
 					if (std::find(party.begin(), party.end(), m.Name) == party.end()) continue;
+					m.HomeTries = 0;   // (its way home starts at the camp, not where the last expedition's left it)
 					for (int k = 0; k < rules.Food; ++k)
 					{
 						const std::string food = ctx.ExploreDo->FirstFood(ctx.Store);
@@ -367,6 +368,10 @@ namespace GB
 				o.Kind = "expedition";
 				o.Target = e.RegionName;
 				o.Where = leg->second < n ? e.Points[static_cast<size_t>(leg->second)] : ctx.Do.CampSpot(m);
+				// the way home would not open (a search past its cells' budget from 250 m away, temperate seed 5: "no way to" the camp for the rest
+				// of the run): back the way the party came, one place of the expedition at a time, the nearest to the camp last, then the camp
+				if (leg->second == n && m.HomeTries > 0 && n - 1 - m.HomeTries >= 0)
+					o.Where = e.Points[static_cast<size_t>(n - 1 - m.HomeTries)];
 				o.Score = ctx.Config.Explore.Expeditions.Score;
 				o.Commit = 20.0f;
 				o.Factors.push_back({ "expedition", o.Score });
@@ -440,9 +445,11 @@ namespace GB
 			if (leg->second == n) ctx.Do.Say(m, "has seen what it could of " + e.RegionName + " and heads home");
 			return;
 		}
-		if (leg->second == n && ctx.Do.HasFailed(m) && glm::distance(pos, ctx.Config.Economy.Camp) > kAtCamp)   // the way home is closed (a search that ran out of its budget, a lake): not for ever
+		if (leg->second == n && glm::distance(pos, ctx.Config.Economy.Camp) > kAtCamp && (ctx.Do.HasFailed(m) || m.HomeTries > 0))
 		{
-			if (++m.HomeTries >= 3)
+			// the way home is closed (a search that ran out of its budget, a lake): back through the expedition's places (Options), each trip one
+			// step nearer, failed or not; past them all and a few tries at the camp, not for ever
+			if (++m.HomeTries >= n + 3)
 			{
 				m.HomeTries = 0;
 				leg->second = n + 1;
@@ -712,11 +719,12 @@ namespace GB
 		if (x.Poor == 0.0f || x.PoorWhy != why) ctx.Do.TellClan("worries: " + why);
 		x.Poor += step;
 		x.PoorWhy = why;
-		if (x.Poor < rules.After) return;
+		const float wait = !food && rules.AfterNoFood > 0.0f ? std::min(rules.AfterNoFood, rules.After) : rules.After;   // (never longer than After)
+		if (x.Poor < wait) return;
 		if (x.Settled)   // a village does not walk away from its houses: it only says so now and then (and its expeditions go on looking)
 		{
 			ctx.Do.TellClan("is settled and stays, though " + why);
-			x.Poor = rules.After * 0.5f;
+			x.Poor = wait * 0.5f;
 			return;
 		}
 		if (!x.Moves.empty() && ctx.Time - x.Moves.back().At < static_cast<double>(rules.Cooldown)) return;
@@ -732,7 +740,7 @@ namespace GB
 		else
 		{
 			ctx.Do.TellClan("would leave (" + why + ") but knows no better place yet");
-			x.Poor = rules.After * 0.5f;   // looks again in a while (the members keep exploring)
+			x.Poor = wait * 0.5f;   // looks again in a while (the members keep exploring)
 		}
 	}
 

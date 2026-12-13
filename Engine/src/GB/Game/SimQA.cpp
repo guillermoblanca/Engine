@@ -311,8 +311,9 @@ namespace GB
 				for (const std::string& who : x.Current.Party)
 					if (!members.count(who)) r.Add("expedition " + std::to_string(x.Current.Id), who + " is in the party but not in the clan");
 				const double out = clan.Time() - x.Current.Started;
-				if (out > static_cast<double>(rules.Expeditions.MaxSeconds + rules.Expeditions.Every) + 1.0)
-					r.Add("expedition " + std::to_string(x.Current.Id), "out for " + Fixed(out, 0) + " s (it comes home at " + Fixed(rules.Expeditions.MaxSeconds, 0) + ")");
+				// (called home at MaxSeconds, the party walks back and the expedition ends at 1.5 MaxSeconds at most: ClanExplore::Update)
+				if (out > 1.5 * static_cast<double>(rules.Expeditions.MaxSeconds) + static_cast<double>(rules.Expeditions.Every) + 1.0)
+					r.Add("expedition " + std::to_string(x.Current.Id), "out for " + Fixed(out, 0) + " s (it comes home at " + Fixed(rules.Expeditions.MaxSeconds, 0) + ", ends by " + Fixed(1.5f * rules.Expeditions.MaxSeconds, 0) + ")");
 			}
 			for (const ExpeditionRecord& rec : x.History)
 				if (t.SeenExpeditions.insert(rec.Id).second)
@@ -447,7 +448,12 @@ namespace GB
 						const std::string wrong = v.Ground({ at.x, at.z });
 						if (wrong.find("water") != std::string::npos) r.Add(name, "it stands " + wrong);
 						// T245: nor shallow water under any part of it (a river a member wades is no ground to build on), unless its def allows it
-						else if (const std::string wet = SiteInWater(*def, { at.x, at.z }, v.WaterDepth); !wet.empty()) r.Add(name, "it stands where " + wet);
+						// (turned as it stands: a building laid towards the hearth has its front where SiteFrontTurned says, not at +z)
+						else
+						{
+							const Entity* e = v.Entities->Find(id);
+							if (const std::string wet = SiteInWater(*def, { at.x, at.z }, v.WaterDepth, e ? e->Transform.Rotation.y : 0.0f); !wet.empty()) r.Add(name, "it stands where " + wet);
+						}
 					}
 			}
 			// the progression (docs/PROGRESION.md): never more sites open than the construction rules allow, and the provisions of what stands in range

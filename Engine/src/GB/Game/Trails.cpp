@@ -83,7 +83,7 @@ namespace GB
 		if (!section->is_object()) return "trails: expected an object";
 		TrailRules r = live;
 		Reader top{ *section, "trails: " };
-		top.Only({ "enabled", "cellSize", "extent", "sampleSeconds", "wearPerPass", "maxWear", "decayPerDay", "decaySeconds", "trailAt", "wornAt", "maxJump", "speed", "navEase", "pave", "visual" });
+		top.Only({ "enabled", "cellSize", "extent", "sampleSeconds", "wearPerPass", "maxWear", "decayPerDay", "decaySeconds", "trailAt", "wornAt", "maxJump", "streetWear", "speed", "navEase", "pave", "visual" });
 		top.Bool("enabled", r.Enabled);
 		top.Num("cellSize", r.CellSize, 0.5f, 16.0f);
 		top.Num("extent", r.Extent, 16.0f, 2000.0f);
@@ -95,6 +95,7 @@ namespace GB
 		top.Num("trailAt", r.TrailAt, 0.1f, 6000.0f);
 		top.Num("wornAt", r.WornAt, 0.1f, 6000.0f);
 		top.Num("maxJump", r.MaxJump, 1.0f, 1000.0f);
+		top.Num("streetWear", r.StreetWear, 0.0f, 6000.0f);
 		if (!top.Error.empty()) return top.Error;
 		auto tiers = [&](const char* key, float& trail, float& worn, float& paved, float lo, float hi) -> std::string
 		{
@@ -192,7 +193,7 @@ namespace GB
 		Json j{
 			{ "enabled", r.Enabled }, { "cellSize", r.CellSize }, { "extent", r.Extent }, { "sampleSeconds", r.SampleSeconds }, { "wearPerPass", r.WearPerPass },
 			{ "maxWear", r.MaxWear }, { "decayPerDay", r.DecayPerDay }, { "decaySeconds", r.DecaySeconds }, { "trailAt", r.TrailAt }, { "wornAt", r.WornAt },
-			{ "maxJump", r.MaxJump },
+			{ "maxJump", r.MaxJump }, { "streetWear", r.StreetWear },
 			{ "speed", { { "trail", r.TrailSpeed }, { "worn", r.WornSpeed }, { "paved", r.PavedSpeed } } },
 			{ "navEase", { { "trail", r.TrailEase }, { "worn", r.WornEase }, { "paved", r.PavedEase } } },
 			{ "pave", { { "enabled", r.Pave.Enabled }, { "planSeconds", r.Pave.PlanSeconds }, { "paveAt", r.Pave.PaveAt }, { "extendAt", r.Pave.ExtendAt },
@@ -354,6 +355,18 @@ namespace GB
 			m_Wear[k] = static_cast<uint16_t>(std::max(0, static_cast<int>(m_Wear[k]) - whole));
 			Note(static_cast<int>(k), before, rules);
 		}
+	}
+
+	bool TrailState::Lay(int index, float wear, const TrailRules& rules)
+	{
+		const size_t k = static_cast<size_t>(index);
+		if (index < 0 || k >= m_Wear.size()) return false;
+		const int want = std::clamp(static_cast<int>(std::lround(wear * kScale)), 0, 65535);
+		if (static_cast<int>(m_Wear[k]) >= want) return false;
+		const TrailTier before = TierAt(index, rules);
+		m_Wear[k] = static_cast<uint16_t>(want);
+		Note(index, before, rules);
+		return true;
 	}
 
 	void TrailState::SetPaved(int index, const TrailRules& rules)

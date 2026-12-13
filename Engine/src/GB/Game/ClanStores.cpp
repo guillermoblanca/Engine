@@ -2,6 +2,7 @@
 #include "GB/Game/ClanStores.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/VillageLayout.h"
 #include "GB/Game/Workshops.h"
 #include <algorithm>
 #include <cmath>
@@ -118,7 +119,10 @@ namespace GB
 			const float d = glm::distance(from, p.Door);
 			const bool room = foodRoom(p);
 			const float keep = static_cast<float>(order) * p.Keep, bestKeep = best ? static_cast<float>(order) * best->Keep : 0.0f;   // (lower is better)
-			const bool better = !best || (room && !bestRoom) || (room == bestRoom && ((order != 0 && keep < bestKeep - 1e-4f) || ((order == 0 || std::abs(keep - bestKeep) <= 1e-4f) && d < bestDistance)));
+			// a work place of the item (BuildingDef::Works) first, the nearest of them: the fish to the fishing post, the logs to the yard
+			const bool own = !p.Only.empty(), bestOwn = best && !best->Only.empty();
+			const bool better = !best || (own && !bestOwn) || (own == bestOwn && (own ? d < bestDistance
+				: (room && !bestRoom) || (room == bestRoom && ((order != 0 && keep < bestKeep - 1e-4f) || ((order == 0 || std::abs(keep - bestKeep) <= 1e-4f) && d < bestDistance)))));
 			if (better) { best = &p; bestDistance = d; bestRoom = room; }
 		}
 		if (!best) return {};
@@ -561,11 +565,14 @@ namespace GB
 		const glm::vec2 near = old->Pos;
 		where.Rings = std::max(5, static_cast<int>((ctx.ColonyDo->VillageReach() - where.SiteRadius) / 3.0f));
 		where.Prefer = [near](const glm::vec2& p) { return -glm::distance(p, near); };   // as near the old store as it fits
-		const std::optional<glm::vec2> spot = PlaceSite(where);
+		LayoutFrame frame;
+		ctx.ColonyDo->VillageLayoutOf(frame);
+		LayoutPlacement(where, *better, frame);   // out of the plaza, facing it (GB/Game/VillageLayout.h)
+		const std::optional<SiteSpot> spot = PlaceSiteTurned(where);
 		if (!spot) return;
 		const std::string oldName = old->Name;
 		std::string site;
-		if (!ctx.ColonyDo->StartSite(better->Id, *spot, &site).empty() || site.empty()) return;
+		if (!ctx.ColonyDo->StartSite(better->Id, spot->Pos, &site, spot->Yaw).empty() || site.empty()) return;
 		m_Upgrades[site] = oldName;
 		ctx.Journal.Lines().back() += ": a better store for the clan's food than " + oldName;
 	}

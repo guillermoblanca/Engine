@@ -267,6 +267,13 @@ namespace GB
 	// H13: what the clans around a tribe add to the lives of its members (GB/Game/Clans.h sets it; a tribe alone has none). The options of its own
 	// it adds to a member's decision (an envoy going to a meeting), carrying them out and their end (the tribe hands it the options and jobs of the
 	// kinds it lists), and word of every gather (whose land the node was on). The hooks in the tribe are one line each.
+	// A clan this one has met: where its camp is and how many trades the pair has made (the village's plan weighs both: VillageSiteFacts).
+	struct KnownClan
+	{
+		glm::vec2 Camp{ 0.0f };
+		int Trades = 0;
+	};
+
 	struct TribeOutside
 	{
 		std::vector<std::string> Kinds;   // the option kinds (and jobs) it handles ("envoy")
@@ -275,6 +282,7 @@ namespace GB
 		std::function<void(Tribe&, TribeMember&, const std::string& job)> Finish;
 		std::function<void(Tribe&, const TribeMember&, const std::string& node, int units)> Gathered;
 		std::function<void(const Tribe&, std::vector<GroundRect>&)> Ground;   // T260: adds the ground the other clans' fields take (GroundFootprint.h)
+		std::function<void(const Tribe&, std::vector<KnownClan>&)> Known;   // adds the clans it has met (their camps and the trades with each)
 		// T333 (GB/Game/Transplant.h): "" when no other clan holds the node at that place for itself (moving it, or on its land), else why; and a
 		// node this tribe planted elsewhere (the other clans forget where it was)
 		std::function<std::string(const Tribe&, const std::string& node, const glm::vec2& at)> NodeHeld;
@@ -343,7 +351,7 @@ namespace GB
 		std::vector<std::string> Members;     // living, by name
 		std::string Home;                     // its house (a building's name), "" = none yet
 	};
-	struct TribeSettlementSite { std::string Name, Building; glm::vec2 Pos{ 0.0f }; SiteState State; int Beds = 0; std::string Station, Store; };
+	struct TribeSettlementSite { std::string Name, Building; glm::vec2 Pos{ 0.0f }; SiteState State; int Beds = 0; std::string Station, Store; float Yaw = 0.0f; };   // (Yaw: degrees, as Transform.Rotation.y)
 	struct TribeProductivityCell { glm::vec2 Pos{ 0.0f }; float Value = 0.0f; };
 	struct TribePlayerAct
 	{
@@ -361,7 +369,7 @@ namespace GB
 	struct TribeLeapResult { float Years = 0.0f; int Born = 0; int Died = 0; std::vector<std::string> Learnt; };
 	struct TribeSight { std::string Name, Kind; glm::vec2 Pos{ 0.0f }; int Amount = -1; };
 	struct TribeNearest { std::string Name; float Distance = 1e30f; bool Any = false; };
-	struct TribePlaced { std::string Name; const BuildingDef* Def = nullptr; glm::vec2 Pos{ 0.0f }; SiteState State; };
+	struct TribePlaced { std::string Name; const BuildingDef* Def = nullptr; glm::vec2 Pos{ 0.0f }; SiteState State; float Yaw = 0.0f; };   // (Yaw: degrees, as Transform.Rotation.y: its front is SiteFrontTurned)
 	struct TribePlacedList
 	{
 		std::shared_ptr<const std::vector<TribePlaced>> List;

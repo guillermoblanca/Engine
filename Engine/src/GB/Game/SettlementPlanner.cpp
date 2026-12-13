@@ -1,6 +1,8 @@
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/VillageLayout.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <set>
 
@@ -20,10 +22,10 @@ namespace GB
 		}
 	}
 
-	glm::vec2 SiteFrontTurned(const glm::vec2& pos, const BuildingDef& def, float yawDegrees)
+	glm::vec2 SiteFrontTurned(const glm::vec2& pos, const BuildingDef& def, float yawDegrees, float side)
 	{
-		if (yawDegrees == 0.0f) return SiteFront(pos, def);
-		return pos + Turned({ 0.0f, 0.5f * def.Footprint.y + 0.8f }, yawDegrees);
+		if (yawDegrees == 0.0f) return SiteFront(pos, def, side);
+		return pos + Turned({ side, 0.5f * def.Footprint.y + 0.8f }, yawDegrees);
 	}
 
 	std::vector<BuildingNeed> PlanBuildingNeeds(const SettlementFacts& f)
@@ -46,6 +48,8 @@ namespace GB
 		const auto payable = [&](const BuildingDef& d) { return !f.Payable || f.Payable(d); };
 
 		char why[160];
+		// the things a building costs in all (its phases' needs): what a bed of it costs
+		const auto things = [](const BuildingDef& d) { int n = 0; for (const BuildingPhase& p : d.Phases) for (const auto& [item, k] : p.Needs) n += k; return n; };
 		// a better home the clan can raise takes the place of the ones it supersedes (the hut over the shelter): those are not raised for beds any more
 		std::set<std::string> superseded;
 		for (const auto& [id, def] : *f.Buildings)
@@ -58,7 +62,7 @@ namespace GB
 		// D47: the stores that keep food (room for food, or a store that slows its spoiling: a cache pit, a granary, a jar store, a cellar) are one
 		// for every FoodStoresPer living at most, whichever rule asks for them (with T256 on: FoodStoreAt > 0). A better one comes by rebuilding an
 		// old one (ClanStores::PlanUpgrade), not beside it. Before, the pile's, the full store's and T256's rules each added their own: 11 for 19.
-		const auto keepsFood = [](const BuildingDef& d) { return d.FoodCap > 0 || (d.Keep < 1.0f && (d.StoreCap > 0 || !d.Store.empty())); };
+		const auto keepsFood = [](const BuildingDef& d) { return d.Works.empty() && (d.FoodCap > 0 || (d.Keep < 1.0f && (d.StoreCap > 0 || !d.Store.empty()))); };
 		int foodStores = 0, foodStoresDone = 0;
 		bool foodSiteOpen = false;
 		for (const PlannerSite& p : f.Sites)
@@ -84,7 +88,21 @@ namespace GB
 			// own; a family home as always for beds for all
 			if (def.Housing == "common")
 			{
-				if (f.Unhoused > 0 && count[id] < 1 + alive / 30)
+				// D102: the common roof only when it is the cheaper roof for those who lack one: its things over the beds it would fill, against the
+				// cheapest family home's (with a fifth off for being one site, not several). For one or two with no roof a shelter does: in the desert
+				// (seeds 5-12, clans of 4) the 12-bed roof waited days for its fiber, counted as 12 beds coming the while (no other home was raised)
+				// and held a site, so nothing else started.
+				bool cheaper = true;
+				if (f.Unhoused > 0)
+					for (const auto& [otherId, other] : *f.Buildings)
+						if (other.Shelter > 0 && (other.Housing.empty() || other.Housing == "family") && known(other) && payable(other) && !superseded.count(otherId))
+						{
+							const int homes = (f.Unhoused + other.Shelter - 1) / other.Shelter;   // (as many of it as it takes for all of them)
+							const float perBedOther = static_cast<float>(things(other) * homes) / static_cast<float>(f.Unhoused);
+							const float perBed = static_cast<float>(things(def)) / static_cast<float>(std::max(1, std::min(def.Shelter, f.Unhoused)));
+							if (0.8f * perBed > perBedOther) cheaper = false;
+						}
+				if (f.Unhoused > 0 && cheaper && count[id] < 1 + alive / 30)
 				{
 					std::snprintf(why, sizeof why, "%d of the clan have no roof", f.Unhoused);
 					want(std::min(3.0f, 2.0f + 0.25f * static_cast<float>(f.Unhoused)), why);
@@ -104,12 +122,13 @@ namespace GB
 				std::snprintf(why, sizeof why, "beds for %d of %d", beds, alive);
 				need.Why = why;
 			}
-			// (one more for every 25 living while the store stays full: a big village keeps more than one granary)
-			if ((!def.Store.empty() || def.StoreCap > 0 || def.FoodCap > 0) && !f.FullItem.empty() && count[id] < std::max(1, alive / 25))
+			// (one more for every 25 living while the store stays full: a big village keeps more than one granary; a work place, BuildingDef::Works,
+			// keeps only its own items and is not a store for these rules)
+			if (def.Works.empty() && (!def.Store.empty() || def.StoreCap > 0 || def.FoodCap > 0) && !f.FullItem.empty() && count[id] < std::max(1, alive / 25))
 				want(2.0f, "the store is full of " + f.FullItem + " (" + std::to_string(f.FullCount) + "/" + std::to_string(f.StoreCap) + ")");
 			// T255: a pile by the fire that no store building has room for: one more store for every 120 units of it (at most one for every 6 living)
 			// (the food's pile asks for a building that keeps food, the rest's for one that keeps anything)
-			if (const int pile = def.FoodCap > 0 ? f.CampFood : (!def.Store.empty() || def.StoreCap > 0) ? f.CampPile - f.CampFood : 0;
+			if (const int pile = !def.Works.empty() ? 0 : def.FoodCap > 0 ? f.CampFood : (!def.Store.empty() || def.StoreCap > 0) ? f.CampPile - f.CampFood : 0;
 				pile >= 120 && count[id] < std::max(1, alive / 25) + std::min(pile / 120, std::max(1, alive / 6)))
 				if (!(def.FoodCap > 0 && passedOver(id))) want(1.5f, std::to_string(pile) + " things lie by the fire: the stores are full");   // (T256: not a store the clan knows a better one of)
 			// T256: food that went off lately and food by the fire with no room ask for the best food store the clan knows, one at a time (above the
@@ -157,6 +176,18 @@ namespace GB
 					need.Why = "the camp only has an improvised " + def.Station;
 				}
 			}
+			// a work place by its resource (BuildingDef::Works): once the clan has brought WorksAt of its items in all, one (and one more for every
+			// four times that, up to one for every 15 living: what was brought is counted for ever); a little, as a store is
+			if (!def.Works.empty() && def.WorksAt > 0 && !f.WorkFar.count(id))
+			{
+				int brought = 0;
+				for (const std::string& item : def.Works) if (const auto b = f.Brought.find(item); b != f.Brought.end()) brought += b->second;
+				if (brought >= def.WorksAt && count[id] < std::min(1 + brought / (4 * def.WorksAt), 1 + f.Alive / 15))
+				{
+					std::snprintf(why, sizeof why, "%d %s brought in: a place for that work by where it comes from", brought, def.Works.front().c_str());
+					want(0.5f, why);
+				}
+			}
 			// a building ensemble it completes (a hearth among the houses, a workbench by the storage): wanted a little, and whatever it is wanted
 			// for, placed by the others
 			if (const auto e = f.EnsembleWant.find(id); e != f.EnsembleWant.end() && !superseded.count(id))
@@ -184,6 +215,7 @@ namespace GB
 		}
 		if (glm::distance(p, s.Camp) < r + 2.5f) return "too near the camp";
 		if (glm::distance(p, s.Fire) < r + 2.5f) return "too near the fire";
+		if (s.PlazaRadius > 0.0f && !def.Layout.Plaza && glm::distance(p, s.Centre) < s.PlazaRadius + r) return "in the plaza";
 		for (const PlannerSite& o : s.Others) if (glm::distance(p, o.Pos) < r + o.Def->Radius() + 1.5f) return "too near " + o.Def->Name;
 		for (const glm::vec2& o : s.Obstacles) if (glm::distance(p, o) < r + 1.2f) return "something stands there";
 		if (std::string on = GroundFree(BuildingGround(def, p, s.Yaw), s.Taken, kFieldGap); !on.empty()) return on;   // T260 (a field has no circle in Others); T269 turned
@@ -247,19 +279,64 @@ namespace GB
 
 	std::optional<glm::vec2> PlaceSite(const SitePlacement& s)
 	{
-		const float start = 0.6f + 1.1f * static_cast<float>(s.Others.size());
-		auto fits = [&](const glm::vec2& p) { return SiteFits(s, p).empty(); };
+		const std::optional<SiteSpot> spot = PlaceSiteTurned(s);
+		return spot ? std::optional<glm::vec2>(spot->Pos) : std::nullopt;
+	}
+
+	namespace
+	{
+		std::optional<SiteSpot> PlaceSiteTurnedIn(const SitePlacement& placement);
+	}
+
+	std::optional<SiteSpot> PlaceSiteTurned(const SitePlacement& placement)
+	{
+		if (placement.PlazaRadius <= 0.0f) return PlaceSiteTurnedIn(placement);
+		if (std::optional<SiteSpot> spot = PlaceSiteTurnedIn(placement)) return spot;
+		SitePlacement open = placement;   // nothing fits outside the plaza: it gives way (a preference, never a veto on building)
+		open.PlazaRadius = 0.0f;
+		return PlaceSiteTurnedIn(open);
+	}
+
+	namespace
+	{
+	std::optional<SiteSpot> PlaceSiteTurnedIn(const SitePlacement& placement)
+	{
+		const float start = 0.6f + 1.1f * static_cast<float>(placement.Others.size());
+		SitePlacement s = placement;   // (its Yaw is the spot's: towards the centre with FaceCentre)
+		// a spot's own dice (VillageGrammar::Jitter, Skew): a hash of where it is, the same on every platform
+		const auto dice = [](const glm::vec2& p, uint32_t salt)
+		{
+			uint32_t h = static_cast<uint32_t>(static_cast<int32_t>(std::floor(p.x * 8.0f))) * 73856093u ^ static_cast<uint32_t>(static_cast<int32_t>(std::floor(p.y * 8.0f))) * 19349663u ^ salt * 83492791u;
+			h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+			return static_cast<float>(h % 10007u) / 10006.0f;   // 0..1
+		};
+		const auto moved = [&](glm::vec2 p)
+		{
+			if (placement.Snap) p = placement.Snap(p);
+			if (placement.Jitter <= 0.0f) return p;
+			return p + placement.Jitter * glm::vec2(2.0f * dice(p, 1u) - 1.0f, 2.0f * dice(p, 2u) - 1.0f);
+		};
+		const auto yawAt = [&](const glm::vec2& p)
+		{
+			if (!placement.FaceCentre) return placement.Yaw;
+			float yaw = FaceYaw(p, placement.FaceTarget ? placement.FaceTarget(p) : placement.Centre);
+			if (placement.Skew > 0.0f && dice(p, 3u) < placement.Skew) yaw += dice(p, 4u) < 0.5f ? -15.0f : 15.0f;
+			if (yaw > 180.0f) yaw -= 360.0f;
+			if (yaw <= -180.0f) yaw += 360.0f;
+			return yaw;
+		};
+		auto fits = [&](const glm::vec2& p) { s.Yaw = yawAt(p); return SiteFits(s, p).empty(); };
 		if (s.Prefer)
 		{
-			std::optional<glm::vec2> best;
+			std::optional<SiteSpot> best;
 			float top = -1e30f;
 			for (int ring = 0; ring < std::max(1, s.Rings); ++ring)
 				for (int k = 0; k < 24; ++k)
 				{
 					const float a = start + static_cast<float>(k) * 0.2618f;
-					const glm::vec2 p = s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring));
+					const glm::vec2 p = moved(s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring)));
 					if (!fits(p)) continue;
-					if (const float v = s.Prefer(p); v > top) { top = v; best = p; }
+					if (const float v = s.Prefer(p); v > top) { top = v; best = SiteSpot{ p, s.Yaw }; }
 				}
 			return best;
 		}
@@ -268,8 +345,9 @@ namespace GB
 			{
 				const float a = start + static_cast<float>(k) * 0.5236f;
 				const glm::vec2 p = s.Camp + glm::vec2(std::cos(a), std::sin(a)) * (s.SiteRadius + 3.0f * static_cast<float>(ring));
-				if (fits(p)) return p;
+				if (fits(p)) return SiteSpot{ p, s.Yaw };
 			}
 		return std::nullopt;
+	}
 	}
 }

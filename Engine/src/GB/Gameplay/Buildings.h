@@ -86,6 +86,22 @@ namespace GB
 		bool operator==(const BuildingWorkshop&) const = default;
 	};
 
+	// Where a building wants to stand in its village (GB/Game/VillageLayout.h: the grammars of the village, assets/data/layouts.json). All
+	// optional: with none, the band of its zone in the clan's grammar and the grammar's way of facing. A preference, never a veto ("layout").
+	struct BuildingLayout
+	{
+		glm::vec2 Band{ 0.0f };   // metres from the village's centre it likes to stand at (x min, y max); 0 0: its zone's in the grammar
+		std::string Face;         // "plaza": its door towards the centre, "none": never turned; "": the grammar's default
+		bool Plaza = false;       // it may stand in the plaza kept free round the centre (the hearth, the lore stone, the totem)
+		// Phase 3 (a trade's footprint): what smells, burns or is loud keeps Repel metres from the houses and the houses from it (soft: within
+		// the village); Seek names the buildings ("storage") or zones ("zone:store") it likes to stand by: its supply or its customer.
+		float Repel = 0.0f;
+		std::vector<std::string> Seek;
+		bool Lot = false;         // it takes one of the lots the grammar keeps by the plaza for the large civic buildings (VillageGrammar::CivicLots)
+		bool Any() const { return Band.y > 0.0f || !Face.empty() || Plaza || Repel > 0.0f || !Seek.empty() || Lot; }
+		bool operator==(const BuildingLayout&) const = default;
+	};
+
 	struct BuildingDef
 	{
 		std::string Id;                         // "shelter"
@@ -109,6 +125,13 @@ namespace GB
 		// Generic provisions (docs/PROGRESION.md): numbers any building may carry, read by the systems that care, never per-building code.
 		int StoreCap = 0;                       // more units of each item the clan's main store takes (H18: Tribe::StoreCap)
 		int FoodCap = 0;                        // W5: more units of each food (Tribe::IsFood) on top of StoreCap; water, fibre and the rest do not get it
+		// The work place of these items (a trade by its resource: the fishing post of the fish, the woodcutter's hut of the wood): its StoreCap is
+		// room for them only (not for every item, as a storage's), so what is gathered nearby is left there and the walk to the camp is saved
+		// (ClanStores::Destination, the nearest with room). The planner wants one once the clan has brought WorksAt units of them to its stores
+		// in all (EconomyState::Brought); where it stands is its layout.seek (node:<kind>, item:<item>, forest, water). A household that brings
+		// in mostly one of them builds its house near it.
+		std::vector<std::string> Works;
+		int WorksAt = 0;
 		float Keep = 1.0f;                      // multiplies how fast the main store's food goes off (the lowest of the standing buildings counts)
 		float Defense = 0.0f;                   // a raider weighs it against its motive; defenders at the camp fight harder (H14)
 		float Healing = 0.0f;                   // wounds heal (1 + this) times as fast within its reach (H14)
@@ -129,6 +152,7 @@ namespace GB
 		glm::vec3 Color{ 0.45f, 0.32f, 0.18f }; // the colour of its parts
 		BuildingModule Module;                  // TALLERES section 10: it may stand in a slot of a house's yard ("module")
 		BuildingYard Yard;                      // TALLERES section 10: a house with a yard for modules ("yard")
+		BuildingLayout Layout;                  // where it stands in its village ("layout"; GB/Game/VillageLayout.h)
 		BuildingWorkshop Workshop;              // TL2: a workshop with its workers, input and output ("workshop"; GB/Game/Workshops.h)
 		bool operator==(const BuildingDef&) const = default;
 

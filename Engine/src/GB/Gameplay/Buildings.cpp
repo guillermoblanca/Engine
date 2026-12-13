@@ -241,6 +241,48 @@ namespace GB
 				if (!v->is_boolean()) return "dining must be true or false";
 				d.Dining = v->get<bool>();
 			}
+			if (const auto v = o.find("layout"); v != o.end())   // where it stands in its village (GB/Game/VillageLayout.h)
+			{
+				if (!v->is_object()) return "layout must be an object: band, face, plaza, repel, seek";
+				for (const auto& [key, x] : v->items())
+					if (key != "band" && key != "face" && key != "plaza" && key != "repel" && key != "seek" && key != "lot") return "layout has no " + key;
+				if (const auto r = v->find("repel"); r != v->end())
+				{
+					if (!r->is_number() || r->get<float>() < 0.0f || r->get<float>() > 100.0f) return "layout.repel must be metres from the houses, 0..100";
+					d.Layout.Repel = r->get<float>();
+				}
+				if (const auto sk = v->find("seek"); sk != v->end())
+				{
+					if (!sk->is_array()) return "layout.seek must be a list of building ids, zone:<zone>, node:<kind>, item:<item>, forest or water";
+					for (const auto& x : *sk)
+					{
+						if (!x.is_string() || x.get<std::string>().empty()) return "layout.seek must be a list of building ids, zone:<zone>, node:<kind>, item:<item>, forest or water";
+						d.Layout.Seek.push_back(x.get<std::string>());
+					}
+				}
+				if (const auto b = v->find("band"); b != v->end())
+				{
+					if (!b->is_array() || b->size() != 2 || !(*b)[0].is_number() || !(*b)[1].is_number() || (*b)[0].get<float>() < 0.0f || (*b)[1].get<float>() <= (*b)[0].get<float>()
+						|| (*b)[1].get<float>() > 500.0f)
+						return "layout.band must be [min, max] in metres from the centre, 0 <= min < max <= 500";
+					d.Layout.Band = { (*b)[0].get<float>(), (*b)[1].get<float>() };
+				}
+				if (const auto f = v->find("face"); f != v->end())
+				{
+					if (!f->is_string() || (f->get<std::string>() != "plaza" && f->get<std::string>() != "none")) return "layout.face must be plaza or none";
+					d.Layout.Face = f->get<std::string>();
+				}
+				if (const auto pl = v->find("plaza"); pl != v->end())
+				{
+					if (!pl->is_boolean()) return "layout.plaza must be true or false";
+					d.Layout.Plaza = pl->get<bool>();
+				}
+				if (const auto lt = v->find("lot"); lt != v->end())
+				{
+					if (!lt->is_boolean()) return "layout.lot must be true or false";
+					d.Layout.Lot = lt->get<bool>();
+				}
+			}
 			if (const auto v = o.find("allowWater"); v != o.end())
 			{
 				if (!v->is_boolean()) return "allowWater must be true or false";
@@ -251,6 +293,21 @@ namespace GB
 				if (!v->is_number() || v->get<float>() <= 0.0f || v->get<float>() > 1.0f) return "keep must be a number more than 0 and at most 1";
 				d.Keep = v->get<float>();
 			}
+			if (const auto v = o.find("works"); v != o.end())   // the work place of these items (BuildingDef::Works)
+			{
+				if (!v->is_array() || v->empty()) return "works must be a list of item ids";
+				for (const auto& x : *v)
+				{
+					if (!x.is_string() || x.get<std::string>().empty()) return "works must be a list of item ids";
+					d.Works.push_back(x.get<std::string>());
+				}
+			}
+			if (const auto v = o.find("worksAt"); v != o.end())
+			{
+				if (!v->is_number_integer() || v->get<int>() < 0) return "worksAt must be a whole number of 0 or more";
+				d.WorksAt = v->get<int>();
+			}
+			if (d.WorksAt > 0 && d.Works.empty()) return "worksAt needs works";
 			if (const auto v = o.find("supersedes"); v != o.end())
 			{
 				if (!v->is_array()) return "supersedes must be a list of building ids";
@@ -434,6 +491,17 @@ namespace GB
 			if (!d.Store.empty()) o["store"] = d.Store;
 			if (!d.Near.empty()) o["near"] = d.Near;
 			if (!d.Zone.empty()) o["zone"] = d.Zone;
+			if (d.Layout.Any())
+			{
+				Json lay = Json::object();
+				if (d.Layout.Band.y > 0.0f) lay["band"] = { Round(d.Layout.Band.x), Round(d.Layout.Band.y) };
+				if (!d.Layout.Face.empty()) lay["face"] = d.Layout.Face;
+				if (d.Layout.Plaza) lay["plaza"] = true;
+				if (d.Layout.Lot) lay["lot"] = true;
+				if (d.Layout.Repel > 0.0f) lay["repel"] = Round(d.Layout.Repel);
+				if (!d.Layout.Seek.empty()) lay["seek"] = d.Layout.Seek;
+				o["layout"] = lay;
+			}
 			if (!d.Rank.empty()) o["rank"] = d.Rank;
 			if (!d.Station.empty()) o["station"] = d.Station;
 			if (!d.Tech.empty()) o["tech"] = d.Tech;
@@ -452,6 +520,8 @@ namespace GB
 			if (!d.Values.empty()) o["values"] = d.Values;
 			if (!d.Provides.empty()) { Json p = Json::object(); for (const auto& [k, v] : d.Provides) p[k] = Round(v); o["provides"] = p; }
 			if (!d.Supersedes.empty()) o["supersedes"] = d.Supersedes;
+			if (!d.Works.empty()) o["works"] = d.Works;
+			if (d.WorksAt) o["worksAt"] = d.WorksAt;
 			if (d.Color != plain.Color) o["color"] = Json::array({ Round(d.Color.r), Round(d.Color.g), Round(d.Color.b) });
 			if (d.Module.Any())   // TALLERES section 10 (prototype)
 			{

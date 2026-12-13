@@ -546,6 +546,13 @@ namespace GB
 		j["dayStart"] = DayStart;
 		j["foodToday"] = FoodToday;
 		j["foodYesterday"] = FoodYesterday;
+		if (!Brought.empty()) j["brought"] = counts(Brought);
+		if (!BroughtBy.empty())
+		{
+			Json by = Json::object();
+			for (const auto& [id, m] : BroughtBy) by[id] = counts(m);
+			j["broughtBy"] = by;
+		}
 		if (!Pantries.empty())
 		{
 			Json pantries = Json::object();
@@ -594,7 +601,16 @@ namespace GB
 				for (const auto& [k, n] : j[key].items()) { if (!n.is_number_integer()) return false; m[k] = n.get<int>(); }
 				return true;
 			};
-			if (!counts("spoiled", s.Spoiled) || !counts("made", s.Made) || !counts("harvested", s.Harvested)) return false;
+			if (!counts("spoiled", s.Spoiled) || !counts("made", s.Made) || !counts("harvested", s.Harvested) || !counts("brought", s.Brought)) return false;
+			if (j.contains("broughtBy"))
+			{
+				if (!j["broughtBy"].is_object()) return false;
+				for (const auto& [id, o] : j["broughtBy"].items())
+				{
+					if (!o.is_object()) return false;
+					for (const auto& [k, n] : o.items()) { if (!n.is_number_integer()) return false; s.BroughtBy[id][k] = n.get<int>(); }
+				}
+			}
 			s.SpoilTimer = j.value("spoilTimer", 0.0f);
 			s.Hauled = j.value("hauled", 0);
 			s.Ruined = j.value("ruined", 0);

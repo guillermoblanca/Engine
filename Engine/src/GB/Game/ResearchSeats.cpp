@@ -91,7 +91,7 @@ namespace GB
 
 	glm::vec2 ResearchSeats::SeatWhere(const TribePlaced& p, int index, int seats)
 	{
-		return SiteFront(p.Pos, *p.Def, 0.8f * (static_cast<float>(index) - 0.5f * static_cast<float>(seats - 1)));
+		return SiteFrontTurned(p.Pos, *p.Def, p.Yaw, 0.8f * (static_cast<float>(index) - 0.5f * static_cast<float>(seats - 1)));
 	}
 
 	bool ResearchSeats::Station(const TribeContext& ctx, const std::string& building, TribePlaced* out)

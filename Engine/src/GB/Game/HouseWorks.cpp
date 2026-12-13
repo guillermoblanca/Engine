@@ -889,7 +889,7 @@ namespace GB
 		for (const TribePlaced& p : ctx.Do.Placements())
 		{
 			if (p.Name != job.Target) continue;
-			const float distance = Falloff(glm::distance(ctx.Do.Where(m), SiteFront(p.Pos, *p.Def)), 100.0f);
+			const float distance = Falloff(glm::distance(ctx.Do.Where(m), SiteFrontTurned(p.Pos, *p.Def, p.Yaw)), 100.0f);
 			const float liking = std::max(0.6f, ctx.Do.MemberWeight(m, job.Kind));
 			if (job.Kind == "build")
 			{

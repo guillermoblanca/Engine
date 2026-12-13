@@ -46,11 +46,12 @@ namespace GB
 			place.Name = p.Name;
 			place.Kind = p.Def->Id;
 			place.Pos = p.Pos;
-			place.Door = SiteFront(p.Pos, *p.Def);
+			place.Door = SiteFrontTurned(p.Pos, *p.Def, p.Yaw);
 			place.Reach = p.Def->Radius() + 3.0f;
 			place.Keep = p.Def->Keep;
 			place.FoodRoom = std::max(0, p.Def->FoodCap);
 			place.Room = std::max(0, p.Def->StoreCap);
+			place.Only = p.Def->Works;
 			if (!p.Def->Store.empty() && p.Def->Store != "main")
 				if (const auto k = kinds.find(p.Def->Store); k != kinds.end()) place.Room += std::max(0, k->second.Cap) * std::max(0, k->second.Slots);
 			if (place.FoodRoom > 0 || place.Room > 0) out.push_back(std::move(place));
@@ -61,6 +62,7 @@ namespace GB
 
 	int StoreLayout::Free(const TribeContext& ctx, const Place& place, const std::string& item)
 	{
+		if (!place.Takes(item)) return 0;   // (a work place: room for its own items only)
 		int food = 0, rest = 0;
 		for (const auto& [id, n] : place.Held) (ctx.Do.IsFood(id) ? food : rest) += n;
 		const int roomUsed = rest + std::max(0, food - place.FoodRoom);
