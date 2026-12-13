@@ -49,7 +49,12 @@ namespace GB::Editor
 
 	EditorApp::GiveLine EditorApp::GiveLineOf(const Provision& p, bool added) const
 	{
-		const Lang& L = m_Lang;
+		return GiveLineOf(p, added, m_Lang);
+	}
+
+	// (T413: the encyclopedia's `colony codex status` asks for it in the code's English)
+	EditorApp::GiveLine EditorApp::GiveLineOf(const Provision& p, bool added, const Lang& L) const
+	{
 		const std::string sign = added && p.Id != "keep" ? "+" : "";
 		const std::string n = sign + L.Num(p.Value, Decimals(p.Value));
 		const std::string reach = L.Num(std::round(p.Reach), 0);
@@ -142,9 +147,13 @@ namespace GB::Editor
 	// new to the data shows it with no code (a key this list does not know yet shows its id and factor, never hidden)
 	std::vector<EditorApp::GiveLine> EditorApp::TechImproves(const TechDef& def) const
 	{
-		const Lang& L = m_Lang;
+		return TechImproves(def.Modifiers, m_Lang);
+	}
+
+	std::vector<EditorApp::GiveLine> EditorApp::TechImproves(const std::map<std::string, float>& modifiers, const Lang& L) const
+	{
 		std::vector<GiveLine> out;
-		for (const auto& [key, f] : def.Modifiers)
+		for (const auto& [key, f] : modifiers)
 		{
 			const std::string n = L.Num(f, Decimals(f));
 			if (key == "hunt") out.push_back({ "hunt", L.Text("meat per kill x{0}", n) });

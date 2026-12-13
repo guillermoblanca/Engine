@@ -46,6 +46,7 @@
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "ColonyGuide.h"
+#include "Codex.h"
 #include "GB/Renderer/Camera.h"
 #include "GB/Renderer/CameraController.h"
 #include "GB/Renderer/Framebuffer.h"
@@ -268,6 +269,7 @@ namespace GB::Editor
 		CommandResult HomeCommand(const std::string& sub, const std::vector<std::string>& a);   // `game home <person>`, `game residents <house>`, `game gives <building>`
 		struct GiveLine { std::string Icon, Text; };
 		GiveLine GiveLineOf(const Provision& p, bool added) const;            // one provision in the player's words, with its atlas icon
+		GiveLine GiveLineOf(const Provision& p, bool added, const Lang& lang) const;   // (T413: in a given language)
 		Provisions HouseGives(const Tribe& t, const std::string& name, const BuildingDef& def, std::string* tip) const;   // a building with its size and standing modules
 		bool DrawGives(const Provisions& list, bool added, float width, const std::string& tip);   // the lines of a "Gives" block; false (nothing drawn) when empty
 		struct Post { std::string Building, Station; bool Research = false; };   // where a person works: a building of the clan, else a station of the camp (T412: Research, its seat at a research station)
@@ -280,6 +282,7 @@ namespace GB::Editor
 		// T381: the lines of a "Gives" or "Improves" block, flowing in rows inside `width` (DrawGives draws a building's with it)
 		bool DrawGiveLines(const std::vector<GiveLine>& lines, unsigned int ink, float width, const std::string& tip);
 		std::vector<GiveLine> TechImproves(const TechDef& def) const;          // T381: what a technology's `modifiers` change, one line per key
+		std::vector<GiveLine> TechImproves(const std::map<std::string, float>& modifiers, const Lang& lang) const;   // (T413: in a given language)
 		CommandResult ResearchCommand(const std::vector<std::string>& a);   // T324: `game research [add|remove|top <tech>|clear]` (Gameplay/EditorColonyWork.cpp)
 		void StepGame(float dt);
 		void GameKeys();
@@ -758,6 +761,20 @@ namespace GB::Editor
 		void DrawColonyHomes(const Tribe& t, float width);
 		void DrawColonyClans(const Tribe& t, float width);
 		void DrawColonyThing(const std::string& name, float width);
+		// T413 (ColonyCodex.cpp): the encyclopedia: every thing of the game made from the data, what it is for and how it is got; [Encyclopedia] and F1
+		CodexState m_Codex;
+		void CodexBuild();                                                    // the index, once (from the pack's files and assets/ui/codex.json)
+		const std::set<std::string>& CodexKnown(const Tribe& t, bool force = false);   // the keys the player's clan knows (made again every half second)
+		std::vector<std::string> CodexFind(const std::string& text) const;   // the keys whose name (either language) or id holds `text`, by section
+		std::string CodexResolve(const std::string& id) const;               // "berry" -> "item:berry" (a key as it is; "" = no such entry)
+		std::string CodexName(const std::string& key, const Lang& lang) const;   // an entry's name in a language
+		CodexPage CodexPageOf(const std::string& key, const Lang& lang, const std::set<std::string>* known) const;
+		CommandResult CodexCommand(const std::vector<std::string>& a);       // `colony codex ...`
+		void DrawCodexPanel(float left, float right, float top, float bottom);
+		// a name drawn just before (the last ImGui item) opens its entry when clicked: the hand cursor, an ochre underline, a tooltip; returns
+		// whether it was clicked. Every call is a link of `colony codex links` (`where` says in which sheet)
+		bool CodexLinkItem(const std::string& key, const char* where, bool tip = true);
+		void CodexFrame();                                                    // a new frame's list of links (the colony's screen calls it every frame)
 		// T333 (UI): the Transplant tool: the radial's bubble or the node's button starts it (`colony transplant <node>`), a click on the ground ends it
 		CommandResult TransplantCommand(const std::vector<std::string>& a);   // `colony transplant <node> | to <x> <z> | off`
 		void DrawTransplantWorld(float ox, float oy, float w, float h);       // the hint and the ring where it would go; the click that places it

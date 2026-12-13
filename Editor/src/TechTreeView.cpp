@@ -1020,6 +1020,7 @@ namespace GB::Editor
 			const ImVec2 at = ImGui::GetCursorScreenPos();
 			ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), big, at, T::Bone, name.c_str());
 			ImGui::Dummy(ImVec2(ImGui::CalcTextSize(name.c_str()).x * 1.5f, big));
+			if (m_Director.Colony()) CodexLinkItem("tech:" + pick, "tree");   // T413: the name opens its entry in the encyclopedia (the tree closes)
 			auto chip = [&](const std::string& text)
 			{
 				ImGui::SameLine(0.0f, 8.0f);

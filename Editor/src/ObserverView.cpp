@@ -2950,7 +2950,10 @@ namespace GB::Editor
 						L.Text("What the clan keeps in store: N of a thing, made or gathered when it lacks") },
 					{ "clan", "Clan", "", IsColonySheet(m_Colony.Tab) && m_Colony.Tab != "research" && m_Colony.Tab != "chronicle", m_Colony.Tab == "clan" ? "colony tab off" : "colony tab clan",
 						L.Text("How the {0} live: what is urgent, their knowledge, faith and people, the board, the sites, the homes and the other clans", name) },
-					{ "chronicle", "Chronicle", "", m_Colony.Tab == "chronicle", m_Colony.Tab == "chronicle" ? "colony tab off" : "colony tab chronicle", L.Text("What has happened in the world, day by day") } };
+					{ "chronicle", "Chronicle", "", m_Colony.Tab == "chronicle", m_Colony.Tab == "chronicle" ? "colony tab off" : "colony tab chronicle", L.Text("What has happened in the world, day by day") },
+					// T413: the encyclopedia (ColonyCodex.cpp): everything the game has and what it is for; F1 too
+					{ "codex", "Encyclopedia", "", m_Colony.Tab == "codex", m_Colony.Tab == "codex" ? "colony codex close" : "colony codex open",
+						L.Text("Everything the game has and what each thing is for (F1)") } };
 				// T281: [Field] marks out a farm zone point by point (ColonyZones.cpp); not there at all while the clan does not know how to till (T327)
 				if (TechVerbs::Allows(*clan->Folk, "farm", "till"))
 					buttons.insert(buttons.begin() + 1, Button{ "field", "Field", "till", m_Colony.Tab == "field", m_Colony.Tab == "field" ? "colony tab off" : "colony zone start",
@@ -2994,6 +2997,17 @@ namespace GB::Editor
 						{
 							dl->AddLine(ImVec2(ix + is * 0.25f, iy + is * 0.1f), ImVec2(ix + is * 0.25f, iy + is * 0.95f), c, 2.0f);
 							dl->AddRectFilled(ImVec2(ix + is * 0.28f, iy + is * 0.12f), ImVec2(ix + is * 0.85f, iy + is * 0.55f), ClanColour(m_Clans, clan->Id), 1.0f);
+						}
+						else if (std::string(bt.Id) == "codex")   // (T413: an open book)
+						{
+							dl->AddQuad(ImVec2(ix + is * 0.5f, iy + is * 0.25f), ImVec2(ix + is * 0.08f, iy + is * 0.15f), ImVec2(ix + is * 0.08f, iy + is * 0.8f), ImVec2(ix + is * 0.5f, iy + is * 0.9f), c, 1.6f);
+							dl->AddQuad(ImVec2(ix + is * 0.5f, iy + is * 0.25f), ImVec2(ix + is * 0.92f, iy + is * 0.15f), ImVec2(ix + is * 0.92f, iy + is * 0.8f), ImVec2(ix + is * 0.5f, iy + is * 0.9f), c, 1.6f);
+							for (int i = 0; i < 2; ++i)
+							{
+								const float y = iy + is * (0.4f + 0.18f * static_cast<float>(i));
+								dl->AddLine(ImVec2(ix + is * 0.18f, y - is * 0.03f), ImVec2(ix + is * 0.42f, y + is * 0.02f), c, 1.2f);
+								dl->AddLine(ImVec2(ix + is * 0.58f, y + is * 0.02f), ImVec2(ix + is * 0.82f, y - is * 0.03f), c, 1.2f);
+							}
 						}
 						else
 						{

@@ -201,6 +201,7 @@ namespace GB::Editor
 	{
 		const Tribe& t = *clan.Folk;
 		m_Observer.TabsRoom = 0.0f;   // (no book: no tabs line in `observer status`)
+		CodexFrame();   // T413: the links of the encyclopedia drawn this frame start anew
 		// a sheet of the god's book asked for (`observer sheet|person ...`, the scripts of the audit) goes to its place in the colony
 		if (!m_Observer.Ask.empty())
 		{
@@ -357,6 +358,7 @@ namespace GB::Editor
 			who += RoleName(t, m);
 			if (m_Director.TradeFixed(m.Name)) who += " (" + L.Text("fixed by you") + ")";
 			ImGui::TextDisabled("%s", who.c_str());
+			CodexLinkItem("role:" + m.Role, "person");   // T413: the trade opens its entry
 			ImGui::EndGroup();
 			// the buttons on the right of the head: icons with their words in the tooltip
 			const float b = ImGui::GetFrameHeight() + 4.0f;
@@ -604,6 +606,7 @@ namespace GB::Editor
 				{
 					const ItemSlot& s = bag.Stacks()[static_cast<size_t>(i)];
 					const ItemDef* d = m_Items.Find(s.Id);
+					CodexLinkItem("item:" + s.Id, "person", false);   // T413: a click opens its entry
 					if (!IconAt(dl, s.Id, at.x + 3.0f, at.y + 3.0f, slot - 6.0f)) DrawMark(dl, "", ImVec2(at.x + 3.0f, at.y + 3.0f), slot - 6.0f, T::BoneDim);
 					const std::string count = std::to_string(s.Count);
 					const ImVec2 cs = ImGui::CalcTextSize(count.c_str());
@@ -1521,7 +1524,8 @@ namespace GB::Editor
 		std::string under = name;
 		for (char& c : under) if (c == ' ') c = '_';
 		auto itemName = [&](const std::string& id) { const ItemDef* d = m_Items.Find(id); return L.Name("item", id, d && !d->Name.empty() ? d->Name : std::string()); };
-		// ---- the head
+		// ---- the head (T413: its title opens the entry `codex` names in the encyclopedia)
+		std::string codex;
 		auto head = [&](const std::string& icon, const std::string& sub)
 		{
 			const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1536,6 +1540,7 @@ namespace GB::Editor
 			ImGui::PushTextWrapPos(at.x + width - 2.0f * (b + style.ItemSpacing.x) - ImGui::GetWindowPos().x);
 			ImGui::SetWindowFontScale(1.3f);
 			ImGui::TextUnformatted(Lang::Cap(L.Entity(name)).c_str());
+			if (!codex.empty()) CodexLinkItem(codex, "thing");
 			ImGui::SetWindowFontScale(1.0f);
 			ImGui::TextDisabled("%s", sub.c_str());
 			ImGui::PopTextWrapPos();
@@ -1610,6 +1615,7 @@ namespace GB::Editor
 				first = false;
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				ImGui::Dummy(ImVec2(cw, side));
+				CodexLinkItem("item:" + item, "thing", false);   // T413
 				dl->AddRectFilled(at, ImVec2(at.x + cw, at.y + side), T::HideRaised, 3.0f);
 				dl->AddRect(at, ImVec2(at.x + cw, at.y + side), T::HideLine, 3.0f);
 				if (!IconAt(dl, item, at.x + 2.0f, at.y + 2.0f, side - 4.0f)) DrawMark(dl, "", ImVec2(at.x + 2.0f, at.y + 2.0f), side - 4.0f, T::BoneDim);
@@ -1634,9 +1640,10 @@ namespace GB::Editor
 				std::string sub = L.Text("stands");
 				if (def->Shelter > 0) sub += " \xC2\xB7 " + L.Text("{0} beds", def->Shelter);
 				if (!def->Station.empty()) sub += " \xC2\xB7 " + L.Name("station", def->Station);
+				codex = "building:" + def->Id;
 				head(def->Shelter > 0 ? "building.shelter" : "build", sub);
 			}
-			else head("build", L.Text("a work under way") + " \xC2\xB7 " + L.Text("phase {0} of {1}", s.Phase + 1, s.Phases));
+			else { codex = "building:" + def->Id; head("build", L.Text("a work under way") + " \xC2\xB7 " + L.Text("phase {0} of {1}", s.Phase + 1, s.Phases)); }
 			// T370 (D90 B1): what it gives (or will give) as icons and numbers, from its provisions: a house of the clan with its size and its standing
 			// modules (where each comes from in the tooltip, then the words of BuildingDoes). Nothing lasting: no block at all.
 			{
@@ -1806,6 +1813,7 @@ namespace GB::Editor
 		for (const auto& [sid, sp] : m_Ecology.Species)
 			if (asc->HasTag(sp.Tag))
 			{
+				codex = "animal:" + sid;
 				head("hunt", Lang::Cap(L.Name("animal", sp.Name, sp.Name)) + " \xC2\xB7 " + L.Text(sp.Hunts() ? "a hunter" : "grazes"));
 				for (const auto& at : asc->Attributes().All())
 					if (at.Max > 0.0f && (at.Name == "Food" || at.Name == "Health"))
@@ -1830,6 +1838,7 @@ namespace GB::Editor
 			const std::string tool = d.RequiresTag.substr(d.RequiresTag.find_last_of('.') + 1);
 			needs = L.Text(tool == "Axe" ? "an axe" : tool == "Pickaxe" ? "a pickaxe" : tool == "Hoe" ? "a hoe" : tool == "Sickle" ? "a sickle" : tool == "Spear" ? "a spear" : "a tool");
 		}
+		codex = "node:" + kind;
 		head(d.Item, Lang::Cap(itemName(d.Item)) + " \xC2\xB7 " + needs);
 		const int left = ResourceSystem::Amount(*asc);
 		edged([&]()

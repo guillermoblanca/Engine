@@ -479,6 +479,19 @@ namespace GB::Editor
 					}
 				}
 			}
+			// T413: the encyclopedia, the controls' key "codex" (F1 when the controls do not name it) opens and closes it
+			ImGuiKey codex = ImGuiKey_F1;
+			if (const auto key = m_Controls.Keys.find("codex"); key != m_Controls.Keys.end())
+				for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i)
+				{
+					const std::string n = ImGui::GetKeyName(static_cast<ImGuiKey>(i));
+					if (n.size() == key->second.size() && std::equal(n.begin(), n.end(), key->second.begin(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }))
+					{
+						codex = static_cast<ImGuiKey>(i);
+						break;
+					}
+				}
+			if (ImGui::IsKeyPressed(codex, false)) m_UiCommands.push_back(m_Colony.Tab == "codex" ? "colony codex close" : "colony codex open");
 			if (k != ImGuiKey_None && ImGui::IsKeyPressed(k, false))
 				m_UiCommands.push_back("colony map big");
 			else if (m_Guide.Big && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -778,6 +791,7 @@ namespace GB::Editor
 		if (sub == "works") return WorksCommand(a);   // (ColonyWorks.cpp)
 		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
 		if (sub == "map" || sub == "tutorial") return GuideCommand(a);
+		if (sub == "codex") return CodexCommand(a);   // T413: the encyclopedia (ColonyCodex.cpp)
 		if (sub == "camera") return ColonyCameraCommand(a);   // T409: the colony's one camera (ColonyCamera.cpp)   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333

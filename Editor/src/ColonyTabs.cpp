@@ -239,6 +239,12 @@ namespace GB::Editor
 		const float room = std::max(right - left, 240.0f);
 		const float bottom = m_Hand.Box.Y1 > m_Hand.Box.Y0 ? m_Hand.Box.Y0 - T::Gap : oy + h - T::Margin;
 		const float maxH = std::max(std::min(h * 0.5f, bottom - m_Observer.BarBottom - T::Gap), 160.0f);
+		// T413: the encyclopedia, in the centre as the clan's sheet (ColonyCodex.cpp)
+		if (m_Colony.Tab == "codex")
+		{
+			DrawCodexPanel(left, right, std::max(m_Observer.BarBottom, list.Y1) + T::Gap, bottom);
+			return;
+		}
 		// T336 (L8/L9, propuesta p4): the clan's sheets in a big sheet in the centre, with a column of icon tabs
 		if (IsColonySheet(m_Colony.Tab))
 		{
@@ -1048,6 +1054,7 @@ namespace GB::Editor
 						{
 							const ImVec2 at = ImGui::GetCursorScreenPos();
 							ImGui::Dummy(ImVec2(iconS + 6.0f + nameW, rowH));
+							if (!item.empty()) CodexLinkItem("item:" + item, "stock", what.rfind("Item.", 0) != 0);   // T413: the name opens its entry in the encyclopedia
 							if (!IconAt(dl, what, at.x, at.y + (rowH - iconS) * 0.5f, iconS)) IconAt(dl, item, at.x, at.y + (rowH - iconS) * 0.5f, iconS);
 							dl->AddText(ImVec2(at.x + iconS + 6.0f, at.y + (rowH - lineH) * 0.5f), T::Bone, label.c_str());
 							if (what.rfind("Item.", 0) == 0 && ImGui::IsItemHovered())
