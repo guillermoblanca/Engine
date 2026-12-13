@@ -100,10 +100,10 @@ namespace GB
 					{
 						if (key != "techs" && key != "buildings") return where + ".requires: unknown key '" + key + "'";
 						if (!v.is_array()) return where + ".requires." + key + ": an array of ids";
-						for (const Json& id : v)
+						for (const Json& need : v)
 						{
-							if (!id.is_string()) return where + ".requires." + key + ": an array of ids";
-							(key == "techs" ? d.RequireTechs : d.RequireBuildings).push_back(id.get<std::string>());
+							if (!need.is_string()) return where + ".requires." + key + ": an array of ids";
+							(key == "techs" ? d.RequireTechs : d.RequireBuildings).push_back(need.get<std::string>());
 						}
 					}
 				}
