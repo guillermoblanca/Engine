@@ -49,6 +49,8 @@ namespace GB
 			float PathMetres = 0.0f;
 			float Quality = 0.0f;       // settled: the quality of life x the share of qualityDays settled, 0..1 (UNI-2)
 			float QualityMetres = 0.0f;
+			int People = 0;             // the living (their metres count settled, past ReachRules::PeopleFrom)
+			float PeopleMetres = 0.0f;
 			float HuntBeyond = 0.0f;    // a hunt follows its prey this much past R
 			float GatherBeyond = 0.0f;  // UNI-3: a gathering trip goes this much past R (ReachRules::GatherBeyond, settled GatherBeyondSettled)
 			bool Within(const glm::vec2& p, float beyond = 0.0f) const { return !On || glm::distance(p, Centre) <= Radius + beyond; }
@@ -56,7 +58,7 @@ namespace GB
 
 		// The formula alone (the reach_rules test): `quality` 0..1 is the quality of life times the share of qualityDays the clan has been settled
 		// (it counts only when settled).
-		static Area Compute(const ReachRules& rules, const glm::vec2& centre, bool settled, int homes, int pathCells, float quality = 0.0f);
+		static Area Compute(const ReachRules& rules, const glm::vec2& centre, bool settled, int homes, int pathCells, float quality = 0.0f, int people = 0);
 		// The reach of now, refreshed (see above). With no reach in the rules: an Area that is not On.
 		// (const: a cache of the clan's own; the hosts ask it as tribe.Reach().Now(tribe.Context()))
 		const Area& Now(const TribeContext& ctx) const;

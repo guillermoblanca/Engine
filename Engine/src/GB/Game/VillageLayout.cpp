@@ -40,11 +40,26 @@ namespace GB
 		if (section == doc.end()) return {};
 		if (!section->is_object()) return "layouts: expected an object";
 		for (const auto& [key, v] : section->items())
-			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess" && key != "fieldSouth" && key != "fieldWater") return "layouts: unknown key '" + key + "'";
+			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess" && key != "fieldSouth" && key != "fieldWater" && key != "growth") return "layouts: unknown key '" + key + "'";
 		VillageLayoutRules r = live;
 		std::string error;
 		if (!Number(*section, "bias", r.Bias, 0.0f, 0.9f, error, "layouts") || !Number(*section, "hysteresis", r.Hysteresis, 0.0f, 5.0f, error, "layouts")
 			|| !Number(*section, "fieldSouth", r.FieldSouth, 0.0f, 1.0f, error, "layouts") || !Number(*section, "fieldWater", r.FieldWater, 0.0f, 1.0f, error, "layouts")) return error;
+		if (const auto g = section->find("growth"); g != section->end())
+		{
+			if (!g->is_object()) return "layouts.growth: expected { from, perPerson, most, zones }";
+			for (const auto& [key, v] : g->items()) if (key != "from" && key != "perPerson" && key != "most" && key != "zones" && key != "note") return "layouts.growth: unknown key '" + key + "'";
+			float from = static_cast<float>(r.GrowFrom);
+			if (!Number(*g, "from", from, 0.0f, 10000.0f, error, "layouts.growth") || !Number(*g, "perPerson", r.GrowPerPerson, 0.0f, 100.0f, error, "layouts.growth")
+				|| !Number(*g, "most", r.GrowMost, 0.0f, 1000.0f, error, "layouts.growth")) return error;
+			r.GrowFrom = static_cast<int>(from);
+			if (const auto z = g->find("zones"); z != g->end())
+			{
+				if (!z->is_array()) return "layouts.growth.zones: an array of zones";
+				r.GrowZones.clear();
+				for (const Json& n : *z) { if (!n.is_string()) return "layouts.growth.zones: an array of zones"; r.GrowZones.push_back(n.get<std::string>()); }
+			}
+		}
 		if (const auto m = section->find("reassess"); m != section->end())
 		{
 			if (!m->is_array()) return "layouts.reassess: an array of people counts, rising";
@@ -505,7 +520,17 @@ namespace GB
 	{
 		if (!f.Grammar) return glm::vec2(0.0f);
 		if (def.Layout.Band.y <= 0.0f && LayoutAnchor(f, def, lineage)) return f.Grammar->HomeBand;
-		return LayoutBandOf(*f.Grammar, def);
+		glm::vec2 band = LayoutBandOf(*f.Grammar, def);
+		if (f.Grow > 0.0f && band.y > 0.0f)
+		{
+			const std::string zone = LayoutZoneOf(def);
+			if (std::find(f.GrowZones.begin(), f.GrowZones.end(), zone) != f.GrowZones.end())
+			{
+				if (zone == "defense") band.x += f.Grow;   // (the walls go out with the edge)
+				band.y += f.Grow;
+			}
+		}
+		return band;
 	}
 
 	float FieldWayScore(const VillageLayoutRules& rules, const glm::vec2& dir, const glm::vec2& waterDir)
@@ -748,6 +773,7 @@ namespace GB
 		f.Axis = m_Axis;
 		f.Anchors = m_Anchors;
 		f.WaterDir = m_Facts.WaterDir;
+		f.GrowZones = rules.GrowZones;
 		if (m_Depth && glm::dot(f.WaterDir, f.WaterDir) > 1e-6f)
 			f.ShoreDistance = [depth = m_Depth, dir = f.WaterDir](const glm::vec2& p) { return MarchToWater(depth, p, dir); };
 		return f;

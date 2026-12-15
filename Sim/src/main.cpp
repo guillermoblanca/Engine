@@ -996,6 +996,27 @@ int main(int argc, char** argv)
 				const std::vector<GB::LayoutPiece> pieces = layoutPieces(*t);
 				std::fprintf(stderr, "  %s\n  %s\n  %s\n", t->Village().Line().c_str(), GB::LayoutLine(GB::MeasureLayout(frame, pieces)).c_str(),
 					GB::TradesLine(GB::MeasureTrades(pieces), t->HouseholdCommute()).c_str());   // phase 3: the trades' footprint
+				{   // the territory: how far the clan works (its reach, with its people's share) and how far its buildings stand past the core
+					const GB::WorkReach::Area& reach = t->Reach().Now(t->Context());
+					float core = 0.0f, edge = 0.0f;
+					for (const char* z : { "civic", "sacred", "market" })
+						if (const auto b = frame.Grammar->Bands.find(z); b != frame.Grammar->Bands.end()) core = std::max(core, b->second.y);
+					int past = 0;
+					for (const GB::LayoutPiece& p : pieces)
+						if (p.Done) { const float d = glm::distance(p.Pos, frame.Centre); edge = std::max(edge, d); past += d > core ? 1 : 0; }
+					std::fprintf(stderr, "  territory: reach %.0f m (people +%.0f m), %.1f ha; core %.0f m, bands +%.0f m, edge %.0f m, %d of %zu buildings past the core\n",
+						static_cast<double>(reach.Radius), static_cast<double>(reach.PeopleMetres), 3.14159 * static_cast<double>(reach.Radius * reach.Radius) / 10000.0,
+						static_cast<double>(core), static_cast<double>(frame.Grow), static_cast<double>(edge), past, pieces.size());
+					std::string ups;
+					int upgrades = 0;
+					for (const std::string& line : t->Log())
+						if (const size_t at = line.find(" becomes "); at != std::string::npos && line.find(": ", at) != std::string::npos)
+						{
+							++upgrades;
+							if (upgrades <= 6) ups += (ups.empty() ? "" : "; ") + line.substr(7);
+						}
+					std::fprintf(stderr, "  upgrades: %d%s%s\n", upgrades, ups.empty() ? "" : ": ", ups.c_str());
+				}
 				{   // the work places by their resource (BuildingDef::Works) and the houses of the households that work them (Tribe::HouseholdWork)
 					std::string works;
 					const std::vector<GB::Tribe::SettlementSite> sites = t->SettlementSites();

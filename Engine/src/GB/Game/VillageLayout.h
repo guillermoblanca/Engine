@@ -76,6 +76,12 @@ namespace GB
 		// Where its fields go (FieldOriginFor, each of the 8 ways round the camp): + FieldSouth x the way's southing (+z: the sun's side; the
 		// world's north, -z, is cold) and + FieldWater x its share towards the water (the frame's WaterDir), as mean fertility (0..1) is weighed.
 		float FieldSouth = 0.1f, FieldWater = 0.08f;
+		// The village grows outward with its people: the bands of GrowZones reach GrowPerPerson metres further for every living member past
+		// GrowFrom (at most GrowMost); the core (the plaza, civic and sacred) stays. "growth": { "from", "perPerson", "most", "zones" }.
+		int GrowFrom = 0;
+		float GrowPerPerson = 0.0f, GrowMost = 0.0f;
+		std::vector<std::string> GrowZones;
+		float GrowthFor(int people) const { return std::min(GrowMost, GrowPerPerson * static_cast<float>(std::max(0, people - GrowFrom))); }
 		const VillageGrammar* Find(const std::string& id) const;
 		const VillageGrammar* Pick() const { return Find(Default); }
 		bool operator==(const VillageLayoutRules&) const = default;
@@ -182,6 +188,8 @@ namespace GB
 		glm::vec2 WaterDir{ 0.0f };                                 // the way to the water (a shore street's)
 		std::function<float(const glm::vec2&)> ShoreDistance;      // metres from a point to the water along WaterDir (null: none known)
 		std::vector<std::pair<const BuildingDef*, glm::vec2>> Around;   // the village's buildings and sites (phase 3: repel and seek)
+		float Grow = 0.0f;                                          // metres its outer bands reach further with its people (VillageLayoutRules::GrowthFor)
+		std::vector<std::string> GrowZones;                         // the zones that grow (the "defense" band moves out whole: walls on the edge)
 		// Metres from a point to the nearest resource a layout.seek names (LayoutSeeksResource: "node:<kind>", "item:<item>", "forest", "water")
 		// as the clan knows it; < 0: none known. Null: none (a frame of the tests, a clan with no body).
 		std::function<float(const std::string& target, const glm::vec2& at)> ResourceGap;

@@ -2,6 +2,7 @@
 // of Tribe (declared in Tribe.h) kept apart from Tribe.cpp, which only calls them from a few hooks: the planner from Update, the options from Decide,
 // the orders from Execute, what a finished job leaves from Finish and the shelter from the needs. Without buildings (Tribe::SetBuildings) every one of
 // them does nothing, so a tribe without them behaves exactly as before. See docs/ASENTAMIENTOS.md.
+#include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/Housing.h"
 #include "GB/Game/WorkReach.h"
@@ -677,6 +678,7 @@ namespace GB
 		UpdateGoals();   // F5
 		UpdateHouseholds();   // N1
 		{ TribeContext ctx = Context(); m_HomesPart->UpdateHousing(ctx); }   // H3: who sleeps out, begs or lives on the outskirts (GB/Game/Housing.h; UNI-2: Households)
+		{ TribeContext ctx = Context(); BuildingUpgrades::Finish(ctx); }   // a better building that stands takes the old one's place (GB/Game/BuildingUpgrades.h)
 		if (!m_Colony->PlayerClan) m_Colony->Stores.PlanUpgrade(*this);   // T256: a food store rebuilt into a better one (GB/Game/ClanStores.h; T388: never the player's)
 		// the log tells once when a building stands (whoever gave it its last Build)
 		for (const Placed& p : Placements())
@@ -693,7 +695,13 @@ namespace GB
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
 		if (m_Colony->PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
 		const std::vector<BuildingNeed> needs = BuildingNeeds();
-		if (needs.empty()) { if (!UpgradeHouse()) { TribeContext ctx = Context(); m_Colony->Modules.PlanClosure(ctx); } return; }   // (T367i: a yard closed, with nothing better to do)
+		if (needs.empty())
+		{
+			if (UpgradeHouse()) return;
+			TribeContext ctx = Context();
+			if (!BuildingUpgrades::Plan(ctx)) m_Colony->Modules.PlanClosure(ctx);   // (T367i: a yard closed, with nothing better to do)
+			return;
+		}   // (T367i: a yard closed, with nothing better to do)
 
 		// Where: rings round the camp, each building at its own angle, off the campfire, the other buildings and the resource nodes, on ground a member
 		// can stand on. The same scene gives the same place (SettlementPlanner.h).
@@ -832,6 +840,12 @@ namespace GB
 	LayoutFrame Tribe::VillageFrame() const
 	{
 		LayoutFrame f = m_Village.Frame(DefaultVillageLayoutRules());
+		if (Settled())   // the outer bands reach further as the village grows (VillageLayoutRules::GrowthFor)
+		{
+			int alive = 0;
+			for (const TribeMember& m : m_Members) if (!m.Dead) ++alive;
+			f.Grow = DefaultVillageLayoutRules().GrowthFor(alive);
+		}
 		const PlacedList placed = Placements();   // (a copy: the list is rebuilt when a site changes)
 		for (const Placed& p : placed) f.Around.emplace_back(p.Def, p.Pos);
 		// the resources a layout.seek names (LayoutSeeksResource), as the clan knows them within the village's reach and a little past it: its

@@ -200,6 +200,10 @@ namespace GB
 		float GatherBeyondSettled = -1.0f;   // UNI-3: the same for a settled clan (< 0: GatherBeyond)
 		float PerQuality = 0.0f;
 		float QualityDays = 32.0f;
+		// the territory grows with its people: PerPerson metres for every living member past PeopleFrom, at most PeopleMax, on top of Max (settled only)
+		float PerPerson = 0.0f;
+		int PeopleFrom = 0;
+		float PeopleMax = 0.0f;
 		bool On() const { return Max > 0.0f; }
 		bool operator==(const ReachRules&) const = default;
 	};
@@ -226,7 +230,7 @@ namespace GB
 	//   "crops": [ { "id", "seed", "yield": { "grain": 3 }, "stageSeconds", "sow": [ "spring" ], "seasons": { "spring": 1.2 }, "tech" } ],
 	//   "logistics": { "stores": { "main": { "cap", "slots", "spoilRate", "accepts": [], "haul" } }, "perBagSlot", "priority", "haulAt", "fieldStore" },
 	//   "construction": { "maxSites", "membersPerSite" },
-	//   "reach": { "camp", "settled", "perHome", "homesMax", "perPathCell", "pathMax", "max", "huntBeyond", "gatherBeyond", "gatherBeyondSettled", "perQuality", "qualityDays" } } } (O5; "reach" replaces that part whole).
+	//   "reach": { "camp", "settled", "perHome", "homesMax", "perPathCell", "pathMax", "max", "huntBeyond", "gatherBeyond", "gatherBeyondSettled", "perQuality", "qualityDays", "perPerson", "peopleFrom", "peopleMax" } } } (O5; "reach" replaces that part whole).
 	// Each of "production", "spoilage", "farming" and "logistics" replaces that part whole (what it does not say is the default, and a map or a list it
 	// gives, such as "stock", "seasons" or "stores", replaces the default one); "crops" adds or
 	// replaces crops by id (an era pack adds its own). A file without the section changes nothing; on a mistake it returns why and changes nothing.

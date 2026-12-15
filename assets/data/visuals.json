@@ -1759,6 +1759,20 @@
             { "name": "Lashing", "shape": "cylinder", "pos": [0, 0.56, 0.12], "size": [0.1, 0.08, 0.1], "material": "rope", "sides": 6, "count": 8, "layout": "row", "spacing": 0.48 } ] }
         ]
       },
+      "stone_wall": {
+        "footprint": [6.0, 1.0], "note": "a dry-stone wall on the palisade's line: big footing blocks, four courses laid half a block over, flat coping stones",
+        "phases": [
+          { "name": "footing", "parts": [
+            { "name": "Footing Block", "shape": "box", "pos": [0, 0.25, 0], "size": [0.96, 0.5, 1.1], "material": "stone_dark", "count": 6, "layout": "row", "spacing": 1.0, "jitter": 0.06 } ] },
+          { "name": "courses", "parts": [
+            { "name": "Course 1", "shape": "box", "pos": [0, 0.74, 0], "size": [0.72, 0.48, 0.92], "material": "stone", "count": 8, "layout": "row", "spacing": 0.74, "jitter": 0.08 },
+            { "name": "Course 2", "shape": "box", "pos": [0, 1.22, 0], "size": [0.72, 0.48, 0.88], "material": "stone", "count": 7, "layout": "row", "spacing": 0.74, "jitter": 0.08 },
+            { "name": "Course 3", "shape": "box", "pos": [0, 1.7, 0], "size": [0.72, 0.48, 0.84], "material": "stone", "count": 8, "layout": "row", "spacing": 0.74, "jitter": 0.08 },
+            { "name": "Course 4", "shape": "box", "pos": [0, 2.18, 0], "size": [0.72, 0.48, 0.8], "material": "stone", "count": 7, "layout": "row", "spacing": 0.74, "jitter": 0.08 } ] },
+          { "name": "coping", "parts": [
+            { "name": "Coping", "shape": "box", "pos": [0, 2.5, 0], "size": [1.18, 0.16, 0.96], "material": "limestone", "count": 5, "layout": "row", "spacing": 1.2, "jitter": 0.05 } ] }
+        ]
+      },
       "hut": {
         "footprint": [3.8, 3.8], "note": "a round wattle-and-daub hut: stone footing, a ring of posts, plastered walls with a doorway, a thick thatched cone. Modelled in Blender (art-book/models/src/era1_building_hut.py), two pieces per phase, shown in order",
         "phases": [

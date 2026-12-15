@@ -10,6 +10,7 @@
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "StoryKinds.h"
+#include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/StoreLayout.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
@@ -1644,6 +1645,33 @@ namespace GB::Editor
 			{
 				// TL9 (TALLERES 5.1): a workshop's block (its workers, input, output, batch and orders) right under what it gives (ColonyWorkshop.cpp)
 				if (def->Workshop.Any()) DrawWorkshopSheet(name, *def, width);
+				// a better building that can be raised on its spot (GB/Game/BuildingUpgrades.h): what it adds, and for the player's clan the order
+				if (const BuildingDef* better = BetterInPlace(m_Buildings.Defs, *def))
+				{
+					const Tribe* mine = nullptr;
+					if (const Tribe* ct = ColonyTribe())
+						for (const auto& site : ct->SettlementSites()) if (site.Name == name) { mine = ct; break; }
+					const Provisions was = ProvisionsOf(*def);
+					Provisions more;
+					for (const Provision& p : ProvisionsOf(*better))
+					{
+						if (p.Id == "supersedes") continue;
+						const auto old = std::find_if(was.begin(), was.end(), [&](const Provision& o) { return o.Id == p.Id && o.What == p.What; });
+						if (old == was.end() || p.Value > old->Value + 1e-4f) more.push_back(old == was.end() ? p : Provision{ p.Id, p.Value - old->Value, p.What, p.Reach, p.Workers });
+					}
+					edged([&]()
+					{
+						const std::string betterName = Lang::Cap(L.Name("building", better->Id, better->Name));
+						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Can be rebuilt as {0}", betterName).c_str());
+						DrawGives(more, true, width - 20.0f, std::string());
+						if (!mine) return;
+						if (!mine->Context().ColonyDo->ClanKnowsBuilding(*better)) { ImGui::TextDisabled("%s", L.Text("The clan does not know how yet").c_str()); return; }
+						std::string under = name;
+						std::replace(under.begin(), under.end(), ' ', '_');
+						if (ImGui::Button((L.Text("Rebuild as {0}", betterName) + "###upgrade").c_str())) run("game upgrade " + under);
+						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The new one goes up on this spot; this one keeps working until it stands").c_str());
+					});
+				}
 				// whose house it is and who lives in it
 				if (def->Shelter > 0)
 				{

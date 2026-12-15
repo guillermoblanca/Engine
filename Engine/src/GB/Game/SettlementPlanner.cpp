@@ -1,4 +1,5 @@
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/VillageLayout.h"
 #include <algorithm>
 #include <cmath>
@@ -75,6 +76,20 @@ namespace GB
 			&& std::none_of(f.Sites.begin(), f.Sites.end(), [&](const PlannerSite& p) { return p.Def->Station == f.ResearchStation; });
 		const bool foodStoresFull = f.FoodStoreAt > 0 && foodStores >= std::max(1, alive / std::max(1, f.FoodStoresPer)) + (noFoodStore && foodSiteOpen ? 1 : 0);
 		const auto passedOver = [&](const std::string& id) { return superseded.count(id) > 0 && !noFoodStore; };
+		// a building rebuilt in place (GB/Game/BuildingUpgrades.h): the old one counts as the new one, which comes by rebuilding it; and the old
+		// one's provisions are not planned once the clan can raise the better one
+		const auto covered = [&](const BuildingDef& def)
+		{
+			int n = count[def.Id];
+			for (const std::string& old : def.Supersedes)
+				if (const auto o = f.Buildings->find(old); o != f.Buildings->end() && UpgradesInPlace(o->second) && UpgradeCovers(def, o->second)) n += count[old];
+			return n;
+		};
+		std::set<std::string> rebuiltBetter;
+		for (const auto& [id, def] : *f.Buildings)
+			if (known(def) && payable(def))
+				for (const std::string& old : def.Supersedes)
+					if (const auto o = f.Buildings->find(old); o != f.Buildings->end() && UpgradesInPlace(o->second) && UpgradeCovers(def, o->second)) rebuiltBetter.insert(old);
 		for (const auto& [id, def] : *f.Buildings)
 		{
 			if (!known(def) || !payable(def)) continue;   // H11 decides what is known
@@ -140,7 +155,7 @@ namespace GB
 					want(std::min(2.5f, 1.6f + 0.25f * static_cast<float>(pressure) / static_cast<float>(f.FoodStoreAt)), why);
 				}
 			// the generic provisions (docs/PROGRESION.md), each only for the first of its kind
-			if (count[id] == 0)
+			if (covered(def) == 0 && !rebuiltBetter.count(id))
 			{
 				if (def.Keep < 1.0f && f.Spoiled > 0) want(1.2f, std::to_string(f.Spoiled) + " food went off in the store");
 				if (def.Healing > 0.0f) want(f.Wounded > 0 ? 1.2f : 0.3f, f.Wounded > 0 ? std::to_string(f.Wounded) + " wounded to tend" : std::string("a place to tend the wounded"));
@@ -164,7 +179,7 @@ namespace GB
 					want(std::min(2.5f, 1.0f + static_cast<float>(alive - wells * f.MembersPerWell) / static_cast<float>(f.MembersPerWell)), why);
 				}
 			}
-			if (!def.Station.empty() && count[id] == 0)
+			if (!def.Station.empty() && covered(def) == 0)
 			{
 				const bool there = f.StationThere && f.StationThere(def.Station);
 				// a recipe needs the station: the tool of a role here, or one whose inputs the store holds
