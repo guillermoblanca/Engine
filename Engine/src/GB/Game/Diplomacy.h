@@ -81,6 +81,23 @@ namespace GB
 		float Score = 1.6f;             // what going on with a meeting scores for the envoy (the needs still win)
 		float Meet = 6.0f;              // the envoys are at the meeting when this close to the point
 		std::map<std::string, float> Values;   // item -> what it is worth in a barter: the goods clans trade (none listed: everything, worth 1)
+		// Step 4, emergent specialisation (TradeLedger, GB/Game/Economy.h). Every DemandEvery seconds (0: none of it) each clan looks at what the
+		// clans it trades with lack and it can gather: that want, remembered with a half-life of DemandMemory seconds and at most ExportMost units
+		// an item, is gathered on top of its own stock (a deliberate surplus). A pair that traded ContractDeals times has a contract: its caravans
+		// carry up to (1 + Caravan) x MaxUnits an item and meet (1 + Caravan) times as often. A good (never food) a clan got in ContractDeals deals
+		// it leaves Rely of its own target to the trade (not while its building sites lack it); when no deal brought it for Lapse seconds the clan gathers it itself again (SelfSupply:
+		// twice a deal) and looks for it from the other clans sooner. Food is never given when the clan has less than FoodFloorDays of it.
+		float DemandEvery = 0.0f;
+		float DemandMemory = 2400.0f;
+		float ExportMost = 12.0f;
+		float ExportFedDays = 0.0f;     // a clan with fewer days of food than this works for no export (it feeds itself first)
+		int ExportGoods = 2;            // it works for at most this many goods of export: those its partners lack most, cannot gather themselves
+		                                // (x3) and it already brings most of (its strength): a specialisation, not a bit of everything
+		float Caravan = 0.0f;
+		int ContractDeals = 3;
+		float Rely = 0.0f;
+		float Lapse = 3600.0f;
+		float FoodFloorDays = 0.0f;
 		bool operator==(const TradeRules&) const = default;
 	};
 
@@ -254,6 +271,7 @@ namespace GB
 	{
 		std::map<std::string, int> Have;
 		std::map<std::string, float> Want;
+		std::map<std::string, int> Keep;   // units of an item it never gives, whatever its surplus (the food floor, TradeRules::FoodFloorDays)
 	};
 	// A deal: each side's needs (want - have) met from the other's surplus (have - Surplus x want), at most MaxUnits an item, the larger side cut
 	// down until it is worth at most Balance x the smaller. When one side has nothing the other needs it is no barter (both sides empty) unless

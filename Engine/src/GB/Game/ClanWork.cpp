@@ -68,6 +68,7 @@ namespace GB
 		for (const auto& [item, kinds] : kindsOf)
 		{
 			float want = ctx.WorkDo->StockFor(item, members);
+			if (current) want = TradeTarget(ctx.Logistics.State().Trade, item, want);   // step 4: what it trades shifts its hands
 			if (current)
 			{
 				float have = static_cast<float>(ctx.Store.Count(item));
@@ -326,6 +327,11 @@ namespace GB
 				if (ctx.Store.Count(item) >= ctx.Do.StoreCap(item)) continue;
 				float wanted = ctx.WorkDo->StockFor(item, ctx.Members.size());
 				std::string extra;
+				if (const float traded = TradeTarget(ctx.Logistics.State().Trade, item, wanted); traded != wanted)
+				{
+					extra = traded > wanted ? " (with what the clan trades away)" : " (the rest comes by trade)";
+					wanted = traded;
+				}
 				if (const auto raw = plan.Raw.find(item); raw != plan.Raw.end() && static_cast<float>(ctx.Store.Count(item) + raw->second) > wanted)
 				{
 					wanted = static_cast<float>(ctx.Store.Count(item) + raw->second);   // H18: what the production chains need of it

@@ -50,7 +50,8 @@
       "cooldown": 7200.0,
       "arrive": 8.0,
       "score": 1.8,
-      "rooted": 3
+      "rooted": 3,
+      "tradeRich": 0.3
     }
   }
 }

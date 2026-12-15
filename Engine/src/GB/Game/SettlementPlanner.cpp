@@ -147,7 +147,7 @@ namespace GB
 				if (def.Defense > 0.0f) want(f.Raided > 0 ? 2.0f : 0.35f, f.Raided > 0 ? "raided " + std::to_string(f.Raided) + " times" : std::string("walls against raiders"));
 				if (def.Culture > 0.0f && def.Aura > 0.0f) want(std::min(0.8f, 0.3f + 0.05f * static_cast<float>(alive)), "a place for the clan to meet");
 				if (def.Shelter == 0 && def.Warmth > 0.0f && def.Aura > 0.0f) want(0.4f, "a fire to gather round");
-				if (def.Trade > 0.0f) want(0.45f, "a place to trade with the other clans");   // V4
+				if (def.Trade > 0.0f) want(f.Contracts > 0 ? 1.0f : 0.45f, f.Contracts > 0 ? "a place for the goods it trades by contract" : "a place to trade with the other clans");   // V4 (step 4)
 				if (researchWanted && def.Station == f.ResearchStation) want(0.6f, "a place to work out what the clan does not know");   // T380
 				if (!def.Values.empty()) want(0.5f, "what the clan holds dear");   // V4: a building of its culture (only built where the culture holds it)
 				if (!def.Rank.empty()) want(0.6f, "the hall of a " + def.Rank);   // V7: what a settlement of its rank raises

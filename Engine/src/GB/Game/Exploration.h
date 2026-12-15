@@ -58,6 +58,9 @@ namespace GB
 		// camp: when its home grows poor it only worries (and keeps sending expeditions), as a village does not walk away from its houses. (Its
 		// village growing in place as far as its life is good is the work reach's now: ReachRules::PerQuality, GB/Game/Economy.h.)
 		int Rooted = 3;
+		// Step 4: a clan that trades with another (its TradeLedger has flows) values a place rich in one good it does not eat: a place with more
+		// than 3 known nodes of one item scores up to TradeRich more (at 8), as it can live by trading what it has plenty of. 0: no such term.
+		float TradeRich = 0.0f;
 		bool operator==(const MigrationRules&) const = default;
 	};
 

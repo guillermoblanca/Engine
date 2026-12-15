@@ -1,12 +1,14 @@
 """Draws the villages of `GBSim --layout-demo` (or of `GBSim --layout=<f.csv>`, in a game) from above, one panel per grammar or clan.
 
-    python tools/village_layout_png.py <demo.csv> <out.png> [--size=130] [--river]
+    python tools/village_layout_png.py <demo.csv> <out.png> [--size=130] [--river] [--economy=<report.txt>]
 
 Each building is its footprint turned by its yaw (its front, the door, is the dark notch), coloured by its zone (houses by their lineage in
 a clusters village); the plaza is the dashed circle, a line village's street the brown band, a lineage's anchor a ring. --river draws the
 demo's river (x > 26 + 3 sin(0.05 z)). North (-z, the cold side) is up and the sunny south (+z) down, as seen from above.
 A game's CSV (`GBSim --layout`) is drawn round each clan's centre (from each row's distance and bearing), its old buildings left
 elsewhere (`elsewhere` 1) greyed, with the footprints of assets/data/buildings.json.
+--economy reads the `economy:` lines of that game's `GBSim --report` (one per clan, in order) and writes under each clan what it trades: what
+goes out and comes in most (units), what it works to export and what it relies on others for (step 4, emergent specialisation).
 """
 import csv
 import math
@@ -60,12 +62,31 @@ def main():
     for r in rows:
         key = r.get("grammar") or r.get("clan")
         panels[key].append(r)
+    economy = {}
+    if "economy" in opts:   # the clans' trade, from the report (Clan 1, Clan 2... in order)
+        import re
+        lines = [l for l in open(opts["economy"], encoding="utf-8", errors="replace") if l.startswith("  economy:")]
+        clans = sorted({r["clan"] for r in rows if r.get("clan")}, key=lambda c: (len(c), c))
+
+        def part(line, key):
+            m = re.search(r"\b" + key + r" ([^;]*);", line)
+            return [] if not m or m[1].strip() == "-" else m[1].split()
+
+        for clan, line in zip(clans, lines):
+            def top(key):
+                w = part(line, key)
+                pairs = [(w[i], int(w[i + 1].split("/")[0])) for i in range(0, len(w) - 1, 2)]
+                return ", ".join("%s %d" % p for p in sorted(pairs, key=lambda p: -p[1])[:3]) or "-"
+            exp = part(line, "export")
+            rel = part(line, "relied")
+            economy[clan] = ["sale: " + top("out") + "   entra: " + top("in"),
+                             "produce para fuera: " + (", ".join(exp[0::2]) or "-") + "   depende de: " + (", ".join(rel[0::2]) or "-")]
     order = [k for k in ("hearth_ring", "river_line", "road_line", "lineage_clusters", "grid_city", "hill_fort", "harbour") if k in panels] + [k for k in panels if k not in NAMES]
     px = 5.0
     side = int(size * px)
     cols = int(opts.get("cols", 3 if len(order) > 4 else 2 if len(order) > 1 else 1))
     rows_n = (len(order) + cols - 1) // cols
-    title_h = 34
+    title_h = 34 + (40 if economy else 0)
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 20)
         small = ImageFont.truetype("DejaVuSans.ttf", 13)
@@ -192,6 +213,8 @@ def main():
         d.text((14, side - 34), "20 m", fill=(250, 250, 250), font=small)
         img.paste(panel, (ox, oy + title_h))
         ImageDraw.Draw(img).text((ox + 4, oy + 4), NAMES.get(key, key), fill=(235, 225, 200), font=font)
+        for k, text in enumerate(economy.get(key, [])):
+            ImageDraw.Draw(img).text((ox + 4, oy + 32 + 18 * k), text, fill=(210, 200, 170), font=small)
     # legend: the zones' colours, then the notes, wrapped
     lg = ImageDraw.Draw(img)
     y = img.size[1] - legend_h + 8

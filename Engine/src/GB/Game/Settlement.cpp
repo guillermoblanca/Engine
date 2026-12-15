@@ -327,6 +327,7 @@ namespace GB
 		for (const PlannerSite& p : facts.Sites) if (!p.Done) ++open;
 		for (const TribeMember& m : m_Members) if (!m.Dead) ++facts.Alive;
 		facts.Brought = m_Econ.Brought;
+		facts.Contracts = m_Econ.Trade.Contracts;
 		{   // a work place is wanted only by a resource it seeks within the village's reach, where it can stand (VillageFrame's ResourceGap)
 			std::optional<LayoutFrame> frame;
 			for (const auto& [id, def] : *m_Buildings)

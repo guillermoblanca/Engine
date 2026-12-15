@@ -264,6 +264,10 @@ namespace GB
 		void Greet(Clan& ca, TribeMember& ma, Clan& cb, TribeMember& mb);
 		void StepTerritory(float dt);
 		void Trade();
+		void UpdateLedgers();   // step 4: each clan's TradeLedger (exports wanted, imports relied on, lapses) from the trade of now
+		float Contract(ClanId a, ClanId b) const;   // 0..1: how near the pair's trade is to a contract (TradeRules::ContractDeals)
+		TradeRules PairRules(ClanId a, ClanId b) const;   // the trade rules of a pair: a contract's caravans carry more
+		void Flow(Clan& c, bool in, const std::map<std::string, int>& goods, ClanId partner);   // a deal into the clan's ledger
 		void Fissions();
 		void Weddings();
 		void Movings();   // someone unhappy leaves for a clan where life is better (DiplomacyRules::Moving)
@@ -308,6 +312,7 @@ namespace GB
 		bool m_PolitiesSeen = false;
 		RequestBoard m_Requests;
 		int m_NextMeeting = 1;
+		double m_LedgersAt = -1e18;   // when the ledgers were last updated (not saved: the next look updates them)
 		double m_Time = 0.0;
 		float m_EncounterTimer = 0.0f, m_TerritoryTimer = 0.0f, m_TradeTimer = 0.0f, m_WeddingTimer = 0.0f, m_MovingTimer = 0.0f;
 		double m_DayTimer = 0.0;

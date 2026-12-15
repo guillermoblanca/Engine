@@ -1024,6 +1024,24 @@ int main(int argc, char** argv)
 					for (const auto& [item, n] : t->Economy().Brought) if (n >= 10) brought += " " + item + " " + std::to_string(n);
 					std::fprintf(stderr, "  works: %s; brought in:%s\n", works.empty() ? "none" : works.c_str(), brought.empty() ? " -" : brought.c_str());
 				}
+				{
+					// step 4: what its trade does to it: goods out and in (units/deals), what it gathers for others, relies on, supplies itself again
+					const GB::TradeLedger& L = t->Economy().Trade;
+					auto flows = [](const std::map<std::string, GB::TradeFlow>& m) {
+						std::string s;
+						for (const auto& [item, f] : m) if (f.Units > 0) s += " " + item + " " + std::to_string(f.Units) + "/" + std::to_string(f.Deals);
+						return s.empty() ? std::string(" -") : s; };
+					auto floats = [](const std::map<std::string, float>& m) {
+						std::string s;
+						char b[64];
+						for (const auto& [item, v] : m) { std::snprintf(b, sizeof b, " %s %.1f", item.c_str(), static_cast<double>(v)); s += b; }
+						return s.empty() ? std::string(" -") : s; };
+					std::string lost;
+					for (const auto& [item, n] : L.Lost) lost += " " + item + " " + std::to_string(n);
+					std::fprintf(stderr, "  economy: out%s; in%s; export%s; relied%s; self%s; lost%s; contracts %d; food %.1f days\n", flows(L.Out).c_str(),
+						flows(L.In).c_str(), floats(L.Export).c_str(), floats(L.Relied).c_str(), floats(L.SelfSupply).c_str(), lost.empty() ? " -" : lost.c_str(),
+						L.Contracts, static_cast<double>(t->FoodDays()));
+				}
 				int fields = 0, south = 0, wet = 0;   // where the fields lie from the camp: the sun's side (+z) and the water's (VillageLayoutRules::FieldSouth, FieldWater)
 				for (const GB::Field& fl : t->Economy().Fields)
 				{

@@ -4,6 +4,7 @@
 // (ctx.X for its core, ctx.Do.X and ctx.ExploreDo->X for its methods). Moving the camp stays in the tribe (Tribe::MoveCamp, through the services).
 #include "GB/Game/ClanExplore.h"
 #include "GB/Game/FarmZones.h"
+#include "GB/Game/ClanLogistics.h"
 #include "GB/AI/Memory.h"
 #include "GB/AI/Needs.h"
 #include "GB/AI/Utility.h"
@@ -492,6 +493,13 @@ namespace GB
 			weights += w;
 		}
 		float score = weights > 0.0f ? sum / weights : 0.0f;
+		if (const TradeLedger& trade = ctx.Logistics.State().Trade; rules.TradeRich > 0.0f && (!trade.In.empty() || !trade.Out.empty()))
+		{
+			float rich = 0.0f;   // step 4: plenty of one good it can trade away
+			for (const auto& [item, n] : near)
+				if (!ctx.Do.IsFood(item)) rich = std::max(rich, std::clamp((static_cast<float>(n) - 3.0f) / 5.0f, 0.0f, 1.0f));
+			score += rules.TradeRich * rich;
+		}
 		if (well || (m_Regions && m_Regions->WaterDistanceAt(at) <= rules.WaterLost)) score += 0.3f;
 		if (m_Regions)
 			if (const RegionSummary* g = m_Regions->Find(m_Regions->RegionAt(at))) score -= 0.5f * ctx.Config.Explore.Expeditions.RiskWeight * g->Danger;

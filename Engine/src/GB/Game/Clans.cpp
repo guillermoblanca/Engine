@@ -3,6 +3,7 @@
 // carry it out, and to hear of every gather (whose land it was on). The rest it does on its own clocks: encounters, territory, trade, weddings,
 // pacts and the days. Deterministic: clans in id order, pairs (a < b), members and regions in order, maps by key; the only chance is a hash.
 #include "GB/Game/Clans.h"
+#include "GB/Game/FoodStock.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/Telemetry/TelemetrySink.h"
@@ -733,7 +734,147 @@ namespace GB
 		for (const auto& [item, n] : t.NextStepNeeds()) more(item, n);
 		for (const auto& [item, n] : t.SiteDemand()) more(item, n);
 		for (const auto& [item, n] : t.ForeignNeeds()) more(item, n);   // V5: what its chains want and its land does not give
+		// step 4: the food floor. What it gives of its food never takes its days of food (what it eats before it goes off, FoodStock) under
+		// FoodFloorDays, nor lower at all when it is already under: food about to go off uneaten can go. Each food in turn (by id), with what
+		// the ones before may give already gone, so that any part of the lot keeps the floor too.
+		if (Rules.Trade.FoodFloorDays > 0.0f)
+		{
+			const float floor = std::min(Rules.Trade.FoodFloorDays, t.FoodDays()) - 1e-3f;
+			std::map<std::string, int> gone;
+			for (const auto& [item, n] : v.Have)
+			{
+				if (!t.IsFood(item) || n <= 0) continue;
+				int lo = 0, hi = n;   // the most of it that can go
+				while (lo < hi)
+				{
+					const int mid = (lo + hi + 1) / 2;
+					std::map<std::string, int> without = gone;
+					without[item] = mid;
+					if (FoodStock::DaysWithout(t, without) >= floor) lo = mid;
+					else hi = mid - 1;
+				}
+				v.Keep[item] = n - lo;
+				if (lo > 0) gone[item] = lo;
+			}
+		}
 		return v;
+	}
+
+	// ------------------------------------------------------------------ step 4: the trade's ledgers (emergent specialisation)
+	float ClanWorld::Contract(ClanId a, ClanId b) const
+	{
+		const ClanRelation* r = Relation(a, b);
+		if (!r || Rules.Trade.ContractDeals <= 0) return 0.0f;
+		return std::clamp(static_cast<float>(r->Trades) / static_cast<float>(Rules.Trade.ContractDeals), 0.0f, 1.0f);
+	}
+
+	TradeRules ClanWorld::PairRules(ClanId a, ClanId b) const
+	{
+		TradeRules r = Rules.Trade;
+		r.MaxUnits = static_cast<int>(std::lround(static_cast<float>(r.MaxUnits) * (1.0f + r.Caravan * Contract(a, b))));
+		return r;
+	}
+
+	void ClanWorld::Flow(Clan& c, bool in, const std::map<std::string, int>& goods, ClanId partner)
+	{
+		if (!c.Folk || Rules.Trade.DemandEvery <= 0.0f) return;
+		TradeLedger& L = c.Folk->Economy().Trade;
+		for (const auto& [item, n] : goods)
+		{
+			if (n <= 0) continue;
+			TradeFlow& f = (in ? L.In : L.Out)[item];
+			f.Units += n;
+			++f.Deals;
+			f.Last = m_Time;
+			f.Partner = partner;
+			if (in) L.SelfSupply.erase(item);   // (it comes again: no need to make it all at home)
+			if (f.Deals == Rules.Trade.ContractDeals)
+			{
+				const std::string text = (in ? "gets " : "sends ") + item + (in ? " from the " : " to the ") + ClanName(partner) + " deal after deal: a contract";
+				c.Folk->NoteClan(text);
+				Emit("contract", c.Id, partner, c.Name + " " + text);
+			}
+		}
+	}
+
+	void ClanWorld::UpdateLedgers()
+	{
+		const TradeRules& R = Rules.Trade;
+		const float decay = R.DemandMemory > 0.0f ? std::exp(-0.6931472f * R.DemandEvery / R.DemandMemory) : 0.0f;
+		std::map<ClanId, StoreView> views;
+		for (const auto& c : m_Clans) if (c->Folk && Alive(*c) > 0) views[c->Id] = View(*c);
+		for (const auto& cp : m_Clans)
+		{
+			Clan& c = *cp;
+			if (!c.Folk || Alive(c) == 0) continue;
+			Tribe& t = *c.Folk;
+			TradeLedger& L = t.Economy().Trade;
+			// what the clans it trades with lack and it can gather (its land gives it): the export it works for
+			std::map<std::string, float> wanted, score;
+			const float days = t.FoodDays();
+			const bool fed = days >= R.FoodFloorDays;
+			for (const auto& op : m_Clans)
+			{
+				if (days < R.ExportFedDays) break;   // (it feeds itself first: no work for others while its food is short)
+				const Clan& o = *op;
+				if (o.Id == c.Id || !views.count(o.Id) || !Met(c.Id, o.Id) || Stance(c.Id, o.Id) == "hostile" || Attitude(c.Id, o.Id) < R.MinAttitude) continue;
+				const StoreView& v = views.at(o.Id);
+				for (const auto& [item, want] : v.Want)
+				{
+					const auto h = v.Have.find(item);
+					const float need = want - static_cast<float>(h != v.Have.end() ? h->second : 0);
+					if (need < 1.0f || ItemValue(R, item) <= 0.0f || !t.KnowsWhereToGather(item)) continue;
+					if (t.IsFood(item) && !fed) continue;   // (the food floor: no food for others while short of it)
+					wanted[item] += need;
+					const auto brought = t.Economy().Brought.find(item);
+					const float strength = 1.0f + static_cast<float>(brought != t.Economy().Brought.end() ? brought->second : 0) / 100.0f;
+					score[item] += need * ItemValue(R, item) * strength * (o.Folk->KnowsWhereToGather(item) ? 1.0f : 3.0f);
+				}
+			}
+			// the goods it works for: the best ExportGoods of what is wanted now (ties by id) and what it already exports (kept while remembered)
+			std::vector<std::pair<std::string, float>> ranked(score.begin(), score.end());
+			std::stable_sort(ranked.begin(), ranked.end(), [](const auto& x, const auto& y) { return x.second > y.second; });
+			std::map<std::string, float> next;
+			for (const auto& [item, units] : L.Export) next[item] = units * decay;
+			for (const auto& [item, s] : ranked)
+			{
+				if (next.size() >= static_cast<size_t>(std::max(R.ExportGoods, 0)) && !next.count(item)) continue;
+				next[item] = std::max(next[item], wanted[item]);
+			}
+			L.Export.clear();
+			for (const auto& [item, units] : next)
+				if (units >= 0.5f) L.Export[item] = std::min(units, R.ExportMost);
+			// the goods it keeps getting (not food, nor what its building sites lack now): it leaves part of its own stock to the trade; a lapsed one
+			// it gathers again
+			const std::map<std::string, int> sites = t.SiteDemand();
+			L.Contracts = 0;
+			for (auto& [item, f] : L.In)
+			{
+				if (f.Deals < R.ContractDeals) { L.Relied.erase(item); continue; }
+				if (m_Time - f.Last <= static_cast<double>(R.Lapse))
+				{
+					++L.Contracts;
+					if (!t.IsFood(item) && !sites.count(item) && R.Rely > 0.0f) L.Relied[item] = R.Rely;
+					else L.Relied.erase(item);
+					continue;
+				}
+				L.Relied.erase(item);
+				if (static_cast<float>(t.Stored(item)) >= t.StockWanted(item)) { f.Deals = 0; f.Units = 0; continue; }   // (it has enough: the trade just ended)
+				L.SelfSupply[item] = std::min(R.ExportMost, 2.0f * static_cast<float>(f.Units) / static_cast<float>(std::max(f.Deals, 1)));
+				++L.Lost[item];
+				const std::string text = "lacks " + item + ": none came from the " + ClanName(f.Partner) + " for a long time, so it gathers its own and asks the other clans";
+				t.NoteClan(text);
+				Emit("trade_lost", c.Id, f.Partner, c.Name + ": " + text);
+				f.Deals = 0;
+				f.Units = 0;
+			}
+			for (const auto& [item, f] : L.Out)
+				if (f.Deals >= R.ContractDeals && m_Time - f.Last <= static_cast<double>(R.Lapse)) ++L.Contracts;
+			// what it supplies itself again: enough once its store holds its own target and that
+			for (auto it = L.SelfSupply.begin(); it != L.SelfSupply.end();)
+				if (static_cast<float>(t.Stored(it->first)) >= t.StockWanted(it->first) + it->second) it = L.SelfSupply.erase(it);
+				else ++it;
+		}
 	}
 
 	bool ClanWorld::IsEnvoy(const std::string& member) const
@@ -811,6 +952,7 @@ namespace GB
 
 	void ClanWorld::Trade()
 	{
+		if (Rules.Trade.DemandEvery > 0.0f && m_Time - m_LedgersAt >= static_cast<double>(Rules.Trade.DemandEvery)) { m_LedgersAt = m_Time; UpdateLedgers(); }
 		for (size_t i = 0; i < m_Clans.size(); ++i)
 			for (size_t j = i + 1; j < m_Clans.size(); ++j)
 			{
@@ -825,11 +967,13 @@ namespace GB
 				auto lacks = [](const Clan& x, const Clan& y)
 				{
 					for (const auto& [item, n] : x.Folk->NextStepNeeds()) if (y.Folk->Store().Count(item) > 0) return true;
+					for (const auto& [item, n] : x.Folk->Economy().Trade.SelfSupply) if (y.Folk->Store().Count(item) > 0) return true;   // (step 4: a lost import)
 					return false;
 				};
 				// V4: trade posts (BuildingDef::Trade) make a clan's meetings more frequent
 				const double posts = 1.0 + static_cast<double>(ca.Folk->Provision("trade") + cb.Folk->Provision("trade"));
-				const double cooldown = static_cast<double>(Rules.Trade.Cooldown) * (lacks(ca, cb) || lacks(cb, ca) ? 1.0 / 3.0 : 1.0) / posts;
+				const double caravans = 1.0 + static_cast<double>(Rules.Trade.Caravan * Contract(a, b));   // step 4: a contract meets more often
+				const double cooldown = static_cast<double>(Rules.Trade.Cooldown) * (lacks(ca, cb) || lacks(cb, ca) ? 1.0 / 3.0 : 1.0) / posts / caravans;
 				if (m_Time - r->LastMeeting < cooldown) continue;
 				const float att = Attitude(a, b);
 				if (Stance(a, b) == "hostile")
@@ -840,7 +984,7 @@ namespace GB
 					continue;
 				}
 				if (att < Rules.Trade.MinAttitude) continue;
-				const Barter deal = PlanBarter(Rules.Trade, View(ca), View(cb), att >= Rules.Trade.Gift);
+				const Barter deal = PlanBarter(PairRules(a, b), View(ca), View(cb), att >= Rules.Trade.Gift);
 				if (!deal.Empty()) { PostMeeting(a, b, deal.Give[0].empty() || deal.Give[1].empty() ? "gift" : "trade", deal); continue; }
 				if (att < Rules.Exchange.MinAttitude || m_Time - r->LastMeeting < static_cast<double>(Rules.Exchange.VisitEvery)) continue;
 				// nothing to trade, but something to teach: a visit
@@ -867,7 +1011,7 @@ namespace GB
 			if (Stance(a, b) == "hostile") return "they are hostile";
 			if (att < Rules.Trade.MinAttitude) return "they are not fond enough of each other (" + Num(att) + ")";
 		}
-		const Barter deal = PlanBarter(Rules.Trade, View(*ca), View(*cb), !force && att >= Rules.Trade.Gift);
+		const Barter deal = PlanBarter(PairRules(a, b), View(*ca), View(*cb), !force && att >= Rules.Trade.Gift);
 		if (deal.Empty()) return "nothing to trade: neither has to spare what the other lacks";
 		return PostMeeting(a, b, deal.Give[0].empty() || deal.Give[1].empty() ? "gift" : "trade", deal);
 	}
@@ -1041,6 +1185,10 @@ namespace GB
 		else if (one) outcome = "gift: " + (mt.Give[0].empty() ? Goods(mt.Give[1]) + " from the " + cb->Name : Goods(mt.Give[0]) + " from the " + ca->Name);
 		else outcome = mt.Purpose;
 		Relate(a, b, two ? "trade" : one ? "gift" : "visit", 1.0f, who + " meet: " + outcome);
+		Flow(*ca, false, mt.Give[0], b);   // step 4: the ledgers of both
+		Flow(*cb, true, mt.Give[0], a);
+		Flow(*cb, false, mt.Give[1], a);
+		Flow(*ca, true, mt.Give[1], b);
 		const auto key = Names(mt.Envoy[0], mt.Envoy[1]);
 		CrossBond& bond = m_Bonds[key];
 		bond.A = key.first == mt.Envoy[0] ? a : b;
