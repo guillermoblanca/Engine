@@ -512,6 +512,7 @@ int main(int argc, char** argv)
 	bool combat = false, hostile = false, content = true, forests = false, report = false, patches = false, game = false, countNodes = false, timing = false;
 	float countAbundance = 0.0f;
 	std::string biome = "temperate", path, profile, note, pack, graph, layoutCsv;
+	std::vector<int> layoutAt;   // --layout-at=4,12,24: the layout CSV also at these days (<file>.dayN.csv)
 	float size = 0.0f;
 	int resolution = 0, trees = -1, rocks = -1;
 	std::vector<std::string> know;
@@ -573,6 +574,7 @@ int main(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--patches")) patches = true;   // T399: a graph's world with a patch of resources by each camp and no wild nodes (the start before T399)
 		else if (!std::strcmp(argv[i], "--no-patches")) patches = false;   // (T118; since T399 the default: kept so old command lines still run)
 		else if (!std::strcmp(argv[i], "--timing")) timing = true;   // T399: at the end, the seconds the run took to set up, its nodes and the wall time of a step (p50, p95, max)
+		else if (Arg(argv[i], "--layout-at", v)) { for (size_t s0 = 0, e; s0 < v.size(); s0 = e + 1) { e = v.find(',', s0); if (e == std::string::npos) e = v.size(); layoutAt.push_back(std::atoi(v.substr(s0, e - s0).c_str())); } }
 		else if (Arg(argv[i], "--layout", v)) layoutCsv = v;   // phase 0 of the village layout: each building's distance and bearing by zone, as CSV (GB/Game/VillageLayout.h)
 		else if (!std::strcmp(argv[i], "--report")) report = true;   // at the end, each clan's settlement, fields, economy and goals
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
@@ -853,6 +855,28 @@ int main(int argc, char** argv)
 			std::fprintf(stderr, "director (day %.2f) %s: %s %s\n", done / kDay, orders[nextOrder].second.c_str(), reply.Ok ? "ok" : "refused", reply.Text.c_str());
 		}
 	};
+	// the buildings of a clan's village, for the layout's measure (GB/Game/VillageLayout.h)
+	auto layoutPieces = [](const GB::Tribe& t)
+	{
+		std::vector<GB::LayoutPiece> pieces;
+		for (const GB::Tribe::SettlementSite& s : t.SettlementSites())
+			for (const auto& [id, def] : *t.Buildings())
+				if (def.Name == s.Building) { pieces.push_back({ &def, s.Pos, s.Yaw, s.State.Done }); break; }
+		return pieces;
+	};
+	auto writeLayout = [&](const std::string& file)   // --layout=<file.csv>: every building, by clan, in its village's frame
+	{
+		if (file.empty()) return;
+		std::ofstream csv(file, std::ios::binary);
+		csv << GB::LayoutCsvHeader();
+		std::vector<std::pair<std::string, const GB::Tribe*>> all;
+		if (run.Clans().Count() > 1) for (const auto& c : run.Clans().All()) all.emplace_back(c->Name, c->Folk);
+		else all.emplace_back("Clan 1", &run.Brain());
+		for (const auto& [name, t] : all) if (t->Buildings()) csv << GB::LayoutCsv(name, t->VillageFrame(), layoutPieces(*t));
+		std::ofstream log(file + ".journal.txt", std::ios::binary);   // (and each clan's journal beside it: when and why each site was started)
+		for (const auto& [name, t] : all) for (const std::string& line : t->Log()) log << name << ": " << line << "\n";
+		std::fprintf(stderr, "layout: %s written\n", file.c_str());
+	};
 	while (done < total && !g_Stop)
 	{
 		runOrders();
@@ -897,6 +921,8 @@ int main(int argc, char** argv)
 		{
 			lastDay = static_cast<int>(done / kDay);
 			if (setup.Telemetry) WriteWorld(run, sink, done);
+			if (!layoutCsv.empty() && std::find(layoutAt.begin(), layoutAt.end(), lastDay) != layoutAt.end())
+				writeLayout(layoutCsv.substr(0, layoutCsv.rfind('.')) + ".day" + std::to_string(lastDay) + ".csv");
 			std::fprintf(stderr, "day %d / %.0f  (%.0f s of wall time)\n", lastDay, days, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
 		}
 	}
@@ -920,27 +946,7 @@ int main(int argc, char** argv)
 	const GB::TelemetryStats st = sink.Stats();
 	std::fprintf(stderr, "%s after %.2f days: %llu samples, %llu dropped, %llu events, %d violations\n", g_Stop ? "stopped" : "finished", done / kDay,
 		static_cast<unsigned long long>(st.SamplesWritten), static_cast<unsigned long long>(st.SamplesDropped), static_cast<unsigned long long>(st.EventsWritten), run.Monitor().Violations());
-	// the buildings of a clan's village, for the layout's measure (GB/Game/VillageLayout.h)
-	auto layoutPieces = [](const GB::Tribe& t)
-	{
-		std::vector<GB::LayoutPiece> pieces;
-		for (const GB::Tribe::SettlementSite& s : t.SettlementSites())
-			for (const auto& [id, def] : *t.Buildings())
-				if (def.Name == s.Building) { pieces.push_back({ &def, s.Pos, s.Yaw, s.State.Done }); break; }
-		return pieces;
-	};
-	if (!layoutCsv.empty())   // --layout=<file.csv>: every building, by clan, in its village's frame
-	{
-		std::ofstream csv(layoutCsv, std::ios::binary);
-		csv << GB::LayoutCsvHeader();
-		std::vector<std::pair<std::string, const GB::Tribe*>> all;
-		if (run.Clans().Count() > 1) for (const auto& c : run.Clans().All()) all.emplace_back(c->Name, c->Folk);
-		else all.emplace_back("Clan 1", &run.Brain());
-		for (const auto& [name, t] : all) if (t->Buildings()) csv << GB::LayoutCsv(name, t->VillageFrame(), layoutPieces(*t));
-		std::ofstream log(layoutCsv + ".journal.txt", std::ios::binary);   // (and each clan's journal beside it: when and why each site was started)
-		for (const auto& [name, t] : all) for (const std::string& line : t->Log()) log << name << ": " << line << "\n";
-		std::fprintf(stderr, "layout: %s written\n", layoutCsv.c_str());
-	}
+	writeLayout(layoutCsv);
 	if (report)
 	{
 		// T14: the weather of the run, day by day (the clans share it: the first clan's clock), and the wet days of each season
