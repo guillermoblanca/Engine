@@ -27,6 +27,7 @@ namespace GB
 	struct GrammarWeights
 	{
 		float Base = 0.0f, Water = 0.0f, Slope = 0.0f, Threat = 0.0f, Fertile = 0.0f, Lineages = 0.0f, Neighbour = 0.0f, Trade = 0.0f;
+		float Rise = 0.0f, Open = 0.0f;   // step 3: a hilltop (hill_fort) and open water, a lake or the sea (harbour)
 		bool operator==(const GrammarWeights&) const = default;
 	};
 
@@ -117,6 +118,11 @@ namespace GB
 	// What the clan measures of its site, each 0..1 (ProbeVillageSite): water near (1 within 15 m, 0 past 60 m) and the way to it, how steep
 	// the ground round the centre is, the threat it has lived (members killed in fights), how fertile the land round it is where the clan
 	// farms, its lineages with dense kin (LineageCount) and how near the nearest other clan is (1 within 100 m, 0 past 600 m) and the way to it.
+	// Step 3: how far the centre stands above the dry ground round it (Rise: 1 from kRiseFull metres over the ground 40-70 m away, a hilltop)
+	// and how much of its water is open (Open: the directions where, from the first water within 150 m, the water runs on kOpenRun metres or
+	// more; 1 from kOpenRays of the 24: a lake's or the sea's shore, not a river's bank).
+	inline constexpr float kRiseFull = 6.0f, kOpenRun = 50.0f;
+	inline constexpr int kOpenRays = 6;
 	struct VillageSiteFacts
 	{
 		float Water = 0.0f;
@@ -124,6 +130,8 @@ namespace GB
 		float Slope = 0.0f;
 		float Threat = 0.0f;
 		float Fertile = 0.0f;
+		float Rise = 0.0f;
+		float Open = 0.0f;
 		int Lineages = 0;
 		float Neighbour = 0.0f;
 		glm::vec2 NeighbourDir{ 0.0f };
