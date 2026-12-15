@@ -546,6 +546,36 @@ int GBTest_exploration(int, char**)
 	}
 	std::printf("(migration: %.1f s)\n", std::chrono::duration<double>(Clock::now() - t0).count());
 
+	// ---- 2026-12-15: the ages of the material (GB/Game/MaterialAges.h). A clan of the clay age, the step before smelting's open, that has not
+	// found copper and lacks nothing now, sends prospectors for copper ore; anyone may go (nobody need be able to mine it yet)
+	{
+		TechTree techs = DefaultTechs();
+		techs.Rules.Use.BasicsFire = false;   // (the basics without a fire and beds: this fixture lights none)
+		techs.Rules.Use.BasicsBeds = 0.0f;
+		ExplorationRules prospecting = quick;
+		prospecting.Expeditions.Scarcity = 1e6f;   // (nothing else sends a party)
+		prospecting.Expeditions.Prospect = 60.0f;
+		Clan clan(land, camp, 4, prospecting, std::function<bool(const ResourceSpot&)>([&land](const ResourceSpot& s) { const auto d = land.Defs.find(s.Node); return d == land.Defs.end() || d->second.Item != "copper_ore"; }));
+		clan.Tribe_.SetTechs(&techs);
+		for (const char* t : { "flint_knapping", "basketry", "wattle_and_daub", "pottery" }) clan.Tribe_.Knowledge().GrantClan(t);
+		clan.Tribe_.Knowledge().RaiseTier(3);
+		bool posted = false;
+		clan.Run(900.0, [&]
+		{
+			const Expedition& e = clan.Tribe_.Exploration().Current;
+			posted = posted || (e.Active() && e.Prospect && e.Item == "copper_ore");
+			return posted && e.Stage == "out";
+		});
+		const Expedition& e = clan.Tribe_.Exploration().Current;
+		std::printf("prospect: %s (%s, %s)\n", e.Item.c_str(), e.Stage.c_str(), e.Why.c_str());
+		Check(posted, "a clan of the clay age that has not found copper sends prospectors for copper ore");
+		Check(e.Stage == "out" && !e.Party.empty(), "and the prospectors set off");
+		Check(nlohmann::json::parse(clan.Tribe_.Exploration().ToJson())["expedition"].value("prospect", 0) == 1, "the save says it is a prospecting party");
+		ExplorationState back;
+		Check(back.FromJson(clan.Tribe_.Exploration().ToJson()) && back == clan.Tribe_.Exploration(), "and loads it as it was");
+	}
+	std::printf("(prospect: %.1f s)\n", std::chrono::duration<double>(Clock::now() - t0).count());
+
 	if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
 	else std::printf("exploration: all checks passed\n");
 	return failures ? 1 : 0;

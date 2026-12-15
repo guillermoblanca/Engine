@@ -25,6 +25,7 @@
 #include "GB/Game/Trails.h"
 #include "GB/Game/VillageLayout.h"
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/MaterialAges.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
@@ -1063,6 +1064,7 @@ int main(int argc, char** argv)
 				std::fprintf(stderr, "  fields: %d, %d south of the camp, %d towards the water%s\n", fields, south, wet, glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f ? "" : " (no water known)");
 			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
+			std::fprintf(stderr, "  %s\n", GB::MaterialAges::Text(*t).c_str());   // the age of the material and what the clan prospects for
 			{   // O5: the work reach (the line of `game reach`)
 				int id = 0;
 				for (const auto& c : run.Clans().All()) if (c->Folk == t) id = static_cast<int>(c->Id);

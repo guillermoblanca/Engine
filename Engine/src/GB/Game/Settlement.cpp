@@ -12,6 +12,7 @@
 #include "GB/Game/Scenery.h"
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/TechTiers.h"
+#include "GB/Game/MaterialAges.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/World/Regions.h"
 #include <algorithm>
@@ -1004,6 +1005,8 @@ namespace GB
 		if (!farm.Tech.empty() && static_cast<int>(m_Econ.Fields.size()) < FieldsWanted()) add(farm.Tech, 0);   // the way to the fields
 		// P1 + T181: the next rung the clan reaches for on its own, with no eras: the basics ladder (knowledge.progression) or what the materials it
 		// has found pull it to (a clan with copper near goes for smelting, one with grain seed for the fields): UseLearning::NextStep
+		// 2026-12-15: a material of the next age found (copper ore by the camp) turns into its technology before the others (GB/Game/MaterialAges.h)
+		if (const std::string age = MaterialAges::Goal(ctx); !age.empty()) add(age, 0);
 		if (const std::string rung = UseLearning::NextStep(*this); !rung.empty()) add(rung, 0);
 		TechTiers::Update(ctx, goals);   // T323: the steps the clan's goals open; goals above them wait (GB/Game/TechTiers.h)
 		m_Knowledge.SetGoals(std::move(goals));

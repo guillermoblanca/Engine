@@ -208,6 +208,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/Knowledge.cpp
     src/GB/Game/ResearchSeats.cpp
     src/GB/Game/UseLearning.cpp
+    src/GB/Game/MaterialAges.cpp
     src/GB/Game/Society.cpp
     src/GB/Game/FoundingRules.cpp
     src/GB/Game/Founding.cpp
