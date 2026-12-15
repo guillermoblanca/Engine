@@ -229,7 +229,7 @@
         { "name": "racks", "work": 6.0, "needs": { "fiber": 3 }, "substitutes": { "fiber": [ "reed" ] }, "part": "rack" }
       ],
       "works": [ "fish" ], "worksAt": 12, "storeCap": 20,
-      "layout": { "band": [ 4, 90 ], "repel": 8, "seek": [ "node:fish_shoal", "node:fishing_spot", "water" ] },
+      "layout": { "repel": 8, "seek": [ "node:fish_shoal", "node:fishing_spot", "water" ] },
       "color": [ 0.45, 0.4, 0.3 ]
     },
     "dock": {
@@ -241,7 +241,7 @@
         { "name": "deck", "work": 10.0, "needs": { "wood": 4, "branch": 6 }, "part": "slab" }
       ],
       "works": [ "fish", "reed" ], "worksAt": 60, "storeCap": 30,
-      "layout": { "band": [ 4, 90 ], "seek": [ "water", "node:fish_shoal", "fishing_post" ] },
+      "layout": { "seek": [ "water", "node:fish_shoal", "fishing_post" ] },
       "color": [ 0.5, 0.4, 0.28 ]
     },
     "woodcutter_hut": {
@@ -253,7 +253,7 @@
         { "name": "roof", "work": 6.0, "needs": { "reed": 3 }, "substitutes": { "reed": [ "branch" ] }, "part": "roof" }
       ],
       "works": [ "wood", "branch" ], "worksAt": 150, "storeCap": 20,
-      "layout": { "band": [ 4, 90 ], "seek": [ "forest" ] },
+      "layout": { "seek": [ "forest" ] },
       "color": [ 0.42, 0.32, 0.22 ]
     },
     "log_yard": {
@@ -265,7 +265,7 @@
         { "name": "trestle", "work": 8.0, "needs": { "wood": 4, "branch": 4 }, "part": "table" }
       ],
       "works": [ "log" ], "worksAt": 30, "storeCap": 12,
-      "layout": { "band": [ 4, 90 ], "repel": 10, "seek": [ "forest", "woodcutter_hut" ] },
+      "layout": { "repel": 10, "seek": [ "forest", "woodcutter_hut" ] },
       "color": [ 0.48, 0.36, 0.22 ]
     },
     "hide_frame": {

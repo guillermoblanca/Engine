@@ -17,10 +17,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 ZONE = {
     "homes": (196, 120, 64), "civic": (205, 70, 60), "sacred": (150, 80, 190), "store": (230, 190, 60), "food": (120, 170, 60),
-    "craft": (90, 110, 150), "market": (40, 150, 160), "farm": (215, 200, 120), "defense": (80, 80, 80), "": (160, 160, 160),
+    "craft": (90, 110, 150), "market": (40, 150, 160), "farm": (215, 200, 120), "defense": (80, 80, 80), "work": (235, 135, 175), "": (160, 160, 160),
 }
 LINEAGE = [(196, 92, 52), (70, 120, 200), (210, 160, 40), (140, 80, 170), (60, 150, 90), (200, 80, 140)]
-NAMES = {"hearth_ring": "Corro de la hoguera", "river_line": "Calle del río", "road_line": "Calle del camino", "lineage_clusters": "Aldeas de linaje", "grid_city": "Ciudad en retícula"}
+NAMES = {"hearth_ring": "Corro de la hoguera", "river_line": "Calle del río", "road_line": "Calle del camino", "lineage_clusters": "Aldeas de linaje", "grid_city": "Ciudad en retícula",
+         "hill_fort": "Fortín en el cerro", "harbour": "Puerto"}
 
 
 def main():
@@ -59,7 +60,7 @@ def main():
     for r in rows:
         key = r.get("grammar") or r.get("clan")
         panels[key].append(r)
-    order = [k for k in ("hearth_ring", "river_line", "road_line", "lineage_clusters", "grid_city") if k in panels] + [k for k in panels if k not in NAMES]
+    order = [k for k in ("hearth_ring", "river_line", "road_line", "lineage_clusters", "grid_city", "hill_fort", "harbour") if k in panels] + [k for k in panels if k not in NAMES]
     px = 5.0
     side = int(size * px)
     cols = int(opts.get("cols", 3 if len(order) > 4 else 2 if len(order) > 1 else 1))
@@ -73,7 +74,7 @@ def main():
     width = cols * side + (cols + 1) * 10
     # legend items wrap to the image width (it used to run off the right edge)
     labels = [("homes", "casas"), ("civic", "cívico"), ("sacred", "sagrado"), ("store", "almacén"), ("food", "comida"), ("craft", "talleres"),
-              ("market", "mercado"), ("farm", "granero")]
+              ("market", "mercado"), ("farm", "granero"), ("work", "oficios"), ("defense", "defensa")]
     notes = ["barra negra = puerta"] + (["gris = humo de horno o curtido", "línea clara = taller junto a lo que busca"] if defs else [])
     measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     items = [(zone, label, 22 + int(measure.textlength(label, font=font))) for zone, label in labels] + \

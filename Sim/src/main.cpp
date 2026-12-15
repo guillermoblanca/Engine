@@ -395,7 +395,8 @@ static int RunLayoutDemo(int argc, char** argv)
 	const GB::VillageSiteFacts facts = GB::ProbeVillageSite({ 0.0f, 0.0f }, nullptr, depth, [](float, float) { return 0.7f; }, true, { neighbour }, 0, 4);
 	std::map<std::string, float> scores;
 	const std::string choice = GB::ChooseGrammar(shipped, facts, "Clan 1", "", &scores);
-	std::fprintf(stderr, "site: water %.2f neighbour %.2f lineages %d; the clan would choose %s (", static_cast<double>(facts.Water), static_cast<double>(facts.Neighbour), facts.Lineages, choice.c_str());
+	std::fprintf(stderr, "site: water %.2f open %.2f neighbour %.2f lineages %d; the clan would choose %s (", static_cast<double>(facts.Water), static_cast<double>(facts.Open),
+		static_cast<double>(facts.Neighbour), facts.Lineages, choice.c_str());
 	for (const auto& [id, v] : scores) std::fprintf(stderr, " %s %.2f", id.c_str(), static_cast<double>(v));
 	std::fprintf(stderr, " )\n");
 	// the village, in the order a clan raises it
@@ -407,6 +408,8 @@ static int RunLayoutDemo(int argc, char** argv)
 		order.push_back({ "hut", lineages[static_cast<size_t>(k) % lineages.size()] });
 		order.push_back({ rest[k], "" });
 	}
+	// step 2 and 3: the trades of the water and a defence (the harbour's waterfront, the hill fort's wall on its brow)
+	for (const char* id : { "fishing_post", "palisade", "dock", "palisade", "watchtower", "fishing_post", "palisade" }) order.push_back({ id, "" });
 	if (town)   // the town grows on: a hall, a school, a temple, a tavern, stone and timber houses, more workshops and stores
 	{
 		const char* more[] = { "town_hall", "school", "temple", "tavern", "library", "storage", "granary", "smithy", "craft_lodge", "trade_post", "kiln", "workbench" };
@@ -454,6 +457,9 @@ static int RunLayoutDemo(int argc, char** argv)
 		std::vector<GB::PlannerSite> others;
 		std::vector<GB::GroundRect> taken;
 		GB::LayoutFrame live = frame;   // phase 3: the buildings placed so far (repel and seek; none with --no-trades)
+		if (trades)   // step 2: the shore the trades of the water seek (the river's bank of `depth`)
+			live.ResourceGap = [](const std::string& target, const glm::vec2& at) {
+				return target == "water" ? std::max(0.0f, 26.0f + 3.0f * std::sin(at.y * 0.05f) - at.x) : -1.0f; };
 		int placed = 0;
 		for (const auto& [id, lineage] : order)
 		{
