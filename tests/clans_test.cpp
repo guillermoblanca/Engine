@@ -329,6 +329,21 @@ int GBTest_clans(int, char**)
 		poor.Have = { { "berry", 0 } };
 		Check(PlanBarter(defaults.Trade, a, poor, false).Empty() && !PlanBarter(defaults.Trade, a, poor, true).Give[0].empty(),
 			"with nothing to give back there is no barter, but a fond clan gives what the other lacks");
+		// step 4: the food floor (StoreView::Keep) holds whatever the surplus, and the ledger moves what the clan gathers
+		StoreView fed = a;
+		fed.Keep["berry"] = 40;
+		Check(PlanBarter(defaults.Trade, fed, b, true).Give[0].count("berry") == 0, "food under the floor is never given, not even as a gift");
+		fed.Keep["berry"] = 36;
+		const Barter some = PlanBarter(defaults.Trade, fed, b, true);
+		Check(some.Give[0].count("berry") && some.Give[0].at("berry") <= 4, "above the floor only what is over it goes");
+		TradeLedger ledger;
+		Check(TradeTarget(ledger, "flint", 10.0f) == 10.0f, "an empty ledger leaves the stock target as it is");
+		ledger.Export["flint"] = 6.0f;
+		ledger.Relied["cordage"] = 0.5f;
+		ledger.SelfSupply["salt"] = 4.0f;
+		Check(TradeTarget(ledger, "flint", 10.0f) == 16.0f && TradeTarget(ledger, "cordage", 10.0f) == 5.0f && TradeTarget(ledger, "salt", 10.0f) == 14.0f,
+			"what the partners want is gathered on top, an import relied on halves its own target, a lost one is gathered again");
+		Check(defaults.Trade.DemandEvery > 0.0f && defaults.Trade.FoodFloorDays > 0.0f && defaults.Trade.ContractDeals > 0, "the game's data turns the ledgers on");
 	}
 
 	const Land land(WorldType::Temperate, 5);
@@ -377,7 +392,7 @@ int GBTest_clans(int, char**)
 			if (savedMid.empty() && !v.Clans.Meetings().empty() && v.Clans.Meetings().front().Leg[0] >= 1) { savedMid = v.Clans.ToJson(); savedAt = v.Clans.Time(); }
 			return v.Done("trade") != nullptr;
 		});
-		std::printf("%s%s", v.Clans.RelationsReport().c_str(), v.Clans.MeetingsReport().c_str());
+		std::printf("%s%s(Red holds %.1f days of food)\n", v.Clans.RelationsReport().c_str(), v.Clans.MeetingsReport().c_str(), static_cast<double>(v.T(0).FoodDays()));
 		Check(traded, "their envoys meet and trade");
 		if (const MeetingRecord* r = v.Done("trade"))
 		{
@@ -386,6 +401,16 @@ int GBTest_clans(int, char**)
 		}
 		Check(v.T(1).Store().Count("berry") > 0 || v.Clans.Relation(a, b)->Trades >= 1, "the clan that lacked berries got some");
 		Check(v.Clans.Relation(a, b)->Trades >= 1 && v.Clans.Attitude(a, b) > 0.0f, "the trade brings the clans closer");
+		{
+			const TradeLedger& ra = v.T(0).Economy().Trade;
+			const TradeLedger& rb = v.T(1).Economy().Trade;
+			const auto out = ra.Out.find("berry");
+			const auto in = rb.In.find("berry");
+			Check(out != ra.Out.end() && in != rb.In.end() && out->second.Units == in->second.Units && in->second.Partner == a,
+				"each clan's ledger keeps the goods that went out and came in, the same on both sides");
+			EconomyState back;
+			Check(back.FromJson(v.T(1).Economy().ToJson()) && back.Trade == rb, "the ledger round-trips with the economy");
+		}
 		Check(!v.Clans.Territory().Claims().empty() && v.Findings().empty(), "the invariants of the QA hold: each member in one clan, the claims deterministic");
 		finalOne = v.Clans.ToJson();
 	}

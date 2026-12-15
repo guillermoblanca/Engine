@@ -1,5 +1,5 @@
 {
-  "note": "Diplomacy (T347, from era1.json; the trade values of every file of the pack in one table): ranks, territory, encounters, relations, trade, exchange, fission, marriage and pacts.",
+  "note": "Diplomacy (T347, from era1.json; the trade values of every file of the pack in one table): ranks, territory, encounters, relations, trade (with its ledger of step 4: demand*, exportMost, caravan, contractDeals, rely, lapse, foodFloorDays: see TradeRules in Diplomacy.h), exchange, fission, marriage and pacts.",
   "diplomacy": {
     "ranks": [ { "id": "camp", "name": "camp", "people": 0, "buildings": 0 }, { "id": "village", "name": "village", "people": 10, "buildings": 3 },
                { "id": "town", "name": "town", "people": 30, "buildings": 8 }, { "id": "city", "name": "city", "people": 80, "buildings": 18 } ],
@@ -52,6 +52,16 @@
       "wait": 240.0,
       "score": 1.6,
       "meet": 6.0,
+      "demandEvery": 300.0,
+      "demandMemory": 2400.0,
+      "exportMost": 12.0,
+      "exportFedDays": 6.0,
+      "exportGoods": 2,
+      "caravan": 1.0,
+      "contractDeals": 3,
+      "rely": 0.5,
+      "lapse": 3600.0,
+      "foodFloorDays": 4.0,
       "values": {
         "basket_wicker": 3.0,
         "berry": 1.0,

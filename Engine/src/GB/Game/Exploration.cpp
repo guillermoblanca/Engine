@@ -30,7 +30,7 @@ namespace GB
 			{ "scoutPoints", &ExpeditionRules::ScoutPoints }, { "food", &ExpeditionRules::Food } };
 		const FloatField<MigrationRules> kMigrationFloats[] = { { "every", &MigrationRules::Every }, { "homeRadius", &MigrationRules::HomeRadius }, { "settle", &MigrationRules::Settle },
 			{ "poor", &MigrationRules::Poor }, { "waterLost", &MigrationRules::WaterLost }, { "after", &MigrationRules::After }, { "afterNoFood", &MigrationRules::AfterNoFood }, { "recover", &MigrationRules::Recover },
-			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score },
+			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score }, { "tradeRich", &MigrationRules::TradeRich },
 			};
 		const IntField<MigrationRules> kMigrationInts[] = { { "rooted", &MigrationRules::Rooted } };
 

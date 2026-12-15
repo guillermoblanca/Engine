@@ -77,6 +77,7 @@ namespace GB
 		// item -> units the clan has brought to its stores in all (EconomyState::Brought): a work place (BuildingDef::Works) is wanted once its
 		// items reach its WorksAt
 		std::map<std::string, int> Brought;
+		int Contracts = 0;   // step 4: goods it trades with another clan by contract (TradeLedger::Contracts): its trade post is wanted sooner
 		// the work places (by id) whose resource (a layout.seek of LayoutSeeksResource) the clan knows of nowhere near its village: not wanted
 		// however much of their items was brought (a fishing post where the fish come from afar would stand by no water)
 		std::set<std::string> WorkFar;

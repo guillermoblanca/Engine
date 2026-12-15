@@ -527,6 +527,15 @@ namespace GB
 		return out;
 	}
 
+	float TradeTarget(const TradeLedger& ledger, const std::string& item, float own)
+	{
+		float out = own;
+		if (const auto r = ledger.Relied.find(item); r != ledger.Relied.end()) out *= 1.0f - std::clamp(r->second, 0.0f, 1.0f);
+		if (const auto e = ledger.Export.find(item); e != ledger.Export.end()) out += std::max(e->second, 0.0f);
+		if (const auto s = ledger.SelfSupply.find(item); s != ledger.SelfSupply.end()) out += std::max(s->second, 0.0f);
+		return out;
+	}
+
 	// ------------------------------------------------------------------ the saved state
 	std::string EconomyState::ToJson() const
 	{
@@ -558,6 +567,18 @@ namespace GB
 			Json pantries = Json::object();
 			for (const auto& [id, inv] : Pantries) pantries[id] = Json::parse(inv.ToJson());
 			j["pantries"] = pantries;
+		}
+		if (!Trade.Empty())
+		{
+			auto floats = [](const std::map<std::string, float>& m) { Json o = Json::object(); for (const auto& [k, v] : m) o[k] = v; return o; };
+			auto flows = [](const std::map<std::string, TradeFlow>& m)
+			{
+				Json o = Json::object();
+				for (const auto& [k, f] : m) o[k] = Json::array({ f.Units, f.Deals, f.Last, f.Partner });
+				return o;
+			};
+			j["trade"] = { { "export", floats(Trade.Export) }, { "relied", floats(Trade.Relied) }, { "selfSupply", floats(Trade.SelfSupply) },
+				{ "in", flows(Trade.In) }, { "out", flows(Trade.Out) }, { "lost", counts(Trade.Lost) }, { "contracts", Trade.Contracts } };
 		}
 		return j.dump();
 	}
@@ -617,6 +638,37 @@ namespace GB
 			s.DayStart = j.value("dayStart", 0.0);
 			s.FoodToday = j.value("foodToday", 0);
 			s.FoodYesterday = j.value("foodYesterday", 0);
+			if (j.contains("trade"))
+			{
+				const Json& t = j["trade"];
+				if (!t.is_object()) return false;
+				auto floats = [&](const char* key, std::map<std::string, float>& m)
+				{
+					if (!t.contains(key)) return true;
+					if (!t[key].is_object()) return false;
+					for (const auto& [k, v] : t[key].items()) { if (!v.is_number()) return false; m[k] = v.get<float>(); }
+					return true;
+				};
+				auto flows = [&](const char* key, std::map<std::string, TradeFlow>& m)
+				{
+					if (!t.contains(key)) return true;
+					if (!t[key].is_object()) return false;
+					for (const auto& [k, v] : t[key].items())
+					{
+						if (!v.is_array() || v.size() != 4) return false;
+						m[k] = { v[0].get<int>(), v[1].get<int>(), v[2].get<double>(), v[3].get<int>() };
+					}
+					return true;
+				};
+				if (!floats("export", s.Trade.Export) || !floats("relied", s.Trade.Relied) || !floats("selfSupply", s.Trade.SelfSupply)
+					|| !flows("in", s.Trade.In) || !flows("out", s.Trade.Out)) return false;
+				if (t.contains("lost"))
+				{
+					if (!t["lost"].is_object()) return false;
+					for (const auto& [k, n] : t["lost"].items()) { if (!n.is_number_integer()) return false; s.Trade.Lost[k] = n.get<int>(); }
+				}
+				s.Trade.Contracts = t.value("contracts", 0);
+			}
 		}
 		catch (const Json::exception&)
 		{

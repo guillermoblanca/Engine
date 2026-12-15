@@ -1538,7 +1538,7 @@ namespace GB
 			if (node.empty()) continue;
 			const MemoryEntry* e = mind.Memory.Find(node);
 			const float conf = SpatialMemory::Confidence(*e, now, Config.Memory);
-			float target = StockWanted(def.Item);   // data (TribeEconomy::Stock)
+			float target = TradeTarget(m_Econ.Trade, def.Item, StockWanted(def.Item));   // data (TribeEconomy::Stock), with its trade (step 4)
 			const float have = static_cast<float>(m_Store.Count(def.Item) + bag.Count(def.Item));
 			// more than twice what the clan wants (its stock, what its production chains and its sites need, the upkeep of the camp): enough of
 			// that, unless it is food (hunger may still want it). Without this the trade's weight kept a forager pulling fibre forever (844 in a clan of 20)

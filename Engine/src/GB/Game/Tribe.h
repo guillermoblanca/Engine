@@ -208,6 +208,7 @@ namespace GB
 		// T388: the living members whose household has no house and who find no free bed either (they sleep at the camp: the "homeless" alert)
 		int Unbedded() const;
 		std::map<std::string, int> NextStepNeeds() const { return GoalInputs(); }   // N5: what the clan's next experiment lacks (it trades for it)
+		bool KnowsWhereToGather(const std::string& item) const { return KnowsNodeOf(item, false); }   // step 4: a node of it is known (by anyone of the clan)
 		std::map<std::string, int> ForeignNeeds() const;   // V5: what its production chains want and it knows nowhere to gather (the tin of bronze: it trades for it)
 		float HouseholdWorkAt(const Household& h, const glm::vec2& at) const;
 		float HouseholdCommute() const;   // phase 3 of the village layout: metres from the houses to their work (Households::Commute; -1: no house)   // N7: where a household would go (T10 K13: out of line)
