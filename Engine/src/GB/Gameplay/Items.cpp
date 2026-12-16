@@ -460,6 +460,8 @@ namespace GB
 					d.Regen = o.value("regen", 1);
 					if (d.Capacity < 1 || d.PerGather < 1 || d.Regen < 1 || d.RegenSeconds < 0.0f) return "node '" + d.Id + "': capacity, perGather and regen must be at least 1";
 					str(o, "requires", d.RequiresTag);
+					d.Hardness = o.value("hardness", 0);
+					if (d.Hardness < 0 || d.Hardness > 10) return "node '" + d.Id + "': hardness must be 0..10";
 					str(o, "ability", d.Ability);
 					str(o, "kind", d.Kind);
 					str(o, "model", d.Model);
@@ -525,6 +527,7 @@ namespace GB
 						d.Spawn.ScaleMin = sp->value("scaleMin", 1.0f);
 						d.Spawn.ScaleMax = sp->value("scaleMax", d.Spawn.ScaleMin);
 						d.Spawn.Stack = sp->value("stack", 0);
+						str(*sp, "stone", d.Spawn.Stone);
 						if (auto z = sp->find("zones"); z != sp->end())
 						{
 							if (!z->is_object()) return "node '" + d.Id + "': spawn zones must be an object";
@@ -653,6 +656,7 @@ namespace GB
 		{
 			Json o = { { "id", d.Id }, { "item", d.Item }, { "capacity", d.Capacity }, { "perGather", d.PerGather }, { "regenSeconds", Round3(d.RegenSeconds) }, { "regen", d.Regen } };
 			if (!d.RequiresTag.empty()) o["requires"] = d.RequiresTag;
+			if (d.Hardness > 0) o["hardness"] = d.Hardness;
 			if (!d.Ability.empty()) o["ability"] = d.Ability;
 			if (!d.Kind.empty()) o["kind"] = d.Kind;
 			if (!d.Model.empty()) o["model"] = d.Model;
@@ -680,6 +684,7 @@ namespace GB
 				if (!d.Spawn.Prop.empty()) sp["prop"] = d.Spawn.Prop;
 				if (d.Spawn.ScaleMin != 1.0f || d.Spawn.ScaleMax != 1.0f) { sp["scaleMin"] = Round3(d.Spawn.ScaleMin); sp["scaleMax"] = Round3(d.Spawn.ScaleMax); }
 				if (d.Spawn.Stack > 0) sp["stack"] = d.Spawn.Stack;
+				if (!d.Spawn.Stone.empty()) sp["stone"] = d.Spawn.Stone;
 				if (!d.Spawn.Climates.empty()) sp["climates"] = d.Spawn.Climates;
 				if (d.Spawn.WarmthMin > 0.0f || d.Spawn.WarmthMax < 1.0f) sp["warmth"] = { Round3(d.Spawn.WarmthMin), Round3(d.Spawn.WarmthMax) };
 				if (const ResourceSpawnDef::ZoneRule& r = d.Spawn.Zones; r.PerKm2 > 0.0f)

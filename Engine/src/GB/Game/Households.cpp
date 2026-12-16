@@ -327,6 +327,7 @@ namespace GB
 		if (!asc) return;
 		const glm::vec2 pos = ctx.Do.Where(m);
 		bool roof = m.Job != "sleep", underRoof = false;
+		std::string roofName;
 		for (const TribePlaced& p : ctx.Do.Placements())
 		{
 			if (!p.State.Done) continue;
@@ -335,6 +336,7 @@ namespace GB
 			if (!roof && d.Shelter > 0 && distance < d.Radius() + 0.6f)
 			{
 				roof = underRoof = true;
+				roofName = p.Name;
 				if (d.Rest > 0.0f) SatisfyNeed(*asc, NeedName::Rest, d.Rest * dt);
 				if (d.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, d.Warmth * dt);
 				continue;
@@ -351,6 +353,17 @@ namespace GB
 			if (g.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, g.Warmth * dt);
 			if (g.Culture > 0.0f) SatisfyNeed(*asc, NeedName::Company, g.Culture * dt);
 			if (g.Rest > 0.0f && underRoof) SatisfyNeed(*asc, NeedName::Rest, g.Rest * dt);
+		}
+		// the stone of the buildings (GB/Game/Masonry.h): warmth and rest under a roof of basalt or slate, company round a marble hall
+		for (const ClanMasonry::Piece& p : ctx.Colony.Masonry.Pieces(ctx))
+		{
+			const EnsembleGives& g = p.Gives;
+			if (underRoof && p.Name == roofName)
+			{
+				if (g.Warmth > 0.0f) SatisfyNeed(*asc, NeedName::Warmth, g.Warmth * dt);
+				if (g.Rest > 0.0f) SatisfyNeed(*asc, NeedName::Rest, g.Rest * dt);
+			}
+			if (g.Culture > 0.0f && glm::distance(pos, p.Pos) <= p.Reach) SatisfyNeed(*asc, NeedName::Company, g.Culture * dt);
 		}
 	}
 

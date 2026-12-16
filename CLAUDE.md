@@ -47,6 +47,13 @@
 - Rotación en grados, orden Ry·Rx·Rz (yaw, pitch, roll). Con roll 90 un cilindro se tumba hacia −x desde su `pos`.
 - Copias: `row` va a lo largo de X centrado; `stack` sube; `ring` empieza en el ángulo 0 y con `face` la X local de cada copia mira hacia fuera y la Z es la
   tangente (así `pos`/`rot` se dan en ese marco: un anillo de `radius` 0 sirve para repetir una pieza girada). El `rot` de la pieza **no** gira la fila.
+- Una piedra (`masonry: kind`) nombra su pared y su techo (`wall`, `roof`): lo que tiene `masonry` `wash` (barro) o `roof` (paja) se dibuja con ellos en un edificio de esa piedra.
+- Estilos de casas (`styles` de `visuals.json`, `StyleOf` en VisualDefs): las paredes (`wash`) y el techo (`roof`) toman el material del estilo
+  cuyo objeto pasa de `share` (0,5) de lo que pidió esa parte (`Built.walls.<objeto>`, `Built.roof.<objeto>`; la parte sale de `part` de la fase).
+  Con `ofKind`, la pared o el techo de la piedra de ese tipo. Prueba: `building <id> 99 1 x z <Nombre> <pared>[/<techo>]` (p. ej. `fired_brick/fired_brick`).
+  Un techo puede traer sus paredes (`walls` del estilo: la chapa pone `wall_glazed` si las paredes no tienen estilo propio). Un material de pared
+  con `windows` (`glass`, `frame`, `count`, `size`, `at`, `turn`) lleva ventanas: marco con cruz y cristal donde un rayo desde el centro encuentra
+  la pared entera (`VisualCache::Windows`; ni en la puerta ni en una esquina). En la choza los postes van cada 36°: ventanas en 18° + 72°·i.
 - La textura `clay` es naranja de por sí: para barro neutro, compensar con un color azulado (material `daub`). La textura `stone` hace que el barro parezca mampostería.
 
 ## Renders de validación
@@ -117,6 +124,43 @@
   las casas) y `layout.seek` (junto a qué edificio o `zone:<zona>` quiere estar), `LayoutTradeScore`, talleres como trabajo de la casa del
   hogar, línea `trades:` del informe. Campos al sur y hacia el agua (`fieldSouth`, `fieldWater` en `layouts.json`) y calles y plaza pisadas en `Trails` (`streetWear`, `LayoutStreetPoints`, línea `streets:`). Gramáticas que ocurren en partida (clanes conocidos y comercio en `TribeOutside::Known`, `VillageFactsMoved`, gusto por clan y mundo; 20 semillas: corro 19, río 14, camino 10, linajes 6), solares cívicos (`civicLots`, `layout.lot`; desde el primer día: un sitio con otro edificio encima pasa el solar al siguiente libre, `CivicLotsOf`), banda `defense`, plaza que cede y `VillagePlan` guardado (`village`; la fixture `tests/data/saves/tribe_k0.json` hay que regenerarla en Windows). Oficios por su recurso (2026-12-12): `works`/`worksAt` de un edificio (puesto de pesca, embarcadero, cabaña del leñador, parque de troncos, zona `work`) lo pide el planificador cuando el clan ha traído `worksAt` de esos objetos (`EconomyState::Brought`, por casa en `BroughtBy`; uno más por cada 4 veces, hasta uno por cada 15 vivos); su `storeCap` solo guarda sus objetos y es el primer destino de ellos (`ClanStores::Destination`); `layout.seek` acepta `node:<tipo>`, `item:<objeto>`, `forest` y `water` (`LayoutFrame::ResourceGap`), y la casa de una familia que trae sobre todo un objeto nace junto a su lugar de trabajo (`Tribe::HouseholdWork`). Línea `works:` del informe. Fortín en el cerro (`hill_fort`, corro apretado con la empalizada en el borde) y puerto (`harbour`, calle a 14 m de la orilla con almacenes, mercado y oficios delante y casas detrás) por dos hechos nuevos del sitio (`VillageSiteFacts::Rise`: el centro sobre el suelo a 40-70 m; `Open`: agua que sigue 50 m o más desde su orilla, lago o mar y no río; pesos `rise` y `open`); la zona `work` tiene banda en cada gramática. Demo de las siete formas: `GBSim --layout-demo` + `tools/village_layout_png.py --river`. Especialización por comercio (paso 4, 2026-12-15): cada clan lleva un libro de comercio (`TradeLedger` en `EconomyState`, guardado: `trade`) que escribe `ClanWorld::UpdateLedgers` cada `trade.demandEvery` s (`rules/diplomacy.json`): lo que sus socios no tienen y él sabe recoger (los `exportGoods` mejores: más si el socio no sabe dónde recogerlo y si el clan ya lo trae mucho) se recoge además de su existencia, si tiene `exportFedDays` días de comida (`Export`, memoria `demandMemory`, tope `exportMost`; `TradeTarget` lo suma en la recogida y en el reparto de oficios); un bien que llega `contractDeals` veces es un contrato (caravanas de hasta `1 + caravan` veces `maxUnits` y encuentros más frecuentes) y, si no es comida ni lo piden sus obras, el clan deja `rely` de su objetivo a la importación (`Relied`); si deja de llegar `lapse` s y le falta, lo recoge él mismo (`SelfSupply`) y lo pide antes a los otros clanes. Dar comida nunca deja sus días de comida (lo que come antes de que se estropee, `FoodStock::DaysWithout`) por debajo de `foodFloorDays` (`StoreView::Keep`): solo sale la que se pudriría sin comer o la que sobra del suelo. Con socio comercial, un sitio rico en un bien que no se come puntúa más (`migration.tradeRich`); con un contrato el puesto de comercio se pide antes. Línea `economy:` del informe y `tools/village_layout_png.py --economy=<informe>` (qué sale, qué entra, qué produce para fuera y de qué depende, sobre cada pueblo). Barrido templado semillas 1-8, 8 días, 3 clanes (antes→después): muertes 0=0, vivos 202→198 (nacimientos), técnicas 183→185, trueques 221→259, regalos 168→249, casas 73→71, talleres 71→67; 18 de 32 clanes mandan fuera su bien de exportación y 24 dependen de una importación. La semilla 7 empeora un clan que no llega a conocer a los otros (no comercia). Falta: sanador tranquilo, que la forma del pueblo (no solo sus oficios y el mercado) cuente su economía, y una captura cenital. En Linux con GCC 13, `-DGB_WARNINGS_AS_ERRORS=ON` ya fallaba en
   master (`IsTool` sin usar en TribeEconomy.cpp, `-Wdangling-reference` en Workshops.cpp).
+- **Edades del material** (2026-12-15, `GB/Game/MaterialAges.h`, test `material_ages`): `ages` de `rules/knowledge.json` (piedra/sílex, barro,
+  cobre, bronce/estaño, hierro, carbón, silicio/arena; cada una con sus `materials` y sus `techs`). No son eras (T181: nada espera por ellas): el
+  clan está en la última edad de la que sabe una técnica. Su **frontera** son los materiales de las edades que no ha alcanzado, hasta la siguiente,
+  que no ha encontrado (`UseLearning::Have`) y cuya técnica tiene el escalón abierto o el siguiente. Con lo básico cubierto y nada que le falte
+  ahora, cada `expeditions.prospect` s (`exploration.json`, 600; 0 = nunca) manda **prospectores** a buscar el primero (`Expedition::Prospect`,
+  guardado; va cualquiera, nadie tiene que saber recogerlo aún; suceso `prospect`). Al encontrarlo, la técnica de esa edad va primera entre
+  los objetivos (`MaterialAges::Goal` en `Tribe::UpdateGoals`, antes de `UseLearning::NextStep`). Línea `age:` de `GBSim --report`. Falta:
+  orden `game ages` y la edad en la UI del árbol (`TechTreeView`), y medirlo en una partida larga (qué día cambia cada clan de edad).
+- **Rocas que se pican** (2026-12-16, D0, `GB/Game/Quarrying.h`, tests `quarrying` y `scenery_yields`): cualquier roca del mundo («Rock N») se
+  convierte, cuando hace falta, en el nodo de piedra de su tamaño y de su tipo (ver «Piedras por tipo») (`Quarrying::RockDef`: entre los nodos de `nodes.json` con `spawn.prop` `rock` y
+  sin `stack`, el de `scaleMin..scaleMax` que contiene el tamaño de la roca, su muro / 0,75; guijarro `loose_stones` a mano, `rock_small`, `rock`,
+  `boulder`). `FarmZones::SceneryDef` lo usa también al despejar un campo. El jugador: `game quarry <x z> [prioridad]` o «Picar» en el radial
+  sobre una roca (`PickSceneryTree` acepta rocas); la IA: `economy.quarry` (`reach`, `want`, `batch`, `every`; con lo que pide el nodo, un pico,
+  si su plan pide piedra o conoce menos de `want` nodos de piedra junto al campamento). `UndergrowthNodeOf`/`UndergrowthPartOf` y
+  `SceneryDecorations` (el tocón) en `GB/Game/Scenery.h`, compartidos por el editor y el test.
+- **Piedras por tipo** (2026-12-16, D0, `GB/Game/Masonry.h`, `assets/data/stones.json`, test `stone_kinds`): `geology` de `rocks.json` reparte
+  provincias de piedra por tipo de mundo y zona (`RockGeology::Pick`, celdas de `cell` m; el primer tipo de cada kit es su receta propia); cada
+  receta con `stone` lleva su piedra y `GeneratedWorld::RockStoneIds` la de cada roca (y `SceneryProp::Stone`); la capa de roca del terreno toma el
+  tinte de su provincia. Nodos `rock_<piedra>`/`boulder_<piedra>` (`spawn.stone`, `Quarrying::RockDef` los prefiere) con su bloque
+  (`granite`, `marble`, `quartz`, `basalt`, `slate`) más escombro `stone`; `hardness` de un nodo (0-10): golpes de más por recogida, menos con
+  la potencia de la herramienta. Cada fase con piedra acepta los cinco tipos (`substitutes`); la obra recuerda lo entregado (`Built.<objeto>`)
+  y `ClanMasonry` (por `TribeContext`) suma los bonos de `stones.json` según la parte de piedra de su tipo: defensa, conserva y `storeCap`
+  de almacenes, calor y descanso bajo su techo, cultura cerca, curación junto al cuarzo, ánimo. Aspecto: materiales `masonry` en
+  `visuals.json` (`base` se cambia por el `kind` de la piedra; `wash`, el barro de paredes, suelos y cúpulas, y `roof`, la paja, se dibujan con
+  el `wall` y el `roof` de esa piedra: mampostería `rubble` (`rubble_veined` el mármol) y losas solapadas `slabs` con musgo, de su color; un suelo (primitiva de menos de 25 cm de alto) sigue de tierra; en las piezas glTF, con coordenadas proyectadas en
+  hiladas, `VisualCache::Projected`; las obras de otra piedra no se instancian).
+  `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. **Estilos de casas** (ocho, por
+  el material de paredes y techo: ver «Piezas visuales»; techos vestidos rectos con `Smoothed`/`RidgeShell` en SceneVisuals; texturas `rubble`,
+  `slabs`, `shingles`, `logs`, `plaster`, `tiles`, `half_timber`, `corrugated`; `SiteDemand` pide un sustituto con receta solo si el clan lo guarda,
+  `RecipeBook::Makes`). Ventanas y cristal bajo la chapa (`windows` de `wall_glazed`). **Materiales refinados** (2026-12-16):
+  `glass` (vidrio: arena, cal y carbón en el horno; técnica `glassmaking`, escalón 4, y edad `glass` de `ages`, que manda prospectores a por arena) e
+  `iron_sheet` (chapa: lingote de hierro y carbón en la forja; `sheet_metal`, en `later.json`, abre la casa de cristal `glass_house`, cuyas paredes
+  piden vidrio y su techo chapa). `fittings` de `stones.json` (`Fitting`, `FittingsOfBuilding`, `Combined` en Masonry.h): lo que un edificio tomó
+  de cada material refinado da sus bonos genéricos (vidrio: descanso, compañía, curación, ánimo; chapa: calor, conserva, `storeCap`, defensa) con
+  los de su piedra. Un estilo tiene su propio `share` (vidrio 0,15: un poco de vidrio pone ventanas); los techos aceptan chapa en lugar de hierro
+  en lingotes. Falta: ver en una partida larga que la IA llega a hacer vidrio y chapa. Falta de los estilos: que la IA prefiera un estilo y la cúpula del horno. Falta: que la IA elija la
+  piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.
 - **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
   de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de
   duna se arranca (PullFiber vale para todo nodo que lo nombra), cimientos de la casa familiar con ramas y `migration.afterNoFood` (1200 s). Falta: comida
@@ -126,7 +170,7 @@
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en
   `../documentation/img/edificios/`. Compila en Release y `ctest -C Release` pasa salvo los fallos ya conocidos (`editor_*`, `golden_images hills_grass_trees`).
   Falta: compilar con `-DGB_WARNINGS_AS_ERRORS=ON` y la Debug, y ver en una partida larga (o QA de simulación) que el planificador los levanta.
-- `settlement_test` comprueba el número exacto de edificios (`file.size() == 60`): subirlo al añadir uno.
+- `settlement_test` comprueba el número exacto de edificios (`file.size() == 61`): subirlo al añadir uno.
 - Vasijas como objeto (contenedor del almacén) hechas en el horno: hoy las tinajas de la despensa son ladrillo cocido y arcilla.
 - Huecos del árbol sin edificio: `fishing`, `trapping`, `butchery`, `shamanism`, `storytelling` (../documentation/01_diseno/PROGRESION.md §6.8). Corral (sin animales de cría) y pozo de piedra.
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):

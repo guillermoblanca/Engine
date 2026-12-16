@@ -397,7 +397,8 @@ namespace GB
 		}
 		std::vector<std::string> out;
 		for (const auto& [id, n] : nodes)
-			if (!n.Spawn.Placed() && n.Patch.Count <= 0 && n.Patch.PerWorker <= 0 && !inPatch.count(id))
+			// (a node of a kind of stone comes from the world's rocks of that stone: Quarrying::RockDef)
+			if (!n.Spawn.Placed() && n.Spawn.Stone.empty() && n.Patch.Count <= 0 && n.Patch.PerWorker <= 0 && !inPatch.count(id))
 				out.push_back("node '" + id + "' never appears in a world: no spawn by biome, no place in a camp's patch, no nature patch");
 		return out;
 	}

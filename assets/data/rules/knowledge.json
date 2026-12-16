@@ -6,6 +6,16 @@
     "intellectGene": "intellect", "defaultComplexity": 0.3, "graspFloor": 0.25, "graspSlope": 2.0,
     "leapYears": 500,
     "researchStation": { "station": "research", "without": 0.5, "seats": 2 },
+    "ages": [
+      { "id": "stone", "name": "Stone age", "_doc": "2026-12-15: the ages of the material (no eras, T181: nothing waits for them). The clan is in the last age of which it knows a technology; it sends prospectors for the materials of the next one (MaterialAges, exploration.json expeditions.prospect) and reaches for its technology once one is found.", "materials": [ "flint" ], "techs": [ "flint_knapping" ] },
+      { "id": "clay", "name": "Clay age", "materials": [ "clay" ], "techs": [ "pottery" ] },
+      { "id": "copper", "name": "Copper age", "materials": [ "copper_ore" ], "techs": [ "smelting" ] },
+      { "id": "bronze", "name": "Bronze age", "materials": [ "tin_ore" ], "techs": [ "alloying" ] },
+      { "id": "glass", "name": "Glass age", "_doc": "2026-12-16: sand and lime in the kiln: glass for windows (the glass house, with sheet metal)", "materials": [ "sand" ], "techs": [ "glassmaking" ] },
+      { "id": "iron", "name": "Iron age", "materials": [ "iron_ore" ], "techs": [ "forging" ] },
+      { "id": "coal", "name": "Coal age", "materials": [ "coal" ], "techs": [ "steam_power" ] },
+      { "id": "silicon", "name": "Silicon age", "materials": [ "sand" ], "techs": [ "computing" ] }
+    ],
     "tiers": [
       { "tier": 1, "_doc": "T323 (ARBOL_TECNICO 11.4): the camp: the clan is there (it opens at the first plan)", "goals": [ { "type": "population", "count": 1 } ] },
       { "tier": 2, "_doc": "the longhouse, or a camp of 14 buildings (the planner seldom builds a longhouse: GBSim 5 on master, the first on day 19.8)", "need": 1, "goals": [ { "type": "building", "building": "longhouse" }, { "type": "buildings", "count": 14 } ] },

@@ -25,6 +25,7 @@
 #include "GB/Game/Trails.h"
 #include "GB/Game/VillageLayout.h"
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/MaterialAges.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
@@ -1063,6 +1064,25 @@ int main(int argc, char** argv)
 				std::fprintf(stderr, "  fields: %d, %d south of the camp, %d towards the water%s\n", fields, south, wet, glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f ? "" : " (no water known)");
 			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
+			std::fprintf(stderr, "  %s\n", GB::MaterialAges::Text(*t).c_str());   // the age of the material and what the clan prospects for
+			{   // the stone of its buildings (GB/Game/Masonry.h): how many of each kind and what they give the clan
+				const std::string stones = t->MasonryReport();
+				std::map<std::string, int> kinds;
+				std::string total;
+				size_t at = 0;
+				while (at < stones.size())
+				{
+					const size_t end = stones.find('\n', at);
+					const std::string line = stones.substr(at, end == std::string::npos ? std::string::npos : end - at);
+					at = end == std::string::npos ? stones.size() : end + 1;
+					if (line.rfind("the clan: ", 0) == 0) { total = line.substr(10); continue; }
+					const size_t colon = line.find("): ");
+					if (colon != std::string::npos) ++kinds[line.substr(colon + 3, line.find(' ', colon + 3) - colon - 3)];
+				}
+				std::string text;
+				for (const auto& [kind, n] : kinds) text += (text.empty() ? "" : ", ") + std::to_string(n) + " " + kind;
+				std::fprintf(stderr, "  stones: %s%s\n", text.empty() ? "no building of a kind of stone" : text.c_str(), total.empty() ? "" : (" - " + total).c_str());
+			}
 			{   // O5: the work reach (the line of `game reach`)
 				int id = 0;
 				for (const auto& c : run.Clans().All()) if (c->Folk == t) id = static_cast<int>(c->Id);

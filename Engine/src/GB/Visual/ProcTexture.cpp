@@ -336,6 +336,208 @@ namespace GB
 		Surface Brick(float u, float v, uint32_t s) { return Lay(u, v, s, { 12, 4, 0.006f, 0.005f, 0.0f, false }); }
 		Surface BrickWorn(float u, float v, uint32_t s) { return Lay(u, v, s, { 12, 4, 0.007f, 0.012f, 1.0f, false }); }
 		Surface Ashlar(float u, float v, uint32_t s) { return Lay(u, v, s, { 4, 2, 0.004f, 0.008f, 0.25f, true }); }
+		// Rubble walling: field stones laid roughly in courses, wider than tall, each its own tone, mottled and flecked, bedded in a dark
+		// recessed mortar, the faces bulging (painted light: the middle of a stone lit, its edges in the joint's shade). `veins`: the dark
+		// wandering veins of a marble. Neutral grey: the material's colour gives the kind of stone.
+		Surface RubbleOf(float u, float v, uint32_t s, bool veins)
+		{
+			constexpr int P = 6;
+			constexpr float Squash = 1.7f;   // vertical distances count more: the stones lie wide
+			const float x = u * static_cast<float>(P), y = v * static_cast<float>(P);
+			const int ix = static_cast<int>(std::floor(x)), iy = static_cast<int>(std::floor(y));
+			float best = 9.0f, next = 9.0f;
+			int bx = 0, by = 0;
+			for (int dy = -2; dy <= 2; ++dy)
+				for (int dx = -2; dx <= 2; ++dx)
+				{
+					const int cx = ix + dx, cy = iy + dy;
+					const float px = static_cast<float>(cx) + 0.15f + 0.7f * Cell(cx, cy, P, s + 3), py = static_cast<float>(cy) + 0.2f + 0.6f * Cell(cx, cy, P, s + 5);
+					const float d = std::sqrt((px - x) * (px - x) + Squash * Squash * (py - y) * (py - y));
+					if (d < best) { next = best; best = d; bx = Wrap(cx, P); by = Wrap(cy, P); }
+					else if (d < next) next = d;
+				}
+			const float edge = (next - best) * 0.5f + 0.04f * (Fbm(u, v, 24, 2, s + 7) - 0.5f);   // ragged joints
+			const float face = Smooth(0.03f, 0.16f, edge);
+			const float bulge = Smooth(0.0f, 0.55f, edge);
+			const float tone = Hash01(bx, by, s + 11), warm = Hash01(bx, by, s + 13);
+			const float mottle = Fbm(u, v, 8, 4, s + 17), fine = Fbm(u, v, 32, 3, s + 19);
+			const float speck = Cell(static_cast<int>(u * 160.0f), static_cast<int>(v * 160.0f), 160, s + 23);
+			glm::vec3 c = Mix(glm::vec3(0.46f, 0.45f, 0.43f), glm::vec3(0.72f, 0.70f, 0.67f), tone);
+			c = Mix(c, c * glm::vec3(1.08f, 1.0f, 0.9f), warm);
+			c *= 0.82f + 0.26f * mottle + 0.12f * (fine - 0.5f);
+			c = Mix(c, glm::vec3(0.22f, 0.21f, 0.2f), speck > 0.93f ? 0.45f : 0.0f);
+			c = Mix(c, glm::vec3(0.9f, 0.89f, 0.86f), speck < 0.03f ? 0.4f : 0.0f);
+			if (veins)
+			{
+				const float w = std::fabs(std::sin((3.0f * u + 2.0f * v + 2.2f * Fbm(u, v, 4, 4, s + 29)) * kTau));
+				c = Mix(c, c * 0.55f, Smooth(0.07f, 0.0f, w) * 0.8f);
+			}
+			c *= 0.7f + 0.3f * bulge;   // the painted shade of each stone's edges
+			const glm::vec3 mortar = glm::vec3(0.30f, 0.28f, 0.25f) * (0.8f + 0.3f * Noise(u, v, 48, s + 31));
+			Surface o;
+			o.Albedo = Mix(mortar, c, face);
+			o.Height = 0.15f + 0.85f * face * (0.6f + 0.4f * bulge) + 0.05f * fine;
+			o.Rough = Mix(glm::vec3(1.0f), glm::vec3(0.85f + 0.1f * mottle), face).x;
+			return o;
+		}
+		Surface Rubble(float u, float v, uint32_t s) { return RubbleOf(u, v, s, false); }
+		Surface RubbleVeined(float u, float v, uint32_t s) { return RubbleOf(u, v, s, true); }
+
+		// A roof of split stone slabs: courses (v grows down the roof) of slabs of uneven width, each course lapping over the top of the one
+		// below with a ragged lower edge and its shadow, the slabs each their own tone, lichen spots on some. Neutral grey.
+		Surface SlabsOf(float u, float v, uint32_t s, bool wood);
+		Surface Slabs(float u, float v, uint32_t s) { return SlabsOf(u, v, s, false); }
+		// wood shingles: the same courses, narrower, of split wood weathered grey-brown, its grain down the roof
+		Surface Shingles(float u, float v, uint32_t s) { return SlabsOf(u, v, s, true); }
+		Surface SlabsOf(float u, float v, uint32_t s, bool wood)
+		{
+			const int Rows = wood ? 8 : 6, Cols = wood ? 6 : 4;
+			const float fr = v * static_cast<float>(Rows) + 0.12f * (Noise(u, v, 16, s + 3) - 0.5f);   // the ragged edge
+			const int row = static_cast<int>(std::floor(fr));
+			const float fv = fr - static_cast<float>(row);
+			const int rw = Wrap(row, Rows);
+			const float fc = u * static_cast<float>(Cols) + Hash01(rw, 3, s + 5) + 0.5f * (NoiseXY(u, v, 8, Rows, s + 7) - 0.5f);
+			const int col = static_cast<int>(std::floor(fc));
+			const float fu = fc - static_cast<float>(col);
+			const int cw = Wrap(col, Cols);
+			const float tone = Hash01(cw, rw, s + 11), tilt = Hash01(cw, rw, s + 13);
+			const float mottle = Fbm(u, v, 8, 4, s + 17), fine = Fbm(u, v, 32, 3, s + 19);
+			const float gap = Smooth(0.0f, 0.035f, fu) * Smooth(0.0f, 0.035f, 1.0f - fu);   // the dark slit between two slabs
+			const float lap = 0.45f + 0.55f * Smooth(0.0f, 0.35f, fv);                       // the shadow of the course above
+			glm::vec3 c = wood ? Mix(glm::vec3(0.33f, 0.27f, 0.21f), glm::vec3(0.55f, 0.47f, 0.38f), tone)
+			                   : Mix(glm::vec3(0.40f, 0.40f, 0.39f), glm::vec3(0.66f, 0.65f, 0.62f), tone);
+			c *= 0.8f + 0.3f * mottle + 0.1f * (fine - 0.5f);
+			if (wood) c *= 0.82f + 0.3f * NoiseXY(u, v, 96, 3, s + 41);   // the grain, down the slope
+			c *= 0.92f + 0.16f * fv * (0.5f + tilt);   // the lower edge of a slab catches more light
+			float second = 0.0f;
+			const float lichen = Smooth(0.12f, 0.05f, Cells(u, v, 18, s + 23, &second)) * Smooth(0.55f, 0.7f, Fbm(u, v, 4, 3, s + 29));
+			c = Mix(c, glm::vec3(0.62f, 0.60f, 0.38f), lichen * 0.6f);
+			c *= lap;
+			c = Mix(glm::vec3(0.12f, 0.12f, 0.12f), c, gap);
+			Surface o;
+			o.Albedo = c;
+			o.Height = (0.3f + 0.6f * fv + 0.1f * fine) * gap;
+			o.Rough = 0.85f + 0.15f * fine;
+			return o;
+		}
+
+		// A wall of logs laid flat: round logs in courses (v down the wall), each its own tone, the bark-stripped grain along them, the
+		// dark chinking between two.
+		Surface Logs(float u, float v, uint32_t s)
+		{
+			constexpr int Rows = 5;
+			const float fr = v * static_cast<float>(Rows);
+			const int row = static_cast<int>(std::floor(fr));
+			const float fv = fr - static_cast<float>(row);
+			const int rw = Wrap(row, Rows);
+			const float round = std::sqrt(std::max(0.0f, 1.0f - (2.0f * fv - 1.0f) * (2.0f * fv - 1.0f)));
+			const float tone = Hash01(rw, 7, s + 3);
+			const float grain = NoiseXY(u, v, 6, 40, s + 5) * 0.6f + NoiseXY(u, v, 24, 80, s + 7) * 0.4f;
+			const float knot = Smooth(0.08f, 0.02f, Cells(u, v, 6, s + 9));
+			glm::vec3 c = Mix(glm::vec3(0.36f, 0.25f, 0.15f), glm::vec3(0.52f, 0.38f, 0.24f), tone);
+			c *= 0.8f + 0.35f * grain;
+			c = Mix(c, glm::vec3(0.2f, 0.13f, 0.08f), knot * 0.7f);
+			c *= 0.45f + 0.55f * round;
+			const float chink = Smooth(0.1f, 0.03f, std::min(fv, 1.0f - fv));
+			c = Mix(c, glm::vec3(0.30f, 0.27f, 0.22f) * (0.8f + 0.3f * Noise(u, v, 32, s + 11)), chink);
+			Surface o;
+			o.Albedo = c;
+			o.Height = round * (1.0f - chink) + 0.05f * grain;
+			o.Rough = 0.9f;
+			return o;
+		}
+
+		// Lime plaster: a near white, soft clouds of the coats, hairline cracks, the earth showing where it has worn
+		Surface Plaster(float u, float v, uint32_t s)
+		{
+			const float cloud = Fbm(u, v, 4, 4, s + 3), fine = Fbm(u, v, 32, 3, s + 5);
+			float second = 0.0f;
+			const float d = Cells(u, v, 5, s + 7, &second);
+			const float crack = Smooth(0.02f, 0.0f, second - d) * Smooth(0.55f, 0.75f, Noise(u, v, 6, s + 9));
+			const float worn = Smooth(0.72f, 0.82f, Fbm(u, v, 6, 3, s + 11));
+			glm::vec3 c = Mix(glm::vec3(0.80f, 0.78f, 0.72f), glm::vec3(0.92f, 0.91f, 0.87f), cloud) * (0.96f + 0.06f * fine);
+			c = Mix(c, glm::vec3(0.62f, 0.52f, 0.40f), worn * 0.6f);
+			c = Mix(c, glm::vec3(0.45f, 0.43f, 0.40f), crack * 0.6f);
+			Surface o;
+			o.Albedo = c;
+			o.Height = 0.6f + 0.1f * cloud - 0.3f * crack - 0.2f * worn;
+			o.Rough = 0.95f;
+			return o;
+		}
+
+		// Clay roof tiles: rows of curved tiles (v down the roof), the round of each lit on top, the row above lapping over with its
+		// shadow, terracotta from orange to brown, a few burnt dark, some lichen
+		Surface Tiles(float u, float v, uint32_t s)
+		{
+			constexpr int Rows = 5, Cols = 8;
+			const float fr = v * static_cast<float>(Rows);
+			const int row = static_cast<int>(std::floor(fr));
+			const float fv = fr - static_cast<float>(row);
+			const float fc = u * static_cast<float>(Cols);
+			const int col = static_cast<int>(std::floor(fc));
+			const float fu = fc - static_cast<float>(col);
+			const int rw = Wrap(row, Rows), cw = Wrap(col, Cols);
+			const float tone = Hash01(cw, rw, s + 3), burnt = Hash01(cw, rw, s + 5);
+			const float barrel = std::sin(fu * 3.14159265f);   // the curve across the tile
+			glm::vec3 c = Mix(glm::vec3(0.56f, 0.24f, 0.13f), glm::vec3(0.74f, 0.38f, 0.22f), tone);
+			c = Mix(c, glm::vec3(0.36f, 0.17f, 0.10f), burnt > 0.88f ? 0.6f : 0.0f);
+			c *= 0.85f + 0.2f * Fbm(u, v, 16, 3, s + 7);
+			c *= 0.5f + 0.5f * barrel;
+			c *= 0.5f + 0.5f * Smooth(0.0f, 0.3f, fv);   // the lap of the row above
+			float second = 0.0f;
+			const float lichen = Smooth(0.1f, 0.04f, Cells(u, v, 14, s + 9, &second)) * Smooth(0.6f, 0.72f, Fbm(u, v, 4, 3, s + 11));
+			c = Mix(c, glm::vec3(0.55f, 0.55f, 0.40f), lichen * 0.5f);
+			Surface o;
+			o.Albedo = c;
+			o.Height = 0.2f + 0.6f * barrel * Smooth(0.0f, 0.2f, fv) + 0.2f * fv;
+			o.Rough = 0.8f;
+			return o;
+		}
+
+		// Half-timbering: dark oak posts, a rail across the middle and braces in every other bay, white plaster between (one tile is two
+		// bays, one storey: u across, v down)
+		Surface HalfTimber(float u, float v, uint32_t s)
+		{
+			const float bay = std::fmod(u * 2.0f, 1.0f);
+			const int bayIndex = static_cast<int>(std::floor(u * 2.0f));
+			const float wpost = 0.05f, wrail = 0.045f;
+			const float post = Smooth(wpost, wpost - 0.01f, std::min(bay, 1.0f - bay));
+			const float rail = std::max(Smooth(wrail, wrail - 0.01f, std::fabs(v - 0.5f)), Smooth(wrail, wrail - 0.01f, std::min(v, 1.0f - v)));
+			// a brace from corner to corner of the lower half of every other bay
+			float brace = 0.0f;
+			if (v > 0.5f && (bayIndex & 1) == 0)
+			{
+				const float y = (v - 0.5f) * 2.0f;
+				brace = Smooth(0.06f, 0.045f, std::fabs(bay - y) / 1.4142f);
+			}
+			const float timber = std::max({ post, rail, brace });
+			const float grain = NoiseXY(u, v, 64, 6, s + 3) * 0.5f + 0.5f * NoiseXY(u, v, 8, 64, s + 5);
+			const glm::vec3 wood = Mix(glm::vec3(0.16f, 0.10f, 0.06f), glm::vec3(0.28f, 0.18f, 0.10f), grain);
+			const Surface plaster = Plaster(u, v, s + 13);
+			Surface o;
+			o.Albedo = Mix(plaster.Albedo, wood, timber);
+			o.Height = Mix(glm::vec3(plaster.Height * 0.6f), glm::vec3(0.9f), timber).x;
+			o.Rough = 0.9f;
+			return o;
+		}
+
+		// Corrugated sheet: ridges down the roof (across u), a grey zinc with dull streaks and rust where the rain runs
+		Surface Corrugated(float u, float v, uint32_t s)
+		{
+			const float wave = 0.5f + 0.5f * std::sin(u * 24.0f * 6.28318530718f);
+			const float streak = NoiseXY(u, v, 48, 2, s + 3);
+			const float rust = Smooth(0.62f, 0.8f, NoiseXY(u, v, 12, 3, s + 5) * 0.7f + 0.3f * Fbm(u, v, 8, 3, s + 7));
+			const float seam = Smooth(0.012f, 0.0f, std::min(std::fmod(u * 3.0f, 1.0f), 1.0f - std::fmod(u * 3.0f, 1.0f)));
+			glm::vec3 c = Mix(glm::vec3(0.55f, 0.57f, 0.58f), glm::vec3(0.72f, 0.73f, 0.74f), streak);
+			c = Mix(c, glm::vec3(0.50f, 0.36f, 0.26f), rust * 0.35f);
+			c *= 0.75f + 0.25f * wave;
+			c *= 1.0f - 0.4f * seam;
+			Surface o;
+			o.Albedo = c;
+			o.Height = wave;
+			o.Rough = Mix(glm::vec3(0.5f), glm::vec3(0.95f), rust).x;
+			return o;
+		}
 
 		Surface Rock(float u, float v, uint32_t s)
 		{
@@ -1596,7 +1798,7 @@ namespace GB
 		const std::vector<SurfaceKind>& Surfaces()
 		{
 			static const std::vector<SurfaceKind> table = {
-				{ "sand", Sand, 0.006f }, { "brick", Brick, 0.012f }, { "brick_worn", BrickWorn, 0.014f }, { "ashlar", Ashlar, 0.012f },
+				{ "sand", Sand, 0.006f }, { "brick", Brick, 0.012f }, { "brick_worn", BrickWorn, 0.014f }, { "ashlar", Ashlar, 0.012f }, { "slabs", Slabs, 0.02f }, { "shingles", Shingles, 0.02f }, { "logs", Logs, 0.04f }, { "plaster", Plaster, 0.004f }, { "tiles", Tiles, 0.03f }, { "half_timber", HalfTimber, 0.01f }, { "corrugated", Corrugated, 0.02f }, { "rubble", Rubble, 0.02f }, { "rubble_veined", RubbleVeined, 0.02f },
 				{ "rock", Rock, 0.03f }, { "wood", Wood, 0.006f }, { "ice", Ice, 0.004f }, { "ice_frost", IceFrost, 0.006f },
 				{ "glass_frosted", GlassFrosted, 0.0015f }, { "ice_faceted", IceFaceted, 0.15f }, { "glass_wet", GlassWet, 0.025f },
 				{ "mud", Mud, 0.03f }, { "mud_dry", MudDry, 0.02f }, { "wood_planks2", WoodPlanks2, 0.006f }, { "wood_log2", WoodLog2, 0.006f },

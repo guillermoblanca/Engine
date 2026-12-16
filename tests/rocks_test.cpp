@@ -209,7 +209,7 @@ int main(int argc, char** argv)
 		for (size_t i = 0; samePlaces && i < plain.Rocks.size(); ++i)
 			samePlaces = plain.Rocks[i].Position == named.Rocks[i].Position && plain.Rocks[i].Yaw == named.Rocks[i].Yaw && plain.Rocks[i].Scale == named.Rocks[i].Scale;
 		Check(samePlaces, "and their places");
-		Check(plain.RockRecipes.size() == 6, "without names the world gets the kit of its type");
+		Check(plain.RockRecipes.size() >= 6 && plain.RockRecipes.size() % 6 == 0, "without names the world gets the kit of its type (six shapes, again in each other stone of its geology)");
 		Check(named.RockRecipes.size() == 2, "with names, one recipe per named rock (a weight of 0 is left out)");
 		int clusters = 0, singles = 0;
 		for (const GB::RockPlacement& r : named.Rocks)

@@ -337,6 +337,35 @@ namespace GB
 						m.WindRoot = "bottom";
 					}
 					m.Seasonal = j.value("seasonal", false);
+					m.Masonry = j.value("masonry", "");
+					if (!m.Masonry.empty() && m.Masonry != "base" && m.Masonry != "kind" && m.Masonry != "wash" && m.Masonry != "roof") return "material '" + id + "': masonry is base, kind, wash or roof";
+					m.Wall = j.value("wall", "");
+					m.Roof = j.value("roof", "");
+					if ((!m.Wall.empty() || !m.Roof.empty()) && m.Masonry != "kind") return "material '" + id + "': only a kind of stone (masonry kind) names a wall or a roof";
+					if (const auto w = j.find("windows"); w != j.end())
+					{
+						const std::string where = "material '" + id + "': windows";
+						if (!w->is_object()) return where + " is an object";
+						for (const auto& [key, value] : w->items())
+							if (key != "glass" && key != "frame" && key != "count" && key != "size" && key != "at" && key != "turn") return where + ": unknown key '" + key + "'";
+						VisualWindows& v = m.Windows;
+						v.Glass = w->value("glass", "");
+						v.Frame = w->value("frame", "");
+						v.Count = w->value("count", 1);
+						glm::vec2 size(v.Width, v.Height);
+						if (const auto z = w->find("size"); z != w->end())
+						{
+							if (!z->is_array() || z->size() != 2) return where + ": size is [width, height]";
+							size = { (*z)[0].get<float>(), (*z)[1].get<float>() };
+						}
+						v.Width = size.x; v.Height = size.y;
+						v.At = w->value("at", v.At);
+						v.Turn = w->value("turn", v.Turn);
+						if (v.Glass.empty()) return where + ": glass is needed (a material)";
+						if (v.Count < 1 || v.Count > 16) return where + ": count is 1..16";
+						if (!(v.Width >= 0.1f && v.Width <= 4.0f && v.Height >= 0.1f && v.Height <= 4.0f)) return where + ": size is 0.1..4 m";
+						if (!(v.At > 0.0f && v.At < 1.0f)) return where + ": at is (0, 1) of the wall's height";
+					}
 					m.SeasonTint = j.value("seasonTint", 0.0f);
 					if (!(m.SeasonTint >= 0.0f && m.SeasonTint <= 1.0f)) return "material '" + id + "': seasonTint is 0..1";
 					m.DoubleSided = j.value("doubleSided", false);
@@ -350,6 +379,12 @@ namespace GB
 						return "material '" + id + "': layer 'transmission' needs \"surface\": \"translucent\"";
 					next.Materials[id] = m;
 				}
+				for (const auto& [id, m] : next.Materials)   // (a kind of stone's walls and roofs: materials of this file)
+					for (const std::string* named : { &m.Wall, &m.Roof })
+						if (!named->empty() && !next.Materials.count(*named)) return "material '" + id + "': its wall or roof '" + *named + "' is not a material";
+				for (const auto& [id, m] : next.Materials)   // (the glass and frame of its windows: materials of this file)
+					for (const std::string* named : { &m.Windows.Glass, &m.Windows.Frame })
+						if (!named->empty() && !next.Materials.count(*named)) return "material '" + id + "': the glass or frame '" + *named + "' of its windows is not a material";
 			}
 			if (const auto it = root.find("models"); it != root.end())
 			{
@@ -552,6 +587,39 @@ namespace GB
 					}
 				}
 			}
+			if (const auto it = root.find("styles"); it != root.end())   // the look of walls and roofs by what they were made of
+			{
+				if (!it->is_object()) return "styles must be an object";
+				for (const auto& [key, value] : it->items())
+					if (key != "note" && key != "share" && key != "walls" && key != "roofs") return "styles: unknown key '" + key + "' (share, walls, roofs)";
+				VisualStyles& st = next.Styles;
+				st.Share = it->value("share", st.Share);
+				if (!(st.Share > 0.0f && st.Share <= 1.0f)) return "styles: share is (0, 1]";
+				for (const char* part : { "walls", "roofs" })
+					if (const auto list = it->find(part); list != it->end())
+					{
+						if (!list->is_object()) return std::string("styles.") + part + " is { id: {...} }";
+						for (const auto& [id, j] : list->items())
+						{
+							const std::string where = std::string("styles.") + part + "." + id;
+							if (!j.is_object()) return where + " is an object";
+							for (const auto& [key, value] : j.items())
+								if (key != "note" && key != "items" && key != "material" && key != "ofKind" && key != "walls" && key != "share") return where + ": unknown key '" + key + "'";
+							VisualStyle v;
+							if (const auto items = j.find("items"); items != j.end() && items->is_array())
+								for (const Json& x : *items) v.Items.push_back(x.get<std::string>());
+							if (v.Items.empty()) return where + ": items is a list of the items that make it";
+							v.Material = j.value("material", "");
+							v.OfKind = j.value("ofKind", false);
+							v.Walls = j.value("walls", "");
+							v.Share = j.value("share", 0.0f);
+							if (!(v.Share >= 0.0f && v.Share <= 1.0f)) return where + ": share is 0..1 (0: the styles' share)";
+							if (v.Material.empty()) return where + ": material is needed";
+							if (!v.Walls.empty() && std::string(part) != "roofs") return where + ": only a roof names the walls under it";
+							(std::string(part) == "walls" ? st.Walls : st.Roofs)[id] = v;
+						}
+					}
+			}
 			if (const auto it = root.find("workFx"); it != root.end())   // A45: the particles of the field work and the plants pushed by bodies
 			{
 				if (!it->is_object()) return "workFx must be an object";
@@ -648,6 +716,12 @@ namespace GB
 			if (!next.Models.count(pile.Model)) return "the pile of '" + tag + "' uses the unknown model '" + pile.Model + "'";
 		for (const auto& [tag, c] : next.Creatures)
 			if (!c.Procedural.empty() && !next.Models.count(c.Procedural)) return "creature '" + tag + "' uses the unknown model '" + c.Procedural + "'";
+		for (const auto* list : { &next.Styles.Walls, &next.Styles.Roofs })
+			for (const auto& [id, v] : *list)
+			{
+				if (!next.Materials.count(v.Material)) return "style '" + id + "' is drawn with the unknown material '" + v.Material + "'";
+				if (!v.Walls.empty() && !next.Materials.count(v.Walls)) return "style '" + id + "' puts the unknown material '" + v.Walls + "' on its walls";
+			}
 		library = std::move(next);
 		return "";
 	}
@@ -679,6 +753,16 @@ namespace GB
 			if (m.WindRoot != "bottom") j["windRoot"] = m.WindRoot;
 			if (m.WindHeight != 3.0f) j["windHeight"] = m.WindHeight;
 			if (m.Seasonal) j["seasonal"] = true;
+			if (!m.Masonry.empty()) j["masonry"] = m.Masonry;
+			if (!m.Wall.empty()) j["wall"] = m.Wall;
+			if (!m.Roof.empty()) j["roof"] = m.Roof;
+			if (m.Windows.Count > 0)
+			{
+				Json w{ { "glass", m.Windows.Glass }, { "count", m.Windows.Count }, { "size", Json::array({ m.Windows.Width, m.Windows.Height }) },
+					{ "at", m.Windows.At }, { "turn", m.Windows.Turn } };
+				if (!m.Windows.Frame.empty()) w["frame"] = m.Windows.Frame;
+				j["windows"] = w;
+			}
 			if (m.SeasonTint != 0.0f) j["seasonTint"] = m.SeasonTint;
 			if (m.DoubleSided) j["doubleSided"] = true;
 			if (m.Push) j["push"] = true;
@@ -815,9 +899,61 @@ namespace GB
 			f["work"] = work;
 			root["workFx"] = f;
 		}
+		if (!lib.Styles.Walls.empty() || !lib.Styles.Roofs.empty())
+		{
+			Json st;
+			st["share"] = lib.Styles.Share;
+			for (const auto& [part, list] : { std::pair<const char*, const std::map<std::string, VisualStyle>*>{ "walls", &lib.Styles.Walls }, { "roofs", &lib.Styles.Roofs } })
+			{
+				Json o = Json::object();
+				for (const auto& [id, v] : *list)
+				{
+					Json j{ { "items", v.Items }, { "material", v.Material } };
+					if (v.OfKind) j["ofKind"] = true;
+					if (!v.Walls.empty()) j["walls"] = v.Walls;
+					if (v.Share > 0.0f) j["share"] = v.Share;
+					o[id] = j;
+				}
+				st[part] = o;
+			}
+			root["styles"] = st;
+		}
 		Json doc;
 		doc["visuals"] = root;
 		return doc.dump(2) + "\n";
+	}
+
+	std::pair<std::string, std::string> StyleOf(const VisualLibrary& library, bool roof, const std::function<float(const std::string&)>& took, float asked)
+	{
+		const auto& list = roof ? library.Styles.Roofs : library.Styles.Walls;
+		// of the styles past their share of what the part asked for (their own, or the styles'), the one furthest past it: a little glass
+		// glazes plastered walls, most of them brick makes brick
+		std::string best;
+		float most = 1.0f;
+		for (const auto& [id, v] : list)
+		{
+			float n = 0.0f;
+			for (const std::string& item : v.Items) n += took(item);
+			const float past = n / ((v.Share > 0.0f ? v.Share : library.Styles.Share) * std::max(asked, 1e-3f));
+			if (past > most) { most = past; best = id; }
+		}
+		if (best.empty()) return {};
+		const VisualStyle& v = list.at(best);
+		std::string material = v.Material;
+		if (v.OfKind)
+		{
+			// the kind of stone it took most of, drawn with that stone's wall or roof
+			std::string kind;
+			float units = 0.0f;
+			for (const std::string& item : v.Items)
+				if (const float n = took(item); n > units) { units = n; kind = item; }
+			if (const auto m = library.Materials.find(kind); m != library.Materials.end() && m->second.Masonry == "kind")
+			{
+				const std::string& own = roof ? m->second.Roof : m->second.Wall;
+				if (!own.empty() && library.Materials.count(own)) material = own;
+			}
+		}
+		return { best, material };
 	}
 
 	std::vector<bool> VisibleCopies(const VisualModel& model, float fraction)

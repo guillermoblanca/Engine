@@ -409,6 +409,33 @@ namespace GB
 				}
 			}
 			if (it->contains("eras")) return "knowledge: there are no eras (T181)";
+			if (const auto ages = it->find("ages"); ages != it->end())   // 2026-12-15: the ages of the material
+			{
+				if (!ages->is_array()) return "knowledge: ages must be a list of { \"id\", \"name\", \"materials\", \"techs\" }";
+				for (const Json& a : *ages)
+				{
+					if (!a.is_object()) return "knowledge: each age must be an object";
+					for (const auto& [key, v] : a.items())
+						if (key != "id" && key != "name" && key != "materials" && key != "techs" && key != "_doc") return "knowledge: an age has no " + key;
+					MaterialAge age;
+					age.Id = a.value("id", std::string());
+					if (age.Id.empty()) return "knowledge: an age needs an id";
+					age.Name = a.value("name", age.Id);
+					for (const char* list : { "materials", "techs" })
+						if (const auto l = a.find(list); l != a.end())
+						{
+							if (!l->is_array()) return "knowledge: age " + age.Id + ": " + list + " must be a list of ids";
+							for (const Json& id : *l)
+							{
+								if (!id.is_string() || id.get<std::string>().empty()) return "knowledge: age " + age.Id + ": " + list + " must be a list of ids";
+								(std::string(list) == "materials" ? age.Materials : age.Techs).push_back(id.get<std::string>());
+							}
+						}
+					for (const MaterialAge& o : r.Ages)
+						if (o.Id == age.Id) return "knowledge: age " + age.Id + " twice";
+					r.Ages.push_back(std::move(age));
+				}
+			}
 			if (const auto u = it->find("use"); u != it->end())
 				if (std::string error = ReadUse(*u, r.Use); !error.empty()) return "knowledge: " + error;
 			if (const auto ts = it->find("tiers"); ts != it->end())   // T323
@@ -473,6 +500,12 @@ namespace GB
 		if (r.LeapYears > 0.0f) out["knowledge"]["leapYears"] = Round3(r.LeapYears);
 		if (!r.ResearchStation.Station.empty())   // T380
 			out["knowledge"]["researchStation"] = { { "station", r.ResearchStation.Station }, { "without", Round3(r.ResearchStation.Without) }, { "seats", r.ResearchStation.Seats } };
+		if (!r.Ages.empty())   // 2026-12-15
+		{
+			Json ages = Json::array();
+			for (const MaterialAge& a : r.Ages) ages.push_back({ { "id", a.Id }, { "name", a.Name }, { "materials", a.Materials }, { "techs", a.Techs } });
+			out["knowledge"]["ages"] = ages;
+		}
 		if (!r.Tiers.empty())   // T323
 		{
 			Json tiers = Json::array();

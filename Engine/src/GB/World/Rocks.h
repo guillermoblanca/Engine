@@ -88,9 +88,24 @@ namespace GB
 		RockParams Params;   // the recipe with the variant's own keys on top (Seed and Formation are filled by RockLibrary::Resolve)
 	};
 
+	// The stone provinces of a kit (rocks.json "geology"): which recipes its rocks are made of, in patches of about Cell metres, each with a
+	// weight. The first entry is the kit's own stone (its rocks keep their variant); every other one adds the kit's variants again with that
+	// recipe's material (RockLibrary::WithMaterial: colour and layers, never the size the navigation blocks).
+	struct RockGeology
+	{
+		float Cell = 180.0f;
+		std::map<std::string, std::vector<std::pair<std::string, float>>> Kits;   // kit -> (recipe, weight), the kit's own first
+		const std::vector<std::pair<std::string, float>>* Of(const std::string& kit) const;
+		// The entry of `kit` a point lies in (0 = the kit's own; -1 = the kit has no geology): a smooth noise of `seed`, so the rocks of one
+		// patch share their stone. Pure: the same point gives the same entry.
+		int Pick(const std::string& kit, float x, float z, uint32_t seed) const;
+	};
+
 	struct RockLibrary
 	{
 		std::map<std::string, RockParams> Recipes;
+		std::map<std::string, std::string> RecipeStone;   // recipe -> the kind of stone it is ("granite", "marble"...: rocks.json "stone"; none = "")
+		RockGeology Geology;
 		std::map<std::string, RockFormation> Formations;
 		std::map<std::string, std::vector<RockVariantDef>> Kits;   // by type of world: "temperate", "alpine", "desert"
 		std::string Source;                                        // the file it was read from ("" = built in)
@@ -101,6 +116,11 @@ namespace GB
 		bool Resolve(const RockVariantDef& variant, RockParams& out) const;
 		// The kit of a type of world ("temperate", "alpine", "desert"); null when the library has none.
 		const std::vector<RockVariantDef>* Kit(const std::string& worldType) const;
+		// The kind of stone of a recipe ("" = none named).
+		std::string StoneOf(const std::string& recipe) const;
+		// `shape` (a resolved variant) with the material of `recipe`: its colour, moss, sand and the strata, cracks and erosion of its stone. False
+		// when the recipe is unknown.
+		bool WithMaterial(const RockParams& shape, const std::string& recipe, RockParams& out) const;
 	};
 
 	// Reads a rocks document (the format of assets/data/rocks.json) into `out`; the error, or "" when it loaded. A mistake (an unknown key, a

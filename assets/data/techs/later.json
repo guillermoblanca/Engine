@@ -31,6 +31,16 @@
       }
     },
     {
+      "id": "sheet_metal",
+      "name": "Sheet metal",
+      "complexity": 0.6,
+      "requires": [ "forging", "glassmaking" ],
+      "recipes": [ "iron_sheet" ],
+      "buildings": [ "glass_house" ],
+      "physical": { "materials": [ "iron_ingot" ], "stations": [ "forge" ] },
+      "discovery": { "experiment": 0.04, "observe": 0.15, "teach": 0.1, "seconds": 90.0, "waste": 0.3 }
+    },
+    {
       "id": "forging",
       "name": "Forging",
       "complexity": 0.7,

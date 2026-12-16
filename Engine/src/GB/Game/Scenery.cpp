@@ -1,9 +1,37 @@
 #include "GB/Game/Scenery.h"
+#include "GB/World/WorldGen.h"
 #include <algorithm>
 #include <cstdlib>
 
 namespace GB
 {
+	std::string UndergrowthPartOf(const GeneratedWorld& world, const TreePlacement& piece)
+	{
+		if (piece.Variant < 0 || static_cast<size_t>(piece.Variant) >= world.UndergrowthRecipes.size()) return {};
+		switch (world.UndergrowthRecipes[static_cast<size_t>(piece.Variant)].Part)
+		{
+		case TreePart::Standing: return "standing";
+		case TreePart::Stump: return "stump";
+		case TreePart::FallenTrunk: return "fallen_trunk";
+		case TreePart::Bucked: return "bucked";
+		}
+		return {};
+	}
+
+	std::string UndergrowthNodeOf(const GeneratedWorld& world, const TreePlacement& piece)
+	{
+		const std::string part = UndergrowthPartOf(world, piece);
+		if (part == "fallen_trunk") return "fallen_trunk";
+		if (part == "standing") return "young_tree";
+		return {};   // (a stump: a declared decoration)
+	}
+
+	const std::vector<std::string>& SceneryDecorations()
+	{
+		static const std::vector<std::string> kDecorations = { "stump" };   // (a stump stays in the ground: nothing to take, ARRANQUE_NOMADA)
+		return kDecorations;
+	}
+
 	bool ParseSceneryName(const std::string& name, PropKind& kind, int& index)
 	{
 		std::string number;
@@ -15,11 +43,11 @@ namespace GB
 		return index > 0;
 	}
 
-	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float)> radius, std::function<std::string(int)> species)
+	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float)> radius, std::function<std::string(int)> species, std::function<std::string(int)> stone)
 	{
 		SceneryHost host;
 		EntityWorld* w = &world;
-		host.Around = [w, radius, species](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
+		host.Around = [w, radius, species, stone](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
 		{
 			out.clear();
 			for (const auto& [id, e] : w->All())
@@ -33,6 +61,7 @@ namespace GB
 				p.Name = e.Name;
 				p.Variant = e.Prop->Variant;
 				if (p.Kind == PropKind::Tree && species) p.Species = species(p.Variant);
+				if (p.Kind == PropKind::Rock && stone) p.Stone = stone(p.Variant);
 				p.Position = at;
 				p.Yaw = e.Transform.Rotation.y;
 				p.Scale = e.Transform.Scale.x;
