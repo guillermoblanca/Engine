@@ -604,7 +604,7 @@ namespace GB
 							const std::string where = std::string("styles.") + part + "." + id;
 							if (!j.is_object()) return where + " is an object";
 							for (const auto& [key, value] : j.items())
-								if (key != "note" && key != "items" && key != "material" && key != "ofKind" && key != "walls") return where + ": unknown key '" + key + "'";
+								if (key != "note" && key != "items" && key != "material" && key != "ofKind" && key != "walls" && key != "share") return where + ": unknown key '" + key + "'";
 							VisualStyle v;
 							if (const auto items = j.find("items"); items != j.end() && items->is_array())
 								for (const Json& x : *items) v.Items.push_back(x.get<std::string>());
@@ -612,6 +612,8 @@ namespace GB
 							v.Material = j.value("material", "");
 							v.OfKind = j.value("ofKind", false);
 							v.Walls = j.value("walls", "");
+							v.Share = j.value("share", 0.0f);
+							if (!(v.Share >= 0.0f && v.Share <= 1.0f)) return where + ": share is 0..1 (0: the styles' share)";
 							if (v.Material.empty()) return where + ": material is needed";
 							if (!v.Walls.empty() && std::string(part) != "roofs") return where + ": only a roof names the walls under it";
 							(std::string(part) == "walls" ? st.Walls : st.Roofs)[id] = v;
@@ -909,6 +911,7 @@ namespace GB
 					Json j{ { "items", v.Items }, { "material", v.Material } };
 					if (v.OfKind) j["ofKind"] = true;
 					if (!v.Walls.empty()) j["walls"] = v.Walls;
+					if (v.Share > 0.0f) j["share"] = v.Share;
 					o[id] = j;
 				}
 				st[part] = o;
@@ -923,15 +926,18 @@ namespace GB
 	std::pair<std::string, std::string> StyleOf(const VisualLibrary& library, bool roof, const std::function<float(const std::string&)>& took, float asked)
 	{
 		const auto& list = roof ? library.Styles.Roofs : library.Styles.Walls;
+		// of the styles past their share of what the part asked for (their own, or the styles'), the one furthest past it: a little glass
+		// glazes plastered walls, most of them brick makes brick
 		std::string best;
-		float most = 0.0f;
+		float most = 1.0f;
 		for (const auto& [id, v] : list)
 		{
 			float n = 0.0f;
 			for (const std::string& item : v.Items) n += took(item);
-			if (n > most) { most = n; best = id; }
+			const float past = n / ((v.Share > 0.0f ? v.Share : library.Styles.Share) * std::max(asked, 1e-3f));
+			if (past > most) { most = past; best = id; }
 		}
-		if (best.empty() || most <= library.Styles.Share * std::max(asked, 1e-3f)) return {};
+		if (best.empty()) return {};
 		const VisualStyle& v = list.at(best);
 		std::string material = v.Material;
 		if (v.OfKind)

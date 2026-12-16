@@ -60,6 +60,8 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
     pizarra, teja y chapa. Las fases de paredes y techo aceptan esos materiales (`substitutes`); el sitio solo pide los que se hacen con
     receta si el clan ya los guarda. Los techos vestidos son conos o dos aguas rectos (`Smoothed`, `RidgeShell`). `building <id> ... <pared>[/<techo>]`.
     Bajo la chapa, paredes enlucidas con ventanas de cristal (`windows` de un material de pared, `walls` de un estilo de techo).
+  - Materiales refinados (2026-12-16): vidrio (`glassmaking`, horno; edad `glass` que busca arena) y chapa de hierro (`sheet_metal`, forja), la
+    casa de cristal que pide los dos, y sus bonos (`fittings` de `stones.json`: luz, descanso y ánimo del vidrio; despensa seca y defensa de la chapa).
 - **Falta:**
   - Que la IA elija la piedra buena para cada edificio (hoy entrega la que tiene) y la piedra de cada edificio en su ficha de la UI.
   - Estilos: que la IA prefiera un estilo (hoy solo cuando falta el material

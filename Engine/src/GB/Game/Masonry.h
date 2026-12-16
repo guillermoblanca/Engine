@@ -33,15 +33,30 @@ namespace GB
 		bool operator==(const StoneKind&) const = default;
 	};
 
+	// A refined material set into a building's walls or roof ("fittings" of stones.json): glass windows, an iron sheet roof. A building that
+	// took `Full` units of its item ("Built.<item>") gives all of `Gives`, less in proportion, besides its stone's.
+	struct Fitting
+	{
+		std::string Id;          // "glass"
+		std::string Name;
+		std::string Item;        // "glass"
+		float Full = 1.0f;       // the units that give all of it
+		EnsembleGives Gives;
+		bool operator==(const Fitting&) const = default;
+	};
+
 	struct MasonryRules
 	{
 		std::map<std::string, StoneKind> Kinds;   // by id
+		std::map<std::string, Fitting> Fittings;  // by id
 		// The kind whose item is `item` and gives something (null: plain stone, or not a stone)
 		const StoneKind* ByItem(const std::string& item) const;
 	};
 
-	// The "stones" section over `rules`: "" or why it is wrong (then nothing changed). A kind is added or replaced whole, by id.
-	//   { "stones": { "<id>": { "name": ..., "item": ..., "gives": { "defense": d, ... } } } }
+	// The "stones" and "fittings" sections over `rules`: "" or why it is wrong (then nothing changed). A kind or fitting is added or replaced
+	// whole, by id.
+	//   { "stones": { "<id>": { "name": ..., "item": ..., "gives": { "defense": d, ... } } },
+	//     "fittings": { "<id>": { "name": ..., "item": ..., "full": units, "gives": { ... } } } }
 	std::string LoadMasonryRules(const std::string& json, MasonryRules& rules);
 	const MasonryRules& DefaultMasonryRules();
 
@@ -57,6 +72,10 @@ namespace GB
 	BuildingStone StoneOfBuilding(const MasonryRules& rules, const AbilitySystemComponent& building);
 	// What a kind gives at a share: the sums times the share, the factors from 1 to theirs.
 	EnsembleGives GivesAt(const EnsembleGives& g, float share);
+	// Both together: the sums added, the factors multiplied.
+	EnsembleGives Combined(const EnsembleGives& a, const EnsembleGives& b);
+	// The fittings of a building: each one it took any of, and its share of `Full` (0..1). `built` reads "Built.<item>".
+	std::vector<std::pair<const Fitting*, float>> FittingsOfBuilding(const MasonryRules& rules, const std::function<float(const std::string& item)>& built);
 
 	// The clan's buildings and their stone (a slot of the colony, ColonyState::Masonry, like ClanEnsembles: read from the buildings, not saved).
 	class ClanMasonry
@@ -70,11 +89,12 @@ namespace GB
 			float Reach = 0.0f;      // its radius and 3 m: culture and healing reach this far
 			bool Store = false;      // a store (its keep and storeCap count)
 			BuildingStone Stone;
-			EnsembleGives Gives;     // GivesAt(its kind, its share)
+			std::vector<std::pair<const Fitting*, float>> Fitted;   // its glass, its iron sheet... and their shares (FittingsOfBuilding)
+			EnsembleGives Gives;     // GivesAt(its kind, its share), Combined with each fitting's
 		};
 		void Set(const MasonryRules* rules) { m_Rules = rules; m_At = -1.0; }
 		const MasonryRules& Rules() const;   // the ones Set gave, or the shipped ones (DefaultMasonryRules)
-		// The standing buildings built of a kind of stone (looked at again every second of the clan's time)
+		// The standing buildings built of a kind of stone or with a fitting (looked at again every second of the clan's time)
 		const std::vector<Piece>& Pieces(const TribeContext& ctx) const;
 		// What they give the whole clan: defense, storeCap (stores), keep (stores: the lowest), mood (the product)
 		EnsembleGives Bonus(const TribeContext& ctx) const;

@@ -11,6 +11,7 @@
       { "id": "clay", "name": "Clay age", "materials": [ "clay" ], "techs": [ "pottery" ] },
       { "id": "copper", "name": "Copper age", "materials": [ "copper_ore" ], "techs": [ "smelting" ] },
       { "id": "bronze", "name": "Bronze age", "materials": [ "tin_ore" ], "techs": [ "alloying" ] },
+      { "id": "glass", "name": "Glass age", "_doc": "2026-12-16: sand and lime in the kiln: glass for windows (the glass house, with sheet metal)", "materials": [ "sand" ], "techs": [ "glassmaking" ] },
       { "id": "iron", "name": "Iron age", "materials": [ "iron_ore" ], "techs": [ "forging" ] },
       { "id": "coal", "name": "Coal age", "materials": [ "coal" ], "techs": [ "steam_power" ] },
       { "id": "silicon", "name": "Silicon age", "materials": [ "sand" ], "techs": [ "computing" ] }

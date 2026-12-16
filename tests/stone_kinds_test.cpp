@@ -15,6 +15,7 @@
 #include "GB/Gameplay/ShippedContent.h"
 #include "GB/World/Rocks.h"
 #include "GB/World/WorldGen.h"
+#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <cstdio>
@@ -249,6 +250,42 @@ int GBTest_stone_kinds(int argc, char** argv)
 		MasonryRules bad;
 		Check(!LoadMasonryRules(R"({ "stones": { "x": { "item": "stone", "gives": { "speed": 1 } } } })", bad).empty(), "an unknown gift is refused");
 		Check(!LoadMasonryRules(R"({ "stones": { "x": { "gives": { "defense": 1 } } } })", bad).empty(), "a kind needs its item");
+		Check(!LoadMasonryRules(R"({ "fittings": { "x": { "item": "glass", "gives": { "speed": 1 } } } })", bad).empty(), "a fitting's unknown gift is refused");
+	}
+
+	// ---- refined materials (2026-12-16): glass from the kiln and iron sheet from the forge, each with its technology, set into a
+	// building's walls and roof ("fittings" of stones.json), and the glass house that asks both
+	{
+		for (const char* f : { "glass", "iron_sheet" })
+		{
+			const auto it = stones.Fittings.find(f);
+			Check(it != stones.Fittings.end() && items.Find(it->second.Item) && !(it->second.Gives == EnsembleGives{}), std::string("the fitting ") + f + " is an item and gives something");
+			Check(recipes.Find(f) != nullptr && recipes.Makes(f), std::string("a recipe makes ") + f);
+		}
+		const TechDef* glassmaking = techs.Find("glassmaking");
+		const TechDef* sheet = techs.Find("sheet_metal");
+		Check(glassmaking && std::count(glassmaking->Recipes.begin(), glassmaking->Recipes.end(), "glass"), "glassmaking makes glass");
+		Check(sheet && std::count(sheet->Recipes.begin(), sheet->Recipes.end(), "iron_sheet") && std::count(sheet->Buildings.begin(), sheet->Buildings.end(), "glass_house"),
+			"sheet metal makes iron sheet and opens the glass house");
+		const auto house = buildings.find("glass_house");
+		Check(house != buildings.end(), "the glass house is a building");
+		if (house != buildings.end())
+		{
+			bool glass = false, sheetRoof = false;
+			for (const BuildingPhase& p : house->second.Phases)
+			{
+				if (BuiltPart(p) == "walls" && p.Needs.count("glass")) glass = true;
+				if (BuiltPart(p) == "roof" && p.Needs.count("iron_sheet")) sheetRoof = true;
+			}
+			Check(glass && sheetRoof, "its walls ask glass and its roof iron sheet");
+		}
+		const auto fitted = FittingsOfBuilding(stones, [](const std::string& item) { return item == "glass" ? 2.0f : item == "iron_sheet" ? 20.0f : 0.0f; });
+		Check(fitted.size() == 2, "a building with glass and iron sheet has both fittings");
+		for (const auto& [f, share] : fitted)
+			Check(f->Id == "glass" ? Near(share, std::min(1.0f, 2.0f / f->Full)) : Near(share, 1.0f), "each by its share of what gives it all (" + f->Id + ")");
+		const EnsembleGives both = Combined(GivesAt(stones.Fittings.at("glass").Gives, 1.0f), GivesAt(stones.Fittings.at("iron_sheet").Gives, 1.0f));
+		Check(Near(both.Rest, stones.Fittings.at("glass").Gives.Rest + stones.Fittings.at("iron_sheet").Gives.Rest)
+			&& Near(both.Keep, stones.Fittings.at("glass").Gives.Keep * stones.Fittings.at("iron_sheet").Gives.Keep), "together: the sums added, the factors multiplied");
 	}
 
 	// ---- in a clan: a granite storage defends and keeps, a basalt hut warms, a marble hall gives company
@@ -282,6 +319,16 @@ int GBTest_stone_kinds(int argc, char** argv)
 				Check(g.Defense > 0.0f && Near(t.Defense(), defense0 + g.Defense), "a granite storage adds its defense to the clan's");
 				Check(g.Keep < 1.0f && Near(t.StoreKeep(), keep0 * g.Keep), "and keeps the food longer");
 				Check(t.MasonryReport().find(storage + " (storage): granite") != std::string::npos, "the report names it");
+				// an iron sheet roof on it: a store under it keeps drier and holds more (fittings, stones.json)
+				const float keep1 = t.StoreKeep();
+				const int cap1 = t.StoreCap();
+				a->Attributes().Define("Built.iron_sheet", 0.0f, 0.0f, 1e6f);
+				a->Attributes().SetBase("Built.iron_sheet", 8.0f);
+				run.Run(2.0);
+				const Fitting& sheet = stones.Fittings.at("iron_sheet");
+				Check(Near(t.StoreKeep(), keep1 * GivesAt(sheet.Gives, std::min(1.0f, 8.0f / sheet.Full)).Keep), "an iron sheet roof keeps the store's food longer");
+				Check(t.StoreCap() > cap1, "and holds more");
+				Check(t.MasonryReport().find("iron_sheet") != std::string::npos, "the report names the fitting");
 			}
 		}
 	}

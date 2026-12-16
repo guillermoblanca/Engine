@@ -8,5 +8,9 @@
     "slate": { "name": "Slate", "item": "slate", "gives": { "rest": 0.08, "warmth": 0.05, "keep": 0.95 }, "note": "splits (1) into slabs: tight floors and roofs" },
     "marble": { "name": "Marble", "item": "marble", "gives": { "culture": 0.15, "mood": 1.03 }, "note": "soft enough (1) to carve: halls the clan is proud of" },
     "quartz": { "name": "Quartz", "item": "quartz", "gives": { "culture": 0.2, "healing": 0.15 }, "note": "the hardest (3): bright, the healers' stone" }
+  },
+  "fittings": {
+    "glass": { "name": "Glass windows", "item": "glass", "full": 4, "gives": { "rest": 0.06, "culture": 0.05, "healing": 0.05, "mood": 1.03 }, "note": "the kiln's glass in the walls (glassmaking): daylight inside, rest and company by it, wounds seen to; its look: wall_glazed of visuals.json" },
+    "iron_sheet": { "name": "Iron sheet roof", "item": "iron_sheet", "full": 8, "gives": { "warmth": 0.05, "keep": 0.9, "storeCap": 10, "defense": 0.1 }, "note": "the forge's sheet on the roof (sheet_metal): no rain through, no fire from a torch; a store under it keeps dry and holds more" }
   }
 }

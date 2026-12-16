@@ -601,6 +601,9 @@ int GBTest_visuals(int, char**)
 		Check(StyleOf(lib, true, took({ { "slate", 10.0f } }), 10.0f).second == "roof_slate", "a slate roof");
 		Check(StyleOf(lib, true, took({ { "iron_ingot", 10.0f } }), 10.0f).second == "roof_metal", "a sheet roof");
 		Check(StyleOf(lib, true, took({ { "reed", 8.0f } }), 10.0f).first.empty(), "a reed roof is the thatch");
+		Check(StyleOf(lib, false, took({ { "lime", 8.0f }, { "glass", 4.0f }, { "wood", 4.0f } }), 16.0f).second == "wall_glazed", "a little glass in plastered walls glazes them (its own share)");
+		Check(StyleOf(lib, false, took({ { "lime", 12.0f } }), 12.0f).second == "wall_lime", "lime alone is lime");
+		Check(StyleOf(lib, true, took({ { "iron_sheet", 8.0f }, { "wood", 4.0f } }), 12.0f).second == "roof_metal", "an iron sheet roof is the sheet");
 		std::set<std::string> items;
 		for (const auto* list : { &lib.Styles.Walls, &lib.Styles.Roofs })
 			for (const auto& [id, st] : *list)

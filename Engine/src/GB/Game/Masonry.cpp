@@ -41,9 +41,48 @@ namespace GB
 		const Json doc = Json::parse(json, nullptr, false);
 		if (doc.is_discarded() || !doc.is_object()) return "the content is not a JSON object";
 		const auto section = doc.find("stones");
-		if (section == doc.end()) return {};
-		if (!section->is_object()) return "stones: expected an object of kinds of stone";
+		const auto fittings = doc.find("fittings");
+		if (section == doc.end() && fittings == doc.end()) return {};
+		if (section != doc.end() && !section->is_object()) return "stones: expected an object of kinds of stone";
+		if (fittings != doc.end() && !fittings->is_object()) return "fittings: expected an object of refined materials";
 		MasonryRules r = live;
+		auto readGives = [](const Json& o, const std::string& where, EnsembleGives& g) -> std::string
+		{
+			const auto gives = o.find("gives");
+			if (gives == o.end()) return {};
+			if (!gives->is_object()) return where + ".gives: expected an object";
+			for (const auto& [key, v] : gives->items())
+			{
+				static const std::set<std::string> kKeys = { "warmth", "culture", "rest", "healing", "defense", "storeCap", "keep", "mood" };
+				if (!kKeys.count(key)) return where + ".gives: unknown key '" + key + "'";
+			}
+			float cap = 0.0f;
+			std::string error;
+			if (!Number(*gives, "warmth", g.Warmth, 0.0f, 5.0f, error, where + ".gives") || !Number(*gives, "culture", g.Culture, 0.0f, 5.0f, error, where + ".gives")
+				|| !Number(*gives, "rest", g.Rest, 0.0f, 5.0f, error, where + ".gives") || !Number(*gives, "healing", g.Healing, 0.0f, 10.0f, error, where + ".gives")
+				|| !Number(*gives, "defense", g.Defense, 0.0f, 10.0f, error, where + ".gives") || !Number(*gives, "storeCap", cap, 0.0f, 1000.0f, error, where + ".gives")
+				|| !Number(*gives, "keep", g.Keep, 0.05f, 1.0f, error, where + ".gives") || !Number(*gives, "mood", g.Mood, 1.0f, 2.0f, error, where + ".gives"))
+				return error;
+			g.StoreCap = static_cast<int>(cap);
+			return {};
+		};
+		if (fittings != doc.end())
+			for (const auto& [id, o] : fittings->items())
+			{
+				const std::string where = "fittings." + id;
+				if (!o.is_object()) return where + ": expected an object";
+				for (const auto& [key, v] : o.items())
+					if (key != "name" && key != "item" && key != "full" && key != "gives" && key != "note") return where + ": unknown key '" + key + "'";
+				Fitting f;
+				f.Id = id;
+				f.Name = o.value("name", id);
+				f.Item = o.value("item", id);
+				std::string error;
+				if (!Number(o, "full", f.Full, 0.5f, 1000.0f, error, where)) return error;
+				if (std::string why = readGives(o, where, f.Gives); !why.empty()) return why;
+				r.Fittings[id] = std::move(f);
+			}
+		if (section != doc.end())
 		for (const auto& [id, o] : section->items())
 		{
 			const std::string where = "stones." + id;
@@ -55,24 +94,7 @@ namespace GB
 			k.Name = o.value("name", id);
 			k.Item = o.value("item", "");
 			if (k.Item.empty()) return where + ".item: the item a rock of it gives";
-			if (const auto gives = o.find("gives"); gives != o.end())
-			{
-				if (!gives->is_object()) return where + ".gives: expected an object";
-				for (const auto& [key, v] : gives->items())
-				{
-					static const std::set<std::string> kKeys = { "warmth", "culture", "rest", "healing", "defense", "storeCap", "keep", "mood" };
-					if (!kKeys.count(key)) return where + ".gives: unknown key '" + key + "'";
-				}
-				EnsembleGives& g = k.Gives;
-				float cap = 0.0f;
-				std::string error;
-				if (!Number(*gives, "warmth", g.Warmth, 0.0f, 5.0f, error, where + ".gives") || !Number(*gives, "culture", g.Culture, 0.0f, 5.0f, error, where + ".gives")
-					|| !Number(*gives, "rest", g.Rest, 0.0f, 5.0f, error, where + ".gives") || !Number(*gives, "healing", g.Healing, 0.0f, 10.0f, error, where + ".gives")
-					|| !Number(*gives, "defense", g.Defense, 0.0f, 10.0f, error, where + ".gives") || !Number(*gives, "storeCap", cap, 0.0f, 1000.0f, error, where + ".gives")
-					|| !Number(*gives, "keep", g.Keep, 0.05f, 1.0f, error, where + ".gives") || !Number(*gives, "mood", g.Mood, 1.0f, 2.0f, error, where + ".gives"))
-					return error;
-				g.StoreCap = static_cast<int>(cap);
-			}
+			if (std::string why = readGives(o, where, k.Gives); !why.empty()) return why;
 			r.Kinds[id] = std::move(k);
 		}
 		live = std::move(r);
@@ -129,13 +151,36 @@ namespace GB
 		return o;
 	}
 
+	EnsembleGives Combined(const EnsembleGives& a, const EnsembleGives& b)
+	{
+		EnsembleGives o;
+		o.Warmth = a.Warmth + b.Warmth;
+		o.Culture = a.Culture + b.Culture;
+		o.Rest = a.Rest + b.Rest;
+		o.Healing = a.Healing + b.Healing;
+		o.Defense = a.Defense + b.Defense;
+		o.StoreCap = a.StoreCap + b.StoreCap;
+		o.Keep = a.Keep * b.Keep;
+		o.Mood = a.Mood * b.Mood;
+		o.Build = a.Build * b.Build;
+		return o;
+	}
+
+	std::vector<std::pair<const Fitting*, float>> FittingsOfBuilding(const MasonryRules& rules, const std::function<float(const std::string& item)>& built)
+	{
+		std::vector<std::pair<const Fitting*, float>> out;
+		for (const auto& [id, f] : rules.Fittings)
+			if (const float n = built(f.Item); n > 0.0f) out.emplace_back(&f, std::min(1.0f, n / f.Full));
+		return out;
+	}
+
 	const MasonryRules& ClanMasonry::Rules() const { return m_Rules ? *m_Rules : DefaultMasonryRules(); }
 
 	const std::vector<ClanMasonry::Piece>& ClanMasonry::Pieces(const TribeContext& ctx) const
 	{
 		if (!ctx.World.Buildings || !ctx.World.Gameplay) { m_Cache.clear(); return m_Cache; }
 		const MasonryRules& rules = Rules();
-		if (rules.Kinds.empty()) { m_Cache.clear(); return m_Cache; }
+		if (rules.Kinds.empty() && rules.Fittings.empty()) { m_Cache.clear(); return m_Cache; }
 		if (m_At >= 0.0 && ctx.Time >= m_At && ctx.Time - m_At < 1.0) return m_Cache;
 		m_At = ctx.Time;
 		m_Cache.clear();
@@ -146,13 +191,16 @@ namespace GB
 			if (!a) continue;
 			Piece piece;
 			piece.Stone = StoneOfBuilding(rules, *a);
-			if (!piece.Stone.Kind) continue;
+			const AttributeSet& at = a->Attributes();
+			piece.Fitted = FittingsOfBuilding(rules, [&](const std::string& item) { const std::string name = "Built." + item; return at.Has(name) ? at.Base(name) : 0.0f; });
+			if (!piece.Stone.Kind && piece.Fitted.empty()) continue;
 			piece.Name = p.Name;
 			piece.Building = p.Def->Id;
 			piece.Pos = p.Pos;
 			piece.Reach = p.Def->Radius() + 3.0f;
 			piece.Store = p.Def->StoreCap > 0 || p.Def->FoodCap > 0 || !p.Def->Store.empty();
-			piece.Gives = GivesAt(piece.Stone.Kind->Gives, piece.Stone.Share);
+			if (piece.Stone.Kind) piece.Gives = GivesAt(piece.Stone.Kind->Gives, piece.Stone.Share);
+			for (const auto& [f, share] : piece.Fitted) piece.Gives = Combined(piece.Gives, GivesAt(f->Gives, share));
 			m_Cache.push_back(std::move(piece));
 		}
 		return m_Cache;
@@ -184,11 +232,21 @@ namespace GB
 		char b[64];
 		for (const Piece& p : Pieces(ctx))
 		{
-			std::snprintf(b, sizeof b, " %.0f%% of %d", static_cast<double>(100.0f * p.Stone.Share), p.Stone.Units);
-			s += p.Name + " (" + p.Building + "): " + p.Stone.Kind->Id + b + " - " + DescribeGives(p.Gives) + "\n";
+			std::string what;
+			if (p.Stone.Kind)
+			{
+				std::snprintf(b, sizeof b, " %.0f%% of %d", static_cast<double>(100.0f * p.Stone.Share), p.Stone.Units);
+				what = p.Stone.Kind->Id + b;
+			}
+			for (const auto& [f, share] : p.Fitted)
+			{
+				std::snprintf(b, sizeof b, " %.0f%%", static_cast<double>(100.0f * share));
+				what += (what.empty() ? "" : ", ") + f->Id + b;
+			}
+			s += p.Name + " (" + p.Building + "): " + what + " - " + DescribeGives(p.Gives) + "\n";
 		}
 		const EnsembleGives total = Bonus(ctx);
-		s += Pieces(ctx).empty() ? std::string("no building of a kind of stone\n") : "the clan: " + DescribeGives(total) + "\n";
+		s += Pieces(ctx).empty() ? std::string("no building of a kind of stone or with a fitting\n") : "the clan: " + DescribeGives(total) + "\n";
 		return s;
 	}
 }

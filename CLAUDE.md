@@ -153,7 +153,13 @@
   `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. **Estilos de casas** (ocho, por
   el material de paredes y techo: ver «Piezas visuales»; techos vestidos rectos con `Smoothed`/`RidgeShell` en SceneVisuals; texturas `rubble`,
   `slabs`, `shingles`, `logs`, `plaster`, `tiles`, `half_timber`, `corrugated`; `SiteDemand` pide un sustituto con receta solo si el clan lo guarda,
-  `RecipeBook::Makes`). Ventanas y cristal bajo la chapa (`windows` de `wall_glazed`). Falta de los estilos: que la IA prefiera un estilo y la cúpula del horno. Falta: que la IA elija la
+  `RecipeBook::Makes`). Ventanas y cristal bajo la chapa (`windows` de `wall_glazed`). **Materiales refinados** (2026-12-16):
+  `glass` (vidrio: arena, cal y carbón en el horno; técnica `glassmaking`, escalón 4, y edad `glass` de `ages`, que manda prospectores a por arena) e
+  `iron_sheet` (chapa: lingote de hierro y carbón en la forja; `sheet_metal`, en `later.json`, abre la casa de cristal `glass_house`, cuyas paredes
+  piden vidrio y su techo chapa). `fittings` de `stones.json` (`Fitting`, `FittingsOfBuilding`, `Combined` en Masonry.h): lo que un edificio tomó
+  de cada material refinado da sus bonos genéricos (vidrio: descanso, compañía, curación, ánimo; chapa: calor, conserva, `storeCap`, defensa) con
+  los de su piedra. Un estilo tiene su propio `share` (vidrio 0,15: un poco de vidrio pone ventanas); los techos aceptan chapa en lugar de hierro
+  en lingotes. Falta: ver en una partida larga que la IA llega a hacer vidrio y chapa. Falta de los estilos: que la IA prefiera un estilo y la cúpula del horno. Falta: que la IA elija la
   piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.
 - **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
   de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de
@@ -164,7 +170,7 @@
 - **Atalaya (`watchtower`) y despensa de tinajas (`jar_store`)** (2026-11-03, ../documentation/01_diseno/PROGRESION.md §4.1): datos, C++ y visuales escritos y renders en
   `../documentation/img/edificios/`. Compila en Release y `ctest -C Release` pasa salvo los fallos ya conocidos (`editor_*`, `golden_images hills_grass_trees`).
   Falta: compilar con `-DGB_WARNINGS_AS_ERRORS=ON` y la Debug, y ver en una partida larga (o QA de simulación) que el planificador los levanta.
-- `settlement_test` comprueba el número exacto de edificios (`file.size() == 60`): subirlo al añadir uno.
+- `settlement_test` comprueba el número exacto de edificios (`file.size() == 61`): subirlo al añadir uno.
 - Vasijas como objeto (contenedor del almacén) hechas en el horno: hoy las tinajas de la despensa son ladrillo cocido y arcilla.
 - Huecos del árbol sin edificio: `fishing`, `trapping`, `butchery`, `shamanism`, `storytelling` (../documentation/01_diseno/PROGRESION.md §6.8). Corral (sin animales de cría) y pozo de piedra.
 - **Obras en el terreno** (`GB/Game/Earthworks.h`, pestaña «Obras» de la colonia en `Editor/src/ColonyWorks.cpp`, `game works ...`, test `earthworks`):

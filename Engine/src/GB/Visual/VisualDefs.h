@@ -237,6 +237,7 @@ namespace GB
 		std::string Material;
 		bool OfKind = false;
 		std::string Walls;   // a roof's: the material of the walls under it when they have no style of their own ("walls"; "" = keep them)
+		float Share = 0.0f;  // its own share of the part it needs ("share"; 0 = VisualStyles::Share): glass shows from a little of it
 		bool operator==(const VisualStyle&) const = default;
 	};
 	struct VisualStyles

@@ -208,6 +208,8 @@
     { "id": "copper_awl", "name": "Copper awl", "category": "resource", "weight": 0.2, "stack": 10, "tags": [ "Item.Resource.Metal.Copper.Awl" ] },
     { "id": "copper_beads", "name": "Copper beads", "category": "resource", "weight": 0.1, "stack": 30, "tags": [ "Item.Resource.Metal.Copper.Beads" ] },
     { "id": "charcoal", "name": "Charcoal", "category": "resource", "weight": 0.6, "stack": 20, "tags": [ "Item.Resource.Fuel.Charcoal" ], "fuel": 3 },
+    { "id": "glass", "name": "Glass", "category": "resource", "weight": 1.0, "stack": 10, "tags": [ "Item.Resource.Glass" ] },
+    { "id": "iron_sheet", "name": "Iron sheet", "category": "resource", "weight": 2.0, "stack": 10, "tags": [ "Item.Resource.Metal.Sheet" ] },
     { "id": "bellows_bag", "name": "Bellows", "category": "resource", "weight": 1.5, "stack": 4, "tags": [ "Item.Resource.Tool.Bellows" ] },
     { "id": "clay_mould", "name": "Clay mould", "category": "resource", "weight": 1.0, "stack": 10, "tags": [ "Item.Resource.Pottery.Mould" ] },
     { "id": "copper_dagger", "name": "Copper dagger", "category": "resource", "weight": 0.6, "stack": 5, "tags": [ "Item.Resource.Metal.Copper.Dagger" ] },

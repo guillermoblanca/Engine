@@ -4,7 +4,7 @@
     "town_hall": { "name": "Town hall", "rank": "town", "zone": "civic", "footprint": [ 3.6, 3.0 ], "culture": 0.6, "aura": 4.0, "layout": { "lot": true },
       "phases": [ { "name": "base", "work": 12.0, "needs": { "stone": 10 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "slab" },
                   { "name": "walls", "work": 12.0, "needs": { "wood": 8, "daub": 4 }, "substitutes": { "wood": [ "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-                  { "name": "roof", "work": 8.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "wood": [ "log", "plank" ], "reed": [ "branch", "reed_mat", "plank", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" } ],
+                  { "name": "roof", "work": 8.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "wood": [ "log", "plank" ], "reed": [ "branch", "reed_mat", "plank", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" } ],
       "color": [ 0.58, 0.46, 0.34 ] },
     "shelter": {
       "zone": "homes",
@@ -13,7 +13,7 @@
       "phases": [
         { "name": "foundation", "work": 6.0, "needs": { "stone": 3 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood", "branch" ] }, "part": "slab" },
         { "name": "frame", "work": 12.0, "needs": { "branch": 6 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" },
-        { "name": "roof", "work": 10.0, "needs": { "reed": 4, "fiber": 3 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 10.0, "needs": { "reed": 4, "fiber": 3 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "shelter": 3,
       "rest": 0.2,
@@ -29,7 +29,7 @@
       "phases": [
         { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood", "branch" ] }, "part": "slab" },
         { "name": "frame", "work": 20.0, "needs": { "branch": 16 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" },
-        { "name": "roof", "work": 18.0, "needs": { "reed": 16, "fiber": 8 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 18.0, "needs": { "reed": 16, "fiber": 8 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "shelter": 12,
       "rest": 0.15,
@@ -43,7 +43,7 @@
       "phases": [
         { "name": "floor", "work": 8.0, "needs": { "stone": 4, "wood": 2 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "branch" ] }, "part": "slab" },
         { "name": "walls", "work": 10.0, "needs": { "branch": 6 }, "substitutes": { "branch": [ "wood", "log", "plank" ] }, "part": "walls" },
-        { "name": "roof", "work": 8.0, "needs": { "reed": 4 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 8.0, "needs": { "reed": 4 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "store": "stockpile",
       "color": [ 0.5, 0.36, 0.2 ]
@@ -87,7 +87,7 @@
         { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood", "branch" ] }, "part": "slab" },
         { "name": "frame", "work": 12.0, "needs": { "branch": 6, "wood": 2 }, "part": "posts" },
         { "name": "walls", "work": 14.0, "needs": { "branch": 6, "daub": 6 }, "substitutes": { "branch": [ "wood", "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-        { "name": "roof", "work": 10.0, "needs": { "reed": 8, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 10.0, "needs": { "reed": 8, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "shelter": 4,
       "rest": 0.3,
@@ -106,7 +106,7 @@
         { "name": "footings", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood" ] }, "part": "slab" },
         { "name": "frame", "work": 16.0, "needs": { "wood": 10, "cordage": 2 }, "part": "posts" },
         { "name": "walls", "work": 16.0, "needs": { "branch": 10, "daub": 8 }, "substitutes": { "branch": [ "wood", "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-        { "name": "roof", "work": 12.0, "needs": { "reed": 12 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 12.0, "needs": { "reed": 12 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "tech": "timber_framing",
       "shelter": 10,
@@ -125,7 +125,7 @@
         { "name": "foundation", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood" ] }, "part": "slab" },
         { "name": "frame", "work": 14.0, "needs": { "branch": 10, "wood": 4 }, "part": "posts" },
         { "name": "walls", "work": 16.0, "needs": { "branch": 8, "daub": 10 }, "substitutes": { "branch": [ "wood", "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-        { "name": "roof", "work": 12.0, "needs": { "reed": 14, "fiber": 4 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 12.0, "needs": { "reed": 14, "fiber": 4 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "tech": "storytelling",
       "shelter": 8,
@@ -143,7 +143,7 @@
         { "name": "footings", "work": 10.0, "needs": { "stone": 8 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood" ] }, "part": "slab" },
         { "name": "frame", "work": 18.0, "needs": { "wood": 10, "cordage": 3 }, "part": "posts" },
         { "name": "walls", "work": 18.0, "needs": { "branch": 10, "daub": 8 }, "substitutes": { "branch": [ "wood", "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-        { "name": "roof", "work": 14.0, "needs": { "reed": 10, "reed_mat": 3 }, "substitutes": { "reed": [ "branch", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 14.0, "needs": { "reed": 10, "reed_mat": 3 }, "substitutes": { "reed": [ "branch", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "shelter": 8,
       "rest": 0.35,
@@ -158,7 +158,7 @@
       "footprint": [ 2.0, 2.0 ],
       "phases": [
         { "name": "pit", "work": 12.0, "needs": { "stone": 2 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood", "branch" ] }, "part": "slab" },
-        { "name": "lining", "work": 6.0, "needs": { "reed": 4, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "lining", "work": 6.0, "needs": { "reed": 4, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "storeCap": 10,
       "foodCap": 150,
@@ -173,7 +173,7 @@
         { "name": "stilts", "work": 10.0, "needs": { "wood": 4, "stone": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "branch" ] }, "part": "posts" },
         { "name": "floor", "work": 8.0, "needs": { "wood": 3, "branch": 4 }, "part": "slab" },
         { "name": "walls", "work": 10.0, "needs": { "branch": 6, "daub": 4 }, "substitutes": { "branch": [ "wood", "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-        { "name": "roof", "work": 8.0, "needs": { "reed": 6 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 8.0, "needs": { "reed": 6 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "storeCap": 20,
       "foodCap": 1500,
@@ -214,7 +214,7 @@
       "footprint": [ 2.2, 1.6 ],
       "phases": [
         { "name": "frame", "work": 8.0, "needs": { "branch": 6 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" },
-        { "name": "cover", "work": 8.0, "needs": { "reed": 4, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "cover", "work": 8.0, "needs": { "reed": 4, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "station": "smoking_rack",
       "workshop": { "workers": 1, "input": 12, "output": 8, "area": 0 },
@@ -250,7 +250,7 @@
       "footprint": [ 2.4, 2.0 ],
       "phases": [
         { "name": "frame", "work": 6.0, "needs": { "branch": 6 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" },
-        { "name": "roof", "work": 6.0, "needs": { "reed": 3 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 6.0, "needs": { "reed": 3 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "works": [ "wood", "branch" ], "worksAt": 150, "storeCap": 20,
       "layout": { "seek": [ "forest" ] },
@@ -328,7 +328,7 @@
         { "name": "footings", "work": 8.0, "needs": { "stone": 6 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood" ] }, "part": "slab" },
         { "name": "legs", "work": 16.0, "needs": { "wood": 6, "cordage": 3 }, "part": "posts" },
         { "name": "platform", "work": 12.0, "needs": { "wood": 3, "branch": 6 }, "part": "slab" },
-        { "name": "parapet", "work": 12.0, "needs": { "stake": 8, "reed": 4 }, "substitutes": { "stake": [ "wood" ], "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "parapet", "work": 12.0, "needs": { "stake": 8, "reed": 4 }, "substitutes": { "stake": [ "wood" ], "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "defense": 1.0,
       "color": [ 0.44, 0.32, 0.2 ]
@@ -367,7 +367,7 @@
       "phases": [
         { "name": "floor", "work": 10.0, "needs": { "stone": 4, "fired_brick": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "slab" },
         { "name": "walls", "work": 12.0, "needs": { "branch": 6, "daub": 6 }, "substitutes": { "branch": [ "wood", "log", "plank" ], "daub": [ "clay", "mud_brick", "lime", "fired_brick", "stone", "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "walls" },
-        { "name": "roof", "work": 10.0, "needs": { "reed": 8, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" },
+        { "name": "roof", "work": 10.0, "needs": { "reed": 8, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" },
         { "name": "jars", "work": 8.0, "needs": { "fired_brick": 4, "clay": 4 }, "part": "table" }
       ],
       "storeCap": 30,
@@ -398,7 +398,7 @@
       "footprint": [ 3.2, 3.2 ],
       "phases": [
         { "name": "frame", "work": 10.0, "needs": { "branch": 8 }, "substitutes": { "branch": [ "wood" ] }, "part": "posts" },
-        { "name": "roof", "work": 10.0, "needs": { "reed": 6, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 10.0, "needs": { "reed": 6, "fiber": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "culture": 0.12,
       "aura": 4.0,
@@ -440,7 +440,7 @@
       "phases": [
         { "name": "foundation", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood", "branch" ] }, "part": "slab" },
         { "name": "frame", "work": 14.0, "needs": { "wood": 4, "branch": 6 }, "part": "posts" },
-        { "name": "roof", "work": 12.0, "needs": { "reed": 6, "fiber": 3 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 12.0, "needs": { "reed": 6, "fiber": 3 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "shelter": 5,
       "rest": 0.25,
@@ -470,7 +470,7 @@
       "phases": [
         { "name": "foundation", "work": 8.0, "needs": { "stone": 5 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "wood" ] }, "part": "slab" },
         { "name": "frame", "work": 12.0, "needs": { "wood": 5 }, "substitutes": { "wood": [ "log" ] }, "part": "posts" },
-        { "name": "roof", "work": 10.0, "needs": { "reed": 5, "hide": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" }
+        { "name": "roof", "work": 10.0, "needs": { "reed": 5, "hide": 2 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" }
       ],
       "culture": 0.08,
       "aura": 3.0,
@@ -489,6 +489,13 @@
       "aura": 6.0,
       "color": [ 0.3, 0.45, 0.25 ]
     },
+    "glass_house": { "name": "Glass house", "settles": true, "footprint": [ 7.2, 4.8 ], "zone": "homes",
+      "phases": [
+        { "name": "floor", "work": 10.0, "needs": { "stone": 6, "plank": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ], "plank": [ "wood" ] }, "part": "slab" },
+        { "name": "frame", "work": 12.0, "needs": { "log": 6 }, "substitutes": { "log": [ "wood" ] }, "part": "posts" },
+        { "name": "walls", "work": 24.0, "needs": { "lime": 8, "glass": 4, "wood": 4 }, "substitutes": { "lime": [ "clay", "fired_brick" ] }, "part": "walls" },
+        { "name": "roof", "work": 14.0, "needs": { "iron_sheet": 8, "wood": 4 }, "part": "roof" } ],
+      "tech": "sheet_metal", "shelter": 6, "rest": 0.5, "warmth": 0.7, "supersedes": [ "longhouse", "hut", "shelter" ], "color": [ 0.86, 0.86, 0.82 ] },
     "timber_house": {
       "name": "Timber house",
       "settles": true,
@@ -1329,7 +1336,7 @@
       "module": { "slots": [ "corner", "wall" ], "standalone": false, "category": "kitchen" } },
     "lean_to_bench": { "name": "Lean-to bench", "zone": "craft", "footprint": [ 1.8, 1.2 ],
       "phases": [ { "name": "bench", "work": 6.0, "needs": { "wood": 3, "stone": 2 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz", "branch" ] }, "part": "table" },
-                  { "name": "roof", "work": 8.0, "needs": { "branch": 4, "reed": 6, "cordage": 1 }, "substitutes": { "branch": [ "wood" ], "reed": [ "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" } ],
+                  { "name": "roof", "work": 8.0, "needs": { "branch": 4, "reed": 6, "cordage": 1 }, "substitutes": { "branch": [ "wood" ], "reed": [ "reed_mat", "plank", "wood", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" } ],
       "station": "workbench", "color": [ 0.55, 0.4, 0.22 ],
       "module": { "slots": [ "lean_to" ], "standalone": false, "category": "craft" },
       "workshop": { "workers": 1, "input": 12, "output": 8, "area": 40,
@@ -1357,12 +1364,12 @@
     "cellar": { "name": "Jar cellar", "zone": "food", "footprint": [ 2.6, 2.4 ],
       "phases": [ { "name": "pit", "work": 12.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "slab" },
                   { "name": "jars", "work": 6.0, "needs": { "storage_jar": 4 }, "substitutes": { "storage_jar": [ "glazed_jar" ] }, "part": "table" },
-                  { "name": "cover", "work": 8.0, "needs": { "wood": 3, "reed": 4 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" } ],
+                  { "name": "cover", "work": 8.0, "needs": { "wood": 3, "reed": 4 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" } ],
       "storeCap": 15, "keep": 0.4, "color": [ 0.5, 0.4, 0.3 ] },
     "mudbrick_house": { "name": "Mud-brick house", "settles": true, "zone": "homes", "footprint": [ 4.0, 3.6 ],
       "phases": [ { "name": "footings", "work": 8.0, "needs": { "stone": 4 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "slab" },
                   { "name": "walls", "work": 16.0, "needs": { "mud_brick": 10, "mortar": 4 }, "substitutes": { "mortar": [ "clay", "lime" ] }, "part": "walls" },
-                  { "name": "roof", "work": 10.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "slate", "fired_brick", "iron_ingot" ] }, "part": "roof" } ],
+                  { "name": "roof", "work": 10.0, "needs": { "wood": 4, "reed": 6 }, "substitutes": { "reed": [ "branch", "reed_mat", "plank", "slate", "fired_brick", "iron_sheet" ] }, "part": "roof" } ],
       "shelter": 5, "rest": 0.35, "warmth": 0.5, "color": [ 0.66, 0.52, 0.38 ] },
     "stone_circle": { "zone": "sacred", "name": "Stone circle", "footprint": [ 5.0, 5.0 ],
       "phases": [ { "name": "stones", "work": 20.0, "needs": { "granite": 6, "stone": 6, "sledge": 1 }, "substitutes": { "stone": [ "basalt", "slate", "marble", "quartz" ] }, "part": "slab" } ],

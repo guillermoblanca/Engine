@@ -170,6 +170,8 @@
     { "id": "copper_awl", "inputs": { "copper_ore": 1 }, "output": "copper_awl", "count": 2, "station": "workbench", "ability": "Craft" },
     { "id": "copper_beads", "inputs": { "copper_ore": 1, "wood": 1 }, "output": "copper_beads", "count": 4, "station": "hearth", "ability": "Craft" },
     { "id": "charcoal", "inputs": { "wood": 3 }, "output": "charcoal", "count": 2, "station": "kiln", "ability": "Craft" },
+    { "id": "glass", "inputs": { "sand": 3, "lime": 1, "charcoal": 1 }, "output": "glass", "count": 2, "station": "kiln", "ability": "Craft" },
+    { "id": "iron_sheet", "inputs": { "iron_ingot": 1, "charcoal": 1 }, "output": "iron_sheet", "count": 2, "station": "forge", "ability": "Craft" },
     { "id": "bellows_bag", "inputs": { "hide": 2, "wood": 1 }, "output": "bellows_bag", "count": 1, "station": "tannery", "ability": "Craft" },
     { "id": "clay_mould", "inputs": { "clay": 2 }, "output": "clay_mould", "count": 1, "station": "kiln", "ability": "Craft" },
     { "id": "copper_dagger", "inputs": { "clay_mould": 1, "copper_ingot": 1 }, "output": "copper_dagger", "count": 1, "station": "forge", "ability": "Craft" },
