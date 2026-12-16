@@ -54,6 +54,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 
@@ -864,6 +865,14 @@ int main(int argc, char** argv)
 				if (def.Name == s.Building) { pieces.push_back({ &def, s.Pos, s.Yaw, s.State.Done }); break; }
 		return pieces;
 	};
+	std::map<const GB::Tribe*, std::set<std::string>> rebuilt;   // in-place upgrades seen during the run
+	auto tribesNow = [&run]
+	{
+		std::vector<const GB::Tribe*> now;
+		if (run.Clans().Count() > 1) for (const auto& c : run.Clans().All()) now.push_back(c->Folk);
+		else now.push_back(&run.Brain());
+		return now;
+	};
 	auto writeLayout = [&](const std::string& file)   // --layout=<file.csv>: every building, by clan, in its village's frame
 	{
 		if (file.empty()) return;
@@ -909,6 +918,9 @@ int main(int argc, char** argv)
 				for (const GB::TribeMember& m : t->Members()) if (!m.Dead) livedFor[t] += chunk;   // T277
 			}
 		}
+		if (report) for (const GB::Tribe* t : tribesNow())   // the log is a ring: keep each rebuilding as it happens
+			for (const std::string& line : t->Log())
+				if (const size_t at = line.find(" becomes "); at != std::string::npos && line.find(": ", at) != std::string::npos) rebuilt[t].insert(line);
 		if (report && run.Clans().Count() > 0) alerts.Look(run.Clans(), alertRules);   // T220: the god's alerts, read off the clans (nothing in the run reads them)
 		const std::vector<int> alive = AliveByClan(run);
 		peakAlive.resize(alive.size(), 0);
@@ -1009,8 +1021,7 @@ int main(int argc, char** argv)
 						static_cast<double>(core), static_cast<double>(frame.Grow), static_cast<double>(edge), past, pieces.size());
 					std::string ups;
 					int upgrades = 0;
-					for (const std::string& line : t->Log())
-						if (const size_t at = line.find(" becomes "); at != std::string::npos && line.find(": ", at) != std::string::npos)
+					for (const std::string& line : rebuilt[t])
 						{
 							++upgrades;
 							if (upgrades <= 6) ups += (ups.empty() ? "" : "; ") + line.substr(7);
