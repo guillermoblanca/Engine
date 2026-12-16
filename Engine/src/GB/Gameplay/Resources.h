@@ -72,6 +72,31 @@ namespace GB
 		static bool ExtraRoll(AbilitySystemComponent& node, const ResourceNodeDef& def);
 		// T343: Update binds the nodes made since Bind (or since it last looked: the scene's systems changed), as Bind did the others.
 		void BindNew(GameplayWorld& gameplay) const;
+
+		// ---- T419 (ARRANQUE_NOMADA §D3.6): what a node turns into
+		// The growth timer of a planted node (seconds of growth, at the season's rate) and the tree of the world that will draw it when it is a
+		// tree (its variant; a seedling has no tree to read it from). Saved with the node's attributes.
+		static constexpr const char* kGrowAttribute = "Grow";
+		static constexpr const char* kVariantAttribute = "TreeVariant";
+		// Makes a node made now grow (its definition's growsInto): gives its entity, before its ability system is made from it, the timer at 0
+		// and the variant (-1: none known). A node without the timer never grows (the wild young trees of the map).
+		static void Plant(Entity& node, int variant);
+		// The species a variant of the world's trees draws ("oak"; "" = unknown): a grown tree becomes the node of that species (TreeNodeOf)
+		// instead of the plain node its data names. Unset: the node the data names.
+		void SetTreeSpecies(std::function<std::string(int variant)> species) { m_Species = std::move(species); }
+		// The nodes' changes, after Update: a planted node whose timer reached its growsInto seconds becomes that node (a seedling a young tree,
+		// a young tree a tree), its timer running at `rate` (the season's: nothing grows in winter); an empty node with onEmpty becomes its node
+		// (a felled tree its stump, drawn where it stood) or goes ("remove": a stump dug out). The new node keeps the old one's place, turn and
+		// tree, and its name's prefix and number ("scenery oak tree 12" -> "scenery stump 12"). Returns how many nodes changed. Deterministic
+		// (the scene's order of the nodes); nothing changes while no node has a growsInto or an onEmpty.
+		int Turn(GameplayWorld& gameplay, EntityWorld& entities, float dt, float rate = 1.0f) const;
+		// The name a node of type `to` takes in place of the node `name` of type `from` (its prefix and number kept); "" when the name is not
+		// one of `from`.
+		static std::string TurnedName(const std::string& name, const std::string& from, const std::string& to);
+		// The last changes Turn made, oldest first ("scenery birch tree 408 -> scenery stump 408"; "scenery stump 408 goes"), at most kTurnedKept
+		// (not saved: for the editor's `resources turned` and the tests).
+		static constexpr size_t kTurnedKept = 32;
+		const std::vector<std::string>& Turned() const { return m_Turned; }
 	private:
 		void Attach(AbilitySystemComponent* node) const;   // its listener of Event.Resource.Gather (the yield)
 		// T400: the definition of a node, by its kind tag "Resource.Node.<id>" (the first of m_Defs, in id order, that it holds); null for none.
@@ -86,6 +111,8 @@ namespace GB
 		std::map<std::string, ResourceNodeDef> m_Defs;
 		mutable TaggedSystems m_Nodes{ { "Resource.Node" } };   // (walked every tick: kept until the scene's systems change)
 		Yield m_Yield;
+		std::function<std::string(int)> m_Species;   // T419: SetTreeSpecies
+		mutable std::vector<std::string> m_Turned;   // T419: Turned
 		mutable std::map<const AbilitySystemComponent*, BoundNode> m_Bound;   // T343: the nodes with the listener (their name: a new one may take a freed address; T400: and definition)
 		mutable uint64_t m_BoundRevision = 0;
 		mutable std::vector<NodeInfo> m_NodeInfos;   // T400: NodeInfos, for the list of m_NodeInfosWorld at m_NodeInfosRevision

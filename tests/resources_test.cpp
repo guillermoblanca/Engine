@@ -143,8 +143,14 @@ int GBTest_resources(int, char**)
 			for (const char* tree : { "tree 1", "tree 2", "tree 3" }) inBounds = inBounds && f.Amount(tree) >= 0 && f.Amount(tree) <= 5;
 		}
 		Check(inBounds, "amounts stay between zero and capacity");
-		Check(f.Amount("tree 1") == 5 && f.Amount("tree 2") == 5 && f.Amount("tree 3") == 5, "ten minutes regrow every tree (1 wood per 30 s)");
-		Check(!f.Gameplay.Find("tree 2")->HasTag("State.Depleted"), "regrown trees are no longer depleted");
+		// T419 (ARRANQUE_NOMADA §D3.6): a felled tree never grows back; felled to the end it gave its seed and becomes a stump (Turn)
+		Check(f.Amount("tree 1") == 0 && f.Amount("tree 2") == 0 && f.Amount("tree 3") == 0, "ten minutes on, no tree has grown back");
+		Check(f.Bag.Count("tree_seed") == 6, "each tree felled to the end gave 2 tree seed");
+		Check(f.Rules.Turn(f.Gameplay, f.Entities, 1.0f / 60.0f) == 3 && !f.Gameplay.Find("tree 2") && f.Gameplay.Find("stump 2") && f.Amount("stump 2") == 1,
+			"each is a stump where it stood (1 wood)");
+		f.Frames(2);
+		Check(f.Do("Chop", "stump 2") && f.Amount("stump 2") <= 0, "the stump is dug out with the axe");
+		Check(f.Rules.Turn(f.Gameplay, f.Entities, 1.0f / 60.0f) == 1 && !f.Gameplay.Find("stump 2") && f.Entities.FindByName("stump 2") == NullEntity, "and goes: the place is free");
 	}
 
 	// Nothing regrows in deep winter (rate 0), and the timer is part of the node (an attribute), so it is saved with it.

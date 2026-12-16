@@ -458,7 +458,32 @@ namespace GB
 					d.PerGather = o.value("perGather", 1);
 					d.RegenSeconds = o.value("regenSeconds", 0.0f);
 					d.Regen = o.value("regen", 1);
-					if (d.Capacity < 1 || d.PerGather < 1 || d.Regen < 1 || d.RegenSeconds < 0.0f) return "node '" + d.Id + "': capacity, perGather and regen must be at least 1";
+					if (auto gi = o.find("growsInto"); gi != o.end())   // T419
+					{
+						if (!gi->is_object()) return "node '" + d.Id + "': growsInto must be an object { node, seconds }";
+						str(*gi, "node", d.GrowsInto);
+						d.GrowSeconds = gi->value("seconds", 0.0f);
+						if (d.GrowsInto.empty() || d.GrowsInto == d.Id || !(d.GrowSeconds >= 1.0f && d.GrowSeconds <= 1e6f)) return "node '" + d.Id + "': growsInto needs another node and seconds between 1 and 1000000";
+					}
+					if (auto oe = o.find("onEmpty"); oe != o.end())   // T419
+					{
+						if (oe->is_string() && oe->get<std::string>() == "remove") d.OnEmptyRemove = true;
+						else if (oe->is_object())
+						{
+							str(*oe, "becomes", d.OnEmptyBecomes);
+							if (oe->value("remove", false)) d.OnEmptyRemove = true;
+							if (auto g = oe->find("gives"); g != oe->end())
+							{
+								if (!g->is_object()) return "node '" + d.Id + "': onEmpty gives must be an object { item, count }";
+								str(*g, "item", d.OnEmptyItem);
+								d.OnEmptyCount = g->value("count", 1);
+								if (d.OnEmptyItem.empty() || d.OnEmptyCount < 1 || d.OnEmptyCount > 100) return "node '" + d.Id + "': onEmpty gives needs an item and a count of 1 to 100";
+							}
+							if (d.OnEmptyBecomes == d.Id || (d.OnEmptyRemove && !d.OnEmptyBecomes.empty())) return "node '" + d.Id + "': onEmpty becomes another node or is removed, not both";
+						}
+						else return "node '" + d.Id + "': onEmpty must be \"remove\" or an object { becomes, gives }";
+					}
+					if (d.Capacity < (d.GrowsInto.empty() ? 1 : 0) || d.PerGather < 1 || d.Regen < 1 || d.RegenSeconds < 0.0f) return "node '" + d.Id + "': capacity, perGather and regen must be at least 1";
 					str(o, "requires", d.RequiresTag);
 					d.Hardness = o.value("hardness", 0);
 					if (d.Hardness < 0 || d.Hardness > 10) return "node '" + d.Id + "': hardness must be 0..10";
@@ -599,6 +624,14 @@ namespace GB
 		}
 		for (const ResourceNodeDef& d : newNodes)
 			if (!probe.Find(d.Item)) return "node '" + d.Id + "' gives an unknown item '" + d.Item + "'";
+		// T419: what a node becomes or grows into is a node of this file or of one loaded before; what it gives when empty, a known item
+		auto knownNode = [&](const std::string& id) { return nodes.count(id) || std::any_of(newNodes.begin(), newNodes.end(), [&](const ResourceNodeDef& n) { return n.Id == id; }); };
+		for (const ResourceNodeDef& d : newNodes)
+		{
+			if (!d.OnEmptyBecomes.empty() && !knownNode(d.OnEmptyBecomes)) return "node '" + d.Id + "' becomes an unknown node '" + d.OnEmptyBecomes + "' when empty";
+			if (!d.GrowsInto.empty() && !knownNode(d.GrowsInto)) return "node '" + d.Id + "' grows into an unknown node '" + d.GrowsInto + "'";
+			if (!d.OnEmptyItem.empty() && !probe.Find(d.OnEmptyItem)) return "node '" + d.Id + "' gives an unknown item '" + d.OnEmptyItem + "' when empty";
+		}
 		for (const ItemDef& d : newItems)
 			if (!d.SpoilsTo.empty() && !probe.Find(d.SpoilsTo)) return "item '" + d.Id + "' spoils into an unknown item '" + d.SpoilsTo + "'";
 		for (const ItemDef& d : newItems) items.Add(d);
@@ -667,6 +700,16 @@ namespace GB
 				if (d.ExtraChance < 1.0f) o["extra"]["chance"] = Round3(d.ExtraChance);   // (written only when it rolls: the old data reads back the same)
 			}
 			if (!d.Transplant.Item.empty()) o["transplant"] = { { "item", d.Transplant.Item }, { "verb", d.Transplant.Verb }, { "work", Round3(d.Transplant.Work) } };   // T325
+			if (!d.GrowsInto.empty()) o["growsInto"] = { { "node", d.GrowsInto }, { "seconds", Round3(d.GrowSeconds) } };   // T419
+			if (d.OnEmptyRemove && d.OnEmptyItem.empty()) o["onEmpty"] = "remove";
+			else if (d.OnEmptyRemove || !d.OnEmptyBecomes.empty() || !d.OnEmptyItem.empty())
+			{
+				Json oe = Json::object();
+				if (d.OnEmptyRemove) oe["remove"] = true;
+				if (!d.OnEmptyBecomes.empty()) oe["becomes"] = d.OnEmptyBecomes;
+				if (!d.OnEmptyItem.empty()) oe["gives"] = { { "item", d.OnEmptyItem }, { "count", d.OnEmptyCount } };
+				o["onEmpty"] = oe;
+			}
 			if (d.Patch.Count != 0 || d.Patch.PerWorker != 0)
 			{
 				Json pt = { { "count", d.Patch.Count }, { "perWorker", d.Patch.PerWorker }, { "spacing", Round3(d.Patch.Spacing) }, { "shape", d.Patch.Shape } };

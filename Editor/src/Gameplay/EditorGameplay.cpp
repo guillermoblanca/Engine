@@ -48,6 +48,13 @@ namespace GB::Editor
 		{
 			if (Actor* actor = m_Actors.Find(who)) m_SimQA.NoteYield(item, actor->Bag().Add(m_Items, item, count));   // (the QA panel's "gathered")
 		});
+		// T419: a grown tree is the node of the species its variant draws (the world's name of its recipe, as SceneScenery's)
+		m_Resources.SetTreeSpecies([this](int variant)
+		{
+			if (!m_World.IsBuilt() || variant < 0) return std::string();
+			const std::vector<std::string>& ids = m_World.World().TreeSpeciesIds;
+			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
+		});
 		m_Resources.SyncVisuals(m_Gameplay, m_SceneEditor.World());
 		m_Ecology.Bind(m_SceneEditor.World(), m_Gameplay, [this](float x, float z) { return m_World.IsBuilt() ? m_World.GetTerrain().GetHeight(x, z) : 0.0f; });
 		m_Combat.Bind(m_SceneEditor.World(), m_Gameplay);   // H14: the combat abilities and effects, and the fighters' new ability systems
@@ -659,7 +666,11 @@ namespace GB::Editor
 		// plants and trees regrow with the season: every quarter of a second, with that much time (a map of kilometres has tens of thousands of
 		// nodes, and growing a quarter of a second later is not seen)
 		constexpr uint64_t kRegrowTicks = 15;
-		if (m_SimTick % kRegrowTicks == 0) m_Resources.Update(m_Gameplay, static_cast<float>(kRegrowTicks) / 60.0f, SeasonClock::GrowthRate(season));
+		if (m_SimTick % kRegrowTicks == 0)
+		{
+			m_Resources.Update(m_Gameplay, static_cast<float>(kRegrowTicks) / 60.0f, SeasonClock::GrowthRate(season));
+			m_Resources.Turn(m_Gameplay, m_SceneEditor.World(), static_cast<float>(kRegrowTicks) / 60.0f, SeasonClock::GrowthRate(season));   // T419: stumps, what grows
+		}
 		// rain waters the plots (every five seconds of simulation, so the effect does not depend on the frame rate)
 		const std::string weather = m_Props.Get("weather.preset");
 		if ((weather == "rain" || weather == "lightrain" || weather == "storm") && m_SimTick % 300 == 0)
@@ -1053,7 +1064,28 @@ namespace GB::Editor
 				total, world, noNode, nodes, standing, loose, other, static_cast<int>(ew.Count()), TechVerbs::Allows(*t, "designate", "tree") ? "can" : "cannot yet");
 			return { true, std::string(line) + (firstMissing.empty() ? std::string() : "; first without a node: " + firstMissing) };
 		}
-		if (sub != "status") return { false, "usage: resources build [x z [workers]] | world [density] | trees | status" };
+		if (sub == "turned")   // T419: the last nodes that turned into others (a felled tree into its stump, a seedling into a young tree)
+		{
+			std::string s;
+			for (const std::string& line : m_Resources.Turned()) s += (s.empty() ? "" : "; ") + line;
+			return { true, s.empty() ? std::string("no node has turned") : s };
+		}
+		if (sub == "grow")
+		{
+			// T419: `resources grow <seconds>`: that much growth at once for what is planted (seedlings, young trees), at the season's rate, as
+			// StepWorld gives it bit by bit (ResourceSystem::Turn: what reaches its growsInto changes; empty nodes with onEmpty turn too)
+			const float seconds = a.size() > 1 ? static_cast<float>(std::atof(a[1].c_str())) : 0.0f;
+			if (!(seconds > 0.0f)) return { false, "usage: resources grow <seconds>" };
+			const Season season = SeasonClock().At(static_cast<double>(m_SimTick) / 60.0);
+			const float rate = SeasonClock::GrowthRate(season);
+			const int changed = m_Resources.Turn(m_Gameplay, m_SceneEditor.World(), seconds, rate);
+			m_Resources.SyncVisuals(m_Gameplay, m_SceneEditor.World());
+			m_SceneEditor.Commit();
+			char line[160];
+			std::snprintf(line, sizeof line, "%.0f s of growth in %s (rate %.2f): %d nodes changed", static_cast<double>(seconds), SeasonClock::Name(season), static_cast<double>(rate), changed);
+			return { true, line };
+		}
+		if (sub != "status") return { false, "usage: resources build [x z [workers]] | world [density] | trees | grow <seconds> | turned | status" };
 			// Grouped by type: "tree: 3 nodes, 11 units, 1 depleted [tree 1: 5, tree 2: 0 (depleted), ...]"
 		struct Group { int Nodes = 0, Units = 0, Depleted = 0; std::string Each; };
 		std::map<std::string, Group> groups;

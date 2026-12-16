@@ -163,6 +163,7 @@ namespace GB
 					worked.insert(id);
 					have.insert(n.Item);
 					if (!n.Transplant.Item.empty() && items.Find(n.Transplant.Item)) have.insert(n.Transplant.Item);   // T325: the cutting dug up from it
+					if (!n.OnEmptyItem.empty() && items.Find(n.OnEmptyItem)) have.insert(n.OnEmptyItem);   // T419: what it gives once emptied (a tree's seed)
 					changed = true;
 				}
 			if (buildings)

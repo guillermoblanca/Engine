@@ -116,7 +116,7 @@ namespace GB
 
 	std::string Felling::TreeAt(TribeContext& ctx, const glm::vec2& at, bool yield, std::string& why)
 	{
-		// a node that is a tree already (one the clan chops: felled ones too, they grow back)
+		// a node that is a tree already (one the clan chops; T419: a stump too, dug out with the axe)
 		std::string node;
 		float best = kPick;
 		glm::vec2 foot(0.0f);
@@ -200,7 +200,7 @@ namespace GB
 			if (def == ctx.Defs.end() || glm::distance(e.Pos, camp) > reach) continue;
 			const AbilitySystemComponent* a = ctx.World.Gameplay->Find(name);
 			if (!a || ResourceSystem::Amount(*a) <= 0) continue;
-			if (Chopped(def->second)) known.push_back(glm::distance(e.Pos, camp));
+			if (Chopped(def->second) && !def->second.OnEmptyRemove) known.push_back(glm::distance(e.Pos, camp));   // (T419: a stump is no tree standing)
 			nearItems.insert(def->second.Item);
 		}
 		// wood: an axe, and fewer trees known than it wants

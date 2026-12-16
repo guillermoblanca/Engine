@@ -1031,6 +1031,8 @@ namespace GB
 		{
 			if (Inventory* b = bag(who)) m_Monitor.NoteYield(item, b->Add(m_Items, item, count));
 		});
+		// T419: a grown tree is the node of the species its variant draws (the world's name of its recipe, as the scenery's trees: Felling.h)
+		m_Resources.SetTreeSpecies([ids = world.TreeSpeciesIds](int variant) { return variant >= 0 && static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string(); });
 		m_Rules.Items = &m_Items;
 		m_Rules.Bind(m_Gameplay,
 			[bag](const std::string& who, const std::string& item, int count) { Inventory* b = bag(who); return b ? b->Remove(item, count) : 0; },
@@ -1331,6 +1333,7 @@ namespace GB
 		if (m_Setup.PlanBudget > 0) m_Nav.NewFrame();   // H16: the searches of this step are shared fairly by every body (as ActorWorld::Update does)
 		m_Gameplay.Update(dt);
 		m_Resources.Update(m_Gameplay, dt, SeasonClock::GrowthRate(m_Tribe.Config.Seasons.At(m_Clock)));
+		m_Resources.Turn(m_Gameplay, m_Entities, dt, SeasonClock::GrowthRate(m_Tribe.Config.Seasons.At(m_Clock)));   // T419: stumps, what grows
 		const auto t1 = Clock::now();
 		for (auto& b : m_Bodies) b->Update(dt);
 		const auto t2 = Clock::now();

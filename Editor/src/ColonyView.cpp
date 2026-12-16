@@ -1841,16 +1841,32 @@ namespace GB::Editor
 		codex = "node:" + kind;
 		head(d.Item, Lang::Cap(itemName(d.Item)) + " \xC2\xB7 " + needs);
 		const int left = ResourceSystem::Amount(*asc);
+		auto nodeName = [&](std::string id) { std::replace(id.begin(), id.end(), '_', ' '); return L.Entity(id); };
 		edged([&]()
 		{
-			ImGui::TextUnformatted(L.Text("left: {0} of {1}", left, d.Capacity).c_str());
-			const ImVec2 b = ImGui::GetCursorScreenPos();
-			const float bw = width - 30.0f, v = d.Capacity > 0 ? std::clamp(static_cast<float>(left) / static_cast<float>(d.Capacity), 0.0f, 1.0f) : 0.0f;
-			ImGui::Dummy(ImVec2(bw, lh * 0.6f));
-			dl->AddRectFilled(ImVec2(b.x, b.y + 1.0f), ImVec2(b.x + bw, b.y + lh * 0.6f - 1.0f), T::Hide, 2.0f);
-			if (v > 0.0f) dl->AddRectFilled(ImVec2(b.x, b.y + 1.0f), ImVec2(b.x + bw * v, b.y + lh * 0.6f - 1.0f), T::Ochre, 2.0f);
-			ImGui::TextDisabled("%s", (d.RegenSeconds > 0.0f ? L.Text("regrows {0} every {1} s", d.Regen, static_cast<int>(d.RegenSeconds)) : L.Text("does not regrow")).c_str());
+			if (d.Capacity > 0)   // (a seedling holds nothing yet: it only grows)
+			{
+				ImGui::TextUnformatted(L.Text("left: {0} of {1}", left, d.Capacity).c_str());
+				const ImVec2 b = ImGui::GetCursorScreenPos();
+				const float bw = width - 30.0f, v = std::clamp(static_cast<float>(left) / static_cast<float>(d.Capacity), 0.0f, 1.0f);
+				ImGui::Dummy(ImVec2(bw, lh * 0.6f));
+				dl->AddRectFilled(ImVec2(b.x, b.y + 1.0f), ImVec2(b.x + bw, b.y + lh * 0.6f - 1.0f), T::Hide, 2.0f);
+				if (v > 0.0f) dl->AddRectFilled(ImVec2(b.x, b.y + 1.0f), ImVec2(b.x + bw * v, b.y + lh * 0.6f - 1.0f), T::Ochre, 2.0f);
+				ImGui::TextDisabled("%s", (d.RegenSeconds > 0.0f ? L.Text("regrows {0} every {1} s", d.Regen, static_cast<int>(d.RegenSeconds)) : L.Text("does not regrow")).c_str());
+			}
+			// T419 (ARRANQUE_NOMADA §D3.6): what it leaves once empty, and what a planted one grows into and when
+			if (!d.OnEmptyBecomes.empty())
+				ImGui::TextWrapped("%s", (d.OnEmptyItem.empty() ? L.Text("felled to the end it leaves {0}", nodeName(d.OnEmptyBecomes))
+					: L.Text("felled to the end it leaves {0} and gives {1} x{2}", nodeName(d.OnEmptyBecomes), itemName(d.OnEmptyItem), d.OnEmptyCount)).c_str());
+			else if (d.OnEmptyRemove) ImGui::TextDisabled("%s", L.Text("gone once it is empty").c_str());
+			if (!d.GrowsInto.empty() && asc->Attributes().Has(ResourceSystem::kGrowAttribute))
+			{
+				const float remaining = std::max(0.0f, d.GrowSeconds - asc->Attributes().Base(ResourceSystem::kGrowAttribute));
+				ImGui::TextWrapped("%s", L.Text("grows into {0} in {1} days (not in winter)", nodeName(d.GrowsInto),
+					L.Num(remaining / std::max(1.0f, m_Tribe.Config.Needs.DaySeconds), 1)).c_str());
+			}
 		});
+		if (d.Capacity > 0)
 		{
 			std::string gives = L.Text("{0} x{1} each time", itemName(d.Item), d.PerGather);
 			if (!d.ExtraItem.empty()) gives += ", " + L.Text("and {0} x{1}", itemName(d.ExtraItem), d.ExtraPerGather);

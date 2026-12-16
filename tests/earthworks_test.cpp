@@ -7,6 +7,7 @@
 #include "GB/Game/Tribe.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/ContentPack.h"
+#include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include "GB/World/Terrain.h"
 #include "GB/World/WorldGen.h"
@@ -192,8 +193,13 @@ int GBTest_earthworks(int, char**)
 		Check(z && z->Done && !z->Worked.empty(), "the ground is cleared, patch by patch");
 	}
 
-	// ---- forest: saplings planted as nodes of the data
+	// ---- forest (T419): trees planted from the store's tree seed (a seedling) or saplings (a young tree), with arboriculture; they grow
 	{
+		const std::vector<glm::vec2> probe = Square(glm::round(camp + glm::vec2(4.0f)), 6.0f);
+		const Earthworks::Reply no = Earthworks::Check(t, Earthworks::Kind::Forest, probe, 0.0f, 0.0f, 4.0f);
+		std::fprintf(stderr, "  without arboriculture: %s\n", no.Text.c_str());
+		Check(!no.Ok && no.Text.find("transplant a tree") != std::string::npos, "no wood planted without arboriculture");
+		t.Knowledge().GrantClan("arboriculture");
 		std::vector<glm::vec2> wood;
 		for (int k = 0; k < 64 && wood.empty(); ++k)
 		{
@@ -208,12 +214,44 @@ int GBTest_earthworks(int, char**)
 		Check(r.Ok, "the forest is marked");
 		const std::string name = t.Works().Find(r.Text.substr(0, r.Text.find(' ', 6)));
 		const Earthworks::Zone* z = t.Works().Of(name);
-		for (int i = 0; i < 30 && z && !z->Done; ++i) { run.Run(30.0); z = t.Works().Of(name); }
+		t.Store().Remove("tree_seed", 1000);
+		t.Store().Remove("sapling", 1000);
+		for (const TribeMember& m : t.Members()) if (m.Body) { m.Body->Bag().Remove("tree_seed", 1000); m.Body->Bag().Remove("sapling", 1000); }
 		std::fprintf(stderr, "  %s\n", t.Works().Report(t, name).c_str());
-		Check(z && !z->Planted.empty(), "saplings are planted");
-		int nodes = 0;
-		for (const auto& [id, e] : run.View().Entities->All()) nodes += e.Name.rfind("planted ", 0) == 0 ? 1 : 0;
-		Check(z && nodes >= static_cast<int>(z->Planted.size()), "each a node of the world");
+		Check(z && z->Planted.empty() && t.Works().Report(t, name).find("waits: no tree seed nor sapling in the store") != std::string::npos, "with neither seed nor sapling the wood waits, and says why");
+		t.Store().Add(items, "tree_seed", 2);
+		t.Store().Add(items, "sapling", 1);
+		for (int i = 0; i < 30 && z && z->Planted.size() < 3; ++i) { run.Run(30.0); z = t.Works().Of(name); }
+		std::fprintf(stderr, "  %s\n", t.Works().Report(t, name).c_str());
+		Check(z && z->Planted.size() >= 3 && t.Store().Count("sapling") == 0, "a tree planted for each seed and sapling (the sapling first)");
+		std::vector<std::string> seedlings, young;
+		for (const auto& [id, e] : run.View().Entities->All())
+		{
+			if (e.Gameplay && e.Name.rfind("planted seedling ", 0) == 0) seedlings.push_back(e.Name);
+			if (e.Gameplay && e.Name.rfind("planted young tree ", 0) == 0) young.push_back(e.Name);
+		}
+		std::fprintf(stderr, "  planted: %zu seedlings, %zu young trees\n", seedlings.size(), young.size());
+		Check(seedlings.size() >= 2 && !young.empty(), "seedlings from the seed and a young tree from the sapling, each a node of the world");
+		if (seedlings.size() < 2 || young.empty()) { std::fprintf(stderr, "earthworks: %d failures\n", failures); return 1; }
+		const AbilitySystemComponent* growing = seedlings.empty() ? nullptr : run.View().Gameplay->Find(seedlings.front());
+		Check(growing && growing->Attributes().Has(ResourceSystem::kGrowAttribute), "a seedling planted grows (its timer)");
+		// it grows (ResourceSystem::Turn, every step of the run): a seedling into a young tree, a young tree into the tree of its kind, each when
+		// its timer reaches its growsInto seconds (a season; set here to the end of it)
+		const ResourceNodeDef& seedling = nodes.at("seedling");
+		Check(seedling.GrowsInto == "young_tree" && nodes.at("young_tree").GrowsInto == "tree", "seedling -> young tree -> tree in the data");
+		for (const std::string& n : { seedlings.front(), young.front() })
+			if (AbilitySystemComponent* a = t.Context().World.Gameplay->Find(n)) a->Attributes().SetBase(ResourceSystem::kGrowAttribute, seedling.GrowSeconds);
+		run.Run(1.0);
+		const std::string grown = ResourceSystem::TurnedName(seedlings.front(), "seedling", "young_tree");
+		const AbilitySystemComponent* now = run.View().Gameplay->Find(grown);
+		std::fprintf(stderr, "  a season on: %s -> %s (%s)\n", seedlings.front().c_str(), grown.c_str(), now ? "there" : "missing");
+		Check(!run.View().Gameplay->Find(seedlings.front()) && now && now->Attributes().Has(ResourceSystem::kGrowAttribute) && now->Attributes().Base(ResourceSystem::kGrowAttribute) < 10.0f,
+			"a season on, the seedling is a young tree that grows on");
+		Check(run.View().Gameplay->Find(seedlings.back()) != nullptr, "the other seedling, its timer not there yet, is still a seedling");
+		int trees = 0;
+		for (const GameplayWorld::Tagged& tg : run.View().Gameplay->WithTag("Resource.Node"))
+			if (tg.Name->rfind("planted ", 0) == 0 && tg.System->HasTag("Resource.Wood")) ++trees;
+		Check(trees == 1, "the young tree planted from a sapling is a tree to fell");
 	}
 
 	// ---- the works go through the tribe's JSON and back

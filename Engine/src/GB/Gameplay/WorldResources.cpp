@@ -395,6 +395,13 @@ namespace GB
 			if (!s.Node.empty()) inPatch.insert(s.Node);
 			if (!s.Yield.empty()) inPatch.insert(s.Yield);
 		}
+		// T419: what a node turns into comes from it (a felled tree's stump, a seedling's young tree), and a node that grows is planted (a
+		// seedling: the works that plant a wood, Earthworks.h)
+		for (const auto& [id, n] : nodes)
+		{
+			if (!n.OnEmptyBecomes.empty()) inPatch.insert(n.OnEmptyBecomes);
+			if (!n.GrowsInto.empty()) { inPatch.insert(n.GrowsInto); inPatch.insert(id); }
+		}
 		std::vector<std::string> out;
 		for (const auto& [id, n] : nodes)
 			// (a node of a kind of stone comes from the world's rocks of that stone: Quarrying::RockDef)

@@ -9,8 +9,11 @@
 //           stone and the berries go to the store; spent, it goes for good). Digging needs a digging tool (kToolTag: the digging stick, the hoe)
 //           in the bag or the store and the technology that tills (TechVerbs farm:till). The ground stays bare unless `grass` is set.
 //   clear   no height changes: whatever stands inside is cleared as above, and the grass is cut (bare ground for a yard, a threshing floor).
-//   forest  saplings (kSapling, a resource node of the data: a young tree that gives branches and grows back) are planted inside, `spacing`
-//           metres apart, away from what stands there already. Needs the technology of plant care (TechVerbs transplant).
+//   forest  trees are planted inside, `spacing` metres apart, away from what stands there already (T419, ARRANQUE_NOMADA §D3.6): a sapling
+//           of the store (kSaplingItem) is planted as a young tree (kSapling, a node that gives branches), a tree seed (kSeed, what a felled
+//           tree gives) as a seedling (kSeedling); both grow (nodes.json growsInto, ResourceSystem::Plant and Turn: a seedling into a young
+//           tree, a young tree into the tree of its kind). Needs the technology that plants trees (arboriculture: TechVerbs kForestVerb); with
+//           neither seed nor sapling the work waits (Waits says why).
 //
 // The ground. The tribe reads heights through its ground function (Tribe::SetGround) and changes them through a GroundHost (Tribe::SetGroundHost):
 // Shape rewrites the samples of the host's heightmap in a box with a function of their place and height, and the host keeps its mesh, its
@@ -80,7 +83,11 @@ namespace GB
 		static constexpr float kMostEdge = 12.0f;       // m
 		static constexpr float kMinSpacing = 2.5f, kMaxSpacing = 15.0f;
 		static constexpr const char* kToolTag = "Item.Tool.Hoe";
-		static constexpr const char* kSapling = "young_tree";
+		static constexpr const char* kSapling = "young_tree";     // the node a sapling is planted as
+		static constexpr const char* kSeedling = "seedling";      // T419: the node a tree seed is planted as
+		static constexpr const char* kSaplingItem = "sapling";    // T419: the items planted
+		static constexpr const char* kSeed = "tree_seed";
+		static constexpr const char* kForestVerb = "transplant_tree";   // T419: the verb of arboriculture (techs/tree.json)
 
 		struct Zone
 		{
@@ -154,6 +161,11 @@ namespace GB
 		// The middles of a work's patches (as Post lays them) and which still have work.
 		static std::vector<glm::vec2> PatchCentres(const Zone& z);
 		const std::set<int>* Open(const std::string& name) const;
+		// T419: what a forest work plants next: a sapling or a tree seed, from `m`'s bag (null: nobody's) or the store; "" = neither.
+		static std::string Planting(const TribeContext& ctx, const TribeMember* m);
+		// T419: why a work that has work left waits (a forest: the clan cannot plant trees yet, or has neither seed nor sapling); "" = it does not.
+		// English (`game works` and the tab of the works read it).
+		std::string Waits(const TribeContext& ctx, const std::string& name) const;
 
 		// ---- the tribe's hooks
 		void Post(TribeContext& ctx);
