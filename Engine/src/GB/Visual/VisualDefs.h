@@ -17,6 +17,19 @@ namespace GB
 	// description and a state (how full a node is, which phase a building is in) into meshes; the GL side is VisualCache, the drawing hook
 	// SceneVisuals. Nothing here changes the simulation: a node, a building or a member looks like its state, the state does not depend on it.
 
+	// Windows set in a wall drawn with this material ("windows" of a wall material, VisualCache::Emit): `Count` panes of `Glass` in a frame of
+	// `Frame`, `Width` x `Height` m, centred at `At` of the wall's height, the first `Turn` degrees round from the building's +x and the others
+	// evenly round it. A window falls where the wall is: one whose line from the middle meets no wall (a doorway) is left out.
+	struct VisualWindows
+	{
+		std::string Glass, Frame;
+		int Count = 0;
+		float Width = 0.55f, Height = 0.6f;
+		float At = 0.55f;
+		float Turn = 90.0f;
+		bool operator==(const VisualWindows&) const = default;
+	};
+
 	struct VisualMaterial
 	{
 		glm::vec3 Color{ 0.7f };          // linear albedo, multiplied with the texture
@@ -54,6 +67,7 @@ namespace GB
 		// without them the walls only take its hue and the roofs stay. "" = none of these.
 		std::string Masonry;
 		std::string Wall, Roof;
+		VisualWindows Windows;            // windows in a wall of this material ("windows"; Count 0 = none)
 		bool operator==(const VisualMaterial&) const = default;
 	};
 
@@ -222,6 +236,7 @@ namespace GB
 		std::vector<std::string> Items;
 		std::string Material;
 		bool OfKind = false;
+		std::string Walls;   // a roof's: the material of the walls under it when they have no style of their own ("walls"; "" = keep them)
 		bool operator==(const VisualStyle&) const = default;
 	};
 	struct VisualStyles

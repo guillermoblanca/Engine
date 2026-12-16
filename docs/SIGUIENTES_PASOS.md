@@ -59,9 +59,10 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
     mitad de lo que pidió la parte (`StyleOf`): troncos y tejamanil, adobe y junco, mampostería y losas de su piedra, cal, ladrillo, entramado,
     pizarra, teja y chapa. Las fases de paredes y techo aceptan esos materiales (`substitutes`); el sitio solo pide los que se hacen con
     receta si el clan ya los guarda. Los techos vestidos son conos o dos aguas rectos (`Smoothed`, `RidgeShell`). `building <id> ... <pared>[/<techo>]`.
+    Bajo la chapa, paredes enlucidas con ventanas de cristal (`windows` de un material de pared, `walls` de un estilo de techo).
 - **Falta:**
   - Que la IA elija la piedra buena para cada edificio (hoy entrega la que tiene) y la piedra de cada edificio en su ficha de la UI.
-  - Estilos: ventanas y cristal (la chapa aún no tiene geometría propia), que la IA prefiera un estilo (hoy solo cuando falta el material
+  - Estilos: que la IA prefiera un estilo (hoy solo cuando falta el material
     principal), la cúpula del horno (su parte `roof` se dibuja con la pared) y bonos de los materiales que no son piedra.
   - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
     sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.

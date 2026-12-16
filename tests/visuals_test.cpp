@@ -615,8 +615,18 @@ int GBTest_visuals(int, char**)
 		for (const std::string& i : items) Check(shipped.Find(i) != nullptr, "the style item " + i + " is an item");
 		VisualLibrary bad = lib;
 		Check(!LoadVisuals("{\"visuals\": {\"styles\": {\"walls\": {\"x\": {\"items\": [\"log\"], \"material\": \"nope\"}}}}}", bad).empty(), "a style of an unknown material is refused");
+		// the sheet roof brings plastered walls with glazed windows when its walls have no style of their own (SceneVisuals::DressOf)
+		const auto metal = lib.Styles.Roofs.find("metal");
+		Check(metal != lib.Styles.Roofs.end() && !metal->second.Walls.empty(), "the sheet roof names the walls under it");
+		if (metal != lib.Styles.Roofs.end() && lib.Materials.count(metal->second.Walls))
+		{
+			const VisualWindows& w = lib.Materials.at(metal->second.Walls).Windows;
+			Check(w.Count > 0 && lib.Materials.count(w.Glass) && lib.Materials.count(w.Frame), "its walls have windows of glass in a frame");
+		}
+		Check(!LoadVisuals("{\"visuals\": {\"materials\": {\"w\": {\"windows\": {\"glass\": \"nope\"}}}}}", bad).empty(), "windows of an unknown glass are refused");
+		Check(!LoadVisuals("{\"visuals\": {\"styles\": {\"walls\": {\"x\": {\"items\": [\"log\"], \"material\": \"wall_log\", \"walls\": \"wall_lime\"}}}}}", bad).empty(), "only a roof names the walls under it");
 		VisualLibrary back;
-		Check(LoadVisuals(VisualsToJson(lib), back).empty() && back.Styles == lib.Styles, "styles read back");
+		Check(LoadVisuals(VisualsToJson(lib), back).empty() && back.Styles == lib.Styles && back.Materials == lib.Materials, "styles and windows read back");
 	}
 
 	if (failures) { std::fprintf(stderr, "%d failure(s)\n", failures); return 1; }

@@ -66,6 +66,8 @@ namespace GB
 			const KitPiece* Piece = nullptr;                                      // (m_Kits never forgets one: the pointer stays good)
 			std::vector<GB::Material> Materials;                                  // per object of the piece, with the stamp of Entry::MaterialStamp
 			std::vector<const Mesh*> Meshes;                                      // per object: another mesh to draw it with (null = its own)
+			struct Extra { size_t Object = 0; const Mesh* MeshPtr = nullptr; GB::Material Mat; };
+			std::vector<Extra> Extras;                                            // more meshes drawn where an object is (the windows in a wall)
 		};
 		struct Entry
 		{
@@ -100,6 +102,8 @@ namespace GB
 				// tiles in metres instead of over the glTF's atlas; made the first time a building of a kind of stone needs it
 				mutable std::shared_ptr<Mesh> Projected;
 				mutable std::shared_ptr<Mesh> Smoothed;   // a roof's smooth shell over it (RoofShell), made the same way
+				// the windows a wall material sets in it (VisualWindows), by that material: their frames and their panes
+				mutable std::map<std::string, std::pair<std::shared_ptr<Mesh>, std::shared_ptr<Mesh>>> Windows;
 			};
 			std::vector<Surface> Surfaces;
 			glm::vec3 Min{ 0.0f }, Max{ 0.0f };
@@ -108,6 +112,7 @@ namespace GB
 		const KitPiece* Kit(const std::string& path);
 		static const Mesh* Projected(const KitPiece::Surface& s);
 		static const Mesh* Smoothed(const KitPiece::Surface& s);
+		static const std::pair<std::shared_ptr<Mesh>, std::shared_ptr<Mesh>>& Windows(const KitPiece::Surface& s, const std::string& material, const VisualWindows& w);
 		std::map<std::string, KitPiece> m_Kits;
 		const VisualLibrary& m_Library;
 		bool m_LowRes = false;

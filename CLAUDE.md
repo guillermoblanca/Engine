@@ -51,6 +51,9 @@
 - Estilos de casas (`styles` de `visuals.json`, `StyleOf` en VisualDefs): las paredes (`wash`) y el techo (`roof`) toman el material del estilo
   cuyo objeto pasa de `share` (0,5) de lo que pidió esa parte (`Built.walls.<objeto>`, `Built.roof.<objeto>`; la parte sale de `part` de la fase).
   Con `ofKind`, la pared o el techo de la piedra de ese tipo. Prueba: `building <id> 99 1 x z <Nombre> <pared>[/<techo>]` (p. ej. `fired_brick/fired_brick`).
+  Un techo puede traer sus paredes (`walls` del estilo: la chapa pone `wall_glazed` si las paredes no tienen estilo propio). Un material de pared
+  con `windows` (`glass`, `frame`, `count`, `size`, `at`, `turn`) lleva ventanas: marco con cruz y cristal donde un rayo desde el centro encuentra
+  la pared entera (`VisualCache::Windows`; ni en la puerta ni en una esquina). En la choza los postes van cada 36°: ventanas en 18° + 72°·i.
 - La textura `clay` es naranja de por sí: para barro neutro, compensar con un color azulado (material `daub`). La textura `stone` hace que el barro parezca mampostería.
 
 ## Renders de validación
@@ -150,7 +153,7 @@
   `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. **Estilos de casas** (ocho, por
   el material de paredes y techo: ver «Piezas visuales»; techos vestidos rectos con `Smoothed`/`RidgeShell` en SceneVisuals; texturas `rubble`,
   `slabs`, `shingles`, `logs`, `plaster`, `tiles`, `half_timber`, `corrugated`; `SiteDemand` pide un sustituto con receta solo si el clan lo guarda,
-  `RecipeBook::Makes`). Falta de los estilos: ventanas y cristal, que la IA prefiera un estilo y la cúpula del horno. Falta: que la IA elija la
+  `RecipeBook::Makes`). Ventanas y cristal bajo la chapa (`windows` de `wall_glazed`). Falta de los estilos: que la IA prefiera un estilo y la cúpula del horno. Falta: que la IA elija la
   piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.
 - **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
   de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de

@@ -342,6 +342,30 @@ namespace GB
 					m.Wall = j.value("wall", "");
 					m.Roof = j.value("roof", "");
 					if ((!m.Wall.empty() || !m.Roof.empty()) && m.Masonry != "kind") return "material '" + id + "': only a kind of stone (masonry kind) names a wall or a roof";
+					if (const auto w = j.find("windows"); w != j.end())
+					{
+						const std::string where = "material '" + id + "': windows";
+						if (!w->is_object()) return where + " is an object";
+						for (const auto& [key, value] : w->items())
+							if (key != "glass" && key != "frame" && key != "count" && key != "size" && key != "at" && key != "turn") return where + ": unknown key '" + key + "'";
+						VisualWindows& v = m.Windows;
+						v.Glass = w->value("glass", "");
+						v.Frame = w->value("frame", "");
+						v.Count = w->value("count", 1);
+						glm::vec2 size(v.Width, v.Height);
+						if (const auto z = w->find("size"); z != w->end())
+						{
+							if (!z->is_array() || z->size() != 2) return where + ": size is [width, height]";
+							size = { (*z)[0].get<float>(), (*z)[1].get<float>() };
+						}
+						v.Width = size.x; v.Height = size.y;
+						v.At = w->value("at", v.At);
+						v.Turn = w->value("turn", v.Turn);
+						if (v.Glass.empty()) return where + ": glass is needed (a material)";
+						if (v.Count < 1 || v.Count > 16) return where + ": count is 1..16";
+						if (!(v.Width >= 0.1f && v.Width <= 4.0f && v.Height >= 0.1f && v.Height <= 4.0f)) return where + ": size is 0.1..4 m";
+						if (!(v.At > 0.0f && v.At < 1.0f)) return where + ": at is (0, 1) of the wall's height";
+					}
 					m.SeasonTint = j.value("seasonTint", 0.0f);
 					if (!(m.SeasonTint >= 0.0f && m.SeasonTint <= 1.0f)) return "material '" + id + "': seasonTint is 0..1";
 					m.DoubleSided = j.value("doubleSided", false);
@@ -358,6 +382,9 @@ namespace GB
 				for (const auto& [id, m] : next.Materials)   // (a kind of stone's walls and roofs: materials of this file)
 					for (const std::string* named : { &m.Wall, &m.Roof })
 						if (!named->empty() && !next.Materials.count(*named)) return "material '" + id + "': its wall or roof '" + *named + "' is not a material";
+				for (const auto& [id, m] : next.Materials)   // (the glass and frame of its windows: materials of this file)
+					for (const std::string* named : { &m.Windows.Glass, &m.Windows.Frame })
+						if (!named->empty() && !next.Materials.count(*named)) return "material '" + id + "': the glass or frame '" + *named + "' of its windows is not a material";
 			}
 			if (const auto it = root.find("models"); it != root.end())
 			{
@@ -577,14 +604,16 @@ namespace GB
 							const std::string where = std::string("styles.") + part + "." + id;
 							if (!j.is_object()) return where + " is an object";
 							for (const auto& [key, value] : j.items())
-								if (key != "note" && key != "items" && key != "material" && key != "ofKind") return where + ": unknown key '" + key + "'";
+								if (key != "note" && key != "items" && key != "material" && key != "ofKind" && key != "walls") return where + ": unknown key '" + key + "'";
 							VisualStyle v;
 							if (const auto items = j.find("items"); items != j.end() && items->is_array())
 								for (const Json& x : *items) v.Items.push_back(x.get<std::string>());
 							if (v.Items.empty()) return where + ": items is a list of the items that make it";
 							v.Material = j.value("material", "");
 							v.OfKind = j.value("ofKind", false);
+							v.Walls = j.value("walls", "");
 							if (v.Material.empty()) return where + ": material is needed";
+							if (!v.Walls.empty() && std::string(part) != "roofs") return where + ": only a roof names the walls under it";
 							(std::string(part) == "walls" ? st.Walls : st.Roofs)[id] = v;
 						}
 					}
@@ -687,7 +716,10 @@ namespace GB
 			if (!c.Procedural.empty() && !next.Models.count(c.Procedural)) return "creature '" + tag + "' uses the unknown model '" + c.Procedural + "'";
 		for (const auto* list : { &next.Styles.Walls, &next.Styles.Roofs })
 			for (const auto& [id, v] : *list)
+			{
 				if (!next.Materials.count(v.Material)) return "style '" + id + "' is drawn with the unknown material '" + v.Material + "'";
+				if (!v.Walls.empty() && !next.Materials.count(v.Walls)) return "style '" + id + "' puts the unknown material '" + v.Walls + "' on its walls";
+			}
 		library = std::move(next);
 		return "";
 	}
@@ -722,6 +754,13 @@ namespace GB
 			if (!m.Masonry.empty()) j["masonry"] = m.Masonry;
 			if (!m.Wall.empty()) j["wall"] = m.Wall;
 			if (!m.Roof.empty()) j["roof"] = m.Roof;
+			if (m.Windows.Count > 0)
+			{
+				Json w{ { "glass", m.Windows.Glass }, { "count", m.Windows.Count }, { "size", Json::array({ m.Windows.Width, m.Windows.Height }) },
+					{ "at", m.Windows.At }, { "turn", m.Windows.Turn } };
+				if (!m.Windows.Frame.empty()) w["frame"] = m.Windows.Frame;
+				j["windows"] = w;
+			}
 			if (m.SeasonTint != 0.0f) j["seasonTint"] = m.SeasonTint;
 			if (m.DoubleSided) j["doubleSided"] = true;
 			if (m.Push) j["push"] = true;
@@ -869,6 +908,7 @@ namespace GB
 				{
 					Json j{ { "items", v.Items }, { "material", v.Material } };
 					if (v.OfKind) j["ofKind"] = true;
+					if (!v.Walls.empty()) j["walls"] = v.Walls;
 					o[id] = j;
 				}
 				st[part] = o;

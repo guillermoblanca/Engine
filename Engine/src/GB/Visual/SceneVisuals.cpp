@@ -165,6 +165,7 @@ namespace GB
 			for (KitDraw& k : entry.Kit)
 			{
 				k.Materials.clear();
+				k.Extras.clear();
 				k.Meshes.assign(k.Piece->Objects.size(), nullptr);
 				const std::string& partMaterial = plain(k.Material) != m_Library.Materials.end() ? entry.Stone : k.Material;
 				const auto layered = partMaterial.empty() ? m_Library.Materials.end() : m_Library.Materials.find(partMaterial);
@@ -190,6 +191,12 @@ namespace GB
 						mat.Pushable = false;
 						ApplyKitSurface(v, Foliage, s.MinY, s.MaxY, mat);
 						ApplyMaterialLayers(v.Layers, mat);
+						if (v.Windows.Count > 0 && !roofed(s.Material))   // (the windows this wall has: frames and panes where the wall is)
+						{
+							const auto& [frames, panes] = Windows(s, *to, v.Windows);
+							if (frames && !v.Windows.Frame.empty()) k.Extras.push_back({ i, frames.get(), MaterialFor(v.Windows.Frame) });
+							if (panes) k.Extras.push_back({ i, panes.get(), MaterialFor(v.Windows.Glass) });
+						}
 					}
 					else if (const auto base = plain(s.Material); base != m_Library.Materials.end())
 					{
@@ -230,6 +237,133 @@ namespace GB
 				obj.Instanced = entry.Stone.empty() && entry.Wall.empty() && entry.Roof.empty();   // (the instances of a mesh share the first one's material: a building of another stone is drawn on its own)
 				scene.Objects.push_back(std::move(obj));
 			}
+		for (const KitDraw& k : entry.Kit)
+			for (const KitDraw::Extra& x : k.Extras)
+			{
+				RenderObject obj = k.Piece->Objects[x.Object];
+				obj.MeshPtr = x.MeshPtr;
+				obj.Mat = x.Mat;
+				obj.Transform = world * k.At * obj.Transform;
+				obj.MaxDistance = maxDistance;
+				obj.Instanced = false;
+				scene.Objects.push_back(std::move(obj));
+			}
+	}
+
+	namespace
+	{
+		// An oriented box into a mesh: centred at `c`, half sizes `h` along `u` (across), `v` (up) and `n` (out), faces mapped in metres.
+		void AddBox(std::vector<Vertex>& out, std::vector<uint32_t>& idx, glm::vec3 c, glm::vec3 u, glm::vec3 v, glm::vec3 n, glm::vec3 h)
+		{
+			const glm::vec3 axes[3] = { u, v, n };
+			for (int a = 0; a < 3; ++a)
+				for (float side : { -1.0f, 1.0f })
+				{
+					const glm::vec3 normal = axes[a] * side;
+					const glm::vec3 s = axes[(a + 1) % 3], t = axes[(a + 2) % 3];
+					const float hs = h[(a + 1) % 3], ht = h[(a + 2) % 3];
+					const glm::vec3 centre = c + normal * h[a];
+					const uint32_t base = static_cast<uint32_t>(out.size());
+					for (int k = 0; k < 4; ++k)
+					{
+						const float x = (k == 1 || k == 2) ? 1.0f : -1.0f, y = k >= 2 ? 1.0f : -1.0f;
+						out.push_back({ centre + s * (x * hs) + t * (y * ht), normal, { x * hs, y * ht }, glm::vec4(s, 1.0f) });
+					}
+					// (wound so the face looks along its normal)
+					if (glm::dot(glm::cross(s, t), normal) > 0.0f) idx.insert(idx.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
+					else idx.insert(idx.end(), { base, base + 2, base + 1, base, base + 3, base + 2 });
+				}
+		}
+
+		// The farthest point of the mesh along a level ray from `o` toward `d` (the wall's outer face) and the face's normal, made level.
+		bool OuterWall(const std::vector<Vertex>& vs, const std::vector<uint32_t>& is, glm::vec3 o, glm::vec3 d, float& t, glm::vec3& normal)
+		{
+			t = -1.0f;
+			for (size_t i = 0; i + 2 < is.size(); i += 3)
+			{
+				const glm::vec3 a = vs[is[i]].Position, b = vs[is[i + 1]].Position, c = vs[is[i + 2]].Position;
+				const glm::vec3 e1 = b - a, e2 = c - a, p = glm::cross(d, e2);
+				const float det = glm::dot(e1, p);
+				if (std::fabs(det) < 1e-8f) continue;
+				const glm::vec3 q = o - a;
+				const float u = glm::dot(q, p) / det;
+				if (u < 0.0f || u > 1.0f) continue;
+				const glm::vec3 r = glm::cross(q, e1);
+				const float v = glm::dot(d, r) / det;
+				if (v < 0.0f || u + v > 1.0f) continue;
+				const float hit = glm::dot(e2, r) / det;
+				if (hit > t)
+				{
+					t = hit;
+					glm::vec3 n = glm::cross(e1, e2);
+					n.y = 0.0f;
+					normal = glm::length(n) > 1e-6f ? glm::normalize(n) : d;
+					if (glm::dot(normal, d) < 0.0f) normal = -normal;
+				}
+			}
+			return t > 0.0f;
+		}
+	}
+
+	const std::pair<std::shared_ptr<Mesh>, std::shared_ptr<Mesh>>& VisualCache::Windows(const KitPiece::Surface& s, const std::string& material, const VisualWindows& w)
+	{
+		if (const auto it = s.Windows.find(material); it != s.Windows.end()) return it->second;
+		auto& made = s.Windows[material];
+		if (!s.Prim || s.Prim->HasSkin()) return made;
+		const std::vector<Vertex>& vs = s.Prim->Geometry.Vertices;
+		const std::vector<uint32_t>& is = s.Prim->Geometry.Indices;
+		glm::vec2 lo(1e9f), hi(-1e9f);
+		for (const Vertex& v : vs) { lo = glm::min(lo, glm::vec2(v.Position.x, v.Position.z)); hi = glm::max(hi, glm::vec2(v.Position.x, v.Position.z)); }
+		const glm::vec2 mid = (lo + hi) * 0.5f;
+		const float y = s.MinY + w.At * (s.MaxY - s.MinY);
+		const float half = std::min(w.Height * 0.5f, (s.MaxY - s.MinY) * 0.4f);   // (a low wall: a smaller window)
+		std::vector<Vertex> frame, glass;
+		std::vector<uint32_t> frameIdx, glassIdx;
+		const float bar = 0.05f, depth = 0.05f;
+		for (int i = 0; i < w.Count; ++i)
+		{
+			const float a = glm::radians(w.Turn) + kTwoPi * static_cast<float>(i) / static_cast<float>(w.Count);
+			const glm::vec3 d(std::cos(a), 0.0f, std::sin(a));
+			const glm::vec3 o(mid.x, y, mid.y);
+			float t = 0.0f;
+			glm::vec3 n;
+			// (the wall must be there all round the window: none in a doorway or past a corner)
+			if (!OuterWall(vs, is, o, d, t, n)) continue;
+			const glm::vec3 u = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), n));
+			const glm::vec3 up(0.0f, 1.0f, 0.0f);
+			const glm::vec3 at = o + d * t;
+			bool whole = true;
+			for (const glm::vec2 corner : { glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(-1, 1), glm::vec2(1, 1) })
+			{
+				const glm::vec3 p = at + u * (corner.x * w.Width * 0.5f) + up * (corner.y * half);
+				float tc = 0.0f;
+				glm::vec3 nc;
+				const glm::vec3 oc(mid.x, p.y, mid.y);
+				const glm::vec3 dc = glm::normalize(glm::vec3(p.x - mid.x, 0.0f, p.z - mid.y));
+				if (!OuterWall(vs, is, oc, dc, tc, nc) || std::fabs(glm::dot(nc, n)) < 0.7f) { whole = false; break; }
+			}
+			if (!whole) continue;
+			const float out = 0.03f;   // (proud of the wall, past the sag of a round one)
+			const glm::vec3 c = at + n * out;
+			const float hw = w.Width * 0.5f;
+			AddBox(frame, frameIdx, c + up * (half + bar * 0.5f), u, up, n, { hw + bar, bar * 0.5f, depth });                  // lintel
+			AddBox(frame, frameIdx, c - up * (half + bar * 0.5f), u, up, n, { hw + bar * 1.6f, bar * 0.6f, depth * 1.6f });     // sill
+			AddBox(frame, frameIdx, c + u * (hw + bar * 0.5f), u, up, n, { bar * 0.5f, half, depth });                         // jambs
+			AddBox(frame, frameIdx, c - u * (hw + bar * 0.5f), u, up, n, { bar * 0.5f, half, depth });
+			AddBox(frame, frameIdx, c, u, up, n, { bar * 0.3f, half, depth * 0.6f });                                          // the cross
+			AddBox(frame, frameIdx, c, u, up, n, { hw, bar * 0.3f, depth * 0.6f });
+			const uint32_t base = static_cast<uint32_t>(glass.size());
+			for (int k = 0; k < 4; ++k)
+			{
+				const float x = (k == 1 || k == 2) ? 1.0f : -1.0f, yy = k >= 2 ? 1.0f : -1.0f;
+				glass.push_back({ c - n * 0.005f + u * (x * hw) + up * (yy * half), n, { (x + 1.0f) * 0.5f, (1.0f - yy) * 0.5f }, glm::vec4(u, 1.0f) });
+			}
+			if (glm::dot(glm::cross(u, up), n) > 0.0f) glassIdx.insert(glassIdx.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
+			else glassIdx.insert(glassIdx.end(), { base, base + 2, base + 1, base, base + 3, base + 2 });
+		}
+		if (!frame.empty()) made.first = std::make_shared<Mesh>(frame, frameIdx);
+		if (!glass.empty()) made.second = std::make_shared<Mesh>(glass, glassIdx);
+		return made;
 	}
 
 	const Mesh* VisualCache::Projected(const KitPiece::Surface& s)
@@ -434,7 +568,7 @@ namespace GB
 				Vertex& b = out.Vertices[out.Indices[t + 1]];
 				Vertex& c = out.Vertices[out.Indices[t + 2]];
 				glm::vec3 n = glm::cross(b.Position - a.Position, c.Position - a.Position);
-				if (n.y < 0.0f) n = -n;
+				if (n.y < 0.0f) { n = -n; std::swap(out.Indices[t + 1], out.Indices[t + 2]); }   // (wound to face up: a double-sided material lights a back face as seen from under it)
 				a.Normal += n; b.Normal += n; c.Normal += n;
 			}
 			// a sharp ridge: the two slopes keep their own normals (the ridge column takes the mean, which reads as a soft roll)
@@ -567,7 +701,7 @@ namespace GB
 				Vertex& b = out[idx[t + 1]];
 				Vertex& c = out[idx[t + 2]];
 				glm::vec3 n = glm::cross(b.Position - a.Position, c.Position - a.Position);
-				if (n.y < 0.0f) n = -n;   // (up and out: the shell's outside)
+				if (n.y < 0.0f) { n = -n; std::swap(idx[t + 1], idx[t + 2]); }   // (up and out: the shell's outside, and wound to face it)
 				a.Normal += n; b.Normal += n; c.Normal += n;
 			}
 			for (Vertex& v : out) v.Normal = glm::length(v.Normal) > 1e-8f ? glm::normalize(v.Normal) : glm::vec3(0.0f, 1.0f, 0.0f);
@@ -688,7 +822,11 @@ namespace GB
 			const std::string prefix = r ? "Built.roof." : "Built.walls.";
 			if (asked[r] <= 0.0f) continue;   // (a building without walls or a roof of its own)
 			auto took = [&](const std::string& item) { float n = 0.0f; ReadAttribute(e, prefix + item, n); return n; };
-			(r ? look.Roof : look.Wall) = StyleOf(Library, r == 1, took, asked[r]).second;
+			const auto [style, material] = StyleOf(Library, r == 1, took, asked[r]);
+			(r ? look.Roof : look.Wall) = material;
+			// (a roof that brings its walls: the metal roof's plaster with windows, under it when the walls have no style of their own)
+			if (r == 1 && look.Wall.empty())
+				if (const auto it = Library.Styles.Roofs.find(style); it != Library.Styles.Roofs.end()) look.Wall = it->second.Walls;
 		}
 	}
 
