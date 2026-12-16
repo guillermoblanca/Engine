@@ -1777,8 +1777,17 @@ namespace GB::Editor
 				}
 			}
 
-		// ---- paused or over: the world dims and a card says so (the pause menu has its own card)
-		if ((m_Game.Paused && !m_Game.Menu) || m_Game.Over)
+		// ---- paused: a small card under the top bar, the world as it is (the player plans while paused: no dimming, 2026-12-16)
+		if (m_Game.Paused && !m_Game.Menu && !m_Game.Over)
+		{
+			const std::string text = L.Text("Paused") + "  -  " + L.Text("[{0}] or the clock's button resumes", keyOf("pause"));
+			const ImVec2 ts = ImGui::CalcTextSize(text.c_str());
+			const ImVec2 min(ox + (w - ts.x) * 0.5f - 12.0f, oy + 44.0f), max(min.x + ts.x + 24.0f, min.y + ts.y + 12.0f);
+			T::Card(dl, min, max, T::Ochre);
+			dl->AddText(ImVec2(min.x + 12.0f, min.y + 6.0f), T::Bone, text.c_str());
+		}
+		// ---- over: the world dims and a card says so (the pause menu has its own card)
+		if (m_Game.Over)
 		{
 			dl->AddRectFilled(ImVec2(ox, oy), ImVec2(ox + w, oy + h), IM_COL32(0, 0, 0, 80));
 			const std::string title = L.Text(m_Game.Over ? "GAME OVER" : "Paused");
