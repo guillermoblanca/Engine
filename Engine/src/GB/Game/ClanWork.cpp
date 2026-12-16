@@ -9,6 +9,7 @@
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/Quarrying.h"
 #include "GB/Game/Households.h"
 #include "GB/Game/Production.h"
 #include "GB/Game/Skills.h"
@@ -385,6 +386,7 @@ namespace GB
 		ctx.Colony.Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
 		ctx.WorkDo->PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
 		(void)Felling::Supply(ctx, ctx.Logistics.FellNext());   // the trees of the world by the camp made nodes when the clan knows too few (Felling.h; UNI-2: here, before the bushes as in B)
+		(void)Quarrying::Supply(ctx, ctx.Logistics.QuarryNext());   // D0: the rocks of the world by the camp made nodes when the clan wants stone (Quarrying.h)
 		ctx.WorkDo->PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
 		ctx.WorkDo->WithdrawUnknown(m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
 		for (const std::string& gone : m_Board.End(ctx.Time, rules)) (void)gone;   // (met needs and lapsed claims: the member chooses again when it next decides)

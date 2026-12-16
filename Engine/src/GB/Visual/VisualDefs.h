@@ -4,6 +4,7 @@
 #include "GB/Visual/ProcMesh.h"
 #include "GB/World/TilledGround.h"
 #include <glm/glm.hpp>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,6 +16,19 @@ namespace GB
 	// cylinder, blob, blade) with materials that use the procedural textures (ProcTexture). Pure data plus the CPU builders that turn a
 	// description and a state (how full a node is, which phase a building is in) into meshes; the GL side is VisualCache, the drawing hook
 	// SceneVisuals. Nothing here changes the simulation: a node, a building or a member looks like its state, the state does not depend on it.
+
+	// Windows set in a wall drawn with this material ("windows" of a wall material, VisualCache::Emit): `Count` panes of `Glass` in a frame of
+	// `Frame`, `Width` x `Height` m, centred at `At` of the wall's height, the first `Turn` degrees round from the building's +x and the others
+	// evenly round it. A window falls where the wall is: one whose line from the middle meets no wall (a doorway) is left out.
+	struct VisualWindows
+	{
+		std::string Glass, Frame;
+		int Count = 0;
+		float Width = 0.55f, Height = 0.6f;
+		float At = 0.55f;
+		float Turn = 90.0f;
+		bool operator==(const VisualWindows&) const = default;
+	};
 
 	struct VisualMaterial
 	{
@@ -45,6 +59,15 @@ namespace GB
 		// "strength", "tint"}}}); "" = none. Its numbers go into Layers["transmission"] as "interior.depth"... The texture is made by
 		// ProcTexture::GenerateInterior and set as Material::InteriorMap by whoever builds the render material (VisualCache).
 		std::string InteriorMap;
+		// The stone of the buildings ("masonry"): "base" = the plain stone of a building's parts, which a building built mostly of another stone
+		// draws with that stone's material instead; "kind" = the material of a kind of stone, named as its item ("granite", "marble"). A building
+		// remembers what it was built with ("Built.<item>", GB/Gameplay/Buildings.h). "wash" = the daub of its walls, which takes some of that
+		// stone's hue (a granite house's walls pinker, a basalt one's darker), and "roof" = the thatch of its roofs. A "kind" names the materials
+		// its buildings' walls and roofs are drawn with instead (`Wall`: the daub becomes dressed stone; `Roof`: the thatch becomes slabs);
+		// without them the walls only take its hue and the roofs stay. "" = none of these.
+		std::string Masonry;
+		std::string Wall, Roof;
+		VisualWindows Windows;            // windows in a wall of this material ("windows"; Count 0 = none)
 		bool operator==(const VisualMaterial&) const = default;
 	};
 
@@ -204,6 +227,26 @@ namespace GB
 		bool operator==(const ReachRule&) const = default;
 	};
 
+	// How a building's walls and roof are drawn by what they were made of ("styles": {"share", "walls": {id: {...}}, "roofs": {id: {...}}}):
+	// a style takes the part when its items are more than `share` of what that part's phases asked for ("Built.walls.<item>",
+	// "Built.roof.<item>", GB/Gameplay/Buildings.h). The part is then drawn with `material`, or, with `ofKind`, with the wall or roof of the
+	// kind of stone it took most of (a granite wall rubble of granite). None: the building's own daub and thatch.
+	struct VisualStyle
+	{
+		std::vector<std::string> Items;
+		std::string Material;
+		bool OfKind = false;
+		std::string Walls;   // a roof's: the material of the walls under it when they have no style of their own ("walls"; "" = keep them)
+		float Share = 0.0f;  // its own share of the part it needs ("share"; 0 = VisualStyles::Share): glass shows from a little of it
+		bool operator==(const VisualStyle&) const = default;
+	};
+	struct VisualStyles
+	{
+		float Share = 0.5f;
+		std::map<std::string, VisualStyle> Walls, Roofs;
+		bool operator==(const VisualStyles&) const = default;
+	};
+
 	struct VisualLibrary
 	{
 		std::map<std::string, VisualMaterial> Materials;
@@ -215,6 +258,7 @@ namespace GB
 		PropRules Props;
 		TilledLook Fields;                                            // T332: the tilled ground of the fields ("fields", GB/World/TilledGround.h)
 		WorkFxLook WorkFx;                                            // A45: the field work's particles and the pushed plants ("workFx", GB/Effects/WorkFxLook.h)
+		VisualStyles Styles;                                          // the look of walls and roofs by what they were made of ("styles")
 		bool operator==(const VisualLibrary&) const = default;
 	};
 
@@ -227,6 +271,9 @@ namespace GB
 	// part names a known shape and an existing material, every look an existing model and every building phase has parts; on any mistake
 	// returns what is wrong and changes nothing.
 	std::string LoadVisuals(const std::string& json, VisualLibrary& library);
+	// The style a building's walls (roof = false) or roof take, by the units of each item that part took (`took`) out of the `asked` units its
+	// phases needed, and the material that draws them; {"", ""} = its own (VisualStyles).
+	std::pair<std::string, std::string> StyleOf(const VisualLibrary& library, bool roof, const std::function<float(const std::string&)>& took, float asked);
 	std::string LoadVisualsFile(const std::string& path, VisualLibrary& library);
 	// The library as a document LoadVisuals reads back to the same library.
 	std::string VisualsToJson(const VisualLibrary& library);

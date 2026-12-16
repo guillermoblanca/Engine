@@ -153,7 +153,7 @@ namespace GB
 		EconomyRules rules = live;
 		std::string e;
 		for (const auto& [key, v] : section->items())
-			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction" && key != "forestry" && key != "reach")
+			if (key != "production" && key != "spoilage" && key != "winterStock" && key != "farming" && key != "crops" && key != "logistics" && key != "construction" && key != "forestry" && key != "quarry" && key != "reach")
 				return "economy: unknown part " + key;
 		try
 		{
@@ -343,6 +343,16 @@ namespace GB
 					|| !(e = r.Float("every", x.Every, 1.0f, 1e6f)).empty() || !(e = r.Float("foodDays", x.FoodDays, 0.0f, 365.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
+			if (const auto p = section->find("quarry"); p != section->end())   // D0 (Quarrying.h)
+			{
+				if (!p->is_object()) return "economy: quarry must be an object";
+				QuarryRules& x = rules.Quarry;
+				x = QuarryRules();
+				Reader r{ *p, "quarry", {} };
+				if (!(e = r.Float("reach", x.Reach, 0.0f, 2000.0f)).empty() || !(e = r.Int("want", x.Want, 0, 1000)).empty() || !(e = r.Int("batch", x.Batch, 1, 100)).empty()
+					|| !(e = r.Float("every", x.Every, 1.0f, 1e6f)).empty()) return e;
+				if (!(e = r.Unknown()).empty()) return e;
+			}
 			if (const auto p = section->find("reach"); p != section->end())   // O5 (WorkReach.h)
 			{
 				if (!p->is_object()) return "economy: reach must be an object";
@@ -479,6 +489,8 @@ namespace GB
 		}
 		if (r.Forestry.Reach > 0.0f)   // (only when it is on)
 			out["forestry"] = Json{ { "reach", Rounded(r.Forestry.Reach) }, { "want", r.Forestry.Want }, { "batch", r.Forestry.Batch }, { "every", Rounded(r.Forestry.Every) }, { "foodDays", Rounded(r.Forestry.FoodDays) } };
+		if (r.Quarry.Reach > 0.0f)   // D0 (only when it is on)
+			out["quarry"] = Json{ { "reach", Rounded(r.Quarry.Reach) }, { "want", r.Quarry.Want }, { "batch", r.Quarry.Batch }, { "every", Rounded(r.Quarry.Every) } };
 		return out.dump();
 	}
 

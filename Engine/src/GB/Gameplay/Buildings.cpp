@@ -643,6 +643,11 @@ namespace GB
 		return s;
 	}
 
+	std::string BuiltPart(const BuildingPhase& phase)
+	{
+		return phase.Part == "walls" || phase.Part == "roof" ? phase.Part : std::string();
+	}
+
 	int DeliverToSite(AbilitySystemComponent& a, const BuildingDef& def, const std::string& item, int count)
 	{
 		const SiteState s = ReadSite(a, def);
@@ -654,6 +659,17 @@ namespace GB
 		const int taken = std::min(count, it->second);
 		if (!a.Attributes().Has(Delivered(item))) a.Attributes().Define(Delivered(item), 0.0f, 0.0f, 1e6f);
 		a.Attributes().AddBase(Delivered(item), static_cast<float>(taken));
+		// what it is built of, for good (Delivered starts again with each phase): the look and the provisions of its stone (GB/Game/Masonry.h)
+		const std::string built = "Built." + item;
+		if (!a.Attributes().Has(built)) a.Attributes().Define(built, 0.0f, 0.0f, 1e6f);
+		a.Attributes().AddBase(built, static_cast<float>(taken));
+		// and what its walls and its roof were made of ("Built.walls.<item>", "Built.roof.<item>"): their look (visuals.json "styles")
+		if (const std::string part = s.Phase < s.Phases ? BuiltPart(def.Phases[static_cast<size_t>(s.Phase)]) : std::string(); !part.empty())
+		{
+			const std::string of = "Built." + part + "." + item;
+			if (!a.Attributes().Has(of)) a.Attributes().Define(of, 0.0f, 0.0f, 1e6f);
+			a.Attributes().AddBase(of, static_cast<float>(taken));
+		}
 		SetTag(a, kReady, ReadSite(a, def).Missing.empty());
 		return taken;
 	}

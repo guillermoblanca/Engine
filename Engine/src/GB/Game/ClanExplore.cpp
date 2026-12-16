@@ -3,6 +3,9 @@
 // T10 K8: the bodies are the tribe's of before (TribeExplore.cpp), moved as they were; only the reads of the tribe go through the context
 // (ctx.X for its core, ctx.Do.X and ctx.ExploreDo->X for its methods). Moving the camp stays in the tribe (Tribe::MoveCamp, through the services).
 #include "GB/Game/ClanExplore.h"
+#include "GB/Game/MaterialAges.h"
+#include "GB/Game/UseLearning.h"
+#include "GB/Gameplay/Techs.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/ClanLogistics.h"
 #include "GB/AI/Memory.h"
@@ -193,15 +196,30 @@ namespace GB
 			for (const auto& [it, seconds] : x.Unmet)
 				if (seconds >= rules.Scarcity)
 					if (const Job* job = ctx.Board.Find("gather " + it); job && job->Priority > priority) { priority = job->Priority; item = it; }
-			if (item.empty()) return;
-			x.Unmet[item] = 0.0f;   // looked into: again after another Scarcity seconds
+			bool prospect = false;
+			if (item.empty())
+			{
+				// 2026-12-15: nothing it needs now to look for: with its basics covered, the clan prospects for a material of its next age
+				// (MaterialAges::Prospect) once every ExpeditionRules::Prospect seconds
+				if (rules.Prospect <= 0.0f || !unmet.empty() || !UseLearning::Basics(ctx)) { x.ProspectWait = 0.0f; return; }
+				x.ProspectWait += step;
+				if (x.ProspectWait < rules.Prospect) return;
+				x.ProspectWait = 0.0f;
+				item = MaterialAges::Prospect(ctx);
+				if (item.empty()) return;
+				prospect = true;
+			}
+			else x.Unmet[item] = 0.0f;   // looked into: again after another Scarcity seconds
 			int region = -1;
 			std::string why;
 			if (!ChooseExpeditionRegion(ctx, item, region, why))
 			{
-				ctx.Do.TellClan("lacks " + item + " and knows of no region worth looking in for it");
+				if (!prospect) ctx.Do.TellClan("lacks " + item + " and knows of no region worth looking in for it");
 				return;
 			}
+			if (prospect)
+				if (const MaterialAge* now = MaterialAges::CurrentAge(ctx))
+					why = "the clan works " + now->Id + " and looks ahead; " + why;
 			const RegionSummary& g = *m_Regions->Find(region);
 			e = Expedition();
 			e.Id = x.NextId++;
@@ -211,6 +229,7 @@ namespace GB
 			e.Stage = "forming";
 			e.Posted = ctx.Time;
 			e.Why = why;
+			e.Prospect = prospect;
 			// the scout points: spread over the region (farthest first from what is chosen), then walked nearest-first from the camp
 			std::vector<glm::vec2> candidates;
 			for (const int t : m_Regions->TilesOf(region)) candidates.push_back(m_Regions->TileAnchor(t));
@@ -238,7 +257,12 @@ namespace GB
 				e.Points.push_back(from);
 				chosen.erase(chosen.begin() + static_cast<std::ptrdiff_t>(next));
 			}
-			ctx.Do.TellClan("knows nowhere " + item + " grows: it calls for an expedition to " + g.Name + " (" + why + ")");
+			if (prospect)
+			{
+				ctx.Do.TellClan("sends prospectors to " + g.Name + " to look for " + item + ", the material of an age to come (" + why + ")");
+				ctx.ColonyDo->EmitEvent("prospect", "", item, g.Name, why);
+			}
+			else ctx.Do.TellClan("knows nowhere " + item + " grows: it calls for an expedition to " + g.Name + " (" + why + ")");
 			ctx.ExploreDo->PostJobs();   // on the board at once, so the members can claim it as they decide
 			return;
 		}
@@ -316,6 +340,12 @@ namespace GB
 		r.Party = e.Party;
 		x.History.push_back(r);
 		if (x.History.size() > 32) x.History.erase(x.History.begin());
+		if (e.Prospect && (found > 0 || known))
+		{
+			const std::string goal = MaterialAges::Goal(ctx);
+			ctx.Do.TellClan("the prospectors found " + e.Item + (goal.empty() ? std::string() : ": the clan reaches for " + goal));
+			ctx.ColonyDo->EmitEvent("prospect", "", e.Item, "found", e.RegionName);
+		}
 		if (found > 0) ctx.Do.TellClan("hears from the expedition to " + e.RegionName + ": " + kinds + " (" + e.Item + ")");
 		else if (known) ctx.Do.TellClan("hears from the expedition to " + e.RegionName + ": no " + e.Item + " there, but it now knows where some grows");
 		else
@@ -346,8 +376,8 @@ namespace GB
 		const Expedition& e = m_Explore.Current;
 		if (!e.Active() || e.Item != job.Target || m.Dead || !m.Body) return 0.0f;
 		if (e.Stage == "out") return std::find(e.Party.begin(), e.Party.end(), m.Name) != e.Party.end() ? 10.0f : 0.0f;
-		if (!ctx.ExploreDo->CanGatherItem(m, e.Item)) return 0.0f;
-		float liking = 0.0f;
+		if (!e.Prospect && !ctx.ExploreDo->CanGatherItem(m, e.Item)) return 0.0f;   // (prospectors only look: anyone may go)
+		float liking = e.Prospect ? 0.5f : 0.0f;
 		for (const auto& [kind, def] : ctx.Defs) if (def.Item == e.Item) liking = std::max(liking, ctx.Do.MemberWeight(m, kind));
 		const AbilitySystemComponent* asc = ctx.World.Gameplay ? ctx.World.Gameplay->Find(m.Name) : nullptr;
 		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;

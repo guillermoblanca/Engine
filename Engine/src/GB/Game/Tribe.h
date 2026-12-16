@@ -298,6 +298,7 @@ namespace GB
 		const std::vector<EnsembleState>& Ensembles() const;    // every set of the rules with the standing buildings (looked at again every second)
 		EnsembleGives EnsembleBonus() const;                    // what the complete ones give together
 		std::string EnsembleReport() const;                     // one line per set: complete or how far, and what it gives
+		std::string MasonryReport() const;                       // the stone of each of its buildings and what it gives (GB/Game/Masonry.h)
 
 		// ---- H12: regions, expeditions and migration (TribeExplore.cpp). Without regions none of it runs (the members still explore around the camp).
 		// The regions of the world the tribe lives in (they must outlive it, or be set again) and the height of the ground (for a camp that moves).

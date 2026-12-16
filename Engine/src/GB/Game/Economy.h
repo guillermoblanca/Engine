@@ -169,6 +169,17 @@ namespace GB
 		bool operator==(const ForestryRules&) const = default;
 	};
 
+	// D0: the rocks of the world made nodes when a clan wants stone (GB/Game/Quarrying.h). "quarry": { "reach", "want", "batch", "every" }.
+	// Reach 0 = off (nothing made).
+	struct QuarryRules
+	{
+		float Reach = 0.0f;   // metres from the camp (and within the work reach)
+		int Want = 2;         // nodes of stone with stone left it likes to know by its camp
+		int Batch = 1;        // rocks made nodes at one look
+		float Every = 90.0f;  // seconds between two looks
+		bool operator==(const QuarryRules&) const = default;
+	};
+
 	// W1: the food laid by for a season in which nothing grows (winter: SeasonClock::GrowthRate 0; the wild nodes do not regrow, the fields freeze,
 	// the animals do not breed). One rule for every source of food (gathering now; the hunt of CAZA.md §3.3 is to read the same WinterStockDays).
 	struct WinterStockRules
@@ -218,6 +229,7 @@ namespace GB
 		LogisticsRules Logistics;
 		ConstructionRules Construction;
 		ForestryRules Forestry;
+		QuarryRules Quarry;   // D0
 		ReachRules Reach;                        // O5: "reach"
 		bool operator==(const EconomyRules&) const = default;
 		const StoreKind& Main() const;

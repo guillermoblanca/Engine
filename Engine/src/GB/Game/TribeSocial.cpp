@@ -233,7 +233,8 @@ namespace GB
 	void Tribe::SocialDay()
 	{
 		const SocialRules& R = Config.Social;
-		const float mood = TechModifiers::Of(*this, "mood") * (EnsembleSet() ? EnsembleBonus().Mood : 1.0f);   // T331; and the pride in the village's ensembles
+		const float mood = TechModifiers::Of(*this, "mood") * (EnsembleSet() ? EnsembleBonus().Mood : 1.0f)   // T331; and the pride in the village's ensembles
+			* m_Colony->Masonry.Bonus(Context()).Mood;   // and in its marble (GB/Game/Masonry.h)
 		++m_Social.Day;
 		for (const TribeMember& m : m_Members)
 		{

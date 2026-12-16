@@ -123,6 +123,17 @@ namespace GB
 		std::vector<TierGoal> Goals;
 		bool operator==(const TierStep&) const = default;
 	};
+	// Ages of the material (2026-12-15): not eras (T181: nothing is gated by them). Each age is named by the material that opens it and the
+	// technologies that work it ("techs": the clan is in the age once it knows one of them). The clan's next age says which materials it goes
+	// out to find (MaterialAges::Prospect, GB/Game/MaterialAges.h) and which technology it reaches for once one is found (Tribe::UpdateGoals).
+	struct MaterialAge
+	{
+		std::string Id;                        // "copper"
+		std::string Name;                      // "Copper age" (English: the log and the report; the UI translates by id)
+		std::vector<std::string> Materials;    // what the clan must find ("copper_ore")
+		std::vector<std::string> Techs;        // knowing one of them puts the clan in this age ("smelting")
+		bool operator==(const MaterialAge&) const = default;
+	};
 	constexpr int kMaxTier = 4;
 	constexpr int kNoTierGate = 99;   // the open step when the rules have no steps: nothing is held back
 	// D77: the branches of the tree (TechDef::Branch).
@@ -160,6 +171,8 @@ namespace GB
 		// T323: the steps of the tree in order (1, 2, ...). Empty: no step holds anything back (kNoTierGate), as before.
 		std::vector<TierStep> Tiers;
 		ResearchStationRule ResearchStation;   // T380
+		// 2026-12-15: the ages of the material, in order ("ages": [ { "id", "name", "materials", "techs" } ]). Empty: no prospecting, as before.
+		std::vector<MaterialAge> Ages;
 		bool operator==(const KnowledgeRules&) const = default;
 	};
 
@@ -209,7 +222,8 @@ namespace GB
 	//                    "use": { "materials": { "<item>": { "<tech>": rate } }, "effect", "pull", "enough", "near", "damp",
 	//                             "basics": { "food", "fire", "beds" }, "paceMin", "paceMax" },
 	//                    "leapYears", "tiers": [ { "tier", "need", "goals": [ { "type", "building", "count" } ] } ],
-	//                    "researchStation": { "station", "without", "seats" } } }
+	//                    "researchStation": { "station", "without", "seats" },
+	//                    "ages": [ { "id", "name", "materials": [], "techs": [] } ] } }
 	// A technology is added or replaced whole by id; "knowledge" replaces the rules. A file without them changes nothing. Values are checked (chances
 	// 0..1, seconds above 0); names that point elsewhere (a recipe, a required technology) are checked by CheckReachability, since they may come in a
 	// later file. "verbs" are checked here (CheckVerb; a verb twice in one technology is a mistake). On a mistake it returns why and changes nothing.

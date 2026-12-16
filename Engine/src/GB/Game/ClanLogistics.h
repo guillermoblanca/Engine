@@ -33,6 +33,7 @@ namespace GB
 		void SetSoil(std::function<float(float, float)> fertility) { m_Soil = std::move(fertility); }
 		const std::function<float(float, float)>& Soil() const { return m_Soil; }
 		double& FellNext() { return m_FellNext; }
+		double& QuarryNext() { return m_QuarryNext; }   // D0: the same for the rocks of the world (Quarrying::Supply)
 
 		// Update's step 7: the day's food, then on Spoilage.Step what goes off and how the fields grow
 		void StepEconomy(TribeContext& ctx, float dt);
@@ -62,5 +63,6 @@ namespace GB
 		EconomyState m_Econ;          // H18: fields, stockpiles and counters (saved by the tribe under "economy")
 		std::function<float(float, float)> m_Soil;   // UNI-2 (see SetSoil)
 		double m_FellNext = 0.0;                     // UNI-2 (see FellNext)
+		double m_QuarryNext = 0.0;                   // D0 (see QuarryNext)
 	};
 }

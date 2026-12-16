@@ -73,6 +73,8 @@
       "discovery": { "experiment": 0.06, "observe": 0.2, "teach": 0.15, "seconds": 45.0, "waste": 0.2 } },
     { "id": "charcoal_burning", "name": "Charcoal and bellows", "tier": 4, "branch": "tools", "complexity": 0.45, "requires": [ "pottery", "hide_working" ], "recipes": [ "charcoal", "bellows_bag" ], "physical": { "materials": [ "wood" ], "stations": [ "kiln" ] },
       "discovery": { "experiment": 0.05, "observe": 0.2, "teach": 0.15, "seconds": 60.0, "waste": 0.1 } },
+    { "id": "glassmaking", "name": "Glassmaking", "tier": 4, "branch": "crafts", "complexity": 0.55, "requires": [ "mudbrick_building", "charcoal_burning" ], "recipes": [ "glass" ], "physical": { "materials": [ "sand", "lime" ], "stations": [ "kiln" ] },
+      "discovery": { "experiment": 0.05, "observe": 0.2, "teach": 0.15, "seconds": 60.0, "waste": 0.4 } },
     { "id": "mould_casting", "name": "Mould casting", "tier": 4, "branch": "tools", "complexity": 0.6, "requires": [ "smelting", "pottery" ], "recipes": [ "clay_mould", "copper_dagger" ], "physical": { "materials": [ "copper_ore", "clay" ], "stations": [ "forge" ] },
       "discovery": { "experiment": 0.04, "observe": 0.15, "teach": 0.1, "seconds": 75.0, "waste": 0.2 } },
     { "id": "alloying", "name": "Alloying", "tier": 4, "branch": "tools", "complexity": 0.65, "requires": [ "smelting" ], "recipes": [ "bronze_ingot", "bronze_axe" ], "physical": { "materials": [ "copper_ore", "tin_ore" ], "stations": [ "forge" ] },
