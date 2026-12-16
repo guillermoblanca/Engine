@@ -25,12 +25,12 @@ namespace GB
 		const FloatField<ExpeditionRules> kExpeditionFloats[] = { { "every", &ExpeditionRules::Every }, { "scarcity", &ExpeditionRules::Scarcity }, { "gather", &ExpeditionRules::Gather },
 			{ "travelScale", &ExpeditionRules::TravelScale }, { "maxDistance", &ExpeditionRules::MaxDistance }, { "riskWeight", &ExpeditionRules::RiskWeight },
 			{ "retry", &ExpeditionRules::Retry }, { "maxSeconds", &ExpeditionRules::MaxSeconds }, { "priority", &ExpeditionRules::Priority }, { "score", &ExpeditionRules::Score },
-			{ "seeEvery", &ExpeditionRules::SeeEvery } };
+			{ "seeEvery", &ExpeditionRules::SeeEvery }, { "prospect", &ExpeditionRules::Prospect } };
 		const IntField<ExpeditionRules> kExpeditionInts[] = { { "minParty", &ExpeditionRules::MinParty }, { "maxParty", &ExpeditionRules::MaxParty },
 			{ "scoutPoints", &ExpeditionRules::ScoutPoints }, { "food", &ExpeditionRules::Food } };
 		const FloatField<MigrationRules> kMigrationFloats[] = { { "every", &MigrationRules::Every }, { "homeRadius", &MigrationRules::HomeRadius }, { "settle", &MigrationRules::Settle },
 			{ "poor", &MigrationRules::Poor }, { "waterLost", &MigrationRules::WaterLost }, { "after", &MigrationRules::After }, { "afterNoFood", &MigrationRules::AfterNoFood }, { "recover", &MigrationRules::Recover },
-			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score },
+			{ "minGain", &MigrationRules::MinGain }, { "cooldown", &MigrationRules::Cooldown }, { "arrive", &MigrationRules::Arrive }, { "score", &MigrationRules::Score }, { "tradeRich", &MigrationRules::TradeRich },
 			};
 		const IntField<MigrationRules> kMigrationInts[] = { { "rooted", &MigrationRules::Rooted } };
 
@@ -236,6 +236,7 @@ namespace GB
 			for (const glm::vec2& p : Current.Points) points.push_back(Vec(p));
 			j["expedition"] = Json{ { "id", Current.Id }, { "item", Current.Item }, { "region", Current.Region }, { "regionName", Current.RegionName }, { "stage", Current.Stage },
 				{ "party", Strings(Current.Party) }, { "legs", legs }, { "points", points }, { "posted", Current.Posted }, { "started", Current.Started }, { "why", Current.Why } };
+			if (Current.Prospect) j["expedition"]["prospect"] = 1;
 		}
 		Json history = Json::array();
 		for (const ExpeditionRecord& r : History)
@@ -249,6 +250,7 @@ namespace GB
 		Json tried = Json::object();
 		for (const auto& [k, v] : Tried) tried[k] = v;
 		j["tried"] = tried;
+		if (ProspectWait > 0.0f) j["prospectWait"] = ProspectWait;
 		j["timer"] = Timer;
 		j["seeTimer"] = SeeTimer;
 		j["homeTimer"] = HomeTimer;
@@ -349,6 +351,7 @@ namespace GB
 			e.Posted = x->value("posted", 0.0);
 			e.Started = x->value("started", 0.0);
 			e.Why = x->value("why", std::string());
+			e.Prospect = x->value("prospect", 0) != 0;
 			if (e.Stage != "forming" && e.Stage != "out") return false;
 		}
 		if (const auto h = j.find("history"); h != j.end() && h->is_array())
@@ -371,6 +374,7 @@ namespace GB
 			for (const auto& [k, v] : u->items()) if (v.is_number()) s.Unmet[k] = v.get<float>();
 		if (const auto t = j.find("tried"); t != j.end() && t->is_object())
 			for (const auto& [k, v] : t->items()) if (v.is_number()) s.Tried[k] = v.get<double>();
+		s.ProspectWait = j.value("prospectWait", 0.0f);
 		s.Timer = j.value("timer", 0.0f);
 		s.SeeTimer = j.value("seeTimer", 0.0f);
 		s.HomeTimer = j.value("homeTimer", 0.0f);

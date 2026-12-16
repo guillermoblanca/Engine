@@ -304,6 +304,9 @@ gb_test(earthworks earthworks_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapi
 gb_test(shore_drink shore_drink_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(farm_zones_scenery farm_zones_scenery_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(felling felling_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+gb_test(quarrying quarrying_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+gb_test(stone_kinds stone_kinds_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+gb_test(scenery_yields scenery_yields_test.cpp POOL GBSimTests LINK GB::Sim LABELS "lento;sim" DEFS ${gb_assets})
 gb_test(node_climate node_climate_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
 gb_test(plan_world plan_world_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
 gb_test(plan_fauna plan_fauna_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
@@ -315,6 +318,7 @@ gb_test(tech_status tech_status_test.cpp POOL GBSimTests LINK GB::Sim LABELS "ra
 gb_test(tech_verbs tech_verbs_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T323 (ARBOL_TECNICO §11.4, §11.7.5): the steps of the tree: inventing needs the open step, the longhouse opens step 2, another clan skips it, saving
 gb_test(tech_tiers tech_tiers_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+gb_test(material_ages material_ages_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T325 (ARBOL_TECNICO §11.5, §11.7.2): transplant: a node dug up, carried and planted; the verb gates it; it gives again there; saving
 gb_test(transplant transplant_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T331 (ARBOL_TECNICO §11.7.7): the generic modifiers of the technologies; each one of the game measured with and without it

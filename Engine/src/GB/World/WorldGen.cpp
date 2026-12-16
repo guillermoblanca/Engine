@@ -27,13 +27,42 @@ namespace GB
 		// varnish; on a continent, each zone's own ground (the taiga's dark, cool green, the steppe's gold, the tundra's russet, the marsh's deep
 		// green, the desert's sand and reg as a desert world's); in every world, grey granite for the rock and patches in the grass. Visual only:
 		// nothing reads it but the macro map.
+		// The seed of a world's stone provinces (rocks.json "geology"): the plan's on a map of a plan, so neighbouring maps agree.
+		uint32_t GeologySeed(const WorldDesc& desc) { return (desc.NoiseSeed ? desc.NoiseSeed : desc.Seed) * 2654435761u + 91u; }
+
+		// The rock layer of the ground in a stone province: the province's colour over the kit's own, softened (granite pinker, marble paler,
+		// basalt and slate darker), so the bare rock round the rocks is of their stone. 1 outside the provinces.
+		std::function<glm::vec3(float, float)> StoneTintOf(const WorldDesc& desc)
+		{
+			std::shared_ptr<const RockLibrary> rocks = ShippedRockLibrary();
+			const std::string kit = desc.Type == WorldType::Desert ? "desert" : desc.Type == WorldType::Alpine ? "alpine" : "temperate";
+			const auto* list = rocks->Geology.Of(kit);
+			if (!list) return {};
+			const uint32_t seed = GeologySeed(desc);
+			const auto base = rocks->Recipes.find(list->front().first);
+			if (base == rocks->Recipes.end()) return {};
+			std::vector<glm::vec3> tints;
+			for (const auto& [recipe, weight] : *list)
+			{
+				const auto r = rocks->Recipes.find(recipe);
+				const glm::vec3 ratio = r == rocks->Recipes.end() ? glm::vec3(1.0f) : r->second.Color / glm::max(base->second.Color, glm::vec3(0.02f));
+				tints.push_back(glm::clamp(glm::mix(glm::vec3(1.0f), ratio, 0.55f), glm::vec3(0.35f), glm::vec3(2.2f)));
+			}
+			return [rocks, kit, seed, tints](float x, float z)
+			{
+				const int e = rocks->Geology.Pick(kit, x, z, seed);
+				return e > 0 && e < static_cast<int>(tints.size()) ? tints[static_cast<size_t>(e)] : glm::vec3(1.0f);
+			};
+		}
+
 		Terrain::GroundTint GroundTintOf(const WorldDesc& desc, const GeneratedWorld& w)
 		{
+			const std::function<glm::vec3(float, float)> stoneTint = StoneTintOf(desc);
 			const bool desertWorld = desc.Type == WorldType::Desert;
 			const float summer = desc.Type == WorldType::Temperate ? 1.0f : 0.0f;   // (a temperate world's meadows: a warm summer green)
 			const uint32_t seed = (desc.NoiseSeed ? desc.NoiseSeed : desc.Seed) * 131u + 17u;
 			const glm::vec2 origin = desc.NoiseOrigin;   // (a map of a plan: its noises where it lies, with the plan's seed)
-			return [desertWorld, summer, seed, origin, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
+			return [desertWorld, summer, seed, origin, stoneTint, &w](float x, float z, SurfaceLayerKind kind) -> glm::vec3
 			{
 				const float nx = x + origin.x, nz = z + origin.y;
 				const float hue = glm::smoothstep(0.32f, 0.68f, Fbm2(nx / 190.0f, nz / 190.0f, seed));   // (cream to rust, in sweeps of a few hundred metres)
@@ -57,7 +86,7 @@ namespace GB
 				case SurfaceLayerKind::Gravel:
 				case SurfaceLayerKind::Scree: return glm::mix(one, reg, desert) * (one + tundra * glm::vec3(0.06f, -0.02f, -0.08f));
 				case SurfaceLayerKind::Rock:
-				case SurfaceLayerKind::Cliff: return glm::mix(granite, sandstone, std::max(desert, 0.6f * steppe));   // (grey granite, not the texture's brown, but in the dry country)
+				case SurfaceLayerKind::Cliff: return glm::mix(granite, sandstone, std::max(desert, 0.6f * steppe)) * (stoneTint ? stoneTint(nx, nz) : one);   // (grey granite, not the texture's brown, but in the dry country; and the stone of its province)
 				case SurfaceLayerKind::Grass:
 				case SurfaceLayerKind::GrassWet:
 				case SurfaceLayerKind::Forest:
@@ -1192,6 +1221,7 @@ namespace GB
 				kitLibrary->Resolve((*kit)[i], rp);   // (the loader checked its formation)
 				rp.Seed = desc.Seed * 31u + i + 1u;
 				w.RockRecipes.push_back(rp);
+				w.RockStoneIds.push_back(kitLibrary->StoneOf((*kit)[i].Recipe));
 			}
 			// a graph that names its rocks: the node that feeds its "rocks" output
 			std::vector<std::pair<std::string, double>> palette;
@@ -1204,6 +1234,7 @@ namespace GB
 			if (!palette.empty())
 			{
 				std::vector<RockParams> named;
+				std::vector<std::string> namedStones;
 				for (size_t j = 0; j < palette.size(); ++j)
 				{
 					const std::string& id = palette[j].first;
@@ -1217,8 +1248,10 @@ namespace GB
 					}
 					rp.Seed = desc.Seed * 31u + 1000u + static_cast<uint32_t>(j);
 					named.push_back(rp);
+					namedStones.push_back(rockLibrary->StoneOf(id.substr(0, slash)));
 				}
 				w.RockRecipes = std::move(named);
+				w.RockStoneIds = std::move(namedStones);
 			}
 			const GeneratedWorld* self = &w;
 			const uint32_t desertRockSalt = salt(41u), rockSalt = salt(43u);
@@ -1251,19 +1284,49 @@ namespace GB
 							kitLibrary->Resolve((*more)[i], rp);
 							rp.Seed = desc.Seed * 31u + static_cast<uint32_t>(w.RockRecipes.size()) + 1u;
 							w.RockRecipes.push_back(rp);
+							w.RockStoneIds.push_back(kitLibrary->StoneOf((*more)[i].Recipe));
 						}
 					}
-			const uint32_t rockZoneSalt = salt(47u);
+			// the stone provinces (rocks.json "geology"): each kit used gets its variants again in every other stone of its list, with that
+			// stone's colour and layers and the kit's sizes (the navigation blocks the same); a rock takes the stone of the patch it lies in
+			std::map<std::string, std::vector<int>> provinces;   // kit -> the first recipe of each entry of its geology
+			if (palette.empty())
+				for (const auto& [name, first] : { std::pair<std::string, int>{ kitName, 0 }, { "desert", desertKit }, { "alpine", coldKit } })
+				{
+					const auto* list = first >= 0 ? kitLibrary->Geology.Of(name) : nullptr;
+					if (!list || provinces.count(name)) continue;
+					std::vector<int>& starts = provinces[name];
+					starts.push_back(first);
+					for (size_t k = 1; k < list->size(); ++k)
+					{
+						starts.push_back(static_cast<int>(w.RockRecipes.size()));
+						for (int i = 0; i < kitSize; ++i)
+						{
+							RockParams rp;
+							kitLibrary->WithMaterial(w.RockRecipes[static_cast<size_t>(first + i)], (*list)[k].first, rp);
+							rp.Seed = desc.Seed * 31u + static_cast<uint32_t>(w.RockRecipes.size()) + 1u;
+							w.RockRecipes.push_back(rp);
+							w.RockStoneIds.push_back(kitLibrary->StoneOf((*list)[k].first));
+						}
+					}
+				}
+			const uint32_t rockZoneSalt = salt(47u), geologySeed = GeologySeed(desc);
 			for (const TreePlacement& pl : spots)
 			{
 				int variant = pl.Variant % kitSize;
+				std::string kitHere = kitName;
 				if (desertKit >= 0 || coldKit >= 0)
 				{
 					const ClimateSample c = w.ClimateAt(pl.Position.x, pl.Position.z);
 					const float pick = Hash2(pl.Position.x, pl.Position.z, rockZoneSalt);
 					const float dry = c.Of(ClimateZone::Desert) + 0.8f * c.Of(ClimateZone::Steppe), cold = c.Of(ClimateZone::Tundra);
-					if (desertKit >= 0 && pick < dry) variant += desertKit;
-					else if (coldKit >= 0 && pick < dry + cold) variant += coldKit;
+					if (desertKit >= 0 && pick < dry) { variant += desertKit; kitHere = "desert"; }
+					else if (coldKit >= 0 && pick < dry + cold) { variant += coldKit; kitHere = "alpine"; }
+				}
+				if (const auto pr = provinces.find(kitHere); pr != provinces.end())
+				{
+					const int entry = kitLibrary->Geology.Pick(kitHere, pl.Position.x + desc.NoiseOrigin.x, pl.Position.z + desc.NoiseOrigin.y, geologySeed);
+					if (entry > 0 && entry < static_cast<int>(pr->second.size())) variant = variant - pr->second[0] + pr->second[static_cast<size_t>(entry)];
 				}
 				w.Rocks.push_back({ variant, pl.Position, pl.Yaw, pl.Scale });
 			}

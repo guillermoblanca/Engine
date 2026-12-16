@@ -173,7 +173,7 @@ namespace GB::Editor
 		const GB::Entity* e = m_SceneEditor.World().Find(m_SceneEditor.Pick(ray));
 		PropKind kind;
 		int index = 0;
-		if (!e || !e->Prop || m_Gameplay.Find(e->Name) || !ParseSceneryName(e->Name, kind, index) || kind != PropKind::Tree) return {};
+		if (!e || !e->Prop || m_Gameplay.Find(e->Name) || !ParseSceneryName(e->Name, kind, index)) return {};   // (a tree or, D0, a rock of the world)
 		return e->Name;
 	}
 

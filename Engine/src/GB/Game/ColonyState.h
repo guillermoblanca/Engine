@@ -4,6 +4,7 @@
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/Earthworks.h"
+#include "GB/Game/Masonry.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/MealLog.h"
@@ -38,5 +39,6 @@ namespace GB
 		Earthworks Works;              // the player's works on the ground (saved under "earthworks" when there is one)
 		GroundHost Ground;             // how the ground is changed (the host's; not saved)
 		ClanEnsembles Ensembles;       // the building ensembles (not saved: the buildings give them back)
+		ClanMasonry Masonry;           // the stone each building is built of and what it gives (not saved: the buildings' Built.<item> give it back)
 	};
 }

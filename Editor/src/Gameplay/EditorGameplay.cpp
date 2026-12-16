@@ -9,6 +9,7 @@
 #include "GB/Game/StartSites.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/Quarrying.h"
 #include "GB/Game/Scenery.h"
 #include "GB/Game/TechVerbs.h"
 #include <cfloat>
@@ -945,6 +946,44 @@ namespace GB::Editor
 			std::string kinds;
 			for (const auto& [id, n] : CountSpots(spots)) kinds += (kinds.empty() ? "" : ", ") + std::to_string(n) + " " + id;
 			return { true, std::to_string(layout.Nodes.size()) + " resource nodes spread over the world (density " + std::to_string(density).substr(0, 4) + ", " + std::to_string(m_Nature.Patches.size()) + " kinds of patch): " + (kinds.empty() ? "none" : kinds) + took };
+		}
+		if (sub == "rocks")
+		{
+			// D0: every rock of the world is stone (GB/Game/Quarrying.h): `resources rocks` counts the world's own rocks ("Rock N") by the node
+			// each would become (and how many become none); `resources rocks near <x> <z>` names the one nearest a point (for the scripts).
+			if (!m_World.IsBuilt()) return { false, "resources rocks needs a generated world" };
+			const Tribe* t = ColonyTribe() ? ColonyTribe() : &m_Tribe;
+			const SceneryHost host = t->Scenery() ? t->Scenery() : SceneScenery();
+			std::vector<SceneryProp> props;
+			if (a.size() >= 4 && a[1] == "near")
+			{
+				const glm::vec2 p(static_cast<float>(std::atof(a[2].c_str())), static_cast<float>(std::atof(a[3].c_str())));
+				const SceneryProp* best = nullptr;
+				for (float r = 8.0f; r <= 256.0f && !best; r *= 2.0f)
+				{
+					host.Around(p - glm::vec2(r), p + glm::vec2(r), props);
+					for (const SceneryProp& s : props)
+						if (s.Kind == PropKind::Rock && (!best || glm::distance(glm::vec2(s.Position.x, s.Position.z), p) < glm::distance(glm::vec2(best->Position.x, best->Position.z), p))) best = &s;
+				}
+				if (!best) return { false, "no rock of the world within 256 m" };
+				char line[256];
+				std::snprintf(line, sizeof line, "%s at %.1f %.1f (%.0f m) becomes %s", best->Name.c_str(), static_cast<double>(best->Position.x), static_cast<double>(best->Position.z),
+					static_cast<double>(glm::distance(glm::vec2(best->Position.x, best->Position.z), p)), Quarrying::NodeFor(*t, *best).c_str());
+				return { true, line };
+			}
+			host.Around(glm::vec2(-1e9f), glm::vec2(1e9f), props);
+			int rocks = 0, noNode = 0;
+			std::map<std::string, int> by;
+			for (const SceneryProp& p : props)
+			{
+				if (p.Kind != PropKind::Rock) continue;
+				++rocks;
+				if (const ResourceNodeDef* def = Quarrying::RockDef(m_NodeDefs, p)) ++by[def->Id];
+				else ++noNode;
+			}
+			std::string kinds;
+			for (const auto& [id, n] : by) kinds += (kinds.empty() ? "" : ", ") + std::to_string(n) + " " + id;
+			return { true, std::to_string(rocks) + " rocks of the world's scenery (" + std::to_string(noNode) + " without a node): " + (kinds.empty() ? "none" : kinds) };
 		}
 		if (sub == "trees")
 		{

@@ -169,6 +169,17 @@ namespace GB
 		bool operator==(const ForestryRules&) const = default;
 	};
 
+	// D0: the rocks of the world made nodes when a clan wants stone (GB/Game/Quarrying.h). "quarry": { "reach", "want", "batch", "every" }.
+	// Reach 0 = off (nothing made).
+	struct QuarryRules
+	{
+		float Reach = 0.0f;   // metres from the camp (and within the work reach)
+		int Want = 2;         // nodes of stone with stone left it likes to know by its camp
+		int Batch = 1;        // rocks made nodes at one look
+		float Every = 90.0f;  // seconds between two looks
+		bool operator==(const QuarryRules&) const = default;
+	};
+
 	// W1: the food laid by for a season in which nothing grows (winter: SeasonClock::GrowthRate 0; the wild nodes do not regrow, the fields freeze,
 	// the animals do not breed). One rule for every source of food (gathering now; the hunt of CAZA.md §3.3 is to read the same WinterStockDays).
 	struct WinterStockRules
@@ -214,6 +225,7 @@ namespace GB
 		LogisticsRules Logistics;
 		ConstructionRules Construction;
 		ForestryRules Forestry;
+		QuarryRules Quarry;   // D0
 		ReachRules Reach;                        // O5: "reach"
 		bool operator==(const EconomyRules&) const = default;
 		const StoreKind& Main() const;
@@ -255,6 +267,34 @@ namespace GB
 		Inventory Store{ 12, 0.0f };
 	};
 
+	// One good that goes in or out of the clan by trade (TradeLedger): units and deals since its last lapse, when the last deal was, and with whom.
+	struct TradeFlow
+	{
+		int Units = 0, Deals = 0;
+		double Last = -1.0;
+		int Partner = -1;                        // the clan of the last deal (ClanId)
+		bool operator==(const TradeFlow&) const = default;
+	};
+
+	// What the clan's trade with other clans does to its economy (step 4 of the village plan, emergent specialisation). The clans' world
+	// (ClanWorld::UpdateLedgers, GB/Game/Clans.h) writes Export, Relied, SelfSupply and Contracts from the rules of the "trade" section; the clan
+	// only reads them (TradeTarget): what its partners keep lacking and it can gather it gathers on top of its own stock (a deliberate surplus); a
+	// good it keeps getting by trade (not food) it gathers less of itself (a dependence); and one whose trade lapsed it gathers for itself again.
+	struct TradeLedger
+	{
+		std::map<std::string, float> Export;     // item -> units its partners want of it on top of its own stock target
+		std::map<std::string, float> Relied;     // item -> share (0..1) of its own stock target it leaves to its imports
+		std::map<std::string, float> SelfSupply; // item -> units it gathers for itself because the import of it lapsed
+		std::map<std::string, TradeFlow> In, Out;
+		std::map<std::string, int> Lost;         // item -> times an import of it lapsed
+		int Contracts = 0;                       // goods traded often enough with one partner to count as a contract (in or out)
+		bool Empty() const { return Export.empty() && Relied.empty() && SelfSupply.empty() && In.empty() && Out.empty() && Lost.empty() && Contracts == 0; }
+		bool operator==(const TradeLedger&) const = default;
+	};
+	// What the clan wants of `item` with its trade: its own target `own` less the share it relies on imports for, plus what its partners want of
+	// it and what it now supplies itself. `own` back when the ledger says nothing of the item.
+	float TradeTarget(const TradeLedger& ledger, const std::string& item, float own);
+
 	// What the clan's economy keeps between frames, saved with the tribe ("economy" in its section; a save from before has none: no fields, no
 	// stockpiles, and every stack fresh).
 	struct EconomyState
@@ -274,6 +314,7 @@ namespace GB
 		// households lives by (BuildingDef::Works: a work place is wanted for it, a household's house stands near its own). Hauls are not counted.
 		std::map<std::string, int> Brought;
 		std::map<std::string, std::map<std::string, int>> BroughtBy;
+		TradeLedger Trade;                       // step 4: what its trade with other clans does to it ("trade", optional)
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 	};

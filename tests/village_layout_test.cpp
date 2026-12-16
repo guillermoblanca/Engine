@@ -209,6 +209,25 @@ int GBTest_village_layout(int, char**)
 		Check(f.Threat == 0.5f && f.Lineages == 4, "one killed in a fight: threat 0.5; the lineages as counted");
 		Check(ProbeVillageSite({ 0.0f, 0.0f }, steep, nullptr, nullptr, false, {}, 0, 0).Slope == 1.0f, "a grade of 0.4: steep");
 		Check(ProbeVillageSite({ 0.0f, 0.0f }, flat, [](const glm::vec2&) { return 0.0f; }, [](float, float) { return 0.8f; }, true, {}, 0, 0).Fertile > 0.79f, "farming fertile land");
+		// step 3: a hilltop and open water
+		Check(f.Rise == 0.0f && f.Open == 1.0f, "flat; the water east of x 12 runs on: open water (a lake's or the sea's shore)");
+		const auto river = [](const glm::vec2& p) { return p.x > 12.0f && p.x < 24.0f ? 1.0f : 0.0f; };   // a river 12 m wide
+		const VillageSiteFacts bank = ProbeVillageSite({ 0.0f, 0.0f }, flat, river, nullptr, false, {}, 0, 0);
+		Check(bank.Water == 1.0f && bank.Open == 0.0f, "a river's bank: water, but not open");
+		const auto hill = [](float x, float z) { return 20.0f * std::exp(-(x * x + z * z) / (2.0f * 30.0f * 30.0f)); };   // a hill 20 m high
+		const VillageSiteFacts top = ProbeVillageSite({ 0.0f, 0.0f }, hill, nullptr, nullptr, false, {}, 0, 0);
+		const VillageSiteFacts foot = ProbeVillageSite({ 90.0f, 0.0f }, hill, nullptr, nullptr, false, {}, 0, 0);
+		Check(top.Rise == 1.0f && foot.Rise == 0.0f, "on the crown of a hill 20 m high: rise 1; at its foot: 0");
+		const VillageLayoutRules& shipped = DefaultVillageLayoutRules();
+		Check(shipped.Find("hill_fort") && shipped.Find("harbour"), "the shipped hill fort and harbour");
+		VillageSiteFacts crown = top;
+		crown.Threat = 0.5f;
+		Check(GrammarFit(*shipped.Find("hill_fort"), crown) > GrammarFit(*shipped.Find("hearth_ring"), crown) + 2.0f * shipped.Bias,
+			"a hilltop that lived a threat: the hill fort, whatever the clan's taste");
+		Check(GrammarFit(*shipped.Find("hill_fort"), ProbeVillageSite({ 0.0f, 0.0f }, flat, nullptr, nullptr, false, {}, 0, 0))
+			< GrammarFit(*shipped.Find("hearth_ring"), ProbeVillageSite({ 0.0f, 0.0f }, flat, nullptr, nullptr, false, {}, 0, 0)) - 2.0f * shipped.Bias, "flat ground: never a hill fort");
+		Check(GrammarFit(*shipped.Find("harbour"), f) > GrammarFit(*shipped.Find("river_line"), f) + 2.0f * shipped.Bias, "open water: the harbour");
+		Check(GrammarFit(*shipped.Find("river_line"), bank) > GrammarFit(*shipped.Find("harbour"), bank) + 2.0f * shipped.Bias, "a river's bank: the river line");
 	}
 	// lineages
 	{

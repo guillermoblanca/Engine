@@ -37,17 +37,6 @@ namespace GB::Editor
 	// a stump nothing ("" ). Its index in GeneratedWorld::Undergrowth from a node's or a prop's name ("Undergrowth N", "scenery fallen trunk N").
 	namespace
 	{
-		const char* UndergrowthNode(const GeneratedWorld& world, const TreePlacement& pl)
-		{
-			if (pl.Variant < 0 || static_cast<size_t>(pl.Variant) >= world.UndergrowthRecipes.size()) return "";
-			switch (world.UndergrowthRecipes[static_cast<size_t>(pl.Variant)].Part)
-			{
-			case TreePart::FallenTrunk: return "fallen_trunk";
-			case TreePart::Standing: return "young_tree";
-			default: return "";
-			}
-		}
-
 		int NumberAfter(const std::string& name, const std::string& prefix)
 		{
 			if (name.rfind(prefix, 0) != 0 || name.size() == prefix.size() || name.size() > prefix.size() + 9) return 0;
@@ -84,6 +73,12 @@ namespace GB::Editor
 			if (!m_World.IsBuilt() || variant < 0) return std::string();
 			const std::vector<std::string>& ids = m_World.World().TreeSpeciesIds;
 			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
+		}, [this](int variant)
+		{
+			// a rock's stone: the world's kind of its recipe (the node it becomes when quarried: Quarrying.h)
+			if (!m_World.IsBuilt() || variant < 0) return std::string();
+			const std::vector<std::string>& ids = m_World.World().RockStoneIds;
+			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
 		});
 		// the undergrowth (GeneratedWorld::Undergrowth: visual only till a clan wants it): fallen trunks give logs, shrubs branches
 		host.Loose = [this](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
@@ -94,8 +89,8 @@ namespace GB::Editor
 			{
 				const TreePlacement& pl = world.Undergrowth[i];
 				if (pl.Position.x < lo.x || pl.Position.x > hi.x || pl.Position.z < lo.y || pl.Position.z > hi.y || m_World.UndergrowthGone(i)) continue;
-				const char* node = UndergrowthNode(world, pl);
-				if (!*node) continue;
+				const std::string node = UndergrowthNodeOf(world, pl);   // (GB/Game/Scenery.h, shared with the test scenery_yields)
+				if (node.empty()) continue;
 				SceneryProp p;
 				p.Name = "Undergrowth " + std::to_string(i + 1);
 				p.Kind = PropKind::Tree;

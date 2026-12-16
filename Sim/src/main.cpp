@@ -25,6 +25,7 @@
 #include "GB/Game/Trails.h"
 #include "GB/Game/VillageLayout.h"
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/MaterialAges.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
@@ -395,7 +396,8 @@ static int RunLayoutDemo(int argc, char** argv)
 	const GB::VillageSiteFacts facts = GB::ProbeVillageSite({ 0.0f, 0.0f }, nullptr, depth, [](float, float) { return 0.7f; }, true, { neighbour }, 0, 4);
 	std::map<std::string, float> scores;
 	const std::string choice = GB::ChooseGrammar(shipped, facts, "Clan 1", "", &scores);
-	std::fprintf(stderr, "site: water %.2f neighbour %.2f lineages %d; the clan would choose %s (", static_cast<double>(facts.Water), static_cast<double>(facts.Neighbour), facts.Lineages, choice.c_str());
+	std::fprintf(stderr, "site: water %.2f open %.2f neighbour %.2f lineages %d; the clan would choose %s (", static_cast<double>(facts.Water), static_cast<double>(facts.Open),
+		static_cast<double>(facts.Neighbour), facts.Lineages, choice.c_str());
 	for (const auto& [id, v] : scores) std::fprintf(stderr, " %s %.2f", id.c_str(), static_cast<double>(v));
 	std::fprintf(stderr, " )\n");
 	// the village, in the order a clan raises it
@@ -407,6 +409,8 @@ static int RunLayoutDemo(int argc, char** argv)
 		order.push_back({ "hut", lineages[static_cast<size_t>(k) % lineages.size()] });
 		order.push_back({ rest[k], "" });
 	}
+	// step 2 and 3: the trades of the water and a defence (the harbour's waterfront, the hill fort's wall on its brow)
+	for (const char* id : { "fishing_post", "palisade", "dock", "palisade", "watchtower", "fishing_post", "palisade" }) order.push_back({ id, "" });
 	if (town)   // the town grows on: a hall, a school, a temple, a tavern, stone and timber houses, more workshops and stores
 	{
 		const char* more[] = { "town_hall", "school", "temple", "tavern", "library", "storage", "granary", "smithy", "craft_lodge", "trade_post", "kiln", "workbench" };
@@ -454,6 +458,9 @@ static int RunLayoutDemo(int argc, char** argv)
 		std::vector<GB::PlannerSite> others;
 		std::vector<GB::GroundRect> taken;
 		GB::LayoutFrame live = frame;   // phase 3: the buildings placed so far (repel and seek; none with --no-trades)
+		if (trades)   // step 2: the shore the trades of the water seek (the river's bank of `depth`)
+			live.ResourceGap = [](const std::string& target, const glm::vec2& at) {
+				return target == "water" ? std::max(0.0f, 26.0f + 3.0f * std::sin(at.y * 0.05f) - at.x) : -1.0f; };
 		int placed = 0;
 		for (const auto& [id, lineage] : order)
 		{
@@ -1018,6 +1025,24 @@ int main(int argc, char** argv)
 					for (const auto& [item, n] : t->Economy().Brought) if (n >= 10) brought += " " + item + " " + std::to_string(n);
 					std::fprintf(stderr, "  works: %s; brought in:%s\n", works.empty() ? "none" : works.c_str(), brought.empty() ? " -" : brought.c_str());
 				}
+				{
+					// step 4: what its trade does to it: goods out and in (units/deals), what it gathers for others, relies on, supplies itself again
+					const GB::TradeLedger& L = t->Economy().Trade;
+					auto flows = [](const std::map<std::string, GB::TradeFlow>& m) {
+						std::string s;
+						for (const auto& [item, f] : m) if (f.Units > 0) s += " " + item + " " + std::to_string(f.Units) + "/" + std::to_string(f.Deals);
+						return s.empty() ? std::string(" -") : s; };
+					auto floats = [](const std::map<std::string, float>& m) {
+						std::string s;
+						char b[64];
+						for (const auto& [item, v] : m) { std::snprintf(b, sizeof b, " %s %.1f", item.c_str(), static_cast<double>(v)); s += b; }
+						return s.empty() ? std::string(" -") : s; };
+					std::string lost;
+					for (const auto& [item, n] : L.Lost) lost += " " + item + " " + std::to_string(n);
+					std::fprintf(stderr, "  economy: out%s; in%s; export%s; relied%s; self%s; lost%s; contracts %d; food %.1f days\n", flows(L.Out).c_str(),
+						flows(L.In).c_str(), floats(L.Export).c_str(), floats(L.Relied).c_str(), floats(L.SelfSupply).c_str(), lost.empty() ? " -" : lost.c_str(),
+						L.Contracts, static_cast<double>(t->FoodDays()));
+				}
 				int fields = 0, south = 0, wet = 0;   // where the fields lie from the camp: the sun's side (+z) and the water's (VillageLayoutRules::FieldSouth, FieldWater)
 				for (const GB::Field& fl : t->Economy().Fields)
 				{
@@ -1039,6 +1064,25 @@ int main(int argc, char** argv)
 				std::fprintf(stderr, "  fields: %d, %d south of the camp, %d towards the water%s\n", fields, south, wet, glm::dot(frame.WaterDir, frame.WaterDir) > 1e-6f ? "" : " (no water known)");
 			}
 			std::fprintf(stderr, "  tiers: %s\n", GB::TechTiers::Text(*t).c_str());   // T323: the open step of the tree and what the next one waits for
+			std::fprintf(stderr, "  %s\n", GB::MaterialAges::Text(*t).c_str());   // the age of the material and what the clan prospects for
+			{   // the stone of its buildings (GB/Game/Masonry.h): how many of each kind and what they give the clan
+				const std::string stones = t->MasonryReport();
+				std::map<std::string, int> kinds;
+				std::string total;
+				size_t at = 0;
+				while (at < stones.size())
+				{
+					const size_t end = stones.find('\n', at);
+					const std::string line = stones.substr(at, end == std::string::npos ? std::string::npos : end - at);
+					at = end == std::string::npos ? stones.size() : end + 1;
+					if (line.rfind("the clan: ", 0) == 0) { total = line.substr(10); continue; }
+					const size_t colon = line.find("): ");
+					if (colon != std::string::npos) ++kinds[line.substr(colon + 3, line.find(' ', colon + 3) - colon - 3)];
+				}
+				std::string text;
+				for (const auto& [kind, n] : kinds) text += (text.empty() ? "" : ", ") + std::to_string(n) + " " + kind;
+				std::fprintf(stderr, "  stones: %s%s\n", text.empty() ? "no building of a kind of stone" : text.c_str(), total.empty() ? "" : (" - " + total).c_str());
+			}
 			{   // O5: the work reach (the line of `game reach`)
 				int id = 0;
 				for (const auto& c : run.Clans().All()) if (c->Folk == t) id = static_cast<int>(c->Id);

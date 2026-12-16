@@ -1,9 +1,21 @@
 {
   "note": "The rocks of the world (documentation/02_tecnico/motor/ROCAS.md). recipes: kinds of stone (shape and material, colours in linear RGB); formations: how the blocks of one rock are laid out (single, cluster, slab, spire, stack, ledge); kits: the variants each type of world places, in order. Keep six variants per kit: a world's rocks pick their variant by index and the navigation blocks the variant's size, so another count or size changes the worlds already made. A terrain graph's scatter node can name rocks by id instead: parameters Rock:<recipe> or Rock:<recipe>/<formation>, each its weight. Read again by the next world generated after the file changes.",
   "recipes": {
-    "granite_alpine": { "color": [0.36, 0.37, 0.40], "moss": 0.12 },
-    "sandstone_desert": { "color": [0.55, 0.40, 0.28], "sand": 0.8 },
-    "limestone": { "color": [0.40, 0.39, 0.36], "moss": 0.75 }
+    "granite_alpine": { "stone": "granite", "color": [0.36, 0.37, 0.40], "moss": 0.12 },
+    "sandstone_desert": { "stone": "sandstone", "color": [0.55, 0.40, 0.28], "sand": 0.8 },
+    "limestone": { "stone": "limestone", "color": [0.40, 0.39, 0.36], "moss": 0.75 },
+    "granite": { "stone": "granite", "color": [0.47, 0.38, 0.36], "moss": 0.15, "strata": 0.15, "cracks": 0.6, "erosion": 0.45 },
+    "marble": { "stone": "marble", "color": [0.80, 0.78, 0.74], "moss": 0.06, "strata": 0.2, "cracks": 0.25, "erosion": 0.75 },
+    "quartz": { "stone": "quartz", "color": [0.86, 0.85, 0.88], "strata": 0.05, "cracks": 0.75, "erosion": 0.15 },
+    "basalt": { "stone": "basalt", "color": [0.11, 0.11, 0.12], "moss": 0.2, "strata": 0.1, "cracks": 0.85, "erosion": 0.3 },
+    "slate": { "stone": "slate", "color": [0.19, 0.21, 0.25], "moss": 0.25, "strata": 0.95, "cracks": 0.4, "erosion": 0.35 }
+  },
+  "geology": {
+    "note": "Stone provinces: the rocks of a kit, in patches of about `cell` metres, are made of these recipes by weight (the kit's own first; the others keep the kit's sizes and take the recipe's colour and layers). A recipe's `stone` names the kind of stone a rock of it gives when it is quarried (assets/data/stones.json).",
+    "cell": 180,
+    "temperate": [ [ "limestone", 0.6 ], [ "granite", 0.14 ], [ "slate", 0.1 ], [ "marble", 0.1 ], [ "quartz", 0.06 ] ],
+    "alpine": [ [ "granite_alpine", 0.5 ], [ "slate", 0.2 ], [ "marble", 0.15 ], [ "quartz", 0.1 ], [ "basalt", 0.05 ] ],
+    "desert": [ [ "sandstone_desert", 0.62 ], [ "basalt", 0.18 ], [ "granite", 0.12 ], [ "quartz", 0.08 ] ]
   },
   "formations": {
     "cluster": { "archetype": "cluster", "blocks": 3, "note": "a main block, two at its foot and one resting on top (the heaps of the kit)" },

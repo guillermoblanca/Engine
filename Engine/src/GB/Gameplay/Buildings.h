@@ -16,7 +16,8 @@ namespace GB
 	//               while the materials of the current phase are all there (only then can it be worked)
 	//   attributes  "Phase" (0 .. phases; = phases when done), "Work" (seconds of work put into the current phase) and "Delivered.<item>" (units of
 	//               the current phase's materials already brought to the site); optionally "WorkRate" (each Build's work is multiplied by it: the
-	//               clan's builders' yard, GB/Game/Ensembles.h; none = 1)
+	//               clan's builders' yard, GB/Game/Ensembles.h; none = 1) and "Built.<item>" (every unit brought to it, all phases: what it
+	//               is built of, for its look and its stone's provisions, GB/Game/Masonry.h)
 	// Building goes phase by phase (foundation, frame, roof...): the materials of the phase are carried to the site (DeliverToSite), then someone works
 	// it with the ability Build (the event "Event.Building.Work" on the site; the BuildingSystem adds the work), and when the phase has had its work
 	// the next one starts. Each phase is a visible part that grows while it is built (made of the engine's primitives, like the nodes).
@@ -205,6 +206,9 @@ namespace GB
 	SiteState ReadSite(const AbilitySystemComponent& a, const BuildingDef& def);
 	// Hands `count` units of an item to a site; it takes what its current phase still lacks. Returns how many it took.
 	int DeliverToSite(AbilitySystemComponent& a, const BuildingDef& def, const std::string& item, int count);
+	// The part of a building a phase raises, by its Part: "walls", "roof" or "" (any other). DeliverToSite keeps what each took
+	// ("Built.walls.<item>", "Built.roof.<item>"): the walls and roof are drawn of it (visuals.json "styles").
+	std::string BuiltPart(const BuildingPhase& phase);
 	// Puts `seconds` of work into the current phase (only while it is Ready). Returns true when that finished the phase (or the building).
 	bool WorkOnSite(AbilitySystemComponent& a, const BuildingDef& def, float seconds);
 

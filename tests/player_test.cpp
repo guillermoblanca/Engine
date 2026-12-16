@@ -434,7 +434,7 @@ static void TradeWithAnotherClan()
 	Town home(4, { 0.0f, -8.0f });
 	Town other(4, { 120.0f, -8.0f }, "B");
 	home.T.Store().Remove("berry", home.T.Store().Count("berry"));   // the home clan lacks food ...
-	other.T.Store().Add(other.Items, "berry", 30);                    // ... the other has plenty
+	other.T.Store().Add(other.Items, "berry", 600);                   // ... the other has plenty (more than it eats before they go off: TradeRules::FoodFloorDays)
 	other.T.Store().Remove("stone", other.T.Store().Count("stone"));
 	home.T.Store().Add(home.Items, "stone", 30);
 	ClanWorld clans;
@@ -446,7 +446,7 @@ static void TradeWithAnotherClan()
 	std::string outcome;
 	const float standing = home.T.Standing(home.Player);
 	const auto why = clans.PlayerVisit(home.Player, 1, "trade", &outcome);
-	std::printf("  trade: %s%s\n", why.c_str(), outcome.c_str());
+	std::printf("  trade: %s%s (the other holds %d berries, %.1f days of food)\n", why.c_str(), outcome.c_str(), other.T.Store().Count("berry"), static_cast<double>(other.T.FoodDays()));
 	Check(why.empty() && home.T.Store().Count("berry") > 0, "at their camp the player trades: berries come to the home store");
 	Check(clans.Attitude(0, 1) > 0.0f, "the two clans think better of each other");
 	Check(home.T.Standing(home.Player) > standing, "being the clan's envoy raises the player's standing");

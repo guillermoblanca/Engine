@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 
 namespace GB
@@ -25,6 +26,9 @@ namespace GB
 		static float MealsIn(const Tribe& tribe, const Inventory& inv);
 		// Tribe::FoodDays: the food of the store and of the bags of the living over what the living eat a day (0 with nobody alive).
 		static float Days(const Tribe& tribe);
+		// Days as if `minus` (item -> units) left the store, taken from the stacks that last longest first (step 4: what food a clan can give
+		// without going under its floor: what would go off before it is eaten costs it nothing).
+		static float DaysWithout(const Tribe& tribe, const std::map<std::string, int>& minus);
 		// The units of `item` that feed `mouths` for `days`.
 		static float UnitsFor(const Tribe& tribe, const std::string& item, float days, float mouths);
 	};

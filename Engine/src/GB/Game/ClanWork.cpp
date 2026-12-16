@@ -9,6 +9,7 @@
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/Quarrying.h"
 #include "GB/Game/Households.h"
 #include "GB/Game/Production.h"
 #include "GB/Game/Skills.h"
@@ -68,6 +69,7 @@ namespace GB
 		for (const auto& [item, kinds] : kindsOf)
 		{
 			float want = ctx.WorkDo->StockFor(item, members);
+			if (current) want = TradeTarget(ctx.Logistics.State().Trade, item, want);   // step 4: what it trades shifts its hands
 			if (current)
 			{
 				float have = static_cast<float>(ctx.Store.Count(item));
@@ -326,6 +328,11 @@ namespace GB
 				if (ctx.Store.Count(item) >= ctx.Do.StoreCap(item)) continue;
 				float wanted = ctx.WorkDo->StockFor(item, ctx.Members.size());
 				std::string extra;
+				if (const float traded = TradeTarget(ctx.Logistics.State().Trade, item, wanted); traded != wanted)
+				{
+					extra = traded > wanted ? " (with what the clan trades away)" : " (the rest comes by trade)";
+					wanted = traded;
+				}
 				if (const auto raw = plan.Raw.find(item); raw != plan.Raw.end() && static_cast<float>(ctx.Store.Count(item) + raw->second) > wanted)
 				{
 					wanted = static_cast<float>(ctx.Store.Count(item) + raw->second);   // H18: what the production chains need of it
@@ -379,6 +386,7 @@ namespace GB
 		ctx.Colony.Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
 		ctx.WorkDo->PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
 		(void)Felling::Supply(ctx, ctx.Logistics.FellNext());   // the trees of the world by the camp made nodes when the clan knows too few (Felling.h; UNI-2: here, before the bushes as in B)
+		(void)Quarrying::Supply(ctx, ctx.Logistics.QuarryNext());   // D0: the rocks of the world by the camp made nodes when the clan wants stone (Quarrying.h)
 		ctx.WorkDo->PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
 		ctx.WorkDo->WithdrawUnknown(m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
 		for (const std::string& gone : m_Board.End(ctx.Time, rules)) (void)gone;   // (met needs and lapsed claims: the member chooses again when it next decides)

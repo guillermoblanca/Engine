@@ -530,6 +530,7 @@ namespace GB
 		m_PlacedAt = -1.0;
 		m_Announced.clear();
 		m_Colony->Ensembles.Forget();
+		m_Colony->Masonry.Forget();
 		m_SiteWaiting.clear();
 		m_NoPlace.clear();
 		m_HomesPart->Clear();   // (T10 K13: the households, the homes and the upgrades, GB/Game/Households.h)
@@ -701,7 +702,7 @@ namespace GB
 	{
 		return { Config, { m_Gameplay, m_Items, m_Buildings, m_Entities, m_Recipes, m_Combat, m_Hostility }, m_Time, m_Members, m_Store, m_Claims, m_Clan, m_Board, m_Knowledge, m_Society, m_Journal,
 			m_Logistics, m_Defs, { m_Colony->Orders, m_Colony->Zones, m_Colony->Modules, m_Colony->Stores, m_Colony->Shops, m_Colony->Goals, m_Colony->WorkTable, m_Colony->Research, m_Colony->RouteLog,
-			m_Colony->Designations, m_Colony->Choices, m_Colony->Works, m_Colony->Ground, m_Colony->Ensembles }, m_Do,
+			m_Colony->Designations, m_Colony->Choices, m_Colony->Works, m_Colony->Ground, m_Colony->Ensembles, m_Colony->Masonry }, m_Do,
 			&m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_Do, &m_TrailsPart.State(), m_ReachPart.get(), m_HomesPart.get(), &m_ExplorePart };   // (K11b: the interface of each component, in TribeContext's order; K12a: LogisticsDo; K12b: LearnDo, SeedDo; K13: HouseDo, HomeDo last)
 	}
 	TribeContext Tribe::Context() const { return const_cast<Tribe&>(*this).Context(); }   // (only for the calls that only read: see Tribe.h)
@@ -1538,7 +1539,7 @@ namespace GB
 			if (node.empty()) continue;
 			const MemoryEntry* e = mind.Memory.Find(node);
 			const float conf = SpatialMemory::Confidence(*e, now, Config.Memory);
-			float target = StockWanted(def.Item);   // data (TribeEconomy::Stock)
+			float target = TradeTarget(m_Econ.Trade, def.Item, StockWanted(def.Item));   // data (TribeEconomy::Stock), with its trade (step 4)
 			const float have = static_cast<float>(m_Store.Count(def.Item) + bag.Count(def.Item));
 			// more than twice what the clan wants (its stock, what its production chains and its sites need, the upkeep of the camp): enough of
 			// that, unless it is food (hunger may still want it). Without this the trade's weight kept a forager pulling fibre forever (844 in a clan of 20)

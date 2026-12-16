@@ -196,7 +196,7 @@ namespace GB::Editor
 		const AbilitySystemComponent* asc = m_Gameplay.Find(name);
 		PropKind prop;
 		int index = 0;
-		if (!asc && ParseSceneryName(name, prop, index) && prop == PropKind::Tree) { r.What = RadialTarget::Kind::Ground; return r; }   // a tree of the world: the ground at its foot (Fell)
+		if (!asc && ParseSceneryName(name, prop, index)) { r.What = RadialTarget::Kind::Ground; return r; }   // a tree or a rock of the world: the ground at its foot (Fell, Quarry)
 		if (!asc) { r.What = RadialTarget::Kind::None; return r; }
 		if (asc->HasTag("Resource.Node")) r.What = RadialTarget::Kind::Node;
 		else if (BuildingOf(*asc, m_Buildings.Defs))
@@ -246,13 +246,24 @@ namespace GB::Editor
 		switch (target.What)
 		{
 		case K::Ground:
-			if (!target.Name.empty() && knows("designate", "tree"))   // a tree of the world: made a node of its species and marked (GB/Game/Felling.h)
+		{
+			PropKind sceneryKind = PropKind::Tree;
+			int sceneryIndex = 0;
+			const bool rockHere = !target.Name.empty() && ParseSceneryName(target.Name, sceneryKind, sceneryIndex) && sceneryKind == PropKind::Rock;
+			const bool treeHere = !target.Name.empty() && !rockHere;
+			if (rockHere && knows("designate", "rock"))   // D0: a rock of the world: made the stone node of its size and marked (GB/Game/Quarrying.h)
+			{
+				std::string label, icon;
+				NodeWork("Mine", label, icon);
+				add("quarry", icon, "Quarry", "For the clan: whoever can break it takes it, for its stone", { "game quarry " + Num(target.At.x) + " " + Num(target.At.z) }, false);
+			}
+			if (treeHere && knows("designate", "tree"))   // a tree of the world: made a node of its species and marked (GB/Game/Felling.h)
 			{
 				std::string label, icon;
 				NodeWork("Chop", label, icon);
 				add("fell", icon, "Fell", "For the clan: whoever can fell it takes it, for its wood", { "game fell " + Num(target.At.x) + " " + Num(target.At.z) }, false);
 			}
-			if (!target.Name.empty())   // ... and what it gives besides (acorns, resin, nuts...): gathered by hand, the tree left standing
+			if (treeHere)   // ... and what it gives besides (acorns, resin, nuts...): gathered by hand, the tree left standing
 			{
 				std::vector<SceneryProp> found;
 				if (t->Scenery()) t->Scenery().Around(glm::vec2(target.At.x, target.At.z) - glm::vec2(0.2f), glm::vec2(target.At.x, target.At.z) + glm::vec2(0.2f), found);
@@ -298,6 +309,7 @@ namespace GB::Editor
 			if (!t->Settled())   // nomad to settled (ColonySettle.cpp): what the clan knows of the place as its home, and settling there
 				add("settle_here", "explore", "A home here...", "What the clan knows of this place as its home; it settles here if you say so", { "colony settle " + at }, false);
 			break;
+		}
 		case K::Node:
 		{
 			const AbilitySystemComponent* asc = m_Gameplay.Find(target.Name);

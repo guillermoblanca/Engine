@@ -42,11 +42,30 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
 ### D0. Que lo que ves sea verdad
 
 - **Ya:** cualquier árbol y el sotobosque se convierten en su nodo al talar (`Felling.h`, `FarmZones::Convert`, `SceneryHost::Loose`).
+- **Hecho (2026-12-16):**
+  - Las rocas del paisaje se pican (`GB/Game/Quarrying.h`, el mismo camino que `Felling`): cada «Rock N» se convierte, cuando hace falta, en el
+    nodo de piedra de su tamaño (los `scaleMin..scaleMax` de los nodos dibujados como roca en `nodes.json`: guijarro `loose_stones`, `rock_small`,
+    `rock`, `boulder`). El jugador con `game quarry <x z> [prioridad]` o «Picar» en el radial; la IA con `economy.quarry`.
+  - Test `scenery_yields`: en los siete mundos del generador del banco, cada árbol, roca y pieza de sotobosque da algo o es un adorno declarado
+    (`SceneryDecorations`: el tocón). Test `quarrying`: picar una roca da piedra.
+  - Piedras por tipo (2026-12-16, `GB/Game/Masonry.h`, `assets/data/stones.json`, test `stone_kinds`): cada roca del mundo es de una piedra
+    (caliza, arenisca, granito, mármol, cuarzo, basalto, pizarra) según provincias geológicas (`geology` de `rocks.json`, por tipo de mundo y
+    zona); se ve en su color y en el de la roca del terreno; da su bloque (más escombro `stone`) y es más dura de picar (`hardness`: golpes de
+    más, menos con mejor herramienta). Un edificio recuerda la piedra con que se hizo (`Built.<objeto>`), la luce (paredes de mampostería y techos de losas solapadas de su color en lugar de barro y paja: materiales `masonry`, `wall`, `roof`) y da
+    sus bonos (`stones.json`: granito defensa y conserva, basalto calor y defensa, pizarra descanso, mármol cultura y ánimo, cuarzo cultura y
+    curación). `game stones`, línea `stones:` del informe, `building <id> ... [piedra]`.
+  - Estilos de casas (2026-12-16): paredes y techos según el material con que se hicieron. La obra recuerda qué entró en cada parte
+    (`Built.walls.<objeto>`, `Built.roof.<objeto>`, `BuiltPart`) y `styles` de `visuals.json` elige el estilo cuando un material pasa de la
+    mitad de lo que pidió la parte (`StyleOf`): troncos y tejamanil, adobe y junco, mampostería y losas de su piedra, cal, ladrillo, entramado,
+    pizarra, teja y chapa. Las fases de paredes y techo aceptan esos materiales (`substitutes`); el sitio solo pide los que se hacen con
+    receta si el clan ya los guarda. Los techos vestidos son conos o dos aguas rectos (`Smoothed`, `RidgeShell`). `building <id> ... <pared>[/<techo>]`.
+    Bajo la chapa, paredes enlucidas con ventanas de cristal (`windows` de un material de pared, `walls` de un estilo de techo).
+  - Materiales refinados (2026-12-16): vidrio (`glassmaking`, horno; edad `glass` que busca arena) y chapa de hierro (`sheet_metal`, forja), la
+    casa de cristal que pide los dos, y sus bonos (`fittings` de `stones.json`: luz, descanso y ánimo del vidrio; despensa seca y defensa de la chapa).
 - **Falta:**
-  - Las rocas del paisaje (`Scenery`, «Rock N») son solo adorno. Que se conviertan en un nodo de piedra igual que los árboles: el mismo
-    camino que `Felling`, con su especie de roca del kit de `rocks.json`.
-  - Un test que recorra lo que se dibuja en un mapa (árboles, sotobosque, rocas, arbustos) y compruebe que cada pieza da algo o está en una
-    lista de adornos declarados.
+  - Que la IA elija la piedra buena para cada edificio (hoy entrega la que tiene) y la piedra de cada edificio en su ficha de la UI.
+  - Estilos: que la IA prefiera un estilo (hoy solo cuando falta el material
+    principal), la cúpula del horno (su parte `roof` se dibuja con la pared) y bonos de los materiales que no son piedra.
   - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
     sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.
 - **Hecho cuando:** picar una roca grande da piedra, y el test de lo dibujado pasa en las semillas de los biomas del banco.

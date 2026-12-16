@@ -31,8 +31,10 @@ namespace GB
 			{ "openness", &ClanRelationRules::Openness }, { "aggression", &ClanRelationRules::Aggression } };
 		const FloatField<TradeRules> kTradeFloats[] = { { "every", &TradeRules::Every }, { "minAttitude", &TradeRules::MinAttitude, true }, { "cooldown", &TradeRules::Cooldown },
 			{ "surplus", &TradeRules::Surplus }, { "balance", &TradeRules::Balance }, { "gift", &TradeRules::Gift, true }, { "wait", &TradeRules::Wait },
-			{ "score", &TradeRules::Score }, { "meet", &TradeRules::Meet } };
-		const IntField<TradeRules> kTradeInts[] = { { "maxUnits", &TradeRules::MaxUnits } };
+			{ "score", &TradeRules::Score }, { "meet", &TradeRules::Meet }, { "demandEvery", &TradeRules::DemandEvery }, { "demandMemory", &TradeRules::DemandMemory },
+			{ "exportMost", &TradeRules::ExportMost }, { "exportFedDays", &TradeRules::ExportFedDays }, { "caravan", &TradeRules::Caravan }, { "rely", &TradeRules::Rely }, { "lapse", &TradeRules::Lapse },
+			{ "foodFloorDays", &TradeRules::FoodFloorDays } };
+		const IntField<TradeRules> kTradeInts[] = { { "maxUnits", &TradeRules::MaxUnits }, { "contractDeals", &TradeRules::ContractDeals }, { "exportGoods", &TradeRules::ExportGoods } };
 		const MapField<TradeRules> kTradeMaps[] = { { "values", &TradeRules::Values, false } };
 		const FloatField<ExchangeRules> kExchangeFloats[] = { { "minAttitude", &ExchangeRules::MinAttitude, true }, { "teach", &ExchangeRules::Teach }, { "visitEvery", &ExchangeRules::VisitEvery } };
 		const FloatField<MarriageRules> kMarriageFloats[] = { { "every", &MarriageRules::Every }, { "minAttitude", &MarriageRules::MinAttitude, true }, { "minBond", &MarriageRules::MinBond, true },
@@ -229,7 +231,8 @@ namespace GB
 				const auto h = from.Have.find(item);
 				if (h == from.Have.end()) continue;
 				const auto w = from.Want.find(item);
-				const float keep = rules.Surplus * (w != from.Want.end() ? w->second : 0.0f);
+				float keep = rules.Surplus * (w != from.Want.end() ? w->second : 0.0f);
+				if (const auto k = from.Keep.find(item); k != from.Keep.end()) keep = std::max(keep, static_cast<float>(k->second));   // (the food floor)
 				const int spare = static_cast<int>(std::floor(static_cast<float>(h->second) - keep));
 				const int units = std::min({ spare, static_cast<int>(std::floor(need)), rules.MaxUnits });
 				if (units > 0) out[item] = units;

@@ -271,7 +271,7 @@ namespace GB::Editor
 			return { false, "usage: visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|creatures [x z]|trees list <file> | trees <x z variant>]" };
 		});
 
-		c.Register("building", "building <id> [phase] [progress] [x z] [name] | building <id> phases [x z]: a building site as H8 will make it (BuildingVisuals::Build); `phases` lays out every phase of it",
+		c.Register("building", "building <id> [phase] [progress] [x z] [name] [walls[/roof]] | building <id> phases [x z]: a building site as H8 will make it (BuildingVisuals::Build); `phases` lays out every phase of it; `walls/roof`: the items its walls and its roof were made of (visuals.json styles: log, mud_brick, granite, lime, fired_brick, plank / plank, reed_mat, slate, fired_brick, iron_ingot...); one item for both; a kind of stone (granite, marble...) also makes its plain stone of it (Built.<item>, GB/Game/Masonry.h)",
 			[this](const std::vector<std::string>& a) -> CommandResult
 		{
 			if (a.empty())
@@ -303,8 +303,49 @@ namespace GB::Editor
 			const float progress = a.size() >= 3 ? static_cast<float>(std::atof(a[2].c_str())) : 1.0f;
 			const float x = a.size() >= 5 ? static_cast<float>(std::atof(a[3].c_str())) : 0.0f, z = a.size() >= 5 ? static_cast<float>(std::atof(a[4].c_str())) : 0.0f;
 			const std::string name = a.size() >= 6 ? a[5] : "";
+			const std::string made = a.size() >= 7 ? a[6] : "";
+			const size_t slash = made.find('/');
+			const std::string wallItem = made.substr(0, slash), roofItem = slash == std::string::npos ? wallItem : made.substr(slash + 1);
+			auto styled = [&](const std::map<std::string, VisualStyle>& list, const std::string& item)
+			{
+				for (const auto& [sid, st] : list) if (std::find(st.Items.begin(), st.Items.end(), item) != st.Items.end()) return true;
+				return false;
+			};
+			auto kindOf = [&](const std::string& item)
+			{
+				const auto m = m_Visuals.Library.Materials.find(item);
+				return m != m_Visuals.Library.Materials.end() && m->second.Masonry == "kind";
+			};
+			if (!wallItem.empty() && !styled(m_Visuals.Library.Styles.Walls, wallItem) && !kindOf(wallItem))
+				return { false, "'" + wallItem + "' makes no style of walls (visuals.json styles.walls) and is no kind of stone" };
+			if (!roofItem.empty() && !styled(m_Visuals.Library.Styles.Roofs, roofItem) && !kindOf(roofItem) && slash != std::string::npos)
+				return { false, "'" + roofItem + "' makes no style of roofs (visuals.json styles.roofs)" };
+			const std::string stone = kindOf(wallItem) ? wallItem : "";
 			const EntityId e = BuildingVisuals::Build(w, id, phase, progress, name, NullEntity, { x, ground(x, z), z });
-			return { true, w.Find(e)->Name + ": " + (phase >= phases ? std::string("finished") : BuildingVisuals::PhaseName(m_Visuals.Library, id, phase) + " " + std::to_string(static_cast<int>(progress * 100.0f)) + "%") };
+			Entity& built = *w.Find(e);
+			if (built.Gameplay)   // (a site rebuilt under the same name forgets what it was made of: it is of this, or of its own)
+				for (GameplayAttribute& at : built.Gameplay->Attributes)
+					if (at.Name.rfind("Built.", 0) == 0) at.Value = 0.0f;
+			auto set = [&](const std::string& name, float value)
+			{
+				if (!built.Gameplay) built.Gameplay.emplace();
+				for (GameplayAttribute& at : built.Gameplay->Attributes) if (at.Name == name) { at.Value = value; return; }
+				built.Gameplay->Attributes.push_back({ name, value, 0.0f, 1e6f });
+			};
+			if (!stone.empty()) set("Built." + stone, 10.0f);
+			// all its walls and its roof of those items (what their phases asked for, all of it)
+			if (!made.empty())
+				if (const auto def = m_Buildings.Defs.find(id); def != m_Buildings.Defs.end())
+				{
+					float asked[2] = { 0.0f, 0.0f };
+					for (const BuildingPhase& p : def->second.Phases)
+						if (const std::string part = BuiltPart(p); !part.empty())
+							for (const auto& [item, n] : p.Needs) asked[part == "roof" ? 1 : 0] += static_cast<float>(n);
+					if (!wallItem.empty() && asked[0] > 0.0f) set("Built.walls." + wallItem, asked[0]);
+					if (!roofItem.empty() && asked[1] > 0.0f) set("Built.roof." + roofItem, asked[1]);
+				}
+			return { true, built.Name + ": " + (phase >= phases ? std::string("finished") : BuildingVisuals::PhaseName(m_Visuals.Library, id, phase) + " " + std::to_string(static_cast<int>(progress * 100.0f)) + "%")
+				+ (made.empty() ? std::string() : " of " + made) };
 		});
 
 		c.Register("thumbs", "thumbs build [building...] | status: the pictures of the buildings for the god's hand grid (T254): every building of the content, finished, from three quarters above, to assets/ui/thumbs/<id>.png (128 px, transparent); run it with --quality=high",

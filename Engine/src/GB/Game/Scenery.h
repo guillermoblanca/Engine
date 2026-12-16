@@ -24,6 +24,7 @@ namespace GB
 		int Index = 0;                // its number in the name (1 = the first placement of its kind)
 		int Variant = 0;              // which procedural tree or rock of the world draws it
 		std::string Species;          // a tree's species (GeneratedWorld::TreeSpeciesIds of its variant: "oak", "spruce"...; "" = unknown, a rock)
+		std::string Stone;            // a rock's kind of stone (GeneratedWorld::RockStoneIds of its variant: "limestone", "granite"...; "" = unknown, a tree)
 		glm::vec3 Position{ 0.0f };   // its foot
 		float Yaw = 0.0f;             // degrees
 		float Scale = 1.0f;
@@ -43,10 +44,24 @@ namespace GB
 		explicit operator bool() const { return Around && Remove; }
 	};
 
+	struct GeneratedWorld;
+	struct TreePlacement;
+	// D0: what a piece of the undergrowth (GeneratedWorld::Undergrowth) becomes when a clan wants it (Felling.h): a fallen trunk "fallen_trunk"
+	// (logs, with an axe), a shrub or a sapling "young_tree" (branches, by hand); "" = a declared decoration (SceneryDecorations) or a variant the
+	// world does not have. Shared by the editor's scenery host and the test of what is drawn (scenery_yields).
+	std::string UndergrowthNodeOf(const GeneratedWorld& world, const TreePlacement& piece);
+	// Its part as a word: "standing", "stump", "fallen_trunk", "bucked" ("" = a variant the world does not have).
+	std::string UndergrowthPartOf(const GeneratedWorld& world, const TreePlacement& piece);
+	// D0: the pieces of the world drawn on purpose with nothing to give (the parts of UndergrowthPartOf): every other thing drawn gives something
+	// (a tree its wood, a rock its stone: Felling.h, Quarrying.h). The test scenery_yields holds every world of the bench to it.
+	const std::vector<std::string>& SceneryDecorations();
+
 	// "Tree 12" -> PropKind::Tree and 12; false for any other name.
 	bool ParseSceneryName(const std::string& name, PropKind& kind, int& index);
 	// The scenery of an entity world as the editor fills it: the entities "Tree N" and "Rock N" with a prop and no ability system nor parts (a
 	// resource node drawn with a prop has both). `radius` gives the wall of a prop (PlayerMode::MakeHost's), or none. The world must outlive it.
 	// `species` names the species of a tree variant (the world's TreeSpeciesIds), or none.
-	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float scale)> radius = {}, std::function<std::string(int variant)> species = {});
+	// `stone` names the kind of stone of a rock variant (the world's RockStoneIds), or none.
+	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float scale)> radius = {}, std::function<std::string(int variant)> species = {},
+		std::function<std::string(int variant)> stone = {});
 }

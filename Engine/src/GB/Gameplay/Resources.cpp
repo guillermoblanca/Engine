@@ -479,6 +479,22 @@ namespace GB
 			int bonus = 0;
 			if (e.Instigator && !def->RequiresTag.empty())
 				bonus = std::max(0, static_cast<int>(std::lround(e.Instigator->Attributes().Current(PowerAttribute(def->RequiresTag)))));
+			// a hard stone takes more strikes per gather (ResourceNodeDef::Hardness): the tool's power wears the hardness down first, and only
+			// what is left of it gives more per gather
+			if (def->Hardness > 0)
+			{
+				const int need = 1 + std::max(0, def->Hardness - bonus);
+				bonus = std::max(0, bonus - def->Hardness);
+				if (need > 1)
+				{
+					static const std::string kStrikes = "Strikes";
+					AttributeSet& at = node->Attributes();
+					if (!at.Has(kStrikes)) at.Define(kStrikes, 0.0f, 0.0f, 100.0f);
+					at.AddBase(kStrikes, 1.0f);
+					if (at.Base(kStrikes) + 0.5f < static_cast<float>(need)) return;   // (a strike that only chips it)
+					at.SetBase(kStrikes, 0.0f);
+				}
+			}
 			const int take = std::min(have, std::max(1, def->PerGather) + bonus);
 			if (take <= 0) return;
 			node->Attributes().SetBase("Amount", static_cast<float>(have - take));

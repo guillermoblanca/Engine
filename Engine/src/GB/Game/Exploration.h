@@ -33,6 +33,9 @@ namespace GB
 		float Score = 1.4f;             // what going on with the expedition scores for a member of the party (the needs still win)
 		int Food = 2;                   // food each member takes from the store as it sets off
 		float SeeEvery = 2.0f;          // seconds between two marks of what each member has in view (the ground it walks becomes known)
+		// 2026-12-15: with its basics covered and nothing it needs now to look for, a clan sends prospectors after this many seconds for a
+		// material of its next age that it has not found (MaterialAges::Prospect: copper ore once it works clay). 0: never (as before).
+		float Prospect = 0.0f;
 		bool operator==(const ExpeditionRules&) const = default;
 	};
 
@@ -58,6 +61,9 @@ namespace GB
 		// camp: when its home grows poor it only worries (and keeps sending expeditions), as a village does not walk away from its houses. (Its
 		// village growing in place as far as its life is good is the work reach's now: ReachRules::PerQuality, GB/Game/Economy.h.)
 		int Rooted = 3;
+		// Step 4: a clan that trades with another (its TradeLedger has flows) values a place rich in one good it does not eat: a place with more
+		// than 3 known nodes of one item scores up to TradeRich more (at 8), as it can live by trading what it has plenty of. 0: no such term.
+		float TradeRich = 0.0f;
 		bool operator==(const MigrationRules&) const = default;
 	};
 
@@ -116,6 +122,7 @@ namespace GB
 		std::vector<glm::vec2> Points;           // where it scouts
 		double Posted = 0.0, Started = 0.0;
 		std::string Why;                         // for people: why it was sent and why there
+		bool Prospect = false;                   // 2026-12-15: it looks for a material of the clan's next age (anyone may go: nobody need gather it yet)
 		bool Active() const { return !Stage.empty(); }
 		bool operator==(const Expedition&) const = default;
 	};
@@ -149,6 +156,7 @@ namespace GB
 		int NextId = 1;
 		std::map<std::string, float> Unmet;      // item -> seconds its gather job has had nobody who knows where it grows
 		std::map<std::string, double> Tried;     // "<item>@<region>" -> when an expedition found none of it there
+		float ProspectWait = 0.0f;               // 2026-12-15: seconds the clan has had its basics covered and nothing to send for (ExpeditionRules::Prospect)
 		float Timer = 0.0f, SeeTimer = 0.0f, HomeTimer = 0.0f;
 		// the home and the moves
 		double CampSince = 0.0;                  // when the clan set up its camp where it is

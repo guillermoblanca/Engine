@@ -415,6 +415,71 @@ namespace GB
 		return it == Kits.end() ? nullptr : &it->second;
 	}
 
+	std::string RockLibrary::StoneOf(const std::string& recipe) const
+	{
+		const auto it = RecipeStone.find(recipe);
+		return it == RecipeStone.end() ? std::string() : it->second;
+	}
+
+	bool RockLibrary::WithMaterial(const RockParams& shape, const std::string& recipe, RockParams& out) const
+	{
+		const auto r = Recipes.find(recipe);
+		if (r == Recipes.end()) return false;
+		out = shape;
+		out.Color = r->second.Color;
+		out.Moss = r->second.Moss;
+		out.MossColor = r->second.MossColor;
+		out.Sand = r->second.Sand;
+		out.Strata = r->second.Strata;
+		out.Cracks = r->second.Cracks;
+		out.Erosion = r->second.Erosion;
+		return true;
+	}
+
+	const std::vector<std::pair<std::string, float>>* RockGeology::Of(const std::string& kit) const
+	{
+		const auto it = Kits.find(kit);
+		return it == Kits.end() || it->second.empty() ? nullptr : &it->second;
+	}
+
+	namespace
+	{
+		float Lattice(int i, int j, uint32_t seed)
+		{
+			uint32_t h = static_cast<uint32_t>(i) * 73856093u ^ static_cast<uint32_t>(j) * 19349663u ^ seed * 83492791u;
+			h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+			return static_cast<float>(h & 0xFFFFFFu) / static_cast<float>(0xFFFFFFu);
+		}
+		float Smooth(float x, float z, uint32_t seed)
+		{
+			const int i = static_cast<int>(std::floor(x)), j = static_cast<int>(std::floor(z));
+			float fx = x - static_cast<float>(i), fz = z - static_cast<float>(j);
+			fx = fx * fx * (3.0f - 2.0f * fx); fz = fz * fz * (3.0f - 2.0f * fz);
+			const float a = Lattice(i, j, seed), b = Lattice(i + 1, j, seed), c = Lattice(i, j + 1, seed), d = Lattice(i + 1, j + 1, seed);
+			return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+		}
+	}
+
+	int RockGeology::Pick(const std::string& kit, float x, float z, uint32_t seed) const
+	{
+		const auto* list = Of(kit);
+		if (!list) return -1;
+		const float cell = std::max(Cell, 1.0f);
+		// two octaves, then spread back over 0..1 (a sum of value noises bunches round the middle: the weights would not be the shares)
+		float n = 0.65f * Smooth(x / cell, z / cell, seed) + 0.35f * Smooth(x / (0.4f * cell), z / (0.4f * cell), seed + 7u);
+		n = std::clamp((n - 0.5f) * 1.9f + 0.5f, 0.0f, 0.9999f);
+		float total = 0.0f;
+		for (const auto& [recipe, w] : *list) total += std::max(0.0f, w);
+		if (total <= 0.0f) return 0;
+		float at = 0.0f;
+		for (size_t k = 0; k < list->size(); ++k)
+		{
+			at += std::max(0.0f, (*list)[k].second) / total;
+			if (n < at) return static_cast<int>(k);
+		}
+		return static_cast<int>(list->size()) - 1;
+	}
+
 	namespace
 	{
 		using Json = nlohmann::json;
@@ -487,7 +552,7 @@ namespace GB
 		if (!doc.is_object()) return "the document is not an object";
 		RockLibrary lib;
 		for (const auto& [key, v] : doc.items())
-			if (key != "recipes" && key != "formations" && key != "kits" && key != "note") return "'" + key + "' is not a section of a rocks document (recipes, formations, kits)";
+			if (key != "recipes" && key != "formations" && key != "kits" && key != "geology" && key != "note") return "'" + key + "' is not a section of a rocks document (recipes, formations, kits, geology)";
 		if (const auto it = doc.find("recipes"); it != doc.end())
 		{
 			if (!it->is_object()) return "'recipes' is not an object";
@@ -496,7 +561,15 @@ namespace GB
 				if (!o.is_object()) return "recipe '" + id + "' is not an object";
 				RockParams p;
 				for (const auto& [key, v] : o.items())
+				{
+					if (key == "stone")
+					{
+						if (!v.is_string() || v.get<std::string>().empty()) return "recipe '" + id + "': 'stone' is not the id of a kind of stone";
+						lib.RecipeStone[id] = v.get<std::string>();
+						continue;
+					}
 					if (std::string e = ReadRecipeKey(key, v, p); !e.empty()) return "recipe '" + id + "': '" + key + "' " + e;
+				}
 				lib.Recipes[id] = p;
 			}
 		}
@@ -543,6 +616,31 @@ namespace GB
 					}
 					kit.push_back(std::move(def));
 				}
+			}
+		}
+		if (const auto it = doc.find("geology"); it != doc.end())
+		{
+			if (!it->is_object()) return "'geology' is not an object";
+			for (const auto& [id, v] : it->items())
+			{
+				if (id == "note") continue;
+				if (id == "cell")
+				{
+					if (!v.is_number() || v.get<float>() < 10.0f) return "geology: 'cell' is not a number of metres from 10";
+					lib.Geology.Cell = v.get<float>();
+					continue;
+				}
+				if (!lib.Kits.count(id)) return "geology: '" + id + "' is not a kit";
+				if (!v.is_array() || v.empty()) return "geology '" + id + "' is not a non-empty array of [recipe, weight]";
+				auto& list = lib.Geology.Kits[id];
+				for (const Json& e : v)
+				{
+					if (!e.is_array() || e.size() != 2 || !e[0].is_string() || !e[1].is_number() || e[1].get<float>() < 0.0f) return "geology '" + id + "': an entry is not [recipe, weight >= 0]";
+					const std::string recipe = e[0].get<std::string>();
+					if (!lib.Recipes.count(recipe)) return "geology '" + id + "': recipe '" + recipe + "' does not exist";
+					list.push_back({ recipe, e[1].get<float>() });
+				}
+				if (list.front().first != lib.Kits.at(id).front().Recipe) return "geology '" + id + "': the first entry must be the kit's own recipe (" + lib.Kits.at(id).front().Recipe + ")";
 			}
 		}
 		out = std::move(lib);

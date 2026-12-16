@@ -9,6 +9,7 @@
 #include "GB/Game/Earthworks.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HouseModules.h"
+#include "GB/Game/Masonry.h"
 #include "GB/Game/NeedPacks.h"
 #include "GB/Game/RecipeChoices.h"
 #include "GB/Game/ResearchQueue.h"
@@ -98,8 +99,9 @@ int GBTest_need_packs(int, char**)
 	Earthworks works;          // (UNI-2: B's colony slots, which NeedPacks does not ask)
 	GroundHost ground;
 	ClanEnsembles ensembles;
+	ClanMasonry masonry;
 	const TribeContext ctx{ config, {}, time, members, store, claims, memory, board, knowledge, people, journal, logistics, defs,
-		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations, choices, works, ground, ensembles }, services, &services };
+		{ orders, zones, modules, stores, shops, goals, work, research, routes, designations, choices, works, ground, ensembles, masonry }, services, &services };
 
 	NeedDef faith;
 	faith.Id = "faith";

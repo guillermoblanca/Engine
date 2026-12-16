@@ -129,7 +129,8 @@ namespace GB
 					if (!sc->is_object()) return where + ".score: an object of factor -> weight";
 					static const std::pair<const char*, float GrammarWeights::*> kWeights[] = { { "base", &GrammarWeights::Base }, { "water", &GrammarWeights::Water },
 						{ "slope", &GrammarWeights::Slope }, { "threat", &GrammarWeights::Threat }, { "fertile", &GrammarWeights::Fertile },
-						{ "lineages", &GrammarWeights::Lineages }, { "neighbour", &GrammarWeights::Neighbour }, { "trade", &GrammarWeights::Trade } };
+						{ "lineages", &GrammarWeights::Lineages }, { "neighbour", &GrammarWeights::Neighbour }, { "trade", &GrammarWeights::Trade },
+						{ "rise", &GrammarWeights::Rise }, { "open", &GrammarWeights::Open } };
 					for (const auto& [key, v] : sc->items())
 					{
 						bool known = false;
@@ -242,7 +243,7 @@ namespace GB
 	{
 		const GrammarWeights& w = g.Score;
 		return w.Base + w.Water * f.Water + w.Slope * f.Slope + w.Threat * f.Threat + w.Fertile * f.Fertile + w.Lineages * LineagesFactor(f.Lineages)
-			+ w.Neighbour * f.Neighbour + w.Trade * f.Trade;
+			+ w.Neighbour * f.Neighbour + w.Trade * f.Trade + w.Rise * f.Rise + w.Open * f.Open;
 	}
 
 	float VillageTradeFactor(int trades) { return std::clamp(static_cast<float>(trades) / static_cast<float>(kTradesFull), 0.0f, 1.0f); }
@@ -325,6 +326,35 @@ namespace GB
 					hi = std::max(hi, y);
 				}
 			if (hi >= lo) f.Slope = std::clamp((hi - lo) / 40.0f / 0.3f, 0.0f, 1.0f);   // the drop across 40 m; a grade of 0.3 is 1
+			float round = 0.0f;   // step 3: the centre over the dry ground 40-70 m round it
+			int n = 0;
+			for (const float r : { 40.0f, 55.0f, 70.0f })
+				for (int k = 0; k < kAngles; ++k)
+				{
+					const glm::vec2 p = centre + dir(k) * r;
+					if (waterDepth && waterDepth(p) > 0.2f) continue;
+					round += height(p.x, p.y);
+					++n;
+				}
+			if (n > 0) f.Rise = std::clamp((height(centre.x, centre.y) - round / static_cast<float>(n)) / kRiseFull, 0.0f, 1.0f);
+		}
+		if (waterDepth)   // step 3: open water, a lake's or the sea's, where the water runs on from its first shore
+		{
+			int open = 0;
+			for (int k = 0; k < kAngles; ++k)
+			{
+				float first = -1.0f, run = 0.0f;
+				for (float r = 5.0f; r <= 150.0f + kOpenRun; r += 5.0f)
+				{
+					const bool wet = waterDepth(centre + dir(k) * r) > 0.2f;
+					if (first < 0.0f) { if (wet && r <= 150.0f) first = r; else if (r > 150.0f) break; continue; }
+					if (!wet) break;
+					run = r - first + 5.0f;
+					if (run >= kOpenRun) break;
+				}
+				if (run >= kOpenRun) ++open;
+			}
+			f.Open = std::clamp(static_cast<float>(open) / static_cast<float>(kOpenRays), 0.0f, 1.0f);
 		}
 		if (fertility && farms)
 		{
@@ -729,6 +759,7 @@ namespace GB
 		Json FactsJson(const VillageSiteFacts& f)
 		{
 			return Json{ { "water", f.Water }, { "waterDir", { f.WaterDir.x, f.WaterDir.y } }, { "slope", f.Slope }, { "threat", f.Threat }, { "fertile", f.Fertile },
+				{ "rise", f.Rise }, { "open", f.Open },
 				{ "lineages", f.Lineages }, { "neighbour", f.Neighbour }, { "neighbourDir", { f.NeighbourDir.x, f.NeighbourDir.y } }, { "trade", f.Trade },
 				{ "techs", f.Techs }, { "standing", f.Standing } };
 		}
@@ -745,6 +776,8 @@ namespace GB
 			f.Slope = j.at("slope").get<float>();
 			f.Threat = j.at("threat").get<float>();
 			f.Fertile = j.at("fertile").get<float>();
+			f.Rise = j.value("rise", 0.0f);   // (step 3; older saves have neither)
+			f.Open = j.value("open", 0.0f);
 			f.Lineages = j.at("lineages").get<int>();
 			f.Neighbour = j.at("neighbour").get<float>();
 			f.NeighbourDir = Vec(j, "neighbourDir");
@@ -795,9 +828,9 @@ namespace GB
 	std::string VillagePlan::Line() const
 	{
 		char b[320];
-		std::snprintf(b, sizeof b, "village: %s (%s, %d changes, %d people; water %.2f slope %.2f threat %.2f fertile %.2f lineages %d neighbour %.2f trade %.2f; %d anchors; scores",
+		std::snprintf(b, sizeof b, "village: %s (%s, %d changes, %d people; water %.2f open %.2f slope %.2f rise %.2f threat %.2f fertile %.2f lineages %d neighbour %.2f trade %.2f; %d anchors; scores",
 			m_Grammar.empty() ? "none" : m_Grammar.c_str(), m_Settled ? "settled" : "camp", m_Changes, m_People, static_cast<double>(m_Facts.Water),
-			static_cast<double>(m_Facts.Slope), static_cast<double>(m_Facts.Threat), static_cast<double>(m_Facts.Fertile), m_Facts.Lineages,
+			static_cast<double>(m_Facts.Open), static_cast<double>(m_Facts.Slope), static_cast<double>(m_Facts.Rise), static_cast<double>(m_Facts.Threat), static_cast<double>(m_Facts.Fertile), m_Facts.Lineages,
 			static_cast<double>(m_Facts.Neighbour), static_cast<double>(m_Facts.Trade), static_cast<int>(m_Anchors.size()));
 		std::string out = b;
 		for (const auto& [id, v] : m_Scores) { std::snprintf(b, sizeof b, " %s %.2f", id.c_str(), static_cast<double>(v)); out += b; }
