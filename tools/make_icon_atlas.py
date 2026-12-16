@@ -90,6 +90,29 @@ CHROMA = {
         "animal.goat", "animal.kid", "animal.mouflon", "animal.sheep",
         "animal.lamb", "animal.boar", "animal.pig", "animal.piglet",
         "herd.goats", "herd.sheep", "animal.male", "animal.female"]),
+    # A54 (art-book lote 15, 2026-12-16): the concepts of the UI (icon_concepts.json) and the nodes of stone, minerals and the rest
+    "ui_concepts.jpg": (4, 1.0, [
+        "biome.forest", "biome.meadow", "biome.shore", "biome.water",
+        "biome.rock", "biome.snow", "biome.dunes", "ui.tool",
+        "ui.season", "ui.role", "ui.danger", "ui.benefit",
+        "ui.place", "ui.wear", "ui.substitute", "ui.aim"]),
+    "nodes_minerals.jpg": (4, 1.0, [
+        "node.loose_stones", "node.rock", "node.boulder", "node.rock_pile",
+        "node.flint_outcrop", "node.clay_bank", "node.copper_vein", "node.tin_vein",
+        "node.iron_vein", "node.coal_seam", "node.salt_flat", "node.fishing_spot",
+        "node.coastal", "node.bee_tree", "node.bird_nest", "node.old_bones"]),
+}
+
+# A54: nodes that share the icon of their family (the same cell, another id): alias -> the id it copies
+ALIASES = {
+    "node.rock_small": "node.loose_stones",
+    "node.granite_rock": "node.rock", "node.rock_basalt": "node.rock", "node.rock_granite": "node.rock", "node.rock_marble": "node.rock",
+    "node.rock_quartz": "node.rock", "node.rock_slate": "node.rock",
+    "node.boulder_basalt": "node.boulder", "node.boulder_granite": "node.boulder", "node.boulder_marble": "node.boulder",
+    "node.boulder_quartz": "node.boulder", "node.boulder_slate": "node.boulder",
+    "node.sand_bank": "node.salt_flat", "node.fish_shoal": "node.fishing_spot",
+    "node.coral_head": "node.coastal", "node.kelp_bed": "node.coastal", "node.coconut_palm": "node.coastal",
+    "node.palm_fronds": "node.coastal", "node.palm_tree": "node.coastal", "node.tree_coconuts": "node.coastal",
 }
 
 
@@ -234,6 +257,9 @@ def main():
         x, y = (i % COLUMNS) * CELL, (i // COLUMNS) * CELL
         atlas.paste(icon, (x, y), icon)
         index["icons"][id_] = [x, y]
+    for alias, of in ALIASES.items():   # (an alias of a sheet not built yet is left out)
+        if of in index["icons"]:
+            index["icons"][alias] = index["icons"][of]
     out = os.path.join(root, "assets", "ui")
     os.makedirs(out, exist_ok=True)
     atlas.save(os.path.join(out, "icons.png"))

@@ -873,6 +873,214 @@
   "animal.female": [
    1152,
    1664
+  ],
+  "biome.forest": [
+   1280,
+   1664
+  ],
+  "biome.meadow": [
+   1408,
+   1664
+  ],
+  "biome.shore": [
+   1536,
+   1664
+  ],
+  "biome.water": [
+   1664,
+   1664
+  ],
+  "biome.rock": [
+   1792,
+   1664
+  ],
+  "biome.snow": [
+   1920,
+   1664
+  ],
+  "biome.dunes": [
+   0,
+   1792
+  ],
+  "ui.tool": [
+   128,
+   1792
+  ],
+  "ui.season": [
+   256,
+   1792
+  ],
+  "ui.role": [
+   384,
+   1792
+  ],
+  "ui.danger": [
+   512,
+   1792
+  ],
+  "ui.benefit": [
+   640,
+   1792
+  ],
+  "ui.place": [
+   768,
+   1792
+  ],
+  "ui.wear": [
+   896,
+   1792
+  ],
+  "ui.substitute": [
+   1024,
+   1792
+  ],
+  "ui.aim": [
+   1152,
+   1792
+  ],
+  "node.loose_stones": [
+   1280,
+   1792
+  ],
+  "node.rock": [
+   1408,
+   1792
+  ],
+  "node.boulder": [
+   1536,
+   1792
+  ],
+  "node.rock_pile": [
+   1664,
+   1792
+  ],
+  "node.flint_outcrop": [
+   1792,
+   1792
+  ],
+  "node.clay_bank": [
+   1920,
+   1792
+  ],
+  "node.copper_vein": [
+   0,
+   1920
+  ],
+  "node.tin_vein": [
+   128,
+   1920
+  ],
+  "node.iron_vein": [
+   256,
+   1920
+  ],
+  "node.coal_seam": [
+   384,
+   1920
+  ],
+  "node.salt_flat": [
+   512,
+   1920
+  ],
+  "node.fishing_spot": [
+   640,
+   1920
+  ],
+  "node.coastal": [
+   768,
+   1920
+  ],
+  "node.bee_tree": [
+   896,
+   1920
+  ],
+  "node.bird_nest": [
+   1024,
+   1920
+  ],
+  "node.old_bones": [
+   1152,
+   1920
+  ],
+  "node.rock_small": [
+   1280,
+   1792
+  ],
+  "node.granite_rock": [
+   1408,
+   1792
+  ],
+  "node.rock_basalt": [
+   1408,
+   1792
+  ],
+  "node.rock_granite": [
+   1408,
+   1792
+  ],
+  "node.rock_marble": [
+   1408,
+   1792
+  ],
+  "node.rock_quartz": [
+   1408,
+   1792
+  ],
+  "node.rock_slate": [
+   1408,
+   1792
+  ],
+  "node.boulder_basalt": [
+   1536,
+   1792
+  ],
+  "node.boulder_granite": [
+   1536,
+   1792
+  ],
+  "node.boulder_marble": [
+   1536,
+   1792
+  ],
+  "node.boulder_quartz": [
+   1536,
+   1792
+  ],
+  "node.boulder_slate": [
+   1536,
+   1792
+  ],
+  "node.sand_bank": [
+   512,
+   1920
+  ],
+  "node.fish_shoal": [
+   640,
+   1920
+  ],
+  "node.coral_head": [
+   768,
+   1920
+  ],
+  "node.kelp_bed": [
+   768,
+   1920
+  ],
+  "node.coconut_palm": [
+   768,
+   1920
+  ],
+  "node.palm_fronds": [
+   768,
+   1920
+  ],
+  "node.palm_tree": [
+   768,
+   1920
+  ],
+  "node.tree_coconuts": [
+   768,
+   1920
   ]
  }
 }
