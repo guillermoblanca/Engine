@@ -32,6 +32,24 @@ namespace GB::Editor
 		std::vector<CodexArg> Args;
 	};
 
+	// T417: one use of a thing, in the player's words: a verb ("To build {0}") on the entry it serves (Target, "" = none). Group says which
+	// family of uses it belongs to (build, craft, tools, fire, food, drink, trade, research, hunt, farm, gather, carry, work), the icon it shows
+	// (icon_concepts.json "use.<group>"). A use whose target the clan does not know is never shown nor counted (the unknown is not named).
+	struct CodexUse
+	{
+		std::string Group, Template, Target, Other;   // Other: a second entry the template names ({1})
+		int Count = 0;                                 // units it takes ("" when 0)
+	};
+
+	// T417: how a thing is made: its inputs, at what (a building's key, or a station's word), its tool, the technology that opens it.
+	struct CodexChain
+	{
+		std::string Recipe, Station, StationWord, Tool, Tech;
+		std::vector<std::pair<std::string, int>> Inputs;   // item key, units
+		int Count = 1;
+		float Seconds = 0.0f;
+	};
+
 	// One entry of the index: what the data says of a thing, kept as ids so the page can be built in any language.
 	struct CodexEntry
 	{
@@ -50,6 +68,30 @@ namespace GB::Editor
 		std::vector<std::string> Modifiers;   // a technology: the keys of its `modifiers` (TechImproves draws them)
 		std::map<std::string, float> ModifierValues;
 		std::vector<CodexFact> Hint;      // what an entry not known yet shows besides its name: how to get it, never the rest
+		// ---- T417: what the page of its type needs (the templates of MODO_COLONIA.md "Enciclopedia (T417)")
+		std::string Template;             // natural, crafted, tool, building, tech, animal, node, work, role, need
+		std::vector<CodexUse> UseList;    // what it is for, by groups
+		std::map<std::string, float> Biomes;   // where it comes out: biome -> nodes a hectare (derived from the data that spreads the nodes)
+		std::vector<std::string> SourceNodes;  // the nodes that give it (node keys)
+		std::vector<CodexChain> Chains;   // how it is made
+		std::vector<std::pair<std::string, std::string>> Substitutes;   // (item, building): what can be brought instead of it there
+		std::vector<std::pair<std::string, std::string>> StandsFor;     // (item, building): what it can stand in for there
+		std::string Maker;                // the job that makes it (a work key)
+		// a tool: its family ("Item.Tool.Axe"), what it adds a stroke, its pace, the nodes the family opens, the trades that use it
+		std::string Family, Ability;
+		int Power = 0;
+		float Speed = 1.0f;
+		std::vector<std::string> Unlocks, Users;
+		std::vector<CodexFact> Place;     // a building: where it is worth standing and where not
+		bool Danger = false;              // an animal that fights back or hunts people
+	};
+
+	// T417: the icons of the concepts (assets/ui/icon_concepts.json): one table for the map, the tutorial, the bar, the clan's sheets and the
+	// encyclopedia. Family: origin (biome, source), production, benefit, danger (and requirement): a colour and a frame each.
+	struct IconConcept
+	{
+		std::string Icon, Family, Word;
+		bool Provisional = false;
 	};
 
 	// The index: every entry, by key, and the order of each section.
@@ -62,6 +104,10 @@ namespace GB::Editor
 		std::map<std::string, std::string> RecipeOutputs;             // recipe -> the item it makes
 		std::map<std::string, std::vector<std::string>> NodeItems;    // node -> the items it gives
 		std::map<std::string, std::vector<std::string>> HuntItems;    // animal -> the items its hunt gives
+		std::map<std::string, float> NodeGather;                      // node -> units a stroke by hand (perGather)
+		std::map<std::string, std::string> NodeRequires;              // node -> the tool tag it asks
+		std::map<std::string, std::vector<std::string>> Families;     // tool family -> its items, from the plainest
+		std::map<std::string, int> CampfireNeeds;                     // item -> units the campfire recipe takes (the tutorial's fire step)
 		const CodexEntry* Find(const std::string& key) const { const auto it = Entries.find(key); return it == Entries.end() ? nullptr : &it->second; }
 	};
 
@@ -79,12 +125,20 @@ namespace GB::Editor
 	{
 		struct Line
 		{
-			struct Piece { std::string Text, Key; };   // Key: a link (never to an entry that is not there)
+			// Key: a link (never to an entry that is not there nor to one the clan does not know); Icon: an atlas icon drawn before the text;
+			// Level: 0..3 pips after it (the abundance of a biome; -1 none)
+			struct Piece { std::string Text, Key, Icon; int Level = -1; };
 			std::vector<Piece> Pieces;
+			std::string Concept;      // the icon of the line (icon_concepts.json), drawn with its family's frame and always with words
+			std::string Kind = "text";   // text | chips (each piece a chip) | chain (pieces joined by arrows) | bar (Value of Max, a comparison)
+			float Value = 0.0f, Max = 0.0f;
+			std::string Command;      // a button: what it queues
 		};
-		struct Block { std::string Title; std::vector<Line> Lines; };
-		std::string Key, Title, Section, Icon, Desc;
+		struct Block { std::string Title, Concept; std::vector<Line> Lines, More; };   // More: folded under "+N more"
+		std::string Key, Title, Section, Icon, Desc, Template;
 		bool Known = false;
+		std::vector<Line> Context;    // the head: how much the clan has, the nearest source it knows, what the current aim lacks
+		std::vector<Line> Buttons;    // see the sources on the map, ask them to gather it
 		std::vector<Block> Blocks;
 	};
 
@@ -98,6 +152,17 @@ namespace GB::Editor
 		char SearchBuf[64] = {};                 // (the box's own buffer, written back by `colony codex search`)
 		std::string Section = "resources";       // the section listed on the left when there is no search
 		bool ScrollTo = false;                   // the list scrolls to the entry just opened
+		// T417: the list's filters (`colony codex filter ...`): only what the clan knows; "now" what it can get now, "lack" what it lacks to build
+		bool OnlyKnown = false;
+		std::string Filter;
+		std::set<std::string> Unfolded;          // the pages whose "+N more" is open (`colony codex more`)
+		// what matters now for the clan (CodexRelevance), made again with Known
+		std::map<std::string, float> Weight;
+		struct Aim { std::string Why, Target; std::map<std::string, int> Lacks; };   // a goal of the clan (work, build, fire, winter, goal), its entry and the items it lacks, most pressing first
+		std::vector<Aim> Aims;
+		// the table of the icons of the concepts (assets/ui/icon_concepts.json), read once
+		std::map<std::string, IconConcept> Concepts;
+		bool ConceptsLoaded = false;
 		// what the clan knows, made again every so often (ColonyCodex.cpp, CodexKnown)
 		std::set<std::string> Known;
 		int KnownFrame = -1000;

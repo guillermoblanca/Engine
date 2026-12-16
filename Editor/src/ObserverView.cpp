@@ -2983,7 +2983,8 @@ namespace GB::Editor
 					dl->AddRectFilled(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::HideActive : hovered ? T::HideHover : T::HideRaised, T::Radius);
 					dl->AddRect(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::Ochre : T::HideLine, T::Radius, 0, bt.On ? 2.0f : 1.0f);
 					const float ix = at.x + (bw - is) * 0.5f, iy = at.y + 5.0f;
-					if (!IconAt(dl, bt.Icon, ix, iy, is))
+					const std::string& cid = Concept(std::string("bar.") + bt.Id).Icon;   // (T417: the icon of icon_concepts.json, the same on every screen)
+					if (!IconAt(dl, cid.empty() ? std::string(bt.Icon) : cid, ix, iy, is))
 					{
 						const ImU32 c = bt.On ? T::Ochre : T::Bone;   // (no icon in the atlas yet: a drawn mark, ART-1)
 						if (std::string(bt.Id) == "work")

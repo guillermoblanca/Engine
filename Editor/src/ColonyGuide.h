@@ -47,6 +47,7 @@ namespace GB::Editor
 		bool Moves = true;                    // the people of the clan and where each is going
 		bool Sites = false;                   // the places worth settling (a tint over the ground and the best three)
 		std::array<bool, kGuideLayers> Show{};   // the layers of resources, on the map and over the world
+		std::string Item;                     // T417: the sources of one item (`colony map item <id>`, the encyclopedia's "See the sources on the map")
 		bool Markers = true;                  // the layers on also drawn over the world near the camera
 		float Reach = 150.0f;                 // metres from the camera's target the markers reach
 		struct Box { float X0 = 0.0f, Y0 = 0.0f, X1 = 0.0f, Y1 = 0.0f; };
@@ -85,6 +86,7 @@ namespace GB::Editor
 		bool Tutorial = false;                // `colony tutorial on|off`
 		int At = 0;                           // the step shown
 		bool Begun = false;                   // the step's starting point is taken (StartEye)
+		float FoldedBottom = 0.0f;            // T417: where the folded card ended last frame (the encyclopedia keeps below it; 0 = not folded)
 		glm::vec3 StartEye{ 0.0f };           // where the camera was when the step began (the camera step)
 	};
 }

@@ -766,10 +766,20 @@ namespace GB::Editor
 		CodexState m_Codex;
 		void CodexBuild();                                                    // the index, once (from the pack's files and assets/ui/codex.json)
 		const std::set<std::string>& CodexKnown(const Tribe& t, bool force = false);   // the keys the player's clan knows (made again every half second)
-		std::vector<std::string> CodexFind(const std::string& text) const;   // the keys whose name (either language) or id holds `text`, by section
+		// the keys whose name (either language) or id holds `text`, by section; with `known`, only those (the player's search never names the unknown)
+		std::vector<std::string> CodexFind(const std::string& text, const std::set<std::string>* known = nullptr) const;
 		std::string CodexResolve(const std::string& id) const;               // "berry" -> "item:berry" (a key as it is; "" = no such entry)
 		std::string CodexName(const std::string& key, const Lang& lang) const;   // an entry's name in a language
-		CodexPage CodexPageOf(const std::string& key, const Lang& lang, const std::set<std::string>* known) const;
+		// T417: the page of an entry with its type's template; `t` gives the head (the store, the nearest source, what the aim lacks)
+		CodexPage CodexPageOf(const std::string& key, const Lang& lang, const std::set<std::string>* known, const Tribe* t = nullptr) const;
+		std::vector<std::string> CodexList(const Tribe& t, const std::set<std::string>& known) const;   // T417: the list as shown: search, filter or section, by relevance
+		void CodexRelevance(const Tribe& t);                                 // T417: what matters now (m_Codex.Weight, Aims), from the tutorial, the works, the goals, the queue
+		float CodexWeight(const std::string& key) const;                     // an entry's weight now (its own and the best of its uses)
+		bool CodexGetNow(const Tribe& t, const std::string& key) const;      // the clan can get it now: a source it knows and can work, or a recipe it can make
+		int CodexLacks(const std::string& key, std::string* aim = nullptr) const;   // units the most pressing aim lacks of it (0 = none)
+		// T417: the icons of the concepts (assets/ui/icon_concepts.json): one table for every screen; drawn with their family's frame and a word
+		const IconConcept& Concept(const std::string& id);
+		float DrawConcept(ImDrawList* dl, const std::string& id, float x, float y, float size, const std::string& word = std::string(), unsigned tint = 0xFFFFFFFF);
 		CommandResult CodexCommand(const std::vector<std::string>& a);       // `colony codex ...`
 		void DrawCodexPanel(float left, float right, float top, float bottom);
 		// a name drawn just before (the last ImGui item) opens its entry when clicked: the hand cursor, an ochre underline, a tooltip; returns

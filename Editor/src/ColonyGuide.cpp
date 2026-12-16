@@ -75,13 +75,6 @@ namespace GB::Editor
 			return layer >= 0 && layer < kGuideLayers ? kWhat[layer] : "";
 		}
 
-		// the icon of the atlas each layer's button shows (an item of it)
-		const char* LayerIcon(int layer)
-		{
-			static const char* kIcons[kGuideLayers] = { "wood", "berry", "stone", "fiber", "drink", "clay" };
-			return layer >= 0 && layer < kGuideLayers ? kIcons[layer] : "";
-		}
-
 		int LayerNamed(const std::string& id)
 		{
 			for (int i = 0; i < kGuideLayers; ++i) if (id == kGuideLayerIds[i]) return i;
@@ -375,6 +368,33 @@ namespace GB::Editor
 				if (ImGui::Button(g.Folded ? "^###mapfold" : "v###mapfold", ImVec2(ImGui::GetFrameHeight(), 0.0f))) run("colony map fold");
 				tip(L.Text(g.Folded ? "Show the map" : "Fold the map"));
 			}
+			// T417: the sources of one item (the encyclopedia's "See the sources on the map"): its name, how many the clan knows, back to its page
+			if (!m_Codex.Index.Built) CodexBuild();
+			auto givesItem = [&](const std::string& kind)
+			{
+				if (g.Item.empty()) return false;
+				const auto it = m_Codex.Index.NodeItems.find(kind);
+				return it != m_Codex.Index.NodeItems.end() && std::find(it->second.begin(), it->second.end(), g.Item) != it->second.end();
+			};
+			if (!g.Item.empty() && !folded)
+			{
+				int n = 0;
+				for (const auto& [name, e] : t.ClanMemory().All()) if (givesItem(e.Kind) && e.Amount != 0) ++n;
+				const ImVec2 ip = ImGui::GetCursorScreenPos();
+				const float is = ImGui::GetFrameHeight();
+				ImGui::Dummy(ImVec2(is, is));
+				IconAt(ImGui::GetWindowDrawList(), g.Item, ip.x, ip.y, is);
+				ImGui::SameLine();
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", (n > 0 ? L.Text("Sources of {0}: {1} known", Lang::Cap(L.Name("item", g.Item)), n)
+					: L.Text("No source of {0} known yet: explore", Lang::Cap(L.Name("item", g.Item)))).c_str());
+				ImGui::SameLine();
+				if (ImGui::SmallButton((L.Text("Encyclopedia") + "###mapcodex").c_str())) { run("colony map big off"); run("colony codex open"); }
+				tip(L.Text("Back to its page in the encyclopedia"));
+				ImGui::SameLine();
+				if (ImGui::SmallButton((L.Text("Hide") + "###mapitemoff").c_str())) run("colony map item off");
+				tip(L.Text("Stop marking its sources"));
+			}
 			if (!folded)
 			{
 				// ---- the layers: a button each, lit when on
@@ -400,7 +420,7 @@ namespace GB::Editor
 				for (int i = 0; i < kGuideLayers; ++i)
 				{
 					if (i % 3 != 0) ImGui::SameLine();
-					toggle(kGuideLayerIds[i], L.Text(LayerLabel(i)), LayerColour(i), LayerIcon(i), g.Show[static_cast<size_t>(i)], std::string("colony map show ") + kGuideLayerIds[i],
+					toggle(kGuideLayerIds[i], L.Text(LayerLabel(i)), LayerColour(i), Concept(std::string("layer.") + kGuideLayerIds[i]).Icon.c_str(), g.Show[static_cast<size_t>(i)], std::string("colony map show ") + kGuideLayerIds[i],
 						L.Text("Where your clan knows there is {0}: on the map and over the world near the camera", L.Text(LayerWhat(i))));
 				}
 				toggle("moves", L.Text("People"), T::Ochre, nullptr, g.Moves, "colony map show moves", L.Text("Your people on the map, with a line to where each one is going"));
@@ -497,6 +517,17 @@ namespace GB::Editor
 						const ImU32 c = e.Amount == 0 ? T::Faded(LayerColour(layer), 0.4f) : LayerColour(layer);
 						dl->AddCircleFilled(s, layer == static_cast<int>(GuideLayer::Water) ? 3.5f : 2.2f, c);
 					}
+				// ---- T417: the sources of the item asked for, over every layer: a ring and its icon
+				if (!g.Item.empty())
+					for (const auto& [name, e] : t.ClanMemory().All())
+					{
+						if (!inside(e.Pos) || !givesItem(e.Kind)) continue;
+						const ImVec2 s = toMap(e.Pos);
+						const float alpha = e.Amount == 0 ? 0.45f : 1.0f;
+						dl->AddCircleFilled(s, 7.0f, T::Faded(T::Outline, alpha));
+						if (!IconAt(dl, g.Item, s.x - 6.0f, s.y - 6.0f, 12.0f, alpha < 1.0f ? 0x77FFFFFF : 0xFFFFFFFF)) dl->AddCircleFilled(s, 3.0f, T::Ochre);
+						dl->AddCircle(s, 7.0f, T::Faded(T::Ochre, alpha), 16, 2.0f);
+					}
 				// ---- the places worth settling: the best three
 				if (g.Sites)
 					for (size_t i = 0; i < g.Picks.size(); ++i)
@@ -511,7 +542,7 @@ namespace GB::Editor
 				// ---- the camp, the people and where they go
 				{
 					const ImVec2 s = toMap(camp);
-					if (!IconAt(dl, "campfire", s.x - 8.0f, s.y - 8.0f, 16.0f)) dl->AddCircleFilled(s, 4.0f, T::Ochre);
+					if (!IconAt(dl, Concept("camp").Icon, s.x - 8.0f, s.y - 8.0f, 16.0f)) dl->AddCircleFilled(s, 4.0f, T::Ochre);   // (T417: the camp's icon of icon_concepts.json)
 				}
 				std::vector<std::pair<ImVec2, std::string>> people;
 				if (g.Moves)
@@ -639,8 +670,14 @@ namespace GB::Editor
 	{
 		ColonyGuideState& g = m_Guide;
 		if (!g.MapOn || !m_World.IsBuilt()) return;
-		const bool layers = g.Markers && std::any_of(g.Show.begin(), g.Show.end(), [](bool b) { return b; });
+		const bool layers = (g.Markers && std::any_of(g.Show.begin(), g.Show.end(), [](bool b) { return b; })) || !g.Item.empty();   // (T417: an item's sources too)
 		if (!layers && !g.Sites) return;
+		auto givesItem = [&](const std::string& kind)
+		{
+			if (g.Item.empty()) return false;
+			const auto it = m_Codex.Index.NodeItems.find(kind);
+			return it != m_Codex.Index.NodeItems.end() && std::find(it->second.begin(), it->second.end(), g.Item) != it->second.end();
+		};
 		const Lang& L = m_Lang;
 		const glm::vec2 size(w, h);
 		const glm::mat4 viewProj = m_Camera.GetProjection(w / std::max(h, 1.0f)) * m_Camera.GetView();
@@ -663,7 +700,7 @@ namespace GB::Editor
 				const float d = glm::distance(e.Pos, focus);
 				if (d > g.Reach) continue;
 				const int layer = GuideLayerOf(e.Kind, t);
-				if (layer < 0 || !g.Show[static_cast<size_t>(layer)]) continue;
+				if (layer < 0 || (!(g.Markers && g.Show[static_cast<size_t>(layer)]) && !givesItem(e.Kind))) continue;
 				marks.push_back({ d, &e, layer });
 			}
 			std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { return a.D > b.D; });   // the far first: the near drawn over them
@@ -678,7 +715,7 @@ namespace GB::Editor
 				const float r = 10.0f;
 				dl->AddCircleFilled(s, r + 1.5f, T::Faded(T::Outline, alpha));
 				dl->AddCircleFilled(s, r, T::Faded(T::Hide, alpha));
-				dl->AddCircle(s, r, T::Faded(LayerColour(m.Layer), alpha), 20, 2.0f);
+				dl->AddCircle(s, r, T::Faded(givesItem(m.E->Kind) ? T::Ochre : LayerColour(m.Layer), alpha), 20, givesItem(m.E->Kind) ? 3.0f : 2.0f);
 				const auto def = m_NodeDefs.find(m.E->Kind);
 				const std::string icon = m.E->Kind == "well" ? std::string("drink") : def != m_NodeDefs.end() ? def->second.Item : std::string();
 				if (icon.empty() || !IconAt(dl, icon, s.x - 7.0f, s.y - 7.0f, 14.0f, alpha < 1.0f ? 0x77FFFFFF : 0xFFFFFFFF)) dl->AddCircleFilled(s, 4.0f, LayerColour(m.Layer));
@@ -893,12 +930,47 @@ namespace GB::Editor
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar;
 		ImGui::SetNextWindowPos(ImVec2(ox + T::Margin, std::max(top, oy + T::Margin)));
 		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, h * 0.6f));
+		// T417: the step's icon, the same as on the map, the bar and the encyclopedia (icon_concepts.json "tutorial.<done>")
+		const std::string cid = "tutorial." + step.Done.substr(0, step.Done.find(':'));
+		g.FoldedBottom = 0.0f;
+		if (m_Colony.Tab == "codex")
+		{
+			// T417: while the encyclopedia is open the card folds to one line: the step, its title and how far it is; it comes back when it closes
+			if (ImGui::Begin("Tutorial##colonyguide", nullptr, fixed))
+			{
+				const GuideProgress progress = GuideStepProgress(step.Done, t);
+				std::string head;
+				std::vector<std::string> parts;
+				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), head, parts);
+				std::string line = L.Text("step {0} of {1}", g.At + 1, static_cast<int>(g.Steps.size())) + "  \xC2\xB7  " + L.Text(step.Title);
+				for (const std::string& p : parts) line += "  \xC2\xB7  " + p;
+				if (parts.empty() && !head.empty()) line += "  \xC2\xB7  " + head;
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const float s = ImGui::GetTextLineHeight() + 2.0f;
+				DrawConcept(ImGui::GetWindowDrawList(), cid, at.x, at.y, s);
+				ImGui::Dummy(ImVec2(s, s));
+				ImGui::SameLine(0.0f, 6.0f);
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - s - 2.0f * ImGui::GetStyle().WindowPadding.x - 6.0f);
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(progress.Done ? T::Good : T::BoneDim), "%s", line.c_str());
+				ImGui::PopTextWrapPos();
+				g.FoldedBottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+			}
+			ImGui::End();
+			return;
+		}
 		if (ImGui::Begin("Tutorial##colonyguide", nullptr, fixed))
 		{
 			ImDrawList* wl = ImGui::GetWindowDrawList();
 			const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
 			wl->AddRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), T::Ochre, 4.0f, 0, 2.0f);
 			ImGui::TextDisabled("%s", (L.Text("Tutorial") + "  \xC2\xB7  " + L.Text("step {0} of {1}", g.At + 1, static_cast<int>(g.Steps.size()))).c_str());
+			{
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const float s = ImGui::GetTextLineHeight() + 2.0f;
+				DrawConcept(ImGui::GetWindowDrawList(), cid, at.x, at.y, s);   // (T417: with the title as its word)
+				ImGui::Dummy(ImVec2(s, s));
+				ImGui::SameLine(0.0f, 6.0f);
+			}
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text(step.Title).c_str());
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - 2.0f * ImGui::GetStyle().WindowPadding.x);
 			const GuideProgress progress = GuideStepProgress(step.Done, t);
@@ -970,6 +1042,7 @@ namespace GB::Editor
 		std::string layers;
 		for (int i = 0; i < kGuideLayers; ++i) if (g.Show[static_cast<size_t>(i)]) layers += std::string(layers.empty() ? "" : " ") + kGuideLayerIds[i];
 		s += ", layers " + (layers.empty() ? std::string("none") : layers) + ", moves " + (g.Moves ? "on" : "off") + ", sites " + (g.Sites ? "on" : "off") + ", markers " + (g.Markers ? "on" : "off");
+		if (!g.Item.empty()) s += ", item " + g.Item;   // (T417)
 		if (g.Big) s += ", big (span " + (g.BigSpan > 0.0f ? std::to_string(static_cast<int>(g.BigSpan)) + " m" : std::string("all")) + ")";
 		return s;
 	}
@@ -1073,6 +1146,19 @@ namespace GB::Editor
 			g.MapOn = true;
 			return { true, GuideStatus() };
 		}
+		if (sub == "item")   // T417: mark the sources of one item the clan knows of, on the map and over the world
+		{
+			if (a.size() < 3) return { false, "usage: colony map item <item>|off" };
+			if (a[2] == "off" || a[2] == "none") { g.Item.clear(); return { true, GuideStatus() }; }
+			if (!m_Codex.Index.Built) CodexBuild();
+			if (!m_Codex.Index.Find("item:" + a[2])) return { false, "no item '" + a[2] + "'" };
+			g.Item = a[2];
+			g.MapOn = true;
+			int n = 0;
+			if (t) for (const auto& [name, e] : t->ClanMemory().All())
+				if (const auto it = m_Codex.Index.NodeItems.find(e.Kind); it != m_Codex.Index.NodeItems.end() && e.Amount != 0 && std::find(it->second.begin(), it->second.end(), g.Item) != it->second.end()) ++n;
+			return { true, GuideStatus() + "; " + std::to_string(n) + " sources of " + g.Item + " known" };
+		}
 		if (sub == "sites")
 		{
 			if (!t) return { false, "no colony: director colony on, and a world with clans" };
@@ -1103,6 +1189,6 @@ namespace GB::Editor
 			for (int i = 0; i < kGuideLayers; ++i) s += std::string(" ") + kGuideLayerIds[i] + " " + std::to_string(n[i]);
 			return { true, s };
 		}
-		return { false, "usage: colony map [status|on|off|fold|big [on|off]|zoom <m>|in|out|all|look <x> <z>|show <layer> [on|off]|sites|known]" };
+		return { false, "usage: colony map [status|on|off|fold|big [on|off]|zoom <m>|in|out|all|look <x> <z>|show <layer> [on|off]|item <item>|off|sites|known]" };
 	}
 }
