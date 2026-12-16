@@ -107,6 +107,27 @@ int GBTest_building_upgrades(int, char**)
 		Check(Near(camp.PeopleMetres, 0.0f), "only once settled");
 		Check(Near(WorkReach::Compute(r, glm::vec2(0.0f), true, 0, 0, 0.0f, 200).PeopleMetres, 80.0f), "at most 80 m");
 	}
+	// quarters: once the core has its houses, new ones open a quarter past the houses' band and fill it before the next
+	{
+		const std::map<std::string, BuildingDef>& defs = DefaultBuildings();
+		const VillageLayoutRules& rules = DefaultVillageLayoutRules();
+		LayoutFrame f = RingFrame(rules.Find("hearth_ring"), glm::vec2(0.0f));
+		const BuildingDef* hut = &defs.at("hut");
+		const float core = f.Grammar->Bands.at("homes").y;
+		glm::vec2 q;
+		for (int i = 0; i + 1 < rules.QuarterFrom; ++i) f.Around.emplace_back(hut, glm::vec2(12.0f * std::cos(i * 1.1f), 12.0f * std::sin(i * 1.1f)));
+		Check(!LayoutQuarter(f, rules, q), "while the core has room, no quarter");
+		f.Around.emplace_back(hut, glm::vec2(0.0f, -12.0f));
+		Check(LayoutQuarter(f, rules, q) && glm::length(q) > core + 0.5f * rules.QuarterGap, "a full core opens a quarter past the houses' band");
+		f.HasQuarter = true; f.Quarter = q; f.QuarterRadius = rules.QuarterRadius;
+		Check(LayoutScoreIn(f, *hut, q) > LayoutScoreIn(f, *hut, glm::vec2(10.0f, 0.0f)), "its houses like it better than the core");
+		f.HasQuarter = false;
+		const glm::vec2 first = q;
+		f.Around.emplace_back(hut, first);
+		Check(LayoutQuarter(f, rules, q) && glm::distance(q, first) < 1.0f, "a quarter with room is filled first");
+		for (int i = 1; i < rules.QuarterSize; ++i) f.Around.emplace_back(hut, first + glm::vec2(2.0f * i, 0.0f));
+		Check(LayoutQuarter(f, rules, q) && glm::distance(q, first) > rules.QuarterRadius, "a full quarter opens the next one elsewhere");
+	}
 	if (failures) std::fprintf(stderr, "%d check(s) failed\n", failures);
 	return failures ? 1 : 0;
 }

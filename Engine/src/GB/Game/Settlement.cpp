@@ -866,6 +866,7 @@ namespace GB
 		}
 		const PlacedList placed = Placements();   // (a copy: the list is rebuilt when a site changes)
 		for (const Placed& p : placed) f.Around.emplace_back(p.Def, p.Pos);
+		if (Settled() && LayoutQuarter(f, DefaultVillageLayoutRules(), f.Quarter)) { f.HasQuarter = true; f.QuarterRadius = DefaultVillageLayoutRules().QuarterRadius; }
 		// the resources a layout.seek names (LayoutSeeksResource), as the clan knows them within the village's reach and a little past it: its
 		// memory's nodes, the standing trees that have three others within 8 m (a wood, not a lone tree) and the trees it knows as nodes of wood and the shore (dry ground with water
 		// deeper than kWetDepth a step away). Gathered once here: the placement asks for every spot it tries.
