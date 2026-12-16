@@ -43,11 +43,11 @@ namespace GB
 		return index > 0;
 	}
 
-	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float)> radius, std::function<std::string(int)> species)
+	SceneryHost EntityScenery(EntityWorld& world, std::function<float(const Entity&, float)> radius, std::function<std::string(int)> species, std::function<std::string(int)> stone)
 	{
 		SceneryHost host;
 		EntityWorld* w = &world;
-		host.Around = [w, radius, species](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
+		host.Around = [w, radius, species, stone](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)
 		{
 			out.clear();
 			for (const auto& [id, e] : w->All())
@@ -61,6 +61,7 @@ namespace GB
 				p.Name = e.Name;
 				p.Variant = e.Prop->Variant;
 				if (p.Kind == PropKind::Tree && species) p.Species = species(p.Variant);
+				if (p.Kind == PropKind::Rock && stone) p.Stone = stone(p.Variant);
 				p.Position = at;
 				p.Yaw = e.Transform.Rotation.y;
 				p.Scale = e.Transform.Scale.x;

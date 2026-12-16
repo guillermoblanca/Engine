@@ -305,6 +305,7 @@ gb_test(shore_drink shore_drink_test.cpp POOL GBSimTests LINK GB::Sim LABELS "ra
 gb_test(farm_zones_scenery farm_zones_scenery_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(felling felling_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(quarrying quarrying_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+gb_test(stone_kinds stone_kinds_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 gb_test(scenery_yields scenery_yields_test.cpp POOL GBSimTests LINK GB::Sim LABELS "lento;sim" DEFS ${gb_assets})
 gb_test(node_climate node_climate_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
 gb_test(plan_world plan_world_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})

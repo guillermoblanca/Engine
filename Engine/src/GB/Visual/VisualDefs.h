@@ -45,6 +45,11 @@ namespace GB
 		// "strength", "tint"}}}); "" = none. Its numbers go into Layers["transmission"] as "interior.depth"... The texture is made by
 		// ProcTexture::GenerateInterior and set as Material::InteriorMap by whoever builds the render material (VisualCache).
 		std::string InteriorMap;
+		// The stone of the buildings ("masonry"): "base" = the plain stone of a building's parts, which a building built mostly of another stone
+		// draws with that stone's material instead; "kind" = the material of a kind of stone, named as its item ("granite", "marble"). A building
+		// remembers what it was built with ("Built.<item>", GB/Gameplay/Buildings.h). "wash" = the daub of its walls, which takes some of that
+		// stone's hue (a granite house's walls pinker, a basalt one's darker). "" = none of these.
+		std::string Masonry;
 		bool operator==(const VisualMaterial&) const = default;
 	};
 

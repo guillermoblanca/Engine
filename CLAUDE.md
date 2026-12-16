@@ -126,12 +126,23 @@
   los objetivos (`MaterialAges::Goal` en `Tribe::UpdateGoals`, antes de `UseLearning::NextStep`). Línea `age:` de `GBSim --report`. Falta:
   orden `game ages` y la edad en la UI del árbol (`TechTreeView`), y medirlo en una partida larga (qué día cambia cada clan de edad).
 - **Rocas que se pican** (2026-12-16, D0, `GB/Game/Quarrying.h`, tests `quarrying` y `scenery_yields`): cualquier roca del mundo («Rock N») se
-  convierte, cuando hace falta, en el nodo de piedra de su tamaño (`Quarrying::RockDef`: entre los nodos de `nodes.json` con `spawn.prop` `rock` y
+  convierte, cuando hace falta, en el nodo de piedra de su tamaño y de su tipo (ver «Piedras por tipo») (`Quarrying::RockDef`: entre los nodos de `nodes.json` con `spawn.prop` `rock` y
   sin `stack`, el de `scaleMin..scaleMax` que contiene el tamaño de la roca, su muro / 0,75; guijarro `loose_stones` a mano, `rock_small`, `rock`,
   `boulder`). `FarmZones::SceneryDef` lo usa también al despejar un campo. El jugador: `game quarry <x z> [prioridad]` o «Picar» en el radial
   sobre una roca (`PickSceneryTree` acepta rocas); la IA: `economy.quarry` (`reach`, `want`, `batch`, `every`; con lo que pide el nodo, un pico,
   si su plan pide piedra o conoce menos de `want` nodos de piedra junto al campamento). `UndergrowthNodeOf`/`UndergrowthPartOf` y
-  `SceneryDecorations` (el tocón) en `GB/Game/Scenery.h`, compartidos por el editor y el test. Falta: piedra por especie de roca (todas dan `stone`).
+  `SceneryDecorations` (el tocón) en `GB/Game/Scenery.h`, compartidos por el editor y el test.
+- **Piedras por tipo** (2026-12-16, D0, `GB/Game/Masonry.h`, `assets/data/stones.json`, test `stone_kinds`): `geology` de `rocks.json` reparte
+  provincias de piedra por tipo de mundo y zona (`RockGeology::Pick`, celdas de `cell` m; el primer tipo de cada kit es su receta propia); cada
+  receta con `stone` lleva su piedra y `GeneratedWorld::RockStoneIds` la de cada roca (y `SceneryProp::Stone`); la capa de roca del terreno toma el
+  tinte de su provincia. Nodos `rock_<piedra>`/`boulder_<piedra>` (`spawn.stone`, `Quarrying::RockDef` los prefiere) con su bloque
+  (`granite`, `marble`, `quartz`, `basalt`, `slate`) más escombro `stone`; `hardness` de un nodo (0-10): golpes de más por recogida, menos con
+  la potencia de la herramienta. Cada fase con piedra acepta los cinco tipos (`substitutes`); la obra recuerda lo entregado (`Built.<objeto>`)
+  y `ClanMasonry` (por `TribeContext`) suma los bonos de `stones.json` según la parte de piedra de su tipo: defensa, conserva y `storeCap`
+  de almacenes, calor y descanso bajo su techo, cultura cerca, curación junto al cuarzo, ánimo. Aspecto: materiales `masonry` en
+  `visuals.json` (`base` se cambia por el `kind` de la piedra, `wash` toma parte de su tono; las obras de otra piedra no se instancian).
+  `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. Falta: que la IA elija la
+  piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.
 - **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
   de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de
   duna se arranca (PullFiber vale para todo nodo que lo nombra), cimientos de la casa familiar con ramas y `migration.afterNoFood` (1200 s). Falta: comida

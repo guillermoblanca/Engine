@@ -654,6 +654,10 @@ namespace GB
 		const int taken = std::min(count, it->second);
 		if (!a.Attributes().Has(Delivered(item))) a.Attributes().Define(Delivered(item), 0.0f, 0.0f, 1e6f);
 		a.Attributes().AddBase(Delivered(item), static_cast<float>(taken));
+		// what it is built of, for good (Delivered starts again with each phase): the look and the provisions of its stone (GB/Game/Masonry.h)
+		const std::string built = "Built." + item;
+		if (!a.Attributes().Has(built)) a.Attributes().Define(built, 0.0f, 0.0f, 1e6f);
+		a.Attributes().AddBase(built, static_cast<float>(taken));
 		SetTag(a, kReady, ReadSite(a, def).Missing.empty());
 		return taken;
 	}

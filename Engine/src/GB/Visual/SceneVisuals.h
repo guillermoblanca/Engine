@@ -33,10 +33,16 @@ namespace GB
 		glm::vec3 Foliage{ 0.22f, 0.45f, 0.16f };
 
 		// Adds the model to the scene at `world`, with the copies `visible` shows (VisibleCopies / BuildingModel). False for an unknown model.
-		bool Add(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant, const glm::mat4& world, Scene& scene, float maxDistance = 0.0f);
+		// `stone`: a material of a kind of stone (VisualMaterial::Masonry "kind": "granite", "marble"...) that takes the place of the plain
+		// stone of the model (Masonry "base"; on a kit piece, its glTF colour tinted by the kind's over the base's); "" = as drawn.
+		bool Add(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant, const glm::mat4& world, Scene& scene, float maxDistance = 0.0f,
+			const std::string& stone = "");
 		// A model of the library in a state (fraction, see VisualPart) or a building in a phase.
-		bool AddModel(const std::string& model, float fraction, int variant, const glm::mat4& world, Scene& scene, float maxDistance = 0.0f);
-		bool AddBuilding(const std::string& building, int phase, float progress, const glm::mat4& world, Scene& scene);
+		bool AddModel(const std::string& model, float fraction, int variant, const glm::mat4& world, Scene& scene, float maxDistance = 0.0f, const std::string& stone = "");
+		bool AddBuilding(const std::string& building, int phase, float progress, const glm::mat4& world, Scene& scene, const std::string& stone = "");
+		// The stone of a building or node: of the materials of kinds of stone (Masonry "kind", named as their items), the one `count` gives the
+		// most of, when it is more than `plain` (the units of plain stone); "" = none. `count` reads "Built.<item>" of a building.
+		std::string StoneOf(const std::function<float(const std::string& item)>& count, float plain) const;
 		Material MaterialFor(const std::string& id) const;
 		const Texture2D* TextureFor(const std::string& kind) const;
 		// A11: what a visuals material lends to a glTF material of a kit piece named like it (KitMaterialId): its roughness and metallic (they
@@ -67,6 +73,7 @@ namespace GB
 			// node every frame; the library is not edited without Clear, see SceneVisuals::Library)
 			std::vector<Material> PieceMaterials;
 			uint64_t MaterialStamp = 0;
+			std::string Stone;   // the kind of stone its plain stone is drawn as (Add's `stone`)
 		};
 		Entry& EntryFor(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant);
 		void Emit(Entry& entry, const glm::mat4& world, Scene& scene, float maxDistance);
@@ -133,6 +140,7 @@ namespace GB
 			int Variant = 0;
 			int Phase = 0;
 			float Progress = 1.0f;
+			std::string Stone;   // the material of the kind of stone it is built of or made of ("" = its own: VisualCache::Add)
 		};
 		bool Describe(const Entity& entity, Look& look) const;
 

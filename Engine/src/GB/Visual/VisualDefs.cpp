@@ -337,6 +337,8 @@ namespace GB
 						m.WindRoot = "bottom";
 					}
 					m.Seasonal = j.value("seasonal", false);
+					m.Masonry = j.value("masonry", "");
+					if (!m.Masonry.empty() && m.Masonry != "base" && m.Masonry != "kind" && m.Masonry != "wash") return "material '" + id + "': masonry is base, kind or wash";
 					m.SeasonTint = j.value("seasonTint", 0.0f);
 					if (!(m.SeasonTint >= 0.0f && m.SeasonTint <= 1.0f)) return "material '" + id + "': seasonTint is 0..1";
 					m.DoubleSided = j.value("doubleSided", false);
@@ -679,6 +681,7 @@ namespace GB
 			if (m.WindRoot != "bottom") j["windRoot"] = m.WindRoot;
 			if (m.WindHeight != 3.0f) j["windHeight"] = m.WindHeight;
 			if (m.Seasonal) j["seasonal"] = true;
+			if (!m.Masonry.empty()) j["masonry"] = m.Masonry;
 			if (m.SeasonTint != 0.0f) j["seasonTint"] = m.SeasonTint;
 			if (m.DoubleSided) j["doubleSided"] = true;
 			if (m.Push) j["push"] = true;

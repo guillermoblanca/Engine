@@ -271,7 +271,7 @@ namespace GB::Editor
 			return { false, "usage: visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z]|creatures [x z]|trees list <file> | trees <x z variant>]" };
 		});
 
-		c.Register("building", "building <id> [phase] [progress] [x z] [name] | building <id> phases [x z]: a building site as H8 will make it (BuildingVisuals::Build); `phases` lays out every phase of it",
+		c.Register("building", "building <id> [phase] [progress] [x z] [name] [stone] | building <id> phases [x z]: a building site as H8 will make it (BuildingVisuals::Build); `phases` lays out every phase of it; `stone` (granite, marble, quartz, basalt, slate) builds it of that stone (Built.<stone>, GB/Game/Masonry.h)",
 			[this](const std::vector<std::string>& a) -> CommandResult
 		{
 			if (a.empty())
@@ -303,8 +303,20 @@ namespace GB::Editor
 			const float progress = a.size() >= 3 ? static_cast<float>(std::atof(a[2].c_str())) : 1.0f;
 			const float x = a.size() >= 5 ? static_cast<float>(std::atof(a[3].c_str())) : 0.0f, z = a.size() >= 5 ? static_cast<float>(std::atof(a[4].c_str())) : 0.0f;
 			const std::string name = a.size() >= 6 ? a[5] : "";
+			const std::string stone = a.size() >= 7 ? a[6] : "";
+			if (!stone.empty())
+				if (const auto m = m_Visuals.Library.Materials.find(stone); m == m_Visuals.Library.Materials.end() || m->second.Masonry != "kind") return { false, "'" + stone + "' is not a kind of stone of the visuals (a material with masonry kind)" };
 			const EntityId e = BuildingVisuals::Build(w, id, phase, progress, name, NullEntity, { x, ground(x, z), z });
-			return { true, w.Find(e)->Name + ": " + (phase >= phases ? std::string("finished") : BuildingVisuals::PhaseName(m_Visuals.Library, id, phase) + " " + std::to_string(static_cast<int>(progress * 100.0f)) + "%") };
+			Entity& built = *w.Find(e);
+			if (!stone.empty())
+			{
+				if (!built.Gameplay) built.Gameplay.emplace();
+				bool set = false;
+				for (GameplayAttribute& at : built.Gameplay->Attributes) if (at.Name == "Built." + stone) { at.Value = 10.0f; set = true; }
+				if (!set) built.Gameplay->Attributes.push_back({ "Built." + stone, 10.0f, 0.0f, 1e6f });
+			}
+			return { true, built.Name + ": " + (phase >= phases ? std::string("finished") : BuildingVisuals::PhaseName(m_Visuals.Library, id, phase) + " " + std::to_string(static_cast<int>(progress * 100.0f)) + "%")
+				+ (stone.empty() ? std::string() : " of " + stone) };
 		});
 
 		c.Register("thumbs", "thumbs build [building...] | status: the pictures of the buildings for the god's hand grid (T254): every building of the content, finished, from three quarters above, to assets/ui/thumbs/<id>.png (128 px, transparent); run it with --quality=high",

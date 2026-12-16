@@ -73,6 +73,12 @@ namespace GB::Editor
 			if (!m_World.IsBuilt() || variant < 0) return std::string();
 			const std::vector<std::string>& ids = m_World.World().TreeSpeciesIds;
 			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
+		}, [this](int variant)
+		{
+			// a rock's stone: the world's kind of its recipe (the node it becomes when quarried: Quarrying.h)
+			if (!m_World.IsBuilt() || variant < 0) return std::string();
+			const std::vector<std::string>& ids = m_World.World().RockStoneIds;
+			return static_cast<size_t>(variant) < ids.size() ? ids[static_cast<size_t>(variant)] : std::string();
 		});
 		// the undergrowth (GeneratedWorld::Undergrowth: visual only till a clan wants it): fallen trunks give logs, shrubs branches
 		host.Loose = [this](const glm::vec2& lo, const glm::vec2& hi, std::vector<SceneryProp>& out)

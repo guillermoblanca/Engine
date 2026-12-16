@@ -1,0 +1,12 @@
+{
+  "note": "The kinds of stone (GB/Game/Masonry.h). The world's rocks are of these stones (rocks.json: each recipe's 'stone' and the 'geology' of each kit); a rock quarried gives its item (nodes.json: the nodes with 'spawn.stone', each with its 'hardness', the strikes beyond the first that one gather takes, which the pick's power wears down). Every building phase that needs stone takes any of them, and a building built mostly of one gives what it gives, times its share of the building's stone: defense to the clan, warmth and rest to who sleeps inside, culture (company) and healing round it, storeCap and keep from a store, mood (x) for everyone. Its look follows: visuals.json materials with 'masonry': 'kind', named as the item.",
+  "stones": {
+    "limestone": { "name": "Limestone", "item": "stone", "note": "the common grey stone: plain stone, no more" },
+    "sandstone": { "name": "Sandstone", "item": "stone", "note": "soft, the desert's: plain stone" },
+    "granite": { "name": "Granite", "item": "granite", "gives": { "defense": 0.4, "keep": 0.9 }, "note": "hard (2): walls that hold and cool, dry stores" },
+    "basalt": { "name": "Basalt", "item": "basalt", "gives": { "warmth": 0.12, "defense": 0.25 }, "note": "hard (2), dark: it holds the day's heat through the night" },
+    "slate": { "name": "Slate", "item": "slate", "gives": { "rest": 0.08, "warmth": 0.05, "keep": 0.95 }, "note": "splits (1) into slabs: tight floors and roofs" },
+    "marble": { "name": "Marble", "item": "marble", "gives": { "culture": 0.15, "mood": 1.03 }, "note": "soft enough (1) to carve: halls the clan is proud of" },
+    "quartz": { "name": "Quartz", "item": "quartz", "gives": { "culture": 0.2, "healing": 0.15 }, "note": "the hardest (3): bright, the healers' stone" }
+  }
+}

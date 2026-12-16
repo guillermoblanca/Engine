@@ -52,7 +52,8 @@ namespace GB
 	class TrailState;       // (GB/Game/Trails.h: the clan's worn ground, ClanTrails::State)
 	class WorkReach;        // (GB/Game/WorkReach.h: the clan's work reach, O5)
 	struct EnsembleState;   // (GB/Game/Ensembles.h: a set of buildings and whether it stands)
-	class ClanEnsembles;    // (GB/Game/ClanEnsembles.h: the clan's building ensembles, a colony slot; UNI-2)
+	class ClanEnsembles;
+	class ClanMasonry;    // (GB/Game/ClanEnsembles.h: the clan's building ensembles, a colony slot; UNI-2)
 	class Earthworks;       // (GB/Game/Earthworks.h: the works on the ground, a colony slot; UNI-2)
 	struct GroundHost;      // (GB/Game/Earthworks.h: how the host's ground is changed)
 	class Households;       // (GB/Game/Households.h: who lives with whom, the beds, the housing ledger; UNI-2 on the context)
@@ -365,6 +366,7 @@ namespace GB
 		Earthworks& Works;                  // the player's works on the ground (posted in ClanLogistics::PostEconomyJobs, after the farm zones)
 		GroundHost& Ground;                 // how the host's ground is changed (Tribe::SetGroundHost; none: nothing can be levelled)
 		ClanEnsembles& Ensembles;           // the building ensembles of the clan and what they give
+		ClanMasonry& Masonry;               // the stone of the clan's buildings and what it gives (GB/Game/Masonry.h)
 	};
 
 	struct TribeContext

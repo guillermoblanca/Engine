@@ -104,10 +104,24 @@ namespace GB
 		return it->second;
 	}
 
-	bool VisualCache::Add(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant, const glm::mat4& world, Scene& scene, float maxDistance)
+	bool VisualCache::Add(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant, const glm::mat4& world, Scene& scene, float maxDistance,
+		const std::string& stone)
 	{
-		Emit(EntryFor(key, model, visible, variant), world, scene, maxDistance);
+		if (stone.empty()) { Emit(EntryFor(key, model, visible, variant), world, scene, maxDistance); return true; }
+		Entry& entry = EntryFor(key + "~" + stone, model, visible, variant);
+		if (entry.Stone != stone) { entry.Stone = stone; entry.MaterialStamp = 0; }
+		Emit(entry, world, scene, maxDistance);
 		return true;
+	}
+
+	std::string VisualCache::StoneOf(const std::function<float(const std::string& item)>& count, float plain) const
+	{
+		std::string best;
+		float most = plain;
+		for (const auto& [id, m] : m_Library.Materials)
+			if (m.Masonry == "kind")
+				if (const float n = count(id); n > most) { most = n; best = id; }
+		return best;
 	}
 
 	void VisualCache::Emit(Entry& entry, const glm::mat4& world, Scene& scene, float maxDistance)
@@ -116,20 +130,57 @@ namespace GB
 		if (entry.MaterialStamp != m_MaterialStamp)
 		{
 			entry.PieceMaterials.clear();
-			for (const auto& piece : entry.Pieces) entry.PieceMaterials.push_back(MaterialFor(piece.second));
+			// a building of another stone (Entry::Stone): its plain stone is drawn as that stone
+			const auto kind = entry.Stone.empty() ? m_Library.Materials.end() : m_Library.Materials.find(entry.Stone);
+			const bool swap = kind != m_Library.Materials.end() && kind->second.Masonry == "kind";
+			auto plain = [&](const std::string& id)
+			{
+				if (!swap || id.empty()) return m_Library.Materials.end();
+				const auto it = m_Library.Materials.find(id);
+				return it != m_Library.Materials.end() && it->second.Masonry == "base" ? it : m_Library.Materials.end();
+			};
+			// and the daub of its walls takes some of the stone's hue (Masonry "wash"): the kind's colour over the plain stone's grey
+			glm::vec3 washTint(1.0f);
+			if (swap)
+			{
+				const auto grey = m_Library.Materials.find("stone");
+				const float ref = grey != m_Library.Materials.end() ? (grey->second.Color.r + grey->second.Color.g + grey->second.Color.b) / 3.0f : 0.77f;
+				washTint = glm::clamp(glm::mix(glm::vec3(1.0f), kind->second.Color / std::max(ref, 0.05f), 0.55f), glm::vec3(0.45f), glm::vec3(1.6f));
+			}
+			auto washed = [&](const std::string& id)
+			{
+				if (!swap || id.empty()) return false;
+				const auto it = m_Library.Materials.find(id);
+				return it != m_Library.Materials.end() && it->second.Masonry == "wash";
+			};
+			for (const auto& piece : entry.Pieces)
+			{
+				entry.PieceMaterials.push_back(MaterialFor(plain(piece.second) != m_Library.Materials.end() ? entry.Stone : piece.second));
+				if (washed(piece.second)) entry.PieceMaterials.back().Albedo *= washTint;
+			}
 			// the kit pieces' materials: the glTF's, with what the visuals material of the same name lends (A11) and the part material's
 			// layers (moss...) on every primitive; made here once, not for every building every frame
 			for (KitDraw& k : entry.Kit)
 			{
 				k.Materials.clear();
-				const auto layered = k.Material.empty() ? m_Library.Materials.end() : m_Library.Materials.find(k.Material);
+				const std::string& partMaterial = plain(k.Material) != m_Library.Materials.end() ? entry.Stone : k.Material;
+				const auto layered = partMaterial.empty() ? m_Library.Materials.end() : m_Library.Materials.find(partMaterial);
 				const MaterialLayers* layers = layered != m_Library.Materials.end() && !layered->second.Layers.empty() ? &layered->second.Layers : nullptr;
 				for (size_t i = 0; i < k.Piece->Objects.size(); ++i)
 				{
 					Material mat = k.Piece->Objects[i].Mat;
 					const KitPiece::Surface& s = k.Piece->Surfaces[i];
-					if (const auto named = s.Material.empty() ? m_Library.Materials.end() : m_Library.Materials.find(s.Material); named != m_Library.Materials.end())
+					if (const auto base = plain(s.Material); base != m_Library.Materials.end())
+					{
+						// (the glTF's painted stone, tinted by the kind's colour over the plain stone's, with the kind's surface)
+						mat.Albedo *= glm::clamp(kind->second.Color / glm::max(base->second.Color, glm::vec3(0.05f)), glm::vec3(0.1f), glm::vec3(3.0f));
+						ApplyKitSurface(kind->second, Foliage, s.MinY, s.MaxY, mat);
+					}
+					else if (const auto named = s.Material.empty() ? m_Library.Materials.end() : m_Library.Materials.find(s.Material); named != m_Library.Materials.end())
+					{
 						ApplyKitSurface(named->second, Foliage, s.MinY, s.MaxY, mat);
+						if (washed(s.Material)) mat.Albedo *= washTint;
+					}
 					if (layers) ApplyMaterialLayers(*layers, mat);
 					k.Materials.push_back(mat);
 				}
@@ -145,7 +196,7 @@ namespace GB
 			obj.BoundingCenter = entry.Center;
 			obj.BoundingRadius = std::max(entry.Radius, 0.05f);
 			obj.MaxDistance = maxDistance;
-			obj.Instanced = true;   // (a cached piece: the same mesh always has the same material, so every node or building of the kind is one draw)
+			obj.Instanced = entry.Stone.empty();   // (a cached piece: the same mesh always has the same material, so every node or building of the kind is one draw; not one of another stone)
 			scene.Objects.push_back(std::move(obj));
 		}
 		for (const KitDraw& k : entry.Kit)   // kit pieces: every wall of every house is one draw per mesh
@@ -155,7 +206,7 @@ namespace GB
 				obj.Mat = k.Materials[i];
 				obj.Transform = world * k.At * obj.Transform;
 				obj.MaxDistance = maxDistance;
-				obj.Instanced = true;
+				obj.Instanced = entry.Stone.empty();   // (the instances of a mesh share the first one's material: a building of another stone is drawn on its own)
 				scene.Objects.push_back(std::move(obj));
 			}
 	}
@@ -212,7 +263,7 @@ namespace GB
 		return it->second.Failed ? nullptr : &it->second;
 	}
 
-	bool VisualCache::AddModel(const std::string& model, float fraction, int variant, const glm::mat4& world, Scene& scene, float maxDistance)
+	bool VisualCache::AddModel(const std::string& model, float fraction, int variant, const glm::mat4& world, Scene& scene, float maxDistance, const std::string& stone)
 	{
 		const auto it = m_Library.Models.find(model);
 		if (it == m_Library.Models.end()) return false;
@@ -224,23 +275,23 @@ namespace GB
 		m_Key += std::to_string(v);
 		m_Key += ':';
 		AppendMaskKey(it->second, fraction, m_Key);
-		if (const auto found = m_Meshes.find(m_Key); found != m_Meshes.end())
+		if (const auto found = m_Meshes.find(stone.empty() ? m_Key : m_Key + "~" + stone); found != m_Meshes.end())
 		{
 			Emit(found->second, world, scene, maxDistance);
 			return true;
 		}
 		const std::vector<bool> mask = VisibleCopies(it->second, fraction);
-		return Add(m_Key, it->second, mask, v, world, scene, maxDistance);
+		return Add(m_Key, it->second, mask, v, world, scene, maxDistance, stone);
 	}
 
-	bool VisualCache::AddBuilding(const std::string& building, int phase, float progress, const glm::mat4& world, Scene& scene)
+	bool VisualCache::AddBuilding(const std::string& building, int phase, float progress, const glm::mat4& world, Scene& scene, const std::string& stone)
 	{
 		const auto it = m_Library.Buildings.find(building);
 		if (it == m_Library.Buildings.end()) return false;
 		std::vector<bool> mask;
 		const VisualModel model = BuildingModel(it->second, phase, progress, mask);
 		if (model.Parts.empty()) return true;   // an empty site: nothing to draw yet
-		return Add("b:" + building + "#" + std::to_string(phase) + ":" + MaskKey(mask), model, mask, 0, world, scene);
+		return Add("b:" + building + "#" + std::to_string(phase) + ":" + MaskKey(mask), model, mask, 0, world, scene, 0.0f, stone);
 	}
 
 	// ------------------------------------------------------------------ the scene hook
@@ -278,6 +329,9 @@ namespace GB
 			ReadAttribute(e, "Amount", amount);
 			look.Fraction = std::clamp(amount / static_cast<float>(std::max(1, def->second.Capacity)), 0.0f, 1.0f);
 			look.Variant = VisualVariant(model->second, e.Name);
+			// a rock of a kind of stone (its spawn's stone): drawn with the material named as its item (granite, marble...)
+			if (!def->second.Spawn.Stone.empty())
+				if (const auto m = Library.Materials.find(def->second.Item); m != Library.Materials.end() && m->second.Masonry == "kind") look.Stone = def->second.Item;
 			return true;
 		}
 		if (m_Buildings && tagged("Building.Kind.", id) && Library.Buildings.count(id))
@@ -297,6 +351,9 @@ namespace GB
 			BuildingVisuals::FromOverall(Library, id, overall, look.Phase, look.Progress);
 			// a site whose phase has not had any work yet still shows the stakes of its first pieces (the materials are there)
 			if (overall <= 0.0f) { look.Phase = 0; look.Progress = 0.1f; }
+			// its stone: what it was built with most ("Built.<item>", GB/Gameplay/Buildings.h), if more than plain stone
+			look.Stone = m_Cache.StoneOf([&](const std::string& item) { float n = 0.0f; ReadAttribute(e, "Built." + item, n); return n; },
+				[&] { float n = 0.0f; ReadAttribute(e, "Built.stone", n); return n; }());
 			return true;
 		}
 		if (tagged("Building.", id) && Library.Buildings.count(id))
@@ -308,6 +365,8 @@ namespace GB
 			ReadAttribute(e, "Progress", progress);
 			look.Phase = static_cast<int>(std::floor(phase));
 			look.Progress = std::clamp(progress, 0.0f, 1.0f);
+			look.Stone = m_Cache.StoneOf([&](const std::string& item) { float n = 0.0f; ReadAttribute(e, "Built." + item, n); return n; },
+				[&] { float n = 0.0f; ReadAttribute(e, "Built.stone", n); return n; }());
 			return true;
 		}
 		if (e.Gameplay)
@@ -329,8 +388,8 @@ namespace GB
 		if (!e) return false;
 		Look look;
 		if (!Describe(*e, look)) return false;
-		if (look.Kind == "node") return m_Cache.AddModel(look.Model, look.Fraction, look.Variant, matrix, scene, NodeDrawDistance);   // (H16: culled by distance)
-		if (look.Kind == "building") return m_Cache.AddBuilding(look.Model, look.Phase, look.Progress, matrix, scene);
+		if (look.Kind == "node") return m_Cache.AddModel(look.Model, look.Fraction, look.Variant, matrix, scene, NodeDrawDistance, look.Stone);   // (H16: culled by distance)
+		if (look.Kind == "building") return m_Cache.AddBuilding(look.Model, look.Phase, look.Progress, matrix, scene, look.Stone);
 		return DrawCreature(*e, id, Library.Creatures.at(look.Model), matrix, scene);
 	}
 

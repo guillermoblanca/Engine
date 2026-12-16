@@ -230,7 +230,8 @@ namespace GB
 	{
 		float d = 0.0f;
 		for (const Placed& p : Placements()) if (p.State.Done) d += p.Def->Defense;
-		return d + m_Colony->Modules.ClosureDefense() + (EnsembleSet() ? EnsembleBonus().Defense : 0.0f);   // T367f: the yards' closures (capped: yards.json rules.defenseCap); the ensembles
+		return d + m_Colony->Modules.ClosureDefense() + (EnsembleSet() ? EnsembleBonus().Defense : 0.0f)   // T367f: the yards' closures (capped: yards.json rules.defenseCap); the ensembles
+			+ m_Colony->Masonry.Bonus(Context()).Defense;   // and the stone of its buildings (granite walls: GB/Game/Masonry.h)
 	}
 
 	float Tribe::HealingAt(const glm::vec2& at) const
@@ -242,6 +243,8 @@ namespace GB
 		if (EnsembleSet())
 			for (const EnsembleState& e : Ensembles())
 				if (e.Complete && e.Def->Gives.Healing > 0.0f && glm::distance(at, e.Centre) <= e.Reach()) h += e.Def->Gives.Healing;
+		for (const ClanMasonry::Piece& p : m_Colony->Masonry.Pieces(Context()))   // (a building of quartz: GB/Game/Masonry.h)
+			if (p.Gives.Healing > 0.0f && glm::distance(at, p.Pos) <= p.Reach) h += p.Gives.Healing;
 		return h;
 	}
 
@@ -275,6 +278,7 @@ namespace GB
 					if (const auto k = Config.Econ.Logistics.Stores.find(p.Def->Store); k != Config.Econ.Logistics.Stores.end()) n += std::max(0, k->second.Cap);
 			}
 		if (EnsembleSet()) n += EnsembleBonus().StoreCap;
+		n += m_Colony->Masonry.Bonus(Context()).StoreCap;   // (the stone of its stores)
 		return n;
 	}
 
@@ -284,6 +288,7 @@ namespace GB
 		if (!m_Buildings) return k;
 		for (const Placed& p : Placements()) if (p.State.Done) k = std::min(k, p.Def->Keep);
 		if (EnsembleSet()) k *= EnsembleBonus().Keep;
+		k *= m_Colony->Masonry.Bonus(Context()).Keep;   // (a store of granite or slate keeps cool and dry)
 		return k;
 	}
 
@@ -295,6 +300,7 @@ namespace GB
 	const std::vector<EnsembleState>& Tribe::Ensembles() const { return m_Colony->Ensembles.States(Context()); }
 	EnsembleGives Tribe::EnsembleBonus() const { return m_Colony->Ensembles.Bonus(Context()); }
 	std::string Tribe::EnsembleReport() const { return m_Colony->Ensembles.Report(Context()); }
+	std::string Tribe::MasonryReport() const { return m_Colony->Masonry.Report(Context()); }
 
 	std::map<std::string, int> Tribe::SiteDemand() const
 	{

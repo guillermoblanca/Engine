@@ -62,12 +62,23 @@ namespace GB
 	{
 		if (prop.Kind != PropKind::Rock) return nullptr;
 		const float size = SizeOf(prop);
+		auto range = [](const ResourceNodeDef& def, float& lo, float& hi) { lo = std::min(def.Spawn.ScaleMin, def.Spawn.ScaleMax); hi = std::max(def.Spawn.ScaleMin, def.Spawn.ScaleMax); };
+		// a rock of a kind of stone: the node of that stone whose sizes hold it (a pebble of granite is still loose stones, picked up by hand)
+		if (!prop.Stone.empty())
+			for (const auto& [id, def] : defs)
+			{
+				if (!RockNode(def) || def.Spawn.Stone != prop.Stone) continue;
+				float lo, hi;
+				range(def, lo, hi);
+				if (size >= lo - 1e-4f && size <= hi + 1e-4f) return &def;
+			}
 		const ResourceNodeDef* best = nullptr;
 		float gap = 1e30f;
 		for (const auto& [id, def] : defs)   // (id order: the same answer every time)
 		{
-			if (!RockNode(def)) continue;
-			const float lo = std::min(def.Spawn.ScaleMin, def.Spawn.ScaleMax), hi = std::max(def.Spawn.ScaleMin, def.Spawn.ScaleMax);
+			if (!RockNode(def) || !def.Spawn.Stone.empty()) continue;
+			float lo, hi;
+			range(def, lo, hi);
 			const float g = size < lo ? lo - size : size > hi ? size - hi : 0.0f;
 			if (g < gap - 1e-6f) { gap = g; best = &def; }
 		}

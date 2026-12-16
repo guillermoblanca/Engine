@@ -73,9 +73,13 @@ int GBTest_scenery_yields(int argc, char** argv)
 			const float size = r.Variant >= 0 && static_cast<size_t>(r.Variant) < world.RockRecipes.size() ? world.RockRecipes[static_cast<size_t>(r.Variant)].Size : 1.0f;
 			p.Radius = 0.8f * size * r.Scale;
 			p.Scale = r.Scale;
+			p.Stone = r.Variant >= 0 && static_cast<size_t>(r.Variant) < world.RockStoneIds.size() ? world.RockStoneIds[static_cast<size_t>(r.Variant)] : std::string();
+			if (p.Stone.empty()) ++bare["rock (no stone)"];   // every rock recipe names its stone (rocks.json "stone")
 			const ResourceNodeDef* def = Quarrying::RockDef(nodes, p);
 			if (def && !def->Item.empty()) ++gives[def->Id];
 			else ++bare["rock"];
+			// a rock of a kind of stone with nodes of its own gives that stone when its size has one (a pebble is loose stones whatever it is)
+			if (def && !def->Spawn.Stone.empty() && def->Spawn.Stone != p.Stone) ++bare["rock of " + p.Stone + " as " + def->Id];
 		}
 		// the undergrowth: its node, or a declared decoration
 		int decor = 0;

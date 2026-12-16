@@ -167,6 +167,9 @@ namespace GB
 		std::string Prop;
 		float ScaleMin = 1.0f, ScaleMax = 1.0f;
 		int Stack = 0;
+		// A rock's kind of stone ("granite", "marble"...: rocks.json "stone"): a rock of the world of that stone becomes this node (Quarrying.h);
+		// "" = the rocks of any stone without a node of their own
+		std::string Stone;
 		// R1: resource zones ("zones": { "perKm2", "min", "max", "radiusMin", "radiusMax", "fallback": [biomes], "ground": [biomes] }): the type grows only inside a few round areas of the map
 		// (a copper vein, a flint field, a clay bank), chosen from the seed where the centre's ground fits; PerHectare is the density inside them.
 		// PerKm2 0 = no zones: it grows wherever the ground fits.
@@ -222,6 +225,9 @@ namespace GB
 		float RegenSeconds = 0.0f;          // 0 = never regrows
 		int Regen = 1;
 		std::string RequiresTag;            // tool tag needed to gather ("" = bare hands)
+		// How hard it is to break: the strikes beyond the first that one gather takes ("hardness": granite 2, quartz 3); the power of the
+		// gatherer's tool takes from it (ResourceSystem: a bronze pick breaks granite at once). 0 = every strike gives
+		int Hardness = 0;
 		std::string Ability;                // ability that gathers it (animation montage comes from the ability)
 		// E1: the kind of the node, "Wood", "Stone", "Stone.Flint", "Plant", "Loose.Clay"...: the node carries the tag "Resource.<Kind>" and the abilities
 		// match on it (Chop on Resource.Wood, Mine on Resource.Stone and below, Gather on Resource.Plant, Collect on Resource.Loose). Empty = worked out

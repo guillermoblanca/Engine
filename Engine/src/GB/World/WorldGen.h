@@ -136,6 +136,9 @@ namespace GB
 		std::vector<TreeParams> UndergrowthRecipes;
 		std::vector<TreePlacement> Undergrowth;
 		std::vector<RockParams> RockRecipes;
+		// The kind of stone of each rock recipe ("limestone", "granite", "marble"...: rocks.json "stone"; "" = none named): the stone provinces of
+		// the world (rocks.json "geology") give its rocks other recipes in patches, and a rock quarried gives its stone (GB/Game/Quarrying.h).
+		std::vector<std::string> RockStoneIds;
 		std::vector<RockPlacement> Rocks;          // Variant indexes RockRecipes
 		float SnowLine = 1e9f;                     // world height above which it is snowy
 		glm::vec2 Spawn{ 0.0f };                   // a flat, dry place near the middle

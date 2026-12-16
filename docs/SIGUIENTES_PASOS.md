@@ -48,8 +48,14 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
     `rock`, `boulder`). El jugador con `game quarry <x z> [prioridad]` o «Picar» en el radial; la IA con `economy.quarry`.
   - Test `scenery_yields`: en los siete mundos del generador del banco, cada árbol, roca y pieza de sotobosque da algo o es un adorno declarado
     (`SceneryDecorations`: el tocón). Test `quarrying`: picar una roca da piedra.
+  - Piedras por tipo (2026-12-16, `GB/Game/Masonry.h`, `assets/data/stones.json`, test `stone_kinds`): cada roca del mundo es de una piedra
+    (caliza, arenisca, granito, mármol, cuarzo, basalto, pizarra) según provincias geológicas (`geology` de `rocks.json`, por tipo de mundo y
+    zona); se ve en su color y en el de la roca del terreno; da su bloque (más escombro `stone`) y es más dura de picar (`hardness`: golpes de
+    más, menos con mejor herramienta). Un edificio recuerda la piedra con que se hizo (`Built.<objeto>`), la luce (materiales `masonry`) y da
+    sus bonos (`stones.json`: granito defensa y conserva, basalto calor y defensa, pizarra descanso, mármol cultura y ánimo, cuarzo cultura y
+    curación). `game stones`, línea `stones:` del informe, `building <id> ... [piedra]`.
 - **Falta:**
-  - La especie de roca: hoy todas dan `stone` (el kit de `rocks.json` no nombra su piedra; el granito alpino podría dar `granite`).
+  - Que la IA elija la piedra buena para cada edificio (hoy entrega la que tiene) y la piedra de cada edificio en su ficha de la UI.
   - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
     sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.
 - **Hecho cuando:** picar una roca grande da piedra, y el test de lo dibujado pasa en las semillas de los biomas del banco.

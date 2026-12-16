@@ -2,6 +2,7 @@
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Game/Yard.h"
 #include "GB/Game/Ensembles.h"
+#include "GB/Game/Masonry.h"
 #include "GB/Game/VillageLayout.h"
 
 namespace GB
@@ -186,6 +187,9 @@ namespace GB
 		// the ensembles of buildings (GB/Game/Ensembles.h); read and checked here, used from DefaultEnsembleRules
 		static EnsembleRules unreadEnsembles;
 		if (to.Buildings) packs.AddSection(StagedSection("ensembles", { "ensembles" }, [](const std::string& json, EnsembleRules& r) { return LoadEnsembleRules(json, r); }, nullptr, unreadEnsembles));
+		// the kinds of stone (GB/Game/Masonry.h); read and checked here, used from DefaultMasonryRules
+		static MasonryRules unreadStones;
+		if (to.Buildings) packs.AddSection(StagedSection("stones", { "stones" }, [](const std::string& json, MasonryRules& r) { return LoadMasonryRules(json, r); }, nullptr, unreadStones));
 		// the layouts of the villages (GB/Game/VillageLayout.h); read and checked here, used from DefaultVillageLayoutRules
 		static VillageLayoutRules unreadLayouts;
 		if (to.Buildings) packs.AddSection(StagedSection("layouts", { "layouts" }, [](const std::string& json, VillageLayoutRules& r) { return LoadVillageLayoutRules(json, r); }, nullptr, unreadLayouts));

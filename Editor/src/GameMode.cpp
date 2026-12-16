@@ -864,6 +864,15 @@ namespace GB::Editor
 			const Quarrying::Reply r = Quarrying::Mark(*qc->Folk, at, priority);
 			return { r.Ok, r.Text };
 		}
+		// the stone of the clan's buildings (GB/Game/Masonry.h): one line each with its kind, its share and what it gives, then the clan's total
+		if (sub == "stones")
+		{
+			const Clan* mc = m_Clans.Find(HandClan());
+			if (!mc || !mc->Folk) return { false, "no clan of yours" };
+			std::string text = mc->Folk->MasonryReport();
+			if (!text.empty() && text.back() == '\n') text.pop_back();
+			return { true, text };
+		}
 		if (sub == "settle")
 		{
 			const Clan* sc = m_Clans.Find(HandClan());

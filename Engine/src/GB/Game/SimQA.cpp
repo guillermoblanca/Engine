@@ -1229,6 +1229,7 @@ namespace GB
 		p.Name = (tree ? "Tree " : "Rock ") + std::to_string(p.Index);
 		p.Variant = tree ? world.Trees[k].Variant : world.Rocks[k].Variant;
 		if (tree && p.Variant >= 0 && static_cast<size_t>(p.Variant) < world.TreeSpeciesIds.size()) p.Species = world.TreeSpeciesIds[static_cast<size_t>(p.Variant)];
+		if (!tree && p.Variant >= 0 && static_cast<size_t>(p.Variant) < world.RockStoneIds.size()) p.Stone = world.RockStoneIds[static_cast<size_t>(p.Variant)];
 		p.Position = tree ? world.Trees[k].Position : world.Rocks[k].Position;
 		p.Yaw = glm::degrees(tree ? world.Trees[k].Yaw : world.Rocks[k].Yaw);   // (the placements' yaw is in radians, an entity's in degrees)
 		p.Scale = tree ? world.Trees[k].Scale : world.Rocks[k].Scale;
