@@ -11,6 +11,7 @@
 #include "SceneEditor.h"
 #include "UserSettings.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/Quarrying.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
@@ -844,6 +845,23 @@ namespace GB::Editor
 				else return { false, "usage: game fell <x> <z> [priority 1-10] [yield]" };
 			}
 			const Felling::Reply r = Felling::Mark(*fc->Folk, at, priority, yield);
+			return { r.Ok, r.Text };
+		}
+		// D0: any rock of the world is stone (GB/Game/Quarrying.h): `game quarry <x> <z> [priority]` marks the rock nearest the point (within 3 m)
+		// to quarry first; a rock of the world is made the stone node of its size first. The radial's "Quarry" on a rock runs it.
+		if (sub == "quarry")
+		{
+			const Clan* qc = m_Clans.Find(HandClan());
+			if (!qc || !qc->Folk) return { false, "no clan of yours" };
+			if (a.size() < 3 || a.size() > 4) return { false, "usage: game quarry <x> <z> [priority 1-10]" };
+			const glm::vec2 at(static_cast<float>(std::atof(a[1].c_str())), static_cast<float>(std::atof(a[2].c_str())));
+			int priority = ColonyDesignations::kDefaultPriority;
+			if (a.size() == 4)
+			{
+				if (a[3].empty() || a[3].find_first_not_of("0123456789") != std::string::npos) return { false, "usage: game quarry <x> <z> [priority 1-10]" };
+				priority = std::atoi(a[3].c_str());
+			}
+			const Quarrying::Reply r = Quarrying::Mark(*qc->Folk, at, priority);
 			return { r.Ok, r.Text };
 		}
 		if (sub == "settle")

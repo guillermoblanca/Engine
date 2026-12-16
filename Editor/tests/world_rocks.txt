@@ -1,0 +1,12 @@
+# D0: every rock of the world is stone (GB/Game/Quarrying.h). The world's own rocks ("Rock N", the scenery) all have the stone node of their size
+# to become (`resources rocks`: 0 without a node), and the radial over one offers "Quarry": the rock is made that node, where it stood, and
+# marked for the clan. Headless: Editor --shell --hidden --step=60 --script=<this>. Seed 5: the camp at (60, -76), Rock 43 a boulder 30 m away.
+shell new custom temperate 5 2 3
+wait 30
+qa expect "resources rocks" "^[0-9]+ rocks of the world's scenery \(0 without a node\): .*rock"
+qa expect "resources rocks near 60 -76" "^Rock 43 at 38.1 -55.0 \(30 m\) becomes scenery boulder 43$"
+qa expect "colony radial Rock_43" "Quarry -> game quarry 38.1 -55.0"
+qa expect "colony radial do quarry" "-> scenery boulder 43 is marked to quarry"
+qa expect "resources rocks near 38.1 -55.0" "^Rock (?!43 )"
+echo world rocks: every rock is stone
+quit

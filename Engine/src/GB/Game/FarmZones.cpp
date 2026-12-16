@@ -1,4 +1,5 @@
 #include "GB/Game/FarmZones.h"
+#include "GB/Game/Quarrying.h"
 #include "GB/Game/FieldPlacement.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/MealLog.h"
@@ -764,7 +765,8 @@ namespace GB
 		}
 		if (prop.Kind == PropKind::Tree && !prop.Species.empty())
 			if (const auto own = ctx.Defs.find(TreeNodeOf(prop.Species)); own != ctx.Defs.end()) return &own->second;   // (its species' node)
-		const auto it = ctx.Defs.find(prop.Kind == PropKind::Tree ? "tree" : "rock");
+		if (prop.Kind == PropKind::Rock) return Quarrying::RockDef(ctx.Defs, prop);   // D0: by its size (Quarrying.h)
+		const auto it = ctx.Defs.find("tree");
 		return it != ctx.Defs.end() ? &it->second : nullptr;
 	}
 

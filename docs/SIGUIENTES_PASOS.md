@@ -42,11 +42,14 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
 ### D0. Que lo que ves sea verdad
 
 - **Ya:** cualquier árbol y el sotobosque se convierten en su nodo al talar (`Felling.h`, `FarmZones::Convert`, `SceneryHost::Loose`).
+- **Hecho (2026-12-16):**
+  - Las rocas del paisaje se pican (`GB/Game/Quarrying.h`, el mismo camino que `Felling`): cada «Rock N» se convierte, cuando hace falta, en el
+    nodo de piedra de su tamaño (los `scaleMin..scaleMax` de los nodos dibujados como roca en `nodes.json`: guijarro `loose_stones`, `rock_small`,
+    `rock`, `boulder`). El jugador con `game quarry <x z> [prioridad]` o «Picar» en el radial; la IA con `economy.quarry`.
+  - Test `scenery_yields`: en los siete mundos del generador del banco, cada árbol, roca y pieza de sotobosque da algo o es un adorno declarado
+    (`SceneryDecorations`: el tocón). Test `quarrying`: picar una roca da piedra.
 - **Falta:**
-  - Las rocas del paisaje (`Scenery`, «Rock N») son solo adorno. Que se conviertan en un nodo de piedra igual que los árboles: el mismo
-    camino que `Felling`, con su especie de roca del kit de `rocks.json`.
-  - Un test que recorra lo que se dibuja en un mapa (árboles, sotobosque, rocas, arbustos) y compruebe que cada pieza da algo o está en una
-    lista de adornos declarados.
+  - La especie de roca: hoy todas dan `stone` (el kit de `rocks.json` no nombra su piedra; el granito alpino podría dar `granite`).
   - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
     sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.
 - **Hecho cuando:** picar una roca grande da piedra, y el test de lo dibujado pasa en las semillas de los biomas del banco.
