@@ -327,9 +327,9 @@
       "footprint": [ 6.0, 1.0 ],
       "supersedes": [ "palisade" ],
       "phases": [
-        { "name": "footing", "work": 16.0, "needs": { "stone": 10 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" },
+        { "name": "footing", "work": 16.0, "needs": { "stone": 10 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "slab" },
         { "name": "courses", "work": 24.0, "needs": { "granite": 18 }, "substitutes": { "granite": [ "stone" ] }, "part": "walls" },
-        { "name": "coping", "work": 10.0, "needs": { "stone": 6, "sledge": 1 }, "substitutes": { "stone": [ "granite" ] }, "part": "slab" }
+        { "name": "coping", "work": 10.0, "needs": { "stone": 6, "sledge": 1 }, "substitutes": { "stone": [ "granite", "basalt", "slate", "marble", "quartz" ] }, "part": "slab" }
       ],
       "defense": 3.0,
       "color": [ 0.56, 0.54, 0.5 ]
