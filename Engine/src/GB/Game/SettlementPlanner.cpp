@@ -42,6 +42,8 @@ namespace GB
 			++count[p.Def->Id];
 		}
 		beds += f.BedsComing;   // (T367)
+		int bedsBuilding = f.BedsComing;   // beds on the way (open sites): no second home for the same people
+		for (const PlannerSite& p : f.Sites) if (!p.Done) bedsBuilding += p.Def->Shelter;
 		const int alive = f.Alive;
 		if (alive == 0 || open >= f.MaxOpenSites) return out;
 		// (TALLERES 10, prototype: a module that is not "standalone" only stands in a house's yard, by `game module`: never planned on its own)
@@ -143,6 +145,12 @@ namespace GB
 				need.Urgency = std::max(need.Urgency, 3.0f * static_cast<float>(alive - beds) / static_cast<float>(alive));
 				std::snprintf(why, sizeof why, "beds for %d of %d", beds, alive);
 				need.Why = why;
+			}
+			// also when people sleep outside with beds to spare in other families' homes (those are not lent): the village grows a home for them
+			if (def.Shelter > 0 && (def.Housing.empty() || def.Housing == "family") && f.Unhoused > bedsBuilding && !superseded.count(id))
+			{
+				std::snprintf(why, sizeof why, "%d of the clan sleep outside", f.Unhoused);
+				want(std::min(2.5f, 1.0f + 0.3f * static_cast<float>(f.Unhoused)), why);
 			}
 			// (one more for every 25 living while the store stays full: a big village keeps more than one granary; a work place, BuildingDef::Works,
 			// keeps only its own items and is not a store for these rules)

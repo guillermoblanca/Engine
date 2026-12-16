@@ -199,46 +199,11 @@ namespace GB
 					const int slot = static_cast<int>(std::find(h->Members.begin(), h->Members.end(), m.Name) - h->Members.begin());
 					if (slot < p.Def->Shelter) return bed(p, slot);
 				}
-		if (ctx.HomeDo->PlayerClan())   // T388 (F5): in the player's clan who has no bed of its own takes a spare one (H3: a barracks only an unattached adult)
-		{
-			const TribePlacedList placed = ctx.Do.Placements();
-			const std::vector<std::pair<const TribePlaced*, int>> given = SpareAssignment(ctx, placed);
-			const size_t i = static_cast<size_t>(&m - ctx.Members.data());
-			if (i < given.size() && given[i].first) return bed(*given[i].first, given[i].second);
-			return ctx.Do.CampSpot(m);
-		}
-		// The beds nobody owns go to the living members in order; who has none sleeps at its place at the camp. H3: a barracks takes only the
-		// unattached adults (counted apart: its slots are theirs).
-		int slot = 0, single = 0;
-		const bool unattached = Unattached(ctx, m);
-		for (const TribeMember& o : ctx.Members)
-		{
-			if (&o == &m) break;
-			if (o.Dead) continue;
-			++slot;
-			if (Unattached(ctx, o)) ++single;
-		}
-		for (const TribePlaced& p : ctx.Do.Placements())
-		{
-			if (!p.State.Done || p.Def->Shelter <= 0 || m_Homes.count(p.Name)) continue;
-			if (p.Def->Housing == "barracks")
-			{
-				if (!unattached) continue;
-				if (single < p.Def->Shelter)
-				{
-					const float x = (-0.5f + (static_cast<float>(single) + 0.5f) / static_cast<float>(p.Def->Shelter)) * 0.7f * p.Def->Footprint.x;
-					return p.Pos + glm::vec2(x, 0.0f);
-				}
-				single -= p.Def->Shelter;
-				continue;
-			}
-			if (slot < p.Def->Shelter)
-			{
-				const float x = (-0.5f + (static_cast<float>(slot) + 0.5f) / static_cast<float>(p.Def->Shelter)) * 0.7f * p.Def->Footprint.x;
-				return p.Pos + glm::vec2(x, 0.0f);
-			}
-			slot -= p.Def->Shelter;
-		}
+		// T388 (F5): who has no bed of its own takes a spare one (H3: a barracks only an unattached adult), in every clan the same way
+		const TribePlacedList placed = ctx.Do.Placements();
+		const std::vector<std::pair<const TribePlaced*, int>> given = SpareAssignment(ctx, placed);
+		const size_t i = static_cast<size_t>(&m - ctx.Members.data());
+		if (i < given.size() && given[i].first) return bed(*given[i].first, given[i].second);
 		return ctx.Do.CampSpot(m);
 	}
 
@@ -252,7 +217,7 @@ namespace GB
 		return false;
 	}
 
-	// T388 (F5): the beds of the standing houses nobody sleeps in: a house nobody owns, all of it; in the player's clan also those its household
+	// T388 (F5): the beds of the standing houses nobody sleeps in: a house nobody owns, all of it; also those its household
 	// leaves (a hut of five for one), after the household's own. In house order. H3 (UNI-2): a barracks' beds apart (`barracks`), as only an
 	// unattached adult takes one; with no `barracks` they count with the rest.
 	int Households::SpareBeds(const TribeContext& ctx, const TribePlacedList& placed, std::vector<std::pair<const TribePlaced*, int>>* beds,
@@ -265,7 +230,6 @@ namespace GB
 			int first = 0;
 			if (m_Homes.count(p.Name))
 			{
-				if (!ctx.HomeDo->PlayerClan()) continue;
 				const TribeHousehold* h = HouseholdAt(p.Name);
 				first = h && h->Home == p.Name ? std::min(static_cast<int>(h->Members.size()), p.Def->Shelter) : p.Def->Shelter;
 			}
