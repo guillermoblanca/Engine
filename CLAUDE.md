@@ -48,6 +48,9 @@
 - Copias: `row` va a lo largo de X centrado; `stack` sube; `ring` empieza en el ángulo 0 y con `face` la X local de cada copia mira hacia fuera y la Z es la
   tangente (así `pos`/`rot` se dan en ese marco: un anillo de `radius` 0 sirve para repetir una pieza girada). El `rot` de la pieza **no** gira la fila.
 - Una piedra (`masonry: kind`) nombra su pared y su techo (`wall`, `roof`): lo que tiene `masonry` `wash` (barro) o `roof` (paja) se dibuja con ellos en un edificio de esa piedra.
+- Estilos de casas (`styles` de `visuals.json`, `StyleOf` en VisualDefs): las paredes (`wash`) y el techo (`roof`) toman el material del estilo
+  cuyo objeto pasa de `share` (0,5) de lo que pidió esa parte (`Built.walls.<objeto>`, `Built.roof.<objeto>`; la parte sale de `part` de la fase).
+  Con `ofKind`, la pared o el techo de la piedra de ese tipo. Prueba: `building <id> 99 1 x z <Nombre> <pared>[/<techo>]` (p. ej. `fired_brick/fired_brick`).
 - La textura `clay` es naranja de por sí: para barro neutro, compensar con un color azulado (material `daub`). La textura `stone` hace que el barro parezca mampostería.
 
 ## Renders de validación
@@ -144,7 +147,10 @@
   `visuals.json` (`base` se cambia por el `kind` de la piedra; `wash`, el barro de paredes, suelos y cúpulas, y `roof`, la paja, se dibujan con
   el `wall` y el `roof` de esa piedra: mampostería `rubble` (`rubble_veined` el mármol) y losas solapadas `slabs` con musgo, de su color; un suelo (primitiva de menos de 25 cm de alto) sigue de tierra; en las piezas glTF, con coordenadas proyectadas en
   hiladas, `VisualCache::Projected`; las obras de otra piedra no se instancian).
-  `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. Falta: que la IA elija la
+  `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. **Estilos de casas** (ocho, por
+  el material de paredes y techo: ver «Piezas visuales»; techos vestidos rectos con `Smoothed`/`RidgeShell` en SceneVisuals; texturas `rubble`,
+  `slabs`, `shingles`, `logs`, `plaster`, `tiles`, `half_timber`, `corrugated`; `SiteDemand` pide un sustituto con receta solo si el clan lo guarda,
+  `RecipeBook::Makes`). Falta de los estilos: ventanas y cristal, que la IA prefiera un estilo y la cúpula del horno. Falta: que la IA elija la
   piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.
 - **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven
   de las bayas secas iniciales. Arreglado: el cobijo común (D102) solo cuando es el techo más barato por cama que falta (`PlanBuildingNeeds`), la hierba de

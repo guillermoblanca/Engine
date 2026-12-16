@@ -589,6 +589,36 @@ int GBTest_visuals(int, char**)
 		Check(p2 == 2 && std::fabs(q2 - 0.5f) < 1e-4f && BuildingVisuals::Overall(lib, "shelter", 9, 0.0f) == 1.0f, "a whole build as one number and back");
 	}
 
+	// ---- building styles: walls and roofs by what they were made of (visuals.json "styles")
+	{
+		auto took = [](std::map<std::string, float> m) { return [m](const std::string& item) { const auto it = m.find(item); return it == m.end() ? 0.0f : it->second; }; };
+		Check(!lib.Styles.Walls.empty() && !lib.Styles.Roofs.empty(), "styles of walls and roofs are shipped");
+		Check(StyleOf(lib, false, took({ { "daub", 6.0f }, { "branch", 6.0f } }), 12.0f).first.empty(), "a hut of daub and branches keeps its own walls");
+		Check(StyleOf(lib, false, took({ { "fired_brick", 12.0f } }), 12.0f) == std::make_pair(std::string("brick"), std::string("wall_brick")), "walls all of fired brick are brick");
+		Check(StyleOf(lib, false, took({ { "fired_brick", 6.0f }, { "daub", 6.0f } }), 12.0f).first.empty(), "half of it is not enough (more than share)");
+		Check(StyleOf(lib, false, took({ { "granite", 10.0f }, { "stone", 2.0f } }), 12.0f).second == "wall_granite", "stone walls of a kind are that kind's wall");
+		Check(StyleOf(lib, false, took({ { "stone", 12.0f } }), 12.0f).second == "wall_stone", "plain stone: the plain stone wall");
+		Check(StyleOf(lib, true, took({ { "slate", 10.0f } }), 10.0f).second == "roof_slate", "a slate roof");
+		Check(StyleOf(lib, true, took({ { "iron_ingot", 10.0f } }), 10.0f).second == "roof_metal", "a sheet roof");
+		Check(StyleOf(lib, true, took({ { "reed", 8.0f } }), 10.0f).first.empty(), "a reed roof is the thatch");
+		std::set<std::string> items;
+		for (const auto* list : { &lib.Styles.Walls, &lib.Styles.Roofs })
+			for (const auto& [id, st] : *list)
+			{
+				Check(lib.Materials.count(st.Material) > 0, "style " + id + " has its material");
+				for (const std::string& i : st.Items) items.insert(i);
+			}
+		ItemLibrary shipped;
+		RecipeBook recipes;
+		std::map<std::string, ResourceNodeDef> nodes;
+		RegisterEraOneItems(shipped, recipes, nodes);
+		for (const std::string& i : items) Check(shipped.Find(i) != nullptr, "the style item " + i + " is an item");
+		VisualLibrary bad = lib;
+		Check(!LoadVisuals("{\"visuals\": {\"styles\": {\"walls\": {\"x\": {\"items\": [\"log\"], \"material\": \"nope\"}}}}}", bad).empty(), "a style of an unknown material is refused");
+		VisualLibrary back;
+		Check(LoadVisuals(VisualsToJson(lib), back).empty() && back.Styles == lib.Styles, "styles read back");
+	}
+
 	if (failures) { std::fprintf(stderr, "%d failure(s)\n", failures); return 1; }
 	std::printf("visuals: all checks passed\n");
 	return 0;

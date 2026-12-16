@@ -206,6 +206,9 @@ namespace GB
 	SiteState ReadSite(const AbilitySystemComponent& a, const BuildingDef& def);
 	// Hands `count` units of an item to a site; it takes what its current phase still lacks. Returns how many it took.
 	int DeliverToSite(AbilitySystemComponent& a, const BuildingDef& def, const std::string& item, int count);
+	// The part of a building a phase raises, by its Part: "walls", "roof" or "" (any other). DeliverToSite keeps what each took
+	// ("Built.walls.<item>", "Built.roof.<item>"): the walls and roof are drawn of it (visuals.json "styles").
+	std::string BuiltPart(const BuildingPhase& phase);
 	// Puts `seconds` of work into the current phase (only while it is Ready). Returns true when that finished the phase (or the building).
 	bool WorkOnSite(AbilitySystemComponent& a, const BuildingDef& def, float seconds);
 

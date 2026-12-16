@@ -277,7 +277,9 @@ namespace GB
 	class RecipeBook
 	{
 	public:
-		void Add(const Recipe& r) { m_Recipes[r.Id] = r; }
+		void Add(const Recipe& r) { m_Recipes[r.Id] = r; m_Outputs.insert(r.Output); }
+		// Whether some recipe makes `item` (false: it is only gathered).
+		bool Makes(const std::string& item) const { return m_Outputs.count(item) > 0; }
 		const Recipe* Find(const std::string& id) const;
 		std::vector<std::string> Ids() const;
 		// Why `id` cannot be made now from `inv` at `station` ("" = it can): missing input, tool, station or room.
@@ -292,6 +294,7 @@ namespace GB
 		std::vector<std::string> Known(const std::set<std::string>* known) const;
 	private:
 		std::map<std::string, Recipe> m_Recipes;
+		std::set<std::string> m_Outputs;
 	};
 
 	// Content as data: items, recipes and resource nodes in one JSON document, so the game's things can be added and changed without a build.

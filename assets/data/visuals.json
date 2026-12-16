@@ -24,15 +24,26 @@
       "basalt":      { "color": [0.2, 0.2, 0.23], "texture": "stone", "uvScale": 1.8, "roughness": 0.9, "grain": 0.45, "masonry": "kind", "wall": "wall_basalt", "roof": "roof_basalt" },
       "slate":       { "color": [0.3, 0.38, 0.56], "texture": "stone", "uvScale": 1.2, "roughness": 0.7, "grain": 0.2, "masonry": "kind", "wall": "wall_slate", "roof": "roof_slate" },
       "wall_granite":  { "color": [1.18, 0.96, 0.88], "texture": "rubble", "uvScale": 0.7, "roughness": 0.8 },
-      "roof_granite":  { "color": [1.1, 0.88, 0.74], "texture": "slabs", "uvScale": 0.8, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "roof_granite":  { "color": [1.1, 0.88, 0.74], "texture": "slabs", "uvScale": 1.0, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
       "wall_marble":   { "color": [1.42, 1.36, 1.24], "texture": "rubble_veined", "uvScale": 0.7, "roughness": 0.5 },
-      "roof_marble":   { "color": [1.3, 1.2, 1.02], "texture": "slabs", "uvScale": 0.8, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "roof_marble":   { "color": [1.3, 1.2, 1.02], "texture": "slabs", "uvScale": 1.0, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
       "wall_quartz":   { "color": [1.5, 1.52, 1.56], "texture": "rubble", "uvScale": 0.7, "roughness": 0.4 },
-      "roof_quartz":   { "color": [1.32, 1.34, 1.38], "texture": "slabs", "uvScale": 0.8, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "roof_quartz":   { "color": [1.32, 1.34, 1.38], "texture": "slabs", "uvScale": 1.0, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
       "wall_basalt":   { "color": [0.46, 0.46, 0.48], "texture": "rubble", "uvScale": 0.7, "roughness": 0.9 },
-      "roof_basalt":   { "color": [0.4, 0.4, 0.42], "texture": "slabs", "uvScale": 0.8, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
-      "wall_slate":    { "color": [0.6, 0.7, 0.9], "texture": "rubble", "uvScale": 0.7, "roughness": 0.75 },
-      "roof_slate":    { "color": [0.5, 0.6, 0.82], "texture": "slabs", "uvScale": 0.8, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "roof_basalt":   { "color": [0.4, 0.4, 0.42], "texture": "slabs", "uvScale": 1.0, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "wall_slate":    { "color": [0.55, 0.6, 0.7], "texture": "rubble", "uvScale": 0.7, "roughness": 0.75 },
+      "roof_slate":    { "color": [0.4, 0.44, 0.52], "texture": "slabs", "uvScale": 1.0, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "wall_stone":     { "color": [0.98, 0.96, 0.92], "texture": "rubble", "uvScale": 0.7, "roughness": 0.85 },
+      "roof_stone":     { "color": [0.86, 0.84, 0.8], "texture": "slabs", "uvScale": 1.0, "roughness": 0.95, "layers": { "moss": { "amount": 0.25, "color": [0.16, 0.2, 0.07] } } },
+      "wall_log":       { "color": [1.0, 1.0, 1.0], "texture": "logs", "uvScale": 1.0, "roughness": 0.9 },
+      "roof_shingle":   { "color": [1.0, 1.0, 1.0], "texture": "shingles", "uvScale": 1.0, "roughness": 0.9, "layers": { "moss": { "amount": 0.15, "color": [0.16, 0.2, 0.07] } } },
+      "wall_adobe":     { "color": [0.95, 0.8, 0.64], "texture": "clay", "uvScale": 0.5, "roughness": 0.95 },
+      "roof_reed":      { "color": [1.05, 1.0, 0.85], "texture": "thatch", "uvScale": 1.0, "roughness": 0.9 },
+      "wall_lime":      { "color": [1.04, 1.04, 1.02], "texture": "plaster", "uvScale": 0.6, "roughness": 0.95 },
+      "roof_tile":      { "color": [1.0, 1.0, 1.0], "texture": "tiles", "uvScale": 1.0, "roughness": 0.8 },
+      "wall_brick":     { "color": [1.0, 1.0, 1.0], "texture": "brick", "uvScale": 1.0, "roughness": 0.85 },
+      "wall_timber":    { "color": [1.0, 1.0, 1.0], "texture": "half_timber", "uvScale": 0.5, "roughness": 0.9 },
+      "roof_metal":     { "color": [0.7, 0.72, 0.74], "texture": "corrugated", "uvScale": 1.0, "roughness": 0.6, "metallic": 0.35 },
       "flint":       { "color": [1.0, 1.0, 1.0], "texture": "flint", "uvScale": 1.5, "roughness": 0.35, "grain": 0.15 },
       "copper_ore":  { "color": [1.0, 1.0, 1.0], "texture": "copper_ore", "uvScale": 1.0, "roughness": 0.6, "grain": 0.3 },
       "copper":      { "color": [0.86, 0.5, 0.3], "roughness": 0.35, "metallic": 0.9 },
@@ -2256,6 +2267,102 @@
         "crafter":    { "color": [0.78, 0.6, 0.25], "props": [ { "name": "hat", "socket": "head", "look": "cap_hide" } ] },
         "builder":    { "color": [0.55, 0.42, 0.3], "props": [ { "name": "hat", "socket": "head", "look": "hood_fur" } ] },
         "farmer":     { "color": [0.82, 0.74, 0.3], "props": [ { "name": "hat", "socket": "head", "look": "hat_straw" } ] }
+      }
+    },
+    "styles": {
+      "note": "the look of a building's walls and roof by what they were made of (Built.walls.<item>, Built.roof.<item>, GB/Gameplay/Buildings.h): a style takes the part when its items are more than `share` of what that part asked for; `ofKind`: the wall or roof of the kind of stone it took most of",
+      "share": 0.5,
+      "walls": {
+        "log": {
+          "items": [
+            "log",
+            "wood"
+          ],
+          "material": "wall_log"
+        },
+        "adobe": {
+          "items": [
+            "mud_brick"
+          ],
+          "material": "wall_adobe"
+        },
+        "stone": {
+          "items": [
+            "stone",
+            "granite",
+            "marble",
+            "quartz",
+            "basalt",
+            "slate"
+          ],
+          "material": "wall_stone",
+          "ofKind": true
+        },
+        "lime": {
+          "items": [
+            "lime"
+          ],
+          "material": "wall_lime"
+        },
+        "brick": {
+          "items": [
+            "fired_brick"
+          ],
+          "material": "wall_brick"
+        },
+        "timber": {
+          "items": [
+            "plank"
+          ],
+          "material": "wall_timber"
+        }
+      },
+      "roofs": {
+        "shingle": {
+          "items": [
+            "plank",
+            "wood",
+            "log"
+          ],
+          "material": "roof_shingle"
+        },
+        "reed": {
+          "items": [
+            "reed_mat"
+          ],
+          "material": "roof_reed"
+        },
+        "slab": {
+          "items": [
+            "stone",
+            "granite",
+            "marble",
+            "quartz",
+            "basalt"
+          ],
+          "material": "roof_stone",
+          "ofKind": true
+        },
+        "slate": {
+          "items": [
+            "slate"
+          ],
+          "material": "roof_slate"
+        },
+        "tile": {
+          "items": [
+            "fired_brick"
+          ],
+          "material": "roof_tile"
+        },
+        "metal": {
+          "items": [
+            "iron_ingot",
+            "copper_ingot",
+            "bronze_ingot"
+          ],
+          "material": "roof_metal"
+        }
       }
     }
   }

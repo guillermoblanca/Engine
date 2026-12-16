@@ -560,6 +560,35 @@ namespace GB
 					}
 				}
 			}
+			if (const auto it = root.find("styles"); it != root.end())   // the look of walls and roofs by what they were made of
+			{
+				if (!it->is_object()) return "styles must be an object";
+				for (const auto& [key, value] : it->items())
+					if (key != "note" && key != "share" && key != "walls" && key != "roofs") return "styles: unknown key '" + key + "' (share, walls, roofs)";
+				VisualStyles& st = next.Styles;
+				st.Share = it->value("share", st.Share);
+				if (!(st.Share > 0.0f && st.Share <= 1.0f)) return "styles: share is (0, 1]";
+				for (const char* part : { "walls", "roofs" })
+					if (const auto list = it->find(part); list != it->end())
+					{
+						if (!list->is_object()) return std::string("styles.") + part + " is { id: {...} }";
+						for (const auto& [id, j] : list->items())
+						{
+							const std::string where = std::string("styles.") + part + "." + id;
+							if (!j.is_object()) return where + " is an object";
+							for (const auto& [key, value] : j.items())
+								if (key != "note" && key != "items" && key != "material" && key != "ofKind") return where + ": unknown key '" + key + "'";
+							VisualStyle v;
+							if (const auto items = j.find("items"); items != j.end() && items->is_array())
+								for (const Json& x : *items) v.Items.push_back(x.get<std::string>());
+							if (v.Items.empty()) return where + ": items is a list of the items that make it";
+							v.Material = j.value("material", "");
+							v.OfKind = j.value("ofKind", false);
+							if (v.Material.empty()) return where + ": material is needed";
+							(std::string(part) == "walls" ? st.Walls : st.Roofs)[id] = v;
+						}
+					}
+			}
 			if (const auto it = root.find("workFx"); it != root.end())   // A45: the particles of the field work and the plants pushed by bodies
 			{
 				if (!it->is_object()) return "workFx must be an object";
@@ -656,6 +685,9 @@ namespace GB
 			if (!next.Models.count(pile.Model)) return "the pile of '" + tag + "' uses the unknown model '" + pile.Model + "'";
 		for (const auto& [tag, c] : next.Creatures)
 			if (!c.Procedural.empty() && !next.Models.count(c.Procedural)) return "creature '" + tag + "' uses the unknown model '" + c.Procedural + "'";
+		for (const auto* list : { &next.Styles.Walls, &next.Styles.Roofs })
+			for (const auto& [id, v] : *list)
+				if (!next.Materials.count(v.Material)) return "style '" + id + "' is drawn with the unknown material '" + v.Material + "'";
 		library = std::move(next);
 		return "";
 	}
@@ -826,9 +858,56 @@ namespace GB
 			f["work"] = work;
 			root["workFx"] = f;
 		}
+		if (!lib.Styles.Walls.empty() || !lib.Styles.Roofs.empty())
+		{
+			Json st;
+			st["share"] = lib.Styles.Share;
+			for (const auto& [part, list] : { std::pair<const char*, const std::map<std::string, VisualStyle>*>{ "walls", &lib.Styles.Walls }, { "roofs", &lib.Styles.Roofs } })
+			{
+				Json o = Json::object();
+				for (const auto& [id, v] : *list)
+				{
+					Json j{ { "items", v.Items }, { "material", v.Material } };
+					if (v.OfKind) j["ofKind"] = true;
+					o[id] = j;
+				}
+				st[part] = o;
+			}
+			root["styles"] = st;
+		}
 		Json doc;
 		doc["visuals"] = root;
 		return doc.dump(2) + "\n";
+	}
+
+	std::pair<std::string, std::string> StyleOf(const VisualLibrary& library, bool roof, const std::function<float(const std::string&)>& took, float asked)
+	{
+		const auto& list = roof ? library.Styles.Roofs : library.Styles.Walls;
+		std::string best;
+		float most = 0.0f;
+		for (const auto& [id, v] : list)
+		{
+			float n = 0.0f;
+			for (const std::string& item : v.Items) n += took(item);
+			if (n > most) { most = n; best = id; }
+		}
+		if (best.empty() || most <= library.Styles.Share * std::max(asked, 1e-3f)) return {};
+		const VisualStyle& v = list.at(best);
+		std::string material = v.Material;
+		if (v.OfKind)
+		{
+			// the kind of stone it took most of, drawn with that stone's wall or roof
+			std::string kind;
+			float units = 0.0f;
+			for (const std::string& item : v.Items)
+				if (const float n = took(item); n > units) { units = n; kind = item; }
+			if (const auto m = library.Materials.find(kind); m != library.Materials.end() && m->second.Masonry == "kind")
+			{
+				const std::string& own = roof ? m->second.Roof : m->second.Wall;
+				if (!own.empty() && library.Materials.count(own)) material = own;
+			}
+		}
+		return { best, material };
 	}
 
 	std::vector<bool> VisibleCopies(const VisualModel& model, float fraction)

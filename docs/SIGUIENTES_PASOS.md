@@ -54,8 +54,15 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
     más, menos con mejor herramienta). Un edificio recuerda la piedra con que se hizo (`Built.<objeto>`), la luce (paredes de mampostería y techos de losas solapadas de su color en lugar de barro y paja: materiales `masonry`, `wall`, `roof`) y da
     sus bonos (`stones.json`: granito defensa y conserva, basalto calor y defensa, pizarra descanso, mármol cultura y ánimo, cuarzo cultura y
     curación). `game stones`, línea `stones:` del informe, `building <id> ... [piedra]`.
+  - Estilos de casas (2026-12-16): paredes y techos según el material con que se hicieron. La obra recuerda qué entró en cada parte
+    (`Built.walls.<objeto>`, `Built.roof.<objeto>`, `BuiltPart`) y `styles` de `visuals.json` elige el estilo cuando un material pasa de la
+    mitad de lo que pidió la parte (`StyleOf`): troncos y tejamanil, adobe y junco, mampostería y losas de su piedra, cal, ladrillo, entramado,
+    pizarra, teja y chapa. Las fases de paredes y techo aceptan esos materiales (`substitutes`); el sitio solo pide los que se hacen con
+    receta si el clan ya los guarda. Los techos vestidos son conos o dos aguas rectos (`Smoothed`, `RidgeShell`). `building <id> ... <pared>[/<techo>]`.
 - **Falta:**
   - Que la IA elija la piedra buena para cada edificio (hoy entrega la que tiene) y la piedra de cada edificio en su ficha de la UI.
+  - Estilos: ventanas y cristal (la chapa aún no tiene geometría propia), que la IA prefiera un estilo (hoy solo cuando falta el material
+    principal), la cúpula del horno (su parte `roof` se dibuja con la pared) y bonos de los materiales que no son piedra.
   - «Por qué un sitio es bueno»: la ficha del sitio (`SurveySite`, «Sitios» de la guía) da hoy una nota. Que dé sus razones, con un icono
     sobre el mundo en cada cosa que suma o resta: agua a 40 m, bayas conocidas, sin piedra cerca, ladera fría.
 - **Hecho cuando:** picar una roca grande da piedra, y el test de lo dibujado pasa en las semillas de los biomas del banco.

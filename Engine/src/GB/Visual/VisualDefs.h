@@ -4,6 +4,7 @@
 #include "GB/Visual/ProcMesh.h"
 #include "GB/World/TilledGround.h"
 #include <glm/glm.hpp>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -212,6 +213,24 @@ namespace GB
 		bool operator==(const ReachRule&) const = default;
 	};
 
+	// How a building's walls and roof are drawn by what they were made of ("styles": {"share", "walls": {id: {...}}, "roofs": {id: {...}}}):
+	// a style takes the part when its items are more than `share` of what that part's phases asked for ("Built.walls.<item>",
+	// "Built.roof.<item>", GB/Gameplay/Buildings.h). The part is then drawn with `material`, or, with `ofKind`, with the wall or roof of the
+	// kind of stone it took most of (a granite wall rubble of granite). None: the building's own daub and thatch.
+	struct VisualStyle
+	{
+		std::vector<std::string> Items;
+		std::string Material;
+		bool OfKind = false;
+		bool operator==(const VisualStyle&) const = default;
+	};
+	struct VisualStyles
+	{
+		float Share = 0.5f;
+		std::map<std::string, VisualStyle> Walls, Roofs;
+		bool operator==(const VisualStyles&) const = default;
+	};
+
 	struct VisualLibrary
 	{
 		std::map<std::string, VisualMaterial> Materials;
@@ -223,6 +242,7 @@ namespace GB
 		PropRules Props;
 		TilledLook Fields;                                            // T332: the tilled ground of the fields ("fields", GB/World/TilledGround.h)
 		WorkFxLook WorkFx;                                            // A45: the field work's particles and the pushed plants ("workFx", GB/Effects/WorkFxLook.h)
+		VisualStyles Styles;                                          // the look of walls and roofs by what they were made of ("styles")
 		bool operator==(const VisualLibrary&) const = default;
 	};
 
@@ -235,6 +255,9 @@ namespace GB
 	// part names a known shape and an existing material, every look an existing model and every building phase has parts; on any mistake
 	// returns what is wrong and changes nothing.
 	std::string LoadVisuals(const std::string& json, VisualLibrary& library);
+	// The style a building's walls (roof = false) or roof take, by the units of each item that part took (`took`) out of the `asked` units its
+	// phases needed, and the material that draws them; {"", ""} = its own (VisualStyles).
+	std::pair<std::string, std::string> StyleOf(const VisualLibrary& library, bool roof, const std::function<float(const std::string&)>& took, float asked);
 	std::string LoadVisualsFile(const std::string& path, VisualLibrary& library);
 	// The library as a document LoadVisuals reads back to the same library.
 	std::string VisualsToJson(const VisualLibrary& library);

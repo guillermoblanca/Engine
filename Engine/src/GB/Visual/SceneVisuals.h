@@ -35,11 +35,14 @@ namespace GB
 		// Adds the model to the scene at `world`, with the copies `visible` shows (VisibleCopies / BuildingModel). False for an unknown model.
 		// `stone`: a material of a kind of stone (VisualMaterial::Masonry "kind": "granite", "marble"...) that takes the place of the plain
 		// stone of the model (Masonry "base"; on a kit piece, its glTF colour tinted by the kind's over the base's); "" = as drawn.
+		// `wall`, `roof`: the materials its walls (Masonry "wash": the daub) and its roof (Masonry "roof": the thatch) are drawn with instead, the
+		// roof as a smooth shell over the thatch (VisualStyles, StyleOf); "" = its own.
 		bool Add(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant, const glm::mat4& world, Scene& scene, float maxDistance = 0.0f,
-			const std::string& stone = "");
+			const std::string& stone = "", const std::string& wall = "", const std::string& roof = "");
 		// A model of the library in a state (fraction, see VisualPart) or a building in a phase.
 		bool AddModel(const std::string& model, float fraction, int variant, const glm::mat4& world, Scene& scene, float maxDistance = 0.0f, const std::string& stone = "");
-		bool AddBuilding(const std::string& building, int phase, float progress, const glm::mat4& world, Scene& scene, const std::string& stone = "");
+		bool AddBuilding(const std::string& building, int phase, float progress, const glm::mat4& world, Scene& scene, const std::string& stone = "",
+			const std::string& wall = "", const std::string& roof = "");
 		// The stone of a building or node: of the materials of kinds of stone (Masonry "kind", named as their items), the one `count` gives the
 		// most of, when it is more than `plain` (the units of plain stone); "" = none. `count` reads "Built.<item>" of a building.
 		std::string StoneOf(const std::function<float(const std::string& item)>& count, float plain) const;
@@ -75,6 +78,7 @@ namespace GB
 			std::vector<Material> PieceMaterials;
 			uint64_t MaterialStamp = 0;
 			std::string Stone;   // the kind of stone its plain stone is drawn as (Add's `stone`)
+			std::string Wall, Roof;   // the materials of its walls and roof (Add's `wall`, `roof`)
 		};
 		Entry& EntryFor(const std::string& key, const VisualModel& model, const std::vector<bool>& visible, int variant);
 		void Emit(Entry& entry, const glm::mat4& world, Scene& scene, float maxDistance);
@@ -95,6 +99,7 @@ namespace GB
 				// the same primitive with its texture laid in courses around the building (Dressed): a stone wall or roof drawn over it
 				// tiles in metres instead of over the glTF's atlas; made the first time a building of a kind of stone needs it
 				mutable std::shared_ptr<Mesh> Projected;
+				mutable std::shared_ptr<Mesh> Smoothed;   // a roof's smooth shell over it (RoofShell), made the same way
 			};
 			std::vector<Surface> Surfaces;
 			glm::vec3 Min{ 0.0f }, Max{ 0.0f };
@@ -102,6 +107,7 @@ namespace GB
 		};
 		const KitPiece* Kit(const std::string& path);
 		static const Mesh* Projected(const KitPiece::Surface& s);
+		static const Mesh* Smoothed(const KitPiece::Surface& s);
 		std::map<std::string, KitPiece> m_Kits;
 		const VisualLibrary& m_Library;
 		bool m_LowRes = false;
@@ -147,8 +153,10 @@ namespace GB
 			int Phase = 0;
 			float Progress = 1.0f;
 			std::string Stone;   // the material of the kind of stone it is built of or made of ("" = its own: VisualCache::Add)
+			std::string Wall, Roof;   // the materials of its walls and roof by what they were made of ("" = its own: VisualCache::Add)
 		};
 		bool Describe(const Entity& entity, Look& look) const;
+		void DressOf(const Entity& entity, const std::string& building, Look& look) const;   // its Wall and Roof
 
 		// The EntityRenderer hook. True when it drew the entity.
 		bool Draw(const EntityWorld& world, EntityId id, const glm::mat4& matrix, Scene& scene);

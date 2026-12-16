@@ -312,8 +312,10 @@ namespace GB
 				if (const int left = n - InFlight(p.Name, item); left > 0)
 				{
 					out[item] += left;
-					if (const auto sub = p.State.Substitutes.find(item); sub != p.State.Substitutes.end())   // (what can stand in for it is wanted too)
-						for (const std::string& other : sub->second) out[other] += left;
+					if (const auto sub = p.State.Substitutes.find(item); sub != p.State.Substitutes.end())   // (what can stand in for it is wanted too,
+						for (const std::string& other : sub->second)                                          //  but a made one only if the clan
+							if (!m_Recipes || !m_Recipes->Makes(other) || Stored(other) > 0)                  //  already keeps some: a hut roof
+								out[other] += left;                                                           //  sends nobody after iron or bricks)
 				}
 		}
 		return out;
