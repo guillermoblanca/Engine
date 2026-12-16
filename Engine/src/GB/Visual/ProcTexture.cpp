@@ -336,6 +336,8 @@ namespace GB
 		Surface Brick(float u, float v, uint32_t s) { return Lay(u, v, s, { 12, 4, 0.006f, 0.005f, 0.0f, false }); }
 		Surface BrickWorn(float u, float v, uint32_t s) { return Lay(u, v, s, { 12, 4, 0.007f, 0.012f, 1.0f, false }); }
 		Surface Ashlar(float u, float v, uint32_t s) { return Lay(u, v, s, { 4, 2, 0.004f, 0.008f, 0.25f, true }); }
+		// stone slabs of a roof: thin courses of split stone (slate, flagstone), each a little worn
+		Surface Slabs(float u, float v, uint32_t s) { return Lay(u, v, s, { 8, 3, 0.005f, 0.014f, 0.5f, true }); }
 
 		Surface Rock(float u, float v, uint32_t s)
 		{
@@ -1596,7 +1598,7 @@ namespace GB
 		const std::vector<SurfaceKind>& Surfaces()
 		{
 			static const std::vector<SurfaceKind> table = {
-				{ "sand", Sand, 0.006f }, { "brick", Brick, 0.012f }, { "brick_worn", BrickWorn, 0.014f }, { "ashlar", Ashlar, 0.012f },
+				{ "sand", Sand, 0.006f }, { "brick", Brick, 0.012f }, { "brick_worn", BrickWorn, 0.014f }, { "ashlar", Ashlar, 0.012f }, { "slabs", Slabs, 0.016f },
 				{ "rock", Rock, 0.03f }, { "wood", Wood, 0.006f }, { "ice", Ice, 0.004f }, { "ice_frost", IceFrost, 0.006f },
 				{ "glass_frosted", GlassFrosted, 0.0015f }, { "ice_faceted", IceFaceted, 0.15f }, { "glass_wet", GlassWet, 0.025f },
 				{ "mud", Mud, 0.03f }, { "mud_dry", MudDry, 0.02f }, { "wood_planks2", WoodPlanks2, 0.006f }, { "wood_log2", WoodLog2, 0.006f },

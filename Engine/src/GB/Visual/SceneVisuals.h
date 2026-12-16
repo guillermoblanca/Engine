@@ -62,6 +62,7 @@ namespace GB
 			std::string Material;                                                 // the part's material: its layers go on the piece ("" = none)
 			const KitPiece* Piece = nullptr;                                      // (m_Kits never forgets one: the pointer stays good)
 			std::vector<GB::Material> Materials;                                  // per object of the piece, with the stamp of Entry::MaterialStamp
+			std::vector<const Mesh*> Meshes;                                      // per object: another mesh to draw it with (null = its own)
 		};
 		struct Entry
 		{
@@ -90,12 +91,17 @@ namespace GB
 			{
 				std::string Material;
 				float MinY = 0.0f, MaxY = 0.0f;
+				const Model::Primitive* Prim = nullptr;   // (its geometry, in Source)
+				// the same primitive with its texture laid in courses around the building (Dressed): a stone wall or roof drawn over it
+				// tiles in metres instead of over the glTF's atlas; made the first time a building of a kind of stone needs it
+				mutable std::shared_ptr<Mesh> Projected;
 			};
 			std::vector<Surface> Surfaces;
 			glm::vec3 Min{ 0.0f }, Max{ 0.0f };
 			bool Failed = false;
 		};
 		const KitPiece* Kit(const std::string& path);
+		static const Mesh* Projected(const KitPiece::Surface& s);
 		std::map<std::string, KitPiece> m_Kits;
 		const VisualLibrary& m_Library;
 		bool m_LowRes = false;

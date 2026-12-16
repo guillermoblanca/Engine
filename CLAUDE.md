@@ -47,6 +47,7 @@
 - Rotación en grados, orden Ry·Rx·Rz (yaw, pitch, roll). Con roll 90 un cilindro se tumba hacia −x desde su `pos`.
 - Copias: `row` va a lo largo de X centrado; `stack` sube; `ring` empieza en el ángulo 0 y con `face` la X local de cada copia mira hacia fuera y la Z es la
   tangente (así `pos`/`rot` se dan en ese marco: un anillo de `radius` 0 sirve para repetir una pieza girada). El `rot` de la pieza **no** gira la fila.
+- Una piedra (`masonry: kind`) nombra su pared y su techo (`wall`, `roof`): lo que tiene `masonry` `wash` (barro) o `roof` (paja) se dibuja con ellos en un edificio de esa piedra.
 - La textura `clay` es naranja de por sí: para barro neutro, compensar con un color azulado (material `daub`). La textura `stone` hace que el barro parezca mampostería.
 
 ## Renders de validación
@@ -140,7 +141,9 @@
   la potencia de la herramienta. Cada fase con piedra acepta los cinco tipos (`substitutes`); la obra recuerda lo entregado (`Built.<objeto>`)
   y `ClanMasonry` (por `TribeContext`) suma los bonos de `stones.json` según la parte de piedra de su tipo: defensa, conserva y `storeCap`
   de almacenes, calor y descanso bajo su techo, cultura cerca, curación junto al cuarzo, ánimo. Aspecto: materiales `masonry` en
-  `visuals.json` (`base` se cambia por el `kind` de la piedra, `wash` toma parte de su tono; las obras de otra piedra no se instancian).
+  `visuals.json` (`base` se cambia por el `kind` de la piedra; `wash`, el barro de paredes, suelos y cúpulas, y `roof`, la paja, se dibujan con
+  el `wall` y el `roof` de esa piedra: sillería `ashlar` y losas `slabs` con su color; en las piezas glTF, con coordenadas proyectadas en
+  hiladas, `VisualCache::Projected`; las obras de otra piedra no se instancian).
   `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. Falta: que la IA elija la
   piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.
 - **Desierto sin comida** (2026-12-12): ningún mapa de desierto (semillas 5-12) tiene un nodo de comida (`GBSim --count-nodes --biome=desert`): los clanes viven

@@ -48,8 +48,11 @@ namespace GB
 		// The stone of the buildings ("masonry"): "base" = the plain stone of a building's parts, which a building built mostly of another stone
 		// draws with that stone's material instead; "kind" = the material of a kind of stone, named as its item ("granite", "marble"). A building
 		// remembers what it was built with ("Built.<item>", GB/Gameplay/Buildings.h). "wash" = the daub of its walls, which takes some of that
-		// stone's hue (a granite house's walls pinker, a basalt one's darker). "" = none of these.
+		// stone's hue (a granite house's walls pinker, a basalt one's darker), and "roof" = the thatch of its roofs. A "kind" names the materials
+		// its buildings' walls and roofs are drawn with instead (`Wall`: the daub becomes dressed stone; `Roof`: the thatch becomes slabs);
+		// without them the walls only take its hue and the roofs stay. "" = none of these.
 		std::string Masonry;
+		std::string Wall, Roof;
 		bool operator==(const VisualMaterial&) const = default;
 	};
 

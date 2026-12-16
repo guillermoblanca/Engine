@@ -338,7 +338,10 @@ namespace GB
 					}
 					m.Seasonal = j.value("seasonal", false);
 					m.Masonry = j.value("masonry", "");
-					if (!m.Masonry.empty() && m.Masonry != "base" && m.Masonry != "kind" && m.Masonry != "wash") return "material '" + id + "': masonry is base, kind or wash";
+					if (!m.Masonry.empty() && m.Masonry != "base" && m.Masonry != "kind" && m.Masonry != "wash" && m.Masonry != "roof") return "material '" + id + "': masonry is base, kind, wash or roof";
+					m.Wall = j.value("wall", "");
+					m.Roof = j.value("roof", "");
+					if ((!m.Wall.empty() || !m.Roof.empty()) && m.Masonry != "kind") return "material '" + id + "': only a kind of stone (masonry kind) names a wall or a roof";
 					m.SeasonTint = j.value("seasonTint", 0.0f);
 					if (!(m.SeasonTint >= 0.0f && m.SeasonTint <= 1.0f)) return "material '" + id + "': seasonTint is 0..1";
 					m.DoubleSided = j.value("doubleSided", false);
@@ -352,6 +355,9 @@ namespace GB
 						return "material '" + id + "': layer 'transmission' needs \"surface\": \"translucent\"";
 					next.Materials[id] = m;
 				}
+				for (const auto& [id, m] : next.Materials)   // (a kind of stone's walls and roofs: materials of this file)
+					for (const std::string* named : { &m.Wall, &m.Roof })
+						if (!named->empty() && !next.Materials.count(*named)) return "material '" + id + "': its wall or roof '" + *named + "' is not a material";
 			}
 			if (const auto it = root.find("models"); it != root.end())
 			{
@@ -682,6 +688,8 @@ namespace GB
 			if (m.WindHeight != 3.0f) j["windHeight"] = m.WindHeight;
 			if (m.Seasonal) j["seasonal"] = true;
 			if (!m.Masonry.empty()) j["masonry"] = m.Masonry;
+			if (!m.Wall.empty()) j["wall"] = m.Wall;
+			if (!m.Roof.empty()) j["roof"] = m.Roof;
 			if (m.SeasonTint != 0.0f) j["seasonTint"] = m.SeasonTint;
 			if (m.DoubleSided) j["doubleSided"] = true;
 			if (m.Push) j["push"] = true;
