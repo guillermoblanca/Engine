@@ -989,6 +989,7 @@ namespace GB
 			goals.push_back(id);
 		};
 		TribeContext ctx = Context();
+		m_Knowledge.SetLed(MaterialAges::Led(ctx));   // 2026-12-16: what the material it holds leads to opens a step early (ClanKnowledge::TierOpen)
 		m_Colony->Research.Lead(ctx, goals);   // T324: the researchable entries of the player's queue first, in its order (ResearchQueue.h)
 		// the player's aim first (and what it requires before it); once known the aim is spent
 		if (!m_Players.Aim.empty())

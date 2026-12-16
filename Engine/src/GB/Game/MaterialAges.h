@@ -12,6 +12,7 @@
 //   its materials pull it to (Tribe::UpdateGoals), so a find turns into the age's technology.
 //
 // Plain functions over the tribe's context: no state of their own, nothing saved (the waiting time is the exploration's: ProspectWait). CPU only.
+#include <set>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,11 @@ namespace GB
 		static std::vector<AgeFrontier> Frontier(const TribeContext& ctx);
 		// The material to send prospectors for ("" = none).
 		static std::string Prospect(const TribeContext& ctx);
+		// 2026-12-16: the technologies the material leads to: of the ages not reached up to the one after the clan's, those whose materials the clan
+		// has found and whose requirements (the tree's `requires`) it knows, one step beyond the open one at most. ClanKnowledge::TierOpen opens
+		// them one step early (the clan's goals and its learning), so a clan of the clay age with copper at home reaches for smelting before its
+		// village has the people of the step; the rest of the step still waits for them.
+		static std::set<std::string> Led(const TribeContext& ctx);
 		// The technology of a found age to reach for ("" = none).
 		static std::string Goal(const TribeContext& ctx);
 		// "age: clay (pottery); next: copper age, copper_ore not found" (GBSim --report, `game ages`). "no ages" without ages in the data.

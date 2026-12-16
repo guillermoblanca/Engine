@@ -518,6 +518,7 @@ namespace GB::Editor
 				put("hearth", v.Centre + glm::vec2(5.5f, 3.0f), 0.0f, 1.2f);
 				if (v.Kiln) put("kiln", v.Centre + glm::vec2(-1.0f, 9.0f), 0.0f, 1.0f);
 				if (v.Furnace) put("forge", v.Centre + glm::vec2(-9.0f, -2.0f), 1.5707963f, 2.0f);
+				if (v.Bronze) put("forge", v.Centre + glm::vec2(-9.0f, 8.0f), 1.5707963f, 2.0f);   // (the bronze age: a second smithy)
 			}
 			// the palisade: a section every 4 m along its line (no circle: LayVillage's outline of the huts), none in water, open at the gates
 			if (v.Palisade && v.Wall.size() > 2)

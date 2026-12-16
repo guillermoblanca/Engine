@@ -17,6 +17,27 @@ namespace GB
 			p[0] = r; p[1] = g; p[2] = b; p[3] = 255;
 		}
 
+		// A pixel `a` of the way from what is there to the colour (0 leaves it, 1 paints it).
+		void Blend(Image& im, int x, int y, uint8_t r, uint8_t g, uint8_t b, float a)
+		{
+			if (x < 0 || y < 0 || x >= static_cast<int>(im.Width) || y >= static_cast<int>(im.Height)) return;
+			uint8_t* p = &im.Pixels[(static_cast<size_t>(y) * im.Width + static_cast<size_t>(x)) * 4];
+			const uint8_t c[3] = { r, g, b };
+			for (int k = 0; k < 3; ++k) p[k] = static_cast<uint8_t>(std::lround(static_cast<float>(p[k]) + (static_cast<float>(c[k]) - static_cast<float>(p[k])) * a));
+		}
+
+		void FadedLine(Image& im, float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b, float a, int dash = 0)
+		{
+			const float len = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+			const int steps = std::max(1, static_cast<int>(std::ceil(len)));
+			for (int s = 0; s <= steps; ++s)
+			{
+				if (dash > 0 && (s / dash) % 2 == 1) continue;
+				const float t = static_cast<float>(s) / static_cast<float>(steps);
+				Blend(im, static_cast<int>(std::lround(x0 + (x1 - x0) * t)), static_cast<int>(std::lround(y0 + (y1 - y0) * t)), r, g, b, a);
+			}
+		}
+
 		void Line(Image& im, float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b)
 		{
 			const float len = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
@@ -34,6 +55,17 @@ namespace GB
 				{ 60, 200, 170 }, { 170, 170, 210 }, { 150, 60, 40 }, { 20, 20, 20 }, { 250, 200, 40 } };
 			r = c[m][0]; g = c[m][1]; b = c[m][2];
 		}
+	}
+
+	void AgeColour(const std::string& age, uint8_t& r, uint8_t& g, uint8_t& b)
+	{
+		// the colour of what each age works: grey flint, fired clay, green copper, gold bronze; the later ones pale
+		if (age == "stone") { r = 120; g = 120; b = 125; }
+		else if (age == "clay") { r = 200; g = 105; b = 55; }
+		else if (age == "copper") { r = 40; g = 190; b = 160; }
+		else if (age == "bronze") { r = 235; g = 185; b = 40; }
+		else if (age.empty() || age == "-") { r = 255; g = 255; b = 255; }
+		else { r = 230; g = 230; b = 240; }
 	}
 
 	void BandColour(int band, uint8_t& r, uint8_t& g, uint8_t& b)
@@ -92,15 +124,29 @@ namespace GB
 		{
 			uint8_t r, g, bl;
 			BandColour(b.Bandit ? 9 : b.Id, r, g, bl);
+			// 2026-12-16: the trail fades with its age (full over the last two years, a ghost after eight), and a village's wanderings before it
+			// settled are history: faint, under its roads and its fields
 			for (size_t k = 1; k < b.Trail.size(); ++k)
 			{
+				const int day = k < b.TrailDay.size() ? b.TrailDay[k] : world.Day();
+				const float years = static_cast<float>(world.Day() - day) / 365.0f;
+				float alpha = 0.9f - 0.75f * std::clamp((years - 2.0f) / 6.0f, 0.0f, 1.0f);
+				if (b.State == BandState::Settled || !b.Alive()) alpha = std::min(alpha, 0.3f);
 				const glm::vec2 a = toPixel(b.Trail[k - 1]), c = toPixel(b.Trail[k]);
-				Line(im, a.x, a.y, c.x, c.y, r, g, bl);
+				FadedLine(im, a.x, a.y, c.x, c.y, r, g, bl, alpha);
 			}
-			for (const glm::vec2& c : b.CampSites)
+			if (b.State != BandState::Settled && b.Alive())
+				for (const glm::vec2& c : b.CampSites)
+				{
+					const glm::vec2 p = toPixel(c);
+					DrawDisc(im, p.x, p.y, 1.5f, r, g, bl);
+				}
+			// where its last expedition dug (a dashed line to the deposit)
+			if (b.Alive() && b.LastExpeditionDay >= 0)
 			{
-				const glm::vec2 p = toPixel(c);
-				DrawDisc(im, p.x, p.y, 1.5f, r, g, bl);
+				const glm::vec2 p = toPixel(b.Position), q = toPixel(b.LastExpedition);
+				FadedLine(im, p.x, p.y, q.x, q.y, 255, 255, 255, 0.8f, 3);
+				DrawDisc(im, q.x, q.y, 2.0f, 40, 190, 160);
 			}
 		}
 		// Roads (H5): darker the more worn; then the bonds between villages (allies green, at war red).
@@ -125,7 +171,7 @@ namespace GB
 				const bool allies = world.Allied(x.Id, y.Id), war = world.AtWar(x.Id, y.Id);
 				if (!allies && !war) continue;
 				const glm::vec2 p = toPixel(x.Position), q = toPixel(y.Position);
-				Line(im, p.x, p.y, q.x, q.y, war ? 220 : 60, war ? 30 : 200, war ? 30 : 60);
+				FadedLine(im, p.x, p.y, q.x, q.y, war ? 220 : 60, war ? 30 : 200, war ? 30 : 60, war ? 0.9f : 0.45f);   // (alliances half seen: they cross the map)
 			}
 		for (const Band& b : world.Bands())
 		{
@@ -135,7 +181,10 @@ namespace GB
 			const glm::vec2 p = toPixel(b.Position);
 			if (b.State == BandState::Settled)
 			{
-				DrawDisc(im, p.x, p.y, 7.0f, 255, 255, 255);
+				// the ring is its age of the material (AgeColour): white with no ladder
+				uint8_t ar, ag, ab;
+				AgeColour(world.AgeName(b), ar, ag, ab);
+				DrawDisc(im, p.x, p.y, 8.0f, ar, ag, ab);
 				DrawDisc(im, p.x, p.y, 5.0f, r, g, bl);
 			}
 			else if (b.Bandit)
@@ -290,6 +339,7 @@ namespace GB
 		spec.Fought = v->Fights > 0;
 		spec.Pottery = v->Knows(BandSkill::Pottery);
 		spec.Smelting = v->Knows(BandSkill::Smelting);
+		spec.Bronze = world.KnowsTech(*v, "alloying");
 		return LayVillage(spec, dry, size);
 	}
 
@@ -508,6 +558,7 @@ namespace GB
 		lay.Granary = spec.Pottery ? 7.0f : 5.0f;
 		lay.Kiln = spec.Pottery;
 		lay.Furnace = spec.Smelting;
+		lay.Bronze = spec.Bronze;
 		return lay;
 	}
 
@@ -691,6 +742,7 @@ namespace GB
 			Rect(im, q.x - g + 1, q.y - g + 1, q.x + g - 1, q.y + g - 1, 185, 150, 95);
 			if (lay.Kiln) Fill(im, q.x + g + 6.0f, q.y, 2.5f, 160, 70, 40);
 			if (lay.Furnace) { Fill(im, q.x - g - 6.0f, q.y, 3.0f, 40, 40, 40); Fill(im, q.x - g - 6.0f, q.y, 1.5f, 240, 120, 30); }
+			if (lay.Bronze) { Fill(im, q.x - g - 6.0f, q.y + 9.0f, 3.0f, 40, 40, 40); Fill(im, q.x - g - 6.0f, q.y + 9.0f, 1.5f, 235, 185, 40); }   // (a second hearth: the bronze smiths)
 		}
 		// The others nearby: villages as a ring, bands as a dot.
 		for (const Band& o : world.Bands())
@@ -701,6 +753,13 @@ namespace GB
 			uint8_t r, g, b;
 			BandColour(o.Bandit ? 9 : o.Id, r, g, b);
 			DrawDisc(im, q.x, q.y, o.State == BandState::Settled ? 6.0f : 4.0f, r, g, b);
+		}
+		// its age of the material: a swatch in the corner (AgeColour)
+		{
+			uint8_t r, g, b;
+			AgeColour(world.Find(band) ? world.AgeName(*world.Find(band)) : std::string("-"), r, g, b);
+			Rect(im, 3.0f, 3.0f, 16.0f, 16.0f, 20, 20, 20);
+			Rect(im, 5.0f, 5.0f, 14.0f, 14.0f, r, g, b);
 		}
 		return im;
 	}

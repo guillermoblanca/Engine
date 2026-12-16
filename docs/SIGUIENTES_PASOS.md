@@ -290,6 +290,21 @@ aún no la fase nómada entera).
 - Hay un test `editor` que abre un poblado, juega unos días, vuelve y comprueba que la banda cambió.
 - Una partida guardada y cargada da el mismo suelo.
 
+## Paso 3b. Edades del material entre los dos niveles
+
+**Estado (2026-12-16): la fase nómada, hecha** (`docs/EDADES_NOMADAS.md`, test `nomad_ages`): misma escalera que `MaterialAges`, cobre y
+bronce estudiados con mineral y artesanos, mineral por tierra, expedición, comercio y enseñanza, sitio con memoria de yacimientos, la banda
+del jugador en automático se asienta, mapa y fotos con la edad. En la colonia, la técnica de una edad cuyo material se encontró queda
+abierta un escalón más allá (`MaterialAges::Led`).
+
+**Falta.**
+1. Expediciones de mineral y comercio de mineral en el clan completo (hoy solo recogida y prospectores).
+2. `nomads back` y `SettlersOf`: llevar también el mineral guardado y el libro de bienes, no solo las técnicas.
+3. `game ages` y la edad en `TechTreeView`; poblados del bronce en 3D con algo más que una segunda forja.
+
+**Hecho cuando.** Un clan jugado desde un poblado del cobre sigue mandando expediciones a su yacimiento, y al volver al mapa grande su
+mineral y su comercio siguen donde estaban.
+
 ## Paso 4. Vivienda y roles con comportamiento real
 
 **Estado (2026-12-09): a medias.** Hecho: barracón y casa común en los datos, el planificador los pide por su necesidad y los mendigos

@@ -62,6 +62,9 @@ namespace GB
 		std::vector<std::string> Know;      // tech ids
 	};
 	SettlerSeed SettlersOf(const Band& band, int maxMembers = 12);
+	// The same with the technologies of the ages it has reached on the large map (alloying...: NomadParams::Ages), so the clan played in full
+	// starts in the age its village had reached.
+	SettlerSeed SettlersOf(const NomadWorld& world, const Band& band, int maxMembers = 12);
 
 	// The GBSim arguments that run the full simulation of a settled band (GBSim's --from-plan): what the nomad phase hands over.
 	std::string HandoffArgs(const WorldPlanDesc& plan, const Band& band, const SettlerSeed& seed, int days);

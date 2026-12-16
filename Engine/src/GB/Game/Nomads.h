@@ -63,6 +63,7 @@ namespace GB
 	struct SiteScore
 	{
 		float Total = 0.0f;
+		float Metal = 0.0f;                // the metal of the ages within reach, for the band that looks (NomadParams::MetalSite): 0..1
 		float Food = 0.0f, Water = 0.0f, Fertility = 0.0f, Materials = 0.0f, Wood = 0.0f, Climate = 0.0f, Defense = 0.0f, Room = 0.0f;
 		MaterialMask Found = 0;            // the materials within reach
 		uint16_t Warnings = 0;             // SiteWarning bits
@@ -75,6 +76,43 @@ namespace GB
 	enum class BandSkill : uint8_t { Tillage, Pottery, FlintKnapping, Basketry, FoodStorage, Fishing, Smelting, Count };
 	inline constexpr int kBandSkillCount = static_cast<int>(BandSkill::Count);
 	const char* BandSkillTech(BandSkill skill);   // "tillage", "pottery", "flint_knapping", "basketry", "food_storage", "fishing", "smelting"
+
+	// 2026-12-16: the ages of the material on the large map. The same ladder as the clans' (KnowledgeRules::Ages, "ages" of rules/knowledge.json:
+	// GB/Game/MaterialAges.h), each age named by the technology both layers share (an id of assets/data/techs/tree.json: "smelting"). An age of
+	// the list goes into the nomad phase when its technology has a step of the tree (tier) and every technology it requires is one this phase
+	// models (a BandSkill or the technology of another age of the ladder): glassmaking (mudbrick_building, charcoal_burning) and the later ages
+	// (forging, steam_power, computing: no step yet) wait. The first ages (flint_knapping, pottery) are learnt from the land as before (BandSkill);
+	// the others are worked out in a village (NomadWorld::StudyAges): its ore at hand (dug from its own land, brought by an expedition or traded
+	// along its roads), what the technology requires known, craftsmen to spare (Band::Specialists) and days of study that use up ore. Never by date.
+	struct NomadAge
+	{
+		std::string Id;                    // "copper"
+		std::string Tech;                  // "smelting"
+		std::vector<std::string> Requires; // the tree's (all of them modelled here: see above)
+		MaterialMask Materials = 0;        // what it works (WorldMaterial bits of the age's materials: copper_ore -> Copper)
+		int Tier = 0;                      // the tree's step of Tech
+		float Complexity = 0.5f;           // the tree's (0..1): the days of study are NomadParams::AgeStudyDays times it
+		int Skill = -1;                    // the BandSkill that is the same technology (-1: none)
+		bool Studied = false;              // worked out in a village with ore at hand (false: learnt from the land, a BandSkill)
+	};
+	struct TechTree;
+	// The ladder of the nomad phase from the tree (its Rules.Ages); `left` gets a line per age left out and why (English).
+	std::vector<NomadAge> NomadAgesFrom(const TechTree& tree, std::string* left = nullptr);
+
+	// What moves between peoples, by kind (the ledger of the bands and of each road): food, knowledge (a technique taught) and each material.
+	inline constexpr int kGoodFood = 0, kGoodKnowledge = 1, kGoodMaterial = 2;
+	inline constexpr int kNomadGoodCount = kGoodMaterial + kWorldMaterialCount;
+	const char* NomadGoodName(int good);   // "food", "knowledge", "copper"... (English)
+	// How a material came to a village (Band::OreBy) and how an age was reached (NomadAgeStep::Route).
+	enum class OreRoute : uint8_t { Land, Expedition, Trade, Count };
+	inline constexpr int kOreRouteCount = static_cast<int>(OreRoute::Count);
+	const char* OreRouteName(OreRoute r);  // "own land", "expedition", "trade"
+	struct NomadAgeStep
+	{
+		int Age = -1;                      // index into NomadParams::Ages
+		int Day = 0;
+		std::string Route;                 // "own land", "expedition", "trade", "teaching (trade)", "the land" (a skill of the land)...
+	};
 
 	struct NomadParams
 	{
@@ -137,6 +175,39 @@ namespace GB
 		float SpecialistYield = 0.6f;
 		float QuarrelChance = 0.05f;       // each TradeEvery days, of a quarrel between two villages within RouteRange that are not allies
 		float Rivalry = 0.12f;             // each TradeEvery days, what two villages lose to each other when their lands overlap fully
+		// 2026-12-16: the ages of the material (NomadAge). Empty: the seven skills alone, smelting from copper within a kilometre of the
+		// village (as before). The units of ore are loads (what one person carries back, some 25 kg).
+		std::vector<NomadAge> Ages;
+		// days of study (with ore at hand) to work out an age's technology, times its complexity (smelting 0.6: some ten years of trying of a
+		// village's smiths, fewer with more of them: Specialists); a lesson of a people that knows it (Exchange, at most one every LessonEvery
+		// days) brings a share of it, but the last day is the village's own
+		float AgeStudyDays = 6000.0f;
+		float Lesson = 0.15f;
+		int LessonEvery = 180;
+		float StudyOre = 0.03f;            // loads of each of the age's materials a day of study uses
+		// people to spare as craftsmen an age asks, times its place in the ladder (stone 0, clay 1, copper 2, bronze 3: copper asks six, which a
+		// village of some fifty-five that lives well has)
+		float SpecialistsPerAge = 3.0f;
+		float OreWant = 8.0f;              // loads of a material it needs a village wants at hand
+		float OreUpkeep = 0.0004f;         // loads a person-day a village of a studied age wears out (its tools)
+		float DigPerDay = 0.4f;            // loads a village of 30 digs a day from its own land, spring to autumn, while it (or a road's partner) wants it
+		// An expedition: once a year, at the end of spring, a village sends a party to the nearest deposit it has seen of a material it wants
+		// and its land lacks, if it lies within ExpeditionDays of walking, one way (a party of the dry season is back well before the harvest:
+		// two days out, four digging, two back). The party is a tenth of the village (4 to 10), eats from its stores on the way, may lose someone
+		// (ExpeditionRisk a person-day away) and brings back a load each.
+		float ExpeditionDays = 1.5f;
+		float ExpeditionDig = 4.0f;
+		float ExpeditionRisk = 0.004f;
+		float TradeOre = 3.0f;             // loads at most in one trade
+		float OrePrice = 6.0f;             // person-days of food a load is paid with (when the buyer has them)
+		// EvaluateSite: what a deposit of an age's material adds to a site, for a band that knows pottery (it has fired clay and knows what the
+		// green stones are): the whole of it within the land the village works, half of it (less the farther) for a deposit the band has seen within an
+		// expedition's reach. 0.04 of a total of 1 wins over an equivalent site (sites a band compares differ by a few hundredths), but not over a
+		// quarter less fresh water (0.17 x 0.25) or a fifth less food (0.22 x 0.2).
+		float MetalSite = 0.04f;
+		float AgeYield = 0.08f;            // each studied age known: its fields yield and its people clear this much more, and it fights a tenth harder
+		// The player's band with no order (Auto) settles by itself like the others' (false: it waits for the player's settle).
+		bool PlayerSettlesAuto = true;
 	};
 
 	// A road between two villages (H5): the cells of its way and how worn it is.
@@ -146,6 +217,7 @@ namespace GB
 		std::vector<uint32_t> Cells;       // plan/summary cell indices, from A to B
 		float Length = 0.0f;               // km
 		int Opened = 0, Trades = 0;
+		std::array<float, kNomadGoodCount> Goods{};   // what has moved along it, by kind (food in person-days, knowledge in lessons, materials in loads)
 	};
 
 	struct Band
@@ -190,10 +262,24 @@ namespace GB
 		VillageGrowth Growth = VillageGrowth::Auto;
 		float Harvests = 0.0f;             // person-days harvested, all together
 		float ExploredKm2 = 0.0f;
-		std::vector<glm::vec2> Trail;      // where it slept, a point a day it moved (at most a few thousand)
+		std::vector<glm::vec2> Trail;      // where it slept, a point a day it moved (the last few thousand)
+		std::vector<int> TrailDay;         // the day of each point of Trail (the map fades the old ones)
+		// The ages of the material (NomadParams::Ages)
+		uint32_t AgeTechs = 0;             // bit per age: its technology known
+		std::vector<float> AgeStudy, AgeTaught;   // days of study towards each age, and of them what teachers gave
+		std::vector<int> LastLesson;       // the day of the last lesson of each age
+		std::vector<NomadAgeStep> Steps;   // each age reached: when and how
+		std::array<float, kWorldMaterialCount> Goods{};   // loads at hand of each material (ores dug, brought, bought)
+		std::array<std::array<float, kOreRouteCount>, kWorldMaterialCount> OreBy{};   // loads got of each material, by how
+		MaterialMask Land = 0;             // the materials within the land the village works
+		std::array<float, kNomadGoodCount> Given{}, Got{};   // the ledger of what it gave and got from others
+		int Expeditions = 0, ExpeditionDead = 0;
+		glm::vec2 LastExpedition{ 0.0f };  // where its last expedition dug (the map draws the line)
+		int LastExpeditionDay = -1;
 		std::vector<glm::vec2> CampSites;
 		bool Alive() const { return Died < 0; }
 		bool Knows(BandSkill s) const { return (Skills & (1u << static_cast<unsigned>(s))) != 0; }
+		bool KnowsAge(int age) const { return age >= 0 && age < 32 && (AgeTechs & (1u << static_cast<unsigned>(age))) != 0; }
 	};
 
 	struct NomadEvent
@@ -221,8 +307,21 @@ namespace GB
 		// stands where it is (other bands see it, are crowded by it, meet it) with the numbers the full simulation sends back.
 		bool SetDetailed(int band, bool detailed);
 		bool SyncDetailed(int band, float population, float storeDays, float fields);
-		// How good a place is to settle (the same score the bands use), for band `self` (its own camp does not crowd it).
-		SiteScore EvaluateSite(glm::vec2 position, int self = -1) const;
+		// 2026-12-16: a band comes to know a technology of the tree from outside (the clan played in full brings back what it learnt: `nomads back`;
+		// the tests): a skill's or an age's (with the ages below it that are skills of the land). False if the band or the technology is not
+		// modelled here, or it knew it already.
+		bool Know(int band, const std::string& tech, const std::string& how = "its clan");
+		// How good a place is to settle (the same score the bands use), for band `self` (its own camp does not crowd it). The metal of the
+		// ages counts for the band `knower` (by default `self`): what it knows and the deposits it has seen (NomadParams::MetalSite).
+		SiteScore EvaluateSite(glm::vec2 position, int self = -1, int knower = -2) const;
+		// The ages of the material: the index of a band's age in NomadParams::Ages (-1: none, or no ladder), its id ("copper"; "-"), whether it
+		// knows a technology of the tree (a skill's or an age's), and how far its village is from the nearest deposit of a material (metres;
+		// a large number when the world has none).
+		int AgeOf(const Band& b) const;
+		std::string AgeName(const Band& b) const;
+		bool KnowsTech(const Band& b, const std::string& tech) const;
+		float DepositDistance(glm::vec2 p, WorldMaterial m) const;
+		const NomadParams& Params() const { return m_Params; }
 		bool Explored(int band, uint32_t i, uint32_t j) const;
 		// H5: what two bands are to each other (-1 enemies .. 1 friends; 0 strangers), allies and wars, the roads and their wear.
 		float Relation(int a, int b) const;
@@ -276,13 +375,27 @@ namespace GB
 		void Fission();
 		void Grow();                          // every year, before Fission: quality, specialists and the land of each village
 		bool Fight(Band& attacker, Band& defender, const char* what);
-		void Exchange(Band& x, Band& y, float warmth);
+		void Exchange(Band& x, Band& y, float warmth, std::array<float, kNomadGoodCount>* moved = nullptr);
 		float TravelAt(const SummaryCell& c, size_t index) const;
 		void Log(int band, const std::string& text);
 		bool CellAt(glm::vec2 p, uint32_t& i, uint32_t& j) const;
 		const SummaryCell* CellPtr(glm::vec2 p) const;
 		float Unexplored(const Band& b, glm::vec2 p, float radius) const;   // 0..1
 		float FoodNow(glm::vec2 p, float radius) const;                     // person-days standing within radius
+		// The ages of the material (NomadParams::Ages)
+		void BuildDeposits();                 // the nearest deposit of each material, for every cell (m_Deposit*)
+		void UpdateLand(Band& b);             // Band::Land
+		MaterialMask Wanted(const Band& b) const;   // the materials it needs at hand: its next age's (once it could study it) and its ages' upkeep
+		bool CanStudy(const Band& b, int age) const;
+		void StudyAges(Band& b);              // a day of a village: dig, wear its tools, study
+		void Expedition(Band& b);             // once a year
+		void AgeLearned(Band& b, int age, const std::string& route);
+		void SkillAges(Band& b, const std::string& route);   // the ages that are a skill of the land, once the skill is known
+		bool StudiedSkill(BandSkill s) const;  // a skill the ladder works out in a village (smelting), not one learnt from the land
+		int StudiedAgesKnown(const Band& b) const;
+		float StudyDays(const NomadAge& a) const;
+		void Teach(const Band& from, Band& to);   // the ages' technologies, in Exchange
+		void TradeGoods(Band& x, Band& y, std::array<float, kNomadGoodCount>* moved);
 		float CampScore(const Band& b, glm::vec2 p, bool wintering) const;
 		size_t Index(uint32_t i, uint32_t j) const { return static_cast<size_t>(j) * m_N + i; }
 
@@ -302,5 +415,6 @@ namespace GB
 		std::vector<NomadRoute> m_Routes;
 		std::vector<float> m_Road;            // N * N: 0..1 wear of the roads
 		std::vector<NomadEvent> m_Events;
+		std::vector<std::vector<uint32_t>> m_Deposit;   // by material: the cell of the nearest deposit of it, for every cell (empty: none in the world)
 	};
 }

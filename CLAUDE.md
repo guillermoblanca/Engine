@@ -132,6 +132,16 @@
   guardado; va cualquiera, nadie tiene que saber recogerlo aún; suceso `prospect`). Al encontrarlo, la técnica de esa edad va primera entre
   los objetivos (`MaterialAges::Goal` en `Tribe::UpdateGoals`, antes de `UseLearning::NextStep`). Línea `age:` de `GBSim --report`. Falta:
   orden `game ages` y la edad en la UI del árbol (`TechTreeView`), y medirlo en una partida larga (qué día cambia cada clan de edad).
+- **Edades del material en el mapa grande** (2026-12-16, `docs/EDADES_NOMADAS.md`, test `nomad_ages`): la fase nómada usa la misma
+  escalera (`NomadAgesFrom(DefaultTechs())`: piedra, barro, cobre `smelting`, bronce `alloying`; vidrio, hierro, carbón y silicio fuera, con
+  motivo en el informe). Cobre y bronce se estudian: asentado, `requires` del árbol, artesanos (`SpecialistsPerAge` por puesto) y mineral a mano
+  (`StudyOre`/día, `AgeStudyDays` x complejidad). Mineral por tierra propia, expedición (1,5 días de camino por el A*, un décimo del pueblo,
+  comida y riesgo), comercio por camino (libro de bienes `Given`/`Got` y `NomadRoute::Goods`) y enseñanza solo a quien tiene mineral.
+  `EvaluateSite`: `MetalSite` 0,04 solo en sitios cultivables con agua y comida. La banda del jugador en `auto` se asienta sola
+  (`PlayerSettlesAuto`; `--player-waits`). Mapa: rastros que se apagan, anillo del color de la edad, línea a la última expedición; fotos con
+  la edad. Colonia: `MaterialAges::Led` + `ClanKnowledge::TierOpen` abren la técnica de una edad cuyo material se ha encontrado un escalón
+  más allá (la meta era `hide_working` porque `smelting` es escalón 4). `GBSim --nomads ... --no-ages --player-waits` reproduce master.
+  Falta: expediciones y comercio de mineral en el clan completo, `game ages` y la edad en `TechTreeView`, y llevarlo a `../documentation`.
 - **Rocas que se pican** (2026-12-16, D0, `GB/Game/Quarrying.h`, tests `quarrying` y `scenery_yields`): cualquier roca del mundo («Rock N») se
   convierte, cuando hace falta, en el nodo de piedra de su tamaño y de su tipo (ver «Piedras por tipo») (`Quarrying::RockDef`: entre los nodos de `nodes.json` con `spawn.prop` `rock` y
   sin `stack`, el de `scaleMin..scaleMax` que contiene el tamaño de la roca, su muro / 0,75; guijarro `loose_stones` a mano, `rock_small`, `rock`,

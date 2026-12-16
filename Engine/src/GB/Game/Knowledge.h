@@ -101,7 +101,12 @@ namespace GB
 		// goals and calls RaiseTier). Without steps in the rules (or without technologies) it is kNoTierGate: nothing is held back.
 		int OpenTier() const;
 		int TierOf(const std::string& tech) const;            // the technology's step (0 not in the tree; one with no tier: kMaxTier while the tree has steps, else 0)
-		bool TierOpen(const std::string& tech) const { return TierOf(tech) <= OpenTier(); }
+		// 2026-12-16: a technology the material leads to (an age's whose materials the clan holds and whose requirements it knows: MaterialAges::Led)
+		// is open one step beyond the open one: copper in the store of a clan that fires pots is how a smith's village starts, before the village
+		// is large enough for the step. Set by the tribe with its goals (not saved: worked out again then).
+		bool TierOpen(const std::string& tech) const { const int t = TierOf(tech); return t <= OpenTier() || (t <= OpenTier() + 1 && m_Led.count(tech) != 0); }
+		void SetLed(std::set<std::string> led) { m_Led = std::move(led); }
+		const std::set<std::string>& Led() const { return m_Led; }
 		// Opens the steps up to `tier` (never closes one): true when it went up.
 		bool RaiseTier(int tier);
 		// Forgets every agent and what the clan knows (the clan starts again with the technologies of the start).
@@ -199,6 +204,7 @@ namespace GB
 		std::vector<std::string> m_ClanOther;   // names of a save that are not technologies, kept
 		std::vector<std::string> m_Goals;       // SetGoals (saved: the experiments read them before the next plan sets them again)
 		int m_Tier = 0;                          // T323: the highest step opened (saved as "tier" when above 0)
+		std::set<std::string> m_Led;             // 2026-12-16: TierOpen one step further (MaterialAges::Led)
 		float m_LessonTimer = 0.0f;
 	};
 }

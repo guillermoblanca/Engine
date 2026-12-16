@@ -3,6 +3,7 @@
 #include "EditorApp.h"
 #include "NomadSession.h"
 #include "GB/Game/NomadMap.h"
+#include "GB/Gameplay/Techs.h"
 #include "GB/Log.h"
 #include <algorithm>
 #include <imgui.h>
@@ -42,6 +43,7 @@ namespace GB::Editor
 			params.Seed = s->Seed;
 			params.Bands = std::clamp(static_cast<int>(number(3, 8.0f)), 1, 32);
 			params.PlayerBand = 0;
+			params.Ages = NomadAgesFrom(DefaultTechs());   // the ages of the material (rules/knowledge.json): the same ladder as the clans'
 			s->World = std::make_unique<NomadWorld>(*s->Summary, params);
 			m_Nomads = std::move(s);
 			m_ShowNomads = true;
@@ -86,7 +88,7 @@ namespace GB::Editor
 				b = world.Find(band);
 				if (b->State != BandState::Settled) return { false, "band " + std::to_string(band) + " could not settle where it is" };
 			}
-			m_Nomads->Settlers = SettlersOf(*b, 12);
+			m_Nomads->Settlers = SettlersOf(world, *b, 12);
 			world.SetDetailed(band, true);
 			m_Nomads->Playing = band;
 			m_Nomads->Dirty = true;
@@ -147,13 +149,15 @@ namespace GB::Editor
 			for (const Field& f : m_Tribe.Economy().Fields) fields += static_cast<float>(f.Plots.size()) * f.Spacing * f.Spacing / 10000.0f;
 			const float food = m_Tribe.FoodDays();
 			world.SyncDetailed(band, people, food, fields);
+			int learnt = 0;   // what the clan learnt in full that the large map models (the skills and the ages of the material: the tree's ids)
+			for (const std::string& tech : m_Tribe.Knowledge().Clan()) learnt += world.Know(band, tech, "its clan played in full") ? 1 : 0;
 			world.SetDetailed(band, false);
 			m_Nomads->Playing = -1;
 			m_Nomads->Dirty = true;
 			Execute("play off");
-			char text[200];
-			std::snprintf(text, sizeof text, "band %d is back in the nomad world: %.1f people (%d of %d members alive), %.1f days of food, %.2f ha of fields", band,
-				static_cast<double>(people), alive, seed.Members, static_cast<double>(food), static_cast<double>(fields));
+			char text[240];
+			std::snprintf(text, sizeof text, "band %d is back in the nomad world: %.1f people (%d of %d members alive), %.1f days of food, %.2f ha of fields, %d techniques learnt", band,
+				static_cast<double>(people), alive, seed.Members, static_cast<double>(food), static_cast<double>(fields), learnt);
 			return { true, text };
 		}
 		// step 5 of docs/SIGUIENTES_PASOS.md: your band's word to another (NomadWorld::Propose)

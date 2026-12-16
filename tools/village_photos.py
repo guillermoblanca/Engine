@@ -28,10 +28,14 @@ def font(size):
     return ImageFont.load_default()
 
 
+AGES = {"stone": "piedra", "clay": "barro", "copper": "cobre", "bronze": "bronce"}
+
+
 def describe(row):
+    age = row.get("age") or ""
     skills = ", ".join(SKILLS.get(s, s) for s in row["skills"].split(",")) if row["skills"] != "-" else "ninguna"
     lines = [
-        f"{float(row['people']):.0f} personas, {float(row['fields']):.1f} ha de campos",
+        f"{float(row['people']):.0f} personas, {float(row['fields']):.1f} ha de campos" + (f", edad del {AGES.get(age, age)}" if age and age != "-" else ""),
         f"{row['allies']} aliados, {row['wars']} guerras abiertas, {row['fights']} peleas, {row['trades']} tratos",
     ]
     # the skills, wrapped

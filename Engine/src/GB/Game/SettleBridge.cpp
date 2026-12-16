@@ -185,6 +185,15 @@ namespace GB
 		return s;
 	}
 
+	SettlerSeed SettlersOf(const NomadWorld& world, const Band& band, int maxMembers)
+	{
+		SettlerSeed s = SettlersOf(band, maxMembers);
+		const std::vector<NomadAge>& ages = world.Params().Ages;
+		for (size_t i = 0; i < ages.size(); ++i)
+			if (band.KnowsAge(static_cast<int>(i)) && std::find(s.Know.begin(), s.Know.end(), ages[i].Tech) == s.Know.end()) s.Know.push_back(ages[i].Tech);
+		return s;
+	}
+
 	std::string HandoffArgs(const WorldPlanDesc& plan, const Band& band, const SettlerSeed& seed, int days)
 	{
 		char head[256];

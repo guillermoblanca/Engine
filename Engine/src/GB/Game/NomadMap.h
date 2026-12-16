@@ -5,6 +5,7 @@
 #include "GB/World/Plan/WorldPlan.h"
 #include <array>
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace GB
@@ -16,6 +17,10 @@ namespace GB
 	Image RenderNomadMap(const WorldPlan& plan, const WorldBiomeCatalog& catalog, const NomadWorld& world, int fogBand = -1, uint32_t step = 1,
 		bool materials = false, uint32_t scale = 3);
 	void BandColour(int band, uint8_t& r, uint8_t& g, uint8_t& b);
+	// 2026-12-16: the colour of an age of the material (NomadWorld::AgeName: "stone" grey, "clay" terracotta, "copper" green, "bronze" gold): the
+	// ring round each village on the map and the swatch in the corner of its photo. The trails fade with their age (a village's wanderings before
+	// it settled are faint) and a dashed line goes to where its last expedition dug.
+	void AgeColour(const std::string& age, uint8_t& r, uint8_t& g, uint8_t& b);
 
 	// A photo of a village from above, as it stands on the day it is taken: the ground of the chunks (GB/World/Plan/PlanChunks.h), its huts
 	// (one a family, about five people), its granary, its fields (as many hectares as it works, on dry ground, nearest first), its roads (wider
@@ -49,6 +54,7 @@ namespace GB
 		float Cleared = 25.0f;    // metres round it the trees are cut
 		float Granary = 0.0f;     // half its side (0: none)
 		bool Palisade = false, Kiln = false, Furnace = false;
+		bool Bronze = false;      // 2026-12-16: it knows alloying (the bronze age): a second smiths' hearth by the furnace
 		std::vector<glm::vec2> Huts;
 		std::vector<VillagePlot> Plots;
 		// the palisade's line (closed, a point every few metres: the huts' outline grown by some metres and wobbled, not a circle) and the
@@ -70,7 +76,7 @@ namespace GB
 		float People = 25.0f;
 		float Years = 10.0f;      // since it settled
 		float Fields = 4.0f;      // hectares it works
-		bool Fought = false, Pottery = false, Smelting = false;
+		bool Fought = false, Pottery = false, Smelting = false, Bronze = false;
 		ClimateZone Zone = ClimateZone::Temperate;
 	};
 	// What a village makes of the ground round it (PlanWorld.h): its clearing, its fields, its yards (each hut's and the hamlet's) and its tracks,

@@ -79,6 +79,26 @@ namespace GB
 		return {};
 	}
 
+	std::set<std::string> MaterialAges::Led(const TribeContext& ctx)
+	{
+		std::set<std::string> out;
+		const std::vector<MaterialAge>* ages = Ages(ctx);
+		const TechTree* tree = ctx.Knowledge.Techs();
+		if (!ages || !tree) return out;
+		const int last = std::min(Current(ctx) + 1, static_cast<int>(ages->size()) - 1);
+		for (int i = 0; i <= last; ++i)
+		{
+			if (Reached(ctx, i)) continue;
+			const MaterialAge& age = (*ages)[static_cast<size_t>(i)];
+			if (!std::all_of(age.Materials.begin(), age.Materials.end(), [&](const std::string& m) { return Found(ctx, m); })) continue;
+			const std::string tech = OpenTech(ctx, age);
+			const TechDef* def = tech.empty() ? nullptr : tree->Find(tech);
+			if (!def || ctx.Knowledge.TierOf(tech) > ctx.Knowledge.OpenTier() + 1) continue;
+			if (std::all_of(def->Requires.begin(), def->Requires.end(), [&](const std::string& r) { return ctx.Knowledge.Clan().count(r) != 0; })) out.insert(tech);
+		}
+		return out;
+	}
+
 	std::string MaterialAges::Goal(const TribeContext& ctx)
 	{
 		const std::vector<MaterialAge>* ages = Ages(ctx);

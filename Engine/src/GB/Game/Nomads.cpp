@@ -1,10 +1,12 @@
 #include "GB/Game/Nomads.h"
 #include "GB/Core/Jobs.h"
+#include "GB/Gameplay/Techs.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <set>
 #include <sstream>
 
 namespace GB
@@ -214,6 +216,71 @@ namespace GB
 		return k >= 0 && k < kBandSkillCount ? ids[k] : "";
 	}
 
+	// ---- The ages of the material ---------------------------------------------------------------------------------------------------------
+
+	std::vector<NomadAge> NomadAgesFrom(const TechTree& tree, std::string* left)
+	{
+		std::vector<NomadAge> out;
+		std::set<std::string> modelled;   // the techniques this phase knows of: the skills and the ages already in the ladder
+		for (int k = 0; k < kBandSkillCount; ++k) modelled.insert(BandSkillTech(static_cast<BandSkill>(k)));
+		auto skip = [&](const MaterialAge& age, const std::string& why) { if (left) *left += age.Id + ": " + why + "\n"; };
+		for (const MaterialAge& age : tree.Rules.Ages)
+		{
+			const TechDef* def = nullptr;
+			for (const std::string& t : age.Techs)
+				if ((def = tree.Find(t)) != nullptr) break;
+			if (!def) { skip(age, "no technology of it in the tree"); continue; }
+			if (def->Tier < 0) { skip(age, def->Id + " has no step of the tree yet"); continue; }
+			NomadAge a;
+			a.Id = age.Id;
+			a.Tech = def->Id;
+			a.Requires = def->Requires;
+			a.Tier = def->Tier;
+			std::string missing;
+			for (const std::string& m : age.Materials)
+			{
+				bool found = false;
+				for (int k = 0; k < kWorldMaterialCount && !found; ++k)
+					if (m == WorldMaterialItem(static_cast<WorldMaterial>(k))) { a.Materials |= MaterialBit(static_cast<WorldMaterial>(k)); found = true; }
+				if (!found) missing += (missing.empty() ? "" : ", ") + m;
+			}
+			if (!missing.empty() || a.Materials == 0) { skip(age, "material " + (missing.empty() ? std::string("-") : missing) + " is not on the plan"); continue; }
+			a.Complexity = Complexity(tree, def->Id);   // (the tree's default when it gives none)
+			for (int k = 0; k < kBandSkillCount; ++k)
+				if (a.Tech == BandSkillTech(static_cast<BandSkill>(k))) a.Skill = k;
+			// smelting is one of the seven skills, but no longer learnt by camping by copper: it is worked out in a village with ore at hand
+			a.Studied = a.Skill < 0 || a.Skill == static_cast<int>(BandSkill::Smelting);
+			// (a skill of the land is learnt from the land as before: what the tree says it requires is not asked on the large map)
+			std::string unknown;
+			if (a.Studied)
+				for (const std::string& r : a.Requires)
+					if (!modelled.count(r)) unknown += (unknown.empty() ? "" : ", ") + r;
+			if (!unknown.empty()) { skip(age, def->Id + " requires " + unknown + ", not modelled on the large map"); continue; }
+			modelled.insert(a.Tech);
+			out.push_back(std::move(a));
+		}
+		return out;
+	}
+
+	const char* NomadGoodName(int good)
+	{
+		if (good == kGoodFood) return "food";
+		if (good == kGoodKnowledge) return "knowledge";
+		const int m = good - kGoodMaterial;
+		return m >= 0 && m < kWorldMaterialCount ? WorldMaterialName(static_cast<WorldMaterial>(m)) : "";
+	}
+
+	const char* OreRouteName(OreRoute r)
+	{
+		switch (r)
+		{
+		case OreRoute::Land: return "own land";
+		case OreRoute::Expedition: return "expedition";
+		case OreRoute::Trade: return "trade";
+		default: return "";
+		}
+	}
+
 	// ---- The world -----------------------------------------------------------------------------------------------------------------------
 
 	NomadWorld::NomadWorld(const WorldSummary& world, const NomadParams& params) : m_World(world), m_Params(params)
@@ -235,7 +302,347 @@ namespace GB
 				if (d <= reach) m_Offsets.push_back({ di, dj, d });
 			}
 		std::stable_sort(m_Offsets.begin(), m_Offsets.end(), [](const Offset& a, const Offset& b) { return a.Distance < b.Distance; });
+		BuildDeposits();
 		Place();
+	}
+
+	// The nearest deposit of each material from every cell: two sweeps of a chamfer over the grid, each cell taking its neighbours' nearest
+	// deposit when it is nearer (close to exact on a grid; the reports and the scores of sites need no better).
+	void NomadWorld::BuildDeposits()
+	{
+		constexpr uint32_t none = 0xffffffffu;
+		const size_t count = static_cast<size_t>(m_N) * m_N;
+		m_Deposit.assign(kWorldMaterialCount, {});
+		Jobs::ForEach(static_cast<size_t>(kWorldMaterialCount), [&](size_t mk)
+		{
+			const MaterialMask bit = MaterialBit(static_cast<WorldMaterial>(mk));
+			std::vector<uint32_t> near(count, none);
+			bool any = false;
+			for (uint32_t j = 0; j < m_N; ++j)
+				for (uint32_t i = 0; i < m_N; ++i)
+					if (m_World.At(i, j).Materials & bit) { near[Index(i, j)] = static_cast<uint32_t>(Index(i, j)); any = true; }
+			if (!any) return;
+			auto d2 = [&](uint32_t i, uint32_t j, uint32_t c)
+			{
+				const int di = static_cast<int>(i) - static_cast<int>(c % m_N), dj = static_cast<int>(j) - static_cast<int>(c / m_N);
+				return di * di + dj * dj;
+			};
+			auto relax = [&](uint32_t i, uint32_t j, int ni, int nj)
+			{
+				if (ni < 0 || nj < 0 || ni >= static_cast<int>(m_N) || nj >= static_cast<int>(m_N)) return;
+				const uint32_t c = near[Index(static_cast<uint32_t>(ni), static_cast<uint32_t>(nj))];
+				if (c == none) return;
+				uint32_t& here = near[Index(i, j)];
+				if (here == none || d2(i, j, c) < d2(i, j, here)) here = c;
+			};
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				for (uint32_t j = 0; j < m_N; ++j)
+					for (uint32_t i = 0; i < m_N; ++i)
+					{
+						const int ii = static_cast<int>(i), jj = static_cast<int>(j);
+						relax(i, j, ii - 1, jj); relax(i, j, ii, jj - 1); relax(i, j, ii - 1, jj - 1); relax(i, j, ii + 1, jj - 1);
+					}
+				for (uint32_t j = m_N; j-- > 0;)
+					for (uint32_t i = m_N; i-- > 0;)
+					{
+						const int ii = static_cast<int>(i), jj = static_cast<int>(j);
+						relax(i, j, ii + 1, jj); relax(i, j, ii, jj + 1); relax(i, j, ii + 1, jj + 1); relax(i, j, ii - 1, jj + 1);
+					}
+			}
+			m_Deposit[mk] = std::move(near);
+		}, 1);
+	}
+
+	float NomadWorld::DepositDistance(glm::vec2 p, WorldMaterial m) const
+	{
+		const auto mk = static_cast<size_t>(m);
+		uint32_t i = 0, j = 0;
+		if (mk >= m_Deposit.size() || m_Deposit[mk].empty() || !CellAt(p, i, j)) return 1e9f;
+		const uint32_t c = m_Deposit[mk][Index(i, j)];
+		if (c == 0xffffffffu) return 1e9f;
+		return glm::length(m_World.CellCentre(c % m_N, c / m_N) - p);
+	}
+
+	int NomadWorld::AgeOf(const Band& b) const
+	{
+		for (int i = static_cast<int>(m_Params.Ages.size()) - 1; i >= 0; --i)
+			if (b.KnowsAge(i)) return i;
+		return -1;
+	}
+
+	std::string NomadWorld::AgeName(const Band& b) const
+	{
+		const int a = AgeOf(b);
+		return a >= 0 ? m_Params.Ages[static_cast<size_t>(a)].Id : std::string("-");
+	}
+
+	bool NomadWorld::KnowsTech(const Band& b, const std::string& tech) const
+	{
+		for (int k = 0; k < kBandSkillCount; ++k)
+			if (tech == BandSkillTech(static_cast<BandSkill>(k)) && b.Knows(static_cast<BandSkill>(k))) return true;
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+			if (m_Params.Ages[i].Tech == tech && b.KnowsAge(static_cast<int>(i))) return true;
+		return false;
+	}
+
+	bool NomadWorld::StudiedSkill(BandSkill s) const
+	{
+		for (const NomadAge& a : m_Params.Ages)
+			if (a.Skill == static_cast<int>(s) && a.Studied) return true;
+		return false;
+	}
+
+	void NomadWorld::UpdateLand(Band& b)
+	{
+		b.Land = 0;
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(b.Position, ci, cj)) return;
+		const float radius = VillageRadius(b);
+		for (const Offset& o : m_Offsets)
+		{
+			if (o.Distance > radius) break;
+			const int ii = static_cast<int>(ci) + o.Di, jj = static_cast<int>(cj) + o.Dj;
+			if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+			const SummaryCell& c = m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+			if (c.Land()) b.Land |= c.Materials;
+		}
+	}
+
+	bool NomadWorld::CanStudy(const Band& b, int age) const
+	{
+		if (age < 0 || age >= static_cast<int>(m_Params.Ages.size()) || b.KnowsAge(age) || b.State != BandState::Settled || b.Bandit) return false;
+		const NomadAge& a = m_Params.Ages[static_cast<size_t>(age)];
+		if (!a.Studied) return false;
+		for (const std::string& r : a.Requires)
+			if (!KnowsTech(b, r)) return false;
+		return true;
+	}
+
+	MaterialMask NomadWorld::Wanted(const Band& b) const
+	{
+		MaterialMask want = 0;
+		bool next = false;
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+		{
+			const NomadAge& a = m_Params.Ages[i];
+			if (!a.Studied) continue;
+			if (b.KnowsAge(static_cast<int>(i))) want |= a.Materials;   // the upkeep of its tools
+			else if (!next && CanStudy(b, static_cast<int>(i))) { want |= a.Materials; next = true; }   // its next age
+		}
+		return want;
+	}
+
+	float NomadWorld::StudyDays(const NomadAge& a) const { return m_Params.AgeStudyDays * std::max(0.1f, a.Complexity); }
+
+	int NomadWorld::StudiedAgesKnown(const Band& b) const
+	{
+		int n = 0;
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i) n += m_Params.Ages[i].Studied && b.KnowsAge(static_cast<int>(i)) ? 1 : 0;
+		return n;
+	}
+
+	void NomadWorld::AgeLearned(Band& b, int age, const std::string& route)
+	{
+		const NomadAge& a = m_Params.Ages[static_cast<size_t>(age)];
+		b.AgeTechs |= 1u << static_cast<unsigned>(age);
+		if (a.Skill >= 0) b.Skills |= 1u << static_cast<unsigned>(a.Skill);
+		b.Steps.push_back({ age, m_Day, route });
+		if (a.Studied) Log(b.Id, b.Name + " reaches the " + a.Id + " age: it works out " + a.Tech + " (" + route + ")");
+	}
+
+	void NomadWorld::SkillAges(Band& b, const std::string& route)
+	{
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+		{
+			const NomadAge& a = m_Params.Ages[i];
+			if (!a.Studied && a.Skill >= 0 && !b.KnowsAge(static_cast<int>(i)) && b.Knows(static_cast<BandSkill>(a.Skill))) AgeLearned(b, static_cast<int>(i), route);
+		}
+	}
+
+	// A day of a village of the ladder: it digs what it (or a partner along a road) wants from its own land, its tools wear, and it studies its
+	// next age while it has the ore, the craftsmen and what the technology requires.
+	void NomadWorld::StudyAges(Band& b)
+	{
+		if (m_Params.Ages.empty() || b.State != BandState::Settled || b.Bandit) return;
+		b.AgeStudy.resize(m_Params.Ages.size(), 0.0f);
+		b.AgeTaught.resize(m_Params.Ages.size(), 0.0f);
+		const MaterialMask want = Wanted(b);
+		MaterialMask demand = 0;   // what its partners along the roads want (and it might dig for them)
+		for (const NomadRoute& r : m_Routes)
+		{
+			const int other = r.A == b.Id ? r.B : (r.B == b.Id ? r.A : -1);
+			if (other < 0 || !m_Bands[static_cast<size_t>(other)].Alive() || Relation(b.Id, other) < 0.0f) continue;
+			demand |= Wanted(m_Bands[static_cast<size_t>(other)]);
+		}
+		if (Season() < 3)
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+			{
+				const MaterialMask bit = MaterialBit(static_cast<WorldMaterial>(m));
+				if (!(b.Land & bit) || !((want | demand) & bit)) continue;
+				const float cap = m_Params.OreWant * ((demand & bit) ? 3.0f : 1.0f);
+				float& have = b.Goods[static_cast<size_t>(m)];
+				if (have >= cap) continue;
+				const float dug = std::min(cap - have, m_Params.DigPerDay * std::min(1.0f, b.Population / 30.0f));
+				have += dug;
+				b.OreBy[static_cast<size_t>(m)][static_cast<size_t>(OreRoute::Land)] += dug;
+			}
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+			if (m_Params.Ages[i].Studied && b.KnowsAge(static_cast<int>(i)))
+				for (int m = 0; m < kWorldMaterialCount; ++m)
+					if (m_Params.Ages[i].Materials & MaterialBit(static_cast<WorldMaterial>(m)))
+						b.Goods[static_cast<size_t>(m)] = std::max(0.0f, b.Goods[static_cast<size_t>(m)] - m_Params.OreUpkeep * b.Population);
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+		{
+			if (!CanStudy(b, static_cast<int>(i))) continue;
+			const NomadAge& a = m_Params.Ages[i];
+			// craftsmen to spare (more for each age of the ladder) and the ore of the age at hand; the lowest age it can study, only
+			if (b.Specialists * b.Population < m_Params.SpecialistsPerAge * static_cast<float>(i)) break;
+			bool ore = true;
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+				if ((a.Materials & MaterialBit(static_cast<WorldMaterial>(m))) && b.Goods[static_cast<size_t>(m)] < m_Params.StudyOre) ore = false;
+			if (!ore) break;
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+				if (a.Materials & MaterialBit(static_cast<WorldMaterial>(m))) b.Goods[static_cast<size_t>(m)] -= m_Params.StudyOre;
+			b.AgeStudy[i] += 1.0f + m_Params.SpecialistYield * b.Specialists;
+			if (b.AgeStudy[i] < StudyDays(a)) break;
+			// how the ore came: by trade if any of its materials came mostly by trade, else by expedition, else from its own land
+			bool trade = false, expedition = false;
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+			{
+				if (!(a.Materials & MaterialBit(static_cast<WorldMaterial>(m)))) continue;
+				const auto& by = b.OreBy[static_cast<size_t>(m)];
+				const auto most = static_cast<OreRoute>(std::max_element(by.begin(), by.end()) - by.begin());
+				trade = trade || most == OreRoute::Trade;
+				expedition = expedition || most == OreRoute::Expedition;
+			}
+			const std::string source = trade ? "trade" : (expedition ? "expedition" : "own land");
+			AgeLearned(b, static_cast<int>(i), b.AgeTaught[i] >= 0.25f * StudyDays(a) ? "teaching, ore by " + source : source);
+			break;
+		}
+	}
+
+	// Once a year, at the end of spring: a party to the nearest deposit the village has seen of a material it wants and its land lacks.
+	void NomadWorld::Expedition(Band& b)
+	{
+		if (m_Params.Ages.empty() || b.State != BandState::Settled || b.Bandit || b.Population < 15.0f || b.YearSatisfaction < 0.75f) return;
+		const MaterialMask want = static_cast<MaterialMask>(Wanted(b) & ~b.Land);
+		if (!want) return;
+		uint32_t ci = 0, cj = 0;
+		if (!CellAt(b.Position, ci, cj)) return;
+		const float reach = m_Params.ExpeditionDays * m_Params.WalkPerDay;
+		const int r = static_cast<int>(std::ceil(reach / m_Cell));
+		const std::vector<uint8_t>& seen = m_Explored[static_cast<size_t>(b.Id)];
+		for (int m = 0; m < kWorldMaterialCount; ++m)
+		{
+			const MaterialMask bit = MaterialBit(static_cast<WorldMaterial>(m));
+			if (!(want & bit) || b.Goods[static_cast<size_t>(m)] >= m_Params.OreWant) continue;
+			int best = -1;
+			float bestD = reach;
+			for (int dj = -r; dj <= r; ++dj)
+				for (int di = -r; di <= r; ++di)
+				{
+					const int ii = static_cast<int>(ci) + di, jj = static_cast<int>(cj) + dj;
+					if (ii < 0 || jj < 0 || ii >= static_cast<int>(m_N) || jj >= static_cast<int>(m_N)) continue;
+					const size_t k = Index(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj));
+					if (!seen[k] || !(m_World.At(static_cast<uint32_t>(ii), static_cast<uint32_t>(jj)).Materials & bit)) continue;
+					const float d = std::sqrt(static_cast<float>(di * di + dj * dj)) * m_Cell;
+					if (d < bestD) { bestD = d; best = static_cast<int>(k); }
+				}
+			if (best < 0) continue;
+			const glm::vec2 site = m_World.CellCentre(static_cast<uint32_t>(best) % m_N, static_cast<uint32_t>(best) / m_N);
+			// the walk there, around the water and at the cost of the ground
+			std::vector<glm::vec2> path;
+			if (!FindPath(b.Position, site, path) || path.empty() || glm::length(path.back() - site) > 2.0f * m_Cell) continue;
+			float cost = 0.0f;
+			glm::vec2 last = b.Position;
+			for (const glm::vec2& p : path)
+			{
+				uint32_t i = 0, j = 0;
+				const float travel = CellAt(p, i, j) && m_World.At(i, j).Land() ? TravelAt(m_World.At(i, j), Index(i, j)) : 1.0f;
+				cost += glm::length(p - last) * travel;
+				last = p;
+			}
+			const float days = cost / m_Params.WalkPerDay;
+			if (days > m_Params.ExpeditionDays) continue;
+			const float party = std::clamp(std::round(0.1f * b.Population), 4.0f, 10.0f);
+			const float away = 2.0f * std::ceil(days) + m_Params.ExpeditionDig;
+			if (b.Stores < party * away) continue;
+			b.Stores -= party * away;
+			const float risk = 1.0f - std::pow(1.0f - m_Params.ExpeditionRisk, party * away);
+			const bool lost = Uniform(m_Params.Seed, 131u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(b.Id), static_cast<uint64_t>(m)) < risk;
+			if (lost) { b.Population = std::max(0.0f, b.Population - 1.0f); ++b.ExpeditionDead; }
+			b.Goods[static_cast<size_t>(m)] += party;
+			b.OreBy[static_cast<size_t>(m)][static_cast<size_t>(OreRoute::Expedition)] += party;
+			++b.Expeditions;
+			b.LastExpedition = site;
+			b.LastExpeditionDay = m_Day;
+			Log(b.Id, b.Name + " sends " + Fixed(party, 0) + " to dig " + WorldMaterialName(static_cast<WorldMaterial>(m)) + " " + Fixed(bestD * 0.001f, 1) + " km away (" +
+				Fixed(away, 0) + " days" + (lost ? ", one does not come back" : "") + ")");
+			return;   // one a year
+		}
+	}
+
+	// The ages' technologies pass between peoples too, but only to one that has the ore at hand (by any way): knowing without the material is not
+	// enough. A lesson brings the study a quarter of the way; the last day is the village's own (StudyAges: its craftsmen and its ore).
+	void NomadWorld::Teach(const Band& from, Band& to)
+	{
+		if (m_Params.Ages.empty()) return;
+		to.AgeStudy.resize(m_Params.Ages.size(), 0.0f);
+		to.AgeTaught.resize(m_Params.Ages.size(), 0.0f);
+		to.LastLesson.resize(m_Params.Ages.size(), -100000);
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+		{
+			const NomadAge& a = m_Params.Ages[i];
+			if (!a.Studied || !from.KnowsAge(static_cast<int>(i)) || !CanStudy(to, static_cast<int>(i))) continue;
+			if (m_Day - to.LastLesson[i] < m_Params.LessonEvery) continue;   // (a lesson takes a while to sink in)
+			bool ore = true;
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+				if ((a.Materials & MaterialBit(static_cast<WorldMaterial>(m))) && to.Goods[static_cast<size_t>(m)] < m_Params.StudyOre) ore = false;
+			if (!ore) continue;
+			const float lesson = std::min(m_Params.Lesson * StudyDays(a), std::max(0.0f, StudyDays(a) - 1.0f - to.AgeStudy[i]));
+			if (lesson <= 0.0f) continue;
+			to.LastLesson[i] = m_Day;
+			to.AgeStudy[i] += lesson;
+			to.AgeTaught[i] += lesson;
+			to.Got[kGoodKnowledge] += 1.0f;
+			m_Bands[static_cast<size_t>(from.Id)].Given[kGoodKnowledge] += 1.0f;
+		}
+	}
+
+	// The materials: what one has beyond its own wants goes to the other that wants it (and pays with food, if it has it).
+	void NomadWorld::TradeGoods(Band& x, Band& y, std::array<float, kNomadGoodCount>* moved)
+	{
+		if (m_Params.Ages.empty()) return;
+		const MaterialMask wx = Wanted(x), wy = Wanted(y);
+		for (int m = 0; m < kWorldMaterialCount; ++m)
+		{
+			const MaterialMask bit = MaterialBit(static_cast<WorldMaterial>(m));
+			for (int dir = 0; dir < 2; ++dir)
+			{
+				Band& giver = dir == 0 ? x : y;
+				Band& taker = dir == 0 ? y : x;
+				const MaterialMask wg = dir == 0 ? wx : wy, wt = dir == 0 ? wy : wx;
+				if (!(wt & bit)) continue;
+				const float surplus = giver.Goods[static_cast<size_t>(m)] - ((wg & bit) ? m_Params.OreWant : 0.0f);
+				const float deficit = m_Params.OreWant - taker.Goods[static_cast<size_t>(m)];
+				const float amount = std::min({ surplus, deficit, m_Params.TradeOre });
+				if (amount < 0.25f) continue;
+				giver.Goods[static_cast<size_t>(m)] -= amount;
+				taker.Goods[static_cast<size_t>(m)] += amount;
+				taker.OreBy[static_cast<size_t>(m)][static_cast<size_t>(OreRoute::Trade)] += amount;
+				const float pay = std::min(0.2f * taker.Stores, amount * m_Params.OrePrice);
+				taker.Stores -= pay;
+				giver.Stores += pay;
+				giver.Given[static_cast<size_t>(kGoodMaterial + m)] += amount;
+				taker.Got[static_cast<size_t>(kGoodMaterial + m)] += amount;
+				taker.Given[kGoodFood] += pay;
+				giver.Got[kGoodFood] += pay;
+				if (moved) { (*moved)[static_cast<size_t>(kGoodMaterial + m)] += amount; (*moved)[kGoodFood] += pay; }
+				if (giver.Given[static_cast<size_t>(kGoodMaterial + m)] <= amount + 1e-3f)
+					Log(giver.Id, giver.Name + " trades " + WorldMaterialName(static_cast<WorldMaterial>(m)) + " to " + taker.Name);
+			}
+		}
 	}
 
 	NomadWorld::Stock NomadWorld::Full(const SummaryCell& c, int season) const
@@ -317,6 +724,7 @@ namespace GB
 					band.Camps = 1;
 					band.CampSites.push_back(p);
 					band.Trail.push_back(p);
+					band.TrailDay.push_back(0);
 					m_Bands.push_back(band);
 					placed = true;
 				}
@@ -385,10 +793,29 @@ namespace GB
 		return true;
 	}
 
+	bool NomadWorld::Know(int band, const std::string& tech, const std::string& how)
+	{
+		if (band < 0 || band >= static_cast<int>(m_Bands.size()) || !m_Bands[static_cast<size_t>(band)].Alive()) return false;
+		Band& b = m_Bands[static_cast<size_t>(band)];
+		if (KnowsTech(b, tech)) return false;
+		for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+			if (m_Params.Ages[i].Tech == tech) { AgeLearned(b, static_cast<int>(i), how); return true; }
+		for (int k = 0; k < kBandSkillCount; ++k)
+			if (tech == BandSkillTech(static_cast<BandSkill>(k)))
+			{
+				b.Skills |= 1u << static_cast<unsigned>(k);
+				Log(b.Id, b.Name + " learns " + tech + " (" + how + ")");
+				SkillAges(b, how);
+				return true;
+			}
+		return false;
+	}
+
 	// ---- Scores --------------------------------------------------------------------------------------------------------------------------
 
-	SiteScore NomadWorld::EvaluateSite(glm::vec2 position, int self) const
+	SiteScore NomadWorld::EvaluateSite(glm::vec2 position, int self, int knower) const
 	{
+		if (knower == -2) knower = self;
 		SiteScore s;
 		uint32_t ci = 0, cj = 0;
 		if (!CellAt(position, ci, cj)) return s;
@@ -463,6 +890,28 @@ namespace GB
 		warn(SiteWarning::Crowded, s.Room < 0.5f);
 		warn(SiteWarning::Steep, centre.Travel > 2.2f);
 		warn(SiteWarning::Flooding, centre.Water == WorldWater::River);
+		// The metal of the ages, for a band that knows pottery: a deposit within the land, or (memory) one it has seen within an expedition's reach.
+		// Only on a site it could live on (it can farm, with water and food enough): the metal breaks a tie, it never makes up for the land.
+		if (!m_Params.Ages.empty() && s.CanFarm && !s.Has(SiteWarning::NoWater) && !s.Has(SiteWarning::LittleFood) && knower >= 0 && knower < static_cast<int>(m_Bands.size()) && m_Bands[static_cast<size_t>(knower)].Knows(BandSkill::Pottery))
+		{
+			MaterialMask metal = 0;
+			for (const NomadAge& a : m_Params.Ages) if (a.Studied) metal |= a.Materials;
+			if (s.Found & metal) s.Metal = 1.0f;
+			else
+			{
+				const float reach = m_Params.ExpeditionDays * m_Params.WalkPerDay;
+				const std::vector<uint8_t>& seen = m_Explored[static_cast<size_t>(knower)];
+				for (int m = 0; m < kWorldMaterialCount; ++m)
+				{
+					if (!(metal & MaterialBit(static_cast<WorldMaterial>(m))) || m_Deposit[static_cast<size_t>(m)].empty()) continue;
+					const uint32_t c = m_Deposit[static_cast<size_t>(m)][Index(ci, cj)];
+					if (c == 0xffffffffu || !seen[c]) continue;
+					const float d = glm::length(m_World.CellCentre(c % m_N, c / m_N) - position);
+					if (d < reach) s.Metal = std::max(s.Metal, 0.5f * (1.0f - d / reach));
+				}
+			}
+			s.Total += m_Params.MetalSite * s.Metal;
+		}
 		return s;
 	}
 
@@ -595,7 +1044,7 @@ namespace GB
 			if (order == BandOrderKind::Explore) plan = true;
 			else
 			{
-				// Auto: the AI's own settling first (never the player's: that is the player's choice).
+				// Auto: the AI's own settling first (the player's band's only while the player leaves it to itself: PlayerSettlesAuto).
 				// A band of the AI settles in spring (so there is time to clear the first fields), on the best site it knows, once it
 				// knows how to till and the site can be farmed; after three years of wandering, on a good site anyway.
 				if (b.Bandit)
@@ -612,7 +1061,8 @@ namespace GB
 					}
 					if (target >= 0 && bestD > 0.5f * kMeetDistance && SetOff(b, m_Bands[static_cast<size_t>(target)].Position)) continue;
 				}
-				bool settle = !b.Player && !b.Bandit && b.BestScore >= m_Params.SettleScore && season == 0 &&
+				// (the player's band too, with no order of the player's: NomadParams::PlayerSettlesAuto)
+				bool settle = (!b.Player || m_Params.PlayerSettlesAuto) && !b.Bandit && b.BestScore >= m_Params.SettleScore && season == 0 &&
 					((m_Day >= static_cast<int>(m_Params.SettleAfterDays) && b.Knows(BandSkill::Tillage)) ||
 					 (m_Day >= 120 && b.Knows(BandSkill::Tillage) && b.BestScore >= m_Params.SettleScore + 0.1f) || m_Day >= 3 * 365);
 				if (settle)
@@ -705,7 +1155,12 @@ namespace GB
 		Gather(b, radius);
 		if (b.State != BandState::Moving) ++b.CampDays;
 		Learn(b);
-		if (b.State == BandState::Settled) Farm(b);
+		if (b.State == BandState::Settled)
+		{
+			Farm(b);
+			StudyAges(b);
+			if (m_Day % 365 == 150) Expedition(b);
+		}
 		Live(b);
 	}
 
@@ -828,11 +1283,21 @@ namespace GB
 		b.Path.erase(b.Path.begin(), b.Path.begin() + static_cast<std::ptrdiff_t>(next));
 		b.Walked += walked * 0.001f;
 		Reveal(b, b.Position);
-		if (walked > 0.0f && b.Trail.size() < kMaxTrail) b.Trail.push_back(b.Position);
+		if (walked > 0.0f)
+		{
+			if (b.Trail.size() >= kMaxTrail)
+			{
+				// the oldest go (the map shows the last years of it: the old ones fade anyway)
+				b.Trail.erase(b.Trail.begin(), b.Trail.begin() + static_cast<std::ptrdiff_t>(kMaxTrail / 6));
+				b.TrailDay.erase(b.TrailDay.begin(), b.TrailDay.begin() + static_cast<std::ptrdiff_t>(std::min(b.TrailDay.size(), kMaxTrail / 6)));
+			}
+			b.Trail.push_back(b.Position);
+			b.TrailDay.push_back(m_Day);
+		}
 		if (b.Path.empty())
 		{
 			b.Destination = b.Position;
-			if (b.Settling && !b.Player && b.Order.Kind == BandOrderKind::Auto && EvaluateSite(b.Position, b.Id).Has(SiteWarning::Crowded))
+			if (b.Settling && (!b.Player || m_Params.PlayerSettlesAuto) && b.Order.Kind == BandOrderKind::Auto && EvaluateSite(b.Position, b.Id).Has(SiteWarning::Crowded))
 			{
 				// Another band settled here first: the AI camps and looks for another site.
 				b.Settling = false;
@@ -869,6 +1334,7 @@ namespace GB
 		b.Path.clear();
 		b.Site = EvaluateSite(b.Position, b.Id);
 		b.CampSites.push_back(b.Position);
+		UpdateLand(b);
 		Log(b.Id, b.Name + " settles at " + Fixed(b.Position.x, 0) + " " + Fixed(b.Position.y, 0) + ": score " + Fixed(b.Site.Total, 2) +
 			", warnings: " + b.Site.WarningsText() + (b.Site.CanFarm ? ", can farm" : ", cannot farm yet"));
 	}
@@ -973,6 +1439,7 @@ namespace GB
 			{
 				b.Skills |= 1u << static_cast<unsigned>(s);
 				Log(b.Id, b.Name + " learns " + BandSkillTech(s));
+				SkillAges(b, "the land");
 			}
 		};
 		for (int m = 0; m < kWorldMaterialCount; ++m)
@@ -982,6 +1449,7 @@ namespace GB
 			const BandSkill s = SkillOfMaterial(static_cast<WorldMaterial>(m), any);
 			if (!any) continue;
 			if (s == BandSkill::Smelting && (b.State != BandState::Settled || !b.Knows(BandSkill::Pottery))) continue;   // a kiln first
+			if (StudiedSkill(s)) continue;   // (with the ladder of ages: worked out in a village with ore at hand, StudyAges)
 			if (s == BandSkill::Tillage && season != 1 && season != 2) continue;   // the wild grain is watched as it ripens and seeds
 			if (s == BandSkill::Pottery && !b.Knows(BandSkill::Basketry) && b.State != BandState::Settled) continue;   // a lined basket first
 			const float part = static_cast<float>(share[static_cast<size_t>(m)]) / static_cast<float>(cells);
@@ -1014,7 +1482,8 @@ namespace GB
 				if (c.Land() && c.Fertility >= 0.35f) fertileHa += m_World.CellArea() * 100.0f * 0.5f;
 			}
 			const float most = std::min(b.Population * m_Params.FieldsPerPerson, fertileHa);
-			b.Fields = std::min(most, b.Fields + m_Params.ClearPerDay * b.Population * 0.5f);
+			const float tools = 1.0f + m_Params.AgeYield * static_cast<float>(StudiedAgesKnown(b));   // (metal axes clear faster)
+			b.Fields = std::min(most, b.Fields + m_Params.ClearPerDay * b.Population * 0.5f * tools);
 		}
 		if (doy == 210 && b.Fields > 0.0f)
 		{
@@ -1022,7 +1491,8 @@ namespace GB
 			const float fert = c ? std::max(0.2f, c->Fertility) : 0.2f;
 			// the local wild grain the fields were sown from (H4: a richer landrace gives more)
 			const float grain = c ? c->GrainQuality : 1.0f;
-			const float harvest = b.Fields * m_Params.FieldYield * fert * grain * (1.0f + m_Params.SpecialistYield * b.Specialists);   // (its specialists: Grow)
+			const float harvest = b.Fields * m_Params.FieldYield * fert * grain * (1.0f + m_Params.SpecialistYield * b.Specialists)   // (its specialists: Grow)
+				* (1.0f + m_Params.AgeYield * static_cast<float>(StudiedAgesKnown(b)));   // (and the sickles of its ages)
 			b.Harvests += harvest;
 			const float cap = b.Population * m_Params.VillageStoreDays * 1.25f;
 			b.Stores = std::min(cap, b.Stores + harvest);
@@ -1132,7 +1602,7 @@ namespace GB
 	}
 
 	// Two bands share what they know (each skill the other lacks comes a good way nearer) and the better fed gives some of its surplus.
-	void NomadWorld::Exchange(Band& x, Band& y, float warmth)
+	void NomadWorld::Exchange(Band& x, Band& y, float warmth, std::array<float, kNomadGoodCount>* moved)
 	{
 		auto teach = [&](const Band& from, Band& to)
 		{
@@ -1141,17 +1611,27 @@ namespace GB
 				const auto s = static_cast<BandSkill>(k);
 				if (!from.Knows(s) || to.Knows(s)) continue;
 				if (s == BandSkill::Smelting && to.State != BandState::Settled) continue;   // a furnace needs a village
+				if (StudiedSkill(s)) continue;   // (the ladder's: Teach, only with ore at hand)
 				float& d = to.Study[static_cast<size_t>(k)];
 				d += 0.25f * m_Params.LearnDays;
+				if (moved) (*moved)[kGoodKnowledge] += 1.0f;
+				to.Got[kGoodKnowledge] += 1.0f;
+				m_Bands[static_cast<size_t>(from.Id)].Given[kGoodKnowledge] += 1.0f;
 				if (d >= m_Params.LearnDays)
 				{
 					to.Skills |= 1u << static_cast<unsigned>(k);
 					Log(to.Id, to.Name + " learns " + BandSkillTech(s) + " from " + from.Name);
+					SkillAges(to, "teaching");
 				}
 			}
 		};
 		teach(x, y);
 		teach(y, x);
+		const float lessons = x.Got[kGoodKnowledge] + y.Got[kGoodKnowledge];
+		Teach(x, y);
+		Teach(y, x);
+		if (moved) (*moved)[kGoodKnowledge] += x.Got[kGoodKnowledge] + y.Got[kGoodKnowledge] - lessons;
+		TradeGoods(x, y, moved);
 		const float dx = x.Population > 0.0f ? x.Stores / x.Population : 0.0f, dy = y.Population > 0.0f ? y.Stores / y.Population : 0.0f;
 		Band& rich = dx >= dy ? x : y;
 		Band& poor = dx >= dy ? y : x;
@@ -1160,6 +1640,9 @@ namespace GB
 			const float give = 0.1f * rich.Stores;
 			rich.Stores -= give;
 			poor.Stores += give;
+			rich.Given[kGoodFood] += give;
+			poor.Got[kGoodFood] += give;
+			if (moved) (*moved)[kGoodFood] += give;
 		}
 		if (x.Trades == 0 || y.Trades == 0 || Relation(x.Id, y.Id) <= 0.0f) Log(x.Id, x.Name + " trades with " + y.Name);
 		++x.Trades;
@@ -1170,8 +1653,10 @@ namespace GB
 	// A raid: the stronger side (by people, fed or not; a village defends itself better) wins, takes stores and kills a few.
 	bool NomadWorld::Fight(Band& attacker, Band& defender, const char* what)
 	{
-		const float a = attacker.Population * (0.5f + 0.5f * std::min(1.0f, attacker.Satisfaction)) * (attacker.Bandit ? 1.3f : 1.0f);
-		const float d = defender.Population * (0.5f + 0.5f * std::min(1.0f, defender.Satisfaction)) * (defender.State == BandState::Settled ? 1.4f : 1.0f);
+		const float a = attacker.Population * (0.5f + 0.5f * std::min(1.0f, attacker.Satisfaction)) * (attacker.Bandit ? 1.3f : 1.0f)
+			* (1.0f + 0.1f * static_cast<float>(StudiedAgesKnown(attacker)));   // (metal blades)
+		const float d = defender.Population * (0.5f + 0.5f * std::min(1.0f, defender.Satisfaction)) * (defender.State == BandState::Settled ? 1.4f : 1.0f)
+			* (1.0f + 0.1f * static_cast<float>(StudiedAgesKnown(defender)));
 		const float roll = Uniform(m_Params.Seed, 97u + static_cast<uint64_t>(m_Day), static_cast<uint64_t>(attacker.Id), static_cast<uint64_t>(defender.Id));
 		const bool won = roll < a / std::max(1.0f, a + d);
 		Band& winner = won ? attacker : defender;
@@ -1302,7 +1787,7 @@ namespace GB
 					route = &m_Routes.back();
 				}
 				if (!route || rel < 0.0f || hungry) continue;   // no trade with a hostile neighbour, nor surplus when hungry
-				Exchange(x, y, 0.05f + 0.05f * (1.0f - overlap));
+				Exchange(x, y, 0.05f + 0.05f * (1.0f - overlap), &route->Goods);
 				++route->Trades;
 				for (const uint32_t k : route->Cells) m_Road[k] = std::min(1.0f, m_Road[k] + 0.05f);
 			}
@@ -1355,6 +1840,7 @@ namespace GB
 			o.BestScore = -1.0f;
 			o.CampSites.push_back(o.Position);
 			o.Trail.push_back(o.Position);
+			o.TrailDay.push_back(m_Day);
 			Log(b.Id, Fixed(o.Population, 0) + " of " + b.Name + ", hungry, take to banditry as the outlaws " + o.Name);
 			fresh.push_back(std::move(o));
 		}
@@ -1405,9 +1891,11 @@ namespace GB
 			// how good life is: fed through the year, warm, at peace, and what it knows
 			bool war = false;
 			for (const Band& o : m_Bands) war = war || (o.Id != b.Id && o.Alive() && AtWar(b.Id, o.Id));
-			int skills = 0;
+			int skills = 0, all = kBandSkillCount;
 			for (int k = 0; k < kBandSkillCount; ++k) skills += b.Knows(static_cast<BandSkill>(k)) ? 1 : 0;
-			b.Quality = std::clamp(0.5f * std::min(b.YearSatisfaction, 1.0f) + 0.2f * (1.0f - std::min(b.Cold, 1.0f)) + 0.15f * static_cast<float>(skills) / static_cast<float>(kBandSkillCount)
+			for (size_t i = 0; i < m_Params.Ages.size(); ++i)   // (the ladder's ages that are no skill: bronze)
+				if (m_Params.Ages[i].Skill < 0) { ++all; skills += b.KnowsAge(static_cast<int>(i)) ? 1 : 0; }
+			b.Quality = std::clamp(0.5f * std::min(b.YearSatisfaction, 1.0f) + 0.2f * (1.0f - std::min(b.Cold, 1.0f)) + 0.15f * static_cast<float>(skills) / static_cast<float>(all)
 				+ (war ? 0.0f : 0.15f), 0.0f, 1.0f);
 			b.Specialists = m_Params.SpecialistsMost * b.Quality * std::clamp((b.Population - 15.0f) / std::max(1.0f, m_Params.SpecialistsFull - 15.0f), 0.0f, 1.0f);
 			// the land: widened while it needs more (its fields fill what it has, or it went hungry) and its rule and its life let it
@@ -1422,6 +1910,7 @@ namespace GB
 				if (o.Id != b.Id && o.Alive() && o.State == BandState::Settled && glm::length(o.Position - b.Position) < 0.85f * (wider + VillageRadius(o))) { room = false; break; }
 			if (!room) continue;
 			b.Radius = wider;
+			UpdateLand(b);
 			Log(b.Id, b.Name + " widens the land it works to " + Fixed(wider * 0.001f, 1) + " km (quality of life " + Fixed(b.Quality, 2) + ", " + Fixed(100.0f * b.Specialists, 0) + "% specialists)");
 		}
 	}
@@ -1445,7 +1934,7 @@ namespace GB
 				const glm::vec2 p = b.Position + glm::vec2(std::cos(a), std::sin(a)) * r;
 				const SummaryCell* cell = CellPtr(p);
 				if (!cell || !cell->Land()) continue;
-				SiteScore s = EvaluateSite(p, -1);
+				SiteScore s = EvaluateSite(p, -1, b.Id);
 				for (const Band& f : fresh) s.Total -= glm::length(f.Position - p) < 2.0f * m_Params.SettledRadius ? 1.0f : 0.0f;
 				if (s.Has(SiteWarning::Crowded) || !s.CanFarm) continue;
 				if (s.Total > bestScore) { bestScore = s.Total; best = p; }
@@ -1462,6 +1951,16 @@ namespace GB
 			d.Stores = b.Stores * m_Params.FissionShare;
 			b.Stores -= d.Stores;
 			d.Skills = b.Skills;
+			d.AgeTechs = b.AgeTechs;
+			d.AgeStudy = b.AgeStudy;
+			d.AgeTaught = b.AgeTaught;
+			d.LastLesson = b.LastLesson;
+			d.Steps = b.Steps;
+			for (int m = 0; m < kWorldMaterialCount; ++m)
+			{
+				d.Goods[static_cast<size_t>(m)] = b.Goods[static_cast<size_t>(m)] * m_Params.FissionShare;
+				b.Goods[static_cast<size_t>(m)] -= d.Goods[static_cast<size_t>(m)];
+			}
 			d.Seen = b.Seen;
 			d.Study = b.Study;
 			d.Satisfaction = b.Satisfaction;
@@ -1472,6 +1971,7 @@ namespace GB
 			b.Fields -= d.Fields * 0.5f;   // the daughter clears new land; the mother's fields shrink with its people
 			d.CampSites.push_back(best);
 			d.Trail = { b.Position, best };
+			d.TrailDay = { m_Day, m_Day };
 			d.Walked = glm::length(best - b.Position) * 0.001f;
 			d.BestSite = best;
 			d.BestScore = bestScore;
@@ -1488,6 +1988,7 @@ namespace GB
 			Band& n = m_Bands.back();
 			n.Site = EvaluateSite(n.Position, n.Id);
 			Reveal(n, n.Position);
+			UpdateLand(n);
 			m_Relations[PairKey(parent, n.Id)] = 0.7f;
 		}
 	}
@@ -1503,6 +2004,7 @@ namespace GB
 				" at " + Fixed(b.Position.x, 0) + " " + Fixed(b.Position.y, 0) + ", people " + Fixed(b.Population, 1) + ", stores " +
 				Fixed(b.Population > 0.0f ? b.Stores / b.Population : 0.0f, 1) + " days, fed " + Fixed(b.Satisfaction, 2) + ", cold " + Fixed(b.Cold, 2) + ", walked " +
 				Fixed(b.Walked, 0) + " km, explored " + Fixed(b.ExploredKm2, 0) + " km2, order " + DescribeBandOrder(b.Order);
+			if (!m_Params.Ages.empty()) s += ", age " + AgeName(b);
 			if (b.State == BandState::Settled)
 				s += ", fields " + Fixed(b.Fields, 1) + " ha, land " + Fixed(VillageRadius(b) * 0.001f, 1) + " km, life " + Fixed(b.Quality, 2) + ", specialists " + Fixed(100.0f * b.Specialists, 0) + "%, grows " + VillageGrowthName(b.Growth);
 			s += "\n";
@@ -1557,6 +2059,42 @@ namespace GB
 			else if (b.Trades || b.Fights)
 				s += "- " + b.Name + ": " + std::to_string(b.Trades) + " tratos, " + std::to_string(b.Fights) + " peleas\n";
 		}
+		if (!m_Params.Ages.empty())
+		{
+			s += "\n## Edades del material\n\nEscalera (de rules/knowledge.json, técnicas del árbol de la colonia):";
+			for (size_t i = 0; i < m_Params.Ages.size(); ++i)
+				s += std::string(i ? "," : "") + " " + m_Params.Ages[i].Id + " (" + m_Params.Ages[i].Tech + (m_Params.Ages[i].Studied ? ", se estudia en el pueblo" : ", de la tierra") + ")";
+			s += ".\n\n| Banda | Edad | Pasos (día: edad, cómo) | Cobre más cercano (km) | Estaño más cercano (km) | Mineral a mano | Expediciones (muertos) | Mineral comprado | Mineral vendido | Lecciones dadas / recibidas |\n";
+			s += "|---|---|---|---|---|---|---|---|---|---|\n";
+			for (const Band& b : m_Bands)
+			{
+				if (b.Bandit) continue;
+				std::string steps, goods, bought, sold;
+				for (const NomadAgeStep& st : b.Steps)
+					if (m_Params.Ages[static_cast<size_t>(st.Age)].Studied) steps += (steps.empty() ? "" : "; ") + std::to_string(st.Day) + ": " + m_Params.Ages[static_cast<size_t>(st.Age)].Id + ", " + st.Route;
+				for (int m = 0; m < kWorldMaterialCount; ++m)
+				{
+					const auto k = static_cast<size_t>(m);
+					if (b.Goods[k] >= 0.5f) goods += (goods.empty() ? "" : ", ") + std::string(MaterialNameEs(m)) + " " + Fixed(b.Goods[k], 0);
+					if (b.Got[kGoodMaterial + k] >= 0.5f) bought += (bought.empty() ? "" : ", ") + std::string(MaterialNameEs(m)) + " " + Fixed(b.Got[kGoodMaterial + k], 0);
+					if (b.Given[kGoodMaterial + k] >= 0.5f) sold += (sold.empty() ? "" : ", ") + std::string(MaterialNameEs(m)) + " " + Fixed(b.Given[kGoodMaterial + k], 0);
+				}
+				const float cu = DepositDistance(b.Position, WorldMaterial::Copper), sn = DepositDistance(b.Position, WorldMaterial::Tin);
+				const std::string mother = b.Origin >= 0 ? " (hija de " + m_Bands[static_cast<size_t>(b.Origin)].Name + ": hereda sus pasos)" : std::string();
+				s += "| " + b.Name + mother + (b.Alive() ? "" : " (desaparecida)") + " | " + AgeName(b) + " | " + (steps.empty() ? "-" : steps) + " | " + (cu < 1e8f ? Fixed(cu * 0.001f, 1) : "-") +
+					" | " + (sn < 1e8f ? Fixed(sn * 0.001f, 1) : "-") + " | " + (goods.empty() ? "-" : goods) + " | " + std::to_string(b.Expeditions) + " (" + std::to_string(b.ExpeditionDead) + ") | " +
+					(bought.empty() ? "-" : bought) + " | " + (sold.empty() ? "-" : sold) + " | " + Fixed(b.Given[kGoodKnowledge], 0) + " / " + Fixed(b.Got[kGoodKnowledge], 0) + " |\n";
+			}
+			s += "\nLo que ha movido cada camino (comida en personas-día, lecciones, mineral en cargas):\n\n";
+			for (const NomadRoute& r : m_Routes)
+			{
+				std::string what;
+				for (int g = 0; g < kNomadGoodCount; ++g)
+					if (r.Goods[static_cast<size_t>(g)] >= 0.5f)
+						what += (what.empty() ? "" : ", ") + std::string(g == kGoodFood ? "comida" : g == kGoodKnowledge ? "lecciones" : MaterialNameEs(g - kGoodMaterial)) + " " + Fixed(r.Goods[static_cast<size_t>(g)], 0);
+				s += "- " + m_Bands[static_cast<size_t>(r.A)].Name + " - " + m_Bands[static_cast<size_t>(r.B)].Name + ": " + (what.empty() ? "nada" : what) + "\n";
+			}
+		}
 		s += "\n## Sucesos\n\n";
 		size_t shown = 0;
 		for (const NomadEvent& e : m_Events)
@@ -1583,6 +2121,9 @@ namespace GB
 		{
 			const int i[] = { b.Bandit ? 1 : 0, b.Origin, b.Trades, b.Fights, b.Raids };
 			h = Mix(h, i, sizeof i);
+			const int ages[] = { static_cast<int>(b.AgeTechs), b.Expeditions, b.ExpeditionDead, static_cast<int>(b.Steps.size()) };
+			h = Mix(h, ages, sizeof ages);
+			h = Mix(h, b.Goods.data(), sizeof(float) * b.Goods.size());
 		}
 		for (const auto& [key, r] : m_Relations)
 		{

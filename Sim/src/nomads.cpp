@@ -12,10 +12,14 @@
 // the ground around the player's band (4 km, 4 m a pixel).
 // --photos=5,100 takes a photo of every village (2 km, 2 m a pixel: GB/Game/NomadMap.h, RenderVillage) at the end of each year listed, into
 // photos/ with photos/index.tsv; tools/village_photos.py puts them side by side (each village then and now).
+// 2026-12-16: the ages of the material (NomadParams::Ages, from the tree's rules/knowledge.json; --no-ages: the seven skills alone, as before):
+// ages.tsv has a line per band every --ages-every years (5 by default): its age, people, fields and how far it is from copper and tin.
+// --player-waits: the player's band with no order never settles by itself (as before); --metal-site=X: NomadParams::MetalSite.
 #include "GB/Core/Jobs.h"
 #include "GB/Game/NomadMap.h"
 #include "GB/Game/Nomads.h"
 #include "GB/Game/SettleBridge.h"
+#include "GB/Gameplay/Techs.h"
 #include "GB/World/Plan/PlanChunks.h"
 #include "GB/World/Plan/WorldPlanImage.h"
 #include <algorithm>
@@ -84,6 +88,8 @@ int RunNomads(int argc, char** argv)
 	float chunkRadius = 0.0f;   // H6: 0 = no chunks
 	std::vector<int> photoYears;
 	int mapsEvery = 0;
+	int agesEvery = 5;
+	bool ages = true;
 	std::string out = "nomads", biomes = std::string(GB_ASSETS_DIR) + "/data/world/biomes.json", ordersPath;
 	for (int i = 1; i < argc; ++i)
 	{
@@ -99,6 +105,10 @@ int RunNomads(int argc, char** argv)
 		else if (NomadArg(argv[i], "--threads", v)) GB::Jobs::SetThreads(static_cast<uint32_t>(std::max(0, std::atoi(v.c_str()))));
 		else if (NomadArg(argv[i], "--maps-every", v)) mapsEvery = std::max(0, std::atoi(v.c_str()));
 		else if (NomadArg(argv[i], "--biomes", v)) biomes = v;
+		else if (NomadArg(argv[i], "--ages-every", v)) agesEvery = std::max(0, std::atoi(v.c_str()));
+		else if (!std::strcmp(argv[i], "--no-ages")) ages = false;
+		else if (!std::strcmp(argv[i], "--player-waits")) params.PlayerSettlesAuto = false;   // the player's band never settles by itself (as before 2026-12-16)
+		else if (NomadArg(argv[i], "--metal-site", v)) params.MetalSite = static_cast<float>(std::atof(v.c_str()));
 		else if (NomadArg(argv[i], "--photos", v))
 		{
 			std::stringstream list(v);
@@ -116,6 +126,8 @@ int RunNomads(int argc, char** argv)
 	}
 	GB::ScalePlanShapes(desc);
 
+	std::string agesLeft;
+	if (ages) params.Ages = GB::NomadAgesFrom(GB::DefaultTechs(), &agesLeft);
 	std::vector<ScriptedOrder> orders;
 	if (!ordersPath.empty() && !LoadOrders(ordersPath, orders)) return 1;
 	GB::WorldBiomeCatalog catalog;
@@ -160,7 +172,7 @@ int RunNomads(int argc, char** argv)
 	if (!photoYears.empty())
 	{
 		std::filesystem::create_directories(out + "/photos");
-		std::ofstream(out + "/photos/index.tsv") << "year\tid\tname\torigin\tpeople\tfields\tskills\ttrades\tfights\tallies\twars\tsettled\tbiome\tfile\n";
+		std::ofstream(out + "/photos/index.tsv") << "year\tid\tname\torigin\tpeople\tfields\tskills\ttrades\tfights\tallies\twars\tsettled\tbiome\tfile\tage\n";
 	}
 	auto takePhotos = [&]()
 	{
@@ -187,7 +199,21 @@ int RunNomads(int argc, char** argv)
 			if (plan.CellOf(b.Position.x, b.Position.y, ci, cj) && plan.Biome[plan.Index(ci, cj)] < catalog.Biomes.size()) biome = catalog.Biomes[plan.Biome[plan.Index(ci, cj)]].Name;
 			index << year << "\t" << b.Id << "\t" << b.Name << "\t" << (b.Origin >= 0 ? world.Bands()[static_cast<size_t>(b.Origin)].Name : "-") << "\t" << b.Population << "\t"
 				<< b.Fields << "\t" << (skills.empty() ? "-" : skills) << "\t" << b.Trades << "\t" << b.Fights << "\t" << allies << "\t" << wars << "\t" << b.SettledDay / 365
-				<< "\t" << biome << "\t" << name << "\n";
+				<< "\t" << biome << "\t" << name << "\t" << world.AgeName(b) << "\n";
+		}
+	};
+	if (agesEvery > 0) std::ofstream(out + "/ages.tsv") << "year\tid\tname\tstate\tage\tpeople\tfields\tcopper_km\ttin_km\texpeditions\tore_bought\n";
+	auto writeAges = [&]()
+	{
+		std::ofstream tsv(out + "/ages.tsv", std::ios::app);
+		for (const GB::Band& b : world.Bands())
+		{
+			if (b.Bandit) continue;
+			float bought = 0.0f;
+			for (int m = 0; m < GB::kWorldMaterialCount; ++m) bought += b.Got[static_cast<size_t>(GB::kGoodMaterial + m)];
+			tsv << world.Day() / 365 << "\t" << b.Id << "\t" << b.Name << "\t" << (b.Alive() ? GB::BandStateName(b.State) : "gone") << "\t" << world.AgeName(b) << "\t"
+				<< b.Population << "\t" << b.Fields << "\t" << world.DepositDistance(b.Position, GB::WorldMaterial::Copper) * 0.001f << "\t"
+				<< world.DepositDistance(b.Position, GB::WorldMaterial::Tin) * 0.001f << "\t" << b.Expeditions << "\t" << bought << "\n";
 		}
 	};
 	const auto t1 = std::chrono::steady_clock::now();
@@ -199,6 +225,7 @@ int RunNomads(int argc, char** argv)
 		world.Step();
 		streamChunks();
 		if (std::find(photoYears.begin(), photoYears.end(), world.Day() / 365) != photoYears.end() && world.Day() % 365 == 0) takePhotos();
+		if (agesEvery > 0 && world.Day() % (365 * agesEvery) == 0) writeAges();
 		if (mapsEvery > 0 && world.Day() % mapsEvery == 0)
 		{
 			char name[64];
@@ -247,6 +274,7 @@ int RunNomads(int argc, char** argv)
 				static_cast<double>(chunkPeakBytes) / 1048576.0, chunkSeconds, chunkWorstDay * 1000.0, GB::Jobs::Threads());
 			life += buf;
 		}
+		if (!agesLeft.empty()) life += "\n## Edades que aún no entran en el mapa grande\n\n```\n" + agesLeft + "```\n";
 		std::ofstream(out + "/report.md") << world.ReportMarkdown() << life;
 	}
 	std::ofstream(out + "/status.txt") << world.StatusText();
@@ -262,7 +290,7 @@ int RunNomads(int argc, char** argv)
 			if (!b.Alive() || b.State != GB::BandState::Settled) continue;
 			const GB::LocalWorldSpec local = GB::LocalWorldFor(plan, catalog, b.Position);
 			hand << "# " << b.Name << ": " << local.Biome << ", " << GB::WorldTypeName(local.Desc.Type) << " map, site " << b.Site.Total << "\n";
-			hand << "GBSim " << GB::HandoffArgs(desc, b, GB::SettlersOf(b), 30) << "\n";
+			hand << "GBSim " << GB::HandoffArgs(desc, b, GB::SettlersOf(world, b), 30) << "\n";
 		}
 	}
 	GB::WritePpm(GB::RenderNomadMap(plan, catalog, world, -1, 1, true), out + "/map_all.ppm");
