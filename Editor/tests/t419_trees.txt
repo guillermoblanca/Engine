@@ -1,0 +1,69 @@
+# T419 (ARRANQUE_NOMADA §D3.6, N-3): the trees felled do not grow back. Felled to the end a tree leaves a stump (nodes.json "onEmpty":
+# ResourceSystem::Turn) and gives tree seed to whoever felled it; the stump is dug out for a last piece of wood and goes. With arboriculture the
+# works plant a wood (`game works forest`, Earthworks.h) with the store's tree seed (a seedling) or saplings (a young tree); a seedling grows into
+# a young tree and a young tree into the tree of its kind, one season each ("growsInto", at the season's rate), and the growth goes through a
+# save. Headless: Editor --shell --hidden --step=60 --script=<this>, from the repository. Seed 5: the camp at (60, -76), Tree 408 a birch 8 m
+# away. The pictures go to ../documentation/img/t419/ (the folder must exist).
+shell new custom temperate 5 2 3
+wait 30
+weather clear snap
+# no arboriculture: the wood is refused, and says why
+qa expect "game works forest poly 64 -70 74 -70 74 -60 64 -60 spacing 4" "^cannot plant a wood: the clan does not know how to transplant a tree$"
+# a birch of the world felled to the end: a stump where it stood, and its seed for the clan
+qa expect "game fell 56.5 -83.3" "^scenery birch tree 408 is marked to fell"
+timescale 20
+wait 600
+qa expect "resources turned" "scenery birch tree 408 -> scenery stump 408"
+timescale 1
+camera 210 30 7 56.5 ground -83.3
+wait 5
+screenshot ../documentation/img/t419/stump.png
+colony inspect scenery_stump_408
+wait 1
+shot_ui ../documentation/img/t419/stump_card.png
+wait 1
+colony inspect clear
+qa expect "tribe status" "store: [^|]*tree_seed x[1-9]"
+# nothing grows back where it stood: neither the birch of the world nor a node
+qa expect "resources trees near 56.5 -83.3" "^Tree (?!408 )"
+qa expect "resources status" "^(?![\s\S]*scenery birch tree: [^;]*[\[ ]408:)"
+# with arboriculture (granted here) the wood is planted with the seed: a seedling for each
+knowledge grant clan arboriculture
+qa expect "game works forest poly 64 -70 74 -70 74 -60 64 -60 spacing 4" "^works 1 marked: plant a wood of [1-9][0-9]* saplings"
+timescale 20
+wait 600
+qa expect "tribe log 300" "plants [0-9]+ saplings? in works 1"
+qa expect "resources status" "planted seedling: [1-9][0-9]* nodes"
+timescale 1
+camera 200 40 5 67.7 ground -66.7
+colony inspect planted_seedling_1
+wait 5
+screenshot ../documentation/img/t419/seedlings.png
+shot_ui ../documentation/img/t419/seedling_card.png
+wait 2
+# a seedling grows into a young tree in 9600 s of growth (a season; nothing grows in winter): part of it, the game saved and loaded, the rest
+qa expect "resources grow 4500" "^4500 s of growth in (spring|summer)"
+qa expect "resources status" "planted seedling: [1-9][0-9]* nodes"
+save t419_trees
+load t419_trees
+wait 5
+# the felled birch did not come back with the load either
+qa expect "resources trees near 56.5 -83.3" "^Tree (?!408 )"
+qa expect "resources status" "^(?![\s\S]*scenery birch tree: [^;]*[\[ ]408:)"
+camera 210 30 7 56.5 ground -83.3
+wait 2
+screenshot ../documentation/img/t419/after_load.png
+camera 200 40 5 67.7 ground -66.7
+qa expect "resources status" "planted seedling: [1-9][0-9]* nodes"
+qa expect "resources grow 5500" "[1-9][0-9]* nodes changed"
+qa expect "resources turned" "planted seedling ([0-9]+) -> planted young tree \1"
+qa expect "resources status" "^(?![\s\S]*planted seedling:)"
+# ... and a young tree into the tree of its kind in another season
+qa expect "resources grow 10000" "[1-9][0-9]* nodes changed"
+qa expect "resources turned" "planted young tree ([0-9]+) -> planted (?!young)[a-z]+ tree \1"
+wait 5
+camera 200 30 12 67.7 ground -66.7
+wait 5
+screenshot ../documentation/img/t419/grown.png
+echo t419 trees: felled trees leave a stump and seed, and a planted wood grows through a save
+quit

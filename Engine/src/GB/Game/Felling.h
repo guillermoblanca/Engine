@@ -3,8 +3,8 @@
 // Scenery.h) are not nodes: there are thousands, and each node is an entity with its ability system. A tree becomes nodes only when it is
 // wanted (Make):
 //   - the node of its species (trees.json "node": oak_tree, spruce_tree, palm_tree...; the generic "tree" when the content has none), with
-//     FarmZones::Convert: it stands where the tree stood, drawn with the same tree, felled with an axe for wood and branches, and grows back
-//     unless it is a dead tree;
+//     FarmZones::Convert: it stands where the tree stood, drawn with the same tree, felled with an axe for wood and branches; it never grows back (T419): felled to the end it leaves a stump (nodes.json onEmpty,
+//     ResourceSystem::Turn) and gives tree seed (but a dead tree);
 //   - and the node of what it gives besides (trees.json "yield": tree_acorns, tree_nuts, tree_resin, tree_bast, tree_coconuts, palm_fronds,
 //     tree_fungus, dead_wood), at its foot ("scenery tree acorns 12" beside "scenery oak tree 12"): gathered by hand without felling the tree,
 //     and it grows back. What they give is of use in the game: acorns (acorn meal, a food, and tree seed), beech nuts, coconuts and bracket

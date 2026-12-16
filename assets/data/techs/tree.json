@@ -87,7 +87,7 @@
       "discovery": { "experiment": 0.06, "observe": 0.2, "teach": 0.2, "seconds": 40.0, "waste": 0.1 } },
     { "id": "plant_care", "name": "Plant care", "tier": 1, "branch": "field", "verbs": [ "transplant" ], "complexity": 0.3, "requires": [ "basketry" ], "recipes": [ "acorn_meal" ], "physical": { "materials": [ "acorn" ] },
       "discovery": { "experiment": 0.08, "observe": 0.25, "teach": 0.2, "seconds": 30.0, "waste": 0.2 } },
-    { "id": "arboriculture", "name": "Arboriculture", "tier": 3, "branch": "field", "verbs": [ "transplant_tree" ], "complexity": 0.5, "requires": [ "plant_care", "tillage" ], "recipes": [], "physical": { "materials": [ "acorn", "grain_seed" ] },
+    { "id": "arboriculture", "name": "Arboriculture", "tier": 2, "branch": "field", "verbs": [ "transplant_tree" ], "complexity": 0.5, "requires": [ "plant_care" ], "recipes": [], "physical": { "materials": [ "acorn", "grain_seed" ] },
       "discovery": { "experiment": 0.03, "observe": 0.0, "teach": 0.15, "seconds": 60.0, "waste": 0.0 } }
   ]
 }

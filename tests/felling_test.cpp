@@ -133,10 +133,21 @@ int GBTest_felling(int, char**)
 
 	// felled by the clan for its wood: the mark goes once it is empty
 	for (const TribeMember& m : t.Members()) if (m.Body) m.Body->Bag().Add(items, "stone_axe", 1);
-	for (int i = 0; i < 40 && t.Designations().MarkOf(node); ++i) run.Run(60.0);
+	for (int i = 0; i < 2400 && run.View().Gameplay->Find(node); ++i) run.Run(1.0);   // (T419: until it is felled to the end: then a stump, which the clan may dig out soon after)
 	const AbilitySystemComponent* felled = run.View().Gameplay->Find(node);
 	std::fprintf(stderr, "  after %.0f s: %s amount %d, mark %s\n", run.Clock(), node.c_str(), felled ? ResourceSystem::Amount(*felled) : -1, t.Designations().MarkOf(node) ? "still there" : "gone");
 	Check(!t.Designations().MarkOf(node), "the clan fells it");
+	// T419 (ARRANQUE_NOMADA §D3.6): felled to the end it does not grow back: a stump stands where it stood, and the clan has its seed
+	{
+		const std::string stump = ResourceSystem::TurnedName(node, own, "stump");
+		const AbilitySystemComponent* left = run.View().Gameplay->Find(stump);
+		int seeds = t.Store().Count("tree_seed");
+		for (const TribeMember& m : t.Members()) if (m.Body) seeds += m.Body->Bag().Count("tree_seed");
+		std::fprintf(stderr, "  felled: %s %s, %d tree seed with the clan\n", stump.c_str(), left ? "stands" : "missing", seeds);
+		Check(!felled && left && ResourceSystem::Amount(*left) == 1, "felled to the end, the tree is a stump where it stood (1 wood, dug out with the axe)");
+		Check(nodes.at(own).OnEmptyItem == "tree_seed" && seeds >= nodes.at(own).OnEmptyCount, "and whoever felled it got its tree seed");
+		Check(nodes.at(own).RegenSeconds <= 0.0f && nodes.at("stump").RegenSeconds <= 0.0f && nodes.at("stump").OnEmptyRemove, "neither the tree nor its stump grows back; the stump goes once dug out");
+	}
 
 	// ---- the clan's own: too few trees known by the camp and an axe -> the nearest of the world's trees become nodes
 	ForestryRules& f = t.Config.Econ.Forestry;
@@ -153,7 +164,7 @@ int GBTest_felling(int, char**)
 			if (tg.Name->rfind("scenery ", 0) != 0) continue;
 			for (const auto& [id, def] : nodes)
 				if (tg.System->HasTag("Resource.Node." + id))
-					n += food ? (def.Ability != "Chop" && t.IsFood(def.Item) ? 1 : 0) : (def.Ability == "Chop" ? 1 : 0);
+					n += food ? (def.Ability != "Chop" && t.IsFood(def.Item) ? 1 : 0) : (def.Ability == "Chop" && !def.OnEmptyRemove ? 1 : 0);   // (T419: a stump, dug out, is no tree)
 		}
 		return n;
 	};

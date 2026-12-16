@@ -295,7 +295,7 @@
   cada tipo de mundo, que `WorldGen` lee por índice (tamaños fijos: desert 3, common 7, temperate 3, sea 3, continent 16; la biblioteca de serie es el
   código de antes, bit a bit). `GeneratedWorld::TreeSpeciesIds` nombra cada receta y `SceneryProp::Species` la lleva a los clanes. Un nodo dibujado
   como árbol toma la especie del árbol del mundo más cercano (`ResourceGround::TreeVariantAt`). Cada especie tiene su nodo en `nodes.json`
-  (`oak_tree`, `spruce_tree`, `palm_tree`, `dead_tree`...: madera, ramas y rebrote propios; sin `spawn` por bioma: salen de los árboles del
+  (`oak_tree`, `spruce_tree`, `palm_tree`, `dead_tree`...: madera y ramas propias; sin `spawn` por bioma: salen de los árboles del
   mundo, y `UnplacedNodes` los cuenta). **Cualquier árbol del mundo se tala** (`GB/Game/Felling.h`): se convierte en el nodo de su especie solo
   cuando hace falta (`FarmZones::Convert`, T343 generalizado): el jugador con `game fell <x z> [prioridad]` o «Talar» en el radial sobre un árbol,
   y la IA con `economy.forestry` (`reach`, `want`, `batch`, `every`: si conoce menos de `want` árboles junto al campamento, convierte los más
@@ -311,7 +311,14 @@
   cargar por los nombres `scenery fallen trunk N`/`scenery young tree N`); radial «Coger el tronco»/«Coger las ramas» sobre el suelo;
   `visuals undergrowth near <x z>`; test de editor `editor_undergrowth`. Láminas: `python tools/tree_refs.py` (orden del editor `visuals trees list <fichero> | <x z variante>`) y `tools/biome_bench.py`, en
   `referencias/` (sin versionar). Tests `tree_library` y `felling`. Falta: estacionalidad de los productos (bellotas en otoño) y verlo en
-  una partida larga.
+  una partida larga. **Los árboles talados no vuelven** (T419, 2026-12-16, ARRANQUE_NOMADA §D3.6): ya no hay rebrote de madera (`regenSeconds` 0
+  en todos los árboles; `young_tree` repone 1 rama cada 300 s). Claves nuevas de `nodes.json`: `onEmpty` (`"remove"`, o `{becomes, gives}`) y
+  `growsInto` (`{node, seconds}`), que aplica `ResourceSystem::Turn` (lo llaman `SimRun::Frame` y `EditorApp::StepWorld`): un árbol vacío pasa
+  a `stump` (1 de madera con hacha, se va al vaciarse) y da `tree_seed` x2 a quien lo taló (`dead_tree`, nada). Con `arboriculture` (escalón 2,
+  solo `plant_care`) la obra `game works forest` planta un `young_tree` por plantón o un `seedling` por semilla, del morral o del almacén
+  (`Earthworks::Planting`; sin ninguno, «waits: …» en `game works`, `Earthworks::Waits`). Solo lo plantado crece (atributo `Grow`, guardado con
+  el nodo, a `SeasonClock::GrowthRate`): brote → árbol joven → árbol de la especie del sitio, 9600 s cada paso. `Felling::Supply` no cuenta
+  tocones. Órdenes `resources grow <s>` y `resources turned`; test de editor `Editor/tests/t419_trees.txt`.
 - **Cada nodo en su clima** (2026-12-09): el `spawn` de `nodes.json` lleva `"climates"` (zonas climáticas donde puede salir; la dominante
   del sitio) y `"warmth": [mín, máx]` (0 frío .. 1 caliente), aparte de los biomas. `ResourceGroundOf` da `Climate` y `Warmth`: un continente
   o un sitio del plan por sus campos de zona y temperatura; un mundo de un clima por su tipo (desierto: desert 0,85; isla y archipiélago:

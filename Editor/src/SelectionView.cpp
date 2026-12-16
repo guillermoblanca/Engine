@@ -917,6 +917,18 @@ namespace GB::Editor
 					}
 					ImGui::TextUnformatted(L.Text("needs: {0}", needs).c_str());
 					ImGui::TextUnformatted((d.RegenSeconds > 0.0f ? L.Text("regrows {0} every {1} s", d.Regen, static_cast<int>(d.RegenSeconds)) : L.Text("does not regrow")).c_str());
+					// T419 (ARRANQUE_NOMADA §D3.6): what it leaves once empty and what it grows into
+					auto nodeName = [&](std::string id) { std::replace(id.begin(), id.end(), '_', ' '); return L.Entity(id); };
+					if (!d.OnEmptyBecomes.empty())
+						ImGui::TextWrapped("%s", (d.OnEmptyItem.empty() ? L.Text("felled to the end it leaves {0}", nodeName(d.OnEmptyBecomes))
+							: L.Text("felled to the end it leaves {0} and gives {1} x{2}", nodeName(d.OnEmptyBecomes), itemName(d.OnEmptyItem), d.OnEmptyCount)).c_str());
+					else if (d.OnEmptyRemove) ImGui::TextUnformatted(L.Text("gone once it is empty").c_str());
+					if (!d.GrowsInto.empty() && asc->Attributes().Has(ResourceSystem::kGrowAttribute))
+					{
+						const float remaining = std::max(0.0f, d.GrowSeconds - asc->Attributes().Base(ResourceSystem::kGrowAttribute));
+						const float days = remaining / std::max(1.0f, m_Tribe.Config.Needs.DaySeconds);
+						ImGui::TextWrapped("%s", L.Text("grows into {0} in {1} days (not in winter)", nodeName(d.GrowsInto), L.Num(days, 1)).c_str());
+					}
 					// T270 (MODO_COLONIA §4.2): the clan gathers it first, whoever can (the UI only queues `game designate`)
 					if (const Clan* hand = m_Clans.Find(HandClan()); hand && hand->Folk && left > 0)
 					{

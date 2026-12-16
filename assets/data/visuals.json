@@ -170,6 +170,24 @@
           { "name": "Bare", "shape": "cylinder", "pos": [0, 1.6, 0], "rot": [0, 0, 20], "size": [0.03, 0.4, 0.01], "material": "bark_pale", "count": 2, "show": [-1, 0] }
         ]
       },
+      "stump": {
+        "variants": 3, "note": "T419: what a felled tree leaves: the tree's stump, cut face and chips (its felled parts), dug out for a last piece of wood",
+        "parts": [
+          { "name": "Stump", "shape": "cylinder", "size": [0.44, 0.45, 0.38], "material": "bark", "sides": 9 },
+          { "name": "Roots", "shape": "blob", "pos": [0, 0.05, 0], "size": [0.16, 0.12, 0.16], "material": "bark", "count": 4, "radius": 0.2, "detail": 0, "rough": 0.3 },
+          { "name": "Cut", "shape": "cylinder", "pos": [0, 0.45, 0], "size": [0.38, 0.02, 0.38], "material": "wood_cut", "sides": 9 },
+          { "name": "Chips", "shape": "box", "pos": [0, 0.02, 0], "size": [0.08, 0.02, 0.05], "material": "wood_cut", "count": 6, "layout": "scatter", "radius": 0.7, "jitter": 1.0 }
+        ]
+      },
+      "seedling": {
+        "variants": 3, "note": "T419: a tree planted from seed: a thin stem with a few small leaves; it grows into a young tree",
+        "parts": [
+          { "name": "Stem", "shape": "cylinder", "size": [0.05, 0.7, 0.025], "material": "bark", "sides": 6, "bend": 0.05 },
+          { "name": "Leaves", "shape": "blob", "pos": [0.03, 0.66, 0], "size": [0.16, 0.11, 0.16], "material": "leaves_young", "count": 4, "radius": 0.12, "detail": 1, "rough": 0.3, "jitter": 0.5 },
+          { "name": "Leaf", "shape": "blob", "pos": [0, 0.35, 0], "size": [0.1, 0.06, 0.1], "material": "leaves_young", "count": 2, "radius": 0.1, "detail": 1, "rough": 0.3, "jitter": 0.6 },
+          { "name": "Mound", "shape": "blob", "pos": [0, 0, 0], "size": [0.4, 0.07, 0.4], "material": "clod", "detail": 1, "rough": 0.3 }
+        ]
+      },
       "rock": {
         "variants": 3, "note": "a limestone boulder that breaks into smaller stones as it is mined, rubble when gone (glTF, art-book/models/src/era1_env_rock.py)",
         "parts": [

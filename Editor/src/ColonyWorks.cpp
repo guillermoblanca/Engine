@@ -474,6 +474,9 @@ namespace GB::Editor
 				{
 					ImGui::SameLine(0.0f, 12.0f);
 					ImGui::TextDisabled("%s", L.Text("{0} of {1} saplings", static_cast<int>(zone->Planted.size()), static_cast<int>(zone->Spots.size())).c_str());
+					// T419: why it waits (no arboriculture, or neither tree seed nor sapling in the store); `game works` says the same
+					if (const std::string why = t.Works().Waits(t.Context(), k.Selected); !why.empty())
+						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Waits: {0}", L.Text(why)).c_str());
 				}
 				ImGui::Separator();
 				if (ImGui::Button((L.Text("Remove the work") + "###worksremove").c_str())) { run("game works " + id + " remove"); run("colony works select off"); }

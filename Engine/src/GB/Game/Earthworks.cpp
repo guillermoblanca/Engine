@@ -217,7 +217,7 @@ namespace GB
 		{
 			if (const std::string why = ctx.ColonyDo->TechWhyNot("farm", "till"); !why.empty()) return { false, "cannot mark the work: the clan " + why };
 		}
-		else if (const std::string why = ctx.ColonyDo->TechWhyNot("transplant", ""); !why.empty()) return { false, "cannot plant a wood: the clan " + why };
+		else if (const std::string why = ctx.ColonyDo->TechWhyNot(kForestVerb, ""); !why.empty()) return { false, "cannot plant a wood: the clan " + why };
 		if (!ctx.Defs.count(kSapling) && kind == Kind::Forest) return { false, "the data has no sapling (" + std::string(kSapling) + ")" };
 
 		glm::vec2 origin;
@@ -573,7 +573,7 @@ namespace GB
 			if (open == m_Open.end() || open->second.empty()) continue;
 			if (z.What == Kind::Level && (!HasTool(ctx, m) || !ctx.ColonyDo->TechWhyNot("farm", "till").empty() || !ctx.Colony.Ground)) continue;
 			if (z.What == Kind::Clear && !ctx.ColonyDo->TechWhyNot("farm", "till").empty()) continue;
-			if (z.What == Kind::Forest && !ctx.ColonyDo->TechWhyNot("transplant", "").empty()) continue;
+			if (z.What == Kind::Forest && (!ctx.ColonyDo->TechWhyNot(kForestVerb, "").empty() || Planting(ctx, &m).empty())) continue;   // (T419: arboriculture, and seed or saplings)
 			const bool mine = m.Job == "earthwork" && m.Detail.rfind(name + "|", 0) == 0;
 			if (!mine && Workers(ctx, name) >= kMostWorkers) continue;
 			const std::vector<int> taken = Claimed(ctx, name, &m);
@@ -696,11 +696,15 @@ namespace GB
 			if (z.What == Kind::Forest)
 			{
 				if (z.Planted.count(p) || !ctx.World.Entities || !ctx.World.Gameplay) continue;
-				const auto def = ctx.Defs.find(kSapling);
+				// T419: a sapling planted is a young tree at once, a tree seed a seedling (nodes.json growsInto: it grows into a young tree, then a tree)
+				const std::string item = Planting(ctx, &m);
+				if (item.empty()) break;   // (nothing left to plant: the work waits, Report says why)
+				const char* node = item == kSaplingItem ? kSapling : kSeedling;
+				const auto def = ctx.Defs.find(node);
 				if (def == ctx.Defs.end()) continue;
 				const glm::vec2 at = z.Spots[static_cast<size_t>(p)];
 				ResourceSpot spot;
-				spot.Node = kSapling;
+				spot.Node = node;
 				spot.Position = glm::vec3(at.x, ctx.Do.GroundHeight() ? ctx.Do.GroundHeight()(at.x, at.y) : 0.0f, at.y);
 				const uint32_t h = Hash(static_cast<uint32_t>(m_PlantedCount + 1), 977u);
 				spot.Yaw = 360.0f * Unit(h);
@@ -719,8 +723,12 @@ namespace GB
 						if (e.Prop && e.Prop->Kind == PropKind::Tree) { spot.Variant = e.Prop->Variant; break; }
 				EntityId made = NullEntity;
 				for (int tries = 0; tries < 64 && made == NullEntity; ++tries) made = BuildNodeAt(*ctx.World.Entities, spot, def->second, ++m_PlantedCount, "planted ");
-				const Entity* e = ctx.World.Entities->Find(made);
+				Entity* e = ctx.World.Entities->Find(made);
 				if (!e || !e->Gameplay) continue;
+				// what it took: from the planter's bag first, then from the store
+				if (m.Body->Bag().Remove(item, 1) == 0) ctx.Store.Remove(item, 1);
+				// it grows (T419): the timer of its growsInto and the tree of the world that will draw it
+				if (!def->second.GrowsInto.empty()) ResourceSystem::Plant(*e, spot.Variant);
 				AbilitySystemComponent* a = ctx.World.Gameplay->Create(e->Name);
 				a->FromComponent(*e->Gameplay);
 				z.Planted.insert(p);
@@ -756,6 +764,27 @@ namespace GB
 		return true;
 	}
 
+	// ------------------------------------------------------------------ T419: what a wood is planted with
+	std::string Earthworks::Planting(const TribeContext& ctx, const TribeMember* m)
+	{
+		for (const char* item : { kSaplingItem, kSeed })
+		{
+			if (m && m->Body && m->Body->Bag().Count(item) > 0) return item;
+			if (ctx.Store.Count(item) > 0) return item;
+		}
+		return {};
+	}
+
+	std::string Earthworks::Waits(const TribeContext& ctx, const std::string& name) const
+	{
+		const Zone* z = Of(name);
+		if (!z || z->Done || z->What != Kind::Forest || z->Planted.size() >= z->Spots.size()) return {};
+		if (const std::string why = ctx.ColonyDo->TechWhyNot(kForestVerb, ""); !why.empty()) return "the clan " + why;
+		if (!Planting(ctx, nullptr).empty()) return {};
+		for (const TribeMember& m : ctx.Members) if (!m.Dead && !Planting(ctx, &m).empty()) return {};
+		return "no tree seed nor sapling in the store";
+	}
+
 	// ------------------------------------------------------------------ texts
 	std::string Earthworks::Report(const TribeContext& ctx, const std::string& name) const
 	{
@@ -774,6 +803,7 @@ namespace GB
 			const auto blocked = m_Blocked.find(name);
 			if (open != m_Open.end()) s += ", " + std::to_string(open->second.size()) + (z->What == Kind::Forest ? " to plant" : " patches left");
 			if (blocked != m_Blocked.end() && !blocked->second.empty()) s += " (" + std::to_string(blocked->second.size()) + " wait for something to be cleared)";
+			if (const std::string why = Waits(ctx, name); !why.empty()) s += ", waits: " + why;
 			const int n = Workers(ctx, name);
 			if (n > 0) s += ", " + std::to_string(n) + " at work";
 		}

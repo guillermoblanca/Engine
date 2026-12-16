@@ -1,6 +1,7 @@
 #include "GB/Gameplay/Resources.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Core/Seed.h"
+#include "GB/World/TreeLibrary.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -207,6 +208,16 @@ namespace GB
 				Part(w, id, name + " Ore 1", MeshShape::Sphere, { 0.45f, 0.75f, 0.5f }, { 0.4f, 0.3f, 0.3f }, { 0.25f, 0.6f, 0.5f });
 				Part(w, id, name + " Ore 2", MeshShape::Sphere, { -0.4f, 0.9f, 0.35f }, { 0.35f, 0.3f, 0.3f }, { 0.3f, 0.55f, 0.42f });
 				Part(w, id, name + " Ore 3", MeshShape::Sphere, { 0.1f, 0.5f, 0.75f }, { 0.3f, 0.25f, 0.2f }, { 0.55f, 0.45f, 0.25f });
+			}
+			else if (model == "stump")   // T419: what a felled tree leaves, its cut face pale on top
+			{
+				Part(w, id, name + " Stump", MeshShape::Cube, { 0.0f, 0.22f, 0.0f }, { 0.5f, 0.45f, 0.5f }, { 0.3f, 0.2f, 0.11f });
+				Part(w, id, name + " Cut", MeshShape::Cube, { 0.0f, 0.45f, 0.0f }, { 0.44f, 0.02f, 0.44f }, { 0.78f, 0.62f, 0.4f });
+			}
+			else if (model == "seedling")   // T419: a tree planted from seed, a thin stem and a few leaves (its parts are not of what is gathered: it holds nothing)
+			{
+				Part(w, id, name + " Stem", MeshShape::Cube, { 0.0f, 0.2f, 0.0f }, { 0.04f, 0.4f, 0.04f }, { 0.4f, 0.3f, 0.18f });
+				Part(w, id, name + " Leaves", MeshShape::Sphere, { 0.0f, 0.42f, 0.0f }, { 0.22f, 0.14f, 0.22f }, { 0.3f, 0.6f, 0.2f });
 			}
 			else   // a model this build does not know: a plain grey blob, so a node from a newer content file is still there to work
 				Part(w, id, name + " Rock", MeshShape::Sphere, { 0.0f, 0.4f, 0.0f }, { 1.0f, 0.8f, 1.0f }, { 0.5f, 0.5f, 0.5f });
@@ -500,6 +511,8 @@ namespace GB
 			node->Attributes().SetBase("Amount", static_cast<float>(have - take));
 			if (m_Yield && e.Instigator) m_Yield(e.Instigator->Name(), def->Item, take);
 			if (m_Yield && e.Instigator && !def->ExtraItem.empty() && ExtraRoll(*node, *def)) m_Yield(e.Instigator->Name(), def->ExtraItem, def->ExtraPerGather);   // (a tree's branches)
+			// T419: the gather that empties it gives what it gives then (a felled tree's seed), as any yield (Turn makes it its stump)
+			if (m_Yield && e.Instigator && have - take <= 0 && !def->OnEmptyItem.empty()) m_Yield(e.Instigator->Name(), def->OnEmptyItem, def->OnEmptyCount);
 		});
 	}
 
@@ -569,6 +582,121 @@ namespace GB
 				at.SetBase("Amount", static_cast<float>(std::min(def->Capacity, amount + std::max(1, def->Regen))));
 			}
 		}
+	}
+
+	// ------------------------------------------------------------------ T419: what a node turns into
+	void ResourceSystem::Plant(Entity& node, int variant)
+	{
+		if (!node.Gameplay) return;
+		std::vector<GameplayAttribute>& at = node.Gameplay->Attributes;
+		auto set = [&at](const char* name, float value)
+		{
+			for (GameplayAttribute& a : at) if (a.Name == name) { a.Value = value; return; }
+			at.push_back({ name, value, -1e9f, 1e9f });
+		};
+		set(kGrowAttribute, 0.0f);
+		set(kVariantAttribute, static_cast<float>(variant));
+	}
+
+	std::string ResourceSystem::TurnedName(const std::string& name, const std::string& from, const std::string& to)
+	{
+		std::string label = from, next = to;
+		std::replace(label.begin(), label.end(), '_', ' ');
+		std::replace(next.begin(), next.end(), '_', ' ');
+		const size_t at = name.rfind(label + " ");
+		if (at == std::string::npos || (at > 0 && name[at - 1] != ' ')) return {};
+		const std::string number = name.substr(at + label.size() + 1);
+		if (number.empty() || !std::all_of(number.begin(), number.end(), [](unsigned char c) { return c >= '0' && c <= '9'; })) return {};
+		return name.substr(0, at) + next + " " + number;
+	}
+
+	int ResourceSystem::Turn(GameplayWorld& gameplay, EntityWorld& entities, float dt, float rate) const
+	{
+		BindNew(gameplay);
+		static const std::string kGrow = kGrowAttribute;
+		struct Change { std::string Name; const ResourceNodeDef* From = nullptr; const ResourceNodeDef* To = nullptr; bool Grown = false; };
+		std::vector<Change> changes;
+		{
+			const std::vector<TaggedSystems::Entry>& nodes = m_Nodes.Of(gameplay);
+			const std::vector<NodeInfo>& infos = NodeInfos(gameplay);
+			for (size_t i = 0; i < nodes.size(); ++i)
+			{
+				const ResourceNodeDef* def = infos[i].Def;
+				if (!def || (def->GrowsInto.empty() && def->OnEmptyBecomes.empty() && !def->OnEmptyRemove)) continue;
+				AbilitySystemComponent& node = *nodes[i].System;
+				if (!def->GrowsInto.empty() && node.Attributes().Has(kGrow))
+				{
+					if (rate > 0.0f && dt > 0.0f) node.Attributes().AddBase(kGrow, dt * rate);
+					if (node.Attributes().Base(kGrow) >= def->GrowSeconds)
+					{
+						const auto to = m_Defs.find(def->GrowsInto);
+						if (to != m_Defs.end()) changes.push_back({ *nodes[i].Name, def, &to->second, true });
+					}
+					continue;   // (a growing node does not turn when empty: a seedling holds nothing)
+				}
+				if ((def->OnEmptyBecomes.empty() && !def->OnEmptyRemove) || Amount(node) > 0) continue;
+				const auto to = def->OnEmptyBecomes.empty() ? m_Defs.end() : m_Defs.find(def->OnEmptyBecomes);
+				changes.push_back({ *nodes[i].Name, def, to != m_Defs.end() ? &to->second : nullptr, false });
+			}
+		}
+		int turned = 0;
+		for (const Change& c : changes)
+		{
+			const EntityId id = entities.FindByName(c.Name);
+			const Entity* old = entities.Find(id);
+			AbilitySystemComponent* was = gameplay.Find(c.Name);
+			// where it stands, how it is turned and what tree of the world draws it (its crown's, or the one it was planted with)
+			ResourceSpot spot;
+			int variant = -1;
+			float scale = 1.0f;
+			if (old)
+			{
+				const glm::vec4 p = entities.WorldMatrix(id)[3];
+				spot.Position = { p.x, p.y, p.z };
+				spot.Yaw = old->Transform.Rotation.y;
+				for (const EntityId child : old->Children)
+					if (const Entity* part = entities.Find(child); part && part->Prop && part->Prop->Kind == PropKind::Tree)
+					{
+						variant = part->Prop->Variant;
+						scale = part->Transform.Scale.x;
+					}
+			}
+			if (variant < 0 && was && was->Attributes().Has(kVariantAttribute)) variant = static_cast<int>(std::lround(was->Attributes().Base(kVariantAttribute)));
+			const ResourceNodeDef* to = c.To;
+			// a grown tree is the node of its species, when the host says which the variant draws (a young oak grows into an oak)
+			if (to && c.Grown && to->Spawn.Prop == "tree" && to->Ability == "Chop" && m_Species && variant >= 0)   // (a tree felled for wood, not a young tree)
+				if (const std::string species = m_Species(variant); !species.empty())
+					if (const auto own = m_Defs.find(TreeNodeOf(species)); own != m_Defs.end() && own->second.Spawn.Prop == "tree") to = &own->second;
+			if (old) entities.Destroy(id);   // (its parts with it)
+			gameplay.Remove(c.Name);
+			++turned;
+			auto note = [this](std::string line) { m_Turned.push_back(std::move(line)); if (m_Turned.size() > kTurnedKept) m_Turned.erase(m_Turned.begin()); };
+			if (!to || !old) { note(c.Name + " goes"); continue; }   // ("remove": it goes)
+			spot.Node = to->Id;
+			spot.Variant = to->Spawn.Prop == "tree" ? variant : -1;
+			// the size: what grows takes the middle size of its kind (its spawn's scale); a stump keeps the tree's (its crown's)
+			spot.Scale = c.Grown ? 0.5f * (to->Spawn.ScaleMin + to->Spawn.ScaleMax) : std::clamp(scale, 0.5f, 1.6f);
+			std::string name = TurnedName(c.Name, c.From->Id, to->Id);
+			std::string prefix = "turned ";
+			int index = 1;
+			if (!name.empty())
+			{
+				const size_t space = name.rfind(' ');
+				index = std::atoi(name.c_str() + space + 1);
+				std::string label = to->Id;
+				std::replace(label.begin(), label.end(), '_', ' ');
+				prefix = name.substr(0, space - label.size());
+			}
+			EntityId made = NullEntity;
+			for (int k = 0; k < 64 && made == NullEntity; ++k) made = BuildNodeAt(entities, spot, *to, index + k * 1000000, prefix);   // (a name taken: another number)
+			Entity* e = entities.Find(made);
+			if (!e || !e->Gameplay) continue;
+			if (c.Grown && !to->GrowsInto.empty()) Plant(*e, variant);   // (it goes on growing: a young tree into a tree)
+			AbilitySystemComponent* a = gameplay.Create(e->Name);
+			a->FromComponent(*e->Gameplay);
+			note(c.Name + " -> " + e->Name);
+		}
+		return turned;
 	}
 
 	int ResourceSystem::Amount(const AbilitySystemComponent& node)

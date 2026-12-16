@@ -408,9 +408,35 @@ namespace GB::Editor
 					}
 				}
 			const int capacity = static_cast<int>(JNum(n, "capacity"));
-			if (capacity > 0)
-				e->Notes.push_back(JNum(n, "regen") > 0.0f ? Fact("Holds {0} at a time and grows back", { { Number(static_cast<float>(capacity)) } })
+			if (capacity > 0)   // (T419: it grows back by its regrowth's seconds, not by the units each regrowth gives)
+				e->Notes.push_back(JNum(n, "regenSeconds") > 0.0f ? Fact("Holds {0} at a time and grows back", { { Number(static_cast<float>(capacity)) } })
 					: Fact("Holds {0} and does not grow back", { { Number(static_cast<float>(capacity)) } }));
+			// T419 (ARRANQUE_NOMADA §D3.6): what it leaves once empty (a felled tree its stump and seed) and what it grows into
+			if (const auto oe = n.find("onEmpty"); oe != n.end())
+			{
+				if (oe->is_string() && oe->get<std::string>() == "remove") e->Notes.push_back(Fact("Gone once it is empty"));
+				else if (oe->is_object())
+				{
+					if (const std::string becomes = JStr(*oe, "becomes"); !becomes.empty())
+					{
+						e->Notes.push_back(Fact("Once empty it leaves {0}", { { Link("node:" + becomes) } }));
+						if (CodexEntry* left = entry("node:" + becomes)) left->Sources.push_back(Fact("Left by {0} once it is empty", { { Link("node:" + id) } }));
+					}
+					if (const auto g = oe->find("gives"); g != oe->end() && g->is_object())
+						if (const std::string got = JStr(*g, "item"); !got.empty())
+						{
+							ix.NodeItems[id].push_back(got);
+							e->Uses.push_back(Fact("Felled to the end it also gives {0}", { { Link("item:" + got, static_cast<int>(JNum(*g, "count", 1.0f))) } }));
+							if (CodexEntry* it = entry("item:" + got)) it->Sources.push_back(Fact("Given by {0} when it is felled to the end", { { Link("node:" + id) } }));
+						}
+				}
+			}
+			if (const auto gi = n.find("growsInto"); gi != n.end() && gi->is_object())
+				if (const std::string into = JStr(*gi, "node"); !into.empty())
+				{
+					e->Notes.push_back(Fact("Planted, it grows into {0} in {1} days (not in winter)", { { Link("node:" + into) }, { Number(std::round(JNum(*gi, "seconds") / daySeconds * 10.0f) / 10.0f) } }));
+					if (CodexEntry* grown = entry("node:" + into)) grown->Sources.push_back(Fact("Grows from {0} planted", { { Link("node:" + id) } }));
+				}
 			if (!req.empty()) e->Sources.push_back(Fact("Needs {0} to work it", { itemsTagged(req) }));
 			if (const auto sp = n.find("spawn"); sp != n.end() && sp->is_object())
 			{

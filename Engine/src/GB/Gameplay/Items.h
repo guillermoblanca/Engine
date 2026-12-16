@@ -238,6 +238,19 @@ namespace GB
 		ResourcePatchDef Patch;
 		ResourceSpawnDef Spawn;
 		ResourceTransplantDef Transplant;   // T325
+		// T419 (ARRANQUE_NOMADA §D3.6): what becomes of it once it is empty (ResourceSystem::Turn). "onEmpty": { "becomes": "stump", "gives":
+		// { "item": "tree_seed", "count": 2 } } puts the node `OnEmptyBecomes` in its place (a felled tree leaves a stump); "onEmpty": "remove"
+		// takes it away (a stump dug out). `OnEmptyItem` x `OnEmptyCount` goes to whoever empties it, as a gather's yield (a felled tree's seed).
+		std::string OnEmptyBecomes;
+		bool OnEmptyRemove = false;
+		std::string OnEmptyItem;
+		int OnEmptyCount = 0;
+		// T419: it grows into the node `GrowsInto` after `GrowSeconds` of growth at the season's rate ("growsInto": { "node", "seconds" }; a
+		// seedling into a young tree, a young tree into a tree). Only a node that carries the timer grows (the attribute kGrowAttribute: given to
+		// what is planted, ResourceSystem::Plant), so the wild young trees of the map stay as they are. A node with it may have a capacity of 0
+		// (a seedling gives nothing).
+		std::string GrowsInto;
+		float GrowSeconds = 0.0f;
 	};
 
 	class ResourceNode
