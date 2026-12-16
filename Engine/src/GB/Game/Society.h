@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "GB/Game/Newcomers.h"
 
 namespace GB
 {
@@ -136,6 +137,7 @@ namespace GB
 	{
 		LifeRules Life;
 		BirthRules Births;
+		NewcomerRules Newcomers;         // who comes from outside to a village that lives well (GB/Game/Newcomers.h)
 		std::map<std::string, GeneDef> Genes;
 		float Mutation = 0.06f;          // a child's gene moves up to this much from its parents' blend
 		std::map<std::string, TraitDef> Traits;

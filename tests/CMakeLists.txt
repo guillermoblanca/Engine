@@ -217,6 +217,7 @@ gb_test(yards yards_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${g
 gb_test(ensembles ensembles_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # building ensembles: data, which group stands, the planner, the bonuses in a clan
 gb_test(village_layout village_layout_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})   # the layout of a village: grammars, the plaza, buildings facing it, the measure
 gb_test(building_upgrades building_upgrades_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # buildings rebuilt better in place; the village and its reach grow with its people
+gb_test(newcomers newcomers_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # a village that lives well draws people from outside
 gb_test(world_lab world_lab_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # hundreds of abstract tribes on a large world's summary (GBSim --world-lab)
 gb_test(nomads nomads_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase: bands, orders, camps, settling (GBSim --nomads)
 gb_test(settle_bridge settle_bridge_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase to a local map and a full clan (GBSim --from-plan)

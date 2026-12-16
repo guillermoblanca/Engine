@@ -36,6 +36,18 @@
       "needsFire": true,
       "maxMembers": 200
     },
+    "newcomers": {
+      "note": "A settled village that lives well, with a bed for everyone, draws people from outside: a couple, or one to pair with its young.",
+      "every": 2.0,
+      "chance": 0.5,
+      "couple": 0.4,
+      "quality": 0.55,
+      "foodDays": 4.0,
+      "from": 6,
+      "most": 60,
+      "minAge": 16.0,
+      "maxAge": 30.0
+    },
     "genes": {
       "strength": {
         "mean": 0.5,

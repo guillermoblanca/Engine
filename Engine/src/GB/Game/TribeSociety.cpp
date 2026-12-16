@@ -64,11 +64,61 @@ namespace GB
 			clan.Shelter = true;
 		}
 		SocietyEvents(m_Society.Day(rules, clan));
+		Newcomers();
 		// the children grow (and who came of age stands at its full height)
 		for (TribeMember& m : m_Members)
 			if (!m.Dead && m.Body)
 				if (const Person* p = m_Society.Find(m.Name); p && p->Age < rules.Life.ChildUntil + 1.0f) m.Body->SetGrowth(m_Society.Growth(rules, m.Name));
 		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->OnSocietyDay(ctx); }   // T10 K5 (GB/Game/TribeExtension.h)
+	}
+
+	// Newcomers (GB/Game/Newcomers.h): a village that lives well draws a couple, or one to pair with its young; they bring nothing but themselves.
+	void Tribe::Newcomers()
+	{
+		const SocietyRules& rules = Config.Society;
+		const NewcomerRules& n = rules.Newcomers;
+		if (n.Every <= 0.0f || !m_Spawner) return;
+		const long long day = static_cast<long long>(WorldSeconds() / std::max(1.0f, Config.Needs.DaySeconds));
+		if (day % std::max(1LL, static_cast<long long>(std::lround(n.Every))) != 0) return;
+		NewcomerFacts f;
+		f.Settled = Settled();
+		for (const TribeMember& m : m_Members)
+		{
+			if (m.Dead || !m.Body) continue;
+			++f.Alive;
+			const Person* p = m_Society.Find(m.Name);
+			if (p && p->Partner.empty() && p->Age >= rules.Births.PairAge) ++(p->Female ? f.SingleWomen : f.SingleMen);
+		}
+		f.Unhoused = Housing().Count(HousingStatus::Homeless) + Housing().Count(HousingStatus::Beggar) + Housing().Count(HousingStatus::Outskirts);
+		f.Quality = QualityOfLife();
+		f.FoodDays = FoodDays();
+		const std::string key = m_ClanName + "|" + std::to_string(day);
+		const NewcomerArrival a = NewcomersToday(n, f, NewcomerRoll(key + "|come"), NewcomerRoll(key + "|couple"));
+		std::vector<std::string> came;
+		for (int i = 0; i < a.Count; ++i)
+		{
+			std::string name;
+			for (size_t k = m_Members.size(); name.empty(); ++k)
+			{
+				const std::string c = MemberName(Config.Work, k);
+				if (!m_Society.Find(c) && std::none_of(m_Members.begin(), m_Members.end(), [&](const TribeMember& x) { return x.Name == c; }) && !(m_NameTaken && m_NameTaken(c))) name = c;
+			}
+			const float angle = static_cast<float>(NewcomerRoll(key + "|" + name)) * 6.2832f;
+			ITribeBody* body = m_Spawner(name, Config.Economy.Camp + 6.0f * glm::vec2(std::cos(angle), std::sin(angle)), 1.0f);
+			if (!body) break;
+			const int female = a.Count == 2 ? i : a.Female;   // (a couple: a man and a woman)
+			m_Society.Admit(name, m_Society.Draft(rules, name, static_cast<uint32_t>(day), female, n.MinAge, n.MaxAge));
+			const std::vector<std::string> plan = PlanRoles(f.Alive + i + 1);
+			AddMember(name, plan.empty() ? std::string("forager") : plan.back(), body);
+			m_Members.back().Mind.Memory.Merge(m_Clan);   // the village tells it what it knows of the land
+			came.push_back(name);
+		}
+		if (came.size() == 2) m_Society.Marry(rules, came[0], came[1]);
+		for (const std::string& name : came)
+		{
+			const auto m = std::find_if(m_Members.begin(), m_Members.end(), [&](const TribeMember& x) { return x.Name == name; });
+			Say(*m, "comes to live in the village" + std::string(came.size() == 2 ? " with " + (name == came[0] ? came[1] : came[0]) : "") + ": " + a.Why);
+		}
 	}
 
 	void Tribe::SocietyEvents(const std::vector<SocietyEvent>& events)

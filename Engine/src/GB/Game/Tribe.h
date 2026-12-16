@@ -664,6 +664,7 @@ namespace GB
 		std::vector<KnowledgeAgent> KnowledgeView(bool lesson = false) const;   // lesson: with who teaches and learns how well (H9, H10)
 		// society (H9 + H10, TribeSociety.cpp): the clock of the days, the life events, the factors on the options, the events between members
 		void StepSociety(float dt);
+		void Newcomers();   // who comes from outside today (GB/Game/Newcomers.h)
 		void SocietyEvents(const std::vector<SocietyEvent>& events);
 		void Born(const std::string& mother, const std::string& father);
 		void SocietyFactors(const TribeMember& m, std::vector<UtilityOption>& options) const;

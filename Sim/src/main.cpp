@@ -865,7 +865,7 @@ int main(int argc, char** argv)
 				if (def.Name == s.Building) { pieces.push_back({ &def, s.Pos, s.Yaw, s.State.Done }); break; }
 		return pieces;
 	};
-	std::map<const GB::Tribe*, std::set<std::string>> rebuilt;   // in-place upgrades seen during the run
+	std::map<const GB::Tribe*, std::set<std::string>> rebuilt, arrived;   // in-place upgrades and newcomers seen during the run
 	auto tribesNow = [&run]
 	{
 		std::vector<const GB::Tribe*> now;
@@ -921,6 +921,7 @@ int main(int argc, char** argv)
 		if (report) for (const GB::Tribe* t : tribesNow())   // the log is a ring: keep each rebuilding as it happens
 			for (const std::string& line : t->Log())
 				if (const size_t at = line.find(" becomes "); at != std::string::npos && line.find(": ", at) != std::string::npos) rebuilt[t].insert(line);
+				else if (line.find(" comes to live in the village") != std::string::npos) arrived[t].insert(line);
 		if (report && run.Clans().Count() > 0) alerts.Look(run.Clans(), alertRules);   // T220: the god's alerts, read off the clans (nothing in the run reads them)
 		const std::vector<int> alive = AliveByClan(run);
 		peakAlive.resize(alive.size(), 0);
@@ -1027,6 +1028,7 @@ int main(int argc, char** argv)
 							if (upgrades <= 6) ups += (ups.empty() ? "" : "; ") + line.substr(7);
 						}
 					std::fprintf(stderr, "  upgrades: %d%s%s\n", upgrades, ups.empty() ? "" : ": ", ups.c_str());
+					std::fprintf(stderr, "  newcomers: %zu\n", arrived[t].size());
 				}
 				{   // the work places by their resource (BuildingDef::Works) and the houses of the households that work them (Tribe::HouseholdWork)
 					std::string works;

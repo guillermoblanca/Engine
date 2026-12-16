@@ -45,6 +45,9 @@
 - **El pueblo crece con su gente**: pasadas 8 personas, el alcance sube 2 m por persona (`reach.perPerson`, hasta 80 m) y las bandas de casas,
   oficios, almacenes y campos se alejan 0,8 m por persona (`layouts.growth`, hasta 30 m; la muralla sale con el borde, el núcleo no se mueve). Las mejoras son una necesidad más del planificador (`BuildingNeed::Upgrade`, urgencia 0,5; 1,8 la muralla si hubo asaltos).
   Línea `territory:` y `upgrades:` de `GBSim --report`; `GBSim --layout-at=4,10` guarda el plano en esos días.
+- **Recién llegados** (`GB/Game/Newcomers.h`, `newcomers` en `rules/society.json`): un pueblo asentado que vive bien (calidad, días de comida, cama
+  para todos) atrae cada 2 días, con probabilidad, una pareja o alguien solo que se empareja con sus jóvenes; cada pareja nueva pide su casa.
+  Línea `newcomers:` del informe; test `newcomers`. Las camas libres de una casa se prestan en todos los clanes, no solo en el del jugador.
 - Al añadir o cambiar edificios, actualizar `../documentation/01_diseno/PROGRESION.md` (§3 tabla y árbol, §4 tabla y recuento) y el recuento de `../documentation/02_tecnico/gameplay/ASENTAMIENTOS.md`.
 
 ## Piezas visuales (`visuals.json`)

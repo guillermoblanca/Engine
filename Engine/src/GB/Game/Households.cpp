@@ -220,7 +220,7 @@ namespace GB
 	// T388 (F5): the beds of the standing houses nobody sleeps in: a house nobody owns, all of it; also those its household
 	// leaves (a hut of five for one), after the household's own. In house order. H3 (UNI-2): a barracks' beds apart (`barracks`), as only an
 	// unattached adult takes one; with no `barracks` they count with the rest.
-	int Households::SpareBeds(const TribeContext& ctx, const TribePlacedList& placed, std::vector<std::pair<const TribePlaced*, int>>* beds,
+	int Households::SpareBeds(const TribeContext&, const TribePlacedList& placed, std::vector<std::pair<const TribePlaced*, int>>* beds,
 		std::vector<std::pair<const TribePlaced*, int>>* barracks) const
 	{
 		int n = 0;
