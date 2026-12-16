@@ -47,6 +47,13 @@ qa expect "resources status" "planted seedling: [1-9][0-9]* nodes"
 save t419_trees
 load t419_trees
 wait 5
+# the felled birch did not come back with the load either
+qa expect "resources trees near 56.5 -83.3" "^Tree (?!408 )"
+qa expect "resources status" "^(?![\s\S]*scenery birch tree: [^;]*[\[ ]408:)"
+camera 210 30 7 56.5 ground -83.3
+wait 2
+screenshot ../documentation/img/t419/after_load.png
+camera 200 40 5 67.7 ground -66.7
 qa expect "resources status" "planted seedling: [1-9][0-9]* nodes"
 qa expect "resources grow 5500" "[1-9][0-9]* nodes changed"
 qa expect "resources turned" "planted seedling ([0-9]+) -> planted young tree \1"
