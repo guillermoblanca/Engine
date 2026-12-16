@@ -111,6 +111,9 @@ namespace GB::Editor
 		}
 		std::string key = Lower(Spaced(base));
 		if (key.rfind("wild ", 0) == 0) key = key.substr(5);
+		// a thing of the world made a node on the fly (Felling, FarmZones: "scenery beech tree 21548"): its name alone, the number is the
+		// index of the world's tree and means nothing to the player
+		if (key.rfind("scenery ", 0) == 0) { key = key.substr(8); number.clear(); }
 		if (const auto it = m_Entities.find(key); it != m_Entities.end()) return it->second + number;
 		// an id of the data written as a detail ("cooking" while experimenting, "dried_berry" while making): its name
 		for (const char* kind : { "tech", "item", "building" })
