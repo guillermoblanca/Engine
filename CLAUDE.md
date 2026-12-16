@@ -142,7 +142,7 @@
   y `ClanMasonry` (por `TribeContext`) suma los bonos de `stones.json` según la parte de piedra de su tipo: defensa, conserva y `storeCap`
   de almacenes, calor y descanso bajo su techo, cultura cerca, curación junto al cuarzo, ánimo. Aspecto: materiales `masonry` en
   `visuals.json` (`base` se cambia por el `kind` de la piedra; `wash`, el barro de paredes, suelos y cúpulas, y `roof`, la paja, se dibujan con
-  el `wall` y el `roof` de esa piedra: sillería `ashlar` y losas `slabs` con su color; en las piezas glTF, con coordenadas proyectadas en
+  el `wall` y el `roof` de esa piedra: mampostería `rubble` (`rubble_veined` el mármol) y losas solapadas `slabs` con musgo, de su color; un suelo (primitiva de menos de 25 cm de alto) sigue de tierra; en las piezas glTF, con coordenadas proyectadas en
   hiladas, `VisualCache::Projected`; las obras de otra piedra no se instancian).
   `game stones`, línea `stones:` de `GBSim --report`, `building <id> [fase] [progreso] [x z] [nombre] [piedra]`. Falta: que la IA elija la
   piedra, la piedra en la ficha del edificio (UI), regenerar en Windows los hashes de `rocks` y las imágenes golden con rocas.

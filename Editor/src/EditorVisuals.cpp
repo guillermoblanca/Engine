@@ -308,6 +308,9 @@ namespace GB::Editor
 				if (const auto m = m_Visuals.Library.Materials.find(stone); m == m_Visuals.Library.Materials.end() || m->second.Masonry != "kind") return { false, "'" + stone + "' is not a kind of stone of the visuals (a material with masonry kind)" };
 			const EntityId e = BuildingVisuals::Build(w, id, phase, progress, name, NullEntity, { x, ground(x, z), z });
 			Entity& built = *w.Find(e);
+			if (built.Gameplay)   // (a site rebuilt under the same name forgets the stone it had: it is of this one, or of plain stone)
+				for (GameplayAttribute& at : built.Gameplay->Attributes)
+					if (at.Name.rfind("Built.", 0) == 0) at.Value = 0.0f;
 			if (!stone.empty())
 			{
 				if (!built.Gameplay) built.Gameplay.emplace();

@@ -51,7 +51,7 @@ sigue siendo lo primero. El orden es este: D0 y D1 hacen la primera hora, D5 fij
   - Piedras por tipo (2026-12-16, `GB/Game/Masonry.h`, `assets/data/stones.json`, test `stone_kinds`): cada roca del mundo es de una piedra
     (caliza, arenisca, granito, mármol, cuarzo, basalto, pizarra) según provincias geológicas (`geology` de `rocks.json`, por tipo de mundo y
     zona); se ve en su color y en el de la roca del terreno; da su bloque (más escombro `stone`) y es más dura de picar (`hardness`: golpes de
-    más, menos con mejor herramienta). Un edificio recuerda la piedra con que se hizo (`Built.<objeto>`), la luce (paredes de sillería y techos de losas de su color en lugar de barro y paja: materiales `masonry`, `wall`, `roof`) y da
+    más, menos con mejor herramienta). Un edificio recuerda la piedra con que se hizo (`Built.<objeto>`), la luce (paredes de mampostería y techos de losas solapadas de su color en lugar de barro y paja: materiales `masonry`, `wall`, `roof`) y da
     sus bonos (`stones.json`: granito defensa y conserva, basalto calor y defensa, pizarra descanso, mármol cultura y ánimo, cuarzo cultura y
     curación). `game stones`, línea `stones:` del informe, `building <id> ... [piedra]`.
 - **Falta:**

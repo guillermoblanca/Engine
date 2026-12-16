@@ -181,7 +181,8 @@ namespace GB
 				{
 					Material mat = k.Piece->Objects[i].Mat;
 					const KitPiece::Surface& s = k.Piece->Surfaces[i];
-					if (const std::string* to = dressed(s.Material))
+					// (a floor, flat and low, keeps its earth: only what stands is walled in stone)
+					if (const std::string* to = s.MaxY - s.MinY > 0.25f ? dressed(s.Material) : nullptr)
 					{
 						// (the glTF's daub or thatch drawn with the stone's wall or roof: its texture over the mesh's own UVs, no sway)
 						const VisualMaterial& v = m_Library.Materials.at(*to);
