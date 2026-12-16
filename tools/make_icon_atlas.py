@@ -101,6 +101,12 @@ CHROMA = {
         "node.flint_outcrop", "node.clay_bank", "node.copper_vein", "node.tin_vein",
         "node.iron_vein", "node.coal_seam", "node.salt_flat", "node.fishing_spot",
         "node.coastal", "node.bee_tree", "node.bird_nest", "node.old_bones"]),
+    # A54, lote 15.2: the trees and plants (the berry bush keeps its icon of world.jpg)
+    "nodes_plants.jpg": (4, 1.0, [
+        "node.tree", "node.conifer", "node.young_tree", "node.old_tree",
+        "node.dead_tree", "node.fallen_trunk", "node.fallen_branch", "",
+        "node.nut_tree", "node.fiber_grass", "node.reed_bed", "node.herb_patch",
+        "node.mushroom_ring", "node.roots", "node.wild_grain", "node.resin"]),
 }
 
 # A54: nodes that share the icon of their family (the same cell, another id): alias -> the id it copies
@@ -113,6 +119,13 @@ ALIASES = {
     "node.sand_bank": "node.salt_flat", "node.fish_shoal": "node.fishing_spot",
     "node.coral_head": "node.coastal", "node.kelp_bed": "node.coastal", "node.coconut_palm": "node.coastal",
     "node.palm_fronds": "node.coastal", "node.palm_tree": "node.coastal", "node.tree_coconuts": "node.coastal",
+    "node.oak_tree": "node.tree", "node.beech_tree": "node.tree", "node.birch_tree": "node.tree", "node.lime_tree": "node.tree",
+    "node.acacia_tree": "node.tree", "node.swamp_tree": "node.tree",
+    "node.pine_tree": "node.conifer", "node.fir_tree": "node.conifer", "node.spruce_tree": "node.conifer", "node.dwarf_conifer": "node.conifer",
+    "node.dead_wood": "node.dead_tree", "node.tree_nuts": "node.nut_tree", "node.oak_acorns": "node.nut_tree", "node.tree_acorns": "node.nut_tree",
+    "node.dune_grass": "node.fiber_grass", "node.wild_greens": "node.herb_patch", "node.tree_fungus": "node.mushroom_ring",
+    "node.root_patch": "node.roots", "node.wild_carrot": "node.roots", "node.wild_potato": "node.roots",
+    "node.pine_resin": "node.resin", "node.tree_resin": "node.resin", "node.tree_bast": "node.resin",
 }
 
 

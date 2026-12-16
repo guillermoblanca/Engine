@@ -1002,6 +1002,66 @@
    1152,
    1920
   ],
+  "node.tree": [
+   1280,
+   1920
+  ],
+  "node.conifer": [
+   1408,
+   1920
+  ],
+  "node.young_tree": [
+   1536,
+   1920
+  ],
+  "node.old_tree": [
+   1664,
+   1920
+  ],
+  "node.dead_tree": [
+   1792,
+   1920
+  ],
+  "node.fallen_trunk": [
+   1920,
+   1920
+  ],
+  "node.fallen_branch": [
+   0,
+   2048
+  ],
+  "node.nut_tree": [
+   128,
+   2048
+  ],
+  "node.fiber_grass": [
+   256,
+   2048
+  ],
+  "node.reed_bed": [
+   384,
+   2048
+  ],
+  "node.herb_patch": [
+   512,
+   2048
+  ],
+  "node.mushroom_ring": [
+   640,
+   2048
+  ],
+  "node.roots": [
+   768,
+   2048
+  ],
+  "node.wild_grain": [
+   896,
+   2048
+  ],
+  "node.resin": [
+   1024,
+   2048
+  ],
   "node.rock_small": [
    1280,
    1792
@@ -1081,6 +1141,98 @@
   "node.tree_coconuts": [
    768,
    1920
+  ],
+  "node.oak_tree": [
+   1280,
+   1920
+  ],
+  "node.beech_tree": [
+   1280,
+   1920
+  ],
+  "node.birch_tree": [
+   1280,
+   1920
+  ],
+  "node.lime_tree": [
+   1280,
+   1920
+  ],
+  "node.acacia_tree": [
+   1280,
+   1920
+  ],
+  "node.swamp_tree": [
+   1280,
+   1920
+  ],
+  "node.pine_tree": [
+   1408,
+   1920
+  ],
+  "node.fir_tree": [
+   1408,
+   1920
+  ],
+  "node.spruce_tree": [
+   1408,
+   1920
+  ],
+  "node.dwarf_conifer": [
+   1408,
+   1920
+  ],
+  "node.dead_wood": [
+   1792,
+   1920
+  ],
+  "node.tree_nuts": [
+   128,
+   2048
+  ],
+  "node.oak_acorns": [
+   128,
+   2048
+  ],
+  "node.tree_acorns": [
+   128,
+   2048
+  ],
+  "node.dune_grass": [
+   256,
+   2048
+  ],
+  "node.wild_greens": [
+   512,
+   2048
+  ],
+  "node.tree_fungus": [
+   640,
+   2048
+  ],
+  "node.root_patch": [
+   768,
+   2048
+  ],
+  "node.wild_carrot": [
+   768,
+   2048
+  ],
+  "node.wild_potato": [
+   768,
+   2048
+  ],
+  "node.pine_resin": [
+   1024,
+   2048
+  ],
+  "node.tree_resin": [
+   1024,
+   2048
+  ],
+  "node.tree_bast": [
+   1024,
+   2048
   ]
  }
 }
