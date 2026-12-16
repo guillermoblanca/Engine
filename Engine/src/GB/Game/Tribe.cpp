@@ -812,7 +812,7 @@ namespace GB
 	SitePlacement Tribe::Services::SitePlacementFor(const BuildingDef& def) const { return m_Tribe.SitePlacementFor(def); }
 	float Tribe::Services::VillageReach() const { return m_Tribe.VillageReach(); }
 	void Tribe::Services::VillageLayoutOf(LayoutFrame& out) const { out = m_Tribe.VillageFrame(); }
-	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) { return m_Tribe.StartSite(building, at, name, yawDegrees); }
+	std::string Tribe::Services::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees, const std::string& over) { return m_Tribe.StartSite(building, at, name, yawDegrees, over); }
 	void Tribe::Services::ForgetPlacements() { m_Tribe.ForgetPlacements(); }
 	const std::vector<TribeHousehold>& Tribe::Services::Households() const { return m_Tribe.Households(); }
 	bool Tribe::Services::StationAt(const std::string& station) const { return m_Tribe.StationAt(station); }

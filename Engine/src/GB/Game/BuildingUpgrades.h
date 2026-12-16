@@ -1,4 +1,5 @@
 #pragma once
+#include <glm/glm.hpp>
 #include <map>
 #include <string>
 
@@ -12,19 +13,21 @@ namespace GB
 
 	// Whether `better` does all `old` does: its station, its store, its work, and no effect lower.
 	bool UpgradeCovers(const BuildingDef& better, const BuildingDef& old);
+	// Whether `better` at `at` stands on `old` at `oldAt` (their footprints overlap): it is the old one rebuilt.
+	bool RebuildsOn(const BuildingDef& better, const glm::vec2& at, const BuildingDef& old, const glm::vec2& oldAt);
 	// Whether `old` is rebuilt in place here (not a house, not a food store).
 	bool UpgradesInPlace(const BuildingDef& old);
 	// What changes, for the log and the UI: "defense 1 -> 3, room 20 -> 30".
 	std::string UpgradeGains(const BuildingDef& better, const BuildingDef& old);
+	// How much better, to choose the first of several (defense counts double).
+	float UpgradeGain(const BuildingDef& better, const BuildingDef& old);
 	// The best building that rebuilds `old` in place among `defs` (nullptr: none).
 	const BuildingDef* BetterInPlace(const std::map<std::string, BuildingDef>& defs, const BuildingDef& old);
 
 	namespace BuildingUpgrades
 	{
-		// One upgrade at a time: the standing building with the biggest gain from a better one the clan knows and can pay. Returns false
-		// when none was started. Never for the player's clan (Start is its order).
-		bool Plan(TribeContext& ctx);
-		// Starts the upgrade of the standing building `site` ("" = started; else why not).
+		// Starts the upgrade of the standing building `site` on its spot ("" = started; else why not). The planner asks for it as a need
+		// (BuildingNeed::Upgrade); the player with `game upgrade`.
 		std::string Start(TribeContext& ctx, const std::string& site);
 		// A better building that stands on an old one's spot takes what it held and the old one comes down. Returns how many came down.
 		int Finish(TribeContext& ctx);

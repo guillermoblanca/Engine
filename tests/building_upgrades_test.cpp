@@ -57,8 +57,23 @@ int GBTest_building_upgrades(int, char**)
 		f.Known = [](const BuildingDef& d) { return d.Id == "palisade" || d.Id == "stone_wall" || d.Id == "longhouse"; };
 		auto wants = [&](const char* id) { for (const BuildingNeed& n : PlanBuildingNeeds(f)) if (n.Building == id) return true; return false; };
 		Check(wants("stone_wall") && !wants("palisade"), "knowing both, the clan raises the stone wall, not the palisade");
+		Check(!PlanBuildingNeeds(f).empty() && !PlanBuildingNeeds(f).front().Upgrade, "with nothing to rebuild, a new wall is a plain site");
 		f.Sites.push_back({ &defs.at("palisade"), { 0.0f, 20.0f }, true });
-		Check(!wants("stone_wall") && !wants("palisade"), "with a palisade standing, no wall is raised beside it: it is rebuilt in place");
+		const BuildingNeed* wall = nullptr;
+		const std::vector<BuildingNeed> needs = PlanBuildingNeeds(f);
+		for (const BuildingNeed& n : needs) if (n.Building == "stone_wall") wall = &n;
+		Check(wall && wall->Upgrade && wall->Near == glm::vec2(0.0f, 20.0f), "with a palisade standing, the wall is the palisade rebuilt in its place");
+		Check(!wants("palisade"), "and no second palisade");
+		f.Sites.push_back({ &defs.at("stone_wall"), { 0.0f, 20.0f }, false });
+		Check(!wants("stone_wall"), "one rebuilding at a time");
+		f.Sites.erase(f.Sites.end() - 2);   // the palisade came down; the wall stands
+		f.Sites.back().Done = true;
+		f.Known = [](const BuildingDef& d) { return d.Id == "palisade" || d.Id == "longhouse" || d.Id == "workbench"; };
+		f.StationThere = [](const std::string&) { return true; };
+		f.StationIsImprovised = [](const std::string&) { return true; };
+		Check(!wants("palisade"), "no palisade beside the wall that replaced it, even if the wall cannot be paid now");
+		f.Sites.push_back({ &defs.at("craft_lodge"), { 20.0f, 20.0f }, true });
+		Check(!wants("workbench"), "no workbench beside the craft lodge that replaced it");
 	}
 	// ---- growth
 	{

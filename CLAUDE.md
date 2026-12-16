@@ -42,8 +42,8 @@
   misma estación, almacén y oficio, ningún efecto menor) se levanta encima del viejo, que sigue sirviendo hasta que el nuevo está en pie. Casas y
   almacenes de comida siguen con lo suyo. Hoy: empalizada → muralla de piedra (`megaliths`), banco → taller, puesto de pesca → embarcadero, fragua
   → herrería. El jugador: `game upgrade [<edificio>]` y el botón «Mejorar a…» de la ficha. Test `building_upgrades`.
-- **El pueblo crece con su gente**: pasadas 12 personas, el alcance sube 2 m por persona (`reach.perPerson`, hasta 80 m) y las bandas de casas,
-  oficios, almacenes y campos se alejan 0,6 m por persona (`layouts.growth`, hasta 30 m; la muralla sale con el borde, el núcleo no se mueve).
+- **El pueblo crece con su gente**: pasadas 8 personas, el alcance sube 2 m por persona (`reach.perPerson`, hasta 80 m) y las bandas de casas,
+  oficios, almacenes y campos se alejan 0,8 m por persona (`layouts.growth`, hasta 30 m; la muralla sale con el borde, el núcleo no se mueve). Las mejoras son una necesidad más del planificador (`BuildingNeed::Upgrade`, urgencia 0,5; 1,8 la muralla si hubo asaltos).
   Línea `territory:` y `upgrades:` de `GBSim --report`; `GBSim --layout-at=4,10` guarda el plano en esos días.
 - Al añadir o cambiar edificios, actualizar `../documentation/01_diseno/PROGRESION.md` (§3 tabla y árbol, §4 tabla y recuento) y el recuento de `../documentation/02_tecnico/gameplay/ASENTAMIENTOS.md`.
 

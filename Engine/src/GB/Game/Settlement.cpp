@@ -438,14 +438,24 @@ namespace GB
 		return needs;
 	}
 
-	std::string Tribe::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees)
+	std::string Tribe::StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees, const std::string& over)
 	{
 		if (!m_Buildings || !m_Entities || !m_Gameplay) return "the tribe has no buildings";
 		const auto def = m_Buildings->find(building);
 		if (def == m_Buildings->end()) return "no building '" + building + "'";
 		if (const std::string wet = SiteInWater(def->second, at, SitePlacementFor(def->second).WaterDepth, yawDegrees); !wet.empty()) return "a " + def->second.Name + " cannot stand there: " + wet;   // T245 (the player's and the god's too)
 		// T260 (nobody builds on another footprint); T269: the footprint turned as it will stand
-		if (const std::string on = yawDegrees == 0.0f ? GroundFreeFor(*this, def->second, at) : GroundFree(BuildingGround(def->second, at, yawDegrees), TakenGround(*this)); !on.empty())
+		std::vector<GroundRect> taken = TakenGround(*this);
+		if (!over.empty())   // (a building rebuilt better stands on the old one's ground)
+			for (const SettlementSite& s : SettlementSites())
+				if (s.Name == over)
+					for (const auto& [oid, od] : *m_Buildings)
+						if (od.Name == s.Building)
+						{
+							const GroundRect mine = BuildingGround(od, s.Pos, s.Yaw);
+							taken.erase(std::remove_if(taken.begin(), taken.end(), [&](const GroundRect& g) { return glm::distance(g.Centre, mine.Centre) < 0.01f && glm::distance(g.Half, mine.Half) < 0.01f; }), taken.end());
+						}
+		if (const std::string on = GroundFree(BuildingGround(def->second, at, yawDegrees), taken); !on.empty())
 			return "a " + def->second.Name + " cannot stand there: " + on;
 		std::string n;
 		for (int i = 1; n.empty(); ++i)
@@ -695,13 +705,7 @@ namespace GB
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
 		if (m_Colony->PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
 		const std::vector<BuildingNeed> needs = BuildingNeeds();
-		if (needs.empty())
-		{
-			if (UpgradeHouse()) return;
-			TribeContext ctx = Context();
-			if (!BuildingUpgrades::Plan(ctx)) m_Colony->Modules.PlanClosure(ctx);   // (T367i: a yard closed, with nothing better to do)
-			return;
-		}   // (T367i: a yard closed, with nothing better to do)
+		if (needs.empty()) { if (!UpgradeHouse()) { TribeContext ctx = Context(); m_Colony->Modules.PlanClosure(ctx); } return; }   // (T367i: a yard closed, with nothing better to do)   // (T367i: a yard closed, with nothing better to do)
 
 		// Where: rings round the camp, each building at its own angle, off the campfire, the other buildings and the resource nodes, on ground a member
 		// can stand on. The same scene gives the same place (SettlementPlanner.h).
@@ -723,6 +727,20 @@ namespace GB
 		for (const BuildingNeed& need : needs)
 		{
 			if (const int r = m_Colony->Modules.PlanNeed(ctx, need); r != 0) { if (r > 0) return; continue; }   // T367i: a module in a yard, a house grown
+			if (need.Upgrade)   // a finished building rebuilt better on its spot (GB/Game/BuildingUpgrades.h)
+			{
+				std::string old;
+				for (const Placed& p : Placements()) if (p.State.Done && glm::distance(p.Pos, need.Near) < 0.01f) old = p.Name;
+				const std::string why = old.empty() ? std::string("it is gone") : BuildingUpgrades::Start(ctx, old);
+				if (why.empty()) return;
+				if (m_NoPlace.insert("rebuild " + old).second)   // (told once)
+				{
+					char t[48];
+					std::snprintf(t, sizeof t, "%6.1f ", m_Time);
+					m_Journal.Lines().push_back(std::string(t) + "the clan would rebuild " + old + " as a " + m_Buildings->at(need.Building).Name + " but " + why);
+				}
+				continue;
+			}
 			const BuildingDef& def = m_Buildings->at(need.Building);
 			where.Def = &def;
 			where.Prefer = nullptr;

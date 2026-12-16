@@ -7,6 +7,7 @@
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/GameplayWorld.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <glm/glm.hpp>
 
@@ -14,18 +15,19 @@ namespace GB
 {
 	namespace
 	{
-		constexpr float kSameSpot = 0.75f;   // metres: a new building this near an old one stands on its spot
-
 		bool KeepsFood(const BuildingDef& d) { return d.Works.empty() && (d.FoodCap > 0 || (d.Keep < 1.0f && (d.StoreCap > 0 || !d.Store.empty()))); }
 
-		// How much better: what the log weighs to choose the first upgrade
-		float Gain(const BuildingDef& better, const BuildingDef& old)
-		{
-			return 2.0f * (better.Defense - old.Defense) + (better.Culture - old.Culture) + (better.Healing - old.Healing)
-				+ 0.05f * static_cast<float>(better.StoreCap - old.StoreCap) + 0.5f * static_cast<float>(better.Workshop.Workers - old.Workshop.Workers)
-				+ (better.Workshop.Speed - old.Workshop.Speed) + 0.1f;
-		}
+	}
 
+	float UpgradeGain(const BuildingDef& better, const BuildingDef& old)
+	{
+		return 2.0f * (better.Defense - old.Defense) + (better.Culture - old.Culture) + (better.Healing - old.Healing)
+			+ 0.05f * static_cast<float>(better.StoreCap - old.StoreCap) + 0.5f * static_cast<float>(better.Workshop.Workers - old.Workshop.Workers)
+			+ (better.Workshop.Speed - old.Workshop.Speed) + 0.1f;
+	}
+
+	namespace
+	{
 		void Stamp(TribeContext& ctx, const std::string& line)
 		{
 			char t[48];
@@ -44,6 +46,11 @@ namespace GB
 		return better.Shelter >= old.Shelter && better.StoreCap >= old.StoreCap && better.FoodCap >= old.FoodCap && better.Keep <= old.Keep
 			&& better.Defense >= old.Defense && better.Healing >= old.Healing && better.Culture >= old.Culture && better.Warmth >= old.Warmth
 			&& better.Workshop.Workers >= old.Workshop.Workers;
+	}
+
+	bool RebuildsOn(const BuildingDef& better, const glm::vec2& at, const BuildingDef& old, const glm::vec2& oldAt)
+	{
+		return glm::distance(at, oldAt) < 0.8f * std::max(better.Radius(), old.Radius());
 	}
 
 	bool UpgradesInPlace(const BuildingDef& old) { return old.Shelter == 0 && !KeepsFood(old); }
@@ -74,7 +81,7 @@ namespace GB
 		const BuildingDef* best = nullptr;
 		for (const auto& [id, def] : defs)
 			if (std::find(def.Supersedes.begin(), def.Supersedes.end(), old.Id) != def.Supersedes.end() && UpgradeCovers(def, old)
-				&& (!best || Gain(def, old) > Gain(*best, old))) best = &def;
+				&& (!best || UpgradeGain(def, old) > UpgradeGain(*best, old))) best = &def;
 		return best;
 	}
 
@@ -82,37 +89,17 @@ namespace GB
 	{
 		namespace
 		{
-			bool Payable(const TribeContext& ctx, const BuildingDef& def)
-			{
-				for (const auto& [item, n] : def.TotalNeeds())
-				{
-					bool from = ctx.Store.Count(item) > 0;
-					for (const auto& [kind, node] : ctx.Defs) from = from || node.Item == item;
-					if (!from) return false;
-				}
-				return true;
-			}
-
-			// The better building the clan can raise over `old` now (nullptr: none)
+			// The better building the clan knows to raise over `old` (nullptr: none; what it costs comes as on any site)
 			const BuildingDef* BetterNow(const TribeContext& ctx, const BuildingDef& old)
 			{
 				if (!UpgradesInPlace(old)) return nullptr;
 				const BuildingDef* best = nullptr;
 				for (const auto& [id, def] : *ctx.World.Buildings)
 					if (std::find(def.Supersedes.begin(), def.Supersedes.end(), old.Id) != def.Supersedes.end() && UpgradeCovers(def, old)
-						&& ctx.ColonyDo->ClanKnowsBuilding(def) && Payable(ctx, def) && (!best || Gain(def, old) > Gain(*best, old))) best = &def;
+						&& ctx.ColonyDo->ClanKnowsBuilding(def) && (!best || UpgradeGain(def, old) > UpgradeGain(*best, old))) best = &def;
 				return best;
 			}
 
-			bool UnderWay(const TribeContext& ctx)
-			{
-				const TribePlacedList placed = ctx.Do.Placements();
-				for (const TribePlaced& n : placed)
-					if (!n.State.Done && !n.Def->Supersedes.empty())
-						for (const TribePlaced& o : placed)
-							if (o.State.Done && glm::distance(o.Pos, n.Pos) < kSameSpot && UpgradeCovers(*n.Def, *o.Def)) return true;
-				return false;
-			}
 		}
 
 		std::string Start(TribeContext& ctx, const std::string& site)
@@ -126,11 +113,10 @@ namespace GB
 			const BuildingDef* better = BetterNow(ctx, *old->Def);
 			if (!better) return "nothing better is known for it";
 			for (const TribePlaced& p : placed)
-				if (!p.State.Done && glm::distance(p.Pos, old->Pos) < kSameSpot) return "it is being rebuilt already";
+				if (!p.State.Done && RebuildsOn(*p.Def, p.Pos, *old->Def, old->Pos)) return "it is being rebuilt already";
 			// on its spot: the old building is not in the way, everything else is
 			SitePlacement where;
-			where.Camp = ctx.Config.Economy.Camp;
-			where.Fire = ctx.HomeDo->FirePos();
+			where.Camp = where.Fire = old->Pos + glm::vec2(1.0e6f);   // (the old one stood by the camp or the fire: no reason now)
 			where.SiteRadius = ctx.Config.SiteRadius;
 			where.Def = better;
 			where.Yaw = old->Yaw;
@@ -140,34 +126,25 @@ namespace GB
 				if (glm::distance(g.Centre, mine.Centre) > 0.01f || glm::distance(g.Half, mine.Half) > 0.01f) where.Taken.push_back(g);
 			for (const TribeMember& m : ctx.Members)
 				if (!m.Dead && m.Body) { const ITribeBody* body = m.Body; where.WaterDepth = [body](const glm::vec2& p) { return body->WaterDepthAt(p); }; break; }
-			// (too near the camp or the fire is no reason: the old one stood there)
-			if (const std::string why = SiteFits(where, old->Pos); !why.empty() && why.rfind("too near the", 0) != 0) return why;
+			// its spot, else the nearest that still stands on the old one (a bigger building may not fit its neighbours there)
+			std::string why = SiteFits(where, old->Pos);
+			glm::vec2 at = old->Pos;
+			const float most = 0.8f * std::max(better->Radius(), old->Def->Radius());
+			for (float r = 0.5f; !why.empty() && r < most; r += 0.5f)
+				for (int k = 0; k < 12 && !why.empty(); ++k)
+				{
+					const float a = static_cast<float>(k) * 0.5235988f;
+					const glm::vec2 p = old->Pos + r * glm::vec2(std::cos(a), std::sin(a));
+					if (SiteFits(where, p).empty()) { why.clear(); at = p; }
+				}
+			if (!why.empty()) return why;
 			const std::string oldName = old->Name;
 			const BuildingDef* was = old->Def;
-			const glm::vec2 at = old->Pos;
 			const float yaw = old->Yaw;
 			std::string name;
-			if (std::string why = ctx.ColonyDo->StartSite(better->Id, at, &name, yaw); !why.empty()) return why;
+			if (std::string refused = ctx.ColonyDo->StartSite(better->Id, at, &name, yaw, oldName); !refused.empty()) return refused;
 			ctx.Journal.Lines().back() += ": " + oldName + " rebuilt as a " + better->Name + " (" + UpgradeGains(*better, *was) + ")";
 			return {};
-		}
-
-		bool Plan(TribeContext& ctx)
-		{
-			if (!ctx.World.Buildings || !ctx.Do.HasFire() || !ctx.WorkDo->ToolsReady() || UnderWay(ctx)) return false;
-			int open = 0, alive = 0;
-			for (const TribePlaced& p : ctx.Do.Placements()) if (!p.State.Done) ++open;
-			for (const TribeMember& m : ctx.Members) if (!m.Dead) ++alive;
-			if (open >= std::max(1, ctx.Config.Econ.Construction.SitesFor(alive))) return false;
-			const TribePlacedList placed = ctx.Do.Placements();
-			std::vector<std::pair<float, std::string>> order;   // the biggest gain first, then by name
-			for (const TribePlaced& p : placed)
-				if (p.State.Done)
-					if (const BuildingDef* better = BetterNow(ctx, *p.Def)) order.emplace_back(-Gain(*better, *p.Def), p.Name);
-			std::sort(order.begin(), order.end());
-			for (const auto& [gain, site] : order)
-				if (Start(ctx, site).empty()) return true;
-			return false;
 		}
 
 		int Finish(TribeContext& ctx)
@@ -179,7 +156,7 @@ namespace GB
 				for (const TribePlaced& n : placed)
 					if (n.State.Done && !n.Def->Supersedes.empty())
 						for (const TribePlaced& o : placed)
-							if (o.State.Done && &o != &n && glm::distance(o.Pos, n.Pos) < kSameSpot && UpgradesInPlace(*o.Def) && UpgradeCovers(*n.Def, *o.Def)
+							if (o.State.Done && &o != &n && RebuildsOn(*n.Def, n.Pos, *o.Def, o.Pos) && UpgradesInPlace(*o.Def) && UpgradeCovers(*n.Def, *o.Def)
 								&& std::find(n.Def->Supersedes.begin(), n.Def->Supersedes.end(), o.Def->Id) != n.Def->Supersedes.end())
 							{
 								Stamp(ctx, o.Name + " becomes " + n.Name + ": " + UpgradeGains(*n.Def, *o.Def));

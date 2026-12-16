@@ -85,6 +85,13 @@ namespace GB
 				if (const auto o = f.Buildings->find(old); o != f.Buildings->end() && UpgradesInPlace(o->second) && UpgradeCovers(def, o->second)) n += count[old];
 			return n;
 		};
+		// ... and once rebuilt, the old one is not raised again beside the better one that replaced it
+		const auto replaced = [&](const BuildingDef& def)
+		{
+			for (const PlannerSite& p : f.Sites)
+				if (std::find(p.Def->Supersedes.begin(), p.Def->Supersedes.end(), def.Id) != p.Def->Supersedes.end() && UpgradesInPlace(def) && UpgradeCovers(*p.Def, def)) return true;
+			return false;
+		};
 		std::set<std::string> rebuiltBetter;
 		for (const auto& [id, def] : *f.Buildings)
 			if (known(def) && payable(def))
@@ -155,7 +162,7 @@ namespace GB
 					want(std::min(2.5f, 1.6f + 0.25f * static_cast<float>(pressure) / static_cast<float>(f.FoodStoreAt)), why);
 				}
 			// the generic provisions (docs/PROGRESION.md), each only for the first of its kind
-			if (covered(def) == 0 && !rebuiltBetter.count(id))
+			if (covered(def) == 0 && !rebuiltBetter.count(id) && !replaced(def))
 			{
 				if (def.Keep < 1.0f && f.Spoiled > 0) want(1.2f, std::to_string(f.Spoiled) + " food went off in the store");
 				if (def.Healing > 0.0f) want(f.Wounded > 0 ? 1.2f : 0.3f, f.Wounded > 0 ? std::to_string(f.Wounded) + " wounded to tend" : std::string("a place to tend the wounded"));
@@ -179,7 +186,7 @@ namespace GB
 					want(std::min(2.5f, 1.0f + static_cast<float>(alive - wells * f.MembersPerWell) / static_cast<float>(f.MembersPerWell)), why);
 				}
 			}
-			if (!def.Station.empty() && covered(def) == 0)
+			if (!def.Station.empty() && covered(def) == 0 && !replaced(def))
 			{
 				const bool there = f.StationThere && f.StationThere(def.Station);
 				// a recipe needs the station: the tool of a role here, or one whose inputs the store holds
@@ -212,6 +219,34 @@ namespace GB
 				need.Within = e->second.Within;
 			}
 			if (need.Urgency > 0.0f) out.push_back(need);
+		}
+		// a finished building rebuilt better in its place: one at a time, the biggest gain first; walls sooner when the clan was raided
+		bool rebuilding = false;
+		for (const PlannerSite& n : f.Sites)
+			if (!n.Done)
+				for (const PlannerSite& o : f.Sites)
+					if (o.Done && RebuildsOn(*n.Def, n.Pos, *o.Def, o.Pos) && UpgradeCovers(*n.Def, *o.Def)) rebuilding = true;
+		if (!rebuilding)
+		{
+			BuildingNeed best;
+			for (const PlannerSite& o : f.Sites)
+			{
+				if (!o.Done || !UpgradesInPlace(*o.Def)) continue;
+				for (const auto& [id, def] : *f.Buildings)
+				{
+					if (std::find(def.Supersedes.begin(), def.Supersedes.end(), o.Def->Id) == def.Supersedes.end() || !UpgradeCovers(def, *o.Def) || !known(def) || !payable(def)) continue;
+					const float urgency = def.Defense > o.Def->Defense && f.Raided > 0 ? 1.8f : 0.5f;
+					if (urgency > best.Urgency || (urgency == best.Urgency && UpgradeGain(def, *o.Def) > UpgradeGain(f.Buildings->at(best.Building), *o.Def)))
+					{
+						best.Building = id;
+						best.Urgency = urgency;
+						best.Why = "rebuild the " + o.Def->Name + " better: " + UpgradeGains(def, *o.Def);
+						best.Near = o.Pos;
+						best.Upgrade = true;
+					}
+				}
+			}
+			if (best.Upgrade) out.push_back(best);
 		}
 		std::sort(out.begin(), out.end(), [](const BuildingNeed& a, const BuildingNeed& b) { return a.Urgency != b.Urgency ? a.Urgency > b.Urgency : a.Building < b.Building; });
 		return out;
