@@ -35,7 +35,7 @@ qa expect "colony radial Drying_rack_3" "build \[build\] Build / help -> game or
 qa expect "colony radial do build" "Eli"
 advance 300
 qa expect "colony strip status" "Eli[^;]*;[^|]*order build Drying rack 3"
-qa expect "tribe status" "Eli \(woodcutter\): (deliver|build|carry|gear|approach|gather|deposit)[^|]*"
+qa expect "tribe status" "Eli \(woodcutter\): (deliver|build) Drying rack 3"
 wait 3
 shot_ui D:/__game_engine__/documentation/img/t420/02_order_build.png
 qa expect "colony radial off" "radial closed"
@@ -44,6 +44,7 @@ shell new custom temperate 5 2 3
 wait 30
 observer speed 1
 advance 1200
+qa expect "tribe status" "Ana \(forager\): (?!rest|idle)"
 qa expect "colony select Ana" "selected 1: Ana"
 qa expect "colony radial Rock_43" "quarry_now \[\S+\] Quarry now -> game order sel quarry 38.1 -55.0"
 qa expect "colony radial do quarry_now" "Ana"

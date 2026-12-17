@@ -398,7 +398,8 @@ namespace GB
 	// hysteresis on top of the chooser's), and with none it takes the best one with room, if it is worth MinScore.
 	void ClanWork::ClaimJob(TribeContext& ctx, TribeMember& m, const std::function<float(const Job&)>& score)
 	{
-		if (const Job* held = m_Board.ClaimOf(m.Name); held && ColonyObey::Keeps(ctx, m, score(*held))) return;   // T420/T422: the player's work it holds (the colony only)
+		if (ctx.Colony.WorkTable.Active())   // (the player's clan only: the AI clans' claims run as before)
+			if (const Job* held = m_Board.ClaimOf(m.Name); held && ColonyObey::Keeps(ctx, m, score(*held))) return;   // T420/T422: the player's work it holds (the colony only)
 		if (ctx.Colony.WorkTable.Claim(ctx, m, [&](const Job& j) { return score(j) * SurvivalFactor(ctx, j); })) return;   // T306: the table of priorities, in the colony
 		const JobRules& rules = ctx.Config.Work.Jobs;
 		const Job* held = m_Board.ClaimOf(m.Name);

@@ -8,6 +8,7 @@
 //   (e) a member critically hungry eats before it works the mark it holds.
 #include "GB/Log.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Gameplay/Buildings.h"
@@ -371,6 +372,34 @@ int GBTest_colony_designations(int, char**)
 			std::printf("colony_designations: %s holds the mark; with hunger 8 it ate: %d\n", holder.c_str(), ate ? 1 : 0);
 			Check(ate, "(e) the one holding the mark, critically hungry, goes to eat first");
 		}
+	}
+
+	// ---- (f) T422: what the first site lacks and nobody knows where to find: the site says it waits, and the queue goes on to the next
+	{
+		Yard v;
+		v.Run(1.0f);
+		std::string a, b;
+		Check(v.Tribe_.StartSite("drying_rack", v.Camp + glm::vec2(-9.0f, 6.0f), &a).empty() && v.Tribe_.StartSite("workbench", v.Camp + glm::vec2(9.0f, 6.0f), &b).empty(), "(f) a rack and a workbench are planned");
+		v.Tribe_.Designations().QueueSite(v.Tribe_, a);
+		v.Tribe_.Designations().QueueSite(v.Tribe_, b);
+		auto phase = [&](const std::string& site)
+		{
+			const AbilitySystemComponent* asc = v.Gameplay.Find(site);
+			const BuildingDef* def = asc ? BuildingOf(*asc, v.Builds.Defs) : nullptr;
+			return def ? ReadSite(*asc, *def).Phase : -1;
+		};
+		for (int i = 0; i < static_cast<int>(240.0f / dt) && phase(a) < 1; ++i) v.Step();
+		Check(phase(a) == 1, "(f) the rack's frame stands: its next phase wants fiber");
+		// no fiber anywhere: none in the store, none in a bag, every tuft spent
+		v.Tribe_.Store().Remove("fiber", v.Tribe_.Store().Count("fiber"));
+		for (auto& body : v.bodies) body->Bag().Remove("fiber", body->Bag().Count("fiber"));
+		for (const std::string& n : v.Gameplay.NamesWithTag("Resource.Node.fiber_grass")) v.Gameplay.Find(n)->Attributes().SetBase("Amount", 0.0f);
+		v.Run(6.0f);
+		const std::string waits = ColonyObey::SiteWaits(v.Tribe_.Context(), a);
+		std::printf("colony_designations: (f) %s: %s\n", a.c_str(), waits.c_str());
+		Check(waits.find("waits: fiber, nobody knows where there is") != std::string::npos, "(f) the rack says it waits for fiber nobody knows where to find");
+		Check(!v.Tribe_.Board().Find("supply fiber"), "(f) and no supply is posted for it");
+		Check(v.Tribe_.Designations().SiteFactor(v.Tribe_, b, "deliver", nullptr) == 1.0f, "(f) the workbench, next in the queue, is not held back by it");
 	}
 
 	if (failures == 0) std::printf("colony_designations: all checks passed\n");
