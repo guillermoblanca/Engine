@@ -1041,6 +1041,20 @@ namespace GB
 		m_Tribe.Bind(m_Entities, m_Gameplay, m_Items, m_Recipes, m_Defs);
 		m_Tribe.SetInteractives(&m_Rules.Defs);
 		m_Tribe.SetScenery(MakeScenery());   // T343: a farm zone clears the world's trees and rocks in it
+		// T425: what the forest's seeds see of the run (the same as the editor's: EditorApp::ForestHost)
+		m_ForestHost.Nodes = &m_Defs;
+		m_ForestHost.World = &world;
+		m_ForestHost.Buildings = setup.Buildings;
+		m_ForestHost.Clans = &m_Clans;
+		m_ForestHost.Alone = &m_Tribe;
+		m_ForestHost.Stands = [this](const std::string& name)
+		{
+			PropKind kind;
+			int index = 0;
+			if (!ParseSceneryName(name, kind, index) || index < 1) return false;
+			const size_t i = kind == PropKind::Tree ? static_cast<size_t>(index - 1) : m_Setup.World->Trees.size() + static_cast<size_t>(index - 1);
+			return i < m_SceneryGone.size() && !m_SceneryGone[i];
+		};
 		m_Tribe.SetSoil([w = &world](float x, float z) { return w->FertilityAt(x, z); });   // the fields' soil: the world's fertility
 		m_Tribe.SetTechs(&m_Techs);   // H11: the members know the technologies of the start and find, watch and teach the rest (as the editor's tribe)
 		if (setup.Buildings)
@@ -1333,7 +1347,9 @@ namespace GB
 		if (m_Setup.PlanBudget > 0) m_Nav.NewFrame();   // H16: the searches of this step are shared fairly by every body (as ActorWorld::Update does)
 		m_Gameplay.Update(dt);
 		m_Resources.Update(m_Gameplay, dt, SeasonClock::GrowthRate(m_Tribe.Config.Seasons.At(m_Clock)));
+		m_Resources.SetWildGrowth(m_Tribe.Config.Seasons.GrowthUntil(m_Clock));   // T425: the wild young trees grow with the clock
 		m_Resources.Turn(m_Gameplay, m_Entities, dt, SeasonClock::GrowthRate(m_Tribe.Config.Seasons.At(m_Clock)));   // T419: stumps, what grows
+		m_Forest.Update(m_Entities, m_Gameplay, m_ForestHost, m_Clock, SeasonClock::GrowthRate(m_Tribe.Config.Seasons.At(m_Clock)));   // T425: the forest sows itself
 		const auto t1 = Clock::now();
 		for (auto& b : m_Bodies) b->Update(dt);
 		const auto t2 = Clock::now();

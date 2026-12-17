@@ -477,6 +477,8 @@ namespace GB::Editor
 		GameplayWorld m_Gameplay;                                // tags, attributes, effects and abilities of the entities and the player (see GB/Gameplay)
 		GardenSystem m_Garden;
 		ResourceSystem m_Resources;
+		ForestSeeding m_Forest;                                  // T425: the forest sows itself (StepWorld, after m_Resources.Turn; as GBSim)
+		ForestSeeding::Host ForestHost();                        // T425: what its seeds see of the scene (as SimRun's)
 		bool m_SeasonVisuals = false;                            // the season drives weather, snow and foliage (`ecology visuals`)
 		std::string m_AutoWeather;
 		float m_AutoSnow = -1.0f;

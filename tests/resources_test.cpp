@@ -1,6 +1,9 @@
 // Resource nodes in the world (H2): a worker with the Chop, Mine and Gather abilities gathers from tree, rock, bush and grass entities, needs the right
 // tool for wood and stone, empties nodes, sees them regrow, and the whole loop (gather, craft an axe and a pickaxe, chop, mine) ends the same twice.
 #include "GB/Gameplay/Resources.h"
+#include "GB/Gameplay/Ecology.h"
+#include "GB/Gameplay/WorldResources.h"
+#include <cmath>
 #include <cstdio>
 
 namespace
@@ -97,6 +100,42 @@ static std::string Loop(bool& ok)
 
 int GBTest_resources(int, char**)
 {
+	// T425 (ARRANQUE_NOMADA §D3.6): a wild young tree of the map ("wild ..." as BuildWorldResources names them) grows when its data says "wild":
+	// it has grown its start (a hash of its name, the same every time) and the world's clock's growth; it carries no timer (nothing to save);
+	// without "wild" it never grows, as before. The clock's growth: 2.8 seasons a year (1.2 + 1 + 0.6 + 0).
+	{
+		SeasonClock clock;
+		clock.SeasonSeconds = 9600.0f;
+		Check(std::fabs(clock.GrowthUntil(4.0 * 9600.0) - 2.8 * 9600.0) < 1e-3 && std::fabs(clock.GrowthUntil(4800.0) - 1.2 * 4800.0) < 1e-3
+			&& std::fabs(clock.GrowthUntil(3.5 * 9600.0) - 2.8 * 9600.0) < 1e-3, "the clock's growth: none in winter, 2.8 seasons a year");
+		Field f(1);
+		ResourceNodeDef& young = f.Defs.at("young_tree");
+		young.GrowsInto = "tree";
+		young.GrowSeconds = 9600.0f;
+		young.GrowsWild = false;
+		ResourceSpot spot;
+		spot.Node = "young_tree";
+		spot.Position = glm::vec3(40.0f, 0.0f, 40.0f);
+		const EntityId made = BuildNodeAt(f.Entities, spot, young, 1, ResourceSystem::kWildPrefix);
+		Check(made != NullEntity && f.Entities.Find(made)->Name == "wild young tree 1", "a wild young tree of the map");
+		f.Gameplay.Create("wild young tree 1")->FromComponent(*f.Entities.Find(made)->Gameplay);
+		f.Rules.Bind(f.Gameplay, f.Defs, nullptr);
+		f.Rules.SetWildGrowth(1e6);
+		Check(f.Rules.Turn(f.Gameplay, f.Entities, 1.0f, 1.0f) == 0 && f.Gameplay.Find("wild young tree 1"), "without \"wild\" it never grows");
+		young.GrowsWild = true;
+		young.WildFrom = -1.0f;
+		young.WildTo = 0.5f;
+		f.Rules.Bind(f.Gameplay, f.Defs, nullptr);
+		const double start = ResourceSystem::WildStart("wild young tree 1", young);
+		Check(start == ResourceSystem::WildStart("wild young tree 1", young) && start >= -9600.0 && start < 4800.0, "its start is the same every time, inside [from, to] x seconds");
+		f.Rules.SetWildGrowth(9600.0 - start - 1.0);
+		Check(f.Rules.Turn(f.Gameplay, f.Entities, 1.0f, 1.0f) == 0 && f.Gameplay.Find("wild young tree 1"), "a second short of its growth it is still young");
+		Check(!f.Gameplay.Find("wild young tree 1")->Attributes().Has(ResourceSystem::kGrowAttribute), "and carries no timer");
+		f.Rules.SetWildGrowth(9600.0 - start + 1.0);
+		Check(f.Rules.Turn(f.Gameplay, f.Entities, 1.0f, 1.0f) == 1 && !f.Gameplay.Find("wild young tree 1") && f.Gameplay.Find("wild tree 1"), "with it, it is a tree where it stood");
+		Check(f.Gameplay.Find("young tree 1") != nullptr, "a young tree that is not of the map's wild ones does not grow wild");
+	}
+
 	// One field, step by step.
 	{
 		Field f;

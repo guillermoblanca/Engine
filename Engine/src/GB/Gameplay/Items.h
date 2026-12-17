@@ -247,10 +247,22 @@ namespace GB
 		int OnEmptyCount = 0;
 		// T419: it grows into the node `GrowsInto` after `GrowSeconds` of growth at the season's rate ("growsInto": { "node", "seconds" }; a
 		// seedling into a young tree, a young tree into a tree). Only a node that carries the timer grows (the attribute kGrowAttribute: given to
-		// what is planted, ResourceSystem::Plant), so the wild young trees of the map stay as they are. A node with it may have a capacity of 0
+		// what is planted, ResourceSystem::Plant; T425: or a wild node of a type that grows wild, below). A node with it may have a capacity of 0
 		// (a seedling gives nothing).
 		std::string GrowsInto;
 		float GrowSeconds = 0.0f;
+		// T425: a wild node of the map (one that carries no timer: not planted) grows too when its growsInto says "wild": [from, to], in
+		// GrowSeconds: its timer starts at a point between the two, the same for the same node in every run and after a load (a hash of its
+		// name), so the wild young trees do not all grow the same second ([-3, 1]: some a season of growth from a tree, the last four).
+		// No "wild": the wild nodes of this type never grow (as before T425).
+		bool GrowsWild = false;
+		float WildFrom = 0.0f, WildTo = 1.0f;
+		// T425: a grown tree sows itself ("selfSeed": { "node", "perDay", "radius", "spacing" }; GB/Game/ForestSeeding.h): `SeedPerDay` is the
+		// chance that it drops a `SeedNode` (a seedling) in a day of growth (1200 s at the season's rate: none in winter), somewhere between
+		// `SeedSpacing` and `SeedRadius` metres from it, where the ground is free (no node, tree of the world, building, field or path within
+		// SeedSpacing; a biome and a slope the seed's grown node may stand on). Empty SeedNode: it does not sow.
+		std::string SeedNode;
+		float SeedPerDay = 0.0f, SeedRadius = 0.0f, SeedSpacing = 0.0f;
 	};
 
 	class ResourceNode

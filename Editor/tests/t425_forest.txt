@@ -1,0 +1,66 @@
+# T425 (ARRANQUE_NOMADA §D3.6): the wild young trees grow and the forest sows itself in the free gaps, slowly. Headless: Editor --shell --hidden
+# --step=60 --script=<this>, from the repository. Seed 5 temperate (preset nomad): the camp at (-401, 153), spring.
+# (A) a wild young tree of the camp (nodes.json young_tree growsInto "wild": it has grown a start a hash of its name gives and the growth of the
+# world's clock; no timer of its own, so the save is not filled with them) grows into a tree of its species, and keeps its growth through a save.
+# (B) the rhythm of the data (selfSeed of the tree nodes: perDay 0.01, radius 12 m, spacing 4 m): what may fall in the 30 m round the camp in a
+# year, and a year of sowing leaves that clearing nearly as it was; a seedling sown keeps its growth through a save. (C) years of growth at once:
+# seedlings root in the free gaps round the camp, none on a building, a field, a path, the camp, a node or a tree of the world (`resources sown`:
+# "on taken ground 0"). The pictures go to D:/__game_engine__/documentation/img/t425/ (the folder must exist).
+shell new preset nomad
+wait 30
+weather clear snap
+# (B) the numbers of the rhythm round the camp: the trees whose seeds reach the 30 m round it, and the seeds a year would drop in it
+qa expect "resources seeding -401 153 30" "within 30 m of -401 153: [1-9][0-9]* trees reach it, [0-3]\.[0-9]+ seeds a year fall in it \(22\.4 days of growth a year\)"
+# (A) the wild young tree nearest the camp, its growth, and the tree of the world that draws it
+qa expect "resources nearest young_tree -401 153" "^wild young tree 551 \(15 m\)$"
+qa expect "resources node wild young tree 551" "^wild young tree 551: young_tree, amount \d+, -?\d+ of 9600 s grown wild into tree, drawn as a tree of lime$"
+camera 200 55 80 -401 ground 153
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t425/01_clearing_before.png
+# (B) a year of sowing at the data's rhythm: the clearing round the camp is not refilled
+qa expect "resources sown -401 153 30" "^sown: 0 nodes; on taken ground 0$"
+qa expect "resources seed 22400" "^22400 s of sowing in spring \(rate 1\.20\): [1-9][0-9]* seedlings sown by [1-9][0-9]* trees$"
+qa expect "resources sown -401 153 30" "^sown: [0-4] nodes[^;]*; on taken ground 0$"
+qa expect "resources nearest seedling -401 153" "^sown seedling \d+ \(\d+ m\)$"
+# the clock runs: the wild young tree and the seedling grow, and both keep their growth through a save
+timescale 20
+wait 30
+timescale 1
+qa expect "resources node wild young tree 551" "^wild young tree 551: young_tree, amount \d+, -687[0-4] of 9600 s grown wild into tree"
+qa expect "resources node sown seedling 1" "^sown seedling 1: seedling, amount 0, 1[2-5] of 9600 s grown into young_tree$"
+save t425_forest
+load t425_forest
+wait 1
+qa expect "resources node wild young tree 551" "^wild young tree 551: young_tree, amount \d+, -687[0-4] of 9600 s grown wild into tree"
+qa expect "resources node sown seedling 1" "^sown seedling 1: seedling, amount 0, 1[2-5] of 9600 s grown into young_tree$"
+# (A) the rest of its growth: a tree of its species (every wild young tree of the map has grown by then)
+qa expect "resources grow 40000" "[1-9][0-9]* nodes changed"
+qa expect "resources turned wild young tree 551 ->" "^wild young tree 551 -> wild lime tree 551$"
+qa expect "resources node wild lime tree 551" "^wild lime tree 551: lime_tree, amount [1-9]\d*, not growing, drawn as a tree of lime$"
+# (C) a shelter and a field by the camp, then years of sowing and growth at once
+qa expect "director build 0 shelter near" "site Shelter \d+;"
+knowledge grant clan tillage
+qa expect "game zone farm -428 160 -416 172" "zone"
+qa expect "game zones" "zone"
+# what is in the way of a seed: the field, the shelter's site, the camp, a node (the old tree by the fire), and a free gap of the clearing
+qa expect "resources free -422 166" "^taken: a field$"
+qa expect "resources free -391.4 153.1" "^taken: a building$"
+qa expect "resources free -401 153" "^taken: "
+qa expect "resources free -392 175" "^(free|taken)"
+qa expect "resources seed 22400" "seedlings sown"
+qa expect "resources grow 22400" "nodes changed"
+qa expect "resources seed 22400" "seedlings sown"
+qa expect "resources grow 22400" "nodes changed"
+qa expect "resources seed 22400" "seedlings sown"
+qa expect "resources grow 22400" "nodes changed"
+qa expect "resources seed 22400" "seedlings sown"
+qa expect "resources grow 22400" "nodes changed"
+qa expect "resources seed 22400" "seedlings sown"
+qa expect "resources sown -401 153 30" "^sown: [1-9][0-9]* nodes[^;]*; on taken ground 0$"
+qa expect "resources sown" "^sown: [1-9][0-9]* nodes[^;]*; on taken ground 0$"
+qa expect "resources seeding" "trees sow"
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t425/02_clearing_after.png
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo t425 forest: wild young trees grow, and the forest sows itself in the free gaps
+quit

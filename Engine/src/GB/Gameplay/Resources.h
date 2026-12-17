@@ -79,7 +79,7 @@ namespace GB
 		static constexpr const char* kGrowAttribute = "Grow";
 		static constexpr const char* kVariantAttribute = "TreeVariant";
 		// Makes a node made now grow (its definition's growsInto): gives its entity, before its ability system is made from it, the timer at 0
-		// and the variant (-1: none known). A node without the timer never grows (the wild young trees of the map).
+		// and the variant (-1: none known). A node without the timer grows only when its data says it grows wild (T425: WildGrowth).
 		static void Plant(Entity& node, int variant);
 		// The species a variant of the world's trees draws ("oak"; "" = unknown): a grown tree becomes the node of that species (TreeNodeOf)
 		// instead of the plain node its data names. Unset: the node the data names.
@@ -93,9 +93,27 @@ namespace GB
 		// The name a node of type `to` takes in place of the node `name` of type `from` (its prefix and number kept); "" when the name is not
 		// one of `from`.
 		static std::string TurnedName(const std::string& name, const std::string& from, const std::string& to);
+		// T425: where the growth of a wild node of type `def` (growsInto with "wild") starts: GrowSeconds x a point of [WildFrom, WildTo] that a
+		// hash of its name picks (the same in every run and after a load).
+		static float WildStart(std::string_view name, const ResourceNodeDef& def);
+		// The prefix of the wild nodes of the map (BuildWorldResources: "wild young tree 12"); only they grow wild (a node made later of the
+		// scenery, as a shrub a clan wants, does not: it has no start in the world's clock).
+		static constexpr const char* kWildPrefix = "wild ";
+		// T425: the wild nodes carry no timer (a valley has thousands: written on each, all of them would go into every save). A wild node has
+		// grown WildStart + WildGrowth(), and Turn makes it its growsInto when that reaches its seconds. WildGrowth is the growth of the world's
+		// clock (the host sets it every tick: SeasonClock::GrowthUntil of the game's seconds, so a loaded game has it again) plus what
+		// `resources grow` gave at once (AddWildGrowth: not saved, a tool of the editor).
+		void SetWildGrowth(double clockGrowth) { m_WildClock = clockGrowth; }
+		void AddWildGrowth(double growth) { m_WildExtra += growth; }
+		double WildGrowth() const { return m_WildClock + m_WildExtra; }
+		// T425: Turn hands the growth out in steps of at least this many seconds of growth (a frame's is kept till then: not saved, at most this).
+		static constexpr float kGrowStep = 2.0f;
 		// The last changes Turn made, oldest first ("scenery birch tree 408 -> scenery stump 408"; "scenery stump 408 goes"), at most kTurnedKept
-		// (not saved: for the editor's `resources turned` and the tests).
-		static constexpr size_t kTurnedKept = 32;
+		// (not saved: for the editor's `resources turned` and the tests; T425: it shows the last kTurnedShown, and finds a word in all of them).
+		// Within one Turn the nodes of the world's baseline (the wild nodes: their root is tagged "world") are noted first, the rest after: a
+		// season of growth turns thousands of wild young trees at once, and the few planted ones stay among the last lines.
+		static constexpr size_t kTurnedKept = 8192;
+		static constexpr size_t kTurnedShown = 32;
 		const std::vector<std::string>& Turned() const { return m_Turned; }
 	private:
 		void Attach(AbilitySystemComponent* node) const;   // its listener of Event.Resource.Gather (the yield)
@@ -104,7 +122,7 @@ namespace GB
 		// T400: what is kept of each node of m_Nodes.Of(gameplay), entry by entry, made again only when that list is: its definition (a valley of
 		// ~27 000 nodes asked each node ~35 kind tags every tick for it; a node's kind tag is given when it is made and never changes) and whether
 		// it holds State.Depleted (read off its tags then; only SyncVisuals gives or takes that tag, and it keeps this up to date as it does).
-		struct NodeInfo { const ResourceNodeDef* Def = nullptr; bool Depleted = false; };
+		struct NodeInfo { const ResourceNodeDef* Def = nullptr; bool Depleted = false; bool Wild = false; double WildStart = 0.0; };   // (T425: Wild, WildStart)
 		std::vector<NodeInfo>& NodeInfos(const GameplayWorld& gameplay) const;
 
 		struct BoundNode { std::string Name; const ResourceNodeDef* Def = nullptr; };
@@ -113,6 +131,8 @@ namespace GB
 		Yield m_Yield;
 		std::function<std::string(int)> m_Species;   // T419: SetTreeSpecies
 		mutable std::vector<std::string> m_Turned;   // T419: Turned
+		mutable float m_GrowCarry = 0.0f;            // T425: the growth Turn has not handed out yet (below kGrowStep)
+		double m_WildClock = 0.0, m_WildExtra = 0.0;   // T425: WildGrowth
 		mutable std::map<const AbilitySystemComponent*, BoundNode> m_Bound;   // T343: the nodes with the listener (their name: a new one may take a freed address; T400: and definition)
 		mutable uint64_t m_BoundRevision = 0;
 		mutable std::vector<NodeInfo> m_NodeInfos;   // T400: NodeInfos, for the list of m_NodeInfosWorld at m_NodeInfosRevision

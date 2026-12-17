@@ -9,6 +9,7 @@
 #include "GB/Game/StartSites.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/Felling.h"
+#include "GB/Game/ForestSeeding.h"
 #include "GB/Game/Quarrying.h"
 #include "GB/Game/Scenery.h"
 #include "GB/Game/TechVerbs.h"
@@ -657,6 +658,24 @@ namespace GB::Editor
 		}
 	}
 
+	ForestSeeding::Host EditorApp::ForestHost()
+	{
+		// T425: as SimRun's: the node data, the world's ground and its lists of trees and rocks, the buildings, every clan
+		ForestSeeding::Host host;
+		host.Nodes = &m_NodeDefs;
+		host.World = m_World.IsBuilt() ? &m_World.World() : nullptr;
+		host.Buildings = &m_Buildings.Defs;
+		host.Clans = &m_Clans;
+		host.Alone = &m_Tribe;
+		EntityWorld* w = &m_SceneEditor.World();
+		host.Stands = [w](const std::string& name)   // (the scene's "Tree N": a prop with no ability system nor parts, as EntityScenery reads it)
+		{
+			const Entity* e = w->Find(w->FindByName(name));
+			return e && e->Prop && !e->Gameplay && e->Children.empty();
+		};
+		return host;
+	}
+
 	void EditorApp::StepWorld(double clock)
 	{
 		const Season season = SeasonClock().At(clock);
@@ -666,10 +685,12 @@ namespace GB::Editor
 		// plants and trees regrow with the season: every quarter of a second, with that much time (a map of kilometres has tens of thousands of
 		// nodes, and growing a quarter of a second later is not seen)
 		constexpr uint64_t kRegrowTicks = 15;
+		m_Resources.SetWildGrowth(SeasonClock().GrowthUntil(clock));   // T425: the wild young trees grow with the clock (as GBSim; every tick: a load has it at once)
 		if (m_SimTick % kRegrowTicks == 0)
 		{
 			m_Resources.Update(m_Gameplay, static_cast<float>(kRegrowTicks) / 60.0f, SeasonClock::GrowthRate(season));
 			m_Resources.Turn(m_Gameplay, m_SceneEditor.World(), static_cast<float>(kRegrowTicks) / 60.0f, SeasonClock::GrowthRate(season));   // T419: stumps, what grows
+			if (m_World.IsBuilt()) m_Forest.Update(m_SceneEditor.World(), m_Gameplay, ForestHost(), clock, SeasonClock::GrowthRate(season));   // T425: the forest sows itself
 		}
 		// rain waters the plots (every five seconds of simulation, so the effect does not depend on the frame rate)
 		const std::string weather = m_Props.Get("weather.preset");
@@ -1066,9 +1087,151 @@ namespace GB::Editor
 		}
 		if (sub == "turned")   // T419: the last nodes that turned into others (a felled tree into its stump, a seedling into a young tree)
 		{
+			// T425: `resources turned <words>`: only the lines that hold them
+			std::string filter;
+			for (size_t i = 1; i < a.size(); ++i) filter += (filter.empty() ? "" : " ") + a[i];
+			// (without words, the last kTurnedShown lines; with them, every line kept that holds them, the last kTurnedShown of those)
+			std::vector<const std::string*> lines;
+			for (const std::string& line : m_Resources.Turned())
+				if (filter.empty() || line.find(filter) != std::string::npos) lines.push_back(&line);
 			std::string s;
-			for (const std::string& line : m_Resources.Turned()) s += (s.empty() ? "" : "; ") + line;
+			for (size_t i = lines.size() > ResourceSystem::kTurnedShown ? lines.size() - ResourceSystem::kTurnedShown : 0; i < lines.size(); ++i) s += (s.empty() ? "" : "; ") + *lines[i];
 			return { true, s.empty() ? std::string("no node has turned") : s };
+		}
+		if (sub == "node" && a.size() > 1)
+		{
+			// T425: `resources node <name>`: one node's type, amount, growth timer and the tree of the world that draws it (for the scripts)
+			std::string name;
+			for (size_t i = 1; i < a.size(); ++i) name += (name.empty() ? "" : " ") + a[i];
+			const AbilitySystemComponent* node = m_Gameplay.Find(name);
+			if (!node || !node->HasTag("Resource.Node")) return { false, "no node " + name };
+			std::string type;
+			const ResourceNodeDef* def = nullptr;
+			for (const auto& [id, d] : m_NodeDefs)
+				if (node->HasTag("Resource.Node." + id)) { type = id; def = &d; break; }
+			int variant = -1;
+			if (const Entity* e = m_SceneEditor.World().Find(m_SceneEditor.World().FindByName(name)))
+				for (const EntityId child : e->Children)
+					if (const Entity* part = m_SceneEditor.World().Find(child); part && part->Prop && part->Prop->Kind == PropKind::Tree) variant = part->Prop->Variant;
+			std::string species;
+			if (m_World.IsBuilt() && variant >= 0 && static_cast<size_t>(variant) < m_World.World().TreeSpeciesIds.size()) species = m_World.World().TreeSpeciesIds[static_cast<size_t>(variant)];
+			char line[320];
+			std::snprintf(line, sizeof line, "%s: %s, amount %d, %s", name.c_str(), type.c_str(), ResourceSystem::Amount(*node),
+				node->Attributes().Has(ResourceSystem::kGrowAttribute) && def && def->GrowSeconds > 0.0f
+					? (std::to_string(static_cast<int>(std::lround(node->Attributes().Base(ResourceSystem::kGrowAttribute)))) + " of " + std::to_string(static_cast<int>(std::lround(def->GrowSeconds))) + " s grown into " + def->GrowsInto).c_str()
+					: def && def->GrowsWild && !def->GrowsInto.empty() && name.rfind(ResourceSystem::kWildPrefix, 0) == 0   // T425: a wild one, by the world's clock
+						? (std::to_string(static_cast<long long>(std::llround(static_cast<double>(ResourceSystem::WildStart(name, *def)) + m_Resources.WildGrowth()))) + " of " + std::to_string(static_cast<int>(std::lround(def->GrowSeconds))) + " s grown wild into " + def->GrowsInto).c_str()
+						: "not growing");
+			return { true, std::string(line) + (species.empty() ? std::string() : ", drawn as a tree of " + species) };
+		}
+		if (sub == "nearest" && a.size() >= 4)
+		{
+			// T425: `resources nearest <type> <x> <z>`: the node of that type nearest a point (for the scripts: its name and how far)
+			const std::string type = a[1];
+			const glm::vec2 p(static_cast<float>(std::atof(a[2].c_str())), static_cast<float>(std::atof(a[3].c_str())));
+			const std::string tag = "Resource.Node." + type;
+			std::string best;
+			float bestD = 1e30f;
+			const EntityWorld& ew = m_SceneEditor.World();
+			for (const GameplayWorld::Tagged& node : m_Gameplay.WithTag(tag))
+			{
+				if (!node.System->HasTag(tag)) continue;
+				const EntityId id = ew.FindByName(*node.Name);
+				if (id == NullEntity) continue;
+				const glm::vec4 at = ew.WorldMatrix(id)[3];
+				const float d = glm::distance(glm::vec2(at.x, at.z), p);
+				if (d < bestD || (d == bestD && *node.Name < best)) { bestD = d; best = *node.Name; }
+			}
+			if (best.empty()) return { false, "no node " + type };
+			char line[200];
+			std::snprintf(line, sizeof line, "%s (%.0f m)", best.c_str(), static_cast<double>(bestD));
+			return { true, line };
+		}
+		if (sub == "seed")
+		{
+			// T425: `resources seed <seconds>`: that much growth of the forest's sowing at once, at the season's rate (ForestSeeding::Sow), as
+			// StepWorld gives it day by day; with `resources grow` the seedlings grow (and the trees they become sow in their turn)
+			const float seconds = a.size() > 1 ? static_cast<float>(std::atof(a[1].c_str())) : 0.0f;
+			if (!(seconds > 0.0f)) return { false, "usage: resources seed <seconds>" };
+			if (!m_World.IsBuilt()) return { false, "resources seed needs a generated world" };
+			const Season season = SeasonClock().At(static_cast<double>(m_SimTick) / 60.0);
+			const float rate = SeasonClock::GrowthRate(season);
+			const int sown = m_Forest.Sow(m_SceneEditor.World(), m_Gameplay, ForestHost(), seconds * rate);
+			m_Resources.SyncVisuals(m_Gameplay, m_SceneEditor.World());
+			m_SceneEditor.Commit();
+			char line[200];
+			std::snprintf(line, sizeof line, "%.0f s of sowing in %s (rate %.2f): %d seedlings sown by %d trees", static_cast<double>(seconds), SeasonClock::Name(season), static_cast<double>(rate), sown, m_Forest.Stats().Trees);
+			return { true, line };
+		}
+		if (sub == "seeding")
+		{
+			// T425: `resources seeding [x z [radius]]`: the forest's sowing so far (its counters and cost) and, round a place, what it may sow there
+			const ForestSeeding::Counters& c = m_Forest.Stats();
+			std::ostringstream out;
+			out << std::fixed << std::setprecision(1) << c.Trees << " trees sow; " << c.Calls << " calls, " << c.Visits << " visits, " << c.Rolls << " seeds fell, " << c.Sown << " rooted";
+			std::string refused;
+			for (const auto& [why, n] : c.Refused) refused += (refused.empty() ? "" : ", ") + why + " " + std::to_string(n);
+			out << " (refused: " << (refused.empty() ? std::string("none") : refused) << "); time " << (c.Calls > 0 ? c.Microseconds / static_cast<double>(c.Calls) : 0.0) << " us a call, most " << c.MostMicroseconds << " us; lists made " << c.ListsMade << ", grids made " << c.GridsMade << "; the other " << c.SteadyCalls << " calls " << (c.SteadyCalls > 0 ? c.SteadyMicroseconds / static_cast<double>(c.SteadyCalls) : 0.0) << " us each, most " << c.MostSteady << " us";
+			if (a.size() >= 3)
+			{
+				if (!m_World.IsBuilt()) return { false, "resources seeding x z needs a generated world" };
+				const glm::vec2 at(static_cast<float>(std::atof(a[1].c_str())), static_cast<float>(std::atof(a[2].c_str())));
+				const float radius = a.size() > 3 ? static_cast<float>(std::atof(a[3].c_str())) : 30.0f;
+				const ForestSeeding::Outlook o = m_Forest.Expect(m_SceneEditor.World(), m_Gameplay, ForestHost(), at, radius);
+				out << "; within " << std::setprecision(0) << radius << " m of " << at.x << " " << at.y << ": " << o.Trees << " trees reach it, " << std::setprecision(2) << o.SeedsPerYear
+					<< " seeds a year fall in it (" << std::setprecision(1) << o.GrowthDays << " days of growth a year), before the ground's test";
+			}
+			return { true, out.str() };
+		}
+		if (sub == "free" && a.size() >= 3)
+		{
+			// T425: `resources free <x> <z>`: whether a seed of the forest may root there, or what is in the way (ForestSeeding::Why)
+			if (!m_World.IsBuilt()) return { false, "resources free needs a generated world" };
+			const ResourceNodeDef* sower = nullptr;
+			for (const auto& [id, d] : m_NodeDefs)
+				if (!d.SeedNode.empty() && m_NodeDefs.count(d.SeedNode) && (!sower || d.SeedSpacing < sower->SeedSpacing)) sower = &d;
+			if (!sower) return { false, "no node sows (nodes.json selfSeed)" };
+			const glm::vec2 at(static_cast<float>(std::atof(a[1].c_str())), static_cast<float>(std::atof(a[2].c_str())));
+			m_Forest.Look();
+			const std::string why = m_Forest.Why(m_SceneEditor.World(), m_Gameplay, ForestHost(), at, sower->SeedSpacing, m_NodeDefs.at(sower->SeedNode));
+			return { true, why.empty() ? std::string("free: a seed may root there") : "taken: " + why };
+		}
+		if (sub == "sown")
+		{
+			// T425: `resources sown [x z radius]`: the nodes the forest sowed (seedlings and what they grew into) and whether each stands where a
+			// seed may root (ForestSeeding::Why, itself not counted): "on taken ground 0" is the rule kept
+			if (!m_World.IsBuilt()) return { false, "resources sown needs a generated world" };
+			const bool near = a.size() >= 4;
+			const glm::vec2 c(near ? static_cast<float>(std::atof(a[1].c_str())) : 0.0f, near ? static_cast<float>(std::atof(a[2].c_str())) : 0.0f);
+			const float r = near ? static_cast<float>(std::atof(a[3].c_str())) : 0.0f;
+			float spacing = 1e9f;   // (the closest any tree sows: the rule the ground's test kept for every seed)
+			const ResourceNodeDef* seed = nullptr;
+			for (const auto& [id, d] : m_NodeDefs)
+				if (!d.SeedNode.empty() && d.SeedSpacing < spacing) { spacing = d.SeedSpacing; seed = m_NodeDefs.count(d.SeedNode) ? &m_NodeDefs.at(d.SeedNode) : nullptr; }
+			if (!seed) return { false, "no node sows (nodes.json selfSeed)" };
+			const ForestSeeding::Host host = ForestHost();
+			m_Forest.Look();
+			std::map<std::string, int> kinds;
+			int total = 0, bad = 0;
+			std::string first;
+			for (const std::string& n : m_Gameplay.NamesWithTag("Resource.Node"))
+			{
+				if (n.rfind(ForestSeeding::kPrefix, 0) != 0) continue;
+				const Entity* e = m_SceneEditor.World().Find(m_SceneEditor.World().FindByName(n));
+				if (!e) continue;
+				const glm::vec4 p = m_SceneEditor.World().WorldMatrix(m_SceneEditor.World().FindByName(n))[3];
+				const glm::vec2 at(p.x, p.z);
+				if (near && glm::distance(at, c) > r) continue;
+				++total;
+				++kinds[n.substr(std::string(ForestSeeding::kPrefix).size(), n.rfind(' ') - std::string(ForestSeeding::kPrefix).size())];
+				const std::string why = m_Forest.Why(m_SceneEditor.World(), m_Gameplay, host, at, spacing, *seed, n);
+				if (why.empty()) continue;
+				++bad;
+				if (first.empty()) first = n + " (" + why + ")";
+			}
+			std::string each;
+			for (const auto& [k, n] : kinds) each += (each.empty() ? "" : ", ") + k + " " + std::to_string(n);
+			return { true, "sown: " + std::to_string(total) + " nodes" + (each.empty() ? std::string() : " (" + each + ")") + "; on taken ground " + std::to_string(bad) + (first.empty() ? std::string() : ", first " + first) };
 		}
 		if (sub == "grow")
 		{
@@ -1078,6 +1241,7 @@ namespace GB::Editor
 			if (!(seconds > 0.0f)) return { false, "usage: resources grow <seconds>" };
 			const Season season = SeasonClock().At(static_cast<double>(m_SimTick) / 60.0);
 			const float rate = SeasonClock::GrowthRate(season);
+			m_Resources.AddWildGrowth(static_cast<double>(seconds * rate));   // T425: the wild ones too (not saved: the clock gives theirs again on a load)
 			const int changed = m_Resources.Turn(m_Gameplay, m_SceneEditor.World(), seconds, rate);
 			m_Resources.SyncVisuals(m_Gameplay, m_SceneEditor.World());
 			m_SceneEditor.Commit();
@@ -1085,7 +1249,7 @@ namespace GB::Editor
 			std::snprintf(line, sizeof line, "%.0f s of growth in %s (rate %.2f): %d nodes changed", static_cast<double>(seconds), SeasonClock::Name(season), static_cast<double>(rate), changed);
 			return { true, line };
 		}
-		if (sub != "status") return { false, "usage: resources build [x z [workers]] | world [density] | trees | grow <seconds> | turned | status" };
+		if (sub != "status") return { false, "usage: resources build [x z [workers]] | world [density] | trees | grow <seconds> | turned [words] | node <name> | nearest <type> <x> <z> | seed <seconds> | seeding [x z [r]] | sown [x z r] | free <x> <z> | status" };
 			// Grouped by type: "tree: 3 nodes, 11 units, 1 depleted [tree 1: 5, tree 2: 0 (depleted), ...]"
 		struct Group { int Nodes = 0, Units = 0, Depleted = 0; std::string Each; };
 		std::map<std::string, Group> groups;

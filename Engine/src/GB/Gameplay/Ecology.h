@@ -63,6 +63,9 @@ namespace GB
 		static const char* Name(Season s);
 		// How fast plants grow and animals breed: spring and summer favour them, autumn slows them, winter all but stops them.
 		static float GrowthRate(Season s);
+		// T425: the growth from the start of the clock to `seconds` (GrowthRate summed over the seasons gone: a year is 2.8 seasons of growth). A
+		// function of the clock alone, so a loaded game has it again (the wild young trees' growth: ResourceSystem::SetWildGrowth).
+		double GrowthUntil(double seconds) const;
 		// How much faster animals get hungry (food is scarce in winter).
 		static float HungerRate(Season s);
 		// What the season looks like. All of it a function of the season and how far through it we are, so there is nothing to save.

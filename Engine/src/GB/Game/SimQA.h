@@ -1,6 +1,7 @@
 #pragma once
 #include "GB/Game/CharacterController.h"
 #include "GB/Game/Entity.h"
+#include "GB/Game/ForestSeeding.h"
 #include "GB/Game/ClanHostility.h"
 #include "GB/Game/Clans.h"
 #include "GB/Game/Tribe.h"
@@ -384,6 +385,8 @@ namespace GB
 		EntityWorld m_Entities;
 		GameplayWorld m_Gameplay;
 		ResourceSystem m_Resources;
+		ForestSeeding m_Forest;            // T425: the forest sows itself (after m_Resources.Turn, as the editor)
+		ForestSeeding::Host m_ForestHost;
 		InteractiveSystem m_Rules;
 		BuildingSystem m_Builds;   // H8 (only with SimSetup::Buildings)
 		CombatSystem m_Combat;            // H14 (only with SimSetup::Combat): the fights of every clan of the run

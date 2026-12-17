@@ -194,6 +194,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/WildSeeds.cpp
     src/GB/Game/BushKeeper.cpp
     src/GB/Game/Felling.cpp
+    src/GB/Game/ForestSeeding.cpp
     src/GB/Game/ClanEnsembles.cpp
     src/GB/Game/MealLog.cpp
     src/GB/Game/FoodStock.cpp

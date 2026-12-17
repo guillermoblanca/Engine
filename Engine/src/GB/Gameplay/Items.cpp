@@ -464,6 +464,25 @@ namespace GB
 						str(*gi, "node", d.GrowsInto);
 						d.GrowSeconds = gi->value("seconds", 0.0f);
 						if (d.GrowsInto.empty() || d.GrowsInto == d.Id || !(d.GrowSeconds >= 1.0f && d.GrowSeconds <= 1e6f)) return "node '" + d.Id + "': growsInto needs another node and seconds between 1 and 1000000";
+						if (auto wild = gi->find("wild"); wild != gi->end())   // T425
+						{
+							if (!wild->is_array() || wild->size() != 2 || !(*wild)[0].is_number() || !(*wild)[1].is_number()) return "node '" + d.Id + "': growsInto.wild must be [from, to]";
+							d.GrowsWild = true;
+							d.WildFrom = (*wild)[0].get<float>();
+							d.WildTo = (*wild)[1].get<float>();
+							if (!(d.WildFrom >= -20.0f && d.WildFrom <= d.WildTo && d.WildTo <= 1.0f)) return "node '" + d.Id + "': growsInto.wild needs -20 <= from <= to <= 1";
+						}
+					}
+					if (auto ss = o.find("selfSeed"); ss != o.end())   // T425
+					{
+						if (!ss->is_object()) return "node '" + d.Id + "': selfSeed must be an object { node, perDay, radius, spacing }";
+						str(*ss, "node", d.SeedNode);
+						d.SeedPerDay = ss->value("perDay", 0.0f);
+						d.SeedRadius = ss->value("radius", 0.0f);
+						d.SeedSpacing = ss->value("spacing", 0.0f);
+						if (d.SeedNode.empty() || d.SeedNode == d.Id) return "node '" + d.Id + "': selfSeed needs another node";
+						if (!(d.SeedPerDay > 0.0f && d.SeedPerDay <= 1.0f)) return "node '" + d.Id + "': selfSeed.perDay must be above 0 and at most 1";
+						if (!(d.SeedSpacing >= 0.5f && d.SeedSpacing <= 20.0f && d.SeedRadius > d.SeedSpacing && d.SeedRadius <= 60.0f)) return "node '" + d.Id + "': selfSeed needs 0.5 <= spacing < radius <= 60";
 					}
 					if (auto oe = o.find("onEmpty"); oe != o.end())   // T419
 					{
@@ -630,6 +649,7 @@ namespace GB
 		{
 			if (!d.OnEmptyBecomes.empty() && !knownNode(d.OnEmptyBecomes)) return "node '" + d.Id + "' becomes an unknown node '" + d.OnEmptyBecomes + "' when empty";
 			if (!d.GrowsInto.empty() && !knownNode(d.GrowsInto)) return "node '" + d.Id + "' grows into an unknown node '" + d.GrowsInto + "'";
+			if (!d.SeedNode.empty() && !knownNode(d.SeedNode)) return "node '" + d.Id + "' sows an unknown node '" + d.SeedNode + "'";   // T425
 			if (!d.OnEmptyItem.empty() && !probe.Find(d.OnEmptyItem)) return "node '" + d.Id + "' gives an unknown item '" + d.OnEmptyItem + "' when empty";
 		}
 		for (const ItemDef& d : newItems)
@@ -701,6 +721,8 @@ namespace GB
 			}
 			if (!d.Transplant.Item.empty()) o["transplant"] = { { "item", d.Transplant.Item }, { "verb", d.Transplant.Verb }, { "work", Round3(d.Transplant.Work) } };   // T325
 			if (!d.GrowsInto.empty()) o["growsInto"] = { { "node", d.GrowsInto }, { "seconds", Round3(d.GrowSeconds) } };   // T419
+			if (!d.GrowsInto.empty() && d.GrowsWild) o["growsInto"]["wild"] = Json::array({ Round3(d.WildFrom), Round3(d.WildTo) });   // T425
+			if (!d.SeedNode.empty()) o["selfSeed"] = { { "node", d.SeedNode }, { "perDay", Round3(d.SeedPerDay) }, { "radius", Round3(d.SeedRadius) }, { "spacing", Round3(d.SeedSpacing) } };   // T425
 			if (d.OnEmptyRemove && d.OnEmptyItem.empty()) o["onEmpty"] = "remove";
 			else if (d.OnEmptyRemove || !d.OnEmptyBecomes.empty() || !d.OnEmptyItem.empty())
 			{

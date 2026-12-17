@@ -18,6 +18,18 @@ namespace GB
 		return static_cast<Season>(static_cast<long long>(s / static_cast<double>(SeasonSeconds)) % 4);
 	}
 
+	double SeasonClock::GrowthUntil(double seconds) const
+	{
+		if (!(SeasonSeconds > 0.0f) || !(seconds > 0.0)) return 0.0;
+		const double season = static_cast<double>(SeasonSeconds);
+		const long long whole = static_cast<long long>(seconds / season);
+		double year = 0.0;
+		for (int k = 0; k < 4; ++k) year += static_cast<double>(GrowthRate(static_cast<Season>(k)));
+		double growth = static_cast<double>(whole / 4) * year * season;
+		for (long long k = 0; k < whole % 4; ++k) growth += static_cast<double>(GrowthRate(static_cast<Season>(k))) * season;
+		return growth + static_cast<double>(GrowthRate(static_cast<Season>(whole % 4))) * (seconds - static_cast<double>(whole) * season);
+	}
+
 	float SeasonClock::Progress(double seconds) const
 	{
 		if (!(SeasonSeconds > 0.0f)) return 0.0f;

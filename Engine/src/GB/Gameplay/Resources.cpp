@@ -413,7 +413,7 @@ namespace GB
 		{
 			auto it = nodes.find(s.Node);
 			if (it == nodes.end()) continue;
-			MakeSpotNode(w, root, it->second, ++next[s.Node], s, out, "wild ");
+			MakeSpotNode(w, root, it->second, ++next[s.Node], s, out, ResourceSystem::kWildPrefix);
 		}
 		return out;
 	}
@@ -468,6 +468,9 @@ namespace GB
 		m_Yield = std::move(onYield);
 		m_Bound.clear();
 		m_NodeInfosWorld = nullptr;   // T400: the definitions kept are of the old m_Defs
+		m_GrowCarry = 0.0f;           // T425 (and the growth `resources grow` gave the wild nodes: a loaded game has the clock's only)
+		m_WildExtra = 0.0;
+		m_WildClock = 0.0;            // (the host sets it again on its next tick)
 		for (const std::string& name : gameplay.Names())
 		{
 			AbilitySystemComponent* node = gameplay.Find(name);
@@ -543,7 +546,10 @@ namespace GB
 				// the definition Attach found for it (BindNew has just bound every node of the list), or the tags asked again for one not bound
 				const auto it = m_Bound.find(entry.System);
 				const ResourceNodeDef* def = it != m_Bound.end() && it->second.Name == *entry.Name ? it->second.Def : DefOf(*entry.System);
-				m_NodeInfos.push_back({ def, entry.System->HasTag("State.Depleted") });
+				NodeInfo info{ def, entry.System->HasTag("State.Depleted") };
+				// T425: a wild node of the map (BuildWorldResources' name), not one made later of the scenery (a shrub a clan wanted: Felling.h)
+				if (def && def->GrowsWild && !def->GrowsInto.empty() && entry.Name->rfind(kWildPrefix, 0) == 0) { info.Wild = true; info.WildStart = static_cast<double>(WildStart(*entry.Name, *def)); }
+				m_NodeInfos.push_back(info);
 			}
 			m_NodeInfosWorld = &gameplay;
 			m_NodeInfosRevision = gameplay.Revision();
@@ -598,6 +604,13 @@ namespace GB
 		set(kVariantAttribute, static_cast<float>(variant));
 	}
 
+	float ResourceSystem::WildStart(std::string_view name, const ResourceNodeDef& def)
+	{
+		const uint64_t h = DeriveSeed(Fnv1a64(name), "wild growth");
+		const float u = static_cast<float>(static_cast<double>(h >> 11) * (1.0 / 9007199254740992.0));   // [0, 1)
+		return def.GrowSeconds * (def.WildFrom + u * (def.WildTo - def.WildFrom));
+	}
+
 	std::string ResourceSystem::TurnedName(const std::string& name, const std::string& from, const std::string& to)
 	{
 		std::string label = from, next = to;
@@ -614,6 +627,11 @@ namespace GB
 	{
 		BindNew(gameplay);
 		static const std::string kGrow = kGrowAttribute;
+		// T425: the growth of the planted nodes is handed out in steps of a few seconds (GBSim turns every frame): what a call adds is kept until
+		// it is worth a step; a big one (`resources grow`) at once
+		if (rate > 0.0f && dt > 0.0f) m_GrowCarry += dt * rate;
+		const float grow = m_GrowCarry >= kGrowStep ? m_GrowCarry : 0.0f;
+		if (grow > 0.0f) m_GrowCarry = 0.0f;
 		struct Change { std::string Name; const ResourceNodeDef* From = nullptr; const ResourceNodeDef* To = nullptr; bool Grown = false; };
 		std::vector<Change> changes;
 		{
@@ -626,7 +644,7 @@ namespace GB
 				AbilitySystemComponent& node = *nodes[i].System;
 				if (!def->GrowsInto.empty() && node.Attributes().Has(kGrow))
 				{
-					if (rate > 0.0f && dt > 0.0f) node.Attributes().AddBase(kGrow, dt * rate);
+					if (grow > 0.0f) node.Attributes().AddBase(kGrow, grow);
 					if (node.Attributes().Base(kGrow) >= def->GrowSeconds)
 					{
 						const auto to = m_Defs.find(def->GrowsInto);
@@ -634,12 +652,21 @@ namespace GB
 					}
 					continue;   // (a growing node does not turn when empty: a seedling holds nothing)
 				}
+				// T425: a wild node (of the map: never planted, no timer of its own) has grown its start (WildStart, kept with the list) and the
+				// growth of the world's clock (SetWildGrowth): nothing is written on it, so nothing of it goes into a save till it turns
+				if (infos[i].Wild && infos[i].WildStart + WildGrowth() >= static_cast<double>(def->GrowSeconds))
+				{
+					const auto to = m_Defs.find(def->GrowsInto);
+					if (to != m_Defs.end()) changes.push_back({ *nodes[i].Name, def, &to->second, true });
+					continue;
+				}
 				if ((def->OnEmptyBecomes.empty() && !def->OnEmptyRemove) || Amount(node) > 0) continue;
 				const auto to = def->OnEmptyBecomes.empty() ? m_Defs.end() : m_Defs.find(def->OnEmptyBecomes);
 				changes.push_back({ *nodes[i].Name, def, to != m_Defs.end() ? &to->second : nullptr, false });
 			}
 		}
 		int turned = 0;
+		std::vector<std::string> worldNotes, otherNotes;   // T425: the wild nodes' lines first (see Turned)
 		for (const Change& c : changes)
 		{
 			const EntityId id = entities.FindByName(c.Name);
@@ -667,10 +694,12 @@ namespace GB
 			if (to && c.Grown && to->Spawn.Prop == "tree" && to->Ability == "Chop" && m_Species && variant >= 0)   // (a tree felled for wood, not a young tree)
 				if (const std::string species = m_Species(variant); !species.empty())
 					if (const auto own = m_Defs.find(TreeNodeOf(species)); own != m_Defs.end() && own->second.Spawn.Prop == "tree") to = &own->second;
+			const Entity* root = old && old->Parent != NullEntity ? entities.Find(old->Parent) : nullptr;
+			std::vector<std::string>& notes = root && root->HasTag("world") ? worldNotes : otherNotes;
 			if (old) entities.Destroy(id);   // (its parts with it)
 			gameplay.Remove(c.Name);
 			++turned;
-			auto note = [this](std::string line) { m_Turned.push_back(std::move(line)); if (m_Turned.size() > kTurnedKept) m_Turned.erase(m_Turned.begin()); };
+			auto note = [&notes](std::string line) { notes.push_back(std::move(line)); };
 			if (!to || !old) { note(c.Name + " goes"); continue; }   // ("remove": it goes)
 			spot.Node = to->Id;
 			spot.Variant = to->Spawn.Prop == "tree" ? variant : -1;
@@ -696,6 +725,9 @@ namespace GB
 			a->FromComponent(*e->Gameplay);
 			note(c.Name + " -> " + e->Name);
 		}
+		for (std::vector<std::string>* notes : { &worldNotes, &otherNotes })
+			for (std::string& line : *notes) m_Turned.push_back(std::move(line));
+		if (m_Turned.size() > kTurnedKept) m_Turned.erase(m_Turned.begin(), m_Turned.begin() + static_cast<std::ptrdiff_t>(m_Turned.size() - kTurnedKept));
 		return turned;
 	}
 
