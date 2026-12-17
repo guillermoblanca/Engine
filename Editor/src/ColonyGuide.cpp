@@ -981,7 +981,7 @@ namespace GB::Editor
 				std::vector<std::string> parts;
 				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), head, parts);
 				if (parts.size() != progress.Parts.size()) { head = FillObjective(L.Text(step.Objective), progress.Values); parts.clear(); }
-				ImGui::TextUnformatted(head.c_str());
+				CodexText(head, "tutorial", ImGui::GetColorU32(ImGuiCol_Text));   // T421: the names in the mission open their entry
 				ImDrawList* dl = ImGui::GetWindowDrawList();
 				const float line = ImGui::GetTextLineHeight();
 				for (size_t i = 0; i < parts.size(); ++i)
@@ -1003,7 +1003,7 @@ namespace GB::Editor
 				}
 				ImGui::Spacing();
 			}
-			ImGui::TextUnformatted(L.Text(step.Text).c_str());
+			CodexText(L.Text(step.Text), "tutorial", ImGui::GetColorU32(ImGuiCol_Text));
 			if (progress.Known)   // (a "done" the code does not know waits for the Next button: the card does not promise it goes on alone)
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(progress.Done ? T::Good : T::BoneDim), "%s", L.Text(progress.Done ? "Done" : "It goes on by itself when you do it").c_str());
 			ImGui::PopTextWrapPos();

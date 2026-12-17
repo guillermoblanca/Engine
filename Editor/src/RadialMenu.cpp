@@ -820,6 +820,7 @@ namespace GB::Editor
 		if (sub == "settle") return SettleCommand(a);   // nomad to settled (ColonySettle.cpp)
 		if (sub == "map" || sub == "tutorial") return GuideCommand(a);
 		if (sub == "codex") return CodexCommand(a);   // T413: the encyclopedia (ColonyCodex.cpp)
+		if (sub == "links") { std::vector<std::string> b = a; b.insert(b.begin(), "codex"); return CodexCommand(b); }   // T421: `colony links [<where>]` = `colony codex links`
 		if (sub == "camera") return ColonyCameraCommand(a);   // T409: the colony's one camera (ColonyCamera.cpp)   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333

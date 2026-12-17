@@ -1,0 +1,53 @@
+# T421 (MODO_COLONIA.md, "Palabras que llevan a la enciclopedia"): the words of running text that name an entry the clan knows are links.
+# Headless: Editor --shell --hidden --step=60 --script=<this>, from the repository. Seed 5 temperate (preset nomad). `colony links <where>` lists
+# the links drawn in a sheet in the last frame ("<n> <where> -> <key> '<word>'") and the names found of what the clan does not know
+# ("not linked (unknown): ..."); `colony codex follow <where> <n>` does what a click on one does. The pictures go to
+# D:/__game_engine__/documentation/img/t421/ (the folder must exist).
+shell new preset nomad
+wait 30
+# ---- the tutorial: the fire's step names the wood the clan knows
+qa expect "colony tutorial" "^tutorial on, step 1/10"
+qa expect "colony tutorial step 5" "^tutorial on, step 5/10 fire"
+wait 5
+qa expect "colony links tutorial" "^  \d+ tutorial -> item:wood 'madera'$"
+shot_ui D:/__game_engine__/documentation/img/t421/03_tutorial.png
+qa expect "colony tutorial off" "tutorial off"
+# ---- the card: what it does and why
+qa expect "colony select Eli" "selected 1: Eli"
+qa expect "colony card unfold genes" "^card: genes unfolded$"
+wait 5
+qa expect "colony links card" "^  \d+ card -> \w+:\w+ '"
+shot_ui D:/__game_engine__/documentation/img/t421/01_card.png
+# a click on the first opens its entry: the encyclopedia is left on it
+qa expect "colony codex follow card 0" "^colony codex (\w+:\w+) -> codex open: \1 [^\n]*, known: yes"
+wait 3
+qa expect "colony codex status" "^codex open: \w+:\w+ [^\n]*, known: yes"
+colony codex close
+colony select clear
+# ---- Stock: a goal that waits for what nobody knows where to find (flint: not known, neither its name nor the word are links)
+qa expect "game stock keep flint 5" "waits: nobody knows where there is flint"
+colony tab stock
+wait 5
+qa expect "colony links stock" "^  not linked \(unknown\): stock -> item:flint 'sílex'$"
+qa expect "colony links stock" "^0 links drawn in stock"
+colony tab off
+# ---- Build: what a site lacks (the icons of the Sites sheet; the site's own sheet says what it waits for)
+qa expect "director build 0 shelter near" "site Shelter \d+;"
+colony tab sites
+wait 5
+qa expect "colony links build" "^  \d+ build -> item:\w+$"
+colony tab off
+# ---- the chronicle: a while at x20 (the clan raises what it can and finds things: the chronicle tells it)
+qa expect "director build 0 drying_rack near" "site Drying rack \d+"
+observer speed 20
+wait 600
+observer speed 1
+colony tab chronicle
+wait 5
+qa expect "colony links chronicle" "^  \d+ chronicle -> building:drying_rack 'Secadero'$"
+shot_ui D:/__game_engine__/documentation/img/t421/02_chronicle.png
+colony tab off
+wait 3
+qa expect "colony links news" "^  not linked \(unknown\): news -> tech:cooking 'cocinar al fuego'$"
+qa expect "lang missing" "^0 texts of the interface without translation$"
+quit

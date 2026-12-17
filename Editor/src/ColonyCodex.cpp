@@ -25,9 +25,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <fstream>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -2010,7 +2012,7 @@ namespace GB::Editor
 	// ------------------------------------------------------------------ `colony codex ...`
 	CommandResult EditorApp::CodexCommand(const std::vector<std::string>& a)
 	{
-		const char* usage = "colony codex [open|close|status|<id>|search <text>|section <id>|back|forward|links|follow <n>|filter now|lack|off|known [on|off]|more|map <item>|audit|reload]";
+		const char* usage = "colony codex [open|close|status|<id>|search <text>|section <id>|back|forward|links [<where>]|follow [<where>] <n>|filter now|lack|off|known [on|off]|more|map <item>|audit|reload]";
 		if (!m_Codex.Index.Built) CodexBuild();
 		CodexState& c = m_Codex;
 		if (!c.Index.Error.empty()) return { false, "no encyclopedia: " + c.Index.Error };
@@ -2146,15 +2148,33 @@ namespace GB::Editor
 		}
 		if (sub == "links")
 		{
+			// T421: `links <where>` only those of a sheet (their numbers stay those of `follow <n>`); a word of running text between quotes; and the
+			// names found of what the clan does not know, which are not links
 			const std::vector<CodexState::Link>& links = c.LinksNow.empty() ? c.Links : c.LinksNow;
-			std::string s = std::to_string(links.size()) + " links drawn";
-			for (size_t i = 0; i < links.size(); ++i) s += "\n  " + std::to_string(i) + " " + links[i].Where + " -> " + links[i].Key;
-			return { true, s };
+			const std::vector<CodexState::Link>& unlinked = c.LinksNow.empty() && c.UnlinkedNow.empty() ? c.Unlinked : c.UnlinkedNow;
+			const std::string only = a.size() > 2 ? a[2] : std::string();
+			std::string rows;
+			int n = 0;
+			for (size_t i = 0; i < links.size(); ++i)
+			{
+				if (!only.empty() && links[i].Where != only) continue;
+				++n;
+				rows += "\n  " + std::to_string(i) + " " + links[i].Where + " -> " + links[i].Key + (links[i].Word.empty() ? std::string() : " '" + links[i].Word + "'");
+			}
+			for (const CodexState::Link& u : unlinked)
+				if (only.empty() || u.Where == only) rows += "\n  not linked (unknown): " + u.Where + " -> " + u.Key + " '" + u.Word + "'";
+			return { true, std::to_string(n) + " links drawn" + (only.empty() ? std::string() : " in " + only) + rows };
 		}
 		if (sub == "follow")
 		{
 			const std::vector<CodexState::Link>& links = c.LinksNow.empty() ? c.Links : c.LinksNow;
-			const int n = a.size() > 2 ? std::atoi(a[2].c_str()) : -1;
+			int n = a.size() > 2 ? std::atoi(a[2].c_str()) : -1;
+			if (a.size() > 3)   // T421: `follow <where> <n>`, the n-th link of a sheet (0 the first)
+			{
+				n = -1;
+				for (int i = 0, k = std::atoi(a[3].c_str()); i < static_cast<int>(links.size()); ++i)
+					if (links[static_cast<size_t>(i)].Where == a[2] && k-- == 0) { n = i; break; }
+			}
 			if (n < 0 || n >= static_cast<int>(links.size())) return { false, "no link " + (a.size() > 2 ? a[2] : std::string("?")) + " (colony codex links)" };
 			const std::string command = "colony codex " + links[static_cast<size_t>(n)].Key;   // (what the click queues)
 			const CommandResult r = Execute(command);
@@ -2291,7 +2311,14 @@ namespace GB::Editor
 	void EditorApp::CodexFrame()
 	{
 		CodexState& c = m_Codex;
-		if (const int frame = ImGui::GetFrameCount(); frame != c.LinksFrame) { c.Links = std::move(c.LinksNow); c.LinksNow.clear(); c.LinksFrame = frame; }
+		if (const int frame = ImGui::GetFrameCount(); frame != c.LinksFrame)
+		{
+			c.Links = std::move(c.LinksNow);
+			c.LinksNow.clear();
+			c.Unlinked = std::move(c.UnlinkedNow);
+			c.UnlinkedNow.clear();
+			c.LinksFrame = frame;
+		}
 	}
 
 	bool EditorApp::CodexLinkItem(const std::string& key, const char* where, bool tip)
@@ -2309,6 +2336,208 @@ namespace GB::Editor
 		if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) return false;
 		m_UiCommands.push_back("colony codex " + key);
 		return true;
+	}
+
+	// ------------------------------------------------------------------ T421: running text with links
+	namespace
+	{
+		// lower case, the capitals of Latin-1 written in UTF-8 too ("Ámbar" -> "ámbar"): the same bytes long, so a place in it is a place in the text
+		std::string LowerText(std::string s)
+		{
+			for (size_t i = 0; i < s.size(); ++i)
+			{
+				const unsigned char c = static_cast<unsigned char>(s[i]);
+				if (c >= 'A' && c <= 'Z') s[i] = static_cast<char>(c + 32);
+				else if (c == 0xC3 && i + 1 < s.size())
+				{
+					const unsigned char d = static_cast<unsigned char>(s[i + 1]);
+					if (d >= 0x80 && d <= 0x9E && d != 0x97) s[i + 1] = static_cast<char>(d + 0x20);   // (0x97 is the times sign)
+					++i;
+				}
+			}
+			return s;
+		}
+		// a byte of a word: a letter, a digit, or any byte of a letter written in UTF-8 ("ñ", "á")
+		bool WordByte(char ch)
+		{
+			const unsigned char c = static_cast<unsigned char>(ch);
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80;
+		}
+	}
+
+	void EditorApp::CodexNames()
+	{
+		CodexState& c = m_Codex;
+		if (!c.Index.Built) CodexBuild();
+		const std::string of = m_Lang.Code() + "/" + std::to_string(c.Index.Entries.size());
+		if (c.NamesOf == of) return;
+		c.NamesOf = of;
+		c.Names.clear();
+		c.Spans.clear();
+		// what a text may name (the work entries are verbs, "comer", and would link every sentence); a name both an object and a node or a
+		// building ("sílex") goes to the first kind of this list
+		static const char* const kKinds[] = { "item", "building", "tech", "animal", "role", "need", "node" };
+		// short or everyday words that are also names: never links (four letters at least, and these)
+		static const std::set<std::string> kCommon = { "saber", "player", "jugador", "rest", "company", "purpose", "learning", "health", "warmth",
+			"la rueda", "the wheel" };   // (the tutorial's "rueda del ratón" is the mouse's)
+		std::map<std::string, std::pair<int, std::string>> best;   // lower name -> (rank of its kind, key)
+		for (const auto& [key, e] : c.Index.Entries)
+		{
+			const auto kind = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const char* k) { return e.Kind == k; });
+			if (kind == std::end(kKinds)) continue;
+			const int rank = static_cast<int>(kind - std::begin(kKinds));
+			std::string name = LowerText(CodexName(key, m_Lang));
+			while (!name.empty() && name.back() == ' ') name.pop_back();
+			if (name.size() < 4 || kCommon.count(name)) continue;
+			const auto it = best.find(name);
+			if (it == best.end() || rank < it->second.first) best[name] = { rank, key };
+		}
+		for (const auto& [name, rk] : best) c.Names.push_back({ name, rk.second });
+		std::stable_sort(c.Names.begin(), c.Names.end(), [](const CodexState::Name& a, const CodexState::Name& b) { return a.Lower.size() > b.Lower.size(); });
+	}
+
+	const std::vector<CodexSpan>& EditorApp::CodexSpans(const std::string& text)
+	{
+		CodexNames();
+		CodexState& c = m_Codex;
+		if (const auto it = c.Spans.find(text); it != c.Spans.end()) return it->second;
+		if (c.Spans.size() > 4096) c.Spans.clear();   // (the texts change with the days: the cache does not grow for ever)
+		std::vector<CodexSpan> out;
+		const std::string low = LowerText(text);
+		std::vector<char> taken(low.size(), 0);
+		for (const CodexState::Name& n : c.Names)   // (the longest first: "carne asada" before "carne")
+		{
+			for (size_t at = low.find(n.Lower); at != std::string::npos; at = low.find(n.Lower, at + 1))
+			{
+				size_t end = at + n.Lower.size();
+				// a plural: "conejo" -> "conejos", "piel" -> "pieles"
+				if (end < low.size() && low[end] == 's' && (end + 1 == low.size() || !WordByte(low[end + 1]))) ++end;
+				else if (end + 1 < low.size() && low[end] == 'e' && low[end + 1] == 's' && (end + 2 == low.size() || !WordByte(low[end + 2]))) end += 2;
+				if ((at > 0 && WordByte(low[at - 1])) || (end < low.size() && WordByte(low[end]))) continue;   // (whole words only)
+				if (std::any_of(taken.begin() + static_cast<std::ptrdiff_t>(at), taken.begin() + static_cast<std::ptrdiff_t>(end), [](char k) { return k != 0; })) continue;
+				std::fill(taken.begin() + static_cast<std::ptrdiff_t>(at), taken.begin() + static_cast<std::ptrdiff_t>(end), char(1));
+				out.push_back({ at, end, n.Key });
+				break;   // (an entry once a text)
+			}
+		}
+		std::sort(out.begin(), out.end(), [](const CodexSpan& a, const CodexSpan& b) { return a.Begin < b.Begin; });
+		return c.Spans.emplace(text, std::move(out)).first->second;
+	}
+
+	bool EditorApp::CodexTextAt(ImDrawList* dl, float x, float y, const std::string& text, float wrap, unsigned ink, const char* where)
+	{
+		ImFont* font = ImGui::GetFont();
+		const float size = ImGui::GetFontSize(), scale = size / font->FontSize;
+		// the links: the names of what the clan knows (the rest are kept for `colony codex links`, as names found and not linked)
+		std::vector<CodexSpan> links;
+		if (const Tribe* t = ColonyTribe(); t && !text.empty())
+		{
+			const std::vector<CodexSpan>& spans = CodexSpans(text);
+			if (!spans.empty())
+			{
+				const std::set<std::string>& known = CodexKnown(*t);
+				CodexFrame();
+				for (const CodexSpan& s : spans)
+				{
+					if (known.count(s.Key)) links.push_back(s);
+					else m_Codex.UnlinkedNow.push_back({ s.Key, where, text.substr(s.Begin, s.End - s.Begin) });
+				}
+			}
+		}
+		if (links.empty())
+		{
+			dl->AddText(font, size, ImVec2(x, y), ink, text.c_str(), text.c_str() + text.size(), wrap);
+			return false;
+		}
+		// the lines as ImFont::RenderText makes them (a '\n' ends one; a wrap cuts at a word and the next starts after the blanks), each drawn in
+		// pieces: the plain text in its ink, a name in ochre (the ink's alpha kept: a fading note fades its links too)
+		const float alpha = static_cast<float>((ink >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f;
+		const ImU32 linkInk = T::Faded(ink == T::Ochre ? T::OchreHover : T::Ochre, alpha);
+		const char* const begin = text.c_str();
+		const char* const end = begin + text.size();
+		const bool canHover = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && alpha > 0.3f;
+		bool hot = false;
+		std::set<size_t> listed;   // (a name cut over two lines is one link)
+		float cy = y;
+		const char* s = begin;
+		while (s < end)
+		{
+			const char* nl = static_cast<const char*>(std::memchr(s, '\n', static_cast<size_t>(end - s)));
+			const char* lineEnd = nl ? nl : end;
+			const char* cut = wrap > 0.0f ? font->CalcWordWrapPositionA(scale, s, lineEnd, wrap) : lineEnd;
+			while (cut < lineEnd && (static_cast<unsigned char>(*cut) & 0xC0) == 0x80) ++cut;   // (no room for one letter: ImGui draws the whole letter)
+			// the pieces of [s, cut)
+			const char* p = s;
+			while (p < cut)
+			{
+				const size_t at = static_cast<size_t>(p - begin);
+				const CodexSpan* link = nullptr;
+				size_t stop = static_cast<size_t>(cut - begin);
+				for (const CodexSpan& l : links)
+				{
+					if (l.Begin <= at && at < l.End) { link = &l; stop = std::min(stop, l.End); break; }
+					if (l.Begin > at) { stop = std::min(stop, l.Begin); break; }
+				}
+				const char* q = begin + stop;
+				const float px = x + font->CalcTextSizeA(size, FLT_MAX, 0.0f, s, p).x;
+				dl->AddText(font, size, ImVec2(px, cy), link ? linkInk : ink, p, q);
+				if (link)
+				{
+					const float qx = x + font->CalcTextSizeA(size, FLT_MAX, 0.0f, s, q).x;
+					const ImVec2 mn(px, cy), mx(qx, cy + size);
+					const size_t index = static_cast<size_t>(link - links.data());
+					if (listed.insert(index).second)
+					{
+						CodexState::Link entry{ link->Key, where, text.substr(link->Begin, link->End - link->Begin) };
+						if (m_Codex.LinksNow.empty() || m_Codex.LinksNow.back().Key != entry.Key || m_Codex.LinksNow.back().Where != entry.Where) m_Codex.LinksNow.push_back(std::move(entry));
+					}
+					if (ink == T::Ochre) dl->AddLine(ImVec2(mn.x, mx.y), ImVec2(mx.x, mx.y), T::Faded(T::OchreHover, 0.5f * alpha), 1.0f);   // (ochre text: the line marks it)
+					if (canHover && ImGui::IsMouseHoveringRect(mn, mx))
+					{
+						hot = true;
+						ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+						dl->AddLine(ImVec2(mn.x, mx.y), ImVec2(mx.x, mx.y), T::OchreHover, 1.0f);
+						ImGui::SetTooltip("%s", (Lang::Cap(CodexName(link->Key, m_Lang)) + "\n" + m_Lang.Text("Open it in the encyclopedia")).c_str());
+						if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_UiCommands.push_back("colony codex " + link->Key);
+					}
+				}
+				p = q;
+			}
+			cy += size;
+			if (cut < lineEnd)   // (a wrap: the next line starts after the blanks, and after the '\n' they reach)
+			{
+				s = cut;
+				while (s < lineEnd && (*s == ' ' || *s == '\t')) ++s;
+				if (s == lineEnd && nl) s = nl + 1;
+			}
+			else s = nl ? nl + 1 : end;
+		}
+		return hot;
+	}
+
+	bool EditorApp::CodexText(const std::string& text, const char* where, unsigned ink, bool wrapped)
+	{
+		// ImGui lays the text out as it always did (the same size, wrap and line), drawn without ink; the pieces go over it
+		ImGuiWindow* window = ImGui::GetCurrentWindow();
+		const bool edge = wrapped && window->DC.TextWrapPos < 0.0f;   // (TextWrapped: the window's edge when no wrap was pushed)
+		if (edge) ImGui::PushTextWrapPos(0.0f);
+		if (!ColonyTribe() || CodexSpans(text).empty())   // (no name in it: the text as it was)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ink);
+			ImGui::TextUnformatted(text.c_str(), text.c_str() + text.size());
+			ImGui::PopStyleColor();
+			if (edge) ImGui::PopTextWrapPos();
+			return false;
+		}
+		const float wrapPos = window->DC.TextWrapPos;
+		const float wrap = wrapPos >= 0.0f ? ImGui::CalcWrapWidthForPos(window->DC.CursorPos, wrapPos) : 0.0f;
+		ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
+		ImGui::TextUnformatted(text.c_str(), text.c_str() + text.size());
+		ImGui::PopStyleColor();
+		if (edge) ImGui::PopTextWrapPos();
+		if (!ImGui::IsItemVisible()) return false;
+		const ImVec2 at = ImGui::GetItemRectMin();
+		return CodexTextAt(window->DrawList, at.x, at.y, text, wrap, ink, where);
 	}
 
 	// ------------------------------------------------------------------ T417: the icons of the concepts

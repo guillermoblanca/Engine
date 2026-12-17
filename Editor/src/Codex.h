@@ -142,6 +142,9 @@ namespace GB::Editor
 		std::vector<Block> Blocks;
 	};
 
+	// T421: a name of an entry inside a text: the bytes [Begin, End) and the entry
+	struct CodexSpan { size_t Begin = 0, End = 0; std::string Key; };
+
 	// The encyclopedia's state on the colony's screen.
 	struct CodexState
 	{
@@ -170,8 +173,15 @@ namespace GB::Editor
 		std::set<std::string> Ever;              // what it has known this session (what is known stays known: an animal out of sight)
 		uint64_t EverOf = ~0ull;                 // the world's BuildCount it is for
 		// the links drawn last frame in any sheet (`colony codex links`, `colony codex follow <n>` runs what a click on one does)
-		struct Link { std::string Key, Where; };
-		std::vector<Link> Links, LinksNow;
+		// (T421: Word, the words of running text that are the link; Unlinked, the names of entries the clan does not know, found and not linked)
+		struct Link { std::string Key, Where, Word; };
+		std::vector<Link> Links, LinksNow, Unlinked, UnlinkedNow;
 		int LinksFrame = -1;
+		// T421: the names of the entries in the player's language, lower case, the longest first (CodexNames), and where they fall in the texts
+		// already seen (CodexSpans: every entry, known or not; the drawing keeps the known ones)
+		struct Name { std::string Lower, Key; };
+		std::vector<Name> Names;
+		std::string NamesOf;                     // the language and the index they were made for
+		std::map<std::string, std::vector<CodexSpan>> Spans;
 	};
 }

@@ -478,7 +478,7 @@ namespace GB::Editor
 				if (!IconAt(dl, MemberTaskIcon(m), i0.x, i0.y, lh + 2.0f)) DrawMark(dl, "", i0, lh + 2.0f, T::BoneDim);
 				ImGui::SameLine(0.0f, 6.0f);
 				ImGui::PushTextWrapPos(at.x + width - 8.0f - ImGui::GetWindowPos().x);
-				ImGui::TextUnformatted(doing.c_str());
+				CodexText(doing, "card", ImGui::GetColorU32(ImGuiCol_Text));   // T421: the names in it open their entry
 				ImGui::PopTextWrapPos();
 			}
 			if (order)
@@ -488,14 +488,14 @@ namespace GB::Editor
 				DrawMark(dl, "order", i0, lh, T::Ochre);
 				ImGui::SameLine(0.0f, 6.0f);
 				ImGui::PushTextWrapPos(at.x + width - 8.0f - ImGui::GetWindowPos().x);
-				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", why.c_str());
+				CodexText(why, "card", T::Ochre);
 				ImGui::PopTextWrapPos();
 			}
 			else if (!why.empty())
 			{
 				if (!why.empty() && static_cast<unsigned char>(why[0]) < 128) why[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(why[0])));
 				ImGui::PushTextWrapPos(at.x + width - 8.0f - ImGui::GetWindowPos().x);
-				ImGui::TextDisabled("%s", L.Text("Because {0}", why).c_str());
+				CodexText(L.Text("Because {0}", why), "card", ImGui::GetColorU32(ImGuiCol_TextDisabled));   // T421: "Porque el almacén tiene 0 de bayas": bayas opens its entry
 				ImGui::PopTextWrapPos();
 			}
 			ImGui::Dummy(ImVec2(1.0f, 2.0f));
@@ -678,7 +678,7 @@ namespace GB::Editor
 					CodexLinkItem("item:" + next->Id, "person");
 					ImGui::SameLine(0.0f, 4.0f);
 					ImGui::PushTextWrapPos(std::max(width, ImGui::GetCursorPosX() + 60.0f));
-					ImGui::TextUnformatted(ToolGainLine(L, NumbersOf(&t), *next, mine).c_str());
+					CodexText(ToolGainLine(L, NumbersOf(&t), *next, mine), "card", ImGui::GetColorU32(ImGuiCol_Text));
 					ImGui::PopTextWrapPos();
 				}
 			}
@@ -840,7 +840,7 @@ namespace GB::Editor
 					ImGui::TextDisabled("%s", L.Text(v >= 0.6f ? "high" : v <= 0.4f ? "low" : "usual").c_str());
 					ImGui::Indent(10.0f);
 					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(width - 34.0f, 60.0f));
-					for (const std::string& part : gn.Parts) ImGui::TextDisabled("%s", Lang::Cap(part).c_str());
+					for (const std::string& part : gn.Parts) CodexText(Lang::Cap(part), "card", ImGui::GetColorU32(ImGuiCol_TextDisabled));   // T421
 					ImGui::PopTextWrapPos();
 					ImGui::Unindent(10.0f);
 				}
@@ -1191,7 +1191,8 @@ namespace GB::Editor
 						const ImVec2 i0 = ImGui::GetCursorScreenPos();
 						ImGui::Dummy(ImVec2(lh + 2.0f, lh));
 						if (!IconAt(dl, item, i0.x, i0.y - 1.0f, lh + 2.0f)) DrawMark(dl, "", i0, lh, T::BoneDim);
-						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Name("item", item).c_str());
+						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (Lang::Cap(L.Name("item", item)) + "\n" + L.Text("Open it in the encyclopedia")).c_str());
+						CodexLinkItem("item:" + item, "build", false);   // T421: what a site lacks opens its entry
 						ImGui::SameLine(0.0f, 2.0f);
 						ImGui::TextUnformatted(std::to_string(n).c_str());
 					}
@@ -1333,13 +1334,7 @@ namespace GB::Editor
 			const bool pressed = ImGui::InvisibleButton("row", ImVec2(width, rowH));
 			const bool hovered = ImGui::IsItemHovered();
 			ImGui::PopID();
-			if (pressed && e.HasWhere) run("observer go " + std::to_string(e.Id));
-			if (hovered)
-			{
-				if (e.HasWhere) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-				ImGui::SetTooltip("%s", (e.HasWhere ? L.Text("Click: the camera to where it happened") : L.Text("It has no place to go to")).c_str());
-				dl->AddRectFilled(at, ImVec2(at.x + width, at.y + rowH), T::HideHover, 3.0f);
-			}
+			if (hovered) dl->AddRectFilled(at, ImVec2(at.x + width, at.y + rowH), T::HideHover, 3.0f);
 			dl->AddRectFilled(ImVec2(at.x, at.y + 2.0f), ImVec2(at.x + 3.0f, at.y + rowH - 2.0f), kind ? kind->Colour : T::BoneDim);
 			if (kind) IconAt(dl, kind->Icon, at.x + 10.0f, at.y + 2.0f, lh);
 			float x = at.x + 12.0f + lh + 6.0f;
@@ -1348,7 +1343,14 @@ namespace GB::Editor
 				dl->AddRectFilled(ImVec2(x, at.y + 4.0f), ImVec2(x + lh - 4.0f, at.y + lh), ClanColourOf(m_Clans, static_cast<ClanId>(e.Clan)), 2.0f);
 				dl->AddText(ImVec2(x + lh, at.y + 2.0f), T::BoneDim, tag.c_str());
 			}
-			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(at.x + textX, at.y + 2.0f), T::Bone, text.c_str(), nullptr, wrap);
+			// T421: the names in it open their entry; a click on one is not a click on the row
+			const bool onLink = CodexTextAt(dl, at.x + textX, at.y + 2.0f, text, wrap, T::Bone, "chronicle");
+			if (pressed && e.HasWhere && !onLink) run("observer go " + std::to_string(e.Id));
+			if (hovered && !onLink)
+			{
+				if (e.HasWhere) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+				ImGui::SetTooltip("%s", (e.HasWhere ? L.Text("Click: the camera to where it happened") : L.Text("It has no place to go to")).c_str());
+			}
 		}
 		if (shown.size() > 300) ImGui::TextDisabled("%s", L.Text("(and {0} older)", static_cast<int>(shown.size()) - 300).c_str());
 	}
@@ -1865,9 +1867,7 @@ namespace GB::Editor
 				if (const Tribe* ct = ColonyTribe())
 					if (const std::string waits = ColonyObey::SiteWaits(ct->Context(), name); !waits.empty())
 					{
-						ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(T::Ochre));
-						ImGui::TextWrapped("%s", Lang::Cap(L.Line(waits)).c_str());
-						ImGui::PopStyleColor();
+						CodexText(Lang::Cap(L.Line(waits)), "build", T::Ochre, true);   // T421: what it waits for opens its entry
 					}
 				if (SiteInfo info; SiteInfoOf(name, info))
 				{

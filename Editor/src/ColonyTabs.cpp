@@ -1071,7 +1071,7 @@ namespace GB::Editor
 							// T427: a tool says how much better it is than the weakest one its users carry (ColonyNumbers.h)
 							const ItemDef* toolDef = item.empty() || what.rfind("Item.", 0) == 0 ? nullptr : m_Items.Find(item);
 							const std::string family = toolDef ? ToolFamilyOf(*toolDef) : std::string();
-							if (!item.empty()) CodexLinkItem("item:" + item, "stock", what.rfind("Item.", 0) != 0 && family.empty());   // T413: the name opens its entry in the encyclopedia
+							if (!item.empty() && CodexKnown(t).count("item:" + item)) CodexLinkItem("item:" + item, "stock", what.rfind("Item.", 0) != 0 && family.empty());   // T413: the name opens its entry (T421: what the clan knows)
 							if (!family.empty() && ImGui::IsItemHovered())
 								ImGui::SetTooltip("%s", (ToolGainForClan(L, NumbersOf(&t), *toolDef, TradeBags(t, family), &t.Store()) + "\n" + L.Text("Open it in the encyclopedia")).c_str());
 							if (!IconAt(dl, what, at.x, at.y + (rowH - iconS) * 0.5f, iconS)) IconAt(dl, item, at.x, at.y + (rowH - iconS) * 0.5f, iconS);
@@ -1152,8 +1152,8 @@ namespace GB::Editor
 							ImGui::SameLine(0.0f, 6.0f);
 							// (the words in bone: "bad" is no colour for text on the panel, its contrast is 4.4)
 							ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, at.y + (rowH - lineH) * 0.5f));
-							ImGui::TextUnformatted(status.c_str());
-							if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", stuck ? L.Text("The clan cannot keep it now: {0}", status).c_str() : status.c_str());   // (T424: the whole text when the column cuts it)
+							const bool onLink = CodexText(status, "stock", ImGui::GetColorU32(ImGuiCol_Text));   // T421: "espera: nadie sabe dónde hay sílex": sílex opens its entry
+							if (!onLink && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", stuck ? L.Text("The clan cannot keep it now: {0}", status).c_str() : status.c_str());   // (T424: the whole text when the column cuts it)
 						}
 						// T424: the field "keep": typed (Enter) or by its arrows; it queues `game stock keep <what> <n>`
 						ImGui::TableNextColumn();

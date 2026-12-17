@@ -1450,7 +1450,7 @@ namespace GB::Editor
 					const ImVec2 min = ImGui::GetCursorScreenPos();
 					ImGui::Dummy(ImVec2(card, size.y + 12.0f));
 					T::Card(dl, min, ImVec2(min.x + card, min.y + size.y + 12.0f), T::Warn, s.Alpha);
-					dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(min.x + T::Pad + 4.0f, min.y + 6.0f), T::Faded(T::News, s.Alpha), s.Text.c_str(), nullptr, wrap);
+					CodexTextAt(dl, min.x + T::Pad + 4.0f, min.y + 6.0f, s.Text, wrap, T::Faded(T::News, s.Alpha), "news");   // T421: the names in it open their entry
 					continue;
 				}
 				const StoryKind* kind = FindStoryKind(SheetKind(s.Event->Kind));
@@ -1459,12 +1459,15 @@ namespace GB::Editor
 				const ImVec2 size = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
 				const ImVec2 min = ImGui::GetCursorScreenPos();
 				ImGui::PushID(s.Event->Id);
-				if (ImGui::InvisibleButton("news", ImVec2(card, size.y + 12.0f)) && s.Event->HasWhere) m_UiCommands.push_back("observer go " + std::to_string(s.Event->Id));
-				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (s.Event->HasWhere ? L.Text("The camera to where it happened") : L.Text("It has no place to go to")).c_str());
+				const bool pressed = ImGui::InvisibleButton("news", ImVec2(card, size.y + 12.0f));
+				const bool hovered = ImGui::IsItemHovered();
 				ImGui::PopID();
 				const ImVec2 max(min.x + card, min.y + size.y + 12.0f);
 				T::Card(dl, min, max, accent, s.Alpha);
-				dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(min.x + T::Pad + 4.0f, min.y + 6.0f), T::Faded(T::News, s.Alpha), text.c_str(), nullptr, wrap);
+				// T421: the names in it open their entry (the colony's: the god's game has no encyclopedia); a click on one is not a click on the card
+				const bool onLink = CodexTextAt(dl, min.x + T::Pad + 4.0f, min.y + 6.0f, text, wrap, T::Faded(T::News, s.Alpha), "news");
+				if (pressed && s.Event->HasWhere && !onLink) m_UiCommands.push_back("observer go " + std::to_string(s.Event->Id));
+				if (hovered && !onLink) ImGui::SetTooltip("%s", (s.Event->HasWhere ? L.Text("The camera to where it happened") : L.Text("It has no place to go to")).c_str());
 			}
 			m_Observer.NewsBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
 		}
@@ -1608,7 +1611,7 @@ namespace GB::Editor
 				const ImVec2 min = ImGui::GetCursorScreenPos(), max(min.x + card, min.y + h);
 				T::Card(dl, min, max, accent);
 				dl->AddRect(min, max, accent, T::Radius, 0, critical ? 2.0f : 1.5f);   // (the border says the level: bad for critical, ochre for important)
-				dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(min.x + T::Pad + 4.0f, min.y + 6.0f), T::Bone, text.c_str(), nullptr, wrap);
+				CodexTextAt(dl, min.x + T::Pad + 4.0f, min.y + 6.0f, text, wrap, T::Bone, "news");   // T421: the names in it open their entry (the colony's)
 				ImGui::PushID(a.Key.c_str());
 				const float by = min.y + (h - ImGui::GetFrameHeight()) * 0.5f;
 				ImGui::SetCursorScreenPos(ImVec2(max.x - T::Pad - xW - style.ItemSpacing.x - goW, by));

@@ -791,6 +791,14 @@ namespace GB::Editor
 		// whether it was clicked. Every call is a link of `colony codex links` (`where` says in which sheet)
 		bool CodexLinkItem(const std::string& key, const char* where, bool tip = true);
 		void CodexFrame();                                                    // a new frame's list of links (the colony's screen calls it every frame)
+		// T421: running text with links. The words of a text (already in the player's language) that name an entry the clan knows are drawn in
+		// ochre and open it when clicked (the hand cursor and an underline on hover); the rest as it was, with the same wrapping. The names are
+		// found in the text (CodexSpans: the longest first, whole words, an entry once a text); the unknown are neither named nor linked.
+		// `where` is the sheet (`colony codex links <where>`). Both return whether the mouse is on a link (the caller skips its own click then)
+		bool CodexText(const std::string& text, const char* where, unsigned ink, bool wrapped = false);   // as ImGui::TextUnformatted (honours PushTextWrapPos); wrapped: as TextWrapped
+		bool CodexTextAt(ImDrawList* dl, float x, float y, const std::string& text, float wrap, unsigned ink, const char* where);   // as ImDrawList::AddText(font, size, pos, ink, text, end, wrap)
+		const std::vector<CodexSpan>& CodexSpans(const std::string& text);    // the names of entries in a text, known or not, by their place
+		void CodexNames();                                                    // the table of names, made again when the language changes
 		// T333 (UI): the Transplant tool: the radial's bubble or the node's button starts it (`colony transplant <node>`), a click on the ground ends it
 		CommandResult TransplantCommand(const std::vector<std::string>& a);   // `colony transplant <node> | to <x> <z> | off`
 		void DrawTransplantWorld(float ox, float oy, float w, float h);       // the hint and the ring where it would go; the click that places it
