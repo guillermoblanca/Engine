@@ -10,6 +10,7 @@
 #include "GB/Game/Earthworks.h"
 #include "GB/Game/FarmZones.h"
 #include "GB/Game/HomeMeals.h"
+#include "GB/Game/PostDuty.h"
 #include "GB/Game/Production.h"
 #include "GB/Game/RecipeChoices.h"
 #include "GB/Game/StoreLayout.h"
@@ -342,7 +343,7 @@ namespace GB
 		const bool rain = SeasonClock::Rains(ctx.Config.Seasons.WeatherAt(now));
 		for (Field& field : m_Econ.Fields)
 		{
-			const FieldEvents ev = field.Update(step, season, rain, econ.Farming.MoistureSeconds, econ.Crops, &econ.Farming.Soil);
+			const FieldEvents ev = field.Update(step, season, rain, econ.Farming.MoistureSeconds, econ.Crops, &econ.Farming.Soil, econ.Farming.CareFade);   // (T431: the care fades)
 			if (ev.Ripened) ctx.Do.TellClan("sees " + std::to_string(ev.Ripened) + " plots of " + field.Name + " ripen");
 			if (ev.Ruined)
 			{
@@ -742,6 +743,7 @@ namespace GB
 		// a better hoe reaps more: its Power is added to what each plot gives of its crop (not of its seed)
 		const ItemDef* hoe = f.ToolTag.empty() ? nullptr : bag.BestTool(*ctx.World.Items, f.ToolTag);
 		const int reap = hoe ? std::max(0, hoe->Power) : 0;
+		const float care = PostDuty::CareGain(ctx, m);   // T431: what a tend of this member adds to a plot's care (the player's farmer only)
 		for (size_t i; in >> i;)
 		{
 			if (i >= field.Plots.size()) continue;
@@ -752,7 +754,12 @@ namespace GB
 				p = FieldPlot{ "sown", crop, 0.0f, f.MoistureSeconds };   // sown and watered
 				++done;
 			}
-			else if (action == "tend" && (p.State == "sown" || p.State == "sprout")) { p.Moisture = f.MoistureSeconds; ++done; }
+			else if ((action == "tend" || action == "care") && (p.State == "sown" || p.State == "sprout"))   // (T431: "care" is the farmer's own tending)
+			{
+				p.Moisture = f.MoistureSeconds;
+				p.Care = std::min(1.0f, p.Care + care);   // T431: only the player's farmer (0 for anyone else)
+				++done;
+			}
 			else if (action == "amend" && p.State == "dug" && field.HasSoil() && f.Soil.Amend.count(crop) && bag.Remove(crop, 1) == 1)
 			{
 				f.Soil.Amended(f.Soil.Amend.at(crop), field.Soil[i], field.Land[i]);
@@ -767,10 +774,12 @@ namespace GB
 					std::map<std::string, int> yield = c->second.Yield;
 					// the soil: a rich plot gives more of its produce, a poor one less (SoilRules; the seed is the seed)
 					for (auto& [item, n] : yield) if (item != c->second.Seed) n = field.YieldOf(i, n, f.Soil) + reap;
+					const float rest = field.CareRest;   // T431: the care of the plot gives more of its produce (its carry back if it does not fit)
+					for (auto& [item, n] : yield) if (item != c->second.Seed) n = field.CareYield(i, n, f.CareMost);
 					Inventory probe = bag;
 					bool fits = true;
 					for (const auto& [item, n] : yield) fits = fits && probe.Add(*ctx.World.Items, item, n) == n;
-					if (!fits) break;
+					if (!fits) { field.CareRest = rest; break; }
 					for (const auto& [item, n] : yield)
 					{
 						bag.Add(*ctx.World.Items, item, n);
@@ -788,7 +797,7 @@ namespace GB
 			if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "farm") ctx.Board.Progress(m.Name, static_cast<float>(done), ctx.Time);
 			std::string what;
 			for (const auto& [item, n] : got) what += (what.empty() ? ": " : ", ") + std::to_string(n) + " " + item;
-			const char* verb = action == "till" ? "tills" : action == "sow" ? "sows" : action == "tend" ? "waters" : action == "amend" ? "amends" : "harvests";
+			const char* verb = action == "till" ? "tills" : action == "sow" ? "sows" : action == "tend" ? "waters" : action == "care" ? "tends" : action == "amend" ? "amends" : "harvests";
 			ctx.Do.Say(m, std::string(verb) + " " + std::to_string(done) + " plots of " + field.Name + (action == "sow" || action == "amend" ? " with " + crop : std::string()) + what);
 			ctx.Do.Practise(m, "farm", "farm", static_cast<float>(done));   // N3: the farmer's trade
 		}

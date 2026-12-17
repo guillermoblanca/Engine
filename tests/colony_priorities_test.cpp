@@ -17,6 +17,8 @@
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/WorkPosts.h"
+#include "GB/Game/PostDuty.h"
+#include "GB/Gameplay/Farming.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Interactives.h"
 #include "GB/Gameplay/Resources.h"
@@ -479,6 +481,47 @@ int GBTest_colony_priorities(int, char**)
 		WorkPosts bad;
 		Check(!bad.FromJson("{\"version\":2,\"posts\":{}}") && !bad.FromJson("{\"version\":1,\"posts\":{\"Ana\":3}}") && bad.Empty(), "(h) a bad posts section is refused");
 		Check(posts.Set(v.Tribe_.Context(), "Ana", "none").Ok && posts.Empty(), "(h) none takes it away");
+	}
+
+	// ---- (i) T431: the post rules the day part of its schedule; the researcher's try; the care of a plot and what it gives
+	{
+		Camp v;
+		const WorkCategories& cats = v.Tribe_.Config.Work.Categories;
+		Check(cats.Post("researcher") && cats.Covers(*cats.Post("researcher"), "research"), "(i) the researcher's post comes from the data");
+		WorkPosts& posts = v.Tribe_.WorkTable().Posts();
+		Check(posts.Set(v.Tribe_.Context(), "Ana", "researcher").Ok, "(i) Ana is the researcher");
+		const TribeMember* ana = v.Tribe_.FindMember("Ana");
+		v.Tribe_.SetWorldClock(0.0);   // 08:00: the day
+		Check(PostDuty::OnDuty(v.Tribe_.Context(), *ana) && PostDuty::Holds(v.Tribe_.Context(), *ana, "research"), "(i) on its hours in the day");
+		std::vector<UtilityOption> opts(1);
+		opts[0].Kind = "experiment";
+		opts[0].Where = v.Tribe_.Context().Do.Where(*ana);
+		opts[0].Score = 0.2f;   // (curiosity)
+		PostDuty::Floor(v.Tribe_.Context(), *ana, opts);
+		Check(opts[0].Score >= PostDuty::kResearchWant * 0.99f, "(i) its try is worth its post, not its curiosity");
+		v.Tribe_.SetWorldClock(0.6 * v.Tribe_.Config.Needs.DaySeconds);   // 08:00 + 14.4 h = 22:24: the night
+		Check(!PostDuty::OnDuty(v.Tribe_.Context(), *ana), "(i) off its hours at night");
+		opts[0].Score = 0.2f;
+		PostDuty::Floor(v.Tribe_.Context(), *ana, opts);
+		Check(opts[0].Score < 0.21f, "(i) ... and its try is curiosity again");
+		Check(PostDuty::CareGain(v.Tribe_.Context(), *ana) == 0.0f, "(i) a researcher's tend gives no care");
+		// the care of a plot: more produce at the harvest, the part past whole units carried; none with no care
+		Field f("field 1", glm::vec2(0.0f), 2, 2, 2.0f);
+		f.Plots[0] = { "grown", "grain", 0.0f, 0.0f, 1.0f };
+		f.Plots[1] = { "grown", "grain", 0.0f, 0.0f, 0.0f };
+		Check(f.CareYield(1, 10, 0.25f) == 10 && f.CareRest == 0.0f, "(i) no care, no more");
+		Check(f.CareYield(0, 10, 0.25f) == 12 && f.CareYield(0, 10, 0.25f) == 13, "(i) full care: +25%, the half carried to the next harvest");
+		std::vector<Field> back;
+		Check(FieldsFromJson(FieldsToJson({ f }), back) && back.size() == 1 && back[0].Plots[0].Care == 1.0f && back[0] == f, "(i) the care is saved and loaded");
+		f.Plots[0].State = "sprout";
+		f.Update(2400.0f, Season::Summer, false, 100.0f, {}, nullptr, 4800.0f);
+		Check(std::abs(f.Plots[0].Care - 0.5f) < 1e-3f, "(i) and fades while nobody tends it");
+		// what a post gathered today is saved with the posts
+		v.Tribe_.SetWorldClock(0.0);
+		posts.Gathered(v.Tribe_.Context(), *ana, "wood", 3);
+		Check(posts.Today(v.Tribe_.Context(), "Ana", "wood") == 3, "(i) what it gathered today");
+		Camp w;
+		Check(w.Tribe_.FromJson(v.Tribe_.ToJson(), true) && w.Tribe_.WorkTable().Posts().ToJson() == posts.ToJson(), "(i) is saved and loaded with the posts");
 	}
 
 	if (failures == 0) std::printf("colony_priorities: all checks passed\n");

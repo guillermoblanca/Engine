@@ -447,6 +447,22 @@ namespace GB::Editor
 				if (ImGui::Selectable(("       " + L.Text("no post") + "###pnone").c_str(), post.empty())) run("game post " + under + " none");
 				ImGui::EndCombo();
 			}
+			if (def)   // T431: the bar of its post, one line (ochre: how far; grey with the reason while it waits)
+			{
+				float fill = -1.0f;
+				bool waits = false;
+				const std::string bar = PostBarText(t, m, fill, waits);
+				const ImVec2 b0 = ImGui::GetCursorScreenPos();
+				const ImVec2 b1(b0.x + width, b0.y + lh + 4.0f);
+				ImGui::Dummy(ImVec2(width, lh + 4.0f));
+				const bool hovered = ImGui::IsItemHovered();
+				dl->AddRectFilled(b0, b1, T::Hide, T::Radius);
+				if (!waits && fill > 0.0f) dl->AddRectFilled(b0, ImVec2(b0.x + width * std::min(fill, 1.0f), b1.y), T::Faded(T::Ochre, 0.55f), T::Radius);
+				dl->AddRect(b0, b1, waits ? T::HideLine : T::Faded(T::Ochre, 0.8f), T::Radius);
+				const ImVec4 clip(b0.x + 4.0f, b0.y, b1.x - 4.0f, b1.y);
+				dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(b0.x + 6.0f, b0.y + 2.0f), waits ? T::BoneDim : T::Bone, bar.c_str(), nullptr, 0.0f, &clip);
+				if (hovered) ImGui::SetTooltip("%s", (L.Text("What the post of {0} is doing now", m.Name) + "\n" + bar).c_str());
+			}
 		}
 		// several people selected: how many and who (a right click gives them all the order)
 		if (m_Colony.Selection.size() > 1 && std::find(m_Colony.Selection.begin(), m_Colony.Selection.end(), m.Name) != m_Colony.Selection.end())
@@ -551,14 +567,14 @@ namespace GB::Editor
 				place("seepost", "experiment", L.Text("Research post"), Lang::Cap(L.Entity(post.Building)), T::Bone, std::string(), post.Building,
 					L.Text("Where {0} researches what the clan's queue holds, before its table of work", m.Name) + "\n" + Lang::Cap(ResearchDutyText(t, m)));
 			else if (!post.Building.empty())
-				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Entity(post.Building)), T::Bone, L.Text("now"), post.Building, L.Text("Where {0} works now", m.Name));
+				place("seepost", "make", L.Text("Workplace"), Lang::Cap(L.Entity(post.Building)), T::Bone, L.Text("now"), post.Building, L.Text("Where {0} works now", m.Name));
 			else if (!post.Station.empty())
-				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Name("station", post.Station, post.Station)), T::Bone, L.Text("at the camp"), std::string(),
+				place("seepost", "make", L.Text("Workplace"), Lang::Cap(L.Name("station", post.Station, post.Station)), T::Bone, L.Text("at the camp"), std::string(),
 					L.Text("Where {0} works now: the camp has no building with this station yet", m.Name));
 			else if (last != m_Colony.LastPost.end() && m_Gameplay.Find(last->second))
-				place("seepost", "make", L.Text("Post"), Lang::Cap(L.Entity(last->second)), T::Bone, L.Text("last time"), last->second, L.Text("The last place {0} was seen working at", m.Name));
+				place("seepost", "make", L.Text("Workplace"), Lang::Cap(L.Entity(last->second)), T::Bone, L.Text("last time"), last->second, L.Text("The last place {0} was seen working at", m.Name));
 			else
-				place("seepost", "make", L.Text("Post"), "-", T::BoneDim, std::string(), std::string(),
+				place("seepost", "make", L.Text("Workplace"), "-", T::BoneDim, std::string(), std::string(),
 					L.Text("No fixed post: {0} works wherever the clan needs it (posts come with the workshops)", m.Name));
 			// TL9 (TALLERES 5.3): "Change post...": the clan's workshops, a click assigns it there (ColonyWorkshop.cpp)
 			DrawPostPicker(t, m, width);

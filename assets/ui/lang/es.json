@@ -594,6 +594,7 @@
    "flee": "huye",
    "fight": "pelea",
    "care": "cuida",
+   "farm": "en el campo",
    "talk": "habla",
    "rite": "rito",
    "experiment": "experimenta",
@@ -929,7 +930,8 @@
    "till": "labrar",
    "sow": "sembrar",
    "tend": "regar",
-   "harvest": "cosechar"
+   "harvest": "cosechar",
+   "care": "cuidar"
   },
   "meet": {
    "trade": "trueque",
@@ -1041,7 +1043,8 @@
    "builder": "constructor",
    "crafter": "artesano",
    "farmer": "agricultor",
-   "cook": "cocinero"
+   "cook": "cocinero",
+   "researcher": "investigador"
   },
   "post_f": {
    "woodcutter": "leñadora",
@@ -1054,7 +1057,8 @@
    "builder": "constructora",
    "crafter": "artesana",
    "farmer": "agricultora",
-   "cook": "cocinera"
+   "cook": "cocinera",
+   "researcher": "investigadora"
   },
   "role_f": {
    "crafter": "artesana",
@@ -1242,6 +1246,138 @@
   "lore stone": "la piedra de los mayores"
  },
  "phrases": [
+  {
+   "re": "^(till|sow|tend|harvest|care) (\\d+) (\\S+)( \\d+)*$",
+   "to": "({farmdo:1})"
+  },
+  {
+   "re": "^(\\S+) is the clan's fiber gatherer now: .+ first, till you take it away$",
+   "to": "{1} es ahora recolector de fibra del clan: hace eso primero hasta que se lo quites"
+  },
+  {
+   "re": "^(\\S+) is the clan's clay digger now: .+ first, till you take it away$",
+   "to": "{1} es ahora barrero del clan: hace eso primero hasta que se lo quites"
+  },
+  {
+   "re": "^(\\S+) is the clan's researcher now: .+ first, till you take it away; its seat at (.+) goes first(; the research queue is empty)?$",
+   "to": "{1} es ahora investigador del clan; primero va su asiento en {ent:2}"
+  },
+  {
+   "re": "^(\\S+) is the clan's researcher now: .+ first, till you take it away; the research queue is empty$",
+   "to": "{1} es ahora investigador del clan: investiga primero hasta que se lo quites; la cola de estudio está vacía"
+  },
+  {
+   "re": "^(\\S+) is the clan's (\\S+) now: .+ first, till you take it away$",
+   "to": "{1} es ahora {post:2} del clan: hace eso primero hasta que se lo quites"
+  },
+  {
+   "re": "^(\\S+) has no post now: it does what its table says$",
+   "to": "{1} ya no tiene puesto: hace lo de su tabla"
+  },
+  {
+   "re": "^(\\S+) has no post$",
+   "to": "{1} no tiene puesto"
+  },
+  {
+   "re": "^the research queue is empty$",
+   "to": "la cola de estudio está vacía"
+  },
+  {
+   "re": "^nothing in the research queue can be researched now$",
+   "to": "nada de la cola de estudio se puede estudiar ahora"
+  },
+  {
+   "re": "^waits for its next try at (\\S+)$",
+   "to": "espera su próximo intento con {tech:1}"
+  },
+  {
+   "re": "^cannot work out (\\S+) alone$",
+   "to": "no puede descubrir {tech:1} sin ayuda"
+  },
+  {
+   "re": "^lacks (\\S+) at hand for (\\S+)$",
+   "to": "falta {item:1} a mano para {tech:2}"
+  },
+  {
+   "re": "^cannot try (\\S+) now$",
+   "to": "no puede intentar {tech:1} ahora"
+  },
+  {
+   "re": "^the clan has no field$",
+   "to": "el clan no tiene campos"
+  },
+  {
+   "re": "^nothing grows in the fields$",
+   "to": "no crece nada en los campos"
+  },
+  {
+   "re": "^no building site$",
+   "to": "no hay obras"
+  },
+  {
+   "re": "^nothing to make now$",
+   "to": "no hay encargos ahora"
+  },
+  {
+   "re": "^carries a full load to the store$",
+   "to": "lleva la carga al almacén"
+  },
+  {
+   "re": "^the store is full of (\\S+)$",
+   "to": "almacén lleno de {item:1}"
+  },
+  {
+   "re": "^nobody knows where there is (\\S+)$",
+   "to": "nadie sabe dónde hay {item:1}"
+  },
+  {
+   "re": "^no work of its post now$",
+   "to": "su puesto no tiene trabajo ahora"
+  },
+  {
+   "re": "^an order of yours first$",
+   "to": "primero tu orden"
+  },
+  {
+   "re": "^a critical need first \\(very thirsty\\)$",
+   "to": "primero una necesidad urgente (mucha sed)"
+  },
+  {
+   "re": "^a critical need first \\(very hungry\\)$",
+   "to": "primero una necesidad urgente (mucha hambre)"
+  },
+  {
+   "re": "^a critical need first \\(exhausted\\)$",
+   "to": "primero una necesidad urgente (agotamiento)"
+  },
+  {
+   "re": "^a critical need first \\(in low spirits\\)$",
+   "to": "primero una necesidad urgente (muy desanimado)"
+  },
+  {
+   "re": "^out of its hours$",
+   "to": "fuera de su horario"
+  },
+  {
+   "re": "^finishes what it was doing first$",
+   "to": "termina antes lo que estaba haciendo"
+  },
+  {
+   "re": "^its needs first$",
+   "to": "primero sus necesidades"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) goes to care (\\d+) plots of (.+)$",
+   "to": "{1} va a cuidar {2} parcelas de {ent:3}"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) tends (\\d+) plots of field (\\d+)$",
+   "to": "{1} cuida {2} parcelas del campo {3}"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) tends (\\d+) plots of (.+)$",
+   "to": "{1} cuida {2} parcelas de {ent:3}"
+  },
   {
    "re": "^(\\S+) \\([^)]*\\) takes the job supply (\\S+) from the board$",
    "to": "{1} coge el trabajo: traer {item:2} para tu primera obra"
@@ -5859,6 +5995,11 @@
   "Keep {0}: while it has fewer, the clan gathers or makes the rest, and stops at {0}": "Mantener {0}: mientras tenga menos, el clan recoge o fabrica lo que falta, y para al llegar a {0}",
   "Post: {0}": "Puesto: {0}",
   "Post:": "Puesto:",
+  "Workplace": "Taller",
+  "What the post of {0} is doing now": "Lo que hace ahora el puesto de {0}",
+  "care {0}, harvest +{1}%": "cuidado {0}, cosecha +{1}%",
+  "today {0} {1}": "hoy {0} de {1}",
+  "store {0} / {1}": "almacén {0} / {1}",
   "no post": "sin puesto",
   "While {0} has a post it does that work first; only its hunger, thirst and sleep, a mark of priority 1 or an order of yours go before. With no work of its post at hand, it does what its table says": "Mientras {0} tenga un puesto, hace ese trabajo primero; solo pasan antes su hambre, su sed y su sueño, una marca de prioridad 1 o una orden tuya. Si su puesto no tiene trabajo a mano, hace lo de su tabla",
   "Fell now": "Talar ya",

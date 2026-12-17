@@ -751,6 +751,9 @@ namespace GB::Editor
 		static int WorkLevel(int number);              // T336: 1..10 as the 4 levels the Work table shows (1..4; 0 = "-")
 		bool IconAt(ImDrawList* dl, const std::string& id, float x, float y, float size, unsigned tint = 0xFFFFFFFF);   // T336: an icon of the atlas on a draw list; false without it
 		std::string PostName(const Tribe& t, const TribeMember& m, const std::string& post) const;   // T424: a post in the player's words ("leñadora")
+		// T431: the bar of a person's post in the player's words ("Cestería 30%", "cuidado 40%, cosecha +10%"; the reason in grey when it waits:
+		// `waiting`), its fill 0..1 (-1: none), "" with no post (GB/Game/PostDuty.h)
+		std::string PostBarText(const Tribe& t, const TribeMember& m, float& fraction, bool& waiting) const;
 		std::string RoleName(const Tribe& t, const TribeMember& m) const;   // T336: the trade in the player's words, agreeing with the person ("recolectora")
 		std::string WorkShort(const std::string& id) const;                 // T336: the short label of a category or a job under its icon ("Alim.")
 		// T336 (ColonyView.cpp, L7-L9): the colony's own screen: what is urgent (top left), the selection's sheet (right), the clan's big sheet
@@ -806,7 +809,7 @@ namespace GB::Editor
 		struct Trouble { std::string Need, Icon; float Level = 0.0f; };   // T408: a need in danger ("Hunger"; "Mood", "fear"), its state icon and level 0..100
 		std::vector<Trouble> MemberTroubles(const Tribe& t, const TribeMember& m) const;   // the worst first; empty: nothing wrong (SelectionView.cpp)
 		// T408 (ColonyStrip.cpp): the strip of people on the right of the colony's screen, and the ring of the clan's work reach on the ground
-		struct StripCard { std::string Name, Doing, Job, Detail, Order, Post, PostName; std::vector<Trouble> Troubles; bool Selected = false; };   // Order: "use <node>" (T423); Post: its id (T424)
+		struct StripCard { std::string Name, Doing, Job, Detail, Order, Post, PostName, PostBar, PostLine; float PostFill = -1.0f; bool PostWaits = false; std::vector<Trouble> Troubles; bool Selected = false; };   // Order: "use <node>" (T423); Post: its id (T424); PostBar/Fill/Waits: its bar, PostLine: the English of `game posts progress` (T431)
 		std::vector<StripCard> StripCards(const Tribe& t) const;   // one per living member of the player's clan, as the strip draws them
 		void DrawColonyStrip(float ox, float oy, float w, float h, float top, const Tribe& t);   // sets m_Colony.StripBox (empty when off)
 		CommandResult StripCommand(const std::vector<std::string>& a);          // `colony strip [on|off|status] | click <person> | double <person>`

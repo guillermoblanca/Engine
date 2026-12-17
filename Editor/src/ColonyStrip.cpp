@@ -13,6 +13,7 @@
 //   colony strip [on|off|status] | click <person> | double <person>    ("_" for the spaces of a name)
 //   colony reach [<building>]                                          the reach of now, and what a building adds to it
 #include "EditorApp.h"
+#include "GB/Game/PostDuty.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
@@ -86,7 +87,14 @@ namespace GB::Editor
 			c.Detail = m.Detail;
 			c.Doing = Lang::Cap(m_Lang.Doing(m.Job, m.Detail));
 			c.Post = t.WorkTable().Posts().Of(m.Name);   // T424: its post, under its name when it fits
-			if (!c.Post.empty()) c.PostName = PostName(t, m, c.Post);
+			if (!c.Post.empty())
+			{
+				c.PostName = PostName(t, m, c.Post);
+				c.PostBar = PostBarText(t, m, c.PostFill, c.PostWaits);   // T431: the bar of its post (a thin line along the card)
+				const PostDuty::Bar b = PostDuty::Of(t.Context(), m);
+				c.PostLine = (b.Fraction < 0.0f ? std::string("-") : std::to_string(static_cast<int>(std::lround(std::clamp(b.Fraction, 0.0f, 1.0f) * 100.0f))) + "%") + ": "
+					+ PostDuty::Text(b) + (b.Working ? std::string("; at work") : b.Why.empty() ? std::string() : "; waits: " + b.Why);
+			}
 			if (const ColonyOrders::Mandate* order = t.Colony().Of(m.Name))   // T423: an order of yours shows as one ("Order: gather at ...")
 			{
 				c.Doing = PersonWhy(t, m);
@@ -183,11 +191,18 @@ namespace GB::Editor
 					const float doingRight = card.Troubles.size() > 1 ? end.x - 6.0f - side - 4.0f : end.x - 6.0f;
 					dl->AddText(ImVec2(tx0, at.y + 5.0f + lh + 3.0f), card.Order.empty() ? T::BoneDim : T::Ochre, Fit(card.Doing, std::max(doingRight - tx0, 20.0f)).c_str());
 				}
+				if (!card.Post.empty())   // T431: the bar of its post, a thin line along the bottom of the card (grey while it waits)
+				{
+					const float y = end.y - 4.0f, x0 = tx0, x1 = end.x - 6.0f;
+					dl->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 2.0f), T::Hide);
+					if (!card.PostWaits && card.PostFill > 0.0f) dl->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + (x1 - x0) * std::min(card.PostFill, 1.0f), y + 2.0f), T::Ochre);
+					else if (card.PostWaits) dl->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 2.0f), T::Faded(T::BoneDim, 0.5f));
+				}
 				if (hovered)
 				{
 					std::string tip = card.Name;
 					if (m) tip += " \xC2\xB7 " + RoleName(t, *m);
-					if (!card.PostName.empty()) tip += "\n" + L.Text("Post: {0}", card.PostName);
+					if (!card.PostName.empty()) tip += "\n" + L.Text("Post: {0}", card.PostName) + (card.PostBar.empty() ? std::string() : " \xC2\xB7 " + card.PostBar);
 					tip += "\n" + card.Doing;
 					for (const Trouble& x : card.Troubles) tip += "\n" + Lang::Cap(TroubleWords(L, x.Need, x.Level));
 					tip += "\n\n" + L.Text("Click: the camera to it and select it. Double click: follow it. Shift+click: add it to the selection");
@@ -220,7 +235,7 @@ namespace GB::Editor
 				std::string troubles;
 				for (const Trouble& x : k.Troubles) troubles += (troubles.empty() ? "" : ",") + x.Need + " " + Metres(x.Level);
 				s += "\n  " + k.Name + ": " + k.Job + (k.Detail.empty() ? std::string() : " " + k.Detail) + "; trouble " + (troubles.empty() ? std::string("none") : troubles)
-					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")") + (k.Post.empty() ? std::string() : "; post " + k.Post);
+					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")") + (k.Post.empty() ? std::string() : "; post " + k.Post + " (" + k.PostLine + ")");   // (T431: its bar)
 			}
 			return { true, s };
 		}

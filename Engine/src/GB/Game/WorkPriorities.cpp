@@ -2,6 +2,7 @@
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/PostDuty.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/Workshops.h"
@@ -228,6 +229,7 @@ namespace GB
 	void WorkPriorities::Options(const TribeContext& ctx, const TribeMember& m, std::vector<UtilityOption>& options) const
 	{
 		if (!Ranked(ctx, m)) return;
+		PostDuty::Floor(ctx, m, options);   // T431: an on-duty researcher's try is worth its post, after every factor
 		std::vector<int> ranks(options.size(), 0);
 		int best = -1;
 		const bool critical = Critical(ctx, m);
@@ -265,8 +267,9 @@ namespace GB
 				options[i].Score *= kBelow;
 				options[i].Factors.push_back({ "priority", kBelow });
 			}
-		// T424: while its post (or a mark of priority 1) has work, no idle talk: the needs, the store and the tools are untouched
-		if (posted && best <= WorkPosts::kRank)
+		// T424: while its post (or a mark of priority 1) has work, no idle talk: the needs, the store and the tools are untouched (T431: on its
+		// hours; at dusk and at night it talks as anyone)
+		if (posted && best <= WorkPosts::kRank && PostDuty::OnDuty(ctx, m))
 			for (size_t i = 0; i < options.size(); ++i)
 				if (ranks[i] == 0 && Leisure(options[i].Kind))
 				{

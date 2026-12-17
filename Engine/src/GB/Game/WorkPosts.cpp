@@ -1,12 +1,16 @@
 // T424: the post the player gives a person of its clan (see WorkPosts.h).
 #include "GB/Game/WorkPosts.h"
 #include "GB/Game/ColonyObey.h"
+#include "GB/Game/PostDuty.h"
+#include "GB/Game/ResearchQueue.h"
+#include "GB/Game/ResearchSeats.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/WorkCategories.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <nlohmann/json.hpp>
 
 namespace GB
@@ -30,7 +34,13 @@ namespace GB
 		for (const std::string& j : def->Jobs) jobs += (jobs.empty() ? "" : ", ") + j;
 		std::string name = def->Name;
 		for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-		return { true, member + " is the clan's " + name + " now: " + jobs + " first, till you take it away" };
+		std::string text = member + " is the clan's " + name + " now: " + jobs + " first, till you take it away";
+		if (ctx.Config.Work.Categories.Covers(*def, "research"))   // T431: an assigned research seat (T412) goes first; the queue, if empty, is said
+		{
+			if (const std::string seat = ResearchSeats::PostOf(ctx, member); !seat.empty()) text += "; its seat at " + seat + " goes first";
+			if (ctx.Colony.Research.All().empty()) text += "; the research queue is empty";
+		}
+		return { true, text };
 	}
 
 	std::string WorkPosts::Of(const std::string& member) const
@@ -57,25 +67,78 @@ namespace GB
 		constexpr float kOptionWeight = 1.0f;   // the gather a post offers its holder (as the tribe's own gather of a wanted item; the rank does the rest)
 	}
 
+	namespace
+	{
+		// The things a node gives that a post covers (`all`), and of them those with room in the store and in its bag (`open`); `why`: why
+		// none is open ("" when one is, or the post covers none)
+		void PostItems(const TribeContext& ctx, const TribeMember& m, const WorkPostDef& def, std::vector<std::string>& all, std::vector<std::string>& open, std::string& why)
+		{
+			std::string full, load;
+			for (const auto& [kind, node] : ctx.Defs)
+			{
+				if (node.Item.empty() || std::find(all.begin(), all.end(), node.Item) != all.end()) continue;
+				if (!ctx.Config.Work.Categories.Covers(def, WorkPriorities::JobOf(ctx, &m, "gather", kind))) continue;
+				all.push_back(node.Item);
+				if (ctx.Store.Count(node.Item) >= ctx.Do.StoreCap(node.Item)) { if (full.empty()) full = node.Item; continue; }   // the store is full of it: no work of it now
+				Inventory probe = m.Body->Bag();
+				if (probe.Add(*ctx.World.Items, node.Item, std::max(1, node.PerGather)) <= 0) { if (load.empty()) load = node.Item; continue; }   // its bag is full: the store first (the tribe's deposit)
+				open.push_back(node.Item);
+			}
+			std::sort(all.begin(), all.end());
+			std::sort(open.begin(), open.end());
+			if (!open.empty() || all.empty()) return;
+			why = !load.empty() ? std::string("carries a full load to the store") : "the store is full of " + full;
+		}
+
+		long long DayOf(const TribeContext& ctx)   // the day of the clock (it turns at midnight)
+		{
+			const double day = std::max(1.0, static_cast<double>(ctx.Config.Needs.DaySeconds));
+			return static_cast<long long>(std::floor((ctx.Do.WorldSeconds() + static_cast<double>(ctx.Config.Needs.StartHour) / 24.0 * day) / day));
+		}
+	}
+
+	std::string WorkPosts::NoWork(const TribeContext& ctx, const TribeMember& m, std::vector<std::string>* items)
+	{
+		const WorkPostDef* def = ctx.Colony.WorkTable.Posts().DefOf(ctx, m.Name);
+		if (!def || !m.Body || !ctx.World.Items) return {};
+		std::vector<std::string> all, open;
+		std::string why;
+		PostItems(ctx, m, *def, all, open, why);
+		if (items) *items = all;
+		if (!why.empty() || open.empty()) return why;
+		if (!ColonyObey::Nearest(ctx, &m, open, ctx.Do.Where(m), true).Node.empty()) return {};
+		return "nobody knows where there is " + open.front();
+	}
+
+	void WorkPosts::Gathered(const TribeContext& ctx, const TribeMember& m, const std::string& item, int n)
+	{
+		if (n <= 0 || item.empty() || Of(m.Name).empty()) return;
+		const long long today = DayOf(ctx);
+		if (today != m_Day) { m_Today.clear(); m_Day = today; }
+		m_Today[m.Name][item] += n;
+	}
+
+	int WorkPosts::Today(const TribeContext& ctx, const std::string& member, const std::string& item) const
+	{
+		if (DayOf(ctx) != m_Day) return 0;
+		const auto who = m_Today.find(member);
+		if (who == m_Today.end()) return 0;
+		const auto it = who->second.find(item);
+		return it == who->second.end() ? 0 : it->second;
+	}
+
 	void WorkPosts::Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options)
 	{
 		const WorkPriorities& table = ctx.Colony.WorkTable;
-		if (!table.Posted(m) || !m.Body || !ctx.World.Items || !ctx.World.Gameplay) return;
+		if (!PostDuty::OnDuty(ctx, m) || !m.Body || !ctx.World.Items || !ctx.World.Gameplay) return;   // (T431: on its hours; the evening is its own)
 		const WorkPostDef* def = table.Posts().DefOf(ctx, m.Name);
 		if (!def) return;
+		PostDuty::Options(ctx, m, options);   // T431: the farmer's care of the fields
 		// the things a node gives that its post covers, with room in the store and in its bag
-		std::vector<std::string> items;
-		for (const auto& [kind, node] : ctx.Defs)
-		{
-			if (node.Item.empty() || std::find(items.begin(), items.end(), node.Item) != items.end()) continue;
-			if (!ctx.Config.Work.Categories.Covers(*def, WorkPriorities::JobOf(ctx, &m, "gather", kind))) continue;
-			if (ctx.Store.Count(node.Item) >= ctx.Do.StoreCap(node.Item)) continue;   // the store is full of it: no work of it now
-			Inventory probe = m.Body->Bag();
-			if (probe.Add(*ctx.World.Items, node.Item, std::max(1, node.PerGather)) <= 0) continue;   // its bag is full: the store first (the tribe's deposit)
-			items.push_back(node.Item);
-		}
+		std::vector<std::string> all, items;
+		std::string why;
+		PostItems(ctx, m, *def, all, items, why);
 		if (items.empty()) return;
-		std::sort(items.begin(), items.end());
 		const ColonyObey::Spot s = ColonyObey::Nearest(ctx, &m, items, ctx.Do.Where(m), true);   // (not the one it failed to reach: the next)
 		const auto node = ctx.Defs.find(s.Kind);
 		if (s.Node.empty() || node == ctx.Defs.end()) return;   // none at hand: its table says what it does
@@ -119,7 +182,9 @@ namespace GB
 
 	std::string WorkPosts::ToJson() const
 	{
-		return Json{ { "version", 1 }, { "posts", m_Posts } }.dump();
+		Json j{ { "version", 1 }, { "posts", m_Posts } };
+		if (!m_Today.empty()) j["today"] = Json{ { "day", m_Day }, { "got", m_Today } };   // T431
+		return j.dump();
 	}
 
 	bool WorkPosts::FromJson(const std::string& json)
@@ -132,7 +197,21 @@ namespace GB
 			if (member.empty() || !post.is_string() || post.get<std::string>().empty()) return false;
 			posts[member] = post.get<std::string>();
 		}
+		std::map<std::string, std::map<std::string, int>> today;   // T431 (a save of before has none)
+		long long day = -1;
+		if (const auto t = j.find("today"); t != j.end())
+		{
+			if (!t->is_object() || !t->contains("day") || !(*t)["day"].is_number_integer() || !t->contains("got") || !(*t)["got"].is_object()) return false;
+			day = (*t)["day"].get<long long>();
+			for (const auto& [member, got] : (*t)["got"].items())
+			{
+				if (!got.is_object()) return false;
+				for (const auto& [item, n] : got.items()) { if (!n.is_number_integer()) return false; today[member][item] = n.get<int>(); }
+			}
+		}
 		m_Posts = std::move(posts);
+		m_Today = std::move(today);
+		m_Day = day;
 		return true;
 	}
 }

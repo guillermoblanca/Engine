@@ -233,7 +233,8 @@ namespace GB
 					|| !(e = r.Float("clearReach", x.ClearReach, 0.0f, 50.0f)).empty() || !(e = r.Float("foodDays", x.FoodDays, 0.0f, 365.0f)).empty()
 					|| !(e = r.Float("wildSeedReach", x.WildSeedReach, 0.0f, 2000.0f)).empty() || !(e = r.Float("transplantNear", x.TransplantNear, 0.0f, 500.0f)).empty()
 					|| !(e = r.Int("workers", x.Workers, 1, 64)).empty() || !(e = r.Float("frostMargin", x.FrostMargin, 0.0f, 10.0f)).empty()
-					|| !(e = r.Float("harvestRush", x.HarvestRush, 0.0f, 100.0f)).empty()) return e;
+					|| !(e = r.Float("harvestRush", x.HarvestRush, 0.0f, 100.0f)).empty() || !(e = r.Float("careGain", x.CareGain, 0.0f, 1.0f)).empty()
+					|| !(e = r.Float("careMost", x.CareMost, 0.0f, 5.0f)).empty() || !(e = r.Float("careFade", x.CareFade, 0.0f, 1e7f)).empty()) return e;
 				if (r.Has("zonePlots"))   // T280: a number, or [min, max]
 				{
 					const Json& z = (*p)["zonePlots"];
@@ -434,6 +435,9 @@ namespace GB
 		if (m.Workers != FarmRules().Workers) f["workers"] = m.Workers;   // (only when not the default)
 		if (m.FrostMargin > 0.0f) f["frostMargin"] = Rounded(m.FrostMargin);
 		if (m.HarvestRush > 0.0f) f["harvestRush"] = Rounded(m.HarvestRush);
+		if (m.CareGain > 0.0f) f["careGain"] = Rounded(m.CareGain);   // T431 (only when the data says so)
+		if (m.CareMost > 0.0f) f["careMost"] = Rounded(m.CareMost);
+		if (m.CareFade > 0.0f) f["careFade"] = Rounded(m.CareFade);
 		if (m.Soil.On)   // (only when the data says so)
 		{
 			const SoilRules& k = m.Soil;

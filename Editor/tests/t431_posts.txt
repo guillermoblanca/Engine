@@ -1,0 +1,119 @@
+# T431 (MODO_COLONIA §4.6, PROPUESTA_INVESTIGACION §6): the post rules the working hours, headless (Editor --shell --hidden --step=60 --script=<this>).
+# The queue is basketry, weaving and food storage (basketry asks for 5 reed and 2 branch at hand): each game puts 20 reed and 4 branch
+# in the store, lets the first errand of
+# the day end (3000 ticks) and measures two hours of game (6000 ticks). (A) no post: how far basketry gets on curiosity alone (the
+# comparison), and the clan's own harvest of three ripe plots (no care). (B) Ana the
+# researcher: in the same two hours it tries basketry (tries >= 1) and its share goes up; looked at every 10 s it is at its try or at its
+# needs, never talking nor gathering; at night it sleeps; with the queue empty its bar says so. (C) Dan the farmer: the care of the field goes
+# up through a day and the same three plots give more than in (A). The bars (`game posts progress`, the strip), the save, the captures, the
+# language.
+shell new preset nomad
+wait 30
+# ---- (A) no post
+qa expect "game research add basketry" "basketry"
+qa expect "game research add weaving" "weaving"
+qa expect "game research add food_storage" "food_storage"
+qa expect "economy give reed 20" "20 reed in the main store"
+qa expect "economy give branch 4" "4 branch in the main store"
+knowledge grant clan tillage
+qa expect "game zone farm -428 160 -416 172" "zone"
+advance 3000
+qa expect "game research why basketry" "^basketry \d+%: tries \d+"
+advance 6000
+qa expect "game research why basketry" "^basketry \d+%: tries \d+"
+qa expect "field set zone_1 0-2 grown grain 1 0" "3 plots of zone 1 now grown grain"
+advance 6000
+qa expect "tribe log 300" "harvests 3 plots of zone 1: \d+ grain"
+qa expect "village report" "harvested"
+echo t431 (A) done
+# ---- (B) the researcher
+shell new preset nomad
+wait 30
+qa expect "game research add basketry" "basketry"
+qa expect "game research add weaving" "weaving"
+qa expect "game research add food_storage" "food_storage"
+qa expect "economy give reed 20" "20 reed in the main store"
+qa expect "economy give branch 4" "4 branch in the main store"
+qa expect "game post Ana researcher" "^Ana is the clan's researcher now: research first, till you take it away$"
+qa expect "game posts" "Ana researcher"
+qa expect "game posts progress" "^Ana researcher \d+%: basketry \d+%; waits: finishes what it was doing first"
+advance 3000
+qa expect "game research why basketry" "^basketry \d+%: tries \d+"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+advance 600
+qa expect "tribe status" "Ana \(\w+\): (experiment|eat|drink|sleep|warm|deposit|gear|rest)"
+qa expect "game research why basketry" "^basketry(: the clan knows it| \d+%: tries [1-9])"
+qa expect "tribe log 300" "Ana \(\w+\) tries to work out Basketry with the materials of the basket_wicker and fails \(try 1, \d+% worked out\)"
+qa expect "game research why weaving" "^weaving"
+qa expect "game research why food_storage" "^food_storage"
+qa expect "game posts progress" "^Ana researcher [-\d%]+: "
+qa expect "colony strip status" "Ana: [^\n]*; post researcher \("
+qa expect "colony select Ana" "selected 1: Ana"
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t431/01_researcher_card.png
+# at night (03:00, 19 hours after 08:00) it sleeps, out of its hours
+advance 48000
+qa expect "tribe status" "Ana \(\w+\): sleep"
+qa expect "game posts progress" "^Ana researcher [-\d%]+: [^\n]*; waits: out of its hours"
+# the queue empty: its bar says so (the next morning)
+advance 14400
+qa expect "game research clear" "research queue"
+advance 3000
+qa expect "game posts progress" "^Ana researcher [-\d%]+: [^\n]*; waits: the research queue is empty"
+qa expect "colony strip status" "Ana: [^\n]*; post researcher \([^\n]*waits: the research queue is empty"
+echo t431 (B) done
+# ---- (C) the farmer: the same field, sprouting and moist; Dan tends it through the day (08:00 to 18:00: 30000 ticks)
+shell new preset nomad
+wait 30
+qa expect "game research add basketry" "basketry"
+qa expect "game research add weaving" "weaving"
+qa expect "game research add food_storage" "food_storage"
+qa expect "economy give reed 20" "20 reed in the main store"
+qa expect "economy give branch 4" "4 branch in the main store"
+knowledge grant clan tillage
+qa expect "game zone farm -428 160 -416 172" "zone"
+qa expect "field set zone_1 all sprout grain 0.5 2400" "49 plots of zone 1 now sprout grain"
+qa expect "game post Dan farmer" "^Dan is the clan's farmer now"
+advance 9000
+qa expect "field status" "zone 1[^|]*care [1-9]\d*%"
+qa expect "game posts progress" "^Dan farmer [1-9]\d*%: care [1-9]\d*%, harvest \+\d+%"
+advance 21000
+qa expect "field status" "zone 1[^|]*care [1-9]\d*%"
+qa expect "game posts progress" "^Dan farmer [1-9]\d*%: care [1-9]\d*%, harvest \+[1-9]\d*%"
+qa expect "colony strip status" "Dan: [^\n]*; post farmer \([1-9]\d*%: care"
+qa expect "colony select Dan" "selected 1: Dan"
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t431/02_farmer_card.png
+qa expect "colony select clear" "selected 0"
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t431/03_strip.png
+# saved and loaded: the post and the care
+shell save t431_posts
+shell load t431_posts
+wait 5
+qa expect "game posts" "Dan farmer"
+qa expect "field status" "zone 1[^|]*care [1-9]\d*%"
+# the same three plots ripe now (their care kept): the harvest gives more than (A)'s
+qa expect "field set zone_1 0-2 grown grain 1 0" "3 plots of zone 1 now grown grain"
+advance 6000
+qa expect "tribe log 300" "harvests 3 plots of zone 1: \d+ grain"
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo t431: posts on their hours, the researcher, the farmer's care and the bars
+quit

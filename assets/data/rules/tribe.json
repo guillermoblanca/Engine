@@ -189,7 +189,8 @@
         { "id": "builder", "name": "Builder", "icon": "build", "jobs": [ "construction" ] },
         { "id": "crafter", "name": "Crafter", "icon": "make", "jobs": [ "crafting" ] },
         { "id": "farmer", "name": "Farmer", "icon": "till", "jobs": [ "field" ] },
-        { "id": "cook", "name": "Cook", "icon": "roast", "jobs": [ "cook", "preserve" ] }
+        { "id": "cook", "name": "Cook", "icon": "roast", "jobs": [ "cook", "preserve" ] },
+        { "id": "researcher", "name": "Researcher", "icon": "experiment", "jobs": [ "research" ] }
       ],
       "keep": { "step": 5, "most": 500, "default": 10 }
     }

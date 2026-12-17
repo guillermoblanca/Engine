@@ -1,5 +1,6 @@
 #include "GB/Gameplay/Farming.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <nlohmann/json.hpp>
 
@@ -66,6 +67,34 @@ namespace GB
 		return std::max(1, static_cast<int>(std::lround(static_cast<float>(n) * soil.Yield(Soil[plot]))));
 	}
 
+	int Field::CareYield(size_t plot, int n, float most)
+	{
+		if (plot >= Plots.size() || n <= 0 || most <= 0.0f || Plots[plot].Care <= 0.0f) return n;
+		const float exact = static_cast<float>(n) * (1.0f + most * std::clamp(Plots[plot].Care, 0.0f, 1.0f)) + CareRest;
+		const int whole = static_cast<int>(std::floor(exact + 1e-4f));
+		CareRest = std::clamp(exact - static_cast<float>(whole), 0.0f, 0.9999f);
+		return std::max(n, whole);
+	}
+
+	std::vector<size_t> Field::Uncared(size_t most, float below) const
+	{
+		std::vector<size_t> all;
+		for (size_t i = 0; i < Plots.size(); ++i)
+			if ((Plots[i].State == "sown" || Plots[i].State == "sprout") && Plots[i].Care < below) all.push_back(i);
+		std::stable_sort(all.begin(), all.end(), [&](size_t a, size_t b) { return Plots[a].Care < Plots[b].Care; });
+		if (all.size() > most) all.resize(most);
+		return all;
+	}
+
+	float Field::MeanCare() const
+	{
+		float sum = 0.0f;
+		int n = 0;
+		for (const FieldPlot& p : Plots)
+			if (p.State == "sown" || p.State == "sprout" || p.State == "grown") { sum += p.Care; ++n; }
+		return n ? sum / static_cast<float>(n) : -1.0f;
+	}
+
 	Field::Field(const std::string& name, const glm::vec2& origin, int plots, int columns, float spacing)
 		: Name(name), Origin(origin), Columns(std::max(1, columns)), Spacing(spacing), Plots(static_cast<size_t>(std::max(0, plots)))
 	{
@@ -84,7 +113,7 @@ namespace GB
 		return (PlotPos(0) + PlotPos(Plots.size() - 1)) * 0.5f;
 	}
 
-	FieldEvents Field::Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops, const SoilRules* soil)
+	FieldEvents Field::Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops, const SoilRules* soil, float careFade)
 	{
 		FieldEvents ev;
 		const bool soiled = soil && soil->On && HasSoil();
@@ -105,6 +134,7 @@ namespace GB
 				++ev.Ruined;
 				continue;
 			}
+			if (p.Care > 0.0f) p.Care = careFade > 0.0f ? std::max(0.0f, p.Care - dt / careFade) : p.Care;   // T431: nobody's care lasts
 			if (rain && p.State != "grass") p.Moisture = std::max(p.Moisture, moistureSeconds);
 			if (p.State != "sown" && p.State != "sprout") { p.Moisture = std::max(0.0f, p.Moisture - dt); continue; }
 			const auto crop = crops.find(p.Crop);
@@ -163,6 +193,12 @@ namespace GB
 		if (s.back() == ',') s.pop_back();
 		int dry = static_cast<int>(Dry(Plots.size()).size());
 		if (dry) s += "; " + std::to_string(dry) + " need water";
+		if (const float care = MeanCare(); care > 0.0f)   // T431 (only when someone cares for it)
+		{
+			char cared[48];
+			std::snprintf(cared, sizeof cared, "; care %d%%", static_cast<int>(std::lround(care * 100.0f)));
+			s += cared;
+		}
 		if (HasSoil())
 		{
 			char soil[48];
@@ -182,6 +218,13 @@ namespace GB
 			a.push_back(Json{ { "name", f.Name }, { "origin", Json::array({ f.Origin.x, f.Origin.y }) }, { "columns", f.Columns }, { "spacing", f.Spacing }, { "plots", plots } });
 			if (!f.Cells.empty()) a.back()["cells"] = f.Cells;   // T280 (only a shaped field)
 			if (f.HasSoil()) { a.back()["soil"] = f.Soil; a.back()["land"] = f.Land; }   // (only a field of known soil)
+			if (std::any_of(f.Plots.begin(), f.Plots.end(), [](const FieldPlot& p) { return p.Care > 0.0f; }))   // T431 (only a field someone cares for)
+			{
+				Json care = Json::array();
+				for (const FieldPlot& p : f.Plots) care.push_back(p.Care);
+				a.back()["care"] = care;
+			}
+			if (f.CareRest > 0.0f) a.back()["careRest"] = f.CareRest;
 		}
 		return a.dump();
 	}
@@ -223,6 +266,12 @@ namespace GB
 					for (const Json& v : o["soil"]) { if (!v.is_number()) return false; f.Soil.push_back(std::clamp(v.get<float>(), 0.0f, 1.0f)); }
 					for (const Json& v : o["land"]) { if (!v.is_number()) return false; f.Land.push_back(std::clamp(v.get<float>(), 0.0f, 1.0f)); }
 				}
+				if (o.contains("care"))   // T431
+				{
+					if (!o["care"].is_array() || o["care"].size() != f.Plots.size()) return false;
+					for (size_t i = 0; i < f.Plots.size(); ++i) { if (!o["care"][i].is_number()) return false; f.Plots[i].Care = std::clamp(o["care"][i].get<float>(), 0.0f, 1.0f); }
+				}
+				if (o.contains("careRest")) { if (!o["careRest"].is_number()) return false; f.CareRest = std::clamp(o["careRest"].get<float>(), 0.0f, 0.9999f); }
 				fields.push_back(std::move(f));
 			}
 		}

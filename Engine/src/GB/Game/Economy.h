@@ -104,6 +104,13 @@ namespace GB
 		// autumn, up to 1 + HarvestRush times at its end, so what is ripe is in before the frost takes it; 0 = off.
 		float FrostMargin = 0.0f;
 		float HarvestRush = 0.0f;
+		// T431 (MODO_COLONIA §4.6): the care of the plots (FieldPlot::Care). The player's farmer (a post, on its hours: PostDuty) tends the sown
+		// plots of the clan's fields; each time a plot's care rises by CareGain (to 1), it fades over CareFade seconds while nobody tends it, and a
+		// harvest gives up to CareMost more of its produce (1 + CareMost x care). 0 (the default) = off. Nobody else raises it, so the clans of the
+		// AI and GBSim are the same as before.
+		float CareGain = 0.0f;
+		float CareMost = 0.0f;
+		float CareFade = 0.0f;
 		bool operator==(const FarmRules&) const = default;
 	};
 

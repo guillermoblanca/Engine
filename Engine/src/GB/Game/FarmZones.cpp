@@ -592,7 +592,7 @@ namespace GB
 	{
 		const Zone* z = Of(field.Name);
 		if (!z || z->Plan == "sow") return true;
-		if (z->Plan == "harvest") return action == "tend" || action == "harvest";
+		if (z->Plan == "harvest") return action == "tend" || action == "care" || action == "harvest";   // (T431: the farmer's care is tending)
 		return action == "harvest" || action == "amend";   // fallow (resting land is the time to amend it)
 	}
 
@@ -639,6 +639,8 @@ namespace GB
 				plots.clear();
 				for (const size_t p : field.Find("grass", every)) if (!wait.count(p) && !held.count({ i, p }) && plots.size() < most) plots.push_back(p);
 			}
+			else if (action == "care")   // T431: the farmer's own tending, the least cared first (not a plot it would hardly raise)
+				plots = unheld(ctx.Config.Econ.Farming.CareGain > 0.0f ? field.Uncared(every, 1.0f - 0.5f * ctx.Config.Econ.Farming.CareGain) : std::vector<size_t>());
 			else plots = unheld(action == "till" ? field.Find("grass", every) : action == "sow" ? field.Find("dug", every) : action == "tend" ? field.Dry(every) : field.Find("grown", every));
 			if (plots.empty()) continue;
 			fieldIndex = i;

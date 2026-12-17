@@ -8,6 +8,7 @@
 //   game stock <item|tag> <n>  |  game stock <item|tag> off
 //   game stock keep <item|tag> <n|off>  |  game stock goals   T424: the same, as the guides and the Stock tab's field "keep" say it
 //   game post <person[,person...]|sel> <post|none>  |  game posts   T424: the post of each person (GB/Game/WorkPosts.h)
+//   game posts progress                              T431: the bar of each post, a line a person (GB/Game/PostDuty.h)
 // T324 (ARBOL_TECNICO §11.2.4): the research queue (GB/Game/ResearchQueue.h); the tab Knowledge (ColonyTabs.cpp) only queues these.
 //   game research                                    the queue, its progress and what the clan can research now
 //   game research add|remove|top <tech>  |  game research move <tech> <n>  |  game research clear
@@ -17,6 +18,7 @@
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/WorkPosts.h"
+#include "GB/Game/PostDuty.h"
 #include <cstdlib>
 #include <sstream>
 #include <string>
@@ -108,7 +110,8 @@ namespace GB::Editor
 		Tribe& t = *c->Folk;
 		WorkPosts& posts = t.WorkTable().Posts();
 		const TribeContext ctx = t.Context();
-		if (sub == "posts") { if (!a.empty()) return { false, "usage: game posts" }; return { true, posts.List(ctx) }; }
+		if (sub == "posts" && a.size() == 1 && a[0] == "progress") return { true, PostDuty::Report(ctx) };   // T431: the bar of each post
+		if (sub == "posts") { if (!a.empty()) return { false, "usage: game posts [progress]" }; return { true, posts.List(ctx) }; }
 		if (a.size() != 2) return { false, "usage: game post <person[,person...]|sel> <post|none> (posts: " + WorkPosts::Known(ctx) + ")" };
 		if (!m_Game.Active) PruneColonySelection();
 		std::vector<std::string> who;

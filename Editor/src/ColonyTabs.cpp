@@ -16,6 +16,7 @@
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/WorkPriorities.h"
 #include "GB/Game/WorkPosts.h"
+#include "GB/Game/PostDuty.h"
 #include "GB/Game/Workshops.h"
 #include "GB/Game/ColonyOrders.h"
 #include <algorithm>
@@ -300,6 +301,34 @@ namespace GB::Editor
 		if (const Person* p = t.People().Find(m.Name); p && p->Female)
 			if (const std::string f = m_Lang.Name("post_f", post, kNone); f != kNone) return f;
 		return m_Lang.Name("post", post, def ? def->Name : post);
+	}
+
+	std::string EditorApp::PostBarText(const Tribe& t, const TribeMember& m, float& fraction, bool& waiting) const
+	{
+		// T431: what PostDuty::Of says, in the player's words; the reason it waits (English, a phrase of the language) in place of the measure
+		const Lang& L = m_Lang;
+		const PostDuty::Bar b = PostDuty::Of(t.Context(), m);
+		fraction = b.Fraction;
+		waiting = !b.Working && !b.Why.empty();
+		if (b.Post.empty()) return {};
+		auto pct = [](float v) { return std::to_string(static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 100.0f))) + "%"; };
+		std::string text;
+		switch (b.What)
+		{
+		case PostDuty::Bar::Kind::Research: text = b.Subject.empty() ? std::string() : Lang::Cap(L.Name("tech", b.Subject)) + " " + pct(std::max(0.0f, b.Fraction)); break;
+		case PostDuty::Bar::Kind::Care:
+			text = b.Fraction < 0.0f ? std::string() : L.Text("care {0}, harvest +{1}%", pct(b.Fraction), static_cast<int>(std::lround(b.Bonus * 100.0f)));
+			break;
+		case PostDuty::Bar::Kind::Gather:
+			text = L.Text("today {0} {1}", b.Today, L.Name("item", b.Subject)) + " \xC2\xB7 "
+				+ (b.Capped ? L.Text("store {0} / {1}", b.Have, b.Of) : L.Name("item", b.Subject) + " " + std::to_string(b.Have) + " / " + std::to_string(b.Of));
+			break;
+		case PostDuty::Bar::Kind::Build: text = b.Subject.empty() ? std::string() : Lang::Cap(L.Entity(b.Subject)) + " " + pct(b.Fraction); break;
+		case PostDuty::Bar::Kind::Make: text = b.Subject.empty() ? std::string() : Lang::Cap(L.Name("item", b.Subject)) + " " + pct(b.Fraction); break;
+		default: break;
+		}
+		if (waiting) return Lang::Cap(L.Line(b.Why));
+		return text.empty() ? std::string("-") : text;
 	}
 
 	std::string EditorApp::RoleName(const Tribe& t, const TribeMember& m) const

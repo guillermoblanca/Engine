@@ -48,6 +48,13 @@ namespace GB
 		// Decide (one line in Tribe::DecideJobs): the gather a post of things a node gives offers its holder (nothing when there is no such node at
 		// hand, the store is full of them or the bag can take no more of them: then the post has no work now).
 		static void Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options);
+		// T431: why its post of things a node gives has no work now ("the store is full of wood", "nobody knows where there is clay", "carries a
+		// full load to the store"); "" when it has (or the post is not of such things). `items` (when given) gets the items its post covers.
+		static std::string NoWork(const TribeContext& ctx, const TribeMember& m, std::vector<std::string>* items = nullptr);
+		// T431: what a person with a post gathered today, by item (the bar of its post: PostDuty); the counts start again at midnight. One line
+		// in Tribe::Finish ("gather"), only while someone holds a post.
+		void Gathered(const TribeContext& ctx, const TribeMember& m, const std::string& item, int n);
+		int Today(const TribeContext& ctx, const std::string& member, const std::string& item) const;
 		// "Eli woodcutter, Ana forager" ("nobody has a post" with none): `game posts`.
 		std::string List(const TribeContext& ctx) const;
 		// "woodcutter (wood), forager (forage), ...": the posts of the data, for the commands' usage.
@@ -55,14 +62,17 @@ namespace GB
 
 		const std::map<std::string, std::string>& All() const { return m_Posts; }
 		bool Empty() const { return m_Posts.empty(); }
-		void Clear() { m_Posts.clear(); }
+		void Clear() { m_Posts.clear(); m_Today.clear(); m_Day = -1; }
 		void Drop(const std::string& member) { m_Posts.erase(member); }
 
-		// Saving (the tribe's "posts" section, only written when someone holds one).
+		// Saving (the tribe's "posts" section, only written when someone holds one; T431: with "today", what each gathered today, version 1 still:
+		// a save without it has none).
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
 		std::map<std::string, std::string> m_Posts;   // member -> post id
+		std::map<std::string, std::map<std::string, int>> m_Today;   // T431: member -> item -> units gathered on day m_Day
+		long long m_Day = -1;
 	};
 }

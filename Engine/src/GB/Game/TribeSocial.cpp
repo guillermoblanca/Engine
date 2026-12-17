@@ -7,6 +7,7 @@
 #include "GB/Game/TechModifiers.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyState.h"
+#include "GB/Game/PostDuty.h"
 #include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Resources.h"
 #include <algorithm>
@@ -680,7 +681,7 @@ namespace GB
 			float bestScore = -1e9f, bestDistance = 0.0f;
 			for (const TribeMember& o : m_Members)
 			{
-				if (&o == &m || o.Dead || !o.Body || o.Player || !(Idle(o) || EveningFree(o, eveningNow)) || o.Abstract != m.Abstract) continue;
+				if (&o == &m || o.Dead || !o.Body || o.Player || !(Idle(o) || EveningFree(o, eveningNow)) || o.Abstract != m.Abstract || (m_Colony->WorkTable.Posted(o) && PostDuty::OnDuty(Context(), o))) continue;   // (T431: not someone on its post in its hours)
 				if (m_Colony->Orders.Has(o.Name)) continue;   // T268: someone under an order is not called to talk
 				const float d = glm::distance(pos, Where(o));
 				if (d > T.Radius * (eveningNow ? 3.0f : 1.0f)) continue;   // (in the evening the clan comes together: those further out are called too)
@@ -843,7 +844,7 @@ namespace GB
 		if (!Order(m, GoTo(o.Where - dir * 0.6f, WaitFor(k.Seconds)))) return false;
 		m.Job = "talk";
 		m.Detail = kind + " " + other->Name + (about.empty() ? std::string() : " " + about);
-		if ((Idle(*other) || (EveningFree(*other, IsEvening(Day(), Hour())) && !m_Colony->WorkTable.Posted(*other))) && !m_Colony->Orders.Has(other->Name)) Send(*other, GoTo(o.Where + dir * 0.6f, WaitFor(k.Seconds + 1.5f)), "talk", kind + " " + m.Name + " listening");   // (T424: not someone on its post)
+		if ((Idle(*other) || EveningFree(*other, IsEvening(Day(), Hour()))) && !(m_Colony->WorkTable.Posted(*other) && PostDuty::OnDuty(Context(), *other)) && !m_Colony->Orders.Has(other->Name)) Send(*other, GoTo(o.Where + dir * 0.6f, WaitFor(k.Seconds + 1.5f)), "talk", kind + " " + m.Name + " listening");   // (T424, T431: not someone on its post in its hours)
 		return true;
 	}
 

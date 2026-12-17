@@ -67,6 +67,10 @@ namespace GB
 		std::string Crop;                        // the crop sown ("" while grass or dug)
 		float Growth = 0.0f;                     // 0..1 through the current stage
 		float Moisture = 0.0f;                   // seconds it stays moist
+		// T431 (MODO_COLONIA §4.6): how well it has been looked after, 0..1. Only the player's farmer (a post) raises it, a step each time it
+		// tends the plot (FarmRules::CareGain); it fades while nobody does (FarmRules::CareFade) and a harvest gives up to FarmRules::CareMost
+		// more of its produce (Field::CareYield). 0 (every clan of the AI) changes nothing. Sowing, the harvest and the frost reset it.
+		float Care = 0.0f;
 		bool operator==(const FieldPlot&) const = default;
 	};
 
@@ -90,6 +94,8 @@ namespace GB
 		// The soil (SoilRules): the fertility of each plot now, and its land's own (what it drifts back to). Empty: a field of no known soil (a
 		// tribe without SetSoil, a field of an older save): it grows and yields as before.
 		std::vector<float> Soil, Land;
+		// T431: what a harvest of cared plots gave past whole units (CareYield): carried to the next one, so +25 % of 10 is 12 then 13
+		float CareRest = 0.0f;
 		bool HasSoil() const { return Soil.size() == Plots.size() && Land.size() == Plots.size() && !Plots.empty(); }
 		float SoilOf(size_t plot) const { return HasSoil() && plot < Soil.size() ? Soil[plot] : 0.5f; }
 		// Sets each plot's soil and land from a fertility function of its place (x, z).
@@ -104,11 +110,19 @@ namespace GB
 		glm::vec2 Centre() const;
 		// Grows what is moist (StageSeconds per stage at the crop's rate of the season, CropDef::Rate), dries the soil, and in winter the frost ruins what is in the ground.
 		// `rain`: it rains, so every plot is watered (as the garden does). Unknown crops do not grow.
-		FieldEvents Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops, const SoilRules* soil = nullptr);
+		// T431: `careFade` > 0: the care of each plot fades by dt / careFade (all of it in that many seconds); 0: it stays.
+		FieldEvents Update(float dt, Season season, bool rain, float moistureSeconds, const std::map<std::string, CropDef>& crops, const SoilRules* soil = nullptr, float careFade = 0.0f);
 		// After a harvest of a plot: its soil gives the crop's Draw (with soil rules on and a soil known).
 		void Harvested(size_t plot, const CropDef& crop, const SoilRules& soil);
 		// What a harvest of a plot gives of `n` units of produce: n x the soil's Yield, rounded, at least 1 (n with no soil).
 		int YieldOf(size_t plot, int n, const SoilRules& soil) const;
+		// T431: `n` units of produce of a plot with its care: n x (1 + most x care), the part past whole units carried in CareRest. A plot of no
+		// care (or most 0) gives n and touches nothing.
+		int CareYield(size_t plot, int n, float most);
+		// T431: the plots growing (sown or sprouting) whose care is under `below`, the least cared first (ties by index), up to `most`.
+		std::vector<size_t> Uncared(size_t most, float below) const;
+		// T431: the mean care of the plots that are sown, sprouting or ripe (-1 with none).
+		float MeanCare() const;
 		// How many plots are in a state ("grass", "dug", ...), and which ones (in order) up to `most`.
 		int Count(const std::string& state) const;
 		std::vector<size_t> Find(const std::string& state, size_t most) const;

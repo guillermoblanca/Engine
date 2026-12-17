@@ -8,6 +8,7 @@
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Households.h"
+#include "GB/Game/PostDuty.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/TechVerbs.h"
@@ -2234,6 +2235,7 @@ namespace GB
 					if (const Job* held = m_Board.ClaimOf(m.Name); held && held->Kind == "gather" && held->Target == def->second.Item) m_Board.Progress(m.Name, 0.0f, m_Time);
 					TribeContext ctx = Context();
 					m_Colony->Designations.Gathered(ctx, m);   // T270: a mark's claim stays alive
+					m_Colony->WorkTable.Posts().Gathered(ctx, m, def->second.Item, gathered);   // T431: the bar of its post (only with a post)
 				}
 			}
 			m.WorkKind.clear();
@@ -2249,7 +2251,8 @@ namespace GB
 			if (!HasFailed(m))
 			{
 				Tell(m_Knowledge.Experiment(m.Name, m_Time, m_Store, bag, *m_Recipes, UseLearning::Pace(*this, m)));   // T181: curiosity speeds it
-				if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(Context(), ResearchSeats::Seat{}, 1.0f));
+				if (PostDuty::NoWait(ctx, m)) m_Knowledge.ClearNextTry(m.Name, m_Time);   // T431: the researcher on its hours does not wait (PostDuty.h)
+				else if (!seated) m_Knowledge.SlowNextTry(m.Name, m_Time, ResearchSeats::Seconds(Context(), ResearchSeats::Seat{}, 1.0f));
 				else if (!ResearchSeats::PostOf(Context(), m.Name).empty()) m_Knowledge.ClearNextTry(m.Name, m_Time);   // D103: an assigned researcher does not wait
 				Practise(m, "craft", "craft", 1.0f);   // trying a recipe is crafting practice (H7)
 			}

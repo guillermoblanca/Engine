@@ -3,6 +3,7 @@
 #include "EditorApp.h"
 #include "GB/World/TilledGround.h"
 #include "GB/Game/FarmZones.h"
+#include <algorithm>
 #include <cstdlib>
 
 namespace GB::Editor
@@ -100,9 +101,14 @@ namespace GB::Editor
 			const float growth = a.size() > 5 ? static_cast<float>(std::atof(a[5].c_str())) : 1.0f;
 			const float moisture = a.size() > 6 ? static_cast<float>(std::atof(a[6].c_str())) : 0.0f;
 			int n = 0;
-			for (size_t i = from; i < to && i < field->Plots.size(); ++i, ++n) field->Plots[i] = { state, crop, growth, moisture };
+			const float care = a.size() > 7 ? static_cast<float>(std::atof(a[7].c_str())) : -1.0f;   // T431: the care of the plots (unset: as it is, while they grow)
+			for (size_t i = from; i < to && i < field->Plots.size(); ++i, ++n)
+			{
+				const float keep = state == "grass" || state == "dug" ? 0.0f : field->Plots[i].Care;
+				field->Plots[i] = { state, crop, growth, moisture, care >= 0.0f ? std::clamp(care, 0.0f, 1.0f) : keep };
+			}
 			return { true, std::to_string(n) + " plots of " + name + " now " + state + (crop.empty() ? "" : " " + crop) };
 		}
-		return { false, "usage: field status | mark [x z] | probe <x> <z> | set <field> <all|i|i-j> <grass|dug|sown|sprout|grown> [crop] [growth 0..1] [moisture seconds]" };
+		return { false, "usage: field status | mark [x z] | probe <x> <z> | set <field> <all|i|i-j> <grass|dug|sown|sprout|grown> [crop] [growth 0..1] [moisture seconds] [care 0..1]" };
 	}
 }
