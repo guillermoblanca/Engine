@@ -843,7 +843,7 @@ namespace GB
 		if (!Order(m, GoTo(o.Where - dir * 0.6f, WaitFor(k.Seconds)))) return false;
 		m.Job = "talk";
 		m.Detail = kind + " " + other->Name + (about.empty() ? std::string() : " " + about);
-		if ((Idle(*other) || EveningFree(*other, IsEvening(Day(), Hour()))) && !m_Colony->Orders.Has(other->Name)) Send(*other, GoTo(o.Where + dir * 0.6f, WaitFor(k.Seconds + 1.5f)), "talk", kind + " " + m.Name + " listening");
+		if ((Idle(*other) || (EveningFree(*other, IsEvening(Day(), Hour())) && !m_Colony->WorkTable.Posted(*other))) && !m_Colony->Orders.Has(other->Name)) Send(*other, GoTo(o.Where + dir * 0.6f, WaitFor(k.Seconds + 1.5f)), "talk", kind + " " + m.Name + " listening");   // (T424: not someone on its post)
 		return true;
 	}
 

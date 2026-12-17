@@ -42,6 +42,20 @@ namespace GB
 		return nullptr;
 	}
 
+	const WorkPostDef* WorkCategories::Post(const std::string& id) const
+	{
+		for (const WorkPostDef& p : Posts) if (p.Id == id) return &p;
+		return nullptr;
+	}
+
+	bool WorkCategories::Covers(const WorkPostDef& post, const std::string& job) const
+	{
+		if (job.empty()) return false;
+		const WorkCategoryDef* cat = CategoryOfJob(job);
+		for (const std::string& j : post.Jobs) if (j == job || (cat && j == cat->Id)) return true;
+		return false;
+	}
+
 	std::string WorkCategories::JobOf(const std::string& rawKind, const std::string& target, const std::string& item, const std::vector<std::string>& tags) const
 	{
 		if (List.empty() || rawKind.empty()) return {};
@@ -63,7 +77,7 @@ namespace GB
 		const Json j = Json::parse(json, nullptr, false);
 		if (j.is_discarded() || !j.is_object()) return "work: categories must be an object";
 		for (const auto& [key, v] : j.items())
-			if (key != "list" && key != "aliases" && key != "free") return "work: categories has no " + key;
+			if (key != "list" && key != "aliases" && key != "free" && key != "posts" && key != "keep") return "work: categories has no " + key;
 		WorkCategories c;
 		std::set<std::string> ids;
 		auto number = [](const Json& v, int& n) { if (!v.is_number_integer() || v.get<int>() < 0 || v.get<int>() > 10) return false; n = v.get<int>(); return true; };
@@ -129,6 +143,44 @@ namespace GB
 				c.Free.push_back(p.get<std::string>());
 			}
 		}
+		if (const auto ps = j.find("posts"); ps != j.end())   // T424
+		{
+			if (!ps->is_array()) return "work: categories posts must be an array";
+			std::set<std::string> posts;
+			for (const Json& p : *ps)
+			{
+				if (!p.is_object() || !p.contains("id") || !p["id"].is_string() || p["id"].get<std::string>().empty()) return "work: every post needs an id";
+				WorkPostDef def;
+				def.Id = p["id"].get<std::string>();
+				if (def.Id == "none" || !posts.insert(def.Id).second) return "work: the post " + def.Id + " is twice (or is called none)";
+				for (const auto& [key, v] : p.items())
+					if (key != "id" && key != "name" && key != "icon" && key != "jobs") return "work: post " + def.Id + " has no " + key;
+				def.Name = p.value("name", def.Id);
+				def.Icon = p.value("icon", std::string());
+				const auto jobs = p.find("jobs");
+				if (jobs == p.end() || !jobs->is_array() || jobs->empty()) return "work: post " + def.Id + " needs a list of jobs";
+				for (const Json& job : *jobs)
+				{
+					if (!job.is_string() || (!c.Category(job.get<std::string>()) && !c.CategoryOfJob(job.get<std::string>())))
+						return "work: post " + def.Id + ": every job is the id of a job or of a category";
+					def.Jobs.push_back(job.get<std::string>());
+				}
+				c.Posts.push_back(std::move(def));
+			}
+		}
+		if (const auto k = j.find("keep"); k != j.end())   // T424
+		{
+			if (!k->is_object()) return "work: categories keep must be an object";
+			for (const auto& [key, v] : k->items())
+			{
+				if (key != "step" && key != "most" && key != "default") return "work: categories keep has no " + key;
+				if (!v.is_number_integer() || v.get<int>() < 1 || v.get<int>() > 9999) return "work: categories keep " + key + " must be 1 .. 9999";
+			}
+			c.Keep.Step = k->value("step", c.Keep.Step);
+			c.Keep.Most = k->value("most", c.Keep.Most);
+			c.Keep.Default = k->value("default", c.Keep.Default);
+			if (c.Keep.Default > c.Keep.Most || c.Keep.Step > c.Keep.Most) return "work: categories keep: default and step must not pass most";
+		}
 		out = std::move(c);
 		return {};
 	}
@@ -148,6 +200,13 @@ namespace GB
 		out["list"] = list;
 		out["aliases"] = c.Aliases;
 		out["free"] = c.Free;
+		if (!c.Posts.empty())
+		{
+			Json posts = Json::array();
+			for (const WorkPostDef& p : c.Posts) posts.push_back(Json{ { "id", p.Id }, { "name", p.Name }, { "icon", p.Icon }, { "jobs", p.Jobs } });
+			out["posts"] = posts;
+		}
+		out["keep"] = Json{ { "step", c.Keep.Step }, { "most", c.Keep.Most }, { "default", c.Keep.Default } };
 		return out.dump();
 	}
 }

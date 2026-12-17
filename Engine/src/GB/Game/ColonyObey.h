@@ -59,6 +59,17 @@ namespace GB
 		// Decide: the holder of a supply job is offered the gather at the nearest node (the tool from the store first; the store when it has it).
 		static void SupplyOptions(TribeContext& ctx, TribeMember& m, const Job& held, std::vector<UtilityOption>& options);
 
+		// ---- the nearest node (T424: the stock goals' keep jobs ask it too, StockKeeper.h)
+		struct Spot
+		{
+			std::string Node, Kind;
+			glm::vec2 Pos{ 0.0f };
+			float Distance = 1e30f;
+		};
+		// The nearest node the clan (and `m`, when given) knows of one of `items`, with something in it, within the work reach; for a member also
+		// one it may work (nobody else on it, it knows how, the tool at hand or in the store). Node "" = none.
+		static Spot Nearest(const TribeContext& ctx, const TribeMember* m, const std::vector<std::string>& items, const glm::vec2& from, bool skipFailed = false);   // (skipFailed: not a node it failed to reach a moment ago)
+
 		// ---- the tool a node asks for
 		// The id of an item of the store with the tag ("" = none).
 		static std::string StoreTool(const TribeContext& ctx, const std::string& tag);

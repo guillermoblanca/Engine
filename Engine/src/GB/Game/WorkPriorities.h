@@ -23,8 +23,12 @@
 // runs for a workshop's worker even with no table (Ranked). A critical need cuts it in Workshops::JobScore.
 //
 // The tribe owns one (Tribe::WorkTable()) and calls it from one line in each place: ClaimJob (TribeWork.cpp) and Decide's options (Tribe.cpp).
-// Saved under "priorities" when there is a table. CPU only, deterministic (every list in name or data order).
+// T424: the post the player gives a person (WorkPosts.h, owned here: Posts()) ranks its work WorkPosts::kRank, after a workshop's make and before
+// every category; the strict order runs for whoever holds one, table or not (Ranked).
+//
+// Saved under "priorities" when there is a table (the posts under their own "posts"). CPU only, deterministic (every list in name or data order).
 #include "GB/AI/Utility.h"
+#include "GB/Game/WorkPosts.h"
 #include <functional>
 #include <map>
 #include <string>
@@ -113,6 +117,11 @@ namespace GB
 		// make first, even with its category at "-": TA-2; the rest of its work as its table, or free, says).
 		bool Ranked(const TribeContext& ctx, const TribeMember& m) const;
 
+		// T424: the posts of the people (WorkPosts.h), and whether a person's post rules it now (on, a post, not a player's character).
+		WorkPosts& Posts() { return m_Posts; }
+		const WorkPosts& Posts() const { return m_Posts; }
+		bool Posted(const TribeMember& m) const;
+
 		bool Empty() const { return m_Tables.empty(); }
 		void Clear() { m_Tables.clear(); }
 		void Drop(const std::string& member) { m_Tables.erase(member); }
@@ -130,5 +139,6 @@ namespace GB
 
 		bool m_Active = false;                  // the host's (not saved): the player's clan in the colony mode
 		std::map<std::string, Table> m_Tables;  // member -> its table
+		WorkPosts m_Posts;                      // T424: member -> its post (saved apart: the tribe's "posts")
 	};
 }

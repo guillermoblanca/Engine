@@ -15,6 +15,7 @@
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkPosts.h"
 #include "GB/Game/Workshops.h"
 #include "GB/Game/ColonyOrders.h"
 #include <algorithm>
@@ -215,6 +216,7 @@ namespace GB::Editor
 		if (after("hunting for ", rest)) return { L.Text("hunting for {0}", L.Name("item", rest)), T::Bone };
 		if (after("making ", rest)) return { L.Text("making {0}", L.Name("item", rest)), T::Bone };
 		if (after("lacks ", rest)) return { L.Text("lacks {0}: nothing it knows gives it", L.Name("item", rest)), T::Bad };
+		if (after("waits: nobody knows where there is ", rest)) return { L.Text("waits: nobody knows where there is {0}", L.Name("item", rest)), T::Warn };   // T424
 		static const std::string kAt = " to make it at";
 		if (after("no ", rest) && rest.size() > kAt.size() && rest.compare(rest.size() - kAt.size(), kAt.size(), kAt) == 0)
 			return { L.Text("no {0} to make it at", L.Name("station", rest.substr(0, rest.size() - kAt.size()))), T::Warn };
@@ -290,6 +292,16 @@ namespace GB::Editor
 		return true;
 	}
 
+	std::string EditorApp::PostName(const Tribe& t, const TribeMember& m, const std::string& post) const
+	{
+		// T424: as the trades: "post_f" for a woman when the language has it ("leñadora"), else "post", else the data's English name
+		static const std::string kNone = "\x01";
+		const WorkPostDef* def = t.Config.Work.Categories.Post(post);
+		if (const Person* p = t.People().Find(m.Name); p && p->Female)
+			if (const std::string f = m_Lang.Name("post_f", post, kNone); f != kNone) return f;
+		return m_Lang.Name("post", post, def ? def->Name : post);
+	}
+
 	std::string EditorApp::RoleName(const Tribe& t, const TribeMember& m) const
 	{
 		// the "role_f" names when the person is a woman and the language has one for that trade ("recolectora"), else the "role" ones
@@ -360,7 +372,8 @@ namespace GB::Editor
 				for (const WorkJobDef& j : c.Jobs) columns.push_back({ &c, &j, std::max(cellW, ImGui::CalcTextSize(WorkShort(j.Id).c_str()).x + 6.0f) });
 		}
 		float whoW = 0.0f;
-		for (const TribeMember* m : people) whoW = std::max(whoW, ImGui::CalcTextSize((m->Name + " " + RoleName(t, *m)).c_str()).x);
+		auto tradeOf = [&](const TribeMember& m) { const std::string post = table.Posts().Of(m.Name); return post.empty() ? RoleName(t, m) : PostName(t, m, post); };   // T424: its post first
+		for (const TribeMember* m : people) whoW = std::max(whoW, ImGui::CalcTextSize((m->Name + " " + tradeOf(*m)).c_str()).x);
 		whoW += 10.0f + 6.0f + 10.0f;   // (the dot, its gap and some air)
 		const float shopIcon = lineH + 2.0f;   // TL9: the workshop's icon before the name of whoever has one (TALLERES 5.3)
 		whoW += shopIcon + 4.0f;
@@ -474,7 +487,7 @@ namespace GB::Editor
 				if (!shop.empty()) IconAt(dl, "make", at.x + 14.0f, ty - 1.0f, shopIcon);
 				const float nx = at.x + 16.0f + shopIcon + 4.0f;
 				dl->AddText(ImVec2(nx, ty), selected || hovered ? T::Ochre : T::Bone, m->Name.c_str());
-				dl->AddText(ImVec2(nx + ImGui::CalcTextSize((m->Name + " ").c_str()).x, ty), T::BoneDim, RoleName(t, *m).c_str());
+				dl->AddText(ImVec2(nx + ImGui::CalcTextSize((m->Name + " ").c_str()).x, ty), table.Posts().Of(m->Name).empty() ? T::BoneDim : T::Ochre, tradeOf(*m).c_str());
 			}
 			for (const Column& c : columns)
 			{
@@ -982,7 +995,7 @@ namespace GB::Editor
 		const StockGoals& goals = t.Goals();
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
 		const ImGuiStyle& style = ImGui::GetStyle();
-		const float panelW = std::min(width, 660.0f), lineH = ImGui::GetTextLineHeight();
+		const float panelW = std::min(width, 760.0f), lineH = ImGui::GetTextLineHeight();   // (T424: room for the field "keep")
 		ColonyTabTitle(L.Text("Stock"), L.Text("What the clan keeps: when it has less, it makes, gathers or hunts the rest") + "\n"
 			+ L.Text("The bar is what it has; drag the ochre handle to say how many it keeps (it is set when you let go)"), panelW);
 
@@ -1013,7 +1026,8 @@ namespace GB::Editor
 			float contentH = 0.0f;
 			for (const auto& list : byKind) if (!list.empty()) contentH += headH + static_cast<float>(list.size()) * (rowH + style.CellPadding.y * 2.0f);
 			ImGui::BeginChild("goals", ImVec2(panelW, std::min(contentH + 8.0f, std::max(maxH - 120.0f, 120.0f))));
-			const float iconS = 22.0f, nameW = 170.0f, haveW = 30.0f, barW = 220.0f, offW = ImGui::GetFrameHeight() + 4.0f;
+			const float iconS = 22.0f, nameW = 150.0f, haveW = 64.0f, barW = 130.0f, keepW = 96.0f, offW = ImGui::GetFrameHeight() + 4.0f;
+			const WorkKeepDefaults& keep = t.Config.Work.Categories.Keep;   // T424: the field's step and most (data: work.categories.keep)
 			for (int k = 0; k < 4; ++k)
 			{
 				if (byKind[k].empty()) continue;
@@ -1039,7 +1053,7 @@ namespace GB::Editor
 					ImGui::TableSetupColumn("have", ImGuiTableColumnFlags_WidthFixed, haveW);
 					ImGui::TableSetupColumn("bar", ImGuiTableColumnFlags_WidthFixed, barW);
 					ImGui::TableSetupColumn("status", ImGuiTableColumnFlags_WidthStretch);
-					ImGui::TableSetupColumn("info", ImGuiTableColumnFlags_WidthFixed, 0.0f);
+					ImGui::TableSetupColumn("keep", ImGuiTableColumnFlags_WidthFixed, keepW);
 					ImGui::TableSetupColumn("off", ImGuiTableColumnFlags_WidthFixed, offW);
 					dl = ImGui::GetWindowDrawList();
 					for (const auto& [what, n] : byKind[k])
@@ -1060,12 +1074,12 @@ namespace GB::Editor
 							if (what.rfind("Item.", 0) == 0 && ImGui::IsItemHovered())
 								ImGui::SetTooltip("%s", (item.empty() ? L.Text("Any of this kind; the clan has no way to get one yet") : L.Text("Any of this kind; now it goes for {0}", L.Name("item", item))).c_str());
 						}
-						// what it has
+						// what it has, over the goal ("12 / 30": T424)
 						ImGui::TableNextColumn();
 						{
 							const ImVec2 at = ImGui::GetCursorScreenPos();
 							ImGui::Dummy(ImVec2(haveW, rowH));
-							const std::string h = std::to_string(have);
+							const std::string h = std::to_string(have) + " / " + std::to_string(n);
 							const ImVec2 hs = ImGui::CalcTextSize(h.c_str());
 							dl->AddText(ImVec2(at.x + haveW - hs.x, at.y + (rowH - lineH) * 0.5f), T::Bone, h.c_str());
 						}
@@ -1134,9 +1148,21 @@ namespace GB::Editor
 							// (the words in bone: "bad" is no colour for text on the panel, its contrast is 4.4)
 							ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, at.y + (rowH - lineH) * 0.5f));
 							ImGui::TextUnformatted(status.c_str());
-							if (stuck && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The clan cannot keep it now: {0}", status).c_str());
+							if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", stuck ? L.Text("The clan cannot keep it now: {0}", status).c_str() : status.c_str());   // (T424: the whole text when the column cuts it)
 						}
+						// T424: the field "keep": typed (Enter) or by its arrows; it queues `game stock keep <what> <n>`
 						ImGui::TableNextColumn();
+						{
+							ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + (rowH - ImGui::GetFrameHeight()) * 0.5f));
+							int v = n;
+							ImGui::SetNextItemWidth(keepW);
+							if (ImGui::InputInt("###keep", &v, keep.Step, keep.Step * 10, ImGuiInputTextFlags_EnterReturnsTrue))
+							{
+								v = std::clamp(v, 1, std::min(keep.Most, StockGoals::kMost));
+								if (v != n) run("game stock keep " + what + " " + std::to_string(v));
+							}
+							if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Keep {0}: while it has fewer, the clan gathers or makes the rest, and stops at {0}", n).c_str());
+						}
 						// its removal (no trash can in the atlas yet, ART-1: a bone cross, not the red one of a stuck goal)
 						ImGui::TableNextColumn();
 						ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + (rowH - ImGui::GetFrameHeight()) * 0.5f));

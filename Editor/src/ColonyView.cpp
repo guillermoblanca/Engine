@@ -20,6 +20,7 @@
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkPosts.h"
 #include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Resources.h"
@@ -409,6 +410,42 @@ namespace GB::Editor
 			}
 			ImGui::NewLine();
 			if (m_Director.TradeFixed(m.Name) && ImGui::SmallButton((L.Text("Let the clan choose") + "###tradeauto").c_str())) { run("director role " + m.Name + " auto"); run("director hand calling off"); }
+		}
+		// T424: its post ("Post: woodcutter", a list of the data's posts and "no post"): `game post <name> <post|none>`
+		if (own && !m.Dead && !t.Config.Work.Categories.Posts.empty())
+		{
+			const std::string post = t.WorkTable().Posts().Of(m.Name);
+			const WorkPostDef* def = t.Config.Work.Categories.Post(post);
+			std::string under = m.Name;
+			for (char& ch : under) if (ch == ' ') ch = '_';
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextDisabled("%s", L.Text("Post:").c_str());
+			ImGui::SameLine();
+			const float ic = ImGui::GetFrameHeight() - 4.0f;
+			if (def)
+			{
+				const ImVec2 i0 = ImGui::GetCursorScreenPos();
+				ImGui::Dummy(ImVec2(ic, ImGui::GetFrameHeight()));
+				IconAt(dl, def->Icon, i0.x, i0.y + 2.0f, ic);
+				ImGui::SameLine(0.0f, 4.0f);
+			}
+			ImGui::SetNextItemWidth(std::min(170.0f, ImGui::GetContentRegionAvail().x));
+			if (def) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(T::Ochre));   // (a post: ochre, as an order of yours)
+			const bool open = ImGui::BeginCombo("###post", def ? Lang::Cap(PostName(t, m, post)).c_str() : L.Text("no post").c_str());
+			if (def) ImGui::PopStyleColor();
+			if (!open && ImGui::IsItemHovered())
+				ImGui::SetTooltip("%s", L.Text("While {0} has a post it does that work first; only its hunger, thirst and sleep, a mark of priority 1 or an order of yours go before. With no work of its post at hand, it does what its table says", m.Name).c_str());
+			if (open)
+			{
+				for (const WorkPostDef& pd : t.Config.Work.Categories.Posts)
+				{
+					const ImVec2 i0 = ImGui::GetCursorScreenPos();
+					if (ImGui::Selectable(("       " + Lang::Cap(PostName(t, m, pd.Id)) + "###p" + pd.Id).c_str(), pd.Id == post)) run("game post " + under + " " + pd.Id);
+					IconAt(ImGui::GetWindowDrawList(), pd.Icon, i0.x, i0.y, lh);
+				}
+				if (ImGui::Selectable(("       " + L.Text("no post") + "###pnone").c_str(), post.empty())) run("game post " + under + " none");
+				ImGui::EndCombo();
+			}
 		}
 		// several people selected: how many and who (a right click gives them all the order)
 		if (m_Colony.Selection.size() > 1 && std::find(m_Colony.Selection.begin(), m_Colony.Selection.end(), m.Name) != m_Colony.Selection.end())

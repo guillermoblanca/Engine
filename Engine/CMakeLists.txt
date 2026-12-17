@@ -163,6 +163,8 @@ add_library(GB_Sim STATIC
     src/GB/Game/TechVerbs.cpp
     src/GB/Game/WorkCategories.cpp
     src/GB/Game/WorkPriorities.cpp
+    src/GB/Game/WorkPosts.cpp
+    src/GB/Game/StockKeeper.cpp
     src/GB/Game/StockGoals.cpp
     src/GB/Game/Yard.cpp
     src/GB/Game/Ensembles.cpp

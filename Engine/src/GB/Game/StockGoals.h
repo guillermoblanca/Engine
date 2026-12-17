@@ -38,12 +38,13 @@ namespace GB
 		Reply Off(const std::string& what);
 		const std::map<std::string, int>& All() const { return m_Goals; }
 
-		// What the clan has of it (the store and the bags of the living).
+		// What the clan has of it (the store and the bags of the living; T424, in the colony, of a thing a node gives: the store and the bags of
+		// whoever holds its keep job, StockKeeper::Has: the branches an expedition carries do not keep the fire).
 		static int Have(const Tribe& tribe, const std::string& what);
 		// The item a goal asks for: the item itself, or for a tag the best one the clan can come by ("" = none).
 		static std::string ItemFor(const Tribe& tribe, const std::string& what);
 		// "ok", "making", "gathering", "gathering stone", "making cordage", "hunting", "does not know how to make it", "no workbench to make it at",
-		// "lacks flint", "no animal to hunt", "no way to get it".
+		// "lacks flint", "no animal to hunt", "no way to get it"; T424, in the colony: "waits: nobody knows where there is flint" (StockKeeper::Waits).
 		static std::string Status(const Tribe& tribe, const std::string& what, int goal);
 		// "stone_axe 1 / 3 making; Item.Food.Preserved 0 / 10 no drying_rack to make it at" ("no stock goals" with none): `game stock`.
 		std::string List(const Tribe& tribe) const;
@@ -59,8 +60,13 @@ namespace GB
 		// this a maker faster than the refresh made one or two past the goal).
 		void Options(const Tribe& tribe, const TribeMember& m, std::vector<UtilityOption>& options) const;
 
+		// T424: whether a goal a node gives is met now (StockKeeper.h: the store holds it; not again till it falls a tenth below). Not saved.
+		bool Met(const std::string& what) const { const auto it = m_Met.find(what); return it != m_Met.end() && it->second; }
+		bool Seen(const std::string& what) const { return m_Met.count(what) != 0; }   // (the log has said once whether it is met)
+		void SetMet(const std::string& what, bool met) { m_Met[what] = met; }
+
 		bool Empty() const { return m_Goals.empty(); }
-		void Clear() { m_Goals.clear(); }
+		void Clear() { m_Goals.clear(); m_Met.clear(); }
 
 		// Saving (the tribe's "stock" section, only written when there is a goal).
 		std::string ToJson() const;
@@ -68,5 +74,6 @@ namespace GB
 
 	private:
 		std::map<std::string, int> m_Goals;   // item or tag -> units to keep
+		std::map<std::string, bool> m_Met;    // T424: item or tag -> met (StockKeeper; not saved: read again at the first refresh)
 	};
 }

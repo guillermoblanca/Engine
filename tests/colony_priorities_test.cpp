@@ -9,12 +9,14 @@
 //   (d) a critical hunger wins over the table: with food at "-" and nothing in the store, she goes for food;
 //   (e) a goal of 3 stone axes with the materials in the store makes someone make them up to 3, and no more;
 //   (f) a goal that cannot be met says why;
-//   (g) saving and loading keeps the tables and the goals; with neither nothing is saved.
+//   (g) saving and loading keeps the tables and the goals; with neither nothing is saved;
+//   (h) T424: the posts come from the data, rank their work first, and are saved and loaded.
 #include "GB/Log.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkPosts.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/Interactives.h"
 #include "GB/Gameplay/Resources.h"
@@ -451,6 +453,32 @@ int GBTest_colony_priorities(int, char**)
 			"(g) a bad priorities section is refused");
 		Check(!badGoals.FromJson("{\"version\":1,\"goals\":{\"x\":0}}") && badGoals.Empty(), "(g) a bad stock section is refused");
 		Check(v.Tribe_.WorkTable().Reset(v.Tribe_, "Ana").Ok && v.Tribe_.WorkTable().Number(v.Tribe_, "Ana", "forage") == 1, "(g) reset: back to a forager's suggestion (food 1)");
+	}
+
+	// ---- (h) T424: the posts (WorkPosts.h): from the data, their rank, and saving
+	{
+		Camp v;
+		const WorkCategories& cats = v.Tribe_.Config.Work.Categories;
+		const WorkPostDef* wood = cats.Post("woodcutter");
+		Check(wood && cats.Covers(*wood, "wood") && !cats.Covers(*wood, "forage") && cats.Post("builder") && cats.Covers(*cats.Post("builder"), "haul"), "(h) the posts come from the data (a job, or a whole category)");
+		Check(cats.Keep.Step >= 1 && cats.Keep.Most >= cats.Keep.Default, "(h) the stock goals' field comes from the data");
+		WorkPosts& posts = v.Tribe_.WorkTable().Posts();
+		Check(v.Tribe_.ToJson().find("\"posts\"") == std::string::npos, "(h) with no post nothing is saved");
+		Check(!posts.Set(v.Tribe_.Context(), "Ana", "astronaut").Ok && !posts.Set(v.Tribe_.Context(), "Nobody", "woodcutter").Ok && posts.Empty(), "(h) an unknown post or person is refused");
+		const TribeMember* ana = v.Tribe_.FindMember("Ana");
+		const TribeContext ctx = v.Tribe_.Context();
+		const int before = v.Tribe_.WorkTable().EffectiveRank(ctx, *ana, "gather", "wood");
+		Check(posts.Set(v.Tribe_.Context(), "Ana", "woodcutter").Ok && posts.Of("Ana") == "woodcutter", "(h) Ana is the woodcutter");
+		Check(v.Tribe_.WorkTable().EffectiveRank(ctx, *ana, "gather", "wood") == WorkPosts::kRank && before > WorkPosts::kRank, "(h) the work of its post ranks first");
+		Check(v.Tribe_.WorkTable().EffectiveRank(ctx, *ana, "gather", "berry") > WorkPosts::kRank, "(h) the rest goes after it");
+		Check(v.Tribe_.WorkTable().Ranked(ctx, *ana), "(h) the strict order runs for a post, with no table");
+		const std::string saved = v.Tribe_.ToJson();
+		Check(saved.find("\"posts\"") != std::string::npos, "(h) the posts are saved");
+		Camp w;
+		Check(w.Tribe_.FromJson(saved, true) && w.Tribe_.WorkTable().Posts().All() == posts.All(), "(h) and loaded back the same");
+		WorkPosts bad;
+		Check(!bad.FromJson("{\"version\":2,\"posts\":{}}") && !bad.FromJson("{\"version\":1,\"posts\":{\"Ana\":3}}") && bad.Empty(), "(h) a bad posts section is refused");
+		Check(posts.Set(v.Tribe_.Context(), "Ana", "none").Ok && posts.Empty(), "(h) none takes it away");
 	}
 
 	if (failures == 0) std::printf("colony_priorities: all checks passed\n");

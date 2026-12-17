@@ -906,6 +906,7 @@ namespace GB::Editor
 		if (sub == "home" || sub == "residents" || sub == "gives") return HomeCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // T370/T371 (ColonyHomes.cpp)
 		if (sub == "workshop" || sub == "workshops") { const Clan* wc = m_Clans.Find(HandClan()); if (!wc || !wc->Folk) return { false, "no clan of yours" }; const Workshops::Reply r = wc->Folk->Shops().Command(*wc->Folk, std::vector<std::string>(a.begin() + 1, a.end())); return { r.Ok, r.Text }; }   // TL2-TL4: `game workshop[s] [<building> [assign|unassign <p> | others on|off | order ...]]` (GB/Game/Workshops.h)
 		if (sub == "module" || sub == "recipe" || sub == "yard" || sub == "grow") return ModuleCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // prototype TALLERES 10 / TL4 (Gameplay/EditorModules.cpp)
+		if (sub == "post" || sub == "posts") return PostCommand(sub, std::vector<std::string>(a.begin() + 1, a.end()));   // T424 (Gameplay/EditorColonyWork.cpp)
 		if (sub == "priority" || sub == "stock") return (sub == "priority" ? PriorityCommand(std::vector<std::string>(a.begin() + 1, a.end())) : StockCommand(std::vector<std::string>(a.begin() + 1, a.end())));   // T306/T307 (Gameplay/EditorColonyWork.cpp)
 		// T412: `game research seat <building> assign|unassign <person>` and `game research seats [<building>]`: who sits at each seat of the research
 		// stations (GB/Game/ResearchSeats.h); before the clan's aim below, which would read "seats" as a technology

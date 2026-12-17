@@ -13,6 +13,7 @@
 //   colony strip [on|off|status] | click <person> | double <person>    ("_" for the spaces of a name)
 //   colony reach [<building>]                                          the reach of now, and what a building adds to it
 #include "EditorApp.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "GB/Game/ColonyOrders.h"
@@ -84,6 +85,8 @@ namespace GB::Editor
 			c.Job = m.Job;
 			c.Detail = m.Detail;
 			c.Doing = Lang::Cap(m_Lang.Doing(m.Job, m.Detail));
+			c.Post = t.WorkTable().Posts().Of(m.Name);   // T424: its post, under its name when it fits
+			if (!c.Post.empty()) c.PostName = PostName(t, m, c.Post);
 			if (const ColonyOrders::Mandate* order = t.Colony().Of(m.Name))   // T423: an order of yours shows as one ("Order: gather at ...")
 			{
 				c.Doing = PersonWhy(t, m);
@@ -168,6 +171,13 @@ namespace GB::Editor
 				const float tx0 = rx + ring + 6.0f;
 				const float nameW = std::max(textRight - tx0, 20.0f);
 				dl->AddText(ImVec2(tx0, compact ? at.y + (ch - lh) * 0.5f : at.y + 5.0f), card.Selected ? T::OchreHover : T::Bone, Fit(card.Name, nameW).c_str());
+				if (!card.PostName.empty())   // T424: the post after the name, dim, when there is room for it
+				{
+					const float used = ImGui::CalcTextSize(card.Name.c_str()).x + 6.0f;
+					const std::string post = "\xC2\xB7 " + card.PostName;
+					if (used + ImGui::CalcTextSize(post.c_str()).x <= nameW)
+						dl->AddText(ImVec2(tx0 + used, compact ? at.y + (ch - lh) * 0.5f : at.y + 5.0f), T::Ochre, post.c_str());
+				}
 				if (!compact)
 				{
 					const float doingRight = card.Troubles.size() > 1 ? end.x - 6.0f - side - 4.0f : end.x - 6.0f;
@@ -177,6 +187,7 @@ namespace GB::Editor
 				{
 					std::string tip = card.Name;
 					if (m) tip += " \xC2\xB7 " + RoleName(t, *m);
+					if (!card.PostName.empty()) tip += "\n" + L.Text("Post: {0}", card.PostName);
 					tip += "\n" + card.Doing;
 					for (const Trouble& x : card.Troubles) tip += "\n" + Lang::Cap(TroubleWords(L, x.Need, x.Level));
 					tip += "\n\n" + L.Text("Click: the camera to it and select it. Double click: follow it. Shift+click: add it to the selection");
@@ -209,7 +220,7 @@ namespace GB::Editor
 				std::string troubles;
 				for (const Trouble& x : k.Troubles) troubles += (troubles.empty() ? "" : ",") + x.Need + " " + Metres(x.Level);
 				s += "\n  " + k.Name + ": " + k.Job + (k.Detail.empty() ? std::string() : " " + k.Detail) + "; trouble " + (troubles.empty() ? std::string("none") : troubles)
-					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")");
+					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")") + (k.Post.empty() ? std::string() : "; post " + k.Post);
 			}
 			return { true, s };
 		}

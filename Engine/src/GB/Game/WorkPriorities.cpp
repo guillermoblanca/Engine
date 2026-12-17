@@ -18,6 +18,12 @@ namespace GB
 
 		const WorkCategories& CategoriesOf(const TribeContext& ctx) { return ctx.Config.Work.Categories; }
 
+		// T424: what a person with a post leaves while its post has work: the leisure that is nothing in particular (not a need)
+		bool Leisure(const std::string& kind)
+		{
+			return kind == "talk" || kind == "socialize" || kind == "rite" || kind == "wander" || kind == "regroup";
+		}
+
 		bool Boosted(const UtilityOption& o)   // the pyramid of needs made it worth more (food when the clan is short of it, or the person hungry)
 		{
 			return std::any_of(o.Factors.begin(), o.Factors.end(), [](const ScoreFactor& f) { return f.Name == "survival" && f.Value > 1.0f; });
@@ -57,9 +63,14 @@ namespace GB
 		return m_Active && !m.Player && !m.Dead && m_Tables.count(m.Name) != 0;
 	}
 
+	bool WorkPriorities::Posted(const TribeMember& m) const
+	{
+		return m_Active && !m.Player && !m.Dead && !m_Posts.Of(m.Name).empty();
+	}
+
 	bool WorkPriorities::Ranked(const TribeContext& ctx, const TribeMember& m) const
 	{
-		if (Rules(m) && !CategoriesOf(ctx).Empty()) return true;
+		if ((Rules(m) || Posted(m)) && !CategoriesOf(ctx).Empty()) return true;   // (T424: a post, table or not)
 		if (!m.Player && !m.Dead && !ctx.Colony.Research.Posts().empty() && ResearchSeats::PostSeat(ctx, m).Found()) return true;   // T412: a research seat's, too
 		return !m.Player && !m.Dead && !ctx.Colony.Shops.Empty() && !ctx.Colony.Shops.WorkplaceOf(ctx, m.Name).empty();   // TL3: a workshop's worker, table or not
 	}
@@ -88,6 +99,7 @@ namespace GB
 
 	int WorkPriorities::Rank(const TribeContext& ctx, const TribeMember& m, const std::string& job) const
 	{
+		if (Posted(m) && m_Posts.Covers(ctx, m.Name, job)) return WorkPosts::kRank;   // T424: the work of its post first
 		const auto own = m_Tables.find(m.Name);
 		if (own == m_Tables.end()) return kFree;
 		return RankIn(ctx, own->second, m, job);
@@ -110,6 +122,7 @@ namespace GB
 	{
 		const std::string job = JobOf(ctx, &m, kind, target);
 		if (job.empty()) return kFree;
+		if (Posted(m) && m_Posts.Covers(ctx, m.Name, job)) return WorkPosts::kRank;   // T424
 		const auto own = m_Tables.find(m.Name);
 		return own != m_Tables.end() ? RankIn(ctx, own->second, m, job) : RankIn(ctx, Suggested(ctx, m), m, job);
 	}
@@ -150,6 +163,12 @@ namespace GB
 		// the needs first: any food job for a person critically hungry or thirsty, even one at "-"; a food job with a number the pyramid
 		// boosts (the clan short of food) before the table's order. "-" is never otherwise: the clan's shortage does not undo it.
 		if (food && Critical(ctx, m)) return 0;
+		if (Posted(m))   // T424: a mark of priority 1 goes before its post; the clan's shortage of food does not take it off its post
+		{
+			if (job.Kind == "designate")
+				if (const ColonyDesignations::Mark* mark = ctx.Colony.Designations.MarkOf(job.Target); mark && mark->Priority <= 1) return Workshops::kRank;
+			return rank;
+		}
 		if (rank < 0) return -1;
 		return ctx.ColonyDo->SurvivalFactor(job) > 1.0f ? 0 : rank;
 	}
@@ -212,16 +231,24 @@ namespace GB
 		std::vector<int> ranks(options.size(), 0);
 		int best = -1;
 		const bool critical = Critical(ctx, m);
+		const bool posted = Posted(m);
+		// T424: the node of a mark of priority 1 it holds goes before its post
+		std::string marked;
+		if (posted)
+			if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "designate")
+				if (const ColonyDesignations::Mark* mark = ctx.Colony.Designations.MarkOf(held->Target); mark && mark->Priority <= 1) marked = held->Target;
 		for (size_t i = 0; i < options.size(); ++i)
 		{
 			UtilityOption& o = options[i];
 			if (o.Kind == "rest") continue;   // nothing to do is always there
 			if (ctx.Colony.Shops.Mine(ctx, m, o.Kind, o.Target) || ResearchSeats::Mine(ctx, m, o.Kind)) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // TL3: its workshop first (TA-2)
+			if (!marked.empty() && o.Target == marked) { ranks[i] = Workshops::kRank; if (o.Score > 0.0f) best = Workshops::kRank; continue; }   // T424
 			const std::string job = JobOf(ctx, &m, o.Kind, o.Target);
 			if (job.empty()) continue;   // free: eating, sleeping, talking...
 			const int rank = Rank(ctx, m, job);
 			// the needs win over the table: what the pyramid boosts (food) goes out of the order; at "-" only for a person critically hungry or thirsty
-			if (Boosted(o) && (rank >= 0 || critical)) continue;
+			// (T424: and a person with a post leaves it for food only when it is itself critically hungry or thirsty)
+			if (Boosted(o) && (posted ? critical : (rank >= 0 || critical))) continue;
 			ranks[i] = rank;
 			if (ranks[i] < 0)
 			{
@@ -238,6 +265,14 @@ namespace GB
 				options[i].Score *= kBelow;
 				options[i].Factors.push_back({ "priority", kBelow });
 			}
+		// T424: while its post (or a mark of priority 1) has work, no idle talk: the needs, the store and the tools are untouched
+		if (posted && best <= WorkPosts::kRank)
+			for (size_t i = 0; i < options.size(); ++i)
+				if (ranks[i] == 0 && Leisure(options[i].Kind))
+				{
+					options[i].Score *= kBelow;
+					options[i].Factors.push_back({ "your post", kBelow });
+				}
 	}
 
 	float WorkPriorities::MarkFactor(const TribeContext& ctx, const TribeMember& m, const std::string& node) const

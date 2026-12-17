@@ -1,6 +1,8 @@
 // T307: the stock goals of the player's clan (see StockGoals.h).
 #include "GB/Game/StockGoals.h"
+#include "GB/Game/StockKeeper.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/Gameplay/Combat.h"
 #include "GB/Gameplay/GameplayTag.h"
 #include <algorithm>
@@ -54,12 +56,15 @@ namespace GB
 	StockGoals::Reply StockGoals::Off(const std::string& what)
 	{
 		if (!m_Goals.erase(what)) return { false, "there is no stock goal for " + what };
+		m_Met.erase(what);
 		return { true, "no stock goal for " + what + " now" };
 	}
 
 	int StockGoals::Have(const Tribe& tribe, const std::string& what)
 	{
 		if (!tribe.m_Items) return 0;
+		if (tribe.WorkTable().Active())   // T424
+			if (const int has = StockKeeper::Has(tribe.Context(), what); has >= 0) return has;
 		const bool tag = IsTag(what);
 		auto in = [&](const Inventory& inv) { return tag ? inv.CountTagged(*tribe.m_Items, what) : inv.Count(what); };
 		int n = in(tribe.m_Store);
@@ -98,7 +103,9 @@ namespace GB
 
 	std::string StockGoals::Status(const Tribe& tribe, const std::string& what, int goal)
 	{
-		if (Have(tribe, what) >= goal) return "ok";
+		if (Have(tribe, what) >= goal || (tribe.WorkTable().Active() && tribe.Goals().Met(what))) return "ok";   // (T424: met, till it falls a tenth below)
+		if (tribe.WorkTable().Active())   // T424: a goal a node gives that nobody knows where to find (the colony)
+			if (std::string waits = StockKeeper::Waits(tribe.Context(), what); !waits.empty()) return waits;
 		const std::string item = ItemFor(tribe, what);
 		if (item.empty() || !tribe.m_Items) return "no way to get it";
 		auto fromNode = [&](const std::string& i) { for (const auto& [kind, def] : tribe.m_Defs) if (def.Item == i) return true; return false; };

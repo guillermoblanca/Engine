@@ -1,0 +1,137 @@
+# T424 (MODO_COLONIA §4.3, "Trabajo recurrente"): recurring work in the colony, headless (Editor --shell --hidden --step=60 --script=<this>).
+# (A) stock goals: "keep 20 branch" posts a keep job the clan works till the store holds 20, and then stops (the log says so once); a goal of
+# something nobody knows where to find waits, and says so. (B) a post: Eli, the woodcutter, with food first in its table and materials last,
+# does only wood (and its needs) for a long while; a critical need takes it off for a moment and it comes back; a post with no work now (clay,
+# that nobody knows where to find) leaves it to its table. Goals and posts outlive a save and a load. Captures: the Stock tab, Eli's card.
+shell new preset nomad
+wait 30
+# ---- (A) stock goals
+qa expect "game stock goals" "^no stock goals$"
+qa expect "game stock keep branch 20" "^keep 20 branch: \d+ now, gathering$"
+qa expect "game stock keep flint 5" "^keep 5 flint: 0 now, waits: nobody knows where there is flint$"
+advance 1800
+qa expect "tribe log 40" "the store has \d+ of the 20 branch you keep: the clan gathers the rest"
+qa expect "tribe log 40" "the store has 0 of the 5 flint you keep: it waits, nobody knows where there is flint"
+qa expect "tribe jobs" "keep branch x\d+ \(p 1\.50, [12]/\d\): \w+[^|]*\| you keep 20 branch: the store has \d+"
+qa expect "game stock goals" "flint 0 / 5 waits: nobody knows where there is flint"
+colony tab stock
+wait 3
+shot_ui D:/__game_engine__/documentation/img/t424/01_stock_goal.png
+colony tab off
+observer speed 20
+wait 300
+# the goal met: the log says so once, nobody takes the keep job after it, and the job is gone
+qa expect "tribe log 200" "the store has (2\d|[3-9]\d) branch: the goal of 20 is met, the clan stops gathering it(?![\s\S]*takes the job keep branch)"
+qa expect "game stock goals" "^branch (2\d|[3-9]\d) / 20 ok; flint 0 / 5 waits"
+qa expect "tribe jobs" "^(?![\s\S]*keep branch)"
+observer speed 1
+# ---- (B) a post
+qa expect "game priority Eli materials 9" "Eli: materials 9"
+qa expect "game priority Eli food 1" "Eli: food 1"
+qa expect "game posts" "^nobody has a post$"
+qa expect "game post Eli woodcutter" "^Eli is the clan's woodcutter now: wood first, till you take it away$"
+qa expect "game posts" "^Ana none, Biel none, Dan none, Eli woodcutter$|Eli woodcutter"
+qa expect "colony strip status" "Eli: [^\n]*; post woodcutter"
+qa expect "colony select Eli" "selected 1: Eli"
+wait 3
+shot_ui D:/__game_engine__/documentation/img/t424/02_eli_post.png
+# a critical need takes it off its post for a moment (it eats), and it goes back to wood
+qa expect "qa need Eli Hunger 5" "Eli: Hunger 5"
+advance 1800
+qa expect "tribe status" "Eli \(woodcutter\): (eat [^|]*|[^|]*hunger ([2-9]\d|100))"
+advance 3600
+qa expect "tribe status" "Eli \(woodcutter\): (deposit|gear|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))"
+# a post with no work now (clay: nobody knows where there is any) leaves it to its table (food first)
+qa expect "game post Eli clay" "^Eli is the clan's clay digger now: clay first"
+advance 3600
+qa expect "tribe status" "Eli \(woodcutter\): (?!(gather|approach) [^,]*(tree|trunk|stump))(gather|approach|deposit|eat|drink)"
+qa expect "game post Eli woodcutter" "Eli is the clan's woodcutter now"
+# a long while (six minutes of game, a look every 10 s): while the store has room for wood (cap 40) only wood (a tree, a trunk, a stump),
+# the store and its needs, never the food its table puts first; once the store is full of wood the post has no work now and it does
+# what its table says (the food, a talk)
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+advance 600
+qa expect "tribe status" "^(?![^|]*wood x40)[^|]*\|[\s\S]*Eli \(woodcutter\): (deposit|eat|drink|sleep|warm|gear|rest|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))|wood x40[\s\S]*Eli \(woodcutter\): "
+# it filled the store with wood
+qa expect "tribe status" "^store: [^|;]*wood x40"
+# ---- goals and posts outlive a save and a load
+shell save t424_recurring
+shell load t424_recurring
+wait 5
+qa expect "game stock goals" "^branch \d+ / 20 [^;]*; flint 0 / 5 waits"
+qa expect "game posts" "Eli woodcutter"
+qa expect "colony strip status" "Eli: [^\n]*; post woodcutter"
+qa expect "game post Eli none" "^Eli has no post now: it does what its table says$"
+qa expect "game stock keep flint off" "^no stock goal for flint now$"
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo t424: stock goals and posts, the clan's recurring work
+quit

@@ -1779,6 +1779,7 @@ namespace GB
 		if (m_Outside.Options) m_Outside.Options(*this, m, opts);   // H13: what the clans around ask of it (an envoy to a meeting; Clans.cpp)
 		SocialOptions(m, opts);   // social life: the mood on every option, talking, the rite of the clan, traps (TribeSocial.cpp)
 		m_Colony->Designations.Options(ctx, m, opts);   // T270: the node the player marked, when it holds its job (ColonyDesignations.h)
+		WorkPosts::Options(ctx, m, opts);   // T424: the work of its post, when it is of things a node gives (the colony only: WorkPosts.h)
 		for (const auto& e : m_Extensions) e->Options(ctx, m, opts);   // T10 K5: the extensions' options (GB/Game/TribeExtension.h)
 	}
 
@@ -2489,6 +2490,7 @@ namespace GB
 		if (!m_Colony->Orders.Empty()) j["orders"] = Json::parse(m_Colony->Orders.ToJson());   // T268 (only with a direct order in course)
 		if (!m_Colony->Designations.Empty()) j["designations"] = Json::parse(m_Colony->Designations.ToJson());   // T270 (only with a mark or a queue of sites)
 		if (!m_Colony->WorkTable.Empty()) j["priorities"] = Json::parse(m_Colony->WorkTable.ToJson());   // T306 (only with a table)
+		if (!m_Colony->WorkTable.Posts().Empty()) j["posts"] = Json::parse(m_Colony->WorkTable.Posts().ToJson());   // T424 (only with a post)
 		if (!m_Colony->Goals.Empty()) j["stock"] = Json::parse(m_Colony->Goals.ToJson());   // T307 (only with a goal)
 		if (!m_Colony->Zones.Empty()) j["farmzones"] = Json::parse(m_Colony->Zones.ToJson());   // T280 (only with a zone)
 		if (!m_Colony->Works.Empty()) j["earthworks"] = Json::parse(m_Colony->Works.ToJson());   // (only with a work)
@@ -2551,6 +2553,7 @@ namespace GB
 		if (j.contains("designations") && !designations.FromJson(j["designations"].dump())) return false;
 		WorkPriorities work;   // T306 (a save with no table has none)
 		if (j.contains("priorities") && !work.FromJson(j["priorities"].dump())) return false;
+		if (j.contains("posts") && !work.Posts().FromJson(j["posts"].dump())) return false;   // T424 (a save with no post has none)
 		StockGoals goals;   // T307 (a save with no goal has none)
 		if (j.contains("stock") && !goals.FromJson(j["stock"].dump())) return false;
 		FarmZones zones;   // T280 (a save with no zone has none)

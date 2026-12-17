@@ -6,6 +6,8 @@
 //   game priority <person|sel|all> reset             back to what its trade suggests
 //   game stock                                       the goals: "have / goal status"
 //   game stock <item|tag> <n>  |  game stock <item|tag> off
+//   game stock keep <item|tag> <n|off>  |  game stock goals   T424: the same, as the guides and the Stock tab's field "keep" say it
+//   game post <person[,person...]|sel> <post|none>  |  game posts   T424: the post of each person (GB/Game/WorkPosts.h)
 // T324 (ARBOL_TECNICO §11.2.4): the research queue (GB/Game/ResearchQueue.h); the tab Knowledge (ColonyTabs.cpp) only queues these.
 //   game research                                    the queue, its progress and what the clan can research now
 //   game research add|remove|top <tech>  |  game research move <tech> <n>  |  game research clear
@@ -14,12 +16,19 @@
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkPosts.h"
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
 namespace GB::Editor
 {
+	namespace
+	{
+		std::string Spaced(std::string s) { for (char& c : s) if (c == '_') c = ' '; return s; }   // (a name of the line, with _ for its spaces)
+	}
+
 	CommandResult EditorApp::PriorityCommand(const std::vector<std::string>& a)
 	{
 		const Clan* c = m_Clans.Find(HandClan());
@@ -79,14 +88,49 @@ namespace GB::Editor
 		if (!c || !c->Folk) return { false, "no clan of yours" };
 		Tribe& t = *c->Folk;
 		StockGoals& goals = t.Goals();
-		if (a.empty()) return { true, goals.List(t) };
-		if (a.size() != 2) return { false, "usage: game stock [<item|tag> <n>|off]" };
+		if (a.empty() || (a.size() == 1 && a[0] == "goals")) return { true, goals.List(t) };
+		if (a.size() == 3 && a[0] == "keep") return StockCommand({ a[1], a[2] });   // T424: `game stock keep <item|tag> <n|off>`
+		if (a.size() != 2) return { false, "usage: game stock [goals | keep <item|tag> <n|off> | <item|tag> <n|off>]" };
 		if (a[1] == "off") { const StockGoals::Reply r = goals.Off(a[0]); return { r.Ok, r.Text }; }
 		char* end = nullptr;
 		const long n = std::strtol(a[1].c_str(), &end, 10);
 		if (end == a[1].c_str() || *end != '\0') return { false, "usage: game stock [<item|tag> <n>|off]" };
 		const StockGoals::Reply r = goals.Set(t, a[0], static_cast<int>(n));
 		return { r.Ok, r.Text };
+	}
+
+	// T424: `game post <person[,person...]|sel> <post|none>` and `game posts`: the post of each person of the player's clan (GB/Game/WorkPosts.h);
+	// the person's card and the Work tab only queue these. `sel` is every person of the colony's selection (or the one selected).
+	CommandResult EditorApp::PostCommand(const std::string& sub, const std::vector<std::string>& a)
+	{
+		const Clan* c = m_Clans.Find(HandClan());
+		if (!c || !c->Folk) return { false, "no clan of yours" };
+		Tribe& t = *c->Folk;
+		WorkPosts& posts = t.WorkTable().Posts();
+		const TribeContext ctx = t.Context();
+		if (sub == "posts") { if (!a.empty()) return { false, "usage: game posts" }; return { true, posts.List(ctx) }; }
+		if (a.size() != 2) return { false, "usage: game post <person[,person...]|sel> <post|none> (posts: " + WorkPosts::Known(ctx) + ")" };
+		if (!m_Game.Active) PruneColonySelection();
+		std::vector<std::string> who;
+		std::stringstream names(a[0]);
+		for (std::string n; std::getline(names, n, ',');)
+		{
+			if (n == "sel")
+			{
+				if (!m_Game.Active && !m_Colony.Selection.empty()) for (const std::string& s : m_Colony.Selection) who.push_back(s);
+				else if (const std::string& one = !m_Game.Selected.empty() ? m_Game.Selected : m_FreeSelected; !one.empty()) who.push_back(one);
+			}
+			else if (!n.empty()) who.push_back(Spaced(n));
+		}
+		if (who.empty()) return { false, "the selection is nobody of your clan" };
+		std::string s;
+		for (const std::string& n : who)
+		{
+			const WorkPosts::Reply r = posts.Set(ctx, n, a[1]);
+			if (!r.Ok) return { false, r.Text };
+			s += (s.empty() ? "" : "; ") + r.Text;
+		}
+		return { true, s };
 	}
 
 	CommandResult EditorApp::ResearchCommand(const std::vector<std::string>& a)

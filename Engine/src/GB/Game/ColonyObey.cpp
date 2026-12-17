@@ -5,6 +5,7 @@
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/WorkPriorities.h"
+#include "GB/Game/WorkPosts.h"
 #include "GB/Game/WorkReach.h"
 #include "GB/Game/Workshops.h"
 #include "GB/Gameplay/Resources.h"
@@ -96,43 +97,39 @@ namespace GB
 			return out;
 		}
 
-		// The nearest node the clan (and `m`, when given) knows of one of `items`, with something in it, within the work reach; for a member also
-		// one it may work (nobody else on it, it knows how, the tool at hand or in the store).
-		struct Spot
-		{
-			std::string Node, Kind;
-			glm::vec2 Pos{ 0.0f };
-			float Distance = 1e30f;
-		};
-		Spot Nearest(const TribeContext& ctx, const TribeMember* m, const std::vector<std::string>& items, const glm::vec2& from)
-		{
-			Spot best;
-			if (!ctx.World.Gameplay) return best;
-			auto consider = [&](const MemoryEntry& e)
-			{
-				const auto def = ctx.Defs.find(e.Kind);
-				if (def == ctx.Defs.end() || std::find(items.begin(), items.end(), def->second.Item) == items.end()) return;
-				const AbilitySystemComponent* a = ctx.World.Gameplay->Find(e.Name);
-				if (!a || ResourceSystem::Amount(*a) <= 0) return;
-				if (ctx.Reach && !ctx.Reach->Now(ctx).Within(e.Pos)) return;
-				if (m)
-				{
-					if (ctx.Claims.HeldByOther(e.Name, m->Name) || !ctx.Knowledge.CanGather(m->Name, e.Kind)) return;
-					if (!HasTool(ctx, *m, def->second.RequiresTag) && ColonyObey::StoreTool(ctx, def->second.RequiresTag).empty()) return;
-				}
-				const float d = glm::distance(from, e.Pos);
-				if (d < best.Distance || (d == best.Distance && e.Name < best.Node)) best = { e.Name, e.Kind, e.Pos, d };
-			};
-			for (const auto& [name, e] : ctx.ClanMemory.All()) consider(e);
-			if (m) for (const auto& [name, e] : m->Mind.Memory.All()) consider(e);
-			return best;
-		}
-
 		const Lack* LackOf(const std::vector<Lack>& lacks, const std::string& item)
 		{
 			for (const Lack& l : lacks) if (l.Item == item) return &l;
 			return nullptr;
 		}
+	}
+
+	// ------------------------------------------------------------------ the nearest node
+	// The nearest node the clan (and `m`, when given) knows of one of `items`, with something in it, within the work reach; for a member also
+	// one it may work (nobody else on it, it knows how, the tool at hand or in the store).
+	ColonyObey::Spot ColonyObey::Nearest(const TribeContext& ctx, const TribeMember* m, const std::vector<std::string>& items, const glm::vec2& from, bool skipFailed)
+	{
+		Spot best;
+		if (!ctx.World.Gameplay) return best;
+		auto consider = [&](const MemoryEntry& e)
+		{
+			const auto def = ctx.Defs.find(e.Kind);
+			if (def == ctx.Defs.end() || std::find(items.begin(), items.end(), def->second.Item) == items.end()) return;
+			const AbilitySystemComponent* a = ctx.World.Gameplay->Find(e.Name);
+			if (!a || ResourceSystem::Amount(*a) <= 0) return;
+			if (ctx.Reach && !ctx.Reach->Now(ctx).Within(e.Pos)) return;
+			if (m)
+			{
+				if (ctx.Claims.HeldByOther(e.Name, m->Name) || !ctx.Knowledge.CanGather(m->Name, e.Kind)) return;
+				if (skipFailed) if (const auto u = m->Unreachable.find(e.Name); u != m->Unreachable.end() && u->second.first > ctx.Time) return;
+				if (!HasTool(ctx, *m, def->second.RequiresTag) && ColonyObey::StoreTool(ctx, def->second.RequiresTag).empty()) return;
+			}
+			const float d = glm::distance(from, e.Pos);
+			if (d < best.Distance || (d == best.Distance && e.Name < best.Node)) best = { e.Name, e.Kind, e.Pos, d };
+		};
+		for (const auto& [name, e] : ctx.ClanMemory.All()) consider(e);
+		if (m) for (const auto& [name, e] : m->Mind.Memory.All()) consider(e);
+		return best;
 	}
 
 	// ------------------------------------------------------------------ the tool
@@ -186,6 +183,7 @@ namespace GB
 					now = ctx.Colony.WorkTable.EffectiveRank(ctx, m, held->Kind, held->Target);
 				}
 				else if (!Idle(m.Job)) now = ctx.Colony.WorkTable.EffectiveRank(ctx, m, m.Job, m.Detail);
+				if (mark.Priority <= 1 && now == WorkPosts::kRank) now = WorkPriorities::kFree;   // T424: a mark of priority 1 goes before a post
 				if (now >= 0 && now < rank) continue;   // its work goes first by its table
 				const float s = marks.JobScore(ctx, m, *job);
 				if (s > bestScore) { bestScore = s; best = &m; }
@@ -343,6 +341,7 @@ namespace GB
 		{
 			UtilityOption o;
 			o.Kind = "deposit";
+			o.Where = ctx.Do.CampSpot(m);   // (T424: the main store is at the camp; DepositPlace moves it to a store building)
 			o.Target = ctx.ColonyDo->DepositPlace(m, o.Where);
 			o.Score = kOptionWeight;
 			o.Factors.push_back({ "your work", kOptionWeight });

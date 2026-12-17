@@ -460,6 +460,7 @@ namespace GB
 		{
 			UtilityOption o;
 			o.Kind = "deposit";
+			o.Where = ctx.Do.CampSpot(m);   // (T424: the main store is at the camp; DepositPlace moves it to a store building)
 			o.Target = ctx.ColonyDo->DepositPlace(m, o.Where);
 			if (!ctx.ColonyDo->Execute(m, o)) { why = "cannot carry it to the store"; return Outcome::Failed; }
 			ctx.Claims.Claim(d.Target, m.Name);   // (the node stays its own while it is away)

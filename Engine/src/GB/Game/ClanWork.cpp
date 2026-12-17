@@ -9,6 +9,7 @@
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyObey.h"
+#include "GB/Game/StockKeeper.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/Quarrying.h"
 #include "GB/Game/Households.h"
@@ -386,6 +387,7 @@ namespace GB
 		if (alive > 0) ctx.WorkDo->PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
 		ctx.Colony.Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
 		ctx.WorkDo->PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
+		StockKeeper::Post(ctx);   // T424: the goals a node gives, as the player's work (the colony only: StockKeeper.h)
 		(void)Felling::Supply(ctx, ctx.Logistics.FellNext());   // the trees of the world by the camp made nodes when the clan knows too few (Felling.h; UNI-2: here, before the bushes as in B)
 		(void)Quarrying::Supply(ctx, ctx.Logistics.QuarryNext());   // D0: the rocks of the world by the camp made nodes when the clan wants stone (Quarrying.h)
 		ctx.WorkDo->PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
@@ -439,7 +441,7 @@ namespace GB
 		const JobRules& r = ctx.Config.Work.Jobs;
 		if ((job.Kind == "gather" || job.Kind == "expedition") && ctx.Do.IsFood(job.Target)) return 1.0f + r.SurvivalBoost * shortage;
 		if (job.Kind == "stoke" || job.Kind == "fire" || job.Kind == "farm" || job.Kind == "haul" || job.Kind == "hunt") return 1.0f;   // warmth, fields and meat are staying alive too
-		if (job.Kind == "supply") return 1.0f;   // T422: the material of the first site the player queued (a shelter is warmth); only the colony posts it
+		if (job.Kind == "supply" || job.Kind == "keep") return 1.0f;   // T422, T424: the material of the first site the player queued (a shelter is warmth); only the colony posts it
 		return 1.0f + (r.SurvivalDamp - 1.0f) * shortage;
 	}
 

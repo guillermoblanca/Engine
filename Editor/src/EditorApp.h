@@ -253,6 +253,7 @@ namespace GB::Editor
 		CommandResult FoundingCommand(const std::vector<std::string>& a);   // T310: `game founding ...` (Gameplay/EditorFounding.cpp)
 		CommandResult PriorityCommand(const std::vector<std::string>& a);   // T306: `game priority ...` (Gameplay/EditorColonyWork.cpp)
 		CommandResult StockCommand(const std::vector<std::string>& a);      // T307: `game stock ...` (Gameplay/EditorColonyWork.cpp)
+		CommandResult PostCommand(const std::string& sub, const std::vector<std::string>& a);   // T424: `game post <person|sel> <post|none>`, `game posts`
 		CommandResult ModuleCommand(const std::string& sub, const std::vector<std::string>& a);   // prototype TALLERES 10 / TL4: `game module|recipe ...` (Gameplay/EditorModules.cpp)
 		void DrawYardSheet(const std::string& name, const BuildingDef& def, float width);     // prototype: the "Yard" and "Recipes" sections of a building's sheet (ColonyYard.cpp)
 		void DrawYardWorld(float ox, float oy, float w, float h, const std::string& name);
@@ -746,6 +747,7 @@ namespace GB::Editor
 		static const char* WorkIconOf(const std::string& id);   // T336: the atlas icon of a work category or job
 		static int WorkLevel(int number);              // T336: 1..10 as the 4 levels the Work table shows (1..4; 0 = "-")
 		bool IconAt(ImDrawList* dl, const std::string& id, float x, float y, float size, unsigned tint = 0xFFFFFFFF);   // T336: an icon of the atlas on a draw list; false without it
+		std::string PostName(const Tribe& t, const TribeMember& m, const std::string& post) const;   // T424: a post in the player's words ("leñadora")
 		std::string RoleName(const Tribe& t, const TribeMember& m) const;   // T336: the trade in the player's words, agreeing with the person ("recolectora")
 		std::string WorkShort(const std::string& id) const;                 // T336: the short label of a category or a job under its icon ("Alim.")
 		// T336 (ColonyView.cpp, L7-L9): the colony's own screen: what is urgent (top left), the selection's sheet (right), the clan's big sheet
@@ -793,7 +795,7 @@ namespace GB::Editor
 		struct Trouble { std::string Need, Icon; float Level = 0.0f; };   // T408: a need in danger ("Hunger"; "Mood", "fear"), its state icon and level 0..100
 		std::vector<Trouble> MemberTroubles(const Tribe& t, const TribeMember& m) const;   // the worst first; empty: nothing wrong (SelectionView.cpp)
 		// T408 (ColonyStrip.cpp): the strip of people on the right of the colony's screen, and the ring of the clan's work reach on the ground
-		struct StripCard { std::string Name, Doing, Job, Detail, Order; std::vector<Trouble> Troubles; bool Selected = false; };   // Order: "use <node>" (T423)
+		struct StripCard { std::string Name, Doing, Job, Detail, Order, Post, PostName; std::vector<Trouble> Troubles; bool Selected = false; };   // Order: "use <node>" (T423); Post: its id (T424)
 		std::vector<StripCard> StripCards(const Tribe& t) const;   // one per living member of the player's clan, as the strip draws them
 		void DrawColonyStrip(float ox, float oy, float w, float h, float top, const Tribe& t);   // sets m_Colony.StripBox (empty when off)
 		CommandResult StripCommand(const std::vector<std::string>& a);          // `colony strip [on|off|status] | click <person> | double <person>`

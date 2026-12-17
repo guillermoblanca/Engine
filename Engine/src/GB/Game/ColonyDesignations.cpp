@@ -1,6 +1,7 @@
 // T270: the work the player designates to the clan and the order of its sites (see ColonyDesignations.h).
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyObey.h"
+#include "GB/Game/StockKeeper.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/HouseModules.h"
@@ -344,6 +345,7 @@ namespace GB
 		if (!m.Body || !ctx.World.Items) return;
 		const Job* held = ctx.Board.ClaimOf(m.Name);
 		if (held && held->Kind == "supply") { ColonyObey::SupplyOptions(ctx, m, *held, options); return; }   // T422
+		if (held && held->Kind == "keep") { StockKeeper::Options(ctx, m, *held, options); return; }   // T424
 		if (m_Marks.empty() || !held || held->Kind != "designate") return;
 		const auto mark = m_Marks.find(held->Target);
 		const std::string kind = KindOf(ctx, held->Target);
@@ -378,7 +380,7 @@ namespace GB
 		const Job* held = ctx.Board.ClaimOf(m.Name);
 		if (!held) return;
 		if (held->Kind == "designate" && held->Target == m.Detail) ctx.Board.Progress(m.Name, 1.0f, ctx.Time);
-		else if (held->Kind == "supply") ctx.Board.Progress(m.Name, 1.0f, ctx.Time);   // T422
+		else if (held->Kind == "supply" || held->Kind == "keep") ctx.Board.Progress(m.Name, 1.0f, ctx.Time);   // T422, T424
 	}
 
 	// ------------------------------------------------------------------ for people and saving
