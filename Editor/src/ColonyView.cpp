@@ -1192,7 +1192,7 @@ namespace GB::Editor
 						ImGui::Dummy(ImVec2(lh + 2.0f, lh));
 						if (!IconAt(dl, item, i0.x, i0.y - 1.0f, lh + 2.0f)) DrawMark(dl, "", i0, lh, T::BoneDim);
 						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (Lang::Cap(L.Name("item", item)) + "\n" + L.Text("Open it in the encyclopedia")).c_str());
-						CodexLinkItem("item:" + item, "build", false);   // T421: what a site lacks opens its entry
+						if (CodexKnown(t).count("item:" + item)) CodexLinkItem("item:" + item, "build", false);   // T421: what a site lacks opens its entry (if the clan knows it)
 						ImGui::SameLine(0.0f, 2.0f);
 						ImGui::TextUnformatted(std::to_string(n).c_str());
 					}

@@ -31,11 +31,18 @@ wait 5
 qa expect "colony links stock" "^  not linked \(unknown\): stock -> item:flint 'sílex'$"
 qa expect "colony links stock" "^0 links drawn in stock"
 colony tab off
+# ... once the clan has some, it knows it: the same words are a link to its entry
+actor bag Eli add flint
+wait 35
+colony tab stock
+wait 5
+qa expect "colony links stock" "^  \d+ stock -> item:flint 'sílex'$"
+colony tab off
 # ---- Build: what a site lacks (the icons of the Sites sheet; the site's own sheet says what it waits for)
 qa expect "director build 0 shelter near" "site Shelter \d+;"
 colony tab sites
 wait 5
-qa expect "colony links build" "^  \d+ build -> item:\w+$"
+qa expect "colony links build" "^  \d+ build -> item:stone$"
 colony tab off
 # ---- the chronicle: a while at x20 (the clan raises what it can and finds things: the chronicle tells it)
 qa expect "director build 0 drying_rack near" "site Drying rack \d+"

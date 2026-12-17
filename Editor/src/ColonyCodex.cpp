@@ -2150,8 +2150,9 @@ namespace GB::Editor
 		{
 			// T421: `links <where>` only those of a sheet (their numbers stay those of `follow <n>`); a word of running text between quotes; and the
 			// names found of what the clan does not know, which are not links
-			const std::vector<CodexState::Link>& links = c.LinksNow.empty() ? c.Links : c.LinksNow;
-			const std::vector<CodexState::Link>& unlinked = c.LinksNow.empty() && c.UnlinkedNow.empty() ? c.Unlinked : c.UnlinkedNow;
+			const bool now = !c.LinksNow.empty() || !c.UnlinkedNow.empty();   // (both lists of the same frame)
+			const std::vector<CodexState::Link>& links = now ? c.LinksNow : c.Links;
+			const std::vector<CodexState::Link>& unlinked = now ? c.UnlinkedNow : c.Unlinked;
 			const std::string only = a.size() > 2 ? a[2] : std::string();
 			std::string rows;
 			int n = 0;
@@ -2167,7 +2168,7 @@ namespace GB::Editor
 		}
 		if (sub == "follow")
 		{
-			const std::vector<CodexState::Link>& links = c.LinksNow.empty() ? c.Links : c.LinksNow;
+			const std::vector<CodexState::Link>& links = !c.LinksNow.empty() || !c.UnlinkedNow.empty() ? c.LinksNow : c.Links;   // (the frame `links` lists)
 			int n = a.size() > 2 ? std::atoi(a[2].c_str()) : -1;
 			if (a.size() > 3)   // T421: `follow <where> <n>`, the n-th link of a sheet (0 the first)
 			{
@@ -2357,11 +2358,16 @@ namespace GB::Editor
 			}
 			return s;
 		}
-		// a byte of a word: a letter, a digit, or any byte of a letter written in UTF-8 ("ñ", "á")
-		bool WordByte(char ch)
+		// whether the character that starts at (or ends just before) a place of the text is part of a word: a letter, a digit, or a letter of
+		// Latin-1 in UTF-8 ("ñ", "á": 0xC3 and the byte after it); the signs written with 0xC2 ("«", "¿", "·") and the rest are not
+		bool WordByte(unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; }
+		bool LetterAt(const std::string& s, size_t at) { return at < s.size() && (WordByte(static_cast<unsigned char>(s[at])) || static_cast<unsigned char>(s[at]) == 0xC3); }
+		bool LetterBefore(const std::string& s, size_t at)
 		{
-			const unsigned char c = static_cast<unsigned char>(ch);
-			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80;
+			if (at == 0) return false;
+			const unsigned char c = static_cast<unsigned char>(s[at - 1]);
+			if (c < 0x80) return WordByte(c);
+			return (c & 0xC0) == 0x80 && at >= 2 && static_cast<unsigned char>(s[at - 2]) == 0xC3;
 		}
 	}
 
@@ -2411,9 +2417,9 @@ namespace GB::Editor
 			{
 				size_t end = at + n.Lower.size();
 				// a plural: "conejo" -> "conejos", "piel" -> "pieles"
-				if (end < low.size() && low[end] == 's' && (end + 1 == low.size() || !WordByte(low[end + 1]))) ++end;
-				else if (end + 1 < low.size() && low[end] == 'e' && low[end + 1] == 's' && (end + 2 == low.size() || !WordByte(low[end + 2]))) end += 2;
-				if ((at > 0 && WordByte(low[at - 1])) || (end < low.size() && WordByte(low[end]))) continue;   // (whole words only)
+				if (end < low.size() && low[end] == 's' && !LetterAt(low, end + 1)) ++end;
+				else if (end + 1 < low.size() && low[end] == 'e' && low[end + 1] == 's' && !LetterAt(low, end + 2)) end += 2;
+				if (LetterBefore(low, at) || LetterAt(low, end)) continue;   // (whole words only)
 				if (std::any_of(taken.begin() + static_cast<std::ptrdiff_t>(at), taken.begin() + static_cast<std::ptrdiff_t>(end), [](char k) { return k != 0; })) continue;
 				std::fill(taken.begin() + static_cast<std::ptrdiff_t>(at), taken.begin() + static_cast<std::ptrdiff_t>(end), char(1));
 				out.push_back({ at, end, n.Key });
@@ -2489,7 +2495,8 @@ namespace GB::Editor
 					if (listed.insert(index).second)
 					{
 						CodexState::Link entry{ link->Key, where, text.substr(link->Begin, link->End - link->Begin) };
-						if (m_Codex.LinksNow.empty() || m_Codex.LinksNow.back().Key != entry.Key || m_Codex.LinksNow.back().Where != entry.Where) m_Codex.LinksNow.push_back(std::move(entry));
+						if (m_Codex.LinksNow.empty() || m_Codex.LinksNow.back().Key != entry.Key || m_Codex.LinksNow.back().Where != entry.Where || m_Codex.LinksNow.back().Word != entry.Word)
+							m_Codex.LinksNow.push_back(std::move(entry));
 					}
 					if (ink == T::Ochre) dl->AddLine(ImVec2(mn.x, mx.y), ImVec2(mx.x, mx.y), T::Faded(T::OchreHover, 0.5f * alpha), 1.0f);   // (ochre text: the line marks it)
 					if (canHover && ImGui::IsMouseHoveringRect(mn, mx))
