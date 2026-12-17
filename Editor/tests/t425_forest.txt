@@ -22,6 +22,10 @@ qa expect "resources sown -401 153 30" "^sown: 0 nodes; on taken ground 0$"
 qa expect "resources seed 22400" "^22400 s of sowing in spring \(rate 1\.20\): [1-9][0-9]* seedlings sown by [1-9][0-9]* trees$"
 qa expect "resources sown -401 153 30" "^sown: [0-4] nodes[^;]*; on taken ground 0$"
 qa expect "resources nearest seedling -401 153" "^sown seedling \d+ \(\d+ m\)$"
+# its card names it in the player's language (Lang drops the "sown " mark as it does "wild " and "planted ")
+colony inspect sown_seedling_1
+wait 2
+colony inspect clear
 # the clock runs: the wild young tree and the seedling grow, and both keep their growth through a save
 timescale 20
 wait 30
@@ -47,6 +51,9 @@ qa expect "resources free -422 166" "^taken: a field$"
 qa expect "resources free -391.4 153.1" "^taken: a building$"
 qa expect "resources free -401 153" "^taken: "
 qa expect "resources free -392 175" "^(free|taken)"
+# a work the player marked and has not finished (here a clearing) takes its ground too
+qa expect "game works clear poly -400 166 -394 166 -394 172 -400 172" "^works \d+ marked"
+qa expect "resources free -397 169" "^taken: a work$"
 qa expect "resources seed 22400" "seedlings sown"
 qa expect "resources grow 22400" "nodes changed"
 qa expect "resources seed 22400" "seedlings sown"

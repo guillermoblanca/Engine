@@ -112,6 +112,7 @@ namespace GB::Editor
 		std::string key = Lower(Spaced(base));
 		if (key.rfind("wild ", 0) == 0) key = key.substr(5);
 		if (key.rfind("planted ", 0) == 0) key = key.substr(8);   // (what the works planted: Earthworks' forest, T419)
+		if (key.rfind("sown ", 0) == 0) key = key.substr(5);   // (what the forest sowed by itself: ForestSeeding, T425)
 		// a thing of the world made a node on the fly (Felling, FarmZones: "scenery beech tree 21548"): its name alone, the number is the
 		// index of the world's tree and means nothing to the player
 		if (key.rfind("scenery ", 0) == 0) { key = key.substr(8); number.clear(); }

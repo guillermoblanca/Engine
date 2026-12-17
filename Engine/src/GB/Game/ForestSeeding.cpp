@@ -1,6 +1,7 @@
 // T425: the forest sows itself (see ForestSeeding.h).
 #include "GB/Game/ForestSeeding.h"
 #include "GB/Game/Clans.h"
+#include "GB/Game/Earthworks.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Gameplay/Ecology.h"
 #include "GB/Gameplay/GameplayWorld.h"
@@ -148,6 +149,19 @@ namespace GB
 		return DeriveSeed(Fnv1a64(tree.Name), what, n);
 	}
 
+	namespace
+	{
+		// a point inside a closed polygon (even-odd; Earthworks keeps its own private)
+		bool InsideOutline(const std::vector<glm::vec2>& poly, glm::vec2 p)
+		{
+			bool in = false;
+			for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++)
+				if ((poly[i].y > p.y) != (poly[j].y > p.y) && p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+					in = !in;
+			return in;
+		}
+	}
+
 	void ForestSeeding::Taken(EntityWorld& entities, GameplayWorld& gameplay, const Host& host)
 	{
 		if (m_TakenRead) return;
@@ -195,11 +209,16 @@ namespace GB
 		{
 			if (glm::distance(tribe->Config.Economy.Camp, at) < kCampClear) return "a camp";
 			if (tribe->Trails().Ready() && tribe->Trails().TierAt(at, tribe->Config.Trails) != TrailTier::None) return "a path";
+			// the works the player marked and has not finished (level, clear, forest: a seedling there would stand in their way)
+			for (const auto& [name, zone] : tribe->Works().All())
+				if (!zone.Done && zone.Outline.size() >= 3 && InsideOutline(zone.Outline, at)) return "a work";
 		}
 		Taken(entities, gameplay, host);
 		const GroundRect want{ at, glm::vec2(0.75f), 0.0f, "a seedling" };
 		for (const GroundRect& r : m_Taken)
 			if (GroundOverlaps(want, r)) return r.What;
+		// the world's own trails (the generator's "path" mask, when its graph made one; on the tread, as StartSites reads it)
+		if (world->PathField.N > 1 && world->PathField.Sample(at.x, at.y) > 0.5f) return "a path";
 		// any resource node within the spacing (a tree, a stump, a young tree, a bush...)
 		Refresh(entities, gameplay, m_ForceRefresh);
 		for (int j = CellOf(at.y - spacing); j <= CellOf(at.y + spacing); ++j)
