@@ -33,6 +33,9 @@ qa expect "game post Eli woodcutter" "^Eli is the clan's woodcutter now: wood fi
 qa expect "game posts" "^Ana none, Biel none, Dan none, Eli woodcutter$|Eli woodcutter"
 qa expect "colony strip status" "Eli: [^\n]*; post woodcutter"
 qa expect "colony select Eli" "selected 1: Eli"
+# a moment later it is at the wood: the card says its post and why («es su puesto»)
+advance 600
+qa expect "tribe status" "Eli \(woodcutter\): (deposit|gear|(gather|approach|use) (?![^,]*(nuts|acorn|berry))[^,]*(tree|trunk|stump|branch|wood))"
 wait 3
 shot_ui D:/__game_engine__/documentation/img/t424/02_eli_post.png
 # a critical need takes it off its post for a moment (it eats), and it goes back to wood

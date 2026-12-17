@@ -79,9 +79,8 @@ namespace GB
 		const ColonyObey::Spot s = ColonyObey::Nearest(ctx, &m, items, ctx.Do.Where(m), true);   // (not the one it failed to reach: the next)
 		const auto node = ctx.Defs.find(s.Kind);
 		if (s.Node.empty() || node == ctx.Defs.end()) return;   // none at hand: its table says what it does
-		const std::string why = "the clan's " + def->Id;
 		UtilityOption o;
-		if (ColonyObey::GearOption(ctx, m, node->second.RequiresTag, kOptionWeight, s.Kind, o)) { o.Note += " (" + why + ")"; options.push_back(o); return; }
+		if (ColonyObey::GearOption(ctx, m, node->second.RequiresTag, kOptionWeight, s.Kind, o)) { options.push_back(o); return; }
 		if (!m.Mind.Memory.Find(s.Node))
 			if (const AbilitySystemComponent* a = ctx.World.Gameplay->Find(s.Node)) m.Mind.Memory.Observe({ s.Node, s.Kind, s.Pos, ResourceSystem::Amount(*a), ctx.Time, false });
 		o = UtilityOption();
@@ -94,7 +93,7 @@ namespace GB
 		o.Factors.push_back({ "your post", kOptionWeight });
 		o.Factors.push_back({ "distance", reach });
 		if (agenda != 1.0f) o.Factors.push_back({ "agenda", agenda });
-		o.Note = s.Node + ": " + why;
+		o.Note = s.Node + ": its post";   // (es.json phrases: "<node>: its post")
 		options.push_back(o);
 	}
 

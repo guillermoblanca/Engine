@@ -3048,6 +3048,38 @@
    "to": "tu meta: guardar {1} de {item:2}"
   },
   {
+   "re": "^you keep (\\d+) (\\S+): the store has (\\d+)$",
+   "to": "tu meta: guardar {1} de {item:2}; el almacén tiene {3}"
+  },
+  {
+   "re": "^carries it to the store: you keep (\\d+) (\\S+)$",
+   "to": "lo lleva al almacén: tu meta es guardar {1} de {item:2}"
+  },
+  {
+   "re": "^carries it to the store: you keep (\\S+)$",
+   "to": "lo lleva al almacén: tu meta de {item:1}"
+  },
+  {
+   "re": "^(.+): you keep (\\d+) (\\S+)$",
+   "to": "{ent:1}: tu meta es guardar {2} de {item:3}"
+  },
+  {
+   "re": "^(.+): its post$",
+   "to": "{ent:1}: es su puesto"
+  },
+  {
+   "re": "^the store has (\\d+) (\\S+): the goal of (\\d+) is met, the clan stops gathering it$",
+   "to": "el almacén tiene {1} de {item:2}: la meta de {3} está cumplida y el clan deja de recogerlo"
+  },
+  {
+   "re": "^the store has (\\d+) of the (\\d+) (\\S+) you keep: the clan gathers the rest$",
+   "to": "el almacén tiene {1} de los {2} de {item:3} que guardas: el clan recoge el resto"
+  },
+  {
+   "re": "^the store has (\\d+) of the (\\d+) (\\S+) you keep: it waits, nobody knows where there is (\\S+)$",
+   "to": "el almacén tiene {1} de los {2} de {item:3} que guardas: espera, nadie sabe dónde hay {item:4}"
+  },
+  {
    "re": "^(.+); job: (.+)$",
    "to": "{line:1}"
   },

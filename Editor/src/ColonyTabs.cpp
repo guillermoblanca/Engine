@@ -995,7 +995,7 @@ namespace GB::Editor
 		const StockGoals& goals = t.Goals();
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
 		const ImGuiStyle& style = ImGui::GetStyle();
-		const float panelW = std::min(width, 760.0f), lineH = ImGui::GetTextLineHeight();   // (T424: room for the field "keep")
+		const float panelW = std::min(width, 900.0f), lineH = ImGui::GetTextLineHeight();   // (T424: room for the field "keep" and a whole "waits: nobody knows where there is ...")
 		ColonyTabTitle(L.Text("Stock"), L.Text("What the clan keeps: when it has less, it makes, gathers or hunts the rest") + "\n"
 			+ L.Text("The bar is what it has; drag the ochre handle to say how many it keeps (it is set when you let go)"), panelW);
 
