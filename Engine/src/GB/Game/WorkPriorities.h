@@ -123,7 +123,7 @@ namespace GB
 		bool Posted(const TribeMember& m) const;
 
 		bool Empty() const { return m_Tables.empty(); }
-		void Clear() { m_Tables.clear(); }
+		void Clear() { m_Tables.clear(); m_Posts.Clear(); }   // (T431: the posts too: a new game had kept the old one's posts)
 		void Drop(const std::string& member) { m_Tables.erase(member); }
 
 		// Saving (the tribe's "priorities" section, only written when there is a table).

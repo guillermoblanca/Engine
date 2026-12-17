@@ -9,6 +9,7 @@
 # language.
 shell new preset nomad
 wait 30
+qa expect "game posts" "^nobody has a post$"
 # ---- (A) no post
 qa expect "game research add basketry" "basketry"
 qa expect "game research add weaving" "weaving"
@@ -29,6 +30,7 @@ echo t431 (A) done
 # ---- (B) the researcher
 shell new preset nomad
 wait 30
+qa expect "game posts" "^nobody has a post$"
 qa expect "game research add basketry" "basketry"
 qa expect "game research add weaving" "weaving"
 qa expect "game research add food_storage" "food_storage"
@@ -82,6 +84,7 @@ echo t431 (B) done
 # ---- (C) the farmer: the same field, sprouting and moist; Dan tends it through the day (08:00 to 18:00: 30000 ticks)
 shell new preset nomad
 wait 30
+qa expect "game posts" "^nobody has a post$"
 qa expect "game research add basketry" "basketry"
 qa expect "game research add weaving" "weaving"
 qa expect "game research add food_storage" "food_storage"
@@ -114,6 +117,14 @@ qa expect "field status" "zone 1[^|]*care [1-9]\d*%"
 qa expect "field set zone_1 0-2 grown grain 1 0" "3 plots of zone 1 now grown grain"
 advance 6000
 qa expect "tribe log 300" "harvests 3 plots of zone 1: \d+ grain"
+# the other bars, the next morning: a gather post (what it got today, the store against its cap) and the builder (its site, or why it waits)
+advance 26000
+qa expect "game post Eli woodcutter" "^Eli is the clan's woodcutter now"
+qa expect "game post Biel builder" "^Biel is the clan's builder now"
+advance 3000
+qa expect "game posts progress" "Eli woodcutter \d+%: today \d+ \w+; (store )?\w+ \d+ / \d+"
+qa expect "game posts progress" "Biel builder [-\d%]+: "
+qa expect "colony strip status" "Eli: [^\n]*; post woodcutter \("
 qa expect "lang missing" "^0 texts of the interface without translation"
 echo t431: posts on their hours, the researcher, the farmer's care and the bars
 quit
