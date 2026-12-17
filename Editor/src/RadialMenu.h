@@ -60,6 +60,8 @@ namespace GB::Editor
 		// table, the thing and the number a new stock goal is being made of, and where the panel was drawn
 		std::string Tab;
 		std::set<std::string> Unfolded;
+		// T427: the folded parts of the person's card ("family", "memories", "genes") a script opens or closes on the next frame (`colony card ...`)
+		std::map<std::string, bool> CardFold;
 		std::string StockPick;
 		int StockCount = 5;
 		bool OpenPicker = false;   // `colony stock picker`: the picker of things opens on the next frame, as its click opens it

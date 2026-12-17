@@ -649,12 +649,39 @@ namespace GB::Editor
 					const std::string count = std::to_string(s.Count);
 					const ImVec2 cs = ImGui::CalcTextSize(count.c_str());
 					dl->AddText(ImVec2(at.x + slot - cs.x - 2.0f, at.y + slot - cs.y), T::Bone, count.c_str());
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s x%d", Lang::Cap(L.Name("item", s.Id, d && !d->Name.empty() ? d->Name : std::string())).c_str(), s.Count);
+					if (ImGui::IsItemHovered())
+					{
+						// T427: a tool says how much better it is than the one it would stand for (ColonyNumbers.h)
+						const std::string gain = d && !ToolFamilyOf(*d).empty() ? ToolGainFor(L, NumbersOf(&t), *d, &bag) : std::string();
+						ImGui::SetTooltip("%s x%d%s", Lang::Cap(L.Name("item", s.Id, d && !d->Name.empty() ? d->Name : std::string())).c_str(), s.Count, gain.empty() ? "" : ("\n" + gain).c_str());
+					}
 				}
 				ImGui::SameLine(0.0f, 4.0f);
 			}
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextDisabled("%s", L.Text("{0} of {1}", static_cast<int>(bag.Stacks().size()), bag.Slots()).c_str());
+			// T427: the tool of its trade: the next one the clan knows of, and how much better it is than the one it carries (ColonyNumbers.h)
+			if (const auto role = t.Config.Roles.find(m.Role); role != t.Config.Roles.end() && !role->second.ToolTag.empty())
+			{
+				const std::string family = ToolFamily(role->second.ToolTag);
+				const ItemDef* mine = bag.BestTool(m_Items, family);
+				const std::set<std::string>& known = CodexKnown(t, false);
+				const ItemDef* next = nullptr;
+				for (const ItemDef* d : ToolLadder(m_Items, family))
+					if ((!mine || d->Power > mine->Power || (d->Power == mine->Power && d->Speed > mine->Speed)) && known.count("item:" + d->Id)) { next = d; break; }
+				if (next)
+				{
+					ImGui::TextDisabled("%s", L.Text("Next tool").c_str());
+					ImGui::SameLine(0.0f, 6.0f);
+					IconAt(dl, next->Id, ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y, lh);
+					ImGui::Dummy(ImVec2(lh, lh));
+					CodexLinkItem("item:" + next->Id, "person");
+					ImGui::SameLine(0.0f, 4.0f);
+					ImGui::PushTextWrapPos(std::max(width, ImGui::GetCursorPosX() + 60.0f));
+					ImGui::TextUnformatted(ToolGainLine(L, NumbersOf(&t), *next, mine).c_str());
+					ImGui::PopTextWrapPos();
+				}
+			}
 		}
 		ImGui::Separator();
 		// ---- on request: its work (a strip of the categories; a click opens the Work table) and what it learns
@@ -749,6 +776,8 @@ namespace GB::Editor
 		// ---- in depth, folded: the family, the memories, the genes (each with its summary on the right)
 		auto folded = [&](const char* id, const std::string& label, const std::string& summary) -> bool
 		{
+			// (T427: `colony card unfold|fold <part>` opens or closes it on this frame, for the captures)
+			if (const auto f = m_Colony.CardFold.find(id); f != m_Colony.CardFold.end()) { ImGui::SetNextItemOpen(f->second); m_Colony.CardFold.erase(f); }
 			const bool open = ImGui::TreeNodeEx((label + "###" + id).c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
 			const float sw = ImGui::CalcTextSize(summary.c_str()).x;
 			ImGui::SameLine(std::max(width - sw, ImGui::GetCursorPosX() + 10.0f));
@@ -793,17 +822,27 @@ namespace GB::Editor
 			for (size_t i = 0; i < top.size() && i < 2; ++i) if (top[i].first > 0.55f) summary += (summary.empty() ? "" : ", ") + L.Name("genetrait", top[i].second, L.Name("gene", top[i].second));
 			if (folded("genes", L.Text("Genes"), summary))
 			{
+				// T427: each gene with its value and what it gives, with the simulation's numbers (ColonyNumbers.h: GeneLines)
 				ImGui::Indent(14.0f);
-				for (const auto& [g, v] : p->Genes)
+				const NumbersData numbers = NumbersOf(&t);
+				for (const GeneNumbers& gn : GeneLines(L, t.Config.Society, t.Knowledge().Techs(), GatherFamilies(t.Config.Work.Skills, *numbers.Nodes), t.Combat() != nullptr, *p))
 				{
-					ImGui::TextDisabled("%s", Lang::Cap(L.Name("gene", g, g)).c_str());
+					const float v = gn.Value;
+					ImGui::TextUnformatted(Lang::Cap(L.Name("gene", gn.Gene, gn.Gene)).c_str());
 					ImGui::SameLine(110.0f);
 					const ImVec2 at = ImGui::GetCursorScreenPos();
 					ImGui::Dummy(ImVec2(80.0f, lh));
 					Segments(dl, ImVec2(at.x, at.y + lh * 0.5f - 3.0f), 80.0f, 6.0f, 5, std::clamp(static_cast<int>(std::lround(v * 5.0f)), 0, 5), T::Ochre);
 					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("{0} (a half is the usual)", L.Num(v, 2)).c_str());
 					ImGui::SameLine();
+					ImGui::TextUnformatted(L.Num(v, 2).c_str());
+					ImGui::SameLine();
 					ImGui::TextDisabled("%s", L.Text(v >= 0.6f ? "high" : v <= 0.4f ? "low" : "usual").c_str());
+					ImGui::Indent(10.0f);
+					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(width - 34.0f, 60.0f));
+					for (const std::string& part : gn.Parts) ImGui::TextDisabled("%s", Lang::Cap(part).c_str());
+					ImGui::PopTextWrapPos();
+					ImGui::Unindent(10.0f);
 				}
 				ImGui::Unindent(14.0f);
 			}

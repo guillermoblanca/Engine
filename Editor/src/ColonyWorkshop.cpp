@@ -474,8 +474,11 @@ namespace GB::Editor
 			// line 1: its number in the list and its product; up, down and remove on the right
 			const float bx = right - 3.0f * sq - 8.0f;
 			const std::string head = std::to_string(index) + ". " + product;
-			if (clipped(ImVec2(tx, at.y + 1.0f), paused ? T::BoneDim : T::Bone, head, bx - 6.0f) && ImGui::IsMouseHoveringRect(ImVec2(tx, at.y), ImVec2(bx, at.y + lh)))
-				ImGui::SetTooltip("%s", product.c_str());
+			// T427: a tool's order says how much better it is than the weakest one its users carry (ColonyNumbers.h)
+			const ItemDef* made = r ? m_Items.Find(r->Output) : nullptr;
+			const std::string gain = made && !ToolFamilyOf(*made).empty() ? ToolGainForClan(L, NumbersOf(&t), *made, TradeBags(t, ToolFamilyOf(*made)), &t.Store()) : std::string();
+			if ((clipped(ImVec2(tx, at.y + 1.0f), paused ? T::BoneDim : T::Bone, head, bx - 6.0f) || !gain.empty()) && ImGui::IsMouseHoveringRect(ImVec2(tx, at.y), ImVec2(bx, at.y + lh)))
+				ImGui::SetTooltip("%s", (product + (gain.empty() ? std::string() : "\n" + gain)).c_str());
 			if (square("up", 0, i > 0, L.Text("Sooner: before the order above"), bx, at.y)) run(prefix + "move " + std::to_string(index) + " up");
 			if (square("down", 1, i + 1 < orders.size(), L.Text("Later: after the order below"), bx + sq + 4.0f, at.y)) run(prefix + "move " + std::to_string(index) + " down");
 			if (square("rm", 2, true, L.Text("Remove the order"), bx + 2.0f * (sq + 4.0f), at.y)) run(prefix + "remove " + std::to_string(index));

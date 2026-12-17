@@ -1795,12 +1795,10 @@ namespace GB::Editor
 				CodexPage::Block gain;
 				gain.Title = L.Text("What it gains");
 				gain.Concept = "benefit";
-				// the pace of the work: the stroke's units (perGather + Power) over the hand's units, times the stroke's speed; the nodes the family opens
-				float stroke = 0.0f;
-				int counted = 0;
-				for (const std::string& n : e->Unlocks) if (const auto g = ix.NodeGather.find(IdOf(n)); g != ix.NodeGather.end()) { stroke += g->second; ++counted; }
-				stroke = counted > 0 ? stroke / static_cast<float>(counted) : 1.0f;
-				auto rate = [&](const CodexEntry& x) { return x.Speed * (stroke + static_cast<float>(x.Power)) / std::max(stroke, 0.1f); };
+				// the pace of the work (T427, ColonyNumbers.h: the simulation's formulas, as the card and the tooltips): the swing's speed times the
+				// units a strike over the nodes the tool works, with their hardness
+				const NumbersData numbers = NumbersOf(t);
+				auto rate = [&](const CodexEntry& x) { const ItemDef* d = m_Items.Find(x.Id); return d ? ToolRate(numbers, *d) : x.Speed; };
 				const CodexEntry* base = nullptr;
 				if (const auto f = ix.Families.find(e->Family); f != ix.Families.end())
 					for (const std::string& id : f->second) if (const CodexEntry* x = ix.Find("item:" + id); x && x != e && isKnown(x->Key) && rate(*x) < rate(*e) - 1e-3f) { if (!base || rate(*x) < rate(*base)) base = x; }
@@ -1840,8 +1838,9 @@ namespace GB::Editor
 				for (const std::string& n : e->Unlocks) if (isKnown(n) && there(n)) opens.push_back(link(n));
 				if (!opens.empty()) { Line l; l.Concept = "use.gather"; fill(base ? "By hand it cannot be done; it opens: {0}" : "It opens: {0}", { opens }, l); gain.Lines.push_back(l); }
 				else if (!e->Unlocks.empty()) gain.Lines.push_back(plain(L.Text("Opens sources your clan has not found yet"), "use.gather"));
-				if (e->Power > 0 || e->Speed != 1.0f)
-					gain.More.push_back(plain(L.Text("Each stroke: {0} more, at a pace of x{1}", e->Power, num(e->Speed)), "benefit"));
+				// T427: the numbers, from the data: against the plainest and the one before it, the pace, the power node by node, in a fight
+				if (const ItemDef* d = m_Items.Find(e->Id))
+					for (const std::string& fact : ToolFacts(L, numbers, *d)) gain.Lines.push_back(plain(fact, "benefit"));
 				page.Blocks.push_back(gain);
 				CodexPage::Block wear;
 				wear.Title = L.Text("Wear and who uses it");

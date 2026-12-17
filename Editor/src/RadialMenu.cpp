@@ -827,6 +827,7 @@ namespace GB::Editor
 		if (sub == "seat") return ResearchSeatUiCommand(a);   // T412: the seats of a research station in its sheet (ColonyWorkshop.cpp)
 		if (sub == "workshop") return WorkshopUiCommand(a);   // TL9: the lists of a workshop's sheet and of "Change post..." (ColonyWorkshop.cpp)
 		if (sub == "research") return ResearchUiCommand(a);   // T382: what moves a technology on, as the Knowledge tab and the tree's card draw it (ResearchProgress.cpp)
+		if (sub == "genes" || sub == "toolinfo" || sub == "card") return NumbersCommand(a);   // T427: what each gene does and how much better a tool is (ColonyNumbers.cpp)
 		if (sub == "strip") return StripCommand(a);   // T408: the strip of people on the right (ColonyStrip.cpp)
 		if (sub == "reach") return ReachUiCommand(a);   // T408: the work reach and what a house adds to it (ColonyStrip.cpp)
 		if (sub == "select")

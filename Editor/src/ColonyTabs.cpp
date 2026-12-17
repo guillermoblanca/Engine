@@ -1068,7 +1068,12 @@ namespace GB::Editor
 						{
 							const ImVec2 at = ImGui::GetCursorScreenPos();
 							ImGui::Dummy(ImVec2(iconS + 6.0f + nameW, rowH));
-							if (!item.empty()) CodexLinkItem("item:" + item, "stock", what.rfind("Item.", 0) != 0);   // T413: the name opens its entry in the encyclopedia
+							// T427: a tool says how much better it is than the weakest one its users carry (ColonyNumbers.h)
+							const ItemDef* toolDef = item.empty() || what.rfind("Item.", 0) == 0 ? nullptr : m_Items.Find(item);
+							const std::string family = toolDef ? ToolFamilyOf(*toolDef) : std::string();
+							if (!item.empty()) CodexLinkItem("item:" + item, "stock", what.rfind("Item.", 0) != 0 && family.empty());   // T413: the name opens its entry in the encyclopedia
+							if (!family.empty() && ImGui::IsItemHovered())
+								ImGui::SetTooltip("%s", (ToolGainForClan(L, NumbersOf(&t), *toolDef, TradeBags(t, family), &t.Store()) + "\n" + L.Text("Open it in the encyclopedia")).c_str());
 							if (!IconAt(dl, what, at.x, at.y + (rowH - iconS) * 0.5f, iconS)) IconAt(dl, item, at.x, at.y + (rowH - iconS) * 0.5f, iconS);
 							dl->AddText(ImVec2(at.x + iconS + 6.0f, at.y + (rowH - lineH) * 0.5f), T::Bone, label.c_str());
 							if (what.rfind("Item.", 0) == 0 && ImGui::IsItemHovered())

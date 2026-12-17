@@ -38,6 +38,7 @@ add_library(GBEditor STATIC
     src/ColonyHomes.cpp
     src/ColonyStrip.cpp
     src/ColonyCodex.cpp
+    src/ColonyNumbers.cpp
     src/MapOverlay.cpp
     src/ObserverView.cpp
     src/TechTreeView.cpp

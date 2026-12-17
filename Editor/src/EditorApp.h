@@ -47,6 +47,7 @@
 #include "GB/Gameplay/WorldResources.h"
 #include "ColonyGuide.h"
 #include "Codex.h"
+#include "ColonyNumbers.h"
 #include "GB/Renderer/Camera.h"
 #include "GB/Renderer/CameraController.h"
 #include "GB/Renderer/Framebuffer.h"
@@ -801,6 +802,10 @@ namespace GB::Editor
 		std::vector<StripCard> StripCards(const Tribe& t) const;   // one per living member of the player's clan, as the strip draws them
 		void DrawColonyStrip(float ox, float oy, float w, float h, float top, const Tribe& t);   // sets m_Colony.StripBox (empty when off)
 		CommandResult StripCommand(const std::vector<std::string>& a);          // `colony strip [on|off|status] | click <person> | double <person>`
+		// T427 (ColonyNumbers.cpp): the numbers of the tools and the genes, the same for the card, the bag, the encyclopedia and the requests
+		NumbersData NumbersOf(const Tribe* t) const;                          // the data they read: the clan's when there is one
+		std::vector<const Inventory*> TradeBags(const Tribe& t, const std::string& family) const;   // the bags of who would use a tool of `family`
+		CommandResult NumbersCommand(const std::vector<std::string>& a);       // `colony genes <person>` | `colony toolinfo <item> [for <person>|clan]` | `colony card unfold|fold <part>`
 		struct ReachGain { bool Settles = false, Counts = false; float Metres = 0.0f; std::string Why; };
 		ReachGain HouseReachGain(const Tribe& t, const std::string& name, const BuildingDef& def) const;   // what a house adds (or would add) to the reach
 		float ReachWith(const Tribe& t, const BuildingDef& def) const;          // the reach once one more such building stands with a family (the ghost)

@@ -547,6 +547,19 @@
    "autumn": "otoño",
    "winter": "invierno"
   },
+  "option": {
+   "sleep": "dormir",
+   "explore": "explorar",
+   "experiment": "experimentar",
+   "socialize": "charlar",
+   "regroup": "volver con el grupo",
+   "warm": "calentarse",
+   "gather": "recoger",
+   "deposit": "guardar en el almacén",
+   "tool": "hacer herramientas",
+   "rest": "descansar",
+   "learn": "aprender"
+  },
   "skill": {
    "foraging": "recolectar",
    "woodcutting": "leñar",
@@ -2712,6 +2725,10 @@
    "to": "a {1} del clan les falta {item:2}"
   },
   {
+   "re": "^(\\d+) of the clan could use a (\\S+)$",
+   "to": "a {1} del clan les vendría bien {item:2}"
+  },
+  {
    "re": "^make (\\S+): the store keeps (\\d+) (\\S+)$",
    "to": "el almacén guarda {2} de {item:1}"
   },
@@ -3185,6 +3202,35 @@
   }
  ],
  "ui": {
+  "Next tool": "Siguiente",
+  "{0}: 1 strike instead of {1}": "{0}: 1 golpe en vez de {1}",
+  "strokes {0} faster": "golpes {0} más rápidos",
+  "{0} of {1} a stroke": "{0} de {1} por golpe",
+  "{0}: {1} strikes instead of {2}": "{0}: {1} golpes en vez de {2}",
+  "{0} of the crop a plot": "{0} de cosecha por parcela",
+  "{0} against {1}: no better": "{0} frente a {1}: no es mejor",
+  "{0} against {1}: {2}": "{0} frente a {1}: {2}",
+  "{0}: without one the fields cannot be tilled": "{0}: sin una no se pueden labrar los campos",
+  "{0}: without a tool of its kind no {1} can be had": "{0}: sin una herramienta de su clase no se saca {1}",
+  "{0}: the base tool of its kind": "{0}: la herramienta base de su clase",
+  "{0}: each of them carries one already": "{0}: cada uno ya lleva una",
+  "The base tool of its kind: the others are measured against it": "La herramienta base de su clase: las demás se miden con ella",
+  "Pace: each stroke x{0} (the swing; the pause between strokes is the person's)": "Rapidez: cada golpe x{0} (el golpe; la pausa entre golpes es de la persona)",
+  "Pace x{0}: it does not change the work of the fields yet": "Rapidez x{0}: aún no cambia el trabajo del campo",
+  "Power {0}: {1} of the crop a plot": "Potencia {0}: {1} de cosecha por parcela",
+  "{0}: {1} strikes for {2}": "{0}: {1} golpes para sacar {2}",
+  "Power {0}: {1}": "Potencia {0}: {1}",
+  "In a fight: {0} damage a blow": "En la lucha: {0} de daño por golpe",
+  "In a fight: {0} damage a blow ({1} with {2})": "En la lucha: {0} de daño por golpe ({1} con {2})",
+  "{0}: pace {1}": "{0}: ritmo {1}",
+  "{0}: pace {1} (no effect yet)": "{0}: ritmo {1} (sin efecto todavía)",
+  "{0}: learns {1}": "{0}: aprende {1}",
+  "keener to {0} {1}": "ganas de {0} {1}",
+  "lives {0} years at most": "vive {0} años como mucho",
+  "works out on its own the ideas of complexity up to {0} ({1} of {2}); harder ones it learns slower, down to x{3}": "descubre por su cuenta las ideas de complejidad hasta {0} ({1} de {2}); las más difíciles las aprende más despacio, hasta x{3}",
+  "also in a fight": "también en la lucha",
+  "the root of its {0} ({1} with its upbringing)": "raíz de su {0} ({1} con la crianza)",
+  "no effect yet": "sin efecto todavía",
   "Clans from the Stone Age to the arrival of AI": "Clanes de la Edad de Piedra a la llegada de la IA",
   "New game (god mode)": "Nueva partida (modo dios)",
   "Watch the clans live from above: a new world with its biome, seed, clans and people": "Mira vivir a los clanes desde arriba: un mundo nuevo con su bioma, su semilla, sus clanes y su gente",

@@ -1,0 +1,51 @@
+# T427 (MODO_COLONIA.md, "Numeros de herramientas y genes"): how much better each tool is and what each gene does, with the simulation's numbers.
+# Headless: Editor --shell --hidden --step=60 --script=<this>, from the repository. Seed 5 temperate (preset nomad). The lines are those of
+# Editor/src/ColonyNumbers.h, which the person's card, its bag, the encyclopedia, the stock goals and the workshops' orders draw:
+#   - speed: the swing of the gather, x speed (AbilityTasks.cpp:34); power: strikes a gather 1 + max(0, hardness - power), the rest more units a
+#     gather (Resources.cpp:494-512); a hoe's power: more crop a plot (ClanLogistics.cpp:744); in a fight, WeaponDef power a point (Combat.cpp:476);
+#   - genes: 1 + b (2 g - 1) on pace (gathers only), learn and the brain's wish (Society.cpp:32); longevity: the oldest age; intellect: the ideas
+#     worked out alone. The pictures go to D:/__game_engine__/documentation/img/t427/ (the folder must exist).
+shell new preset nomad
+wait 30
+# ---- tools: the axe (wood has no hardness: power is one more unit a gather)
+qa expect "colony toolinfo stone_axe" "^  The base tool of its kind: the others are measured against it$"
+qa expect "colony toolinfo stone_axe" "^  Power 0: 1 of Log, Wood a stroke$"
+qa expect "colony toolinfo flint_axe" "^tool flint_axe \(Item\.Tool\.Axe, power 1, speed 1\.15\):$"
+qa expect "colony toolinfo flint_axe" "^  Flint axe against Stone axe: strokes \+15 % faster, \+1 of Log, Wood a stroke$"
+qa expect "colony toolinfo flint_axe" "^  Pace: each stroke x1\.15 "
+qa expect "colony toolinfo flint_axe" "^  Power 1: 2 of Log, Wood a stroke$"
+qa expect "colony toolinfo flint_axe" "^  In a fight: 15 damage a blow \(13 with Stone axe\)$"
+# the pickaxe: hard stone (granite 2, quartz 3) takes fewer strikes with more power
+qa expect "colony toolinfo flint_pickaxe" "^  Flint pickaxe against Stone pickaxe: strokes \+15 % faster, \+1 of Coal, Copper ore a stroke, Quartz: 3 strikes instead of 4, Basalt block, Granite block: 2 strikes instead of 3$"
+qa expect "colony toolinfo bronze_pickaxe" "Basalt block, Granite block: 1 strike instead of 3"
+# the hoe: its power is more crop a plot; its speed is not read in the fields
+qa expect "colony toolinfo stone_hoe" "^  Stone hoe against Digging stick: \+1 of the crop a plot$"
+qa expect "colony toolinfo copper_hoe" "^  Pace x1\.20: it does not change the work of the fields yet$"
+# for one who carries one, and for the clan (Eli, the woodcutter, carries none: the stone axe of the store is the one it would take)
+qa expect "colony toolinfo flint_axe clan" "^  for the clan: Flint axe against Stone axe: strokes \+15 % faster"
+actor bag Eli add stone_axe
+qa expect "colony toolinfo flint_axe for Eli" "^  for Eli: Flint axe against Stone axe: strokes \+15 % faster, \+1 of Log, Wood a stroke$"
+qa expect "colony toolinfo stone_axe for Eli" "^  for Eli: Stone axe: the base tool of its kind$"
+# ---- genes (Eli: strength 0.53 gives pace 1 + 0.2 x 0.06, wish 1 + 0.25 x 0.06)
+qa expect "colony genes Eli" "^  strength 0\.53: mining, woodcutting: pace \+1 %; keener to mining, woodcutting \+2 %; also in a fight$"
+qa expect "colony genes Eli" "^  dexterity 0\.59: crafting: pace \+4 % \(no effect yet\); foraging: pace \+3 %; crafting: learns \+7 %; foraging: learns \+4 %; keener to crafting \+4 %"
+qa expect "colony genes Eli" "^  longevity 0\.49: lives 72 years at most$"
+qa expect "colony genes Eli" "^  intellect 0\.63: works out on its own the ideas of complexity up to 0\.63 \(\d+ of \d+\); harder ones it learns slower, down to x0\.25$"
+qa expect "colony genes Eli" "^  curiosity 0\.\d\d: the root of its curiosity \(0\.\d\d with its upbringing\); keener to "
+# ---- the encyclopedia's page of the flint axe draws the same lines (the clan learns how to make it)
+knowledge grant clan flint_knapping
+colony codex item:flint_axe
+wait 5
+qa expect "colony codex status" "^  Flint axe against Stone axe: strokes \+15 % faster, \+1 of Log, Wood a stroke$|What it gains: [^\n]*Flint axe against Stone axe: strokes \+15 % faster"
+qa expect "colony codex status" "Power 1: 2 of Log, Wood a stroke"
+shot_ui D:/__game_engine__/documentation/img/t427/02_codex_flint_axe.png
+colony codex close
+# ---- the card: the genes unfolded, and the next tool of its trade against the one it carries
+qa expect "colony select Eli" "selected 1: Eli"
+qa expect "colony card unfold genes" "^card: genes unfolded$"
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t427/01_card_genes.png
+qa expect "colony card unfold genes" "^card: genes unfolded$"
+qa expect "colony card fold memories" "^card: memories folded$"
+qa expect "lang missing" "^0 texts of the interface without translation$"
+quit
