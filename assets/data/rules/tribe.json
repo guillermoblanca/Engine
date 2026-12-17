@@ -130,14 +130,15 @@
       "maxAge": 1.0,
       "minScore": 0.15,
       "switch": 0.3,
-      "priority": { "gather": 1.0, "craft": 1.4, "stoke": 1.6, "fire": 1.2, "build": 1.3, "deliver": 1.1 },
+      "priority": { "gather": 1.0, "craft": 1.4, "stoke": 1.6, "fire": 1.2, "build": 1.3, "deliver": 1.1, "supply": 2.0 },
       "upkeep": { "fiber": 1.0 },
       "fireWood": 4.0,
       "survivalDays": 1.5,
       "survivalBoost": 2.0,
       "survivalDamp": 0.25,
       "criticalHunger": 55.0,
-      "foodCeilingDays": 8.0
+      "foodCeilingDays": 8.0,
+      "cutMarks": 3.0
     },
     "roles": { "review": 900.0, "inertia": 0.3, "skillSwitch": 25.0, "minClan": 3, "fireDemand": 6.0, "specialise": 1.0 },
     "categories": {
@@ -175,7 +176,7 @@
           { "id": "research", "match": [ "experiment" ] },
           { "id": "teach", "match": [ "teach" ] } ] }
       ],
-      "aliases": { "designate": "gather", "explore": "gather", "expedition": "gather" },
+      "aliases": { "designate": "gather", "supply": "gather", "explore": "gather", "expedition": "gather" },
       "free": [ "explore:well", "eat", "drink", "sleep", "warm", "rest", "regroup", "recover", "deposit", "talk", "socialize", "rite", "migrate", "gear", "envoy" ]
     }
   }

@@ -294,6 +294,13 @@ int GBTest_colony_orders(int, char**)
 		Check(v.Tribe_.StartSite("workbench", v.Camp + glm::vec2(-10.0f, 4.0f), &site).empty() && !site.empty(), "a workbench site is started");
 		const ColonyOrders::Reply b = v.Order("Ana", "build", { site });
 		Check(b.Ok, "build is taken");
+		{
+			// T423: the order keeps the phase it was given on (it is done when that phase is), saved and loaded back the same
+			const ColonyOrders::Mandate* given = v.Tribe_.Colony().Of("Ana");
+			Check(given && given->Phase >= 0 && v.Tribe_.Colony().ToJson().find("\"phase\"") != std::string::npos, "build: the order holds its phase and saves it");
+			ColonyOrders back;
+			Check(back.FromJson(v.Tribe_.Colony().ToJson()) && back.Of("Ana") && given && *back.Of("Ana") == *given, "build: the phase comes back from the save");
+		}
 		bool worked = false;
 		for (int i = 0; i < static_cast<int>(400.0f / dt) && v.Tribe_.Colony().Has("Ana"); ++i) v.Step();
 		worked = v.Logged("Ana (forager) carries") && v.Logged("Ana (forager) builds the");

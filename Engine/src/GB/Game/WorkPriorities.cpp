@@ -88,16 +88,30 @@ namespace GB
 
 	int WorkPriorities::Rank(const TribeContext& ctx, const TribeMember& m, const std::string& job) const
 	{
-		const WorkCategoryDef* cat = CategoriesOf(ctx).CategoryOfJob(job);
 		const auto own = m_Tables.find(m.Name);
-		if (!cat || own == m_Tables.end()) return kFree;
-		const auto c = own->second.Categories.find(cat->Id);
-		const int catNumber = c != own->second.Categories.end() ? c->second : Suggested(ctx, m).Categories[cat->Id];
+		if (own == m_Tables.end()) return kFree;
+		return RankIn(ctx, own->second, m, job);
+	}
+
+	int WorkPriorities::RankIn(const TribeContext& ctx, const Table& t, const TribeMember& m, const std::string& job)
+	{
+		const WorkCategoryDef* cat = CategoriesOf(ctx).CategoryOfJob(job);
+		if (!cat) return kFree;
+		const auto c = t.Categories.find(cat->Id);
+		const int catNumber = c != t.Categories.end() ? c->second : Suggested(ctx, m).Categories[cat->Id];
 		if (catNumber == kOff) return -1;
-		const auto j = own->second.Jobs.find(job);
-		const int jobNumber = j != own->second.Jobs.end() ? j->second : catNumber;
+		const auto j = t.Jobs.find(job);
+		const int jobNumber = j != t.Jobs.end() ? j->second : catNumber;
 		if (jobNumber == kOff) return -1;
 		return catNumber * kRankStep + jobNumber;
+	}
+
+	int WorkPriorities::EffectiveRank(const TribeContext& ctx, const TribeMember& m, const std::string& kind, const std::string& target) const
+	{
+		const std::string job = JobOf(ctx, &m, kind, target);
+		if (job.empty()) return kFree;
+		const auto own = m_Tables.find(m.Name);
+		return own != m_Tables.end() ? RankIn(ctx, own->second, m, job) : RankIn(ctx, Suggested(ctx, m), m, job);
 	}
 
 	std::string WorkPriorities::JobOf(const TribeContext& ctx, const TribeMember* m, const std::string& kind, const std::string& target)

@@ -1,5 +1,6 @@
 // T270: the work the player designates to the clan and the order of its sites (see ColonyDesignations.h).
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/HouseModules.h"
@@ -21,6 +22,7 @@ namespace GB
 	{
 		constexpr float kOptionWeight = 1.6f;   // the gather a mark offers its holder (x the job's own bonus): above the usual work of a trade
 		constexpr float kDesignateBase = 2.2f;  // the board's priority of a mark of priority 1 (JobRules::Priority "designate" says otherwise)
+		constexpr size_t kTold = 16;            // T420: the marks nobody holds that are told why, at most, in one refresh
 	}
 
 	bool ColonyDesignations::NodePos(const TribeContext& ctx, const std::string& node, glm::vec2& out)
@@ -272,8 +274,10 @@ namespace GB
 			const std::vector<std::string> order = SiteOrder(ctx);
 			m_Sites.erase(std::remove_if(m_Sites.begin(), m_Sites.end(), [&](const std::string& s) { return std::find(order.begin(), order.end(), s) == order.end(); }), m_Sites.end());
 		}
+		ColonyObey::PostSupply(ctx);   // T422: what the first site of the queue lacks, gathered first (ColonyObey.h)
 		if (m_Marks.empty()) return;
 		const JobRules& rules = ctx.Config.Work.Jobs;
+		size_t told = 0;
 		const auto base = rules.Priority.find("designate");
 		const float top = base != rules.Priority.end() ? base->second : kDesignateBase;
 		for (auto it = m_Marks.begin(); it != m_Marks.end();)
@@ -287,8 +291,11 @@ namespace GB
 				it = m_Marks.erase(it);
 				continue;
 			}
-			ctx.Board.Post("designate", node, ctx.Do.SkillFamilyOf(kind), static_cast<float>(amount), top * PriorityFactor(it->second.Priority), 1,
+			Job& job = ctx.Board.Post("designate", node, ctx.Do.SkillFamilyOf(kind), static_cast<float>(amount), top * PriorityFactor(it->second.Priority), 1,
 				"marked by you to gather (priority " + std::to_string(it->second.Priority) + ")", ctx.Time, rules);
+			// T420: nobody on it: why (the board, `game jobs` and the node's sheet tell it), for the first few marks
+			if (job.Claims.empty() && told < kTold)
+				if (const std::string why = ColonyObey::Waiting(ctx, node); !why.empty()) { job.Why += "; nobody takes it: " + why; ++told; }
 			++it;
 		}
 	}
@@ -300,29 +307,13 @@ namespace GB
 		const auto def = ctx.Defs.find(kind);
 		if (def == ctx.Defs.end() || AmountOf(ctx, job.Target) <= 0) return 0.0f;
 		Inventory& bag = m.Body->Bag();
-		if (!def->second.RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def->second.RequiresTag) == 0) return 0.0f;   // the tool the node asks for
+		// the tool the node asks for, in its bag or (T420) in the store: fetching it is part of taking the mark (Options)
+		if (!def->second.RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def->second.RequiresTag) == 0 && ColonyObey::StoreTool(ctx, def->second.RequiresTag).empty()) return 0.0f;
 		if (!ctx.Knowledge.CanGather(m.Name, kind)) return 0.0f;   // a node only those who know a technology work (H11)
 		if (ctx.Claims.HeldByOther(job.Target, m.Name)) return 0.0f;
-		glm::vec2 at;
+		glm::vec2 at, stand;
 		if (!NodePos(ctx, job.Target, at)) return 0.0f;
-		// T410: it is worked from beside it, not from its middle: a big tree's trunk (a tree of the world made a node: Felling.h) walls its own
-		// cell, so the point asked is the first one a step short of it that can be stood on (the member's side first, then round it). One
-		// search for a way at most: a node past a river costs one failed search, not one a point.
-		glm::vec2 stand = at;
-		if (!m.Body->CanStandAt(at))
-		{
-			const glm::vec2 d = ctx.Do.Where(m) - at;
-			const float a0 = glm::length(d) > 1e-3f ? std::atan2(d.y, d.x) : 0.0f;
-			bool found = false;
-			for (int k = 0; k < 8 && !found; ++k)
-			{
-				const float a = a0 + static_cast<float>((k + 1) / 2) * (k % 2 ? 1.0f : -1.0f) * 0.785398f;
-				stand = at + kStandOff * glm::vec2(std::cos(a), std::sin(a));
-				found = m.Body->CanStandAt(stand);
-			}
-			if (!found) return 0.0f;
-		}
-		if (!m.Body->CanReach(stand)) return 0.0f;
+		if (!StandBy(ctx, m, at, stand) || !m.Body->CanReach(stand)) return 0.0f;
 		if (ctx.Reach && !ctx.Reach->Now(ctx).Within(at)) return 0.0f;   // O5: a mark the ring left behind (the camp moved) is not worked
 		const AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name);
 		const float vigor = asc && asc->Attributes().Has(NeedName::Vigor) ? asc->Attribute(NeedName::Vigor) : 1.0f;
@@ -330,11 +321,30 @@ namespace GB
 		return job.Priority * liking * Falloff(glm::distance(ctx.Do.Where(m), at), 80.0f) * vigor * MemberPriority(ctx, m, job.Target);
 	}
 
+	bool ColonyDesignations::StandBy(const TribeContext& ctx, const TribeMember& m, const glm::vec2& at, glm::vec2& stand)
+	{
+		// T410: it is worked from beside it, not from its middle: a big tree's trunk (a tree of the world made a node: Felling.h) walls its own
+		// cell, so the point asked is the first one a step short of it that can be stood on (the member's side first, then round it). One
+		// search for a way at most: a node past a river costs one failed search, not one a point.
+		stand = at;
+		if (!m.Body || m.Body->CanStandAt(at)) return m.Body != nullptr;
+		const glm::vec2 d = ctx.Do.Where(m) - at;
+		const float a0 = glm::length(d) > 1e-3f ? std::atan2(d.y, d.x) : 0.0f;
+		for (int k = 0; k < 8; ++k)
+		{
+			const float a = a0 + static_cast<float>((k + 1) / 2) * (k % 2 ? 1.0f : -1.0f) * 0.785398f;
+			stand = at + kStandOff * glm::vec2(std::cos(a), std::sin(a));
+			if (m.Body->CanStandAt(stand)) return true;
+		}
+		return false;
+	}
+
 	void ColonyDesignations::Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options) const
 	{
-		if (m_Marks.empty() || !m.Body || !ctx.World.Items) return;
+		if (!m.Body || !ctx.World.Items) return;
 		const Job* held = ctx.Board.ClaimOf(m.Name);
-		if (!held || held->Kind != "designate") return;
+		if (held && held->Kind == "supply") { ColonyObey::SupplyOptions(ctx, m, *held, options); return; }   // T422
+		if (m_Marks.empty() || !held || held->Kind != "designate") return;
 		const auto mark = m_Marks.find(held->Target);
 		const std::string kind = KindOf(ctx, held->Target);
 		const auto def = ctx.Defs.find(kind);
@@ -344,13 +354,15 @@ namespace GB
 		if (ctx.Reach && !ctx.Reach->Now(ctx).Within(at)) return;   // O5
 		Inventory probe = m.Body->Bag();
 		if (probe.Add(*ctx.World.Items, def->second.Item, std::max(1, def->second.PerGather)) <= 0) return;   // its bag is full: the store first
+		const float prio = PriorityFactor(mark->second.Priority);
+		// T420: the tool the node asks for is in the store and not in its bag: it fetches it first (part of taking the mark)
+		if (UtilityOption gear; ColonyObey::GearOption(ctx, m, def->second.RequiresTag, kOptionWeight * prio, kind, gear)) { options.push_back(gear); return; }
 		// the player showed the clan where it is: it knows the node as it is now
 		if (!m.Mind.Memory.Find(held->Target)) m.Mind.Memory.Observe({ held->Target, kind, at, amount, ctx.Time, false });
 		UtilityOption o;
 		o.Kind = "gather";
 		o.Target = held->Target;
 		o.Where = at;
-		const float prio = PriorityFactor(mark->second.Priority);
 		const float reach = Falloff(glm::distance(ctx.Do.Where(m), at), 120.0f);
 		const float agenda = ctx.Do.AgendaFactor(m.Role, "gather", ctx.Do.Hour(), ctx.Do.CurrentSeason());
 		o.Score = kOptionWeight * prio * reach * agenda;
@@ -363,8 +375,10 @@ namespace GB
 
 	void ColonyDesignations::Gathered(TribeContext& ctx, const TribeMember& m) const
 	{
-		if (m_Marks.empty()) return;
-		if (const Job* held = ctx.Board.ClaimOf(m.Name); held && held->Kind == "designate" && held->Target == m.Detail) ctx.Board.Progress(m.Name, 1.0f, ctx.Time);
+		const Job* held = ctx.Board.ClaimOf(m.Name);
+		if (!held) return;
+		if (held->Kind == "designate" && held->Target == m.Detail) ctx.Board.Progress(m.Name, 1.0f, ctx.Time);
+		else if (held->Kind == "supply") ctx.Board.Progress(m.Name, 1.0f, ctx.Time);   // T422
 	}
 
 	// ------------------------------------------------------------------ for people and saving

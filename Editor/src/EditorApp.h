@@ -793,7 +793,7 @@ namespace GB::Editor
 		struct Trouble { std::string Need, Icon; float Level = 0.0f; };   // T408: a need in danger ("Hunger"; "Mood", "fear"), its state icon and level 0..100
 		std::vector<Trouble> MemberTroubles(const Tribe& t, const TribeMember& m) const;   // the worst first; empty: nothing wrong (SelectionView.cpp)
 		// T408 (ColonyStrip.cpp): the strip of people on the right of the colony's screen, and the ring of the clan's work reach on the ground
-		struct StripCard { std::string Name, Doing, Job, Detail; std::vector<Trouble> Troubles; bool Selected = false; };
+		struct StripCard { std::string Name, Doing, Job, Detail, Order; std::vector<Trouble> Troubles; bool Selected = false; };   // Order: "use <node>" (T423)
 		std::vector<StripCard> StripCards(const Tribe& t) const;   // one per living member of the player's clan, as the strip draws them
 		void DrawColonyStrip(float ox, float oy, float w, float h, float top, const Tribe& t);   // sets m_Colony.StripBox (empty when off)
 		CommandResult StripCommand(const std::vector<std::string>& a);          // `colony strip [on|off|status] | click <person> | double <person>`

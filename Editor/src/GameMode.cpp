@@ -17,6 +17,7 @@
 #include "GB/Game/Transplant.h"
 #include "GB/Game/WinterOutlook.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Workshops.h"
@@ -751,9 +752,11 @@ namespace GB::Editor
 		auto list = [](const std::map<std::string, int>& m) { std::string r; for (const auto& [k, n] : m) r += (r.empty() ? "" : ", ") + std::to_string(n) + " " + k; return r.empty() ? std::string("nothing") : r; };
 		std::string workers;
 		for (const std::string& w : i.Workers) workers += (workers.empty() ? "" : ", ") + w;
+		std::string waits;   // T422: what it lacks that the clan knows no node of ("waits: reed, nobody knows where there is")
+		if (const Clan* c = m_Clans.Find(HandClan()); c && c->Folk) waits = ColonyObey::SiteWaits(c->Folk->Context(), site);
 		return "site " + site + " (" + i.Def->Id + "): " + std::to_string(static_cast<int>(s.Progress * 100.0f)) + " % done, phase " + std::to_string(s.Phase + 1) + " of " + std::to_string(s.Phases)
 			+ "; brought " + list(i.Brought) + "; lacks " + list(s.Missing) + "; working on it: " + (workers.empty() ? std::string("nobody") : workers)
-			+ "; queue " + std::to_string(i.Queue) + " of " + std::to_string(i.Queued);
+			+ "; queue " + std::to_string(i.Queue) + " of " + std::to_string(i.Queued) + (waits.empty() ? std::string() : "; " + waits);
 	}
 
 	CommandResult EditorApp::GameCommand(const std::vector<std::string>& a)
@@ -943,7 +946,7 @@ namespace GB::Editor
 		// (RadialMenu.cpp: a click, Shift+click or a box), as the radial gives it.
 		if (sub == "order")
 		{
-			if (a.size() < 3) return { false, "usage: game order <name[,name...]|sel> goto <x> <z> | use <node> | build <site> | deliver <site> | talk <name> | follow <name> | cancel" };
+			if (a.size() < 3) return { false, "usage: game order <name[,name...]|sel> goto <x> <z> | use <node> | fell <x> <z> | quarry <x> <z> | build <site> | deliver <site> | talk <name> | follow <name> | cancel" };
 			if (!m_Game.Active && !ColonyTribe()) return { false, "not playing: play [temperate|alpine|desert] [seed] [members] [clans]" };
 			if (m_Game.Active && (m_Game.Heir || m_Game.Over)) return { false, m_Game.Heir ? "choose who carries on first: game heir" : "the game is over: game load, or play again" };
 			if (!m_Game.Active) PruneColonySelection();
@@ -954,7 +957,7 @@ namespace GB::Editor
 				else if (!n.empty()) who.push_back(n == "sel" ? m_Game.Selected : Spaced(n));
 			const std::string& verb = a[2];
 			std::vector<std::string> args;
-			if (verb == "goto") args.assign(a.begin() + 3, a.end());
+			if (verb == "goto" || verb == "fell" || verb == "quarry") args.assign(a.begin() + 3, a.end());   // (T423: fell, quarry <x> <z>)
 			else if (a.size() > 3)   // (a node, a site or a person: the rest of the line, with _ for the spaces of a scene name)
 			{
 				std::string target;

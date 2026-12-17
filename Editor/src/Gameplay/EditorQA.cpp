@@ -117,6 +117,17 @@ namespace GB::Editor
 			return { false, "qa check: " + std::to_string(once.Violations()) + " violation(s): " + lines };
 		}
 		if (sub == "reset") { m_SimQA.Reset(); m_QaWarned = false; return { true, "the live QA monitor starts again" }; }
+		// T420: `qa need <person> <need> <value>`: a test's hand on a need (the scripts that cut an order by a critical need)
+		if (sub == "need")
+		{
+			if (a.size() != 4) return { false, "usage: qa need <person> <Hunger|Thirst|Rest|...> <value>" };
+			std::string who = a[1];
+			for (char& c : who) if (c == '_') c = ' ';
+			AbilitySystemComponent* asc = m_Gameplay.Find(who);
+			if (!asc || !asc->Attributes().Has(a[2])) return { false, "nobody called " + who + " with a need " + a[2] };
+			asc->Attributes().SetBase(a[2], static_cast<float>(std::atof(a[3].c_str())));
+			return { true, who + ": " + a[2] + " " + a[3] };
+		}
 		if (sub == "expect")
 		{
 			// qa expect "<command>" <regex>: runs the command and fails unless its answer matches (the demos of the milestones assert with it)
@@ -132,7 +143,7 @@ namespace GB::Editor
 			std::string said = r.Message.size() > 300 ? r.Message.substr(r.Message.size() - 300) : r.Message;
 			return { false, "qa expect: '" + a[1] + "' does not say /" + pattern + "/ (it said: " + said + ")" };
 		}
-		if (sub != "status") return { false, "usage: qa sim [days] [members] | check | status | reset | expect \"<command>\" <regex>" };
+		if (sub != "status") return { false, "usage: qa sim [days] [members] | check | status | reset | need <person> <need> <value> | expect \"<command>\" <regex>" };
 		SimMonitor& mon = m_SimQA;
 		mon.Finish(QaView());
 		std::string s = "qa: " + std::to_string(mon.Steps()) + " live checks, " + std::to_string(mon.Violations()) + " violation(s)";

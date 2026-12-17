@@ -16,6 +16,7 @@
 #include "GB/Game/Transplant.h"
 #include "GB/Game/WinterOutlook.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/HouseModules.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/WorkPriorities.h"
@@ -1784,6 +1785,14 @@ namespace GB::Editor
 				});
 				if (s.Missing.empty()) row("build", L.Text("Lacks"), L.Text("nothing: it can be built"), T::Good, std::string());
 				else { row("build", L.Text("Lacks"), std::string(), T::Bone, std::string()); things(s.Missing, &s); }
+				// T422: what it lacks that the clan knows no node of: it waits for it (and the queue goes on to the next plan)
+				if (const Tribe* ct = ColonyTribe())
+					if (const std::string waits = ColonyObey::SiteWaits(ct->Context(), name); !waits.empty())
+					{
+						ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(T::Ochre));
+						ImGui::TextWrapped("%s", Lang::Cap(L.Line(waits)).c_str());
+						ImGui::PopStyleColor();
+					}
 				if (SiteInfo info; SiteInfoOf(name, info))
 				{
 					if (!info.Brought.empty()) { row("deliver", L.Text("Brought"), std::string(), T::Bone, std::string()); things(info.Brought, nullptr); }
@@ -1889,6 +1898,14 @@ namespace GB::Editor
 				DrawMark(dl, "order", at, lh, T::Ochre);
 				ImGui::SameLine(0.0f, 6.0f);
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Marked to gather (priority {0})", mark->Priority).c_str());
+				// T420: nobody holds it: why (the job's own reason, as `game jobs` says it)
+				if (const Job* job = own->Board().Find("designate " + name); job && job->Claims.empty())
+					if (const size_t cut = job->Why.find("; nobody takes it: "); cut != std::string::npos)
+					{
+						ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(T::Warn));
+						ImGui::TextWrapped("%s", Lang::Cap(L.Line(job->Why.substr(cut + 2))).c_str());
+						ImGui::PopStyleColor();
+					}
 			}
 			ImGui::Separator();
 			bool any = false;

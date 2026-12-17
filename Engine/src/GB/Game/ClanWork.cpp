@@ -8,6 +8,7 @@
 #include "GB/AI/Utility.h"
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ColonyDesignations.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/Quarrying.h"
 #include "GB/Game/Households.h"
@@ -390,12 +391,14 @@ namespace GB
 		ctx.WorkDo->PostBushes();   // T335: a berry bush moved by the camp when there is none (BushKeeper.h)
 		ctx.WorkDo->WithdrawUnknown(m_Board);   // T322: no job of a verb the clan does not know (TechVerbs.h)
 		for (const std::string& gone : m_Board.End(ctx.Time, rules)) (void)gone;   // (met needs and lapsed claims: the member chooses again when it next decides)
+		ColonyObey::Cut(ctx);   // T420: a mark of the player nobody holds takes the best placed from work of a worse rank (the colony only: ColonyObey.h)
 	}
 
 	// Called as the member decides: it keeps its claim unless it can no longer do that work or another job is worth clearly more (JobRules::Switch:
 	// hysteresis on top of the chooser's), and with none it takes the best one with room, if it is worth MinScore.
 	void ClanWork::ClaimJob(TribeContext& ctx, TribeMember& m, const std::function<float(const Job&)>& score)
 	{
+		if (const Job* held = m_Board.ClaimOf(m.Name); held && ColonyObey::Keeps(ctx, m, score(*held))) return;   // T420/T422: the player's work it holds (the colony only)
 		if (ctx.Colony.WorkTable.Claim(ctx, m, [&](const Job& j) { return score(j) * SurvivalFactor(ctx, j); })) return;   // T306: the table of priorities, in the colony
 		const JobRules& rules = ctx.Config.Work.Jobs;
 		const Job* held = m_Board.ClaimOf(m.Name);
@@ -435,6 +438,7 @@ namespace GB
 		const JobRules& r = ctx.Config.Work.Jobs;
 		if ((job.Kind == "gather" || job.Kind == "expedition") && ctx.Do.IsFood(job.Target)) return 1.0f + r.SurvivalBoost * shortage;
 		if (job.Kind == "stoke" || job.Kind == "fire" || job.Kind == "farm" || job.Kind == "haul" || job.Kind == "hunt") return 1.0f;   // warmth, fields and meat are staying alive too
+		if (job.Kind == "supply") return 1.0f;   // T422: the material of the first site the player queued (a shelter is warmth); only the colony posts it
 		return 1.0f + (r.SurvivalDamp - 1.0f) * shortage;
 	}
 

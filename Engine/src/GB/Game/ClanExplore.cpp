@@ -3,6 +3,7 @@
 // T10 K8: the bodies are the tribe's of before (TribeExplore.cpp), moved as they were; only the reads of the tribe go through the context
 // (ctx.X for its core, ctx.Do.X and ctx.ExploreDo->X for its methods). Moving the camp stays in the tribe (Tribe::MoveCamp, through the services).
 #include "GB/Game/ClanExplore.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/MaterialAges.h"
 #include "GB/Game/UseLearning.h"
 #include "GB/Gameplay/Techs.h"
@@ -180,9 +181,11 @@ namespace GB
 		{
 			// what the clan wants (its gather jobs) and nobody knows where to find
 			std::map<std::string, float> unmet;
+			const bool supplying = ColonyObey::QueueFirst(ctx);   // T422: the player's queued sites can go on: no expedition for a material meanwhile
 			for (const auto& [id, job] : ctx.Board.Jobs())
 			{
 				if (job.Kind != "gather" || ctx.ExploreDo->KnowsNodeOf(job.Target, false)) continue;
+				if (supplying && !ctx.Do.IsFood(job.Target)) continue;
 				if (!ctx.ExploreDo->NeededNow(job.Target, ctx.ExploreDo->FoodShortage() > 0.0f)) continue;   // (only what the clan needs now: not the reeds or logs nothing asks for)
 				bool someone = false;
 				for (const TribeMember& m : ctx.Members) someone = someone || ctx.ExploreDo->CanGatherItem(m, job.Target);
@@ -201,7 +204,7 @@ namespace GB
 			{
 				// 2026-12-15: nothing it needs now to look for: with its basics covered, the clan prospects for a material of its next age
 				// (MaterialAges::Prospect) once every ExpeditionRules::Prospect seconds
-				if (rules.Prospect <= 0.0f || !unmet.empty() || !UseLearning::Basics(ctx)) { x.ProspectWait = 0.0f; return; }
+				if (rules.Prospect <= 0.0f || !unmet.empty() || supplying || !UseLearning::Basics(ctx)) { x.ProspectWait = 0.0f; return; }
 				x.ProspectWait += step;
 				if (x.ProspectWait < rules.Prospect) return;
 				x.ProspectWait = 0.0f;

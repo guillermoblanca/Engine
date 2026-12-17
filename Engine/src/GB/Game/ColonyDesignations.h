@@ -93,11 +93,13 @@ namespace GB
 		void SiteGone(const std::string& site);
 
 		// ---- the tribe's hooks
-		// PostJobs: lifts spent marks and posts a job for each mark (before the board's End).
+		// PostJobs: lifts spent marks and posts a job for each mark (before the board's End), with why nobody holds it (T420,
+		// ColonyObey::Waiting); and the supply of the first site of the queue (T422, ColonyObey::PostSupply).
 		void Post(TribeContext& ctx);
-		// JobScore of a "designate" job for a member (0 = it cannot do it now).
+		// JobScore of a "designate" job for a member (0 = it cannot do it now). T420: the tool the node asks for counts in the store too.
 		float JobScore(const TribeContext& ctx, const TribeMember& m, const Job& job) const;
-		// Decide: the member holding a mark's job is offered a gather at its node.
+		// Decide: the member holding a mark's job is offered a gather at its node (T420: the tool from the store first, when its bag has none);
+		// T422: the holder of a site's supply, ColonyObey::SupplyOptions.
 		void Options(TribeContext& ctx, TribeMember& m, std::vector<UtilityOption>& options) const;
 		// Finish of a gather that brought something: the claim of the mark stays alive.
 		void Gathered(TribeContext& ctx, const TribeMember& m) const;
@@ -105,6 +107,9 @@ namespace GB
 		// `asking`: the member that weighs it (it does not count among the builders); nullptr for the board.
 		float SiteFactor(const TribeContext& ctx, const std::string& site, const std::string& kind, const TribeMember* asking) const;
 		float SiteFactor(const Tribe& tribe, const std::string& site, const std::string& kind, const TribeMember* asking) const;
+
+		// T410: where a node at `at` is worked from by `m`: its foot, or the first point a step short of it that can be stood on (false: none).
+		static bool StandBy(const TribeContext& ctx, const TribeMember& m, const glm::vec2& at, glm::vec2& stand);
 
 		// What the mark's priority gives its job: 1 at priority 1, 0.1 at 10.
 		static float PriorityFactor(int priority);

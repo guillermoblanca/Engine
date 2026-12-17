@@ -6,6 +6,7 @@
 #include "GB/Game/ClanWork.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/ColonyState.h"
+#include "GB/Game/ColonyObey.h"
 #include "GB/Game/FoodStock.h"
 #include <algorithm>
 #include <cmath>
@@ -88,6 +89,7 @@ namespace GB
 		if (job.Kind == "expedition") return ExpeditionJobScore(m, job);   // H12
 		if (job.Kind == "hunt") return ConflictJobScore(m, job);   // H14
 		if (job.Kind == "designate") return m_Colony->Designations.JobScore(Context(), m, job);   // T270 (ColonyDesignations.h)
+		if (job.Kind == "supply") return ColonyObey::SupplyScore(Context(), m, job);   // T422 (ColonyObey.h)
 
 		if (job.Kind == "make" || job.Kind == "farm" || job.Kind == "haul") return EconomyJobScore(m, job);   // H18
 		if (job.Kind == "deliver" || job.Kind == "build") return SettlementJobScore(m, job) * vigor;   // H8 (Settlement.cpp)

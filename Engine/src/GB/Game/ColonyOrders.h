@@ -4,7 +4,10 @@
 // An order is a verb and its target given to one member: `goto x z`, `use <node>` (gather, fell, dig: the node's own ability), `build <site>` (work
 // on an open site, carrying what its phase lacks first), `deliver <site>` (only carry), `talk <member>`, `follow <member>`, `transplant <node|x z>
 // to <x> <z>` (T325: dig a plant up and plant it there, GB/Game/Transplant.h), `hunt <animal>` (T411: the clan's own hunt takes the member at
-// once; no mandate is held, since the fight of a hunt would cut it) and `cancel`. While the
+// once; no mandate is held, since the fight of a hunt would cut it), `fell <x> <z>` and `quarry <x> <z>` (T423: the tree or the rock of the
+// world nearest the point, made its node as the marks make it (Felling, Quarrying), then `use` of it) and `cancel`.
+// T423: `use` fetches the tool the node asks for from the store first when its bag has none; it works the node until its bag is full and
+// carries that to the store (a tree: until it falls); `build` carries and works until the phase it was given on is done. While the
 // member holds the order (its mandate) its brain does not decide for it, the board does not hand it a job and nobody pulls it into a talk; it
 // carries the order out step by step from here (each step is one of the tribe's own jobs, so its accounting, its log and its telemetry are the
 // usual ones) and goes back to its own life when the order is done. C-3: the order is cut, with a line in the log ("drops the order: very
@@ -38,6 +41,7 @@ namespace GB
 		int Waits = 0;               // build: turns it waited for materials (too many cut the order)
 		bool Spent = false;          // use: the node was found empty (what it carries goes to the store, and the order is done)
 		std::string Carry;           // T325 transplant: the node type dug up and carried ("" = not dug up yet; saved only when set)
+		int Phase = -1;              // T423 build: the phase of the site it was given on (it is done when that phase is; saved only when set)
 		bool operator==(const ColonyMandate&) const = default;
 	};
 

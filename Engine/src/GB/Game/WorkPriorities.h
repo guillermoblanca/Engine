@@ -86,6 +86,9 @@ namespace GB
 		// The job a piece of work falls under for the table ("" = free), with the item it is about read from the tribe (a node, a recipe...).
 		static std::string JobOf(const TribeContext& ctx, const TribeMember* m, const std::string& kind, const std::string& target);
 		static std::string JobOf(const Tribe& tribe, const TribeMember* m, const std::string& kind, const std::string& target);
+		// T420: the rank a piece of work (its kind and what it is about, as JobOf reads them) has for a person by its table, or by the table its
+		// trade suggests while the player set none (what the cut of a mark compares: ColonyObey): -1 at "-", kFree for work no category takes.
+		int EffectiveRank(const TribeContext& ctx, const TribeMember& m, const std::string& kind, const std::string& target) const;
 		// "-" or the number.
 		static std::string Text(int number) { return number == kOff ? std::string("-") : std::to_string(number); }
 		// Reads "1".."10" or "-" (false: neither).
@@ -120,6 +123,7 @@ namespace GB
 
 	private:
 		int Rank(const TribeContext& ctx, const TribeMember& m, const std::string& job) const;   // -1 off; else category x 16 + job
+		static int RankIn(const TribeContext& ctx, const Table& t, const TribeMember& m, const std::string& job);   // ... by the table `t`
 		int JobRank(const TribeContext& ctx, const TribeMember& m, const Job& job) const;          // -1 off, 0 the needs, kFree free, else Rank
 		Table& TableFor(const TribeContext& ctx, const TribeMember& m);
 		static bool Critical(const TribeContext& ctx, const TribeMember& m);   // hunger or thirst under the board's CriticalHunger

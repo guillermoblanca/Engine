@@ -154,6 +154,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/StoreLayout.cpp
     src/GB/Game/ClanStores.cpp
     src/GB/Game/ColonyDesignations.cpp
+    src/GB/Game/ColonyObey.cpp
     src/GB/Game/FarmZones.cpp
     src/GB/Game/Earthworks.cpp
     src/GB/Game/FieldStall.cpp

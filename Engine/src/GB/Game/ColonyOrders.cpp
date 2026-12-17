@@ -2,6 +2,9 @@
 // "deposit", "build", "deliver", "talk") or a walk of the order's own ("goto", "follow"), given through the tribe's Order, Execute and
 // ExecuteSettlement, so the body, the abstract agent, the log and the telemetry see an order as they see any other work.
 #include "GB/Game/ColonyOrders.h"
+#include "GB/Game/ColonyObey.h"
+#include "GB/Game/Felling.h"
+#include "GB/Game/Quarrying.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/TribeContext.h"
@@ -180,7 +183,23 @@ namespace GB
 		}
 		else if (verb == "hunt")   // T411: no mandate (a hunt is a fight, and a fight cuts a mandate): the clan's own hunt takes it from here
 			return Hunt(ctx, m, joined());
-		else return { false, "unknown order " + verb + " (goto, use, build, deliver, talk, follow, hunt, cancel)" };
+		else if (verb == "fell" || verb == "quarry")   // T423: a tree or a rock of the world, made its node (as a mark makes it), then used
+		{
+			char* end = nullptr;
+			if (args.size() < 2) return { false, "usage: " + verb + " <x> <z>" };
+			const float x = std::strtof(args[0].c_str(), &end);
+			const bool okx = end && *end == '\0';
+			const float z = std::strtof(args[1].c_str(), &end);
+			if (!okx || !end || *end != '\0') return { false, "usage: " + verb + " <x> <z>" };
+			if (ctx.Reach)   // (asked before a tree of the world is made a node: one out of the reach stays as it is)
+				if (const std::string why = WorkReach::Why(ctx.Reach->Now(ctx), { x, z }); !why.empty()) return { false, member + " cannot " + verb + " there: " + why };
+			if (const std::string why = ctx.ColonyDo->TechWhyNot("use", verb == "fell" ? "tree" : "rock"); !why.empty()) return { false, member + " " + why };
+			std::string why;
+			const std::string node = verb == "fell" ? Felling::TreeAt(ctx, { x, z }, false, why) : Quarrying::RockAt(ctx, { x, z }, why);
+			if (node.empty()) return { false, why };
+			return Give(ctx, member, "use", { node });
+		}
+		else return { false, "unknown order " + verb + " (goto, use, fell, quarry, build, deliver, talk, follow, hunt, cancel)" };
 		// T322: a verb some technology unlocks needs the clan to know one of them ("use" is matched as use:<kind of node>)
 		std::string what;
 		if (verb == "use")
@@ -384,8 +403,21 @@ namespace GB
 			else if (got > 0) d.Fails = 0;
 		}
 		else if (ended == "deposit" && !item.empty() && bag.Count(item) > 0) ++d.Fails;   // it could not leave it: the store is full or out of reach
+		else if (ended == "gear" && def && !def->RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def->RequiresTag) == 0) ++d.Fails;   // the tool was gone
 		CloseJob(ctx, m);
 		if (!node || !def) return d.Steps > 0 ? Outcome::Done : (why = "the node is gone", Outcome::Failed);   // (felled for good: done)
+		// T423: a bag of it in the store is the order done; a tree is felled to the end (a node that goes once empty: its stump, or nothing)
+		const bool toTheEnd = def->Ability == "Chop" || def->OnEmptyRemove;
+		if (ended == "deposit" && !toTheEnd && bag.Count(item) == 0 && d.Steps > 1) return Outcome::Done;
+		// T420/T423: the tool the node asks for: from the store first (fetching it is part of the order)
+		if (!def->RequiresTag.empty() && bag.CountTagged(*ctx.World.Items, def->RequiresTag) == 0 && d.Fails < kMostFails)
+		{
+			UtilityOption gear;
+			if (!ColonyObey::GearOption(ctx, m, def->RequiresTag, 1.0f, kind, gear)) { why = "it has no tool for " + d.Target + " and the store has none"; return Outcome::Failed; }
+			if (!ctx.ColonyDo->ExecuteSocial(m, gear)) { why = "cannot get to the store"; return Outcome::Failed; }
+			++d.Steps;
+			return Outcome::Going;
+		}
 		const int amount = ResourceSystem::Amount(*node);
 		if (amount <= 0) d.Spent = true;   // (a node that grows back is not worked for ever: empty once, the order is done)
 		Inventory probe = bag;
@@ -450,6 +482,8 @@ namespace GB
 		if (!site || !def || !site->HasTag("Building.Site")) return Outcome::Done;   // it stands (or is gone)
 		const SiteState state = ReadSite(*site, *def);
 		if (state.Done) return Outcome::Done;
+		if (d.Phase < 0) d.Phase = state.Phase;   // T423: the phase it was given on
+		else if (d.Verb == "build" && state.Phase > d.Phase) return Outcome::Done;   // ... is done
 		if (d.Fails >= kMostFails) { why = "cannot work on " + d.Target; return Outcome::Failed; }
 		// the tribe's own options for this site (where to stand, what to carry): build when its phase has its materials, else carry them
 		std::vector<UtilityOption> opts;
@@ -534,6 +568,7 @@ namespace GB
 		{
 			all[name] = Json{ { "verb", d.Verb }, { "target", d.Target }, { "at", Json::array({ d.At.x, d.At.y }) }, { "since", d.Since }, { "steps", d.Steps }, { "fails", d.Fails }, { "waits", d.Waits }, { "spent", d.Spent ? 1 : 0 } };
 			if (!d.Carry.empty()) all[name]["carry"] = d.Carry;   // T325 (only while something is carried: older saves read the same)
+			if (d.Phase >= 0) all[name]["phase"] = d.Phase;       // T423 (only once a build has its phase: older saves read the same)
 		}
 		j["mandates"] = all;
 		return j.dump();
@@ -557,6 +592,7 @@ namespace GB
 			d.Waits = jm.value("waits", 0);
 			d.Spent = jm.value("spent", 0) != 0;
 			d.Carry = jm.value("carry", std::string());   // T325
+			d.Phase = jm.value("phase", -1);              // T423
 			read[name] = d;
 		}
 		m_Mandates = std::move(read);

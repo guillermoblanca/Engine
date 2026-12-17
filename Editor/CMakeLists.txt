@@ -203,6 +203,8 @@ gb_editor_script_test(editor_talk v2_talk.txt "says /.*live checks, 0 violation"
 gb_editor_script_test(editor_adventure v3_adventure.txt "says /.*live checks, 0 violation" --step=60)
 # T271: the colony's selection and its right-click radial (RadialMenu.cpp): two people sent to the clay with a bubble
 gb_editor_script_test(editor_colony_radial t271_radial.txt "colony radial: two people sent to the clay" --shell --step=60)
+# T420/T422/T423: the clan obeys the player: a priority-1 mark taken within 10 s, the first queued site supplied, the radial's "do it now"
+gb_editor_script_test(editor_colony_obey t420_obey.txt "t420: the clan obeys the player's marks, queue and orders" --shell --step=60)
 # T308: the colony's tabs Work and Stock (ColonyTabs.cpp): a priority and a stock goal set the way their clicks set them
 gb_editor_script_test(editor_colony_work t308_work.txt "colony work: a priority and a stock goal set through the tabs" --shell --step=60)
 # T373: in the colony the player's clan learns only what its research queue holds; "Research this" queues it; using its material speeds it

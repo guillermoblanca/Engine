@@ -601,7 +601,9 @@
    "pave": "empiedra",
    "snare": "pone lazos",
    "recover": "se recupera",
-   "raid": "asalta"
+   "raid": "asalta",
+   "gear": "va a por",
+   "supply": "trae material para tu obra"
   },
   "kind": {
    "gather": "recoger",
@@ -1199,6 +1201,98 @@
   "lore stone": "la piedra de los mayores"
  },
  "phrases": [
+  {
+   "re": "^(\\S+) \\([^)]*\\) takes the job supply (\\S+) from the board$",
+   "to": "{1} coge el trabajo: traer {item:2} para tu primera obra"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) leaves its (\\S+) for (.+): you marked it \\(priority (\\d+)\\)$",
+   "to": "{1} deja lo que hacía por {ent:3}: lo marcaste (prioridad {4})"
+  },
+  {
+   "re": "^(\\S+) \\([^)]*\\) goes to (.+): you marked it \\(priority (\\d+)\\)$",
+   "to": "{1} va a {ent:2}: lo marcaste (prioridad {3})"
+  },
+  {
+   "re": "^marked by you to gather \\(priority (\\d+)\\); nobody takes it: (.+)$",
+   "to": "lo marcaste para recoger (prioridad {1}); nadie lo coge: {line:2}"
+  },
+  {
+   "re": "^marked by you to gather \\(priority (\\d+)\\)$",
+   "to": "lo marcaste para recoger (prioridad {1})"
+  },
+  {
+   "re": "^nobody takes it: (.+)$",
+   "to": "nadie lo coge: {line:1}"
+  },
+  {
+   "re": "^it lies outside the work reach$",
+   "to": "queda fuera del radio de trabajo"
+  },
+  {
+   "re": "^everyone has this work at '-'$",
+   "to": "todos tienen este trabajo en '-'"
+  },
+  {
+   "re": "^everyone has (\\S+) at '-'$",
+   "to": "todos tienen {work:1} en '-'"
+  },
+  {
+   "re": "^nobody knows how to work (\\S+)$",
+   "to": "nadie sabe trabajar {doing:1}"
+  },
+  {
+   "re": "^nobody has a (\\S+) and there is none in the store$",
+   "to": "nadie tiene {item:1} y no hay en el almacén"
+  },
+  {
+   "re": "^nobody has a (\\S+) at hand: there is one in the store$",
+   "to": "nadie tiene {item:1} a mano: hay en el almacén"
+  },
+  {
+   "re": "^everyone is too hungry, thirsty or tired$",
+   "to": "todos tienen demasiada hambre, sed o cansancio"
+  },
+  {
+   "re": "^everyone is on work that goes first$",
+   "to": "todos están con trabajo que va antes"
+  },
+  {
+   "re": "^there is nobody in the clan$",
+   "to": "no queda nadie en el clan"
+  },
+  {
+   "re": "^waits: (\\S+), nobody knows where there is$",
+   "to": "espera: {item:1}, nadie sabe dónde hay"
+  },
+  {
+   "re": "^waits: (.+), nobody knows where there is$",
+   "to": "espera: {1}, nadie sabe dónde hay"
+  },
+  {
+   "re": "^(.+) lacks (\\d+) (\\S+): first in your queue$",
+   "to": "a {ent:1} le faltan {2} de {item:3}: la primera de tu cola"
+  },
+  {
+   "re": "^(.+): the first site of your queue lacks (\\S+)$",
+   "to": "{ent:1}: a la primera obra de tu cola le falta {item:2}"
+  },
+  {
+   "re": "^carries the (\\S+) to the store for the first site of your queue$",
+   "to": "lleva {item:1} al almacén para la primera obra de tu cola"
+  },
+  {
+   "re": "^it has no tool for (.+) and the store has none$",
+   "to": "no tiene herramienta para {ent:1} y el almacén no tiene"
+  },
+  {
+   "re": "^cannot get to the store$",
+   "to": "no puede llegar al almacén"
+  },
+  {
+   "re": "^(\\S+) cannot (?:fell|quarry) there: (.+)$",
+   "to": "{1} no puede trabajar ahí: {line:2}"
+  },
   {
    "re": "^the clan opens tier (\\d+) of the tree of technologies$",
    "to": "el clan abre el escalón {1} del árbol del saber"
@@ -5649,6 +5743,14 @@
   "No source of {0} known yet: explore": "Aún no conocéis ninguna fuente de {0}: explora",
   "Back to its page in the encyclopedia": "Volver a su ficha en la enciclopedia",
   "Hide": "Ocultar",
-  "Stop marking its sources": "Deja de marcar sus fuentes"
+  "Stop marking its sources": "Deja de marcar sus fuentes",
+  "Order: {0}": "Orden: {0}",
+  "Fell now": "Talar ya",
+  "Quarry now": "Picar ya",
+  "Take the trunk now": "Coger el tronco ya",
+  "Take the branches now": "Coger las ramas ya",
+  "The people selected go and fell it now, whatever they were doing": "Los seleccionados van a talarlo ya, dejen lo que dejen",
+  "The people selected go and break it now, whatever they were doing": "Los seleccionados van a picarla ya, dejen lo que dejen",
+  "The people selected go and take it now, whatever they were doing": "Los seleccionados van a cogerlo ya, dejen lo que dejen"
  }
 }

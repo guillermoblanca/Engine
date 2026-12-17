@@ -40,6 +40,9 @@ namespace GB
 		// T359 (N2): with this > 0, a clan with this many days of food in hand (Tribe::FoodDays), plus the winter reserve in the season before the
 		// lean one (WinterReserveDays), gathers no more food: neither the board nor its members (GB/Game/FoodCeiling.h). 0 = no ceiling
 		float FoodCeilingDays = 0.0f;
+		// T420 (the colony): a mark of the player of this priority or a better one (1 is first) that nobody holds cuts the work of worse rank of
+		// whoever is best placed to do it (ColonyObey::Cut). 0 = no mark cuts
+		float CutMarks = 3.0f;
 		bool operator==(const JobRules&) const = default;
 	};
 

@@ -15,6 +15,7 @@
 #include "EditorApp.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
+#include "GB/Game/ColonyOrders.h"
 #include "GB/Game/Economy.h"
 #include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Buildings.h"
@@ -83,6 +84,11 @@ namespace GB::Editor
 			c.Job = m.Job;
 			c.Detail = m.Detail;
 			c.Doing = Lang::Cap(m_Lang.Doing(m.Job, m.Detail));
+			if (const ColonyOrders::Mandate* order = t.Colony().Of(m.Name))   // T423: an order of yours shows as one ("Order: gather at ...")
+			{
+				c.Doing = PersonWhy(t, m);
+				c.Order = order->Verb + (order->Target.empty() ? std::string() : " " + order->Target);
+			}
 			c.Troubles = MemberTroubles(t, m);
 			c.Selected = m_FreeSelected == m.Name || std::find(m_Colony.Selection.begin(), m_Colony.Selection.end(), m.Name) != m_Colony.Selection.end();
 			out.push_back(std::move(c));
@@ -165,7 +171,7 @@ namespace GB::Editor
 				if (!compact)
 				{
 					const float doingRight = card.Troubles.size() > 1 ? end.x - 6.0f - side - 4.0f : end.x - 6.0f;
-					dl->AddText(ImVec2(tx0, at.y + 5.0f + lh + 3.0f), T::BoneDim, Fit(card.Doing, std::max(doingRight - tx0, 20.0f)).c_str());
+					dl->AddText(ImVec2(tx0, at.y + 5.0f + lh + 3.0f), card.Order.empty() ? T::BoneDim : T::Ochre, Fit(card.Doing, std::max(doingRight - tx0, 20.0f)).c_str());
 				}
 				if (hovered)
 				{
@@ -203,7 +209,7 @@ namespace GB::Editor
 				std::string troubles;
 				for (const Trouble& x : k.Troubles) troubles += (troubles.empty() ? "" : ",") + x.Need + " " + Metres(x.Level);
 				s += "\n  " + k.Name + ": " + k.Job + (k.Detail.empty() ? std::string() : " " + k.Detail) + "; trouble " + (troubles.empty() ? std::string("none") : troubles)
-					+ (k.Selected ? "; selected" : "");
+					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")");
 			}
 			return { true, s };
 		}

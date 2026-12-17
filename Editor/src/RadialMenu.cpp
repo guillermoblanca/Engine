@@ -251,6 +251,19 @@ namespace GB::Editor
 			int sceneryIndex = 0;
 			const bool rockHere = !target.Name.empty() && ParseSceneryName(target.Name, sceneryKind, sceneryIndex) && sceneryKind == PropKind::Rock;
 			const bool treeHere = !target.Name.empty() && !rockHere;
+			// T423: with people selected, a tree or a rock of the world is done by them now (made its node, then `use`: ColonyOrders), above the mark
+			if (rockHere && any && knows("use", "rock"))
+			{
+				std::string label, icon;
+				NodeWork("Mine", label, icon);
+				add("quarry_now", icon, "Quarry now", "The people selected go and break it now, whatever they were doing", { "game order sel quarry " + Num(target.At.x) + " " + Num(target.At.z) }, true);
+			}
+			if (treeHere && any && knows("use", "tree"))
+			{
+				std::string label, icon;
+				NodeWork("Chop", label, icon);
+				add("fell_now", icon, "Fell now", "The people selected go and fell it now, whatever they were doing", { "game order sel fell " + Num(target.At.x) + " " + Num(target.At.z) }, true);
+			}
 			if (rockHere && knows("designate", "rock"))   // D0: a rock of the world: made the stone node of its size and marked (GB/Game/Quarrying.h)
 			{
 				std::string label, icon;
@@ -291,6 +304,9 @@ namespace GB::Editor
 					std::string label, icon;
 					NodeWork(def->second.Ability, label, icon);
 					const bool chop = def->second.Ability == "Chop";
+					if (any && knows("use", "tree"))   // T423: the people selected take it now
+						add("take_now", icon, chop ? "Take the trunk now" : "Take the branches now", "The people selected go and take it now, whatever they were doing",
+							{ "game order sel fell " + Num(best->Position.x) + " " + Num(best->Position.z) }, true);
 					add(chop ? "fell" : "harvest", icon, chop ? "Take the trunk" : "Take the branches",
 						chop ? "For the clan: whoever can cut it takes this fallen trunk, for its logs" : "For the clan: the branches of this shrub, gathered by hand",
 						{ "game fell " + Num(best->Position.x) + " " + Num(best->Position.z) }, false);

@@ -1262,7 +1262,7 @@ namespace GB::Editor
 			const std::string what = v == "goto" ? L.Text("go there") : v == "use" ? L.Text("gather at {0}", L.Entity(order->Target))
 				: v == "build" ? L.Text("build {0}", L.Entity(order->Target)) : v == "deliver" ? L.Text("carry material to {0}", L.Entity(order->Target))
 				: v == "talk" ? L.Text("talk to {0}", order->Target) : v == "follow" ? L.Text("follow {0}", order->Target) : L.Doing(v, order->Target);
-			return L.Text("your order: {0}", what);
+			return L.Text("Order: {0}", what);   // T423: "Orden: ..." on the person's card and on the strip
 		}
 		if (m.Job == "rest" && !m.Why.empty()) return Lang::Cap(L.Line(m.Why));
 		const AgentMind& mind = m.Mind;
