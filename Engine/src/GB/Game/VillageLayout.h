@@ -76,6 +76,16 @@ namespace GB
 		// Where its fields go (FieldOriginFor, each of the 8 ways round the camp): + FieldSouth x the way's southing (+z: the sun's side; the
 		// world's north, -z, is cold) and + FieldWater x its share towards the water (the frame's WaterDir), as mean fertility (0..1) is weighed.
 		float FieldSouth = 0.1f, FieldWater = 0.08f;
+		// The village grows outward with its people: the bands of GrowZones reach GrowPerPerson metres further for every living member past
+		// GrowFrom (at most GrowMost); the core (the plaza, civic and sacred) stays. "growth": { "from", "perPerson", "most", "zones" }.
+		int GrowFrom = 0;
+		float GrowPerPerson = 0.0f, GrowMost = 0.0f;
+		std::vector<std::string> GrowZones;
+		float GrowthFor(int people) const { return std::min(GrowMost, GrowPerPerson * static_cast<float>(std::max(0, people - GrowFrom))); }
+		// Quarters: once the village has QuarterFrom family houses, new houses open a quarter QuarterGap metres past the houses' band and fill it
+		// (QuarterSize houses within QuarterRadius) before the next opens. "growth.quarters": { "from", "size", "gap", "radius" }; from 0: none.
+		int QuarterFrom = 0, QuarterSize = 5;
+		float QuarterGap = 12.0f, QuarterRadius = 9.0f;
 		const VillageGrammar* Find(const std::string& id) const;
 		const VillageGrammar* Pick() const { return Find(Default); }
 		bool operator==(const VillageLayoutRules&) const = default;
@@ -182,6 +192,8 @@ namespace GB
 		glm::vec2 WaterDir{ 0.0f };                                 // the way to the water (a shore street's)
 		std::function<float(const glm::vec2&)> ShoreDistance;      // metres from a point to the water along WaterDir (null: none known)
 		std::vector<std::pair<const BuildingDef*, glm::vec2>> Around;   // the village's buildings and sites (phase 3: repel and seek)
+		float Grow = 0.0f;                                          // metres its outer bands reach further with its people (VillageLayoutRules::GrowthFor)
+		std::vector<std::string> GrowZones;                         // the zones that grow (the "defense" band moves out whole: walls on the edge)
 		// Metres from a point to the nearest resource a layout.seek names (LayoutSeeksResource: "node:<kind>", "item:<item>", "forest", "water")
 		// as the clan knows it; < 0: none known. Null: none (a frame of the tests, a clan with no body).
 		std::function<float(const std::string& target, const glm::vec2& at)> ResourceGap;
@@ -189,7 +201,15 @@ namespace GB
 		// to stand near it. Set only while laying that house.
 		bool HasWork = false;
 		glm::vec2 Work{ 0.0f };
+		// The quarter a new family house goes to (LayoutQuarter): its house likes to stand within QuarterRadius of it, not in the homes' band.
+		bool HasQuarter = false;
+		glm::vec2 Quarter{ 0.0f };
+		float QuarterRadius = 0.0f;
 	};
+	// Where the next family house goes once the core is full (VillageLayoutRules quarters): the open quarter with room, else a new one past the
+	// houses' band, on the side with the most free ground and away from the water. False: the core still has room (or no grammar, or a grid,
+	// or lineage clusters, which have their own anchors). Uses f.Around.
+	bool LayoutQuarter(const LayoutFrame& f, const VillageLayoutRules& rules, glm::vec2& out);
 	// Metres from `at` to water deeper than 0.2 m walking along `dir`, up to `most` (then `most`): a shore street's measure.
 	float MarchToWater(const std::function<float(const glm::vec2&)>& depth, const glm::vec2& at, const glm::vec2& dir, float most = 80.0f);
 	inline LayoutFrame RingFrame(const VillageGrammar* g, const glm::vec2& centre) { LayoutFrame f; f.Grammar = g; f.Centre = centre; return f; }

@@ -10,6 +10,7 @@
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "UserSettings.h"
+#include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/Quarrying.h"
 #include "GB/Game/ResearchSeats.h"
@@ -849,6 +850,27 @@ namespace GB::Editor
 			}
 			const Felling::Reply r = Felling::Mark(*fc->Folk, at, priority, yield);
 			return { r.Ok, r.Text };
+		}
+		if (sub == "upgrade")   // `game upgrade`: what can be rebuilt better and what it gains; `game upgrade <building>`: start it (GB/Game/BuildingUpgrades.h)
+		{
+			const Clan* uc = m_Clans.Find(HandClan());
+			if (!uc || !uc->Folk || !uc->Folk->Buildings()) return { false, "no clan of yours" };
+			TribeContext ctx = uc->Folk->Context();
+			if (a.size() >= 2)
+			{
+				std::string site = a[1];
+				for (size_t i = 2; i < a.size(); ++i) site += " " + a[i];
+				std::replace(site.begin(), site.end(), '_', ' ');   // ("Stone_wall_1", as the panels write a name)
+				const std::string why = BuildingUpgrades::Start(ctx, site);
+				return { why.empty(), why.empty() ? site + " will be rebuilt better" : why };
+			}
+			std::string out;
+			for (const TribePlaced& p : ctx.Do.Placements())
+				if (p.State.Done)
+					if (const BuildingDef* better = BetterInPlace(*uc->Folk->Buildings(), *p.Def))
+						out += (out.empty() ? "" : "\n") + p.Name + " -> " + better->Name + " (" + UpgradeGains(*better, *p.Def) + ")"
+							+ (ctx.ColonyDo->ClanKnowsBuilding(*better) ? std::string() : std::string(": not known yet"));
+			return { true, out.empty() ? std::string("nothing to rebuild better") : out };
 		}
 		// D0: any rock of the world is stone (GB/Game/Quarrying.h): `game quarry <x> <z> [priority]` marks the rock nearest the point (within 3 m)
 		// to quarry first; a rock of the world is made the stone node of its size first. The radial's "Quarry" on a rock runs it.

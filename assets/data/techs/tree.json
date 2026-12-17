@@ -63,7 +63,7 @@
       "discovery": { "experiment": 0.07, "observe": 0.25, "teach": 0.2, "seconds": 40.0, "waste": 0.1 } },
     { "id": "mudbrick_building", "name": "Mud brick and lime", "tier": 3, "branch": "homes", "complexity": 0.4, "requires": [ "wattle_and_daub", "pottery" ], "recipes": [ "mortar", "lime" ], "buildings": [ "mudbrick_house" ], "physical": { "materials": [ "clay", "reed", "daub" ], "stations": [ "drying_rack" ] },
       "discovery": { "experiment": 0.06, "observe": 0.25, "teach": 0.2, "seconds": 45.0, "waste": 0.1 } },
-    { "id": "megaliths", "name": "Megaliths", "tier": 3, "branch": "homes", "modifiers": { "carry": 1.5 }, "complexity": 0.5, "requires": [ "ritual", "palisade_building" ], "recipes": [ "sledge" ], "buildings": [ "stone_circle" ], "physical": { "materials": [ "granite" ] },
+    { "id": "megaliths", "name": "Megaliths", "tier": 3, "branch": "homes", "modifiers": { "carry": 1.5 }, "complexity": 0.5, "requires": [ "ritual", "palisade_building" ], "recipes": [ "sledge" ], "buildings": [ "stone_circle", "stone_wall" ], "physical": { "materials": [ "granite" ] },
       "discovery": { "experiment": 0.06, "observe": 0.2, "teach": 0.15, "seconds": 60.0, "waste": 0.1 } },
     { "id": "dugout_canoes", "name": "Dugout canoes", "tier": 3, "branch": "hunt", "complexity": 0.45, "requires": [ "timber_framing", "fishing" ], "buildings": [ "dock" ], "recipes": [ "dugout" ], "physical": { "materials": [ "log", "resin" ] },
       "discovery": { "experiment": 0.05, "observe": 0.2, "teach": 0.15, "seconds": 60.0, "waste": 0.1 } },

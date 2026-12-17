@@ -152,6 +152,8 @@ add_library(GB_Sim STATIC
     src/GB/Game/TribeExplore.cpp
     src/GB/Game/TribeEconomy.cpp
     src/GB/Game/StoreLayout.cpp
+    src/GB/Game/BuildingUpgrades.cpp
+    src/GB/Game/Newcomers.cpp
     src/GB/Game/ClanStores.cpp
     src/GB/Game/ColonyDesignations.cpp
     src/GB/Game/ColonyObey.cpp

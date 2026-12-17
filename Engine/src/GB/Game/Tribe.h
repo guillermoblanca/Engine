@@ -272,7 +272,7 @@ namespace GB
 		// Writes an event of this clan to the history: `who` did it, `whom` suffered it; the members near `where` saw it (TribeHistory.cpp).
 		int Happen(const std::string& kind, const std::string& who, const std::string& whom, const std::string& text, const glm::vec2* where = nullptr);   // (its id; 0: no history)
 		// Starts a site of a building at a place (the planner does this by itself); "" or why not. The name is "<Name> <n>".
-		std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name = nullptr, float yawDegrees = 0.0f);   // (T269: turned, the player's)
+		std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name = nullptr, float yawDegrees = 0.0f, const std::string& over = {});   // (T269: turned, the player's; over: the building it rebuilds, whose ground it may take)
 		// T276: the player calls off an open site of the clan: it comes down and what was brought for it goes back to the store (`returned`: what came back; `left`: what the store could not take); "" or why not
 		std::string CancelSite(const std::string& site, std::map<std::string, int>* returned = nullptr, std::map<std::string, int>* left = nullptr);
 		// A building that already stands: its site started at a place, turned `yawDegrees`, with every phase's materials delivered and its work done
@@ -665,6 +665,7 @@ namespace GB
 		std::vector<KnowledgeAgent> KnowledgeView(bool lesson = false) const;   // lesson: with who teaches and learns how well (H9, H10)
 		// society (H9 + H10, TribeSociety.cpp): the clock of the days, the life events, the factors on the options, the events between members
 		void StepSociety(float dt);
+		void Newcomers();   // who comes from outside today (GB/Game/Newcomers.h)
 		void SocietyEvents(const std::vector<SocietyEvent>& events);
 		void Born(const std::string& mother, const std::string& father);
 		void SocietyFactors(const TribeMember& m, std::vector<UtilityOption>& options) const;
@@ -915,7 +916,7 @@ namespace GB
 			SitePlacement SitePlacementFor(const BuildingDef& def) const override;
 			float VillageReach() const override;
 			void VillageLayoutOf(LayoutFrame& out) const override;
-			std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees) override;
+			std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees, const std::string& over) override;
 			void ForgetPlacements() override;
 			const std::vector<TribeHousehold>& Households() const override;
 			const ProductionPlan& Plan() const override;

@@ -38,6 +38,18 @@
   genéricos extra (`warmth`, `culture`, `rest`, `healing`, `defense`, `storeCap`, `keep`, `mood`, `build`). Cada conjunto cuenta una vez por clan; el
   planificador pide la pieza que falta y la coloca cerca. Un edificio nuevo puede entrar en un hueco (`slots`) de un conjunto sin código; el test
   `ensembles` comprueba que cada id nombrado existe. Nombre en español en `names.ensemble` de `assets/ui/lang/es.json`.
+- **Mejoras en el sitio** (`GB/Game/BuildingUpgrades.h`): un edificio que nombra a otro en `supersedes` y hace todo lo que hacía (`UpgradeCovers`:
+  misma estación, almacén y oficio, ningún efecto menor) se levanta encima del viejo, que sigue sirviendo hasta que el nuevo está en pie. Casas y
+  almacenes de comida siguen con lo suyo. Hoy: empalizada → muralla de piedra (`megaliths`), banco → taller, puesto de pesca → embarcadero, fragua
+  → herrería. El jugador: `game upgrade [<edificio>]` y el botón «Mejorar a…» de la ficha. Test `building_upgrades`.
+- **El pueblo crece con su gente**: pasadas 8 personas, el alcance sube 2 m por persona (`reach.perPerson`, hasta 80 m) y las bandas de casas,
+  oficios, almacenes y campos se alejan 0,8 m por persona (`layouts.growth`, hasta 30 m; la muralla sale con el borde, el núcleo no se mueve). Las mejoras son una necesidad más del planificador (`BuildingNeed::Upgrade`, urgencia 0,5; 1,8 la muralla si hubo asaltos).
+  Línea `territory:` y `upgrades:` de `GBSim --report`; `GBSim --layout-at=4,10` guarda el plano en esos días.
+- **Barrios** (`growth.quarters` en `layouts.json`, `LayoutQuarter`): con 4 casas familiares, las nuevas abren un barrio a 12 m del borde de la banda de casas,
+  lejos del agua, y lo llenan (4 casas en 9 m, mirando a su centro) antes de abrir otro. Solo puntúa; no en retícula ni linajes.
+- **Recién llegados** (`GB/Game/Newcomers.h`, `newcomers` en `rules/society.json`): un pueblo asentado que vive bien (calidad, días de comida, cama
+  para todos) atrae cada 2 días, con probabilidad, una pareja o alguien solo que se empareja con sus jóvenes; cada pareja nueva pide su casa.
+  Línea `newcomers:` del informe; test `newcomers`. Las camas libres de una casa se prestan en todos los clanes, no solo en el del jugador.
 - Al añadir o cambiar edificios, actualizar `../documentation/01_diseno/PROGRESION.md` (§3 tabla y árbol, §4 tabla y recuento) y el recuento de `../documentation/02_tecnico/gameplay/ASENTAMIENTOS.md`.
 
 ## Piezas visuales (`visuals.json`)

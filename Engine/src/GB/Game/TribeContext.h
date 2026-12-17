@@ -156,7 +156,7 @@ namespace GB
 		virtual float VillageReach() const = 0;                              // how far from the fire the clan builds now (UNI-2: the work reach R when the rules have one)
 		virtual void VillageLayoutOf(LayoutFrame& out) const = 0;           // the village's layout now (Tribe::VillageFrame, GB/Game/VillageLayout.h)
 		// a building site of `building` at `at` ("" = started); K13: turned `yawDegrees` (0: not turned, as Tribe::StartSite), for HouseModules' modules
-		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees = 0.0f) = 0;
+		virtual std::string StartSite(const std::string& building, const glm::vec2& at, std::string* name, float yawDegrees = 0.0f, const std::string& over = {}) = 0;   // (over: the finished building it rebuilds, GB/Game/BuildingUpgrades.h)
 		virtual void ForgetPlacements() = 0;                                 // the list Placements() handed out is stale (a building came down)
 		virtual const std::vector<TribeHousehold>& Households() const = 0;   // who lives with whom and which house is whose
 		// K12b-2: what FarmZones and Workshops ask (colony slots on the context now, as ClanStores and HomeMeals; ShopFind and FarmKnows went:

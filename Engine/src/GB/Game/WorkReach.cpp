@@ -19,7 +19,7 @@ namespace GB
 		constexpr TrailTier kPathTier = TrailTier::Paved;
 	}
 
-	WorkReach::Area WorkReach::Compute(const ReachRules& r, const glm::vec2& centre, bool settled, int homes, int pathCells, float quality)
+	WorkReach::Area WorkReach::Compute(const ReachRules& r, const glm::vec2& centre, bool settled, int homes, int pathCells, float quality, int people)
 	{
 		Area a;
 		a.On = r.On();
@@ -32,7 +32,9 @@ namespace GB
 		a.PathMetres = std::min(r.PerPathCell * static_cast<float>(a.PathCells), r.PathMax);
 		a.Quality = settled ? std::clamp(quality, 0.0f, 1.0f) : 0.0f;
 		a.QualityMetres = r.PerQuality * a.Quality;
-		a.Radius = std::min(a.Base + a.HomesMetres + a.PathMetres + a.QualityMetres, r.Max);
+		a.People = std::max(0, people);
+		a.PeopleMetres = settled ? std::min(r.PerPerson * static_cast<float>(std::max(0, a.People - r.PeopleFrom)), r.PeopleMax) : 0.0f;
+		a.Radius = std::min(a.Base + a.HomesMetres + a.PathMetres + a.QualityMetres, r.Max) + a.PeopleMetres;
 		a.HuntBeyond = r.HuntBeyond;
 		a.GatherBeyond = settled && r.GatherBeyondSettled >= 0.0f ? r.GatherBeyondSettled : r.GatherBeyond;   // UNI-3
 		return a;
@@ -90,7 +92,9 @@ namespace GB
 			const Area core = Compute(r, centre, settled, homes, 0);
 			m_Paths = r.PerPathCell > 0.0f && r.PathMax > 0.0f ? TrailCellsWithin(ctx, centre, core.Base + core.HomesMetres) : 0;
 		}
-		m_Area = Compute(r, centre, settled, homes, m_Paths, m_Quality);
+		int alive = 0;
+		for (const TribeMember& m : ctx.Members) if (!m.Dead) ++alive;
+		m_Area = Compute(r, centre, settled, homes, m_Paths, m_Quality, alive);
 		// the telemetry hears when it changes (the measure of O5: what was gathered outside the R of its time)
 		if (std::abs(m_Area.Radius - m_ToldRadius) > 0.05f || glm::distance(m_Area.Centre, m_ToldCentre) > 0.05f)
 		{

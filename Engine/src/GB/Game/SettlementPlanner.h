@@ -27,6 +27,7 @@ namespace GB
 		// The piece that completes a building ensemble (SettlementFacts::EnsembleWant) wants to stand within `Within` metres of `Near` (0: anywhere)
 		glm::vec2 Near{ 0.0f };
 		float Within = 0.0f;
+		bool Upgrade = false;   // rebuild the finished building at Near as this one, in its place (GB/Game/BuildingUpgrades.h)
 	};
 
 	// A site or a finished building of the scene.

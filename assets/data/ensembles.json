@@ -28,7 +28,7 @@
     "stronghold": {
       "name": "Stronghold",
       "within": 20.0,
-      "slots": [ [ "palisade" ], [ "watchtower", "war_lodge" ] ],
+      "slots": [ [ "palisade", "stone_wall" ], [ "watchtower", "war_lodge" ] ],
       "gives": { "defense": 0.6 }
     },
     "craft_quarter": {

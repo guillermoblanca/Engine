@@ -26,6 +26,10 @@ namespace GB
 		struct BirthField { const char* Key; float BirthRules::*Field; };
 		constexpr BirthField kBirthFields[] = { { "pairAge", &BirthRules::PairAge }, { "ageGap", &BirthRules::AgeGap }, { "minAge", &BirthRules::MinAge },
 			{ "maxAge", &BirthRules::MaxAge }, { "spacing", &BirthRules::Spacing }, { "chance", &BirthRules::Chance }, { "foodPerMember", &BirthRules::FoodPerMember } };
+		struct NewcomerField { const char* Key; float NewcomerRules::*Field; };
+		constexpr NewcomerField kNewcomerFields[] = { { "every", &NewcomerRules::Every }, { "chance", &NewcomerRules::Chance }, { "couple", &NewcomerRules::Couple },
+			{ "quality", &NewcomerRules::Quality }, { "foodDays", &NewcomerRules::FoodDays }, { "from", &NewcomerRules::From }, { "most", &NewcomerRules::Most },
+			{ "minAge", &NewcomerRules::MinAge }, { "maxAge", &NewcomerRules::MaxAge } };
 		struct RelationField { const char* Key; float RelationRules::*Field; };
 		constexpr RelationField kRelationFields[] = { { "decayPerDay", &RelationRules::DecayPerDay }, { "keep", &RelationRules::Keep }, { "kin", &RelationRules::Kin },
 			{ "campSeconds", &RelationRules::CampSeconds }, { "campRadius", &RelationRules::CampRadius }, { "workRadius", &RelationRules::WorkRadius } };
@@ -103,7 +107,7 @@ namespace GB
 		if (!section->is_object()) return "society: expected an object";
 		const Json& s = *section;
 		SocietyRules rules = live;
-		if (std::string e = OnlyKeys(s, "section", { "seed", "mutation", "life", "births", "genes", "traits", "relations", "culture" }); !e.empty()) return e;
+		if (std::string e = OnlyKeys(s, "section", { "seed", "mutation", "life", "births", "newcomers", "genes", "traits", "relations", "culture" }); !e.empty()) return e;
 		if (const auto seed = s.find("seed"); seed != s.end())
 		{
 			if (!seed->is_number_integer() || seed->get<int64_t>() < 0) return "society: seed must be a whole number of 0 or more";
@@ -139,6 +143,12 @@ namespace GB
 			if (life.StarveDamage <= 0.0f || life.StarveDamage > 100.0f) return "society: life starveDamage must be above 0 and at most 100";
 		}
 
+		if (const auto n = s.find("newcomers"); n != s.end())
+		{
+			if (!n->is_object()) return "society: newcomers must be an object";
+			rules.Newcomers = NewcomerRules();
+			if (std::string e = ReadNumbers(*n, "newcomers", kNewcomerFields, rules.Newcomers, { "note" }); !e.empty()) return e;
+		}
 		if (const auto b = s.find("births"); b != s.end())
 		{
 			if (!b->is_object()) return "society: births must be an object";
@@ -296,6 +306,9 @@ namespace GB
 		births["needsFire"] = r.Births.NeedsFire;
 		births["maxMembers"] = r.Births.MaxMembers;
 		s["births"] = births;
+		Json newcomers = Json::object();
+		for (const NewcomerField& f : kNewcomerFields) newcomers[f.Key] = Rounded(r.Newcomers.*(f.Field));
+		s["newcomers"] = newcomers;
 		Json genes = Json::object();
 		for (const auto& [id, g] : r.Genes)
 			genes[id] = { { "mean", Rounded(g.Mean) }, { "spread", Rounded(g.Spread) }, { "effects", WriteMap(g.Effects) }, { "learn", WriteMap(g.Learn) }, { "pace", WriteMap(g.Pace) } };

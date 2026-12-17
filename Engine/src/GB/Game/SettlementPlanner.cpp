@@ -1,4 +1,5 @@
 #include "GB/Game/SettlementPlanner.h"
+#include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/VillageLayout.h"
 #include <algorithm>
 #include <cmath>
@@ -41,6 +42,8 @@ namespace GB
 			++count[p.Def->Id];
 		}
 		beds += f.BedsComing;   // (T367)
+		int bedsBuilding = f.BedsComing;   // beds on the way (open sites): no second home for the same people
+		for (const PlannerSite& p : f.Sites) if (!p.Done) bedsBuilding += p.Def->Shelter;
 		const int alive = f.Alive;
 		if (alive == 0 || open >= f.MaxOpenSites) return out;
 		// (TALLERES 10, prototype: a module that is not "standalone" only stands in a house's yard, by `game module`: never planned on its own)
@@ -75,6 +78,27 @@ namespace GB
 			&& std::none_of(f.Sites.begin(), f.Sites.end(), [&](const PlannerSite& p) { return p.Def->Station == f.ResearchStation; });
 		const bool foodStoresFull = f.FoodStoreAt > 0 && foodStores >= std::max(1, alive / std::max(1, f.FoodStoresPer)) + (noFoodStore && foodSiteOpen ? 1 : 0);
 		const auto passedOver = [&](const std::string& id) { return superseded.count(id) > 0 && !noFoodStore; };
+		// a building rebuilt in place (GB/Game/BuildingUpgrades.h): the old one counts as the new one, which comes by rebuilding it; and the old
+		// one's provisions are not planned once the clan can raise the better one
+		const auto covered = [&](const BuildingDef& def)
+		{
+			int n = count[def.Id];
+			for (const std::string& old : def.Supersedes)
+				if (const auto o = f.Buildings->find(old); o != f.Buildings->end() && UpgradesInPlace(o->second) && UpgradeCovers(def, o->second)) n += count[old];
+			return n;
+		};
+		// ... and once rebuilt, the old one is not raised again beside the better one that replaced it
+		const auto replaced = [&](const BuildingDef& def)
+		{
+			for (const PlannerSite& p : f.Sites)
+				if (std::find(p.Def->Supersedes.begin(), p.Def->Supersedes.end(), def.Id) != p.Def->Supersedes.end() && UpgradesInPlace(def) && UpgradeCovers(*p.Def, def)) return true;
+			return false;
+		};
+		std::set<std::string> rebuiltBetter;
+		for (const auto& [id, def] : *f.Buildings)
+			if (known(def) && payable(def))
+				for (const std::string& old : def.Supersedes)
+					if (const auto o = f.Buildings->find(old); o != f.Buildings->end() && UpgradesInPlace(o->second) && UpgradeCovers(def, o->second)) rebuiltBetter.insert(old);
 		for (const auto& [id, def] : *f.Buildings)
 		{
 			if (!known(def) || !payable(def)) continue;   // H11 decides what is known
@@ -122,6 +146,12 @@ namespace GB
 				std::snprintf(why, sizeof why, "beds for %d of %d", beds, alive);
 				need.Why = why;
 			}
+			// also when people sleep outside with beds to spare in other families' homes (those are not lent): the village grows a home for them
+			if (def.Shelter > 0 && (def.Housing.empty() || def.Housing == "family") && f.Unhoused > bedsBuilding && !superseded.count(id))
+			{
+				std::snprintf(why, sizeof why, "%d of the clan sleep outside", f.Unhoused);
+				want(std::min(2.5f, 1.0f + 0.3f * static_cast<float>(f.Unhoused)), why);
+			}
 			// (one more for every 25 living while the store stays full: a big village keeps more than one granary; a work place, BuildingDef::Works,
 			// keeps only its own items and is not a store for these rules)
 			if (def.Works.empty() && (!def.Store.empty() || def.StoreCap > 0 || def.FoodCap > 0) && !f.FullItem.empty() && count[id] < std::max(1, alive / 25))
@@ -140,7 +170,7 @@ namespace GB
 					want(std::min(2.5f, 1.6f + 0.25f * static_cast<float>(pressure) / static_cast<float>(f.FoodStoreAt)), why);
 				}
 			// the generic provisions (docs/PROGRESION.md), each only for the first of its kind
-			if (count[id] == 0)
+			if (covered(def) == 0 && !rebuiltBetter.count(id) && !replaced(def))
 			{
 				if (def.Keep < 1.0f && f.Spoiled > 0) want(1.2f, std::to_string(f.Spoiled) + " food went off in the store");
 				if (def.Healing > 0.0f) want(f.Wounded > 0 ? 1.2f : 0.3f, f.Wounded > 0 ? std::to_string(f.Wounded) + " wounded to tend" : std::string("a place to tend the wounded"));
@@ -164,7 +194,7 @@ namespace GB
 					want(std::min(2.5f, 1.0f + static_cast<float>(alive - wells * f.MembersPerWell) / static_cast<float>(f.MembersPerWell)), why);
 				}
 			}
-			if (!def.Station.empty() && count[id] == 0)
+			if (!def.Station.empty() && covered(def) == 0 && !replaced(def))
 			{
 				const bool there = f.StationThere && f.StationThere(def.Station);
 				// a recipe needs the station: the tool of a role here, or one whose inputs the store holds
@@ -197,6 +227,34 @@ namespace GB
 				need.Within = e->second.Within;
 			}
 			if (need.Urgency > 0.0f) out.push_back(need);
+		}
+		// a finished building rebuilt better in its place: one at a time, the biggest gain first; walls sooner when the clan was raided
+		bool rebuilding = false;
+		for (const PlannerSite& n : f.Sites)
+			if (!n.Done)
+				for (const PlannerSite& o : f.Sites)
+					if (o.Done && RebuildsOn(*n.Def, n.Pos, *o.Def, o.Pos) && UpgradeCovers(*n.Def, *o.Def)) rebuilding = true;
+		if (!rebuilding)
+		{
+			BuildingNeed best;
+			for (const PlannerSite& o : f.Sites)
+			{
+				if (!o.Done || !UpgradesInPlace(*o.Def)) continue;
+				for (const auto& [id, def] : *f.Buildings)
+				{
+					if (std::find(def.Supersedes.begin(), def.Supersedes.end(), o.Def->Id) == def.Supersedes.end() || !UpgradeCovers(def, *o.Def) || !known(def) || !payable(def)) continue;
+					const float urgency = def.Defense > o.Def->Defense && f.Raided > 0 ? 1.8f : 0.5f;
+					if (urgency > best.Urgency || (urgency == best.Urgency && UpgradeGain(def, *o.Def) > UpgradeGain(f.Buildings->at(best.Building), *o.Def)))
+					{
+						best.Building = id;
+						best.Urgency = urgency;
+						best.Why = "rebuild the " + o.Def->Name + " better: " + UpgradeGains(def, *o.Def);
+						best.Near = o.Pos;
+						best.Upgrade = true;
+					}
+				}
+			}
+			if (best.Upgrade) out.push_back(best);
 		}
 		std::sort(out.begin(), out.end(), [](const BuildingNeed& a, const BuildingNeed& b) { return a.Urgency != b.Urgency ? a.Urgency > b.Urgency : a.Building < b.Building; });
 		return out;

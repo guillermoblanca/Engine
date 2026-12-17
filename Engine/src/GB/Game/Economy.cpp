@@ -365,7 +365,9 @@ namespace GB
 					|| !(e = r.Float("perPathCell", x.PerPathCell, 0.0f, 100.0f)).empty() || !(e = r.Float("pathMax", x.PathMax, 0.0f, 10000.0f)).empty()
 					|| !(e = r.Float("max", x.Max, 0.0f, 100000.0f)).empty() || !(e = r.Float("huntBeyond", x.HuntBeyond, 0.0f, 10000.0f)).empty()
 					|| !(e = r.Float("gatherBeyond", x.GatherBeyond, 0.0f, 10000.0f)).empty() || !(e = r.Float("gatherBeyondSettled", x.GatherBeyondSettled, 0.0f, 10000.0f)).empty()
-					|| !(e = r.Float("perQuality", x.PerQuality, 0.0f, 10000.0f)).empty() || !(e = r.Float("qualityDays", x.QualityDays, 0.01f, 100000.0f)).empty()) return e;
+					|| !(e = r.Float("perQuality", x.PerQuality, 0.0f, 10000.0f)).empty() || !(e = r.Float("qualityDays", x.QualityDays, 0.01f, 100000.0f)).empty()
+					|| !(e = r.Float("perPerson", x.PerPerson, 0.0f, 1000.0f)).empty() || !(e = r.Int("peopleFrom", x.PeopleFrom, 0, 100000)).empty()
+					|| !(e = r.Float("peopleMax", x.PeopleMax, 0.0f, 100000.0f)).empty()) return e;
 				if (!(e = r.Unknown()).empty()) return e;
 			}
 		}
@@ -483,6 +485,7 @@ namespace GB
 			if (rr.GatherBeyond > 0.0f) out["reach"]["gatherBeyond"] = Rounded(rr.GatherBeyond);   // UNI-3 (only when the data says so)
 			if (rr.GatherBeyondSettled >= 0.0f) out["reach"]["gatherBeyondSettled"] = Rounded(rr.GatherBeyondSettled);
 			if (rr.PerQuality > 0.0f) { out["reach"]["perQuality"] = Rounded(rr.PerQuality); out["reach"]["qualityDays"] = Rounded(rr.QualityDays); }
+			if (rr.PerPerson > 0.0f) { out["reach"]["perPerson"] = Rounded(rr.PerPerson); out["reach"]["peopleFrom"] = rr.PeopleFrom; out["reach"]["peopleMax"] = Rounded(rr.PeopleMax); }
 		}
 		if (r.Forestry.Reach > 0.0f)   // (only when it is on)
 			out["forestry"] = Json{ { "reach", Rounded(r.Forestry.Reach) }, { "want", r.Forestry.Want }, { "batch", r.Forestry.Batch }, { "every", Rounded(r.Forestry.Every) }, { "foodDays", Rounded(r.Forestry.FoodDays) } };

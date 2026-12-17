@@ -1,6 +1,6 @@
 """Draws the villages of `GBSim --layout-demo` (or of `GBSim --layout=<f.csv>`, in a game) from above, one panel per grammar or clan.
 
-    python tools/village_layout_png.py <demo.csv> <out.png> [--size=130] [--river] [--economy=<report.txt>]
+    python tools/village_layout_png.py <demo.csv> <out.png> [--size=130] [--river] [--economy=<report.txt>] [--territory=<report.txt>]
 
 Each building is its footprint turned by its yaw (its front, the door, is the dark notch), coloured by its zone (houses by their lineage in
 a clusters village); the plaza is the dashed circle, a line village's street the brown band, a lineage's anchor a ring. --river draws the
@@ -81,6 +81,15 @@ def main():
             rel = part(line, "relied")
             economy[clan] = ["sale: " + top("out") + "   entra: " + top("in"),
                              "produce para fuera: " + (", ".join(exp[0::2]) or "-") + "   depende de: " + (", ".join(rel[0::2]) or "-")]
+    territory = {}
+    if "territory" in opts:   # the territory line of each clan (Clan 1, Clan 2... in order): its reach and its core, as circles
+        import re
+        lines = [l for l in open(opts["territory"], encoding="utf-8", errors="replace") if l.startswith("  territory:")]
+        clans = sorted({r["clan"] for r in rows if r.get("clan")}, key=lambda c: (len(c), c))
+        for clan, line in zip(clans, lines):
+            m = re.search(r"reach (\d+) m .*core (\d+) m, bands \+(\d+) m", line)
+            if m:
+                territory[clan] = (float(m[1]), float(m[2]), float(m[3]))
     order = [k for k in ("hearth_ring", "river_line", "road_line", "lineage_clusters", "grid_city", "hill_fort", "harbour") if k in panels] + [k for k in panels if k not in NAMES]
     px = 5.0
     side = int(size * px)
@@ -126,6 +135,14 @@ def main():
         if river:
             pts = [to(26 + 3 * math.sin(z * 0.05), z) for z in range(-int(size), int(size) + 1, 2)]
             d.polygon(pts + [to(size, size), to(size, -size)], fill=(70, 120, 170))
+        if key in territory:   # the reach (where the clan works) and the core (plaza, civic, sacred)
+            reach, core, grow = territory[key]
+            c = to(0, 0)
+            for rad, col, w in ((reach, (236, 228, 200), 2), (core, (200, 150, 60), 2)):
+                rr = rad * px
+                for k in range(0, 360, 6):   # dashed
+                    d.arc([c[0] - rr, c[1] - rr, c[0] + rr, c[1] + rr], k, k + 3, fill=col, width=w)
+            d.text((c[0] - reach * px + 6, c[1] - 8), "territorio %d m" % reach, fill=(236, 228, 200), font=small)
         rs = panels[key]
         lineages = sorted({r["lineage"] for r in rs if r["kind"] == "anchor"})
         street = [to(float(r["x"]), float(r["z"])) for r in rs if r["kind"] == "street"]

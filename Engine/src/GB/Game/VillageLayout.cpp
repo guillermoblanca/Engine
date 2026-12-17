@@ -40,11 +40,36 @@ namespace GB
 		if (section == doc.end()) return {};
 		if (!section->is_object()) return "layouts: expected an object";
 		for (const auto& [key, v] : section->items())
-			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess" && key != "fieldSouth" && key != "fieldWater") return "layouts: unknown key '" + key + "'";
+			if (key != "default" && key != "grammars" && key != "note" && key != "bias" && key != "hysteresis" && key != "reassess" && key != "fieldSouth" && key != "fieldWater" && key != "growth") return "layouts: unknown key '" + key + "'";
 		VillageLayoutRules r = live;
 		std::string error;
 		if (!Number(*section, "bias", r.Bias, 0.0f, 0.9f, error, "layouts") || !Number(*section, "hysteresis", r.Hysteresis, 0.0f, 5.0f, error, "layouts")
 			|| !Number(*section, "fieldSouth", r.FieldSouth, 0.0f, 1.0f, error, "layouts") || !Number(*section, "fieldWater", r.FieldWater, 0.0f, 1.0f, error, "layouts")) return error;
+		if (const auto g = section->find("growth"); g != section->end())
+		{
+			if (!g->is_object()) return "layouts.growth: expected { from, perPerson, most, zones }";
+			for (const auto& [key, v] : g->items()) if (key != "from" && key != "perPerson" && key != "most" && key != "zones" && key != "quarters" && key != "note") return "layouts.growth: unknown key '" + key + "'";
+			if (const auto q = g->find("quarters"); q != g->end())
+			{
+				if (!q->is_object()) return "layouts.growth.quarters: expected { from, size, gap, radius }";
+				for (const auto& [key, v] : q->items()) if (key != "from" && key != "size" && key != "gap" && key != "radius" && key != "note") return "layouts.growth.quarters: unknown key '" + key + "'";
+				float qf = static_cast<float>(r.QuarterFrom), qs = static_cast<float>(r.QuarterSize);
+				if (!Number(*q, "from", qf, 0.0f, 1000.0f, error, "layouts.growth.quarters") || !Number(*q, "size", qs, 1.0f, 100.0f, error, "layouts.growth.quarters")
+					|| !Number(*q, "gap", r.QuarterGap, 0.0f, 200.0f, error, "layouts.growth.quarters") || !Number(*q, "radius", r.QuarterRadius, 2.0f, 100.0f, error, "layouts.growth.quarters")) return error;
+				r.QuarterFrom = static_cast<int>(qf);
+				r.QuarterSize = static_cast<int>(qs);
+			}
+			float from = static_cast<float>(r.GrowFrom);
+			if (!Number(*g, "from", from, 0.0f, 10000.0f, error, "layouts.growth") || !Number(*g, "perPerson", r.GrowPerPerson, 0.0f, 100.0f, error, "layouts.growth")
+				|| !Number(*g, "most", r.GrowMost, 0.0f, 1000.0f, error, "layouts.growth")) return error;
+			r.GrowFrom = static_cast<int>(from);
+			if (const auto z = g->find("zones"); z != g->end())
+			{
+				if (!z->is_array()) return "layouts.growth.zones: an array of zones";
+				r.GrowZones.clear();
+				for (const Json& n : *z) { if (!n.is_string()) return "layouts.growth.zones: an array of zones"; r.GrowZones.push_back(n.get<std::string>()); }
+			}
+		}
 		if (const auto m = section->find("reassess"); m != section->end())
 		{
 			if (!m->is_array()) return "layouts.reassess: an array of people counts, rising";
@@ -482,6 +507,7 @@ namespace GB
 	{
 		if (!f.Grammar) return f.Centre;
 		if (const glm::vec2* anchor = LayoutAnchor(f, def, lineage)) return *anchor;
+		if (f.HasQuarter && def.Shelter > 0 && (def.Housing.empty() || def.Housing == "family") && glm::distance(at, f.Quarter) > 1.0f) return f.Quarter;   // (a quarter's house faces its own middle)
 		glm::vec2 foot = f.Centre;
 		if (ShoreStreet(f)) foot = at + f.WaterDir * (f.ShoreDistance(at) - f.Grammar->StreetOffset);   // the street that follows the shore
 		else if (f.Grammar->Shape == "line") foot = f.Centre + f.Axis * glm::dot(at - f.Centre, f.Axis);
@@ -505,7 +531,17 @@ namespace GB
 	{
 		if (!f.Grammar) return glm::vec2(0.0f);
 		if (def.Layout.Band.y <= 0.0f && LayoutAnchor(f, def, lineage)) return f.Grammar->HomeBand;
-		return LayoutBandOf(*f.Grammar, def);
+		glm::vec2 band = LayoutBandOf(*f.Grammar, def);
+		if (f.Grow > 0.0f && band.y > 0.0f)
+		{
+			const std::string zone = LayoutZoneOf(def);
+			if (std::find(f.GrowZones.begin(), f.GrowZones.end(), zone) != f.GrowZones.end())
+			{
+				if (zone == "defense") band.x += f.Grow;   // (the walls go out with the edge)
+				band.y += f.Grow;
+			}
+		}
+		return band;
 	}
 
 	float FieldWayScore(const VillageLayoutRules& rules, const glm::vec2& dir, const glm::vec2& waterDir)
@@ -548,13 +584,63 @@ namespace GB
 		return -kRepelWeight * std::sqrt(std::max(0.0f, smoke)) + kSeekWeight * like + kResourceWeight * resource + kWorkWeight * work;
 	}
 
+	namespace
+	{
+		bool FamilyHome(const BuildingDef& d) { return d.Shelter > 0 && (d.Housing.empty() || d.Housing == "family") && LayoutZoneOf(d) == "homes"; }
+	}
+
+	bool LayoutQuarter(const LayoutFrame& f, const VillageLayoutRules& rules, glm::vec2& out)
+	{
+		if (!f.Grammar || rules.QuarterFrom <= 0 || f.Grammar->Shape == "grid" || f.Grammar->Shape == "clusters") return false;
+		const auto hb = f.Grammar->Bands.find("homes");
+		const float core = (hb != f.Grammar->Bands.end() ? hb->second.y : f.Grammar->HomeBand.y) + f.Grow;
+		std::vector<glm::vec2> homes, outside;
+		for (const auto& [d, p] : f.Around)
+			if (d && FamilyHome(*d)) { homes.push_back(p); if (glm::distance(p, f.Centre) > core + 0.5f * rules.QuarterGap) outside.push_back(p); }
+		if (static_cast<int>(homes.size()) < rules.QuarterFrom) return false;
+		// the quarters there are: the houses past the core, grouped (in the order they come)
+		struct Q { glm::vec2 Sum{ 0.0f }; int N = 0; glm::vec2 At() const { return Sum / static_cast<float>(N); } };
+		std::vector<Q> quarters;
+		for (const glm::vec2& p : outside)
+		{
+			Q* in = nullptr;
+			for (Q& q : quarters) if (glm::distance(q.At(), p) < 2.0f * rules.QuarterRadius) { in = &q; break; }
+			if (!in) { quarters.push_back({}); in = &quarters.back(); }
+			in->Sum += p;
+			++in->N;
+		}
+		const Q* fill = nullptr;   // the fullest one with room
+		for (const Q& q : quarters) if (q.N < rules.QuarterSize && (!fill || q.N > fill->N)) fill = &q;
+		if (fill) { out = fill->At(); return true; }
+		// a new one: of 16 ways round, the one with the most free ground, away from the water and from the other quarters
+		const float r = core + rules.QuarterGap;
+		const bool wet = glm::dot(f.WaterDir, f.WaterDir) > 1e-6f;
+		float best = -1e30f;
+		for (int i = 0; i < 16; ++i)
+		{
+			const float a = 6.2831853f * static_cast<float>(i) / 16.0f;
+			const glm::vec2 dir(std::cos(a), std::sin(a));
+			const glm::vec2 at = f.Centre + dir * r;
+			if (f.ShoreDistance && wet && glm::dot(dir, f.WaterDir) > 0.0f && f.ShoreDistance(at) < rules.QuarterRadius) continue;   // (not on the water)
+			float free = 30.0f;
+			for (const auto& [d, p] : f.Around) free = std::min(free, glm::distance(p, at));
+			for (const Q& q : quarters) free = std::min(free, 0.5f * glm::distance(q.At(), at));
+			float score = free - (wet ? 10.0f * std::max(0.0f, glm::dot(dir, f.WaterDir)) : 0.0f);
+			if (f.Grammar->Shape == "line") score += 8.0f * std::fabs(glm::dot(dir, f.Axis));   // (a street village grows along its street)
+			if (score > best) { best = score; out = at; }
+		}
+		return best > -1e29f;
+	}
+
 	float LayoutScoreIn(const LayoutFrame& f, const BuildingDef& def, const glm::vec2& at, const std::string& lineage)
 	{
 		if (!f.Grammar) return LayoutTradeScore(f, def, at);
 		const VillageGrammar& g = *f.Grammar;
 		const glm::vec2 band = LayoutBandIn(f, def, lineage);
 		float out = 0.0f;
-		if (band.y > 0.0f)
+		if (f.HasQuarter && FamilyHome(def))   // a house of a new quarter: near it, not in the core's band
+			out = 2.0f * std::max(0.0f, glm::distance(at, f.Quarter) - f.QuarterRadius);
+		else if (band.y > 0.0f)
 		{
 			const float d = LayoutDistance(f, def, at, lineage);
 			out = std::max(0.0f, band.x - d) + std::max(0.0f, d - band.y);
@@ -748,6 +834,7 @@ namespace GB
 		f.Axis = m_Axis;
 		f.Anchors = m_Anchors;
 		f.WaterDir = m_Facts.WaterDir;
+		f.GrowZones = rules.GrowZones;
 		if (m_Depth && glm::dot(f.WaterDir, f.WaterDir) > 1e-6f)
 			f.ShoreDistance = [depth = m_Depth, dir = f.WaterDir](const glm::vec2& p) { return MarchToWater(depth, p, dir); };
 		return f;
@@ -857,7 +944,7 @@ namespace GB
 		where.FaceCentre = LayoutFaces(*frame.Grammar, def);
 		where.Jitter = frame.Grammar->Jitter;
 		where.Skew = frame.Grammar->Skew;
-		if (where.FaceCentre && (frame.Grammar->Shape != "ring" || !frame.Anchors.empty()))
+		if (where.FaceCentre && (frame.Grammar->Shape != "ring" || !frame.Anchors.empty() || frame.HasQuarter))
 			where.FaceTarget = [frame, d = &def, lineage](const glm::vec2& p) { return LayoutTarget(frame, *d, p, lineage); };
 	}
 
