@@ -182,7 +182,7 @@ int GBTest_world_alerts(int, char**)
 		for (const Alert& a : board.All()) warLeft = warLeft || a.Kind == "war";
 		Check(!warLeft && board.All().empty(), "two and a half days of peace: the war goes; nothing holds: the board is empty");
 		Check(board.Text() == "no alerts", "and says so");
-		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0, homeless 0, stuck 0", "the count by kind: " + board.RaisedLine());
+		Check(board.RaisedLine() == "hunger 2, winter 3, war 1, extinct 0, inventor 1, split 1, field 0, homeless 0, stuck 0, research 0", "the count by kind: " + board.RaisedLine());
 	}
 
 	// ---- T369: a zone of the player's that is stopped is an important alert at the zone, with why; it goes when the zone works again

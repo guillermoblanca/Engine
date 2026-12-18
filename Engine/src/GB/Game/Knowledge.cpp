@@ -135,9 +135,12 @@ namespace GB
 	{
 		const TechDef* t = m_Techs ? m_Techs->Find(tech) : nullptr;
 		if (!t) return 0;
-		// a technology the data gave no step (the later eras: writing, forging...) is beyond the last step while the tree has steps
-		if (t->Tier < 0) return m_Techs->Rules.Tiers.empty() ? 0 : kMaxTier;
-		return t->Tier;
+		// a technology the data gave no step, or one past the last step of the rules (T432: the later eras, steps 5..12: writing, forging...),
+		// waits for the last step while the tree has steps (with none, kNoTierGate holds nothing back)
+		const std::vector<TierStep>& steps = m_Techs->Rules.Tiers;
+		if (steps.empty()) return t->Tier < 0 ? 0 : t->Tier;
+		const int last = steps.back().Tier;
+		return t->Tier < 0 ? last : std::min(t->Tier, last);
 	}
 
 	bool ClanKnowledge::RaiseTier(int tier)

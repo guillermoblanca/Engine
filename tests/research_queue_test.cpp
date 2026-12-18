@@ -294,6 +294,14 @@ int GBTest_research_queue(int, char**)
 		ResearchQueue bad;
 		Check(!bad.FromJson("{\"version\":2,\"queue\":[]}") && !bad.FromJson("{\"version\":1,\"queue\":[\"a\",\"a\"]}") && !bad.FromJson("{\"version\":1,\"queue\":[3]}"),
 			"(e) a bad section is refused");
+		// T432 (R6): when the queue got its first entry is saved with it ("since"), and an older save without it reads as 0
+		ResearchQueue since;
+		Check(since.FromJson("{\"version\":1,\"queue\":[\"beta\"],\"since\":1234.5}") && since.Since() == 1234.5, "(e) T432: since is read");
+		ResearchQueue again;
+		Check(again.FromJson(since.ToJson()) && again.Since() == 1234.5 && again.ToJson() == since.ToJson(), "(e) T432: and saved again the same");
+		Check(again.FromJson("{\"version\":1,\"queue\":[\"beta\"]}") && again.Since() == 0.0, "(e) T432: a save without it: 0");
+		Check(!again.FromJson("{\"version\":1,\"queue\":[\"beta\"],\"since\":\"x\"}"), "(e) T432: a since that is no number is refused");
+		Check(w.Tribe_.Research().Quiet(w.Tribe_.Context()) == 0.0, "(e) T432: off the player's clan nothing is quiet");
 	}
 
 	if (failures == 0) std::printf("research_queue: all checks passed\n");

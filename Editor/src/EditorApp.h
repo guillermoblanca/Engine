@@ -326,6 +326,8 @@ namespace GB::Editor
 			std::string BuildId, BuildLabel, BuildTip;   // the building that gives the seat ([Build ...]: `director hand place <id>`)
 			bool BuildOk = false;
 			std::string Ways;
+			std::string Pace;                  // T432 (R5): "at this pace: ~6 h" / "no pace yet: nobody has tried it" (GB/Game/ResearchPace.h)
+			std::vector<std::string> People;   // T432: each person's part, "Ana: 3 tries, +45 %", the furthest on first
 		};
 		ResearchProgressView ResearchProgressOf(const Tribe& t, const TechStatus& status, const std::string& tech) const;
 		void DrawResearchProgress(const Tribe& t, const TechStatus& status, const std::string& tech, float width, bool act, const std::string& closeTree,

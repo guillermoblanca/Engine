@@ -1266,7 +1266,7 @@ namespace GB::Editor
 					}
 			}
 			else if (done == "found_water_food") { add("group:food", 3.0f); add("group:drink", 3.0f); }
-			else if (done == "research_queued") add("group:research", 2.0f);
+			else if (done == "research_queued" || done == "post:researcher") add("group:research", 2.0f);
 		}
 		// the stock goals short of their number
 		for (const auto& [what, n] : t.Goals().All())

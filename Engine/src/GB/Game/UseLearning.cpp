@@ -115,6 +115,14 @@ namespace GB
 		return true;
 	}
 
+	bool UseLearning::Fed(const TribeContext& ctx)
+	{
+		const UseRules* use = Rules(ctx);
+		if (!use) return true;
+		const int alive = Alive(ctx);
+		return alive > 0 && static_cast<float>(ctx.Do.FoodIn(ctx.Store)) >= use->BasicsFood * static_cast<float>(alive);
+	}
+
 	float UseLearning::Pace(const TribeContext& ctx, const TribeMember& m)
 	{
 		const UseRules* use = Rules(ctx);

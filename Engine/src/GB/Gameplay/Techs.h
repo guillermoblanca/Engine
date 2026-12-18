@@ -134,7 +134,9 @@ namespace GB
 		std::vector<std::string> Techs;        // knowing one of them puts the clan in this age ("smelting")
 		bool operator==(const MaterialAge&) const = default;
 	};
-	constexpr int kMaxTier = 4;
+	// T432 (R7): 12, the technologies after the Neolithic (techs/later.json) have their steps 5..12; those past the last step of the rules
+	// (KnowledgeRules::Tiers, 4 today) open with it (ClanKnowledge::TierOf)
+	constexpr int kMaxTier = 12;
 	constexpr int kNoTierGate = 99;   // the open step when the rules have no steps: nothing is held back
 	// D77: the branches of the tree (TechDef::Branch).
 	const std::vector<std::string>& TechBranches();

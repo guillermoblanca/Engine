@@ -32,7 +32,7 @@ int GBTest_research_station(int, char**)
 	// ---- the data: the rule and the building that gives the station
 	const TechTree shipped = DefaultTechs();
 	const ResearchStationRule& rule = shipped.Rules.ResearchStation;
-	Check(rule.Station == "research" && rule.Without == 0.5f && rule.Seats == 2, "the shipped rule: station research, half without it, 2 seats");
+	Check(rule.Station == "research" && rule.Without == 0.75f && rule.Seats == 2, "the shipped rule: station research, 0.75 without it (T432, R4), 2 seats");
 	const std::map<std::string, BuildingDef> buildings = DefaultBuildings();
 	const auto lore = buildings.find("lore_stone");
 	Check(lore != buildings.end() && lore->second.Station == "research" && lore->second.Tech.empty(), "the lore stone gives the station research");

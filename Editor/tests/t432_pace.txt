@@ -1,0 +1,77 @@
+# T432 (PROPUESTA_INVESTIGACION_2026-12-17 R1, R3-R7): the pace of research in the colony, headless (Editor --shell --hidden --step=60 --script=<this>).
+# An hour of game is 3000 ticks (a day 1200 s). (A) No post, Ana and Biel with Knowledge 1 and basketry queued with its materials at hand (20 reed,
+# 4 branch, as t431 (A)): the queue's first entry is worth 0.9 to them and, with food in the store, the fire and the beds the clan lacks put it off
+# only to 0.75 (R1), so they sit down to it: the first try in the first hour and basketry learnt at 4.2 hours of game (on master: the first try
+# after 2.25 hours, 44 % at 4 hours; the proposal's aim was under 3 hours: not met, each person works it out on its own, ~50 s a try and its
+# wait at the camp, 3 tries). (B) A technology of tier
+# 3 (tally marks: storytelling known, bone at hand, the tier opened) with Ana the researcher; the Knowledge card's pace ("at this pace") and each
+# person's part (R5). (C) The tutorial's two missions after the research queue (R6): someone as Researcher, then the lore stone. (D) The alert
+# when the queue goes a day with something to research and no try. The captures: the Knowledge tab with the pace, the tutorial's mission.
+shell new preset nomad
+wait 30
+lang es
+# ---- (A) no post, two people with Knowledge 1
+qa expect "game research add basketry" "basketry added"
+qa expect "economy give reed 20" "20 reed in the main store"
+qa expect "economy give branch 4" "4 branch in the main store"
+qa expect "game priority Ana knowledge 1" "Ana: knowledge 1"
+qa expect "game priority Biel knowledge 1" "Biel: knowledge 1"
+qa expect "colony research why basketry" "Sin ritmo todavía: nadie la ha intentado"
+advance 4500
+qa expect "tribe log 400" "(Ana|Biel) \(\w+\) (tries to work out Basketry|discovers Basketry)"
+qa expect "colony research why basketry" "A este paso: ~\d+ (min|h)\n(Ana|Biel|Dan|Eli): (1 intento|\d+ intentos), \+\d+ %"
+advance 9000
+qa expect "game research why basketry" "^basketry: the clan knows it"
+echo t432 (A) done
+# ---- (B) tier 3 with a researcher, and the Knowledge card's pace
+shell new preset nomad
+wait 30
+qa expect "knowledge tier colony 3" "tier 3 open"
+qa expect "knowledge grant colony storytelling" "now knows storytelling"
+qa expect "economy give bone 20" "20 bone in the main store"
+qa expect "game research add tally_marks" "tally_marks added"
+qa expect "game post Ana researcher" "^Ana is the clan's researcher now"
+advance 6000
+qa expect "colony research why tally_marks" "A este paso: ~\d+ (min|h|días)\n(Ana|Biel|Dan|Eli): (1 intento|\d+ intentos), \+\d+ %"
+colony tab research
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t432/01_knowledge_pace.png
+colony tab off
+advance 21000
+qa expect "game research why tally_marks" "^tally_marks: the clan knows it"
+echo t432 (B) done
+# ---- (C) the tutorial: someone as Researcher, then the lore stone
+shell new preset nomad
+wait 30
+qa expect "colony tutorial step 10" "^tutorial on, step 10/12 researcher: Put someone as Researcher \(done: post:researcher, 0/1"
+wait 5
+shot_ui D:/__game_engine__/documentation/img/t432/02_tutorial_researcher.png
+qa expect "game post Biel researcher" "^Biel is the clan's researcher now"
+qa expect "colony tutorial" "\(done: post:researcher, 1/1"
+qa expect "colony tutorial step 11" "^tutorial on, step 11/12 lore_stone: Raise the lore stone \(done: built:lore_stone, 0/1"
+qa expect "settlement raise lore_stone" "^Lore stone 1 stands"
+qa expect "colony tutorial" "\(done: built:lore_stone, 1/1"
+qa expect "colony tutorial off" "^tutorial off"
+echo t432 (C) done
+# ---- (D) the alert: storytelling queued and nobody may research (Knowledge "-" for everyone) for a day of game. Storytelling is learnt
+# only by trying or by lessons (no use, no watching): basketry was learnt by using the baskets near the end of the day, which empties the queue
+shell new preset nomad
+wait 30
+qa expect "game research add storytelling" "storytelling added"
+game priority Ana knowledge -
+game priority Biel knowledge -
+game priority Dan knowledge -
+game priority Eli knowledge -
+advance 30000
+wait 3
+qa expect "game research quiet" "^research quiet [1-9]\d\d s of 1200"
+qa expect "observer alerts" "stuck \d+, research 0"
+# (to 1210 s, just past the day: near 1250 s a fifth member, Mara, joins without the "-" and tries storytelling, which ends the quiet)
+advance 42600
+wait 3
+qa expect "game research quiet" "^research quiet (1[2-9]\d\d|[2-9]\d\d\d) s of 1200"
+qa expect "observer alerts" "important research \[research:\d+\]: [^\n]*nobody researches: put someone as Researcher"
+qa expect "observer alerts" "raised so far: [^\n]*research 1"
+qa expect "lang missing" "^0 texts of the interface without translation"
+echo t432: research pace, the Knowledge card's pace, the tutorial's missions and the alert
+quit

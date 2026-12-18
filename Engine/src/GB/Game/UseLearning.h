@@ -55,6 +55,8 @@ namespace GB
 		// The basics are covered (Use.Basics).
 		static bool Basics(const TribeContext& ctx);
 		static bool Basics(const Tribe& t);
+		// T432: the food part of the basics holds (the store has Use.BasicsFood a head), whatever the fire and the beds
+		static bool Fed(const TribeContext& ctx);
 		// How fast `m` learns by use and by experimenting: the society's factor on Use.Effect (its curiosity, the clan's inquiry), within
 		// Use.PaceMin..PaceMax. Curiosity says how much one tries; the intellect, how far one gets (Intellect).
 		static float Pace(const TribeContext& ctx, const TribeMember& m);

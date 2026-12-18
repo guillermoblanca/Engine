@@ -6,8 +6,8 @@
 shell new preset nomad
 wait 30
 # ---- the tutorial: the fire's step names the wood the clan knows
-qa expect "colony tutorial" "^tutorial on, step 1/10"
-qa expect "colony tutorial step 5" "^tutorial on, step 5/10 fire"
+qa expect "colony tutorial" "^tutorial on, step 1/12"
+qa expect "colony tutorial step 5" "^tutorial on, step 5/12 fire"
 wait 5
 qa expect "colony links tutorial" "^  \d+ tutorial -> item:wood 'madera'$"
 shot_ui D:/__game_engine__/documentation/img/t421/03_tutorial.png

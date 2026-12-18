@@ -5,7 +5,7 @@
     "prereqBonus": 1.1, "missingPrereqFactor": 0.25,
     "intellectGene": "intellect", "defaultComplexity": 0.3, "graspFloor": 0.25, "graspSlope": 2.0,
     "leapYears": 500,
-    "researchStation": { "station": "research", "without": 0.5, "seats": 2 },
+    "researchStation": { "station": "research", "without": 0.75, "seats": 2 },
     "ages": [
       { "id": "stone", "name": "Stone age", "_doc": "2026-12-15: the ages of the material (no eras, T181: nothing waits for them). The clan is in the last age of which it knows a technology; it sends prospectors for the materials of the next one (MaterialAges, exploration.json expeditions.prospect) and reaches for its technology once one is found.", "materials": [ "flint" ], "techs": [ "flint_knapping" ] },
       { "id": "clay", "name": "Clay age", "materials": [ "clay" ], "techs": [ "pottery" ] },

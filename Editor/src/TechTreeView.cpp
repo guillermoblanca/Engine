@@ -1006,7 +1006,7 @@ namespace GB::Editor
 			// one the clan cannot name: no name, no buttons; where it comes after
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::BoneDim), "?  %s", L.Text("Something the clan does not know yet").c_str());
 			ImGui::TextWrapped("%s", (e.Hint.empty() ? L.Text("The clan must learn more before it can even think of it") : L.Text("It comes after {0}", techName(e.Hint))).c_str());
-			if (e.Tier > TechTiers::Open(t)) ImGui::TextWrapped("%s", L.Text("needs tier {0}", e.Tier).c_str());
+			if (const int need = TechTiers::Missing(t, pick); need > 0) ImGui::TextWrapped("%s", L.Text("needs tier {0}", need).c_str());   // (T432: one past the last step waits for it)
 			return;
 		}
 		const bool have = e.State == TechState::Known;

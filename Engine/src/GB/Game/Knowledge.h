@@ -100,7 +100,7 @@ namespace GB
 		// ---- T323 (ARBOL_TECNICO.md §11.4): the steps of the tree. The open step only grows (GB/Game/TechTiers.h works it out from the clan's
 		// goals and calls RaiseTier). Without steps in the rules (or without technologies) it is kNoTierGate: nothing is held back.
 		int OpenTier() const;
-		int TierOf(const std::string& tech) const;            // the technology's step (0 not in the tree; one with no tier: kMaxTier while the tree has steps, else 0)
+		int TierOf(const std::string& tech) const;            // the step it opens with (0 not in the tree; one with no tier or past the last step: the last step while the tree has steps, else its tier or 0)
 		bool TierOpen(const std::string& tech) const { return TierOf(tech) <= OpenTier(); }
 		// Opens the steps up to `tier` (never closes one): true when it went up.
 		bool RaiseTier(int tier);

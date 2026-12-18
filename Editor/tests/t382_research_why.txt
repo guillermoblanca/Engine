@@ -2,6 +2,9 @@
 # the tree's card draw it (`colony research why <tech>`, ResearchProgress.cpp): basketry queued, Ana researches first and works a fiber grass
 # (use). With no lore stone she sits down at the camp: who and where, the share by origin adding up to the bar (46 %: tries 1 +23 %, use +23 %),
 # "no research seat: it goes at half pace" and the way to raise one (the order of the build menu). Once a lore stone stands, the warning goes.
+# T432: at the camp a try goes at 75 % (knowledge.researchStation "without" 0.75), the pace and each person's part under the bar, and the
+# queue's first entry worth 0.9 to her: she sits down at the camp at ~2500 ticks and again at 6500-7000 with 23 % (one try); she had learnt
+# basketry by 17200. (`game order Ana use wild_fiber_grass_2` is refused before T432 too: the grass is 239 m away, the reach 35 m; so no use.)
 shell new custom temperate 5 2 3
 wait 30
 economy give branch 20
@@ -14,14 +17,13 @@ game priority Cleo fiber -
 game research add basketry
 game order Ana use wild_fiber_grass_2
 lang es
-qa expect "colony research why basketry" "^Nadie ahora: entre un intento y otro\n0 %: intentos 0, uso del material 0, observar 0, lecciones 0\n! Sin puesto de saber: va a la mitad\n\[Construir piedra de los mayores\] -> director hand place lore_stone\nAvanza cuando alguien se sienta a investigarla"
-# (T388: with the planner off in the player's clan her second sitting at the camp comes later: 16624-18124 ticks; 13200 before)
-advance 17200
-qa expect "colony research why basketry" "^Ana en el campamento\n46 %: intentos 1 \+23 %, uso del material \+23 %, observar 0, lecciones 0\n! Sin puesto de saber: va a la mitad\n"
+qa expect "colony research why basketry" "^Nadie ahora: entre un intento y otro\n0 %: intentos 0, uso del material 0, observar 0, lecciones 0\nSin ritmo todavía: nadie la ha intentado\n! Sin puesto de saber: va al 75 %\n\[Construir piedra de los mayores\] -> director hand place lore_stone\nAvanza cuando alguien se sienta a investigarla"
+advance 6800
+qa expect "colony research why basketry" "^Ana en el campamento\n23 %: intentos 1 \+23 %, uso del material 0, observar 0, lecciones 0\nA este paso: ~\d+ (min|h)\nAna: 1 intento, \+23 %\n! Sin puesto de saber: va al 75 %\n"
 qa expect "director hand place lore_stone" "placing lore_stone"
 qa expect "director hand off" "hand: empty"
 qa expect "settlement raise lore_stone" "^Lore stone [0-9]+ stands"
-qa expect "colony research why basketry" "^Ana en el campamento\n46 %: [^\n]*\n! En el campamento va a la mitad\nAvanza"
+qa expect "colony research why basketry" "^Ana en el campamento\n23 %: [^\n]*\nA este paso: [^\n]*\nAna: [^\n]*\n! En el campamento va al 75 %\nAvanza"
 qa expect "colony research why cordage" "^cordage: not being learnt \(cordage: the clan knows it\)$"
 qa expect "lang missing" "^0 texts of the interface without translation"
 echo research why: who and where, the share by origin and the seat, as the Knowledge tab draws it

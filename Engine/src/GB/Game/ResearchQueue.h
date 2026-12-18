@@ -86,6 +86,24 @@ namespace GB
 		// Tribe::UpdateGoals: drops the entries the clan knows (and ids the tree has not) and puts the researchable ones first, in order.
 		void Lead(TribeContext& ctx, std::vector<std::string>& goals);
 
+		// ---- T432 (documentation/01_diseno/PROPUESTA_INVESTIGACION_2026-12-17.md R1 and R6)
+		// R1, the tribe's hook on its "experiment" option (Tribe.cpp): in the player's clan (Player) a try of a queued technology is worth kWant,
+		// the first entry of the queue a member can try now (the option offers only that one: ClanKnowledge::NextExperiment, the queue first; the
+		// proposal's 0.6 for the second never comes up). Measured on master (T432): the queue's entries were already goals of the clan (0.9, not
+		// the 0.2 of curiosity), and what put them off was the basics the clan lacked (UseLearning::Room: no fire, no beds, little food: Use.Damp x
+		// curiosity, 0.15 at the nomad start; PROPUESTA_INVESTIGACION §1, 0 tries in 8 hours). So, with the clan's food in the store (UseLearning::
+		// Fed), the missing fire and beds put it off only down to kRoomFloor. A critical need, a direct order and the work table still go first
+		// (WorkPriorities); `trade`: the technology gives the tool of its trade (its want, higher, stays). True (and `want`, `room` changed) when it
+		// applies; the clans of the AI never.
+		static constexpr float kWant = 0.9f;
+		static constexpr float kRoomFloor = 0.75f;
+		bool Want(const TribeContext& ctx, const std::string& tech, bool trade, float& want, float& room) const;
+		// R6: how long (seconds of the tribe's clock) the player's clan has had something in the queue it can research now and nobody tried any:
+		// since the later of the last try of a living member (AgentKnowledge::NextTry, at or a little after its try) and the time the queue got its
+		// first entry (Since, saved). 0 off the player's clan or with nothing it can research now. WorldAlerts raises "research" past a day.
+		double Quiet(const TribeContext& ctx) const;
+		double Since() const { return m_Since; }
+
 		// ---- T412 (HOGARES_Y_SABER T412): the research posts, who the player assigned to which seat of a research station. Only the state
 		// lives here (saved with the queue); what it means (the seat, the rank of the work, the commands) is ResearchSeats'.
 		struct Post
@@ -104,9 +122,10 @@ namespace GB
 		bool DropPost(const std::string& member) { return m_Posts.erase(member) != 0; }
 
 		bool Empty() const { return m_Queue.empty() && m_Posts.empty(); }
-		void Reset() { m_Queue.clear(); m_Posts.clear(); }
+		void Reset() { m_Queue.clear(); m_Posts.clear(); m_Since = 0.0; }
 
-		// Saving (the tribe's "research" section, only written with a queue or a post; T412: "posts" only when there is one).
+		// Saving (the tribe's "research" section, only written with a queue or a post; T412: "posts" only when there is one; T432: "since" with a
+		// queue, version 1 still: a save without it counts from the start of the clock).
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
@@ -115,5 +134,6 @@ namespace GB
 		std::vector<std::string> m_Queue;   // technology ids, the first first
 		bool m_Player = false;              // T373: the player's clan in the colony mode (SetPlayer)
 		std::map<std::string, Post> m_Posts;   // T412: member -> its research seat
+		double m_Since = 0.0;                  // T432: when the queue got its first entry (the tribe's clock; Quiet)
 	};
 }

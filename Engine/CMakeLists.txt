@@ -167,6 +167,7 @@ add_library(GB_Sim STATIC
     src/GB/Game/WorkPriorities.cpp
     src/GB/Game/WorkPosts.cpp
     src/GB/Game/PostDuty.cpp
+    src/GB/Game/ResearchPace.cpp
     src/GB/Game/StockKeeper.cpp
     src/GB/Game/StockGoals.cpp
     src/GB/Game/Yard.cpp

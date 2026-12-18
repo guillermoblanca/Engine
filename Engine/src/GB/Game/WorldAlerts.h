@@ -38,6 +38,8 @@ namespace GB
 	//   stuck     important  T388: someone of the player's clan whose last Rules.StuckTrips trips could not get there, in a row (TribeMember::FailRun): one per
 	//                        person, naming where it could not get to and how many tries; critical once its thirst or its hunger is under
 	//                        Rules.StuckNeed. It goes when its tasks end well again (each halves the run). Never a clan of the AI
+	//   research important  T432: the player's research queue has had something it can research for a day of game and nobody tried any
+	//                        (ResearchQueue::Quiet): "nobody researches: put someone as Researcher". It goes with the next try. Never a clan of the AI
 	// The thresholds are data: the "alerts" section (assets/data/director.json), read by the editor and GBSim alike.
 	struct AlertRules
 	{
@@ -68,7 +70,7 @@ namespace GB
 		int Other = -1;                // war: the other clan; split: the new one
 		std::string ClanName, OtherName;   // as the clan world names them (the editor translates: "Clan 1" -> Roble)
 		AlertLevel Level = AlertLevel::Important;
-		float Value = 0.0f;            // hunger: days of food; winter: days short; war: clashes; extinct: the dead; inventor: discoveries; homeless: people; stuck: tries
+		float Value = 0.0f;            // hunger: days of food; winter: days short; war: clashes; extinct: the dead; inventor: discoveries; homeless: people; stuck: tries; research: days with no try
 		float Value2 = 0.0f;           // hunger, homeless: people alive; winter: days of food in hand; stuck: its lowest of thirst and hunger; war: unused
 		float Value3 = 0.0f;           // winter: days until the winter (0 in it); the others: unused
 		std::string Who, What;         // inventor: who and the line the log said; war, split: the last event's line; stuck: who and where it cannot get to
@@ -95,6 +97,7 @@ namespace GB
 		int Homeless = 0;                 // T372: the player's clan only: living people whose household has no house (T388: nor a spare bed)
 		struct StuckAlert { std::string Who, To; int Tries = 0; float Need = 100.0f; glm::vec2 At{ 0.0f }; };
 		std::vector<StuckAlert> Stuck;    // T388: the player's clan only: who failed its last trips in a row (all of them: the rules choose)
+		double ResearchQuiet = 0.0;       // T432: the player's clan only: seconds its research queue had something to research and nobody tried (ResearchQueue::Quiet)
 	};
 	struct AlertInput
 	{

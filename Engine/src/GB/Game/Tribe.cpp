@@ -1722,11 +1722,13 @@ namespace GB
 				const bool trade = !hasTool && def && std::find(def->Recipes.begin(), def->Recipes.end(), tool) != def->Recipes.end();
 				const std::vector<std::string>& goals = m_Knowledge.Goals();
 				const bool step = std::find(goals.begin(), goals.end(), tech) != goals.end();   // F5: the clan's next step (a building it needs, its fields)
-				const float want = trade ? 1.1f : step ? 0.9f : 0.2f;
+				float want = trade ? 1.1f : step ? 0.9f : 0.2f;
+				float room = UseLearning::Room(*this, m);
+				const bool queued = m_Colony->Research.Want(Context(), tech, trade, want, room);   // T432 (R1): the player's queue (ResearchQueue.h)
 				o.Score = want * reach;
-				Factor(o, trade ? "needs it for its tool" : step ? "the clan's next step" : "curiosity", want);
+				Factor(o, trade ? "needs it for its tool" : queued ? "the research queue" : step ? "the clan's next step" : "curiosity", want);
 				Factor(o, "distance", reach);
-				if (const float room = UseLearning::Room(*this, m); room < 1.0f) { o.Score *= room; Factor(o, "survival first", room); }   // T181: a priority, not a block
+				if (room < 1.0f) { o.Score *= room; Factor(o, "survival first", room); }   // T181: a priority, not a block
 				o.Note = "has what the " + (recipe.empty() ? tech : recipe) + " needs and does not know " + m_Knowledge.Name(tech);
 				ResearchSeats::Weigh(Context(), m, o);   // T412: a posted member's try is worth its post (its rank: WorkPriorities)
 				opts.push_back(o);

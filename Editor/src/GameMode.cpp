@@ -13,6 +13,7 @@
 #include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/Quarrying.h"
+#include "GB/Game/ResearchQueue.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechVerbs.h"
 #include "GB/Game/Transplant.h"
@@ -935,6 +936,17 @@ namespace GB::Editor
 		if (sub == "research" && a.size() >= 2 && (a[1] == "seat" || a[1] == "seats")) { const Clan* sc = m_Clans.Find(HandClan()); if (!sc || !sc->Folk) return { false, "no clan of yours" }; const ResearchSeats::Reply r = ResearchSeats::Command(*sc->Folk, std::vector<std::string>(a.begin() + 1, a.end())); return { r.Ok, r.Text }; }
 		// T380: `game research why <tech>`: what moved it on, by origin, and who is on it now and where (GB/Game/ResearchSeats.h), read only
 		if (sub == "research" && a.size() >= 2 && a[1] == "why") { if (a.size() != 3) return { false, "usage: game research why <tech>" }; const Clan* yc = m_Clans.Find(HandClan()); if (!yc || !yc->Folk) return { false, "no clan of yours" }; return { true, ResearchSeats::Why(*yc->Folk, a[2]) }; }
+		// T432: `game research quiet`: how long the queue has had something to research and no try (ResearchQueue::Quiet; WorldAlerts' "research" past a day)
+		if (sub == "research" && a.size() == 2 && a[1] == "quiet")
+		{
+			const Clan* qc = m_Clans.Find(HandClan());
+			if (!qc || !qc->Folk) return { false, "no clan of yours" };
+			const Tribe& t = *qc->Folk;
+			char b[160];
+			std::snprintf(b, sizeof b, "research quiet %.0f s of %.0f (since %.0f, now %.0f%s)", t.Research().Quiet(t.Context()), static_cast<double>(t.Config.Needs.DaySeconds),
+				t.Research().Since(), t.Time(), t.Research().Player() ? "" : ", not the player's clan");
+			return { true, b };
+		}
 		// T324: the research queue of the player's clan (Gameplay/EditorColonyWork.cpp); `game research <tech>|none` below is still the clan's aim
 		if (sub == "research" && (a.size() == 1 || a[1] == "add" || a[1] == "remove" || a[1] == "clear" || a[1] == "top" || a[1] == "move")) return ResearchCommand(std::vector<std::string>(a.begin() + 1, a.end()));
 		if (sub == "site")

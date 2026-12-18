@@ -1523,7 +1523,23 @@ namespace GB::Editor
 			}
 			return { true, s };
 		}
-		return { false, "ai debug [on|off] | status [name] | memory <name> | scream <name>" };
+		if (sub == "factors" && a.size() > 2)   // T432: the factors of its last options of one kind ("ai factors Ana experiment")
+		{
+			std::string s = member->Name + " " + a[2] + ":";
+			bool any = false;
+			for (const UtilityOption& o : member->Mind.Options)
+			{
+				if (o.Kind != a[2]) continue;
+				any = true;
+				char b[64];
+				std::snprintf(b, sizeof b, " %s=%.2f [", o.Target.c_str(), static_cast<double>(o.Score));
+				s += b;
+				for (const ScoreFactor& f : o.Factors) { std::snprintf(b, sizeof b, " %s %.2f;", f.Name.c_str(), static_cast<double>(f.Value)); s += b; }
+				s += " ]";
+			}
+			return { true, any ? s : s + " none" };
+		}
+		return { false, "ai debug [on|off] | status [name] | factors <name> <kind> | memory <name> | scream <name>" };
 	}
 
 	// H11: what the members and the clan know (GB/Game/Knowledge.h); `grant` teaches a technology at once, for trying things out.
@@ -1559,6 +1575,15 @@ namespace GB::Editor
 			}
 			return { true, "the colony's clan now knows " + a[2] + (s.empty() ? std::string() : " (" + s + ")") };
 		}
+		if (sub == "tier" && a.size() > 2 && a[1] == "colony")   // T432: opens the steps of the tree up to <n> for the player's clan (a try, a script)
+		{
+			Tribe* t = const_cast<Tribe*>(ColonyTribe());
+			if (!t) return { false, "no colony: director colony on, and a world with clans" };
+			int tier = 0;
+			try { tier = std::stoi(a[2]); } catch (...) { return { false, "usage: knowledge tier colony <n>" }; }
+			t->Knowledge().RaiseTier(tier);   // (the clan's goals take it at its next plan)
+			return { true, "the colony's clan has tier " + std::to_string(t->Knowledge().OpenTier()) + " open" };
+		}
 		if (m_Tribe.Members().empty()) return { false, "no tribe (tribe build [model.fbx])" };
 		if (sub == "status")
 		{
@@ -1574,7 +1599,7 @@ namespace GB::Editor
 			if (!error.empty()) return { false, error };
 			return { true, (a[1] == "clan" ? std::string("the whole clan") : a[1]) + " now knows " + k.Name(a[2]) };
 		}
-		return { false, "knowledge status [name|clan] | grant <name|clan|colony> <tech> | techs" };
+		return { false, "knowledge status [name|clan] | grant <name|clan|colony> <tech> | tier colony <n> | techs" };
 	}
 
 	namespace

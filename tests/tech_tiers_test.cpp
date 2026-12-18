@@ -240,7 +240,7 @@ int GBTest_tech_tiers(int, char**)
 		TechTree bad;
 		Check(!LoadTechs(R"({ "techs": [ { "id": "a", "tier": 1, "requires": [], "recipes": [] } ] })", bad).empty(), "(a) a tier without a branch is refused");
 		Check(!LoadTechs(R"({ "techs": [ { "id": "a", "tier": 1, "branch": "magic", "requires": [], "recipes": [] } ] })", bad).empty(), "(a) a branch out of the list is refused");
-		Check(!LoadTechs(R"({ "techs": [ { "id": "a", "tier": 7, "branch": "lore", "requires": [], "recipes": [] } ] })", bad).empty(), "(a) a tier above 4 is refused");
+		Check(!LoadTechs(R"({ "techs": [ { "id": "a", "tier": 13, "branch": "lore", "requires": [], "recipes": [] } ] })", bad).empty(), "(a) a tier above kMaxTier (12, T432) is refused");
 		Check(!LoadTechs(R"({ "knowledge": { "tiers": [ { "tier": 2, "goals": [ { "type": "fire" } ] } ] } })", bad).empty(), "(a) steps out of order are refused");
 		Check(!LoadTechs(R"({ "knowledge": { "tiers": [ { "tier": 1, "goals": [ { "type": "luck" } ] } ] } })", bad).empty(), "(a) an unknown goal type is refused");
 		const TechTree shipped = DefaultTechs();
@@ -252,7 +252,9 @@ int GBTest_tech_tiers(int, char**)
 			if (t.Branch.empty()) { all = false; std::fprintf(stderr, "  %s has a tier and no branch\n", id.c_str()); }
 			++counts[t.Tier];
 		}
-		std::printf("(a) shipped: %zu techs; by tier 0..4: %d %d %d %d %d; %zu steps\n", shipped.Techs.size(), counts[0], counts[1], counts[2], counts[3], counts[4], shipped.Rules.Tiers.size());
+		int past = 0;
+		for (int i = 5; i <= kMaxTier; ++i) past += counts[i];
+		std::printf("(a) shipped: %zu techs; by tier 0..4: %d %d %d %d %d, past 4: %d; %zu steps\n", shipped.Techs.size(), counts[0], counts[1], counts[2], counts[3], counts[4], past, shipped.Rules.Tiers.size());
 		Check(all, "(a) every shipped technology with a tier has a branch");
 		Check(shipped.Rules.Tiers.size() == 4, "(a) the shipped knowledge has four steps");
 	}
@@ -306,7 +308,10 @@ int GBTest_tech_tiers(int, char**)
 		Check(TechTiers::Open(none.Tribe_) == kNoTierGate && TechTiers::Missing(none.Tribe_, "gamma") == 0 && none.Tribe_.Knowledge().CanInvent("Ana", "gamma"), "(e) a tree without steps holds nothing back");
 		Camp later;
 		later.Tree.Techs["gamma"].Tier = -1;   // (a technology with no tier in a tree with steps: a later era)
-		Check(later.Tribe_.Knowledge().TierOf("gamma") == kMaxTier && TechTiers::Missing(later.Tribe_, "gamma") == kMaxTier, "(e) a technology with no tier waits for the last step");
+		const int last = later.Tree.Rules.Tiers.back().Tier;   // (T432: the last step of the rules, no longer kMaxTier)
+		Check(later.Tribe_.Knowledge().TierOf("gamma") == last && TechTiers::Missing(later.Tribe_, "gamma") == last, "(e) a technology with no tier waits for the last step");
+		later.Tree.Techs["gamma"].Tier = kMaxTier;
+		Check(later.Tribe_.Knowledge().TierOf("gamma") == last, "(e) T432: and so does one past the last step (the later eras, 5..12)");
 		Check(TechTiers::Text(none.Tribe_) == "no tiers", "(e) Text says so");
 	}
 

@@ -1,6 +1,7 @@
 // T324: the player's research queue (see ResearchQueue.h).
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/UseLearning.h"
 #include "GB/Gameplay/Techs.h"
 #include <algorithm>
 #include <cmath>
@@ -83,6 +84,7 @@ namespace GB
 		if (ctx.Knowledge.Clan().count(tech)) return { false, "the clan already knows " + tech };
 		if (std::find(m_Queue.begin(), m_Queue.end(), tech) != m_Queue.end()) return { false, tech + " is already in the research queue" };
 		if (m_Queue.size() >= kMost) return { false, "the research queue is full (" + std::to_string(kMost) + ")" };
+		if (m_Queue.empty()) m_Since = ctx.Time;   // T432: the clock of Quiet starts with the first entry
 		m_Queue.push_back(tech);
 		ctx.ColonyDo->UpdateGoals();
 		std::string text = "research queue: " + tech + " added (" + std::to_string(m_Queue.size()) + " in the queue)";
@@ -238,9 +240,30 @@ namespace GB
 			if (Researchable(ctx, tech) && std::find(goals.begin(), goals.end(), tech) == goals.end()) goals.push_back(tech);
 	}
 
+	bool ResearchQueue::Want(const TribeContext& ctx, const std::string& tech, bool trade, float& want, float& room) const
+	{
+		if (!m_Player || std::find(m_Queue.begin(), m_Queue.end(), tech) == m_Queue.end()) return false;
+		// (the technology offered is the first of the queue this member can try now: ClanKnowledge::NextExperiment goes through the goals, the
+		// queue's entries first and in order, and skips those whose materials it lacks)
+		want = trade ? std::max(want, kWant) : kWant;   // (the need of its trade's tool, worth more, stays)
+		if (UseLearning::Fed(ctx)) room = std::max(room, kRoomFloor);   // (with food short, survival first as before)
+		return true;
+	}
+
+	double ResearchQueue::Quiet(const TribeContext& ctx) const
+	{
+		if (!m_Player || m_Queue.empty() || Current(ctx).empty()) return 0.0;
+		double last = m_Since;
+		for (const TribeMember& m : ctx.Members)
+			if (!m.Dead)
+				if (const AgentKnowledge* a = ctx.Knowledge.Of(m.Name)) last = std::max(last, a->NextTry);
+		return std::max(0.0, ctx.Time - last);
+	}
+
 	std::string ResearchQueue::ToJson() const
 	{
 		Json j{ { "version", 1 }, { "queue", m_Queue } };
+		if (!m_Queue.empty()) j["since"] = m_Since;   // T432
 		if (!m_Posts.empty())   // T412 (absent in older saves: nobody posted)
 		{
 			Json posts = Json::array();
@@ -275,8 +298,15 @@ namespace GB
 				posts[member] = std::move(post);
 			}
 		}
+		double since = 0.0;
+		if (const auto at = j.find("since"); at != j.end())   // T432 (absent in older saves: from the start of the clock)
+		{
+			if (!at->is_number()) return false;
+			since = at->get<double>();
+		}
 		m_Queue = std::move(queue);
 		m_Posts = std::move(posts);
+		m_Since = since;
 		return true;
 	}
 }

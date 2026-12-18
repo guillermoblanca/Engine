@@ -1,7 +1,7 @@
 # T424 (MODO_COLONIA §4.3, "Trabajo recurrente"): recurring work in the colony, headless (Editor --shell --hidden --step=60 --script=<this>).
 # (A) stock goals: "keep 20 branch" posts a keep job the clan works till the store holds 20, and then stops (the log says so once); a goal of
 # something nobody knows where to find waits, and says so. (B) a post: Eli, the woodcutter, with food first in its table and materials last,
-# does only wood (and its needs) for a long while; a critical need takes it off for a moment and it comes back; a post with no work now (clay,
+# does only wood (and its needs) for a long while (in its working hours, T431); a critical need takes it off for a moment and it comes back; a post with no work now (clay,
 # that nobody knows where to find) leaves it to its table. Goals and posts outlive a save and a load. Captures: the Stock tab, Eli's card.
 shell new preset nomad
 wait 30
@@ -49,7 +49,11 @@ qa expect "game post Eli clay" "^Eli is the clan's clay digger now: clay first"
 advance 3600
 qa expect "tribe status" "Eli \(woodcutter\): (?!(gather|approach) [^,]*(tree|trunk|stump))(gather|approach|deposit|eat|drink)"
 qa expect "game post Eli woodcutter" "Eli is the clan's woodcutter now"
-# a long while (six minutes of game, a look every 10 s): while the store has room for wood (cap 40) only wood (a tree, a trunk, a stump),
+# T432: since T431 a post rules only the day part of the schedule (06:00 to the dusk at 18:00 in spring; at dusk and at night it lives as anyone
+# else), and this point is at about 14:00: the night goes by (18 hours) so the six hours of looks below fall from about 08:00 to 14:00
+advance 54000
+qa expect "ai status" "hour ([6-9]|1[01]) "
+# a long while (six hours of game, a look every 12 min): while the store has room for wood (cap 40) only wood (a tree, a trunk, a stump),
 # the store and its needs, never the food its table puts first; once the store is full of wood the post has no work now and it does
 # what its table says (the food, a talk)
 advance 600

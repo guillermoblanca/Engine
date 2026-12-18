@@ -12,6 +12,7 @@
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/Routes.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/WorkPriorities.h"
 #include "GB/World/Biome.h"
 #include "GB/World/Regions.h"
 #include <algorithm>
@@ -887,6 +888,13 @@ namespace GB::Editor
 			return p;
 		}
 		if (done == "research_queued") return single(!t.Research().Empty());   // a technology queued, or one being studied at its seats
+		if (done.rfind("post:", 0) == 0)   // T432: someone living holds that post ("post:researcher": WorkPosts)
+		{
+			const std::string post = done.substr(5);
+			bool yes = false;
+			for (const TribeMember& m : t.Members()) if (!m.Dead && t.WorkTable().Posts().Of(m.Name) == post) yes = true;
+			return single(yes);
+		}
 		if (done == "winter_ready")
 		{
 			// food: the meals in hand against what the living eat in economy.winterStock.days; fuel: the store's fuel (items' "fuel")

@@ -7,6 +7,7 @@
 // prints the same lines (the scripts check them). The button only queues commands.
 #include "EditorApp.h"
 #include "GameTheme.h"
+#include "GB/Game/ResearchPace.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/TechStatus.h"
 #include "GB/Game/ResearchQueue.h"
@@ -131,6 +132,21 @@ namespace GB::Editor
 		if (!x.Lead.empty() && !x.On.empty() && std::none_of(x.On.begin(), x.On.end(), [&](const ResearchSeats::Explanation::Now& n) { return n.Member == x.Lead; }) && sum > 0.0f)
 			v.Whose = L.Text("what {0} has, the furthest on", x.Lead);
 		v.Ways = L.Text("It moves on when someone sits down to research it; using its material speeds it up");
+		// ---- T432 (R5): the pace and each person's part (GB/Game/ResearchPace.h: an estimate from who works on it and its experiment)
+		const ResearchPace::Estimate rate = ResearchPace::Of(t, tech);
+		if (rate.Paced())
+		{
+			const double hours = rate.Seconds / std::max(1.0, static_cast<double>(rate.HourSeconds));
+			const std::string span = hours < 1.0 ? L.Text("~{0} min", std::max(10, static_cast<int>(std::lround(hours * 6.0)) * 10))
+				: hours < 48.0 ? L.Text("~{0} h", static_cast<int>(std::lround(hours))) : L.Text("~{0} days", static_cast<int>(std::lround(hours / 24.0)));
+			v.Pace = L.Text("at this pace: {0}", span);
+		}
+		else v.Pace = L.Text("no pace yet: nobody has tried it");
+		for (const ResearchPace::Person& p : rate.People)
+		{
+			const int share = static_cast<int>(std::lround(p.Share * 100.0f));
+			v.People.push_back(p.Tries == 1 ? L.Text("{0}: 1 try, +{1} %", p.Member, share) : L.Text("{0}: {1} tries, +{2} %", p.Member, p.Tries, share));
+		}
 		return v;
 	}
 
@@ -201,6 +217,15 @@ namespace GB::Editor
 				ImGui::SetTooltip("%s", tip.c_str());
 			}
 		}
+		// ---- T432 (R5): the pace, under the bar
+		if (!v.Pace.empty())
+		{
+			const ImVec2 a = ImGui::GetCursorScreenPos();
+			ImGui::Dummy(ImVec2(width, lineH + 2.0f));
+			float tx = a.x;
+			if (IconAt(dl, "time", tx, a.y, lineH + 2.0f, 0xFFFFFFFF)) tx += lineH + 6.0f;
+			dl->AddText(ImVec2(tx, a.y + 1.0f), T::Ochre, fit(Lang::Cap(v.Pace), a.x + width - tx).c_str());
+		}
 		// ---- the origins, in two columns
 		{
 			const float colW = std::floor((width - 8.0f) * 0.5f);
@@ -220,6 +245,15 @@ namespace GB::Editor
 			}
 		}
 		if (!v.Whose.empty()) ImGui::TextDisabled("%s", fit(Lang::Cap(v.Whose), width).c_str());
+		// ---- T432 (R5): each person's part (each one works it out on its own: the furthest on is the bar)
+		if (!v.People.empty())
+		{
+			std::string line;
+			for (const std::string& p : v.People) line += (line.empty() ? "" : "  \xC2\xB7  ") + p;
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+			ImGui::TextUnformatted(line.c_str());
+			ImGui::PopTextWrapPos();
+		}
 		// ---- the seat
 		if (!v.Seat.empty())
 		{
@@ -264,6 +298,8 @@ namespace GB::Editor
 		std::string s = Lang::Cap(v.Now) + "\n" + v.TotalText + ":";
 		for (size_t i = 0; i < v.Parts.size(); ++i) s += (i ? ", " : " ") + v.Parts[i].Label + (v.Parts[i].Value.empty() ? std::string() : " " + v.Parts[i].Value);
 		if (!v.Whose.empty()) s += "\n" + Lang::Cap(v.Whose);
+		if (!v.Pace.empty()) s += "\n" + Lang::Cap(v.Pace);   // T432 (R5)
+		for (const std::string& p : v.People) s += "\n" + p;
 		if (!v.Seat.empty()) s += "\n! " + v.Seat;
 		if (!v.BuildId.empty()) s += "\n[" + v.BuildLabel + "] -> director hand place " + v.BuildId + (v.BuildOk ? std::string() : " (off: " + v.BuildTip + ")");
 		return { true, s + "\n" + v.Ways };
