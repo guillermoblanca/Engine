@@ -4,7 +4,7 @@
 # "no research seat: it goes at half pace" and the way to raise one (the order of the build menu). Once a lore stone stands, the warning goes.
 # T432: at the camp a try goes at 75 % (knowledge.researchStation "without" 0.75), the pace and each person's part under the bar, and the
 # queue's first entry worth 0.9 to her: she sits down at the camp at ~2500 ticks and again at 6500-7000 with 23 % (one try); she had learnt
-# basketry by 17200. (`game order Ana use wild_fiber_grass_2` is refused before T432 too: the grass is 239 m away, the reach 35 m; so no use.)
+# basketry by 17200. (`game order Ana use wild_fiber_grass_2` is refused since O5a 2f091df, before T432: the grass is 239 m away, the work reach 35 m; so no use.)
 shell new custom temperate 5 2 3
 wait 30
 economy give branch 20
