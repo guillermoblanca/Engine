@@ -21,7 +21,7 @@ namespace GB::Incremental
 			return static_cast<float>(n & 0x7fffffffu) / 2147483647.0f;
 		}
 
-		// A small bump field for the ground (value noise on a grid of `cell` metres), in [-1, 1].
+		// A small bump field (value noise on a grid of `cell` metres), in [-1, 1].
 		float Bumps(float x, float z, float cell, unsigned seed)
 		{
 			const float fx = x / cell, fz = z / cell;
@@ -33,72 +33,156 @@ namespace GB::Incremental
 			const float b = v(ix, iz + 1) + (v(ix + 1, iz + 1) - v(ix, iz + 1)) * sx;
 			return a + (b - a) * sz;
 		}
-	}
 
-	float CoastRadius(const IslandDesc& desc, float radius, float angle)
-	{
-		float n = 0.0f, weight = 0.0f;
-		for (unsigned k = 2; k <= 6; ++k)
+		// Distance from p to the segment ab, and where along it (0..1).
+		float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b, float& t)
 		{
-			const float a = 1.0f / static_cast<float>(k);
-			const float phase = Hash01(desc.Seed * 977u + k * 131u) * 6.2831853f;
-			n += a * std::sin(static_cast<float>(k) * angle + phase);
-			weight += a;
+			const glm::vec2 ab = b - a;
+			const float len2 = glm::dot(ab, ab);
+			t = len2 > 0.0f ? std::clamp(glm::dot(p - a, ab) / len2, 0.0f, 1.0f) : 0.0f;
+			return glm::length(p - (a + ab * t));
 		}
-		n /= weight;   // [-1, 1]
-		// the wander scales with the ring (fraction of the radius) but never closes the cove: at most a third of the islet's radius
-		return radius * (1.0f + desc.CoastNoise * n);
-	}
 
-	float IslandHeight(const IslandDesc& desc, int emerged, float x, float z)
-	{
-		const float d = std::hypot(x, z);
-		const float angle = std::atan2(z, x);
-		const int rings = static_cast<int>(desc.Rings.size());
-		emerged = std::clamp(emerged, 1, rings);
-		const float sea = desc.SeaLevel;
-
-		// land: each emerged ring a terrace at its own height, the step between two rings a slope of ~5 m where the old coast was (no trench:
-		// an inner ring's beach is gone once the next ring stands around it); the outermost ring rises from its coast over its beach, and the
-		// islet keeps its crown
-		const Ring& outer = desc.Rings[static_cast<size_t>(emerged - 1)];
-		const float coast = CoastRadius(desc, outer.Radius, angle);
-		if (d < coast)
+		// Metres inside a zone's ellipse (negative outside).
+		float ZoneInside(const Zone& z, glm::vec2 p)
 		{
-			float terrace = desc.Rings[0].Height;
-			for (int r = 1; r < emerged; ++r)
+			const float out = z.Outside(p);
+			if (out > 0.0f) return -out;
+			const float a = glm::radians(z.Rotation), c = std::cos(a), s = std::sin(a);
+			const glm::vec2 d = p - z.Center;
+			const glm::vec2 local{ d.x * c + d.y * s, -d.x * s + d.y * c };
+			const float e = std::sqrt((local.x * local.x) / (z.Radii.x * z.Radii.x) + (local.y * local.y) / (z.Radii.y * z.Radii.y));
+			return (1.0f - e) * std::min(z.Radii.x, z.Radii.y);
+		}
+
+		// The zones from the lowest to the highest: the higher shelf wins where two meet (its cliff stands over the lower one).
+		std::vector<const Zone*> ByHeight(const IslandDesc& desc)
+		{
+			std::vector<const Zone*> zones;
+			for (const Zone& z : desc.Zones) zones.push_back(&z);
+			std::stable_sort(zones.begin(), zones.end(), [](const Zone* a, const Zone* b) { return std::max(a->Height, a->Height2) < std::max(b->Height, b->Height2); });
+			return zones;
+		}
+
+		float PlanHeight(const IslandDesc& desc, const std::vector<const Zone*>& zones, glm::vec2 p)
+		{
+			// terraces: every point belongs to the zone it lies deepest in (or nearest to), so the island is a set of shelves; where two shelves
+			// meet, the step between them spans the narrower of their edges: a step of a metre or more over an edge of 2 m or less is a cliff
+			// the player cannot climb (the engine walks up to ~40 degrees), a smaller one is a gentle rise. The paths carve their ramps through.
+			const Zone* first = nullptr;
+			const Zone* second = nullptr;
+			float d1 = -1e9f, d2 = -1e9f;
+			for (const Zone* z : zones)
 			{
-				const float step = CoastRadius(desc, desc.Rings[static_cast<size_t>(r - 1)].Radius, angle);
-				terrace += (desc.Rings[static_cast<size_t>(r)].Height - terrace) * Smooth(step - 2.5f, step + 2.5f, d);
+				const float d = ZoneInside(*z, p);
+				if (d > d1) { second = first; d2 = d1; first = z; d1 = d; }
+				else if (d > d2) { second = z; d2 = d; }
 			}
-			const float rise = Smooth(0.0f, std::max(outer.Beach, 0.5f) * 2.5f, coast - d);
-			const float islet = CoastRadius(desc, desc.Rings[0].Radius, angle);
-			float h = terrace * rise * (1.0f + 0.25f * Smooth(coast, coast * 0.5f, d));   // a gentle rise inland
-			h += 0.6f * desc.Rings[0].Height * Smooth(islet * 0.8f, 0.0f, d) * rise;    // the islet's crown
-			h += 0.18f * Bumps(x, z, 6.0f, desc.Seed) + 0.08f * Bumps(x, z, 2.5f, desc.Seed + 7u);
-			return sea + std::max(h, 0.05f);
-		}
+			float h = first->HeightAt(p);
+			if (second)
+			{
+				// metres from the boundary: d1 - d2 over its gradient. Between two zones it grows about 2 m per metre, but beside both of them
+				// (two shelves seen from the same flank) it grows slowly, and taken raw it would spread the step into a walkable ramp
+				const float e = 0.25f;
+				auto gap = [&](glm::vec2 q) { return ZoneInside(*first, q) - ZoneInside(*second, q); };
+				const glm::vec2 grad{ (gap(p + glm::vec2(e, 0.0f)) - gap(p - glm::vec2(e, 0.0f))) / (2.0f * e), (gap(p + glm::vec2(0.0f, e)) - gap(p - glm::vec2(0.0f, e))) / (2.0f * e) };
+				const float across = (d1 - d2) / std::max(glm::length(grad), 0.25f);
+				const float edge = std::min(first->Edge, second->Edge);
+				const float t = 0.5f + 0.5f * Smooth(0.0f, edge * 0.5f, across);
+				h = second->HeightAt(p) + (h - second->HeightAt(p)) * t;
+			}
+			// small unevenness, none on the paths
+			float pathH = 0.0f;
+			const float path = PathInfluence(desc, p, &pathH);
+			h += (1.0f - path) * (0.12f * Bumps(p.x, p.y, 6.0f, desc.Seed) + 0.05f * Bumps(p.x, p.y, 2.3f, desc.Seed + 7u));
+			// the paths carved into it: the walked grade, whatever the shelves do
+			h += (pathH - h) * path;
+			// the stream's channel
+			if (desc.Stream.size() >= 2)
+			{
+				float d = 1e9f, t = 0.0f;
+				for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t));
+				const float half = desc.StreamWidth * 0.5f;
+				h -= desc.StreamDepth * Smooth(half + 0.9f, half * 0.4f, d);
+			}
 
-		// sea: a shallow shelf where the rings still to come lie, then the bed falls to SeaFloor
-		const float shelfDepth = 1.3f;
-		const Ring& last = desc.Rings.back();
-		const float lastCoast = CoastRadius(desc, last.Radius, angle);
-		const float drop = Smooth(0.0f, 3.0f, d - coast);   // the coast goes under in ~3 m
-		float h = sea + 0.05f - (0.05f + shelfDepth) * drop;
-		if (emerged < rings)
-			h -= 0.4f * Smooth(coast, lastCoast, d);   // the shelf deepens a little toward its outer edge
-		h -= (desc.SeaLevel - desc.SeaFloor - shelfDepth) * Smooth(lastCoast, lastCoast + 25.0f, d);
-		return h + 0.1f * Bumps(x, z, 8.0f, desc.Seed + 3u);
+			// the coast: beaches where a zone says so, cliffs elsewhere
+			float beach = 0.0f, shoal = 0.0f;   // shoal: the sandy shelf off a beach, fading out wide so its edge draws no line in the water
+			for (const Zone* z : zones)
+				if (z->Beach)
+				{
+					beach = std::max(beach, Smooth(desc.BeachWidth * 1.5f, 0.0f, z->Outside(p)));
+					shoal = std::max(shoal, Smooth(desc.BeachWidth * 6.0f, 0.0f, z->Outside(p)));
+				}
+			const float dc = CoastDistance(desc, p);
+			const float sea = desc.SeaLevel;
+			if (dc >= 0.0f)
+			{
+				const float width = desc.Cliff + (desc.BeachWidth - desc.Cliff) * beach;
+				return sea + 0.04f + (std::max(h, sea) - sea) * Smooth(0.0f, width, dc);
+			}
+			// the sea bed: a shallow sandy shelf off the beaches, deep water at the foot of the cliffs
+			const float shelf = 8.0f + 22.0f * shoal;
+			// at the foot of a cliff the bed drops at once past wading depth, so the sea is the edge and nobody walks round to the closed coasts
+			const float drop = 0.25f + 0.95f * (1.0f - beach);
+			return sea + 0.04f - (sea - desc.SeaFloor) * Smooth(0.0f, shelf, -dc) - drop * Smooth(0.0f, 2.0f, -dc) + 0.12f * Bumps(p.x, p.y, 8.0f, desc.Seed + 3u);
+		}
 	}
 
-	Heightmap BuildIslandHeightmap(const IslandDesc& desc, int emerged)
+	float CoastDistance(const IslandDesc& desc, glm::vec2 p)
 	{
-		Heightmap hm(desc.Resolution, desc.Size);
+		const std::vector<glm::vec2>& c = desc.Coast;
+		float d = 1e9f, t = 0.0f;
+		bool inside = false;
+		for (size_t i = 0, j = c.size() - 1; i < c.size(); j = i++)
+		{
+			d = std::min(d, SegmentDistance(p, c[j], c[i], t));
+			if ((c[i].y > p.y) != (c[j].y > p.y) && p.x < (c[j].x - c[i].x) * (p.y - c[i].y) / (c[j].y - c[i].y) + c[i].x)
+				inside = !inside;
+		}
+		float s = (inside ? d : -d) + desc.CoastWander * (0.7f * Bumps(p.x, p.y, 11.0f, desc.Seed + 51u) + 0.3f * Bumps(p.x, p.y, 4.0f, desc.Seed + 53u));
+		for (const Zone& z : desc.Zones)
+			if (z.Island) s = std::max(s, ZoneInside(z, p) + z.Edge);
+		return s;
+	}
+
+	float PathInfluence(const IslandDesc& desc, glm::vec2 p, float* height)
+	{
+		float best = 0.0f, bestH = 0.0f, bestD = 1e9f;
+		const float half = desc.PathWidth * 0.5f;
+		// at a hito's pass the path goes through a gorge: no shoulder, so the shelves' cliffs stand on both sides of the rubble and the only
+		// way on is through it (incremental_data walks the island to check that the closed zones stay closed)
+		float shoulder = desc.PathShoulder;
+		for (const Feature& pass : desc.Passes) shoulder = std::min(shoulder, desc.PathShoulder * Smooth(3.0f, 9.0f, glm::length(p - pass.At)));
+		shoulder = std::max(shoulder, 0.25f);
+		for (const Path& path : desc.Paths)
+			for (size_t i = 1; i < path.Points.size(); ++i)
+			{
+				float t = 0.0f;
+				const float d = SegmentDistance(p, path.Points[i - 1].At, path.Points[i].At, t);
+				if (d >= bestD) continue;
+				bestD = d;
+				best = d <= half ? 1.0f : Smooth(half + shoulder, half, d);
+				bestH = path.Points[i - 1].Height + (path.Points[i].Height - path.Points[i - 1].Height) * t;
+			}
+		if (height) *height = bestH;
+		return best;
+	}
+
+	float IslandHeight(const IslandDesc& desc, float x, float z)
+	{
+		return PlanHeight(desc, ByHeight(desc), WorldToPlan(x, z));
+	}
+
+	Heightmap BuildIslandHeightmap(const IslandDesc& desc)
+	{
+		Heightmap hm(desc.Resolution, desc.Size, PlanToWorld(desc.Center));
+		const std::vector<const Zone*> zones = ByHeight(desc);
 		for (uint32_t j = 0; j < desc.Resolution; ++j)
 			for (uint32_t i = 0; i < desc.Resolution; ++i)
 			{
-				const glm::vec2 p = hm.SamplePosition(i, j);
-				hm.At(i, j) = IslandHeight(desc, emerged, p.x, p.y);
+				const glm::vec2 w = hm.SamplePosition(i, j);
+				hm.At(i, j) = PlanHeight(desc, zones, WorldToPlan(w.x, w.y));
 			}
 		return hm;
 	}
@@ -136,7 +220,7 @@ namespace GB::Incremental
 		body.Mask.W = n;
 		body.Mask.H = n;
 		body.Mask.Cells = sea;
-		body.Center = { 0.0f, 0.0f };
+		body.Center = PlanToWorld(desc.Center);
 		body.Radius = ground.GetSize() * 0.75f;
 		size_t cells = 0;
 		float maxDepth = 0.0f;
@@ -159,48 +243,37 @@ namespace GB::Incremental
 		SurfaceLayer dry{ SurfaceLayerKind::Dry, std::vector<float>(count, 0.0f) };
 		SurfaceLayer sand{ SurfaceLayerKind::Sand, std::vector<float>(count, 0.0f) };
 		SurfaceLayer rock{ SurfaceLayerKind::Rock, std::vector<float>(count, 0.0f) };
-		// the vega's red clay: the engine's path layer (smooth earth; a kind after Forest makes the layers a partition), tinted to #A9714B
-		SurfaceLayer clay{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
-		int clayRing = -1;
-		for (size_t k = 0; k < desc.Rings.size(); ++k) if (desc.Rings[k].Id == desc.ClayRing) clayRing = static_cast<int>(k);
+		// the walked paths: the engine's path layer (a kind after Forest makes the layers a partition)
+		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
 		for (uint32_t j = 0; j < n; ++j)
 			for (uint32_t i = 0; i < n; ++i)
 			{
 				const size_t c = static_cast<size_t>(j) * n + i;
-				const glm::vec2 p = ground.SamplePosition(i, j);
+				const glm::vec2 w = ground.SamplePosition(i, j);
+				const glm::vec2 p = WorldToPlan(w.x, w.y);
 				const float above = ground.At(i, j) - desc.SeaLevel;
 				// the beach: low ground by the water, its upper edge wandering so the sand comes in tongues; all of the sea bed
 				const float edge = desc.SandRise * (1.0f + 0.45f * Bumps(p.x, p.y, 5.0f, desc.Seed + 11u));
 				const float s = 1.0f - Smooth(edge * 0.6f, edge, above);
-				const float slope = 1.0f - ground.GetNormal(p.x, p.y).y;
-				// limestone showing through: two scales of noise, so the patches are rounded, not the squares of one grid
+				const float slope = 1.0f - ground.GetNormal(w.x, w.y).y;
+				// limestone: the cliffs, and patches showing through (two scales of noise, so the patches are rounded)
 				const float field = 0.5f + 0.5f * (0.65f * Bumps(p.x, p.y, 7.0f, desc.Seed + 23u) + 0.35f * Bumps(p.x + 3.1f, p.y - 1.7f, 2.9f, desc.Seed + 29u));
 				const float patch = Smooth(1.0f - 1.6f * desc.RockPatches, 1.0f - desc.RockPatches, field);
 				const float r = std::max(Smooth(desc.RockSlope * 0.7f, desc.RockSlope, slope), 0.85f * patch);
-				// a partition: the weights sum to 1 (sand first, then rock out of what is left, dry grass the rest)
-				// the clay ring's ground: red clay in broad patches, away from its old inner coast and its beach
-				float mud = 0.0f;
-				if (clayRing > 0)
-				{
-					const float angle = std::atan2(p.y, p.x), d = std::hypot(p.x, p.y);
-					const float inner = CoastRadius(desc, desc.Rings[static_cast<size_t>(clayRing) - 1].Radius, angle);
-					const float outer = CoastRadius(desc, desc.Rings[static_cast<size_t>(clayRing)].Radius, angle);
-					const float band = Smooth(inner, inner + 3.0f, d) * (1.0f - Smooth(outer - 5.0f, outer - 2.0f, d));
-					const float blot = 0.5f + 0.5f * (0.7f * Bumps(p.x, p.y, 9.0f, desc.Seed + 41u) + 0.3f * Bumps(p.x, p.y, 3.0f, desc.Seed + 43u));
-					mud = band * Smooth(1.0f - desc.ClayShare - 0.15f, 1.0f - desc.ClayShare + 0.15f, blot);
-				}
+				const float walked = Smooth(0.7f, 0.97f, PathInfluence(desc, p)) * (1.0f - s);
+				// a partition: sand first, the path out of what is left, then rock, dry grass the rest
 				sand.Weights[c] = s;
-				rock.Weights[c] = (1.0f - s) * r * (1.0f - mud);
-				clay.Weights[c] = (1.0f - s) * mud;
-				dry.Weights[c] = (1.0f - s) * (1.0f - r) * (1.0f - mud);
+				path.Weights[c] = walked;
+				rock.Weights[c] = (1.0f - s - walked) * r;
+				dry.Weights[c] = (1.0f - s - walked) * (1.0f - r);
 			}
-		return { std::move(dry), std::move(sand), std::move(rock), std::move(clay) };
+		return { std::move(dry), std::move(sand), std::move(rock), std::move(path) };
 	}
 
-	IslandGround BuildIslandGround(const IslandDesc& desc, int emerged)
+	IslandGround BuildIslandGround(const IslandDesc& desc)
 	{
 		IslandGround g;
-		const Heightmap ground = BuildIslandHeightmap(desc, emerged);
+		const Heightmap ground = BuildIslandHeightmap(desc);
 		g.Water.SetLake(BuildSea(desc, ground));
 		HillParams recipe;
 		recipe.Seed = desc.Seed;
@@ -210,7 +283,7 @@ namespace GB::Incremental
 		if (!desc.Tint.empty())
 		{
 			auto tintOf = [&](const char* key) { const auto it = desc.Tint.find(key); return it == desc.Tint.end() ? glm::vec3(1.0f) : glm::vec3(it->second[0], it->second[1], it->second[2]); };
-			const glm::vec3 sand = tintOf("sand"), dry = tintOf("dry"), rock = tintOf("rock"), clay = tintOf("clay");
+			const glm::vec3 sand = tintOf("sand"), dry = tintOf("dry"), rock = tintOf("rock"), path = tintOf("path");
 			g.TerrainPtr->SetGroundTint([=](float, float, SurfaceLayerKind kind)
 			{
 				switch (kind)
@@ -218,12 +291,11 @@ namespace GB::Incremental
 				case SurfaceLayerKind::Sand: return sand;
 				case SurfaceLayerKind::Dry: return dry;
 				case SurfaceLayerKind::Rock: return rock;
-				case SurfaceLayerKind::Path: return clay;
+				case SurfaceLayerKind::Path: return path;
 				default: return glm::vec3(1.0f);
 				}
 			});
 		}
-		g.LandRadius = desc.Rings[static_cast<size_t>(std::clamp(emerged, 1, static_cast<int>(desc.Rings.size())) - 1)].Radius;
 		return g;
 	}
 }

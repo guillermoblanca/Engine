@@ -1,7 +1,8 @@
 // La isla que se hace sola (branch `incremental`): the content of assets/data/incremental loads and keeps its rules (GDD sections 4-6 and 11),
-// the economy formulas give the GDD's numbers, the island template raises the rings it should, and the placeholder visuals stay inside the
-// budgets of diseno-elementos.md 1 per element (at most 24 primitives, 40 for a big machine or building, 6 materials, 20000 triangles, only
-// the palette's colours), every machine moves, and every element stands on the land of its ring.
+// the economy formulas give the GDD's numbers, the island of level design v2 is a climb that keeps its promises (the paths at most 20 %
+// steep measured on the ground, the cave and the pine crowns seen from the sand, the far coast hidden from it, the first loaded trip short),
+// and the placeholder visuals stay inside the budgets of diseno-elementos.md 1 per element (at most 24 primitives, 40 for a big machine or
+// building, 6 materials, 20000 triangles, only the palette's colours), every machine moves, and every element stands on land in its zone.
 //     GBRenderTests incremental_data [content dir]
 #include "IncrementalData.h"
 #include "IslandShape.h"
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -71,12 +73,13 @@ int GBTest_incremental_data(int argc, char** argv)
 	const std::string error = content.Load(dir);
 	Expect(error.empty(), "content loads: " + error);
 	if (!error.empty()) return 1;
-	std::printf("content: %zu rings, %zu ages, %zu machines, %zu stations, %zu goals\n", content.Island.Rings.size(), content.Ages.size(),
-		content.Machines.size(), content.Stations.size(), content.Econ.Goals.size());
+	std::printf("content: %zu zones, %zu paths, %zu ages, %zu hitos, %zu machines, %zu stations, %zu goals\n", content.Island.Zones.size(),
+		content.Island.Paths.size(), content.Ages.size(), content.Econ.Hitos.size(), content.Machines.size(), content.Stations.size(), content.Econ.Goals.size());
 
-	// GDD 3: six rings from 18 m to 90 m
-	Expect(content.Island.Rings.size() == 6, "six rings");
-	Expect(std::fabs(content.Island.Rings.front().Radius - 18.0f) < 0.01f && std::fabs(content.Island.Rings.back().Radius - 90.0f) < 0.01f, "rings from 18 m to 90 m");
+	// instrucciones 2026-12-18 section 4: the five hitos and their prices
+	Expect(content.Econ.Hitos.size() == 5, "five hitos");
+	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("plank") && h->Cost.at("plank") == 90, "hito 1 costs 90 planks");
+	if (const Hito* h = content.FindHito("hito5")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 20000 && h->Cost.count("block") && h->Cost.at("block") == 30, "hito 5 costs 20000 coins and 30 blocks");
 
 	// GDD 6.1: cost of the n-th repeatable unit and the prestige multiplier
 	const Economy& ec = content.Econ;
@@ -87,32 +90,195 @@ int GBTest_incremental_data(int argc, char** argv)
 	Expect(std::fabs(ec.PrestigeMultiplier(64000.0) - 3.0f) < 1e-4f, "64000 coins: 1 + 0.25 * 8 = 3");
 	Expect(std::fabs(ec.OfflineMaxHours - 8.0f) < 1e-5f && std::fabs(ec.OfflineRate - 0.6f) < 1e-5f, "offline: 8 h at 60 %");
 
-	// the island template: only the islet stands out of the sea at the start; with every ring up, the coast is at 90 m
+	// the island, level design v2: a climb. The heights of the profile (isla-v2-perfil.png) stand where the zones are
 	const IslandDesc& is = content.Island;
 	const float sea = is.SeaLevel;
-	Expect(IslandHeight(is, 1, 0.0f, 0.0f) > sea + 1.0f, "the islet's centre stands over the sea");
-	Expect(IslandHeight(is, 1, is.SpawnX, is.SpawnZ) > sea, "the spawn is on dry land");
+	auto groundAt = [&](glm::vec2 plan) { const glm::vec2 w = PlanToWorld(plan); return IslandHeight(is, w.x, w.y); };
+	auto zoneHeight = [&](const char* id)
+	{
+		const Zone* z = is.FindZone(id);
+		Expect(z != nullptr, std::string("zone ") + id + " exists");
+		return z ? groundAt(z->Center) : 0.0f;
+	};
+	const float cala = zoneHeight("cala"), arbolitos = zoneHeight("arbolitos"), bosque = zoneHeight("bosque"), alta = zoneHeight("alta"),
+		cumbre = zoneHeight("cuspide");
+	std::printf("profile: cove %.1f, small pines %.1f, forest %.1f, upland %.1f, top %.1f m\n", cala, arbolitos, bosque, alta, cumbre);
+	Expect(cala < 2.0f && arbolitos > 6.5f && arbolitos < 9.5f && bosque > 9.0f && bosque < 11.5f && alta > 11.0f && alta < 13.5f && cumbre > 15.0f,
+		"the profile climbs: cove 0-2, small pines 7-9, forest 9-11, upland 11-13, top 16 m");
+	for (const Zone& z : is.Zones)
+		Expect(std::fabs(groundAt(z.Center) - z.HeightAt(z.Center)) < 1.2f || PathInfluence(is, z.Center) > 0.0f,
+			"zone " + z.Id + " stands at its height (" + std::to_string(groundAt(z.Center)) + " m against " + std::to_string(z.HeightAt(z.Center)) + ")");
+	const glm::vec2 spawn{ is.SpawnX, is.SpawnY };
+	Expect(groundAt(spawn) > sea + 0.05f && groundAt(spawn) < sea + 1.5f, "the spawn is on the cove's sand (" + std::to_string(groundAt(spawn)) + " m)");
 	for (const Placement& p : content.Layout)
-	{
-		const int ring = content.RingIndex(p.Ring);
-		Expect(IslandHeight(is, ring + 1, p.X, p.Z) > sea + 0.2f, p.Element + " at (" + std::to_string(p.X) + ", " + std::to_string(p.Z) + ") stands on the land of ring " + p.Ring);
-	}
-	int wetAt25 = 0, dryAt60 = 0;
-	for (int k = 0; k < 36; ++k)
-	{
-		const float a = 6.2831853f * static_cast<float>(k) / 36.0f;
-		if (IslandHeight(is, 1, 25.0f * std::cos(a), 25.0f * std::sin(a)) < sea) ++wetAt25;
-		if (IslandHeight(is, 6, 60.0f * std::cos(a), 60.0f * std::sin(a)) > sea) ++dryAt60;
-	}
-	Expect(wetAt25 == 36, "with only the islet, 25 m out is sea everywhere (" + std::to_string(wetAt25) + "/36)");
-	Expect(dryAt60 == 36, "with six rings, 60 m out is land everywhere (" + std::to_string(dryAt60) + "/36)");
-	Expect(IslandHeight(is, 1, 120.0f, 0.0f) < sea - 3.0f, "past the last ring the sea is deep");
+		Expect(IslandHeight(is, p.X, p.Z) > sea + 0.2f, p.Element + " at plan (" + std::to_string(p.X) + ", " + std::to_string(-p.Z) + ") stands on land");
 
-	const GB::Heightmap ground = BuildIslandHeightmap(is, 1);
+	// the paths: walkable, at most maxGrade measured on the ground every half metre (the zigzag of the slope, the stairs of the summit)
+	for (const Path& path : is.Paths)
+	{
+		float worst = 0.0f, worstAt = 0.0f, walked = 0.0f;
+		glm::vec2 prev = path.Points.front().At;
+		float prevH = groundAt(prev);
+		for (size_t i = 1; i < path.Points.size(); ++i)
+		{
+			const glm::vec2 a = path.Points[i - 1].At, b = path.Points[i].At;
+			const int steps = std::max(1, static_cast<int>(glm::length(b - a) / 0.5f));
+			for (int k = 1; k <= steps; ++k)
+			{
+				const glm::vec2 q = a + (b - a) * (static_cast<float>(k) / static_cast<float>(steps));
+				const float h = groundAt(q), run = glm::length(q - prev);
+				walked += run;
+				if (run > 0.0f && std::fabs(h - prevH) / run > worst) { worst = std::fabs(h - prevH) / run; worstAt = walked; }
+				prev = q;
+				prevH = h;
+			}
+		}
+		std::printf("path %-16s %5.1f m, steepest %4.1f %% at %.1f m\n", path.Id.c_str(), path.Length(), 100.0f * worst, worstAt);
+		Expect(worst <= is.MaxGrade + 0.03f, "path " + path.Id + " is at most " + std::to_string(static_cast<int>(is.MaxGrade * 100.0f)) + " % steep on the ground (" +
+			std::to_string(100.0f * worst) + " % at " + std::to_string(worstAt) + " m)");
+	}
+
+	// what the sand promises: from the spawn at eye height the closed cave and pine crowns are in sight; the far coast and the lighthouse are not
+	auto inSight = [&](glm::vec2 from, float fromH, glm::vec2 to, float toH)
+	{
+		const int steps = static_cast<int>(glm::length(to - from) / 0.5f);
+		for (int k = 1; k < steps; ++k)
+		{
+			const float t = static_cast<float>(k) / static_cast<float>(steps);
+			if (groundAt(from + (to - from) * t) > fromH + (toH - fromH) * t) return false;
+		}
+		return true;
+	};
+	const float eye = groundAt(spawn) + 1.7f;
+	for (const Feature& c : is.Caves)
+		if (c.Id == "cueva_silex") Expect(inSight(spawn, eye, c.At, groundAt(c.At) + 1.2f), "the closed cave of the slope is seen from the sand");
+	int crowns = 0;
+	for (const Placement& p : content.Layout)
+		if (p.Zone == "arbolitos" && p.Element == "pine" && inSight(spawn, eye, WorldToPlan(p.X, p.Z), IslandHeight(is, p.X, p.Z) + 4.8f * p.Scale)) ++crowns;
+	std::printf("pine crowns of the small pines seen from the sand: %d\n", crowns);
+	Expect(crowns >= 3, "pine crowns are seen from the sand (" + std::to_string(crowns) + ")");
+	if (const Zone* far = is.FindZone("otra_costa")) Expect(!inSight(spawn, eye, far->Center, groundAt(far->Center) + 1.7f), "the far coast is hidden from the sand");
+	if (const Zone* rocks = is.FindZone("faro")) Expect(!inSight(spawn, eye, rocks->Center, groundAt(rocks->Center) + 6.0f), "the lighthouse rocks are hidden from the sand");
+
+	// the first loaded trip: down the climb from where the small pines start to the workbench, about 35 m (11 s carrying at 3.2 m/s)
+	{
+		const Path* climb = is.Paths.empty() ? nullptr : &is.Paths.front();
+		const Zone* shelf = is.FindZone("arbolitos");
+		glm::vec2 bench{ 0.0f };
+		for (const Placement& p : content.Layout) if (p.Element == "workbench") bench = WorldToPlan(p.X, p.Z);
+		float along = 0.0f, atBench = -1.0f, atShelf = -1.0f, nearest = 1e9f;
+		for (size_t i = 1; climb && shelf && i < climb->Points.size(); ++i)
+		{
+			const glm::vec2 a = climb->Points[i - 1].At, b = climb->Points[i].At;
+			const int steps = std::max(1, static_cast<int>(glm::length(b - a) / 0.5f));
+			for (int k = 0; k < steps; ++k)
+			{
+				const glm::vec2 q = a + (b - a) * (static_cast<float>(k) / static_cast<float>(steps));
+				if (glm::length(q - bench) < nearest) { nearest = glm::length(q - bench); atBench = along; }
+				if (atShelf < 0.0f && shelf->Outside(q) <= 0.0f) atShelf = along;
+				along += glm::length(b - a) / static_cast<float>(steps);
+			}
+		}
+		const float trip = atShelf - atBench + nearest;
+		std::printf("first loaded trip: %.1f m from the small pines to the workbench, %.1f s carrying\n", trip, trip / 3.2f);
+		Expect(atShelf > atBench && trip < 45.0f, "the first loaded trip is short (" + std::to_string(trip) + " m)");
+	}
+
+	const GB::Heightmap ground = BuildIslandHeightmap(is);
 	const GB::LakeBody body = BuildSea(is, ground);
 	Expect(body.Present && body.Sea, "the sea is a sea body");
-	Expect(!body.Covers({ 0.0f, 0.0f }), "the sea does not cover the islet");
-	Expect(body.Covers({ 100.0f, 0.0f }), "the sea covers the water 100 m out");
+	Expect(!body.Covers(PlanToWorld(spawn)), "the sea does not cover the spawn");
+	Expect(body.Covers(PlanToWorld({ 0.0f, -50.0f })), "the sea covers the water off the cove");
+	if (const Zone* z = is.FindZone("bosque")) Expect(!body.Covers(PlanToWorld(z->Center)), "the sea does not cover the forest");
+
+	// the hitos open the island one by one: walking from the spawn as the player does (up to the character's MaxSlope 0.85, whatever the
+	// direction; wading 0.6 m deep), with the rubble of the passes and the cave mouths of the hitos not yet bought in the way, the zones of
+	// the bought hitos (and the start's) can be reached and no other can. The lighthouse rocks wait for the breakwater, not built yet
+	{
+		const int n = static_cast<int>(ground.GetResolution());
+		const float spacing = ground.GetSpacing(), maxSlope = 0.85f, wade = 0.6f;
+		const GB::Incremental::Element* rubble = content.FindElement("rubble_pass");
+		const GB::Incremental::Element* mouth = content.FindElement("cave_mouth");
+		Expect(rubble && mouth, "the rubble and the cave mouth are elements");
+		auto at = [&](int i, int j) { return ground.At(static_cast<uint32_t>(i), static_cast<uint32_t>(j)); };
+		auto cellOf = [&](glm::vec2 plan)
+		{
+			const glm::vec2 m = ground.GetMin(), w = PlanToWorld(plan);
+			return glm::ivec2(static_cast<int>(std::lround((w.x - m.x) / spacing)), static_cast<int>(std::lround((w.y - m.y) / spacing)));
+		};
+		// the ground the player can stand on and leave in any direction: above wading depth, no steeper than MaxSlope
+		std::vector<uint8_t> walkable(static_cast<size_t>(n) * static_cast<size_t>(n), 0);
+		for (int j = 1; j < n - 1; ++j)
+			for (int i = 1; i < n - 1; ++i)
+			{
+				const float gx = at(i + 1, j) - at(i - 1, j), gz = at(i, j + 1) - at(i, j - 1);
+				walkable[static_cast<size_t>(j) * static_cast<size_t>(n) + static_cast<size_t>(i)] = at(i, j) >= sea - wade && std::sqrt(gx * gx + gz * gz) / (2.0f * spacing) <= maxSlope;
+			}
+
+		std::set<std::string> bought;
+		for (size_t stage = 0; stage <= content.Econ.Hitos.size(); ++stage)
+		{
+			if (stage > 0) bought.insert(content.Econ.Hitos[stage - 1].Id);
+			std::vector<glm::vec2> blockers;   // world centres
+			std::vector<float> radii;
+			for (const Feature& f : is.Passes) if (rubble && !bought.count(f.Id)) { blockers.push_back(PlanToWorld(f.At)); radii.push_back(rubble->Obstacle + 0.3f); }
+			for (const Feature& f : is.Caves) if (mouth && !bought.count(f.Opens)) { blockers.push_back(PlanToWorld(f.At)); radii.push_back(mouth->Obstacle + 0.3f); }
+
+			std::vector<int> parent(static_cast<size_t>(n) * static_cast<size_t>(n), -2), open;   // -2 not reached
+			const glm::ivec2 start = cellOf(spawn);
+			parent[static_cast<size_t>(start.y) * static_cast<size_t>(n) + static_cast<size_t>(start.x)] = -1;
+			open.push_back(start.y * n + start.x);
+			for (size_t head = 0; head < open.size(); ++head)   // breadth first: the route back to the spawn is a shortest one
+			{
+				const int c = open[head], i = c % n, j = c / n;
+				const int di[4] = { 1, -1, 0, 0 }, dj[4] = { 0, 0, 1, -1 };
+				for (int k = 0; k < 4; ++k)
+				{
+					const int i2 = i + di[k], j2 = j + dj[k];
+					const size_t cell = static_cast<size_t>(j2) * static_cast<size_t>(n) + static_cast<size_t>(i2);
+					if (i2 < 1 || j2 < 1 || i2 >= n - 1 || j2 >= n - 1 || parent[cell] != -2 || !walkable[cell]) continue;
+					if (std::fabs(at(i2, j2) - at(i, j)) / spacing > maxSlope) continue;
+					const glm::vec2 w = ground.SamplePosition(static_cast<uint32_t>(i2), static_cast<uint32_t>(j2));
+					bool blocked = false;
+					for (size_t q = 0; q < blockers.size() && !blocked; ++q) blocked = glm::length(w - blockers[q]) < radii[q];
+					if (blocked) continue;
+					parent[cell] = c;
+					open.push_back(j2 * n + i2);
+				}
+			}
+
+			std::string leaked, missed;
+			for (const Zone& z : is.Zones)
+			{
+				const glm::ivec2 c = cellOf(z.Center);
+				const bool reached = c.x >= 0 && c.y >= 0 && c.x < n && c.y < n && parent[static_cast<size_t>(c.y) * static_cast<size_t>(n) + static_cast<size_t>(c.x)] != -2;
+				const bool openZone = z.Opens.empty() || bought.count(z.Opens);
+				if (!openZone && reached)
+				{
+					// where the walk gets in: the first cell of its route (from the spawn) inside a zone still closed
+					std::vector<int> route;
+					for (int k = c.y * n + c.x; k >= 0; k = parent[static_cast<size_t>(k)]) route.push_back(k);
+					glm::vec2 entry{ 0.0f };
+					for (auto it = route.rbegin(); it != route.rend(); ++it)
+					{
+						const glm::vec2 w = ground.SamplePosition(static_cast<uint32_t>(*it % n), static_cast<uint32_t>(*it / n));
+						bool closed = false;
+						for (const Zone& y : is.Zones) closed |= !y.Opens.empty() && !bought.count(y.Opens) && y.Outside(WorldToPlan(w.x, w.y)) <= 0.0f;
+						if (closed) { entry = WorldToPlan(w.x, w.y); break; }
+					}
+					char where[64];
+					std::snprintf(where, sizeof where, " %s (in at %.1f, %.1f)", z.Id.c_str(), entry.x, entry.y);
+					leaked += where;
+				}
+				// the zones meant to be walked: the start's, and every zone a bought hito opens (the headlands and the ridge are cliffs)
+				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cuesta" || z.Id == "arbolitos";
+				if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
+			}
+			std::printf("walk after %zu hitos: closed zones reached:%s; open zones missed:%s\n", stage, leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());
+			Expect(leaked.empty(), "after " + std::to_string(stage) + " hitos no closed zone can be walked to (reached:" + leaked + ")");
+			Expect(missed.empty(), "after " + std::to_string(stage) + " hitos their zones can be walked to (missed:" + missed + ")");
+		}
+	}
 
 	// visuals: every material is a colour of the palette (diseno-elementos.md 2), every model only primitives of inc_ materials
 	GB::VisualLibrary lib;

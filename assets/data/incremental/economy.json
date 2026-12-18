@@ -7,6 +7,16 @@
   "offline": { "maxHours": 8.0, "rate": 0.6 },
   "autosaveSeconds": 30.0,
   "carry": { "log": 1, "plank": 5, "coin": 10 },
+  "hitos": {
+    "_doc": "the milestone of each age (instrucciones 2026-12-18 section 4): bought, never automatic; its work opens a pass of the climb (island.json passes) and the zones and caves whose opens names it. About 1.5x the age's goal and it never blocks: automating first is the clever way to pay it.",
+    "list": [
+      { "id": "hito1", "age": "wood",   "cost": { "plank": 90 } },
+      { "id": "hito2", "age": "clay",   "cost": { "tile": 300 } },
+      { "id": "hito3", "age": "copper", "cost": { "coin": 750 } },
+      { "id": "hito4", "age": "stone",  "cost": { "coin": 4000, "ingot": 50 } },
+      { "id": "hito5", "age": "iron",   "cost": { "coin": 20000, "block": 30 } }
+    ]
+  },
   "goals": [
     { "id": "workbench",        "resource": "log",   "amount": 3,  "unlocks": "workbench" },
     { "id": "better_saw_bench", "resource": "plank", "amount": 10, "unlocks": "better_saw_bench" },

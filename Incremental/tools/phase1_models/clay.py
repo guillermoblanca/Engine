@@ -127,14 +127,3 @@ ELEMENTS = {
     "wheat_field": E("prop", [6, 4], 0.9, [part("inc_wheat_field")], note="sown, shoots, ripe: the fill"),
     "tile_works": E("building", [5.2, 3.6], 3.2, [part("inc_tile_works")], obstacle=1.6, big=True, note="goal of the clay age"),
 }
-
-LAYOUT = [
-    ("hearth", "islet", -1.0, 10.5, 0, 1.0),
-    # the vega: clay pits and olives to the east, the kilns and the tile table, the field and its channel to the west, the noria by the water
-    ("clay_pit", "vega", 36.0, 12.0, 0, 1.0), ("clay_pit", "vega", 40.0, 4.0, 70, 1.2), ("clay_pit", "vega", 38.0, -6.0, 140, 0.9),
-    ("clay_pile", "vega", 33.5, 16.0, 0, 1.0, 0.7), ("tile_table", "vega", 31.0, 20.0, -55, 1.0), ("clay_kiln", "vega", 27.0, 25.5, -40, 1.0),
-    ("tile_pile", "vega", 33.5, 22.5, -55, 1.0, 0.6), ("tunnel_kiln", "vega", 20.0, 34.0, -30, 1.0), ("clay_noria", "vega", 37.0, -14.0, -110, 1.0),
-    ("olive", "vega", 30.0, -24.0, 10, 1.1), ("olive", "vega", 24.0, -31.0, 80, 0.9), ("olive", "vega", 31.0, 21.0, 150, 1.0), ("olive", "vega", 12.0, 38.0, 220, 1.05),
-    ("wheat_field", "vega", -30.0, -24.0, 50, 1.0, 1.0), ("wheat_field", "vega", -37.0, -14.0, 70, 1.0, 0.3), ("irrigation", "vega", -25.0, -31.5, 50, 1.0),
-    ("tile_works", "vega", -38.0, 12.0, 110, 1.0), ("shrub", "vega", -10.0, 38.0, 0, 1.0), ("cypress", "vega", -34.0, 20.0, 0, 1.0),
-]

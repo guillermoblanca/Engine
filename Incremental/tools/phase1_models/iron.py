@@ -169,13 +169,3 @@ ELEMENTS = {
     "tool_shovel": E("tool", [0.25, 0.05], 0.8, [part("inc_shovel", (0, 0.26, 0))]),
     "tool_blowpipe": E("tool", [0.2, 0.2], 1.4, [part("inc_blowpipe")]),
 }
-
-LAYOUT = [
-    # the lighthouse hill: the tower on the crest, iron and sand below it, the anvil and the smithy, the glassworks, the trip hammer and the works
-    ("lighthouse", "lighthouse", 0.0, -84.0, 0, 1.0), ("cypress", "lighthouse", 4.5, -82.0, 0, 1.0), ("cypress", "lighthouse", -4.5, -82.5, 0, 1.0),
-    ("iron_vein", "lighthouse", 22.0, -80.0, -20, 1.0), ("iron_vein", "lighthouse", 28.0, -77.0, -30, 0.9), ("flint_vein", "lighthouse", -26.0, -79.0, 20, 1.0),
-    ("sand_heap", "lighthouse", -14.0, -83.0, 10, 1.0), ("sand_heap", "lighthouse", -18.0, -80.5, 30, 0.8),
-    ("anvil", "lighthouse", 16.0, -79.0, -10, 1.0), ("iron_pile", "lighthouse", 18.5, -77.0, 0, 1.0, 0.6), ("smithy", "lighthouse", 11.0, -81.0, -8, 1.0),
-    ("glassworks", "lighthouse", -11.0, -79.0, 8, 1.0), ("glass_pile", "lighthouse", -8.0, -78.0, 8, 1.0, 0.6),
-    ("trip_hammer", "lighthouse", 33.0, -73.0, -25, 1.0), ("machine_works", "lighthouse", -34.0, -72.0, 25, 1.0),
-]

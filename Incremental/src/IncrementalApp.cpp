@@ -1,14 +1,14 @@
-// La isla que se hace sola: the incremental first-person game on GB Engine (branch `incremental`). Phase 1: the island with its elements
-// (elements.json, placed by layout.json on the rings that have emerged; their moving parts move) in first person, with a minimal HUD. No
-// clan, no colony: this program links the engine's libraries (GB::GB) and calls none of the colony's systems.
+// La isla que se hace sola: the incremental first-person game on GB Engine (branch `incremental`). The island of level design v2 (a climb
+// from a closed cove, island.json) with its elements (elements.json, placed by layout.json in its zones; the cave mouths and the hitos'
+// passes where island.json puts them; their moving parts move) in first person, with a minimal HUD. No clan, no colony: this program links
+// the engine's libraries (GB::GB) and calls none of the colony's systems.
 //
 // Usage: Incremental [--hidden --frames=N --screenshot=file.png] [--size=WxH] [--lang=es|en] [--content=DIR] [--quality=low|medium|high]
-//        [--emerged=N] (rings above the sea, 1-6: for looking at the template)
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
-//        [--element=id[,id...]] (only these elements, in a row at the islet's centre, the camera framing them: the validation captures)
+//        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
-//        [--stress=N] (N more pines and log piles over the islet, for the 500-instance measure)
+//        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
 // Keys: WASD move, Shift run, Space jump, mouse look, Esc pause (and Q to quit from the pause).
 #include "GB.h"
 #include "GB/Effects/Sky.h"
@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -90,7 +91,7 @@ public:
 			return;
 		}
 		m_Lang.Load(dir + "/lang", options.GetValue("lang", "es"));
-		GB_CLIENT_INFO("Incremental: content {} ({} rings, {} ages, {} machines, {} stations, {} goals)", dir, m_Content.Island.Rings.size(),
+		GB_CLIENT_INFO("Incremental: content {} ({} zones, {} ages, {} machines, {} stations, {} goals)", dir, m_Content.Island.Zones.size(),
 			m_Content.Ages.size(), m_Content.Machines.size(), m_Content.Stations.size(), m_Content.Econ.Goals.size());
 
 		// renderer
@@ -105,7 +106,7 @@ public:
 			return;
 		}
 
-		BuildIsland(std::atoi(options.GetValue("emerged", "1").c_str()));
+		BuildIsland();
 		m_Time = static_cast<float>(std::atof(options.GetValue("time", "0").c_str()));
 		BuildElements(dir, options.GetValue("element"), std::atoi(options.GetValue("stress", "0").c_str()));
 		BuildSky();
@@ -195,11 +196,10 @@ private:
 		return config;
 	}
 
-	void BuildIsland(int emerged)
+	void BuildIsland()
 	{
 		const GB::Incremental::IslandDesc& desc = m_Content.Island;
-		m_Emerged = std::clamp(emerged, 1, static_cast<int>(desc.Rings.size()));
-		m_Ground = GB::Incremental::BuildIslandGround(desc, m_Emerged);
+		m_Ground = GB::Incremental::BuildIslandGround(desc);
 		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr);
 		m_TerrainGpu->AddToScene(m_Scene);
 
@@ -210,11 +210,11 @@ private:
 		look.Sea.Clarity = desc.SeaClarity;
 		m_Sea = GB::MakeLakeSurface(m_Ground.Water, look);
 		if (m_Sea) m_Scene.Water.push_back(m_Sea.get());
-		const float half = desc.Size * 0.5f;
-		m_Horizon = GB::MakeSeaHorizonSurface(m_Ground.Water, { -half, -half }, { half, half }, 6000.0f, look);
+		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
+		m_Horizon = GB::MakeSeaHorizonSurface(m_Ground.Water, hm.GetMin(), hm.GetMax(), 6000.0f, look);
 		if (m_Horizon) m_Scene.Water.push_back(m_Horizon.get());
-		GB_CLIENT_INFO("Incremental: island of {} rings emerged (coast at {:.0f} m), heights {:.1f} .. {:.1f} m", m_Emerged, m_Ground.LandRadius,
-			m_Ground.TerrainPtr->GetHeightmap().GetMinHeight(), m_Ground.TerrainPtr->GetHeightmap().GetMaxHeight());
+		GB_CLIENT_INFO("Incremental: island v2 of {} zones and {} paths, {} m at {} samples, heights {:.1f} .. {:.1f} m", desc.Zones.size(), desc.Paths.size(),
+			desc.Size, desc.Resolution, hm.GetMinHeight(), hm.GetMaxHeight());
 	}
 
 	void BuildElements(const std::string& dir, const std::string& solo, int stress)
@@ -228,7 +228,8 @@ private:
 		std::vector<GB::Incremental::Placement> placements;
 		if (!solo.empty())
 		{
-			// --element: the elements asked for, side by side along X at the islet's centre, nothing else
+			// --element: the elements asked for, side by side along X on the showroom spot, nothing else
+			const glm::vec2 room = GB::Incremental::PlanToWorld(m_Content.Island.Showroom);
 			float width = 0.0f;
 			for (size_t a = 0, b; a <= solo.size(); a = b + 1)
 			{
@@ -243,25 +244,28 @@ private:
 			for (const GB::Incremental::Element* e : m_Solo)
 			{
 				x += (e->Footprint.x + 1.5f) * 0.5f;
-				placements.push_back({ e->Id, m_Content.Island.Rings[0].Id, x, 0.0f, 0.0f, 1.0f, -1.0f });
+				placements.push_back({ e->Id, "", room.x + x, room.y, 0.0f, 1.0f, -1.0f });
 				x += (e->Footprint.x + 1.5f) * 0.5f;
 			}
 		}
 		else
+		{
 			placements = m_Content.Layout;
+			AddFeatures(placements);
+		}
 		for (int i = 0; i < stress; ++i)
 		{
-			// golden-angle scatter over the islet, inside its beach
-			const float r = 2.0f + 11.0f * std::sqrt((static_cast<float>(i) + 0.5f) / static_cast<float>(stress)), a = 2.3999632f * static_cast<float>(i);
-			placements.push_back({ i % 2 == 0 ? "pine" : "log_pile", m_Content.Island.Rings[0].Id, r * std::cos(a), r * std::sin(a), glm::degrees(a), 1.0f, 1.0f });
+			// golden-angle scatter round the showroom spot (the flat forest)
+			const glm::vec2 room = GB::Incremental::PlanToWorld(m_Content.Island.Showroom);
+			const float r = 2.0f + 12.0f * std::sqrt((static_cast<float>(i) + 0.5f) / static_cast<float>(stress)), a = 2.3999632f * static_cast<float>(i);
+			placements.push_back({ i % 2 == 0 ? "pine" : "log_pile", "", room.x + r * std::cos(a), room.y + r * std::sin(a), glm::degrees(a), 1.0f, 1.0f });
 		}
 
-		size_t placed = 0, hidden = 0;
+		size_t placed = 0;
 		for (const GB::Incremental::Placement& p : placements)
 		{
 			const GB::Incremental::Element* e = m_Content.FindElement(p.Element);
 			if (!e) continue;
-			if (m_Content.RingIndex(p.Ring) >= m_Emerged) { ++hidden; continue; }   // its ring is still under the sea
 			const glm::vec3 pos(p.X, m_Ground.TerrainPtr->GetHeight(p.X, p.Z), p.Z);
 			const glm::mat4 world = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), pos), glm::radians(p.Yaw), glm::vec3(0, 1, 0)), glm::vec3(p.Scale));
 			for (const GB::Incremental::ElementPart& part : e->Parts)
@@ -283,8 +287,30 @@ private:
 			++placed;
 		}
 		m_StaticObjects = m_Scene.Objects.size();
-		GB_CLIENT_INFO("Incremental: {} elements placed ({} wait under the sea), {} static scene objects, {} moving parts", placed, hidden,
-			m_StaticObjects, m_Moving.size());
+		GB_CLIENT_INFO("Incremental: {} elements placed, {} static scene objects, {} moving parts", placed, m_StaticObjects, m_Moving.size());
+	}
+
+	// The cave mouths and the hitos' passes stand where island.json puts them, closed (phase 2 opens them when the hito is bought).
+	// facing: plan degrees from +x toward +y; an element's front is its local +Z.
+	void AddFeatures(std::vector<GB::Incremental::Placement>& out) const
+	{
+		auto yawOf = [](float facing) { const float f = glm::radians(facing); return glm::degrees(std::atan2(std::cos(f), -std::sin(f))); };
+		auto add = [&](const char* element, const GB::Incremental::Feature& f, glm::vec2 offset)
+		{
+			if (!m_Content.FindElement(element)) return;
+			const float f0 = glm::radians(f.Facing);
+			const glm::vec2 dir{ std::cos(f0), std::sin(f0) }, side{ -dir.y, dir.x };
+			const glm::vec2 w = GB::Incremental::PlanToWorld(f.At + dir * offset.y + side * offset.x);
+			out.push_back({ element, "", w.x, w.y, yawOf(f.Facing), 1.0f, -1.0f });
+		};
+		for (const GB::Incremental::Feature& c : m_Content.Island.Caves) add("cave_mouth", c, { 0.0f, 0.0f });
+		// a hito may close more than one pass (hito 2: the cave and the vega path); its pillar stands at the first
+		std::set<std::string> pillars;
+		for (const GB::Incremental::Feature& p : m_Content.Island.Passes)
+		{
+			add("rubble_pass", p, { 0.0f, 0.0f });
+			if (pillars.insert(p.Id).second) add("hito_pillar", p, { 2.6f, 1.2f });
+		}
 	}
 
 	// The moving parts: the scene keeps the static objects first; every frame the moving ones are added again where their motion has them.
@@ -309,7 +335,8 @@ private:
 		const float yaw = glm::radians(v.size() == 2 ? v[0] : 35.0f), pitch = glm::radians(v.size() == 2 ? v[1] : -16.0f);
 		const float size = std::max({ width, height * 1.3f, depth });
 		const float distance = size * 0.5f / std::tan(glm::radians(m_FovY * 0.5f)) * 1.15f + depth * 0.5f;
-		const glm::vec3 centre(0.0f, m_Ground.TerrainPtr->GetHeight(0.0f, 0.0f) + height * 0.45f, 0.0f);
+		const glm::vec2 room = GB::Incremental::PlanToWorld(m_Content.Island.Showroom);
+		const glm::vec3 centre(room.x, m_Ground.TerrainPtr->GetHeight(room.x, room.y) + height * 0.45f, room.y);
 		m_FixedCamera = true;
 		m_Yaw = yaw;
 		m_Pitch = pitch;
@@ -338,9 +365,9 @@ private:
 		m_World = GB::MakeTerrainCharacterWorld(*m_Ground.TerrainPtr);
 		for (const PlacedElement& p : m_Placed)
 			if (p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle * p.Scale });
-		const float half = m_Content.Island.Size * 0.5f - 2.0f;
-		m_World.BoundsMin = { -half, -half };
-		m_World.BoundsMax = { half, half };
+		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
+		m_World.BoundsMin = hm.GetMin() + glm::vec2(2.0f);
+		m_World.BoundsMax = hm.GetMax() - glm::vec2(2.0f);
 		// first person: walking pace of a person, not of the colony's characters; wading only knee-deep (the sea is the edge)
 		m_Player.Config.WalkSpeed = 3.4f;
 		m_Player.Config.RunSpeed = 6.2f;
@@ -351,7 +378,8 @@ private:
 		const GB::Incremental::IslandDesc& is = m_Content.Island;
 		m_Yaw = glm::radians(is.SpawnYaw);
 		m_Pitch = -0.05f;
-		m_Player.SetPosition(m_World, is.SpawnX, is.SpawnZ, m_Yaw);
+		const glm::vec2 spawn = GB::Incremental::PlanToWorld({ is.SpawnX, is.SpawnY });
+		m_Player.SetPosition(m_World, spawn.x, spawn.y, m_Yaw);
 	}
 
 	// --cam=x,y,z,yawDeg,pitchDeg: a fixed camera (captures, the art comparison shots)
@@ -517,7 +545,6 @@ private:
 	GB::CharacterController m_Player;
 	GB::CharacterWorld m_World;
 	std::unique_ptr<GB::Editor::ImGuiLayer> m_ImGui;
-	int m_Emerged = 1;
 	float m_Yaw = 0.0f, m_Pitch = 0.0f, m_FovY = 60.0f, m_MouseSensitivity = 0.0025f;
 	bool m_FixedCamera = false;
 	glm::vec3 m_FixedPos{ 0.0f };

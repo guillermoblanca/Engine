@@ -150,17 +150,3 @@ ELEMENTS = {
                    obstacle=0.0, note="layer 3: the logs float down to the saw on their own"),
     "shed": E("building", [4.2, 3.0], 2.8, [part("inc_shed")], obstacle=1.4, big=True, note="goal of the wood age"),
 }
-
-LAYOUT = [
-    ("pine", "islet", -6.0, 2.0, 20, 1.0), ("pine", "islet", 5.0, -4.0, 140, 1.1), ("pine", "islet", -2.0, -9.0, 250, 0.9),
-    ("rock", "islet", 8.0, 5.0, 30, 1.0), ("pile_marker", "islet", 1.5, 8.0, 0, 1.0), ("log_pile", "islet", 1.5, 8.0, 10, 1.0, 0.5),
-    ("workbench", "islet", -3.0, 6.0, 15, 1.0), ("saw_bench", "islet", 4.5, 5.5, -25, 1.0), ("plank_pile", "islet", 7.0, 8.0, -30, 1.0, 0.6),
-    ("olive", "islet", -9.0, -5.0, 60, 1.0), ("shrub", "islet", -8.5, 7.5, 0, 1.0), ("shrub", "islet", 9.5, -1.0, 90, 0.9), ("shrub", "islet", 3.0, -11.0, 200, 1.1),
-    ("pine_felled", "islet", 7.5, -8.5, 40, 1.0),
-    # beach ring: the pine wood of 12 to the north, the shed, the water saw on the shore, the flume down from the wood
-    ("pine", "beach", -12.0, -20.0, 0, 1.0), ("pine", "beach", -6.0, -23.0, 70, 1.15), ("pine", "beach", 1.0, -24.5, 150, 0.95), ("pine", "beach", 7.0, -22.0, 220, 1.05),
-    ("pine", "beach", -9.0, -26.5, 300, 0.9), ("pine", "beach", -2.0, -28.5, 30, 1.1), ("pine", "beach", 5.0, -28.0, 110, 1.0), ("pine", "beach", 12.0, -19.0, 190, 0.9),
-    ("pine", "beach", -16.0, -14.0, 260, 1.0), ("pine", "beach", 16.0, -14.0, 330, 1.1), ("pine", "beach", -15.0, -21.0, 45, 0.95), ("pine", "beach", 10.0, -26.0, 125, 1.0),
-    ("shed", "beach", -15.0, 15.0, 45, 1.0), ("better_saw_bench", "beach", 15.0, 13.0, -45, 1.0), ("water_saw", "beach", 22.0, -6.0, -100, 1.0),
-    ("log_flume", "beach", 17.5, -11.5, -60, 1.0), ("shrub", "beach", -20.0, 5.0, 0, 1.0), ("shrub", "beach", 20.0, 6.0, 0, 1.2),
-]

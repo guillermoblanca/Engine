@@ -94,7 +94,15 @@
       "tool_axe_iron": "Hacha de hierro",
       "tool_pick": "Pico",
       "tool_shovel": "Pala",
-      "tool_blowpipe": "Caña de cristalero"
+      "tool_blowpipe": "Caña de cristalero",
+      "cave_mouth": "Cueva - cerrada",
+      "rubble_pass": "Derrumbe - paso cerrado",
+      "hito_pillar": "Hito",
+      "ruin_house": "Casa en ruinas",
+      "ruin_lighthouse": "Faro en ruinas",
+      "well": "Pozo",
+      "bench_top": "Banco",
+      "boat": "Barca"
     }
   }
 }

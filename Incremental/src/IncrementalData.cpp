@@ -1,4 +1,5 @@
 #include "IncrementalData.h"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <set>
@@ -30,6 +31,13 @@ namespace GB::Incremental
 			return { (*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>() };
 		}
 
+		glm::vec2 Vec2(const Json& j, const char* key, glm::vec2 fallback)
+		{
+			const auto it = j.find(key);
+			if (it == j.end() || !it->is_array() || it->size() != 2) return fallback;
+			return { (*it)[0].get<float>(), (*it)[1].get<float>() };
+		}
+
 		std::map<std::string, int> ReadCounts(const Json& j)
 		{
 			std::map<std::string, int> m;
@@ -41,6 +49,43 @@ namespace GB::Incremental
 	}
 
 	std::string DefaultContentDir() { return GB_INCREMENTAL_CONTENT_DIR; }
+
+	float Zone::Outside(glm::vec2 p) const
+	{
+		const float a = glm::radians(Rotation), c = std::cos(a), s = std::sin(a);
+		const glm::vec2 d = p - Center;
+		const glm::vec2 local{ d.x * c + d.y * s, -d.x * s + d.y * c };
+		const float e = std::sqrt((local.x * local.x) / (Radii.x * Radii.x) + (local.y * local.y) / (Radii.y * Radii.y));
+		if (e <= 1.0f) return 0.0f;
+		// metres past the edge along the ray from the centre (close enough to the true distance for the radii of the plan)
+		return (e - 1.0f) * glm::length(local) / e;
+	}
+
+	float Zone::HeightAt(glm::vec2 p) const
+	{
+		if (!Sloped) return Height;
+		const float a = glm::radians(Axis);
+		const glm::vec2 axis{ std::cos(a), std::sin(a) };
+		// the extent of the ellipse along the axis (in the zone's rotated frame)
+		const float r = glm::radians(Rotation), c = std::cos(r), s = std::sin(r);
+		const glm::vec2 la{ axis.x * c + axis.y * s, -axis.x * s + axis.y * c };
+		const float extent = 1.0f / std::sqrt((la.x * la.x) / (Radii.x * Radii.x) + (la.y * la.y) / (Radii.y * Radii.y));
+		const float t = std::clamp(0.5f + 0.5f * glm::dot(p - Center, axis) / extent, 0.0f, 1.0f);
+		return Height + (Height2 - Height) * t;
+	}
+
+	float Path::Length() const
+	{
+		float l = 0.0f;
+		for (size_t i = 1; i < Points.size(); ++i) l += glm::length(Points[i].At - Points[i - 1].At);
+		return l;
+	}
+
+	const Zone* IslandDesc::FindZone(const std::string& id) const
+	{
+		for (const Zone& z : Zones) if (z.Id == id) return &z;
+		return nullptr;
+	}
 
 	int Economy::RepeatCost(int base, int n) const
 	{
@@ -64,18 +109,21 @@ namespace GB::Incremental
 			if (std::string e = ReadJson(dir + "/island.json", j); !e.empty()) return e;
 			IslandDesc& is = Island;
 			is.Seed = j.value("seed", 1u);
-			is.Size = j.value("size", 260.0f);
-			is.Resolution = j.value("resolution", 257u);
+			is.Size = j.value("size", 236.0f);
+			is.Center = Vec2(j, "center", glm::vec2(0.0f));
+			is.Resolution = j.value("resolution", 473u);
 			is.SeaLevel = j.value("seaLevel", 0.0f);
-			is.SeaFloor = j.value("seaFloor", -6.0f);
-			is.CoastNoise = j.value("coastNoise", 0.18f);
+			is.SeaFloor = j.value("seaFloor", -7.0f);
+			for (const Json& c : j.value("coast", Json::array()))
+				if (c.is_array() && c.size() == 2) is.Coast.push_back({ c[0].get<float>(), c[1].get<float>() });
+			is.CoastWander = j.value("coastWander", 1.5f);
+			is.Cliff = j.value("cliff", 2.5f);
+			is.BeachWidth = j.value("beachWidth", 9.0f);
 			if (const auto g = j.find("ground"); g != j.end() && g->is_object())
 			{
-				is.SandRise = g->value("sandRise", 0.9f);
-				is.RockSlope = g->value("rockSlope", 0.28f);
-				is.RockPatches = g->value("rockPatches", 0.22f);
-				is.ClayRing = g->value("clayRing", "");
-				is.ClayShare = g->value("clayShare", 0.6f);
+				is.SandRise = g->value("sandRise", 1.1f);
+				is.RockSlope = g->value("rockSlope", 0.3f);
+				is.RockPatches = g->value("rockPatches", 0.12f);
 				if (const auto t = g->find("tint"); t != g->end() && t->is_object())
 					for (const auto& [k, v] : t->items())
 						if (v.is_array() && v.size() == 3) is.Tint[k] = { v[0].get<float>(), v[1].get<float>(), v[2].get<float>() };
@@ -87,18 +135,59 @@ namespace GB::Incremental
 				rgb("deep", is.SeaDeep);
 				is.SeaClarity = sea->value("clarity", 1.8f);
 			}
-			for (const Json& r : j.value("rings", Json::array()))
-				is.Rings.push_back({ r.value("id", ""), r.value("age", ""), r.value("radius", 0.0f), r.value("height", 0.0f), r.value("beach", 0.0f) });
-			if (const auto s = j.find("spawn"); s != j.end() && s->is_object())
+			for (const Json& z : j.value("zones", Json::array()))
 			{
-				is.SpawnX = s->value("x", 0.0f);
-				is.SpawnZ = s->value("z", 0.0f);
-				is.SpawnYaw = s->value("yaw", 0.0f);
+				Zone zone;
+				zone.Id = z.value("id", "");
+				zone.Opens = z.value("opens", "");
+				zone.Center = Vec2(z, "center", glm::vec2(0.0f));
+				zone.Radii = Vec2(z, "radii", glm::vec2(1.0f));
+				zone.Rotation = z.value("rot", 0.0f);
+				zone.Height = z.value("height", 0.0f);
+				zone.Sloped = z.contains("height2");
+				zone.Height2 = z.value("height2", zone.Height);
+				zone.Axis = z.value("axis", 90.0f);
+				zone.Edge = z.value("edge", 2.0f);
+				zone.Beach = z.value("beach", false);
+				zone.Island = z.value("island", false);
+				is.Zones.push_back(std::move(zone));
 			}
+			is.PathWidth = j.value("pathWidth", 3.0f);
+			is.PathShoulder = j.value("pathShoulder", 2.5f);
+			is.MaxGrade = j.value("maxGrade", 0.2f);
+			for (const Json& pj : j.value("paths", Json::array()))
+			{
+				Path path;
+				path.Id = pj.value("id", "");
+				for (const Json& pt : pj.value("points", Json::array()))
+					if (pt.is_array() && pt.size() == 3) path.Points.push_back({ { pt[0].get<float>(), pt[1].get<float>() }, pt[2].get<float>() });
+				is.Paths.push_back(std::move(path));
+			}
+			if (const auto st = j.find("stream"); st != j.end() && st->is_object())
+			{
+				is.StreamWidth = st->value("width", 1.6f);
+				is.StreamDepth = st->value("depth", 0.7f);
+				for (const Json& pt : st->value("points", Json::array()))
+					if (pt.is_array() && pt.size() == 2) is.Stream.push_back({ pt[0].get<float>(), pt[1].get<float>() });
+			}
+			auto features = [&](const char* key, std::vector<Feature>& out)
+			{
+				for (const Json& f : j.value(key, Json::array()))
+					out.push_back({ f.value("id", ""), f.value("opens", f.value("id", "")), f.value("resource", ""), Vec2(f, "at", glm::vec2(0.0f)), f.value("height", 0.0f), f.value("facing", 0.0f) });
+			};
+			features("caves", is.Caves);
+			features("passes", is.Passes);
+			if (const auto sp = j.find("spawn"); sp != j.end() && sp->is_object())
+			{
+				is.SpawnX = sp->value("x", 0.0f);
+				is.SpawnY = sp->value("y", 0.0f);
+				is.SpawnYaw = sp->value("yaw", 0.0f);
+			}
+			is.Showroom = Vec2(j, "showroom", glm::vec2(0.0f));
 
 			if (std::string e = ReadJson(dir + "/ages.json", j); !e.empty()) return e;
 			for (const Json& a : j.value("ages", Json::array()))
-				Ages.push_back({ a.value("id", ""), a.value("materialAge", ""), a.value("resource", ""), a.value("goal", ""), a.value("ring", ""), a.value("goalCost", 0) });
+				Ages.push_back({ a.value("id", ""), a.value("materialAge", ""), a.value("resource", ""), a.value("goal", ""), a.value("hito", ""), a.value("goalCost", 0) });
 
 			if (std::string e = ReadJson(dir + "/economy.json", j); !e.empty()) return e;
 			Economy& ec = Econ;
@@ -126,6 +215,15 @@ namespace GB::Incremental
 			if (const auto c = j.find("carry"); c != j.end()) ec.Carry = ReadCounts(*c);
 			for (const Json& g : j.value("goals", Json::array()))
 				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0) });
+			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
+				for (const Json& hj : h->value("list", Json::array()))
+				{
+					Hito hito;
+					hito.Id = hj.value("id", "");
+					hito.Age = hj.value("age", "");
+					if (const auto c = hj.find("cost"); c != hj.end()) hito.Cost = ReadCounts(*c);
+					ec.Hitos.push_back(std::move(hito));
+				}
 
 			if (std::string e = ReadJson(dir + "/machines.json", j); !e.empty()) return e;
 			for (const Json& m : j.value("machines", Json::array()))
@@ -190,7 +288,10 @@ namespace GB::Incremental
 
 			if (std::string e = ReadJson(dir + "/layout.json", j); !e.empty()) return e;
 			for (const Json& p : j.value("placements", Json::array()))
-				Layout.push_back({ p.value("element", ""), p.value("ring", ""), p.value("x", 0.0f), p.value("z", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f), p.value("fill", -1.0f) });
+			{
+				const glm::vec2 w = PlanToWorld({ p.value("x", 0.0f), p.value("y", 0.0f) });
+				Layout.push_back({ p.value("element", ""), p.value("zone", ""), w.x, w.y, p.value("yaw", 0.0f), p.value("scale", 1.0f), p.value("fill", -1.0f) });
+			}
 		}
 		catch (const std::exception& e)
 		{
@@ -201,34 +302,51 @@ namespace GB::Incremental
 
 	std::string Content::Check() const
 	{
-		if (Island.Rings.empty()) return "island.json: no rings";
-		if (Island.Resolution < 17 || Island.Size <= 0.0f) return "island.json: size and resolution must be positive (resolution >= 17)";
-		for (size_t i = 0; i < Island.Rings.size(); ++i)
+		const IslandDesc& is = Island;
+		if (is.Resolution < 17 || is.Size <= 0.0f) return "island.json: size and resolution must be positive (resolution >= 17)";
+		if (is.Coast.size() < 3) return "island.json: the coast needs at least 3 points";
+		for (const glm::vec2& c : is.Coast)
+			if (std::abs(c.x - is.Center.x) > is.Size * 0.5f - 10.0f || std::abs(c.y - is.Center.y) > is.Size * 0.5f - 10.0f)
+				return "island.json: the coast does not fit in the heightmap with 10 m of sea round it";
+		if (is.Zones.empty()) return "island.json: no zones";
+		std::set<std::string> zones;
+		for (const Zone& z : is.Zones)
 		{
-			const Ring& r = Island.Rings[i];
-			if (r.Id.empty()) return "island.json: a ring without id";
-			if (r.Radius <= 0.0f || r.Height <= 0.0f) return "island.json: ring " + r.Id + " needs a positive radius and height";
-			if (i > 0 && r.Radius <= Island.Rings[i - 1].Radius) return "island.json: ring " + r.Id + " must be wider than the one before";
-			if (r.Radius * 2.0f >= Island.Size) return "island.json: ring " + r.Id + " does not fit in the heightmap";
+			if (z.Id.empty() || !zones.insert(z.Id).second) return "island.json: empty or repeated zone id '" + z.Id + "'";
+			if (z.Radii.x <= 0.0f || z.Radii.y <= 0.0f || z.Edge <= 0.0f) return "island.json: zone " + z.Id + " needs positive radii and edge";
+			if (z.Height < is.SeaLevel || z.Height2 < is.SeaLevel) return "island.json: zone " + z.Id + " lies under the sea";
 		}
-		if (!Island.Rings[0].Age.empty()) return "island.json: the first ring is there from the start (no age)";
-		if (!Island.ClayRing.empty() && !FindRing(Island.ClayRing)) return "island.json: ground.clayRing names an unknown ring " + Island.ClayRing;
-		if (std::hypot(Island.SpawnX, Island.SpawnZ) >= Island.Rings[0].Radius) return "island.json: the spawn must be on the first ring";
+		for (const Path& path : is.Paths)
+			if (path.Id.empty() || path.Points.size() < 2) return "island.json: path '" + path.Id + "' needs an id and two points";
+		if (is.Paths.empty()) return "island.json: no paths (the climb)";
 
 		std::set<std::string> ages;
 		for (const Age& a : Ages)
 		{
 			if (a.Id.empty() || !ages.insert(a.Id).second) return "ages.json: empty or repeated age id '" + a.Id + "'";
 			if (a.Resource.empty() || a.Goal.empty() || a.GoalCost <= 0) return "ages.json: age " + a.Id + " needs a resource, a goal and a positive goal cost";
-			if (!a.Ring.empty() && !FindRing(a.Ring)) return "ages.json: age " + a.Id + " raises an unknown ring " + a.Ring;
+			if (!a.Hito.empty() && !FindHito(a.Hito)) return "ages.json: age " + a.Id + " names an unknown hito " + a.Hito;
 		}
 		if (Ages.size() != 6) return "ages.json: v1 has six ages (GDD 4), found " + std::to_string(Ages.size());
-		for (const Ring& r : Island.Rings)
+		std::set<std::string> hitos;
+		for (const Hito& h : Econ.Hitos)
 		{
-			if (r.Age.empty()) continue;
-			const Age* a = FindAge(r.Age);
-			if (!a) return "island.json: ring " + r.Id + " names an unknown age " + r.Age;
-			if (a->Ring != r.Id) return "island.json: ring " + r.Id + " opens with the age " + r.Age + ", but ages.json says that age raises '" + a->Ring + "'";
+			if (h.Id.empty() || !hitos.insert(h.Id).second) return "economy.json: empty or repeated hito id '" + h.Id + "'";
+			if (!FindAge(h.Age)) return "economy.json: hito " + h.Id + " names an unknown age " + h.Age;
+			if (h.Cost.empty()) return "economy.json: hito " + h.Id + " has no cost";
+		}
+		auto knownHito = [&](const std::string& id) { return id.empty() || hitos.count(id) > 0; };
+		for (const Zone& z : is.Zones)
+			if (!knownHito(z.Opens)) return "island.json: zone " + z.Id + " opens with an unknown hito " + z.Opens;
+		for (const Feature& c : is.Caves)
+			if (c.Id.empty() || !knownHito(c.Opens)) return "island.json: cave '" + c.Id + "' needs an id and a known hito";
+		for (const Feature& p : is.Passes)
+			if (!hitos.count(p.Id)) return "island.json: pass '" + p.Id + "' is not a hito of economy.json";
+		for (const Hito& h : Econ.Hitos)
+		{
+			bool hasPass = false;
+			for (const Feature& p : is.Passes) hasPass |= p.Id == h.Id;
+			if (!hasPass) return "island.json: hito " + h.Id + " has no pass (where its work stands)";
 		}
 
 		if (Econ.RepeatCostGrowth < 1.0f) return "economy.json: repeatCostGrowth below 1";
@@ -274,12 +392,10 @@ namespace GB::Incremental
 		for (const Placement& p : Layout)
 		{
 			if (!FindElement(p.Element)) return "layout.json: unknown element '" + p.Element + "'";
-			const int ring = RingIndex(p.Ring);
-			if (ring < 0) return "layout.json: " + p.Element + " stands on an unknown ring '" + p.Ring + "'";
-			const float r = std::hypot(p.X, p.Z);
-			const float inner = ring > 0 ? Island.Rings[static_cast<size_t>(ring) - 1].Radius : 0.0f;
-			if (r < inner - 2.0f || r > Island.Rings[static_cast<size_t>(ring)].Radius + 4.0f)
-				return "layout.json: " + p.Element + " at " + std::to_string(r) + " m is not on its ring " + p.Ring;
+			const Zone* z = Island.FindZone(p.Zone);
+			if (!z) return "layout.json: " + p.Element + " stands in an unknown zone '" + p.Zone + "'";
+			const float out = z->Outside(WorldToPlan(p.X, p.Z));
+			if (out > 6.0f) return "layout.json: " + p.Element + " stands " + std::to_string(out) + " m outside its zone " + p.Zone;
 		}
 		return "";
 	}
@@ -290,21 +406,15 @@ namespace GB::Incremental
 		return nullptr;
 	}
 
-	int Content::RingIndex(const std::string& id) const
+	const Hito* Content::FindHito(const std::string& id) const
 	{
-		for (size_t i = 0; i < Island.Rings.size(); ++i) if (Island.Rings[i].Id == id) return static_cast<int>(i);
-		return -1;
+		for (const Hito& h : Econ.Hitos) if (h.Id == id) return &h;
+		return nullptr;
 	}
 
 	const Element* Content::FindElement(const std::string& id) const
 	{
 		const auto it = Elements.find(id);
 		return it == Elements.end() ? nullptr : &it->second;
-	}
-
-	const Ring* Content::FindRing(const std::string& id) const
-	{
-		for (const Ring& r : Island.Rings) if (r.Id == id) return &r;
-		return nullptr;
 	}
 }

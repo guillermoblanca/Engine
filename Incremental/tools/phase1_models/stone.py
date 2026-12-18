@@ -174,16 +174,3 @@ ELEMENTS = {
     "wheelbarrow": E("prop", [0.8, 1.6], 0.8, [part("inc_wheelbarrow")], note="age 2: carry more"),
     "cart": E("prop", [1.8, 3.4], 1.4, [part("inc_cart"), wheel((0.82, 0.5, 0), 0.0001), wheel((-0.82, 0.5, 0), 0.0001)], note="age 4: carry more"),
 }
-
-LAYOUT = [
-    # the quarry ring: the quarry face, tin, the crane swinging blocks onto the belt, the pile; the pier on the north shore
-    ("quarry", "quarry", -52.0, -41.0, 50, 1.0), ("tin_vein", "quarry", -58.0, -22.0, 80, 1.0), ("tin_vein", "quarry", -56.0, -34.0, 60, 0.9),
-    ("quarry_crane", "quarry", -48.0, -46.5, 40, 1.0), ("short_belt", "quarry", -44.0, -50.0, -45, 1.0), ("short_belt", "quarry", -41.8, -52.2, -45, 1.0),
-    ("block_pile", "quarry", -39.0, -55.0, -45, 1.0, 0.7), ("cart", "quarry", -50.0, -36.5, 150, 1.0),
-    ("wheat_harvester", "vega", -27.0, -20.5, 140, 1.0),
-    ("pier", "quarry", -16.0, 66.0, -14, 1.0),
-    # the house in its five materials, side by side on the beach ring (phase 1 preview; in the game there is one house that changes)
-    ("house_branches", "beach", -22.5, 13.0, 120, 1.0), ("house_wood", "beach", -24.8, 7.2, 105, 1.0), ("house_adobe", "beach", -26.0, 0.5, 90, 1.0),
-    ("house_lime", "beach", -25.4, -6.5, 75, 1.0), ("house_brick", "beach", -21.5, -12.0, 60, 1.0), ("cypress", "beach", -21.0, -3.0, 0, 1.0),
-    ("wheelbarrow", "vega", 29.0, 14.0, -30, 1.0),
-]

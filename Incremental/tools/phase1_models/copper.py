@@ -144,11 +144,3 @@ ELEMENTS = {
                                                 part("inc_coin_pile", (1.35, 0, 0), fill=0.8)] + [coin_fall(ph) for ph in (0.0, 0.33, 0.66)],
                     obstacle=1.0, big=True, note="layer 2: the flywheel drives the die, the coins cascade down the chute to the pile"),
 }
-
-LAYOUT = [
-    ("copper_vein", "copper", 46.0, -23.0, -60, 1.0), ("copper_vein", "copper", 41.0, -31.5, -40, 1.1), ("copper_vein", "copper", 51.0, -11.0, -80, 0.9),
-    ("cliff", "copper", 44.5, -27.5, -50, 1.0), ("ore_pile", "copper", 42.5, -19.0, 0, 1.0, 0.7), ("ore_hopper", "copper", 47.0, -15.5, 0, 1.0),
-    ("foundry", "copper", 40.0, -27.0, -55, 1.0), ("auto_bellows", "copper", 34.5, -36.0, -50, 1.0), ("ingot_pile", "copper", 37.5, -31.0, 0, 1.0, 0.6),
-    ("coin_strike", "copper", 32.0, -38.0, -40, 1.0), ("coin_press", "copper", 26.0, -43.5, -30, 1.0), ("coin_pile", "copper", 30.5, -41.0, 0, 1.0, 0.5),
-    ("olive", "copper", -50.0, 20.0, 0, 1.0), ("shrub", "copper", -45.0, -30.0, 0, 1.0), ("cypress", "copper", 22.0, -48.0, 0, 1.0),
-]

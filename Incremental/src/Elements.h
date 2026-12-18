@@ -50,8 +50,9 @@ namespace GB::Incremental
 
 	struct Placement
 	{
-		std::string Element, Ring;        // the ring it stands on: drawn once that ring has emerged
-		float X = 0.0f, Z = 0.0f, Yaw = 0.0f, Scale = 1.0f;
+		std::string Element, Zone;        // the zone of island.json it stands in
+		float X = 0.0f, Z = 0.0f;         // world metres (layout.json gives the plan's x, y: X = x, Z = -y)
+		float Yaw = 0.0f, Scale = 1.0f;   // yaw in degrees about +Y (world)
 		float Fill = -1.0f;               // < 0: the parts' own
 	};
 

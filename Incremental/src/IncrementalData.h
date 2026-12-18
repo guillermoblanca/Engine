@@ -9,36 +9,81 @@
 // headless economy simulation read it as the game does. Adding a machine or changing a cost is editing JSON, never C++.
 namespace GB::Incremental
 {
-	struct Ring
+	// Level design v2 (diseno-nivel-isla.md): the island is a climb. Every position is in the plan's metres [x, y] (isla-v2-cenital.png);
+	// the engine's world is X = x, Z = -y (PlanToWorld).
+	struct Zone
 	{
-		std::string Id, Age;   // Age: the age whose goal raises it ("" = there from the start)
-		float Radius = 0.0f;   // metres of the coast once it has emerged
-		float Height = 0.0f;   // metres of its land over the sea
-		float Beach = 0.0f;    // metres of sand along its coast
+		std::string Id, Opens;            // Opens: the hito whose work opens it ("" = open from the start)
+		glm::vec2 Center{ 0.0f }, Radii{ 1.0f };
+		float Rotation = 0.0f;             // degrees
+		float Height = 0.0f, Height2 = 0.0f;   // a shelf at Height; a slope from Height to Height2 along Axis when Sloped
+		bool Sloped = false;
+		float Axis = 90.0f;                // degrees from +x toward +y
+		float Edge = 2.0f;                 // metres over which it meets the ground round it (<= 2: a cliff the player cannot climb)
+		bool Beach = false, Island = false;
+		// 0 inside, otherwise the metres (about) outside its ellipse
+		float Outside(glm::vec2 p) const;
+		// its height at p (the slope extends past the ellipse at the edge's value)
+		float HeightAt(glm::vec2 p) const;
+	};
+
+	struct PathPoint
+	{
+		glm::vec2 At{ 0.0f };
+		float Height = 0.0f;
+	};
+
+	struct Path
+	{
+		std::string Id;
+		std::vector<PathPoint> Points;
+		float Length() const;
+	};
+
+	// A cave mouth (closed until its hito) or a hito's pass (closed by rubble until bought).
+	struct Feature
+	{
+		std::string Id, Opens, Resource;
+		glm::vec2 At{ 0.0f };
+		float Height = 0.0f;              // caves: the mouth's floor
+		float Facing = 0.0f;              // degrees from +x toward +y
 	};
 
 	struct IslandDesc
 	{
 		unsigned Seed = 1;
-		float Size = 260.0f;          // metres per side of the heightmap
-		unsigned Resolution = 257;    // samples per side
-		float SeaLevel = 0.0f, SeaFloor = -6.0f;
-		float CoastNoise = 0.18f;     // how far the coast wanders from the circle (fraction of the ring's width)
-		float SandRise = 0.9f;        // ground: metres over the sea that are still beach
-		float RockSlope = 0.28f;      // ground: 1 - normal.y from which it is bare limestone
-		float RockPatches = 0.22f;    // ground: share of the dry ground where limestone shows
-		std::string ClayRing;         // ground: the ring whose ground is red clay in patches ("" = none)
-		float ClayShare = 0.6f;       // ground: share of that ring that is clay
+		float Size = 236.0f;          // metres per side of the heightmap
+		glm::vec2 Center{ 0.0f };     // plan point at the heightmap's centre
+		unsigned Resolution = 473;    // samples per side
+		float SeaLevel = 0.0f, SeaFloor = -7.0f;
+		std::vector<glm::vec2> Coast;  // the outline (plan)
+		float CoastWander = 1.5f;     // metres the outline wanders
+		float Cliff = 2.5f;           // metres over which a cliff coast falls into the sea
+		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach
+		float SandRise = 1.1f;        // ground: metres over the sea that are still beach
+		float RockSlope = 0.3f;       // ground: 1 - normal.y from which it is bare limestone
+		float RockPatches = 0.12f;    // ground: share of the dry ground where limestone shows
 		std::map<std::string, std::array<float, 3>> Tint;   // ground: layer ("sand", "dry", "rock", "path") -> colour multiplier
 		std::array<float, 3> SeaShallow{ 0.028f, 0.392f, 0.352f }, SeaDeep{ 0.007f, 0.117f, 0.254f };
 		float SeaClarity = 1.8f;
-		std::vector<Ring> Rings;
-		float SpawnX = 0.0f, SpawnZ = 0.0f, SpawnYaw = 0.0f;   // yaw in degrees
+		std::vector<Zone> Zones;
+		std::vector<Path> Paths;
+		float PathWidth = 3.0f, PathShoulder = 2.5f, MaxGrade = 0.2f;
+		std::vector<glm::vec2> Stream;
+		float StreamWidth = 1.6f, StreamDepth = 0.7f;
+		std::vector<Feature> Caves, Passes;
+		float SpawnX = 0.0f, SpawnY = 0.0f, SpawnYaw = 0.0f;   // plan; yaw in degrees, 0 = looking up the island (+y)
+		glm::vec2 Showroom{ 0.0f };   // a flat plan point where --element lines its elements up
+
+		const Zone* FindZone(const std::string& id) const;
 	};
+
+	inline glm::vec2 PlanToWorld(glm::vec2 p) { return { p.x, -p.y }; }
+	inline glm::vec2 WorldToPlan(float x, float z) { return { x, -z }; }
 
 	struct Age
 	{
-		std::string Id, MaterialAge, Resource, Goal, Ring;
+		std::string Id, MaterialAge, Resource, Goal, Hito;   // Hito: the age's big purchase (economy.json hitos)
 		int GoalCost = 0;
 	};
 
@@ -46,6 +91,13 @@ namespace GB::Incremental
 	{
 		std::string Id, Resource, Unlocks;
 		int Amount = 0;
+	};
+
+	// A milestone (instrucciones 2026-12-18 section 4): bought with the age's product, its work opens a pass of the climb.
+	struct Hito
+	{
+		std::string Id, Age;
+		std::map<std::string, int> Cost;
 	};
 
 	struct Economy
@@ -59,6 +111,7 @@ namespace GB::Incremental
 		float AutosaveSeconds = 30.0f;
 		std::map<std::string, int> Carry;
 		std::vector<Goal> Goals;
+		std::vector<Hito> Hitos;
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
 		int RepeatCost(int base, int n) const;
@@ -100,11 +153,10 @@ namespace GB::Incremental
 
 		// Reads every file of `dir` (assets/data/incremental). "" = loaded and consistent; otherwise what is wrong (the first problem found).
 		std::string Load(const std::string& dir);
-		// The cross-file rules (ages name rings that exist, stations have at most 3 steps but the coin strike 4, machines name known ages...).
+		// The cross-file rules (ages name hitos that exist, zones open with known hitos, stations have at most 3 steps but the coin strike 4...).
 		std::string Check() const;
 		const Age* FindAge(const std::string& id) const;
-		const Ring* FindRing(const std::string& id) const;
-		int RingIndex(const std::string& id) const;   // -1 = none
+		const Hito* FindHito(const std::string& id) const;
 		const Element* FindElement(const std::string& id) const;
 	};
 
