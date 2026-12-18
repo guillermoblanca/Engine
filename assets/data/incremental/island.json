@@ -1,0 +1,25 @@
+{
+  "_doc": "La isla que se hace sola: the island template (GDD section 3). Rings emerge from the sea one by one; ring 0 is the islet the player lands on. Heights in metres over the sea (seaLevel). Every ring's land rises out of the water when its age is completed (phase 2); in phase 0 only ring 0 is above the sea.",
+  "seed": 1,
+  "size": 260.0,
+  "resolution": 257,
+  "seaLevel": 0.0,
+  "seaFloor": -6.0,
+  "coastNoise": 0.18,
+  "rings": [
+    { "id": "islet",    "age": "",       "radius": 18.0, "height": 2.4, "beach": 4.0, "note": "3 pines, limestone, cove, dry grass" },
+    { "id": "beach",    "age": "wood",   "radius": 32.0, "height": 1.8, "beach": 5.0, "note": "pine wood of 12, stream, sand" },
+    { "id": "vega",     "age": "clay",   "radius": 48.0, "height": 1.6, "beach": 4.0, "note": "red clay vega, fertile terrace, olives" },
+    { "id": "copper",   "age": "copper", "radius": 62.0, "height": 3.0, "beach": 3.0, "note": "copper vein in the cliff, deep cove" },
+    { "id": "quarry",   "age": "stone",  "radius": 76.0, "height": 2.6, "beach": 3.0, "note": "limestone quarry, tin, natural pier" },
+    { "id": "lighthouse","age": "iron",  "radius": 90.0, "height": 6.0, "beach": 3.0, "note": "hill, silica sand, iron vein, lighthouse" }
+  ],
+  "spawn": { "x": 0.0, "z": 13.0, "yaw": 0.0, "_doc": "yaw 0 looks toward -Z: from the cove to the islet centre" },
+  "nodes": [
+    { "model": "inc_pine", "x": -6.0, "z": 2.0, "yaw": 20.0, "scale": 1.0 },
+    { "model": "inc_pine", "x": 5.0, "z": -4.0, "yaw": 140.0, "scale": 1.1 },
+    { "model": "inc_pine", "x": -2.0, "z": -9.0, "yaw": 250.0, "scale": 0.9 },
+    { "model": "inc_rock", "x": 8.0, "z": 5.0, "yaw": 30.0, "scale": 1.0 },
+    { "model": "inc_pile_marker", "x": 2.0, "z": 7.0, "yaw": 0.0, "scale": 1.0 }
+  ]
+}

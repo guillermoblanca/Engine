@@ -388,6 +388,10 @@ gb_test(deposit deposit_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS r
 gb_test(surface_layers surface_layers_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 # Settlement sites, trails and their levelling (GRAFO_TERRENO, "Asentamientos y sendas"): the obvious site first, separation, a route by the ford, the grade held, no pit.
 gb_test(settle settle_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rapido)
+# La isla que se hace sola (branch incremental): its content and island template, CPU only plus the visuals reader of GB::Render.
+if(TARGET IncrementalCore)
+    gb_test(incremental_data incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
+endif()
 gb_test_write_pool_mains()   # (after the last gb_test of a pool)
 
 # Build speed (T50). Every test executable is a few .cpp files, so instead of one precompiled header each (that would cost as much as it saves) they all

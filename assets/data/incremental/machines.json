@@ -1,0 +1,19 @@
+{
+  "_doc": "The 14 automations of v1 in unlock order (GDD section 5). removes: the manual step it takes off the player. cost: in the product of its age (planks, tiles) or coins from the copper age on. Phase 0 loads and checks them; rates and inputs come in phase 2.",
+  "machines": [
+    { "id": "better_saw_bench", "age": "wood",   "layer": 1, "removes": "wait",           "cost": { "plank": 10 } },
+    { "id": "water_saw",        "age": "wood",   "layer": 2, "removes": "saw_by_hand",    "cost": { "plank": 40 } },
+    { "id": "log_flume",        "age": "wood",   "layer": 3, "removes": "carry_logs",     "cost": { "plank": 80 } },
+    { "id": "clay_noria",       "age": "clay",   "layer": 3, "removes": "dig_clay",       "cost": { "tile": 50 } },
+    { "id": "tunnel_kiln",      "age": "clay",   "layer": 2, "removes": "watch_firing",   "cost": { "tile": 120 } },
+    { "id": "irrigation",       "age": "clay",   "layer": 3, "removes": "water_by_hand",  "cost": { "tile": 80 } },
+    { "id": "auto_bellows",     "age": "copper", "layer": 2, "removes": "stoke_furnace",  "cost": { "coin": 25 } },
+    { "id": "ore_hopper",       "age": "copper", "layer": 3, "removes": "feed_furnace",   "cost": { "coin": 60 } },
+    { "id": "coin_press",       "age": "copper", "layer": 2, "removes": "strike_coins",   "cost": { "coin": 150 } },
+    { "id": "quarry_crane",     "age": "stone",  "layer": 2, "removes": "cut_blocks",     "cost": { "coin": 900 } },
+    { "id": "short_belt",       "age": "stone",  "layer": 3, "removes": "carry_anything", "cost": { "coin": 300 }, "repeatable": true },
+    { "id": "wheat_harvester",  "age": "stone",  "layer": 2, "removes": "harvest",        "cost": { "coin": 1200 } },
+    { "id": "trip_hammer",      "age": "iron",   "layer": 2, "removes": "forge_by_hand",  "cost": { "coin": 5000 } },
+    { "id": "machine_works",    "age": "glass",  "layer": 5, "removes": "build_machines", "cost": { "coin": 20000 } }
+  ]
+}

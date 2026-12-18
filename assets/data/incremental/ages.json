@@ -1,0 +1,11 @@
+{
+  "_doc": "The six playable ages of v1 (GDD section 4). materialAge names the age in assets/data/rules/knowledge.json when there is one (the wood age has none there). ring: the ring of island.json the age's goal raises.",
+  "ages": [
+    { "id": "wood",   "materialAge": "",       "resource": "plank",  "goal": "shed",          "goalCost": 60,    "ring": "beach" },
+    { "id": "clay",   "materialAge": "clay",   "resource": "tile",   "goal": "tile_works",    "goalCost": 200,   "ring": "vega" },
+    { "id": "copper", "materialAge": "copper", "resource": "coin",   "goal": "first_coin",    "goalCost": 500,   "ring": "copper" },
+    { "id": "stone",  "materialAge": "bronze", "resource": "block",  "goal": "pier",          "goalCost": 3000,  "ring": "quarry" },
+    { "id": "iron",   "materialAge": "iron",   "resource": "iron",   "goal": "forge",         "goalCost": 15000, "ring": "lighthouse" },
+    { "id": "glass",  "materialAge": "glass",  "resource": "glass",  "goal": "lighthouse",    "goalCost": 60000, "ring": "" }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "_doc": "Placeholder pieces of La isla que se hace sola (diseno-elementos.md), in the format of assets/data/visuals.json (loaded with LoadVisualsFile into a library of its own). Colours: the Mediterranean palette of diseno-elementos.md section 2, as linear RGB (sRGB hex converted). No vertex colour: every tint is a material. Model ids start with inc_ so they never clash with the colony's.",
+  "visuals": {
+    "materials": {
+      "inc_sand":       { "color": [0.863, 0.768, 0.539], "roughness": 0.95, "_hex": "#EFE3C2" },
+      "inc_limestone":  { "color": [0.687, 0.610, 0.456], "texture": "stone", "uvScale": 0.8, "roughness": 0.9, "_hex": "#D8CDB4" },
+      "inc_lime":       { "color": [0.930, 0.896, 0.807], "roughness": 0.85, "_hex": "#F7F3E8" },
+      "inc_terracotta": { "color": [0.527, 0.105, 0.027], "roughness": 0.8, "_hex": "#C05B2E" },
+      "inc_pine_bark":  { "color": [0.195, 0.084, 0.030], "roughness": 0.9, "_hex": "#7A5230" },
+      "inc_wood":       { "color": [0.578, 0.328, 0.122], "roughness": 0.85, "_hex": "#C89B62" },
+      "inc_pine_crown": { "color": [0.048, 0.147, 0.042], "roughness": 0.8, "wind": 0.15, "_hex": "#3E6B3A" },
+      "inc_olive":      { "color": [0.205, 0.262, 0.078], "roughness": 0.8, "wind": 0.15, "_hex": "#7D8C4F" }
+    },
+    "models": {
+      "inc_pine": {
+        "note": "stone pine (pino pinonero): leaning trunk of 5 m, an umbrella crown of three flattened blobs. Footprint 1x1 m, origin at the base.",
+        "parts": [
+          { "name": "Trunk", "shape": "cylinder", "rot": [0, 0, 8], "size": [0.38, 5.0, 0.24], "material": "inc_pine_bark", "sides": 9, "bend": 0.12 },
+          { "name": "Branch", "shape": "cylinder", "pos": [-0.55, 3.9, 0], "rot": [0, 0, 38], "size": [0.14, 1.4, 0.08], "material": "inc_pine_bark", "sides": 7 },
+          { "name": "Crown", "shape": "blob", "pos": [-0.75, 5.15, 0], "size": [2.1, 0.55, 2.1], "material": "inc_pine_crown", "detail": 2, "rough": 0.25 },
+          { "name": "Crown Side", "shape": "blob", "pos": [-0.75, 5.0, 0], "size": [1.15, 0.45, 1.15], "material": "inc_pine_crown", "count": 3, "radius": 1.6, "detail": 2, "rough": 0.3, "jitter": 0.4 }
+        ]
+      },
+      "inc_rock": {
+        "note": "limestone outcrop: four flattened blobs stacked. Footprint 2x2 m.",
+        "parts": [
+          { "name": "Base", "shape": "blob", "pos": [0, 0.35, 0], "size": [1.1, 0.6, 0.9], "material": "inc_limestone", "detail": 2, "rough": 0.35 },
+          { "name": "Top", "shape": "blob", "pos": [0.2, 0.85, -0.1], "size": [0.7, 0.45, 0.6], "material": "inc_limestone", "detail": 2, "rough": 0.35 },
+          { "name": "Side", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.45, 0.3, 0.4], "material": "inc_limestone", "count": 2, "radius": 1.0, "detail": 1, "rough": 0.3 }
+        ]
+      },
+      "inc_pile_marker": {
+        "note": "the marked clearing where the first logs are dropped (GDD 8, 0:00-1:00): a ring of small stones on the ground. Footprint 2.4x2.4 m.",
+        "parts": [
+          { "name": "Stones", "shape": "blob", "pos": [0, 0.06, 0], "size": [0.14, 0.09, 0.12], "material": "inc_limestone", "count": 12, "radius": 1.2, "detail": 1, "rough": 0.3 }
+        ]
+      }
+    }
+  }
+}

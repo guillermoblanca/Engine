@@ -1,0 +1,12 @@
+{
+  "_doc": "The manual stations (GDD 4, elements 3.3): at most 3 steps, except the coin strike (4 micro-steps). seconds: a first guess per step, tuned in the phase 2a prototype.",
+  "stations": [
+    { "id": "workbench",   "age": "wood",   "steps": [ { "id": "place_log", "seconds": 0.5 }, { "id": "saw", "seconds": 2.0 }, { "id": "stack", "seconds": 0.5 } ], "output": "plank" },
+    { "id": "saw_bench",   "age": "wood",   "steps": [ { "id": "place_log", "seconds": 0.5 }, { "id": "saw", "seconds": 1.5 }, { "id": "stack", "seconds": 0.5 } ], "output": "plank" },
+    { "id": "tile_table",  "age": "clay",   "steps": [ { "id": "knead", "seconds": 1.5 }, { "id": "mould", "seconds": 1.0 }, { "id": "fire", "seconds": 4.0 } ], "output": "tile" },
+    { "id": "foundry",     "age": "copper", "steps": [ { "id": "melt", "seconds": 3.0 }, { "id": "pour", "seconds": 1.0 }, { "id": "quench", "seconds": 1.5 } ], "output": "ingot" },
+    { "id": "coin_strike", "age": "copper", "steps": [ { "id": "blank", "seconds": 0.6 }, { "id": "place", "seconds": 0.4 }, { "id": "strike", "seconds": 0.5 }, { "id": "collect", "seconds": 0.4 } ], "output": "coin" },
+    { "id": "anvil",       "age": "iron",   "steps": [ { "id": "heat", "seconds": 2.0 }, { "id": "hammer", "seconds": 2.0 }, { "id": "quench", "seconds": 1.0 } ], "output": "iron" },
+    { "id": "glassworks",  "age": "glass",  "steps": [ { "id": "melt", "seconds": 3.0 }, { "id": "blow", "seconds": 2.0 }, { "id": "flatten", "seconds": 1.0 } ], "output": "glass" }
+  ]
+}

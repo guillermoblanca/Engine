@@ -1,0 +1,35 @@
+{
+  "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
+  "ui": {
+    "Workbench": "Banco de trabajo",
+    "logs": "troncos",
+    "planks": "tablones",
+    "Logs": "Troncos",
+    "Planks": "Tablones",
+    "Pine": "Pino",
+    "Chop": "Talar",
+    "Limestone": "Caliza",
+    "Clearing": "Claro",
+    "Drop here": "Dejar aquí",
+    "Paused": "Pausa",
+    "Esc: resume  -  Q: quit": "Esc: seguir  -  Q: salir"
+  },
+  "names": {
+    "goal": {
+      "workbench": "Banco de trabajo",
+      "better_saw_bench": "Banco mejorado",
+      "shed": "Cobertizo",
+      "water_saw": "Sierra de agua",
+      "log_flume": "Canal de troncos"
+    },
+    "resource": {
+      "log": "troncos",
+      "plank": "tablones",
+      "tile": "tejas",
+      "coin": "monedas",
+      "block": "bloques",
+      "iron": "hierro",
+      "glass": "cristal"
+    }
+  }
+}

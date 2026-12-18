@@ -126,6 +126,13 @@ if(GB_BUILD_EDITOR)
     add_subdirectory(Editor)
 endif()
 
+# La isla que se hace sola (branch `incremental`): its own program on the engine's libraries. It reuses the imgui target the Editor
+# defines and two of the Editor's source files, so it needs the Editor's folder configured.
+option(GB_BUILD_INCREMENTAL "Build the incremental game (La isla que se hace sola)" ON)
+if(GB_BUILD_INCREMENTAL AND GB_BUILD_EDITOR)
+    add_subdirectory(Incremental)
+endif()
+
 if(GB_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
