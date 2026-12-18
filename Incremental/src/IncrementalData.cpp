@@ -74,6 +74,8 @@ namespace GB::Incremental
 				is.SandRise = g->value("sandRise", 0.9f);
 				is.RockSlope = g->value("rockSlope", 0.28f);
 				is.RockPatches = g->value("rockPatches", 0.22f);
+				is.ClayRing = g->value("clayRing", "");
+				is.ClayShare = g->value("clayShare", 0.6f);
 				if (const auto t = g->find("tint"); t != g->end() && t->is_object())
 					for (const auto& [k, v] : t->items())
 						if (v.is_array() && v.size() == 3) is.Tint[k] = { v[0].get<float>(), v[1].get<float>(), v[2].get<float>() };
@@ -210,6 +212,7 @@ namespace GB::Incremental
 			if (r.Radius * 2.0f >= Island.Size) return "island.json: ring " + r.Id + " does not fit in the heightmap";
 		}
 		if (!Island.Rings[0].Age.empty()) return "island.json: the first ring is there from the start (no age)";
+		if (!Island.ClayRing.empty() && !FindRing(Island.ClayRing)) return "island.json: ground.clayRing names an unknown ring " + Island.ClayRing;
 		if (std::hypot(Island.SpawnX, Island.SpawnZ) >= Island.Rings[0].Radius) return "island.json: the spawn must be on the first ring";
 
 		std::set<std::string> ages;

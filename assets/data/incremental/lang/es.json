@@ -42,7 +42,18 @@
       "better_saw_bench": "Banco de sierra con volante",
       "water_saw": "Sierra de agua",
       "log_flume": "Canal de troncos",
-      "shed": "Cobertizo"
+      "shed": "Cobertizo",
+      "clay_pit": "Barrera de arcilla",
+      "clay_pile": "Pila de arcilla",
+      "tile_pile": "Pila de tejas",
+      "hearth": "Hoguera",
+      "clay_kiln": "Horno de arcilla",
+      "tile_table": "Mesa de moldear tejas",
+      "clay_noria": "Noria de arcilla",
+      "tunnel_kiln": "Horno continuo",
+      "irrigation": "Acequia de riego",
+      "wheat_field": "Campo de trigo",
+      "tile_works": "Tejar"
     }
   }
 }

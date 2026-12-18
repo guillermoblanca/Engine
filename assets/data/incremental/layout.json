@@ -32,6 +32,26 @@
     {"element": "water_saw", "ring": "beach", "x": 22.0, "z": -6.0, "yaw": -100, "scale": 1.0},
     {"element": "log_flume", "ring": "beach", "x": 17.5, "z": -11.5, "yaw": -60, "scale": 1.0},
     {"element": "shrub", "ring": "beach", "x": -20.0, "z": 5.0, "yaw": 0, "scale": 1.0},
-    {"element": "shrub", "ring": "beach", "x": 20.0, "z": 6.0, "yaw": 0, "scale": 1.2}
+    {"element": "shrub", "ring": "beach", "x": 20.0, "z": 6.0, "yaw": 0, "scale": 1.2},
+    {"element": "hearth", "ring": "islet", "x": -1.0, "z": 10.5, "yaw": 0, "scale": 1.0},
+    {"element": "clay_pit", "ring": "vega", "x": 36.0, "z": 12.0, "yaw": 0, "scale": 1.0},
+    {"element": "clay_pit", "ring": "vega", "x": 40.0, "z": 4.0, "yaw": 70, "scale": 1.2},
+    {"element": "clay_pit", "ring": "vega", "x": 38.0, "z": -6.0, "yaw": 140, "scale": 0.9},
+    {"element": "clay_pile", "ring": "vega", "x": 33.5, "z": 16.0, "yaw": 0, "scale": 1.0, "fill": 0.7},
+    {"element": "tile_table", "ring": "vega", "x": 31.0, "z": 20.0, "yaw": -55, "scale": 1.0},
+    {"element": "clay_kiln", "ring": "vega", "x": 27.0, "z": 25.5, "yaw": -40, "scale": 1.0},
+    {"element": "tile_pile", "ring": "vega", "x": 33.5, "z": 22.5, "yaw": -55, "scale": 1.0, "fill": 0.6},
+    {"element": "tunnel_kiln", "ring": "vega", "x": 20.0, "z": 34.0, "yaw": -30, "scale": 1.0},
+    {"element": "clay_noria", "ring": "vega", "x": 37.0, "z": -14.0, "yaw": -110, "scale": 1.0},
+    {"element": "olive", "ring": "vega", "x": 30.0, "z": -24.0, "yaw": 10, "scale": 1.1},
+    {"element": "olive", "ring": "vega", "x": 24.0, "z": -31.0, "yaw": 80, "scale": 0.9},
+    {"element": "olive", "ring": "vega", "x": 31.0, "z": 21.0, "yaw": 150, "scale": 1.0},
+    {"element": "olive", "ring": "vega", "x": 12.0, "z": 38.0, "yaw": 220, "scale": 1.05},
+    {"element": "wheat_field", "ring": "vega", "x": -30.0, "z": -24.0, "yaw": 50, "scale": 1.0, "fill": 1.0},
+    {"element": "wheat_field", "ring": "vega", "x": -37.0, "z": -14.0, "yaw": 70, "scale": 1.0, "fill": 0.3},
+    {"element": "irrigation", "ring": "vega", "x": -25.0, "z": -31.5, "yaw": 50, "scale": 1.0},
+    {"element": "tile_works", "ring": "vega", "x": -38.0, "z": 12.0, "yaw": 110, "scale": 1.0},
+    {"element": "shrub", "ring": "vega", "x": -10.0, "z": 38.0, "yaw": 0, "scale": 1.0},
+    {"element": "cypress", "ring": "vega", "x": -34.0, "z": 20.0, "yaw": 0, "scale": 1.0}
   ]
 }

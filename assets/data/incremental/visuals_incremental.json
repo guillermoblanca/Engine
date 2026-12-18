@@ -226,6 +226,176 @@
           {"name": "Back Wall", "shape": "box", "pos": [0, 0.6, -1.32], "size": [3.6, 1.2, 0.05], "material": "inc_wood"},
           {"name": "Back Wall Seam", "shape": "box", "pos": [0, 0.6, -1.29], "size": [0.04, 1.2, 0.02], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 1.2}
         ]
+      },
+      "inc_clay_pit": {
+        "note": "a clay pit in the vega: low mounds of raw clay around a puddle where it was dug. Footprint 3x3 m.",
+        "parts": [
+          {"name": "Mound", "shape": "blob", "pos": [0.4, 0.12, 0.2], "size": [1.1, 0.35, 0.8], "material": "inc_clay", "detail": 2, "rough": 0.3, "flat": -0.3},
+          {"name": "Mound Side", "shape": "blob", "pos": [0, 0.08, 0], "size": [0.55, 0.25, 0.5], "material": "inc_clay", "count": 3, "layout": "ring", "radius": 1.1, "arc": 220, "detail": 1, "rough": 0.35, "flat": -0.3},
+          {"name": "Puddle", "shape": "blob", "pos": [-0.9, 0.06, -0.7], "size": [0.6, 0.05, 0.45], "material": "inc_turquoise", "detail": 1, "rough": 0.1}
+        ]
+      },
+      "inc_clay_pile": {
+        "note": "the pile of raw clay: a mound that grows (fill 0..1: three lumps).",
+        "variants": 1,
+        "parts": [
+          {"name": "Lump", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.6, 0.35, 0.55], "material": "inc_clay", "detail": 2, "rough": 0.35, "flat": -0.4, "show": [0.0, 1]},
+          {"name": "Lump Two", "shape": "blob", "pos": [0.35, 0.15, 0.25], "size": [0.4, 0.28, 0.38], "material": "inc_clay", "detail": 1, "rough": 0.35, "flat": -0.4, "show": [0.34, 1]},
+          {"name": "Lump Three", "shape": "blob", "pos": [-0.3, 0.14, 0.3], "size": [0.38, 0.26, 0.35], "material": "inc_clay", "detail": 1, "rough": 0.35, "flat": -0.4, "show": [0.67, 1]}
+        ]
+      },
+      "inc_tile_raw": {
+        "note": "one raw tile of unfired clay, 0.45 m, lying flat.",
+        "parts": [
+          {"name": "Tile", "shape": "box", "pos": [0, 0.015, 0], "size": [0.22, 0.03, 0.45], "material": "inc_clay"}
+        ]
+      },
+      "inc_tile": {
+        "note": "one fired terracotta tile, 0.45 m, lying flat.",
+        "parts": [
+          {"name": "Tile", "shape": "box", "pos": [0, 0.015, 0], "size": [0.22, 0.03, 0.45], "material": "inc_terracotta"}
+        ]
+      },
+      "inc_tile_pile": {
+        "note": "the tile pile on a board: it grows by layers of four tiles (fill 0..1: four steps).",
+        "variants": 1,
+        "parts": [
+          {"name": "Board", "shape": "box", "pos": [0, 0.03, 0], "size": [1.1, 0.06, 0.6], "material": "inc_wood"},
+          {"name": "Tiles 1", "shape": "box", "pos": [0, 0.08, 0], "size": [0.22, 0.03, 0.45], "material": "inc_terracotta", "count": 4, "layout": "row", "spacing": 0.25, "show": [0.0, 1]},
+          {"name": "Tiles 2", "shape": "box", "pos": [0, 0.115, 0], "size": [0.22, 0.03, 0.45], "material": "inc_terracotta", "count": 4, "layout": "row", "spacing": 0.25, "show": [0.25, 1]},
+          {"name": "Tiles 3", "shape": "box", "pos": [0, 0.15, 0], "size": [0.22, 0.03, 0.45], "material": "inc_terracotta", "count": 4, "layout": "row", "spacing": 0.25, "show": [0.5, 1]},
+          {"name": "Tiles 4", "shape": "box", "pos": [0, 0.185, 0], "size": [0.22, 0.03, 0.45], "material": "inc_terracotta", "count": 4, "layout": "row", "spacing": 0.25, "show": [0.75, 1]}
+        ]
+      },
+      "inc_hearth": {
+        "note": "hearth (3.3): a ring of limestone stones round two crossed logs.",
+        "parts": [
+          {"name": "Stones", "shape": "blob", "pos": [0, 0.1, 0], "size": [0.2, 0.14, 0.18], "material": "inc_limestone", "count": 9, "layout": "ring", "radius": 0.6, "detail": 1, "rough": 0.3},
+          {"name": "Log", "shape": "cylinder", "pos": [0.35, 0.1, 0], "rot": [0, 0, 90], "size": [0.12, 0.8, 0.1], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Log Cross", "shape": "cylinder", "pos": [0, 0.13, 0.35], "rot": [90, 0, 0], "size": [0.12, 0.8, 0.1], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Embers", "shape": "blob", "pos": [0, 0.06, 0], "size": [0.3, 0.06, 0.3], "material": "inc_ember", "detail": 1, "rough": 0.4}
+        ]
+      },
+      "inc_flame": {
+        "note": "a flame: two cones of fire, built on its base (it flickers).",
+        "parts": [
+          {"name": "Flame", "shape": "cylinder", "size": [0.34, 0.6, 0.0], "material": "inc_fire", "sides": 7},
+          {"name": "Flame Side", "shape": "cylinder", "pos": [0.08, 0, 0.05], "size": [0.22, 0.38, 0.0], "material": "inc_ember", "sides": 6, "count": 2, "layout": "ring", "radius": 0.12}
+        ]
+      },
+      "inc_clay_kiln": {
+        "note": "clay kiln (3.3): a terracotta dome with a dark mouth at the front and a short chimney.",
+        "parts": [
+          {"name": "Base", "shape": "cylinder", "size": [1.9, 0.3, 1.9], "material": "inc_limestone", "sides": 12},
+          {"name": "Dome", "shape": "blob", "pos": [0, 0.3, 0], "size": [0.9, 1.0, 0.9], "material": "inc_terracotta", "detail": 2, "rough": 0.1, "flat": -0.05},
+          {"name": "Mouth", "shape": "box", "pos": [0, 0.62, 0.78], "size": [0.5, 0.45, 0.2], "material": "inc_hollow"},
+          {"name": "Lintel", "shape": "box", "pos": [0, 0.9, 0.82], "size": [0.66, 0.1, 0.18], "material": "inc_limestone"},
+          {"name": "Chimney", "shape": "cylinder", "pos": [0.1, 1.1, -0.3], "size": [0.28, 0.6, 0.22], "material": "inc_terracotta", "sides": 8}
+        ]
+      },
+      "inc_tile_table": {
+        "note": "tile table (3.3): a table at 0.95 m with the wooden mould on it, the lump of clay at the left, the raw tiles drying in a row on a board at the right, a water bucket below.",
+        "parts": [
+          {"name": "Top", "shape": "box", "pos": [0, 0.91, 0], "size": [1.6, 0.08, 0.8], "material": "inc_wood"},
+          {"name": "Leg", "shape": "cylinder", "pos": [0, 0, 0.3], "size": [0.1, 0.87, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 1.4},
+          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.3], "size": [0.1, 0.87, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 1.4},
+          {"name": "Mould Rail", "shape": "box", "pos": [0.1, 0.98, 0], "size": [0.05, 0.06, 0.52], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.28},
+          {"name": "Mould End", "shape": "box", "pos": [0.1, 0.98, 0.24], "size": [0.28, 0.06, 0.05], "material": "inc_wood"},
+          {"name": "Clay Lump", "shape": "blob", "pos": [-0.55, 1.03, 0.0], "size": [0.2, 0.12, 0.18], "material": "inc_clay", "detail": 1, "rough": 0.3},
+          {"name": "Board", "shape": "box", "pos": [1.35, 0.04, 0], "size": [0.9, 0.06, 0.6], "material": "inc_wood"},
+          {"name": "Raw Tile", "shape": "box", "pos": [1.35, 0.09, 0], "size": [0.18, 0.03, 0.45], "material": "inc_clay", "count": 4, "layout": "row", "spacing": 0.22},
+          {"name": "Bucket", "shape": "cylinder", "pos": [-0.5, 0, 0.0], "size": [0.32, 0.34, 0.36], "material": "inc_wood", "sides": 10},
+          {"name": "Bucket Water", "shape": "cylinder", "pos": [-0.5, 0.3, 0.0], "size": [0.3, 0.02, 0.3], "material": "inc_turquoise", "sides": 10}
+        ]
+      },
+      "inc_bucket_wheel": {
+        "note": "clay noria (3.4): a wheel of 3 m with buckets of clay on its rim. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Noria Rim", "shape": "box", "size": [0.08, 0.3, 0.99], "material": "inc_wood", "count": 10, "layout": "ring", "radius": 1.5},
+          {"name": "Noria Spoke", "shape": "box", "size": [1.5, 0.06, 0.07], "material": "inc_wood", "count": 5, "layout": "ring", "radius": 0.75},
+          {"name": "Noria Hub", "shape": "cylinder", "pos": [0, -0.2, 0], "size": [0.22, 0.4, 0.22], "material": "inc_iron", "sides": 8},
+          {"name": "Bucket", "shape": "box", "size": [0.3, 0.32, 0.28], "material": "inc_pine_bark", "count": 8, "layout": "ring", "radius": 1.62}
+        ]
+      },
+      "inc_noria_frame": {
+        "note": "the noria's frame: two posts with the axle, the hopper on legs that takes the clay, the chute down to it.",
+        "parts": [
+          {"name": "Post", "shape": "box", "pos": [0, 1.0, 0.35], "size": [0.18, 2.0, 0.18], "material": "inc_pine_bark"},
+          {"name": "Post Back", "shape": "box", "pos": [0, 1.0, -0.35], "size": [0.18, 2.0, 0.18], "material": "inc_pine_bark"},
+          {"name": "Axle", "shape": "cylinder", "pos": [0, 1.75, -0.45], "rot": [90, 0, 0], "size": [0.12, 0.9, 0.12], "material": "inc_iron", "sides": 8},
+          {"name": "Chute", "shape": "box", "pos": [1.0, 2.6, 0], "rot": [0, 0, -18], "size": [1.4, 0.06, 0.4], "material": "inc_wood"},
+          {"name": "Hopper", "shape": "cylinder", "pos": [2.0, 1.1, 0], "size": [0.25, 0.8, 1.0], "material": "inc_wood", "sides": 4},
+          {"name": "Hopper Clay", "shape": "blob", "pos": [2.0, 1.85, 0], "size": [0.42, 0.12, 0.42], "material": "inc_clay", "detail": 1, "rough": 0.3},
+          {"name": "Hopper Leg", "shape": "cylinder", "pos": [2.0, 0, 0.3], "size": [0.1, 1.2, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 0.6},
+          {"name": "Hopper Leg Back", "shape": "cylinder", "pos": [2.0, 0, -0.3], "size": [0.1, 1.2, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 0.6}
+        ]
+      },
+      "inc_tunnel_kiln": {
+        "note": "tunnel kiln (3.4): a brick vault 4 m long with a mouth at each end, the fire glowing inside, a tall chimney; the belt runs through it.",
+        "parts": [
+          {"name": "Base", "shape": "box", "pos": [0, 0.35, 0], "size": [4.0, 0.7, 1.8], "material": "inc_terracotta"},
+          {"name": "Vault", "shape": "cylinder", "pos": [2.0, 0.7, 0], "rot": [0, 0, 90], "size": [1.8, 4.0, 1.8], "material": "inc_terracotta", "sides": 12},
+          {"name": "Mouth In", "shape": "box", "pos": [-2.02, 0.85, 0], "size": [0.06, 0.6, 0.8], "material": "inc_hollow"},
+          {"name": "Mouth Out", "shape": "box", "pos": [2.02, 0.85, 0], "size": [0.06, 0.6, 0.8], "material": "inc_hollow"},
+          {"name": "Chimney", "shape": "cylinder", "pos": [1.1, 1.4, -0.3], "size": [0.55, 2.8, 0.42], "material": "inc_terracotta", "sides": 10},
+          {"name": "Chimney Cap", "shape": "cylinder", "pos": [1.1, 4.2, -0.3], "size": [0.42, 0.05, 0.42], "material": "inc_hollow", "sides": 10},
+          {"name": "Belt In", "shape": "box", "pos": [-2.7, 0.62, 0], "size": [1.4, 0.06, 0.6], "material": "inc_hollow"},
+          {"name": "Belt Out", "shape": "box", "pos": [2.7, 0.62, 0], "size": [1.4, 0.06, 0.6], "material": "inc_hollow"},
+          {"name": "Belt Leg", "shape": "cylinder", "pos": [0, 0, 0.25], "size": [0.08, 0.6, 0.07], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 6.6},
+          {"name": "Belt Leg Back", "shape": "cylinder", "pos": [0, 0, -0.25], "size": [0.08, 0.6, 0.07], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 6.6}
+        ]
+      },
+      "inc_glow": {
+        "note": "the glow of a fire seen through a mouth: a flat panel of embers.",
+        "parts": [
+          {"name": "Glow", "shape": "box", "size": [0.05, 0.45, 0.6], "material": "inc_ember"}
+        ]
+      },
+      "inc_irrigation": {
+        "note": "irrigation channel (3.4): a raised wooden channel 5 m on legs carrying water to the field, a spout pouring at its end, the gate frame.",
+        "parts": [
+          {"name": "Bottom", "shape": "box", "pos": [0, 1.2, 0], "size": [5.0, 0.05, 0.45], "material": "inc_wood"},
+          {"name": "Side", "shape": "box", "pos": [0, 1.35, 0.22], "size": [5.0, 0.3, 0.04], "material": "inc_wood"},
+          {"name": "Side Back", "shape": "box", "pos": [0, 1.35, -0.22], "size": [5.0, 0.3, 0.04], "material": "inc_wood"},
+          {"name": "Water", "shape": "box", "pos": [0, 1.28, 0], "size": [5.0, 0.03, 0.38], "material": "inc_turquoise"},
+          {"name": "Leg", "shape": "cylinder", "pos": [0, 0, 0.2], "size": [0.1, 1.2, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 3, "layout": "row", "spacing": 2.3},
+          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.2], "size": [0.1, 1.2, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 3, "layout": "row", "spacing": 2.3},
+          {"name": "Spout", "shape": "box", "pos": [2.75, 1.18, 0], "rot": [0, 0, -15], "size": [0.5, 0.05, 0.25], "material": "inc_wood"},
+          {"name": "Pour", "shape": "box", "pos": [3.0, 0.55, 0], "size": [0.06, 1.1, 0.16], "material": "inc_turquoise"},
+          {"name": "Gate Post", "shape": "box", "pos": [-1.5, 1.6, 0.27], "size": [0.08, 0.9, 0.08], "material": "inc_pine_bark"},
+          {"name": "Gate Bar", "shape": "box", "pos": [-1.5, 2.05, 0], "size": [0.1, 0.08, 0.6], "material": "inc_pine_bark"}
+        ]
+      },
+      "inc_gate": {
+        "note": "the channel's sluice gate: a board that rises and falls.",
+        "parts": [
+          {"name": "Board", "shape": "box", "size": [0.06, 0.35, 0.42], "material": "inc_wood"}
+        ]
+      },
+      "inc_wheat_field": {
+        "note": "wheat field (3.2): a plot of tilled earth 6x4 m with rows of wheat: green shoots (fill up to 0.5), golden ears (fill over 0.5).",
+        "variants": 1,
+        "parts": [
+          {"name": "Earth", "shape": "box", "pos": [0, 0.03, 0], "size": [6.0, 0.06, 4.0], "material": "inc_tilled"},
+          {"name": "Shoots", "shape": "box", "pos": [0, 0.2, 0], "size": [0.12, 0.3, 3.6], "material": "inc_olive", "count": 11, "layout": "row", "spacing": 0.52, "show": [0.15, 0.5]},
+          {"name": "Wheat", "shape": "box", "pos": [0, 0.45, 0], "size": [0.22, 0.8, 3.6], "material": "inc_wheat", "count": 11, "layout": "row", "spacing": 0.52, "show": [0.5, 1]}
+        ]
+      },
+      "inc_tile_works": {
+        "note": "tile works (3.5, goal of the clay age): an open shed with a gabled terracotta roof and two racks of tiles drying in the sun. Footprint 5x3.5 m.",
+        "parts": [
+          {"name": "Post", "shape": "cylinder", "pos": [0, 0, 1.5], "size": [0.18, 2.3, 0.16], "material": "inc_pine_bark", "sides": 8, "count": 3, "layout": "row", "spacing": 2.3},
+          {"name": "Post Back", "shape": "cylinder", "pos": [0, 0, -1.5], "size": [0.18, 2.3, 0.16], "material": "inc_pine_bark", "sides": 8, "count": 3, "layout": "row", "spacing": 2.3},
+          {"name": "Ridge", "shape": "box", "pos": [0, 3.05, 0], "size": [5.0, 0.14, 0.14], "material": "inc_pine_bark"},
+          {"name": "Roof Front", "shape": "box", "pos": [0, 2.68, 0.85], "rot": [27, 0, 0], "size": [5.3, 0.08, 1.9], "material": "inc_terracotta"},
+          {"name": "Roof Back", "shape": "box", "pos": [0, 2.68, -0.85], "rot": [-27, 0, 0], "size": [5.3, 0.08, 1.9], "material": "inc_terracotta"},
+          {"name": "Rack", "shape": "box", "pos": [0, 0.6, 0.6], "size": [4.2, 0.05, 0.6], "material": "inc_wood"},
+          {"name": "Rack High", "shape": "box", "pos": [0, 1.1, -0.6], "size": [4.2, 0.05, 0.6], "material": "inc_wood"},
+          {"name": "Tiles Low", "shape": "box", "pos": [0, 0.64, 0.6], "size": [0.2, 0.03, 0.45], "material": "inc_clay", "count": 8, "layout": "row", "spacing": 0.5},
+          {"name": "Tiles High", "shape": "box", "pos": [0, 1.14, -0.6], "size": [0.2, 0.03, 0.45], "material": "inc_terracotta", "count": 8, "layout": "row", "spacing": 0.5},
+          {"name": "Rack Leg", "shape": "box", "pos": [0, 0.3, 0.6], "size": [0.06, 0.6, 0.06], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 2.0},
+          {"name": "Rack Leg High", "shape": "box", "pos": [0, 0.55, -0.6], "size": [0.06, 1.1, 0.06], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 2.0}
+        ]
       }
     }
   }

@@ -159,7 +159,10 @@ namespace GB::Incremental
 		SurfaceLayer dry{ SurfaceLayerKind::Dry, std::vector<float>(count, 0.0f) };
 		SurfaceLayer sand{ SurfaceLayerKind::Sand, std::vector<float>(count, 0.0f) };
 		SurfaceLayer rock{ SurfaceLayerKind::Rock, std::vector<float>(count, 0.0f) };
-		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };   // the trodden paths between stations (later); with it the layers are a partition
+		// the vega's red clay: the engine's path layer (smooth earth; a kind after Forest makes the layers a partition), tinted to #A9714B
+		SurfaceLayer clay{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
+		int clayRing = -1;
+		for (size_t k = 0; k < desc.Rings.size(); ++k) if (desc.Rings[k].Id == desc.ClayRing) clayRing = static_cast<int>(k);
 		for (uint32_t j = 0; j < n; ++j)
 			for (uint32_t i = 0; i < n; ++i)
 			{
@@ -175,11 +178,23 @@ namespace GB::Incremental
 				const float patch = Smooth(1.0f - 1.6f * desc.RockPatches, 1.0f - desc.RockPatches, field);
 				const float r = std::max(Smooth(desc.RockSlope * 0.7f, desc.RockSlope, slope), 0.85f * patch);
 				// a partition: the weights sum to 1 (sand first, then rock out of what is left, dry grass the rest)
+				// the clay ring's ground: red clay in broad patches, away from its old inner coast and its beach
+				float mud = 0.0f;
+				if (clayRing > 0)
+				{
+					const float angle = std::atan2(p.y, p.x), d = std::hypot(p.x, p.y);
+					const float inner = CoastRadius(desc, desc.Rings[static_cast<size_t>(clayRing) - 1].Radius, angle);
+					const float outer = CoastRadius(desc, desc.Rings[static_cast<size_t>(clayRing)].Radius, angle);
+					const float band = Smooth(inner, inner + 3.0f, d) * (1.0f - Smooth(outer - 5.0f, outer - 2.0f, d));
+					const float blot = 0.5f + 0.5f * (0.7f * Bumps(p.x, p.y, 9.0f, desc.Seed + 41u) + 0.3f * Bumps(p.x, p.y, 3.0f, desc.Seed + 43u));
+					mud = band * Smooth(1.0f - desc.ClayShare - 0.15f, 1.0f - desc.ClayShare + 0.15f, blot);
+				}
 				sand.Weights[c] = s;
-				rock.Weights[c] = (1.0f - s) * r;
-				dry.Weights[c] = (1.0f - s) * (1.0f - r);
+				rock.Weights[c] = (1.0f - s) * r * (1.0f - mud);
+				clay.Weights[c] = (1.0f - s) * mud;
+				dry.Weights[c] = (1.0f - s) * (1.0f - r) * (1.0f - mud);
 			}
-		return { std::move(dry), std::move(sand), std::move(rock), std::move(path) };
+		return { std::move(dry), std::move(sand), std::move(rock), std::move(clay) };
 	}
 
 	IslandGround BuildIslandGround(const IslandDesc& desc, int emerged)
@@ -195,7 +210,7 @@ namespace GB::Incremental
 		if (!desc.Tint.empty())
 		{
 			auto tintOf = [&](const char* key) { const auto it = desc.Tint.find(key); return it == desc.Tint.end() ? glm::vec3(1.0f) : glm::vec3(it->second[0], it->second[1], it->second[2]); };
-			const glm::vec3 sand = tintOf("sand"), dry = tintOf("dry"), rock = tintOf("rock"), path = tintOf("path");
+			const glm::vec3 sand = tintOf("sand"), dry = tintOf("dry"), rock = tintOf("rock"), clay = tintOf("clay");
 			g.TerrainPtr->SetGroundTint([=](float, float, SurfaceLayerKind kind)
 			{
 				switch (kind)
@@ -203,7 +218,7 @@ namespace GB::Incremental
 				case SurfaceLayerKind::Sand: return sand;
 				case SurfaceLayerKind::Dry: return dry;
 				case SurfaceLayerKind::Rock: return rock;
-				case SurfaceLayerKind::Path: return path;
+				case SurfaceLayerKind::Path: return clay;
 				default: return glm::vec3(1.0f);
 				}
 			});

@@ -27,6 +27,8 @@ namespace GB::Incremental
 		float SandRise = 0.9f;        // ground: metres over the sea that are still beach
 		float RockSlope = 0.28f;      // ground: 1 - normal.y from which it is bare limestone
 		float RockPatches = 0.22f;    // ground: share of the dry ground where limestone shows
+		std::string ClayRing;         // ground: the ring whose ground is red clay in patches ("" = none)
+		float ClayShare = 0.6f;       // ground: share of that ring that is clay
 		std::map<std::string, std::array<float, 3>> Tint;   // ground: layer ("sand", "dry", "rock", "path") -> colour multiplier
 		std::array<float, 3> SeaShallow{ 0.028f, 0.392f, 0.352f }, SeaDeep{ 0.007f, 0.117f, 0.254f };
 		float SeaClarity = 1.8f;

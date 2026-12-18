@@ -11,8 +11,11 @@
     "sandRise": 0.9,
     "rockSlope": 0.28,
     "rockPatches": 0.2,
+    "_clay": "the red clay of the vega (arcilla cruda #A9714B): the ring whose ground is clay in patches (clayShare of it), drawn as the engine's path layer tinted by tint.clay",
+    "clayRing": "vega",
+    "clayShare": 0.45,
     "_tint": "multiplies the engine's flat colour of each layer (Terrain::PaintPartition) toward the palette: sand to #EFE3C2 white sand, dry to golden dry grass, rock to #D8CDB4 limestone",
-    "tint": { "sand": [1.1, 1.17, 1.3], "dry": [1.15, 1.0, 0.82], "rock": [1.7, 1.6, 1.3], "path": [1.0, 1.0, 1.0] }
+    "tint": { "sand": [1.1, 1.17, 1.3], "dry": [1.15, 1.0, 0.82], "rock": [1.7, 1.6, 1.3], "clay": [1.05, 0.6, 0.32] }
   },
   "sea": {
     "_doc": "the sea's look (engine WaterParams of the sea): shallow turquoise #2FA8A0 over the sand, deep blue #14608A; clarity: metres of water until the bed is hidden",
