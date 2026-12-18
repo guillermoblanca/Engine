@@ -153,8 +153,11 @@ add_library(GB_Sim STATIC
     src/GB/Game/TribeEconomy.cpp
     src/GB/Game/StoreLayout.cpp
     src/GB/Game/BuildingUpgrades.cpp
+    src/GB/Game/ClanCampfire.cpp
     src/GB/Game/Newcomers.cpp
+    src/GB/Game/Childhood.cpp
     src/GB/Game/ClanStores.cpp
+    src/GB/Game/ColonyAutonomy.cpp
     src/GB/Game/ColonyDesignations.cpp
     src/GB/Game/ColonyObey.cpp
     src/GB/Game/FarmZones.cpp
@@ -196,6 +199,9 @@ add_library(GB_Sim STATIC
     src/GB/Game/Transplant.cpp
     src/GB/Game/TechModifiers.cpp
     src/GB/Game/WildSeeds.cpp
+    src/GB/Game/NeedsRules.cpp
+    src/GB/Game/SeedForage.cpp
+    src/GB/Game/StartNodes.cpp
     src/GB/Game/BushKeeper.cpp
     src/GB/Game/Felling.cpp
     src/GB/Game/ForestSeeding.cpp

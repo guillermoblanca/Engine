@@ -39,6 +39,7 @@ add_library(GBEditor STATIC
     src/ColonyStrip.cpp
     src/ColonyCodex.cpp
     src/ColonyNumbers.cpp
+    src/ColonyInventory.cpp
     src/MapOverlay.cpp
     src/ObserverView.cpp
     src/TechTreeView.cpp
@@ -77,6 +78,7 @@ add_library(GBEditor STATIC
     src/EditorPriorityGraph.cpp
     src/TerrainGraphUi.cpp
     src/GameShell.cpp
+    src/ShellPreview.cpp
     src/EditorApp.cpp)
 # G2: the session.json of a game of GB.exe names the build it was played with (the commit at configure time; "-dirty" with local changes)
 find_package(Git QUIET)

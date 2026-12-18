@@ -79,6 +79,7 @@ int GBTest_colony_mode(int, char**)
 			{ "id": "alive", "type": "believers", "count": 1 },
 			{ "id": "plans", "type": "signs_built", "count": 1 } ] } ] } })";
 	Check(LoadDirectorRules(stages, lab).empty(), "the test's stage loads");
+	lab.Stages.Colony.clear();   // T464: the shipped colony stages (the first year) would rule the colony mode: this test looks at the list's
 	static const std::map<std::string, BuildingDef> defs = DefaultBuildings();
 	SimSetup setup;
 	setup.World = &world;

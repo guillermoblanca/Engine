@@ -7,7 +7,7 @@ shell new preset nomad
 wait 30
 # ---- the tutorial: the fire's step names the wood the clan knows
 qa expect "colony tutorial" "^tutorial on, step 1/12"
-qa expect "colony tutorial step 5" "^tutorial on, step 5/12 fire"
+qa expect "colony tutorial step 2" "^tutorial on, step 2/12 fire"
 wait 5
 qa expect "colony links tutorial" "^  \d+ tutorial -> item:wood 'madera'$"
 shot_ui D:/__game_engine__/documentation/img/t421/03_tutorial.png
@@ -51,7 +51,8 @@ wait 600
 observer speed 1
 colony tab chronicle
 wait 5
-qa expect "colony links chronicle" "^  \d+ chronicle -> building:drying_rack 'Secadero'$"
+# (T464: with no gathering of its own the shelter stands later, on the day of the rack, and the chronicle tells that day by one of them)
+qa expect "colony links chronicle" "^  \d+ chronicle -> building:(drying_rack 'Secadero'|shelter 'Refugio')$"
 shot_ui D:/__game_engine__/documentation/img/t421/02_chronicle.png
 colony tab off
 wait 3

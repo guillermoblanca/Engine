@@ -218,6 +218,7 @@ gb_test(ensembles ensembles_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido 
 gb_test(village_layout village_layout_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})   # the layout of a village: grammars, the plaza, buildings facing it, the measure
 gb_test(building_upgrades building_upgrades_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # buildings rebuilt better in place; the village and its reach grow with its people
 gb_test(newcomers newcomers_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # a village that lives well draws people from outside
+gb_test(childhood childhood_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})   # D18: children do not work (none below 4, errands until 14)
 gb_test(world_lab world_lab_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # hundreds of abstract tribes on a large world's summary (GBSim --world-lab)
 gb_test(nomads nomads_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase: bands, orders, camps, settling (GBSim --nomads)
 gb_test(settle_bridge settle_bridge_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # the nomad phase to a local map and a full clan (GBSim --from-plan)
@@ -265,6 +266,7 @@ gb_test(exploration exploration_test.cpp POOL GBSimTests LINK GB::Sim LABELS "le
 # H13: several clans in one world, territory, relations between clans, trade, knowledge exchange, marriages and pacts (Clans, Diplomacy, Territory)
 gb_test(clans clans_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets} JSON)
 gb_test(start_sites start_sites_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim")
+gb_test(start_viability start_viability_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})   # D55: is a seed of the nomad valley playable (StartViability)
 gb_test(anim_usage anim_usage_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_asset})
 # Animation bindings (docs/EDITOR_ANIMACIONES.md): JSON, validation, resolution with fallbacks, trim / loop / blend on an animation clock, headless
 gb_test(anim_bindings anim_bindings_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_asset} ${gb_data})
@@ -297,6 +299,8 @@ gb_test(player_planner player_planner_test.cpp POOL GBSimTests LINK GB::Sim LABE
 gb_test(colony_designations colony_designations_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T310 (ARRANQUE_Y_LLEGADAS §2): the founding: colony.json, the kit by people, the candidates (roll, lock, pick), a clan of one for two days, save and load
 gb_test(founding founding_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
+# D114 + D112: the founding's wild grain by the nomads' camp (valley seed 5), looking for seed on the ground, and the needs of the data as before
+gb_test(seed_start seed_start_test.cpp POOL GBSimTests LINK GB::Sim LABELS sim DEFS ${gb_assets})
 # T306 + T307 (MODO_COLONIA C2): the table of work priorities of each person and the stock goals of the colony
 gb_test(colony_priorities colony_priorities_test.cpp POOL GBSimTests LINK GB::Sim LABELS "rapido;sim" DEFS ${gb_assets})
 # T280 (AGRICULTURA A1): the farm zones the player paints (crop, plan, auto, remove, save) and the zones the AI marks out by plotsPerMember

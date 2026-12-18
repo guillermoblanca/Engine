@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
+#include <cfloat>
 #include <chrono>
 
 namespace GB::Editor
@@ -50,6 +51,8 @@ namespace GB::Editor
 		// A hidden window reports a zero framebuffer on some platforms: always use the size we render at.
 		io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
 		io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+		if (m_FakeMouse) io.AddMousePosEvent(m_FakeX, m_FakeY);   // (after the backend's events: the script's place wins)
+		else if (m_ReleaseMouse) { io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); m_ReleaseMouse = false; }
 		ImGui::NewFrame();
 	}
 

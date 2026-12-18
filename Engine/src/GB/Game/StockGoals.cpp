@@ -50,6 +50,7 @@ namespace GB
 		}
 		else if (!tribe.m_Items->Find(what)) return { false, "there is no item called " + what };
 		m_Goals[what] = n;
+		m_Suggested.erase(what);   // T464: the player set it: it is its own now
 		return { true, "keep " + std::to_string(n) + " " + what + ": " + std::to_string(Have(tribe, what)) + " now, " + Status(tribe, what, n) };
 	}
 
@@ -57,6 +58,7 @@ namespace GB
 	{
 		if (!m_Goals.erase(what)) return { false, "there is no stock goal for " + what };
 		m_Met.erase(what);
+		m_Suggested.erase(what);   // T464
 		return { true, "no stock goal for " + what + " now" };
 	}
 
@@ -157,7 +159,7 @@ namespace GB
 		if (m_Goals.empty()) return "no stock goals";
 		std::string s;
 		for (const auto& [what, n] : m_Goals)
-			s += (s.empty() ? "" : "; ") + what + " " + std::to_string(Have(tribe, what)) + " / " + std::to_string(n) + " " + Status(tribe, what, n);
+			s += (s.empty() ? "" : "; ") + what + " " + std::to_string(Have(tribe, what)) + " / " + std::to_string(n) + " " + Status(tribe, what, n) + (Suggested(what) ? " (suggested)" : "");   // (T464)
 		return s;
 	}
 
@@ -224,20 +226,31 @@ namespace GB
 
 	std::string StockGoals::ToJson() const
 	{
-		return Json{ { "version", 1 }, { "goals", m_Goals } }.dump();
+		Json j{ { "version", 2 }, { "goals", m_Goals } };   // T464: version 2 adds the suggested goals and whether they were set (version 1 has neither)
+		if (!m_Suggested.empty()) j["suggested"] = m_Suggested;
+		if (m_Seeded) j["seeded"] = true;
+		return j.dump();
 	}
 
 	bool StockGoals::FromJson(const std::string& json)
 	{
 		const Json j = Json::parse(json, nullptr, false);
-		if (j.is_discarded() || !j.is_object() || j.value("version", 0) != 1 || !j.contains("goals") || !j["goals"].is_object()) return false;
+		if (j.is_discarded() || !j.is_object() || (j.value("version", 0) != 1 && j.value("version", 0) != 2) || !j.contains("goals") || !j["goals"].is_object()) return false;
 		std::map<std::string, int> goals;
 		for (const auto& [what, n] : j["goals"].items())
 		{
 			if (what.empty() || !n.is_number_integer() || n.get<int>() < 1 || n.get<int>() > kMost) return false;
 			goals[what] = n.get<int>();
 		}
+		std::set<std::string> suggested;   // T464 (version 2)
+		if (const auto it = j.find("suggested"); it != j.end())
+		{
+			if (!it->is_array()) return false;
+			for (const Json& w : *it) { if (!w.is_string() || !goals.count(w.get<std::string>())) return false; suggested.insert(w.get<std::string>()); }
+		}
 		m_Goals = std::move(goals);
+		m_Suggested = std::move(suggested);
+		m_Seeded = j.value("seeded", false);
 		return true;
 	}
 }

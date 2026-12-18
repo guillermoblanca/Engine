@@ -4,7 +4,9 @@
 // and loads, a save from before loads with everything by the fire, and an older save's store building (a stockpile of its name) moves into the
 // ledger; the totals the clan reads (Store, game status) are the same wherever the things lie. CPU only, stand-in bodies as in settlement_test.
 #include "GB/Log.h"
+#include "GB/Game/BuildingUpgrades.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/TribeContext.h"
 #include "GB/Game/SettlementPlanner.h"
 #include "GB/Game/StoreLayout.h"
 #include "GB/Game/Tribe.h"
@@ -217,6 +219,39 @@ int GBTest_clan_stores(int, char**)
 		Check(!ClanStores::Active(v.Tribe_) && v.Tribe_.Stores().Ledger().empty(), "without a store building no building holds anything");
 		Check(v.Logged("in the store") && !v.Logged("in the store at "), "and the deposits are left in the store by the fire");
 		Check(StoreLayout::Of(v.Tribe_).InBuildings() == 0 && StoreLayout::Of(v.Tribe_).AtCampUnits() > 0, "the layout has it all by the fire");
+	}
+
+	// ---- D111: a building pulled down gives half its material back and is gone; one moved comes down (half back) once its new site stands
+	{
+		Village v;
+		std::string storage, bench;
+		Check(v.Tribe_.RaiseBuilding("storage", v.Camp + glm::vec2(14.0f, 0.0f), 0.0f, &storage).empty(), "D111: a storage stands");
+		Check(v.Tribe_.RaiseBuilding("workbench", v.Camp + glm::vec2(-14.0f, 0.0f), 0.0f, &bench).empty(), "D111: a workbench stands");
+		const int branch0 = v.Tribe_.Store().Count("branch");
+		TribeContext ctx = v.Tribe_.Context();
+		const std::map<std::string, int> half = BuildingUpgrades::Refund(ctx, storage);
+		Check(half.count("branch") && half.at("branch") == 3, "D111: half of its 6 branches would come back");
+		Check(BuildingUpgrades::Demolish(ctx, storage).empty() && !v.Gameplay.Find(storage), "D111: the storage is pulled down");
+		Check(v.Tribe_.Store().Count("branch") == branch0 + 3, "D111: and 3 branches are back in the store");
+		Check(!BuildingUpgrades::Demolish(ctx, storage).empty(), "D111: what is gone is not pulled down twice");
+		// the workbench moved: a new site marked as its replacement, finished by hand as RaiseBuilding does; the next update pulls the old one down
+		std::string fresh;
+		Check(v.Tribe_.StartSite("workbench", v.Camp + glm::vec2(-14.0f, 10.0f), &fresh).empty(), "D111: a site for the moved workbench");
+		Check(BuildingUpgrades::MarkMove(ctx, fresh, bench).empty() && BuildingUpgrades::MovingTo(ctx, bench) == fresh, "D111: it replaces the old one");
+		if (AbilitySystemComponent* a = v.Gameplay.Find(fresh))
+		{
+			const BuildingDef& def = v.Tribe_.Buildings()->at("workbench");
+			for (size_t phase = 0; phase <= def.Phases.size() && !ReadSite(*a, def).Done; ++phase)
+			{
+				for (const auto& [item, k] : ReadSite(*a, def).Missing) DeliverToSite(*a, def, item, k);
+				WorkOnSite(*a, def, ReadSite(*a, def).WorkNeeded + 1.0f);
+			}
+			if (Entity* e = v.Entities.Find(v.Entities.FindByName(fresh))) e->Gameplay = a->ToComponent();   // (as RaiseBuilding: the entity's copy too)
+		}
+		v.Tribe_.Context().ColonyDo->ForgetPlacements();
+		v.Tribe_.Config.PlanSeconds = 5.0f;   // (the settlement's update runs now: BuildingUpgrades::Finish is in it)
+		for (int i = 0; i < static_cast<int>(12.0f / dt); ++i) v.Step();
+		Check(!v.Gameplay.Find(bench) && v.Gameplay.Find(fresh) && v.Logged("the clan has moved " + bench), "D111: once the new one stands the old one is gone");
 	}
 
 	// ---- with a storage: deposits walk to it, the pile by the fire is carried in, a site takes its materials from it

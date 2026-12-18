@@ -74,6 +74,13 @@
     "tutorial.store_food": { "icon": "deposit", "family": "production", "word": "In store" },
     "tutorial.built": { "icon": "build", "family": "production", "word": "Building" },
     "tutorial.research_queued": { "icon": "experiment", "family": "production", "word": "Knowledge" },
-    "tutorial.winter_ready": { "icon": "ui.season", "family": "danger", "word": "Winter" }
+    "tutorial.winter_ready": { "icon": "ui.season", "family": "danger", "word": "Winter" },
+    "tutorial.order_given": { "icon": "chop", "family": "origin", "word": "Order" },
+    "tutorial.known": { "icon": "stone", "family": "origin", "word": "Stone" },
+    "tutorial.stock_goal": { "icon": "deposit", "family": "production", "word": "Stock" },
+    "tutorial.posts": { "icon": "make", "family": "production", "word": "Post" },
+    "tutorial.learned": { "icon": "experiment", "family": "production", "word": "Knowledge" },
+    "tutorial.stock": { "icon": "stone_axe", "family": "production", "word": "Tools" },
+    "tutorial.first_home": { "icon": "building.shelter", "family": "origin", "word": "Home" }
   }
 }

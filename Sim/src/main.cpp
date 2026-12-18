@@ -7,6 +7,8 @@
 //         and as the editor's `village` there, the wild nodes over the whole map (PlanWorldNature at the pack's abundance, as `resources world`; T399);
 //         --patches: the old start instead, no wild nodes but a patch of resources by each starting camp (`village ... patches`)
 //   GBSim --graph=... --party=4 --no-well ...   (T402: GB.exe's nomad start, `village ... nowell`: no starting clan gets a well, they drink at the shore)
+//   GBSim --graph=... --seed=9 --clans=3 --start-only   (D55: the `start:` line of each camp and the seed's viability, StartViability with the
+//         thresholds of assets/data/presets.json "viability", then quit; without --start-only the lines are printed before the run)
 //   GBSim --world-lab --seed=7 --world-km=256 --tribes=300 --years=100 --out=lab   (hundreds of abstract tribes on a large world's plan: world_lab.cpp)
 //   GBSim --nomads --seed=7 --world-km=64 --bands=8 --years=3 --out=nomads [--orders=file]   (the nomad phase: nomads.cpp)
 //   GBSim ... --director="2:omen eclipse all" --director="3.5:status"   (T195: an order of the god's director at that day, repeatable; its reply is printed)
@@ -19,6 +21,7 @@
 #include "GB/World/Plan/WorldPlanImage.h"
 #include "GB/Core/Jobs.h"
 #include "GB/Game/SimQA.h"
+#include "GB/Game/StartSites.h"
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/SocietyMetrics.h"
 #include "GB/Game/StoreLayout.h"
@@ -527,6 +530,7 @@ int main(int argc, char** argv)
 	float planKm = 64.0f;
 	bool genericGround = false;   // --generic-ground: the generator's own terrain for the plan's type (before the plan's ground, WorldDesc::Ground)
 	bool noWell = false;      // T402: --no-well
+	bool startOnly = false;   // D55: --start-only
 	int zonePlots[4] = { 0, 0, 0, 0 };   // T280: --zones=<plotsPerMember>,<min>,<max>[,<columns>]
 	for (int i = 1; i < argc; ++i)
 	{
@@ -581,6 +585,7 @@ int main(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--report")) report = true;   // at the end, each clan's settlement, fields, economy and goals
 		else if (Arg(argv[i], "--zones", v)) std::sscanf(v.c_str(), "%d,%d,%d,%d", &zonePlots[0], &zonePlots[1], &zonePlots[2], &zonePlots[3]);   // T280: the AI's zones by plots per member (FarmZones.h), as farming.plotsPerMember/zonePlots would
 		else if (!std::strcmp(argv[i], "--no-farming")) noFarming = true;   // T277: no crops (the content's economy.crops emptied): clans that never sow
+		else if (!std::strcmp(argv[i], "--start-only")) startOnly = true;   // D55: print the starts and the seed's viability, and quit
 		else if (!std::strcmp(argv[i], "--count-nodes")) countNodes = true;   // T397: generate the world, plan its wild nodes as `resources world` does, print them by type and quit
 		else if (Arg(argv[i], "--abundance", v)) countAbundance = static_cast<float>(std::atof(v.c_str()));   // T397: --count-nodes at this density (`resources world <density>`)
 		else if (!std::strcmp(argv[i], "--combat")) combat = true;
@@ -823,6 +828,29 @@ int main(int argc, char** argv)
 				static_cast<double>(world.TerrainRef->GetHeight(camp.x, camp.y)), where.c_str());
 		}
 	}
+	if (!graph.empty() && !run.Spots().empty())   // D55 (documentation/01_diseno/NIVELES.md): what each starting camp has around it, and whether the menu would keep this seed
+	{
+		GB::StartViabilityRules rules;
+		std::ifstream in(std::string(GB_ASSETS_DIR) + "/data/presets.json", std::ios::binary);
+		const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		if (!text.empty() && text.find("\"viability\"") != std::string::npos)
+			if (const std::string error = GB::ParseStartViabilityRules(text, rules); !error.empty()) std::fprintf(stderr, "presets.json: %s (the defaults are used)\n", error.c_str());
+		const auto judged = std::chrono::steady_clock::now();
+		const std::vector<GB::StartReach> starts = GB::MeasureStarts(world, run.Spots(), clans, rules);
+		const std::string why = GB::JudgeStarts(starts, static_cast<int>(world.Settlements.size()), clans, rules);
+		const std::string coarse = GB::StartSitesViability(world.Settlements, clans, rules);
+		auto m = [](float d) { return d >= 1e8f ? -1 : static_cast<int>(std::lround(d)); };
+		for (size_t i = 0; i < starts.size(); ++i)
+		{
+			const GB::StartReach& s = starts[i];
+			std::printf("start: seed %u clan %zu site %d camp (%.0f, %.0f) water %d (graph %d) flint %d stone %d food %d (%d within %.0f m) branches %d\n", seed, i + 1, s.Site,
+				static_cast<double>(s.Camp.x), static_cast<double>(s.Camp.y), m(s.Water), m(s.SiteWater), m(s.Flint), m(s.Stone), m(s.Food), s.FoodNear, static_cast<double>(rules.FoodRadius), m(s.Wood));
+		}
+		std::printf("start viability: seed %u, %zu sites, %zu nodes: %s; by the graph alone: %s (%.2f s)\n", seed, world.Settlements.size(), run.Spots().size(), why.empty() ? "ok" : why.c_str(),
+			coarse.empty() ? "ok" : coarse.c_str(), std::chrono::duration<double>(std::chrono::steady_clock::now() - judged).count());
+		std::fflush(stdout);
+	}
+	if (startOnly) return 0;
 
 	constexpr double kDay = 1200.0;
 	constexpr double kYearDays = 4.0;   // Life.DaysPerYear

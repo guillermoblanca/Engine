@@ -3,13 +3,21 @@
 // and the director's note box. Every button queues a `shell ...` command (or a `game`/`observer` one), so a script drives the same menu headless
 // (Editor/tests/game_shell.txt). A game is recorded as a session folder, <saves>/sessions/<date>_<time>_<biome>_<seed>/ (see WriteSessionJson).
 // Every word drawn goes through Lang (assets/ui/lang/es.json); the commands' answers, `shell status` and the session's files stay English.
+// T463 / D118: the new game's biome (the "biomes" block of assets/data/presets.json): a row of pictures over the map; its world is the
+// generator's of a type or a site of a large world's plan (ShellWorldDesc), and the player's camp on it is ShellPreview's OpenStartOf.
 #include "EditorApp.h"
 #include "GameTheme.h"
+#include "ShellPreview.h"
+#include "GB/Game/SettleBridge.h"
+#include "GB/Game/StartSites.h"
 #include "GB/Gameplay/ContentPack.h"
 #include "GB/Gameplay/ShippedContent.h"
 #include "GB/Log.h"
+#include "GB/Renderer/Texture.h"
 #include "GB/Save/SaveFiles.h"
 #include "GB/Save/SaveWorld.h"
+#include "GB/World/Plan/WorldBiomes.h"
+#include "GB/World/Plan/WorldPlan.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -21,6 +29,9 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <future>
+#include <mutex>
 #include <random>
 #include <sstream>
 
@@ -36,7 +47,8 @@ namespace GB::Editor
 		using Json = nlohmann::json;
 		constexpr const char* kBiomes[] = { "temperate", "alpine", "desert", "island", "archipelago", "continent" };   // (in the order of WorldType)
 		constexpr const char* kBiomeLabels[] = { "Temperate", "Alpine", "Desert", "Island", "Archipelago", "Continent" };
-		constexpr int kBiomeCount = 4;
+		constexpr int kBiomeCount = 6;
+		constexpr double kToastNextFrame = 1e18;   // ShellState::ToastAt of a toast whose seconds start at the next frame drawn
 
 		// "2026-11-15 10:42:07" (separators: "-" and ":"), or a name for a folder ("2026-11-15_10-42-07")
 		std::string Now(bool forFolder)
@@ -72,6 +84,58 @@ namespace GB::Editor
 		{
 			for (int i = 0; i < kBiomeCount; ++i) if (biome == kBiomes[i]) return i;
 			return -1;
+		}
+
+		// T463: a biome of the new game (presets.json "biomes") by its id, or null
+		const BiomeStart* FindBiome(const ShellState& s, const std::string& id)
+		{
+			for (const BiomeStart& b : s.Biomes) if (b.Id == id) return &b;
+			return nullptr;
+		}
+		// a start may name one of the biomes or a world type (a preset or a save of before)
+		bool KnownBiome(const ShellState& s, const std::string& id) { return FindBiome(s, id) || BiomeIndex(id) >= 0; }
+		// the English key of its name (Lang translates it)
+		std::string BiomeLabel(const ShellState& s, const std::string& id)
+		{
+			if (const BiomeStart* b = FindBiome(s, id)) return b->Label;
+			const int i = BiomeIndex(id);
+			return i >= 0 ? std::string(kBiomeLabels[i]) : id;
+		}
+		// the words and colour of a biome's difficulty (the colour is never the only sign: the word is drawn too)
+		std::pair<const char*, ImU32> DifficultyOf(const std::string& d)
+		{
+			if (d == "easy") return { "Easy", GameTheme::Good };
+			if (d == "hard") return { "Hard", GameTheme::Ochre };
+			if (d == "very_hard") return { "Very hard", GameTheme::Bad };
+			return { "Normal", GameTheme::BoneDim };
+		}
+
+		// T463: the plans the biomes' sites are on (BuildWorldPlan of a 64 km plan takes seconds): made once each, on whichever thread asks first
+		// (StartShell warms them on a thread of its own), kept for the run
+		struct PlanEntry
+		{
+			std::shared_ptr<const WorldPlan> Plan;
+			std::shared_ptr<const WorldBiomeCatalog> Catalog;
+			std::string Error;
+		};
+		PlanEntry PlanFor(const std::string& assetRoot, uint32_t seed, float km)
+		{
+			static std::mutex lock;
+			static std::map<std::pair<uint32_t, int>, PlanEntry> plans;
+			const std::lock_guard<std::mutex> hold(lock);
+			PlanEntry& e = plans[{ seed, static_cast<int>(km) }];
+			if (e.Plan || !e.Error.empty()) return e;
+			auto catalog = std::make_shared<WorldBiomeCatalog>();
+			if (const std::string error = LoadWorldBiomesFile(assetRoot + "/data/world/biomes.json", *catalog); !error.empty()) { e.Error = error; return e; }
+			WorldPlanDesc pd;
+			pd.Seed = seed;
+			pd.Size = km * 1000.0f;
+			ScalePlanShapes(pd);
+			const auto t0 = std::chrono::steady_clock::now();
+			e.Plan = std::make_shared<const WorldPlan>(BuildWorldPlan(pd, *catalog));
+			e.Catalog = std::move(catalog);
+			GB_CLIENT_INFO("shell: the plan {} of {:.0f} km for the biomes' sites made in {:.1f} s", seed, static_cast<double>(km), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+			return e;
 		}
 
 		// The god's file beside a save: <name>.gbsave -> <name>.god.json (what the save of the world does not keep: the camera, the speed, the clan
@@ -114,7 +178,7 @@ namespace GB::Editor
 		{
 			const bool custom = s.Preset < 0 || s.Preset >= static_cast<int>(s.Presets.size());
 			const std::string preset = !custom ? " preset " + s.Presets[static_cast<size_t>(s.Preset)].Id : std::string(" custom");
-			return "shell new" + preset + " " + kBiomes[std::clamp(s.Biome, 0, kBiomeCount - 1)] + " " + std::to_string(s.Seed) + " " + std::to_string(s.Clans) + " "
+			return "shell new" + preset + " " + s.Biome + " " + std::to_string(s.Seed) + " " + std::to_string(s.Clans) + " "
 				+ std::to_string(s.Members) + (s.Bare ? " bare" : "") + " speed " + std::to_string(s.Speed);
 		}
 
@@ -122,7 +186,8 @@ namespace GB::Editor
 		// world's seed in cards of four, the band picked among them (founding.party: 3 to 6) and what it carries. It only reads the pool; every
 		// button queues an order: `game founding pick|roll|lock|unlock` (Gameplay/EditorFounding.cpp) and, to start, the new game's own order with
 		// `party <n>` (whose `tribe build ... party` seats the people picked here).
-		void DrawPeoplePage(const Lang& L, const ColonyFounding& founding, ShellState& shell, std::vector<std::string>& ui)
+		void DrawPeoplePage(const Lang& L, const ColonyFounding& founding, ShellState& shell, std::vector<std::string>& ui,
+			const std::function<bool(ImDrawList*, const std::string&, float, float, float)>& icon)   // (an icon of the atlas: EditorApp::IconAt)
 		{
 			auto run = [&](const std::string& command) { ui.push_back(command); };
 			const FoundingRules& rules = founding.Rules();
@@ -254,11 +319,38 @@ namespace GB::Editor
 			}
 			ImGui::Spacing();
 
-			// what they carry (the kit of this many: the base, the band's tools and the extra of a small band), and who else lives in the world
-			std::string kit;
-			for (const auto& [item, count] : FoundingKit(rules, n, true)) kit += (kit.empty() ? "" : ", ") + L.Name("item", item) + " " + std::to_string(count);
+			// D113 (PLAYTEST_2026-12-18 note 20): the starting kit, as RimWorld shows it: what the clan starts with (the kit of this many: the
+			// base, the band's tools and the extra of a small band; the same FoundingKit `tribe build ... party` puts in the store) as icons with
+			// their number in one row after its word, the name in the tooltip; then who else lives in the world
+			{
+				ImDrawList* dl = ImGui::GetWindowDrawList();
+				const float lh = ImGui::GetTextLineHeight(), side = lh + 12.0f;
+				const float x0 = ImGui::GetCursorScreenPos().x, x1 = x0 + full;
+				float y = ImGui::GetCursorScreenPos().y;
+				ImGui::SetCursorScreenPos(ImVec2(x0, y + (side - lh) * 0.5f));
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(GameTheme::Ochre), "%s", L.Text("Starting kit").c_str());
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("What your clan starts with ({0} people)", n).c_str());
+				float x = ImGui::GetItemRectMax().x + 12.0f;
+				for (const auto& [item, count] : FoundingKit(rules, n, true))
+				{
+					const std::string num = std::to_string(count);
+					const float cw = side + 4.0f + ImGui::CalcTextSize(num.c_str()).x + 6.0f;
+					if (x + cw > x1) { x = x0; y += side + 4.0f; }   // (a kit too long for one row wraps under its word)
+					ImGui::SetCursorScreenPos(ImVec2(x, y));
+					ImGui::PushID(item.c_str());
+					ImGui::Dummy(ImVec2(cw, side));
+					dl->AddRectFilled(ImVec2(x, y), ImVec2(x + cw, y + side), GameTheme::HideRaised, 3.0f);
+					dl->AddRect(ImVec2(x, y), ImVec2(x + cw, y + side), GameTheme::HideLine, 3.0f);
+					if (!icon(dl, item, x + 2.0f, y + 2.0f, side - 4.0f)) dl->AddCircleFilled(ImVec2(x + side * 0.5f, y + side * 0.5f), side * 0.18f, GameTheme::BoneDim);
+					dl->AddText(ImVec2(x + side + 4.0f, y + (side - lh) * 0.5f), GameTheme::Bone, num.c_str());
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (Lang::Cap(L.Name("item", item)) + " x" + num).c_str());
+					ImGui::PopID();
+					x += cw + 6.0f;
+				}
+				ImGui::SetCursorScreenPos(ImVec2(x0, y + side + ImGui::GetStyle().ItemSpacing.y));
+				ImGui::Dummy(ImVec2(0.0f, 0.0f));
+			}
 			ImGui::PushTextWrapPos(left + full);
-			ImGui::TextUnformatted(L.Text("They carry ({0} people): {1}", n, kit.empty() ? std::string("-") : kit).c_str());
 			ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
 			ImGui::TextUnformatted(L.Text("Neighbours: {0} clans of {1} people", std::max(0, shell.Clans - 1), shell.Members).c_str());
 			ImGui::PopStyleColor();
@@ -332,11 +424,65 @@ namespace GB::Editor
 				g.Founding = p.value("founding", g.Founding);
 			}
 			catch (const std::exception& e) { return "preset " + g.Id + ": " + e.what(); }
-			if (BiomeIndex(g.Biome) < 0) return "preset " + g.Id + ": unknown biome '" + g.Biome + "' (temperate, alpine, desert, island)";
+			if (g.Biome.empty() || !std::all_of(g.Biome.begin(), g.Biome.end(), [](char c) { return (c >= 'a' && c <= 'z') || c == '_'; }))
+				return "preset " + g.Id + ": the biome '" + g.Biome + "' is not an id (a biome of \"biomes\" or a world type)";
 			if (!g.Graph.empty() && (g.Graph.find("..") != std::string::npos || g.Graph.size() < 6 || g.Graph.substr(g.Graph.size() - 5) != ".json"))
 				return "preset " + g.Id + ": graph '" + g.Graph + "' is not a .json of assets/data";
 			if (g.Clans < 1 || g.Clans > 6 || g.Members < 2 || g.Members > 40) return "preset " + g.Id + ": 1 to 6 clans of 2 to 40 members";
 			read.push_back(std::move(g));
+		}
+		out = std::move(read);
+		return {};
+	}
+
+	std::string LoadBiomeStarts(const std::string& json, std::vector<BiomeStart>& out)
+	{
+		const Json j = Json::parse(json, nullptr, false);
+		if (j.is_discarded() || !j.is_object()) return "expected a JSON object";
+		if (!j.contains("biomes")) { out.clear(); return {}; }
+		if (!j["biomes"].is_array()) return "\"biomes\" is not a list";
+		static const char* const kKeys[] = { "_doc", "id", "label", "tip", "warning", "difficulty", "world", "seed", "thumb", "sites", "planSeed", "planKm", "size", "planBiome" };
+		std::vector<BiomeStart> read;
+		for (const Json& e : j["biomes"])
+		{
+			if (!e.is_object() || !e.contains("id") || !e["id"].is_string()) return "a biome without an id";
+			BiomeStart b;
+			b.Id = e["id"].get<std::string>();
+			for (const auto& [key, value] : e.items())
+				if (std::find_if(std::begin(kKeys), std::end(kKeys), [&](const char* k) { return key == k; }) == std::end(kKeys)) return "biome " + b.Id + ": unknown key '" + key + "'";
+			try
+			{
+				b.Label = e.value("label", b.Id);
+				b.Tip = e.value("tip", std::string());
+				b.Warning = e.value("warning", std::string());
+				b.Difficulty = e.value("difficulty", b.Difficulty);
+				b.World = e.value("world", b.World);
+				b.Seed = e.value("seed", b.Seed);
+				b.Thumb = e.value("thumb", std::string());
+				b.PlanSeed = e.value("planSeed", b.PlanSeed);
+				b.PlanKm = e.value("planKm", b.PlanKm);
+				b.Size = e.value("size", b.Size);
+				b.PlanBiome = e.value("planBiome", std::string());
+				if (e.contains("sites"))
+					for (const Json& site : e.at("sites"))
+					{
+						if (!site.is_array() || site.size() != 2) return "biome " + b.Id + ": a site is [x, z]";
+						b.Sites.emplace_back(site[0].get<float>(), site[1].get<float>());
+					}
+			}
+			catch (const std::exception& x) { return "biome " + b.Id + ": " + x.what(); }
+			if (b.Id.empty() || !std::all_of(b.Id.begin(), b.Id.end(), [](char c) { return (c >= 'a' && c <= 'z') || c == '_'; })) return "biome '" + b.Id + "': the id is lower-case letters and _";
+			if (std::any_of(read.begin(), read.end(), [&](const BiomeStart& o) { return o.Id == b.Id; })) return "biome " + b.Id + " twice";
+			if (b.Difficulty != "easy" && b.Difficulty != "normal" && b.Difficulty != "hard" && b.Difficulty != "very_hard") return "biome " + b.Id + ": difficulty is easy, normal, hard or very_hard";
+			WorldType type{};
+			if (b.World == "plan")
+			{
+				if (b.Sites.empty() || b.PlanBiome.empty()) return "biome " + b.Id + ": a plan's biome needs its sites and planBiome";
+				if (!(b.PlanKm >= 8.0f && b.PlanKm <= 256.0f) || !(b.Size >= 128.0f && b.Size <= 1000.0f)) return "biome " + b.Id + ": planKm 8 to 256, size 128 to 1000";
+			}
+			else if (!ParseWorldType(b.World, type)) return "biome " + b.Id + ": unknown world '" + b.World + "' (a world type or plan)";
+			if (!b.Thumb.empty() && (b.Thumb.find("..") != std::string::npos || b.Thumb.size() < 5 || b.Thumb.substr(b.Thumb.size() - 4) != ".png")) return "biome " + b.Id + ": thumb is a .png of assets/ui";
+			read.push_back(std::move(b));
 		}
 		out = std::move(read);
 		return {};
@@ -355,7 +501,21 @@ namespace GB::Editor
 			std::stringstream ss;
 			ss << in.rdbuf();
 			if (const std::string error = LoadGamePresets(ss.str(), m_Shell.Presets); !error.empty()) GB_CLIENT_WARN("shell: {} ignored: {}", presets, error);
+			// D55: the thresholds of a playable start (its "viability" block): the preview's search and ShellNew's check after the world is built
+			if (!m_ShellPreview) m_ShellPreview = std::make_unique<ShellPreview>();
+			if (const std::string error = ParseStartViabilityRules(ss.str(), m_ShellPreview->Rules); !error.empty()) GB_CLIENT_WARN("shell: {}: {} (the defaults are used)", presets, error);
+			// T463: the biomes of the new game, and the plans their sites are on made on a thread now (a biome chosen later finds its plan ready)
+			if (const std::string error = LoadBiomeStarts(ss.str(), m_Shell.Biomes); !error.empty()) GB_CLIENT_WARN("shell: {}: biomes ignored: {}", presets, error);
+			std::vector<std::pair<uint32_t, float>> plans;
+			for (const BiomeStart& b : m_Shell.Biomes)
+				if (b.World == "plan" && std::find(plans.begin(), plans.end(), std::make_pair(b.PlanSeed, b.PlanKm)) == plans.end()) plans.emplace_back(b.PlanSeed, b.PlanKm);
+			if (!plans.empty())
+			{
+				static std::future<void> warm;   // (left to finish; PlanFor's lock makes a biome chosen meanwhile wait for it)
+				warm = std::async(std::launch::async, [root = m_AssetRoot, plans]() { for (const auto& [seed, km] : plans) PlanFor(root, seed, km); });
+			}
 		}
+		if (!m_ShellPreview) m_ShellPreview = std::make_unique<ShellPreview>();
 		LoadUserPresets();
 		ChooseShellPreset(m_Shell.Presets.empty() ? -1 : 0);
 		// the world behind the menu waits; the window takes the whole screen unless asked not to (or hidden: a test, a capture)
@@ -388,7 +548,126 @@ namespace GB::Editor
 		if (index < 0 || index >= static_cast<int>(m_Shell.Presets.size())) { m_Shell.Preset = -1; return; }
 		const GamePreset& p = m_Shell.Presets[static_cast<size_t>(index)];
 		m_Shell.Preset = index;
-		m_Shell.Biome = std::max(0, BiomeIndex(p.Biome)); m_Shell.Seed = p.Seed; m_Shell.Clans = p.Clans; m_Shell.Members = p.Members; m_Shell.Speed = p.Speed; m_Shell.Bare = p.Bare;
+		if (!m_Shell.BiomePicked || p.User) m_Shell.Biome = p.Biome;   // (T463: a biome the player chose stays when a preset is chosen)
+		m_Shell.Seed = p.Seed; m_Shell.Clans = p.Clans; m_Shell.Members = p.Members; m_Shell.Speed = p.Speed; m_Shell.Bare = p.Bare;
+		// D55: a shipped start is a new world each time (its seed drawn); the player's own keeps the seed he saved it with
+		if (!p.User) DrawShellSeed();
+		else m_Shell.DrawnSeed = -1;
+	}
+
+	void EditorApp::DrawShellSeed()
+	{
+		static std::mt19937 dice{ std::random_device{}() };
+		m_Shell.Seed = static_cast<int>(dice() % 100000u);
+		m_Shell.DrawnSeed = m_Shell.Seed;
+	}
+
+	bool EditorApp::ShellWorldDesc(const std::string& biome, int seed, const std::string& preset, WorldDesc& d, bool& graph, std::string& error) const
+	{
+		const auto chosen = std::find_if(m_Shell.Presets.begin(), m_Shell.Presets.end(), [&](const GamePreset& p) { return p.Id == preset; });
+		// T463: a preset's terrain graph is its world in its own biome (the nomad band's valley, temperate); another biome builds that biome's world
+		const std::string file = chosen != m_Shell.Presets.end() && chosen->Biome == biome ? chosen->Graph : std::string();
+		graph = !file.empty();
+		d = m_WorldDesc;
+		// the generator's own world, as `generate` makes it: nothing of a graph, a plan map or a memo the last world was built with
+		d.TerrainGraphDefinition.reset();
+		d.GraphCache.reset();
+		d.Ground.reset();
+		d.NoiseOrigin = glm::vec2(0.0f);
+		d.NoiseSeed = 0;
+		d.PlanSeed = 0;
+		d.PlanKm = 0.0f;
+		d.GeneratorVersion = kWorldGeneratorLatest;
+		d.Seed = static_cast<uint32_t>(std::max(0, seed));
+		if (graph)
+		{
+			// as GBSim --graph (and the editor's `terrain_graph preset <graph> <type> <seed> - 3000 1025 40000 900`), from the assets beside GB.exe:
+			// the graph's world of 3 km, the biome picking its palette and its tree and rock recipes
+			const std::string path = m_AssetRoot + "/data/" + file;
+			std::ifstream in(path, std::ios::binary);
+			std::stringstream text;
+			text << in.rdbuf();
+			if (!in || text.str().empty()) { error = "the preset's terrain graph " + path + " does not read"; return false; }
+			if (const std::string bad = SetWorldGraphJson(d, text.str()); !bad.empty()) { error = "the preset's terrain graph " + file + ": " + bad; return false; }
+			d.Type = biome == "alpine" ? WorldType::Alpine : biome == "desert" ? WorldType::Desert : WorldType::Temperate;
+			d.Size = 3000.0f;
+			d.Resolution = 1025;
+			d.TreeBudget = 40000;
+			d.RockBudget = 900;
+			return true;
+		}
+		// the default world's size, samples and budgets (GBSim --game's): `generate` keeps those of the last world, which may be a graph's of 3 km
+		const WorldDesc made;
+		d.Size = made.Size;
+		d.Resolution = made.Resolution;
+		d.TreeBudget = made.TreeBudget;
+		d.RockBudget = made.RockBudget;
+		d.Tiles = 1;
+		const BiomeStart* b = FindBiome(m_Shell, biome);
+		if (b && b->World == "plan")
+		{
+			// T463: a site of a large world's plan, as `generate plan <x> <z> <plan seed> <km> <size>` makes it (EditorApp.cpp), one of the biome's
+			// sites by the seed, and the seed the map's own (its trees, rocks and wild nodes)
+			const PlanEntry pe = PlanFor(m_AssetRoot, b->PlanSeed, b->PlanKm);
+			if (!pe.Plan) { error = "the plan of biome " + biome + ": " + pe.Error; return false; }
+			const auto& [sx, sz] = b->Sites[static_cast<size_t>(std::max(0, seed)) % b->Sites.size()];
+			const glm::vec2 site(sx, sz);
+			uint32_t ci = 0, cj = 0;
+			if (!pe.Plan->CellOf(site.x, site.y, ci, cj)) { error = "biome " + biome + ": its site is outside the plan"; return false; }
+			LocalWorldSpec spec = LocalWorldFor(*pe.Plan, *pe.Catalog, site, b->Size, 1);
+			if (spec.Biome != b->PlanBiome) GB_CLIENT_WARN("shell: biome {}: the plan's biome at {:.0f} {:.0f} is '{}', not '{}'", biome, static_cast<double>(site.x), static_cast<double>(site.y), spec.Biome, b->PlanBiome);
+			spec.Desc.TreeBudget = made.TreeBudget;
+			spec.Desc.RockBudget = made.RockBudget;
+			spec.Desc.Resolution = std::clamp(static_cast<uint32_t>(b->Size / made.Size * static_cast<float>(made.Resolution - 1)) + 1u, 129u, 2049u);
+			UsePlanGround(spec, *pe.Plan, *pe.Catalog);
+			d.Type = spec.Desc.Type;
+			d.Size = b->Size;
+			d.Resolution = spec.Desc.Resolution;
+			d.ForestAmount = spec.Desc.ForestAmount;
+			d.River = spec.Desc.River;
+			d.Lake = spec.Desc.Lake;
+			d.Ground = spec.Desc.Ground;
+			d.NoiseOrigin = spec.Desc.NoiseOrigin;
+			d.NoiseSeed = spec.Desc.NoiseSeed;
+			d.PlanSeed = spec.Desc.PlanSeed;   // (a save makes the ground again from the plan)
+			d.PlanKm = spec.Desc.PlanKm;
+			d.TreeBudget = spec.Desc.TreeBudget;
+			d.RockBudget = spec.Desc.RockBudget;
+			return true;
+		}
+		if (!ParseWorldType(b ? b->World : biome, d.Type)) { error = "unknown biome '" + biome + "'"; return false; }
+		return true;
+	}
+
+	void EditorApp::UpdateShellPreview()
+	{
+		if (!m_ShellPreview) return;
+		const bool shown = m_Shell.On && m_Shell.Now == ShellState::Screen::Menu && m_Shell.Page == "new";
+		if (shown)
+		{
+			const bool custom = m_Shell.Preset < 0 || m_Shell.Preset >= static_cast<int>(m_Shell.Presets.size());
+			const std::string preset = custom ? std::string("custom") : m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)].Id;
+			const std::string& biome = m_Shell.Biome;
+			const std::string key = preset + " " + biome + " " + std::to_string(m_Shell.Seed) + " " + std::to_string(m_Shell.Clans) + (m_Shell.DrawnSeed == m_Shell.Seed ? " drawn" : "");
+			if (key != m_Shell.PreviewKey)
+			{
+				m_Shell.PreviewKey = key;
+				WorldDesc d;
+				bool graph = false;
+				std::string error;
+				m_ShellPreview->SetContent(m_NodeDefs, NatureFor(m_Nature.Abundance > 0.0f ? m_Nature.Abundance : 1.0f));   // (T463: the wild nodes as `resources world`)
+				// (T463: the nomad band's camp is the one OpenStartOf finds on a world without graph sites; the other presets' clans choose theirs)
+				const bool founding = !custom && m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)].Founding;
+				if (ShellWorldDesc(biome, m_Shell.Seed, preset, d, graph, error)) m_ShellPreview->Want(d, graph, m_Shell.Clans, m_Shell.DrawnSeed == m_Shell.Seed, founding);
+				else GB_CLIENT_WARN("shell preview: {}", error);
+			}
+		}
+		// the seed a search chose in place of a drawn one the graph refused: the form takes it (drawn as well)
+		if (const std::optional<uint32_t> seed = m_ShellPreview->Update(shown); seed)
+		{
+			m_Shell.Seed = static_cast<int>(*seed);
+			m_Shell.DrawnSeed = m_Shell.Seed;
+		}
 	}
 
 	// G5: the form as it is, kept as a preset of the player's in <saves>/presets.json (a preset of his with the same id is replaced)
@@ -409,7 +688,7 @@ namespace GB::Editor
 		Json& list = doc["presets"];
 		for (auto it = list.begin(); it != list.end();)
 			it = it->is_object() && it->value("id", std::string()) == id ? list.erase(it) : it + 1;
-		const std::string biome = kBiomes[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)];
+		const std::string biome = m_Shell.Biome;
 		char tip[160];
 		std::snprintf(tip, sizeof tip, "%s %d, %d x %d%s, x%d", biome.c_str(), m_Shell.Seed, m_Shell.Clans, m_Shell.Members, m_Shell.Bare ? ", bare" : "", m_Shell.Speed);
 		list.push_back({ { "id", id }, { "label", label.empty() ? id : label }, { "tip", tip }, { "biome", biome }, { "seed", m_Shell.Seed }, { "clans", m_Shell.Clans },
@@ -489,58 +768,129 @@ namespace GB::Editor
 
 	CommandResult EditorApp::ShellNew(const std::string& biome, int seed, int clans, int members, bool bare, int speed, const std::string& preset, int party)
 	{
-		if (BiomeIndex(biome) < 0) return { false, "unknown biome '" + biome + "' (temperate, alpine, desert, island)" };
+		if (!KnownBiome(m_Shell, biome))
+		{
+			std::string ids;
+			for (const BiomeStart& b : m_Shell.Biomes) ids += (ids.empty() ? "" : ", ") + b.Id;
+			return { false, "unknown biome '" + biome + "' (" + (ids.empty() ? std::string("temperate, alpine, desert, island") : ids) + ")" };
+		}
 		clans = std::clamp(clans, 1, 6);
 		members = std::clamp(members, 2, 40);   // (the neighbours; T310: the player's clan may be smaller, `party`)
 		if (party > 0) party = std::clamp(party, m_Tribe.Config.Founding.PartyMin, m_Tribe.Config.Founding.PartyMax);
+		m_Shell.KeptPool = -1;
 		EndSession("new game");
 		std::string error;
 		if (!ResetForNewGame(error)) return { false, error };
 		// T402: a shipped preset may name a terrain graph (its world instead of the biome's) and start without wells (the nomad band)
 		const auto chosen = std::find_if(m_Shell.Presets.begin(), m_Shell.Presets.end(), [&](const GamePreset& p) { return p.Id == preset; });
-		const std::string graph = chosen != m_Shell.Presets.end() ? chosen->Graph : std::string();
+		const std::string graph = chosen != m_Shell.Presets.end() && chosen->Biome == biome ? chosen->Graph : std::string();   // (T463: in its own biome)
 		const bool well = chosen == m_Shell.Presets.end() || chosen->Well;
 		const auto start = std::chrono::steady_clock::now();
 		CommandResult r{ true, "" };
+		WorldDesc d;   // (a graph's world: its desc is kept to build it again with another seed)
 		if (!graph.empty())
 		{
-			// as GBSim --graph (and the editor's `terrain_graph preset <graph> <type> <seed> - 3000 1025 40000 900`), from the assets beside GB.exe:
-			// the graph's world of 3 km, the biome picking its palette and its tree and rock recipes
-			const std::string path = m_AssetRoot + "/data/" + graph;
-			std::ifstream in(path, std::ios::binary);
-			std::stringstream text;
-			text << in.rdbuf();
-			if (!in || text.str().empty()) return { false, "the preset's terrain graph " + path + " does not read" };
-			WorldDesc d = m_WorldDesc;
-			if (const std::string bad = SetWorldGraphJson(d, text.str()); !bad.empty()) return { false, "the preset's terrain graph " + graph + ": " + bad };
-			d.GraphCache.reset();
-			d.GeneratorVersion = kWorldGeneratorLatest;
-			d.Type = biome == "alpine" ? WorldType::Alpine : biome == "desert" ? WorldType::Desert : WorldType::Temperate;
-			d.Seed = static_cast<uint32_t>(std::max(0, seed));
-			d.Size = 3000.0f;
-			d.Resolution = 1025;
-			d.TreeBudget = 40000;
-			d.RockBudget = 900;
+			// the graph's world of 3 km (ShellWorldDesc: the same desc the new game's preview evaluates, so its camps are these)
+			bool graphed = false;
+			std::string bad;
+			if (!ShellWorldDesc(biome, seed, preset, d, graphed, bad)) return { false, bad };
 			if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
 		}
 		else
 		{
-			// the default world's size, samples and budgets (GBSim --game's): `generate` keeps those of the last world, which may be a graph's of 3 km
-			const WorldDesc made;
-			m_WorldDesc.Size = made.Size;
-			m_WorldDesc.Resolution = made.Resolution;
-			m_WorldDesc.TreeBudget = made.TreeBudget;
-			m_WorldDesc.RockBudget = made.RockBudget;
-			r = Execute("generate " + biome + " " + std::to_string(std::max(0, seed)));
-			if (!r.Ok) return r;
+			// the biome's world (T463: ShellWorldDesc, the desc the page's preview generated: the generator's of a type at its default size, or a
+			// site of a plan), as `generate` builds it
+			bool graphed = false;
+			std::string bad;
+			if (!ShellWorldDesc(biome, seed, preset, d, graphed, bad)) return { false, bad };
+			if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
 		}
 		FinishWorldBuild();
+		// D55 (documentation/01_diseno/NIVELES.md): is the world playable as this start? Only a graph's world (its sites are the camps, as `village`
+		// seats them); the wild nodes as `resources world` plants them below (its density, the world's seed). A seed the menu drew that fails is
+		// drawn again, three times at most; one written by hand is kept, with a warning.
+		std::string hard;
+		int redraws = 0;   // T462: the seeds the check refused and drew again (the player is told: the world is not the map he saw)
+		m_PlannedNature = PlannedNature{};
+		if (!graph.empty() && m_World.IsBuilt() && m_ShellPreview)
+		{
+			const bool drawn = m_Shell.DrawnSeed >= 0 && m_Shell.DrawnSeed == seed;
+			// the people the player picked on this seed ("Your people") stay his when the world is drawn again (`tribe build ... party`)
+			if (drawn && party > 0 && m_Founding.Started() && m_Founding.WorldSeed() == static_cast<uint32_t>(std::max(0, seed))) m_Shell.KeptPool = seed;
+			const float density = m_Nature.Abundance > 0.0f ? m_Nature.Abundance : 1.0f;
+			for (int redraw = 0;; ++redraw)
+			{
+				const auto t0 = std::chrono::steady_clock::now();
+				std::vector<ResourceSpot> nodes = PlanWorldNature(ResourceGroundOf(m_World.World()), m_NodeDefs, NatureFor(density), m_World.World().Desc.Seed);
+				hard = StartViability(m_World.World(), nodes, clans, m_ShellPreview->Rules);
+				GB_CLIENT_INFO("shell new: start viability of seed {} ({}): {} ({} sites, {} nodes, {:.1f} s since the start, check {:.1f} s)", seed, drawn ? "drawn" : "written",
+					hard.empty() ? std::string("ok") : hard, m_World.World().Settlements.size(), nodes.size(), std::chrono::duration<double>(t0 - start).count(),
+					std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+				if (hard.empty() || !drawn || redraw >= 3)
+				{
+					// T462: the nodes of the world kept for `village`'s `resources world` (the same seed and density: planned once)
+					m_PlannedNature = PlannedNature{ true, m_World.World().Desc.Seed, density, std::move(nodes) };
+					break;
+				}
+				++redraws;
+				static std::mt19937 dice{ std::random_device{}() };
+				const int next = static_cast<int>(dice() % 100000u);
+				GB_CLIENT_INFO("shell new: seed {} refused ({}); the world is made again with seed {} (redraw {} of 3)", seed, hard, next, redraw + 1);
+				seed = next;
+				m_Shell.Seed = seed;
+				m_Shell.DrawnSeed = seed;
+				d.Seed = static_cast<uint32_t>(seed);
+				d.GraphCache.reset();
+				if (!RequestWorldBuild(d)) return { false, "world generation already in progress" };
+				FinishWorldBuild();
+			}
+			if (!hard.empty()) GB_CLIENT_WARN("shell new: seed {} kept although its start is hard: {}", seed, hard);
+		}
+		// T463: the nomad band (`party`) on a world without graph sites: its camp where the page's map marked it (OpenStartOf on this same world:
+		// its nodes are the ones `resources world` plants next), measured with the same rules; a hard start is played with its warning, never
+		// drawn again. The other starts' clans choose their camps in `village`, as before.
+		std::string campAt;
+		bool dug = false;   // (no drinkable water near the camp: the band gets its well, whatever the preset says)
+		if (graph.empty() && party > 0 && m_World.IsBuilt() && m_ShellPreview)
+		{
+			const auto t0 = std::chrono::steady_clock::now();
+			const float density = m_Nature.Abundance > 0.0f ? m_Nature.Abundance : 1.0f;
+			OpenStart open = OpenStartOf(m_World.World(), m_NodeDefs, NatureFor(density), m_ShellPreview->Rules);
+			hard = open.Verdict;
+			const StartReach& at = open.Reach;
+			GB_CLIENT_INFO("shell new: start viability of {} seed {}: {} (camp {:.0f} {:.0f}, water {:.0f} m, food {:.0f} m with {} near, branches {:.0f} m, stone {:.0f} m, flint {:.0f} m; {} nodes, {:.1f} s since the start, check {:.1f} s)",
+				biome, seed, hard.empty() ? std::string("ok") : hard, static_cast<double>(open.Camp.x), static_cast<double>(open.Camp.y), static_cast<double>(std::min(at.Water, 9999.0f)),
+				static_cast<double>(std::min(at.Food, 9999.0f)), at.FoodNear, static_cast<double>(std::min(at.Wood, 9999.0f)), static_cast<double>(std::min(at.Stone, 9999.0f)),
+				static_cast<double>(std::min(at.Flint, 9999.0f)), open.Nodes.size(), std::chrono::duration<double>(t0 - start).count(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+			if (!open.Water && !well)
+			{
+				dug = true;
+				GB_CLIENT_INFO("shell new: no drinkable water within {:.0f} m of the camp: the clans get their wells", static_cast<double>(m_ShellPreview->Rules.WaterMax));
+			}
+			if (open.Found)
+			{
+				char xz[64];
+				std::snprintf(xz, sizeof xz, " %.2f %.2f", static_cast<double>(open.Camp.x), static_cast<double>(open.Camp.y) + 8.0);   // (`tribe build`'s origin: the camp is 8 m north of it)
+				campAt = xz;
+			}
+			m_PlannedNature = PlannedNature{ true, m_World.World().Desc.Seed, density, std::move(open.Nodes) };
+		}
 		// the people: the X Bot of packs/full beside the assets (the package carries it), else CesiumMan
 		std::error_code ec;
 		const fs::path xbot = fs::path(m_AssetRoot) / ".." / "packs" / "full" / "X Bot.fbx";
 		const std::string model = fs::exists(xbot, ec) ? std::string("packs/full/X Bot.fbx") : std::string("cesium");   // (relative: see GameMode's)
-		r = Execute("village " + std::to_string(clans) + " " + std::to_string(members) + " " + Quoted(model) + (bare ? " bare" : "") + (well ? "" : " nowell") + (party > 0 ? " party " + std::to_string(party) : std::string()));
+		r = Execute("village " + std::to_string(clans) + " " + std::to_string(members) + " " + Quoted(model) + campAt + (bare ? " bare" : "") + (well || dug ? "" : " nowell") + (party > 0 ? " party " + std::to_string(party) : std::string()));
+		m_Shell.KeptPool = -1;
+		m_PlannedNature = PlannedNature{};   // (T462: used by village's `resources world` or never: not left for another world)
 		if (!r.Ok) return r;
+		{
+			// D55: where the clans camped (the preview marked the graph's sites: `shell preview` gives them to compare)
+			std::string camps;
+			char at[48];
+			for (const auto& c : m_Clans.All())
+				if (c->Folk) { std::snprintf(at, sizeof at, " (%.0f, %.0f)", static_cast<double>(c->Folk->Config.Economy.Camp.x), static_cast<double>(c->Folk->Config.Economy.Camp.y)); camps += at; }
+			GB_CLIENT_INFO("shell new: seed {}, the clans' camps{}", seed, camps);
+		}
 		Execute("observer screen on");
 		m_Observer.Paused = false;
 		m_TimeScale = std::clamp(speed, 1, 20);
@@ -560,13 +910,32 @@ namespace GB::Editor
 		ShellState::Session& s = m_Shell.Run;
 		s = ShellState::Session{};
 		s.Biome = biome; s.Seed = static_cast<uint32_t>(std::max(0, seed)); s.Clans = clans; s.Members = members; s.Bare = bare; s.Speed = m_TimeScale; s.Preset = preset; s.Party = party;
-		s.Graph = graph; s.Well = well;
+		s.Graph = graph; s.Well = well || dug;
 		BeginSession("god", "");
+		// the toast over the game that begins, one line each: T462 the world drawn again (not the map the page showed), D55 a hard start, D113
+		// what the founded clan arrives with (the kit of `party`, the same the store got: the list is in Stock, the toast only counts it)
+		std::string toast;
+		if (redraws > 0) toast = m_Lang.Text("The map you chose was not playable: new world, seed {0}", seed);
+		if (!hard.empty()) toast += (toast.empty() ? "" : "\n") + m_Lang.Text(HardSeedText(hard));
+		if (dug) toast += (toast.empty() ? "" : "\n") + m_Lang.Text("No water near the camp: your band starts with a well");   // (T463)
+		if (party > 0)
+		{
+			int things = 0;
+			for (const auto& [item, count] : FoundingKit(m_Tribe.Config.Founding, party, true)) things += count;
+			if (things > 0) toast += (toast.empty() ? "" : "\n") + m_Lang.Text("Your clan arrives with {0} things: see Stock", things);
+		}
+		if (!toast.empty())
+		{
+			ShellToastShown(toast);
+			m_Shell.ToastFor = redraws > 0 || !hard.empty() ? 8.0 : 5.0;   // (longer than a key's toast)
+			m_Shell.ToastAt = kToastNextFrame;   // (counted from the next frame: this frame's clock is from before the world was built)
+			m_Shell.ToastFrame = ImGui::GetFrameCount();
+		}
 		const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 		char text[64];
 		std::snprintf(text, sizeof text, " (%.1f s)", took);
 		return { true, "new god's game: " + biome + " " + std::to_string(seed) + ", " + std::to_string(clans) + " clans of " + std::to_string(members) + (party > 0 ? ", yours of " + std::to_string(party) : std::string()) + (bare ? ", bare" : "")
-			+ (graph.empty() ? std::string() : ", graph " + graph) + (well ? "" : ", no well") + text + "; session " + m_Shell.Run.Dir };
+			+ (graph.empty() ? std::string() : ", graph " + graph) + (well ? "" : dug ? ", wells (no water near)" : ", no well") + text + "; session " + m_Shell.Run.Dir };
 	}
 
 	CommandResult EditorApp::ShellPlayer(const std::vector<std::string>& a)
@@ -661,6 +1030,7 @@ namespace GB::Editor
 			try
 			{
 				m_TimeScale = std::clamp(god.value("speed", 1), 1, 20);
+				s.Biome = god.value("biome", s.Biome);   // (T463: a plan's biome is not its world type)
 				if (const int clan = god.value("clan", 0); m_Clans.Find(clan)) m_ActiveClan = clan;
 				if (god.contains("camera") && god["camera"].is_object())
 				{
@@ -878,6 +1248,7 @@ namespace GB::Editor
 	{
 		m_Shell.Toast = shown;   // (kept translated: a toast of the hand is built from names, no English key to look up when drawn)
 		m_Shell.ToastAt = ImGui::GetTime();
+		m_Shell.ToastFor = 2.5;
 	}
 
 	// ------------------------------------------------------------------ commands
@@ -949,9 +1320,51 @@ namespace GB::Editor
 			}
 			return { false, "shell preset select <id|custom> | save <id> [label]" };
 		}
-		if (sub == "new")   // shell new [preset <id> | custom] [temperate|alpine|desert|island] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]
+		if (sub == "seed")   // D55: shell seed [<n> [drawn] | other]: the new game's seed, written (kept as it is) or drawn (one the start check refuses is replaced)
 		{
-			std::string biome = kBiomes[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)], preset = "custom";
+			if (a.size() > 1)
+			{
+				if (a[1] == "other" || a[1] == "random") DrawShellSeed();
+				else
+				{
+					char* end = nullptr;
+					const long v = std::strtol(a[1].c_str(), &end, 10);
+					if (end == a[1].c_str() || *end != 0 || v < 0) return { false, "shell seed <0 or more> | other" };
+					m_Shell.Seed = static_cast<int>(std::min<long>(v, 2147483647L));
+					// (T462: `shell seed <n> drawn` takes it as drawn, so the start check may replace it: the test of the redraw's toast)
+					m_Shell.DrawnSeed = a.size() > 2 && a[2] == "drawn" ? m_Shell.Seed : -1;
+				}
+			}
+			return { true, "seed " + std::to_string(m_Shell.Seed) + (m_Shell.DrawnSeed == m_Shell.Seed ? " (drawn)" : " (written)") };
+		}
+		if (sub == "biomes")   // T463: the biomes of the new game (presets.json "biomes")
+		{
+			std::string s = std::to_string(m_Shell.Biomes.size()) + " biome(s):";
+			for (const BiomeStart& b : m_Shell.Biomes)
+			{
+				s += " " + b.Id + " (" + b.Difficulty + ", " + (b.World == "plan" ? "plan " + std::to_string(b.PlanSeed) + " " + b.PlanBiome + " x" + std::to_string(b.Sites.size()) : b.World + " " + std::to_string(b.Seed));
+				s += std::string(b.Warning.empty() ? "" : ", warning") + ")";
+			}
+			return { true, s + "; chosen " + m_Shell.Biome };
+		}
+		if (sub == "biome")   // T463: shell biome <id>: the new game's biome, as its buttons (a new seed drawn, as for a preset)
+		{
+			if (a.size() < 2) return { true, "biome " + m_Shell.Biome };
+			if (!FindBiome(m_Shell, a[1]))
+			{
+				std::string ids;
+				for (const BiomeStart& b : m_Shell.Biomes) ids += (ids.empty() ? "" : "|") + b.Id;
+				return { false, "shell biome <" + ids + ">" };
+			}
+			m_Shell.Biome = a[1];
+			m_Shell.BiomePicked = true;
+			DrawShellSeed();
+			return { true, "biome " + a[1] + ", seed " + std::to_string(m_Shell.Seed) + " (drawn)" };
+		}
+		if (sub == "preview") return { true, m_ShellPreview ? m_ShellPreview->Status() : std::string("shell preview: none") };   // D55: shell preview [status]
+		if (sub == "new")   // shell new [preset <id> | custom] [biome (shell biomes) or world type] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]
+		{
+			std::string biome = m_Shell.Biome, preset = "custom";
 			int seed = m_Shell.Seed, clans = m_Shell.Clans, members = m_Shell.Members, speed = m_Shell.Speed;
 			bool bare = m_Shell.Bare;
 			int party = 0;   // T310: the player's clan of 1-6 (the founding's people: `game founding`)
@@ -970,8 +1383,14 @@ namespace GB::Editor
 				else if (a[i] == "party" && i + 1 < a.size()) party = std::max(1, std::atoi(a[++i].c_str()));
 				else if (a[i] == "bare") bare = true;
 				else if (a[i] == "village") bare = false;
-				else if (a[i] == "random") { static std::mt19937 dice{ std::random_device{}() }; numbers.push_back(static_cast<int>(dice() % 100000u)); }   // (in the seed's place)
-				else if (BiomeIndex(a[i]) >= 0) biome = a[i];
+				else if (a[i] == "random")   // (in the seed's place; D55: a drawn seed, which the start check may replace)
+				{
+					static std::mt19937 dice{ std::random_device{}() };
+					numbers.push_back(static_cast<int>(dice() % 100000u));
+					m_Shell.DrawnSeed = numbers.back();
+				}
+				else if (KnownBiome(m_Shell, a[i])) biome = a[i];
+				else if (!a[i].empty() && std::isalpha(static_cast<unsigned char>(a[i][0]))) return { false, "unknown biome '" + a[i] + "' (shell biomes)" };
 				else numbers.push_back(std::atoi(a[i].c_str()));
 			}
 			if (numbers.size() > 0) seed = numbers[0];
@@ -1073,12 +1492,12 @@ namespace GB::Editor
 			}
 			return { false, "shell note [begin|save|cancel|text <words>]" };
 		}
-		return { false, "shell status|presets|preset select <id|custom>|preset save <id> [label]|page <main|new|people|load|settings>|new [preset <id>|custom] [biome] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]|console [on|off]|player [play's args]|save [name]|load <save>|quicksave|quickload|pause [on|off]|resume|note [begin|save|cancel|text <words>]|shot|mark|same|fullscreen [on|off]|menu|quit" };
+		return { false, "shell status|presets|preset select <id|custom>|preset save <id> [label]|biomes|biome <id>|page <main|new|people|load|settings>|new [preset <id>|custom] [biome] [seed|random] [clans] [members] [bare|village] [speed <n>] [party <n>]|console [on|off]|player [play's args]|save [name]|load <save>|quicksave|quickload|pause [on|off]|resume|note [begin|save|cancel|text <words>]|shot|mark|same|fullscreen [on|off]|menu|quit" };
 	}
 
 	void EditorApp::RegisterShellCommands()
 	{
-		m_Commands.Register("shell", "shell status|presets|preset|page|new|console|player|save|load|quicksave|quickload|pause|resume|note|shot|mark|same|fullscreen|menu|quit: GB.exe's start menu, the god's game and its session folder (G1/G2, GameShell.cpp); the menus' buttons run these",
+		m_Commands.Register("shell", "shell status|presets|preset|biomes|biome|page|new|console|player|save|load|quicksave|quickload|pause|resume|note|shot|mark|same|fullscreen|menu|quit: GB.exe's start menu, the god's game and its session folder (G1/G2, GameShell.cpp); the menus' buttons run these",
 			[this](const std::vector<std::string>& a) { return ShellCommand(a); });
 	}
 
@@ -1123,6 +1542,7 @@ namespace GB::Editor
 		// a long order (a new world) runs two frames after it was asked for: the card that says so is on the screen meanwhile
 		if (!m_Shell.Pending.empty() && --m_Shell.PendingFrames <= 0) { m_UiCommands.push_back(m_Shell.Pending); m_Shell.Pending.clear(); }
 		ShellKeys();
+		UpdateShellPreview();   // D55: the new game's map (every frame: off its page a search still running is stopped)
 		if (m_Shell.Now == ShellState::Screen::Menu)
 		{
 			// the world behind the menu, turning slowly and dimmed; nothing of it takes the mouse
@@ -1166,7 +1586,7 @@ namespace GB::Editor
 		const Lang& L = m_Lang;
 		const ImGuiViewport* vp = ImGui::GetMainViewport();
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
-		const float width = m_Shell.Page == "load" ? std::min(760.0f, vp->Size.x - 40.0f) : m_Shell.Page == "people" ? std::min(900.0f, vp->Size.x - 40.0f) : m_Shell.Page == "new" ? 540.0f : 420.0f;
+		const float width = m_Shell.Page == "load" ? std::min(760.0f, vp->Size.x - 40.0f) : m_Shell.Page == "people" ? std::min(900.0f, vp->Size.x - 40.0f) : m_Shell.Page == "new" ? std::min(860.0f, vp->Size.x - 40.0f) : 420.0f;
 		ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking
@@ -1187,7 +1607,8 @@ namespace GB::Editor
 			ImGui::Separator();
 			ImGui::Spacing();
 			if (m_Shell.Page == "new") DrawShellNewPage();
-			else if (m_Shell.Page == "people") DrawPeoplePage(L, m_Founding, m_Shell, m_UiCommands);   // T402 (it only reads the pool and queues orders)
+			else if (m_Shell.Page == "people")   // T402 (it only reads the pool and queues orders)
+				DrawPeoplePage(L, m_Founding, m_Shell, m_UiCommands, [this](ImDrawList* dl, const std::string& id, float x, float y, float s) { return IconAt(dl, id, x, y, s); });
 			else if (m_Shell.Page == "load") DrawShellLoadPage(false);
 			else if (m_Shell.Page == "settings") DrawShellSettingsPage();
 			else
@@ -1223,14 +1644,14 @@ namespace GB::Editor
 		ImGui::Spacing();
 		const float gap = ImGui::GetStyle().ItemSpacing.x;
 		const bool custom = m_Shell.Preset < 0 || m_Shell.Preset >= static_cast<int>(m_Shell.Presets.size());
-		// G5: a row of choices, at most four a row: the shipped presets (assets/data/presets.json), "Custom" (the form), then the player's own
+		// G5: a row of choices, at most five a row (T463: one row with Custom, room for the biomes): the shipped presets (assets/data/presets.json), "Custom" (the form), then the player's own
 		// (<saves>/presets.json, under "Yours"). Choosing a preset fills the form; "Custom" keeps what it holds, so a preset can be the start of one.
 		auto row = [&](const std::vector<int>& items, bool withCustom)
 		{
 			const size_t n = items.size() + (withCustom ? 1u : 0u);
-			for (size_t k = 0; k < n; k += 4)
+			for (size_t k = 0; k < n; k += 5)
 			{
-				const size_t inRow = std::min<size_t>(4, n - k);
+				const size_t inRow = std::min<size_t>(5, n - k);
 				const float each = (ImGui::GetContentRegionAvail().x - gap * static_cast<float>(inRow - 1)) / static_cast<float>(inRow);
 				for (size_t j = 0; j < inRow; ++j)
 				{
@@ -1257,83 +1678,117 @@ namespace GB::Editor
 			ImGui::TextDisabled("%s", L.Text("Yours").c_str());
 			row(mine, false);
 		}
+		DrawShellBiomes();   // T463
 		ImGui::Spacing();
-		// what the chosen start is: the preset's words (a shipped one's tip) and its numbers in a line; the form only for a custom game
-		auto summary = [&]()
+		// D55: the map of the start on the left (ShellPreview: the ground, your camp ochre, the others grey) and on its right the seed, what the
+		// map says and the start's words or the custom form. The page has to fit a screen 720 high with its Start.
+		// (T463: smaller on a screen under 800 high, so the page keeps its Start with the biomes over the map)
+		const float side = ImGui::GetMainViewport()->Size.y < 800.0f ? 200.0f : static_cast<float>(ShellPreview::MapPixels);
+		ImGui::BeginGroup();
+		if (m_ShellPreview) m_ShellPreview->Draw(L, side);
+		else ImGui::Dummy(ImVec2(side, side));
+		ImGui::EndGroup();
+		ImGui::SameLine();
+		ImGui::BeginGroup();
+		const float right = ImGui::GetContentRegionAvail().x;
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + right);
+		// the seed of every start: written (kept as it is) or another drawn (`shell seed <n>|other`)
+		ImGui::TextDisabled("%s", L.Text("Seed").c_str());
 		{
-			const std::string start = L.Text(m_Shell.Bare ? "nothing built" : "villages standing");
-			return L.Text("{0}, seed {1}; {2} clans of {3} people, {4}; speed x{5}", L.Text(kBiomeLabels[std::clamp(m_Shell.Biome, 0, kBiomeCount - 1)]), m_Shell.Seed, m_Shell.Clans,
-				m_Shell.Members, start, m_Shell.Speed);
-		};
+			const std::string other = L.Text("Another") + "###seedother";
+			const float otherWidth = ImGui::CalcTextSize(other.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x + 12.0f;
+			int seed = m_Shell.Seed;
+			ImGui::SetNextItemWidth(right - otherWidth - gap);
+			if (ImGui::InputInt("##seed", &seed, 0, 0) && seed != m_Shell.Seed) m_UiCommands.push_back("shell seed " + std::to_string(std::max(0, seed)));
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The same seed makes the same world").c_str());
+			ImGui::SameLine();
+			if (ImGui::Button(other.c_str(), ImVec2(otherWidth, 0.0f))) m_UiCommands.push_back("shell seed other");
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Another playable world").c_str());
+		}
+		// what the map says: generating, looking for the camp, a hard seed (ochre), the water near your camp
+		if (m_ShellPreview)
+		{
+			const auto [line, colour] = m_ShellPreview->Line(L);
+			if (!line.empty())
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, static_cast<ImU32>(colour));
+				ImGui::TextUnformatted(line.c_str());
+				ImGui::PopStyleColor();
+			}
+		}
+		// the legend of the camps (the colour is not the only sign: yours is the bigger one, ringed); only a start whose camps the map marks
+		if (m_ShellPreview && m_ShellPreview->MarksCamps())
+		{
+			ImDrawList* dl = ImGui::GetWindowDrawList();
+			const float h = ImGui::GetTextLineHeight();
+			auto key = [&](bool yours, const std::string& label)
+			{
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				const ImVec2 c(at.x + 7.0f, at.y + h * 0.5f);
+				if (yours) { dl->AddCircleFilled(c, 5.0f, GameTheme::Ochre, 16); dl->AddCircle(c, 5.0f, GameTheme::Ink, 16, 1.5f); dl->AddCircle(c, 7.5f, GameTheme::Faded(GameTheme::Ochre, 0.8f), 20, 1.0f); }
+				else { dl->AddCircleFilled(c, 4.0f, GameTheme::BoneDim, 16); dl->AddCircle(c, 4.0f, GameTheme::Ink, 16, 1.0f); }
+				ImGui::Dummy(ImVec2(16.0f, h));
+				ImGui::SameLine();
+				ImGui::TextDisabled("%s", label.c_str());
+			};
+			key(true, L.Text("Your camp"));
+			if (m_ShellPreview->MarksOthers())   // (T463: a world without graph sites marks the player's camp only)
+			{
+				ImGui::SameLine();
+				key(false, L.Text("Other clans"));
+			}
+		}
+		ImGui::Spacing();
+		// what the chosen start is: the preset's words (a shipped one's tip) and its numbers; the form only for a custom game
 		if (!custom)
 		{
 			const GamePreset& p = m_Shell.Presets[static_cast<size_t>(m_Shell.Preset)];
-			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
-			if (!p.User && !p.Tip.empty()) ImGui::TextUnformatted(L.Text(p.Tip).c_str());
+			// (T463: a preset's words are of its own biome, the nomad band's of its valley: in another biome, the band's words without the valley)
+			if (!p.User && !p.Tip.empty() && p.Biome == m_Shell.Biome) ImGui::TextUnformatted(L.Text(p.Tip).c_str());
+			else if (!p.User && p.Founding) ImGui::TextUnformatted(L.Text("Your band of {0} to {1}, with what they can carry and no well: find water, food and stone", m_Tribe.Config.Founding.PartyMin, m_Tribe.Config.Founding.PartyMax).c_str());
+			const std::string start = L.Text(m_Shell.Bare ? "nothing built" : "villages standing");
 			ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
-			ImGui::TextUnformatted(summary().c_str());
+			ImGui::TextUnformatted(L.Text("{0}, seed {1}; {2} clans of {3} people, {4}; speed x{5}", L.Text(BiomeLabel(m_Shell, m_Shell.Biome)), m_Shell.Seed,
+				m_Shell.Clans, m_Shell.Members, start, m_Shell.Speed).c_str());
 			ImGui::PopStyleColor();
-			ImGui::PopTextWrapPos();
 			ImGui::Spacing();
 			ImGui::TextDisabled("%s", L.Text("Custom changes it: the form keeps these values").c_str());
 		}
 		else
 		{
-			ImGui::TextDisabled("%s", L.Text("Biome").c_str());
-			{
-				const float each = (ImGui::GetContentRegionAvail().x - gap * static_cast<float>(kBiomeCount - 1)) / static_cast<float>(kBiomeCount);
-				for (int i = 0; i < kBiomeCount; ++i)
-				{
-					if (i > 0) ImGui::SameLine();
-					if (Choice(L.Text(kBiomeLabels[i]) + "###biome" + kBiomes[i], m_Shell.Biome == i, each)) m_Shell.Biome = i;
-				}
-			}
-			ImGui::TextDisabled("%s", L.Text("Seed").c_str());
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 110.0f);
-			if (ImGui::InputInt("##seed", &m_Shell.Seed)) m_Shell.Seed = std::max(0, m_Shell.Seed);
-			ImGui::SameLine();
-			if (ImGui::Button((L.Text("Random") + "###random").c_str(), ImVec2(-FLT_MIN, 0.0f)))
-			{
-				static std::mt19937 dice{ std::random_device{}() };
-				m_Shell.Seed = static_cast<int>(dice() % 100000u);
-			}
-			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The same seed makes the same world").c_str());
-			ImGui::TextDisabled("%s", L.Text("Clans").c_str());
-			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::SliderInt("##clans", &m_Shell.Clans, 1, 6);
-			ImGui::TextDisabled("%s", L.Text("People per clan").c_str());
-			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::SliderInt("##members", &m_Shell.Members, 2, 40);
+			// (narrow: two biomes a row, and each slider says what it is in its own frame)
+			auto sliderFormat = [&](const std::string& label, const char* value = ": %d") { std::string f; for (const char c : label) f += c == '%' ? std::string("%%") : std::string(1, c); return f + value; };
+			ImGui::SetNextItemWidth(right);
+			ImGui::SliderInt("##clans", &m_Shell.Clans, 1, 6, sliderFormat(L.Text("Clans")).c_str());
+			ImGui::SetNextItemWidth(right);
+			ImGui::SliderInt("##members", &m_Shell.Members, 2, 40, sliderFormat(L.Text("People per clan")).c_str());
 			ImGui::TextDisabled("%s", L.Text("How they start").c_str());
 			{
-				const float each = (ImGui::GetContentRegionAvail().x - gap) * 0.5f;
-				if (Choice(L.Text("Villages standing") + "###village", !m_Shell.Bare, each)) m_Shell.Bare = false;
+				// (T463: side by side, the page is wide enough now and the biomes need the height)
+				const float half = (right - gap) * 0.5f;
+				if (Choice(L.Text("Villages standing") + "###village", !m_Shell.Bare, half)) m_Shell.Bare = false;
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Each clan starts with its village built").c_str());
 				ImGui::SameLine();
-				if (Choice(L.Text("Nothing built") + "###bare", m_Shell.Bare, each)) m_Shell.Bare = true;
+				if (Choice(L.Text("Nothing built") + "###bare", m_Shell.Bare, half)) m_Shell.Bare = true;
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Each clan gets its land and a well, and raises its village itself").c_str());
 			}
-			ImGui::TextDisabled("%s", L.Text("Speed at the start").c_str());
-			ImGui::SetNextItemWidth(-FLT_MIN);
-			ImGui::SliderInt("##speed", &m_Shell.Speed, 1, 20, "x%d");
+			ImGui::SetNextItemWidth(right);
+			ImGui::SliderInt("##speed", &m_Shell.Speed, 1, 20, sliderFormat(L.Text("Speed at the start"), " x%d").c_str());
 			// the form kept as a preset of the player's (<saves>/presets.json): its name, then the button (`shell preset save <id> <name>`)
 			ImGui::Spacing();
-			ImGui::TextDisabled("%s", L.Text("Keep this game as a start of yours").c_str());
-			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 110.0f);
+			ImGui::SetNextItemWidth(right - 80.0f - gap);
 			ImGui::InputTextWithHint("##preset_name", L.Text("Name").c_str(), m_Shell.PresetName, sizeof m_Shell.PresetName);
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Keep this game as a start of yours").c_str());
 			ImGui::SameLine();
 			std::string id;   // the file's id from the name: letters and digits kept, the rest '_'
 			for (const char c : std::string(m_Shell.PresetName)) id += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
 			ImGui::BeginDisabled(id.empty());
-			if (ImGui::Button((L.Text("Save") + "###preset_save").c_str(), ImVec2(-FLT_MIN, 0.0f))) m_UiCommands.push_back("shell preset save " + id + " " + m_Shell.PresetName);
+			if (ImGui::Button((L.Text("Save") + "###preset_save").c_str(), ImVec2(80.0f, 0.0f))) m_UiCommands.push_back("shell preset save " + id + " " + m_Shell.PresetName);
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", L.Text(id.empty() ? "Write a name first" : "It will be under Yours, next time too").c_str());
-			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
-			ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::BoneDim);
-			ImGui::TextUnformatted(summary().c_str());
-			ImGui::PopStyleColor();
-			ImGui::PopTextWrapPos();
 		}
+		ImGui::PopTextWrapPos();
+		ImGui::EndGroup();
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
@@ -1350,6 +1805,87 @@ namespace GB::Editor
 		}
 		if (founding && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Pick the {0} to {1} people your clan is founded with, then start", m_Tribe.Config.Founding.PartyMin, m_Tribe.Config.Founding.PartyMax).c_str());
 		if (MenuButton(L.Text("Back") + "###back")) m_UiCommands.push_back("shell page main");
+	}
+
+	// T463: the biomes in rows of five, a picture and its name and difficulty each (the chosen one framed in ochre and its name ochre, so the
+	// colour is not the only sign), and under them what the chosen one is like: its difficulty, its line and, when it has one, its warning.
+	void EditorApp::DrawShellBiomes()
+	{
+		if (m_Shell.Biomes.empty()) return;
+		const Lang& L = m_Lang;
+		ImGui::TextDisabled("%s", L.Text("Biome").c_str());
+		const float gap = ImGui::GetStyle().ItemSpacing.x;
+		const int perRow = std::min(6, static_cast<int>(m_Shell.Biomes.size() + 1) / 2);   // (two rows)
+		const float each = std::floor((ImGui::GetContentRegionAvail().x - gap * static_cast<float>(perRow - 1)) / static_cast<float>(perRow));
+		const float picture = std::floor(each * 0.32f), line = ImGui::GetTextLineHeight();
+		const float height = picture + line + 8.0f;
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		for (size_t i = 0; i < m_Shell.Biomes.size(); ++i)
+		{
+			const BiomeStart& b = m_Shell.Biomes[i];
+			if (i % perRow != 0) ImGui::SameLine();
+			const bool chosen = b.Id == m_Shell.Biome;
+			ImGui::PushID(b.Id.c_str());
+			const ImVec2 at = ImGui::GetCursorScreenPos();
+			if (ImGui::InvisibleButton("##biome", ImVec2(each, height))) m_UiCommands.push_back("shell biome " + b.Id);
+			const bool hovered = ImGui::IsItemHovered();
+			if (hovered) ImGui::SetTooltip("%s", (L.Text(b.Tip) + (b.Warning.empty() ? std::string() : "\n" + L.Text(b.Warning))).c_str());
+			ImGui::PopID();
+			const ImVec2 end(at.x + each, at.y + height);
+			dl->AddRectFilled(at, end, chosen ? GameTheme::HideActive : hovered ? GameTheme::HideHover : GameTheme::HideRaised, 4.0f);
+			// the picture (assets/ui/biomes/<id>.png), loaded once; without one the button is its name alone
+			auto known = m_BiomeThumbs.find(b.Id);
+			if (known == m_BiomeThumbs.end())
+			{
+				std::unique_ptr<Texture2D> texture;
+				if (!b.Thumb.empty())
+				{
+					const Image image = Image::Load(m_AssetRoot + "/ui/" + b.Thumb, false);
+					if (image.IsValid()) texture = std::make_unique<Texture2D>(image, TextureEncoding::Linear);
+					else GB_CLIENT_WARN("shell: the picture of biome {} ({}) does not read", b.Id, b.Thumb);
+				}
+				known = m_BiomeThumbs.emplace(b.Id, std::move(texture)).first;
+			}
+			const ImVec2 p0(at.x + 3.0f, at.y + 3.0f), p1(end.x - 3.0f, at.y + 3.0f + picture);
+			if (known->second)
+			{
+				// the middle band of the picture, as wide as the button (the PNGs are 16:9; the button's picture band is wider)
+				const float aspect = (p1.x - p0.x) / std::max(1.0f, p1.y - p0.y);
+				const float tex = static_cast<float>(known->second->GetWidth()) / std::max(1.0f, static_cast<float>(known->second->GetHeight()));
+				const float v = std::clamp(tex / aspect, 0.0f, 1.0f);
+				dl->AddImage(static_cast<ImTextureID>(static_cast<intptr_t>(known->second->GetID())), p0, p1, ImVec2(0.0f, 0.5f - v * 0.5f), ImVec2(1.0f, 0.5f + v * 0.5f));
+			}
+			else dl->AddRectFilled(p0, p1, GameTheme::Hide, 3.0f);
+			const std::string name = L.Text(b.Label);
+			const auto [difficulty, colour] = DifficultyOf(b.Difficulty);
+			const std::string hard = L.Text(difficulty);
+			// the name the whole width under the picture; the difficulty on a dark tab in the picture's lower right corner
+			const ImVec2 hardSize = ImGui::CalcTextSize(hard.c_str());
+			const ImVec2 tab(p1.x - hardSize.x - 6.0f, p1.y - hardSize.y - 2.0f);
+			dl->AddRectFilled(tab, p1, GameTheme::Shade, 3.0f);
+			dl->AddText(ImVec2(tab.x + 3.0f, tab.y + 1.0f), colour, hard.c_str());
+			dl->PushClipRect(ImVec2(at.x + 5.0f, at.y), ImVec2(end.x - 5.0f, end.y), true);
+			dl->AddText(ImVec2(at.x + 6.0f, at.y + picture + 5.0f), chosen ? GameTheme::Ochre : GameTheme::Bone, name.c_str());
+			dl->PopClipRect();
+			if (chosen) dl->AddRect(at, end, GameTheme::Ochre, 4.0f, 0, 2.0f);
+			else dl->AddRect(at, end, GameTheme::HideLine, 4.0f);
+		}
+		// what the chosen biome is like: its difficulty and line, then the warning in red (a hard biome is open: it says why, it does not refuse)
+		if (const BiomeStart* b = FindBiome(m_Shell, m_Shell.Biome))
+		{
+			const auto [difficulty, colour] = DifficultyOf(b->Difficulty);
+			ImGui::PushStyleColor(ImGuiCol_Text, colour);
+			ImGui::TextUnformatted((L.Text(difficulty) + ":").c_str());
+			ImGui::PopStyleColor();
+			ImGui::SameLine();
+			ImGui::TextUnformatted(L.Text(b->Tip).c_str());
+			if (!b->Warning.empty())
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, GameTheme::Bad);
+				ImGui::TextUnformatted(L.Text(b->Warning).c_str());
+				ImGui::PopStyleColor();
+			}
+		}
 	}
 
 	void EditorApp::DrawShellLoadPage(bool inGame)
@@ -1400,7 +1936,8 @@ namespace GB::Editor
 				ImGui::TableNextRow();
 				ImGui::PushID(n++);
 				ImGui::TableNextColumn();
-				const std::string where = info.WorldType.empty() ? std::string() : " (" + L.Text(kBiomeLabels[std::max(0, BiomeIndex(info.WorldType))]) + " " + std::to_string(info.Seed) + ")";
+				const std::string biome = god.is_object() && god.contains("biome") && god["biome"].is_string() ? god["biome"].get<std::string>() : info.WorldType;   // (T463)
+				const std::string where = biome.empty() ? std::string() : " (" + L.Text(BiomeLabel(m_Shell, biome)) + " " + std::to_string(info.Seed) + ")";
 				ImGui::TextUnformatted((info.Name + where).c_str());
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(Save::FormatTime(info.Modified).c_str());
@@ -1457,6 +1994,11 @@ namespace GB::Editor
 			if (Choice(L.Text("Window") + "###window", !m_Shell.Fullscreen, each)) run("shell fullscreen off");
 		}
 		ImGui::Spacing();
+		// QoL 2026-12-18 (T453): the panels dragged by hand go back to their places
+		ImGui::TextDisabled("%s", L.Text("Panels").c_str());
+		if (ImGui::Button((L.Text("Reset panels") + "###panels_reset").c_str(), ImVec2(-FLT_MIN, 0.0f))) run("colony panels reset");
+		if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Every panel back to its place").c_str());
+		ImGui::Spacing();
 		if (MenuButton(L.Text("Back") + "###back")) run("shell page main");
 	}
 
@@ -1466,7 +2008,16 @@ namespace GB::Editor
 		const Lang& L = m_Lang;
 		const ImGuiViewport* vp = ImGui::GetMainViewport();
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
-		ImGui::GetForegroundDrawList()->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(0, 0, 0, 110));
+		// the world dimmed under the menu (T447: on the foreground list the dimming covered the pause menu too, which looked grey and disabled; the
+		// world is itself a window, so the dimming is a window of its own over everything, and the menu, focused after it, goes on top)
+		ImGui::SetNextWindowPos(vp->Pos, ImGuiCond_Always);
+		ImGui::SetNextWindowSize(vp->Size, ImGuiCond_Always);
+		ImGui::SetNextWindowFocus();
+		const ImGuiWindowFlags dimFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings
+			| ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoNav;
+		if (ImGui::Begin("##shell_pause_dim", nullptr, dimFlags))
+			ImGui::GetWindowDrawList()->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(0, 0, 0, 110));
+		ImGui::End();
 		const float width = m_Shell.PausePage == "load" ? std::min(760.0f, vp->Size.x - 40.0f) : 300.0f;
 		ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.45f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
@@ -1541,13 +2092,15 @@ namespace GB::Editor
 			GameTheme::Card(dl, ImVec2(c.x - size.x * 0.5f - 24.0f, c.y - 22.0f), ImVec2(c.x + size.x * 0.5f + 24.0f, c.y + 22.0f), GameTheme::Ochre);
 			dl->AddText(ImVec2(c.x - size.x * 0.5f, c.y - size.y * 0.5f), GameTheme::Bone, text.c_str());
 		}
-		// the toast: what a key just did (saved, captured), for two and a half seconds under the god's bar
+		// the toast: what a key just did (saved, captured), for two and a half seconds under the god's bar (D55: a hard start's warning longer)
+		// (a toast given in a long frame: ImGui's clock takes that frame's seconds in one of the next two frames, so its own start waits for them)
+		if (m_Shell.ToastAt >= kToastNextFrame && ImGui::GetFrameCount() > m_Shell.ToastFrame + 2) m_Shell.ToastAt = ImGui::GetTime();
 		const double age = ImGui::GetTime() - m_Shell.ToastAt;
-		if (!m_Shell.Toast.empty() && age >= 0.0 && age < 2.5)
+		if (!m_Shell.Toast.empty() && age >= 0.0 && age < m_Shell.ToastFor)
 		{
 			const std::string& text = m_Shell.Toast;
 			const ImVec2 size = ImGui::CalcTextSize(text.c_str());
-			const float alpha = static_cast<float>(std::min(1.0, (2.5 - age) / 0.5));
+			const float alpha = static_cast<float>(std::min(1.0, (m_Shell.ToastFor - age) / 0.5));
 			const ImVec2 at(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + std::max(m_Observer.BarBottom - vp->Pos.y, 0.0f) + 48.0f);
 			GameTheme::Card(dl, ImVec2(at.x - 14.0f, at.y - 8.0f), ImVec2(at.x + size.x + 14.0f, at.y + size.y + 8.0f), GameTheme::Ochre, alpha);
 			dl->AddText(at, GameTheme::Faded(GameTheme::Bone, alpha), text.c_str());

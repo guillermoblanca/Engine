@@ -5,6 +5,7 @@
 // chronicle's row. Deterministic like the rest: maps in id order, ties to the first, no randomness.
 #include "GB/Game/ClanWork.h"
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Childhood.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/ColonyObey.h"
 #include "GB/Game/StockKeeper.h"
@@ -52,7 +53,7 @@ namespace GB
 	std::vector<std::string> Tribe::PlanRoles(int count, bool current) const { return m_WorkPart.PlanRoles(Context(), count, current); }
 	bool Tribe::ReviewRoles() { TribeContext ctx = Context(); return m_WorkPart.ReviewRoles(ctx, Bias); }
 	void Tribe::PostJobs() { TribeContext ctx = Context(); m_WorkPart.PostJobs(ctx, m_Plan); }
-	void Tribe::ClaimJob(TribeMember& m, const std::map<std::string, Nearest>& known) { TribeContext ctx = Context(); m_WorkPart.ClaimJob(ctx, m, [&](const Job& j) { return JobScore(m, j, known); }); }
+	void Tribe::ClaimJob(TribeMember& m, const std::map<std::string, Nearest>& known) { TribeContext ctx = Context(); m_WorkPart.ClaimJob(ctx, m, [&](const Job& j) { return Childhood::AllowsJob(ctx, m, j) ? JobScore(m, j, known) : 0.0f; }); }   // (D18: no job a child may not do)
 	void Tribe::JobBonus(const TribeMember& m, std::vector<UtilityOption>& options) const { m_WorkPart.JobBonus(Context(), m, options); }
 	void Tribe::MaslowOptions(const TribeMember& m, float hunger, float thirst, int foodInBag, bool foodHeld, std::vector<UtilityOption>& options) const { m_WorkPart.MaslowOptions(Context(), m, hunger, thirst, foodInBag, foodHeld, m_Outside, options); }
 	float Tribe::FoodShortage() const { return m_WorkPart.FoodShortage(Context()); }

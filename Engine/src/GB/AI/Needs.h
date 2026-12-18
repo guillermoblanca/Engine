@@ -31,8 +31,12 @@ namespace GB
 		float HealPerSecond = 0.08f;
 		float NightFrom = 21.0f, NightTo = 6.0f;
 		int FoodHunger = 25;                 // what a berry gives back
-		int FoodThirst = 6;
+		int FoodThirst = 6;                  // what a meal gives back to thirst (D112: a food of the diet may say its own, FoodDef::Thirst)
 		int WaterThirst = 35;                // what a unit of water gives back
+		// D112: when the clan's people act on hunger and thirst (the "needs" block of the "tribe" section, rules/tribe.json; GB/Game/NeedsRules.h)
+		float HungryBelow = 35.0f;           // under this hunger a member is hungry (TribeMember::Hungry; a beggar asks for a meal)
+		float EatBelow = 60.0f;              // under this hunger eating is an option (its urgency grows to 0)
+		float DrinkBelow = 60.0f;            // under this thirst drinking (or looking for water) is an option
 	};
 
 	// What the agent is doing and where it is, for this step.

@@ -18,7 +18,9 @@ game research add basketry
 game order Ana use wild_fiber_grass_2
 lang es
 qa expect "colony research why basketry" "^Nadie ahora: entre un intento y otro\n0 %: intentos 0, uso del material 0, observar 0, lecciones 0\nSin ritmo todavía: nadie la ha intentado\n! Sin puesto de saber: va al 75 %\n\[Construir piedra de los mayores\] -> director hand place lore_stone\nAvanza cuando alguien se sienta a investigarla"
-advance 6800
+# T464 (AUTONOMIA_Y_PROGRESION §10, decision 3): only a researcher (the post, or a seat of the lore stone) studies; with the post Ana chains her tries, so the first is read sooner
+game post Ana researcher
+advance 3700
 qa expect "colony research why basketry" "^Ana en el campamento\n23 %: intentos 1 \+23 %, uso del material 0, observar 0, lecciones 0\nA este paso: ~\d+ (min|h)\nAna: 1 intento, \+23 %\n! Sin puesto de saber: va al 75 %\n"
 qa expect "director hand place lore_stone" "placing lore_stone"
 qa expect "director hand off" "hand: empty"

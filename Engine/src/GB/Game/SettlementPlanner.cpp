@@ -45,9 +45,20 @@ namespace GB
 		int bedsBuilding = f.BedsComing;   // beds on the way (open sites): no second home for the same people
 		for (const PlannerSite& p : f.Sites) if (!p.Done) bedsBuilding += p.Def->Shelter;
 		const int alive = f.Alive;
-		if (alive == 0 || open >= f.MaxOpenSites) return out;
+		if (alive == 0) return out;
 		// (TALLERES 10, prototype: a module that is not "standalone" only stands in a house's yard, by `game module`: never planned on its own)
 		const auto known = [&](const BuildingDef& d) { return (!d.Module.Any() || d.Module.Standalone || (f.ModuleRoom && f.ModuleRoom(d))) && !(f.Absorbed && f.Absorbed(d)) && (!f.Known || f.Known(d)); };   // (T367i)
+		// D116: the campfire, above beds for all (3.0) while the clan has no fire, even with every site it may open taken (a clan that moved left
+		// its sites behind and its fire went out) and whether or not the land is known to give its branches (they, or the wood that stands in for
+		// them, are gathered by hand: without it a clan in a land of no fallen branches never had a fire); never a second one (the loop skips it)
+		{
+			int fires = 0;   // standing or being built
+			for (const PlannerSite& p : f.Sites) if (p.Def->Fire) ++fires;
+			if (!f.HasFire && fires == 0)
+				for (const auto& [id, def] : *f.Buildings)
+					if (def.Fire && known(def)) { out.push_back({ id, 3.5f, "the clan has no fire" }); break; }
+		}
+		if (open >= f.MaxOpenSites) return out;
 		const auto payable = [&](const BuildingDef& d) { return !f.Payable || f.Payable(d); };
 
 		char why[160];
@@ -101,6 +112,7 @@ namespace GB
 					if (const auto o = f.Buildings->find(old); o != f.Buildings->end() && UpgradesInPlace(o->second) && UpgradeCovers(def, o->second)) rebuiltBetter.insert(old);
 		for (const auto& [id, def] : *f.Buildings)
 		{
+			if (def.Fire) continue;   // D116: wanted above or never (its warmth and station would ask for a second one)
 			if (!known(def) || !payable(def)) continue;   // H11 decides what is known
 			// D47 (a home that keeps food is still a home); nor a food store the clan knows a better one of (a cache pit pulled down for a granary was
 			// raised again at once for the full store)

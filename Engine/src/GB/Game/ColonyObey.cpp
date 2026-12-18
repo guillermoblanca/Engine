@@ -1,5 +1,6 @@
 // T420 + T422: the player's clan takes the work the player gives it (see ColonyObey.h).
 #include "GB/Game/ColonyObey.h"
+#include "GB/Game/Childhood.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/ResearchSeats.h"
@@ -173,6 +174,7 @@ namespace GB
 			{
 				if (m.Dead || !m.Body || m.Player || ctx.Colony.Orders.Has(m.Name) || Uncuttable(m.Job)) continue;
 				if (Critical(ctx, m) || !ColonyOrders::Unfit(ctx, m).empty()) continue;
+				if (!Childhood::Allows(ctx, m, "designate", node)) continue;   // D18: not a child, unless it is its errand
 				if (ctx.Colony.Shops.Mine(ctx, m, m.Job, m.Detail) || ResearchSeats::Mine(ctx, m, m.Job)) continue;   // a workshop's make (TL3)
 				const int rank = ctx.Colony.WorkTable.EffectiveRank(ctx, m, "designate", node);
 				if (rank < 0) continue;   // its gather at "-"

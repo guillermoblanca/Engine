@@ -361,7 +361,7 @@ namespace GB
 		for (const TribeMember& m : m_Members) if (!m.Dead && Unattached(m)) ++facts.Unattached;
 		facts.MaxOpenSites = Config.Econ.Construction.SitesFor(facts.Alive);
 		if (anyTech) facts.MaxOpenSites = open + 1;   // (what it would want next, whatever is open now)
-		if (facts.Alive == 0 || open >= facts.MaxOpenSites) return none;
+		if (facts.Alive == 0 || (open >= facts.MaxOpenSites && HasFire())) return none;   // (D116: with no fire the campfire is still wanted)
 		if (m_Combat)
 			for (const TribeMember& m : m_Members)   // H14: members with wounds
 				if (const Combatant* c = m.Dead ? nullptr : m_Combat->Find(m.Name); c && !c->Wounds.empty()) ++facts.Wounded;
@@ -441,9 +441,10 @@ namespace GB
 			return std::string();
 		};
 		if (const EnsembleRules* sets = EnsembleSet()) facts.EnsembleWant = EnsembleWishes(*sets, EnsemblePieces());
+		facts.HasFire = HasFire();   // D116: the campfire first
 		std::vector<BuildingNeed> needs = PlanBuildingNeeds(facts);
-		if (sheltersOnly)
-			needs.erase(std::remove_if(needs.begin(), needs.end(), [&](const BuildingNeed& n) { return m_Buildings->at(n.Building).Shelter <= 0; }), needs.end());
+		if (sheltersOnly)   // (D116: the campfire too: it waits for no tool)
+			needs.erase(std::remove_if(needs.begin(), needs.end(), [&](const BuildingNeed& n) { const BuildingDef& d = m_Buildings->at(n.Building); return d.Shelter <= 0 && !d.Fire; }), needs.end());
 		return needs;
 	}
 
@@ -712,6 +713,7 @@ namespace GB
 		if (m_DigWell && m_Entities)   // a dug well that stands gets its well (once: it is found by name, a save keeps it)
 			for (const Placed& p : Placements())
 				if (p.State.Done && p.Def->Well && m_Entities->FindByName("Well of " + p.Name) == NullEntity) m_DigWell("Well of " + p.Name, p.Pos);
+		WatchCampfire();   // D116: a campfire that stands takes the fire (the player's too)
 		if (m_Colony->PlayerClan) return;   // T388 (P-1 "nothing"): the player's clan places no site, module nor work on a house by itself: the player does
 		const std::vector<BuildingNeed> needs = BuildingNeeds();
 		if (needs.empty()) { if (!UpgradeHouse()) { TribeContext ctx = Context(); m_Colony->Modules.PlanClosure(ctx); } return; }   // (T367i: a yard closed, with nothing better to do)   // (T367i: a yard closed, with nothing better to do)
@@ -751,6 +753,16 @@ namespace GB
 				continue;
 			}
 			const BuildingDef& def = m_Buildings->at(need.Building);
+			if (def.Fire)   // D116: the campfire where the camp's fire would be, so the camp stays where it is (else a spot near it, as any other)
+			{
+				std::string site;
+				if (StartSite(def.Id, FirePos(), &site).empty())
+				{
+					m_Journal.Lines().back() += ": " + need.Why;
+					m_NoPlace.erase(def.Id);
+					return;
+				}
+			}
 			where.Def = &def;
 			where.Prefer = nullptr;
 			where.Rings = 5;
@@ -1220,6 +1232,7 @@ namespace GB
 		{
 			++m.Made;
 			Say(m, "finishes " + m.Detail + ": it stands");
+			if (def->Fire) { ForgetPlacements(); WatchCampfire(); }   // D116: the fire is lit as the campfire stands
 		}
 		return true;
 	}

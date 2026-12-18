@@ -4,6 +4,7 @@
 // teaches whom, and Finish/Eat/Tell report what happened between members (Worked, SharedFood, Quarrel, ClanEvent). Deterministic like the rest.
 #include "GB/Game/Tribe.h"
 #include "GB/Game/FoodStock.h"
+#include "GB/Game/Households.h"
 #include "GB/Game/TribeExtension.h"
 #include <algorithm>
 #include <cmath>
@@ -80,18 +81,7 @@ namespace GB
 		if (n.Every <= 0.0f || !m_Spawner) return;
 		const long long day = static_cast<long long>(WorldSeconds() / std::max(1.0f, Config.Needs.DaySeconds));
 		if (day % std::max(1LL, static_cast<long long>(std::lround(n.Every))) != 0) return;
-		NewcomerFacts f;
-		f.Settled = Settled();
-		for (const TribeMember& m : m_Members)
-		{
-			if (m.Dead || !m.Body) continue;
-			++f.Alive;
-			const Person* p = m_Society.Find(m.Name);
-			if (p && p->Partner.empty() && p->Age >= rules.Births.PairAge) ++(p->Female ? f.SingleWomen : f.SingleMen);
-		}
-		f.Unhoused = Housing().Count(HousingStatus::Homeless) + Housing().Count(HousingStatus::Beggar) + Housing().Count(HousingStatus::Outskirts);
-		f.Quality = QualityOfLife();
-		f.FoodDays = FoodDays();
+		const NewcomerFacts f = NewcomerFactsNow();
 		const std::string key = m_ClanName + "|" + std::to_string(day);
 		const NewcomerArrival a = NewcomersToday(n, f, NewcomerRoll(key + "|come"), NewcomerRoll(key + "|couple"));
 		std::vector<std::string> came;
@@ -119,6 +109,45 @@ namespace GB
 			const auto m = std::find_if(m_Members.begin(), m_Members.end(), [&](const TribeMember& x) { return x.Name == name; });
 			Say(*m, "comes to live in the village" + std::string(came.size() == 2 ? " with " + (name == came[0] ? came[1] : came[0]) : "") + ": " + a.Why);
 		}
+	}
+
+	NewcomerFacts Tribe::NewcomerFactsNow() const
+	{
+		const SocietyRules& rules = Config.Society;
+		NewcomerFacts f;
+		f.Settled = Settled();
+		for (const TribeMember& m : m_Members)
+		{
+			if (m.Dead || !m.Body) continue;
+			++f.Alive;
+			const Person* p = m_Society.Find(m.Name);
+			if (p && p->Partner.empty() && p->Age >= rules.Births.PairAge) ++(p->Female ? f.SingleWomen : f.SingleMen);
+		}
+		f.Unhoused = Housing().Count(HousingStatus::Homeless) + Housing().Count(HousingStatus::Beggar) + Housing().Count(HousingStatus::Outskirts);
+		const GB::Households::Room room = m_HomesPart->FreeRoom(Context());   // D110: a free bed for each newcomer
+		f.FreeBeds = room.Beds;
+		f.FreeCoupleBeds = room.CoupleBeds;
+		f.FreeHomes = room.Homes;
+		f.Quality = QualityOfLife();
+		f.FoodDays = FoodDays();
+		return f;
+	}
+
+	int Tribe::FreeBeds() const { return m_HomesPart->FreeRoom(Context()).Beds; }
+
+	NewcomerArrival Tribe::NewcomerOutlook() const
+	{
+		const NewcomerRules& n = Config.Society.Newcomers;
+		const NewcomerFacts f = NewcomerFactsNow();
+		NewcomerArrival out;
+		out.Why = NewcomersWait(n, f);
+		if (!out.Why.empty()) return out;
+		out.Count = f.FreeCoupleBeds >= 2 || f.FreeHomes > 0 ? 2 : 1;
+		char why[128];
+		std::snprintf(why, sizeof why, "someone may come: a look every %.0f days, %.0f%% each (%d free %s)", static_cast<double>(n.Every), static_cast<double>(n.Chance) * 100.0,
+			f.FreeBeds, f.FreeBeds == 1 ? "bed" : "beds");
+		out.Why = why;
+		return out;
 	}
 
 	void Tribe::SocietyEvents(const std::vector<SocietyEvent>& events)

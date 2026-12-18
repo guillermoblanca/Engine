@@ -18,6 +18,7 @@ shell preset select custom
 wait 3
 shot_ui game_shell_custom.png
 qa expect "shell presets" "; chosen custom"
+shell seed 5
 shell preset save shell_test_preset Shell test
 qa expect "shell presets" "shell_test_preset \(temperate 5, 3x4, bare, user\); chosen shell_test_preset"
 shell preset select valley

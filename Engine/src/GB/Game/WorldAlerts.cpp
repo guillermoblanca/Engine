@@ -72,11 +72,11 @@ namespace GB
 		AlertRules r = live;
 		std::string e;
 		for (const auto& [key, v] : section->items())
-			if (key != "_doc" && key != "hungerDays" && key != "hungerOnSurvival" && key != "graceDays" && key != "winterWithinDays" && key != "warDays" && key != "eventDays" && key != "stuckTrips" && key != "stuckNeed") return "alerts: unknown key '" + key + "'";
+			if (key != "_doc" && key != "hungerDays" && key != "hungerOnSurvival" && key != "hungerCriticalDays" && key != "graceDays" && key != "winterWithinDays" && key != "warDays" && key != "eventDays" && key != "stuckTrips" && key != "stuckNeed") return "alerts: unknown key '" + key + "'";
 		if (!Read(*section, "hungerDays", r.HungerDays, 0.0f, 100.0f, e) || !Read(*section, "winterWithinDays", r.WinterWithinDays, 0.0f, 1000.0f, e)
 			|| !Read(*section, "warDays", r.WarDays, 0.0f, 1000.0f, e) || !Read(*section, "eventDays", r.EventDays, 0.0f, 1000.0f, e)
 			|| !Read(*section, "graceDays", r.GraceDays, 0.0f, 1000.0f, e) || !Read(*section, "stuckTrips", r.StuckTrips, 1.0f, 10000.0f, e)
-			|| !Read(*section, "stuckNeed", r.StuckNeed, 0.0f, 100.0f, e)) return e;
+			|| !Read(*section, "stuckNeed", r.StuckNeed, 0.0f, 100.0f, e) || !Read(*section, "hungerCriticalDays", r.HungerCriticalDays, 0.0f, 100.0f, e)) return e;
 		if (const auto it = section->find("hungerOnSurvival"); it != section->end())
 		{
 			if (!it->is_boolean()) return "alerts: hungerOnSurvival: expected true or false";
@@ -97,6 +97,7 @@ namespace GB
 		o["eventDays"] = r.EventDays;
 		o["stuckTrips"] = r.StuckTrips;
 		o["stuckNeed"] = r.StuckNeed;
+		if (r.HungerCriticalDays >= 0.0f) o["hungerCriticalDays"] = r.HungerCriticalDays;   // T464 (only when the data names it)
 		return o.dump();
 	}
 
@@ -190,6 +191,12 @@ namespace GB
 				Alert x = a;
 				x.Kind = "hunger";
 				x.Key = "hunger:" + std::to_string(c.Clan);
+				if (rules.HungerCriticalDays >= 0.0f && rules.HungerCriticalDays < rules.HungerDays)   // T464: a warning above it, critical under it
+				{
+					const bool critical = c.FoodDays < rules.HungerCriticalDays;
+					x.Level = critical ? AlertLevel::Critical : AlertLevel::Important;
+					if (critical) x.Key += ":critical";
+				}
 				x.Value = c.FoodDays;
 				x.Value2 = static_cast<float>(c.Alive);
 				out.push_back(std::move(x));

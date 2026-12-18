@@ -75,6 +75,26 @@ int GBTest_settlement_planner(int, char**)
 		f.MaxOpenSites = 2;
 		Check(GB::PlanBuildingNeeds(f).empty(), "... and with room for another site there are still no beds lacking");
 	}
+	// D116: the campfire, first while the clan has no fire, and never a second one
+	{
+		std::map<std::string, GB::BuildingDef> fireAndBeds = only({ "shelter" });
+		fireAndBeds["campfire"] = Def("campfire");
+		fireAndBeds["campfire"].Fire = true;
+		fireAndBeds["campfire"].Warmth = 0.25f;
+		fireAndBeds["campfire"].Aura = 4.0f;
+		GB::SettlementFacts f = facts;
+		f.Buildings = &fireAndBeds;
+		Check(GB::PlanBuildingNeeds(f).size() == 1 && GB::PlanBuildingNeeds(f)[0].Building == "shelter", "with its fire, no campfire is wanted");
+		f.HasFire = false;
+		const auto needs = GB::PlanBuildingNeeds(f);
+		Check(needs.size() == 2 && needs[0].Building == "campfire" && needs[0].Why == "the clan has no fire", "with no fire, the campfire comes before beds");
+		f.Sites = { { &fireAndBeds.at("campfire"), { 1.5f, 0.0f }, false } };
+		f.MaxOpenSites = 2;
+		Check(GB::PlanBuildingNeeds(f).size() == 1 && GB::PlanBuildingNeeds(f)[0].Building == "shelter", "a campfire being built: no second one");
+		f.Sites = { { &fireAndBeds.at("shelter"), { -6.0f, 0.0f }, false } };
+		f.MaxOpenSites = 1;
+		Check(GB::PlanBuildingNeeds(f).size() == 1 && GB::PlanBuildingNeeds(f)[0].Building == "campfire", "every site taken (left at an old camp): the campfire is still wanted");
+	}
 	// superseded
 	{
 		const auto both = only({ "shelter", "hut" });

@@ -159,6 +159,7 @@ namespace GB
 	{
 		std::string Group;
 		float Nutrition = 25.0f;
+		float Thirst = -1.0f;   // D112 (P-A1): what a meal of it gives back to thirst; under 0 (not said) = NeedsConfig::FoodThirst
 		bool operator==(const FoodDef&) const = default;
 	};
 	struct DietRules

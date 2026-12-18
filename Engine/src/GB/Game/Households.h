@@ -43,6 +43,10 @@ namespace GB
 		// T388 + H3: the player's clan's spare beds given out, by member index (house in `placed` or nullptr, bed): see Households.cpp
 		std::vector<std::pair<const TribePlaced*, int>> SpareAssignment(const TribeContext& ctx, const TribePlacedList& placed) const;
 		int Unbedded(const TribeContext& ctx) const;                               // T388: the living with no bed of their own nor a spare one
+		// D110: the room the clan has for more people: the spare beds nobody sleeps in once everyone has one (SpareAssignment), those a couple
+		// may share (not a barracks': only the unattached take one) and the family houses no household lives in
+		struct Room { int Beds = 0, CoupleBeds = 0, Homes = 0; };
+		Room FreeRoom(const TribeContext& ctx) const;
 		void ShelterNeeds(TribeContext& ctx, TribeMember& m, float dt) const;     // what a roof and the buildings round it give its needs
 		static bool Unattached(const TribeContext& ctx, const TribeMember& m);    // H3: an adult with no living partner and no child: a barracks takes it
 		int Beds(const TribeContext& ctx) const;                                   // beds in the finished shelters of the camp

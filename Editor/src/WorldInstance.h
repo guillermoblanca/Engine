@@ -55,6 +55,12 @@ namespace GB::Editor
 		bool AddProp(const PropComponent& prop, const glm::mat4& world, Scene& scene) const;
 		// Local bounding sphere of a prop, for picking.
 		bool PropBounds(const PropComponent& prop, glm::vec3& center, float& radius) const;
+		// T458: a ray (o + t d) against a tree entity as AddProp draws it (its place, turn and size; not one AddProp leaves out far away): its
+		// trunk, branches, leaf cards and cut ends filled into cells of a few hand widths (the variant's TreePickGrid), the first cell it enters.
+		// False: not a tree with a variant. `hit` false: it passes the tree or the tree is not drawn; else `t` (units of d)
+		bool RayHitTree(const PropComponent& prop, const glm::mat4& world, const glm::vec3& o, const glm::vec3& d, bool& hit, float& t) const;
+		// T458: how far from its foot a prop reaches at size 1, the far trees' drawn size included (0: no such variant): the pick's cheap test
+		float PropReach(const PropComponent& prop) const;
 		std::function<float(float, float)> GroundFunction() const { return m_Terrain ? m_Terrain->MakeGroundFunction(true) : nullptr; }
 		// Keeps the grass field around the camera (a world can be much bigger than the field). Call once a frame before drawing.
 		void FollowCamera(const glm::vec3& position);
@@ -111,6 +117,20 @@ namespace GB::Editor
 		std::vector<uint8_t> m_UndergrowthGone;   // HideUndergrowth
 		std::vector<std::unique_ptr<TreeGpu>> m_TreeVariantsFar;   // the same trees with half the foliage (TreeParams::Detail 0), drawn past kTreeLodDistance
 		static constexpr float kTreeLodDistance = 70.0f;
+		// T458: a tree variant's drawn shape for the pick: which cells of a grid over its bounds hold any of its triangles (made on the CPU from
+		// the same Tree the GPU variant was uploaded from)
+		struct TreePickGrid
+		{
+			glm::vec3 Lo{ 0.0f };
+			float Cell = 0.25f;
+			glm::ivec3 Size{ 0 };
+			std::vector<uint8_t> Solid;   // x fastest, then y, then z
+			float Reach = 0.0f;           // the farthest corner of the grid from the foot (unscaled): the ball the cheap test uses
+			bool At(int x, int y, int z) const { return Solid[static_cast<size_t>((z * Size.y + y) * Size.x + x)] != 0; }
+		};
+		static TreePickGrid MakePickGrid(const Tree& tree);
+		std::vector<TreePickGrid> m_TreePick;   // one per m_TreeVariants
+		float DrawnTreeSize(const glm::vec3& position, float scale) const;   // the size AddProp draws a tree at (0: it leaves it out)
 		glm::vec3 m_Viewer{ 0.0f };   // the camera, for the trees' level of detail (FollowCamera)
 		std::vector<std::unique_ptr<RockGpu>> m_RockVariants;
 		std::unique_ptr<GrassField> m_Grass;

@@ -220,6 +220,8 @@ namespace GB
 	struct DirectorGoalDef
 	{
 		std::string Id, Type, Tech, Building;
+		std::string Item;                  // T464: the item or tag of a goal of the type item
+		std::string Name;                  // T464: what it asks, in English, for the UI (the UI translates it; "" = the UI's own words for its type)
 		int Count = 1, Clans = 1;
 		float FoodDays = 3.0f;
 		bool Survival = false;
@@ -237,6 +239,7 @@ namespace GB
 	{
 		float LookSeconds = 30.0f;         // how often the goals are looked at (the deaths of hunger are counted, never missed)
 		std::vector<DirectorStageDef> List;
+		std::vector<DirectorStageDef> Colony;   // T464: the colony mode's own stages ("colony"; with none, List): the first year of a nomad band
 		bool operator==(const DirectorStageRules&) const = default;
 	};
 	// What a goal stands at (the director's book: saved with it).
@@ -371,6 +374,7 @@ namespace GB
 		std::string ReportLine() const;                                    // GBSim --report: the faith, the votes, the skeptics, the defeat
 		// ---- D48: the stages of the legacy (DirectorStage.cpp). Stage() is null when there are none or all were fulfilled.
 		const DirectorStageDef* Stage() const;
+		const std::vector<DirectorStageDef>& StageList() const;            // T464: Rules.Stages.Colony in the colony mode when it has any, else Rules.Stages.List
 		int StageNumber() const { return m_Stage + 1; }                    // 1-based
 		DirectorGoalState GoalOf(const std::string& goal) const;           // (a goal not looked at yet: the default)
 		int GoalsDone() const;

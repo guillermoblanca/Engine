@@ -15,6 +15,7 @@
 #include "GB/AI/Utility.h"
 #include "GB/Game/Production.h"
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -66,14 +67,24 @@ namespace GB
 		void SetMet(const std::string& what, bool met) { m_Met[what] = met; }
 
 		bool Empty() const { return m_Goals.empty(); }
-		void Clear() { m_Goals.clear(); m_Met.clear(); }
+		void Clear() { m_Goals.clear(); m_Met.clear(); m_Suggested.clear(); m_Seeded = false; }
 
-		// Saving (the tribe's "stock" section, only written when there is a goal).
+		// T464 (ColonyAutonomy::Seed, colony.json founding.goals): the goals the game suggested at the founding, until the player sets or takes one
+		// off (Set, Off): the UI marks them "suggested". Seeded: they were set once (saved: a load does not set them again).
+		void Suggest(const std::string& what) { if (m_Goals.count(what)) m_Suggested.insert(what); }
+		bool Suggested(const std::string& what) const { return m_Suggested.count(what) != 0; }
+		const std::set<std::string>& SuggestedAll() const { return m_Suggested; }
+		bool Seeded() const { return m_Seeded; }
+		void SetSeeded() { m_Seeded = true; }
+
+		// Saving (the tribe's "stock" section, only written when there is a goal, T464: or once the suggested ones were set).
 		std::string ToJson() const;
 		bool FromJson(const std::string& json);   // false (and nothing changed) on a mistake
 
 	private:
 		std::map<std::string, int> m_Goals;   // item or tag -> units to keep
 		std::map<std::string, bool> m_Met;    // T424: item or tag -> met (StockKeeper; not saved: read again at the first refresh)
+		std::set<std::string> m_Suggested;    // T464: the goals the founding suggested and the player has not touched (saved, version 2)
+		bool m_Seeded = false;                // T464: the suggested goals were set once (saved, version 2)
 	};
 }

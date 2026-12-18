@@ -20,6 +20,7 @@
 // calls on it, the clan's line (TellClan), the queries the economy and the clans ask too (KnowsNodeOf, ForeignNeeds, CanGatherItem) and
 // MoveCamp, which writes the tribe's rules (the camp).
 #include "GB/Game/Tribe.h"
+#include "GB/Game/ClanCampfire.h"
 #include "GB/Game/WorkReach.h"
 #include <algorithm>
 #include <cmath>
@@ -93,6 +94,10 @@ namespace GB
 	bool Tribe::LedByPlayer() const { return ClanExplore::LedByPlayer(Context()); }
 	SiteSurvey Tribe::SurveySite(const glm::vec2& at) const { return m_ExplorePart.SurveySite(Context(), at); }
 	std::string Tribe::SettleAt(const glm::vec2& at) { TribeContext ctx = Context(); return m_ExplorePart.SettleAt(ctx, at); }
+	std::vector<ColonyProposal> Tribe::Proposals() const { return ColonyAutonomy::Proposals(*this); }   // T464
+	std::vector<std::string> Tribe::IdlePeople() const { return ColonyAutonomy::Idle(*this); }   // T464
+	std::string Tribe::CallExpedition(const std::string& item) { TribeContext ctx = Context(); return m_ExplorePart.Call(ctx, item); }   // T464
+	std::string Tribe::ExpeditionRegionFor(const std::string& item, std::string& why) const { return m_ExplorePart.RegionFor(Context(), item, why); }   // T464
 
 	// ------------------------------------------------------------------ the move
 	bool Tribe::MoveCamp(const glm::vec2& to, const std::string& why)
@@ -109,7 +114,15 @@ namespace GB
 		if (m_ExplorePart.Regions()) if (const RegionSummary* g = m_ExplorePart.Regions()->Find(m_ExplorePart.Regions()->RegionAt(to))) r.Region = g->Name;
 		Config.Economy.Camp = to;
 		if (m_ExplorePart.Height()) Config.Economy.CampY = m_ExplorePart.Height()(to.x, to.y);
-		if (HasFire()) BuildFire(FireFuel());   // the campfire is built again at the new camp with the fuel it had (the store is the camp's: it goes too)
+		if (!ClanCampfire::Def(m_Buildings)) { if (HasFire()) BuildFire(FireFuel()); }   // the campfire is built again at the new camp with the fuel it had (the store is the camp's: it goes too)
+		else   // D116: the campfire is a building: it stays behind, the fire goes out, and a new one is raised at the new camp (the AI's planner; the player by hand)
+		{
+			{ TribeContext ctx = Context(); ClanCampfire::PullDown(ctx, nullptr); }
+			if (m_Fire && m_Entities)
+				if (const EntityId e = m_Entities->FindByName(Config.FireName); e != NullEntity) m_Entities->Destroy(e);   // (its ability system stays: BuildFire takes it again)
+			m_Fire = false;
+			m_WasBurning = false;
+		}
 		for (TribeMember& m : m_Members) { m.HasSpot = false; m.SpotTries = 0; }
 		if (x.Current.Active())
 		{

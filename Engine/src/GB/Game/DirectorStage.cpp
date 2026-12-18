@@ -38,7 +38,8 @@ namespace GB
 			for (const TribeMember& m : t.Members()) if (m.Dead && m.Cause == NeedName::Hunger) ++n;
 			return n;
 		}
-		const char* kTypes[] = { "population", "tech", "techs", "believers", "signs_built", "no_hunger_winter", "peace", "building" };
+		const char* kTypes[] = { "population", "tech", "techs", "believers", "signs_built", "no_hunger_winter", "peace", "building",
+			"fire", "sheltered", "settled", "field_sown", "item", "learned", "years" };   // (T464: the colony's first year)
 		bool KnownType(const std::string& t) { return std::any_of(std::begin(kTypes), std::end(kTypes), [&](const char* k) { return t == k; }); }
 		bool Int(const Json& o, const char* key, int& out, int lo, int hi, const std::string& where, std::string& e)
 		{
@@ -65,6 +66,41 @@ namespace GB
 			for (const Tribe::SettlementSite& s : t.SettlementSites()) if (s.State.Done && s.Building == def->second.Name) ++n;
 			return n;
 		}
+		// T464: everyone living sleeps under a roof (a finished building with beds stands and nobody sleeps at the camp: the tutorial's all_bedded)
+		bool Sheltered(const Tribe& t)
+		{
+			bool roof = false;
+			for (const Tribe::SettlementSite& s : t.SettlementSites()) roof = roof || (s.State.Done && s.Beds > 0);
+			const int living = Living(t);
+			return roof && living > 0 && t.Unbedded() == 0;
+		}
+		// T464: the plots with a crop sown in them (sown, sprouting or grown)
+		int Sown(const Tribe& t)
+		{
+			int n = 0;
+			for (const Field& f : t.Economy().Fields) for (const FieldPlot& p : f.Plots) n += p.Crop.empty() ? 0 : 1;
+			return n;
+		}
+		// T464: what the clan holds of an item or a tag ("Item.") in its store and its living members' bags
+		int Held(const Tribe& t, const std::string& what)
+		{
+			const ItemLibrary* items = t.Items();
+			if (!items) return 0;
+			const bool tag = what.rfind("Item.", 0) == 0;
+			auto in = [&](const Inventory& inv) { return tag ? inv.CountTagged(*items, what) : inv.Count(what); };
+			int n = in(t.Store());
+			for (const TribeMember& m : t.Members()) if (!m.Dead && m.Body) n += in(m.Body->Bag());
+			return n;
+		}
+		// T464: the technologies the clan learnt (it knows them and they are not known from the start)
+		int Learned(const Tribe& t)
+		{
+			const TechTree* tree = t.Knowledge().Techs();
+			int n = 0;
+			for (const std::string& id : t.Knowledge().Clan())
+				if (const TechDef* d = tree ? tree->Find(id) : nullptr; !d || !d->Known) ++n;
+			return n;
+		}
 		// the target of a goal: what its Value climbs to
 		int Target(const DirectorGoalDef& g) { return g.Type == "tech" ? g.Clans : g.Count; }
 	}
@@ -76,18 +112,19 @@ namespace GB
 		const std::string w = "stages: ";
 		if (!s.is_object()) return w + "expected an object";
 		std::string e;
-		if (!Known(s, { "_doc", "lookSeconds", "list" }, w, e)) return e;
+		if (!Known(s, { "_doc", "lookSeconds", "list", "colony" }, w, e)) return e;
 		DirectorStageRules r = live;
 		if (const auto it = s.find("lookSeconds"); it != s.end())
 		{
 			if (!it->is_number() || it->get<double>() < 1.0 || it->get<double>() > 1200.0) return w + "lookSeconds: expected a number in 1..1200";
 			r.LookSeconds = it->get<float>();
 		}
-		if (const auto list = s.find("list"); list != s.end())
+		// a list of stages ("list", T464: "colony"); "" or what is wrong
+		auto readList = [&](const Json& arr, const char* key, std::vector<DirectorStageDef>& out) -> std::string
 		{
-			if (!list->is_array()) return w + "list: expected an array";
-			r.List.clear();
-			for (const Json& st : *list)
+			if (!arr.is_array()) return w + key + ": expected an array";
+			out.clear();
+			for (const Json& st : arr)
 			{
 				if (!st.is_object()) return w + "list: expected objects";
 				DirectorStageDef d;
@@ -95,7 +132,7 @@ namespace GB
 				const std::string ws = w + (d.Id.empty() ? std::string("a stage") : d.Id) + ": ";
 				if (!Known(st, { "_doc", "id", "name", "need", "draft", "goals" }, ws, e)) return e;
 				if (d.Id.empty()) return ws + "id: required";
-				for (const DirectorStageDef& o : r.List) if (o.Id == d.Id) return ws + "id: twice";
+				for (const DirectorStageDef& o : out) if (o.Id == d.Id) return ws + "id: twice";
 				d.Name = st.value("name", d.Id);
 				if (const auto dr = st.find("draft"); dr != st.end()) { if (!dr->is_boolean()) return ws + "draft: expected true or false"; d.Draft = dr->get<bool>(); }
 				const auto goals = st.find("goals");
@@ -106,15 +143,18 @@ namespace GB
 					DirectorGoalDef g;
 					g.Id = go.value("id", std::string());
 					const std::string wg = ws + (g.Id.empty() ? std::string("a goal") : g.Id) + ": ";
-					if (!Known(go, { "_doc", "id", "type", "tech", "building", "count", "clans", "foodDays", "survival" }, wg, e)) return e;
+					if (!Known(go, { "_doc", "id", "type", "tech", "building", "item", "name", "count", "clans", "foodDays", "survival" }, wg, e)) return e;
 					if (g.Id.empty()) return wg + "id: required";
 					for (const DirectorGoalDef& o : d.Goals) if (o.Id == g.Id) return wg + "id: twice";
 					g.Type = go.value("type", std::string());
-					if (!KnownType(g.Type)) return wg + "type: expected population, tech, techs, believers, signs_built, no_hunger_winter, peace or building";
+					if (!KnownType(g.Type)) return wg + "type: expected population, tech, techs, believers, signs_built, no_hunger_winter, peace, building, fire, sheltered, settled, field_sown, item, learned or years";
 					if (const auto t = go.find("tech"); t != go.end()) { if (!t->is_string()) return wg + "tech: expected a technology id"; g.Tech = t->get<std::string>(); }
 					if (g.Type == "tech" && g.Tech.empty()) return wg + "tech: required by the type tech";
 					if (const auto b = go.find("building"); b != go.end()) { if (!b->is_string() || b->get<std::string>().empty()) return wg + "building: expected a building id"; g.Building = b->get<std::string>(); }
 					if (g.Type == "building" && g.Building.empty()) return wg + "building: required by the type building";
+					if (const auto it = go.find("item"); it != go.end()) { if (!it->is_string() || it->get<std::string>().empty()) return wg + "item: expected an item id or a tag"; g.Item = it->get<std::string>(); }   // T464
+					if (g.Type == "item" && g.Item.empty()) return wg + "item: required by the type item";
+					if (const auto it = go.find("name"); it != go.end()) { if (!it->is_string()) return wg + "name: expected a text"; g.Name = it->get<std::string>(); }
 					if (!Int(go, "count", g.Count, 1, 100000, wg, e) || !Int(go, "clans", g.Clans, 1, 100, wg, e)) return e;
 					if (const auto f = go.find("foodDays"); f != go.end())
 					{
@@ -125,18 +165,27 @@ namespace GB
 					d.Goals.push_back(std::move(g));
 				}
 				if (!Int(st, "need", d.Need, 0, static_cast<int>(d.Goals.size()), ws, e)) return e;
-				r.List.push_back(std::move(d));
+				out.push_back(std::move(d));
 			}
-		}
+			return {};
+		};
+		if (const auto list = s.find("list"); list != s.end()) if (std::string le = readList(*list, "list", r.List); !le.empty()) return le;
+		if (const auto list = s.find("colony"); list != s.end()) if (std::string le = readList(*list, "colony", r.Colony); !le.empty()) return le;
 		live = std::move(r);
 		return {};
 	}
 
 	// ------------------------------------------------------------------ what the player sees
+	const std::vector<DirectorStageDef>& WorldDirector::StageList() const
+	{
+		return m_Colony && !Rules.Stages.Colony.empty() ? Rules.Stages.Colony : Rules.Stages.List;   // T464
+	}
+
 	const DirectorStageDef* WorldDirector::Stage() const
 	{
-		if (m_StagesEnded || m_Stage < 0 || m_Stage >= static_cast<int>(Rules.Stages.List.size())) return nullptr;
-		return &Rules.Stages.List[static_cast<size_t>(m_Stage)];
+		const std::vector<DirectorStageDef>& list = StageList();
+		if (m_StagesEnded || m_Stage < 0 || m_Stage >= static_cast<int>(list.size())) return nullptr;
+		return &list[static_cast<size_t>(m_Stage)];
 	}
 
 	DirectorGoalState WorldDirector::GoalOf(const std::string& goal) const
@@ -214,6 +263,18 @@ namespace GB
 			nth([&](const Clan& c) { return BuiltOf(*c.Folk, g.Building); });
 			if (s.Value == 0 && std::none_of(believers.begin(), believers.end(), [&](const Clan* c) { return BuiltOf(*c->Folk, g.Building) > 0; })) s.Leader = -1;   // (nobody has one yet)
 		}
+		// T464: the colony's first year (the player's clan alone: Counted)
+		else if (g.Type == "fire") nth([](const Clan& c) { return c.Folk->HasFire() ? 1 : 0; });
+		else if (g.Type == "sheltered") nth([](const Clan& c) { return Sheltered(*c.Folk) ? 1 : 0; });
+		else if (g.Type == "settled") nth([](const Clan& c) { return c.Folk->Settled() ? 1 : 0; });
+		else if (g.Type == "field_sown") nth([](const Clan& c) { return Sown(*c.Folk); });
+		else if (g.Type == "item") nth([&](const Clan& c) { return Held(*c.Folk, g.Item); });
+		else if (g.Type == "learned") nth([](const Clan& c) { return Learned(*c.Folk); });
+		else if (g.Type == "years" && !m_To.Clans->All().empty() && m_To.Clans->All().front()->Folk)
+		{
+			const double year = 4.0 * static_cast<double>(m_To.Clans->All().front()->Folk->Config.Seasons.SeasonSeconds);
+			s.Value = year > 0.0 ? static_cast<int>(std::floor(now / year)) : 0;
+		}
 		else if (g.Type == "believers") s.Value = static_cast<int>(believers.size());
 		else if (g.Type == "signs_built") s.Value = m_SignsBuilt;
 		else if (g.Type == "peace")
@@ -258,7 +319,7 @@ namespace GB
 
 	void WorldDirector::UpdateStage()
 	{
-		if (!m_Stakes || !m_Looked || !m_To.Clans || Defeated() || m_StagesEnded || Rules.Stages.List.empty()) return;
+		if (!m_Stakes || !m_Looked || !m_To.Clans || Defeated() || m_StagesEnded || StageList().empty()) return;
 		const double now = Now();
 		if (!m_StageOpen) OpenStage(m_Stage, now);
 		if (StageWon() || !Stage()) return;   // (the stage waits for the player to move on: `director stage next`)
@@ -287,9 +348,9 @@ namespace GB
 	std::string WorldDirector::StageText() const
 	{
 		const DirectorStageDef* st = Stage();
-		if (!st) return Rules.Stages.List.empty() ? "director stage: no stages" : "director stage: every stage fulfilled";
+		if (!st) return StageList().empty() ? "director stage: no stages" : "director stage: every stage fulfilled";
 		const double day = static_cast<double>(Rules.DaySeconds);
-		std::string s = "director stage " + std::to_string(StageNumber()) + " of " + std::to_string(Rules.Stages.List.size()) + " (" + st->Id + ", " + st->Name + (st->Draft ? ", draft" : "")
+		std::string s = "director stage " + std::to_string(StageNumber()) + " of " + std::to_string(StageList().size()) + " (" + st->Id + ", " + st->Name + (st->Draft ? ", draft" : "")
 			+ "): " + std::to_string(GoalsDone()) + " of " + std::to_string(st->Goals.size()) + " goals, needs " + std::to_string(GoalsNeeded())
 			+ (StageWon() ? "; won on day " + Num(m_StageWonAt / day, 2) : std::string()) + (m_Stakes ? "" : " (no stakes: the goals do not count in this game)");
 		for (const DirectorGoalDef& g : st->Goals)
@@ -308,7 +369,7 @@ namespace GB
 	{
 		const DirectorStageDef* st = Stage();
 		const double day = static_cast<double>(Rules.DaySeconds);
-		if (!st) return std::string("stage: ") + (Rules.Stages.List.empty() ? "none" : "every stage fulfilled");
+		if (!st) return std::string("stage: ") + (StageList().empty() ? "none" : "every stage fulfilled");
 		std::string s = "stage: " + std::to_string(StageNumber()) + ", goals " + std::to_string(GoalsDone()) + "/" + std::to_string(st->Goals.size()) + " (needs " + std::to_string(GoalsNeeded()) + "), "
 			+ (StageWon() ? "won on day " + Num(m_StageWonAt / day, 2) : std::string("none")) + "\nstage goals:";
 		for (const DirectorGoalDef& g : st->Goals)
@@ -351,7 +412,7 @@ namespace GB
 		{
 			if (!Stage() || !StageWon()) return { false, "director stage next: the stage is not fulfilled" };
 			const int next = m_Stage + 1;
-			if (next >= static_cast<int>(Rules.Stages.List.size()))
+			if (next >= static_cast<int>(StageList().size()))
 			{
 				m_StagesEnded = true;
 				m_StageWonAt = -1.0;
@@ -397,7 +458,7 @@ namespace GB
 		if (j.is_discarded() || !j.is_object()) return false;
 		m_Stage = j.value("index", 0);
 		const std::string id = j.value("id", std::string());   // (the data may have moved the stages: the id wins)
-		for (size_t i = 0; i < Rules.Stages.List.size(); ++i) if (!id.empty() && Rules.Stages.List[i].Id == id) m_Stage = static_cast<int>(i);
+		for (size_t i = 0; i < StageList().size(); ++i) if (!id.empty() && StageList()[i].Id == id) m_Stage = static_cast<int>(i);
 		m_StageOpen = j.value("open", false);
 		m_StageSince = j.value("since", 0.0);
 		m_StageWonAt = j.value("wonAt", -1.0);

@@ -37,16 +37,23 @@
       "maxMembers": 200
     },
     "newcomers": {
-      "note": "A settled village that lives well, with a bed for everyone, draws people from outside: a couple, or one to pair with its young.",
+      "note": "A settled village that lives well and has a free bed for each newcomer draws people from outside: a couple (two free beds, or a free house), or one to pair with its young (D110).",
       "every": 2.0,
       "chance": 0.5,
       "couple": 0.4,
       "quality": 0.55,
       "foodDays": 4.0,
-      "from": 6,
+      "from": 3,
       "most": 60,
       "minAge": 16.0,
       "maxAge": 30.0
+    },
+    "childhood": {
+      "note": "D18: below noWorkBelow years a child does no work; from then until life.childUntil (adulthood) only errands: these work jobs (work.categories), by hand, within reach metres of the camp, carrying at most carry units.",
+      "noWorkBelow": 4,
+      "errands": [ "forage", "fiber", "haul" ],
+      "reach": 40,
+      "carry": 3
     },
     "genes": {
       "strength": {

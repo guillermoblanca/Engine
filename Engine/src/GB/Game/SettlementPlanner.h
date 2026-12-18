@@ -88,6 +88,9 @@ namespace GB
 		// T380 (HOGARES_Y_SABER B8): the station where the clan works out what it does not know (KnowledgeRules::ResearchStation; "" = none): one
 		// building with it is wanted, low-middle (0.6), while the clan has none standing or being built
 		std::string ResearchStation;
+		// D116: the clan has its fire (true by default: a host that does not say plans as before). Without it the campfire (BuildingDef::Fire)
+		// is the first need, and never a second one while one stands or is being built
+		bool HasFire = true;
 	};
 
 	// The needs now, most urgent first (ties by building id). Empty when the clan has no buildings, nobody alive or as many sites open as allowed.

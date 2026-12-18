@@ -5,7 +5,8 @@
 // on an open site, carrying what its phase lacks first), `deliver <site>` (only carry), `talk <member>`, `follow <member>`, `transplant <node|x z>
 // to <x> <z>` (T325: dig a plant up and plant it there, GB/Game/Transplant.h), `hunt <animal>` (T411: the clan's own hunt takes the member at
 // once; no mandate is held, since the fight of a hunt would cut it), `fell <x> <z>` and `quarry <x> <z>` (T423: the tree or the rock of the
-// world nearest the point, made its node as the marks make it (Felling, Quarrying), then `use` of it) and `cancel`.
+// world nearest the point, made its node as the marks make it (Felling, Quarrying), then `use` of it), `forage <x> <z>` (D114: look for wild
+// seed on the ground there and bring it to the store, GB/Game/SeedForage.h) and `cancel`.
 // T423: `use` fetches the tool the node asks for from the store first when its bag has none; it works the node until its bag is full and
 // carries that to the store (a tree: until it falls); `build` carries and works until the phase it was given on is done. While the
 // member holds the order (its mandate) its brain does not decide for it, the board does not hand it a job and nobody pulls it into a talk; it

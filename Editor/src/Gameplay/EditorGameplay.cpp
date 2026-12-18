@@ -418,7 +418,9 @@ namespace GB::Editor
 			std::vector<int> picked;   // T310: the founding's slots (the pool of this world's seed: the one `game founding` showed, else a new one)
 			if (party > 0)
 			{
-				if (!m_Founding.Started() || m_Founding.WorldSeed() != m_WorldDesc.Seed) m_Founding.Start(m_Tribe.Config, m_WorldDesc.Seed);
+				// (D55: not when the new game drew its world again after the player picked his people on the seed before: GameShell.cpp, KeptPool)
+				const bool kept = m_Shell.KeptPool >= 0 && static_cast<int64_t>(m_Founding.WorldSeed()) == m_Shell.KeptPool;
+				if (!m_Founding.Started() || (m_Founding.WorldSeed() != m_WorldDesc.Seed && !kept)) m_Founding.Start(m_Tribe.Config, m_WorldDesc.Seed);
 				picked = m_Founding.PartyOf(std::clamp(party, m_Founding.Rules().PartyMin, m_Founding.Rules().PartyMax));
 				workers = static_cast<int>(picked.size());
 			}
@@ -963,7 +965,10 @@ namespace GB::Editor
 			// (the seconds of each step go in the answer: on a world of kilometres this is the longest wait of a new game)
 			using Clock = std::chrono::steady_clock;
 			auto lap = [mark = Clock::now()]() mutable { const auto now = Clock::now(); const double s = std::chrono::duration<double>(now - mark).count(); mark = now; return s; };
-			const std::vector<ResourceSpot> spots = PlanWorldNature(ResourceGroundOf(m_World.World()), m_NodeDefs, NatureFor(density), m_World.World().Desc.Seed);
+			// T462: the nodes ShellNew already planned on this world for its start check (same seed and density), else planned now
+			const bool kept = m_PlannedNature.Ready && m_PlannedNature.Seed == m_World.World().Desc.Seed && m_PlannedNature.Density == density;
+			const std::vector<ResourceSpot> spots = kept ? std::move(m_PlannedNature.Spots) : PlanWorldNature(ResourceGroundOf(m_World.World()), m_NodeDefs, NatureFor(density), m_World.World().Desc.Seed);
+			m_PlannedNature = PlannedNature{};
 			const double planned = lap();
 			const ResourceLayout layout = BuildWorldResources(m_SceneEditor.World(), spots, m_NodeDefs);
 			const double built = lap();

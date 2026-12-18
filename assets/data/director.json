@@ -96,8 +96,26 @@
     "defeat": { "graceDays": 3 }
   },
   "stages": {
-    "_doc": "D48 (MODO_DIOS_DECISIONES 6.2 B, 6.3): the god's legacy by stages (Engine/src/GB/Game/DirectorStage.cpp). Need of the goals win a stage (0: all); [Go on] opens the next. Goal types: population (clans believing clans of count people), tech (clans believing clans know tech), techs (clans believing clans know count technologies), believers (count believing clans), signs_built (count signs of the god built), no_hunger_winter (count whole winters with no believing clan under foodDays days of food, in survival when survival, nor dead of hunger), peace (count days with no clash between clans), building (clans believing clans have count finished buildings of the id building). A goal met stays met. Only in the god's game (the stakes): GB.exe shell new and GBSim.",
+    "_doc": "D48 (MODO_DIOS_DECISIONES 6.2 B, 6.3): the god's legacy by stages (Engine/src/GB/Game/DirectorStage.cpp). Need of the goals win a stage (0: all); [Go on] opens the next. Goal types: population (clans believing clans of count people), tech (clans believing clans know tech), techs (clans believing clans know count technologies), believers (count believing clans), signs_built (count signs of the god built), no_hunger_winter (count whole winters with no believing clan under foodDays days of food, in survival when survival, nor dead of hunger), peace (count days with no clash between clans), building (clans believing clans have count finished buildings of the id building). A goal met stays met. Only in the god's game (the stakes): GB.exe shell new and GBSim. T464: colony, the colony mode's own stages (else list): goal types fire (a campfire), sheltered (everyone under a roof), settled, field_sown (count plots sown), item (count of the id or tag item in the store and the bags), learned (count technologies learnt, not those known from the start), years (count years of the world); name, what a goal asks in English for the UI.",
     "lookSeconds": 30,
+    "colony": [
+      {
+        "id": "first_year",
+        "name": "The first year",
+        "_doc": "T464 (AUTONOMIA_Y_PROGRESION_2026-12-18 §6.1, §10.3): the colony mode's first stage, nine goals a nomad band of four can reach in its first year (not measured in GBSim yet).",
+        "goals": [
+          { "id": "fire", "type": "fire", "name": "A campfire burns at the camp" },
+          { "id": "roof", "type": "sheltered", "name": "Everyone sleeps under a roof" },
+          { "id": "store", "type": "building", "building": "storage" },
+          { "id": "lore", "type": "learned", "count": 3, "name": "Your clan learns 3 technologies" },
+          { "id": "tool", "type": "item", "item": "stone_axe", "count": 2, "name": "Your clan holds 2 stone axes (make one more)" },
+          { "id": "settle", "type": "settled", "name": "Your clan settles: its first family hut stands" },
+          { "id": "field", "type": "field_sown", "name": "A first field sown" },
+          { "id": "people", "type": "population", "count": 8 },
+          { "id": "spring", "type": "years", "name": "Your clan reaches its second spring" }
+        ]
+      }
+    ],
     "list": [
       {
         "id": "shared_fire",
@@ -126,9 +144,10 @@
     ]
   },
   "alerts": {
-    "_doc": "T220: the thresholds of the god's alerts (Engine/src/GB/Game/WorldAlerts.h; MODO_DIOS_UX 3.7): hunger under hungerDays days of food (or in survival with hungerOnSurvival) once the world is graceDays old (every clan starts with an empty store), the winter within winterWithinDays days and its outlook short, a war alert kept warDays days after the last clash, an inventor or a split eventDays days. T388: someone of the player's clan whose last stuckTrips trips could not get where they went, in a row, is stuck (critical with its thirst or hunger under stuckNeed of 100). Which ones the player sees and which pause is player.json controls.hud.",
+    "_doc": "T220: the thresholds of the god's alerts (Engine/src/GB/Game/WorldAlerts.h; MODO_DIOS_UX 3.7): hunger under hungerDays days of food (or in survival with hungerOnSurvival) once the world is graceDays old (every clan starts with an empty store), the winter within winterWithinDays days and its outlook short, a war alert kept warDays days after the last clash, an inventor or a split eventDays days. T388: someone of the player's clan whose last stuckTrips trips could not get where they went, in a row, is stuck (critical with its thirst or hunger under stuckNeed of 100). Which ones the player sees and which pause is player.json controls.hud. T464 (AUTONOMIA_Y_PROGRESION §10.5): hungerCriticalDays, the hunger is critical (and pauses) only under that many days; between it and hungerDays it only warns.",
     "hungerDays": 3,
     "hungerOnSurvival": true,
+ "hungerCriticalDays": 1,
     "graceDays": 0.5,
     "winterWithinDays": 7,
     "warDays": 2,

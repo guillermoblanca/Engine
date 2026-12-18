@@ -56,6 +56,9 @@ namespace GB
 		std::function<float(const glm::vec2& lo, const glm::vec2& hi, const std::function<float(float, float, float)>& shape)> Shape;
 		// The level of the water standing at a point (lake, river or sea), or below -1e8 where there is none. Optional: none = no water anywhere.
 		std::function<float(float, float)> Water;
+		// D114: the biome of the ground at a point ("Meadow", "Forest", "Shore"... as the world names them). Optional: none = "" (what reads it
+		// takes its default: SeedForage's "default" table).
+		std::function<std::string(float, float)> Biome;
 		explicit operator bool() const { return static_cast<bool>(Shape); }
 	};
 

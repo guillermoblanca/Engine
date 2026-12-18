@@ -17,9 +17,11 @@ qa expect "tribe log 120" "the mark on scenery beech tree 21648 is lifted: it is
 # (2) the shelter stands, and no expedition was called before it
 wait 600
 qa expect "game site Shelter_1" "it stands"
-qa expect "tribe log 300" "^(?![\s\S]*(calls for an expedition|takes the job expedition))[\s\S]*Shelter 1 stands"
+qa expect "tribe log 300" "^(?![\s\S]*(calls for an expedition|takes the job expedition))[\s\S]*(Shelter 1 stands|finishes Shelter 1: it stands)"
 observer speed 1
-# (3) Eli selected while it works: "Fell now" on a tree of the world
+# (3) Eli selected while it works: "Fell now" on a tree of the world (T464: nobody works unasked any more: a goal of wood gives Eli work)
+qa expect "game stock keep wood 40" "keep 40 wood"
+advance 300
 qa expect "tribe status" "Eli \(woodcutter\): (?!rest|idle)"
 qa expect "colony select Eli" "selected 1: Eli"
 qa expect "colony radial Tree_31520" "fell_now \[\S+\] Fell now -> game order sel fell -369.5 144.6"

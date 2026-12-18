@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
+#include <unordered_map>
 
 namespace GB::Editor
 {
@@ -62,7 +63,13 @@ namespace GB::Editor
 	{
 		const Entity* e = world.Find(id);
 		if (!e || !world.IsActive(id) || (!e->Mesh && !e->Light)) return false;
-		const glm::mat4 m = world.WorldMatrix(id);
+		return RayHitEntityAt(*e, world.WorldMatrix(id), ray, t);
+	}
+
+	bool RayHitEntityAt(const Entity& entity, const glm::mat4& m, const Ray& ray, float& t)
+	{
+		const Entity* e = &entity;
+		if (!e->Mesh && !e->Light) return false;
 		if (!e->Mesh || !e->Mesh->Model.empty())
 		{
 			// lights and models: a sphere around the origin (world scale for lights)
@@ -79,6 +86,25 @@ namespace GB::Editor
 		case MeshShape::Sphere: return HitSphere(o, d, h, t);
 		case MeshShape::Plane: return HitBox(o, d, { h, 0.02f, h }, t);
 		case MeshShape::Cube: return HitBox(o, d, glm::vec3(h), t);
+		}
+		return false;
+	}
+
+	bool RayGround(const std::function<float(float, float)>& height, const Ray& ray, float& t)
+	{
+		auto above = [&](float at) { const glm::vec3 p = ray.Origin + ray.Dir * at; return p.y - height(p.x, p.z); };
+		float previous = 0.0f;
+		if (above(previous) < 0.0f) return false;
+		for (float at = 0.5f; at < 1500.0f; at += std::max(0.5f, at * 0.02f))
+		{
+			if (above(at) < 0.0f)
+			{
+				float lo = previous, hi = at;
+				for (int i = 0; i < 12; ++i) { const float mid = 0.5f * (lo + hi); (above(mid) < 0.0f ? hi : lo) = mid; }
+				t = 0.5f * (lo + hi);
+				return true;
+			}
+			previous = at;
 		}
 		return false;
 	}
@@ -110,25 +136,81 @@ namespace GB::Editor
 		Rebind();
 	}
 
-	EntityId SceneEditor::Pick(const Ray& ray) const
+	std::vector<SceneEditor::PickHit> SceneEditor::PickAll(const Ray& ray, float* groundAt) const
 	{
-		EntityId best = NullEntity;
-		float bestT = 1e30f;
+		// T458: what the ray meets as drawn, in the order it meets it, and nothing behind the ground (a tree over the hill, the trees behind
+		// the clearing a click lands on)
+		float ground = 1e30f;
+		if (float t = 0.0f; m_GroundHit && m_GroundHit(ray, t)) ground = t;
+		if (groundAt) *groundAt = ground;
+		ground += 0.3f;   // (what lies on the ground, a plot or a plane, is not lost to the march's rounding)
+		// Every entity is walked (a map's trees and nodes: a hundred thousand): its parent's frame and whether the parent is active are made once
+		// per parent (the world's trees share one group; a node's parts, their node), not up the chain for every entity as WorldMatrix and
+		// IsActive do; and a ball round each one turns away all but a few before their own matrix is made
+		struct Frame { glm::mat4 World{ 1.0f }; float Scale = 1.0f; bool Active = true; };
+		std::unordered_map<EntityId, Frame> parents;
+		auto frameOf = [&](EntityId parent) -> const Frame&
+		{
+			auto it = parents.find(parent);
+			if (it == parents.end())
+			{
+				Frame f;
+				if (parent != NullEntity)
+				{
+					f.World = m_World.WorldMatrix(parent);
+					f.Scale = std::max({ glm::length(glm::vec3(f.World[0])), glm::length(glm::vec3(f.World[1])), glm::length(glm::vec3(f.World[2])) });
+					f.Active = m_World.IsActive(parent);
+				}
+				it = parents.emplace(parent, f).first;
+			}
+			return it->second;
+		};
+		auto missesBall = [&](const glm::vec3& center, float r)
+		{
+			const glm::vec3 w = center - ray.Origin;
+			const float along = glm::dot(w, ray.Dir) / glm::dot(ray.Dir, ray.Dir);
+			return glm::dot(w, w) > r * r && (along < 0.0f || glm::length(w - ray.Dir * along) > r);
+		};
+		std::vector<PickHit> hits;
 		for (const auto& [id, e] : m_World.All())
 		{
-			float t;
-			if (e.Prop && m_PropBounds)   // trees and rocks: a sphere around the prop
+			const bool prop = e.Prop && m_PropBounds;
+			if (!prop && !e.Mesh && !e.Light) continue;   // (most entities are neither: the cheap test first)
+			const Frame& up = frameOf(e.Parent);
+			if (!up.Active || !e.Active) continue;
+			const float ownScale = std::max({ std::abs(e.Transform.Scale.x), std::abs(e.Transform.Scale.y), std::abs(e.Transform.Scale.z) });
+			const glm::vec3 foot(up.World * glm::vec4(e.Transform.Position, 1.0f));
+			float t = 0.0f;
+			if (prop)   // trees and rocks: their drawn shape (m_PropHit), or a sphere round the prop
 			{
+				if (const float reach = m_PropReach ? m_PropReach(*e.Prop) : 0.0f; reach > 0.0f && missesBall(foot, reach * up.Scale * ownScale)) continue;
+				const glm::mat4 m = up.World * e.Transform.ToMatrix();
+				if (const PropHit own = m_PropHit ? m_PropHit(*e.Prop, m, ray, t) : PropHit::NoShape; own != PropHit::NoShape)
+				{
+					if (own == PropHit::Hit && t < ground) hits.push_back({ id, t });
+					continue;
+				}
 				glm::vec3 center(0.0f);
 				float radius = 1.0f;
-				if (!m_World.IsActive(id) || !m_PropBounds(*e.Prop, center, radius)) continue;
-				const glm::mat4 m = m_World.WorldMatrix(id);
+				if (!m_PropBounds(*e.Prop, center, radius)) continue;
 				const float scale = std::max({ glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2])) });
-				if (HitSphere(ray.Origin - glm::vec3(m * glm::vec4(center, 1.0f)), ray.Dir, radius * scale, t) && t < bestT) { bestT = t; best = id; }
+				// (not a sphere round the camera itself: it is not under the mouse, wherever the mouse is)
+				if (const glm::vec3 o = ray.Origin - glm::vec3(m * glm::vec4(center, 1.0f)); glm::dot(o, o) > radius * scale * radius * scale && HitSphere(o, ray.Dir, radius * scale, t) && t < ground) hits.push_back({ id, t });
+				continue;
 			}
-			else if (RayHitEntity(m_World, id, ray, t) && t < bestT) { bestT = t; best = id; }
+			// a primitive's cube or ball, a model's or a light's sphere (RayHitEntity): never wider than this ball round its origin
+			const float r = !e.Mesh ? 0.3f : (!e.Mesh->Model.empty() ? 1.0f : 0.87f * e.Mesh->Size) * up.Scale * ownScale;   // (a light's is 0.3 m whatever its scale)
+			if (missesBall(foot, r * 1.01f + 0.01f)) continue;
+			if (RayHitEntityAt(e, up.World * e.Transform.ToMatrix(), ray, t) && t < ground) hits.push_back({ id, t });
 		}
-		return best;
+		std::sort(hits.begin(), hits.end(), [](const PickHit& a, const PickHit& b) { return a.T != b.T ? a.T < b.T : a.Id < b.Id; });
+		return hits;
+	}
+
+	EntityId SceneEditor::Pick(const Ray& ray) const
+	{
+		const std::vector<PickHit> hits = PickAll(ray);
+		return hits.empty() ? NullEntity : hits.front().Id;
 	}
 
 	EntityId SceneEditor::Resolve(const std::string& token) const

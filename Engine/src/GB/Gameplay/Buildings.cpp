@@ -231,6 +231,11 @@ namespace GB
 				if (!v->is_boolean()) return "well must be true or false";
 				d.Well = v->get<bool>();
 			}
+			if (const auto v = o.find("fire"); v != o.end())   // D116
+			{
+				if (!v->is_boolean()) return "fire must be true or false";
+				d.Fire = v->get<bool>();
+			}
 			if (const auto v = o.find("settles"); v != o.end())   // O5
 			{
 				if (!v->is_boolean()) return "settles must be true or false";
@@ -509,6 +514,7 @@ namespace GB
 			if (d.FoodCap) o["foodCap"] = d.FoodCap;
 			if (d.Keep != 1.0f) o["keep"] = Round(d.Keep);
 			if (d.Well) o["well"] = true;
+			if (d.Fire) o["fire"] = true;
 			if (d.Dining) o["dining"] = true;
 			if (d.Settles) o["settles"] = true;
 			if (d.AllowWater) o["allowWater"] = true;

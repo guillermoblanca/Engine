@@ -83,6 +83,18 @@ int GBTest_world_alerts(int, char**)
 	Check(hunger && hunger->Level == AlertLevel::Critical && Near(hunger->Value, 2.0f) && hunger->HasWhere && hunger->Where == glm::vec2(0.0f),
 		"a clan with 2 days of food: a critical hunger alert at its camp" + (hunger ? ": " + hunger->Text : std::string()));
 	Check(!Find(found, "hunger:1") && !Find(found, "hunger:2"), "6 and 40 days of food: no hunger");
+	{
+		AlertRules split = rules;   // T464: a warning under 3 days, critical (it may pause) only under 1
+		split.HungerCriticalDays = 1.0f;
+		const std::vector<Alert> some = WorldAlerts(in, split);
+		const Alert* warn = Find(some, "hunger:0");
+		AlertInput starving = in;
+		starving.Clans[0].FoodDays = 0.5f;
+		const std::vector<Alert> worse = WorldAlerts(starving, split);
+		const Alert* critical = Find(worse, "hunger:0:critical");
+		Check(warn && warn->Level == AlertLevel::Important && critical && critical->Level == AlertLevel::Critical && critical->Kind == "hunger" && !Find(worse, "hunger:0"),
+			"T464: with hungerCriticalDays 1, 2 days of food only warn and half a day is critical, under its own key (raised again)");
+	}
 	const Alert* winter = Find(found, "winter:1");
 	Check(winter && winter->Level == AlertLevel::Critical && Near(winter->Value, 14.0f) && Near(winter->Value2, 6.0f) && Near(winter->Value3, 6.0f),
 		"6 days of food 6 days from the winter: the winter's alert, 14 short" + (winter ? ": " + winter->Text : std::string()));
@@ -259,7 +271,9 @@ int GBTest_world_alerts(int, char**)
 		const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 		AlertRules game;
 		const std::string error = LoadAlertRules(text, game);
-		Check(!text.empty() && error.empty() && game == AlertRules{}, "the game's data (director.json) loads and says the built-in thresholds" + (error.empty() ? std::string() : ": " + error));
+		AlertRules builtIn;
+		builtIn.HungerCriticalDays = 1.0f;   // T464: the data pauses only under a day of food (the built-in -1: always critical, as before)
+		Check(!text.empty() && error.empty() && game == builtIn, "the game's data (director.json) loads and says the built-in thresholds (T464: and hungerCriticalDays 1)" + (error.empty() ? std::string() : ": " + error));
 #endif
 	}
 

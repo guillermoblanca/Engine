@@ -1,10 +1,12 @@
 // T408 (documentation/01_diseno/MODO_COLONIA.md §4.1, decided by the director 2026-12-11): two pieces of the colony's screen.
 //   - The strip of people: a fixed column on the right with a card for each living member of the player's clan: what it is doing as an icon in a
 //     ring, its name, what it does in a few words, and the icon of its worst trouble (a need in danger, fear, low spirits: MemberTroubles). A
-//     click queues `colony strip click <person>` (selected, the camera glides to it: `colony select` + `colony focus`), a double click
-//     `colony strip double <person>` (selected and followed: `observer follow`), Shift+click `colony select add`. The selected card is lit. Over
+//     click queues `colony strip click <person>` (selected; the camera stays, T452), a double click
+//     `colony strip double <person>` (selected, and the camera glides to it: `colony focus`), Shift+click `colony select add`. The selected card is lit. Over
 //     ten people the cards take one line each, and the column scrolls when they do not fit. The person's sheet opens on its left (ColonyView.cpp);
 //     the column and the sheet are the screen's "book" (m_Observer.BookBox), so the news, the alerts and the bar keep clear of both.
+//     T465 (AUTONOMIA_Y_PROGRESION 7, change 2): a third line says where the task comes from (TaskOriginOf: your order, your post, your goal,
+//     your works, on its own) or, idle in the day, "Idle: give it a post or a goal"; two or more idle raise a warning on top of the column.
 //   - The ring of the work reach (GB/Game/WorkReach.h, O5): the clan's circle round its camp, on the ground, while a house of the clan (a building
 //     that settles, or a shelter) is the selection; its sheet says what that house adds ("+4 m of work reach", in its "Gives"). While a house is
 //     being placed (ObserverView.cpp, the ghost) the ring of now and the one it would have with it, with their numbers.
@@ -17,8 +19,13 @@
 #include "GB/Game/WorkPriorities.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
+#include "GB/Game/Childhood.h"
 #include "GB/Game/ColonyOrders.h"
 #include "GB/Game/Economy.h"
+#include "GB/Game/JobBoard.h"
+#include "GB/Game/Schedule.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/WorkPosts.h"
 #include "GB/Game/WorkReach.h"
 #include "GB/Gameplay/Buildings.h"
 #include <algorithm>
@@ -74,6 +81,53 @@ namespace GB::Editor
 		}
 	}
 
+	// ------------------------------------------------------------------ T465: where a task comes from
+	// AUTONOMIA_Y_PROGRESION 7, change 2 (the director's option A, 2026-12-18): the player has to see that what it orders is what its people
+	// do. In order: a direct order of yours (ColonyOrders), the work of its post on its hours (PostDuty), the job of the board it holds (a goal
+	// of Stock: "keep", or a hunt for one; your works: a site, its supply, a field, the works on the ground, a workshop of yours; a mark of yours:
+	// "designate"); what it does with no job of yours is "on its own"; with nothing to do in the day, an adult is "idle". Its needs (eating,
+	// sleeping, warming...) say nothing. Read only from the game; nothing here decides.
+	EditorApp::TaskOrigin EditorApp::TaskOriginOf(const Tribe& t, const TribeMember& m) const
+	{
+		const Lang& L = m_Lang;
+		if (m.Dead || m.Player) return {};
+		if (t.Colony().Of(m.Name)) return { "order", L.Text("your order") };
+		const Job* job = t.Board().ClaimOf(m.Name);
+		if (job && job->Kind == "keep")   // a goal of yours wins over the post that serves it (its why line says "your goal is to keep ...")
+		{
+			const auto goal = t.Goals().All().find(job->Target);
+			return { "goal", goal == t.Goals().All().end() ? L.Text("your goal") : L.Text("your goal ({0})", goal->second) };
+		}
+		if (!t.WorkTable().Posts().Of(m.Name).empty() && PostDuty::Of(t.Context(), m).Working) return { "post", L.Text("your post") };
+		if (job)
+		{
+			const std::string& k = job->Kind;
+			if (k == "hunt" && t.Goals().All().count(job->Target)) return { "goal", L.Text("your goal") };
+			if (k == "designate") return { "order", L.Text("your mark") };
+			if (k == "supply" || k == "build" || k == "deliver" || k == "farm" || k == "earthwork" || k == "plant" || k == "pave")
+				return { "work", L.Text("your works") };
+			if (k == "make" && job->Target.find('@') != std::string::npos) return { "work", L.Text("your works") };   // (at a workshop of yours: Workshops::Post)
+			if (k == "make")   // the production plan: a goal of yours when what it makes is one ("make stone_axe: ...")
+				for (const auto& [what, n] : t.Goals().All())
+					if (const std::string item = StockGoals::ItemFor(t, what); !item.empty() && job->Why.rfind("make " + item + ":", 0) == 0) return { "goal", L.Text("your goal ({0})", n) };
+			if (k == "haul" && (job->Target.rfind("supply@", 0) == 0 || job->Target.rfind("out@", 0) == 0)) return { "work", L.Text("your works") };
+			return { "own", L.Text("on its own") };
+		}
+		// no job of the board: its needs say nothing; idle in the day is "idle"; any other work is its own
+		static const char* const kNeeds[] = { "sleep", "eat", "drink", "warm", "recover", "flee", "fight", "regroup", "socialize", "talk", "rite", "deposit", "migrate", "care", "gear" };
+		for (const char* n : kNeeds) if (m.Job == n) return {};
+		if (m.Job.empty() || m.Job == "rest" || m.Job == "wander" || m.Job == "idle")
+		{
+			if (Childhood::StageOf(t.Context(), m) == Childhood::Stage::Infant) return {};
+			const auto role = t.Config.Roles.find(m.Role);
+			const float shift = role != t.Config.Roles.end() ? role->second.NightShift : 0.0f;
+			const DayShape day{ t.Config.Needs.NightFrom, t.Config.Needs.NightTo, t.Config.Agenda.DuskHours, t.Config.DuskShift };
+			if (PartOfDay(day, t.Hour(), t.CurrentSeason(), shift) != DayPart::Day) return {};   // (resting at dusk and at night is its free time)
+			return { "idle", L.Text("Idle: give it a post or a goal") };
+		}
+		return { "own", L.Text("on its own") };
+	}
+
 	// ------------------------------------------------------------------ the strip of people
 	std::vector<EditorApp::StripCard> EditorApp::StripCards(const Tribe& t) const
 	{
@@ -100,6 +154,9 @@ namespace GB::Editor
 				c.Doing = PersonWhy(t, m);
 				c.Order = order->Verb + (order->Target.empty() ? std::string() : " " + order->Target);
 			}
+			const TaskOrigin origin = TaskOriginOf(t, m);   // T465: tu orden / tu meta / tu obra / tu puesto / por su cuenta / sin trabajo
+			c.Origin = origin.Id;
+			c.OriginWords = origin.Words;
 			c.Troubles = MemberTroubles(t, m);
 			c.Selected = m_FreeSelected == m.Name || std::find(m_Colony.Selection.begin(), m_Colony.Selection.end(), m.Name) != m_Colony.Selection.end();
 			out.push_back(std::move(c));
@@ -115,11 +172,12 @@ namespace GB::Editor
 		const std::vector<StripCard> cards = StripCards(t);
 		if (cards.empty()) return;
 		const Lang& L = m_Lang;
-		// ~180 px at 1600 wide; ten people or fewer: two lines a card, more: one line (and a scroll when even those do not fit)
-		const float sw = std::clamp(w * 0.1125f, 160.0f, 200.0f);
+		// ten people or fewer: two lines a card, more: one line (and a scroll when even those do not fit)
+		const float sw = std::clamp(w * 0.13f, 170.0f, 230.0f);   // (T465: ~208 px at 1600, room for "por su cuenta" on its third line)
 		const bool compact = cards.size() > 10;
 		const float lh = ImGui::GetTextLineHeight();
-		const float ch = compact ? lh + 10.0f : 2.0f * lh + 16.0f, gap = 4.0f;
+		// (T465: a third line, where its task comes from: "tu meta", "tu obra"...; one-line cards keep it in the tooltip)
+		const float ch = compact ? lh + 10.0f : 3.0f * lh + 18.0f, gap = 4.0f;
 		// above the bar's zone at the bottom (ObserverView.cpp, DrawHandBar: the bar narrows when the book reaches down there)
 		const float maxH = std::max(oy + h - 90.0f - T::Gap - top, 2.0f * ch);
 		ImGui::SetNextWindowPos(ImVec2(ox + w - T::Margin, top), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
@@ -132,6 +190,39 @@ namespace GB::Editor
 		{
 			ImDrawList* dl = ImGui::GetWindowDrawList();
 			const float cw = sw - 2.0f * T::Gap - (ImGui::GetScrollMaxY() > 0.0f ? ImGui::GetStyle().ScrollbarSize : 0.0f);
+			// T465 (AUTONOMIA_Y_PROGRESION 5, option A): more than one with nothing to do, a warning on top, as RimWorld's "idle colonist":
+			// how many, who in its tooltip, and a click selects the next of them (`colony strip click`)
+			{
+				std::vector<const StripCard*> idle;
+				for (const StripCard& card : cards) if (card.Origin == "idle") idle.push_back(&card);
+				if (idle.size() > 1)
+				{
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					const float ih = lh + 8.0f;
+					ImGui::InvisibleButton("idle", ImVec2(cw, ih));
+					const bool hovered = ImGui::IsItemHovered();
+					if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+					{
+						size_t next = 0;   // the one after the selected idle person, round
+						for (size_t i = 0; i < idle.size(); ++i) if (idle[i]->Selected) next = (i + 1) % idle.size();
+						m_UiCommands.push_back("colony strip click " + Under(idle[next]->Name));
+					}
+					dl->AddRectFilled(at, ImVec2(at.x + cw, at.y + ih), hovered ? T::HideHover : T::HideRaised, T::Radius);
+					dl->AddRect(at, ImVec2(at.x + cw, at.y + ih), T::Warn, T::Radius, 0, 1.5f);
+					const float s = lh;
+					const ImVec2 m0(at.x + 6.0f, at.y + 4.0f);
+					dl->AddTriangleFilled(ImVec2(m0.x + s * 0.5f, m0.y), ImVec2(m0.x + s, m0.y + s), ImVec2(m0.x, m0.y + s), T::Warn);
+					dl->AddText(ImVec2(m0.x + s * 0.5f - ImGui::CalcTextSize("!").x * 0.5f, m0.y + 1.0f), T::Outline, "!");
+					dl->AddText(ImVec2(m0.x + s + 6.0f, at.y + 4.0f), T::Warn, Fit(L.Text("{0} idle", static_cast<int>(idle.size())), cw - s - 18.0f).c_str());
+					if (hovered)
+					{
+						std::string names;
+						for (const StripCard* k : idle) names += (names.empty() ? "" : ", ") + k->Name;
+						ImGui::SetTooltip("%s", (L.Text("Nothing to do: {0}", names) + "\n" + L.Text("Give them a post in their sheet, or a goal in Stock") + "\n\n"
+							+ L.Text("Click: the next one")).c_str());
+					}
+				}
+			}
 			for (const StripCard& card : cards)
 			{
 				ImGui::PushID(card.Name.c_str());
@@ -186,10 +277,21 @@ namespace GB::Editor
 					if (used + ImGui::CalcTextSize(post.c_str()).x <= nameW)
 						dl->AddText(ImVec2(tx0 + used, compact ? at.y + (ch - lh) * 0.5f : at.y + 5.0f), T::Ochre, post.c_str());
 				}
+				const bool idle = card.Origin == "idle";
 				if (!compact)
 				{
 					const float doingRight = card.Troubles.size() > 1 ? end.x - 6.0f - side - 4.0f : end.x - 6.0f;
-					dl->AddText(ImVec2(tx0, at.y + 5.0f + lh + 3.0f), card.Order.empty() ? T::BoneDim : T::Ochre, Fit(card.Doing, std::max(doingRight - tx0, 20.0f)).c_str());
+					const float doingW = std::max(doingRight - tx0, 20.0f);
+					// T465: an idle person says so (warm, with its mark), and what to do about it; anyone else, its task and where it comes from
+					const std::string doing = idle ? L.Text("Idle") : card.Doing;
+					dl->AddText(ImVec2(tx0, at.y + 5.0f + lh + 3.0f), idle ? T::Warn : card.Order.empty() ? T::BoneDim : T::Ochre, Fit(doing, doingW).c_str());
+					const std::string from = idle ? L.Text("give it a post or a goal") : card.OriginWords;
+					if (!from.empty())
+					{
+						const bool yours = card.Origin == "order" || card.Origin == "post" || card.Origin == "goal" || card.Origin == "work";
+						const std::string line = idle ? from : "\xC2\xB7 " + from;
+						dl->AddText(ImVec2(tx0, at.y + 5.0f + 2.0f * (lh + 3.0f)), idle ? T::Bone : yours ? T::Ochre : T::BoneDim, Fit(line, doingW).c_str());
+					}
 				}
 				if (!card.Post.empty())   // T431: the bar of its post, a thin line along the bottom of the card (grey while it waits)
 				{
@@ -203,7 +305,7 @@ namespace GB::Editor
 					std::string tip = card.Name;
 					if (m) tip += " \xC2\xB7 " + RoleName(t, *m);
 					if (!card.PostName.empty()) tip += "\n" + L.Text("Post: {0}", card.PostName) + (card.PostBar.empty() ? std::string() : " \xC2\xB7 " + card.PostBar);
-					tip += "\n" + card.Doing;
+					tip += "\n" + (idle ? L.Text("Idle: give it a post or a goal") : card.Doing + (card.OriginWords.empty() ? std::string() : " \xC2\xB7 " + card.OriginWords));
 					for (const Trouble& x : card.Troubles) tip += "\n" + Lang::Cap(TroubleWords(L, x.Need, x.Level));
 					tip += "\n\n" + L.Text("Click: the camera to it and select it. Double click: follow it. Shift+click: add it to the selection");
 					ImGui::SetTooltip("%s", tip.c_str());
@@ -235,7 +337,8 @@ namespace GB::Editor
 				std::string troubles;
 				for (const Trouble& x : k.Troubles) troubles += (troubles.empty() ? "" : ",") + x.Need + " " + Metres(x.Level);
 				s += "\n  " + k.Name + ": " + k.Job + (k.Detail.empty() ? std::string() : " " + k.Detail) + "; trouble " + (troubles.empty() ? std::string("none") : troubles)
-					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")") + (k.Post.empty() ? std::string() : "; post " + k.Post + " (" + k.PostLine + ")");   // (T431: its bar)
+					+ (k.Selected ? "; selected" : "") + (k.Order.empty() ? std::string() : "; order " + k.Order + " (" + k.Doing + ")") + (k.Post.empty() ? std::string() : "; post " + k.Post + " (" + k.PostLine + ")")   // (T431: its bar)
+					+ (k.Origin.empty() ? std::string() : "; origin " + k.Origin);   // (T465: order, post, goal, work, own, idle)
 			}
 			return { true, s };
 		}
@@ -248,8 +351,9 @@ namespace GB::Editor
 			if (!m || m->Dead || m->Player) return { false, name + " is nobody living of your clan" };
 			const CommandResult picked = ColonyCommand({ "select", name });
 			if (!picked.Ok) return picked;
-			// a click: the camera glides to it (the orbit, keeping its heading and tilt); a double click: the orbit follows it
-			const CommandResult moved = sub == "click" ? ColonyCommand({ "focus", Under(name) }) : ObserverCommand({ "follow", name });
+			// T452 (director's note 13, 2026-12-18): a click only selects it; a double click also takes the camera there (the orbit glides, keeping its heading and tilt)
+			if (sub == "click") return picked;
+			const CommandResult moved = ColonyCommand({ "focus", Under(name) });
 			return { moved.Ok, picked.Message + "; " + moved.Message };
 		}
 		return { false, usage };

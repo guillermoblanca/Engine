@@ -3,6 +3,8 @@
 #include "EditorApp.h"
 #include "EditorEarthworks.h"
 #include "GB/Game/Tribe.h"
+#include "GB/World/Biome.h"
+#include "GB/World/WorldGen.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -53,6 +55,7 @@ namespace GB::Editor
 			const Terrain& t = m_World.GetTerrain();
 			return t.GetWaterLevelAt(x, z);
 		};
+		host.Biome = [this](float x, float z) { return m_World.IsBuilt() ? std::string(BiomeName(m_World.World().BiomeAt(x, z))) : std::string(); };   // D114 (SeedForage)
 		return host;
 	}
 

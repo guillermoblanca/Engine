@@ -17,6 +17,7 @@
 #include "GB/Game/WorldAlerts.h"
 #include "GB/Game/WorkReach.h"
 #include "GB/Game/ResearchQueue.h"
+#include "GB/Game/Schedule.h"
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
@@ -370,7 +371,7 @@ namespace GB::Editor
 		if (a[0] == "alerts") return { true, ObserverAlertsText() };
 		if (a[0] == "alert")
 		{
-			const std::string usage = "observer alert dismiss <n|key> | go <n|key> | pause on|off";
+			const std::string usage = "observer alert dismiss <n|key|all> | go <n|key> | pause on|off";
 			if (a.size() > 2 && a[1] == "pause")
 			{
 				if (a[2] != "on" && a[2] != "off") return { false, usage };
@@ -379,6 +380,13 @@ namespace GB::Editor
 			}
 			if (a.size() < 3 || (a[1] != "dismiss" && a[1] != "go")) return { false, usage };
 			const std::vector<const Alert*> shown = VisibleAlerts();
+			if (a[1] == "dismiss" && a[2] == "all")   // QoL 2026-12-18: the stack's [Dismiss all]
+			{
+				std::vector<std::string> keys;
+				for (const Alert* s : shown) keys.push_back(s->Key);
+				for (const std::string& k : keys) m_Alerts.DismissKey(k);
+				return { true, std::to_string(keys.size()) + " alerts dismissed" };
+			}
 			const Alert* pick = nullptr;
 			int n = 0;
 			if (!a[2].empty() && std::all_of(a[2].begin(), a[2].end(), [](unsigned char ch) { return std::isdigit(ch) != 0; }))
@@ -1158,6 +1166,25 @@ namespace GB::Editor
 			divider();
 			ImGui::TextUnformatted((L.Text("Day {0}", day) + "  " + clock).c_str());
 			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Year {0}, day {1} of {2}", (day - 1) / yearDays + 1, (day - 1) % yearDays + 1, yearDays).c_str());
+			// T454 (director's note 12): day, dusk or night at a glance, a sun, a low sun or a moon and its word (the clan's day: Schedule.h PartOfDay)
+			{
+				const DayShape dayShape{ t.Config.Needs.NightFrom, t.Config.Needs.NightTo, t.Config.Agenda.DuskHours, t.Config.DuskShift };   // (Tribe::Day is private: the same shape from its config)
+				const DayPart part = PartOfDay(dayShape, hour, seasons.At(now));
+				ImGui::SameLine();
+				const float r = ImGui::GetTextLineHeight() * 0.38f;
+				const ImVec2 at = ImGui::GetCursorScreenPos();
+				ImGui::Dummy(ImVec2(2.0f * r + 2.0f, ImGui::GetTextLineHeight()));
+				ImDrawList* bar = ImGui::GetWindowDrawList();
+				const ImVec2 c(at.x + r + 1.0f, at.y + ImGui::GetTextLineHeight() * 0.5f);
+				const ImU32 sun = IM_COL32(240, 196, 90, 255), dusk = IM_COL32(226, 128, 70, 255), moon = IM_COL32(200, 210, 230, 255);
+				bar->AddCircleFilled(c, r, part == DayPart::Night ? moon : part == DayPart::Dusk ? dusk : sun, 20);
+				if (part == DayPart::Dusk) bar->AddLine(ImVec2(c.x - r - 1.0f, c.y + r * 0.3f), ImVec2(c.x + r + 1.0f, c.y + r * 0.3f), IM_COL32(60, 40, 30, 255), 2.0f);   // (the sun on the horizon)
+				ImGui::SameLine(0.0f, 4.0f);
+				const char* word = part == DayPart::Night ? "night" : part == DayPart::Dusk ? "dusk" : "day";
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(part == DayPart::Night ? moon : part == DayPart::Dusk ? dusk : sun), "%s", L.Text(word).c_str());
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("%s", L.Text("Night from {0}:00 to {1}:00; at dusk your people go home to eat and sleep", static_cast<int>(dayShape.NightFrom), static_cast<int>(dayShape.NightTo)).c_str());
+			}
 			// the season, a bar with what is left of it and the day of it
 			const Season season = seasons.At(now);
 			const float progress = std::clamp(seasons.Progress(now), 0.0f, 1.0f);
@@ -1404,7 +1431,8 @@ namespace GB::Editor
 			return alert && std::find(alerted.begin(), alerted.end(), alert) != alerted.end();
 		};
 		for (auto it = events.rbegin(); it != events.rend() && it->Id > m_Observer.NewsSeen; ++it)
-			if (!SheetKind(it->Kind).empty() && it->Weight >= 4 && !told(it->Kind)) fresh.push_back(it->Id);
+			if (!SheetKind(it->Kind).empty() && it->Weight >= 4 && !told(it->Kind) && !(ClanUnmet(it->Clan) && (it->Other < 0 || ClanUnmet(it->Other))))   // (T455: not of a clan yours has not met)
+				fresh.push_back(it->Id);
 		for (auto it = fresh.rbegin(); it != fresh.rend(); ++it) m_Observer.NewsList.push_back({ *it, now });
 		m_Observer.NewsSeen = newest;
 		while (m_Observer.NewsList.size() > 40) m_Observer.NewsList.pop_front();
@@ -1510,18 +1538,46 @@ namespace GB::Editor
 		}
 		// a critical alert the player sees and chose to pause on pauses the god's game when it is first raised (never again until it clears and
 		// comes back; the player resumes as always)
-		if (m_AlertPauseOff || m_Game.Active || !m_Observer.Screen || m_Observer.Paused) return;
+		// T465 (AUTONOMIA_Y_PROGRESION 10.5, the director's default): the hunger alert warns from 3 days of food (director.json alerts.hungerDays)
+		// but pauses only under kHungerPauseDays, once each time it falls under it (the alert keeps its key as the days drop, so the fall is
+		// watched here, not in `raised`)
+		constexpr float kHungerPauseDays = 1.0f;
+		std::vector<std::string> pauseNow = raised;
+		for (auto it = m_HungerPaused.begin(); it != m_HungerPaused.end();)
+		{
+			const bool low = std::any_of(m_Alerts.All().begin(), m_Alerts.All().end(), [&](const Alert& a) { return a.Key == *it && a.Value < kHungerPauseDays; });
+			it = low ? std::next(it) : m_HungerPaused.erase(it);   // (back over a day, or gone: it may pause again next time)
+		}
+		for (const Alert& a : m_Alerts.All())
+			if (a.Kind == "hunger" && a.Value < kHungerPauseDays && !m_HungerPaused.count(a.Key) && std::find(pauseNow.begin(), pauseNow.end(), a.Key) == pauseNow.end())
+				pauseNow.push_back(a.Key);
+		if (m_AlertPauseOff || m_Game.Active || !m_Observer.Screen || m_Observer.Paused)
+		{
+			for (const Alert& a : m_Alerts.All()) if (a.Kind == "hunger" && a.Value < kHungerPauseDays) m_HungerPaused.insert(a.Key);   // (no pause owed later)
+			return;
+		}
 		const HudRules& hud = m_Controls.Hud;
-		for (const std::string& key : raised)
+		for (const std::string& key : pauseNow)
 			for (const Alert& a : m_Alerts.All())
 				if (a.Key == key && a.Level == AlertLevel::Critical && std::find(hud.Alerts.begin(), hud.Alerts.end(), a.Kind) != hud.Alerts.end()
-					&& std::find(hud.AlertPause.begin(), hud.AlertPause.end(), a.Kind) != hud.AlertPause.end())
+					&& std::find(hud.AlertPause.begin(), hud.AlertPause.end(), a.Kind) != hud.AlertPause.end()
+					&& (a.Kind != "hunger" || (a.Value < kHungerPauseDays && m_HungerPaused.insert(a.Key).second)))
 				{
 					m_Observer.Paused = true;
 					m_Observer.AlertsFolded = false;
 					GB_CLIENT_INFO("alert: {}: the god's game pauses (observer pause to go on; controls.hud.alertPause says which pause)", a.Text);
 					return;
 				}
+	}
+
+	// T455 (director's note 5, 2026-12-18): in the colony, a clan the player's has not met yet (ClanWorld::Met: no encounter) is unknown: its alerts and
+	// its news are not shown, so no "go" leads the camera to it. The god's game (no colony) sees every clan.
+	bool EditorApp::ClanUnmet(int clan) const
+	{
+		if (!m_Director.Colony() || clan < 0) return false;
+		const int own = m_Director.ColonyClan();
+		if (own < 0 || clan == own) return false;
+		return !m_Clans.Met(static_cast<ClanId>(own), static_cast<ClanId>(clan));
 	}
 
 	std::vector<const Alert*> EditorApp::VisibleAlerts() const
@@ -1532,6 +1588,7 @@ namespace GB::Editor
 		for (const Alert* a : m_Alerts.Shown())
 		{
 			if (std::find(kinds.begin(), kinds.end(), a->Kind) == kinds.end()) continue;
+			if (ClanUnmet(a->Clan) && (a->Other < 0 || ClanUnmet(a->Other))) continue;   // T455: nothing of a clan yours has not met (nor where it is)
 			if (a->Level == AlertLevel::Important)   // (an important one goes by itself after AlertSeconds; a critical one stays until it is dismissed)
 				if (const auto it = m_AlertShown.find(a->Key); it != m_AlertShown.end() && now - it->second.first > AlertSeconds) continue;
 			out.push_back(a);
@@ -1612,7 +1669,7 @@ namespace GB::Editor
 				const ImVec2 min = ImGui::GetCursorScreenPos(), max(min.x + card, min.y + h);
 				T::Card(dl, min, max, accent);
 				dl->AddRect(min, max, accent, T::Radius, 0, critical ? 2.0f : 1.5f);   // (the border says the level: bad for critical, ochre for important)
-				CodexTextAt(dl, min.x + T::Pad + 4.0f, min.y + 6.0f, text, wrap, T::Bone, "news");   // T421: the names in it open their entry (the colony's)
+				const bool linkHot = CodexTextAt(dl, min.x + T::Pad + 4.0f, min.y + 6.0f, text, wrap, T::Bone, "news");   // T421: the names in it open their entry (the colony's)
 				ImGui::PushID(a.Key.c_str());
 				const float by = min.y + (h - ImGui::GetFrameHeight()) * 0.5f;
 				ImGui::SetCursorScreenPos(ImVec2(max.x - T::Pad - xW - style.ItemSpacing.x - goW, by));
@@ -1625,11 +1682,22 @@ namespace GB::Editor
 				ImGui::SameLine();
 				if (ImGui::Button((xLabel + "###dismiss").c_str())) m_UiCommands.push_back("observer alert dismiss " + a.Key);
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text(critical ? "Dismiss it (it stays until you do)" : "Dismiss it (it goes by itself in a few seconds)").c_str());
+				// QoL 2026-12-18: a click on the card itself goes where it happens, as [go] (not on a name of the text: that opens the encyclopedia)
+				if (a.HasWhere && !linkHot && !ImGui::IsAnyItemHovered() && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max))
+				{
+					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+					if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_UiCommands.push_back("observer alert go " + a.Key);
+				}
 				ImGui::PopID();
 				ImGui::SetCursorScreenPos(ImVec2(min.x, max.y + 4.0f));
 				ImGui::Dummy(ImVec2(card, 0.0f));
 			}
 			if (shown.size() > most) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::BoneDim), "%s", L.Text("and {0} more", static_cast<int>(shown.size() - most)).c_str());
+			if (shown.size() >= 2)   // QoL 2026-12-18: all of them at once
+			{
+				if (ImGui::SmallButton((L.Text("Dismiss all") + "###dismissall").c_str())) m_UiCommands.push_back("observer alert dismiss all");
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Dismiss all {0} alerts", static_cast<int>(shown.size())).c_str());
+			}
 			m_Observer.AlertsBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
 		}
 		ImGui::End();
@@ -2111,7 +2179,7 @@ namespace GB::Editor
 
 		std::string BuildingTab(const BuildingDef& d)
 		{
-			if (d.Well || d.Station == "hearth") return "fire_water";
+			if (d.Well || d.Fire || d.Station == "hearth") return "fire_water";   // (D116: the campfire)
 			if (d.Shelter > 0) return "homes";
 			if (d.Defense >= 0.3f || d.Healing > 0.0f) return "defense";
 			if (!d.Station.empty()) return d.Zone == "food" ? "food" : "crafts";
@@ -2183,7 +2251,7 @@ namespace GB::Editor
 		if (a[0] == "ghost")   // director ghost <clan> <building> <x> <z>|camp <dx> <dz> [yaw] | ghost off: the ghost as if the cursor were there
 		{
 			const char* usage = "director ghost <clan> <building> <x> <z>|camp <dx> <dz> [yaw] | ghost off";
-			if (a.size() > 1 && a[1] == "off") { m_Hand.Pinned = false; m_Hand.Building.clear(); return { true, "ghost off" }; }
+			if (a.size() > 1 && a[1] == "off") { m_Hand.Pinned = false; m_Hand.Building.clear(); m_Hand.Moving.clear(); return { true, "ghost off" }; }
 			if (a.size() < 5) return { false, usage };
 			const Clan* c = m_Clans.Find(a[1]);
 			if (!c || !c->Folk) return { false, "no clan " + a[1] };
@@ -2197,6 +2265,7 @@ namespace GB::Editor
 			m_Observer.On = true;
 			m_Hand.Menu.clear();
 			m_Hand.Building = a[2];
+			m_Hand.Moving.clear();
 			m_Hand.Pinned = true;
 			m_Hand.PinX = x;
 			m_Hand.PinZ = z;
@@ -2204,7 +2273,7 @@ namespace GB::Editor
 			return { true, "ghost " + a[2] + " at " + Fixed(x) + " " + Fixed(z) + " yaw " + Fixed(yaw) + " for the clan " + std::to_string(c->Id) };
 		}
 		const std::string sub = a.size() > 1 ? a[1] : "status";
-		const char* usage = "director hand status|build [all|homes|food|crafts|fire_water|worship|defense|community]|omen|focus|calling <person>|off|place <building>|turn [degrees]|tip <sign>|peek <building>";
+		const char* usage = "director hand status|build [all|homes|food|crafts|fire_water|worship|defense|community]|omen|focus|calling <person>|off|place <building>|move <standing building>|turn [degrees]|tip <sign>|peek <building>";
 		if (sub == "status") return { true, HandStatus() };
 		if (sub == "calling")   // T239: the menu of callings on a person's sheet (`calling off` closes it)
 		{
@@ -2218,6 +2287,7 @@ namespace GB::Editor
 			m_Hand.Calling.clear();
 			m_Hand.Menu.clear();
 			m_Hand.Building.clear();
+			m_Hand.Moving.clear();
 			m_Hand.Pinned = false;
 			m_Hand.Tip = 0;
 			m_Hand.Peek.clear();
@@ -2242,6 +2312,7 @@ namespace GB::Editor
 			}
 			m_Hand.Menu = sub;
 			m_Hand.Building.clear();
+			m_Hand.Moving.clear();
 			m_Hand.Pinned = false;
 			m_Observer.On = true;
 			return { true, "hand: " + sub + " menu for the clan " + std::to_string(c->Id) + (sub == "build" ? ", category " + m_Hand.Tab : std::string()) };
@@ -2254,8 +2325,26 @@ namespace GB::Editor
 			m_Hand.Peek.clear();
 			m_Hand.Menu.clear();
 			m_Hand.Building = a[2];
+			m_Hand.Moving.clear();
 			m_Hand.Pinned = false;
 			return { true, "hand: placing " + a[2] + " for the clan " + std::to_string(c->Id) + " (click on the ground)" };
+		}
+		if (sub == "move")   // D111: the ghost of a standing building of the clan; the click queues `game move <building> <x> <z> <yaw>`
+		{
+			if (a.size() < 3) return { false, usage };
+			std::string site = a[2];
+			std::replace(site.begin(), site.end(), '_', ' ');
+			const TribePlaced* old = nullptr;
+			const TribePlacedList placed = c->Folk->Context().Do.Placements();
+			for (const TribePlaced& p : placed) if (p.Name == site && p.State.Done) old = &p;
+			if (!old || !old->Def) return { false, "no standing building " + site };
+			m_Hand.Peek.clear();
+			m_Hand.Menu.clear();
+			m_Hand.Building = old->Def->Id;
+			m_Hand.Moving = site;
+			m_Hand.Yaw = old->Yaw;
+			m_Hand.Pinned = false;
+			return { true, "hand: moving " + site + " (click on the ground where it goes)" };
 		}
 		if (sub == "turn")
 		{
@@ -2474,6 +2563,28 @@ namespace GB::Editor
 			dl->AddCircleFilled(front, 4.0f, col);
 		}
 		else centre = mouse;
+		// T460: how far its warmth, company and healing reach (BuildingDef::Reach: its footprint plus its "aura"), a warm ring on the ground for
+		// any building with an aura (the campfire's heat), not code per building; its metres go on the card
+		const BuildingDef& placing = def->second;
+		const bool warms = placing.Aura > 0.0f && placing.Shelter == 0 && placing.Warmth > 0.0f;
+		if (placing.Aura > 0.0f)
+		{
+			ImVec2 ring[48];
+			bool on = true;
+			const float r = placing.Reach();
+			for (int i = 0; i < 48 && on; ++i)
+			{
+				const float t = static_cast<float>(i) * 6.2831853f / 48.0f;
+				on = screen(x + r * std::cos(t), z + r * std::sin(t), 0.2f, ring[i]);
+			}
+			if (on)
+			{
+				const ImU32 rc = warms ? T::Warn : T::Ochre;
+				dl->AddConvexPolyFilled(ring, 48, T::Faded(rc, 0.10f));
+				dl->AddPolyline(ring, 48, T::Faded(T::Outline, 0.6f), ImDrawFlags_Closed, 3.5f);
+				dl->AddPolyline(ring, 48, T::Faded(rc, 0.9f), ImDrawFlags_Closed, 2.0f);
+			}
+		}
 		// the building ensembles it is a piece of (GB/Game/Ensembles.h): on the ground, the reach round the group it could join (green when the ghost is
 		// inside it, ochre when not); on the card, whether here it completes the set, adds to it, starts it or stands too far from it
 		struct SetHint { std::string Text; ImU32 Colour; };
@@ -2491,6 +2602,14 @@ namespace GB::Editor
 				const EnsembleState before = EvaluateEnsemble(e, pieces, true);
 				if (before.Complete) continue;   // (the clan has it: one more changes nothing)
 				const EnsembleState after = EvaluateEnsemble(e, with, true);
+				if (before.Have > 0 && after.Have <= before.Have)
+				{
+					// T445 (director's note 3): one more of a piece the group already holds (a second storage) fills nothing even at its anchor: no ring,
+					// no tie and no "too far" (it read as an order to move closer, against the site's own "too close")
+					std::vector<EnsemblePiece> atAnchor = pieces;
+					atAnchor.push_back({ def->first, "(here)", before.Centre, true });
+					if (EvaluateEnsemble(e, atAnchor, true).Have <= before.Have) continue;
+				}
 				const int slots = static_cast<int>(e.Slots.size());
 				const std::string name = L.Name("ensemble", e.Id, e.Name);
 				const bool inside = before.Have > 0 && glm::distance(before.Centre, glm::vec2(x, z)) <= e.Within;
@@ -2557,6 +2676,9 @@ namespace GB::Editor
 		{
 			ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());   // (over the clan's sheet: the card is what the hand is reading now)
 			ImGui::TextUnformatted(Lang::Cap(L.Name("building", def->first, def->second.Name)).c_str());
+			if (!m_Hand.Moving.empty()) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Moving {0}", L.Entity(m_Hand.Moving)).c_str());
+			if (placing.Aura > 0.0f)   // T460: the ring's metres
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warms ? T::Warn : T::Ochre), "%s", L.Text(warms ? "Warmth: {0} m" : "Reach: {0} m", L.Num(placing.Reach(), 0)).c_str());
 			for (const SetHint& hint : sets) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(hint.Colour), "%s", hint.Text.c_str());
 			if (p.Ok && m_Director.Colony())   // T269: a plan, at once: no cost, no vote
 			{
@@ -2584,7 +2706,14 @@ namespace GB::Editor
 		if (m_Hand.Pinned) return;   // (a pinned ghost is a script's: its sign is `director sign`)
 		if (press(0, m_Hand.DownL, m_Hand.PressL))
 		{
-			if (p.Ok && m_Director.Colony())   // T269: the site at once, turned; T276: the tool stays for the next one (right click or Esc lets it go)
+			if (p.Ok && !m_Hand.Moving.empty())   // D111: a move: the new site there, the old one comes down when it stands; one move, the hand lets go
+			{
+				std::string old = m_Hand.Moving;
+				std::replace(old.begin(), old.end(), ' ', '_');
+				m_UiCommands.push_back("game move " + old + " " + Fixed(x) + " " + Fixed(z) + " " + Fixed(m_Hand.Yaw));
+				m_UiCommands.push_back("director hand off");
+			}
+			else if (p.Ok && m_Director.Colony())   // T269: the site at once, turned; T276: the tool stays for the next one (right click or Esc lets it go)
 			{
 				m_UiCommands.push_back("director build " + std::to_string(clan->Id) + " " + m_Hand.Building + " " + Fixed(x) + " " + Fixed(z) + " " + Fixed(m_Hand.Yaw));
 			}
@@ -2779,7 +2908,11 @@ namespace GB::Editor
 				}
 				if (g.Count > 1) progress = count + "  " + progress;
 			}
-			else what = g.Id;
+			else   // T464: the colony's first year (fire, sheltered, settled, field_sown, item, learned, years): the goal's own words, from the data
+			{
+				what = g.Name.empty() ? g.Id : L.Text(g.Name);
+				if (g.Type == "item" || g.Type == "learned" || g.Type == "field_sown" || g.Type == "years") progress = count;
+			}
 			if (s.Done && s.DoneAt >= 0.0) progress += (progress.empty() ? "" : "  ") + L.Text("day {0}", L.Num(static_cast<float>(s.DoneAt / day), 1));
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(s.Done ? T::Bone : T::BoneDim), "%s", what.c_str());
 			if (!progress.empty())
@@ -2839,7 +2972,7 @@ namespace GB::Editor
 			if (shown == 0) ImGui::TextDisabled("%s", L.Text("nothing yet").c_str());
 			ImGui::Separator();
 			const float bw = (width - 3.0f * T::Gap) * 0.5f;
-			const std::vector<DirectorStageDef>& all = m_Director.Rules.Stages.List;
+			const std::vector<DirectorStageDef>& all = m_Director.StageList();   // (T464: the colony's own)
 			const int next = m_Director.StageNumber();   // (the next one's index)
 			{
 				T::PrimaryScope lit;
@@ -2957,7 +3090,7 @@ namespace GB::Editor
 					{ "chronicle", "Chronicle", "", m_Colony.Tab == "chronicle", m_Colony.Tab == "chronicle" ? "colony tab off" : "colony tab chronicle", L.Text("What has happened in the world, day by day") },
 					// T413: the encyclopedia (ColonyCodex.cpp): everything the game has and what it is for; F1 too
 					{ "codex", "Encyclopedia", "", m_Colony.Tab == "codex", m_Colony.Tab == "codex" ? "colony codex close" : "colony codex open",
-						L.Text("Everything the game has and what each thing is for (F1)") } };
+						L.Text("Everything the game has and what each thing is for") } };
 				// T281: [Field] marks out a farm zone point by point (ColonyZones.cpp); not there at all while the clan does not know how to till (T327)
 				if (TechVerbs::Allows(*clan->Folk, "farm", "till"))
 					buttons.insert(buttons.begin() + 1, Button{ "field", "Field", "till", m_Colony.Tab == "field", m_Colony.Tab == "field" ? "colony tab off" : "colony zone start",
@@ -2978,12 +3111,15 @@ namespace GB::Editor
 					const bool hovered = ImGui::IsItemHovered();
 					ImGui::PopID();
 					if (pressed) run(bt.Command);
+					// QoL 2026-12-18: the first line is the button's name and its key ("Construir [B]", ColonyBarKey), the help under it
+					const std::string barKey = ColonyBarKey(bt.Id);
+					const std::string fullTip = L.Text(bt.Label) + (barKey.empty() ? std::string() : " [" + L.Key(barKey) + "]") + "\n" + bt.Tip;
 					if (m_Observer.HeldTip == bt.Id)   // `observer tip <id>`: as a hover, above the button (the captures have no mouse)
 					{
 						ImGui::SetNextWindowPos(ImVec2(at.x, at.y - 6.0f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
-						ImGui::SetTooltip("%s", bt.Tip.c_str());
+						ImGui::SetTooltip("%s", fullTip.c_str());
 					}
-					else tip(bt.Tip);
+					else tip(fullTip);
 					dl->AddRectFilled(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::HideActive : hovered ? T::HideHover : T::HideRaised, T::Radius);
 					dl->AddRect(at, ImVec2(at.x + bw, at.y + bh), bt.On ? T::Ochre : T::HideLine, T::Radius, 0, bt.On ? 2.0f : 1.0f);
 					const float ix = at.x + (bw - is) * 0.5f, iy = at.y + 5.0f;
@@ -3134,11 +3270,12 @@ namespace GB::Editor
 		if (m_Hand.Menu.empty() || m_Hand.Box.Y1 <= m_Hand.Box.Y0) return;
 
 		// the menu over the bar: the palette of buildings or the omens
-		ImGui::SetNextWindowPos(ImVec2((left + right) * 0.5f, m_Hand.Box.Y0 - T::Gap), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+		PanelPlace("build", (left + right) * 0.5f, m_Hand.Box.Y0 - T::Gap, 0.5f, 1.0f);   // QoL (T453): where the player left it, if it was dragged
 		const float menuMaxH = std::max(h * (m_Hand.Menu == "build" ? 0.40f : 0.45f), 160.0f);   // (T254: the grid never covers more than 40 % of the view)
 		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(room, menuMaxH));
 		if (ImGui::Begin("HandMenu##observer", nullptr, fixed & ~ImGuiWindowFlags_NoScrollbar))
 		{
+			PanelGrip("build");
 			const float width = std::min(room, 620.0f) - 2.0f * T::Pad;
 			auto wrapped = [&](float& x, float bw, bool first)   // a row of buttons that wraps instead of growing wide
 			{
@@ -3315,27 +3452,31 @@ namespace GB::Editor
 		auto card = [&](const Cell& c)
 		{
 			ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+			// QoL 2026-12-18 (T430): the name, the cost, what it gives and, when it cannot be raised, why in one line
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", c.Label.c_str());
+			std::string needs;
+			for (const auto& [item, n] : c.Def->TotalNeeds()) needs += (needs.empty() ? "" : ", ") + std::to_string(n) + " " + L.Name("item", item);
+			ImGui::TextUnformatted((needs.empty() ? L.Text("Cost: nothing") : L.Text("Cost: {0}", needs)).c_str());
+			{
+				const std::vector<std::string> does = BuildingDoes(*c.Def);   // (two lines at most: the whole of it is in the encyclopedia)
+				for (size_t i = 0; i < does.size() && i < 2; ++i) ImGui::TextUnformatted(("- " + does[i]).c_str());
+				if (does.size() > 2) ImGui::TextDisabled("%s", L.Text("+{0} more", static_cast<int>(does.size() - 2)).c_str());
+			}
 			if (c.Known) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Good), "%s", (m_Director.Colony() ? L.Text("Place it on the ground ({0} x {1} m)", L.Num(c.Def->Footprint.x, 0), L.Num(c.Def->Footprint.y, 0)) : L.Text("Place its sign on the ground ({0} x {1} m)", L.Num(c.Def->Footprint.x, 0), L.Num(c.Def->Footprint.y, 0))).c_str());
 			else
 			{
-				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Bad), "%s", L.Text("The {0} do not know how to raise it yet", name).c_str());
-				if (!c.Lock.Rank.empty()) ImGui::TextUnformatted(L.Text("The clan must be a {0} first", L.Name("rank", c.Lock.Rank, c.Lock.Rank)).c_str());
-				if (!c.Lock.Value.empty())
-					ImGui::TextUnformatted(L.Text(c.Lock.TooMuch ? "Their culture values {0} too much" : "Their culture does not value {0} enough", L.Name("value", c.Lock.Value)).c_str());
+				std::string why;
 				if (!c.Lock.Techs.empty())
 				{
 					std::string techs;
-					for (const std::string& t : c.Lock.Techs) techs += (techs.empty() ? "" : ", ") + techName(t);
-					ImGui::TextUnformatted((c.Lock.Techs.size() > 1 ? L.Text("It needs one of these: {0}", techs) : L.Text("It needs {0}", techs)).c_str());
-					ImGui::TextDisabled("%s", L.Text(m_Director.Colony() ? "Research it in the tree of knowledge" : "A vision of the tree of knowledge can lead them to it").c_str());
+					for (const std::string& t : c.Lock.Techs) techs += (techs.empty() ? "" : L.Text(" or ")) + techName(t);
+					why = L.Text("Requires {0}", techs);
 				}
-				ImGui::TextDisabled("%s", L.Text("Size: {0} x {1} m", L.Num(c.Def->Footprint.x, 0), L.Num(c.Def->Footprint.y, 0)).c_str());
+				else if (!c.Lock.Rank.empty()) why = L.Text("The clan must be a {0} first", L.Name("rank", c.Lock.Rank, c.Lock.Rank));
+				else if (!c.Lock.Value.empty()) why = L.Text(c.Lock.TooMuch ? "Their culture values {0} too much" : "Their culture does not value {0} enough", L.Name("value", c.Lock.Value));
+				else why = L.Text("The {0} do not know how to raise it yet", name);
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Bad), "%s", why.c_str());
 			}
-			for (const std::string& does : BuildingDoes(*c.Def)) ImGui::TextUnformatted(("- " + does).c_str());
-			std::string needs;
-			for (const auto& [item, n] : c.Def->TotalNeeds()) needs += (needs.empty() ? "" : ", ") + std::to_string(n) + " " + L.Name("item", item);
-			if (!needs.empty()) ImGui::TextDisabled("%s", L.Text("Asks for {0}", needs).c_str());
 			if (c.Have > 0) ImGui::TextDisabled("%s", L.Text("The {0} have {1} standing", name, c.Have).c_str());
 			if (c.Known && !m_Director.Colony()) ImGui::TextDisabled("%s", L.Text("The vote is foreseen when you place it").c_str());   // (T269: no vote in the colony)
 			ImGui::PopTextWrapPos();

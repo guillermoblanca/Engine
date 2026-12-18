@@ -620,7 +620,7 @@ namespace GB::Editor
 		const std::string current = shopNow.empty() ? seatNow : shopNow;
 		const bool open = s_PostFor == m.Name;
 		ImGui::BeginDisabled(sites.empty() && stations.empty());
-		if (ImGui::SmallButton(((open ? L.Text("Close the list") : L.Text("Change post...")) + "###post").c_str())) run("colony workshop post " + Under(m.Name));
+		if (ImGui::SmallButton(((open ? L.Text("Close the list") : L.Text("Change post...")) + "###workpost").c_str())) run("colony workshop post " + Under(m.Name));   // (not "###post": the sheet's post combo has it, T446)
 		ImGui::EndDisabled();
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 			ImGui::SetTooltip("%s", (sites.empty() && stations.empty() ? L.Text("The clan has no workshop yet") : L.Text("The workshop where {0} works first, before its table of work", m.Name)).c_str());

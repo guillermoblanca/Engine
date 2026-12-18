@@ -79,7 +79,9 @@ namespace GB::Editor
 		std::vector<Pick> Picks;              // the best three, apart from each other
 
 		// ---- the tutorial
-		struct TutorialStep { std::string Id, Title, Objective, Text, Done, Point; };
+		// T465 (AUTONOMIA_Y_PROGRESION 6.1/6.3): Why (one line: why it matters), Opens (what it gives), Go (the commands of the card's button: a
+		// Build menu, a tab, the map; "{member}" / "{member_nopost}" become the first person of the clan / the first without a post) and GoLabel
+		struct TutorialStep { std::string Id, Title, Objective, Text, Done, Point, Why, Opens, GoLabel; std::vector<std::string> Go; };
 		std::vector<TutorialStep> Steps;      // assets/ui/tutorial.json
 		bool Loaded = false;
 		std::string LoadError;
@@ -88,5 +90,13 @@ namespace GB::Editor
 		bool Begun = false;                   // the step's starting point is taken (StartEye)
 		float FoldedBottom = 0.0f;            // T417: where the folded card ended last frame (the encyclopedia keeps below it; 0 = not folded)
 		glm::vec3 StartEye{ 0.0f };           // where the camera was when the step began (the camera step)
+		// T465: what the conditions remember (read-only views of the game; latched by the card each frame, reset with a new world)
+		mutable bool OrderSeen = false;       // order_given: someone of the clan held a direct order (mandates go when they are done)
+		mutable int TechBase = -1;            // learned:N: the technologies the clan knew when this world was first seen
+		mutable uint64_t LatchOf = ~0ull;     // the world's BuildCount the two above belong to
+		// T465 -> T464: the suggested stock goals of a new game (assets/data/colony.json "founding.goals"), read once; a goal of Stock with
+		// the same thing and number is "suggested" (the player has not made it its own yet)
+		mutable bool SuggestedRead = false;
+		mutable std::map<std::string, int> Suggested;
 	};
 }

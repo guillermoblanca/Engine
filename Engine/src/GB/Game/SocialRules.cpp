@@ -120,7 +120,7 @@ namespace GB
 		Json WriteFields(const std::vector<Field>& fields)
 		{
 			Json o = Json::object();
-			for (const Field& f : fields) o[f.Key] = f.Write();
+			for (const Field& f : fields) if (Json v = f.Write(); !v.is_null()) o[f.Key] = std::move(v);   // (null: an optional field not said)
 			return o;
 		}
 
@@ -142,7 +142,14 @@ namespace GB
 		{
 			return { Tx("name", o.Name), Tx("event", o.Event), Fl("chance", o.Chance, 0.0f, 1.0f), Fl("mood", o.Mood, -1.0f, 1.0f), Nm("beliefs", o.Beliefs, true), Tx("rite", o.Rite) };
 		}
-		std::vector<Field> Fields(FoodDef& f) { return { Tx("group", f.Group), Fl("nutrition", f.Nutrition, 0.0f, 100.0f) }; }
+		// D112 (P-A1): thirst only when the data says it (absent: -1, the needs' foodThirst; not written back, so a food without it reads the same)
+		Field Optional(const char* k, float& v, float hi)
+		{
+			Field f = Fl(k, v, 0.0f, hi);
+			f.Write = [&v] { return v < 0.0f ? Json() : Json(Rounded(v)); };
+			return f;
+		}
+		std::vector<Field> Fields(FoodDef& f) { return { Tx("group", f.Group), Fl("nutrition", f.Nutrition, 0.0f, 100.0f), Optional("thirst", f.Thirst, 100.0f) }; }
 		std::vector<Field> Fields(TrapDef& t)
 		{
 			return { Tx("name", t.Name), Tx("tag", t.Tag), Ni("cost", t.Cost), Tx("tech", t.Tech), Fl("arm", t.Arm, 0.0f, 1e5f), Fl("radius", t.Radius, 0.1f, 100.0f),

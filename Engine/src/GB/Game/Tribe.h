@@ -10,6 +10,7 @@
 #include "GB/Game/ClanJournal.h"
 #include "GB/Game/ClanLogistics.h"
 #include "GB/Game/ClanTelemetry.h"
+#include "GB/Game/ColonyAutonomy.h"
 #include "GB/Game/Conflict.h"
 #include "GB/Game/DataNeeds.h"
 #include "GB/Game/Earthworks.h"
@@ -190,6 +191,10 @@ namespace GB
 		void SetTechCheck(std::function<bool(const std::string&)> knows) { m_KnowsTech = std::move(knows); }
 		// Beds in the finished shelters of the camp (the society, H9, counts a roof as shelter for births).
 		int Beds() const;
+		// D110 (TribeSociety.cpp): the beds nobody sleeps in once everyone has one (a barracks' too: Households::FreeRoom), for the interface; and who
+		// could come from outside now: Count the most the beds allow (2, 1) and Why "someone may come ...", or 0 and why nobody can (NewcomersWait)
+		int FreeBeds() const;
+		NewcomerArrival NewcomerOutlook() const;
 		// N1 (docs/PLAN_SIMULACION_NATURAL.md): the households: a couple and their children; a grown child without a partner lives with its mother
 		// (else its father), and anyone else alone. Each has a house of its own, kept once given (a finished shelter: the biggest households
 		// choose first). Its members sleep in it; a new house is built where the household's work and kin are near (PlanSettlement).
@@ -320,6 +325,14 @@ namespace GB
 		// (settled already, nobody of the clan has seen the place, it cannot live there). The player chooses the place; the AI settles by Rooted.
 		std::string SettleAt(const glm::vec2& at);
 		bool Settled() const { return m_ExplorePart.State().Settled; }
+		// T464 (option A, GB/Game/ColonyAutonomy.h): in the player's clan of the colony, what the clan would have done by itself offered to the
+		// player (an expedition for what nobody knows where to find), and who has nothing to do. Read only; empty off the colony.
+		std::vector<ColonyProposal> Proposals() const;
+		std::vector<std::string> IdlePeople() const;
+		// The player calls the expedition for `item` (`game expedition <item>`): "" or why not (one out already, the clan on the move, no region
+		// worth looking in). Where an expedition for it would go ("" none; `why` the reason), for the proposals.
+		std::string CallExpedition(const std::string& item);
+		std::string ExpeditionRegionFor(const std::string& item, std::string& why) const;
 		// A person leads the clan: a member is the player's (H15) or the colony's player paints its fields (T280). Such a clan settles when the player
 		// says, never by MigrationRules::Rooted.
 		bool LedByPlayer() const;
@@ -650,6 +663,7 @@ namespace GB
 		void Chronicled(const TribeMember& m, const std::string& text);   // V1: a line of the log that is an event of the history (TribeHistory.cpp)
 		void Gossip(const TribeMember& a, const TribeMember& b, const std::string& kind, const std::string& about);   // V2: rumours in a talk (TribeHistory.cpp)
 		void BuildFire(float fuel);
+		void WatchCampfire();   // D116: a campfire that stands takes the clan's fire and the camp gathers round it (GB/Game/ClanCampfire.h)
 		void WatchFire();
 		glm::vec2 CampSpot(const TribeMember& m) const;
 		glm::vec2 FireSpot(const TribeMember& m) const;
@@ -666,6 +680,7 @@ namespace GB
 		// society (H9 + H10, TribeSociety.cpp): the clock of the days, the life events, the factors on the options, the events between members
 		void StepSociety(float dt);
 		void Newcomers();   // who comes from outside today (GB/Game/Newcomers.h)
+		NewcomerFacts NewcomerFactsNow() const;   // D110: what the look sees now (Newcomers, NewcomerOutlook)
 		void SocietyEvents(const std::vector<SocietyEvent>& events);
 		void Born(const std::string& mother, const std::string& father);
 		void SocietyFactors(const TribeMember& m, std::vector<UtilityOption>& options) const;

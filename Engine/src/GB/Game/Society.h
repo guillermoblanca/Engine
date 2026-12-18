@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "GB/Game/Childhood.h"
 #include "GB/Game/Newcomers.h"
 
 namespace GB
@@ -138,6 +139,7 @@ namespace GB
 		LifeRules Life;
 		BirthRules Births;
 		NewcomerRules Newcomers;         // who comes from outside to a village that lives well (GB/Game/Newcomers.h)
+		ChildhoodRules Childhood;        // D18: what work a child may do (none below NoWorkBelow, errands until Life.ChildUntil; GB/Game/Childhood.h)
 		std::map<std::string, GeneDef> Genes;
 		float Mutation = 0.06f;          // a child's gene moves up to this much from its parents' blend
 		std::map<std::string, TraitDef> Traits;
@@ -148,7 +150,8 @@ namespace GB
 	};
 
 	SocietyRules DefaultSocietyRules();   // the "society" section of the game's data (assets/data/rules/society.json)
-	// { "society": { "seed", "mutation", "life": { ... }, "births": { ... }, "genes": { "<gene>": { "mean", "spread", "effects": {}, "learn": {}, "pace": {} } },
+	// { "society": { "seed", "mutation", "life": { ... }, "births": { ... }, "newcomers": { ... }, "childhood": { "noWorkBelow", "errands": [ job ], "reach",
+	//   "carry" } (D18), "genes": { "<gene>": { "mean", "spread", "effects": {}, "learn": {}, "pace": {} } },
 	//   "traits": { "<trait>": { "mean", "spread", "heritability", "effects": {} } }, "relations": { "events": {}, ... }, "culture": { "drift", "norms": { "<norm>":
 	//   { "start", "trait", "effects": {} } }, "traditions": { "<id>": { "name", "event", "count", "effects": {} } } } } }. Each part ("life", "births", "genes",
 	// "traits", "relations", "culture") replaces that part whole (what it does not say is the default); a file without the section changes nothing; on a

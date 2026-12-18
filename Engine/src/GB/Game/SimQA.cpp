@@ -3,6 +3,7 @@
 #include "GB/Game/GameSeeds.h"
 #include "GB/Game/Founding.h"
 #include "GB/Game/StartSites.h"
+#include "GB/Game/StartNodes.h"
 #include "GB/AI/Needs.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/World/Terrain.h"
@@ -970,6 +971,9 @@ namespace GB
 			BuildInteractives(m_Entities, glm::vec3(origin.x, world.TerrainRef->GetHeight(well.x, well.y), origin.y), m_Rules.Defs);
 			for (const char* extra : { "Fire Pit", "Gate" }) if (const EntityId id = m_Entities.FindByName(extra); id != NullEntity) m_Entities.Destroy(id);
 		}
+		// D114: the clan founded with a party (GBSim --party, the player's) finds the founding's `near` nodes by its camp, as the editor's `village ... party`
+		// plants them (GB/Game/StartNodes.h); their systems come with the scene's below (m_Gameplay.Load)
+		if (setup.Party > 0 && setup.Config) StartNodes::Plant(m_Entities, setup.Config->Founding, m_Defs, ResourceGroundOf(world), camp, world.Desc.Seed);
 
 		if (setup.Config)
 		{

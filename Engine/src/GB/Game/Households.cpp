@@ -282,6 +282,33 @@ namespace GB
 		return without;
 	}
 
+	Households::Room Households::FreeRoom(const TribeContext& ctx) const
+	{
+		const TribePlacedList placed = ctx.Do.Placements();
+		std::vector<std::pair<const TribePlaced*, int>> beds, barracks;
+		SpareBeds(ctx, placed, &beds, &barracks);
+		int spare = 0, spareBarracks = 0;
+		for (const auto& [p, first] : beds) spare += p->Def->Shelter - first;
+		for (const auto& [p, first] : barracks) spareBarracks += p->Def->Shelter - first;
+		const std::vector<std::pair<const TribePlaced*, int>> given = SpareAssignment(ctx, placed);
+		std::set<std::string> slept;   // houses someone sleeps in on a spare bed: not free, even with nobody's name on them
+		for (size_t i = 0; i < ctx.Members.size(); ++i)
+			if (!ctx.Members[i].Dead && given[i].first && !HasOwnBed(ctx, ctx.Members[i]))
+			{
+				--(given[i].first->Def->Housing == "barracks" ? spareBarracks : spare);
+				slept.insert(given[i].first->Name);
+			}
+		Room r;
+		r.CoupleBeds = std::max(0, spare);
+		r.Beds = r.CoupleBeds + std::max(0, spareBarracks);
+		for (const TribePlaced& p : placed)
+		{
+			HousingKind kind = HousingKind::Family;
+			if (p.State.Done && p.Def->Shelter > 0 && ParseHousingKind(p.Def->Housing, kind) && kind == HousingKind::Family && !m_Homes.count(p.Name) && !slept.count(p.Name)) ++r.Homes;
+		}
+		return r;
+	}
+
 	// What the finished buildings give the people in and around them: rest and warmth to who sleeps under a roof (one roof), and within a building's
 	// aura its warmth (a building without beds: the communal hearth) and its company (the hearth, the totem: a meeting place, H10).
 	void Households::ShelterNeeds(TribeContext& ctx, TribeMember& m, float dt) const
@@ -484,7 +511,7 @@ namespace GB
 			const HousingStatus status = m_Housing.Of(m.Name);
 			if (status != HousingStatus::Beggar && status != HousingStatus::Outskirts) continue;
 			AbilitySystemComponent* asc = ctx.World.Gameplay->Find(m.Name);
-			if (!asc || !asc->Attributes().Has(NeedName::Hunger) || asc->Attribute(NeedName::Hunger) >= 35.0f) continue;
+			if (!asc || !asc->Attributes().Has(NeedName::Hunger) || asc->Attribute(NeedName::Hunger) >= ctx.Config.Needs.HungryBelow) continue;   // D112
 			const std::string food = ctx.HomeDo->FoodToEat(ctx.Store);
 			if (food.empty() || ctx.Store.RemoveOldest(food, 1) != 1) continue;
 			SatisfyNeed(*asc, NeedName::Hunger, static_cast<float>(ctx.Config.Needs.FoodHunger));

@@ -71,6 +71,10 @@
     "pantryPerMember": 4,
     "membersPerWell": 25,
     "shore": { "reach": 1.5, "seconds": 5.0, "fill": 2, "maxDistance": 60.0 },
+    "needs": {
+      "hungerSeconds": 900.0, "thirstSeconds": 1500.0, "restSeconds": 1000.0, "sleepGain": 0.4, "warmGain": 0.5, "thirstDamage": 0.45, "coldDamage": 0.04,
+      "healPerSecond": 0.08, "nightFrom": 21.0, "nightTo": 6.0, "foodHunger": 25, "foodThirst": 6, "waterThirst": 35, "hungryBelow": 35.0, "eatBelow": 60.0, "drinkBelow": 60.0
+    },
     "stock": { "berry": { "min": 6.0, "perMember": 3.0 }, "default": 12.0, "herbs": 4.0, "stone": 8.0, "wood": 10.0 }
   },
   "work": {

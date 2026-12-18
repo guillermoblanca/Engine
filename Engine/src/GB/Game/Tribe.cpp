@@ -1,5 +1,7 @@
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Childhood.h"
 #include "GB/Game/BushKeeper.h"
+#include "GB/Game/ClanCampfire.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/FoodCeiling.h"
@@ -8,6 +10,7 @@
 #include "GB/Game/GroundFootprint.h"
 #include "GB/Game/HomeMeals.h"
 #include "GB/Game/Households.h"
+#include "GB/Game/NeedsRules.h"
 #include "GB/Game/PostDuty.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GB/Game/StockGoals.h"
@@ -268,7 +271,11 @@ namespace GB
 
 	TribeEconomy DefaultEconomy() { return TribeSection().Economy; }
 
-	std::string LoadTribeRules(const std::string& json, TribeConfig& config) { return LoadTribeRules(json, config.Agenda, config.Economy); }
+	std::string LoadTribeRules(const std::string& json, TribeConfig& config)
+	{
+		if (std::string e = LoadTribeRules(json, config.Agenda, config.Economy); !e.empty()) return e;
+		return LoadNeedsRules(json, config.Needs);   // D112 (GB/Game/NeedsRules.h)
+	}
 
 	std::string LoadTribeRules(const std::string& json, TribeAgenda& liveAgenda, TribeEconomy& liveEconomy)
 	{
@@ -343,6 +350,8 @@ namespace GB
 			economy.MembersPerWell = p->get<int>();
 		}
 		if (std::string e = LoadShoreRules(t.dump(), economy.Shore); !e.empty()) return e;   // T396 (GB/Game/ShoreWater.h)
+		NeedsConfig needs;   // D112: the needs block is checked with the section (TribeConfig::Needs reads it: LoadNeedsRules, DefaultNeedsConfig)
+		if (std::string e = LoadNeedsRules(json, needs); !e.empty()) return e;
 		liveAgenda = agenda;
 		liveEconomy = economy;
 		return {};
@@ -384,6 +393,7 @@ namespace GB
 		Config.Agenda = DefaultAgenda();
 		Config.Economy = DefaultEconomy();
 		Config.Work = DefaultWorkRules();
+		Config.Needs = DefaultNeedsConfig();   // D112: the pace of hunger and thirst of the data (GB/Game/NeedsRules.h)
 	}
 
 	Tribe::~Tribe() = default;   // T10 K4b-2: here, where ColonyState is complete (T10 K13: and Households)
@@ -623,7 +633,7 @@ namespace GB
 			for (const auto& [id, crop] : Config.Econ.Crops)
 				if (crop.Seed == item)
 					for (const TribeMember& m : m_Members) if (!m.Dead && m.Body && CanFarm(m)) return true;
-		return SiteDemand().count(item) > 0 || m_Plan.Raw.count(item) > 0 || (!HasFire() && (item == "wood" || item == "stone"));
+		return SiteDemand().count(item) > 0 || m_Plan.Raw.count(item) > 0 || (!HasFire() && !ClanCampfire::Def(m_Buildings) && (item == "wood" || item == "stone"));   // (D116: a campfire building asks for its own)
 	}
 
 	std::string Tribe::Burnable(const Inventory& inv) const
@@ -1025,7 +1035,7 @@ namespace GB
 		UpdateNeeds(*asc, needs, ctx, dt);
 		ShelterNeeds(m, dt);   // asleep under a roof (H8): more rest and warmth
 		StepDataNeeds(m, *asc, dt);   // V5: the needs of the content packs (TribeNeeds.cpp)
-		m.Hungry = asc->Attribute(NeedName::Hunger) < 35.0f;
+		m.Hungry = asc->Attribute(NeedName::Hunger) < Config.Needs.HungryBelow;   // D112
 		if (IsDead(*asc)) Die(m);
 	}
 
@@ -1368,7 +1378,7 @@ namespace GB
 		const Inventory* pantry = household ? Pantry(household->Id) : nullptr;
 		const int pantryFood = pantry ? FoodIn(*pantry) : 0;   // N1b: what its household keeps at home
 		const int foodHeld = berries + storeBerries + pantryFood;
-		const float hungerUrgency = Urgency(hunger, 60.0f);
+		const float hungerUrgency = Urgency(hunger, Config.Needs.EatBelow);   // D112
 
 		// eat: from the bag, else from the store at the camp (W1: only when hungry at all: an option of score 0 that was chosen is held by the
 		// chooser while nothing beats it by the margin, and a sated member ate 4 more units at hunger 100. W5 fixed that in the chooser;
@@ -1411,7 +1421,7 @@ namespace GB
 			if (water == 0) well = nearest("well", &wellDistance);
 			glm::vec2 shore{ 0.0f };
 			float shoreDistance = 0.0f;
-			if (water == 0 && Urgency(thirst, 60.0f) > 0.0f && m.Body && m_Shore.Find(*m.Body, pos, Config.Economy.Shore, shore))
+			if (water == 0 && Urgency(thirst, Config.Needs.DrinkBelow) > 0.0f && m.Body && m_Shore.Find(*m.Body, pos, Config.Economy.Shore, shore))
 			{
 				const auto away = m.Unreachable.find("shore");   // (it failed to get there a moment ago)
 				shoreDistance = glm::distance(pos, shore);
@@ -1425,7 +1435,7 @@ namespace GB
 				o.Target = water > 0 ? "bag" : shoreNear ? "shore" : well;
 				const MemoryEntry* e = water > 0 || shoreNear ? nullptr : mind.Memory.Find(well);
 				o.Where = shoreNear ? shore : e ? e->Pos : pos;
-				const float u = Urgency(thirst, 60.0f);
+				const float u = Urgency(thirst, Config.Needs.DrinkBelow);
 				const float reach = Falloff(water > 0 ? 0.0f : shoreNear ? shoreDistance : wellDistance, 80.0f);
 				o.Score = 2.0f * u * reach;
 				o.Commit = 4.0f;
@@ -1510,8 +1520,10 @@ namespace GB
 			}
 		}
 
+		const TribeContext asked = Context();   // T464: the player's clan of the colony makes nothing up on its own (GB/Game/ColonyAutonomy.h)
+		const bool storeFood = storeBerries > 0;
 		// the tool of the trade
-		if (!hasTool && CanCraftTool(m))
+		if (!hasTool && CanCraftTool(m) && ColonyAutonomy::FreeTool(asked))
 		{
 			UtilityOption o;
 			o.Kind = "tool";
@@ -1529,12 +1541,14 @@ namespace GB
 		const std::map<std::string, int> siteDemand = SiteDemand();
 		bool lacksFood = foodHeld == 0;
 		const bool foodFull = FoodCeiling::Reached(*this);   // T359 (N2): days of food enough (GB/Game/FoodCeiling.h)
+		const std::map<std::string, int> research = ColonyAutonomy::On(asked) ? GoalInputs() : std::map<std::string, int>();   // T464: what the queue's experiment lacks
 		for (const auto& [kind, def] : m_Defs)
 		{
 			if (m_Store.Count(def.Item) >= StoreCap(def.Item)) continue;   // enough of that for now
 			if (foodFull && !lacksFood && IsFood(def.Item)) continue;   // T359: no more food (unless it has none at hand)
 			if (!def.RequiresTag.empty() && bag.CountTagged(*m_Items, def.RequiresTag) == 0) continue;
 			if (!m_Knowledge.CanGather(m.Name, kind)) continue;   // a node only those who know a technology work (H11)
+			if (!ColonyAutonomy::FreeGather(asked, m, def.Item, hungerUrgency > 0.0f, storeFood, research.count(def.Item) > 0)) continue;   // T464
 			float distance = 0.0f;
 			const std::string node = nearest(kind, &distance);
 			if (node.empty()) continue;
@@ -1614,8 +1628,8 @@ namespace GB
 			if (o.Target != "-") opts.push_back(o);   // (no store has room for any of it: no trip; the planner sees the store full and wants another)
 		}
 
-		// light the campfire once the store can pay for it
-		if (weight("fire") > 0.0f && !HasFire() && !tool.empty() && hasTool && ToolsReady() && m_Store.Count("wood") >= Config.Economy.FireWoodRequired && m_Store.Count("stone") >= Config.Economy.FireStoneRequired)
+		// light the campfire once the store can pay for it (D116: only a content with no campfire building; with one the clan raises it as a building)
+		if (weight("fire") > 0.0f && !HasFire() && !ClanCampfire::Def(m_Buildings) && !tool.empty() && hasTool && ToolsReady() && m_Store.Count("wood") >= Config.Economy.FireWoodRequired && m_Store.Count("stone") >= Config.Economy.FireStoneRequired)
 		{
 			UtilityOption o;
 			o.Kind = "fire";
@@ -1687,9 +1701,9 @@ namespace GB
 			// thirsty and it knows no well: it goes to look for water (F3 in documentation/04_produccion/qa/QA_SIMULACION.md: with no well in its memory there was no option
 			// for water at all, and members died of thirst with food in the store)
 			const auto wellSearch = m_Perception.Searches().find("well");
-			if (const float dry = Urgency(thirst, 60.0f); dry > 0.0f && !known.count("well") && !shoreNear && (wellSearch == m_Perception.Searches().end() || wellSearch->second.second <= now))
+			if (const float dry = Urgency(thirst, Config.Needs.DrinkBelow); dry > 0.0f && !known.count("well") && !shoreNear && (wellSearch == m_Perception.Searches().end() || wellSearch->second.second <= now))
 				if (const float u = 0.5f + 1.2f * dry; u > want) { want = u; what = "well"; }
-			if (want > 0.0f)
+			if (want > 0.0f && ColonyAutonomy::FreeExplore(asked, what, m_Defs.count(what) && IsFood(m_Defs.at(what).Item), lacksFood, storeFood))   // T464
 			{
 				UtilityOption o;
 				o.Kind = "explore";
@@ -1709,7 +1723,7 @@ namespace GB
 		// experiment (H11, E5): the materials of a recipe of a technology it does not know yet are at hand (store or bag): it tries to work it out at the camp
 		{
 			std::string recipe;
-			if (const std::string tech = m_Knowledge.NextExperiment(m.Name, now, m_Store, bag, *m_Recipes, &recipe); !tech.empty())
+			if (const std::string tech = ColonyAutonomy::MayExperiment(asked, m) ? m_Knowledge.NextExperiment(m.Name, now, m_Store, bag, *m_Recipes, &recipe) : std::string(); !tech.empty())   // (T464: decision 4)
 			{
 				UtilityOption o;
 				o.Kind = "experiment";
@@ -1829,6 +1843,7 @@ namespace GB
 		m_Colony->Goals.Options(*this, m, opts);   // T307: no make past a stock goal met (StockGoals.h)
 		TechVerbs::Options(*this, opts);   // T322: nothing of a verb the clan does not know (TechVerbs.h)
 		if (!m_Extensions.empty()) { TribeContext ctx = Context(); for (const auto& e : m_Extensions) e->Filter(ctx, m, opts); }   // T10 K5
+		Childhood::Options(Context(), m, opts);   // D18: last, nothing a child may not do (GB/Game/Childhood.h)
 	}
 
 	// 9. The choice: the best option whose orders can be given, what it shows of its mind, the telemetry and the leg of its route.
@@ -2084,7 +2099,7 @@ namespace GB
 			if (asc)
 			{
 				SatisfyNeed(*asc, NeedName::Hunger, static_cast<float>(Config.Needs.FoodHunger));
-				SatisfyNeed(*asc, NeedName::Thirst, static_cast<float>(Config.Needs.FoodThirst));
+				SatisfyNeed(*asc, NeedName::Thirst, MealLog::Thirst(Config.Social.Diet, Config.Social.On, Config.Needs.FoodThirst, carried.empty() ? stored : carried));   // D112: the food's own (P-A1)
 			}
 			Ate(m, carried.empty() ? stored : carried);   // social life: what it sates and the variety of the diet (TribeSocial.cpp)
 			const std::string eaten = carried.empty() ? stored : carried, from = MealLog::Source(fromHome, !carried.empty(), shed);   // T277 (GB/Game/MealLog.h)
@@ -2405,6 +2420,27 @@ namespace GB
 		m_WasBurning = lit;
 	}
 
+	// D116: the campfire that stands takes the clan's fire: the camp's centre moves so that the fire (FirePos) is on it, and every other campfire of
+	// the clan comes down. Its site's two branches are the first fuel; a fire taken from an older campfire keeps what it had.
+	void Tribe::WatchCampfire()
+	{
+		if (!m_Buildings || !m_Entities || !m_Gameplay) return;
+		const PlacedList placed = Placements();   // (kept: `fire` points into it)
+		const Placed* fire = ClanCampfire::ToLight(*placed.List, HasFire(), FirePos());
+		if (!fire) return;
+		const glm::vec2 at = fire->Pos;
+		const std::string name = fire->Name;
+		{ TribeContext ctx = Context(); ClanCampfire::PullDown(ctx, &at); }
+		const float fuel = HasFire() ? FireFuel() : Config.FireHeat;
+		Config.Economy.Camp = at - glm::vec2(1.5f, 0.0f);   // (FirePos is the camp + 1.5 m in x)
+		if (ExplorationState& x = m_ExplorePart.State(); !x.Moves.empty()) x.Moves.back().To = Config.Economy.Camp;   // (the last move ends at the fire: SimQA's camp)
+		if (m_ExplorePart.Height()) Config.Economy.CampY = m_ExplorePart.Height()(at.x, at.y);
+		BuildFire(fuel);
+		for (TribeMember& m : m_Members) { m.HasSpot = false; m.SpotTries = 0; }
+		ClanEvent("fire");
+		TellClan("lights the campfire at " + name + ": the camp gathers round it");   // ("lights the campfire": the words of the old way, editor_demo_h3 reads them)
+	}
+
 	std::string Tribe::Report() const
 	{
 		std::string s = "store:";
@@ -2496,7 +2532,7 @@ namespace GB
 		if (!m_Colony->Designations.Empty()) j["designations"] = Json::parse(m_Colony->Designations.ToJson());   // T270 (only with a mark or a queue of sites)
 		if (!m_Colony->WorkTable.Empty()) j["priorities"] = Json::parse(m_Colony->WorkTable.ToJson());   // T306 (only with a table)
 		if (!m_Colony->WorkTable.Posts().Empty()) j["posts"] = Json::parse(m_Colony->WorkTable.Posts().ToJson());   // T424 (only with a post)
-		if (!m_Colony->Goals.Empty()) j["stock"] = Json::parse(m_Colony->Goals.ToJson());   // T307 (only with a goal)
+		if (!m_Colony->Goals.Empty() || m_Colony->Goals.Seeded()) j["stock"] = Json::parse(m_Colony->Goals.ToJson());   // T307 (only with a goal; T464: or once the suggested ones were set)
 		if (!m_Colony->Zones.Empty()) j["farmzones"] = Json::parse(m_Colony->Zones.ToJson());   // T280 (only with a zone)
 		if (!m_Colony->Works.Empty()) j["earthworks"] = Json::parse(m_Colony->Works.ToJson());   // (only with a work)
 		if (!m_Colony->Research.Empty()) j["research"] = Json::parse(m_Colony->Research.ToJson());   // T324 (only with a queue; T412: or a research post)

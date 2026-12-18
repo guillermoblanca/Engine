@@ -267,6 +267,33 @@ namespace GB
 					}
 					if (!(e = rs.Unknown()).empty()) return e;
 				}
+				if (r.Has("forage"))   // D114 (ForageRules)
+				{
+					const Json& fo = (*p)["forage"];
+					if (!fo.is_object()) return "economy: farming forage must be an object";
+					ForageRules& k = x.Forage;
+					Reader rf{ fo, "farming forage", {} };
+					if (!(e = rf.Float("seconds", k.Seconds, 0.5f, 600.0f)).empty() || !(e = rf.Int("searches", k.Searches, 1, 50)).empty() || !(e = rf.Float("radius", k.Radius, 0.0f, 50.0f)).empty()) return e;
+					if (rf.Has("biomes"))
+					{
+						const Json& b = fo["biomes"];
+						if (!b.is_object()) return "economy: farming forage biomes must be an object of biome -> { seed: chance }";
+						k.Biomes.clear();
+						for (const auto& [biome, table] : b.items())
+						{
+							if (biome.empty() || !table.is_object()) return "economy: farming forage biomes " + biome + " must be an object of seed -> chance";
+							float sum = 0.0f;
+							for (const auto& [seed, c] : table.items())
+							{
+								if (seed.empty() || !c.is_number() || c.get<float>() <= 0.0f || c.get<float>() > 1.0f) return "economy: farming forage biomes " + biome + " " + seed + " must be a chance over 0 up to 1";
+								k.Biomes[biome][seed] = c.get<float>();
+								sum += c.get<float>();
+							}
+							if (sum > 1.0001f) return "economy: farming forage biomes " + biome + ": the chances sum over 1";
+						}
+					}
+					if (!(e = rf.Unknown()).empty()) return e;
+				}
 				if (r.Has("offset"))
 				{
 					const Json& o = (*p)["offset"];
@@ -446,6 +473,12 @@ namespace GB
 			Json a = Json::object();
 			for (const auto& [item, g] : k.Amend) a[item] = Rounded(g);
 			f["soil"]["amend"] = a;
+		}
+		if (m.Forage.On())   // D114 (only when the data says so)
+		{
+			Json b = Json::object();
+			for (const auto& [biome, table] : m.Forage.Biomes) { Json t = Json::object(); for (const auto& [seed, chance] : table) t[seed] = Rounded(chance); b[biome] = t; }
+			f["forage"] = Json{ { "seconds", Rounded(m.Forage.Seconds) }, { "searches", m.Forage.Searches }, { "radius", Rounded(m.Forage.Radius) }, { "biomes", b } };
 		}
 		for (const auto& [id, crop] : r.Crops)
 		{

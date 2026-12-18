@@ -14,7 +14,9 @@
 #include "GB/Log.h"
 #include "GB/Visual/VisualDefs.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -150,22 +152,25 @@ namespace GB::Editor
 	std::string EditorApp::PickSelectable(const Ray& ray) const
 	{
 		std::string picked = PickActor(ray);
-		if (picked.empty())
-		{
-			// U2, T261: the nearest along the ray of a building's box, an animal and a node's look: a node in front of a building is the node (a
-			// building's box is 3 m high over its whole footprint, more than a pit or a low shelter shows)
-			float areaAt = 1e30f, nodeAt = 1e30f;
-			const std::string area = PickArea(ray, &areaAt), node = PickNode(ray, &nodeAt);
-			picked = !node.empty() && (area.empty() || nodeAt <= areaAt) ? node : area;
-		}
-		if (picked.empty())
-			if (const GB::Entity* e = m_SceneEditor.World().Find(m_SceneEditor.Pick(ray)))
-			{
-				// a part of a building (its walls, its roof) picks the building: the nearest ancestor with abilities
-				for (const GB::Entity* at = e; at && picked.empty(); at = at->Parent != NullEntity ? m_SceneEditor.World().Find(at->Parent) : nullptr)
-					if (m_Gameplay.Find(at->Name)) picked = at->Name;
-			}
-		return picked;
+		if (!picked.empty()) return picked;
+		// U2, T261: the nearest along the ray of a building's box, an animal and a node's look: a node in front of a building is the node (a
+		// building's box is 3 m high over its whole footprint, more than a pit or a low shelter shows)
+		float areaAt = 1e30f, nodeAt = 1e30f;
+		const std::string area = PickArea(ray, &areaAt), node = PickNode(ray, &nodeAt);
+		picked = !node.empty() && (area.empty() || nodeAt <= areaAt) ? node : area;
+		const float pickedAt = picked.empty() ? 1e30f : picked == node ? nodeAt : areaAt;
+		// the scene's first hit along the ray (T458: a tree by its drawn shape)
+		const std::vector<SceneEditor::PickHit> hits = m_SceneEditor.PickAll(ray);
+		const GB::Entity* e = hits.empty() ? nullptr : m_SceneEditor.World().Find(hits.front().Id);
+		if (!e) return picked;
+		// a part of a building (its walls, its roof) or of a node (a tree's crown) picks it: the nearest ancestor with abilities
+		std::string owner;
+		for (const GB::Entity* at = e; at && owner.empty(); at = at->Parent != NullEntity ? m_SceneEditor.World().Find(at->Parent) : nullptr)
+			if (m_Gameplay.Find(at->Name)) owner = at->Name;
+		// T458: a tree or a rock of the scenery in front of a node or a building is what the mouse is on: nothing to select (the radial's
+		// PickSceneryTree takes it), not the node behind it
+		if (owner.empty() && e->Prop && hits.front().T < pickedAt) return {};
+		return picked.empty() ? owner : picked;
 	}
 
 	std::string EditorApp::PickSceneryTree(const Ray& ray) const
@@ -391,6 +396,23 @@ namespace GB::Editor
 	{
 		m_FreeSelected = PickSelectable(ray);   // the card and the bubble of the free mode (SelectionView.cpp)
 		const std::string actor = PickActor(ray);   // a character under the cursor wins over the scene behind it
+		// T448: the camp's pile and a stockpile of the colony's clan are no entity (TribeVisuals draws them): one under the click opens the clan's
+		// inventory filtered to it (ColonyInventory.cpp). It wins over a node (a tree's box and its slack reach over the low heap beside it), not
+		// over a building nearer along the ray
+		std::string place;
+		float storeAt = 1e30f;
+		if (actor.empty() && ColonyScreen() && PickColonyStore(ray, place, &storeAt))
+		{
+			float areaAt = 1e30f;
+			PickArea(ray, &areaAt);
+			if (storeAt <= areaAt)
+			{
+				m_FreeSelected.clear();
+				m_UiCommands.push_back("colony inventory place " + place);
+				m_SceneEditor.Select(NullEntity);
+				return;
+			}
+		}
 		if (!actor.empty()) SelectActor(actor, false);
 		else if (m_Observer.On) m_SceneEditor.Select(NullEntity);   // T261: the god's screen and the observer pick as the game does: what has a card, with its ring (DrawArea); the editor's glow (and Delete) stays off the scenery's rocks and trees
 		else
@@ -414,6 +436,32 @@ namespace GB::Editor
 			if (m_Game.Active) m_Game.Selected = PickSelectable(ray);
 			else ClickSelect(ray);
 			return { true, "picked " + (selected.empty() ? std::string("nothing") : selected) + "; highlighted " + highlighted() };
+		}
+		if (a[0] == "ray" && a.size() >= 3)   // T458: what the scene's pick meets along the ray through that pixel, the first first, and the ground
+		{
+			const glm::vec2 px(static_cast<float>(std::atof(a[1].c_str())), static_cast<float>(std::atof(a[2].c_str())));
+			const Ray ray = ScreenRay(m_Camera, px / size, aspect);
+			float ground = 0.0f;
+			auto start = std::chrono::steady_clock::now();
+			const std::vector<SceneEditor::PickHit> hits = m_SceneEditor.PickAll(ray, &ground);
+			const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+			start = std::chrono::steady_clock::now();
+			const std::string click = PickSelectable(ray);   // (what the whole left click costs, and picks)
+			const double clickMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+			char buf[200];
+			std::snprintf(buf, sizeof buf, "ray (%.1f %.1f %.1f) dir (%.3f %.3f %.3f), scene %.2f ms, click %.2f ms picks '", ray.Origin.x, ray.Origin.y, ray.Origin.z, ray.Dir.x, ray.Dir.y, ray.Dir.z, ms, clickMs);
+			std::string s = buf + click + "'; ground at " + (ground < 1e29f ? std::to_string(static_cast<int>(std::lround(ground))) + " m" : std::string("none")) + "; hits:";
+			for (size_t i = 0; i < hits.size() && i < 6; ++i)
+			{
+				const GB::Entity* e = m_SceneEditor.World().Find(hits[i].Id);
+				const glm::vec3 at = glm::vec3(m_SceneEditor.World().WorldMatrix(hits[i].Id)[3]);
+				glm::vec2 foot(-1.0f);
+				ProjectToScreen(m_Camera.GetProjection(aspect) * m_Camera.GetView(), at, size, foot);
+				std::snprintf(buf, sizeof buf, " [#%u %s t %.1f at (%.1f %.1f %.1f) foot px (%.0f %.0f)]", static_cast<unsigned>(hits[i].Id), e ? e->Name.c_str() : "?", hits[i].T, at.x, at.y, at.z, foot.x, foot.y);
+				s += buf;
+			}
+			if (hits.empty()) s += " none";
+			return { true, s };
 		}
 		if (a[0] == "probe")
 		{

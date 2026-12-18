@@ -194,81 +194,84 @@ namespace GB
 		} };
 		auto bestMaking = [&](const std::string& tag, int above, bool& known) { return BestToolRecipe(*in.Recipes, *in.Items, tag, above, toolQuery, known); };
 
-		// 1) the tool of a trade a member lacks: the member makes it itself ("craft" job), but what it is made of is planned here
-		std::map<std::string, int> lacking;
-		for (const ProductionMember& m : in.Members)
+		if (!in.AskedOnly)   // T464: the player's clan of the colony makes no tool, basket nor hoe of its own (ColonyAutonomy.h)
 		{
-			if (m.Dead || !m.Bag) continue;
-			const auto role = Config.Roles.find(m.Role);
-			if (role == Config.Roles.end() || role->second.Tool.empty()) continue;
-			if (m.Bag->CountTagged(*in.Items, role->second.ToolTag) == 0) ++lacking[role->second.Tool];
-		}
-		for (const auto& [tool, n] : lacking) out.push_back({ tool, n, std::to_string(n) + " of the clan lack a " + tool, false });
-
-		// 2) a better tool of a member's trade, once the clan knows how to make one (a flint axe for a woodcutter with a stone one)
-		if (p.Upgrade)
-		{
-			std::map<std::string, int> better;
+			// 1) the tool of a trade a member lacks: the member makes it itself ("craft" job), but what it is made of is planned here
+			std::map<std::string, int> lacking;
 			for (const ProductionMember& m : in.Members)
 			{
 				if (m.Dead || !m.Bag) continue;
 				const auto role = Config.Roles.find(m.Role);
-				if (role == Config.Roles.end() || role->second.ToolTag.empty()) continue;
-				const ItemDef* mine = m.Bag->BestTool(*in.Items, role->second.ToolTag);
-				if (!mine) continue;   // (it lacks one: that is 1)
-				bool known = false;
-				if (const Recipe* r = bestMaking(role->second.ToolTag, mine->Power, known); r && known) ++better[r->Output];
+				if (role == Config.Roles.end() || role->second.Tool.empty()) continue;
+				if (m.Bag->CountTagged(*in.Items, role->second.ToolTag) == 0) ++lacking[role->second.Tool];
 			}
-			for (const auto& [tool, n] : better) out.push_back({ tool, n, std::to_string(n) + " of the clan could use a " + tool });
-		}
+			for (const auto& [tool, n] : lacking) out.push_back({ tool, n, std::to_string(n) + " of the clan lack a " + tool, false });
 
-		// 3) a container (a basket) for each member that carries none: more is carried per trip (E11)
-		if (p.ContainersPerMember > 0.0f)
-		{
-			int without = 0;
-			for (const ProductionMember& m : in.Members) if (!m.Dead && m.Bag && !m.Bag->BestContainer(*in.Items)) ++without;
-			const ItemDef* best = nullptr;
-			const Recipe* recipe = nullptr;
-			// an input the clan can come by: in the store, from a node, or made where it can make it (leather wants a tannery: without one, the basket)
-			auto obtainable = [&](const std::string& item, int pass)
+			// 2) a better tool of a member's trade, once the clan knows how to make one (a flint axe for a woodcutter with a stone one)
+			if (p.Upgrade)
 			{
-				if (in.Store->Count(item) > 0) return true;
-				for (const auto& [kind, node] : *in.Nodes) if (node.Item == item) return true;
-				for (const std::string& rid : ids)
-					if (const Recipe* q = in.Recipes->Find(rid); q && q->Output == item && in.Station(q->Station) && (pass == 1 || in.Known(*q))) return true;
-				return false;
-			};
-			for (int pass = 0; pass < 2 && !best; ++pass)
-				for (const std::string& id : ids)
+				std::map<std::string, int> better;
+				for (const ProductionMember& m : in.Members)
 				{
-					const Recipe* r = in.Recipes->Find(id);
-					const ItemDef* d = r ? in.Items->Find(r->Output) : nullptr;
-					if (!d || !Tagged(*d, "Item.Container") || !in.Station(r->Station) || (pass == 0 && !in.Known(*r))) continue;
-					if (!std::all_of(r->Inputs.begin(), r->Inputs.end(), [&](const auto& in) { return obtainable(in.first, pass); })) continue;
-					if (!best || d->BagSlots > best->BagSlots) { best = d; recipe = r; }
+					if (m.Dead || !m.Bag) continue;
+					const auto role = Config.Roles.find(m.Role);
+					if (role == Config.Roles.end() || role->second.ToolTag.empty()) continue;
+					const ItemDef* mine = m.Bag->BestTool(*in.Items, role->second.ToolTag);
+					if (!mine) continue;   // (it lacks one: that is 1)
+					bool known = false;
+					if (const Recipe* r = bestMaking(role->second.ToolTag, mine->Power, known); r && known) ++better[r->Output];
 				}
-			const int units = static_cast<int>(std::ceil(static_cast<float>(without) * p.ContainersPerMember - 1e-4f));
-			if (best && recipe && units > 0) out.push_back({ best->Id, units, std::to_string(without) + " of the clan carry no container" });
-		}
-
-		// 4) the farm tool (a hoe) once there is a field to till, or the clan could mark one out (it knows how and has seeds)
-		const FarmRules& farm = Config.Econ.Farming;
-		if (!farm.ToolTag.empty())
-		{
-			bool farming = in.Fields > 0;
-			if (!farming && in.Fields < in.FieldsWanted)
-			{
-				bool seeds = false, can = false;
-				for (const auto& [id, crop] : Config.Econ.Crops) seeds = seeds || in.Stored(crop.Seed) > 0;
-				for (const ProductionMember& m : in.Members) can = can || (!m.Dead && m.Bag && m.CanFarm);
-				farming = seeds && can;
+				for (const auto& [tool, n] : better) out.push_back({ tool, n, std::to_string(n) + " of the clan could use a " + tool });
 			}
-			if (farming)
+
+			// 3) a container (a basket) for each member that carries none: more is carried per trip (E11)
+			if (p.ContainersPerMember > 0.0f)
 			{
-				int hoes = in.Store->CountTagged(*in.Items, farm.ToolTag);
-				for (const ProductionMember& m : in.Members) if (!m.Dead && m.Bag) hoes += m.Bag->CountTagged(*in.Items, farm.ToolTag);
-				bool known = false;
-				if (const Recipe* r = bestMaking(farm.ToolTag, -1, known); r && hoes == 0) out.push_back({ r->Output, 1, "the field needs a " + r->Output });
+				int without = 0;
+				for (const ProductionMember& m : in.Members) if (!m.Dead && m.Bag && !m.Bag->BestContainer(*in.Items)) ++without;
+				const ItemDef* best = nullptr;
+				const Recipe* recipe = nullptr;
+				// an input the clan can come by: in the store, from a node, or made where it can make it (leather wants a tannery: without one, the basket)
+				auto obtainable = [&](const std::string& item, int pass)
+				{
+					if (in.Store->Count(item) > 0) return true;
+					for (const auto& [kind, node] : *in.Nodes) if (node.Item == item) return true;
+					for (const std::string& rid : ids)
+						if (const Recipe* q = in.Recipes->Find(rid); q && q->Output == item && in.Station(q->Station) && (pass == 1 || in.Known(*q))) return true;
+					return false;
+				};
+				for (int pass = 0; pass < 2 && !best; ++pass)
+					for (const std::string& id : ids)
+					{
+						const Recipe* r = in.Recipes->Find(id);
+						const ItemDef* d = r ? in.Items->Find(r->Output) : nullptr;
+						if (!d || !Tagged(*d, "Item.Container") || !in.Station(r->Station) || (pass == 0 && !in.Known(*r))) continue;
+						if (!std::all_of(r->Inputs.begin(), r->Inputs.end(), [&](const auto& in) { return obtainable(in.first, pass); })) continue;
+						if (!best || d->BagSlots > best->BagSlots) { best = d; recipe = r; }
+					}
+				const int units = static_cast<int>(std::ceil(static_cast<float>(without) * p.ContainersPerMember - 1e-4f));
+				if (best && recipe && units > 0) out.push_back({ best->Id, units, std::to_string(without) + " of the clan carry no container" });
+			}
+
+			// 4) the farm tool (a hoe) once there is a field to till, or the clan could mark one out (it knows how and has seeds)
+			const FarmRules& farm = Config.Econ.Farming;
+			if (!farm.ToolTag.empty())
+			{
+				bool farming = in.Fields > 0;
+				if (!farming && in.Fields < in.FieldsWanted)
+				{
+					bool seeds = false, can = false;
+					for (const auto& [id, crop] : Config.Econ.Crops) seeds = seeds || in.Stored(crop.Seed) > 0;
+					for (const ProductionMember& m : in.Members) can = can || (!m.Dead && m.Bag && m.CanFarm);
+					farming = seeds && can;
+				}
+				if (farming)
+				{
+					int hoes = in.Store->CountTagged(*in.Items, farm.ToolTag);
+					for (const ProductionMember& m : in.Members) if (!m.Dead && m.Bag) hoes += m.Bag->CountTagged(*in.Items, farm.ToolTag);
+					bool known = false;
+					if (const Recipe* r = bestMaking(farm.ToolTag, -1, known); r && hoes == 0) out.push_back({ r->Output, 1, "the field needs a " + r->Output });
+				}
 			}
 		}
 
@@ -278,9 +281,9 @@ namespace GB
 
 		in.Asked(out);   // T307: the stock goals of the player (StockGoals.h); TL4: the count and forever orders of the workshops (Workshops.h)
 
-		// 6) the intermediates the store keeps (cordage: so that what needs it can be made, or tried, at once)
+		// 6) the intermediates the store keeps (cordage: so that what needs it can be made, or tried, at once; T464: not the player's clan of the colony)
 		for (const auto& [item, n] : p.Stock)
-			if (n > 0) out.push_back({ item, n, "the store keeps " + std::to_string(n) + " " + item });
+			if (n > 0 && !in.AskedOnly) out.push_back({ item, n, "the store keeps " + std::to_string(n) + " " + item });
 
 		// 7) preserving (E6): perishable food above PreserveAbove x its stock target is turned into something that keeps longer, when a known recipe
 		// and its station allow (berries -> dried berries at the drying rack); of several, the one whose output keeps longest (meat: smoked before

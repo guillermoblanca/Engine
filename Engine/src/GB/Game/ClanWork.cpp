@@ -6,7 +6,9 @@
 #include "GB/AI/Memory.h"
 #include "GB/AI/Needs.h"
 #include "GB/AI/Utility.h"
+#include "GB/Game/ClanCampfire.h"
 #include "GB/Game/ClanLogistics.h"
+#include "GB/Game/ColonyAutonomy.h"
 #include "GB/Game/ColonyDesignations.h"
 #include "GB/Game/ColonyObey.h"
 #include "GB/Game/StockKeeper.h"
@@ -210,7 +212,7 @@ namespace GB
 		};
 
 		// T239: a calling goes first (the oldest one), with the review's gates: its tool, and the last hands of an essential trade stay (TribeBias.h)
-		if (TribeMember* called = bias.Callings.empty() ? nullptr : PickCalling(bias, flexible, [&](const TribeMember& m, const std::string& role)
+		if (TribeMember* called = bias.Callings.empty() || !ColonyAutonomy::OwnTrades(ctx) ? nullptr : PickCalling(bias, flexible, [&](const TribeMember& m, const std::string& role)
 			{ const auto own = ctx.Config.Roles.find(m.Role); return canTake(m, role) && actual[m.Role] > (own == ctx.Config.Roles.end() ? 0 : own->second.Min); })) { change(*called, bias.Callings.at(called->Name).Role, "a calling: it dreamt of it"); return true; }
 
 		// N3: a young member takes up its household's trade, from its mother (else its father), with a part of what the parent knows of it
@@ -229,6 +231,7 @@ namespace GB
 			change(*m, parent->Role, "learnt at home from " + parent->Name);
 			return true;
 		}
+		if (!ColonyAutonomy::OwnTrades(ctx)) return false;   // T464: in the player's clan the trade stays a suggestion: only the player changes it (ColonyAutonomy.h)
 		// N3: how much of a trade's work lies near a member's house (0..1 over the trades): it leans to the trade its home ground is good for
 		auto nearHome = [&](const TribeMember& m)
 		{
@@ -314,6 +317,8 @@ namespace GB
 			++alive;
 			for (const ItemSlot& s : m.Body->Bag().Stacks()) carried[s.Id] += s.Count;
 		}
+		ColonyAutonomy::Seed(ctx);   // T464: the suggested stock goals of the player's clan, once at its founding (ColonyAutonomy.h)
+		const bool own = ColonyAutonomy::OwnStock(ctx);   // T464: false in the player's clan of the colony: only what the player asked
 		ctx.WorkDo->PlanEconomy();   // H18: the production plan of now (its raw shortages are wanted by the gather jobs below)
 		m_Board.Begin();
 		if (alive > 0)
@@ -328,9 +333,9 @@ namespace GB
 			for (const auto& [item, kind] : kindOf)
 			{
 				if (ctx.Store.Count(item) >= ctx.Do.StoreCap(item)) continue;
-				float wanted = ctx.WorkDo->StockFor(item, ctx.Members.size());
+				float wanted = own ? ctx.WorkDo->StockFor(item, ctx.Members.size()) : 0.0f;   // (T464: the player's clan has no stock table of its own)
 				std::string extra;
-				if (const float traded = TradeTarget(ctx.Logistics.State().Trade, item, wanted); traded != wanted)
+				if (const float traded = own ? TradeTarget(ctx.Logistics.State().Trade, item, wanted) : wanted; traded != wanted)
 				{
 					extra = traded > wanted ? " (with what the clan trades away)" : " (the rest comes by trade)";
 					wanted = traded;
@@ -340,18 +345,18 @@ namespace GB
 					wanted = static_cast<float>(ctx.Store.Count(item) + raw->second);   // H18: what the production chains need of it
 					extra = " (with what the clan wants to make)";
 				}
-				if (const auto u = rules.Upkeep.find(item); u != rules.Upkeep.end() && u->second > 0.0f) { wanted += u->second * static_cast<float>(alive); extra = " (with the upkeep of the camp)"; }
-				if (item == fuel && ctx.Do.HasFire()) { wanted += rules.FireWood; extra += " (and the campfire)"; }
+				if (const auto u = rules.Upkeep.find(item); own && u != rules.Upkeep.end() && u->second > 0.0f) { wanted += u->second * static_cast<float>(alive); extra = " (with the upkeep of the camp)"; }
+				if (own && item == fuel && ctx.Do.HasFire()) { wanted += rules.FireWood; extra += " (and the campfire)"; }
 				if (ctx.Do.IsFood(item) && ctx.WorkDo->FoodCeilingReached()) continue;   // T359 (N2): days of food enough: no food gathering (GB/Game/FoodCeiling.h)
 				// the pyramid: a clan wants the days of food it lives on in hand, whatever the stock table says of it
-				if (ctx.Do.IsFood(item))
+				if (own && ctx.Do.IsFood(item))
 				{
 					const float winter = ctx.World.Items->Find(item) ? WinterStockDays(ctx.Config.Econ, ctx.Config.Seasons, ctx.Do.WorldSeconds(), *ctx.World.Items->Find(item), ctx.Config.Econ.Main().SpoilRate * ctx.WorkDo->StoreKeep()) : 0.0f;   // W1
 					const float days = std::min(ctx.WorkDo->FoodUnitsFor(item, rules.SurvivalDays + winter, static_cast<float>(alive)), static_cast<float>(ctx.Do.StoreCap(item)));   // T346: in what it sates
 					if (days > wanted) { wanted = days; extra += " (the days of food the clan lives on)"; }
 				}
 				const float have = static_cast<float>(ctx.Do.Stored(item) + carried[item]);   // (H18: the stockpiles count too)
-				if (have >= wanted) continue;
+				if (have >= wanted || wanted <= 0.0f) continue;
 				const float need = std::clamp(1.0f - have / wanted, 0.0f, 1.0f);
 				const int slots = std::clamp(static_cast<int>(std::ceil((wanted - have) / rules.SlotUnits)), 1, std::max(1, rules.MaxSlots));
 				char why[128];
@@ -362,7 +367,7 @@ namespace GB
 			std::map<std::string, int> lacking;
 			for (const TribeMember& m : ctx.Members)
 			{
-				if (m.Dead || !m.Body) continue;
+				if (m.Dead || !m.Body || !own) continue;   // (T464: the player asks for tools: a goal or a workshop's order)
 				const auto role = ctx.Config.Roles.find(m.Role);
 				if (role == ctx.Config.Roles.end() || role->second.Tool.empty()) continue;
 				if (m.Body->Bag().CountTagged(*ctx.World.Items, role->second.ToolTag) == 0) ++lacking[role->second.Tool];
@@ -370,7 +375,7 @@ namespace GB
 			for (const auto& [tool, n] : lacking)
 				m_Board.Post("craft", tool, ctx.Do.SkillFamilyOf("craft"), static_cast<float>(n), priority("craft"), n, std::to_string(n) + " of the clan lack a " + tool, ctx.Time, rules);
 			// the campfire: to light once the tools are made and the store can pay for it, to feed when it runs low
-			if (!ctx.Do.HasFire() && ctx.WorkDo->ToolsReady() && ctx.Store.Count("wood") >= 4 && ctx.Store.Count("stone") >= 3)
+			if (!ctx.Do.HasFire() && !ClanCampfire::Def(ctx.World.Buildings) && ctx.WorkDo->ToolsReady() && ctx.Store.Count("wood") >= 4 && ctx.Store.Count("stone") >= 3)
 				m_Board.Post("fire", ctx.Config.FireName, ctx.Do.SkillFamilyOf("fire"), 1.0f, priority("fire"), 1, "the tools are ready and the store can pay for the campfire", ctx.Time, rules);
 			if (ctx.Do.HasFire() && ctx.WorkDo->FireFuel() <= ctx.Config.StokeBelow)
 			{
@@ -384,7 +389,7 @@ namespace GB
 		}
 		if (alive > 0) ctx.WorkDo->PostEconomyJobs();   // H18: make, farm and haul (TribeEconomy.cpp)
 		ctx.WorkDo->PostExpedition();   // H12: a party forming or out (TribeExplore.cpp)
-		if (alive > 0) ctx.WorkDo->PostConflictJobs();   // H14: hunts (TribeConflict.cpp)
+		if (alive > 0 && own) ctx.WorkDo->PostConflictJobs();   // H14: hunts (TribeConflict.cpp; T464: not the player's clan's own: a goal of meat posts its hunt)
 		ctx.Colony.Designations.Post(ctx);   // T270: the nodes the player marked (ColonyDesignations.h)
 		ctx.WorkDo->PostStockGoals();   // T307: the hunts of a stock goal (StockGoals.h)
 		StockKeeper::Post(ctx);   // T424: the goals a node gives, as the player's work (the colony only: StockKeeper.h)

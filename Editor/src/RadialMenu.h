@@ -139,6 +139,9 @@ namespace GB::Editor
 		bool TransplantFailed = false;
 		bool TransplantHeld = false;      // `colony transplant cursor <x> <z>`: where the mouse would be (the captures)
 		glm::vec2 TransplantCursor{ 0.0f };
+		// D111: `colony demolish <building>|off` (the sheet's or the radial's "Pull down"): the building whose sheet asks to confirm ("" none);
+		// the confirm queues `game demolish <building>`
+		std::string Demolish;
 		// T371 (D90 B2): `colony focus <thing>` (the [see] of a person's house and post): the camera went there and the building is ringed until
 		// FlashUntil (ImGui's clock); the last post seen of each person this session (not saved: the game has no history of where each one works)
 		std::string Flash;

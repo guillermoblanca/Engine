@@ -114,6 +114,7 @@ namespace GB
 		std::function<float(const std::string&)> Nutrition;             // what a unit sates (FoodStock::Nutrition)
 		std::function<float(const std::string&)> Meals;                 // ... in plain meals (FoodStock::Meals)
 		std::function<void(std::vector<ProductionWant>&)> Asked;        // the player's orders, after the demand (stock goals T307, workshops TL4)
+		bool AskedOnly = false;   // T464 (ColonyAutonomy.h): the player's clan of the colony wants only the sites' demand and what the player asked (no tool, basket, hoe nor kept intermediate of its own)
 		// only for the plan (PlanProductionNow):
 		std::function<void(std::map<std::string, int>&)> Unreserve;     // takes out of the stock what the workshops' inputs reserve (TL2)
 		std::function<bool(const Recipe&)> Learnable;                   // ProductionQuery::Learnable

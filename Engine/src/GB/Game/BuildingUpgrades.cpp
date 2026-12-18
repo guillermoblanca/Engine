@@ -6,6 +6,7 @@
 #include "GB/Game/TribeContext.h"
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/GameplayWorld.h"
+#include "GB/Gameplay/Items.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +17,7 @@ namespace GB
 	namespace
 	{
 		bool KeepsFood(const BuildingDef& d) { return d.Works.empty() && (d.FoodCap > 0 || (d.Keep < 1.0f && (d.StoreCap > 0 || !d.Store.empty()))); }
+		const std::string kReplaces = "Replaces.";   // D111: the attribute of a new site that replaces a building moved ("Replaces.<old>" = 1)
 
 	}
 
@@ -169,7 +171,91 @@ namespace GB
 				ctx.World.Gameplay->Remove(old);   // (what it held lies by the fire: ClanStores::Reconcile)
 			}
 			if (!down.empty()) ctx.ColonyDo->ForgetPlacements();
-			return static_cast<int>(down.size());
+			// D111: a building moved: its new site stands, so the old one comes down (half back, as Demolish) and the link goes
+			std::vector<std::pair<std::string, std::string>> moved;   // new, old
+			{
+				const TribePlacedList placed = ctx.Do.Placements();
+				for (const TribePlaced& n : placed)
+					if (n.State.Done)
+						if (const AbilitySystemComponent* a = ctx.World.Gameplay->Find(n.Name))
+							for (const AttributeSet::Attribute& at : a->Attributes().All())
+								if (at.Name.rfind(kReplaces, 0) == 0 && at.Base > 0.5f) moved.emplace_back(n.Name, at.Name.substr(std::string(kReplaces).size()));
+			}
+			for (const auto& [now, old] : moved)
+			{
+				if (AbilitySystemComponent* a = ctx.World.Gameplay->Find(now)) a->Attributes().SetBase(kReplaces + old, 0.0f);
+				std::map<std::string, int> back;
+				if (Demolish(ctx, old, &back).empty()) Stamp(ctx, "the clan has moved " + old + ": " + now + " stands");
+			}
+			return static_cast<int>(down.size() + moved.size());
+		}
+
+		std::map<std::string, int> Refund(const TribeContext& ctx, const std::string& site)
+		{
+			std::map<std::string, int> out;
+			const AbilitySystemComponent* a = ctx.World.Gameplay ? ctx.World.Gameplay->Find(site) : nullptr;
+			if (!a) return out;
+			std::map<std::string, float> built;
+			for (const AttributeSet::Attribute& at : a->Attributes().All())
+				if (at.Name.rfind("Built.", 0) == 0 && at.Name.find('.', 6) == std::string::npos)   // ("Built.walls.<item>" is already in "Built.<item>")
+					built[at.Name.substr(6)] += at.Base;
+			if (built.empty())
+				for (const TribePlaced& p : ctx.Do.Placements())
+					if (p.Name == site && p.Def)
+						for (const auto& [item, n] : p.Def->TotalNeeds()) built[item] += static_cast<float>(n);
+			for (const auto& [item, n] : built)
+				if (const int half = static_cast<int>(std::floor(n * 0.5f + 1e-3f)); half > 0) out[item] = half;
+			return out;
+		}
+
+		std::string Demolish(TribeContext& ctx, const std::string& site, std::map<std::string, int>* returned)
+		{
+			if (!ctx.World.Buildings || !ctx.World.Entities || !ctx.World.Gameplay || !ctx.World.Items) return "no buildings";
+			const TribePlacedList placed = ctx.Do.Placements();
+			const TribePlaced* found = nullptr;
+			for (const TribePlaced& p : placed) if (p.Name == site) found = &p;
+			if (!found || !found->Def) return "no such building";
+			if (!found->State.Done) return "it is a site: call it off instead";
+			if (found->Def->Fire) return "it is the clan's fire: raise a campfire elsewhere and this one goes cold";
+			for (const TribePlaced& p : placed)
+				if (!p.State.Done && p.Def && RebuildsOn(*p.Def, p.Pos, *found->Def, found->Pos) && UpgradeCovers(*p.Def, *found->Def)) return "it is being rebuilt";
+			const std::map<std::string, int> back = Refund(ctx, site);
+			std::string text;
+			for (const auto& [item, n] : back)
+			{
+				const int in = ctx.World.Items->Find(item) ? ctx.Store.Add(*ctx.World.Items, item, n) : 0;
+				if (in > 0 && returned) (*returned)[item] += in;
+				if (in > 0) text += (text.empty() ? "" : ", ") + std::to_string(in) + " " + item;
+			}
+			if (const EntityId e = ctx.World.Entities->FindByName(site); e != NullEntity) ctx.World.Entities->Destroy(e);
+			ctx.World.Gameplay->Remove(site);   // (what it held lies by the fire: ClanStores::Reconcile; its household finds another roof: Households)
+			ctx.ColonyDo->ForgetPlacements();
+			Stamp(ctx, "the clan pulls down " + site + (text.empty() ? std::string(" (nothing comes back)") : " (back to the store: " + text + ")"));
+			return {};
+		}
+
+		std::string MarkMove(TribeContext& ctx, const std::string& fresh, const std::string& old)
+		{
+			if (!ctx.World.Gameplay) return "no buildings";
+			AbilitySystemComponent* a = ctx.World.Gameplay->Find(fresh);
+			if (!a) return "no site called '" + fresh + "'";
+			if (!MovingTo(ctx, old).empty()) return old + " is being moved already";
+			const std::string key = kReplaces + old;
+			if (!a->Attributes().Has(key)) a->Attributes().Define(key, 0.0f, 0.0f, 1.0f);
+			a->Attributes().SetBase(key, 1.0f);
+			if (ctx.World.Entities)   // (the entity's copy too: the save writes the scene's components)
+				if (Entity* e = ctx.World.Entities->Find(ctx.World.Entities->FindByName(fresh))) e->Gameplay = a->ToComponent();
+			return {};
+		}
+
+		std::string MovingTo(const TribeContext& ctx, const std::string& old)
+		{
+			if (!ctx.World.Gameplay) return {};
+			const std::string key = kReplaces + old;
+			for (const TribePlaced& p : ctx.Do.Placements())
+				if (!p.State.Done)
+					if (const AbilitySystemComponent* a = ctx.World.Gameplay->Find(p.Name); a && a->Attributes().Has(key) && a->Attributes().Base(key) > 0.5f) return p.Name;
+			return {};
 		}
 	}
 }

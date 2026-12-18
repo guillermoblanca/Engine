@@ -11,6 +11,8 @@ settlement raise lore_stone
 economy give branch 20
 economy give reed 60
 game priority Ana knowledge 1
+# T464 (AUTONOMIA_Y_PROGRESION §10, decision 3): only a researcher (the post, or a seat of the lore stone) studies
+game post Ana researcher
 game priority Ana food 3
 game priority Ana fiber -
 game priority Biel fiber -
@@ -19,7 +21,8 @@ game research add basketry
 game order Ana use wild_fiber_grass_2
 advance 1200
 game order Ana use wild_fiber_grass_3
-advance 4800
+# (T464: the researcher chains her tries: the first, 23 %, is read at 60 s, between her first and second try)
+advance 2400
 qa expect "knowledge status Ana" "learning: basketry 23%"
 advance 24000
 qa expect "knowledge status Ana" "^Ana knows: basketry cordage"

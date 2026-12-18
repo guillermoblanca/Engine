@@ -59,11 +59,15 @@ namespace GB
 		// camp is when its first building with "settles" stands (BuildingDef::Settles: the hut, ARRANQUE_NOMADA §D3.8; any clan, the player's
 		// too), and a clan of the AI by itself when MigrationRules::Rooted finished buildings of its own stand (not while it is on the move).
 		void CheckSettled(TribeContext& ctx);
+		// T464 (GB/Game/ColonyAutonomy.h): the player calls the expedition for `item` ("" or why not); where one for it would go ("" none; `why`).
+		std::string Call(TribeContext& ctx, const std::string& item);
+		std::string RegionFor(const TribeContext& ctx, const std::string& item, std::string& why) const;
 
 	private:
 		void RefreshLore(const TribeContext& ctx);
 		bool ChooseExpeditionRegion(const TribeContext& ctx, const std::string& item, int& region, std::string& why) const;
 		void StepExpedition(TribeContext& ctx, float step);
+		void Begin(TribeContext& ctx, const std::string& item, int region, const std::string& why, bool prospect, bool asked);   // an expedition sets off forming (the clan's, prospectors or the player's)
 		void EndExpedition(TribeContext& ctx);
 		void CheckHome(TribeContext& ctx, float step);
 		void Settle(TribeContext& ctx, const std::string& why);   // the clan is settled from now on: the clan hears it ("settles for good at (x, z)" + why), the telemetry too ("settle")

@@ -333,6 +333,29 @@ int GBTest_colony_orders(int, char**)
 		Check(!v.Tribe_.Colony().Has("Ana") && !v.Tribe_.Colony().Has("Biel") && !v.Logged("drops the order"), "(g) the tuft spent, both orders end without a cut");
 	}
 
+	// ---- (h) D114: `forage <x> <z>` searches the ground there and brings what it finds to the store (GB/Game/SeedForage.h); with no forage in
+	// the data it is refused. No host biome here: the "default" table (one sure seed, so the count is known)
+	{
+		Village v;
+		v.Run(2.0f);
+		Check(!v.Order("Ana", "forage", { "3", "-2" }).Ok, "(h) with no forage in the data the order is refused");
+		ForageRules& f = v.Tribe_.Config.Econ.Farming.Forage;
+		f.Seconds = 2.0f;
+		f.Searches = 3;
+		f.Radius = 2.0f;
+		f.Biomes["default"] = { { "grain_seed", 1.0f } };
+		const int before = v.Tribe_.Store().Count("grain_seed");
+		const ColonyOrders::Reply r = v.Order("Ana", "forage", { "3", "-2" });
+		Check(r.Ok && v.Member("Ana").Job == "forage", "(h) Ana takes the order and goes to search");
+		Check(v.Tribe_.Colony().Line().find("Ana look for seeds at 3.0, -2.0") != std::string::npos, "(h) the line of the orders names it");
+		for (int i = 0; i < static_cast<int>(120.0f / dt) && v.Tribe_.Colony().Has("Ana"); ++i) v.Step();
+		const int found = v.Tribe_.Store().Count("grain_seed") - before;
+		std::printf("colony_orders: (h) forage brought %d grain seed to the store\n", found);
+		Check(!v.Tribe_.Colony().Has("Ana") && !v.Logged("drops the order"), "(h) the search ends without a cut");
+		Check(v.Logged("Ana (forager) finds a grain_seed on the ground"), "(h) a line says what it found");
+		Check(found == 3 && v.Body("Ana").Bag().Count("grain_seed") == 0, "(h) three searches, three seeds in the store");
+	}
+
 	if (failures == 0) std::printf("colony_orders: all checks passed\n");
 	return failures == 0 ? 0 : 1;
 }

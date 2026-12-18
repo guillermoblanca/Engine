@@ -117,6 +117,27 @@ namespace GB
 				}
 			}
 		}
+		if (const auto n = f.find("near"); n != f.end())   // D114
+		{
+			if (!n->is_object()) return "founding.near: expected an object of node -> { count, within }";
+			r.Near.clear();
+			for (const auto& [node, v] : n->items())
+			{
+				if (node.empty() || !v.is_object()) return "founding.near." + node + ": expected { count, within }";
+				FoundingRules::NearNode near;
+				if (!Int(v, "count", near.Count, 1, 20, error, "founding.near." + node) || !Num(v, "within", near.Within, 5.0f, 500.0f, error, "founding.near." + node)
+					|| !Num(v, "from", near.From, 0.0f, 500.0f, error, "founding.near." + node)) return error;
+				for (const auto& [key, unused] : v.items()) if (key != "count" && key != "within" && key != "from") return "founding.near." + node + " has no " + key;
+				if (near.Count < 1 || near.Within < 5.0f) return "founding.near." + node + ": count and within are both needed";
+				if (near.From >= near.Within) return "founding.near." + node + ": from must be under within";
+				r.Near[node] = near;
+			}
+		}
+		if (const auto g = f.find("goals"); g != f.end())   // T464
+		{
+			if (!Items(*g, r.Goals, error, "founding.goals")) return error;
+			for (const auto& [what, n] : r.Goals) if (n < 1) return "founding.goals." + what + ": expected a count from 1 to 1000";
+		}
 		live = std::move(r);
 		return {};
 	}
@@ -139,6 +160,18 @@ namespace GB
 			extra[std::to_string(n)] = e;
 		}
 		f["kit"] = { { "base", base }, { "fixed", fixed }, { "extra", extra } };
+		if (!r.Near.empty())   // D114 (only when the data says it)
+		{
+			OJson near = OJson::object();
+			for (const auto& [node, n] : r.Near) near[node] = { { "count", n.Count }, { "within", n.Within }, { "from", n.From } };
+			f["near"] = near;
+		}
+		if (!r.Goals.empty())   // T464 (only when the data says it)
+		{
+			OJson goals = OJson::object();
+			for (const auto& [what, n] : r.Goals) goals[what] = n;
+			f["goals"] = goals;
+		}
 		OJson doc;
 		doc["founding"] = f;
 		return doc.dump();

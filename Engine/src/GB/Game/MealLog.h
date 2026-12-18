@@ -24,6 +24,9 @@ namespace GB
 		// What a meal of `item` sates: what Tribe::Ate gives (the diet's nutrition of the food; `foodHunger` for one not listed, or with the
 		// social life off).
 		static float Nutrition(const DietRules& diet, bool social, int foodHunger, const std::string& item);
+		// D112 (P-A1): what a meal of `item` gives back to thirst: the diet's thirst of the food when it says one, else `foodThirst` (also with
+		// the social life off).
+		static float Thirst(const DietRules& diet, bool social, int foodThirst, const std::string& item);
 
 		void Record(const std::string& item, const std::string& source, float nutrition);
 		const std::map<std::string, Tally>& ByItem() const { return m_ByItem; }

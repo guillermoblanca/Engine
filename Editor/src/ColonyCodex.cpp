@@ -13,6 +13,7 @@
 #include "GameTheme.h"
 #include "SceneEditor.h"
 #include "UnknownTech.h"
+#include "GB/Game/ClanCampfire.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/StockGoals.h"
 #include "GB/Game/Tribe.h"
@@ -1220,7 +1221,9 @@ namespace GB::Editor
 				if (d == m_Buildings.Defs.end()) return;
 				const std::string key = "building:" + id;
 				add(key, 3.0f);
-				const bool begun = std::any_of(t.SettlementSites().begin(), t.SettlementSites().end(), [&](const Tribe::SettlementSite& s) { return buildingKey(s.Building) == key; });
+				// (SettlementSites() returns a copy: one list, not begin() of one copy and end() of another, which walked garbage into a bad_alloc)
+				const std::vector<Tribe::SettlementSite> sites = t.SettlementSites();
+				const bool begun = std::any_of(sites.begin(), sites.end(), [&](const Tribe::SettlementSite& s) { return buildingKey(s.Building) == key; });
 				if (begun) return;   // (its site's Missing says it)
 				const std::map<std::string, int> short_ = lacks(d->second.TotalNeeds());
 				c.Aims.push_back({ "build", key, short_ });
@@ -1242,8 +1245,12 @@ namespace GB::Editor
 			if (done == "fire" && !t.HasFire())
 			{
 				add("group:fire", 3.0f);
-				c.Aims.push_back({ "fire", std::string(), lacks(ix.CampfireNeeds) });
-				for (const auto& [item, n] : ix.CampfireNeeds) add("item:" + item, 3.0f);
+				if (const BuildingDef* fire = ClanCampfire::Def(&m_Buildings.Defs)) building(fire->Id);   // D116: the campfire is a building
+				else
+				{
+					c.Aims.push_back({ "fire", std::string(), lacks(ix.CampfireNeeds) });
+					for (const auto& [item, n] : ix.CampfireNeeds) add("item:" + item, 3.0f);
+				}
 			}
 			else if (done == "all_bedded") building(cheapest([](const BuildingDef& d) { return d.Shelter > 0; }));
 			else if (done.rfind("built:", 0) == 0) building(done.substr(6));
@@ -1266,7 +1273,10 @@ namespace GB::Editor
 					}
 			}
 			else if (done == "found_water_food") { add("group:food", 3.0f); add("group:drink", 3.0f); }
-			else if (done == "research_queued" || done == "post:researcher") add("group:research", 2.0f);
+			else if (done == "research_queued" || done == "post:researcher" || done.rfind("learned:", 0) == 0) add("group:research", 2.0f);
+			else if (done.rfind("stock:", 0) == 0) { const std::string rest = done.substr(6); add("item:" + rest.substr(0, rest.rfind(':')), 3.0f); }   // T465
+			else if (done == "known:stone") add("item:stone", 3.0f);
+			else if (done == "first_home") building(cheapest([](const BuildingDef& d) { return d.Settles; }));
 		}
 		// the stock goals short of their number
 		for (const auto& [what, n] : t.Goals().All())
@@ -2339,6 +2349,34 @@ namespace GB::Editor
 		return true;
 	}
 
+	// T451 (director's note 16): the short card of an entry inside an open tooltip: its sentence and the first lines of what it is for and how to get
+	// it, from the same page the encyclopedia shows (what the clan does not know stays unnamed there too)
+	void EditorApp::CodexBrief(const std::string& key, const Tribe* t)
+	{
+		if (!m_Codex.Index.Built) CodexBuild();
+		if (key.empty() || !m_Codex.Index.Find(key)) return;
+		const std::set<std::string>* known = t ? &CodexKnown(*t, false) : nullptr;
+		const CodexPage page = CodexPageOf(key, m_Lang, known, t);
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+		if (!page.Desc.empty()) ImGui::TextUnformatted(page.Desc.c_str());
+		int shown = 0;
+		for (const CodexPage::Block& b : page.Blocks)
+		{
+			if (b.Lines.empty() || shown >= 2) continue;
+			++shown;
+			ImGui::Spacing();
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", b.Title.c_str());
+			for (size_t i = 0; i < b.Lines.size() && i < 2; ++i)
+			{
+				std::string text;
+				for (const auto& piece : b.Lines[i].Pieces) text += piece.Text;
+				if (!text.empty()) ImGui::TextUnformatted(("  " + Lang::Cap(text)).c_str());
+			}
+		}
+		ImGui::TextDisabled("%s", m_Lang.Text("Click: open it in the encyclopedia").c_str());
+		ImGui::PopTextWrapPos();
+	}
+
 	// ------------------------------------------------------------------ T421: running text with links
 	namespace
 	{
@@ -2611,14 +2649,15 @@ namespace GB::Editor
 		const Lang& L = m_Lang;
 		const std::set<std::string>& known = CodexKnown(*t);
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
-		if (m_Guide.Tutorial && m_Guide.FoldedBottom > 0.0f) top = std::max(top, m_Guide.FoldedBottom + T::Gap);   // (below the folded tutorial)
+		if (m_Guide.FoldedBottom > 0.0f) top = std::max(top, m_Guide.FoldedBottom + T::Gap);   // (below the folded tutorial)
 		const float room = std::max(right - left, 400.0f);
 		const float w = std::min(room, 1040.0f), h = std::clamp(bottom - top, 240.0f, 660.0f);
-		ImGui::SetNextWindowPos(ImVec2((left + right) * 0.5f, bottom), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+		PanelPlace("codex", (left + right) * 0.5f, bottom, 0.5f, 1.0f);   // QoL (T453): where the player left it, if it was dragged
 		ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse;
 		if (!ImGui::Begin("Codex##colony", nullptr, flags)) { ImGui::End(); return; }
+		PanelGrip("codex");
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		const float lh = ImGui::GetTextLineHeight();
 		const ImU32 silhouette = IM_COL32(12, 9, 6, 230);

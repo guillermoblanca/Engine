@@ -192,6 +192,21 @@
       "well": true,
       "color": [ 0.45, 0.42, 0.38 ]
     },
+    "campfire": {
+      "zone": "civic",
+      "layout": { "plaza": true },
+      "name": "Campfire",
+      "footprint": [ 1.4, 1.4 ],
+      "phases": [
+        { "name": "kindling", "work": 4.0, "needs": { "branch": 2 }, "substitutes": { "branch": [ "wood" ] }, "part": "slab" }
+      ],
+      "fire": true,
+      "station": "campfire",
+      "warmth": 0.25,
+      "culture": 0.1,
+      "aura": 4.0,
+      "color": [ 0.45, 0.4, 0.36 ]
+    },
     "hearth": {
       "zone": "civic",
       "layout": { "band": [ 4.0, 9.0 ], "plaza": true },

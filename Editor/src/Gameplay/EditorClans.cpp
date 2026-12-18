@@ -6,6 +6,7 @@
 #include "GB/Gameplay/Buildings.h"
 #include "GB/Gameplay/WorldResources.h"
 #include "GB/Game/StartSites.h"
+#include "GB/Game/StartNodes.h"
 #include "GB/World/Trees.h"
 #include <chrono>
 #include <algorithm>
@@ -614,6 +615,7 @@ namespace GB::Editor
 			lap("resources");
 		};
 		std::vector<std::pair<Tribe*, std::string>> villages;
+		std::string startNodes;   // D114
 		if (m_Tribe.Members().empty())
 		{
 			patch(0);
@@ -635,6 +637,15 @@ namespace GB::Editor
 				SyncNewGameplay();
 			}
 			villages.push_back({ &m_Tribe, "the first tribe" });
+			// D114: the clan founded with a party (the player's) finds the founding's `near` nodes by its camp, whatever the map (GB/Game/StartNodes.h;
+			// GBSim --party plants the same: SimQA.cpp)
+			if (party > 0)
+				if (const std::string planted = StartNodes::Plant(m_SceneEditor.World(), m_Tribe.Config.Founding, m_NodeDefs, ResourceGroundOf(m_World.World()), m_Tribe.Config.Economy.Camp,
+					m_World.World().Desc.Seed); !planted.empty())
+				{
+					SyncNewGameplay();
+					startNodes = " | by the first tribe's camp: " + planted;
+				}
 			lap("tribe");
 		}
 		static const char* const kNames[] = { "Ash", "Reed", "Elk", "Fern", "Otter", "Flint" };
@@ -664,7 +675,7 @@ namespace GB::Editor
 		}
 		Execute("nav rebuild");   // the felled trees were walls
 		lap("nav");
-		return { true, report + " | took: " + took };
+		return { true, report + startNodes + " | took: " + took };
 	}
 
 	// One line per clan, to weigh how each one develops: its people, what it has built and is building, its store, its food and where it is

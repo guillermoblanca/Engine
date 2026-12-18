@@ -29,7 +29,7 @@ namespace GB::Editor
 		m_FishSchools.clear(); for (auto& looks : m_FishLooks) looks.clear();
 		m_FallMist.reset();
 		m_Birds.clear(); for (auto& looks : m_BirdLooks) for (auto& look : looks) look.Body.reset();
-		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreeVariantsFar.clear(); m_UndergrowthVariants.clear(); m_TreesGpu.reset();
+		m_RockVariants.clear(); m_TreeVariants.clear(); m_TreePick.clear(); m_TreeVariantsFar.clear(); m_UndergrowthVariants.clear(); m_TreesGpu.reset();
 		m_BackdropMesh.reset(); m_BackdropColour.reset(); m_BackdropStrata.reset();
 		m_TerrainGpu.reset();
 		m_Terrain.reset();
@@ -52,17 +52,9 @@ namespace GB::Editor
 		if (prop.Kind == PropKind::Tree)
 		{
 			if (variant >= m_TreeVariants.size()) return false;
-			const float d = glm::distance(glm::vec2(t.Position.x, t.Position.z), glm::vec2(m_Viewer.x, m_Viewer.z));
+			const float size = DrawnTreeSize(t.Position, scale);
+			if (size <= 0.0f) return true;
 			const float reach = std::max({ TreeReach, ThinReach, SparseReach });
-			if (d > reach) return true;
-			float size = scale;
-			if (d > TreeReach)   // (one in 3, then one in 8, by a hash of its place: the same ones every frame)
-			{
-				const uint32_t h = (static_cast<uint32_t>(std::lround(t.Position.x * 4.0f)) * 73856093u) ^ (static_cast<uint32_t>(std::lround(t.Position.z * 4.0f)) * 19349663u);
-				const bool sparse = d > ThinReach;
-				if (h % (sparse ? 8u : 3u) != 0u) return true;
-				size *= sparse ? 1.35f : 1.15f;
-			}
 			const bool far = variant < m_TreeVariantsFar.size() && glm::distance(t.Position, m_Viewer) > kTreeLodDistance;
 			(far ? m_TreeVariantsFar : m_TreeVariants)[variant]->AddToScene(scene, t.Position, yaw, size, reach);
 			return true;
@@ -86,6 +78,131 @@ namespace GB::Editor
 		if (variant >= m_RockVariants.size()) return false;
 		center = { 0.0f, m_RockVariants[variant]->Height * 0.5f, 0.0f };
 		radius = m_RockVariants[variant]->Radius;
+		return true;
+	}
+
+	float WorldInstance::DrawnTreeSize(const glm::vec3& position, float scale) const
+	{
+		const float d = glm::distance(glm::vec2(position.x, position.z), glm::vec2(m_Viewer.x, m_Viewer.z));
+		if (d > std::max({ TreeReach, ThinReach, SparseReach })) return 0.0f;
+		if (d <= TreeReach) return scale;
+		// (one in 3, then one in 8, by a hash of its place: the same ones every frame)
+		const uint32_t h = (static_cast<uint32_t>(std::lround(position.x * 4.0f)) * 73856093u) ^ (static_cast<uint32_t>(std::lround(position.z * 4.0f)) * 19349663u);
+		const bool sparse = d > ThinReach;
+		if (h % (sparse ? 8u : 3u) != 0u) return 0.0f;
+		return scale * (sparse ? 1.35f : 1.15f);
+	}
+
+	WorldInstance::TreePickGrid WorldInstance::MakePickGrid(const Tree& tree)
+	{
+		// T458: every triangle of the trunk and branches, the leaf cards and the cut ends (not the earth patch at the foot), sampled at under half
+		// a cell so that no cell it crosses is missed. A cell of 1/48 of the tree's largest measure, 12 to 35 cm: a trunk is two or three cells
+		// across, a gap between leaf cards wider than a cell stays a gap
+		TreePickGrid g;
+		glm::vec3 lo(1e9f), hi(-1e9f);
+		const MeshData* meshes[] = { &tree.Trunk, &tree.Foliage, &tree.Cuts };
+		for (const MeshData* m : meshes)
+			for (const Vertex& v : m->Vertices) { lo = glm::min(lo, v.Position); hi = glm::max(hi, v.Position); }
+		if (lo.x > hi.x) return g;
+		const glm::vec3 extent = hi - lo;
+		g.Cell = std::clamp(std::max({ extent.x, extent.y, extent.z }) / 48.0f, 0.12f, 0.35f);
+		g.Lo = lo - glm::vec3(0.5f * g.Cell);
+		g.Size = glm::max(glm::ivec3(glm::ceil((extent + glm::vec3(g.Cell)) / g.Cell)), glm::ivec3(1));
+		for (int k = 0; k < 8; ++k)
+			g.Reach = std::max(g.Reach, glm::length(g.Lo + glm::vec3(g.Size) * g.Cell * glm::vec3(k & 1, (k >> 1) & 1, (k >> 2) & 1)));
+		g.Solid.assign(static_cast<size_t>(g.Size.x) * static_cast<size_t>(g.Size.y) * static_cast<size_t>(g.Size.z), 0);
+		auto mark = [&](const glm::vec3& p)
+		{
+			const glm::ivec3 c = glm::clamp(glm::ivec3(glm::floor((p - g.Lo) / g.Cell)), glm::ivec3(0), g.Size - 1);
+			g.Solid[static_cast<size_t>((c.z * g.Size.y + c.y) * g.Size.x + c.x)] = 1;
+		};
+		for (const MeshData* m : meshes)
+			for (size_t i = 0; i + 2 < m->Indices.size(); i += 3)
+			{
+				const glm::vec3 a = m->Vertices[m->Indices[i]].Position, b = m->Vertices[m->Indices[i + 1]].Position, c = m->Vertices[m->Indices[i + 2]].Position;
+				const float longest = std::max({ glm::distance(a, b), glm::distance(b, c), glm::distance(c, a) });
+				const int n = std::clamp(static_cast<int>(std::ceil(longest / (0.45f * g.Cell))), 1, 256);
+				for (int u = 0; u <= n; ++u)
+					for (int v = 0; u + v <= n; ++v)
+						mark(a + (b - a) * (static_cast<float>(u) / static_cast<float>(n)) + (c - a) * (static_cast<float>(v) / static_cast<float>(n)));
+			}
+		return g;
+	}
+
+	float WorldInstance::PropReach(const PropComponent& prop) const
+	{
+		const size_t variant = static_cast<size_t>(std::max(prop.Variant, 0));
+		if (prop.Kind == PropKind::Tree) return variant < m_TreePick.size() ? 1.36f * m_TreePick[variant].Reach : 0.0f;   // (the thinned far trees are drawn up to 1.35 times bigger)
+		glm::vec3 center(0.0f);
+		float radius = 0.0f;
+		return PropBounds(prop, center, radius) ? glm::length(center) + radius : 0.0f;
+	}
+
+	bool WorldInstance::RayHitTree(const PropComponent& prop, const glm::mat4& world, const glm::vec3& o, const glm::vec3& d, bool& hit, float& t) const
+	{
+		hit = false;
+		const size_t variant = static_cast<size_t>(std::max(prop.Variant, 0));
+		if (prop.Kind != PropKind::Tree || variant >= m_TreeVariants.size() || variant >= m_TreePick.size()) return false;
+		const TreePickGrid& g = m_TreePick[variant];
+		if (g.Solid.empty()) return true;
+		// first a ball round the foot as big as the tree may be drawn: all but a few trees are turned away here, before the matrix is taken apart
+		// (SceneEditor::PickAll makes the same test before it makes the matrix of a tree with no parent; a node's crown comes here)
+		{
+			const glm::vec3 foot(world[3]);
+			const float r = PropReach(prop) * std::max({ glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])) });
+			const glm::vec3 w = foot - o;
+			const float along = glm::dot(w, d) / glm::dot(d, d);
+			if (glm::dot(w, w) > r * r && (along < 0.0f || glm::length(w - d * along) > r)) return true;
+		}
+		// the frame AddProp draws it in (TreeGpu::AddToScene: its place, its yaw, one size)
+		TransformComponent tc;
+		tc.FromMatrix(world);
+		const float size = DrawnTreeSize(tc.Position, (tc.Scale.x + tc.Scale.y + tc.Scale.z) / 3.0f);
+		if (size <= 0.0f) return true;
+		const glm::mat4 drawn = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), tc.Position), glm::radians(tc.Rotation.y), glm::vec3(0, 1, 0)), glm::vec3(size));
+		const glm::mat4 back = glm::inverse(drawn);
+		// the ray in the tree's frame (affine: t is the same in both)
+		const glm::vec3 lo(back * glm::vec4(o, 1.0f)), v(back * glm::vec4(d, 0.0f));
+		// the box over the grid: where the ray is inside it (the cheap test that turns away all but a few trees)
+		const glm::vec3 boxLo = g.Lo, boxHi = g.Lo + glm::vec3(g.Size) * g.Cell;
+		float t0 = 0.0f, t1 = 1e30f;
+		for (int i = 0; i < 3; ++i)
+		{
+			if (std::abs(v[i]) < 1e-9f) { if (lo[i] < boxLo[i] || lo[i] > boxHi[i]) return true; continue; }
+			float a = (boxLo[i] - lo[i]) / v[i], b = (boxHi[i] - lo[i]) / v[i];
+			if (a > b) std::swap(a, b);
+			t0 = std::max(t0, a);
+			t1 = std::min(t1, b);
+			if (t0 > t1) return true;
+		}
+		// then cell by cell along the ray (Amanatides and Woo), from where it enters the box
+		const glm::vec3 p = lo + v * t0;
+		glm::ivec3 c = glm::clamp(glm::ivec3(glm::floor((p - g.Lo) / g.Cell)), glm::ivec3(0), g.Size - 1);
+		glm::ivec3 step(0);
+		glm::vec3 next(1e30f), delta(1e30f);
+		for (int i = 0; i < 3; ++i)
+		{
+			if (std::abs(v[i]) < 1e-9f) continue;
+			step[i] = v[i] > 0.0f ? 1 : -1;
+			const float edge = g.Lo[i] + static_cast<float>(c[i] + (v[i] > 0.0f ? 1 : 0)) * g.Cell;
+			next[i] = (edge - lo[i]) / v[i];
+			delta[i] = g.Cell / std::abs(v[i]);
+		}
+		// (a tree the camera stands in: the cells round the camera are not under the mouse; the first one past them is)
+		bool skipping = t0 <= 0.0f && g.At(c.x, c.y, c.z);
+		float enter = t0;
+		for (int guard = g.Size.x + g.Size.y + g.Size.z + 3; guard > 0; --guard)
+		{
+			const bool solid = g.At(c.x, c.y, c.z);
+			if (solid && !skipping) { hit = true; t = enter; return true; }
+			if (!solid) skipping = false;
+			const int i = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
+			enter = next[i];
+			if (enter > t1) break;
+			c[i] += step[i];
+			if (c[i] < 0 || c[i] >= g.Size[i]) break;
+			next[i] += delta[i];
+		}
 		return true;
 	}
 
@@ -216,7 +333,9 @@ namespace GB::Editor
 		m_TreesGpu = std::make_unique<TreesGpu>();
 		for (const TreeParams& tp : world->TreeRecipes)
 		{
-			m_TreeVariants.push_back(m_TreesGpu->Create(tp));
+			const std::unique_ptr<Tree> tree = TreeFactory::Create(tp);
+			m_TreeVariants.push_back(m_TreesGpu->Upload(*tree));
+			m_TreePick.push_back(MakePickGrid(*tree));   // T458: its drawn shape for the pick
 			TreeParams farParams = tp;   // the level of detail of the far trees: the same silhouette, half the leaf cards
 			farParams.Detail = 0;
 			m_TreeVariantsFar.push_back(m_TreesGpu->Create(farParams));

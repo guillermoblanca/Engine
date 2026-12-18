@@ -107,7 +107,7 @@ namespace GB
 		if (!section->is_object()) return "society: expected an object";
 		const Json& s = *section;
 		SocietyRules rules = live;
-		if (std::string e = OnlyKeys(s, "section", { "seed", "mutation", "life", "births", "newcomers", "genes", "traits", "relations", "culture" }); !e.empty()) return e;
+		if (std::string e = OnlyKeys(s, "section", { "seed", "mutation", "life", "births", "newcomers", "childhood", "genes", "traits", "relations", "culture" }); !e.empty()) return e;
 		if (const auto seed = s.find("seed"); seed != s.end())
 		{
 			if (!seed->is_number_integer() || seed->get<int64_t>() < 0) return "society: seed must be a whole number of 0 or more";
@@ -148,6 +148,32 @@ namespace GB
 			if (!n->is_object()) return "society: newcomers must be an object";
 			rules.Newcomers = NewcomerRules();
 			if (std::string e = ReadNumbers(*n, "newcomers", kNewcomerFields, rules.Newcomers, { "note" }); !e.empty()) return e;
+		}
+		if (const auto c = s.find("childhood"); c != s.end())   // D18 (GB/Game/Childhood.h)
+		{
+			if (!c->is_object()) return "society: childhood must be an object";
+			if (std::string e = OnlyKeys(*c, "childhood", { "note", "noWorkBelow", "errands", "reach", "carry" }); !e.empty()) return e;
+			ChildhoodRules child;
+			struct ChildField { const char* Key; float ChildhoodRules::*Field; };
+			constexpr ChildField kChildFields[] = { { "noWorkBelow", &ChildhoodRules::NoWorkBelow }, { "reach", &ChildhoodRules::Reach }, { "carry", &ChildhoodRules::Carry } };
+			for (const ChildField& f : kChildFields)
+				if (const auto v = c->find(f.Key); v != c->end())
+				{
+					if (!v->is_number() || v->get<float>() < 0.0f) return Fail("childhood", std::string(f.Key) + " must be a number of 0 or more");
+					child.*(f.Field) = v->get<float>();
+				}
+			if (const auto e = c->find("errands"); e != c->end())
+			{
+				if (!e->is_array()) return "society: childhood errands must be an array of job ids (work.categories)";
+				child.Errands.clear();
+				for (const Json& k : *e)
+				{
+					if (!k.is_string() || k.get<std::string>().empty()) return "society: childhood errands must be an array of job ids (work.categories)";
+					child.Errands.push_back(k.get<std::string>());
+				}
+			}
+			if (child.NoWorkBelow > rules.Life.ChildUntil) return "society: childhood noWorkBelow must not be above life childUntil (the age a child comes of age)";
+			rules.Childhood = child;
 		}
 		if (const auto b = s.find("births"); b != s.end())
 		{
@@ -309,6 +335,7 @@ namespace GB
 		Json newcomers = Json::object();
 		for (const NewcomerField& f : kNewcomerFields) newcomers[f.Key] = Rounded(r.Newcomers.*(f.Field));
 		s["newcomers"] = newcomers;
+		s["childhood"] = { { "noWorkBelow", Rounded(r.Childhood.NoWorkBelow) }, { "errands", r.Childhood.Errands }, { "reach", Rounded(r.Childhood.Reach) }, { "carry", Rounded(r.Childhood.Carry) } };
 		Json genes = Json::object();
 		for (const auto& [id, g] : r.Genes)
 			genes[id] = { { "mean", Rounded(g.Mean) }, { "spread", Rounded(g.Spread) }, { "effects", WriteMap(g.Effects) }, { "learn", WriteMap(g.Learn) }, { "pace", WriteMap(g.Pace) } };

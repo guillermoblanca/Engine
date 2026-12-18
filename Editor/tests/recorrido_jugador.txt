@@ -1,0 +1,436 @@
+# D94 (documentation/01_diseno/RECORRIDO_JUGADOR.md): the player's walk through a colony game, from the arrival to the end of the Neolithic
+# (~30 days), with only the commands the player's interface queues: the menu's Start (`shell new preset ...`, GameShell.cpp:1114), the bar's
+# Build (`director hand build|place`, then the click: `director build <clan> <building> <x> <z> <yaw>`, ObserverView.cpp:2486), Knowledge
+# (`game research add|top`, ColonyTabs.cpp / TechTreeView.cpp), Work (`game priority`), Stock (`colony stock pick|set`), Field (`colony zone
+# start|point|close|crop|confirm`, ColonyZones.cpp), the house's yard (`game module add`, ColonyYard.cpp:432), the workshop's sheet (`colony
+# inspect`, `colony workshop <b> assign|pick|add|order`, ColonyWorkshop.cpp) and the pause button (`observer pause off`). No `settlement
+# raise`, `knowledge grant` nor editor tricks. The rest (`observer status`, `tribe status`, `game research`, `game zone`, `game workshop`,
+# `observer alerts`, `director status`) only reads, as the panels do.
+# Not a test (not registered in CMake). It runs ~6 h (the editor simulates a day in 3-16 min). From Engine/build/Editor:
+#   Release/Editor.exe --hidden --shell --step=60 --quality=low --width=1280 --height=720 --script=../../Editor/tests/recorrido_jugador.txt
+# The captures go to documentation/img/recorrido/ (the folder must exist: shot_ui does not make it).
+# 1 game hour = 3000 ticks; 1 day = 72000 ticks (advance takes at most 360000).
+
+# ===================================================================== H0 · day 1 08:00 · arrival: fire, food and water
+# the menu's Start with its default preset ("From nothing": 3 clans of 6, nothing built, x4)
+shell new preset beginnings temperate 5 3 6 bare speed 4
+wait 10
+echo D94 H0 arrival
+observer status
+observer alerts
+tribe status
+director status
+game research
+shot_ui D:/__game_engine__/documentation/img/recorrido/h0_llegada.png
+# [Knowledge]: the queue is empty and nobody researches until the player fills it
+colony tab research
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h0_saber.png
+game research add basketry
+game research add flint_knapping
+game research add cooking
+game research add wattle_and_daub
+game research add tillage
+game research add food_storage
+game research add weaving
+game research
+colony tab off
+# [Work]: one person to research first
+colony tab work
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h0_trabajo.png
+game priority Eli knowledge 1
+colony tab off
+
+# ===================================================================== H1 · day 1 · shelter, store and the lore stone
+director hand build
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h1_construir.png
+director hand place storage
+director build 0 storage -90 -140 0
+director hand place lore_stone
+director build 0 lore_stone -95 -131.3 0
+director hand place shelter
+director build 0 shelter -105 -131.3 0
+director hand place shelter
+director build 0 shelter -108.7 -145 0
+director hand off
+colony tab sites
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h1_obras.png
+colony tab off
+advance 18000
+echo D94 H1 day 1 14:00
+observer status
+tribe status
+game research
+advance 18000
+echo D94 H1 day 1 20:00
+observer status
+tribe status
+game research
+observer alerts
+
+# ===================================================================== H2 · day 2 08:00 · tools, stock goals and the queue
+advance 36000
+echo D94 H2 day 2 08:00
+observer status
+shot_ui D:/__game_engine__/documentation/img/recorrido/h2_pausa_aviso.png
+observer pause off
+tribe status
+game research
+observer alerts
+game research add timber_framing
+game research add spear_making
+game research add hide_working
+game research add herb_lore
+game research add reaping
+game research
+colony tab stock
+colony stock pick flint_axe
+colony stock set flint_axe 3
+colony stock pick log
+colony stock set log 6
+colony stock pick basket_wicker
+colony stock set basket_wicker 2
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h2_existencias.png
+colony tab off
+game stock
+# hides for hide working: a forager hunts first
+game priority Biel hunt 1
+
+# ===================================================================== H4 · day 2 · a house of one's own (wattle hut: Wattle and daub was learnt on day 1)
+director hand build
+director hand place hut
+director build 0 hut near
+director hand off
+# the homes: who sleeps where (the alert "without a home" is up since day 1)
+colony tab homes
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h3_hogares.png
+colony tab off
+advance 72000
+echo D94 H3 day 3 08:00
+observer pause off
+observer status
+tribe status
+game research
+observer alerts
+
+# ===================================================================== H3 · day 3 · the first field (the bar's [Field] shows once Tillage is known)
+colony zone start
+wait 3
+colony zone point -80 -152
+colony zone point -68 -152
+colony zone point -68 -144
+colony zone point -80 -144
+colony zone close
+colony zone crop grain
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h3_campo.png
+colony zone confirm
+game zone
+advance 72000
+echo D94 H4 day 4 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+game workshops
+observer alerts
+# the yard of the player's hut: kitchen hearth (eats at home) and the lean-to bench (a workshop); refused while the hut does not stand
+game module add Wattle_hut_1 yard_hearth
+game module add Wattle_hut_1 lean_to_bench
+colony inspect Wattle_hut_1
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h4_choza.png
+colony inspect off
+advance 72000
+echo D94 H4 day 5 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+game workshops
+observer alerts
+game module add Wattle_hut_1 yard_hearth
+game module add Wattle_hut_1 lean_to_bench
+shell save recorrido_d5
+# the workbench the clan raised by itself: a station, not a workshop (no Assign...); it stands from day 5
+colony inspect Workbench_3
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h4_workbench.png
+colony inspect off
+advance 36000
+echo D94 H4 day 5 20:00
+observer pause off
+observer status
+tribe status
+game workshops
+
+# ===================================================================== H4b · day 5 · the workshop: assign a worker from its sheet, then order
+colony inspect Lean-to_bench_1
+wait 3
+colony workshop Lean-to_bench_1 assign
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h4_taller_lista.png
+colony workshop Lean-to_bench_1 pick Cleo
+colony workshop
+game workshop Lean-to_bench_1
+game home Cleo
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h4_taller_asignado.png
+advance 6000
+game workshop Lean-to_bench_1
+colony workshop Lean-to_bench_1 add
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h4_taller_recetas.png
+colony workshop Lean-to_bench_1 order flint_axe
+colony workshop
+game workshop Lean-to_bench_1
+colony radial Lean-to_bench_1
+colony radial off
+colony inspect off
+advance 30000
+echo D94 H4b day 6 08:00
+observer pause off
+observer status
+game workshop Lean-to_bench_1
+tribe log 300
+game research
+observer alerts
+
+# ===================================================================== H5 · days 5-14 · step 2: the longhouse, pottery, grinding, the granary
+echo D94 day 6 08:00
+observer pause off
+observer status
+tribe status
+game research
+director status
+observer alerts
+game research add pottery
+game research add grinding
+game research add granaries
+game research add smoking
+game research add threshing
+game research add palisade_building
+game research
+director hand build
+director hand place longhouse
+director build 0 longhouse near
+director hand off
+advance 72000
+echo D94 day 7 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 8 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+director status
+observer alerts
+advance 72000
+echo D94 day 9 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 10 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+director status
+observer alerts
+colony tab research
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h5_saber_d10.png
+colony tab off
+# step 2 buildings the player places when known
+director hand build
+director hand place kiln
+director build 0 kiln near
+director hand place granary
+director build 0 granary near
+director hand off
+game module add Wattle_hut_1 quern
+advance 72000
+echo D94 day 11 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 12 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+observer alerts
+advance 72000
+echo D94 day 13 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 14 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+director status
+observer alerts
+shell save recorrido_d14
+
+# ===================================================================== H6 · days 14-30 · step 3: baking, the loom, the second season
+game research add baking
+game research add fermentation
+game research add seed_selection
+game research add irrigation
+game research add potters_wheel
+game research add weaving_loom
+game research add arboriculture
+game research add mudbrick_building
+game research
+advance 72000
+echo D94 day 15 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 16 08:00
+observer pause off
+observer status
+tribe status
+game research
+director status
+observer alerts
+director hand build
+director hand place bread_oven
+director build 0 bread_oven near
+director hand off
+advance 72000
+echo D94 day 17 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 18 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 19 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 20 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+director status
+observer alerts
+colony tab clan
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h6_clan_d20.png
+colony tab off
+advance 72000
+echo D94 day 21 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 22 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 23 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 24 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 25 08:00
+observer pause off
+observer status
+tribe status
+game research
+game zone
+director status
+observer alerts
+advance 72000
+echo D94 day 26 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 27 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 28 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 29 08:00
+observer pause off
+observer status
+game research
+observer alerts
+advance 72000
+echo D94 day 30 08:00 end of the Neolithic walk
+observer pause off
+observer status
+tribe status
+game research
+game zone
+game stock
+director status
+observer alerts
+observer tree
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h6_arbol_d30.png
+observer tree
+colony tab clan
+wait 3
+shot_ui D:/__game_engine__/documentation/img/recorrido/h6_clan_d30.png
+colony tab off
+observer chronicle 0 build
+observer chronicle 0 know
+shell save recorrido_d30
+echo D94 done
+quit

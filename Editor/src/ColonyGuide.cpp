@@ -6,8 +6,12 @@
 //   colony tutorial [status] | on | off | next | back | reset | step <n>
 #include "EditorApp.h"
 #include "GameTheme.h"
+#include "MapColours.h"
 #include "SceneEditor.h"
 #include "GB/Game/ClanStores.h"
+#include "GB/Game/ColonyOrders.h"
+#include "GB/Game/StockGoals.h"
+#include "GB/Game/WorkPosts.h"
 #include "GB/Game/FoodStock.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/Routes.h"
@@ -24,6 +28,7 @@
 #include <imgui.h>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -81,22 +86,6 @@ namespace GB::Editor
 			for (int i = 0; i < kGuideLayers; ++i) if (id == kGuideLayerIds[i]) return i;
 			if (id == "fibre") return static_cast<int>(GuideLayer::Fiber);
 			return -1;
-		}
-
-		// the ground's colour of a biome, seen from above
-		glm::vec3 BiomeColour(Biome b)
-		{
-			switch (b)
-			{
-			case Biome::Water: return { 0.24f, 0.38f, 0.52f };
-			case Biome::Shore: return { 0.70f, 0.64f, 0.46f };
-			case Biome::Meadow: return { 0.50f, 0.58f, 0.32f };
-			case Biome::Forest: return { 0.27f, 0.38f, 0.21f };
-			case Biome::Rock: return { 0.52f, 0.49f, 0.45f };
-			case Biome::Snow: return { 0.90f, 0.91f, 0.93f };
-			case Biome::Dunes: return { 0.80f, 0.68f, 0.45f };
-			}
-			return { 0.5f, 0.5f, 0.5f };
 		}
 
 		std::string Coord(float v)
@@ -176,7 +165,6 @@ namespace GB::Editor
 		g.Res = 256;
 		g.Ground.assign(static_cast<size_t>(g.Res) * static_cast<size_t>(g.Res), 0);
 		const float low = hm.GetMinHeight(), high = std::max(hm.GetMaxHeight(), low + 1.0f);
-		const glm::vec3 sun = glm::normalize(glm::vec3(-0.6f, 1.0f, -0.8f));
 		for (int j = 0; j < g.Res; ++j)
 			for (int i = 0; i < g.Res; ++i)
 			{
@@ -184,13 +172,7 @@ namespace GB::Editor
 				const float z = g.Min.y + (g.Max.y - g.Min.y) * (static_cast<float>(j) + 0.5f) / static_cast<float>(g.Res);
 				const Biome b = world.BiomeAt(x, z);
 				glm::vec3 c = BiomeColour(b);
-				if (b != Biome::Water)
-				{
-					const float shade = 0.72f + 0.42f * std::clamp(glm::dot(hm.GetNormal(x, z), sun), 0.0f, 1.0f);
-					const float lift = 0.9f + 0.2f * (hm.GetHeight(x, z) - low) / (high - low);
-					c *= shade * lift;
-				}
-				c = glm::clamp(c, glm::vec3(0.0f), glm::vec3(1.0f));
+				if (b != Biome::Water) c = ShadedGround(c, hm.GetNormal(x, z), (hm.GetHeight(x, z) - low) / (high - low));
 				g.Ground[static_cast<size_t>(j) * static_cast<size_t>(g.Res) + static_cast<size_t>(i)] =
 					IM_COL32(static_cast<int>(c.r * 255.0f), static_cast<int>(c.g * 255.0f), static_cast<int>(c.b * 255.0f), 255);
 			}
@@ -336,9 +318,10 @@ namespace GB::Editor
 		const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar;
 		if (big) ImGui::SetNextWindowPos(ImVec2(ox + w * 0.5f, oy + 44.0f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-		else ImGui::SetNextWindowPos(ImVec2(ox + T::Margin, oy + h - T::Margin), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+		else PanelPlace("map", ox + T::Margin, oy + h - T::Margin, 0.0f, 1.0f);   // QoL (T453): the small map goes where it was dragged
 		if (ImGui::Begin("Map##colonyguide", nullptr, fixed))
 		{
+			if (!big) PanelGrip("map");
 			// ---- the title: the name, the zoom, the tutorial, the big map and the fold
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Map").c_str());
@@ -780,6 +763,14 @@ namespace GB::Editor
 			step.Text = s.value("text", std::string());
 			step.Done = s.value("done", std::string("next"));
 			step.Point = s.value("point", std::string());
+			step.Why = s.value("why", std::string());
+			step.Opens = s.value("opens", std::string());
+			step.GoLabel = s.value("goLabel", std::string());
+			if (const auto go = s.find("go"); go != s.end())   // T465: one command or a list of them
+			{
+				if (go->is_string()) step.Go.push_back(go->get<std::string>());
+				else if (go->is_array()) for (const Json& c : *go) if (c.is_string()) step.Go.push_back(c.get<std::string>());
+			}
 			if (!step.Text.empty()) g.Steps.push_back(step);
 		}
 		if (g.Steps.empty()) g.LoadError = path + " has no steps";
@@ -789,6 +780,49 @@ namespace GB::Editor
 	bool EditorApp::GuideStepDone(const std::string& done, const Tribe& t) const
 	{
 		return GuideStepProgress(done, t).Done;
+	}
+
+	// T465: what the missions remember between frames: whether someone held a direct order (a mandate goes when it is done) and what the
+	// clan knew when this world was first seen (learned:N counts from there). Only remembers; it changes nothing in the game.
+	void EditorApp::GuideLatch(const Tribe& t) const
+	{
+		const ColonyGuideState& g = m_Guide;
+		if (g.LatchOf != m_World.BuildCount())
+		{
+			g.LatchOf = m_World.BuildCount();
+			g.OrderSeen = false;
+			g.TechBase = static_cast<int>(t.Knowledge().Clan().size());
+		}
+		if (!t.Colony().Empty()) g.OrderSeen = true;
+	}
+
+	// T465 -> T464 (AUTONOMIA_Y_PROGRESION 5, option A): a new game seeds a few stock goals the player may change or drop ("founding.goals" of
+	// assets/data/colony.json, written by the simulation's side). A goal with the same thing and number as one of those is still "suggested";
+	// once the player changes it, it is its own. Until the data has the block, no goal is suggested.
+	bool EditorApp::GoalSuggested(const Tribe& t, const std::string& what, int n) const
+	{
+		(void)t;
+		const ColonyGuideState& g = m_Guide;
+		if (!g.SuggestedRead)
+		{
+			g.SuggestedRead = true;
+			std::ifstream in(m_AssetRoot + "/data/colony.json", std::ios::binary);
+			const Json doc = in ? Json::parse(in, nullptr, false) : Json();
+			const Json* goals = nullptr;
+			if (doc.is_object() && doc.contains("founding") && doc["founding"].is_object() && doc["founding"].contains("goals")) goals = &doc["founding"]["goals"];
+			// { "<item or tag>": n } or [ { "what": ..., "n": ... } ] (also "item"/"keep"): whichever shape the data takes
+			if (goals && goals->is_object())
+				for (const auto& [key, value] : goals->items()) { if (value.is_number()) g.Suggested[key] = value.get<int>(); else if (value.is_object()) g.Suggested[key] = value.value("n", value.value("keep", 0)); }
+			else if (goals && goals->is_array())
+				for (const Json& e : *goals)
+					if (e.is_object())
+					{
+						const std::string key = e.value("what", e.value("item", std::string()));
+						if (!key.empty()) g.Suggested[key] = e.value("n", e.value("keep", 0));
+					}
+		}
+		const auto it = g.Suggested.find(what);
+		return it != g.Suggested.end() && it->second == n;
 	}
 
 	// T407 (ARRANQUE_NOMADA.md D102.3): what a step's "done" asks, how far the clan is and the numbers of its objective. Everything is read from
@@ -887,7 +921,66 @@ namespace GB::Editor
 			p.Parts = { store, living > 0 && held >= want };
 			return p;
 		}
-		if (done == "research_queued") return single(!t.Research().Empty());   // a technology queued, or one being studied at its seats
+		if (done == "research_queued") return single(!t.Research().Empty());   // a technology queued, or one being studied at its seats (kept for old files)
+		// ---- T465 (AUTONOMIA_Y_PROGRESION 6.3): the conditions of the missions that teach the levers
+		GuideLatch(t);
+		if (done == "order_given") return single(g.OrderSeen || !t.Colony().Empty());   // someone of the clan held a direct order of yours
+		if (done.rfind("known:", 0) == 0)   // "known:stone": a node of that layer in the clan's memory (as `colony map known` counts them)
+		{
+			const int layer = LayerNamed(done.substr(6));
+			int n = 0;
+			if (layer >= 0) for (const auto& [name, e] : t.ClanMemory().All()) if (GuideLayerOf(e.Kind, t) == layer) ++n;
+			return single(n > 0);
+		}
+		if (done == "stock_goal")   // a goal of the player's own in Stock (a suggested one the game seeded does not count: T464)
+		{
+			bool yes = false;
+			for (const auto& [what, n] : t.Goals().All()) if (!GoalSuggested(t, what, n)) yes = true;
+			return single(yes);
+		}
+		if (done.rfind("posts:", 0) == 0)   // "posts:2": that many living people hold a post (WorkPosts)
+		{
+			const int want = std::max(1, std::atoi(done.c_str() + 6));
+			int n = 0;
+			for (const TribeMember& m : t.Members()) if (!m.Dead && !m.Player && !t.WorkTable().Posts().Of(m.Name).empty()) ++n;
+			p.Known = true;
+			p.Done = n >= want;
+			p.Values = { std::min(n, want), want };
+			p.Parts = { p.Done };
+			return p;
+		}
+		if (done.rfind("learned:", 0) == 0)   // "learned:1": technologies learnt since this world was first seen (never goes back, as a queue did)
+		{
+			const int want = std::max(1, std::atoi(done.c_str() + 8));
+			const int n = std::max(0, static_cast<int>(t.Knowledge().Clan().size()) - std::max(g.TechBase, 0));
+			p.Known = true;
+			p.Done = n >= want;
+			p.Values = { std::min(n, want), want };
+			p.Parts = { p.Done };
+			return p;
+		}
+		if (done.rfind("stock:", 0) == 0)   // "stock:stone_axe:2": the store and the bags hold that many (StockGoals::Have)
+		{
+			const std::string rest = done.substr(6);
+			const size_t colon = rest.rfind(':');
+			const std::string item = colon == std::string::npos ? rest : rest.substr(0, colon);
+			const int want = colon == std::string::npos ? 1 : std::max(1, std::atoi(rest.c_str() + colon + 1));
+			const int n = item.empty() ? 0 : StockGoals::Have(t, item);
+			p.Known = true;
+			p.Done = n >= want;
+			p.Values = { std::min(n, want), want };
+			p.Parts = { p.Done };
+			return p;
+		}
+		if (done == "first_home")   // the director's decision 2 (2026-12-18): settling is placing the first family hut, begun or standing
+		{
+			bool yes = t.Settled();
+			if (const auto* defs = t.Buildings())
+				for (const Tribe::SettlementSite& s : t.SettlementSites())
+					for (const auto& [id, def] : *defs)
+						if (def.Settles && s.Building == def.Name) yes = true;
+			return single(yes);
+		}
 		if (done.rfind("post:", 0) == 0)   // T432: someone living holds that post ("post:researcher": WorkPosts)
 		{
 			const std::string post = done.substr(5);
@@ -919,40 +1012,71 @@ namespace GB::Editor
 		return p;   // not known: the Next button passes it
 	}
 
+	// T465: the commands of the card's button, with "{member}" (the person selected, else the first of the clan) and "{member_nopost}" (the
+	// first one without a post) filled; names with "_" for their spaces, as `colony strip click` reads them
+	std::vector<std::string> EditorApp::GuideGoCommands(const ColonyGuideState::TutorialStep& step, const Tribe& t) const
+	{
+		std::string first, noPost;
+		for (const TribeMember& m : t.Members())
+		{
+			if (m.Dead || m.Player) continue;
+			if (first.empty() || m.Name == m_FreeSelected) first = m.Name;
+			if (noPost.empty() && t.WorkTable().Posts().Of(m.Name).empty()) noPost = m.Name;
+		}
+		if (noPost.empty()) noPost = first;
+		auto under = [](std::string s) { for (char& c : s) if (c == ' ') c = '_'; return s; };
+		std::vector<std::string> out;
+		for (std::string c : step.Go)
+		{
+			for (const auto& [mark, name] : { std::make_pair(std::string("{member_nopost}"), noPost), std::make_pair(std::string("{member}"), first) })
+				for (size_t at = c.find(mark); at != std::string::npos; at = c.find(mark)) c.replace(at, mark.size(), under(name));
+			if (c.find('{') == std::string::npos) out.push_back(c);   // (a placeholder with nobody to fill it: no command)
+		}
+		return out;
+	}
+
+	// The card "Now" (T465, AUTONOMIA_Y_PROGRESION 6.1): the mission of the tutorial, always on the top left under the urgent card. With the
+	// tutorial on it is the whole mission (its help text, Back / Next / Close); with it off, only what to do now, why, what it opens and the
+	// button that takes the player there. The steps go on by themselves in both. When the last mission is done and the help is closed, it goes.
 	void EditorApp::DrawColonyTutorial(float ox, float oy, float w, float h, const Tribe& t)
 	{
 		ColonyGuideState& g = m_Guide;
-		if (!g.Tutorial) return;
+		g.FoldedBottom = 0.0f;
 		LoadTutorial();
 		if (g.Steps.empty()) return;
-		g.At = std::clamp(g.At, 0, static_cast<int>(g.Steps.size()) - 1);
+		GuideLatch(t);
+		const int last = static_cast<int>(g.Steps.size()) - 1;
+		g.At = std::clamp(g.At, 0, last);
 		if (!g.Begun) { g.StartEye = m_Camera.Position; g.Clicked = false; g.Begun = true; }
 		// a step done goes to the next by itself (the last stays until it is closed)
-		if (g.At + 1 < static_cast<int>(g.Steps.size()) && GuideStepDone(g.Steps[static_cast<size_t>(g.At)].Done, t)) { ++g.At; g.Begun = false; }
+		if (g.At < last && GuideStepDone(g.Steps[static_cast<size_t>(g.At)].Done, t)) { ++g.At; g.Begun = false; }
 		const ColonyGuideState::TutorialStep& step = g.Steps[static_cast<size_t>(g.At)];
+		const GuideProgress progress = GuideStepProgress(step.Done, t);
+		const bool help = g.Tutorial;
+		if (!help && g.At == last && progress.Done) return;   // (every mission done: nothing more to say now)
 		const Lang& L = m_Lang;
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
-		const float width = std::clamp(w * 0.26f, 300.0f, 380.0f);
+		const float width = help ? std::clamp(w * 0.26f, 300.0f, 380.0f) : std::clamp(w * 0.2f, 270.0f, 330.0f);
 		const float top = std::max(m_Observer.CardBottom, m_Observer.BarBottom) + T::Gap;
 		const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar;
-		ImGui::SetNextWindowPos(ImVec2(ox + T::Margin, std::max(top, oy + T::Margin)));
+		PanelPlace("tutorial", ox + T::Margin, std::max(top, oy + T::Margin), 0.0f, 0.0f);   // QoL (T453)
 		ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, h * 0.6f));
 		// T417: the step's icon, the same as on the map, the bar and the encyclopedia (icon_concepts.json "tutorial.<done>")
 		const std::string cid = "tutorial." + step.Done.substr(0, step.Done.find(':'));
-		g.FoldedBottom = 0.0f;
+		const std::string head = L.Text("Now") + "  \xC2\xB7  " + L.Text("step {0} of {1}", g.At + 1, static_cast<int>(g.Steps.size()));
 		if (m_Colony.Tab == "codex")
 		{
 			// T417: while the encyclopedia is open the card folds to one line: the step, its title and how far it is; it comes back when it closes
 			if (ImGui::Begin("Tutorial##colonyguide", nullptr, fixed))
 			{
-				const GuideProgress progress = GuideStepProgress(step.Done, t);
-				std::string head;
+				PanelGrip("tutorial");
+				std::string goal;
 				std::vector<std::string> parts;
-				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), head, parts);
-				std::string line = L.Text("step {0} of {1}", g.At + 1, static_cast<int>(g.Steps.size())) + "  \xC2\xB7  " + L.Text(step.Title);
+				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), goal, parts);
+				std::string line = head + "  \xC2\xB7  " + L.Text(step.Title);
 				for (const std::string& p : parts) line += "  \xC2\xB7  " + p;
-				if (parts.empty() && !head.empty()) line += "  \xC2\xB7  " + head;
+				if (parts.empty() && !goal.empty()) line += "  \xC2\xB7  " + goal;
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const float s = ImGui::GetTextLineHeight() + 2.0f;
 				DrawConcept(ImGui::GetWindowDrawList(), cid, at.x, at.y, s);
@@ -968,10 +1092,11 @@ namespace GB::Editor
 		}
 		if (ImGui::Begin("Tutorial##colonyguide", nullptr, fixed))
 		{
+			PanelGrip("tutorial");
 			ImDrawList* wl = ImGui::GetWindowDrawList();
 			const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-			wl->AddRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), T::Ochre, 4.0f, 0, 2.0f);
-			ImGui::TextDisabled("%s", (L.Text("Tutorial") + "  \xC2\xB7  " + L.Text("step {0} of {1}", g.At + 1, static_cast<int>(g.Steps.size()))).c_str());
+			wl->AddRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), help ? T::Ochre : T::Faded(T::Ochre, 0.6f), 4.0f, 0, 2.0f);
+			ImGui::TextDisabled("%s", head.c_str());
 			{
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				const float s = ImGui::GetTextLineHeight() + 2.0f;
@@ -981,15 +1106,14 @@ namespace GB::Editor
 			}
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text(step.Title).c_str());
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - 2.0f * ImGui::GetStyle().WindowPadding.x);
-			const GuideProgress progress = GuideStepProgress(step.Done, t);
 			if (!step.Objective.empty())
 			{
 				// T407: the mission, with its numbers; a mark per part (done: a green tick, else an empty ring) so the colour is not alone
-				std::string head;
+				std::string goal;
 				std::vector<std::string> parts;
-				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), head, parts);
-				if (parts.size() != progress.Parts.size()) { head = FillObjective(L.Text(step.Objective), progress.Values); parts.clear(); }
-				CodexText(head, "tutorial", ImGui::GetColorU32(ImGuiCol_Text));   // T421: the names in the mission open their entry
+				SplitObjective(FillObjective(L.Text(step.Objective), progress.Values), goal, parts);
+				if (parts.size() != progress.Parts.size()) { goal = FillObjective(L.Text(step.Objective), progress.Values); parts.clear(); }
+				CodexText(goal, "tutorial", ImGui::GetColorU32(ImGuiCol_Text));   // T421: the names in the mission open their entry
 				ImDrawList* dl = ImGui::GetWindowDrawList();
 				const float line = ImGui::GetTextLineHeight();
 				for (size_t i = 0; i < parts.size(); ++i)
@@ -1011,26 +1135,55 @@ namespace GB::Editor
 				}
 				ImGui::Spacing();
 			}
-			CodexText(L.Text(step.Text), "tutorial", ImGui::GetColorU32(ImGuiCol_Text));
-			if (progress.Known)   // (a "done" the code does not know waits for the Next button: the card does not promise it goes on alone)
+			if (help) CodexText(L.Text(step.Text), "tutorial", ImGui::GetColorU32(ImGuiCol_Text));   // the whole help, with the tutorial on
+			else if (!step.Why.empty()) ImGui::TextDisabled("%s", L.Text(step.Why).c_str());       // its one line of why, with it off
+			if (!step.Opens.empty())   // what the mission gives ("Opens: stone axe and pick, lore stone")
+			{
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Opens:").c_str());
+				ImGui::SameLine(0.0f, 4.0f);
+				ImGui::TextUnformatted(L.Text(step.Opens).c_str());
+			}
+			if (help && progress.Known)   // (a "done" the code does not know waits for the Next button: the card does not promise it goes on alone)
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(progress.Done ? T::Good : T::BoneDim), "%s", L.Text(progress.Done ? "Done" : "It goes on by itself when you do it").c_str());
 			ImGui::PopTextWrapPos();
 			ImGui::Spacing();
-			ImGui::BeginDisabled(g.At == 0);
-			if (ImGui::Button((L.Text("Back") + "###tutback").c_str())) run("colony tutorial back");
-			ImGui::EndDisabled();
-			ImGui::SameLine();
-			const bool last = g.At + 1 >= static_cast<int>(g.Steps.size());
+			// the button that takes the player to where the mission is done: a Build menu, a tab, the map (it only queues commands)
+			const std::vector<std::string> go = progress.Done ? std::vector<std::string>() : GuideGoCommands(step, t);
+			if (!go.empty() && !step.GoLabel.empty())
 			{
-				const T::PrimaryScope primary;
-				if (ImGui::Button((L.Text(last ? "Finish" : "Next") + "###tutnext").c_str())) run(last ? "colony tutorial off" : "colony tutorial next");
+				{
+					const T::PrimaryScope primary;
+					if (ImGui::Button((L.Text(step.GoLabel) + "###tutgo").c_str())) for (const std::string& c : go) run(c);
+				}
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Takes you where this is done").c_str());
+				if (help) ImGui::Spacing();
+				else ImGui::SameLine();
 			}
-			ImGui::SameLine();
-			if (ImGui::Button((L.Text("Close the tutorial") + "###tutclose").c_str())) run("colony tutorial off");
+			if (help)
+			{
+				ImGui::BeginDisabled(g.At == 0);
+				if (ImGui::Button((L.Text("Back") + "###tutback").c_str())) run("colony tutorial back");
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				const bool atEnd = g.At >= last;
+				{
+					std::optional<T::PrimaryScope> primary;
+					if (go.empty() || step.GoLabel.empty()) primary.emplace();   // (one ochre button a card: the way there goes first)
+					if (ImGui::Button((L.Text(atEnd ? "Finish" : "Next") + "###tutnext").c_str())) run(atEnd ? "colony tutorial off" : "colony tutorial next");
+				}
+				ImGui::SameLine();
+				if (ImGui::Button((L.Text("Close the tutorial") + "###tutclose").c_str())) run("colony tutorial off");
+			}
+			else
+			{
+				if (ImGui::SmallButton((L.Text("Help") + "###tuthelp").c_str())) run("colony tutorial on");
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Open the tutorial: the whole mission, step by step").c_str());
+			}
 		}
 		ImGui::End();
-		// what the step talks about: an ochre frame that breathes round it
+		// what the step talks about: an ochre frame that breathes round it (only with the help open)
 		ColonyGuideState::Box box;
+		if (!help) return;
 		if (step.Point == "map") box = g.MapBox;
 		else if (step.Point == "bar") box = { m_Hand.Box.X0, m_Hand.Box.Y0, m_Hand.Box.X1, m_Hand.Box.Y1 };
 		else if (step.Point == "urgent") box = { m_Observer.ClansBox.X0, m_Observer.ClansBox.Y0, m_Observer.ClansBox.X1, m_Observer.ClansBox.Y1 };

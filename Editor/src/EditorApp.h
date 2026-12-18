@@ -12,6 +12,7 @@
 #include "Lang.h"
 #include "Properties.h"
 #include "RadialMenu.h"
+#include "ColonyInventory.h"
 #include "SceneEditor.h"
 #include "TestScenarios.h"
 #include "WorldInstance.h"
@@ -76,6 +77,7 @@ namespace GB::Editor
 	// Everything it shows is also reachable by text commands (EditorApp::Execute), so people, scripts and agents
 	// drive the same thing: `set post.ssao 0.8`, `generate alpine 4`, `time 21.5`, `screenshot out.png`...
 	struct PriorityGraphUi;   // EditorPriorityGraph.cpp
+	class ShellPreview;       // D55: the new game's map (ShellPreview.h)
 	// What a building ensemble gives (GB/Game/Ensembles.h), in the player's words ("calor +0,12 alrededor, ánimo x1,04"; GameSheets.cpp)
 	std::string EnsembleGivesText(const EnsembleGives& g, const Lang& L);
 
@@ -474,6 +476,10 @@ namespace GB::Editor
 		float m_WildResources = 0.0f;   // density of the last `resources world` on this world (0 = none): saved in WorldParams, the nodes go in the baseline
 		NatureConfig m_Nature;          // the patches (forests, stony ground, flower beds) of assets/data/bosques.json; its abundance is the default density
 		NatureConfig NatureFor(float density) const { NatureConfig c = m_Nature; c.Abundance = density; return c; }
+		// T462: the wild nodes ShellNew planned for its start check, kept for the `resources world` that `village` runs next on the same world
+		// (PlanWorldNature once, not twice); used once when the seed and the density match, then dropped
+		struct PlannedNature { bool Ready = false; uint32_t Seed = 0; float Density = 0.0f; std::vector<ResourceSpot> Spots; };
+		PlannedNature m_PlannedNature;
 		std::unique_ptr<EnvironmentMap> m_EnvMap;
 		std::shared_ptr<Model> m_Model;
 		std::unique_ptr<ModelInstance> m_Instance;
@@ -620,7 +626,8 @@ namespace GB::Editor
 			std::string Menu;                    // "" | "build" | "omen" | "focus": what is open over the bar
 			std::string Calling;                 // T239: the person whose sheet shows the menu of callings ("" = closed)
 			std::string Building;                // the building being placed ("" = none)
-			float Yaw = 0.0f;                    // degrees, passed to the sign (T269: in the colony the site and its building turn with it)
+			std::string Moving;                  // D111: `director hand move <building>`: the standing building the ghost moves ("" = a new one)
+			float Yaw = 0.0f;                   // degrees, passed to the sign (T269: in the colony the site and its building turn with it)
 			bool Pinned = false;                 // `director ghost`: the ghost stands at PinX, PinZ as if the cursor were there
 			float PinX = 0.0f, PinZ = 0.0f;
 			bool Has = false;                    // the ghost is on the ground this frame, at X, Z
@@ -705,8 +712,10 @@ namespace GB::Editor
 		bool m_AlertStarted = false;
 		int m_AlertNewest = 0;
 		bool m_AlertPauseOff = false;
+		std::set<std::string> m_HungerPaused;   // T465: hunger alerts that already paused under a day of food (again only after they rise over it)
 		static constexpr double AlertSeconds = 8.0;
 		void TrackAlerts();
+		bool ClanUnmet(int clan) const;   // T455: in the colony, a clan the player's has not met (its alerts and news are not shown)
 		std::vector<const Alert*> VisibleAlerts() const;   // the board's shown ones the player chose to see (controls.hud.alerts), the important ones only for AlertSeconds
 		std::string AlertText(const Alert& a) const;        // in the player's language, with the clans' names
 		std::string ObserverAlertsText() const;             // `observer alerts`
@@ -729,6 +738,23 @@ namespace GB::Editor
 		void OpenRadial(const RadialTarget& t);
 		void DrawColonyWorld(float ox, float oy, float w, float h);   // the rings of the selection, the badges of the orders, the box and the radial
 		void ColonyKeys();                             // Esc closes the radial before anything else (the pause menu, the editor)
+		std::string ColonyBarKey(const std::string& bar) const;   // QoL: the key of a button of the colony's bar ("build" -> "B"; "" none)
+		// QoL 2026-12-18 (T453, ColonyTabs.cpp): the colony's panels dragged by their head. Each remembers its top left as a share of the screen
+		// (the player's settings file, top-level "panels"); PanelPlace goes where SetNextWindowPos went, PanelGrip right after its Begin
+		struct PanelSpot { float X = 0.0f, Y = 0.0f; bool Set = false; float W = 0.0f, H = 0.0f; };
+		std::map<std::string, PanelSpot> m_PanelSpots;
+		std::string m_PanelDrag;                      // the panel being dragged ("" none) and where the mouse took it, in its window
+		float m_PanelGrabX = 0.0f, m_PanelGrabY = 0.0f, m_PanelDownX = 0.0f, m_PanelDownY = 0.0f;
+		bool m_PanelsLoaded = false;
+		int m_PanelDragFrame = 0;                     // the last frame its panel saw the drag
+		void PanelPlace(const char* id, float x, float y, float pivotX, float pivotY);
+		void PanelGrip(const char* id);
+		void LoadPanelSpots();
+		std::string SavePanelSpots();
+		CommandResult PanelsCommand(const std::vector<std::string>& a);
+		// QoL (T250): the card of a technology as a tooltip: what it gives, what it opens and what it needs, short (TechTreeView.cpp)
+		void TechTooltip(const Tribe& t, const TechStatus& status, const std::string& id, const std::string& hint = std::string(), bool reveal = false);
+		std::string m_TechHover;                      // `colony techtip <id>|off`: the card held open as a hover would (the captures)
 		void ColonyNotices();                          // the orders of the clan that were cut, as news of the god's screen
 		bool ColonyMasksLeft() const;                  // a box is being drawn: the camera does not take the left button
 		const IInputSource& ColonyInput() const;      // the window's input without the left button (the camera's, while ColonyMasksLeft)
@@ -772,6 +798,15 @@ namespace GB::Editor
 		void DrawColonyHomes(const Tribe& t, float width);
 		void DrawColonyClans(const Tribe& t, float width);
 		void DrawColonyThing(const std::string& name, float width);
+		// D111: what the player may do with a standing building (its sheet's actions and the radial's), each "" or why not, in English (Lang at
+		// the draw): Upgrade (`game upgrade`), Move (`director hand move`), Pull down (`colony demolish`, then `game demolish`)
+		struct BuildingActions
+		{
+			bool Own = false;                          // a standing building of the player's clan
+			const BuildingDef* Better = nullptr;      // the better building it can be rebuilt as (nullptr: none in the data)
+			std::string UpgradeWhy, MoveWhy, DemolishWhy;
+		};
+		BuildingActions BuildingActionsOf(const std::string& name) const;
 		// T413 (ColonyCodex.cpp): the encyclopedia: every thing of the game made from the data, what it is for and how it is got; [Encyclopedia] and F1
 		CodexState m_Codex;
 		void CodexBuild();                                                    // the index, once (from the pack's files and assets/ui/codex.json)
@@ -795,6 +830,7 @@ namespace GB::Editor
 		// a name drawn just before (the last ImGui item) opens its entry when clicked: the hand cursor, an ochre underline, a tooltip; returns
 		// whether it was clicked. Every call is a link of `colony codex links` (`where` says in which sheet)
 		bool CodexLinkItem(const std::string& key, const char* where, bool tip = true);
+		void CodexBrief(const std::string& key, const Tribe* t);   // T451: an entry's short card, inside an open tooltip
 		void CodexFrame();                                                    // a new frame's list of links (the colony's screen calls it every frame)
 		// T421: running text with links. The words of a text (already in the player's language) that name an entry the clan knows are drawn in
 		// ochre and open it when clicked (the hand cursor and an underline on hover); the rest as it was, with the same wrapping. The names are
@@ -811,7 +847,7 @@ namespace GB::Editor
 		struct Trouble { std::string Need, Icon; float Level = 0.0f; };   // T408: a need in danger ("Hunger"; "Mood", "fear"), its state icon and level 0..100
 		std::vector<Trouble> MemberTroubles(const Tribe& t, const TribeMember& m) const;   // the worst first; empty: nothing wrong (SelectionView.cpp)
 		// T408 (ColonyStrip.cpp): the strip of people on the right of the colony's screen, and the ring of the clan's work reach on the ground
-		struct StripCard { std::string Name, Doing, Job, Detail, Order, Post, PostName, PostBar, PostLine; float PostFill = -1.0f; bool PostWaits = false; std::vector<Trouble> Troubles; bool Selected = false; };   // Order: "use <node>" (T423); Post: its id (T424); PostBar/Fill/Waits: its bar, PostLine: the English of `game posts progress` (T431)
+		struct StripCard { std::string Name, Doing, Job, Detail, Order, Post, PostName, PostBar, PostLine; float PostFill = -1.0f; bool PostWaits = false; std::vector<Trouble> Troubles; bool Selected = false; std::string Origin, OriginWords; };   // Origin: TaskOrigin::Id (T465); Order: "use <node>" (T423); Post: its id (T424); PostBar/Fill/Waits: its bar, PostLine: the English of `game posts progress` (T431)
 		std::vector<StripCard> StripCards(const Tribe& t) const;   // one per living member of the player's clan, as the strip draws them
 		void DrawColonyStrip(float ox, float oy, float w, float h, float top, const Tribe& t);   // sets m_Colony.StripBox (empty when off)
 		CommandResult StripCommand(const std::vector<std::string>& a);          // `colony strip [on|off|status] | click <person> | double <person>`
@@ -827,6 +863,14 @@ namespace GB::Editor
 		CommandResult ReachUiCommand(const std::vector<std::string>& a);        // `colony reach [<building>]`
 		void DrawWorkTab(const Tribe& t, float width, float maxH);
 		void DrawStockTab(const Tribe& t, float width, float maxH);
+		// T448 (ColonyInventory.cpp): the clan's inventory, the second view of the Stock tab; the camp's pile and the stockpiles picked by a click
+		ColonyInventoryState m_Inventory;
+		CommandResult InventoryCommand(const std::vector<std::string>& a);   // `colony inventory ...`
+		void DrawColonyInventory(const Tribe& t, float width, float maxH);
+		void DrawInventoryToggle();                    // [What it has | Goals] in the Stock tab's title
+		float InventoryToggleWidth() const;
+		bool PickColonyStore(const struct Ray& ray, std::string& place, float* hitAt = nullptr);   // the camp's pile or a stockpile of the player's clan under a click
+		void DrawInventoryWorld(float ox, float oy, float w, float h);   // the ring round the place the inventory is filtered to
 		void DrawResearchTab(const Tribe& t, float width, float maxH);   // T324: the research queue
 		// T281 (ColonyZones.cpp): the tool Field: a farm zone painted point by point on the ground, its crop and plan, and the zones of the clan
 		bool ZoneTakesClicks() const;                  // the tab Field is open: a left click on the ground is the tool's (no selection, no box)
@@ -859,6 +903,9 @@ namespace GB::Editor
 		bool GuideStepDone(const std::string& done, const Tribe& t) const;
 		GuideProgress GuideStepProgress(const std::string& done, const Tribe& t) const;   // T407: the mission's numbers (ColonyGuide.cpp)
 		void DrawColonyTutorial(float ox, float oy, float w, float h, const Tribe& t);
+		void GuideLatch(const Tribe& t) const;          // T465: what the missions remember (an order seen, the technologies at the start)
+		bool GoalSuggested(const Tribe& t, const std::string& what, int n) const;   // T465 -> T464: a stock goal the game seeded, unchanged by the player
+		std::vector<std::string> GuideGoCommands(const ColonyGuideState::TutorialStep& step, const Tribe& t) const;   // T465: the card's button, its placeholders filled
 		std::string GuideStatus() const;
 		CommandResult GuideCommand(const std::vector<std::string>& a);   // `colony map ...`, `colony tutorial ...`
 		std::string ZoneStatus();                      // `colony zone status`
@@ -868,12 +915,22 @@ namespace GB::Editor
 		bool IconLabelButton(const std::string& id, const std::string& icon, const std::string& label, bool lit, bool dim = false);   // an atlas icon and its word, lit ochre when chosen
 		void DrawPersonWork(const Tribe& t, const TribeMember& m);
 		std::string PersonWhy(const Tribe& t, const TribeMember& m) const;
+		// T465 (AUTONOMIA_Y_PROGRESION 7, change 2): where a person's task comes from, for its card, the strip and `colony strip status`.
+		// Id (English, the tests read it): order, post, goal, work, own, idle, or "" (its needs: nothing to tell)
+		struct TaskOrigin { std::string Id, Words; };
+		TaskOrigin TaskOriginOf(const Tribe& t, const TribeMember& m) const;
 		std::string WorkLabel(const std::string& id) const;
 		std::string GoalLabel(const Tribe& t, const std::string& what) const;
 		std::pair<std::string, unsigned> StockStatusText(const std::string& status) const;   // (the text and its ImU32 colour)
 
 		// G1/G2 (GameShell.cpp): GB.exe (`--shell`): the start menu, the god's game with its pause menu, the player mode for tests and the sessions
 		ShellState m_Shell;
+		std::unique_ptr<ShellPreview> m_ShellPreview;   // D55: the map of the new game's page (made in StartShell)
+		// D55: the world a start builds, as ShellNew builds it (a preset's terrain graph at 3 km and 1025 samples, else the biome's generated world);
+		// `graph` says which. False, with the reason, when the preset's graph does not read.
+		bool ShellWorldDesc(const std::string& biome, int seed, const std::string& preset, WorldDesc& out, bool& graph, std::string& error) const;
+		void DrawShellSeed();                          // D55: a new random seed in the form (remembered as drawn)
+		void UpdateShellPreview();                     // D55: the preview given the form's start, and the seed its search chose taken
 		void StartShell();                             // from the constructor: the menu, the full screen, the presets
 		void RegisterShellCommands();
 		CommandResult ShellCommand(const std::vector<std::string>& a);
@@ -903,6 +960,8 @@ namespace GB::Editor
 		void DrawShell();
 		void DrawShellMenu();
 		void DrawShellNewPage();
+		void DrawShellBiomes();                        // T463: the biomes' row of the new game's page (a picture and a name each; `shell biome <id>`)
+		std::map<std::string, std::unique_ptr<Texture2D>> m_BiomeThumbs;   // T463: the biomes' pictures (assets/ui/biomes), loaded on first use; null: no file
 		void DrawShellLoadPage(bool inGame);
 		void DrawShellSettingsPage();
 		void DrawShellPause();

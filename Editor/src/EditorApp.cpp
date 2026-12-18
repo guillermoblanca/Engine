@@ -1,5 +1,6 @@
 #include "EditorApp.h"
 #include "GameTheme.h"
+#include "ShellPreview.h"   // (the shell's preview: complete for m_ShellPreview's destructor)
 #include "GB/World/Water/WaterParamInfo.h"
 #include "GB/AI/Needs.h"
 #include "GB/Game/GameSeeds.h"
@@ -114,6 +115,15 @@ namespace GB::Editor
 		m_SceneEditor.OnNewScene = [this]() { ResetWorld(); };   // File > New Scene also drops the generated world
 		m_SceneEditor.OnWorldReplaced = [this]() { if (m_EntityRenderer) m_EntityRenderer->Reset(); };   // T53: the old world's models, kept by id, go with it
 		m_SceneEditor.SetPropBounds([this](const PropComponent& p, glm::vec3& center, float& radius) { return m_World.PropBounds(p, center, radius); });
+		// T458: a tree picks by its drawn shape, and nothing behind the ground picks at all
+		m_SceneEditor.SetPropHit([this](const PropComponent& p, const glm::mat4& world, const Ray& ray, float& t)
+		{
+			bool hit = false;
+			if (!m_World.RayHitTree(p, world, ray.Origin, ray.Dir, hit, t)) return SceneEditor::PropHit::NoShape;
+			return hit ? SceneEditor::PropHit::Hit : SceneEditor::PropHit::Miss;
+		});
+		m_SceneEditor.SetPropReach([this](const PropComponent& p) { return m_World.PropReach(p); });
+		m_SceneEditor.SetGroundHit([this](const Ray& ray, float& t) { return m_World.IsBuilt() && RayGround([this](float x, float z) { return m_World.GetTerrain().GetHeight(x, z); }, ray, t); });
 		m_Weather = std::make_unique<Weather>(5);
 		// a clear day's air: a light haze that thickens with distance (exp2: 10% at 300 m, half at 750 m) and lies lower in the valleys, so the
 		// far hills and the mountains pale into the sky's colour behind the near ground (the aerial perspective; FogTint warms it toward the sun)
@@ -1388,6 +1398,15 @@ namespace GB::Editor
 			m_PendingUiShot = a[0];
 			return { true, "" };
 		});
+		c.Register("ui_mouse", "ui_mouse <x> <y> | off: places the interface's mouse at window pixels (a headless capture of a tooltip); off gives it back", [this](const std::vector<std::string>& a) -> CommandResult
+		{
+			if (!m_Ui) return { false, "no interface" };
+			if (a.size() == 1 && a[0] == "off") { m_Ui->SetFakeMouse(false); return { true, "ui mouse off" }; }
+			if (a.size() != 2) return { false, "usage: ui_mouse <x> <y> | off" };
+			const float x = static_cast<float>(std::atof(a[0].c_str())), y = static_cast<float>(std::atof(a[1].c_str()));
+			m_Ui->SetFakeMouse(true, x, y);
+			return { true, "ui mouse at " + a[0] + " " + a[1] };
+		});
 		c.Register("load_model", "load_model <model.glb|gltf>, or load <model.glb|gltf>: puts a glTF model in the scene (animated clips are listed in the Model panel)", [this](const std::vector<std::string>& a) -> CommandResult
 		{
 			if (a.empty()) return { false, "usage: load <path>" };
@@ -1509,8 +1528,8 @@ namespace GB::Editor
 		{
 			return MapAreasCommand(a);
 		});
-		c.Register("pick", "pick <name>|off|at <x> <y>|probe [metres]: picks a character, a resource node or a building as a click does (the card and the bubble of SelectionView.cpp); in a game, the game's selection. "
-			"at: a left click at that pixel of the viewport; probe: a click on the middle of every resource node within that distance of what the camera looks at (40 m) and on the scenery's rocks and trees, and how many it picks (T261)",
+		c.Register("pick", "pick <name>|off|at <x> <y>|ray <x> <y>|probe [metres]: picks a character, a resource node or a building as a click does (the card and the bubble of SelectionView.cpp); in a game, the game's selection. "
+			"at: a left click at that pixel of the viewport; ray: what the scene's pick meets along the ray through that pixel, the first first, and where the ground is (T458); probe: a click on the middle of every resource node within that distance of what the camera looks at (40 m) and on the scenery's rocks and trees, and how many it picks (T261)",
 			[this](const std::vector<std::string>& a) { return PickCommand(a); });
 		c.Register("stats", "stats [ai|sim]: frame time, objects drawn/culled and world counts; `stats sim`: the milliseconds of each part of the gameplay tick; `stats ai`: the cost of the AI (H16): thinks, plans and the queue, ms per system, animation LOD", [this](const std::vector<std::string>& a) -> CommandResult
 		{

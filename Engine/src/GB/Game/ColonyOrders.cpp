@@ -2,9 +2,11 @@
 // "deposit", "build", "deliver", "talk") or a walk of the order's own ("goto", "follow"), given through the tribe's Order, Execute and
 // ExecuteSettlement, so the body, the abstract agent, the log and the telemetry see an order as they see any other work.
 #include "GB/Game/ColonyOrders.h"
+#include "GB/Game/Childhood.h"
 #include "GB/Game/ColonyObey.h"
 #include "GB/Game/Felling.h"
 #include "GB/Game/Quarrying.h"
+#include "GB/Game/SeedForage.h"
 #include "GB/Game/Transplant.h"
 #include "GB/Game/Tribe.h"
 #include "GB/Game/TribeContext.h"
@@ -47,7 +49,7 @@ namespace GB
 			std::snprintf(b, sizeof b, "goto %.2f %.2f | %s", static_cast<double>(at.x), static_cast<double>(at.y), tail);
 			return b;
 		}
-		bool OwnJob(const std::string& job) { return job == "goto" || job == "follow" || Transplant::OwnJob(job); }   // the order's own walks (the tribe's Finish knows nothing of them)
+		bool OwnJob(const std::string& job) { return job == "goto" || job == "follow" || Transplant::OwnJob(job) || SeedForage::OwnJob(job); }   // the order's own walks (the tribe's Finish knows nothing of them)
 	}
 
 	const ColonyOrders::Mandate* ColonyOrders::Of(const std::string& member) const
@@ -60,6 +62,7 @@ namespace GB
 	{
 		if (d.Verb == "goto") return "go to " + Fixed1(d.At.x) + ", " + Fixed1(d.At.y);
 		if (d.Verb == "transplant") return Transplant::Describe(d);   // T325
+		if (d.Verb == "forage") return SeedForage::Describe(d);   // D114
 		return d.Verb + " " + d.Target;
 	}
 
@@ -67,7 +70,7 @@ namespace GB
 	{
 		std::string s;
 		for (const auto& [name, d] : m_Mandates)
-			s += (s.empty() ? "" : ", ") + name + " " + (d.Verb == "goto" ? "goto " + Fixed1(d.At.x) + " " + Fixed1(d.At.y) : d.Verb == "transplant" ? Transplant::Describe(d) : d.Verb + " " + d.Target);
+			s += (s.empty() ? "" : ", ") + name + " " + (d.Verb == "goto" ? "goto " + Fixed1(d.At.x) + " " + Fixed1(d.At.y) : d.Verb == "transplant" ? Transplant::Describe(d) : d.Verb == "forage" ? SeedForage::Describe(d) : d.Verb + " " + d.Target);
 		return s;
 	}
 
@@ -132,6 +135,11 @@ namespace GB
 			ctx.Do.Say(m, "refuses the order: " + unfit);
 			return { false, member + " refuses the order: " + unfit };
 		}
+		if (const std::string child = Childhood::RefusesOrder(ctx, m, verb, args.empty() ? std::string() : args.front()); !child.empty())   // D18: a child does no work (or only errands)
+		{
+			ctx.Do.Say(m, "refuses the order: " + child);
+			return { false, member + " refuses the order: " + child };
+		}
 		auto joined = [&]() { std::string s; for (const std::string& a : args) s += (s.empty() ? "" : " ") + a; return s; };
 		Mandate d;
 		d.Verb = verb;
@@ -181,6 +189,10 @@ namespace GB
 			if (const std::string why = ctx.ColonyDo->TransplantPrepare(m, joined(), d); !why.empty())
 				return { false, why.rfind("does not know", 0) == 0 || why.rfind("cannot get", 0) == 0 ? member + " " + why : why };
 		}
+		else if (verb == "forage")   // D114: look for wild seed on the ground there (GB/Game/SeedForage.h)
+		{
+			if (const std::string why = SeedForage::Prepare(ctx, m, args, d); !why.empty()) return { false, why };
+		}
 		else if (verb == "hunt")   // T411: no mandate (a hunt is a fight, and a fight cuts a mandate): the clan's own hunt takes it from here
 			return Hunt(ctx, m, joined());
 		else if (verb == "fell" || verb == "quarry")   // T423: a tree or a rock of the world, made its node (as a mark makes it), then used
@@ -199,7 +211,7 @@ namespace GB
 			if (node.empty()) return { false, why };
 			return Give(ctx, member, "use", { node });
 		}
-		else return { false, "unknown order " + verb + " (goto, use, fell, quarry, build, deliver, talk, follow, hunt, cancel)" };
+		else return { false, "unknown order " + verb + " (goto, use, fell, quarry, build, deliver, talk, follow, hunt, forage, cancel)" };
 		// T322: a verb some technology unlocks needs the clan to know one of them ("use" is matched as use:<kind of node>)
 		std::string what;
 		if (verb == "use")
@@ -337,6 +349,7 @@ namespace GB
 			End(ctx, m, unfit, true);
 			return true;
 		}
+		if (const std::string child = Childhood::RefusesOrder(ctx, m, it->second.Verb, it->second.Target); !child.empty()) { End(ctx, m, child, true); return true; }   // D18 (an order of a save from before it)
 		Mandate& d = it->second;
 		if (d.Verb == "follow")
 		{
@@ -359,6 +372,14 @@ namespace GB
 		if (d.Verb == "build" || d.Verb == "deliver") return StepSite(ctx, m, d, why);
 		if (d.Verb == "talk") return StepTalk(ctx, m, d, why);
 		if (d.Verb == "follow") return StepFollow(ctx, m, d, why);
+		if (d.Verb == "forage")   // D114 (GB/Game/SeedForage.h): the job that ended is read before it is closed
+		{
+			const std::string ended = m.Job;
+			const bool failed = !ended.empty() && ctx.Do.HasFailed(m);
+			CloseJob(ctx, m);
+			const SeedForage::Outcome o = SeedForage::Step(ctx, m, d, ended, failed, why);
+			return o == SeedForage::Outcome::Going ? Outcome::Going : o == SeedForage::Outcome::Done ? Outcome::Done : Outcome::Failed;
+		}
 		if (d.Verb == "transplant") { const Transplant::Outcome o = static_cast<Transplant::Outcome>(ctx.ColonyDo->TransplantStep(m, d, why)); return o == Transplant::Outcome::Going ? Outcome::Going : o == Transplant::Outcome::Done ? Outcome::Done : Outcome::Failed; }   // T325
 		why = "unknown order";
 		return Outcome::Failed;

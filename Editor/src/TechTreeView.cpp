@@ -779,13 +779,10 @@ namespace GB::Editor
 					dl->AddRectFilled(ImVec2(a.x + 6.0f, b.y - 3.0f - th), ImVec2(b.x - 6.0f, b.y - 3.0f), T::Hide, 2.0f);
 					dl->AddRectFilled(ImVec2(a.x + 6.0f, b.y - 3.0f - th), ImVec2(a.x + 6.0f + (b.x - 12.0f - a.x) * v, b.y - 3.0f), fill, 2.0f);
 				}
-				if (hovered)
-				{
-					std::string tip = techName(id) + ": " + word;
-					if (ownQueue && e.State != TechState::Known) tip += "\n" + L.Text(e.Queue > 0 ? "click: its card  \xC2\xB7  right click: out of the queue" : "click: its card  \xC2\xB7  right click: add it to the queue");
-					else tip += "\n" + L.Text("click: its card");
-					ImGui::SetTooltip("%s", tip.c_str());
-				}
+				if (hovered || m_TechHover == id)   // QoL (T250): what it gives, opens and needs, then what a click does
+					TechTooltip(t, status, id, ownQueue && e.State != TechState::Known
+						? L.Text(e.Queue > 0 ? "click: its card  \xC2\xB7  right click: out of the queue" : "click: its card  \xC2\xB7  right click: add it to the queue")
+						: L.Text("click: its card"), reveal);
 			}
 			// D6: era 2 as one block, after the last column, over every lane
 			if (eraBlock)
@@ -925,7 +922,7 @@ namespace GB::Editor
 				dl->AddRectFilled(ImVec2(tx, b.y - 6.0f), ImVec2(right, b.y - 3.0f), T::Hide, 1.0f);
 				dl->AddRectFilled(ImVec2(tx, b.y - 6.0f), ImVec2(tx + (right - tx) * v, b.y - 3.0f), T::Ochre, 1.0f);
 			}
-			if (hovered && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) ImGui::SetTooltip("%s", (techName(id) + ": " + state + "\n" + L.Text("Drag it onto another card to move it there")).c_str());
+			if (hovered && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) TechTooltip(t, status, id, L.Text("Drag it onto another card to move it there"));   // QoL (T250)
 			// out of the queue
 			ImGui::SetCursorScreenPos(ImVec2(b.x - 28.0f, a.y + (cardH - ImGui::GetFrameHeight()) * 0.5f));
 			if (ImGui::Button("\xC3\x97###qoff", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()))) run("game research remove " + id);
@@ -1296,5 +1293,78 @@ namespace GB::Editor
 		}
 		ImGui::PopTextWrapPos();
 		ImGui::EndGroup();
+	}
+
+	// QoL 2026-12-18 (T250): a technology as a tooltip, short: its name and state, what it gives (its modifiers, the new actions), what it opens
+	// (buildings, recipes) and what it needs (the material and station of its hard gate, the closed tier, why it waits, what it comes after).
+	// What the clan cannot name stays "?" (ARBOL_TECNICO §11.2.5). Called between the caller's hover test and nothing else: it opens its own tooltip.
+	void EditorApp::TechTooltip(const Tribe& t, const TechStatus& status, const std::string& id, const std::string& hint, bool reveal)
+	{
+		namespace T = GameTheme;
+		const Lang& L = m_Lang;
+		const TechTree* tree = t.Knowledge().Techs();
+		const TechDef* d = tree ? tree->Find(id) : nullptr;
+		auto techName = [&](const std::string& x) { const TechDef* xd = tree ? tree->Find(x) : nullptr; return reveal || status.Named(x) ? Lang::Cap(L.Name("tech", x, xd ? xd->Name : x)) : std::string("?"); };
+		auto listed = [&](const std::vector<std::string>& names)   // at most four, then "+N more"
+		{
+			std::string s;
+			for (size_t i = 0; i < names.size() && i < 4; ++i) s += (s.empty() ? "" : ", ") + names[i];
+			if (names.size() > 4) s += " " + L.Text("+{0} more", static_cast<int>(names.size() - 4));
+			return s;
+		};
+		if (m_TechHover == id && !ImGui::IsItemHovered())   // `colony techtip <id>`: beside its cell, as the mouse would show it (the captures)
+			ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMax().x + 6.0f, ImGui::GetItemRectMin().y), ImGuiCond_Always);
+		ImGui::PushStyleColor(ImGuiCol_PopupBg, T::HidePanel);
+		ImGui::BeginTooltip();
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+		if (!d || !(reveal || status.Named(id)))
+		{
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "?  %s", L.Text("Something the clan does not know yet").c_str());
+			if (const int need = d ? TechTiers::Missing(t, id) : 0; need > 0) ImGui::TextDisabled("%s", L.Text("needs tier {0}", need).c_str());
+		}
+		else
+		{
+			const TechStatus::Entry& e = status.Of(id);
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", techName(id).c_str());
+			ImGui::TextDisabled("%s", Lang::Cap(TechStateText(status, id, t.Research().Player())).c_str());
+			// gives
+			std::vector<std::string> gives;
+			for (const GiveLine& g : TechImproves(*d)) gives.push_back(g.Text);
+			for (const std::string& v : d->Verbs)
+			{
+				const size_t colon = v.find(':');
+				gives.push_back(L.Name("verb", v, colon == std::string::npos ? v : v.substr(colon + 1)));
+			}
+			if (!gives.empty()) ImGui::TextUnformatted(L.Text("Gives: {0}", listed(gives)).c_str());
+			// opens
+			std::vector<std::string> opens;
+			for (const std::string& b : d->Buildings) { const auto def = m_Buildings.Defs.find(b); opens.push_back(L.Name("building", b, def != m_Buildings.Defs.end() ? def->second.Name : b)); }
+			for (const std::string& r : d->Recipes)
+				if (const Recipe* rec = m_Recipes.Find(r)) { const ItemDef* item = m_Items.Find(rec->Output); opens.push_back(L.Name("item", rec->Output, item && !item->Name.empty() ? item->Name : rec->Output)); }
+			if (!opens.empty()) ImGui::TextUnformatted(L.Text("Opens: {0}", listed(opens)).c_str());
+			if (gives.empty() && opens.empty()) ImGui::TextDisabled("%s", L.Text("knowledge for the clan (rites, stories, ways of doing)").c_str());
+			// needs (not once known)
+			if (e.State != TechState::Known)
+			{
+				std::vector<std::string> needs;
+				for (const std::string& m : d->Physical.Materials) needs.push_back(L.Name("item", m, m));
+				if (!d->Physical.Stations.empty())
+				{
+					std::string one;
+					for (const std::string& s : d->Physical.Stations) one += (one.empty() ? "" : L.Text(" or ")) + L.Name("station", s, s);
+					needs.push_back(one);
+				}
+				if (!needs.empty()) ImGui::TextUnformatted(L.Text("Needs: {0}", listed(needs)).c_str());
+				std::vector<std::string> after;
+				for (const std::string& r : d->Requires) if (status.Of(r).State != TechState::Known) after.push_back(techName(r));
+				if (!after.empty()) ImGui::TextUnformatted(L.Text("Comes after: {0}", listed(after)).c_str());
+				if (const int need = TechTiers::Missing(t, id); need > 0) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("needs tier {0}", need).c_str());
+				else if (e.Why != TechWhy::None) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", Lang::Cap(TechWhyText(status, id)).c_str());
+			}
+		}
+		if (!hint.empty()) ImGui::TextDisabled("%s", hint.c_str());
+		ImGui::PopTextWrapPos();
+		ImGui::EndTooltip();
+		ImGui::PopStyleColor();
 	}
 }

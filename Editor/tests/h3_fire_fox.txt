@@ -6,6 +6,8 @@ generate temperate 5
 quality minimum
 content load h3_hungry_fox.json
 tribe build fox 0 0 4
+# (D116: the campfire is a building the player places: the editor's tribe is the colony's clan, whose planner places nothing)
+settlement start campfire
 ecology spawn 6 12 8
 ecology spawn 2 12 8 fox
 timescale 20

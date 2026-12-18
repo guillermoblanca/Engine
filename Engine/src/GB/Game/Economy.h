@@ -51,6 +51,20 @@ namespace GB
 		bool operator==(const SpoilageRules&) const = default;
 	};
 
+	// D114 (note 24 of documentation/01_diseno/PLAYTEST_2026-12-18_PROPUESTAS.md): looking for wild seed on the ground (GB/Game/SeedForage.h, the
+	// order `forage <x> <z>`). A search is Seconds of work at a spot within Radius of the place; Searches of them, and what was found goes to the
+	// store. Each search finds at most one seed of the table of the ground's biome there (Biomes: biome -> seed -> chance, chances summing to 1
+	// at most; the rest is nothing), or of "default" for a biome the table does not name. Off (no order) without a "forage" block.
+	struct ForageRules
+	{
+		float Seconds = 6.0f;
+		int Searches = 5;
+		float Radius = 6.0f;
+		std::map<std::string, std::map<std::string, float>> Biomes;
+		bool On() const { return !Biomes.empty(); }
+		bool operator==(const ForageRules&) const = default;
+	};
+
 	// Agriculture (GB/Gameplay/Farming.h): when a clan marks out a field and how it works it.
 	struct FarmRules
 	{
@@ -95,6 +109,7 @@ namespace GB
 		// The soil of the fields (GB/Gameplay/Farming.h, SoilRules): plots that grow and yield by their fertility, which the harvests take, the
 		// fallow gives back and amendments (the farm action "amend") raise. Off without a "soil" block (as before).
 		SoilRules Soil;
+		ForageRules Forage;   // D114: looking for wild seed on the ground ("forage": { seconds, searches, radius, biomes })
 		// How many members may work one farm action (till, sow, tend, harvest, amend) at once: the job's slots, one per PlotsPerTrip plots up to
 		// this. Each takes plots nobody else holds (FarmZones::Pick), so more hands go faster. The old rule: 2.
 		int Workers = 2;

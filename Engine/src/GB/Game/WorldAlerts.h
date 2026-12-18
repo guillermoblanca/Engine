@@ -20,6 +20,7 @@ namespace GB
 	//
 	// Kinds (each critical or important):
 	//   hunger    critical   FoodDays < Rules.HungerDays, or the clan is in survival (Tribe::MaslowTier) and Rules.HungerOnSurvival; not in the
+	//                        (T464: important while FoodDays >= Rules.HungerCriticalDays, when the data names it: key "hunger:<clan>:critical" under it)
 	//                        world's first Rules.GraceDays days (every clan starts with an empty store and nobody hungry: GBSim 3x6 had a
 	//                        hunger alert per clan in its first minute)
 	//   winter    critical   the winter is Rules.WinterWithinDays days away or here, and its outlook (WinterOutlook.h) is short
@@ -45,6 +46,8 @@ namespace GB
 	{
 		float HungerDays = 3.0f;          // fewer days of food than this: hunger
 		bool HungerOnSurvival = true;     // the survival tier alone also counts
+		float HungerCriticalDays = -1.0f; // T464 (AUTONOMIA_Y_PROGRESION §10.5): the hunger is critical (it may pause) only under this many days, important
+		                                  // above it (its key then says ":critical", so a hunger that worsens is raised again); -1: always critical
 		float GraceDays = 0.5f;           // no hunger before the world is this many days old
 		float WinterWithinDays = 7.0f;    // how close the winter must be to warn of it (0: only in it)
 		float WarDays = 2.0f;             // a war alert goes this many days after the last clash

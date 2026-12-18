@@ -5,5 +5,38 @@
     { "id": "beginnings", "label": "From nothing", "tip": "Three clans with nothing built: watch them raise their villages", "biome": "temperate", "seed": 5, "clans": 3, "members": 6, "speed": 4, "bare": true },
     { "id": "valley", "label": "Living valley", "tip": "Three clans with their villages standing, in a temperate valley", "biome": "temperate", "seed": 5, "clans": 3, "members": 6, "speed": 1, "bare": false },
     { "id": "mountains", "label": "Hard mountains", "tip": "Two clans in the mountains: cold winters and little food", "biome": "alpine", "seed": 11, "clans": 2, "members": 8, "speed": 1, "bare": false }
-  ]
+  ],
+  "_doc_biomes": "T463 / D118 (documentation/01_diseno/NIVELES.md, Arranques por bioma): the biomes the new game offers, in the order of the page (the first is the default). label, tip and warning are English keys of Lang; difficulty: easy, normal, hard or very_hard (every biome is open: the hard ones say why). world: a world type (temperate, alpine, desert, island, archipelago, continent: the generator's world, 360 m) or plan: a site of a large world's plan (planSeed, planKm), a map of size metres; sites are [x, z] on the plan where its biome is planBiome (assets/data/world/biomes.json), the game's seed picks one (seed % count). seed: the seed D118 measured. thumb: the picture on the button, a PNG of assets/ui. The nomad preset's graph (its valley) is its world in its own biome only (temperate); another biome builds that biome's world.",
+  "biomes": [
+    {"id": "temperate", "label": "Temperate forest", "tip": "Water and game at hand", "difficulty": "easy", "world": "temperate", "seed": 5, "thumb": "biomes/temperate.png"},
+    {"id": "alpine", "label": "Mountains", "tip": "Cold valleys between the peaks: little flat ground and long winters", "difficulty": "hard", "world": "alpine", "seed": 2, "thumb": "biomes/alpine.png"},
+    {"id": "desert", "label": "Desert", "tip": "Dunes and mesas: water is scarce", "warning": "No wild food grows in the desert: your band lives on what it carries and what it hunts", "difficulty": "very_hard", "world": "desert", "seed": 3, "thumb": "biomes/desert.png"},
+    {"id": "island", "label": "Island", "tip": "A green island in the sea: fish and shore all round", "difficulty": "normal", "world": "island", "seed": 0, "thumb": "biomes/island.png"},
+    {"id": "archipelago", "label": "Archipelago", "tip": "Small islands: little land and much sea", "warning": "Little flat dry land: your band may have to search for a place to camp", "difficulty": "very_hard", "world": "archipelago", "seed": 3, "thumb": "biomes/archipelago.png"},
+    {"id": "taiga", "label": "Taiga", "tip": "Dark conifer forest: wood everywhere, cold winters", "difficulty": "hard", "world": "plan", "planBiome": "taiga", "planSeed": 7, "planKm": 64, "size": 400, "sites": [[-7552, -21888], [-9000, -18000], [10000, -10000], [-25000, -10000]], "seed": 0, "thumb": "biomes/taiga.png"},
+    {"id": "tundra", "label": "Tundra", "tip": "Bare cold plains: few trees and little food", "difficulty": "very_hard", "world": "plan", "planBiome": "tundra", "planSeed": 7, "planKm": 64, "size": 400, "sites": [[24448, -20352], [22000, -22000], [26000, -18000], [20000, -24000]], "seed": 0, "thumb": "biomes/tundra.png"},
+    {"id": "steppe", "label": "Steppe", "tip": "Open dry grassland: wide views and little wood", "difficulty": "hard", "world": "plan", "planBiome": "steppe", "planSeed": 7, "planKm": 64, "size": 400, "sites": [[16000, 12000], [12000, 14000], [4000, 18000], [16000, 9000]], "seed": 3, "thumb": "biomes/steppe.png"},
+    {"id": "savanna", "label": "Savanna", "tip": "Warm grassland with acacias: game and a dry season", "difficulty": "normal", "world": "plan", "planBiome": "savanna", "planSeed": 7, "planKm": 64, "size": 400, "sites": [[8832, 21376], [6000, 22000], [11000, 20000], [10000, 24000]], "seed": 3, "thumb": "biomes/savanna.png"},
+    {"id": "jungle", "label": "Jungle", "tip": "Warm dense forest: fruit and wood, little open ground", "difficulty": "normal", "world": "plan", "planBiome": "tropical_forest", "planSeed": 7, "planKm": 64, "size": 400, "sites": [[-384, 27380], [-2000, 27000], [-4500, 25500], [-4000, 26500]], "seed": 1, "thumb": "biomes/jungle.png"},
+    {"id": "wetland", "label": "Wetland", "tip": "Marsh and reeds: wet ground everywhere", "difficulty": "normal", "world": "plan", "planBiome": "wetland", "planSeed": 7, "planKm": 64, "size": 400, "sites": [[-3000, 25500]], "seed": 0, "thumb": "biomes/wetland.png"}
+  ],
+  "viability": {
+    "_doc": "D55: when the menu draws a random seed for a start with a graph, it keeps a seed only if GB::StartViability (GB/Game/StartSites.h) passes with these thresholds (documentation/01_diseno/NIVELES.md: the table of seeds and why each number). Metres from the starting camps, which are the graph's sites in Rank order (the player's on Rank 0). minSites 0 = one per clan. waterMax: the player's camp to water deeper than drinkDepth; othersWaterMax: the other camps. flint, stone, food (and foodMin nodes within foodRadius) and branches (woodMax) are checked at the player's camp only unless resourcesAllClans; the lists name the node ids of each need, and rocksAreStone counts the world's rocks as stone. GBSim --graph=... --start-only prints the measure and the verdict.",
+    "minSites": 0,
+    "waterMax": 75,
+    "othersWaterMax": 150,
+    "drinkDepth": 0.15,
+    "flintMax": 1000,
+    "stoneMax": 125,
+    "foodMax": 50,
+    "foodRadius": 80,
+    "foodMin": 8,
+    "woodMax": 40,
+    "resourcesAllClans": false,
+    "rocksAreStone": true,
+    "flint": [ "flint_outcrop" ],
+    "stone": [ "loose_stones", "rock", "rock_small", "boulder", "rock_pile" ],
+    "food": [ "berry_bush", "root_patch", "nut_tree", "mushroom_ring", "wild_greens", "bird_nest", "oak_acorns", "bee_tree", "tree_acorns", "tree_nuts" ],
+    "wood": [ "young_tree", "fallen_branch", "dead_wood" ]
+  }
 }

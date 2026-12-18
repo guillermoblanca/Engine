@@ -7,6 +7,7 @@
 // The god's book (ObserverView.cpp) stays as it was for the editor's observer and the god's game. The UI decides nothing: every button queues a
 // `colony ...`, `game ...`, `director ...` or `observer ...` command.
 #include "EditorApp.h"
+#include "GB/Game/ClanCampfire.h"
 #include "GB/Game/ResearchSeats.h"
 #include "GameTheme.h"
 #include "SceneEditor.h"
@@ -48,6 +49,35 @@ namespace GB::Editor
 		{
 			const glm::vec3 c = glm::clamp(clans.ColorOf(id), glm::vec3(0.0f), glm::vec3(1.0f));
 			return IM_COL32(static_cast<int>(c.r * 255.0f), static_cast<int>(c.g * 255.0f), static_cast<int>(c.b * 255.0f), 255);
+		}
+
+		// T461 (D110): why people come to live in the village or not, in the player's words: Tribe::NewcomerOutlook's reason (English, from
+		// NewcomersWait) mapped to a key of Lang; the numbers come from the rules and the clan, not from the English text
+		std::string NewcomerText(const Lang& L, const Tribe& t)
+		{
+			const NewcomerRules& n = t.Config.Society.Newcomers;
+			const NewcomerArrival a = t.NewcomerOutlook();
+			if (a.Count > 0)
+				return L.Text("People will come: there is room") + "\n" + L.Text("A look every {0} days, {1} % each time", L.Num(n.Every, 0), L.Num(n.Chance * 100.0f, 0));
+			const std::string& why = a.Why;
+			auto starts = [&](const char* s) { return why.rfind(s, 0) == 0; };
+			auto has = [&](const char* s) { return why.find(s) != std::string::npos; };
+			int alive = 0;
+			for (const TribeMember& m : t.Members()) alive += m.Dead || !m.Body ? 0 : 1;
+			if (starts("nobody comes")) return L.Text("Nobody comes from outside");
+			if (starts("a camp")) return L.Text("Nobody comes: you are still a camp");
+			if (starts("too small"))
+				return static_cast<float>(alive) < n.From ? L.Text("Nobody comes: the clan is too small (fewer than {0})", L.Num(n.From, 0)) : L.Text("Nobody comes: the village is full ({0} people)", L.Num(n.Most, 0));
+			if (has("sleep outside"))
+			{
+				const HousingLedger& h = t.Housing();
+				const int out = h.Count(HousingStatus::Homeless) + h.Count(HousingStatus::Beggar) + h.Count(HousingStatus::Outskirts);
+				return L.Text("Nobody comes: {0} of yours sleep outside", out);
+			}
+			if (starts("no free bed")) return L.Text("Nobody comes: no free beds");
+			if (starts("life is")) return L.Text("Nobody comes: life here is too hard ({0}, needs {1})", L.Num(t.QualityOfLife() * 100.0f, 0), L.Num(n.Quality * 100.0f, 0));
+			if (has("days of food")) return L.Text("Nobody comes: food for {0} days (needs {1})", L.Num(t.FoodDays(), 1), L.Num(n.FoodDays, 0));
+			return L.Text("Nobody comes now");
 		}
 
 		// the sheets of the clan's big sheet: their tab's id, label and icon ("" = drawn: no icon in the atlas yet, ART-1)
@@ -262,12 +292,13 @@ namespace GB::Editor
 			else
 			{
 				if (!m) { DrawArea(ox, oy, w, h, m_FreeSelected); DrawYardWorld(ox, oy, w, h, m_FreeSelected); DrawReachOfSelected(ox, oy, w, h); }   // (prototype TALLERES 10: a house's slots; T408: a house's reach)
-				ImGui::SetNextWindowPos(ImVec2(sheetRight, top), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+				PanelPlace("selected", sheetRight, top, 1.0f, 0.0f);   // QoL (T453): where the player left it, if it was dragged
 				ImGui::SetNextWindowSizeConstraints(ImVec2(pw, 0.0f), ImVec2(pw, maxH));
 				const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 					| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking;
 				if (ImGui::Begin("Selected##colony", nullptr, flags))
 				{
+					PanelGrip("selected");
 					if (m) { if (const Tribe* own = ClanOfMember(m->Name)) DrawColonyPerson(*own, *m, pw - 2.0f * T::Pad); }
 					else DrawColonyThing(m_FreeSelected, pw - 2.0f * T::Pad);
 					m_Observer.BookBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
@@ -286,9 +317,10 @@ namespace GB::Editor
 		const Tribe& t = *clan.Folk;
 		const ImGuiWindowFlags fixed = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar;
-		ImGui::SetNextWindowPos(ImVec2(ox + T::Margin, top));
+		PanelPlace("urgent", ox + T::Margin, top, 0.0f, 0.0f);   // QoL (T453)
 		if (ImGui::Begin("Urgent##colony", nullptr, fixed))
 		{
+			PanelGrip("urgent");
 			ImDrawList* dl = ImGui::GetWindowDrawList();
 			const float lh = ImGui::GetTextLineHeight(), labelX = lh + 6.0f, valueX = 150.0f;
 			int alive = 0;
@@ -320,7 +352,7 @@ namespace GB::Editor
 			row("smoked_meat", "", L.Text("Food"), L.Text("for {0} days", L.Num(t.FoodDays(), 0)), food < 0.25f ? T::Warn : T::Bone,
 				L.Text("Days of food the clan has in hand (store and bags); the bar is how far it is from the days it wants"), food < 0.25f);
 			const bool lit = t.HasFire() && t.FireBurning();
-			row("campfire", "", L.Text("Fire"), !t.HasFire() ? L.Text("no campfire yet") : lit ? L.Text("lit") : L.Text("out (no wood)"), lit ? T::Bone : T::Warn,
+			row("campfire", "", L.Text("Fire"), !t.HasFire() ? (ClanCampfire::Begun(t.SettlementSites(), t.Buildings()) ? L.Text("being built") : L.Text("no campfire: place it in Build")) : lit ? L.Text("lit") : L.Text("going out: needs wood"), lit ? T::Bone : T::Warn,   // D116
 				L.Text("The campfire warms the clan and cooks its food"), !lit);
 			const WinterOutlook wo = ForecastWinter(t);
 			const bool shortNear = !wo.Covered() && (wo.In || wo.ToWinter <= wo.SeasonDays);
@@ -328,6 +360,15 @@ namespace GB::Editor
 				(wo.In ? L.Text("The winter is here: {0} days until the spring", L.Num(wo.UntilSpring, 0)) : L.Text("The winter comes in {0} days and lasts {1}", L.Num(wo.ToWinter, 0), L.Num(wo.SeasonDays, 0)))
 				+ "\n" + (wo.Covered() ? L.Text("Food stored for {0} days: enough to reach the spring", L.Num(t.FoodDays(), 1))
 					: L.Text("Food stored for {0} days; it lacks {1} days to reach the spring", L.Num(t.FoodDays(), 1), L.Num(wo.Short, 0))), !wo.Covered() && shortNear);
+			// T461 (D110): the free beds and why newcomers come or not (Tribe::NewcomerOutlook); a warning when none is free and someone sleeps out
+			{
+				const int free = t.FreeBeds();
+				const HousingLedger& housing = t.Housing();
+				const int out = housing.Count(HousingStatus::Homeless) + housing.Count(HousingStatus::Beggar) + housing.Count(HousingStatus::Outskirts);
+				const bool warn = free <= 0 && out > 0;
+				row("building.shelter", "", L.Text("Free beds"), std::to_string(std::max(free, 0)), warn ? T::Warn : free > 0 ? T::Bone : T::BoneDim,
+					L.Text("Beds nobody sleeps in: each one lets someone come to live with you") + "\n" + NewcomerText(L, t), warn);
+			}
 			m_Observer.CardBottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
 			m_Observer.ClansBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, m_Observer.CardBottom };
 		}
@@ -410,7 +451,7 @@ namespace GB::Editor
 				ImGui::SameLine();
 			}
 			ImGui::NewLine();
-			if (m_Director.TradeFixed(m.Name) && ImGui::SmallButton((L.Text("Let the clan choose") + "###tradeauto").c_str())) { run("director role " + m.Name + " auto"); run("director hand calling off"); }
+			if (m_Director.TradeFixed(m.Name) && ImGui::SmallButton((L.Text("Unfix the trade") + "###tradeauto").c_str())) { run("director role " + m.Name + " auto"); run("director hand calling off"); }
 		}
 		// T424: its post ("Post: woodcutter", a list of the data's posts and "no post"): `game post <name> <post|none>`
 		if (own && !m.Dead && !t.Config.Work.Categories.Posts.empty())
@@ -514,6 +555,28 @@ namespace GB::Editor
 				ImGui::PushTextWrapPos(at.x + width - 8.0f - ImGui::GetWindowPos().x);
 				CodexText(L.Text("Because {0}", why), "card", ImGui::GetColorU32(ImGuiCol_TextDisabled));   // T421: "Porque el almacén tiene 0 de bayas": bayas opens its entry
 				ImGui::PopTextWrapPos();
+			}
+			// T465 (AUTONOMIA_Y_PROGRESION 7, change 2): where the task comes from ("tu meta (20)", "tu obra", "por su cuenta"), or that it has none
+			if (own && !order)
+			{
+				const TaskOrigin origin = TaskOriginOf(t, m);
+				if (origin.Id == "idle")
+				{
+					const ImVec2 i0 = ImGui::GetCursorScreenPos();
+					ImGui::Dummy(ImVec2(lh, lh));
+					DrawMark(dl, "warn", i0, lh, T::Warn);
+					ImGui::SameLine(0.0f, 6.0f);
+					ImGui::PushTextWrapPos(at.x + width - 8.0f - ImGui::GetWindowPos().x);
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", origin.Words.c_str());
+					ImGui::PopTextWrapPos();
+				}
+				else if (!origin.Words.empty())
+				{
+					const bool yours = origin.Id != "own";
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(yours ? T::Ochre : T::BoneDim), "%s", ("\xC2\xB7 " + origin.Words).c_str());
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s", (yours ? L.Text("Your people do this because you asked for it") : L.Text("Nothing of yours asks for this: it does it on its own")).c_str());
+				}
 			}
 			ImGui::Dummy(ImVec2(1.0f, 2.0f));
 			ImGui::Unindent(10.0f);
@@ -650,9 +713,12 @@ namespace GB::Editor
 			ImGui::SameLine(60.0f);
 			const float slot = 30.0f;
 			const int slots = std::max(bag.Slots(), static_cast<int>(bag.Stacks().size()));
-			const int shown = std::min(slots, std::max(1, static_cast<int>((width - 60.0f - 50.0f) / (slot + 4.0f))));
-			for (int i = 0; i < shown; ++i)
+			// T450 (director's note 14): every slot, the empty ones too, in rows under the label (one row used to cut the bag at what fitted)
+			const float left = ImGui::GetCursorPosX();
+			const int perRow = std::max(1, static_cast<int>((width - 60.0f) / (slot + 4.0f)));
+			for (int i = 0; i < slots; ++i)
 			{
+				if (i > 0 && i % perRow == 0) { ImGui::NewLine(); ImGui::SetCursorPosX(left); }
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				ImGui::Dummy(ImVec2(slot, slot));
 				dl->AddRectFilled(at, ImVec2(at.x + slot, at.y + slot), T::HideRaised, 3.0f);
@@ -670,7 +736,12 @@ namespace GB::Editor
 					{
 						// T427: a tool says how much better it is than the one it would stand for (ColonyNumbers.h)
 						const std::string gain = d && !ToolFamilyOf(*d).empty() ? ToolGainFor(L, NumbersOf(&t), *d, &bag) : std::string();
-						ImGui::SetTooltip("%s x%d%s", Lang::Cap(L.Name("item", s.Id, d && !d->Name.empty() ? d->Name : std::string())).c_str(), s.Count, gain.empty() ? "" : ("\n" + gain).c_str());
+						const bool held = ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay);   // (asked of the slot, before the tooltip opens)
+						ImGui::BeginTooltip();
+						ImGui::Text("%s x%d%s", Lang::Cap(L.Name("item", s.Id, d && !d->Name.empty() ? d->Name : std::string())).c_str(), s.Count, gain.empty() ? "" : ("\n" + gain).c_str());
+						// T451 (director's note 16): held still a moment, what it is, where it comes from and what it is for (the encyclopedia's card)
+						if (held) { ImGui::Separator(); CodexBrief("item:" + s.Id, &t); }
+						ImGui::EndTooltip();
 					}
 				}
 				ImGui::SameLine(0.0f, 4.0f);
@@ -707,7 +778,7 @@ namespace GB::Editor
 			const WorkPriorities::Table* mine = t.WorkTable().Of(m.Name);
 			const bool open = ImGui::TreeNodeEx((L.Text("Work") + "###work").c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
 			{
-				const std::string state = mine ? L.Text("your table") : L.Text("follows the AI");
+				const std::string state = mine ? L.Text("your table") : L.Text("by its trade");
 				const std::string adjust = L.Text("Adjust");
 				const float aw = ImGui::CalcTextSize(adjust.c_str()).x + style.FramePadding.x * 2.0f;
 				const float sw = ImGui::CalcTextSize(state.c_str()).x;
@@ -720,7 +791,7 @@ namespace GB::Editor
 				ImGui::TextDisabled("%s", state.c_str());
 				if (ImGui::IsItemHovered())
 					ImGui::SetTooltip("%s", mine ? L.Text("{0} takes the work of its lowest number first", m.Name).c_str()
-						: L.Text("{0} decides as the AI. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m.Name, RoleName(t, m)).c_str());
+						: L.Text("{0} works by its trade. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m.Name, RoleName(t, m)).c_str());
 				ImGui::SameLine();
 				if (ImGui::SmallButton((adjust + "###worktab").c_str())) run("colony tab work");
 				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Open the Work table").c_str());
@@ -845,7 +916,16 @@ namespace GB::Editor
 				for (const GeneNumbers& gn : GeneLines(L, t.Config.Society, t.Knowledge().Techs(), GatherFamilies(t.Config.Work.Skills, *numbers.Nodes), t.Combat() != nullptr, *p))
 				{
 					const float v = gn.Value;
+					// T450 (director's note 14): what the gene does goes in the tooltip of its name, not as lines under every gene
 					ImGui::TextUnformatted(Lang::Cap(L.Name("gene", gn.Gene, gn.Gene)).c_str());
+					if (!gn.Parts.empty() && ImGui::IsItemHovered())
+					{
+						ImGui::BeginTooltip();
+						ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+						for (const std::string& part : gn.Parts) ImGui::TextUnformatted(Lang::Cap(part).c_str());
+						ImGui::PopTextWrapPos();
+						ImGui::EndTooltip();
+					}
 					ImGui::SameLine(110.0f);
 					const ImVec2 at = ImGui::GetCursorScreenPos();
 					ImGui::Dummy(ImVec2(80.0f, lh));
@@ -855,11 +935,6 @@ namespace GB::Editor
 					ImGui::TextUnformatted(L.Num(v, 2).c_str());
 					ImGui::SameLine();
 					ImGui::TextDisabled("%s", L.Text(v >= 0.6f ? "high" : v <= 0.4f ? "low" : "usual").c_str());
-					ImGui::Indent(10.0f);
-					ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(width - 34.0f, 60.0f));
-					for (const std::string& part : gn.Parts) CodexText(Lang::Cap(part), "card", ImGui::GetColorU32(ImGuiCol_TextDisabled));   // T421
-					ImGui::PopTextWrapPos();
-					ImGui::Unindent(10.0f);
 				}
 				ImGui::Unindent(14.0f);
 			}
@@ -1003,7 +1078,7 @@ namespace GB::Editor
 				wo.Covered() ? L.Text("food enough") : L.Text("lacks {0} days of food", L.Num(wo.Short, 0)), wo.Covered() ? 0u : shortNear ? T::Warn : T::Ochre, !wo.Covered(), -1.0f,
 				wo.In ? L.Text("The winter is here: {0} days until the spring", L.Num(wo.UntilSpring, 0)) : L.Text("The winter comes in {0} days and lasts {1}", L.Num(wo.ToWinter, 0), L.Num(wo.SeasonDays, 0)) });
 			const bool lit = t.HasFire() && t.FireBurning();
-			cards.push_back({ "campfire", "", L.Text("Fire"), !t.HasFire() ? L.Text("no campfire yet") : lit ? L.Text("lit") : L.Text("out (no wood)"),
+			cards.push_back({ "campfire", "", L.Text("Fire"), !t.HasFire() ? (ClanCampfire::Begun(t.SettlementSites(), t.Buildings()) ? L.Text("being built") : L.Text("no campfire: place it in Build")) : lit ? L.Text("lit") : L.Text("going out: needs wood"),   // D116
 				t.HasFire() ? L.Text("fuel: {0}", L.Num(t.FireFuel(), 0)) : std::string(), lit ? 0u : T::Warn, !lit, -1.0f, L.Text("The campfire warms the clan and cooks its food") });
 			int beds = 0, wells = 0;
 			for (const Tribe::SettlementSite& s : t.SettlementSites())
@@ -1607,6 +1682,35 @@ namespace GB::Editor
 	// left of a node, what a building does, the phase of a site), then rows of an icon, a word and a value, then what the player can do with it as
 	// buttons of an icon and a word. Each button queues the command the old card queued (`game designate`, `game site`), and T333's Transplant
 	// (`colony transplant <node>`: then a click on the ground) only when the node can be moved and the clan knows its verb (T327: else no button).
+	EditorApp::BuildingActions EditorApp::BuildingActionsOf(const std::string& name) const
+	{
+		BuildingActions out;
+		const Tribe* t = ColonyTribe();
+		if (!t) return out;
+		const TribeContext ctx = t->Context();
+		const TribePlaced* me = nullptr;
+		const TribePlacedList placed = ctx.Do.Placements();
+		for (const TribePlaced& p : placed) if (p.Name == name && p.State.Done) me = &p;
+		if (!me || !me->Def) return out;
+		out.Own = true;
+		const BuildingDef& def = *me->Def;
+		// Upgrade: the better building of the data (BuildingUpgrades), known, not under way already
+		out.Better = BetterInPlace(m_Buildings.Defs, def);
+		bool rebuilding = false;
+		for (const TribePlaced& p : placed)
+			if (!p.State.Done && p.Def && RebuildsOn(*p.Def, p.Pos, def, me->Pos) && UpgradeCovers(*p.Def, def)) rebuilding = true;
+		if (!out.Better) out.UpgradeWhy = "Nothing better for it yet";
+		else if (!ctx.ColonyDo->ClanKnowsBuilding(*out.Better)) out.UpgradeWhy = "The clan does not know how yet";
+		else if (rebuilding) out.UpgradeWhy = "Already being rebuilt";
+		// Move: one move at a time; Pull down: never the clan's fire (a campfire raised elsewhere leaves it cold), nor while it is rebuilt
+		if (def.Fire) out.MoveWhy = "The clan's fire: build another and this one goes cold";   // (D116: a campfire raised elsewhere takes the fire)
+		else if (!BuildingUpgrades::MovingTo(ctx, name).empty()) out.MoveWhy = "Already being moved";
+		else if (rebuilding) out.MoveWhy = "Already being rebuilt";
+		if (def.Fire) out.DemolishWhy = "The clan's fire: build another and this one goes cold";
+		else if (rebuilding) out.DemolishWhy = "Already being rebuilt";
+		return out;
+	}
+
 	void EditorApp::DrawColonyThing(const std::string& name, float width)
 	{
 		const Lang& L = m_Lang;
@@ -1795,35 +1899,60 @@ namespace GB::Editor
 						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Ochre), "%s", L.Text("Can be rebuilt as {0}", betterName).c_str());
 						DrawGives(more, true, width - 20.0f, std::string());
 						if (!mine) return;
-						if (!mine->Context().ColonyDo->ClanKnowsBuilding(*better)) { ImGui::TextDisabled("%s", L.Text("The clan does not know how yet").c_str()); return; }
-						std::string under = name;
-						std::replace(under.begin(), under.end(), ' ', '_');
-						if (ImGui::Button((L.Text("Rebuild as {0}", betterName) + "###upgrade").c_str())) run("game upgrade " + under);
-						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("The new one goes up on this spot; this one keeps working until it stands").c_str());
+						if (!mine->Context().ColonyDo->ClanKnowsBuilding(*better)) ImGui::TextDisabled("%s", L.Text("The clan does not know how yet").c_str());
+						// (D111: its button is the sheet's "Upgrade", with the other actions at the foot)
 					});
 				}
-				// whose house it is and who lives in it
+				// whose house it is and who sleeps in it (T461: its family and whoever took one of its free beds, Households::SleepSpot)
 				if (def->Shelter > 0)
 				{
 					const Tribe::Household* home = nullptr;
 					const Tribe* owner = nullptr;
-					auto find = [&](const Tribe& tt) { if (!home) if (const Tribe::Household* hh = tt.HouseholdAt(name)) { home = hh; owner = &tt; } };
+					const TribePlaced* placed = nullptr;
+					TribePlacedList places;
+					auto find = [&](const Tribe& tt)
+					{
+						if (!home) if (const Tribe::Household* hh = tt.HouseholdAt(name)) { home = hh; owner = &tt; }
+						if (placed) return;
+						TribePlacedList list = tt.Context().Do.Placements();
+						for (const TribePlaced& p : list)
+							if (p.Name == name && p.Def && p.Def->Shelter > 0) { places = list; placed = &p; if (!owner) owner = &tt; break; }
+					};
 					find(m_Tribe);
 					for (const auto& c : m_Clans.All()) if (c->Folk) find(*c->Folk);
-					if (!home) row("building.shelter", L.Text("Home of"), L.Text("nobody's yet: anyone may sleep in it"), T::BoneDim, std::string());
-					else
+					// who sleeps here: a living member whose bed (SleepSpot) is one of this house's (the same places Households::SleepSpot lays its beds on)
+					std::vector<std::string> sleepers;
+					if (owner && placed)
 					{
-						row("building.shelter", L.Text("Home of"), L.Text("The {0} family", home->Id), T::Bone, std::string());
-						// T371 (D90 B2): who lives here, each name a link to its person (the player's clan: selected and the camera to it)
+						const TribeContext ctx = owner->Context();
+						for (const TribeMember& m : owner->Members())
+						{
+							if (m.Dead || !m.Body) continue;
+							const glm::vec2 spot = ctx.ColonyDo->SleepSpot(m);
+							for (int slot = 0; slot < placed->Def->Shelter; ++slot)
+							{
+								const float x = (-0.5f + (static_cast<float>(slot) + 0.5f) / static_cast<float>(placed->Def->Shelter)) * 0.7f * placed->Def->Footprint.x;
+								if (glm::distance(spot, placed->Pos + glm::vec2(x, 0.0f)) < 0.01f) { sleepers.push_back(m.Name); break; }
+							}
+						}
+					}
+					if (!home) row("building.shelter", L.Text("Home of"), L.Text("nobody's yet: anyone may sleep in it"), T::BoneDim, std::string());
+					else row("building.shelter", L.Text("Home of"), L.Text("The {0} family", home->Id), T::Bone, std::string());
+					if (owner)
+					{
+						// T371 (D90 B2): who sleeps here, each name a link to its person (the player's clan: selected and the camera to it)
 						const int beds = owner->Modules().Variant(name, def)->Shelter;
-						row("sleep", L.Text("Live here"), L.Text("{0} of {1} beds", static_cast<int>(home->Members.size()), beds), T::Bone, std::string());
+						const int used = static_cast<int>(sleepers.size());
+						row("sleep", L.Text("Sleep here"), L.Text("{0} of {1} beds", used, beds), used == 0 ? T::BoneDim : T::Bone,
+							used < beds ? L.Text("A free bed: someone of the clan with no bed sleeps here, or someone new comes") : std::string());
 						const GB::Entity* e = m_SceneEditor.World().Find(m_SceneEditor.World().FindByName(name));
 						const bool mine = owner == ColonyTribe();
-						for (const std::string& dweller : home->Members)
+						for (const std::string& dweller : sleepers)
 						{
 							const TribeMember* m = owner->FindMember(dweller);
 							const Actor* actor = m_Actors.Find(dweller);
 							const bool inside = actor && e && glm::distance(glm::vec2(actor->GetPosition().x, actor->GetPosition().z), glm::vec2(e->Transform.Position.x, e->Transform.Position.z)) < def->Radius() + 0.8f;
+							const bool guest = home && std::find(home->Members.begin(), home->Members.end(), dweller) == home->Members.end();
 							ImGui::SetCursorPosX(ImGui::GetCursorPosX() + valueX);
 							const ImVec2 at = ImGui::GetCursorScreenPos();
 							const ImVec2 ns = ImGui::CalcTextSize(dweller.c_str());
@@ -1842,6 +1971,7 @@ namespace GB::Editor
 							else { ImGui::TextUnformatted(dweller.c_str()); ImGui::SameLine(0.0f, 0.0f); }
 							ImGui::PopID();
 							std::string line = m ? ", " + RoleName(*owner, *m) : std::string();
+							if (guest) line += " \xC2\xB7 " + L.Text("borrowed bed");
 							if (inside) line += " \xC2\xB7 " + L.Text("inside");
 							else if (m) line += " \xC2\xB7 " + L.Doing(m->Job, m->Detail);
 							ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x);
@@ -1885,9 +2015,51 @@ namespace GB::Editor
 					for (const auto& [id, n] : held) units += n;
 					row("deposit", L.Text("Store"), units == 0 ? L.Text("empty") : L.Text("{0} things", units), units == 0 ? T::BoneDim : T::Bone, std::string());
 					if (units > 0) things(held, nullptr);
+					// T448: the clan's inventory filtered to this store: big icons, where each thing is, its limit and its goal (ColonyInventory.cpp)
+					if (clan && clan == ColonyTribe() && IconLabelButton("storeinv", "deposit", L.Text("See it in the inventory"), false)) run("colony inventory place " + under);
 				}
 				DrawYardSheet(name, *def, width);   // prototype TALLERES 10 / TL4: the yard of a house and the recipes of a station (ColonyYard.cpp)
-				// T342: what the radial offers on it is still to come (repair, improve, move, pull down): not drawn here until it exists
+				// D111 (PLAYTEST_2026-12-18 note 11): what the player can do with a building of the clan, as the radial offers it: Upgrade, Move and
+				// Pull down, each greyed with its reason in one line. No Repair: buildings do not wear (the director's decision) and nothing damages
+				// them yet. Pull down asks first (`colony demolish`), with what comes back; the confirm queues `game demolish`.
+				if (const BuildingActions acts = BuildingActionsOf(name); acts.Own)
+				{
+					ImGui::Separator();
+					const float right = ImGui::GetCursorScreenPos().x + width - 10.0f;
+					auto beside = [&](const std::string& label)
+					{
+						const float need = ImGui::CalcTextSize(label.c_str()).x + 2.0f * style.FramePadding.x + ImGui::GetFontSize() + 8.0f;
+						if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + need <= right) ImGui::SameLine();
+					};
+					auto action = [&](const char* id, const char* icon, const std::string& label, const std::string& why, const std::string& tip, const std::string& command, bool first)
+					{
+						if (!first) beside(label);
+						ImGui::BeginDisabled(!why.empty());
+						const bool pressed = IconLabelButton(id, icon, label, false, !why.empty());
+						ImGui::EndDisabled();
+						if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", (why.empty() ? tip : L.Text(why)).c_str());
+						if (pressed) run(command);
+					};
+					const std::string betterName = acts.Better ? Lang::Cap(L.Name("building", acts.Better->Id, acts.Better->Name)) : std::string();
+					action("bupgrade", "make", L.Text("Upgrade"), acts.UpgradeWhy, acts.Better ? L.Text("Rebuild as {0}; this one works until it stands", betterName) : std::string(), "game upgrade " + under, true);
+					action("bmove", "haul", L.Text("Move"), acts.MoveWhy, L.Text("Place it elsewhere; the old one comes down when the new stands"), "director hand move " + under, false);
+					const bool asking = m_Colony.Demolish == name;
+					action("bdemolish", "chop", L.Text("Pull down"), acts.DemolishWhy, L.Text("Half its material back to the store"), asking ? std::string("colony demolish off") : "colony demolish " + under, false);
+					if (asking && acts.DemolishWhy.empty())
+					{
+						const Tribe* ct = ColonyTribe();
+						const std::map<std::string, int> back = ct ? BuildingUpgrades::Refund(ct->Context(), name) : std::map<std::string, int>();
+						edged([&]()
+						{
+							ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(T::Warn), "%s", L.Text("Pull it down? You get half the material back").c_str());
+							if (back.empty()) ImGui::TextDisabled("%s", L.Text("Nothing comes back").c_str());
+							else things(back, nullptr);
+							if (IconLabelButton("bdemolishyes", "chop", L.Text("Pull down"), true)) { run("game demolish " + under); run("colony demolish off"); run("colony inspect off"); }
+							ImGui::SameLine();
+							if (IconLabelButton("bdemolishno", "state.cannot", L.Text("Cancel"), false)) run("colony demolish off");
+						});
+					}
+				}
 			}
 			else
 			{

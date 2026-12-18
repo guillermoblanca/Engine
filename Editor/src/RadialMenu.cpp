@@ -93,21 +93,10 @@ namespace GB::Editor
 		// where a ray of the view meets the terrain (false: the sky, or the camera under the ground)
 		bool GroundHit(const Terrain& terrain, const Ray& ray, glm::vec3& out)
 		{
-			auto above = [&](float t) { const glm::vec3 p = ray.Origin + ray.Dir * t; return p.y - terrain.GetHeight(p.x, p.z); };
-			float previous = 0.0f;
-			if (above(previous) < 0.0f) return false;
-			for (float t = 0.5f; t < 1500.0f; t += std::max(0.5f, t * 0.02f))
-			{
-				if (above(t) < 0.0f)
-				{
-					float lo = previous, hi = t;
-					for (int i = 0; i < 12; ++i) { const float mid = 0.5f * (lo + hi); (above(mid) < 0.0f ? hi : lo) = mid; }
-					out = ray.Origin + ray.Dir * (0.5f * (lo + hi));
-					return true;
-				}
-				previous = t;
-			}
-			return false;
+			float t = 0.0f;
+			if (!RayGround([&terrain](float x, float z) { return terrain.GetHeight(x, z); }, ray, t)) return false;   // (T458: shared with the pick)
+			out = ray.Origin + ray.Dir * t;
+			return true;
 		}
 	}
 
@@ -320,6 +309,8 @@ namespace GB::Editor
 				if (const AbilitySystemComponent* node = m_Gameplay.Find(spot); node && ResourceSystem::Amount(*node) <= 0) off(fish, "Fished empty: the fish come back in a while");
 			}
 			if (knows("goto")) add("goto", "goto", "Go here", "The people selected walk here", { "game order sel goto " + at }, true);
+			if (knows("forage") && t->Config.Econ.Farming.Forage.On())   // D114: wild seed on the ground (GB/Game/SeedForage.h)
+				add("forage_seeds", "sow", "Look for seeds", "The people selected search the ground here for wild seeds and bring them to the store", { "game order sel forage " + at }, true);
 			if (knows("farm", "till")) add("field_here", "till", "A field here...", "Mark out a field: this is its first point", { "colony zone start", "colony zone point " + at }, false);   // T281
 			add("build_here", "build", "Build here...", "The buildings, to place one here", { "director hand build" }, false);
 			if (!t->Settled())   // nomad to settled (ColonySettle.cpp): what the clan knows of the place as its home, and settling there
@@ -414,10 +405,17 @@ namespace GB::Editor
 				add("assign", "talk", "Assign to...", any ? "The people selected work here: its work goes before their table" : "Its sheet, with the list of who can work here", assign, false);
 				add("orders", "make", "Order...", "Its sheet, with the recipes to order here", { "colony inspect " + name, "colony workshop " + name + " add" }, false);
 			}
-			off(add("repair", "build", "Repair", "Mend what is worn", {}, false), later);
-			off(add("upgrade", "make", "Improve", "Make it a better building", {}, false), later);
-			off(add("move", "haul", "Move", "Take it somewhere else", {}, false), later);
-			off(add("demolish", "chop", "Pull down", "Take it down and keep the material", {}, false), later);
+			// D111: Upgrade, Move and Pull down on a building of the clan, as its sheet (BuildingActionsOf); no Repair: buildings do not wear and
+			// nothing damages them yet. Pull down opens the sheet asking to confirm.
+			if (const BuildingActions acts = BuildingActionsOf(target.Name); acts.Own)
+			{
+				const size_t up = add("upgrade", "make", "Upgrade", "Rebuild it better on its spot", { "game upgrade " + name }, false);
+				if (!acts.UpgradeWhy.empty()) off(up, acts.UpgradeWhy);
+				const size_t mv = add("move", "haul", "Move", "Place it elsewhere; the old one comes down when the new stands", { "director hand move " + name }, false);
+				if (!acts.MoveWhy.empty()) off(mv, acts.MoveWhy);
+				const size_t down = add("demolish", "chop", "Pull down", "Half its material back to the store", { "colony inspect " + name, "colony demolish " + name }, false);
+				if (!acts.DemolishWhy.empty()) off(down, acts.DemolishWhy);
+			}
 			break;
 		default:
 			break;
@@ -488,38 +486,61 @@ namespace GB::Editor
 		return masked;
 	}
 
+	namespace
+	{
+		// a key of Dear ImGui by its name in controls.keys ("B", "F1", "Escape"), case aside; ImGuiKey_None when there is none
+		ImGuiKey ColonyKeyNamed(const std::string& name)
+		{
+			for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i)
+			{
+				const std::string n = ImGui::GetKeyName(static_cast<ImGuiKey>(i));
+				if (n.size() == name.size() && std::equal(n.begin(), n.end(), name.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
+					return static_cast<ImGuiKey>(i);
+			}
+			return ImGuiKey_None;
+		}
+
+		// QoL 2026-12-18: the shortcuts of the colony's bar. Each reuses the action of controls.keys that names the same thing in the player's game
+		// (so player.json and the player's settings rebind both, and GameKeys never meets an action it does not know); the key in the second column
+		// is the one used when the controls do not name the action. None of them is a key the colony's screen already reads (WASD/QE/RF camera,
+		// M map, P pause, = and - speed, Tab and 1-9 in the build grid, Enter and Backspace of Field and Works, F5/F8/F9/F12 of the shell).
+		struct BarKey { const char* Bar; const char* Action; const char* Default; };
+		constexpr BarKey kBarKeys[] = {
+			{ "build", "build", "B" }, { "research", "tech", "K" }, { "work", "jobs", "J" }, { "stock", "inventory", "I" },
+			{ "clan", "village", "U" }, { "chronicle", "story", "N" }, { "codex", "codex", "F1" } };
+	}
+
+	std::string EditorApp::ColonyBarKey(const std::string& bar) const
+	{
+		for (const BarKey& k : kBarKeys)
+			if (bar == k.Bar)
+			{
+				const auto it = m_Controls.Keys.find(k.Action);
+				return it != m_Controls.Keys.end() ? it->second : std::string(k.Default);
+			}
+		return {};
+	}
+
 	void EditorApp::ColonyKeys()
 	{
 		// the big map (ColonyGuide.cpp): the controls' key "map" (M) opens and closes it on the colony's screen, Esc closes it before anything else
 		if (ColonyScreen() && !ImGui::GetIO().WantTextInput)
 		{
-			ImGuiKey k = ImGuiKey_M;
-			if (const auto key = m_Controls.Keys.find("map"); key != m_Controls.Keys.end())
-			{
-				k = ImGuiKey_None;
-				for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i)
+			const auto mapKey = m_Controls.Keys.find("map");
+			const ImGuiKey k = mapKey != m_Controls.Keys.end() ? ColonyKeyNamed(mapKey->second) : ImGuiKey_M;
+			// the bar's shortcuts (kBarKeys): each runs what a click on its button runs (T413: the encyclopedia's F1 is one of them). Not under the pause
+			// menu, the console or a held Ctrl (the editor's Ctrl+S, Ctrl+D...)
+			const ImGuiIO& io = ImGui::GetIO();
+			if (!m_Shell.Pause && !m_Game.Console && !io.KeyCtrl && !io.KeyAlt)
+				for (const BarKey& b : kBarKeys)
 				{
-					const std::string n = ImGui::GetKeyName(static_cast<ImGuiKey>(i));
-					if (n.size() == key->second.size() && std::equal(n.begin(), n.end(), key->second.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
-					{
-						k = static_cast<ImGuiKey>(i);
-						break;
-					}
+					const ImGuiKey key = ColonyKeyNamed(ColonyBarKey(b.Bar));
+					if (key == ImGuiKey_None || !ImGui::IsKeyPressed(key, false)) continue;
+					const std::string bar = b.Bar;
+					if (bar == "build") m_UiCommands.push_back(m_Hand.Menu == "build" || !m_Hand.Building.empty() ? "director hand off" : "director hand build");
+					else if (bar == "codex") m_UiCommands.push_back(m_Colony.Tab == "codex" ? "colony codex close" : "colony codex open");
+					else m_UiCommands.push_back(m_Colony.Tab == bar ? std::string("colony tab off") : "colony tab " + bar);
 				}
-			}
-			// T413: the encyclopedia, the controls' key "codex" (F1 when the controls do not name it) opens and closes it
-			ImGuiKey codex = ImGuiKey_F1;
-			if (const auto key = m_Controls.Keys.find("codex"); key != m_Controls.Keys.end())
-				for (int i = ImGuiKey_NamedKey_BEGIN; i < ImGuiKey_NamedKey_END; ++i)
-				{
-					const std::string n = ImGui::GetKeyName(static_cast<ImGuiKey>(i));
-					if (n.size() == key->second.size() && std::equal(n.begin(), n.end(), key->second.begin(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); }))
-					{
-						codex = static_cast<ImGuiKey>(i);
-						break;
-					}
-				}
-			if (ImGui::IsKeyPressed(codex, false)) m_UiCommands.push_back(m_Colony.Tab == "codex" ? "colony codex close" : "colony codex open");
 			if (k != ImGuiKey_None && ImGui::IsKeyPressed(k, false))
 				m_UiCommands.push_back("colony map big");
 			else if (m_Guide.Big && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -538,10 +559,14 @@ namespace GB::Editor
 			return;
 		}
 		const bool tab = !m_Colony.Tab.empty() && ColonyScreen() && !m_Observer.Tree;   // (a tab hidden under the tree of knowledge does not take the Esc)
-		if ((!m_Colony.Open && !tab) || ImGui::GetIO().WantTextInput) return;
+		// QoL 2026-12-18: then the sheet of the selection, once nothing else is open (the ghost, the build grid, the tree, the pause menu and the
+		// console keep their own Esc first: ShellKeys and ObserverKeys); only with nothing open does Esc reach the pause menu
+		const bool sheet = !m_FreeSelected.empty() && ColonyScreen() && !m_Observer.Tree && m_Hand.Building.empty() && m_Hand.Menu.empty() && !m_Shell.Pause && !m_Game.Console;
+		if ((!m_Colony.Open && !tab && !sheet) || ImGui::GetIO().WantTextInput) return;
 		if (!ImGui::IsKeyPressed(ImGuiKey_Escape, false)) return;
 		if (m_Colony.Open) m_Colony.Open = false;
-		else m_Colony.Tab.clear();   // T308: then the tab Work or Stock (only reached when it is drawn)
+		else if (tab) m_Colony.Tab.clear();   // T308: then the tab Work or Stock (only reached when it is drawn)
+		else { m_UiCommands.push_back("colony select none"); m_UiCommands.push_back("colony inspect off"); }
 		// Esc only closes the radial (or the tab) this frame: the shell's pause menu and the god's screen's "back to the editor" do not see it
 		ImGui::SetKeyOwner(ImGuiKey_Escape, ImHashStr("colony_radial"), ImGuiInputFlags_LockThisFrame);
 	}
@@ -821,15 +846,31 @@ namespace GB::Editor
 		if (sub == "map" || sub == "tutorial") return GuideCommand(a);
 		if (sub == "codex") return CodexCommand(a);   // T413: the encyclopedia (ColonyCodex.cpp)
 		if (sub == "links") { std::vector<std::string> b = a; b.insert(b.begin(), "codex"); return CodexCommand(b); }   // T421: `colony links [<where>]` = `colony codex links`
+		if (sub == "panels") return PanelsCommand(a);   // QoL 2026-12-18 (T453): the panels moved by hand (ColonyTabs.cpp)
+		if (sub == "techtip")   // QoL (T250): a technology's tooltip held open where it is drawn, as a hover (the captures)
+		{
+			if (a.size() < 2) return { false, "colony techtip <tech>|off" };
+			m_TechHover = a[1] == "off" ? std::string() : a[1];
+			return { true, m_TechHover.empty() ? std::string("techtip off") : "techtip " + m_TechHover + " held" };
+		}
 		if (sub == "camera") return ColonyCameraCommand(a);   // T409: the colony's one camera (ColonyCamera.cpp)   // the map, the markers, the places and the tutorial (ColonyGuide.cpp)
 		if (!t) return { false, "no colony: director colony on, and a world with clans" };
 		if (sub == "transplant") return TransplantCommand(a);   // T333
+		if (sub == "demolish")   // D111: the sheet asks to confirm pulling the building down (its confirm queues `game demolish <building>`)
+		{
+			if (a.size() < 2) return { false, "colony demolish <building>|off" };
+			std::string b = a[1];
+			std::replace(b.begin(), b.end(), '_', ' ');
+			m_Colony.Demolish = b == "off" ? std::string() : b;
+			return { true, m_Colony.Demolish.empty() ? std::string("demolish: nothing to confirm") : "demolish: " + b + " asks to confirm" };
+		}
 		if (sub == "route") return RouteCommand(a);   // P3-U2: a person's last legs on the ground (ColonyHomes.cpp)
 		if (sub == "seat") return ResearchSeatUiCommand(a);   // T412: the seats of a research station in its sheet (ColonyWorkshop.cpp)
 		if (sub == "workshop") return WorkshopUiCommand(a);   // TL9: the lists of a workshop's sheet and of "Change post..." (ColonyWorkshop.cpp)
 		if (sub == "research") return ResearchUiCommand(a);   // T382: what moves a technology on, as the Knowledge tab and the tree's card draw it (ResearchProgress.cpp)
 		if (sub == "genes" || sub == "toolinfo" || sub == "card") return NumbersCommand(a);   // T427: what each gene does and how much better a tool is (ColonyNumbers.cpp)
 		if (sub == "strip") return StripCommand(a);   // T408: the strip of people on the right (ColonyStrip.cpp)
+		if (sub == "inventory") return InventoryCommand(a);   // T448: the clan's inventory (ColonyInventory.cpp)
 		if (sub == "reach") return ReachUiCommand(a);   // T408: the work reach and what a house adds to it (ColonyStrip.cpp)
 		if (sub == "select")
 		{
@@ -938,7 +979,7 @@ namespace GB::Editor
 			if (!m_Colony.Open) return { false, "nothing to do there" };
 			return { true, list() };
 		}
-		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | focus <building|person> | strip [on|off|status] | strip click|double <person> | reach [<building>] | route [<person> [on|off] | off] | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | workshop <building> assign|add|off|pick <p>|drop <p>|order <recipe> | workshop post <person> | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ..." };
+		return { false, "usage: colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | inspect <thing>|off | focus <building|person> | strip [on|off|status] | strip click|double <person> | reach [<building>] | route [<person> [on|off] | off] | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off] | tab [work|stock|field|clan|chronicle|board|sites|homes|research|relations|off] | zone start|point <x> <z>|undo|close|cancel|crop <crop|auto>|plan <plan>|confirm|select <id|off>|cursor <x> <z> | transplant <node>|to <x> <z>|cursor <x> <z>|off | workshop <building> assign|add|off|pick <p>|drop <p>|order <recipe> | workshop post <person> | work fold|unfold <category> | work step <person> <what> up|down | work reset <person> | stock pick|set|off ... | inventory [on|off|status|filter <kind>|search <text>|place <where>|...]" };
 	}
 	// ------------------------------------------------------------------ T333 (UI): the Transplant tool
 	// The radial's bubble over a node (or the button of its sheet) runs `colony transplant <node>`: from then a left click on the ground runs

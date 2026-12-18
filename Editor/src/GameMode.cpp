@@ -873,6 +873,43 @@ namespace GB::Editor
 							+ (ctx.ColonyDo->ClanKnowsBuilding(*better) ? std::string() : std::string(": not known yet"));
 			return { true, out.empty() ? std::string("nothing to rebuild better") : out };
 		}
+		// D111 (PLAYTEST_2026-12-18 note 11): `game demolish <building>` pulls a standing building of the player's clan down, half its material back
+		// to the store; `game move <building> <x> <z> [yaw]` opens a site of the same building there (as `director build`) that pulls the old one
+		// down when it stands (GB/Game/BuildingUpgrades.h). The sheet's buttons queue these.
+		if (sub == "demolish" || sub == "move")
+		{
+			const Clan* dc = m_Clans.Find(HandClan());
+			if (!dc || !dc->Folk || !dc->Folk->Buildings()) return { false, "no clan of yours" };
+			if (a.size() < 2) return { false, sub == "move" ? "usage: game move <building> <x> <z> [yaw]" : "usage: game demolish <building>" };
+			std::string site = a[1];
+			std::replace(site.begin(), site.end(), '_', ' ');   // ("Storage_1", as the panels write a name)
+			TribeContext ctx = dc->Folk->Context();
+			if (sub == "demolish")
+			{
+				std::map<std::string, int> back;
+				const std::string why = BuildingUpgrades::Demolish(ctx, site, &back);
+				if (!why.empty()) return { false, why };
+				std::string text;
+				for (const auto& [item, n] : back) text += (text.empty() ? "" : ", ") + std::to_string(n) + " " + item;
+				return { true, site + " pulled down" + (text.empty() ? std::string(": nothing comes back") : "; back to the store: " + text) };
+			}
+			if (a.size() < 4) return { false, "usage: game move <building> <x> <z> [yaw]" };
+			const TribePlaced* old = nullptr;
+			const TribePlacedList placed = ctx.Do.Placements();
+			for (const TribePlaced& p : placed) if (p.Name == site) old = &p;
+			if (!old || !old->Def) return { false, "no such building" };
+			if (!old->State.Done) return { false, "it is a site: call it off instead" };
+			if (old->Def->Fire) return { false, "it is the clan's fire: raise a campfire elsewhere and this one goes cold" };   // (D116: ClanCampfire::PullDown)
+			if (const std::string to = BuildingUpgrades::MovingTo(ctx, site); !to.empty()) return { false, site + " is being moved already, to " + to };
+			const float x = static_cast<float>(std::atof(a[2].c_str())), z = static_cast<float>(std::atof(a[3].c_str()));
+			const float yaw = a.size() > 4 ? static_cast<float>(std::atof(a[4].c_str())) : old->Yaw;
+			const DirectorReply r = m_Director.PlaceBuild(dc->Id, old->Def->Id, x, z, yaw);
+			if (!r.Ok || m_Director.Signs().empty()) return { false, r.Text };
+			const std::string fresh = m_Director.Signs().back().Site;
+			TribeContext again = dc->Folk->Context();
+			if (const std::string why = BuildingUpgrades::MarkMove(again, fresh, site); !why.empty()) return { false, why };
+			return { true, site + " moves to " + fresh + ": it comes down, half its material back, once the new one stands" };
+		}
 		// D0: any rock of the world is stone (GB/Game/Quarrying.h): `game quarry <x> <z> [priority]` marks the rock nearest the point (within 3 m)
 		// to quarry first; a rock of the world is made the stone node of its size first. The radial's "Quarry" on a rock runs it.
 		if (sub == "quarry")
@@ -914,6 +951,20 @@ namespace GB::Editor
 			if (!why.empty()) return { false, why };
 			return { true, "the clan settles for good at " + std::to_string(static_cast<int>(std::lround(st.Config.Economy.Camp.x))) + " "
 				+ std::to_string(static_cast<int>(std::lround(st.Config.Economy.Camp.y))) };
+		}
+		// T464 (option A, GB/Game/ColonyAutonomy.h): `game proposals` (what the clan would have done by itself, offered to the player), `game idle`
+		// (who has nothing to do) and `game expedition <item>` (the player calls the expedition a proposal offers). The UI only reads and queues these.
+		if (sub == "proposals" || sub == "idle" || sub == "expedition")
+		{
+			const Clan* pc = m_Clans.Find(HandClan());
+			if (!pc || !pc->Folk) return { false, "no clan of yours" };
+			Tribe& pt = *pc->Folk;
+			if (sub == "proposals") return { true, ColonyAutonomy::ProposalsText(pt) };
+			if (sub == "idle") return { true, ColonyAutonomy::IdleText(pt) };
+			if (a.size() != 2) return { false, "usage: game expedition <item>" };
+			const std::string why = pt.CallExpedition(a[1]);
+			if (!why.empty()) return { false, "game expedition: " + why };
+			return { true, "the clan sends an expedition to look for " + a[1] };
 		}
 		// O5 (ARRANQUE_NOMADA §D3.7): `game reach`: each clan's work reach, one line each (GB/Game/WorkReach.h; the UI's ring and the tests read it)
 		if (sub == "reach")
@@ -981,7 +1032,7 @@ namespace GB::Editor
 		// (RadialMenu.cpp: a click, Shift+click or a box), as the radial gives it.
 		if (sub == "order")
 		{
-			if (a.size() < 3) return { false, "usage: game order <name[,name...]|sel> goto <x> <z> | use <node> | fell <x> <z> | quarry <x> <z> | build <site> | deliver <site> | talk <name> | follow <name> | cancel" };
+			if (a.size() < 3) return { false, "usage: game order <name[,name...]|sel> goto <x> <z> | use <node> | fell <x> <z> | quarry <x> <z> | forage <x> <z> | build <site> | deliver <site> | talk <name> | follow <name> | cancel" };
 			if (!m_Game.Active && !ColonyTribe()) return { false, "not playing: play [temperate|alpine|desert] [seed] [members] [clans]" };
 			if (m_Game.Active && (m_Game.Heir || m_Game.Over)) return { false, m_Game.Heir ? "choose who carries on first: game heir" : "the game is over: game load, or play again" };
 			if (!m_Game.Active) PruneColonySelection();
@@ -992,7 +1043,7 @@ namespace GB::Editor
 				else if (!n.empty()) who.push_back(n == "sel" ? m_Game.Selected : Spaced(n));
 			const std::string& verb = a[2];
 			std::vector<std::string> args;
-			if (verb == "goto" || verb == "fell" || verb == "quarry") args.assign(a.begin() + 3, a.end());   // (T423: fell, quarry <x> <z>)
+			if (verb == "goto" || verb == "fell" || verb == "quarry" || verb == "forage") args.assign(a.begin() + 3, a.end());   // (T423: fell, quarry <x> <z>; D114: forage <x> <z>)
 			else if (a.size() > 3)   // (a node, a site or a person: the rest of the line, with _ for the spaces of a scene name)
 			{
 				std::string target;
@@ -1961,7 +2012,7 @@ namespace GB::Editor
 			"person <name>|sample|off: a person's sheet (any clan) and its fields; follow [name]|off: the game camera follows the person of the sheet (status: follow: and go: lines with the camera's distance)",
 			[this](const std::vector<std::string>& a) { return ObserverCommand(a); });
 		// T271 (RadialMenu.cpp): the colony's selection and its radial, as the mouse makes them (the tests and the captures)
-		c.Register("colony", "colony status | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | focus <building|person> | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off]: "
+		c.Register("colony", "colony status | panels status|reset|move <panel> <x> <y>|default <panel> | techtip <tech>|off | select [<name[,name...]> | add <name> | box <x0> <y0> <x1> <y1> [add] | clear] | focus <building|person> | radial [<target> | ground <x> <z> | at <px> <py> | do <id> | hover [id] | off]: "
 			"on the colony's screen, the people of the player's clan selected (a click, Shift+click, a box: `game order sel ...` gives them the order) and the right click's radial "
 			"over a target (its bubbles: id, icon, label and the commands it queues, or why it is off); `do <id>` runs a bubble as its click does; "
 			"T308: tab [work|stock|off] opens the panel Work or Stock over the god's bar; work fold|unfold <category>; work step <person> <category|job> up|down and work reset <person> "

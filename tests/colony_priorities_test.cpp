@@ -411,6 +411,16 @@ int GBTest_colony_priorities(int, char**)
 		Check(have == 3 && !v.Tribe_.Board().Find("make stone_axe"), "(e) and stops at 3");
 		Check(v.Tribe_.Goals().List(v.Tribe_) == "stone_axe 3 / 3 ok", "(e) the list says it is met");
 		Check(v.Tribe_.Goals().Off("stone_axe").Ok && v.Tribe_.Goals().Empty() && !v.Tribe_.Goals().Off("stone_axe").Ok, "(e) off lifts it");
+		{
+			StockGoals g;   // T464: the suggested goals of the founding, saved (version 2), and the player's once it sets one
+			g.Set(v.Tribe_, "stone_axe", 2);
+			g.Suggest("stone_axe");
+			g.SetSeeded();
+			StockGoals back, old;
+			Check(back.FromJson(g.ToJson()) && back.Suggested("stone_axe") && back.Seeded() && back.ToJson() == g.ToJson(), "T464: a suggested goal is saved and loaded");
+			Check(back.Set(v.Tribe_, "stone_axe", 3).Ok && !back.Suggested("stone_axe"), "T464: the player sets it: no longer suggested");
+			Check(old.FromJson(R"({"version":1,"goals":{"stone_axe":5}})") && !old.Seeded() && !old.Suggested("stone_axe"), "T464: a save of version 1 has neither");
+		}
 	}
 
 	// ---- (f) a goal that cannot be met says why

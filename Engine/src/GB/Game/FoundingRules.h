@@ -13,7 +13,8 @@ namespace GB
 	// assets/data/colony.json. Plain data; the candidates and the choice are GB/Game/Founding.h.
 	//
 	//   "founding": { "candidates": 8, "party": { "min", "max", "group" }, "startSkill": { "min", "max", "neighbours" },
-	//                 "trades": { "<gene>": "<role>" }, "kit": { "base": { "<item>": { "fixed", "perMember" } }, "fixed": { "<item>": n }, "extra": { "<people>": { "<item>": n } } } }
+	//                 "trades": { "<gene>": "<role>" }, "kit": { "base": { "<item>": { "fixed", "perMember" } }, "fixed": { "<item>": n }, "extra": { "<people>": { "<item>": n } } },
+	//                 "near": { "<node>": { "count": n, "within": metres, "from": metres } }, "goals": { "<item or tag>": n } }
 	//
 	// The kit is what a clan finds lying around on the first day: the base (so many per member, plus a fixed number) and the fixed items (T402:
 	// the band's tools, the same for any size) for every clan, and the extra of its number of people only for the clan founded with a party (the
@@ -30,6 +31,14 @@ namespace GB
 		std::vector<BaseItem> Base;      // in the order of the file (the store is filled in that order)
 		std::vector<std::pair<std::string, int>> Fixed;   // T402: kit.fixed, item -> count for every clan whatever its size (after the base)
 		std::map<int, std::vector<std::pair<std::string, int>>> Extra;   // people -> the extra items (in the order of the file)
+		// D114: the nodes the clan founded with a party (the player's) finds near its camp whatever the map: at least Count of each within
+		// Within metres (GB/Game/StartNodes.h plants what is missing as a small patch, no nearer than From, so the camp's own ground
+		// stays clear: "near": { "<node>": { "count", "within", "from" } })
+		struct NearNode { int Count = 0; float Within = 0.0f; float From = 8.0f; bool operator==(const NearNode&) const = default; };
+		std::map<std::string, NearNode> Near;
+		// T464 (AUTONOMIA_Y_PROGRESION §10.1): the stock goals the player's clan of the colony starts with, suggested (ColonyAutonomy::Seed; the
+		// player changes or takes them off): "goals": { "<item or tag>": n }, in the order of the file.
+		std::vector<std::pair<std::string, int>> Goals;
 		bool operator==(const FoundingRules&) const = default;
 	};
 

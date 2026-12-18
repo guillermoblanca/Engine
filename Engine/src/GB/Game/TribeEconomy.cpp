@@ -8,6 +8,7 @@
 // economy's state with them; K12a-2: the job pipeline too (PostEconomyJobs, EconomyJobScore, EconomyOptions, ExecuteEconomy, FinishEconomy),
 // the tribe keeps a one-line hook for each at the end of this file. What stays here: stations, demands, the store's caps, the plan's input.
 #include "GB/Game/Tribe.h"
+#include "GB/Game/Childhood.h"
 #include "GB/Game/ColonyState.h"
 #include "GB/Game/ClanCooking.h"
 #include "GB/Game/FoodStock.h"
@@ -160,7 +161,7 @@ namespace GB
 		int slots = 0;
 		if (m.Body && m_Items)
 			if (const ItemDef* c = m.Body->Bag().BestContainer(*m_Items)) slots = c->BagSlots;
-		return Config.Economy.DepositAt + static_cast<int>(std::floor(Config.Econ.Logistics.PerBagSlot * static_cast<float>(slots) + 1e-4f));
+		return Childhood::Carry(Context(), m, Config.Economy.DepositAt + static_cast<int>(std::floor(Config.Econ.Logistics.PerBagSlot * static_cast<float>(slots) + 1e-4f)));   // (D18: a child carries little)
 	}
 
 	Stockpile* Tribe::FindStockpile(const std::string& name) { return m_Logistics.FindStockpile(name); }   // (T10 K12a: GB/Game/ClanLogistics.h)
@@ -258,6 +259,7 @@ namespace GB
 		in.StoreKeep = [this] { return StoreKeep(); };
 		in.Nutrition = [this](const std::string& item) { return FoodStock::Nutrition(*this, item); };
 		in.Meals = [this](const std::string& item) { return FoodStock::Meals(*this, item); };
+		in.AskedOnly = m_Colony->WorkTable.Active() && m_Colony->PlayerClan;   // T464: option A, only what the player asked (GB/Game/ColonyAutonomy.h)
 		in.Asked = [this](std::vector<ProductionWant>& out)
 		{
 			m_Colony->Goals.Wants(*this, out);   // T307: the stock goals of the player (StockGoals.h)

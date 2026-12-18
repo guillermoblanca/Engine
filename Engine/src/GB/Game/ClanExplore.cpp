@@ -3,6 +3,7 @@
 // T10 K8: the bodies are the tribe's of before (TribeExplore.cpp), moved as they were; only the reads of the tribe go through the context
 // (ctx.X for its core, ctx.Do.X and ctx.ExploreDo->X for its methods). Moving the camp stays in the tribe (Tribe::MoveCamp, through the services).
 #include "GB/Game/ClanExplore.h"
+#include "GB/Game/ColonyAutonomy.h"
 #include "GB/Game/ColonyObey.h"
 #include "GB/Game/MaterialAges.h"
 #include "GB/Game/UseLearning.h"
@@ -171,12 +172,92 @@ namespace GB
 		return region >= 0;
 	}
 
+	// The setup of an expedition for `item` to `region` (the clan's own, prospectors, or the player's: `asked`): its scout points, the line of the
+	// clan and the job on the board.
+	void ClanExplore::Begin(TribeContext& ctx, const std::string& item, int region, const std::string& why, bool prospect, bool asked)
+	{
+		ExplorationState& x = m_Explore;
+		const ExpeditionRules& rules = ctx.Config.Explore.Expeditions;
+		Expedition& e = x.Current;
+		const RegionSummary& g = *m_Regions->Find(region);
+		e = Expedition();
+		e.Id = x.NextId++;
+		e.Item = item;
+		e.Region = region;
+		e.RegionName = g.Name;
+		e.Stage = "forming";
+		e.Posted = ctx.Time;
+		e.Why = why;
+		e.Prospect = prospect;
+		// the scout points: spread over the region (farthest first from what is chosen), then walked nearest-first from the camp
+		std::vector<glm::vec2> candidates;
+		for (const int t : m_Regions->TilesOf(region)) candidates.push_back(m_Regions->TileAnchor(t));
+		std::vector<glm::vec2> chosen{ g.Anchor };
+		while (static_cast<int>(chosen.size()) < std::max(rules.ScoutPoints, 1) && chosen.size() < candidates.size() + 1)
+		{
+			float far = -1.0f;
+			size_t pick = 0;
+			for (size_t i = 0; i < candidates.size(); ++i)
+			{
+				float d = 1e30f;
+				for (const glm::vec2& c : chosen) d = std::min(d, glm::distance(c, candidates[i]));
+				if (d > far + 1e-4f) { far = d; pick = i; }
+			}
+			if (far < 1.0f) break;
+			chosen.push_back(candidates[pick]);
+		}
+		glm::vec2 from = ctx.Config.Economy.Camp;
+		while (!chosen.empty())
+		{
+			size_t next = 0;
+			for (size_t i = 1; i < chosen.size(); ++i)
+				if (glm::distance(from, chosen[i]) < glm::distance(from, chosen[next]) - 1e-4f) next = i;
+			from = chosen[next];
+			e.Points.push_back(from);
+			chosen.erase(chosen.begin() + static_cast<std::ptrdiff_t>(next));
+		}
+		if (prospect)
+		{
+			ctx.Do.TellClan("sends prospectors to " + g.Name + " to look for " + item + ", the material of an age to come (" + why + ")");
+			ctx.ColonyDo->EmitEvent("prospect", "", item, g.Name, why);
+		}
+		else if (asked) ctx.Do.TellClan("sends an expedition to " + g.Name + " to look for " + item + ", as you asked (" + why + ")");
+		else ctx.Do.TellClan("knows nowhere " + item + " grows: it calls for an expedition to " + g.Name + " (" + why + ")");
+		ctx.ExploreDo->PostJobs();   // on the board at once, so the members can claim it as they decide
+	}
+
+	std::string ClanExplore::RegionFor(const TribeContext& ctx, const std::string& item, std::string& why) const
+	{
+		int region = -1;
+		why.clear();
+		if (!m_Regions || !ChooseExpeditionRegion(ctx, item, region, why)) return {};
+		const RegionSummary* g = m_Regions->Find(region);
+		return g ? g->Name : std::string();
+	}
+
+	std::string ClanExplore::Call(TribeContext& ctx, const std::string& item)
+	{
+		ExplorationState& x = m_Explore;
+		if (x.Current.Active()) return "an expedition is out already, looking for " + x.Current.Item;
+		if (x.Moving) return "the clan is on the move";
+		if (!m_Regions) return "the world has no regions to look in";
+		bool someone = false;
+		for (const TribeMember& m : ctx.Members) someone = someone || (!m.Dead && m.Body && ctx.ExploreDo->CanGatherItem(m, item));
+		if (!someone) return "nobody of the clan could gather " + item + " yet (it needs a tool or a technology)";
+		int region = -1;
+		std::string why;
+		if (!ChooseExpeditionRegion(ctx, item, region, why)) return "no region looks worth looking in for " + item;
+		Begin(ctx, item, region, why, false, true);
+		return {};
+	}
+
 	void ClanExplore::StepExpedition(TribeContext& ctx, float step)
 	{
 		ExplorationState& x = m_Explore;
 		const ExpeditionRules& rules = ctx.Config.Explore.Expeditions;
 		Expedition& e = x.Current;
 		if (x.Moving) return;   // a clan on the move sends nobody away
+		if (!e.Active() && !ColonyAutonomy::OwnExpeditions(ctx)) { x.Unmet.clear(); x.ProspectWait = 0.0f; return; }   // T464: the player's clan calls none by itself: a proposal (ColonyAutonomy::Proposals; `game expedition`)
 		if (!e.Active())
 		{
 			// what the clan wants (its gather jobs) and nobody knows where to find
@@ -223,50 +304,7 @@ namespace GB
 			if (prospect)
 				if (const MaterialAge* now = MaterialAges::CurrentAge(ctx))
 					why = "the clan works " + now->Id + " and looks ahead; " + why;
-			const RegionSummary& g = *m_Regions->Find(region);
-			e = Expedition();
-			e.Id = x.NextId++;
-			e.Item = item;
-			e.Region = region;
-			e.RegionName = g.Name;
-			e.Stage = "forming";
-			e.Posted = ctx.Time;
-			e.Why = why;
-			e.Prospect = prospect;
-			// the scout points: spread over the region (farthest first from what is chosen), then walked nearest-first from the camp
-			std::vector<glm::vec2> candidates;
-			for (const int t : m_Regions->TilesOf(region)) candidates.push_back(m_Regions->TileAnchor(t));
-			std::vector<glm::vec2> chosen{ g.Anchor };
-			while (static_cast<int>(chosen.size()) < std::max(rules.ScoutPoints, 1) && chosen.size() < candidates.size() + 1)
-			{
-				float far = -1.0f;
-				size_t pick = 0;
-				for (size_t i = 0; i < candidates.size(); ++i)
-				{
-					float d = 1e30f;
-					for (const glm::vec2& c : chosen) d = std::min(d, glm::distance(c, candidates[i]));
-					if (d > far + 1e-4f) { far = d; pick = i; }
-				}
-				if (far < 1.0f) break;
-				chosen.push_back(candidates[pick]);
-			}
-			glm::vec2 from = ctx.Config.Economy.Camp;
-			while (!chosen.empty())
-			{
-				size_t next = 0;
-				for (size_t i = 1; i < chosen.size(); ++i)
-					if (glm::distance(from, chosen[i]) < glm::distance(from, chosen[next]) - 1e-4f) next = i;
-				from = chosen[next];
-				e.Points.push_back(from);
-				chosen.erase(chosen.begin() + static_cast<std::ptrdiff_t>(next));
-			}
-			if (prospect)
-			{
-				ctx.Do.TellClan("sends prospectors to " + g.Name + " to look for " + item + ", the material of an age to come (" + why + ")");
-				ctx.ColonyDo->EmitEvent("prospect", "", item, g.Name, why);
-			}
-			else ctx.Do.TellClan("knows nowhere " + item + " grows: it calls for an expedition to " + g.Name + " (" + why + ")");
-			ctx.ExploreDo->PostJobs();   // on the board at once, so the members can claim it as they decide
+			Begin(ctx, item, region, why, prospect, false);
 			return;
 		}
 

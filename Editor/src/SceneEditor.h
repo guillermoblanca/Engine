@@ -20,6 +20,11 @@ namespace GB::Editor
 	Ray ScreenRay(const Camera& camera, glm::vec2 mouse, float aspect);
 	// Nearest hit with the entity's bounds (primitives: their exact shape; models and lights: a sphere). `t` is in units of ray.Dir.
 	bool RayHitEntity(const EntityWorld& world, EntityId id, const Ray& ray, float& t);
+	// The same for an entity whose world matrix is already known (T458: the pick makes it once per parent, not up the chain for each).
+	bool RayHitEntityAt(const Entity& entity, const glm::mat4& world, const Ray& ray, float& t);
+	// Where a ray meets a height field (marching out to 1.5 km, then halving the step): `t` in units of ray.Dir. False: the sky, or the ray
+	// starts under the ground. (T458: the radial's ground and the pick's.)
+	bool RayGround(const std::function<float(float, float)>& height, const Ray& ray, float& t);
 	// Parameter along the axis (origin + t * dir) closest to the ray: the basis of dragging along a gizmo axis.
 	float RayAxisParam(const Ray& ray, const glm::vec3& axisOrigin, const glm::vec3& axisDir);
 	// Screen position (pixels, origin top-left) of a world point; false when it is behind the camera.
@@ -70,6 +75,22 @@ namespace GB::Editor
 		// Local bounding sphere of a prop (trees and rocks have no mesh): lets the ray pick them.
 		using PropBoundsFn = std::function<bool(const PropComponent&, glm::vec3& center, float& radius)>;
 		void SetPropBounds(PropBoundsFn fn) { m_PropBounds = std::move(fn); }
+		// T458: a prop's own drawn shape for the pick (a tree: its trunk, branches and leaves as drawn, WorldInstance::RayHitTree), instead of the
+		// sphere of PropBounds, whose radius of half a tree's height covered the trees behind it (PropBounds stays the wall the clans walk round).
+		// NoShape: the prop has none of its own (a rock: its sphere); Miss: the ray passes it, or it is not drawn; Hit: `t` (units of ray.Dir)
+		enum class PropHit { NoShape, Miss, Hit };
+		using PropHitFn = std::function<PropHit(const PropComponent&, const glm::mat4& world, const Ray& ray, float& t)>;
+		void SetPropHit(PropHitFn fn) { m_PropHit = std::move(fn); }
+		// T458: how far from its foot a prop may reach as drawn at size 1 (0: not known): a prop with no parent whose ball the ray misses is
+		// turned away before its matrix is made (the pick walks every entity of a map: tens of thousands of trees)
+		using PropReachFn = std::function<float(const PropComponent&)>;
+		void SetPropReach(PropReachFn fn) { m_PropReach = std::move(fn); }
+		// T458: where the ray meets the ground (false: it does not, or starts under it): what is behind the ground is not under the mouse
+		using GroundHitFn = std::function<bool(const Ray& ray, float& t)>;
+		void SetGroundHit(GroundHitFn fn) { m_GroundHit = std::move(fn); }
+		// T458: everything the ray meets in front of the ground, the first first (Pick takes it; `pick ray` lists them)
+		struct PickHit { EntityId Id = NullEntity; float T = 0.0f; };
+		std::vector<PickHit> PickAll(const Ray& ray, float* groundAt = nullptr) const;
 
 		// Called by NewScene so the application can drop the generated world too (an empty scene: camera and sun only).
 		std::function<void()> OnNewScene;
@@ -95,6 +116,9 @@ namespace GB::Editor
 
 		std::string m_AssetRoot;
 		PropBoundsFn m_PropBounds;
+		PropHitFn m_PropHit;
+		PropReachFn m_PropReach;
+		GroundHitFn m_GroundHit;
 		EntityWorld m_World;
 		EntityId m_Selected = NullEntity;
 		PropertyRegistry* m_Props = nullptr;

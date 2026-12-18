@@ -1,5 +1,6 @@
 // T88: the player's settings file over player.json (UserSettings.h).
 #include "UserSettings.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -62,6 +63,58 @@ namespace GB::Editor
 		if (const std::string e = LoadControls(changed, check); !e.empty()) return path + ": " + e;
 		if (check.Game.Quality != level) return "the quality of " + path + " did not read back";
 		// written beside it and moved over it: a crash mid-write never leaves half a file
+		const fs::path target(path), temp = fs::path(path + ".tmp");
+		if (target.has_parent_path()) fs::create_directories(target.parent_path(), ec);
+		{
+			std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+			if (!out) return "cannot write " + temp.generic_string();
+			out << changed;
+			if (!out) return "cannot write " + temp.generic_string();
+		}
+		fs::rename(temp, target, ec);
+		if (ec) { fs::remove(temp, ec); return "cannot write " + path; }
+		return {};
+	}
+
+	std::map<std::string, std::pair<float, float>> LoadUserPanels(const std::string& path)
+	{
+		std::map<std::string, std::pair<float, float>> out;
+		std::error_code ec;
+		std::string text;
+		if (path.empty() || !std::filesystem::exists(path, ec) || !ReadText(path, text)) return out;
+		const nlohmann::json doc = nlohmann::json::parse(text, nullptr, false);
+		if (doc.is_discarded() || !doc.is_object()) return out;
+		const auto panels = doc.find("panels");
+		if (panels == doc.end() || !panels->is_object()) return out;
+		for (const auto& [id, v] : panels->items())
+			if (v.is_array() && v.size() == 2 && v[0].is_number() && v[1].is_number())
+				out[id] = { std::clamp(v[0].get<float>(), 0.0f, 1.0f), std::clamp(v[1].get<float>(), 0.0f, 1.0f) };
+		return out;
+	}
+
+	std::string SaveUserPanels(const std::string& path, const std::map<std::string, std::pair<float, float>>& panels)
+	{
+		namespace fs = std::filesystem;
+		using Json = nlohmann::json;
+		if (path.empty()) return "no settings file";
+		Json doc = Json::object();
+		std::error_code ec;
+		if (fs::exists(path, ec))
+		{
+			std::string text;
+			if (!ReadText(path, text)) return "cannot read " + path;
+			doc = Json::parse(text, nullptr, false);
+			if (doc.is_discarded() || !doc.is_object()) return path + " is not a JSON object (fix it or delete it)";
+		}
+		else if (panels.empty()) return {};   // (nothing to keep and no file: none is made)
+		if (panels.empty()) doc.erase("panels");
+		else
+		{
+			Json& out = doc["panels"];
+			out = Json::object();
+			for (const auto& [id, at] : panels) out[id] = Json::array({ at.first, at.second });
+		}
+		const std::string changed = doc.dump(2) + "\n";
 		const fs::path target(path), temp = fs::path(path + ".tmp");
 		if (target.has_parent_path()) fs::create_directories(target.parent_path(), ec);
 		{

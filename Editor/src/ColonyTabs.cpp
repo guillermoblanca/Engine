@@ -2,7 +2,7 @@
 // [Stock] next to [Build] and [Research]), and the person's row of priorities in its sheet.
 //   Work:  a person x category table of the clan's priorities (GB/Game/WorkPriorities.h). A category column unfolds into its jobs. A click on a
 //          cell puts it before (a lower number), a right click after, the wheel either way; "-" is never. A person whose table the player never
-//          touched decides as the clans of the AI: its row is dimmed and shows what its trade suggests. [As the AI] gives a table back.
+//          touched works by its trade: its row is dimmed and shows what its trade suggests. [Reset to trades] gives the tables back.
 //   Stock: the clan's goals "keep N of X" (GB/Game/StockGoals.h): what it has against what it wants, and what it is doing about it.
 //   Knowledge (T324): the research queue (GB/Game/ResearchQueue.h): its entries with their progress (first, remove, drag to move) and what the
 //          clan can research now to add, with the states of GB/Game/TechStatus.h (T341); what it cannot name is never named (ARBOL_TECNICO
@@ -11,6 +11,7 @@
 // code as the click (the tests drive it headless, as `colony radial do` does for the radial).
 #include "EditorApp.h"
 #include "GameTheme.h"
+#include "UserSettings.h"
 #include "GB/Game/TechTiers.h"
 #include "GB/Game/ResearchQueue.h"
 #include "GB/Game/StockGoals.h"
@@ -22,8 +23,10 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <map>
 #include <functional>
 #include <optional>
@@ -224,10 +227,148 @@ namespace GB::Editor
 		return { status, T::Bone };
 	}
 
+	// ------------------------------------------------------------------ QoL 2026-12-18 (T453): panels dragged by their head
+	// A panel that was never moved goes where its code puts it (the arguments, as SetNextWindowPos). Once dragged it goes where it was left, kept
+	// as a share of the screen, and never off it: clamped with the size it had last frame. A press on the head (the top strip of the window: its
+	// padding and first line) that moves more than 4 px drags it, even over a button of the head (the button lets go: ClearActiveID); a press
+	// that does not move is the button's click as before. The spot is written to the player's settings file when it is let go.
+	namespace
+	{
+		constexpr const char* kPanelIds[] = { "urgent", "selected", "tab", "sheet", "codex", "build", "tutorial", "map" };
+		bool KnownPanel(const std::string& id) { for (const char* p : kPanelIds) if (id == p) return true; return false; }
+	}
+
+	void EditorApp::LoadPanelSpots()
+	{
+		m_PanelsLoaded = true;
+		for (const auto& [id, at] : LoadUserPanels(m_SettingsPath))
+			if (KnownPanel(id)) { PanelSpot& s = m_PanelSpots[id]; s.X = at.first; s.Y = at.second; s.Set = true; }
+	}
+
+	std::string EditorApp::SavePanelSpots()
+	{
+		std::map<std::string, std::pair<float, float>> out;
+		for (const auto& [id, s] : m_PanelSpots) if (s.Set) out[id] = { s.X, s.Y };
+		return SaveUserPanels(m_SettingsPath, out);
+	}
+
+	void EditorApp::PanelPlace(const char* id, float x, float y, float pivotX, float pivotY)
+	{
+		if (!m_PanelsLoaded) LoadPanelSpots();
+		const auto it = m_PanelSpots.find(id);
+		if (it == m_PanelSpots.end() || !it->second.Set) { ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always, ImVec2(pivotX, pivotY)); return; }
+		const PanelSpot& s = it->second;
+		const ImVec2 screen = ImGui::GetIO().DisplaySize;
+		const float px = std::clamp(s.X * screen.x, 0.0f, std::max(0.0f, screen.x - s.W)), py = std::clamp(s.Y * screen.y, 0.0f, std::max(0.0f, screen.y - s.H));
+		ImGui::SetNextWindowPos(ImVec2(px, py), ImGuiCond_Always);
+	}
+
+	void EditorApp::PanelGrip(const char* id)
+	{
+		namespace T = GameTheme;
+		PanelSpot& s = m_PanelSpots[id];
+		const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize(), screen = ImGui::GetIO().DisplaySize;
+		s.W = size.x;
+		s.H = size.y;
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const float head = ImGui::GetStyle().WindowPadding.y + ImGui::GetFrameHeight();
+		const bool overHead = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && mouse.x >= pos.x && mouse.x < pos.x + size.x && mouse.y >= pos.y && mouse.y < pos.y + head;
+		const std::string pending = std::string("?") + id;   // (pressed on the head, not moved yet)
+		// a drag whose panel is no longer drawn (closed under the mouse) lets go, so another can be taken
+		if (!m_PanelDrag.empty() && ImGui::GetFrameCount() - m_PanelDragFrame > 2) m_PanelDrag.clear();
+		if (m_PanelDrag == id || m_PanelDrag == pending) m_PanelDragFrame = ImGui::GetFrameCount();
+		if (m_PanelDrag.empty() && overHead && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		{
+			m_PanelDrag = pending;
+			m_PanelGrabX = mouse.x - pos.x;
+			m_PanelGrabY = mouse.y - pos.y;
+			m_PanelDownX = mouse.x;
+			m_PanelDownY = mouse.y;
+			m_PanelDragFrame = ImGui::GetFrameCount();
+		}
+		if (m_PanelDrag == pending)
+		{
+			if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) m_PanelDrag.clear();
+			else if (std::abs(mouse.x - m_PanelDownX) + std::abs(mouse.y - m_PanelDownY) > 4.0f) { m_PanelDrag = id; ImGui::ClearActiveID(); }
+		}
+		if (m_PanelDrag == id)
+		{
+			if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+			{
+				const float nx = std::clamp(mouse.x - m_PanelGrabX, 0.0f, std::max(0.0f, screen.x - size.x)), ny = std::clamp(mouse.y - m_PanelGrabY, 0.0f, std::max(0.0f, screen.y - size.y));
+				s.X = nx / std::max(screen.x, 1.0f);
+				s.Y = ny / std::max(screen.y, 1.0f);
+				s.Set = true;
+				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+			}
+			else
+			{
+				m_PanelDrag.clear();
+				if (const std::string why = SavePanelSpots(); !why.empty()) GB_CLIENT_WARN("panels not saved: {}", why);
+			}
+		}
+		// the grip: six dots at the top centre while the head is under the mouse or the panel is being dragged
+		if (overHead || m_PanelDrag == id)
+		{
+			ImDrawList* dl = ImGui::GetWindowDrawList();
+			dl->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), false);
+			const float cx = pos.x + size.x * 0.5f, cy = pos.y + 4.0f;
+			for (int i = 0; i < 3; ++i)
+				for (int j = 0; j < 2; ++j)
+					dl->AddCircleFilled(ImVec2(cx + (static_cast<float>(i) - 1.0f) * 5.0f, cy + static_cast<float>(j) * 4.0f), 1.4f, m_PanelDrag == id ? T::Ochre : T::BoneDim, 6);
+			dl->PopClipRect();
+			if (m_PanelDrag != id && !ImGui::IsAnyItemHovered()) ImGui::SetTooltip("%s", m_Lang.Text("Drag to move").c_str());
+		}
+	}
+
+	CommandResult EditorApp::PanelsCommand(const std::vector<std::string>& a)
+	{
+		if (!m_PanelsLoaded) LoadPanelSpots();
+		const char* usage = "colony panels status | reset | move <urgent|selected|tab|sheet|codex|build|tutorial|map> <x> <y> (shares of the screen, 0..1) | default <panel>";
+		const std::string sub = a.size() > 1 ? a[1] : "status";
+		if (sub == "status")
+		{
+			std::string s = "panels:";
+			for (const char* id : kPanelIds)
+			{
+				const auto it = m_PanelSpots.find(id);
+				char at[64] = "default";
+				if (it != m_PanelSpots.end() && it->second.Set) std::snprintf(at, sizeof at, "%.3f %.3f", static_cast<double>(it->second.X), static_cast<double>(it->second.Y));
+				s += std::string(" ") + id + " " + at + ";";
+			}
+			return { true, s + " file " + m_SettingsPath };
+		}
+		std::string why;
+		if (sub == "reset")
+		{
+			for (auto& [id, spot] : m_PanelSpots) spot.Set = false;
+			m_PanelDrag.clear();
+			why = SavePanelSpots();
+			return { why.empty(), why.empty() ? std::string("every panel back to its place") : "panels reset but not saved: " + why };
+		}
+		if (sub == "default" && a.size() == 3 && KnownPanel(a[2]))
+		{
+			m_PanelSpots[a[2]].Set = false;
+			why = SavePanelSpots();
+			return { why.empty(), why.empty() ? a[2] + " back to its place" : a[2] + " reset but not saved: " + why };
+		}
+		if (sub == "move" && a.size() == 5 && KnownPanel(a[2]))   // as a drag let go there (the captures have no mouse)
+		{
+			PanelSpot& s = m_PanelSpots[a[2]];
+			s.X = std::clamp(std::strtof(a[3].c_str(), nullptr), 0.0f, 1.0f);
+			s.Y = std::clamp(std::strtof(a[4].c_str(), nullptr), 0.0f, 1.0f);
+			s.Set = true;
+			why = SavePanelSpots();
+			return { why.empty(), a[2] + " moved to " + a[3] + " " + a[4] + (why.empty() ? std::string() : " (not saved: " + why + ")") };
+		}
+		return { false, usage };
+	}
+
 	// ------------------------------------------------------------------ the panels over the bar
 	void EditorApp::DrawColonyTabs(float ox, float oy, float w, float h)
 	{
 		m_Colony.TabBox = {};
+		if (m_Colony.Tab != "stock") m_Inventory.Place.clear();   // T448: a place picked on the ground filters the inventory while it is open
 		if (!ColonyScreen()) { m_Colony.Tab.clear(); return; }
 		if (!m_Hand.Menu.empty() || !m_Hand.Building.empty()) m_Colony.Tab.clear();   // (the hand's menu took the place over the bar)
 		if (m_Colony.Tab.empty()) return;
@@ -253,24 +394,27 @@ namespace GB::Editor
 		{
 			const float top = std::max(m_Observer.BarBottom, list.Y1) + T::Gap;
 			const float sheetW = std::min(room, 940.0f), sheetH = std::clamp(bottom - top, 200.0f, 600.0f);
-			ImGui::SetNextWindowPos(ImVec2((left + right) * 0.5f, bottom), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+			PanelPlace("sheet", (left + right) * 0.5f, bottom, 0.5f, 1.0f);   // QoL (T453): where the player left it, if it was dragged
 			ImGui::SetNextWindowSize(ImVec2(sheetW, sheetH), ImGuiCond_Always);
 			const ImGuiWindowFlags sheetFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 				| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse;
 			if (ImGui::Begin("ColonySheet##colony", nullptr, sheetFlags))
 			{
+				PanelGrip("sheet");
 				DrawColonySheet(*t, ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y);
 				m_Colony.TabBox = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y };
 			}
 			ImGui::End();
 			return;
 		}
-		ImGui::SetNextWindowPos(ImVec2((left + right) * 0.5f, bottom), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+		if (m_Colony.Tab == "stock") DrawInventoryWorld(ox, oy, w, h);   // T448: the ring round the place picked (ColonyInventory.cpp)
+		PanelPlace("tab", (left + right) * 0.5f, bottom, 0.5f, 1.0f);
 		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(room, maxH));
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar;
 		if (ImGui::Begin("ColonyTab##colony", nullptr, flags))
 		{
+			PanelGrip("tab");
 			if (m_Colony.Tab == "work") DrawWorkTab(*t, room - 2.0f * T::Pad, maxH);
 			else if (m_Colony.Tab == "field") DrawFieldTab(*t, room - 2.0f * T::Pad);   // T281 (ColonyZones.cpp)
 			else if (m_Colony.Tab == "works") DrawWorksTab(*t, room - 2.0f * T::Pad);   // (ColonyWorks.cpp)
@@ -413,8 +557,8 @@ namespace GB::Editor
 
 		const std::string help = L.Text("Who does what first. Each cell is the number of a work for a person: 1 first, 4 last, - never.") + "\n"
 			+ L.Text("Click: sooner   Right click: later   Wheel or a drag sideways: either way") + "\n"
-			+ L.Text("A click on the head of a column unfolds its jobs; a right click on a name gives it back to the AI");
-		const std::string allAi = L.Text("All as the AI");
+			+ L.Text("A click on the head of a column unfolds its jobs; a right click on a name sets it back to its trade");
+		const std::string allAi = L.Text("Reset to trades");
 		const float allW = ImGui::CalcTextSize(allAi.c_str()).x + style.FramePadding.x * 2.0f;
 		ColonyTabTitle(L.Text("Work"), help, std::max(tableW, 360.0f), [&]()
 		{
@@ -423,7 +567,7 @@ namespace GB::Editor
 				for (const TribeMember* m : people) if (table.Of(m->Name)) run("colony work reset " + m->Name);
 			ImGui::EndDisabled();
 			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("%s", owned == 0 ? L.Text("Everyone already decides as the AI").c_str() : L.Text("Drop every table of yours: they all decide again as the AI does").c_str());
+				ImGui::SetTooltip("%s", owned == 0 ? L.Text("Everyone already works by its trade").c_str() : L.Text("Drop every table of yours: each one goes back to what its trade suggests").c_str());
 		}, allW);
 		if (cats.Empty()) { ImGui::TextDisabled("%s", L.Text("The data has no categories of work").c_str()); return; }
 		if (people.empty()) { ImGui::TextDisabled("%s", L.Text("Nobody in the clan").c_str()); return; }
@@ -499,15 +643,15 @@ namespace GB::Editor
 			ImGui::TableNextRow(0, rowH);
 			ImGui::TableNextColumn();
 			{
-				// the dot (filled: your table; a ring: as the AI), the name and the trade; a right click gives the person back to the AI
+				// the dot (filled: your table; a ring: by its trade), the name and the trade; a right click sets the person back to its trade
 				const ImVec2 at = ImGui::GetCursorScreenPos();
 				ImGui::InvisibleButton("who", ImVec2(whoW, rowH), ImGuiButtonFlags_MouseButtonRight);
 				if (own && ImGui::IsItemClicked(ImGuiMouseButton_Right)) run("colony work reset " + m->Name);
 				const bool hovered = ImGui::IsItemHovered();
 				const std::string shop = t.Shops().WorkplaceOf(t, m->Name);   // TL9: whoever has a workshop, its icon before the name (TALLERES 5.3)
 				if (hovered)
-					ImGui::SetTooltip("%s", ((own ? L.Text("{0} follows your table", m->Name) + "\n" + L.Text("Right click: as the AI")
-						: L.Text("{0} decides as the AI. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m->Name, RoleName(t, *m)))
+					ImGui::SetTooltip("%s", ((own ? L.Text("{0} follows your table", m->Name) + "\n" + L.Text("Right click: back to its trade")
+						: L.Text("{0} works by its trade. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m->Name, RoleName(t, *m)))
 						+ (shop.empty() ? std::string() : "\n" + L.Text("First its workshop: {0}", Lang::Cap(L.Entity(shop))))).c_str());
 				const ImVec2 dot(at.x + 6.0f, at.y + rowH * 0.5f);
 				if (own) dl->AddCircleFilled(dot, 4.5f, T::Ochre, 12);
@@ -583,7 +727,7 @@ namespace GB::Editor
 					else for (const WorkJobDef& j : c.Cat->Jobs) if (family.empty()) family = JobFamily(t, j);
 					if (!family.empty()) tip += "\n" + L.Text("Aptitude in {0}: {1} of 100", L.Name("skill", family), L.Num(SkillLevel(m->Skills, family), 0));
 					else tip += "\n" + L.Text("No aptitude is measured for it; trade: {0}", RoleName(t, *m));
-					if (!own) tip += "\n" + L.Text("Decides as the AI: this is what its trade suggests");
+					if (!own) tip += "\n" + L.Text("By its trade: this is what its trade suggests");
 					tip += "\n" + L.Text("Click: sooner   Right click: later   Wheel or a drag sideways: either way");
 					ImGui::SetTooltip("%s", tip.c_str());
 				}
@@ -609,7 +753,7 @@ namespace GB::Editor
 			mark(28.0f, [&](ImVec2 p) { segments(ImVec2(p.x, p.y - 2.5f), 28.0f, 1, T::Ochre); }, L.Text("4 last"));
 			mark(14.0f, [&](ImVec2 p) { dl->AddLine(ImVec2(p.x + 1.0f, p.y), ImVec2(p.x + 13.0f, p.y), T::BoneDim, 2.0f); }, L.Text("never"));
 			mark(10.0f, [&](ImVec2 p) { dl->AddCircleFilled(ImVec2(p.x + 5.0f, p.y), 4.5f, T::Ochre, 12); }, L.Text("your table"));
-			mark(10.0f, [&](ImVec2 p) { dl->AddCircle(ImVec2(p.x + 5.0f, p.y), 4.5f, T::BoneDim, 12, 1.5f); }, L.Text("follows the AI"));
+			mark(10.0f, [&](ImVec2 p) { dl->AddCircle(ImVec2(p.x + 5.0f, p.y), 4.5f, T::BoneDim, 12, 1.5f); }, L.Text("by its trade"));
 			ImGui::NewLine();
 		}
 	}
@@ -766,7 +910,8 @@ namespace GB::Editor
 				dl->AddRectFilled(ImVec2(tx, b.y - 6.0f), ImVec2(right, b.y - 3.0f), T::Hide, 1.0f);
 				dl->AddRectFilled(ImVec2(tx, b.y - 6.0f), ImVec2(tx + (right - tx) * v, b.y - 3.0f), T::Ochre, 1.0f);
 			}
-			if (hovered && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) ImGui::SetTooltip("%s", (nm + ": " + state + "\n" + L.Text("Drag it onto another row to move it there")).c_str());
+			if ((hovered && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) || m_TechHover == id)   // QoL (T250): gives, opens, needs
+				TechTooltip(t, status, id, L.Text("Drag it onto another row to move it there"));
 			// [first] (a bar over a triangle, drawn: the font has no arrows) and [x]
 			float bx = b.x - buttons + 2.0f;
 			const float by = a.y + (rowH - box) * 0.5f;
@@ -818,6 +963,7 @@ namespace GB::Editor
 				ImGui::PushID(id.c_str());
 				const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + leftW - 4.0f, a.y + ownH);
 				ImGui::Dummy(ImVec2(b.x - a.x, ownH));
+				if (ImGui::IsItemHovered() || m_TechHover == id) TechTooltip(t, status, id);   // QoL (T250)
 				dl->AddRectFilled(a, b, T::Hide, 6.0f);
 				const float dash = 6.0f;
 				for (float x = a.x; x < b.x; x += dash + 4.0f) { dl->AddLine(ImVec2(x, a.y), ImVec2(std::min(x + dash, b.x), a.y), T::HideLine); dl->AddLine(ImVec2(x, b.y), ImVec2(std::min(x + dash, b.x), b.y), T::HideLine); }
@@ -916,11 +1062,7 @@ namespace GB::Editor
 					dl->AddText(ImVec2(tx, a.y + 4.0f), T::Bone, fit(l1, room).c_str());
 					dl->AddText(ImVec2(tx, a.y + 4.0f + lineH), T::Bone, fit(l2, room).c_str());
 				}
-				if (hov)
-				{
-					const std::string what = opensShort(id);
-					ImGui::SetTooltip("%s", (L.Text("Add {0} to the end of the queue", nm) + (what.empty() ? std::string() : "\n" + Lang::Cap(what))).c_str());
-				}
+				if (hov || m_TechHover == id) TechTooltip(t, status, id, L.Text("Add {0} to the end of the queue", nm));   // QoL (T250): gives, opens, needs
 				ImGui::PopID();
 			}
 		}
@@ -1024,9 +1166,10 @@ namespace GB::Editor
 		const StockGoals& goals = t.Goals();
 		auto run = [&](const std::string& command) { m_UiCommands.push_back(command); };
 		const ImGuiStyle& style = ImGui::GetStyle();
+		if (m_Inventory.On) { DrawColonyInventory(t, width, maxH); return; }   // T448: the other view, what the clan has (ColonyInventory.cpp)
 		const float panelW = std::min(width, 900.0f), lineH = ImGui::GetTextLineHeight();   // (T424: room for the field "keep" and a whole "waits: nobody knows where there is ...")
 		ColonyTabTitle(L.Text("Stock"), L.Text("What the clan keeps: when it has less, it makes, gathers or hunts the rest") + "\n"
-			+ L.Text("The bar is what it has; drag the ochre handle to say how many it keeps (it is set when you let go)"), panelW);
+			+ L.Text("The bar is what it has; drag the ochre handle to say how many it keeps (it is set when you let go)"), panelW, [this]() { DrawInventoryToggle(); }, InventoryToggleWidth());
 
 		// the kind of a goal: by its tag, or by the tags of its item
 		const ItemLibrary* items = t.Items();
@@ -1105,6 +1248,15 @@ namespace GB::Editor
 								ImGui::SetTooltip("%s", (ToolGainForClan(L, NumbersOf(&t), *toolDef, TradeBags(t, family), &t.Store()) + "\n" + L.Text("Open it in the encyclopedia")).c_str());
 							if (!IconAt(dl, what, at.x, at.y + (rowH - iconS) * 0.5f, iconS)) IconAt(dl, item, at.x, at.y + (rowH - iconS) * 0.5f, iconS);
 							dl->AddText(ImVec2(at.x + iconS + 6.0f, at.y + (rowH - lineH) * 0.5f), T::Bone, label.c_str());
+							// T465 (option A): a goal the new game seeded and the player has not changed says "suggested": it is the player's to keep or drop
+							if (GoalSuggested(t, what, n))
+							{
+								const std::string tag = L.Text("suggested");
+								const float tagX = at.x + iconS + 6.0f + ImGui::CalcTextSize(label.c_str()).x + 6.0f;
+								if (tagX + ImGui::CalcTextSize(tag.c_str()).x <= at.x + iconS + 6.0f + nameW)
+									dl->AddText(ImVec2(tagX, at.y + (rowH - lineH) * 0.5f), T::BoneDim, tag.c_str());
+								if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("A goal the game suggests to start with: change it or drop it, it is yours").c_str());
+							}
 							if (what.rfind("Item.", 0) == 0 && ImGui::IsItemHovered())
 								ImGui::SetTooltip("%s", (item.empty() ? L.Text("Any of this kind; the clan has no way to get one yet") : L.Text("Any of this kind; now it goes for {0}", L.Name("item", item))).c_str());
 						}
@@ -1284,10 +1436,10 @@ namespace GB::Editor
 		const WorkPriorities::Table tab = own ? *own : WorkPriorities::Suggested(t, m);
 		ImGui::TextDisabled("%s", L.Text("Priorities").c_str());
 		ImGui::SameLine(110.0f);
-		ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(own ? T::Ochre : T::BoneDim), "%s", (own ? L.Text("follows your table") : L.Text("decides as the AI")).c_str());
+		ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(own ? T::Ochre : T::BoneDim), "%s", (own ? L.Text("follows your table") : L.Text("works by its trade")).c_str());
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", own ? L.Text("{0} takes the work of its lowest number first", m.Name).c_str()
-				: L.Text("{0} decides as the AI. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m.Name, L.Name("role", m.Role)).c_str());
+				: L.Text("{0} works by its trade. The numbers are what its trade ({1}) suggests: the first one you change starts its table from them", m.Name, L.Name("role", m.Role)).c_str());
 		ImGui::SameLine();
 		if (ImGui::SmallButton((L.Text("Change") + "###worktab").c_str())) m_UiCommands.push_back("colony tab work");
 		if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Open the Work table").c_str());

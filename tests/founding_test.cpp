@@ -1,4 +1,4 @@
-// T310 (C2, documentation/01_diseno/ARRANQUE_Y_LLEGADAS.md §2, §5): the founding of the player's clan (GB/Game/Founding.h, FoundingRules.h).
+// T310 (C2, documentation/01_diseno/ARRANQUE_Y_LLEGADAS.md Â§2, Â§5): the founding of the player's clan (GB/Game/Founding.h, FoundingRules.h).
 //   (a) colony.json's "founding" comes through the era1 pack and says what DefaultFoundingRules says; every item of the kit is an item of the game;
 //       a bad block is refused whole;
 //   (b) the kit: the base and the band's tools for any clan (T402, ARRANQUE_NOMADA D3.1: berries, branches, fiber 4/2/2 a head, 3 stones, axe,
@@ -94,6 +94,11 @@ int GBTest_founding(int, char**)
 
 	// ---- (a) the data
 	Check(rules == DefaultFoundingRules(), "colony.json's founding says what DefaultFoundingRules says (" + FoundingRulesToJson(rules) + ")");
+	Check(rules.Goals == std::vector<std::pair<std::string, int>>{ { "Item.Food", 60 }, { "branch", 20 }, { "stone", 10 } }, "T464: the three suggested goals of the player's clan (food 60, branches 20, stone 10)");
+	{
+		FoundingRules back;
+		Check(LoadFoundingRules(FoundingRulesToJson(rules), back).empty() && back.Goals == rules.Goals, "T464: the goals are written back as they read");
+	}
 	for (int n = 1; n <= 6; ++n)
 		for (const auto& [item, count] : FoundingKit(rules, n, true)) Check(content.Items.Find(item) != nullptr, "the kit's " + item + " is an item of the game");
 	{
@@ -111,7 +116,7 @@ int GBTest_founding(int, char**)
 	Check(FoundingKit(rules, 6, true) == band(6), "6 people with a party: the base and the tools, no extra");
 	Check(FoundingKit(rules, 4, false) == band(4) && FoundingKit(rules, 4, true) == band(4), "4 people: 16 dried berries, 8 branches, 8 fiber, 3 stones and the tools, with a party or not (T402)");
 	Check(FoundingKit(rules, 1, true) == Kit{ { "dried_berry", 16 }, { "branch", 2 }, { "fiber", 2 }, { "stone", 6 }, { "stone_axe", 2 }, { "stone_pickaxe", 1 }, { "digging_stick", 1 }, { "cordage", 4 },
-		{ "wood", 4 }, { "hide", 2 }, { "herbs", 3 } }, "1 person with a party: the base, the tools and the extra of 1 (ARRANQUE §2.3)");
+		{ "wood", 4 }, { "hide", 2 }, { "herbs", 3 } }, "1 person with a party: the base, the tools and the extra of 1 (ARRANQUE Â§2.3)");
 	for (int n = 1; n <= 6; ++n)
 		for (const auto& [item, count] : FoundingKit(rules, n, true)) Check(item != "flint" && item != "clay", "no flint nor clay in the kit of " + std::to_string(n) + " (Q4)");
 
