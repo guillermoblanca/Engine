@@ -572,6 +572,219 @@
           {"name": "Disc", "shape": "cylinder", "pos": [0, -0.05, 0], "size": [1.2, 0.1, 1.2], "material": "inc_iron", "sides": 16},
           {"name": "Spoke", "shape": "box", "pos": [0, 0.055, 0], "size": [0.55, 0.012, 0.08], "material": "inc_wood", "count": 3, "layout": "ring", "radius": 0.28}
         ]
+      },
+      "inc_quarry": {
+        "note": "limestone quarry (3.2): three stepped benches cut into the rock, cut blocks stacked on the lowest, loose blocks at its foot. Footprint 6x5 m.",
+        "parts": [
+          {"name": "Bench High", "shape": "box", "pos": [0, 1.5, -1.6], "size": [5.6, 3.0, 1.8], "material": "inc_limestone"},
+          {"name": "Bench Middle", "shape": "box", "pos": [0, 1.0, -0.3], "size": [5.2, 2.0, 1.2], "material": "inc_limestone"},
+          {"name": "Bench Low", "shape": "box", "pos": [0, 0.45, 0.8], "size": [4.8, 0.9, 1.0], "material": "inc_limestone"},
+          {"name": "Rock Back", "shape": "blob", "pos": [0, 2.6, -2.2], "size": [3.2, 1.0, 1.2], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Cut Block", "shape": "box", "pos": [0, 1.15, 0.75], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 4, "layout": "row", "spacing": 0.9},
+          {"name": "Cut Block Top", "shape": "box", "pos": [0, 2.25, -0.35], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 3, "layout": "row", "spacing": 1.2},
+          {"name": "Loose", "shape": "box", "pos": [0, 0.25, 2.0], "size": [0.5, 0.5, 0.5], "material": "inc_limestone", "count": 3, "layout": "scatter", "radius": 1.2, "jitter": 0.6},
+          {"name": "Chisel Marks", "shape": "box", "pos": [0, 1.6, 0.31], "size": [4.6, 0.03, 0.02], "material": "inc_hollow"}
+        ]
+      },
+      "inc_tin_vein": {
+        "note": "tin vein (3.2): limestone with light grey patches and square tin crystals (boxes).",
+        "parts": [
+          {"name": "Rock", "shape": "blob", "pos": [0, 0.75, 0], "size": [1.5, 1.0, 1.1], "material": "inc_limestone", "detail": 2, "rough": 0.3, "flat": -0.7},
+          {"name": "Rock Top", "shape": "blob", "pos": [-0.2, 1.6, -0.2], "size": [0.95, 0.6, 0.75], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Patch", "shape": "blob", "pos": [0, 0.9, 0.2], "size": [0.12, 0.32, 0.4], "material": "inc_tin", "count": 3, "layout": "ring", "radius": 1.25, "arc": 120, "detail": 1, "rough": 0.3},
+          {"name": "Crystal", "shape": "box", "pos": [0, 0.35, 0.3], "size": [0.2, 0.32, 0.2], "material": "inc_tin", "count": 5, "layout": "ring", "radius": 1.15, "arc": 140, "sides": 5, "jitter": 0.4}
+        ]
+      },
+      "inc_block_pile": {
+        "note": "the pile of cut limestone blocks on a pallet: one more layer for every few (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Pallet", "shape": "box", "pos": [0, 0.05, 0], "size": [1.5, 0.1, 1.1], "material": "inc_wood"},
+          {"name": "Blocks 1", "shape": "box", "pos": [0, 0.36, 0], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 2, "layout": "row", "spacing": 0.65, "show": [0.0, 1]},
+          {"name": "Blocks 2", "shape": "box", "pos": [0, 0.88, 0], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 2, "layout": "row", "spacing": 0.65, "show": [0.3333333333333333, 1]},
+          {"name": "Blocks 3", "shape": "box", "pos": [0, 1.4, 0], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 1, "layout": "row", "spacing": 0.65, "show": [0.6666666666666666, 1]},
+          {"name": "Blocks Back 1", "shape": "box", "pos": [0, 0.36, -0.52], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 2, "layout": "row", "spacing": 0.65, "show": [0.16666666666666666, 1]},
+          {"name": "Blocks Back 2", "shape": "box", "pos": [0, 0.88, -0.52], "size": [0.6, 0.5, 0.5], "material": "inc_limestone", "count": 2, "layout": "row", "spacing": 0.65, "show": [0.5, 1]}
+        ]
+      },
+      "inc_block": {
+        "note": "one cut limestone block, 0.5 m, on its base.",
+        "parts": [
+          {"name": "Block", "shape": "box", "pos": [0, 0.25, 0], "size": [0.6, 0.5, 0.5], "material": "inc_limestone"}
+        ]
+      },
+      "inc_crane_mast": {
+        "note": "quarry crane (3.4): a wooden mast on a stone foot, braced, with the winch drum at its base.",
+        "parts": [
+          {"name": "Foot", "shape": "box", "pos": [0, 0.3, 0], "size": [1.4, 0.6, 1.4], "material": "inc_limestone"},
+          {"name": "Mast", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.3, 5.2, 0.24], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Brace", "shape": "cylinder", "pos": [0.55, 0.6, 0], "rot": [0, 0, 22], "size": [0.12, 2.4, 0.1], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Brace Back", "shape": "cylinder", "pos": [-0.55, 0.6, 0], "rot": [0, 0, -22], "size": [0.12, 2.4, 0.1], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Drum", "shape": "cylinder", "pos": [0.6, 1.0, -0.4], "rot": [90, 0, 0], "size": [0.5, 0.8, 0.5], "material": "inc_wood", "sides": 10}
+        ]
+      },
+      "inc_crane_arm": {
+        "note": "the crane's arm, turning about the mast (its origin): the boom, the rope and the block hanging from it.",
+        "parts": [
+          {"name": "Boom", "shape": "box", "pos": [1.6, 0.0, 0], "rot": [0, 0, 6], "size": [3.6, 0.2, 0.2], "material": "inc_pine_bark"},
+          {"name": "Stay", "shape": "box", "pos": [0.8, 0.45, 0], "rot": [0, 0, -18], "size": [1.9, 0.03, 0.03], "material": "inc_dry_grass"},
+          {"name": "Rope", "shape": "box", "pos": [3.2, -1.2, 0], "size": [0.03, 2.2, 0.03], "material": "inc_dry_grass"},
+          {"name": "Hung Block", "shape": "box", "pos": [3.2, -2.55, 0], "size": [0.6, 0.5, 0.5], "material": "inc_limestone"},
+          {"name": "Sling", "shape": "box", "pos": [3.2, -2.28, 0], "size": [0.64, 0.04, 0.54], "material": "inc_dry_grass"}
+        ]
+      },
+      "inc_belt": {
+        "note": "short belt (3.4): a 3 m module, a dark band over rollers on legs; things ride on it.",
+        "parts": [
+          {"name": "Band", "shape": "box", "pos": [0, 0.82, 0], "size": [3.0, 0.05, 0.6], "material": "inc_hollow"},
+          {"name": "Frame", "shape": "box", "pos": [0, 0.76, 0.33], "size": [3.1, 0.12, 0.06], "material": "inc_wood"},
+          {"name": "Frame Back", "shape": "box", "pos": [0, 0.76, -0.33], "size": [3.1, 0.12, 0.06], "material": "inc_wood"},
+          {"name": "Roller", "shape": "cylinder", "pos": [0, 0.78, -0.3], "rot": [90, 0, 0], "size": [0.12, 0.6, 0.12], "material": "inc_iron", "sides": 8, "count": 5, "layout": "row", "spacing": 0.7},
+          {"name": "Leg", "shape": "box", "pos": [0, 0.36, 0.3], "size": [0.07, 0.72, 0.07], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 2.6},
+          {"name": "Leg Back", "shape": "box", "pos": [0, 0.36, -0.3], "size": [0.07, 0.72, 0.07], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 2.6}
+        ]
+      },
+      "inc_harvester_body": {
+        "note": "wheat harvester (3.4): a cart with the reel at the front and the hopper of grain at the back, its shafts.",
+        "parts": [
+          {"name": "Bed", "shape": "box", "pos": [0, 0.75, 0], "size": [1.4, 0.12, 2.2], "material": "inc_wood"},
+          {"name": "Hopper", "shape": "box", "pos": [0, 1.2, -0.6], "size": [1.3, 0.8, 0.9], "material": "inc_wood"},
+          {"name": "Grain", "shape": "box", "pos": [0, 1.62, -0.6], "size": [1.2, 0.05, 0.8], "material": "inc_wheat"},
+          {"name": "Reel Arm", "shape": "box", "pos": [0.68, 1.05, 1.1], "rot": [20, 0, 0], "size": [0.06, 0.06, 0.9], "material": "inc_pine_bark"},
+          {"name": "Reel Arm Back", "shape": "box", "pos": [-0.68, 1.05, 1.1], "rot": [20, 0, 0], "size": [0.06, 0.06, 0.9], "material": "inc_pine_bark"},
+          {"name": "Cutter", "shape": "box", "pos": [0, 0.35, 1.45], "size": [1.6, 0.05, 0.25], "material": "inc_iron"},
+          {"name": "Shaft", "shape": "box", "pos": [0.4, 0.6, -1.9], "size": [0.06, 0.06, 1.6], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.8},
+          {"name": "Axle", "shape": "cylinder", "pos": [0.8, 0.5, 0], "rot": [0, 0, 90], "size": [0.08, 1.6, 0.08], "material": "inc_iron", "sides": 6}
+        ]
+      },
+      "inc_reel": {
+        "note": "the harvester's reel: four slats round an axle. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Axle", "shape": "cylinder", "pos": [0, -0.75, 0], "size": [0.06, 1.5, 0.06], "material": "inc_iron", "sides": 6},
+          {"name": "Slat", "shape": "box", "size": [0.06, 1.5, 0.12], "material": "inc_wood", "count": 4, "layout": "ring", "radius": 0.38}
+        ]
+      },
+      "inc_disc_wheel": {
+        "note": "a solid cart wheel of 1 m: a plank disc with a dark cross so it reads turning, the hub. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Disc", "shape": "cylinder", "pos": [0, -0.05, 0], "size": [1.0, 0.1, 1.0], "material": "inc_pine_bark", "sides": 12},
+          {"name": "Cross", "shape": "box", "pos": [0, 0.055, 0], "size": [0.9, 0.012, 0.08], "material": "inc_hollow"},
+          {"name": "Cross Other", "shape": "box", "pos": [0, 0.055, 0], "size": [0.08, 0.012, 0.9], "material": "inc_hollow"},
+          {"name": "Hub", "shape": "cylinder", "pos": [0, -0.1, 0], "size": [0.18, 0.2, 0.18], "material": "inc_iron", "sides": 8}
+        ]
+      },
+      "inc_pier": {
+        "note": "pier (3.5, goal of the stone age): a walk of planks on piles out over the water, a mooring post, the nets on a rail. Origin on the shore, the walk toward +Z.",
+        "parts": [
+          {"name": "Deck", "shape": "box", "pos": [0, 0.55, 4.0], "size": [1.8, 0.08, 8.0], "material": "inc_wood"},
+          {"name": "Deck Seam", "shape": "box", "pos": [0, 0.6, 0.5], "size": [1.8, 0.01, 0.03], "material": "inc_pine_bark", "count": 1},
+          {"name": "Pile", "shape": "cylinder", "pos": [0, -2.0, 1.5], "size": [0.22, 2.6, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 4, "layout": "row", "spacing": 1.0},
+          {"name": "Pile Far", "shape": "cylinder", "pos": [0, -2.0, 4.5], "size": [0.22, 2.6, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 4, "layout": "row", "spacing": 1.0},
+          {"name": "Pile End", "shape": "cylinder", "pos": [0, -2.0, 7.7], "size": [0.22, 3.0, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 1.6},
+          {"name": "Bollard", "shape": "cylinder", "pos": [0.7, 0.55, 7.2], "size": [0.18, 0.5, 0.16], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Rail", "shape": "box", "pos": [-0.85, 1.0, 3.0], "size": [0.06, 0.06, 3.0], "material": "inc_pine_bark"},
+          {"name": "Rail Post", "shape": "box", "pos": [-0.85, 0.78, 3.0], "size": [0.06, 0.45, 0.06], "material": "inc_pine_bark", "count": 1},
+          {"name": "Net", "shape": "box", "pos": [-0.85, 0.8, 3.0], "size": [0.02, 0.4, 2.6], "material": "inc_dry_grass"}
+        ]
+      },
+      "inc_boat": {
+        "note": "the fishing boat moored at the pier: a tapered hull of planks (boxes), its thwart, an oar. Built on its waterline.",
+        "parts": [
+          {"name": "Bottom", "shape": "box", "pos": [0, -0.12, 0], "size": [0.9, 0.1, 3.4], "material": "inc_wood"},
+          {"name": "Side", "shape": "box", "pos": [0.5, 0.1, 0], "size": [0.08, 0.45, 3.2], "material": "inc_shutter"},
+          {"name": "Side Other", "shape": "box", "pos": [-0.5, 0.1, 0], "size": [0.08, 0.45, 3.2], "material": "inc_shutter"},
+          {"name": "Bow", "shape": "box", "pos": [0, 0.12, 1.75], "rot": [0, 45, 0], "size": [0.7, 0.5, 0.35], "material": "inc_shutter"},
+          {"name": "Stern", "shape": "box", "pos": [0, 0.1, -1.6], "size": [1.0, 0.45, 0.08], "material": "inc_shutter"},
+          {"name": "Thwart", "shape": "box", "pos": [0, 0.2, 0], "size": [0.95, 0.05, 0.25], "material": "inc_wood"},
+          {"name": "Oar", "shape": "box", "pos": [0.2, 0.28, -0.3], "rot": [0, 10, 0], "size": [0.06, 0.04, 2.0], "material": "inc_wood"}
+        ]
+      },
+      "inc_house_branches": {
+        "note": "house, phase 1 (3.5): a cone of branches and dry grass over a ring of stones, the dark doorway.",
+        "parts": [
+          {"name": "Cone", "shape": "cylinder", "pos": [0, 0.15, 0], "size": [3.4, 2.8, 0.15], "material": "inc_dry_grass", "sides": 10},
+          {"name": "Stick", "shape": "cylinder", "pos": [0, 2.6, 0], "size": [0.06, 0.8, 0.02], "material": "inc_pine_bark", "sides": 5, "count": 3, "layout": "ring", "radius": 0.08},
+          {"name": "Door", "shape": "box", "pos": [0, 0.65, 1.38], "rot": [-20, 0, 0], "size": [0.75, 1.3, 0.35], "material": "inc_hollow"},
+          {"name": "Stones", "shape": "blob", "pos": [0, 0.08, 0], "size": [0.22, 0.14, 0.2], "material": "inc_limestone", "count": 10, "layout": "ring", "radius": 1.75, "detail": 1, "rough": 0.3}
+        ]
+      },
+      "inc_house_wood": {
+        "note": "house, phase 2 (3.5): walls of planks on a log frame, a gable roof of planks, the door.",
+        "parts": [
+          {"name": "Walls", "shape": "box", "pos": [0, 1.15, 0], "size": [4.0, 2.3, 4.0], "material": "inc_wood"},
+          {"name": "Corner", "shape": "cylinder", "pos": [0, 0, 2.0], "size": [0.22, 2.4, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 4.0},
+          {"name": "Corner Back", "shape": "cylinder", "pos": [0, 0, -2.0], "size": [0.22, 2.4, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 4.0},
+          {"name": "Roof Left", "shape": "box", "pos": [-1.1, 2.95, 0], "rot": [0, 0, 30], "size": [2.6, 0.08, 4.6], "material": "inc_pine_bark"},
+          {"name": "Roof Right", "shape": "box", "pos": [1.1, 2.95, 0], "rot": [0, 0, -30], "size": [2.6, 0.08, 4.6], "material": "inc_pine_bark"},
+          {"name": "Gable", "shape": "box", "pos": [0, 2.6, 0], "size": [2.8, 0.7, 3.9], "material": "inc_wood"},
+          {"name": "Door", "shape": "box", "pos": [0, 1.05, 2.01], "size": [0.9, 2.1, 0.04], "material": "inc_hollow"},
+          {"name": "Seam", "shape": "box", "pos": [0, 1.15, 2.01], "size": [0.03, 2.3, 0.02], "material": "inc_pine_bark", "count": 4, "layout": "row", "spacing": 0.9}
+        ]
+      },
+      "inc_house_adobe": {
+        "note": "house, phase 3 (3.5): thick adobe walls, a flat roof on beams whose ends show, the door and one window.",
+        "parts": [
+          {"name": "Walls", "shape": "box", "pos": [0, 1.2, 0], "size": [4.2, 2.4, 4.2], "material": "inc_clay"},
+          {"name": "Roof", "shape": "box", "pos": [0, 2.5, 0], "size": [4.5, 0.2, 4.5], "material": "inc_clay"},
+          {"name": "Beam End", "shape": "cylinder", "pos": [0, 2.3, 2.15], "rot": [90, 0, 0], "size": [0.14, 0.4, 0.14], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 0.9},
+          {"name": "Door", "shape": "box", "pos": [0.6, 1.05, 2.11], "size": [0.9, 2.1, 0.04], "material": "inc_hollow"},
+          {"name": "Window", "shape": "box", "pos": [-1.1, 1.5, 2.11], "size": [0.6, 0.6, 0.04], "material": "inc_hollow"},
+          {"name": "Bench", "shape": "box", "pos": [-1.1, 0.25, 2.4], "size": [1.6, 0.5, 0.5], "material": "inc_clay"}
+        ]
+      },
+      "inc_house_lime": {
+        "note": "house, phase 4 (3.5): whitewashed walls, a terracotta gable roof, blue door and shutters, bougainvillea at the corner, a chimney.",
+        "parts": [
+          {"name": "Walls", "shape": "box", "pos": [0, 1.2, 0], "size": [4.2, 2.4, 4.2], "material": "inc_lime"},
+          {"name": "Gable", "shape": "box", "pos": [0, 2.65, 0], "size": [2.9, 0.75, 4.15], "material": "inc_lime"},
+          {"name": "Roof Left", "shape": "box", "pos": [-1.15, 3.0, 0], "rot": [0, 0, 28], "size": [2.7, 0.1, 4.6], "material": "inc_terracotta"},
+          {"name": "Roof Right", "shape": "box", "pos": [1.15, 3.0, 0], "rot": [0, 0, -28], "size": [2.7, 0.1, 4.6], "material": "inc_terracotta"},
+          {"name": "Ridge", "shape": "cylinder", "pos": [0, 3.62, -2.3], "rot": [90, 0, 0], "size": [0.22, 4.6, 0.22], "material": "inc_terracotta", "sides": 6},
+          {"name": "Door", "shape": "box", "pos": [0.6, 1.05, 2.11], "size": [0.9, 2.1, 0.05], "material": "inc_shutter"},
+          {"name": "Shutter", "shape": "box", "pos": [-1.05, 1.5, 2.11], "size": [0.35, 0.7, 0.05], "material": "inc_shutter", "count": 2, "layout": "row", "spacing": 0.75},
+          {"name": "Window", "shape": "box", "pos": [-1.05, 1.5, 2.1], "size": [0.4, 0.6, 0.04], "material": "inc_hollow"},
+          {"name": "Chimney", "shape": "box", "pos": [1.2, 3.4, -1.0], "size": [0.45, 1.2, 0.45], "material": "inc_lime"},
+          {"name": "Bougainvillea", "shape": "blob", "pos": [2.15, 1.5, 1.85], "size": [0.4, 1.0, 0.4], "material": "inc_bougainvillea", "detail": 2, "rough": 0.45},
+          {"name": "Bougainvillea Top", "shape": "blob", "pos": [2.1, 2.45, 1.3], "size": [0.35, 0.35, 0.75], "material": "inc_bougainvillea", "detail": 2, "rough": 0.45},
+          {"name": "Leaves", "shape": "blob", "pos": [2.05, 0.9, 1.9], "size": [0.45, 0.6, 0.45], "material": "inc_olive", "detail": 1, "rough": 0.4},
+          {"name": "Step", "shape": "box", "pos": [0.6, 0.08, 2.45], "size": [1.3, 0.16, 0.6], "material": "inc_lime"}
+        ]
+      },
+      "inc_house_brick": {
+        "note": "house, phase 5 (3.5): brick walls on a limestone plinth, a terracotta roof with white eaves, blue shutters, two storeys of windows.",
+        "parts": [
+          {"name": "Plinth", "shape": "box", "pos": [0, 0.25, 0], "size": [4.4, 0.5, 4.4], "material": "inc_limestone"},
+          {"name": "Walls", "shape": "box", "pos": [0, 2.0, 0], "size": [4.2, 3.0, 4.2], "material": "inc_terracotta"},
+          {"name": "Eave", "shape": "box", "pos": [0, 3.55, 0], "size": [4.5, 0.12, 4.5], "material": "inc_lime"},
+          {"name": "Roof Left", "shape": "box", "pos": [-1.15, 4.1, 0], "rot": [0, 0, 28], "size": [2.7, 0.1, 4.7], "material": "inc_terracotta"},
+          {"name": "Roof Right", "shape": "box", "pos": [1.15, 4.1, 0], "rot": [0, 0, -28], "size": [2.7, 0.1, 4.7], "material": "inc_terracotta"},
+          {"name": "Gable", "shape": "box", "pos": [0, 3.85, 0], "size": [2.9, 0.6, 4.15], "material": "inc_terracotta"},
+          {"name": "Door", "shape": "box", "pos": [0, 1.55, 2.11], "size": [1.0, 2.1, 0.05], "material": "inc_shutter"},
+          {"name": "Window", "shape": "box", "pos": [-1.2, 2.9, 2.11], "size": [0.5, 0.7, 0.04], "material": "inc_hollow", "count": 2, "layout": "row", "spacing": 2.4},
+          {"name": "Shutter", "shape": "box", "pos": [-1.2, 2.9, 2.12], "size": [0.25, 0.7, 0.05], "material": "inc_shutter", "count": 4, "layout": "row", "spacing": 0.8},
+          {"name": "Lintel", "shape": "box", "pos": [0, 2.68, 2.13], "size": [1.2, 0.12, 0.05], "material": "inc_lime"}
+        ]
+      },
+      "inc_wheelbarrow": {
+        "note": "wheelbarrow (3.6, age 2): a tray of planks on one wheel at the front, two handles, two legs.",
+        "parts": [
+          {"name": "Tray", "shape": "box", "pos": [0, 0.55, -0.05], "size": [0.7, 0.3, 0.9], "material": "inc_wood"},
+          {"name": "Load", "shape": "blob", "pos": [0, 0.72, -0.05], "size": [0.3, 0.1, 0.38], "material": "inc_clay", "detail": 1, "rough": 0.3},
+          {"name": "Handle", "shape": "box", "pos": [0.25, 0.5, -0.65], "rot": [-12, 0, 0], "size": [0.05, 0.05, 1.3], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.5},
+          {"name": "Leg", "shape": "box", "pos": [0.25, 0.22, -0.55], "size": [0.05, 0.44, 0.05], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.5},
+          {"name": "Wheel", "shape": "cylinder", "pos": [0.04, 0.22, 0.55], "rot": [0, 0, 90], "size": [0.44, 0.08, 0.44], "material": "inc_pine_bark", "sides": 12}
+        ]
+      },
+      "inc_cart": {
+        "note": "cart (3.6, age 4): a bed of planks with low sides on an axle, the shafts in front; it carries a load of blocks.",
+        "parts": [
+          {"name": "Bed", "shape": "box", "pos": [0, 0.85, 0], "size": [1.4, 0.1, 2.4], "material": "inc_wood"},
+          {"name": "Side", "shape": "box", "pos": [0.68, 1.05, 0], "size": [0.06, 0.35, 2.4], "material": "inc_wood"},
+          {"name": "Side Other", "shape": "box", "pos": [-0.68, 1.05, 0], "size": [0.06, 0.35, 2.4], "material": "inc_wood"},
+          {"name": "Axle", "shape": "cylinder", "pos": [0.8, 0.5, 0], "rot": [0, 0, 90], "size": [0.08, 1.6, 0.08], "material": "inc_iron", "sides": 6},
+          {"name": "Shaft", "shape": "box", "pos": [0.4, 0.75, 1.9], "size": [0.06, 0.06, 1.6], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.8},
+          {"name": "Load", "shape": "box", "pos": [0, 1.15, -0.4], "size": [0.5, 0.45, 0.45], "material": "inc_limestone", "count": 2, "layout": "row", "spacing": 0.6}
+        ]
       }
     }
   }

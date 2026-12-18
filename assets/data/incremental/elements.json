@@ -176,6 +176,57 @@
       {"model": "inc_coin", "pos": [0.38, 0.95, 0], "rot": [0, 0, -25], "motion": {"type": "slide", "axis": [1, 0, 0], "amplitude": 0.85, "period": 1.6, "phase": 0.0}},
       {"model": "inc_coin", "pos": [0.38, 0.95, 0], "rot": [0, 0, -25], "motion": {"type": "slide", "axis": [1, 0, 0], "amplitude": 0.85, "period": 1.6, "phase": 0.33}},
       {"model": "inc_coin", "pos": [0.38, 0.95, 0], "rot": [0, 0, -25], "motion": {"type": "slide", "axis": [1, 0, 0], "amplitude": 0.85, "period": 1.6, "phase": 0.66}}
+    ]},
+    "quarry": {"kind": "node", "footprint": [6, 5], "height": 3.6, "obstacle": 2.6, "parts": [
+      {"model": "inc_quarry"}
+    ]},
+    "tin_vein": {"kind": "node", "footprint": [3, 2.4], "height": 2.2, "obstacle": 1.3, "note": "read by colour (light grey) and by shape (boxes)", "parts": [
+      {"model": "inc_tin_vein"}
+    ]},
+    "block_pile": {"kind": "pile", "footprint": [1.5, 1.1], "height": 1.7, "parts": [
+      {"model": "inc_block_pile"}
+    ]},
+    "quarry_crane": {"kind": "machine", "footprint": [3.0, 1.6], "height": 5.8, "obstacle": 0.9, "note": "layer 2: the arm swings the hanging block from the face to the belt", "parts": [
+      {"model": "inc_crane_mast"},
+      {"model": "inc_crane_arm", "pos": [0, 5.4, 0], "motion": {"type": "swing", "axis": [0, 1, 0], "amplitude": 50, "period": 9.0}}
+    ]},
+    "short_belt": {"kind": "machine", "footprint": [3.1, 0.7], "height": 1.1, "note": "layer 3: blocks ride it on their own; modules chain end to end", "parts": [
+      {"model": "inc_belt"},
+      {"model": "inc_block", "pos": [-1.5, 0.85, 0], "rot": [0, 90, 0], "motion": {"type": "slide", "axis": [0, 0, 1], "amplitude": 3.0, "period": 6.0, "phase": 0.0}},
+      {"model": "inc_block", "pos": [-1.5, 0.85, 0], "rot": [0, 90, 0], "motion": {"type": "slide", "axis": [0, 0, 1], "amplitude": 3.0, "period": 6.0, "phase": 0.5}}
+    ]},
+    "wheat_harvester": {"kind": "machine", "footprint": [1.8, 4.6], "height": 1.8, "obstacle": 1.0, "big": true, "note": "layer 2: the reel turns, the grain fills the hopper", "parts": [
+      {"model": "inc_harvester_body"},
+      {"model": "inc_reel", "pos": [0, 1.05, 1.5], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 25}},
+      {"model": "inc_disc_wheel", "pos": [0.82, 0.5, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 20}},
+      {"model": "inc_disc_wheel", "pos": [-0.82, 0.5, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 20}}
+    ]},
+    "pier": {"kind": "building", "footprint": [2.0, 8.0], "height": 1.5, "big": true, "note": "goal of the stone age; the boat rocks on the swell", "parts": [
+      {"model": "inc_pier"},
+      {"model": "inc_boat", "pos": [1.9, -0.05, 5.0], "motion": {"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 3.5}}
+    ]},
+    "house_branches": {"kind": "building", "footprint": [3.6, 3.6], "height": 3.0, "obstacle": 1.6, "note": "the house tells the age: branches", "parts": [
+      {"model": "inc_house_branches"}
+    ]},
+    "house_wood": {"kind": "building", "footprint": [4.4, 4.6], "height": 3.8, "obstacle": 2.1, "note": "wood", "parts": [
+      {"model": "inc_house_wood"}
+    ]},
+    "house_adobe": {"kind": "building", "footprint": [4.5, 4.6], "height": 2.7, "obstacle": 2.1, "note": "adobe", "parts": [
+      {"model": "inc_house_adobe"}
+    ]},
+    "house_lime": {"kind": "building", "footprint": [4.6, 4.6], "height": 4.0, "obstacle": 2.1, "big": true, "note": "whitewash, tiles, blue shutters, bougainvillea", "parts": [
+      {"model": "inc_house_lime"}
+    ]},
+    "house_brick": {"kind": "building", "footprint": [4.6, 4.7], "height": 4.8, "obstacle": 2.2, "big": true, "note": "brick", "parts": [
+      {"model": "inc_house_brick"}
+    ]},
+    "wheelbarrow": {"kind": "prop", "footprint": [0.8, 1.6], "height": 0.8, "note": "age 2: carry more", "parts": [
+      {"model": "inc_wheelbarrow"}
+    ]},
+    "cart": {"kind": "prop", "footprint": [1.8, 3.4], "height": 1.4, "note": "age 4: carry more", "parts": [
+      {"model": "inc_cart"},
+      {"model": "inc_disc_wheel", "pos": [0.82, 0.5, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 0.0001}},
+      {"model": "inc_disc_wheel", "pos": [-0.82, 0.5, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 0.0001}}
     ]}
   }
 }

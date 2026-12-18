@@ -62,7 +62,21 @@
       "coin_strike": "Prensa de acuñar",
       "auto_bellows": "Fuelle automático",
       "ore_hopper": "Tolva de mineral",
-      "coin_press": "Prensa automática de acuñar"
+      "coin_press": "Prensa automática de acuñar",
+      "quarry": "Cantera",
+      "tin_vein": "Veta de estaño",
+      "block_pile": "Pila de bloques",
+      "quarry_crane": "Grúa de cantera",
+      "short_belt": "Cinta corta",
+      "wheat_harvester": "Cosechadora de trigo",
+      "pier": "Muelle",
+      "house_branches": "Casa de ramas",
+      "house_wood": "Casa de madera",
+      "house_adobe": "Casa de adobe",
+      "house_lime": "Casa encalada",
+      "house_brick": "Casa de ladrillo",
+      "wheelbarrow": "Carretilla",
+      "cart": "Carro"
     }
   }
 }

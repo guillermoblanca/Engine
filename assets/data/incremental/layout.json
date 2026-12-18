@@ -67,6 +67,23 @@
     {"element": "coin_pile", "ring": "copper", "x": 30.5, "z": -41.0, "yaw": 0, "scale": 1.0, "fill": 0.5},
     {"element": "olive", "ring": "copper", "x": -50.0, "z": 20.0, "yaw": 0, "scale": 1.0},
     {"element": "shrub", "ring": "copper", "x": -45.0, "z": -30.0, "yaw": 0, "scale": 1.0},
-    {"element": "cypress", "ring": "copper", "x": 22.0, "z": -48.0, "yaw": 0, "scale": 1.0}
+    {"element": "cypress", "ring": "copper", "x": 22.0, "z": -48.0, "yaw": 0, "scale": 1.0},
+    {"element": "quarry", "ring": "quarry", "x": -52.0, "z": -41.0, "yaw": 50, "scale": 1.0},
+    {"element": "tin_vein", "ring": "quarry", "x": -58.0, "z": -22.0, "yaw": 80, "scale": 1.0},
+    {"element": "tin_vein", "ring": "quarry", "x": -56.0, "z": -34.0, "yaw": 60, "scale": 0.9},
+    {"element": "quarry_crane", "ring": "quarry", "x": -48.0, "z": -46.5, "yaw": 40, "scale": 1.0},
+    {"element": "short_belt", "ring": "quarry", "x": -44.0, "z": -50.0, "yaw": -45, "scale": 1.0},
+    {"element": "short_belt", "ring": "quarry", "x": -41.8, "z": -52.2, "yaw": -45, "scale": 1.0},
+    {"element": "block_pile", "ring": "quarry", "x": -39.0, "z": -55.0, "yaw": -45, "scale": 1.0, "fill": 0.7},
+    {"element": "cart", "ring": "quarry", "x": -50.0, "z": -36.5, "yaw": 150, "scale": 1.0},
+    {"element": "wheat_harvester", "ring": "vega", "x": -27.0, "z": -20.5, "yaw": 140, "scale": 1.0},
+    {"element": "pier", "ring": "quarry", "x": -16.0, "z": 66.0, "yaw": -14, "scale": 1.0},
+    {"element": "house_branches", "ring": "beach", "x": -22.5, "z": 13.0, "yaw": 120, "scale": 1.0},
+    {"element": "house_wood", "ring": "beach", "x": -24.8, "z": 7.2, "yaw": 105, "scale": 1.0},
+    {"element": "house_adobe", "ring": "beach", "x": -26.0, "z": 0.5, "yaw": 90, "scale": 1.0},
+    {"element": "house_lime", "ring": "beach", "x": -25.4, "z": -6.5, "yaw": 75, "scale": 1.0},
+    {"element": "house_brick", "ring": "beach", "x": -21.5, "z": -12.0, "yaw": 60, "scale": 1.0},
+    {"element": "cypress", "ring": "beach", "x": -21.0, "z": -3.0, "yaw": 0, "scale": 1.0},
+    {"element": "wheelbarrow", "ring": "vega", "x": 29.0, "z": 14.0, "yaw": -30, "scale": 1.0}
   ]
 }
