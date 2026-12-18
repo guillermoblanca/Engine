@@ -28,12 +28,5 @@
     { "id": "quarry",   "age": "stone",  "radius": 76.0, "height": 2.6, "beach": 3.0, "note": "limestone quarry, tin, natural pier" },
     { "id": "lighthouse","age": "iron",  "radius": 90.0, "height": 6.0, "beach": 3.0, "note": "hill, silica sand, iron vein, lighthouse" }
   ],
-  "spawn": { "x": 0.0, "z": 13.0, "yaw": 0.0, "_doc": "yaw 0 looks toward -Z: from the cove to the islet centre" },
-  "nodes": [
-    { "model": "inc_pine", "x": -6.0, "z": 2.0, "yaw": 20.0, "scale": 1.0 },
-    { "model": "inc_pine", "x": 5.0, "z": -4.0, "yaw": 140.0, "scale": 1.1 },
-    { "model": "inc_pine", "x": -2.0, "z": -9.0, "yaw": 250.0, "scale": 0.9 },
-    { "model": "inc_rock", "x": 8.0, "z": 5.0, "yaw": 30.0, "scale": 1.0 },
-    { "model": "inc_pile_marker", "x": 2.0, "z": 7.0, "yaw": 0.0, "scale": 1.0 }
-  ]
+  "spawn": { "x": 0.0, "z": 13.0, "yaw": 0.0, "_doc": "yaw 0 looks toward -Z: from the cove to the islet centre" }
 }

@@ -1,10 +1,14 @@
-// La isla que se hace sola: the incremental first-person game on GB Engine (branch `incremental`). Phase 0: the islet (ring 0) in first
-// person with a minimal HUD and the content read from assets/data/incremental. No clan, no colony: this program links the engine's
-// libraries (GB::GB) and calls none of the colony's systems.
+// La isla que se hace sola: the incremental first-person game on GB Engine (branch `incremental`). Phase 1: the island with its elements
+// (elements.json, placed by layout.json on the rings that have emerged; their moving parts move) in first person, with a minimal HUD. No
+// clan, no colony: this program links the engine's libraries (GB::GB) and calls none of the colony's systems.
 //
 // Usage: Incremental [--hidden --frames=N --screenshot=file.png] [--size=WxH] [--lang=es|en] [--content=DIR] [--quality=low|medium|high]
 //        [--emerged=N] (rings above the sea, 1-6: for looking at the template)
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
+//        [--element=id[,id...]] (only these elements, in a row at the islet's centre, the camera framing them: the validation captures)
+//        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
+//        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
+//        [--stress=N] (N more pines and log piles over the islet, for the 500-instance measure)
 // Keys: WASD move, Shift run, Space jump, mouse look, Esc pause (and Q to quit from the pause).
 #include "GB.h"
 #include "GB/Effects/Sky.h"
@@ -48,11 +52,22 @@ namespace
 		return out;
 	}
 
-	struct NodeInstance
+	// An element standing on the island: what the look-at and the obstacles need.
+	struct PlacedElement
+	{
+		const GB::Incremental::Element* Def = nullptr;
+		glm::vec3 Position{ 0.0f };
+		float Scale = 1.0f;
+	};
+
+	// A part with a motion: added again every frame at Base * its motion.
+	struct MovingPart
 	{
 		std::string Model;
-		glm::vec3 Position{ 0.0f };
-		float Radius = 0.5f;   // what the player cannot walk through
+		glm::mat4 Base{ 1.0f };
+		GB::Incremental::Motion Move;
+		float Fill = 1.0f;
+		bool Running = true;   // phase 2: false when jammed or without input (rule 7: still reads as stopped)
 	};
 }
 
@@ -91,16 +106,25 @@ public:
 		}
 
 		BuildIsland(std::atoi(options.GetValue("emerged", "1").c_str()));
-		BuildNodes(dir);
+		m_Time = static_cast<float>(std::atof(options.GetValue("time", "0").c_str()));
+		BuildElements(dir, options.GetValue("element"), std::atoi(options.GetValue("stress", "0").c_str()));
 		BuildSky();
 		BuildPlayer();
 		ParseFixedCamera(options.GetValue("cam"));
+		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
 
 		m_ImGui = std::make_unique<GB::Editor::ImGuiLayer>(*GetWindow(), "");
 		ImGuiStyle& style = ImGui::GetStyle();
 		style.WindowRounding = 6.0f;
 		style.WindowBorderSize = 0.0f;
-		ImGui::GetIO().FontGlobalScale = std::max(1.0f, static_cast<float>(GetWindow()->GetHeight()) / 620.0f);
+		// diseno-elementos.md 3.7: a clear type, big numbers (Roboto, Apache 2.0, from Dear ImGui's misc/fonts; Latin-1 in its default ranges)
+		const float uiScale = std::max(1.0f, static_cast<float>(GetWindow()->GetHeight()) / 620.0f);
+		const std::string font = dir + "/fonts/Roboto-Medium.ttf";
+		if (ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), std::round(15.0f * uiScale)) == nullptr)
+		{
+			GB_CLIENT_WARN("Incremental: font {} not found, the default one is used", font);
+			ImGui::GetIO().FontGlobalScale = uiScale;
+		}
 		if (!options.Hidden && !m_FixedCamera)
 			SetCursorCaptured(true);
 	}
@@ -143,12 +167,13 @@ protected:
 		const uint32_t w = GetWindow()->GetWidth(), h = GetWindow()->GetHeight();
 		m_Renderer->Resize(w, h);
 		const GB::Camera camera = BuildCamera();
-		m_Scene.Env.ShadowCenter = m_Player.GetPosition();
+		UpdateMovingParts();
+		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_Player.GetPosition();
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
 		m_Renderer->Render(m_Scene, camera);
 
 		m_ImGui->BeginFrame(1.0f / 60.0f, w, h);
-		DrawHud(static_cast<float>(w), static_cast<float>(h));
+		if (m_Solo.empty()) DrawHud(static_cast<float>(w), static_cast<float>(h));   // (the validation captures show the element alone)
 		m_ImGui->EndFrame();
 	}
 
@@ -192,28 +217,104 @@ private:
 			m_Ground.TerrainPtr->GetHeightmap().GetMinHeight(), m_Ground.TerrainPtr->GetHeightmap().GetMaxHeight());
 	}
 
-	void BuildNodes(const std::string& dir)
+	void BuildElements(const std::string& dir, const std::string& solo, int stress)
 	{
 		const std::string error = GB::LoadVisualsFile(dir + "/visuals_incremental.json", m_Visuals);
 		if (!error.empty())
 			GB_CLIENT_ERROR("Incremental: visuals_incremental.json: {}", error);
 		m_VisualCache = std::make_unique<GB::VisualCache>(m_Visuals);
 		m_VisualCache->AssetDir = std::string(GB_ASSET_DIR);
-		size_t placed = 0;
-		for (const GB::Incremental::NodePlacement& n : m_Content.Island.Nodes)
+
+		std::vector<GB::Incremental::Placement> placements;
+		if (!solo.empty())
 		{
-			const glm::vec3 pos(n.X, m_Ground.TerrainPtr->GetHeight(n.X, n.Z), n.Z);
-			const glm::mat4 world = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), pos), glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale));
-			if (!m_VisualCache->AddModel(n.Model, 1.0f, 0, world, m_Scene))
+			// --element: the elements asked for, side by side along X at the islet's centre, nothing else
+			float width = 0.0f;
+			for (size_t a = 0, b; a <= solo.size(); a = b + 1)
 			{
-				GB_CLIENT_WARN("Incremental: node model '{}' is not in visuals_incremental.json", n.Model);
-				continue;
+				b = std::min(solo.find(',', a), solo.size());
+				const std::string id = solo.substr(a, b - a);
+				const GB::Incremental::Element* e = m_Content.FindElement(id);
+				if (!e) { GB_CLIENT_WARN("Incremental: --element {} is not in elements.json", id); continue; }
+				m_Solo.push_back(e);
+				width += e->Footprint.x + 1.5f;
 			}
-			++placed;
-			const float radius = n.Model == "inc_pine" ? 0.35f * n.Scale : n.Model == "inc_rock" ? 1.0f * n.Scale : 0.0f;
-			m_Nodes.push_back({ n.Model, pos, radius });
+			float x = -width * 0.5f;
+			for (const GB::Incremental::Element* e : m_Solo)
+			{
+				x += (e->Footprint.x + 1.5f) * 0.5f;
+				placements.push_back({ e->Id, m_Content.Island.Rings[0].Id, x, 0.0f, 0.0f, 1.0f, -1.0f });
+				x += (e->Footprint.x + 1.5f) * 0.5f;
+			}
 		}
-		GB_CLIENT_INFO("Incremental: {} of {} nodes placed, {} scene objects", placed, m_Content.Island.Nodes.size(), m_Scene.Objects.size());
+		else
+			placements = m_Content.Layout;
+		for (int i = 0; i < stress; ++i)
+		{
+			// golden-angle scatter over the islet, inside its beach
+			const float r = 2.0f + 11.0f * std::sqrt((static_cast<float>(i) + 0.5f) / static_cast<float>(stress)), a = 2.3999632f * static_cast<float>(i);
+			placements.push_back({ i % 2 == 0 ? "pine" : "log_pile", m_Content.Island.Rings[0].Id, r * std::cos(a), r * std::sin(a), glm::degrees(a), 1.0f, 1.0f });
+		}
+
+		size_t placed = 0, hidden = 0;
+		for (const GB::Incremental::Placement& p : placements)
+		{
+			const GB::Incremental::Element* e = m_Content.FindElement(p.Element);
+			if (!e) continue;
+			if (m_Content.RingIndex(p.Ring) >= m_Emerged) { ++hidden; continue; }   // its ring is still under the sea
+			const glm::vec3 pos(p.X, m_Ground.TerrainPtr->GetHeight(p.X, p.Z), p.Z);
+			const glm::mat4 world = glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), pos), glm::radians(p.Yaw), glm::vec3(0, 1, 0)), glm::vec3(p.Scale));
+			for (const GB::Incremental::ElementPart& part : e->Parts)
+			{
+				glm::mat4 at = glm::translate(world, part.Position);
+				at = glm::rotate(at, glm::radians(part.Rotation.y), glm::vec3(0, 1, 0));
+				at = glm::rotate(at, glm::radians(part.Rotation.x), glm::vec3(1, 0, 0));
+				at = glm::rotate(at, glm::radians(part.Rotation.z), glm::vec3(0, 0, 1));
+				const float fill = p.Fill >= 0.0f ? p.Fill : part.Fill;
+				if (!part.Move.Type.empty())
+				{
+					m_Moving.push_back({ part.Model, at, part.Move, fill, true });
+					continue;
+				}
+				if (!m_VisualCache->AddModel(part.Model, fill, 0, at, m_Scene))
+					GB_CLIENT_WARN("Incremental: model '{}' of {} is not in visuals_incremental.json", part.Model, e->Id);
+			}
+			m_Placed.push_back({ e, pos, p.Scale });
+			++placed;
+		}
+		m_StaticObjects = m_Scene.Objects.size();
+		GB_CLIENT_INFO("Incremental: {} elements placed ({} wait under the sea), {} static scene objects, {} moving parts", placed, hidden,
+			m_StaticObjects, m_Moving.size());
+	}
+
+	// The moving parts: the scene keeps the static objects first; every frame the moving ones are added again where their motion has them.
+	void UpdateMovingParts()
+	{
+		m_Scene.Objects.resize(m_StaticObjects);
+		for (const MovingPart& m : m_Moving)
+			m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Base * GB::Incremental::MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
+	}
+
+	// --element: a three-quarter view of the row, far enough to hold it whole
+	void FrameSolo(const std::string& view)
+	{
+		float width = 0.0f, height = 0.0f, depth = 0.0f;
+		for (const GB::Incremental::Element* e : m_Solo)
+		{
+			width += e->Footprint.x + 1.5f;
+			height = std::max(height, e->Height);
+			depth = std::max(depth, e->Footprint.y);
+		}
+		const std::vector<float> v = ParseNumbers(view);
+		const float yaw = glm::radians(v.size() == 2 ? v[0] : 35.0f), pitch = glm::radians(v.size() == 2 ? v[1] : -16.0f);
+		const float size = std::max({ width, height * 1.3f, depth });
+		const float distance = size * 0.5f / std::tan(glm::radians(m_FovY * 0.5f)) * 1.15f + depth * 0.5f;
+		const glm::vec3 centre(0.0f, m_Ground.TerrainPtr->GetHeight(0.0f, 0.0f) + height * 0.45f, 0.0f);
+		m_FixedCamera = true;
+		m_Yaw = yaw;
+		m_Pitch = pitch;
+		m_FixedPos = centre - LookDirection() * distance;
+		m_ShadowCenter = centre;
 	}
 
 	void BuildSky()
@@ -235,8 +336,8 @@ private:
 	void BuildPlayer()
 	{
 		m_World = GB::MakeTerrainCharacterWorld(*m_Ground.TerrainPtr);
-		for (const NodeInstance& n : m_Nodes)
-			if (n.Radius > 0.0f) m_World.Obstacles.push_back({ { n.Position.x, n.Position.z }, n.Radius });
+		for (const PlacedElement& p : m_Placed)
+			if (p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle * p.Scale });
 		const float half = m_Content.Island.Size * 0.5f - 2.0f;
 		m_World.BoundsMin = { -half, -half };
 		m_World.BoundsMax = { half, half };
@@ -265,6 +366,7 @@ private:
 		}
 		m_FixedCamera = true;
 		m_FixedPos = { v[0], v[1], v[2] };
+		m_ShadowCenter = m_FixedPos;
 		m_Yaw = glm::radians(v[3]);
 		m_Pitch = glm::radians(v[4]);
 	}
@@ -304,15 +406,16 @@ private:
 		m_LookAt = -1;
 		const glm::vec3 eye = EyePosition(), dir = LookDirection();
 		float best = 1e9f;
-		for (size_t i = 0; i < m_Nodes.size(); ++i)
+		for (size_t i = 0; i < m_Placed.size(); ++i)
 		{
-			const NodeInstance& n = m_Nodes[i];
-			const glm::vec3 centre = n.Position + glm::vec3(0.0f, n.Model == "inc_pine" ? 1.2f : 0.5f, 0.0f);
+			const PlacedElement& n = m_Placed[i];
+			const float reach = 0.5f * std::max(n.Def->Footprint.x, n.Def->Footprint.y) * n.Scale;
+			const glm::vec3 centre = n.Position + glm::vec3(0.0f, std::min(n.Def->Height * n.Scale * 0.4f, 1.2f), 0.0f);
 			const glm::vec3 to = centre - eye;
 			const float along = glm::dot(to, dir);
-			if (along <= 0.0f || along > 4.0f) continue;
+			if (along <= 0.0f || along > 3.0f + reach) continue;
 			const float off = glm::length(to - dir * along);
-			if (off > std::max(n.Radius, 0.6f) + 0.4f) continue;
+			if (off > std::max(reach, 0.6f) + 0.3f) continue;
 			if (along < best) { best = along; m_LookAt = static_cast<int>(i); }
 		}
 	}
@@ -323,8 +426,11 @@ private:
 		++m_StatFrames;
 		if (m_StatTime >= 5.0f)
 		{
-			GB_CLIENT_INFO("Incremental: {:.1f} fps ({:.2f} ms/frame), {} scene objects", static_cast<float>(m_StatFrames) / m_StatTime,
-				1000.0f * m_StatTime / static_cast<float>(m_StatFrames), m_Scene.Objects.size());
+			// (the frame rate is capped by the swap interval: the GPU time and the draw calls say how much room is left)
+			const GB::RenderStats& rs = m_Renderer->GetStats();
+			GB_CLIENT_INFO("Incremental: {:.1f} fps ({:.2f} ms/frame), {} scene objects, GPU {:.2f} ms, {} draw calls ({} instanced), {} k triangles",
+				static_cast<float>(m_StatFrames) / m_StatTime, 1000.0f * m_StatTime / static_cast<float>(m_StatFrames), m_Scene.Objects.size(), rs.GpuTotalMs,
+				rs.DrawCalls, rs.InstancedDraws, rs.Triangles / 1000);
 			m_StatTime = 0.0f;
 			m_StatFrames = 0;
 		}
@@ -368,9 +474,8 @@ private:
 		if (m_LookAt >= 0)
 		{
 			dl->AddCircle(c, 9.0f * s, terracotta, 24, 2.0f * s);
-			const NodeInstance& n = m_Nodes[static_cast<size_t>(m_LookAt)];
-			const std::string label = n.Model == "inc_pine" ? m_Lang.Text("Pine") + "  -  " + m_Lang.Text("Chop")
-				: n.Model == "inc_rock" ? m_Lang.Text("Limestone") : m_Lang.Text("Clearing") + "  -  " + m_Lang.Text("Drop here");
+			const PlacedElement& n = m_Placed[static_cast<size_t>(m_LookAt)];
+			const std::string label = m_Lang.Name("element", n.Def->Id, n.Def->Id);
 			const ImVec2 size = ImGui::CalcTextSize(label.c_str());
 			dl->AddRectFilled({ c.x - size.x * 0.5f - 10.0f * s, c.y + 18.0f * s }, { c.x + size.x * 0.5f + 10.0f * s, c.y + 24.0f * s + size.y }, panel, 5.0f * s);
 			dl->AddText({ c.x - size.x * 0.5f, c.y + 21.0f * s }, text, label.c_str());
@@ -404,7 +509,11 @@ private:
 	std::unique_ptr<GB::WaterSurface> m_Sea, m_Horizon;
 	GB::VisualLibrary m_Visuals;
 	std::unique_ptr<GB::VisualCache> m_VisualCache;   // after m_Visuals: destroyed before it
-	std::vector<NodeInstance> m_Nodes;
+	std::vector<PlacedElement> m_Placed;
+	std::vector<MovingPart> m_Moving;
+	std::vector<const GB::Incremental::Element*> m_Solo;   // --element
+	size_t m_StaticObjects = 0;
+	glm::vec3 m_ShadowCenter{ 0.0f };
 	GB::CharacterController m_Player;
 	GB::CharacterWorld m_World;
 	std::unique_ptr<GB::Editor::ImGuiLayer> m_ImGui;

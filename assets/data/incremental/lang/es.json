@@ -6,11 +6,6 @@
     "planks": "tablones",
     "Logs": "Troncos",
     "Planks": "Tablones",
-    "Pine": "Pino",
-    "Chop": "Talar",
-    "Limestone": "Caliza",
-    "Clearing": "Claro",
-    "Drop here": "Dejar aquí",
     "Paused": "Pausa",
     "Esc: resume  -  Q: quit": "Esc: seguir  -  Q: salir"
   },
@@ -30,6 +25,24 @@
       "block": "bloques",
       "iron": "hierro",
       "glass": "cristal"
+    },
+    "element": {
+      "pine": "Pino piñonero",
+      "pine_felled": "Pino talado",
+      "olive": "Olivo",
+      "cypress": "Ciprés",
+      "shrub": "Lentisco y esparto",
+      "rock": "Caliza",
+      "cliff": "Acantilado de caliza",
+      "pile_marker": "Claro de acopio",
+      "log_pile": "Pila de troncos",
+      "plank_pile": "Pila de tablones",
+      "workbench": "Banco de trabajo",
+      "saw_bench": "Banco de sierra",
+      "better_saw_bench": "Banco de sierra con volante",
+      "water_saw": "Sierra de agua",
+      "log_flume": "Canal de troncos",
+      "shed": "Cobertizo"
     }
   }
 }

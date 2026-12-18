@@ -48,6 +48,10 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--emerged=N` | Anillos fuera del mar, 1 a 6, para ver la plantilla |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
+| `--element=id[,id...]` | Solo esos elementos, en fila en el centro del islote, con la cámara encuadrándolos y sin HUD (captura de validación) |
+| `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
+| `--time=segundos` | Las piezas móviles empiezan con ese adelanto en su ciclo (la pose de una captura) |
+| `--stress=N` | N pinos y pilas de troncos más sobre el islote, para medir el rendimiento con 500 instancias |
 
 ## Capturas sin ventana (QA visual)
 
@@ -66,21 +70,32 @@ Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina
 
 | Fichero | Contenido |
 |---|---|
-| `island.json` | Semilla, tamaño, nivel del mar, los anillos (radio, altura, playa y la edad que los abre), el punto de salida y los nodos del islote |
+| `island.json` | Semilla, tamaño, nivel del mar, los anillos (radio, altura, playa y la edad que los abre), el punto de salida, el suelo (arena, hierba seca y caliza) y el color del mar |
 | `ages.json` | Las seis edades: recurso protagonista, meta, coste de la meta y anillo que levanta |
 | `economy.json` | Curva de costes (×1,12), hitos, mejoras de velocidad, prestigio, progreso offline (8 h al 60 %), cuánto se lleva encima, metas cercanas y ritmos objetivo |
 | `machines.json` | Las 14 automatizaciones: edad, capa, trabajo manual que quitan y coste |
 | `stations.json` | Las estaciones manuales y sus pasos (como mucho 3; el acuñado, 4) |
-| `visuals_incremental.json` | Las piezas de cada elemento, en el formato de `assets/data/visuals.json`, con ids `inc_*` y la paleta mediterránea en RGB lineal |
+| `visuals_incremental.json` | Los modelos de primitivas (caja, cilindro, blob, brizna), en el formato de `assets/data/visuals.json`, con ids `inc_*` y la paleta en RGB lineal. Una pieza móvil es un modelo propio construido alrededor de su pivote |
+| `elements.json` | La paleta (hex y nombre) y los elementos: tipo, huella, altura, obstáculo y sus partes; una parte con `motion` se mueve (giro, vaivén, martillo, prensa, deslizamiento, fuelle, llama) |
+| `layout.json` | Dónde está cada elemento y en qué anillo; aparece cuando su anillo ha emergido |
+| `fonts/Roboto-Medium.ttf` | La fuente del HUD (Apache 2.0, de `misc/fonts` de Dear ImGui) |
 | `lang/es.json` | El texto visible en español. Lo lee el mismo `Lang` que el Editor. Va en UTF-8 |
+
+## Validación de elementos
+
+`python -I Incremental/tools/element_sheet.py <ruta absoluta a Incremental.exe> <carpeta>` captura cada elemento solo y monta una hoja de contacto con
+sus nombres (`sheet.png`). El test `incremental_data` comprueba los presupuestos por elemento (24 primitivas, 40 las máquinas y edificios grandes,
+6 materiales, 20.000 triángulos), que cada color sea de la paleta, que cada máquina tenga una pieza móvil y que cada elemento esté en tierra de su anillo.
 
 ## Código
 
 | Ruta | Qué es |
 |---|---|
 | `Incremental/src/IncrementalData.*` | Carga y comprobación del contenido. CPU, biblioteca `IncrementalCore` |
+| `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
 | `Incremental/src/IslandShape.*` | Los anillos como mapa de alturas, el mar como masa de agua del motor y el `Terrain` del motor. CPU |
-| `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, nodos, primera persona y HUD |
+| `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona y HUD |
+| `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la plantilla de anillos y los presupuestos de los visuales. Etiqueta `rapido` |
 
 Para lanzar ese test solo: `ctest -C Release -R incremental_data`, o a mano `GBRenderTests incremental_data`.

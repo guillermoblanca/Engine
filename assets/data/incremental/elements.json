@@ -1,0 +1,95 @@
+{
+  "_doc": "The elements of the island (diseno-elementos.md 3), each one or more models of visuals_incremental.json. kind: node, station, machine, building, pile, tool, prop. footprint (m, x by z) and the origin at the centre of the base, front toward +Z, are fixed from phase 1 on (rule 5). obstacle: radius the player cannot walk through. big: a big machine or building (40 primitives instead of 24). A part with a motion moves at its pace about its own origin (Incremental/src/Elements.h: spin rpm, swing/hammer degrees, press/slide/shuttle metres, breathe/flicker scale, period seconds); every machine has one (rule 7).",
+  "palette": {
+    "#14608A": "Azul mar profundo",
+    "#2FA8A0": "Turquesa cala",
+    "#EFE3C2": "Arena blanca",
+    "#D8CDB4": "Caliza",
+    "#F7F3E8": "Cal blanca",
+    "#C05B2E": "Terracota",
+    "#A9714B": "Arcilla cruda",
+    "#7A5230": "Pino tronco",
+    "#C89B62": "Madera clara",
+    "#3E6B3A": "Verde pino",
+    "#7D8C4F": "Verde olivo",
+    "#D9A83C": "Trigo dorado",
+    "#B87333": "Cobre",
+    "#4FA08A": "Verde cardenillo",
+    "#9C7A3C": "Bronce",
+    "#4A4D52": "Hierro",
+    "#C2187A": "Buganvilla",
+    "#2E5E8C": "Azul contraventana",
+    "#FF8A3C": "Fuego",
+    "#FF5A26": "Brasa",
+    "#2F4F2C": "Verde cipres (3.2: cono verde oscuro)",
+    "#BFA25A": "Hierba seca (3.2: esparto, conos de hierba seca)",
+    "#2B2622": "Hueco oscuro (bocas de horno, banda de cinta, sombra interior)",
+    "#6B4A32": "Cuero (3.4: fuelle de cuero)",
+    "#6E4B32": "Tierra labrada (3.2: campo de trigo)",
+    "#7A3B26": "Veta de hierro (3.2: hierro rojizo oscuro)",
+    "#B9BDC0": "Estano (3.2: gris claro)",
+    "#5E6E80": "Silex (3.2: gris azulado)"
+  },
+  "elements": {
+    "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: chopped whole, it splits into 3 logs", "parts": [
+      {"model": "inc_pine"}
+    ]},
+    "pine_felled": {"kind": "node", "footprint": [3, 2], "height": 0.5, "note": "a pine just felled: its stump and the 3 logs it split into", "parts": [
+      {"model": "inc_stump", "pos": [1.2, 0, 0]},
+      {"model": "inc_log", "pos": [-0.3, 0, -0.5], "rot": [0, 80, 0]},
+      {"model": "inc_log", "pos": [-0.6, 0, 0.3], "rot": [0, 95, 0]},
+      {"model": "inc_log", "pos": [0.4, 0, 0.6], "rot": [0, 70, 0]}
+    ]},
+    "olive": {"kind": "node", "footprint": [3, 3], "height": 3.2, "obstacle": 0.3, "parts": [
+      {"model": "inc_olive"}
+    ]},
+    "cypress": {"kind": "node", "footprint": [1, 1], "height": 6.1, "obstacle": 0.3, "parts": [
+      {"model": "inc_cypress"}
+    ]},
+    "shrub": {"kind": "node", "footprint": [1.5, 1.5], "height": 0.8, "parts": [
+      {"model": "inc_shrub"}
+    ]},
+    "rock": {"kind": "node", "footprint": [2, 2], "height": 1.3, "obstacle": 1.0, "parts": [
+      {"model": "inc_rock"}
+    ]},
+    "cliff": {"kind": "node", "footprint": [4, 3], "height": 3.2, "obstacle": 1.8, "parts": [
+      {"model": "inc_cliff"}
+    ]},
+    "pile_marker": {"kind": "prop", "footprint": [2.4, 2.4], "height": 0.2, "parts": [
+      {"model": "inc_pile_marker"}
+    ]},
+    "log_pile": {"kind": "pile", "footprint": [1.4, 1.4], "height": 1.2, "parts": [
+      {"model": "inc_log_pile"}
+    ]},
+    "plank_pile": {"kind": "pile", "footprint": [1.2, 1.8], "height": 0.5, "parts": [
+      {"model": "inc_plank_pile"}
+    ]},
+    "workbench": {"kind": "station", "footprint": [1.8, 0.8], "height": 1.1, "obstacle": 0.6, "parts": [
+      {"model": "inc_workbench"}
+    ]},
+    "saw_bench": {"kind": "station", "footprint": [2.2, 1.0], "height": 1.6, "obstacle": 0.7, "note": "the frame saw rocks to and fro (each click a stroke in phase 2)", "parts": [
+      {"model": "inc_sawhorse"},
+      {"model": "inc_frame_saw", "pos": [0.0, 1.05, 0.22], "motion": {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.9}}
+    ]},
+    "better_saw_bench": {"kind": "machine", "footprint": [2.8, 1.4], "height": 1.6, "obstacle": 0.8, "note": "layer 1: the saw keeps going between strokes (a flywheel turned by a treadle)", "parts": [
+      {"model": "inc_sawhorse"},
+      {"model": "inc_frame_saw", "pos": [0.0, 1.05, 0.22], "motion": {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.6}},
+      {"model": "inc_wheel_frame", "pos": [-1.25, 0, 0.0]},
+      {"model": "inc_treadle_wheel", "pos": [-1.25, 0.95, 0.0], "rot": [90, 0, 0], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 40}}
+    ]},
+    "water_saw": {"kind": "machine", "footprint": [5.5, 2.4], "height": 3.2, "obstacle": 1.8, "big": true, "note": "layer 2: the wheel turns in the chute's water, the blade saws on its own", "parts": [
+      {"model": "inc_water_saw_frame"},
+      {"model": "inc_water_wheel", "pos": [-1.6, 1.3, -0.65], "rot": [90, 0, 0], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": -7}},
+      {"model": "inc_circular_blade", "pos": [1.0, 0.92, 0.0], "rot": [90, 0, 0], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 150}}
+    ]},
+    "log_flume": {"kind": "machine", "footprint": [6.2, 0.8], "height": 1.1, "note": "layer 3: the logs float down to the saw on their own", "parts": [
+      {"model": "inc_flume_trough"},
+      {"model": "inc_log", "pos": [-3.0, 0.64, 0], "rot": [0, 90, 0], "motion": {"type": "slide", "axis": [0, 0, 1], "amplitude": 6.0, "period": 7.5, "phase": 0.0}},
+      {"model": "inc_log", "pos": [-3.0, 0.64, 0], "rot": [0, 90, 0], "motion": {"type": "slide", "axis": [0, 0, 1], "amplitude": 6.0, "period": 7.5, "phase": 0.33}},
+      {"model": "inc_log", "pos": [-3.0, 0.64, 0], "rot": [0, 90, 0], "motion": {"type": "slide", "axis": [0, 0, 1], "amplitude": 6.0, "period": 7.5, "phase": 0.66}}
+    ]},
+    "shed": {"kind": "building", "footprint": [4.2, 3.0], "height": 2.8, "obstacle": 1.4, "big": true, "note": "goal of the wood age", "parts": [
+      {"model": "inc_shed"}
+    ]}
+  }
+}

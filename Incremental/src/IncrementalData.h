@@ -1,4 +1,5 @@
 #pragma once
+#include "Elements.h"
 #include <array>
 #include <map>
 #include <string>
@@ -16,12 +17,6 @@ namespace GB::Incremental
 		float Beach = 0.0f;    // metres of sand along its coast
 	};
 
-	struct NodePlacement
-	{
-		std::string Model;     // a model of visuals_incremental.json
-		float X = 0.0f, Z = 0.0f, Yaw = 0.0f, Scale = 1.0f;
-	};
-
 	struct IslandDesc
 	{
 		unsigned Seed = 1;
@@ -37,7 +32,6 @@ namespace GB::Incremental
 		float SeaClarity = 1.8f;
 		std::vector<Ring> Rings;
 		float SpawnX = 0.0f, SpawnZ = 0.0f, SpawnYaw = 0.0f;   // yaw in degrees
-		std::vector<NodePlacement> Nodes;
 	};
 
 	struct Age
@@ -97,6 +91,9 @@ namespace GB::Incremental
 		Economy Econ;
 		std::vector<Machine> Machines;
 		std::vector<Station> Stations;
+		std::map<std::string, Element> Elements;      // elements.json
+		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
+		std::vector<Placement> Layout;                // layout.json
 		std::string Dir;   // the folder it was read from
 
 		// Reads every file of `dir` (assets/data/incremental). "" = loaded and consistent; otherwise what is wrong (the first problem found).
@@ -105,6 +102,8 @@ namespace GB::Incremental
 		std::string Check() const;
 		const Age* FindAge(const std::string& id) const;
 		const Ring* FindRing(const std::string& id) const;
+		int RingIndex(const std::string& id) const;   // -1 = none
+		const Element* FindElement(const std::string& id) const;
 	};
 
 	// The default content folder (the repo's assets/data/incremental, set by CMake).

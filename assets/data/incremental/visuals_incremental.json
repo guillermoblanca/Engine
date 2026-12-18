@@ -1,38 +1,230 @@
 {
-  "_doc": "Placeholder pieces of La isla que se hace sola (diseno-elementos.md), in the format of assets/data/visuals.json (loaded with LoadVisualsFile into a library of its own). Colours: the Mediterranean palette of diseno-elementos.md section 2, as linear RGB (sRGB hex converted). No vertex colour: every tint is a material. Model ids start with inc_ so they never clash with the colony's.",
+  "_doc": "Placeholder pieces of La isla que se hace sola (diseno-elementos.md), in the format of assets/data/visuals.json (loaded with LoadVisualsFile into a library of its own). Only primitives (box, cylinder, blob, blade), no vertex colour: every tint is a material of the palette (elements.json \"palette\"; colour = the hex as linear RGB, checked by the incremental_data test). Model ids start with inc_; a moving part is a model of its own built around its pivot (elements.json moves it).",
   "visuals": {
     "materials": {
-      "inc_sand":       { "color": [0.863, 0.768, 0.539], "roughness": 0.95, "_hex": "#EFE3C2" },
-      "inc_limestone":  { "color": [0.687, 0.610, 0.456], "texture": "stone", "uvScale": 0.8, "roughness": 0.9, "_hex": "#D8CDB4" },
-      "inc_lime":       { "color": [0.930, 0.896, 0.807], "roughness": 0.85, "_hex": "#F7F3E8" },
-      "inc_terracotta": { "color": [0.527, 0.105, 0.027], "roughness": 0.8, "_hex": "#C05B2E" },
-      "inc_pine_bark":  { "color": [0.195, 0.084, 0.030], "roughness": 0.9, "_hex": "#7A5230" },
-      "inc_wood":       { "color": [0.578, 0.328, 0.122], "roughness": 0.85, "_hex": "#C89B62" },
-      "inc_pine_crown": { "color": [0.048, 0.147, 0.042], "roughness": 0.8, "wind": 0.15, "_hex": "#3E6B3A" },
-      "inc_olive":      { "color": [0.205, 0.262, 0.078], "roughness": 0.8, "wind": 0.15, "_hex": "#7D8C4F" }
+      "inc_sand": {"color": [0.863, 0.768, 0.539], "roughness": 0.95, "_hex": "#EFE3C2"},
+      "inc_limestone": {"color": [0.687, 0.61, 0.456], "roughness": 0.9, "grain": 0.6, "_hex": "#D8CDB4"},
+      "inc_lime": {"color": [0.93, 0.896, 0.807], "roughness": 0.85, "_hex": "#F7F3E8"},
+      "inc_terracotta": {"color": [0.527, 0.105, 0.027], "roughness": 0.8, "_hex": "#C05B2E"},
+      "inc_clay": {"color": [0.397, 0.165, 0.07], "roughness": 0.95, "_hex": "#A9714B"},
+      "inc_pine_bark": {"color": [0.195, 0.084, 0.03], "roughness": 0.9, "grain": 0.4, "_hex": "#7A5230"},
+      "inc_wood": {"color": [0.578, 0.328, 0.122], "roughness": 0.85, "_hex": "#C89B62"},
+      "inc_pine_crown": {"color": [0.048, 0.147, 0.042], "roughness": 0.8, "wind": 0.15, "_hex": "#3E6B3A"},
+      "inc_olive": {"color": [0.205, 0.262, 0.078], "roughness": 0.7, "wind": 0.15, "_hex": "#7D8C4F"},
+      "inc_cypress": {"color": [0.028, 0.078, 0.025], "roughness": 0.85, "wind": 0.08, "_hex": "#2F4F2C"},
+      "inc_dry_grass": {"color": [0.521, 0.361, 0.102], "roughness": 0.9, "wind": 0.35, "windHeight": 1.0, "doubleSided": true, "_hex": "#BFA25A"},
+      "inc_wheat": {"color": [0.694, 0.392, 0.045], "roughness": 0.85, "wind": 0.3, "windHeight": 1.0, "doubleSided": true, "_hex": "#D9A83C"},
+      "inc_copper": {"color": [0.479, 0.171, 0.033], "roughness": 0.4, "metallic": 0.8, "_hex": "#B87333"},
+      "inc_verdigris": {"color": [0.078, 0.352, 0.254], "roughness": 0.7, "_hex": "#4FA08A"},
+      "inc_bronze": {"color": [0.332, 0.195, 0.045], "roughness": 0.45, "metallic": 0.8, "_hex": "#9C7A3C"},
+      "inc_iron": {"color": [0.068, 0.074, 0.084], "roughness": 0.5, "metallic": 0.6, "_hex": "#4A4D52"},
+      "inc_iron_ore": {"color": [0.195, 0.044, 0.019], "roughness": 0.8, "grain": 0.5, "_hex": "#7A3B26"},
+      "inc_tin": {"color": [0.485, 0.509, 0.527], "roughness": 0.5, "metallic": 0.4, "_hex": "#B9BDC0"},
+      "inc_flint": {"color": [0.112, 0.156, 0.216], "roughness": 0.4, "_hex": "#5E6E80"},
+      "inc_bougainvillea": {"color": [0.539, 0.009, 0.195], "roughness": 0.8, "_hex": "#C2187A"},
+      "inc_shutter": {"color": [0.027, 0.112, 0.262], "roughness": 0.7, "_hex": "#2E5E8C"},
+      "inc_fire": {"color": [1.0, 0.254, 0.045], "roughness": 1.0, "emissive": [3.0, 1.1, 0.3], "_hex": "#FF8A3C"},
+      "inc_ember": {"color": [1.0, 0.102, 0.019], "roughness": 1.0, "emissive": [1.6, 0.35, 0.08], "_hex": "#FF5A26"},
+      "inc_turquoise": {"color": [0.028, 0.392, 0.352], "roughness": 0.1, "_hex": "#2FA8A0"},
+      "inc_sea": {"color": [0.007, 0.117, 0.254], "roughness": 0.2, "_hex": "#14608A"},
+      "inc_hollow": {"color": [0.024, 0.019, 0.016], "roughness": 1.0, "_hex": "#2B2622"},
+      "inc_leather": {"color": [0.147, 0.068, 0.032], "roughness": 0.8, "_hex": "#6B4A32"},
+      "inc_tilled": {"color": [0.156, 0.07, 0.032], "roughness": 1.0, "_hex": "#6E4B32"}
     },
     "models": {
       "inc_pine": {
         "note": "stone pine (pino pinonero): leaning trunk of 5 m, an umbrella crown of three flattened blobs. Footprint 1x1 m, origin at the base.",
         "parts": [
-          { "name": "Trunk", "shape": "cylinder", "rot": [0, 0, 8], "size": [0.38, 5.0, 0.24], "material": "inc_pine_bark", "sides": 9, "bend": 0.12 },
-          { "name": "Branch", "shape": "cylinder", "pos": [-0.55, 3.9, 0], "rot": [0, 0, 38], "size": [0.14, 1.4, 0.08], "material": "inc_pine_bark", "sides": 7 },
-          { "name": "Crown", "shape": "blob", "pos": [-0.75, 5.15, 0], "size": [2.1, 0.55, 2.1], "material": "inc_pine_crown", "detail": 2, "rough": 0.25 },
-          { "name": "Crown Side", "shape": "blob", "pos": [-0.75, 5.0, 0], "size": [1.15, 0.45, 1.15], "material": "inc_pine_crown", "count": 3, "radius": 1.6, "detail": 2, "rough": 0.3, "jitter": 0.4 }
+          {"name": "Trunk", "shape": "cylinder", "rot": [0, 0, 8], "size": [0.38, 5.0, 0.24], "material": "inc_pine_bark", "sides": 9, "bend": 0.12},
+          {"name": "Branch", "shape": "cylinder", "pos": [-0.55, 3.9, 0], "rot": [0, 0, 38], "size": [0.14, 1.4, 0.08], "material": "inc_pine_bark", "sides": 7},
+          {"name": "Crown", "shape": "blob", "pos": [-0.75, 5.15, 0], "size": [2.1, 0.55, 2.1], "material": "inc_pine_crown", "detail": 2, "rough": 0.25},
+          {"name": "Crown Side", "shape": "blob", "pos": [-0.75, 5.0, 0], "size": [1.15, 0.45, 1.15], "material": "inc_pine_crown", "count": 3, "radius": 1.6, "detail": 2, "rough": 0.3, "jitter": 0.4}
+        ]
+      },
+      "inc_stump": {
+        "note": "a felled pine's stump with its cut face up.",
+        "parts": [
+          {"name": "Stump", "shape": "cylinder", "size": [0.42, 0.38, 0.38], "material": "inc_pine_bark", "sides": 9},
+          {"name": "Cut", "shape": "cylinder", "pos": [0, 0.38, 0], "size": [0.36, 0.02, 0.36], "material": "inc_wood", "sides": 9}
+        ]
+      },
+      "inc_log": {
+        "note": "one log of 1.4 m lying along Z, light end grain at both ends (what a felled pine splits into: 3 of them).",
+        "parts": [
+          {"name": "Bark", "shape": "cylinder", "pos": [0, 0.15, -0.7], "rot": [90, 0, 0], "size": [0.3, 1.4, 0.28], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8}
+        ]
+      },
+      "inc_olive": {
+        "note": "olive: short twisted trunk of two leaning cylinders, a silvery olive-green crown. Not felled. Footprint 3x3 m.",
+        "parts": [
+          {"name": "Trunk", "shape": "cylinder", "rot": [0, 0, -14], "size": [0.34, 1.4, 0.22], "material": "inc_pine_bark", "sides": 8, "bend": 0.15},
+          {"name": "Trunk Twist", "shape": "cylinder", "pos": [0.08, 0, 0.05], "rot": [12, 40, 18], "size": [0.24, 1.6, 0.14], "material": "inc_pine_bark", "sides": 7, "bend": 0.1},
+          {"name": "Crown", "shape": "blob", "pos": [0, 2.25, 0], "size": [1.45, 0.85, 1.3], "material": "inc_olive", "detail": 2, "rough": 0.35},
+          {"name": "Crown Side", "shape": "blob", "pos": [0, 2.0, 0], "size": [0.8, 0.6, 0.8], "material": "inc_olive", "count": 3, "radius": 0.95, "detail": 2, "rough": 0.35, "jitter": 0.4}
+        ]
+      },
+      "inc_cypress": {
+        "note": "cypress: a tall narrow spindle of dark green, 6 m; it marks the important places (house, lighthouse).",
+        "parts": [
+          {"name": "Trunk", "shape": "cylinder", "size": [0.2, 0.7, 0.16], "material": "inc_pine_bark", "sides": 7},
+          {"name": "Body", "shape": "blob", "pos": [0, 2.9, 0], "size": [0.62, 2.5, 0.62], "material": "inc_cypress", "detail": 2, "rough": 0.15},
+          {"name": "Tip", "shape": "cylinder", "pos": [0, 4.6, 0], "size": [0.62, 1.5, 0.0], "material": "inc_cypress", "sides": 9}
+        ]
+      },
+      "inc_shrub": {
+        "note": "lentisk and esparto: a low olive-green blob and tufts of dry grass blades. Gives fibre.",
+        "parts": [
+          {"name": "Bush", "shape": "blob", "pos": [0, 0.22, 0], "size": [0.6, 0.35, 0.5], "material": "inc_olive", "detail": 2, "rough": 0.35, "flat": -0.4},
+          {"name": "Bush Side", "shape": "blob", "pos": [0, 0.15, 0], "size": [0.32, 0.25, 0.3], "material": "inc_olive", "count": 2, "radius": 0.5, "detail": 1, "rough": 0.3, "flat": -0.4},
+          {"name": "Esparto", "shape": "blade", "size": [0.09, 0.75, 0.3], "material": "inc_dry_grass", "count": 12, "layout": "scatter", "radius": 0.75, "jitter": 0.6}
         ]
       },
       "inc_rock": {
         "note": "limestone outcrop: four flattened blobs stacked. Footprint 2x2 m.",
         "parts": [
-          { "name": "Base", "shape": "blob", "pos": [0, 0.35, 0], "size": [1.1, 0.6, 0.9], "material": "inc_limestone", "detail": 2, "rough": 0.35 },
-          { "name": "Top", "shape": "blob", "pos": [0.2, 0.85, -0.1], "size": [0.7, 0.45, 0.6], "material": "inc_limestone", "detail": 2, "rough": 0.35 },
-          { "name": "Side", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.45, 0.3, 0.4], "material": "inc_limestone", "count": 2, "radius": 1.0, "detail": 1, "rough": 0.3 }
+          {"name": "Base", "shape": "blob", "pos": [0, 0.35, 0], "size": [1.1, 0.6, 0.9], "material": "inc_limestone", "detail": 2, "rough": 0.35},
+          {"name": "Top", "shape": "blob", "pos": [0.2, 0.85, -0.1], "size": [0.7, 0.45, 0.6], "material": "inc_limestone", "detail": 2, "rough": 0.35},
+          {"name": "Side", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.45, 0.3, 0.4], "material": "inc_limestone", "count": 2, "radius": 1.0, "detail": 1, "rough": 0.3}
+        ]
+      },
+      "inc_cliff": {
+        "note": "a limestone cliff face: six flattened blobs stacked in steps, 3 m high. Footprint 4x3 m.",
+        "parts": [
+          {"name": "Base", "shape": "blob", "pos": [0, 0.7, 0], "size": [2.0, 0.9, 1.4], "material": "inc_limestone", "detail": 2, "rough": 0.3, "flat": -0.6},
+          {"name": "Middle", "shape": "blob", "pos": [-0.3, 1.8, -0.2], "size": [1.6, 0.75, 1.15], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Top", "shape": "blob", "pos": [0.2, 2.6, -0.35], "size": [1.1, 0.55, 0.85], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Fallen", "shape": "blob", "pos": [0, 0.3, 0], "size": [0.7, 0.45, 0.6], "material": "inc_limestone", "count": 3, "radius": 1.7, "arc": 180, "detail": 1, "rough": 0.35, "jitter": 0.3}
         ]
       },
       "inc_pile_marker": {
         "note": "the marked clearing where the first logs are dropped (GDD 8, 0:00-1:00): a ring of small stones on the ground. Footprint 2.4x2.4 m.",
         "parts": [
-          { "name": "Stones", "shape": "blob", "pos": [0, 0.06, 0], "size": [0.14, 0.09, 0.12], "material": "inc_limestone", "count": 12, "radius": 1.2, "detail": 1, "rough": 0.3 }
+          {"name": "Stones", "shape": "blob", "pos": [0, 0.06, 0], "size": [0.14, 0.09, 0.12], "material": "inc_limestone", "count": 12, "radius": 1.2, "detail": 1, "rough": 0.3}
+        ]
+      },
+      "inc_log_pile": {
+        "note": "the log pile: the pile is the counter in the world (3.5), one more log for every few (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Log", "shape": "cylinder", "pos": [0, 0.15, -0.7], "rot": [90, 0, 0], "size": [0.3, 1.4, 0.28], "material": "inc_pine_bark", "sides": 8, "count": 12, "layout": "stack", "columns": 4, "spacing": 0.31, "show": [0, 1], "progressive": true},
+          {"name": "Log Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8, "count": 12, "layout": "stack", "columns": 4, "spacing": 0.31, "show": [0, 1], "progressive": true}
+        ]
+      },
+      "inc_plank_pile": {
+        "note": "the plank pile on two bearers: it grows by layers of four planks (fill 0..1: five steps).",
+        "variants": 1,
+        "parts": [
+          {"name": "Bearer", "shape": "box", "pos": [0, 0.05, -0.6], "size": [1.1, 0.1, 0.1], "material": "inc_pine_bark"},
+          {"name": "Bearer Back", "shape": "box", "pos": [0, 0.05, 0.6], "size": [1.1, 0.1, 0.1], "material": "inc_pine_bark"},
+          {"name": "Planks 1", "shape": "box", "pos": [0, 0.12, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.0, 1]},
+          {"name": "Planks 2", "shape": "box", "pos": [0, 0.165, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.2, 1]},
+          {"name": "Planks 3", "shape": "box", "pos": [0, 0.21, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.4, 1]},
+          {"name": "Planks 4", "shape": "box", "pos": [0, 0.255, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.6, 1]},
+          {"name": "Planks 5", "shape": "box", "pos": [0, 0.3, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.8, 1]}
+        ]
+      },
+      "inc_workbench": {
+        "note": "workbench (3.3): a plank top 1.8x0.8 m at 0.95 m on log legs, a shelf below, the saw and mallet resting on it; the log comes in on the left, the planks go out on the right.",
+        "parts": [
+          {"name": "Top", "shape": "box", "pos": [0, 0.91, 0], "size": [1.8, 0.08, 0.8], "material": "inc_wood"},
+          {"name": "Leg Front", "shape": "cylinder", "pos": [0, 0, 0.3], "size": [0.12, 0.87, 0.11], "material": "inc_pine_bark", "sides": 7, "count": 2, "layout": "row", "spacing": 1.5},
+          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.3], "size": [0.12, 0.87, 0.11], "material": "inc_pine_bark", "sides": 7, "count": 2, "layout": "row", "spacing": 1.5},
+          {"name": "Shelf", "shape": "box", "pos": [0, 0.25, 0], "size": [1.55, 0.04, 0.6], "material": "inc_wood"},
+          {"name": "Saw Blade", "shape": "box", "pos": [0.15, 0.96, 0.18], "rot": [0, 12, 0], "size": [0.55, 0.01, 0.13], "material": "inc_iron"},
+          {"name": "Saw Handle", "shape": "box", "pos": [-0.17, 0.98, 0.25], "rot": [0, 12, 0], "size": [0.12, 0.04, 0.1], "material": "inc_pine_bark"},
+          {"name": "Mallet Head", "shape": "box", "pos": [0.3, 1.0, -0.2], "size": [0.2, 0.09, 0.09], "material": "inc_wood"},
+          {"name": "Mallet Handle", "shape": "cylinder", "pos": [0.3, 0.98, -0.2], "rot": [90, 30, 0], "size": [0.03, 0.32, 0.03], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Log In", "shape": "cylinder", "pos": [-0.5, 1.07, 0.0], "rot": [0, 0, 90], "size": [0.24, 0.9, 0.22], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Planks Out", "shape": "box", "pos": [0.6, 0.29, 0], "size": [0.5, 0.03, 0.2], "material": "inc_wood", "count": 3, "layout": "stack", "columns": 1, "spacing": 0.035}
+        ]
+      },
+      "inc_sawhorse": {
+        "note": "saw bench (3.3): a sawhorse of two crossed pairs of legs, a beam and the log resting on it.",
+        "parts": [
+          {"name": "Beam", "shape": "box", "pos": [0, 0.8, 0], "size": [2.0, 0.1, 0.12], "material": "inc_wood"},
+          {"name": "Leg", "shape": "cylinder", "pos": [0, 0, 0.32], "rot": [-20, 0, 0], "size": [0.09, 1.0, 0.08], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 1.6},
+          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.32], "rot": [20, 0, 0], "size": [0.09, 1.0, 0.08], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 1.6},
+          {"name": "Log", "shape": "cylinder", "pos": [1.0, 1.0, 0], "rot": [0, 0, 90], "size": [0.3, 2.0, 0.28], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Log End", "shape": "cylinder", "pos": [1.01, 1.0, 0], "rot": [0, 0, 90], "size": [0.25, 2.02, 0.23], "material": "inc_wood", "sides": 8}
+        ]
+      },
+      "inc_frame_saw": {
+        "note": "the frame saw that moves with each stroke: the blade under, two uprights, the top bar and the tension cord. Built around its centre.",
+        "parts": [
+          {"name": "Blade", "shape": "box", "size": [0.95, 0.07, 0.01], "material": "inc_iron"},
+          {"name": "Upright", "shape": "box", "pos": [0, 0.25, 0], "size": [0.04, 0.6, 0.04], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.9},
+          {"name": "Bar", "shape": "box", "pos": [0, 0.3, 0], "size": [0.86, 0.04, 0.04], "material": "inc_wood"}
+        ]
+      },
+      "inc_treadle_wheel": {
+        "note": "the improved bench's flywheel, 1 m across, turned by a treadle: a solid disc with three dark spokes that show it turning. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Disc", "shape": "cylinder", "pos": [0, -0.04, 0], "size": [1.0, 0.08, 1.0], "material": "inc_wood", "sides": 14},
+          {"name": "Spoke", "shape": "box", "pos": [0, 0.045, 0], "size": [0.45, 0.012, 0.06], "material": "inc_pine_bark", "count": 3, "layout": "ring", "radius": 0.24},
+          {"name": "Hub", "shape": "cylinder", "pos": [0, -0.08, 0], "size": [0.14, 0.16, 0.14], "material": "inc_iron", "sides": 8}
+        ]
+      },
+      "inc_wheel_frame": {
+        "note": "the frame that holds a wheel's axle: two posts and a cross piece.",
+        "parts": [
+          {"name": "Post", "shape": "box", "pos": [0, 0.55, -0.12], "size": [0.1, 1.1, 0.08], "material": "inc_pine_bark"},
+          {"name": "Post Back", "shape": "box", "pos": [0, 0.55, 0.12], "size": [0.1, 1.1, 0.08], "material": "inc_pine_bark"}
+        ]
+      },
+      "inc_water_wheel": {
+        "note": "water saw (3.4): the vertical water wheel of 2.4 m: rim, spokes and paddles. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Wheel Rim", "shape": "box", "size": [0.08, 0.35, 0.792], "material": "inc_wood", "count": 10, "layout": "ring", "radius": 1.2},
+          {"name": "Wheel Spoke", "shape": "box", "size": [1.2, 0.06, 0.07], "material": "inc_wood", "count": 5, "layout": "ring", "radius": 0.6},
+          {"name": "Wheel Hub", "shape": "cylinder", "pos": [0, -0.225, 0], "size": [0.22, 0.45, 0.22], "material": "inc_iron", "sides": 8},
+          {"name": "Wheel Paddle", "shape": "box", "size": [0.34, 0.35, 0.05], "material": "inc_pine_bark", "count": 8, "layout": "ring", "radius": 1.3}
+        ]
+      },
+      "inc_circular_blade": {
+        "note": "the water saw's circular blade, 0.8 m: a thin iron disc and its hub. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Disc", "shape": "cylinder", "pos": [0, -0.005, 0], "size": [0.8, 0.01, 0.8], "material": "inc_iron", "sides": 18},
+          {"name": "Hub", "shape": "cylinder", "pos": [0, -0.04, 0], "size": [0.12, 0.08, 0.12], "material": "inc_wood", "sides": 8}
+        ]
+      },
+      "inc_water_saw_frame": {
+        "note": "water saw (3.4): the mill's frame by the water: two posts carrying the wheel's axle, the chute of water over the wheel, the saw table with its log, the belt house.",
+        "parts": [
+          {"name": "Post", "shape": "box", "pos": [-1.6, 0.9, 0.1], "size": [0.18, 1.8, 0.18], "material": "inc_pine_bark"},
+          {"name": "Axle", "shape": "cylinder", "pos": [-1.6, 1.3, -1.5], "rot": [90, 0, 0], "size": [0.12, 1.7, 0.12], "material": "inc_iron", "sides": 8},
+          {"name": "Chute", "shape": "box", "pos": [-2.2, 2.75, -0.65], "rot": [0, 0, -8], "size": [1.6, 0.08, 0.5], "material": "inc_wood"},
+          {"name": "Chute Water", "shape": "box", "pos": [-2.2, 2.8, -0.65], "rot": [0, 0, -8], "size": [1.5, 0.03, 0.38], "material": "inc_turquoise"},
+          {"name": "Chute Leg", "shape": "cylinder", "pos": [-2.9, 0, -0.65], "size": [0.12, 2.7, 0.11], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Table", "shape": "box", "pos": [0.9, 0.88, 0], "size": [2.4, 0.08, 0.9], "material": "inc_wood"},
+          {"name": "Table Leg", "shape": "cylinder", "pos": [0.9, 0, 0.35], "size": [0.12, 0.84, 0.11], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.2},
+          {"name": "Table Leg Back", "shape": "cylinder", "pos": [0.9, 0, -0.35], "size": [0.12, 0.84, 0.11], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.2},
+          {"name": "Belt House", "shape": "box", "pos": [-0.9, 1.0, 0.75], "size": [1.4, 0.5, 0.25], "material": "inc_wood"},
+          {"name": "Log", "shape": "cylinder", "pos": [2.0, 1.07, 0.2], "rot": [0, 0, 90], "size": [0.3, 1.8, 0.28], "material": "inc_pine_bark", "sides": 8}
+        ]
+      },
+      "inc_flume_trough": {
+        "note": "log flume (3.4): a trough of planks 6 m long on legs, water running in it.",
+        "parts": [
+          {"name": "Bottom", "shape": "box", "pos": [0, 0.62, 0], "size": [6.0, 0.05, 0.55], "material": "inc_wood"},
+          {"name": "Side", "shape": "box", "pos": [0, 0.8, 0.27], "size": [6.0, 0.32, 0.04], "material": "inc_wood"},
+          {"name": "Side Back", "shape": "box", "pos": [0, 0.8, -0.27], "size": [6.0, 0.32, 0.04], "material": "inc_wood"},
+          {"name": "Water", "shape": "box", "pos": [0, 0.7, 0], "size": [6.0, 0.03, 0.48], "material": "inc_turquoise"},
+          {"name": "Leg", "shape": "cylinder", "pos": [0, 0, 0.25], "size": [0.1, 0.62, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 4, "layout": "row", "spacing": 1.8},
+          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.25], "size": [0.1, 0.62, 0.09], "material": "inc_pine_bark", "sides": 6, "count": 4, "layout": "row", "spacing": 1.8}
+        ]
+      },
+      "inc_shed": {
+        "note": "shed (3.5, goal of the wood age): a frame of logs under a roof of planks, open at the front, a low back wall of planks. Footprint 4x3 m.",
+        "parts": [
+          {"name": "Post Front", "shape": "cylinder", "pos": [0, 0, 1.3], "size": [0.18, 2.6, 0.16], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 3.6},
+          {"name": "Post Back", "shape": "cylinder", "pos": [0, 0, -1.3], "size": [0.18, 2.1, 0.16], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 3.6},
+          {"name": "Beam Front", "shape": "box", "pos": [0, 2.6, 1.3], "size": [3.9, 0.16, 0.16], "material": "inc_pine_bark"},
+          {"name": "Beam Back", "shape": "box", "pos": [0, 2.1, -1.3], "size": [3.9, 0.16, 0.16], "material": "inc_pine_bark"},
+          {"name": "Rafter", "shape": "box", "pos": [0, 2.42, 0], "rot": [-9.5, 0, 0], "size": [0.12, 0.1, 3.1], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 1.8},
+          {"name": "Roof Plank", "shape": "box", "pos": [0, 2.52, 0], "rot": [-9.5, 0, 0], "size": [0.39, 0.04, 3.4], "material": "inc_wood", "count": 10, "layout": "row", "spacing": 0.42},
+          {"name": "Back Wall", "shape": "box", "pos": [0, 0.6, -1.32], "size": [3.6, 1.2, 0.05], "material": "inc_wood"},
+          {"name": "Back Wall Seam", "shape": "box", "pos": [0, 0.6, -1.29], "size": [0.04, 1.2, 0.02], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 1.2}
         ]
       }
     }

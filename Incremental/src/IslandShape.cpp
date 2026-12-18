@@ -58,27 +58,23 @@ namespace GB::Incremental
 		emerged = std::clamp(emerged, 1, rings);
 		const float sea = desc.SeaLevel;
 
-		// land: the height of the ring the point stands on, stepping up toward the centre (each ring a terrace)
+		// land: each emerged ring a terrace at its own height, the step between two rings a slope of ~5 m where the old coast was (no trench:
+		// an inner ring's beach is gone once the next ring stands around it); the outermost ring rises from its coast over its beach, and the
+		// islet keeps its crown
 		const Ring& outer = desc.Rings[static_cast<size_t>(emerged - 1)];
 		const float coast = CoastRadius(desc, outer.Radius, angle);
 		if (d < coast)
 		{
-			float h = 0.0f;
-			for (int r = 0; r < emerged; ++r)
+			float terrace = desc.Rings[0].Height;
+			for (int r = 1; r < emerged; ++r)
 			{
-				const Ring& ring = desc.Rings[static_cast<size_t>(r)];
-				const float edge = CoastRadius(desc, ring.Radius, angle);
-				const float inner = r == 0 ? 0.0f : CoastRadius(desc, desc.Rings[static_cast<size_t>(r - 1)].Radius, angle);
-				if (d <= edge || r == emerged - 1)
-				{
-					// up from the coast over the beach, a gentle rise toward the inner ring
-					const float rise = Smooth(0.0f, std::max(ring.Beach, 0.5f) * 2.5f, edge - d);
-					const float toInner = r == 0 ? 0.0f : Smooth(edge, inner, d) * 0.4f;
-					h = ring.Height * (rise + toInner);
-					if (r == 0) h += 0.6f * ring.Height * Smooth(edge * 0.8f, 0.0f, d);   // the islet's crown
-					break;
-				}
+				const float step = CoastRadius(desc, desc.Rings[static_cast<size_t>(r - 1)].Radius, angle);
+				terrace += (desc.Rings[static_cast<size_t>(r)].Height - terrace) * Smooth(step - 2.5f, step + 2.5f, d);
 			}
+			const float rise = Smooth(0.0f, std::max(outer.Beach, 0.5f) * 2.5f, coast - d);
+			const float islet = CoastRadius(desc, desc.Rings[0].Radius, angle);
+			float h = terrace * rise * (1.0f + 0.25f * Smooth(coast, coast * 0.5f, d));   // a gentle rise inland
+			h += 0.6f * desc.Rings[0].Height * Smooth(islet * 0.8f, 0.0f, d) * rise;    // the islet's crown
 			h += 0.18f * Bumps(x, z, 6.0f, desc.Seed) + 0.08f * Bumps(x, z, 2.5f, desc.Seed + 7u);
 			return sea + std::max(h, 0.05f);
 		}

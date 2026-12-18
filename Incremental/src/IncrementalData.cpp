@@ -23,6 +23,13 @@ namespace GB::Incremental
 			return "";
 		}
 
+		glm::vec3 Vec3(const Json& j, const char* key, glm::vec3 fallback)
+		{
+			const auto it = j.find(key);
+			if (it == j.end() || !it->is_array() || it->size() != 3) return fallback;
+			return { (*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>() };
+		}
+
 		std::map<std::string, int> ReadCounts(const Json& j)
 		{
 			std::map<std::string, int> m;
@@ -86,8 +93,6 @@ namespace GB::Incremental
 				is.SpawnZ = s->value("z", 0.0f);
 				is.SpawnYaw = s->value("yaw", 0.0f);
 			}
-			for (const Json& n : j.value("nodes", Json::array()))
-				is.Nodes.push_back({ n.value("model", ""), n.value("x", 0.0f), n.value("z", 0.0f), n.value("yaw", 0.0f), n.value("scale", 1.0f) });
 
 			if (std::string e = ReadJson(dir + "/ages.json", j); !e.empty()) return e;
 			for (const Json& a : j.value("ages", Json::array()))
@@ -144,6 +149,46 @@ namespace GB::Incremental
 					st.Steps.push_back({ step.value("id", ""), step.value("seconds", 0.0f) });
 				Stations.push_back(std::move(st));
 			}
+
+			if (std::string e = ReadJson(dir + "/elements.json", j); !e.empty()) return e;
+			if (const auto p = j.find("palette"); p != j.end() && p->is_object())
+				for (const auto& [hex, name] : p->items())
+					Palette[hex] = name.is_string() ? name.get<std::string>() : "";
+			const Json elements = j.value("elements", Json::object());   // (a named copy: items() of a temporary would dangle)
+			for (const auto& [id, e] : elements.items())
+			{
+				if (id.rfind("_", 0) == 0) continue;   // a "_doc" entry
+				Element el;
+				el.Id = id;
+				el.Kind = e.value("kind", "");
+				if (const auto f = e.find("footprint"); f != e.end() && f->is_array() && f->size() == 2) el.Footprint = { (*f)[0].get<float>(), (*f)[1].get<float>() };
+				el.Height = e.value("height", 1.0f);
+				el.Obstacle = e.value("obstacle", 0.0f);
+				el.Big = e.value("big", false);
+				for (const Json& p : e.value("parts", Json::array()))
+				{
+					ElementPart part;
+					part.Model = p.value("model", "");
+					part.Position = Vec3(p, "pos", glm::vec3(0.0f));
+					part.Rotation = Vec3(p, "rot", glm::vec3(0.0f));
+					part.Fill = p.value("fill", 1.0f);
+					if (const auto m = p.find("motion"); m != p.end() && m->is_object())
+					{
+						part.Move.Type = m->value("type", "");
+						part.Move.Axis = Vec3(*m, "axis", glm::vec3(0.0f, 1.0f, 0.0f));
+						part.Move.Rate = m->value("rpm", 0.0f);
+						part.Move.Period = m->value("period", 1.0f);
+						part.Move.Amplitude = m->value("amplitude", 0.0f);
+						part.Move.Phase = m->value("phase", 0.0f);
+					}
+					el.Parts.push_back(std::move(part));
+				}
+				Elements[id] = std::move(el);
+			}
+
+			if (std::string e = ReadJson(dir + "/layout.json", j); !e.empty()) return e;
+			for (const Json& p : j.value("placements", Json::array()))
+				Layout.push_back({ p.value("element", ""), p.value("ring", ""), p.value("x", 0.0f), p.value("z", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f), p.value("fill", -1.0f) });
 		}
 		catch (const std::exception& e)
 		{
@@ -166,11 +211,6 @@ namespace GB::Incremental
 		}
 		if (!Island.Rings[0].Age.empty()) return "island.json: the first ring is there from the start (no age)";
 		if (std::hypot(Island.SpawnX, Island.SpawnZ) >= Island.Rings[0].Radius) return "island.json: the spawn must be on the first ring";
-		for (const NodePlacement& n : Island.Nodes)
-		{
-			if (n.Model.empty()) return "island.json: a node without model";
-			if (std::hypot(n.X, n.Z) >= Island.Rings[0].Radius) return "island.json: node " + n.Model + " is outside the first ring";
-		}
 
 		std::set<std::string> ages;
 		for (const Age& a : Ages)
@@ -213,6 +253,31 @@ namespace GB::Incremental
 			for (const StationStep& st : s.Steps)
 				if (st.Seconds <= 0.0f) return "stations.json: " + s.Id + " step " + st.Id + " needs a positive time";
 		}
+
+		for (const auto& [id, e] : Elements)
+		{
+			static const std::set<std::string> kinds{ "node", "station", "machine", "building", "pile", "tool", "prop" };
+			if (!kinds.count(e.Kind)) return "elements.json: " + id + " has an unknown kind '" + e.Kind + "'";
+			if (e.Footprint.x <= 0.0f || e.Footprint.y <= 0.0f || e.Height <= 0.0f) return "elements.json: " + id + " needs a positive footprint and height (rule 5)";
+			if (e.Parts.empty()) return "elements.json: " + id + " has no parts";
+			for (const ElementPart& p : e.Parts)
+			{
+				if (p.Model.empty()) return "elements.json: " + id + " has a part without model";
+				if (!IsKnownMotion(p.Move.Type)) return "elements.json: " + id + " part " + p.Model + " has an unknown motion '" + p.Move.Type + "'";
+				if (p.Move.Type == "spin" ? p.Move.Rate == 0.0f : (!p.Move.Type.empty() && p.Move.Period <= 0.0f)) return "elements.json: " + id + " part " + p.Model + ": a spin needs rpm, the others a positive period";
+			}
+			if (e.Kind == "machine" && !e.Moves()) return "elements.json: machine " + id + " has no moving part (rule 7)";
+		}
+		for (const Placement& p : Layout)
+		{
+			if (!FindElement(p.Element)) return "layout.json: unknown element '" + p.Element + "'";
+			const int ring = RingIndex(p.Ring);
+			if (ring < 0) return "layout.json: " + p.Element + " stands on an unknown ring '" + p.Ring + "'";
+			const float r = std::hypot(p.X, p.Z);
+			const float inner = ring > 0 ? Island.Rings[static_cast<size_t>(ring) - 1].Radius : 0.0f;
+			if (r < inner - 2.0f || r > Island.Rings[static_cast<size_t>(ring)].Radius + 4.0f)
+				return "layout.json: " + p.Element + " at " + std::to_string(r) + " m is not on its ring " + p.Ring;
+		}
 		return "";
 	}
 
@@ -220,6 +285,18 @@ namespace GB::Incremental
 	{
 		for (const Age& a : Ages) if (a.Id == id) return &a;
 		return nullptr;
+	}
+
+	int Content::RingIndex(const std::string& id) const
+	{
+		for (size_t i = 0; i < Island.Rings.size(); ++i) if (Island.Rings[i].Id == id) return static_cast<int>(i);
+		return -1;
+	}
+
+	const Element* Content::FindElement(const std::string& id) const
+	{
+		const auto it = Elements.find(id);
+		return it == Elements.end() ? nullptr : &it->second;
 	}
 
 	const Ring* Content::FindRing(const std::string& id) const

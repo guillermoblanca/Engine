@@ -1,0 +1,43 @@
+def P(name, shape, material, pos=(0, 0, 0), size=(1, 1, 1), rot=(0, 0, 0), **kw):
+    d = {"name": name, "shape": shape}
+    if any(pos): d["pos"] = [round(v, 3) for v in pos]
+    if any(rot): d["rot"] = [round(v, 3) for v in rot]
+    d["size"] = [round(v, 3) for v in size]
+    d["material"] = material
+    d.update(kw)
+    return d
+
+def M(note, parts, variants=None):
+    m = {"note": note, "parts": parts}
+    if variants is not None: m["variants"] = variants
+    return m
+
+def part(model, pos=(0, 0, 0), rot=(0, 0, 0), motion=None, fill=None):
+    d = {"model": model}
+    if any(pos): d["pos"] = [round(v, 3) for v in pos]
+    if any(rot): d["rot"] = [round(v, 3) for v in rot]
+    if fill is not None: d["fill"] = fill
+    if motion: d["motion"] = motion
+    return d
+
+def E(kind, footprint, height, parts, obstacle=0.0, big=False, note=""):
+    d = {"kind": kind, "footprint": footprint, "height": height}
+    if obstacle: d["obstacle"] = obstacle
+    if big: d["big"] = True
+    if note: d["note"] = note
+    d["parts"] = parts
+    return d
+
+# ring copies turn so their local X points out from the centre (rim: Z along the rim; spokes and paddles: X out)
+# a wheel built lying flat (its axle along Y, centred at the origin): the element stands it up with the part's rot, and spins it about Y
+def wheel_parts(prefix, radius, width, material, rim=10, spokes=5, paddles=0, paddle_material=None, hub_material="inc_iron"):
+    import math
+    seg = 2 * math.pi * radius / rim * 1.05
+    parts = [
+        P(prefix + " Rim", "box", material, (0, 0, 0), (0.08, width, seg), count=rim, layout="ring", radius=radius),
+        P(prefix + " Spoke", "box", material, (0, 0, 0), (radius, 0.06, 0.07), count=spokes, layout="ring", radius=radius / 2),
+        P(prefix + " Hub", "cylinder", hub_material, (0, -width / 2 - 0.05, 0), (0.22, width + 0.1, 0.22), sides=8),
+    ]
+    if paddles:
+        parts.append(P(prefix + " Paddle", "box", paddle_material or material, (0, 0, 0), (0.34, width, 0.05), count=paddles, layout="ring", radius=radius + 0.1))
+    return parts

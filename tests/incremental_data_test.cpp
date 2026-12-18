@@ -1,10 +1,13 @@
 // La isla que se hace sola (branch `incremental`): the content of assets/data/incremental loads and keeps its rules (GDD sections 4-6 and 11),
 // the economy formulas give the GDD's numbers, the island template raises the rings it should, and the placeholder visuals stay inside the
-// budgets of diseno-elementos.md 1 (at most 24 primitives a element, 40 for a big machine, 6 materials, only the palette's inc_ materials).
+// budgets of diseno-elementos.md 1 per element (at most 24 primitives, 40 for a big machine or building, 6 materials, 20000 triangles, only
+// the palette's colours), every machine moves, and every element stands on the land of its ring.
 //     GBRenderTests incremental_data [content dir]
 #include "IncrementalData.h"
 #include "IslandShape.h"
 #include "GB/Visual/VisualDefs.h"
+#include <glm/gtc/matrix_transform.hpp>
+#include <map>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +32,33 @@ namespace
 		int n = 0;
 		for (const GB::VisualPart& p : model.Parts) n += std::max(p.Count, 1);
 		return n;
+	}
+
+	// The triangles ProcMesh makes for the model (box 12, cylinder 4 per side with caps, blob an icosphere of 20 * 4^detail, blade 2).
+	int Triangles(const GB::VisualModel& model)
+	{
+		int n = 0;
+		for (const GB::VisualPart& p : model.Parts)
+		{
+			int t = 12;
+			if (p.Shape == "cylinder") t = 4 * std::clamp(p.Sides, 3, 48);
+			else if (p.Shape == "blob") t = 20 * (1 << (2 * std::clamp(p.Detail, 0, 3)));
+			else if (p.Shape == "blade") t = 2;
+			n += t * std::max(p.Count, 1);
+		}
+		return n;
+	}
+
+	// sRGB "#RRGGBB" as the linear colour the materials hold
+	glm::vec3 Linear(const std::string& hex)
+	{
+		glm::vec3 c(0.0f);
+		for (int i = 0; i < 3; ++i)
+		{
+			const float s = static_cast<float>(std::stoi(hex.substr(1 + 2 * static_cast<size_t>(i), 2), nullptr, 16)) / 255.0f;
+			c[i] = s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+		}
+		return c;
 	}
 }
 
@@ -62,8 +92,11 @@ int GBTest_incremental_data(int argc, char** argv)
 	const float sea = is.SeaLevel;
 	Expect(IslandHeight(is, 1, 0.0f, 0.0f) > sea + 1.0f, "the islet's centre stands over the sea");
 	Expect(IslandHeight(is, 1, is.SpawnX, is.SpawnZ) > sea, "the spawn is on dry land");
-	for (const NodePlacement& n : is.Nodes)
-		Expect(IslandHeight(is, 1, n.X, n.Z) > sea, "node " + n.Model + " stands on dry land");
+	for (const Placement& p : content.Layout)
+	{
+		const int ring = content.RingIndex(p.Ring);
+		Expect(IslandHeight(is, ring + 1, p.X, p.Z) > sea + 0.2f, p.Element + " at (" + std::to_string(p.X) + ", " + std::to_string(p.Z) + ") stands on the land of ring " + p.Ring);
+	}
 	int wetAt25 = 0, dryAt60 = 0;
 	for (int k = 0; k < 36; ++k)
 	{
@@ -81,28 +114,77 @@ int GBTest_incremental_data(int argc, char** argv)
 	Expect(!body.Covers({ 0.0f, 0.0f }), "the sea does not cover the islet");
 	Expect(body.Covers({ 100.0f, 0.0f }), "the sea covers the water 100 m out");
 
-	// visuals: budgets and palette (diseno-elementos.md 1 and 2)
+	// visuals: every material is a colour of the palette (diseno-elementos.md 2), every model only primitives of inc_ materials
 	GB::VisualLibrary lib;
 	const std::string verr = GB::LoadVisualsFile(dir + "/visuals_incremental.json", lib);
 	Expect(verr.empty(), "visuals_incremental.json loads: " + verr);
+	Expect(!content.Palette.empty(), "elements.json has the palette");
+	for (const auto& [id, m] : lib.Materials)
+	{
+		if (id.rfind("inc_", 0) != 0) continue;
+		// the hex is in the visuals file as "_hex" (not read by the engine): find it there through the palette by colour
+		bool found = false;
+		for (const auto& [hex, name] : content.Palette)
+			if (glm::length(Linear(hex) - m.Color) < 0.01f) { found = true; break; }
+		Expect(found, "material " + id + ": its colour is not a palette colour (elements.json \"palette\")");
+	}
 	for (const auto& [id, model] : lib.Models)
 	{
 		if (id.rfind("inc_", 0) != 0) continue;
-		std::set<std::string> materials;
 		for (const GB::VisualPart& p : model.Parts)
 		{
-			materials.insert(p.Material);
 			Expect(p.Material.rfind("inc_", 0) == 0, id + ": part " + p.Name + " uses " + p.Material + ", not a palette material (inc_)");
 			Expect(lib.Materials.count(p.Material) == 1, id + ": unknown material " + p.Material);
 			Expect(p.Shape != "model", id + ": only primitives in phases 1-2 (part " + p.Name + ")");
 		}
-		const int prims = Primitives(model);
-		Expect(prims <= 40, id + ": " + std::to_string(prims) + " primitives (at most 24, 40 for a big machine)");
-		Expect(materials.size() <= 6, id + ": " + std::to_string(materials.size()) + " materials (at most 6)");
-		std::printf("visual %s: %d primitives, %zu materials\n", id.c_str(), prims, materials.size());
 	}
-	for (const NodePlacement& n : is.Nodes)
-		Expect(lib.Models.count(n.Model) == 1, "node model " + n.Model + " is in visuals_incremental.json");
+
+	// elements: budgets per element over all its models (diseno-elementos.md 1: rules 1, 7 and 8)
+	for (const auto& [id, e] : content.Elements)
+	{
+		std::set<std::string> materials;
+		int prims = 0, tris = 0;
+		bool known = true;
+		for (const ElementPart& part : e.Parts)
+		{
+			const auto it = lib.Models.find(part.Model);
+			if (it == lib.Models.end()) { known = false; Expect(false, id + ": model " + part.Model + " is not in visuals_incremental.json"); continue; }
+			prims += Primitives(it->second);
+			tris += Triangles(it->second);
+			for (const GB::VisualPart& p : it->second.Parts) materials.insert(p.Material);
+		}
+		if (!known) continue;
+		const int most = e.Big ? 40 : 24;
+		Expect(prims <= most, id + ": " + std::to_string(prims) + " primitives (at most " + std::to_string(most) + ")");
+		Expect(materials.size() <= 6, id + ": " + std::to_string(materials.size()) + " materials (at most 6)");
+		Expect(tris <= 20000, id + ": " + std::to_string(tris) + " triangles (at most 20000)");
+		Expect(!e.Big || e.Kind == "machine" || e.Kind == "building", id + ": only machines and buildings are big");
+		std::printf("element %-18s %-8s %2d primitives, %zu materials, %5d triangles%s\n", id.c_str(), e.Kind.c_str(), prims, materials.size(), tris, e.Moves() ? ", moves" : "");
+	}
+
+	// the motions: still is identity, a spin of 60 rpm turns half a turn in half a second, a slide comes back to the start
+	{
+		Motion spin;
+		spin.Type = "spin";
+		spin.Rate = 60.0f;
+		const glm::vec4 x = MotionMatrix(spin, 0.5f) * glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+		Expect(std::fabs(x.x + 1.0f) < 1e-3f && std::fabs(x.z) < 1e-3f, "a 60 rpm spin is half a turn after 0.5 s");
+		Expect(MotionMatrix(spin, 0.5f, false) == glm::mat4(1.0f), "a part that is not running stays still (rule 7)");
+		Motion slide;
+		slide.Type = "slide";
+		slide.Axis = { 1.0f, 0.0f, 0.0f };
+		slide.Amplitude = 6.0f;
+		slide.Period = 3.0f;
+		Expect(std::fabs((MotionMatrix(slide, 1.5f) * glm::vec4(0, 0, 0, 1)).x - 3.0f) < 1e-3f, "a slide is half way at half its period");
+	}
+
+	// coverage of the catalogue: which stations and machines have their element yet (phase 1 goes age by age)
+	{
+		std::string missing;
+		for (const Station& st : content.Stations) if (!content.FindElement(st.Id)) missing += " " + st.Id;
+		for (const Machine& m : content.Machines) if (!content.FindElement(m.Id)) missing += " " + m.Id;
+		std::printf("stations and machines without an element yet:%s\n", missing.empty() ? " none" : missing.c_str());
+	}
 
 	std::printf("%s (%d failures)\n", g_Failures == 0 ? "OK" : "FAILED", g_Failures);
 	return g_Failures == 0 ? 0 : 1;
