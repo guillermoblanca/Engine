@@ -227,6 +227,67 @@
       {"model": "inc_cart"},
       {"model": "inc_disc_wheel", "pos": [0.82, 0.5, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 0.0001}},
       {"model": "inc_disc_wheel", "pos": [-0.82, 0.5, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 0.0001}}
+    ]},
+    "iron_vein": {"kind": "node", "footprint": [3, 2.4], "height": 2.2, "obstacle": 1.3, "note": "read by colour (rust) and by shape (blades)", "parts": [
+      {"model": "inc_iron_vein"}
+    ]},
+    "flint_vein": {"kind": "node", "footprint": [3, 2.4], "height": 2.2, "obstacle": 1.3, "note": "read by colour (blue-grey) and by shape (cones)", "parts": [
+      {"model": "inc_flint_vein"}
+    ]},
+    "sand_heap": {"kind": "node", "footprint": [2.6, 2.2], "height": 0.7, "note": "silica sand for the glass", "parts": [
+      {"model": "inc_sand_heap"}
+    ]},
+    "iron_pile": {"kind": "pile", "footprint": [0.7, 0.7], "height": 0.55, "parts": [
+      {"model": "inc_iron_pile"}
+    ]},
+    "glass_pile": {"kind": "pile", "footprint": [1.2, 0.6], "height": 1.0, "parts": [
+      {"model": "inc_glass_pile"}
+    ]},
+    "anvil": {"kind": "station", "footprint": [3.2, 1.2], "height": 3.0, "obstacle": 0.9, "note": "heat, hammer, quench: the hammer strikes with each click in phase 2", "parts": [
+      {"model": "inc_anvil"},
+      {"model": "inc_hammer", "pos": [-0.35, 1.15, 0], "motion": {"type": "hammer", "axis": [0, 0, 1], "amplitude": 50, "period": 1.0}},
+      {"model": "inc_glow", "pos": [-1.3, 0.94, 0.36], "rot": [0, 90, 0], "motion": {"type": "flicker", "period": 0.7, "amplitude": 0.18}}
+    ]},
+    "glassworks": {"kind": "station", "footprint": [3.4, 2.4], "height": 2.5, "obstacle": 1.2, "note": "melt, blow, flatten", "parts": [
+      {"model": "inc_glass_furnace"},
+      {"model": "inc_glow", "pos": [0, 0.75, 1.0], "rot": [0, 90, 0], "motion": {"type": "flicker", "period": 1.3, "amplitude": 0.18}}
+    ]},
+    "trip_hammer": {"kind": "machine", "footprint": [3.6, 1.8], "height": 2.5, "obstacle": 1.2, "big": true, "note": "layer 2: the water wheel works the cam, the helve strikes the anvil with a rhythm", "parts": [
+      {"model": "inc_hammer_frame"},
+      {"model": "inc_helve", "pos": [0, 1.5, 0], "motion": {"type": "hammer", "axis": [0, 0, 1], "amplitude": 18, "period": 1.2}},
+      {"model": "inc_water_wheel", "pos": [-0.7, 1.25, -1.0], "rot": [90, 0, 0], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 12}}
+    ]},
+    "machine_works": {"kind": "machine", "footprint": [8.6, 6.2], "height": 5.2, "obstacle": 3.5, "big": true, "note": "layer 5: the machines are born inside and leave for their site; the lamp flickers", "parts": [
+      {"model": "inc_works_shed"},
+      {"model": "inc_glow", "pos": [2.4, 2.4, -2.7], "motion": {"type": "flicker", "period": 2.5, "amplitude": 0.18}}
+    ]},
+    "smithy": {"kind": "building", "footprint": [5.6, 5.4], "height": 5.0, "obstacle": 2.7, "note": "goal of the iron age", "parts": [
+      {"model": "inc_smithy"}
+    ]},
+    "lighthouse": {"kind": "building", "footprint": [5.2, 5.0], "height": 14.0, "obstacle": 2.6, "big": true, "note": "final goal: 14 m, seen from the whole island; the lens turns", "parts": [
+      {"model": "inc_lighthouse_tower"},
+      {"model": "inc_lens", "pos": [0, 11.0, 0], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 6}}
+    ]},
+    "tool_axe_flint": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
+      {"model": "inc_axe_flint"}
+    ]},
+    "tool_axe_copper": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
+      {"model": "inc_axe_copper"}
+    ]},
+    "tool_saw_bronze": {"kind": "tool", "footprint": [0.2, 0.1], "height": 1.2, "parts": [
+      {"model": "inc_saw_bronze"}
+    ]},
+    "tool_axe_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
+      {"model": "inc_axe_iron"}
+    ]},
+    "tool_pick": {"kind": "tool", "footprint": [0.6, 0.1], "height": 0.8, "parts": [
+      {"model": "inc_pick"}
+    ]},
+    "tool_shovel": {"kind": "tool", "footprint": [0.25, 0.05], "height": 0.8, "parts": [
+      {"model": "inc_shovel", "pos": [0, 0.26, 0]}
+    ]},
+    "tool_blowpipe": {"kind": "tool", "footprint": [0.2, 0.2], "height": 1.4, "parts": [
+      {"model": "inc_blowpipe"}
     ]}
   }
 }

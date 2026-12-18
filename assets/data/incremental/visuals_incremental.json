@@ -785,6 +785,235 @@
           {"name": "Shaft", "shape": "box", "pos": [0.4, 0.75, 1.9], "size": [0.06, 0.06, 1.6], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.8},
           {"name": "Load", "shape": "box", "pos": [0, 1.15, -0.4], "size": [0.5, 0.45, 0.45], "material": "inc_limestone", "count": 2, "layout": "row", "spacing": 0.6}
         ]
+      },
+      "inc_iron_vein": {
+        "note": "iron vein (3.2): limestone with rust patches and dark iron crystals (blades of boxes).",
+        "parts": [
+          {"name": "Rock", "shape": "blob", "pos": [0, 0.75, 0], "size": [1.5, 1.0, 1.1], "material": "inc_limestone", "detail": 2, "rough": 0.3, "flat": -0.7},
+          {"name": "Rock Top", "shape": "blob", "pos": [-0.2, 1.6, -0.2], "size": [0.95, 0.6, 0.75], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Patch", "shape": "blob", "pos": [0, 0.9, 0.2], "size": [0.12, 0.32, 0.4], "material": "inc_iron_ore", "count": 3, "layout": "ring", "radius": 1.25, "arc": 120, "detail": 1, "rough": 0.3},
+          {"name": "Crystal", "shape": "box", "pos": [0, 0.35, 0.3], "size": [0.1, 0.45, 0.22], "material": "inc_iron", "count": 5, "layout": "ring", "radius": 1.15, "arc": 140, "sides": 5, "jitter": 0.4}
+        ]
+      },
+      "inc_flint_vein": {
+        "note": "flint nodules (3.2): limestone with blue-grey patches and flint shards (cones).",
+        "parts": [
+          {"name": "Rock", "shape": "blob", "pos": [0, 0.75, 0], "size": [1.5, 1.0, 1.1], "material": "inc_limestone", "detail": 2, "rough": 0.3, "flat": -0.7},
+          {"name": "Rock Top", "shape": "blob", "pos": [-0.2, 1.6, -0.2], "size": [0.95, 0.6, 0.75], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Patch", "shape": "blob", "pos": [0, 0.9, 0.2], "size": [0.12, 0.32, 0.4], "material": "inc_flint", "count": 3, "layout": "ring", "radius": 1.25, "arc": 120, "detail": 1, "rough": 0.3},
+          {"name": "Crystal", "shape": "cylinder", "pos": [0, 0.35, 0.3], "size": [0.22, 0.3, 0.0], "material": "inc_flint", "count": 5, "layout": "ring", "radius": 1.15, "arc": 140, "sides": 5, "jitter": 0.4}
+        ]
+      },
+      "inc_sand_heap": {
+        "note": "silica sand of the lighthouse hill: a pale heap with a few shells.",
+        "parts": [
+          {"name": "Heap", "shape": "blob", "pos": [0, 0.2, 0], "size": [1.3, 0.45, 1.1], "material": "inc_sand", "detail": 2, "rough": 0.15, "flat": -0.4},
+          {"name": "Heap Small", "shape": "blob", "pos": [0.9, 0.12, 0.5], "size": [0.6, 0.25, 0.5], "material": "inc_sand", "detail": 1, "rough": 0.15},
+          {"name": "Shell", "shape": "blob", "pos": [0, 0.05, 0], "size": [0.06, 0.03, 0.05], "material": "inc_lime", "count": 4, "layout": "scatter", "radius": 1.2, "detail": 0}
+        ]
+      },
+      "inc_iron_pile": {
+        "note": "iron bars crossed on a stump: one more layer for every few (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Stump", "shape": "cylinder", "size": [0.7, 0.25, 0.65], "material": "inc_pine_bark", "sides": 10},
+          {"name": "Bars 1", "shape": "box", "pos": [0, 0.29, 0], "size": [0.08, 0.05, 0.55], "material": "inc_iron", "count": 4, "layout": "row", "spacing": 0.12, "show": [0.0, 1]},
+          {"name": "Bars 2", "shape": "box", "pos": [0, 0.35, 0], "rot": [0, 90, 0], "size": [0.55, 0.05, 0.08], "material": "inc_iron", "count": 4, "layout": "row", "spacing": 0.12, "show": [0.25, 1]},
+          {"name": "Bars 3", "shape": "box", "pos": [0, 0.41, 0], "size": [0.08, 0.05, 0.55], "material": "inc_iron", "count": 4, "layout": "row", "spacing": 0.12, "show": [0.5, 1]},
+          {"name": "Bars 4", "shape": "box", "pos": [0, 0.47, 0], "rot": [0, 90, 0], "size": [0.55, 0.05, 0.08], "material": "inc_iron", "count": 4, "layout": "row", "spacing": 0.12, "show": [0.75, 1]}
+        ]
+      },
+      "inc_glass_pile": {
+        "note": "glass panes leaning on a frame, turquoise: one more for every few (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Frame", "shape": "box", "pos": [0, 0.05, 0], "size": [1.2, 0.1, 0.5], "material": "inc_wood"},
+          {"name": "Back", "shape": "box", "pos": [0, 0.5, -0.22], "rot": [-8, 0, 0], "size": [1.2, 0.9, 0.05], "material": "inc_wood"},
+          {"name": "Pane", "shape": "box", "pos": [0, 0.48, -0.12], "rot": [-10, 0, 0], "size": [0.34, 0.8, 0.02], "material": "inc_turquoise", "count": 3, "layout": "row", "spacing": 0.38, "show": [0, 1], "progressive": true}
+        ]
+      },
+      "inc_anvil": {
+        "note": "anvil and forge (3.3): the anvil (box and horn) on a stump, the forge of stone with its bed of embers, the quench trough.",
+        "parts": [
+          {"name": "Stump", "shape": "cylinder", "size": [0.55, 0.6, 0.5], "material": "inc_pine_bark", "sides": 10},
+          {"name": "Anvil", "shape": "box", "pos": [0, 0.72, 0], "size": [0.55, 0.24, 0.22], "material": "inc_iron"},
+          {"name": "Anvil Waist", "shape": "box", "pos": [0, 0.63, 0], "size": [0.3, 0.1, 0.18], "material": "inc_iron"},
+          {"name": "Horn", "shape": "cylinder", "pos": [0.27, 0.72, 0], "rot": [0, 0, -90], "size": [0.18, 0.32, 0.0], "material": "inc_iron", "sides": 8},
+          {"name": "Bar", "shape": "box", "pos": [-0.08, 0.86, 0.02], "size": [0.3, 0.03, 0.04], "material": "inc_fire"},
+          {"name": "Forge", "shape": "box", "pos": [-1.3, 0.45, -0.1], "size": [1.0, 0.9, 0.9], "material": "inc_limestone"},
+          {"name": "Embers", "shape": "box", "pos": [-1.3, 0.91, -0.1], "size": [0.7, 0.03, 0.6], "material": "inc_ember"},
+          {"name": "Hood", "shape": "cylinder", "pos": [-1.3, 0.9, -0.1], "rot": [0, 45, 0], "size": [0.95, 0.7, 0.35], "material": "inc_limestone", "sides": 4},
+          {"name": "Flue", "shape": "box", "pos": [-1.3, 2.1, -0.1], "size": [0.3, 1.0, 0.3], "material": "inc_limestone"},
+          {"name": "Trough", "shape": "box", "pos": [1.0, 0.25, -0.15], "size": [0.45, 0.5, 0.8], "material": "inc_pine_bark"},
+          {"name": "Water", "shape": "box", "pos": [1.0, 0.51, -0.15], "size": [0.38, 0.02, 0.72], "material": "inc_hollow"}
+        ]
+      },
+      "inc_hammer": {
+        "note": "the smith's hammer, its pivot at the wrist (origin): the handle along X and the head at its end.",
+        "parts": [
+          {"name": "Handle", "shape": "box", "pos": [0.2, 0, 0], "size": [0.4, 0.04, 0.04], "material": "inc_pine_bark"},
+          {"name": "Head", "shape": "box", "pos": [0.38, -0.03, 0], "size": [0.08, 0.12, 0.08], "material": "inc_iron"}
+        ]
+      },
+      "inc_glass_furnace": {
+        "note": "glassworks (3.3): a round brick furnace with a glowing mouth, the blowing pipes on a rack, panes leaning against the bench.",
+        "parts": [
+          {"name": "Dome", "shape": "blob", "pos": [0, 0.8, 0], "size": [1.0, 0.95, 1.0], "material": "inc_terracotta", "detail": 2, "rough": 0.05, "flat": -0.6},
+          {"name": "Base", "shape": "cylinder", "size": [2.2, 0.3, 2.2], "material": "inc_terracotta", "sides": 12},
+          {"name": "Mouth", "shape": "box", "pos": [0, 0.75, 0.9], "size": [0.4, 0.35, 0.2], "material": "inc_hollow"},
+          {"name": "Chimney", "shape": "cylinder", "pos": [0, 1.6, -0.3], "size": [0.35, 0.9, 0.3], "material": "inc_terracotta", "sides": 8},
+          {"name": "Bench", "shape": "box", "pos": [1.5, 0.45, 0.3], "size": [1.2, 0.08, 0.5], "material": "inc_wood"},
+          {"name": "Bench Leg", "shape": "box", "pos": [1.5, 0.22, 0.3], "size": [1.0, 0.44, 0.06], "material": "inc_wood"},
+          {"name": "Pipe", "shape": "cylinder", "pos": [-1.4, 0.0, 0.5], "rot": [0, 0, 12], "size": [0.03, 1.4, 0.03], "material": "inc_iron", "sides": 5, "count": 3, "layout": "row", "spacing": 0.15},
+          {"name": "Pane", "shape": "box", "pos": [2.15, 0.45, -0.1], "rot": [0, 0, 10], "size": [0.02, 0.8, 0.5], "material": "inc_turquoise", "count": 2},
+          {"name": "Gather", "shape": "blob", "pos": [1.15, 0.6, 0.3], "size": [0.08, 0.08, 0.08], "material": "inc_ember", "detail": 1}
+        ]
+      },
+      "inc_hammer_frame": {
+        "note": "trip hammer (3.4): the stone anvil block, the frame of heavy timbers and the axle of the cam to the water wheel, sparks below.",
+        "parts": [
+          {"name": "Block", "shape": "box", "pos": [0.9, 0.3, 0], "size": [0.8, 0.6, 0.7], "material": "inc_limestone"},
+          {"name": "Anvil", "shape": "box", "pos": [0.9, 0.7, 0], "size": [0.45, 0.2, 0.3], "material": "inc_iron"},
+          {"name": "Post", "shape": "box", "pos": [0, 0.8, 0.45], "size": [0.22, 1.6, 0.22], "material": "inc_pine_bark"},
+          {"name": "Post Back", "shape": "box", "pos": [0, 0.8, -0.45], "size": [0.22, 1.6, 0.22], "material": "inc_pine_bark"},
+          {"name": "Sill", "shape": "box", "pos": [0.3, 0.1, 0], "size": [2.4, 0.2, 1.1], "material": "inc_pine_bark"},
+          {"name": "Axle", "shape": "cylinder", "pos": [-0.7, 0.9, -0.6], "rot": [90, 0, 0], "size": [0.14, 1.2, 0.14], "material": "inc_iron", "sides": 8},
+          {"name": "Cam Post", "shape": "box", "pos": [-0.7, 0.45, 0.5], "size": [0.2, 0.9, 0.2], "material": "inc_pine_bark"},
+          {"name": "Race", "shape": "box", "pos": [-1.6, 0.25, 0], "size": [1.0, 0.5, 1.6], "material": "inc_wood"},
+          {"name": "Race Water", "shape": "box", "pos": [-1.6, 0.51, 0], "size": [0.9, 0.02, 1.5], "material": "inc_turquoise"}
+        ]
+      },
+      "inc_helve": {
+        "note": "the trip hammer's helve: a beam pivoting on its posts (origin), the iron head at the far end over the anvil.",
+        "parts": [
+          {"name": "Beam", "shape": "box", "pos": [0.45, 0, 0], "size": [1.6, 0.18, 0.2], "material": "inc_pine_bark"},
+          {"name": "Head", "shape": "box", "pos": [1.0, -0.15, 0], "size": [0.3, 0.4, 0.3], "material": "inc_iron"},
+          {"name": "Tail", "shape": "box", "pos": [-0.4, 0, 0], "size": [0.2, 0.22, 0.24], "material": "inc_iron"}
+        ]
+      },
+      "inc_works_shed": {
+        "note": "machine works (3.4): a big whitewashed shed with a tiled roof, open at the front; a small crane inside lifts a machine being born.",
+        "parts": [
+          {"name": "Back Wall", "shape": "box", "pos": [0, 1.8, -2.9], "size": [8.0, 3.6, 0.3], "material": "inc_lime"},
+          {"name": "Side Wall", "shape": "box", "pos": [-3.85, 1.8, 0], "size": [0.3, 3.6, 6.0], "material": "inc_lime"},
+          {"name": "Side Wall Right", "shape": "box", "pos": [3.85, 1.8, 0], "size": [0.3, 3.6, 6.0], "material": "inc_lime"},
+          {"name": "Pillar", "shape": "box", "pos": [0, 1.8, 2.85], "size": [0.4, 3.6, 0.4], "material": "inc_lime", "count": 2, "layout": "row", "spacing": 3.6},
+          {"name": "Lintel", "shape": "box", "pos": [0, 3.55, 2.85], "size": [8.0, 0.2, 0.3], "material": "inc_pine_bark"},
+          {"name": "Roof Front", "shape": "box", "pos": [0, 4.25, 1.55], "rot": [25, 0, 0], "size": [8.6, 0.12, 3.6], "material": "inc_terracotta"},
+          {"name": "Roof Back", "shape": "box", "pos": [0, 4.25, -1.55], "rot": [-25, 0, 0], "size": [8.6, 0.12, 3.6], "material": "inc_terracotta"},
+          {"name": "Gable", "shape": "box", "pos": [0, 3.8, 0], "size": [7.9, 0.5, 5.2], "material": "inc_lime"},
+          {"name": "Floor", "shape": "box", "pos": [0, 0.05, 0], "size": [7.6, 0.1, 5.8], "material": "inc_terracotta"},
+          {"name": "Crane Post", "shape": "box", "pos": [-2.6, 1.6, -2.0], "size": [0.2, 3.2, 0.2], "material": "inc_pine_bark"},
+          {"name": "Crane Arm", "shape": "box", "pos": [-1.3, 3.1, -2.0], "size": [2.8, 0.16, 0.16], "material": "inc_pine_bark"},
+          {"name": "Rope", "shape": "box", "pos": [0.0, 2.3, -2.0], "size": [0.03, 1.6, 0.03], "material": "inc_iron"},
+          {"name": "Machine", "shape": "box", "pos": [0.0, 1.1, -1.6], "size": [1.2, 0.9, 1.0], "material": "inc_iron"},
+          {"name": "Machine Wheel", "shape": "cylinder", "pos": [0.0, 1.1, -1.05], "rot": [90, 0, 0], "size": [0.9, 0.1, 0.9], "material": "inc_pine_bark", "sides": 12},
+          {"name": "Bench", "shape": "box", "pos": [2.4, 0.45, -1.8], "size": [1.8, 0.9, 0.8], "material": "inc_pine_bark"},
+          {"name": "Lamp Glow", "shape": "box", "pos": [2.4, 2.4, -2.72], "size": [0.25, 0.25, 0.05], "material": "inc_ember"}
+        ]
+      },
+      "inc_smithy": {
+        "note": "smithy (goal of the iron age): a stone forge house, open on one side, a tall chimney smoking, the anvil before its door.",
+        "parts": [
+          {"name": "Walls", "shape": "box", "pos": [0, 1.4, -0.5], "size": [5.0, 2.8, 3.0], "material": "inc_limestone"},
+          {"name": "Roof", "shape": "box", "pos": [0, 3.05, 0], "rot": [-8, 0, 0], "size": [5.6, 0.2, 4.4], "material": "inc_terracotta"},
+          {"name": "Post", "shape": "box", "pos": [-2.4, 1.4, 1.9], "size": [0.24, 2.8, 0.24], "material": "inc_pine_bark", "count": 1},
+          {"name": "Post Right", "shape": "box", "pos": [2.4, 1.4, 1.9], "size": [0.24, 2.8, 0.24], "material": "inc_pine_bark"},
+          {"name": "Opening", "shape": "box", "pos": [0, 1.2, 1.0], "size": [3.2, 2.2, 0.05], "material": "inc_hollow"},
+          {"name": "Hearth Glow", "shape": "box", "pos": [-1.0, 0.8, 1.03], "size": [0.9, 0.5, 0.04], "material": "inc_ember"},
+          {"name": "Chimney", "shape": "box", "pos": [-1.5, 3.6, -1.2], "size": [0.8, 2.6, 0.8], "material": "inc_limestone"},
+          {"name": "Chimney Cap", "shape": "box", "pos": [-1.5, 4.95, -1.2], "size": [0.6, 0.1, 0.6], "material": "inc_hollow"},
+          {"name": "Anvil Stump", "shape": "cylinder", "pos": [1.0, 0, 2.6], "size": [0.5, 0.55, 0.45], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Anvil", "shape": "box", "pos": [1.0, 0.66, 2.6], "size": [0.5, 0.22, 0.2], "material": "inc_iron"},
+          {"name": "Bars", "shape": "box", "pos": [-1.8, 0.3, 2.6], "size": [0.6, 0.3, 0.4], "material": "inc_iron"}
+        ]
+      },
+      "inc_lighthouse_tower": {
+        "note": "lighthouse (final goal, 3.5): a 14 m whitewashed tapering tower with a terracotta band, the gallery and its rail, the lantern room, a dome; the door and windows; a cypress by it in the layout.",
+        "parts": [
+          {"name": "Plinth", "shape": "cylinder", "size": [5.2, 0.8, 5.0], "material": "inc_lime", "sides": 16},
+          {"name": "Tower", "shape": "cylinder", "pos": [0, 0.8, 0], "size": [4.0, 9.6, 2.6], "material": "inc_lime", "sides": 16},
+          {"name": "Band", "shape": "cylinder", "pos": [0, 5.0, 0], "size": [3.48, 1.2, 3.3], "material": "inc_terracotta", "sides": 16},
+          {"name": "Band Top", "shape": "cylinder", "pos": [0, 9.6, 0], "size": [2.85, 0.8, 2.7], "material": "inc_terracotta", "sides": 16},
+          {"name": "Gallery", "shape": "cylinder", "pos": [0, 10.4, 0], "size": [3.8, 0.2, 3.8], "material": "inc_iron", "sides": 16},
+          {"name": "Rail Post", "shape": "box", "pos": [0, 10.9, 0], "size": [0.05, 0.8, 0.05], "material": "inc_iron", "count": 10, "layout": "ring", "radius": 1.8},
+          {"name": "Rail", "shape": "cylinder", "pos": [0, 11.25, 0], "size": [3.6, 0.06, 3.6], "material": "inc_iron", "sides": 16},
+          {"name": "Lantern Base", "shape": "cylinder", "pos": [0, 10.6, 0], "size": [2.2, 0.6, 2.2], "material": "inc_lime", "sides": 12},
+          {"name": "Lantern Post", "shape": "box", "pos": [0, 11.2, 0], "size": [0.08, 1.6, 0.08], "material": "inc_iron", "count": 6, "layout": "ring", "radius": 1.0},
+          {"name": "Dome", "shape": "blob", "pos": [0, 12.8, 0], "size": [1.15, 0.6, 1.15], "material": "inc_iron", "detail": 2, "rough": 0.0},
+          {"name": "Spire", "shape": "cylinder", "pos": [0, 13.3, 0], "size": [0.16, 0.7, 0.0], "material": "inc_iron", "sides": 6},
+          {"name": "Door", "shape": "box", "pos": [0, 1.8, 1.92], "size": [0.9, 2.0, 0.12], "material": "inc_iron"},
+          {"name": "Window", "shape": "box", "pos": [0, 3.8, 1.78], "size": [0.4, 0.7, 0.1], "material": "inc_iron", "count": 1},
+          {"name": "Window High", "shape": "box", "pos": [0, 7.4, 1.5], "size": [0.4, 0.7, 0.1], "material": "inc_iron"},
+          {"name": "Step", "shape": "box", "pos": [0, 0.9, 2.3], "size": [1.4, 0.2, 0.6], "material": "inc_lime"},
+          {"name": "Bougainvillea", "shape": "blob", "pos": [1.3, 1.6, 1.5], "size": [0.6, 0.9, 0.5], "material": "inc_bougainvillea", "detail": 2, "rough": 0.45}
+        ]
+      },
+      "inc_lens": {
+        "note": "the lighthouse's lens, turning: a glowing core and two turquoise glass panels on opposite sides.",
+        "parts": [
+          {"name": "Core", "shape": "cylinder", "size": [0.6, 1.2, 0.6], "material": "inc_fire", "sides": 10},
+          {"name": "Panel", "shape": "box", "pos": [0, 0.6, 0], "size": [0.06, 1.1, 0.9], "material": "inc_turquoise", "count": 2, "layout": "ring", "radius": 0.55}
+        ]
+      },
+      "inc_axe_flint": {
+        "note": "flint axe (3.6): handle and a flint wedge.",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Head", "shape": "box", "pos": [0.06, 0.64, 0], "size": [0.16, 0.12, 0.06], "material": "inc_flint"},
+          {"name": "Edge", "shape": "cylinder", "pos": [0.14, 0.64, 0], "rot": [0, 0, -90], "size": [0.08, 0.1, 0.0], "material": "inc_flint", "sides": 4}
+        ]
+      },
+      "inc_axe_copper": {
+        "note": "copper axe (3.6).",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Head", "shape": "box", "pos": [0.07, 0.66, 0], "size": [0.18, 0.1, 0.05], "material": "inc_copper"},
+          {"name": "Edge", "shape": "box", "pos": [0.17, 0.66, 0], "size": [0.04, 0.16, 0.035], "material": "inc_copper"}
+        ]
+      },
+      "inc_saw_bronze": {
+        "note": "bronze saw (3.6): handle and a long blade with teeth.",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Blade", "shape": "box", "pos": [0.0, 0.95, 0], "size": [0.12, 0.5, 0.01], "material": "inc_bronze"},
+          {"name": "Tooth 0", "shape": "box", "pos": [0.065, 0.74, 0], "size": [0.03, 0.03, 0.01], "material": "inc_bronze"},
+          {"name": "Tooth 1", "shape": "box", "pos": [0.065, 0.83, 0], "size": [0.03, 0.03, 0.01], "material": "inc_bronze"},
+          {"name": "Tooth 2", "shape": "box", "pos": [0.065, 0.92, 0], "size": [0.03, 0.03, 0.01], "material": "inc_bronze"},
+          {"name": "Tooth 3", "shape": "box", "pos": [0.065, 1.01, 0], "size": [0.03, 0.03, 0.01], "material": "inc_bronze"},
+          {"name": "Tooth 4", "shape": "box", "pos": [0.065, 1.1, 0], "size": [0.03, 0.03, 0.01], "material": "inc_bronze"}
+        ]
+      },
+      "inc_axe_iron": {
+        "note": "iron axe (3.6).",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Head", "shape": "box", "pos": [0.07, 0.66, 0], "size": [0.18, 0.1, 0.05], "material": "inc_iron"},
+          {"name": "Edge", "shape": "box", "pos": [0.17, 0.66, 0], "size": [0.04, 0.16, 0.035], "material": "inc_iron"}
+        ]
+      },
+      "inc_pick": {
+        "note": "iron pick (3.6): handle and a curved head of two cones.",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Head", "shape": "cylinder", "pos": [0, 0.68, 0], "rot": [0, 0, -100], "size": [0.06, 0.26, 0.0], "material": "inc_iron", "sides": 6},
+          {"name": "Head Other", "shape": "cylinder", "pos": [0, 0.68, 0], "rot": [0, 0, 100], "size": [0.06, 0.26, 0.0], "material": "inc_iron", "sides": 6}
+        ]
+      },
+      "inc_shovel": {
+        "note": "iron shovel (3.6): handle and a blade.",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Blade", "shape": "box", "pos": [0, -0.12, 0], "size": [0.22, 0.28, 0.02], "material": "inc_iron"}
+        ]
+      },
+      "inc_blowpipe": {
+        "note": "glassblower's pipe (3.6): a long iron pipe with a glowing gather.",
+        "parts": [
+          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Pipe", "shape": "cylinder", "pos": [0, 0.7, 0], "size": [0.025, 0.6, 0.025], "material": "inc_iron", "sides": 5},
+          {"name": "Gather", "shape": "blob", "pos": [0, 1.32, 0], "size": [0.07, 0.08, 0.07], "material": "inc_fire", "detail": 1}
+        ]
       }
     }
   }

@@ -84,6 +84,21 @@
     {"element": "house_lime", "ring": "beach", "x": -25.4, "z": -6.5, "yaw": 75, "scale": 1.0},
     {"element": "house_brick", "ring": "beach", "x": -21.5, "z": -12.0, "yaw": 60, "scale": 1.0},
     {"element": "cypress", "ring": "beach", "x": -21.0, "z": -3.0, "yaw": 0, "scale": 1.0},
-    {"element": "wheelbarrow", "ring": "vega", "x": 29.0, "z": 14.0, "yaw": -30, "scale": 1.0}
+    {"element": "wheelbarrow", "ring": "vega", "x": 29.0, "z": 14.0, "yaw": -30, "scale": 1.0},
+    {"element": "lighthouse", "ring": "lighthouse", "x": 0.0, "z": -84.0, "yaw": 0, "scale": 1.0},
+    {"element": "cypress", "ring": "lighthouse", "x": 4.5, "z": -82.0, "yaw": 0, "scale": 1.0},
+    {"element": "cypress", "ring": "lighthouse", "x": -4.5, "z": -82.5, "yaw": 0, "scale": 1.0},
+    {"element": "iron_vein", "ring": "lighthouse", "x": 22.0, "z": -80.0, "yaw": -20, "scale": 1.0},
+    {"element": "iron_vein", "ring": "lighthouse", "x": 28.0, "z": -77.0, "yaw": -30, "scale": 0.9},
+    {"element": "flint_vein", "ring": "lighthouse", "x": -26.0, "z": -79.0, "yaw": 20, "scale": 1.0},
+    {"element": "sand_heap", "ring": "lighthouse", "x": -14.0, "z": -83.0, "yaw": 10, "scale": 1.0},
+    {"element": "sand_heap", "ring": "lighthouse", "x": -18.0, "z": -80.5, "yaw": 30, "scale": 0.8},
+    {"element": "anvil", "ring": "lighthouse", "x": 16.0, "z": -79.0, "yaw": -10, "scale": 1.0},
+    {"element": "iron_pile", "ring": "lighthouse", "x": 18.5, "z": -77.0, "yaw": 0, "scale": 1.0, "fill": 0.6},
+    {"element": "smithy", "ring": "lighthouse", "x": 11.0, "z": -81.0, "yaw": -8, "scale": 1.0},
+    {"element": "glassworks", "ring": "lighthouse", "x": -11.0, "z": -79.0, "yaw": 8, "scale": 1.0},
+    {"element": "glass_pile", "ring": "lighthouse", "x": -8.0, "z": -78.0, "yaw": 8, "scale": 1.0, "fill": 0.6},
+    {"element": "trip_hammer", "ring": "lighthouse", "x": 33.0, "z": -73.0, "yaw": -25, "scale": 1.0},
+    {"element": "machine_works", "ring": "lighthouse", "x": -34.0, "z": -72.0, "yaw": 25, "scale": 1.0}
   ]
 }
