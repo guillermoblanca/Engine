@@ -1,0 +1,18 @@
+{
+  "_doc": "Curvas y cifras de la economia (GDD 6). Todo numero de la economia vive aqui: ajustar la curva no exige recompilar.",
+  "curve": {
+    "repeatCostGrowth": 1.12,
+    "milestones": [ 5, 10, 25 ],
+    "milestoneMultiplier": 2.0,
+    "speedUpgrade": { "multiplier": 1.5, "costGrowth": 4.0, "maxLevel": 5 }
+  },
+  "prestige": { "base": 1.0, "factor": 0.25, "coinsScale": 1000.0 },
+  "offline": { "maxHours": 8.0, "rate": 0.6 },
+  "goals": [
+    { "id": "workbench",      "age": "wood", "item": "log",   "amount": 3 },
+    { "id": "better_bench",   "age": "wood", "item": "plank", "amount": 10 },
+    { "id": "water_saw",      "age": "wood", "item": "plank", "amount": 40 },
+    { "id": "shed",           "age": "wood", "item": "plank", "amount": 60 },
+    { "id": "log_flume",      "age": "wood", "item": "plank", "amount": 80 }
+  ]
+}

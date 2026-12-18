@@ -86,6 +86,7 @@ Opciones habituales del Sandbox: `--scene=<nombre>`, `--frames=N`, `--screenshot
 | `Engine/` | El motor: bibliotecas estáticas `GB_Core`, `GB_Sim`, `GB_Render` y `GB_Platform`, y `GB` (INTERFACE que las enlaza todas) |
 | `Editor/` | Editor Dear ImGui y sus tests |
 | `Sandbox/` | Aplicación de ejemplo con las escenas de prueba y la demo |
+| `Incremental/` | **La isla que se hace sola** (rama `incremental/isla`): juego incremental en primera persona sobre las bibliotecas del motor, sin nada de la colonia. Ver [Incremental/README.md](Incremental/README.md) |
 | `Sim/` | `GBSim`: simulador sin ventana de tribus y clanes que escribe telemetría (SQLite) |
 | `tests/` | Tests (`ctest`), imágenes y datos de referencia (`tests/golden`) |
 | `assets/` | Modelos, texturas y entornos HDRI de ejemplo |

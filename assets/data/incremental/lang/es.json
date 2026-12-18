@@ -1,0 +1,15 @@
+{
+  "_doc": "Textos de La isla que se hace sola (Editor/src/Lang.h). Solo caracteres Latin-1: la fuente no tiene rayas, flechas ni puntos suspensivos.",
+  "names": {
+    "item": { "log": "troncos", "plank": "tablones", "clay": "arcilla", "tile": "tejas", "copper_ore": "mineral de cobre", "coin": "monedas",
+              "limestone": "caliza", "stone_block": "bloques", "iron_ore": "mineral de hierro", "iron_part": "piezas de hierro", "sand": "arena", "glass_pane": "paneles de cristal" },
+    "goal": { "workbench": "Banco de trabajo", "better_bench": "Banco mejorado", "water_saw": "Sierra de agua", "shed": "Cobertizo", "log_flume": "Canal de troncos",
+              "tilery": "Tejar", "first_coins": "Primeras monedas", "pier": "Muelle", "forge": "Forja", "lighthouse": "Faro" },
+    "age": { "wood": "Edad de la madera", "clay": "Edad de la arcilla", "copper": "Edad del cobre", "bronze": "Edad del bronce y la piedra", "iron": "Edad del hierro", "glass": "Edad del cristal" },
+    "ring": { "islet": "El islote", "beach_pines": "La playa y el pinar", "vega": "La vega", "copper_cove": "La cala del cobre", "quarry": "La cantera", "lighthouse": "La colina del faro" }
+  },
+  "ui": {
+    "{0}/{1} {2} - {3}": "{0}/{1} {2} - {3}",
+    "Click to look around - Esc frees the mouse": "Clic para mirar - Esc suelta el raton"
+  }
+}

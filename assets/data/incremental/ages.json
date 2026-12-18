@@ -1,0 +1,11 @@
+{
+  "_doc": "Las seis edades jugables (GDD 4), recortadas de las edades del material del motor (assets/data/rules/knowledge.json, ages). Cada una: un recurso protagonista, su producto, la obra-meta y el anillo que abre al cerrarla.",
+  "ages": [
+    { "id": "wood",   "motorAge": "stone",  "resource": "log",       "product": "plank",       "goal": "shed",          "opensRing": "beach_pines" },
+    { "id": "clay",   "motorAge": "clay",   "resource": "clay",      "product": "tile",        "goal": "tilery",        "opensRing": "vega" },
+    { "id": "copper", "motorAge": "copper", "resource": "copper_ore","product": "coin",        "goal": "first_coins",   "opensRing": "copper_cove" },
+    { "id": "bronze", "motorAge": "bronze", "resource": "limestone", "product": "stone_block", "goal": "pier",          "opensRing": "quarry" },
+    { "id": "iron",   "motorAge": "iron",   "resource": "iron_ore",  "product": "iron_part",   "goal": "forge",         "opensRing": "lighthouse" },
+    { "id": "glass",  "motorAge": "glass",  "resource": "sand",      "product": "glass_pane",  "goal": "lighthouse",    "opensRing": "" }
+  ]
+}

@@ -384,6 +384,9 @@ gb_test(deposit deposit_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS r
 gb_test(surface_layers surface_layers_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido)
 # Settlement sites, trails and their levelling (GRAFO_TERRENO, "Asentamientos y sendas"): the obvious site first, separation, a route by the ford, the grade held, no pit.
 gb_test(settle settle_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rapido)
+# La isla que se hace sola (Incremental/): its content and its rules, no window.
+gb_test(incremental_island ${CMAKE_SOURCE_DIR}/Incremental/tests/incremental_island_test.cpp POOL GBSimTests LINK GBIncrementalCore LABELS "rapido;sim" DEFS ${gb_asset})
+
 gb_test_write_pool_mains()   # (after the last gb_test of a pool)
 
 # Build speed (T50). Every test executable is a few .cpp files, so instead of one precompiled header each (that would cost as much as it saves) they all

@@ -126,6 +126,8 @@ if(GB_BUILD_EDITOR)
     add_subdirectory(Editor)
 endif()
 
+add_subdirectory(Incremental)   # La isla que se hace sola (Incremental/CMakeLists.txt)
+
 if(GB_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

@@ -1,0 +1,11 @@
+{
+  "_doc": "El cuerpo del jugador en primera persona (GDD 9): sin stamina, sin dano por caida, sin ahogarse. fovY en grados (vertical; 62 son unos 95 en horizontal a 16:9).",
+  "eyeHeight": 1.7,
+  "walkSpeed": 4.2,
+  "runMultiplier": 1.8,
+  "wadeMultiplier": 0.45,
+  "jumpSpeed": 4.2,
+  "gravity": 14.0,
+  "fovY": 62.0,
+  "mouseSensitivity": 0.0025
+}

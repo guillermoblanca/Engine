@@ -1,0 +1,38 @@
+{
+  "_doc": "La isla de La isla que se hace sola (GDD 3): anillos que emergen del mar al cerrar la meta de cada edad. Radios en metros desde el centro; alturas en metros sobre el mar (0). La forma de la costa sale de la semilla; la estructura (anillos, radios, edades) nunca cambia.",
+  "seed": 7,
+  "map": { "size": 320.0, "resolution": 641 },
+  "rings": [
+    { "id": "islet",       "radius": 18.0, "age": "start" },
+    { "id": "beach_pines", "radius": 32.0, "age": "wood" },
+    { "id": "vega",        "radius": 48.0, "age": "clay" },
+    { "id": "copper_cove", "radius": 62.0, "age": "copper" },
+    { "id": "quarry",      "radius": 76.0, "age": "bronze" },
+    { "id": "lighthouse",  "radius": 90.0, "age": "glass" }
+  ],
+  "profile": {
+    "_doc": "Tierra: playa (beachWidth m de arena hasta beachHeight) un ribazo de caliza (bluffSlope m por m) y la meseta del interior (plateau); un cerro (knoll) en el centro del islote. Bajo el agua, los anillos aun cerrados son un bajio turquesa (shelf m) que se hunde shelfSlope m por m, y mas alla del ultimo, el azul hondo (deep m).",
+    "beachWidth": 4.0,
+    "beachHeight": 0.6,
+    "plateau": 1.8,
+    "bluffSlope": 0.6,
+    "plateauRise": 0.45,
+    "knoll": { "x": -3.0, "z": -4.0, "radius": 7.0, "height": 2.0 },
+    "coastWobble": 0.18,
+    "coastLobes": 6,
+    "groundNoise": 0.35,
+    "shelf": -1.4,
+    "shelfDrop": 4.0,
+    "shelfSlope": 0.06,
+    "deep": -30.0,
+    "deepDrop": 30.0
+  },
+  "groundTint": {
+    "_doc": "Tintes sobre los colores de capa del motor (Terrain.cpp): arena blanca #EFE3C2, caliza #D8CDB4, hierba seca. 1 = el color del motor.",
+    "sand": [ 1.12, 1.22, 1.42 ],
+    "rock": [ 1.8, 1.8, 1.75 ],
+    "dry": [ 1.05, 1.0, 0.95 ]
+  },
+  "spawn": { "x": 0.0, "z": 15.0, "yawDegrees": 0.0 },
+  "sea": { "level": 0.0, "pushBack": 2.5 }
+}
