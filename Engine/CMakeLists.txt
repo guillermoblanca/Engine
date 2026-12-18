@@ -348,6 +348,7 @@ add_library(GB_Render STATIC
     src/GB/Visual/VisualDefs.cpp
     src/GB/Visual/PropVisuals.cpp
     src/GB/Visual/SceneVisuals.cpp
+    src/GB/Visual/SceneVisualsHook.cpp
     src/GB/Visual/BuildingVisuals.cpp
     src/GB/Visual/VisualContent.cpp
     src/GB/Visual/ActorRender.cpp
