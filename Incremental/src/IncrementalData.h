@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -28,6 +29,12 @@ namespace GB::Incremental
 		unsigned Resolution = 257;    // samples per side
 		float SeaLevel = 0.0f, SeaFloor = -6.0f;
 		float CoastNoise = 0.18f;     // how far the coast wanders from the circle (fraction of the ring's width)
+		float SandRise = 0.9f;        // ground: metres over the sea that are still beach
+		float RockSlope = 0.28f;      // ground: 1 - normal.y from which it is bare limestone
+		float RockPatches = 0.22f;    // ground: share of the dry ground where limestone shows
+		std::map<std::string, std::array<float, 3>> Tint;   // ground: layer ("sand", "dry", "rock", "path") -> colour multiplier
+		std::array<float, 3> SeaShallow{ 0.028f, 0.392f, 0.352f }, SeaDeep{ 0.007f, 0.117f, 0.254f };
+		float SeaClarity = 1.8f;
 		std::vector<Ring> Rings;
 		float SpawnX = 0.0f, SpawnZ = 0.0f, SpawnYaw = 0.0f;   // yaw in degrees
 		std::vector<NodePlacement> Nodes;

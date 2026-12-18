@@ -62,6 +62,22 @@ namespace GB::Incremental
 			is.SeaLevel = j.value("seaLevel", 0.0f);
 			is.SeaFloor = j.value("seaFloor", -6.0f);
 			is.CoastNoise = j.value("coastNoise", 0.18f);
+			if (const auto g = j.find("ground"); g != j.end() && g->is_object())
+			{
+				is.SandRise = g->value("sandRise", 0.9f);
+				is.RockSlope = g->value("rockSlope", 0.28f);
+				is.RockPatches = g->value("rockPatches", 0.22f);
+				if (const auto t = g->find("tint"); t != g->end() && t->is_object())
+					for (const auto& [k, v] : t->items())
+						if (v.is_array() && v.size() == 3) is.Tint[k] = { v[0].get<float>(), v[1].get<float>(), v[2].get<float>() };
+			}
+			if (const auto sea = j.find("sea"); sea != j.end() && sea->is_object())
+			{
+				auto rgb = [&](const char* key, std::array<float, 3>& out) { if (const auto c = sea->find(key); c != sea->end() && c->is_array() && c->size() == 3) out = { (*c)[0].get<float>(), (*c)[1].get<float>(), (*c)[2].get<float>() }; };
+				rgb("shallow", is.SeaShallow);
+				rgb("deep", is.SeaDeep);
+				is.SeaClarity = sea->value("clarity", 1.8f);
+			}
 			for (const Json& r : j.value("rings", Json::array()))
 				is.Rings.push_back({ r.value("id", ""), r.value("age", ""), r.value("radius", 0.0f), r.value("height", 0.0f), r.value("beach", 0.0f) });
 			if (const auto s = j.find("spawn"); s != j.end() && s->is_object())

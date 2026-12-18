@@ -156,6 +156,36 @@ namespace GB::Incremental
 		return body;
 	}
 
+	std::vector<SurfaceLayer> BuildIslandLayers(const IslandDesc& desc, const Heightmap& ground)
+	{
+		const uint32_t n = ground.GetResolution();
+		const size_t count = static_cast<size_t>(n) * n;
+		SurfaceLayer dry{ SurfaceLayerKind::Dry, std::vector<float>(count, 0.0f) };
+		SurfaceLayer sand{ SurfaceLayerKind::Sand, std::vector<float>(count, 0.0f) };
+		SurfaceLayer rock{ SurfaceLayerKind::Rock, std::vector<float>(count, 0.0f) };
+		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };   // the trodden paths between stations (later); with it the layers are a partition
+		for (uint32_t j = 0; j < n; ++j)
+			for (uint32_t i = 0; i < n; ++i)
+			{
+				const size_t c = static_cast<size_t>(j) * n + i;
+				const glm::vec2 p = ground.SamplePosition(i, j);
+				const float above = ground.At(i, j) - desc.SeaLevel;
+				// the beach: low ground by the water, its upper edge wandering so the sand comes in tongues; all of the sea bed
+				const float edge = desc.SandRise * (1.0f + 0.45f * Bumps(p.x, p.y, 5.0f, desc.Seed + 11u));
+				const float s = 1.0f - Smooth(edge * 0.6f, edge, above);
+				const float slope = 1.0f - ground.GetNormal(p.x, p.y).y;
+				// limestone showing through: two scales of noise, so the patches are rounded, not the squares of one grid
+				const float field = 0.5f + 0.5f * (0.65f * Bumps(p.x, p.y, 7.0f, desc.Seed + 23u) + 0.35f * Bumps(p.x + 3.1f, p.y - 1.7f, 2.9f, desc.Seed + 29u));
+				const float patch = Smooth(1.0f - 1.6f * desc.RockPatches, 1.0f - desc.RockPatches, field);
+				const float r = std::max(Smooth(desc.RockSlope * 0.7f, desc.RockSlope, slope), 0.85f * patch);
+				// a partition: the weights sum to 1 (sand first, then rock out of what is left, dry grass the rest)
+				sand.Weights[c] = s;
+				rock.Weights[c] = (1.0f - s) * r;
+				dry.Weights[c] = (1.0f - s) * (1.0f - r);
+			}
+		return { std::move(dry), std::move(sand), std::move(rock), std::move(path) };
+	}
+
 	IslandGround BuildIslandGround(const IslandDesc& desc, int emerged)
 	{
 		IslandGround g;
@@ -165,6 +195,23 @@ namespace GB::Incremental
 		recipe.Seed = desc.Seed;
 		recipe.WaterLevel = desc.SeaLevel;
 		g.TerrainPtr = Terrain::CreateFromHeightmap(ground, g.Water, recipe, TerrainStyle::Meadow);
+		g.TerrainPtr->SetSurfaceLayers(BuildIslandLayers(desc, ground));
+		if (!desc.Tint.empty())
+		{
+			auto tintOf = [&](const char* key) { const auto it = desc.Tint.find(key); return it == desc.Tint.end() ? glm::vec3(1.0f) : glm::vec3(it->second[0], it->second[1], it->second[2]); };
+			const glm::vec3 sand = tintOf("sand"), dry = tintOf("dry"), rock = tintOf("rock"), path = tintOf("path");
+			g.TerrainPtr->SetGroundTint([=](float, float, SurfaceLayerKind kind)
+			{
+				switch (kind)
+				{
+				case SurfaceLayerKind::Sand: return sand;
+				case SurfaceLayerKind::Dry: return dry;
+				case SurfaceLayerKind::Rock: return rock;
+				case SurfaceLayerKind::Path: return path;
+				default: return glm::vec3(1.0f);
+				}
+			});
+		}
 		g.LandRadius = desc.Rings[static_cast<size_t>(std::clamp(emerged, 1, static_cast<int>(desc.Rings.size())) - 1)].Radius;
 		return g;
 	}

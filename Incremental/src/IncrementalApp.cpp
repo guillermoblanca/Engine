@@ -180,9 +180,9 @@ private:
 
 		// the sea: the engine's sea look (a longer swell, bluer) on the body BuildSea found, and the horizon beyond the map
 		GB::WaterLook look = GB::DefaultWaterLook();
-		look.Sea.ShallowColor = { 0.028f, 0.392f, 0.352f };   // turquoise cove #2FA8A0
-		look.Sea.DeepColor = { 0.007f, 0.117f, 0.254f };      // deep sea blue #14608A
-		look.Sea.Clarity = 3.5f;
+		look.Sea.ShallowColor = { desc.SeaShallow[0], desc.SeaShallow[1], desc.SeaShallow[2] };   // island.json "sea": turquoise cove
+		look.Sea.DeepColor = { desc.SeaDeep[0], desc.SeaDeep[1], desc.SeaDeep[2] };               // deep sea blue
+		look.Sea.Clarity = desc.SeaClarity;
 		m_Sea = GB::MakeLakeSurface(m_Ground.Water, look);
 		if (m_Sea) m_Scene.Water.push_back(m_Sea.get());
 		const float half = desc.Size * 0.5f;

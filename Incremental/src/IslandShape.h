@@ -25,5 +25,8 @@ namespace GB::Incremental
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc, int emerged);
 	// The sea: every sample under SeaLevel that touches the map's edge through other such samples.
 	LakeBody BuildSea(const IslandDesc& desc, const Heightmap& ground);
+	// The ground's material layers (libro-de-arte.md: white sand, sun-dried grass, limestone; never meadow green): Sand on the coast and
+	// under the sea, Dry over the rest of the land, Rock on slopes and in patches, painted in that order by the engine.
+	std::vector<SurfaceLayer> BuildIslandLayers(const IslandDesc& desc, const Heightmap& ground);
 	IslandGround BuildIslandGround(const IslandDesc& desc, int emerged);
 }

@@ -6,6 +6,20 @@
   "seaLevel": 0.0,
   "seaFloor": -6.0,
   "coastNoise": 0.18,
+  "ground": {
+    "_doc": "the ground's material layers (engine SurfaceLayer): white sand along the coast and on the sea bed (the turquoise of the cove is sand under clear water), sun-dried grass inside, limestone on slopes and in patches. sandRise: metres over the sea that are still beach; rockSlope: 1 - normal.y from which the ground is bare rock; rockPatches: share of the dry ground with limestone showing",
+    "sandRise": 0.9,
+    "rockSlope": 0.28,
+    "rockPatches": 0.2,
+    "_tint": "multiplies the engine's flat colour of each layer (Terrain::PaintPartition) toward the palette: sand to #EFE3C2 white sand, dry to golden dry grass, rock to #D8CDB4 limestone",
+    "tint": { "sand": [1.1, 1.17, 1.3], "dry": [1.15, 1.0, 0.82], "rock": [1.7, 1.6, 1.3], "path": [1.0, 1.0, 1.0] }
+  },
+  "sea": {
+    "_doc": "the sea's look (engine WaterParams of the sea): shallow turquoise #2FA8A0 over the sand, deep blue #14608A; clarity: metres of water until the bed is hidden",
+    "shallow": [0.028, 0.392, 0.352],
+    "deep": [0.007, 0.117, 0.254],
+    "clarity": 1.8
+  },
   "rings": [
     { "id": "islet",    "age": "",       "radius": 18.0, "height": 2.4, "beach": 4.0, "note": "3 pines, limestone, cove, dry grass" },
     { "id": "beach",    "age": "wood",   "radius": 32.0, "height": 1.8, "beach": 5.0, "note": "pine wood of 12, stream, sand" },
