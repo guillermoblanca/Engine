@@ -53,7 +53,16 @@
       "tunnel_kiln": "Horno continuo",
       "irrigation": "Acequia de riego",
       "wheat_field": "Campo de trigo",
-      "tile_works": "Tejar"
+      "tile_works": "Tejar",
+      "copper_vein": "Veta de cobre",
+      "ore_pile": "Pila de mineral",
+      "ingot_pile": "Pila de lingotes",
+      "coin_pile": "Pila de monedas",
+      "foundry": "Fundición",
+      "coin_strike": "Prensa de acuñar",
+      "auto_bellows": "Fuelle automático",
+      "ore_hopper": "Tolva de mineral",
+      "coin_press": "Prensa automática de acuñar"
     }
   }
 }

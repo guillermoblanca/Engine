@@ -52,6 +52,21 @@
     {"element": "irrigation", "ring": "vega", "x": -25.0, "z": -31.5, "yaw": 50, "scale": 1.0},
     {"element": "tile_works", "ring": "vega", "x": -38.0, "z": 12.0, "yaw": 110, "scale": 1.0},
     {"element": "shrub", "ring": "vega", "x": -10.0, "z": 38.0, "yaw": 0, "scale": 1.0},
-    {"element": "cypress", "ring": "vega", "x": -34.0, "z": 20.0, "yaw": 0, "scale": 1.0}
+    {"element": "cypress", "ring": "vega", "x": -34.0, "z": 20.0, "yaw": 0, "scale": 1.0},
+    {"element": "copper_vein", "ring": "copper", "x": 46.0, "z": -23.0, "yaw": -60, "scale": 1.0},
+    {"element": "copper_vein", "ring": "copper", "x": 41.0, "z": -31.5, "yaw": -40, "scale": 1.1},
+    {"element": "copper_vein", "ring": "copper", "x": 51.0, "z": -11.0, "yaw": -80, "scale": 0.9},
+    {"element": "cliff", "ring": "copper", "x": 44.5, "z": -27.5, "yaw": -50, "scale": 1.0},
+    {"element": "ore_pile", "ring": "copper", "x": 42.5, "z": -19.0, "yaw": 0, "scale": 1.0, "fill": 0.7},
+    {"element": "ore_hopper", "ring": "copper", "x": 47.0, "z": -15.5, "yaw": 0, "scale": 1.0},
+    {"element": "foundry", "ring": "copper", "x": 40.0, "z": -27.0, "yaw": -55, "scale": 1.0},
+    {"element": "auto_bellows", "ring": "copper", "x": 34.5, "z": -36.0, "yaw": -50, "scale": 1.0},
+    {"element": "ingot_pile", "ring": "copper", "x": 37.5, "z": -31.0, "yaw": 0, "scale": 1.0, "fill": 0.6},
+    {"element": "coin_strike", "ring": "copper", "x": 32.0, "z": -38.0, "yaw": -40, "scale": 1.0},
+    {"element": "coin_press", "ring": "copper", "x": 26.0, "z": -43.5, "yaw": -30, "scale": 1.0},
+    {"element": "coin_pile", "ring": "copper", "x": 30.5, "z": -41.0, "yaw": 0, "scale": 1.0, "fill": 0.5},
+    {"element": "olive", "ring": "copper", "x": -50.0, "z": 20.0, "yaw": 0, "scale": 1.0},
+    {"element": "shrub", "ring": "copper", "x": -45.0, "z": -30.0, "yaw": 0, "scale": 1.0},
+    {"element": "cypress", "ring": "copper", "x": 22.0, "z": -48.0, "yaw": 0, "scale": 1.0}
   ]
 }

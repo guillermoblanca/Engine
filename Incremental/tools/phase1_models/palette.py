@@ -58,10 +58,10 @@ MATERIALS = {
     "inc_cypress":    mat("#2F4F2C", roughness=0.85, wind=0.08),
     "inc_dry_grass":  mat("#BFA25A", roughness=0.9, wind=0.35, windHeight=1.0, doubleSided=True),
     "inc_wheat":      mat("#D9A83C", roughness=0.85, wind=0.3, windHeight=1.0, doubleSided=True),
-    "inc_copper":     mat("#B87333", roughness=0.4, metallic=0.8),
+    "inc_copper":     mat("#B87333", roughness=0.45, metallic=0.3),   # (more metallic reads dark brown without reflections to catch)
     "inc_verdigris":  mat("#4FA08A", roughness=0.7),
-    "inc_bronze":     mat("#9C7A3C", roughness=0.45, metallic=0.8),
-    "inc_iron":       mat("#4A4D52", roughness=0.5, metallic=0.6),
+    "inc_bronze":     mat("#9C7A3C", roughness=0.45, metallic=0.3),
+    "inc_iron":       mat("#4A4D52", roughness=0.5, metallic=0.3),
     "inc_iron_ore":   mat("#7A3B26", roughness=0.8, grain=0.5),
     "inc_tin":        mat("#B9BDC0", roughness=0.5, metallic=0.4),
     "inc_flint":      mat("#5E6E80", roughness=0.4),

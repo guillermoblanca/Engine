@@ -14,10 +14,10 @@
       "inc_cypress": {"color": [0.028, 0.078, 0.025], "roughness": 0.85, "wind": 0.08, "_hex": "#2F4F2C"},
       "inc_dry_grass": {"color": [0.521, 0.361, 0.102], "roughness": 0.9, "wind": 0.35, "windHeight": 1.0, "doubleSided": true, "_hex": "#BFA25A"},
       "inc_wheat": {"color": [0.694, 0.392, 0.045], "roughness": 0.85, "wind": 0.3, "windHeight": 1.0, "doubleSided": true, "_hex": "#D9A83C"},
-      "inc_copper": {"color": [0.479, 0.171, 0.033], "roughness": 0.4, "metallic": 0.8, "_hex": "#B87333"},
+      "inc_copper": {"color": [0.479, 0.171, 0.033], "roughness": 0.45, "metallic": 0.3, "_hex": "#B87333"},
       "inc_verdigris": {"color": [0.078, 0.352, 0.254], "roughness": 0.7, "_hex": "#4FA08A"},
-      "inc_bronze": {"color": [0.332, 0.195, 0.045], "roughness": 0.45, "metallic": 0.8, "_hex": "#9C7A3C"},
-      "inc_iron": {"color": [0.068, 0.074, 0.084], "roughness": 0.5, "metallic": 0.6, "_hex": "#4A4D52"},
+      "inc_bronze": {"color": [0.332, 0.195, 0.045], "roughness": 0.45, "metallic": 0.3, "_hex": "#9C7A3C"},
+      "inc_iron": {"color": [0.068, 0.074, 0.084], "roughness": 0.5, "metallic": 0.3, "_hex": "#4A4D52"},
       "inc_iron_ore": {"color": [0.195, 0.044, 0.019], "roughness": 0.8, "grain": 0.5, "_hex": "#7A3B26"},
       "inc_tin": {"color": [0.485, 0.509, 0.527], "roughness": 0.5, "metallic": 0.4, "_hex": "#B9BDC0"},
       "inc_flint": {"color": [0.112, 0.156, 0.216], "roughness": 0.4, "_hex": "#5E6E80"},
@@ -395,6 +395,182 @@
           {"name": "Tiles High", "shape": "box", "pos": [0, 1.14, -0.6], "size": [0.2, 0.03, 0.45], "material": "inc_terracotta", "count": 8, "layout": "row", "spacing": 0.5},
           {"name": "Rack Leg", "shape": "box", "pos": [0, 0.3, 0.6], "size": [0.06, 0.6, 0.06], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 2.0},
           {"name": "Rack Leg High", "shape": "box", "pos": [0, 0.55, -0.6], "size": [0.06, 1.1, 0.06], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 2.0}
+        ]
+      },
+      "inc_copper_vein": {
+        "note": "copper vein (3.2): limestone with verdigris patches and copper crystals (cones) on its face.",
+        "parts": [
+          {"name": "Rock", "shape": "blob", "pos": [0, 0.75, 0], "size": [1.5, 1.0, 1.1], "material": "inc_limestone", "detail": 2, "rough": 0.3, "flat": -0.7},
+          {"name": "Rock Top", "shape": "blob", "pos": [-0.2, 1.6, -0.2], "size": [0.95, 0.6, 0.75], "material": "inc_limestone", "detail": 2, "rough": 0.3},
+          {"name": "Patch", "shape": "blob", "pos": [0, 0.9, 0.2], "size": [0.12, 0.32, 0.4], "material": "inc_verdigris", "count": 3, "layout": "ring", "radius": 1.25, "arc": 120, "detail": 1, "rough": 0.3},
+          {"name": "Crystal", "shape": "cylinder", "pos": [0, 0.35, 0.3], "size": [0.24, 0.6, 0.0], "material": "inc_copper", "count": 5, "layout": "ring", "radius": 1.15, "arc": 140, "sides": 5, "jitter": 0.4}
+        ]
+      },
+      "inc_ore_lump": {
+        "note": "one lump of copper ore: green and copper.",
+        "parts": [
+          {"name": "Lump", "shape": "blob", "pos": [0, 0.1, 0], "size": [0.14, 0.11, 0.12], "material": "inc_verdigris", "detail": 1, "rough": 0.4}
+        ]
+      },
+      "inc_ore_pile": {
+        "note": "the pile of copper ore: green lumps that grow (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Lump", "shape": "blob", "pos": [0, 0.12, 0], "size": [0.18, 0.14, 0.16], "material": "inc_verdigris", "count": 9, "layout": "scatter", "radius": 0.5, "detail": 1, "rough": 0.4, "jitter": 0.5, "show": [0, 1], "progressive": true},
+          {"name": "Glint", "shape": "blob", "pos": [0, 0.14, 0], "size": [0.1, 0.08, 0.09], "material": "inc_copper", "count": 4, "layout": "scatter", "radius": 0.4, "detail": 1, "rough": 0.3, "jitter": 0.5, "show": [0.3, 1], "progressive": true}
+        ]
+      },
+      "inc_ingot_pile": {
+        "note": "copper ingots stacked crosswise on a board: one more layer for every few (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Board", "shape": "box", "pos": [0, 0.03, 0], "size": [0.7, 0.06, 0.7], "material": "inc_wood"},
+          {"name": "Ingots 1", "shape": "box", "pos": [0, 0.1, 0], "size": [0.12, 0.06, 0.32], "material": "inc_copper", "count": 4, "layout": "row", "spacing": 0.15, "show": [0.0, 1]},
+          {"name": "Ingots 2", "shape": "box", "pos": [0, 0.17, 0], "rot": [0, 90, 0], "size": [0.32, 0.06, 0.12], "material": "inc_copper", "count": 4, "layout": "row", "spacing": 0.15, "show": [0.25, 1]},
+          {"name": "Ingots 3", "shape": "box", "pos": [0, 0.24, 0], "size": [0.12, 0.06, 0.32], "material": "inc_copper", "count": 4, "layout": "row", "spacing": 0.15, "show": [0.5, 1]},
+          {"name": "Ingots 4", "shape": "box", "pos": [0, 0.31, 0], "rot": [0, 90, 0], "size": [0.32, 0.06, 0.12], "material": "inc_copper", "count": 4, "layout": "row", "spacing": 0.15, "show": [0.75, 1]}
+        ]
+      },
+      "inc_coin_pile": {
+        "note": "the coin pile: stacks of coins of different heights on a tray (fill 0..1).",
+        "variants": 1,
+        "parts": [
+          {"name": "Tray", "shape": "cylinder", "size": [0.7, 0.05, 0.7], "material": "inc_wood", "sides": 12},
+          {"name": "Stack", "shape": "cylinder", "pos": [0, 0.05, 0], "size": [0.09, 0.16, 0.09], "material": "inc_copper", "count": 9, "layout": "scatter", "radius": 0.27, "sides": 10, "jitter": 0.5, "show": [0, 1], "progressive": true}
+        ]
+      },
+      "inc_coin": {
+        "note": "one coin, 6 cm across, flat.",
+        "parts": [
+          {"name": "Coin", "shape": "cylinder", "size": [0.07, 0.012, 0.07], "material": "inc_copper", "sides": 10}
+        ]
+      },
+      "inc_furnace": {
+        "note": "the foundry's furnace (3.3): a tall brick tower narrowing up, the glowing mouth at its foot, a dark rim at the top.",
+        "parts": [
+          {"name": "Tower", "shape": "cylinder", "size": [1.15, 2.2, 0.72], "material": "inc_terracotta", "sides": 10},
+          {"name": "Rim", "shape": "cylinder", "pos": [0, 2.2, 0], "size": [0.72, 0.08, 0.6], "material": "inc_hollow", "sides": 10},
+          {"name": "Mouth", "shape": "box", "pos": [0, 0.45, 0.5], "size": [0.38, 0.4, 0.12], "material": "inc_hollow"},
+          {"name": "Base", "shape": "cylinder", "size": [1.35, 0.18, 1.35], "material": "inc_hollow", "sides": 10}
+        ]
+      },
+      "inc_crucible": {
+        "note": "the crucible on its pivot: an iron cup of molten copper with its handle; it tilts to pour. Pivot at its rim's side.",
+        "parts": [
+          {"name": "Cup", "shape": "cylinder", "pos": [0.18, -0.32, 0], "size": [0.3, 0.32, 0.38], "material": "inc_iron", "sides": 10},
+          {"name": "Melt", "shape": "cylinder", "pos": [0.18, -0.04, 0], "size": [0.32, 0.02, 0.32], "material": "inc_fire", "sides": 10},
+          {"name": "Handle", "shape": "box", "pos": [-0.12, -0.12, 0], "size": [0.42, 0.04, 0.04], "material": "inc_iron"}
+        ]
+      },
+      "inc_foundry_bench": {
+        "note": "the foundry's bench: the stand of the crucible, the stone mould with a glowing ingot, the quench bucket.",
+        "parts": [
+          {"name": "Stand Post", "shape": "box", "pos": [0.5, 0.55, 0.3], "size": [0.06, 1.1, 0.06], "material": "inc_iron"},
+          {"name": "Stand Post Back", "shape": "box", "pos": [0.5, 0.55, -0.3], "size": [0.06, 1.1, 0.06], "material": "inc_iron"},
+          {"name": "Stand Bar", "shape": "box", "pos": [0.5, 1.1, 0], "size": [0.06, 0.06, 0.66], "material": "inc_iron"},
+          {"name": "Mould", "shape": "box", "pos": [1.05, 0.35, 0.15], "size": [0.55, 0.7, 0.42], "material": "inc_iron"},
+          {"name": "Ingot", "shape": "box", "pos": [1.05, 0.71, 0.15], "size": [0.3, 0.03, 0.1], "material": "inc_fire"},
+          {"name": "Bucket", "shape": "cylinder", "pos": [1.35, 0, -0.45], "size": [0.38, 0.4, 0.42], "material": "inc_wood", "sides": 10},
+          {"name": "Water", "shape": "cylinder", "pos": [1.35, 0.36, -0.45], "size": [0.36, 0.02, 0.36], "material": "inc_hollow", "sides": 10}
+        ]
+      },
+      "inc_bellows_small": {
+        "note": "a small hand bellows: leather body between two boards, the nozzle. It breathes about its back edge (origin).",
+        "parts": [
+          {"name": "Body", "shape": "box", "pos": [0.25, 0.08, 0], "size": [0.5, 0.16, 0.32], "material": "inc_leather"},
+          {"name": "Board", "shape": "box", "pos": [0.25, 0.17, 0], "size": [0.55, 0.03, 0.36], "material": "inc_wood"},
+          {"name": "Nozzle", "shape": "cylinder", "pos": [0.5, 0.08, 0], "rot": [0, 0, -90], "size": [0.06, 0.3, 0.02], "material": "inc_iron", "sides": 6}
+        ]
+      },
+      "inc_glow_hot": {
+        "note": "the white-hot glow of a furnace mouth: a flat panel of fire.",
+        "parts": [
+          {"name": "Glow", "shape": "box", "size": [0.05, 0.36, 0.34], "material": "inc_fire"}
+        ]
+      },
+      "inc_strike_frame": {
+        "note": "manual coin strike (3.3): a wooden frame with a beam, the anvil block, the screw, a tray of blanks at the left, the coins tray at the right.",
+        "parts": [
+          {"name": "Post", "shape": "box", "pos": [-0.35, 0.8, 0], "size": [0.12, 1.6, 0.14], "material": "inc_wood"},
+          {"name": "Post Right", "shape": "box", "pos": [0.35, 0.8, 0], "size": [0.12, 1.6, 0.14], "material": "inc_wood"},
+          {"name": "Beam", "shape": "box", "pos": [0, 1.62, 0], "size": [0.95, 0.16, 0.18], "material": "inc_wood"},
+          {"name": "Block", "shape": "box", "pos": [0, 0.4, 0], "size": [0.45, 0.8, 0.4], "material": "inc_limestone"},
+          {"name": "Anvil Die", "shape": "cylinder", "pos": [0, 0.8, 0], "size": [0.12, 0.06, 0.12], "material": "inc_iron", "sides": 8},
+          {"name": "Screw", "shape": "cylinder", "pos": [0, 1.25, 0], "size": [0.06, 0.45, 0.06], "material": "inc_iron", "sides": 6},
+          {"name": "Blanks", "shape": "cylinder", "pos": [-0.75, 0.0, 0], "size": [0.25, 0.85, 0.25], "material": "inc_copper", "sides": 10},
+          {"name": "Tray", "shape": "box", "pos": [0.78, 0.6, 0], "size": [0.4, 0.05, 0.4], "material": "inc_wood"},
+          {"name": "Tray Leg", "shape": "box", "pos": [0.78, 0.3, 0], "size": [0.06, 0.6, 0.06], "material": "inc_wood"}
+        ]
+      },
+      "inc_strike_die": {
+        "note": "the coin strike's upper die and lever: it lifts and falls hard. Built about its rest point.",
+        "parts": [
+          {"name": "Die", "shape": "cylinder", "size": [0.13, 0.2, 0.13], "material": "inc_iron", "sides": 8},
+          {"name": "Lever", "shape": "box", "pos": [0, 0.24, 0], "size": [0.7, 0.05, 0.05], "material": "inc_iron"},
+          {"name": "Knob", "shape": "blob", "pos": [0.36, 0.24, 0], "size": [0.06, 0.06, 0.06], "material": "inc_wood"}
+        ]
+      },
+      "inc_big_bellows": {
+        "note": "the automatic bellows (3.4): a big leather body between two boards, 1.6 m. It breathes about its back edge (origin).",
+        "parts": [
+          {"name": "Body", "shape": "box", "pos": [0.8, 0.22, 0], "size": [1.6, 0.44, 0.9], "material": "inc_leather"},
+          {"name": "Board", "shape": "box", "pos": [0.8, 0.46, 0], "size": [1.7, 0.05, 1.0], "material": "inc_wood"},
+          {"name": "Rib", "shape": "box", "pos": [0.8, 0.22, 0.46], "size": [1.5, 0.04, 0.02], "material": "inc_wood", "count": 1}
+        ]
+      },
+      "inc_bellows_frame": {
+        "note": "the automatic bellows' frame: the low bed, the nozzle into a small furnace, the posts of the cam's axle, the rod.",
+        "parts": [
+          {"name": "Bed", "shape": "box", "pos": [0, 0.15, 0], "size": [2.0, 0.3, 1.1], "material": "inc_wood"},
+          {"name": "Nozzle", "shape": "cylinder", "pos": [1.0, 0.45, 0], "rot": [0, 0, -90], "size": [0.12, 0.6, 0.05], "material": "inc_iron", "sides": 6},
+          {"name": "Furnace", "shape": "cylinder", "pos": [1.95, 0, 0], "size": [0.9, 1.4, 0.6], "material": "inc_terracotta", "sides": 10},
+          {"name": "Furnace Mouth", "shape": "box", "pos": [1.95, 0.4, 0.42], "size": [0.3, 0.3, 0.1], "material": "inc_hollow"},
+          {"name": "Post", "shape": "box", "pos": [-1.25, 0.75, 0.3], "size": [0.12, 1.5, 0.12], "material": "inc_wood"},
+          {"name": "Post Back", "shape": "box", "pos": [-1.25, 0.75, -0.3], "size": [0.12, 1.5, 0.12], "material": "inc_wood"},
+          {"name": "Rod", "shape": "box", "pos": [-0.6, 1.0, 0], "rot": [0, 0, -25], "size": [1.2, 0.04, 0.04], "material": "inc_iron"}
+        ]
+      },
+      "inc_cam_wheel": {
+        "note": "the cam that works the bellows: a disc with a lobe. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Disc", "shape": "cylinder", "pos": [0, -0.05, 0], "size": [0.7, 0.1, 0.7], "material": "inc_wood", "sides": 12},
+          {"name": "Lobe", "shape": "box", "pos": [0.35, 0, 0], "size": [0.3, 0.12, 0.18], "material": "inc_iron"},
+          {"name": "Hub", "shape": "cylinder", "pos": [0, -0.1, 0], "size": [0.12, 0.2, 0.12], "material": "inc_iron", "sides": 8}
+        ]
+      },
+      "inc_hopper": {
+        "note": "ore hopper (3.4): an inverted pyramid on four legs with ore heaped in it, the trough below that takes what falls.",
+        "parts": [
+          {"name": "Bin", "shape": "cylinder", "pos": [0, 1.3, 0], "rot": [0, 45, 0], "size": [0.35, 1.0, 1.5], "material": "inc_wood", "sides": 4},
+          {"name": "Ore", "shape": "blob", "pos": [0, 2.25, 0], "size": [0.55, 0.18, 0.55], "material": "inc_verdigris", "detail": 1, "rough": 0.45},
+          {"name": "Ore Glint", "shape": "blob", "pos": [0.15, 2.32, 0.1], "size": [0.2, 0.08, 0.2], "material": "inc_copper", "detail": 1, "rough": 0.4},
+          {"name": "Leg", "shape": "cylinder", "pos": [0, 0, 0.55], "size": [0.12, 2.1, 0.1], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 1.1},
+          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.55], "size": [0.12, 2.1, 0.1], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 1.1},
+          {"name": "Spout", "shape": "box", "pos": [0, 1.22, 0], "size": [0.25, 0.16, 0.25], "material": "inc_wood"},
+          {"name": "Trough", "shape": "box", "pos": [0, 0.18, 0], "size": [1.2, 0.3, 0.5], "material": "inc_wood"},
+          {"name": "Trough Ore", "shape": "blob", "pos": [0, 0.32, 0], "size": [0.45, 0.06, 0.18], "material": "inc_verdigris", "detail": 1, "rough": 0.4}
+        ]
+      },
+      "inc_press_frame": {
+        "note": "automatic coin press (3.4): a heavy frame driven by a flywheel, the anvil block, the chute the coins slide down to the pile.",
+        "parts": [
+          {"name": "Post", "shape": "box", "pos": [-0.45, 1.0, 0], "size": [0.18, 2.0, 0.2], "material": "inc_wood"},
+          {"name": "Post Right", "shape": "box", "pos": [0.45, 1.0, 0], "size": [0.18, 2.0, 0.2], "material": "inc_wood"},
+          {"name": "Beam", "shape": "box", "pos": [0, 2.05, 0], "size": [1.2, 0.22, 0.26], "material": "inc_wood"},
+          {"name": "Block", "shape": "box", "pos": [0, 0.45, 0], "size": [0.55, 0.9, 0.5], "material": "inc_limestone"},
+          {"name": "Anvil Die", "shape": "cylinder", "pos": [0, 0.9, 0], "size": [0.14, 0.06, 0.14], "material": "inc_iron", "sides": 8},
+          {"name": "Wheel Post", "shape": "box", "pos": [-1.15, 0.7, 0], "size": [0.14, 1.4, 0.14], "material": "inc_pine_bark"},
+          {"name": "Shaft", "shape": "cylinder", "pos": [-1.15, 1.35, 0], "rot": [0, 0, -90], "size": [0.08, 1.1, 0.08], "material": "inc_iron", "sides": 6},
+          {"name": "Chute", "shape": "box", "pos": [0.75, 0.75, 0], "rot": [0, 0, -25], "size": [0.9, 0.04, 0.22], "material": "inc_copper"},
+          {"name": "Chute Side", "shape": "box", "pos": [0.75, 0.8, 0.12], "rot": [0, 0, -25], "size": [0.9, 0.1, 0.02], "material": "inc_wood"},
+          {"name": "Chute Side Back", "shape": "box", "pos": [0.75, 0.8, -0.12], "rot": [0, 0, -25], "size": [0.9, 0.1, 0.02], "material": "inc_wood"}
+        ]
+      },
+      "inc_flywheel": {
+        "note": "the press's flywheel, 1.2 m: an iron disc with spokes painted dark so it reads turning. Flat, its axle along Y.",
+        "parts": [
+          {"name": "Disc", "shape": "cylinder", "pos": [0, -0.05, 0], "size": [1.2, 0.1, 1.2], "material": "inc_iron", "sides": 16},
+          {"name": "Spoke", "shape": "box", "pos": [0, 0.055, 0], "size": [0.55, 0.012, 0.08], "material": "inc_wood", "count": 3, "layout": "ring", "radius": 0.28}
         ]
       }
     }

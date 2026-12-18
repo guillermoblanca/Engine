@@ -133,6 +133,49 @@
     ]},
     "tile_works": {"kind": "building", "footprint": [5.2, 3.6], "height": 3.2, "obstacle": 1.6, "big": true, "note": "goal of the clay age", "parts": [
       {"model": "inc_tile_works"}
+    ]},
+    "copper_vein": {"kind": "node", "footprint": [3, 2.4], "height": 2.2, "obstacle": 1.3, "note": "read by colour (verdigris, copper) and by shape (cones)", "parts": [
+      {"model": "inc_copper_vein"}
+    ]},
+    "ore_pile": {"kind": "pile", "footprint": [1.2, 1.2], "height": 0.35, "parts": [
+      {"model": "inc_ore_pile"}
+    ]},
+    "ingot_pile": {"kind": "pile", "footprint": [0.8, 0.8], "height": 0.4, "parts": [
+      {"model": "inc_ingot_pile"}
+    ]},
+    "coin_pile": {"kind": "pile", "footprint": [0.8, 0.8], "height": 0.25, "parts": [
+      {"model": "inc_coin_pile"}
+    ]},
+    "foundry": {"kind": "station", "footprint": [2.8, 1.8], "height": 2.4, "obstacle": 1.0, "note": "the star station: the furnace glows, the crucible tilts to pour, the bellows breathe", "parts": [
+      {"model": "inc_furnace", "pos": [-0.6, 0, 0]},
+      {"model": "inc_foundry_bench", "pos": [-0.1, 0, 0]},
+      {"model": "inc_glow_hot", "pos": [-0.6, 0.45, 0.48], "rot": [0, 90, 0], "motion": {"type": "flicker", "period": 1.1, "amplitude": 0.18}},
+      {"model": "inc_crucible", "pos": [0.4, 1.12, 0], "motion": {"type": "swing", "axis": [0, 0, 1], "amplitude": -30, "period": 4.0}},
+      {"model": "inc_bellows_small", "pos": [-1.55, 0.25, 0.25], "rot": [0, 30, 0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.35, "period": 1.6}}
+    ]},
+    "coin_strike": {"kind": "station", "footprint": [2.0, 0.8], "height": 1.8, "obstacle": 0.6, "note": "blank, place, strike, collect: the die falls with each click in phase 2", "parts": [
+      {"model": "inc_strike_frame"},
+      {"model": "inc_strike_die", "pos": [0, 0.86, 0], "motion": {"type": "press", "axis": [0, 1, 0], "amplitude": 0.22, "period": 1.4}}
+    ]},
+    "auto_bellows": {"kind": "machine", "footprint": [3.0, 1.2], "height": 1.6, "obstacle": 1.1, "note": "layer 2: the cam works the bellows, the furnace keeps its heat", "parts": [
+      {"model": "inc_bellows_frame"},
+      {"model": "inc_big_bellows", "pos": [-0.75, 0.3, 0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.3, "period": 2.0}},
+      {"model": "inc_cam_wheel", "pos": [-1.25, 1.35, 0.42], "rot": [90, 0, 0], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 30}},
+      {"model": "inc_glow", "pos": [1.95, 0.4, 0.4], "rot": [0, 90, 0], "motion": {"type": "flicker", "period": 0.7, "amplitude": 0.18}}
+    ]},
+    "ore_hopper": {"kind": "machine", "footprint": [1.4, 1.4], "height": 2.5, "obstacle": 0.8, "note": "layer 3: the ore drops into the trough with a rhythm", "parts": [
+      {"model": "inc_hopper"},
+      {"model": "inc_ore_lump", "pos": [0, 1.05, 0], "motion": {"type": "slide", "axis": [0, -1, 0], "amplitude": 0.75, "period": 1.2, "phase": 0.0}},
+      {"model": "inc_ore_lump", "pos": [0, 1.05, 0], "motion": {"type": "slide", "axis": [0, -1, 0], "amplitude": 0.75, "period": 1.2, "phase": 0.5}}
+    ]},
+    "coin_press": {"kind": "machine", "footprint": [3.2, 1.2], "height": 2.3, "obstacle": 1.0, "big": true, "note": "layer 2: the flywheel drives the die, the coins cascade down the chute to the pile", "parts": [
+      {"model": "inc_press_frame"},
+      {"model": "inc_strike_die", "pos": [0, 0.96, 0], "motion": {"type": "press", "axis": [0, 1, 0], "amplitude": 0.3, "period": 0.8}},
+      {"model": "inc_flywheel", "pos": [-1.7, 1.35, 0], "rot": [0, 0, 90], "motion": {"type": "spin", "axis": [0, 1, 0], "rpm": 75}},
+      {"model": "inc_coin_pile", "pos": [1.35, 0, 0], "fill": 0.8},
+      {"model": "inc_coin", "pos": [0.38, 0.95, 0], "rot": [0, 0, -25], "motion": {"type": "slide", "axis": [1, 0, 0], "amplitude": 0.85, "period": 1.6, "phase": 0.0}},
+      {"model": "inc_coin", "pos": [0.38, 0.95, 0], "rot": [0, 0, -25], "motion": {"type": "slide", "axis": [1, 0, 0], "amplitude": 0.85, "period": 1.6, "phase": 0.33}},
+      {"model": "inc_coin", "pos": [0.38, 0.95, 0], "rot": [0, 0, -25], "motion": {"type": "slide", "axis": [1, 0, 0], "amplitude": 0.85, "period": 1.6, "phase": 0.66}}
     ]}
   }
 }
