@@ -303,6 +303,12 @@ namespace GB::Incremental
 					h.ChuteSeconds = ch->value("seconds", 7.0f);
 					h.Chutes.push_back({ h.ChuteElement, "", h.ChuteSeconds });
 				}
+				if (const auto lj = j.find("luck"); lj != j.end() && lj->is_object())
+				{
+					h.FortuneMultiplier = lj->value("fortuneMultiplier", h.FortuneMultiplier);
+					h.LuckyCoins = lj->value("luckyCoins", h.LuckyCoins);
+					h.GoldenCoins = lj->value("goldenCoins", h.GoldenCoins);
+				}
 				if (const auto bj = j.find("helpers"); bj != j.end() && bj->is_object())
 				{
 					h.BotHome = bj->value("home", h.BotHome);
@@ -611,7 +617,7 @@ namespace GB::Incremental
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant",
 			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "bigDamage", "critPower", "critFell", "double", "nutSale", "logChance",
 			"smallCones", "sawPlanks", "beatPower", "streakBonus",
-			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry" };
+			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry", "luckyCoin", "fortune", "golden" };
 		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";
 		std::set<std::string> trees;
 		for (const PerkTree& t : h.Trees)
@@ -642,6 +648,7 @@ namespace GB::Incremental
 		}
 		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
 		if (!h.CrackElement.empty() && (!FindElement(h.CrackElement) || h.CrackHealth <= 0.0f || h.CrackOutputPer < 1)) return "hands.json: cracking needs a known element, health and output";
+		if (h.FortuneMultiplier < 1.0f || h.LuckyCoins < 1 || h.GoldenCoins < 1) return "hands.json: luck needs a fortune x >= 1 and positive coins";
 		if (!Econ.FindGoal(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
 			return "hands.json: helpers need a home goal, speed, damage, interval, reach and carry";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";

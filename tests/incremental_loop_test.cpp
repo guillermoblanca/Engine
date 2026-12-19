@@ -286,6 +286,27 @@ int GBTest_incremental_loop(int argc, char** argv)
 	// propuesta-mejoras-mano.md 1-3 and 6: cones and pine nuts, the chute, Golpe a tiempo, the keystones
 	{
 		{
+			// luck (plan-serreria 7): the Suerte branch; with a roll under the chance, a coin in the bark, a fortune strike, a golden pine
+			Game l;
+			l.Start(content, content.Layout);
+			l.Stock["coin"] = 1000;
+			Expect(l.Buy("clover") && l.Buy("fortune_strike") && l.Buy("golden_pine"), "the Suerte branch: Trebol, Golpe de fortuna, Pino dorado");
+			int pine = -1;
+			for (size_t i = 0; i < l.Nodes.size(); ++i) if (l.Nodes[i].Element == "pine" && l.CanStrike(static_cast<int>(i))) { pine = static_cast<int>(i); break; }
+			const int coins = l.Count("coin");
+			LuckRolls none;
+			const StrikeResult plain = l.Strike(pine, 0.99f, 0.99f, 1.0f, 1.0f, 1.0f, none);
+			l.Nodes[static_cast<size_t>(pine)].Health = plain.Damage * 2.0f;   // a x5 strike fells what two plain ones would
+			LuckRolls lucky;
+			lucky.Fortune = 0.0f;
+			lucky.Coin = 0.0f;
+			lucky.Golden = 0.0f;
+			const StrikeResult r = l.Strike(pine, 0.99f, 0.99f, 1.0f, 1.0f, 1.0f, lucky);
+			Expect(!plain.Fortune && r.Fortune && r.Damage == plain.Damage * content.Hand.FortuneMultiplier, "a fortune strike does x5");
+			Expect(r.Finished && r.Golden && l.Count("coin") == coins + content.Hand.LuckyCoins + content.Hand.GoldenCoins, "a coin in the bark and a golden pine's coins");
+			std::printf("luck: x%.0f fortune strike felled it; +%d + %d coins\n", content.Hand.FortuneMultiplier, content.Hand.LuckyCoins, content.Hand.GoldenCoins);
+		}
+		{
 			// the wooden automatons (plan-serreria 6): their tree opens with the water saw; one of each, then ten minutes alone
 			Game r;
 			r.Start(content, content.Layout);

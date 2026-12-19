@@ -211,6 +211,9 @@ namespace GB::Incremental
 		// the log chute: logs dropped at its mouth reach the log pile after ChuteSeconds
 		std::string ChuteElement;
 		float ChuteSeconds = 7.0f;
+		// luck (plan-serreria 7): a fortune strike's x, the coins of a lucky strike, a golden pine's coins
+		float FortuneMultiplier = 5.0f;
+		int LuckyCoins = 1, GoldenCoins = 25;
 		// the wooden automatons (plan-serreria 6): bought in their tree; they walk straight from the home site
 		std::string BotHome = "workbench";
 		float BotSpeed = 1.3f, BotDamage = 2.0f, BotInterval = 1.2f, BotReach = 1.2f, BotPlantSeconds = 2.0f;

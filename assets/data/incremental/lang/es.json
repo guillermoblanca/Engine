@@ -172,7 +172,15 @@
     "Automatons: {0} -> {1}": "Autómatas: {0} -> {1}",
     "Each one fells a pine in {0} s": "Cada uno tala un pino en {0} s",
     "An automaton fells a pine in {0} s -> {1} s": "Un autómata tala un pino en {0} s -> {1} s",
-    "Automaton speed: {0} m/s -> {1} m/s": "Velocidad de los autómatas: {0} m/s -> {1} m/s"
+    "Automaton speed: {0} m/s -> {1} m/s": "Velocidad de los autómatas: {0} m/s -> {1} m/s",
+    "lucky coin per strike": "golpes con moneda",
+    "fortune strike chance": "golpes de fortuna",
+    "golden pine chance": "pinos dorados",
+    "Fortune strike! x{0}": "¡Golpe de fortuna! x{0}",
+    "Golden pine! +{0} coins": "¡Pino dorado! +{0} monedas",
+    "A coin in the bark: {0} % -> {1} % of strikes (+{2})": "Moneda en la corteza: {0} % -> {1} % de los golpes (+{2})",
+    "Fortune strike (x{0}): {1} % -> {2} % of strikes": "Golpe de fortuna (x{0}): {1} % -> {2} % de los golpes",
+    "Golden pine (+{0} coins): {1} % -> {2} % of pines": "Pino dorado (+{0} monedas): {1} % -> {2} % de los pinos"
   },
   "names": {
     "goal": {
@@ -329,7 +337,8 @@
       "chain": "Cadena",
       "motor": "Motor",
       "crew": "Cuadrilla",
-      "gears": "Mecánica"
+      "gears": "Mecánica",
+      "luck": "Suerte"
     },
     "perk": {
       "strong_arm": "Brazo fuerte",
@@ -389,7 +398,10 @@
       "bot_planter": "Autómata plantador",
       "bot_blade": "Hacha de autómata",
       "bot_gears": "Engranajes",
-      "bot_basket": "Cesto grande"
+      "bot_basket": "Cesto grande",
+      "clover": "Trébol",
+      "fortune_strike": "Golpe de fortuna",
+      "golden_pine": "Pino dorado"
     },
     "tree": {
       "lumberjack": "Leñador",
@@ -398,7 +410,8 @@
       "hand_saw": "Sierra de mano",
       "chainsaw": "Sierra mecánica",
       "tools": "Herramientas",
-      "bots": "Autómatas"
+      "bots": "Autómatas",
+      "luck": "Suerte"
     }
   }
 }

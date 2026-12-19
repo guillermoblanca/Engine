@@ -99,6 +99,9 @@ namespace GB::Incremental
 		s.NutSale = 1.0f + sum["nutSale"];
 		s.BeatPower = sum["beatPower"];
 		s.StreakBonus = sum["streakBonus"];
+		s.LuckyCoin = std::clamp(sum["luckyCoin"], 0.0f, 1.0f);
+		s.Fortune = std::clamp(sum["fortune"], 0.0f, 1.0f);
+		s.Golden = std::clamp(sum["golden"], 0.0f, 1.0f);
 		s.Fellers = static_cast<int>(std::lround(sum["fellers"]));
 		s.Carriers = static_cast<int>(std::lround(sum["carriers"]));
 		s.Planters = static_cast<int>(std::lround(sum["planters"]));
@@ -126,7 +129,7 @@ namespace GB::Incremental
 		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing;
 	}
 
-	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll, float bonusRoll)
+	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll, float bonusRoll, const LuckRolls& luck)
 	{
 		StrikeResult r;
 		if (!CanStrike(node)) return r;
@@ -135,7 +138,16 @@ namespace GB::Incremental
 		r.Struck = true;
 		r.Crit = critRoll < s.Crit;
 		r.Damage = s.Damage * (r.Crit ? s.CritPower : 1.0f) * multiplier * (bonusRoll < s.Double ? 2.0f : 1.0f) * (n.Rule->Big ? s.Big : 1.0f);
+		// luck: Golpe de fortuna, Trebol (a coin in the bark)
+		r.Fortune = luck.Fortune < s.Fortune;
+		if (r.Fortune) r.Damage *= Data->Hand.FortuneMultiplier;
 		if (r.Crit && s.CritFell) r.Damage = std::max(r.Damage, n.Health);   // Golpe de gracia
+		if (luck.Coin < s.LuckyCoin)
+		{
+			Stock["coin"] += Data->Hand.LuckyCoins;
+			CoinsEarned += Data->Hand.LuckyCoins;
+			r.Gained["coin"] += Data->Hand.LuckyCoins;
+		}
 		++TotalStrikes;
 		n.Shake = 0.25f;
 		n.Health -= r.Damage;
@@ -150,6 +162,14 @@ namespace GB::Incremental
 			return r;
 		}
 		Fell(node, seedRoll, bonusRoll, r);
+		// Pino dorado: the pine was golden
+		if (luck.Golden < s.Golden)
+		{
+			r.Golden = true;
+			Stock["coin"] += Data->Hand.GoldenCoins;
+			CoinsEarned += Data->Hand.GoldenCoins;
+			r.Gained["coin"] += Data->Hand.GoldenCoins;
+		}
 		// Derribo en cadena: it takes down its nearest standing neighbour with it
 		if (chainRoll < s.Chain)
 		{

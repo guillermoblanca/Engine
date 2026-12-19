@@ -493,7 +493,7 @@ private:
 			g.Stock["seed"] = 2;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "axe"; g.CarriedLogs = 0; }
 		}
-		else if (state == "bench" || state == "panel" || state == "graph" || state == "tools" || state == "lumberjack" || state == "sawtab" || state == "chainsawtab" || state == "botstab")
+		else if (state == "bench" || state == "panel" || state == "graph" || state == "tools" || state == "lumberjack" || state == "sawtab" || state == "chainsawtab" || state == "botstab" || state == "lucktab")
 		{
 			for (size_t i = 0; i < g.Sites.size() && i < 2; ++i) { g.Sites[i].Built = true; g.Sites[i].Delivered = g.Sites[i].Target->Amount; }
 			if (g.Sites.size() > 2) g.Sites[2].Delivered = 12;
@@ -519,6 +519,7 @@ private:
 				m_PerkFocus = "deep_cut";
 			}
 			if (state == "sawtab") { g.Owned.insert("axe"); g.ToolId = "axe"; m_PanelTab = 1; m_GroupTree = "hand_saw"; m_PerkFocus = ""; }
+			if (state == "lucktab") { m_PanelTab = 3; m_PerkFocus = "fortune_strike"; g.Stock["coin"] = 60; g.PerkLevel["clover"] = 2; }
 			if (state == "botstab") { for (SiteInstance& st : g.Sites) st.Built = st.Target->Id != "log_chute_high" && st.Target->Id != "log_flume"; m_PanelTab = 2; m_PerkFocus = "bot_feller"; g.Stock["coin"] = 300; g.PerkLevel["bot_carrier"] = 1; }
 			if (state == "chainsawtab") { m_PanelTab = 1; m_GroupTree = "chainsaw"; m_PerkFocus = "row_felling"; }
 			if (state == "graph")
@@ -1055,7 +1056,13 @@ private:
 			material = n.Rule->Material;
 			const int chained = m_Game.ChainFelled;
 			mult = m_Game.Timed(perfect);
-			r = m_Game.Strike(t.Index, roll(m_Rng), roll(m_Rng), mult, roll(m_Rng), roll(m_Rng));
+			LuckRolls luck;
+			luck.Fortune = roll(m_Rng);
+			luck.Coin = roll(m_Rng);
+			luck.Golden = roll(m_Rng);
+			r = m_Game.Strike(t.Index, roll(m_Rng), roll(m_Rng), mult, roll(m_Rng), roll(m_Rng), luck);
+			if (r.Fortune) AddFloater(m_Lang.Text("Fortune strike! x{0}", m_Lang.Num(m_Content.Hand.FortuneMultiplier, 0)), Rgba(240, 200, 90), true);
+			if (r.Golden) { AddFloater(m_Lang.Text("Golden pine! +{0} coins", m_Content.Hand.GoldenCoins), Rgba(255, 215, 80), true); PlaySound("step_stone", 1.6f, 1.0f); }
 			if (m_Game.ChainFelled > chained) AddFloater(m_Lang.Text("Chain fell!"), Rgba(255, 170, 90), true);
 		}
 		else if (t.What == Target::Kind::Node && m_Game.CanSaw(t.Index))
@@ -1580,7 +1587,8 @@ private:
 			{ "crit", "critical chance" }, { "seed", "extra seed chance" }, { "grow", "growing speed" }, { "sale", "coins at the box" }, { "plankSale", "plank price" },
 			{ "nutSale", "pine nut price" }, { "crack", "cracking damage" }, { "chain", "chain felling" }, { "bigDamage", "on big pines" }, { "double", "double strike" },
 			{ "logChance", "extra log chance" }, { "smallCones", "cone from a small pine" }, { "beatPower", "on the beat" }, { "streakBonus", "per strike in a row" },
-			{ "botSpeed", "automaton speed" }, { "botDamage", "automaton strike" } };
+			{ "botSpeed", "automaton speed" }, { "botDamage", "automaton strike" }, { "luckyCoin", "lucky coin per strike" }, { "fortune", "fortune strike chance" },
+			{ "golden", "golden pine chance" } };
 		static const std::map<std::string, const char*> count{ { "carryLog", "log in the arms" }, { "carryPlank", "planks in the arms" }, { "cones", "cone per big pine" },
 			{ "streak", "strike in a row" }, { "sawPlanks", "plank per log" }, { "base", "base damage" }, { "critPower", "x on a critical" },
 			{ "fellers", "felling automaton" }, { "carriers", "carrying automaton" }, { "planters", "planting automaton" }, { "botCarry", "log a carrier takes" } };
@@ -1598,7 +1606,7 @@ private:
 	std::string ShortTag(const Perk& p) const
 	{
 		static const std::set<std::string> fraction{ "damage", "speed", "walk", "carry", "crit", "seed", "grow", "sale", "plankSale", "nutSale", "crack", "chain", "bigDamage",
-			"double", "logChance", "smallCones", "beatPower", "streakBonus", "botSpeed", "botDamage" };
+			"double", "logChance", "smallCones", "beatPower", "streakBonus", "botSpeed", "botDamage", "luckyCoin", "fortune", "golden" };
 		std::string out;
 		for (const auto& [stat, v] : p.Effects)
 		{
@@ -1672,6 +1680,12 @@ private:
 			parts.push_back(m_Lang.Text("Critical strike: x{0} -> x{1}", m_Lang.Num(now.CritPower, 0), m_Lang.Num(next.CritPower, 0)));
 		if (p.Effects.count("critFell"))
 			parts.push_back(m_Lang.Text("A critical strike fells the pine (or saws the log) at once"));
+		if (p.Effects.count("luckyCoin"))
+			parts.push_back(m_Lang.Text("A coin in the bark: {0} % -> {1} % of strikes (+{2})", Pct(now.LuckyCoin), Pct(next.LuckyCoin), m_Content.Hand.LuckyCoins));
+		if (p.Effects.count("fortune"))
+			parts.push_back(m_Lang.Text("Fortune strike (x{0}): {1} % -> {2} % of strikes", m_Lang.Num(m_Content.Hand.FortuneMultiplier, 0), Pct(now.Fortune), Pct(next.Fortune)));
+		if (p.Effects.count("golden"))
+			parts.push_back(m_Lang.Text("Golden pine (+{0} coins): {1} % -> {2} % of pines", m_Content.Hand.GoldenCoins, Pct(now.Golden), Pct(next.Golden)));
 		if (p.Effects.count("double"))
 			parts.push_back(m_Lang.Text("A strike counts double: {0} % -> {1} %", pct(now.Double, next.Double).first, pct(now.Double, next.Double).second));
 		if (p.Effects.count("logChance"))
@@ -1844,8 +1858,9 @@ private:
 		if (tree)
 			for (; i < tree->Branches.size(); ++i)
 				if (tree->Branches[i] == branch) break;
-		switch (i % 4)
+		switch (i % 5)
 		{
+		case 4: return Rgba(236, 196, 80, alpha);
 		case 0: return Rgba(192, 91, 46, alpha);
 		case 1: return Rgba(47, 168, 160, alpha);
 		case 2: return Rgba(196, 164, 64, alpha);

@@ -15,6 +15,8 @@
   "cracking": { "element": "nut_stone", "input": "cone", "output": "nut", "health": 9, "outputPer": 1 },
   "_chute": "the log chute: logs dropped at its mouth reach the log pile after seconds",
   "chute": { "element": "log_chute", "seconds": 7 },
+  "_luck": "luck (plan-serreria 7, Guille 2026-12-19: the luck mechanic): the Suerte branch of Lenador buys the chances; a fortune strike does fortuneMultiplier, a lucky strike finds luckyCoins, a golden pine pays goldenCoins when it falls",
+  "luck": { "fortuneMultiplier": 5, "luckyCoins": 1, "goldenCoins": 25 },
   "_helpers": "the wooden automatons (plan-serreria 6, Guille 2026-12-19: little robots that fell, carry and plant): bought and improved in their tree (bots, open after the water saw); they walk straight from home at speed m/s; a feller strikes damage every interval s; a carrier takes carry logs to the nearest built chute or the home pile; a planter plants a stump in plantSeconds when there are seeds",
   "helpers": { "home": "workbench", "speed": 1.3, "damage": 2, "interval": 1.2, "reach": 1.2, "plantSeconds": 2, "carry": 1 },
   "_higherChutes": "the chutes by height (plan-serreria 5, Guille 2026-12-19): each rolls its logs into the mouth of the chute below (to), which takes them on to the pile",
@@ -64,7 +66,8 @@
       { "id": "axe",        "tool": "axe",      "group": "tools", "branches": [ "edge", "handle", "heads" ],          "branchLabels": { "edge": [-4.6, 0.2], "handle": [4.6, 0.2], "heads": [-2.7, 2.5] } },
       { "id": "hand_saw",   "tool": "hand_saw", "group": "tools", "branches": [ "teeth", "yield" ],                   "branchLabels": { "teeth": [-4.6, 0.2], "yield": [4.6, 0.2] } },
       { "id": "bots",       "tool": "",         "after": "water_saw", "branches": [ "crew", "gears" ], "branchLabels": { "crew": [-4.2, -0.6], "gears": [-4.2, 1.4] } },
-      { "id": "chainsaw",   "tool": "chainsaw", "group": "tools", "branches": [ "chain", "motor" ],                   "branchLabels": { "chain": [-4.6, 0.2], "motor": [4.6, 0.2] } }
+      { "id": "chainsaw",   "tool": "chainsaw", "group": "tools", "branches": [ "chain", "motor" ],                   "branchLabels": { "chain": [-4.6, 0.2], "motor": [4.6, 0.2] } },
+      { "id": "luck",       "tool": "",         "branches": [ "luck" ], "branchLabels": { "luck": [-2.2, -2.8] } }
     ],
     "list": [
       { "id": "light_step",     "tree": "lumberjack", "branch": "legs",   "resource": "coin", "cost": 6,   "levels": 8, "pos": [-1.5, -1.0], "effects": { "walk": 0.08 } },
@@ -84,6 +87,9 @@
       { "id": "roasted_nuts",   "tree": "lumberjack", "branch": "trade",  "resource": "coin", "cost": 20,  "levels": 4, "pos": [3.3, 0.9],    "requires": "haggler", "effects": { "nutSale": 0.25 } },
       { "id": "planed_planks",  "tree": "lumberjack", "branch": "trade",  "resource": "coin", "cost": 20,  "levels": 5, "pos": [1.6, 2.6],    "requires": "haggler", "requiresLevel": 2, "effects": { "plankSale": 0.1 } },
       { "id": "merchant_eye",   "tree": "lumberjack", "branch": "trade",  "resource": "coin", "cost": 150, "levels": 1, "pos": [3.4, 2.4],    "requires": "planed_planks", "requiresLevel": 2, "keystone": true, "effects": { "plankSale": 1.0 } },
+      { "id": "clover",         "tree": "luck", "branch": "luck",   "resource": "coin", "cost": 15,  "levels": 5, "pos": [0.0, -1.4],    "effects": { "luckyCoin": 0.04 } },
+      { "id": "fortune_strike", "tree": "luck", "branch": "luck",   "resource": "coin", "cost": 25,  "levels": 5, "pos": [0.0, -2.8],    "requires": "clover", "effects": { "fortune": 0.03 } },
+      { "id": "golden_pine",    "tree": "luck", "branch": "luck",   "resource": "coin", "cost": 40,  "levels": 5, "pos": [0.0, -4.2],    "requires": "fortune_strike", "effects": { "golden": 0.02 } },
 
       { "id": "strong_arm",     "tree": "hands", "branch": "strength", "resource": "coin", "cost": 6,   "levels": 5, "growth": 2.5, "pos": [-1.5, -0.9], "effects": { "damage": 0.3 } },
       { "id": "keen_ear",       "tree": "hands", "branch": "strength", "resource": "coin", "cost": 20,  "levels": 3, "pos": [-1.4, -2.5], "requires": "strong_arm", "requiresLevel": 2, "effects": { "crit": 0.1 } },

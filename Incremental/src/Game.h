@@ -75,6 +75,9 @@ namespace GB::Incremental
 		float NutSale = 1.0f;     // the pine nuts' price at the box (x)
 		float BeatPower = 0.0f;   // more x on the beat
 		float StreakBonus = 0.0f; // more per strike in a row
+		float LuckyCoin = 0.0f;   // chance a strike finds a coin
+		float Fortune = 0.0f;     // chance of a fortune strike (x FortuneMultiplier)
+		float Golden = 0.0f;      // chance a felled pine is golden (GoldenCoins)
 		int Fellers = 0, Carriers = 0, Planters = 0;   // the automatons bought
 		float BotSpeed = 1.3f, BotDamage = 2.0f;       // m/s, per strike
 		int BotCarry = 1;                              // logs a carrier takes
@@ -96,8 +99,15 @@ namespace GB::Incremental
 	struct StrikeResult
 	{
 		bool Struck = false, Crit = false, Finished = false;
+		bool Fortune = false, Golden = false;   // luck: a fortune strike, a golden pine
 		float Damage = 0.0f;
 		std::map<std::string, int> Gained;   // into the stock (seeds, flint, planks); a felled pine's logs lie on the ground instead
+	};
+
+	// The luck rolls of a strike, each in [0, 1) (1: no luck), independent of the others.
+	struct LuckRolls
+	{
+		float Fortune = 1.0f, Coin = 1.0f, Golden = 1.0f;
 	};
 
 	struct PerkOffer
@@ -129,7 +139,7 @@ namespace GB::Incremental
 		bool CanStrike(int node) const;
 		// critRoll, seedRoll and chainRoll in [0, 1); multiplier: Golpe a tiempo's (Timed)
 		// bonusRoll: Golpe doble, one more log, a small pine's cone
-		StrikeResult Strike(int node, float critRoll, float seedRoll, float multiplier = 1.0f, float chainRoll = 1.0f, float bonusRoll = 1.0f);
+		StrikeResult Strike(int node, float critRoll, float seedRoll, float multiplier = 1.0f, float chainRoll = 1.0f, float bonusRoll = 1.0f, const LuckRolls& luck = {});
 		// The hand saw on a lying log: its planks into the arms once sawn.
 		const Tool* SawTool() const;
 		bool CanSaw(int node) const;
