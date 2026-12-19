@@ -67,7 +67,7 @@ namespace
 int GBTest_incremental_data(int argc, char** argv)
 {
 	using namespace GB::Incremental;
-	const std::string dir = argc > 1 ? argv[1] : DefaultContentDir();
+	const std::string dir = argc > 1 && std::string(argv[1]).rfind("--", 0) != 0 ? argv[1] : DefaultContentDir();
 
 	Content content;
 	const std::string error = content.Load(dir);
@@ -112,6 +112,99 @@ int GBTest_incremental_data(int argc, char** argv)
 	Expect(groundAt(spawn) > sea + 0.05f && groundAt(spawn) < sea + 1.5f, "the spawn is on the cove's sand (" + std::to_string(groundAt(spawn)) + " m)");
 	for (const Placement& p : content.Layout)
 		Expect(IslandHeight(is, p.X, p.Z) > sea + 0.2f, p.Element + " at plan (" + std::to_string(p.X) + ", " + std::to_string(-p.Z) + ") stands on land");
+
+	// nothing floats (plan-isla-referencia phase 2): every element of the island, the layout's and the features' (cave mouths, rubble,
+	// pillars), measured on the game's own ground (the terrain the game builds and stands everything on, with its roughness and bumps).
+	// The game stands an element with its base (y 0 of its models) on the ground at its centre, so a corner of its footprint whose ground
+	// lies more than 0.25 m below the base floats; a rigid prop more than 0.35 m above it is buried. Rocks and plants may sink into a slope
+	// (that is how they sit) and plants are measured on their trunk, not their crown.
+	{
+		const IslandGround real = BuildIslandGround(is);
+		auto realAt = [&](glm::vec2 world) { return real.TerrainPtr->GetHeight(world.x, world.y); };
+		// --ground <file>: the game's heights as raw floats (resolution^2, row by row from the map's min corner) for the layout tools
+		// (Incremental/tools/hmap.py --ground), so they measure on this ground and not on their own port of it
+		for (int i = 1; i + 1 < argc; ++i)
+			if (std::string(argv[i]) == "--ground")
+				if (FILE* f = std::fopen(argv[i + 1], "wb"))
+				{
+					const GB::Heightmap& hm = real.TerrainPtr->GetHeightmap();
+					for (uint32_t j = 0; j < hm.GetResolution(); ++j)
+						for (uint32_t k = 0; k < hm.GetResolution(); ++k) { const float h = hm.At(k, j); std::fwrite(&h, sizeof h, 1, f); }
+					std::fclose(f);
+				}
+		// built on posts or piles: the dock and the pier stand in the water on their piles, the chutes' mouths on their trestles (the
+		// trestles reach the ground: AddChuteLine), the lighthouse ruin on its rocks; the water saw straddles its stream, its wheel in the bed
+		const std::set<std::string> onPosts{ "dock", "pier", "boat", "log_chute", "log_chute_high", "water_saw" };
+		const std::set<std::string> plants{ "pine", "pine_big", "pine_young", "pine_sprout", "pine_stump", "shrub", "cypress", "olive" };
+		const std::set<std::string> natural{ "rock", "stone_rock", "rock_mound", "cliff", "cave_mouth", "rubble_pass", "clay_pit" };
+		std::vector<Placement> all = content.Layout;
+		const std::vector<Placement> features = FeaturePlacements(content, [&](float x, float z) { return realAt({ x, z }); });
+		all.insert(all.end(), features.begin(), features.end());
+		std::map<std::string, int> floating;
+		int measured = 0;
+		for (const Placement& p : all)
+		{
+			const Element* e = content.FindElement(p.Element);
+			if (!e || onPosts.count(p.Element)) continue;
+			// the game draws the nodes at their scale and the piles, stalls and goal sites at 1 (IncrementalApp BuildElements, UpdateSceneObjects)
+			bool unit = p.Element == "log_pile" || p.Element == "plank_pile" || p.Element == content.Econ.SaleElement || p.Element == content.Hand.CrackElement;
+			for (const Goal& g : content.Econ.Goals) unit |= g.Unlocks == p.Element || g.Replaces == p.Element;
+			const float scale = unit && !content.Hand.FindNode(p.Element) ? 1.0f : p.Scale;
+			const bool plant = plants.count(p.Element) > 0, sinks = plant || natural.count(p.Element) > 0;
+			const glm::vec2 half = 0.5f * scale * (plant ? glm::vec2(0.8f) : e->Footprint);
+			const float yaw = glm::radians(p.Yaw);
+			const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };   // world (x, z) of the local X and Z axes
+			const float base = StandHeight(*e, { p.X, p.Z }, p.Yaw, scale, [&](float x, float z) { return realAt({ x, z }); });
+			float low = base, high = base;
+			for (int i = 0; i < 4; ++i)
+			{
+				const glm::vec2 c = glm::vec2(p.X, p.Z) + ax * (half.x * (i & 1 ? 1.0f : -1.0f)) + az * (half.y * (i & 2 ? 1.0f : -1.0f));
+				const float h = realAt(c);
+				low = std::min(low, h);
+				high = std::max(high, h);
+			}
+			++measured;
+			// a rock or heap that sits low may sink, but not out of sight: at most half its height under its centre's ground
+			const float sunk = realAt({ p.X, p.Z }) - base;
+			if (e->SitsLow && sunk > 0.5f * e->Height * scale)
+			{
+				++floating[p.Element + " sunk"];
+				Expect(false, p.Element + " at plan (" + std::to_string(p.X) + ", " + std::to_string(-p.Z) + ") sinks " + std::to_string(sunk) + " m into the slope (more than half its height)");
+				continue;
+			}
+			const bool floats = base - low > 0.25f, buried = !sinks && high - base > 0.35f;
+			if (!floats && !buried) continue;
+			++floating[p.Element + (floats ? " floating" : " buried")];
+			char what[200];
+			std::snprintf(what, sizeof what, "%s (%s) at plan (%.1f, %.1f) stands on the ground: %s %.2f m", p.Element.c_str(), p.Zone.empty() ? "feature" : p.Zone.c_str(),
+				p.X, -p.Z, floats ? "a corner floats" : "a corner is buried", floats ? base - low : high - base);
+			Expect(false, what);
+		}
+		// the stakes of a goal's site before it is built (UpdateSceneObjects: pile_marker scaled to the footprint's longer side), and the
+		// building rising on them: each stake on the ground
+		for (const Placement& p : content.Layout)
+		{
+			const Goal* goal = nullptr;
+			for (const Goal& g : content.Econ.Goals) if (g.Unlocks == p.Element && g.Replaces.empty() && !g.Placed) goal = &g;
+			const Element* e = content.FindElement(p.Element);
+			const Element* marker = content.FindElement("pile_marker");
+			if (!goal || !e || !marker || onPosts.count(p.Element)) continue;
+			const float half = 0.5f * marker->Footprint.x * std::max(e->Footprint.x, e->Footprint.y) / 2.4f, base = realAt({ p.X, p.Z });
+			const float yaw = glm::radians(p.Yaw);
+			const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };
+			float low = base;
+			for (int i = 0; i < 4; ++i) low = std::min(low, realAt(glm::vec2(p.X, p.Z) + ax * (half * (i & 1 ? 1.0f : -1.0f)) + az * (half * (i & 2 ? 1.0f : -1.0f))));
+			++measured;
+			if (base - low > 0.25f)
+			{
+				++floating["site stakes of " + p.Element + " floating"];
+				Expect(false, "the site stakes of " + p.Element + " stand on the ground (a corner floats " + std::to_string(base - low) + " m)");
+			}
+		}
+		std::string summary;
+		for (const auto& [k, n] : floating) summary += " " + k + " x" + std::to_string(n);
+		std::printf("grounded: %d elements measured on the game's ground; floating or buried:%s\n", measured, summary.empty() ? " none" : summary.c_str());
+	}
 
 	// the paths: walkable, at most maxGrade measured on the ground every half metre (the zigzag of the slope, the stairs of the summit)
 	for (const Path& path : is.Paths)

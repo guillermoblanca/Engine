@@ -20,10 +20,12 @@ def part(model, pos=(0, 0, 0), rot=(0, 0, 0), motion=None, fill=None):
     if motion: d["motion"] = motion
     return d
 
-def E(kind, footprint, height, parts, obstacle=0.0, big=False, note=""):
+def E(kind, footprint, height, parts, obstacle=0.0, big=False, note="", sits_low=False):
     d = {"kind": kind, "footprint": footprint, "height": height}
     if obstacle: d["obstacle"] = obstacle
     if big: d["big"] = True
+    # rocks and heaps: the game stands them on the lowest ground under the footprint, sunk into a slope (Elements.h StandHeight)
+    if sits_low: d["sitsLow"] = True
     if note: d["note"] = note
     d["parts"] = parts
     return d

@@ -1,5 +1,7 @@
 #pragma once
 #include <glm/glm.hpp>
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -44,6 +46,7 @@ namespace GB::Incremental
 		float Height = 1.0f;              // metres, for framing and the look-at
 		float Obstacle = 0.0f;            // radius the player cannot walk through (0 = walkable)
 		bool Big = false;                 // a big machine or building: 40 primitives instead of 24 (rule 1)
+		bool SitsLow = false;             // a rock or a heap: stands on the lowest ground under its footprint, sunk into a slope (StandHeight)
 		std::vector<ElementPart> Parts;
 		bool Moves() const;
 	};
@@ -55,6 +58,25 @@ namespace GB::Incremental
 		float Yaw = 0.0f, Scale = 1.0f;   // yaw in degrees about +Y (world)
 		float Fill = -1.0f;               // < 0: the parts' own
 	};
+
+	// The height the game stands an element at, on `ground(x, z)` (world metres): the ground at its centre, where the base of its models
+	// goes; an element that sits low (rocks, heaps) takes the lowest ground under its centre and the four corners of its footprint instead,
+	// so it sinks into a slope rather than float over its low side (plan-isla-referencia phase 2: nothing floats).
+	template <class Ground>
+	float StandHeight(const Element& e, glm::vec2 worldXZ, float yawDegrees, float scale, Ground&& ground)
+	{
+		float h = ground(worldXZ.x, worldXZ.y);
+		if (!e.SitsLow) return h;
+		const float yaw = glm::radians(yawDegrees);
+		const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };   // world (x, z) of the local X and Z axes
+		const glm::vec2 half = 0.5f * scale * e.Footprint;
+		for (int i = 0; i < 4; ++i)
+		{
+			const glm::vec2 c = worldXZ + ax * (half.x * (i & 1 ? 1.0f : -1.0f)) + az * (half.y * (i & 2 ? 1.0f : -1.0f));
+			h = std::min(h, ground(c.x, c.y));
+		}
+		return h;
+	}
 
 	// The motion's transform at time t (seconds) of a running part; identity when still or not running.
 	glm::mat4 MotionMatrix(const Motion& motion, float t, bool running = true);

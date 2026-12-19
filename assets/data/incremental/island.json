@@ -38,7 +38,13 @@
     {"id": "cumbre", "center": [-18.0, 68.8], "radii": [14.25, 9.6], "rot": 0, "height": 14.0, "edge": 1.6, "opens": "hito5", "note": "Z7 the summit: forge, silica sand, glassworks, the glass cave"},
     {"id": "cuspide", "center": [-18.0, 74.8], "radii": [4.5, 3.0], "rot": 0, "height": 16.0, "edge": 3.5, "opens": "hito5", "note": "the top: only the bench looking at the sea (easter egg)"},
     {"id": "otra_costa", "center": [3.0, 79.0], "radii": [18.0, 4.2], "rot": -8, "height": 0.4, "height2": 1.6, "axis": 270, "edge": 5.0, "beach": true, "opens": "hito4", "note": "the other coast: natural pier, the village's harbour"},
-    {"id": "faro", "center": [34.5, 76.0], "radii": [4.5, 3.0], "rot": 20, "height": 3.0, "edge": 2.0, "island": true, "opens": "hito5", "note": "the lighthouse rocks: a ledge off the far coast, joined by the breakwater of hito 5"}
+    {"id": "faro", "center": [34.5, 76.0], "radii": [5.4, 3.8], "rot": 20, "height": 3.0, "edge": 2.0, "island": true, "opens": "hito5", "note": "the lighthouse rocks: a ledge off the far coast, joined by the breakwater of hito 5"},
+    {"id": "rellano_hito3", "shape": "rect", "center": [7.5, 43.6], "half": [2.4, 1.6], "rot": 145, "corner": 0.3, "height": 11.0, "edge": 0.6, "rough": 0.2, "opens": "", "note": "landing (plan-isla-referencia phase 2, nothing floats): the pass of hito 3 is a narrow gate with drops on both sides; a flat landing at the path's grade, as wide as the rubble (its obstacle still closes it), so the heap lies on ground"},
+    {"id": "rellano_hito4", "shape": "rect", "center": [10.88, 64.12], "half": [2.4, 1.6], "rot": 117, "corner": 0.3, "height": 12.04, "edge": 0.6, "rough": 0.2, "opens": "", "note": "landing (plan-isla-referencia phase 2, nothing floats): the pass of hito 4, as rellano_hito3"},
+    {"id": "rellano_hito5", "shape": "rect", "center": [1.5, 65.2], "half": [2.4, 1.6], "rot": -120, "corner": 0.3, "height": 13.2, "edge": 0.6, "rough": 0.2, "opens": "", "note": "landing (plan-isla-referencia phase 2, nothing floats): the pass of hito 5, as rellano_hito3"},
+    {"id": "rellano_ruina_este", "shape": "rect", "center": [24.6, 64.6], "half": [2.5, 2.5], "rot": 0, "corner": 0.6, "height": 9.4, "edge": 1.2, "rough": 0.3, "opens": "", "note": "landing (plan-isla-referencia phase 2, nothing floats): the descent is a 30 % slope between its zigzags: a terrace for a fallen house of the old village"},
+    {"id": "rellano_ruina_oeste", "shape": "rect", "center": [8.2, 68.3], "half": [1.9, 1.9], "rot": 30, "corner": 0.5, "height": 8.5, "edge": 0.8, "rough": 0.3, "opens": "", "note": "landing (plan-isla-referencia phase 2, nothing floats): a terrace for a fallen house, west of the zigzag"},
+    {"id": "rellano_costa_oeste", "shape": "rect", "center": [-7.5, 80.5], "half": [2.5, 2.5], "rot": 0, "corner": 0.6, "height": 0.8, "edge": 1.5, "rough": 0.3, "opens": "", "note": "landing (plan-isla-referencia phase 2, nothing floats): a level plot on the other coast for a fallen house of the harbour"}
   ],
   "_paths": "the walked routes, each a polyline of [x, y, height]: carved into the ground width metres wide with a shoulder (the walkable grade is at most maxGrade; incremental_data checks it every half metre). The first is the climb; the others branch from it.",
   "pathWidth": 1.8,
@@ -59,7 +65,7 @@
   "caves": [
     {"id": "cueva_silex", "at": [21.46, -1.37], "height": 4.7, "facing": -135, "opens": "hito2", "resource": "flint", "note": "the mine in the rock face of the quarry terrace (plan-isla-referencia 1), seen from the sand: rails and a cart wait in front"},
     {"id": "cueva_cobre", "at": [24.0, 54.4], "height": 12.5, "facing": 180, "opens": "hito3", "resource": "copper", "note": "the mine: the copper face's adit by the press, rusty rails showing"},
-    {"id": "cueva_estano", "at": [-1.5, 62.2], "height": 12.6, "facing": -60, "opens": "hito4", "resource": "tin", "note": "tin and iron, off the gallery of the north descent"},
+    {"id": "cueva_estano", "at": [-0.79, 61.49], "height": 12.6, "facing": -60, "opens": "hito4", "resource": "tin", "note": "tin and iron, off the gallery of the north descent"},
     {"id": "cueva_cristal", "at": [-22.5, 66.4], "height": 14.0, "facing": -30, "opens": "hito5", "resource": "glass", "note": "the glass chamber under the summit"}
   ],
   "_passes": "where each hito's work stands: the pass it opens, closed by rubble until bought (the pillar stays there dated)",

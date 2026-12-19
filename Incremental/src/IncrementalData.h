@@ -1,6 +1,7 @@
 #pragma once
 #include "Elements.h"
 #include <array>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -287,6 +288,11 @@ namespace GB::Incremental
 		const Hito* FindHito(const std::string& id) const;
 		const Element* FindElement(const std::string& id) const;
 	};
+
+	// The placements the island's features add to layout.json's (the game and the tests stand them alike): a cave mouth at every cave, the
+	// rubble at every pass and the hito's pillar beside the first pass of each hito. With `ground` (world x, z -> height) the pillar takes
+	// the first of a few spots beside its pass where the ground under it is level (plan-isla-referencia phase 2: nothing floats).
+	std::vector<Placement> FeaturePlacements(const Content& content, const std::function<float(float, float)>& ground = {});
 
 	// The default content folder (the repo's assets/data/incremental, set by CMake).
 	std::string DefaultContentDir();

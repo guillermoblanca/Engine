@@ -182,7 +182,7 @@ MODELS = {
 
 ELEMENTS = {
     "cave_mouth": E("node", [3.0, 1.6], 3.0, [part("inc_cave_mouth")], obstacle=1.4, note="closed until its hito (island.json caves); label: Cueva - cerrada"),
-    "rubble_pass": E("node", [4.2, 2.4], 1.8, [part("inc_rubble")], obstacle=2.1, note="closes a hito's pass until it is bought (island.json passes)"),
+    "rubble_pass": E("node", [4.2, 2.4], 1.8, [part("inc_rubble")], obstacle=2.1, note="closes a hito's pass until it is bought (island.json passes)", sits_low=True),
     "hito_pillar": E("prop", [0.7, 0.7], 1.7, [part("inc_hito_pillar")], obstacle=0.35, note="where the hito's work is bought and stays dated"),
     "ruin_house": E("building", [4.2, 4.2], 2.2, [part("inc_ruin_house")], obstacle=2.0, note="the old village: rebuilt house by house (v2 4.1), no neighbours"),
     "ruin_lighthouse": E("building", [6.0, 4.6], 6.4, [part("inc_ruin_lighthouse")], obstacle=2.2, note="rebuilt in phases as the final work (v2 4.2)"),
@@ -204,7 +204,7 @@ ELEMENTS = {
     "rails": E("prop", [1.2, 6.0], 0.2, [part("inc_rails")], note="the mine's rails out of the closed cave"),
     "mine_cart": E("prop", [1.0, 1.4], 1.1, [part("inc_mine_cart")], obstacle=0.6),
     "stone_wall": E("prop", [4.0, 0.6], 0.7, [part("inc_stone_wall")], obstacle=0.0),
-    "rock_mound": E("prop", [5.0, 5.0], 2.8, [part("inc_rock_mound")], obstacle=2.2, note="limestone boulders framing the mine's mouth"),
+    "rock_mound": E("prop", [5.0, 5.0], 2.8, [part("inc_rock_mound")], obstacle=2.2, note="limestone boulders framing the mine's mouth", sits_low=True),
     "boat": E("prop", [1.1, 3.5], 0.7, [part("inc_boat")], obstacle=1.0, note="the boat the player came in, beached in the cove"),
 }
 
@@ -381,16 +381,49 @@ LAYOUT_V2 = [
     ("olive", "vega") + N(-21.0, 66.5) + (0, 1.0),
     # Z5 the upland: a few pines on its rim
     ("pine", "alta") + N(30.0, 82.0) + (0, 1.2), ("pine", "alta") + N(6.0, 92.0) + (0, 1.1), ("pine", "alta") + N(24.0, 96.0) + (0, 1.3),
-    # Z6 the descent: the ruined village on its lower terraces (a square with its well and old olive, seven fallen houses)
-    ("well", "bajada") + N(22.0, 116.5) + (0, 1.0), ("olive", "bajada") + N(25.0, 114.0) + (0, 1.3),
-    ("ruin_house", "bajada") + N(15.0, 113.5) + (20, 1.0), ("ruin_house", "bajada") + N(17.0, 120.5) + (-30, 1.0),
-    ("ruin_house", "bajada") + N(29.5, 121.5) + (-100, 1.0), ("ruin_house", "bajada") + N(34.5, 115.5) + (180, 1.0),
-    ("ruin_house", "bajada") + N(38.0, 108.5) + (160, 0.9), ("ruin_house", "bajada") + N(31.0, 108.0) + (-110, 1.0),
-    ("ruin_house", "bajada") + N(24.5, 106.5) + (-80, 0.9),
+    # Z6 the descent: the ruined village (plan-isla-referencia phase 2: nothing floats). The descent is a 30 % slope packed with the
+    # zigzag, so the old seven houses hung over it; now two fallen houses on their terraces (island.json rellano_ruina_*) and one more
+    # down by the harbour of the other coast (rellano_costa_oeste; the rest of that coast is too near the water to level), the well and the old olive where the slope lets them stand
+    ("ruin_house", "bajada", 24.6, 64.6, -90, 1.0), ("ruin_house", "bajada", 8.2, 68.3, -60, 0.8),
+    ("ruin_house", "otra_costa", -7.5, 80.5, -90, 1.0),
+    ("well", "bajada", 21.5, 65.0, 0, 1.0), ("olive", "bajada", 21.2, 67.6, 0, 1.3),
     # the other coast: the natural pier
     ("pier", "otra_costa") + N(9.0, 132.5) + (90, 1.0),
     # the lighthouse ruin on its rocks
-    ("ruin_lighthouse", "faro") + N(46.0, 126.0) + (-140, 1.0),
+    ("ruin_lighthouse", "faro", 34.5, 76.0, -70, 1.0),   # along the ledge's long axis (phase 2: it hung over the ledge's rim)
     # Z7 the summit: a cypress by the bench of the top
     ("bench_top", "cuspide") + N(-24.0, 125.5) + (120, 1.0), ("cypress", "cuspide") + N(-27.0, 123.0) + (0, 1.0),
 ]
+
+# phase 2 of plan-isla-referencia (nothing floats): placements the scatters or the hand layout left over a slope, moved to the nearest spot
+# where they stand on the game's own ground (tests/incremental_data "grounded"). (element, x, y) as laid above -> (x, y, facing); the
+# facing None keeps the old one. Every key must match one placement.
+SETTLE = {
+    ("sale_stall", -3.6, -13.2): (-3.85, -13.2, -75),
+    ("log_stack", -8.6, -16.4): (-8.6, -16.4, 30),
+    ("shrub", 15.9, -20.5): (15.53, -19.85, None),
+    ("shrub", 24.1, -10.5): (23.73, -9.85, None),
+    ("rock", 17.5, -17.8): (17.5, -17.3, -45),
+    ("rock", 20.1, -14.5): (19.85, -14.5, 40),
+    ("rock", 26.0, -4.0): (25.5, -4.0, -50),
+    ("rock", 24.9, -8.8): (24.4, -8.8, -310),
+    ("rock", 25.4, -6.4): (24.9, -6.4, -30),
+    ("pine", -15.1, 24.0): (-15.1, 23.5, None),
+    ("pine_big", 3.6, 26.4): (5.1, 26.4, None),
+    ("pine_big", -3.3, 27.6): (-5.3, 27.6, None),
+    ("bench_top", -18.0, 75.7): (-17.25, 77.0, -300),
+}
+
+def _settle(rows):
+    out, used = [], set()
+    for r in rows:
+        key = next((k for k in SETTLE if k[0] == r[0] and abs(k[1] - r[2]) < 0.06 and abs(k[2] - r[3]) < 0.06), None)
+        if key:
+            used.add(key)
+            x, y, facing = SETTLE[key]
+            r = (r[0], r[1], x, y, r[4] if facing is None else facing) + tuple(r[5:])
+        out.append(r)
+    assert used == set(SETTLE), "SETTLE keys that match no placement: %s" % (set(SETTLE) - used)
+    return out
+
+LAYOUT_V2 = _settle(LAYOUT_V2)

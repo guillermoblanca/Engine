@@ -470,6 +470,7 @@ namespace GB::Incremental
 				el.Height = e.value("height", 1.0f);
 				el.Obstacle = e.value("obstacle", 0.0f);
 				el.Big = e.value("big", false);
+				el.SitsLow = e.value("sitsLow", false);
 				for (const Json& p : e.value("parts", Json::array()))
 				{
 					ElementPart part;
@@ -595,6 +596,8 @@ namespace GB::Incremental
 				if (p.Move.Type == "spin" ? p.Move.Rate == 0.0f : (!p.Move.Type.empty() && p.Move.Period <= 0.0f)) return "elements.json: " + id + " part " + p.Model + ": a spin needs rpm, the others a positive period";
 			}
 			if (e.Kind == "machine" && !e.Moves()) return "elements.json: machine " + id + " has no moving part (rule 7)";
+			// the loop's nodes stand at their centre's ground (Game, NodeBase): only the still elements may sit low
+			if (e.SitsLow && Hand.FindNode(id)) return "elements.json: " + id + " is a node of hands.json and cannot sit low";
 		}
 		for (const Placement& p : Layout)
 		{
@@ -731,5 +734,64 @@ namespace GB::Incremental
 	{
 		const auto it = Elements.find(id);
 		return it == Elements.end() ? nullptr : &it->second;
+	}
+
+	std::vector<Placement> FeaturePlacements(const Content& content, const std::function<float(float, float)>& ground)
+	{
+		std::vector<Placement> out;
+		auto yawOf = [](float facing) { const float f = glm::radians(facing); return glm::degrees(std::atan2(std::cos(f), -std::sin(f))); };
+		auto add = [&](const char* element, const Feature& f, glm::vec2 offset)
+		{
+			if (!content.FindElement(element)) return;
+			const float f0 = glm::radians(f.Facing);
+			const glm::vec2 dir{ std::cos(f0), std::sin(f0) }, side{ -dir.y, dir.x };
+			const glm::vec2 w = PlanToWorld(f.At + dir * offset.y + side * offset.x);
+			out.push_back({ element, "", w.x, w.y, yawOf(f.Facing), 1.0f, -1.0f });
+		};
+		for (const Feature& c : content.Island.Caves) add("cave_mouth", c, { 0.0f, 0.0f });
+		// a hito may close more than one pass (hito 2: the cave and the vega path); its pillar stands at the first
+		std::set<std::string> pillars;
+		for (const Feature& p : content.Island.Passes)
+		{
+			add("rubble_pass", p, { 0.0f, 0.0f });
+			if (!pillars.insert(p.Id).second) continue;
+			// the pillar beside the pass, off the path: the first spot whose ground is level under it (a pass is often a gate with drops
+			// on both sides, and the pillar hung over one of them)
+			glm::vec2 best{ 2.6f, 1.2f };
+			if (const Element* pillar = content.FindElement("hito_pillar"); pillar && ground)
+			{
+				const glm::vec2 spots[] = { { 2.6f, 1.2f }, { -2.6f, 1.2f }, { 2.6f, -1.2f }, { -2.6f, -1.2f }, { 2.6f, 2.4f }, { -2.6f, 2.4f },
+					{ 2.6f, -2.4f }, { -2.6f, -2.4f }, { 2.6f, 3.6f }, { -2.6f, 3.6f }, { 2.6f, -3.6f }, { -2.6f, -3.6f } };
+				const float f0 = glm::radians(p.Facing), r = 0.5f * std::max(pillar->Footprint.x, pillar->Footprint.y);
+				const glm::vec2 dir{ std::cos(f0), std::sin(f0) }, side{ -dir.y, dir.x };
+				// off every walked path (the pass's own route turns back behind it): its obstacle must not stand on the walk
+				auto pathDistance = [&](glm::vec2 q)
+				{
+					float d = 1e9f;
+					for (const Path& path : content.Island.Paths)
+						for (size_t i = 1; i < path.Points.size(); ++i)
+						{
+							const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
+							const float t = std::clamp(glm::dot(q - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+							d = std::min(d, glm::length(q - (a + ab * t)));
+						}
+					return d;
+				};
+				const float clear = 0.5f * content.Island.PathWidth + r + 0.4f;
+				float flattest = 1e9f;
+				for (const glm::vec2 o : spots)
+				{
+					if (pathDistance(p.At + dir * o.y + side * o.x) < clear) continue;
+					const glm::vec2 w = PlanToWorld(p.At + dir * o.y + side * o.x);
+					const float h = ground(w.x, w.y);
+					float drop = 0.0f;
+					for (const glm::vec2 c : { glm::vec2(r, r), glm::vec2(-r, r), glm::vec2(r, -r), glm::vec2(-r, -r) }) drop = std::max(drop, std::fabs(ground(w.x + c.x, w.y + c.y) - h));
+					if (drop < flattest - 0.02f) { flattest = drop; best = o; }
+					if (drop < 0.12f) break;
+				}
+			}
+			add("hito_pillar", p, best);
+		}
+		return out;
 	}
 }

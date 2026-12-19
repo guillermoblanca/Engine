@@ -46,7 +46,17 @@ def segdist(p, a, b):
     return math.hypot(p[0] - a[0] - abx * t, p[1] - a[1] - aby * t), t
 
 class Island:
-    def __init__(s, j):
+    def __init__(s, j, ground=None):
+        # ground: the game's own heights, dumped by `GBRenderTests incremental_data --ground <file>` (raw floats, resolution^2, row by row
+        # from the map's min corner); h() then samples them as the game does (bilinear) instead of this port, which lacks the bumps
+        s.grid = None
+        if ground:
+            import array
+            g = array.array('f'); g.frombytes(open(ground, 'rb').read())
+            s.res = j['resolution']; s.spacing = j['size'] / (s.res - 1)
+            s.minx = j['center'][0] - j['size'] * 0.5; s.minz = -j['center'][1] - j['size'] * 0.5
+            assert len(g) == s.res * s.res, "the ground file does not match island.json's resolution"
+            s.grid = g
         s.j = j; s.zones = [Z(z) for z in j['zones']]
         s.ell = sorted([z for z in s.zones if not z.rect], key=lambda z: max(z.h, z.h2))
         s.rects = sorted([z for z in s.zones if z.rect], key=lambda z: max(z.h, z.h2))
@@ -74,7 +84,15 @@ class Island:
         for z in s.zones:
             if z.island: sd = max(sd, z.inside(p) + z.edge)
         return sd
+    def real(s, p):
+        fx = min(max((p[0] - s.minx) / s.spacing, 0), s.res - 1); fz = min(max((-p[1] - s.minz) / s.spacing, 0), s.res - 1)
+        i, k = min(int(fx), s.res - 2), min(int(fz), s.res - 2); tx, tz = fx - i, fz - k
+        g = s.grid; n = s.res
+        a = g[k * n + i] + (g[k * n + i + 1] - g[k * n + i]) * tx
+        b = g[(k + 1) * n + i] + (g[(k + 1) * n + i + 1] - g[(k + 1) * n + i]) * tx
+        return a + (b - a) * tz
     def h(s, p, want_zone=False):
+        if s.grid is not None and not want_zone: return s.real(p)
         first = second = None; d1 = d2 = -1e9
         for z in s.ell:
             d = z.inside(p)

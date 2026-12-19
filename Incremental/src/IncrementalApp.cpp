@@ -423,7 +423,10 @@ private:
 		else
 		{
 			placements = m_Content.Layout;
-			AddFeatures(placements);
+			{
+				const std::vector<Placement> features = FeaturePlacements(m_Content, [&](float x, float z) { return GroundAt({ x, z }); });
+				placements.insert(placements.end(), features.begin(), features.end());
+			}
 			// the loop: the nodes and the goals' sites become the game's, the home piles follow its stock
 			m_Game.Start(m_Content, placements);
 		}
@@ -440,7 +443,7 @@ private:
 		{
 			const Element* e = m_Content.FindElement(p.Element);
 			if (!e) continue;
-			const glm::vec3 pos(p.X, GroundAt({ p.X, p.Z }), p.Z);
+			const glm::vec3 pos(p.X, StandHeight(*e, { p.X, p.Z }, p.Yaw, p.Scale, [&](float x, float z) { return GroundAt({ x, z }); }), p.Z);
 			if (m_Solo.empty() && p.Zone != "stress" && IsInteractive(p.Element))
 			{
 				if (p.Element == "log_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutResource, 10, false, false });
@@ -481,27 +484,6 @@ private:
 
 	// The cave mouths and the hitos' passes stand where island.json puts them, closed (step 3 opens them when the hito is bought).
 	// facing: plan degrees from +x toward +y; an element's front is its local +Z.
-	void AddFeatures(std::vector<Placement>& out) const
-	{
-		auto yawOf = [](float facing) { const float f = glm::radians(facing); return glm::degrees(std::atan2(std::cos(f), -std::sin(f))); };
-		auto add = [&](const char* element, const Feature& f, glm::vec2 offset)
-		{
-			if (!m_Content.FindElement(element)) return;
-			const float f0 = glm::radians(f.Facing);
-			const glm::vec2 dir{ std::cos(f0), std::sin(f0) }, side{ -dir.y, dir.x };
-			const glm::vec2 w = PlanToWorld(f.At + dir * offset.y + side * offset.x);
-			out.push_back({ element, "", w.x, w.y, yawOf(f.Facing), 1.0f, -1.0f });
-		};
-		for (const Feature& c : m_Content.Island.Caves) add("cave_mouth", c, { 0.0f, 0.0f });
-		// a hito may close more than one pass (hito 2: the cave and the vega path); its pillar stands at the first
-		std::set<std::string> pillars;
-		for (const Feature& p : m_Content.Island.Passes)
-		{
-			add("rubble_pass", p, { 0.0f, 0.0f });
-			if (pillars.insert(p.Id).second) add("hito_pillar", p, { 2.6f, 1.2f });
-		}
-	}
-
 	// --state: a game state to start in, for the captures (the stretches of the loop without playing them)
 	void ApplyState(const std::string& state)
 	{
@@ -801,17 +783,28 @@ private:
 				AddElement("pine_stump", ElementMatrix(base, n.Yaw, std::max(n.Scale, 0.6f)));
 				for (int i = 0; i < n.Lying; ++i)
 				{
-					const glm::vec3 at = LogPosition(n) + axis * (0.35f * static_cast<float>(i));
-					AddElement("log_lying", ElementMatrix(at, glm::degrees(std::atan2(fall.x, fall.z)), 1.0f));
+					glm::vec3 at = LogPosition(n) + axis * (0.35f * static_cast<float>(i));
+					at.y = GroundAt({ at.x, at.z });
+					// the log (inc_log: 1.4 m back along its local Z from its base) lies along the slope, both ends on the ground (phase 2: nothing floats)
+					const glm::vec3 far = at - fall * 1.4f;
+					const float pitch = std::asin(std::clamp((GroundAt({ far.x, far.z }) - at.y) / 1.4f, -0.9f, 0.9f));
+					AddElement("log_lying", glm::rotate(ElementMatrix(at, glm::degrees(std::atan2(fall.x, fall.z)), 1.0f), pitch, glm::vec3(1, 0, 0)));
 				}
 				break;
 			case NodeState::Sprout:
+			{
+				// the new pine grows beside the stump, on the ground there (phase 2: nothing floats over a slope)
+				const glm::vec3 beside{ base.x + 0.45f, GroundAt({ base.x + 0.45f, base.z + 0.2f }), base.z + 0.2f };
 				AddElement("pine_stump", ElementMatrix(base, n.Yaw, std::max(n.Scale, 0.6f)));
-				AddElement("pine_sprout", ElementMatrix(base + glm::vec3(0.45f, 0.0f, 0.2f), n.Yaw, 0.6f + 0.4f * n.Timer / hands.SproutSeconds));
+				AddElement("pine_sprout", ElementMatrix(beside, n.Yaw, 0.6f + 0.4f * n.Timer / hands.SproutSeconds));
 				break;
+			}
 			case NodeState::Young:
-				AddElement("pine_young", ElementMatrix(base + glm::vec3(0.45f, 0.0f, 0.2f), n.Yaw, 0.55f + 0.45f * n.Timer / hands.YoungSeconds));
+			{
+				const glm::vec3 beside{ base.x + 0.45f, GroundAt({ base.x + 0.45f, base.z + 0.2f }), base.z + 0.2f };
+				AddElement("pine_young", ElementMatrix(beside, n.Yaw, 0.55f + 0.45f * n.Timer / hands.YoungSeconds));
 				break;
+			}
 			}
 		}
 
