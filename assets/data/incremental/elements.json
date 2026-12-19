@@ -29,7 +29,9 @@
     "#7A3B26": "Veta de hierro (3.2: hierro rojizo oscuro)",
     "#B9BDC0": "Estano (3.2: gris claro)",
     "#5E6E80": "Silex (3.2: gris azulado)",
-    "#C68E6A": "Piel (la mano en primera persona)"
+    "#C68E6A": "Piel (la mano en primera persona)",
+    "#9C7A58": "Tierra pisada (el suelo de los patios, como los caminos)",
+    "#9A9488": "Piedra gris (rocas viejas, la boca de la mina: la caliza al sol sale blanca)"
   },
   "elements": {
     "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)", "parts": [
@@ -352,6 +354,12 @@
       {"model": "inc_dock_long"},
       {"model": "inc_boat", "pos": [6.2, -0.55, 2.0], "rot": [0, 98, 0], "motion": {"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 3.5}},
       {"model": "inc_boat", "pos": [5.2, -0.55, -2.1], "rot": [0, 78, 0], "motion": {"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 4.1}}
+    ]},
+    "dirt_patch": {"kind": "prop", "footprint": [10.0, 7.0], "height": 0.1, "note": "beaten earth under a yard", "parts": [
+      {"model": "inc_dirt_patch"}
+    ]},
+    "cobbles": {"kind": "prop", "footprint": [7.0, 5.0], "height": 0.1, "note": "the mine yard's cobbles", "parts": [
+      {"model": "inc_cobbles"}
     ]},
     "fence": {"kind": "prop", "footprint": [2.4, 0.2], "height": 1.0, "note": "rustic fence along the zigzag and round the yards (no obstacle: it marks, it does not block)", "parts": [
       {"model": "inc_fence"}

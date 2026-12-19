@@ -449,7 +449,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			// the first minutes: every log to the box; the first perk, then the coins to the workbench
 			bot.SellCarried();
 			if (bot.FirstPerk < 0.0f) spent += bot.BuyPerks();
-			if (bot.FirstPerk >= 0.0f && g.CanPlace(workbench)) g.Place(workbench, g.Sites[static_cast<size_t>(workbench)].At, g.Sites[static_cast<size_t>(workbench)].Yaw);
+			if (bot.FirstPerk >= 0.0f && g.CanDeliver(workbench)) g.Deliver(workbench);
 			if (g.Sites[static_cast<size_t>(workbench)].Built) built[static_cast<size_t>(workbench)] = g.Clock;
 			continue;
 		}

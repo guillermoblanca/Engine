@@ -61,7 +61,7 @@ MODELS = {
         P("Teeth", "box", "inc_iron", (0, 0.42, -0.07), (0.012, 0.62, 0.02)),
     ]),
     "inc_nut_stone": M("the cracking stone: a flat limestone slab at knee height, a round hammer stone on it, a few cones and shells around.", [
-        P("Slab", "blob", "inc_limestone", (0, 0.25, 0), (1.3, 0.5, 0.9), detail=1, rough=0.15),
+        P("Slab", "blob", "inc_stone_grey", (0, 0.25, 0), (1.3, 0.5, 0.9), detail=1, rough=0.15),
         P("Hammer", "blob", "inc_flint", (0.3, 0.6, 0.1), (0.22, 0.16, 0.2), detail=1, rough=0.2),
         P("Cone", "blob", "inc_pine_bark", (-0.3, 0.58, -0.1), (0.14, 0.18, 0.14), detail=1, rough=0.4, count=2, layout="row", spacing=0.22),
     ]),
@@ -107,15 +107,15 @@ MODELS = {
         P("Esparto", "blade", "inc_dry_grass", size=(0.09, 0.75, 0.3), count=12, layout="scatter", radius=0.75, jitter=0.6),
     ]),
     "inc_rock": M("limestone outcrop: four flattened blobs stacked. Footprint 2x2 m.", [
-        P("Base", "blob", "inc_limestone", (0, 0.35, 0), (1.1, 0.6, 0.9), detail=2, rough=0.35),
-        P("Top", "blob", "inc_limestone", (0.2, 0.85, -0.1), (0.7, 0.45, 0.6), detail=2, rough=0.35),
-        P("Side", "blob", "inc_limestone", (0, 0.2, 0), (0.45, 0.3, 0.4), count=2, radius=1.0, detail=1, rough=0.3),
+        P("Base", "blob", "inc_stone_grey", (0, 0.35, 0), (1.1, 0.6, 0.9), detail=2, rough=0.35),
+        P("Top", "blob", "inc_stone_grey", (0.2, 0.85, -0.1), (0.7, 0.45, 0.6), detail=2, rough=0.35),
+        P("Side", "blob", "inc_stone_grey", (0, 0.2, 0), (0.45, 0.3, 0.4), count=2, radius=1.0, detail=1, rough=0.3),
     ]),
     "inc_cliff": M("a limestone cliff face: six flattened blobs stacked in steps, 3 m high. Footprint 4x3 m.", [
-        P("Base", "blob", "inc_limestone", (0, 0.7, 0), (2.0, 0.9, 1.4), detail=2, rough=0.3, flat=-0.6),
-        P("Middle", "blob", "inc_limestone", (-0.3, 1.8, -0.2), (1.6, 0.75, 1.15), detail=2, rough=0.3),
-        P("Top", "blob", "inc_limestone", (0.2, 2.6, -0.35), (1.1, 0.55, 0.85), detail=2, rough=0.3),
-        P("Fallen", "blob", "inc_limestone", (0, 0.3, 0), (0.7, 0.45, 0.6), count=3, radius=1.7, arc=180, detail=1, rough=0.35, jitter=0.3),
+        P("Base", "blob", "inc_stone_grey", (0, 0.7, 0), (2.0, 0.9, 1.4), detail=2, rough=0.3, flat=-0.6),
+        P("Middle", "blob", "inc_stone_grey", (-0.3, 1.8, -0.2), (1.6, 0.75, 1.15), detail=2, rough=0.3),
+        P("Top", "blob", "inc_stone_grey", (0.2, 2.6, -0.35), (1.1, 0.55, 0.85), detail=2, rough=0.3),
+        P("Fallen", "blob", "inc_stone_grey", (0, 0.3, 0), (0.7, 0.45, 0.6), count=3, radius=1.7, arc=180, detail=1, rough=0.35, jitter=0.3),
     ]),
     "inc_pile_marker": M("the marked clearing where the first logs are dropped (GDD 8, 0:00-1:00): a ring of small stones on the ground. Footprint 2.4x2.4 m.", [
         P("Stones", "blob", "inc_limestone", (0, 0.06, 0), (0.14, 0.09, 0.12), count=12, radius=1.2, detail=1, rough=0.3),

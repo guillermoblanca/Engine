@@ -22,8 +22,8 @@
   },
   "_goals": "the small sawmill on the terrace (plan-serreria 2026-12-19, Guille: the house and the shed made no sense as goals): each goal is a piece of the mill, in the order the wood goes. The workbench is paid in coins, never in logs (logs are always for selling). Every goal's site stands in a zone open from the start.",
   "goals": [
-    { "id": "workbench",        "resource": "coin",  "amount": 12, "unlocks": "workbench", "placed": true, "_doc": "bought with the first coins and placed by the player on the terrace, only one (plan-bucle-base A3): its menu makes 3 planks of a log" },
-    { "id": "better_saw_bench", "resource": "plank", "amount": 10, "unlocks": "better_saw_bench", "follows": "workbench", "_doc": "the saw bench beside the workbench, wherever it stands: the planks come twice as fast" },
+    { "id": "workbench",        "resource": "coin",  "amount": 12, "unlocks": "workbench", "_doc": "bought with the first coins at its spot under the yard's shed (Guille 2026-12-19: fixed, as in the concept): its menu makes 3 planks of a log" },
+    { "id": "better_saw_bench", "resource": "plank", "amount": 10, "unlocks": "better_saw_bench", "_doc": "the saw bench beside the workbench: the planks come twice as fast" },
     { "id": "log_chute",        "resource": "plank", "amount": 20, "unlocks": "log_chute", "_doc": "the first automation built (GDD: minute 12-18): logs dropped at its mouth on the shelf roll down to the log pile" },
     { "id": "planer",           "resource": "plank", "amount": 30, "unlocks": "planer", "_doc": "planes planks: a planed plank sells for twice a plank" },
     { "id": "water_saw",        "resource": "plank", "amount": 45, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes). Moved from the forest to the terrace's edge by the stream (plan-serreria 2026-12-19)" },

@@ -1075,6 +1075,7 @@ private:
 		for (size_t i = 0; i < m_Placed.size(); ++i)
 		{
 			const PlacedElement& n = m_Placed[i];
+			if (n.Def->Height * n.Scale < 0.3f) continue;   // the ground's dressing (earth, cobbles, rails) is not looked at
 			consider(Target::Kind::Static, static_cast<int>(i), n.Position + glm::vec3(0.0f, std::min(n.Def->Height * n.Scale * 0.4f, 1.2f), 0.0f),
 				0.5f * std::max(n.Def->Footprint.x, n.Def->Footprint.y) * n.Scale);
 		}
@@ -2275,12 +2276,13 @@ private:
 			};
 			line(m_Lang.Name("perk", p->Id, p->Id), text, big);
 			line(m_Lang.Name("branch", p->Branch, p->Branch) + "  -  " + m_Lang.Text("level {0}/{1}", o.Level, p->Levels), BranchColour(&tree, p->Branch), ImGui::GetFont());
-			line(m_Lang.Text("{0} per level", EffectTags(*p, 1)), text, ImGui::GetFont());
-			if (o.Level > 0) line(m_Lang.Text("Now: {0}", EffectTags(*p, o.Level)), BranchColour(&tree, p->Branch), ImGui::GetFont());
+			// what it does, in plain words (es.json names.perkDesc); the numbers come below
+			if (const std::string desc = m_Lang.Name("perkDesc", p->Id, ""); !desc.empty()) line(desc, text, ImGui::GetFont());
+			else line(m_Lang.Text("{0} per level", EffectTags(*p, 1)), text, ImGui::GetFont());
 			if (o.Maxed) line(m_Lang.Text("Maxed"), dim, ImGui::GetFont());
 			else
 			{
-				line(PerkEffect(*p), dim, ImGui::GetFont());
+				if (const std::string next = PerkEffect(*p); !next.empty()) line(m_Lang.Text("With the next level: {0}", next), dim, ImGui::GetFont());
 				if (o.Locked) line(PerkRequirement(*p, o), Rgba(230, 120, 90), ImGui::GetFont());
 				line(m_Lang.Text("Cost: {0}", std::to_string(o.Cost) + " " + ResourceName(p->Resource, o.Cost)), gold, ImGui::GetFont());
 				if (o.Affordable) line(m_Lang.Text("Click the node to buy"), Rgba(47, 168, 160), ImGui::GetFont());

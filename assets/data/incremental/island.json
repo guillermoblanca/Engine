@@ -16,7 +16,7 @@
     "sandRise": 1.1,
     "rockSlope": 0.3,
     "rockPatches": 0.12,
-    "tint": { "sand": [1.1, 1.17, 1.3], "dry": [1.15, 1.0, 0.82], "rock": [1.7, 1.6, 1.3], "path": [1.05, 0.82, 0.62] }
+    "tint": { "sand": [1.1, 1.17, 1.3], "dry": [0.98, 1.06, 0.74], "rock": [1.7, 1.6, 1.3], "path": [1.05, 0.82, 0.62] }
   },
   "sea": {
     "_doc": "the sea's look (engine WaterParams of the sea): shallow turquoise #2FA8A0 over the sand, deep blue #14608A; clarity: metres of water until the bed is hidden",
@@ -67,7 +67,7 @@
   "passes": [
     { "id": "hito1", "at": [-2, 40],  "facing": 75,  "note": "steps and log walkway over the rockfall that cuts the climb" },
     { "id": "hito2", "at": [-13, 57], "facing": 135, "note": "the vega path off the forest, closed by a second rockfall of hito 2" },
-{ "id": "hito2", "at": [14.4, -13.2],  "facing": 180, "note": "shoring and clearing of the mine at the foot of the east headland" },
+{ "id": "hito2", "at": [15.4, -13.0],  "facing": 180, "note": "shoring and clearing of the mine at the foot of the east headland" },
     { "id": "hito3", "at": [10, 72],  "facing": 55,  "note": "walkway to the high cliff and the adit cleared" },
     { "id": "hito4", "at": [14.5, 106.2], "facing": 27,  "note": "the crane lifts the big rockfall off the north descent" },
     { "id": "hito5", "at": [2, 108],  "facing": 150, "note": "limestone stairs to the summit, the last cave shored, the breakwater to the lighthouse rocks" }

@@ -38,6 +38,8 @@ PALETTE = {
     "#B9BDC0": "Estano (3.2: gris claro)",
     "#5E6E80": "Silex (3.2: gris azulado)",
     "#C68E6A": "Piel (la mano en primera persona)",
+    "#9C7A58": "Tierra pisada (el suelo de los patios, como los caminos)",
+    "#9A9488": "Piedra gris (rocas viejas, la boca de la mina: la caliza al sol sale blanca)",
 }
 
 def mat(hexv, **kw):
@@ -76,4 +78,6 @@ MATERIALS = {
     "inc_leather":    mat("#6B4A32", roughness=0.8),
     "inc_tilled":     mat("#6E4B32", roughness=1.0),
     "inc_skin":       mat("#C68E6A", roughness=0.7),
+    "inc_stone_grey": mat("#9A9488", roughness=0.95, grain=0.7),
+    "inc_earth":      mat("#9C7A58", roughness=1.0, grain=0.5),
 }

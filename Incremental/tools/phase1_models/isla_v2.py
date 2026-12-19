@@ -10,6 +10,14 @@ MODELS = {
         P("Leg", "cylinder", "inc_pine_bark", (0, 0, 0), (0.12, 1.0, 0.12), sides=6, count=2, layout="row", spacing=0.75),
         P("Brace", "box", "inc_wood", (0, 0.72, 0), (0.9, 0.07, 0.07)),
     ]),
+    "inc_dirt_patch": M("a patch of beaten earth, 10 x 7 m, a few centimetres thick: the floor of a yard, its edge broken by smaller patches.", [
+        P("Floor", "cylinder", "inc_earth", (0, 0, 0), (10.0, 0.05, 7.0), sides=20),
+        P("Edge", "cylinder", "inc_earth", (0, 0, 0), (2.2, 0.04, 1.6), sides=10, count=7, layout="ring", radius=4.3),
+    ]),
+    "inc_cobbles": M("a floor of grey cobbles, 7 x 5 m: the mine yard's ground.", [
+        P("Floor", "cylinder", "inc_stone_grey", (0, 0, 0), (7.0, 0.06, 5.0), sides=14),
+        P("Stone", "blob", "inc_stone_grey", (0, 0.04, 0), (0.4, 0.08, 0.35), count=8, layout="scatter", radius=3.0, detail=1, rough=0.3),
+    ]),
     "inc_fence": M("a rustic fence section, 2.4 m along X: two pine posts and two split rails.", [
         P("Post", "cylinder", "inc_pine_bark", (0, 0, 0), (0.12, 0.95, 0.12), sides=6, count=2, layout="row", spacing=2.3),
         P("Rail", "box", "inc_wood", (0, 0.42, 0), (2.4, 0.07, 0.05)),
@@ -84,17 +92,17 @@ MODELS = {
         P("Stone", "blob", "inc_limestone", (0, 0.95, 0), (0.7, 0.3, 1.0), detail=1, rough=0.4),
     ]),
     "inc_stone_wall": M("a low dry-stone wall, 4 m along X: limestone stones laid in a row, a flat coping.", [
-        P("Stone", "blob", "inc_limestone", (0, 0.3, 0), (0.62, 0.6, 0.55), detail=1, rough=0.35, count=7, layout="row", spacing=0.58),
-        P("Coping", "box", "inc_limestone", (0, 0.62, 0), (4.0, 0.12, 0.5)),
+        P("Stone", "blob", "inc_stone_grey", (0, 0.3, 0), (0.62, 0.6, 0.55), detail=1, rough=0.35, count=7, layout="row", spacing=0.58),
+        P("Coping", "box", "inc_stone_grey", (0, 0.62, 0), (4.0, 0.12, 0.5)),
     ]),
     "inc_rock_mound": M("a mound of limestone boulders, ~5 m: a big rounded rock with others leaning on it.", [
-        P("Boulder", "blob", "inc_limestone", (0, 1.4, 0), (3.6, 2.8, 3.0), detail=2, rough=0.35),
-        P("Side", "blob", "inc_limestone", (0, 0.7, 0), (1.6, 1.4, 1.4), count=4, layout="ring", radius=2.2, detail=2, rough=0.35, jitter=0.4),
+        P("Boulder", "blob", "inc_stone_grey", (0, 1.4, 0), (3.6, 2.8, 3.0), detail=2, rough=0.35),
+        P("Side", "blob", "inc_stone_grey", (0, 0.7, 0), (1.6, 1.4, 1.4), count=4, layout="ring", radius=2.2, detail=2, rough=0.35, jitter=0.4),
         P("Stone", "blob", "inc_limestone", (0, 0.2, 0), (0.5, 0.4, 0.45), count=4, layout="scatter", radius=2.8, detail=1, rough=0.4),
     ]),
     "inc_stone_rock": M("a limestone boulder, 1.4 m: a pale, rounded, cracked rock half sunk in the ground with two smaller stones at its foot.", [
-        P("Boulder", "blob", "inc_limestone", (0, 0.45, 0), (1.3, 0.95, 1.1), detail=2, rough=0.35),
-        P("Stone", "blob", "inc_limestone", (0.75, 0.12, 0.35), (0.38, 0.26, 0.32), detail=1, rough=0.4, count=2, layout="scatter", radius=0.5),
+        P("Boulder", "blob", "inc_stone_grey", (0, 0.45, 0), (1.3, 0.95, 1.1), detail=2, rough=0.35),
+        P("Stone", "blob", "inc_stone_grey", (0.75, 0.12, 0.35), (0.38, 0.26, 0.32), detail=1, rough=0.4, count=2, layout="scatter", radius=0.5),
     ]),
     "inc_dock": M("a small wooden dock, 7 m along X, 2 m wide: a plank deck 0.85 m up on two rows of log posts sunk in the sand and the water, a bollard with a rope coil at the sea end.", [
         P("Deck", "box", "inc_wood", (0, 0.85, 0), (7.0, 0.12, 2.0)),
@@ -105,18 +113,18 @@ MODELS = {
         P("Rope", "blob", "inc_sand", (2.6, 1.0, 0.65), (0.4, 0.12, 0.4), detail=1, rough=0.2),
     ]),
     "inc_cave_mouth": M("a cave mouth set against the cliff, closed (3.5 v2): a dark arch in a limestone face, stones heaped in it, a plank arch. It reads at 20 m. Front toward +Z.", [
-        P("Face", "blob", "inc_limestone", (0, 1.6, -0.9), (2.6, 1.9, 1.2), detail=2, rough=0.3, flat=-0.5),
+        P("Face", "blob", "inc_stone_grey", (0, 1.6, -0.9), (2.6, 1.9, 1.2), detail=2, rough=0.3, flat=-0.5),
         P("Dark", "blob", "inc_hollow", (0, 1.0, 0.05), (1.1, 1.15, 0.35), detail=2, rough=0.05),
         P("Post", "box", "inc_wood", (-1.1, 1.05, 0.25), (0.18, 2.1, 0.18), count=1),
         P("Post Right", "box", "inc_wood", (1.1, 1.05, 0.25), (0.18, 2.1, 0.18)),
         P("Lintel", "box", "inc_wood", (0, 2.15, 0.25), (2.5, 0.2, 0.22)),
-        P("Stones", "blob", "inc_limestone", (0, 0.35, 0.3), (0.32, 0.3, 0.28), count=7, layout="scatter", radius=0.8, detail=1, rough=0.35, jitter=0.4),
-        P("Stones Top", "blob", "inc_limestone", (0, 1.0, 0.25), (0.28, 0.26, 0.24), count=3, layout="row", spacing=0.55, detail=1, rough=0.35),
+        P("Stones", "blob", "inc_stone_grey", (0, 0.35, 0.3), (0.32, 0.3, 0.28), count=7, layout="scatter", radius=0.8, detail=1, rough=0.35, jitter=0.4),
+        P("Stones Top", "blob", "inc_stone_grey", (0, 1.0, 0.25), (0.28, 0.26, 0.24), count=3, layout="row", spacing=0.55, detail=1, rough=0.35),
     ]),
     "inc_rubble": M("the rockfall that closes a hito's pass: a heap of limestone blocks and boulders across the path, 4 m wide.", [
-        P("Boulder", "blob", "inc_limestone", (0, 0.8, 0), (1.5, 1.0, 1.0), detail=2, rough=0.35),
-        P("Boulder Side", "blob", "inc_limestone", (0, 0.5, 0), (0.8, 0.65, 0.7), count=4, layout="ring", radius=1.7, detail=2, rough=0.35, jitter=0.3),
-        P("Block", "box", "inc_limestone", (0, 0.25, 0.9), (0.6, 0.5, 0.5), count=3, layout="scatter", radius=1.6, jitter=0.6),
+        P("Boulder", "blob", "inc_stone_grey", (0, 0.8, 0), (1.5, 1.0, 1.0), detail=2, rough=0.35),
+        P("Boulder Side", "blob", "inc_stone_grey", (0, 0.5, 0), (0.8, 0.65, 0.7), count=4, layout="ring", radius=1.7, detail=2, rough=0.35, jitter=0.3),
+        P("Block", "box", "inc_stone_grey", (0, 0.25, 0.9), (0.6, 0.5, 0.5), count=3, layout="scatter", radius=1.6, jitter=0.6),
         P("Beam", "cylinder", "inc_pine_bark", (-0.4, 1.2, 0.6), (0.16, 2.6, 0.14), (0, 0, 70), sides=6),
     ]),
     "inc_hito_pillar": M("the hito's pillar: a limestone post 1.6 m with a bronze plate; it stays in the pass, dated, once the hito is bought.", [
@@ -171,6 +179,8 @@ ELEMENTS = {
     "dock": E("building", [2.0, 9.0], 1.2, [part("inc_dock_long"), part("inc_boat", (6.2, -0.55, 2.0), (0, 98, 0), motion={"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 3.5}),
               part("inc_boat", (5.2, -0.55, -2.1), (0, 78, 0), motion={"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 4.1})], big=True,
               note="the cove's dock (plan-bucle-base B): rooted on the sand, out to sea, two boats moored at its sides; the wood leaves from here"),
+    "dirt_patch": E("prop", [10.0, 7.0], 0.1, [part("inc_dirt_patch")], note="beaten earth under a yard"),
+    "cobbles": E("prop", [7.0, 5.0], 0.1, [part("inc_cobbles")], note="the mine yard's cobbles"),
     "fence": E("prop", [2.4, 0.2], 1.0, [part("inc_fence")], note="rustic fence along the zigzag and round the yards (no obstacle: it marks, it does not block)"),
     "crates": E("prop", [1.6, 0.8], 1.4, [part("inc_crates")], obstacle=0.6),
     "barrels": E("prop", [1.4, 1.4], 0.9, [part("inc_barrels")], obstacle=0.6),
@@ -219,7 +229,7 @@ VEGA_PATH = along([(2, 46), (-8, 52), (-16, 60), (-24, 64)])
 
 PINAR_PATH = along([(-6, -0.5), (-10.5, 4), (-15, 2.5), (-19, -0.5)])
 # the chutes' lines on the ledge (mouth -> the chute below) and the ramp's end: no pine on them
-PINAR_KEEP = along([(-32, -2.5), (-15.8, -5.5)], 0.5) + PINAR_PATH + [(-19, -0.5), (-17, 1), (-15, -5.5)]
+PINAR_KEEP = along([(-32, -2.5), (-19.4, -10.0)], 0.5) + along([(-19.4, -10.0), (-11.6, -7.6)], 0.5) + PINAR_PATH + [(-19, -0.5), (-17, 1)]
 
 def fences(points, upto, step=2.6, offset=1.75):
     # rustic fence sections along the climb, on the outer side of each switchback, off its corners
@@ -258,30 +268,32 @@ LAYOUT_V2 = [
     ("sell_box", "cala", -6.0, -17.4, -90, 1.0),
     ("crates", "cala", -10.5, -16.0, -80, 1.0), ("barrels", "cala", -12.6, -17.6, 0, 1.0), ("log_stack", "cala", -10.2, -18.8, 90, 1.0),
     ("plank_stack", "cala", -13.0, -15.0, 10, 1.0), ("crates", "cala", -8.6, -19.6, 30, 0.9),
-    ("fence", "cala", -14.8, -16.6, 0, 1.0), ("fence", "cala", -14.6, -19.0, 0, 1.0), ("fence", "cala", -12.4, -13.6, 90, 1.0),
-    # the mine yard: the closed cave (island.json caves) framed by boulders, its rails and cart, a low wall, a shelter, stones to strike
-    ("rock_mound", "cala", 19.2, -10.4, 0, 0.6), ("rock_mound", "cala", 19.0, -15.8, 60, 0.55),
-    ("rails", "cala", 12.0, -13.0, 0, 1.0), ("mine_cart", "cala", 10.6, -13.0, 0, 1.0),
-    ("stone_wall", "cala", 12.2, -9.0, 90, 1.0), ("stone_wall", "cala", 12.0, -17.2, 90, 1.0),
-    ("work_shed", "cala", 12.8, -16.6, -90, 0.7), ("barrels", "cala", 16.6, -16.4, 0, 1.0), ("wheelbarrow", "cala", 9.2, -10.2, 30, 1.0),
-    ("stone_rock", "cala", 14.8, -10.2, 20, 1.0), ("stone_rock", "cala", 9.0, -16.2, 70, 1.1), ("stone_rock", "cala", 10.4, -19.2, 0, 0.9),
-    # the workshop yard (casa, 2 m): the chute from the pine ledge lands on the log pile at its west end; then the workbench's spot (the player
-    # places it) under the shed, the planer under the second shed, the plank pile toward the path; the cabin at the back beside the ramp
-    ("log_chute", "pinar", -15.8, -5.5, 0, 1.0),
-    ("log_pile", "casa", -10.6, -6.6, -90, 1.0, 0.0),
-    ("work_shed", "casa", -6.0, -4.6, -90, 1.0),
-    ("workbench", "casa", -6.8, -5.0, -90, 1.0),
-    ("better_saw_bench", "casa", -4.4, -5.0, -90, 1.0),
-    ("work_shed", "casa", -0.6, -6.0, -90, 0.8),
-    ("planer", "casa", -0.6, -6.4, -90, 1.0),
-    ("plank_pile", "casa", 2.6, -9.4, -90, 1.0, 0.0),
-    ("nut_stone", "casa", -3.6, -10.6, -80, 1.0),
-    ("house_wood", "casa", -11.8, -1.8, -70, 1.0),
-    ("log_stack", "casa", -13.2, -10.6, 0, 1.0), ("log_stack", "casa", 2.2, -3.4, 90, 0.9), ("plank_stack", "casa", -7.6, -9.8, 0, 1.0),
-    ("crates", "casa", 0.8, -11.4, 0, 0.9), ("barrels", "casa", -9.4, -3.2, 0, 1.0),
-    # the yard's front over the sand, fenced
-    ("fence", "casa", -11.0, -12.2, 90, 1.0), ("fence", "casa", -8.4, -12.4, 90, 1.0), ("fence", "casa", -5.8, -12.5, 90, 1.0),
-    ("fence", "casa", -1.0, -12.4, 90, 1.0), ("fence", "casa", 1.6, -12.2, 90, 1.0),
+    ("fence", "cala", -14.8, -16.6, 0, 1.0), ("fence", "cala", -14.6, -19.0, 0, 1.0), ("fence", "cala", -10.6, -13.4, 90, 1.0),
+    # the mine yard: the closed cave (island.json caves) between grey boulders, its rails coming out of it with the cart, a low wall, a
+    # shelter by the sea, stones to strike
+    ("rock_mound", "cala", 19.0, -10.2, 0, 0.6), ("rock_mound", "cala", 19.4, -15.8, 60, 0.55), ("rock_mound", "cabo_este", 18.6, -13.0, 30, 0.5),
+    ("cobbles", "cala", 12.6, -13.0, 0, 1.0),
+    ("rails", "cala", 11.0, -13.0, 0, 1.0), ("mine_cart", "cala", 9.6, -13.0, 0, 1.0),
+    ("stone_wall", "cala", 11.6, -9.4, 90, 1.0), ("stone_wall", "cala", 10.2, -16.6, 90, 1.0),
+    ("work_shed", "cala", 14.0, -19.4, -90, 0.7), ("barrels", "cala", 17.0, -17.6, 0, 1.0), ("wheelbarrow", "cala", 8.6, -10.2, 30, 1.0),
+    ("stone_rock", "cala", 15.0, -9.6, 20, 1.0), ("stone_rock", "cala", 7.8, -18.6, 70, 1.1), ("stone_rock", "cala", 10.4, -19.2, 0, 0.9),
+    # the workshop yard (casa, 2 m), after the reference: the chute comes down from the pine ledge onto the log pile at the west end; the big
+    # shed holds the workbench (bought at its spot) and the saw bench; the small one the planer; the cabin at the back; the pile and the
+    # nut stone at the front; the front over the sand fenced with a gap down to the beach
+    ("dirt_patch", "casa", -6.0, -6.4, 0, 1.6), ("dirt_patch", "casa", 2.0, -6.8, 20, 0.8),
+    ("log_chute", "pinar", -19.4, -10.0, 15, 1.0),
+    ("log_pile", "casa", -11.6, -7.6, -90, 1.0, 0.0),
+    ("work_shed", "casa", -5.0, -3.6, -90, 1.3),
+    ("workbench", "casa", -6.6, -3.6, -90, 1.0),
+    ("better_saw_bench", "casa", -3.8, -3.6, -90, 1.0),
+    ("work_shed", "casa", 2.0, -4.2, -90, 0.8),
+    ("planer", "casa", 2.0, -4.4, -90, 1.0),
+    ("plank_pile", "casa", -1.4, -9.4, -90, 1.0, 0.0),
+    ("nut_stone", "casa", -6.0, -9.6, -80, 1.0),
+    ("house_wood", "casa", -12.0, -1.2, -70, 1.0),
+    ("log_stack", "casa", -13.4, -11.0, 0, 0.9), ("plank_stack", "casa", 2.6, -9.0, 0, 0.9),
+    ("fence", "casa", -10.6, -12.3, 90, 1.0), ("fence", "casa", -8.1, -12.4, 90, 1.0),
+    ("fence", "casa", -1.6, -12.4, 90, 1.0), ("fence", "casa", 0.9, -12.3, 90, 1.0),
     # the water saw on the stream, north of the mine yard
     ("water_saw", "cuesta", 13.8, -5.2, 180, 1.0),
     # Z1 the slope: what the bare ground lacked (plan-bucle-base B): a few pines and stumps by the ramp, logs, limestone and scrub
