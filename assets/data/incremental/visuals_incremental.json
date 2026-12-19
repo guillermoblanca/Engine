@@ -3,12 +3,12 @@
   "visuals": {
     "materials": {
       "inc_sand": {"color": [0.863, 0.768, 0.539], "roughness": 0.95, "_hex": "#EFE3C2"},
-      "inc_limestone": {"color": [0.687, 0.61, 0.456], "roughness": 0.9, "grain": 0.6, "_hex": "#D8CDB4"},
+      "inc_limestone": {"color": [0.584, 0.521, 0.392], "roughness": 0.9, "grain": 0.8, "_hex": "#C9BFA8"},
       "inc_lime": {"color": [0.93, 0.896, 0.807], "roughness": 0.85, "_hex": "#F7F3E8"},
-      "inc_terracotta": {"color": [0.527, 0.105, 0.027], "roughness": 0.8, "_hex": "#C05B2E"},
+      "inc_terracotta": {"color": [0.366, 0.114, 0.06], "roughness": 0.85, "grain": 0.35, "_hex": "#A35F45"},
       "inc_clay": {"color": [0.397, 0.165, 0.07], "roughness": 0.95, "_hex": "#A9714B"},
-      "inc_pine_bark": {"color": [0.195, 0.084, 0.03], "roughness": 0.9, "grain": 0.4, "_hex": "#7A5230"},
-      "inc_wood": {"color": [0.578, 0.328, 0.122], "roughness": 0.85, "_hex": "#C89B62"},
+      "inc_pine_bark": {"color": [0.147, 0.084, 0.054], "roughness": 0.9, "grain": 0.5, "_hex": "#6B5242"},
+      "inc_wood": {"color": [0.392, 0.231, 0.112], "roughness": 0.9, "grain": 0.45, "_hex": "#A8845E"},
       "inc_pine_crown": {"color": [0.048, 0.147, 0.042], "roughness": 0.8, "wind": 0.15, "_hex": "#3E6B3A"},
       "inc_olive": {"color": [0.205, 0.262, 0.078], "roughness": 0.7, "wind": 0.15, "_hex": "#7D8C4F"},
       "inc_cypress": {"color": [0.028, 0.078, 0.025], "roughness": 0.85, "wind": 0.08, "_hex": "#2F4F2C"},

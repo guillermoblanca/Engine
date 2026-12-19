@@ -31,7 +31,11 @@
     "#5E6E80": "Silex (3.2: gris azulado)",
     "#C68E6A": "Piel (la mano en primera persona)",
     "#9C7A58": "Tierra pisada (el suelo de los patios, como los caminos)",
-    "#9A9488": "Piedra gris (rocas viejas, la boca de la mina: la caliza al sol sale blanca)"
+    "#9A9488": "Piedra gris (rocas viejas, la boca de la mina: la caliza al sol sale blanca)",
+    "#A35F45": "Teja envejecida (terracota gastada al sol: tejados y lonas)",
+    "#A8845E": "Madera curtida (pino viejo, gris calido)",
+    "#6B5242": "Corteza vieja (troncos y postes oscuros, menos rojos)",
+    "#C9BFA8": "Caliza sucia (la caliza con liquen y polvo)"
   },
   "elements": {
     "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)", "parts": [

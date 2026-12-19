@@ -40,6 +40,11 @@ PALETTE = {
     "#C68E6A": "Piel (la mano en primera persona)",
     "#9C7A58": "Tierra pisada (el suelo de los patios, como los caminos)",
     "#9A9488": "Piedra gris (rocas viejas, la boca de la mina: la caliza al sol sale blanca)",
+    # plan-isla-referencia phase 4: the Mediterranean of the reference, weathered (the flat saturated shades read as toys under the sun)
+    "#A35F45": "Teja envejecida (terracota gastada al sol: tejados y lonas)",
+    "#A8845E": "Madera curtida (pino viejo, gris calido)",
+    "#6B5242": "Corteza vieja (troncos y postes oscuros, menos rojos)",
+    "#C9BFA8": "Caliza sucia (la caliza con liquen y polvo)",
 }
 
 def mat(hexv, **kw):
@@ -50,12 +55,12 @@ def mat(hexv, **kw):
 
 MATERIALS = {
     "inc_sand":       mat("#EFE3C2", roughness=0.95),
-    "inc_limestone":  mat("#D8CDB4", roughness=0.9, grain=0.6),
+    "inc_limestone":  mat("#C9BFA8", roughness=0.9, grain=0.8),
     "inc_lime":       mat("#F7F3E8", roughness=0.85),
-    "inc_terracotta": mat("#C05B2E", roughness=0.8),
+    "inc_terracotta": mat("#A35F45", roughness=0.85, grain=0.35),
     "inc_clay":       mat("#A9714B", roughness=0.95),
-    "inc_pine_bark":  mat("#7A5230", roughness=0.9, grain=0.4),
-    "inc_wood":       mat("#C89B62", roughness=0.85),
+    "inc_pine_bark":  mat("#6B5242", roughness=0.9, grain=0.5),
+    "inc_wood":       mat("#A8845E", roughness=0.9, grain=0.45),
     "inc_pine_crown": mat("#3E6B3A", roughness=0.8, wind=0.15),
     "inc_olive":      mat("#7D8C4F", roughness=0.7, wind=0.15),
     "inc_cypress":    mat("#2F4F2C", roughness=0.85, wind=0.08),
