@@ -129,6 +129,9 @@ LAYOUT_V2 = [
 ] + pines("arbolitos", (-6, 26), (17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM + [(6, 20), (6, 22), (7, 18)]) + [
     # the log chute's mouth at the shelf's edge (its site: 20 planks; propuesta-mejoras-mano.md 2), facing down to the cove
     ("log_chute", "arbolitos", 6.0, 20.0, -95, 1.0),
+    # the high ledge (plan-serreria 5): its pines and the second chute, its mouth toward the first one's
+    ("log_chute_high", "repisa", -12.5, 37.5, -58, 1.0),
+] + pines("repisa", (-18, 37.5), (5.0, 2.6), 6, (0.6, 0.85), 19, avoid=CLIMB + [(-12.5, 37.5), (-11, 36)]) + [
     # the shelf's high rim: four big pines, the prize of the first perks (2 logs, 25 strikes by hand)
     ("pine_big", "arbolitos", -18.0, 30.0, 40, 1.3), ("pine_big", "arbolitos", -12.0, 34.0, -70, 1.35), ("pine_big", "arbolitos", 4.0, 33.5, 110, 1.3),
     ("pine_big", "arbolitos", 9.5, 29.0, -20, 1.4),

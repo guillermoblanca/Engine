@@ -27,6 +27,7 @@
     { "id": "log_chute",        "resource": "plank", "amount": 20, "unlocks": "log_chute", "_doc": "the first automation built (GDD: minute 12-18): logs dropped at its mouth on the shelf roll down to the log pile" },
     { "id": "planer",           "resource": "plank", "amount": 30, "unlocks": "planer", "_doc": "planes planks: a planed plank sells for twice a plank" },
     { "id": "water_saw",        "resource": "plank", "amount": 45, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes). Moved from the forest to the terrace's edge by the stream (plan-serreria 2026-12-19)" },
+    { "id": "log_chute_high",   "resource": "plank", "amount": 50, "unlocks": "log_chute_high", "_doc": "the second chute, from the high ledge over the shelf down into the first one's mouth" },
     { "id": "log_flume",        "resource": "plank", "amount": 80, "unlocks": "log_flume" }
   ],
   "targets": {

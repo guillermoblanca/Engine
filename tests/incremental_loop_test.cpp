@@ -187,10 +187,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		if (open && !n.Rule->Plant) Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
-		waterSaw = FindSite(g, "water_saw"), flume = FindSite(g, "log_flume");
-	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && flume == 5,
-		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, log flume");
-	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+		waterSaw = FindSite(g, "water_saw"), high = FindSite(g, "log_chute_high"), flume = FindSite(g, "log_flume");
+	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && high == 5 && flume == 6,
+		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, high chute, log flume");
+	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || high < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 	Expect(g.Sites[static_cast<size_t>(workbench)].Target->Resource == "coin", "the workbench is bought with coins, never with logs");
 
 	// the strike model and the perks, on a fresh game (propuesta-bucle-monedas.md 2)
@@ -321,6 +321,15 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(m.Count("log") == logs, "they are still rolling");
 		m.Tick(content.Hand.ChuteSeconds + 2.0f);
 		Expect(m.Count("log") == logs + 3 && m.Rolling.empty(), "they reached the log pile");
+		// the high chute rolls into the first one, which takes them on to the pile
+		m.Sites[static_cast<size_t>(high)].Built = true;
+		m.CarriedLogs = 2;
+		Expect(m.Chute(high) == 2 && m.Upper.size() == 2 && m.Rolling.empty(), "two logs into the high chute");
+		const Hands::ChuteDef* hc = content.Hand.FindChute("log_chute_high");
+		m.Tick(hc ? hc->Seconds + 1.0f : 9.0f);
+		Expect(m.Upper.empty() && m.Rolling.size() == 2, "they passed into the first chute");
+		m.Tick(content.Hand.ChuteSeconds + 1.0f);
+		Expect(m.Count("log") == logs + 5 && m.Rolling.empty(), "and reached the log pile");
 		// Golpe a tiempo
 		const float one = m.Timed(true), two = m.Timed(true), three = m.Timed(true);
 		Expect(std::fabs(one - 2.0f) < 1e-4f && std::fabs(two - 2.3f) < 1e-4f && std::fabs(three - 2.3f) < 1e-4f, "on the beat: x2, then x2.3 in a row (streak of 2 by hand)");

@@ -47,6 +47,9 @@
     "nut_stone": {"kind": "station", "footprint": [1.4, 1.0], "height": 0.7, "obstacle": 0.5, "note": "the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)", "parts": [
       {"model": "inc_nut_stone"}
     ]},
+    "log_chute_high": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the second chute's mouth on the high ledge: its logs roll into the first chute's mouth (hands.json higherChutes)", "parts": [
+      {"model": "inc_chute_hopper"}
+    ]},
     "log_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built", "parts": [
       {"model": "inc_chute_hopper"}
     ]},

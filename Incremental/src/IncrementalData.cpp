@@ -301,7 +301,10 @@ namespace GB::Incremental
 				{
 					h.ChuteElement = ch->value("element", "");
 					h.ChuteSeconds = ch->value("seconds", 7.0f);
+					h.Chutes.push_back({ h.ChuteElement, "", h.ChuteSeconds });
 				}
+				for (const Json& c : j.value("higherChutes", Json::array()))
+					h.Chutes.push_back({ c.value("element", ""), c.value("to", ""), c.value("seconds", 7.0f) });
 				for (const Json& t : j.value("tools", Json::array()))
 				{
 					Tool tool;
@@ -629,6 +632,16 @@ namespace GB::Incremental
 		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
 		if (!h.CrackElement.empty() && (!FindElement(h.CrackElement) || h.CrackHealth <= 0.0f || h.CrackOutputPer < 1)) return "hands.json: cracking needs a known element, health and output";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
+		{
+			// a higher chute rolls into one built before it
+			const auto goalOf = [&](const std::string& element) { for (size_t i = 0; i < Econ.Goals.size(); ++i) if (Econ.Goals[i].Unlocks == element) return static_cast<int>(i); return -1; };
+			for (const Hands::ChuteDef& c : h.Chutes)
+			{
+				if (c.To.empty()) continue;
+				if (!FindElement(c.Element) || !h.FindChute(c.To) || c.Seconds <= 0.0f) return "hands.json: higher chute " + c.Element + " needs a known element, a chute below and its seconds";
+				if (goalOf(c.Element) < 0 || goalOf(c.To) < 0 || goalOf(c.To) > goalOf(c.Element)) return "hands.json: higher chute " + c.Element + " must be a goal after the one of " + c.To;
+			}
+		}
 		for (const PerkTeaser& t : h.Teasers)
 			if (!h.FindTool(t.Tool)) return "hands.json: perk teaser of an unknown tool " + t.Tool;
 		for (const Goal& g : Econ.Goals)

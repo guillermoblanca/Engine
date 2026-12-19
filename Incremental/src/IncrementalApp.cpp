@@ -571,18 +571,33 @@ private:
 		if (const Element* e = m_Content.FindElement(id)) AddElement(*e, world, fill, running);
 	}
 
-	// The log chute's line, once built: from its mouth on the shelf down to the log pile, a point every 2 m a little over the ground.
-	std::vector<glm::vec3> ChuteLine() const
+	// A chute's line, once built: from its mouth down to the log pile (or to the mouth of the chute below), a point every 2 m over the ground.
+	const SiteInstance* SiteOf(const std::string& element) const
+	{
+		for (const SiteInstance& st : m_Game.Sites) if (st.Def->Id == element) return &st;
+		return nullptr;
+	}
+	static glm::vec2 Mouth(const SiteInstance& st)
+	{
+		const float yaw = glm::radians(st.Yaw);
+		return st.At + glm::vec2(std::sin(yaw), std::cos(yaw)) * 1.2f;   // the element's local +Z in world X, Z
+	}
+	std::vector<glm::vec3> ChuteLine(const Hands::ChuteDef& c) const
 	{
 		std::vector<glm::vec3> line;
-		const SiteInstance* chute = nullptr;
-		for (const SiteInstance& st : m_Game.Sites) if (st.Def->Id == m_Content.Hand.ChuteElement) chute = &st;
-		const Pile* pile = nullptr;
-		for (const Pile& p : m_Piles) if (!p.Sale && !p.Crack && p.Resource == m_Content.Hand.CutResource) pile = &p;
-		if (!chute || !chute->Built || !pile) return line;
-		const float yaw = glm::radians(chute->Yaw);
-		const glm::vec2 front{ std::sin(yaw), std::cos(yaw) };   // the element's local +Z in world X, Z
-		const glm::vec2 a = chute->At + front * 1.2f, b = glm::vec2(pile->Position.x, pile->Position.z) + glm::normalize(chute->At - glm::vec2(pile->Position.x, pile->Position.z)) * 1.2f;
+		const SiteInstance* chute = SiteOf(c.Element);
+		if (!chute || !chute->Built) return line;
+		glm::vec2 end;
+		if (c.To.empty())
+		{
+			const Pile* pile = nullptr;
+			for (const Pile& p : m_Piles) if (!p.Sale && !p.Crack && p.Resource == m_Content.Hand.CutResource) pile = &p;
+			if (!pile) return line;
+			end = glm::vec2(pile->Position.x, pile->Position.z) + glm::normalize(chute->At - glm::vec2(pile->Position.x, pile->Position.z)) * 1.2f;
+		}
+		else if (const SiteInstance* below = SiteOf(c.To); below && below->Built) end = below->At;
+		else return line;
+		const glm::vec2 a = Mouth(*chute), b = end;
 		const int n = std::max(2, static_cast<int>(glm::length(b - a) / 2.0f));
 		for (int i = 0; i <= n; ++i)
 		{
@@ -594,7 +609,17 @@ private:
 
 	void AddChute()
 	{
-		const std::vector<glm::vec3> line = ChuteLine();
+		for (const Hands::ChuteDef& c : m_Content.Hand.Chutes)
+		{
+			std::vector<float> logs;
+			if (c.To.empty()) logs = m_Game.Rolling;
+			else for (const Game::UpperLog& u : m_Game.Upper) if (u.Chute == c.Element) logs.push_back(u.Left);
+			AddChuteLine(ChuteLine(c), logs, c.Seconds);
+		}
+	}
+
+	void AddChuteLine(const std::vector<glm::vec3>& line, const std::vector<float>& logs, float seconds)
+	{
 		if (line.size() < 2) return;
 		for (size_t i = 0; i + 1 < line.size(); ++i)
 		{
@@ -607,9 +632,9 @@ private:
 		// the logs rolling down it
 		float total = 0.0f;
 		for (size_t i = 0; i + 1 < line.size(); ++i) total += glm::length(line[i + 1] - line[i]);
-		for (float left : m_Game.Rolling)
+		for (float left : logs)
 		{
-			float at = std::clamp(1.0f - left / m_Content.Hand.ChuteSeconds, 0.0f, 1.0f) * total;
+			float at = std::clamp(1.0f - left / seconds, 0.0f, 1.0f) * total;
 			for (size_t i = 0; i + 1 < line.size(); ++i)
 			{
 				const float seg = glm::length(line[i + 1] - line[i]);
@@ -1277,10 +1302,11 @@ private:
 				return;
 			}
 			std::vector<std::string> actions;
-			if (s.Def->Id == m_Content.Hand.ChuteElement)
+			if (const Hands::ChuteDef* cd = m_Content.Hand.FindChute(s.Def->Id))
 			{
-				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the chute") : m_Lang.Text("Logs dropped here roll down to the log pile");
-				if (!g.Rolling.empty()) name += " - " + m_Lang.Text("{0} rolling", g.Rolling.size());
+				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the chute")
+					: cd->To.empty() ? m_Lang.Text("Logs dropped here roll down to the log pile") : m_Lang.Text("Logs dropped here roll down to the chute below");
+				if (const size_t n = g.Rolling.size() + g.Upper.size(); n > 0) name += " - " + m_Lang.Text("{0} rolling", n);
 				return;
 			}
 			if (const std::string tool = g.CraftableAt(t.Index); !tool.empty()) actions.push_back(m_Lang.Text("[E] make: {0}", m_Lang.Name("tool", tool, tool)));

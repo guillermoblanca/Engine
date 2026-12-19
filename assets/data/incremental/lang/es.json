@@ -161,7 +161,8 @@
     "{0} loaded": "{0} cargados",
     "Planed": "Cepillados",
     "The sawmill is complete: hito 1 and the forest come next": "La serrería está completa: después, el hito 1 y el bosque",
-    "Saws the pile's logs alone: {0} planks every {1} s": "Sierra sola los troncos de la pila: {0} tablones cada {1} s"
+    "Saws the pile's logs alone: {0} planks every {1} s": "Sierra sola los troncos de la pila: {0} tablones cada {1} s",
+    "Logs dropped here roll down to the chute below": "Los troncos que eches aquí bajan solos al tobogán de abajo"
   },
   "names": {
     "goal": {
@@ -172,7 +173,8 @@
       "log_flume": "Canal de troncos",
       "house_repair": "Arreglar la casa",
       "log_chute": "Tobogán de troncos",
-      "planer": "Cepilladora"
+      "planer": "Cepilladora",
+      "log_chute_high": "Tobogán alto"
     },
     "resource": {
       "log": "troncos",
@@ -277,7 +279,8 @@
       "nut_stone": "Piedra de cascar",
       "log_chute": "Tobogán de troncos",
       "tool_hand_saw": "Sierra de mano",
-      "planer": "Cepilladora"
+      "planer": "Cepilladora",
+      "log_chute_high": "Tobogán alto"
     },
     "resource1": {
       "log": "tronco",

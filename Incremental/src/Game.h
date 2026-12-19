@@ -183,6 +183,8 @@ namespace GB::Incremental
 		int Streak = 0;                         // Golpe a tiempo: strikes on the beat in a row
 		float CrackLeft = 0.0f;                 // health left of the cone on the stone (0: none on it)
 		std::vector<float> Rolling;             // the chute: seconds each log still rolls
+		struct UpperLog { float Left = 0.0f; std::string Chute; };
+		std::vector<UpperLog> Upper;            // logs in the higher chutes, on their way to the chute below
 		int ChuteArrived = 0;
 		int ChainFelled = 0;
 		float Clock = 0.0f;

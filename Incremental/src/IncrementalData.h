@@ -211,6 +211,14 @@ namespace GB::Incremental
 		// the log chute: logs dropped at its mouth reach the log pile after ChuteSeconds
 		std::string ChuteElement;
 		float ChuteSeconds = 7.0f;
+		// the chutes by height (plan-serreria 5): [0] the one down to the pile, then the higher ones, each down into the mouth of To
+		struct ChuteDef { std::string Element, To; float Seconds = 7.0f; };
+		std::vector<ChuteDef> Chutes;
+		const ChuteDef* FindChute(const std::string& element) const
+		{
+			for (const ChuteDef& c : Chutes) if (c.Element == element) return &c;
+			return nullptr;
+		}
 		float ChainRadius = 4.5f;   // Derribo en cadena: how far the neighbour may stand
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;

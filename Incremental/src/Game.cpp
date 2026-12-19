@@ -234,14 +234,19 @@ namespace GB::Incremental
 	{
 		if (site < 0 || site >= static_cast<int>(Sites.size()) || CarriedLogs <= 0) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
-		return st.Built && st.Def->Id == Data->Hand.ChuteElement;
+		return st.Built && Data->Hand.FindChute(st.Def->Id);
 	}
 
 	int Game::Chute(int site)
 	{
 		if (!CanChute(site)) return 0;
 		const int n = CarriedLogs;
-		for (int i = 0; i < n; ++i) Rolling.push_back(Data->Hand.ChuteSeconds + 0.6f * static_cast<float>(i));   // one after another
+		const Hands::ChuteDef& c = *Data->Hand.FindChute(Sites[static_cast<size_t>(site)].Def->Id);
+		for (int i = 0; i < n; ++i)   // one after another
+		{
+			if (c.To.empty()) Rolling.push_back(c.Seconds + 0.6f * static_cast<float>(i));
+			else Upper.push_back({ c.Seconds + 0.6f * static_cast<float>(i), c.Element });
+		}
 		CarriedLogs = 0;
 		return n;
 	}
@@ -536,7 +541,19 @@ namespace GB::Incremental
 			}
 			if (Count(rc.Input) == 0) timer = std::min(timer, rc.Seconds);
 		}
-		for (float& t : Rolling) t -= dt;
+		// the higher chutes: a log at the bottom goes on down the chute below
+		const size_t before = Rolling.size();
+		for (size_t i = 0; i < Upper.size(); ++i)
+		{
+			UpperLog& u = Upper[i];
+			u.Left -= dt;
+			if (u.Left > 0.0f) continue;
+			const Hands::ChuteDef* below = h.FindChute(h.FindChute(u.Chute)->To);
+			if (below->To.empty()) Rolling.push_back(below->Seconds + u.Left);
+			else { u.Chute = below->Element; u.Left += below->Seconds; }
+		}
+		Upper.erase(std::remove_if(Upper.begin(), Upper.end(), [](const UpperLog& u) { return u.Left <= 0.0f; }), Upper.end());
+		for (size_t i = 0; i < before; ++i) Rolling[i] -= dt;   // the ones just passed down start rolling next tick
 		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
 		if (arrived > 0)
 		{
