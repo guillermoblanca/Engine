@@ -45,7 +45,7 @@ cmake --build build --config Release --target Incremental
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras: talar, picar, cortar en el banco. Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
 | E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o 5 tablones de la pila), entregar en el solar, hacer la herramienta, dejar los troncos en la pila o el banco |
-| Tab | Mejoras de mano: un grafo con la mano en el centro; pasa el ratón por un nodo para ver lo que hace y clic para comprarlo con monedas |
+| Tab | Mejoras: una pestaña por árbol (Leñador, Mano, Hacha, Sierra de mano, Sierra mecánica), cada una un grafo; pasa el ratón por un nodo para ver lo que suma cada nivel (proporción y valor real) y clic para comprarlo. El árbol de una herramienta se abre al fabricarla |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 
@@ -112,7 +112,7 @@ Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina
 | `economy.json` | Curva de costes (×1,12), los cinco hitos y sus precios (90 tablones, 300 tejas, 750 monedas, 4.000 monedas + 50 lingotes, 20.000 monedas + 30 bloques), mejoras de velocidad, prestigio, progreso offline (8 h al 60 %), cuánto se lleva encima, metas cercanas y ritmos objetivo |
 | `machines.json` | Las 14 automatizaciones: edad, capa, trabajo manual que quitan y coste |
 | `stations.json` | Las estaciones manuales y sus pasos (como mucho 3; el acuñado, 4) |
-| `hands.json` | El modelo de golpes (`sistema-golpes.md`): ritmo, crítico, alcance, velocidad cargando, daño de cada herramienta y dónde se hace, salud y rendimiento de cada nodo, plantar (tiempos de brote y de pino joven), cortar (tablones por tronco y por golpe en cada banco) y los perks de mano con sus ramas, niveles, coste y oficio |
+| `hands.json` | El modelo de golpes (`sistema-golpes.md`): ritmo, crítico, alcance, velocidad cargando, daño de cada herramienta y dónde se hace, salud y rendimiento de cada nodo, plantar (tiempos de brote y de pino joven), cortar (tablones por tronco y por golpe en cada banco) las herramientas (mano, hacha, sierra de mano, sierra mecánica: daño, papel, dónde se hacen), serrar en el sitio y los árboles de perks (Leñador y uno por herramienta) con sus ramas, niveles, coste y crecimiento |
 | `visuals_incremental.json` | Los modelos de primitivas (caja, cilindro, blob, brizna), en el formato de `assets/data/visuals.json`, con ids `inc_*` y la paleta en RGB lineal. Una pieza móvil es un modelo propio construido alrededor de su pivote |
 | `elements.json` | La paleta (hex y nombre) y los elementos: tipo, huella, altura, obstáculo y sus partes; una parte con `motion` se mueve (giro, vaivén, martillo, prensa, deslizamiento, fuelle, llama) |
 | `layout.json` | Dónde está cada elemento, por zona y en coordenadas del plano. Lo genera `Incremental/tools/phase1_models/build.py` desde `isla_v2.py`; las cuevas y los pasos de hito los coloca `island.json` |
@@ -142,6 +142,6 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras |
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
-| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta el cobertizo: golpes por pino según la mano y los perks, la venta, los precios de los perks y el oficio, que el hacha espera a la casa, las primeras monedas antes de 45 s y el primer perk antes de 2 min, y que la repisa con su replantado llega al cobertizo. Etiqueta `rapido` |
+| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta el cobertizo: golpes por pino según la mano y los perks, la venta, los precios de los perks, los árboles por herramienta, la sierra de mano, que el hacha espera a la casa, las primeras monedas antes de 45 s y el primer perk antes de 2 min, y que la repisa con su replantado llega al cobertizo. Etiqueta `rapido` |
 
 Para lanzar ese test solo: `ctest -C Release -R incremental_data`, o a mano `GBRenderTests incremental_data`.

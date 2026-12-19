@@ -92,6 +92,14 @@
           {"name": "Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8}
         ]
       },
+      "inc_hand_saw": {
+        "note": "a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.",
+        "parts": [
+          {"name": "Grip", "shape": "box", "pos": [0, 0.06, 0.02], "size": [0.05, 0.14, 0.12], "material": "inc_wood"},
+          {"name": "Blade", "shape": "box", "pos": [0, 0.42, -0.01], "size": [0.01, 0.62, 0.11], "material": "inc_tin"},
+          {"name": "Teeth", "shape": "box", "pos": [0, 0.42, -0.07], "size": [0.012, 0.62, 0.02], "material": "inc_iron"}
+        ]
+      },
       "inc_nut_stone": {
         "note": "the cracking stone: a flat limestone slab at knee height, a round hammer stone on it, a few cones and shells around.",
         "parts": [

@@ -37,6 +37,11 @@ MODELS = {
         P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
         P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
     ]),
+    "inc_hand_saw": M("a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.", [
+        P("Grip", "box", "inc_wood", (0, 0.06, 0.02), (0.05, 0.14, 0.12)),
+        P("Blade", "box", "inc_tin", (0, 0.42, -0.01), (0.01, 0.62, 0.11)),
+        P("Teeth", "box", "inc_iron", (0, 0.42, -0.07), (0.012, 0.62, 0.02)),
+    ]),
     "inc_nut_stone": M("the cracking stone: a flat limestone slab at knee height, a round hammer stone on it, a few cones and shells around.", [
         P("Slab", "blob", "inc_limestone", (0, 0.25, 0), (1.3, 0.5, 0.9), detail=1, rough=0.15),
         P("Hammer", "blob", "inc_flint", (0.3, 0.6, 0.1), (0.22, 0.16, 0.2), detail=1, rough=0.2),
@@ -181,6 +186,7 @@ SHUTTLE = {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.
 ELEMENTS = {
     "pine": E("node", [1, 1], 6.0, [part("inc_pine")], obstacle=0.35, note="the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)"),
     "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
+    "tool_hand_saw": E("tool", [0.2, 0.7], 0.15, [part("inc_hand_saw")], note="the hand saw, held: a wooden grip and a toothed blade"),
     "nut_stone": E("station", [1.4, 1.0], 0.7, [part("inc_nut_stone")], obstacle=0.5, note="the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)"),
     "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),
     "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),

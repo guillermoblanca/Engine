@@ -52,19 +52,24 @@ namespace GB::Incremental
 		std::stable_sort(Sites.begin(), Sites.end(), [&](const SiteInstance& a, const SiteInstance& b) { return a.Target < b.Target; });
 	}
 
-	HandStats Game::StatsWith(const std::string& perk, int extra) const
+	HandStats Game::StatsWith(const std::string& perk, int extra, const std::string& toolId) const
 	{
 		const Hands& h = Data->Hand;
+		const Tool* found = toolId.empty() ? nullptr : h.FindTool(toolId);
+		const Tool& tool = found ? *found : HeldTool();
 		std::map<std::string, float> sum;
 		for (const Perk& p : h.Perks)
 		{
+			// Lenador's tree always; a tool's tree only while that tool works
+			const PerkTree* tree = h.FindTree(p.Tree);
+			if (!tree || (!tree->Tool.empty() && tree->Tool != tool.Id)) continue;
 			const auto it = PerkLevel.find(p.Id);
 			const int level = (it == PerkLevel.end() ? 0 : it->second) + (p.Id == perk ? extra : 0);
 			for (const auto& [stat, v] : p.Effects) sum[stat] += v * static_cast<float>(level);
 		}
 		HandStats s;
-		s.Damage = HeldTool().Damage * std::max(0.1f, 1.0f + sum["damage"]);
-		s.Interval = h.HitSeconds / std::max(0.2f, 1.0f + sum["speed"]);
+		s.Damage = (tool.Damage + sum["base"]) * std::max(0.1f, 1.0f + sum["damage"]);
+		s.Interval = (tool.Interval > 0.0f ? tool.Interval : h.HitSeconds) / std::max(0.2f, 1.0f + sum["speed"]);
 		s.Crit = std::clamp(sum["crit"], 0.0f, h.CritCap);
 		s.Seed = std::max(0.0f, sum["seed"]);
 		const auto carry = [&](const char* r, int fallback) { const auto it = Data->Econ.Carry.find(r); return it == Data->Econ.Carry.end() ? fallback : it->second; };
@@ -84,6 +89,16 @@ namespace GB::Incremental
 		s.Crack = 1.0f + sum["crack"];
 		s.Chain = std::clamp(sum["chain"], 0.0f, 1.0f);
 		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
+		s.Big = 1.0f + sum["bigDamage"];
+		s.CritPower = h.CritMultiplier + sum["critPower"];
+		s.CritFell = sum["critFell"] >= 1.0f;
+		s.Double = std::clamp(sum["double"], 0.0f, 0.9f);
+		s.LogChance = std::clamp(sum["logChance"], 0.0f, 1.0f);
+		s.SmallCones = std::clamp(sum["smallCones"], 0.0f, 1.0f);
+		s.SawPlanks = h.SawPlanks + static_cast<int>(std::lround(sum["sawPlanks"]));
+		s.NutSale = 1.0f + sum["nutSale"];
+		s.BeatPower = sum["beatPower"];
+		s.StreakBonus = sum["streakBonus"];
 		return s;
 	}
 
@@ -105,7 +120,7 @@ namespace GB::Incremental
 		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing;
 	}
 
-	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll)
+	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll, float bonusRoll)
 	{
 		StrikeResult r;
 		if (!CanStrike(node)) return r;
@@ -113,7 +128,8 @@ namespace GB::Incremental
 		const HandStats s = Stats();
 		r.Struck = true;
 		r.Crit = critRoll < s.Crit;
-		r.Damage = s.Damage * (r.Crit ? Data->Hand.CritMultiplier : 1.0f) * multiplier;
+		r.Damage = s.Damage * (r.Crit ? s.CritPower : 1.0f) * multiplier * (bonusRoll < s.Double ? 2.0f : 1.0f) * (n.Rule->Big ? s.Big : 1.0f);
+		if (r.Crit && s.CritFell) r.Damage = std::max(r.Damage, n.Health);   // Golpe de gracia
 		++TotalStrikes;
 		n.Shake = 0.25f;
 		n.Health -= r.Damage;
@@ -127,7 +143,7 @@ namespace GB::Incremental
 			for (const auto& [res, count] : r.Gained) Stock[res] += count;
 			return r;
 		}
-		Fell(node, seedRoll, r);
+		Fell(node, seedRoll, bonusRoll, r);
 		// Derribo en cadena: it takes down its nearest standing neighbour with it
 		if (chainRoll < s.Chain)
 		{
@@ -143,17 +159,18 @@ namespace GB::Incremental
 			if (best >= 0)
 			{
 				Nodes[static_cast<size_t>(best)].FallYaw = Nodes[static_cast<size_t>(node)].FallYaw;
-				Fell(best, seedRoll, r);
+				Fell(best, seedRoll, 1.0f, r);
 				++ChainFelled;
 			}
 		}
 		return r;
 	}
 
-	void Game::Fell(int node, float seedRoll, StrikeResult& r)
+	void Game::Fell(int node, float seedRoll, float bonusRoll, StrikeResult& r)
 	{
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		const HandStats s = Stats();
+		const HandStats hand = StatsFor("hands");   // the cones are gathered by hand, whatever fells the pine
 		std::map<std::string, int> gained;
 		for (const auto& [res, count] : n.Rule->Yield)
 		{
@@ -164,7 +181,9 @@ namespace GB::Incremental
 		const float extra = s.Seed;
 		const int extraSeeds = static_cast<int>(std::floor(extra)) + (seedRoll < extra - std::floor(extra) ? 1 : 0);
 		if (extraSeeds > 0 && n.Rule->Yield.count("seed")) gained["seed"] += extraSeeds;
-		if (s.Cones > 0 && n.Rule->Yield.count(Data->Hand.CrackInput)) gained[Data->Hand.CrackInput] += s.Cones;   // Recolector
+		if (hand.Cones > 0 && n.Rule->Yield.count(Data->Hand.CrackInput)) gained[Data->Hand.CrackInput] += hand.Cones;   // Recolector
+		if (!n.Rule->Yield.count(Data->Hand.CrackInput) && bonusRoll < hand.SmallCones) gained[Data->Hand.CrackInput] += 1;   // Ojo de ardilla
+		if (bonusRoll < s.LogChance) ++n.Lying;   // Astillas aprovechadas
 		n.State = Data->Hand.FallSeconds > 0.0f ? NodeState::Falling : NodeState::Fallen;
 		n.Timer = Data->Hand.FallSeconds;
 		n.Health = 0.0f;
@@ -175,8 +194,9 @@ namespace GB::Incremental
 	{
 		const Hands& h = Data->Hand;
 		if (!perfect) { Streak = 0; return 1.0f; }
-		Streak = std::min(Streak + 1, Stats().StreakCap);
-		return h.TimingMultiplier * (1.0f + h.StreakBonus * static_cast<float>(Streak - 1));
+		const HandStats s = Stats();
+		Streak = std::min(Streak + 1, s.StreakCap);
+		return (h.TimingMultiplier + s.BeatPower) * (1.0f + (h.StreakBonus + s.StreakBonus) * static_cast<float>(Streak - 1));
 	}
 
 	bool Game::CanCrack() const
@@ -194,10 +214,10 @@ namespace GB::Incremental
 			--Stock[h.CrackInput];
 			CrackLeft = h.CrackHealth;
 		}
-		const HandStats s = Stats();
+		const HandStats s = StatsFor("hands");   // cones are cracked by hand
 		r.Struck = true;
 		r.Crit = critRoll < s.Crit;
-		r.Damage = s.Damage * s.Crack * (r.Crit ? h.CritMultiplier : 1.0f) * multiplier;
+		r.Damage = s.Damage * s.Crack * (r.Crit ? s.CritPower : 1.0f) * multiplier;
 		CrackLeft -= r.Damage;
 		++TotalStrikes;
 		if (CrackLeft <= 1e-4f)
@@ -282,7 +302,9 @@ namespace GB::Incremental
 	{
 		const int n = CarriedLogs;
 		Stock[Data->Hand.CutResource] += n;
+		Stock[Data->Hand.CutOutput] += CarriedPlanks;
 		CarriedLogs = 0;
+		CarriedPlanks = 0;
 		return n;
 	}
 
@@ -291,7 +313,7 @@ namespace GB::Incremental
 		if (site != CurrentSiteIndex() || site < 0) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		const std::string& res = st.Target->Resource;
-		return Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) > 0;
+		return Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0;
 	}
 
 	int Game::Deliver(int site)
@@ -304,6 +326,13 @@ namespace GB::Incremental
 		{
 			const int a = std::min(need, CarriedLogs);
 			CarriedLogs -= a;
+			need -= a;
+			given += a;
+		}
+		if (res == Data->Hand.CutOutput)
+		{
+			const int a = std::min(need, CarriedPlanks);
+			CarriedPlanks -= a;
 			need -= a;
 			given += a;
 		}
@@ -337,7 +366,7 @@ namespace GB::Incremental
 		const Tool* t = Data->Hand.FindTool(tool);
 		if (!t || t->CraftAt.empty() || site < 0 || site >= static_cast<int>(Sites.size())) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
-		if (!st.Built || st.Def->Id != t->CraftAt || t->Damage <= HeldTool().Damage) return false;
+		if (!st.Built || st.Def->Id != t->CraftAt || Owns(tool)) return false;
 		if (!t->After.empty() && !Built(t->After)) return false;
 		for (const auto& [res, n] : t->CraftCost)
 			if (Count(res) < n) return false;
@@ -347,9 +376,51 @@ namespace GB::Incremental
 	bool Game::Craft(const std::string& tool, int site)
 	{
 		if (!CanCraft(tool, site)) return false;
-		for (const auto& [res, n] : Data->Hand.FindTool(tool)->CraftCost) Stock[res] -= n;
-		ToolId = tool;
+		const Tool* t = Data->Hand.FindTool(tool);
+		for (const auto& [res, n] : t->CraftCost) Stock[res] -= n;
+		Owned.insert(tool);
+		if (t->Role == "fell" && t->Damage > HeldTool().Damage) ToolId = tool;   // the best felling tool is the one used
 		return true;
+	}
+
+	const Tool* Game::SawTool() const
+	{
+		for (const Tool& t : Data->Hand.Tools)
+			if (t.Role == "saw" && Owns(t.Id)) return &t;
+		return nullptr;
+	}
+
+	bool Game::CanSaw(int node) const
+	{
+		if (node < 0 || node >= static_cast<int>(Nodes.size()) || !SawTool()) return false;
+		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
+		if (n.State != NodeState::Fallen || n.Lying <= 0) return false;
+		const HandStats s = StatsFor(SawTool()->Id);
+		return CarriedPlanks + s.SawPlanks <= s.CarryPlank;
+	}
+
+	StrikeResult Game::Saw(int node, float critRoll, float multiplier, float bonusRoll)
+	{
+		StrikeResult r;
+		if (!CanSaw(node)) return r;
+		NodeInstance& n = Nodes[static_cast<size_t>(node)];
+		const HandStats s = StatsFor(SawTool()->Id);
+		if (n.Health <= 0.0f) n.Health = Data->Hand.SawHealth;   // a fresh log on the ground
+		r.Struck = true;
+		r.Crit = critRoll < s.Crit;
+		r.Damage = s.Damage * (r.Crit ? s.CritPower : 1.0f) * multiplier * (bonusRoll < s.Double ? 2.0f : 1.0f);
+		if (r.Crit && s.CritFell) r.Damage = std::max(r.Damage, n.Health);   // De un tiron
+		n.Health -= r.Damage;
+		n.Shake = 0.2f;
+		++TotalStrikes;
+		if (n.Health > 1e-4f) return r;
+		n.Health = 0.0f;
+		r.Finished = true;
+		--n.Lying;
+		CarriedPlanks += s.SawPlanks;
+		r.Gained[Data->Hand.CutOutput] = s.SawPlanks;
+		if (n.Lying == 0) ToStump(node);
+		return r;
 	}
 
 	std::string Game::CraftableAt(int site) const
@@ -368,8 +439,9 @@ namespace GB::Incremental
 		// Buen trato: the box pays more (rounded to the nearest coin)
 		const float sale = Stats().Sale;
 		if (CarriedLogs > 0) return static_cast<int>(std::lround(static_cast<float>(CarriedLogs * price(Data->Hand.CutResource)) * sale));
+		if (CarriedPlanks > 0) return static_cast<int>(std::lround(static_cast<float>(CarriedPlanks * price(Data->Hand.CutOutput)) * sale * Stats().PlankSale));
 		if (const int nuts = Count(Data->Hand.CrackOutput); nuts > 0 && price(Data->Hand.CrackOutput) > 0)
-			return static_cast<int>(std::lround(static_cast<float>(nuts * price(Data->Hand.CrackOutput)) * sale));
+			return static_cast<int>(std::lround(static_cast<float>(nuts * price(Data->Hand.CrackOutput)) * sale * Stats().NutSale));
 		// Ojo de comerciante: the planks are worth more
 		return static_cast<int>(std::lround(static_cast<float>(std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput)) * sale * Stats().PlankSale));
 	}
@@ -384,6 +456,11 @@ namespace GB::Incremental
 		{
 			sold[Data->Hand.CutResource] = CarriedLogs;
 			CarriedLogs = 0;
+		}
+		else if (CarriedPlanks > 0)
+		{
+			sold[Data->Hand.CutOutput] = CarriedPlanks;
+			CarriedPlanks = 0;
 		}
 		else if (Count(Data->Hand.CrackOutput) > 0 && it != Data->Econ.SalePrices.end() && it->second > 0)
 		{
@@ -422,7 +499,9 @@ namespace GB::Incremental
 			const auto parent = PerkLevel.find(o.Def->Requires);
 			o.Locked = (parent == PerkLevel.end() ? 0 : parent->second) < o.Def->RequiresLevel;
 		}
-		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(h.PerkCostGrowth), o.Level)));
+		if (const PerkTree* tree = h.FindTree(o.Def->Tree); tree && !tree->Tool.empty() && !Owns(tree->Tool)) o.NoTool = o.Locked = true;
+		const float growth = o.Def->Growth > 0.0f ? o.Def->Growth : h.PerkCostGrowth;
+		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(growth), o.Level)));
 		o.Affordable = !o.Maxed && !o.Locked && Count(o.Def->Resource) >= o.Cost;
 		return o;
 	}
@@ -528,7 +607,7 @@ namespace GB::Incremental
 
 	const Tool& Game::HeldTool() const
 	{
-		static const Tool bare{ "hands", "", "", "", 3.0f, {} };
+		static const Tool bare{ "hands", "", "", "", "fell", 3.0f, 0.0f, {} };
 		const Tool* t = Data ? Data->Hand.FindTool(ToolId) : nullptr;
 		return t ? *t : bare;
 	}

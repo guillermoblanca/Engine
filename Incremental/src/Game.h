@@ -1,6 +1,7 @@
 #pragma once
 #include "IncrementalData.h"
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,16 @@ namespace GB::Incremental
 		int Cones = 0;            // more pine cones per big pine
 		float Crack = 1.0f;       // the damage cracking cones (x)
 		float Chain = 0.0f;       // chance a falling pine fells its nearest neighbour
+		float Big = 1.0f;         // the damage on big pines (x)
+		float CritPower = 3.0f;   // a critical strike's x
+		bool CritFell = false;    // a critical fells (or saws) at once
+		float Double = 0.0f;      // chance a strike counts twice
+		float LogChance = 0.0f;   // chance of one more log per pine
+		float SmallCones = 0.0f;  // chance a small pine drops a cone
+		int SawPlanks = 3;        // planks per sawn log
+		float NutSale = 1.0f;     // the pine nuts' price at the box (x)
+		float BeatPower = 0.0f;   // more x on the beat
+		float StreakBonus = 0.0f; // more per strike in a row
 	};
 
 	struct StrikeResult
@@ -77,7 +88,8 @@ namespace GB::Incremental
 		const Perk* Def = nullptr;
 		int Level = 0;        // bought so far
 		int Cost = 0;         // of the next level
-		bool Locked = false;  // the perk it hangs from is not yet at its level
+		bool Locked = false;  // the perk it hangs from is not yet at its level, or its tree's tool is not made
+		bool NoTool = false;  // its tree's tool is not made yet
 		bool Maxed = false, Affordable = false;
 	};
 
@@ -87,9 +99,11 @@ namespace GB::Incremental
 		// The island's interactive things from the placements: every element with a node rule is a node, every goal's building a site.
 		void Start(const Content& content, const std::vector<Placement>& placements);
 
+		// The stats working with the felling tool in hand: Lenador's tree and that tool's.
 		HandStats Stats() const { return StatsWith("", 0); }
-		// The stats with `extra` more levels of `perk` (the panel's "before -> after").
-		HandStats StatsWith(const std::string& perk, int extra) const;
+		// The stats working with `tool` ("" the felling tool), with `extra` more levels of `perk` (the panel's "before -> after").
+		HandStats StatsWith(const std::string& perk, int extra, const std::string& tool = "") const;
+		HandStats StatsFor(const std::string& tool) const { return StatsWith("", 0, tool); }
 		int StrikesFor(float health, const HandStats& s) const;
 		int StrikesLeft(const NodeInstance& n) const { return StrikesFor(n.Health, Stats()); }
 		// Strikes to fell a full node of `element` with the stats (the panel's "Golpes por pino: 3 -> 2").
@@ -97,7 +111,13 @@ namespace GB::Incremental
 
 		bool CanStrike(int node) const;
 		// critRoll, seedRoll and chainRoll in [0, 1); multiplier: Golpe a tiempo's (Timed)
-		StrikeResult Strike(int node, float critRoll, float seedRoll, float multiplier = 1.0f, float chainRoll = 1.0f);
+		// bonusRoll: Golpe doble, one more log, a small pine's cone
+		StrikeResult Strike(int node, float critRoll, float seedRoll, float multiplier = 1.0f, float chainRoll = 1.0f, float bonusRoll = 1.0f);
+		// The hand saw on a lying log: its planks into the arms once sawn.
+		const Tool* SawTool() const;
+		bool CanSaw(int node) const;
+		StrikeResult Saw(int node, float critRoll, float multiplier = 1.0f, float bonusRoll = 1.0f);
+		bool Owns(const std::string& tool) const { return Owned.count(tool) > 0; }
 		// Golpe a tiempo: a strike on the beat (perfect) or not; returns its multiplier and keeps the streak
 		float Timed(bool perfect);
 		// The cracking stone: a strike opens the cone on it (taking one from the stock when it is empty).
@@ -129,7 +149,7 @@ namespace GB::Incremental
 		bool Built(const std::string& goal) const;
 		void ToStump(int node);   // a node left bare: its stump (replanted alone with Siembra al caer)
 		// The finishing of a plant node: it falls, its logs lie, its seeds and cones go to the stock.
-		void Fell(int node, float seedRoll, StrikeResult& r);
+		void Fell(int node, float seedRoll, float bonusRoll, StrikeResult& r);
 
 		PerkOffer Offer(const std::string& perk) const;
 		bool Buy(const std::string& perk);
@@ -146,6 +166,8 @@ namespace GB::Incremental
 		const Content* Data = nullptr;
 		std::map<std::string, int> Stock;      // the home piles and the pockets (seeds, flint)
 		int CarriedLogs = 0;
+		int CarriedPlanks = 0;                     // sawn where the pine fell
+		std::set<std::string> Owned{ "hands" };    // the tools made (kept)
 		int OnBench = 0;                        // planks left in the log on the bench
 		std::string ToolId = "hands";
 		std::map<std::string, int> PerkLevel;

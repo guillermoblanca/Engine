@@ -105,6 +105,12 @@ namespace GB::Incremental
 		return nullptr;
 	}
 
+	const PerkTree* Hands::FindTree(const std::string& id) const
+	{
+		for (const PerkTree& t : Trees) if (t.Id == id) return &t;
+		return nullptr;
+	}
+
 	const NodeRule* Hands::FindNode(const std::string& element) const
 	{
 		for (const NodeRule& n : Nodes) if (n.Element == element) return &n;
@@ -300,6 +306,8 @@ namespace GB::Incremental
 					tool.Id = t.value("id", "");
 					tool.Element = t.value("element", "");
 					tool.Damage = t.value("damage", 1.0f);
+					tool.Role = t.value("role", "fell");
+					tool.Interval = t.value("interval", 0.0f);
 					if (const auto c = t.find("craft"); c != t.end() && c->is_object())
 					{
 						tool.CraftAt = c->value("at", "");
@@ -317,6 +325,7 @@ namespace GB::Incremental
 					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
 					node.Plant = n.value("plant", false);
 					node.Respawn = n.value("respawn", false);
+					node.Big = n.value("big", false);
 					h.Nodes.push_back(std::move(node));
 				}
 				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
@@ -333,19 +342,33 @@ namespace GB::Incremental
 					h.PlanksPerLog = c->value("planksPerLog", 3);
 					if (const auto pp = c->find("planksPerHit"); pp != c->end()) h.PlanksPerHit = ReadCounts(*pp);
 				}
+				if (const auto sw = j.find("sawing"); sw != j.end() && sw->is_object())
+				{
+					h.SawHealth = sw->value("health", 18.0f);
+					h.SawPlanks = sw->value("planksPerLog", 3);
+				}
 				if (const auto p = j.find("perks"); p != j.end() && p->is_object())
 				{
 					h.PerkLevels = p->value("levels", 5);
 					h.PerkCostGrowth = p->value("costGrowth", 3.0f);
 					h.CritCap = p->value("critCap", 0.3f);
-					for (const Json& b : p->value("branches", Json::array())) h.Branches.push_back(b.get<std::string>());
-					if (const auto bl = p->find("branchLabels"); bl != p->end() && bl->is_object())
-						for (const auto& [k, v] : bl->items())
-							if (v.is_array() && v.size() == 2) h.BranchLabels[k] = { v[0].get<float>(), v[1].get<float>() };
+					for (const Json& tj : p->value("trees", Json::array()))
+					{
+						PerkTree tree;
+						tree.Id = tj.value("id", "");
+						tree.Tool = tj.value("tool", "");
+						for (const Json& b : tj.value("branches", Json::array())) tree.Branches.push_back(b.get<std::string>());
+						if (const auto bl = tj.find("branchLabels"); bl != tj.end() && bl->is_object())
+							for (const auto& [k, v] : bl->items())
+								if (v.is_array() && v.size() == 2) tree.BranchLabels[k] = { v[0].get<float>(), v[1].get<float>() };
+						h.Trees.push_back(std::move(tree));
+					}
 					for (const Json& pj : p->value("list", Json::array()))
 					{
 						Perk perk;
 						perk.Id = pj.value("id", "");
+						perk.Tree = pj.value("tree", "hands");
+						perk.Growth = pj.value("growth", 0.0f);
 						perk.Branch = pj.value("branch", "");
 						perk.Resource = pj.value("resource", "");
 						perk.Cost = pj.value("cost", 1);
@@ -537,6 +560,7 @@ namespace GB::Incremental
 			if (!t.Element.empty() && !FindElement(t.Element)) return "hands.json: tool " + t.Id + " is held as an unknown element " + t.Element;
 			if (!t.CraftAt.empty() && (!FindElement(t.CraftAt) || t.CraftCost.empty())) return "hands.json: tool " + t.Id + " is made at an unknown station or costs nothing";
 			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: tool " + t.Id + " is made after an unknown goal " + t.After;
+			if ((t.Role != "fell" && t.Role != "saw") || t.Interval < 0.0f) return "hands.json: tool " + t.Id + " needs the role fell or saw and an interval >= 0";
 		}
 		std::set<std::string> nodes;
 		for (const NodeRule& n : h.Nodes)
@@ -551,12 +575,23 @@ namespace GB::Incremental
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant",
-			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain" };
+			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "bigDamage", "critPower", "critFell", "double", "nutSale", "logChance",
+			"smallCones", "sawPlanks", "beatPower", "streakBonus" };
+		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";
+		std::set<std::string> trees;
+		for (const PerkTree& t : h.Trees)
+		{
+			if (t.Id.empty() || !trees.insert(t.Id).second || t.Branches.empty()) return "hands.json: empty or repeated perk tree '" + t.Id + "', or without branches";
+			if (!t.Tool.empty() && !h.FindTool(t.Tool)) return "hands.json: perk tree " + t.Id + " of an unknown tool " + t.Tool;
+		}
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
 		{
 			if (p.Id.empty() || !perks.insert(p.Id).second) return "hands.json: empty or repeated perk id '" + p.Id + "'";
-			if (std::find(h.Branches.begin(), h.Branches.end(), p.Branch) == h.Branches.end()) return "hands.json: perk " + p.Id + " is in an unknown branch " + p.Branch;
+			const PerkTree* tree = h.FindTree(p.Tree);
+			if (!tree) return "hands.json: perk " + p.Id + " is in an unknown tree " + p.Tree;
+			if (std::find(tree->Branches.begin(), tree->Branches.end(), p.Branch) == tree->Branches.end()) return "hands.json: perk " + p.Id + " is in a branch its tree has not: " + p.Branch;
+			if (p.Growth != 0.0f && p.Growth < 1.0f) return "hands.json: perk " + p.Id + " gets cheaper with its levels";
 			if (p.Resource.empty() || p.Cost < 1 || p.Effects.empty() || p.Levels < 1) return "hands.json: perk " + p.Id + " needs a resource, a cost, levels and effects";
 			// the graph: a perk hangs from one listed before it (so there are no cycles), at a level that perk has
 			if (!p.Requires.empty())
@@ -564,6 +599,7 @@ namespace GB::Incremental
 				const Perk* parent = h.FindPerk(p.Requires);
 				if (!parent || !perks.count(p.Requires) || p.Requires == p.Id) return "hands.json: perk " + p.Id + " hangs from " + p.Requires + ", which is not listed before it";
 				if (p.RequiresLevel < 1 || p.RequiresLevel > parent->Levels) return "hands.json: perk " + p.Id + " needs a level of " + p.Requires + " it does not have";
+				if (parent->Tree != p.Tree) return "hands.json: perk " + p.Id + " hangs from " + p.Requires + ", of another tree";
 			}
 			for (const auto& [stat, v] : p.Effects)
 				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;

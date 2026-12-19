@@ -6,7 +6,7 @@
   "prestige": { "base": 1.0, "k": 0.25, "coinsDivisor": 1000.0 },
   "offline": { "maxHours": 8.0, "rate": 0.6 },
   "autosaveSeconds": 30.0,
-  "carry": { "log": 1, "plank": 5, "coin": 10 },
+  "carry": { "log": 1, "plank": 9, "coin": 10 },
   "_sale": "the sell box by the house (propuesta-bucle-monedas.md 1, approved 2026-12-19): coins from the first pine. E at the box sells what is carried, or else all the pine nuts, or else planksPerUse planks of the pile. A plank is worth what a log is: a cut log is worth three times as much.",
   "sale": { "element": "sell_box", "prices": { "log": 2, "plank": 2, "nut": 6 }, "planksPerUse": 5 },
   "hitos": {

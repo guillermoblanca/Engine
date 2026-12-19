@@ -150,7 +150,9 @@ namespace GB::Incremental
 	{
 		std::string Id, Element, CraftAt;   // Element: what is held in the hand ("" = the bare hands); CraftAt: the station it is made at
 		std::string After;                   // the goal that must be built before it can be made ("" none)
+		std::string Role = "fell";           // fell: strikes standing pines; saw: cuts lying logs into planks
 		float Damage = 1.0f;
+		float Interval = 0.0f;               // seconds per strike (0 = hitSeconds)
 		std::map<std::string, int> CraftCost;
 	};
 
@@ -160,18 +162,28 @@ namespace GB::Incremental
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
 		bool Plant = false, Respawn = false;
+		bool Big = false;                    // a big pine (bigDamage counts on it)
 	};
 
 	struct Perk
 	{
-		std::string Id, Branch, Resource;
+		std::string Id, Tree = "hands", Branch, Resource;
 		int Cost = 1;                        // level I
+		float Growth = 0.0f;                 // each level costs this times the last (0 = its tree's costGrowth)
 		int Levels = 5;
 		std::string Requires;                // the perk it hangs from in the graph ("" = the hand, the root)
 		int RequiresLevel = 1;
 		glm::vec2 Pos{ 0.0f };               // its place in the graph, node units from the hand (x right, y down)
 		bool Keystone = false;               // a big node at a branch's end
 		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, carryLog, carryPlank, seed, grow, sale
+	};
+
+	// A perk tree (hands.json perks.trees): Lenador's (Tool "", always open) or a tool's (open once the tool is made).
+	struct PerkTree
+	{
+		std::string Id, Tool;
+		std::vector<std::string> Branches;
+		std::map<std::string, glm::vec2> BranchLabels;   // where each branch's name goes in the graph
 	};
 
 	// What comes after the hand, shown greyed at the graph's edge (hands.json perks.teasers).
@@ -206,12 +218,14 @@ namespace GB::Incremental
 		std::map<std::string, int> PlanksPerHit;   // station element -> planks per strike
 		int PerkLevels = 5;
 		float PerkCostGrowth = 3.0f, CritCap = 0.3f;
-		std::vector<std::string> Branches;
+		std::vector<PerkTree> Trees;
 		std::vector<Perk> Perks;
+		float SawHealth = 18.0f;   // the hand saw: a lying log's health
+		int SawPlanks = 3;         // and its planks
 		std::vector<PerkTeaser> Teasers;
-		std::map<std::string, glm::vec2> BranchLabels;   // where each branch's name goes in the graph
 
 		const Tool* FindTool(const std::string& id) const;
+		const PerkTree* FindTree(const std::string& id) const;
 		const NodeRule* FindNode(const std::string& element) const;
 		const Perk* FindPerk(const std::string& id) const;
 	};

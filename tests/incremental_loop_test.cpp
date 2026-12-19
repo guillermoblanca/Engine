@@ -204,11 +204,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		std::printf("; a big pine");
 		for (int l = 0; l <= 5; ++l) std::printf(" %d", p.StrikesToFell("pine_big", p.StatsWith("strong_arm", l)));
 		std::printf("\n");
-		Expect(p.StrikesToFell("pine", p.StatsWith("strong_arm", 1)) == 8 && p.StrikesToFell("pine", p.StatsWith("strong_arm", 2)) == 6, "Brazo fuerte: 8 strikes at I, 6 at II");
+		Expect(p.StrikesToFell("pine", p.StatsWith("strong_arm", 1)) == 8 && p.StrikesToFell("pine", p.StatsWith("strong_arm", 2)) == 7, "Brazo fuerte (+30 %): 8 strikes at I, 7 at II");
 		Expect(p.StatsWith("woodcutter", 1).CarryLog == 2, "Hombro de leñador: one more log in the arms");
-		Expect(std::fabs(p.StatsWith("light_step", 1).Walk - 3.74f) < 0.01f && std::fabs(p.StatsWith("firm_back", 1).Carry - 3.584f) < 0.01f,
-			"Paso ligero +10 % walking, Espalda firme +12 % carrying");
-		Expect(std::fabs(p.StatsWith("esparto_gloves", 1).Interval - 0.375f) < 0.01f, "Guantes de esparto I: 0.45 -> 0.38 s a strike");
+		Expect(std::fabs(p.StatsWith("light_step", 1).Walk - 3.672f) < 0.01f && std::fabs(p.StatsWith("firm_back", 1).Carry - 3.52f) < 0.01f,
+			"Paso ligero +8 % walking, Espalda firme +10 % carrying");
+		Expect(std::fabs(p.StatsWith("esparto_gloves", 1).Interval - 0.45f / 1.15f) < 0.001f, "Guantes de esparto I: +15 % strike speed");
 		Expect(p.Offer("strong_arm").Cost == 6 && p.Offer("woodcutter").Cost == 12 && p.Offer("keen_ear").Cost == 20, "level I costs as listed, in coins");
 		// the graph: a perk hangs from another at a level
 		Expect(!p.Offer("strong_arm").Locked && p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked,
@@ -222,10 +222,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(p.SaleCoins() == 10 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 10 coins: a log cut is worth 3 times a log sold");
 		p.Stock["coin"] = 1000;
 		Expect(p.Buy("strong_arm"), "a perk is bought with coins");
-		Expect(!p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked, "Brazo fuerte I opens Hombro de leñador; Oído fino waits for level II");
-		Expect(p.Offer("strong_arm").Cost == 15 && p.Offer("light_step").Cost == 6, "each level costs 2.5 x the last (6 x 2.5 = 15); every branch at its listed price");
-		Expect(p.Buy("strong_arm") && p.Buy("keen_ear") && p.Buy("keen_ear") && !p.Buy("keen_ear"), "Oído fino: two levels, after Brazo fuerte II");
-		Expect(std::fabs(p.Stats().Crit - 0.3f) < 1e-4f, "crit chance 30 % at the top");
+		Expect(p.Offer("keen_ear").Locked && p.Offer("woodcutter").Locked, "Golpe certero waits for Brazo fuerte II; Hombro de leñador hangs from Paso ligero");
+		Expect(p.Buy("light_step") && !p.Offer("woodcutter").Locked, "Paso ligero I opens Hombro de leñador");
+		Expect(p.Offer("strong_arm").Cost == 15 && p.Offer("light_step").Cost == static_cast<int>(std::lround(6 * 1.8)), "each level costs its growth times the last (6 x 2.5 = 15; 6 x 1.8)");
+		Expect(p.Buy("strong_arm") && p.Buy("keen_ear") && p.Buy("keen_ear") && p.Buy("keen_ear") && !p.Buy("keen_ear"), "Golpe certero: three levels, after Brazo fuerte II");
+		Expect(std::fabs(p.Stats().Crit - 0.3f) < 1e-4f, "crit chance 30 % with Golpe certero III");
 		const int pine = [&] { for (size_t i = 0; i < p.Nodes.size(); ++i) if (p.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
 		const StrikeResult crit = p.Strike(pine, 0.0f, 0.99f);
 		Expect(crit.Crit && std::fabs(crit.Damage - p.Stats().Damage * content.Hand.CritMultiplier) < 1e-3f, "a crit strike does x3 damage");
@@ -236,7 +237,28 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Sites[static_cast<size_t>(house)].Built = true;
 		Expect(p.CraftableAt(workbench) == "axe", "the axe is made at the workbench once the house is repaired");
 		p.Craft("axe", workbench);
-		Expect(p.StrikesToFell("pine", HandStats{ 10.0f }) == 3, "the axe: a pine in 3 strikes");
+		Expect(p.ToolId == "axe" && std::fabs(p.Stats().Damage - 12.0f) < 1e-3f && p.StrikesToFell("pine", p.Stats()) == 3,
+			"the axe: damage 12 (the hand perks stay with the hand), a pine in 3 strikes");
+		Expect(p.StatsFor("hands").Damage > 3.0f, "the hand keeps its perks (for cones and bare-handed felling)");
+		// propuesta-grafos-herramientas.md: a tool's tree counts only with that tool, Lenador's always
+		Expect(!p.Offer("sharp_edge").NoTool && p.Offer("sharp_teeth").NoTool && p.Offer("sharp_teeth").Locked, "the axe's tree opens with the axe; the saw's waits for the saw");
+		const float handBefore = p.StatsFor("hands").Damage;
+		Expect(p.Buy("sharp_edge") && std::fabs(p.Stats().Damage - 12.0f * 1.12f) < 1e-3f && std::fabs(p.StatsFor("hands").Damage - handBefore) < 1e-4f,
+			"Filo afilado: +12 % to the axe, nothing to the hand");
+		// the hand saw: made at the improved bench, kept beside the axe; it saws the lying logs into planks in the arms
+		p.Sites[static_cast<size_t>(better)].Built = true;
+		Expect(p.CraftableAt(better) == "hand_saw" && p.Craft("hand_saw", better) && p.Owns("hand_saw") && p.ToolId == "axe", "the hand saw is made and kept; the axe still fells");
+		Expect(p.CraftableAt(workbench).empty() && p.CraftableAt(better).empty(), "a tool made is not made again");
+		const int fresh = [&] { for (size_t i = 0; i < p.Nodes.size(); ++i) if (p.Nodes[i].Element == "pine" && p.Nodes[i].State == NodeState::Standing) return static_cast<int>(i); return -1; }();
+		while (p.CanStrike(fresh)) p.Strike(fresh, 0.99f, 0.99f);
+		p.Tick(content.Hand.FallSeconds + 0.01f);
+		int sawStrikes = 0;
+		while (p.CanSaw(fresh)) { const StrikeResult sr = p.Saw(fresh, 0.99f); ++sawStrikes; if (sr.Finished) break; }
+		std::printf("hand saw: a log in %d strikes, %d planks in the arms\n", sawStrikes, p.CarriedPlanks);
+		Expect(sawStrikes == 3 && p.CarriedPlanks == 3 && p.Nodes[static_cast<size_t>(fresh)].State == NodeState::Stump, "the saw: a log in 3 strikes, 3 planks in the arms, the stump left");
+		const int planksBefore = p.Count("plank");
+		p.Drop();
+		Expect(p.Count("plank") == planksBefore + 3 && p.CarriedPlanks == 0, "the planks carried go to the pile");
 	}
 
 	// the first automation: Troncos rodando sends the felled logs to the pile alone; Siembra al caer replants the stump
@@ -245,8 +267,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 		a.Start(content, content.Layout);
 		a.Stock["coin"] = 1000;
 		a.Stock["seed"] = 5;
-		Expect(a.Buy("esparto_gloves") && a.Buy("light_step") && a.Buy("rolling_logs"), "Troncos rodando hangs from Paso ligero");
-		Expect(a.Buy("grateful_seed") && a.Buy("self_seed"), "Siembra al caer hangs from Semilla agradecida");
+		Expect(a.Buy("grateful_seed") && a.Buy("green_thumb") && a.Buy("rolling_logs"), "Troncos rodando hangs from Mano verde");
+		Expect(a.Buy("self_seed"), "Siembra al caer hangs from Semilla agradecida");
 		std::printf("Troncos rodando: the logs reach the pile in %.0f s (level I)\n", a.Stats().Haul);
 		const int pine = [&] { for (size_t i = 0; i < a.Nodes.size(); ++i) if (a.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
 		while (a.CanStrike(pine)) a.Strike(pine, 0.99f, 0.99f);
@@ -287,17 +309,22 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(std::fabs(one - 2.0f) < 1e-4f && std::fabs(two - 2.3f) < 1e-4f && std::fabs(three - 2.3f) < 1e-4f, "on the beat: x2, then x2.3 in a row (streak of 2 by hand)");
 		Expect(std::fabs(m.Timed(false) - 1.0f) < 1e-4f && m.Streak == 0, "a strike off the beat breaks the streak");
 		m.Stock["coin"] = 100000;
-		Expect(m.Buy("esparto_gloves") && m.Buy("steady_pulse") && m.Buy("streak") && m.Buy("quick_hands"), "Ritmo: Pulso firme, Racha, Manos rapidas");
-		Expect(m.Stats().StreakCap == 3 && std::fabs(m.Stats().Window - 0.12f) < 1e-4f && m.Stats().Carry >= m.Stats().Walk, "Racha +1 in a row, Pulso firme +0.03 s, Manos rapidas: carrying no slower");
-		Expect(m.Buy("haggler") && m.Buy("haggler") && m.Buy("merchant_eye"), "Ojo de comerciante after Buen trato II");
+		Expect(m.Buy("steady_pulse") && m.Buy("streak"), "Pulso: Pulso firme, Racha");
+		Expect(m.Stats().StreakCap == 3 && std::fabs(m.Stats().Window - 0.11f) < 1e-4f, "Racha +1 in a row, Pulso firme +0.02 s");
+		Expect(m.Buy("light_step") && m.Buy("firm_back") && m.Buy("firm_back") && m.Buy("firm_back") && m.Buy("quick_hands") && m.Stats().Carry >= m.Stats().Walk,
+			"Manos rapidas after Espalda firme III: carrying no slower");
+		Expect(m.Buy("haggler") && m.Buy("haggler") && m.Buy("planed_planks") && m.Buy("planed_planks") && m.Buy("merchant_eye"), "Ojo de comerciante after Tablon cepillado II");
 		m.Stock["plank"] = 5;
-		Expect(m.SaleCoins() == static_cast<int>(std::lround(10 * 1.5f * 2.0f)), "Ojo de comerciante: planks x2 at the box");
+		Expect(m.SaleCoins() == static_cast<int>(std::lround(10 * 1.2f * 2.2f)), "planks at the box: +20 % Buen trato, x2.2 Tablon cepillado and Ojo de comerciante");
 		Expect(m.Buy("collector") && m.Buy("cone_cracker"), "Recolector and Mano de pinonero");
 		HandStats cr = m.Stats();
 		cr.Damage *= cr.Crack;
 		Expect(m.StrikesFor(content.Hand.CrackHealth, cr) == 2, "Mano de pinonero: a cone in 2 strikes");
-		// Derribo en cadena: a certain roll fells the neighbour too
-		Expect(m.Buy("strong_arm") && m.Buy("strong_arm") && m.Buy("strong_arm") && m.Buy("heavy_hand") && m.Buy("chain_fell"), "Derribo en cadena at the end of Fuerza bruta");
+		// Derribo en cadena, at the end of the axe's Filo: a certain roll fells the neighbour too
+		Expect(!m.Buy("sharp_edge"), "no axe perks without the axe");
+		m.Owned.insert("axe");
+		m.ToolId = "axe";
+		Expect(m.Buy("sharp_edge") && m.Buy("sharp_edge") && m.Buy("deep_cut") && m.Buy("deep_cut") && m.Buy("chain_fell"), "Derribo en cadena at the end of the axe's Filo");
 		int target = -1;
 		for (size_t i = 0; i < m.Nodes.size() && target < 0; ++i)
 		{
@@ -308,6 +335,13 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const int before = m.ChainFelled;
 		while (m.CanStrike(target)) m.Strike(target, 0.99f, 0.99f, 1.0f, 0.0f);
 		Expect(target >= 0 && m.ChainFelled == before + 1, "a falling pine took its neighbour");
+		// Golpe de gracia: an axe's critical fells at once
+		Expect(m.Buy("balanced_handle") && m.Buy("balanced_handle") && m.Buy("esparto_grip") && m.Buy("esparto_grip") && m.Buy("mercy_blow"), "Golpe de gracia at the end of the Mango");
+		int standingBig = -1;
+		for (size_t i = 0; i < m.Nodes.size() && standingBig < 0; ++i) if (m.Nodes[i].Element == "pine_big" && m.Nodes[i].State == NodeState::Standing) standingBig = static_cast<int>(i);
+		Expect(m.Buy("sharp_edge") && m.Buy("clean_cut") && m.Stats().Crit > 0.0f, "Corte limpio gives the axe its criticals");
+		const StrikeResult gr = m.Strike(standingBig, 0.0f, 0.99f, 1.0f, 1.0f, 1.0f);
+		Expect(gr.Crit && gr.Finished, "a critical with Golpe de gracia fells a big pine in one strike");
 	}
 
 	// the first hour, played
