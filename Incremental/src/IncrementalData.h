@@ -211,6 +211,10 @@ namespace GB::Incremental
 		// the log chute: logs dropped at its mouth reach the log pile after ChuteSeconds
 		std::string ChuteElement;
 		float ChuteSeconds = 7.0f;
+		// the wooden automatons (plan-serreria 6): bought in their tree; they walk straight from the home site
+		std::string BotHome = "workbench";
+		float BotSpeed = 1.3f, BotDamage = 2.0f, BotInterval = 1.2f, BotReach = 1.2f, BotPlantSeconds = 2.0f;
+		int BotCarry = 1;
 		// the chutes by height (plan-serreria 5): [0] the one down to the pile, then the higher ones, each down into the mouth of To
 		struct ChuteDef { std::string Element, To; float Seconds = 7.0f; };
 		std::vector<ChuteDef> Chutes;

@@ -75,6 +75,22 @@ namespace GB::Incremental
 		float NutSale = 1.0f;     // the pine nuts' price at the box (x)
 		float BeatPower = 0.0f;   // more x on the beat
 		float StreakBonus = 0.0f; // more per strike in a row
+		int Fellers = 0, Carriers = 0, Planters = 0;   // the automatons bought
+		float BotSpeed = 1.3f, BotDamage = 2.0f;       // m/s, per strike
+		int BotCarry = 1;                              // logs a carrier takes
+	};
+
+	// A wooden automaton (plan-serreria 6): it walks straight to its target and works there.
+	struct Bot
+	{
+		std::string Kind;        // feller, carrier, planter
+		glm::vec2 At{ 0.0f };    // world X, Z
+		float Yaw = 0.0f;        // radians, the way it walks
+		int Target = -1;         // a node
+		int Site = -1;           // a carrier's chute (-1: the home pile)
+		int Carry = 0;
+		float Timer = 0.0f;
+		bool Working = false;
 	};
 
 	struct StrikeResult
@@ -127,6 +143,7 @@ namespace GB::Incremental
 		// The log chute: the carried logs into its mouth; they reach the log pile after ChuteSeconds.
 		bool CanChute(int site) const;
 		int Chute(int site);
+		void RollDown(int site, int logs);   // logs into a built chute's mouth (the carriers too)
 		// The box: what a use of it sells (resource, count; "" nothing).
 		std::pair<std::string, int> SaleLot() const;
 		// A station of the mill (hands.json recipes): a strike takes perHit of the output from the input on it, placing a carried or a
@@ -158,6 +175,8 @@ namespace GB::Incremental
 		bool Buy(const std::string& perk);
 
 		void Tick(float dt);
+		void TickBots(float dt, const HandStats& s);
+		glm::vec2 BotHome() const;
 
 		const SiteInstance* CurrentSite() const;   // the first goal not yet built
 		int CurrentSiteIndex() const;
@@ -187,6 +206,8 @@ namespace GB::Incremental
 		std::vector<UpperLog> Upper;            // logs in the higher chutes, on their way to the chute below
 		int ChuteArrived = 0;
 		int ChainFelled = 0;
+		std::vector<Bot> Bots;
+		int BotFelled = 0, BotCarried = 0, BotPlanted = 0;
 		float Clock = 0.0f;
 	};
 

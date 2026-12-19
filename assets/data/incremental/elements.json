@@ -47,6 +47,9 @@
     "nut_stone": {"kind": "station", "footprint": [1.4, 1.0], "height": 0.7, "obstacle": 0.5, "note": "the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)", "parts": [
       {"model": "inc_nut_stone"}
     ]},
+    "helper_bot": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it", "parts": [
+      {"model": "inc_helper_bot"}
+    ]},
     "log_chute_high": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the second chute's mouth on the high ledge: its logs roll into the first chute's mouth (hands.json higherChutes)", "parts": [
       {"model": "inc_chute_hopper"}
     ]},

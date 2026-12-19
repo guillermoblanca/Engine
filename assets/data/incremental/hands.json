@@ -15,6 +15,8 @@
   "cracking": { "element": "nut_stone", "input": "cone", "output": "nut", "health": 9, "outputPer": 1 },
   "_chute": "the log chute: logs dropped at its mouth reach the log pile after seconds",
   "chute": { "element": "log_chute", "seconds": 7 },
+  "_helpers": "the wooden automatons (plan-serreria 6, Guille 2026-12-19: little robots that fell, carry and plant): bought and improved in their tree (bots, open after the water saw); they walk straight from home at speed m/s; a feller strikes damage every interval s; a carrier takes carry logs to the nearest built chute or the home pile; a planter plants a stump in plantSeconds when there are seeds",
+  "helpers": { "home": "workbench", "speed": 1.3, "damage": 2, "interval": 1.2, "reach": 1.2, "plantSeconds": 2, "carry": 1 },
   "_higherChutes": "the chutes by height (plan-serreria 5, Guille 2026-12-19): each rolls its logs into the mouth of the chute below (to), which takes them on to the pile",
   "higherChutes": [ { "element": "log_chute_high", "to": "log_chute", "seconds": 8 } ],
   "chainRadius": 4.5,
@@ -61,6 +63,7 @@
       { "id": "hands",      "tool": "hands",    "group": "tools", "branches": [ "strength", "rhythm", "cones" ],      "branchLabels": { "strength": [-4.7, 0.2], "rhythm": [4.7, 0.2], "cones": [3.0, 2.2] } },
       { "id": "axe",        "tool": "axe",      "group": "tools", "branches": [ "edge", "handle", "heads" ],          "branchLabels": { "edge": [-4.6, 0.2], "handle": [4.6, 0.2], "heads": [-2.7, 2.5] } },
       { "id": "hand_saw",   "tool": "hand_saw", "group": "tools", "branches": [ "teeth", "yield" ],                   "branchLabels": { "teeth": [-4.6, 0.2], "yield": [4.6, 0.2] } },
+      { "id": "bots",       "tool": "",         "after": "water_saw", "branches": [ "crew", "gears" ], "branchLabels": { "crew": [-4.2, -0.6], "gears": [-4.2, 1.4] } },
       { "id": "chainsaw",   "tool": "chainsaw", "group": "tools", "branches": [ "chain", "motor" ],                   "branchLabels": { "chain": [-4.6, 0.2], "motor": [4.6, 0.2] } }
     ],
     "list": [
@@ -119,7 +122,13 @@
       { "id": "long_bar",       "tree": "chainsaw", "branch": "chain", "resource": "coin", "cost": 500,  "levels": 4, "pos": [-3.3, -0.4], "requires": "sharp_chain", "requiresLevel": 2, "effects": { "bigDamage": 0.3 } },
       { "id": "row_felling",    "tree": "chainsaw", "branch": "chain", "resource": "coin", "cost": 2000, "levels": 1, "pos": [-2.4, -2.4], "requires": "long_bar", "requiresLevel": 2, "keystone": true, "effects": { "chain": 0.5 } },
       { "id": "tuned_motor",    "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 400,  "levels": 6, "pos": [1.5, -0.9],   "effects": { "speed": 0.1 } },
-      { "id": "steady_cut",     "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 600,  "levels": 3, "pos": [3.3, -0.4],   "requires": "tuned_motor", "requiresLevel": 2, "effects": { "double": 0.15 } }
+      { "id": "steady_cut",     "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 600,  "levels": 3, "pos": [3.3, -0.4],   "requires": "tuned_motor", "requiresLevel": 2, "effects": { "double": 0.15 } },
+      { "id": "bot_feller",     "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 120, "levels": 4, "pos": [-1.6, -1.0], "effects": { "fellers": 1 } },
+      { "id": "bot_carrier",    "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 100, "levels": 4, "pos": [0.0, -1.7],  "effects": { "carriers": 1 } },
+      { "id": "bot_planter",    "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 80,  "levels": 3, "pos": [1.6, -1.0],  "effects": { "planters": 1 } },
+      { "id": "bot_blade",      "tree": "bots", "branch": "gears", "resource": "coin", "cost": 60,  "levels": 5, "pos": [-1.6, 1.2],  "requires": "bot_feller", "effects": { "botDamage": 0.25 } },
+      { "id": "bot_gears",      "tree": "bots", "branch": "gears", "resource": "coin", "cost": 60,  "levels": 5, "pos": [1.6, 1.2],   "effects": { "botSpeed": 0.15 } },
+      { "id": "bot_basket",     "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 150, "levels": 2, "pos": [0.0, -3.2],   "requires": "bot_carrier", "requiresLevel": 2, "effects": { "botCarry": 1 } }
     ],
     "teasers": []
   }

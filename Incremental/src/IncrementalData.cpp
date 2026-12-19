@@ -303,6 +303,16 @@ namespace GB::Incremental
 					h.ChuteSeconds = ch->value("seconds", 7.0f);
 					h.Chutes.push_back({ h.ChuteElement, "", h.ChuteSeconds });
 				}
+				if (const auto bj = j.find("helpers"); bj != j.end() && bj->is_object())
+				{
+					h.BotHome = bj->value("home", h.BotHome);
+					h.BotSpeed = bj->value("speed", h.BotSpeed);
+					h.BotDamage = bj->value("damage", h.BotDamage);
+					h.BotInterval = bj->value("interval", h.BotInterval);
+					h.BotReach = bj->value("reach", h.BotReach);
+					h.BotPlantSeconds = bj->value("plantSeconds", h.BotPlantSeconds);
+					h.BotCarry = bj->value("carry", h.BotCarry);
+				}
 				for (const Json& c : j.value("higherChutes", Json::array()))
 					h.Chutes.push_back({ c.value("element", ""), c.value("to", ""), c.value("seconds", 7.0f) });
 				for (const Json& t : j.value("tools", Json::array()))
@@ -600,7 +610,8 @@ namespace GB::Incremental
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant",
 			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "bigDamage", "critPower", "critFell", "double", "nutSale", "logChance",
-			"smallCones", "sawPlanks", "beatPower", "streakBonus" };
+			"smallCones", "sawPlanks", "beatPower", "streakBonus",
+			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry" };
 		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";
 		std::set<std::string> trees;
 		for (const PerkTree& t : h.Trees)
@@ -631,6 +642,8 @@ namespace GB::Incremental
 		}
 		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
 		if (!h.CrackElement.empty() && (!FindElement(h.CrackElement) || h.CrackHealth <= 0.0f || h.CrackOutputPer < 1)) return "hands.json: cracking needs a known element, health and output";
+		if (!Econ.FindGoal(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
+			return "hands.json: helpers need a home goal, speed, damage, interval, reach and carry";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
 		{
 			// a higher chute rolls into one built before it

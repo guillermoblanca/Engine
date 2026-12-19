@@ -92,6 +92,18 @@
           {"name": "Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8}
         ]
       },
+      "inc_helper_bot": {
+        "note": "a small wooden automaton, 1.2 m: a barrel body on two cart wheels, a box head with one round copper eye, two plank arms reaching forward, a brass winding key on its back.",
+        "parts": [
+          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
+          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_pine_bark", "sides": 8},
+          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
+          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_pine_bark"},
+          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
+          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.64},
+          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+        ]
+      },
       "inc_planer": {
         "note": "a planing bench, 2.4 m: a long thick top on four legs, a stop block at one end, a wooden plane on it, a plank half planed and curls of shavings below.",
         "parts": [

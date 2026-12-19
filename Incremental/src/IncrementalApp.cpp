@@ -493,7 +493,7 @@ private:
 			g.Stock["seed"] = 2;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "axe"; g.CarriedLogs = 0; }
 		}
-		else if (state == "bench" || state == "panel" || state == "graph" || state == "tools" || state == "lumberjack" || state == "sawtab" || state == "chainsawtab")
+		else if (state == "bench" || state == "panel" || state == "graph" || state == "tools" || state == "lumberjack" || state == "sawtab" || state == "chainsawtab" || state == "botstab")
 		{
 			for (size_t i = 0; i < g.Sites.size() && i < 2; ++i) { g.Sites[i].Built = true; g.Sites[i].Delivered = g.Sites[i].Target->Amount; }
 			if (g.Sites.size() > 2) g.Sites[2].Delivered = 12;
@@ -519,6 +519,7 @@ private:
 				m_PerkFocus = "deep_cut";
 			}
 			if (state == "sawtab") { g.Owned.insert("axe"); g.ToolId = "axe"; m_PanelTab = 1; m_GroupTree = "hand_saw"; m_PerkFocus = ""; }
+			if (state == "botstab") { for (SiteInstance& st : g.Sites) st.Built = st.Target->Id != "log_chute_high" && st.Target->Id != "log_flume"; m_PanelTab = 2; m_PerkFocus = "bot_feller"; g.Stock["coin"] = 300; g.PerkLevel["bot_carrier"] = 1; }
 			if (state == "chainsawtab") { m_PanelTab = 1; m_GroupTree = "chainsaw"; m_PerkFocus = "row_felling"; }
 			if (state == "graph")
 			{
@@ -548,6 +549,12 @@ private:
 			g.Stock["plank"] = 14;
 			g.Stock["planed"] = 4;
 			g.Stock["coin"] = 80;
+			g.Stock["seed"] = 10;
+			g.PerkLevel["bot_feller"] = 2;
+			g.PerkLevel["bot_carrier"] = 2;
+			g.PerkLevel["bot_planter"] = 1;
+			for (int i = 0; i < 300; ++i) g.Tick(0.1f);   // half a minute: they are out at work
+			for (const Bot& b : g.Bots) std::printf("mill: %s at plan %.1f %.1f\n", b.Kind.c_str(), b.At.x, -b.At.y);
 			g.CoinsEarned = 300;
 		}
 		else
@@ -605,6 +612,21 @@ private:
 			line.push_back({ q.x, GroundAt(q) + 0.6f, q.y });
 		}
 		return line;
+	}
+
+	// The wooden automatons where they are; a log on a carrier's back; a little bob while they walk or work.
+	void AddBots()
+	{
+		for (size_t i = 0; i < m_Game.Bots.size(); ++i)
+		{
+			const Bot& b = m_Game.Bots[i];
+			const float bob = 0.05f * std::abs(std::sin(m_Game.Clock * 7.0f + static_cast<float>(i)));
+			glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.At.x, GroundAt(b.At) + bob, b.At.y));
+			m = glm::rotate(m, b.Yaw, glm::vec3(0, 1, 0));
+			if (b.Working) m = glm::rotate(m, 0.15f * std::sin(m_Game.Clock * 12.0f), glm::vec3(1, 0, 0));
+			AddElement("helper_bot", m);
+			if (b.Carry > 0) AddElement("log_lying", glm::rotate(glm::translate(m, glm::vec3(0.0f, 1.3f, 0.0f)), glm::half_pi<float>(), glm::vec3(0, 1, 0)));
+		}
 	}
 
 	void AddChute()
@@ -710,6 +732,7 @@ private:
 		for (const Replaced& r : m_Replaced)
 			if (!m_Game.Built(r.Goal)) AddElement(*r.Def, ElementMatrix(r.Position, r.Yaw, 1.0f), -1.0f, true);
 		AddChute();
+		AddBots();
 
 		for (const SiteInstance& s : m_Game.Sites)
 		{
@@ -1556,9 +1579,11 @@ private:
 		static const std::map<std::string, const char*> fraction{ { "damage", "damage" }, { "speed", "strike speed" }, { "walk", "walking" }, { "carry", "carrying speed" },
 			{ "crit", "critical chance" }, { "seed", "extra seed chance" }, { "grow", "growing speed" }, { "sale", "coins at the box" }, { "plankSale", "plank price" },
 			{ "nutSale", "pine nut price" }, { "crack", "cracking damage" }, { "chain", "chain felling" }, { "bigDamage", "on big pines" }, { "double", "double strike" },
-			{ "logChance", "extra log chance" }, { "smallCones", "cone from a small pine" }, { "beatPower", "on the beat" }, { "streakBonus", "per strike in a row" } };
+			{ "logChance", "extra log chance" }, { "smallCones", "cone from a small pine" }, { "beatPower", "on the beat" }, { "streakBonus", "per strike in a row" },
+			{ "botSpeed", "automaton speed" }, { "botDamage", "automaton strike" } };
 		static const std::map<std::string, const char*> count{ { "carryLog", "log in the arms" }, { "carryPlank", "planks in the arms" }, { "cones", "cone per big pine" },
-			{ "streak", "strike in a row" }, { "sawPlanks", "plank per log" }, { "base", "base damage" }, { "critPower", "x on a critical" } };
+			{ "streak", "strike in a row" }, { "sawPlanks", "plank per log" }, { "base", "base damage" }, { "critPower", "x on a critical" },
+			{ "fellers", "felling automaton" }, { "carriers", "carrying automaton" }, { "planters", "planting automaton" }, { "botCarry", "log a carrier takes" } };
 		if (const auto f = fraction.find(stat); f != fraction.end()) return "+" + Pct(v) + " % " + m_Lang.Text(f->second);
 		if (const auto c = count.find(stat); c != count.end()) return "+" + m_Lang.Num(v, v == std::floor(v) ? 0 : 1) + " " + m_Lang.Text(c->second);
 		if (stat == "window") return "+" + m_Lang.Num(2.0f * v, 2) + " s " + m_Lang.Text("beat window");
@@ -1573,14 +1598,15 @@ private:
 	std::string ShortTag(const Perk& p) const
 	{
 		static const std::set<std::string> fraction{ "damage", "speed", "walk", "carry", "crit", "seed", "grow", "sale", "plankSale", "nutSale", "crack", "chain", "bigDamage",
-			"double", "logChance", "smallCones", "beatPower", "streakBonus" };
+			"double", "logChance", "smallCones", "beatPower", "streakBonus", "botSpeed", "botDamage" };
 		std::string out;
 		for (const auto& [stat, v] : p.Effects)
 		{
 			std::string one;
 			if (fraction.count(stat)) one = "+" + Pct(v) + " %";
 			else if (stat == "window") one = "+" + m_Lang.Num(2.0f * v, 2) + " s";
-			else if (stat == "carryLog" || stat == "carryPlank" || stat == "cones" || stat == "streak" || stat == "sawPlanks" || stat == "base" || stat == "critPower")
+			else if (stat == "carryLog" || stat == "carryPlank" || stat == "cones" || stat == "streak" || stat == "sawPlanks" || stat == "base" || stat == "critPower" ||
+				stat == "fellers" || stat == "carriers" || stat == "planters" || stat == "botCarry")
 				one = "+" + m_Lang.Num(v, 0);
 			if (!one.empty()) out += (out.empty() ? "" : " ") + one;
 		}
@@ -1630,6 +1656,16 @@ private:
 		}
 		if (p.Effects.count("speed"))
 			parts.push_back(m_Lang.Text("Time per strike: {0} s -> {1} s", m_Lang.Num(now.Interval, 2), m_Lang.Num(next.Interval, 2)));
+		if (p.Effects.count("fellers") || p.Effects.count("carriers") || p.Effects.count("planters"))
+			parts.push_back(m_Lang.Text("Automatons: {0} -> {1}", now.Fellers + now.Carriers + now.Planters, next.Fellers + next.Carriers + next.Planters));
+		if (p.Effects.count("fellers"))
+			parts.push_back(m_Lang.Text("Each one fells a pine in {0} s", m_Lang.Num(static_cast<float>(m_Game.StrikesFor(m_Content.Hand.FindNode("pine") ? m_Content.Hand.FindNode("pine")->Health : 30.0f, [&] { HandStats a = now; a.Damage = now.BotDamage; return a; }())) * m_Content.Hand.BotInterval, 0)));
+		if (p.Effects.count("botDamage"))
+			parts.push_back(m_Lang.Text("An automaton fells a pine in {0} s -> {1} s",
+				m_Lang.Num(static_cast<float>(m_Game.StrikesFor(m_Content.Hand.FindNode("pine") ? m_Content.Hand.FindNode("pine")->Health : 30.0f, [&] { HandStats a = now; a.Damage = now.BotDamage; return a; }())) * m_Content.Hand.BotInterval, 0),
+				m_Lang.Num(static_cast<float>(m_Game.StrikesFor(m_Content.Hand.FindNode("pine") ? m_Content.Hand.FindNode("pine")->Health : 30.0f, [&] { HandStats a = next; a.Damage = next.BotDamage; return a; }())) * m_Content.Hand.BotInterval, 0)));
+		if (p.Effects.count("botSpeed"))
+			parts.push_back(m_Lang.Text("Automaton speed: {0} m/s -> {1} m/s", m_Lang.Num(now.BotSpeed, 1), m_Lang.Num(next.BotSpeed, 1)));
 		if (p.Effects.count("crit"))
 			parts.push_back(m_Lang.Text("x3 strike: {0} % -> {1} %", pct(now.Crit, next.Crit).first, pct(now.Crit, next.Crit).second));
 		if (p.Effects.count("critPower"))

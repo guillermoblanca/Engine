@@ -285,6 +285,25 @@ int GBTest_incremental_loop(int argc, char** argv)
 
 	// propuesta-mejoras-mano.md 1-3 and 6: cones and pine nuts, the chute, Golpe a tiempo, the keystones
 	{
+		{
+			// the wooden automatons (plan-serreria 6): their tree opens with the water saw; one of each, then ten minutes alone
+			Game r;
+			r.Start(content, content.Layout);
+			r.Stock["coin"] = 1000;
+			Expect(r.Offer("bot_feller").Locked, "no automatons before the water saw");
+			for (SiteInstance& st : r.Sites) st.Built = st.Target->Id == "workbench" || st.Target->Id == "better_saw_bench" || st.Target->Id == "log_chute" ||
+				st.Target->Id == "planer" || st.Target->Id == "water_saw";
+			Expect(r.Buy("bot_feller") && r.Buy("bot_carrier") && r.Buy("bot_planter"), "a felling, a carrying and a planting automaton bought after the water saw");
+			r.Stock["seed"] = 20;
+			const int logs0 = r.Count("log") + r.Count("plank") / 3;
+			for (int i = 0; i < 6000; ++i) r.Tick(0.1f);
+			const int logs1 = r.Count("log") + r.Count("plank") / 3;
+			std::printf("automatons: in 10 min one of each felled %d pines, carried %d logs, planted %d; the pile gained %d logs (sawn ones counted)\n", r.BotFelled,
+				r.BotCarried, r.BotPlanted, logs1 - logs0);
+			Expect(r.Bots.size() == 3, "the three automatons stand on the island");
+			Expect(r.BotFelled >= 5 && r.BotCarried >= 5 && r.BotPlanted >= 3, "alone, they fell, carry and plant");
+			Expect(logs1 - logs0 >= 5, "the wood reaches the mill without the player");
+		}
 		Game m;
 		m.Start(content, content.Layout);
 		const auto find = [&](const char* element) { for (size_t i = 0; i < m.Nodes.size(); ++i) if (m.Nodes[i].Element == element && m.Nodes[i].Zone == "arbolitos") return static_cast<int>(i); return -1; };

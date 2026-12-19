@@ -37,6 +37,15 @@ MODELS = {
         P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
         P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
     ]),
+    "inc_helper_bot": M("a small wooden automaton, 1.2 m: a barrel body on two cart wheels, a box head with one round copper eye, two plank arms reaching forward, a brass winding key on its back.", [
+        P("Body", "cylinder", "inc_wood", (0, 0.35, 0), (0.5, 0.6, 0.5), sides=8),
+        P("Band", "cylinder", "inc_pine_bark", (0, 0.6, 0), (0.54, 0.06, 0.54), sides=8),
+        P("Wheel", "cylinder", "inc_pine_bark", (0, 0.22, 0), (0.44, 0.1, 0.44), (0, 0, 90), sides=10, count=2, layout="row", spacing=0.62),
+        P("Head", "box", "inc_pine_bark", (0, 1.08, 0), (0.38, 0.3, 0.34)),
+        P("Eye", "cylinder", "inc_copper", (0, 1.1, 0.16), (0.13, 0.05, 0.13), (90, 0, 0), sides=8),
+        P("Arm", "box", "inc_wood", (0, 0.72, 0.2), (0.08, 0.08, 0.42), count=2, layout="row", spacing=0.64),
+        P("Key", "box", "inc_copper", (0, 0.85, -0.32), (0.04, 0.18, 0.14)),
+    ]),
     "inc_planer": M("a planing bench, 2.4 m: a long thick top on four legs, a stop block at one end, a wooden plane on it, a plank half planed and curls of shavings below.", [
         P("Top", "box", "inc_wood", (0, 0.82, 0), (2.4, 0.12, 0.75)),
         P("Leg", "box", "inc_pine_bark", (0, 0.38, 0), (0.12, 0.76, 0.12), count=4, layout="ring", radius=1.05),
@@ -198,6 +207,7 @@ ELEMENTS = {
     "planer": E("station", [2.4, 0.9], 1.1, [part("inc_planer")], obstacle=0.7, note="the planer of the mill: a long bench where planks are planed (hands.json recipes)"),
     "tool_hand_saw": E("tool", [0.2, 0.7], 0.15, [part("inc_hand_saw")], note="the hand saw, held: a wooden grip and a toothed blade"),
     "nut_stone": E("station", [1.4, 1.0], 0.7, [part("inc_nut_stone")], obstacle=0.5, note="the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)"),
+    "helper_bot": E("prop", [0.7, 0.7], 1.2, [part("inc_helper_bot")], note="a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it"),
     "log_chute_high": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the second chute's mouth on the high ledge: its logs roll into the first chute's mouth (hands.json higherChutes)"),
     "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),
     "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),

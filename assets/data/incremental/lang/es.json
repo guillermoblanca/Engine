@@ -162,7 +162,17 @@
     "Planed": "Cepillados",
     "The sawmill is complete: hito 1 and the forest come next": "La serrería está completa: después, el hito 1 y el bosque",
     "Saws the pile's logs alone: {0} planks every {1} s": "Sierra sola los troncos de la pila: {0} tablones cada {1} s",
-    "Logs dropped here roll down to the chute below": "Los troncos que eches aquí bajan solos al tobogán de abajo"
+    "Logs dropped here roll down to the chute below": "Los troncos que eches aquí bajan solos al tobogán de abajo",
+    "automaton speed": "velocidad de los autómatas",
+    "automaton strike": "golpe de los autómatas",
+    "felling automaton": "autómata leñador",
+    "carrying automaton": "autómata porteador",
+    "planting automaton": "autómata plantador",
+    "log a carrier takes": "tronco por porteador",
+    "Automatons: {0} -> {1}": "Autómatas: {0} -> {1}",
+    "Each one fells a pine in {0} s": "Cada uno tala un pino en {0} s",
+    "An automaton fells a pine in {0} s -> {1} s": "Un autómata tala un pino en {0} s -> {1} s",
+    "Automaton speed: {0} m/s -> {1} m/s": "Velocidad de los autómatas: {0} m/s -> {1} m/s"
   },
   "names": {
     "goal": {
@@ -280,7 +290,8 @@
       "log_chute": "Tobogán de troncos",
       "tool_hand_saw": "Sierra de mano",
       "planer": "Cepilladora",
-      "log_chute_high": "Tobogán alto"
+      "log_chute_high": "Tobogán alto",
+      "helper_bot": "Autómata"
     },
     "resource1": {
       "log": "tronco",
@@ -316,7 +327,9 @@
       "teeth": "Dientes",
       "yield": "Rendimiento",
       "chain": "Cadena",
-      "motor": "Motor"
+      "motor": "Motor",
+      "crew": "Cuadrilla",
+      "gears": "Mecánica"
     },
     "perk": {
       "strong_arm": "Brazo fuerte",
@@ -370,7 +383,13 @@
       "long_bar": "Espada larga",
       "row_felling": "Tala en hilera",
       "tuned_motor": "Motor afinado",
-      "steady_cut": "Corte continuo"
+      "steady_cut": "Corte continuo",
+      "bot_feller": "Autómata leñador",
+      "bot_carrier": "Autómata porteador",
+      "bot_planter": "Autómata plantador",
+      "bot_blade": "Hacha de autómata",
+      "bot_gears": "Engranajes",
+      "bot_basket": "Cesto grande"
     },
     "tree": {
       "lumberjack": "Leñador",
@@ -378,7 +397,8 @@
       "axe": "Hacha",
       "hand_saw": "Sierra de mano",
       "chainsaw": "Sierra mecánica",
-      "tools": "Herramientas"
+      "tools": "Herramientas",
+      "bots": "Autómatas"
     }
   }
 }

@@ -99,6 +99,12 @@ namespace GB::Incremental
 		s.NutSale = 1.0f + sum["nutSale"];
 		s.BeatPower = sum["beatPower"];
 		s.StreakBonus = sum["streakBonus"];
+		s.Fellers = static_cast<int>(std::lround(sum["fellers"]));
+		s.Carriers = static_cast<int>(std::lround(sum["carriers"]));
+		s.Planters = static_cast<int>(std::lround(sum["planters"]));
+		s.BotSpeed = h.BotSpeed * std::max(0.2f, 1.0f + sum["botSpeed"]);
+		s.BotDamage = h.BotDamage * std::max(0.1f, 1.0f + sum["botDamage"]);
+		s.BotCarry = h.BotCarry + static_cast<int>(std::lround(sum["botCarry"]));
 		return s;
 	}
 
@@ -241,14 +247,138 @@ namespace GB::Incremental
 	{
 		if (!CanChute(site)) return 0;
 		const int n = CarriedLogs;
+		RollDown(site, n);
+		CarriedLogs = 0;
+		return n;
+	}
+
+	void Game::RollDown(int site, int logs)
+	{
 		const Hands::ChuteDef& c = *Data->Hand.FindChute(Sites[static_cast<size_t>(site)].Def->Id);
-		for (int i = 0; i < n; ++i)   // one after another
+		for (int i = 0; i < logs; ++i)   // one after another
 		{
 			if (c.To.empty()) Rolling.push_back(c.Seconds + 0.6f * static_cast<float>(i));
 			else Upper.push_back({ c.Seconds + 0.6f * static_cast<float>(i), c.Element });
 		}
-		CarriedLogs = 0;
-		return n;
+	}
+
+	glm::vec2 Game::BotHome() const
+	{
+		for (const SiteInstance& st : Sites) if (st.Target->Id == Data->Hand.BotHome) return st.At;
+		return glm::vec2(0.0f);
+	}
+
+	void Game::TickBots(float dt, const HandStats& s)
+	{
+		const Hands& h = Data->Hand;
+		// the crew bought: new ones start at home
+		for (const auto& [kind, want] : { std::pair<const char*, int>{ "feller", s.Fellers }, { "carrier", s.Carriers }, { "planter", s.Planters } })
+		{
+			int have = 0;
+			for (const Bot& b : Bots) have += b.Kind == kind;
+			for (; have < want; ++have) { Bot b; b.Kind = kind; b.At = BotHome() + glm::vec2(0.8f * static_cast<float>(Bots.size() % 4), 1.5f); Bots.push_back(b); }
+		}
+		// the wood they tend: the plant nodes of the zones open from the start
+		const auto tended = [&](size_t i)
+		{
+			const NodeInstance& n = Nodes[i];
+			if (!n.Rule->Plant) return false;
+			const Zone* z = Data->Island.FindZone(n.Zone);
+			return !z || z->Opens.empty();
+		};
+		const auto nearest = [&](const Bot& me, auto wanted)
+		{
+			int best = -1;
+			float bestD = 1e9f;
+			for (size_t i = 0; i < Nodes.size(); ++i)
+			{
+				if (!tended(i) || !wanted(Nodes[i])) continue;
+				bool taken = false;
+				for (const Bot& b : Bots) taken |= &b != &me && b.Kind == me.Kind && b.Target == static_cast<int>(i);
+				if (taken) continue;
+				const float d = glm::length(Nodes[i].At - me.At);
+				if (d < bestD) { bestD = d; best = static_cast<int>(i); }
+			}
+			return best;
+		};
+		// a straight walk; true once within reach
+		const auto walk = [&](Bot& b, glm::vec2 to)
+		{
+			const glm::vec2 d = to - b.At;
+			const float len = glm::length(d);
+			if (len <= h.BotReach) return true;
+			b.Yaw = std::atan2(d.x, d.y);
+			b.At += d * std::min(1.0f, s.BotSpeed * dt / len);
+			return glm::length(to - b.At) <= h.BotReach;
+		};
+		for (Bot& b : Bots)
+		{
+			b.Working = false;
+			if (b.Kind == "feller")
+			{
+				if (b.Target < 0 || Nodes[static_cast<size_t>(b.Target)].State != NodeState::Standing)
+					b.Target = nearest(b, [](const NodeInstance& n) { return n.State == NodeState::Standing; });
+				if (b.Target < 0 || !walk(b, Nodes[static_cast<size_t>(b.Target)].At)) continue;
+				NodeInstance& n = Nodes[static_cast<size_t>(b.Target)];
+				b.Working = true;
+				for (b.Timer += dt; b.Timer >= h.BotInterval; b.Timer -= h.BotInterval)
+				{
+					n.Health -= s.BotDamage;
+					n.Shake = 0.2f;
+					if (n.Health <= 0.0f)
+					{
+						StrikeResult r;
+						Fell(b.Target, 1.0f, 1.0f, r);
+						++BotFelled;
+						b.Target = -1;
+						b.Timer = 0.0f;
+						break;
+					}
+				}
+			}
+			else if (b.Kind == "carrier")
+			{
+				if (b.Carry == 0)
+				{
+					if (b.Target < 0 || Nodes[static_cast<size_t>(b.Target)].State != NodeState::Fallen || Nodes[static_cast<size_t>(b.Target)].Lying <= 0)
+						b.Target = nearest(b, [](const NodeInstance& n) { return n.State == NodeState::Fallen && n.Lying > 0; });
+					if (b.Target < 0 || !walk(b, Nodes[static_cast<size_t>(b.Target)].At)) continue;
+					NodeInstance& n = Nodes[static_cast<size_t>(b.Target)];
+					b.Carry = std::min(n.Lying, s.BotCarry);
+					n.Lying -= b.Carry;
+					if (n.Lying == 0) ToStump(b.Target);
+					b.Target = -1;
+					// down the nearest built chute, or to the pile when it is nearer
+					b.Site = -1;
+					float best = glm::length(BotHome() - b.At);
+					for (size_t i = 0; i < Sites.size(); ++i)
+						if (Sites[i].Built && h.FindChute(Sites[i].Def->Id) && glm::length(Sites[i].At - b.At) < best) { best = glm::length(Sites[i].At - b.At); b.Site = static_cast<int>(i); }
+				}
+				else if (walk(b, b.Site >= 0 ? Sites[static_cast<size_t>(b.Site)].At : BotHome()))
+				{
+					if (b.Site >= 0) RollDown(b.Site, b.Carry);
+					else { Stock[h.CutResource] += b.Carry; ChuteArrived += 0; }
+					BotCarried += b.Carry;
+					b.Carry = 0;
+					b.Site = -1;
+				}
+			}
+			else if (b.Kind == "planter")
+			{
+				if (Count("seed") < h.PlantSeed) continue;
+				if (b.Target < 0 || Nodes[static_cast<size_t>(b.Target)].State != NodeState::Stump)
+					b.Target = nearest(b, [](const NodeInstance& n) { return n.State == NodeState::Stump; });
+				if (b.Target < 0 || !walk(b, Nodes[static_cast<size_t>(b.Target)].At)) continue;
+				b.Working = true;
+				b.Timer += dt;
+				if (b.Timer >= h.BotPlantSeconds)
+				{
+					b.Timer = 0.0f;
+					if (Plant(b.Target)) ++BotPlanted;
+					b.Target = -1;
+				}
+			}
+		}
 	}
 
 	bool Game::CanCut(int site) const
@@ -525,6 +655,7 @@ namespace GB::Incremental
 		Clock += dt;
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
+		TickBots(dt, stats);
 		const float grow = dt * stats.Grow;   // Mano verde
 		// the built goals that work alone (the water saw): a piece every Seconds while there is input
 		for (const Hands::Recipe& rc : h.AutoRecipes)
