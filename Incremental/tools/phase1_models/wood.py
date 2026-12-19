@@ -37,6 +37,26 @@ MODELS = {
         P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
         P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
     ]),
+    "inc_nut_stone": M("the cracking stone: a flat limestone slab at knee height, a round hammer stone on it, a few cones and shells around.", [
+        P("Slab", "blob", "inc_limestone", (0, 0.25, 0), (1.3, 0.5, 0.9), detail=1, rough=0.15),
+        P("Hammer", "blob", "inc_flint", (0.3, 0.6, 0.1), (0.22, 0.16, 0.2), detail=1, rough=0.2),
+        P("Cone", "blob", "inc_pine_bark", (-0.3, 0.58, -0.1), (0.14, 0.18, 0.14), detail=1, rough=0.4, count=2, layout="row", spacing=0.22),
+    ]),
+    "inc_chute_hopper": M("the log chute's mouth: a slanted plank trough on two log trestles, its high end at the shelf, open toward the cove (local -Z).", [
+        P("Trough", "box", "inc_wood", (0, 0.75, -0.2), (0.9, 0.08, 2.0), (-12, 0, 0)),
+        P("Side", "box", "inc_wood", (0, 0.95, -0.2), (0.06, 0.35, 2.0), (-12, 0, 0), count=2, layout="row", spacing=0.85),
+        P("Trestle", "box", "inc_pine_bark", (0, 0.45, 0.6), (1.2, 0.9, 0.12), count=2, layout="row", spacing=0.0),
+        P("Leg", "cylinder", "inc_pine_bark", (0, 0, -0.9), (0.08, 0.55, 0.08), sides=6, count=2, layout="row", spacing=0.9),
+        P("Sign", "box", "inc_wood", (0.7, 1.3, 0.6), (0.5, 0.3, 0.04)),
+    ]),
+    "inc_chute_segment": M("one 2 m piece of the log chute's trough, along Z, origin at its middle bottom.", [
+        P("Bottom", "box", "inc_wood", (0, 0.04, 0), (0.8, 0.08, 2.05)),
+        P("Side", "box", "inc_wood", (0, 0.2, 0), (0.06, 0.3, 2.05), count=2, layout="row", spacing=0.78),
+        P("Post", "cylinder", "inc_pine_bark", (0, -0.6, 0), (0.06, 0.6, 0.06), sides=5),
+    ]),
+    "inc_cone": M("a pine cone, 12 cm.", [
+        P("Cone", "blob", "inc_pine_bark", (0, 0.07, 0), (0.08, 0.11, 0.08), detail=1, rough=0.45),
+    ]),
     "inc_sell_box": M("the sell box (venta): a plank crate on short legs, its lid ajar, a post with a round copper sign of a coin, a small pile of coins on the lid.", [
         P("Crate", "box", "inc_wood", (0, 0.45, 0), (1.1, 0.6, 0.8)),
         P("Band", "box", "inc_pine_bark", (0, 0.45, 0), (1.12, 0.08, 0.82)),
@@ -161,6 +181,8 @@ SHUTTLE = {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.
 ELEMENTS = {
     "pine": E("node", [1, 1], 6.0, [part("inc_pine")], obstacle=0.35, note="the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)"),
     "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
+    "nut_stone": E("station", [1.4, 1.0], 0.7, [part("inc_nut_stone")], obstacle=0.5, note="the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)"),
+    "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),
     "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),
     "pine_felled": E("node", [3, 2], 0.5, [part("inc_stump", (1.2, 0, 0)), part("inc_log", (-0.3, 0, -0.5), (0, 80, 0))], note="a pine just felled: its stump and its log"),
     "pine_stump": E("node", [1, 1], 0.4, [part("inc_stump")], note="what a felled pine leaves: plant a seed on it"),

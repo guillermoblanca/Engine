@@ -38,6 +38,12 @@
     "pine_big": {"kind": "node", "footprint": [1.4, 1.4], "height": 8.0, "obstacle": 0.5, "note": "a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest", "parts": [
       {"model": "inc_pine"}
     ]},
+    "nut_stone": {"kind": "station", "footprint": [1.4, 1.0], "height": 0.7, "obstacle": 0.5, "note": "the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)", "parts": [
+      {"model": "inc_nut_stone"}
+    ]},
+    "log_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built", "parts": [
+      {"model": "inc_chute_hopper"}
+    ]},
     "sell_box": {"kind": "station", "footprint": [1.2, 0.9], "height": 1.6, "obstacle": 0.6, "note": "the sell box by the house: wood in, coins out (economy.json sale)", "parts": [
       {"model": "inc_sell_box"}
     ]},

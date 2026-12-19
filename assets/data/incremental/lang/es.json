@@ -80,7 +80,25 @@
     "Made at: {0}": "Se hace en: {0}",
     "Needs: {0}": "Necesita: {0}",
     "Go to the {0} and press E": "Ve al {0} y pulsa E",
-    "Comes with a later age": "Llega con una edad posterior"
+    "Comes with a later age": "Llega con una edad posterior",
+    "Chain fell!": "¡Derribo en cadena!",
+    "On the beat! x{0}": "¡A tiempo! x{0}",
+    "Streak {0}": "Racha {0}",
+    "{0} rolling down": "{0} rodando cuesta abajo",
+    "[E] drop the logs in the chute": "[E] echar los troncos al tobogán",
+    "Logs dropped here roll down to the log pile": "Los troncos que eches aquí bajan solos a la pila",
+    "{0} rolling": "{0} rodando",
+    "[click] crack: {0} a cone, {1}": "[clic] cascar: {0} por piña, {1}",
+    "No cones: fell a big pine": "Sin piñas: tala un pino grande",
+    "Cones": "Piñas",
+    "Pine nuts": "Piñones",
+    "Beat window: {0} s -> {1} s": "Ventana del golpe a tiempo: {0} s -> {1} s",
+    "Strikes on the beat in a row that add up: {0} -> {1}": "Golpes a tiempo seguidos que suman: {0} -> {1}",
+    "A load no longer slows you": "Cargar ya no te frena",
+    "Planks at the box: x{0} -> x{1}": "Tablones en la caja: x{0} -> x{1}",
+    "Cones per big pine: {0} -> {1}": "Piñas por pino grande: {0} -> {1}",
+    "Strikes per cone: {0} -> {1}": "Golpes por piña: {0} -> {1}",
+    "A falling pine takes its neighbour: {0} % -> {1} %": "Un pino al caer tira al de al lado: {0} % -> {1} %"
   },
   "names": {
     "goal": {
@@ -89,7 +107,8 @@
       "shed": "Cobertizo",
       "water_saw": "Sierra de agua",
       "log_flume": "Canal de troncos",
-      "house_repair": "Arreglar la casa"
+      "house_repair": "Arreglar la casa",
+      "log_chute": "Tobogán de troncos"
     },
     "resource": {
       "log": "troncos",
@@ -102,7 +121,9 @@
       "seed": "semillas",
       "flint": "sílex",
       "clay": "arcilla",
-      "ore": "mineral de cobre"
+      "ore": "mineral de cobre",
+      "cone": "piñas",
+      "nut": "piñones"
     },
     "element": {
       "pine": "Pino piñonero",
@@ -186,7 +207,9 @@
       "pine_young": "Pino joven",
       "log_lying": "Tronco",
       "pine_big": "Pino grande",
-      "sell_box": "Caja de venta"
+      "sell_box": "Caja de venta",
+      "nut_stone": "Piedra de cascar",
+      "log_chute": "Tobogán de troncos"
     },
     "resource1": {
       "log": "tronco",
@@ -195,7 +218,9 @@
       "flint": "sílex",
       "tile": "teja",
       "coin": "moneda",
-      "block": "bloque"
+      "block": "bloque",
+      "cone": "piña",
+      "nut": "piñón"
     },
     "tool": {
       "hands": "Manos",
@@ -221,7 +246,15 @@
       "green_thumb": "Mano verde",
       "haggler": "Buen trato",
       "rolling_logs": "Troncos rodando",
-      "self_seed": "Siembra al caer"
+      "self_seed": "Siembra al caer",
+      "heavy_hand": "Mano pesada",
+      "chain_fell": "Derribo en cadena",
+      "steady_pulse": "Pulso firme",
+      "streak": "Racha",
+      "quick_hands": "Manos rápidas",
+      "collector": "Recolector",
+      "cone_cracker": "Mano de piñonero",
+      "merchant_eye": "Ojo de comerciante"
     }
   }
 }

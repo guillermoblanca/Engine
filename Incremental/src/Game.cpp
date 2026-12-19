@@ -77,6 +77,13 @@ namespace GB::Incremental
 		s.Sale = std::max(0.2f, 1.0f + sum["sale"]);
 		s.Haul = sum["haul"] > 0.0f ? h.AutoHaulSeconds / sum["haul"] : 0.0f;
 		s.AutoPlant = sum["autoPlant"] >= 1.0f;
+		s.Window = h.TimingWindow + sum["window"];
+		s.StreakCap = h.StreakCap + static_cast<int>(std::lround(sum["streak"]));
+		s.PlankSale = 1.0f + sum["plankSale"];
+		s.Cones = static_cast<int>(std::lround(sum["cones"]));
+		s.Crack = 1.0f + sum["crack"];
+		s.Chain = std::clamp(sum["chain"], 0.0f, 1.0f);
+		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
 		return s;
 	}
 
@@ -98,7 +105,7 @@ namespace GB::Incremental
 		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing;
 	}
 
-	StrikeResult Game::Strike(int node, float critRoll, float seedRoll)
+	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll)
 	{
 		StrikeResult r;
 		if (!CanStrike(node)) return r;
@@ -106,32 +113,117 @@ namespace GB::Incremental
 		const HandStats s = Stats();
 		r.Struck = true;
 		r.Crit = critRoll < s.Crit;
-		r.Damage = s.Damage * (r.Crit ? Data->Hand.CritMultiplier : 1.0f);
+		r.Damage = s.Damage * (r.Crit ? Data->Hand.CritMultiplier : 1.0f) * multiplier;
 		++TotalStrikes;
 		n.Shake = 0.25f;
 		n.Health -= r.Damage;
 		if (n.Health > 1e-4f) return r;
 
 		r.Finished = true;
+		if (!n.Rule->Plant)
+		{
+			for (const auto& [res, count] : n.Rule->Yield) r.Gained[res] += count;
+			n.Health = n.Rule->Health;   // a vein: it keeps giving
+			for (const auto& [res, count] : r.Gained) Stock[res] += count;
+			return r;
+		}
+		Fell(node, seedRoll, r);
+		// Derribo en cadena: it takes down its nearest standing neighbour with it
+		if (chainRoll < s.Chain)
+		{
+			int best = -1;
+			float bestD = Data->Hand.ChainRadius;
+			for (size_t i = 0; i < Nodes.size(); ++i)
+			{
+				const NodeInstance& m = Nodes[i];
+				if (static_cast<int>(i) == node || m.State != NodeState::Standing || !m.Rule->Plant) continue;
+				const float d = glm::length(m.At - Nodes[static_cast<size_t>(node)].At);
+				if (d < bestD) { bestD = d; best = static_cast<int>(i); }
+			}
+			if (best >= 0)
+			{
+				Nodes[static_cast<size_t>(best)].FallYaw = Nodes[static_cast<size_t>(node)].FallYaw;
+				Fell(best, seedRoll, r);
+				++ChainFelled;
+			}
+		}
+		return r;
+	}
+
+	void Game::Fell(int node, float seedRoll, StrikeResult& r)
+	{
+		NodeInstance& n = Nodes[static_cast<size_t>(node)];
+		const HandStats s = Stats();
+		std::map<std::string, int> gained;
 		for (const auto& [res, count] : n.Rule->Yield)
 		{
-			if (n.Rule->Plant && res == Data->Hand.CutResource) { n.Lying += count; continue; }   // the logs lie where it fell
-			r.Gained[res] += count;
+			if (res == Data->Hand.CutResource) { n.Lying += count; continue; }   // the logs lie where it fell
+			gained[res] += count;
 		}
-		if (n.Rule->Plant)
+		// sistema-golpes.md 3, Semilla agradecida: one more seed with that chance (certain from 1)
+		const float extra = s.Seed;
+		const int extraSeeds = static_cast<int>(std::floor(extra)) + (seedRoll < extra - std::floor(extra) ? 1 : 0);
+		if (extraSeeds > 0 && n.Rule->Yield.count("seed")) gained["seed"] += extraSeeds;
+		if (s.Cones > 0 && n.Rule->Yield.count(Data->Hand.CrackInput)) gained[Data->Hand.CrackInput] += s.Cones;   // Recolector
+		n.State = Data->Hand.FallSeconds > 0.0f ? NodeState::Falling : NodeState::Fallen;
+		n.Timer = Data->Hand.FallSeconds;
+		n.Health = 0.0f;
+		for (const auto& [res, count] : gained) { Stock[res] += count; r.Gained[res] += count; }
+	}
+
+	float Game::Timed(bool perfect)
+	{
+		const Hands& h = Data->Hand;
+		if (!perfect) { Streak = 0; return 1.0f; }
+		Streak = std::min(Streak + 1, Stats().StreakCap);
+		return h.TimingMultiplier * (1.0f + h.StreakBonus * static_cast<float>(Streak - 1));
+	}
+
+	bool Game::CanCrack() const
+	{
+		return !Data->Hand.CrackElement.empty() && (CrackLeft > 0.0f || Count(Data->Hand.CrackInput) > 0);
+	}
+
+	StrikeResult Game::Crack(float critRoll, float multiplier)
+	{
+		StrikeResult r;
+		if (!CanCrack()) return r;
+		const Hands& h = Data->Hand;
+		if (CrackLeft <= 0.0f)
 		{
-			// sistema-golpes.md 3, Semilla agradecida: one more seed with that chance (certain from 1)
-			const float extra = s.Seed;
-			const int extraSeeds = static_cast<int>(std::floor(extra)) + (seedRoll < extra - std::floor(extra) ? 1 : 0);
-			if (extraSeeds > 0 && n.Rule->Yield.count("seed")) r.Gained["seed"] += extraSeeds;
-			n.State = Data->Hand.FallSeconds > 0.0f ? NodeState::Falling : NodeState::Fallen;
-			n.Timer = Data->Hand.FallSeconds;
-			n.Health = 0.0f;
+			--Stock[h.CrackInput];
+			CrackLeft = h.CrackHealth;
 		}
-		else
-			n.Health = n.Rule->Health;   // a vein: it keeps giving
-		for (const auto& [res, count] : r.Gained) Stock[res] += count;
+		const HandStats s = Stats();
+		r.Struck = true;
+		r.Crit = critRoll < s.Crit;
+		r.Damage = s.Damage * s.Crack * (r.Crit ? h.CritMultiplier : 1.0f) * multiplier;
+		CrackLeft -= r.Damage;
+		++TotalStrikes;
+		if (CrackLeft <= 1e-4f)
+		{
+			CrackLeft = 0.0f;
+			r.Finished = true;
+			r.Gained[h.CrackOutput] = h.CrackOutputPer;
+			Stock[h.CrackOutput] += h.CrackOutputPer;
+		}
 		return r;
+	}
+
+	bool Game::CanChute(int site) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size()) || CarriedLogs <= 0) return false;
+		const SiteInstance& st = Sites[static_cast<size_t>(site)];
+		return st.Built && st.Def->Id == Data->Hand.ChuteElement;
+	}
+
+	int Game::Chute(int site)
+	{
+		if (!CanChute(site)) return 0;
+		const int n = CarriedLogs;
+		for (int i = 0; i < n; ++i) Rolling.push_back(Data->Hand.ChuteSeconds + 0.6f * static_cast<float>(i));   // one after another
+		CarriedLogs = 0;
+		return n;
 	}
 
 	bool Game::CanCut(int site) const
@@ -276,7 +368,10 @@ namespace GB::Incremental
 		// Buen trato: the box pays more (rounded to the nearest coin)
 		const float sale = Stats().Sale;
 		if (CarriedLogs > 0) return static_cast<int>(std::lround(static_cast<float>(CarriedLogs * price(Data->Hand.CutResource)) * sale));
-		return static_cast<int>(std::lround(static_cast<float>(std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput)) * sale));
+		if (const int nuts = Count(Data->Hand.CrackOutput); nuts > 0 && price(Data->Hand.CrackOutput) > 0)
+			return static_cast<int>(std::lround(static_cast<float>(nuts * price(Data->Hand.CrackOutput)) * sale));
+		// Ojo de comerciante: the planks are worth more
+		return static_cast<int>(std::lround(static_cast<float>(std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput)) * sale * Stats().PlankSale));
 	}
 
 	std::map<std::string, int> Game::Sell()
@@ -284,10 +379,16 @@ namespace GB::Incremental
 		std::map<std::string, int> sold;
 		const int coins = SaleCoins();
 		if (coins <= 0) return sold;
+		const auto it = Data->Econ.SalePrices.find(Data->Hand.CrackOutput);
 		if (CarriedLogs > 0)
 		{
 			sold[Data->Hand.CutResource] = CarriedLogs;
 			CarriedLogs = 0;
+		}
+		else if (Count(Data->Hand.CrackOutput) > 0 && it != Data->Econ.SalePrices.end() && it->second > 0)
+		{
+			sold[Data->Hand.CrackOutput] = Count(Data->Hand.CrackOutput);
+			Stock[Data->Hand.CrackOutput] = 0;
 		}
 		else
 		{
@@ -341,6 +442,14 @@ namespace GB::Incremental
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		const float grow = dt * stats.Grow;   // Mano verde
+		for (float& t : Rolling) t -= dt;
+		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
+		if (arrived > 0)
+		{
+			Stock[h.CutResource] += static_cast<int>(arrived);
+			ChuteArrived += static_cast<int>(arrived);
+			Rolling.erase(std::remove_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; }), Rolling.end());
+		}
 		for (size_t i = 0; i < Nodes.size(); ++i)
 		{
 			NodeInstance& n = Nodes[i];

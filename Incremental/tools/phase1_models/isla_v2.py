@@ -119,10 +119,13 @@ LAYOUT_V2 = [
     ("log_pile", "casa", 3.0, -9.0, -90, 1.0, 0.0),
     ("plank_pile", "casa", -0.8, -9.8, -90, 1.0, 0.0),
     ("sell_box", "casa", -9.0, -9.5, -60, 1.0),
+    ("nut_stone", "casa", -6.0, -11.2, -80, 1.0),
     # Z1 the slope: only limestone and scrub along the zigzag (nothing to strike but wood before its age; propuesta-bucle-monedas.md 4)
     ("rock", "cuesta", -5.0, 3.5, 0, 0.8), ("rock", "cuesta", 15.0, 5.0, 40, 1.1), ("cliff", "cuesta", 19.5, 8.5, -120, 1.0),
     ("shrub", "cuesta", -3.0, 1.0, 0, 1.0), ("shrub", "cuesta", 13.0, 16.0, 0, 0.9),
-] + pines("arbolitos", (-6, 26), (17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM) + [
+] + pines("arbolitos", (-6, 26), (17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM + [(6, 20), (6, 22), (7, 18)]) + [
+    # the log chute's mouth at the shelf's edge (its site: 20 planks; propuesta-mejoras-mano.md 2), facing down to the cove
+    ("log_chute", "arbolitos", 6.0, 20.0, -95, 1.0),
     # the shelf's high rim: four big pines, the prize of the first perks (2 logs, 25 strikes by hand)
     ("pine_big", "arbolitos", -18.0, 30.0, 40, 1.3), ("pine_big", "arbolitos", -12.0, 34.0, -70, 1.35), ("pine_big", "arbolitos", 4.0, 33.5, 110, 1.3),
     ("pine_big", "arbolitos", 9.5, 29.0, -20, 1.4),

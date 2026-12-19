@@ -170,6 +170,7 @@ namespace GB::Incremental
 		std::string Requires;                // the perk it hangs from in the graph ("" = the hand, the root)
 		int RequiresLevel = 1;
 		glm::vec2 Pos{ 0.0f };               // its place in the graph, node units from the hand (x right, y down)
+		bool Keystone = false;               // a big node at a branch's end
 		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, carryLog, carryPlank, seed, grow, sale
 	};
 
@@ -184,6 +185,17 @@ namespace GB::Incremental
 	{
 		float HitSeconds = 0.45f, CritMultiplier = 3.0f, Reach = 2.6f, FallSeconds = 1.3f;
 		float AutoHaulSeconds = 45.0f;   // Troncos rodando: the logs reach the pile alone after this / its level
+		// Golpe a tiempo: a click within Window s of the swing's end strikes TimingMultiplier x, + StreakBonus for each in a row up to StreakCap
+		float TimingWindow = 0.09f, TimingMultiplier = 2.0f, StreakBonus = 0.15f;
+		int StreakCap = 2;
+		// the cracking stone: a cone of CrackInput takes CrackHealth, gives CrackOutputPer of CrackOutput
+		std::string CrackElement, CrackInput = "cone", CrackOutput = "nut";
+		float CrackHealth = 9.0f;
+		int CrackOutputPer = 1;
+		// the log chute: logs dropped at its mouth reach the log pile after ChuteSeconds
+		std::string ChuteElement;
+		float ChuteSeconds = 7.0f;
+		float ChainRadius = 4.5f;   // Derribo en cadena: how far the neighbour may stand
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;

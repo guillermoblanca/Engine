@@ -57,6 +57,12 @@ namespace GB::Incremental
 		float Sale = 1.0f;   // the coins at the sell box (x)
 		float Haul = 0.0f;   // seconds the felled logs take to roll down to the pile alone (0 = they wait to be carried)
 		bool AutoPlant = false;   // a stump is replanted alone when there are seeds
+		float Window = 0.09f;     // Golpe a tiempo: seconds either side of the swing's end
+		int StreakCap = 2;        // strikes in a row that add their bonus
+		float PlankSale = 1.0f;   // the planks' price at the box (x)
+		int Cones = 0;            // more pine cones per big pine
+		float Crack = 1.0f;       // the damage cracking cones (x)
+		float Chain = 0.0f;       // chance a falling pine fells its nearest neighbour
 	};
 
 	struct StrikeResult
@@ -90,8 +96,16 @@ namespace GB::Incremental
 		int StrikesToFell(const std::string& element, const HandStats& s) const;
 
 		bool CanStrike(int node) const;
-		// critRoll and seedRoll in [0, 1)
-		StrikeResult Strike(int node, float critRoll, float seedRoll);
+		// critRoll, seedRoll and chainRoll in [0, 1); multiplier: Golpe a tiempo's (Timed)
+		StrikeResult Strike(int node, float critRoll, float seedRoll, float multiplier = 1.0f, float chainRoll = 1.0f);
+		// Golpe a tiempo: a strike on the beat (perfect) or not; returns its multiplier and keeps the streak
+		float Timed(bool perfect);
+		// The cracking stone: a strike opens the cone on it (taking one from the stock when it is empty).
+		bool CanCrack() const;
+		StrikeResult Crack(float critRoll, float multiplier = 1.0f);
+		// The log chute: the carried logs into its mouth; they reach the log pile after ChuteSeconds.
+		bool CanChute(int site) const;
+		int Chute(int site);
 		// A station that cuts (hands.json cutting): a strike takes planksPerHit planks from the log on the bench, placing a carried or a
 		// stocked log when the bench is empty.
 		bool CanCut(int site) const;
@@ -114,6 +128,8 @@ namespace GB::Incremental
 		std::map<std::string, int> Sell();   // what was sold; the coins go into the stock
 		bool Built(const std::string& goal) const;
 		void ToStump(int node);   // a node left bare: its stump (replanted alone with Siembra al caer)
+		// The finishing of a plant node: it falls, its logs lie, its seeds and cones go to the stock.
+		void Fell(int node, float seedRoll, StrikeResult& r);
 
 		PerkOffer Offer(const std::string& perk) const;
 		bool Buy(const std::string& perk);
@@ -138,6 +154,11 @@ namespace GB::Incremental
 		int TotalStrikes = 0;
 		int CoinsEarned = 0;
 		int AutoHauled = 0, AutoPlanted = 0;   // the automations' count (the app floats what they did)
+		int Streak = 0;                         // Golpe a tiempo: strikes on the beat in a row
+		float CrackLeft = 0.0f;                 // health left of the cone on the stone (0: none on it)
+		std::vector<float> Rolling;             // the chute: seconds each log still rolls
+		int ChuteArrived = 0;
+		int ChainFelled = 0;
 		float Clock = 0.0f;
 	};
 

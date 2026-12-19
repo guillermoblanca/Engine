@@ -47,6 +47,8 @@ namespace
 		float WalkSeconds = 0.0f, WaitSeconds = 0.0f;
 		int Felled = 0, Planted = 0, Trips = 0;
 		float FirstSale = -1.0f, FirstPerk = -1.0f;
+		int Chute = -1;      // the log chute's site, once built the logs roll down
+		int Chuted = 0;
 
 		// logs per strike: the big pines pay once the hand is strong enough
 		int Pick() const
@@ -70,6 +72,23 @@ namespace
 			const float up = Trip / G.Stats().Walk;
 			G.Tick(up);
 			WalkSeconds += up;
+			// with the chute: four armfuls go down it before walking down empty-handed
+			const bool chute = Chute >= 0 && G.Sites[static_cast<size_t>(Chute)].Built;
+			for (int load = 0; load < (chute ? 4 : 1); ++load)
+			{
+				FillArms();
+				if (chute && G.CanChute(Chute)) Chuted += G.Chute(Chute);
+			}
+			for (size_t i = 0; i < G.Nodes.size(); ++i)
+				if (IsShelfPine(G.Nodes[i]) && G.Plant(static_cast<int>(i))) ++Planted;
+			const float down = Trip / (G.CarriedLogs > 0 ? G.Stats().Carry : G.Stats().Walk);
+			G.Tick(down);
+			WalkSeconds += down;
+			++Trips;
+		}
+
+		void FillArms()
+		{
 			while (G.CarriedLogs < G.Stats().CarryLog && G.Clock < 7200.0f)
 			{
 				bool picked = false;
@@ -93,12 +112,6 @@ namespace
 				G.Tick(C.Hand.FallSeconds + 0.01f);
 				++Felled;
 			}
-			for (size_t i = 0; i < G.Nodes.size(); ++i)
-				if (IsShelfPine(G.Nodes[i]) && G.Plant(static_cast<int>(i))) ++Planted;
-			const float down = Trip / G.Stats().Carry;
-			G.Tick(down);
-			WalkSeconds += down;
-			++Trips;
 		}
 
 		void SellCarried()
@@ -173,9 +186,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const bool open = n.Zone == "cala" || n.Zone == "casa" || n.Zone == "cuesta" || n.Zone == "arbolitos";
 		if (open && !n.Rule->Plant) Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
-	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), house = FindSite(g, "house_wood"), shed = FindSite(g, "shed");
-	Expect(workbench == 0 && better == 1 && house == 2 && shed == 3, "the sites in the goals' order: workbench, improved bench, the house's repair, shed");
-	if (workbench < 0 || better < 0 || house < 0 || shed < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), house = FindSite(g, "house_wood"),
+		shed = FindSite(g, "shed");
+	Expect(workbench == 0 && better == 1 && chute == 2 && house == 3 && shed == 4, "the sites in the goals' order: workbench, improved bench, log chute, the house's repair, shed");
+	if (workbench < 0 || better < 0 || chute < 0 || house < 0 || shed < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 
 	// the strike model and the perks, on a fresh game (propuesta-bucle-monedas.md 2)
 	{
@@ -244,23 +258,78 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(a.Nodes[static_cast<size_t>(pine)].State != NodeState::Stump && a.AutoPlanted == 1, "the stump was replanted alone");
 	}
 
+	// propuesta-mejoras-mano.md 1-3 and 6: cones and pine nuts, the chute, Golpe a tiempo, the keystones
+	{
+		Game m;
+		m.Start(content, content.Layout);
+		const auto find = [&](const char* element) { for (size_t i = 0; i < m.Nodes.size(); ++i) if (m.Nodes[i].Element == element && m.Nodes[i].Zone == "arbolitos") return static_cast<int>(i); return -1; };
+		const int bigPine = find("pine_big"), smallPine = find("pine");
+		while (m.CanStrike(smallPine)) m.Strike(smallPine, 0.99f, 0.99f);
+		Expect(m.Count("cone") == 0, "a small pine gives no cones");
+		while (m.CanStrike(bigPine)) m.Strike(bigPine, 0.99f, 0.99f);
+		Expect(m.Count("cone") == 2, "a big pine drops 2 cones");
+		int strikes = 0;
+		while (m.Count("nut") == 0 && m.CanCrack()) { m.Crack(0.99f); ++strikes; }
+		std::printf("cracking: a cone in %d strikes by hand\n", strikes);
+		Expect(m.Count("nut") == 1 && m.Count("cone") == 1 && strikes == 3, "a cone cracked in 3 strikes gives a pine nut");
+		Expect(m.SaleCoins() == 6 && m.Sell()["nut"] == 1 && m.Count("coin") == 6, "the box pays 6 coins a pine nut (3 logs)");
+		// the chute
+		m.Sites[static_cast<size_t>(chute)].Built = true;
+		m.CarriedLogs = 3;
+		const int logs = m.Count("log");
+		Expect(m.Chute(chute) == 3 && m.CarriedLogs == 0 && m.Rolling.size() == 3, "three logs into the chute");
+		m.Tick(content.Hand.ChuteSeconds * 0.5f);
+		Expect(m.Count("log") == logs, "they are still rolling");
+		m.Tick(content.Hand.ChuteSeconds + 2.0f);
+		Expect(m.Count("log") == logs + 3 && m.Rolling.empty(), "they reached the log pile");
+		// Golpe a tiempo
+		const float one = m.Timed(true), two = m.Timed(true), three = m.Timed(true);
+		Expect(std::fabs(one - 2.0f) < 1e-4f && std::fabs(two - 2.3f) < 1e-4f && std::fabs(three - 2.3f) < 1e-4f, "on the beat: x2, then x2.3 in a row (streak of 2 by hand)");
+		Expect(std::fabs(m.Timed(false) - 1.0f) < 1e-4f && m.Streak == 0, "a strike off the beat breaks the streak");
+		m.Stock["coin"] = 100000;
+		Expect(m.Buy("esparto_gloves") && m.Buy("steady_pulse") && m.Buy("streak") && m.Buy("quick_hands"), "Ritmo: Pulso firme, Racha, Manos rapidas");
+		Expect(m.Stats().StreakCap == 3 && std::fabs(m.Stats().Window - 0.12f) < 1e-4f && m.Stats().Carry >= m.Stats().Walk, "Racha +1 in a row, Pulso firme +0.03 s, Manos rapidas: carrying no slower");
+		Expect(m.Buy("haggler") && m.Buy("haggler") && m.Buy("merchant_eye"), "Ojo de comerciante after Buen trato II");
+		m.Stock["plank"] = 5;
+		Expect(m.SaleCoins() == static_cast<int>(std::lround(10 * 1.5f * 2.0f)), "Ojo de comerciante: planks x2 at the box");
+		Expect(m.Buy("collector") && m.Buy("cone_cracker"), "Recolector and Mano de pinonero");
+		HandStats cr = m.Stats();
+		cr.Damage *= cr.Crack;
+		Expect(m.StrikesFor(content.Hand.CrackHealth, cr) == 2, "Mano de pinonero: a cone in 2 strikes");
+		// Derribo en cadena: a certain roll fells the neighbour too
+		Expect(m.Buy("strong_arm") && m.Buy("strong_arm") && m.Buy("strong_arm") && m.Buy("heavy_hand") && m.Buy("chain_fell"), "Derribo en cadena at the end of Fuerza bruta");
+		int target = -1;
+		for (size_t i = 0; i < m.Nodes.size() && target < 0; ++i)
+		{
+			if (m.Nodes[i].State != NodeState::Standing || !m.Nodes[i].Rule->Plant) continue;
+			for (size_t j = 0; j < m.Nodes.size(); ++j)
+				if (j != i && m.Nodes[j].State == NodeState::Standing && m.Nodes[j].Rule->Plant && glm::length(m.Nodes[j].At - m.Nodes[i].At) < content.Hand.ChainRadius) { target = static_cast<int>(i); break; }
+		}
+		const int before = m.ChainFelled;
+		while (m.CanStrike(target)) m.Strike(target, 0.99f, 0.99f, 1.0f, 0.0f);
+		Expect(target >= 0 && m.ChainFelled == before + 1, "a falling pine took its neighbour");
+	}
+
 	// the first hour, played
 	const IslandDesc& is = content.Island;
 	glm::vec2 home{ 0.0f };
 	for (const Placement& p : content.Layout) if (p.Element == "workbench") home = WorldToPlan(p.X, p.Z);
 	const Zone* z2 = is.FindZone("arbolitos");
 	Player bot{ g, content };
+	bot.Chute = chute;
 	bot.Trip = z2 ? glm::length(z2->Center - home) : 40.0f;   // straight line; the path winds a little more
 	std::printf("trip: %.0f m from the shelf's middle to the workbench, %.1f s down carrying and %.1f s up\n", bot.Trip, bot.Trip / content.Hand.CarrySpeed,
 		bot.Trip / content.Hand.WalkSpeed);
 
-	float tWorkbench = -1.0f, tBetter = -1.0f, tHouse = -1.0f, tAxe = -1.0f;
+	float tWorkbench = -1.0f, tBetter = -1.0f, tChute = -1.0f, tHouse = -1.0f, tAxe = -1.0f;
 	int spent = 0;
 	while (!g.Sites[static_cast<size_t>(shed)].Built && g.Clock < 7200.0f)
 	{
 		bot.FetchLogs();
 		const int site = g.CurrentSiteIndex();
 		// coins first while the first perks are cheap: half the logs of a trip are sold (all of them until the first perk), the rest go to the work
+		while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }   // the cones at the stone, then their nuts to the box
+		if (g.Count("nut") > 0) g.Sell();
 		if (bot.WantsPerks() && g.CarriedLogs > 0)
 		{
 			const int keep = bot.FirstPerk >= 0.0f ? g.CarriedLogs / 2 : 0;
@@ -270,7 +339,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			g.CarriedLogs = keep;
 			spent += bot.BuyPerks();
 		}
-		if (g.CarriedLogs == 0) continue;
+		if (g.CarriedLogs == 0 && g.Count("log") == 0) continue;
 		if (site == workbench)
 		{
 			g.Deliver(workbench);
@@ -289,13 +358,15 @@ int GBTest_incremental_loop(int argc, char** argv)
 		}
 		if (g.CanDeliver(g.CurrentSiteIndex())) g.Deliver(g.CurrentSiteIndex());
 		if (tBetter < 0.0f && g.Sites[static_cast<size_t>(better)].Built) tBetter = g.Clock;
+		if (tChute < 0.0f && g.Sites[static_cast<size_t>(chute)].Built) tChute = g.Clock;
 		if (tHouse < 0.0f && g.Sites[static_cast<size_t>(house)].Built) tHouse = g.Clock;
 	}
 	const float tShed = g.Sites[static_cast<size_t>(shed)].Built ? g.Clock : -1.0f;
 
 	auto mins = [](float s) { return s / 60.0f; };
-	std::printf("first sale %.0f s, first perk %.0f s; workbench %.1f min, improved bench %.1f, house %.1f, axe %.1f, shed %.1f\n", bot.FirstSale, bot.FirstPerk, mins(tWorkbench),
-		mins(tBetter), mins(tHouse), mins(tAxe), mins(tShed));
+	std::printf("first sale %.0f s, first perk %.0f s; workbench %.1f min, improved bench %.1f, chute %.1f, house %.1f, axe %.1f, shed %.1f\n", bot.FirstSale, bot.FirstPerk,
+		mins(tWorkbench), mins(tBetter), mins(tChute), mins(tHouse), mins(tAxe), mins(tShed));
+	std::printf("logs down the chute %d\n", bot.Chuted);
 	std::printf("perks bought:");
 	for (const auto& [id, level] : g.PerkLevel) std::printf(" %s %d", id.c_str(), level);
 	std::printf(" (%d coins of %d earned); %d strikes, %d trips, %d pines felled (planted %d); %.1f min walking, %.1f waiting\n", spent, g.CoinsEarned, g.TotalStrikes, bot.Trips,
@@ -303,6 +374,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	Expect(bot.FirstSale > 0.0f && bot.FirstSale < 45.0f, "the first coins before 45 s");
 	Expect(bot.FirstPerk > 0.0f && bot.FirstPerk < 120.0f, "the first perk before 2 minutes");
 	Expect(tHouse > 0.0f && tAxe > tHouse, "the house is repaired and the axe made after it");
+	Expect(tChute > 0.0f && tChute < 20.0f * 60.0f && bot.Chuted > 0, "the chute, the first automation built, stands before minute 20 and is used");
 	Expect(tShed > 0.0f && tShed < 40.0f * 60.0f, "the shed is built within 40 minutes: the shelf and its replanting are enough");
 	Expect(bot.Felled > shelf + big, "it takes more pines than the shelf holds: planting is part of the loop");
 

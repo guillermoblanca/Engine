@@ -8,7 +8,7 @@
 //
 // Usage: Incremental [--hidden --frames=N --screenshot=file.png] [--size=WxH] [--lang=es|en] [--content=DIR] [--quality=low|medium|high]
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
-//        [--at=x,y,yawDeg] (the player starts there: plan metres, plan degrees as island.json's spawn)
+//        [--at=x,y,yawDeg[,pitchDeg]] (the player starts there: plan metres, plan degrees as island.json's spawn)
 //        [--state=felling|bench|panel|graph|tools] (a game state to start in, for the captures: pines in every state; the benches built, some coins;
 //        the upgrades open; the perk graph further on; the tools tab)
 //        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
@@ -94,6 +94,7 @@ namespace
 		std::string Resource;
 		int Full = 10;   // the stock at which it is drawn full
 		bool Sale = false;   // the sell box (economy.json sale): drawn as it is
+		bool Crack = false;  // the cracking stone (hands.json cracking): struck with the cones on it
 	};
 
 	// An element that a goal's building replaces on its spot (the house of branches, until its repair is built).
@@ -352,7 +353,8 @@ private:
 	// Whether the loop owns this element (a node, a goal's site or a home pile): drawn every frame from the game's state.
 	bool IsInteractive(const std::string& element) const
 	{
-		if (m_Content.Hand.FindNode(element) || element == "log_pile" || element == "plank_pile" || element == m_Content.Econ.SaleElement) return true;
+		if (m_Content.Hand.FindNode(element) || element == "log_pile" || element == "plank_pile" || element == m_Content.Econ.SaleElement ||
+			element == m_Content.Hand.CrackElement) return true;
 		for (const Goal& g : m_Content.Econ.Goals) if (g.Unlocks == element || g.Replaces == element) return true;
 		return false;
 	}
@@ -411,9 +413,10 @@ private:
 			const glm::vec3 pos(p.X, GroundAt({ p.X, p.Z }), p.Z);
 			if (m_Solo.empty() && p.Zone != "stress" && IsInteractive(p.Element))
 			{
-				if (p.Element == "log_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutResource, 10, false });
-				if (p.Element == "plank_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutOutput, 60, false });
-				if (p.Element == m_Content.Econ.SaleElement) m_Piles.push_back({ e, pos, p.Yaw, "", 1, true });
+				if (p.Element == "log_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutResource, 10, false, false });
+				if (p.Element == "plank_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutOutput, 60, false, false });
+				if (p.Element == m_Content.Econ.SaleElement) m_Piles.push_back({ e, pos, p.Yaw, "", 1, true, false });
+				if (p.Element == m_Content.Hand.CrackElement) m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CrackInput, 1, false, true });
 				for (const Goal& g : m_Content.Econ.Goals)
 					if (g.Replaces == p.Element) m_Replaced.push_back({ e, pos, p.Yaw, g.Id });
 				++placed;
@@ -510,6 +513,17 @@ private:
 				m_PerkFocus = "keen_ear";
 			}
 		}
+		else if (state == "chute")
+		{
+			// the chute built and two logs rolling down it; cones on the cracking stone
+			for (size_t i = 0; i < g.Sites.size() && i < 3; ++i) { g.Sites[i].Built = true; g.Sites[i].Delivered = g.Sites[i].Target->Amount; }
+			g.Rolling = { 1.5f, 3.5f, 5.5f };
+			g.Stock["cone"] = 3;
+			g.Stock["nut"] = 2;
+			g.Stock["coin"] = 30;
+			g.CrackLeft = 4.0f;
+			g.CoinsEarned = 60;
+		}
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel)", state);
 	}
@@ -529,6 +543,59 @@ private:
 	void AddElement(const std::string& id, const glm::mat4& world, float fill = -1.0f, bool running = true)
 	{
 		if (const Element* e = m_Content.FindElement(id)) AddElement(*e, world, fill, running);
+	}
+
+	// The log chute's line, once built: from its mouth on the shelf down to the log pile, a point every 2 m a little over the ground.
+	std::vector<glm::vec3> ChuteLine() const
+	{
+		std::vector<glm::vec3> line;
+		const SiteInstance* chute = nullptr;
+		for (const SiteInstance& st : m_Game.Sites) if (st.Def->Id == m_Content.Hand.ChuteElement) chute = &st;
+		const Pile* pile = nullptr;
+		for (const Pile& p : m_Piles) if (!p.Sale && !p.Crack && p.Resource == m_Content.Hand.CutResource) pile = &p;
+		if (!chute || !chute->Built || !pile) return line;
+		const float yaw = glm::radians(chute->Yaw);
+		const glm::vec2 front{ std::sin(yaw), std::cos(yaw) };   // the element's local +Z in world X, Z
+		const glm::vec2 a = chute->At + front * 1.2f, b = glm::vec2(pile->Position.x, pile->Position.z) + glm::normalize(chute->At - glm::vec2(pile->Position.x, pile->Position.z)) * 1.2f;
+		const int n = std::max(2, static_cast<int>(glm::length(b - a) / 2.0f));
+		for (int i = 0; i <= n; ++i)
+		{
+			const glm::vec2 q = a + (b - a) * (static_cast<float>(i) / static_cast<float>(n));
+			line.push_back({ q.x, GroundAt(q) + 0.6f, q.y });
+		}
+		return line;
+	}
+
+	void AddChute()
+	{
+		const std::vector<glm::vec3> line = ChuteLine();
+		if (line.size() < 2) return;
+		for (size_t i = 0; i + 1 < line.size(); ++i)
+		{
+			const glm::vec3 a = line[i], b = line[i + 1], d = b - a;
+			glm::mat4 m = glm::translate(glm::mat4(1.0f), (a + b) * 0.5f);
+			m = glm::rotate(m, std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+			m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
+			m_VisualCache->AddModel("inc_chute_segment", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(d) / 2.0f)), m_Scene);
+		}
+		// the logs rolling down it
+		float total = 0.0f;
+		for (size_t i = 0; i + 1 < line.size(); ++i) total += glm::length(line[i + 1] - line[i]);
+		for (float left : m_Game.Rolling)
+		{
+			float at = std::clamp(1.0f - left / m_Content.Hand.ChuteSeconds, 0.0f, 1.0f) * total;
+			for (size_t i = 0; i + 1 < line.size(); ++i)
+			{
+				const float seg = glm::length(line[i + 1] - line[i]);
+				if (at > seg && i + 2 < line.size()) { at -= seg; continue; }
+				const glm::vec3 d = line[i + 1] - line[i];
+				const glm::vec3 pos = line[i] + d * std::clamp(at / std::max(seg, 0.01f), 0.0f, 1.0f) + glm::vec3(0.0f, 0.1f, 0.0f);
+				glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), pos), std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+				m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
+				AddElement("log_lying", glm::translate(m, glm::vec3(0.0f, 0.0f, 0.7f)));
+				break;
+			}
+		}
 	}
 
 	glm::vec3 NodeBase(const NodeInstance& n) const { return { n.At.x, GroundAt(n.At), n.At.y }; }
@@ -591,6 +658,7 @@ private:
 
 		for (const Replaced& r : m_Replaced)
 			if (!m_Game.Built(r.Goal)) AddElement(*r.Def, ElementMatrix(r.Position, r.Yaw, 1.0f), -1.0f, true);
+		AddChute();
 
 		for (const SiteInstance& s : m_Game.Sites)
 		{
@@ -614,7 +682,13 @@ private:
 
 		for (const Pile& p : m_Piles)
 		{
-			if (p.Sale) { AddElement(*p.Def, ElementMatrix(p.Position, p.Yaw, 1.0f), -1.0f, true); continue; }
+			if (p.Sale || p.Crack)
+			{
+				AddElement(*p.Def, ElementMatrix(p.Position, p.Yaw, 1.0f), -1.0f, true);
+				if (p.Crack && m_Game.CrackLeft > 0.0f)   // the cone being cracked, on the slab
+					m_VisualCache->AddModel("inc_cone", 1.0f, 0, glm::translate(glm::mat4(1.0f), p.Position + glm::vec3(0.0f, 0.5f, 0.0f)), m_Scene);
+				continue;
+			}
 			const float fill = std::clamp(static_cast<float>(m_Game.Count(p.Resource)) / static_cast<float>(p.Full), 0.0f, 1.0f);
 			AddElement(*p.Def, ElementMatrix(p.Position, p.Yaw, 1.0f), fill, true);
 		}
@@ -691,9 +765,10 @@ private:
 		const IslandDesc& is = m_Content.Island;
 		glm::vec2 spawn{ is.SpawnX, is.SpawnY };
 		float yaw = is.SpawnYaw;
-		if (const std::vector<float> v = ParseNumbers(at); v.size() == 3) { spawn = { v[0], v[1] }; yaw = v[2]; }
+		float pitch = -3.0f;
+		if (const std::vector<float> v = ParseNumbers(at); v.size() >= 3) { spawn = { v[0], v[1] }; yaw = v[2]; if (v.size() >= 4) pitch = v[3]; }
 		m_Yaw = glm::radians(yaw);
-		m_Pitch = -0.05f;
+		m_Pitch = glm::radians(pitch);
 		const glm::vec2 w = PlanToWorld(spawn);
 		UpdateObstacles();
 		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
@@ -714,7 +789,7 @@ private:
 		for (const Replaced& r : m_Replaced)
 			if (!m_Game.Built(r.Goal) && r.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { r.Position.x, r.Position.z }, r.Def->Obstacle });
 		for (const Pile& p : m_Piles)
-			if (p.Sale && p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle });
+			if ((p.Sale || p.Crack) && p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle });
 	}
 
 	// --cam=x,y,z,yawDeg,pitchDeg: a fixed camera (captures, the art comparison shots)
@@ -870,16 +945,29 @@ private:
 	// kept and comes out as soon as it ends; clicking faster never strikes faster).
 	void UpdateStrikes(const GB::IInputSource& input, float dt)
 	{
+		// Golpe a tiempo (propuesta-mejoras-mano.md 3): a click within the window either side of the swing's end is on the beat
+		const float window = m_Game.Stats().Window;
 		const bool down = m_CursorCaptured && input.IsMouseDown(GB::MouseButton::Left);
-		if (down && !m_LmbWasDown) m_StrikeQueued = true;
-		m_LmbWasDown = down;
+		const float before = m_Cooldown;
 		m_Cooldown = std::max(0.0f, m_Cooldown - dt);
+		if (m_Cooldown <= 0.0f) m_ReadyTime += dt;
+		if (before > window && m_Cooldown <= window && m_Cooldown > 0.0f) PlaySound("ui", 2.2f, 0.12f);   // the tick: now
+		if (down && !m_LmbWasDown)
+		{
+			m_StrikeQueued = true;
+			m_QueuedPerfect = m_Swinging && ((m_Cooldown > 0.0f && m_Cooldown <= window) || (m_Cooldown <= 0.0f && m_ReadyTime <= window));
+		}
+		m_LmbWasDown = down;
+		if (m_ReadyTime > 0.6f) m_Swinging = false;
 		if (m_Cooldown > 0.0f || !(down || m_StrikeQueued)) return;
+		const bool perfect = m_StrikeQueued && m_QueuedPerfect;
 		m_StrikeQueued = false;
+		m_QueuedPerfect = false;
 
 		std::uniform_real_distribution<float> roll(0.0f, 1.0f);
 		const Target t = m_Target;
 		StrikeResult r;
+		float mult = 1.0f;
 		std::string material = "wood";
 		if (t.What == Target::Kind::Node && m_Game.CanStrike(t.Index))
 		{
@@ -888,12 +976,29 @@ private:
 			const glm::vec2 away = n.At - glm::vec2(m_Player.GetPosition().x, m_Player.GetPosition().z);
 			if (glm::length(away) > 0.01f) n.FallYaw = std::atan2(-away.x, -away.y);
 			material = n.Rule->Material;
-			r = m_Game.Strike(t.Index, roll(m_Rng), roll(m_Rng));
+			const int chained = m_Game.ChainFelled;
+			mult = m_Game.Timed(perfect);
+			r = m_Game.Strike(t.Index, roll(m_Rng), roll(m_Rng), mult, roll(m_Rng));
+			if (m_Game.ChainFelled > chained) AddFloater(m_Lang.Text("Chain fell!"), Rgba(255, 170, 90), true);
 		}
 		else if (t.What == Target::Kind::Site && m_Game.CanCut(t.Index))
+		{
+			m_Game.Timed(false);
 			r = m_Game.Cut(t.Index, roll(m_Rng));
+		}
+		else if (t.What == Target::Kind::Pile && m_Piles[static_cast<size_t>(t.Index)].Crack && m_Game.CanCrack())
+		{
+			material = "stone";
+			mult = m_Game.Timed(perfect);
+			r = m_Game.Crack(roll(m_Rng), mult);
+		}
 		if (!r.Struck) return;
 
+		m_Swinging = true;
+		m_ReadyTime = 0.0f;
+		if (perfect) AddFloater(m_Lang.Text("On the beat! x{0}", m_Lang.Num(mult, 1)), Rgba(90, 210, 200), true);
+		if (t.What != Target::Kind::Site)
+			AddFloater("-" + m_Lang.Num(r.Damage, r.Damage < 10.0f ? 1 : 0), r.Crit ? Rgba(255, 200, 90) : Rgba(230, 225, 215), false);
 		m_Cooldown = m_Game.Stats().Interval;
 		m_SwingTime = 0.0f;
 		m_ShakeTime = 0.15f;
@@ -924,6 +1029,12 @@ private:
 				const int n = g.Deliver(t.Index);
 				AddFloater("-" + std::to_string(n) + " " + ResourceName(s.Target->Resource, n), Rgba(230, 180, 120), false);
 				PlaySound("step_wood", 0.7f, 0.9f);
+				return;
+			}
+			if (const int n = g.Chute(t.Index); n > 0)
+			{
+				AddFloater(m_Lang.Text("{0} rolling down", std::to_string(n) + " " + ResourceName(m_Content.Hand.CutResource, n)), Rgba(160, 210, 120), false);
+				PlaySound("step_wood", 0.6f, 0.9f);
 				return;
 			}
 			if (const std::string tool = g.CraftableAt(t.Index); !tool.empty() && g.Craft(tool, t.Index))
@@ -1123,6 +1234,12 @@ private:
 				return;
 			}
 			std::vector<std::string> actions;
+			if (s.Def->Id == m_Content.Hand.ChuteElement)
+			{
+				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the chute") : m_Lang.Text("Logs dropped here roll down to the log pile");
+				if (!g.Rolling.empty()) name += " - " + m_Lang.Text("{0} rolling", g.Rolling.size());
+				return;
+			}
 			if (const std::string tool = g.CraftableAt(t.Index); !tool.empty()) actions.push_back(m_Lang.Text("[E] make: {0}", m_Lang.Name("tool", tool, tool)));
 			else if (const Tool* next = NextTool(s.Def->Id))
 			{
@@ -1146,6 +1263,18 @@ private:
 		if (t.What == Target::Kind::Pile)
 		{
 			const Pile& p = m_Piles[static_cast<size_t>(t.Index)];
+			if (p.Crack)
+			{
+				const Hands& hd = m_Content.Hand;
+				name = ElementName(p.Def->Id) + " - " + std::to_string(g.Count(hd.CrackInput)) + " " + ResourceName(hd.CrackInput, g.Count(hd.CrackInput));
+				if (g.CrackLeft > 0.0f) health = g.CrackLeft / hd.CrackHealth;
+				const HandStats st = g.Stats();
+				HandStats crack = st;
+				crack.Damage = st.Damage * st.Crack;
+				action = g.CanCrack() ? m_Lang.Text("[click] crack: {0} a cone, {1}", std::to_string(hd.CrackOutputPer) + " " + ResourceName(hd.CrackOutput, hd.CrackOutputPer),
+					Strikes(g.StrikesFor(hd.CrackHealth, crack))) : m_Lang.Text("No cones: fell a big pine");
+				return;
+			}
 			if (p.Sale)
 			{
 				name = ElementName(p.Def->Id);
@@ -1183,6 +1312,8 @@ private:
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		lines.push_back(m_Lang.Text("Seeds") + "   " + std::to_string(g.Count("seed")));
+		if (g.Count(m_Content.Hand.CrackInput) > 0) lines.push_back(m_Lang.Text("Cones") + "   " + std::to_string(g.Count(m_Content.Hand.CrackInput)));
+		if (g.Count(m_Content.Hand.CrackOutput) > 0) lines.push_back(m_Lang.Text("Pine nuts") + "   " + std::to_string(g.Count(m_Content.Hand.CrackOutput)));
 		lines.push_back(m_Lang.Name("tool", g.ToolId, g.ToolId));
 		float y = 14.0f * s;
 		for (size_t i = 0; i < lines.size(); ++i)
@@ -1275,6 +1406,23 @@ private:
 			}
 		}
 		if (!m_Panel) dl->AddCircleFilled(c, 2.5f * s, text, 12);
+		// the swing: a ring closing round the crosshair, its last stretch gold (the window of Golpe a tiempo)
+		if (!m_Panel && m_Swinging)
+		{
+			const HandStats st = g.Stats();
+			const float progress = 1.0f - m_Cooldown / std::max(st.Interval, 0.01f), rr = 15.0f * s;
+			const float a0 = -0.5f * kPi, winStart = 1.0f - st.Window / std::max(st.Interval, 0.01f);
+			dl->PathArcTo(c, rr, a0 + 2.0f * kPi * winStart, a0 + 2.0f * kPi, 16);
+			dl->PathStroke(Rgba(240, 200, 90, 120), 0, 3.0f * s);
+			dl->PathArcTo(c, rr, a0, a0 + 2.0f * kPi * std::clamp(progress, 0.0f, 1.0f), 32);
+			const bool inWindow = (m_Cooldown > 0.0f && m_Cooldown <= st.Window) || (m_Cooldown <= 0.0f && m_ReadyTime <= st.Window);
+			dl->PathStroke(inWindow ? Rgba(255, 215, 100) : Rgba(247, 243, 232, 170), 0, (inWindow ? 3.5f : 2.0f) * s);
+			if (g.Streak > 1)
+			{
+				const std::string streak = m_Lang.Text("Streak {0}", g.Streak);
+				dl->AddText({ c.x + rr + 6.0f * s, c.y - rr }, Rgba(90, 210, 200), streak.c_str());
+			}
+		}
 
 		// what rises from the strikes
 		float fy = c.y - 34.0f * s;
@@ -1357,6 +1505,29 @@ private:
 		}
 		if (p.Effects.count("autoPlant"))
 			parts.push_back(m_Lang.Text("Stumps are replanted alone (if you have seeds)"));
+		if (p.Effects.count("window"))
+			parts.push_back(m_Lang.Text("Beat window: {0} s -> {1} s", m_Lang.Num(2.0f * now.Window, 2), m_Lang.Num(2.0f * next.Window, 2)));
+		if (p.Effects.count("streak"))
+			parts.push_back(m_Lang.Text("Strikes on the beat in a row that add up: {0} -> {1}", now.StreakCap, next.StreakCap));
+		if (p.Effects.count("carryFree"))
+			parts.push_back(m_Lang.Text("A load no longer slows you"));
+		if (p.Effects.count("plankSale"))
+			parts.push_back(m_Lang.Text("Planks at the box: x{0} -> x{1}", m_Lang.Num(now.PlankSale, 0), m_Lang.Num(next.PlankSale, 0)));
+		if (p.Effects.count("cones"))
+		{
+			const NodeRule* big = m_Content.Hand.FindNode("pine_big");
+			const int base = big && big->Yield.count(m_Content.Hand.CrackInput) ? big->Yield.at(m_Content.Hand.CrackInput) : 0;
+			parts.push_back(m_Lang.Text("Cones per big pine: {0} -> {1}", base + now.Cones, base + next.Cones));
+		}
+		if (p.Effects.count("crack"))
+		{
+			HandStats a = now, b = next;
+			a.Damage *= now.Crack;
+			b.Damage *= next.Crack;
+			parts.push_back(m_Lang.Text("Strikes per cone: {0} -> {1}", m_Game.StrikesFor(m_Content.Hand.CrackHealth, a), m_Game.StrikesFor(m_Content.Hand.CrackHealth, b)));
+		}
+		if (p.Effects.count("chain"))
+			parts.push_back(m_Lang.Text("A falling pine takes its neighbour: {0} % -> {1} %", static_cast<int>(std::lround(now.Chain * 100.0f)), static_cast<int>(std::lround(next.Chain * 100.0f))));
 		if (p.Effects.count("sale"))
 			parts.push_back(m_Lang.Text("Coins at the box: +{0} % -> +{1} %", static_cast<int>(std::lround((now.Sale - 1.0f) * 100.0f)), static_cast<int>(std::lround((next.Sale - 1.0f) * 100.0f))));
 		std::string out;
@@ -1531,9 +1702,9 @@ private:
 		}
 
 		// the graph's frame: the hand in the middle of the left two thirds, the card on the right third
-		const ImVec2 centre((g0.x + g1.x) * 0.5f, (g0.y + g1.y) * 0.5f + 0.02f * (g1.y - g0.y));
-		const float unit = std::min((g1.x - g0.x) / 8.4f, (g1.y - g0.y) / 6.2f);
-		const float r = std::max(18.0f * s, unit * 0.3f), rootR = r * 1.35f;
+		const ImVec2 centre((g0.x + g1.x) * 0.5f, (g0.y + g1.y) * 0.5f + 0.06f * (g1.y - g0.y));
+		const float unit = std::min((g1.x - g0.x) / 8.6f, (g1.y - g0.y) / 6.9f);
+		const float r = std::max(16.0f * s, unit * 0.27f), rootR = r * 1.35f;
 		auto at = [&](glm::vec2 pos) { return ImVec2(centre.x + pos.x * unit, centre.y + pos.y * unit); };
 		auto parentAt = [&](const Perk& p) { const Perk* q = hands.FindPerk(p.Requires); return q ? at(q->Pos) : centre; };
 
@@ -1615,7 +1786,8 @@ private:
 			// a flash when just bought
 			const auto fl = m_PerkFlash.find(p.Id);
 			const float flash = fl == m_PerkFlash.end() ? 0.0f : std::max(0.0f, 1.0f - (t - fl->second) / 0.6f);
-			const float rr = r * (1.0f + 0.25f * flash);
+			const float rr = r * (p.Keystone ? 1.3f : 1.0f) * (1.0f + 0.25f * flash);
+			if (p.Keystone) dl->AddCircle(c, rr + 4.0f * s, Rgba(240, 200, 90, 150), 40, 1.5f * s);
 			if (o.Affordable)   // can be bought now: a pulsing gold ring
 				dl->AddCircle(c, rr + (5.0f + 2.0f * std::sin(t * 5.0f)) * s, gold, 40, 3.0f * s);
 			const float frac = static_cast<float>(o.Level) / static_cast<float>(p.Levels);
@@ -1696,6 +1868,8 @@ private:
 	std::vector<Pile> m_Piles;
 	std::vector<Replaced> m_Replaced;
 	int m_SeenHauled = 0;
+	float m_ReadyTime = 1.0f;     // seconds since the swing ended
+	bool m_QueuedPerfect = false, m_Swinging = false;
 	int m_PanelTab = 0;                       // the upgrades panel's tab: 0 the hand's perks, 1 the tools
 	std::string m_ToolFocus = "axe";          // the tools tab's card
 	std::string m_PerkFocus = "strong_arm";   // the perk graph's card: the last node hovered

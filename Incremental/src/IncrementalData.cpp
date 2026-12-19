@@ -273,6 +273,27 @@ namespace GB::Incremental
 				h.CarrySpeed = j.value("carrySpeed", 3.2f);
 				h.FallSeconds = j.value("fallSeconds", 1.3f);
 				h.AutoHaulSeconds = j.value("autoHaulSeconds", 45.0f);
+				h.ChainRadius = j.value("chainRadius", 4.5f);
+				if (const auto tm = j.find("timing"); tm != j.end() && tm->is_object())
+				{
+					h.TimingWindow = tm->value("window", 0.09f);
+					h.TimingMultiplier = tm->value("multiplier", 2.0f);
+					h.StreakBonus = tm->value("streakBonus", 0.15f);
+					h.StreakCap = tm->value("streakCap", 2);
+				}
+				if (const auto cr = j.find("cracking"); cr != j.end() && cr->is_object())
+				{
+					h.CrackElement = cr->value("element", "");
+					h.CrackInput = cr->value("input", "cone");
+					h.CrackOutput = cr->value("output", "nut");
+					h.CrackHealth = cr->value("health", 9.0f);
+					h.CrackOutputPer = cr->value("outputPer", 1);
+				}
+				if (const auto ch = j.find("chute"); ch != j.end() && ch->is_object())
+				{
+					h.ChuteElement = ch->value("element", "");
+					h.ChuteSeconds = ch->value("seconds", 7.0f);
+				}
 				for (const Json& t : j.value("tools", Json::array()))
 				{
 					Tool tool;
@@ -332,6 +353,7 @@ namespace GB::Incremental
 						perk.Requires = pj.value("requires", "");
 						perk.RequiresLevel = pj.value("requiresLevel", 1);
 						perk.Pos = Vec2(pj, "pos", glm::vec2(0.0f));
+						perk.Keystone = pj.value("keystone", false);
 						if (const auto e = pj.find("effects"); e != pj.end() && e->is_object())
 							for (const auto& [k, v] : e->items())
 								if (v.is_number()) perk.Effects[k] = v.get<float>();
@@ -528,7 +550,8 @@ namespace GB::Incremental
 			if (!FindElement(station) || n < 1) return "hands.json: cutting station " + station + " is not an element or cuts nothing";
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
-		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant" };
+		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant",
+			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain" };
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
 		{
@@ -545,6 +568,9 @@ namespace GB::Incremental
 			for (const auto& [stat, v] : p.Effects)
 				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;
 		}
+		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
+		if (!h.CrackElement.empty() && (!FindElement(h.CrackElement) || h.CrackHealth <= 0.0f || h.CrackOutputPer < 1)) return "hands.json: cracking needs a known element, health and output";
+		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
 		for (const PerkTeaser& t : h.Teasers)
 			if (!h.FindTool(t.Tool)) return "hands.json: perk teaser of an unknown tool " + t.Tool;
 		for (const Goal& g : Econ.Goals)
