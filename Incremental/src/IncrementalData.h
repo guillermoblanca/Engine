@@ -92,6 +92,8 @@ namespace GB::Incremental
 		std::string Id, Resource, Unlocks;
 		int Amount = 0;
 		std::string Replaces;   // an element standing on the goal's spot that the built one replaces (the house of branches -> of planks)
+		bool Placed = false;    // bought with its price and placed by the player (the workbench), not delivered at stakes
+		std::string Follows;    // a goal whose site stands beside that placed one, wherever it goes
 	};
 
 	// A milestone (instrucciones 2026-12-18 section 4): bought with the age's product, its work opens a pass of the climb.
@@ -230,6 +232,7 @@ namespace GB::Incremental
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;
+		float StumpSeconds = 20.0f;   // a felled pine's stump, before it sprouts again alone
 		float SproutSeconds = 40.0f, YoungSeconds = 80.0f, PlantScale = 0.7f;
 		int PlantSeed = 1;
 		std::string CutResource = "log", CutOutput = "plank";

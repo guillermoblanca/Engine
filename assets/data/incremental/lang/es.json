@@ -180,7 +180,18 @@
     "A coin in the bark: {0} % -> {1} % of strikes (+{2})": "Moneda en la corteza: {0} % -> {1} % de los golpes (+{2})",
     "Fortune strike (x{0}): {1} % -> {2} % of strikes": "Golpe de fortuna (x{0}): {1} % -> {2} % de los golpes",
     "Golden pine (+{0} coins): {1} % -> {2} % of pines": "Pino dorado (+{0} monedas): {1} % -> {2} % de los pinos",
-    "The sawmill is complete: this version ends here (hito 1 and the forest come next)": "La serrería está completa: esta versión acaba aquí (después vendrán el hito 1 y el bosque)"
+    "The sawmill is complete: this version ends here (hito 1 and the forest come next)": "La serrería está completa: esta versión acaba aquí (después vendrán el hito 1 y el bosque)",
+    "Stone": "Piedra",
+    "Grows back in {0} s": "Rebrota en {0} s",
+    "A felled pine grows back in: {0} s -> {1} s": "Un pino talado rebrota en: {0} s -> {1} s",
+    "[B] buy and place it": "[B] comprar y colocar",
+    "Workbench placed: [E] opens its menu, [B] moves it": "Banco colocado: [E] abre su menú, [B] lo mueve",
+    "[E] make (menu)": "[E] fabricar (menú)",
+    "{0} in the queue": "{0} en cola",
+    "{0}: 1 {1} -> {2} {3}, {4} s": "{0}: 1 {1} -> {2} {3}, {4} s",
+    "In the queue: {0}   you have: {1}": "En cola: {0}   tienes: {1}",
+    "All": "Todo",
+    "It makes them alone while you work. The logs down the chutes go into the queue. E or Esc: close": "Fabrica solo mientras trabajas. Los troncos de los toboganes entran en la cola. E o Esc: cerrar"
   },
   "names": {
     "goal": {
@@ -209,7 +220,8 @@
       "cone": "piñas",
       "nut": "piñones",
       "ingot": "lingotes de cobre",
-      "planed": "tablones cepillados"
+      "planed": "tablones cepillados",
+      "stone": "piedras"
     },
     "element": {
       "pine": "Pino piñonero",
@@ -299,7 +311,8 @@
       "tool_hand_saw": "Sierra de mano",
       "planer": "Cepilladora",
       "log_chute_high": "Tobogán alto",
-      "helper_bot": "Autómata"
+      "helper_bot": "Autómata",
+      "stone_rock": "Roca caliza"
     },
     "resource1": {
       "log": "tronco",
@@ -313,7 +326,8 @@
       "nut": "piñón",
       "ingot": "lingote de cobre",
       "iron": "hierro",
-      "planed": "tablón cepillado"
+      "planed": "tablón cepillado",
+      "stone": "piedra"
     },
     "tool": {
       "hands": "Mano",
@@ -401,7 +415,9 @@
       "bot_basket": "Cesto grande",
       "clover": "Trébol",
       "fortune_strike": "Golpe de fortuna",
-      "golden_pine": "Pino dorado"
+      "golden_pine": "Pino dorado",
+      "quick_sprout": "Brote rápido",
+      "thick_logs": "Leña gruesa"
     },
     "tree": {
       "lumberjack": "Leñador",

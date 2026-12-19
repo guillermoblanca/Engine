@@ -470,6 +470,7 @@ namespace GB::Incremental
 	{
 		if (site != CurrentSiteIndex() || site < 0) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
+		if (st.Target->Placed) return false;
 		const std::string& res = st.Target->Resource;
 		return Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0;
 	}
@@ -604,6 +605,74 @@ namespace GB::Incremental
 		return static_cast<int>(std::lround(static_cast<float>(n * price(res)) * s.Sale * extra));
 	}
 
+	const Hands::Recipe* Game::ActiveRecipe(const std::string& output) const
+	{
+		const Hands::Recipe* best = nullptr;
+		for (const Hands::Recipe& r : Data->Hand.Recipes)
+		{
+			if (r.Output != output) continue;
+			bool built = false;
+			for (const SiteInstance& st : Sites) built |= st.Built && st.Def->Id == r.Station;
+			if (built && (!best || r.Seconds < best->Seconds)) best = &r;
+		}
+		return best;
+	}
+
+	std::string Game::Recipe(const std::string& output) const
+	{
+		const Hands::Recipe* r = ActiveRecipe(output);
+		return r ? r->Input : std::string();
+	}
+
+	int Game::Queueable(const std::string& output) const
+	{
+		const Hands::Recipe* r = ActiveRecipe(output);
+		if (!r) return 0;
+		return Count(r->Input) + (r->Input == Data->Hand.CutResource ? CarriedLogs : 0) + (r->Input == Data->Hand.CutOutput ? CarriedPlanks : 0);
+	}
+
+	int Game::Queue(const std::string& output, int count)
+	{
+		const Hands::Recipe* r = ActiveRecipe(output);
+		if (!r) return 0;
+		int n = std::min(count < 0 ? Queueable(output) : count, Queueable(output));
+		const int queued = n;
+		// the arms first
+		if (r->Input == Data->Hand.CutResource) { const int a = std::min(n, CarriedLogs); CarriedLogs -= a; n -= a; }
+		if (r->Input == Data->Hand.CutOutput) { const int a = std::min(n, CarriedPlanks); CarriedPlanks -= a; n -= a; }
+		Stock[r->Input] -= n;
+		Lines[output].Queued += queued;
+		return queued;
+	}
+
+	bool Game::CanPlace(int site) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size())) return false;
+		const SiteInstance& st = Sites[static_cast<size_t>(site)];
+		if (!st.Target->Placed) return false;
+		return st.Built || (site == CurrentSiteIndex() && Count(st.Target->Resource) >= st.Target->Amount);
+	}
+
+	bool Game::Place(int site, glm::vec2 at, float yaw)
+	{
+		if (!CanPlace(site)) return false;
+		SiteInstance& st = Sites[static_cast<size_t>(site)];
+		if (!st.Built)
+		{
+			Stock[st.Target->Resource] -= st.Target->Amount;
+			st.Delivered = st.Target->Amount;
+			st.Built = true;
+		}
+		st.At = at;
+		st.Yaw = yaw;
+		// the sites that stand beside it go with it
+		const float y = glm::radians(yaw);
+		const glm::vec2 side(std::cos(y), -std::sin(y));
+		for (SiteInstance& f : Sites)
+			if (f.Target->Follows == st.Target->Id) { f.At = at + side * (0.5f * (st.Def->Footprint.x + f.Def->Footprint.x) + 0.6f); f.Yaw = yaw; }
+		return true;
+	}
+
 	std::pair<std::string, int> Game::SaleLot() const
 	{
 		const Economy& ec = Data->Econ;
@@ -677,20 +746,39 @@ namespace GB::Incremental
 		const HandStats stats = Stats();
 		TickBots(dt, stats);
 		const float grow = dt * stats.Grow;   // Mano verde
+		// the menu's queues: a piece every Seconds of the fastest station built
+		for (auto& [output, line] : Lines)
+		{
+			const Hands::Recipe* r = ActiveRecipe(output);
+			if (!r || line.Queued <= 0) { line.Progress = 0.0f; continue; }
+			line.Progress += dt / r->Seconds;
+			while (line.Progress >= 1.0f && line.Queued > 0)
+			{
+				line.Progress -= 1.0f;
+				--line.Queued;
+				Stock[output] += r->PerInput;
+				++Crafted;
+			}
+			if (line.Queued == 0) line.Progress = 0.0f;
+		}
 		// the built goals that work alone (the water saw): a piece every Seconds while there is input
 		for (const Hands::Recipe& rc : h.AutoRecipes)
 		{
 			if (!Built(rc.Goal)) continue;
 			float& timer = AutoTimer[rc.Goal];
 			timer += dt;
-			while (timer >= rc.Seconds && Count(rc.Input) > 0)
+			// it works the mill's queue too (the logs down the chutes), then the pile
+			CraftLine& line = Lines[rc.Output];
+			const auto queued = [&] { return Recipe(rc.Output) == rc.Input ? line.Queued : 0; };
+			while (timer >= rc.Seconds && (queued() > 0 || Count(rc.Input) > 0))
 			{
 				timer -= rc.Seconds;
-				--Stock[rc.Input];
+				if (queued() > 0) --line.Queued;
+				else --Stock[rc.Input];
 				Stock[rc.Output] += rc.PerInput;
 				++AutoWorked;
 			}
-			if (Count(rc.Input) == 0) timer = std::min(timer, rc.Seconds);
+			if (queued() == 0 && Count(rc.Input) == 0) timer = std::min(timer, rc.Seconds);
 		}
 		// the higher chutes: a log at the bottom goes on down the chute below
 		const size_t before = Rolling.size();
@@ -708,7 +796,9 @@ namespace GB::Incremental
 		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
 		if (arrived > 0)
 		{
-			Stock[h.CutResource] += static_cast<int>(arrived);
+			// the chutes feed the mill: into the planks' queue once a station makes them, else onto the pile
+			if (ActiveRecipe(h.CutOutput) && ActiveRecipe(h.CutOutput)->Input == h.CutResource) Lines[h.CutOutput].Queued += static_cast<int>(arrived);
+			else Stock[h.CutResource] += static_cast<int>(arrived);
 			ChuteArrived += static_cast<int>(arrived);
 			Rolling.erase(std::remove_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; }), Rolling.end());
 		}
@@ -738,6 +828,14 @@ namespace GB::Incremental
 						n.Lying = 0;
 						ToStump(static_cast<int>(i));
 					}
+				}
+				break;
+			case NodeState::Stump:
+				// everything grows back (plan-bucle-base A2): the stump sprouts alone
+				if (n.Rule->Plant)
+				{
+					n.Timer += grow;
+					if (n.Timer >= h.StumpSeconds) { n.State = NodeState::Sprout; n.Timer = 0.0f; }
 				}
 				break;
 			case NodeState::Sprout:

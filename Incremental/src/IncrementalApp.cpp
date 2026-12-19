@@ -245,8 +245,10 @@ protected:
 		if (esc && !m_EscWasDown)
 		{
 			if (m_Panel) m_Panel = false;
+			else if (m_CraftSite >= 0) m_CraftSite = -1;
+			else if (m_Placing >= 0) m_Placing = -1;
 			else m_Paused = !m_Paused;
-			SetCursorCaptured(!m_Paused && !m_Panel && !m_FixedCamera);
+			SetCursorCaptured(!m_Paused && !m_Panel && m_CraftSite < 0 && !m_FixedCamera);
 		}
 		m_EscWasDown = esc;
 		if (m_Paused)
@@ -274,20 +276,35 @@ protected:
 		const HandStats stats = m_Game.Stats();   // Paso ligero and Espalda firme
 		m_Player.Config.WalkSpeed = carrying ? stats.Carry : stats.Walk;
 		m_Player.Config.RunSpeed = carrying ? stats.Carry : stats.Run;
-		GB::CharacterInput in = (m_FixedCamera || m_Panel) ? GB::CharacterInput{} : GB::ReadCharacterInput(input, m_Yaw);
+		GB::CharacterInput in = (m_FixedCamera || m_Panel || m_CraftSite >= 0) ? GB::CharacterInput{} : GB::ReadCharacterInput(input, m_Yaw);
 		UpdateObstacles();
 		m_Player.Step(in, m_World, dt);
 
 		const int sitesBuilt = BuiltCount();
 		m_Game.Tick(dt);
 		UpdateLookAt();
-		if (!m_Panel && !m_FixedCamera && m_Solo.empty())
+		const bool e = input.IsKeyDown(Key::E);
+		const bool b = input.IsKeyDown(Key::B);
+		if (m_CraftSite >= 0)
+		{
+			// E again closes the menu
+			if (e && !m_EWasDown) { m_CraftSite = -1; SetCursorCaptured(!m_FixedCamera); }
+		}
+		else if (m_Placing >= 0)
+		{
+			UpdatePlacing(input);
+		}
+		else if (!m_Panel && !m_FixedCamera && m_Solo.empty())
 		{
 			UpdateStrikes(input, dt);
-			const bool e = input.IsKeyDown(Key::E);
 			if (e && !m_EWasDown) Use();
-			m_EWasDown = e;
+			// B: buy and place the workbench, or move it
+			if (b && !m_BWasDown)
+				for (size_t i = 0; i < m_Game.Sites.size(); ++i)
+					if (m_Game.CanPlace(static_cast<int>(i))) { m_Placing = static_cast<int>(i); m_LmbWasDown = true; break; }
 		}
+		m_EWasDown = e;
+		m_BWasDown = b;
 		if (BuiltCount() > sitesBuilt) OnBuilt();
 		if (m_Game.AutoHauled > m_SeenHauled)
 		{
@@ -314,6 +331,7 @@ protected:
 		{
 			DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
+			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
 	}
@@ -505,7 +523,6 @@ private:
 				}
 			}
 			g.CarriedLogs = 1;
-			g.Stock["seed"] = 2;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "axe"; g.CarriedLogs = 0; }
 		}
 		else if (state == "bench" || state == "panel" || state == "graph" || state == "tools" || state == "lumberjack" || state == "sawtab" || state == "chainsawtab" || state == "botstab" || state == "lucktab")
@@ -516,9 +533,16 @@ private:
 			g.Stock[m_Content.Hand.CutOutput] = 18;
 			g.Stock["coin"] = state == "panel" ? 40 : 14;
 			g.CoinsEarned = 60;
-			g.Stock["seed"] = 4;
 			g.PerkLevel["strong_arm"] = 1;
 			if (state != "bench") m_Panel = true;
+			if (state == "bench")
+			{
+				// the workbench's menu open, a few logs in the queue (plan-bucle-base A3)
+				g.Queue(m_Content.Hand.CutOutput, 3);
+				g.Lines[m_Content.Hand.CutOutput].Progress = 0.4f;
+				m_CraftSite = 0;
+				SetCursorCaptured(false);
+			}
 			if (state == "lumberjack") { m_PanelTab = 0; m_PerkFocus = "woodcutter"; g.PerkLevel["light_step"] = 2; g.Stock["coin"] = 30; }
 			if (state == "graph") { m_PanelTab = 1; m_GroupTree = "hands"; }
 			if (state == "tools")
@@ -565,13 +589,19 @@ private:
 			g.Stock["plank"] = 14;
 			g.Stock["planed"] = 4;
 			g.Stock["coin"] = 80;
-			g.Stock["seed"] = 10;
+			g.Stock["stone"] = 3;
 			g.PerkLevel["bot_feller"] = 2;
 			g.PerkLevel["bot_carrier"] = 2;
-			g.PerkLevel["bot_planter"] = 1;
 			for (int i = 0; i < 300; ++i) g.Tick(0.1f);   // half a minute: they are out at work
 			for (const Bot& b : g.Bots) std::printf("mill: %s at plan %.1f %.1f\n", b.Kind.c_str(), b.At.x, -b.At.y);
 			g.CoinsEarned = 300;
+		}
+		else if (state == "place")
+		{
+			// the workbench bought and in the hands, over the terrace (plan-bucle-base A3)
+			g.Stock["coin"] = 14;
+			for (size_t i = 0; i < g.Sites.size(); ++i)
+				if (g.CanPlace(static_cast<int>(i))) { m_Placing = static_cast<int>(i); break; }
 		}
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel)", state);
@@ -749,6 +779,14 @@ private:
 			if (!m_Game.Built(r.Goal)) AddElement(*r.Def, ElementMatrix(r.Position, r.Yaw, 1.0f), -1.0f, true);
 		AddChute();
 		AddBots();
+		if (m_Placing >= 0)
+		{
+			// the workbench in the hands: where it would stand, and stakes in a ring when the spot is free
+			const SiteInstance& s = m_Game.Sites[static_cast<size_t>(m_Placing)];
+			const glm::vec3 base(m_PlaceAt.x, GroundAt(m_PlaceAt) + (m_PlaceOk ? 0.0f : 0.25f), m_PlaceAt.y);
+			AddElement(*s.Def, ElementMatrix(base, glm::degrees(m_Yaw) + 180.0f, 1.0f), -1.0f, false);
+			if (m_PlaceOk) AddElement("pile_marker", ElementMatrix(glm::vec3(m_PlaceAt.x, GroundAt(m_PlaceAt), m_PlaceAt.y), 0.0f, 1.0f));
+		}
 
 		for (const SiteInstance& s : m_Game.Sites)
 		{
@@ -759,6 +797,8 @@ private:
 				continue;
 			}
 			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built
+			if (s.Target->Placed) continue;              // bought and placed by the player: nothing stands there before
+			if (!s.Target->Follows.empty() && !m_Game.Built(s.Target->Follows)) continue;   // it will stand beside that one
 			// a site: the stakes, and the building rising as it is delivered (instrucciones 4: the work grows by phases)
 			const float stakes = std::max(s.Def->Footprint.x, s.Def->Footprint.y) / 2.4f;
 			AddElement("pile_marker", ElementMatrix(base, s.Yaw, stakes));
@@ -1089,11 +1129,6 @@ private:
 			r = m_Game.Saw(t.Index, roll(m_Rng), mult, roll(m_Rng));
 			sawing = true;
 		}
-		else if (t.What == Target::Kind::Site && m_Game.CanCut(t.Index))
-		{
-			m_Game.Timed(false);
-			r = m_Game.Cut(t.Index, roll(m_Rng));
-		}
 		else if (t.What == Target::Kind::Pile && m_Piles[static_cast<size_t>(t.Index)].Crack && m_Game.CanCrack())
 		{
 			material = "stone";
@@ -1127,7 +1162,6 @@ private:
 		if (t.What == Target::Kind::Node)
 		{
 			if (const int n = g.PickUp(t.Index); n > 0) { PlaySound("step_wood", 1.3f, 0.6f); return; }
-			if (g.Plant(t.Index)) { PlaySound("step_dirt", 1.0f, 0.8f); AddFloater(m_Lang.Text("Planted"), Rgba(160, 210, 120), false); return; }
 			return;
 		}
 		if (t.What == Target::Kind::Site)
@@ -1152,7 +1186,13 @@ private:
 				PlaySound("step_stone", 0.7f, 1.0f);
 				return;
 			}
-			if (g.CarriedLogs > 0 && g.Sites[static_cast<size_t>(t.Index)].Built && m_Content.Hand.FindRecipe(g.Sites[static_cast<size_t>(t.Index)].Def->Id))
+			if (g.Sites[static_cast<size_t>(t.Index)].Built && m_Content.Hand.FindRecipe(g.Sites[static_cast<size_t>(t.Index)].Def->Id))
+			{
+				m_CraftSite = t.Index;
+				SetCursorCaptured(false);
+				return;
+			}
+			if (false)
 			{
 				g.Drop();
 				PlaySound("step_wood", 0.9f, 0.8f);
@@ -1319,7 +1359,7 @@ private:
 				break;
 			case NodeState::Stump:
 				name = ElementName("pine_stump");
-				action = g.CanPlant(t.Index) ? m_Lang.Text("[E] plant a seed ({0} left)", g.Count("seed")) : m_Lang.Text("No seeds: fell a pine");
+				action = m_Lang.Text("Grows back in {0} s", static_cast<int>(std::lround((m_Content.Hand.StumpSeconds - n.Timer + m_Content.Hand.SproutSeconds + m_Content.Hand.YoungSeconds) / g.Stats().Grow)));
 				break;
 			case NodeState::Sprout:
 			case NodeState::Young:
@@ -1343,7 +1383,8 @@ private:
 			{
 				name += " - " + std::to_string(s.Delivered) + "/" + std::to_string(s.Target->Amount) + " " + ResourceName(s.Target->Resource);
 				health = static_cast<float>(s.Delivered) / static_cast<float>(s.Target->Amount);
-				if (t.Index != g.CurrentSiteIndex()) action = m_Lang.Text("Site: after {0}", m_Lang.Name("goal", g.CurrentSite() ? g.CurrentSite()->Target->Id : "", ""));
+				if (s.Target->Placed) action = m_Lang.Text("[B] buy and place it");
+				else if (t.Index != g.CurrentSiteIndex()) action = m_Lang.Text("Site: after {0}", m_Lang.Name("goal", g.CurrentSite() ? g.CurrentSite()->Target->Id : "", ""));
 				else if (g.CanDeliver(t.Index)) action = m_Lang.Text("[E] deliver");
 				else action = m_Lang.Text("Bring {0}", ResourceName(s.Target->Resource));
 				// what it opens (the house's repair: the axe)
@@ -1371,10 +1412,9 @@ private:
 			}
 			if (const Hands::Recipe* rc = s.Built ? m_Content.Hand.FindRecipe(s.Def->Id) : nullptr)
 			{
-				if (g.CanCut(t.Index)) actions.push_back(m_Lang.Text("[click] work: {0} a strike", std::to_string(rc->PerHit) + " " + ResourceName(rc->Output, rc->PerHit)));
-				else actions.push_back(m_Lang.Text("Nothing to work: bring {0}", ResourceName(rc->Input, 2)));
-				if (g.CarriedLogs > 0 && actions.size() < 3 && rc->Input == m_Content.Hand.CutResource) actions.push_back(m_Lang.Text("[E] drop the logs"));
-				if (s.Loaded > 0) name += " - " + m_Lang.Text("{0} loaded", std::to_string(s.Loaded) + " " + ResourceName(rc->Output, s.Loaded));
+				actions.push_back(m_Lang.Text("[E] make (menu)"));
+				if (const auto it = g.Lines.find(rc->Output); it != g.Lines.end() && it->second.Queued > 0)
+					name += " - " + m_Lang.Text("{0} in the queue", std::to_string(it->second.Queued) + " " + ResourceName(rc->Input, it->second.Queued));
 			}
 			for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes)
 				if (s.Built && rc.Goal == s.Target->Id)
@@ -1433,7 +1473,7 @@ private:
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
-		lines.push_back(m_Lang.Text("Seeds") + "   " + std::to_string(g.Count("seed")));
+		lines.push_back(m_Lang.Text("Stone") + "   " + std::to_string(g.Count("stone")));
 		if (g.Count(m_Content.Hand.CrackInput) > 0) lines.push_back(m_Lang.Text("Cones") + "   " + std::to_string(g.Count(m_Content.Hand.CrackInput)));
 		if (g.Count(m_Content.Hand.CrackOutput) > 0) lines.push_back(m_Lang.Text("Pine nuts") + "   " + std::to_string(g.Count(m_Content.Hand.CrackOutput)));
 		lines.push_back(m_Lang.Name("tool", g.ToolId, g.ToolId));
@@ -1455,6 +1495,13 @@ private:
 				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(site->Delivered) + "/" + std::to_string(site->Target->Amount) +
 					" " + ResourceName(site->Target->Resource);
 				frac = static_cast<float>(site->Delivered) / static_cast<float>(site->Target->Amount);
+				if (site->Target->Placed)
+				{
+					const int have = std::min(g.Count(site->Target->Resource), site->Target->Amount);
+					line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(have) + "/" + std::to_string(site->Target->Amount) + " " +
+						ResourceName(site->Target->Resource) + (have >= site->Target->Amount ? "   " + m_Lang.Text("[B] buy and place it") : "");
+					frac = static_cast<float>(have) / static_cast<float>(site->Target->Amount);
+				}
 			}
 			else
 			{
@@ -1479,7 +1526,7 @@ private:
 		}
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
-		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel)
+		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel && !site->Target->Placed)
 		{
 			const GB::Camera cam = BuildCamera();
 			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
@@ -1751,8 +1798,8 @@ private:
 			parts.push_back(m_Lang.Text("Seeds per pine: {0} -> {1}", m_Lang.Num(1.0f + now.Seed, 2), m_Lang.Num(1.0f + next.Seed, 2)));
 		if (p.Effects.count("grow"))
 		{
-			const float grow = m_Content.Hand.SproutSeconds + m_Content.Hand.YoungSeconds;
-			parts.push_back(m_Lang.Text("A planted pine grows in: {0} s -> {1} s", static_cast<int>(std::lround(grow / now.Grow)), static_cast<int>(std::lround(grow / next.Grow))));
+			const float grow = m_Content.Hand.StumpSeconds + m_Content.Hand.SproutSeconds + m_Content.Hand.YoungSeconds;
+			parts.push_back(m_Lang.Text("A felled pine grows back in: {0} s -> {1} s", static_cast<int>(std::lround(grow / now.Grow)), static_cast<int>(std::lround(grow / next.Grow))));
 		}
 		if (p.Effects.count("haul"))
 		{
@@ -1970,6 +2017,88 @@ private:
 	// The upgrades: a tab per perk tree (Guille 2026-12-19: Lenador, then each tool's own graph, the incremental games' skill trees). The tree's root
 	// in the middle, its perks hanging from it or from each other, lit when bought, glowing when they can be bought; hover a node for what each level
 	// adds (its proportion and the real values), click it to buy. A tool's tree is greyed until the tool is made.
+	// Placing the workbench (plan-bucle-base A3): it stands 3 m ahead on the ground; a free spot of the terrace takes it with a click.
+	void UpdatePlacing(const GB::IInputSource& input)
+	{
+		const glm::vec3 p = m_Player.GetPosition();
+		const glm::vec2 ahead(-std::sin(m_Yaw), -std::cos(m_Yaw));
+		m_PlaceAt = glm::vec2(p.x, p.z) + ahead * 3.0f;
+		// the zone the layout gives it (the terrace)
+		std::string zone;
+		for (const Placement& pl : m_Content.Layout) if (pl.Element == m_Game.Sites[static_cast<size_t>(m_Placing)].Def->Id) zone = pl.Zone;
+		const Zone* terrace = m_Content.Island.FindZone(zone);
+		m_PlaceOk = terrace && terrace->Outside(WorldToPlan(m_PlaceAt.x, m_PlaceAt.y)) <= 0.0f;
+		for (size_t i = 0; i < m_Game.Sites.size() && m_PlaceOk; ++i)
+		{
+			const SiteInstance& o = m_Game.Sites[i];
+			if (static_cast<int>(i) == m_Placing || !o.Target->Follows.empty()) continue;
+			if (!o.Built && o.Target->Placed) continue;
+			m_PlaceOk = glm::length(o.At - m_PlaceAt) > 0.5f * std::max(o.Def->Footprint.x, o.Def->Footprint.y) + 1.6f;
+		}
+		for (const Pile& pile : m_Piles) m_PlaceOk = m_PlaceOk && glm::length(glm::vec2(pile.Position.x, pile.Position.z) - m_PlaceAt) > 2.2f;
+		const bool lmb = input.IsMouseDown(GB::MouseButton::Left);
+		if (lmb && !m_LmbWasDown && m_PlaceOk && m_Game.Place(m_Placing, m_PlaceAt, glm::degrees(m_Yaw) + 180.0f))
+		{
+			AddFloater(m_Lang.Text("Workbench placed: [E] opens its menu, [B] moves it"), Rgba(255, 220, 140), true);
+			PlaySound("step_wood", 0.7f, 1.0f);
+			m_Placing = -1;
+		}
+		if (input.IsMouseDown(GB::MouseButton::Right)) m_Placing = -1;
+		m_LmbWasDown = lmb;
+	}
+
+	// The mill's menu (plan-bucle-base A4): one row per thing the built stations make; +1, +5 and all go into its queue.
+	void DrawCraftMenu(float w, float h)
+	{
+		Game& g = m_Game;
+		const float s = m_UiScale;
+		int rows = 0;
+		for (const std::string& o : { m_Content.Hand.CutOutput, std::string("planed") }) rows += g.ActiveRecipe(o) != nullptr;
+		const float pw = 620.0f * s, ph = 120.0f * s + 86.0f * s * static_cast<float>(std::max(rows, 1));
+		ImGui::SetNextWindowPos({ (w - pw) * 0.5f, (h - ph) * 0.5f });
+		ImGui::SetNextWindowSize({ pw, ph });
+		ImGui::Begin("##craft", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		const ImVec2 p0 = ImGui::GetWindowPos();
+		dl->AddRectFilled(p0, { p0.x + pw, p0.y + ph }, Rgba(20, 28, 36, 235), 10.0f * s);
+		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const SiteInstance& site = g.Sites[static_cast<size_t>(m_CraftSite)];
+		dl->AddText(big, big->FontSize, { p0.x + 20.0f * s, p0.y + 16.0f * s }, Rgba(247, 243, 232), m_Lang.Name("goal", site.Target->Id, site.Target->Id).c_str());
+		float y = p0.y + 30.0f * s + big->FontSize;
+		std::set<std::string> outputs;
+		for (const Hands::Recipe& r : m_Content.Hand.Recipes) outputs.insert(r.Output);
+		int row = 0;
+		for (const std::string& output : { m_Content.Hand.CutOutput, std::string("planed") })
+		{
+			const Hands::Recipe* r = g.ActiveRecipe(output);
+			if (!r) continue;
+			const Game::CraftLine line = g.Lines.count(output) ? g.Lines.at(output) : Game::CraftLine{};
+			const std::string what = m_Lang.Text("{0}: 1 {1} -> {2} {3}, {4} s", ResourceName(output, 2), ResourceName(r->Input, 1), r->PerInput, ResourceName(output, r->PerInput),
+				m_Lang.Num(r->Seconds, 0));
+			dl->AddText({ p0.x + 20.0f * s, y }, Rgba(247, 243, 232), what.c_str());
+			const std::string queue = m_Lang.Text("In the queue: {0}   you have: {1}", line.Queued, g.Queueable(output));
+			dl->AddText({ p0.x + 20.0f * s, y + 24.0f * s }, Rgba(190, 186, 176), queue.c_str());
+			// the progress of the piece being made
+			const float bx = p0.x + 20.0f * s, bw = 260.0f * s, by = y + 50.0f * s;
+			dl->AddRectFilled({ bx, by }, { bx + bw, by + 6.0f * s }, Rgba(255, 255, 255, 40), 3.0f * s);
+			dl->AddRectFilled({ bx, by }, { bx + bw * line.Progress, by + 6.0f * s }, Rgba(196, 164, 64), 3.0f * s);
+			ImGui::SetCursorScreenPos({ p0.x + pw - 250.0f * s, y + 6.0f * s });
+			ImGui::PushID(row++);
+			const int have = g.Queueable(output);
+			ImGui::BeginDisabled(have <= 0);
+			if (ImGui::Button("+1", { 56.0f * s, 34.0f * s })) g.Queue(output, 1);
+			ImGui::SameLine();
+			if (ImGui::Button("+5", { 56.0f * s, 34.0f * s })) g.Queue(output, 5);
+			ImGui::SameLine();
+			if (ImGui::Button(m_Lang.Text("All").c_str(), { 90.0f * s, 34.0f * s })) g.Queue(output, -1);
+			ImGui::EndDisabled();
+			ImGui::PopID();
+			y += 86.0f * s;
+		}
+		dl->AddText({ p0.x + 20.0f * s, p0.y + ph - 30.0f * s }, Rgba(190, 186, 176), m_Lang.Text("It makes them alone while you work. The logs down the chutes go into the queue. E or Esc: close").c_str());
+		ImGui::End();
+	}
+
 	void DrawPerkPanel(float w, float h)
 	{
 		const float s = m_UiScale;
@@ -2189,7 +2318,11 @@ private:
 	std::vector<DamageNumber> m_Damage;
 	std::mt19937 m_Rng{ 20261219u };
 	float m_Cooldown = 0.0f, m_SwingTime = 1.0f, m_ShakeTime = 0.0f;
-	bool m_StrikeQueued = false, m_LmbWasDown = false, m_EWasDown = false, m_TabWasDown = false, m_Panel = false;
+	bool m_StrikeQueued = false, m_LmbWasDown = false, m_EWasDown = false, m_TabWasDown = false, m_Panel = false, m_BWasDown = false;
+	int m_CraftSite = -1;   // the station whose menu is open
+	int m_Placing = -1;     // the placed goal being put down (the workbench)
+	glm::vec2 m_PlaceAt{ 0.0f };
+	bool m_PlaceOk = false;
 	float m_Yaw = 0.0f, m_Pitch = 0.0f, m_FovY = 60.0f, m_MouseSensitivity = 0.0025f;
 	bool m_FixedCamera = false;
 	glm::vec3 m_FixedPos{ 0.0f };

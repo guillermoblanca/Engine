@@ -6,6 +6,10 @@ import math
 from common import P, M, part, E
 
 MODELS = {
+    "inc_stone_rock": M("a limestone boulder, 1.4 m: a pale, rounded, cracked rock half sunk in the ground with two smaller stones at its foot.", [
+        P("Boulder", "blob", "inc_limestone", (0, 0.45, 0), (1.3, 0.95, 1.1), detail=2, rough=0.35),
+        P("Stone", "blob", "inc_limestone", (0.75, 0.12, 0.35), (0.38, 0.26, 0.32), detail=1, rough=0.4, count=2, layout="scatter", radius=0.5),
+    ]),
     "inc_dock": M("a small wooden dock, 7 m along X, 2 m wide: a plank deck 0.85 m up on two rows of log posts sunk in the sand and the water, a bollard with a rope coil at the sea end.", [
         P("Deck", "box", "inc_wood", (0, 0.85, 0), (7.0, 0.12, 2.0)),
         P("Seam", "box", "inc_pine_bark", (0, 0.915, 0), (0.05, 0.02, 2.0), count=10, layout="row", spacing=0.7),
@@ -77,6 +81,7 @@ ELEMENTS = {
     "ruin_lighthouse": E("building", [6.0, 4.6], 6.4, [part("inc_ruin_lighthouse")], obstacle=2.2, note="rebuilt in phases as the final work (v2 4.2)"),
     "well": E("prop", [1.7, 1.5], 2.1, [part("inc_well")], obstacle=0.8),
     "bench_top": E("prop", [1.8, 0.6], 1.0, [part("inc_bench_top")], note="the easter egg of the top: sit with E (phase 2)"),
+    "stone_rock": E("node", [1.4, 1.2], 1.0, [part("inc_stone_rock")], obstacle=0.6, note="a limestone boulder to strike for stone (plan-bucle-base A2)"),
     "dock": E("prop", [2.0, 7.0], 1.2, [part("inc_dock")], note="the wooden dock in the cove (plan-serreria 8): the wood leaves from here; the boat moored at its side"),
     "boat": E("prop", [1.1, 3.5], 0.7, [part("inc_boat")], obstacle=1.0, note="the boat the player came in, beached in the cove"),
 }
@@ -118,6 +123,9 @@ LAYOUT_V2 = [
     # Z0 the cove: the boat on the sand by the spawn
     # the dock where the wood leaves (plan-serreria 8): the boat moored at its side, the sell box at its root
     ("dock", "cala", -6.0, -18.6, 0, 1.0),
+    # stones to strike (plan-bucle-base A2): at the foot of the headlands and along the slope
+    ("stone_rock", "cala", -13.0, -15.5, 20, 1.0), ("stone_rock", "cala", 12.5, -15.0, 70, 1.1),
+    ("stone_rock", "cuesta", 15.0, 3.0, 0, 1.0), ("stone_rock", "cuesta", -3.0, 8.0, 40, 0.9),
     ("boat", "cala", -3.4, -18.4, 170, 1.0),
     # the house terrace (2 m, 22 x 13 m; propuesta-bucle-monedas.md 5): the path climbs along its east edge; the house at the west end (its
     # repair, house_wood, stands on the same spot), the shed behind, the workbench by the path, the improved bench, the piles and the sell box

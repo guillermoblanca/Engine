@@ -154,6 +154,15 @@ namespace GB::Incremental
 		bool CanChute(int site) const;
 		int Chute(int site);
 		void RollDown(int site, int logs);   // logs into a built chute's mouth (the carriers too)
+		// The mill's menu (plan-bucle-base A4): the recipe that makes `output` now (the fastest built station; nullptr none), what could be
+		// queued (the input in the stock and in the arms), and the queue: an input queued turns into its output alone, a piece every Seconds.
+		const Hands::Recipe* ActiveRecipe(const std::string& output) const;
+		int Queueable(const std::string& output) const;
+		std::string Recipe(const std::string& output) const;   // the input the active recipe of `output` takes ("" none)
+		int Queue(const std::string& output, int count);   // count < 0: all; returns how many went into the queue
+		// A placed goal (the workbench): bought with its price and put where the player says; once built, moved for free.
+		bool CanPlace(int site) const;
+		bool Place(int site, glm::vec2 at, float yaw);
 		// The box: what a use of it sells (resource, count; "" nothing).
 		std::pair<std::string, int> SaleLot() const;
 		// A station of the mill (hands.json recipes): a strike takes perHit of the output from the input on it, placing a carried or a
@@ -200,6 +209,9 @@ namespace GB::Incremental
 		int CarriedLogs = 0;
 		int CarriedPlanks = 0;                     // sawn where the pine fell
 		std::set<std::string> Owned{ "hands" };    // the tools made (kept)
+		struct CraftLine { int Queued = 0; float Progress = 0.0f; };
+		std::map<std::string, CraftLine> Lines;   // by output: the menu's queues
+		int Crafted = 0;                          // inputs worked from the queues
 		std::map<std::string, float> AutoTimer;  // the built goals that work alone: seconds to the next piece
 		int AutoWorked = 0;
 		std::string ToolId = "hands";

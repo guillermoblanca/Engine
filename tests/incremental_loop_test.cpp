@@ -79,8 +79,6 @@ namespace
 				FillArms();
 				if (chute && G.CanChute(Chute)) Chuted += G.Chute(Chute);
 			}
-			for (size_t i = 0; i < G.Nodes.size(); ++i)
-				if (IsShelfPine(G.Nodes[i]) && G.Plant(static_cast<int>(i))) ++Planted;
 			const float down = Trip / (G.CarriedLogs > 0 ? G.Stats().Carry : G.Stats().Walk);
 			G.Tick(down);
 			WalkSeconds += down;
@@ -96,7 +94,6 @@ namespace
 					if (IsShelfPine(G.Nodes[i]) && G.CanPickUp(static_cast<int>(i)))
 					{
 						G.PickUp(static_cast<int>(i));
-						if (G.Plant(static_cast<int>(i))) ++Planted;
 						picked = true;
 					}
 				if (G.CarriedLogs >= G.Stats().CarryLog) break;
@@ -152,9 +149,10 @@ namespace
 			return false;
 		}
 
-		void CutAll(int site)
+		// the menu: every log into the planks' queue (they are made while the bot walks)
+		void CutAll(int)
 		{
-			while (G.CanCut(site)) { G.Cut(site, 0.99f); G.Tick(G.Stats().Interval); }
+			G.Queue(C.Hand.CutOutput, -1);
 		}
 	};
 }
@@ -184,7 +182,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	for (const NodeInstance& n : g.Nodes)
 	{
 		const bool open = n.Zone == "cala" || n.Zone == "casa" || n.Zone == "cuesta" || n.Zone == "arbolitos";
-		if (open && !n.Rule->Plant) Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
+		if (open && !n.Rule->Plant && n.Element != "stone_rock") Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
 		waterSaw = FindSite(g, "water_saw"), high = FindSite(g, "log_chute_high");
@@ -264,14 +262,13 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(p.Count("plank") == planksBefore + 3 && p.CarriedPlanks == 0, "the planks carried go to the pile");
 	}
 
-	// the first automation: Troncos rodando sends the felled logs to the pile alone; Siembra al caer replants the stump
+	// the first automation: Troncos rodando sends the felled logs to the pile alone; the stump grows back alone (plan-bucle-base A2)
 	{
 		Game a;
 		a.Start(content, content.Layout);
 		a.Stock["coin"] = 1000;
-		a.Stock["seed"] = 5;
-		Expect(a.Buy("grateful_seed") && a.Buy("green_thumb") && a.Buy("rolling_logs"), "Troncos rodando hangs from Mano verde");
-		Expect(a.Buy("self_seed"), "Siembra al caer hangs from Semilla agradecida");
+		Expect(a.Buy("quick_sprout") && a.Buy("green_thumb") && a.Buy("rolling_logs"), "Troncos rodando hangs from Mano verde");
+		Expect(a.Buy("thick_logs"), "Lena gruesa hangs from Brote rapido");
 		std::printf("Troncos rodando: the logs reach the pile in %.0f s (level I)\n", a.Stats().Haul);
 		const int pine = [&] { for (size_t i = 0; i < a.Nodes.size(); ++i) if (a.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
 		while (a.CanStrike(pine)) a.Strike(pine, 0.99f, 0.99f);
@@ -280,7 +277,23 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Fallen, "the log lies first");
 		for (int k = 0; k < 50; ++k) a.Tick(1.0f);
 		Expect(a.Count("log") == logs + 1 && a.AutoHauled == 1, "the log reached the pile alone");
-		Expect(a.Nodes[static_cast<size_t>(pine)].State != NodeState::Stump && a.AutoPlanted == 1, "the stump was replanted alone");
+		for (int k = 0; k < 200 && a.Nodes[static_cast<size_t>(pine)].State != NodeState::Standing; ++k) a.Tick(1.0f);
+		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Standing && a.Count("seed") == 0, "the pine grew back alone, without seeds");
+		std::printf("regrowth: a felled pine stands again %.0f s after its log left (Brote rapido I, Mano verde I)\n",
+			(content.Hand.StumpSeconds + content.Hand.SproutSeconds + content.Hand.YoungSeconds) / a.Stats().Grow);
+		// the stone (plan-bucle-base A2): a limestone boulder gives a stone each time it breaks, keeps giving, and sells at the box
+		int rock = -1;
+		for (size_t i = 0; i < a.Nodes.size(); ++i) if (a.Nodes[i].Element == "stone_rock") { rock = static_cast<int>(i); break; }
+		Expect(rock >= 0, "there are stones to strike");
+		if (rock >= 0)
+		{
+			Game b;
+			b.Start(content, content.Layout);
+			int strikes = 0;
+			while (b.Count("stone") == 0 && strikes < 50) { b.Strike(rock, 0.99f, 0.99f); ++strikes; }
+			Expect(strikes == 6 && b.CanStrike(rock), "a stone in 6 strikes by hand, and the boulder stays");
+			Expect(b.SaleLot().first == "stone" && b.SaleCoins() == 3, "a stone sells for 3 coins");
+		}
 	}
 
 	// propuesta-mejoras-mano.md 1-3 and 6: cones and pine nuts, the chute, Golpe a tiempo, the keystones
@@ -314,15 +327,14 @@ int GBTest_incremental_loop(int argc, char** argv)
 			Expect(r.Offer("bot_feller").Locked, "no automatons before the water saw");
 			for (SiteInstance& st : r.Sites) st.Built = st.Target->Id == "workbench" || st.Target->Id == "better_saw_bench" || st.Target->Id == "log_chute" ||
 				st.Target->Id == "planer" || st.Target->Id == "water_saw";
-			Expect(r.Buy("bot_feller") && r.Buy("bot_carrier") && r.Buy("bot_planter"), "a felling, a carrying and a planting automaton bought after the water saw");
-			r.Stock["seed"] = 20;
+			Expect(r.Buy("bot_feller") && r.Buy("bot_carrier"), "a felling and a carrying automaton bought after the water saw");
 			const int logs0 = r.Count("log") + r.Count("plank") / 3;
 			for (int i = 0; i < 6000; ++i) r.Tick(0.1f);
 			const int logs1 = r.Count("log") + r.Count("plank") / 3;
-			std::printf("automatons: in 10 min one of each felled %d pines, carried %d logs, planted %d; the pile gained %d logs (sawn ones counted)\n", r.BotFelled,
-				r.BotCarried, r.BotPlanted, logs1 - logs0);
-			Expect(r.Bots.size() == 3, "the three automatons stand on the island");
-			Expect(r.BotFelled >= 5 && r.BotCarried >= 5 && r.BotPlanted >= 3, "alone, they fell, carry and plant");
+			std::printf("automatons: in 10 min one of each felled %d pines, carried %d logs; the pile gained %d logs (sawn ones counted)\n", r.BotFelled,
+				r.BotCarried, logs1 - logs0);
+			Expect(r.Bots.size() == 2, "the two automatons stand on the island");
+			Expect(r.BotFelled >= 5 && r.BotCarried >= 5, "alone, they fell and carry (the pines grow back)");
 			Expect(logs1 - logs0 >= 5, "the wood reaches the mill without the player");
 		}
 		Game m;
@@ -341,8 +353,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// the mill: the planer planes a plank a strike; planed planks sell for twice a plank; the water saw saws the pile alone
 		m.Sites[static_cast<size_t>(planer)].Built = true;
 		m.Stock["plank"] = 3;
-		const StrikeResult pl = m.Cut(planer, 0.99f);
-		Expect(pl.Struck && m.Count("planed") == 1 && m.Count("plank") == 2, "the planer: a plank a strike");
+		Expect(m.Queue("planed", 1) == 1 && m.Count("plank") == 2, "the planer's menu takes a plank into its queue");
+		m.Tick(m.ActiveRecipe("planed")->Seconds + 0.01f);
+		Expect(m.Count("planed") == 1, "and makes a planed plank alone");
 		m.Stock["planed"] = 5;
 		Expect(m.SaleLot().first == "planed" && m.SaleCoins() == 20, "the box takes the planed planks first: 5 for 20 coins (5 planks: 10)");
 		m.Sell();
@@ -426,7 +439,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	float tAxe = -1.0f;
 	int spent = 0;
 	const auto allBuilt = [&] { for (const SiteInstance& st : g.Sites) if (!st.Built) return false; return true; };
-	while (!allBuilt() && g.Clock < 7200.0f)
+	while ((!allBuilt() || !g.Owns("axe")) && g.Clock < 7200.0f)
 	{
 		bot.FetchLogs();
 		while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }   // the cones at the stone, then their nuts to the box
@@ -436,7 +449,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			// the first minutes: every log to the box; the first perk, then the coins to the workbench
 			bot.SellCarried();
 			if (bot.FirstPerk < 0.0f) spent += bot.BuyPerks();
-			if (bot.FirstPerk >= 0.0f && g.CanDeliver(workbench)) g.Deliver(workbench);
+			if (bot.FirstPerk >= 0.0f && g.CanPlace(workbench)) g.Place(workbench, g.Sites[static_cast<size_t>(workbench)].At, g.Sites[static_cast<size_t>(workbench)].Yaw);
 			if (g.Sites[static_cast<size_t>(workbench)].Built) built[static_cast<size_t>(workbench)] = g.Clock;
 			continue;
 		}
@@ -454,7 +467,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// the planks the current goal still asks are kept; the rest are planed (once the planer stands) and sold
 		const SiteInstance* cur = g.CurrentSite();
 		const int keep = cur && cur->Target->Resource == "plank" ? cur->Target->Amount - cur->Delivered : 0;
-		while (g.Sites[static_cast<size_t>(planer)].Built && g.Count("plank") > keep && g.CanCut(planer)) { g.Cut(planer, 0.99f); g.Tick(g.Stats().Interval); }
+		const int unplaned = keep + (g.Owns("axe") ? 0 : 15);   // (the axe asks 15 planks)
+		if (g.Sites[static_cast<size_t>(planer)].Built && g.Count("plank") > unplaned) g.Queue("planed", g.Count("plank") - unplaned);
 		// the axe: coins from the wood over what the goal asks, once the saw bench stands
 		if (g.Sites[static_cast<size_t>(better)].Built && !g.Owns("axe"))
 		{
@@ -484,7 +498,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	Expect(tAxe > built[static_cast<size_t>(better)], "the axe after the saw bench");
 	Expect(built[static_cast<size_t>(waterSaw)] > 0.0f && g.AutoWorked > 0, "the water saw is built and saws alone");
 	Expect(allBuilt() && g.Clock < 60.0f * 60.0f, "every goal of the mill within the hour");
-	Expect(bot.Felled > shelf + big, "it takes more pines than the shelf holds: planting is part of the loop");
+	Expect(bot.Felled > shelf + big, "it takes more pines than the shelf holds: the regrowth is part of the loop");
 
 	if (g_Failures == 0)
 	{

@@ -345,6 +345,9 @@
     "bench_top": {"kind": "prop", "footprint": [1.8, 0.6], "height": 1.0, "note": "the easter egg of the top: sit with E (phase 2)", "parts": [
       {"model": "inc_bench_top"}
     ]},
+    "stone_rock": {"kind": "node", "footprint": [1.4, 1.2], "height": 1.0, "obstacle": 0.6, "note": "a limestone boulder to strike for stone (plan-bucle-base A2)", "parts": [
+      {"model": "inc_stone_rock"}
+    ]},
     "dock": {"kind": "prop", "footprint": [2.0, 7.0], "height": 1.2, "note": "the wooden dock in the cove (plan-serreria 8): the wood leaves from here; the boat moored at its side", "parts": [
       {"model": "inc_dock"}
     ]},

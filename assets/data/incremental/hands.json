@@ -33,8 +33,9 @@
   "sawing": { "health": 6, "planksPerLog": 3 },
   "_nodes": "what can be struck: health and yield (sistema-golpes.md 2). plant: a felled node leaves a stump where a seed is planted (nothing regrows on its own). respawn: a vein that keeps giving (its health comes back at once).",
   "nodes": [
-    { "element": "pine",       "health": 10,  "yield": { "log": 1, "seed": 1 }, "material": "wood",  "plant": true },
-    { "element": "pine_big",   "health": 25,  "yield": { "log": 2, "seed": 1, "cone": 2 }, "material": "wood",  "plant": true, "big": true },
+    { "element": "pine",       "health": 10,  "yield": { "log": 1 }, "material": "wood",  "plant": true },
+    { "element": "pine_big",   "health": 25,  "yield": { "log": 2, "cone": 2 }, "material": "wood",  "plant": true, "big": true },
+    { "element": "stone_rock", "health": 6,   "yield": { "stone": 1 },          "material": "stone", "respawn": true, "_doc": "a limestone boulder (plan-bucle-base A2): a strike-able stone to sell; it keeps giving" },
     { "element": "olive",      "health": 20,  "yield": { "log": 2 },            "material": "wood",  "plant": true },
     { "element": "clay_pit",   "health": 8,  "yield": { "clay": 3 },           "material": "clay",  "respawn": true },
     { "element": "copper_vein","health": 30,  "yield": { "ore": 3 },            "material": "metal", "respawn": true },
@@ -42,14 +43,14 @@
     { "element": "iron_vein",  "health": 50, "yield": { "iron_ore": 3 },       "material": "metal", "respawn": true }
   ],
   "_plant": "a seed on a stump: sprout, young, adult (seconds of each stage; the adult can be felled again). scale: the grown pine's size.",
-  "plant": { "sproutSeconds": 40, "youngSeconds": 80, "scale": 0.7, "seed": 1 },
+  "plant": { "stumpSeconds": 10, "sproutSeconds": 30, "youngSeconds": 60, "scale": 0.7, "seed": 1 },
   "_cutting": "the wood's names: logs are cut into planks",
   "cutting": { "resource": "log", "output": "plank" },
-  "_recipes": "what each station of the mill works by hand (plan-serreria 2026-12-19): a strike there loads perInput of output from one input (carried logs first) and takes perHit of them (a critical, x3)",
+  "_recipes": "what the mill makes from its menu (plan-bucle-base A4, Guille 2026-12-19: the workbench crafts from a menu, no strikes): an input queued at a built station turns into perInput of output every seconds; of the stations built that make one output, the fastest works. The logs that come down the chutes go into the queue alone",
   "recipes": [
-    { "station": "workbench",        "input": "log",   "output": "plank",  "perInput": 3, "perHit": 1 },
-    { "station": "better_saw_bench", "input": "log",   "output": "plank",  "perInput": 3, "perHit": 2 },
-    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "perHit": 1 }
+    { "station": "workbench",        "input": "log",   "output": "plank",  "perInput": 3, "seconds": 6 },
+    { "station": "better_saw_bench", "input": "log",   "output": "plank",  "perInput": 3, "seconds": 3 },
+    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "seconds": 2 }
   ],
   "_autoRecipes": "what a built goal works alone: every seconds it takes one input of the stock and adds perInput of output",
   "autoRecipes": [
@@ -79,9 +80,9 @@
       { "id": "streak",         "tree": "lumberjack", "branch": "beat",   "resource": "coin", "cost": 25,  "levels": 3, "growth": 2.2, "pos": [3.3, -0.6], "requires": "steady_pulse", "effects": { "streak": 1 } },
       { "id": "round_blow",     "tree": "lumberjack", "branch": "beat",   "resource": "coin", "cost": 20,  "levels": 4, "pos": [1.6, -2.4],   "requires": "steady_pulse", "requiresLevel": 2, "effects": { "beatPower": 0.25 } },
       { "id": "drum_streak",    "tree": "lumberjack", "branch": "beat",   "resource": "coin", "cost": 150, "levels": 1, "pos": [4.9, -1.3],   "requires": "streak", "requiresLevel": 2, "keystone": true, "effects": { "streakBonus": 0.15 } },
-      { "id": "grateful_seed",  "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 10,  "levels": 6, "pos": [-1.5, 1.2],   "effects": { "seed": 0.25 } },
-      { "id": "green_thumb",    "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 14,  "levels": 6, "pos": [-3.3, 0.9],   "requires": "grateful_seed", "effects": { "grow": 0.2 } },
-      { "id": "self_seed",      "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 30,  "levels": 1, "pos": [-1.6, 2.6],   "requires": "grateful_seed", "effects": { "autoPlant": 1 } },
+      { "id": "quick_sprout",   "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 10,  "levels": 6, "pos": [-1.5, 1.2],   "effects": { "grow": 0.15 } },
+      { "id": "green_thumb",    "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 14,  "levels": 6, "pos": [-3.3, 0.9],   "requires": "quick_sprout", "effects": { "grow": 0.2 } },
+      { "id": "thick_logs",     "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 30,  "levels": 4, "pos": [-1.6, 2.6],   "requires": "quick_sprout", "effects": { "logChance": 0.05 } },
       { "id": "rolling_logs",   "tree": "lumberjack", "branch": "forest", "resource": "coin", "cost": 40,  "levels": 3, "growth": 2.5, "pos": [-3.4, 2.4], "requires": "green_thumb", "effects": { "haul": 1 } },
       { "id": "haggler",        "tree": "lumberjack", "branch": "trade",  "resource": "coin", "cost": 15,  "levels": 8, "pos": [1.5, 1.2],    "effects": { "sale": 0.1 } },
       { "id": "roasted_nuts",   "tree": "lumberjack", "branch": "trade",  "resource": "coin", "cost": 20,  "levels": 4, "pos": [3.3, 0.9],    "requires": "haggler", "effects": { "nutSale": 0.25 } },
@@ -131,7 +132,6 @@
       { "id": "steady_cut",     "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 600,  "levels": 3, "pos": [3.3, -0.4],   "requires": "tuned_motor", "requiresLevel": 2, "effects": { "double": 0.15 } },
       { "id": "bot_feller",     "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 120, "levels": 4, "pos": [-1.6, -1.0], "effects": { "fellers": 1 } },
       { "id": "bot_carrier",    "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 100, "levels": 4, "pos": [0.0, -1.7],  "effects": { "carriers": 1 } },
-      { "id": "bot_planter",    "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 80,  "levels": 3, "pos": [1.6, -1.0],  "effects": { "planters": 1 } },
       { "id": "bot_blade",      "tree": "bots", "branch": "gears", "resource": "coin", "cost": 60,  "levels": 5, "pos": [-1.6, 1.2],  "requires": "bot_feller", "effects": { "botDamage": 0.25 } },
       { "id": "bot_gears",      "tree": "bots", "branch": "gears", "resource": "coin", "cost": 60,  "levels": 5, "pos": [1.6, 1.2],   "effects": { "botSpeed": 0.15 } },
       { "id": "bot_basket",     "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 150, "levels": 2, "pos": [0.0, -3.2],   "requires": "bot_carrier", "requiresLevel": 2, "effects": { "botCarry": 1 } }

@@ -246,7 +246,8 @@ namespace GB::Incremental
 					ec.SaleItems.push_back({ it.value("resource", ""), it.value("perUse", 0), it.value("bonus", "") });
 			}
 			for (const Json& g : j.value("goals", Json::array()))
-				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", "") });
+				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", ""), g.value("placed", false),
+			g.value("follows", "") });
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
 				{
@@ -351,7 +352,8 @@ namespace GB::Incremental
 				}
 				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
 				{
-					h.SproutSeconds = p->value("sproutSeconds", 40.0f);
+					h.StumpSeconds = p->value("stumpSeconds", 20.0f);
+			h.SproutSeconds = p->value("sproutSeconds", 40.0f);
 					h.YoungSeconds = p->value("youngSeconds", 80.0f);
 					h.PlantScale = p->value("scale", 0.7f);
 					h.PlantSeed = p->value("seed", 1);
@@ -607,8 +609,10 @@ namespace GB::Incremental
 		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
 		if (h.Recipes.empty()) return "hands.json: the mill needs its recipes";
 		for (const Hands::Recipe& r : h.Recipes)
-			if (!FindElement(r.Station) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.PerHit < 1)
-				return "hands.json: recipe at " + r.Station + " needs a known station, an input, an output and positive counts";
+			if (!FindElement(r.Station) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.Seconds <= 0.0f)
+				return "hands.json: recipe at " + r.Station + " needs a known station, an input, an output, a count and its seconds";
+		for (const Goal& g : Econ.Goals)
+			if (!g.Follows.empty() && (!Econ.FindGoal(g.Follows) || !Econ.FindGoal(g.Follows)->Placed)) return "economy.json: goal " + g.Id + " follows " + g.Follows + ", not a placed goal";
 		for (const Hands::Recipe& r : h.AutoRecipes)
 			if (!Econ.FindGoal(r.Goal) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.Seconds <= 0.0f)
 				return "hands.json: auto recipe of " + r.Goal + " needs a known goal, an input, an output and its seconds";
