@@ -163,7 +163,8 @@ int GBTest_incremental_data(int argc, char** argv)
 	// the first loaded trip: down the climb from where the small pines start to the workbench, about 35 m (11 s carrying at 3.2 m/s)
 	{
 		const Path* climb = is.Paths.empty() ? nullptr : &is.Paths.front();
-		const Zone* shelf = is.FindZone("arbolitos");
+		for (const Path& p : is.Paths) if (p.Id == "pinar") climb = &p;   // the ramp to the first forest (plan-bucle-base B)
+		const Zone* shelf = is.FindZone("pinar");
 		glm::vec2 bench{ 0.0f };
 		for (const Placement& p : content.Layout) if (p.Element == "workbench") bench = WorldToPlan(p.X, p.Z);
 		float along = 0.0f, atBench = -1.0f, atShelf = -1.0f, nearest = 1e9f;
@@ -180,8 +181,33 @@ int GBTest_incremental_data(int argc, char** argv)
 			}
 		}
 		const float trip = atShelf - atBench + nearest;
-		std::printf("first loaded trip: %.1f m from the small pines to the workbench, %.1f s carrying\n", trip, trip / 3.2f);
+		std::printf("first loaded trip: %.1f m from the pine ledge to the workbench, %.1f s carrying\n", trip, trip / 3.2f);
 		Expect(atShelf > atBench && trip < 45.0f, "the first loaded trip is short (" + std::to_string(trip) + " m)");
+	}
+
+	// the chutes never cross a path (Guille 2026-12-19: the canal blocked the climb): each chute's line, from its mouth to the pile or
+	// the chute below, keeps clear of every walked route by more than the path's width
+	{
+		auto placed = [&](const std::string& element) { for (const Placement& p : content.Layout) if (p.Element == element) return WorldToPlan(p.X, p.Z); return glm::vec2(1e9f); };
+		auto segDist = [](glm::vec2 p, glm::vec2 a, glm::vec2 b) { const glm::vec2 d = b - a; const float t = std::clamp(glm::dot(p - a, d) / std::max(glm::dot(d, d), 1e-6f), 0.0f, 1.0f); return glm::length(p - (a + d * t)); };
+		std::vector<std::pair<std::string, std::string>> chutes{ { content.Hand.Chutes.front().Element, "log_pile" } };
+		for (const auto& c : content.Hand.Chutes) if (!c.To.empty()) chutes.push_back({ c.Element, c.To });
+		for (const auto& [from, to] : chutes)
+		{
+			const glm::vec2 a = placed(from), b = placed(to);
+			float nearest = 1e9f;
+			std::string where;
+			for (const Path& path : is.Paths)
+				for (size_t i = 1; i < path.Points.size(); ++i)
+					for (int k = 0; k <= 10; ++k)
+					{
+						const glm::vec2 q = path.Points[i - 1].At + (path.Points[i].At - path.Points[i - 1].At) * (static_cast<float>(k) / 10.0f);
+						const float d = segDist(q, a, b);
+						if (d < nearest) { nearest = d; where = path.Id; }
+					}
+			std::printf("chute %s -> %s: %.1f m from the nearest path (%s)\n", from.c_str(), to.c_str(), nearest, where.c_str());
+			Expect(nearest > is.PathWidth, "the chute " + from + " keeps off the paths (" + std::to_string(nearest) + " m from " + where + ")");
+		}
 	}
 
 	const GB::Heightmap ground = BuildIslandHeightmap(is);
@@ -271,7 +297,7 @@ int GBTest_incremental_data(int argc, char** argv)
 					leaked += where;
 				}
 				// the zones meant to be walked: the start's, and every zone a bought hito opens (the headlands and the ridge are cliffs)
-				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cuesta" || z.Id == "arbolitos";
+				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cuesta" || z.Id == "arbolitos" || z.Id == "pinar";
 				if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
 			}
 			std::printf("walk after %zu hitos: closed zones reached:%s; open zones missed:%s\n", stage, leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());

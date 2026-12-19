@@ -10,7 +10,7 @@
   "coast": [[-12, -23], [2, -21.5], [16, -25], [30, -20], [34, -2], [26, 14], [38, 30], [44, 52], [36, 72], [50, 92], [44, 112], [30, 128], [8, 136], [-14, 142], [-36, 138], [-50, 120], [-44, 96], [-54, 72], [-46, 48], [-52, 24], [-38, 2], [-30, -16]],
   "coastWander": 1.5,
   "cliff": 2.5,
-  "beachWidth": 9.0,
+  "beachWidth": 6.0,
   "ground": {
     "_doc": "the ground's material layers (engine SurfaceLayer), flat colours for the whitebox: white sand by the water and on the sea bed, sun-dried grass inside, limestone on the cliffs and in patches, the trodden path along the routes. sandRise: metres over the sea that are still beach; rockSlope: 1 - normal.y from which the ground is bare rock; rockPatches: share of the dry ground with limestone showing",
     "sandRise": 1.1,
@@ -26,10 +26,10 @@
   },
   "_zones": "the specialised zones, each a shelf at its height (an ellipse: centre, radii, rotation in degrees). height2 makes it a slope: height at the -axis edge, height2 at the +axis edge, axis in degrees from +x toward +y. edge: metres over which it meets the ground round it (<= 2 reads as a cliff the player cannot climb, the engine walks up to ~40 degrees). opens: the hito (economy.json) whose work opens it, \"\" = open from the start. island: land of its own outside the coast line (the lighthouse rocks).",
   "zones": [
-    { "id": "cala",       "center": [0, -14],  "radii": [16, 9.5], "rot": 0,   "height": 0.35, "height2": 1.4,  "axis": 90, "edge": 4.0, "beach": true, "opens": "",      "note": "Z0 closed cove: much sand between two headlands, the boat, the spawn" },
+    { "id": "cala",       "center": [0, -14],  "radii": [16, 7.5], "rot": 0,   "height": 0.35, "height2": 1.4,  "axis": 90, "edge": 4.0, "beach": true, "opens": "",      "note": "Z0 closed cove: much sand between two headlands, the boat, the spawn" },
     { "id": "casa",       "center": [-4, -6],  "radii": [11, 6.5], "rot": 0,   "height": 2.0,  "edge": 2.5, "opens": "",      "note": "the house terrace over the sand (22 x 13 m): the house grows here and never moves; the path climbs along its east edge" },
-    { "id": "cabo_oeste", "center": [-26, -4], "radii": [11, 15], "rot": 10,  "height": 4.5,  "edge": 1.5, "opens": "",      "note": "west headland closing the cove (cliff)" },
-    { "id": "cabo_este",  "center": [26, -6],  "radii": [9, 14],  "rot": -10, "height": 4.5,  "edge": 1.5, "opens": "",      "note": "east headland closing the cove (cliff)" },
+{ "id": "pinar",      "center": [-25, -1], "radii": [10, 12], "rot": 0,   "height": 6.5, "height2": 4.5, "axis": 0, "edge": 1.5, "opens": "", "note": "the west pine ledge (plan-bucle-base B, Guille 2026-12-19): the first forest, 4.5 m over the yard rising to 6.5 m at the sea cliff; its two chutes roll the logs down to the yard" },
+    { "id": "cabo_este",  "center": [26, -6],  "radii": [9, 14],  "rot": -10, "height": 4.5,  "edge": 1.5, "opens": "",      "note": "east headland closing the cove (cliff); at its foot, on the sand, the mine yard and the closed cave" },
     { "id": "cuesta",     "center": [6, 7],    "radii": [16, 12], "rot": 0,   "height": 2.2,  "height2": 6.8,  "axis": 90, "edge": 2.0, "opens": "",      "note": "Z1 the slope, 2 -> 6.8 m: limestone and scrub along the zigzag (nothing to strike but wood before its age), the closed cave on the 6 m landing" },
     { "id": "arbolitos",  "center": [-6, 26],  "radii": [18, 11], "rot": 0,   "height": 7.4,  "edge": 3.0, "opens": "",      "note": "Z2 the first shelf: small pines, dry grass, room to plant" },
     { "id": "bosque",     "center": [8, 54],   "radii": [24, 14], "rot": 0,   "height": 10.0, "edge": 1.8, "opens": "hito1", "note": "Z3 the flat forest: big pines, the stream, the water saw" },
@@ -51,13 +51,14 @@
     { "id": "subida", "points": [[2, -18, 0.5], [4, -14, 0.9], [6.5, -8, 2.0], [7, -4, 2.1], [11, 1, 3.2], [2, 5, 4.4], [10, 10, 5.4], [4, 15, 6.2], [-2, 21, 7.0], [-4, 33, 7.4], [-2, 40, 8.7], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
     { "id": "bajada_norte", "points": [[10, 104, 12.6], [18, 108, 11.6], [26, 112, 10.0], [30, 118, 8.6], [22, 121, 7.2], [10, 120, 5.2], [0, 123, 3.4], [-6, 127, 2.2], [2, 130, 1.2]] },
     { "id": "escalera_cumbre", "points": [[10, 104, 12.6], [2, 108, 13.2], [-6, 110, 13.9], [-14, 114, 14.0], [-20, 119, 15.0], [-24, 124, 16.0]] },
-    { "id": "vega", "points": [[2, 46, 10.0], [-8, 52, 9.6], [-16, 60, 8.4], [-24, 64, 8.0]] }
+    { "id": "vega", "points": [[2, 46, 10.0], [-8, 52, 9.6], [-16, 60, 8.4], [-24, 64, 8.0]] },
+    { "id": "pinar", "points": [[-6, -0.5, 2.0], [-10.5, 4, 2.9], [-15, 2.5, 3.8], [-19, -0.5, 4.6]], "_doc": "the ramp from the yard up to the pine ledge (plan-bucle-base B): north of the chutes, never under them" }
   ],
   "_stream": "the stream: born in a gorge of the forest, down the slope to the cove (the log flume follows it). A channel carved into the ground; its water is phase 2.",
   "stream": { "width": 1.6, "depth": 0.7, "points": [[18, 64], [16, 52], [12, 40], [8, 30], [20, 20], [22, 6], [12, -8], [6, -20]] },
   "_caves": "the cave mouths: one per age, closed until its hito (a mouth set against the cliff, its label «Cueva - cerrada»). facing: degrees the mouth looks toward, from +x toward +y (-90 = toward the cove)",
   "caves": [
-    { "id": "cueva_silex",  "at": [14, 12.5], "height": 5.8,  "facing": -100, "opens": "hito2", "resource": "flint",  "note": "on the 6 m landing of the slope, the one seen from the sand" },
+    { "id": "cueva_silex",  "at": [16.6, -13], "height": 0.9,  "facing": 180, "opens": "hito2", "resource": "flint",  "note": "the mine at the foot of the east headland, on the sand of the cove (plan-bucle-base B): rails and a cart wait in front" },
     { "id": "cueva_cobre",  "at": [32, 90],  "height": 12.5, "facing": 180,  "opens": "hito3", "resource": "copper", "note": "the mine: the copper face's adit by the press, rusty rails showing" },
     { "id": "cueva_estano", "at": [-2, 103], "height": 12.6, "facing": -60,  "opens": "hito4", "resource": "tin",    "note": "tin and iron, off the gallery of the north descent" },
     { "id": "cueva_cristal","at": [-30, 110],"height": 14.0, "facing": -30,  "opens": "hito5", "resource": "glass",  "note": "the glass chamber under the summit" }
@@ -66,7 +67,7 @@
   "passes": [
     { "id": "hito1", "at": [-2, 40],  "facing": 75,  "note": "steps and log walkway over the rockfall that cuts the climb" },
     { "id": "hito2", "at": [-13, 57], "facing": 135, "note": "the vega path off the forest, closed by a second rockfall of hito 2" },
-{ "id": "hito2", "at": [12.5, 11],  "facing": -100, "note": "shoring and clearing of the slope's cave; tile causeway in the zigzag" },
+{ "id": "hito2", "at": [14.4, -13.2],  "facing": 180, "note": "shoring and clearing of the mine at the foot of the east headland" },
     { "id": "hito3", "at": [10, 72],  "facing": 55,  "note": "walkway to the high cliff and the adit cleared" },
     { "id": "hito4", "at": [14.5, 106.2], "facing": 27,  "note": "the crane lifts the big rockfall off the north descent" },
     { "id": "hito5", "at": [2, 108],  "facing": 150, "note": "limestone stairs to the summit, the last cave shored, the breakwater to the lighthouse rocks" }

@@ -1129,6 +1129,131 @@
           {"name": "Gather", "shape": "blob", "pos": [0, 1.32, 0], "size": [0.07, 0.08, 0.07], "material": "inc_fire", "detail": 1}
         ]
       },
+      "inc_trestle": {
+        "note": "a chute's trestle, 1 m tall (scaled to the height under the chute): two pine legs splayed a little and a cross brace.",
+        "parts": [
+          {"name": "Leg", "shape": "cylinder", "size": [0.12, 1.0, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 0.75},
+          {"name": "Brace", "shape": "box", "pos": [0, 0.72, 0], "size": [0.9, 0.07, 0.07], "material": "inc_wood"}
+        ]
+      },
+      "inc_fence": {
+        "note": "a rustic fence section, 2.4 m along X: two pine posts and two split rails.",
+        "parts": [
+          {"name": "Post", "shape": "cylinder", "size": [0.12, 0.95, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.3},
+          {"name": "Rail", "shape": "box", "pos": [0, 0.42, 0], "size": [2.4, 0.07, 0.05], "material": "inc_wood"},
+          {"name": "Rail Top", "shape": "box", "pos": [0, 0.78, 0], "size": [2.4, 0.07, 0.05], "material": "inc_wood"}
+        ]
+      },
+      "inc_crates": {
+        "note": "a stack of wooden crates, 1.6 m: two side by side, one on top, iron-banded, a rope.",
+        "parts": [
+          {"name": "Crate", "shape": "box", "pos": [0, 0.35, 0], "size": [0.7, 0.7, 0.7], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.78},
+          {"name": "Band", "shape": "box", "pos": [0, 0.35, 0.36], "size": [0.72, 0.08, 0.02], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.78},
+          {"name": "Top", "shape": "box", "pos": [0.15, 1.02, 0], "rot": [0, 15, 0], "size": [0.62, 0.62, 0.62], "material": "inc_wood"},
+          {"name": "Top Band", "shape": "box", "pos": [0.15, 1.02, 0], "rot": [0, 15, 0], "size": [0.64, 0.08, 0.64], "material": "inc_pine_bark"}
+        ]
+      },
+      "inc_barrels": {
+        "note": "three barrels: oak staves with iron hoops, one lying.",
+        "parts": [
+          {"name": "Barrel", "shape": "cylinder", "size": [0.6, 0.85, 0.6], "material": "inc_wood", "sides": 10, "count": 2, "layout": "row", "spacing": 0.68},
+          {"name": "Hoop", "shape": "cylinder", "pos": [0, 0.15, 0], "size": [0.63, 0.06, 0.63], "material": "inc_iron", "sides": 10, "count": 2, "layout": "row", "spacing": 0.68},
+          {"name": "Hoop High", "shape": "cylinder", "pos": [0, 0.66, 0], "size": [0.63, 0.06, 0.63], "material": "inc_iron", "sides": 10, "count": 2, "layout": "row", "spacing": 0.68},
+          {"name": "Lying", "shape": "cylinder", "pos": [0.2, 0.3, 0.75], "rot": [0, 0, 90], "size": [0.56, 0.8, 0.56], "material": "inc_wood", "sides": 10}
+        ]
+      },
+      "inc_log_stack": {
+        "note": "a stack of pine logs, 3 m long along Z: four at the bottom, three on them, two stakes holding them.",
+        "parts": [
+          {"name": "Log", "shape": "cylinder", "pos": [0, 0.21, -1.5], "rot": [90, 0, 0], "size": [0.42, 3.0, 0.42], "material": "inc_pine_bark", "sides": 8, "count": 4, "layout": "row", "spacing": 0.44},
+          {"name": "Log Top", "shape": "cylinder", "pos": [0, 0.58, -1.5], "rot": [90, 0, 0], "size": [0.42, 3.0, 0.42], "material": "inc_pine_bark", "sides": 8, "count": 3, "layout": "row", "spacing": 0.44},
+          {"name": "End", "shape": "cylinder", "pos": [0, 0.21, 1.5], "rot": [90, 0, 0], "size": [0.36, 0.02, 0.36], "material": "inc_wood", "sides": 8, "count": 4, "layout": "row", "spacing": 0.44},
+          {"name": "Stake", "shape": "box", "pos": [0, 0.5, 0], "size": [0.08, 1.0, 0.08], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 2.0}
+        ]
+      },
+      "inc_plank_stack": {
+        "note": "a stack of sawn planks on two sleepers, 2.6 m along X.",
+        "parts": [
+          {"name": "Sleeper", "shape": "box", "pos": [0, 0.06, 0], "size": [0.12, 0.12, 1.0], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.8},
+          {"name": "Planks", "shape": "box", "pos": [0, 0.26, 0], "size": [2.6, 0.28, 0.9], "material": "inc_wood"},
+          {"name": "Planks Top", "shape": "box", "pos": [0.1, 0.5, 0], "rot": [0, 4, 0], "size": [2.4, 0.2, 0.8], "material": "inc_wood"},
+          {"name": "Seam", "shape": "box", "pos": [0, 0.41, 0.46], "size": [2.6, 0.02, 0.01], "material": "inc_pine_bark", "count": 1}
+        ]
+      },
+      "inc_work_shed": {
+        "note": "an open workshop shed, 5 x 4 m: four pine posts, beams, a pitched roof of terracotta tiles, a half back wall of planks.",
+        "parts": [
+          {"name": "Post", "shape": "cylinder", "pos": [0, 0, 1.8], "size": [0.2, 2.6, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 4.6},
+          {"name": "Post Back", "shape": "cylinder", "pos": [0, 0, -1.8], "size": [0.2, 2.6, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 4.6},
+          {"name": "Beam", "shape": "box", "pos": [0, 2.6, 1.8], "size": [5.0, 0.18, 0.18], "material": "inc_wood"},
+          {"name": "Beam Back", "shape": "box", "pos": [0, 2.6, -1.8], "size": [5.0, 0.18, 0.18], "material": "inc_wood"},
+          {"name": "Roof", "shape": "box", "pos": [0, 3.05, 1.05], "rot": [-24, 0, 0], "size": [5.4, 0.12, 2.5], "material": "inc_terracotta"},
+          {"name": "Roof Back", "shape": "box", "pos": [0, 3.05, -1.05], "rot": [24, 0, 0], "size": [5.4, 0.12, 2.5], "material": "inc_terracotta"},
+          {"name": "Ridge", "shape": "box", "pos": [0, 3.55, 0], "size": [5.5, 0.16, 0.3], "material": "inc_terracotta"},
+          {"name": "Wall", "shape": "box", "pos": [0, 0.6, -1.85], "size": [4.6, 1.2, 0.08], "material": "inc_wood"}
+        ]
+      },
+      "inc_sale_stall": {
+        "note": "the sale stall of the dock, 2.4 m: four posts, a striped canvas roof, a counter with a scale and a crate.",
+        "parts": [
+          {"name": "Post", "shape": "cylinder", "pos": [0, 0, 0.8], "size": [0.12, 2.2, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.2},
+          {"name": "Post Back", "shape": "cylinder", "pos": [0, 0, -0.8], "size": [0.12, 2.4, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.2},
+          {"name": "Canvas", "shape": "box", "pos": [0, 2.35, 0], "rot": [-8, 0, 0], "size": [2.6, 0.06, 2.0], "material": "inc_terracotta"},
+          {"name": "Counter", "shape": "box", "pos": [0, 0.5, 0.75], "size": [2.2, 1.0, 0.4], "material": "inc_wood"},
+          {"name": "Board", "shape": "box", "pos": [0, 1.02, 0.75], "size": [2.3, 0.05, 0.5], "material": "inc_lime"},
+          {"name": "Crate", "shape": "box", "pos": [0.6, 0.3, -0.4], "size": [0.6, 0.6, 0.6], "material": "inc_wood"}
+        ]
+      },
+      "inc_dock_long": {
+        "note": "the cove's dock, rooted on the sand and running 9 m out to sea along +X: a plank deck on pine posts, a bollard and rope at the sea end.",
+        "parts": [
+          {"name": "Deck", "shape": "box", "pos": [4.2, 0.75, 0], "size": [9.0, 0.12, 2.0], "material": "inc_wood"},
+          {"name": "Seam", "shape": "box", "pos": [4.2, 0.815, 0], "size": [0.05, 0.02, 2.0], "material": "inc_pine_bark", "count": 8, "layout": "row", "spacing": 1.1},
+          {"name": "Post", "shape": "cylinder", "pos": [4.2, -2.2, 0.9], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 2.1},
+          {"name": "Post Back", "shape": "cylinder", "pos": [4.2, -2.2, -0.9], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 2.1},
+          {"name": "Bollard", "shape": "cylinder", "pos": [8.3, 0.8, 0.7], "size": [0.22, 0.45, 0.22], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Rope", "shape": "blob", "pos": [7.8, 0.9, 0.65], "size": [0.4, 0.12, 0.4], "material": "inc_sand", "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_rails": {
+        "note": "mine rails, 6 m along Z: two iron rails on pine sleepers.",
+        "parts": [
+          {"name": "Rail", "shape": "box", "pos": [0, 0.12, 0], "size": [0.06, 0.08, 6.0], "material": "inc_iron", "count": 2, "layout": "row", "spacing": 0.8},
+          {"name": "Sleeper", "shape": "box", "pos": [0, 0.04, -2.6], "size": [1.2, 0.08, 0.2], "material": "inc_pine_bark", "count": 1},
+          {"name": "Sleeper 2", "shape": "box", "pos": [0, 0.04, -1.3], "size": [1.2, 0.08, 0.2], "material": "inc_pine_bark"},
+          {"name": "Sleeper 3", "shape": "box", "pos": [0, 0.04, 0.0], "size": [1.2, 0.08, 0.2], "material": "inc_pine_bark"},
+          {"name": "Sleeper 4", "shape": "box", "pos": [0, 0.04, 1.3], "size": [1.2, 0.08, 0.2], "material": "inc_pine_bark"},
+          {"name": "Sleeper 5", "shape": "box", "pos": [0, 0.04, 2.6], "size": [1.2, 0.08, 0.2], "material": "inc_pine_bark"}
+        ]
+      },
+      "inc_mine_cart": {
+        "note": "a mine cart on the rails: a wooden box with iron corners on four small iron wheels, a heap of stone in it.",
+        "parts": [
+          {"name": "Box", "shape": "box", "pos": [0, 0.6, 0], "size": [0.9, 0.6, 1.3], "material": "inc_wood"},
+          {"name": "Corner", "shape": "box", "pos": [0, 0.6, 0.66], "size": [0.94, 0.62, 0.04], "material": "inc_iron", "count": 1},
+          {"name": "Corner Back", "shape": "box", "pos": [0, 0.6, -0.66], "size": [0.94, 0.62, 0.04], "material": "inc_iron"},
+          {"name": "Wheel", "shape": "cylinder", "pos": [-0.45, 0.2, 0.42], "rot": [0, 0, 90], "size": [0.36, 0.08, 0.36], "material": "inc_iron", "sides": 8, "count": 1},
+          {"name": "Wheel 2", "shape": "cylinder", "pos": [-0.45, 0.2, -0.42], "rot": [0, 0, 90], "size": [0.36, 0.08, 0.36], "material": "inc_iron", "sides": 8},
+          {"name": "Wheel 3", "shape": "cylinder", "pos": [0.53, 0.2, 0.42], "rot": [0, 0, 90], "size": [0.36, 0.08, 0.36], "material": "inc_iron", "sides": 8},
+          {"name": "Wheel 4", "shape": "cylinder", "pos": [0.53, 0.2, -0.42], "rot": [0, 0, 90], "size": [0.36, 0.08, 0.36], "material": "inc_iron", "sides": 8},
+          {"name": "Stone", "shape": "blob", "pos": [0, 0.95, 0], "size": [0.7, 0.3, 1.0], "material": "inc_limestone", "detail": 1, "rough": 0.4}
+        ]
+      },
+      "inc_stone_wall": {
+        "note": "a low dry-stone wall, 4 m along X: limestone stones laid in a row, a flat coping.",
+        "parts": [
+          {"name": "Stone", "shape": "blob", "pos": [0, 0.3, 0], "size": [0.62, 0.6, 0.55], "material": "inc_limestone", "detail": 1, "rough": 0.35, "count": 7, "layout": "row", "spacing": 0.58},
+          {"name": "Coping", "shape": "box", "pos": [0, 0.62, 0], "size": [4.0, 0.12, 0.5], "material": "inc_limestone"}
+        ]
+      },
+      "inc_rock_mound": {
+        "note": "a mound of limestone boulders, ~5 m: a big rounded rock with others leaning on it.",
+        "parts": [
+          {"name": "Boulder", "shape": "blob", "pos": [0, 1.4, 0], "size": [3.6, 2.8, 3.0], "material": "inc_limestone", "detail": 2, "rough": 0.35},
+          {"name": "Side", "shape": "blob", "pos": [0, 0.7, 0], "size": [1.6, 1.4, 1.4], "material": "inc_limestone", "count": 4, "layout": "ring", "radius": 2.2, "detail": 2, "rough": 0.35, "jitter": 0.4},
+          {"name": "Stone", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.5, 0.4, 0.45], "material": "inc_limestone", "count": 4, "layout": "scatter", "radius": 2.8, "detail": 1, "rough": 0.4}
+        ]
+      },
       "inc_stone_rock": {
         "note": "a limestone boulder, 1.4 m: a pale, rounded, cracked rock half sunk in the ground with two smaller stones at its foot.",
         "parts": [

@@ -6,6 +6,92 @@ import math
 from common import P, M, part, E
 
 MODELS = {
+    "inc_trestle": M("a chute's trestle, 1 m tall (scaled to the height under the chute): two pine legs splayed a little and a cross brace.", [
+        P("Leg", "cylinder", "inc_pine_bark", (0, 0, 0), (0.12, 1.0, 0.12), sides=6, count=2, layout="row", spacing=0.75),
+        P("Brace", "box", "inc_wood", (0, 0.72, 0), (0.9, 0.07, 0.07)),
+    ]),
+    "inc_fence": M("a rustic fence section, 2.4 m along X: two pine posts and two split rails.", [
+        P("Post", "cylinder", "inc_pine_bark", (0, 0, 0), (0.12, 0.95, 0.12), sides=6, count=2, layout="row", spacing=2.3),
+        P("Rail", "box", "inc_wood", (0, 0.42, 0), (2.4, 0.07, 0.05)),
+        P("Rail Top", "box", "inc_wood", (0, 0.78, 0), (2.4, 0.07, 0.05)),
+    ]),
+    "inc_crates": M("a stack of wooden crates, 1.6 m: two side by side, one on top, iron-banded, a rope.", [
+        P("Crate", "box", "inc_wood", (0, 0.35, 0), (0.7, 0.7, 0.7), count=2, layout="row", spacing=0.78),
+        P("Band", "box", "inc_pine_bark", (0, 0.35, 0.36), (0.72, 0.08, 0.02), count=2, layout="row", spacing=0.78),
+        P("Top", "box", "inc_wood", (0.15, 1.02, 0), (0.62, 0.62, 0.62), (0, 15, 0)),
+        P("Top Band", "box", "inc_pine_bark", (0.15, 1.02, 0), (0.64, 0.08, 0.64), (0, 15, 0)),
+    ]),
+    "inc_barrels": M("three barrels: oak staves with iron hoops, one lying.", [
+        P("Barrel", "cylinder", "inc_wood", (0, 0, 0), (0.6, 0.85, 0.6), sides=10, count=2, layout="row", spacing=0.68),
+        P("Hoop", "cylinder", "inc_iron", (0, 0.15, 0), (0.63, 0.06, 0.63), sides=10, count=2, layout="row", spacing=0.68),
+        P("Hoop High", "cylinder", "inc_iron", (0, 0.66, 0), (0.63, 0.06, 0.63), sides=10, count=2, layout="row", spacing=0.68),
+        P("Lying", "cylinder", "inc_wood", (0.2, 0.3, 0.75), (0.56, 0.8, 0.56), (0, 0, 90), sides=10),
+    ]),
+    "inc_log_stack": M("a stack of pine logs, 3 m long along Z: four at the bottom, three on them, two stakes holding them.", [
+        P("Log", "cylinder", "inc_pine_bark", (0, 0.21, -1.5), (0.42, 3.0, 0.42), (90, 0, 0), sides=8, count=4, layout="row", spacing=0.44),
+        P("Log Top", "cylinder", "inc_pine_bark", (0, 0.58, -1.5), (0.42, 3.0, 0.42), (90, 0, 0), sides=8, count=3, layout="row", spacing=0.44),
+        P("End", "cylinder", "inc_wood", (0, 0.21, 1.5), (0.36, 0.02, 0.36), (90, 0, 0), sides=8, count=4, layout="row", spacing=0.44),
+        P("Stake", "box", "inc_pine_bark", (0, 0.5, 0), (0.08, 1.0, 0.08), count=2, layout="row", spacing=2.0),
+    ]),
+    "inc_plank_stack": M("a stack of sawn planks on two sleepers, 2.6 m along X.", [
+        P("Sleeper", "box", "inc_pine_bark", (0, 0.06, 0), (0.12, 0.12, 1.0), count=2, layout="row", spacing=1.8),
+        P("Planks", "box", "inc_wood", (0, 0.26, 0), (2.6, 0.28, 0.9)),
+        P("Planks Top", "box", "inc_wood", (0.1, 0.5, 0), (2.4, 0.2, 0.8), (0, 4, 0)),
+        P("Seam", "box", "inc_pine_bark", (0, 0.41, 0.46), (2.6, 0.02, 0.01), count=1),
+    ]),
+    "inc_work_shed": M("an open workshop shed, 5 x 4 m: four pine posts, beams, a pitched roof of terracotta tiles, a half back wall of planks.", [
+        P("Post", "cylinder", "inc_pine_bark", (0, 0, 1.8), (0.2, 2.6, 0.2), sides=6, count=2, layout="row", spacing=4.6),
+        P("Post Back", "cylinder", "inc_pine_bark", (0, 0, -1.8), (0.2, 2.6, 0.2), sides=6, count=2, layout="row", spacing=4.6),
+        P("Beam", "box", "inc_wood", (0, 2.6, 1.8), (5.0, 0.18, 0.18)),
+        P("Beam Back", "box", "inc_wood", (0, 2.6, -1.8), (5.0, 0.18, 0.18)),
+        P("Roof", "box", "inc_terracotta", (0, 3.05, 1.05), (5.4, 0.12, 2.5), (-24, 0, 0)),
+        P("Roof Back", "box", "inc_terracotta", (0, 3.05, -1.05), (5.4, 0.12, 2.5), (24, 0, 0)),
+        P("Ridge", "box", "inc_terracotta", (0, 3.55, 0), (5.5, 0.16, 0.3)),
+        P("Wall", "box", "inc_wood", (0, 0.6, -1.85), (4.6, 1.2, 0.08)),
+    ]),
+    "inc_sale_stall": M("the sale stall of the dock, 2.4 m: four posts, a striped canvas roof, a counter with a scale and a crate.", [
+        P("Post", "cylinder", "inc_pine_bark", (0, 0, 0.8), (0.12, 2.2, 0.12), sides=6, count=2, layout="row", spacing=2.2),
+        P("Post Back", "cylinder", "inc_pine_bark", (0, 0, -0.8), (0.12, 2.4, 0.12), sides=6, count=2, layout="row", spacing=2.2),
+        P("Canvas", "box", "inc_terracotta", (0, 2.35, 0), (2.6, 0.06, 2.0), (-8, 0, 0)),
+        P("Counter", "box", "inc_wood", (0, 0.5, 0.75), (2.2, 1.0, 0.4)),
+        P("Board", "box", "inc_lime", (0, 1.02, 0.75), (2.3, 0.05, 0.5)),
+        P("Crate", "box", "inc_wood", (0.6, 0.3, -0.4), (0.6, 0.6, 0.6)),
+    ]),
+    "inc_dock_long": M("the cove's dock, rooted on the sand and running 9 m out to sea along +X: a plank deck on pine posts, a bollard and rope at the sea end.", [
+        P("Deck", "box", "inc_wood", (4.2, 0.75, 0), (9.0, 0.12, 2.0)),
+        P("Seam", "box", "inc_pine_bark", (4.2, 0.815, 0), (0.05, 0.02, 2.0), count=8, layout="row", spacing=1.1),
+        P("Post", "cylinder", "inc_pine_bark", (4.2, -2.2, 0.9), (0.2, 3.0, 0.2), sides=6, count=5, layout="row", spacing=2.1),
+        P("Post Back", "cylinder", "inc_pine_bark", (4.2, -2.2, -0.9), (0.2, 3.0, 0.2), sides=6, count=5, layout="row", spacing=2.1),
+        P("Bollard", "cylinder", "inc_pine_bark", (8.3, 0.8, 0.7), (0.22, 0.45, 0.22), sides=6),
+        P("Rope", "blob", "inc_sand", (7.8, 0.9, 0.65), (0.4, 0.12, 0.4), detail=1, rough=0.2),
+    ]),
+    "inc_rails": M("mine rails, 6 m along Z: two iron rails on pine sleepers.", [
+        P("Rail", "box", "inc_iron", (0, 0.12, 0), (0.06, 0.08, 6.0), count=2, layout="row", spacing=0.8),
+        P("Sleeper", "box", "inc_pine_bark", (0, 0.04, -2.6), (1.2, 0.08, 0.2), count=1),
+        P("Sleeper 2", "box", "inc_pine_bark", (0, 0.04, -1.3), (1.2, 0.08, 0.2)),
+        P("Sleeper 3", "box", "inc_pine_bark", (0, 0.04, 0.0), (1.2, 0.08, 0.2)),
+        P("Sleeper 4", "box", "inc_pine_bark", (0, 0.04, 1.3), (1.2, 0.08, 0.2)),
+        P("Sleeper 5", "box", "inc_pine_bark", (0, 0.04, 2.6), (1.2, 0.08, 0.2)),
+    ]),
+    "inc_mine_cart": M("a mine cart on the rails: a wooden box with iron corners on four small iron wheels, a heap of stone in it.", [
+        P("Box", "box", "inc_wood", (0, 0.6, 0), (0.9, 0.6, 1.3)),
+        P("Corner", "box", "inc_iron", (0, 0.6, 0.66), (0.94, 0.62, 0.04), count=1),
+        P("Corner Back", "box", "inc_iron", (0, 0.6, -0.66), (0.94, 0.62, 0.04)),
+        P("Wheel", "cylinder", "inc_iron", (-0.45, 0.2, 0.42), (0.36, 0.08, 0.36), (0, 0, 90), sides=8, count=1),
+        P("Wheel 2", "cylinder", "inc_iron", (-0.45, 0.2, -0.42), (0.36, 0.08, 0.36), (0, 0, 90), sides=8),
+        P("Wheel 3", "cylinder", "inc_iron", (0.53, 0.2, 0.42), (0.36, 0.08, 0.36), (0, 0, 90), sides=8),
+        P("Wheel 4", "cylinder", "inc_iron", (0.53, 0.2, -0.42), (0.36, 0.08, 0.36), (0, 0, 90), sides=8),
+        P("Stone", "blob", "inc_limestone", (0, 0.95, 0), (0.7, 0.3, 1.0), detail=1, rough=0.4),
+    ]),
+    "inc_stone_wall": M("a low dry-stone wall, 4 m along X: limestone stones laid in a row, a flat coping.", [
+        P("Stone", "blob", "inc_limestone", (0, 0.3, 0), (0.62, 0.6, 0.55), detail=1, rough=0.35, count=7, layout="row", spacing=0.58),
+        P("Coping", "box", "inc_limestone", (0, 0.62, 0), (4.0, 0.12, 0.5)),
+    ]),
+    "inc_rock_mound": M("a mound of limestone boulders, ~5 m: a big rounded rock with others leaning on it.", [
+        P("Boulder", "blob", "inc_limestone", (0, 1.4, 0), (3.6, 2.8, 3.0), detail=2, rough=0.35),
+        P("Side", "blob", "inc_limestone", (0, 0.7, 0), (1.6, 1.4, 1.4), count=4, layout="ring", radius=2.2, detail=2, rough=0.35, jitter=0.4),
+        P("Stone", "blob", "inc_limestone", (0, 0.2, 0), (0.5, 0.4, 0.45), count=4, layout="scatter", radius=2.8, detail=1, rough=0.4),
+    ]),
     "inc_stone_rock": M("a limestone boulder, 1.4 m: a pale, rounded, cracked rock half sunk in the ground with two smaller stones at its foot.", [
         P("Boulder", "blob", "inc_limestone", (0, 0.45, 0), (1.3, 0.95, 1.1), detail=2, rough=0.35),
         P("Stone", "blob", "inc_limestone", (0.75, 0.12, 0.35), (0.38, 0.26, 0.32), detail=1, rough=0.4, count=2, layout="scatter", radius=0.5),
@@ -82,7 +168,20 @@ ELEMENTS = {
     "well": E("prop", [1.7, 1.5], 2.1, [part("inc_well")], obstacle=0.8),
     "bench_top": E("prop", [1.8, 0.6], 1.0, [part("inc_bench_top")], note="the easter egg of the top: sit with E (phase 2)"),
     "stone_rock": E("node", [1.4, 1.2], 1.0, [part("inc_stone_rock")], obstacle=0.6, note="a limestone boulder to strike for stone (plan-bucle-base A2)"),
-    "dock": E("prop", [2.0, 7.0], 1.2, [part("inc_dock")], note="the wooden dock in the cove (plan-serreria 8): the wood leaves from here; the boat moored at its side"),
+    "dock": E("building", [2.0, 9.0], 1.2, [part("inc_dock_long"), part("inc_boat", (6.2, -0.55, 2.0), (0, 98, 0), motion={"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 3.5}),
+              part("inc_boat", (5.2, -0.55, -2.1), (0, 78, 0), motion={"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 4.1})], big=True,
+              note="the cove's dock (plan-bucle-base B): rooted on the sand, out to sea, two boats moored at its sides; the wood leaves from here"),
+    "fence": E("prop", [2.4, 0.2], 1.0, [part("inc_fence")], note="rustic fence along the zigzag and round the yards (no obstacle: it marks, it does not block)"),
+    "crates": E("prop", [1.6, 0.8], 1.4, [part("inc_crates")], obstacle=0.6),
+    "barrels": E("prop", [1.4, 1.4], 0.9, [part("inc_barrels")], obstacle=0.6),
+    "log_stack": E("prop", [1.8, 3.0], 0.8, [part("inc_log_stack")], obstacle=1.0, note="stacked logs: the yard's and the beach's dressing"),
+    "plank_stack": E("prop", [2.6, 1.0], 0.6, [part("inc_plank_stack")], obstacle=0.8),
+    "work_shed": E("prop", [5.0, 4.0], 3.6, [part("inc_work_shed")], note="the open shed of the workshop yard: the benches work under it"),
+    "sale_stall": E("prop", [2.4, 2.0], 2.4, [part("inc_sale_stall")], obstacle=0.9, note="the sale stall at the root of the dock, behind the sell box"),
+    "rails": E("prop", [1.2, 6.0], 0.2, [part("inc_rails")], note="the mine's rails out of the closed cave"),
+    "mine_cart": E("prop", [1.0, 1.4], 1.1, [part("inc_mine_cart")], obstacle=0.6),
+    "stone_wall": E("prop", [4.0, 0.6], 0.7, [part("inc_stone_wall")], obstacle=0.0),
+    "rock_mound": E("prop", [5.0, 5.0], 2.8, [part("inc_rock_mound")], obstacle=2.2, note="limestone boulders framing the mine's mouth"),
     "boat": E("prop", [1.1, 3.5], 0.7, [part("inc_boat")], obstacle=1.0, note="the boat the player came in, beached in the cove"),
 }
 
@@ -118,40 +217,85 @@ CLIMB = along([(2, -18), (4, -14), (6.5, -8), (7, -4), (11, 1), (2, 5), (10, 10)
 STREAM = along([(18, 64), (16, 52), (12, 40), (8, 30), (20, 20), (22, 6), (12, -8), (6, -20)])
 VEGA_PATH = along([(2, 46), (-8, 52), (-16, 60), (-24, 64)])
 
+PINAR_PATH = along([(-6, -0.5), (-10.5, 4), (-15, 2.5), (-19, -0.5)])
+# the chutes' lines on the ledge (mouth -> the chute below) and the ramp's end: no pine on them
+PINAR_KEEP = along([(-32, -2.5), (-15.8, -5.5)], 0.5) + PINAR_PATH + [(-19, -0.5), (-17, 1), (-15, -5.5)]
+
+def fences(points, upto, step=2.6, offset=1.75):
+    # rustic fence sections along the climb, on the outer side of each switchback, off its corners
+    out = []
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        if max(ay, by) > upto: break
+        dx, dy = bx - ax, by - ay
+        length = math.hypot(dx, dy)
+        ux, uy = dx / length, dy / length
+        # the outer side: away from the yard at the foot, away from the zigzag's middle higher up
+        side = 1.0
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        px, py = -uy, ux
+        ref = (-4.0, -6.0) if my < 0 else (6.5, my)
+        if math.hypot(mx + px * offset - ref[0], my + py * offset - ref[1]) < math.hypot(mx - px * offset - ref[0], my - py * offset - ref[1]):
+            side = -1.0
+        n = int((length - 2.0) / step)
+        for k in range(n):
+            t = (1.0 + step * (k + 0.5)) / length
+            x, y = ax + dx * t + px * side * offset, ay + dy * t + py * side * offset
+            if any(math.hypot(x - cx, y - cy) < offset - 0.2 for cx, cy in CLIMB):
+                continue
+            zone = "cala" if y < -12 else ("casa" if y < 0 and x < 7 else "cuesta")
+            facing = math.degrees(math.atan2(dy, dx)) + 90.0
+            out.append(("fence", zone, round(x, 1), round(y, 1), round(facing), 1.0))
+    return out
+
+FENCES = fences([(2, -18), (4, -14), (6.5, -8), (7, -4), (11, 1), (2, 5), (10, 10), (4, 15)], 16)
+
 # (element, zone, x, y, facing, scale[, fill]): plan metres; facing = plan degrees of the element's front (+x = 0, +y = 90, toward the cove = -90)
 LAYOUT_V2 = [
-    # Z0 the cove: the boat on the sand by the spawn
-    # the dock where the wood leaves (plan-serreria 8): the boat moored at its side, the sell box at its root
-    ("dock", "cala", -6.0, -18.6, 0, 1.0),
-    # stones to strike (plan-bucle-base A2): at the foot of the headlands and along the slope
-    ("stone_rock", "cala", -13.0, -15.5, 20, 1.0), ("stone_rock", "cala", 12.5, -15.0, 70, 1.1),
-    ("stone_rock", "cuesta", 15.0, 3.0, 0, 1.0), ("stone_rock", "cuesta", -3.0, 8.0, 40, 0.9),
-    ("boat", "cala", -3.4, -18.4, 170, 1.0),
-    # the house terrace (2 m, 22 x 13 m; propuesta-bucle-monedas.md 5): the path climbs along its east edge; the house at the west end (its
-    # repair, house_wood, stands on the same spot), the shed behind, the workbench by the path, the improved bench, the piles and the sell box
-    # along the front over the sand, at least 3 m apart
-    # the house: only the home now (plan-serreria 2026-12-19), at the back of the terrace facing the cove
-    ("house_wood", "casa", -11.5, -2.5, -80, 1.0),
-    # the small sawmill in the order the wood goes, from the path's arrival (east) toward the sea (west): the water saw by the stream,
-    # the log pile where the chute ends, the workbench, the saw bench, the planer, the plank pile, the sell box at the edge over the sand
-    ("water_saw", "casa", 10.0, -10.5, 180, 1.0),
-    ("log_pile", "casa", 3.5, -9.0, -90, 1.0, 0.0),
-    ("workbench", "casa", 1.0, -5.5, -90, 1.0),
-    ("better_saw_bench", "casa", -2.5, -6.0, -90, 1.0),
-    ("planer", "casa", -6.0, -6.5, -90, 1.0),
-    ("plank_pile", "casa", -8.5, -9.0, -90, 1.0, 0.0),
-    ("sell_box", "cala", -7.5, -15.5, -90, 1.0),
-    ("nut_stone", "casa", -4.0, -10.5, -80, 1.0),
-    # Z1 the slope: only limestone and scrub along the zigzag (nothing to strike but wood before its age; propuesta-bucle-monedas.md 4)
+    # Z0 the cove (plan-bucle-base B, reference Gemini 2026-12-19): the dock in the middle with its two boats, the sale stall at its root,
+    # the loading yard on the west sand, the mine yard on the east sand at the foot of the headland
+    ("dock", "cala", -2.0, -17.6, 180, 1.0),
+    ("sale_stall", "cala", -6.0, -15.6, -90, 1.0),
+    ("sell_box", "cala", -6.0, -17.4, -90, 1.0),
+    ("crates", "cala", -10.5, -16.0, -80, 1.0), ("barrels", "cala", -12.6, -17.6, 0, 1.0), ("log_stack", "cala", -10.2, -18.8, 90, 1.0),
+    ("plank_stack", "cala", -13.0, -15.0, 10, 1.0), ("crates", "cala", -8.6, -19.6, 30, 0.9),
+    ("fence", "cala", -14.8, -16.6, 0, 1.0), ("fence", "cala", -14.6, -19.0, 0, 1.0), ("fence", "cala", -12.4, -13.6, 90, 1.0),
+    # the mine yard: the closed cave (island.json caves) framed by boulders, its rails and cart, a low wall, a shelter, stones to strike
+    ("rock_mound", "cala", 19.2, -10.4, 0, 0.6), ("rock_mound", "cala", 19.0, -15.8, 60, 0.55),
+    ("rails", "cala", 12.0, -13.0, 0, 1.0), ("mine_cart", "cala", 10.6, -13.0, 0, 1.0),
+    ("stone_wall", "cala", 12.2, -9.0, 90, 1.0), ("stone_wall", "cala", 12.0, -17.2, 90, 1.0),
+    ("work_shed", "cala", 12.8, -16.6, -90, 0.7), ("barrels", "cala", 16.6, -16.4, 0, 1.0), ("wheelbarrow", "cala", 9.2, -10.2, 30, 1.0),
+    ("stone_rock", "cala", 14.8, -10.2, 20, 1.0), ("stone_rock", "cala", 9.0, -16.2, 70, 1.1), ("stone_rock", "cala", 10.4, -19.2, 0, 0.9),
+    # the workshop yard (casa, 2 m): the chute from the pine ledge lands on the log pile at its west end; then the workbench's spot (the player
+    # places it) under the shed, the planer under the second shed, the plank pile toward the path; the cabin at the back beside the ramp
+    ("log_chute", "pinar", -15.8, -5.5, 0, 1.0),
+    ("log_pile", "casa", -10.6, -6.6, -90, 1.0, 0.0),
+    ("work_shed", "casa", -6.0, -4.6, -90, 1.0),
+    ("workbench", "casa", -6.8, -5.0, -90, 1.0),
+    ("better_saw_bench", "casa", -4.4, -5.0, -90, 1.0),
+    ("work_shed", "casa", -0.6, -6.0, -90, 0.8),
+    ("planer", "casa", -0.6, -6.4, -90, 1.0),
+    ("plank_pile", "casa", 2.6, -9.4, -90, 1.0, 0.0),
+    ("nut_stone", "casa", -3.6, -10.6, -80, 1.0),
+    ("house_wood", "casa", -11.8, -1.8, -70, 1.0),
+    ("log_stack", "casa", -13.2, -10.6, 0, 1.0), ("log_stack", "casa", 2.2, -3.4, 90, 0.9), ("plank_stack", "casa", -7.6, -9.8, 0, 1.0),
+    ("crates", "casa", 0.8, -11.4, 0, 0.9), ("barrels", "casa", -9.4, -3.2, 0, 1.0),
+    # the yard's front over the sand, fenced
+    ("fence", "casa", -11.0, -12.2, 90, 1.0), ("fence", "casa", -8.4, -12.4, 90, 1.0), ("fence", "casa", -5.8, -12.5, 90, 1.0),
+    ("fence", "casa", -1.0, -12.4, 90, 1.0), ("fence", "casa", 1.6, -12.2, 90, 1.0),
+    # the water saw on the stream, north of the mine yard
+    ("water_saw", "cuesta", 13.8, -5.2, 180, 1.0),
+    # Z1 the slope: what the bare ground lacked (plan-bucle-base B): a few pines and stumps by the ramp, logs, limestone and scrub
     ("rock", "cuesta", -5.0, 3.5, 0, 0.8), ("rock", "cuesta", 15.0, 5.0, 40, 1.1), ("cliff", "cuesta", 19.5, 8.5, -120, 1.0),
-    ("shrub", "cuesta", -3.0, 1.0, 0, 1.0), ("shrub", "cuesta", 13.0, 16.0, 0, 0.9),
+    ("shrub", "cuesta", -3.0, 1.0, 0, 1.0), ("shrub", "cuesta", 13.0, 16.0, 0, 0.9), ("shrub", "cuesta", 17.0, 2.0, 0, 1.1), ("shrub", "cuesta", -1.0, 10.0, 0, 0.9),
+    ("log_stack", "cuesta", 15.0, 11.5, 20, 1.0), ("rock", "cuesta", 18.0, 13.0, 0, 1.2), ("rock", "cuesta", 13.5, 9.0, 0, 0.7),
+    ("stone_rock", "cuesta", 16.5, -1.0, 30, 1.0), ("log_stack", "cuesta", -2.0, 13.5, -30, 0.9),
+    ("pine", "cuesta", -8.0, 9.5, 0, 0.7), ("pine", "cuesta", -5.0, 13.0, 0, 0.75), ("pine", "cuesta", -9.5, 13.5, 0, 0.65),
+] + FENCES + pines("pinar", (-25, -1), (9.0, 11.0), 16, (0.6, 0.85), 23, avoid=PINAR_KEEP, clear=2.4) + [
+    # the upper end of the ledge: the second chute rolls into the first (plan-serreria 5)
+    ("log_chute_high", "pinar", -31.5, -2.5, 0, 1.0),
 ] + pines("arbolitos", (-6, 26), (17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM + [(6, 20), (6, 22), (7, 18)]) + [
-    # the log chute's mouth at the shelf's edge (its site: 20 planks; propuesta-mejoras-mano.md 2), facing down to the cove
-    ("log_chute", "arbolitos", 6.0, 20.0, -95, 1.0),
-    # the high ledge (plan-serreria 5): its pines and the second chute, its mouth toward the first one's
-    ("log_chute_high", "repisa", -12.5, 37.5, -58, 1.0),
 ] + pines("repisa", (-18, 37.5), (5.0, 2.6), 6, (0.6, 0.85), 19, avoid=CLIMB + [(-12.5, 37.5), (-11, 36)]) + [
-    # the shelf's high rim: four big pines, the prize of the first perks (2 logs, 25 strikes by hand)
+    # the shelf's high rim: four big pines, the prize of the first perks (2 logs, 25 of damage)
     ("pine_big", "arbolitos", -18.0, 30.0, 40, 1.3), ("pine_big", "arbolitos", -12.0, 34.0, -70, 1.35), ("pine_big", "arbolitos", 4.0, 33.5, 110, 1.3),
     ("pine_big", "arbolitos", 9.5, 29.0, -20, 1.4),
     ("shrub", "arbolitos", -16.0, 25.0, 0, 1.0), ("shrub", "arbolitos", 6.0, 31.0, 0, 1.0), ("rock", "arbolitos", -19.0, 31.0, 0, 1.0),

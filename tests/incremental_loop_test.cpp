@@ -35,7 +35,7 @@ namespace
 		return -1;
 	}
 
-	bool IsShelfPine(const NodeInstance& n) { return n.Zone == "arbolitos" && n.Rule->Plant; }
+	bool IsShelfPine(const NodeInstance& n) { return n.Zone == "pinar" && n.Rule->Plant; }   // the first forest: the west pine ledge (plan-bucle-base B)
 
 	// A player by script on the shelf (only it can be reached before hito 1): fills the arms with logs, carries them home, and at home sells,
 	// buys perks, cuts and delivers. The walking time follows the perks' speeds.
@@ -171,17 +171,17 @@ int GBTest_incremental_loop(int argc, char** argv)
 	int shelf = 0, big = 0;
 	for (const NodeInstance& n : g.Nodes)
 	{
-		shelf += n.Zone == "arbolitos" && n.Element == "pine";
+		shelf += n.Zone == "pinar" && n.Element == "pine";
 		big += n.Zone == "arbolitos" && n.Element == "pine_big";
 	}
-	std::printf("loop: %zu nodes (%d small and %d big pines on the shelf), %zu sites:", g.Nodes.size(), shelf, big, g.Sites.size());
+	std::printf("loop: %zu nodes (%d small pines on the ledge, %d big ones on the shelf), %zu sites:", g.Nodes.size(), shelf, big, g.Sites.size());
 	for (const SiteInstance& s : g.Sites) std::printf(" %s(%d %s)", s.Def->Id.c_str(), s.Target->Amount, s.Target->Resource.c_str());
 	std::printf("\n");
-	Expect(shelf >= 12 && shelf <= 20 && big >= 3 && big <= 5, "12 to 20 small pines and 3 to 5 big ones on the shelf");
+	Expect(shelf >= 12 && shelf <= 20 && big >= 3 && big <= 5, "12 to 20 small pines on the pine ledge and 3 to 5 big ones on the shelf");
 	// propuesta-bucle-monedas.md 4: nothing to strike in the open zones but wood
 	for (const NodeInstance& n : g.Nodes)
 	{
-		const bool open = n.Zone == "cala" || n.Zone == "casa" || n.Zone == "cuesta" || n.Zone == "arbolitos";
+		const bool open = n.Zone == "cala" || n.Zone == "casa" || n.Zone == "cuesta" || n.Zone == "arbolitos" || n.Zone == "pinar";
 		if (open && !n.Rule->Plant && n.Element != "stone_rock") Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
@@ -339,7 +339,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		}
 		Game m;
 		m.Start(content, content.Layout);
-		const auto find = [&](const char* element) { for (size_t i = 0; i < m.Nodes.size(); ++i) if (m.Nodes[i].Element == element && m.Nodes[i].Zone == "arbolitos") return static_cast<int>(i); return -1; };
+		const auto find = [&](const char* element) { for (size_t i = 0; i < m.Nodes.size(); ++i) if (m.Nodes[i].Element == element) return static_cast<int>(i); return -1; };
 		const int bigPine = find("pine_big"), smallPine = find("pine");
 		while (m.CanStrike(smallPine)) m.Strike(smallPine, 0.99f, 0.99f);
 		Expect(m.Count("cone") == 0, "a small pine gives no cones");
@@ -427,7 +427,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	const IslandDesc& is = content.Island;
 	glm::vec2 home{ 0.0f };
 	for (const Placement& p : content.Layout) if (p.Element == "workbench") home = WorldToPlan(p.X, p.Z);
-	const Zone* z2 = is.FindZone("arbolitos");
+	const Zone* z2 = is.FindZone("pinar");
 	Player bot{ g, content };
 	bot.Chute = chute;
 	bot.Trip = z2 ? glm::length(z2->Center - home) : 40.0f;   // straight line; the path winds a little more

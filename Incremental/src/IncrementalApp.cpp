@@ -504,7 +504,7 @@ private:
 			int k = 0;
 			for (NodeInstance& n : g.Nodes)
 			{
-				if (n.Zone != "arbolitos" || n.Element != "pine") continue;
+				if (n.Zone != "pinar" || n.Element != "pine") continue;
 				switch (k++)
 				{
 				case 0:
@@ -650,12 +650,15 @@ private:
 		}
 		else if (const SiteInstance* below = SiteOf(c.To); below && below->Built) end = below->At;
 		else return line;
+		// a straight ramp on trestles (plan-bucle-base B): from over the mouth down to over its end, never under the ground
 		const glm::vec2 a = Mouth(*chute), b = end;
+		const float top = GroundAt(a) + 0.9f, bottom = GroundAt(b) + 0.6f;
 		const int n = std::max(2, static_cast<int>(glm::length(b - a) / 2.0f));
 		for (int i = 0; i <= n; ++i)
 		{
-			const glm::vec2 q = a + (b - a) * (static_cast<float>(i) / static_cast<float>(n));
-			line.push_back({ q.x, GroundAt(q) + 0.6f, q.y });
+			const float t = static_cast<float>(i) / static_cast<float>(n);
+			const glm::vec2 q = a + (b - a) * t;
+			line.push_back({ q.x, std::max(top + (bottom - top) * t, GroundAt(q) + 0.45f), q.y });
 		}
 		return line;
 	}
@@ -696,6 +699,15 @@ private:
 			m = glm::rotate(m, std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
 			m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
 			m_VisualCache->AddModel("inc_chute_segment", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(d) / 2.0f)), m_Scene);
+			// a trestle under each joint that stands over the ground
+			const glm::vec2 q(b.x, b.z);
+			const float under = b.y - GroundAt(q) - 0.1f;
+			if (under > 0.35f && i + 2 < line.size())
+			{
+				glm::mat4 t = glm::translate(glm::mat4(1.0f), glm::vec3(b.x, GroundAt(q), b.z));
+				t = glm::rotate(t, std::atan2(d.x, d.z) + glm::half_pi<float>(), glm::vec3(0, 1, 0));
+				m_VisualCache->AddModel("inc_trestle", 1.0f, 0, glm::scale(t, glm::vec3(1.0f, under, 1.0f)), m_Scene);
+			}
 		}
 		// the logs rolling down it
 		float total = 0.0f;
