@@ -661,9 +661,9 @@ private:
 		}
 		else if (const SiteInstance* below = SiteOf(c.To); below && below->Built)
 		{
-			// it pours into the chute below at the height that chute starts from: one continuous fall, no step at the hopper
-			// (plan-isla-referencia 1b)
-			end = below->At;
+			// it pours into the chute below where that chute's own trough starts and at its height: one continuous line, no step and
+			// no gap at the hopper (plan-isla-referencia 1b, 1c)
+			end = Mouth(*below);
 			bottom = GroundAt(Mouth(*below)) + 0.9f;
 		}
 		else return line;
@@ -715,7 +715,7 @@ private:
 			glm::mat4 m = glm::translate(glm::mat4(1.0f), (a + b) * 0.5f);
 			m = glm::rotate(m, std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
 			m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
-			m_VisualCache->AddModel("inc_chute_segment", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(d) / 2.0f)), m_Scene);
+			m_VisualCache->AddModel("inc_chute_run", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, glm::length(d) / 2.0f)), m_Scene);
 			// a trestle under each joint that stands over the ground
 			const glm::vec2 q(b.x, b.z);
 			const float under = b.y - GroundAt(q) - 0.1f;

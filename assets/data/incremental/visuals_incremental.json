@@ -1131,6 +1131,15 @@
           {"name": "Gather", "shape": "blob", "pos": [0, 1.32, 0], "size": [0.07, 0.08, 0.07], "material": "inc_fire", "detail": 1}
         ]
       },
+      "inc_chute_run": {
+        "note": "one 2 m piece of the drawn chute's trough, along Z, origin at its middle bottom (plan-isla-referencia 1c): a deep plank channel with a rib at each end, no post of its own (the trestles under the joints reach the ground), so the pieces read as one continuous flume from afar.",
+        "parts": [
+          {"name": "Bottom", "shape": "box", "pos": [0, 0.05, 0], "size": [0.9, 0.1, 2.04], "material": "inc_wood"},
+          {"name": "Side", "shape": "box", "pos": [0, 0.27, 0], "size": [0.09, 0.44, 2.04], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.86},
+          {"name": "Rib", "shape": "box", "pos": [0, 0.2, 0.96], "size": [1.08, 0.5, 0.1], "material": "inc_pine_bark"},
+          {"name": "Rib End", "shape": "box", "pos": [0, 0.2, -0.96], "size": [1.08, 0.5, 0.1], "material": "inc_pine_bark"}
+        ]
+      },
       "inc_trestle": {
         "note": "a chute's trestle, 1 m tall (scaled to the height under the chute): two pine legs splayed a little and a cross brace.",
         "parts": [
@@ -1228,7 +1237,11 @@
           {"name": "Post", "shape": "cylinder", "pos": [4.2, -2.2, 0.9], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 2.1},
           {"name": "Post Back", "shape": "cylinder", "pos": [4.2, -2.2, -0.9], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 2.1},
           {"name": "Bollard", "shape": "cylinder", "pos": [8.3, 0.8, 0.7], "size": [0.22, 0.45, 0.22], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Rope", "shape": "blob", "pos": [7.8, 0.9, 0.65], "size": [0.4, 0.12, 0.4], "material": "inc_sand", "detail": 1, "rough": 0.2}
+          {"name": "Rope", "shape": "blob", "pos": [7.8, 0.9, 0.65], "size": [0.4, 0.12, 0.4], "material": "inc_sand", "detail": 1, "rough": 0.2},
+          {"name": "Head", "shape": "box", "pos": [7.7, 0.75, -2.9], "size": [2.0, 0.12, 4.0], "material": "inc_wood"},
+          {"name": "Head Post", "shape": "cylinder", "pos": [6.8, -2.2, -3.6], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Head Post Out", "shape": "cylinder", "pos": [8.6, -2.2, -3.6], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Head Bollard", "shape": "cylinder", "pos": [8.4, 0.8, -4.6], "size": [0.22, 0.45, 0.22], "material": "inc_pine_bark", "sides": 6}
         ]
       },
       "inc_rails": {

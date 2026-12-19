@@ -353,7 +353,7 @@
     "dock": {"kind": "building", "footprint": [2.0, 9.0], "height": 1.2, "big": true, "note": "the cove's dock (plan-bucle-base B): rooted on the sand, out to sea, two boats moored at its sides; the wood leaves from here", "parts": [
       {"model": "inc_dock_long"},
       {"model": "inc_boat", "pos": [6.2, -0.55, 2.0], "rot": [0, 98, 0], "motion": {"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 3.5}},
-      {"model": "inc_boat", "pos": [5.2, -0.55, -2.1], "rot": [0, 78, 0], "motion": {"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 4.1}}
+      {"model": "inc_boat", "pos": [4.0, -0.55, -2.2], "rot": [0, 84, 0], "motion": {"type": "shuttle", "axis": [0, 1, 0], "amplitude": 0.05, "period": 4.1}}
     ]},
     "dirt_patch": {"kind": "prop", "footprint": [10.0, 7.0], "height": 0.1, "note": "beaten earth under a yard", "parts": [
       {"model": "inc_dirt_patch"}
