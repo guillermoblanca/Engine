@@ -139,6 +139,49 @@ namespace GB::Incremental
 		std::vector<StationStep> Steps;
 	};
 
+	// hands.json (sistema-golpes.md): the strike model, the tools, what can be struck, planting, cutting and the hand perks.
+	struct Tool
+	{
+		std::string Id, Element, CraftAt;   // Element: what is held in the hand ("" = the bare hands); CraftAt: the station it is made at
+		float Damage = 1.0f;
+		std::map<std::string, int> CraftCost;
+	};
+
+	struct NodeRule
+	{
+		std::string Element, Material;      // Material: the sound and the chips ("wood", "stone", "clay", "metal")
+		float Health = 1.0f;
+		std::map<std::string, int> Yield;
+		bool Plant = false, Respawn = false;
+	};
+
+	struct Perk
+	{
+		std::string Id, Branch, Resource;
+		int Cost = 1;                        // level I
+		std::map<std::string, float> Effects;   // per level: damage, speed, crit, carryLog, carryPlank, seed
+	};
+
+	struct Hands
+	{
+		float HitSeconds = 0.45f, CritMultiplier = 3.0f, Reach = 2.6f, CarrySpeed = 3.2f, FallSeconds = 1.3f;
+		std::vector<Tool> Tools;
+		std::vector<NodeRule> Nodes;
+		float SproutSeconds = 40.0f, YoungSeconds = 80.0f, PlantScale = 0.7f;
+		int PlantSeed = 1;
+		std::string CutResource = "log", CutOutput = "plank";
+		int PlanksPerLog = 3;
+		std::map<std::string, int> PlanksPerHit;   // station element -> planks per strike
+		int PerkLevels = 5;
+		float PerkCostGrowth = 3.0f, TradeOwn = 0.75f, TradeOther = 1.5f, CritCap = 0.3f;
+		std::vector<std::string> Branches;
+		std::vector<Perk> Perks;
+
+		const Tool* FindTool(const std::string& id) const;
+		const NodeRule* FindNode(const std::string& element) const;
+		const Perk* FindPerk(const std::string& id) const;
+	};
+
 	struct Content
 	{
 		IslandDesc Island;
@@ -146,6 +189,7 @@ namespace GB::Incremental
 		Economy Econ;
 		std::vector<Machine> Machines;
 		std::vector<Station> Stations;
+		Hands Hand;                                   // hands.json
 		std::map<std::string, Element> Elements;      // elements.json
 		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
 		std::vector<Placement> Layout;                // layout.json

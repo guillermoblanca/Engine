@@ -28,17 +28,28 @@
     "#6E4B32": "Tierra labrada (3.2: campo de trigo)",
     "#7A3B26": "Veta de hierro (3.2: hierro rojizo oscuro)",
     "#B9BDC0": "Estano (3.2: gris claro)",
-    "#5E6E80": "Silex (3.2: gris azulado)"
+    "#5E6E80": "Silex (3.2: gris azulado)",
+    "#C68E6A": "Piel (la mano en primera persona)"
   },
   "elements": {
-    "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: chopped whole, it splits into 3 logs", "parts": [
+    "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)", "parts": [
       {"model": "inc_pine"}
     ]},
-    "pine_felled": {"kind": "node", "footprint": [3, 2], "height": 0.5, "note": "a pine just felled: its stump and the 3 logs it split into", "parts": [
+    "pine_felled": {"kind": "node", "footprint": [3, 2], "height": 0.5, "note": "a pine just felled: its stump and its log", "parts": [
       {"model": "inc_stump", "pos": [1.2, 0, 0]},
-      {"model": "inc_log", "pos": [-0.3, 0, -0.5], "rot": [0, 80, 0]},
-      {"model": "inc_log", "pos": [-0.6, 0, 0.3], "rot": [0, 95, 0]},
-      {"model": "inc_log", "pos": [0.4, 0, 0.6], "rot": [0, 70, 0]}
+      {"model": "inc_log", "pos": [-0.3, 0, -0.5], "rot": [0, 80, 0]}
+    ]},
+    "pine_stump": {"kind": "node", "footprint": [1, 1], "height": 0.4, "note": "what a felled pine leaves: plant a seed on it", "parts": [
+      {"model": "inc_stump"}
+    ]},
+    "pine_sprout": {"kind": "node", "footprint": [1, 1], "height": 0.5, "note": "a planted seed (hands.json plant)", "parts": [
+      {"model": "inc_pine_sprout"}
+    ]},
+    "pine_young": {"kind": "node", "footprint": [1, 1], "height": 2.2, "obstacle": 0.2, "note": "growing, not yet to be felled", "parts": [
+      {"model": "inc_pine_young"}
+    ]},
+    "log_lying": {"kind": "node", "footprint": [1.4, 0.4], "height": 0.3, "note": "the log of a felled pine, waiting to be carried down", "parts": [
+      {"model": "inc_log"}
     ]},
     "olive": {"kind": "node", "footprint": [3, 3], "height": 3.2, "obstacle": 0.3, "parts": [
       {"model": "inc_olive"}

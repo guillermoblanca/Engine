@@ -391,6 +391,7 @@ gb_test(settle settle_test.cpp POOL GBWorldGenTests LINK GB::WorldGen LABELS rap
 # La isla que se hace sola (branch incremental): its content and island template, CPU only plus the visuals reader of GB::Render.
 if(TARGET IncrementalCore)
     gb_test(incremental_data incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
+gb_test(incremental_loop incremental_loop_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 endif()
 gb_test_write_pool_mains()   # (after the last gb_test of a pool)
 

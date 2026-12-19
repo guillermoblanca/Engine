@@ -2,17 +2,38 @@
 from common import P, M, part, E, wheel_parts
 
 MODELS = {
-    "inc_pine": M("stone pine (pino pinonero): leaning trunk of 5 m, an umbrella crown of three flattened blobs. Footprint 1x1 m, origin at the base.", [
-        P("Trunk", "cylinder", "inc_pine_bark", rot=(0, 0, 8), size=(0.38, 5.0, 0.24), sides=9, bend=0.12),
-        P("Branch", "cylinder", "inc_pine_bark", (-0.55, 3.9, 0), (0.14, 1.4, 0.08), (0, 0, 38), sides=7),
-        P("Crown", "blob", "inc_pine_crown", (-0.75, 5.15, 0), (2.1, 0.55, 2.1), detail=2, rough=0.25),
-        P("Crown Side", "blob", "inc_pine_crown", (-0.75, 5.0, 0), (1.15, 0.45, 1.15), count=3, radius=1.6, detail=2, rough=0.3, jitter=0.4),
+    "inc_pine": M("stone pine (pino pinonero): a leaning trunk of 5 m with presence, two branches, a thick umbrella crown (a wide top and a ring of lobes under it). Footprint 1x1 m, origin at the base.", [
+        P("Trunk", "cylinder", "inc_pine_bark", rot=(0, 0, 8), size=(0.55, 5.0, 0.32), sides=10, bend=0.12),
+        P("Branch", "cylinder", "inc_pine_bark", (-0.55, 3.8, 0), (0.2, 1.6, 0.1), (0, 0, 40), sides=7),
+        P("Branch Back", "cylinder", "inc_pine_bark", (-0.6, 4.0, 0), (0.16, 1.3, 0.08), (35, 0, -25), sides=7),
+        P("Crown", "blob", "inc_pine_crown", (-0.75, 5.35, 0), (2.7, 0.95, 2.6), detail=2, rough=0.25),
+        P("Crown Side", "blob", "inc_pine_crown", (-0.75, 5.0, 0), (1.5, 0.75, 1.5), count=5, radius=1.9, detail=2, rough=0.3, jitter=0.4),
+    ]),
+    "inc_pine_sprout": M("a planted pine seed: a thin stem with a tuft of needles, 0.5 m.", [
+        P("Stem", "cylinder", "inc_pine_bark", size=(0.05, 0.4, 0.03), sides=6),
+        P("Tuft", "blob", "inc_pine_crown", (0, 0.42, 0), (0.22, 0.16, 0.22), detail=1, rough=0.3),
+    ]),
+    "inc_pine_young": M("a young pine, 2 m: not yet to be felled, a small umbrella starting.", [
+        P("Trunk", "cylinder", "inc_pine_bark", size=(0.16, 1.7, 0.1), sides=7, bend=0.08),
+        P("Crown", "blob", "inc_pine_crown", (0, 1.8, 0), (0.95, 0.5, 0.95), detail=2, rough=0.3),
+        P("Crown Side", "blob", "inc_pine_crown", (0, 1.6, 0), (0.5, 0.35, 0.5), count=3, radius=0.6, detail=1, rough=0.3, jitter=0.3),
+    ]),
+    "inc_hand": M("the player's hand in first person (instrucciones 6: a rigid piece, animated by curves): a forearm and a fist, origin at the wrist, the fist toward -Z.", [
+        P("Forearm", "cylinder", "inc_skin", (0, 0, 0.32), (0.085, 0.36, 0.07), (90, 0, 0), sides=8),
+        P("Fist", "box", "inc_skin", (0, 0.0, -0.06), (0.1, 0.09, 0.12)),
+        P("Thumb", "box", "inc_skin", (-0.055, 0.025, -0.07), (0.03, 0.03, 0.08)),
+    ]),
+    "inc_chip_wood": M("a wood chip flying off a strike.", [
+        P("Chip", "box", "inc_wood", size=(0.07, 0.025, 0.04)),
+    ]),
+    "inc_chip_stone": M("a stone chip flying off a strike.", [
+        P("Chip", "box", "inc_flint", size=(0.05, 0.04, 0.05)),
     ]),
     "inc_stump": M("a felled pine's stump with its cut face up.", [
         P("Stump", "cylinder", "inc_pine_bark", size=(0.42, 0.38, 0.38), sides=9),
         P("Cut", "cylinder", "inc_wood", (0, 0.38, 0), (0.36, 0.02, 0.36), sides=9),
     ]),
-    "inc_log": M("one log of 1.4 m lying along Z, light end grain at both ends (what a felled pine splits into: 3 of them).", [
+    "inc_log": M("one log of 1.4 m lying along Z, light end grain at both ends (a felled pine gives one).", [
         P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
         P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
     ]),
@@ -128,8 +149,12 @@ MODELS = {
 SHUTTLE = {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.9}
 
 ELEMENTS = {
-    "pine": E("node", [1, 1], 6.0, [part("inc_pine")], obstacle=0.35, note="the protagonist tree: chopped whole, it splits into 3 logs"),
-    "pine_felled": E("node", [3, 2], 0.5, [part("inc_stump", (1.2, 0, 0)), part("inc_log", (-0.3, 0, -0.5), (0, 80, 0)), part("inc_log", (-0.6, 0, 0.3), (0, 95, 0)), part("inc_log", (0.4, 0, 0.6), (0, 70, 0))], note="a pine just felled: its stump and the 3 logs it split into"),
+    "pine": E("node", [1, 1], 6.0, [part("inc_pine")], obstacle=0.35, note="the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)"),
+    "pine_felled": E("node", [3, 2], 0.5, [part("inc_stump", (1.2, 0, 0)), part("inc_log", (-0.3, 0, -0.5), (0, 80, 0))], note="a pine just felled: its stump and its log"),
+    "pine_stump": E("node", [1, 1], 0.4, [part("inc_stump")], note="what a felled pine leaves: plant a seed on it"),
+    "pine_sprout": E("node", [1, 1], 0.5, [part("inc_pine_sprout")], note="a planted seed (hands.json plant)"),
+    "pine_young": E("node", [1, 1], 2.2, [part("inc_pine_young")], obstacle=0.2, note="growing, not yet to be felled"),
+    "log_lying": E("node", [1.4, 0.4], 0.3, [part("inc_log")], note="the log of a felled pine, waiting to be carried down"),
     "olive": E("node", [3, 3], 3.2, [part("inc_olive")], obstacle=0.3),
     "cypress": E("node", [1, 1], 6.1, [part("inc_cypress")], obstacle=0.3),
     "shrub": E("node", [1.5, 1.5], 0.8, [part("inc_shrub")]),

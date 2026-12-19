@@ -39,12 +39,30 @@ cmake --build build --config Release --target Incremental
 
 | Tecla | Acción |
 |---|---|
-| WASD | Andar |
+| WASD | Andar (cargando un tronco vas a 3,2 m/s, también corriendo) |
 | Shift | Correr |
 | Espacio | Saltar |
 | Ratón | Mirar |
-| Esc | Pausa |
+| Clic izquierdo | Golpear lo que miras: talar, picar, cortar en el banco. Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
+| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, entregar en el solar, hacer la herramienta, dejar los troncos en la pila o el banco |
+| Tab | Mejoras de mano (perks) |
+| Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
+
+### El bucle inicial (paso 2)
+
+1. Sube la cuesta a los arbolitos y tala un pino: 10 golpes a manos. Cae entero, deja su tronco en el suelo, una semilla y el tocón.
+2. Carga el tronco (E) y bájalo al solar del banco de trabajo, junto a la casa (el rombo con su nombre lo marca desde lejos). Tres troncos lo
+   levantan.
+3. Pica la roca de sílex de la cuesta (3 golpes) y haz el hacha de sílex en el banco (E): el pino pasa a 3 golpes.
+4. Deja los troncos en el banco o en la pila y córtalos a golpes: 1 tablón por golpe, 3 por tronco.
+5. Entrega 10 tablones en el solar del banco mejorado (2 tablones por golpe) y 60 en el del cobertizo, que crece por fases.
+6. Planta las semillas en los tocones: brote, pino joven y adulto en 2 minutos. Nada rebrota solo, y la repisa tiene 16 pinos para unos 27
+   troncos.
+7. Con Tab compras mejoras de mano con tablones. Cada fila dice cuántos golpes o segundos te ahorra antes de comprar, y la primera rama que
+   compras es tu oficio (-25 % en ella, +50 % en las otras).
+
+El paso 3 (hito 1, bosque, sierra y canal) aún no está: con el cobertizo terminado el bucle de esta versión acaba.
 
 Opciones:
 
@@ -55,6 +73,9 @@ Opciones:
 | `--quality=low\|medium\|high` | Calidad del render |
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
+| `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
+| `--state=felling\|bench\|panel` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados y un tronco a cuestas; los bancos hechos y el hacha de sílex; el panel de mejoras abierto |
+| `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
 | `--time=segundos` | Las piezas móviles empiezan con ese adelanto en su ciclo (la pose de una captura) |
@@ -85,6 +106,7 @@ Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina
 | `economy.json` | Curva de costes (×1,12), los cinco hitos y sus precios (90 tablones, 300 tejas, 750 monedas, 4.000 monedas + 50 lingotes, 20.000 monedas + 30 bloques), mejoras de velocidad, prestigio, progreso offline (8 h al 60 %), cuánto se lleva encima, metas cercanas y ritmos objetivo |
 | `machines.json` | Las 14 automatizaciones: edad, capa, trabajo manual que quitan y coste |
 | `stations.json` | Las estaciones manuales y sus pasos (como mucho 3; el acuñado, 4) |
+| `hands.json` | El modelo de golpes (`sistema-golpes.md`): ritmo, crítico, alcance, velocidad cargando, daño de cada herramienta y dónde se hace, salud y rendimiento de cada nodo, plantar (tiempos de brote y de pino joven), cortar (tablones por tronco y por golpe en cada banco) y los perks de mano con sus ramas, niveles, coste y oficio |
 | `visuals_incremental.json` | Los modelos de primitivas (caja, cilindro, blob, brizna), en el formato de `assets/data/visuals.json`, con ids `inc_*` y la paleta en RGB lineal. Una pieza móvil es un modelo propio construido alrededor de su pivote |
 | `elements.json` | La paleta (hex y nombre) y los elementos: tipo, huella, altura, obstáculo y sus partes; una parte con `motion` se mueve (giro, vaivén, martillo, prensa, deslizamiento, fuelle, llama) |
 | `layout.json` | Dónde está cada elemento, por zona y en coordenadas del plano. Lo genera `Incremental/tools/phase1_models/build.py` desde `isla_v2.py`; las cuevas y los pasos de hito los coloca `island.json` |
@@ -110,8 +132,10 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/IncrementalData.*` | Carga y comprobación del contenido. CPU, biblioteca `IncrementalCore` |
 | `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
 | `Incremental/src/IslandShape.*` | La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
-| `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona y HUD |
+| `Incremental/src/Game.*` | Las reglas del bucle manual: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks. CPU y sin azar propio (quien llama pasa las tiradas) |
+| `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras |
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
+| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta el cobertizo: golpes por pino según herramienta y perks, la curva de la primera hora (30 / 3 / 22 / 100 golpes), que los pinos de la repisa y su replantado bastan, el precio de los perks y el oficio. Etiqueta `rapido` |
 
 Para lanzar ese test solo: `ctest -C Release -R incremental_data`, o a mano `GBRenderTests incremental_data`.

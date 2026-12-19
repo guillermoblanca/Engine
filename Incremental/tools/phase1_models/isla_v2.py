@@ -111,10 +111,10 @@ LAYOUT_V2 = [
     # the house terrace (2 m): the house (branches, age 1), the workbench and the saw bench beside it, the log pile and the plank pile
     ("house_branches", "casa", -8.5, -5.0, -60, 1.0),
     ("workbench", "casa", 3.2, -6.0, 180, 1.0),
-    ("saw_bench", "casa", -4.5, -9.0, -80, 1.0),
+    ("better_saw_bench", "casa", -4.5, -9.0, -80, 1.0),
     ("log_pile", "casa", -1.5, -9.8, -90, 1.0, 0.0),
     ("plank_pile", "casa", -8.0, -9.5, -90, 1.0, 0.0),
-    ("pile_marker", "casa", -2.5, -3.0, -90, 1.0),
+    ("shed", "casa", -4.5, -1.8, -90, 1.0),
     # Z1 the slope: flint on the first landing, the clay gully on the second (antesala of the cave), limestone along the zigzag
     ("flint_vein", "cuesta", 13.0, -1.5, 160, 0.7),
     ("clay_pit", "cuesta", -1.5, 7.5, -20, 0.75),

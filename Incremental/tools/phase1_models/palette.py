@@ -37,6 +37,7 @@ PALETTE = {
     "#7A3B26": "Veta de hierro (3.2: hierro rojizo oscuro)",
     "#B9BDC0": "Estano (3.2: gris claro)",
     "#5E6E80": "Silex (3.2: gris azulado)",
+    "#C68E6A": "Piel (la mano en primera persona)",
 }
 
 def mat(hexv, **kw):
@@ -74,4 +75,5 @@ MATERIALS = {
     "inc_hollow":     mat("#2B2622", roughness=1.0),
     "inc_leather":    mat("#6B4A32", roughness=0.8),
     "inc_tilled":     mat("#6E4B32", roughness=1.0),
+    "inc_skin":       mat("#C68E6A", roughness=0.7),
 }

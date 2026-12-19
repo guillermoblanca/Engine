@@ -7,7 +7,46 @@
     "Logs": "Troncos",
     "Planks": "Tablones",
     "Paused": "Pausa",
-    "Esc: resume  -  Q: quit": "Esc: seguir  -  Q: salir"
+    "Esc: resume  -  Q: quit": "Esc: seguir  -  Q: salir",
+    "Seeds": "Semillas",
+    "Flint": "Sílex",
+    "1 strike": "1 golpe",
+    "{0} strikes": "{0} golpes",
+    "[click] fell": "[clic] talar",
+    "[click] strike": "[clic] golpear",
+    "[E] carry the log": "[E] cargar el tronco",
+    "Your arms are full: take it down first": "Llevas las manos llenas: baja antes el que llevas",
+    "[E] plant a seed ({0} left)": "[E] plantar una semilla (te quedan {0})",
+    "No seeds: fell a pine": "Sin semillas: tala un pino",
+    "Grown in {0} s": "Adulto en {0} s",
+    "Site: after {0}": "Solar: después de {0}",
+    "[E] deliver": "[E] entregar",
+    "Bring {0}": "Trae {0}",
+    "[E] make: {0}": "[E] hacer: {0}",
+    "[click] cut: {0} a strike": "[clic] cortar: {0} por golpe",
+    "No logs to cut: bring one": "Sin troncos que cortar: trae uno",
+    "[E] drop the logs": "[E] dejar los troncos",
+    "{0} on the bench": "{0} en el banco",
+    "Carrying {0}/{1} {2}": "Llevas {0}/{1} {2}",
+    "WASD walk - Shift run - click strike - E use - Tab upgrades - Esc pause": "WASD andar - Shift correr - clic golpear - E usar - Tab mejoras - Esc pausa",
+    "The shed is built: hito 1 and the forest come next": "Cobertizo terminado: lo siguiente es el hito 1 y el bosque",
+    "!x3!": "¡x3!",
+    "Planted": "Plantado",
+    "Made: {0}": "Hecho: {0}",
+    "Built: {0}!": "¡Construido: {0}!",
+    "Hand upgrades": "Mejoras de mano",
+    "The first branch you buy becomes your trade: -{0} % in it, +{1} % in the others.": "La primera rama que compres será tu oficio: -{0} % en ella, +{1} % en las otras.",
+    "Your trade: {0} (this branch -{1} %, the others +{2} %).": "Tu oficio: {0} (esta rama -{1} %, las otras +{2} %).",
+    "Strikes per pine: {0} -> {1}": "Golpes por pino: {0} -> {1}",
+    "damage {0} -> {1}": "daño {0} -> {1}",
+    "Time per strike: {0} s -> {1} s": "Tiempo por golpe: {0} s -> {1} s",
+    "x3 strike: {0} % -> {1} %": "Golpe x3: {0} % -> {1} %",
+    "Logs on the shoulder: {0} -> {1}": "Troncos a cuestas: {0} -> {1}",
+    "Seeds per pine: {0} -> {1}": "Semillas por pino: {0} -> {1}",
+    "level {0}/{1}": "nivel {0}/{1}",
+    "Maxed": "Al máximo",
+    "Buy ({0} {1})": "Comprar ({0} {1})",
+    "Tab or Esc: close": "Tab o Esc: cerrar"
   },
   "names": {
     "goal": {
@@ -24,7 +63,11 @@
       "coin": "monedas",
       "block": "bloques",
       "iron": "hierro",
-      "glass": "cristal"
+      "glass": "cristal",
+      "seed": "semillas",
+      "flint": "sílex",
+      "clay": "arcilla",
+      "ore": "mineral de cobre"
     },
     "element": {
       "pine": "Pino piñonero",
@@ -102,7 +145,41 @@
       "ruin_lighthouse": "Faro en ruinas",
       "well": "Pozo",
       "bench_top": "Banco",
-      "boat": "Barca"
+      "boat": "Barca",
+      "pine_stump": "Tocón",
+      "pine_sprout": "Brote de pino",
+      "pine_young": "Pino joven",
+      "log_lying": "Tronco"
+    },
+    "resource1": {
+      "log": "tronco",
+      "plank": "tablón",
+      "seed": "semilla",
+      "flint": "sílex",
+      "tile": "teja",
+      "coin": "moneda",
+      "block": "bloque"
+    },
+    "tool": {
+      "hands": "Manos",
+      "flint": "Hacha de sílex",
+      "copper": "Hacha de cobre",
+      "bronze": "Sierra de bronce",
+      "iron": "Hacha de hierro",
+      "glass": "Herramienta de cristal"
+    },
+    "branch": {
+      "strength": "Fuerza bruta",
+      "rhythm": "Ritmo",
+      "mastery": "Maestría"
+    },
+    "perk": {
+      "house_edge": "Filo de la casa",
+      "weighted_handle": "Mango lastrado",
+      "woodcutter": "Hombro de leñador",
+      "esparto_gloves": "Guantes de esparto",
+      "keen_ear": "Oído fino",
+      "grateful_seed": "Semilla agradecida"
     }
   }
 }

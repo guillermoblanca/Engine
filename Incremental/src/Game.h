@@ -1,0 +1,132 @@
+#pragma once
+#include "IncrementalData.h"
+#include <map>
+#include <string>
+#include <vector>
+
+// La isla que se hace sola: the rules of the manual loop (sistema-golpes.md; instrucciones 2026-12-18 sections 4 and 7). Strike a pine until it
+// falls, carry its log down, cut it at the bench a strike per plank, deliver to the goal's site (workbench, improved bench, shed...), plant the
+// seed on the stump, buy hand perks. CPU only and without randomness of its own (the caller passes the rolls): the app plays it, the tests
+// script it. Every number comes from hands.json and economy.json.
+namespace GB::Incremental
+{
+	enum class NodeState
+	{
+		Standing,   // can be struck
+		Falling,    // the finishing strike was given; it falls for FallSeconds
+		Fallen,     // lying: its logs wait to be picked up
+		Stump,      // nothing left but the stump: a seed can be planted
+		Sprout,     // planted, growing
+		Young       // growing, not yet to be felled
+	};
+
+	struct NodeInstance
+	{
+		const NodeRule* Rule = nullptr;
+		std::string Element, Zone;
+		glm::vec2 At{ 0.0f };    // world X, Z
+		float Yaw = 0.0f, Scale = 1.0f;   // degrees
+		float Health = 0.0f;
+		NodeState State = NodeState::Standing;
+		float Timer = 0.0f;      // falling: seconds left; sprout and young: seconds in the stage
+		int Lying = 0;           // logs on the ground after the fall
+		float FallYaw = 0.0f;    // world direction (radians, the camera's yaw convention) it falls toward; set by the caller
+		float Shake = 0.0f;      // seconds of the last strike's shake left (the app's feedback)
+	};
+
+	// A goal's site (economy.json goals): stakes until the goal's resource is delivered, then the building (and a station when it cuts).
+	struct SiteInstance
+	{
+		const Goal* Target = nullptr;
+		const Element* Def = nullptr;
+		glm::vec2 At{ 0.0f };
+		float Yaw = 0.0f;
+		int Delivered = 0;
+		bool Built = false;
+	};
+
+	struct HandStats
+	{
+		float Damage = 1.0f;       // per strike
+		float Interval = 0.45f;    // seconds between strikes
+		float Crit = 0.0f;         // chance of a x CritMultiplier strike
+		float Seed = 0.0f;         // chance (above 1: certain) of one more seed per pine
+		int CarryLog = 1, CarryPlank = 5;
+	};
+
+	struct StrikeResult
+	{
+		bool Struck = false, Crit = false, Finished = false;
+		float Damage = 0.0f;
+		std::map<std::string, int> Gained;   // into the stock (seeds, flint, planks); a felled pine's logs lie on the ground instead
+	};
+
+	struct PerkOffer
+	{
+		const Perk* Def = nullptr;
+		int Level = 0;        // bought so far
+		int Cost = 0;         // of the next level (trade discount or surcharge included)
+		bool Maxed = false, Affordable = false;
+	};
+
+	class Game
+	{
+	public:
+		// The island's interactive things from the placements: every element with a node rule is a node, every goal's building a site.
+		void Start(const Content& content, const std::vector<Placement>& placements);
+
+		HandStats Stats() const { return StatsWith("", 0); }
+		// The stats with `extra` more levels of `perk` (the panel's "before -> after").
+		HandStats StatsWith(const std::string& perk, int extra) const;
+		int StrikesFor(float health, const HandStats& s) const;
+		int StrikesLeft(const NodeInstance& n) const { return StrikesFor(n.Health, Stats()); }
+		// Strikes to fell a full node of `element` with the stats (the panel's "Golpes por pino: 3 -> 2").
+		int StrikesToFell(const std::string& element, const HandStats& s) const;
+
+		bool CanStrike(int node) const;
+		// critRoll and seedRoll in [0, 1)
+		StrikeResult Strike(int node, float critRoll, float seedRoll);
+		// A station that cuts (hands.json cutting): a strike takes planksPerHit planks from the log on the bench, placing a carried or a
+		// stocked log when the bench is empty.
+		bool CanCut(int site) const;
+		StrikeResult Cut(int site, float critRoll);
+
+		bool CanPickUp(int node) const;
+		int PickUp(int node);          // logs taken from the fallen node into the arms
+		int Drop();                    // the carried logs onto the home pile
+		bool CanDeliver(int site) const;
+		int Deliver(int site);         // the goal's resource, from the arms first and then the stock
+		bool CanPlant(int node) const;
+		bool Plant(int node);
+		bool CanCraft(const std::string& tool, int site) const;   // at that site's station, with what it costs
+		bool Craft(const std::string& tool, int site);
+		// The tool made at `site` that is better than the one in hand ("" none).
+		std::string CraftableAt(int site) const;
+
+		PerkOffer Offer(const std::string& perk) const;
+		bool Buy(const std::string& perk);
+
+		void Tick(float dt);
+
+		const SiteInstance* CurrentSite() const;   // the first goal not yet built
+		int CurrentSiteIndex() const;
+		bool GoalsDone(size_t count) const;        // the first `count` goals built
+		const Tool& HeldTool() const;
+		int Count(const std::string& resource) const;
+
+		// state (public: the app draws it and the tests look at it)
+		const Content* Data = nullptr;
+		std::map<std::string, int> Stock;      // the home piles and the pockets (seeds, flint)
+		int CarriedLogs = 0;
+		int OnBench = 0;                        // planks left in the log on the bench
+		std::string ToolId = "hands";
+		std::map<std::string, int> PerkLevel;
+		std::string Trade;                      // the branch of the first perk bought (sistema-golpes.md 3)
+		std::vector<NodeInstance> Nodes;
+		std::vector<SiteInstance> Sites;
+		int TotalStrikes = 0;
+		float Clock = 0.0f;
+	};
+
+	const char* NodeStateName(NodeState s);
+}

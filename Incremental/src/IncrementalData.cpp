@@ -99,6 +99,24 @@ namespace GB::Incremental
 		return PrestigeBase + PrestigeK * static_cast<float>(std::sqrt(coinsThisRun / PrestigeCoinsDivisor));
 	}
 
+	const Tool* Hands::FindTool(const std::string& id) const
+	{
+		for (const Tool& t : Tools) if (t.Id == id) return &t;
+		return nullptr;
+	}
+
+	const NodeRule* Hands::FindNode(const std::string& element) const
+	{
+		for (const NodeRule& n : Nodes) if (n.Element == element) return &n;
+		return nullptr;
+	}
+
+	const Perk* Hands::FindPerk(const std::string& id) const
+	{
+		for (const Perk& p : Perks) if (p.Id == id) return &p;
+		return nullptr;
+	}
+
 	std::string Content::Load(const std::string& dir)
 	{
 		*this = Content{};
@@ -236,6 +254,78 @@ namespace GB::Incremental
 				mc.Repeatable = m.value("repeatable", false);
 				if (const auto c = m.find("cost"); c != m.end()) mc.Cost = ReadCounts(*c);
 				Machines.push_back(std::move(mc));
+			}
+
+			if (std::string e = ReadJson(dir + "/hands.json", j); !e.empty()) return e;
+			{
+				Hands& h = Hand;
+				h.HitSeconds = j.value("hitSeconds", 0.45f);
+				h.CritMultiplier = j.value("critMultiplier", 3.0f);
+				h.Reach = j.value("reach", 2.6f);
+				h.CarrySpeed = j.value("carrySpeed", 3.2f);
+				h.FallSeconds = j.value("fallSeconds", 1.3f);
+				for (const Json& t : j.value("tools", Json::array()))
+				{
+					Tool tool;
+					tool.Id = t.value("id", "");
+					tool.Element = t.value("element", "");
+					tool.Damage = t.value("damage", 1.0f);
+					if (const auto c = t.find("craft"); c != t.end() && c->is_object())
+					{
+						tool.CraftAt = c->value("at", "");
+						if (const auto cost = c->find("cost"); cost != c->end()) tool.CraftCost = ReadCounts(*cost);
+					}
+					h.Tools.push_back(std::move(tool));
+				}
+				for (const Json& n : j.value("nodes", Json::array()))
+				{
+					NodeRule node;
+					node.Element = n.value("element", "");
+					node.Material = n.value("material", "wood");
+					node.Health = n.value("health", 1.0f);
+					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
+					node.Plant = n.value("plant", false);
+					node.Respawn = n.value("respawn", false);
+					h.Nodes.push_back(std::move(node));
+				}
+				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
+				{
+					h.SproutSeconds = p->value("sproutSeconds", 40.0f);
+					h.YoungSeconds = p->value("youngSeconds", 80.0f);
+					h.PlantScale = p->value("scale", 0.7f);
+					h.PlantSeed = p->value("seed", 1);
+				}
+				if (const auto c = j.find("cutting"); c != j.end() && c->is_object())
+				{
+					h.CutResource = c->value("resource", "log");
+					h.CutOutput = c->value("output", "plank");
+					h.PlanksPerLog = c->value("planksPerLog", 3);
+					if (const auto pp = c->find("planksPerHit"); pp != c->end()) h.PlanksPerHit = ReadCounts(*pp);
+				}
+				if (const auto p = j.find("perks"); p != j.end() && p->is_object())
+				{
+					h.PerkLevels = p->value("levels", 5);
+					h.PerkCostGrowth = p->value("costGrowth", 3.0f);
+					h.CritCap = p->value("critCap", 0.3f);
+					if (const auto t = p->find("trade"); t != p->end() && t->is_object())
+					{
+						h.TradeOwn = t->value("own", 0.75f);
+						h.TradeOther = t->value("other", 1.5f);
+					}
+					for (const Json& b : p->value("branches", Json::array())) h.Branches.push_back(b.get<std::string>());
+					for (const Json& pj : p->value("list", Json::array()))
+					{
+						Perk perk;
+						perk.Id = pj.value("id", "");
+						perk.Branch = pj.value("branch", "");
+						perk.Resource = pj.value("resource", "");
+						perk.Cost = pj.value("cost", 1);
+						if (const auto e = pj.find("effects"); e != pj.end() && e->is_object())
+							for (const auto& [k, v] : e->items())
+								if (v.is_number()) perk.Effects[k] = v.get<float>();
+						h.Perks.push_back(std::move(perk));
+					}
+				}
 			}
 
 			if (std::string e = ReadJson(dir + "/stations.json", j); !e.empty()) return e;
@@ -397,6 +487,44 @@ namespace GB::Incremental
 			const float out = z->Outside(WorldToPlan(p.X, p.Z));
 			if (out > 6.0f) return "layout.json: " + p.Element + " stands " + std::to_string(out) + " m outside its zone " + p.Zone;
 		}
+
+		// hands.json
+		const Hands& h = Hand;
+		if (h.HitSeconds <= 0.0f || h.CritMultiplier < 1.0f || h.Reach <= 0.0f || h.CarrySpeed <= 0.0f || h.FallSeconds < 0.0f)
+			return "hands.json: hitSeconds, reach and carrySpeed positive, critMultiplier at least 1";
+		if (!h.FindTool("hands")) return "hands.json: the bare hands are a tool (id 'hands')";
+		std::set<std::string> tools;
+		for (const Tool& t : h.Tools)
+		{
+			if (t.Id.empty() || !tools.insert(t.Id).second) return "hands.json: empty or repeated tool id '" + t.Id + "'";
+			if (t.Damage <= 0.0f) return "hands.json: tool " + t.Id + " needs a positive damage";
+			if (!t.Element.empty() && !FindElement(t.Element)) return "hands.json: tool " + t.Id + " is held as an unknown element " + t.Element;
+			if (!t.CraftAt.empty() && (!FindElement(t.CraftAt) || t.CraftCost.empty())) return "hands.json: tool " + t.Id + " is made at an unknown station or costs nothing";
+		}
+		std::set<std::string> nodes;
+		for (const NodeRule& n : h.Nodes)
+		{
+			if (!FindElement(n.Element) || !nodes.insert(n.Element).second) return "hands.json: node '" + n.Element + "' is not an element or is repeated";
+			if (n.Health <= 0.0f || n.Yield.empty()) return "hands.json: node " + n.Element + " needs health and a yield";
+		}
+		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
+		if (h.PlanksPerLog < 1 || h.PlanksPerHit.empty()) return "hands.json: cutting needs planksPerLog and the stations' planksPerHit";
+		for (const auto& [station, n] : h.PlanksPerHit)
+			if (!FindElement(station) || n < 1) return "hands.json: cutting station " + station + " is not an element or cuts nothing";
+		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.TradeOwn <= 0.0f || h.TradeOther <= 0.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
+			return "hands.json: perks need levels, costGrowth >= 1, positive trade factors and critCap in [0, 1]";
+		static const std::set<std::string> stats{ "damage", "speed", "crit", "carryLog", "carryPlank", "seed" };
+		std::set<std::string> perks;
+		for (const Perk& p : h.Perks)
+		{
+			if (p.Id.empty() || !perks.insert(p.Id).second) return "hands.json: empty or repeated perk id '" + p.Id + "'";
+			if (std::find(h.Branches.begin(), h.Branches.end(), p.Branch) == h.Branches.end()) return "hands.json: perk " + p.Id + " is in an unknown branch " + p.Branch;
+			if (p.Resource.empty() || p.Cost < 1 || p.Effects.empty()) return "hands.json: perk " + p.Id + " needs a resource, a cost and effects";
+			for (const auto& [stat, v] : p.Effects)
+				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;
+		}
+		for (const Goal& g : Econ.Goals)
+			if (!FindElement(g.Unlocks)) return "economy.json: goal " + g.Id + " builds an unknown element " + g.Unlocks;
 		return "";
 	}
 
