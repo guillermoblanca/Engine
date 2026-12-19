@@ -7,8 +7,9 @@
   "offline": { "maxHours": 8.0, "rate": 0.6 },
   "autosaveSeconds": 30.0,
   "carry": { "log": 1, "plank": 9, "coin": 10 },
-  "_sale": "the sell box by the house (propuesta-bucle-monedas.md 1, approved 2026-12-19): coins from the first pine. E at the box sells what is carried, or else all the pine nuts, or else planksPerUse planks of the pile. A plank is worth what a log is: a cut log is worth three times as much.",
-  "sale": { "element": "sell_box", "prices": { "log": 2, "plank": 2, "nut": 6 }, "planksPerUse": 5 },
+  "_sale": "the sell box (propuesta-bucle-monedas.md 1; plan-serreria 2026-12-19): coins from the first pine. E at the box sells what is carried (logs, then sawn planks), or else the first of items the stock has: perUse of it (0 = all). bonus: the perk price that counts (plank: Tablon cepillado, Ojo de comerciante; nut: Pinon tostado). The wood is worth more the more it is worked: a log 2, its 3 planks 6, planed 12.",
+  "sale": { "element": "sell_box", "prices": { "log": 2, "plank": 2, "planed": 4, "nut": 6 }, "planksPerUse": 5,
+    "items": [ { "resource": "nut", "perUse": 0, "bonus": "nut" }, { "resource": "planed", "perUse": 5, "bonus": "plank" }, { "resource": "plank", "perUse": 5, "bonus": "plank" } ] },
   "hitos": {
     "_doc": "the milestone of each age (instrucciones 2026-12-18 section 4): bought, never automatic; its work opens a pass of the climb (island.json passes) and the zones and caves whose opens names it. About 1.5x the age's goal and it never blocks: automating first is the clever way to pay it.",
     "list": [
@@ -19,13 +20,13 @@
       { "id": "hito5", "age": "iron",   "cost": { "coin": 20000, "block": 30 } }
     ]
   },
+  "_goals": "the small sawmill on the terrace (plan-serreria 2026-12-19, Guille: the house and the shed made no sense as goals): each goal is a piece of the mill, in the order the wood goes. The workbench is paid in coins, never in logs (logs are always for selling). Every goal's site stands in a zone open from the start.",
   "goals": [
-    { "id": "workbench",        "resource": "log",   "amount": 5,  "unlocks": "workbench" },
+    { "id": "workbench",        "resource": "coin",  "amount": 12, "unlocks": "workbench", "_doc": "bought with the first coins: then a log is worth 3 planks" },
     { "id": "better_saw_bench", "resource": "plank", "amount": 10, "unlocks": "better_saw_bench" },
-    { "id": "log_chute",        "resource": "plank", "amount": 20, "unlocks": "log_chute", "_doc": "the first automation built (propuesta-mejoras-mano.md 2, GDD: minute 12-18): logs dropped at its mouth on the shelf roll down to the log pile" },
-    { "id": "house_repair",     "resource": "plank", "amount": 30, "unlocks": "house_wood", "replaces": "house_branches", "_doc": "the house of branches becomes a house of planks on the same spot; its tool wall lets the axe be made at the workbench" },
-    { "id": "shed",             "resource": "plank", "amount": 60, "unlocks": "shed" },
-    { "id": "water_saw",        "resource": "plank", "amount": 40, "unlocks": "water_saw" },
+    { "id": "log_chute",        "resource": "plank", "amount": 20, "unlocks": "log_chute", "_doc": "the first automation built (GDD: minute 12-18): logs dropped at its mouth on the shelf roll down to the log pile" },
+    { "id": "planer",           "resource": "plank", "amount": 30, "unlocks": "planer", "_doc": "planes planks: a planed plank sells for twice a plank" },
+    { "id": "water_saw",        "resource": "plank", "amount": 45, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes). Moved from the forest to the terrace's edge by the stream (plan-serreria 2026-12-19)" },
     { "id": "log_flume",        "resource": "plank", "amount": 80, "unlocks": "log_flume" }
   ],
   "targets": {

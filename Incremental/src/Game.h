@@ -43,6 +43,7 @@ namespace GB::Incremental
 		glm::vec2 At{ 0.0f };
 		float Yaw = 0.0f;
 		int Delivered = 0;
+		int Loaded = 0;      // a station's work in hand: what is left of the input on it
 		bool Built = false;
 	};
 
@@ -126,7 +127,9 @@ namespace GB::Incremental
 		// The log chute: the carried logs into its mouth; they reach the log pile after ChuteSeconds.
 		bool CanChute(int site) const;
 		int Chute(int site);
-		// A station that cuts (hands.json cutting): a strike takes planksPerHit planks from the log on the bench, placing a carried or a
+		// The box: what a use of it sells (resource, count; "" nothing).
+		std::pair<std::string, int> SaleLot() const;
+		// A station of the mill (hands.json recipes): a strike takes perHit of the output from the input on it, placing a carried or a
 		// stocked log when the bench is empty.
 		bool CanCut(int site) const;
 		StrikeResult Cut(int site, float critRoll);
@@ -168,7 +171,8 @@ namespace GB::Incremental
 		int CarriedLogs = 0;
 		int CarriedPlanks = 0;                     // sawn where the pine fell
 		std::set<std::string> Owned{ "hands" };    // the tools made (kept)
-		int OnBench = 0;                        // planks left in the log on the bench
+		std::map<std::string, float> AutoTimer;  // the built goals that work alone: seconds to the next piece
+		int AutoWorked = 0;
 		std::string ToolId = "hands";
 		std::map<std::string, int> PerkLevel;
 		std::vector<NodeInstance> Nodes;

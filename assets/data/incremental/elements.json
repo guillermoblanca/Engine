@@ -38,6 +38,9 @@
     "pine_big": {"kind": "node", "footprint": [1.4, 1.4], "height": 8.0, "obstacle": 0.5, "note": "a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest", "parts": [
       {"model": "inc_pine"}
     ]},
+    "planer": {"kind": "station", "footprint": [2.4, 0.9], "height": 1.1, "obstacle": 0.7, "note": "the planer of the mill: a long bench where planks are planed (hands.json recipes)", "parts": [
+      {"model": "inc_planer"}
+    ]},
     "tool_hand_saw": {"kind": "tool", "footprint": [0.2, 0.7], "height": 0.15, "note": "the hand saw, held: a wooden grip and a toothed blade", "parts": [
       {"model": "inc_hand_saw"}
     ]},

@@ -250,8 +250,9 @@ namespace GB::Incremental
 	{
 		if (site < 0 || site >= static_cast<int>(Sites.size())) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
-		if (!st.Built || !Data->Hand.PlanksPerHit.count(st.Def->Id)) return false;
-		return OnBench > 0 || CarriedLogs > 0 || Count(Data->Hand.CutResource) > 0;
+		const Hands::Recipe* rc = Data->Hand.FindRecipe(st.Def->Id);
+		if (!st.Built || !rc) return false;
+		return st.Loaded > 0 || (rc->Input == Data->Hand.CutResource && CarriedLogs > 0) || Count(rc->Input) > 0;
 	}
 
 	StrikeResult Game::Cut(int site, float critRoll)
@@ -259,23 +260,25 @@ namespace GB::Incremental
 		StrikeResult r;
 		if (!CanCut(site)) return r;
 		const Hands& h = Data->Hand;
-		if (OnBench <= 0)
+		SiteInstance& st = Sites[static_cast<size_t>(site)];
+		const Hands::Recipe& rc = *h.FindRecipe(st.Def->Id);
+		if (st.Loaded <= 0)
 		{
-			// a log onto the bench: the one in the arms first
-			if (CarriedLogs > 0) --CarriedLogs;
-			else --Stock[h.CutResource];
-			OnBench = h.PlanksPerLog;
+			// the input onto the station: a log in the arms first
+			if (rc.Input == h.CutResource && CarriedLogs > 0) --CarriedLogs;
+			else --Stock[rc.Input];
+			st.Loaded = rc.PerInput;
 		}
 		const HandStats s = Stats();
 		r.Struck = true;
 		r.Crit = critRoll < s.Crit;
-		const int per = h.PlanksPerHit.at(Sites[static_cast<size_t>(site)].Def->Id) * (r.Crit ? static_cast<int>(std::lround(h.CritMultiplier)) : 1);
-		const int planks = std::min(per, OnBench);
-		OnBench -= planks;
-		r.Damage = static_cast<float>(planks);
-		r.Finished = OnBench == 0;
-		r.Gained[h.CutOutput] = planks;
-		Stock[h.CutOutput] += planks;
+		const int per = rc.PerHit * (r.Crit ? static_cast<int>(std::lround(h.CritMultiplier)) : 1);
+		const int made = std::min(per, st.Loaded);
+		st.Loaded -= made;
+		r.Damage = static_cast<float>(made);
+		r.Finished = st.Loaded == 0;
+		r.Gained[rc.Output] = made;
+		Stock[rc.Output] += made;
 		++TotalStrikes;
 		return r;
 	}
@@ -436,14 +439,28 @@ namespace GB::Incremental
 	{
 		const Economy& ec = Data->Econ;
 		const auto price = [&](const std::string& r) { const auto it = ec.SalePrices.find(r); return it == ec.SalePrices.end() ? 0 : it->second; };
-		// Buen trato: the box pays more (rounded to the nearest coin)
-		const float sale = Stats().Sale;
-		if (CarriedLogs > 0) return static_cast<int>(std::lround(static_cast<float>(CarriedLogs * price(Data->Hand.CutResource)) * sale));
-		if (CarriedPlanks > 0) return static_cast<int>(std::lround(static_cast<float>(CarriedPlanks * price(Data->Hand.CutOutput)) * sale * Stats().PlankSale));
-		if (const int nuts = Count(Data->Hand.CrackOutput); nuts > 0 && price(Data->Hand.CrackOutput) > 0)
-			return static_cast<int>(std::lround(static_cast<float>(nuts * price(Data->Hand.CrackOutput)) * sale * Stats().NutSale));
-		// Ojo de comerciante: the planks are worth more
-		return static_cast<int>(std::lround(static_cast<float>(std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput)) * sale * Stats().PlankSale));
+		const auto [res, n] = SaleLot();
+		if (n <= 0) return 0;
+		// Buen trato: the box pays more; the planks' and the pine nuts' own perks (rounded to the nearest coin)
+		const HandStats s = Stats();
+		std::string bonus = res == Data->Hand.CutOutput ? "plank" : "";
+		for (const Economy::SaleItem& it : ec.SaleItems) if (it.Resource == res) bonus = it.Bonus;
+		const float extra = bonus == "plank" ? s.PlankSale : bonus == "nut" ? s.NutSale : 1.0f;
+		return static_cast<int>(std::lround(static_cast<float>(n * price(res)) * s.Sale * extra));
+	}
+
+	std::pair<std::string, int> Game::SaleLot() const
+	{
+		const Economy& ec = Data->Econ;
+		if (CarriedLogs > 0) return { Data->Hand.CutResource, CarriedLogs };
+		if (CarriedPlanks > 0) return { Data->Hand.CutOutput, CarriedPlanks };
+		for (const Economy::SaleItem& it : ec.SaleItems)
+		{
+			const int n = Count(it.Resource);
+			const auto pr = ec.SalePrices.find(it.Resource);
+			if (n > 0 && pr != ec.SalePrices.end() && pr->second > 0) return { it.Resource, it.PerUse > 0 ? std::min(it.PerUse, n) : n };
+		}
+		return { "", 0 };
 	}
 
 	std::map<std::string, int> Game::Sell()
@@ -451,28 +468,11 @@ namespace GB::Incremental
 		std::map<std::string, int> sold;
 		const int coins = SaleCoins();
 		if (coins <= 0) return sold;
-		const auto it = Data->Econ.SalePrices.find(Data->Hand.CrackOutput);
-		if (CarriedLogs > 0)
-		{
-			sold[Data->Hand.CutResource] = CarriedLogs;
-			CarriedLogs = 0;
-		}
-		else if (CarriedPlanks > 0)
-		{
-			sold[Data->Hand.CutOutput] = CarriedPlanks;
-			CarriedPlanks = 0;
-		}
-		else if (Count(Data->Hand.CrackOutput) > 0 && it != Data->Econ.SalePrices.end() && it->second > 0)
-		{
-			sold[Data->Hand.CrackOutput] = Count(Data->Hand.CrackOutput);
-			Stock[Data->Hand.CrackOutput] = 0;
-		}
-		else
-		{
-			const int n = std::min(Data->Econ.SalePlanks, Count(Data->Hand.CutOutput));
-			sold[Data->Hand.CutOutput] = n;
-			Stock[Data->Hand.CutOutput] -= n;
-		}
+		const auto [res, n] = SaleLot();
+		sold[res] = n;
+		if (CarriedLogs > 0) CarriedLogs = 0;
+		else if (CarriedPlanks > 0) CarriedPlanks = 0;
+		else Stock[res] -= n;
 		Stock["coin"] += coins;
 		CoinsEarned += coins;
 		return sold;
@@ -499,7 +499,7 @@ namespace GB::Incremental
 			const auto parent = PerkLevel.find(o.Def->Requires);
 			o.Locked = (parent == PerkLevel.end() ? 0 : parent->second) < o.Def->RequiresLevel;
 		}
-		if (const PerkTree* tree = h.FindTree(o.Def->Tree); tree && !tree->Tool.empty() && !Owns(tree->Tool)) o.NoTool = o.Locked = true;
+		if (const PerkTree* tree = h.FindTree(o.Def->Tree); tree && ((!tree->Tool.empty() && !Owns(tree->Tool)) || (!tree->After.empty() && !Built(tree->After)))) o.NoTool = o.Locked = true;
 		const float growth = o.Def->Growth > 0.0f ? o.Def->Growth : h.PerkCostGrowth;
 		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(growth), o.Level)));
 		o.Affordable = !o.Maxed && !o.Locked && Count(o.Def->Resource) >= o.Cost;
@@ -521,6 +521,21 @@ namespace GB::Incremental
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		const float grow = dt * stats.Grow;   // Mano verde
+		// the built goals that work alone (the water saw): a piece every Seconds while there is input
+		for (const Hands::Recipe& rc : h.AutoRecipes)
+		{
+			if (!Built(rc.Goal)) continue;
+			float& timer = AutoTimer[rc.Goal];
+			timer += dt;
+			while (timer >= rc.Seconds && Count(rc.Input) > 0)
+			{
+				timer -= rc.Seconds;
+				--Stock[rc.Input];
+				Stock[rc.Output] += rc.PerInput;
+				++AutoWorked;
+			}
+			if (Count(rc.Input) == 0) timer = std::min(timer, rc.Seconds);
+		}
 		for (float& t : Rolling) t -= dt;
 		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
 		if (arrived > 0)

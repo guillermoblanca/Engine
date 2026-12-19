@@ -505,6 +505,7 @@ private:
 			g.PerkLevel["strong_arm"] = 1;
 			if (state != "bench") m_Panel = true;
 			if (state == "lumberjack") { m_PanelTab = 0; m_PerkFocus = "woodcutter"; g.PerkLevel["light_step"] = 2; g.Stock["coin"] = 30; }
+			if (state == "graph") { m_PanelTab = 1; m_GroupTree = "hands"; }
 			if (state == "tools")
 			{
 				// the axe made and some of its tree bought
@@ -513,11 +514,12 @@ private:
 				g.PerkLevel["sharp_edge"] = 2;
 				g.PerkLevel["balanced_handle"] = 1;
 				g.Stock["coin"] = 150;
-				m_PanelTab = 2;
+				m_PanelTab = 1;
+				m_GroupTree = "axe";
 				m_PerkFocus = "deep_cut";
 			}
-			if (state == "sawtab") { g.Owned.insert("axe"); g.ToolId = "axe"; m_PanelTab = 3; m_PerkFocus = ""; }
-			if (state == "chainsawtab") { m_PanelTab = 4; m_PerkFocus = "row_felling"; }
+			if (state == "sawtab") { g.Owned.insert("axe"); g.ToolId = "axe"; m_PanelTab = 1; m_GroupTree = "hand_saw"; m_PerkFocus = ""; }
+			if (state == "chainsawtab") { m_PanelTab = 1; m_GroupTree = "chainsaw"; m_PerkFocus = "row_felling"; }
 			if (state == "graph")
 			{
 				g.PerkLevel["strong_arm"] = 3;
@@ -537,6 +539,16 @@ private:
 			g.Stock["coin"] = 30;
 			g.CrackLeft = 4.0f;
 			g.CoinsEarned = 60;
+		}
+		else if (state == "mill")
+		{
+			// the whole small sawmill built, with wood in its piles
+			for (SiteInstance& st : g.Sites) { st.Built = true; st.Delivered = st.Target->Amount; }
+			g.Stock["log"] = 6;
+			g.Stock["plank"] = 14;
+			g.Stock["planed"] = 4;
+			g.Stock["coin"] = 80;
+			g.CoinsEarned = 300;
 		}
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel)", state);
@@ -1067,7 +1079,7 @@ private:
 				PlaySound("step_stone", 0.7f, 1.0f);
 				return;
 			}
-			if (g.CarriedLogs > 0 && g.Sites[static_cast<size_t>(t.Index)].Built && m_Content.Hand.PlanksPerHit.count(g.Sites[static_cast<size_t>(t.Index)].Def->Id))
+			if (g.CarriedLogs > 0 && g.Sites[static_cast<size_t>(t.Index)].Built && m_Content.Hand.FindRecipe(g.Sites[static_cast<size_t>(t.Index)].Def->Id))
 			{
 				g.Drop();
 				PlaySound("step_wood", 0.9f, 0.8f);
@@ -1281,13 +1293,16 @@ private:
 				if (!next->After.empty() && !g.Built(next->After)) line += " (" + m_Lang.Text("after {0}", m_Lang.Name("goal", next->After, next->After)) + ")";
 				actions.push_back(line);
 			}
-			if (const auto it = m_Content.Hand.PlanksPerHit.find(s.Def->Id); it != m_Content.Hand.PlanksPerHit.end())
+			if (const Hands::Recipe* rc = s.Built ? m_Content.Hand.FindRecipe(s.Def->Id) : nullptr)
 			{
-				if (g.CanCut(t.Index)) actions.push_back(m_Lang.Text("[click] cut: {0} a strike", std::to_string(it->second) + " " + ResourceName(m_Content.Hand.CutOutput, it->second)));
-				else actions.push_back(m_Lang.Text("No logs to cut: bring one"));
-				if (g.CarriedLogs > 0 && actions.size() < 3) actions.push_back(m_Lang.Text("[E] drop the logs"));
-				if (g.OnBench > 0) name += " - " + m_Lang.Text("{0} on the bench", std::to_string(g.OnBench) + " " + ResourceName(m_Content.Hand.CutOutput, g.OnBench));
+				if (g.CanCut(t.Index)) actions.push_back(m_Lang.Text("[click] work: {0} a strike", std::to_string(rc->PerHit) + " " + ResourceName(rc->Output, rc->PerHit)));
+				else actions.push_back(m_Lang.Text("Nothing to work: bring {0}", ResourceName(rc->Input, 2)));
+				if (g.CarriedLogs > 0 && actions.size() < 3 && rc->Input == m_Content.Hand.CutResource) actions.push_back(m_Lang.Text("[E] drop the logs"));
+				if (s.Loaded > 0) name += " - " + m_Lang.Text("{0} loaded", std::to_string(s.Loaded) + " " + ResourceName(rc->Output, s.Loaded));
 			}
+			for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes)
+				if (s.Built && rc.Goal == s.Target->Id)
+					actions.push_back(m_Lang.Text("Saws the pile's logs alone: {0} planks every {1} s", rc.PerInput, m_Lang.Num(rc.Seconds, 0)));
 			for (const std::string& a : actions) action += (action.empty() ? "" : "   ") + a;
 			return;
 		}
@@ -1311,9 +1326,8 @@ private:
 				name = ElementName(p.Def->Id);
 				if (g.CanSell())
 				{
-					const bool logs = g.CarriedLogs > 0;
-					const int n = logs ? g.CarriedLogs : std::min(m_Content.Econ.SalePlanks, g.Count(m_Content.Hand.CutOutput));
-					const std::string what = std::to_string(n) + " " + ResourceName(logs ? m_Content.Hand.CutResource : m_Content.Hand.CutOutput, n);
+					const auto [res, n] = g.SaleLot();
+					const std::string what = std::to_string(n) + " " + ResourceName(res, n);
 					action = m_Lang.Text("[E] sell {0}: +{1}", what, std::to_string(g.SaleCoins()) + " " + ResourceName("coin", g.SaleCoins()));
 				}
 				else
@@ -1342,6 +1356,7 @@ private:
 		lines.push_back(m_Lang.Text("Coins") + "   " + std::to_string(g.Count("coin")));
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
+		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
 		lines.push_back(m_Lang.Text("Seeds") + "   " + std::to_string(g.Count("seed")));
 		if (g.Count(m_Content.Hand.CrackInput) > 0) lines.push_back(m_Lang.Text("Cones") + "   " + std::to_string(g.Count(m_Content.Hand.CrackInput)));
 		if (g.Count(m_Content.Hand.CrackOutput) > 0) lines.push_back(m_Lang.Text("Pine nuts") + "   " + std::to_string(g.Count(m_Content.Hand.CrackOutput)));
@@ -1359,7 +1374,7 @@ private:
 		{
 			std::string line;
 			float frac = 0.0f;
-			if (const SiteInstance* site = g.CurrentSite(); site && !g.Built("shed"))
+			if (const SiteInstance* site = g.CurrentSite())
 			{
 				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(site->Delivered) + "/" + std::to_string(site->Target->Amount) +
 					" " + ResourceName(site->Target->Resource);
@@ -1367,7 +1382,7 @@ private:
 			}
 			else
 			{
-				line = m_Lang.Text("The shed is built: hito 1 and the forest come next");
+				line = m_Lang.Text("The sawmill is complete: hito 1 and the forest come next");
 				frac = 1.0f;
 			}
 			const ImVec2 size = ImGui::CalcTextSize(line.c_str());
@@ -1388,7 +1403,7 @@ private:
 		}
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
-		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel && !g.Built("shed"))
+		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel)
 		{
 			const GB::Camera cam = BuildCamera();
 			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
@@ -1665,18 +1680,78 @@ private:
 		return out;
 	}
 
-	bool TreeOpen(const PerkTree& tree) const { return tree.Tool.empty() || m_Game.Owns(tree.Tool); }
+	bool TreeOpen(const PerkTree& tree) const
+	{
+		return (tree.Tool.empty() || m_Game.Owns(tree.Tool)) && (tree.After.empty() || m_Game.Built(tree.After));
+	}
 
-	// The tabs over the upgrades panel: one per perk tree (Lenador, then each tool), the locked ones dim.
+	// The panel's tabs (Guille 2026-12-19): a tree without a group is its own tab; the trees of a group (the tools) share one.
+	std::vector<std::string> PanelTabs() const
+	{
+		std::vector<std::string> tabs;
+		for (const PerkTree& t : m_Content.Hand.Trees)
+		{
+			const std::string id = t.Group.empty() ? t.Id : t.Group;
+			if (std::find(tabs.begin(), tabs.end(), id) == tabs.end()) tabs.push_back(id);
+		}
+		return tabs;
+	}
+
+	// The tree the panel shows: the tab's, or the chosen one of its group.
+	const PerkTree* PanelTree() const
+	{
+		const std::vector<std::string> tabs = PanelTabs();
+		if (tabs.empty()) return nullptr;
+		const std::string& id = tabs[static_cast<size_t>(std::clamp(m_PanelTab, 0, static_cast<int>(tabs.size()) - 1))];
+		if (const PerkTree* t = m_Content.Hand.FindTree(id); t && t->Group.empty()) return t;
+		const PerkTree* first = nullptr;
+		for (const PerkTree& t : m_Content.Hand.Trees)
+			if (t.Group == id)
+			{
+				if (t.Id == m_GroupTree) return &t;
+				if (!first) first = &t;
+			}
+		return first;
+	}
+
+	// The chips of a group's trees (the tools), over the graph: the chosen one lit, the closed ones dim. Returns the height used.
+	float DrawGroupChips(ImDrawList* dl, const PerkTree& shown, ImVec2 at, float s)
+	{
+		if (shown.Group.empty()) return 0.0f;
+		float x = at.x, hgt = 0.0f;
+		for (const PerkTree& t : m_Content.Hand.Trees)
+		{
+			if (t.Group != shown.Group) continue;
+			const bool open = TreeOpen(t), on = t.Id == shown.Id;
+			const std::string label = m_Lang.Name("tree", t.Id, t.Id);
+			const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+			const ImVec2 a(x, at.y), b(x + ts.x + 26.0f * s, at.y + ts.y + 10.0f * s);
+			const ImVec2 m = ImGui::GetIO().MousePos;
+			const bool hover = m.x >= a.x && m.x <= b.x && m.y >= a.y && m.y <= b.y;
+			dl->AddRectFilled(a, b, on ? Rgba(47, 168, 160, 235) : hover ? Rgba(60, 72, 84, 235) : Rgba(30, 40, 50, open ? 235 : 150), 12.0f * s);
+			dl->AddText({ a.x + 13.0f * s, a.y + 5.0f * s }, on ? Rgba(255, 250, 240) : open ? Rgba(210, 206, 196) : Rgba(120, 120, 112), label.c_str());
+			if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !on)
+			{
+				m_GroupTree = t.Id;
+				m_PerkFocus.clear();
+			}
+			x = b.x + 8.0f * s;
+			hgt = b.y - a.y;
+		}
+		return hgt + 10.0f * s;
+	}
+
+	// The tabs over the upgrades panel: Lenador, the tools (together), the others; the closed ones dim.
 	void DrawPanelTabs(ImDrawList* dl, ImVec2 at, float s)
 	{
 		float x = at.x;
-		const std::vector<PerkTree>& trees = m_Content.Hand.Trees;
-		for (int i = 0; i < static_cast<int>(trees.size()); ++i)
+		const std::vector<std::string> tabs = PanelTabs();
+		for (int i = 0; i < static_cast<int>(tabs.size()); ++i)
 		{
-			const PerkTree& tree = trees[static_cast<size_t>(i)];
-			const bool open = TreeOpen(tree);
-			const std::string label = m_Lang.Name("tree", tree.Id, tree.Id);
+			bool open = false;
+			for (const PerkTree& t : m_Content.Hand.Trees)
+				if ((t.Group.empty() ? t.Id : t.Group) == tabs[static_cast<size_t>(i)]) open |= TreeOpen(t);
+			const std::string label = m_Lang.Name("tree", tabs[static_cast<size_t>(i)], tabs[static_cast<size_t>(i)]);
 			const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
 			const ImVec2 a(x, at.y), b(x + ts.x + 32.0f * s, at.y + ts.y + 14.0f * s);
 			const bool on = m_PanelTab == i;
@@ -1719,7 +1794,12 @@ private:
 	// What a perk asks before it can be bought ("" nothing): its tree's tool, the perk it hangs from at its level.
 	std::string PerkRequirement(const Perk& p, const PerkOffer& o) const
 	{
-		if (o.NoTool) return m_Lang.Text("Needs the tool: {0}", m_Lang.Name("tool", TreeTool(p), TreeTool(p)));
+		if (o.NoTool)
+		{
+			const PerkTree* tree = m_Content.Hand.FindTree(p.Tree);
+			if (tree && !tree->After.empty() && !m_Game.Built(tree->After)) return m_Lang.Text("Needs: {0}", m_Lang.Name("goal", tree->After, tree->After));
+			return m_Lang.Text("Needs the tool: {0}", m_Lang.Name("tool", TreeTool(p), TreeTool(p)));
+		}
 		if (p.Requires.empty()) return "";
 		return m_Lang.Text("Needs {0} level {1}", m_Lang.Name("perk", p.Requires, p.Requires), p.RequiresLevel);
 	}
@@ -1797,12 +1877,15 @@ private:
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 16.0f * s }, gold, coins.c_str());
 		const float cardW = std::min(320.0f * s, (p1.x - p0.x) * 0.28f);
-		const ImVec2 g0(p0.x + 20.0f * s, p0.y + 60.0f * s + big->FontSize), g1(p1.x - cardW - 30.0f * s, p1.y - 40.0f * s);
+		ImVec2 g0(p0.x + 20.0f * s, p0.y + 60.0f * s + big->FontSize);
+		const ImVec2 g1(p1.x - cardW - 30.0f * s, p1.y - 40.0f * s);
 		const std::string closeText = m_Lang.Text("Tab or Esc: close");
-		if (hands.Trees.empty()) { ImGui::End(); return; }
-		m_PanelTab = std::clamp(m_PanelTab, 0, static_cast<int>(hands.Trees.size()) - 1);
-		const PerkTree& tree = hands.Trees[static_cast<size_t>(m_PanelTab)];
+		const PerkTree* shown = PanelTree();
+		if (!shown) { ImGui::End(); return; }
+		m_PanelTab = std::clamp(m_PanelTab, 0, static_cast<int>(PanelTabs().size()) - 1);
+		const PerkTree& tree = *shown;
 		const bool open = TreeOpen(tree);
+		g0.y += DrawGroupChips(dl, tree, g0, s);
 
 		// the graph's frame: the tree fitted to the left part (its nodes, its branch names and the root, with room for the captions), the card on the right
 		glm::vec2 lo(0.0f), hi(0.0f);
@@ -1914,13 +1997,13 @@ private:
 		}
 
 		// the card: the focused perk of this tree (what each level adds, its proportion and the real values, what it asks), else the tree's tool
-		const ImVec2 c0(p1.x - cardW - 20.0f * s, g0.y);
+		const ImVec2 c0(p1.x - cardW - 20.0f * s, p0.y + 60.0f * s + big->FontSize);
 		const Perk* fp = hands.FindPerk(m_PerkFocus);
 		if (fp && fp->Tree == tree.Id)
 		{
 			const Perk* p = fp;
 			const PerkOffer o = m_Game.Offer(p->Id);
-			const ImVec2 c1(p1.x - 20.0f * s, g0.y + 300.0f * s);
+			const ImVec2 c1(p1.x - 20.0f * s, c0.y + 300.0f * s);
 			dl->AddRectFilled(c0, c1, Rgba(28, 38, 48, 245), 8.0f * s);
 			dl->AddRectFilled(c0, { c1.x, c0.y + 6.0f * s }, BranchColour(&tree, p->Branch), 8.0f * s, ImDrawFlags_RoundCornersTop);
 			float y = c0.y + 18.0f * s;
@@ -1966,7 +2049,8 @@ private:
 	int m_SeenHauled = 0;
 	float m_ReadyTime = 1.0f;     // seconds since the swing ended
 	bool m_QueuedPerfect = false, m_Swinging = false;
-	int m_PanelTab = 1;                       // the upgrades panel's tab: the perk tree shown (hands.json perks.trees; 1 the hand's)
+	int m_PanelTab = 1;                       // the upgrades panel's tab (PanelTabs: 0 Lenador, 1 the tools)
+	std::string m_GroupTree = "hands";        // the tree shown in a group's tab (the tools)
 	std::string m_PerkFocus = "strong_arm";   // the perk graph's card: the last node hovered
 	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element

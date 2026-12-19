@@ -155,7 +155,13 @@
     "Strikes per log: {0} -> {1}": "Golpes por tronco: {0} -> {1}",
     "What you improve with any tool: walking, carrying, selling, the forest and the beat": "Lo que mejoras uses la herramienta que uses: andar, cargar, vender, el bosque y el golpe a tiempo",
     "Hover a node to see it; click it to buy": "Pasa el ratón por un nodo para verlo; clic para comprar",
-    "Saws the logs where the pine falls: {0} planks a log in {1}, carried in the arms": "Sierra los troncos donde cae el pino: {0} tablones por tronco en {1}, que llevas en brazos"
+    "Saws the logs where the pine falls: {0} planks a log in {1}, carried in the arms": "Sierra los troncos donde cae el pino: {0} tablones por tronco en {1}, que llevas en brazos",
+    "[click] work: {0} a strike": "[clic] trabajar: {0} por golpe",
+    "Nothing to work: bring {0}": "Nada que trabajar: trae {0}",
+    "{0} loaded": "{0} cargados",
+    "Planed": "Cepillados",
+    "The sawmill is complete: hito 1 and the forest come next": "La serrería está completa: después, el hito 1 y el bosque",
+    "Saws the pile's logs alone: {0} planks every {1} s": "Sierra sola los troncos de la pila: {0} tablones cada {1} s"
   },
   "names": {
     "goal": {
@@ -165,7 +171,8 @@
       "water_saw": "Sierra de agua",
       "log_flume": "Canal de troncos",
       "house_repair": "Arreglar la casa",
-      "log_chute": "Tobogán de troncos"
+      "log_chute": "Tobogán de troncos",
+      "planer": "Cepilladora"
     },
     "resource": {
       "log": "troncos",
@@ -181,7 +188,8 @@
       "ore": "mineral de cobre",
       "cone": "piñas",
       "nut": "piñones",
-      "ingot": "lingotes de cobre"
+      "ingot": "lingotes de cobre",
+      "planed": "tablones cepillados"
     },
     "element": {
       "pine": "Pino piñonero",
@@ -268,7 +276,8 @@
       "sell_box": "Caja de venta",
       "nut_stone": "Piedra de cascar",
       "log_chute": "Tobogán de troncos",
-      "tool_hand_saw": "Sierra de mano"
+      "tool_hand_saw": "Sierra de mano",
+      "planer": "Cepilladora"
     },
     "resource1": {
       "log": "tronco",
@@ -281,7 +290,8 @@
       "cone": "piña",
       "nut": "piñón",
       "ingot": "lingote de cobre",
-      "iron": "hierro"
+      "iron": "hierro",
+      "planed": "tablón cepillado"
     },
     "tool": {
       "hands": "Mano",
@@ -364,7 +374,8 @@
       "hands": "Mano",
       "axe": "Hacha",
       "hand_saw": "Sierra de mano",
-      "chainsaw": "Sierra mecánica"
+      "chainsaw": "Sierra mecánica",
+      "tools": "Herramientas"
     }
   }
 }

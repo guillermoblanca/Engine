@@ -37,6 +37,15 @@ MODELS = {
         P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
         P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
     ]),
+    "inc_planer": M("a planing bench, 2.4 m: a long thick top on four legs, a stop block at one end, a wooden plane on it, a plank half planed and curls of shavings below.", [
+        P("Top", "box", "inc_wood", (0, 0.82, 0), (2.4, 0.12, 0.75)),
+        P("Leg", "box", "inc_pine_bark", (0, 0.38, 0), (0.12, 0.76, 0.12), count=4, layout="ring", radius=1.05),
+        P("Stop", "box", "inc_pine_bark", (-1.1, 0.95, 0), (0.12, 0.14, 0.6)),
+        P("Plank", "box", "inc_sand", (0.1, 0.92, 0.05), (1.6, 0.05, 0.28)),
+        P("Plane", "box", "inc_pine_bark", (0.5, 1.0, 0.05), (0.32, 0.1, 0.1)),
+        P("Blade", "box", "inc_iron", (0.5, 1.07, 0.05), (0.04, 0.06, 0.08)),
+        P("Shaving", "blob", "inc_sand", (0.3, 0.06, 0.3), (0.18, 0.06, 0.12), detail=1, rough=0.5, count=4, layout="scatter", radius=0.6),
+    ]),
     "inc_hand_saw": M("a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.", [
         P("Grip", "box", "inc_wood", (0, 0.06, 0.02), (0.05, 0.14, 0.12)),
         P("Blade", "box", "inc_tin", (0, 0.42, -0.01), (0.01, 0.62, 0.11)),
@@ -186,6 +195,7 @@ SHUTTLE = {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.
 ELEMENTS = {
     "pine": E("node", [1, 1], 6.0, [part("inc_pine")], obstacle=0.35, note="the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)"),
     "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
+    "planer": E("station", [2.4, 0.9], 1.1, [part("inc_planer")], obstacle=0.7, note="the planer of the mill: a long bench where planks are planed (hands.json recipes)"),
     "tool_hand_saw": E("tool", [0.2, 0.7], 0.15, [part("inc_hand_saw")], note="the hand saw, held: a wooden grip and a toothed blade"),
     "nut_stone": E("station", [1.4, 1.0], 0.7, [part("inc_nut_stone")], obstacle=0.5, note="the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)"),
     "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),

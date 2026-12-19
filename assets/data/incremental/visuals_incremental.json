@@ -92,6 +92,18 @@
           {"name": "Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8}
         ]
       },
+      "inc_planer": {
+        "note": "a planing bench, 2.4 m: a long thick top on four legs, a stop block at one end, a wooden plane on it, a plank half planed and curls of shavings below.",
+        "parts": [
+          {"name": "Top", "shape": "box", "pos": [0, 0.82, 0], "size": [2.4, 0.12, 0.75], "material": "inc_wood"},
+          {"name": "Leg", "shape": "box", "pos": [0, 0.38, 0], "size": [0.12, 0.76, 0.12], "material": "inc_pine_bark", "count": 4, "layout": "ring", "radius": 1.05},
+          {"name": "Stop", "shape": "box", "pos": [-1.1, 0.95, 0], "size": [0.12, 0.14, 0.6], "material": "inc_pine_bark"},
+          {"name": "Plank", "shape": "box", "pos": [0.1, 0.92, 0.05], "size": [1.6, 0.05, 0.28], "material": "inc_sand"},
+          {"name": "Plane", "shape": "box", "pos": [0.5, 1.0, 0.05], "size": [0.32, 0.1, 0.1], "material": "inc_pine_bark"},
+          {"name": "Blade", "shape": "box", "pos": [0.5, 1.07, 0.05], "size": [0.04, 0.06, 0.08], "material": "inc_iron"},
+          {"name": "Shaving", "shape": "blob", "pos": [0.3, 0.06, 0.3], "size": [0.18, 0.06, 0.12], "material": "inc_sand", "detail": 1, "rough": 0.5, "count": 4, "layout": "scatter", "radius": 0.6}
+        ]
+      },
       "inc_hand_saw": {
         "note": "a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.",
         "parts": [

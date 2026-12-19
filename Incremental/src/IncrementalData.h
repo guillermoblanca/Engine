@@ -115,6 +115,8 @@ namespace GB::Incremental
 		std::string SaleElement;
 		std::map<std::string, int> SalePrices;   // resource -> coins each
 		int SalePlanks = 5;                      // planks sold from the pile by one use of the box
+		struct SaleItem { std::string Resource; int PerUse = 0; std::string Bonus; };   // PerUse 0 = all; Bonus: plank, nut
+		std::vector<SaleItem> SaleItems;         // what the box takes with empty arms, in order
 		std::vector<Goal> Goals;
 		const Goal* FindGoal(const std::string& id) const;
 		std::vector<Hito> Hitos;
@@ -182,6 +184,8 @@ namespace GB::Incremental
 	struct PerkTree
 	{
 		std::string Id, Tool;
+		std::string Group;   // tools: shown together in one tab
+		std::string After;   // a goal that must be built before it opens ("" none)
 		std::vector<std::string> Branches;
 		std::map<std::string, glm::vec2> BranchLabels;   // where each branch's name goes in the graph
 	};
@@ -214,8 +218,14 @@ namespace GB::Incremental
 		float SproutSeconds = 40.0f, YoungSeconds = 80.0f, PlantScale = 0.7f;
 		int PlantSeed = 1;
 		std::string CutResource = "log", CutOutput = "plank";
-		int PlanksPerLog = 3;
-		std::map<std::string, int> PlanksPerHit;   // station element -> planks per strike
+		// what the mill's stations work by hand (Station: the site's element) and what built goals work alone (Goal, every Seconds)
+		struct Recipe { std::string Station, Goal, Input, Output; int PerInput = 1, PerHit = 1; float Seconds = 0.0f; };
+		std::vector<Recipe> Recipes, AutoRecipes;
+		const Recipe* FindRecipe(const std::string& station) const
+		{
+			for (const Recipe& r : Recipes) if (r.Station == station) return &r;
+			return nullptr;
+		}
 		int PerkLevels = 5;
 		float PerkCostGrowth = 3.0f, CritCap = 0.3f;
 		std::vector<PerkTree> Trees;

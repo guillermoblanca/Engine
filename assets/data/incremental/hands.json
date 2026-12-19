@@ -19,8 +19,8 @@
   "_tools": "the tools (propuesta-grafos-herramientas.md, Guille 2026-12-19): hands, axe, hand saw, chainsaw, each with its own perk tree. damage per strike; role fell (strikes standing pines: the best one owned is used) or saw (cuts the logs lying where a pine fell into planks you carry); interval: seconds per strike (0 = hitSeconds). A tool is made at its station from what it costs, never bought from a menu; once made it is kept. The axe's copper, bronze and iron heads are nodes of its tree (base damage), bought with ingots and iron of their ages.",
   "tools": [
     { "id": "hands",    "damage": 3,  "role": "fell" },
-    { "id": "axe",      "damage": 12, "role": "fell", "element": "tool_axe_flint", "craft": { "at": "workbench", "cost": { "coin": 120, "plank": 15 }, "after": "house_repair" }, "_doc": "the first axe comes late and costs (propuesta-bucle-monedas.md 3): a pine in 3 strikes, better than a hand with every perk (8.9)" },
-    { "id": "hand_saw", "damage": 6,  "role": "saw",  "element": "tool_hand_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 200, "plank": 20 }, "after": "house_repair" }, "_doc": "cuts the lying logs into planks where the pine fell: no walking down with logs" },
+    { "id": "axe",      "damage": 12, "role": "fell", "element": "tool_axe_flint", "craft": { "at": "workbench", "cost": { "coin": 120, "plank": 15 }, "after": "better_saw_bench" }, "_doc": "the first axe comes late and costs (propuesta-bucle-monedas.md 3): a pine in 3 strikes, better than a hand with every perk (8.9)" },
+    { "id": "hand_saw", "damage": 6,  "role": "saw",  "element": "tool_hand_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 200, "plank": 20 }, "after": "log_chute" }, "_doc": "cuts the lying logs into planks where the pine fell: no walking down with logs" },
     { "id": "chainsaw", "damage": 30, "role": "fell", "interval": 0.25, "craft": { "at": "better_saw_bench", "cost": { "coin": 2000, "plank": 100 }, "after": "log_flume" }, "_doc": "after hito 1: hold the button for a long cut; its tree fells pines in a row" }
   ],
   "_sawing": "the hand saw on a lying log: health strikes of the saw's damage, then planksPerLog planks in the arms (up to carryPlank)",
@@ -37,8 +37,18 @@
   ],
   "_plant": "a seed on a stump: sprout, young, adult (seconds of each stage; the adult can be felled again). scale: the grown pine's size.",
   "plant": { "sproutSeconds": 40, "youngSeconds": 80, "scale": 0.7, "seed": 1 },
-  "_cutting": "a log on the bench gives planksPerLog planks; each strike at a station takes planksPerHit of them (the workbench by hand: 1 strike per plank; the improved bench: 2).",
-  "cutting": { "resource": "log", "output": "plank", "planksPerLog": 3, "planksPerHit": { "workbench": 1, "better_saw_bench": 2 } },
+  "_cutting": "the wood's names: logs are cut into planks",
+  "cutting": { "resource": "log", "output": "plank" },
+  "_recipes": "what each station of the mill works by hand (plan-serreria 2026-12-19): a strike there loads perInput of output from one input (carried logs first) and takes perHit of them (a critical, x3)",
+  "recipes": [
+    { "station": "workbench",        "input": "log",   "output": "plank",  "perInput": 3, "perHit": 1 },
+    { "station": "better_saw_bench", "input": "log",   "output": "plank",  "perInput": 3, "perHit": 2 },
+    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "perHit": 1 }
+  ],
+  "_autoRecipes": "what a built goal works alone: every seconds it takes one input of the stock and adds perInput of output",
+  "autoRecipes": [
+    { "goal": "water_saw", "input": "log", "output": "plank", "perInput": 3, "seconds": 6 }
+  ],
   "_perks": "the perk trees (propuesta-grafos-herramientas.md, Guille 2026-12-19): Lenador (the general ones: walking, carrying, selling, the forest, the beat; always open) and one tree per tool (hands, axe, hand_saw, chainsaw), locked until the tool is made. A tool's tree counts only while that tool works (the axe's when felling with it, the hand's when cracking cones or felling bare-handed); Lenador's always. Each perk hangs from its tree's root or from a perk of the same tree (requires, at requiresLevel), has its levels, and each level costs growth (the perk's, else its tree's, else costGrowth) times the last. The card shows each effect's proportion and its real value. pos: node units from the root (x right, y down). effects add per level to: base (tool damage), damage (fraction), bigDamage (fraction more on big pines), speed (fraction of strikes per second), crit (chance of a critical strike, capped by critCap), critPower (more x on a critical), critFell (a critical fells or saws at once), double (chance a strike counts twice), walk, carry (fractions of the speeds), carryLog / carryPlank (more carried), carryFree (a load does not slow), seed (chance of one more seed), grow (fraction of the growing speed), autoPlant, haul (the logs roll down alone: autoHaulSeconds / level), sale (fraction more at the box), plankSale, nutSale (fraction more for planks / pine nuts), logChance (chance of one more log per pine), cones (more cones per big pine), smallCones (chance a small pine drops a cone), crack (fraction more damage cracking cones), sawPlanks (more planks per sawn log), chain (chance a falling pine fells its nearest neighbour), window (seconds more of the beat window), streak (more strikes in a row count), beatPower (more x on the beat), streakBonus (more per strike in a row). keystone: a big node at a branch's end.",
   "perks": {
     "levels": 5,
@@ -46,10 +56,10 @@
     "critCap": 0.4,
     "trees": [
       { "id": "lumberjack", "tool": "",         "branches": [ "legs", "beat", "forest", "trade" ], "branchLabels": { "legs": [-4.9, -0.2], "beat": [4.9, -0.2], "forest": [-4.9, 1.0], "trade": [4.9, 1.0] } },
-      { "id": "hands",      "tool": "hands",    "branches": [ "strength", "rhythm", "cones" ],      "branchLabels": { "strength": [-4.7, 0.2], "rhythm": [4.7, 0.2], "cones": [3.0, 2.2] } },
-      { "id": "axe",        "tool": "axe",      "branches": [ "edge", "handle", "heads" ],          "branchLabels": { "edge": [-4.6, 0.2], "handle": [4.6, 0.2], "heads": [-2.7, 2.5] } },
-      { "id": "hand_saw",   "tool": "hand_saw", "branches": [ "teeth", "yield" ],                   "branchLabels": { "teeth": [-4.6, 0.2], "yield": [4.6, 0.2] } },
-      { "id": "chainsaw",   "tool": "chainsaw", "branches": [ "chain", "motor" ],                   "branchLabels": { "chain": [-4.6, 0.2], "motor": [4.6, 0.2] } }
+      { "id": "hands",      "tool": "hands",    "group": "tools", "branches": [ "strength", "rhythm", "cones" ],      "branchLabels": { "strength": [-4.7, 0.2], "rhythm": [4.7, 0.2], "cones": [3.0, 2.2] } },
+      { "id": "axe",        "tool": "axe",      "group": "tools", "branches": [ "edge", "handle", "heads" ],          "branchLabels": { "edge": [-4.6, 0.2], "handle": [4.6, 0.2], "heads": [-2.7, 2.5] } },
+      { "id": "hand_saw",   "tool": "hand_saw", "group": "tools", "branches": [ "teeth", "yield" ],                   "branchLabels": { "teeth": [-4.6, 0.2], "yield": [4.6, 0.2] } },
+      { "id": "chainsaw",   "tool": "chainsaw", "group": "tools", "branches": [ "chain", "motor" ],                   "branchLabels": { "chain": [-4.6, 0.2], "motor": [4.6, 0.2] } }
     ],
     "list": [
       { "id": "light_step",     "tree": "lumberjack", "branch": "legs",   "resource": "coin", "cost": 6,   "levels": 8, "pos": [-1.5, -1.0], "effects": { "walk": 0.08 } },

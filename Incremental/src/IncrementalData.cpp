@@ -242,6 +242,8 @@ namespace GB::Incremental
 				ec.SaleElement = s->value("element", "");
 				if (const auto pr = s->find("prices"); pr != s->end()) ec.SalePrices = ReadCounts(*pr);
 				ec.SalePlanks = s->value("planksPerUse", 5);
+				for (const Json& it : s->value("items", Json::array()))
+					ec.SaleItems.push_back({ it.value("resource", ""), it.value("perUse", 0), it.value("bonus", "") });
 			}
 			for (const Json& g : j.value("goals", Json::array()))
 				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", "") });
@@ -339,8 +341,21 @@ namespace GB::Incremental
 				{
 					h.CutResource = c->value("resource", "log");
 					h.CutOutput = c->value("output", "plank");
-					h.PlanksPerLog = c->value("planksPerLog", 3);
-					if (const auto pp = c->find("planksPerHit"); pp != c->end()) h.PlanksPerHit = ReadCounts(*pp);
+				}
+				for (const char* key : { "recipes", "autoRecipes" })
+				{
+					for (const Json& rj : j.value(key, Json::array()))
+					{
+						Hands::Recipe r;
+						r.Station = rj.value("station", "");
+						r.Goal = rj.value("goal", "");
+						r.Input = rj.value("input", "");
+						r.Output = rj.value("output", "");
+						r.PerInput = rj.value("perInput", 1);
+						r.PerHit = rj.value("perHit", 1);
+						r.Seconds = rj.value("seconds", 0.0f);
+						(std::string(key) == "recipes" ? h.Recipes : h.AutoRecipes).push_back(r);
+					}
 				}
 				if (const auto sw = j.find("sawing"); sw != j.end() && sw->is_object())
 				{
@@ -357,6 +372,8 @@ namespace GB::Incremental
 						PerkTree tree;
 						tree.Id = tj.value("id", "");
 						tree.Tool = tj.value("tool", "");
+						tree.Group = tj.value("group", "");
+						tree.After = tj.value("after", "");
 						for (const Json& b : tj.value("branches", Json::array())) tree.Branches.push_back(b.get<std::string>());
 						if (const auto bl = tj.find("branchLabels"); bl != tj.end() && bl->is_object())
 							for (const auto& [k, v] : bl->items())
@@ -569,9 +586,13 @@ namespace GB::Incremental
 			if (n.Health <= 0.0f || n.Yield.empty()) return "hands.json: node " + n.Element + " needs health and a yield";
 		}
 		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
-		if (h.PlanksPerLog < 1 || h.PlanksPerHit.empty()) return "hands.json: cutting needs planksPerLog and the stations' planksPerHit";
-		for (const auto& [station, n] : h.PlanksPerHit)
-			if (!FindElement(station) || n < 1) return "hands.json: cutting station " + station + " is not an element or cuts nothing";
+		if (h.Recipes.empty()) return "hands.json: the mill needs its recipes";
+		for (const Hands::Recipe& r : h.Recipes)
+			if (!FindElement(r.Station) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.PerHit < 1)
+				return "hands.json: recipe at " + r.Station + " needs a known station, an input, an output and positive counts";
+		for (const Hands::Recipe& r : h.AutoRecipes)
+			if (!Econ.FindGoal(r.Goal) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.Seconds <= 0.0f)
+				return "hands.json: auto recipe of " + r.Goal + " needs a known goal, an input, an output and its seconds";
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant",
@@ -583,6 +604,7 @@ namespace GB::Incremental
 		{
 			if (t.Id.empty() || !trees.insert(t.Id).second || t.Branches.empty()) return "hands.json: empty or repeated perk tree '" + t.Id + "', or without branches";
 			if (!t.Tool.empty() && !h.FindTool(t.Tool)) return "hands.json: perk tree " + t.Id + " of an unknown tool " + t.Tool;
+			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: perk tree " + t.Id + " opens after an unknown goal " + t.After;
 		}
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
@@ -612,6 +634,11 @@ namespace GB::Incremental
 		for (const Goal& g : Econ.Goals)
 		{
 			if (!FindElement(g.Unlocks)) return "economy.json: goal " + g.Id + " builds an unknown element " + g.Unlocks;
+			// the goals are played in order: each one's site must stand where the player can walk from the start
+			for (const Placement& p : Layout)
+				if (p.Element == g.Unlocks)
+					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty())
+						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
 		}
 		if (!Econ.SaleElement.empty())
@@ -619,6 +646,8 @@ namespace GB::Incremental
 			if (!FindElement(Econ.SaleElement) || Econ.SalePrices.empty() || Econ.SalePlanks < 1) return "economy.json: the sale needs a known element, prices and planksPerUse";
 			for (const auto& [res, coins] : Econ.SalePrices)
 				if (coins < 1) return "economy.json: " + res + " sells for nothing";
+			for (const Economy::SaleItem& it : Econ.SaleItems)
+				if (!Econ.SalePrices.count(it.Resource) || it.PerUse < 0) return "economy.json: the box takes " + it.Resource + ", which has no price";
 		}
 		return "";
 	}

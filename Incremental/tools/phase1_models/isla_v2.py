@@ -111,15 +111,18 @@ LAYOUT_V2 = [
     # the house terrace (2 m, 22 x 13 m; propuesta-bucle-monedas.md 5): the path climbs along its east edge; the house at the west end (its
     # repair, house_wood, stands on the same spot), the shed behind, the workbench by the path, the improved bench, the piles and the sell box
     # along the front over the sand, at least 3 m apart
-    ("house_branches", "casa", -11.0, -4.5, -60, 1.0),
-    ("house_wood", "casa", -11.0, -4.5, -60, 1.0),
-    ("shed", "casa", -4.5, -1.5, -90, 1.0),
-    ("workbench", "casa", 1.0, -5.0, -90, 1.0),
-    ("better_saw_bench", "casa", -4.5, -8.0, -90, 1.0),
-    ("log_pile", "casa", 3.0, -9.0, -90, 1.0, 0.0),
-    ("plank_pile", "casa", -0.8, -9.8, -90, 1.0, 0.0),
-    ("sell_box", "casa", -9.0, -9.5, -60, 1.0),
-    ("nut_stone", "casa", -6.0, -11.2, -80, 1.0),
+    # the house: only the home now (plan-serreria 2026-12-19), at the back of the terrace facing the cove
+    ("house_wood", "casa", -11.5, -2.5, -80, 1.0),
+    # the small sawmill in the order the wood goes, from the path's arrival (east) toward the sea (west): the water saw by the stream,
+    # the log pile where the chute ends, the workbench, the saw bench, the planer, the plank pile, the sell box at the edge over the sand
+    ("water_saw", "casa", 10.0, -10.5, 180, 1.0),
+    ("log_pile", "casa", 3.5, -9.0, -90, 1.0, 0.0),
+    ("workbench", "casa", 1.0, -5.5, -90, 1.0),
+    ("better_saw_bench", "casa", -2.5, -6.0, -90, 1.0),
+    ("planer", "casa", -6.0, -6.5, -90, 1.0),
+    ("plank_pile", "casa", -8.5, -9.0, -90, 1.0, 0.0),
+    ("sell_box", "casa", -11.0, -10.5, -60, 1.0),
+    ("nut_stone", "casa", -4.0, -10.5, -80, 1.0),
     # Z1 the slope: only limestone and scrub along the zigzag (nothing to strike but wood before its age; propuesta-bucle-monedas.md 4)
     ("rock", "cuesta", -5.0, 3.5, 0, 0.8), ("rock", "cuesta", 15.0, 5.0, 40, 1.1), ("cliff", "cuesta", 19.5, 8.5, -120, 1.0),
     ("shrub", "cuesta", -3.0, 1.0, 0, 1.0), ("shrub", "cuesta", 13.0, 16.0, 0, 0.9),
@@ -132,7 +135,6 @@ LAYOUT_V2 = [
     ("shrub", "arbolitos", -16.0, 25.0, 0, 1.0), ("shrub", "arbolitos", 6.0, 31.0, 0, 1.0), ("rock", "arbolitos", -19.0, 31.0, 0, 1.0),
 ] + pines("bosque", (8, 54), (23, 13), 26, (1.25, 1.5), 11, avoid=CLIMB + STREAM + VEGA_PATH + [(17, 47), (11, 36)], clear=3.5, element="pine_big") + [
     # Z3 the forest: the water saw on the stream, the log flume down it toward the cove
-    ("water_saw", "bosque", 18.5, 47.0, 180, 1.0),
     ("log_flume", "arbolitos", 10.5, 35.0, -22, 1.0),
     # Z4 the vega (opens with hito 2): olives
     ("clay_pit", "vega", -30.0, 60.0, -20, 0.75),
