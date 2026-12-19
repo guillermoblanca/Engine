@@ -67,7 +67,20 @@
     "never": "nunca",
     "Felled logs reach the pile alone: {0} -> {1}": "Los troncos talados llegan solos a la pila: {0} -> {1}",
     "Stumps are replanted alone (if you have seeds)": "Los tocones se replantan solos (si tienes semillas)",
-    "+{0} rolled down to the pile": "+{0} rodando a la pila"
+    "+{0} rolled down to the pile": "+{0} rodando a la pila",
+    "Upgrades": "Mejoras",
+    "Tools": "Herramientas",
+    "In hand": "En la mano",
+    "Surpassed": "Superada",
+    "Ready to make": "Lista para hacer",
+    "Later": "Más adelante",
+    "Locked": "Bloqueada",
+    "The number: strikes per pine with that tool (your hand perks included)": "El número: golpes por pino con esa herramienta (con tus mejoras de mano)",
+    "Damage {0} a strike: a pine in {1}, a big pine in {2}": "Daño {0} por golpe: un pino en {1}, un pino grande en {2}",
+    "Made at: {0}": "Se hace en: {0}",
+    "Needs: {0}": "Necesita: {0}",
+    "Go to the {0} and press E": "Ve al {0} y pulsa E",
+    "Comes with a later age": "Llega con una edad posterior"
   },
   "names": {
     "goal": {
@@ -204,7 +217,7 @@
       "light_step": "Paso ligero",
       "firm_back": "Espalda firme",
       "grateful_seed": "Semilla agradecida",
-      "keen_ear": "Oído fino",
+      "keen_ear": "Golpe certero",
       "green_thumb": "Mano verde",
       "haggler": "Buen trato",
       "rolling_logs": "Troncos rodando",

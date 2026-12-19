@@ -53,8 +53,6 @@
       { "id": "self_seed",      "branch": "mastery",  "resource": "coin", "cost": 30, "levels": 1, "pos": [-0.3, 2.55],  "requires": "grateful_seed", "requiresLevel": 1, "effects": { "autoPlant": 1 } },
       { "id": "haggler",        "branch": "mastery",  "resource": "coin", "cost": 15, "levels": 3, "pos": [0.9, 1.3],    "effects": { "sale": 0.25 } }
     ],
-    "teasers": [
-      { "tool": "axe", "pos": [0.0, -2.2] }
-    ]
+    "teasers": []
   }
 }
