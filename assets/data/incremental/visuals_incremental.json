@@ -92,6 +92,19 @@
           {"name": "Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8}
         ]
       },
+      "inc_sell_box": {
+        "note": "the sell box (venta): a plank crate on short legs, its lid ajar, a post with a round copper sign of a coin, a small pile of coins on the lid.",
+        "parts": [
+          {"name": "Crate", "shape": "box", "pos": [0, 0.45, 0], "size": [1.1, 0.6, 0.8], "material": "inc_wood"},
+          {"name": "Band", "shape": "box", "pos": [0, 0.45, 0], "size": [1.12, 0.08, 0.82], "material": "inc_pine_bark"},
+          {"name": "Leg", "shape": "box", "pos": [0, 0.08, 0.32], "size": [0.1, 0.16, 0.1], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.9},
+          {"name": "Leg Back", "shape": "box", "pos": [0, 0.08, -0.32], "size": [0.1, 0.16, 0.1], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.9},
+          {"name": "Lid", "shape": "box", "pos": [0, 0.8, -0.18], "rot": [-18, 0, 0], "size": [1.1, 0.06, 0.5], "material": "inc_wood"},
+          {"name": "Post", "shape": "cylinder", "pos": [0.65, 0, 0.3], "size": [0.06, 1.55, 0.06], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Sign", "shape": "cylinder", "pos": [0.65, 1.45, 0.36], "rot": [90, 0, 0], "size": [0.26, 0.04, 0.26], "material": "inc_copper", "sides": 12},
+          {"name": "Coins", "shape": "cylinder", "pos": [-0.25, 0.79, 0.15], "size": [0.07, 0.02, 0.07], "material": "inc_copper", "sides": 8, "count": 3, "layout": "row", "spacing": 0.16}
+        ]
+      },
       "inc_olive": {
         "note": "olive: short twisted trunk of two leaning cylinders, a silvery olive-green crown. Not felled. Footprint 3x3 m.",
         "parts": [

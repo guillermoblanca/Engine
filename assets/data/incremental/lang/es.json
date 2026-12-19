@@ -9,7 +9,6 @@
     "Paused": "Pausa",
     "Esc: resume  -  Q: quit": "Esc: seguir  -  Q: salir",
     "Seeds": "Semillas",
-    "Flint": "Sílex",
     "1 strike": "1 golpe",
     "{0} strikes": "{0} golpes",
     "[click] fell": "[clic] talar",
@@ -46,7 +45,16 @@
     "level {0}/{1}": "nivel {0}/{1}",
     "Maxed": "Al máximo",
     "Buy ({0} {1})": "Comprar ({0} {1})",
-    "Tab or Esc: close": "Tab o Esc: cerrar"
+    "Tab or Esc: close": "Tab o Esc: cerrar",
+    "Coins": "Monedas",
+    "opens: {0}": "abre: {0}",
+    "after {0}": "después de: {0}",
+    "[E] sell {0}: +{1}": "[E] vender {0}: +{1}",
+    "Bring wood to sell: a log {0}, a plank {1}": "Trae madera para vender: el tronco a {0}, el tablón a {1}",
+    "Sell wood at the box by the house: coins buy upgrades (Tab)": "Vende madera en la caja junto a la casa: con las monedas compras mejoras (Tab)",
+    "Walking: {0} -> {1} m/s": "Andando: {0} -> {1} m/s",
+    "Carrying: {0} -> {1} m/s": "Cargando: {0} -> {1} m/s",
+    "big pine: {0} -> {1}": "pino grande: {0} -> {1}"
   },
   "names": {
     "goal": {
@@ -54,7 +62,8 @@
       "better_saw_bench": "Banco mejorado",
       "shed": "Cobertizo",
       "water_saw": "Sierra de agua",
-      "log_flume": "Canal de troncos"
+      "log_flume": "Canal de troncos",
+      "house_repair": "Arreglar la casa"
     },
     "resource": {
       "log": "troncos",
@@ -149,7 +158,9 @@
       "pine_stump": "Tocón",
       "pine_sprout": "Brote de pino",
       "pine_young": "Pino joven",
-      "log_lying": "Tronco"
+      "log_lying": "Tronco",
+      "pine_big": "Pino grande",
+      "sell_box": "Caja de venta"
     },
     "resource1": {
       "log": "tronco",
@@ -162,7 +173,7 @@
     },
     "tool": {
       "hands": "Manos",
-      "flint": "Hacha de sílex",
+      "axe": "Hacha",
       "copper": "Hacha de cobre",
       "bronze": "Sierra de bronce",
       "iron": "Hacha de hierro",
@@ -174,12 +185,13 @@
       "mastery": "Maestría"
     },
     "perk": {
-      "house_edge": "Filo de la casa",
-      "weighted_handle": "Mango lastrado",
+      "strong_arm": "Brazo fuerte",
       "woodcutter": "Hombro de leñador",
       "esparto_gloves": "Guantes de esparto",
-      "keen_ear": "Oído fino",
-      "grateful_seed": "Semilla agradecida"
+      "light_step": "Paso ligero",
+      "firm_back": "Espalda firme",
+      "grateful_seed": "Semilla agradecida",
+      "keen_ear": "Oído fino"
     }
   }
 }

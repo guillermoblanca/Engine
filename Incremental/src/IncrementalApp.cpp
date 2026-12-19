@@ -1,14 +1,15 @@
 // La isla que se hace sola: the incremental first-person game on GB Engine (branch `incremental`). The island of level design v2 (a climb
 // from a closed cove, island.json) with its elements (elements.json, placed by layout.json in its zones; the cave mouths and the hitos'
-// passes where island.json puts them; their moving parts move) in first person, and the manual loop of step 2 (Game.h, hands.json): strike
-// the small pines until they fall, carry each log down, build the workbench, make the flint axe, cut planks, build the improved bench and the
-// shed, plant the seeds on the stumps, buy hand perks. No clan, no colony: this program links the engine's libraries (GB::GB) and calls none
+// passes where island.json puts them; their moving parts move) in first person, and the manual loop of step 2 (Game.h, hands.json,
+// propuesta-bucle-monedas.md): strike the pines until they fall, carry the logs down, sell them at the box for coins, buy hand perks with the
+// coins, build the workbench, cut planks (worth more), build the improved bench, repair the house, make the axe, build the shed, plant the
+// seeds on the stumps. No clan, no colony: this program links the engine's libraries (GB::GB) and calls none
 // of the colony's systems.
 //
 // Usage: Incremental [--hidden --frames=N --screenshot=file.png] [--size=WxH] [--lang=es|en] [--content=DIR] [--quality=low|medium|high]
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
 //        [--at=x,y,yawDeg] (the player starts there: plan metres, plan degrees as island.json's spawn)
-//        [--state=felling|bench|panel] (a game state to start in, for the captures: pines in every state; the benches built; the perk panel)
+//        [--state=felling|bench|panel] (a game state to start in, for the captures: pines in every state; the benches built, some coins; the perk panel)
 //        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
@@ -90,6 +91,16 @@ namespace
 		float Yaw = 0.0f;
 		std::string Resource;
 		int Full = 10;   // the stock at which it is drawn full
+		bool Sale = false;   // the sell box (economy.json sale): drawn as it is
+	};
+
+	// An element that a goal's building replaces on its spot (the house of branches, until its repair is built).
+	struct Replaced
+	{
+		const Element* Def = nullptr;
+		glm::vec3 Position{ 0.0f };
+		float Yaw = 0.0f;
+		std::string Goal;
 	};
 
 	// What the crosshair is on.
@@ -248,8 +259,9 @@ protected:
 
 		// instrucciones 2026-12-18 section 1: walking 4.0, running 6.5, carrying 3.2 m/s (the load slows the run too)
 		const bool carrying = m_Game.CarriedLogs > 0;
-		m_Player.Config.WalkSpeed = carrying ? m_Content.Hand.CarrySpeed : 3.4f;
-		m_Player.Config.RunSpeed = carrying ? m_Content.Hand.CarrySpeed : 6.2f;
+		const HandStats stats = m_Game.Stats();   // Paso ligero and Espalda firme
+		m_Player.Config.WalkSpeed = carrying ? stats.Carry : stats.Walk;
+		m_Player.Config.RunSpeed = carrying ? stats.Carry : stats.Run;
 		GB::CharacterInput in = (m_FixedCamera || m_Panel) ? GB::CharacterInput{} : GB::ReadCharacterInput(input, m_Yaw);
 		UpdateObstacles();
 		m_Player.Step(in, m_World, dt);
@@ -332,8 +344,8 @@ private:
 	// Whether the loop owns this element (a node, a goal's site or a home pile): drawn every frame from the game's state.
 	bool IsInteractive(const std::string& element) const
 	{
-		if (m_Content.Hand.FindNode(element) || element == "log_pile" || element == "plank_pile") return true;
-		for (const Goal& g : m_Content.Econ.Goals) if (g.Unlocks == element) return true;
+		if (m_Content.Hand.FindNode(element) || element == "log_pile" || element == "plank_pile" || element == m_Content.Econ.SaleElement) return true;
+		for (const Goal& g : m_Content.Econ.Goals) if (g.Unlocks == element || g.Replaces == element) return true;
 		return false;
 	}
 
@@ -391,8 +403,11 @@ private:
 			const glm::vec3 pos(p.X, GroundAt({ p.X, p.Z }), p.Z);
 			if (m_Solo.empty() && p.Zone != "stress" && IsInteractive(p.Element))
 			{
-				if (p.Element == "log_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutResource, 10 });
-				if (p.Element == "plank_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutOutput, 60 });
+				if (p.Element == "log_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutResource, 10, false });
+				if (p.Element == "plank_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutOutput, 60, false });
+				if (p.Element == m_Content.Econ.SaleElement) m_Piles.push_back({ e, pos, p.Yaw, "", 1, true });
+				for (const Goal& g : m_Content.Econ.Goals)
+					if (g.Replaces == p.Element) m_Replaced.push_back({ e, pos, p.Yaw, g.Id });
 				++placed;
 				continue;
 			}
@@ -469,12 +484,15 @@ private:
 		else if (state == "bench" || state == "panel")
 		{
 			for (size_t i = 0; i < g.Sites.size() && i < 2; ++i) { g.Sites[i].Built = true; g.Sites[i].Delivered = g.Sites[i].Target->Amount; }
-			if (g.Sites.size() > 2) g.Sites[2].Delivered = 24;
-			g.ToolId = "flint";
+			if (g.Sites.size() > 2) g.Sites[2].Delivered = 12;
 			g.Stock[m_Content.Hand.CutResource] = 6;
-			g.Stock[m_Content.Hand.CutOutput] = state == "panel" ? 140 : 18;
+			g.Stock[m_Content.Hand.CutOutput] = 18;
+			g.Stock["coin"] = state == "panel" ? 40 : 14;
+			g.CoinsEarned = 60;
 			g.Stock["seed"] = 4;
-			if (state == "panel") { g.PerkLevel["esparto_gloves"] = 1; g.Trade = "rhythm"; m_Panel = true; }
+			g.PerkLevel["strong_arm"] = 1;
+			g.Trade = "strength";
+			if (state == "panel") m_Panel = true;
 		}
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel)", state);
@@ -555,6 +573,9 @@ private:
 			}
 		}
 
+		for (const Replaced& r : m_Replaced)
+			if (!m_Game.Built(r.Goal)) AddElement(*r.Def, ElementMatrix(r.Position, r.Yaw, 1.0f), -1.0f, true);
+
 		for (const SiteInstance& s : m_Game.Sites)
 		{
 			const glm::vec3 base(s.At.x, GroundAt(s.At), s.At.y);
@@ -563,6 +584,7 @@ private:
 				AddElement(*s.Def, ElementMatrix(base, s.Yaw, 1.0f), -1.0f, true);
 				continue;
 			}
+			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built
 			// a site: the stakes, and the building rising as it is delivered (instrucciones 4: the work grows by phases)
 			const float stakes = std::max(s.Def->Footprint.x, s.Def->Footprint.y) / 2.4f;
 			AddElement("pile_marker", ElementMatrix(base, s.Yaw, stakes));
@@ -576,6 +598,7 @@ private:
 
 		for (const Pile& p : m_Piles)
 		{
+			if (p.Sale) { AddElement(*p.Def, ElementMatrix(p.Position, p.Yaw, 1.0f), -1.0f, true); continue; }
 			const float fill = std::clamp(static_cast<float>(m_Game.Count(p.Resource)) / static_cast<float>(p.Full), 0.0f, 1.0f);
 			AddElement(*p.Def, ElementMatrix(p.Position, p.Yaw, 1.0f), fill, true);
 		}
@@ -672,6 +695,10 @@ private:
 		}
 		for (const SiteInstance& s : m_Game.Sites)
 			if (s.Built && s.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ s.At, s.Def->Obstacle });
+		for (const Replaced& r : m_Replaced)
+			if (!m_Game.Built(r.Goal) && r.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { r.Position.x, r.Position.z }, r.Def->Obstacle });
+		for (const Pile& p : m_Piles)
+			if (p.Sale && p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle });
 	}
 
 	// --cam=x,y,z,yawDeg,pitchDeg: a fixed camera (captures, the art comparison shots)
@@ -896,6 +923,18 @@ private:
 			}
 			return;
 		}
+		if (t.What == Target::Kind::Pile && m_Piles[static_cast<size_t>(t.Index)].Sale)
+		{
+			const int before = g.Count("coin");
+			if (!g.Sell().empty())
+			{
+				const int coins = g.Count("coin") - before;
+				AddFloater("+" + std::to_string(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
+				PlaySound("step_stone", 1.6f, 0.7f);
+				PlaySound("step_stone", 1.9f, 0.5f);
+			}
+			return;
+		}
 		if (t.What == Target::Kind::Pile && g.CarriedLogs > 0)
 		{
 			g.Drop();
@@ -996,6 +1035,21 @@ private:
 
 	std::string ElementName(const std::string& id) const { return m_Lang.Name("element", id, id); }
 
+	std::string PriceOf(const std::string& resource) const
+	{
+		const auto it = m_Content.Econ.SalePrices.find(resource);
+		const int n = it == m_Content.Econ.SalePrices.end() ? 0 : it->second;
+		return std::to_string(n) + " " + ResourceName("coin", n);
+	}
+
+	// The next tool made at a station, better than the one in hand (nullptr none).
+	const Tool* NextTool(const std::string& station) const
+	{
+		for (const Tool& t : m_Content.Hand.Tools)
+			if (t.CraftAt == station && t.Damage > m_Game.HeldTool().Damage) return &t;
+		return nullptr;
+	}
+
 	std::string Strikes(int n) const { return n == 1 ? m_Lang.Text("1 strike") : m_Lang.Text("{0} strikes", n); }
 
 	// The label of what is in sight: its name and state, and what the button and E do with it.
@@ -1047,10 +1101,22 @@ private:
 				if (t.Index != g.CurrentSiteIndex()) action = m_Lang.Text("Site: after {0}", m_Lang.Name("goal", g.CurrentSite() ? g.CurrentSite()->Target->Id : "", ""));
 				else if (g.CanDeliver(t.Index)) action = m_Lang.Text("[E] deliver");
 				else action = m_Lang.Text("Bring {0}", ResourceName(s.Target->Resource));
+				// what it opens (the house's repair: the axe)
+				for (const Tool& tool : m_Content.Hand.Tools)
+					if (tool.After == s.Target->Id) action += "   " + m_Lang.Text("opens: {0}", m_Lang.Name("tool", tool.Id, tool.Id));
 				return;
 			}
 			std::vector<std::string> actions;
 			if (const std::string tool = g.CraftableAt(t.Index); !tool.empty()) actions.push_back(m_Lang.Text("[E] make: {0}", m_Lang.Name("tool", tool, tool)));
+			else if (const Tool* next = NextTool(s.Def->Id))
+			{
+				// the tool made here that is not yet affordable: its price, and what it waits for
+				std::string cost;
+				for (const auto& [res, n] : next->CraftCost) cost += (cost.empty() ? "" : " + ") + std::to_string(n) + " " + ResourceName(res, n);
+				std::string line = m_Lang.Name("tool", next->Id, next->Id) + ": " + cost;
+				if (!next->After.empty() && !g.Built(next->After)) line += " (" + m_Lang.Text("after {0}", m_Lang.Name("goal", next->After, next->After)) + ")";
+				actions.push_back(line);
+			}
 			if (const auto it = m_Content.Hand.PlanksPerHit.find(s.Def->Id); it != m_Content.Hand.PlanksPerHit.end())
 			{
 				if (g.CanCut(t.Index)) actions.push_back(m_Lang.Text("[click] cut: {0} a strike", std::to_string(it->second) + " " + ResourceName(m_Content.Hand.CutOutput, it->second)));
@@ -1064,6 +1130,20 @@ private:
 		if (t.What == Target::Kind::Pile)
 		{
 			const Pile& p = m_Piles[static_cast<size_t>(t.Index)];
+			if (p.Sale)
+			{
+				name = ElementName(p.Def->Id);
+				if (g.CanSell())
+				{
+					const bool logs = g.CarriedLogs > 0;
+					const int n = logs ? g.CarriedLogs : std::min(m_Content.Econ.SalePlanks, g.Count(m_Content.Hand.CutOutput));
+					const std::string what = std::to_string(n) + " " + ResourceName(logs ? m_Content.Hand.CutResource : m_Content.Hand.CutOutput, n);
+					action = m_Lang.Text("[E] sell {0}: +{1}", what, std::to_string(g.SaleCoins()) + " " + ResourceName("coin", g.SaleCoins()));
+				}
+				else
+					action = m_Lang.Text("Bring wood to sell: a log {0}, a plank {1}", PriceOf(m_Content.Hand.CutResource), PriceOf(m_Content.Hand.CutOutput));
+				return;
+			}
 			name = ElementName(p.Def->Id) + " - " + std::to_string(g.Count(p.Resource));
 			if (g.CarriedLogs > 0 && p.Resource == m_Content.Hand.CutResource) action = m_Lang.Text("[E] drop the logs");
 			return;
@@ -1082,17 +1162,17 @@ private:
 
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
+		lines.push_back(m_Lang.Text("Coins") + "   " + std::to_string(g.Count("coin")));
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		lines.push_back(m_Lang.Text("Seeds") + "   " + std::to_string(g.Count("seed")));
-		if (g.Count("flint") > 0) lines.push_back(m_Lang.Text("Flint") + "   " + std::to_string(g.Count("flint")));
 		lines.push_back(m_Lang.Name("tool", g.ToolId, g.ToolId));
 		float y = 14.0f * s;
 		for (size_t i = 0; i < lines.size(); ++i)
 		{
 			const ImVec2 size = ImGui::CalcTextSize(lines[i].c_str());
 			Box(dl, { 14.0f * s, y - 4.0f * s }, { 14.0f * s + size.x + 20.0f * s, y + size.y + 4.0f * s });
-			dl->AddText({ 24.0f * s, y }, i + 1 == lines.size() ? sea : text, lines[i].c_str());
+			dl->AddText({ 24.0f * s, y }, i + 1 == lines.size() ? sea : i == 0 ? Rgba(240, 200, 90) : text, lines[i].c_str());
 			y += size.y + 12.0f * s;
 		}
 
@@ -1100,7 +1180,7 @@ private:
 		{
 			std::string line;
 			float frac = 0.0f;
-			if (const SiteInstance* site = g.CurrentSite(); site && !g.GoalsDone(3))
+			if (const SiteInstance* site = g.CurrentSite(); site && !g.Built("shed"))
 			{
 				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(site->Delivered) + "/" + std::to_string(site->Target->Amount) +
 					" " + ResourceName(site->Target->Resource);
@@ -1117,10 +1197,19 @@ private:
 			dl->AddText({ (w - size.x) * 0.5f, y0 + 6.0f * s }, text, line.c_str());
 			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x1 - 10.0f * s, y0 + size.y + 13.0f * s }, Rgba(255, 255, 255, 50));
 			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x0 + 10.0f * s + (x1 - x0 - 20.0f * s) * frac, y0 + size.y + 13.0f * s }, terracotta);
+			// until the first coin: where the coins come from and what they buy
+			if (g.CoinsEarned == 0 && !m_Panel)
+			{
+				const std::string hint = m_Lang.Text("Sell wood at the box by the house: coins buy upgrades (Tab)");
+				const ImVec2 hs = ImGui::CalcTextSize(hint.c_str());
+				const float hy = y0 + size.y + 26.0f * s;
+				Box(dl, { (w - hs.x) * 0.5f - 12.0f * s, hy - 3.0f * s }, { (w + hs.x) * 0.5f + 12.0f * s, hy + hs.y + 3.0f * s });
+				dl->AddText({ (w - hs.x) * 0.5f, hy }, Rgba(240, 200, 90), hint.c_str());
+			}
 		}
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
-		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel && !g.GoalsDone(3))
+		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel && !g.Built("shed"))
 		{
 			const GB::Camera cam = BuildCamera();
 			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
@@ -1222,6 +1311,8 @@ private:
 		{
 			const int a = m_Game.StrikesToFell("pine", now), b = m_Game.StrikesToFell("pine", next);
 			std::string line = m_Lang.Text("Strikes per pine: {0} -> {1}", a, b);
+			if (m_Content.Hand.FindNode("pine_big"))
+				line += "; " + m_Lang.Text("big pine: {0} -> {1}", m_Game.StrikesToFell("pine_big", now), m_Game.StrikesToFell("pine_big", next));
 			if (a == b) line += " (" + m_Lang.Text("damage {0} -> {1}", m_Lang.Num(now.Damage, 1), m_Lang.Num(next.Damage, 1)) + ")";
 			parts.push_back(line);
 		}
@@ -1229,6 +1320,10 @@ private:
 			parts.push_back(m_Lang.Text("Time per strike: {0} s -> {1} s", m_Lang.Num(now.Interval, 2), m_Lang.Num(next.Interval, 2)));
 		if (p.Effects.count("crit"))
 			parts.push_back(m_Lang.Text("x3 strike: {0} % -> {1} %", static_cast<int>(std::lround(now.Crit * 100.0f)), static_cast<int>(std::lround(next.Crit * 100.0f))));
+		if (p.Effects.count("walk"))
+			parts.push_back(m_Lang.Text("Walking: {0} -> {1} m/s", m_Lang.Num(now.Walk, 1), m_Lang.Num(next.Walk, 1)));
+		if (p.Effects.count("carry"))
+			parts.push_back(m_Lang.Text("Carrying: {0} -> {1} m/s", m_Lang.Num(now.Carry, 1), m_Lang.Num(next.Carry, 1)));
 		if (p.Effects.count("carryLog"))
 			parts.push_back(m_Lang.Text("Logs on the shoulder: {0} -> {1}", now.CarryLog, next.CarryLog));
 		if (p.Effects.count("seed"))
@@ -1255,7 +1350,7 @@ private:
 			ImGui::TextWrapped("%s", m_Lang.Text("The first branch you buy becomes your trade: -{0} % in it, +{1} % in the others.", own, other).c_str());
 		else
 			ImGui::TextWrapped("%s", m_Lang.Text("Your trade: {0} (this branch -{1} %, the others +{2} %).", m_Lang.Name("branch", m_Game.Trade, m_Game.Trade), own, other).c_str());
-		ImGui::TextDisabled("%s", (m_Lang.Text("Planks") + ": " + std::to_string(m_Game.Count(hands.CutOutput))).c_str());
+		ImGui::TextColored({ 0.94f, 0.78f, 0.35f, 1.0f }, "%s", (m_Lang.Text("Coins") + ": " + std::to_string(m_Game.Count("coin"))).c_str());
 		ImGui::Separator();
 		for (const std::string& branch : hands.Branches)
 		{
@@ -1303,6 +1398,7 @@ private:
 	std::vector<PlacedElement> m_Placed;
 	std::vector<MovingPart> m_Moving;
 	std::vector<Pile> m_Piles;
+	std::vector<Replaced> m_Replaced;
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;
 	glm::vec3 m_ShadowCenter{ 0.0f };

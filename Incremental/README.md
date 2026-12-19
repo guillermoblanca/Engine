@@ -39,28 +39,32 @@ cmake --build build --config Release --target Incremental
 
 | Tecla | Acción |
 |---|---|
-| WASD | Andar (cargando un tronco vas a 3,2 m/s, también corriendo) |
+| WASD | Andar (cargando vas a 3,2 m/s, también corriendo; Paso ligero y Espalda firme lo suben) |
 | Shift | Correr |
 | Espacio | Saltar |
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras: talar, picar, cortar en el banco. Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
-| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, entregar en el solar, hacer la herramienta, dejar los troncos en la pila o el banco |
-| Tab | Mejoras de mano (perks) |
+| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o 5 tablones de la pila), entregar en el solar, hacer la herramienta, dejar los troncos en la pila o el banco |
+| Tab | Mejoras de mano (perks), con monedas |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 
-### El bucle inicial (paso 2)
+### El bucle inicial (paso 2, con monedas: `propuesta-bucle-monedas.md`, aprobada el 2026-12-19)
 
-1. Sube la cuesta a los arbolitos y tala un pino: 10 golpes a manos. Cae entero, deja su tronco en el suelo, una semilla y el tocón.
-2. Carga el tronco (E) y bájalo al solar del banco de trabajo, junto a la casa (el rombo con su nombre lo marca desde lejos). Tres troncos lo
-   levantan.
-3. Pica la roca de sílex de la cuesta (3 golpes) y haz el hacha de sílex en el banco (E): el pino pasa a 3 golpes.
-4. Deja los troncos en el banco o en la pila y córtalos a golpes: 1 tablón por golpe, 3 por tronco.
-5. Entrega 10 tablones en el solar del banco mejorado (2 tablones por golpe) y 60 en el del cobertizo, que crece por fases.
-6. Planta las semillas en los tocones: brote, pino joven y adulto en 2 minutos. Nada rebrota solo, y la repisa tiene 16 pinos para unos 27
-   troncos.
-7. Con Tab compras mejoras de mano con tablones. Cada fila dice cuántos golpes o segundos te ahorra antes de comprar, y la primera rama que
-   compras es tu oficio (-25 % en ella, +50 % en las otras).
+1. Sube la cuesta a los arbolitos y tala un pino: 10 golpes a manos. Cae entero y deja su tronco en el suelo, una semilla y el tocón.
+2. Carga el tronco (E) y véndelo en la **caja de venta** junto a la casa: 2 monedas. Con las monedas compras mejoras de mano (Tab) desde el
+   primer minuto: Brazo fuerte (menos golpes), Hombro de leñador (más troncos a cuestas), Guantes de esparto, Paso ligero, Espalda firme,
+   Semilla agradecida y Oído fino. Cada fila dice lo que cambia antes de comprar; la primera rama que compras es tu oficio (-25 % en ella,
+   +50 % en las otras).
+3. Tres troncos en el solar del banco de trabajo (el rombo lo marca desde lejos) lo levantan. En él cortas troncos a golpes: 3 tablones por
+   tronco, y el tablón vale lo mismo que el tronco (2 monedas), así que cortar triplica lo que vale la madera.
+4. Con tablones: el banco mejorado (10, 2 tablones por golpe), arreglar la casa (30: la casa de ramas pasa a casa de tablones y abre el hacha)
+   y el cobertizo (60). Cada tablón se vende o se gasta en obra.
+5. El hacha llega tarde: 120 monedas y 15 tablones en el banco de trabajo, con la casa arreglada. Tala un pino en 3 golpes.
+6. Los pinos grandes del borde alto de la repisa dan 2 troncos y aguantan 25 golpes a manos: el premio de Brazo fuerte.
+7. Planta las semillas en los tocones: brote, pino joven y adulto en 2 minutos. Nada rebrota solo.
+
+En las zonas abiertas al principio solo se golpea madera: la arcilla y los minerales vuelven con su zona.
 
 El paso 3 (hito 1, bosque, sierra y canal) aún no está: con el cobertizo terminado el bucle de esta versión acaba.
 
@@ -74,7 +78,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|bench\|panel` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados y un tronco a cuestas; los bancos hechos y el hacha de sílex; el panel de mejoras abierto |
+| `--state=felling\|bench\|panel` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados y un tronco a cuestas; los bancos hechos, monedas y la casa a medio arreglar; el panel de mejoras abierto |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
@@ -136,6 +140,6 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras |
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
-| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta el cobertizo: golpes por pino según herramienta y perks, la curva de la primera hora (30 / 3 / 22 / 100 golpes), que los pinos de la repisa y su replantado bastan, el precio de los perks y el oficio. Etiqueta `rapido` |
+| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta el cobertizo: golpes por pino según la mano y los perks, la venta, los precios de los perks y el oficio, que el hacha espera a la casa, las primeras monedas antes de 45 s y el primer perk antes de 2 min, y que la repisa con su replantado llega al cobertizo. Etiqueta `rapido` |
 
 Para lanzar ese test solo: `ctest -C Release -R incremental_data`, o a mano `GBRenderTests incremental_data`.

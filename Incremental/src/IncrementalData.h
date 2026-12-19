@@ -91,6 +91,7 @@ namespace GB::Incremental
 	{
 		std::string Id, Resource, Unlocks;
 		int Amount = 0;
+		std::string Replaces;   // an element standing on the goal's spot that the built one replaces (the house of branches -> of planks)
 	};
 
 	// A milestone (instrucciones 2026-12-18 section 4): bought with the age's product, its work opens a pass of the climb.
@@ -110,7 +111,12 @@ namespace GB::Incremental
 		float OfflineMaxHours = 8.0f, OfflineRate = 0.6f;
 		float AutosaveSeconds = 30.0f;
 		std::map<std::string, int> Carry;
+		// the sell box (propuesta-bucle-monedas.md 1): coins for wood from the first minute
+		std::string SaleElement;
+		std::map<std::string, int> SalePrices;   // resource -> coins each
+		int SalePlanks = 5;                      // planks sold from the pile by one use of the box
 		std::vector<Goal> Goals;
+		const Goal* FindGoal(const std::string& id) const;
 		std::vector<Hito> Hitos;
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
@@ -143,6 +149,7 @@ namespace GB::Incremental
 	struct Tool
 	{
 		std::string Id, Element, CraftAt;   // Element: what is held in the hand ("" = the bare hands); CraftAt: the station it is made at
+		std::string After;                   // the goal that must be built before it can be made ("" none)
 		float Damage = 1.0f;
 		std::map<std::string, int> CraftCost;
 	};
@@ -159,12 +166,13 @@ namespace GB::Incremental
 	{
 		std::string Id, Branch, Resource;
 		int Cost = 1;                        // level I
-		std::map<std::string, float> Effects;   // per level: damage, speed, crit, carryLog, carryPlank, seed
+		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, carryLog, carryPlank, seed
 	};
 
 	struct Hands
 	{
-		float HitSeconds = 0.45f, CritMultiplier = 3.0f, Reach = 2.6f, CarrySpeed = 3.2f, FallSeconds = 1.3f;
+		float HitSeconds = 0.45f, CritMultiplier = 3.0f, Reach = 2.6f, FallSeconds = 1.3f;
+		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;
 		float SproutSeconds = 40.0f, YoungSeconds = 80.0f, PlantScale = 0.7f;

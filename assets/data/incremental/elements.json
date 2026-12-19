@@ -35,6 +35,12 @@
     "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)", "parts": [
       {"model": "inc_pine"}
     ]},
+    "pine_big": {"kind": "node", "footprint": [1.4, 1.4], "height": 8.0, "obstacle": 0.5, "note": "a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest", "parts": [
+      {"model": "inc_pine"}
+    ]},
+    "sell_box": {"kind": "station", "footprint": [1.2, 0.9], "height": 1.6, "obstacle": 0.6, "note": "the sell box by the house: wood in, coins out (economy.json sale)", "parts": [
+      {"model": "inc_sell_box"}
+    ]},
     "pine_felled": {"kind": "node", "footprint": [3, 2], "height": 0.5, "note": "a pine just felled: its stump and its log", "parts": [
       {"model": "inc_stump", "pos": [1.2, 0, 0]},
       {"model": "inc_log", "pos": [-0.3, 0, -0.5], "rot": [0, 80, 0]}

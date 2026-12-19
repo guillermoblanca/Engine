@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-// La isla que se hace sola: the rules of the manual loop (sistema-golpes.md; instrucciones 2026-12-18 sections 4 and 7). Strike a pine until it
-// falls, carry its log down, cut it at the bench a strike per plank, deliver to the goal's site (workbench, improved bench, shed...), plant the
-// seed on the stump, buy hand perks. CPU only and without randomness of its own (the caller passes the rolls): the app plays it, the tests
+// La isla que se hace sola: the rules of the manual loop (sistema-golpes.md; instrucciones 2026-12-18 sections 4 and 7; propuesta-bucle-monedas.md,
+// approved 2026-12-19). Strike a pine until it falls, carry its log down, sell it at the box for coins or cut it at the bench a strike per plank,
+// deliver to the goal's site (workbench, improved bench, the house's repair, shed...), plant the seed on the stump, buy hand perks with coins. CPU only and without randomness of its own (the caller passes the rolls): the app plays it, the tests
 // script it. Every number comes from hands.json and economy.json.
 namespace GB::Incremental
 {
@@ -52,6 +52,7 @@ namespace GB::Incremental
 		float Crit = 0.0f;         // chance of a x CritMultiplier strike
 		float Seed = 0.0f;         // chance (above 1: certain) of one more seed per pine
 		int CarryLog = 1, CarryPlank = 5;
+		float Walk = 3.4f, Run = 6.2f, Carry = 3.2f;   // m/s: walking, running, with a load
 	};
 
 	struct StrikeResult
@@ -102,6 +103,11 @@ namespace GB::Incremental
 		bool Craft(const std::string& tool, int site);
 		// The tool made at `site` that is better than the one in hand ("" none).
 		std::string CraftableAt(int site) const;
+		// The sell box (economy.json sale): what a use of it sells and for how much. The carried logs first; with empty arms, planks of the pile.
+		bool CanSell() const;
+		int SaleCoins() const;   // what the next use would give
+		std::map<std::string, int> Sell();   // what was sold; the coins go into the stock
+		bool Built(const std::string& goal) const;
 
 		PerkOffer Offer(const std::string& perk) const;
 		bool Buy(const std::string& perk);
@@ -125,6 +131,7 @@ namespace GB::Incremental
 		std::vector<NodeInstance> Nodes;
 		std::vector<SiteInstance> Sites;
 		int TotalStrikes = 0;
+		int CoinsEarned = 0;
 		float Clock = 0.0f;
 	};
 

@@ -70,6 +70,9 @@ namespace GB::Incremental
 		const auto carry = [&](const char* r, int fallback) { const auto it = Data->Econ.Carry.find(r); return it == Data->Econ.Carry.end() ? fallback : it->second; };
 		s.CarryLog = carry("log", 1) + static_cast<int>(std::lround(sum["carryLog"]));
 		s.CarryPlank = carry("plank", 5) + static_cast<int>(std::lround(sum["carryPlank"]));
+		s.Walk = h.WalkSpeed * std::max(0.2f, 1.0f + sum["walk"]);
+		s.Run = h.RunSpeed * std::max(0.2f, 1.0f + sum["walk"]);
+		s.Carry = h.CarrySpeed * std::max(0.2f, 1.0f + sum["carry"]);
 		return s;
 	}
 
@@ -239,6 +242,7 @@ namespace GB::Incremental
 		if (!t || t->CraftAt.empty() || site < 0 || site >= static_cast<int>(Sites.size())) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (!st.Built || st.Def->Id != t->CraftAt || t->Damage <= HeldTool().Damage) return false;
+		if (!t->After.empty() && !Built(t->After)) return false;
 		for (const auto& [res, n] : t->CraftCost)
 			if (Count(res) < n) return false;
 		return true;
@@ -257,6 +261,44 @@ namespace GB::Incremental
 		for (const Tool& t : Data->Hand.Tools)
 			if (CanCraft(t.Id, site)) return t.Id;
 		return "";
+	}
+
+	bool Game::CanSell() const { return SaleCoins() > 0; }
+
+	int Game::SaleCoins() const
+	{
+		const Economy& ec = Data->Econ;
+		const auto price = [&](const std::string& r) { const auto it = ec.SalePrices.find(r); return it == ec.SalePrices.end() ? 0 : it->second; };
+		if (CarriedLogs > 0) return CarriedLogs * price(Data->Hand.CutResource);
+		return std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput);
+	}
+
+	std::map<std::string, int> Game::Sell()
+	{
+		std::map<std::string, int> sold;
+		const int coins = SaleCoins();
+		if (coins <= 0) return sold;
+		if (CarriedLogs > 0)
+		{
+			sold[Data->Hand.CutResource] = CarriedLogs;
+			CarriedLogs = 0;
+		}
+		else
+		{
+			const int n = std::min(Data->Econ.SalePlanks, Count(Data->Hand.CutOutput));
+			sold[Data->Hand.CutOutput] = n;
+			Stock[Data->Hand.CutOutput] -= n;
+		}
+		Stock["coin"] += coins;
+		CoinsEarned += coins;
+		return sold;
+	}
+
+	bool Game::Built(const std::string& goal) const
+	{
+		for (const SiteInstance& s : Sites)
+			if (s.Target->Id == goal) return s.Built;
+		return false;
 	}
 
 	PerkOffer Game::Offer(const std::string& perk) const
@@ -339,7 +381,7 @@ namespace GB::Incremental
 
 	const Tool& Game::HeldTool() const
 	{
-		static const Tool bare{ "hands", "", "", 3.0f, {} };
+		static const Tool bare{ "hands", "", "", "", 3.0f, {} };
 		const Tool* t = Data ? Data->Hand.FindTool(ToolId) : nullptr;
 		return t ? *t : bare;
 	}

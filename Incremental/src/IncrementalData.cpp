@@ -231,8 +231,14 @@ namespace GB::Incremental
 			}
 			ec.AutosaveSeconds = j.value("autosaveSeconds", 30.0f);
 			if (const auto c = j.find("carry"); c != j.end()) ec.Carry = ReadCounts(*c);
+			if (const auto s = j.find("sale"); s != j.end() && s->is_object())
+			{
+				ec.SaleElement = s->value("element", "");
+				if (const auto pr = s->find("prices"); pr != s->end()) ec.SalePrices = ReadCounts(*pr);
+				ec.SalePlanks = s->value("planksPerUse", 5);
+			}
 			for (const Json& g : j.value("goals", Json::array()))
-				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0) });
+				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", "") });
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
 				{
@@ -262,6 +268,8 @@ namespace GB::Incremental
 				h.HitSeconds = j.value("hitSeconds", 0.45f);
 				h.CritMultiplier = j.value("critMultiplier", 3.0f);
 				h.Reach = j.value("reach", 2.6f);
+				h.WalkSpeed = j.value("walkSpeed", 3.4f);
+				h.RunSpeed = j.value("runSpeed", 6.2f);
 				h.CarrySpeed = j.value("carrySpeed", 3.2f);
 				h.FallSeconds = j.value("fallSeconds", 1.3f);
 				for (const Json& t : j.value("tools", Json::array()))
@@ -273,6 +281,7 @@ namespace GB::Incremental
 					if (const auto c = t.find("craft"); c != t.end() && c->is_object())
 					{
 						tool.CraftAt = c->value("at", "");
+						tool.After = c->value("after", "");
 						if (const auto cost = c->find("cost"); cost != c->end()) tool.CraftCost = ReadCounts(*cost);
 					}
 					h.Tools.push_back(std::move(tool));
@@ -490,8 +499,8 @@ namespace GB::Incremental
 
 		// hands.json
 		const Hands& h = Hand;
-		if (h.HitSeconds <= 0.0f || h.CritMultiplier < 1.0f || h.Reach <= 0.0f || h.CarrySpeed <= 0.0f || h.FallSeconds < 0.0f)
-			return "hands.json: hitSeconds, reach and carrySpeed positive, critMultiplier at least 1";
+		if (h.HitSeconds <= 0.0f || h.CritMultiplier < 1.0f || h.Reach <= 0.0f || h.CarrySpeed <= 0.0f || h.WalkSpeed <= 0.0f || h.RunSpeed < h.WalkSpeed || h.FallSeconds < 0.0f)
+			return "hands.json: hitSeconds, reach and the speeds positive (running no slower than walking), critMultiplier at least 1";
 		if (!h.FindTool("hands")) return "hands.json: the bare hands are a tool (id 'hands')";
 		std::set<std::string> tools;
 		for (const Tool& t : h.Tools)
@@ -500,6 +509,7 @@ namespace GB::Incremental
 			if (t.Damage <= 0.0f) return "hands.json: tool " + t.Id + " needs a positive damage";
 			if (!t.Element.empty() && !FindElement(t.Element)) return "hands.json: tool " + t.Id + " is held as an unknown element " + t.Element;
 			if (!t.CraftAt.empty() && (!FindElement(t.CraftAt) || t.CraftCost.empty())) return "hands.json: tool " + t.Id + " is made at an unknown station or costs nothing";
+			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: tool " + t.Id + " is made after an unknown goal " + t.After;
 		}
 		std::set<std::string> nodes;
 		for (const NodeRule& n : h.Nodes)
@@ -513,7 +523,7 @@ namespace GB::Incremental
 			if (!FindElement(station) || n < 1) return "hands.json: cutting station " + station + " is not an element or cuts nothing";
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.TradeOwn <= 0.0f || h.TradeOther <= 0.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1, positive trade factors and critCap in [0, 1]";
-		static const std::set<std::string> stats{ "damage", "speed", "crit", "carryLog", "carryPlank", "seed" };
+		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed" };
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
 		{
@@ -524,8 +534,23 @@ namespace GB::Incremental
 				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;
 		}
 		for (const Goal& g : Econ.Goals)
+		{
 			if (!FindElement(g.Unlocks)) return "economy.json: goal " + g.Id + " builds an unknown element " + g.Unlocks;
+			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
+		}
+		if (!Econ.SaleElement.empty())
+		{
+			if (!FindElement(Econ.SaleElement) || Econ.SalePrices.empty() || Econ.SalePlanks < 1) return "economy.json: the sale needs a known element, prices and planksPerUse";
+			for (const auto& [res, coins] : Econ.SalePrices)
+				if (coins < 1) return "economy.json: " + res + " sells for nothing";
+		}
 		return "";
+	}
+
+	const Goal* Economy::FindGoal(const std::string& id) const
+	{
+		for (const Goal& g : Goals) if (g.Id == id) return &g;
+		return nullptr;
 	}
 
 	const Age* Content::FindAge(const std::string& id) const

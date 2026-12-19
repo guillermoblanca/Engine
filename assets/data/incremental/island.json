@@ -27,11 +27,11 @@
   "_zones": "the specialised zones, each a shelf at its height (an ellipse: centre, radii, rotation in degrees). height2 makes it a slope: height at the -axis edge, height2 at the +axis edge, axis in degrees from +x toward +y. edge: metres over which it meets the ground round it (<= 2 reads as a cliff the player cannot climb, the engine walks up to ~40 degrees). opens: the hito (economy.json) whose work opens it, \"\" = open from the start. island: land of its own outside the coast line (the lighthouse rocks).",
   "zones": [
     { "id": "cala",       "center": [0, -15],  "radii": [17, 12], "rot": 0,   "height": 0.35, "height2": 1.4,  "axis": 90, "edge": 4.0, "beach": true, "opens": "",      "note": "Z0 closed cove: much sand between two headlands, the boat, the spawn" },
-    { "id": "casa",       "center": [-5, -6],  "radii": [7, 4.5],  "rot": 0,   "height": 2.0,  "edge": 2.5, "opens": "",      "note": "the house terrace over the sand: the house grows here and never moves" },
-    { "id": "cabo_oeste", "center": [-26, -4], "radii": [11, 15], "rot": 10,  "height": 7.5,  "edge": 1.5, "opens": "",      "note": "west headland closing the cove (cliff)" },
-    { "id": "cabo_este",  "center": [26, -6],  "radii": [9, 14],  "rot": -10, "height": 7.0,  "edge": 1.5, "opens": "",      "note": "east headland closing the cove (cliff)" },
-    { "id": "cuesta",     "center": [6, 7],    "radii": [16, 12], "rot": 0,   "height": 2.2,  "height2": 7.2,  "axis": 90, "edge": 2.0, "opens": "",      "note": "Z1 the slope, 2 -> 7 m: limestone, flint rock and the clay gully on its landings, the closed cave on the 6 m landing" },
-    { "id": "arbolitos",  "center": [-6, 26],  "radii": [18, 11], "rot": 0,   "height": 8.0,  "edge": 3.0, "opens": "",      "note": "Z2 the first shelf: small pines, dry grass, room to plant" },
+    { "id": "casa",       "center": [-4, -6],  "radii": [11, 6.5], "rot": 0,   "height": 2.0,  "edge": 2.5, "opens": "",      "note": "the house terrace over the sand (22 x 13 m): the house grows here and never moves; the path climbs along its east edge" },
+    { "id": "cabo_oeste", "center": [-26, -4], "radii": [11, 15], "rot": 10,  "height": 4.5,  "edge": 1.5, "opens": "",      "note": "west headland closing the cove (cliff)" },
+    { "id": "cabo_este",  "center": [26, -6],  "radii": [9, 14],  "rot": -10, "height": 4.5,  "edge": 1.5, "opens": "",      "note": "east headland closing the cove (cliff)" },
+    { "id": "cuesta",     "center": [6, 7],    "radii": [16, 12], "rot": 0,   "height": 2.2,  "height2": 6.8,  "axis": 90, "edge": 2.0, "opens": "",      "note": "Z1 the slope, 2 -> 6.8 m: limestone and scrub along the zigzag (nothing to strike but wood before its age), the closed cave on the 6 m landing" },
+    { "id": "arbolitos",  "center": [-6, 26],  "radii": [18, 11], "rot": 0,   "height": 7.4,  "edge": 3.0, "opens": "",      "note": "Z2 the first shelf: small pines, dry grass, room to plant" },
     { "id": "bosque",     "center": [8, 54],   "radii": [24, 14], "rot": 0,   "height": 10.0, "edge": 1.8, "opens": "hito1", "note": "Z3 the flat forest: big pines, the stream, the water saw" },
     { "id": "loma_oeste", "center": [-26, 44], "radii": [14, 7], "rot": 15, "height": 11.5, "edge": 1.5, "opens": "", "note": "the west ridge: rock and scrub between the small pines and the vega, so the vega is reached only down its path from the forest" },
 { "id": "vega",       "center": [-28, 66], "radii": [16, 13], "rot": 0,   "height": 8.0,  "edge": 3.0, "opens": "hito2", "note": "Z4 the vega: clay, tile works, olives, wheat" },
@@ -47,7 +47,7 @@
   "pathShoulder": 2.5,
   "maxGrade": 0.2,
   "paths": [
-    { "id": "subida", "points": [[2, -22, 0.4], [1, -14, 0.9], [-1, -7, 2.0], [1, -4, 2.3], [9, 0, 3.6], [2, 5, 4.8], [10, 10, 6.0], [4, 15, 7.0], [-2, 21, 7.8], [-4, 33, 8.0], [-2, 40, 9.0], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
+    { "id": "subida", "points": [[2, -22, 0.4], [4, -14, 0.9], [6.5, -8, 2.0], [7, -4, 2.1], [11, 1, 3.2], [2, 5, 4.4], [10, 10, 5.4], [4, 15, 6.2], [-2, 21, 7.0], [-4, 33, 7.4], [-2, 40, 8.7], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
     { "id": "bajada_norte", "points": [[10, 104, 12.6], [18, 108, 11.6], [26, 112, 10.0], [30, 118, 8.6], [22, 121, 7.2], [10, 120, 5.2], [0, 123, 3.4], [-6, 127, 2.2], [2, 130, 1.2]] },
     { "id": "escalera_cumbre", "points": [[10, 104, 12.6], [2, 108, 13.2], [-6, 110, 13.9], [-14, 114, 14.0], [-20, 119, 15.0], [-24, 124, 16.0]] },
     { "id": "vega", "points": [[2, 46, 10.0], [-8, 52, 9.6], [-16, 60, 8.4], [-24, 64, 8.0]] }
@@ -56,7 +56,7 @@
   "stream": { "width": 1.6, "depth": 0.7, "points": [[18, 64], [16, 52], [12, 40], [8, 30], [20, 20], [22, 6], [12, -8], [6, -20]] },
   "_caves": "the cave mouths: one per age, closed until its hito (a mouth set against the cliff, its label «Cueva - cerrada»). facing: degrees the mouth looks toward, from +x toward +y (-90 = toward the cove)",
   "caves": [
-    { "id": "cueva_silex",  "at": [14, 12.5], "height": 6.0,  "facing": -100, "opens": "hito2", "resource": "flint",  "note": "on the 6 m landing of the slope, the one seen from the sand" },
+    { "id": "cueva_silex",  "at": [14, 12.5], "height": 5.8,  "facing": -100, "opens": "hito2", "resource": "flint",  "note": "on the 6 m landing of the slope, the one seen from the sand" },
     { "id": "cueva_cobre",  "at": [32, 90],  "height": 12.5, "facing": 180,  "opens": "hito3", "resource": "copper", "note": "the mine: the copper face's adit by the press, rusty rails showing" },
     { "id": "cueva_estano", "at": [-2, 103], "height": 12.6, "facing": -60,  "opens": "hito4", "resource": "tin",    "note": "tin and iron, off the gallery of the north descent" },
     { "id": "cueva_cristal","at": [-30, 110],"height": 14.0, "facing": -30,  "opens": "hito5", "resource": "glass",  "note": "the glass chamber under the summit" }

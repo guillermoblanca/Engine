@@ -72,7 +72,7 @@ ELEMENTS = {
     "boat": E("prop", [1.1, 3.5], 0.7, [part("inc_boat")], obstacle=1.0, note="the boat the player came in, beached in the cove"),
 }
 
-def pines(zone, center, radii, count, scale, seed, avoid=(), clear=3.0):
+def pines(zone, center, radii, count, scale, seed, avoid=(), clear=3.0, element="pine"):
     # a deterministic scatter inside the ellipse, away from the given path points (a corridor for the climb) and from each other
     out, rng = [], seed
     tries = 0
@@ -89,7 +89,7 @@ def pines(zone, center, radii, count, scale, seed, avoid=(), clear=3.0):
             continue
         rng = (rng * 1103515245 + 12345) % (2 ** 31)
         s = scale[0] + (scale[1] - scale[0]) * ((rng % 1000) / 1000.0)
-        out.append(("pine", zone, round(x, 1), round(y, 1), (rng % 360) - 180, round(s, 2)))
+        out.append((element, zone, round(x, 1), round(y, 1), (rng % 360) - 180, round(s, 2)))
     return out
 
 def along(points, step=1.0):
@@ -100,7 +100,7 @@ def along(points, step=1.0):
         out += [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(n + 1)]
     return out
 
-CLIMB = along([(2, -22), (1, -14), (-1, -7), (1, -4), (9, 0), (2, 5), (10, 10), (4, 15), (-2, 21), (-4, 33), (-2, 40), (2, 46), (10, 55), (8, 66), (10, 72)])
+CLIMB = along([(2, -22), (4, -14), (6.5, -8), (7, -4), (11, 1), (2, 5), (10, 10), (4, 15), (-2, 21), (-4, 33), (-2, 40), (2, 46), (10, 55), (8, 66), (10, 72)])
 STREAM = along([(18, 64), (16, 52), (12, 40), (8, 30), (20, 20), (22, 6), (12, -8), (6, -20)])
 VEGA_PATH = along([(2, 46), (-8, 52), (-16, 60), (-24, 64)])
 
@@ -108,25 +108,31 @@ VEGA_PATH = along([(2, 46), (-8, 52), (-16, 60), (-24, 64)])
 LAYOUT_V2 = [
     # Z0 the cove: the boat on the sand by the spawn
     ("boat", "cala", 7.0, -20.5, 160, 1.0),
-    # the house terrace (2 m): the house (branches, age 1), the workbench and the saw bench beside it, the log pile and the plank pile
-    ("house_branches", "casa", -8.5, -5.0, -60, 1.0),
-    ("workbench", "casa", 3.2, -6.0, 180, 1.0),
-    ("better_saw_bench", "casa", -4.5, -9.0, -80, 1.0),
-    ("log_pile", "casa", -1.5, -9.8, -90, 1.0, 0.0),
-    ("plank_pile", "casa", -8.0, -9.5, -90, 1.0, 0.0),
-    ("shed", "casa", -4.5, -1.8, -90, 1.0),
-    # Z1 the slope: flint on the first landing, the clay gully on the second (antesala of the cave), limestone along the zigzag
-    ("flint_vein", "cuesta", 13.0, -1.5, 160, 0.7),
-    ("clay_pit", "cuesta", -1.5, 7.5, -20, 0.75),
+    # the house terrace (2 m, 22 x 13 m; propuesta-bucle-monedas.md 5): the path climbs along its east edge; the house at the west end (its
+    # repair, house_wood, stands on the same spot), the shed behind, the workbench by the path, the improved bench, the piles and the sell box
+    # along the front over the sand, at least 3 m apart
+    ("house_branches", "casa", -11.0, -4.5, -60, 1.0),
+    ("house_wood", "casa", -11.0, -4.5, -60, 1.0),
+    ("shed", "casa", -4.5, -1.5, -90, 1.0),
+    ("workbench", "casa", 1.0, -5.0, -90, 1.0),
+    ("better_saw_bench", "casa", -4.5, -8.0, -90, 1.0),
+    ("log_pile", "casa", 3.0, -9.0, -90, 1.0, 0.0),
+    ("plank_pile", "casa", -0.8, -9.8, -90, 1.0, 0.0),
+    ("sell_box", "casa", -9.0, -9.5, -60, 1.0),
+    # Z1 the slope: only limestone and scrub along the zigzag (nothing to strike but wood before its age; propuesta-bucle-monedas.md 4)
     ("rock", "cuesta", -5.0, 3.5, 0, 0.8), ("rock", "cuesta", 15.0, 5.0, 40, 1.1), ("cliff", "cuesta", 19.5, 8.5, -120, 1.0),
     ("shrub", "cuesta", -3.0, 1.0, 0, 1.0), ("shrub", "cuesta", 13.0, 16.0, 0, 0.9),
 ] + pines("arbolitos", (-6, 26), (17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM) + [
+    # the shelf's high rim: four big pines, the prize of the first perks (2 logs, 25 strikes by hand)
+    ("pine_big", "arbolitos", -18.0, 30.0, 40, 1.3), ("pine_big", "arbolitos", -12.0, 34.0, -70, 1.35), ("pine_big", "arbolitos", 4.0, 33.5, 110, 1.3),
+    ("pine_big", "arbolitos", 9.5, 29.0, -20, 1.4),
     ("shrub", "arbolitos", -16.0, 25.0, 0, 1.0), ("shrub", "arbolitos", 6.0, 31.0, 0, 1.0), ("rock", "arbolitos", -19.0, 31.0, 0, 1.0),
-] + pines("bosque", (8, 54), (23, 13), 26, (1.1, 1.45), 11, avoid=CLIMB + STREAM + VEGA_PATH + [(17, 47), (11, 36)], clear=3.5) + [
+] + pines("bosque", (8, 54), (23, 13), 26, (1.25, 1.5), 11, avoid=CLIMB + STREAM + VEGA_PATH + [(17, 47), (11, 36)], clear=3.5, element="pine_big") + [
     # Z3 the forest: the water saw on the stream, the log flume down it toward the cove
     ("water_saw", "bosque", 18.5, 47.0, 180, 1.0),
     ("log_flume", "arbolitos", 10.5, 35.0, -22, 1.0),
     # Z4 the vega (opens with hito 2): olives
+    ("clay_pit", "vega", -30.0, 60.0, -20, 0.75),
     ("olive", "vega", -32.0, 70.0, 0, 1.0), ("olive", "vega", -24.0, 72.0, 0, 1.1), ("olive", "vega", -34.0, 61.0, 0, 0.9), ("olive", "vega", -21.0, 66.5, 0, 1.0),
     # Z5 the upland: a few pines on its rim
     ("pine", "alta", 30.0, 82.0, 0, 1.2), ("pine", "alta", 6.0, 92.0, 0, 1.1), ("pine", "alta", 24.0, 96.0, 0, 1.3),

@@ -37,6 +37,16 @@ MODELS = {
         P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
         P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
     ]),
+    "inc_sell_box": M("the sell box (venta): a plank crate on short legs, its lid ajar, a post with a round copper sign of a coin, a small pile of coins on the lid.", [
+        P("Crate", "box", "inc_wood", (0, 0.45, 0), (1.1, 0.6, 0.8)),
+        P("Band", "box", "inc_pine_bark", (0, 0.45, 0), (1.12, 0.08, 0.82)),
+        P("Leg", "box", "inc_pine_bark", (0, 0.08, 0.32), (0.1, 0.16, 0.1), count=2, layout="row", spacing=0.9),
+        P("Leg Back", "box", "inc_pine_bark", (0, 0.08, -0.32), (0.1, 0.16, 0.1), count=2, layout="row", spacing=0.9),
+        P("Lid", "box", "inc_wood", (0, 0.8, -0.18), (1.1, 0.06, 0.5), (-18, 0, 0)),
+        P("Post", "cylinder", "inc_pine_bark", (0.65, 0, 0.3), (0.06, 1.55, 0.06), sides=6),
+        P("Sign", "cylinder", "inc_copper", (0.65, 1.45, 0.36), (0.26, 0.04, 0.26), (90, 0, 0), sides=12),
+        P("Coins", "cylinder", "inc_copper", (-0.25, 0.79, 0.15), (0.07, 0.02, 0.07), sides=8, count=3, layout="row", spacing=0.16),
+    ]),
     "inc_olive": M("olive: short twisted trunk of two leaning cylinders, a silvery olive-green crown. Not felled. Footprint 3x3 m.", [
         P("Trunk", "cylinder", "inc_pine_bark", size=(0.34, 1.4, 0.22), rot=(0, 0, -14), sides=8, bend=0.15),
         P("Trunk Twist", "cylinder", "inc_pine_bark", (0.08, 0, 0.05), (0.24, 1.6, 0.14), (12, 40, 18), sides=7, bend=0.1),
@@ -150,6 +160,8 @@ SHUTTLE = {"type": "shuttle", "axis": [1, 0, 0], "amplitude": 0.22, "period": 0.
 
 ELEMENTS = {
     "pine": E("node", [1, 1], 6.0, [part("inc_pine")], obstacle=0.35, note="the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)"),
+    "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
+    "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),
     "pine_felled": E("node", [3, 2], 0.5, [part("inc_stump", (1.2, 0, 0)), part("inc_log", (-0.3, 0, -0.5), (0, 80, 0))], note="a pine just felled: its stump and its log"),
     "pine_stump": E("node", [1, 1], 0.4, [part("inc_stump")], note="what a felled pine leaves: plant a seed on it"),
     "pine_sprout": E("node", [1, 1], 0.5, [part("inc_pine_sprout")], note="a planted seed (hands.json plant)"),
