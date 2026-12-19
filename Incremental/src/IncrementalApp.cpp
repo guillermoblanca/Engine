@@ -131,6 +131,15 @@ namespace
 		bool Big = false;
 	};
 
+	// A strike's damage, over what was struck (plan-bucle-base A1): white at the strike's normal damage, yellow above it.
+	struct DamageNumber
+	{
+		glm::vec3 At{ 0.0f };
+		float Value = 0.0f;
+		bool Strong = false;
+		float Age = 0.0f;
+	};
+
 	glm::mat4 ElementMatrix(const glm::vec3& pos, float yawDegrees, float scale)
 	{
 		return glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), pos), glm::radians(yawDegrees), glm::vec3(0, 1, 0)), glm::vec3(scale));
@@ -480,7 +489,13 @@ private:
 				if (n.Zone != "arbolitos" || n.Element != "pine") continue;
 				switch (k++)
 				{
-				case 0: n.Health *= 0.4f; break;
+				case 0:
+					n.Health *= 0.4f;
+					// two strikes' damage over it: a plain one (white) and a critical (yellow)
+					m_Damage.push_back({ glm::vec3(n.At.x, GroundAt(n.At) + 1.6f, n.At.y), 1.0f, false, 0.35f });
+					m_Damage.push_back({ glm::vec3(n.At.x + 0.5f, GroundAt(n.At) + 1.3f, n.At.y), 3.0f, true, 0.05f });
+					std::printf("felling: the struck pine at plan %.1f %.1f\n", n.At.x, -n.At.y);
+					break;
 				case 1: n.State = NodeState::Falling; n.Timer = m_Content.Hand.FallSeconds * 0.45f; n.Lying = 1; break;
 				case 2: n.State = NodeState::Fallen; n.Lying = 1; n.Health = 0.0f; if (state == "sawing") std::printf("sawing: the lying log at plan %.1f %.1f\n", n.At.x, -n.At.y); break;
 				case 3: n.State = NodeState::Stump; break;
@@ -1044,7 +1059,7 @@ private:
 		std::uniform_real_distribution<float> roll(0.0f, 1.0f);
 		const Target t = m_Target;
 		StrikeResult r;
-		float mult = 1.0f;
+		float mult = 1.0f, normal = 0.0f;
 		bool sawing = false;
 		std::string material = "wood";
 		if (t.What == Target::Kind::Node && m_Game.CanStrike(t.Index))
@@ -1056,6 +1071,7 @@ private:
 			material = n.Rule->Material;
 			const int chained = m_Game.ChainFelled;
 			mult = m_Game.Timed(perfect);
+			normal = m_Game.Stats().Damage * (n.Rule->Big ? m_Game.Stats().Big : 1.0f);
 			LuckRolls luck;
 			luck.Fortune = roll(m_Rng);
 			luck.Coin = roll(m_Rng);
@@ -1069,6 +1085,7 @@ private:
 		{
 			// the hand saw on the log where the pine fell
 			mult = m_Game.Timed(perfect);
+			normal = m_Game.StatsFor(m_Game.SawTool()->Id).Damage;
 			r = m_Game.Saw(t.Index, roll(m_Rng), mult, roll(m_Rng));
 			sawing = true;
 		}
@@ -1081,6 +1098,7 @@ private:
 		{
 			material = "stone";
 			mult = m_Game.Timed(perfect);
+			normal = m_Game.StatsFor("hands").Damage * m_Game.StatsFor("hands").Crack;
 			r = m_Game.Crack(roll(m_Rng), mult);
 		}
 		if (!r.Struck) return;
@@ -1089,7 +1107,7 @@ private:
 		m_ReadyTime = 0.0f;
 		if (perfect) AddFloater(m_Lang.Text("On the beat! x{0}", m_Lang.Num(mult, 1)), Rgba(90, 210, 200), true);
 		if (t.What != Target::Kind::Site)
-			AddFloater("-" + m_Lang.Num(r.Damage, r.Damage < 10.0f ? 1 : 0), r.Crit ? Rgba(255, 200, 90) : Rgba(230, 225, 215), false);
+			m_Damage.push_back({ t.Point + glm::vec3(0.0f, 0.4f, 0.0f), r.Damage, r.Damage > normal * 1.01f + 1e-4f, 0.0f });
 		m_Cooldown = sawing ? m_Game.StatsFor(m_Game.SawTool()->Id).Interval : m_Game.Stats().Interval;
 		m_SwingTime = 0.0f;
 		m_ShakeTime = 0.15f;
@@ -1210,6 +1228,8 @@ private:
 		}
 		m_Chips.erase(std::remove_if(m_Chips.begin(), m_Chips.end(), [](const Chip& c) { return c.Life <= 0.0f; }), m_Chips.end());
 		for (Floater& f : m_Floaters) f.Age += dt;
+		for (DamageNumber& d : m_Damage) d.Age += dt;
+		m_Damage.erase(std::remove_if(m_Damage.begin(), m_Damage.end(), [](const DamageNumber& d) { return d.Age >= 1.1f; }), m_Damage.end());
 		m_Floaters.erase(std::remove_if(m_Floaters.begin(), m_Floaters.end(), [](const Floater& f) { return f.Age >= f.Life; }), m_Floaters.end());
 	}
 
@@ -1523,6 +1543,28 @@ private:
 			{
 				const std::string streak = m_Lang.Text("Streak {0}", g.Streak);
 				dl->AddText({ c.x + rr + 6.0f * s, c.y - rr }, Rgba(90, 210, 200), streak.c_str());
+			}
+		}
+
+		// the damage of each strike, over the tree
+		if (!m_Damage.empty())
+		{
+			const GB::Camera cam = BuildCamera();
+			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
+			ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
+			for (const DamageNumber& d : m_Damage)
+			{
+				const float t = d.Age / 1.1f;
+				const glm::vec4 clip = vp * glm::vec4(d.At + glm::vec3(0.0f, 0.9f * t, 0.0f), 1.0f);
+				if (clip.w < 0.1f) continue;
+				const ImVec2 p((clip.x / clip.w * 0.5f + 0.5f) * w, (0.5f - clip.y / clip.w * 0.5f) * h);
+				const int alpha = static_cast<int>(255.0f * std::clamp(1.6f - 1.6f * t, 0.0f, 1.0f));
+				const float size = font->FontSize * (d.Strong ? 2.1f : 1.5f) * (1.0f + 0.25f * std::max(0.0f, 1.0f - t * 6.0f));
+				const std::string number = m_Lang.Num(d.Value, d.Value < 10.0f && std::fabs(d.Value - std::round(d.Value)) > 0.05f ? 1 : 0);
+				const ImVec2 sz = font->CalcTextSizeA(size, 1e9f, 0.0f, number.c_str());
+				const ImVec2 at(p.x - sz.x * 0.5f, p.y - sz.y * 0.5f);
+				dl->AddText(font, size, { at.x + 2.0f * s, at.y + 2.0f * s }, Rgba(0, 0, 0, alpha * 2 / 3), number.c_str());
+				dl->AddText(font, size, at, d.Strong ? Rgba(255, 206, 60, alpha) : Rgba(250, 247, 238, alpha), number.c_str());
 			}
 		}
 
@@ -2144,6 +2186,7 @@ private:
 	Target m_Target;
 	std::vector<Chip> m_Chips;
 	std::vector<Floater> m_Floaters;
+	std::vector<DamageNumber> m_Damage;
 	std::mt19937 m_Rng{ 20261219u };
 	float m_Cooldown = 0.0f, m_SwingTime = 1.0f, m_ShakeTime = 0.0f;
 	bool m_StrikeQueued = false, m_LmbWasDown = false, m_EWasDown = false, m_TabWasDown = false, m_Panel = false;

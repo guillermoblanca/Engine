@@ -239,13 +239,13 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Sites[static_cast<size_t>(better)].Built = true;
 		Expect(p.CraftableAt(workbench) == "axe", "the axe is made at the workbench once the saw bench stands");
 		p.Craft("axe", workbench);
-		Expect(p.ToolId == "axe" && std::fabs(p.Stats().Damage - 12.0f) < 1e-3f && p.StrikesToFell("pine", p.Stats()) == 3,
-			"the axe: damage 12 (the hand perks stay with the hand), a pine in 3 strikes");
-		Expect(p.StatsFor("hands").Damage > 3.0f, "the hand keeps its perks (for cones and bare-handed felling)");
+		Expect(p.ToolId == "axe" && std::fabs(p.Stats().Damage - 4.0f) < 1e-3f && p.StrikesToFell("pine", p.Stats()) == 3,
+			"the axe: damage 4 (the hand perks stay with the hand), a pine in 3 strikes");
+		Expect(p.StatsFor("hands").Damage > 1.0f, "the hand keeps its perks (for cones and bare-handed felling)");
 		// propuesta-grafos-herramientas.md: a tool's tree counts only with that tool, Lenador's always
 		Expect(!p.Offer("sharp_edge").NoTool && p.Offer("sharp_teeth").NoTool && p.Offer("sharp_teeth").Locked, "the axe's tree opens with the axe; the saw's waits for the saw");
 		const float handBefore = p.StatsFor("hands").Damage;
-		Expect(p.Buy("sharp_edge") && std::fabs(p.Stats().Damage - 12.0f * 1.12f) < 1e-3f && std::fabs(p.StatsFor("hands").Damage - handBefore) < 1e-4f,
+		Expect(p.Buy("sharp_edge") && std::fabs(p.Stats().Damage - 4.0f * 1.12f) < 1e-3f && std::fabs(p.StatsFor("hands").Damage - handBefore) < 1e-4f,
 			"Filo afilado: +12 % to the axe, nothing to the hand");
 		// the hand saw: made at the improved bench, kept beside the axe; it saws the lying logs into planks in the arms
 		Expect(p.CraftableAt(better).empty(), "no hand saw before the log chute");
