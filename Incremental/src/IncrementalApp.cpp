@@ -650,18 +650,26 @@ private:
 		const SiteInstance* chute = SiteOf(c.Element);
 		if (!chute || !chute->Built) return line;
 		glm::vec2 end;
+		float bottom = 0.0f;
 		if (c.To.empty())
 		{
 			const Pile* pile = nullptr;
 			for (const Pile& p : m_Piles) if (!p.Sale && !p.Crack && p.Resource == m_Content.Hand.CutResource) pile = &p;
 			if (!pile) return line;
 			end = glm::vec2(pile->Position.x, pile->Position.z) + glm::normalize(chute->At - glm::vec2(pile->Position.x, pile->Position.z)) * 1.2f;
+			bottom = GroundAt(end) + 0.6f;
 		}
-		else if (const SiteInstance* below = SiteOf(c.To); below && below->Built) end = below->At;
+		else if (const SiteInstance* below = SiteOf(c.To); below && below->Built)
+		{
+			// it pours into the chute below at the height that chute starts from: one continuous fall, no step at the hopper
+			// (plan-isla-referencia 1b)
+			end = below->At;
+			bottom = GroundAt(Mouth(*below)) + 0.9f;
+		}
 		else return line;
 		// a straight ramp on trestles (plan-bucle-base B): from over the mouth down to over its end, never under the ground
 		const glm::vec2 a = Mouth(*chute), b = end;
-		const float top = GroundAt(a) + 0.9f, bottom = GroundAt(b) + 0.6f;
+		const float top = GroundAt(a) + 0.9f;
 		const int n = std::max(2, static_cast<int>(glm::length(b - a) / 2.0f));
 		for (int i = 0; i <= n; ++i)
 		{

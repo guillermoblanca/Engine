@@ -223,26 +223,35 @@ def along(points, step=1.0):
         out += [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(n + 1)]
     return out
 
-CLIMB = along([(1.0, -16.0), (6, -14.6), (10, -11.2), (10.3, -7), (10.5, -2), (11, 1), (2, 5), (10, 10), (4, 15), (-2, 21), (-4, 33), (-2, 40), (2, 46), (10, 55), (8, 66), (10, 72)])
-STREAM = along([(18, 64), (16, 52), (12, 40), (8, 30), (18, 25), (28, 22), (34, 22)])
-VEGA_PATH = along([(2, 46), (-8, 52), (-16, 60), (-24, 64)])
+def N(x, y):
+    # the north compressed toward the base (plan-isla-referencia 1b): the phase-1 coordinates of the upper island, 0.75 across and 0.6 up
+    return (round(0.75 * x, 2), round(0.6 * y + 0.4, 2))
 
-PINAR_PATH = along([(-7, -1.5), (-12.8, 1.0), (-13.2, 7.0), (-18.5, 5.0)])
+def NR(rx, ry):
+    return (round(0.75 * rx, 2), round(0.6 * ry, 2))
+
+# the climb (island.json subida): the base's zigzag, then the phase-1 north compressed; and the stream down to the east beach
+CLIMB = along([(3.5, -12.8), (7.5, -11.5), (8.3, -7.5), (8.5, -3.5), (8.8, 0), (2, 2.5), (9, 5.5), (3, 8.5), (-1, 12)]
+              + [N(*p) for p in [(-4, 33), (-2, 40), (2, 46), (10, 55), (8, 66), (10, 72)]])
+STREAM = along([N(*p) for p in [(18, 64), (16, 52), (12, 40), (8, 30)]] + [(13.5, 16.4), (21, 15.0), (31, 14.5)])
+VEGA_PATH = along([N(*p) for p in [(2, 46), (-8, 52), (-16, 60), (-24, 64)]])
+
+PINAR_PATH = along([(-5.2, -1.5), (-5.6, 5.0), (-10.8, 6.6), (-12.8, 3.2)])
 # the chutes (plan-isla-referencia 1): ONE straight line from the high chute on the ledge through the low one at the ledge's east wall to the
 # log pile on the workshop terrace, facing down it (plan degrees, front = local +Z: the chute's mouth)
 CHUTE_DIR = -15.0
 _cd = (math.cos(math.radians(CHUTE_DIR)), math.sin(math.radians(CHUTE_DIR)))
-CHUTE_LOW = (-17.2, -5.4)
-CHUTE_HIGH = (round(CHUTE_LOW[0] - 12.0 * _cd[0], 2), round(CHUTE_LOW[1] - 12.0 * _cd[1], 2))
-LOG_PILE = (round(CHUTE_LOW[0] + 15.0 * _cd[0], 2), round(CHUTE_LOW[1] + 15.0 * _cd[1], 2))
+CHUTE_LOW = (-12.0, -6.0)
+CHUTE_HIGH = (round(CHUTE_LOW[0] - 7.0 * _cd[0], 2), round(CHUTE_LOW[1] - 7.0 * _cd[1], 2))
+LOG_PILE = (round(CHUTE_LOW[0] + 8.0 * _cd[0], 2), round(CHUTE_LOW[1] + 8.0 * _cd[1], 2))
 # the chutes' line and the ramp's end: no pine on them
-PINAR_KEEP = along([CHUTE_HIGH, LOG_PILE], 0.5) + PINAR_PATH + [(-18.5, 5.0), (-20, 4)]
+PINAR_KEEP = along([CHUTE_HIGH, LOG_PILE], 0.5) + PINAR_PATH + [(-13.5, 2.5)]
 
-# the quarry terrace (island.json cantera: rect centre (24, -3), half (7, 5), rot -45): a point by its own axes, lx along the face (to the SE),
-# ly toward the rock face (to the NE)
+# the quarry terrace (island.json cantera: rect centre (17.5, -2.5), half (5.5, 4.5), rot -45): a point by its own axes, lx along the face
+# (to the SE), ly toward the rock face (to the NE); the cave sits on its sill at (2.0, 3.6)
 def quarry(lx, ly):
     c, s_ = math.cos(math.radians(-45.0)), math.sin(math.radians(-45.0))
-    return (round(24.0 + lx * c - ly * s_, 1), round(-3.0 + lx * s_ + ly * c, 1))
+    return (round(17.5 + lx * c - ly * s_, 2), round(-2.5 + lx * s_ + ly * c, 2))
 
 def fences(points, upto, step=2.6, offset=1.75):
     # rustic fence sections along the climb, on the outer side of each switchback, off its corners
@@ -256,7 +265,7 @@ def fences(points, upto, step=2.6, offset=1.75):
         side = 1.0
         mx, my = (ax + bx) / 2, (ay + by) / 2
         px, py = -uy, ux
-        ref = (-4.0, -6.0) if my < 0 else (6.5, my)
+        ref = (0.0, -6.0) if my < 0 else (5.5, my)
         if math.hypot(mx + px * offset - ref[0], my + py * offset - ref[1]) < math.hypot(mx - px * offset - ref[0], my - py * offset - ref[1]):
             side = -1.0
         n = int((length - 2.0) / step)
@@ -265,82 +274,92 @@ def fences(points, upto, step=2.6, offset=1.75):
             x, y = ax + dx * t + px * side * offset, ay + dy * t + py * side * offset
             if any(math.hypot(x - cx, y - cy) < offset - 0.2 for cx, cy in CLIMB):
                 continue
-            zone = ("cala" if x < 3 or y < -15.5 else "casa") if y < -12 else ("casa" if y < 0 else "cuesta")
+            zone = "cala" if y < -12 and x < 3 else ("casa" if y < 0 else "cuesta")
             facing = math.degrees(math.atan2(dy, dx)) + 90.0
             out.append(("fence", zone, round(x, 1), round(y, 1), round(facing), 1.0))
     return out
 
-FENCES = fences([(1.0, -16.0), (6, -14.6), (10, -11.2), (10.3, -7), (10.5, -2), (11, 1), (2, 5), (10, 10), (4, 15)], 16)
+FENCES = fences([(3.5, -12.8), (7.5, -11.5), (8.3, -7.5), (8.5, -3.5), (8.8, 0), (2, 2.5), (9, 5.5), (3, 8.5)], 9)
 
-# (element, zone, x, y, facing, scale[, fill]): plan metres; facing = plan degrees of the element's front (+x = 0, +y = 90, toward the cove = -90)
+# (element, zone, x, y, facing, scale[, fill]): plan metres; facing = plan degrees of the element's front (+x = 0, +y = 90, toward the cove = -90).
+# Scale only on props and buildings that are not stations, machines or piles (the game draws those at 1.0), never over 1.3
 LAYOUT_V2 = [
-    # Z0 the cove (plan-isla-referencia 1): the dock in the middle of the round bay with its two boats, the sale stall at its root, the
-    # loading yard on the broad west beach under the pine ledge
-    ("dock", "cala", -2.0, -17.6, 180, 1.0),
-    ("sale_stall", "cala", -6.0, -15.6, -90, 1.0),
-    ("sell_box", "cala", -6.0, -17.4, -90, 1.0),
-    ("crates", "cala", -12.0, -17.0, -80, 1.0), ("barrels", "cala", -14.0, -18.5, 0, 1.0), ("log_stack", "cala", -11.5, -20.0, 90, 1.0),
-    ("plank_stack", "cala", -14.5, -15.5, 10, 1.0), ("crates", "cala", -9.5, -20.5, 30, 0.9),
-    ("fence", "cala", -16.5, -17.2, 0, 1.0), ("fence", "cala", -16.3, -19.6, 0, 1.0), ("fence", "cala", -12.0, -14.4, 90, 1.0),
-    # the quarry terrace (cantera): the closed cave (island.json caves) in the rock face between grey boulders, its rails coming down from it
-    # with the cart, the paving, a low wall along the front over the east beach, a shelter at its south end, stones to strike
-    ("rock_mound", "cantera") + quarry(-1.8, 4.2) + (0, 0.6), ("rock_mound", "cantera") + quarry(4.8, 4.2) + (60, 0.55),
-    ("cobbles", "cantera") + quarry(0.0, 0.0) + (-45, 1.2),
-    ("rails", "cantera") + quarry(1.5, -0.4) + (-135, 1.0), ("mine_cart", "cantera") + quarry(3.8, -1.6) + (-135, 1.0),
-    ("stone_wall", "cantera") + quarry(-4.2, -4.6) + (-135, 1.0), ("stone_wall", "cantera") + quarry(4.2, -4.6) + (-135, 1.0),
-    ("work_shed", "cantera") + quarry(5.0, -1.5) + (-135, 0.7), ("barrels", "cantera") + quarry(5.5, 1.5) + (0, 1.0),
-    ("wheelbarrow", "cantera") + quarry(5.6, -3.4) + (30, 1.0),
-    ("stone_rock", "cantera") + quarry(-5.0, 2.0) + (20, 1.0), ("stone_rock", "cantera") + quarry(-3.2, -0.8) + (70, 1.1),
-    ("stone_rock", "cantera") + quarry(-4.6, -2.8) + (0, 0.9),
-    # the workshop terrace (casa, 2.4 m, its own platform: no earth patch), after the reference: the chute comes down from the pine ledge
-    # onto the log pile at the west end; the big shed holds the workbench (bought at its spot) and the saw bench; the small one the planer;
-    # the cabin at the back west; the pile and the nut stone at the front; the front wall over the sand fenced with a gap down to the beach
+    # Z0 the cove (plan-isla-referencia 1b, compacted): the dock in the middle of the small round bay, the sale stall at its root, the
+    # loading yard on the west beach under the pine ledge
+    ("dock", "cala", 1.0, -15.3, 180, 1.0),
+    ("sale_stall", "cala", -3.6, -13.2, -90, 1.15),
+    ("sell_box", "cala", -3.4, -14.9, -90, 1.0),
+    ("crates", "cala", -10.5, -14.6, -80, 1.15), ("barrels", "cala", -12.5, -16.0, 0, 1.15), ("log_stack", "cala", -9.5, -17.2, 90, 1.15),
+    ("plank_stack", "cala", -13.0, -13.6, 10, 1.1), ("crates", "cala", -7.6, -17.6, 30, 1.0),
+    # grey limestone at the tips of the bay's two arms, as in the reference
+    ("rock", "cala", -10.0, -19.0, 20, 1.1), ("rock", "cala", -11.6, -19.8, 80, 0.8), ("rock", "ladera", 8.2, -20.4, 0, 1.2),
+    ("rock", "ladera", 8.6, -22.4, 50, 0.9),
+    ("fence", "cala", -15.0, -15.0, 0, 1.0), ("fence", "cala", -14.8, -17.4, 0, 1.0), ("fence", "cala", -10.5, -12.8, 90, 1.0),
+    # the quarry terrace (cantera): the closed cave (island.json caves) on its sill in the rock face, a boulder on its west and the rockfall of hito 2 on its east, the rails off to
+    # the side so nothing stands between the sand and the mouth, the paving, a low wall along the front with its gap on the mouth's line
+    ("rock_mound", "cantera") + quarry(-1.3, 3.8) + (0, 0.6),
+    ("cobbles", "cantera") + quarry(0.5, -0.5) + (-45, 1.0),
+    ("rails", "cantera") + quarry(3.27, 0.88) + (-110, 1.0), ("mine_cart", "cantera") + quarry(4.4, -1.5) + (-110, 1.0),
+    ("stone_wall", "cantera") + quarry(-3.7, -4.0) + (-135, 1.0), ("stone_wall", "cantera") + quarry(3.9, -4.0) + (-135, 1.0),
+    ("work_shed", "cantera") + quarry(-3.8, 0.6) + (-135, 0.75), ("barrels", "cantera") + quarry(5.0, 1.2) + (0, 1.1),
+    ("wheelbarrow", "cantera") + quarry(4.6, -3.2) + (30, 1.1),
+    ("stone_rock", "cantera") + quarry(-4.2, 2.8) + (20, 1.0), ("stone_rock", "cantera") + quarry(-2.2, -1.8) + (70, 1.1),
+    ("stone_rock", "cantera") + quarry(-4.5, -2.6) + (0, 0.9),
+    # the workshop terrace (casa, 2.0 m, its own platform): the chute comes down from the pine ledge onto the log pile at the west end;
+    # the cabin at the back west; the big shed holds the workbench (bought at its spot) and the saw bench; the small one the planer at the
+    # east end; the plank pile and the nut stone at the front; the front wall over the sand fenced with a gap in the middle
     ("log_chute", "pinar") + CHUTE_LOW + (CHUTE_DIR, 1.0),
     ("log_pile", "casa") + LOG_PILE + (-90, 1.0, 0.0),
-    ("work_shed", "casa", -4.4, -3.6, -90, 1.3),
-    ("workbench", "casa", -6.0, -3.6, -90, 1.0),
-    ("better_saw_bench", "casa", -3.2, -3.6, -90, 1.0),
-    ("work_shed", "casa", 2.0, -4.2, -90, 0.8),
-    ("planer", "casa", 2.0, -4.4, -90, 1.0),
-    ("plank_pile", "casa", 1.6, -9.6, -90, 1.0, 0.0),
-    ("nut_stone", "casa", -7.0, -10.9, -80, 1.0),
-    ("house_wood", "casa", -9.8, -3.0, -70, 1.0),
-    ("log_stack", "casa", 6.0, -7.5, 0, 0.9), ("plank_stack", "casa", 4.4, -10.8, 0, 0.9),
-    ("fence", "casa", -10.6, -12.3, 90, 1.0), ("fence", "casa", -8.1, -12.4, 90, 1.0),
-    ("fence", "casa", -1.6, -12.4, 90, 1.0), ("fence", "casa", 0.9, -12.3, 90, 1.0),
+    ("house_wood", "casa", -4.0, -3.4, -90, 1.0),
+    ("work_shed", "casa", 1.5, -3.2, -90, 1.2),
+    ("workbench", "casa", 0.2, -3.2, -90, 1.0),
+    ("better_saw_bench", "casa", 2.8, -3.2, -90, 1.0),
+    ("work_shed", "casa", 4.6, -7.2, 180, 0.85),
+    ("planer", "casa", 4.4, -7.2, 180, 1.0),
+    ("plank_pile", "casa", 1.6, -8.6, -90, 1.0, 0.0),
+    ("nut_stone", "casa", -1.6, -9.6, -80, 1.0),
+    ("plank_stack", "casa", 4.4, -10.2, 0, 1.0),
+    ("fence", "casa", -5.4, -11.4, 90, 1.0), ("fence", "casa", -2.9, -11.5, 90, 1.0),
+    ("fence", "casa", 2.6, -11.5, 90, 1.0),
     # the water saw on the stream, under the small pines' east rim
-    ("water_saw", "arbolitos", 16.5, 25.75, -81, 1.0),
-    # Z1 the slope behind the workshop terrace: a few pines and stumps by the ramp, logs, limestone and scrub; the rock face's west end
-    ("rock", "cuesta", -5.0, 3.5, 0, 0.8), ("rock", "cuesta", 14.5, 3.5, 40, 1.1), ("cliff", "cuesta", 17.5, 4.5, -120, 1.0),
-    ("shrub", "cuesta", -3.0, 1.0, 0, 1.0), ("shrub", "cuesta", 11.5, 17.0, 0, 0.9), ("shrub", "ladera", 20.0, -12.0, 0, 1.1), ("shrub", "cuesta", -1.0, 10.0, 0, 0.9),
-    ("log_stack", "cuesta", 13.5, 6.5, 20, 1.0), ("rock", "cuesta", 12.8, 15.5, 0, 1.2),
-    ("stone_rock", "ladera", 17.5, -12.5, 30, 1.0), ("log_stack", "cuesta", -2.0, 13.5, -30, 0.9),
-    ("pine", "cuesta", -8.0, 9.5, 0, 0.7), ("pine", "cuesta", -5.0, 13.0, 0, 0.75), ("pine", "cuesta", -9.5, 13.5, 0, 0.65),
-] + FENCES + pines("pinar", (-28, -5), (11, 10), 16, (0.6, 0.85), 23, avoid=PINAR_KEEP, clear=2.4) + [
+    ("water_saw", "arbolitos", 12.4, 16.7, -69, 1.0),
+    # Z1 the slope behind the workshop terrace: a few pines by the ramp, logs, limestone and scrub; the rock face's west end
+    ("rock", "cuesta", -3.5, 1.5, 0, 0.8), ("rock", "cuesta", 12.5, 4.0, 40, 1.1), ("cliff", "cuesta", 15.5, 4.6, -120, 1.0),
+    ("shrub", "cuesta", -2.5, 0.2, 0, 1.0), ("shrub", "cuesta", 8.0, 11.0, 0, 0.9), ("shrub", "ladera", 13.5, -11.5, 0, 1.1), ("shrub", "cuesta", -1.0, 7.0, 0, 0.9),
+    ("rock", "cuesta", 8.6, 12.8, 0, 1.2),
+    ("stone_rock", "ladera", 12.0, -12.4, 30, 1.0), ("log_stack", "cuesta", -3.0, 9.0, -30, 1.0),
+    # the rocky bank under the quarry (ladera): cypresses, scrub and limestone down to its low cliff over the east sand, no bare meadow
+    ("cypress", "ladera", 14.5, -14.5, 0, 1.0), ("cypress", "ladera", 20.5, -13.0, 0, 1.1), ("cypress", "ladera", 18.5, -11.0, 0, 0.9),
+    ("shrub", "ladera", 17.0, -16.0, 0, 1.0), ("shrub", "ladera", 11.5, -17.5, 0, 1.0), ("shrub", "ladera", 16.0, -21.0, 0, 1.1),
+    ("shrub", "ladera", 25.0, -11.0, 0, 0.9), ("rock", "ladera", 18.5, -19.5, 30, 1.2), ("rock", "ladera", 13.0, -20.5, 0, 1.0),
+    ("rock", "ladera", 21.0, -16.0, 70, 1.3), ("rock_mound", "ladera", 14.0, -23.0, 20, 0.45),
+    ("pine", "cuesta", -6.0, 8.2, 0, 0.7), ("pine", "cuesta", -3.8, 11.0, 0, 0.75), ("pine", "cuesta", -7.2, 10.8, 0, 0.65),
+] + FENCES + pines("pinar", (-15, -3.5), (7.4, 7.8), 16, (0.6, 0.85), 23, avoid=PINAR_KEEP, clear=1.6) + [
     # the upper end of the ledge: the second chute rolls into the first, on the same line (plan-isla-referencia 1)
     ("log_chute_high", "pinar") + CHUTE_HIGH + (CHUTE_DIR, 1.0),
-] + pines("arbolitos", (-6, 26), (17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM + [(6, 20), (6, 22), (7, 18)]) + [
-] + pines("repisa", (-18, 37.5), (5.0, 2.6), 6, (0.6, 0.85), 19, avoid=CLIMB + [(-12.5, 37.5), (-11, 36)]) + [
+] + pines("arbolitos", N(-6, 26), NR(17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM + [N(6, 20), N(6, 22), N(7, 18)], clear=2.4) + [
+] + pines("repisa", N(-18, 37.5), (5.0, 2.4), 6, (0.6, 0.85), 19, avoid=CLIMB + [N(-12.5, 37.5), N(-11, 36)], clear=2.0) + [
     # the shelf's high rim: four big pines, the prize of the first perks (2 logs, 25 of damage)
-    ("pine_big", "arbolitos", -18.0, 30.0, 40, 1.3), ("pine_big", "arbolitos", -12.0, 34.0, -70, 1.35), ("pine_big", "arbolitos", 4.0, 33.5, 110, 1.3),
-    ("pine_big", "arbolitos", 9.5, 29.0, -20, 1.4),
-    ("shrub", "arbolitos", -16.0, 25.0, 0, 1.0), ("shrub", "arbolitos", 6.0, 31.0, 0, 1.0), ("rock", "arbolitos", -19.0, 31.0, 0, 1.0),
-] + pines("bosque", (8, 54), (23, 13), 26, (1.25, 1.5), 11, avoid=CLIMB + STREAM + VEGA_PATH + [(17, 47), (11, 36)], clear=3.5, element="pine_big") + [
-    # Z3 the forest: the water saw on the stream, the log flume down it toward the cove
+    ("pine_big", "arbolitos") + N(-18.0, 30.0) + (40, 1.3), ("pine_big", "arbolitos") + N(-12.0, 34.0) + (-70, 1.35),
+    ("pine_big", "arbolitos") + N(4.0, 33.5) + (110, 1.3), ("pine_big", "arbolitos") + N(9.5, 29.0) + (-20, 1.4),
+    ("shrub", "arbolitos") + N(-16.0, 25.0) + (0, 1.0), ("shrub", "arbolitos") + N(6.0, 31.0) + (0, 1.0), ("rock", "arbolitos") + N(-19.0, 31.0) + (0, 1.0),
+] + pines("bosque", N(8, 54), NR(23, 13), 26, (1.25, 1.5), 11, avoid=CLIMB + STREAM + VEGA_PATH + [N(17, 47), N(11, 36)], clear=2.4, element="pine_big") + [
     # Z4 the vega (opens with hito 2): olives
-    ("clay_pit", "vega", -30.0, 60.0, -20, 0.75),
-    ("olive", "vega", -32.0, 70.0, 0, 1.0), ("olive", "vega", -24.0, 72.0, 0, 1.1), ("olive", "vega", -34.0, 61.0, 0, 0.9), ("olive", "vega", -21.0, 66.5, 0, 1.0),
+    ("clay_pit", "vega") + N(-30.0, 60.0) + (-20, 0.75),
+    ("olive", "vega") + N(-32.0, 70.0) + (0, 1.0), ("olive", "vega") + N(-24.0, 72.0) + (0, 1.1), ("olive", "vega") + N(-34.0, 61.0) + (0, 0.9),
+    ("olive", "vega") + N(-21.0, 66.5) + (0, 1.0),
     # Z5 the upland: a few pines on its rim
-    ("pine", "alta", 30.0, 82.0, 0, 1.2), ("pine", "alta", 6.0, 92.0, 0, 1.1), ("pine", "alta", 24.0, 96.0, 0, 1.3),
+    ("pine", "alta") + N(30.0, 82.0) + (0, 1.2), ("pine", "alta") + N(6.0, 92.0) + (0, 1.1), ("pine", "alta") + N(24.0, 96.0) + (0, 1.3),
     # Z6 the descent: the ruined village on its lower terraces (a square with its well and old olive, seven fallen houses)
-    ("well", "bajada", 22.0, 116.5, 0, 1.0), ("olive", "bajada", 25.0, 114.0, 0, 1.3),
-    ("ruin_house", "bajada", 15.0, 113.5, 20, 1.0), ("ruin_house", "bajada", 17.0, 120.5, -30, 1.0), ("ruin_house", "bajada", 29.5, 121.5, -100, 1.0),
-    ("ruin_house", "bajada", 34.5, 115.5, 180, 1.0), ("ruin_house", "bajada", 38.0, 108.5, 160, 0.9), ("ruin_house", "bajada", 31.0, 108.0, -110, 1.0),
-    ("ruin_house", "bajada", 24.5, 106.5, -80, 0.9),
+    ("well", "bajada") + N(22.0, 116.5) + (0, 1.0), ("olive", "bajada") + N(25.0, 114.0) + (0, 1.3),
+    ("ruin_house", "bajada") + N(15.0, 113.5) + (20, 1.0), ("ruin_house", "bajada") + N(17.0, 120.5) + (-30, 1.0),
+    ("ruin_house", "bajada") + N(29.5, 121.5) + (-100, 1.0), ("ruin_house", "bajada") + N(34.5, 115.5) + (180, 1.0),
+    ("ruin_house", "bajada") + N(38.0, 108.5) + (160, 0.9), ("ruin_house", "bajada") + N(31.0, 108.0) + (-110, 1.0),
+    ("ruin_house", "bajada") + N(24.5, 106.5) + (-80, 0.9),
     # the other coast: the natural pier
-    ("pier", "otra_costa", 9.0, 132.5, 90, 1.0),
+    ("pier", "otra_costa") + N(9.0, 132.5) + (90, 1.0),
     # the lighthouse ruin on its rocks
-    ("ruin_lighthouse", "faro", 46.0, 126.0, -140, 1.0),
+    ("ruin_lighthouse", "faro") + N(46.0, 126.0) + (-140, 1.0),
     # Z7 the summit: a cypress by the bench of the top
-    ("bench_top", "cuspide", -24.0, 125.5, 120, 1.0), ("cypress", "cuspide", -27.0, 123.0, 0, 1.0),
+    ("bench_top", "cuspide") + N(-24.0, 125.5) + (120, 1.0), ("cypress", "cuspide") + N(-27.0, 123.0) + (0, 1.0),
 ]
