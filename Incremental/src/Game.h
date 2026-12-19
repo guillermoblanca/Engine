@@ -47,6 +47,25 @@ namespace GB::Incremental
 		bool Built = false;
 	};
 
+	// A hito of the climb (economy.json hitos, instrucciones 2026-12-18 section 4): offered once its after goal is built, paid in parts at its
+	// pillar, then its work (rubble down, steps in) takes WorkSeconds; when it ends the zones whose opens names it can be walked and worked.
+	struct HitoInstance
+	{
+		const Hito* Def = nullptr;
+		glm::vec2 At{ 0.0f };                  // world X, Z of its (first) pass
+		std::map<std::string, int> Delivered;  // by resource of its cost
+		bool Paid = false;
+		float Work = 0.0f;                     // seconds of its work done
+		bool Open = false;
+	};
+
+	// What the HUD's goal line shows now (Game decides, the app draws): a goal's site, a hito, or the end of this version.
+	struct Meta
+	{
+		enum class Kind { Site, Hito, End } What = Kind::End;
+		int Index = -1;
+	};
+
 	struct HandStats
 	{
 		float Damage = 1.0f;       // per strike
@@ -170,6 +189,21 @@ namespace GB::Incremental
 		bool CanCut(int site) const;
 		StrikeResult Cut(int site, float critRoll);
 
+		// The hitos: offered (its after goal built, the hitos before it open), paid in parts with what is carried and stocked, its work.
+		bool HitoOffered(int hito) const;
+		bool CanPayHito(int hito) const;
+		int PayHito(int hito);             // returns how much was given (all resources)
+		float HitoProgress(int hito) const;   // its work, 0..1 (0 until paid)
+		bool HitoOpen(const std::string& id) const;
+		int HitoIndex(const std::string& id) const;
+		int HitoNeeded(int hito) const;    // what is still owed (all resources)
+		// A zone can be walked and worked: open from the start, or its hito's work done.
+		bool ZoneOpen(const std::string& zone) const;
+		Meta CurrentMeta() const;
+		// The log flume (hands.json flume): the carried logs into its mouth; they float down to the water saw's pile.
+		bool CanFlume(int site) const;
+		int Flume(int site);
+
 		bool CanPickUp(int node) const;
 		int PickUp(int node);          // logs taken from the fallen node into the arms
 		int Drop();                    // the carried logs onto the home pile
@@ -197,7 +231,7 @@ namespace GB::Incremental
 		void TickBots(float dt, const HandStats& s);
 		glm::vec2 BotHome() const;
 
-		const SiteInstance* CurrentSite() const;   // the first goal not yet built
+		const SiteInstance* CurrentSite() const;   // the first goal not yet built (a goal after a hito: once its work is done)
 		int CurrentSiteIndex() const;
 		bool GoalsDone(size_t count) const;        // the first `count` goals built
 		const Tool& HeldTool() const;
@@ -218,6 +252,10 @@ namespace GB::Incremental
 		std::map<std::string, int> PerkLevel;
 		std::vector<NodeInstance> Nodes;
 		std::vector<SiteInstance> Sites;
+		std::vector<HitoInstance> Hitos;           // economy.json hitos, in order
+		int HitosOpened = 0;                       // works finished (the app floats what they opened)
+		std::vector<float> Floating;               // the flume: seconds each log still floats
+		int FlumeArrived = 0;
 		int TotalStrikes = 0;
 		int CoinsEarned = 0;
 		int AutoHauled = 0, AutoPlanted = 0;   // the automations' count (the app floats what they did)

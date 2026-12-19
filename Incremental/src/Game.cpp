@@ -50,6 +50,123 @@ namespace GB::Incremental
 		}
 		// the sites in the goals' order: the current goal is the first one not built
 		std::stable_sort(Sites.begin(), Sites.end(), [&](const SiteInstance& a, const SiteInstance& b) { return a.Target < b.Target; });
+		for (const Hito& h : content.Econ.Hitos)
+		{
+			HitoInstance hi;
+			hi.Def = &h;
+			for (const Feature& p : content.Island.Passes)
+				if (p.Id == h.Id) { hi.At = PlanToWorld(p.At); break; }
+			Hitos.push_back(hi);
+		}
+	}
+
+	bool Game::HitoOffered(int hito) const
+	{
+		if (hito < 0 || hito >= static_cast<int>(Hitos.size())) return false;
+		const HitoInstance& h = Hitos[static_cast<size_t>(hito)];
+		if (h.Open || h.Def->After.empty() || !Built(h.Def->After)) return false;
+		for (int i = 0; i < hito; ++i)
+			if (!Hitos[static_cast<size_t>(i)].Open) return false;
+		return true;
+	}
+
+	int Game::HitoNeeded(int hito) const
+	{
+		if (hito < 0 || hito >= static_cast<int>(Hitos.size())) return 0;
+		const HitoInstance& h = Hitos[static_cast<size_t>(hito)];
+		int need = 0;
+		for (const auto& [res, n] : h.Def->Cost)
+		{
+			const auto it = h.Delivered.find(res);
+			need += std::max(0, n - (it == h.Delivered.end() ? 0 : it->second));
+		}
+		return need;
+	}
+
+	bool Game::CanPayHito(int hito) const
+	{
+		if (!HitoOffered(hito) || Hitos[static_cast<size_t>(hito)].Paid) return false;
+		const HitoInstance& h = Hitos[static_cast<size_t>(hito)];
+		for (const auto& [res, n] : h.Def->Cost)
+		{
+			const auto it = h.Delivered.find(res);
+			if ((it == h.Delivered.end() ? 0 : it->second) >= n) continue;
+			if (Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0) return true;
+		}
+		return false;
+	}
+
+	int Game::PayHito(int hito)
+	{
+		if (!CanPayHito(hito)) return 0;
+		HitoInstance& h = Hitos[static_cast<size_t>(hito)];
+		int given = 0;
+		for (const auto& [res, n] : h.Def->Cost)
+		{
+			int& done = h.Delivered[res];
+			int need = n - done;
+			// the arms first, then the piles
+			if (res == Data->Hand.CutResource) { const int a = std::min(need, CarriedLogs); CarriedLogs -= a; need -= a; done += a; given += a; }
+			if (res == Data->Hand.CutOutput) { const int a = std::min(need, CarriedPlanks); CarriedPlanks -= a; need -= a; done += a; given += a; }
+			const int b = std::max(0, std::min(need, Count(res)));
+			Stock[res] -= b;
+			done += b;
+			given += b;
+		}
+		if (HitoNeeded(hito) == 0) { h.Paid = true; h.Work = 0.0f; }
+		return given;
+	}
+
+	float Game::HitoProgress(int hito) const
+	{
+		if (hito < 0 || hito >= static_cast<int>(Hitos.size())) return 0.0f;
+		const HitoInstance& h = Hitos[static_cast<size_t>(hito)];
+		if (h.Open) return 1.0f;
+		if (!h.Paid) return 0.0f;
+		return std::clamp(h.Work / std::max(h.Def->WorkSeconds, 0.01f), 0.0f, 1.0f);
+	}
+
+	int Game::HitoIndex(const std::string& id) const
+	{
+		for (size_t i = 0; i < Hitos.size(); ++i) if (Hitos[i].Def->Id == id) return static_cast<int>(i);
+		return -1;
+	}
+
+	bool Game::HitoOpen(const std::string& id) const
+	{
+		const int i = HitoIndex(id);
+		return i >= 0 && Hitos[static_cast<size_t>(i)].Open;
+	}
+
+	bool Game::ZoneOpen(const std::string& zone) const
+	{
+		const Zone* z = zone.empty() ? nullptr : Data->Island.FindZone(zone);
+		return !z || z->Opens.empty() || HitoOpen(z->Opens);
+	}
+
+	Meta Game::CurrentMeta() const
+	{
+		Meta m;
+		if (const int s = CurrentSiteIndex(); s >= 0) { m.What = Meta::Kind::Site; m.Index = s; return m; }
+		for (size_t i = 0; i < Hitos.size(); ++i)
+			if (HitoOffered(static_cast<int>(i))) { m.What = Meta::Kind::Hito; m.Index = static_cast<int>(i); return m; }
+		return m;
+	}
+
+	bool Game::CanFlume(int site) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size()) || CarriedLogs <= 0 || Data->Hand.Flume.Element.empty()) return false;
+		const SiteInstance& st = Sites[static_cast<size_t>(site)];
+		return st.Built && st.Def->Id == Data->Hand.Flume.Element;
+	}
+
+	int Game::Flume(int site)
+	{
+		if (!CanFlume(site)) return 0;
+		const int n = CarriedLogs;
+		for (int i = 0; i < n; ++i) Floating.push_back(Data->Hand.Flume.Seconds + 0.8f * static_cast<float>(i));   // one after another
+		CarriedLogs = 0;
+		return n;
 	}
 
 	HandStats Game::StatsWith(const std::string& perk, int extra, const std::string& toolId) const
@@ -126,7 +243,8 @@ namespace GB::Incremental
 
 	bool Game::CanStrike(int node) const
 	{
-		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing;
+		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing &&
+			ZoneOpen(Nodes[static_cast<size_t>(node)].Zone);
 	}
 
 	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll, float bonusRoll, const LuckRolls& luck)
@@ -442,7 +560,7 @@ namespace GB::Incremental
 	{
 		if (node < 0 || node >= static_cast<int>(Nodes.size())) return false;
 		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
-		return n.State == NodeState::Fallen && n.Lying > 0 && CarriedLogs < Stats().CarryLog;
+		return n.State == NodeState::Fallen && n.Lying > 0 && CarriedLogs < Stats().CarryLog && ZoneOpen(n.Zone);
 	}
 
 	int Game::PickUp(int node)
@@ -553,7 +671,7 @@ namespace GB::Incremental
 	{
 		if (node < 0 || node >= static_cast<int>(Nodes.size()) || !SawTool()) return false;
 		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
-		if (n.State != NodeState::Fallen || n.Lying <= 0) return false;
+		if (n.State != NodeState::Fallen || n.Lying <= 0 || !ZoneOpen(n.Zone)) return false;
 		const HandStats s = StatsFor(SawTool()->Id);
 		return CarriedPlanks + s.SawPlanks <= s.CarryPlank;
 	}
@@ -780,6 +898,25 @@ namespace GB::Incremental
 			}
 			if (queued() == 0 && Count(rc.Input) == 0) timer = std::min(timer, rc.Seconds);
 		}
+		// the hitos' works: once paid, the work goes on until its zones open
+		for (HitoInstance& hi : Hitos)
+		{
+			if (!hi.Paid || hi.Open) continue;
+			hi.Work += dt;
+			if (hi.Work >= hi.Def->WorkSeconds) { hi.Open = true; ++HitosOpened; }
+		}
+		// the flume: a log at its end goes onto the pile the water saw saws (it stays there while the saw is not built)
+		if (!Floating.empty())
+		{
+			for (float& t : Floating) t -= dt;
+			const auto landed = std::count_if(Floating.begin(), Floating.end(), [](float t) { return t <= 0.0f; });
+			if (landed > 0)
+			{
+				Stock[h.CutResource] += static_cast<int>(landed);
+				FlumeArrived += static_cast<int>(landed);
+				Floating.erase(std::remove_if(Floating.begin(), Floating.end(), [](float t) { return t <= 0.0f; }), Floating.end());
+			}
+		}
 		// the higher chutes: a log at the bottom goes on down the chute below
 		const size_t before = Rolling.size();
 		for (size_t i = 0; i < Upper.size(); ++i)
@@ -869,7 +1006,7 @@ namespace GB::Incremental
 	int Game::CurrentSiteIndex() const
 	{
 		for (size_t i = 0; i < Sites.size(); ++i)
-			if (!Sites[i].Built) return static_cast<int>(i);
+			if (!Sites[i].Built && (Sites[i].Target->Hito.empty() || HitoOpen(Sites[i].Target->Hito))) return static_cast<int>(i);
 		return -1;
 	}
 

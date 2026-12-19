@@ -3,7 +3,10 @@
 // logs down, sell them at the box for coins and buy perks, buy the workbench with coins, cut planks, build the small sawmill piece by piece
 // (saw bench, log chute, planer, water saw, high chute: plan-serreria 2026-12-19), plane and sell planks, make the axe, planting every stump.
 // It checks the strike model and the perks, the sale, the tools and their trees, the mill's recipes and the water saw, that the first
-// purchase and the first automation come in the GDD's minutes, and that every goal of the mill is reached; it prints the times.
+// purchase and the first automation come in the GDD's minutes, and that every goal of the mill is reached; it prints the times. Then hito 1
+// (instrucciones 2026-12-18 section 9, step 3): paid in parts at its pillar, its work, the forest opening, its big pines felled and carried
+// down the climb, the log flume bought and the logs dropped at its mouth; it prints the hito's and the flume's times and the planks a minute
+// the forest gives before and after the flume.
 //
 //     GBRenderTests incremental_loop [content dir]
 #include "Game.h"
@@ -35,7 +38,6 @@ namespace
 		return -1;
 	}
 
-	bool IsShelfPine(const NodeInstance& n) { return n.Zone == "pinar" && n.Rule->Plant; }   // the first forest: the west pine ledge (plan-bucle-base B)
 
 	// A player by script on the shelf (only it can be reached before hito 1): fills the arms with logs, carries them home, and at home sells,
 	// buys perks, cuts and delivers. The walking time follows the perks' speeds.
@@ -49,6 +51,12 @@ namespace
 		float FirstSale = -1.0f, FirstPerk = -1.0f;
 		int Chute = -1;      // the log chute's site, once built the logs roll down
 		int Chuted = 0;
+		std::string Zone = "pinar";   // where it fells: the first forest, the west pine ledge (plan-bucle-base B); after hito 1 the forest
+		int FlumeSite = -1;  // the log flume's mouth: once built the logs float down to the water saw
+		float MouthTrip = 8.0f;   // metres between the forest's pines and the flume's mouth
+		int Flumed = 0;
+
+		bool Mine(const NodeInstance& n) const { return n.Zone == Zone && n.Rule->Plant; }
 
 		// logs per strike: the big pines pay once the hand is strong enough
 		int Pick() const
@@ -58,7 +66,7 @@ namespace
 			for (size_t i = 0; i < G.Nodes.size(); ++i)
 			{
 				const NodeInstance& n = G.Nodes[i];
-				if (!IsShelfPine(n) || n.State != NodeState::Standing) continue;
+				if (!Mine(n) || n.State != NodeState::Standing) continue;
 				const auto logs = n.Rule->Yield.find(C.Hand.CutResource);
 				const float rate = static_cast<float>(logs == n.Rule->Yield.end() ? 0 : logs->second) / static_cast<float>(G.StrikesLeft(n));
 				if (rate > bestRate + 1e-4f) { bestRate = rate; best = static_cast<int>(i); }
@@ -85,13 +93,27 @@ namespace
 			++Trips;
 		}
 
+		// In the forest with the flume: from the pines to its mouth and back, the logs float down alone.
+		void FetchToFlume()
+		{
+			FillArms();
+			const float there = MouthTrip / (G.CarriedLogs > 0 ? G.Stats().Carry : G.Stats().Walk);
+			G.Tick(there);
+			WalkSeconds += there;
+			if (G.CanFlume(FlumeSite)) Flumed += G.Flume(FlumeSite);
+			const float back = MouthTrip / G.Stats().Walk;
+			G.Tick(back);
+			WalkSeconds += back;
+			++Trips;
+		}
+
 		void FillArms()
 		{
 			while (G.CarriedLogs < G.Stats().CarryLog && G.Clock < 7200.0f)
 			{
 				bool picked = false;
 				for (size_t i = 0; i < G.Nodes.size() && G.CarriedLogs < G.Stats().CarryLog; ++i)
-					if (IsShelfPine(G.Nodes[i]) && G.CanPickUp(static_cast<int>(i)))
+					if (Mine(G.Nodes[i]) && G.CanPickUp(static_cast<int>(i)))
 					{
 						G.PickUp(static_cast<int>(i));
 						picked = true;
@@ -186,9 +208,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
 		waterSaw = FindSite(g, "water_saw"), high = FindSite(g, "log_chute_high");
-	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && high == 5 && g.Sites.size() == 6,
-		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, high chute (the log flume waits for hito 1)");
-	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || high < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+	const int flume = FindSite(g, content.Hand.Flume.Element);
+	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && high == 5 && flume == 6 && g.Sites.size() == 7,
+		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, high chute, and the log flume after hito 1");
+	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || high < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 	Expect(g.Sites[static_cast<size_t>(workbench)].Target->Resource == "coin", "the workbench is bought with coins, never with logs");
 
 	// the strike model and the perks, on a fresh game (propuesta-bucle-monedas.md 2)
@@ -438,7 +461,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 	std::vector<float> built(g.Sites.size(), -1.0f);
 	float tAxe = -1.0f;
 	int spent = 0;
-	const auto allBuilt = [&] { for (const SiteInstance& st : g.Sites) if (!st.Built) return false; return true; };
+	// the mill: every goal before hito 1 (the flume comes after it)
+	const auto allBuilt = [&] { for (const SiteInstance& st : g.Sites) if (!st.Built && st.Target->Hito.empty()) return false; return true; };
 	while ((!allBuilt() || !g.Owns("axe")) && g.Clock < 7200.0f)
 	{
 		bot.FetchLogs();
@@ -485,6 +509,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	std::printf("first sale %.0f s, first perk %.0f s; axe %.1f min; goals:", bot.FirstSale, bot.FirstPerk, mins(tAxe));
 	for (size_t i = 0; i < g.Sites.size(); ++i) std::printf(" %s %.1f", g.Sites[i].Target->Id.c_str(), mins(built[i]));
 	std::printf(" min\nlogs down the chute %d, logs sawn by the water saw %d\n", bot.Chuted, g.AutoWorked);
+	for (size_t i = 0; i < g.Sites.size(); ++i) if (!g.Sites[i].Target->Hito.empty()) built[i] = -1.0f;
 	std::printf("perks bought:");
 	for (const auto& [id, level] : g.PerkLevel) std::printf(" %s %d", id.c_str(), level);
 	std::printf(" (%d coins of %d earned); %d strikes, %d trips, %d pines felled (planted %d); %.1f min walking, %.1f waiting\n", spent, g.CoinsEarned, g.TotalStrikes, bot.Trips,
@@ -499,6 +524,117 @@ int GBTest_incremental_loop(int argc, char** argv)
 	Expect(built[static_cast<size_t>(waterSaw)] > 0.0f && g.AutoWorked > 0, "the water saw is built and saws alone");
 	Expect(allBuilt() && g.Clock < 60.0f * 60.0f, "every goal of the mill within the hour");
 	Expect(bot.Felled > shelf + big, "it takes more pines than the shelf holds: the regrowth is part of the loop");
+
+	// hito 1, the forest and the log flume (instrucciones 2026-12-18 section 9, step 3)
+	{
+		const int h1 = g.HitoIndex("hito1");
+		Expect(h1 == 0 && g.Hitos.size() == content.Econ.Hitos.size(), "the hitos stand in the game, hito 1 first");
+		if (h1 < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+		HitoInstance& hito = g.Hitos[static_cast<size_t>(h1)];
+		const int need = hito.Def->Cost.count("plank") ? hito.Def->Cost.at("plank") : 0;
+		Expect(g.CurrentMeta().What == Meta::Kind::Hito && g.CurrentMeta().Index == h1 && g.CurrentSiteIndex() < 0, "with the mill complete the goal is hito 1; the flume waits for it");
+		int forestPine = -1;
+		for (size_t i = 0; i < g.Nodes.size() && forestPine < 0; ++i) if (g.Nodes[i].Zone == "bosque" && g.Nodes[i].Element == "pine_big") forestPine = static_cast<int>(i);
+		Expect(forestPine >= 0 && !g.CanStrike(forestPine) && !g.ZoneOpen("bosque"), "the forest's big pines cannot be struck before hito 1");
+		// a game whose hitos are not offered yet: nothing to pay
+		{
+			Game fresh;
+			fresh.Start(content, content.Layout);
+			fresh.Stock["plank"] = 500;
+			Expect(!fresh.HitoOffered(h1) && !fresh.CanPayHito(h1) && fresh.PayHito(h1) == 0, "hito 1 is not offered before the mill is complete");
+			for (int i = 1; i < static_cast<int>(fresh.Hitos.size()); ++i) Expect(!fresh.HitoOffered(i), "the later hitos are not in this version yet");
+		}
+
+		// the planks for hito 1: the ledge's wood through the mill, paid at the pillar as they come (in parts)
+		const float tMill = g.Clock;
+		int payments = 0;
+		while (!hito.Paid && g.Clock < tMill + 3600.0f)
+		{
+			bot.FetchLogs();
+			g.Drop();
+			bot.CutAll(0);
+			while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }
+			if (g.Count("nut") > 0) g.Sell();
+			if (g.CanPayHito(h1)) { g.PayHito(h1); ++payments; }
+		}
+		const float tPaid = g.Clock;
+		Expect(hito.Paid && payments > 1 && hito.Delivered["plank"] == need, "hito 1 paid in parts: " + std::to_string(payments) + " deliveries of " + std::to_string(need) + " planks");
+		Expect(!g.ZoneOpen("bosque") && g.HitoProgress(h1) == 0.0f, "paid, its work starts: the forest is still closed");
+		while (!g.HitoOpen("hito1") && g.Clock < tPaid + 600.0f)
+		{
+			g.Tick(0.25f);
+			if (g.Clock - tPaid > 0.5f * hito.Def->WorkSeconds && g.Clock - tPaid < 0.5f * hito.Def->WorkSeconds + 0.3f)
+				Expect(g.HitoProgress(h1) > 0.4f && g.HitoProgress(h1) < 0.6f && !g.ZoneOpen("bosque"), "half way through its work");
+		}
+		const float tOpen = g.Clock;
+		Expect(g.HitoOpen("hito1") && std::fabs(tOpen - tPaid - hito.Def->WorkSeconds) < 0.5f && g.HitosOpened == 1, "the work takes its seconds and opens the hito");
+		Expect(g.ZoneOpen("bosque") && g.CanStrike(forestPine), "the forest opens: its big pines can be felled");
+		Expect(g.CurrentMeta().What == Meta::Kind::Site && g.CurrentSiteIndex() == flume, "after hito 1 the goal is the log flume");
+
+		// the forest before the flume: its big pines carried down the climb to the mill (the path's length, not a straight line)
+		const Path* climb = nullptr;
+		for (const Path& p : is.Paths) if (p.Id == "subida") climb = &p;
+		const Zone* forest = is.FindZone("bosque");
+		float down = 0.0f, nearest = 1e9f, atBench = 0.0f, atForest = -1.0f;
+		for (size_t i = 1; climb && forest && i < climb->Points.size(); ++i)
+		{
+			const glm::vec2 a = climb->Points[i - 1].At, b = climb->Points[i].At;
+			const int steps = std::max(1, static_cast<int>(glm::length(b - a) / 0.5f));
+			for (int k = 0; k < steps; ++k)
+			{
+				const glm::vec2 q = a + (b - a) * (static_cast<float>(k) / static_cast<float>(steps));
+				if (glm::length(q - home) < nearest) { nearest = glm::length(q - home); atBench = down; }
+				if (atForest < 0.0f && forest->Outside(q) <= 0.0f) atForest = down;
+				down += glm::length(b - a) / static_cast<float>(steps);
+			}
+		}
+		const float inside = 6.0f;   // from the forest's edge to its pines
+		bot.Zone = "bosque";
+		bot.Chute = -1;
+		bot.Trip = atForest - atBench + nearest + inside;
+		std::printf("forest trip: %.0f m down the climb from the forest to the workbench, %.1f s carrying\n", bot.Trip, bot.Trip / g.Stats().Carry);
+		Expect(bot.Trip > 50.0f, "carrying the forest's logs down to the mill is a long way");
+		const auto made = [&] { return 3 * (g.Crafted + g.AutoWorked); };   // planks made (a log is 3 planks at every station)
+		const float window = 300.0f;
+		while (g.Lines["planed"].Queued > 0) g.Tick(1.0f);   // (the planer's queue of the mill done: only planks are counted)
+		const float t0 = g.Clock;
+		const int made0 = made();
+		const int felled0 = bot.Felled;
+		while (g.Clock < t0 + window)
+		{
+			bot.FetchLogs();
+			g.Drop();
+			bot.CutAll(0);
+		}
+		for (int k = 0; k < 60; ++k) g.Tick(1.0f);   // what was queued is made
+		const float before = static_cast<float>(made() - made0) / ((g.Clock - t0) / 60.0f);
+		Expect(bot.Felled > felled0, "big pines felled in the forest");
+
+		// the flume: its 80 planks, then the logs at its mouth float down to the water saw
+		while (!g.Sites[static_cast<size_t>(flume)].Built && g.Clock < t0 + 3600.0f)
+		{
+			if (g.CanDeliver(flume)) { g.Deliver(flume); continue; }
+			bot.FetchLogs();
+			g.Drop();
+			bot.CutAll(0);
+		}
+		const float tFlume = g.Clock;
+		Expect(g.Sites[static_cast<size_t>(flume)].Built, "the log flume is built");
+		bot.FlumeSite = flume;
+		while (g.Lines[content.Hand.CutOutput].Queued > 0 && g.Clock < tFlume + 600.0f) g.Tick(1.0f);   // the mill's queue emptied first
+		const float t1 = g.Clock;
+		const int made1 = made(), landed1 = g.FlumeArrived;
+		while (g.Clock < t1 + window) bot.FetchToFlume();
+		for (int k = 0; k < 60; ++k) g.Tick(1.0f);
+		const float after = static_cast<float>(made() - made1) / ((g.Clock - t1) / 60.0f);
+		Expect(bot.Flumed > 0 && g.FlumeArrived - landed1 == bot.Flumed && g.Floating.empty(), "every log dropped at the mouth floated down to the water saw");
+		Expect(g.CurrentMeta().What == Meta::Kind::End, "with the flume built this version ends");
+		std::printf("hito 1: offered at %.1f min, paid at %.1f min (%d deliveries), the forest open at %.1f min; the flume built at %.1f min\n", mins(tMill), mins(tPaid),
+			payments, mins(tOpen), mins(tFlume));
+		std::printf("the forest's planks a minute: %.1f carrying the logs down the climb, %.1f with the flume (%d logs floated down; the water saw saws one every %.0f s)\n",
+			before, after, bot.Flumed, content.Hand.AutoRecipes.empty() ? 0.0f : content.Hand.AutoRecipes.front().Seconds);
+		Expect(after > before * 1.5f, "the flume takes the climb's pain away: more planks a minute from the forest");
+	}
 
 	if (g_Failures == 0)
 	{

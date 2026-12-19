@@ -57,6 +57,7 @@ namespace GB::Incremental
 		float X = 0.0f, Z = 0.0f;         // world metres (layout.json gives the plan's x, y: X = x, Z = -y)
 		float Yaw = 0.0f, Scale = 1.0f;   // yaw in degrees about +Y (world)
 		float Fill = -1.0f;               // < 0: the parts' own
+		std::string Hito;                 // a pass's rubble, pillar or steps (FeaturePlacements): the hito whose work changes it
 	};
 
 	// The height the game stands an element at, on `ground(x, z)` (world metres): the ground at its centre, where the base of its models

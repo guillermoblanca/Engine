@@ -201,6 +201,41 @@ int GBTest_incremental_data(int argc, char** argv)
 				Expect(false, "the site stakes of " + p.Element + " stand on the ground (a corner floats " + std::to_string(base - low) + " m)");
 			}
 		}
+		// the log flume's trough (hands.json flume, drawn by the game from BuildFlumeRun): never under the ground, and wherever it runs more
+		// than 0.3 m over it a trestle (from the ground up to it) within 1 m along the run; its ends rest on the mouth's spout and on the water
+		// saw's own chute (exempt, like the chutes' mouths on their trestles)
+		if (!content.Hand.Flume.Element.empty())
+		{
+			const FlumeRun run = BuildFlumeRun(content, [&](float x, float z) { return realAt({ x, z }); });
+			Expect(run.Line.size() >= 2, "the log flume has its trough");
+			int unsupported = 0, buried = 0;
+			float walked = 0.0f;
+			for (size_t i = 1; i < run.Line.size(); ++i)
+			{
+				const glm::vec3 a = run.Line[i - 1], b = run.Line[i];
+				const float seg = glm::length(b - a);
+				for (int k = 0; k <= 8; ++k)
+				{
+					const glm::vec3 q = a + (b - a) * (static_cast<float>(k) / 8.0f);
+					const float under = q.y - realAt({ q.x, q.z });
+					const float s = walked + seg * static_cast<float>(k) / 8.0f;
+					if (under < -0.02f) ++buried;
+					if (s < 0.8f || s > run.Length() - 0.8f || under <= 0.3f) continue;   // the ends rest on the mouth and the saw
+					bool held = false;
+					for (const FlumeRun::Leg& leg : run.Legs)
+						held |= glm::length(glm::vec2(leg.Base.x - q.x, leg.Base.z - q.z)) <= 1.0f;
+					if (!held) ++unsupported;
+				}
+				walked += seg;
+			}
+			for (const FlumeRun::Leg& leg : run.Legs)
+				if (std::fabs(leg.Base.y - realAt({ leg.Base.x, leg.Base.z })) > 0.01f) ++unsupported;   // each trestle stands on the ground
+			measured += static_cast<int>(run.Line.size());
+			std::printf("log flume: %.1f m of trough on %zu trestles, falling %.2f m; %d points under the ground, %d without a trestle\n", run.Length(), run.Legs.size(),
+				run.Line.front().y - run.Line.back().y, buried, unsupported);
+			Expect(buried == 0 && unsupported == 0, "the log flume's trough stands on its trestles and never runs under the ground");
+			for (size_t i = 1; i < run.Line.size(); ++i) Expect(run.Line[i].y <= run.Line[i - 1].y + 1e-4f, "the log flume's water never runs uphill");
+		}
 		std::string summary;
 		for (const auto& [k, n] : floating) summary += " " + k + " x" + std::to_string(n);
 		std::printf("grounded: %d elements measured on the game's ground; floating or buried:%s\n", measured, summary.empty() ? " none" : summary.c_str());

@@ -215,7 +215,11 @@ namespace GB::Incremental
 			auto features = [&](const char* key, std::vector<Feature>& out)
 			{
 				for (const Json& f : j.value(key, Json::array()))
+				{
 					out.push_back({ f.value("id", ""), f.value("opens", f.value("id", "")), f.value("resource", ""), Vec2(f, "at", glm::vec2(0.0f)), f.value("height", 0.0f), f.value("facing", 0.0f) });
+					out.back().Steps = f.value("steps", 0);
+					out.back().StepSpacing = f.value("stepSpacing", 0.9f);
+				}
 			};
 			features("caves", is.Caves);
 			features("passes", is.Passes);
@@ -265,7 +269,7 @@ namespace GB::Incremental
 			}
 			for (const Json& g : j.value("goals", Json::array()))
 				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", ""), g.value("placed", false),
-			g.value("follows", "") });
+			g.value("follows", ""), g.value("hito", "") });
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
 				{
@@ -273,6 +277,8 @@ namespace GB::Incremental
 					hito.Id = hj.value("id", "");
 					hito.Age = hj.value("age", "");
 					if (const auto c = hj.find("cost"); c != hj.end()) hito.Cost = ReadCounts(*c);
+					hito.After = hj.value("after", "");
+					hito.WorkSeconds = hj.value("workSeconds", 0.0f);
 					ec.Hitos.push_back(std::move(hito));
 				}
 
@@ -337,6 +343,14 @@ namespace GB::Incremental
 					h.BotReach = bj->value("reach", h.BotReach);
 					h.BotPlantSeconds = bj->value("plantSeconds", h.BotPlantSeconds);
 					h.BotCarry = bj->value("carry", h.BotCarry);
+				}
+				if (const auto fj = j.find("flume"); fj != j.end() && fj->is_object())
+				{
+					h.Flume.Element = fj->value("element", "");
+					h.Flume.To = fj->value("to", "");
+					h.Flume.Seconds = fj->value("seconds", 10.0f);
+					for (const Json& pt : fj->value("line", Json::array()))
+						if (pt.is_array() && pt.size() == 2) h.Flume.Line.push_back({ pt[0].get<float>(), pt[1].get<float>() });
 				}
 				for (const Json& c : j.value("higherChutes", Json::array()))
 					h.Chutes.push_back({ c.value("element", ""), c.value("to", ""), c.value("seconds", 7.0f) });
@@ -542,6 +556,10 @@ namespace GB::Incremental
 			if (h.Id.empty() || !hitos.insert(h.Id).second) return "economy.json: empty or repeated hito id '" + h.Id + "'";
 			if (!FindAge(h.Age)) return "economy.json: hito " + h.Id + " names an unknown age " + h.Age;
 			if (h.Cost.empty()) return "economy.json: hito " + h.Id + " has no cost";
+			if (h.WorkSeconds <= 0.0f) return "economy.json: hito " + h.Id + " needs its workSeconds (how long its work takes once paid)";
+			if (!h.After.empty() && !Econ.FindGoal(h.After)) return "economy.json: hito " + h.Id + " is offered after an unknown goal " + h.After;
+			for (const auto& [res, n] : h.Cost)
+				if (n <= 0) return "economy.json: hito " + h.Id + " costs nothing of " + res;
 		}
 		auto knownHito = [&](const std::string& id) { return id.empty() || hitos.count(id) > 0; };
 		for (const Zone& z : is.Zones)
@@ -549,7 +567,10 @@ namespace GB::Incremental
 		for (const Feature& c : is.Caves)
 			if (c.Id.empty() || !knownHito(c.Opens)) return "island.json: cave '" + c.Id + "' needs an id and a known hito";
 		for (const Feature& p : is.Passes)
+		{
 			if (!hitos.count(p.Id)) return "island.json: pass '" + p.Id + "' is not a hito of economy.json";
+			if (p.Steps < 0 || (p.Steps > 0 && p.StepSpacing <= 0.0f)) return "island.json: pass " + p.Id + " needs steps >= 0 and a positive stepSpacing";
+		}
 		for (const Hito& h : Econ.Hitos)
 		{
 			bool hasPass = false;
@@ -689,15 +710,44 @@ namespace GB::Incremental
 				if (goalOf(c.Element) < 0 || goalOf(c.To) < 0 || goalOf(c.To) > goalOf(c.Element)) return "hands.json: higher chute " + c.Element + " must be a goal after the one of " + c.To;
 			}
 		}
+		if (!h.Flume.Element.empty())
+		{
+			const Hands::FlumeDef& f = h.Flume;
+			const Goal* by = nullptr;
+			for (const Goal& g : Econ.Goals) if (g.Unlocks == f.Element) by = &g;
+			bool saws = false;
+			for (const Hands::Recipe& r : h.AutoRecipes) saws |= r.Goal == f.To && r.Input == h.CutResource;
+			if (!FindElement(f.Element) || !by || !saws || f.Seconds <= 0.0f || f.Line.size() < 2)
+				return "hands.json: the flume needs a known element a goal builds, a goal whose auto recipe saws logs (to), its seconds and a line of 2 points or more";
+			// it follows the stream: every point of its line near the stream; it starts at its mouth and ends at the saw
+			for (const glm::vec2& q : f.Line)
+			{
+				float d = 1e9f;
+				for (size_t i = 1; i < is.Stream.size(); ++i)
+				{
+					const glm::vec2 a = is.Stream[i - 1], ab = is.Stream[i] - a;
+					const float t = std::clamp(glm::dot(q - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+					d = std::min(d, glm::length(q - (a + ab * t)));
+				}
+				if (d > 3.5f) return "hands.json: the flume's line leaves the stream (a point " + std::to_string(d) + " m from it)";
+			}
+			const Goal* to = Econ.FindGoal(f.To);
+			for (const Placement& p : Layout)
+			{
+				if (p.Element == f.Element && glm::length(WorldToPlan(p.X, p.Z) - f.Line.front()) > 1.5f) return "hands.json: the flume's line does not start at its mouth";
+				if (to && p.Element == to->Unlocks && glm::length(WorldToPlan(p.X, p.Z) - f.Line.back()) > 4.0f) return "hands.json: the flume's line does not end at " + f.To;
+			}
+		}
 		for (const PerkTeaser& t : h.Teasers)
 			if (!h.FindTool(t.Tool)) return "hands.json: perk teaser of an unknown tool " + t.Tool;
 		for (const Goal& g : Econ.Goals)
 		{
 			if (!FindElement(g.Unlocks)) return "economy.json: goal " + g.Id + " builds an unknown element " + g.Unlocks;
-			// the goals are played in order: each one's site must stand where the player can walk from the start
+			// the goals are played in order: each one's site must stand where the player can walk from the start, or where its hito opens
+			if (!g.Hito.empty() && !FindHito(g.Hito)) return "economy.json: goal " + g.Id + " waits for an unknown hito " + g.Hito;
 			for (const Placement& p : Layout)
 				if (p.Element == g.Unlocks)
-					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty())
+					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty() && z->Opens != g.Hito)
 						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
 		}
@@ -740,20 +790,53 @@ namespace GB::Incremental
 	{
 		std::vector<Placement> out;
 		auto yawOf = [](float facing) { const float f = glm::radians(facing); return glm::degrees(std::atan2(std::cos(f), -std::sin(f))); };
-		auto add = [&](const char* element, const Feature& f, glm::vec2 offset)
+		auto add = [&](const char* element, const Feature& f, glm::vec2 offset, const std::string& hito = std::string())
 		{
 			if (!content.FindElement(element)) return;
 			const float f0 = glm::radians(f.Facing);
 			const glm::vec2 dir{ std::cos(f0), std::sin(f0) }, side{ -dir.y, dir.x };
 			const glm::vec2 w = PlanToWorld(f.At + dir * offset.y + side * offset.x);
-			out.push_back({ element, "", w.x, w.y, yawOf(f.Facing), 1.0f, -1.0f });
+			out.push_back({ element, "", w.x, w.y, yawOf(f.Facing), 1.0f, -1.0f, hito });
 		};
 		for (const Feature& c : content.Island.Caves) add("cave_mouth", c, { 0.0f, 0.0f });
 		// a hito may close more than one pass (hito 2: the cave and the vega path); its pillar stands at the first
 		std::set<std::string> pillars;
 		for (const Feature& p : content.Island.Passes)
 		{
-			add("rubble_pass", p, { 0.0f, 0.0f });
+			add("rubble_pass", p, { 0.0f, 0.0f }, p.Id);
+			// the hito's work: log steps along the path through the pass, facing along it (they go in as the rubble goes down)
+			if (p.Steps > 0 && content.FindElement("pass_step"))
+			{
+				const Path* best = nullptr;
+				size_t seg = 0;
+				float bestD = 1e9f, along = 0.0f;
+				for (const Path& path : content.Island.Paths)
+				{
+					float walked = 0.0f;
+					for (size_t i = 1; i < path.Points.size(); ++i)
+					{
+						const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
+						const float t = std::clamp(glm::dot(p.At - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+						const float d = glm::length(p.At - (a + ab * t));
+						if (d < bestD) { bestD = d; best = &path; seg = i; along = walked + t * glm::length(ab); }
+						walked += glm::length(ab);
+					}
+				}
+				for (int k = 0; best && k < p.Steps; ++k)
+				{
+					float s = std::clamp(along + (static_cast<float>(k) - 0.5f * static_cast<float>(p.Steps - 1)) * p.StepSpacing, 0.0f, best->Length());
+					for (size_t i = 1; i < best->Points.size(); ++i)
+					{
+						const glm::vec2 a = best->Points[i - 1].At, ab = best->Points[i].At - a;
+						const float l = glm::length(ab);
+						if (s > l && i + 1 < best->Points.size()) { s -= l; continue; }
+						const glm::vec2 q = a + ab * std::clamp(s / std::max(l, 1e-6f), 0.0f, 1.0f), w = PlanToWorld(q);
+						out.push_back({ "pass_step", "", w.x, w.y, yawOf(glm::degrees(std::atan2(ab.y, ab.x))), 1.0f, -1.0f, p.Id });
+						break;
+					}
+				}
+				(void)seg;
+			}
 			if (!pillars.insert(p.Id).second) continue;
 			// the pillar beside the pass, off the path: the first spot whose ground is level under it (a pass is often a gate with drops
 			// on both sides, and the pillar hung over one of them)
@@ -790,8 +873,61 @@ namespace GB::Incremental
 					if (drop < 0.12f) break;
 				}
 			}
-			add("hito_pillar", p, best);
+			add("hito_pillar", p, best, p.Id);
 		}
 		return out;
+	}
+
+	float FlumeRun::Length() const
+	{
+		float l = 0.0f;
+		for (size_t i = 1; i < Line.size(); ++i) l += glm::length(Line[i] - Line[i - 1]);
+		return l;
+	}
+
+	FlumeRun BuildFlumeRun(const Content& content, const std::function<float(float, float)>& ground)
+	{
+		FlumeRun run;
+		const Hands::FlumeDef& f = content.Hand.Flume;
+		if (f.Line.size() < 2 || !ground) return run;
+		// the ends: the mouth's spout over its ground, the head of the water saw's chute (its frame's chute, 2.86 m over its base)
+		constexpr float kSpout = 0.8f, kClear = 0.45f, kSawChute = 2.86f, kStep = 1.5f;
+		const Goal* to = content.Econ.FindGoal(f.To);
+		float sawBase = -1e9f;
+		for (const Placement& p : content.Layout)
+			if (to && p.Element == to->Unlocks) sawBase = ground(p.X, p.Z);
+		// the line every ~1.5 m
+		std::vector<glm::vec2> pts;
+		for (size_t i = 1; i < f.Line.size(); ++i)
+		{
+			const glm::vec2 a = PlanToWorld(f.Line[i - 1]), b = PlanToWorld(f.Line[i]);
+			const int n = std::max(1, static_cast<int>(std::ceil(glm::length(b - a) / kStep)));
+			for (int k = 0; k < n; ++k) pts.push_back(a + (b - a) * (static_cast<float>(k) / static_cast<float>(n)));
+		}
+		pts.push_back(PlanToWorld(f.Line.back()));
+		std::vector<float> arc(pts.size(), 0.0f);
+		for (size_t i = 1; i < pts.size(); ++i) arc[i] = arc[i - 1] + glm::length(pts[i] - pts[i - 1]);
+		const float top = ground(pts.front().x, pts.front().y) + kSpout;
+		const float bottom = sawBase > -1e8f ? sawBase + kSawChute : ground(pts.back().x, pts.back().y) + 1.0f;
+		std::vector<float> h(pts.size());
+		for (size_t i = 0; i < pts.size(); ++i)
+		{
+			const float t = arc.back() > 0.0f ? arc[i] / arc.back() : 0.0f;
+			// a steady fall from the spout to the saw, lifted over the ground where it rises (the ends keep their own heights)
+			h[i] = top + (bottom - top) * t;
+			if (i > 0 && i + 1 < pts.size()) h[i] = std::max(h[i], ground(pts[i].x, pts[i].y) + kClear);
+		}
+		// water runs down: never climbing toward the saw
+		for (size_t i = pts.size() - 1; i-- > 0;) h[i] = std::max(h[i], h[i + 1]);
+		for (size_t i = 0; i < pts.size(); ++i) run.Line.push_back({ pts[i].x, h[i], pts[i].y });
+		// a trestle under every point where the trough stands off the ground (the spout rests on the mouth, the end on the saw's frame)
+		for (size_t i = 1; i + 1 < pts.size(); ++i)
+		{
+			const float g = ground(pts[i].x, pts[i].y), under = h[i] - g;
+			if (under < 0.3f) continue;
+			const glm::vec2 d = pts[i + 1] - pts[i - 1];
+			run.Legs.push_back({ { pts[i].x, g, pts[i].y }, under, std::atan2(d.x, d.y) + 1.5707963f });
+		}
+		return run;
 	}
 }

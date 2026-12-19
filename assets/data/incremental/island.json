@@ -68,9 +68,9 @@
     {"id": "cueva_estano", "at": [-0.79, 61.49], "height": 12.6, "facing": -60, "opens": "hito4", "resource": "tin", "note": "tin and iron, off the gallery of the north descent"},
     {"id": "cueva_cristal", "at": [-22.5, 66.4], "height": 14.0, "facing": -30, "opens": "hito5", "resource": "glass", "note": "the glass chamber under the summit"}
   ],
-  "_passes": "where each hito's work stands: the pass it opens, closed by rubble until bought (the pillar stays there dated)",
+  "_passes": "where each hito's work stands: the pass it opens, closed by rubble until bought (the pillar stays there dated). steps: the log steps its work lays along the path through the pass, stepSpacing metres apart (the rubble goes down and they go in one by one as the work goes on)",
   "passes": [
-    {"id": "hito1", "at": [-1.5, 24.4], "facing": 75, "note": "steps and log walkway over the rockfall that cuts the climb"},
+    {"id": "hito1", "at": [-1.5, 24.4], "facing": 75, "steps": 5, "stepSpacing": 0.75, "note": "steps and log walkway over the rockfall that cuts the climb"},
     {"id": "hito2", "at": [-9.75, 34.6], "facing": 135, "note": "the vega path off the forest, closed by a second rockfall of hito 2"},
     {"id": "hito2", "at": [22.17, -3.49], "facing": -100, "note": "shoring and clearing of the mine in the quarry's rock face: the rockfall heaped on the sill beside the mouth, off the line from the sand so the mouth shows whole (plan-isla-referencia 1b)"},
     {"id": "hito3", "at": [7.5, 43.6], "facing": 55, "note": "walkway to the high cliff and the adit cleared"},

@@ -14,6 +14,38 @@ MODELS = {
         P("Rib", "box", "inc_pine_bark", (0, 0.2, 0.96), (1.08, 0.5, 0.1)),
         P("Rib End", "box", "inc_pine_bark", (0, 0.2, -0.96), (1.08, 0.5, 0.1)),
     ]),
+    "inc_flume_run": M("one 2 m piece of the log flume's trough (hito 1 forest, hands.json flume), along Z, origin at its middle bottom: a plank "
+                       "channel a little wider than the chute's with the stream's water running in it, a rib at each end; the trestles under it "
+                       "reach the ground (IncrementalData BuildFlumeRun).", [
+        P("Bottom", "box", "inc_wood", (0, 0.05, 0), (0.8, 0.1, 2.04)),
+        P("Side", "box", "inc_wood", (0, 0.24, 0), (0.08, 0.38, 2.04), count=2, layout="row", spacing=0.76),
+        P("Water", "box", "inc_turquoise", (0, 0.2, 0), (0.66, 0.04, 2.04)),
+        P("Rib", "box", "inc_pine_bark", (0, 0.2, 0.96), (0.96, 0.44, 0.1)),
+        P("Rib End", "box", "inc_pine_bark", (0, 0.2, -0.96), (0.96, 0.44, 0.1)),
+    ]),
+    "inc_flume_mouth": M("the log flume's mouth by the stream in the forest: a basin of planks on a limestone footing, fed by the stream's water, "
+                         "its spout (front, +Z) pouring into the trough; logs dropped in float off down it. 1.6 x 1.4 m.", [
+        P("Footing", "box", "inc_limestone", (0, 0.15, -0.1), (1.4, 0.3, 1.1)),
+        P("Floor", "box", "inc_wood", (0, 0.34, -0.1), (1.3, 0.08, 1.0)),
+        P("Side", "box", "inc_wood", (0, 0.66, -0.1), (0.08, 0.6, 1.0), count=2, layout="row", spacing=1.22),
+        P("Back", "box", "inc_wood", (0, 0.66, -0.56), (1.3, 0.6, 0.08)),
+        P("Front", "box", "inc_wood", (0, 0.5, 0.36), (1.3, 0.28, 0.08)),
+        P("Water", "box", "inc_turquoise", (0, 0.72, -0.1), (1.14, 0.04, 0.86)),
+        P("Spout", "box", "inc_wood", (0, 0.72, 0.62), (0.7, 0.08, 0.6)),
+        P("Spout Side", "box", "inc_wood", (0, 0.86, 0.62), (0.06, 0.22, 0.6), count=2, layout="row", spacing=0.64),
+        P("Spout Water", "box", "inc_turquoise", (0, 0.78, 0.62), (0.56, 0.03, 0.6)),
+        P("Corner Post", "cylinder", "inc_pine_bark", (0, 0, -0.56), (0.12, 1.15, 0.12), sides=6, count=2, layout="row", spacing=1.3),
+        P("Log", "cylinder", "inc_pine_bark", (-0.1, 0.8, -0.15), (0.3, 1.0, 0.3), (90, 0, 0), sides=8),
+    ]),
+    "inc_pass_step": M("hito 1's work in the pass (instrucciones 2026-12-18 1): a log step across the path, pegged by two stakes, a plank tread "
+                       "behind it and a handrail post with its rail on the left; laid one after another up the pass, they make the log stair and "
+                       "walkway over where the rockfall was.", [
+        P("Log", "cylinder", "inc_pine_bark", (-0.7, 0.14, 0.1), (0.28, 1.4, 0.28), (0, 0, -90), sides=8),
+        P("Tread", "box", "inc_wood", (0, 0.2, -0.12), (1.36, 0.06, 0.3)),
+        P("Stake", "box", "inc_pine_bark", (0, 0.15, 0.3), (0.07, 0.4, 0.07), count=2, layout="row", spacing=1.2),
+        P("Post", "cylinder", "inc_pine_bark", (-0.66, 0, 0.0), (0.1, 0.95, 0.1), sides=6),
+        P("Rail", "box", "inc_wood", (-0.66, 0.88, 0.0), (0.06, 0.06, 0.9)),
+    ]),
     "inc_trestle": M("a chute's trestle, 1 m tall (scaled to the height under the chute): two pine legs splayed a little and a cross brace.", [
         P("Leg", "cylinder", "inc_pine_bark", (0, 0, 0), (0.12, 1.0, 0.12), sides=6, count=2, layout="row", spacing=0.75),
         P("Brace", "box", "inc_wood", (0, 0.72, 0), (0.9, 0.07, 0.07)),
@@ -183,6 +215,8 @@ MODELS = {
 ELEMENTS = {
     "cave_mouth": E("node", [3.0, 1.6], 3.0, [part("inc_cave_mouth")], obstacle=1.4, note="closed until its hito (island.json caves); label: Cueva - cerrada"),
     "rubble_pass": E("node", [4.2, 2.4], 1.8, [part("inc_rubble")], obstacle=2.1, note="closes a hito's pass until it is bought (island.json passes)", sits_low=True),
+    "pass_step": E("prop", [1.4, 0.5], 0.95, [part("inc_pass_step")], note="hito 1's work: the log steps and walkway up the pass (island.json passes steps), laid as the work goes on; no obstacle"),
+    "flume_mouth": E("station", [1.6, 1.4], 1.15, [part("inc_flume_mouth")], obstacle=0.7, note="the log flume's mouth in the forest (goal log_flume after hito 1): logs dropped in float down to the water saw (hands.json flume)"),
     "hito_pillar": E("prop", [0.7, 0.7], 1.7, [part("inc_hito_pillar")], obstacle=0.35, note="where the hito's work is bought and stays dated"),
     "ruin_house": E("building", [4.2, 4.2], 2.2, [part("inc_ruin_house")], obstacle=2.0, note="the old village: rebuilt house by house (v2 4.1), no neighbours"),
     "ruin_lighthouse": E("building", [6.0, 4.6], 6.4, [part("inc_ruin_lighthouse")], obstacle=2.2, note="rebuilt in phases as the final work (v2 4.2)"),
@@ -375,6 +409,8 @@ LAYOUT_V2 = [
     ("pine_big", "arbolitos") + N(4.0, 33.5) + (110, 1.3), ("pine_big", "arbolitos") + N(9.5, 29.0) + (-20, 1.4),
     ("shrub", "arbolitos") + N(-16.0, 25.0) + (0, 1.0), ("shrub", "arbolitos", 4.4, 19.2, 0, 1.0), ("rock", "arbolitos") + N(-19.0, 31.0) + (0, 1.0),
 ] + pines("bosque", N(8, 54), NR(23, 13), 26, (1.25, 1.5), 11, avoid=CLIMB + STREAM + VEGA_PATH + [N(17, 47), N(11, 36)], clear=2.4, element="pine_big") + [
+    # the log flume's mouth on the stream's east bank (goal log_flume after hito 1): its spout faces down the stream (hands.json flume line)
+    ("flume_mouth", "bosque", 13.4, 29.3, -110, 1.0),
     # Z4 the vega (opens with hito 2): olives
     ("clay_pit", "vega") + N(-30.0, 60.0) + (-20, 0.75),
     ("olive", "vega") + N(-32.0, 70.0) + (0, 1.0), ("olive", "vega") + N(-24.0, 72.0) + (0, 1.1), ("olive", "vega") + N(-34.0, 61.0) + (0, 0.9),

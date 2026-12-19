@@ -336,6 +336,12 @@
     "rubble_pass": {"kind": "node", "footprint": [4.2, 2.4], "height": 1.8, "obstacle": 2.1, "sitsLow": true, "note": "closes a hito's pass until it is bought (island.json passes)", "parts": [
       {"model": "inc_rubble"}
     ]},
+    "pass_step": {"kind": "prop", "footprint": [1.4, 0.5], "height": 0.95, "note": "hito 1's work: the log steps and walkway up the pass (island.json passes steps), laid as the work goes on; no obstacle", "parts": [
+      {"model": "inc_pass_step"}
+    ]},
+    "flume_mouth": {"kind": "station", "footprint": [1.6, 1.4], "height": 1.15, "obstacle": 0.7, "note": "the log flume's mouth in the forest (goal log_flume after hito 1): logs dropped in float down to the water saw (hands.json flume)", "parts": [
+      {"model": "inc_flume_mouth"}
+    ]},
     "hito_pillar": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.7, "obstacle": 0.35, "note": "where the hito's work is bought and stays dated", "parts": [
       {"model": "inc_hito_pillar"}
     ]},

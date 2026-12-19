@@ -56,6 +56,8 @@ namespace GB::Incremental
 		glm::vec2 At{ 0.0f };
 		float Height = 0.0f;              // caves: the mouth's floor
 		float Facing = 0.0f;              // degrees from +x toward +y
+		int Steps = 0;                    // passes: the log steps its hito's work lays along the path through it
+		float StepSpacing = 0.9f;         // metres between them
 	};
 
 	struct IslandDesc
@@ -103,6 +105,7 @@ namespace GB::Incremental
 		std::string Replaces;   // an element standing on the goal's spot that the built one replaces (the house of branches -> of planks)
 		bool Placed = false;    // bought with its price and placed by the player (the workbench), not delivered at stakes
 		std::string Follows;    // a goal whose site stands beside that placed one, wherever it goes
+		std::string Hito;       // a hito whose work must be done first: the goal is played after it, its site may stand in a zone it opens
 	};
 
 	// A milestone (instrucciones 2026-12-18 section 4): bought with the age's product, its work opens a pass of the climb.
@@ -110,6 +113,8 @@ namespace GB::Incremental
 	{
 		std::string Id, Age;
 		std::map<std::string, int> Cost;
+		std::string After;          // the goal that must be built before it is offered ("" = not in this version yet)
+		float WorkSeconds = 0.0f;   // its work, once paid, before its zones open
 	};
 
 	struct Economy
@@ -237,6 +242,10 @@ namespace GB::Incremental
 			for (const ChuteDef& c : Chutes) if (c.Element == element) return &c;
 			return nullptr;
 		}
+		// the log flume of the forest (goal log_flume, after hito 1): logs dropped at its mouth float down Line (plan points, from the mouth's
+		// spout along the stream) in Seconds onto the pile the auto recipe of the goal To saws
+		struct FlumeDef { std::string Element, To; float Seconds = 10.0f; std::vector<glm::vec2> Line; };
+		FlumeDef Flume;
 		float ChainRadius = 4.5f;   // Derribo en cadena: how far the neighbour may stand
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;
@@ -292,7 +301,20 @@ namespace GB::Incremental
 	// The placements the island's features add to layout.json's (the game and the tests stand them alike): a cave mouth at every cave, the
 	// rubble at every pass and the hito's pillar beside the first pass of each hito. With `ground` (world x, z -> height) the pillar takes
 	// the first of a few spots beside its pass where the ground under it is level (plan-isla-referencia phase 2: nothing floats).
+	// Every placement of a pass carries its hito (Placement::Hito): the game draws the rubble going down and the steps going in from the hito's work.
 	std::vector<Placement> FeaturePlacements(const Content& content, const std::function<float(float, float)>& ground = {});
+
+	// The log flume's trough (hands.json flume) on `ground` (world x, z -> height): the bottom of the trough every ~1.5 m from the mouth's spout
+	// down to the water saw's chute (world metres; never under the ground and never climbing), and the trestles that carry it where it runs
+	// over the ground (each from the ground up to the trough). The game draws it and the test checks it stands (nothing floats).
+	struct FlumeRun
+	{
+		struct Leg { glm::vec3 Base{ 0.0f }; float Height = 0.0f, Yaw = 0.0f; };   // Yaw: radians, across the run
+		std::vector<glm::vec3> Line;
+		std::vector<Leg> Legs;
+		float Length() const;
+	};
+	FlumeRun BuildFlumeRun(const Content& content, const std::function<float(float, float)>& ground);
 
 	// The default content folder (the repo's assets/data/incremental, set by CMake).
 	std::string DefaultContentDir();

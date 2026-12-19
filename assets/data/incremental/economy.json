@@ -11,23 +11,24 @@
   "sale": { "element": "sell_box", "prices": { "log": 2, "plank": 2, "planed": 4, "nut": 6, "stone": 3 }, "planksPerUse": 5,
     "items": [ { "resource": "nut", "perUse": 0, "bonus": "nut" }, { "resource": "stone", "perUse": 0, "bonus": "" }, { "resource": "planed", "perUse": 5, "bonus": "plank" }, { "resource": "plank", "perUse": 5, "bonus": "plank" } ] },
   "hitos": {
-    "_doc": "the milestone of each age (instrucciones 2026-12-18 section 4): bought, never automatic; its work opens a pass of the climb (island.json passes) and the zones and caves whose opens names it. About 1.5x the age's goal and it never blocks: automating first is the clever way to pay it.",
+    "_doc": "the milestone of each age (instrucciones 2026-12-18 section 4): bought, never automatic; its work opens a pass of the climb (island.json passes) and the zones and caves whose opens names it. About 1.5x the age's goal and it never blocks: automating first is the clever way to pay it. after: the goal that must be built before it is offered (paid in parts at its pillar; '' = not in this version yet). workSeconds: how long its work takes once paid (the rubble goes down, the steps go in) before its zones open.",
     "list": [
-      { "id": "hito1", "age": "wood",   "cost": { "plank": 90 } },
-      { "id": "hito2", "age": "clay",   "cost": { "tile": 300 } },
-      { "id": "hito3", "age": "copper", "cost": { "coin": 750 } },
-      { "id": "hito4", "age": "stone",  "cost": { "coin": 4000, "ingot": 50 } },
-      { "id": "hito5", "age": "iron",   "cost": { "coin": 20000, "block": 30 } }
+      { "id": "hito1", "age": "wood",   "cost": { "plank": 90 }, "after": "log_chute_high", "workSeconds": 12 },
+      { "id": "hito2", "age": "clay",   "cost": { "tile": 300 }, "workSeconds": 18 },
+      { "id": "hito3", "age": "copper", "cost": { "coin": 750 }, "workSeconds": 22 },
+      { "id": "hito4", "age": "stone",  "cost": { "coin": 4000, "ingot": 50 }, "workSeconds": 28 },
+      { "id": "hito5", "age": "iron",   "cost": { "coin": 20000, "block": 30 }, "workSeconds": 35 }
     ]
   },
-  "_goals": "the small sawmill on the terrace (plan-serreria 2026-12-19, Guille: the house and the shed made no sense as goals): each goal is a piece of the mill, in the order the wood goes. The workbench is paid in coins, never in logs (logs are always for selling). Every goal's site stands in a zone open from the start.",
+  "_goals": "the small sawmill on the terrace (plan-serreria 2026-12-19, Guille: the house and the shed made no sense as goals): each goal is a piece of the mill, in the order the wood goes. The workbench is paid in coins, never in logs (logs are always for selling). Every goal's site stands in a zone open from the start, but a goal with hito: it is played once that hito's work is done, and its site may stand in a zone that hito opens.",
   "goals": [
     { "id": "workbench",        "resource": "coin",  "amount": 12, "unlocks": "workbench", "_doc": "bought with the first coins at its spot under the yard's shed (Guille 2026-12-19: fixed, as in the concept): its menu makes 3 planks of a log" },
     { "id": "better_saw_bench", "resource": "plank", "amount": 10, "unlocks": "better_saw_bench", "_doc": "the saw bench beside the workbench: the planks come twice as fast" },
     { "id": "log_chute",        "resource": "plank", "amount": 20, "unlocks": "log_chute", "_doc": "the first automation built (GDD: minute 12-18): logs dropped at its mouth on the shelf roll down to the log pile" },
     { "id": "planer",           "resource": "plank", "amount": 30, "unlocks": "planer", "_doc": "planes planks: a planed plank sells for twice a plank" },
     { "id": "water_saw",        "resource": "plank", "amount": 45, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes). Moved from the forest to the terrace's edge by the stream (plan-serreria 2026-12-19)" },
-    { "id": "log_chute_high",   "resource": "plank", "amount": 50, "unlocks": "log_chute_high", "_doc": "the second chute, from the high ledge over the shelf down into the first one's mouth; the last piece of the mill before hito 1 (the log flume, machines.json layer 3, belongs to the forest after it)" }
+    { "id": "log_chute_high",   "resource": "plank", "amount": 50, "unlocks": "log_chute_high", "_doc": "the second chute, from the high ledge over the shelf down into the first one's mouth; the last piece of the mill before hito 1 (the log flume, machines.json layer 3, belongs to the forest after it)" },
+    { "id": "log_flume",        "resource": "plank", "amount": 80, "unlocks": "flume_mouth", "hito": "hito1", "_doc": "the log flume (instrucciones 2026-12-18 1, Z3): its mouth by the stream in the forest; logs dropped in float down a water trough along the stream to the water saw, which saws them into the store (hands.json flume). It takes away carrying the forest's logs down the climb" }
   ],
   "targets": {
     "_doc": "GDD 6.2: target times in minutes, for the headless economy simulation (phase 2b, within 20 %)",

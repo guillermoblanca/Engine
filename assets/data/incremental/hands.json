@@ -21,6 +21,8 @@
   "helpers": { "home": "workbench", "speed": 1.3, "damage": 0.7, "interval": 1.2, "reach": 1.2, "plantSeconds": 2, "carry": 1 },
   "_higherChutes": "the chutes by height (plan-serreria 5, Guille 2026-12-19): each rolls its logs into the mouth of the chute below (to), which takes them on to the pile",
   "higherChutes": [ { "element": "log_chute_high", "to": "log_chute", "seconds": 8 } ],
+  "_flume": "the log flume of the forest (instrucciones 2026-12-18 1, Z3; goal log_flume after hito 1): logs dropped at its mouth (element) float down a water trough that follows the stream (line: plan points from the mouth's spout to the head of the water saw's own chute, each within 3.5 m of the stream) in seconds, and go onto the pile the water saw (to: a goal with an auto recipe) saws alone; without it built they stay on the pile",
+  "flume": { "element": "flume_mouth", "to": "water_saw", "seconds": 10, "line": [ [13.1, 28.5], [12.0, 25.5], [10.6, 22.6], [9.6, 20.0], [9.3, 17.6], [9.37, 16.24] ] },
   "chainRadius": 4.5,
   "_tools": "the tools (propuesta-grafos-herramientas.md, Guille 2026-12-19): hands, axe, hand saw, chainsaw, each with its own perk tree. damage per strike; role fell (strikes standing pines: the best one owned is used) or saw (cuts the logs lying where a pine fell into planks you carry); interval: seconds per strike (0 = hitSeconds). A tool is made at its station from what it costs, never bought from a menu; once made it is kept. The axe's copper, bronze and iron heads are nodes of its tree (base damage), bought with ingots and iron of their ages.",
   "tools": [

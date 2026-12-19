@@ -10,7 +10,9 @@
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
 //        [--at=x,y,yawDeg[,pitchDeg]] (the player starts there: plan metres, plan degrees as island.json's spawn)
 //        [--state=felling|bench|panel|graph|tools] (a game state to start in, for the captures: pines in every state; the benches built, some coins;
-//        the upgrades open; the perk graph further on; the tools tab)
+//        the upgrades open; the perk graph further on; the tools tab;
+//        hito1: the mill complete and hito 1's planks in the store; hito1work: paid, its work half done; forest: done, the forest open;
+//        flume: the log flume built and logs floating down it)
 //        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
@@ -110,7 +112,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static } What = Kind::None;
+		enum class Kind { None, Node, Site, Pile, Static, Hito } What = Kind::None;
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 	};
@@ -199,6 +201,7 @@ public:
 		ParseFixedCamera(options.GetValue("cam"));
 		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
 		ApplyState(options.GetValue("state"));
+		m_SeenOpened = m_Game.HitosOpened;
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -309,6 +312,24 @@ protected:
 		m_EWasDown = e;
 		m_BWasDown = b;
 		if (BuiltCount() > sitesBuilt) OnBuilt();
+		// a hito's work: stone thuds while it goes on; when it ends, what it opened
+		bool working = false;
+		for (const HitoInstance& h : m_Game.Hitos) working |= h.Paid && !h.Open;
+		if (working && (m_WorkThud -= dt) <= 0.0f)
+		{
+			std::uniform_real_distribution<float> u(0.0f, 1.0f);
+			PlaySound("step_stone", 0.45f + 0.2f * u(m_Rng), 0.7f);
+			m_WorkThud = 0.7f + 0.5f * u(m_Rng);
+		}
+		if (m_Game.HitosOpened > m_SeenOpened)
+		{
+			// (the hitos open in their order: the n-th opening is the n-th hito)
+			for (int i = m_SeenOpened; i < m_Game.HitosOpened && i < static_cast<int>(m_Game.Hitos.size()); ++i)
+				AddFloater(m_Lang.Name("hitoOpens", m_Game.Hitos[static_cast<size_t>(i)].Def->Id, m_Lang.Text("The pass opens")), Rgba(255, 220, 140), true);
+			m_SeenOpened = m_Game.HitosOpened;
+			PlaySound("step_stone", 0.4f, 1.0f);
+			PlaySound("step_wood", 0.5f, 1.0f);
+		}
 		if (m_Game.AutoHauled > m_SeenHauled)
 		{
 			const int n = m_Game.AutoHauled - m_SeenHauled;
@@ -439,11 +460,24 @@ private:
 		}
 
 		size_t placed = 0;
+		std::map<std::string, int> stepCount;   // a pass's steps, in their order up the path
 		for (const Placement& p : placements)
 		{
 			const Element* e = m_Content.FindElement(p.Element);
 			if (!e) continue;
 			const glm::vec3 pos(p.X, StandHeight(*e, { p.X, p.Z }, p.Yaw, p.Scale, [&](float x, float z) { return GroundAt({ x, z }); }), p.Z);
+			if (m_Solo.empty() && !p.Hito.empty())
+			{
+				// a pass's pieces follow its hito's work; its pillar stands still and takes the hito's payment
+				const int hito = m_Game.HitoIndex(p.Hito);
+				if (p.Element == "hito_pillar") m_Pillars[hito] = pos;
+				else
+				{
+					m_PassPieces.push_back({ e, pos, p.Yaw, hito, p.Element == "pass_step" ? stepCount[p.Hito]++ : -1, 0 });
+					++placed;
+					continue;
+				}
+			}
 			if (m_Solo.empty() && p.Zone != "stress" && IsInteractive(p.Element))
 			{
 				if (p.Element == "log_pile") m_Piles.push_back({ e, pos, p.Yaw, m_Content.Hand.CutResource, 10, false, false });
@@ -471,6 +505,9 @@ private:
 			m_Placed.push_back({ e, pos, p.Scale });
 			++placed;
 		}
+		for (PassPiece& piece : m_PassPieces)
+			if (piece.Step >= 0 && piece.Hito >= 0) piece.Steps = stepCount[m_Game.Hitos[static_cast<size_t>(piece.Hito)].Def->Id];
+		if (m_Solo.empty()) m_FlumeRun = BuildFlumeRun(m_Content, [&](float x, float z) { return GroundAt({ x, z }); });
 		if (m_Blockout)
 		{
 			// --blockout: the ground and the sea alone
@@ -594,6 +631,36 @@ private:
 			for (size_t i = 0; i < g.Sites.size(); ++i)
 				if (g.CanPlace(static_cast<int>(i))) { m_Placing = static_cast<int>(i); break; }
 		}
+		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume")
+		{
+			// hito 1 (instrucciones 2026-12-18 section 9 step 3): the mill complete and the planks for the hito (hito1); paid, its work half
+			// done (hito1work); done, the forest open (forest); the log flume built with logs floating down it (flume)
+			for (SiteInstance& st : g.Sites)
+				if (st.Target->Hito.empty()) { st.Built = true; st.Delivered = st.Target->Amount; }
+			g.Stock["coin"] = 60;
+			g.Stock["log"] = 3;
+			g.CoinsEarned = 400;
+			const int h1 = g.HitoIndex("hito1");
+			if (h1 >= 0)
+			{
+				HitoInstance& h = g.Hitos[static_cast<size_t>(h1)];
+				for (const auto& [res, n] : h.Def->Cost) g.Stock[res] += n;
+				if (state != "hito1")
+				{
+					g.PayHito(h1);
+					h.Work = state == "hito1work" ? 0.5f * h.Def->WorkSeconds : h.Def->WorkSeconds;
+					if (state != "hito1work") { h.Open = true; g.HitosOpened = 1; }
+				}
+			}
+			g.Stock["plank"] += 12;
+			if (state == "flume")
+			{
+				for (SiteInstance& st : g.Sites)
+					if (st.Def->Id == m_Content.Hand.Flume.Element) { st.Built = true; st.Delivered = st.Target->Amount; }
+				g.Floating = { 1.0f, 3.2f, 5.4f, 7.6f, 9.4f };
+				g.CarriedLogs = 1;
+			}
+		}
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel)", state);
 	}
@@ -665,6 +732,71 @@ private:
 		// a ramp the ground never lifts is one piece, stretched from end to end: no joints between pieces (plan-isla-referencia 1d)
 		if (!bent) line = { line.front(), line.back() };
 		return line;
+	}
+
+	// The passes' rubble and their hitos' work (instrucciones 2026-12-18 section 4): while it is paid for, the rubble stands; as the work goes on it
+	// sinks and shrinks with a tremble and the log steps go in one by one up the path; once the work is done only the steps (and the pillar) remain.
+	void AddPasses()
+	{
+		for (const PassPiece& piece : m_PassPieces)
+		{
+			const float work = piece.Hito >= 0 ? m_Game.HitoProgress(piece.Hito) : 0.0f;
+			const bool open = piece.Hito >= 0 && m_Game.Hitos[static_cast<size_t>(piece.Hito)].Open;
+			if (piece.Step < 0)
+			{
+				if (open) continue;
+				const float shake = work > 0.0f ? 0.03f * std::sin(m_Time * 37.0f) : 0.0f;
+				glm::mat4 m = ElementMatrix(piece.Position + glm::vec3(shake, -work * piece.Def->Height * 0.15f, 0.0f), piece.Yaw, 1.0f);
+				m = glm::scale(m, glm::vec3(1.0f - 0.45f * work, 1.0f - 0.45f * work, 1.0f - 0.45f * work));
+				AddElement(*piece.Def, m, -1.0f, true);
+				continue;
+			}
+			// step k goes in at (k + 1) / (steps + 1) of the work, rising out of the ground over a short while
+			const float at = static_cast<float>(piece.Step + 1) / static_cast<float>(piece.Steps + 1);
+			const float rise = open ? 1.0f : std::clamp((work - at) * static_cast<float>(piece.Steps + 1) * 2.0f, 0.0f, 1.0f);
+			if (rise <= 0.0f) continue;
+			AddElement(*piece.Def, ElementMatrix(piece.Position - glm::vec3(0.0f, 0.3f * (1.0f - rise), 0.0f), piece.Yaw, 1.0f), -1.0f, true);
+		}
+	}
+
+	// The log flume once built: its trough piece by piece on its trestles, the water in it, the logs floating down to the water saw.
+	void AddFlume()
+	{
+		const Hands::FlumeDef& f = m_Content.Hand.Flume;
+		const SiteInstance* mouth = f.Element.empty() ? nullptr : SiteOf(f.Element);
+		const std::vector<glm::vec3>& line = m_FlumeRun.Line;
+		if (!mouth || !mouth->Built || line.size() < 2) return;
+		for (size_t i = 0; i + 1 < line.size(); ++i)
+		{
+			const glm::vec3 a = line[i], b = line[i + 1], d = b - a;
+			glm::mat4 m = glm::translate(glm::mat4(1.0f), (a + b) * 0.5f);
+			m = glm::rotate(m, std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+			m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
+			m_VisualCache->AddModel("inc_flume_run", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 1.0f, (glm::length(d) + 0.08f) / 2.0f)), m_Scene);
+		}
+		for (const FlumeRun::Leg& leg : m_FlumeRun.Legs)
+		{
+			const glm::mat4 t = glm::rotate(glm::translate(glm::mat4(1.0f), leg.Base), leg.Yaw, glm::vec3(0, 1, 0));
+			m_VisualCache->AddModel("inc_trestle", 1.0f, 0, glm::scale(t, glm::vec3(1.0f, leg.Height, 1.0f)), m_Scene);
+		}
+		const float total = m_FlumeRun.Length();
+		for (float left : m_Game.Floating)
+		{
+			float at = std::clamp(1.0f - left / std::max(f.Seconds, 0.01f), 0.0f, 1.0f) * total;
+			for (size_t i = 0; i + 1 < line.size(); ++i)
+			{
+				const float seg = glm::length(line[i + 1] - line[i]);
+				if (at > seg && i + 2 < line.size()) { at -= seg; continue; }
+				const glm::vec3 d = line[i + 1] - line[i];
+				// afloat: on the water, bobbing a little
+				const float bob = 0.03f * std::sin(m_Time * 5.0f + left * 3.0f);
+				const glm::vec3 pos = line[i] + d * std::clamp(at / std::max(seg, 0.01f), 0.0f, 1.0f) + glm::vec3(0.0f, 0.22f + bob, 0.0f);
+				glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), pos), std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+				m = glm::rotate(m, -std::atan2(d.y, glm::length(glm::vec2(d.x, d.z))), glm::vec3(1, 0, 0));
+				AddElement("log_lying", glm::translate(m, glm::vec3(0.0f, 0.0f, 0.7f)));
+				break;
+			}
+		}
 	}
 
 	// The wooden automatons where they are; a log on a carrier's back; a little bob while they walk or work.
@@ -811,6 +943,8 @@ private:
 		for (const Replaced& r : m_Replaced)
 			if (!m_Game.Built(r.Goal)) AddElement(*r.Def, ElementMatrix(r.Position, r.Yaw, 1.0f), -1.0f, true);
 		AddChute();
+		AddPasses();
+		AddFlume();
 		AddBots();
 		if (m_Placing >= 0)
 		{
@@ -955,6 +1089,10 @@ private:
 			if (!m_Game.Built(r.Goal) && r.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { r.Position.x, r.Position.z }, r.Def->Obstacle });
 		for (const Pile& p : m_Piles)
 			if ((p.Sale || p.Crack) && p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle });
+		// a pass's rubble closes it until its hito's work is done
+		for (const PassPiece& piece : m_PassPieces)
+			if (piece.Step < 0 && piece.Def->Obstacle > 0.0f && (piece.Hito < 0 || !m_Game.Hitos[static_cast<size_t>(piece.Hito)].Open))
+				m_World.Obstacles.push_back({ { piece.Position.x, piece.Position.z }, piece.Def->Obstacle });
 	}
 
 	// --cam=x,y,z,yawDeg,pitchDeg: a fixed camera (captures, the art comparison shots)
@@ -1066,7 +1204,7 @@ private:
 		{
 			const NodeInstance& n = m_Game.Nodes[i];
 			const Element* e = m_Content.FindElement(n.Element);
-			if (!e) continue;
+			if (!e || !m_Game.ZoneOpen(n.Zone)) continue;   // beyond a closed pass: out of reach until its hito
 			const glm::vec3 base = NodeBase(n);
 			switch (n.State)
 			{
@@ -1093,10 +1231,13 @@ private:
 		}
 		for (size_t i = 0; i < m_Piles.size(); ++i)
 			consider(Target::Kind::Pile, static_cast<int>(i), m_Piles[i].Position + glm::vec3(0.0f, 0.5f, 0.0f), 0.8f);
+		for (const auto& [hito, at] : m_Pillars)
+			if (hito >= 0) consider(Target::Kind::Hito, hito, at + glm::vec3(0.0f, 1.0f, 0.0f), 0.5f);
 		for (size_t i = 0; i < m_Placed.size(); ++i)
 		{
 			const PlacedElement& n = m_Placed[i];
 			if (n.Def->Height * n.Scale < 0.3f) continue;   // the ground's dressing (earth, cobbles, rails) is not looked at
+			if (n.Def->Id == "hito_pillar" && !m_Pillars.empty()) continue;   // its hito's label instead
 			consider(Target::Kind::Static, static_cast<int>(i), n.Position + glm::vec3(0.0f, std::min(n.Def->Height * n.Scale * 0.4f, 1.2f), 0.0f),
 				0.5f * std::max(n.Def->Footprint.x, n.Def->Footprint.y) * n.Scale);
 		}
@@ -1208,6 +1349,12 @@ private:
 				PlaySound("step_wood", 0.7f, 0.9f);
 				return;
 			}
+			if (const int n = g.Flume(t.Index); n > 0)
+			{
+				AddFloater(m_Lang.Text("{0} floating down", std::to_string(n) + " " + ResourceName(m_Content.Hand.CutResource, n)), Rgba(120, 200, 210), false);
+				PlaySound("step_wood", 0.5f, 0.8f);
+				return;
+			}
 			if (const int n = g.Chute(t.Index); n > 0)
 			{
 				AddFloater(m_Lang.Text("{0} rolling down", std::to_string(n) + " " + ResourceName(m_Content.Hand.CutResource, n)), Rgba(160, 210, 120), false);
@@ -1230,6 +1377,23 @@ private:
 			{
 				g.Drop();
 				PlaySound("step_wood", 0.9f, 0.8f);
+			}
+			return;
+		}
+		if (t.What == Target::Kind::Hito)
+		{
+			// the hito's payment at its pillar, in parts (Game decides what is owed and what is taken)
+			if (const int n = g.PayHito(t.Index); n > 0)
+			{
+				const HitoInstance& h = g.Hitos[static_cast<size_t>(t.Index)];
+				AddFloater("-" + std::to_string(n) + (h.Def->Cost.size() == 1 ? " " + ResourceName(h.Def->Cost.begin()->first, n) : std::string()), Rgba(230, 180, 120), false);
+				PlaySound("step_wood", 0.7f, 0.9f);
+				if (h.Paid)
+				{
+					AddFloater(m_Lang.Text("{0}: the work begins", m_Lang.Name("hito", h.Def->Id, h.Def->Id)), Rgba(255, 220, 140), true);
+					PlaySound("step_stone", 0.5f, 1.0f);
+					m_WorkThud = 0.4f;
+				}
 			}
 			return;
 		}
@@ -1418,6 +1582,7 @@ private:
 				name += " - " + std::to_string(s.Delivered) + "/" + std::to_string(s.Target->Amount) + " " + ResourceName(s.Target->Resource);
 				health = static_cast<float>(s.Delivered) / static_cast<float>(s.Target->Amount);
 				if (s.Target->Placed) action = m_Lang.Text("[B] buy and place it");
+				else if (!s.Target->Hito.empty() && !g.HitoOpen(s.Target->Hito)) action = m_Lang.Text("Site: after {0}", m_Lang.Name("hito", s.Target->Hito, s.Target->Hito));
 				else if (t.Index != g.CurrentSiteIndex()) action = m_Lang.Text("Site: after {0}", m_Lang.Name("goal", g.CurrentSite() ? g.CurrentSite()->Target->Id : "", ""));
 				else if (g.CanDeliver(t.Index)) action = m_Lang.Text("[E] deliver");
 				else action = m_Lang.Text("Bring {0}", ResourceName(s.Target->Resource));
@@ -1427,6 +1592,15 @@ private:
 				return;
 			}
 			std::vector<std::string> actions;
+			if (const Hands::FlumeDef& fl = m_Content.Hand.Flume; !fl.Element.empty() && s.Def->Id == fl.Element)
+			{
+				// the flume's mouth: what dropping the logs does, and that without the water saw they wait on its pile
+				const bool saw = g.Built(fl.To);
+				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the flume") : saw ? m_Lang.Text("Logs dropped here float down to the water saw") : "";
+				if (!saw) action += (action.empty() ? "" : "   ") + m_Lang.Text("Without the water saw the logs stay on its pile");
+				if (!g.Floating.empty()) name += " - " + m_Lang.Text("{0} floating", g.Floating.size());
+				return;
+			}
 			if (const Hands::ChuteDef* cd = m_Content.Hand.FindChute(s.Def->Id))
 			{
 				action = g.CarriedLogs > 0 ? m_Lang.Text("[E] drop the logs in the chute")
@@ -1488,7 +1662,54 @@ private:
 			if (g.CarriedLogs > 0 && p.Resource == m_Content.Hand.CutResource) action = m_Lang.Text("[E] drop the logs");
 			return;
 		}
+		if (t.What == Target::Kind::Hito)
+		{
+			const HitoInstance& h = g.Hitos[static_cast<size_t>(t.Index)];
+			name = HitoName(h);
+			if (h.Open) { action = m_Lang.Text("Bought: the pass is open"); return; }
+			if (h.Paid)
+			{
+				health = g.HitoProgress(t.Index);
+				action = m_Lang.Text("The work is under way: {0} s", static_cast<int>(std::ceil((1.0f - health) * h.Def->WorkSeconds)));
+				return;
+			}
+			name += ": " + HitoOwed(h);
+			health = HitoPaidShare(h);
+			if (!g.HitoOffered(t.Index)) action = h.Def->After.empty() ? m_Lang.Text("Comes later") : m_Lang.Text("First: {0}", m_Lang.Name("goal", h.Def->After, h.Def->After));
+			else if (g.CanPayHito(t.Index)) action = m_Lang.Text("[E] deliver");
+			else
+			{
+				std::string what;
+				for (const auto& [res, n] : h.Def->Cost) what += (what.empty() ? "" : ", ") + ResourceName(res);
+				action = m_Lang.Text("Bring {0}", what);
+			}
+			return;
+		}
 		if (t.What == Target::Kind::Static) name = ElementName(m_Placed[static_cast<size_t>(t.Index)].Def->Id);
+	}
+
+	// A hito as the player reads it: "Hito 1 - paso al bosque", what was delivered of its cost ("30/90 tablones") and its share
+	std::string HitoName(const HitoInstance& h) const { return m_Lang.Name("hito", h.Def->Id, h.Def->Id); }
+	std::string HitoOwed(const HitoInstance& h) const
+	{
+		std::string out;
+		for (const auto& [res, n] : h.Def->Cost)
+		{
+			const auto it = h.Delivered.find(res);
+			out += (out.empty() ? "" : ", ") + std::to_string(it == h.Delivered.end() ? 0 : it->second) + "/" + std::to_string(n) + " " + ResourceName(res);
+		}
+		return out;
+	}
+	float HitoPaidShare(const HitoInstance& h) const
+	{
+		int cost = 0, done = 0;
+		for (const auto& [res, n] : h.Def->Cost)
+		{
+			const auto it = h.Delivered.find(res);
+			cost += n;
+			done += std::min(n, it == h.Delivered.end() ? 0 : it->second);
+		}
+		return cost > 0 ? static_cast<float>(done) / static_cast<float>(cost) : 0.0f;
 	}
 
 	void Box(ImDrawList* dl, ImVec2 a, ImVec2 b) const { dl->AddRectFilled(a, b, Rgba(20, 28, 36, 160), 5.0f * m_UiScale); }
@@ -1524,7 +1745,23 @@ private:
 		{
 			std::string line;
 			float frac = 0.0f;
-			if (const SiteInstance* site = g.CurrentSite())
+			const Meta meta = g.CurrentMeta();
+			if (meta.What == Meta::Kind::Hito)
+			{
+				// after the mill: the hito, paid at its pillar, then its work
+				const HitoInstance& hi = g.Hitos[static_cast<size_t>(meta.Index)];
+				if (hi.Paid)
+				{
+					frac = g.HitoProgress(meta.Index);
+					line = HitoName(hi) + ": " + m_Lang.Text("the work, {0} s left", static_cast<int>(std::ceil((1.0f - frac) * hi.Def->WorkSeconds)));
+				}
+				else
+				{
+					line = HitoName(hi) + ": " + HitoOwed(hi) + (g.CanPayHito(meta.Index) ? "   " + m_Lang.Text("[E] at its pillar") : "");
+					frac = HitoPaidShare(hi);
+				}
+			}
+			else if (const SiteInstance* site = meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(meta.Index)] : nullptr)
 			{
 				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(site->Delivered) + "/" + std::to_string(site->Target->Amount) +
 					" " + ResourceName(site->Target->Resource);
@@ -1539,7 +1776,7 @@ private:
 			}
 			else
 			{
-				line = m_Lang.Text("The sawmill is complete: this version ends here (hito 1 and the forest come next)");
+				line = m_Lang.Text("The sawmill, hito 1 and the log flume are complete: this version ends here (the cave and the vega come next)");
 				frac = 1.0f;
 			}
 			const ImVec2 size = ImGui::CalcTextSize(line.c_str());
@@ -1560,11 +1797,14 @@ private:
 		}
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
-		if (const SiteInstance* site = g.CurrentSite(); site && !m_Panel && !site->Target->Placed)
+		const Meta meta = g.CurrentMeta();
+		const SiteInstance* site = meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(meta.Index)] : nullptr;
+		const auto pillar = meta.What == Meta::Kind::Hito ? m_Pillars.find(meta.Index) : m_Pillars.end();
+		if (((site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel)
 		{
 			const GB::Camera cam = BuildCamera();
 			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
-			const glm::vec3 at(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y);
+			const glm::vec3 at = site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
 			const glm::vec4 clip = vp * glm::vec4(at, 1.0f);
 			const float distance = glm::length(at - cam.Position);
 			if (clip.w > 0.1f && distance > 6.0f)
@@ -1574,7 +1814,8 @@ private:
 				{
 					const float r = 7.0f * s;
 					dl->AddQuadFilled({ p.x, p.y - r }, { p.x + r, p.y }, { p.x, p.y + r }, { p.x - r, p.y }, terracotta);
-					const std::string label = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  " + std::to_string(static_cast<int>(distance)) + " m";
+					const std::string label = (site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)])) + "  " +
+						std::to_string(static_cast<int>(distance)) + " m";
 					const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
 					dl->AddText({ p.x - sz.x * 0.5f + 1.0f, p.y - r - sz.y - 2.0f * s + 1.0f }, Rgba(0, 0, 0, 140), label.c_str());
 					dl->AddText({ p.x - sz.x * 0.5f, p.y - r - sz.y - 2.0f * s }, text, label.c_str());
@@ -2329,6 +2570,13 @@ private:
 	std::vector<MovingPart> m_Moving;
 	std::vector<Pile> m_Piles;
 	std::vector<Replaced> m_Replaced;
+	// a pass's rubble and its hito's steps (FeaturePlacements with a hito): drawn from the hito's work, the rubble going down, the steps going in
+	struct PassPiece { const Element* Def = nullptr; glm::vec3 Position{ 0.0f }; float Yaw = 0.0f; int Hito = -1; int Step = -1; int Steps = 0; };
+	std::vector<PassPiece> m_PassPieces;
+	std::map<int, glm::vec3> m_Pillars;   // hito -> its pillar (the label and the E of its payment)
+	FlumeRun m_FlumeRun;                  // the log flume's trough on the ground (hands.json flume)
+	int m_SeenOpened = 0;                 // the hitos' works whose opening was floated
+	float m_WorkThud = 0.0f;              // seconds to the next stone thud of a work under way
 	int m_SeenHauled = 0;
 	float m_ReadyTime = 1.0f;     // seconds since the swing ended
 	bool m_QueuedPerfect = false, m_Swinging = false;
