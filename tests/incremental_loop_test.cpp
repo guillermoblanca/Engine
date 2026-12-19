@@ -2,7 +2,7 @@
 // approved 2026-12-19) played by a script, without a window, on the real content: fell the pines of the shelf a strike at a time, carry the
 // logs down, sell some at the box for coins and buy hand perks with them, build the workbench, cut planks, build the improved bench, repair
 // the house, make the axe, build the shed, planting every stump. It checks the strike model (10 strikes a pine by hand, 8 and 6 with Brazo
-// fuerte I and II, 25 a big pine), the perks (carry, speeds, prices, the trade), the sale, that the axe waits for the house, that coins and a
+// fuerte I and II, 25 a big pine), the perks (carry, speeds, prices), the sale, that the axe waits for the house, that coins and a
 // first perk come in the first minutes, and that the shelf and its replanting reach the shed; it prints the times.
 //
 //     GBRenderTests incremental_loop [content dir]
@@ -207,10 +207,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Stock["plank"] = 12;
 		Expect(p.SaleCoins() == 10 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 10 coins: a log cut is worth 3 times a log sold");
 		p.Stock["coin"] = 1000;
-		Expect(p.Buy("strong_arm") && p.Trade == "strength", "the first perk bought sets the trade");
+		Expect(p.Buy("strong_arm"), "a perk is bought with coins");
 		Expect(!p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked, "Brazo fuerte I opens Hombro de leñador; Oído fino waits for level II");
-		Expect(p.Offer("strong_arm").Cost == 11, "the trade's branch costs 0.75 x and each level 2.5 x (6 x 2.5 x 0.75 = 11.25 -> 11)");
-		Expect(p.Offer("light_step").Cost == 9, "the other branches cost 1.5 x (6 x 1.5 = 9)");
+		Expect(p.Offer("strong_arm").Cost == 15 && p.Offer("light_step").Cost == 6, "each level costs 2.5 x the last (6 x 2.5 = 15); every branch at its listed price");
 		Expect(p.Buy("strong_arm") && p.Buy("keen_ear") && p.Buy("keen_ear") && !p.Buy("keen_ear"), "Oído fino: two levels, after Brazo fuerte II");
 		Expect(std::fabs(p.Stats().Crit - 0.3f) < 1e-4f, "crit chance 30 % at the top");
 		const int pine = [&] { for (size_t i = 0; i < p.Nodes.size(); ++i) if (p.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
@@ -264,7 +263,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// coins first while the first perks are cheap: half the logs of a trip are sold (all of them until the first perk), the rest go to the work
 		if (bot.WantsPerks() && g.CarriedLogs > 0)
 		{
-			const int keep = !g.Trade.empty() ? g.CarriedLogs / 2 : 0;
+			const int keep = bot.FirstPerk >= 0.0f ? g.CarriedLogs / 2 : 0;
 			const int sell = g.CarriedLogs - keep;
 			g.CarriedLogs = sell;
 			bot.SellCarried();

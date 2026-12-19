@@ -317,11 +317,6 @@ namespace GB::Incremental
 					h.PerkLevels = p->value("levels", 5);
 					h.PerkCostGrowth = p->value("costGrowth", 3.0f);
 					h.CritCap = p->value("critCap", 0.3f);
-					if (const auto t = p->find("trade"); t != p->end() && t->is_object())
-					{
-						h.TradeOwn = t->value("own", 0.75f);
-						h.TradeOther = t->value("other", 1.5f);
-					}
 					for (const Json& b : p->value("branches", Json::array())) h.Branches.push_back(b.get<std::string>());
 					if (const auto bl = p->find("branchLabels"); bl != p->end() && bl->is_object())
 						for (const auto& [k, v] : bl->items())
@@ -531,8 +526,8 @@ namespace GB::Incremental
 		if (h.PlanksPerLog < 1 || h.PlanksPerHit.empty()) return "hands.json: cutting needs planksPerLog and the stations' planksPerHit";
 		for (const auto& [station, n] : h.PlanksPerHit)
 			if (!FindElement(station) || n < 1) return "hands.json: cutting station " + station + " is not an element or cuts nothing";
-		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.TradeOwn <= 0.0f || h.TradeOther <= 0.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
-			return "hands.json: perks need levels, costGrowth >= 1, positive trade factors and critCap in [0, 1]";
+		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
+			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant" };
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)

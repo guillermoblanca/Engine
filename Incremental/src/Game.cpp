@@ -321,8 +321,7 @@ namespace GB::Incremental
 			const auto parent = PerkLevel.find(o.Def->Requires);
 			o.Locked = (parent == PerkLevel.end() ? 0 : parent->second) < o.Def->RequiresLevel;
 		}
-		const float trade = Trade.empty() ? 1.0f : Trade == o.Def->Branch ? h.TradeOwn : h.TradeOther;
-		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(h.PerkCostGrowth), o.Level) * trade));
+		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(h.PerkCostGrowth), o.Level)));
 		o.Affordable = !o.Maxed && !o.Locked && Count(o.Def->Resource) >= o.Cost;
 		return o;
 	}
@@ -333,7 +332,6 @@ namespace GB::Incremental
 		if (!o.Def || !o.Affordable) return false;
 		Stock[o.Def->Resource] -= o.Cost;
 		++PerkLevel[perk];
-		if (Trade.empty()) Trade = o.Def->Branch;
 		return true;
 	}
 

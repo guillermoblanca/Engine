@@ -70,7 +70,7 @@ namespace GB::Incremental
 	{
 		const Perk* Def = nullptr;
 		int Level = 0;        // bought so far
-		int Cost = 0;         // of the next level (trade discount or surcharge included)
+		int Cost = 0;         // of the next level
 		bool Locked = false;  // the perk it hangs from is not yet at its level
 		bool Maxed = false, Affordable = false;
 	};
@@ -133,7 +133,6 @@ namespace GB::Incremental
 		int OnBench = 0;                        // planks left in the log on the bench
 		std::string ToolId = "hands";
 		std::map<std::string, int> PerkLevel;
-		std::string Trade;                      // the branch of the first perk bought (sistema-golpes.md 3)
 		std::vector<NodeInstance> Nodes;
 		std::vector<SiteInstance> Sites;
 		int TotalStrikes = 0;

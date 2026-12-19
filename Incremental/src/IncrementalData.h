@@ -193,7 +193,7 @@ namespace GB::Incremental
 		int PlanksPerLog = 3;
 		std::map<std::string, int> PlanksPerHit;   // station element -> planks per strike
 		int PerkLevels = 5;
-		float PerkCostGrowth = 3.0f, TradeOwn = 0.75f, TradeOther = 1.5f, CritCap = 0.3f;
+		float PerkCostGrowth = 3.0f, CritCap = 0.3f;
 		std::vector<std::string> Branches;
 		std::vector<Perk> Perks;
 		std::vector<PerkTeaser> Teasers;

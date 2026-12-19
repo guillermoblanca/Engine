@@ -499,7 +499,6 @@ private:
 			g.CoinsEarned = 60;
 			g.Stock["seed"] = 4;
 			g.PerkLevel["strong_arm"] = 1;
-			g.Trade = "strength";
 			if (state == "panel" || state == "graph" || state == "tools") m_Panel = true;
 			if (state == "tools") m_PanelTab = 1;
 			if (state == "graph")
@@ -1521,7 +1520,6 @@ private:
 		const std::string coins = m_Lang.Text("Coins") + "  " + std::to_string(m_Game.Count("coin"));
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 16.0f * s }, gold, coins.c_str());
-		const int own = static_cast<int>(std::lround((1.0f - hands.TradeOwn) * 100.0f)), other = static_cast<int>(std::lround((hands.TradeOther - 1.0f) * 100.0f));
 		const float cardW = std::min(340.0f * s, (p1.x - p0.x) * 0.32f);
 		const ImVec2 g0(p0.x + 20.0f * s, p0.y + 60.0f * s + big->FontSize), g1(p1.x - cardW - 30.0f * s, p1.y - 40.0f * s);
 		if (m_PanelTab == 1)
@@ -1531,10 +1529,6 @@ private:
 			ImGui::End();
 			return;
 		}
-		const std::string trade = m_Game.Trade.empty()
-			? m_Lang.Text("The first branch you buy becomes your trade: -{0} % in it, +{1} % in the others.", own, other)
-			: m_Lang.Text("Your trade: {0} (this branch -{1} %, the others +{2} %).", m_Lang.Name("branch", m_Game.Trade, m_Game.Trade), own, other);
-		dl->AddText({ p0.x + 22.0f * s, p0.y + 22.0f * s + big->FontSize }, dim, trade.c_str());
 
 		// the graph's frame: the hand in the middle of the left two thirds, the card on the right third
 		const ImVec2 centre((g0.x + g1.x) * 0.5f, (g0.y + g1.y) * 0.5f + 0.02f * (g1.y - g0.y));
