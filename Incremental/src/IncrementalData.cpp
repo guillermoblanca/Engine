@@ -272,6 +272,7 @@ namespace GB::Incremental
 				h.RunSpeed = j.value("runSpeed", 6.2f);
 				h.CarrySpeed = j.value("carrySpeed", 3.2f);
 				h.FallSeconds = j.value("fallSeconds", 1.3f);
+				h.AutoHaulSeconds = j.value("autoHaulSeconds", 45.0f);
 				for (const Json& t : j.value("tools", Json::array()))
 				{
 					Tool tool;
@@ -322,6 +323,9 @@ namespace GB::Incremental
 						h.TradeOther = t->value("other", 1.5f);
 					}
 					for (const Json& b : p->value("branches", Json::array())) h.Branches.push_back(b.get<std::string>());
+					if (const auto bl = p->find("branchLabels"); bl != p->end() && bl->is_object())
+						for (const auto& [k, v] : bl->items())
+							if (v.is_array() && v.size() == 2) h.BranchLabels[k] = { v[0].get<float>(), v[1].get<float>() };
 					for (const Json& pj : p->value("list", Json::array()))
 					{
 						Perk perk;
@@ -329,11 +333,17 @@ namespace GB::Incremental
 						perk.Branch = pj.value("branch", "");
 						perk.Resource = pj.value("resource", "");
 						perk.Cost = pj.value("cost", 1);
+						perk.Levels = pj.value("levels", h.PerkLevels);
+						perk.Requires = pj.value("requires", "");
+						perk.RequiresLevel = pj.value("requiresLevel", 1);
+						perk.Pos = Vec2(pj, "pos", glm::vec2(0.0f));
 						if (const auto e = pj.find("effects"); e != pj.end() && e->is_object())
 							for (const auto& [k, v] : e->items())
 								if (v.is_number()) perk.Effects[k] = v.get<float>();
 						h.Perks.push_back(std::move(perk));
 					}
+					for (const Json& tj : p->value("teasers", Json::array()))
+						h.Teasers.push_back({ tj.value("tool", ""), Vec2(tj, "pos", glm::vec2(0.0f)) });
 				}
 			}
 
@@ -523,16 +533,25 @@ namespace GB::Incremental
 			if (!FindElement(station) || n < 1) return "hands.json: cutting station " + station + " is not an element or cuts nothing";
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.TradeOwn <= 0.0f || h.TradeOther <= 0.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1, positive trade factors and critCap in [0, 1]";
-		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed" };
+		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant" };
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
 		{
 			if (p.Id.empty() || !perks.insert(p.Id).second) return "hands.json: empty or repeated perk id '" + p.Id + "'";
 			if (std::find(h.Branches.begin(), h.Branches.end(), p.Branch) == h.Branches.end()) return "hands.json: perk " + p.Id + " is in an unknown branch " + p.Branch;
-			if (p.Resource.empty() || p.Cost < 1 || p.Effects.empty()) return "hands.json: perk " + p.Id + " needs a resource, a cost and effects";
+			if (p.Resource.empty() || p.Cost < 1 || p.Effects.empty() || p.Levels < 1) return "hands.json: perk " + p.Id + " needs a resource, a cost, levels and effects";
+			// the graph: a perk hangs from one listed before it (so there are no cycles), at a level that perk has
+			if (!p.Requires.empty())
+			{
+				const Perk* parent = h.FindPerk(p.Requires);
+				if (!parent || !perks.count(p.Requires) || p.Requires == p.Id) return "hands.json: perk " + p.Id + " hangs from " + p.Requires + ", which is not listed before it";
+				if (p.RequiresLevel < 1 || p.RequiresLevel > parent->Levels) return "hands.json: perk " + p.Id + " needs a level of " + p.Requires + " it does not have";
+			}
 			for (const auto& [stat, v] : p.Effects)
 				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;
 		}
+		for (const PerkTeaser& t : h.Teasers)
+			if (!h.FindTool(t.Tool)) return "hands.json: perk teaser of an unknown tool " + t.Tool;
 		for (const Goal& g : Econ.Goals)
 		{
 			if (!FindElement(g.Unlocks)) return "economy.json: goal " + g.Id + " builds an unknown element " + g.Unlocks;

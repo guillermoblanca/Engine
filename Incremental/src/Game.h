@@ -53,6 +53,10 @@ namespace GB::Incremental
 		float Seed = 0.0f;         // chance (above 1: certain) of one more seed per pine
 		int CarryLog = 1, CarryPlank = 5;
 		float Walk = 3.4f, Run = 6.2f, Carry = 3.2f;   // m/s: walking, running, with a load
+		float Grow = 1.0f;   // the growing speed of what is planted (x)
+		float Sale = 1.0f;   // the coins at the sell box (x)
+		float Haul = 0.0f;   // seconds the felled logs take to roll down to the pile alone (0 = they wait to be carried)
+		bool AutoPlant = false;   // a stump is replanted alone when there are seeds
 	};
 
 	struct StrikeResult
@@ -67,6 +71,7 @@ namespace GB::Incremental
 		const Perk* Def = nullptr;
 		int Level = 0;        // bought so far
 		int Cost = 0;         // of the next level (trade discount or surcharge included)
+		bool Locked = false;  // the perk it hangs from is not yet at its level
 		bool Maxed = false, Affordable = false;
 	};
 
@@ -108,6 +113,7 @@ namespace GB::Incremental
 		int SaleCoins() const;   // what the next use would give
 		std::map<std::string, int> Sell();   // what was sold; the coins go into the stock
 		bool Built(const std::string& goal) const;
+		void ToStump(int node);   // a node left bare: its stump (replanted alone with Siembra al caer)
 
 		PerkOffer Offer(const std::string& perk) const;
 		bool Buy(const std::string& perk);
@@ -132,6 +138,7 @@ namespace GB::Incremental
 		std::vector<SiteInstance> Sites;
 		int TotalStrikes = 0;
 		int CoinsEarned = 0;
+		int AutoHauled = 0, AutoPlanted = 0;   // the automations' count (the app floats what they did)
 		float Clock = 0.0f;
 	};
 

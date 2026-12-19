@@ -54,7 +54,20 @@
     "Sell wood at the box by the house: coins buy upgrades (Tab)": "Vende madera en la caja junto a la casa: con las monedas compras mejoras (Tab)",
     "Walking: {0} -> {1} m/s": "Andando: {0} -> {1} m/s",
     "Carrying: {0} -> {1} m/s": "Cargando: {0} -> {1} m/s",
-    "big pine: {0} -> {1}": "pino grande: {0} -> {1}"
+    "big pine: {0} -> {1}": "pino grande: {0} -> {1}",
+    "Hand": "Mano",
+    "Needs {0} level {1}": "Necesita {0} nivel {1}",
+    "Cost: {0}": "Cuesta: {0}",
+    "Click the node to buy": "Clic en el nodo para comprar",
+    "You need {0} more": "Te faltan {0}",
+    "Next: {0}": "Después: {0}",
+    "A planted pine grows in: {0} s -> {1} s": "Un pino plantado crece en: {0} s -> {1} s",
+    "Coins at the box: +{0} % -> +{1} %": "Monedas en la caja: +{0} % -> +{1} %",
+    "in {0} s": "en {0} s",
+    "never": "nunca",
+    "Felled logs reach the pile alone: {0} -> {1}": "Los troncos talados llegan solos a la pila: {0} -> {1}",
+    "Stumps are replanted alone (if you have seeds)": "Los tocones se replantan solos (si tienes semillas)",
+    "+{0} rolled down to the pile": "+{0} rodando a la pila"
   },
   "names": {
     "goal": {
@@ -191,7 +204,11 @@
       "light_step": "Paso ligero",
       "firm_back": "Espalda firme",
       "grateful_seed": "Semilla agradecida",
-      "keen_ear": "Oído fino"
+      "keen_ear": "Oído fino",
+      "green_thumb": "Mano verde",
+      "haggler": "Buen trato",
+      "rolling_logs": "Troncos rodando",
+      "self_seed": "Siembra al caer"
     }
   }
 }

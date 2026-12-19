@@ -45,7 +45,7 @@ cmake --build build --config Release --target Incremental
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras: talar, picar, cortar en el banco. Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
 | E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o 5 tablones de la pila), entregar en el solar, hacer la herramienta, dejar los troncos en la pila o el banco |
-| Tab | Mejoras de mano (perks), con monedas |
+| Tab | Mejoras de mano: un grafo con la mano en el centro; pasa el ratón por un nodo para ver lo que hace y clic para comprarlo con monedas |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 
@@ -63,6 +63,8 @@ cmake --build build --config Release --target Incremental
 5. El hacha llega tarde: 120 monedas y 15 tablones en el banco de trabajo, con la casa arreglada. Tala un pino en 3 golpes.
 6. Los pinos grandes del borde alto de la repisa dan 2 troncos y aguantan 25 golpes a manos: el premio de Brazo fuerte.
 7. Planta las semillas en los tocones: brote, pino joven y adulto en 2 minutos. Nada rebrota solo.
+8. Las mejoras forman un grafo (hands.json perks: requires, levels, pos): unas cuelgan de otras. Las primeras automatizaciones son de la mano:
+   Troncos rodando (los troncos talados llegan solos a la pila) y Siembra al caer (el tocón se replanta solo).
 
 En las zonas abiertas al principio solo se golpea madera: la arcilla y los minerales vuelven con su zona.
 

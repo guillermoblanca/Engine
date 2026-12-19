@@ -166,12 +166,24 @@ namespace GB::Incremental
 	{
 		std::string Id, Branch, Resource;
 		int Cost = 1;                        // level I
-		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, carryLog, carryPlank, seed
+		int Levels = 5;
+		std::string Requires;                // the perk it hangs from in the graph ("" = the hand, the root)
+		int RequiresLevel = 1;
+		glm::vec2 Pos{ 0.0f };               // its place in the graph, node units from the hand (x right, y down)
+		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, carryLog, carryPlank, seed, grow, sale
+	};
+
+	// What comes after the hand, shown greyed at the graph's edge (hands.json perks.teasers).
+	struct PerkTeaser
+	{
+		std::string Tool;
+		glm::vec2 Pos{ 0.0f };
 	};
 
 	struct Hands
 	{
 		float HitSeconds = 0.45f, CritMultiplier = 3.0f, Reach = 2.6f, FallSeconds = 1.3f;
+		float AutoHaulSeconds = 45.0f;   // Troncos rodando: the logs reach the pile alone after this / its level
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;
@@ -184,6 +196,8 @@ namespace GB::Incremental
 		float PerkCostGrowth = 3.0f, TradeOwn = 0.75f, TradeOther = 1.5f, CritCap = 0.3f;
 		std::vector<std::string> Branches;
 		std::vector<Perk> Perks;
+		std::vector<PerkTeaser> Teasers;
+		std::map<std::string, glm::vec2> BranchLabels;   // where each branch's name goes in the graph
 
 		const Tool* FindTool(const std::string& id) const;
 		const NodeRule* FindNode(const std::string& element) const;

@@ -121,7 +121,7 @@ namespace
 				for (const auto& [id, level] : wanted)
 				{
 					const PerkOffer o = G.Offer(id);
-					if (o.Level < level && !o.Maxed && o.Cost < cost) { cost = o.Cost; best = id; }
+					if (o.Level < level && !o.Maxed && !o.Locked && o.Cost < cost) { cost = o.Cost; best = id; }
 				}
 				if (best && G.Count("coin") >= cost && G.Buy(best))
 				{
@@ -195,7 +195,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(std::fabs(p.StatsWith("light_step", 1).Walk - 3.74f) < 0.01f && std::fabs(p.StatsWith("firm_back", 1).Carry - 3.584f) < 0.01f,
 			"Paso ligero +10 % walking, Espalda firme +12 % carrying");
 		Expect(std::fabs(p.StatsWith("esparto_gloves", 1).Interval - 0.375f) < 0.01f, "Guantes de esparto I: 0.45 -> 0.38 s a strike");
-		Expect(p.Offer("strong_arm").Cost == 6 && p.Offer("woodcutter").Cost == 10 && p.Offer("keen_ear").Cost == 15, "level I costs as listed, in coins");
+		Expect(p.Offer("strong_arm").Cost == 6 && p.Offer("woodcutter").Cost == 12 && p.Offer("keen_ear").Cost == 20, "level I costs as listed, in coins");
+		// the graph: a perk hangs from another at a level
+		Expect(!p.Offer("strong_arm").Locked && p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked,
+			"from the hand only the roots of the graph can be bought");
 		Expect(!p.Offer("strong_arm").Affordable, "no coins at the start");
 		p.CarriedLogs = 1;
 		Expect(p.SaleCoins() == 2, "a carried log sells for 2 coins");
@@ -205,10 +208,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(p.SaleCoins() == 10 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 10 coins: a log cut is worth 3 times a log sold");
 		p.Stock["coin"] = 1000;
 		Expect(p.Buy("strong_arm") && p.Trade == "strength", "the first perk bought sets the trade");
+		Expect(!p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked, "Brazo fuerte I opens Hombro de leñador; Oído fino waits for level II");
 		Expect(p.Offer("strong_arm").Cost == 11, "the trade's branch costs 0.75 x and each level 2.5 x (6 x 2.5 x 0.75 = 11.25 -> 11)");
 		Expect(p.Offer("light_step").Cost == 9, "the other branches cost 1.5 x (6 x 1.5 = 9)");
-		for (int i = 0; i < 6; ++i) p.Buy("keen_ear");
-		Expect(p.PerkLevel["keen_ear"] >= 4 && std::fabs(p.Stats().Crit - 0.3f) < 1e-4f, "crit chance caps at 30 % (a fourth level adds nothing)");
+		Expect(p.Buy("strong_arm") && p.Buy("keen_ear") && p.Buy("keen_ear") && !p.Buy("keen_ear"), "Oído fino: two levels, after Brazo fuerte II");
+		Expect(std::fabs(p.Stats().Crit - 0.3f) < 1e-4f, "crit chance 30 % at the top");
 		const int pine = [&] { for (size_t i = 0; i < p.Nodes.size(); ++i) if (p.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
 		const StrikeResult crit = p.Strike(pine, 0.0f, 0.99f);
 		Expect(crit.Crit && std::fabs(crit.Damage - p.Stats().Damage * content.Hand.CritMultiplier) < 1e-3f, "a crit strike does x3 damage");
@@ -220,6 +224,25 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(p.CraftableAt(workbench) == "axe", "the axe is made at the workbench once the house is repaired");
 		p.Craft("axe", workbench);
 		Expect(p.StrikesToFell("pine", HandStats{ 10.0f }) == 3, "the axe: a pine in 3 strikes");
+	}
+
+	// the first automation: Troncos rodando sends the felled logs to the pile alone; Siembra al caer replants the stump
+	{
+		Game a;
+		a.Start(content, content.Layout);
+		a.Stock["coin"] = 1000;
+		a.Stock["seed"] = 5;
+		Expect(a.Buy("esparto_gloves") && a.Buy("light_step") && a.Buy("rolling_logs"), "Troncos rodando hangs from Paso ligero");
+		Expect(a.Buy("grateful_seed") && a.Buy("self_seed"), "Siembra al caer hangs from Semilla agradecida");
+		std::printf("Troncos rodando: the logs reach the pile in %.0f s (level I)\n", a.Stats().Haul);
+		const int pine = [&] { for (size_t i = 0; i < a.Nodes.size(); ++i) if (a.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
+		while (a.CanStrike(pine)) a.Strike(pine, 0.99f, 0.99f);
+		const int logs = a.Count("log");
+		a.Tick(content.Hand.FallSeconds + 0.01f);
+		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Fallen, "the log lies first");
+		for (int k = 0; k < 50; ++k) a.Tick(1.0f);
+		Expect(a.Count("log") == logs + 1 && a.AutoHauled == 1, "the log reached the pile alone");
+		Expect(a.Nodes[static_cast<size_t>(pine)].State != NodeState::Stump && a.AutoPlanted == 1, "the stump was replanted alone");
 	}
 
 	// the first hour, played

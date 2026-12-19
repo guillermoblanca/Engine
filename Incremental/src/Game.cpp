@@ -73,6 +73,10 @@ namespace GB::Incremental
 		s.Walk = h.WalkSpeed * std::max(0.2f, 1.0f + sum["walk"]);
 		s.Run = h.RunSpeed * std::max(0.2f, 1.0f + sum["walk"]);
 		s.Carry = h.CarrySpeed * std::max(0.2f, 1.0f + sum["carry"]);
+		s.Grow = std::max(0.2f, 1.0f + sum["grow"]);
+		s.Sale = std::max(0.2f, 1.0f + sum["sale"]);
+		s.Haul = sum["haul"] > 0.0f ? h.AutoHaulSeconds / sum["haul"] : 0.0f;
+		s.AutoPlant = sum["autoPlant"] >= 1.0f;
 		return s;
 	}
 
@@ -178,7 +182,7 @@ namespace GB::Incremental
 		const int take = std::min(n.Lying, Stats().CarryLog - CarriedLogs);
 		n.Lying -= take;
 		CarriedLogs += take;
-		if (n.Lying == 0) n.State = NodeState::Stump;
+		if (n.Lying == 0) ToStump(node);
 		return take;
 	}
 
@@ -269,8 +273,10 @@ namespace GB::Incremental
 	{
 		const Economy& ec = Data->Econ;
 		const auto price = [&](const std::string& r) { const auto it = ec.SalePrices.find(r); return it == ec.SalePrices.end() ? 0 : it->second; };
-		if (CarriedLogs > 0) return CarriedLogs * price(Data->Hand.CutResource);
-		return std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput);
+		// Buen trato: the box pays more (rounded to the nearest coin)
+		const float sale = Stats().Sale;
+		if (CarriedLogs > 0) return static_cast<int>(std::lround(static_cast<float>(CarriedLogs * price(Data->Hand.CutResource)) * sale));
+		return static_cast<int>(std::lround(static_cast<float>(std::min(ec.SalePlanks, Count(Data->Hand.CutOutput)) * price(Data->Hand.CutOutput)) * sale));
 	}
 
 	std::map<std::string, int> Game::Sell()
@@ -309,10 +315,15 @@ namespace GB::Incremental
 		if (!o.Def) return o;
 		const auto it = PerkLevel.find(perk);
 		o.Level = it == PerkLevel.end() ? 0 : it->second;
-		o.Maxed = o.Level >= h.PerkLevels;
+		o.Maxed = o.Level >= o.Def->Levels;
+		if (!o.Def->Requires.empty())
+		{
+			const auto parent = PerkLevel.find(o.Def->Requires);
+			o.Locked = (parent == PerkLevel.end() ? 0 : parent->second) < o.Def->RequiresLevel;
+		}
 		const float trade = Trade.empty() ? 1.0f : Trade == o.Def->Branch ? h.TradeOwn : h.TradeOther;
 		o.Cost = static_cast<int>(std::lround(static_cast<double>(o.Def->Cost) * std::pow(static_cast<double>(h.PerkCostGrowth), o.Level) * trade));
-		o.Affordable = !o.Maxed && Count(o.Def->Resource) >= o.Cost;
+		o.Affordable = !o.Maxed && !o.Locked && Count(o.Def->Resource) >= o.Cost;
 		return o;
 	}
 
@@ -330,21 +341,42 @@ namespace GB::Incremental
 	{
 		Clock += dt;
 		const Hands& h = Data->Hand;
-		for (NodeInstance& n : Nodes)
+		const HandStats stats = Stats();
+		const float grow = dt * stats.Grow;   // Mano verde
+		for (size_t i = 0; i < Nodes.size(); ++i)
 		{
+			NodeInstance& n = Nodes[i];
 			n.Shake = std::max(0.0f, n.Shake - dt);
 			switch (n.State)
 			{
 			case NodeState::Falling:
 				n.Timer -= dt;
-				if (n.Timer <= 0.0f) n.State = n.Lying > 0 ? NodeState::Fallen : NodeState::Stump;
+				if (n.Timer <= 0.0f)
+				{
+					n.State = n.Lying > 0 ? NodeState::Fallen : NodeState::Stump;
+					n.Timer = stats.Haul;   // Troncos rodando: the time the logs take to reach the pile alone
+					if (n.State == NodeState::Stump) ToStump(static_cast<int>(i));
+				}
+				break;
+			case NodeState::Fallen:
+				if (stats.Haul > 0.0f && n.Lying > 0)
+				{
+					n.Timer -= dt;
+					if (n.Timer <= 0.0f)
+					{
+						Stock[h.CutResource] += n.Lying;
+						AutoHauled += n.Lying;
+						n.Lying = 0;
+						ToStump(static_cast<int>(i));
+					}
+				}
 				break;
 			case NodeState::Sprout:
-				n.Timer += dt;
+				n.Timer += grow;
 				if (n.Timer >= h.SproutSeconds) { n.State = NodeState::Young; n.Timer = 0.0f; }
 				break;
 			case NodeState::Young:
-				n.Timer += dt;
+				n.Timer += grow;
 				if (n.Timer >= h.YoungSeconds)
 				{
 					n.State = NodeState::Standing;
@@ -357,6 +389,14 @@ namespace GB::Incremental
 				break;
 			}
 		}
+	}
+
+	void Game::ToStump(int node)
+	{
+		NodeInstance& n = Nodes[static_cast<size_t>(node)];
+		n.State = NodeState::Stump;
+		n.Timer = 0.0f;
+		if (Stats().AutoPlant && Plant(node)) ++AutoPlanted;   // Siembra al caer
 	}
 
 	int Game::CurrentSiteIndex() const

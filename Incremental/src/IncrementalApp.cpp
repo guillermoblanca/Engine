@@ -9,7 +9,8 @@
 // Usage: Incremental [--hidden --frames=N --screenshot=file.png] [--size=WxH] [--lang=es|en] [--content=DIR] [--quality=low|medium|high]
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
 //        [--at=x,y,yawDeg] (the player starts there: plan metres, plan degrees as island.json's spawn)
-//        [--state=felling|bench|panel] (a game state to start in, for the captures: pines in every state; the benches built, some coins; the perk panel)
+//        [--state=felling|bench|panel|graph] (a game state to start in, for the captures: pines in every state; the benches built, some coins; the perk
+//        graph open; the perk graph further on)
 //        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
@@ -34,6 +35,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <random>
 #include <set>
@@ -277,6 +279,12 @@ protected:
 			m_EWasDown = e;
 		}
 		if (BuiltCount() > sitesBuilt) OnBuilt();
+		if (m_Game.AutoHauled > m_SeenHauled)
+		{
+			const int n = m_Game.AutoHauled - m_SeenHauled;
+			AddFloater(m_Lang.Text("+{0} rolled down to the pile", std::to_string(n) + " " + ResourceName(m_Content.Hand.CutResource, n)), Rgba(160, 210, 120), false);
+			m_SeenHauled = m_Game.AutoHauled;
+		}
 		UpdateEffects(dt);
 		UpdateFrameStats(dt);
 	}
@@ -481,7 +489,7 @@ private:
 			g.CarriedLogs = 1;
 			g.Stock["seed"] = 2;
 		}
-		else if (state == "bench" || state == "panel")
+		else if (state == "bench" || state == "panel" || state == "graph")
 		{
 			for (size_t i = 0; i < g.Sites.size() && i < 2; ++i) { g.Sites[i].Built = true; g.Sites[i].Delivered = g.Sites[i].Target->Amount; }
 			if (g.Sites.size() > 2) g.Sites[2].Delivered = 12;
@@ -492,7 +500,15 @@ private:
 			g.Stock["seed"] = 4;
 			g.PerkLevel["strong_arm"] = 1;
 			g.Trade = "strength";
-			if (state == "panel") m_Panel = true;
+			if (state == "panel" || state == "graph") m_Panel = true;
+			if (state == "graph")
+			{
+				g.PerkLevel["strong_arm"] = 3;
+				g.PerkLevel["woodcutter"] = 1;
+				g.PerkLevel["esparto_gloves"] = 1;
+				g.Stock["coin"] = 25;
+				m_PerkFocus = "keen_ear";
+			}
 		}
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel)", state);
@@ -1160,6 +1176,7 @@ private:
 		const ImU32 text = Rgba(247, 243, 232), terracotta = Rgba(192, 91, 46), sea = Rgba(47, 168, 160), dim = Rgba(200, 196, 186);
 		const Game& g = m_Game;
 
+		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
 		lines.push_back(m_Lang.Text("Coins") + "   " + std::to_string(g.Count("coin")));
@@ -1328,61 +1345,220 @@ private:
 			parts.push_back(m_Lang.Text("Logs on the shoulder: {0} -> {1}", now.CarryLog, next.CarryLog));
 		if (p.Effects.count("seed"))
 			parts.push_back(m_Lang.Text("Seeds per pine: {0} -> {1}", m_Lang.Num(1.0f + now.Seed, 1), m_Lang.Num(1.0f + next.Seed, 1)));
+		if (p.Effects.count("grow"))
+		{
+			const float grow = m_Content.Hand.SproutSeconds + m_Content.Hand.YoungSeconds;
+			parts.push_back(m_Lang.Text("A planted pine grows in: {0} s -> {1} s", static_cast<int>(std::lround(grow / now.Grow)), static_cast<int>(std::lround(grow / next.Grow))));
+		}
+		if (p.Effects.count("haul"))
+		{
+			const std::string a = now.Haul > 0.0f ? m_Lang.Text("in {0} s", static_cast<int>(std::lround(now.Haul))) : m_Lang.Text("never");
+			parts.push_back(m_Lang.Text("Felled logs reach the pile alone: {0} -> {1}", a, m_Lang.Text("in {0} s", static_cast<int>(std::lround(next.Haul)))));
+		}
+		if (p.Effects.count("autoPlant"))
+			parts.push_back(m_Lang.Text("Stumps are replanted alone (if you have seeds)"));
+		if (p.Effects.count("sale"))
+			parts.push_back(m_Lang.Text("Coins at the box: +{0} % -> +{1} %", static_cast<int>(std::lround((now.Sale - 1.0f) * 100.0f)), static_cast<int>(std::lround((next.Sale - 1.0f) * 100.0f))));
 		std::string out;
 		for (const std::string& s : parts) out += (out.empty() ? "" : "; ") + s;
 		return out;
 	}
 
-	// Tab: the hand perks, by branch, each row with its effect in strikes before buying (sistema-golpes.md 3).
+	// The colour of a branch of the graph (the art book's terracotta, sea and ochre).
+	static ImU32 BranchColour(const std::string& branch, int alpha = 255)
+	{
+		if (branch == "strength") return Rgba(192, 91, 46, alpha);
+		if (branch == "rhythm") return Rgba(47, 168, 160, alpha);
+		return Rgba(196, 164, 64, alpha);
+	}
+
+	// What a perk asks before it can be bought ("" nothing): the perk it hangs from, at its level.
+	std::string PerkRequirement(const Perk& p) const
+	{
+		if (p.Requires.empty()) return "";
+		return m_Lang.Text("Needs {0} level {1}", m_Lang.Name("perk", p.Requires, p.Requires), p.RequiresLevel);
+	}
+
+	// Tab: the hand perks as a graph (the incremental games' skill tree): the hand in the middle, the perks hanging from it or from each other,
+	// lit when bought, glowing when they can be bought; hover a node for what it does in strikes and seconds, click it to buy.
 	void DrawPerkPanel(float w, float h)
 	{
 		const float s = m_UiScale;
 		const Hands& hands = m_Content.Hand;
-		ImGui::SetNextWindowPos({ w * 0.5f, h * 0.5f }, ImGuiCond_Always, { 0.5f, 0.5f });
-		ImGui::SetNextWindowSize({ std::min(w - 40.0f * s, 900.0f * s), 0.0f });
-		ImGui::SetNextWindowBgAlpha(0.92f);
-		ImGui::Begin("##perks", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-		if (m_FontBig) ImGui::PushFont(m_FontBig);
-		ImGui::TextUnformatted(m_Lang.Text("Hand upgrades").c_str());
-		if (m_FontBig) ImGui::PopFont();
+		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90);
+		ImGui::SetNextWindowPos({ 0.0f, 0.0f });
+		ImGui::SetNextWindowSize({ w, h });
+		ImGui::Begin("##perkgraph", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
+			ImGuiWindowFlags_NoBringToFrontOnFocus);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		const float t = static_cast<float>(ImGui::GetTime());
+
+		// the panel
+		const ImVec2 p0(w * 0.05f, h * 0.06f), p1(w * 0.95f, h * 0.94f);
+		dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(8, 14, 20, 110));
+		dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, 238), 10.0f * s);
+		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
+		dl->AddText(big, big->FontSize, { p0.x + 22.0f * s, p0.y + 16.0f * s }, text, m_Lang.Text("Hand upgrades").c_str());
+		const std::string coins = m_Lang.Text("Coins") + "  " + std::to_string(m_Game.Count("coin"));
+		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
+		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 16.0f * s }, gold, coins.c_str());
 		const int own = static_cast<int>(std::lround((1.0f - hands.TradeOwn) * 100.0f)), other = static_cast<int>(std::lround((hands.TradeOther - 1.0f) * 100.0f));
-		if (m_Game.Trade.empty())
-			ImGui::TextWrapped("%s", m_Lang.Text("The first branch you buy becomes your trade: -{0} % in it, +{1} % in the others.", own, other).c_str());
-		else
-			ImGui::TextWrapped("%s", m_Lang.Text("Your trade: {0} (this branch -{1} %, the others +{2} %).", m_Lang.Name("branch", m_Game.Trade, m_Game.Trade), own, other).c_str());
-		ImGui::TextColored({ 0.94f, 0.78f, 0.35f, 1.0f }, "%s", (m_Lang.Text("Coins") + ": " + std::to_string(m_Game.Count("coin"))).c_str());
-		ImGui::Separator();
+		const std::string trade = m_Game.Trade.empty()
+			? m_Lang.Text("The first branch you buy becomes your trade: -{0} % in it, +{1} % in the others.", own, other)
+			: m_Lang.Text("Your trade: {0} (this branch -{1} %, the others +{2} %).", m_Lang.Name("branch", m_Game.Trade, m_Game.Trade), own, other);
+		dl->AddText({ p0.x + 22.0f * s, p0.y + 22.0f * s + big->FontSize }, dim, trade.c_str());
+
+		// the graph's frame: the hand in the middle of the left two thirds, the card on the right third
+		const float cardW = std::min(340.0f * s, (p1.x - p0.x) * 0.32f);
+		const ImVec2 g0(p0.x + 20.0f * s, p0.y + 60.0f * s + big->FontSize), g1(p1.x - cardW - 30.0f * s, p1.y - 40.0f * s);
+		const ImVec2 centre((g0.x + g1.x) * 0.5f, (g0.y + g1.y) * 0.5f + 0.02f * (g1.y - g0.y));
+		const float unit = std::min((g1.x - g0.x) / 8.4f, (g1.y - g0.y) / 6.2f);
+		const float r = std::max(18.0f * s, unit * 0.3f), rootR = r * 1.35f;
+		auto at = [&](glm::vec2 pos) { return ImVec2(centre.x + pos.x * unit, centre.y + pos.y * unit); };
+		auto parentAt = [&](const Perk& p) { const Perk* q = hands.FindPerk(p.Requires); return q ? at(q->Pos) : centre; };
+
+		// the branch names, beyond the middle of their nodes
 		for (const std::string& branch : hands.Branches)
 		{
-			ImGui::Spacing();
-			ImGui::TextColored({ 0.75f, 0.36f, 0.18f, 1.0f }, "%s", m_Lang.Name("branch", branch, branch).c_str());
-			for (const Perk& p : hands.Perks)
+			const auto bl = hands.BranchLabels.find(branch);
+			if (bl == hands.BranchLabels.end()) continue;
+			const ImVec2 lp = at(bl->second);
+			const std::string name = m_Lang.Name("branch", branch, branch);
+			const ImVec2 ns = ImGui::CalcTextSize(name.c_str());
+			dl->AddText({ lp.x - ns.x * 0.5f, lp.y - ns.y * 0.5f }, BranchColour(branch, 200), name.c_str());
+		}
+
+		// the edges: lit when the child is bought, plain when it can be, dark when locked; the teasers dashed
+		for (const PerkTeaser& tz : hands.Teasers)
+		{
+			const ImVec2 a = centre, b = at(tz.Pos);
+			for (int k = 0; k < 10; k += 2)
+				dl->AddLine({ a.x + (b.x - a.x) * k / 10.0f, a.y + (b.y - a.y) * k / 10.0f }, { a.x + (b.x - a.x) * (k + 1) / 10.0f, a.y + (b.y - a.y) * (k + 1) / 10.0f }, Rgba(110, 110, 104, 160), 2.0f * s);
+		}
+		for (const Perk& p : hands.Perks)
+		{
+			const PerkOffer o = m_Game.Offer(p.Id);
+			const ImU32 c = o.Level > 0 ? BranchColour(p.Branch, 230) : o.Locked ? Rgba(70, 76, 82, 200) : Rgba(150, 150, 140, 190);
+			dl->AddLine(parentAt(p), at(p.Pos), c, (o.Level > 0 ? 4.0f : 2.5f) * s);
+		}
+
+		// the hand
+		dl->AddCircleFilled(centre, rootR, Rgba(198, 142, 106), 40);
+		dl->AddCircle(centre, rootR, Rgba(247, 243, 232, 220), 40, 2.5f * s);
+		{
+			const std::string a = m_Lang.Text("Hand"), b = m_Lang.Name("tool", m_Game.ToolId, m_Game.ToolId);
+			const ImVec2 sa = ImGui::CalcTextSize(a.c_str());
+			dl->AddText({ centre.x - sa.x * 0.5f, centre.y - sa.y * 0.5f }, Rgba(40, 26, 18), a.c_str());
+			const ImVec2 sb = ImGui::CalcTextSize(b.c_str());
+			dl->AddText({ centre.x - sb.x * 0.5f, centre.y + rootR + 4.0f * s }, text, b.c_str());
+		}
+
+		// the teasers: what comes after the hand
+		for (const PerkTeaser& tz : hands.Teasers)
+		{
+			const ImVec2 c = at(tz.Pos);
+			dl->AddCircleFilled(c, r, Rgba(40, 46, 52, 230), 32);
+			for (int k = 0; k < 16; k += 2)
 			{
-				if (p.Branch != branch) continue;
-				const PerkOffer o = m_Game.Offer(p.Id);
-				ImGui::PushID(p.Id.c_str());
-				ImGui::Text("%s  %s", m_Lang.Name("perk", p.Id, p.Id).c_str(), m_Lang.Text("level {0}/{1}", o.Level, hands.PerkLevels).c_str());
-				ImGui::SameLine(w * 0.5f > 400.0f * s ? 330.0f * s : 0.0f);
-				ImGui::TextUnformatted(o.Maxed ? "" : PerkEffect(p).c_str());
-				ImGui::SameLine(std::min(w - 40.0f * s, 900.0f * s) - 190.0f * s);
-				if (o.Maxed) ImGui::TextDisabled("%s", m_Lang.Text("Maxed").c_str());
-				else
-				{
-					ImGui::BeginDisabled(!o.Affordable);
-					const std::string label = m_Lang.Text("Buy ({0} {1})", o.Cost, ResourceName(p.Resource, o.Cost));
-					if (ImGui::Button(label.c_str(), { 175.0f * s, 0.0f }) && m_Game.Buy(p.Id))
-					{
-						AddFloater(m_Lang.Name("perk", p.Id, p.Id) + " " + std::to_string(m_Game.PerkLevel[p.Id]), Rgba(255, 220, 140), true);
-						PlaySound("step_stone", 1.4f, 0.6f);
-					}
-					ImGui::EndDisabled();
-				}
-				ImGui::PopID();
+				const float a0 = 2.0f * kPi * k / 16.0f, a1 = 2.0f * kPi * (k + 1) / 16.0f;
+				dl->AddLine({ c.x + r * std::cos(a0), c.y + r * std::sin(a0) }, { c.x + r * std::cos(a1), c.y + r * std::sin(a1) }, Rgba(140, 140, 130), 2.0f * s);
+			}
+			dl->AddText(big, big->FontSize, { c.x - 0.25f * big->FontSize, c.y - 0.5f * big->FontSize }, Rgba(140, 140, 130), "?");
+			const Tool* tool = hands.FindTool(tz.Tool);
+			std::vector<std::string> lines{ m_Lang.Text("Next: {0}", m_Lang.Name("tool", tz.Tool, tz.Tool)) };
+			if (tool)
+			{
+				std::string cost;
+				for (const auto& [res, n] : tool->CraftCost) cost += (cost.empty() ? "" : " + ") + std::to_string(n) + " " + ResourceName(res, n);
+				lines.push_back(cost);
+				if (!tool->After.empty()) lines.push_back(m_Lang.Text("after {0}", m_Lang.Name("goal", tool->After, tool->After)));
+			}
+			float ty = c.y - r - 6.0f * s;
+			for (auto it = lines.rbegin(); it != lines.rend(); ++it)
+			{
+				const ImVec2 ls = ImGui::CalcTextSize(it->c_str());
+				ty -= ls.y + 2.0f * s;
+				dl->AddText({ c.x - ls.x * 0.5f, ty }, it == lines.rend() - 1 ? text : dim, it->c_str());
 			}
 		}
-		ImGui::Spacing();
-		ImGui::Separator();
-		ImGui::TextDisabled("%s", m_Lang.Text("Tab or Esc: close").c_str());
+
+		// the perks
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		std::string hovered;
+		for (const Perk& p : hands.Perks)
+		{
+			const PerkOffer o = m_Game.Offer(p.Id);
+			const ImVec2 c = at(p.Pos);
+			const float dx = mouse.x - c.x, dy = mouse.y - c.y;
+			if (dx * dx + dy * dy <= r * r) hovered = p.Id;
+			const bool focus = (hovered.empty() ? m_PerkFocus : hovered) == p.Id;
+			// a flash when just bought
+			const auto fl = m_PerkFlash.find(p.Id);
+			const float flash = fl == m_PerkFlash.end() ? 0.0f : std::max(0.0f, 1.0f - (t - fl->second) / 0.6f);
+			const float rr = r * (1.0f + 0.25f * flash);
+			if (o.Affordable)   // can be bought now: a pulsing gold ring
+				dl->AddCircle(c, rr + (5.0f + 2.0f * std::sin(t * 5.0f)) * s, gold, 40, 3.0f * s);
+			const float frac = static_cast<float>(o.Level) / static_cast<float>(p.Levels);
+			const ImU32 fill = o.Locked ? Rgba(44, 50, 56, 240) : o.Level == 0 ? Rgba(30, 38, 46, 240) : BranchColour(p.Branch, static_cast<int>(120 + 135 * frac));
+			dl->AddCircleFilled(c, rr, fill, 36);
+			dl->AddCircle(c, rr, o.Locked ? Rgba(80, 86, 92) : BranchColour(p.Branch), 36, (focus ? 4.0f : 2.5f) * s);
+			if (focus) dl->AddCircle(c, rr + 2.5f * s, text, 36, 1.5f * s);
+			// the level: "2/5" inside, and pips round the bottom
+			const std::string lv = o.Locked ? "-" : std::to_string(o.Level) + "/" + std::to_string(p.Levels);
+			const ImVec2 ls = ImGui::CalcTextSize(lv.c_str());
+			dl->AddText({ c.x - ls.x * 0.5f, c.y - ls.y * 0.5f }, o.Locked ? dim : text, lv.c_str());
+			for (int k = 0; k < p.Levels; ++k)
+			{
+				const float a = kPi * (0.5f + 0.18f * (static_cast<float>(k) - 0.5f * static_cast<float>(p.Levels - 1)));
+				const ImVec2 q(c.x + (rr + 8.0f * s) * std::cos(a), c.y + (rr + 8.0f * s) * std::sin(a));
+				if (k < o.Level) dl->AddCircleFilled(q, 3.5f * s, BranchColour(p.Branch), 10);
+				else dl->AddCircle(q, 3.5f * s, Rgba(120, 120, 112), 10, 1.2f * s);
+			}
+			const std::string name = m_Lang.Name("perk", p.Id, p.Id);
+			const ImVec2 ns = ImGui::CalcTextSize(name.c_str());
+			dl->AddText({ c.x - ns.x * 0.5f, c.y - rr - ns.y - 4.0f * s }, o.Locked ? dim : text, name.c_str());
+		}
+		if (!hovered.empty()) m_PerkFocus = hovered;
+
+		// a click on a node buys it
+		if (!hovered.empty() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && m_Game.Buy(hovered))
+		{
+			m_PerkFlash[hovered] = t;
+			AddFloater(m_Lang.Name("perk", hovered, hovered) + " " + std::to_string(m_Game.PerkLevel[hovered]), Rgba(255, 220, 140), true);
+			PlaySound("step_stone", 1.4f, 0.6f);
+			PlaySound("step_wood", 1.8f, 0.5f);
+		}
+
+		// the card: the focused perk, what its next level does, what it asks
+		if (const Perk* p = hands.FindPerk(m_PerkFocus))
+		{
+			const PerkOffer o = m_Game.Offer(p->Id);
+			const ImVec2 c0(p1.x - cardW - 20.0f * s, g0.y), c1(p1.x - 20.0f * s, g0.y + 250.0f * s);
+			dl->AddRectFilled(c0, c1, Rgba(28, 38, 48, 245), 8.0f * s);
+			dl->AddRectFilled(c0, { c1.x, c0.y + 6.0f * s }, BranchColour(p->Branch), 8.0f * s, ImDrawFlags_RoundCornersTop);
+			float y = c0.y + 18.0f * s;
+			const float x = c0.x + 16.0f * s, wrap = c1.x - 16.0f * s;
+			auto line = [&](const std::string& str, ImU32 col, ImFont* font)
+			{
+				const float size = font->FontSize;
+				dl->AddText(font, size, { x, y }, col, str.c_str(), nullptr, wrap - x);
+				y += font->CalcTextSizeA(size, 1e9f, wrap - x, str.c_str()).y + 8.0f * s;
+			};
+			line(m_Lang.Name("perk", p->Id, p->Id), text, big);
+			line(m_Lang.Name("branch", p->Branch, p->Branch) + "  -  " + m_Lang.Text("level {0}/{1}", o.Level, p->Levels), BranchColour(p->Branch), ImGui::GetFont());
+			if (o.Maxed) line(m_Lang.Text("Maxed"), dim, ImGui::GetFont());
+			else
+			{
+				line(PerkEffect(*p), text, ImGui::GetFont());
+				if (o.Locked) line(PerkRequirement(*p), Rgba(230, 120, 90), ImGui::GetFont());
+				const std::string cost = m_Lang.Text("Cost: {0}", std::to_string(o.Cost) + " " + ResourceName(p->Resource, o.Cost));
+				line(cost, gold, ImGui::GetFont());
+				if (o.Affordable) line(m_Lang.Text("Click the node to buy"), Rgba(47, 168, 160), ImGui::GetFont());
+				else if (!o.Locked) line(m_Lang.Text("You need {0} more", std::to_string(o.Cost - m_Game.Count(p->Resource)) + " " + ResourceName(p->Resource, 2)), dim, ImGui::GetFont());
+			}
+		}
+		const std::string close = m_Lang.Text("Tab or Esc: close");
+		dl->AddText({ p0.x + 22.0f * s, p1.y - 28.0f * s }, dim, close.c_str());
 		ImGui::End();
 	}
 
@@ -1399,6 +1575,9 @@ private:
 	std::vector<MovingPart> m_Moving;
 	std::vector<Pile> m_Piles;
 	std::vector<Replaced> m_Replaced;
+	int m_SeenHauled = 0;
+	std::string m_PerkFocus = "strong_arm";   // the perk graph's card: the last node hovered
+	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;
 	glm::vec3 m_ShadowCenter{ 0.0f };
