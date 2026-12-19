@@ -74,7 +74,6 @@
     {"element": "pine_big", "zone": "bosque", "x": 4.3, "y": 60.5, "yaw": 113, "scale": 1.28},
     {"element": "pine_big", "zone": "bosque", "x": 18.3, "y": 43.6, "yaw": 150, "scale": 1.35},
     {"element": "pine_big", "zone": "bosque", "x": -8.4, "y": 61.2, "yaw": -151, "scale": 1.47},
-    {"element": "log_flume", "zone": "arbolitos", "x": 10.5, "y": 35.0, "yaw": 68, "scale": 1.0},
     {"element": "clay_pit", "zone": "vega", "x": -30.0, "y": 60.0, "yaw": 70, "scale": 0.75},
     {"element": "olive", "zone": "vega", "x": -32.0, "y": 70.0, "yaw": 90, "scale": 1.0},
     {"element": "olive", "zone": "vega", "x": -24.0, "y": 72.0, "yaw": 90, "scale": 1.1},

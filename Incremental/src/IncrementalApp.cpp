@@ -1438,7 +1438,7 @@ private:
 			}
 			else
 			{
-				line = m_Lang.Text("The sawmill is complete: hito 1 and the forest come next");
+				line = m_Lang.Text("The sawmill is complete: this version ends here (hito 1 and the forest come next)");
 				frac = 1.0f;
 			}
 			const ImVec2 size = ImGui::CalcTextSize(line.c_str());

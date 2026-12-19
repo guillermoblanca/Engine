@@ -1,7 +1,7 @@
 // La isla que se hace sola (branch `incremental`): the manual loop of step 2 (instrucciones 2026-12-18 section 9; propuesta-bucle-monedas.md,
 // approved 2026-12-19) played by a script, without a window, on the real content: fell the pines of the shelf a strike at a time, carry the
 // logs down, sell them at the box for coins and buy perks, buy the workbench with coins, cut planks, build the small sawmill piece by piece
-// (saw bench, log chute, planer, water saw, log flume: plan-serreria 2026-12-19), plane and sell planks, make the axe, planting every stump.
+// (saw bench, log chute, planer, water saw, high chute: plan-serreria 2026-12-19), plane and sell planks, make the axe, planting every stump.
 // It checks the strike model and the perks, the sale, the tools and their trees, the mill's recipes and the water saw, that the first
 // purchase and the first automation come in the GDD's minutes, and that every goal of the mill is reached; it prints the times.
 //
@@ -187,10 +187,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		if (open && !n.Rule->Plant) Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
-		waterSaw = FindSite(g, "water_saw"), high = FindSite(g, "log_chute_high"), flume = FindSite(g, "log_flume");
-	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && high == 5 && flume == 6,
-		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, high chute, log flume");
-	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || high < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+		waterSaw = FindSite(g, "water_saw"), high = FindSite(g, "log_chute_high");
+	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && high == 5 && g.Sites.size() == 6,
+		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, high chute (the log flume waits for hito 1)");
+	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || high < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 	Expect(g.Sites[static_cast<size_t>(workbench)].Target->Resource == "coin", "the workbench is bought with coins, never with logs");
 
 	// the strike model and the perks, on a fresh game (propuesta-bucle-monedas.md 2)

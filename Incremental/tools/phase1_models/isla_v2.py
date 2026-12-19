@@ -149,7 +149,6 @@ LAYOUT_V2 = [
     ("shrub", "arbolitos", -16.0, 25.0, 0, 1.0), ("shrub", "arbolitos", 6.0, 31.0, 0, 1.0), ("rock", "arbolitos", -19.0, 31.0, 0, 1.0),
 ] + pines("bosque", (8, 54), (23, 13), 26, (1.25, 1.5), 11, avoid=CLIMB + STREAM + VEGA_PATH + [(17, 47), (11, 36)], clear=3.5, element="pine_big") + [
     # Z3 the forest: the water saw on the stream, the log flume down it toward the cove
-    ("log_flume", "arbolitos", 10.5, 35.0, -22, 1.0),
     # Z4 the vega (opens with hito 2): olives
     ("clay_pit", "vega", -30.0, 60.0, -20, 0.75),
     ("olive", "vega", -32.0, 70.0, 0, 1.0), ("olive", "vega", -24.0, 72.0, 0, 1.1), ("olive", "vega", -34.0, 61.0, 0, 0.9), ("olive", "vega", -21.0, 66.5, 0, 1.0),

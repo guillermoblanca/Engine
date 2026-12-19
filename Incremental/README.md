@@ -57,7 +57,7 @@ cmake --build build --config Release --target Incremental
    por tronco a 2 monedas, el triple que el tronco.
 4. La pequeña serrería, pieza a pieza en la terraza, en el orden en que va la madera: banco de sierra (10 tablones, 2 por golpe), tobogán de
    troncos (20: los troncos echados en su boca bajan solos a la pila), cepilladora (30: un tablón cepillado vale 4), sierra de agua (45:
-   sierra sola los troncos de la pila), tobogán alto (50: desde la repisa alta al primer tobogán) y canal (80). La casa es solo la casa.
+   sierra sola los troncos de la pila), y tobogán alto (50: desde la repisa alta al primer tobogán). El canal es del bosque: llega tras el hito 1. La casa es solo la casa.
 5. El hacha (120 monedas y 15 tablones) llega tras el banco de sierra; la sierra de mano (sierra el tronco donde cae) tras el tobogán.
 6. Los pinos grandes del borde alto dan 2 troncos y aguantan 25 golpes a manos. Planta las semillas en los tocones: nada rebrota solo.
 7. Autómatas de madera (pestaña propia, tras la sierra de agua): leñadores, porteadores (al tobogán más cercano o a la pila) y plantadores,
@@ -66,7 +66,7 @@ cmake --build build --config Release --target Incremental
 
 En las zonas abiertas al principio solo se golpea madera: la arcilla y los minerales vuelven con su zona.
 
-El hito 1 y el bosque aún no están: con la serrería completa el bucle de esta versión acaba.
+El hito 1 y el bosque aún no están (no hay forma de comprar un hito): con la serrería completa el bucle de esta versión acaba, y el HUD lo dice.
 
 Opciones:
 

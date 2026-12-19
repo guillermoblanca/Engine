@@ -160,7 +160,6 @@
     "Nothing to work: bring {0}": "Nada que trabajar: trae {0}",
     "{0} loaded": "{0} cargados",
     "Planed": "Cepillados",
-    "The sawmill is complete: hito 1 and the forest come next": "La serrería está completa: después, el hito 1 y el bosque",
     "Saws the pile's logs alone: {0} planks every {1} s": "Sierra sola los troncos de la pila: {0} tablones cada {1} s",
     "Logs dropped here roll down to the chute below": "Los troncos que eches aquí bajan solos al tobogán de abajo",
     "automaton speed": "velocidad de los autómatas",
@@ -180,7 +179,8 @@
     "Golden pine! +{0} coins": "¡Pino dorado! +{0} monedas",
     "A coin in the bark: {0} % -> {1} % of strikes (+{2})": "Moneda en la corteza: {0} % -> {1} % de los golpes (+{2})",
     "Fortune strike (x{0}): {1} % -> {2} % of strikes": "Golpe de fortuna (x{0}): {1} % -> {2} % de los golpes",
-    "Golden pine (+{0} coins): {1} % -> {2} % of pines": "Pino dorado (+{0} monedas): {1} % -> {2} % de los pinos"
+    "Golden pine (+{0} coins): {1} % -> {2} % of pines": "Pino dorado (+{0} monedas): {1} % -> {2} % de los pinos",
+    "The sawmill is complete: this version ends here (hito 1 and the forest come next)": "La serrería está completa: esta versión acaba aquí (después vendrán el hito 1 y el bosque)"
   },
   "names": {
     "goal": {

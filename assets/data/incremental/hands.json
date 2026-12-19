@@ -27,7 +27,7 @@
     { "id": "hands",    "damage": 3,  "role": "fell" },
     { "id": "axe",      "damage": 12, "role": "fell", "element": "tool_axe_flint", "craft": { "at": "workbench", "cost": { "coin": 120, "plank": 15 }, "after": "better_saw_bench" }, "_doc": "the first axe comes late and costs (propuesta-bucle-monedas.md 3): a pine in 3 strikes, better than a hand with every perk (8.9)" },
     { "id": "hand_saw", "damage": 6,  "role": "saw",  "element": "tool_hand_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 200, "plank": 20 }, "after": "log_chute" }, "_doc": "cuts the lying logs into planks where the pine fell: no walking down with logs" },
-    { "id": "chainsaw", "damage": 30, "role": "fell", "interval": 0.25, "craft": { "at": "better_saw_bench", "cost": { "coin": 2000, "plank": 100 }, "after": "log_flume" }, "_doc": "after hito 1: hold the button for a long cut; its tree fells pines in a row" }
+    { "id": "chainsaw", "damage": 30, "role": "fell", "interval": 0.25, "craft": { "at": "better_saw_bench", "cost": { "coin": 2000, "plank": 100 }, "after": "log_chute_high" }, "_doc": "after hito 1: hold the button for a long cut; its tree fells pines in a row" }
   ],
   "_sawing": "the hand saw on a lying log: health strikes of the saw's damage, then planksPerLog planks in the arms (up to carryPlank)",
   "sawing": { "health": 18, "planksPerLog": 3 },
