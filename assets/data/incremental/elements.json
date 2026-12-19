@@ -345,6 +345,9 @@
     "bench_top": {"kind": "prop", "footprint": [1.8, 0.6], "height": 1.0, "note": "the easter egg of the top: sit with E (phase 2)", "parts": [
       {"model": "inc_bench_top"}
     ]},
+    "dock": {"kind": "prop", "footprint": [2.0, 7.0], "height": 1.2, "note": "the wooden dock in the cove (plan-serreria 8): the wood leaves from here; the boat moored at its side", "parts": [
+      {"model": "inc_dock"}
+    ]},
     "boat": {"kind": "prop", "footprint": [1.1, 3.5], "height": 0.7, "obstacle": 1.0, "note": "the boat the player came in, beached in the cove", "parts": [
       {"model": "inc_boat"}
     ]}

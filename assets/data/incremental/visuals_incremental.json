@@ -1129,6 +1129,17 @@
           {"name": "Gather", "shape": "blob", "pos": [0, 1.32, 0], "size": [0.07, 0.08, 0.07], "material": "inc_fire", "detail": 1}
         ]
       },
+      "inc_dock": {
+        "note": "a small wooden dock, 7 m along X, 2 m wide: a plank deck 0.85 m up on two rows of log posts sunk in the sand and the water, a bollard with a rope coil at the sea end.",
+        "parts": [
+          {"name": "Deck", "shape": "box", "pos": [0, 0.85, 0], "size": [7.0, 0.12, 2.0], "material": "inc_wood"},
+          {"name": "Seam", "shape": "box", "pos": [0, 0.915, 0], "size": [0.05, 0.02, 2.0], "material": "inc_pine_bark", "count": 10, "layout": "row", "spacing": 0.7},
+          {"name": "Post", "shape": "cylinder", "pos": [0, -1.6, 0.85], "size": [0.2, 2.5, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 1.7},
+          {"name": "Post Back", "shape": "cylinder", "pos": [0, -1.6, -0.85], "size": [0.2, 2.5, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 1.7},
+          {"name": "Bollard", "shape": "cylinder", "pos": [3.1, 0.9, 0.7], "size": [0.22, 0.45, 0.22], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Rope", "shape": "blob", "pos": [2.6, 1.0, 0.65], "size": [0.4, 0.12, 0.4], "material": "inc_sand", "detail": 1, "rough": 0.2}
+        ]
+      },
       "inc_cave_mouth": {
         "note": "a cave mouth set against the cliff, closed (3.5 v2): a dark arch in a limestone face, stones heaped in it, a plank arch. It reads at 20 m. Front toward +Z.",
         "parts": [

@@ -7,7 +7,7 @@
   "seaLevel": 0.0,
   "seaFloor": -7.0,
   "_coast": "the island's outline (plan, clockwise from the cove); coastWander: metres the line wanders; cliff: metres over which a cliff coast falls into the sea (the beaches of the zones with beach: true fall over beachWidth)",
-  "coast": [[-12, -28], [2, -26], [16, -30], [30, -20], [34, -2], [26, 14], [38, 30], [44, 52], [36, 72], [50, 92], [44, 112], [30, 128], [8, 136], [-14, 142], [-36, 138], [-50, 120], [-44, 96], [-54, 72], [-46, 48], [-52, 24], [-38, 2], [-30, -16]],
+  "coast": [[-12, -23], [2, -21.5], [16, -25], [30, -20], [34, -2], [26, 14], [38, 30], [44, 52], [36, 72], [50, 92], [44, 112], [30, 128], [8, 136], [-14, 142], [-36, 138], [-50, 120], [-44, 96], [-54, 72], [-46, 48], [-52, 24], [-38, 2], [-30, -16]],
   "coastWander": 1.5,
   "cliff": 2.5,
   "beachWidth": 9.0,
@@ -26,7 +26,7 @@
   },
   "_zones": "the specialised zones, each a shelf at its height (an ellipse: centre, radii, rotation in degrees). height2 makes it a slope: height at the -axis edge, height2 at the +axis edge, axis in degrees from +x toward +y. edge: metres over which it meets the ground round it (<= 2 reads as a cliff the player cannot climb, the engine walks up to ~40 degrees). opens: the hito (economy.json) whose work opens it, \"\" = open from the start. island: land of its own outside the coast line (the lighthouse rocks).",
   "zones": [
-    { "id": "cala",       "center": [0, -15],  "radii": [17, 12], "rot": 0,   "height": 0.35, "height2": 1.4,  "axis": 90, "edge": 4.0, "beach": true, "opens": "",      "note": "Z0 closed cove: much sand between two headlands, the boat, the spawn" },
+    { "id": "cala",       "center": [0, -14],  "radii": [16, 9.5], "rot": 0,   "height": 0.35, "height2": 1.4,  "axis": 90, "edge": 4.0, "beach": true, "opens": "",      "note": "Z0 closed cove: much sand between two headlands, the boat, the spawn" },
     { "id": "casa",       "center": [-4, -6],  "radii": [11, 6.5], "rot": 0,   "height": 2.0,  "edge": 2.5, "opens": "",      "note": "the house terrace over the sand (22 x 13 m): the house grows here and never moves; the path climbs along its east edge" },
     { "id": "cabo_oeste", "center": [-26, -4], "radii": [11, 15], "rot": 10,  "height": 4.5,  "edge": 1.5, "opens": "",      "note": "west headland closing the cove (cliff)" },
     { "id": "cabo_este",  "center": [26, -6],  "radii": [9, 14],  "rot": -10, "height": 4.5,  "edge": 1.5, "opens": "",      "note": "east headland closing the cove (cliff)" },
@@ -44,11 +44,11 @@
     { "id": "faro",       "center": [46, 126], "radii": [6, 5],   "rot": 20,  "height": 3.0,  "edge": 2.0, "island": true, "opens": "hito5", "note": "the lighthouse rocks: a ledge off the far coast, joined by the breakwater of hito 5" }
   ],
   "_paths": "the walked routes, each a polyline of [x, y, height]: carved into the ground width metres wide with a shoulder (the walkable grade is at most maxGrade; incremental_data checks it every half metre). The first is the climb; the others branch from it.",
-  "pathWidth": 3.0,
-  "pathShoulder": 2.5,
+  "pathWidth": 1.8,
+  "pathShoulder": 1.4,
   "maxGrade": 0.2,
   "paths": [
-    { "id": "subida", "points": [[2, -22, 0.4], [4, -14, 0.9], [6.5, -8, 2.0], [7, -4, 2.1], [11, 1, 3.2], [2, 5, 4.4], [10, 10, 5.4], [4, 15, 6.2], [-2, 21, 7.0], [-4, 33, 7.4], [-2, 40, 8.7], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
+    { "id": "subida", "points": [[2, -18, 0.5], [4, -14, 0.9], [6.5, -8, 2.0], [7, -4, 2.1], [11, 1, 3.2], [2, 5, 4.4], [10, 10, 5.4], [4, 15, 6.2], [-2, 21, 7.0], [-4, 33, 7.4], [-2, 40, 8.7], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
     { "id": "bajada_norte", "points": [[10, 104, 12.6], [18, 108, 11.6], [26, 112, 10.0], [30, 118, 8.6], [22, 121, 7.2], [10, 120, 5.2], [0, 123, 3.4], [-6, 127, 2.2], [2, 130, 1.2]] },
     { "id": "escalera_cumbre", "points": [[10, 104, 12.6], [2, 108, 13.2], [-6, 110, 13.9], [-14, 114, 14.0], [-20, 119, 15.0], [-24, 124, 16.0]] },
     { "id": "vega", "points": [[2, 46, 10.0], [-8, 52, 9.6], [-16, 60, 8.4], [-24, 64, 8.0]] }
@@ -71,6 +71,6 @@
     { "id": "hito4", "at": [14.5, 106.2], "facing": 27,  "note": "the crane lifts the big rockfall off the north descent" },
     { "id": "hito5", "at": [2, 108],  "facing": 150, "note": "limestone stairs to the summit, the last cave shored, the breakwater to the lighthouse rocks" }
   ],
-  "spawn": { "x": 2.0, "y": -22.0, "yaw": 0.0, "_doc": "on the cove's sand by the boat; yaw 0 looks up the island (+y)" },
+  "spawn": {"x": 0.0, "y": -17.0, "yaw": 0.0, "_doc": "on the cove's sand between the dock and the path (plan-serreria 8); yaw 0 looks up the island (+y)"},
   "showroom": [8.0, 56.0]
 }

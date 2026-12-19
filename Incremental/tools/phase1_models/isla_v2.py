@@ -6,6 +6,14 @@ import math
 from common import P, M, part, E
 
 MODELS = {
+    "inc_dock": M("a small wooden dock, 7 m along X, 2 m wide: a plank deck 0.85 m up on two rows of log posts sunk in the sand and the water, a bollard with a rope coil at the sea end.", [
+        P("Deck", "box", "inc_wood", (0, 0.85, 0), (7.0, 0.12, 2.0)),
+        P("Seam", "box", "inc_pine_bark", (0, 0.915, 0), (0.05, 0.02, 2.0), count=10, layout="row", spacing=0.7),
+        P("Post", "cylinder", "inc_pine_bark", (0, -1.6, 0.85), (0.2, 2.5, 0.2), sides=6, count=5, layout="row", spacing=1.7),
+        P("Post Back", "cylinder", "inc_pine_bark", (0, -1.6, -0.85), (0.2, 2.5, 0.2), sides=6, count=5, layout="row", spacing=1.7),
+        P("Bollard", "cylinder", "inc_pine_bark", (3.1, 0.9, 0.7), (0.22, 0.45, 0.22), sides=6),
+        P("Rope", "blob", "inc_sand", (2.6, 1.0, 0.65), (0.4, 0.12, 0.4), detail=1, rough=0.2),
+    ]),
     "inc_cave_mouth": M("a cave mouth set against the cliff, closed (3.5 v2): a dark arch in a limestone face, stones heaped in it, a plank arch. It reads at 20 m. Front toward +Z.", [
         P("Face", "blob", "inc_limestone", (0, 1.6, -0.9), (2.6, 1.9, 1.2), detail=2, rough=0.3, flat=-0.5),
         P("Dark", "blob", "inc_hollow", (0, 1.0, 0.05), (1.1, 1.15, 0.35), detail=2, rough=0.05),
@@ -69,6 +77,7 @@ ELEMENTS = {
     "ruin_lighthouse": E("building", [6.0, 4.6], 6.4, [part("inc_ruin_lighthouse")], obstacle=2.2, note="rebuilt in phases as the final work (v2 4.2)"),
     "well": E("prop", [1.7, 1.5], 2.1, [part("inc_well")], obstacle=0.8),
     "bench_top": E("prop", [1.8, 0.6], 1.0, [part("inc_bench_top")], note="the easter egg of the top: sit with E (phase 2)"),
+    "dock": E("prop", [2.0, 7.0], 1.2, [part("inc_dock")], note="the wooden dock in the cove (plan-serreria 8): the wood leaves from here; the boat moored at its side"),
     "boat": E("prop", [1.1, 3.5], 0.7, [part("inc_boat")], obstacle=1.0, note="the boat the player came in, beached in the cove"),
 }
 
@@ -100,14 +109,16 @@ def along(points, step=1.0):
         out += [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(n + 1)]
     return out
 
-CLIMB = along([(2, -22), (4, -14), (6.5, -8), (7, -4), (11, 1), (2, 5), (10, 10), (4, 15), (-2, 21), (-4, 33), (-2, 40), (2, 46), (10, 55), (8, 66), (10, 72)])
+CLIMB = along([(2, -18), (4, -14), (6.5, -8), (7, -4), (11, 1), (2, 5), (10, 10), (4, 15), (-2, 21), (-4, 33), (-2, 40), (2, 46), (10, 55), (8, 66), (10, 72)])
 STREAM = along([(18, 64), (16, 52), (12, 40), (8, 30), (20, 20), (22, 6), (12, -8), (6, -20)])
 VEGA_PATH = along([(2, 46), (-8, 52), (-16, 60), (-24, 64)])
 
 # (element, zone, x, y, facing, scale[, fill]): plan metres; facing = plan degrees of the element's front (+x = 0, +y = 90, toward the cove = -90)
 LAYOUT_V2 = [
     # Z0 the cove: the boat on the sand by the spawn
-    ("boat", "cala", 7.0, -20.5, 160, 1.0),
+    # the dock where the wood leaves (plan-serreria 8): the boat moored at its side, the sell box at its root
+    ("dock", "cala", -6.0, -18.6, 0, 1.0),
+    ("boat", "cala", -3.4, -18.4, 170, 1.0),
     # the house terrace (2 m, 22 x 13 m; propuesta-bucle-monedas.md 5): the path climbs along its east edge; the house at the west end (its
     # repair, house_wood, stands on the same spot), the shed behind, the workbench by the path, the improved bench, the piles and the sell box
     # along the front over the sand, at least 3 m apart
@@ -121,7 +132,7 @@ LAYOUT_V2 = [
     ("better_saw_bench", "casa", -2.5, -6.0, -90, 1.0),
     ("planer", "casa", -6.0, -6.5, -90, 1.0),
     ("plank_pile", "casa", -8.5, -9.0, -90, 1.0, 0.0),
-    ("sell_box", "casa", -11.0, -10.5, -60, 1.0),
+    ("sell_box", "cala", -7.5, -15.5, -90, 1.0),
     ("nut_stone", "casa", -4.0, -10.5, -80, 1.0),
     # Z1 the slope: only limestone and scrub along the zigzag (nothing to strike but wood before its age; propuesta-bucle-monedas.md 4)
     ("rock", "cuesta", -5.0, 3.5, 0, 0.8), ("rock", "cuesta", 15.0, 5.0, 40, 1.1), ("cliff", "cuesta", 19.5, 8.5, -120, 1.0),

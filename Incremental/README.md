@@ -44,31 +44,29 @@ cmake --build build --config Release --target Incremental
 | Espacio | Saltar |
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras: talar, picar, cortar en el banco. Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
-| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o 5 tablones de la pila), entregar en el solar, hacer la herramienta, dejar los troncos en la pila o el banco |
-| Tab | Mejoras: una pestaña por árbol (Leñador, Mano, Hacha, Sierra de mano, Sierra mecánica), cada una un grafo; pasa el ratón por un nodo para ver lo que suma cada nivel (proporción y valor real) y clic para comprarlo. El árbol de una herramienta se abre al fabricarla |
+| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o lo primero de la lista de la caja: piñones, tablones cepillados, tablones), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila |
+| Tab | Mejoras: pestañas Leñador, Herramientas (Mano, Hacha, Sierra de mano, Sierra mecánica en fichas), Autómatas (tras la sierra de agua) y Suerte; cada árbol es un grafo; pasa el ratón por un nodo para ver lo que suma cada nivel (proporción y valor real) y clic para comprarlo. El árbol de una herramienta se abre al fabricarla |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 
-### El bucle inicial (paso 2, con monedas: `propuesta-bucle-monedas.md`, aprobada el 2026-12-19)
+### El bucle (pasos 2 y 3: `propuesta-bucle-monedas.md` y `v2/plan-serreria-2026-12-19.md`)
 
 1. Sube la cuesta a los arbolitos y tala un pino: 10 golpes a manos. Cae entero y deja su tronco en el suelo, una semilla y el tocón.
-2. Carga el tronco (E) y véndelo en la **caja de venta** junto a la casa: 2 monedas. Con las monedas compras mejoras de mano (Tab) desde el
-   primer minuto: Brazo fuerte (menos golpes), Hombro de leñador (más troncos a cuestas), Guantes de esparto, Paso ligero, Espalda firme,
-   Semilla agradecida y Oído fino. Cada fila dice lo que cambia antes de comprar; la primera rama que compras es tu oficio (-25 % en ella,
-   +50 % en las otras).
-3. Tres troncos en el solar del banco de trabajo (el rombo lo marca desde lejos) lo levantan. En él cortas troncos a golpes: 3 tablones por
-   tronco, y el tablón vale lo mismo que el tronco (2 monedas), así que cortar triplica lo que vale la madera.
-4. Con tablones: el banco mejorado (10, 2 tablones por golpe), arreglar la casa (30: la casa de ramas pasa a casa de tablones y abre el hacha)
-   y el cobertizo (60). Cada tablón se vende o se gasta en obra.
-5. El hacha llega tarde: 120 monedas y 15 tablones en el banco de trabajo, con la casa arreglada. Tala un pino en 3 golpes.
-6. Los pinos grandes del borde alto de la repisa dan 2 troncos y aguantan 25 golpes a manos: el premio de Brazo fuerte.
-7. Planta las semillas en los tocones: brote, pino joven y adulto en 2 minutos. Nada rebrota solo.
-8. Las mejoras forman un grafo (hands.json perks: requires, levels, pos): unas cuelgan de otras. Las primeras automatizaciones son de la mano:
-   Troncos rodando (los troncos talados llegan solos a la pila) y Siembra al caer (el tocón se replanta solo).
+2. Carga el tronco (E) y véndelo en la **caja del muelle**: 2 monedas. Con las monedas compras mejoras (Tab) desde el primer minuto.
+3. El banco de trabajo se compra con 12 monedas en su solar (ninguna obra se paga con troncos). En él cortas troncos a golpes: 3 tablones
+   por tronco a 2 monedas, el triple que el tronco.
+4. La pequeña serrería, pieza a pieza en la terraza, en el orden en que va la madera: banco de sierra (10 tablones, 2 por golpe), tobogán de
+   troncos (20: los troncos echados en su boca bajan solos a la pila), cepilladora (30: un tablón cepillado vale 4), sierra de agua (45:
+   sierra sola los troncos de la pila), tobogán alto (50: desde la repisa alta al primer tobogán) y canal (80). La casa es solo la casa.
+5. El hacha (120 monedas y 15 tablones) llega tras el banco de sierra; la sierra de mano (sierra el tronco donde cae) tras el tobogán.
+6. Los pinos grandes del borde alto dan 2 troncos y aguantan 25 golpes a manos. Planta las semillas en los tocones: nada rebrota solo.
+7. Autómatas de madera (pestaña propia, tras la sierra de agua): leñadores, porteadores (al tobogán más cercano o a la pila) y plantadores,
+   con su hacha, engranajes y cesto. Uno de cada mueve unos 17 troncos en 10 minutos sin el jugador.
+8. Suerte: moneda en la corteza, golpe de fortuna (x5) y pino dorado (+25 monedas), cada uno con su porcentaje en la tarjeta.
 
 En las zonas abiertas al principio solo se golpea madera: la arcilla y los minerales vuelven con su zona.
 
-El paso 3 (hito 1, bosque, sierra y canal) aún no está: con el cobertizo terminado el bucle de esta versión acaba.
+El hito 1 y el bosque aún no están: con la serrería completa el bucle de esta versión acaba.
 
 Opciones:
 
@@ -80,7 +78,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|bench\|panel` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados y un tronco a cuestas; los bancos hechos, monedas y la casa a medio arreglar; el panel de mejoras abierto |
+| `--state=felling\|sawing\|bench\|panel\|graph\|lumberjack\|tools\|sawtab\|chainsawtab\|botstab\|lucktab\|chute\|mill` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados; los bancos hechos; cada pestaña de mejoras; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
@@ -142,6 +140,6 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras |
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
-| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta el cobertizo: golpes por pino según la mano y los perks, la venta, los precios de los perks, los árboles por herramienta, la sierra de mano, que el hacha espera a la casa, las primeras monedas antes de 45 s y el primer perk antes de 2 min, y que la repisa con su replantado llega al cobertizo. Etiqueta `rapido` |
+| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta la última obra de la serrería (recetas, sierra de agua, toboganes, autómatas y suerte incluidos): golpes por pino según la mano y los perks, la venta, los precios de los perks, los árboles por herramienta, la sierra de mano, que el hacha espera a la casa, las primeras monedas antes de 45 s y el primer perk antes de 2 min, y que la repisa con su replantado llega al cobertizo. Etiqueta `rapido` |
 
 Para lanzar ese test solo: `ctest -C Release -R incremental_data`, o a mano `GBRenderTests incremental_data`.
