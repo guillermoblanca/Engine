@@ -5,6 +5,9 @@
 # Elements built on piles or posts (the dock, the chutes' mouths) and the water saw over its stream are skipped; ones over the water are
 # listed.
 #
+# It also lists the pairs of rigid props, buildings, stations and piles whose footprints overlap (an oriented-rectangle test); the open
+# sheds, the floors (cobbles, rails) and what stands under them, plants, rocks and fences are left out of that test.
+#
 #   python -I Incremental/tools/float_check.py assets/data/incremental [--max 0.25] [--ymax 22] [--all]
 #
 # --ymax limits the check to the base (plan y below it); --all prints every placement measured. Exit code 1 if any is listed.
@@ -17,6 +20,30 @@ PLANTS = {"pine", "pine_big", "pine_young", "pine_sprout", "pine_stump", "shrub"
 # machines meant to straddle a channel: the water saw's wheel stands in the stream bed, its frame on both banks
 STRADDLES = {"water_saw"}
 NATURAL = PLANTS | {"rock", "stone_rock", "rock_mound", "cliff", "cave_mouth", "rubble_pass"}
+
+
+NO_OVERLAP_TEST = {"work_shed", "cobbles", "dirt_patch", "rails", "fence", "dock", "boat"}
+
+
+def corners(p, w, d):
+    s = p.get("scale", 1.0)
+    f = math.radians(p.get("yaw", 90.0) - 90.0)
+    zx, zy = math.cos(f), math.sin(f)
+    xx, xy = zy, -zx
+    hw, hd = 0.5 * w * s, 0.5 * d * s
+    return [(p["x"] + xx * a * hw + zx * b * hd, p["y"] + xy * a * hw + zy * b * hd) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def overlap(c1, c2):
+    # separating axis test of two convex quads
+    for poly in (c1, c2):
+        for i in range(4):
+            ax, ay = poly[(i + 1) % 4][1] - poly[i][1], poly[i][0] - poly[(i + 1) % 4][0]
+            p1 = [ax * x + ay * y for x, y in c1]
+            p2 = [ax * x + ay * y for x, y in c2]
+            if max(p1) <= min(p2) or max(p2) <= min(p1):
+                return False
+    return True
 
 
 def main():
@@ -56,6 +83,18 @@ def main():
                 "  (in the water)" if wet else ""))
         bad += flag
     print("%d placement(s) floating or buried by more than %.2f m, or in the water" % (bad, max_drop))
+    rigid = [p for p in placements if p["y"] <= ymax and p["element"] not in NATURAL and p["element"] not in NO_OVERLAP_TEST
+             and p["element"] not in STRADDLES]
+    quads = [corners(p, *elements.get(p["element"], {}).get("footprint", [1.0, 1.0])) for p in rigid]
+    pairs = 0
+    for i in range(len(rigid)):
+        for j in range(i + 1, len(rigid)):
+            if overlap(quads[i], quads[j]):
+                a, b = rigid[i], rigid[j]
+                print("OVERLAP %s (%.1f, %.1f) and %s (%.1f, %.1f)" % (a["element"], a["x"], a["y"], b["element"], b["x"], b["y"]))
+                pairs += 1
+    print("%d overlapping pair(s)" % pairs)
+    bad += pairs
     return 1 if bad else 0
 
 

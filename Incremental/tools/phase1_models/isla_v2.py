@@ -250,13 +250,13 @@ STREAM = along([N(*p) for p in [(18, 64), (16, 52), (12, 40), (8, 30)]] + [(13.5
 VEGA_PATH = along([N(*p) for p in [(2, 46), (-8, 52), (-16, 60), (-24, 64)]])
 
 PINAR_PATH = along([(-5.2, -1.5), (-5.6, 5.0), (-10.8, 6.6), (-12.8, 3.2)])
-# the chutes (plan-isla-referencia 1): ONE straight line from the high chute on the ledge through the low one at the ledge's east wall to the
+# the chutes (plan-isla-referencia 1, shortened in 1d: about 3.5 m high trough, 4 m low one): ONE straight line from the high chute on the ledge through the low one at the ledge's east wall to the
 # log pile on the workshop terrace, facing down it (plan degrees, front = local +Z: the chute's mouth)
 CHUTE_DIR = -15.0
 _cd = (math.cos(math.radians(CHUTE_DIR)), math.sin(math.radians(CHUTE_DIR)))
-CHUTE_LOW = (-12.0, -6.0)
-CHUTE_HIGH = (round(CHUTE_LOW[0] - 7.0 * _cd[0], 2), round(CHUTE_LOW[1] - 7.0 * _cd[1], 2))
-LOG_PILE = (round(CHUTE_LOW[0] + 8.0 * _cd[0], 2), round(CHUTE_LOW[1] + 8.0 * _cd[1], 2))
+CHUTE_LOW = (-9.2, -6.6)
+CHUTE_HIGH = (round(CHUTE_LOW[0] - 3.5 * _cd[0], 2), round(CHUTE_LOW[1] - 3.5 * _cd[1], 2))
+LOG_PILE = (round(CHUTE_LOW[0] + 6.6 * _cd[0], 2), round(CHUTE_LOW[1] + 6.6 * _cd[1], 2))
 # the chutes' line and the ramp's end: no pine on them
 PINAR_KEEP = along([CHUTE_HIGH, LOG_PILE], 0.5) + PINAR_PATH + [(-13.5, 2.5)]
 
@@ -305,24 +305,25 @@ LAYOUT_V2 = [
     # loading yard on the west beach under the pine ledge
     ("dock", "cala", 1.0, -15.3, 180, 1.0),
     ("sale_stall", "cala", -3.6, -13.2, -90, 1.15),
-    ("sell_box", "cala", -3.0, -14.6, -90, 1.0),
-    ("crates", "cala", -11.4, -15.6, -80, 1.15), ("barrels", "cala", -12.8, -17.0, 0, 1.15), ("log_stack", "cala", -8.6, -16.4, 0, 1.0),
-    ("plank_stack", "cala", -13.6, -15.8, 10, 1.1), ("crates", "cala", -6.4, -15.6, 30, 1.0),
+    ("sell_box", "cala", -3.0, -15.0, -90, 1.0),
+    ("crates", "cala", -11.4, -15.6, -80, 1.15), ("barrels", "cala", -13.4, -17.7, 0, 1.15), ("log_stack", "cala", -8.6, -16.4, 0, 1.0),
+    ("plank_stack", "cala", -14.0, -16.0, 100, 1.1), ("crates", "cala", -6.4, -15.6, 30, 1.0),
     # grey limestone at the tips of the bay's two arms, as in the reference
     ("rock", "cala", -11.0, -17.6, 20, 1.1), ("rock", "cala", -12.6, -18.9, 80, 0.8), ("rock", "playa_este", 10.6, -27.0, 0, 0.6),
-    ("rock", "playa_este", 8.6, -28.4, 50, 0.65),
+    ("rock", "playa_este", 8.6, -28.4, 50, 0.65), ("rock", "playa_este", 5.4, -30.2, 10, 0.5),
+    # limestone on the spur's falling end (plan-isla-referencia 1d): the cape comes down in a slope with rocks, not a pillar
+    ("rock", "cabo_este", 26.0, -4.0, 40, 0.35), ("rock", "cabo_este", 24.9, -8.8, 110, 0.4), ("rock", "cabo_este", 25.4, -6.4, 0, 0.45),
     ("fence", "cala", -15.6, -16.4, 0, 1.0), ("fence", "cala", -14.8, -18.2, -10, 1.0), ("fence", "cala", -11.2, -15.0, 90, 1.0),
     # the quarry terrace (cantera): the closed cave (island.json caves) on its sill in the rock face, a boulder on its west and the rockfall of hito 2 on its east, the rails off to
     # the side so nothing stands between the sand and the mouth, the paving, a low wall along the front with its gap on the mouth's line
     ("rock_mound", "cantera") + quarry(-1.6, 3.4) + (0, 0.6),
     ("cobbles", "cantera") + quarry(-0.4, -1.4) + (-45, 0.85),
     # the rock mass over the mouth (plan-isla-referencia 1c): boulders heaped on the face's step (frente_mina) round the cave
-    ("rock_mound", "cantera") + quarry(1.2, 7.6) + (30, 0.9),
+    ("rock_mound", "cantera") + quarry(0.3, 7.2) + (30, 0.7),
     ("rock_mound", "cantera") + quarry(-1.8, 6.9) + (-40, 0.7),
     ("rails", "cantera") + quarry(3.9, -0.9) + (-110, 0.7), ("mine_cart", "cantera") + quarry(4.4, -1.5) + (-110, 1.0),
     ("stone_wall", "cantera") + quarry(-3.3, -3.5) + (-135, 1.0), ("stone_wall", "cantera") + quarry(3.4, -3.5) + (-135, 1.0),
     ("work_shed", "cantera") + quarry(-2.4, -0.9) + (-135, 0.75), ("barrels", "cantera") + quarry(4.0, 1.0) + (0, 1.1),
-    ("wheelbarrow", "cantera") + quarry(4.6, -3.2) + (30, 1.1),
     ("stone_rock", "cantera") + quarry(-4.2, 2.8) + (20, 1.0), ("stone_rock", "cantera") + quarry(-1.0, 2.0) + (70, 1.1),
     ("stone_rock", "cantera") + quarry(-4.6, 1.2) + (0, 0.9),
     # the workshop terrace (casa, 2.0 m, its own platform): the chute comes down from the pine ledge onto the log pile at the west end;
@@ -337,8 +338,10 @@ LAYOUT_V2 = [
     ("work_shed", "casa", 4.3, -7.0, 180, 0.85),
     ("planer", "casa", 4.1, -7.0, 180, 1.0),
     ("plank_pile", "casa", 1.6, -8.6, -90, 1.0, 0.0),
-    ("nut_stone", "casa", -1.6, -9.6, -80, 1.0),
-    ("plank_stack", "casa", 3.2, -9.0, 0, 1.0),
+    ("nut_stone", "casa", -0.4, -10.0, -80, 1.0),
+    ("plank_stack", "casa", 4.2, -9.1, 90, 1.0),
+    # the yard's dressing (plan-isla-referencia 1d), clear of the walk from the pile to the benches
+    ("log_stack", "casa", -5.2, -9.6, 0, 0.8), ("barrels", "casa", 5.6, -2.0, 0, 1.0), ("wheelbarrow", "casa", -1.0, -7.0, 30, 1.0),
     ("fence", "casa", -5.0, -10.4, 90, 1.0), ("fence", "casa", -2.5, -10.4, 90, 1.0),
     ("fence", "casa", 2.6, -10.4, 90, 1.0),
     # the water saw on the stream, under the small pines' east rim
@@ -348,18 +351,21 @@ LAYOUT_V2 = [
     ("shrub", "cuesta", -2.5, 0.2, 0, 1.0), ("shrub", "cuesta", 8.0, 11.0, 0, 0.9), ("shrub", "ladera", 13.5, -11.5, 0, 1.1), ("shrub", "cuesta", -1.0, 7.0, 0, 0.9),
     ("rock", "cuesta", 10.1, 12.8, 0, 1.2),
     ("stone_rock", "ladera", 12.0, -12.4, 30, 1.0),
+    # the slope's dressing (plan-isla-referencia 1d): it is a ramp, so no crates or stacks on it (they would float); scrub and limestone
+    ("shrub", "cuesta", -2.0, 4.0, 0, 1.0), ("shrub", "cuesta", -3.2, 6.6, 0, 0.8), ("rock", "cuesta", -1.0, 2.4, 30, 0.55),
+    ("shrub", "cuesta", 11.0, 3.4, 0, 0.9), ("shrub", "cuesta", 5.8, 9.8, 0, 0.8),
     # the crop terrace (cultivos), kept for later (plan-isla-referencia 1c): clean, framed by a low dry-stone wall, its gap where the
     # cultivos path comes in; nothing is sown yet
-    ("stone_wall", "cultivos", 12.4, 12.6, 90, 1.0), ("stone_wall", "cultivos", 16.4, 12.6, 90, 1.0),
+    ("stone_wall", "cultivos", 12.8, 12.4, 90, 1.0), ("stone_wall", "cultivos", 16.8, 12.4, 90, 1.0),
     ("stone_wall", "cultivos", 16.6, 7.4, 90, 1.0), ("stone_wall", "cultivos", 18.4, 10.0, 0, 1.0),
-    ("stone_wall", "cultivos", 10.6, 11.0, 0, 1.0),
+    ("stone_wall", "cultivos", 10.4, 10.4, 0, 1.0),
     # the rocky bank under the quarry (ladera): cypresses, scrub and limestone down to its low cliff over the east sand, no bare meadow
     ("cypress", "ladera", 14.5, -14.5, 0, 1.0), ("cypress", "ladera", 20.5, -13.0, 0, 1.1), ("cypress", "ladera", 18.5, -11.0, 0, 0.9),
     ("shrub", "ladera", 17.0, -16.0, 0, 1.0), ("shrub", "ladera", 11.5, -17.5, 0, 1.0), ("shrub", "ladera", 15.9, -20.5, 0, 1.1),
     ("shrub", "ladera", 24.1, -10.5, 0, 0.9), ("rock", "ladera", 17.5, -17.8, 30, 1.2), ("rock", "ladera", 13.0, -20.5, 0, 1.0),
     ("rock", "ladera", 20.1, -14.5, 70, 1.3), ("rock_mound", "ladera", 13.5, -22.5, 20, 0.45),
     ("pine", "cuesta", -6.0, 8.2, 0, 0.7), ("pine", "cuesta", -3.8, 11.0, 0, 0.75), ("pine", "cuesta", -7.2, 10.8, 0, 0.65),
-] + FENCES + pines("pinar", (-14.5, -3.0), (6.9, 7.3), 16, (0.6, 0.85), 12, avoid=PINAR_KEEP, clear=1.6) + [
+] + FENCES + pines("pinar", (-14.5, -3.0), (6.9, 7.3), 16, (0.6, 0.85), 8, avoid=PINAR_KEEP, clear=1.6) + [
     # the upper end of the ledge: the second chute rolls into the first, on the same line (plan-isla-referencia 1)
     ("log_chute_high", "pinar") + CHUTE_HIGH + (CHUTE_DIR, 1.0),
 ] + pines("arbolitos", N(-6, 26), NR(17, 10), 16, (0.55, 0.8), 7, avoid=CLIMB + STREAM + [N(6, 20), N(6, 22), N(7, 18)], clear=2.4) + [
