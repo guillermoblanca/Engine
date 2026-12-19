@@ -50,15 +50,28 @@ namespace GB::Incremental
 
 	std::string DefaultContentDir() { return GB_INCREMENTAL_CONTENT_DIR; }
 
-	float Zone::Outside(glm::vec2 p) const
+	float Zone::Inside(glm::vec2 p) const
 	{
 		const float a = glm::radians(Rotation), c = std::cos(a), s = std::sin(a);
 		const glm::vec2 d = p - Center;
 		const glm::vec2 local{ d.x * c + d.y * s, -d.x * s + d.y * c };
+		if (Rect)
+		{
+			// a rounded rectangle's signed distance, positive inside
+			const float r = std::min(Corner, std::min(Radii.x, Radii.y));
+			const glm::vec2 q = glm::abs(local) - (Radii - glm::vec2(r));
+			const float outside = glm::length(glm::max(q, glm::vec2(0.0f))) + std::min(std::max(q.x, q.y), 0.0f) - r;
+			return -outside;
+		}
 		const float e = std::sqrt((local.x * local.x) / (Radii.x * Radii.x) + (local.y * local.y) / (Radii.y * Radii.y));
-		if (e <= 1.0f) return 0.0f;
+		if (e <= 1.0f) return (1.0f - e) * std::min(Radii.x, Radii.y);
 		// metres past the edge along the ray from the centre (close enough to the true distance for the radii of the plan)
-		return (e - 1.0f) * glm::length(local) / e;
+		return -(e - 1.0f) * glm::length(local) / e;
+	}
+
+	float Zone::Outside(glm::vec2 p) const
+	{
+		return std::max(-Inside(p), 0.0f);
 	}
 
 	float Zone::HeightAt(glm::vec2 p) const
@@ -66,10 +79,11 @@ namespace GB::Incremental
 		if (!Sloped) return Height;
 		const float a = glm::radians(Axis);
 		const glm::vec2 axis{ std::cos(a), std::sin(a) };
-		// the extent of the ellipse along the axis (in the zone's rotated frame)
+		// the extent of the outline along the axis (in the zone's rotated frame)
 		const float r = glm::radians(Rotation), c = std::cos(r), s = std::sin(r);
 		const glm::vec2 la{ axis.x * c + axis.y * s, -axis.x * s + axis.y * c };
-		const float extent = 1.0f / std::sqrt((la.x * la.x) / (Radii.x * Radii.x) + (la.y * la.y) / (Radii.y * Radii.y));
+		const float extent = Rect ? std::abs(la.x) * Radii.x + std::abs(la.y) * Radii.y
+			: 1.0f / std::sqrt((la.x * la.x) / (Radii.x * Radii.x) + (la.y * la.y) / (Radii.y * Radii.y));
 		const float t = std::clamp(0.5f + 0.5f * glm::dot(p - Center, axis) / extent, 0.0f, 1.0f);
 		return Height + (Height2 - Height) * t;
 	}
@@ -165,7 +179,11 @@ namespace GB::Incremental
 				zone.Id = z.value("id", "");
 				zone.Opens = z.value("opens", "");
 				zone.Center = Vec2(z, "center", glm::vec2(0.0f));
-				zone.Radii = Vec2(z, "radii", glm::vec2(1.0f));
+				zone.Rect = z.value("shape", "ellipse") == "rect";
+				zone.Radii = zone.Rect ? Vec2(z, "half", glm::vec2(1.0f)) : Vec2(z, "radii", glm::vec2(1.0f));
+				zone.Corner = z.value("corner", 0.0f);
+				zone.Rough = z.value("rough", 1.0f);
+				zone.Shoal = z.value("shoal", 1.0f);
 				zone.Rotation = z.value("rot", 0.0f);
 				zone.Height = z.value("height", 0.0f);
 				zone.Sloped = z.contains("height2");
@@ -500,7 +518,9 @@ namespace GB::Incremental
 		for (const Zone& z : is.Zones)
 		{
 			if (z.Id.empty() || !zones.insert(z.Id).second) return "island.json: empty or repeated zone id '" + z.Id + "'";
-			if (z.Radii.x <= 0.0f || z.Radii.y <= 0.0f || z.Edge <= 0.0f) return "island.json: zone " + z.Id + " needs positive radii and edge";
+			if (z.Radii.x <= 0.0f || z.Radii.y <= 0.0f || z.Edge <= 0.0f) return "island.json: zone " + z.Id + " needs positive radii (half sizes for a rect) and edge";
+			if (z.Shoal < 0.0f || z.Shoal > 1.0f) return "island.json: zone " + z.Id + " needs a shoal in [0, 1]";
+			if (z.Rect && (z.Corner < 0.0f || z.Rough < 0.0f || z.Island)) return "island.json: rect zone " + z.Id + " needs corner and rough >= 0 and cannot be an island";
 			if (z.Height < is.SeaLevel || z.Height2 < is.SeaLevel) return "island.json: zone " + z.Id + " lies under the sea";
 		}
 		for (const Path& path : is.Paths)

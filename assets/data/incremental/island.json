@@ -7,7 +7,7 @@
   "seaLevel": 0.0,
   "seaFloor": -7.0,
   "_coast": "the island's outline (plan, clockwise from the cove); coastWander: metres the line wanders; cliff: metres over which a cliff coast falls into the sea (the beaches of the zones with beach: true fall over beachWidth)",
-  "coast": [[-12, -23], [2, -21.5], [16, -25], [30, -20], [34, -2], [26, 14], [38, 30], [44, 52], [36, 72], [50, 92], [44, 112], [30, 128], [8, 136], [-14, 142], [-36, 138], [-50, 120], [-44, 96], [-54, 72], [-46, 48], [-52, 24], [-38, 2], [-30, -16]],
+  "coast": [[-1, -19.6], [4, -20.2], [11, -23], [15, -28], [15.5, -34], [13.5, -39], [11, -43], [17, -42], [27, -36], [35, -28], [40, -18], [40, -8], [39, 6], [32, 16], [38, 30], [44, 52], [36, 72], [50, 92], [44, 112], [30, 128], [8, 136], [-14, 142], [-36, 138], [-50, 120], [-44, 96], [-54, 72], [-46, 48], [-52, 24], [-42, 0], [-42, -16], [-36, -26], [-28, -32], [-21, -36], [-18.5, -33], [-17, -28], [-13, -23], [-6, -20.5]],
   "coastWander": 1.5,
   "cliff": 2.5,
   "beachWidth": 6.0,
@@ -24,13 +24,17 @@
     "deep": [0.007, 0.117, 0.254],
     "clarity": 1.8
   },
-  "_zones": "the specialised zones, each a shelf at its height (an ellipse: centre, radii, rotation in degrees). height2 makes it a slope: height at the -axis edge, height2 at the +axis edge, axis in degrees from +x toward +y. edge: metres over which it meets the ground round it (<= 2 reads as a cliff the player cannot climb, the engine walks up to ~40 degrees). opens: the hito (economy.json) whose work opens it, \"\" = open from the start. island: land of its own outside the coast line (the lighthouse rocks).",
+  "_zones": "the specialised zones, each a shelf at its height (an ellipse: centre, radii, rotation in degrees). height2 makes it a slope: height at the -axis edge, height2 at the +axis edge, axis in degrees from +x toward +y. edge: metres over which it meets the ground round it (<= 2 reads as a cliff the player cannot climb, the engine walks up to ~40 degrees). opens: the hito (economy.json) whose work opens it, \"\" = open from the start. island: land of its own outside the coast line (the lighthouse rocks). shape \"rect\" (plan-isla-referencia phase 1): a terrace, a rounded rectangle (centre, half: half sizes, rot, corner: radius of its corners) laid OVER the shelves of the ellipses as a flat platform (or a ramp with height2), its rim a wall edge metres wide outside its outline; rough: how much of the ground's small unevenness it keeps (1 = all). shoal (beaches): how much of the wide sandy shelf lies off its shore, 0..1 (less: a deeper, bluer bay).",
   "zones": [
-    { "id": "cala",       "center": [0, -14],  "radii": [16, 7.5], "rot": 0,   "height": 0.35, "height2": 1.4,  "axis": 90, "edge": 4.0, "beach": true, "opens": "",      "note": "Z0 closed cove: much sand between two headlands, the boat, the spawn" },
-    { "id": "casa",       "center": [-4, -6],  "radii": [11, 6.5], "rot": 0,   "height": 2.0,  "edge": 2.5, "opens": "",      "note": "the house terrace over the sand (22 x 13 m): the house grows here and never moves; the path climbs along its east edge" },
-{ "id": "pinar",      "center": [-25, -1], "radii": [10, 12], "rot": 0,   "height": 6.5, "height2": 4.5, "axis": 0, "edge": 1.5, "opens": "", "note": "the west pine ledge (plan-bucle-base B, Guille 2026-12-19): the first forest, 4.5 m over the yard rising to 6.5 m at the sea cliff; its two chutes roll the logs down to the yard" },
-    { "id": "cabo_este",  "center": [26, -6],  "radii": [9, 14],  "rot": -10, "height": 4.5,  "edge": 1.5, "opens": "",      "note": "east headland closing the cove (cliff); at its foot, on the sand, the mine yard and the closed cave" },
-    { "id": "cuesta",     "center": [6, 7],    "radii": [16, 12], "rot": 0,   "height": 2.2,  "height2": 6.8,  "axis": 90, "edge": 2.0, "opens": "",      "note": "Z1 the slope, 2 -> 6.8 m: limestone and scrub along the zigzag (nothing to strike but wood before its age), the closed cave on the 6 m landing" },
+    { "id": "cala",       "center": [-16, -24], "radii": [26, 9], "rot": 0,  "height": 0.25, "height2": 0.75, "axis": 90, "edge": 4.0, "beach": true, "shoal": 0.3, "opens": "", "note": "Z0 the cove's sand (plan-isla-referencia 1): the round bay with the dock in its middle, the spawn behind it, the loading yard on the broad west beach under the pine ledge" },
+    { "id": "playa_este", "center": [19, -31], "radii": [12, 6], "rot": 30,  "height": 0.3,  "height2": 0.9,  "axis": 112, "edge": 4.0, "beach": true, "shoal": 0.5, "opens": "", "note": "the east beach: the sand spit that closes the bay on the east and the beach under the quarry's slope" },
+    { "id": "ladera",     "center": [22, -14], "radii": [9, 5], "rot": 20, "height": 2.2, "height2": 3.2, "axis": 90, "edge": 1.0, "opens": "", "note": "the rocky bank under the quarry terrace: its grey cliff stands straight over the narrow east beach" },
+    { "id": "casa",       "shape": "rect", "center": [-2, -6.5], "half": [10, 6], "rot": 0, "corner": 1.2, "height": 2.4, "edge": 0.8, "rough": 0.3, "opens": "", "note": "the workshop terrace over the sand (20 x 12 m): a platform with a low stone wall over the beach, reached from the climb along its east side; the house grows here and never moves" },
+    { "id": "pinar",      "shape": "rect", "center": [-28, -5], "half": [12, 11], "rot": 0, "corner": 2.0, "height": 8.5, "height2": 5.0, "axis": 0, "edge": 1.0, "opens": "", "note": "the west pine ledge (plan-bucle-base B): the first forest, 5 m over the sand at its east wall rising to 8.5 m at the sea cliff, so its two chutes roll the logs down one straight line at one grade to the yard" },
+    { "id": "cabo_este",  "center": [31.8, 4.75], "radii": [13, 7], "rot": -45, "height": 7.0, "edge": 1.5, "opens": "", "note": "the rock face of the quarry (plan-isla-referencia 1): a limestone spur whose south-west face stands over the quarry terrace, the closed cave at its foot" },
+    { "id": "cantera",    "shape": "rect", "center": [24, -3], "half": [7, 5], "rot": -45, "corner": 1.5, "height": 4.3, "edge": 0.8, "rough": 0.3, "opens": "", "note": "the quarry terrace: a paved platform with a stone wall over the east beach, cut into the rock face; its own path from the zigzag" },
+    { "id": "cuesta",     "center": [4, 6],    "radii": [20, 12], "rot": 0,  "height": 3.0,  "height2": 7.4,  "axis": 90, "edge": 2.0, "opens": "", "note": "Z1 the slope behind the workshop terrace, 2.2 -> 7 m: the zigzag with its fences up to the small pines" },
+    { "id": "cultivos",   "shape": "rect", "center": [18.5, 12.5], "half": [6, 4.5], "rot": 0, "corner": 1.5, "height": 5.8, "edge": 0.8, "rough": 0.4, "opens": "", "note": "the crop terrace east of the zigzag (empty for now: a clean base for the fields), its path off the zigzag's third bend" },
     { "id": "arbolitos",  "center": [-6, 26],  "radii": [18, 11], "rot": 0,   "height": 7.4,  "edge": 3.0, "opens": "",      "note": "Z2 the first shelf: small pines, dry grass, room to plant" },
     { "id": "bosque",     "center": [8, 54],   "radii": [24, 14], "rot": 0,   "height": 10.0, "edge": 1.8, "opens": "hito1", "note": "Z3 the flat forest: big pines, the stream, the water saw" },
     { "id": "repisa",     "center": [-17, 37], "radii": [7, 4], "rot": 0,   "height": 7.6,  "height2": 8.4,  "axis": 90, "edge": 2.0, "opens": "", "note": "the high ledge over the shelf (plan-serreria 5): more pines, and the second chute down into the first" },
@@ -48,17 +52,19 @@
   "pathShoulder": 1.4,
   "maxGrade": 0.2,
   "paths": [
-    { "id": "subida", "points": [[2, -18, 0.5], [4, -14, 0.9], [6.5, -8, 2.0], [7, -4, 2.1], [11, 1, 3.2], [2, 5, 4.4], [10, 10, 5.4], [4, 15, 6.2], [-2, 21, 7.0], [-4, 33, 7.4], [-2, 40, 8.7], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
+    { "id": "subida", "points": [[1.0, -16.0, 0.5], [6, -14.6, 0.95], [10, -11.2, 1.8], [10.3, -7, 2.55], [10.5, -2, 3.3], [11, 1, 3.8], [2, 5, 4.8], [10, 10, 5.9], [4, 15, 6.8], [-2, 21, 7.3], [-4, 33, 7.4], [-2, 40, 8.7], [2, 46, 10.0], [10, 55, 10.0], [8, 66, 10.0], [10, 72, 11.0], [16, 80, 12.4], [16, 92, 12.5], [12, 100, 12.6], [10, 104, 12.6]] },
     { "id": "bajada_norte", "points": [[10, 104, 12.6], [18, 108, 11.6], [26, 112, 10.0], [30, 118, 8.6], [22, 121, 7.2], [10, 120, 5.2], [0, 123, 3.4], [-6, 127, 2.2], [2, 130, 1.2]] },
     { "id": "escalera_cumbre", "points": [[10, 104, 12.6], [2, 108, 13.2], [-6, 110, 13.9], [-14, 114, 14.0], [-20, 119, 15.0], [-24, 124, 16.0]] },
     { "id": "vega", "points": [[2, 46, 10.0], [-8, 52, 9.6], [-16, 60, 8.4], [-24, 64, 8.0]] },
-    { "id": "pinar", "points": [[-6, -0.5, 2.0], [-10.5, 4, 2.9], [-15, 2.5, 3.8], [-19, -0.5, 4.6]], "_doc": "the ramp from the yard up to the pine ledge (plan-bucle-base B): north of the chutes, never under them" }
+    { "id": "pinar", "points": [[-7, -1.5, 2.4], [-12.8, 1.0, 3.42], [-13.2, 7.0, 4.48], [-18.5, 5.0, 5.35]], "_doc": "the ramp from the yard up to the pine ledge (plan-bucle-base B): north of the chutes, never under them" },
+    { "id": "cantera", "points": [[11.2, -0.5, 3.55], [15, -1.5, 4.1], [19, -2.5, 4.3]], "_doc": "the quarry's own path off the climb (plan-isla-referencia 1)" },
+    { "id": "cultivos", "points": [[10.5, 10.5, 5.9], [15, 11.5, 5.8], [17, 12, 5.8]], "_doc": "the crop terrace's path off the zigzag's third bend" }
   ],
-  "_stream": "the stream: born in a gorge of the forest, down the slope to the cove (the log flume follows it). A channel carved into the ground; its water is phase 2.",
-  "stream": { "width": 1.6, "depth": 0.7, "points": [[18, 64], [16, 52], [12, 40], [8, 30], [20, 20], [22, 6], [12, -8], [6, -20]] },
+  "_stream": "the stream: born in a gorge of the forest, down past the small pines' east rim to the east coast (plan-isla-referencia 1: no longer through the terraces of the cove; the log flume follows it). A channel carved into the ground; its water is phase 2.",
+  "stream": { "width": 1.6, "depth": 0.7, "points": [[18, 64], [16, 52], [12, 40], [8, 30], [18, 25], [28, 22], [34, 22]] },
   "_caves": "the cave mouths: one per age, closed until its hito (a mouth set against the cliff, its label «Cueva - cerrada»). facing: degrees the mouth looks toward, from +x toward +y (-90 = toward the cove)",
   "caves": [
-    { "id": "cueva_silex",  "at": [16.6, -13], "height": 0.9,  "facing": 180, "opens": "hito2", "resource": "flint",  "note": "the mine at the foot of the east headland, on the sand of the cove (plan-bucle-base B): rails and a cart wait in front" },
+    { "id": "cueva_silex",  "at": [27.9, -1.23], "height": 4.3,  "facing": -140, "opens": "hito2", "resource": "flint",  "note": "the mine in the rock face of the quarry terrace (plan-isla-referencia 1), seen from the sand: rails and a cart wait in front" },
     { "id": "cueva_cobre",  "at": [32, 90],  "height": 12.5, "facing": 180,  "opens": "hito3", "resource": "copper", "note": "the mine: the copper face's adit by the press, rusty rails showing" },
     { "id": "cueva_estano", "at": [-2, 103], "height": 12.6, "facing": -60,  "opens": "hito4", "resource": "tin",    "note": "tin and iron, off the gallery of the north descent" },
     { "id": "cueva_cristal","at": [-30, 110],"height": 14.0, "facing": -30,  "opens": "hito5", "resource": "glass",  "note": "the glass chamber under the summit" }
@@ -67,7 +73,7 @@
   "passes": [
     { "id": "hito1", "at": [-2, 40],  "facing": 75,  "note": "steps and log walkway over the rockfall that cuts the climb" },
     { "id": "hito2", "at": [-13, 57], "facing": 135, "note": "the vega path off the forest, closed by a second rockfall of hito 2" },
-{ "id": "hito2", "at": [15.4, -13.0],  "facing": 180, "note": "shoring and clearing of the mine at the foot of the east headland" },
+{ "id": "hito2", "at": [27.04, -2.08],  "facing": -140, "note": "shoring and clearing of the mine in the quarry's rock face" },
     { "id": "hito3", "at": [10, 72],  "facing": 55,  "note": "walkway to the high cliff and the adit cleared" },
     { "id": "hito4", "at": [14.5, 106.2], "facing": 27,  "note": "the crane lifts the big rockfall off the north descent" },
     { "id": "hito5", "at": [2, 108],  "facing": 150, "note": "limestone stairs to the summit, the last cave shored, the breakwater to the lighthouse rocks" }

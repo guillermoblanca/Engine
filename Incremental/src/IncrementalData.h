@@ -21,7 +21,15 @@ namespace GB::Incremental
 		float Axis = 90.0f;                // degrees from +x toward +y
 		float Edge = 2.0f;                 // metres over which it meets the ground round it (<= 2: a cliff the player cannot climb)
 		bool Beach = false, Island = false;
-		// 0 inside, otherwise the metres (about) outside its ellipse
+		// shape "rect": a terrace (plan-isla-referencia phase 1): a rounded rectangle of half sizes Radii and corner radius Corner, laid over
+		// the shelves of the ellipses as a flat platform whose rim is a wall Edge metres wide (or a ramp when Sloped)
+		bool Rect = false;
+		float Corner = 0.0f;
+		float Rough = 1.0f;                // how much of the ground's small unevenness it keeps (a paved terrace little)
+		float Shoal = 1.0f;                // a beach: how much of the wide sandy shelf it lays off its shore (less: a deeper, bluer bay)
+		// metres inside its outline (negative outside): exact for a rect, about for an ellipse
+		float Inside(glm::vec2 p) const;
+		// 0 inside, otherwise the metres (about) outside its outline
 		float Outside(glm::vec2 p) const;
 		// its height at p (the slope extends past the ellipse at the edge's value)
 		float HeightAt(glm::vec2 p) const;

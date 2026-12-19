@@ -16,6 +16,7 @@
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
 //        [--mute] (no sound)
+//        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 // Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use, Tab upgrades, Esc pause (Q quits).
 #include "GB.h"
 #include "GB/Audio/AudioEngine.h"
@@ -189,6 +190,8 @@ public:
 		}
 
 		BuildIsland();
+		m_Blockout = options.HasFlag("blockout");
+		m_TerrainObjects = m_Scene.Objects.size();
 		m_Time = static_cast<float>(std::atof(options.GetValue("time", "0").c_str()));
 		BuildElements(dir, options.GetValue("element"), std::atoi(options.GetValue("stress", "0").c_str()));
 		BuildSky();
@@ -327,7 +330,7 @@ protected:
 		m_Renderer->Render(m_Scene, camera);
 
 		m_ImGui->BeginFrame(1.0f / 60.0f, w, h);
-		if (m_Solo.empty())   // (the validation captures show the element alone)
+		if (m_Solo.empty() && !m_Blockout)   // (the validation captures show the element alone; the blockout the ground alone)
 		{
 			DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
@@ -464,6 +467,12 @@ private:
 			}
 			m_Placed.push_back({ e, pos, p.Scale });
 			++placed;
+		}
+		if (m_Blockout)
+		{
+			// --blockout: the ground and the sea alone
+			m_Scene.Objects.resize(m_TerrainObjects);
+			m_Moving.clear();
 		}
 		m_StaticObjects = m_Scene.Objects.size();
 		GB_CLIENT_INFO("Incremental: {} elements placed, {} static scene objects, {} moving parts; the loop: {} nodes, {} sites, {} piles", placed, m_StaticObjects,
@@ -741,6 +750,7 @@ private:
 	void UpdateSceneObjects()
 	{
 		m_Scene.Objects.resize(m_StaticObjects);
+		if (m_Blockout) return;
 		for (const MovingPart& m : m_Moving)
 			m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
@@ -2317,6 +2327,8 @@ private:
 	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;
+	size_t m_TerrainObjects = 0;   // the ground's scene objects (BuildIsland)
+	bool m_Blockout = false;       // --blockout
 	glm::vec3 m_ShadowCenter{ 0.0f };
 	GB::CharacterController m_Player;
 	GB::CharacterWorld m_World;

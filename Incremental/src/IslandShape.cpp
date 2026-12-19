@@ -43,24 +43,15 @@ namespace GB::Incremental
 			return glm::length(p - (a + ab * t));
 		}
 
-		// Metres inside a zone's ellipse (negative outside).
-		float ZoneInside(const Zone& z, glm::vec2 p)
-		{
-			const float out = z.Outside(p);
-			if (out > 0.0f) return -out;
-			const float a = glm::radians(z.Rotation), c = std::cos(a), s = std::sin(a);
-			const glm::vec2 d = p - z.Center;
-			const glm::vec2 local{ d.x * c + d.y * s, -d.x * s + d.y * c };
-			const float e = std::sqrt((local.x * local.x) / (z.Radii.x * z.Radii.x) + (local.y * local.y) / (z.Radii.y * z.Radii.y));
-			return (1.0f - e) * std::min(z.Radii.x, z.Radii.y);
-		}
+		float ZoneInside(const Zone& z, glm::vec2 p) { return z.Inside(p); }
 
 		// The zones from the lowest to the highest: the higher shelf wins where two meet (its cliff stands over the lower one).
 		std::vector<const Zone*> ByHeight(const IslandDesc& desc)
 		{
 			std::vector<const Zone*> zones;
 			for (const Zone& z : desc.Zones) zones.push_back(&z);
-			std::stable_sort(zones.begin(), zones.end(), [](const Zone* a, const Zone* b) { return std::max(a->Height, a->Height2) < std::max(b->Height, b->Height2); });
+			// the shelves of the ellipses first (they share the island out among them), the terraces (rect) after, laid over them
+			std::stable_sort(zones.begin(), zones.end(), [](const Zone* a, const Zone* b) { if (a->Rect != b->Rect) return b->Rect; return std::max(a->Height, a->Height2) < std::max(b->Height, b->Height2); });
 			return zones;
 		}
 
@@ -74,6 +65,7 @@ namespace GB::Incremental
 			float d1 = -1e9f, d2 = -1e9f;
 			for (const Zone* z : zones)
 			{
+				if (z->Rect) continue;
 				const float d = ZoneInside(*z, p);
 				if (d > d1) { second = first; d2 = d1; first = z; d1 = d; }
 				else if (d > d2) { second = z; d2 = d; }
@@ -91,10 +83,21 @@ namespace GB::Incremental
 				const float t = 0.5f + 0.5f * Smooth(0.0f, edge * 0.5f, across);
 				h = second->HeightAt(p) + (h - second->HeightAt(p)) * t;
 			}
+			// the terraces (plan-isla-referencia phase 1), lowest first: a flat platform over whatever the shelves do, its rim a wall over
+			// Edge metres outside its outline (the paths carve their steps through it below)
+			float rough = first->Rough;
+			for (const Zone* z : zones)
+			{
+				if (!z->Rect) continue;
+				const float w = Smooth(z->Edge, 0.0f, -ZoneInside(*z, p));
+				if (w <= 0.0f) continue;
+				h += (z->HeightAt(p) - h) * w;
+				rough += (z->Rough - rough) * w;
+			}
 			// small unevenness, none on the paths
 			float pathH = 0.0f;
 			const float path = PathInfluence(desc, p, &pathH);
-			h += (1.0f - path) * (0.12f * Bumps(p.x, p.y, 6.0f, desc.Seed) + 0.05f * Bumps(p.x, p.y, 2.3f, desc.Seed + 7u));
+			h += (1.0f - path) * rough * (0.12f * Bumps(p.x, p.y, 6.0f, desc.Seed) + 0.05f * Bumps(p.x, p.y, 2.3f, desc.Seed + 7u));
 			// the paths carved into it: the walked grade, whatever the shelves do
 			h += (pathH - h) * path;
 			// the stream's channel
@@ -108,11 +111,11 @@ namespace GB::Incremental
 
 			// the coast: beaches where a zone says so, cliffs elsewhere
 			float beach = 0.0f, shoal = 0.0f;   // shoal: the sandy shelf off a beach, fading out wide so its edge draws no line in the water
-			for (const Zone* z : zones)
+			for (const Zone* z : zones)   // (the terraces may be beaches too)
 				if (z->Beach)
 				{
 					beach = std::max(beach, Smooth(desc.BeachWidth * 1.5f, 0.0f, z->Outside(p)));
-					shoal = std::max(shoal, Smooth(desc.BeachWidth * 6.0f, 0.0f, z->Outside(p)));
+					shoal = std::max(shoal, z->Shoal * Smooth(desc.BeachWidth * 6.0f, 0.0f, z->Outside(p)));
 				}
 			const float dc = CoastDistance(desc, p);
 			const float sea = desc.SeaLevel;

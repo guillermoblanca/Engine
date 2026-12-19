@@ -297,7 +297,8 @@ int GBTest_incremental_data(int argc, char** argv)
 					leaked += where;
 				}
 				// the zones meant to be walked: the start's, and every zone a bought hito opens (the headlands and the ridge are cliffs)
-				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cuesta" || z.Id == "arbolitos" || z.Id == "pinar";
+				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cuesta" || z.Id == "arbolitos" || z.Id == "pinar" || z.Id == "playa_este" || z.Id == "ladera" ||
+					z.Id == "cantera" || z.Id == "cultivos";
 				if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
 			}
 			std::printf("walk after %zu hitos: closed zones reached:%s; open zones missed:%s\n", stage, leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());
