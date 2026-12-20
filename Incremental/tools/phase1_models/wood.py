@@ -1,22 +1,15 @@
 # Islet and the wood age (diseno-elementos.md 3.1-3.5, in order of appearance): nodes, piles, the two benches, the wood machines, the shed.
-from common import P, M, part, E, wheel_parts
+from common import P, M, K, part, E, wheel_parts
 
 MODELS = {
-    "inc_pine": M("stone pine (pino pinonero): a leaning trunk of 5 m with presence, two branches, a thick umbrella crown (a wide top and a ring of lobes under it). Footprint 1x1 m, origin at the base.", [
-        P("Trunk", "cylinder", "inc_pine_bark", rot=(0, 0, 8), size=(0.55, 5.0, 0.32), sides=10, bend=0.12),
-        P("Branch", "cylinder", "inc_pine_bark", (-0.55, 3.8, 0), (0.2, 1.6, 0.1), (0, 0, 40), sides=7),
-        P("Branch Back", "cylinder", "inc_pine_bark", (-0.6, 4.0, 0), (0.16, 1.3, 0.08), (35, 0, -25), sides=7),
-        P("Crown", "blob", "inc_pine_crown", (-0.75, 5.35, 0), (2.7, 0.95, 2.6), detail=2, rough=0.25),
-        P("Crown Side", "blob", "inc_pine_crown", (-0.75, 5.0, 0), (1.5, 0.75, 1.5), count=5, radius=1.9, detail=2, rough=0.3, jitter=0.4),
+    "inc_pine": M("stone pine (pino pinonero, Blender model): a leaning bowed trunk with faceted bark, three branches opening under a flat umbrella crown of faceted lumps in shades of the crown green. Footprint 1x1 m, origin at the base.", [
+        K("Pine", "inc_pine", "inc_pine_crown"),
     ]),
-    "inc_pine_sprout": M("a planted pine seed: a thin stem with a tuft of needles, 0.5 m.", [
-        P("Stem", "cylinder", "inc_pine_bark", size=(0.05, 0.4, 0.03), sides=6),
-        P("Tuft", "blob", "inc_pine_crown", (0, 0.42, 0), (0.22, 0.16, 0.22), detail=1, rough=0.3),
+    "inc_pine_sprout": M("a planted pine seed (Blender model): a thin stem with three tufts of needles, 0.5 m.", [
+        K("Sprout", "inc_pine_sprout", "inc_pine_crown"),
     ]),
-    "inc_pine_young": M("a young pine, 2 m: not yet to be felled, a small umbrella starting.", [
-        P("Trunk", "cylinder", "inc_pine_bark", size=(0.16, 1.7, 0.1), sides=7, bend=0.08),
-        P("Crown", "blob", "inc_pine_crown", (0, 1.8, 0), (0.95, 0.5, 0.95), detail=2, rough=0.3),
-        P("Crown Side", "blob", "inc_pine_crown", (0, 1.6, 0), (0.5, 0.35, 0.5), count=3, radius=0.6, detail=1, rough=0.3, jitter=0.3),
+    "inc_pine_young": M("a young pine, 2 m (Blender model): a thin bowed trunk, a small umbrella starting.", [
+        K("Young Pine", "inc_pine_young", "inc_pine_crown"),
     ]),
     "inc_hand": M("the player's hand in first person (instrucciones 6: a rigid piece, animated by curves): a forearm and a fist, origin at the wrist, the fist toward -Z.", [
         P("Forearm", "cylinder", "inc_skin", (0, 0, 0.32), (0.085, 0.36, 0.07), (90, 0, 0), sides=8),
@@ -33,9 +26,8 @@ MODELS = {
         P("Stump", "cylinder", "inc_pine_bark", size=(0.42, 0.38, 0.38), sides=9),
         P("Cut", "cylinder", "inc_wood", (0, 0.38, 0), (0.36, 0.02, 0.36), sides=9),
     ]),
-    "inc_log": M("one log of 1.4 m lying along Z, light end grain at both ends (a felled pine gives one).", [
-        P("Bark", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8),
-        P("Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8),
+    "inc_log": M("one log of 1.4 m lying along Z (Blender model): faceted bark, light end grain with a darker heart at both ends (a felled pine gives one).", [
+        K("Log", "inc_log", "inc_pine_bark"),
     ]),
     "inc_helper_bot": M("a small wooden automaton, 1.2 m: a barrel body on two cart wheels, a box head with one round copper eye, two plank arms reaching forward, a brass winding key on its back.", [
         P("Body", "cylinder", "inc_wood", (0, 0.35, 0), (0.5, 0.6, 0.5), sides=8),
@@ -46,31 +38,19 @@ MODELS = {
         P("Arm", "box", "inc_wood", (0, 0.72, 0.2), (0.08, 0.08, 0.42), count=2, layout="row", spacing=0.64),
         P("Key", "box", "inc_copper", (0, 0.85, -0.32), (0.04, 0.18, 0.14)),
     ]),
-    "inc_planer": M("a planing bench, 2.4 m: a long thick top on four legs, a stop block at one end, a wooden plane on it, a plank half planed and curls of shavings below.", [
-        P("Top", "box", "inc_wood", (0, 0.82, 0), (2.4, 0.12, 0.75)),
-        P("Leg", "box", "inc_pine_bark", (0, 0.38, 0), (0.12, 0.76, 0.12), count=4, layout="ring", radius=1.05),
-        P("Stop", "box", "inc_pine_bark", (-1.1, 0.95, 0), (0.12, 0.14, 0.6)),
-        P("Plank", "box", "inc_sand", (0.1, 0.92, 0.05), (1.6, 0.05, 0.28)),
-        P("Plane", "box", "inc_pine_bark", (0.5, 1.0, 0.05), (0.32, 0.1, 0.1)),
-        P("Blade", "box", "inc_iron", (0.5, 1.07, 0.05), (0.04, 0.06, 0.08)),
-        P("Shaving", "blob", "inc_sand", (0.3, 0.06, 0.3), (0.18, 0.06, 0.12), detail=1, rough=0.5, count=4, layout="scatter", radius=0.6),
+    "inc_planer": M("a planing bench, 2.4 m (Blender model): a long thick top on four squared legs with stretchers, a stop block, a plank half planed, a wooden plane and curls of shavings.", [
+        K("Planer", "inc_planer", "inc_wood"),
     ]),
     "inc_hand_saw": M("a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.", [
         P("Grip", "box", "inc_wood", (0, 0.06, 0.02), (0.05, 0.14, 0.12)),
         P("Blade", "box", "inc_tin", (0, 0.42, -0.01), (0.01, 0.62, 0.11)),
         P("Teeth", "box", "inc_iron", (0, 0.42, -0.07), (0.012, 0.62, 0.02)),
     ]),
-    "inc_nut_stone": M("the cracking stone: a flat limestone slab at knee height, a round hammer stone on it, a few cones and shells around.", [
-        P("Slab", "blob", "inc_stone_grey", (0, 0.25, 0), (1.3, 0.5, 0.9), detail=1, rough=0.15),
-        P("Hammer", "blob", "inc_flint", (0.3, 0.6, 0.1), (0.22, 0.16, 0.2), detail=1, rough=0.2),
-        P("Cone", "blob", "inc_pine_bark", (-0.3, 0.58, -0.1), (0.14, 0.18, 0.14), detail=1, rough=0.4, count=2, layout="row", spacing=0.22),
+    "inc_nut_stone": M("the cracking stone (Blender model): a flat limestone slab at knee height with a weathered table top, a round flint hammer stone on it, cones and shells around.", [
+        K("Nut Stone", "inc_nut_stone", "inc_limestone"),
     ]),
-    "inc_chute_hopper": M("the log chute's mouth: a slanted plank trough on two log trestles, its high end at the shelf, open toward the cove (local -Z).", [
-        P("Trough", "box", "inc_wood", (0, 0.75, -0.2), (0.9, 0.08, 2.0), (-12, 0, 0)),
-        P("Side", "box", "inc_wood", (0, 0.95, -0.2), (0.06, 0.35, 2.0), (-12, 0, 0), count=2, layout="row", spacing=0.85),
-        P("Trestle", "box", "inc_pine_bark", (0, 0.45, 0.6), (1.2, 0.9, 0.12), count=2, layout="row", spacing=0.0),
-        P("Leg", "cylinder", "inc_pine_bark", (0, 0, -0.9), (0.08, 0.55, 0.08), sides=6, count=2, layout="row", spacing=0.9),
-        P("Sign", "box", "inc_wood", (0.7, 1.3, 0.6), (0.5, 0.3, 0.04)),
+    "inc_chute_hopper": M("the log chute's mouth (Blender model): a slanted trough of boards closed at its high end on a log trestle at the shelf, open toward the cove (local -Z), a log waiting in it, a sign.", [
+        K("Chute", "inc_chute_hopper", "inc_wood"),
     ]),
     "inc_chute_segment": M("one 2 m piece of the log chute's trough, along Z, origin at its middle bottom.", [
         P("Bottom", "box", "inc_wood", (0, 0.04, 0), (0.8, 0.08, 2.05)),
@@ -80,36 +60,22 @@ MODELS = {
     "inc_cone": M("a pine cone, 12 cm.", [
         P("Cone", "blob", "inc_pine_bark", (0, 0.07, 0), (0.08, 0.11, 0.08), detail=1, rough=0.45),
     ]),
-    "inc_sell_box": M("the sell box (venta): a plank crate on short legs, its lid ajar, a post with a round copper sign of a coin, a small pile of coins on the lid.", [
-        P("Crate", "box", "inc_wood", (0, 0.45, 0), (1.1, 0.6, 0.8)),
-        P("Band", "box", "inc_pine_bark", (0, 0.45, 0), (1.12, 0.08, 0.82)),
-        P("Leg", "box", "inc_pine_bark", (0, 0.08, 0.32), (0.1, 0.16, 0.1), count=2, layout="row", spacing=0.9),
-        P("Leg Back", "box", "inc_pine_bark", (0, 0.08, -0.32), (0.1, 0.16, 0.1), count=2, layout="row", spacing=0.9),
-        P("Lid", "box", "inc_wood", (0, 0.8, -0.18), (1.1, 0.06, 0.5), (-18, 0, 0)),
-        P("Post", "cylinder", "inc_pine_bark", (0.65, 0, 0.3), (0.06, 1.55, 0.06), sides=6),
-        P("Sign", "cylinder", "inc_copper", (0.65, 1.45, 0.36), (0.26, 0.04, 0.26), (90, 0, 0), sides=12),
-        P("Coins", "cylinder", "inc_copper", (-0.25, 0.79, 0.15), (0.07, 0.02, 0.07), sides=8, count=3, layout="row", spacing=0.16),
+    "inc_sell_box": M("the sell box (venta, Blender model): a crate of boards on corner battens, its lid ajar, a post with a round copper sign of a coin, coins on the lid.", [
+        K("Sell Box", "inc_sell_box", "inc_wood"),
     ]),
-    "inc_olive": M("olive: short twisted trunk of two leaning cylinders, a silvery olive-green crown. Not felled. Footprint 3x3 m.", [
-        P("Trunk", "cylinder", "inc_pine_bark", size=(0.34, 1.4, 0.22), rot=(0, 0, -14), sides=8, bend=0.15),
-        P("Trunk Twist", "cylinder", "inc_pine_bark", (0.08, 0, 0.05), (0.24, 1.6, 0.14), (12, 40, 18), sides=7, bend=0.1),
-        P("Crown", "blob", "inc_olive", (0, 2.25, 0), (1.45, 0.85, 1.3), detail=2, rough=0.35),
-        P("Crown Side", "blob", "inc_olive", (0, 2.0, 0), (0.8, 0.6, 0.8), count=3, radius=0.95, detail=2, rough=0.35, jitter=0.4),
+    "inc_olive": M("olive (Blender model): a short gnarled bole splitting into three twisted limbs, a round clumpy silvery crown of faceted lumps. Not felled. Footprint 3x3 m.", [
+        K("Olive", "inc_olive", "inc_olive"),
     ]),
-    "inc_cypress": M("cypress: a tall narrow spindle of dark green, 6 m; it marks the important places (house, lighthouse).", [
-        P("Trunk", "cylinder", "inc_pine_bark", size=(0.2, 0.7, 0.16), sides=7),
-        P("Body", "blob", "inc_cypress", (0, 2.9, 0), (0.62, 2.5, 0.62), detail=2, rough=0.15),
-        P("Tip", "cylinder", "inc_cypress", (0, 4.6, 0), (0.62, 1.5, 0.0), sides=9),
+    "inc_cypress": M("cypress (Blender model): a tall narrow spindle of faceted dark green lumps, 6 m; it marks the important places (house, lighthouse).", [
+        K("Cypress", "inc_cypress", "inc_cypress"),
     ]),
     "inc_shrub": M("lentisk and esparto: a low olive-green blob and tufts of dry grass blades. Gives fibre.", [
         P("Bush", "blob", "inc_olive", (0, 0.22, 0), (0.6, 0.35, 0.5), detail=2, rough=0.35, flat=-0.4),
         P("Bush Side", "blob", "inc_olive", (0, 0.15, 0), (0.32, 0.25, 0.3), count=2, radius=0.5, detail=1, rough=0.3, flat=-0.4),
         P("Esparto", "blade", "inc_dry_grass", size=(0.09, 0.75, 0.3), count=12, layout="scatter", radius=0.75, jitter=0.6),
     ]),
-    "inc_rock": M("limestone outcrop: four flattened blobs stacked. Footprint 2x2 m.", [
-        P("Base", "blob", "inc_stone_grey", (0, 0.35, 0), (1.1, 0.6, 0.9), detail=2, rough=0.35),
-        P("Top", "blob", "inc_stone_grey", (0.2, 0.85, -0.1), (0.7, 0.45, 0.6), detail=2, rough=0.35),
-        P("Side", "blob", "inc_stone_grey", (0, 0.2, 0), (0.45, 0.3, 0.4), count=2, radius=1.0, detail=1, rough=0.3),
+    "inc_rock": M("limestone outcrop (Blender model): two angular blocks with weathered flat tops, the upper one tilted on the lower, broken stones at the foot. Footprint 2x2 m.", [
+        K("Rock", "inc_rock", "inc_stone_grey"),
     ]),
     "inc_cliff": M("a limestone cliff face: six flattened blobs stacked in steps, 3 m high. Footprint 4x3 m.", [
         P("Base", "blob", "inc_stone_grey", (0, 0.7, 0), (2.0, 0.9, 1.4), detail=2, rough=0.3, flat=-0.6),
@@ -120,26 +86,15 @@ MODELS = {
     "inc_pile_marker": M("the marked clearing where the first logs are dropped (GDD 8, 0:00-1:00): a ring of small stones on the ground. Footprint 2.4x2.4 m.", [
         P("Stones", "blob", "inc_limestone", (0, 0.06, 0), (0.14, 0.09, 0.12), count=12, radius=1.2, detail=1, rough=0.3),
     ]),
-    "inc_log_pile": M("the log pile: the pile is the counter in the world (3.5), one more log for every few (fill 0..1).", [
-        P("Log", "cylinder", "inc_pine_bark", (0, 0.15, -0.7), (0.3, 1.4, 0.28), (90, 0, 0), sides=8, count=12, layout="stack", columns=4, spacing=0.31, show=[0, 1], progressive=True),
-        P("Log Ends", "cylinder", "inc_wood", (0, 0.15, -0.71), (0.25, 1.42, 0.23), (90, 0, 0), sides=8, count=12, layout="stack", columns=4, spacing=0.31, show=[0, 1], progressive=True),
+    "inc_log_pile": M("the log pile: the pile is the counter in the world (3.5), one more log for every few (fill 0..1); each log is the Blender inc_log.", [
+        K("Log", "inc_log", "inc_pine_bark", count=12, layout="stack", columns=4, spacing=0.31, show=[0, 1], progressive=True),
     ], variants=1),
-    "inc_plank_pile": M("the plank pile on two bearers: it grows by layers of four planks (fill 0..1: five steps).", [
+    "inc_plank_pile": M("the plank pile on two bearers: it grows by layers of four planks (fill 0..1: five steps); each plank is the Blender inc_plank.", [
         P("Bearer", "box", "inc_pine_bark", (0, 0.05, -0.6), (1.1, 0.1, 0.1)),
         P("Bearer Back", "box", "inc_pine_bark", (0, 0.05, 0.6), (1.1, 0.1, 0.1)),
-    ] + [P("Planks %d" % (k + 1), "box", "inc_wood", (0, 0.12 + 0.045 * k, 0), (0.2, 0.04, 1.8), count=4, layout="row", spacing=0.23, show=[k / 5.0, 1]) for k in range(5)] + [
-    ], variants=1),
-    "inc_workbench": M("workbench (3.3): a plank top 1.8x0.8 m at 0.95 m on log legs, a shelf below, the saw and mallet resting on it; the log comes in on the left, the planks go out on the right.", [
-        P("Top", "box", "inc_wood", (0, 0.91, 0), (1.8, 0.08, 0.8)),
-        P("Leg Front", "cylinder", "inc_pine_bark", (0, 0, 0.3), (0.12, 0.87, 0.11), sides=7, count=2, layout="row", spacing=1.5),
-        P("Leg Back", "cylinder", "inc_pine_bark", (0, 0, -0.3), (0.12, 0.87, 0.11), sides=7, count=2, layout="row", spacing=1.5),
-        P("Shelf", "box", "inc_wood", (0, 0.25, 0), (1.55, 0.04, 0.6)),
-        P("Saw Blade", "box", "inc_iron", (0.15, 0.96, 0.18), (0.55, 0.01, 0.13), (0, 12, 0)),
-        P("Saw Handle", "box", "inc_pine_bark", (-0.17, 0.98, 0.25), (0.12, 0.04, 0.1), (0, 12, 0)),
-        P("Mallet Head", "box", "inc_wood", (0.3, 1.0, -0.2), (0.2, 0.09, 0.09)),
-        P("Mallet Handle", "cylinder", "inc_pine_bark", (0.3, 0.98, -0.2), (0.03, 0.32, 0.03), (90, 30, 0), sides=6),
-        P("Log In", "cylinder", "inc_pine_bark", (-0.5, 1.07, 0.0), (0.24, 0.9, 0.22), (0, 0, 90), sides=8),
-        P("Planks Out", "box", "inc_wood", (0.6, 0.29, 0), (0.5, 0.03, 0.2), count=3, layout="stack", columns=1, spacing=0.035),
+    ] + [K("Planks %d" % (k + 1), "inc_plank", "inc_wood", (0, 0.12 + 0.045 * k, 0), count=4, layout="row", spacing=0.23, show=[k / 5.0, 1]) for k in range(5)], variants=1),
+    "inc_workbench": M("workbench (3.3, Blender model): a top of three thick planks 1.8x0.8 m at 0.95 m on splayed trestle frames, a shelf of boards below, the frame saw and mallet resting on it; the log comes in on the left, the planks go out on the right.", [
+        K("Workbench", "inc_workbench", "inc_wood"),
     ]),
     "inc_sawhorse": M("saw bench (3.3): a sawhorse of two crossed pairs of legs, a beam and the log resting on it.", [
         P("Beam", "box", "inc_wood", (0, 0.8, 0), (2.0, 0.1, 0.12)),

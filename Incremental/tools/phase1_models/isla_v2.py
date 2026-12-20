@@ -6,13 +6,8 @@ import math
 from common import P, M, K, part, E
 
 MODELS = {
-    "inc_chute_run": M("one 2 m piece of the drawn chute's trough, along Z, origin at its middle bottom (plan-isla-referencia 1c): a deep plank "
-                       "channel with a rib at each end, no post of its own (the trestles under the joints reach the ground), so the pieces "
-                       "read as one continuous flume from afar.", [
-        P("Bottom", "box", "inc_wood", (0, 0.05, 0), (0.9, 0.1, 2.04)),
-        P("Side", "box", "inc_wood", (0, 0.27, 0), (0.09, 0.44, 2.04), count=2, layout="row", spacing=0.86),
-        P("Rib", "box", "inc_pine_bark", (0, 0.2, 0.96), (1.08, 0.5, 0.1)),
-        P("Rib End", "box", "inc_pine_bark", (0, 0.2, -0.96), (1.08, 0.5, 0.1)),
+    "inc_chute_run": M("one 2 m piece of the drawn chute's trough, along Z, origin at its middle bottom (Blender model): a channel of boards held by a U frame at each end, flush so the pieces read as one flume; no post (the trestles reach the ground).", [
+        K("Run", "inc_chute_run", "inc_wood"),
     ]),
     "inc_flume_run": M("one 2 m piece of the log flume's trough (hito 1 forest, hands.json flume), along Z, origin at its middle bottom: a plank "
                        "channel a little wider than the chute's with the stream's water running in it, a rib at each end; the trestles under it "
@@ -58,58 +53,29 @@ MODELS = {
         P("Floor", "cylinder", "inc_stone_grey", (0, 0, 0), (7.0, 0.06, 5.0), sides=14),
         P("Stone", "blob", "inc_stone_grey", (0, 0.04, 0), (0.4, 0.08, 0.35), count=8, layout="scatter", radius=3.0, detail=1, rough=0.3),
     ]),
-    "inc_fence": M("a rustic fence section, 2.4 m along X: two pine posts and two split rails.", [
-        P("Post", "cylinder", "inc_pine_bark", (0, 0, 0), (0.12, 0.95, 0.12), sides=6, count=2, layout="row", spacing=2.3),
-        P("Rail", "box", "inc_wood", (0, 0.42, 0), (2.4, 0.07, 0.05)),
-        P("Rail Top", "box", "inc_wood", (0, 0.78, 0), (2.4, 0.07, 0.05)),
+    "inc_fence": M("a rustic fence section, 2.4 m along X (Blender model): two irregular pine posts with chamfered tops and two crooked split rails.", [
+        K("Fence", "inc_fence", "inc_wood"),
     ]),
-    "inc_crates": M("a stack of wooden crates, 1.6 m: two side by side, one on top, iron-banded, a rope.", [
-        P("Crate", "box", "inc_wood", (0, 0.35, 0), (0.7, 0.7, 0.7), count=2, layout="row", spacing=0.78),
-        P("Band", "box", "inc_pine_bark", (0, 0.35, 0.36), (0.72, 0.08, 0.02), count=2, layout="row", spacing=0.78),
-        P("Top", "box", "inc_wood", (0.15, 1.02, 0), (0.62, 0.62, 0.62), (0, 15, 0)),
-        P("Top Band", "box", "inc_pine_bark", (0.15, 1.02, 0), (0.64, 0.08, 0.64), (0, 15, 0)),
+    "inc_crates": M("a stack of wooden crates, 1.4 m (Blender model): two side by side, one on top turned, boards with gaps on dark corner battens, board lids.", [
+        K("Crates", "inc_crates", "inc_wood"),
     ]),
-    "inc_barrels": M("three barrels: oak staves with iron hoops, one lying.", [
-        P("Barrel", "cylinder", "inc_wood", (0, 0, 0), (0.6, 0.85, 0.6), sides=10, count=2, layout="row", spacing=0.68),
-        P("Hoop", "cylinder", "inc_iron", (0, 0.15, 0), (0.63, 0.06, 0.63), sides=10, count=2, layout="row", spacing=0.68),
-        P("Hoop High", "cylinder", "inc_iron", (0, 0.66, 0), (0.63, 0.06, 0.63), sides=10, count=2, layout="row", spacing=0.68),
-        P("Lying", "cylinder", "inc_wood", (0.2, 0.3, 0.75), (0.56, 0.8, 0.56), (0, 0, 90), sides=10),
+    "inc_barrels": M("three barrels (Blender model): bellied staves each its own shade, iron hoops near each end, board lids; one lying.", [
+        K("Barrels", "inc_barrels", "inc_wood"),
     ]),
-    "inc_log_stack": M("a stack of pine logs, 3 m long along Z: four at the bottom, three on them, two stakes holding them.", [
-        P("Log", "cylinder", "inc_pine_bark", (0, 0.21, -1.5), (0.42, 3.0, 0.42), (90, 0, 0), sides=8, count=4, layout="row", spacing=0.44),
-        P("Log Top", "cylinder", "inc_pine_bark", (0, 0.58, -1.5), (0.42, 3.0, 0.42), (90, 0, 0), sides=8, count=3, layout="row", spacing=0.44),
-        P("End", "cylinder", "inc_wood", (0, 0.21, 1.5), (0.36, 0.02, 0.36), (90, 0, 0), sides=8, count=4, layout="row", spacing=0.44),
-        P("Stake", "box", "inc_pine_bark", (0, 0.5, 0), (0.08, 1.0, 0.08), count=2, layout="row", spacing=2.0),
+    "inc_log_stack": M("a stack of pine logs, 3 m long along Z (Blender model): four on the ground, three in their hollows, light end grain, two stakes.", [
+        K("Logs", "inc_log_stack", "inc_pine_bark"),
     ]),
-    "inc_plank_stack": M("a stack of sawn planks on two sleepers, 2.6 m along X.", [
-        P("Sleeper", "box", "inc_pine_bark", (0, 0.06, 0), (0.12, 0.12, 1.0), count=2, layout="row", spacing=1.8),
-        P("Planks", "box", "inc_wood", (0, 0.26, 0), (2.6, 0.28, 0.9)),
-        P("Planks Top", "box", "inc_wood", (0.1, 0.5, 0), (2.4, 0.2, 0.8), (0, 4, 0)),
-        P("Seam", "box", "inc_pine_bark", (0, 0.41, 0.46), (2.6, 0.02, 0.01), count=1),
+    "inc_plank_stack": M("a stack of sawn planks drying on two sleepers, 2.6 m along X (Blender model): loose planks in layers with stickers, the top ones shorter.", [
+        K("Planks", "inc_plank_stack", "inc_wood"),
     ]),
     "inc_work_shed": M("an open workshop shed, 5 x 4 m: squared posts on stone footings, braces, rafters, a roof of barrel tiles in courses, a half back wall of boards with a tool rack (Blender model).", [
         K("Shed", "inc_work_shed", "inc_wood"),
     ]),
-    "inc_sale_stall": M("the sale stall of the dock, 2.4 m: four posts, a striped canvas roof, a counter with a scale and a crate.", [
-        P("Post", "cylinder", "inc_pine_bark", (0, 0, 0.8), (0.12, 2.2, 0.12), sides=6, count=2, layout="row", spacing=2.2),
-        P("Post Back", "cylinder", "inc_pine_bark", (0, 0, -0.8), (0.12, 2.4, 0.12), sides=6, count=2, layout="row", spacing=2.2),
-        P("Canvas", "box", "inc_terracotta", (0, 2.35, 0), (2.6, 0.06, 2.0), (-8, 0, 0)),
-        P("Counter", "box", "inc_wood", (0, 0.5, 0.75), (2.2, 1.0, 0.4)),
-        P("Board", "box", "inc_lime", (0, 1.02, 0.75), (2.3, 0.05, 0.5)),
-        P("Crate", "box", "inc_wood", (0.6, 0.3, -0.4), (0.6, 0.6, 0.6)),
+    "inc_sale_stall": M("the sale stall of the dock, 2.4 m (Blender model): four squared posts, a striped awning of terracotta and lime with a pointed valance, a counter of boards with a balance scale, crates behind.", [
+        K("Stall", "inc_sale_stall", "inc_wood"),
     ]),
-    "inc_dock_long": M("the cove's dock, rooted on the sand and running 9 m out to sea along +X: a plank deck on pine posts, a bollard and rope at the sea end.", [
-        P("Deck", "box", "inc_wood", (4.2, 0.75, 0), (9.0, 0.12, 2.0)),
-        P("Seam", "box", "inc_pine_bark", (4.2, 0.815, 0), (0.05, 0.02, 2.0), count=8, layout="row", spacing=1.1),
-        P("Post", "cylinder", "inc_pine_bark", (4.2, -2.2, 0.9), (0.2, 3.0, 0.2), sides=6, count=5, layout="row", spacing=2.1),
-        P("Post Back", "cylinder", "inc_pine_bark", (4.2, -2.2, -0.9), (0.2, 3.0, 0.2), sides=6, count=5, layout="row", spacing=2.1),
-        P("Bollard", "cylinder", "inc_pine_bark", (8.3, 0.8, 0.7), (0.22, 0.45, 0.22), sides=6),
-        P("Rope", "blob", "inc_sand", (7.8, 0.9, 0.65), (0.4, 0.12, 0.4), detail=1, rough=0.2),
-        # the L head at the sea end, as in the reference (plan-isla-referencia 1c): a cross deck 4 m toward -Z on its own posts
-        P("Head", "box", "inc_wood", (7.7, 0.75, -2.9), (2.0, 0.12, 4.0)),
-        P("Head Post", "cylinder", "inc_pine_bark", (6.8, -2.2, -3.6), (0.2, 3.0, 0.2), sides=6),
-        P("Head Post Out", "cylinder", "inc_pine_bark", (8.6, -2.2, -3.6), (0.2, 3.0, 0.2), sides=6),
-        P("Head Bollard", "cylinder", "inc_pine_bark", (8.4, 0.8, -4.6), (0.22, 0.45, 0.22), sides=6),
+    "inc_dock_long": M("the cove's dock, rooted on the sand and running 9 m out to sea along +X (Blender model): deck boards across on stringers, round piles in pairs with cap beams, an L head at the sea end with its boards the other way, bollards with rope coils.", [
+        K("Dock", "inc_dock_long", "inc_wood"),
     ]),
     "inc_rails": M("mine rails, 6 m along Z: two iron rails on pine sleepers.", [
         P("Rail", "box", "inc_iron", (0, 0.12, 0), (0.06, 0.08, 6.0), count=2, layout="row", spacing=0.8),
@@ -129,18 +95,14 @@ MODELS = {
         P("Wheel 4", "cylinder", "inc_iron", (0.53, 0.2, -0.42), (0.36, 0.08, 0.36), (0, 0, 90), sides=8),
         P("Stone", "blob", "inc_limestone", (0, 0.95, 0), (0.7, 0.3, 1.0), detail=1, rough=0.4),
     ]),
-    "inc_stone_wall": M("a low dry-stone wall, 4 m along X: limestone stones laid in a row, a flat coping.", [
-        P("Stone", "blob", "inc_stone_grey", (0, 0.3, 0), (0.62, 0.6, 0.55), detail=1, rough=0.35, count=7, layout="row", spacing=0.58),
-        P("Coping", "box", "inc_stone_grey", (0, 0.62, 0), (4.0, 0.12, 0.5)),
+    "inc_stone_wall": M("a low dry-stone wall, 4 m along X (Blender model): three courses of irregular limestone stones laid dry and a row of flat coping stones.", [
+        K("Wall", "inc_stone_wall", "inc_stone_grey"),
     ]),
-    "inc_rock_mound": M("a mound of limestone boulders, ~5 m: a big rounded rock with others leaning on it.", [
-        P("Boulder", "blob", "inc_stone_grey", (0, 1.4, 0), (3.6, 2.8, 3.0), detail=2, rough=0.35),
-        P("Side", "blob", "inc_stone_grey", (0, 0.7, 0), (1.6, 1.4, 1.4), count=4, layout="ring", radius=2.2, detail=2, rough=0.35, jitter=0.4),
-        P("Stone", "blob", "inc_limestone", (0, 0.2, 0), (0.5, 0.4, 0.45), count=4, layout="scatter", radius=2.8, detail=1, rough=0.4),
+    "inc_rock_mound": M("a mound of limestone boulders, ~5 m (Blender model): a big angular boulder with a weathered top, four others leaning on it, broken stones round its foot.", [
+        K("Mound", "inc_rock_mound", "inc_stone_grey"),
     ]),
-    "inc_stone_rock": M("a limestone boulder, 1.4 m: a pale, rounded, cracked rock half sunk in the ground with two smaller stones at its foot.", [
-        P("Boulder", "blob", "inc_stone_grey", (0, 0.45, 0), (1.3, 0.95, 1.1), detail=2, rough=0.35),
-        P("Stone", "blob", "inc_stone_grey", (0.75, 0.12, 0.35), (0.38, 0.26, 0.32), detail=1, rough=0.4, count=2, layout="scatter", radius=0.5),
+    "inc_stone_rock": M("a limestone boulder, 1.4 m (Blender model): a pale block split by a crack, half sunk, two broken stones at its foot.", [
+        K("Boulder", "inc_stone_rock", "inc_stone_grey"),
     ]),
     "inc_dock": M("a small wooden dock, 7 m along X, 2 m wide: a plank deck 0.85 m up on two rows of log posts sunk in the sand and the water, a bollard with a rope coil at the sea end.", [
         P("Deck", "box", "inc_wood", (0, 0.85, 0), (7.0, 0.12, 2.0)),
@@ -150,14 +112,8 @@ MODELS = {
         P("Bollard", "cylinder", "inc_pine_bark", (3.1, 0.9, 0.7), (0.22, 0.45, 0.22), sides=6),
         P("Rope", "blob", "inc_sand", (2.6, 1.0, 0.65), (0.4, 0.12, 0.4), detail=1, rough=0.2),
     ]),
-    "inc_cave_mouth": M("a cave mouth set against the cliff, closed (3.5 v2): a dark arch in a limestone face, stones heaped in it, a plank arch. It reads at 20 m. Front toward +Z.", [
-        P("Face", "blob", "inc_stone_grey", (0, 1.6, -0.9), (2.6, 1.9, 1.2), detail=2, rough=0.3, flat=-0.5),
-        P("Dark", "blob", "inc_hollow", (0, 1.0, 0.05), (1.1, 1.15, 0.35), detail=2, rough=0.05),
-        P("Post", "box", "inc_wood", (-1.1, 1.05, 0.25), (0.18, 2.1, 0.18), count=1),
-        P("Post Right", "box", "inc_wood", (1.1, 1.05, 0.25), (0.18, 2.1, 0.18)),
-        P("Lintel", "box", "inc_wood", (0, 2.15, 0.25), (2.5, 0.2, 0.22)),
-        P("Stones", "blob", "inc_stone_grey", (0, 0.35, 0.3), (0.32, 0.3, 0.28), count=7, layout="scatter", radius=0.8, detail=1, rough=0.35, jitter=0.4),
-        P("Stones Top", "blob", "inc_stone_grey", (0, 1.0, 0.25), (0.28, 0.26, 0.24), count=3, layout="row", spacing=0.55, detail=1, rough=0.35),
+    "inc_cave_mouth": M("a closed mine mouth set against the cliff (3.5 v2, Blender model): angular limestone boulders heaped round a dark opening, a timber frame with a lintel and braces, stones piled in it. It reads at 20 m. Front toward +Z.", [
+        K("Cave", "inc_cave_mouth", "inc_stone_grey"),
     ]),
     "inc_rubble": M("the rockfall that closes a hito's pass: a heap of limestone blocks and boulders across the path, 4 m wide.", [
         P("Boulder", "blob", "inc_stone_grey", (0, 0.8, 0), (1.5, 1.0, 1.0), detail=2, rough=0.35),
@@ -171,14 +127,8 @@ MODELS = {
         P("Plate", "box", "inc_bronze", (0, 1.15, 0.22), (0.3, 0.36, 0.03)),
         P("Cap", "box", "inc_terracotta", (0, 1.65, 0), (0.52, 0.12, 0.52)),
     ]),
-    "inc_ruin_house": M("a fallen house of the old village: walls of limestone at uneven heights, no roof, a doorway, fallen tiles. 4x4 m.", [
-        P("Wall Back", "box", "inc_limestone", (0, 1.1, -1.9), (4.0, 2.2, 0.3)),
-        P("Wall Left", "box", "inc_limestone", (-1.85, 0.8, 0), (0.3, 1.6, 3.8)),
-        P("Wall Right", "box", "inc_lime", (1.85, 0.55, 0.2), (0.3, 1.1, 3.4)),
-        P("Wall Front", "box", "inc_lime", (-1.15, 0.9, 1.9), (1.7, 1.8, 0.3)),
-        P("Wall Front Right", "box", "inc_limestone", (1.35, 0.4, 1.9), (1.3, 0.8, 0.3)),
-        P("Fallen", "box", "inc_terracotta", (0, 0.06, 0), (0.4, 0.06, 0.25), count=6, layout="scatter", radius=1.4, jitter=0.6),
-        P("Rubble", "blob", "inc_limestone", (0.6, 0.25, 0.4), (0.7, 0.3, 0.6), detail=1, rough=0.35),
+    "inc_ruin_house": M("a fallen house of the old village (Blender model): walls of limestone blocks in courses broken off at uneven heights, patches of old whitewash, a doorway, a fallen beam, broken tiles and rubble. 4x4 m.", [
+        K("Ruin", "inc_ruin_house", "inc_limestone"),
     ]),
     "inc_ruin_lighthouse": M("the lighthouse in ruins on its rocks (v2 4.2): a limestone stump of ~6 m, broken at the top, its door, the keeper's fallen house beside it.", [
         P("Plinth", "cylinder", "inc_limestone", (0, 0, 0), (4.6, 0.6, 4.4), sides=14),
@@ -190,12 +140,8 @@ MODELS = {
         P("Keeper Wall Side", "box", "inc_limestone", (4.6, 0.5, 0.4), (0.25, 1.0, 2.2)),
         P("Lens Shard", "box", "inc_turquoise", (-1.6, 0.1, 1.4), (0.3, 0.05, 0.25), count=3, layout="scatter", radius=0.6),
     ]),
-    "inc_well": M("the village well: a round limestone kerb, a dark mouth, two posts and a beam with a pulley.", [
-        P("Kerb", "cylinder", "inc_limestone", (0, 0, 0), (1.5, 0.8, 1.5), sides=14),
-        P("Mouth", "cylinder", "inc_hollow", (0, 0.79, 0), (1.15, 0.02, 1.15), sides=14),
-        P("Post", "box", "inc_pine_bark", (0, 1.2, 0), (0.12, 1.6, 0.12), count=2, layout="row", spacing=1.5),
-        P("Beam", "box", "inc_pine_bark", (0, 2.0, 0), (1.7, 0.12, 0.12)),
-        P("Pulley", "cylinder", "inc_iron", (0, 1.85, -0.05), (0.25, 0.1, 0.25), (90, 0, 0), sides=10),
+    "inc_well": M("the village well (Blender model): a round kerb of limestone blocks, a dark mouth, two log posts and a beam with a wooden pulley, the rope and a bucket.", [
+        K("Well", "inc_well", "inc_limestone"),
     ]),
     "inc_bench_top": M("the bench of the top (v2 4.3): a slab of limestone on two stones, a plank back, looking at the sea.", [
         P("Stone", "box", "inc_limestone", (0, 0.2, 0), (0.35, 0.4, 0.45), count=2, layout="row", spacing=1.3),

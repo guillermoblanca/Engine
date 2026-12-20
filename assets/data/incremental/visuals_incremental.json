@@ -36,28 +36,21 @@
     },
     "models": {
       "inc_pine": {
-        "note": "stone pine (pino pinonero): a leaning trunk of 5 m with presence, two branches, a thick umbrella crown (a wide top and a ring of lobes under it). Footprint 1x1 m, origin at the base.",
+        "note": "stone pine (pino pinonero, Blender model): a leaning bowed trunk with faceted bark, three branches opening under a flat umbrella crown of faceted lumps in shades of the crown green. Footprint 1x1 m, origin at the base.",
         "parts": [
-          {"name": "Trunk", "shape": "cylinder", "rot": [0, 0, 8], "size": [0.55, 5.0, 0.32], "material": "inc_pine_bark", "sides": 10, "bend": 0.12},
-          {"name": "Branch", "shape": "cylinder", "pos": [-0.55, 3.8, 0], "rot": [0, 0, 40], "size": [0.2, 1.6, 0.1], "material": "inc_pine_bark", "sides": 7},
-          {"name": "Branch Back", "shape": "cylinder", "pos": [-0.6, 4.0, 0], "rot": [35, 0, -25], "size": [0.16, 1.3, 0.08], "material": "inc_pine_bark", "sides": 7},
-          {"name": "Crown", "shape": "blob", "pos": [-0.75, 5.35, 0], "size": [2.7, 0.95, 2.6], "material": "inc_pine_crown", "detail": 2, "rough": 0.25},
-          {"name": "Crown Side", "shape": "blob", "pos": [-0.75, 5.0, 0], "size": [1.5, 0.75, 1.5], "material": "inc_pine_crown", "count": 5, "radius": 1.9, "detail": 2, "rough": 0.3, "jitter": 0.4}
+          {"name": "Pine", "shape": "model", "size": [1, 1, 1], "material": "inc_pine_crown", "model": "models/incremental/inc_pine.glb"}
         ]
       },
       "inc_pine_sprout": {
-        "note": "a planted pine seed: a thin stem with a tuft of needles, 0.5 m.",
+        "note": "a planted pine seed (Blender model): a thin stem with three tufts of needles, 0.5 m.",
         "parts": [
-          {"name": "Stem", "shape": "cylinder", "size": [0.05, 0.4, 0.03], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Tuft", "shape": "blob", "pos": [0, 0.42, 0], "size": [0.22, 0.16, 0.22], "material": "inc_pine_crown", "detail": 1, "rough": 0.3}
+          {"name": "Sprout", "shape": "model", "size": [1, 1, 1], "material": "inc_pine_crown", "model": "models/incremental/inc_pine_sprout.glb"}
         ]
       },
       "inc_pine_young": {
-        "note": "a young pine, 2 m: not yet to be felled, a small umbrella starting.",
+        "note": "a young pine, 2 m (Blender model): a thin bowed trunk, a small umbrella starting.",
         "parts": [
-          {"name": "Trunk", "shape": "cylinder", "size": [0.16, 1.7, 0.1], "material": "inc_pine_bark", "sides": 7, "bend": 0.08},
-          {"name": "Crown", "shape": "blob", "pos": [0, 1.8, 0], "size": [0.95, 0.5, 0.95], "material": "inc_pine_crown", "detail": 2, "rough": 0.3},
-          {"name": "Crown Side", "shape": "blob", "pos": [0, 1.6, 0], "size": [0.5, 0.35, 0.5], "material": "inc_pine_crown", "count": 3, "radius": 0.6, "detail": 1, "rough": 0.3, "jitter": 0.3}
+          {"name": "Young Pine", "shape": "model", "size": [1, 1, 1], "material": "inc_pine_crown", "model": "models/incremental/inc_pine_young.glb"}
         ]
       },
       "inc_hand": {
@@ -88,10 +81,9 @@
         ]
       },
       "inc_log": {
-        "note": "one log of 1.4 m lying along Z, light end grain at both ends (a felled pine gives one).",
+        "note": "one log of 1.4 m lying along Z (Blender model): faceted bark, light end grain with a darker heart at both ends (a felled pine gives one).",
         "parts": [
-          {"name": "Bark", "shape": "cylinder", "pos": [0, 0.15, -0.7], "rot": [90, 0, 0], "size": [0.3, 1.4, 0.28], "material": "inc_pine_bark", "sides": 8},
-          {"name": "Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8}
+          {"name": "Log", "shape": "model", "size": [1, 1, 1], "material": "inc_pine_bark", "model": "models/incremental/inc_log.glb"}
         ]
       },
       "inc_helper_bot": {
@@ -107,15 +99,9 @@
         ]
       },
       "inc_planer": {
-        "note": "a planing bench, 2.4 m: a long thick top on four legs, a stop block at one end, a wooden plane on it, a plank half planed and curls of shavings below.",
+        "note": "a planing bench, 2.4 m (Blender model): a long thick top on four squared legs with stretchers, a stop block, a plank half planed, a wooden plane and curls of shavings.",
         "parts": [
-          {"name": "Top", "shape": "box", "pos": [0, 0.82, 0], "size": [2.4, 0.12, 0.75], "material": "inc_wood"},
-          {"name": "Leg", "shape": "box", "pos": [0, 0.38, 0], "size": [0.12, 0.76, 0.12], "material": "inc_pine_bark", "count": 4, "layout": "ring", "radius": 1.05},
-          {"name": "Stop", "shape": "box", "pos": [-1.1, 0.95, 0], "size": [0.12, 0.14, 0.6], "material": "inc_pine_bark"},
-          {"name": "Plank", "shape": "box", "pos": [0.1, 0.92, 0.05], "size": [1.6, 0.05, 0.28], "material": "inc_sand"},
-          {"name": "Plane", "shape": "box", "pos": [0.5, 1.0, 0.05], "size": [0.32, 0.1, 0.1], "material": "inc_pine_bark"},
-          {"name": "Blade", "shape": "box", "pos": [0.5, 1.07, 0.05], "size": [0.04, 0.06, 0.08], "material": "inc_iron"},
-          {"name": "Shaving", "shape": "blob", "pos": [0.3, 0.06, 0.3], "size": [0.18, 0.06, 0.12], "material": "inc_sand", "detail": 1, "rough": 0.5, "count": 4, "layout": "scatter", "radius": 0.6}
+          {"name": "Planer", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_planer.glb"}
         ]
       },
       "inc_hand_saw": {
@@ -127,21 +113,15 @@
         ]
       },
       "inc_nut_stone": {
-        "note": "the cracking stone: a flat limestone slab at knee height, a round hammer stone on it, a few cones and shells around.",
+        "note": "the cracking stone (Blender model): a flat limestone slab at knee height with a weathered table top, a round flint hammer stone on it, cones and shells around.",
         "parts": [
-          {"name": "Slab", "shape": "blob", "pos": [0, 0.25, 0], "size": [1.3, 0.5, 0.9], "material": "inc_stone_grey", "detail": 1, "rough": 0.15},
-          {"name": "Hammer", "shape": "blob", "pos": [0.3, 0.6, 0.1], "size": [0.22, 0.16, 0.2], "material": "inc_flint", "detail": 1, "rough": 0.2},
-          {"name": "Cone", "shape": "blob", "pos": [-0.3, 0.58, -0.1], "size": [0.14, 0.18, 0.14], "material": "inc_pine_bark", "detail": 1, "rough": 0.4, "count": 2, "layout": "row", "spacing": 0.22}
+          {"name": "Nut Stone", "shape": "model", "size": [1, 1, 1], "material": "inc_limestone", "model": "models/incremental/inc_nut_stone.glb"}
         ]
       },
       "inc_chute_hopper": {
-        "note": "the log chute's mouth: a slanted plank trough on two log trestles, its high end at the shelf, open toward the cove (local -Z).",
+        "note": "the log chute's mouth (Blender model): a slanted trough of boards closed at its high end on a log trestle at the shelf, open toward the cove (local -Z), a log waiting in it, a sign.",
         "parts": [
-          {"name": "Trough", "shape": "box", "pos": [0, 0.75, -0.2], "rot": [-12, 0, 0], "size": [0.9, 0.08, 2.0], "material": "inc_wood"},
-          {"name": "Side", "shape": "box", "pos": [0, 0.95, -0.2], "rot": [-12, 0, 0], "size": [0.06, 0.35, 2.0], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.85},
-          {"name": "Trestle", "shape": "box", "pos": [0, 0.45, 0.6], "size": [1.2, 0.9, 0.12], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.0},
-          {"name": "Leg", "shape": "cylinder", "pos": [0, 0, -0.9], "size": [0.08, 0.55, 0.08], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 0.9},
-          {"name": "Sign", "shape": "box", "pos": [0.7, 1.3, 0.6], "size": [0.5, 0.3, 0.04], "material": "inc_wood"}
+          {"name": "Chute", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_chute_hopper.glb"}
         ]
       },
       "inc_chute_segment": {
@@ -159,33 +139,21 @@
         ]
       },
       "inc_sell_box": {
-        "note": "the sell box (venta): a plank crate on short legs, its lid ajar, a post with a round copper sign of a coin, a small pile of coins on the lid.",
+        "note": "the sell box (venta, Blender model): a crate of boards on corner battens, its lid ajar, a post with a round copper sign of a coin, coins on the lid.",
         "parts": [
-          {"name": "Crate", "shape": "box", "pos": [0, 0.45, 0], "size": [1.1, 0.6, 0.8], "material": "inc_wood"},
-          {"name": "Band", "shape": "box", "pos": [0, 0.45, 0], "size": [1.12, 0.08, 0.82], "material": "inc_pine_bark"},
-          {"name": "Leg", "shape": "box", "pos": [0, 0.08, 0.32], "size": [0.1, 0.16, 0.1], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.9},
-          {"name": "Leg Back", "shape": "box", "pos": [0, 0.08, -0.32], "size": [0.1, 0.16, 0.1], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.9},
-          {"name": "Lid", "shape": "box", "pos": [0, 0.8, -0.18], "rot": [-18, 0, 0], "size": [1.1, 0.06, 0.5], "material": "inc_wood"},
-          {"name": "Post", "shape": "cylinder", "pos": [0.65, 0, 0.3], "size": [0.06, 1.55, 0.06], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Sign", "shape": "cylinder", "pos": [0.65, 1.45, 0.36], "rot": [90, 0, 0], "size": [0.26, 0.04, 0.26], "material": "inc_copper", "sides": 12},
-          {"name": "Coins", "shape": "cylinder", "pos": [-0.25, 0.79, 0.15], "size": [0.07, 0.02, 0.07], "material": "inc_copper", "sides": 8, "count": 3, "layout": "row", "spacing": 0.16}
+          {"name": "Sell Box", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_sell_box.glb"}
         ]
       },
       "inc_olive": {
-        "note": "olive: short twisted trunk of two leaning cylinders, a silvery olive-green crown. Not felled. Footprint 3x3 m.",
+        "note": "olive (Blender model): a short gnarled bole splitting into three twisted limbs, a round clumpy silvery crown of faceted lumps. Not felled. Footprint 3x3 m.",
         "parts": [
-          {"name": "Trunk", "shape": "cylinder", "rot": [0, 0, -14], "size": [0.34, 1.4, 0.22], "material": "inc_pine_bark", "sides": 8, "bend": 0.15},
-          {"name": "Trunk Twist", "shape": "cylinder", "pos": [0.08, 0, 0.05], "rot": [12, 40, 18], "size": [0.24, 1.6, 0.14], "material": "inc_pine_bark", "sides": 7, "bend": 0.1},
-          {"name": "Crown", "shape": "blob", "pos": [0, 2.25, 0], "size": [1.45, 0.85, 1.3], "material": "inc_olive", "detail": 2, "rough": 0.35},
-          {"name": "Crown Side", "shape": "blob", "pos": [0, 2.0, 0], "size": [0.8, 0.6, 0.8], "material": "inc_olive", "count": 3, "radius": 0.95, "detail": 2, "rough": 0.35, "jitter": 0.4}
+          {"name": "Olive", "shape": "model", "size": [1, 1, 1], "material": "inc_olive", "model": "models/incremental/inc_olive.glb"}
         ]
       },
       "inc_cypress": {
-        "note": "cypress: a tall narrow spindle of dark green, 6 m; it marks the important places (house, lighthouse).",
+        "note": "cypress (Blender model): a tall narrow spindle of faceted dark green lumps, 6 m; it marks the important places (house, lighthouse).",
         "parts": [
-          {"name": "Trunk", "shape": "cylinder", "size": [0.2, 0.7, 0.16], "material": "inc_pine_bark", "sides": 7},
-          {"name": "Body", "shape": "blob", "pos": [0, 2.9, 0], "size": [0.62, 2.5, 0.62], "material": "inc_cypress", "detail": 2, "rough": 0.15},
-          {"name": "Tip", "shape": "cylinder", "pos": [0, 4.6, 0], "size": [0.62, 1.5, 0.0], "material": "inc_cypress", "sides": 9}
+          {"name": "Cypress", "shape": "model", "size": [1, 1, 1], "material": "inc_cypress", "model": "models/incremental/inc_cypress.glb"}
         ]
       },
       "inc_shrub": {
@@ -197,11 +165,9 @@
         ]
       },
       "inc_rock": {
-        "note": "limestone outcrop: four flattened blobs stacked. Footprint 2x2 m.",
+        "note": "limestone outcrop (Blender model): two angular blocks with weathered flat tops, the upper one tilted on the lower, broken stones at the foot. Footprint 2x2 m.",
         "parts": [
-          {"name": "Base", "shape": "blob", "pos": [0, 0.35, 0], "size": [1.1, 0.6, 0.9], "material": "inc_stone_grey", "detail": 2, "rough": 0.35},
-          {"name": "Top", "shape": "blob", "pos": [0.2, 0.85, -0.1], "size": [0.7, 0.45, 0.6], "material": "inc_stone_grey", "detail": 2, "rough": 0.35},
-          {"name": "Side", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.45, 0.3, 0.4], "material": "inc_stone_grey", "count": 2, "radius": 1.0, "detail": 1, "rough": 0.3}
+          {"name": "Rock", "shape": "model", "size": [1, 1, 1], "material": "inc_stone_grey", "model": "models/incremental/inc_rock.glb"}
         ]
       },
       "inc_cliff": {
@@ -220,39 +186,29 @@
         ]
       },
       "inc_log_pile": {
-        "note": "the log pile: the pile is the counter in the world (3.5), one more log for every few (fill 0..1).",
+        "note": "the log pile: the pile is the counter in the world (3.5), one more log for every few (fill 0..1); each log is the Blender inc_log.",
         "variants": 1,
         "parts": [
-          {"name": "Log", "shape": "cylinder", "pos": [0, 0.15, -0.7], "rot": [90, 0, 0], "size": [0.3, 1.4, 0.28], "material": "inc_pine_bark", "sides": 8, "count": 12, "layout": "stack", "columns": 4, "spacing": 0.31, "show": [0, 1], "progressive": true},
-          {"name": "Log Ends", "shape": "cylinder", "pos": [0, 0.15, -0.71], "rot": [90, 0, 0], "size": [0.25, 1.42, 0.23], "material": "inc_wood", "sides": 8, "count": 12, "layout": "stack", "columns": 4, "spacing": 0.31, "show": [0, 1], "progressive": true}
+          {"name": "Log", "shape": "model", "size": [1, 1, 1], "material": "inc_pine_bark", "model": "models/incremental/inc_log.glb", "count": 12, "layout": "stack", "columns": 4, "spacing": 0.31, "show": [0, 1], "progressive": true}
         ]
       },
       "inc_plank_pile": {
-        "note": "the plank pile on two bearers: it grows by layers of four planks (fill 0..1: five steps).",
+        "note": "the plank pile on two bearers: it grows by layers of four planks (fill 0..1: five steps); each plank is the Blender inc_plank.",
         "variants": 1,
         "parts": [
           {"name": "Bearer", "shape": "box", "pos": [0, 0.05, -0.6], "size": [1.1, 0.1, 0.1], "material": "inc_pine_bark"},
           {"name": "Bearer Back", "shape": "box", "pos": [0, 0.05, 0.6], "size": [1.1, 0.1, 0.1], "material": "inc_pine_bark"},
-          {"name": "Planks 1", "shape": "box", "pos": [0, 0.12, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.0, 1]},
-          {"name": "Planks 2", "shape": "box", "pos": [0, 0.165, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.2, 1]},
-          {"name": "Planks 3", "shape": "box", "pos": [0, 0.21, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.4, 1]},
-          {"name": "Planks 4", "shape": "box", "pos": [0, 0.255, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.6, 1]},
-          {"name": "Planks 5", "shape": "box", "pos": [0, 0.3, 0], "size": [0.2, 0.04, 1.8], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.8, 1]}
+          {"name": "Planks 1", "shape": "model", "pos": [0, 0.12, 0], "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_plank.glb", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.0, 1]},
+          {"name": "Planks 2", "shape": "model", "pos": [0, 0.165, 0], "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_plank.glb", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.2, 1]},
+          {"name": "Planks 3", "shape": "model", "pos": [0, 0.21, 0], "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_plank.glb", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.4, 1]},
+          {"name": "Planks 4", "shape": "model", "pos": [0, 0.255, 0], "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_plank.glb", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.6, 1]},
+          {"name": "Planks 5", "shape": "model", "pos": [0, 0.3, 0], "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_plank.glb", "count": 4, "layout": "row", "spacing": 0.23, "show": [0.8, 1]}
         ]
       },
       "inc_workbench": {
-        "note": "workbench (3.3): a plank top 1.8x0.8 m at 0.95 m on log legs, a shelf below, the saw and mallet resting on it; the log comes in on the left, the planks go out on the right.",
+        "note": "workbench (3.3, Blender model): a top of three thick planks 1.8x0.8 m at 0.95 m on splayed trestle frames, a shelf of boards below, the frame saw and mallet resting on it; the log comes in on the left, the planks go out on the right.",
         "parts": [
-          {"name": "Top", "shape": "box", "pos": [0, 0.91, 0], "size": [1.8, 0.08, 0.8], "material": "inc_wood"},
-          {"name": "Leg Front", "shape": "cylinder", "pos": [0, 0, 0.3], "size": [0.12, 0.87, 0.11], "material": "inc_pine_bark", "sides": 7, "count": 2, "layout": "row", "spacing": 1.5},
-          {"name": "Leg Back", "shape": "cylinder", "pos": [0, 0, -0.3], "size": [0.12, 0.87, 0.11], "material": "inc_pine_bark", "sides": 7, "count": 2, "layout": "row", "spacing": 1.5},
-          {"name": "Shelf", "shape": "box", "pos": [0, 0.25, 0], "size": [1.55, 0.04, 0.6], "material": "inc_wood"},
-          {"name": "Saw Blade", "shape": "box", "pos": [0.15, 0.96, 0.18], "rot": [0, 12, 0], "size": [0.55, 0.01, 0.13], "material": "inc_iron"},
-          {"name": "Saw Handle", "shape": "box", "pos": [-0.17, 0.98, 0.25], "rot": [0, 12, 0], "size": [0.12, 0.04, 0.1], "material": "inc_pine_bark"},
-          {"name": "Mallet Head", "shape": "box", "pos": [0.3, 1.0, -0.2], "size": [0.2, 0.09, 0.09], "material": "inc_wood"},
-          {"name": "Mallet Handle", "shape": "cylinder", "pos": [0.3, 0.98, -0.2], "rot": [90, 30, 0], "size": [0.03, 0.32, 0.03], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Log In", "shape": "cylinder", "pos": [-0.5, 1.07, 0.0], "rot": [0, 0, 90], "size": [0.24, 0.9, 0.22], "material": "inc_pine_bark", "sides": 8},
-          {"name": "Planks Out", "shape": "box", "pos": [0.6, 0.29, 0], "size": [0.5, 0.03, 0.2], "material": "inc_wood", "count": 3, "layout": "stack", "columns": 1, "spacing": 0.035}
+          {"name": "Workbench", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_workbench.glb"}
         ]
       },
       "inc_sawhorse": {
@@ -804,15 +760,9 @@
         ]
       },
       "inc_boat": {
-        "note": "the fishing boat moored at the pier: a tapered hull of planks (boxes), its thwart, an oar. Built on its waterline.",
+        "note": "the cove's rowing boat (Blender model): a curved clinker hull, blue strakes lapped one over another, a wooden gunwale and inside, two thwarts and an oar. Built on its waterline.",
         "parts": [
-          {"name": "Bottom", "shape": "box", "pos": [0, -0.12, 0], "size": [0.9, 0.1, 3.4], "material": "inc_wood"},
-          {"name": "Side", "shape": "box", "pos": [0.5, 0.1, 0], "size": [0.08, 0.45, 3.2], "material": "inc_shutter"},
-          {"name": "Side Other", "shape": "box", "pos": [-0.5, 0.1, 0], "size": [0.08, 0.45, 3.2], "material": "inc_shutter"},
-          {"name": "Bow", "shape": "box", "pos": [0, 0.12, 1.75], "rot": [0, 45, 0], "size": [0.7, 0.5, 0.35], "material": "inc_shutter"},
-          {"name": "Stern", "shape": "box", "pos": [0, 0.1, -1.6], "size": [1.0, 0.45, 0.08], "material": "inc_shutter"},
-          {"name": "Thwart", "shape": "box", "pos": [0, 0.2, 0], "size": [0.95, 0.05, 0.25], "material": "inc_wood"},
-          {"name": "Oar", "shape": "box", "pos": [0.2, 0.28, -0.3], "rot": [0, 10, 0], "size": [0.06, 0.04, 2.0], "material": "inc_wood"}
+          {"name": "Boat", "shape": "model", "size": [1, 1, 1], "material": "inc_shutter", "model": "models/incremental/inc_boat.glb"}
         ]
       },
       "inc_house_branches": {
@@ -825,16 +775,9 @@
         ]
       },
       "inc_house_wood": {
-        "note": "house, phase 2 (3.5): walls of planks on a log frame, a gable roof of planks, the door.",
+        "note": "house, phase 2 (3.5, Blender model): board walls on a frame of squared posts over a plinth of limestone blocks, a gable roof of barrel tiles with a stone chimney, a plank door with a stone step, a window with open blue shutters.",
         "parts": [
-          {"name": "Walls", "shape": "box", "pos": [0, 1.15, 0], "size": [4.0, 2.3, 4.0], "material": "inc_wood"},
-          {"name": "Corner", "shape": "cylinder", "pos": [0, 0, 2.0], "size": [0.22, 2.4, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 4.0},
-          {"name": "Corner Back", "shape": "cylinder", "pos": [0, 0, -2.0], "size": [0.22, 2.4, 0.2], "material": "inc_pine_bark", "sides": 8, "count": 2, "layout": "row", "spacing": 4.0},
-          {"name": "Roof Left", "shape": "box", "pos": [-1.1, 2.95, 0], "rot": [0, 0, 30], "size": [2.6, 0.08, 4.6], "material": "inc_pine_bark"},
-          {"name": "Roof Right", "shape": "box", "pos": [1.1, 2.95, 0], "rot": [0, 0, -30], "size": [2.6, 0.08, 4.6], "material": "inc_pine_bark"},
-          {"name": "Gable", "shape": "box", "pos": [0, 2.6, 0], "size": [2.8, 0.7, 3.9], "material": "inc_wood"},
-          {"name": "Door", "shape": "box", "pos": [0, 1.05, 2.01], "size": [0.9, 2.1, 0.04], "material": "inc_hollow"},
-          {"name": "Seam", "shape": "box", "pos": [0, 1.15, 2.01], "size": [0.03, 2.3, 0.02], "material": "inc_pine_bark", "count": 4, "layout": "row", "spacing": 0.9}
+          {"name": "House", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_house_wood.glb"}
         ]
       },
       "inc_house_adobe": {
@@ -882,13 +825,9 @@
         ]
       },
       "inc_wheelbarrow": {
-        "note": "wheelbarrow (3.6, age 2): a tray of planks on one wheel at the front, two handles, two legs.",
+        "note": "wheelbarrow (3.6, age 2, Blender model): a splayed tray of boards on two shafts, two legs, a spoked wooden wheel with an iron tyre, a heap of clay.",
         "parts": [
-          {"name": "Tray", "shape": "box", "pos": [0, 0.55, -0.05], "size": [0.7, 0.3, 0.9], "material": "inc_wood"},
-          {"name": "Load", "shape": "blob", "pos": [0, 0.72, -0.05], "size": [0.3, 0.1, 0.38], "material": "inc_clay", "detail": 1, "rough": 0.3},
-          {"name": "Handle", "shape": "box", "pos": [0.25, 0.5, -0.65], "rot": [-12, 0, 0], "size": [0.05, 0.05, 1.3], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.5},
-          {"name": "Leg", "shape": "box", "pos": [0.25, 0.22, -0.55], "size": [0.05, 0.44, 0.05], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.5},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0.04, 0.22, 0.55], "rot": [0, 0, 90], "size": [0.44, 0.08, 0.44], "material": "inc_pine_bark", "sides": 12}
+          {"name": "Wheelbarrow", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_wheelbarrow.glb"}
         ]
       },
       "inc_cart": {
@@ -1132,12 +1071,9 @@
         ]
       },
       "inc_chute_run": {
-        "note": "one 2 m piece of the drawn chute's trough, along Z, origin at its middle bottom (plan-isla-referencia 1c): a deep plank channel with a rib at each end, no post of its own (the trestles under the joints reach the ground), so the pieces read as one continuous flume from afar.",
+        "note": "one 2 m piece of the drawn chute's trough, along Z, origin at its middle bottom (Blender model): a channel of boards held by a U frame at each end, flush so the pieces read as one flume; no post (the trestles reach the ground).",
         "parts": [
-          {"name": "Bottom", "shape": "box", "pos": [0, 0.05, 0], "size": [0.9, 0.1, 2.04], "material": "inc_wood"},
-          {"name": "Side", "shape": "box", "pos": [0, 0.27, 0], "size": [0.09, 0.44, 2.04], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.86},
-          {"name": "Rib", "shape": "box", "pos": [0, 0.2, 0.96], "size": [1.08, 0.5, 0.1], "material": "inc_pine_bark"},
-          {"name": "Rib End", "shape": "box", "pos": [0, 0.2, -0.96], "size": [1.08, 0.5, 0.1], "material": "inc_pine_bark"}
+          {"name": "Run", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_chute_run.glb"}
         ]
       },
       "inc_flume_run": {
@@ -1198,47 +1134,33 @@
         ]
       },
       "inc_fence": {
-        "note": "a rustic fence section, 2.4 m along X: two pine posts and two split rails.",
+        "note": "a rustic fence section, 2.4 m along X (Blender model): two irregular pine posts with chamfered tops and two crooked split rails.",
         "parts": [
-          {"name": "Post", "shape": "cylinder", "size": [0.12, 0.95, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.3},
-          {"name": "Rail", "shape": "box", "pos": [0, 0.42, 0], "size": [2.4, 0.07, 0.05], "material": "inc_wood"},
-          {"name": "Rail Top", "shape": "box", "pos": [0, 0.78, 0], "size": [2.4, 0.07, 0.05], "material": "inc_wood"}
+          {"name": "Fence", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_fence.glb"}
         ]
       },
       "inc_crates": {
-        "note": "a stack of wooden crates, 1.6 m: two side by side, one on top, iron-banded, a rope.",
+        "note": "a stack of wooden crates, 1.4 m (Blender model): two side by side, one on top turned, boards with gaps on dark corner battens, board lids.",
         "parts": [
-          {"name": "Crate", "shape": "box", "pos": [0, 0.35, 0], "size": [0.7, 0.7, 0.7], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.78},
-          {"name": "Band", "shape": "box", "pos": [0, 0.35, 0.36], "size": [0.72, 0.08, 0.02], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 0.78},
-          {"name": "Top", "shape": "box", "pos": [0.15, 1.02, 0], "rot": [0, 15, 0], "size": [0.62, 0.62, 0.62], "material": "inc_wood"},
-          {"name": "Top Band", "shape": "box", "pos": [0.15, 1.02, 0], "rot": [0, 15, 0], "size": [0.64, 0.08, 0.64], "material": "inc_pine_bark"}
+          {"name": "Crates", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_crates.glb"}
         ]
       },
       "inc_barrels": {
-        "note": "three barrels: oak staves with iron hoops, one lying.",
+        "note": "three barrels (Blender model): bellied staves each its own shade, iron hoops near each end, board lids; one lying.",
         "parts": [
-          {"name": "Barrel", "shape": "cylinder", "size": [0.6, 0.85, 0.6], "material": "inc_wood", "sides": 10, "count": 2, "layout": "row", "spacing": 0.68},
-          {"name": "Hoop", "shape": "cylinder", "pos": [0, 0.15, 0], "size": [0.63, 0.06, 0.63], "material": "inc_iron", "sides": 10, "count": 2, "layout": "row", "spacing": 0.68},
-          {"name": "Hoop High", "shape": "cylinder", "pos": [0, 0.66, 0], "size": [0.63, 0.06, 0.63], "material": "inc_iron", "sides": 10, "count": 2, "layout": "row", "spacing": 0.68},
-          {"name": "Lying", "shape": "cylinder", "pos": [0.2, 0.3, 0.75], "rot": [0, 0, 90], "size": [0.56, 0.8, 0.56], "material": "inc_wood", "sides": 10}
+          {"name": "Barrels", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_barrels.glb"}
         ]
       },
       "inc_log_stack": {
-        "note": "a stack of pine logs, 3 m long along Z: four at the bottom, three on them, two stakes holding them.",
+        "note": "a stack of pine logs, 3 m long along Z (Blender model): four on the ground, three in their hollows, light end grain, two stakes.",
         "parts": [
-          {"name": "Log", "shape": "cylinder", "pos": [0, 0.21, -1.5], "rot": [90, 0, 0], "size": [0.42, 3.0, 0.42], "material": "inc_pine_bark", "sides": 8, "count": 4, "layout": "row", "spacing": 0.44},
-          {"name": "Log Top", "shape": "cylinder", "pos": [0, 0.58, -1.5], "rot": [90, 0, 0], "size": [0.42, 3.0, 0.42], "material": "inc_pine_bark", "sides": 8, "count": 3, "layout": "row", "spacing": 0.44},
-          {"name": "End", "shape": "cylinder", "pos": [0, 0.21, 1.5], "rot": [90, 0, 0], "size": [0.36, 0.02, 0.36], "material": "inc_wood", "sides": 8, "count": 4, "layout": "row", "spacing": 0.44},
-          {"name": "Stake", "shape": "box", "pos": [0, 0.5, 0], "size": [0.08, 1.0, 0.08], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 2.0}
+          {"name": "Logs", "shape": "model", "size": [1, 1, 1], "material": "inc_pine_bark", "model": "models/incremental/inc_log_stack.glb"}
         ]
       },
       "inc_plank_stack": {
-        "note": "a stack of sawn planks on two sleepers, 2.6 m along X.",
+        "note": "a stack of sawn planks drying on two sleepers, 2.6 m along X (Blender model): loose planks in layers with stickers, the top ones shorter.",
         "parts": [
-          {"name": "Sleeper", "shape": "box", "pos": [0, 0.06, 0], "size": [0.12, 0.12, 1.0], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.8},
-          {"name": "Planks", "shape": "box", "pos": [0, 0.26, 0], "size": [2.6, 0.28, 0.9], "material": "inc_wood"},
-          {"name": "Planks Top", "shape": "box", "pos": [0.1, 0.5, 0], "rot": [0, 4, 0], "size": [2.4, 0.2, 0.8], "material": "inc_wood"},
-          {"name": "Seam", "shape": "box", "pos": [0, 0.41, 0.46], "size": [2.6, 0.02, 0.01], "material": "inc_pine_bark", "count": 1}
+          {"name": "Planks", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_plank_stack.glb"}
         ]
       },
       "inc_work_shed": {
@@ -1248,29 +1170,15 @@
         ]
       },
       "inc_sale_stall": {
-        "note": "the sale stall of the dock, 2.4 m: four posts, a striped canvas roof, a counter with a scale and a crate.",
+        "note": "the sale stall of the dock, 2.4 m (Blender model): four squared posts, a striped awning of terracotta and lime with a pointed valance, a counter of boards with a balance scale, crates behind.",
         "parts": [
-          {"name": "Post", "shape": "cylinder", "pos": [0, 0, 0.8], "size": [0.12, 2.2, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.2},
-          {"name": "Post Back", "shape": "cylinder", "pos": [0, 0, -0.8], "size": [0.12, 2.4, 0.12], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 2.2},
-          {"name": "Canvas", "shape": "box", "pos": [0, 2.35, 0], "rot": [-8, 0, 0], "size": [2.6, 0.06, 2.0], "material": "inc_terracotta"},
-          {"name": "Counter", "shape": "box", "pos": [0, 0.5, 0.75], "size": [2.2, 1.0, 0.4], "material": "inc_wood"},
-          {"name": "Board", "shape": "box", "pos": [0, 1.02, 0.75], "size": [2.3, 0.05, 0.5], "material": "inc_lime"},
-          {"name": "Crate", "shape": "box", "pos": [0.6, 0.3, -0.4], "size": [0.6, 0.6, 0.6], "material": "inc_wood"}
+          {"name": "Stall", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_sale_stall.glb"}
         ]
       },
       "inc_dock_long": {
-        "note": "the cove's dock, rooted on the sand and running 9 m out to sea along +X: a plank deck on pine posts, a bollard and rope at the sea end.",
+        "note": "the cove's dock, rooted on the sand and running 9 m out to sea along +X (Blender model): deck boards across on stringers, round piles in pairs with cap beams, an L head at the sea end with its boards the other way, bollards with rope coils.",
         "parts": [
-          {"name": "Deck", "shape": "box", "pos": [4.2, 0.75, 0], "size": [9.0, 0.12, 2.0], "material": "inc_wood"},
-          {"name": "Seam", "shape": "box", "pos": [4.2, 0.815, 0], "size": [0.05, 0.02, 2.0], "material": "inc_pine_bark", "count": 8, "layout": "row", "spacing": 1.1},
-          {"name": "Post", "shape": "cylinder", "pos": [4.2, -2.2, 0.9], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 2.1},
-          {"name": "Post Back", "shape": "cylinder", "pos": [4.2, -2.2, -0.9], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 5, "layout": "row", "spacing": 2.1},
-          {"name": "Bollard", "shape": "cylinder", "pos": [8.3, 0.8, 0.7], "size": [0.22, 0.45, 0.22], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Rope", "shape": "blob", "pos": [7.8, 0.9, 0.65], "size": [0.4, 0.12, 0.4], "material": "inc_sand", "detail": 1, "rough": 0.2},
-          {"name": "Head", "shape": "box", "pos": [7.7, 0.75, -2.9], "size": [2.0, 0.12, 4.0], "material": "inc_wood"},
-          {"name": "Head Post", "shape": "cylinder", "pos": [6.8, -2.2, -3.6], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Head Post Out", "shape": "cylinder", "pos": [8.6, -2.2, -3.6], "size": [0.2, 3.0, 0.2], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Head Bollard", "shape": "cylinder", "pos": [8.4, 0.8, -4.6], "size": [0.22, 0.45, 0.22], "material": "inc_pine_bark", "sides": 6}
+          {"name": "Dock", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_dock_long.glb"}
         ]
       },
       "inc_rails": {
@@ -1298,25 +1206,21 @@
         ]
       },
       "inc_stone_wall": {
-        "note": "a low dry-stone wall, 4 m along X: limestone stones laid in a row, a flat coping.",
+        "note": "a low dry-stone wall, 4 m along X (Blender model): three courses of irregular limestone stones laid dry and a row of flat coping stones.",
         "parts": [
-          {"name": "Stone", "shape": "blob", "pos": [0, 0.3, 0], "size": [0.62, 0.6, 0.55], "material": "inc_stone_grey", "detail": 1, "rough": 0.35, "count": 7, "layout": "row", "spacing": 0.58},
-          {"name": "Coping", "shape": "box", "pos": [0, 0.62, 0], "size": [4.0, 0.12, 0.5], "material": "inc_stone_grey"}
+          {"name": "Wall", "shape": "model", "size": [1, 1, 1], "material": "inc_stone_grey", "model": "models/incremental/inc_stone_wall.glb"}
         ]
       },
       "inc_rock_mound": {
-        "note": "a mound of limestone boulders, ~5 m: a big rounded rock with others leaning on it.",
+        "note": "a mound of limestone boulders, ~5 m (Blender model): a big angular boulder with a weathered top, four others leaning on it, broken stones round its foot.",
         "parts": [
-          {"name": "Boulder", "shape": "blob", "pos": [0, 1.4, 0], "size": [3.6, 2.8, 3.0], "material": "inc_stone_grey", "detail": 2, "rough": 0.35},
-          {"name": "Side", "shape": "blob", "pos": [0, 0.7, 0], "size": [1.6, 1.4, 1.4], "material": "inc_stone_grey", "count": 4, "layout": "ring", "radius": 2.2, "detail": 2, "rough": 0.35, "jitter": 0.4},
-          {"name": "Stone", "shape": "blob", "pos": [0, 0.2, 0], "size": [0.5, 0.4, 0.45], "material": "inc_limestone", "count": 4, "layout": "scatter", "radius": 2.8, "detail": 1, "rough": 0.4}
+          {"name": "Mound", "shape": "model", "size": [1, 1, 1], "material": "inc_stone_grey", "model": "models/incremental/inc_rock_mound.glb"}
         ]
       },
       "inc_stone_rock": {
-        "note": "a limestone boulder, 1.4 m: a pale, rounded, cracked rock half sunk in the ground with two smaller stones at its foot.",
+        "note": "a limestone boulder, 1.4 m (Blender model): a pale block split by a crack, half sunk, two broken stones at its foot.",
         "parts": [
-          {"name": "Boulder", "shape": "blob", "pos": [0, 0.45, 0], "size": [1.3, 0.95, 1.1], "material": "inc_stone_grey", "detail": 2, "rough": 0.35},
-          {"name": "Stone", "shape": "blob", "pos": [0.75, 0.12, 0.35], "size": [0.38, 0.26, 0.32], "material": "inc_stone_grey", "detail": 1, "rough": 0.4, "count": 2, "layout": "scatter", "radius": 0.5}
+          {"name": "Boulder", "shape": "model", "size": [1, 1, 1], "material": "inc_stone_grey", "model": "models/incremental/inc_stone_rock.glb"}
         ]
       },
       "inc_dock": {
@@ -1331,15 +1235,9 @@
         ]
       },
       "inc_cave_mouth": {
-        "note": "a cave mouth set against the cliff, closed (3.5 v2): a dark arch in a limestone face, stones heaped in it, a plank arch. It reads at 20 m. Front toward +Z.",
+        "note": "a closed mine mouth set against the cliff (3.5 v2, Blender model): angular limestone boulders heaped round a dark opening, a timber frame with a lintel and braces, stones piled in it. It reads at 20 m. Front toward +Z.",
         "parts": [
-          {"name": "Face", "shape": "blob", "pos": [0, 1.6, -0.9], "size": [2.6, 1.9, 1.2], "material": "inc_stone_grey", "detail": 2, "rough": 0.3, "flat": -0.5},
-          {"name": "Dark", "shape": "blob", "pos": [0, 1.0, 0.05], "size": [1.1, 1.15, 0.35], "material": "inc_hollow", "detail": 2, "rough": 0.05},
-          {"name": "Post", "shape": "box", "pos": [-1.1, 1.05, 0.25], "size": [0.18, 2.1, 0.18], "material": "inc_wood", "count": 1},
-          {"name": "Post Right", "shape": "box", "pos": [1.1, 1.05, 0.25], "size": [0.18, 2.1, 0.18], "material": "inc_wood"},
-          {"name": "Lintel", "shape": "box", "pos": [0, 2.15, 0.25], "size": [2.5, 0.2, 0.22], "material": "inc_wood"},
-          {"name": "Stones", "shape": "blob", "pos": [0, 0.35, 0.3], "size": [0.32, 0.3, 0.28], "material": "inc_stone_grey", "count": 7, "layout": "scatter", "radius": 0.8, "detail": 1, "rough": 0.35, "jitter": 0.4},
-          {"name": "Stones Top", "shape": "blob", "pos": [0, 1.0, 0.25], "size": [0.28, 0.26, 0.24], "material": "inc_stone_grey", "count": 3, "layout": "row", "spacing": 0.55, "detail": 1, "rough": 0.35}
+          {"name": "Cave", "shape": "model", "size": [1, 1, 1], "material": "inc_stone_grey", "model": "models/incremental/inc_cave_mouth.glb"}
         ]
       },
       "inc_rubble": {
@@ -1361,15 +1259,9 @@
         ]
       },
       "inc_ruin_house": {
-        "note": "a fallen house of the old village: walls of limestone at uneven heights, no roof, a doorway, fallen tiles. 4x4 m.",
+        "note": "a fallen house of the old village (Blender model): walls of limestone blocks in courses broken off at uneven heights, patches of old whitewash, a doorway, a fallen beam, broken tiles and rubble. 4x4 m.",
         "parts": [
-          {"name": "Wall Back", "shape": "box", "pos": [0, 1.1, -1.9], "size": [4.0, 2.2, 0.3], "material": "inc_limestone"},
-          {"name": "Wall Left", "shape": "box", "pos": [-1.85, 0.8, 0], "size": [0.3, 1.6, 3.8], "material": "inc_limestone"},
-          {"name": "Wall Right", "shape": "box", "pos": [1.85, 0.55, 0.2], "size": [0.3, 1.1, 3.4], "material": "inc_lime"},
-          {"name": "Wall Front", "shape": "box", "pos": [-1.15, 0.9, 1.9], "size": [1.7, 1.8, 0.3], "material": "inc_lime"},
-          {"name": "Wall Front Right", "shape": "box", "pos": [1.35, 0.4, 1.9], "size": [1.3, 0.8, 0.3], "material": "inc_limestone"},
-          {"name": "Fallen", "shape": "box", "pos": [0, 0.06, 0], "size": [0.4, 0.06, 0.25], "material": "inc_terracotta", "count": 6, "layout": "scatter", "radius": 1.4, "jitter": 0.6},
-          {"name": "Rubble", "shape": "blob", "pos": [0.6, 0.25, 0.4], "size": [0.7, 0.3, 0.6], "material": "inc_limestone", "detail": 1, "rough": 0.35}
+          {"name": "Ruin", "shape": "model", "size": [1, 1, 1], "material": "inc_limestone", "model": "models/incremental/inc_ruin_house.glb"}
         ]
       },
       "inc_ruin_lighthouse": {
@@ -1386,13 +1278,9 @@
         ]
       },
       "inc_well": {
-        "note": "the village well: a round limestone kerb, a dark mouth, two posts and a beam with a pulley.",
+        "note": "the village well (Blender model): a round kerb of limestone blocks, a dark mouth, two log posts and a beam with a wooden pulley, the rope and a bucket.",
         "parts": [
-          {"name": "Kerb", "shape": "cylinder", "size": [1.5, 0.8, 1.5], "material": "inc_limestone", "sides": 14},
-          {"name": "Mouth", "shape": "cylinder", "pos": [0, 0.79, 0], "size": [1.15, 0.02, 1.15], "material": "inc_hollow", "sides": 14},
-          {"name": "Post", "shape": "box", "pos": [0, 1.2, 0], "size": [0.12, 1.6, 0.12], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.5},
-          {"name": "Beam", "shape": "box", "pos": [0, 2.0, 0], "size": [1.7, 0.12, 0.12], "material": "inc_pine_bark"},
-          {"name": "Pulley", "shape": "cylinder", "pos": [0, 1.85, -0.05], "rot": [90, 0, 0], "size": [0.25, 0.1, 0.25], "material": "inc_iron", "sides": 10}
+          {"name": "Well", "shape": "model", "size": [1, 1, 1], "material": "inc_limestone", "model": "models/incremental/inc_well.glb"}
         ]
       },
       "inc_bench_top": {

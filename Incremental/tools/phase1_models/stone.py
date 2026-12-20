@@ -1,6 +1,6 @@
 # The stone (bronze) age and the buildings that tell the ages (diseno-elementos.md 3.2-3.6): the quarry, the tin vein, the block pile, the
 # quarry crane, the short belt, the wheat harvester, the pier (goal), the house in its five materials, the wheelbarrow and the cart.
-from common import P, M, part, E
+from common import P, M, K, part, E
 from copper import vein
 
 MODELS = {
@@ -73,14 +73,8 @@ MODELS = {
         P("Rail Post", "box", "inc_pine_bark", (-0.85, 0.78, 3.0), (0.06, 0.45, 0.06), count=1),
         P("Net", "box", "inc_dry_grass", (-0.85, 0.8, 3.0), (0.02, 0.4, 2.6)),
     ]),
-    "inc_boat": M("the fishing boat moored at the pier: a tapered hull of planks (boxes), its thwart, an oar. Built on its waterline.", [
-        P("Bottom", "box", "inc_wood", (0, -0.12, 0), (0.9, 0.1, 3.4)),
-        P("Side", "box", "inc_shutter", (0.5, 0.1, 0), (0.08, 0.45, 3.2)),
-        P("Side Other", "box", "inc_shutter", (-0.5, 0.1, 0), (0.08, 0.45, 3.2)),
-        P("Bow", "box", "inc_shutter", (0, 0.12, 1.75), (0.7, 0.5, 0.35), (0, 45, 0)),
-        P("Stern", "box", "inc_shutter", (0, 0.1, -1.6), (1.0, 0.45, 0.08)),
-        P("Thwart", "box", "inc_wood", (0, 0.2, 0), (0.95, 0.05, 0.25)),
-        P("Oar", "box", "inc_wood", (0.2, 0.28, -0.3), (0.06, 0.04, 2.0), (0, 10, 0)),
+    "inc_boat": M("the cove's rowing boat (Blender model): a curved clinker hull, blue strakes lapped one over another, a wooden gunwale and inside, two thwarts and an oar. Built on its waterline.", [
+        K("Boat", "inc_boat", "inc_shutter"),
     ]),
     "inc_house_branches": M("house, phase 1 (3.5): a cone of branches and dry grass over a ring of stones, the dark doorway.", [
         P("Cone", "cylinder", "inc_dry_grass", (0, 0.15, 0), (3.4, 2.8, 0.15), sides=10),
@@ -88,15 +82,8 @@ MODELS = {
         P("Door", "box", "inc_hollow", (0, 0.65, 1.38), (0.75, 1.3, 0.35), (-20, 0, 0)),
         P("Stones", "blob", "inc_limestone", (0, 0.08, 0), (0.22, 0.14, 0.2), count=10, layout="ring", radius=1.75, detail=1, rough=0.3),
     ]),
-    "inc_house_wood": M("house, phase 2 (3.5): walls of planks on a log frame, a gable roof of planks, the door.", [
-        P("Walls", "box", "inc_wood", (0, 1.15, 0), (4.0, 2.3, 4.0)),
-        P("Corner", "cylinder", "inc_pine_bark", (0, 0, 2.0), (0.22, 2.4, 0.2), sides=8, count=2, layout="row", spacing=4.0),
-        P("Corner Back", "cylinder", "inc_pine_bark", (0, 0, -2.0), (0.22, 2.4, 0.2), sides=8, count=2, layout="row", spacing=4.0),
-        P("Roof Left", "box", "inc_pine_bark", (-1.1, 2.95, 0), (2.6, 0.08, 4.6), (0, 0, 30)),
-        P("Roof Right", "box", "inc_pine_bark", (1.1, 2.95, 0), (2.6, 0.08, 4.6), (0, 0, -30)),
-        P("Gable", "box", "inc_wood", (0, 2.6, 0), (2.8, 0.7, 3.9)),
-        P("Door", "box", "inc_hollow", (0, 1.05, 2.01), (0.9, 2.1, 0.04)),
-        P("Seam", "box", "inc_pine_bark", (0, 1.15, 2.01), (0.03, 2.3, 0.02), count=4, layout="row", spacing=0.9),
+    "inc_house_wood": M("house, phase 2 (3.5, Blender model): board walls on a frame of squared posts over a plinth of limestone blocks, a gable roof of barrel tiles with a stone chimney, a plank door with a stone step, a window with open blue shutters.", [
+        K("House", "inc_house_wood", "inc_wood"),
     ]),
     "inc_house_adobe": M("house, phase 3 (3.5): thick adobe walls, a flat roof on beams whose ends show, the door and one window.", [
         P("Walls", "box", "inc_clay", (0, 1.2, 0), (4.2, 2.4, 4.2)),
@@ -133,12 +120,8 @@ MODELS = {
         P("Shutter", "box", "inc_shutter", (-1.2, 2.9, 2.12), (0.25, 0.7, 0.05), count=4, layout="row", spacing=0.8),
         P("Lintel", "box", "inc_lime", (0, 2.68, 2.13), (1.2, 0.12, 0.05)),
     ]),
-    "inc_wheelbarrow": M("wheelbarrow (3.6, age 2): a tray of planks on one wheel at the front, two handles, two legs.", [
-        P("Tray", "box", "inc_wood", (0, 0.55, -0.05), (0.7, 0.3, 0.9)),
-        P("Load", "blob", "inc_clay", (0, 0.72, -0.05), (0.3, 0.1, 0.38), detail=1, rough=0.3),
-        P("Handle", "box", "inc_pine_bark", (0.25, 0.5, -0.65), (0.05, 0.05, 1.3), (-12, 0, 0), count=2, layout="row", spacing=0.5),
-        P("Leg", "box", "inc_pine_bark", (0.25, 0.22, -0.55), (0.05, 0.44, 0.05), count=2, layout="row", spacing=0.5),
-        P("Wheel", "cylinder", "inc_pine_bark", (0.04, 0.22, 0.55), (0.44, 0.08, 0.44), (0, 0, 90), sides=12),
+    "inc_wheelbarrow": M("wheelbarrow (3.6, age 2, Blender model): a splayed tray of boards on two shafts, two legs, a spoked wooden wheel with an iron tyre, a heap of clay.", [
+        K("Wheelbarrow", "inc_wheelbarrow", "inc_wood"),
     ]),
     "inc_cart": M("cart (3.6, age 4): a bed of planks with low sides on an axle, the shafts in front; it carries a load of blocks.", [
         P("Bed", "box", "inc_wood", (0, 0.85, 0), (1.4, 0.1, 2.4)),
