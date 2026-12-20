@@ -126,7 +126,9 @@ namespace GB::Incremental
 		float PrestigeBase = 1.0f, PrestigeK = 0.25f, PrestigeCoinsDivisor = 1000.0f;
 		float OfflineMaxHours = 8.0f, OfflineRate = 0.6f;
 		float AutosaveSeconds = 30.0f;
-		std::map<std::string, int> Carry;
+		// the one load (propuesta-piedra-y-tala.md 2b): the arms take CarryCapacity of weight; a resource without a weight is never carried
+		int CarryCapacity = 6;
+		std::map<std::string, int> CarryWeight;
 		// the sell box (propuesta-bucle-monedas.md 1): coins for wood from the first minute
 		std::string SaleElement;
 		std::map<std::string, int> SalePrices;   // resource -> coins each
@@ -193,7 +195,7 @@ namespace GB::Incremental
 		int RequiresLevel = 1;
 		glm::vec2 Pos{ 0.0f };               // its place in the graph, node units from the hand (x right, y down)
 		bool Keystone = false;               // a big node at a branch's end
-		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, carryLog, carryPlank, seed, grow, sale
+		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, load, seed, grow, sale
 	};
 
 	// A perk tree (hands.json perks.trees): Lenador's (Tool "", always open) or a tool's (open once the tool is made).

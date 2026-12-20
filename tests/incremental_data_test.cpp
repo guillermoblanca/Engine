@@ -108,7 +108,7 @@ int GBTest_incremental_data(int argc, char** argv)
 
 	// instrucciones 2026-12-18 section 4: the five hitos and their prices
 	Expect(content.Econ.Hitos.size() == 5, "five hitos");
-	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("plank") && h->Cost.at("plank") == 90, "hito 1 costs 90 planks");
+	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("plank") && h->Cost.at("plank") == 225, "hito 1 costs 225 planks");
 	if (const Hito* h = content.FindHito("hito5")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 20000 && h->Cost.count("block") && h->Cost.at("block") == 30, "hito 5 costs 20000 coins and 30 blocks");
 
 	// GDD 6.1: cost of the n-th repeatable unit and the prestige multiplier

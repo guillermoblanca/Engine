@@ -258,7 +258,11 @@ namespace GB::Incremental
 				ec.OfflineRate = o->value("rate", 0.6f);
 			}
 			ec.AutosaveSeconds = j.value("autosaveSeconds", 30.0f);
-			if (const auto c = j.find("carry"); c != j.end()) ec.Carry = ReadCounts(*c);
+			if (const auto c = j.find("carry"); c != j.end() && c->is_object())
+			{
+				ec.CarryCapacity = c->value("capacity", 6);
+				if (const auto w = c->find("weight"); w != c->end()) ec.CarryWeight = ReadCounts(*w);
+			}
 			if (const auto s = j.find("sale"); s != j.end() && s->is_object())
 			{
 				ec.SaleElement = s->value("element", "");
@@ -653,7 +657,7 @@ namespace GB::Incremental
 		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
 		if (h.Recipes.empty()) return "hands.json: the mill needs its recipes";
 		for (const Hands::Recipe& r : h.Recipes)
-			if (!FindElement(r.Station) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.Seconds <= 0.0f)
+			if (!FindElement(r.Station) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.Seconds < 0.0f)
 				return "hands.json: recipe at " + r.Station + " needs a known station, an input, an output, a count and its seconds";
 		for (const Goal& g : Econ.Goals)
 			if (!g.Follows.empty() && (!Econ.FindGoal(g.Follows) || !Econ.FindGoal(g.Follows)->Placed)) return "economy.json: goal " + g.Id + " follows " + g.Follows + ", not a placed goal";
@@ -662,7 +666,7 @@ namespace GB::Incremental
 				return "hands.json: auto recipe of " + r.Goal + " needs a known goal, an input, an output and its seconds";
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
-		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "carryLog", "carryPlank", "seed", "grow", "sale", "haul", "autoPlant",
+		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "load", "seed", "grow", "sale", "haul", "autoPlant",
 			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "bigDamage", "critPower", "critFell", "double", "nutSale", "logChance",
 			"smallCones", "sawPlanks", "beatPower", "streakBonus",
 			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry", "luckyCoin", "fortune", "golden" };
@@ -758,6 +762,12 @@ namespace GB::Incremental
 				if (coins < 1) return "economy.json: " + res + " sells for nothing";
 			for (const Economy::SaleItem& it : Econ.SaleItems)
 				if (!Econ.SalePrices.count(it.Resource) || it.PerUse < 0) return "economy.json: the box takes " + it.Resource + ", which has no price";
+		}
+		// the one load: logs and planks are carried, and a log must fit in empty arms
+		{
+			const auto w = [&](const std::string& r) { const auto it = Econ.CarryWeight.find(r); return it == Econ.CarryWeight.end() ? 0 : it->second; };
+			if (w(Hand.CutResource) < 1 || w(Hand.CutOutput) < 1 || Econ.CarryCapacity < w(Hand.CutResource))
+				return "economy.json: carry needs a weight for " + Hand.CutResource + " and " + Hand.CutOutput + ", and a capacity that takes one " + Hand.CutResource;
 		}
 		return "";
 	}

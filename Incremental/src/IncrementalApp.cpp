@@ -281,7 +281,7 @@ protected:
 		}
 
 		// instrucciones 2026-12-18 section 1: walking 4.0, running 6.5, carrying 3.2 m/s (the load slows the run too)
-		const bool carrying = m_Game.CarriedLogs > 0;
+		const bool carrying = m_Game.Carrying();   // the one load: logs, planks or stones
 		const HandStats stats = m_Game.Stats();   // Paso ligero and Espalda firme
 		m_Player.Config.WalkSpeed = carrying ? stats.Carry : stats.Walk;
 		m_Player.Config.RunSpeed = carrying ? stats.Carry : stats.Run;
@@ -556,6 +556,12 @@ private:
 			g.CarriedLogs = 1;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "axe"; g.CarriedLogs = 0; }
 		}
+		else if (state == "stone")
+		{
+			// the one load (propuesta-piedra-y-tala.md): a log and three stones fill the arms; the boulder says the load is full
+			g.CarriedLogs = 1;
+			g.Carried["stone"] = 3;
+		}
 		else if (state == "bench" || state == "panel" || state == "graph" || state == "tools" || state == "lumberjack" || state == "perks" || state == "sawtab" || state == "chainsawtab" || state == "botstab" || state == "lucktab")
 		{
 			for (size_t i = 0; i < g.Sites.size() && i < 2; ++i) { g.Sites[i].Built = true; g.Sites[i].Delivered = g.Sites[i].Target->Amount; }
@@ -568,11 +574,8 @@ private:
 			if (state != "bench") m_Panel = true;
 			if (state == "bench")
 			{
-				// the workbench's menu open, a few logs in the queue (plan-bucle-base A3)
-				g.Queue(m_Content.Hand.CutOutput, 3);
-				g.Lines[m_Content.Hand.CutOutput].Progress = 0.4f;
-				m_CraftSite = 0;
-				SetCursorCaptured(false);
+				// the planks at a click (Guille 2026-12-20): logs on the pile and in the arms, the workbench says what E cuts
+				g.CarriedLogs = 2;
 			}
 			if (state == "perks") { m_PanelTab = 0; m_PerkFocus = "light_step"; g.PerkLevel["light_step"] = 2; g.Stock["coin"] = 30; }
 			if (state == "lumberjack") { m_PanelTab = 0; m_PerkFocus = "woodcutter"; g.PerkLevel["light_step"] = 2; g.Stock["coin"] = 30; }
@@ -1015,7 +1018,7 @@ private:
 		frame[0] = glm::vec4(r, 0.0f);
 		frame[1] = glm::vec4(u, 0.0f);
 		frame[2] = glm::vec4(-f, 0.0f);
-		const float bob = m_Game.CarriedLogs > 0 ? -0.08f : 0.0f;
+		const float bob = m_Game.Carrying() ? -0.08f : 0.0f;
 		frame[3] = glm::vec4(EyePosition() + r * 0.24f + u * (-0.27f + bob) + f * 0.42f, 1.0f);
 
 		// the swing: from raised (rest) down through the strike and back
@@ -1237,7 +1240,9 @@ private:
 			consider(Target::Kind::Pile, static_cast<int>(i), m_Piles[i].Position + glm::vec3(0.0f, 0.5f, 0.0f), 0.8f);
 		for (const auto& [hito, at] : m_Pillars)
 			if (hito >= 0) consider(Target::Kind::Hito, hito, at + glm::vec3(0.0f, 1.0f, 0.0f), 0.5f);
-		for (size_t i = 0; i < m_Placed.size(); ++i)
+		// the scenery is named only when nothing usable is in sight (the shed over the workbench took its E, 2026-12-20)
+		const bool usable = m_Target.What != Target::Kind::None;
+		for (size_t i = 0; i < m_Placed.size() && !usable; ++i)
 		{
 			const PlacedElement& n = m_Placed[i];
 			if (n.Def->Height * n.Scale < 0.3f) continue;   // the ground's dressing (earth, cobbles, rails) is not looked at
@@ -1371,8 +1376,20 @@ private:
 				PlaySound("step_stone", 0.7f, 1.0f);
 				return;
 			}
-			if (g.Sites[static_cast<size_t>(t.Index)].Built && m_Content.Hand.FindRecipe(g.Sites[static_cast<size_t>(t.Index)].Def->Id))
+			if (const Hands::Recipe* rc = g.Sites[static_cast<size_t>(t.Index)].Built ? m_Content.Hand.FindRecipe(g.Sites[static_cast<size_t>(t.Index)].Def->Id) : nullptr)
 			{
+				// a recipe without seconds is done at a press (Guille 2026-12-20: the planks at a click); the others keep their menu
+				if (rc->Seconds <= 0.0f)
+				{
+					const int before = g.Count(rc->Output);
+					if (g.Queue(rc->Output, -1) > 0)
+					{
+						const int made = g.Count(rc->Output) - before;
+						AddFloater("+" + std::to_string(made) + " " + ResourceName(rc->Output, made), Rgba(160, 210, 120), true);
+						PlaySound("step_wood", 0.7f, 1.0f);
+					}
+					return;
+				}
 				m_CraftSite = t.Index;
 				SetCursorCaptured(false);
 				return;
@@ -1413,7 +1430,7 @@ private:
 			}
 			return;
 		}
-		if (t.What == Target::Kind::Pile && g.CarriedLogs > 0)
+		if (t.What == Target::Kind::Pile && g.Carrying())
 		{
 			g.Drop();
 			PlaySound("step_wood", 0.9f, 0.8f);
@@ -1546,7 +1563,7 @@ private:
 			case NodeState::Standing:
 				name = ElementName(n.Element) + " - " + Strikes(g.StrikesLeft(n));
 				health = n.Health / n.Rule->Health;
-				action = m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
+				action = g.Full(t.Index) ? m_Lang.Text("Your load is full: sell at the box") : m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
 				break;
 				case NodeState::Fallen:
 				name = ElementName("log_lying");
@@ -1624,7 +1641,14 @@ private:
 			}
 			if (const Hands::Recipe* rc = s.Built ? m_Content.Hand.FindRecipe(s.Def->Id) : nullptr)
 			{
-				actions.push_back(m_Lang.Text("[E] make (menu)"));
+				if (rc->Seconds > 0.0f) actions.push_back(m_Lang.Text("[E] make (menu)"));
+				else if (const Hands::Recipe* best = g.ActiveRecipe(rc->Output); best && g.Queueable(rc->Output) > 0)
+				{
+					const int n = g.Queueable(rc->Output);
+					actions.push_back(m_Lang.Text("[E] cut {0} into {1}", std::to_string(n) + " " + ResourceName(best->Input, n),
+						std::to_string(n * best->PerInput) + " " + ResourceName(rc->Output, n * best->PerInput)));
+				}
+				else actions.push_back(m_Lang.Text("Bring {0}", ResourceName(rc->Input)));
 				if (const auto it = g.Lines.find(rc->Output); it != g.Lines.end() && it->second.Queued > 0)
 					name += " - " + m_Lang.Text("{0} in the queue", std::to_string(it->second.Queued) + " " + ResourceName(rc->Input, it->second.Queued));
 			}
@@ -1790,9 +1814,12 @@ private:
 			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x1 - 10.0f * s, y0 + size.y + 13.0f * s }, Rgba(255, 255, 255, 50));
 			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x0 + 10.0f * s + (x1 - x0 - 20.0f * s) * frac, y0 + size.y + 13.0f * s }, terracotta);
 			// until the first coin: where the coins come from and what they buy
-			if (g.CoinsEarned == 0 && !m_Panel)
+			// and once the workbench stands, until the first planks: the stone pays, the wood builds (propuesta-piedra-y-tala.md)
+			const bool woodHint = g.Built("workbench") && g.Crafted == 0;
+			if ((g.CoinsEarned == 0 || woodHint) && !m_Panel)
 			{
-				const std::string hint = m_Lang.Text("Sell wood at the box by the house: coins buy upgrades (Tab)");
+				const std::string hint = woodHint ? m_Lang.Text("The works ask for planks: fell pines and cut them at the workbench (E)")
+					: m_Lang.Text("Strike the rock and sell at the box: coins buy upgrades (Tab)");
 				const ImVec2 hs = ImGui::CalcTextSize(hint.c_str());
 				const float hy = y0 + size.y + 26.0f * s;
 				Box(dl, { (w - hs.x) * 0.5f - 12.0f * s, hy - 3.0f * s }, { (w + hs.x) * 0.5f + 12.0f * s, hy + hs.y + 3.0f * s });
@@ -1912,9 +1939,13 @@ private:
 
 		// the load
 		{
-			const int most = g.Stats().CarryLog;
-			std::string line = g.CarriedLogs > 0 ? m_Lang.Text("Carrying {0}/{1} {2}", g.CarriedLogs, most, ResourceName(m_Content.Hand.CutResource, most)) : "";
-			if (g.CarriedPlanks > 0) line += (line.empty() ? "" : "  -  ") + m_Lang.Text("Carrying {0} planks", g.CarriedPlanks);
+			// the one load: what is in the arms and its weight against the most
+			std::string what;
+			const auto add = [&](const std::string& res, int n) { if (n > 0) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(res, n); };
+			add(m_Content.Hand.CutResource, g.CarriedLogs);
+			add(m_Content.Hand.CutOutput, g.CarriedPlanks);
+			for (const auto& [res, n] : g.Carried) add(res, n);
+			std::string line = what.empty() ? "" : m_Lang.Text("Load {0}/{1}: {2}", g.LoadNow(), g.Stats().Load, what);
 			// empty hands: no box (a lone "-" read as a bug)
 			if (!line.empty())
 			{
@@ -1961,7 +1992,7 @@ private:
 			{ "logChance", "extra log chance" }, { "smallCones", "cone chance on small pines" }, { "streakBonus", "per strike in a row" },
 			{ "botSpeed", "automaton speed" }, { "botDamage", "automaton damage" }, { "luckyCoin", "coin chance per strike" }, { "fortune", "fortune strike chance" },
 			{ "golden", "golden pine chance" } };
-		static const std::map<std::string, const char*> count{ { "carryLog", "log carried" }, { "carryPlank", "planks carried" }, { "cones", "cone per big pine" },
+		static const std::map<std::string, const char*> count{ { "load", "load" }, { "cones", "cone per big pine" },
 			{ "streak", "strike in the streak" }, { "sawPlanks", "plank per sawn log" }, { "base", "base damage" },
 			{ "fellers", "felling automaton" }, { "carriers", "carrying automaton" }, { "planters", "planting automaton" }, { "botCarry", "log per carrier" } };
 		if (const auto f = fraction.find(stat); f != fraction.end()) return "+" + Pct(v) + " % " + m_Lang.Text(f->second);
@@ -1990,7 +2021,7 @@ private:
 			else if (stat == "window") one = "+" + m_Lang.Num(2.0f * v, 2) + " s";
 			else if (stat == "beatPower") one = "+" + m_Lang.Num(v, 2) + "x";
 			else if (stat == "critPower") one = "+" + m_Lang.Num(v, 0) + "x";
-			else if (stat == "carryLog" || stat == "carryPlank" || stat == "cones" || stat == "streak" || stat == "sawPlanks" || stat == "base" ||
+			else if (stat == "load" || stat == "cones" || stat == "streak" || stat == "sawPlanks" || stat == "base" ||
 				stat == "fellers" || stat == "carriers" || stat == "planters" || stat == "botCarry")
 				one = "+" + m_Lang.Num(v, v == std::floor(v) ? 0 : 1);
 			if (!one.empty()) out += (out.empty() ? "" : " ") + one;
@@ -2072,8 +2103,11 @@ private:
 			num(now.Run, next.Run, 1, "Running speed", "m/s");
 		}
 		if (p.Effects.count("carry") || p.Effects.count("carryFree")) num(now.Carry, next.Carry, 1, "Speed with a load", "m/s");
-		if (p.Effects.count("carryLog")) whole(now.CarryLog, next.CarryLog, m_Lang.Text("Logs carried"));
-		if (p.Effects.count("carryPlank")) whole(now.CarryPlank, next.CarryPlank, m_Lang.Text("Planks carried"));
+		if (p.Effects.count("load"))
+		{
+			whole(now.Load, next.Load, m_Lang.Text("Load"));
+			whole(now.CarryLog, next.CarryLog, m_Lang.Text("Logs carried"));
+		}
 		if (p.Effects.count("seed")) num(1.0f + now.Seed, 1.0f + next.Seed, 2, "Seeds per pine");
 		if (p.Effects.count("grow"))
 		{

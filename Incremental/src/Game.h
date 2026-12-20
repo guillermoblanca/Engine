@@ -72,7 +72,8 @@ namespace GB::Incremental
 		float Interval = 0.45f;    // seconds between strikes
 		float Crit = 0.0f;         // chance of a x CritMultiplier strike
 		float Seed = 0.0f;         // chance (above 1: certain) of one more seed per pine
-		int CarryLog = 1, CarryPlank = 5;
+		int Load = 6;                 // the load the arms take, in weight (economy.json carry)
+		int CarryLog = 2, CarryPlank = 6;   // what fits of each alone (Load / its weight)
 		float Walk = 3.4f, Run = 6.2f, Carry = 3.2f;   // m/s: walking, running, with a load
 		float Grow = 1.0f;   // the growing speed of what is planted (x)
 		float Sale = 1.0f;   // the coins at the sell box (x)
@@ -204,9 +205,16 @@ namespace GB::Incremental
 		bool CanFlume(int site) const;
 		int Flume(int site);
 
+		// The one load (propuesta-piedra-y-tala.md 2b): everything in the arms counts its weight (economy.json carry) against Stats().Load.
+		int Weight(const std::string& resource) const;   // 0: not carried (goes to the stock)
+		int LoadNow() const;
+		int Room(const std::string& resource) const;     // how many more of it fit
+		bool Carrying() const { return LoadNow() > 0; }
+		bool Full(int node) const;   // a vein whose yield does not fit in the arms
+
 		bool CanPickUp(int node) const;
 		int PickUp(int node);          // logs taken from the fallen node into the arms
-		int Drop();                    // the carried logs onto the home pile
+		int Drop();                    // everything carried onto the home pile
 		bool CanDeliver(int site) const;
 		int Deliver(int site);         // the goal's resource, from the arms first and then the stock
 		bool CanPlant(int node) const;
@@ -242,6 +250,7 @@ namespace GB::Incremental
 		std::map<std::string, int> Stock;      // the home piles and the pockets (seeds, flint)
 		int CarriedLogs = 0;
 		int CarriedPlanks = 0;                     // sawn where the pine fell
+		std::map<std::string, int> Carried;        // the rest in the arms: a vein's yield with a weight (the stones)
 		std::set<std::string> Owned{ "hands" };    // the tools made (kept)
 		struct CraftLine { int Queued = 0; float Progress = 0.0f; };
 		std::map<std::string, CraftLine> Lines;   // by output: the menu's queues

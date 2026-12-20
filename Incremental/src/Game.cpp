@@ -189,9 +189,9 @@ namespace GB::Incremental
 		s.Interval = (tool.Interval > 0.0f ? tool.Interval : h.HitSeconds) / std::max(0.2f, 1.0f + sum["speed"]);
 		s.Crit = std::clamp(sum["crit"], 0.0f, h.CritCap);
 		s.Seed = std::max(0.0f, sum["seed"]);
-		const auto carry = [&](const char* r, int fallback) { const auto it = Data->Econ.Carry.find(r); return it == Data->Econ.Carry.end() ? fallback : it->second; };
-		s.CarryLog = carry("log", 1) + static_cast<int>(std::lround(sum["carryLog"]));
-		s.CarryPlank = carry("plank", 5) + static_cast<int>(std::lround(sum["carryPlank"]));
+		s.Load = Data->Econ.CarryCapacity + static_cast<int>(std::lround(sum["load"]));
+		s.CarryLog = s.Load / std::max(1, Weight(h.CutResource));
+		s.CarryPlank = s.Load / std::max(1, Weight(h.CutOutput));
 		s.Walk = h.WalkSpeed * std::max(0.2f, 1.0f + sum["walk"]);
 		s.Run = h.RunSpeed * std::max(0.2f, 1.0f + sum["walk"]);
 		s.Carry = h.CarrySpeed * std::max(0.2f, 1.0f + sum["carry"]);
@@ -244,7 +244,36 @@ namespace GB::Incremental
 	bool Game::CanStrike(int node) const
 	{
 		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing &&
-			ZoneOpen(Nodes[static_cast<size_t>(node)].Zone);
+			ZoneOpen(Nodes[static_cast<size_t>(node)].Zone) && !Full(node);
+	}
+
+	int Game::Weight(const std::string& resource) const
+	{
+		const auto it = Data->Econ.CarryWeight.find(resource);
+		return it == Data->Econ.CarryWeight.end() ? 0 : it->second;
+	}
+
+	int Game::LoadNow() const
+	{
+		int load = CarriedLogs * Weight(Data->Hand.CutResource) + CarriedPlanks * Weight(Data->Hand.CutOutput);
+		for (const auto& [res, n] : Carried) load += n * Weight(res);
+		return load;
+	}
+
+	int Game::Room(const std::string& resource) const
+	{
+		const int w = Weight(resource);
+		return w > 0 ? std::max(0, Stats().Load - LoadNow()) / w : 0;
+	}
+
+	bool Game::Full(int node) const
+	{
+		if (node < 0 || node >= static_cast<int>(Nodes.size())) return false;
+		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
+		if (n.Rule->Plant) return false;
+		for (const auto& [res, count] : n.Rule->Yield)
+			if (Weight(res) > 0 && Room(res) < count) return true;
+		return false;
 	}
 
 	StrikeResult Game::Strike(int node, float critRoll, float seedRoll, float multiplier, float chainRoll, float bonusRoll, const LuckRolls& luck)
@@ -276,7 +305,8 @@ namespace GB::Incremental
 		{
 			for (const auto& [res, count] : n.Rule->Yield) r.Gained[res] += count;
 			n.Health = n.Rule->Health;   // a vein: it keeps giving
-			for (const auto& [res, count] : r.Gained) Stock[res] += count;
+			// what has a weight goes into the arms, like a log (propuesta-piedra-y-tala.md 2b); the rest into the stock
+			for (const auto& [res, count] : r.Gained) (Weight(res) > 0 && res != "coin" ? Carried[res] : Stock[res]) += count;
 			return r;
 		}
 		Fell(node, seedRoll, bonusRoll, r);
@@ -560,14 +590,14 @@ namespace GB::Incremental
 	{
 		if (node < 0 || node >= static_cast<int>(Nodes.size())) return false;
 		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
-		return n.State == NodeState::Fallen && n.Lying > 0 && CarriedLogs < Stats().CarryLog && ZoneOpen(n.Zone);
+		return n.State == NodeState::Fallen && n.Lying > 0 && Room(Data->Hand.CutResource) > 0 && ZoneOpen(n.Zone);
 	}
 
 	int Game::PickUp(int node)
 	{
 		if (!CanPickUp(node)) return 0;
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
-		const int take = std::min(n.Lying, Stats().CarryLog - CarriedLogs);
+		const int take = std::min(n.Lying, Room(Data->Hand.CutResource));
 		n.Lying -= take;
 		CarriedLogs += take;
 		if (n.Lying == 0) ToStump(node);
@@ -579,6 +609,8 @@ namespace GB::Incremental
 		const int n = CarriedLogs;
 		Stock[Data->Hand.CutResource] += n;
 		Stock[Data->Hand.CutOutput] += CarriedPlanks;
+		for (const auto& [res, c] : Carried) Stock[res] += c;
+		Carried.clear();
 		CarriedLogs = 0;
 		CarriedPlanks = 0;
 		return n;
@@ -673,7 +705,7 @@ namespace GB::Incremental
 		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		if (n.State != NodeState::Fallen || n.Lying <= 0 || !ZoneOpen(n.Zone)) return false;
 		const HandStats s = StatsFor(SawTool()->Id);
-		return CarriedPlanks + s.SawPlanks <= s.CarryPlank;
+		return LoadNow() + s.SawPlanks * Weight(Data->Hand.CutOutput) <= s.Load;
 	}
 
 	StrikeResult Game::Saw(int node, float critRoll, float multiplier, float bonusRoll)
@@ -731,7 +763,7 @@ namespace GB::Incremental
 			if (r.Output != output) continue;
 			bool built = false;
 			for (const SiteInstance& st : Sites) built |= st.Built && st.Def->Id == r.Station;
-			if (built && (!best || r.Seconds < best->Seconds)) best = &r;
+			if (built && (!best || r.Seconds < best->Seconds || (r.Seconds == best->Seconds && r.PerInput > best->PerInput))) best = &r;
 		}
 		return best;
 	}
@@ -759,6 +791,13 @@ namespace GB::Incremental
 		if (r->Input == Data->Hand.CutResource) { const int a = std::min(n, CarriedLogs); CarriedLogs -= a; n -= a; }
 		if (r->Input == Data->Hand.CutOutput) { const int a = std::min(n, CarriedPlanks); CarriedPlanks -= a; n -= a; }
 		Stock[r->Input] -= n;
+		if (r->Seconds <= 0.0f)
+		{
+			// a recipe without seconds is done at once (Guille 2026-12-20: the planks at a click)
+			Stock[output] += queued * r->PerInput;
+			Crafted += queued;
+			return queued;
+		}
 		Lines[output].Queued += queued;
 		return queued;
 	}
@@ -796,6 +835,8 @@ namespace GB::Incremental
 		const Economy& ec = Data->Econ;
 		if (CarriedLogs > 0) return { Data->Hand.CutResource, CarriedLogs };
 		if (CarriedPlanks > 0) return { Data->Hand.CutOutput, CarriedPlanks };
+		for (const auto& [res, n] : Carried)
+			if (n > 0 && ec.SalePrices.count(res)) return { res, n };
 		for (const Economy::SaleItem& it : ec.SaleItems)
 		{
 			const int n = Count(it.Resource);
@@ -814,6 +855,7 @@ namespace GB::Incremental
 		sold[res] = n;
 		if (CarriedLogs > 0) CarriedLogs = 0;
 		else if (CarriedPlanks > 0) CarriedPlanks = 0;
+		else if (const auto it = Carried.find(res); it != Carried.end() && it->second > 0) Carried.erase(it);
 		else Stock[res] -= n;
 		Stock["coin"] += coins;
 		CoinsEarned += coins;
@@ -869,7 +911,7 @@ namespace GB::Incremental
 		{
 			const Hands::Recipe* r = ActiveRecipe(output);
 			if (!r || line.Queued <= 0) { line.Progress = 0.0f; continue; }
-			line.Progress += dt / r->Seconds;
+			line.Progress += r->Seconds > 0.0f ? dt / r->Seconds : static_cast<float>(line.Queued);
 			while (line.Progress >= 1.0f && line.Queued > 0)
 			{
 				line.Progress -= 1.0f;
@@ -933,8 +975,9 @@ namespace GB::Incremental
 		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
 		if (arrived > 0)
 		{
-			// the chutes feed the mill: into the planks' queue once a station makes them, else onto the pile
-			if (ActiveRecipe(h.CutOutput) && ActiveRecipe(h.CutOutput)->Input == h.CutResource) Lines[h.CutOutput].Queued += static_cast<int>(arrived);
+			// the chutes feed the mill: into the planks' queue once a station makes them with its seconds; with a recipe at a click
+			// (Guille 2026-12-20) onto the pile, cut at E or sawn alone by the water saw
+			if (const Hands::Recipe* r = ActiveRecipe(h.CutOutput); r && r->Input == h.CutResource && r->Seconds > 0.0f) Lines[h.CutOutput].Queued += static_cast<int>(arrived);
 			else Stock[h.CutResource] += static_cast<int>(arrived);
 			ChuteArrived += static_cast<int>(arrived);
 			Rolling.erase(std::remove_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; }), Rolling.end());

@@ -133,6 +133,26 @@ namespace
 			}
 		}
 
+		// The opening (propuesta-piedra-y-tala.md, Guille 2026-12-20: start on a rock, sell, progress): to the boulder nearest the box,
+		// strike until the load is full, back to the box and sell.
+		int Rock = -1;
+		float RockTrip = 15.0f;   // metres from the boulder to the box
+		int Stones = 0;
+		void StoneRun()
+		{
+			const float there = RockTrip / G.Stats().Walk;
+			G.Tick(there);
+			WalkSeconds += there;
+			while (G.CanStrike(Rock)) { G.Strike(Rock, 0.99f, 0.99f); G.Tick(G.Stats().Interval); }
+			const float back = RockTrip / (G.Carrying() ? G.Stats().Carry : G.Stats().Walk);
+			G.Tick(back);
+			WalkSeconds += back;
+			++Trips;
+			Stones += G.Carried.count("stone") ? G.Carried.at("stone") : 0;
+			while (G.CanSell()) G.Sell();
+			if (FirstSale < 0.0f) FirstSale = G.Clock;
+		}
+
 		void SellCarried()
 		{
 			if (G.CarriedLogs == 0) return;
@@ -219,16 +239,16 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game p;
 		p.Start(content, content.Layout);
 		const HandStats s0 = p.Stats();
-		Expect(p.StrikesToFell("pine", s0) == 10 && p.StrikesToFell("pine_big", s0) == 25, "by hand: 10 strikes a pine, 25 a big one");
-		Expect(std::fabs(s0.Interval - 0.45f) < 1e-4f && s0.CarryLog == 1 && std::fabs(s0.Walk - 3.4f) < 1e-4f && std::fabs(s0.Carry - 3.2f) < 1e-4f,
-			"a strike every 0.45 s, one log in the arms, 3.4 m/s walking, 3.2 carrying");
+		Expect(p.StrikesToFell("pine", s0) == 8 && p.StrikesToFell("pine_big", s0) == 25, "by hand: 8 strikes a pine, 25 a big one");
+		Expect(std::fabs(s0.Interval - 0.45f) < 1e-4f && s0.Load == 6 && s0.CarryLog == 2 && std::fabs(s0.Walk - 3.4f) < 1e-4f && std::fabs(s0.Carry - 3.2f) < 1e-4f,
+			"a strike every 0.45 s, a load of 6 (two logs), 3.4 m/s walking, 3.2 carrying");
 		std::printf("Brazo fuerte: strikes a pine");
 		for (int l = 0; l <= 5; ++l) std::printf(" %d", p.StrikesToFell("pine", p.StatsWith("strong_arm", l)));
 		std::printf("; a big pine");
 		for (int l = 0; l <= 5; ++l) std::printf(" %d", p.StrikesToFell("pine_big", p.StatsWith("strong_arm", l)));
 		std::printf("\n");
-		Expect(p.StrikesToFell("pine", p.StatsWith("strong_arm", 1)) == 8 && p.StrikesToFell("pine", p.StatsWith("strong_arm", 2)) == 7, "Brazo fuerte (+30 %): 8 strikes at I, 7 at II");
-		Expect(p.StatsWith("woodcutter", 1).CarryLog == 2, "Hombro de leñador: one more log in the arms");
+		Expect(p.StrikesToFell("pine", p.StatsWith("strong_arm", 1)) == 7 && p.StrikesToFell("pine", p.StatsWith("strong_arm", 2)) == 5, "Brazo fuerte (+30 %): 7 strikes at I, 5 at II");
+		Expect(p.StatsWith("woodcutter", 1).Load == 9 && p.StatsWith("woodcutter", 1).CarryLog == 3, "Hombros anchos: +3 of load, one more log in the arms");
 		Expect(std::fabs(p.StatsWith("light_step", 1).Walk - 3.672f) < 0.01f && std::fabs(p.StatsWith("firm_back", 1).Carry - 3.52f) < 0.01f,
 			"Paso ligero +8 % walking, Espalda firme +10 % carrying");
 		Expect(std::fabs(p.StatsWith("esparto_gloves", 1).Interval - 0.45f / 1.15f) < 0.001f, "Guantes de esparto I: +15 % strike speed");
@@ -260,8 +280,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Sites[static_cast<size_t>(better)].Built = true;
 		Expect(p.CraftableAt(workbench) == "axe", "the axe is made at the workbench once the saw bench stands");
 		p.Craft("axe", workbench);
-		Expect(p.ToolId == "axe" && std::fabs(p.Stats().Damage - 4.0f) < 1e-3f && p.StrikesToFell("pine", p.Stats()) == 3,
-			"the axe: damage 4 (the hand perks stay with the hand), a pine in 3 strikes");
+		Expect(p.ToolId == "axe" && std::fabs(p.Stats().Damage - 4.0f) < 1e-3f && p.StrikesToFell("pine", p.Stats()) == 2,
+			"the axe: damage 4 (the hand perks stay with the hand), a pine in 2 strikes");
 		Expect(p.StatsFor("hands").Damage > 1.0f, "the hand keeps its perks (for cones and bare-handed felling)");
 		// propuesta-grafos-herramientas.md: a tool's tree counts only with that tool, Lenador's always
 		Expect(!p.Offer("sharp_edge").NoTool && p.Offer("sharp_teeth").NoTool && p.Offer("sharp_teeth").Locked, "the axe's tree opens with the axe; the saw's waits for the saw");
@@ -276,6 +296,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const int fresh = [&] { for (size_t i = 0; i < p.Nodes.size(); ++i) if (p.Nodes[i].Element == "pine" && p.Nodes[i].State == NodeState::Standing) return static_cast<int>(i); return -1; }();
 		while (p.CanStrike(fresh)) p.Strike(fresh, 0.99f, 0.99f);
 		p.Tick(content.Hand.FallSeconds + 0.01f);
+		p.Nodes[static_cast<size_t>(fresh)].Lying = 1;   // one log of the two, to see the stump left
 		int sawStrikes = 0;
 		while (p.CanSaw(fresh)) { const StrikeResult sr = p.Saw(fresh, 0.99f); ++sawStrikes; if (sr.Finished) break; }
 		std::printf("hand saw: a log in %d strikes, %d planks in the arms\n", sawStrikes, p.CarriedPlanks);
@@ -299,7 +320,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		a.Tick(content.Hand.FallSeconds + 0.01f);
 		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Fallen, "the log lies first");
 		for (int k = 0; k < 50; ++k) a.Tick(1.0f);
-		Expect(a.Count("log") == logs + 1 && a.AutoHauled == 1, "the log reached the pile alone");
+		Expect(a.Count("log") == logs + 2 && a.AutoHauled >= 1, "the pine's two logs reached the pile alone");
 		for (int k = 0; k < 200 && a.Nodes[static_cast<size_t>(pine)].State != NodeState::Standing; ++k) a.Tick(1.0f);
 		Expect(a.Nodes[static_cast<size_t>(pine)].State == NodeState::Standing && a.Count("seed") == 0, "the pine grew back alone, without seeds");
 		std::printf("regrowth: a felled pine stands again %.0f s after its log left (Brote rapido I, Mano verde I)\n",
@@ -313,9 +334,27 @@ int GBTest_incremental_loop(int argc, char** argv)
 			Game b;
 			b.Start(content, content.Layout);
 			int strikes = 0;
-			while (b.Count("stone") == 0 && strikes < 50) { b.Strike(rock, 0.99f, 0.99f); ++strikes; }
+			while (b.Carried["stone"] == 0 && strikes < 50) { b.Strike(rock, 0.99f, 0.99f); ++strikes; }
 			Expect(strikes == 6 && b.CanStrike(rock), "a stone in 6 strikes by hand, and the boulder stays");
 			Expect(b.SaleLot().first == "stone" && b.SaleCoins() == 3, "a stone sells for 3 coins");
+			// the one load (propuesta-piedra-y-tala.md 2b): stones go into the arms until the load is full
+			while (b.CanStrike(rock) && strikes < 200) { b.Strike(rock, 0.99f, 0.99f); ++strikes; }
+			Expect(b.Carried["stone"] == 6 && b.LoadNow() == 6 && b.Full(rock) && !b.CanStrike(rock), "six stones fill the load of 6, and a full load strikes no more");
+			Expect(b.SaleCoins() == 18 && !b.Sell().empty() && b.LoadNow() == 0 && b.CanStrike(rock), "the box takes the six for 18 coins and the arms are free");
+			b.Carried["stone"] = 3;
+			Expect(b.Room("log") == 1 && b.Room("stone") == 3, "three stones leave room for one log (weight 3) or three stones");
+		}
+		{
+			// the planks at a click (Guille 2026-12-20): a recipe without seconds turns every log at once
+			Game c;
+			c.Start(content, content.Layout);
+			c.Sites[static_cast<size_t>(FindSite(c, "workbench"))].Built = true;
+			c.Stock["log"] = 2;
+			c.CarriedLogs = 1;
+			Expect(c.Queue(content.Hand.CutOutput, -1) == 3 && c.Count("plank") == 9 && c.Count("log") == 0 && c.CarriedLogs == 0, "the workbench: three logs into nine planks at once");
+			c.Sites[static_cast<size_t>(FindSite(c, "better_saw_bench"))].Built = true;
+			c.Stock["log"] = 1;
+			Expect(c.Queue(content.Hand.CutOutput, -1) == 1 && c.Count("plank") == 13, "with the saw bench: four planks a log");
 		}
 	}
 
@@ -454,6 +493,15 @@ int GBTest_incremental_loop(int argc, char** argv)
 	Player bot{ g, content };
 	bot.Chute = chute;
 	bot.Trip = z2 ? glm::length(z2->Center - home) : 40.0f;   // straight line; the path winds a little more
+	{
+		glm::vec2 box{ 0.0f };
+		for (const Placement& p : content.Layout) if (p.Element == content.Econ.SaleElement) box = { p.X, p.Z };
+		float best = 1e9f;
+		for (size_t i = 0; i < g.Nodes.size(); ++i)
+			if (g.Nodes[i].Element == "stone_rock" && g.ZoneOpen(g.Nodes[i].Zone) && glm::length(g.Nodes[i].At - box) < best) { best = glm::length(g.Nodes[i].At - box); bot.Rock = static_cast<int>(i); }
+		bot.RockTrip = best;
+		std::printf("the opening: the boulder %.1f m from the box\n", best);
+	}
 	std::printf("trip: %.0f m from the shelf's middle to the workbench, %.1f s down carrying and %.1f s up\n", bot.Trip, bot.Trip / content.Hand.CarrySpeed,
 		bot.Trip / content.Hand.WalkSpeed);
 
@@ -465,6 +513,15 @@ int GBTest_incremental_loop(int argc, char** argv)
 	const auto allBuilt = [&] { for (const SiteInstance& st : g.Sites) if (!st.Built && st.Target->Hito.empty()) return false; return true; };
 	while ((!allBuilt() || !g.Owns("axe")) && g.Clock < 7200.0f)
 	{
+		if (!g.Sites[static_cast<size_t>(workbench)].Built && bot.Rock >= 0)
+		{
+			// the first minutes: stones to the box, the first perks, then the coins to the workbench
+			bot.StoneRun();
+			spent += bot.BuyPerks();
+			if (g.Count("coin") >= g.Sites[static_cast<size_t>(workbench)].Target->Amount && g.CanDeliver(workbench)) g.Deliver(workbench);
+			if (g.Sites[static_cast<size_t>(workbench)].Built) built[static_cast<size_t>(workbench)] = g.Clock;
+			continue;
+		}
 		bot.FetchLogs();
 		while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }   // the cones at the stone, then their nuts to the box
 		if (g.Count("nut") > 0) g.Sell();
