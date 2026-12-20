@@ -3,7 +3,7 @@
 # lighthouse ruin on its rocks, the bench of the top, the boat of the cove) and THE LAYOUT: every placement by zone, in the plan's
 # coordinates [x, y] (isla-v2-cenital.png). The LAYOUT of the other batches is the discarded ring layout and is no longer written.
 import math
-from common import P, M, part, E
+from common import P, M, K, part, E
 
 MODELS = {
     "inc_chute_run": M("one 2 m piece of the drawn chute's trough, along Z, origin at its middle bottom (plan-isla-referencia 1c): a deep plank "
@@ -87,15 +87,8 @@ MODELS = {
         P("Planks Top", "box", "inc_wood", (0.1, 0.5, 0), (2.4, 0.2, 0.8), (0, 4, 0)),
         P("Seam", "box", "inc_pine_bark", (0, 0.41, 0.46), (2.6, 0.02, 0.01), count=1),
     ]),
-    "inc_work_shed": M("an open workshop shed, 5 x 4 m: four pine posts, beams, a pitched roof of terracotta tiles, a half back wall of planks.", [
-        P("Post", "cylinder", "inc_pine_bark", (0, 0, 1.8), (0.2, 2.6, 0.2), sides=6, count=2, layout="row", spacing=4.6),
-        P("Post Back", "cylinder", "inc_pine_bark", (0, 0, -1.8), (0.2, 2.6, 0.2), sides=6, count=2, layout="row", spacing=4.6),
-        P("Beam", "box", "inc_wood", (0, 2.6, 1.8), (5.0, 0.18, 0.18)),
-        P("Beam Back", "box", "inc_wood", (0, 2.6, -1.8), (5.0, 0.18, 0.18)),
-        P("Roof", "box", "inc_terracotta", (0, 3.05, 1.05), (5.4, 0.12, 2.5), (-24, 0, 0)),
-        P("Roof Back", "box", "inc_terracotta", (0, 3.05, -1.05), (5.4, 0.12, 2.5), (24, 0, 0)),
-        P("Ridge", "box", "inc_terracotta", (0, 3.55, 0), (5.5, 0.16, 0.3)),
-        P("Wall", "box", "inc_wood", (0, 0.6, -1.85), (4.6, 1.2, 0.08)),
+    "inc_work_shed": M("an open workshop shed, 5 x 4 m: squared posts on stone footings, braces, rafters, a roof of barrel tiles in courses, a half back wall of boards with a tool rack (Blender model).", [
+        K("Shed", "inc_work_shed", "inc_wood"),
     ]),
     "inc_sale_stall": M("the sale stall of the dock, 2.4 m: four posts, a striped canvas roof, a counter with a scale and a crate.", [
         P("Post", "cylinder", "inc_pine_bark", (0, 0, 0.8), (0.12, 2.2, 0.12), sides=6, count=2, layout="row", spacing=2.2),

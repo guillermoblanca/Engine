@@ -1242,16 +1242,9 @@
         ]
       },
       "inc_work_shed": {
-        "note": "an open workshop shed, 5 x 4 m: four pine posts, beams, a pitched roof of terracotta tiles, a half back wall of planks.",
+        "note": "an open workshop shed, 5 x 4 m: squared posts on stone footings, braces, rafters, a roof of barrel tiles in courses, a half back wall of boards with a tool rack (Blender model).",
         "parts": [
-          {"name": "Post", "shape": "cylinder", "pos": [0, 0, 1.8], "size": [0.2, 2.6, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 4.6},
-          {"name": "Post Back", "shape": "cylinder", "pos": [0, 0, -1.8], "size": [0.2, 2.6, 0.2], "material": "inc_pine_bark", "sides": 6, "count": 2, "layout": "row", "spacing": 4.6},
-          {"name": "Beam", "shape": "box", "pos": [0, 2.6, 1.8], "size": [5.0, 0.18, 0.18], "material": "inc_wood"},
-          {"name": "Beam Back", "shape": "box", "pos": [0, 2.6, -1.8], "size": [5.0, 0.18, 0.18], "material": "inc_wood"},
-          {"name": "Roof", "shape": "box", "pos": [0, 3.05, 1.05], "rot": [-24, 0, 0], "size": [5.4, 0.12, 2.5], "material": "inc_terracotta"},
-          {"name": "Roof Back", "shape": "box", "pos": [0, 3.05, -1.05], "rot": [24, 0, 0], "size": [5.4, 0.12, 2.5], "material": "inc_terracotta"},
-          {"name": "Ridge", "shape": "box", "pos": [0, 3.55, 0], "size": [5.5, 0.16, 0.3], "material": "inc_terracotta"},
-          {"name": "Wall", "shape": "box", "pos": [0, 0.6, -1.85], "size": [4.6, 1.2, 0.08], "material": "inc_wood"}
+          {"name": "Shed", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_work_shed.glb"}
         ]
       },
       "inc_sale_stall": {

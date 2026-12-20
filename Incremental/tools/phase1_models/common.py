@@ -7,6 +7,11 @@ def P(name, shape, material, pos=(0, 0, 0), size=(1, 1, 1), rot=(0, 0, 0), **kw)
     d.update(kw)
     return d
 
+def K(name, model, material, pos=(0, 0, 0), rot=(0, 0, 0)):
+    """A Blender model (Incremental/tools/blender/models/<model>.py, exported to assets/models/incremental/<model>.glb): one part, drawn
+    as the file is; `material` only lends its layers (the colours are the file's materials, named by inc_ ids)."""
+    return P(name, "model", material, pos, (1, 1, 1), rot, model=f"models/incremental/{model}.glb")
+
 def M(note, parts, variants=None):
     m = {"note": note, "parts": parts}
     if variants is not None: m["variants"] = variants

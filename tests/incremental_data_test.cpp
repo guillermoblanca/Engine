@@ -1,8 +1,10 @@
 // La isla que se hace sola (branch `incremental`): the content of assets/data/incremental loads and keeps its rules (GDD sections 4-6 and 11),
 // the economy formulas give the GDD's numbers, the island of level design v2 is a climb that keeps its promises (the paths at most 20 %
 // steep measured on the ground, the cave and the pine crowns seen from the sand, the far coast hidden from it, the first loaded trip short),
-// and the placeholder visuals stay inside the budgets of diseno-elementos.md 1 per element (at most 24 primitives, 40 for a big machine or
-// building, 6 materials, 20000 triangles, only the palette's colours), every machine moves, and every element stands on land in its zone.
+// and the visuals stay inside the budgets of diseno-elementos.md 1 per element (at most 24 primitives, 40 for a big machine or building,
+// 6 materials, 20000 triangles, only the palette's colours; a Blender model (shape "model", a .glb of assets/models/incremental made by
+// Incremental/tools/blender) counts as one primitive, its triangles read from the file, its materials named by inc_ ids), every machine
+// moves, and every element stands on land in its zone.
 //     GBRenderTests incremental_data [content dir]
 #include "IncrementalData.h"
 #include "IslandShape.h"
@@ -12,6 +14,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <set>
 #include <string>
 #include <vector>
@@ -27,6 +33,30 @@ namespace
 			std::printf("FAIL: %s\n", what.c_str());
 			++g_Failures;
 		}
+	}
+
+	// A Blender model (.glb): its triangles (indexed or not) and its materials as the engine reads them (KitMaterialId). ok false if unreadable.
+	struct GlbStats { bool Ok = false; int Triangles = 0; std::vector<std::string> Materials; };
+	GlbStats ReadGlb(const std::string& path)
+	{
+		GlbStats st;
+		std::ifstream f(path, std::ios::binary);
+		uint32_t head[5] = {};
+		if (!f.read(reinterpret_cast<char*>(head), sizeof(head)) || head[0] != 0x46546C67u || head[4] != 0x4E4F534Au) return st;
+		std::string text(head[3], '\0');
+		if (!f.read(text.data(), static_cast<std::streamsize>(text.size()))) return st;
+		const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+		if (j.is_discarded()) return st;
+		for (const auto& mesh : j.value("meshes", nlohmann::json::array()))
+			for (const auto& prim : mesh.value("primitives", nlohmann::json::array()))
+			{
+				const int acc = prim.contains("indices") ? prim["indices"].get<int>() : prim["attributes"]["POSITION"].get<int>();
+				st.Triangles += j["accessors"][static_cast<size_t>(acc)]["count"].get<int>() / 3;
+			}
+		for (const auto& m : j.value("materials", nlohmann::json::array()))
+			st.Materials.push_back(GB::KitMaterialId(m.value("name", std::string())));
+		st.Ok = true;
+		return st;
 	}
 
 	int Primitives(const GB::VisualModel& model)
@@ -437,6 +467,7 @@ int GBTest_incremental_data(int argc, char** argv)
 
 	// visuals: every material is a colour of the palette (diseno-elementos.md 2), every model only primitives of inc_ materials
 	GB::VisualLibrary lib;
+	const std::string assetRoot = std::filesystem::path(dir).parent_path().parent_path().generic_string();
 	const std::string verr = GB::LoadVisualsFile(dir + "/visuals_incremental.json", lib);
 	Expect(verr.empty(), "visuals_incremental.json loads: " + verr);
 	Expect(!content.Palette.empty(), "elements.json has the palette");
@@ -456,7 +487,11 @@ int GBTest_incremental_data(int argc, char** argv)
 		{
 			Expect(p.Material.rfind("inc_", 0) == 0, id + ": part " + p.Name + " uses " + p.Material + ", not a palette material (inc_)");
 			Expect(lib.Materials.count(p.Material) == 1, id + ": unknown material " + p.Material);
-			Expect(p.Shape != "model", id + ": only primitives in phases 1-2 (part " + p.Name + ")");
+			if (p.Shape != "model") continue;
+			const GlbStats glb = ReadGlb(assetRoot + "/" + p.Model);
+			Expect(glb.Ok, id + ": part " + p.Name + ": " + p.Model + " is not a readable .glb under the assets");
+			for (const std::string& m : glb.Materials)
+				Expect(lib.Materials.count(m) == 1 && m.rfind("inc_", 0) == 0, id + ": " + p.Model + " has the material " + m + ", not an inc_ material of the visuals");
 		}
 	}
 
@@ -472,7 +507,13 @@ int GBTest_incremental_data(int argc, char** argv)
 			if (it == lib.Models.end()) { known = false; Expect(false, id + ": model " + part.Model + " is not in visuals_incremental.json"); continue; }
 			prims += Primitives(it->second);
 			tris += Triangles(it->second);
-			for (const GB::VisualPart& p : it->second.Parts) materials.insert(p.Material);
+			for (const GB::VisualPart& p : it->second.Parts)
+			{
+				if (p.Shape != "model") { materials.insert(p.Material); continue; }
+				const GlbStats glb = ReadGlb(assetRoot + "/" + p.Model);
+				tris += glb.Triangles - 12 * std::max(p.Count, 1);   // (Triangles counted the part as a box)
+				for (const std::string& m : glb.Materials) materials.insert(m);
+			}
 		}
 		if (!known) continue;
 		const int most = e.Big ? 40 : 24;
