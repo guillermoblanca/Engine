@@ -186,9 +186,6 @@ namespace GB::Incremental
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
 		bool Plant = false, Respawn = false;
-		// a vein that runs out (propuesta-progresion C, the director 2026-12-21): Gives yields, then it rests Rest seconds (Gives 0: never runs out)
-		int Gives = 0;
-		float Rest = 0.0f;
 	};
 
 	struct Perk

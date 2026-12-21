@@ -556,12 +556,6 @@ private:
 			g.CarriedLogs = 1;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "axe"; g.CarriedLogs = 0; }
 		}
-		else if (state == "rocks" || state == "spent")
-		{
-			// the boulders run out (propuesta-progresion C): the one on the slope half used, or resting
-			for (NodeInstance& n : g.Nodes)
-				if (n.Element == "stone_rock" && n.Zone != "cantera") { if (state == "spent") { n.State = NodeState::Spent; n.Timer = 20.0f; } else n.Used = 3; }
-		}
 		else if (state == "stone")
 		{
 			// the one load (propuesta-piedra-y-tala.md): a log and three stones fill the arms; the boulder says the load is full
@@ -912,15 +906,9 @@ private:
 				// the strike's shake: a short wobble about the base, away from the player
 				const float wobble = n.Shake > 0.0f ? std::sin(n.Shake * 45.0f) * 0.05f * (n.Shake / 0.25f) : 0.0f;
 				const glm::mat4 world = glm::rotate(glm::translate(glm::mat4(1.0f), base), wobble, axis);
-				// a vein that runs out shrinks with each yield it gives (propuesta-progresion C: the player sees it will end)
-				const float worn = n.Rule->Gives > 0 ? 1.0f - 0.35f * static_cast<float>(n.Used) / static_cast<float>(n.Rule->Gives) : 1.0f;
-				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale * worn)));
+				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
 				break;
 			}
-			case NodeState::Spent:
-				// what is left of the rock while it rests: a low heap of gravel, on the ground
-				AddElement(n.Element, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), base), glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale * 0.5f, n.Scale * 0.25f, n.Scale * 0.5f)));
-				break;
 			case NodeState::Falling:
 			{
 				// it falls whole, faster and faster, about its base (sistema-golpes.md 1: the tree creaks and falls whole)
@@ -1237,7 +1225,6 @@ private:
 			case NodeState::Stump:
 			case NodeState::Sprout:
 			case NodeState::Young:
-			case NodeState::Spent:
 				consider(Target::Kind::Node, static_cast<int>(i), base + glm::vec3(0.0f, 0.4f, 0.0f), 0.55f);
 				break;
 			default:
@@ -1577,11 +1564,6 @@ private:
 				name = ElementName(n.Element) + " - " + Strikes(g.StrikesLeft(n));
 				health = n.Health / n.Rule->Health;
 				action = g.Full(t.Index) ? m_Lang.Text("Your load is full: sell at the box") : m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
-				if (n.Rule->Gives > 0) action += "   " + m_Lang.Text("{0} left before it rests", n.Rule->Gives - n.Used);
-				break;
-			case NodeState::Spent:
-				name = ElementName(n.Element);
-				action = m_Lang.Text("Spent: back in {0} s", static_cast<int>(std::ceil(n.Rule->Rest - n.Timer)));
 				break;
 				case NodeState::Fallen:
 				name = ElementName("log_lying");

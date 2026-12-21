@@ -386,8 +386,6 @@ namespace GB::Incremental
 					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
 					node.Plant = n.value("plant", false);
 					node.Respawn = n.value("respawn", false);
-					node.Gives = n.value("gives", 0);
-					node.Rest = n.value("rest", 0.0f);
 					h.Nodes.push_back(std::move(node));
 				}
 				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
@@ -657,7 +655,6 @@ namespace GB::Incremental
 		{
 			if (!FindElement(n.Element) || !nodes.insert(n.Element).second) return "hands.json: node '" + n.Element + "' is not an element or is repeated";
 			if (n.Health <= 0.0f || n.Yield.empty()) return "hands.json: node " + n.Element + " needs health and a yield";
-			if (n.Gives < 0 || (n.Gives > 0 && (n.Plant || n.Rest <= 0.0f))) return "hands.json: node " + n.Element + " gives a count of yields only as a vein, and then rests seconds > 0";
 		}
 		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
 		if (h.Recipes.empty()) return "hands.json: the mill needs its recipes";

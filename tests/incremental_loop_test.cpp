@@ -345,13 +345,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			// the one load (propuesta-piedra-y-tala.md 2b): stones go into the arms until the load is full
 			while (b.CanStrike(rock) && strikes < 200) { b.Strike(rock, 0.99f, 0.99f); ++strikes; }
 			Expect(b.Carried["stone"] == 6 && b.LoadNow() == 6 && b.Full(rock) && !b.CanStrike(rock), "six stones fill the load of 6, and a full load strikes no more");
-			Expect(b.SaleCoins() == 18 && !b.Sell().empty() && b.LoadNow() == 0, "the box takes the six for 18 coins and the arms are free");
-			// the boulder runs out (propuesta-progresion C): a load of stones, then it rests
-			Expect(b.Nodes[static_cast<size_t>(rock)].State == NodeState::Spent && !b.CanStrike(rock), "after its 6 stones the boulder is spent");
-			b.Tick(content.Hand.FindNode("stone_rock")->Rest - 1.0f);
-			Expect(!b.CanStrike(rock), "it rests for its seconds");
-			b.Tick(1.5f);
-			Expect(b.CanStrike(rock) && b.Nodes[static_cast<size_t>(rock)].Used == 0, "and stands whole again");
+			Expect(b.SaleCoins() == 18 && !b.Sell().empty() && b.LoadNow() == 0 && b.CanStrike(rock), "the box takes the six for 18 coins, the arms are free and the boulder keeps giving");
 			b.Carried["stone"] = 3;
 			Expect(b.Room("log") == 1 && b.Room("stone") == 3, "three stones leave room for one log (weight 3) or three stones");
 		}

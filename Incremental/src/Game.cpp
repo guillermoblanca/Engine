@@ -14,7 +14,6 @@ namespace GB::Incremental
 		case NodeState::Stump: return "stump";
 		case NodeState::Sprout: return "sprout";
 		case NodeState::Young: return "young";
-		case NodeState::Spent: return "spent";
 		}
 		return "?";
 	}
@@ -305,8 +304,6 @@ namespace GB::Incremental
 		{
 			for (const auto& [res, count] : n.Rule->Yield) r.Gained[res] += count;
 			n.Health = n.Rule->Health;   // a vein: it keeps giving
-			// until it runs out (propuesta-progresion C): the stone starts the game, it is no farm
-			if (n.Rule->Gives > 0 && ++n.Used >= n.Rule->Gives) { n.State = NodeState::Spent; n.Timer = 0.0f; n.Used = 0; }
 			// what has a weight goes into the arms, like a log (propuesta-piedra-y-tala.md 2b); the rest into the stock
 			for (const auto& [res, count] : r.Gained) (Weight(res) > 0 && res != "coin" ? Carried[res] : Stock[res]) += count;
 			return r;
@@ -1059,10 +1056,6 @@ namespace GB::Incremental
 			case NodeState::Sprout:
 				n.Timer += grow;
 				if (n.Timer >= h.SproutSeconds) { n.State = NodeState::Young; n.Timer = 0.0f; }
-				break;
-			case NodeState::Spent:
-				n.Timer += dt;
-				if (n.Timer >= n.Rule->Rest) { n.State = NodeState::Standing; n.Timer = 0.0f; n.Health = n.Rule->Health; }
 				break;
 			case NodeState::Young:
 				n.Timer += grow;

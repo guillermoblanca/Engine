@@ -18,8 +18,7 @@ namespace GB::Incremental
 		Fallen,     // lying: its logs wait to be picked up
 		Stump,      // nothing left but the stump: a seed can be planted
 		Sprout,     // planted, growing
-		Young,      // growing, not yet to be felled
-		Spent       // a vein that ran out (NodeRule::Gives): it rests for Rest seconds
+		Young       // growing, not yet to be felled
 	};
 
 	struct NodeInstance
@@ -34,7 +33,6 @@ namespace GB::Incremental
 		int Lying = 0;           // logs on the ground after the fall
 		float FallYaw = 0.0f;    // world direction (radians, the camera's yaw convention) it falls toward; set by the caller
 		float Shake = 0.0f;      // seconds of the last strike's shake left (the app's feedback)
-		int Used = 0;            // a vein: yields given since it last rested
 	};
 
 	// A goal's site (economy.json goals): stakes until the goal's resource is delivered, then the building (and a station when it cuts).

@@ -108,7 +108,25 @@ int GBTest_incremental_data(int argc, char** argv)
 
 	// instrucciones 2026-12-18 section 4: the five hitos and their prices
 	Expect(content.Econ.Hitos.size() == 5, "five hitos");
-	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("plank") && h->Cost.at("plank") == 225, "hito 1 costs 225 planks");
+	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("plank") && h->Cost.at("plank") == 190, "hito 1 costs 190 planks");
+	// the works in planks on one fixed curve, as in every incremental (the director 2026-12-21): each step about 1.5x the last, in the order
+	// they are played (economy.json _goalCurve; the hito is the step before the flume)
+	{
+		std::vector<std::pair<std::string, int>> curve;
+		for (const Goal& g : content.Econ.Goals)
+		{
+			if (g.Resource != "plank") continue;
+			if (!g.Hito.empty())
+				if (const Hito* h = content.FindHito(g.Hito); h && h->Cost.count("plank")) curve.push_back({ h->Id, h->Cost.at("plank") });
+			curve.push_back({ g.Id, g.Amount });
+		}
+		for (size_t i = 1; i < curve.size(); ++i)
+		{
+			const float ratio = static_cast<float>(curve[i].second) / static_cast<float>(curve[i - 1].second);
+			Expect(ratio > 1.45f && ratio < 1.55f, curve[i].first + " costs about 1.5x " + curve[i - 1].first + " (" + std::to_string(curve[i].second) + " / " + std::to_string(curve[i - 1].second) + ")");
+		}
+		Expect(curve.size() >= 6, "the curve has its steps");
+	}
 	if (const Hito* h = content.FindHito("hito5")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 20000 && h->Cost.count("block") && h->Cost.at("block") == 30, "hito 5 costs 20000 coins and 30 blocks");
 
 	// GDD 6.1: cost of the n-th repeatable unit and the prestige multiplier
