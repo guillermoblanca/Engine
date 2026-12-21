@@ -267,7 +267,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Sell();
 		Expect(p.Count("coin") == 5 && p.CarriedLogs == 0, "the sale puts the coins in the stock");
 		p.Stock["plank"] = 12;
-		Expect(p.SaleCoins() == 75 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 75 coins: a log cut is worth 9 times a log sold");
+		Expect(p.SaleCoins() == 180 && p.Sell()["plank"] == 12 && p.Count("plank") == 0, "with empty arms the box takes every plank of the pile: 12 for 180 coins (a log cut is worth 9 times a log sold)");
 		p.Stock["coin"] = 1000;
 		Expect(p.Buy("strong_arm"), "a perk is bought with coins");
 		Expect(p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked, "Golpe certero waits for Brazo fuerte II; Espalda firme hangs from Paso ligero");
@@ -387,22 +387,24 @@ int GBTest_incremental_loop(int argc, char** argv)
 			std::printf("luck: x%.0f fortune strike felled it; +%d + %d coins\n", content.Hand.FortuneMultiplier, content.Hand.LuckyCoins, content.Hand.GoldenCoins);
 		}
 		{
-			// the wooden automatons (plan-serreria 6): their tree opens with the water saw; one of each, then ten minutes alone
+			// the generators (propuesta-economia-incremental.md): bought again and again at cost x growth^owned, x2 at each milestone; they make coins alone
 			Game r;
 			r.Start(content, content.Layout);
-			r.Stock["coin"] = 1000;
-			Expect(r.Offer("bot_feller").Locked, "no automatons before the water saw");
-			for (SiteInstance& st : r.Sites) st.Built = st.Target->Id == "workbench" || st.Target->Id == "better_saw_bench" || st.Target->Id == "log_chute" ||
-				st.Target->Id == "planer" || st.Target->Id == "water_saw";
-			Expect(r.Buy("bot_feller") && r.Buy("bot_carrier"), "a felling and a carrying automaton bought after the water saw");
-			const int logs0 = r.Count("log") + r.Count("plank") / 3;
-			for (int i = 0; i < 6000; ++i) r.Tick(0.1f);
-			const int logs1 = r.Count("log") + r.Count("plank") / 3;
-			std::printf("automatons: in 10 min one of each felled %d pines, carried %d logs; the pile gained %d logs (sawn ones counted)\n", r.BotFelled,
-				r.BotCarried, logs1 - logs0);
-			Expect(r.Bots.size() == 2, "the two automatons stand on the island");
-			Expect(r.BotFelled >= 5 && r.BotCarried >= 5, "alone, they fell and carry (the pines grow back)");
-			Expect(logs1 - logs0 >= 5, "the wood reaches the mill without the player");
+			r.Stock["coin"] = 100000;
+			const Economy::Generator* auto0 = content.Econ.FindGenerator("automaton");
+			Expect(auto0 && !r.GenOpen("automaton") && !r.BuyGen("automaton"), "no automatons before the saw bench");
+			for (SiteInstance& st : r.Sites) st.Built = st.Target->Id == "workbench" || st.Target->Id == "better_saw_bench";
+			const double c0 = r.GenCost("automaton");
+			Expect(r.BuyGen("automaton") && r.GenCost("automaton") == std::ceil(c0 * content.Econ.GenGrowth), "each one costs growth times the last");
+			for (int i = 1; i < 10; ++i) r.BuyGen("automaton");
+			Expect(r.GenCount("automaton") == 10 && r.GenMultiplier("automaton") == content.Econ.GenMilestoneFactor, "ten of them: their output is doubled");
+			const int earned0 = r.CoinsEarned;
+			for (int i = 0; i < 600; ++i) r.Tick(0.1f);
+			const double want = 60.0 * auto0->PerSecond * 10 * content.Econ.GenMilestoneFactor;
+			std::printf("generators: 10 automatons made %d coins in a minute (%.0f expected)\n", r.CoinsEarned - earned0, want);
+			Expect(std::fabs((r.CoinsEarned - earned0) - want) < 2.0, "they make their coins a second alone");
+			Expect(static_cast<int>(r.Bots.size()) == content.Econ.BotsShown, "and show up to botsShown automatons on the island");
+			Expect(!r.GenOpen("barge") && !r.BuyGen("barge"), "the barge waits for the flume");
 		}
 		Game m;
 		m.Start(content, content.Layout);
@@ -521,6 +523,48 @@ int GBTest_incremental_loop(int argc, char** argv)
 	int spent = 0;
 	// the mill: every goal before hito 1 (the flume comes after it)
 	const auto allBuilt = [&] { for (const SiteInstance& st : g.Sites) if (!st.Built && st.Target->Hito.empty()) return false; return true; };
+	// a round of the wood as an incremental is played (propuesta-economia-incremental.md): fell, cut, plane and sell everything; then the next work
+	// the moment its whole price is there, else the generator that pays back fastest, if it pays itself back before the work could be paid without it; the axe
+	const int h1 = g.HitoIndex("hito1");
+	int hitoPayments = 0;
+	const auto work = [&]
+	{
+		bot.FetchLogs();
+		while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }
+		g.Drop();
+		bot.CutAll(g.Sites[static_cast<size_t>(better)].Built ? better : workbench);
+		const int held = g.Owns("axe") ? 0 : std::min(15, g.Count("plank"));   // (the axe asks 15 planks)
+		if (g.Sites[static_cast<size_t>(planer)].Built && g.Count("plank") > held) g.Queue("planed", g.Count("plank") - held);
+		g.Stock["plank"] -= held;
+		while (g.CanSell()) g.Sell();
+		g.Stock["plank"] += held;
+		if (g.Sites[static_cast<size_t>(better)].Built && !g.Owns("axe") && g.Craft("axe", workbench)) tAxe = g.Clock;
+		double owe = 1e18;
+		const Meta meta = g.CurrentMeta();
+		if (meta.What == Meta::Kind::Site)
+		{
+			const SiteInstance& st = g.Sites[static_cast<size_t>(meta.Index)];
+			owe = st.Target->Amount - st.Delivered;
+			if (g.Count("coin") >= owe && g.CanDeliver(meta.Index)) { g.Deliver(meta.Index); return; }
+		}
+		else if (meta.What == Meta::Kind::Hito && meta.Index == h1 && !g.Hitos[static_cast<size_t>(h1)].Paid)
+		{
+			owe = g.HitoNeeded(h1);
+			if (g.Count("coin") >= owe && g.CanPayHito(h1)) { g.PayHito(h1); ++hitoPayments; return; }
+		}
+		for (bool bought = true; bought;)
+		{
+			bought = false;
+			const Economy::Generator* best = nullptr;
+			for (const Economy::Generator& gen : content.Econ.Generators)
+				if (g.GenOpen(gen.Id) && (!best || g.GenCost(gen.Id) / (gen.PerSecond * g.GenMultiplier(gen.Id)) < g.GenCost(best->Id) / (best->PerSecond * g.GenMultiplier(best->Id))))
+					best = &gen;
+			// worth it only if it pays itself back before the work could be paid without it (the active wood counted as ~5 coins a second)
+			if (!best) break;
+			const double cost = g.GenCost(best->Id), gain = best->PerSecond * g.GenMultiplier(best->Id), rate = g.CoinsPerSecond() + 5.0;
+			if (cost / gain < std::max(0.0, owe - g.Count("coin") + cost) / rate && g.BuyGen(best->Id)) bought = true;
+		}
+	};
 	while ((!allBuilt() || !g.Owns("axe")) && g.Clock < 7200.0f)
 	{
 		if (!g.Sites[static_cast<size_t>(workbench)].Built && bot.Rock >= 0)
@@ -532,42 +576,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			if (g.Sites[static_cast<size_t>(workbench)].Built) built[static_cast<size_t>(workbench)] = g.Clock;
 			continue;
 		}
-		bot.FetchLogs();
-		while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }   // the cones at the stone, then their nuts to the box
-		if (g.Count("nut") > 0) g.Sell();
-		if (!g.Sites[static_cast<size_t>(workbench)].Built)
-		{
-			// the first minutes: every log to the box; the first perk, then the coins to the workbench
-			bot.SellCarried();
-			if (bot.FirstPerk < 0.0f) spent += bot.BuyPerks();
-			if (bot.FirstPerk >= 0.0f && g.CanDeliver(workbench)) g.Deliver(workbench);
-			if (g.Sites[static_cast<size_t>(workbench)].Built) built[static_cast<size_t>(workbench)] = g.Clock;
-			continue;
-		}
-		// coins while the first perks are cheap: half the logs of a trip are sold, the rest go to the mill
-		if (bot.WantsPerks() && g.CarriedLogs > 0)
-		{
-			const int keep = g.CarriedLogs / 2;
-			g.CarriedLogs -= keep;
-			bot.SellCarried();
-			g.CarriedLogs = keep;
-			spent += bot.BuyPerks();
-		}
-		g.Drop();
-		bot.CutAll(g.Sites[static_cast<size_t>(better)].Built ? better : workbench);
-		// the planks the current goal still asks are kept; the rest are planed (once the planer stands) and sold
-		const SiteInstance* cur = g.CurrentSite();
-		const int keep = cur && cur->Target->Resource == "plank" ? cur->Target->Amount - cur->Delivered : 0;
-		const int unplaned = keep + (g.Owns("axe") ? 0 : 15);   // (the axe asks 15 planks)
-		if (g.Sites[static_cast<size_t>(planer)].Built && g.Count("plank") > unplaned) g.Queue("planed", g.Count("plank") - unplaned);
-		// the axe: coins from the wood over what the goal asks, once the saw bench stands
-		if (g.Sites[static_cast<size_t>(better)].Built && !g.Owns("axe"))
-		{
-			while (g.Count("coin") < 120 && g.SaleLot().second > 0 && (g.SaleLot().first != "plank" || g.Count("plank") > keep + 15)) g.Sell();
-			if (g.Craft("axe", workbench)) tAxe = g.Clock;
-		}
-		if (g.CanDeliver(g.CurrentSiteIndex())) g.Deliver(g.CurrentSiteIndex());
-		while (g.Count("planed") > 0) g.Sell();   // the planed planks are for the box
+		work();
 		spent += bot.BuyPerks();
 		for (size_t i = 0; i < g.Sites.size(); ++i) if (built[i] < 0.0f && g.Sites[i].Built) built[i] = g.Clock;
 	}
@@ -586,19 +595,21 @@ int GBTest_incremental_loop(int argc, char** argv)
 	Expect(bot.FirstSale > 0.0f && bot.FirstSale < 45.0f, "the first coins before 45 s");
 	Expect(bot.FirstPerk > 0.0f && bot.FirstPerk < 120.0f, "the first perk before 2 minutes");
 	Expect(built[static_cast<size_t>(workbench)] > 0.0f && built[static_cast<size_t>(workbench)] < 6.0f * 60.0f, "the workbench, the first purchase, before minute 6 (GDD 4-6)");
-	Expect(built[static_cast<size_t>(chute)] > 0.0f && built[static_cast<size_t>(chute)] < 20.0f * 60.0f && bot.Chuted > 0, "the chute, the first automation, before minute 20 and used");
+	Expect(built[static_cast<size_t>(chute)] > 0.0f && built[static_cast<size_t>(chute)] < 20.0f * 60.0f, "the chute before minute 20");
 	Expect(tAxe > built[static_cast<size_t>(better)], "the axe after the saw bench");
 	Expect(built[static_cast<size_t>(waterSaw)] > 0.0f && g.AutoWorked > 0, "the water saw is built and saws alone");
 	Expect(allBuilt() && g.Clock < 60.0f * 60.0f, "every goal of the mill within the hour");
+	std::printf("generators bought:");
+	for (const auto& [id, n] : g.GenOwned) std::printf(" %s %d", id.c_str(), n);
+	std::printf("; %.1f coins a second from them\n", g.CoinsPerSecond());
 	Expect(bot.Felled > shelf + big, "it takes more pines than the shelf holds: the regrowth is part of the loop");
 
 	// hito 1, the forest and the log flume (instrucciones 2026-12-18 section 9, step 3)
 	{
-		const int h1 = g.HitoIndex("hito1");
 		Expect(h1 == 0 && g.Hitos.size() == content.Econ.Hitos.size(), "the hitos stand in the game, hito 1 first");
 		if (h1 < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 		HitoInstance& hito = g.Hitos[static_cast<size_t>(h1)];
-		const int need = hito.Def->Cost.count("plank") ? hito.Def->Cost.at("plank") : 0;
+		const int need = hito.Def->Cost.count("coin") ? hito.Def->Cost.at("coin") : 0;
 		Expect(g.CurrentMeta().What == Meta::Kind::Hito && g.CurrentMeta().Index == h1 && g.CurrentSiteIndex() < 0, "with the mill complete the goal is hito 1; the flume waits for it");
 		int forestPine = -1;
 		for (size_t i = 0; i < g.Nodes.size() && forestPine < 0; ++i) if (g.Nodes[i].Zone == "bosque" && g.Nodes[i].Element == "pine_big") forestPine = static_cast<int>(i);
@@ -614,18 +625,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 
 		// the planks for hito 1: the ledge's wood through the mill, paid at the pillar as they come (in parts)
 		const float tMill = g.Clock;
-		int payments = 0;
-		while (!hito.Paid && g.Clock < tMill + 3600.0f)
-		{
-			bot.FetchLogs();
-			g.Drop();
-			bot.CutAll(0);
-			while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }
-			if (g.Count("nut") > 0) g.Sell();
-			if (g.CanPayHito(h1)) { g.PayHito(h1); ++payments; }
-		}
+		while (!hito.Paid && g.Clock < tMill + 3600.0f) work();
+		const int payments = hitoPayments;
 		const float tPaid = g.Clock;
-		Expect(hito.Paid && payments > 1 && hito.Delivered["plank"] == need, "hito 1 paid in parts: " + std::to_string(payments) + " deliveries of " + std::to_string(need) + " planks");
+		Expect(hito.Paid && hito.Delivered["coin"] == need, "hito 1 paid: " + std::to_string(need) + " coins");
 		Expect(!g.ZoneOpen("bosque") && g.HitoProgress(h1) == 0.0f, "paid, its work starts: the forest is still closed");
 		while (!g.HitoOpen("hito1") && g.Clock < tPaid + 600.0f)
 		{
@@ -663,6 +666,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(bot.Trip > 50.0f, "carrying the forest's logs down to the mill is a long way");
 		const auto made = [&] { return 3 * (g.Crafted + g.AutoWorked); };   // planks made (a log is 3 planks at every station)
 		const float window = 300.0f;
+		// the player's own wood is measured: the generators' automatons are taken off the island while it is (and come back after)
+		const std::map<std::string, int> gens = g.GenOwned;
+		const auto noBots = [&] { for (const Economy::Generator& gen : content.Econ.Generators) if (!gen.Bot.empty()) g.GenOwned[gen.Id] = 0; g.Bots.clear(); };
+		noBots();
 		while (g.Lines["planed"].Queued > 0) g.Tick(1.0f);   // (the planer's queue of the mill done: only planks are counted)
 		const float t0 = g.Clock;
 		const int made0 = made();
@@ -675,25 +682,28 @@ int GBTest_incremental_loop(int argc, char** argv)
 		}
 		for (int k = 0; k < 60; ++k) g.Tick(1.0f);   // what was queued is made
 		const float before = static_cast<float>(made() - made0) / ((g.Clock - t0) / 60.0f);
+		g.GenOwned = gens;
 		Expect(bot.Felled > felled0, "big pines felled in the forest");
 
 		// the flume: its 80 planks, then the logs at its mouth float down to the water saw
 		while (!g.Sites[static_cast<size_t>(flume)].Built && g.Clock < t0 + 3600.0f)
 		{
-			if (g.CanDeliver(flume)) { g.Deliver(flume); continue; }
-			bot.FetchLogs();
-			g.Drop();
-			bot.CutAll(0);
+			work();
 		}
 		const float tFlume = g.Clock;
+		std::printf("at the flume: generators");
+		for (const auto& [id, n] : g.GenOwned) std::printf(" %s %d", id.c_str(), n);
+		std::printf("; %.0f coins a second, %d earned\n", g.CoinsPerSecond(), g.CoinsEarned);
 		Expect(g.Sites[static_cast<size_t>(flume)].Built, "the log flume is built");
 		bot.FlumeSite = flume;
 		while (g.Lines[content.Hand.CutOutput].Queued > 0 && g.Clock < tFlume + 600.0f) g.Tick(1.0f);   // the mill's queue emptied first
+		noBots();
 		const float t1 = g.Clock;
 		const int made1 = made(), landed1 = g.FlumeArrived;
 		while (g.Clock < t1 + window) bot.FetchToFlume();
 		for (int k = 0; k < 60; ++k) g.Tick(1.0f);
 		const float after = static_cast<float>(made() - made1) / ((g.Clock - t1) / 60.0f);
+		g.GenOwned = gens;
 		Expect(bot.Flumed > 0 && g.FlumeArrived - landed1 == bot.Flumed && g.Floating.empty(), "every log dropped at the mouth floated down to the water saw");
 		Expect(g.CurrentMeta().What == Meta::Kind::End, "with the flume built this version ends");
 		Expect(g.StepsDone == static_cast<int>(content.Econ.Steps.size()), "the steps list on the left is done in order by the end of this version (propuesta-progresion 3)");

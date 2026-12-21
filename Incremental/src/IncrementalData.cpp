@@ -285,6 +285,16 @@ namespace GB::Incremental
 					hito.WorkSeconds = hj.value("workSeconds", 0.0f);
 					ec.Hitos.push_back(std::move(hito));
 				}
+			if (const auto gj = j.find("generators"); gj != j.end() && gj->is_object())
+			{
+				ec.GeneratorTab = gj->value("tab", "");
+				ec.GenGrowth = gj->value("growth", 1.15);
+				ec.GenMilestoneFactor = gj->value("milestoneFactor", 2.0);
+				ec.BotsShown = gj->value("botsShown", 4);
+				for (const Json& m : gj->value("milestones", Json::array())) ec.GenMilestones.push_back(m.get<int>());
+				for (const Json& g : gj->value("list", Json::array()))
+					ec.Generators.push_back({ g.value("id", ""), g.value("after", ""), g.value("bot", ""), g.value("cost", 0.0), g.value("perSecond", 0.0) });
+			}
 			for (const Json& st : j.value("steps", Json::array()))
 				ec.Steps.push_back({ st.value("id", ""), st.value("kind", ""), st.value("target", ""), st.value("at", ""), st.value("text", ""), st.value("opens", ""),
 					st.value("amount", 0) });
@@ -757,6 +767,11 @@ namespace GB::Incremental
 						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
 		}
+		for (const Economy::Generator& g : Econ.Generators)
+			if (g.Id.empty() || g.Cost <= 0.0 || g.PerSecond <= 0.0 || (!Econ.FindGoal(g.After) && !FindHito(g.After)) || (!g.Bot.empty() && g.Bot != "feller" && g.Bot != "carrier" && g.Bot != "planter"))
+				return "economy.json: generator '" + g.Id + "' needs a cost, coins a second, a known goal or hito to open it and a known bot";
+		if (!Econ.Generators.empty() && (Econ.GenGrowth <= 1.0 || Econ.GenMilestoneFactor < 1.0 || !Hand.FindTree(Econ.GeneratorTab)))
+			return "economy.json: the generators need a growth over 1, a milestone factor and a known tab";
 		for (const Economy::Step& st : Econ.Steps)
 		{
 			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito" };
@@ -781,6 +796,12 @@ namespace GB::Incremental
 				return "economy.json: carry needs a weight for " + Hand.CutResource + " and " + Hand.CutOutput + ", and a capacity that takes one " + Hand.CutResource;
 		}
 		return "";
+	}
+
+	const Economy::Generator* Economy::FindGenerator(const std::string& id) const
+	{
+		for (const Generator& g : Generators) if (g.Id == id) return &g;
+		return nullptr;
 	}
 
 	const Goal* Economy::FindGoal(const std::string& id) const

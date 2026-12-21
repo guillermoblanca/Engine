@@ -142,6 +142,15 @@ namespace GB::Incremental
 		// Target or of the kind, up to Amount), goal (Target built), hito (Target open). At: the element marked in the world while it is the step.
 		struct Step { std::string Id, Kind, Target, At, Text, Opens; int Amount = 0; };
 		std::vector<Step> Steps;
+		// the generators (propuesta-economia-incremental.md): bought again and again at Cost x GenGrowth^owned, each makes PerSecond coins; x GenMilestoneFactor
+		// at each of GenMilestones owned. After: the goal or hito that opens it; Bot: the automaton it shows on the island (up to BotsShown)
+		struct Generator { std::string Id, After, Bot; double Cost = 0.0, PerSecond = 0.0; };
+		std::vector<Generator> Generators;
+		std::string GeneratorTab;
+		double GenGrowth = 1.15, GenMilestoneFactor = 2.0;
+		std::vector<int> GenMilestones;
+		int BotsShown = 4;
+		const Generator* FindGenerator(const std::string& id) const;
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
 		int RepeatCost(int base, int n) const;

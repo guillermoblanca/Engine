@@ -257,6 +257,18 @@ namespace GB::Incremental
 		int Felled = 0;                           // pines felled, by any hand
 		// the steps list (economy.json steps): how many are done; a step later in the list that is met marks the ones before it done too
 		int StepsDone = 0;
+		// the generators (economy.json generators): how many of each, and the coins' fraction carried between ticks
+		std::map<std::string, int> GenOwned;
+		double CoinFraction = 0.0;
+		int GenCount(const std::string& id) const;
+		bool GenOpen(const std::string& id) const;
+		double GenCost(const std::string& id) const;
+		double GenMultiplier(const std::string& id) const;   // x factor per milestone reached
+		int GenNextMilestone(const std::string& id) const;   // 0: none left
+		double GenRate(const std::string& id) const;         // coins a second of all of that one
+		double CoinsPerSecond() const;
+		bool CanBuyGen(const std::string& id) const;
+		bool BuyGen(const std::string& id);
 		bool StepMet(const Economy::Step& st) const;
 		// a counting step's count and its target (need 0: a goal or hito, shown by its own line)
 		void StepCount(const Economy::Step& st, int& have, int& need) const;

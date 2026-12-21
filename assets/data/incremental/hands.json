@@ -52,7 +52,7 @@
   "recipes": [
     { "station": "workbench",        "input": "log",   "output": "plank",  "perInput": 3, "seconds": 0 },
     { "station": "better_saw_bench", "input": "log",   "output": "plank",  "perInput": 4, "seconds": 0 },
-    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "seconds": 2 }
+    { "station": "planer",           "input": "plank", "output": "planed", "perInput": 1, "seconds": 0 }
   ],
   "_autoRecipes": "what a built goal works alone: every seconds it takes one input of the stock and adds perInput of output",
   "autoRecipes": [
@@ -68,7 +68,7 @@
       { "id": "hands",      "tool": "hands",    "group": "tools", "branches": [ "strength", "rhythm", "cones" ],      "branchLabels": { "strength": [-4.7, 0.2], "rhythm": [4.7, 0.2], "cones": [3.0, 2.2] } },
       { "id": "axe",        "tool": "axe",      "group": "tools", "branches": [ "edge", "handle", "heads" ],          "branchLabels": { "edge": [-4.6, 0.2], "handle": [4.6, 0.2], "heads": [-2.7, 2.5] } },
       { "id": "hand_saw",   "tool": "hand_saw", "group": "tools", "branches": [ "teeth", "yield" ],                   "branchLabels": { "teeth": [-4.6, 0.2], "yield": [4.6, 0.2] } },
-      { "id": "bots",       "tool": "",         "after": "water_saw", "branches": [ "crew", "gears" ], "branchLabels": { "crew": [-4.2, -0.6], "gears": [-4.2, 1.4] } },
+      { "id": "bots",       "tool": "",         "after": "better_saw_bench", "branches": [ "crew", "gears" ], "branchLabels": { "crew": [-4.2, -0.6], "gears": [-4.2, 1.4] } },
       { "id": "chainsaw",   "tool": "chainsaw", "group": "tools", "branches": [ "chain", "motor" ],                   "branchLabels": { "chain": [-4.6, 0.2], "motor": [4.6, 0.2] } },
       { "id": "luck",       "tool": "",         "branches": [ "luck" ], "branchLabels": { "luck": [-2.2, -2.8] } }
     ],
@@ -131,12 +131,7 @@
       { "id": "long_bar",       "tree": "chainsaw", "branch": "chain", "resource": "coin", "cost": 500,  "levels": 4, "pos": [-3.3, -0.4], "requires": "sharp_chain", "requiresLevel": 2, "effects": { "damage": 0.12 } },
       { "id": "row_felling",    "tree": "chainsaw", "branch": "chain", "resource": "coin", "cost": 2000, "levels": 1, "pos": [-2.4, -2.4], "requires": "long_bar", "requiresLevel": 2, "keystone": true, "effects": { "chain": 0.5 } },
       { "id": "tuned_motor",    "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 400,  "levels": 6, "pos": [1.5, -0.9],   "effects": { "speed": 0.1 } },
-      { "id": "steady_cut",     "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 600,  "levels": 3, "pos": [3.3, -0.4],   "requires": "tuned_motor", "requiresLevel": 2, "effects": { "double": 0.15 } },
-      { "id": "bot_feller",     "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 120, "levels": 4, "pos": [-1.6, -1.0], "effects": { "fellers": 1 } },
-      { "id": "bot_carrier",    "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 100, "levels": 4, "pos": [0.0, -1.7],  "effects": { "carriers": 1 } },
-      { "id": "bot_blade",      "tree": "bots", "branch": "gears", "resource": "coin", "cost": 60,  "levels": 5, "pos": [-1.6, 1.2],  "requires": "bot_feller", "effects": { "botDamage": 0.25 } },
-      { "id": "bot_gears",      "tree": "bots", "branch": "gears", "resource": "coin", "cost": 60,  "levels": 5, "pos": [1.6, 1.2],   "effects": { "botSpeed": 0.15 } },
-      { "id": "bot_basket",     "tree": "bots", "branch": "crew",  "resource": "coin", "cost": 150, "levels": 2, "pos": [0.0, -3.2],   "requires": "bot_carrier", "requiresLevel": 2, "effects": { "botCarry": 1 } }
+      { "id": "steady_cut",     "tree": "chainsaw", "branch": "motor", "resource": "coin", "cost": 600,  "levels": 3, "pos": [3.3, -0.4],   "requires": "tuned_motor", "requiresLevel": 2, "effects": { "double": 0.15 } }
     ],
     "teasers": []
   }

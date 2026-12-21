@@ -84,6 +84,15 @@
     "Opens: {0}": "Abre: {0}",
     "All the steps of this version are done": "Has hecho todos los pasos de esta versión",
     "Steps": "Pasos",
+    "{0}/s": "{0}/s",
+    "Coins a second": "Monedas por segundo",
+    "Owned: {0}": "Tienes: {0}",
+    "{0} a second each": "{0} por segundo cada uno",
+    "x{0} at {1}": "x{0} al llegar a {1}",
+    "Buy for {0}": "Comprar por {0}",
+    "Opens with: {0}": "Se abre con: {0}",
+    "Automation makes coins while you work: each one costs more than the last": "La automatización gana monedas mientras trabajas: cada unidad cuesta más que la anterior",
+    "[E] pay {0} here": "[E] pagar {0} aquí",
     "Made at: {0}": "Se hace en: {0}",
     "Needs: {0}": "Necesita: {0}",
     "Go to the {0} and press E": "Ve al {0} y pulsa E",
@@ -464,17 +473,18 @@
       "row_felling": "Tala en hilera",
       "tuned_motor": "Motor afinado",
       "steady_cut": "Corte doble",
-      "bot_feller": "Autómata leñador",
-      "bot_carrier": "Autómata porteador",
-      "bot_planter": "Autómata plantador",
-      "bot_blade": "Hacha de autómata",
-      "bot_gears": "Engranajes",
-      "bot_basket": "Cesto grande",
       "clover": "Monedas al golpear",
       "fortune_strike": "Golpe de suerte",
       "golden_pine": "Pino dorado",
       "quick_sprout": "Crecer rápido",
       "thick_logs": "Tronco de más"
+    },
+    "generator": {
+      "automaton": "Autómata leñador",
+      "crew": "Cuadrilla de autómatas",
+      "water_saws": "Sierras de agua",
+      "forest_mill": "Aserradero del bosque",
+      "barge": "Barcaza al puerto"
     },
     "tree": {
       "lumberjack": "Oficio",
@@ -483,7 +493,7 @@
       "hand_saw": "Sierra de mano",
       "chainsaw": "Sierra mecánica",
       "tools": "Herramientas",
-      "bots": "Autómatas",
+      "bots": "Automatización",
       "luck": "Suerte"
     }
   }

@@ -594,7 +594,7 @@ private:
 			}
 			if (state == "sawtab") { g.Owned.insert("axe"); g.ToolId = "axe"; m_PanelTab = 1; m_GroupTree = "hand_saw"; m_PerkFocus = ""; }
 			if (state == "lucktab") { m_PanelTab = 3; m_PerkFocus = "fortune_strike"; g.Stock["coin"] = 60; g.PerkLevel["clover"] = 2; }
-			if (state == "botstab") { for (SiteInstance& st : g.Sites) st.Built = st.Target->Id != "log_chute_high" && st.Target->Id != "log_flume"; m_PanelTab = 2; m_PerkFocus = "bot_feller"; g.Stock["coin"] = 300; g.PerkLevel["bot_carrier"] = 1; }
+			if (state == "botstab") { for (SiteInstance& st : g.Sites) st.Built = st.Target->Id != "log_chute_high" && st.Target->Id != "log_flume"; m_PanelTab = 2; m_PerkFocus = ""; g.Stock["coin"] = 12500; g.GenOwned["automaton"] = 12; g.GenOwned["crew"] = 3; }
 			if (state == "chainsawtab") { m_PanelTab = 1; m_GroupTree = "chainsaw"; m_PerkFocus = "row_felling"; }
 			if (state == "graph")
 			{
@@ -625,8 +625,8 @@ private:
 			g.Stock["planed"] = 4;
 			g.Stock["coin"] = 80;
 			g.Stock["stone"] = 3;
-			g.PerkLevel["bot_feller"] = 2;
-			g.PerkLevel["bot_carrier"] = 2;
+			g.GenOwned["automaton"] = 2;
+			g.GenOwned["crew"] = 2;
 			for (int i = 0; i < 300; ++i) g.Tick(0.1f);   // half a minute: they are out at work
 			for (const Bot& b : g.Bots) std::printf("mill: %s at plan %.1f %.1f\n", b.Kind.c_str(), b.At.x, -b.At.y);
 			g.CoinsEarned = 300;
@@ -1354,7 +1354,7 @@ private:
 			{
 				const SiteInstance& s = g.Sites[static_cast<size_t>(t.Index)];
 				const int n = g.Deliver(t.Index);
-				AddFloater("-" + std::to_string(n) + " " + ResourceName(s.Target->Resource, n), Rgba(230, 180, 120), false);
+				AddFloater("-" + Big(n) + " " + ResourceName(s.Target->Resource, n), Rgba(230, 180, 120), false);
 				PlaySound("step_wood", 0.7f, 0.9f);
 				return;
 			}
@@ -1424,7 +1424,7 @@ private:
 			if (!g.Sell().empty())
 			{
 				const int coins = g.Count("coin") - before;
-				AddFloater("+" + std::to_string(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
+				AddFloater("+" + Big(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
 				PlaySound("step_stone", 1.6f, 0.7f);
 				PlaySound("step_stone", 1.9f, 0.5f);
 			}
@@ -1600,7 +1600,7 @@ private:
 			name = m_Lang.Name("goal", s.Target->Id, ElementName(s.Def->Id));
 			if (!s.Built)
 			{
-				name += " - " + std::to_string(s.Delivered) + "/" + std::to_string(s.Target->Amount) + " " + ResourceName(s.Target->Resource);
+				name += " - " + Big(s.Delivered) + "/" + Big(s.Target->Amount) + " " + ResourceName(s.Target->Resource);
 				health = static_cast<float>(s.Delivered) / static_cast<float>(s.Target->Amount);
 				if (s.Target->Placed) action = m_Lang.Text("[B] buy and place it");
 				else if (!s.Target->Hito.empty() && !g.HitoOpen(s.Target->Hito)) action = m_Lang.Text("Site: after {0}", m_Lang.Name("hito", s.Target->Hito, s.Target->Hito));
@@ -1719,6 +1719,18 @@ private:
 	// A hito as the player reads it: "Hito 1 - paso al bosque", what was delivered of its cost ("30/90 tablones") and its share
 	std::string HitoName(const HitoInstance& h) const { return m_Lang.Name("hito", h.Def->Id, h.Def->Id); }
 
+	// A big number as the incremental games show it (the director 2026-12-21: abbreviations): 950, 12,3 K, 4,56 M, 7,8 B, 1,2 T.
+	std::string Big(double v) const
+	{
+		static const char* units[] = { "", "K", "M", "B", "T" };
+		if (v < 1000.0) return std::to_string(static_cast<long long>(std::floor(v + 1e-6)));
+		int u = 0;
+		while (v >= 1000.0 && u < 4) { v /= 1000.0; ++u; }
+		return m_Lang.Num(static_cast<float>(v), v < 10.0 ? 2 : v < 100.0 ? 1 : 0) + " " + units[u];
+	}
+	// A rate: one decimal while it is small.
+	std::string Rate(double v) const { return v < 10.0 ? m_Lang.Num(static_cast<float>(v), 1) : Big(v); }
+
 	// A step's line in the list: its text (a goal or hito: its name) and, while it counts, "(have/need)".
 	std::string StepText(const Economy::Step& st, bool counter) const
 	{
@@ -1732,13 +1744,13 @@ private:
 		if (!counter) return line;
 		int have = 0, need = 0;
 		m_Game.StepCount(st, have, need);
-		if (need > 0) return line + "  (" + std::to_string(std::min(have, need)) + "/" + std::to_string(need) + ")";
+		if (need > 0) return line + "  (" + Big(std::min(have, need)) + "/" + Big(need) + ")";
 		if (st.Kind == "goal")
 			for (const SiteInstance& site : m_Game.Sites)
 				if (site.Target->Id == st.Target)
 				{
 					const int got = site.Target->Placed ? std::min(m_Game.Count(site.Target->Resource), site.Target->Amount) : site.Delivered;
-					return line + "  (" + std::to_string(got) + "/" + std::to_string(site.Target->Amount) + " " + ResourceName(site.Target->Resource) + ")";
+					return line + "  (" + Big(got) + "/" + Big(site.Target->Amount) + " " + ResourceName(site.Target->Resource) + ")";
 				}
 		return line;
 	}
@@ -1808,7 +1820,7 @@ private:
 		for (const auto& [res, n] : h.Def->Cost)
 		{
 			const auto it = h.Delivered.find(res);
-			out += (out.empty() ? "" : ", ") + std::to_string(it == h.Delivered.end() ? 0 : it->second) + "/" + std::to_string(n) + " " + ResourceName(res);
+			out += (out.empty() ? "" : ", ") + Big(it == h.Delivered.end() ? 0 : it->second) + "/" + Big(n) + " " + ResourceName(res);
 		}
 		return out;
 	}
@@ -1836,7 +1848,7 @@ private:
 		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
-		lines.push_back(m_Lang.Text("Coins") + "   " + std::to_string(g.Count("coin")));
+		lines.push_back(m_Lang.Text("Coins") + "   " + Big(g.Count("coin")) + (g.CoinsPerSecond() > 0.0 ? "   " + m_Lang.Text("{0}/s", "+" + Rate(g.CoinsPerSecond())) : std::string()));
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
@@ -1875,13 +1887,13 @@ private:
 			}
 			else if (const SiteInstance* site = meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(meta.Index)] : nullptr)
 			{
-				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(site->Delivered) + "/" + std::to_string(site->Target->Amount) +
+				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + Big(site->Delivered) + "/" + Big(site->Target->Amount) +
 					" " + ResourceName(site->Target->Resource);
 				frac = static_cast<float>(site->Delivered) / static_cast<float>(site->Target->Amount);
 				if (site->Target->Placed)
 				{
 					const int have = std::min(g.Count(site->Target->Resource), site->Target->Amount);
-					line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + std::to_string(have) + "/" + std::to_string(site->Target->Amount) + " " +
+					line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + Big(have) + "/" + Big(site->Target->Amount) + " " +
 						ResourceName(site->Target->Resource) + (have >= site->Target->Amount ? "   " + m_Lang.Text("[B] buy and place it") : "");
 					frac = static_cast<float>(have) / static_cast<float>(site->Target->Amount);
 				}
@@ -2468,6 +2480,53 @@ private:
 		ImGui::End();
 	}
 
+	// The generators, as the incremental games list them (propuesta-economia-incremental.md): a row each with how many, what they make, the next x2
+	// and the price of one more; a click buys it. The ones not open yet say what opens them.
+	void DrawGenerators(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
+	{
+		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160);
+		const Economy& ec = m_Content.Econ;
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		dl->AddText({ a.x, a.y }, dim, m_Lang.Text("Automation makes coins while you work: each one costs more than the last").c_str());
+		const std::string total = m_Lang.Text("Coins a second") + ": " + Rate(m_Game.CoinsPerSecond());
+		const ImVec2 ts = ImGui::CalcTextSize(total.c_str());
+		dl->AddText({ b.x - ts.x, a.y }, gold, total.c_str());
+		const float line = ImGui::GetTextLineHeight(), rowH = line * 2.0f + 34.0f * s;
+		float y = a.y + line + 18.0f * s;
+		for (const Economy::Generator& gen : ec.Generators)
+		{
+			const bool open = m_Game.GenOpen(gen.Id), can = m_Game.CanBuyGen(gen.Id);
+			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 8.0f * s);
+			const bool hover = open && mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
+			dl->AddRectFilled(r0, r1, hover ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open ? 235 : 150), 8.0f * s);
+			const std::string name = open ? m_Lang.Name("generator", gen.Id, gen.Id) : "?";
+			dl->AddText(m_FontBig ? m_FontBig : ImGui::GetFont(), (m_FontBig ? m_FontBig : ImGui::GetFont())->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, open ? text : dim, name.c_str());
+			if (!open)
+			{
+				const std::string after = ec.FindGoal(gen.After) ? m_Lang.Name("goal", gen.After, gen.After) : m_Lang.Name("hito", gen.After, gen.After);
+				dl->AddText({ r0.x + 16.0f * s, r0.y + line + 16.0f * s }, dim, m_Lang.Text("Opens with: {0}", after).c_str());
+				y += rowH;
+				continue;
+			}
+			const int owned = m_Game.GenCount(gen.Id), next = m_Game.GenNextMilestone(gen.Id);
+			std::string facts = m_Lang.Text("Owned: {0}", owned) + "   " + m_Lang.Text("{0} a second each", Rate(gen.PerSecond * m_Game.GenMultiplier(gen.Id)));
+			if (owned > 0) facts += "   = " + m_Lang.Text("{0}/s", Rate(m_Game.GenRate(gen.Id)));
+			if (next > 0) facts += "   " + m_Lang.Text("x{0} at {1}", m_Lang.Num(static_cast<float>(ec.GenMilestoneFactor), 0), next);
+			dl->AddText({ r0.x + 16.0f * s, r0.y + line + 16.0f * s }, dim, facts.c_str());
+			const std::string buy = m_Lang.Text("Buy for {0}", Big(m_Game.GenCost(gen.Id)) + " " + ResourceName("coin", 2));
+			const ImVec2 bs = ImGui::CalcTextSize(buy.c_str());
+			const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 8.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
+			dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
+			dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : dim, buy.c_str());
+			if (hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && m_Game.BuyGen(gen.Id))
+			{
+				AddFloater(m_Lang.Name("generator", gen.Id, gen.Id) + " +1", sea, false);
+				PlaySound("step_wood", 0.9f, 0.8f);
+			}
+			y += rowH;
+		}
+	}
+
 	void DrawPerkPanel(float w, float h)
 	{
 		const float s = m_UiScale;
@@ -2490,7 +2549,7 @@ private:
 			const ImVec2 ts = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, m_Lang.Text("Upgrades").c_str());
 			DrawPanelTabs(dl, { p0.x + 44.0f * s + ts.x, p0.y + 14.0f * s }, s);
 		}
-		const std::string coins = m_Lang.Text("Coins") + "  " + std::to_string(m_Game.Count("coin"));
+		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin")) + (m_Game.CoinsPerSecond() > 0.0 ? "   " + m_Lang.Text("{0}/s", "+" + Rate(m_Game.CoinsPerSecond())) : std::string());
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 16.0f * s }, gold, coins.c_str());
 		const float cardW = std::min(320.0f * s, (p1.x - p0.x) * 0.28f);
@@ -2501,6 +2560,14 @@ private:
 		if (!shown) { ImGui::End(); return; }
 		m_PanelTab = std::clamp(m_PanelTab, 0, static_cast<int>(PanelTabs().size()) - 1);
 		const PerkTree& tree = *shown;
+		if (tree.Id == m_Content.Econ.GeneratorTab)
+		{
+			DrawGenerators(dl, g0, ImVec2(p1.x - 30.0f * s, p1.y - 40.0f * s), s);
+			const ImVec2 cts = ImGui::CalcTextSize(closeText.c_str());
+			dl->AddText({ p0.x + 22.0f * s, p1.y - cts.y - 14.0f * s }, dim, closeText.c_str());
+			ImGui::End();
+			return;
+		}
 		const bool open = TreeOpen(tree);
 		g0.y += DrawGroupChips(dl, tree, g0, s);
 
@@ -2663,9 +2730,9 @@ private:
 			else
 			{
 				if (o.Locked) line(PerkRequirement(*p, o), Rgba(230, 120, 90), font);
-				line(m_Lang.Text("Cost: {0}", std::to_string(o.Cost) + " " + ResourceName(p->Resource, o.Cost)), gold, font);
+				line(m_Lang.Text("Cost: {0}", Big(o.Cost) + " " + ResourceName(p->Resource, o.Cost)), gold, font);
 				if (o.Affordable) line(m_Lang.Text("Click the node to buy"), Rgba(47, 168, 160), font);
-				else if (!o.Locked) line(m_Lang.Text("You need {0} more", std::to_string(o.Cost - m_Game.Count(p->Resource)) + " " + ResourceName(p->Resource, 2)), dim, font);
+				else if (!o.Locked) line(m_Lang.Text("You need {0} more", Big(o.Cost - m_Game.Count(p->Resource)) + " " + ResourceName(p->Resource, 2)), dim, font);
 			}
 			dl->ChannelsSetCurrent(0);
 			const ImVec2 c1(p1.x - 20.0f * s, y + 8.0f * s);

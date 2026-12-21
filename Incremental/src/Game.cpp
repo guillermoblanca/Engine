@@ -220,6 +220,14 @@ namespace GB::Incremental
 		s.Golden = std::clamp(sum["golden"], 0.0f, 1.0f);
 		s.Fellers = static_cast<int>(std::lround(sum["fellers"]));
 		s.Carriers = static_cast<int>(std::lround(sum["carriers"]));
+		// the generators show their automatons on the island (up to botsShown of each)
+		for (const Economy::Generator& gen : Data->Econ.Generators)
+		{
+			const int shown = std::min(GenCount(gen.Id), Data->Econ.BotsShown);
+			if (gen.Bot == "feller") s.Fellers += shown;
+			else if (gen.Bot == "carrier") s.Carriers += shown;
+			else if (gen.Bot == "planter") s.Planters += shown;
+		}
 		s.Planters = static_cast<int>(std::lround(sum["planters"]));
 		s.BotSpeed = h.BotSpeed * std::max(0.2f, 1.0f + sum["botSpeed"]);
 		s.BotDamage = h.BotDamage * std::max(0.1f, 1.0f + sum["botDamage"]);
@@ -899,6 +907,56 @@ namespace GB::Incremental
 		return true;
 	}
 
+	int Game::GenCount(const std::string& id) const { const auto it = GenOwned.find(id); return it == GenOwned.end() ? 0 : it->second; }
+
+	bool Game::GenOpen(const std::string& id) const
+	{
+		const Economy::Generator* g = Data->Econ.FindGenerator(id);
+		return g && (Built(g->After) || HitoOpen(g->After));
+	}
+
+	double Game::GenCost(const std::string& id) const
+	{
+		const Economy::Generator* g = Data->Econ.FindGenerator(id);
+		return g ? std::ceil(g->Cost * std::pow(Data->Econ.GenGrowth, GenCount(id))) : 0.0;
+	}
+
+	double Game::GenMultiplier(const std::string& id) const
+	{
+		double m = 1.0;
+		for (const int at : Data->Econ.GenMilestones) if (GenCount(id) >= at) m *= Data->Econ.GenMilestoneFactor;
+		return m;
+	}
+
+	int Game::GenNextMilestone(const std::string& id) const
+	{
+		for (const int at : Data->Econ.GenMilestones) if (GenCount(id) < at) return at;
+		return 0;
+	}
+
+	double Game::GenRate(const std::string& id) const
+	{
+		const Economy::Generator* g = Data->Econ.FindGenerator(id);
+		return g ? g->PerSecond * GenCount(id) * GenMultiplier(id) : 0.0;
+	}
+
+	double Game::CoinsPerSecond() const
+	{
+		double r = 0.0;
+		for (const Economy::Generator& g : Data->Econ.Generators) r += GenRate(g.Id);
+		return r;
+	}
+
+	bool Game::CanBuyGen(const std::string& id) const { return GenOpen(id) && static_cast<double>(Count("coin")) >= GenCost(id); }
+
+	bool Game::BuyGen(const std::string& id)
+	{
+		if (!CanBuyGen(id)) return false;
+		Stock["coin"] -= static_cast<int>(GenCost(id));
+		++GenOwned[id];
+		return true;
+	}
+
 	void Game::StepCount(const Economy::Step& st, int& have, int& need) const
 	{
 		have = 0;
@@ -937,6 +995,15 @@ namespace GB::Incremental
 	{
 		Clock += dt;
 		AdvanceSteps();
+		// the generators' coins (economy.json generators): their fraction is kept to the next tick
+		CoinFraction += CoinsPerSecond() * static_cast<double>(dt);
+		if (CoinFraction >= 1.0)
+		{
+			const int whole = static_cast<int>(std::floor(CoinFraction));
+			CoinFraction -= whole;
+			Stock["coin"] += whole;
+			CoinsEarned += whole;
+		}
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		TickBots(dt, stats);
