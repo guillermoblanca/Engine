@@ -263,11 +263,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 			"from the hand only the roots of the graph can be bought (Mas carga is one)");
 		Expect(!p.Offer("strong_arm").Affordable, "no coins at the start");
 		p.CarriedLogs = 1;
-		Expect(p.SaleCoins() == 1, "a carried log sells for 1 coin: uncut wood is worth little (propuesta-progresion A)");
+		Expect(p.SaleCoins() == 5, "a carried log sells for 5 coins: more than a stone, the next tier");
 		p.Sell();
-		Expect(p.Count("coin") == 1 && p.CarriedLogs == 0, "the sale puts the coins in the stock");
+		Expect(p.Count("coin") == 5 && p.CarriedLogs == 0, "the sale puts the coins in the stock");
 		p.Stock["plank"] = 12;
-		Expect(p.SaleCoins() == 15 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 15 coins: a log cut is worth 9 times a log sold");
+		Expect(p.SaleCoins() == 75 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 75 coins: a log cut is worth 9 times a log sold");
 		p.Stock["coin"] = 1000;
 		Expect(p.Buy("strong_arm"), "a perk is bought with coins");
 		Expect(p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked, "Golpe certero waits for Brazo fuerte II; Espalda firme hangs from Paso ligero");
@@ -424,7 +424,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		m.Tick(m.ActiveRecipe("planed")->Seconds + 0.01f);
 		Expect(m.Count("planed") == 1, "and makes a planed plank alone");
 		m.Stock["planed"] = 5;
-		Expect(m.SaleLot().first == "planed" && m.SaleCoins() == 30, "the box takes the planed planks first: 5 for 30 coins (5 planks: 15)");
+		Expect(m.SaleLot().first == "planed" && m.SaleCoins() == 150, "the box takes the planed planks first: 5 for 150 coins (5 planks: 75)");
 		m.Sell();
 		m.Sites[static_cast<size_t>(waterSaw)].Built = true;
 		m.Stock["log"] = 2;
@@ -461,7 +461,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			"Manos rapidas after Espalda firme III: carrying no slower");
 		Expect(m.Buy("haggler") && m.Buy("haggler") && m.Buy("planed_planks") && m.Buy("planed_planks") && m.Buy("merchant_eye"), "Ojo de comerciante after Tablon cepillado II");
 		m.Stock["plank"] = 5;
-		Expect(m.SaleCoins() == static_cast<int>(std::lround(15 * 1.2f * 2.2f)), "planks at the box: +20 % Buen trato, x2.2 Tablon cepillado and Ojo de comerciante");
+		Expect(m.SaleCoins() == static_cast<int>(std::lround(75 * 1.2f * 2.2f)), "planks at the box: +20 % Buen trato, x2.2 Tablon cepillado and Ojo de comerciante");
 		Expect(m.Buy("collector") && m.Buy("cone_cracker"), "Recolector and Mano de pinonero");
 		HandStats cr = m.Stats();
 		cr.Damage *= cr.Crack;
