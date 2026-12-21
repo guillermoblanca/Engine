@@ -383,7 +383,6 @@ namespace GB::Incremental
 					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
 					node.Plant = n.value("plant", false);
 					node.Respawn = n.value("respawn", false);
-					node.Big = n.value("big", false);
 					h.Nodes.push_back(std::move(node));
 				}
 				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
@@ -667,7 +666,7 @@ namespace GB::Incremental
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "load", "seed", "grow", "sale", "haul", "autoPlant",
-			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "bigDamage", "critPower", "critFell", "double", "nutSale", "logChance",
+			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "critPower", "critFell", "double", "nutSale", "logChance",
 			"smallCones", "sawPlanks", "beatPower", "streakBonus",
 			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry", "luckyCoin", "fortune", "golden" };
 		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";

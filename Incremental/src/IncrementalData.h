@@ -182,7 +182,6 @@ namespace GB::Incremental
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
 		bool Plant = false, Respawn = false;
-		bool Big = false;                    // a big pine (bigDamage counts on it)
 	};
 
 	struct Perk

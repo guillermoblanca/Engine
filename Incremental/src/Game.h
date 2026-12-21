@@ -85,7 +85,6 @@ namespace GB::Incremental
 		int Cones = 0;            // more pine cones per big pine
 		float Crack = 1.0f;       // the damage cracking cones (x)
 		float Chain = 0.0f;       // chance a falling pine fells its nearest neighbour
-		float Big = 1.0f;         // the damage on big pines (x)
 		float CritPower = 3.0f;   // a critical strike's x
 		bool CritFell = false;    // a critical fells (or saws) at once
 		float Double = 0.0f;      // chance a strike counts twice

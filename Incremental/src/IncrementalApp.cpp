@@ -1295,7 +1295,7 @@ private:
 			material = n.Rule->Material;
 			const int chained = m_Game.ChainFelled;
 			mult = m_Game.Timed(perfect);
-			normal = m_Game.Stats().Damage * (n.Rule->Big ? m_Game.Stats().Big : 1.0f);
+			normal = m_Game.Stats().Damage;
 			LuckRolls luck;
 			luck.Fortune = roll(m_Rng);
 			luck.Coin = roll(m_Rng);
@@ -1988,7 +1988,7 @@ private:
 	{
 		static const std::map<std::string, const char*> fraction{ { "damage", "damage" }, { "speed", "strike speed" }, { "walk", "walking speed" }, { "carry", "speed with a load" },
 			{ "crit", "critical chance" }, { "seed", "extra seed chance" }, { "grow", "growing speed" }, { "sale", "sale price" }, { "plankSale", "plank price" },
-			{ "nutSale", "pine nut price" }, { "crack", "cracking damage" }, { "chain", "chain felling chance" }, { "bigDamage", "damage to big pines" }, { "double", "double strike chance" },
+			{ "nutSale", "pine nut price" }, { "crack", "cracking damage" }, { "chain", "chain felling chance" }, { "double", "double strike chance" },
 			{ "logChance", "extra log chance" }, { "smallCones", "cone chance on small pines" }, { "streakBonus", "per strike in a row" },
 			{ "botSpeed", "automaton speed" }, { "botDamage", "automaton damage" }, { "luckyCoin", "coin chance per strike" }, { "fortune", "fortune strike chance" },
 			{ "golden", "golden pine chance" } };
@@ -2011,7 +2011,7 @@ private:
 	// The same, as short as a node's caption: "+8 %", "+1", "+0,04 s" (the card says of what).
 	std::string ShortTag(const Perk& p) const
 	{
-		static const std::set<std::string> fraction{ "damage", "speed", "walk", "carry", "crit", "seed", "grow", "sale", "plankSale", "nutSale", "crack", "chain", "bigDamage",
+		static const std::set<std::string> fraction{ "damage", "speed", "walk", "carry", "crit", "seed", "grow", "sale", "plankSale", "nutSale", "crack", "chain",
 			"double", "logChance", "smallCones", "streakBonus", "botSpeed", "botDamage", "luckyCoin", "fortune", "golden" };
 		std::string out;
 		for (const auto& [stat, v] : p.Effects)
@@ -2045,8 +2045,6 @@ private:
 	{
 		const std::string toolId = TreeTool(p);
 		const HandStats now = m_Game.StatsWith("", 0, toolId), next = m_Game.StatsWith(p.Id, 1, toolId);
-		const Tool* tool = toolId.empty() ? &m_Game.HeldTool() : m_Content.Hand.FindTool(toolId);
-		const bool saw = tool && tool->Role == "saw";
 		const Hands& hand = m_Content.Hand;
 		std::vector<EffectRow> rows;
 		const auto num = [&](float a, float b, int decimals, const char* label, const std::string& unit = "")
@@ -2056,25 +2054,14 @@ private:
 		const auto pct = [&](float a, float b, const std::string& label) { rows.push_back({ label, Pct(a), Pct(b), "%" }); };
 		// a perk that turns something on: the effect line says what, the row whether it is on (no -> yes)
 		const auto yesNo = [&](bool a, bool b) { rows.push_back({ m_Lang.Text("Active"), m_Lang.Text(a ? "yes" : "no"), m_Lang.Text(b ? "yes" : "no"), "" }); };
-		const auto big = [](HandStats s) { s.Damage *= s.Big; return s; };
 		const float pineHealth = hand.FindNode("pine") ? hand.FindNode("pine")->Health : 10.0f;
 		const auto botSeconds = [&](const HandStats& s) { HandStats a = s; a.Damage = s.BotDamage; return static_cast<float>(m_Game.StrikesFor(pineHealth, a)) * hand.BotInterval; };
 		const auto price = [&](const char* res) { const auto it = m_Content.Econ.SalePrices.find(res); return it == m_Content.Econ.SalePrices.end() ? 0.0f : static_cast<float>(it->second); };
 		const std::string coins = ResourceName("coin", 2);
 		if (p.Effects.count("damage") || p.Effects.count("base"))
 		{
+			// one number for every strike (the director 2026-12-21: a pine and a big pine take the same kind of strike): the damage, nothing per target
 			num(now.Damage, next.Damage, 1, "Damage per strike");
-			if (saw) whole(m_Game.StrikesFor(hand.SawHealth, now), m_Game.StrikesFor(hand.SawHealth, next), m_Lang.Text("Strikes per log"));
-			else
-			{
-				whole(m_Game.StrikesToFell("pine", now), m_Game.StrikesToFell("pine", next), m_Lang.Text("Strikes per pine"));
-				if (hand.FindNode("pine_big")) whole(m_Game.StrikesToFell("pine_big", big(now)), m_Game.StrikesToFell("pine_big", big(next)), m_Lang.Text("Strikes per big pine"));
-			}
-		}
-		if (p.Effects.count("bigDamage"))
-		{
-			rows.push_back({ m_Lang.Text("Damage to big pines"), "+" + Pct(now.Big - 1.0f), "+" + Pct(next.Big - 1.0f), "%" });
-			whole(m_Game.StrikesToFell("pine_big", big(now)), m_Game.StrikesToFell("pine_big", big(next)), m_Lang.Text("Strikes per big pine"));
 		}
 		if (p.Effects.count("speed")) num(now.Interval, next.Interval, 2, "Time per strike", "s");
 		if (p.Effects.count("fellers") || p.Effects.count("carriers") || p.Effects.count("planters"))
@@ -2306,10 +2293,7 @@ private:
 			line(m_Lang.Text("Saws the logs where the pine falls: {0} planks a log in {1}, carried in the arms", st.SawPlanks, Strikes(m_Game.StrikesFor(m_Content.Hand.SawHealth, st))), text, ImGui::GetFont());
 		else
 		{
-			HandStats b = st;
-			b.Damage *= st.Big;
-			line(m_Lang.Text("Damage {0} a strike: a pine in {1}, a big pine in {2}", m_Lang.Num(st.Damage, 1), Strikes(m_Game.StrikesToFell("pine", st)),
-				Strikes(m_Game.StrikesToFell("pine_big", b))), text, ImGui::GetFont());
+			line(m_Lang.Text("Damage per strike: {0}", m_Lang.Num(st.Damage, 1)), text, ImGui::GetFont());
 		}
 		if (m_Game.Owns(tool->Id)) { line(m_Lang.Text("You have it"), sea, ImGui::GetFont()); return; }
 		if (tool->CraftAt.empty()) return;

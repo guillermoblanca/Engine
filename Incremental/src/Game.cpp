@@ -206,7 +206,6 @@ namespace GB::Incremental
 		s.Crack = 1.0f + sum["crack"];
 		s.Chain = std::clamp(sum["chain"], 0.0f, 1.0f);
 		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
-		s.Big = 1.0f + sum["bigDamage"];
 		s.CritPower = h.CritMultiplier + sum["critPower"];
 		s.CritFell = sum["critFell"] >= 1.0f;
 		s.Double = std::clamp(sum["double"], 0.0f, 0.9f);
@@ -284,7 +283,7 @@ namespace GB::Incremental
 		const HandStats s = Stats();
 		r.Struck = true;
 		r.Crit = critRoll < s.Crit;
-		r.Damage = s.Damage * (r.Crit ? s.CritPower : 1.0f) * multiplier * (bonusRoll < s.Double ? 2.0f : 1.0f) * (n.Rule->Big ? s.Big : 1.0f);
+		r.Damage = s.Damage * (r.Crit ? s.CritPower : 1.0f) * multiplier * (bonusRoll < s.Double ? 2.0f : 1.0f);
 		// luck: Golpe de fortuna, Trebol (a coin in the bark)
 		r.Fortune = luck.Fortune < s.Fortune;
 		if (r.Fortune) r.Damage *= Data->Hand.FortuneMultiplier;
