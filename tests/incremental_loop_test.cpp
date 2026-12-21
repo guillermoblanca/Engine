@@ -248,14 +248,14 @@ int GBTest_incremental_loop(int argc, char** argv)
 		for (int l = 0; l <= 5; ++l) std::printf(" %d", p.StrikesToFell("pine_big", p.StatsWith("strong_arm", l)));
 		std::printf("\n");
 		Expect(p.StrikesToFell("pine", p.StatsWith("strong_arm", 1)) == 7 && p.StrikesToFell("pine", p.StatsWith("strong_arm", 2)) == 5, "Brazo fuerte (+30 %): 7 strikes at I, 5 at II");
-		Expect(p.StatsWith("woodcutter", 1).Load == 9 && p.StatsWith("woodcutter", 1).CarryLog == 3, "Hombros anchos: +3 of load, one more log in the arms");
+		Expect(p.StatsWith("woodcutter", 1).Load == 9 && p.StatsWith("woodcutter", 1).CarryLog == 3, "Mas carga: +3 of load, one more log in the arms");
 		Expect(std::fabs(p.StatsWith("light_step", 1).Walk - 3.672f) < 0.01f && std::fabs(p.StatsWith("firm_back", 1).Carry - 3.52f) < 0.01f,
 			"Paso ligero +8 % walking, Espalda firme +10 % carrying");
 		Expect(std::fabs(p.StatsWith("esparto_gloves", 1).Interval - 0.45f / 1.15f) < 0.001f, "Guantes de esparto I: +15 % strike speed");
 		Expect(p.Offer("strong_arm").Cost == 6 && p.Offer("woodcutter").Cost == 12 && p.Offer("keen_ear").Cost == 20, "level I costs as listed, in coins");
 		// the graph: a perk hangs from another at a level
-		Expect(!p.Offer("strong_arm").Locked && p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked,
-			"from the hand only the roots of the graph can be bought");
+		Expect(!p.Offer("strong_arm").Locked && !p.Offer("woodcutter").Locked && p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked,
+			"from the hand only the roots of the graph can be bought (Mas carga is one)");
 		Expect(!p.Offer("strong_arm").Affordable, "no coins at the start");
 		p.CarriedLogs = 1;
 		Expect(p.SaleCoins() == 2, "a carried log sells for 2 coins");
@@ -265,8 +265,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(p.SaleCoins() == 10 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 10 coins: a log cut is worth 3 times a log sold");
 		p.Stock["coin"] = 1000;
 		Expect(p.Buy("strong_arm"), "a perk is bought with coins");
-		Expect(p.Offer("keen_ear").Locked && p.Offer("woodcutter").Locked, "Golpe certero waits for Brazo fuerte II; Hombro de leñador hangs from Paso ligero");
-		Expect(p.Buy("light_step") && !p.Offer("woodcutter").Locked, "Paso ligero I opens Hombro de leñador");
+		Expect(p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked, "Golpe certero waits for Brazo fuerte II; Espalda firme hangs from Paso ligero");
+		Expect(p.Buy("light_step") && !p.Offer("firm_back").Locked, "Paso ligero I opens Espalda firme");
 		Expect(p.Offer("strong_arm").Cost == 15 && p.Offer("light_step").Cost == static_cast<int>(std::lround(6 * 1.8)), "each level costs its growth times the last (6 x 2.5 = 15; 6 x 1.8)");
 		Expect(p.Buy("strong_arm") && p.Buy("keen_ear") && p.Buy("keen_ear") && p.Buy("keen_ear") && !p.Buy("keen_ear"), "Golpe certero: three levels, after Brazo fuerte II");
 		Expect(std::fabs(p.Stats().Crit - 0.3f) < 1e-4f, "crit chance 30 % with Golpe certero III");
