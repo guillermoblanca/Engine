@@ -285,6 +285,9 @@ namespace GB::Incremental
 					hito.WorkSeconds = hj.value("workSeconds", 0.0f);
 					ec.Hitos.push_back(std::move(hito));
 				}
+			for (const Json& st : j.value("steps", Json::array()))
+				ec.Steps.push_back({ st.value("id", ""), st.value("kind", ""), st.value("target", ""), st.value("at", ""), st.value("text", ""), st.value("opens", ""),
+					st.value("amount", 0) });
 
 			if (std::string e = ReadJson(dir + "/machines.json", j); !e.empty()) return e;
 			for (const Json& m : j.value("machines", Json::array()))
@@ -383,6 +386,8 @@ namespace GB::Incremental
 					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
 					node.Plant = n.value("plant", false);
 					node.Respawn = n.value("respawn", false);
+					node.Gives = n.value("gives", 0);
+					node.Rest = n.value("rest", 0.0f);
 					h.Nodes.push_back(std::move(node));
 				}
 				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
@@ -652,6 +657,7 @@ namespace GB::Incremental
 		{
 			if (!FindElement(n.Element) || !nodes.insert(n.Element).second) return "hands.json: node '" + n.Element + "' is not an element or is repeated";
 			if (n.Health <= 0.0f || n.Yield.empty()) return "hands.json: node " + n.Element + " needs health and a yield";
+			if (n.Gives < 0 || (n.Gives > 0 && (n.Plant || n.Rest <= 0.0f))) return "hands.json: node " + n.Element + " gives a count of yields only as a vein, and then rests seconds > 0";
 		}
 		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
 		if (h.Recipes.empty()) return "hands.json: the mill needs its recipes";
@@ -753,6 +759,15 @@ namespace GB::Incremental
 					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty() && z->Opens != g.Hito)
 						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
+		}
+		for (const Economy::Step& st : Econ.Steps)
+		{
+			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito" };
+			if (st.Id.empty() || !kinds.count(st.Kind)) return "economy.json: step '" + st.Id + "' needs an id and a known kind";
+			if (st.Kind == "goal" ? !Econ.FindGoal(st.Target) : st.Kind == "hito" ? !FindHito(st.Target) : st.Amount < 1)
+				return "economy.json: step " + st.Id + " needs a known goal or hito, or an amount";
+			if (st.Kind != "goal" && st.Kind != "hito" && st.Text.empty()) return "economy.json: step " + st.Id + " needs its text";
+			if (!st.At.empty() && !FindElement(st.At)) return "economy.json: step " + st.Id + " marks an unknown element " + st.At;
 		}
 		if (!Econ.SaleElement.empty())
 		{

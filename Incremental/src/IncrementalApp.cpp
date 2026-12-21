@@ -556,6 +556,12 @@ private:
 			g.CarriedLogs = 1;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "axe"; g.CarriedLogs = 0; }
 		}
+		else if (state == "rocks" || state == "spent")
+		{
+			// the boulders run out (propuesta-progresion C): the one on the slope half used, or resting
+			for (NodeInstance& n : g.Nodes)
+				if (n.Element == "stone_rock" && n.Zone != "cantera") { if (state == "spent") { n.State = NodeState::Spent; n.Timer = 20.0f; } else n.Used = 3; }
+		}
 		else if (state == "stone")
 		{
 			// the one load (propuesta-piedra-y-tala.md): a log and three stones fill the arms; the boulder says the load is full
@@ -906,9 +912,15 @@ private:
 				// the strike's shake: a short wobble about the base, away from the player
 				const float wobble = n.Shake > 0.0f ? std::sin(n.Shake * 45.0f) * 0.05f * (n.Shake / 0.25f) : 0.0f;
 				const glm::mat4 world = glm::rotate(glm::translate(glm::mat4(1.0f), base), wobble, axis);
-				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
+				// a vein that runs out shrinks with each yield it gives (propuesta-progresion C: the player sees it will end)
+				const float worn = n.Rule->Gives > 0 ? 1.0f - 0.35f * static_cast<float>(n.Used) / static_cast<float>(n.Rule->Gives) : 1.0f;
+				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale * worn)));
 				break;
 			}
+			case NodeState::Spent:
+				// what is left of the rock while it rests: a low heap of gravel, on the ground
+				AddElement(n.Element, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), base), glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale * 0.5f, n.Scale * 0.25f, n.Scale * 0.5f)));
+				break;
 			case NodeState::Falling:
 			{
 				// it falls whole, faster and faster, about its base (sistema-golpes.md 1: the tree creaks and falls whole)
@@ -1225,6 +1237,7 @@ private:
 			case NodeState::Stump:
 			case NodeState::Sprout:
 			case NodeState::Young:
+			case NodeState::Spent:
 				consider(Target::Kind::Node, static_cast<int>(i), base + glm::vec3(0.0f, 0.4f, 0.0f), 0.55f);
 				break;
 			default:
@@ -1564,6 +1577,11 @@ private:
 				name = ElementName(n.Element) + " - " + Strikes(g.StrikesLeft(n));
 				health = n.Health / n.Rule->Health;
 				action = g.Full(t.Index) ? m_Lang.Text("Your load is full: sell at the box") : m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
+				if (n.Rule->Gives > 0) action += "   " + m_Lang.Text("{0} left before it rests", n.Rule->Gives - n.Used);
+				break;
+			case NodeState::Spent:
+				name = ElementName(n.Element);
+				action = m_Lang.Text("Spent: back in {0} s", static_cast<int>(std::ceil(n.Rule->Rest - n.Timer)));
 				break;
 				case NodeState::Fallen:
 				name = ElementName("log_lying");
@@ -1718,6 +1736,90 @@ private:
 
 	// A hito as the player reads it: "Hito 1 - paso al bosque", what was delivered of its cost ("30/90 tablones") and its share
 	std::string HitoName(const HitoInstance& h) const { return m_Lang.Name("hito", h.Def->Id, h.Def->Id); }
+
+	// A step's line in the list: its text (a goal or hito: its name) and, while it counts, "(have/need)".
+	std::string StepText(const Economy::Step& st, bool counter) const
+	{
+		std::string line;
+		if (st.Kind == "goal") line = m_Lang.Text("Build: {0}", m_Lang.Name("goal", st.Target, st.Target));
+		else if (st.Kind == "hito")
+		{
+			for (const HitoInstance& hi : m_Game.Hitos) if (hi.Def->Id == st.Target) line = m_Lang.Text("Pay {0} at its pillar", HitoName(hi));
+		}
+		else line = m_Lang.Text(st.Text.c_str());
+		if (!counter) return line;
+		int have = 0, need = 0;
+		m_Game.StepCount(st, have, need);
+		if (need > 0) return line + "  (" + std::to_string(std::min(have, need)) + "/" + std::to_string(need) + ")";
+		if (st.Kind == "goal")
+			for (const SiteInstance& site : m_Game.Sites)
+				if (site.Target->Id == st.Target)
+				{
+					const int got = site.Target->Placed ? std::min(m_Game.Count(site.Target->Resource), site.Target->Amount) : site.Delivered;
+					return line + "  (" + std::to_string(got) + "/" + std::to_string(site.Target->Amount) + " " + ResourceName(site.Target->Resource) + ")";
+				}
+		return line;
+	}
+
+	// The steps list on the left, under the resources (propuesta-progresion 3, the director 2026-12-21): the last done, the current one with
+	// its count and what it opens, the next two. The steps and their texts are data (economy.json steps).
+	void DrawSteps(ImDrawList* dl, float y, float s)
+	{
+		const auto& steps = m_Content.Econ.Steps;
+		if (steps.empty()) return;
+		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(160, 156, 148), sea = Rgba(47, 168, 160), gold = Rgba(240, 200, 90), terracotta = Rgba(192, 91, 46);
+		const int done = m_Game.StepsDone, n = static_cast<int>(steps.size());
+		struct Row { std::string Text; ImU32 Colour; int Mark; };   // mark: 0 done, 1 current, 2 next, 3 what it opens
+		std::vector<Row> rows;
+		for (int i = std::max(0, done - 1); i < std::min(n, done + 3); ++i)
+		{
+			const Economy::Step& st = steps[static_cast<size_t>(i)];
+			rows.push_back({ StepText(st, i == done), i < done ? dim : i == done ? text : dim, i < done ? 0 : i == done ? 1 : 2 });
+			if (i == done && !st.Opens.empty()) rows.push_back({ m_Lang.Text("Opens: {0}", m_Lang.Text(st.Opens.c_str())), gold, 3 });
+		}
+		if (done >= n) rows.push_back({ m_Lang.Text("All the steps of this version are done"), sea, 0 });
+		const std::string title = m_Lang.Text("Steps");
+		float width = ImGui::CalcTextSize(title.c_str()).x;
+		for (const Row& r : rows) width = std::max(width, ImGui::CalcTextSize(r.Text.c_str()).x + (r.Mark == 3 ? 34.0f : 22.0f) * s);
+		const float line = ImGui::GetTextLineHeight() + 8.0f * s, x = 24.0f * s;
+		Box(dl, { 14.0f * s, y - 4.0f * s }, { x + width + 14.0f * s, y + line * static_cast<float>(rows.size() + 1) + 4.0f * s });
+		dl->AddText({ x, y }, gold, title.c_str());
+		y += line;
+		for (const Row& r : rows)
+		{
+			const ImVec2 c(x + 6.0f * s, y + ImGui::GetTextLineHeight() * 0.5f);
+			if (r.Mark == 0) dl->AddCircleFilled(c, 4.0f * s, sea, 12);
+			else if (r.Mark == 1) dl->AddCircleFilled(c, 5.0f * s, terracotta, 12);
+			else if (r.Mark == 2) dl->AddCircle(c, 4.0f * s, dim, 12, 1.5f * s);
+			dl->AddText({ x + (r.Mark == 3 ? 34.0f : 22.0f) * s, y }, r.Colour, r.Text.c_str());
+			y += line;
+		}
+	}
+
+	// Where the current step's element is (economy.json steps at): the nearest one standing of a node, the sell box, or a built site.
+	bool StepMark(glm::vec3& at, std::string& name) const
+	{
+		const Economy::Step* st = m_Game.CurrentStep();
+		if (!st || st->At.empty()) return false;
+		const glm::vec2 me(m_Player.GetPosition().x, m_Player.GetPosition().z);
+		float best = 1e9f;
+		for (const NodeInstance& n : m_Game.Nodes)
+			if (n.Element == st->At && n.State == NodeState::Standing && m_Game.ZoneOpen(n.Zone) && glm::length(n.At - me) < best)
+			{
+				best = glm::length(n.At - me);
+				const Element* e = m_Content.FindElement(n.Element);
+				at = NodeBase(n) + glm::vec3(0.0f, (e ? e->Height * n.Scale : 1.5f) + 0.8f, 0.0f);
+			}
+		if (best > 1e8f)
+			for (const Pile& p : m_Piles)
+				if (p.Def && p.Def->Id == st->At) { at = p.Position + glm::vec3(0.0f, p.Def->Height + 0.8f, 0.0f); best = 0.0f; }
+		if (best > 1e8f)
+			for (const SiteInstance& site : m_Game.Sites)
+				if (site.Built && site.Target->Unlocks == st->At) { at = { site.At.x, GroundAt(site.At) + site.Def->Height + 0.8f, site.At.y }; best = 0.0f; }
+		if (best > 1e8f) return false;
+		name = ElementName(st->At);
+		return true;
+	}
 	std::string HitoOwed(const HitoInstance& h) const
 	{
 		std::string out;
@@ -1813,29 +1915,22 @@ private:
 			dl->AddText({ (w - size.x) * 0.5f, y0 + 6.0f * s }, text, line.c_str());
 			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x1 - 10.0f * s, y0 + size.y + 13.0f * s }, Rgba(255, 255, 255, 50));
 			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x0 + 10.0f * s + (x1 - x0 - 20.0f * s) * frac, y0 + size.y + 13.0f * s }, terracotta);
-			// until the first coin: where the coins come from and what they buy
-			// and once the workbench stands, until the first planks: the stone pays, the wood builds (propuesta-piedra-y-tala.md)
-			const bool woodHint = g.Built("workbench") && g.Crafted == 0;
-			if ((g.CoinsEarned == 0 || woodHint) && !m_Panel)
-			{
-				const std::string hint = woodHint ? m_Lang.Text("The works ask for planks: fell pines and cut them at the workbench (E)")
-					: m_Lang.Text("Strike the rock and sell at the box: coins buy upgrades (Tab)");
-				const ImVec2 hs = ImGui::CalcTextSize(hint.c_str());
-				const float hy = y0 + size.y + 26.0f * s;
-				Box(dl, { (w - hs.x) * 0.5f - 12.0f * s, hy - 3.0f * s }, { (w + hs.x) * 0.5f + 12.0f * s, hy + hs.y + 3.0f * s });
-				dl->AddText({ (w - hs.x) * 0.5f, hy }, Rgba(240, 200, 90), hint.c_str());
-			}
 		}
+
+		DrawSteps(dl, y + 8.0f * s, s);
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
 		const Meta meta = g.CurrentMeta();
 		const SiteInstance* site = meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(meta.Index)] : nullptr;
 		const auto pillar = meta.What == Meta::Kind::Hito ? m_Pillars.find(meta.Index) : m_Pillars.end();
-		if (((site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel)
+		glm::vec3 stepAt;
+		std::string stepName;
+		const bool stepMark = StepMark(stepAt, stepName);
+		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel)
 		{
 			const GB::Camera cam = BuildCamera();
 			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
-			const glm::vec3 at = site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
+			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
 			const glm::vec4 clip = vp * glm::vec4(at, 1.0f);
 			const float distance = glm::length(at - cam.Position);
 			if (clip.w > 0.1f && distance > 6.0f)
@@ -1845,7 +1940,7 @@ private:
 				{
 					const float r = 7.0f * s;
 					dl->AddQuadFilled({ p.x, p.y - r }, { p.x + r, p.y }, { p.x, p.y + r }, { p.x - r, p.y }, terracotta);
-					const std::string label = (site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)])) + "  " +
+					const std::string label = (stepMark ? stepName : site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)])) + "  " +
 						std::to_string(static_cast<int>(distance)) + " m";
 					const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
 					dl->AddText({ p.x - sz.x * 0.5f + 1.0f, p.y - r - sz.y - 2.0f * s + 1.0f }, Rgba(0, 0, 0, 140), label.c_str());

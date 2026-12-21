@@ -18,7 +18,8 @@ namespace GB::Incremental
 		Fallen,     // lying: its logs wait to be picked up
 		Stump,      // nothing left but the stump: a seed can be planted
 		Sprout,     // planted, growing
-		Young       // growing, not yet to be felled
+		Young,      // growing, not yet to be felled
+		Spent       // a vein that ran out (NodeRule::Gives): it rests for Rest seconds
 	};
 
 	struct NodeInstance
@@ -33,6 +34,7 @@ namespace GB::Incremental
 		int Lying = 0;           // logs on the ground after the fall
 		float FallYaw = 0.0f;    // world direction (radians, the camera's yaw convention) it falls toward; set by the caller
 		float Shake = 0.0f;      // seconds of the last strike's shake left (the app's feedback)
+		int Used = 0;            // a vein: yields given since it last rested
 	};
 
 	// A goal's site (economy.json goals): stakes until the goal's resource is delivered, then the building (and a station when it cuts).
@@ -254,6 +256,14 @@ namespace GB::Incremental
 		struct CraftLine { int Queued = 0; float Progress = 0.0f; };
 		std::map<std::string, CraftLine> Lines;   // by output: the menu's queues
 		int Crafted = 0;                          // inputs worked from the queues
+		int Felled = 0;                           // pines felled, by any hand
+		// the steps list (economy.json steps): how many are done; a step later in the list that is met marks the ones before it done too
+		int StepsDone = 0;
+		bool StepMet(const Economy::Step& st) const;
+		// a counting step's count and its target (need 0: a goal or hito, shown by its own line)
+		void StepCount(const Economy::Step& st, int& have, int& need) const;
+		const Economy::Step* CurrentStep() const;
+		void AdvanceSteps();
 		std::map<std::string, float> AutoTimer;  // the built goals that work alone: seconds to the next piece
 		int AutoWorked = 0;
 		std::string ToolId = "hands";

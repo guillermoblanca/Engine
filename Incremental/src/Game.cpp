@@ -14,6 +14,7 @@ namespace GB::Incremental
 		case NodeState::Stump: return "stump";
 		case NodeState::Sprout: return "sprout";
 		case NodeState::Young: return "young";
+		case NodeState::Spent: return "spent";
 		}
 		return "?";
 	}
@@ -304,6 +305,8 @@ namespace GB::Incremental
 		{
 			for (const auto& [res, count] : n.Rule->Yield) r.Gained[res] += count;
 			n.Health = n.Rule->Health;   // a vein: it keeps giving
+			// until it runs out (propuesta-progresion C): the stone starts the game, it is no farm
+			if (n.Rule->Gives > 0 && ++n.Used >= n.Rule->Gives) { n.State = NodeState::Spent; n.Timer = 0.0f; n.Used = 0; }
 			// what has a weight goes into the arms, like a log (propuesta-piedra-y-tala.md 2b); the rest into the stock
 			for (const auto& [res, count] : r.Gained) (Weight(res) > 0 && res != "coin" ? Carried[res] : Stock[res]) += count;
 			return r;
@@ -342,6 +345,7 @@ namespace GB::Incremental
 	void Game::Fell(int node, float seedRoll, float bonusRoll, StrikeResult& r)
 	{
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
+		++Felled;
 		const HandStats s = Stats();
 		const HandStats hand = StatsFor("hands");   // the cones are gathered by hand, whatever fells the pine
 		std::map<std::string, int> gained;
@@ -898,9 +902,44 @@ namespace GB::Incremental
 		return true;
 	}
 
+	void Game::StepCount(const Economy::Step& st, int& have, int& need) const
+	{
+		have = 0;
+		need = st.Amount;
+		if (st.Kind == "carry") { const auto it = Carried.find(st.Target); have = it == Carried.end() ? 0 : it->second; }
+		else if (st.Kind == "earned") have = CoinsEarned;
+		else if (st.Kind == "perks") for (const auto& [id, level] : PerkLevel) have += level;
+		else if (st.Kind == "felled") have = Felled;
+		else if (st.Kind == "crafted") have = Crafted;
+		else need = 0;
+	}
+
+	bool Game::StepMet(const Economy::Step& st) const
+	{
+		if (st.Kind == "goal") return Built(st.Target);
+		if (st.Kind == "hito") return HitoOpen(st.Target);
+		int have = 0, need = 0;
+		StepCount(st, have, need);
+		return have >= need;
+	}
+
+	const Economy::Step* Game::CurrentStep() const
+	{
+		const auto& steps = Data->Econ.Steps;
+		return StepsDone < static_cast<int>(steps.size()) ? &steps[static_cast<size_t>(StepsDone)] : nullptr;
+	}
+
+	void Game::AdvanceSteps()
+	{
+		const auto& steps = Data->Econ.Steps;
+		for (size_t i = static_cast<size_t>(StepsDone); i < steps.size(); ++i)
+			if (StepMet(steps[i])) StepsDone = static_cast<int>(i) + 1;
+	}
+
 	void Game::Tick(float dt)
 	{
 		Clock += dt;
+		AdvanceSteps();
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		TickBots(dt, stats);
@@ -1020,6 +1059,10 @@ namespace GB::Incremental
 			case NodeState::Sprout:
 				n.Timer += grow;
 				if (n.Timer >= h.SproutSeconds) { n.State = NodeState::Young; n.Timer = 0.0f; }
+				break;
+			case NodeState::Spent:
+				n.Timer += dt;
+				if (n.Timer >= n.Rule->Rest) { n.State = NodeState::Standing; n.Timer = 0.0f; n.Health = n.Rule->Health; }
 				break;
 			case NodeState::Young:
 				n.Timer += grow;

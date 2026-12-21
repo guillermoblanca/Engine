@@ -33,11 +33,11 @@
   ],
   "_sawing": "the hand saw on a lying log: health strikes of the saw's damage, then planksPerLog planks in the arms (if they fit in the load)",
   "sawing": { "health": 6, "planksPerLog": 3 },
-  "_nodes": "what can be struck: health and yield (sistema-golpes.md 2). plant: a felled node leaves a stump where a seed is planted (nothing regrows on its own). respawn: a vein that keeps giving (its health comes back at once).",
+  "_nodes": "what can be struck: health and yield (sistema-golpes.md 2). plant: a felled node leaves a stump where a seed is planted (nothing regrows on its own). respawn: a vein that keeps giving (its health comes back at once); gives: it runs out after that many yields and rests rest seconds.",
   "nodes": [
     { "element": "pine",       "health": 8,   "yield": { "log": 2 }, "material": "wood",  "plant": true },
     { "element": "pine_big",   "health": 25,  "yield": { "log": 3, "cone": 2 }, "material": "wood",  "plant": true },
-    { "element": "stone_rock", "health": 6,   "yield": { "stone": 1 },          "material": "stone", "respawn": true, "_doc": "a limestone boulder (plan-bucle-base A2): a strike-able stone to sell; it keeps giving" },
+    { "element": "stone_rock", "health": 6,   "yield": { "stone": 1 },          "material": "stone", "respawn": true, "gives": 6, "rest": 60, "_doc": "a limestone boulder (plan-bucle-base A2): a strike-able stone to sell; 6 stones (a load), then it rests 60 s (propuesta-progresion C: the stone starts the game, it is no farm)" },
     { "element": "olive",      "health": 20,  "yield": { "log": 2 },            "material": "wood",  "plant": true },
     { "element": "clay_pit",   "health": 8,  "yield": { "clay": 3 },           "material": "clay",  "respawn": true },
     { "element": "copper_vein","health": 30,  "yield": { "ore": 3 },            "material": "metal", "respawn": true },

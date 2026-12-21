@@ -138,6 +138,10 @@ namespace GB::Incremental
 		std::vector<Goal> Goals;
 		const Goal* FindGoal(const std::string& id) const;
 		std::vector<Hito> Hitos;
+		// the steps list on the left (propuesta-progresion 3): what to do next, in order. Kind: carry, earned, perks, felled, crafted (a count of
+		// Target or of the kind, up to Amount), goal (Target built), hito (Target open). At: the element marked in the world while it is the step.
+		struct Step { std::string Id, Kind, Target, At, Text, Opens; int Amount = 0; };
+		std::vector<Step> Steps;
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
 		int RepeatCost(int base, int n) const;
@@ -182,6 +186,9 @@ namespace GB::Incremental
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
 		bool Plant = false, Respawn = false;
+		// a vein that runs out (propuesta-progresion C, the director 2026-12-21): Gives yields, then it rests Rest seconds (Gives 0: never runs out)
+		int Gives = 0;
+		float Rest = 0.0f;
 	};
 
 	struct Perk

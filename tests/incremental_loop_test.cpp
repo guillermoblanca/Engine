@@ -137,9 +137,14 @@ namespace
 		// strike until the load is full, back to the box and sell.
 		int Rock = -1;
 		float RockTrip = 15.0f;   // metres from the boulder to the box
+		std::vector<std::pair<int, float>> Rocks;   // every open boulder and its metres to the box, nearest first (a boulder rests after a load)
 		int Stones = 0;
 		void StoneRun()
 		{
+			// the nearest boulder that is not resting; all resting: wait for one
+			Rock = -1;
+			for (const auto& [i, d] : Rocks) if (G.Nodes[static_cast<size_t>(i)].State == NodeState::Standing) { Rock = i; RockTrip = d; break; }
+			if (Rock < 0) { G.Tick(1.0f); return; }
 			const float there = RockTrip / G.Stats().Walk;
 			G.Tick(there);
 			WalkSeconds += there;
@@ -258,11 +263,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 			"from the hand only the roots of the graph can be bought (Mas carga is one)");
 		Expect(!p.Offer("strong_arm").Affordable, "no coins at the start");
 		p.CarriedLogs = 1;
-		Expect(p.SaleCoins() == 2, "a carried log sells for 2 coins");
+		Expect(p.SaleCoins() == 1, "a carried log sells for 1 coin: uncut wood is worth little (propuesta-progresion A)");
 		p.Sell();
-		Expect(p.Count("coin") == 2 && p.CarriedLogs == 0, "the sale puts the coins in the stock");
+		Expect(p.Count("coin") == 1 && p.CarriedLogs == 0, "the sale puts the coins in the stock");
 		p.Stock["plank"] = 12;
-		Expect(p.SaleCoins() == 10 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 10 coins: a log cut is worth 3 times a log sold");
+		Expect(p.SaleCoins() == 15 && p.Sell()["plank"] == 5 && p.Count("plank") == 7, "with empty arms the box takes 5 planks for 15 coins: a log cut is worth 9 times a log sold");
 		p.Stock["coin"] = 1000;
 		Expect(p.Buy("strong_arm"), "a perk is bought with coins");
 		Expect(p.Offer("keen_ear").Locked && p.Offer("firm_back").Locked, "Golpe certero waits for Brazo fuerte II; Espalda firme hangs from Paso ligero");
@@ -340,7 +345,13 @@ int GBTest_incremental_loop(int argc, char** argv)
 			// the one load (propuesta-piedra-y-tala.md 2b): stones go into the arms until the load is full
 			while (b.CanStrike(rock) && strikes < 200) { b.Strike(rock, 0.99f, 0.99f); ++strikes; }
 			Expect(b.Carried["stone"] == 6 && b.LoadNow() == 6 && b.Full(rock) && !b.CanStrike(rock), "six stones fill the load of 6, and a full load strikes no more");
-			Expect(b.SaleCoins() == 18 && !b.Sell().empty() && b.LoadNow() == 0 && b.CanStrike(rock), "the box takes the six for 18 coins and the arms are free");
+			Expect(b.SaleCoins() == 18 && !b.Sell().empty() && b.LoadNow() == 0, "the box takes the six for 18 coins and the arms are free");
+			// the boulder runs out (propuesta-progresion C): a load of stones, then it rests
+			Expect(b.Nodes[static_cast<size_t>(rock)].State == NodeState::Spent && !b.CanStrike(rock), "after its 6 stones the boulder is spent");
+			b.Tick(content.Hand.FindNode("stone_rock")->Rest - 1.0f);
+			Expect(!b.CanStrike(rock), "it rests for its seconds");
+			b.Tick(1.5f);
+			Expect(b.CanStrike(rock) && b.Nodes[static_cast<size_t>(rock)].Used == 0, "and stands whole again");
 			b.Carried["stone"] = 3;
 			Expect(b.Room("log") == 1 && b.Room("stone") == 3, "three stones leave room for one log (weight 3) or three stones");
 		}
@@ -419,7 +430,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		m.Tick(m.ActiveRecipe("planed")->Seconds + 0.01f);
 		Expect(m.Count("planed") == 1, "and makes a planed plank alone");
 		m.Stock["planed"] = 5;
-		Expect(m.SaleLot().first == "planed" && m.SaleCoins() == 20, "the box takes the planed planks first: 5 for 20 coins (5 planks: 10)");
+		Expect(m.SaleLot().first == "planed" && m.SaleCoins() == 30, "the box takes the planed planks first: 5 for 30 coins (5 planks: 15)");
 		m.Sell();
 		m.Sites[static_cast<size_t>(waterSaw)].Built = true;
 		m.Stock["log"] = 2;
@@ -456,7 +467,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			"Manos rapidas after Espalda firme III: carrying no slower");
 		Expect(m.Buy("haggler") && m.Buy("haggler") && m.Buy("planed_planks") && m.Buy("planed_planks") && m.Buy("merchant_eye"), "Ojo de comerciante after Tablon cepillado II");
 		m.Stock["plank"] = 5;
-		Expect(m.SaleCoins() == static_cast<int>(std::lround(10 * 1.2f * 2.2f)), "planks at the box: +20 % Buen trato, x2.2 Tablon cepillado and Ojo de comerciante");
+		Expect(m.SaleCoins() == static_cast<int>(std::lround(15 * 1.2f * 2.2f)), "planks at the box: +20 % Buen trato, x2.2 Tablon cepillado and Ojo de comerciante");
 		Expect(m.Buy("collector") && m.Buy("cone_cracker"), "Recolector and Mano de pinonero");
 		HandStats cr = m.Stats();
 		cr.Damage *= cr.Crack;
@@ -498,7 +509,12 @@ int GBTest_incremental_loop(int argc, char** argv)
 		for (const Placement& p : content.Layout) if (p.Element == content.Econ.SaleElement) box = { p.X, p.Z };
 		float best = 1e9f;
 		for (size_t i = 0; i < g.Nodes.size(); ++i)
-			if (g.Nodes[i].Element == "stone_rock" && g.ZoneOpen(g.Nodes[i].Zone) && glm::length(g.Nodes[i].At - box) < best) { best = glm::length(g.Nodes[i].At - box); bot.Rock = static_cast<int>(i); }
+			if (g.Nodes[i].Element == "stone_rock" && g.ZoneOpen(g.Nodes[i].Zone))
+			{
+				bot.Rocks.push_back({ static_cast<int>(i), glm::length(g.Nodes[i].At - box) });
+				if (glm::length(g.Nodes[i].At - box) < best) { best = glm::length(g.Nodes[i].At - box); bot.Rock = static_cast<int>(i); }
+			}
+		std::sort(bot.Rocks.begin(), bot.Rocks.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
 		bot.RockTrip = best;
 		std::printf("the opening: the boulder %.1f m from the box\n", best);
 	}
@@ -686,6 +702,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const float after = static_cast<float>(made() - made1) / ((g.Clock - t1) / 60.0f);
 		Expect(bot.Flumed > 0 && g.FlumeArrived - landed1 == bot.Flumed && g.Floating.empty(), "every log dropped at the mouth floated down to the water saw");
 		Expect(g.CurrentMeta().What == Meta::Kind::End, "with the flume built this version ends");
+		Expect(g.StepsDone == static_cast<int>(content.Econ.Steps.size()), "the steps list on the left is done in order by the end of this version (propuesta-progresion 3)");
 		std::printf("hito 1: offered at %.1f min, paid at %.1f min (%d deliveries), the forest open at %.1f min; the flume built at %.1f min\n", mins(tMill), mins(tPaid),
 			payments, mins(tOpen), mins(tFlume));
 		std::printf("the forest's planks a minute: %.1f carrying the logs down the climb, %.1f with the flume (%d logs floated down; the water saw saws one every %.0f s)\n",
