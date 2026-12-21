@@ -1605,6 +1605,9 @@ private:
 				if (s.Target->Placed) action = m_Lang.Text("[B] buy and place it");
 				else if (!s.Target->Hito.empty() && !g.HitoOpen(s.Target->Hito)) action = m_Lang.Text("Site: after {0}", m_Lang.Name("hito", s.Target->Hito, s.Target->Hito));
 				else if (t.Index != g.CurrentSiteIndex()) action = m_Lang.Text("Site: after {0}", m_Lang.Name("goal", g.CurrentSite() ? g.CurrentSite()->Target->Id : "", ""));
+				else if (s.Target->Resource == "coin")
+					action = g.CanDeliver(t.Index) ? m_Lang.Text("[E] pay {0} here", Big(s.Target->Amount - s.Delivered) + " " + ResourceName("coin", 2))
+						: m_Lang.Text("You need {0} more", Big(s.Target->Amount - s.Delivered - g.Count("coin")) + " " + ResourceName("coin", 2));
 				else if (g.CanDeliver(t.Index)) action = m_Lang.Text("[E] deliver");
 				else action = m_Lang.Text("Bring {0}", ResourceName(s.Target->Resource));
 				// what it opens (the house's repair: the axe)
@@ -1704,6 +1707,13 @@ private:
 			name += ": " + HitoOwed(h);
 			health = HitoPaidShare(h);
 			if (!g.HitoOffered(t.Index)) action = h.Def->After.empty() ? m_Lang.Text("Comes later") : m_Lang.Text("First: {0}", m_Lang.Name("goal", h.Def->After, h.Def->After));
+			else if (h.Def->Cost.count("coin") && h.Def->Cost.size() == 1)
+			{
+				const auto it = h.Delivered.find("coin");
+				const int owe = h.Def->Cost.at("coin") - (it == h.Delivered.end() ? 0 : it->second);
+				action = g.CanPayHito(t.Index) ? m_Lang.Text("[E] pay {0} here", Big(owe) + " " + ResourceName("coin", 2))
+					: m_Lang.Text("You need {0} more", Big(owe - g.Count("coin")) + " " + ResourceName("coin", 2));
+			}
 			else if (g.CanPayHito(t.Index)) action = m_Lang.Text("[E] deliver");
 			else
 			{

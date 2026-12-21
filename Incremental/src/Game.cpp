@@ -91,6 +91,7 @@ namespace GB::Incremental
 		{
 			const auto it = h.Delivered.find(res);
 			if ((it == h.Delivered.end() ? 0 : it->second) >= n) continue;
+			if (res == "coin") { if (Count(res) >= n - (it == h.Delivered.end() ? 0 : it->second)) return true; continue; }
 			if (Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0) return true;
 		}
 		return false;
@@ -630,6 +631,8 @@ namespace GB::Incremental
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (st.Target->Placed) return false;
 		const std::string& res = st.Target->Resource;
+		// a work in coins is bought whole, as in every incremental: part of its price is never sunk in it
+		if (res == "coin") return Count(res) >= st.Target->Amount - st.Delivered;
 		return Count(res) + (res == Data->Hand.CutResource ? CarriedLogs : 0) + (res == Data->Hand.CutOutput ? CarriedPlanks : 0) > 0;
 	}
 
