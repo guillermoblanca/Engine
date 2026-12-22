@@ -133,13 +133,17 @@ namespace GB::Incremental
 		std::string SaleElement;
 		std::map<std::string, int> SalePrices;   // resource -> coins each
 		int SalePlanks = 5;                      // planks sold from the pile by one use of the box
-		struct SaleItem { std::string Resource; int PerUse = 0; std::string Bonus; };   // PerUse 0 = all; Bonus: plank, nut
+		struct SaleItem { std::string Resource; int PerUse = 0; };   // PerUse 0 = all
 		std::vector<SaleItem> SaleItems;         // what the box takes with empty arms, in order
 		std::vector<Goal> Goals;
 		const Goal* FindGoal(const std::string& id) const;
 		std::vector<Hito> Hitos;
+		// the key purchases in the order they are played and their price (economia-progresion-v3.md 2.2): the goals, tools and hitos cost what
+		// their entry says; Reserved: an id of a later block (the house phases, the chutes T2 and T3), not in the game yet
+		struct CurveEntry { std::string Id; double Coin = 0.0; bool Reserved = false; };
+		std::vector<CurveEntry> KeyCurve;
 		// the steps list on the left (propuesta-progresion 3): what to do next, in order. Kind: carry, earned, perks, felled, crafted (a count of
-		// Target or of the kind, up to Amount), goal (Target built), hito (Target open). At: the element marked in the world while it is the step.
+		// Target or of the kind, up to Amount), goal (Target built), hito (Target open), tool (Target made). At: the element marked in the world.
 		struct Step { std::string Id, Kind, Target, At, Text, Opens; int Amount = 0; };
 		std::vector<Step> Steps;
 		// the generators (propuesta-economia-incremental.md): bought again and again at Cost x GenGrowth^owned, each makes PerSecond coins; x GenMilestoneFactor
@@ -187,6 +191,12 @@ namespace GB::Incremental
 		float Damage = 1.0f;
 		float Interval = 0.0f;               // seconds per strike (0 = hitSeconds)
 		std::map<std::string, int> CraftCost;
+		std::map<std::string, float> Mult;   // material -> x its damage (economia-progresion-v3.md 3: the axe x4 on wood, the pick x5 on stone)
+		float MultOn(const std::string& material) const
+		{
+			const auto it = Mult.find(material);
+			return it == Mult.end() ? 1.0f : it->second;
+		}
 	};
 
 	struct NodeRule
@@ -194,56 +204,52 @@ namespace GB::Incremental
 		std::string Element, Material;      // Material: the sound and the chips ("wood", "stone", "clay", "metal")
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
-		bool Plant = false, Respawn = false;
+		bool Plant = false, Respawn = false;   // Plant: a tree (falls, its logs lie, grows back alone); Respawn: a vein that keeps giving
+		// a tree grows back alone in RegrowSeconds from the bare stump: its stages' seconds (hands.json regrow shares x RegrowSeconds)
+		float RegrowSeconds = 60.0f, StumpSeconds = 9.0f, SproutSeconds = 21.0f, YoungSeconds = 30.0f;
+		// the damage left over pays (economia-progresion-v3.md 3): a tree felled by a strike of at least two of its full health gives OverflowPer
+		// more logs for each whole health more, up to OverflowMax; OverflowContinuous: a vein gives a yield for each whole health a strike does
+		int OverflowPer = 0, OverflowMax = 0;
+		bool OverflowContinuous = false;
 	};
 
+	// A node of the upgrade tree (hands.json perks; economia-progresion-v3.md 4): one of the 13 branches, its levels and their price in coins.
 	struct Perk
 	{
-		std::string Id, Tree = "hands", Branch, Resource;
+		std::string Id, Branch, Resource = "coin";
 		int Cost = 1;                        // level I
-		float Growth = 0.0f;                 // each level costs this times the last (0 = its tree's costGrowth)
+		float Growth = 0.0f;                 // each level costs this times the last (0 = costGrowth)
 		int Levels = 5;
-		std::string Requires;                // the perk it hangs from in the graph ("" = the hand, the root)
+		std::string Requires;                // the node it waits for ("" none)
 		int RequiresLevel = 1;
-		glm::vec2 Pos{ 0.0f };               // its place in the graph, node units from the hand (x right, y down)
-		bool Keystone = false;               // a big node at a branch's end
-		std::map<std::string, float> Effects;   // per level: damage, speed, walk, carry, crit, load, seed, grow, sale
+		std::string After;                   // the goal built or hito open it waits for ("" none)
+		std::map<int, std::string> AfterLevels;   // from that level on (1-based) it also waits for that goal or hito
+		std::map<std::string, float> Effects;     // per level (hands.json _perks: the stats)
 	};
 
-	// A perk tree (hands.json perks.trees): Lenador's (Tool "", always open) or a tool's (open once the tool is made).
-	struct PerkTree
+	// A branch of the tree and the group of the panel it is shown in (you, trade, bots).
+	struct PerkBranch
 	{
-		std::string Id, Tool;
-		std::string Group;   // tools: shown together in one tab
-		std::string After;   // a goal that must be built before it opens ("" none)
-		std::vector<std::string> Branches;
-		std::map<std::string, glm::vec2> BranchLabels;   // where each branch's name goes in the graph
-	};
-
-	// What comes after the hand, shown greyed at the graph's edge (hands.json perks.teasers).
-	struct PerkTeaser
-	{
-		std::string Tool;
-		glm::vec2 Pos{ 0.0f };
+		std::string Id, Group;
 	};
 
 	struct Hands
 	{
 		float HitSeconds = 0.45f, CritMultiplier = 3.0f, Reach = 2.6f, FallSeconds = 1.3f;
-		float AutoHaulSeconds = 45.0f;   // Troncos rodando: the logs reach the pile alone after this / its level
 		// Golpe a tiempo: a click within Window s of the swing's end strikes TimingMultiplier x, + StreakBonus for each in a row up to StreakCap
 		float TimingWindow = 0.09f, TimingMultiplier = 2.0f, StreakBonus = 0.15f;
 		int StreakCap = 2;
 		// the log chute: logs dropped at its mouth reach the log pile after ChuteSeconds
 		std::string ChuteElement;
 		float ChuteSeconds = 7.0f;
-		// luck (plan-serreria 7): a fortune strike's x, the coins of a lucky strike, a golden pine's coins
-		float FortuneMultiplier = 5.0f;
-		int LuckyCoins = 1, GoldenCoins = 25;
+		// luck (economia-progresion-v3.md 4): a fortune strike's x; a golden tree or load pays GoldenMultiplier x its box value in coins; a lucky
+		// unit sold pays SaleLuckyMultiplier x, a jackpot unit SaleJackpotMultiplier x
+		float FortuneMultiplier = 5.0f, GoldenMultiplier = 10.0f, SaleLuckyMultiplier = 2.0f, SaleJackpotMultiplier = 10.0f;
 		// the wooden automatons (plan-serreria 6): bought in their tree; they walk straight from the home site
 		std::string BotHome = "workbench";
-		float BotSpeed = 1.3f, BotDamage = 2.0f, BotInterval = 1.2f, BotReach = 1.2f, BotPlantSeconds = 2.0f;
+		float BotSpeed = 2.0f, BotDamage = 0.7f, BotInterval = 1.2f, BotReach = 1.2f;
 		int BotCarry = 1;
+		int BotCap = 2;   // automatons of each trade at the start (economia-progresion-v3.md 5; the tree raises it to 6)
 		// the chutes (plan-serreria 5): each rolls the logs dropped at its mouth down to the log pile in Seconds (the higher chutes were
 		// removed 2026-12-22: they gave nothing)
 		struct ChuteDef { std::string Element; float Seconds = 7.0f; };
@@ -257,13 +263,11 @@ namespace GB::Incremental
 		// spout along the stream) in Seconds onto the pile the auto recipe of the goal To saws
 		struct FlumeDef { std::string Element, To; float Seconds = 10.0f; std::vector<glm::vec2> Line; };
 		FlumeDef Flume;
-		float ChainRadius = 4.5f;   // Derribo en cadena: how far the neighbour may stand
+		float ChainRadius = 4.5f, ChainChance = 0.0f;   // Tala en cadena (a base mechanic): how far the neighbour may stand, and the chance
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;
-		float StumpSeconds = 20.0f;   // a felled pine's stump, before it sprouts again alone
-		float SproutSeconds = 40.0f, YoungSeconds = 80.0f, PlantScale = 0.7f;
-		int PlantSeed = 1;
+		float PlantScale = 0.7f;   // a tree grown back: its size
 		std::string CutResource = "log", CutOutput = "plank";
 		// what the mill's stations work by hand (Station: the site's element) and what built goals work alone (Goal, every Seconds)
 		struct Recipe { std::string Station, Goal, Input, Output; int PerInput = 1, PerHit = 1; float Seconds = 0.0f; };
@@ -275,14 +279,15 @@ namespace GB::Incremental
 		}
 		int PerkLevels = 5;
 		float PerkCostGrowth = 3.0f, CritCap = 0.3f;
-		std::vector<PerkTree> Trees;
+		std::vector<std::string> PerkGroups;      // the panel's groups, in order
+		std::vector<PerkBranch> Branches;         // the 13 branches, in the director's order
+		std::vector<std::string> PerkMultiply;    // the stats that multiply between nodes
 		std::vector<Perk> Perks;
 		float SawHealth = 18.0f;   // the hand saw: a lying log's health
 		int SawPlanks = 3;         // and its planks
-		std::vector<PerkTeaser> Teasers;
 
 		const Tool* FindTool(const std::string& id) const;
-		const PerkTree* FindTree(const std::string& id) const;
+		const PerkBranch* FindBranch(const std::string& id) const;
 		const NodeRule* FindNode(const std::string& element) const;
 		const Perk* FindPerk(const std::string& id) const;
 	};

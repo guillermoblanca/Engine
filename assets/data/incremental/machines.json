@@ -1,4 +1,5 @@
 {
+  "_status": "historic (economia-progresion-v3.md 8.1, 2026-12-22): the v1 list of 14 automations with costs in planks; the game does not read it to play (only loads and checks it). The v3 works are economy.json goals and keyCurve",
   "_doc": "The 14 automations of v1 in unlock order (GDD section 5). removes: the manual step it takes off the player. cost: in the product of its age (planks, tiles) or coins from the copper age on. Phase 0 loads and checks them; rates and inputs come in phase 2.",
   "machines": [
     { "id": "better_saw_bench", "age": "wood",   "layer": 1, "removes": "wait",           "cost": { "plank": 10 } },
