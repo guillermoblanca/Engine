@@ -62,6 +62,23 @@ namespace
 		return out;
 	}
 
+	// An object and its light version: one of the two seen at any distance, and only the light one casts.
+	void NearAndFar(const GB::Mesh& cube)
+	{
+		GB::RenderObject full = Object(cube, { 0, 0, 0 }), light = full;
+		full.MaxDistance = light.MinDistance = 20.0f;
+		full.CastsShadow = false;
+		GB::RenderList list;
+		list.Build({ full, light }, 0.0f);
+		for (const float z : { 5.0f, 20.0f, 21.0f, 60.0f })
+		{
+			const GB::Frustum view = GB::MakeFrustum(glm::perspective(1.0f, 1.0f, 0.1f, 200.0f) * glm::lookAt(glm::vec3(0, 0, z), glm::vec3(0), glm::vec3(0, 1, 0)));
+			list.Cull(view, { 0, 0, z }, &view);
+			Check(list.Visible().size() == 1 && list.Visible()[0] == (z - full.BoundingRadius > 20.0f ? 1u : 0u), "near and far: one of the two versions is drawn");
+			Check(list.Casters().size() == 1 && list.Casters()[0] == 1u, "near and far: the light version casts, near or far");
+		}
+	}
+
 	// T78: the culling shared by the scene and the shadow pass (RenderList) keeps their criteria apart, and the instanced batches come out by
 	// mesh address with the first object of each (in scene order) as its head, as the std::map of before did.
 	void ShadowAndBatches(GB::RHI::NullDevice& device, GB::Renderer& renderer, const GB::Mesh& cube)
@@ -316,6 +333,7 @@ namespace
 			Check(stats.CpuObjectsMs >= 0.0f, "the object loop is timed");
 
 			ShadowAndBatches(device, renderer, cube);
+			NearAndFar(cube);
 			SameAsBefore(device, renderer);
 			result = failures;
 		}

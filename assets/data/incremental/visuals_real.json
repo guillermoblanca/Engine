@@ -633,6 +633,63 @@
      }
     ]
    },
+   "real_boulder_far": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/namaqualand_boulder_03_far.gltf",
+       "realistic/models/namaqualand_boulder_05_far.gltf",
+       "realistic/models/namaqualand_boulder_06_far.gltf"
+      ]
+     }
+    ]
+   },
+   "real_outcrop_far": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/rock_face_02_far.gltf",
+       "realistic/models/namaqualand_cliff_02_far.gltf",
+       "realistic/models/coast_rocks_05_far.gltf"
+      ]
+     }
+    ]
+   },
+   "real_coast_rock_far": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/coast_rocks_05_far.gltf",
+       "realistic/models/namaqualand_boulder_05_far.gltf",
+       "realistic/models/coast_rocks_05_far.gltf"
+      ]
+     }
+    ]
+   },
    "real_drywall": {
     "parts": [
      {
@@ -706,6 +763,36 @@
       "material": "inc_tilled",
       "detail": 2,
       "rough": 0.3
+     }
+    ]
+   },
+   "real_mountain_0": {
+    "parts": [
+     {
+      "name": "Massif",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/mountain_0.gltf"
+     }
+    ]
+   },
+   "real_mountain_1": {
+    "parts": [
+     {
+      "name": "Massif",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/mountain_1.gltf"
      }
     ]
    }

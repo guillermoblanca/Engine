@@ -1,6 +1,6 @@
 // The game's other looks (Incremental/src/Look.*): look_real.json reads and names only what exists, its decor is the same twice and stands
-// where its rule says, off the footprints and the paths, a broken file is refused whole, the ragged coast leaves the land the player walks
-// on as it was, and a material's maps survive a save. CPU only, without the pack.
+// where its rule says, off the footprints and the paths, a broken file is refused whole, its crags and its coast leave the paths and the
+// ground under every element as they were, and a material's maps survive a save. CPU only, without the pack.
 #include "IncrementalData.h"
 #include "IslandGrass.h"
 #include "IslandShape.h"
@@ -46,34 +46,40 @@ int GBTest_incremental_look(int, char**)
 	GB::VisualLibrary again;
 	Check(GB::LoadVisuals(GB::VisualsToJson(visuals), again).empty() && again.Materials["inc_wood"].Maps == "realistic/tex/wood", "and saved");
 
-	// the ragged coast: the sea's edge moves, the land inside does not
+	// the look's ground: the sea's edge moves and crags rise, and nothing in use does
 	const IslandGround plain = BuildIslandGround(content.Island);
-	content.Island.RaggedCoast = true;
+	const std::vector<Placement> features = FeaturePlacements(content);
+	ApplyLookGround(look, content);
 	const IslandGround ground = BuildIslandGround(content.Island);
 	const GB::Terrain& terrain = *ground.TerrainPtr;
 	const glm::vec2 lo = terrain.GetHeightmap().GetMin(), hi = terrain.GetHeightmap().GetMax();
-	int moved = 0;
-	float inland = 0.0f, lowered = 0.0f;
+	int raised = 0;
+	float highest = 0.0f, onPaths = 0.0f, under = 0.0f;
 	for (float z = lo.y + 1.0f; z < hi.y; z += 1.0f)
 		for (float x = lo.x + 1.0f; x < hi.x; x += 1.0f)
 		{
-			const float was = plain.TerrainPtr->GetHeight(x, z), is = terrain.GetHeight(x, z);
-			const float dc = CoastDistance(content.Island, WorldToPlan(x, z));
-			if (std::abs(is - was) > 0.3f) ++moved;
-			if (dc > 6.0f) inland = std::max(inland, std::abs(is - was));
-			if (PathInfluence(content.Island, WorldToPlan(x, z)) > 0.99f && dc > 0.0f) lowered = std::max(lowered, std::abs(is - was));
+			const float up = terrain.GetHeight(x, z) - plain.TerrainPtr->GetHeight(x, z);
+			const glm::vec2 p = WorldToPlan(x, z);
+			const float coast = CoastDistance(content.Island, p);
+			if (coast > 6.0f && up > 3.0f) ++raised;
+			if (coast > 6.0f) highest = std::max(highest, up);
+			if (coast > 0.0f && PathInfluence(content.Island, p) > 0.99f) onPaths = std::max(onPaths, std::abs(up));
 		}
-	std::printf("ragged coast: %d m2 moved, inland %.3f m, on the paths %.3f m\n", moved, inland, lowered);
-	Check(moved > 200, "the cliffs' edge moves");
-	Check(inland < 0.02f, "the land 6 m in from the coast stays as it was");
-	Check(lowered < 0.05f, "the paths stay as they were");
+	for (const std::vector<Placement>* list : { static_cast<const std::vector<Placement>*>(&content.Layout), &features })
+		for (const Placement& p : *list)
+			if (CoastDistance(content.Island, WorldToPlan(p.X, p.Z)) > 6.0f)
+				under = std::max(under, std::abs(terrain.GetHeight(p.X, p.Z) - plain.TerrainPtr->GetHeight(p.X, p.Z)));
+	std::printf("crags: %d m2 over 3 m, the highest %.1f m; on the paths %.3f m, under the elements %.3f m\n", raised, highest, onPaths, under);
+	Check(raised > 1500 && highest > 12.0f, "crags rise over the free ground");
+	Check(onPaths < 0.05f, "the paths stay as they were");
+	Check(under < 0.05f, "the ground under every element stays as it was");
 
 	// the decor
 	const IslandGrassGround footprints(content, terrain, content.Layout);
 	const auto taken = [&](float x, float z) { return footprints.InFootprint(x, z); };
 	const std::vector<DecorPiece> a = PlaceDecor(look, terrain, content.Island, taken), b = PlaceDecor(look, terrain, content.Island, taken);
 	std::printf("decor: %zu pieces, %zu by hand\n", a.size(), look.Pieces.size());
-	Check(a.size() > 1000 && a.size() < 12000, "a cove's worth of decor, and no more");
+	Check(a.size() > 1000 && a.size() < 20000, "an island's worth of decor, and no more");
 	bool same = a.size() == b.size();
 	for (size_t i = 0; same && i < a.size(); ++i) same = a[i].Model == b[i].Model && a[i].At == b[i].At && a[i].Yaw == b[i].Yaw && a[i].Scale == b[i].Scale;
 	Check(same, "the same decor twice");

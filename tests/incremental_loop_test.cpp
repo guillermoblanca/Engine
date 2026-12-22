@@ -10,6 +10,7 @@
 // saw's levels and sleeping. Rules only: the bot that played the first hour against the model was removed (the director, 2026-12-22).
 //
 //     GBRenderTests incremental_loop [content dir]
+#include "Look.h"
 #include "Game.h"
 #include "IncrementalData.h"
 #include "IslandShape.h"
@@ -67,12 +68,19 @@ namespace
 
 int GBTest_incremental_loop(int argc, char** argv)
 {
-	const std::string dir = argc > 1 ? argv[1] : DefaultContentDir();
+	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of --look=real)
+	const std::string dir = !look && argc > 1 ? argv[1] : DefaultContentDir();
 	Content content;
 	if (const std::string error = content.Load(dir); !error.empty())
 	{
 		std::printf("FAIL: the content does not load: %s\n", error.c_str());
 		return 1;
+	}
+	if (look)
+	{
+		Look real;
+		if (const std::string bad = LoadLook(dir, "real", real); !bad.empty()) { std::printf("FAIL: %s\n", bad.c_str()); return 1; }
+		ApplyLookGround(real, content);
 	}
 	Game g;
 	g.Start(content, content.Layout);

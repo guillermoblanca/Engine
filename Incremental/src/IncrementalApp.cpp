@@ -525,8 +525,7 @@ private:
 		m_Look = std::move(look);
 		m_HasLook = true;
 		m_LookSet = GB::TerrainLayerTextures::LookSet::Photo;
-		m_Content.Island.RaggedCoast = m_Look.RaggedCoast;
-		for (const auto& [kind, tint] : m_Look.Tint) m_Content.Island.Tint[kind] = tint;
+		ApplyLookGround(m_Look, m_Content);
 	}
 
 	// The look's visuals over the game's, and its models in the place of those with the same name.
@@ -551,8 +550,25 @@ private:
 	void AddDecor(const DecorPiece& p)
 	{
 		const glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
-		if (!m_VisualCache->AddModel(p.Model, 1.0f, VariantAt(world), world, m_Scene, p.Reach) && m_DecorMissing.insert(p.Model).second)
-			GB_CLIENT_WARN("Incremental: the look's model '{}' is not in its visuals", p.Model);
+		auto add = [&](const std::string& model, float reach)
+		{
+			const bool added = m_VisualCache->AddModel(model, 1.0f, VariantAt(world), world, m_Scene, reach);
+			if (!added && m_DecorMissing.insert(model).second) GB_CLIENT_WARN("Incremental: the look's model '{}' is not in its visuals", model);
+			return added;
+		};
+		const auto distant = m_Look.Far.find(p.Model);
+		const size_t first = m_Scene.Objects.size();
+		if (!add(p.Model, p.Reach) || distant == m_Look.Far.end() || (p.Reach > 0.0f && p.Reach <= distant->second.From)) return;
+		const size_t light = m_Scene.Objects.size();
+		if (!add(distant->second.Model, p.Reach)) return;
+		// (the two hand over at the same distance: the light one takes the bounds of the full one)
+		for (size_t i = first; i < light; ++i) { m_Scene.Objects[i].MaxDistance = distant->second.From; m_Scene.Objects[i].CastsShadow = false; }
+		for (size_t i = light; i < m_Scene.Objects.size(); ++i)
+		{
+			m_Scene.Objects[i].MinDistance = distant->second.From;
+			m_Scene.Objects[i].BoundingCenter = m_Scene.Objects[first].BoundingCenter;
+			m_Scene.Objects[i].BoundingRadius = m_Scene.Objects[first].BoundingRadius;
+		}
 	}
 
 	void BuildDecor(const std::vector<Placement>& placements)
@@ -595,11 +611,19 @@ private:
 			look.Sea.Foam = m_Look.SeaFoam;
 			look.Sea.FoamWidth = m_Look.SeaFoamWidth;
 			look.Sea.WaveHeight *= m_Look.SeaWaves;
+			look.Sea.WindSea = m_Look.SeaWindSea;
+			look.Sea.Lace = m_Look.SeaLace;
 		}
-		m_Sea = GB::MakeLakeSurface(m_Ground.Water, look);
-		if (m_Sea) m_Scene.Water.push_back(m_Sea.get());
+		// the sea near the island on a fine grid (its waves move the vertices up to 120 m from the camera, which never leaves the map), the
+		// horizon's coarse one from there on
 		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
-		m_Horizon = GB::MakeSeaHorizonSurface(m_Ground.Water, hm.GetMin(), hm.GetMax(), 6000.0f, look);
+		const float margin = 125.0f;
+		const glm::vec2 middle = 0.5f * (hm.GetMin() + hm.GetMax());
+		m_Sea = std::make_unique<GB::WaterSurface>(hm.GetMax().x - hm.GetMin().x + 2.0f * margin, 400u);
+		m_Sea->Position = { middle.x, desc.SeaLevel, middle.y };
+		m_Sea->Params = look.Sea;
+		m_Scene.Water.push_back(m_Sea.get());
+		m_Horizon = GB::MakeSeaHorizonSurface(m_Ground.Water, hm.GetMin() - margin, hm.GetMax() + margin, 6000.0f, look);
 		if (m_Horizon) m_Scene.Water.push_back(m_Horizon.get());
 		GB_CLIENT_INFO("Incremental: island of {} zones and {} paths, {} m at {} samples, heights {:.1f} .. {:.1f} m; ground built in {:.0f} ms, uploaded in {:.0f} ms",
 			desc.Zones.size(), desc.Paths.size(), desc.Size, desc.Resolution, hm.GetMinHeight(), hm.GetMaxHeight(), std::chrono::duration<double, std::milli>(t1 - t0).count(),

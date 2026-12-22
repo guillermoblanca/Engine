@@ -131,7 +131,10 @@ namespace GB::Incremental
 				const float stepped = std::min((k + Smooth(0.25f, 0.75f, f)) / 3.0f, 1.0f);
 				const float ledges = sea + 0.04f + (std::max(h, sea) - sea) * stepped + (1.0f - u) * 0.6f * Bumps(p.x, p.y, 1.7f, desc.Seed + 77u);
 				const float smooth = sea + 0.04f + (std::max(h, sea) - sea) * Smooth(0.0f, desc.Cliff, dc);
-				return smooth + (ledges - smooth) * ragged;
+				// (never under the coast as island.json draws it: the walls that close a zone by the sea, the lighthouse on its rocks)
+				const float width = desc.Cliff + (desc.BeachWidth - desc.Cliff) * beach, line = CoastDistance(desc, p);
+				const float drawn = line >= 0.0f ? sea + 0.04f + (std::max(h, sea) - sea) * Smooth(0.0f, width, line) : -1e9f;
+				return std::max(smooth + (ledges - smooth) * ragged, drawn);
 			}
 			if (dc >= 0.0f)
 			{
@@ -211,9 +214,41 @@ namespace GB::Incremental
 		return bestD <= 0.0f ? 1.0f : Smooth(shoulder, 0.0f, bestD);
 	}
 
+	// The metres of crag over a plan point (IslandDesc::CragHeight), 0 on all the ground in use.
+	float CragAt(const IslandDesc& desc, glm::vec2 p)
+	{
+		const float coast = CoastDistance(desc, p);
+		if (coast <= 0.5f) return 0.0f;
+		// metres to the nearest thing in use
+		float d = 1e9f, t = 0.0f;
+		for (const glm::vec3& k : desc.CragKeeps) d = std::min(d, glm::length(p - glm::vec2(k)) - k.z);
+		if (d <= 0.0f) return 0.0f;
+		for (const Path& path : desc.Paths)
+			for (size_t i = 1; i < path.Points.size(); ++i)
+				d = std::min(d, SegmentDistance(p, path.Points[i - 1].At, path.Points[i].At, t) - 0.5f * desc.WidthOf(path) - desc.PathShoulder);
+		for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t) - desc.StreamWidth - 1.0f);
+		for (const Zone& z : desc.Zones)
+		{
+			if (z.Beach) d = std::min(d, z.Outside(p) - 3.0f);
+			else if (desc.CragFree.count(z.Id)) d = std::min(d, z.Outside(p));
+			else if (z.Rect && std::min(z.Radii.x, z.Radii.y) > 2.0f) d = std::min(d, -z.Inside(p) - z.Edge - 0.8f);
+			if (d <= 0.0f) return 0.0f;
+		}
+		d += 1.1f * Bumps(p.x, p.y, 4.3f, desc.Seed + 81u) + 0.5f * Bumps(p.x, p.y, 1.7f, desc.Seed + 83u);
+		// the island climbs from the cove: so do its crags; highest over the two coasts, where they close the view
+		const float back = Smooth(10.0f, 85.0f, p.y), side = Smooth(22.0f, 48.0f, std::abs(p.x + 3.0f));
+		const float most = desc.CragHeight * (0.22f + 0.48f * back + 0.30f * side * Smooth(25.0f, 60.0f, p.y)) * (0.78f + 0.32f * Bumps(p.x, p.y, 13.0f, desc.Seed + 85u));
+		// terraces: a wall, a flat to stand a pine on, the next wall (the first wall at once and steep, so nobody climbs what was closed)
+		const float tier = 5.6f + 1.8f * Bumps(p.x, p.y, 16.0f, desc.Seed + 87u);
+		const float rise = std::min(std::max(d - 1.2f, 0.0f) * 0.95f, most), k = std::floor(rise / tier), f = rise / tier - k;
+		const float h = tier * (k + 0.94f * Smooth(0.0f, 0.36f, f) + 0.06f * f) + 0.35f * Bumps(p.x, p.y, 3.1f, desc.Seed + 89u) * std::min(rise, 1.0f);
+		return std::max(h, 0.0f) * Smooth(0.5f, 3.0f, coast);
+	}
+
 	float IslandHeight(const IslandDesc& desc, float x, float z)
 	{
-		return PlanHeight(desc, ByHeight(desc), WorldToPlan(x, z));
+		const glm::vec2 p = WorldToPlan(x, z);
+		return PlanHeight(desc, ByHeight(desc), p) + (desc.CragHeight > 0.0f ? CragAt(desc, p) : 0.0f);
 	}
 
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc)
@@ -225,6 +260,7 @@ namespace GB::Incremental
 			{
 				const glm::vec2 w = hm.SamplePosition(i, j);
 				hm.At(i, j) = PlanHeight(desc, zones, WorldToPlan(w.x, w.y));
+				if (desc.CragHeight > 0.0f) hm.At(i, j) += CragAt(desc, WorldToPlan(w.x, w.y));
 			}
 		return hm;
 	}

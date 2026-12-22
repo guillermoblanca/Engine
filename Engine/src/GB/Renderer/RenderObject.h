@@ -15,6 +15,8 @@ namespace GB
 		glm::vec3 BoundingCenter{ 0.0f };
 		float BoundingRadius = 0.0f;
 		float MaxDistance = 0.0f;
+		float MinDistance = 0.0f;   // > 0: the camera draws it only past this distance (the light version of an object whose MaxDistance is this one)
+		bool CastsShadow = true;    // false: another object casts for it (its light version, which casts at any distance)
 		// The objects of a scene with this set and the same mesh share their material too (the trees of one variant): the renderer draws them
 		// with one call (instancing) and the first one's material. Not for skinned or translucent objects.
 		bool Instanced = false;

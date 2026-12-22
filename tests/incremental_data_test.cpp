@@ -7,6 +7,7 @@
 // Incremental/tools/blender) counts as one primitive, its triangles read from the file, its materials named by inc_ ids), every machine
 // moves, and every element stands on land in its zone.
 //     GBRenderTests incremental_data [content dir]
+#include "Look.h"
 #include "IncrementalData.h"
 #include "IslandShape.h"
 #include "Colliders.h"
@@ -100,10 +101,17 @@ namespace
 int GBTest_incremental_data(int argc, char** argv)
 {
 	using namespace GB::Incremental;
-	const std::string dir = argc > 1 && std::string(argv[1]).rfind("--", 0) != 0 ? argv[1] : DefaultContentDir();
+	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of --look=real)
+	const std::string dir = !look && argc > 1 && std::string(argv[1]).rfind("--", 0) != 0 ? argv[1] : DefaultContentDir();
 
 	Content content;
 	const std::string error = content.Load(dir);
+	if (look)
+	{
+		Look real;
+		if (const std::string bad = LoadLook(dir, "real", real); !bad.empty()) { std::printf("FAIL: %s\n", bad.c_str()); return 1; }
+		ApplyLookGround(real, content);
+	}
 	Expect(error.empty(), "content loads: " + error);
 	if (!error.empty()) return 1;
 	std::printf("content: %zu zones, %zu paths, %zu ages, %zu hitos, %zu machines, %zu stations, %zu goals\n", content.Island.Zones.size(),
@@ -237,7 +245,8 @@ int GBTest_incremental_data(int argc, char** argv)
 	Expect(cala < 2.0f && casa > 2.5f && casa < 3.5f && serreria > 8.5f && serreria < 9.5f && pinar > 11.5f && pinar < 13.5f && bosque > 13.5f && bosque < 15.5f && monte > 20.0f,
 		"the profile climbs: cove 0-2, house 3, sawmill 9, pines 12-13, forest 14-15, monte over 20 m");
 	for (const Zone& z : is.Zones)
-		Expect(std::fabs(groundAt(z.Center) - z.HeightAt(z.Center)) < 1.2f || PathInfluence(is, z.Center) > 0.0f,
+		Expect((look && z.Opens.empty() && z.Beach == false && groundAt(z.Center) > z.HeightAt(z.Center)) ||   // (a look raises crags on the headlands and the ridges nobody walks)
+			std::fabs(groundAt(z.Center) - z.HeightAt(z.Center)) < 1.2f || PathInfluence(is, z.Center) > 0.0f,
 			"zone " + z.Id + " stands at its height (" + std::to_string(groundAt(z.Center)) + " m against " + std::to_string(z.HeightAt(z.Center)) + ")");
 	const glm::vec2 spawn{ is.SpawnX, is.SpawnY };
 	Expect(groundAt(spawn) > sea + 0.05f && groundAt(spawn) < sea + 1.5f, "the spawn is on the cove's sand (" + std::to_string(groundAt(spawn)) + " m)");

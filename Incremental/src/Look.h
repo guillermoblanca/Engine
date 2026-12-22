@@ -33,6 +33,7 @@ namespace GB::Incremental
 	struct DecorPiece   // one copy, by hand or from a rule
 	{
 		std::string Model, Needs;            // Needs: a goal that must be built for it to be there ("" = always)
+		bool AtSea = false;                  // stands on the sea's level, wherever it is (the mountains across the water)
 		glm::vec2 At{ 0.0f };                // world x, z
 		float Height = 0.0f;                 // world y (from the ground when LoadLook reads it: PlaceDecor adds the ground)
 		float Yaw = 0.0f, Scale = 1.0f, Reach = 0.0f;
@@ -48,15 +49,24 @@ namespace GB::Incremental
 		float Ambient = 1.0f, FogDensity = 0.0008f, ShadowRadius = 40.0f;
 		float SSAO = 0.0f, SSAORadius = 0.7f, Contrast = 1.06f, Saturation = 1.0f, SplitTone = 1.0f;
 		glm::vec3 SeaShallow{ 0.0f }, SeaDeep{ 0.0f };
+		float SeaWindSea = 0.0f, SeaLace = 0.0f;   // WaterParams::WindSea, Lace
 		float SeaClarity = 1.8f, SeaFoam = 1.0f, SeaFoamWidth = 0.35f, SeaWaves = 1.0f;
 		glm::vec3 GrassBase{ 0.1f }, GrassTip{ 0.4f }, GrassDry{ 0.5f };
 		float GrassHeight = 1.0f;
 		bool RaggedCoast = false;            // IslandDesc::RaggedCoast
+		float CragHeight = 0.0f;             // IslandDesc::CragHeight
+		std::set<std::string> CragFree;      // IslandDesc::CragFree
+		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
+		struct FarModel { std::string Model; float From = 30.0f; };
+		std::map<std::string, FarModel> Far;   // model -> its light version, drawn past From m (and the one that casts the shadow)
 		std::vector<LookLayer> Layers;
 		std::map<std::string, std::array<float, 3>> Tint;   // IslandDesc::Tint
 		std::vector<DecorRule> Rules;
 		std::vector<DecorPiece> Pieces;
 	};
+
+	// The look's shape of the island onto the content's: the coast, the crags with all that they keep clear of, the shoals, the tints.
+	void ApplyLookGround(const Look& look, Content& content);
 
 	// Reads look_<name>.json of the content folder: "" or what is wrong (and `look` as it was).
 	std::string LoadLook(const std::string& dir, const std::string& name, Look& look);

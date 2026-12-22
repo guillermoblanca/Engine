@@ -74,6 +74,7 @@ namespace GB
 
 	const LakeBody* SeaOf(const WaterField& field)
 	{
+		if (field.HasLake() && field.Lake().Sea) return &field.Lake();   // (a world whose only water is the sea)
 		for (const LakeBody& lake : field.MoreLakes())
 			if (lake.Present && lake.Sea) return &lake;
 		return nullptr;

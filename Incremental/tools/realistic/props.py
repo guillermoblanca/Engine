@@ -34,6 +34,7 @@ def with_uvs(path, out, rng):
     shades = {}
     for name, color, p, n, idx in read_glb(path):
         base, shade = base_of(name)
+        if base == "inc_lime": shade = 0.85 + 0.15 * shade   # (whitewash: the patches of bare stone hardly show)
         shades[name] = {"color": [shade] * 3 if base in MAPPED else color}
         tri = idx.reshape(-1, 3)
         label = pieces(p, idx)

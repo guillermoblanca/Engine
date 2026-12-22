@@ -157,7 +157,7 @@ La carpeta de destino tiene que existir. Abre cada PNG y míralo antes de darlo 
 `--cam` va en coordenadas del mundo: X = x del plano, Z = -y del plano, y la altura en metros. El yaw 0 mira hacia +y del plano (de la cala a
 la otra costa); para mirar hacia el ángulo `a` del plano (grados desde +x hacia +y), yaw = a - 90.
 
-## El aspecto realista (`--look=real`, muestra de la cala)
+## El aspecto realista (`--look=real`)
 
 ```bash
 python Incremental/tools/realistic/build_pack.py          # una vez: hace assets/realistic (ver su README)
@@ -165,9 +165,16 @@ build\Incremental\Release\Incremental.exe --look=real
 ```
 
 Sin `--look` el juego es el de siempre. `look_real.json` pone el sol bajo, el cielo HDR, las fotos del suelo, el agua, la costa rota
-(`IslandDesc::RaggedCoast`) y lo que se reparte por la cala; `visuals_real.json` cambia materiales (`maps`) y modelos. Si falta el paquete, sale un
-error en el registro y el juego sigue con su aspecto. La decoración es solo para la vista: sin colisión, y los tres pinos grandes no se talan.
-El reparto acaba en el borde de la cala (`box` de cada regla).
+(`IslandDesc::RaggedCoast`) y lo que se reparte por la isla; `visuals_real.json` cambia materiales (`maps`) y modelos. Si falta el paquete, sale un
+error en el registro y el juego sigue con su aspecto. La decoración es solo para la vista: sin colisión, y sus pinos no se talan.
+
+- **Alturas** (`ground.crags`, `CragAt` en IslandShape.cpp): riscos en bancales, con pared y llano, solo donde no hay caminos, terrazas, arroyo, playas ni
+  elementos. `cragFree` nombra las zonas que se recorren enteras. Suelo del juego, no decoración: se anda y se choca. El lugar `terrace` del reparto son
+  sus llanos. Los tests `incremental_walk_ragged`, `incremental_data_real` e `incremental_loop_real` recorren la isla con este suelo.
+- **Montañas** (`mountains.py`): tres macizos al otro lado del mar (`atSea`), solo vista.
+- **Versiones ligeras** (`far`): una roca escaneada se dibuja entera hasta `from` metros y después con su `_far` (9 % de los triángulos), que es
+  también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`).
+- **Agua** (`sea`): `windSea` (olas cortas), `lace` (red de espuma en lo somero) y `shoal` por playa (menos: el fondo cae antes y se ve turquesa).
 
 ## Dónde vive cada dato
 

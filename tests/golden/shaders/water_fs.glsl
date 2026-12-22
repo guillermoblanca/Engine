@@ -54,6 +54,8 @@ uniform vec4 uHole;           // min x, min z, max x, max z: discard inside (the
 uniform int uLakeMesh;        // 1: a lake drawn from its mesh (vBody: the depth and the distance to the shore of the vertices)
 uniform float uLakeSpacing;   // m between the samples of the grid the lake mesh lies on
 uniform float uCaustics;      // strength of the sun's caustics on the bed (0 = off)
+uniform float uWindSea;       // WaterParams::WindSea
+uniform float uLace;          // WaterParams::Lace
 layout(binding = 0) uniform sampler2DShadow uShadowMap;   // the sun's shadow map (lib/shadow)
 
 
@@ -375,6 +377,22 @@ void main()
 		else l += 0.05 * 0.05 * 0.3;
 		float amount = uChop * wind * gust * (1.0 - flowing);
 		slope += (wd * rs.x + ws * rs.y) * amount;
+		// the wind sea: short crests a few metres long, each band turned from the last so they cross
+		if (uWindSea > 0.0)
+		{
+			vec2 c2 = vec2(c.x * 0.87 + c.y * 0.5, c.y * 0.87 - c.x * 0.5), c3 = vec2(c.x * 0.82 - c.y * 0.57, c.y * 0.82 + c.x * 0.57);
+			float m = 0.0;
+			vec2 a = NoiseBand(NoiseD(vec2(c2.x - t * 2.4, c2.y * 0.5) / 5.5 + 17.0).yz, vec2(5.5, 11.0), 0.20, m);
+			vec2 b = NoiseBand(NoiseD(vec2(c3.x - t * 1.7, c3.y * 0.6) / 2.4 + 43.0).yz, vec2(2.4, 4.0), 0.17, m);
+			vec2 s = vec2(a.x * 0.87 - a.y * 0.5, a.y * 0.87 + a.x * 0.5) + vec2(b.x * 0.82 + b.y * 0.57, b.y * 0.82 - b.x * 0.57);
+			float k = uWindSea * mix(0.7, 1.0, gust) * (1.0 - flowing);
+			if (Band(0.9) > 0.0) s += NoiseBand(NoiseD(c3 / 0.9 + vec2(-t * 1.1, t * 0.25) + 71.0).yz, vec2(0.9), 0.15, m);
+			else m += 0.15 * 0.15 * 0.3;
+			if (Band(0.33) > 0.0) s += NoiseBand(NoiseD(c2 / 0.33 + vec2(-t * 1.9, -t * 0.4) + 97.0).yz, vec2(0.33), 0.10, m);
+			else m += 0.10 * 0.10 * 0.3;
+			slope += (wd * s.x + ws * s.y) * k;
+			lost += m * k * k;
+		}
 		lost += l * amount * amount;
 	}
 	if (flowing > 0.0)
@@ -587,6 +605,21 @@ void main()
 		foam *= mix(0.6, 0.95, smoothstep(0.4, 0.9, cover)) * mix(1.0, mix(0.25, 1.0, smoothstep(0.35, 0.85, net)), fine);
 		foam *= clamp(uFoamWidth * 3.0 / gFootprint, 0.0, 1.0);   // a line thinner than a pixel covers part of it
 	}
+	if (uLace > 0.0 && flowing < 1.0 && vdepth < 2.4 && certain > 0.0)
+	{
+		// the lace: two nets of foam lines stretched by a slow warp, thick at the waterline and thinning out to deeper water, in patches; each
+		// wave that comes in brings a fresh band of it toward the land
+		vec2 w = q + NoiseD(q * 0.45 + vec2(t * 0.06, -t * 0.05)).yz * 0.8 + NoiseD(q * 1.7 - t * 0.08 + 5.0).yz * 0.16;
+		float patches = smoothstep(0.34, 0.62, Noise(q / 3.7 + vec2(t * 0.03, 11.0)) * 0.7 + Noise(q / 1.3 - t * 0.04) * 0.3);
+		float wave = 0.5 + 0.5 * sin(6.2831853 * (vdepth / 0.75 + t * 0.13) + Noise(q / 2.6 + 3.0) * 5.0);
+		float cover = exp(-vdepth / 0.55) * mix(0.35, 1.0, wave) * mix(0.25, 1.0, patches);
+		vec2 r = w + (vec2(Noise(q * 9.0), Noise(q * 9.0 + 31.0)) - 0.5) * 0.10;   // (ragged threads, not ruled ones)
+		float wide = CausticNet(r / 0.62 + 5.0, t * 0.35), tight = CausticNet(mat2(0.8, -0.6, 0.6, 0.8) * r / 0.24 + 19.0, t * 0.5);
+		float froth = 0.45 + 0.55 * Noise(q * 14.0 - t * 0.3);
+		float lace = mix(0.35, max(wide, tight * smoothstep(0.2, 0.6, cover)) * froth, Band(0.3));
+		lace = clamp(lace * cover * 2.4 + smoothstep(0.6, 0.95, cover) * froth * 0.5, 0.0, 1.0);
+		foam = max(foam, lace * uLace * certain * (1.0 - flowing));
+	}
 	if (uFoam > 0.0 && flowing > 0.0)
 	{
 		// on a river: white water carried by the current where it is fast, and along its banks (less tied to the foam
@@ -625,7 +658,7 @@ void main()
 		fallSheet = sheet * edge * mix(0.75, 1.0, streaks);
 	}
 	foam = clamp(foam, 0.0, 1.0);
-	vec3 foamColor = (amb + uSunColor * max(L.y, 0.0) * 0.1) * vec3(1.6);
+	vec3 foamColor = (amb + uSunColor * max(L.y, 0.0) * mix(0.1, 0.3 * mix(0.3, 1.0, sunVis), min(uLace, 1.0))) * vec3(1.6);
 
 	// (the falling water is broken and aerated, no mirror: on a steep sheet the Fresnel term turned it into a pane of glass reflecting the sky)
 	F *= 1.0 - 0.8 * fall;

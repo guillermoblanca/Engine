@@ -32,6 +32,7 @@ namespace GB
 		glm::vec3 Center{ 0.0f };   // the bounding sphere in world space (when Bounded)
 		float Radius = 0.0f;
 		float MaxDistance = 0.0f;   // the effective draw distance from the camera: the object's and the scene's, the smaller; 0 = no limit
+		float MinDistance = 0.0f;   // the object's: nearer than this the camera does not draw it
 		uint32_t Object = 0;        // its index in scene.Objects
 		uint32_t Flags = 0;
 
@@ -80,6 +81,7 @@ namespace GB
 				float maxDistance = obj.MaxDistance;
 				if (drawDistance > 0.0f) maxDistance = maxDistance > 0.0f ? std::min(maxDistance, drawDistance) : drawDistance;
 				item.MaxDistance = maxDistance;
+				item.MinDistance = obj.MinDistance;
 				if (obj.Instanced && !obj.JointMatrices && obj.IndexCount == 0) item.Flags |= RenderItem::Batched;
 				if (obj.JointMatrices) item.Flags |= RenderItem::Skinned;
 				if (obj.Mat.Alpha == AlphaMode::Blend)
@@ -89,6 +91,7 @@ namespace GB
 					if (obj.Mat.Transmission > 0.0f && obj.Mat.ShadowDensity > 0.0f) item.Flags |= RenderItem::CastsShadow;
 				}
 				else item.Flags |= RenderItem::CastsShadow;
+				if (!obj.CastsShadow) item.Flags &= ~static_cast<uint32_t>(RenderItem::CastsShadow);
 				if (obj.Mat.Alpha == AlphaMode::Mask) item.Flags |= RenderItem::Masked;
 				m_Items.push_back(item);
 			}
@@ -109,8 +112,9 @@ namespace GB
 				bool seen = true;
 				if (bounded)
 				{
-					const bool tooFar = item.MaxDistance > 0.0f && glm::distance(item.Center, cameraPos) - item.Radius > item.MaxDistance;
-					seen = !tooFar && InFrustum(camera, item.Center, item.Radius);
+					const float distance = glm::distance(item.Center, cameraPos) - item.Radius;
+					const bool tooFar = item.MaxDistance > 0.0f && distance > item.MaxDistance, tooNear = item.MinDistance > 0.0f && distance <= item.MinDistance;
+					seen = !tooFar && !tooNear && InFrustum(camera, item.Center, item.Radius);
 				}
 				if (seen) m_Visible.push_back(i);
 				else ++m_Culled;

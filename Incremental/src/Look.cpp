@@ -38,7 +38,41 @@ namespace GB::Incremental
 
 	bool IsDecorPlace(const std::string& where)
 	{
-		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast";
+		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace";
+	}
+
+	void ApplyLookGround(const Look& look, Content& content)
+	{
+		IslandDesc& island = content.Island;
+		island.RaggedCoast = look.RaggedCoast;
+		for (const auto& [kind, tint] : look.Tint) island.Tint[kind] = tint;
+		for (Zone& z : island.Zones)
+			if (const auto it = look.Shoal.find(z.Id); it != look.Shoal.end()) z.Shoal = it->second;
+		island.CragHeight = look.CragHeight;
+		island.CragKeeps.clear();
+		island.CragFree = look.CragFree;
+		if (look.CragHeight <= 0.0f) return;
+		auto keep = [&](glm::vec2 plan, float radius) { island.CragKeeps.push_back({ plan, radius }); };
+		std::vector<Placement> all = content.Layout;
+		for (const Placement& p : FeaturePlacements(content)) all.push_back(p);
+		for (const Placement& p : all)
+		{
+			const Element* e = content.FindElement(p.Element);
+			keep(WorldToPlan(p.X, p.Z), (e ? 0.6f * std::max(e->Footprint.x, e->Footprint.y) * p.Scale : 1.0f) + 1.6f);
+		}
+		auto line = [&](const std::vector<glm::vec2>& points)
+		{
+			for (size_t i = 1; i < points.size(); ++i)
+			{
+				const int steps = std::max(1, static_cast<int>(glm::length(points[i] - points[i - 1]) / 1.5f));
+				for (int k = 0; k <= steps; ++k) keep(glm::mix(points[i - 1], points[i], static_cast<float>(k) / static_cast<float>(steps)), 2.4f);
+			}
+		};
+		line(island.FlumeLine);
+		for (const auto& [chute, points] : island.ChuteLines) line(points);
+		for (const Feature& f : island.Caves) keep(f.At, 9.0f);
+		for (const Feature& f : island.Passes) keep(f.At, 9.0f);   // (their gorges stay as they are)
+		for (const DecorPiece& p : look.Pieces) if (!p.AtSea) keep(WorldToPlan(p.At.x, p.At.y), 2.5f);
 	}
 
 	std::string LoadLook(const std::string& dir, const std::string& name, Look& look)
@@ -87,6 +121,8 @@ namespace GB::Incremental
 			next.SeaFoam = sea.value("foam", next.SeaFoam);
 			next.SeaFoamWidth = sea.value("foamWidth", next.SeaFoamWidth);
 			next.SeaWaves = sea.value("waves", next.SeaWaves);
+			next.SeaWindSea = sea.value("windSea", 0.0f);
+			next.SeaLace = sea.value("lace", 0.0f);
 			const Json& grass = part("grass");
 			next.GrassBase = Vec3(grass, "base", next.GrassBase);
 			next.GrassTip = Vec3(grass, "tip", next.GrassTip);
@@ -94,6 +130,11 @@ namespace GB::Incremental
 			next.GrassHeight = grass.value("height", next.GrassHeight);
 			const Json& ground = part("ground");
 			next.RaggedCoast = ground.value("raggedCoast", false);
+			next.CragHeight = ground.value("crags", 0.0f);
+			if (const auto it = ground.find("cragFree"); it != ground.end())
+				for (const Json& zone : *it) next.CragFree.insert(zone.get<std::string>());
+			if (const auto it = ground.find("shoal"); it != ground.end())
+				for (const auto& [zone, v] : it->items()) next.Shoal[zone] = v.get<float>();
 			if (const auto it = ground.find("tint"); it != ground.end())
 				for (const auto& [kind, v] : it->items()) next.Tint[kind] = { v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>() };
 			if (const auto it = ground.find("layers"); it != ground.end())
@@ -109,6 +150,13 @@ namespace GB::Incremental
 					l.Triplanar = v.value("triplanar", false);
 					l.BrokenTiles = v.value("broken", false);
 					next.Layers.push_back(l);
+				}
+			if (const auto it = j.find("far"); it != j.end())
+				for (const auto& [model, v] : it->items())
+				{
+					const Look::FarModel distant{ v.at("model").get<std::string>(), v.value("from", 30.0f) };
+					if (!(distant.From > 0.0f)) return file + ": far model of '" + model + "': from is over 0";
+					next.Far[model] = distant;
 				}
 			if (const auto it = j.find("scatter"); it != j.end())
 				for (const Json& v : *it)
@@ -134,6 +182,7 @@ namespace GB::Incremental
 					p.Needs = v.value("needs", "");
 					p.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
 					p.Height = v.value("lift", 0.0f);
+					p.AtSea = v.value("atSea", false);
 					p.Yaw = v.value("yaw", 0.0f);
 					p.Scale = v.value("scale", 1.0f);
 					next.Pieces.push_back(p);
@@ -158,6 +207,7 @@ namespace GB::Incremental
 		if (where == "coast") { facing = down; return h > -1.6f && h < 0.5f && n.y < 0.93f && path < 0.05f; }
 		if (path > 0.12f) return false;
 		if (where == "shallows") return h < -0.2f && h > -2.2f && n.y > 0.8f;
+		if (where == "terrace") return n.y > 0.9f && CragAt(desc, WorldToPlan(at.x, at.y)) > 3.0f;   // (the flats of the crags)
 		if (where == "beach") return h > 0.12f && h < 1.7f && n.y > 0.9f && terrain.SurfaceLayerWeight(SurfaceLayerKind::Sand, at.x, at.y) > 0.6f;
 		const float meadow = terrain.SurfaceLayerWeight(SurfaceLayerKind::Dry, at.x, at.y) + terrain.SurfaceLayerWeight(SurfaceLayerKind::Grass, at.x, at.y);
 		if (where == "meadow") return h > 0.4f && n.y > 0.9f && meadow > 0.6f;
@@ -180,7 +230,7 @@ namespace GB::Incremental
 		std::vector<DecorPiece> out;
 		for (DecorPiece p : look.Pieces)
 		{
-			p.Height += terrain.GetHeight(p.At.x, p.At.y);
+			p.Height += p.AtSea ? desc.SeaLevel : terrain.GetHeight(p.At.x, p.At.y);
 			out.push_back(p);
 		}
 		const Heightmap& hm = terrain.GetHeightmap();

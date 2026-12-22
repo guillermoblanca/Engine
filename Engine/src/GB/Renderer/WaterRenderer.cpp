@@ -123,6 +123,8 @@ namespace GB
 		m_Shader.SetFloat("uFoamWidth", p.FoamWidth);
 		m_Shader.SetFloat("uRippleStrength", p.RippleStrength);
 		m_Shader.SetFloat("uCaustics", p.Caustics);
+		m_Shader.SetFloat("uWindSea", p.WindSea);
+		m_Shader.SetFloat("uLace", p.Lace);
 	}
 
 	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap)

@@ -24,6 +24,8 @@ namespace GB::Incremental
 	// Height of the island at the world point (x, z).
 	float IslandHeight(const IslandDesc& desc, float x, float z);
 
+	// The metres of crag over a plan point (IslandDesc::CragHeight), 0 on all the ground in use.
+	float CragAt(const IslandDesc& desc, glm::vec2 plan);
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc);
 	// The sea: every sample under SeaLevel that touches the map's edge through other such samples.
 	LakeBody BuildSea(const IslandDesc& desc, const Heightmap& ground);

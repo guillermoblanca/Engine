@@ -14,12 +14,14 @@
 //   - the house's built phase replaces the collision of the one before; every shape of colliders.json lies inside its element's footprint.
 //
 //     GBRenderTests incremental_walk [content dir]
+#include "Look.h"
 #include "Colliders.h"
 #include "Game.h"
 #include "IncrementalData.h"
 #include "IslandShape.h"
 #include "Nav.h"
 #include "GB/Game/CharacterController.h"
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -197,7 +199,7 @@ namespace
 
 int GBTest_incremental_walk(int argc, char** argv)
 {
-	const bool ragged = argc > 1 && std::string(argv[1]) == "ragged";   // (the coast of --look=real)
+	const bool ragged = argc > 1 && std::string(argv[1]) == "ragged";   // (the ground of --look=real)
 	const std::string dir = argc > 1 && !ragged ? argv[1] : DefaultContentDir();
 	Content content;
 	if (const std::string error = content.Load(dir); !error.empty())
@@ -205,7 +207,14 @@ int GBTest_incremental_walk(int argc, char** argv)
 		std::printf("FAIL: the content does not load: %s\n", error.c_str());
 		return 1;
 	}
-	content.Island.RaggedCoast = ragged;
+	std::optional<IslandDesc> own;   // the island as island.json draws it, when a look has changed the ground
+	if (ragged)
+	{
+		own = content.Island;
+		Look look;
+		if (const std::string error = LoadLook(dir, "real", look); !error.empty()) { std::printf("FAIL: %s\n", error.c_str()); return 1; }
+		ApplyLookGround(look, content);
+	}
 	ColliderSet colliders;
 	if (const std::string error = LoadColliders(dir + "/colliders.json", colliders); !error.empty())
 	{
@@ -378,6 +387,8 @@ int GBTest_incremental_walk(int argc, char** argv)
 					const glm::vec2 wi = PlanToWorld(in), wo = PlanToWorld(out);
 					const float rise = ground(wi.x, wi.y) - ground(wo.x, wo.y);
 					if (std::fabs(rise) < 1.5f) continue;
+					// (a look's crag over ground that was open: no wall of a terrace, and climbing onto it opens nothing: incremental_data_real walks it)
+					if (own && std::fabs(IslandHeight(*own, wi.x, wi.y) - IslandHeight(*own, wo.x, wo.y)) < 1.5f) continue;
 					bool clear = true;
 					for (float t = -1.0f; t <= 2.01f && clear; t += 0.25f)
 						clear = PathInfluence(is, in + (out - in) * t) <= 0.0f && PathInfluence(is, in + (out - in) * t + glm::vec2(n.y, -n.x) * 3.0f) <= 0.0f

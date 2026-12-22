@@ -22,6 +22,8 @@ namespace GB
 		float FoamWidth = 0.35f;       // meters of foam along the shore
 		float RippleStrength = 1.0f;   // normal perturbation from WaterRipples
 		float Caustics = 1.0f;         // the sun's caustics on the bed seen through shallow water (0 = off)
+		float WindSea = 0.0f;          // short steep waves of 2-7 m over the swell, in the shading only (0 = off)
+		float Lace = 0.0f;             // the foam a broken wave leaves: nets of white lines over the shallows, thinning out with the depth (0 = off)
 	};
 
 	// A patch of water (waves are displaced in the shader): its look (Params), where it is (Position; Position.y is the

@@ -9,13 +9,13 @@ AGENT = {"User-Agent": "realistic-pack-builder/1.0"}
 # our name: (Poly Haven asset, mean colour it is brought to, sRGB 0..255; None keeps its own)
 SURFACES = {
     "wood": ("weathered_brown_planks", (150, 112, 76)), "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
-    "plaster": ("white_plaster_02", (226, 217, 200)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
+    "plaster": ("painted_plaster_wall", (236, 229, 214)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
     "earth": ("dirt_floor", (124, 90, 62)),
 }
 # the ground's layers (GB::SurfaceLayerKind names): made of one albedo + height map and one normal, roughness and occlusion map
-GROUND = {"sand": ("coast_sand_01", (214, 184, 138)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
+GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
     "dry": ("forest_leaves_02", (150, 128, 82)), "grass": ("forest_leaves_02", (122, 116, 66))}
-RELIEF = {"sand": 0.45, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
+RELIEF = {"sand": 0.7, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
 SKY = "kloppenheim_06_puresky"
 SCANS = ["namaqualand_boulder_03", "namaqualand_boulder_05", "namaqualand_boulder_06", "rock_face_02", "namaqualand_cliff_02", "coast_rocks_05"]
 

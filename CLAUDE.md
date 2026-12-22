@@ -118,11 +118,12 @@
 
 ## Aspecto realista del juego incremental
 
-- `Incremental --look=real` (muestra de la cala, 2026-12-22): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
+- `Incremental --look=real` (2026-12-22): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
   `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/` (sin versionar): `python Incremental/tools/realistic/build_pack.py`. Sin
   `--look` nada cambia. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
-  `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). Tests `incremental_look` e `incremental_walk_ragged`. Falta: medir FPS en una GPU
-  de verdad y, si gusta, extenderlo al resto de la isla.
+  `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). `WaterParams::WindSea`/`Lace` (0 = el agua de siempre). Riscos en bancales
+  (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
+  `incremental_loop_real` (con ese suelo). Falta: medir FPS en una GPU de verdad.
 
 ## Pendiente
 

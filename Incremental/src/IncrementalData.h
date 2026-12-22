@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,11 @@ namespace GB::Incremental
 		std::vector<glm::vec2> Coast;  // the outline (plan)
 		float CoastWander = 1.5f;     // metres the outline wanders
 		float Cliff = 2.5f;           // metres over which a cliff coast falls into the sea
+		// a look's too: crags over the ground nothing uses (Look.h, LookKeeps): up to CragHeight metres at the back of the island, less by the
+		// cove, away from the paths, the terraces, the stream, the beaches and every circle of CragKeeps (plan x, y, radius). 0 = none
+		float CragHeight = 0.0f;
+		std::vector<glm::vec3> CragKeeps;
+		std::set<std::string> CragFree;   // zones walked all over (the forests): no crag in them
 		bool RaggedCoast = false;     // a look's (Look.h), not island.json's: the cliff coasts notched and stepped, only ever outward
 		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach
 		float SandRise = 1.1f;        // ground: metres over the sea that are still beach
