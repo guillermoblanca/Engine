@@ -14,7 +14,7 @@ namespace GB::Incremental
 	// the engine's world is X = x, Z = -y (PlanToWorld).
 	struct Zone
 	{
-		std::string Id, Opens;            // Opens: the hito whose work opens it ("" = open from the start)
+		std::string Id, Opens;            // Opens: the hito whose work or the goal whose building opens it ("" = open from the start)
 		glm::vec2 Center{ 0.0f }, Radii{ 1.0f };
 		float Rotation = 0.0f;             // degrees
 		float Height = 0.0f, Height2 = 0.0f;   // a shelf at Height; a slope from Height to Height2 along Axis when Sloped
@@ -86,6 +86,9 @@ namespace GB::Incremental
 		// the log flume's line (plan points from its mouth's spout along the stream to the water saw): geography, so the island owns it; when
 		// set it replaces hands.json flume.line
 		std::vector<glm::vec2> FlumeLine;
+		// the lines of the chutes that run down to another zone (T2 serreria -> dock, T3 quarry -> dock; mapa-isla-v3.md 5): by the chute's
+		// element, plan points from its mouth to its end. A chute without a line runs straight from its mouth to the log pile (T1)
+		std::map<std::string, std::vector<glm::vec2>> ChuteLines;
 		std::vector<Feature> Caves, Passes;
 		float SpawnX = 0.0f, SpawnY = 0.0f, SpawnYaw = 0.0f;   // plan; yaw in degrees, 0 = looking up the island (+y)
 		glm::vec2 Showroom{ 0.0f };   // a flat plan point where --element lines its elements up
@@ -112,6 +115,11 @@ namespace GB::Incremental
 		bool Placed = false;    // bought with its price and placed by the player (the workbench), not delivered at stakes
 		std::string Follows;    // a goal whose site stands beside that placed one, wherever it goes
 		std::string Hito;       // a hito whose work must be done first: the goal is played after it, its site may stand in a zone it opens
+		// the materials it takes besides its coins (the house's phases: stone; economia-progresion-v3.md 7.1): delivered in parts at its site,
+		// the coins paid whole once they are all in ("cost": { "coin": 9000, "stone": 60 })
+		std::map<std::string, int> Materials;
+		std::vector<std::string> Gives;   // the tools it gives when built (house F4: the pick, free with the phase)
+		std::vector<std::string> Later;   // what it opens that is not in the game yet (English keys of lang/es.json): "comes later"
 	};
 
 	// A milestone (instrucciones 2026-12-18 section 4): bought with the age's product, its work opens a pass of the climb.
@@ -141,6 +149,14 @@ namespace GB::Incremental
 		int SalePlanks = 5;                      // planks sold from the pile by one use of the box
 		struct SaleItem { std::string Resource; int PerUse = 0; };   // PerUse 0 = all
 		std::vector<SaleItem> SaleItems;         // what the box takes with empty arms, in order
+		// other sale points (the sawmill's stall, mapa-isla-v3.md 5): open once their After goal is built, they sell what is carried there
+		struct Stall { std::string Element, After; };
+		std::vector<Stall> Stalls;
+		const Stall* FindStall(const std::string& element) const
+		{
+			for (const Stall& st : Stalls) if (st.Element == element) return &st;
+			return nullptr;
+		}
 		std::vector<Goal> Goals;
 		const Goal* FindGoal(const std::string& id) const;
 		std::vector<Hito> Hitos;
@@ -258,7 +274,18 @@ namespace GB::Incremental
 		int BotCap = 2;   // automatons of each trade at the start (economia-progresion-v3.md 5; the tree raises it to 6)
 		// the chutes (plan-serreria 5): each rolls the logs dropped at its mouth down to the log pile in Seconds (the higher chutes were
 		// removed 2026-12-22: they gave nothing)
-		struct ChuteDef { std::string Element; float Seconds = 7.0f; };
+		// the family of chutes (economia-progresion-v3.md 6): T1 rolls logs to the log pile; T2 and T3 slide planks and stones down to the box,
+		// sold on arrival (To "box"). Resources: what its mouth takes, in order (the arms first, then the stock); Feeds: what arrives goes to the
+		// current goal's site while its materials still need it (T3: the house's stone) before it is sold
+		struct ChuteDef
+		{
+			std::string Element;
+			float Seconds = 7.0f;
+			std::vector<std::string> Resources{ "log" };
+			std::string To = "pile";
+			bool Feeds = false;
+			bool Logs() const { return To == "pile"; }
+		};
 		std::vector<ChuteDef> Chutes;
 		const ChuteDef* FindChute(const std::string& element) const
 		{

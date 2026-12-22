@@ -3,7 +3,9 @@
 // better one gives more), the damage left over (more stones and logs), the upgrade tree of 13 branches (its costs, its multiplying stats, its
 // level II behind hito 1 until the house phases, the caps' levels behind afterLevels), the luck (fortune, golden, the lucky sale), the
 // regrowth of the pine in 60 s, the chain felling and the beat as base mechanics, the chute, the mill's recipes and the water saw, the tool
-// slots. Then a bot plays the first hour as v3's model does (curva_v3.py): it does what pays most, pays the next key purchase as soon as it
+// slots; the house's phases (their stone delivered in parts, what each opens: the vega, the tree's level II, the caps, the pick and the mine),
+// the chutes T2 and T3 (sold on arrival, T3 feeding the house) and the sawmill's stall. Then a bot plays the first hour as v3's model does
+// (curva_v3.py): it does what pays most, pays the next key purchase as soon as it
 // can, and spends on the tree and the generators only up to 15 % of that purchase each and 60 % in all between two of them (but buys the
 // upgrade the steps list asks for); it prints the minute of every key purchase beside the v3 table and the share of the coins the generators
 // made. Then hito 1, the forest and the flume: until the flume it fells where more logs a second reach the mill (the ledge with its chute or
@@ -56,6 +58,8 @@ namespace
 		for (SiteInstance& st : g.Sites) if (st.Target->Id == id) { st.Built = true; st.Delivered = st.Target->Amount; }
 	}
 
+	int h1Index(const Game& g) { return g.HitoIndex("hito1"); }
+
 	void OpenHito(Game& g, const std::string& id)
 	{
 		const int h = g.HitoIndex(id);
@@ -80,6 +84,18 @@ namespace
 		int FlumeSite = -1;
 		float MouthTrip = 8.0f;   // metres between the forest's pines and the flume's mouth
 		int Flumed = 0;
+		// the sale walk (v3: the box is on the dock, down from the sawmill): until T2, the planks are sold walking down to the box, every
+		// fourth round as in v3's model (t_box); with T2 they go down it from the sawmill
+		int PlankChute = -1, StoneChute = -1;
+		float SaleTrip = 80.0f;
+		int Rounds = 0;
+		float SaleWalk = 0.0f;
+		// the house's stone (by hand until the masons come): from the quarry's rock to the house, or to T3's mouth once built (it feeds the
+		// house); QuarryTrip: the walk from the sawmill to the quarry and back when the bot switches to stone
+		float HouseTrip = 60.0f, StoneMouthTrip = 12.0f, QuarryTrip = 60.0f;
+		bool AtQuarry = false;
+		float StoneSeconds = 0.0f;
+		int HouseStones = 0;
 
 		float Roll() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(Rng); }
 		bool Mine(const NodeInstance& n) const { return n.Zone == Zone && n.Rule->Plant; }
@@ -226,6 +242,50 @@ namespace
 				if (FirstSale < 0.0f) FirstSale = G.Clock;
 			}
 		}
+
+		// The planks of the round sold: down T2 from the sawmill once built; before it, at the box, walking down to it every fourth round
+		void SellPlanks()
+		{
+			if (PlankChute >= 0 && G.Sites[static_cast<size_t>(PlankChute)].Built)
+			{
+				G.Chute(PlankChute);
+				return;
+			}
+			if (++Rounds % 4 == 0 || !G.CanSell())
+			{
+				const float walk = 2.0f * SaleTrip / G.Stats().Run;
+				G.Tick(walk);
+				WalkSeconds += walk;
+				SaleWalk += walk;
+				SellAll();
+			}
+		}
+
+		// A load of the house's stone: to the quarry's rock, the arms full, then to the house's pile (or down T3, which feeds it)
+		void HouseStone(int site)
+		{
+			const float t0 = G.Clock;
+			if (!AtQuarry)
+			{
+				const float commute = QuarryTrip / G.Stats().Run;
+				G.Tick(commute);
+				WalkSeconds += commute;
+				AtQuarry = true;
+			}
+			G.Select(G.BestTool("stone"));
+			while (G.CanStrike(Rock)) Strike(Rock);
+			const int load = G.Carried.count("stone") ? G.Carried.at("stone") : 0;
+			const bool t3 = StoneChute >= 0 && G.Sites[static_cast<size_t>(StoneChute)].Built;
+			const float trip = t3 ? StoneMouthTrip : HouseTrip;
+			G.Tick(trip / G.Stats().Carry);
+			if (t3) G.Chute(StoneChute);
+			else G.Deliver(site);
+			G.Tick(trip / G.Stats().Run);
+			WalkSeconds += trip / G.Stats().Carry + trip / G.Stats().Run;
+			HouseStones += load;
+			++Trips;
+			StoneSeconds += G.Clock - t0;
+		}
 	};
 }
 
@@ -253,9 +313,15 @@ int GBTest_incremental_loop(int argc, char** argv)
 	const int workbench = FindSite(g, "workbench"), chute = FindSite(g, "log_chute"), better = FindSite(g, "better_saw_bench"), planer = FindSite(g, "planer"),
 		waterSaw = FindSite(g, "water_saw");
 	const int flume = FindSite(g, content.Hand.Flume.Element);
-	Expect(workbench == 0 && chute == 1 && better == 2 && planer == 3 && waterSaw == 4 && flume == 5 && g.Sites.size() == 6,
-		"the sites in v3's order: workbench, log chute (T1), improved bench, planer, water saw, and the log flume after hito 1");
-	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+	const int plankChute = FindSite(g, "plank_chute"), stoneChute = FindSite(g, "stone_chute"), stall = -1;
+	(void)stall;
+	std::vector<int> house;
+	for (int k = 1; k <= 5; ++k) house.push_back(FindSite(g, "house_f" + std::to_string(k)));
+	Expect(workbench == 0 && chute == 1 && plankChute == 2 && house[0] == 3 && better == 4 && house[1] == 5 && planer == 6 && stoneChute == 7 && waterSaw == 8 &&
+		house[2] == 9 && flume == 10 && house[3] == 11 && house[4] == 12 && g.Sites.size() == 13,
+		"the sites in v3's order (economia-progresion-v3.md 1): workbench, T1, T2, house F1, improved bench, F2, planer, T3, water saw, F3, the flume after hito 1, F4, F5");
+	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || flume < 0 || plankChute < 0 || stoneChute < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+	for (int h : house) if (h < 0) { std::printf("FAILED: a house phase has no site\n"); return 1; }
 	for (const SiteInstance& s : g.Sites) Expect(s.Target->Resource == "coin", s.Target->Id + " is paid in coins (one coin for everything)");
 
 	// the strike model and the tools by material (economia-progresion-v3.md 3)
@@ -302,7 +368,8 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(ps.Finished && ps.Overflow == 2 && p.Nodes[static_cast<size_t>(pine)].Lying == 4, "an axe strike of 49 on a pine of 8: +2 logs (the cap), 4 lying");
 	}
 
-	// the tree's gates: level II behind its base node and hito 1 (house F2 later), the caps' levels 3 and 4 behind hito 1 (house F3 later)
+	// the tree's gates (economia-progresion-v3.md 4): level II behind its base node and the house's F2, the automatons' nodes behind F1 (the
+	// sawyer's cap behind the improved bench, the feller's behind F2), the caps' levels 3 and 4 behind F3
 	{
 		Game p;
 		p.Start(content, content.Layout);
@@ -311,16 +378,21 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(edge0.Locked && edge0.NeedsParent, "Filo de la casa waits for Brazo fuerte X");
 		p.PerkLevel["dmg_arm"] = 10;
 		const PerkOffer edge1 = p.Offer("dmg_edge");
-		Expect(edge1.Locked && !edge1.NeedsParent && edge1.Gate == "hito1", "then for hito 1 (the house phase F2 is not in the game yet)");
+		Expect(edge1.Locked && !edge1.NeedsParent && edge1.Gate == "house2", "then for the house's F2");
 		OpenHito(p, "hito1");
-		Expect(p.Buy("dmg_edge"), "with hito 1 open it can be bought");
-		Expect(p.Offer("bot_move").Locked && p.Offer("bot_move").Gate == "better_saw_bench" && p.Offer("cap_mason").Locked, "the automatons' nodes wait for the improved bench");
+		Expect(!p.Buy("dmg_edge"), "hito 1 does not open it");
+		BuildGoal(p, "house2");
+		Expect(p.Buy("dmg_edge"), "with the house's F2 built it can be bought");
+		Expect(p.Offer("bot_fell").Gate.empty() && p.Offer("cap_sawyer").Gate == "better_saw_bench", "F2 opens the feller's nodes; the sawyer's cap waits for the improved bench");
+		Expect(p.Offer("bot_move").Locked && p.Offer("bot_move").Gate == "house1" && p.Offer("cap_mason").Locked, "the automatons' nodes wait for the house's F1");
 		Game q;
 		q.Start(content, content.Layout);
 		q.Stock["coin"] = 10000000;
-		BuildGoal(q, "better_saw_bench");
-		Expect(q.Buy("cap_mason") && q.Buy("cap_mason") && !q.Buy("cap_mason") && q.Offer("cap_mason").Gate == "hito1", "Otro cantero: levels 1 and 2, then 3 waits for hito 1 (afterLevels)");
-		Expect(q.Stats().CapMason == 4 && q.Stats().CapPorter == 2, "the caps: 2 and the tree's levels");
+		BuildGoal(q, "house1");
+		Expect(q.Buy("cap_mason") && q.Buy("cap_mason") && !q.Buy("cap_mason") && q.Offer("cap_mason").Gate == "house3", "Otro cantero: levels 1 and 2, then 3 waits for the house's F3 (afterLevels)");
+		BuildGoal(q, "house3");
+		Expect(q.Buy("cap_mason"), "with F3 built, level 3");
+		Expect(q.Stats().CapMason == 5 && q.Stats().CapPorter == 2, "the caps: 2 and the tree's levels");
 		const int c0 = q.Offer("dmg_arm").Cost;
 		Expect(q.Buy("dmg_arm") && q.Offer("dmg_arm").Cost == static_cast<int>(std::lround(10 * 1.22)) && c0 == 10, "each level costs its growth times the last (10, 12)");
 	}
@@ -448,6 +520,73 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(sawStrikes == 3 && t.CarriedPlanks == 5 && t.Nodes[static_cast<size_t>(fresh)].State == NodeState::Stump, "the hand saw: a log in 3 strikes, 5 planks in the arms");
 	}
 
+	// the house's phases (economia-progresion-v3.md 7, decisiones 2026-12-22): coins and stone, the stone in parts at its site, the coins whole;
+	// each replaces the one before; F2 opens the vega, F4 gives the pick and opens the mine; the box keeps the stone the phase needs
+	{
+		Game hs;
+		hs.Start(content, content.Layout);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute" }) BuildGoal(hs, id);
+		Expect(hs.CurrentSiteIndex() == house[0] && hs.Sites[static_cast<size_t>(house[0])].Target->Replaces == "house_f0", "the house's F1 is the goal after T2; it replaces the ruin");
+		hs.Stock["coin"] = 1499;
+		Expect(!hs.CanDeliver(house[0]), "F1: 1,499 coins are not enough (1.5 K, paid whole)");
+		hs.Stock["coin"] = 1500;
+		Expect(hs.Deliver(house[0]) == 1500 && hs.Built("house1") && hs.Count("coin") == 0, "F1 paid whole");
+		BuildGoal(hs, "better_saw_bench");
+		const int f2 = house[1];
+		Expect(hs.CurrentSiteIndex() == f2 && hs.MaterialNeeded(f2, "stone") == 60, "F2 asks 9 K coins and 60 stones");
+		Expect(!hs.ZoneOpen("vega"), "the vega is closed before F2");
+		hs.Stock["stone"] = 25;
+		Expect(hs.SaleLot().first != "stone", "the box keeps the stone F2 still needs");
+		hs.Carried["stone"] = 10;
+		Expect(hs.Deliver(f2) == 35 && hs.MaterialNeeded(f2, "stone") == 25 && !hs.Built("house2"), "35 stones delivered in parts, no coins yet");
+		hs.Stock["stone"] = 40;
+		Expect(hs.SaleLot() == std::pair<std::string, int>{ "stone", 15 }, "the box sells only the stone over what F2 needs");
+		hs.Stock["coin"] = 9000;
+		Expect(hs.Deliver(f2) == 9025 && hs.Built("house2") && hs.Count("stone") == 15, "the last 25 stones and the 9 K coins: F2 built");
+		Expect(hs.ZoneOpen("vega"), "F2 opens the vega (decisiones 2026-12-22 2)");
+		Expect(!hs.ZoneOpen("mina") && !hs.Owns("pick"), "the mine and the pick wait for F4");
+		for (const std::string& id : { "planer", "stone_chute", "water_saw", "house3" }) BuildGoal(hs, id);
+		Expect(hs.HitoOffered(h1Index(hs)), "hito 1 is offered after the house's F3");
+		OpenHito(hs, "hito1");
+		BuildGoal(hs, "log_flume");
+		Expect(hs.CurrentSiteIndex() == house[3], "after the flume, the goal is the house's F4");
+		hs.Stock["coin"] = 2000000;
+		hs.Stock["stone"] = 1000;
+		Expect(hs.Deliver(house[3]) == 2001000 && hs.Owns("pick") && hs.ZoneOpen("mina"), "F4 gives the pick (free) and opens the mine");
+		Expect(hs.Slots() == std::vector<std::string>{ "hands", "pick" }, "the pick in the slots, in hands.json's order");
+	}
+
+	// T2 and T3 (economia-progresion-v3.md 6): what is dropped at their mouth slides down to the box and is sold on arrival; T3 gives the house
+	// the stone it still needs first. The sawmill's stall sells what is carried, once T2 is built
+	{
+		Game c;
+		c.Start(content, content.Layout);
+		c.Stock["plank"] = 10;
+		c.Stock["planed"] = 2;
+		c.CarriedPlanks = 3;
+		Expect(!c.CanChute(plankChute) && !c.StallOpen("sawmill_stall"), "no T2 and no stall before T2 is built");
+		BuildGoal(c, "plank_chute");
+		Expect(c.StallOpen("sawmill_stall") && c.ChuteTakes(plankChute) == 15, "T2 built: its mouth takes the 3 planks carried, the 10 of the pile and the 2 planed");
+		const int coins = c.Count("coin");
+		Expect(c.Chute(plankChute) == 15 && c.Sliding.size() == 15 && c.Count("plank") == 0 && c.CarriedPlanks == 0, "15 pieces sliding down T2");
+		const float run = content.Hand.FindChute("plank_chute")->Seconds;
+		c.Tick(run - 0.5f);
+		Expect(c.Count("coin") == coins, "not yet at the box");
+		c.Tick(6.0f);
+		Expect(c.Sliding.empty() && c.Count("coin") == coins + 13 * 15 + 2 * 30 && c.SlideSold == 15, "sold on arrival: 13 planks at 15 and 2 planed at 30 (255 coins)");
+		c.Stock["plank"] = 4;
+		c.CarriedLogs = 2;
+		Expect(c.SaleLot(true) == std::pair<std::string, int>{ "log", 2 } && c.Sell(1.0f, 1.0f, true).count("log") && c.Count("plank") == 4, "the stall sells the carried logs, never the pile");
+		Expect(!c.CanSell(true), "with empty arms the stall has nothing to sell");
+		// T3 feeds the house's F2, then sells
+		for (const std::string& id : { "workbench", "log_chute", "house1", "better_saw_bench", "stone_chute" }) BuildGoal(c, id);
+		c.Carried["stone"] = 70;
+		Expect(c.CurrentSiteIndex() == house[1] && c.Chute(stoneChute) == 70, "70 stones down T3 while F2 is the goal");
+		const int before = c.Count("coin");
+		c.Tick(content.Hand.FindChute("stone_chute")->Seconds + 6.0f);
+		Expect(c.MaterialNeeded(house[1], "stone") == 0 && c.SlideFed == 60 && c.Count("coin") == before + 10 * 3, "60 to the house's pile, the 10 over sold (30 coins)");
+	}
+
 	// the generators: bought again and again, they make coins alone and show automatons
 	{
 		Game r;
@@ -485,13 +624,30 @@ int GBTest_incremental_loop(int argc, char** argv)
 				bot.Rock = static_cast<int>(i);
 			}
 		bot.RockTrip = best * 1.2f;
+		// the walks of v3's map, straight x1.2 as the other trips: the sawmill to the box (the sale walk until T2), the rock to the house and
+		// to T3's mouth (the house's stone), the sawmill to the quarry
+		glm::vec2 houseAt{ 0.0f }, t3{ 0.0f };
+		for (const Placement& p : content.Layout)
+		{
+			if (p.Element == "house_f1") houseAt = { p.X, p.Z };
+			if (p.Element == "stone_chute") t3 = { p.X, p.Z };
+		}
+		const glm::vec2 rock = bot.Rock >= 0 ? g.Nodes[static_cast<size_t>(bot.Rock)].At : box, mill = PlanToWorld(home);
+		bot.SaleTrip = glm::length(mill - box) * 1.2f;
+		bot.HouseTrip = glm::length(rock - houseAt) * 1.2f;
+		bot.StoneMouthTrip = glm::length(rock - t3) * 1.2f;
+		bot.QuarryTrip = glm::length(rock - mill) * 1.2f;
+		bot.PlankChute = plankChute;
+		bot.StoneChute = stoneChute;
 	}
-	std::printf("trips: %.0f m from the ledge to the workbench, %.0f m from the boulder to the box\n", bot.Trip, bot.RockTrip);
+	std::printf("trips: %.0f m from the ledge to the workbench, %.0f m from the boulder to the box, %.0f m from the sawmill to the box, %.0f m from the boulder to the house, %.0f m to T3's mouth\n",
+		bot.Trip, bot.RockTrip, bot.SaleTrip, bot.HouseTrip, bot.StoneMouthTrip);
 
 	// the key purchases in order (economy.json keyCurve, the reserved ones left out), their minute and the v3 model's (economia-progresion-v3.md 1)
 	struct Key { std::string Id; double Coins = 0.0; float At = -1.0f; float Model = 0.0f; };
-	const std::map<std::string, float> model{ { "workbench", 1.6f }, { "axe", 2.9f }, { "log_chute", 6.2f }, { "better_saw_bench", 13.9f }, { "hand_saw", 16.7f },
-		{ "planer", 23.6f }, { "water_saw", 27.9f }, { "hito1", 36.7f }, { "log_flume", 42.9f }, { "crosscut_saw", 49.2f } };
+	const std::map<std::string, float> model{ { "workbench", 1.6f }, { "axe", 2.9f }, { "log_chute", 6.2f }, { "plank_chute", 9.7f }, { "house1", 11.5f },
+		{ "better_saw_bench", 13.9f }, { "hand_saw", 16.7f }, { "house2", 21.1f }, { "planer", 23.6f }, { "stone_chute", 25.7f }, { "water_saw", 27.9f },
+		{ "house3", 31.1f }, { "hito1", 36.7f }, { "log_flume", 42.9f }, { "crosscut_saw", 49.2f }, { "house4", 59.4f }, { "house5", 76.6f } };
 	std::vector<Key> keys;
 	for (const Economy::CurveEntry& c : content.Econ.KeyCurve)
 		if (!c.Reserved) keys.push_back({ c.Id, c.Coin, -1.0f, model.count(c.Id) ? model.at(c.Id) : 0.0f });
@@ -513,6 +669,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		{
 			if (g.CanPayHito(h1) && g.Count("coin") >= g.HitoNeeded(h1)) { g.PayHito(h1); ++hitoPayments; done = g.Hitos[static_cast<size_t>(h1)].Paid; }
 		}
+		else if (g.Built(id)) done = true;   // (its last stone went in with the coins there)
 		else
 		{
 			const int site = g.CurrentSiteIndex();
@@ -558,14 +715,24 @@ int GBTest_incremental_loop(int argc, char** argv)
 			}
 		}
 	};
-	// a round: fell, cut, plane and sell everything, then buy
+	// a round: fell, cut, plane and sell everything, then buy; while the current goal is a house's phase that still needs stone, a load of it
+	const auto stoneSite = [&]
+	{
+		const int site = g.CurrentSiteIndex();
+		return site >= 0 && next < keys.size() && g.Sites[static_cast<size_t>(site)].Target->Id == keys[next].Id && !g.MaterialsIn(site) ? site : -1;
+	};
 	const auto work = [&]
 	{
-		bot.FetchLogs();
-		g.Drop();
-		g.Queue(content.Hand.CutOutput, -1);
-		if (g.Sites[static_cast<size_t>(planer)].Built) g.Queue("planed", -1);
-		bot.SellAll();
+		if (const int site = stoneSite(); site >= 0) bot.HouseStone(site);
+		else
+		{
+			if (bot.AtQuarry) { const float back = bot.QuarryTrip / g.Stats().Run; g.Tick(back); bot.WalkSeconds += back; bot.AtQuarry = false; }
+			bot.FetchLogs();
+			g.Drop();
+			g.Queue(content.Hand.CutOutput, -1);
+			if (g.Sites[static_cast<size_t>(planer)].Built) g.Queue("planed", -1);
+			bot.SellPlanks();
+		}
 		while (payKey()) {}
 		buyExtras();
 	};
@@ -593,6 +760,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	std::printf("key purchases (bot on today's map, v3 model on the v3 map):\n");
 	for (const Key& k : keys)
 		if (k.At >= 0.0f) std::printf("  %-18s %8.0f coins   bot %5.1f min   model %5.1f min\n", k.Id.c_str(), k.Coins, mins(k.At), k.Model);
+	std::printf("the sale walks until T2: %.1f min; the house's stone by hand: %d stones in %.1f min\n", mins(bot.SaleWalk), bot.HouseStones, mins(bot.StoneSeconds));
 	std::printf("spent: %.0f on the tree, %.0f on generators; %lld earned by hito 1, %.0f %% of it by the generators\n", spentTree, spentGens, earnedAtHito,
 		earnedAtHito > 0 ? 100.0 * static_cast<double>(genAtHito) / static_cast<double>(earnedAtHito) : 0.0);
 	std::printf("earned:");
@@ -624,7 +792,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 			Game fresh;
 			fresh.Start(content, content.Layout);
 			fresh.Stock["coin"] = 1000000;
-			Expect(!fresh.HitoOffered(h1) && !fresh.CanPayHito(h1) && fresh.PayHito(h1) == 0, "hito 1 is not offered before the water saw");
+			Expect(!fresh.HitoOffered(h1) && !fresh.CanPayHito(h1) && fresh.PayHito(h1) == 0, "hito 1 is not offered before the house's F3");
 		}
 		// the forest before the flume: its big pines carried down the climb (the path's length, not a straight line)
 		const Path* climb = nullptr;
@@ -709,14 +877,72 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const float after = static_cast<float>(made() - made1) / ((g.Clock - t1) / 60.0f);
 		g.GenOwned = gens;
 		Expect(bot.Flumed > 0 && g.FlumeArrived - landed1 == bot.Flumed && g.Floating.empty(), "every log dropped at the mouth floated down to the water saw");
-		Expect(g.CurrentMeta().What == Meta::Kind::End, "with the flume built this version ends");
-		Expect(g.StepsDone == static_cast<int>(content.Econ.Steps.size()), "the steps list on the left is done in order");
+		Expect(g.CurrentMeta().What == Meta::Kind::Site && g.CurrentSiteIndex() == house[3], "with the flume built, the goal is the house's F4");
+		int flumeStep = -1;
+		for (size_t i = 0; i < content.Econ.Steps.size(); ++i) if (content.Econ.Steps[i].Target == "log_flume") flumeStep = static_cast<int>(i);
+		Expect(flumeStep >= 0 && g.StepsDone == flumeStep + 1, "the steps list on the left is done in order up to the flume (F4 and F5 next)");
 		std::printf("hito 1 open at %.1f min; the flume built at %.1f min (%d earned, %.0f %% by the generators)\n", mins(tOpen), mins(tFlume), g.CoinsEarned,
 			g.CoinsEarned > 0 ? 100.0 * static_cast<double>(g.GenEarned) / static_cast<double>(g.CoinsEarned) : 0.0);
 		std::printf("the forest's planks a minute: %.1f carrying the logs down the climb, %.1f with the flume (%d logs floated down)\n", before, after, bot.Flumed);
 		// v3: the improved bench cuts at once and the water saw has no levels yet (80 planks a minute at most), so the flume's gain is capped by
 		// the saw until its levels come (economia-progresion-v3.md 2.3); it must still beat carrying down the climb
 		Expect(after > before, "the flume takes the climb's pain away: more planks a minute from the forest");
+
+		// after the flume, until the house's F4 (2 M coins and 1,000 stones) or minute 300: the bot fells where more logs a second reach the
+		// mill (the ledge with T1, or the forest with the flume); in the forest, every fourth load it walks down to the sawmill to cut the
+		// pile at the bench, plane and send the planks down T2 (the water saw saws the pile meanwhile)
+		int forestLoads = 0, pinarRounds = 0;
+		const float flumeAt = g.Clock, stoneBefore = bot.StoneSeconds;
+		const int stonesBefore = bot.HouseStones;
+		const long long earnedFlume = static_cast<long long>(g.CoinsEarned);
+		const auto choose2 = [&]
+		{
+			const float pinar = bot.ZoneRate("pinar", pinarTrip, true, false, 0.0f), forest = bot.ZoneRate("bosque", forestTrip, false, true, bot.MouthTrip);
+			return std::pair<float, float>{ pinar, forest };
+		};
+		const auto [pinarAfter, forestAfter] = choose2();
+		std::printf("after the flume: %.2f logs a second from the pine ledge with its chute, %.2f from the forest with the flume (24 big pines, regrowth %.0f s)\n",
+			pinarAfter, forestAfter, content.Hand.FindNode("pine_big") ? content.Hand.FindNode("pine_big")->RegrowSeconds : 0.0f);
+		const auto fetchOn = [&]
+		{
+			const auto [pr, fr] = choose2();
+			if (const int site = stoneSite(); site >= 0) bot.HouseStone(site);
+			else if (pr >= fr)
+			{
+				bot.Zone = "pinar";
+				bot.Trip = pinarTrip;
+				bot.Chute = chute;
+				++pinarRounds;
+				work();
+				return;
+			}
+			else
+			{
+				if (bot.AtQuarry) { const float back = bot.QuarryTrip / g.Stats().Run; g.Tick(back); bot.AtQuarry = false; }
+				bot.Zone = "bosque";
+				bot.FetchToFlume();
+				if (++forestLoads % 4 == 0)
+				{
+					const float walk = 2.0f * forestTrip / g.Stats().Run;
+					g.Tick(walk);
+					bot.WalkSeconds += walk;
+					g.Queue(content.Hand.CutOutput, -1);
+					g.Queue("planed", -1);
+					bot.SellPlanks();
+				}
+			}
+			while (payKey()) {}
+			buyExtras();
+		};
+		while (!g.Built("house4") && g.Clock < 300.0f * 60.0f) fetchOn();
+		std::printf("after the flume: the house's F4 %s at %.1f min (model 59.4); %lld earned\n", g.Built("house4") ? "built" : "not built", mins(g.Clock), static_cast<long long>(g.CoinsEarned));
+		const float span = std::max(g.Clock - flumeAt, 1.0f);
+		std::printf("flume -> F4: %.1f min, %.0f coins a minute; %d rounds in the pine ledge, %d loads in the forest; the house's stone by hand: %d stones in %.1f min (%d in all, %.1f min)\n",
+			mins(span), static_cast<double>(static_cast<long long>(g.CoinsEarned) - earnedFlume) / mins(span), pinarRounds, forestLoads,
+			bot.HouseStones - stonesBefore, mins(bot.StoneSeconds - stoneBefore), bot.HouseStones, mins(bot.StoneSeconds));
+		std::printf("key purchases after hito 1:\n");
+		for (const Key& k : keys)
+			if (k.At >= 0.0f && k.At > tOpen - 1.0f) std::printf("  %-18s %8.0f coins   bot %5.1f min   model %5.1f min\n", k.Id.c_str(), k.Coins, mins(k.At), k.Model);
 	}
 
 	if (g_Failures == 0)

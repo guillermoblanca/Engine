@@ -223,6 +223,14 @@ namespace GB::Incremental
 			if (const auto fl = j.find("flume"); fl != j.end() && fl->is_object())
 				for (const Json& pt : fl->value("line", Json::array()))
 					if (pt.is_array() && pt.size() == 2) is.FlumeLine.push_back({ pt[0].get<float>(), pt[1].get<float>() });
+			if (const auto ch = j.find("chutes"); ch != j.end() && ch->is_object())
+				for (const auto& [element, line] : ch->items())
+				{
+					if (!line.is_array()) continue;
+					std::vector<glm::vec2>& out = is.ChuteLines[element];
+					for (const Json& pt : line)
+						if (pt.is_array() && pt.size() >= 2) out.push_back({ pt[0].get<float>(), pt[1].get<float>() });
+				}
 			auto features = [&](const char* key, std::vector<Feature>& out)
 			{
 				for (const Json& f : j.value(key, Json::array()))
@@ -281,10 +289,24 @@ namespace GB::Incremental
 				ec.SalePlanks = s->value("planksPerUse", 5);
 				for (const Json& it : s->value("items", Json::array()))
 					ec.SaleItems.push_back({ it.value("resource", ""), it.value("perUse", 0) });
+				for (const Json& st : s->value("stalls", Json::array()))
+					ec.Stalls.push_back({ st.value("element", ""), st.value("after", "") });
 			}
 			for (const Json& g : j.value("goals", Json::array()))
+			{
 				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", ""), g.value("placed", false),
-			g.value("follows", ""), g.value("hito", "") });
+					g.value("follows", ""), g.value("hito", "") });
+				Goal& goal = ec.Goals.back();
+				// "cost": { "coin": 9000, "stone": 60 }: the coins are its price, the rest the materials delivered at its site
+				if (const auto c = g.find("cost"); c != g.end() && c->is_object())
+					for (const auto& [res, n] : ReadCounts(*c))
+					{
+						if (res == "coin") { goal.Resource = res; goal.Amount = n; }
+						else goal.Materials[res] = n;
+					}
+				for (const Json& t : g.value("gives", Json::array())) if (t.is_string()) goal.Gives.push_back(t.get<std::string>());
+				for (const Json& t : g.value("later", Json::array())) if (t.is_string()) goal.Later.push_back(t.get<std::string>());
+			}
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
 				{
@@ -351,7 +373,22 @@ namespace GB::Incremental
 				{
 					h.ChuteElement = ch->value("element", "");
 					h.ChuteSeconds = ch->value("seconds", 7.0f);
-					h.Chutes.push_back({ h.ChuteElement, h.ChuteSeconds });
+					Hands::ChuteDef c;
+					c.Element = h.ChuteElement;
+					c.Seconds = h.ChuteSeconds;
+					h.Chutes.push_back(c);
+				}
+				// T2, T3: chutes of other resources down to the box (economia-progresion-v3.md 6)
+				for (const Json& cj : j.value("chutes", Json::array()))
+				{
+					Hands::ChuteDef c;
+					c.Element = cj.value("element", "");
+					c.Seconds = cj.value("seconds", 7.0f);
+					c.To = cj.value("to", "box");
+					c.Feeds = cj.value("feeds", false);
+					c.Resources.clear();
+					for (const Json& r : cj.value("resources", Json::array())) if (r.is_string()) c.Resources.push_back(r.get<std::string>());
+					h.Chutes.push_back(std::move(c));
 				}
 				if (const auto lj = j.find("luck"); lj != j.end() && lj->is_object())
 				{
@@ -594,28 +631,36 @@ namespace GB::Incremental
 			for (const auto& [res, n] : h.Cost)
 				if (n <= 0) return "economy.json: hito " + h.Id + " costs nothing of " + res;
 		}
-		auto knownHito = [&](const std::string& id) { return id.empty() || hitos.count(id) > 0; };
+		// a zone, a cave or a pass opens with a hito's work or a goal's building (decisiones 2026-12-22 2: the house's F2 opens the vega, F4 the mine)
+		auto knownGate = [&](const std::string& id) { return id.empty() || hitos.count(id) > 0 || Econ.FindGoal(id); };
 		for (const Zone& z : is.Zones)
-			if (!knownHito(z.Opens)) return "island.json: zone " + z.Id + " opens with an unknown hito " + z.Opens;
+			if (!knownGate(z.Opens)) return "island.json: zone " + z.Id + " opens with an unknown hito or goal " + z.Opens;
 		for (const Feature& c : is.Caves)
-			if (c.Id.empty() || !knownHito(c.Opens)) return "island.json: cave '" + c.Id + "' needs an id and a known hito";
+			if (c.Id.empty() || c.Opens.empty() || !knownGate(c.Opens)) return "island.json: cave '" + c.Id + "' needs an id and a known hito or goal";
 		for (const Feature& p : is.Passes)
 		{
-			if (!hitos.count(p.Id)) return "island.json: pass '" + p.Id + "' is not a hito of economy.json";
+			if (p.Id.empty() || !knownGate(p.Id)) return "island.json: pass '" + p.Id + "' is not a hito nor a goal of economy.json";
 			if (p.Steps < 0 || (p.Steps > 0 && p.StepSpacing <= 0.0f)) return "island.json: pass " + p.Id + " needs steps >= 0 and a positive stepSpacing";
 		}
+		// a hito of this version (offered after a goal) stands at its pass; the later ones (the clay's and the copper's) may have none yet
 		for (const Hito& h : Econ.Hitos)
 		{
 			bool hasPass = false;
 			for (const Feature& p : is.Passes) hasPass |= p.Id == h.Id;
-			if (!hasPass) return "island.json: hito " + h.Id + " has no pass (where its work stands)";
+			if (!hasPass && !h.After.empty()) return "island.json: hito " + h.Id + " has no pass (where its work stands)";
 		}
+		for (const auto& [element, line] : is.ChuteLines)
+			if (line.size() < 2) return "island.json: the chute line of " + element + " needs two points or more";
 
 		if (Econ.RepeatCostGrowth < 1.0f) return "economy.json: repeatCostGrowth below 1";
 		if (Econ.OfflineRate < 0.0f || Econ.OfflineRate > 1.0f || Econ.OfflineMaxHours < 0.0f) return "economy.json: offline rate in [0, 1] and hours >= 0";
 		if (Econ.Goals.empty()) return "economy.json: no goals";
 		for (const Goal& g : Econ.Goals)
+		{
 			if (g.Id.empty() || g.Resource.empty() || g.Amount <= 0) return "economy.json: goal '" + g.Id + "' needs a resource and a positive amount";
+			for (const auto& [res, n] : g.Materials)
+				if (n <= 0 || res == g.Resource) return "economy.json: goal " + g.Id + " takes nothing of " + res + ", or names its price twice";
+		}
 
 		std::set<std::string> machines;
 		for (const Machine& m : Machines)
@@ -709,8 +754,8 @@ namespace GB::Incremental
 		if (h.Branches.empty() || groups.size() != h.PerkGroups.size()) return "hands.json: the tree needs its branches and groups (not repeated)";
 		for (const PerkBranch& b : h.Branches)
 			if (b.Id.empty() || !branches.insert(b.Id).second || !groups.count(b.Group)) return "hands.json: empty or repeated branch '" + b.Id + "', or of an unknown group " + b.Group;
-		// a goal built or a hito open (the house phases are not ids yet: their nodes wait for a goal or hito1 meanwhile)
-		const auto knownGate = [&](const std::string& id) { return id.empty() || Econ.FindGoal(id) || FindHito(id); };
+		// a goal built or a hito open (the house's phases are goals: house1 opens the automatons' nodes, house2 the level II, house3 the caps 3-4)
+		// (knownGate, above: a goal or a hito)
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
 		{
@@ -738,6 +783,18 @@ namespace GB::Incremental
 		if (!Econ.FindGoal(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
 			return "hands.json: helpers need a home goal, speed, damage, interval, reach and carry";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
+		for (const Hands::ChuteDef& c : h.Chutes)
+		{
+			bool built = false;
+			for (const Goal& g : Econ.Goals) built |= g.Unlocks == c.Element;
+			if (!FindElement(c.Element) || !built || c.Seconds <= 0.0f || c.Resources.empty() || (c.To != "pile" && c.To != "box"))
+				return "hands.json: chute " + c.Element + " needs a known element a goal builds, its seconds, what it takes and where it goes (pile or box)";
+			for (const std::string& r : c.Resources)
+				if (c.To == "box" && !Econ.SalePrices.count(r)) return "hands.json: chute " + c.Element + " sells " + r + " at the box, which has no price";
+			if (!c.Logs() && !is.ChuteLines.count(c.Element)) return "island.json: chute " + c.Element + " runs to the box and needs its line (chutes)";
+		}
+		for (const Economy::Stall& st : Econ.Stalls)
+			if (!FindElement(st.Element) || !Econ.FindGoal(st.After)) return "economy.json: stall " + st.Element + " needs a known element and the goal that opens it";
 		if (!h.Flume.Element.empty())
 		{
 			const Hands::FlumeDef& f = h.Flume;
@@ -776,6 +833,8 @@ namespace GB::Incremental
 					if (const Zone* z = Island.FindZone(p.Zone); z && !z->Opens.empty() && z->Opens != g.Hito)
 						return "economy.json: goal " + g.Id + " stands in " + p.Zone + ", closed until " + z->Opens;
 			if (!g.Replaces.empty() && !FindElement(g.Replaces)) return "economy.json: goal " + g.Id + " replaces an unknown element " + g.Replaces;
+			for (const std::string& t : g.Gives)
+				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
 		for (const Economy::Generator& g : Econ.Generators)
 			if (g.Id.empty() || g.Cost <= 0.0 || g.PerSecond <= 0.0 || (!Econ.FindGoal(g.After) && !FindHito(g.After)) || (!g.Bot.empty() && g.Bot != "feller" && g.Bot != "carrier" && g.Bot != "planter"))
@@ -902,7 +961,7 @@ namespace GB::Incremental
 				}
 				(void)seg;
 			}
-			if (!pillars.insert(p.Id).second) continue;
+			if (!content.FindHito(p.Id) || !pillars.insert(p.Id).second) continue;   // a pass a goal opens has no pillar (it opens with the goal)
 			// the pillar beside the pass, off the path: the first spot whose ground is level under it (a pass is often a gate with drops
 			// on both sides, and the pillar hung over one of them)
 			glm::vec2 best{ 2.6f, 1.2f };

@@ -44,6 +44,7 @@ namespace GB::Incremental
 		glm::vec2 At{ 0.0f };
 		float Yaw = 0.0f;
 		int Delivered = 0;
+		std::map<std::string, int> Given;   // its materials delivered so far (the house's stone pile)
 		int Loaded = 0;      // a station's work in hand: what is left of the input on it
 		bool Built = false;
 	};
@@ -110,6 +111,14 @@ namespace GB::Incremental
 		int Carry = 0;
 		float Timer = 0.0f;
 		bool Working = false;
+	};
+
+	// A piece sliding down a chute to the box (T2 planks, T3 stones): seconds left, what it is, the chute's site.
+	struct Slide
+	{
+		float Left = 0.0f;
+		std::string Resource;
+		int Site = -1;
 	};
 
 	struct StrikeResult
@@ -180,10 +189,16 @@ namespace GB::Incremental
 		bool Owns(const std::string& tool) const { return Owned.count(tool) > 0; }
 		// Golpe a tiempo: a strike on the beat (perfect) or not; returns its multiplier and keeps the streak
 		float Timed(bool perfect);
-		// The log chute: the carried logs into its mouth; they reach the log pile after its seconds.
+		// The chutes (hands.json chute and chutes): T1 takes the carried logs, which reach the log pile after its seconds; T2 and T3 take what
+		// is carried and stocked of their resources (planks, stones), which slide down to the box and are sold on arrival (a chute that feeds
+		// gives the current goal's site what its materials still need first: T3's stone goes to the house's pile).
+		const Hands::ChuteDef* ChuteOf(int site) const;   // the built chute at that site (nullptr none)
+		int ChuteTakes(int site) const;                   // how many pieces its mouth would take now
 		bool CanChute(int site) const;
 		int Chute(int site);
 		void RollDown(int site, int logs);   // logs into a built chute's mouth (the carriers too)
+		// the coins a piece of `resource` sells for on arrival at the box: the sale branches and the luck at its expected value (no rolls)
+		double ArrivalValue(const std::string& resource) const;
 		// The mill's menu (plan-bucle-base A4): the recipe that makes `output` now (the fastest built station; nullptr none), what could be
 		// queued (the input in the stock and in the arms), and the queue: an input queued turns into its output alone, a piece every Seconds.
 		const Hands::Recipe* ActiveRecipe(const std::string& output) const;
@@ -193,8 +208,9 @@ namespace GB::Incremental
 		// A placed goal (the workbench): bought with its price and put where the player says; once built, moved for free.
 		bool CanPlace(int site) const;
 		bool Place(int site, glm::vec2 at, float yaw);
-		// The box: what a use of it sells (resource, count; "" nothing).
-		std::pair<std::string, int> SaleLot() const;
+		// The box: what a use of it sells (resource, count; "" nothing). carriedOnly: a stall, which sells only what is carried there. The box
+		// keeps of the stock what the current goal's materials still need (the house's stone).
+		std::pair<std::string, int> SaleLot(bool carriedOnly = false) const;
 		// A station of the mill (hands.json recipes): a strike takes perHit of the output from the input on it, placing a carried or a
 		// stocked log when the bench is empty.
 		bool CanCut(int site) const;
@@ -225,18 +241,25 @@ namespace GB::Incremental
 		bool CanPickUp(int node) const;
 		int PickUp(int node);          // logs taken from the fallen node into the arms
 		int Drop();                    // everything carried onto the home pile
+		// A goal's site: its materials delivered in parts (the arms first, then the stock), its coins paid whole once they are all in
 		bool CanDeliver(int site) const;
-		int Deliver(int site);         // the goal's resource, from the arms first and then the stock
+		int Deliver(int site);         // what was given (materials and coins); LastGiven says what
+		int MaterialNeeded(int site, const std::string& resource) const;   // still owed of that material (0 none)
+		bool MaterialsIn(int site) const;
+		int Available(const std::string& resource) const;   // in the arms and in the stock
+		std::map<std::string, int> LastGiven;
 		bool CanCraft(const std::string& tool, int site) const;   // at that site's station, with what it costs
 		bool Craft(const std::string& tool, int site);
 		// The tool made at `site` that is better than the one in hand ("" none).
 		std::string CraftableAt(int site) const;
 		// The sell box (economy.json sale): what a use of it sells and for how much. The carried logs first; with empty arms, planks of the pile.
-		bool CanSell() const;
-		int SaleCoins() const;   // what the next use would give without luck
+		bool CanSell(bool carriedOnly = false) const;
+		int SaleCoins(bool carriedOnly = false) const;   // what the next use would give without luck
+		// a stall (economy.json sale stalls): open once its goal is built
+		bool StallOpen(const std::string& element) const;
 		// what was sold; the coins go into the stock. luckyRoll, jackpotRoll in [0, 1) (1: no luck): the units that sell x2 and x10 are the
 		// expected count rounded by the roll (one roll per lot, never more than the lot)
-		std::map<std::string, int> Sell(float luckyRoll = 1.0f, float jackpotRoll = 1.0f);
+		std::map<std::string, int> Sell(float luckyRoll = 1.0f, float jackpotRoll = 1.0f, bool carriedOnly = false);
 		SaleResult LastSale;
 		bool Built(const std::string& goal) const;
 		void ToStump(int node);   // a node left bare: its stump, which grows back alone
@@ -304,6 +327,9 @@ namespace GB::Incremental
 		int Streak = 0;                         // Golpe a tiempo: strikes on the beat in a row
 		std::vector<float> Rolling;             // the chute: seconds each log still rolls
 		int ChuteArrived = 0;
+		std::vector<Slide> Sliding;             // T2, T3: the pieces on their way to the box
+		int SlideSold = 0, SlideFed = 0;        // arrived and sold; arrived and given to the goal's site
+		long long SlideCoins = 0;               // the coins they made
 		int ChainFelled = 0;
 		std::vector<Bot> Bots;
 		int BotFelled = 0, BotCarried = 0;

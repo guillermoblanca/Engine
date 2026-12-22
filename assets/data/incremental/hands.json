@@ -13,6 +13,11 @@
   "chain": { "radius": 4.5, "chance": 0.1 },
   "_chute": "the log chute: logs dropped at its mouth reach the log pile after seconds",
   "chute": { "element": "log_chute", "seconds": 7 },
+  "_chutes": "the family of chutes (economia-progresion-v3.md 6): T2 (plank_chute) takes the planks at its mouth by the sawmill, the arms' and the pile's (planed first), and slides them down to the box, where they are sold on arrival; T3 (stone_chute) the stones of the arms and the pile at the quarry: to the current goal's site while its materials still need stone (feeds: the house's pile), otherwise sold at the box. resources: what its mouth takes, in order; to: box (sold on arrival, the sale branches and the luck at their expected value) or pile; seconds: the run (T1 14 m in 7 s; T2 74 m, T3 22 m). Their lines are the island's (island.json chutes)",
+  "chutes": [
+    { "element": "plank_chute", "seconds": 12, "resources": [ "planed", "plank" ], "to": "box" },
+    { "element": "stone_chute", "seconds": 6, "resources": [ "stone" ], "to": "box", "feeds": true }
+  ],
   "_luck": "luck (economia-progresion-v3.md 4, branches 4 and 9): a fortune strike does fortuneMultiplier x damage; a golden tree or load of stone pays goldenMultiplier x the box value of what it gives (in coins, on top of the yield); a lucky unit sold pays saleLuckyMultiplier x, a jackpot unit saleJackpotMultiplier x",
   "luck": { "fortuneMultiplier": 5, "goldenMultiplier": 10, "saleLuckyMultiplier": 2, "saleJackpotMultiplier": 10 },
   "_helpers": "the wooden automatons the generators show on the island (economy.json generators; the automatons by trade come in block 3): they walk straight from home at speed m/s; a feller strikes damage every interval s; a carrier takes carry logs to the nearest built chute or the home pile; cap: the automatons of each trade at the start (block 3; the tree raises it)",
@@ -54,7 +59,7 @@
   "autoRecipes": [
     { "goal": "water_saw", "input": "log", "output": "plank", "perInput": 4, "seconds": 3 }
   ],
-  "_perks": "the upgrade tree (economia-progresion-v3.md 4; the director 2026-12-22): one tree of 13 branches in the director's order, shown in three groups (you, trade, automatons). Each branch has a base node (cheap, many levels) and a node of level II (dearer; v3 opens it with the house phase F2, house2: until the house arrives it opens with hito 1), and the automatons' branches the nodes of their caps. Level n (from 0) costs cost x growth^n coins. requires/requiresLevel: the node of its branch it waits for; after: the goal built or the hito open it waits for; afterLevels: from that level on (1-based) it also waits for that goal or hito (v3: the caps' levels 3 and 4 with the house phase F3, house3; until then hito 1). effects add per level; the stats of multiply multiply between nodes (two nodes of x3.5 give x12.25). Stats: damage, speed (strikes a second), crit (chance, capped by critCap), critPower (more x on a critical), fortune (chance of a fortuneMultiplier x strike), golden (chance a tree or a load of stone is golden), walk (walking and running), carry (with a load), carryFree (a load does not slow), load (more weight in the arms: economy.json carry), sale (price of everything sold), saleLucky (chance a unit sold pays x2), saleJackpot (chance it pays x10), botGather, botDamage, botSpeed, botCarry (the automatons), capPorter, capMason, capSawyer, capFeller (one more of a trade: they come with the trades, block 3).",
+  "_perks": "the upgrade tree (economia-progresion-v3.md 4; the director 2026-12-22): one tree of 13 branches in the director's order, shown in three groups (you, trade, automatons). Each branch has a base node (cheap, many levels) and a node of level II (dearer; opened with the house's phase F2, house2), and the automatons' branches the nodes of their caps. Level n (from 0) costs cost x growth^n coins. requires/requiresLevel: the node of its branch it waits for; after: the goal built or the hito open it waits for; afterLevels: from that level on (1-based) it also waits for that goal or hito (the caps' levels 3 and 4 with the house's phase F3, house3). effects add per level; the stats of multiply multiply between nodes (two nodes of x3.5 give x12.25). Stats: damage, speed (strikes a second), crit (chance, capped by critCap), critPower (more x on a critical), fortune (chance of a fortuneMultiplier x strike), golden (chance a tree or a load of stone is golden), walk (walking and running), carry (with a load), carryFree (a load does not slow), load (more weight in the arms: economy.json carry), sale (price of everything sold), saleLucky (chance a unit sold pays x2), saleJackpot (chance it pays x10), botGather, botDamage, botSpeed, botCarry (the automatons), capPorter, capMason, capSawyer, capFeller (one more of a trade: they come with the trades, block 3).",
   "perks": {
     "levels": 5,
     "costGrowth": 1.5,
@@ -78,31 +83,31 @@
     ],
     "list": [
       { "id": "dmg_arm",      "branch": "damage",    "cost": 10,   "growth": 1.22, "levels": 25, "effects": { "damage": 0.1 } },
-      { "id": "dmg_edge",     "branch": "damage",    "cost": 2500, "growth": 1.45, "levels": 10, "requires": "dmg_arm", "requiresLevel": 10, "after": "hito1", "effects": { "damage": 0.25 } },
+      { "id": "dmg_edge",     "branch": "damage",    "cost": 2500, "growth": 1.45, "levels": 10, "requires": "dmg_arm", "requiresLevel": 10, "after": "house2", "effects": { "damage": 0.25 } },
       { "id": "spd_swing",    "branch": "swing",     "cost": 15,   "growth": 1.25, "levels": 20, "effects": { "speed": 0.05 } },
-      { "id": "spd_rhythm",   "branch": "swing",     "cost": 3000, "growth": 1.45, "levels": 10, "requires": "spd_swing", "requiresLevel": 10, "after": "hito1", "effects": { "speed": 0.06 } },
+      { "id": "spd_rhythm",   "branch": "swing",     "cost": 3000, "growth": 1.45, "levels": 10, "requires": "spd_swing", "requiresLevel": 10, "after": "house2", "effects": { "speed": 0.06 } },
       { "id": "crit_eye",     "branch": "crit",      "cost": 20,   "growth": 1.25, "levels": 20, "effects": { "crit": 0.02 } },
-      { "id": "crit_power",   "branch": "crit",      "cost": 4000, "growth": 1.8,  "levels": 6,  "requires": "crit_eye", "requiresLevel": 10, "after": "hito1", "effects": { "critPower": 0.5 } },
+      { "id": "crit_power",   "branch": "crit",      "cost": 4000, "growth": 1.8,  "levels": 6,  "requires": "crit_eye", "requiresLevel": 10, "after": "house2", "effects": { "critPower": 0.5 } },
       { "id": "luck_clover",  "branch": "luck",      "cost": 30,   "growth": 1.3,  "levels": 15, "effects": { "fortune": 0.01 } },
-      { "id": "luck_golden",  "branch": "luck",      "cost": 3000, "growth": 1.5,  "levels": 10, "requires": "luck_clover", "requiresLevel": 5, "after": "hito1", "effects": { "golden": 0.01 } },
+      { "id": "luck_golden",  "branch": "luck",      "cost": 3000, "growth": 1.5,  "levels": 10, "requires": "luck_clover", "requiresLevel": 5, "after": "house2", "effects": { "golden": 0.01 } },
       { "id": "move_step",    "branch": "move",      "cost": 10,   "growth": 1.25, "levels": 20, "effects": { "walk": 0.03 } },
-      { "id": "move_stride",  "branch": "move",      "cost": 2500, "growth": 1.45, "levels": 10, "requires": "move_step", "requiresLevel": 10, "after": "hito1", "effects": { "walk": 0.04 } },
+      { "id": "move_stride",  "branch": "move",      "cost": 2500, "growth": 1.45, "levels": 10, "requires": "move_step", "requiresLevel": 10, "after": "house2", "effects": { "walk": 0.04 } },
       { "id": "carry_back",   "branch": "carry",     "cost": 12,   "growth": 1.25, "levels": 15, "effects": { "carry": 0.06 } },
-      { "id": "carry_free",   "branch": "carry",     "cost": 6000, "growth": 1.0,  "levels": 1,  "requires": "carry_back", "requiresLevel": 10, "after": "hito1", "effects": { "carryFree": 1 } },
+      { "id": "carry_free",   "branch": "carry",     "cost": 6000, "growth": 1.0,  "levels": 1,  "requires": "carry_back", "requiresLevel": 10, "after": "house2", "effects": { "carryFree": 1 } },
       { "id": "inv_strap",    "branch": "load",      "cost": 25,   "growth": 1.45, "levels": 10, "effects": { "load": 1 } },
-      { "id": "inv_basket",   "branch": "load",      "cost": 5000, "growth": 2.0,  "levels": 5,  "requires": "inv_strap", "requiresLevel": 5, "after": "hito1", "effects": { "load": 3 } },
+      { "id": "inv_basket",   "branch": "load",      "cost": 5000, "growth": 2.0,  "levels": 5,  "requires": "inv_strap", "requiresLevel": 5, "after": "house2", "effects": { "load": 3 } },
       { "id": "sale_haggle",  "branch": "sale",      "cost": 20,   "growth": 1.22, "levels": 30, "effects": { "sale": 0.05 } },
-      { "id": "sale_brand",   "branch": "sale",      "cost": 5000, "growth": 1.45, "levels": 10, "requires": "sale_haggle", "requiresLevel": 10, "after": "hito1", "effects": { "sale": 0.15 } },
+      { "id": "sale_brand",   "branch": "sale",      "cost": 5000, "growth": 1.45, "levels": 10, "requires": "sale_haggle", "requiresLevel": 10, "after": "house2", "effects": { "sale": 0.15 } },
       { "id": "sale_lucky",   "branch": "saleLuck",  "cost": 40,   "growth": 1.28, "levels": 20, "effects": { "saleLucky": 0.01 } },
-      { "id": "sale_jackpot", "branch": "saleLuck",  "cost": 5000, "growth": 1.5,  "levels": 10, "requires": "sale_lucky", "requiresLevel": 10, "after": "hito1", "effects": { "saleJackpot": 0.005 } },
-      { "id": "bot_gather",   "branch": "botGather", "cost": 100,  "growth": 1.3,  "levels": 15, "after": "better_saw_bench", "effects": { "botGather": 0.12 }, "_doc": "v3: with the house phase F1 (house1); until then with the improved bench, as the generators. It acts on the porters, masons and sawyers of block 3: kept, no effect yet" },
-      { "id": "cap_mason",    "branch": "botGather", "cost": 600,  "growth": 3.0,  "levels": 4,  "after": "better_saw_bench", "afterLevels": { "3": "hito1" }, "effects": { "capMason": 1 } },
-      { "id": "cap_sawyer",   "branch": "botGather", "cost": 2000, "growth": 3.0,  "levels": 4,  "after": "better_saw_bench", "afterLevels": { "3": "hito1" }, "effects": { "capSawyer": 1 } },
-      { "id": "bot_fell",     "branch": "botFell",   "cost": 150,  "growth": 1.3,  "levels": 15, "after": "hito1", "effects": { "botDamage": 0.12 }, "_doc": "v3: with the house phase F2; until then with hito 1. It strengthens the fellers the generators show" },
-      { "id": "cap_feller",   "branch": "botFell",   "cost": 3000, "growth": 3.0,  "levels": 4,  "after": "hito1", "afterLevels": { "3": "hito1" }, "effects": { "capFeller": 1 } },
-      { "id": "bot_move",     "branch": "botMove",   "cost": 100,  "growth": 1.3,  "levels": 15, "after": "better_saw_bench", "effects": { "botSpeed": 0.08 } },
-      { "id": "bot_load",     "branch": "botLoad",   "cost": 300,  "growth": 2.2,  "levels": 5,  "after": "better_saw_bench", "effects": { "botCarry": 1 } },
-      { "id": "cap_porter",   "branch": "botLoad",   "cost": 500,  "growth": 3.0,  "levels": 4,  "after": "better_saw_bench", "afterLevels": { "3": "hito1" }, "effects": { "capPorter": 1 } }
+      { "id": "sale_jackpot", "branch": "saleLuck",  "cost": 5000, "growth": 1.5,  "levels": 10, "requires": "sale_lucky", "requiresLevel": 10, "after": "house2", "effects": { "saleJackpot": 0.005 } },
+      { "id": "bot_gather",   "branch": "botGather", "cost": 100,  "growth": 1.3,  "levels": 15, "after": "house1", "effects": { "botGather": 0.12 }, "_doc": "with the house's phase F1 (house1). It acts on the porters, masons and sawyers of block 3: kept, no effect yet" },
+      { "id": "cap_mason",    "branch": "botGather", "cost": 600,  "growth": 3.0,  "levels": 4,  "after": "house1", "afterLevels": { "3": "house3" }, "effects": { "capMason": 1 } },
+      { "id": "cap_sawyer",   "branch": "botGather", "cost": 2000, "growth": 3.0,  "levels": 4,  "after": "better_saw_bench", "afterLevels": { "3": "house3" }, "effects": { "capSawyer": 1 } },
+      { "id": "bot_fell",     "branch": "botFell",   "cost": 150,  "growth": 1.3,  "levels": 15, "after": "house2", "effects": { "botDamage": 0.12 }, "_doc": "with the house's phase F2 (house2). It strengthens the fellers the generators show" },
+      { "id": "cap_feller",   "branch": "botFell",   "cost": 3000, "growth": 3.0,  "levels": 4,  "after": "house2", "afterLevels": { "3": "house3" }, "effects": { "capFeller": 1 } },
+      { "id": "bot_move",     "branch": "botMove",   "cost": 100,  "growth": 1.3,  "levels": 15, "after": "house1", "effects": { "botSpeed": 0.08 } },
+      { "id": "bot_load",     "branch": "botLoad",   "cost": 300,  "growth": 2.2,  "levels": 5,  "after": "house1", "effects": { "botCarry": 1 } },
+      { "id": "cap_porter",   "branch": "botLoad",   "cost": 500,  "growth": 3.0,  "levels": 4,  "after": "house1", "afterLevels": { "3": "house3" }, "effects": { "capPorter": 1 } }
     ]
   }
 }

@@ -244,7 +244,7 @@ int GBTest_incremental_data(int argc, char** argv)
 		// a work of the map v3 no goal builds yet (Element::Site): the game draws only its stakes, measured below with the goals' sites
 		auto unbuiltSite = [&](const Element& e)
 		{
-			if (!e.Site) return false;
+			if (!e.Site || content.Econ.FindStall(e.Id)) return false;   // a stall: its stakes until its goal, then itself (both measured)
 			for (const Goal& g : content.Econ.Goals) if (g.Unlocks == e.Id || g.Replaces == e.Id) return false;
 			return true;
 		};
@@ -260,7 +260,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			const Element* e = content.FindElement(p.Element);
 			if (!e || onPosts.count(p.Element) || unbuiltSite(*e)) continue;
 			// the game draws the nodes at their scale and the piles, stalls and goal sites at 1 (IncrementalApp BuildElements, UpdateSceneObjects)
-			bool unit = p.Element == "log_pile" || p.Element == "plank_pile" || p.Element == content.Econ.SaleElement;
+			bool unit = p.Element == "log_pile" || p.Element == "plank_pile" || p.Element == content.Econ.SaleElement || content.Econ.FindStall(p.Element);
 			for (const Goal& g : content.Econ.Goals) unit |= g.Unlocks == p.Element || g.Replaces == p.Element;
 			const float scale = unit && !content.Hand.FindNode(p.Element) ? 1.0f : p.Scale;
 			const bool plant = plants.count(p.Element) > 0, sinks = plant || natural.count(p.Element) > 0;
@@ -293,16 +293,16 @@ int GBTest_incremental_data(int argc, char** argv)
 				p.X, -p.Z, floats ? "a corner floats" : "a corner is buried", floats ? base - low : high - base);
 			Expect(false, what);
 		}
-		// the stakes of a goal's site before it is built (UpdateSceneObjects: pile_marker scaled to the footprint's longer side), and the
-		// building rising on them: each stake on the ground
+		// the stakes of a goal's site before it is built (UpdateSceneObjects: pile_marker scaled to the footprint's longer side, at most x2:
+		// StakesScale), and the building rising on them: each stake on the ground; a stall's stakes before its goal
 		for (const Placement& p : content.Layout)
 		{
 			const Goal* goal = nullptr;
 			for (const Goal& g : content.Econ.Goals) if (g.Unlocks == p.Element && g.Replaces.empty() && !g.Placed) goal = &g;
 			const Element* e = content.FindElement(p.Element);
 			const Element* marker = content.FindElement("pile_marker");
-			if ((!goal && !(e && unbuiltSite(*e))) || !e || !marker || onPosts.count(p.Element)) continue;
-			const float half = 0.5f * marker->Footprint.x * std::max(e->Footprint.x, e->Footprint.y) / 2.4f, base = realAt({ p.X, p.Z });
+			if ((!goal && !(e && (unbuiltSite(*e) || content.Econ.FindStall(e->Id)))) || !e || !marker || onPosts.count(p.Element)) continue;
+			const float half = 0.5f * marker->Footprint.x * std::min(std::max(e->Footprint.x, e->Footprint.y) / 2.4f, 2.0f), base = realAt({ p.X, p.Z });
 			const float yaw = glm::radians(p.Yaw);
 			const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };
 			float low = base;
@@ -433,7 +433,9 @@ int GBTest_incremental_data(int argc, char** argv)
 		auto placed = [&](const std::string& element) { for (const Placement& p : content.Layout) if (p.Element == element) return WorldToPlan(p.X, p.Z); return glm::vec2(1e9f); };
 		auto segDist = [](glm::vec2 p, glm::vec2 a, glm::vec2 b) { const glm::vec2 d = b - a; const float t = std::clamp(glm::dot(p - a, d) / std::max(glm::dot(d, d), 1e-6f), 0.0f, 1.0f); return glm::length(p - (a + d * t)); };
 		std::vector<std::pair<std::string, std::string>> chutes;
-		for (const auto& c : content.Hand.Chutes) chutes.push_back({ c.Element, "log_pile" });   // (each chute rolls down to the pile)
+		// (T1 rolls down to the pile; T2 and T3 run down to the dock along their own lines and pass over the paths on bridges, mapa-isla-v3.md 5:
+		// the game lifts them 2.3 m over a path, ChuteLine)
+		for (const auto& c : content.Hand.Chutes) if (c.Logs()) chutes.push_back({ c.Element, "log_pile" });
 		for (const auto& [from, to] : chutes)
 		{
 			const glm::vec2 a = placed(from), b = placed(to);
@@ -483,10 +485,23 @@ int GBTest_incremental_data(int argc, char** argv)
 				walkable[static_cast<size_t>(j) * static_cast<size_t>(n) + static_cast<size_t>(i)] = at(i, j) >= sea - wade && std::sqrt(gx * gx + gz * gz) / (2.0f * spacing) <= maxSlope;
 			}
 
-		std::set<std::string> bought;
-		for (size_t stage = 0; stage <= content.Econ.Hitos.size(); ++stage)
+		// the works that open the island, in the order they are played (economy.json keyCurve: the house's F2 opens the vega and F4 the mine,
+		// decisiones 2026-12-22 2; the hitos their passes), then the hitos of later versions
+		std::vector<std::string> gates;
+		const auto opener = [&](const std::string& id)
 		{
-			if (stage > 0) bought.insert(content.Econ.Hitos[stage - 1].Id);
+			bool named = false;
+			for (const Zone& z : is.Zones) named |= z.Opens == id;
+			for (const Feature& f : is.Passes) named |= f.Id == id;
+			for (const Feature& f : is.Caves) named |= f.Opens == id;
+			return named && std::find(gates.begin(), gates.end(), id) == gates.end();
+		};
+		for (const Economy::CurveEntry& c : content.Econ.KeyCurve) if (opener(c.Id)) gates.push_back(c.Id);
+		for (const Hito& h : content.Econ.Hitos) if (opener(h.Id)) gates.push_back(h.Id);
+		std::set<std::string> bought;
+		for (size_t stage = 0; stage <= gates.size(); ++stage)
+		{
+			if (stage > 0) bought.insert(gates[stage - 1]);
 			std::vector<glm::vec2> blockers;   // world centres
 			std::vector<float> radii;
 			for (const Feature& f : is.Passes) if (rubble && !bought.count(f.Id)) { blockers.push_back(PlanToWorld(f.At)); radii.push_back(rubble->Obstacle + 0.3f); }
@@ -542,9 +557,10 @@ int GBTest_incremental_data(int argc, char** argv)
 				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cantera" || z.Id == "estacion" || z.Id == "serreria" || z.Id == "salto" || z.Id == "pinar";
 				if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
 			}
-			std::printf("walk after %zu hitos: closed zones reached:%s; open zones missed:%s\n", stage, leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());
-			Expect(leaked.empty(), "after " + std::to_string(stage) + " hitos no closed zone can be walked to (reached:" + leaked + ")");
-			Expect(missed.empty(), "after " + std::to_string(stage) + " hitos their zones can be walked to (missed:" + missed + ")");
+			const std::string after = stage == 0 ? std::string("the start") : gates[stage - 1];
+			std::printf("walk after %s: closed zones reached:%s; open zones missed:%s\n", after.c_str(), leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());
+			Expect(leaked.empty(), "after " + after + " no closed zone can be walked to (reached:" + leaked + ")");
+			Expect(missed.empty(), "after " + after + " its zones can be walked to (missed:" + missed + ")");
 		}
 	}
 

@@ -9,8 +9,8 @@
 #  - the closed zones walled by a cliff (an edge of 0.8-1.2 m and a step of a metre or more) all round, the paths their only way in;
 #  - every hito's pass where its path crosses the closed zone's wall, through a gate of rock (puerta_*), so the rubble closes the gorge;
 #  - two crags (risco_oeste, the monte to the east coast) close the strips along the coast between the forest and the village.
-# The decisions of 2026-12-22 that the economy does not carry yet: the vega and the mine are opened by the house's phases F2 and F4. While
-# economy.json has no goal for them they stay behind hito2 and hito3 (their passes H2 and H3); the economy's branch renames the opens.
+# The decisions of 2026-12-22 (2): the vega and the mine are opened by the house's phases F2 and F4 (the goals house2 and house4), not by
+# hito2 and hito3: their zones, paths, passes (the rubble of H2 and H3 goes when the phase is built) and the mine's mouth name the goal.
 import math
 from common import P, M, K, part, E
 
@@ -91,10 +91,10 @@ ZONES = [
          note="4 the sawmill and the benches (9 m), up west, 36 m from the quarry: workbench, saw bench, planer, the piles, the mouth of T2"),
     rect("salto", (-25.5, 72), (3.5, 5), 8.3, corner=0.8,
          note="6 the stream's fall beside the sawmill: the water saw's step, its wheel in the water"),
-    rect("vega", (-52, 40), (12, 14), 4.0, corner=2.0, rough=0.5, opens="hito2",
-         note="9 the vega (4 m): the garden beds watered by the stream, clay on the bank (the house's F2 opens it, decisiones 2026-12-22; behind hito2 until the economy has the phase)"),
-    rect("mina", (46, 114), (11, 8.5), 12.0, corner=1.5, opens="hito3",
-         note="10 the mine yard (12 m): the mine's mouth in the monte's face, the mouth of T4 (the house's F4 opens it; behind hito3 until the economy has the phase)"),
+    rect("vega", (-52, 40), (12, 14), 4.0, corner=2.0, rough=0.5, opens="house2",
+         note="9 the vega (4 m): the garden beds watered by the stream, clay on the bank (the house's F2 opens it, decisiones 2026-12-22 2)"),
+    rect("mina", (46, 114), (11, 8.5), 12.0, corner=1.5, opens="house4",
+         note="10 the mine yard (12 m): the mine's mouth in the monte's face, the mouth of T4 (the house's F4 opens it, decisiones 2026-12-22 2)"),
     rect("pueblo", (-6, 168), (21, 6.5), 5.0, corner=2.0, opens="hito4",
          note="11 the ruined village (5 m): a street, the square with its well, the plots of the houses; the first neighbour comes back here"),
 ]
@@ -128,9 +128,9 @@ PATHS = [
     path("playa_muelle", [(-18, 8), (-6, 4), (4, 3)], 1.0, 0.5, 3.0, note="the west beach along the sand to the dock (branch)"),
     path("subida_bosque", [(-8, 85), (-18, 91), (-2, 96), (-14, 102), (-2, 105), (-5, 116)], 9.0, 14.1, 3.5, opens="hito1",
          note="the zigzag over the sawmill up to the forest (main); hito 1's pass where it enters the forest"),
-    path("puente_vega", [(-25, 33), (-34, 34), (-40, 36)], 3.0, 4.0, 3.0, opens="hito2", note="the bridge over the stream to the vega (main); its pass at the vega's wall"),
-    path("pinar_mina", [(34, 99), (40.5, 105.5)], 12.0, 12.0, 3.0, opens="hito3", note="the pines to the mine yard through the spur (main)"),
-    path("sendero_este", [(46, 33), (50, 37), (53, 60), (55, 84), (52, 105.5)], 5.0, 12.0, 2.5, opens="hito3",
+    path("puente_vega", [(-25, 33), (-34, 34), (-40, 36)], 3.0, 4.0, 3.0, opens="house2", note="the bridge over the stream to the vega (main); its pass at the vega's wall"),
+    path("pinar_mina", [(34, 99), (40.5, 105.5)], 12.0, 12.0, 3.0, opens="house4", note="the pines to the mine yard through the spur (main)"),
+    path("sendero_este", [(46, 33), (50, 37), (53, 60), (55, 84), (52, 105.5)], 5.0, 12.0, 2.5, opens="house4",
          note="the quarry up the east coast to the mine yard (branch); its pass at the yard"),
     path("escalera_mirador", [(44, 122.5), (51, 126.5), (37, 130), (51, 134), (36, 138), (48, 142), (37, 146)], 12.0, 23.0, 2.5, opens="hito5",
          note="the stairs from the mine's mouth up the monte to the lookout (branch)"),
@@ -143,6 +143,9 @@ STREAM = [(-24, 140), (-27, 124), (-31, 106), (-30, 90), (-26, 76), (-29, 62), (
 FLUME_MOUTH = (-25.0, 121.8)
 FLUME_LINE = [FLUME_MOUTH, (-28.6, 112), (-31, 106), (-30, 90), (-26, 76), (-26.4, 74.2)]
 WATER_SAW = (-25.2, 72.4)
+# T2 and T3 (mapa_isla_v3.py CHUTES): from the mouth down to the dock
+T2_LINE = [(-19, 64), (-28, 50), (-28, 20), (-4, 6)]
+T3_LINE = [(32, 12), (12, 4)]
 
 # the hitos' passes: (hito, at, facing, steps, note). Each where its path crosses the closed zone's wall, facing along the path
 def facing_of(a, b):
@@ -151,9 +154,9 @@ def facing_of(a, b):
 
 PASSES = [
     ("hito1", (-3.8, 111.6), facing_of((-2, 105), (-5, 116)), 5, "steps and a log walkway where the zigzag over the sawmill enters the forest"),
-    ("hito2", (-38.2, 35.4), facing_of((-34, 34), (-40, 36)), 0, "the bridge over the stream to the vega: a rockfall at the vega's wall"),
-    ("hito3", (37.25, 102.25), facing_of((34, 99), (40.5, 105.5)), 0, "the gorge through the spur from the pines to the mine yard"),
-    ("hito3", (52.3, 103.0), facing_of((55, 84), (52, 105.5)), 0, "the path of the east coast at the mine yard's wall"),
+    ("house2", (-38.2, 35.4), facing_of((-34, 34), (-40, 36)), 0, "the bridge over the stream to the vega: a rockfall at the vega's wall"),
+    ("house4", (37.25, 102.25), facing_of((34, 99), (40.5, 105.5)), 0, "the gorge through the spur from the pines to the mine yard"),
+    ("house4", (52.3, 103.0), facing_of((55, 84), (52, 105.5)), 0, "the path of the east coast at the mine yard's wall"),
     ("hito4", (-6.5, 143.7), facing_of((-10, 143), (8, 146.5)), 0, "the descent from the forest to the village, where it leaves the forest"),
     ("hito4", (31, 30.5), -90.0, 0, "the second work of hito 4 in the quarry's north wall: the face of blocks with its crane (later)"),
     ("hito5", (47.5, 124.5), facing_of((44, 122.5), (51, 126.5)), 0, "the stairs up the monte, where they leave the mine yard"),
@@ -180,7 +183,7 @@ for _k, (_h, _at, _f, _s, _n) in enumerate(PASSES):
                       note="landing of the pass of %s (nothing floats): the rubble lies on it" % _h))
 
 CAVES = [
-    {"id": "bocamina", "at": [40.0, 121.6], "height": 12.0, "facing": -90, "opens": "hito3", "resource": "ore",
+    {"id": "bocamina", "at": [40.0, 121.6], "height": 12.0, "facing": -90, "opens": "house4", "resource": "ore",
      "note": "the mine's mouth in the monte's south face over the yard (v3 9: the grid of tunnels under the monte opens behind it)"},
 ]
 
@@ -213,6 +216,8 @@ def island():
         "stream": {"width": 1.6, "depth": 0.7, "points": [list(p) for p in STREAM]},
         "_flume": "the log flume's line (it replaces hands.json flume.line: the geography is the island's): from its mouth's spout in the forest along the stream down to the water saw",
         "flume": {"line": [list(p) for p in FLUME_LINE]},
+        "_chutes": "the chutes that run to another zone (mapa-isla-v3.md 5, the draft's CHUTES): by their mouth's element, plan points from the mouth down to the dock. T2 goes down the west of the house between its wall and the stream; T3 from the quarry's south wall to the dock. Where they cross a path they pass over it on a bridge",
+        "chutes": {"plank_chute": [list(p) for p in T2_LINE], "stone_chute": [list(p) for p in T3_LINE]},
         "_caves": "the cave mouths, closed until their hito: one in v3, the mine's (v3 9). facing: degrees the mouth looks toward, from +x toward +y (-90 = toward the cove)",
         "caves": CAVES,
         "_passes": "where each hito's work stands: the pass it opens, closed by rubble until bought, its pillar beside the first. Each where its path crosses the closed zone's wall. steps: the log steps its work lays along the path",
@@ -446,7 +451,7 @@ LAYOUT_V3 = [
     ("rock_mound", "cantera", 51.0, 31.0, 30, 0.6), ("rock_mound", "cantera", 36.5, 31.2, -40, 0.55),
     ("cobbles", "cantera", 36.0, 20.0, 0, 0.9), ("work_shed", "cantera", 31.5, 25.0, 90, 0.8),
     ("rails", "cantera", 46.0, 15.6, 90, 0.7), ("mine_cart", "cantera", 48.0, 15.6, 90, 1.0), ("barrels", "cantera", 30.0, 29.6, 0, 1.0),
-    ("stone_chute", "cantera", 31.0, 15.0, facing_of((32, 12), (12, 4)), 1.0),
+    ("stone_chute", "cantera", 31.0, 15.0, facing_of(T3_LINE[0], T3_LINE[1]), 1.0),
     # 4 the sawmill (up west): the workbench and the saw bench under the big shed by the east edge, the planer under the small one, the log
     # pile at the end of T1, the plank pile, the mouth of T2 and the sawmill's stall by the west corner
     ("log_pile", "serreria", LOG_PILE[0], LOG_PILE[1], -90, 1.0, 0.0),
@@ -457,7 +462,7 @@ LAYOUT_V3 = [
     ("planer", "serreria", -9.2, 79.5, 180, 1.0),
     ("plank_pile", "serreria", -4.0, 67.0, -90, 1.0, 0.0),
     ("plank_stack", "serreria", -11.5, 67.0, 90, 1.0), ("log_stack", "serreria", 4.6, 82.5, 0, 0.8), ("barrels", "serreria", -15.0, 82.0, 0, 1.0),
-    ("plank_chute", "serreria", -18.6, 65.0, facing_of((-19, 64), (-28, 50)), 1.0),
+    ("plank_chute", "serreria", -18.6, 65.0, facing_of(T2_LINE[0], T2_LINE[1]), 1.0),
     ("sawmill_stall", "serreria", -14.0, 65.4, -90, 1.0),
     # 5 the pines: T1's mouth on their south edge
     ("log_chute", "pinar", T1_MOUTH[0], T1_MOUTH[1], T1_FACING, 1.0),

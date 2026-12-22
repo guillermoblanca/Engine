@@ -142,7 +142,7 @@ namespace GB::Incremental
 	bool Game::ZoneOpen(const std::string& zone) const
 	{
 		const Zone* z = zone.empty() ? nullptr : Data->Island.FindZone(zone);
-		return !z || z->Opens.empty() || HitoOpen(z->Opens);
+		return !z || GateOpen(z->Opens);   // a hito's work or a goal's building (the house's F2 opens the vega)
 	}
 
 	Meta Game::CurrentMeta() const
@@ -406,20 +406,60 @@ namespace GB::Incremental
 		return h.TimingMultiplier * (1.0f + h.StreakBonus * static_cast<float>(Streak - 1));
 	}
 
-	bool Game::CanChute(int site) const
+	const Hands::ChuteDef* Game::ChuteOf(int site) const
 	{
-		if (site < 0 || site >= static_cast<int>(Sites.size()) || CarriedLogs <= 0) return false;
+		if (site < 0 || site >= static_cast<int>(Sites.size())) return nullptr;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
-		return st.Built && Data->Hand.FindChute(st.Def->Id);
+		return st.Built ? Data->Hand.FindChute(st.Def->Id) : nullptr;
 	}
+
+	int Game::ChuteTakes(int site) const
+	{
+		const Hands::ChuteDef* c = ChuteOf(site);
+		if (!c) return 0;
+		if (c->Logs()) return CarriedLogs;
+		int n = 0;
+		for (const std::string& r : c->Resources) n += Available(r);
+		return n;
+	}
+
+	bool Game::CanChute(int site) const { return ChuteTakes(site) > 0; }
 
 	int Game::Chute(int site)
 	{
 		if (!CanChute(site)) return 0;
-		const int n = CarriedLogs;
-		RollDown(site, n);
-		CarriedLogs = 0;
+		const Hands::ChuteDef& c = *ChuteOf(site);
+		if (c.Logs())
+		{
+			const int n = CarriedLogs;
+			RollDown(site, n);
+			CarriedLogs = 0;
+			return n;
+		}
+		// T2, T3: the arms first, then the stock; one after another down the run (a few abreast when there are many)
+		int n = 0;
+		for (const std::string& r : c.Resources)
+		{
+			int take = 0;
+			if (r == Data->Hand.CutOutput) { take += CarriedPlanks; CarriedPlanks = 0; }
+			if (r == Data->Hand.CutResource) { take += CarriedLogs; CarriedLogs = 0; }
+			if (const auto it = Carried.find(r); it != Carried.end()) { take += it->second; Carried.erase(it); }
+			const int stocked = Count(r);
+			take += stocked;
+			Stock[r] -= stocked;
+			for (int i = 0; i < take; ++i, ++n) Sliding.push_back({ c.Seconds + 0.3f * static_cast<float>(n % 16), r, site });
+		}
 		return n;
+	}
+
+	double Game::ArrivalValue(const std::string& resource) const
+	{
+		const auto pr = Data->Econ.SalePrices.find(resource);
+		if (pr == Data->Econ.SalePrices.end()) return 0.0;
+		const HandStats s = Stats();
+		const Hands& h = Data->Hand;
+		return static_cast<double>(pr->second) * s.Sale *
+			(1.0 + s.SaleLucky * (h.SaleLuckyMultiplier - 1.0f) + s.SaleJackpot * (h.SaleJackpotMultiplier - 1.0f));
 	}
 
 	void Game::RollDown(int site, int logs)
@@ -518,7 +558,7 @@ namespace GB::Incremental
 					b.Site = -1;
 					float best = glm::length(BotHome() - b.At);
 					for (size_t i = 0; i < Sites.size(); ++i)
-						if (Sites[i].Built && h.FindChute(Sites[i].Def->Id) && glm::length(Sites[i].At - b.At) < best) { best = glm::length(Sites[i].At - b.At); b.Site = static_cast<int>(i); }
+						if (Sites[i].Built && h.FindChute(Sites[i].Def->Id) && h.FindChute(Sites[i].Def->Id)->Logs() && glm::length(Sites[i].At - b.At) < best) { best = glm::length(Sites[i].At - b.At); b.Site = static_cast<int>(i); }
 				}
 				else if (walk(b, b.Site >= 0 ? Sites[static_cast<size_t>(b.Site)].At : BotHome()))
 				{
@@ -599,11 +639,42 @@ namespace GB::Incremental
 		return n;
 	}
 
+	int Game::Available(const std::string& resource) const
+	{
+		int n = Count(resource);
+		if (resource == Data->Hand.CutResource) n += CarriedLogs;
+		if (resource == Data->Hand.CutOutput) n += CarriedPlanks;
+		if (const auto it = Carried.find(resource); it != Carried.end()) n += it->second;
+		return n;
+	}
+
+	int Game::MaterialNeeded(int site, const std::string& resource) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size())) return 0;
+		const SiteInstance& st = Sites[static_cast<size_t>(site)];
+		const auto want = st.Target->Materials.find(resource);
+		if (st.Built || want == st.Target->Materials.end()) return 0;
+		const auto got = st.Given.find(resource);
+		return std::max(0, want->second - (got == st.Given.end() ? 0 : got->second));
+	}
+
+	bool Game::MaterialsIn(int site) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size())) return false;
+		for (const auto& [res, n] : Sites[static_cast<size_t>(site)].Target->Materials)
+			if (MaterialNeeded(site, res) > 0) return false;
+		return true;
+	}
+
 	bool Game::CanDeliver(int site) const
 	{
 		if (site != CurrentSiteIndex() || site < 0) return false;
 		const SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (st.Target->Placed) return false;
+		// the materials first, in parts (the house's stone pile)
+		for (const auto& [mat, n] : st.Target->Materials)
+			if (MaterialNeeded(site, mat) > 0 && Available(mat) > 0) return true;
+		if (!MaterialsIn(site)) return false;
 		const std::string& res = st.Target->Resource;
 		// a work in coins is bought whole, as in every incremental: part of its price is never sunk in it
 		if (res == "coin") return Count(res) >= st.Target->Amount - st.Delivered;
@@ -612,9 +683,25 @@ namespace GB::Incremental
 
 	int Game::Deliver(int site)
 	{
+		LastGiven.clear();
 		if (!CanDeliver(site)) return 0;
 		SiteInstance& st = Sites[static_cast<size_t>(site)];
+		int materials = 0;
+		for (const auto& [mat, n] : st.Target->Materials)
+		{
+			int need = MaterialNeeded(site, mat);
+			const auto take = [&](int& from) { const int a = std::min(need, from); from -= a; need -= a; st.Given[mat] += a; LastGiven[mat] += a; materials += a; };
+			if (mat == Data->Hand.CutResource) take(CarriedLogs);
+			if (mat == Data->Hand.CutOutput) take(CarriedPlanks);
+			if (const auto it = Carried.find(mat); it != Carried.end()) { take(it->second); if (it->second == 0) Carried.erase(it); }
+			int stocked = Count(mat);
+			take(stocked);
+			Stock[mat] = stocked;
+		}
+		if (!MaterialsIn(site)) return materials;
 		const std::string& res = st.Target->Resource;
+		// a work in coins is bought whole: once the materials are in, only if the coins are there too
+		if (res == "coin" && Count(res) < st.Target->Amount - st.Delivered) return materials;
 		int need = st.Target->Amount - st.Delivered, given = 0;
 		if (res == Data->Hand.CutResource)
 		{
@@ -634,8 +721,13 @@ namespace GB::Incremental
 		Stock[res] -= b;
 		given += b;
 		st.Delivered += given;
-		if (st.Delivered >= st.Target->Amount) st.Built = true;
-		return given;
+		if (given > 0) LastGiven[res] += given;
+		if (st.Delivered >= st.Target->Amount)
+		{
+			st.Built = true;
+			for (const std::string& t : st.Target->Gives) Owned.insert(t);   // house F4: the pick, free with the phase
+		}
+		return materials + given;
 	}
 
 	bool Game::CanCraft(const std::string& tool, int site) const
@@ -743,12 +835,18 @@ namespace GB::Incremental
 		return "";
 	}
 
-	bool Game::CanSell() const { return SaleCoins() > 0; }
+	bool Game::CanSell(bool carriedOnly) const { return SaleCoins(carriedOnly) > 0; }
 
-	int Game::SaleCoins() const
+	bool Game::StallOpen(const std::string& element) const
+	{
+		const Economy::Stall* st = Data->Econ.FindStall(element);
+		return st && Built(st->After);
+	}
+
+	int Game::SaleCoins(bool carriedOnly) const
 	{
 		const Economy& ec = Data->Econ;
-		const auto [res, n] = SaleLot();
+		const auto [res, n] = SaleLot(carriedOnly);
 		const auto pr = ec.SalePrices.find(res);
 		if (n <= 0 || pr == ec.SalePrices.end()) return 0;
 		// Regateo, Marca de la isla: everything sold pays more (rounded to the nearest coin)
@@ -830,28 +928,31 @@ namespace GB::Incremental
 		return true;
 	}
 
-	std::pair<std::string, int> Game::SaleLot() const
+	std::pair<std::string, int> Game::SaleLot(bool carriedOnly) const
 	{
 		const Economy& ec = Data->Econ;
 		if (CarriedLogs > 0) return { Data->Hand.CutResource, CarriedLogs };
 		if (CarriedPlanks > 0) return { Data->Hand.CutOutput, CarriedPlanks };
 		for (const auto& [res, n] : Carried)
 			if (n > 0 && ec.SalePrices.count(res)) return { res, n };
+		if (carriedOnly) return { "", 0 };
+		const int site = CurrentSiteIndex();
 		for (const Economy::SaleItem& it : ec.SaleItems)
 		{
-			const int n = Count(it.Resource);
+			// the stock the current goal's materials still need stays (the house's stone is not sold from under it)
+			const int n = Count(it.Resource) - MaterialNeeded(site, it.Resource);
 			const auto pr = ec.SalePrices.find(it.Resource);
 			if (n > 0 && pr != ec.SalePrices.end() && pr->second > 0) return { it.Resource, it.PerUse > 0 ? std::min(it.PerUse, n) : n };
 		}
 		return { "", 0 };
 	}
 
-	std::map<std::string, int> Game::Sell(float luckyRoll, float jackpotRoll)
+	std::map<std::string, int> Game::Sell(float luckyRoll, float jackpotRoll, bool carriedOnly)
 	{
 		std::map<std::string, int> sold;
-		const int plain = SaleCoins();
+		const int plain = SaleCoins(carriedOnly);
 		if (plain <= 0) return sold;
-		const auto [res, n] = SaleLot();
+		const auto [res, n] = SaleLot(carriedOnly);
 		const HandStats s = Stats();
 		const Hands& h = Data->Hand;
 		// Buena racha, Comprador generoso: the expected count of lucky units, rounded by the roll (never more than the lot)
@@ -1072,6 +1173,27 @@ namespace GB::Incremental
 				Floating.erase(std::remove_if(Floating.begin(), Floating.end(), [](float t) { return t <= 0.0f; }), Floating.end());
 			}
 		}
+		// T2, T3: a piece at the end of its run goes to the goal's site that still needs it (a chute that feeds), else it is sold at the box
+		if (!Sliding.empty())
+		{
+			double coins = CoinFraction;
+			for (Slide& sl : Sliding)
+			{
+				sl.Left -= dt;
+				if (sl.Left > 0.0f) continue;
+				const Hands::ChuteDef* c = ChuteOf(sl.Site);
+				const int cur = CurrentSiteIndex();
+				if (c && c->Feeds && MaterialNeeded(cur, sl.Resource) > 0) { ++Sites[static_cast<size_t>(cur)].Given[sl.Resource]; ++SlideFed; }
+				else if (c && c->To == "box") { coins += ArrivalValue(sl.Resource); ++SlideSold; }
+				else ++Stock[sl.Resource];
+			}
+			Sliding.erase(std::remove_if(Sliding.begin(), Sliding.end(), [](const Slide& sl) { return sl.Left <= 0.0f; }), Sliding.end());
+			const int whole = static_cast<int>(std::floor(coins));
+			CoinFraction = coins - whole;
+			Stock["coin"] += whole;
+			CoinsEarned += whole;
+			SlideCoins += whole;
+		}
 		for (float& t : Rolling) t -= dt;
 		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
 		if (arrived > 0)
@@ -1135,8 +1257,9 @@ namespace GB::Incremental
 
 	int Game::CurrentSiteIndex() const
 	{
+		// the goals in their order: the first not built; one after a hito waits for its work (meanwhile the hito is the goal)
 		for (size_t i = 0; i < Sites.size(); ++i)
-			if (!Sites[i].Built && (Sites[i].Target->Hito.empty() || HitoOpen(Sites[i].Target->Hito))) return static_cast<int>(i);
+			if (!Sites[i].Built) return Sites[i].Target->Hito.empty() || HitoOpen(Sites[i].Target->Hito) ? static_cast<int>(i) : -1;
 		return -1;
 	}
 

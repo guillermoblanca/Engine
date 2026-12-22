@@ -77,7 +77,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
+| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |

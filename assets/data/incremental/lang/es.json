@@ -224,7 +224,47 @@
     "{0} with {1} ({2})": "{0} con {1} ({2})",
     "A pine in 2 strikes": "Un pino en 2 golpes",
     "5 planks a log, sawn where it falls": "5 tablones por tronco, serrado donde cae",
-    "Make: {0}": "Fabrica: {0}"
+    "Make: {0}": "Fabrica: {0}",
+    "{0} sliding down to the box: about {1}": "{0} bajando a la caja: unas {1}",
+    "[E] deliver {0} here": "[E] entregar aquí {0}",
+    "Bring {0} more": "Trae {0} más",
+    "then {0}": "después, {0}",
+    "[E] send {0} down to the box": "[E] echar {0} a la caja",
+    "{0} dropped here slide down to the box in {1} s and are sold there": "{0} que eches aquí bajan a la caja en {1} s y se venden allí",
+    "{0} sliding": "{0} bajando",
+    "{0} earned": "{0} ganadas",
+    "Comes with {0}": "Llega con {0}",
+    "Sells what you carry, right here": "Vende lo que llevas, aquí mismo",
+    "{0} dropped at its mouth slide down to the box in {1} s and sell there ({2} coins each): no walking {3} m to sell": "{0} que eches en su boca bajan a la caja en {1} s y se venden al llegar ({2} monedas cada uno): ya no bajas {3} m a vender",
+    "While the house's phase needs {0}, they go to its pile": "Mientras la fase de la casa pida {0}, van a su montón",
+    "Opens the {0}: sell what you carry there": "Abre el {0}: vende allí lo que llevas",
+    "{0} (free)": "{0} (gratis)",
+    "{0} nodes of the tree": "{0} nodos del árbol",
+    "levels 3 and 4 of {0} caps": "los niveles 3 y 4 de {0} topes",
+    "Comes later: {0}": "Llega más adelante: {0}",
+    "The sawmill, hito 1, the log flume and the house's five phases are complete: this version ends here": "La serrería, el hito 1, el canal y las cinco fases de la casa están hechos: esta versión acaba aquí",
+    "The automatons' workshop: porters and masons, the charger of 3 places": "el taller de autómatas: porteadores y canteros, el cargador de 3 plazas",
+    "The bed: sleeping ends the day": "la cama: dormir cierra el día",
+    "The garden: 4 beds in the vega": "el huerto: 4 bancales en la vega",
+    "The kitchen: eating gives upgrades": "la cocina: comer da mejoras",
+    "The feller automaton": "el autómata leñador",
+    "A battery of 240 s and a charger of 6 places": "batería de 240 s y cargador de 6 plazas",
+    "Axes for the fellers (damage x4)": "hachas para los leñadores (daño x4)",
+    "8 garden beds": "8 bancales",
+    "The mine's tunnels": "los túneles de la mina",
+    "The carpentry: furniture (next age)": "la carpintería: muebles (era siguiente)",
+    "The guest room and the first neighbour": "el cuarto de invitados y el primer vecino",
+    "Hydroponics: the garden works alone": "hidroponía: el huerto trabaja solo",
+    "Planks go down to the box and sell alone": "Los tablones bajan a la caja y se venden solos",
+    "A roof, and the automatons' upgrades": "Un tejado, y las mejoras de los autómatas",
+    "The vega, and level II of your branches": "La vega, y el nivel II de tus ramas",
+    "Stone goes down to the house or to the box": "La piedra baja a la casa o a la caja",
+    "The workshop, and hito 1": "El taller, y el hito 1",
+    "The pick and the mine": "El pico y la mina",
+    "The first floor and the guest room": "El primer piso y el cuarto de invitados",
+    "{0}: {1} stone a strike (the axe {2})": "{0}: {1} de piedra por golpe (el hacha, {2})",
+    "{0} more upgrades to buy in the tree (Tab)": "{0} mejoras más para comprar en el árbol (Tab)",
+    "{0} trades: up to 6 automatons each (4 before)": "{0} oficios: hasta 6 autómatas cada uno (antes 4)"
   },
   "names": {
     "hito": {
@@ -247,7 +287,14 @@
       "water_saw": "Sierra de agua",
       "log_flume": "Canal de troncos",
       "log_chute": "Tobogán de troncos",
-      "planer": "Cepilladora"
+      "planer": "Cepilladora",
+      "plank_chute": "Tobogán de tablones (T2)",
+      "stone_chute": "Tobogán de piedra (T3)",
+      "house1": "Casa F1 - el tejado",
+      "house2": "Casa F2 - paredes y cocina",
+      "house3": "Casa F3 - el taller",
+      "house4": "Casa F4 - bodega y carpintería",
+      "house5": "Casa F5 - el primer piso"
     },
     "resource": {
       "log": "troncos",
@@ -461,6 +508,10 @@
       "you": "Tú",
       "trade": "Comercio",
       "bots": "Autómatas"
+    },
+    "zone": {
+      "vega": "la vega",
+      "mina": "el patio de la mina"
     }
   }
 }
