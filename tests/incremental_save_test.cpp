@@ -1,7 +1,8 @@
 // La isla que se hace sola (branch `incremental`): the saved game (Save.h). A stretch of the loop played by its rules (works paid and in
 // progress, the upgrade tree, tools, pines felled and logs lying, automatons of every trade at work and charging, a post bought, pieces on
 // the chutes, a night slept), saved, loaded onto a new game and compared field by field; then both games go on for two minutes and must stay
-// the same (a field left out of the save would make them part). Then the save's tolerance: an unknown block and key, a missing block, a
+// the same (a field left out of the save would make them part). The house B: the furniture, the night's pot filled to its cap, saved,
+// loaded and slept pays the same night. Then the save's tolerance: an unknown block and key, a missing block, a
 // value of the wrong type, ids the content no longer has (cap_sawyer, a tool, a goal, a hito, a trade), a corrupt file (moved to .bad, the
 // game new, no crash), the atomic write, the progress while away and the remembered settings.
 //
@@ -59,7 +60,8 @@ namespace
 		GB_SAME(TotalStrikes); GB_SAME(CoinsEarned); GB_SAME(Streak); GB_SAME(Rolling); GB_SAME(ChuteArrived); GB_SAME(SlideSold); GB_SAME(SlideFed);
 		GB_SAME(SlideCoins); GB_SAME(ChainFelled); GB_SAME(BotFelled); GB_SAME(BotCarried); GB_SAME(Clock);
 		GB_SAME(DayStart.Clock); GB_SAME(DayStart.Coins); GB_SAME(DayStart.BotCoins); GB_SAME(DayStart.Felled); GB_SAME(DayStart.BotFelled);
-		GB_SAME(DayStart.Stones); GB_SAME(DayStart.Built);
+		GB_SAME(DayStart.Stones); GB_SAME(DayStart.Built); GB_SAME(DayStart.SoldByYou); GB_SAME(DayStart.SoldAlone);
+		GB_SAME(Furniture); GB_SAME(NightBase); GB_SAME(SoldByYou); GB_SAME(SoldAlone);
 		GB_SAME(Lines.size()); GB_SAME(Nodes.size()); GB_SAME(Sites.size()); GB_SAME(Hitos.size()); GB_SAME(Bots.size()); GB_SAME(Posts.size());
 		GB_SAME(Sliding.size());
 #undef GB_SAME
@@ -134,6 +136,8 @@ namespace
 			if (cur < 0 || g.Sites[static_cast<size_t>(cur)].Target->Id == "house3") break;
 			if (!g.CanDeliver(cur) || g.Deliver(cur) <= 0) break;
 		}
+		// the house B: the bedroom's pieces bought (with the free straw bed, the room complete)
+		for (const char* piece : { "furn_chest", "furn_shutters", "furn_rug" }) g.BuyFurniture(piece);
 		// the house's F3 in progress: part of its stone delivered
 		if (const int h3 = SiteOf(g, "house3"); h3 >= 0) g.Sites[static_cast<size_t>(h3)].Given["stone"] = 37;
 		// the tree: every node a level or two where its gate lets it
@@ -165,6 +169,9 @@ namespace
 		for (int k = 0; k < 900; ++k) g.Tick(0.25f);
 		g.Sleep();
 		for (int k = 0; k < 540; ++k) g.Tick(0.25f);   // their battery runs out again: some at the chargers when saved
+		// (the house B: sleeping no longer recharges them, so their charging times drift; on until two charge, for the chargers' checks)
+		const auto charging = [&] { int n = 0; for (const Bot& b : g.Bots) n += b.Task == BotTask::Charge; return n; };
+		for (int k = 0; k < 2400 && charging() < 2; ++k) g.Tick(0.25f);
 		// a site moved (the placed workbench)
 		if (const int wb = SiteOf(g, "workbench"); wb >= 0) { g.Sites[static_cast<size_t>(wb)].At += glm::vec2(0.75f, -0.5f); g.Sites[static_cast<size_t>(wb)].Yaw = 33.0f; }
 	}
@@ -197,7 +204,10 @@ int GBTest_incremental_save(int argc, char** argv)
 		for (const auto& [id, lv] : a.PerkLevel) perks += lv;
 		std::printf("played: %d works built, %d tree levels, %zu automatons (%d at work, %d charging), %d logs lying, %d in the arms, day %d, %.0f s\n",
 			built, perks, a.Bots.size(), working, charging, lying, a.CarriedLogs, a.Day, a.Clock);
+		std::printf("house: %zu pieces bought, comfort %d, the night's pot %.0f coins (pays %lld), sold by you %lld, alone %lld; the automatons' %lld (today %lld)\n",
+			a.Furniture.size(), a.Stats().Comfort, a.NightBase, a.NightValue(), a.SoldByYou, a.SoldAlone, a.BotEarned, a.BotEarned - a.DayStart.BotCoins);
 		Expect(built >= 5 && perks >= 5 && a.Bots.size() >= 5 && a.Day == 2, "the stretch played: works, tree, automatons and a night");
+		Expect(a.Furniture.size() == 3 && a.RoomComplete("bedroom") && a.NightBase > 0.0 && a.SoldAlone > 0, "the house: the bedroom complete, the pot filling");
 	}
 	SaveFile file;
 	file.SavedAt = 1.0e9;
@@ -223,6 +233,30 @@ int GBTest_incremental_save(int argc, char** argv)
 	Expect(d1.empty(), "two minutes on, still the same (" + Join(d1) + ")");
 	Expect(SaveToText(a, file) == SaveToText(b, file), "two minutes on, the same save");
 
+	// 1b. the night's pot survives the save: filled to its cap, saved, loaded, slept: the same night paid as without the save
+	{
+		Game full = saved;
+		for (int k = 0; k < 20000 && !full.NightFull(); ++k) full.Tick(0.25f);
+		for (int k = 0; k < 40; ++k) full.Tick(0.25f);   // a full pot stops filling
+		Expect(full.NightFull() && full.NightValue() > 0, "the pot filled to its cap");
+		const std::string fullText = SaveToText(full, file);
+		Game loaded;
+		loaded.Start(content, content.Layout);
+		const LoadResult rf = LoadFromText(loaded, fullText);
+		const std::vector<std::string> df = Diff(full, loaded);
+		Expect(rf.What == LoadResult::Status::Loaded && rf.Warnings.empty() && df.empty(), "the full pot loads the same (" + Join(df) + Join(rf.Warnings) + ")");
+		Expect(loaded.NightFull() && loaded.NightValue() == full.NightValue(), "loaded, the pot as full and worth the same");
+		const int coins0 = full.Count("coin"), coins1 = loaded.Count("coin");
+		const DaySummary n0 = full.Sleep(), n1 = loaded.Sleep();
+		std::printf("night: pot %.0f, paid %lld (loaded: %lld); the day %lld = by you %lld + alone %lld\n", saved.NightBase, n0.Night, n1.Night, n0.Coins,
+			n0.SoldByYou, n0.SoldAlone);
+		Expect(n0.Night > 0 && n0.Night == n1.Night && full.Count("coin") - coins0 == loaded.Count("coin") - coins1 && full.Count("coin") - coins0 == n0.Night,
+			"slept after the load: the same night paid");
+		Expect(n0.SoldByYou == n1.SoldByYou && n0.SoldAlone == n1.SoldAlone && n0.SoldByYou + n0.SoldAlone == n0.Coins, "the day's summary: the same, and it adds up");
+		const std::vector<std::string> ds = Diff(full, loaded);
+		Expect(ds.empty() && full.NightBase == 0.0, "after the night, the same game and an empty pot (" + Join(ds) + ")");
+	}
+
 	// 2. the file: written atomically, read back; a missing file is a new game
 	{
 		const fs::path path = tmp / "sub" / "save.json";
@@ -242,7 +276,7 @@ int GBTest_incremental_save(int argc, char** argv)
 	// 3. an unknown block and key, a missing block, a value of the wrong type
 	{
 		nlohmann::json j = nlohmann::json::parse(text);
-		j["house"] = { { "furniture", { "bed", "table" } } };   // a block of a later build
+		j["garden"] = { { "crops", { "bean", "vine" } } };   // a block of a later build
 		j["economy"]["somethingNew"] = 3;
 		j.erase("ground");
 		j["stats"]["felled"] = "many";
@@ -252,7 +286,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		fresh.Start(content, content.Layout);
 		const LoadResult r = LoadFromText(c, j.dump());
 		Expect(r.What == LoadResult::Status::Loaded, "with an unknown block, a missing one and a bad value it still loads");
-		Expect(HasWarning(r, "unknown block 'house'") && HasWarning(r, "ground: missing") && HasWarning(r, "'felled' has the wrong type"),
+		Expect(HasWarning(r, "unknown block 'garden'") && HasWarning(r, "ground: missing") && HasWarning(r, "'felled' has the wrong type"),
 			"the warnings name them (" + Join(r.Warnings) + ")");
 		Expect(c.Rolling.empty() && c.Floating.empty() && c.Sliding.empty(), "the missing block: a new game's (nothing on the chutes)");
 		Expect(c.Felled == fresh.Felled, "the bad value: a new game's");
@@ -280,6 +314,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		j["sites"]["list"].push_back({ { "goal", "space_elevator" }, { "built", true } });
 		j["hitos"]["list"].push_back({ { "id", "hito9" }, { "open", true } });
 		j["autos"]["levels"]["moon_mill"] = 2;
+		j["house"]["furniture"].push_back("furn_throne");
 		j["bots"]["list"][0]["kind"] = "robot_chef";   // the first automaton's trade is gone: every one after it moves down an index
 		Game c;
 		c.Start(content, content.Layout);
@@ -290,8 +325,9 @@ int GBTest_incremental_save(int argc, char** argv)
 		c.PerkLevel["cap_porter"] = saved.PerkLevel.count("cap_porter") ? saved.PerkLevel.at("cap_porter") : 0;
 		if (c.PerkLevel["cap_porter"] == 0) c.PerkLevel.erase("cap_porter");
 		Expect(!c.Owned.count("laser_saw") && c.ToolId == "hands" && HasWarning(r, "laser_saw"), "an unknown tool skipped, the hands in hand");
-		Expect(HasWarning(r, "space_elevator") && HasWarning(r, "hito9") && HasWarning(r, "moon_mill") && HasWarning(r, "robot_chef"),
-			"a goal, a hito, an auto level and a trade that are gone, named (" + Join(r.Warnings) + ")");
+		Expect(HasWarning(r, "space_elevator") && HasWarning(r, "hito9") && HasWarning(r, "moon_mill") && HasWarning(r, "robot_chef") && HasWarning(r, "furn_throne"),
+			"a goal, a hito, an auto level, a trade and a piece of furniture that are gone, named (" + Join(r.Warnings) + ")");
+		Expect(c.Furniture == saved.Furniture, "the furniture as saved, the gone piece left out");
 		Expect(c.PerkLevel == saved.PerkLevel && c.Bots.size() + 1 == saved.Bots.size(), "the rest as saved, the automaton of the gone trade left out");
 		// the chargers' places and queues follow the automatons down an index: the same automaton (its trade and place) in each
 		bool follow = true;
@@ -355,6 +391,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		const AwaySummary one = ApplyAway(c, f, 1000.0 + 3600.0);
 		Expect(one.Coins == static_cast<long long>(std::floor(10.0 * rate * 3600.0)) && c.Count("coin") == one.Coins && c.BotEarned == one.Coins,
 			"an hour away: " + std::to_string(one.Coins) + " coins, the automatons'");
+		Expect(c.SoldAlone == one.Coins && c.SoldByYou == 0 && c.NightBase == 0.0 && c.NightValue() == 0, "sold on their own; the night's pot does not fill while away");
 		Game d;
 		d.Start(content, content.Layout);
 		const AwaySummary day = ApplyAway(d, f, 1000.0 + 24.0 * 3600.0);

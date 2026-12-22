@@ -141,6 +141,34 @@ namespace GB::Incremental
 			}
 		}
 
+		// ---- house: the furniture bought (the free pieces come with their rooms and are not listed), the night's pot and who sold what
+		// (propuesta-casa-y-dormir.md 4). The day's marks of SoldByYou and SoldAlone go with the day block.
+		void WriteHouse(const Game& g, const SaveFile&, json& b)
+		{
+			b["furniture"] = g.Furniture;
+			b["nightBase"] = g.NightBase;
+			b["soldByYou"] = g.SoldByYou;
+			b["soldAlone"] = g.SoldAlone;
+		}
+		void ReadHouse(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::vector<std::string> furniture;
+			if (Get(b, "furniture", furniture, c))
+				for (const std::string& id : furniture)
+				{
+					if (g.Data->Hand.FindFurniture(id)) g.Furniture.insert(id);
+					else c.Warn("the piece '" + id + "' is no longer in hands.json house: skipped");
+				}
+			double night = 0.0;
+			if (Get(b, "nightBase", night, c))
+			{
+				if (std::isfinite(night) && night >= 0.0) g.NightBase = night;
+				else c.Warn("'nightBase' is not a coin count: an empty pot");
+			}
+			Get(b, "soldByYou", g.SoldByYou, c);
+			Get(b, "soldAlone", g.SoldAlone, c);
+		}
+
 		// ---- sites: the goals' works, built and in progress (what was delivered), where they stand (the workbench is placed)
 		void WriteSites(const Game& g, const SaveFile&, json& b)
 		{
@@ -441,7 +469,8 @@ namespace GB::Incremental
 			b["day"] = g.Day;
 			std::vector<std::string> built;
 			for (size_t i = 0; i < g.Sites.size() && i < g.DayStart.Built.size(); ++i) if (g.DayStart.Built[i]) built.push_back(g.Sites[i].Target->Id);
-			b["start"] = { { "clock", g.DayStart.Clock }, { "coins", g.DayStart.Coins }, { "botCoins", g.DayStart.BotCoins }, { "felled", g.DayStart.Felled },
+			b["start"] = { { "clock", g.DayStart.Clock }, { "coins", g.DayStart.Coins }, { "botCoins", g.DayStart.BotCoins }, { "soldByYou", g.DayStart.SoldByYou },
+				{ "soldAlone", g.DayStart.SoldAlone }, { "felled", g.DayStart.Felled },
 				{ "botFelled", g.DayStart.BotFelled }, { "stones", g.DayStart.Stones }, { "built", built } };
 		}
 		void ReadDay(Game& g, SaveFile&, const json& b, Ctx& c)
@@ -453,6 +482,8 @@ namespace GB::Incremental
 			Get(s, "clock", g.DayStart.Clock, c);
 			Get(s, "coins", g.DayStart.Coins, c);
 			Get(s, "botCoins", g.DayStart.BotCoins, c);
+			Get(s, "soldByYou", g.DayStart.SoldByYou, c);
+			Get(s, "soldAlone", g.DayStart.SoldAlone, c);
 			Get(s, "felled", g.DayStart.Felled, c);
 			Get(s, "botFelled", g.DayStart.BotFelled, c);
 			Get(s, "stones", g.DayStart.Stones, c);
@@ -553,7 +584,8 @@ namespace GB::Incremental
 		};
 
 		// The blocks, in the order they are read (the sites, nodes and posts before the bots that point at them; the bots before the
-		// chargers). A new system adds its line here, e.g. the house's furniture:
+		// chargers; the house, a purchase that changes the stats like the tree, before anything that may read the stats). A new system adds
+		// its line here, as the house did:
 		//     { "house", WriteHouse, ReadHouse },
 		// with WriteHouse filling its json object and ReadHouse reading it key by key with Get (a missing block: ReadHouse is not called).
 		const std::vector<Block>& Blocks()
@@ -562,6 +594,7 @@ namespace GB::Incremental
 				{ "economy", WriteEconomy, ReadEconomy },
 				{ "tools", WriteTools, ReadTools },
 				{ "tree", WriteTree, ReadTree },
+				{ "house", WriteHouse, ReadHouse },
 				{ "sites", WriteSites, ReadSites },
 				{ "hitos", WriteHitos, ReadHitos },
 				{ "nodes", WriteNodes, ReadNodes },
@@ -823,6 +856,9 @@ namespace GB::Incremental
 		g.Stock["coin"] += static_cast<int>(a.Coins);
 		g.CoinsEarned += static_cast<int>(std::min<long long>(a.Coins, 2000000000LL - g.CoinsEarned));
 		g.BotEarned += a.Coins;
+		// (the house B: not through Game::Earn, so the night's pot does not fill while away; counted as sold on its own, so the day's
+		// summary still adds up: SoldByYou + SoldAlone = Coins)
+		g.SoldAlone += a.Coins;
 		for (auto& mark : file.Income.Marks) mark.second += a.Coins;
 		return a;
 	}

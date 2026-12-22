@@ -8,14 +8,14 @@
 // La isla que se hace sola: the saved game (save.json), the autosave's bookkeeping, the progress while away and the remembered settings
 // (settings.json). CPU only, in IncrementalCore: the app and the test incremental_save share it.
 //
-// save.json is one JSON object with a version and one block per system ("economy", "tools", "tree", "sites", "hitos", "nodes", "ground",
-// "bots", "chargers", "posts", "autos", "day", "stats", "player", "offline"). A block that is missing, a key that is unknown or a value of the
+// save.json is one JSON object with a version and one block per system ("economy", "tools", "tree", "house", "sites", "hitos", "nodes",
+// "posts", "ground", "bots", "chargers", "autos", "day", "stats", "player", "offline"). A block that is missing, a key that is unknown or a value of the
 // wrong type never stops the load: that block (or that key) keeps the value of a new game, and the load says so in its warnings. Ids that the
-// content no longer has (an upgrade node such as cap_sawyer, a tool, a goal, a hito, a post, a bot's trade) are skipped and named in the
+// content no longer has (an upgrade node such as cap_sawyer, a tool, a goal, a hito, a post, a bot's trade, a piece of furniture) are skipped and named in the
 // warnings. A file that does not parse is moved aside to <file>.bad and the game starts new.
 //
-// A new system adds its block in Save.cpp: a Write<Name> and a Read<Name> function and one line in the Blocks() table (see the house's
-// example there). The version goes up only when an existing block changes its meaning; a new block needs no new version.
+// A new system adds its block in Save.cpp: a Write<Name> and a Read<Name> function and one line in the Blocks() table (the house's is an
+// example). The version goes up only when an existing block changes its meaning; a new block needs no new version.
 namespace GB::Incremental
 {
 	constexpr int kSaveVersion = 1;
@@ -76,7 +76,8 @@ namespace GB::Incremental
 
 	// The progress while away (economy.json offline: maxHours, rate): the automatons go on earning at `rate` of the income measured while
 	// playing (IncomeMeter), for at most maxHours; nothing else moves (no pine regrows, no work advances: the island waits). Applied once
-	// at the load; the coins go into the stock and count as the automatons' (BotEarned, CoinsEarned). The income marks move up by the
+	// at the load; the coins go into the stock and count as the automatons' (BotEarned, CoinsEarned) and as sold on their own (SoldAlone),
+	// but not into the night's pot (Game::Earn is not used: the night pays for time played). The income marks move up by the
 	// same coins, so what was earned away never counts as income measured while playing (the next absence is not paid on it).
 	struct AwaySummary
 	{
