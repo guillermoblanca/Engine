@@ -5,24 +5,24 @@
 
 namespace GB
 {
-	Texture2D::Texture2D(const Image& image, TextureEncoding encoding)
+	Texture2D::Texture2D(const Image& image, TextureEncoding encoding, const std::vector<Image>& mips)
 	{
 		if (!image.IsValid())
 		{
 			GB_CORE_ERROR("Texture2D created from an invalid image");
 			return;
 		}
-		Create(image, encoding);
+		Create(image, encoding, mips);
 	}
 
-	void Texture2D::Replace(const Image& image, TextureEncoding encoding)
+	void Texture2D::Replace(const Image& image, TextureEncoding encoding, const std::vector<Image>& mips)
 	{
 		if (!image.IsValid()) return;
 		if (m_Texture) RHI::GetDevice().DestroyTexture(m_Texture);
-		Create(image, encoding);
+		Create(image, encoding, mips);
 	}
 
-	void Texture2D::Create(const Image& image, TextureEncoding encoding)
+	void Texture2D::Create(const Image& image, TextureEncoding encoding, const std::vector<Image>& mips)
 	{
 		m_Width = image.Width;
 		m_Height = image.Height;
@@ -35,7 +35,13 @@ namespace GB
 		desc.Fmt = encoding == TextureEncoding::SRGB ? RHI::Format::SRGB8A8 : RHI::Format::RGBA8;
 		m_Texture = device.CreateTexture(desc);
 		device.UploadTexture(m_Texture, 0, 0, m_Width, m_Height, RHI::PixelData::RGBA8, image.Pixels.data());
-		device.GenerateMips(m_Texture);
+		bool whole = mips.size() + 1 == desc.Levels;
+		for (size_t i = 0; whole && i < mips.size(); ++i)
+			whole = mips[i].IsValid() && mips[i].Width == std::max(1u, m_Width >> (i + 1)) && mips[i].Height == std::max(1u, m_Height >> (i + 1));
+		if (!whole) device.GenerateMips(m_Texture);
+		else
+			for (size_t i = 0; i < mips.size(); ++i)
+				device.UploadTextureLayer(m_Texture, static_cast<uint32_t>(i + 1), 0, 0, 0, mips[i].Width, mips[i].Height, RHI::PixelData::RGBA8, mips[i].Pixels.data());
 
 		RHI::SamplerDesc sampler;
 		sampler.Min = RHI::Filter::LinearMipLinear;

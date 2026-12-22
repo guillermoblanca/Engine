@@ -40,7 +40,7 @@ Un material la usa por su nombre (`"texture": "moss_rock"` en `visuals.json`). D
 | `relief` | del punto más bajo al más alto, como parte del lado del tile (0,04 = 4 cm en un tile de 1 m) |
 | `roughness`, `metallic` | factores 0..1 sobre los del material (por defecto 1) |
 | `occlusion` | se multiplica por la que sale de la altura |
-| `cavity` | cuánta oclusión dan los huecos (`strength`) y a qué distancia (`radius`, parte del tile) |
+| `cavity` | la oclusión de los huecos: cuántas veces más hondo se cuenta el relieve (`strength`; 1 = el real, 2-4 en un relieve muy fino) y hasta dónde tapa lo que sobresale (`radius`, parte del tile, por defecto 0,05) |
 | `mean` | albedo medio (sRGB) al que se escala, para no descalibrar los colores de los materiales |
 | `seed` | otra semilla para toda la receta |
 | `extends` | parte de otra receta y cambia solo lo que dice (mezcla JSON; una clave a `null` se quita) |
@@ -74,6 +74,17 @@ rango se rechazan diciendo cuál es, y no cambian nada.
 - Color por la forma: `highpass` de la altura oscurece los huecos y aclara los cantos.
 - Escalones (pizarra): `x - saw(x · N) / (N · k)`, con `wave` `saw` y `phase` = `x`.
 - Un `mean` claro (más de 0,8) no deja sitio al contraste: el dibujo lo ponen el relieve y la oclusión.
+
+## Lo que sale del relieve (`GB/Visual/TextureRelief.h`)
+
+- **Oclusión** (`HeightOcclusion`): la parte del cielo que ve cada punto, por los horizontes en 16 direcciones alrededor (la integral de GTAO, Jimenez et
+  al. 2016). Una superficie lisa o una cuesta pareja quedan en 1: solo oscurece lo que se levanta por encima del punto. Los patrones de C++ con relieve
+  (`rubble`, `tiles`, `brick`...) también la llevan.
+- **Relieve a distancia** (`SurfaceMips`): los niveles pequeños (mipmaps) del mapa de superficie se hacen en la CPU. El relieve que se pierde al promediar las
+  normales pasa a la rugosidad (Toksvig 2004: cuanto más corta la normal media, más ancho el brillo), para que de lejos no brille como si fuera liso. Cuenta
+  con un material de rugosidad 0,85, porque el mapa no sabe cuál lo usa.
+- **Octavas**: cada una lleva su rejilla desplazada una parte de celda. Un ruido de gradiente vale 0 en las esquinas de su rejilla; sin
+  desplazar, todas las octavas se anulaban en los mismos puntos.
 
 ## Tamaño y cuándo se hacen
 

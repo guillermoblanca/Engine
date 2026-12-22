@@ -23,6 +23,7 @@ namespace GB
 		Image Albedo;                // sRGB (upload it SRGB), alpha 255 (or a card's coverage)
 		Image Normal;                // tangent space, +X along u, +Y along v (upload it Linear); empty: the texture has no relief
 		Image Surface;               // R occlusion, G roughness factor, B metalness factor (glTF's packing; Linear); empty: none
+		std::vector<Image> SurfaceMips;   // Surface's smaller levels, rougher by the relief that is lost there (TextureRelief.h); empty: a plain mean
 		std::vector<float> Height;   // 0..1, row by row (tools and tests; the renderer does not use it); empty with Normal
 	};
 
@@ -30,6 +31,7 @@ namespace GB
 	{
 	public:
 		static constexpr uint32_t kMinSize = 16, kMaxSize = 1024;
+		static constexpr float kCavityRadius = 0.05f;   // how far a relief's own occlusion reaches, unless the recipe says otherwise
 
 		// Reads a recipe (a JSON object, already merged with what it "extends"). Null and `error` set if anything is wrong: an unknown node,
 		// operation or key, a value out of range, a loop.
@@ -75,7 +77,7 @@ namespace GB
 		bool m_HasHeight = false, m_HasOcclusion = false, m_HasMean = false;
 		uint32_t m_Seed = 0;
 		float m_Relief = 0.01f;                // the height's range over the tile's side
-		float m_CavityStrength = 1.0f, m_CavityRadius = 0.03f;
+		float m_CavityStrength = 1.0f, m_CavityRadius = kCavityRadius;   // (strength: how many times deeper the relief is for its occlusion)
 		glm::vec3 m_Mean{ 0.5f };              // the mean albedo it is scaled to (sRGB)
 	};
 

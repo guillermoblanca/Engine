@@ -1,4 +1,5 @@
 #include "GB/Visual/TextureGraph.h"
+#include "GB/Visual/TextureRelief.h"
 #include "GB/Core/Jobs.h"
 #include "GB/Visual/ProcMesh.h"
 #include "GB/Visual/ProcTexture.h"
@@ -137,7 +138,7 @@ namespace GB
 		{
 			const bool value = n.Mode == "value", ridged = n.Mode == "ridged", billow = n.Mode == "billow";
 			// the octaves the image can hold (at least two texels a cell), each fading out before it aliases
-			struct Octave { int X, Y; float Weight; uint32_t Seed; };
+			struct Octave { int X, Y; float Weight; uint32_t Seed; float U, V; };
 			std::vector<Octave> octaves;
 			float weight = 1.0f, total = 0.0f;
 			for (int o = 0; o < n.Octaves; ++o, weight *= n.Gain)
@@ -146,7 +147,10 @@ namespace GB
 				total += weight;   // (the missing octaves count: the picture keeps its contrast at every size)
 				const float cells = static_cast<float>(std::max(x, y)) * 2.0f / static_cast<float>(bake.Size);
 				const float keep = std::clamp(2.0f - cells, 0.0f, 1.0f);
-				if (keep > 0.0f) octaves.push_back({ x, y, weight * keep, seed + static_cast<uint32_t>(o) * 0x9E3779B9u });
+				// (each octave's lattice is moved its own part of a cell: a gradient noise is 0 at its corners, and laid on one another every octave would be 0
+				// at the first one's, a grid the eye finds)
+				const uint32_t s = seed + static_cast<uint32_t>(o) * 0x9E3779B9u;
+				if (keep > 0.0f) octaves.push_back({ x, y, weight * keep, s, o ? CellUnit(o, 17, s) : 0.0f, o ? CellUnit(o, 71, s) : 0.0f });
 			}
 			// (a ridge or a billow that is left out counts at its mean, or a small image would be darker)
 			const float mean = ridged ? 0.62f : billow ? 0.38f : 0.0f;
@@ -155,7 +159,7 @@ namespace GB
 				float sum = 0.0f, used = 0.0f;
 				for (const Octave& o : octaves)
 				{
-					const float x = u * static_cast<float>(o.X), y = v * static_cast<float>(o.Y);
+					const float x = u * static_cast<float>(o.X) + o.U, y = v * static_cast<float>(o.Y) + o.V;
 					float s = value ? ValueNoise(x, y, o.X, o.Y, o.Seed) : Perlin(x, y, o.X, o.Y, o.Seed);
 					if (ridged) { s = 1.0f - std::fabs(s); s *= s; }
 					else if (billow) s = std::fabs(s);
@@ -553,7 +557,7 @@ namespace GB
 				if (!c->is_object()) Fail("cavity is { \"strength\", \"radius\" }");
 				for (const auto& [key, v] : c->items()) if (key != "strength" && key != "radius") Fail("cavity has no '" + key + "'");
 				graph->m_CavityStrength = Number(*c, "strength", 1.0f, 0.0f, 10.0f, "cavity: ");
-				graph->m_CavityRadius = Number(*c, "radius", 0.03f, 0.001f, 0.25f, "cavity: ");
+				graph->m_CavityRadius = Number(*c, "radius", kCavityRadius, 0.001f, 0.25f, "cavity: ");
 			}
 			if (const auto m = j.find("mean"); m != j.end())
 			{
@@ -772,21 +776,15 @@ namespace GB
 			bake.Each([&](size_t i, float, float) { maps.Albedo.Pixels[i * 4 + static_cast<size_t>(c)] = table[static_cast<size_t>(std::clamp(read(p, m_Albedo, c, i), 0.0f, 1.0f) * 4095.0f + 0.5f)]; });
 		}
 
-		// ---- the relief: its normals, and the light that does not reach its hollows (its height under its surroundings', near and wide)
-		std::vector<float> hollow;
+		// ---- the relief: its normals, and the sky that its hollows do not see
+		std::vector<float> open;
 		if (m_HasHeight)
 		{
 			const float* h = plane(m_Height, 0);
 			maps.Height.assign(h, h + texels);
 			for (float& v : maps.Height) v = std::clamp(v, 0.0f, 1.0f);
 			maps.Normal = ProcTexture::NormalFromHeight(maps.Height, size, m_Relief, parallel);
-			hollow.assign(texels, 0.0f);
-			std::vector<float> wide(texels);
-			for (const float r : { m_CavityRadius * 0.3f, m_CavityRadius })
-			{
-				bake.Blur(maps.Height.data(), wide.data(), glm::vec2(r));
-				bake.Each([&](size_t i, float, float) { hollow[i] += std::max(0.0f, wide[i] - maps.Height[i]) * m_CavityStrength; });
-			}
+			open = HeightOcclusion(maps.Height, size, m_Relief * m_CavityStrength, m_CavityRadius, parallel);
 		}
 		blank(maps.Surface);
 		const float* rough = plane(m_Roughness, 0);
@@ -795,10 +793,11 @@ namespace GB
 		bake.Each([&](size_t i, float, float)
 		{
 			uint8_t* p = &maps.Surface.Pixels[i * 4];
-			p[0] = Byte((m_HasOcclusion ? std::clamp(read(occlusion, m_Occlusion, 0, i), 0.0f, 1.0f) : 1.0f) * (hollow.empty() ? 1.0f : std::max(0.15f, 1.0f / (1.0f + 3.0f * hollow[i]))));
+			p[0] = Byte((m_HasOcclusion ? std::clamp(read(occlusion, m_Occlusion, 0, i), 0.0f, 1.0f) : 1.0f) * (open.empty() ? 1.0f : open[i]));
 			p[1] = Byte(read(rough, m_Roughness, 0, i));
 			p[2] = Byte(read(metal, m_Metallic, 0, i));
 		});
+		maps.SurfaceMips = SurfaceMips(maps.Normal, maps.Surface);
 		return maps;
 	}
 
@@ -853,13 +852,16 @@ namespace GB
 		if (!ProcTexture::HasRelief(kind)) { maps.Albedo = ProcTexture::Generate(kind, size, seed); return maps; }
 		ProcTexture::Relief r = ProcTexture::GenerateRelief(kind, size, seed, parallel);
 		const size_t texels = r.Albedo.size();
+		const std::vector<float> open = HeightOcclusion(r.Height, size, r.Depth, TextureGraph::kCavityRadius, parallel);
 		for (Image* img : { &maps.Albedo, &maps.Surface }) { img->Width = img->Height = size; img->Pixels.assign(texels * 4, 255); }
 		for (size_t i = 0; i < texels; ++i)
 		{
 			for (int c = 0; c < 3; ++c) maps.Albedo.Pixels[i * 4 + static_cast<size_t>(c)] = Byte(r.Albedo[i][c]);
+			maps.Surface.Pixels[i * 4] = Byte(open[i]);
 			maps.Surface.Pixels[i * 4 + 1] = Byte(r.Rough[i]);
 		}
 		maps.Normal = ProcTexture::NormalFromHeight(r.Height, size, r.Depth, parallel);
+		maps.SurfaceMips = SurfaceMips(maps.Normal, maps.Surface);
 		maps.Height = std::move(r.Height);
 		return maps;
 	}

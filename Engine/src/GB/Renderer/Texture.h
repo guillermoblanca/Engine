@@ -16,7 +16,9 @@ namespace GB
 	class Texture2D
 	{
 	public:
-		Texture2D(const Image& image, TextureEncoding encoding);
+		// `mips`: the smaller levels, from half the size down to 1x1, when their mean is not what they should hold (a relief's roughness); without
+		// every one of them the device makes them all.
+		Texture2D(const Image& image, TextureEncoding encoding, const std::vector<Image>& mips = {});
 		~Texture2D();
 		Texture2D(const Texture2D&) = delete;
 		Texture2D& operator=(const Texture2D&) = delete;
@@ -31,10 +33,10 @@ namespace GB
 		void Update(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t* rgba);
 		// Becomes another picture, of any size, keeping this object: the materials that point at it draw the new one (a texture that was a
 		// small preview while the whole one was made). An invalid image changes nothing.
-		void Replace(const Image& image, TextureEncoding encoding);
+		void Replace(const Image& image, TextureEncoding encoding, const std::vector<Image>& mips = {});
 
 	private:
-		void Create(const Image& image, TextureEncoding encoding);
+		void Create(const Image& image, TextureEncoding encoding, const std::vector<Image>& mips);
 		RHI::TextureHandle m_Texture;
 		uint32_t m_Width = 0, m_Height = 0;
 	};

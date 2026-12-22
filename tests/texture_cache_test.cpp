@@ -3,6 +3,9 @@
 // new size, no relief and a cleared cache behave. SKIPs (77) without an OpenGL 4.5 context.
 #include "GB/Platform/Window.h"
 #include "GB/Visual/SceneVisuals.h"
+#include "GB/Visual/TextureGraph.h"
+#include <glad/gl.h>
+#include <vector>
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -49,6 +52,20 @@ int GBTest_texture_cache(int, char**)
 		cache.SetRelief(0.0f);
 		Check(cache.MaterialFor("sand").AlbedoMap && !cache.MaterialFor("sand").NormalMap, "no relief: the albedo alone");
 		cache.SetRelief(1.0f);
+	}
+
+	// the smaller levels of the surface map are the ones that were made for it, not the device's plain mean
+	{
+		const TextureMaps maps = BakeTexture(library.Textures, "dunes", 128);
+		const Material sand = cache.MaterialFor("sand");
+		Check(maps.SurfaceMips.size() == 7, "a relief brings its smaller levels");
+		for (size_t i = 0; i < maps.SurfaceMips.size() && sand.OcclusionMap; ++i)
+		{
+			const Image& level = maps.SurfaceMips[i];
+			std::vector<uint8_t> got(level.Pixels.size());
+			glGetTextureImage(sand.OcclusionMap->GetID(), static_cast<GLint>(i + 1), GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(got.size()), got.data());
+			Check(got == level.Pixels, "level " + std::to_string(i + 1) + " of the surface map is on the GPU as it was made");
+		}
 	}
 
 	cache.ClearTextures();

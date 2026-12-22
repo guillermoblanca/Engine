@@ -20,15 +20,15 @@ namespace GB
 
 		void Upload(const TextureMaps& maps, VisualCache::TextureSet& set)
 		{
-			auto put = [](std::unique_ptr<Texture2D>& to, const Image& image, TextureEncoding encoding)
+			auto put = [](std::unique_ptr<Texture2D>& to, const Image& image, TextureEncoding encoding, const std::vector<Image>& mips = {})
 			{
 				if (!image.IsValid()) return;
-				if (to) to->Replace(image, encoding);
-				else to = std::make_unique<Texture2D>(image, encoding);
+				if (to) to->Replace(image, encoding, mips);
+				else to = std::make_unique<Texture2D>(image, encoding, mips);
 			};
 			put(set.Albedo, maps.Albedo, TextureEncoding::SRGB);
 			put(set.Normal, maps.Normal, TextureEncoding::Linear);
-			put(set.Surface, maps.Surface, TextureEncoding::Linear);
+			put(set.Surface, maps.Surface, TextureEncoding::Linear, maps.SurfaceMips);
 		}
 	}
 

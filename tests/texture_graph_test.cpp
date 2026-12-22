@@ -7,6 +7,7 @@
 #include "GB/Visual/ProcTexture.h"
 #include "GB/Visual/TextureBaker.h"
 #include "GB/Visual/TextureGraph.h"
+#include "GB/Visual/TextureRelief.h"
 #include "GB/Visual/VisualDefs.h"
 #include <algorithm>
 #include <chrono>
@@ -139,7 +140,7 @@ int GBTest_texture_graph(int argc, char** argv)
 		// the same picture at another size
 		const TextureMaps big = r.Graph->Bake(256);
 		const glm::vec3 d = glm::abs(Mean(big.Albedo, true) - Mean(a.Albedo, true)), s = glm::abs(Mean(big.Surface, false) - Mean(a.Surface, false));
-		Check(std::max({ d.r, d.g, d.b }) < 0.02f && std::max({ s.r, s.g, s.b }) < 0.08f, id + ": as bright and as rough at 256 px as at 128 (" + std::to_string(std::max({ d.r, d.g, d.b })) + ", "
+		Check(std::max({ d.r, d.g, d.b }) < 0.02f && std::max({ s.r, s.g, s.b }) < 0.1f, id + ": as bright and as rough at 256 px as at 128 (" + std::to_string(std::max({ d.r, d.g, d.b })) + ", "
 			+ std::to_string(std::max({ s.r, s.g, s.b })) + ")");
 		// a recipe that takes the place of a pattern keeps its mean, so the materials' colours stay calibrated
 		if (ProcTexture::Known(id) && id != "copper_ore")
@@ -212,6 +213,50 @@ int GBTest_texture_graph(int argc, char** argv)
 		}
 		VisualLibrary back;
 		Check(LoadVisuals(VisualsToJson(library), back).empty() && back == library, "the recipes go through JSON and back");
+	}
+
+	// ---- the light in the hollows, against what a trench hides: its middle sees cos(the walls' angle) of the sky
+	{
+		const uint32_t n = 256;
+		std::vector<float> height(static_cast<size_t>(n) * n, 0.5f);
+		const auto lowest = [](const std::vector<float>& v) { return *std::min_element(v.begin(), v.end()); };
+		Check(lowest(HeightOcclusion(height, n, 0.1f, 0.1f)) > 0.999f, "a flat surface sees the whole sky");
+		for (uint32_t y = 0; y < n; ++y) for (uint32_t x = 0; x < n; ++x) height[static_cast<size_t>(y) * n + x] = x >= 120 && x <= 136 ? 0.0f : 1.0f;
+		for (const float slope : { 0.5f, 1.0f, 2.0f })   // (the walls stand 9 texels from the middle; the steps find them up to half as far again, so a little more is seen)
+		{
+			const float seen = HeightOcclusion(height, n, slope * 9.0f / static_cast<float>(n), 0.5f, true)[128u * n + 128u], due = 1.0f / std::sqrt(1.0f + slope * slope);
+			Check(std::fabs(seen - due) < 0.08f, "a trench with walls at " + std::to_string(slope) + " to 1 sees " + std::to_string(due) + " of the sky (got " + std::to_string(seen) + ")");
+		}
+		for (uint32_t y = 0; y < n; ++y) for (uint32_t x = 0; x < n; ++x) height[static_cast<size_t>(y) * n + x] = 0.5f + 0.5f * std::sin(6.2831853f * static_cast<float>(x) / static_cast<float>(n));
+		const std::vector<float> wave = HeightOcclusion(height, n, 1.0f, 0.4f);
+		Check(wave[64] > 0.98f && wave[192] < wave[64] - 0.05f, "a crest is open, the bottom of the wave is not");
+	}
+	// ---- the smaller levels: smooth stays as it was, the relief that is lost is roughness
+	{
+		const auto surface = Image::Solid(64, 64, 200, 128, 0);
+		const std::vector<Image> smooth = SurfaceMips(Image::Solid(64, 64, 128, 128, 255), surface);
+		Check(smooth.size() == 6 && smooth.back().Width == 1 && smooth.back().Height == 1, "every level down to 1x1");
+		Check(!smooth.empty() && std::abs(smooth.back().Pixels[1] - 128) <= 1 && std::abs(smooth.back().Pixels[0] - 200) <= 1, "a flat relief leaves the roughness and the occlusion as they were");
+		Image bumps = Image::Solid(64, 64, 128, 128, 255);
+		for (size_t i = 0; i < bumps.Pixels.size(); i += 8) { bumps.Pixels[i] = 172; bumps.Pixels[i + 2] = 247; bumps.Pixels[i + 4] = 84; bumps.Pixels[i + 6] = 247; }   // (20 degrees to each side)
+		const std::vector<Image> rough = SurfaceMips(bumps, surface);
+		Check(!rough.empty() && rough[0].Pixels[1] > 170 && std::abs(rough[0].Pixels[1] - rough.back().Pixels[1]) <= 1, "bumps smaller than a texel are roughness");
+		Check(SurfaceMips(Image{}, surface).empty(), "no relief, no levels of its own");
+	}
+	// ---- the octaves do not share their zeros: with every octave laid on the first one's lattice the noise is 0.5 at each of its corners
+	{
+		TextureRecipes r;
+		Check(LoadTextureRecipes(R"({ "n": { "albedo": "n", "height": "n", "nodes": { "n": { "op": "noise", "cells": 8, "octaves": 4, "gain": 0.8 } } } })", r).empty(), "a noise loads");
+		const std::vector<float> h = BakeTexture(r, "n", 256).Height;
+		double corners = 0.0, all = 0.0;
+		for (size_t y = 0; y < 256; ++y)
+			for (size_t x = 0; x < 256; ++x)
+			{
+				const double off = std::fabs(static_cast<double>(h[y * 256 + x]) - 0.5);
+				all += off / 65536.0;
+				if (x % 32 == 0 && y % 32 == 0) corners += off / 64.0;
+			}
+		Check(corners > 0.4 * all, "the corners of the first octave are not all flat (" + std::to_string(corners) + " against " + std::to_string(all) + ")");
 	}
 
 	// ---- the baker

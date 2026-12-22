@@ -36,7 +36,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.5, "radius": 0.04}
+        "cavity": {"strength": 2.2, "radius": 0.04}
       },
       "limestone": {
         "note": "pale bedded stone: softer faces, beds, fossils",
@@ -81,7 +81,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.5, "radius": 0.04}
+        "cavity": {"strength": 2.5, "radius": 0.04}
       },
       "marble": {
         "note": "marble: polished by hand, grey and gold veins through white, soft clouds",
@@ -116,7 +116,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1, "radius": 0.03}
+        "cavity": {"strength": 4, "radius": 0.03}
       },
       "quartz": {
         "note": "milky quartz: big broken crystal faces, clear and cloudy, fracture planes",
@@ -151,7 +151,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1, "radius": 0.04}
+        "cavity": {"strength": 4, "radius": 0.04}
       },
       "basalt": {
         "note": "basalt: dense and dark, gas bubbles, a fine crystal sparkle",
@@ -181,7 +181,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": 1.0,
-        "cavity": {"strength": 1.5, "radius": 0.04}
+        "cavity": {"strength": 2.5, "radius": 0.04}
       },
       "slate": {
         "note": "slate: split along its cleavage, thin steps, silky, rust along the breaks",
@@ -213,7 +213,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.5, "radius": 0.04}
+        "cavity": {"strength": 4, "radius": 0.04}
       },
       "bark": {
         "note": "bark: long ridged plates split by deep furrows, fibres along the trunk, lichen",
@@ -289,7 +289,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.2, "radius": 0.015}
+        "cavity": {"strength": 4, "radius": 0.015}
       },
       "clay": {
         "note": "dried clay or daub: hand smoothed, a net of fine cracks in patches, grit and straw",
@@ -342,7 +342,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": 1.0,
-        "cavity": {"strength": 1.5, "radius": 0.04}
+        "cavity": {"strength": 2.2, "radius": 0.04}
       },
       "thatch": {
         "note": "thatch: courses of straw laid down the slope, every stem its own colour, ragged ends",
@@ -418,7 +418,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": 1.0,
-        "cavity": {"strength": 1.2, "radius": 0.03}
+        "cavity": {"strength": 1, "radius": 0.03}
       },
       "hide": {
         "note": "tanned hide: pebbled grain, soft creases, scars, uneven dye",
@@ -450,7 +450,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.2, "radius": 0.02}
+        "cavity": {"strength": 2.5, "radius": 0.02}
       },
       "flint": {
         "note": "flint: glassy nodules struck in shells, ripples from the blow, chalky rind between them",
@@ -488,7 +488,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1, "radius": 0.03}
+        "cavity": {"strength": 2.5, "radius": 0.03}
       },
       "copper_ore": {
         "note": "copper ore: grey rock, veins of green malachite in grapes, azure and rust",
@@ -530,7 +530,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.5, "radius": 0.04}
+        "cavity": {"strength": 2, "radius": 0.04}
       },
       "leaves": {
         "note": "a mass of leaves: each tilted its own way with its midrib, dark between them (tinted by the season)",
@@ -570,7 +570,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": "rough",
-        "cavity": {"strength": 1.6, "radius": 0.03}
+        "cavity": {"strength": 1.2, "radius": 0.03}
       },
       "rope": {
         "note": "rope: three strands laid round each other, every strand of twisted fibres",
@@ -595,7 +595,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": 1.0,
-        "cavity": {"strength": 1.5, "radius": 0.03}
+        "cavity": {"strength": 0.7, "radius": 0.03}
       },
       "wicker": {
         "note": "wicker: rods woven over and under upright stakes, split bark left on some",
@@ -689,7 +689,7 @@
         "albedo": "albedo",
         "height": "height",
         "roughness": 1.0,
-        "cavity": {"strength": 1.2, "radius": 0.02}
+        "cavity": {"strength": 2.5, "radius": 0.02}
       }
     }
   }
