@@ -564,6 +564,27 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(pines >= 16 && rocks >= 4, "the automatons reach the pinar's pines and the quarry's rocks");
 	}
 
+	// a measure, not a check: two porters and two fellers alone for ten minutes after the house's F2 (the logs lying on the ground, on
+	// average, and what reached the pile)
+	{
+		Game a;
+		a.Start(content, content.Layout);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(a, id);
+		a.Stock["coin"] = 100000;
+		for (const char* k : { "porter", "porter", "feller", "feller" }) a.BuyBot(k);
+		a.Stock["coin"] = 0;
+		const long long earned0 = a.CoinsEarned;
+		const double lying0 = a.LyingIntegral;
+		const float clock0 = a.Clock;
+		for (int k = 0; k < 1200; ++k)
+		{
+			a.Tick(0.5f);
+			if (a.Count("log") > 0) a.Sell(0.99f, 0.99f, false);   // the player sells the pile's logs at once, as the box would
+		}
+		std::printf("measure: 2 porters + 2 fellers, 10 min: %d pines felled, %d logs carried, %.1f logs lying on average (%d now), %d logs at the pile\n",
+			a.BotFelled, a.BotCarried, (a.LyingIntegral - lying0) / static_cast<double>(a.Clock - clock0), a.LyingLogs(), a.Count("log"));
+	}
+
 	// the water saw's big wheel (economia-progresion-v3.md 6): 75 K for level 1, a log more every 3 s each level
 	{
 		Game ws;

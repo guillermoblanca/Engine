@@ -498,8 +498,9 @@ private:
 					continue;
 				}
 			}
-			// the automatons' station stands whole: they come out of it and charge in it (block 3), though no goal builds it
-			if (m_Solo.empty() && e->Site && !IsInteractive(p.Element) && p.Element != m_Content.Hand.BotHome)
+			// the automatons' station and the bed stand whole: the bots come out of it and charge in it, the bed is slept in (block 3), though
+			// no goal builds them
+			if (m_Solo.empty() && e->Site && !IsInteractive(p.Element) && p.Element != m_Content.Hand.BotHome && p.Element != m_Content.Hand.BedElement)
 			{
 				// a work of the map v3 no goal builds yet (Element::Site): only its stakes, as a goal's site before it is built. None where
 				// another element already stands on the spot (the house's phases over the ruin of house_f0) or a site's stakes already stand
@@ -1422,6 +1423,7 @@ private:
 			if (usable && n.Def->Id != m_Content.Hand.BedElement) continue;   // the bed is used (sleep), not only named
 			if (n.Def->Height * n.Scale < 0.3f) continue;   // the ground's dressing (earth, cobbles, rails) is not looked at
 			if (n.Def->Id == "hito_pillar" && !m_Pillars.empty()) continue;   // its hito's label instead
+			if (n.Def->Id == m_Content.Hand.BedElement) best = 1e9f;   // the bed in the house's site: aimed at, it wins over the house
 			consider(Target::Kind::Static, static_cast<int>(i), n.Position + glm::vec3(0.0f, std::min(n.Def->Height * n.Scale * 0.4f, 1.2f), 0.0f),
 				0.5f * std::max(n.Def->Footprint.x, n.Def->Footprint.y) * n.Scale);
 		}
