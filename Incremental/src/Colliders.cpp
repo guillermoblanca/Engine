@@ -305,7 +305,7 @@ namespace GB::Incremental
 			for (const Placement& p : *in.Placements)
 			{
 				const Element* e = content.FindElement(p.Element);
-				if (!e || hand.FindNode(p.Element)) continue;   // nodes: from the loop, below
+				if (!e || hand.FindNode(p.Element) || hand.FindFurniture(p.Element)) continue;   // nodes and the house's furniture: from the loop, below
 				const std::vector<ColliderShape> shapes = in.Colliders->Of(*e);
 				if (shapes.empty()) continue;
 				const glm::vec3 base(p.X, StandHeight(*e, { p.X, p.Z }, p.Yaw, p.Scale, in.Ground), p.Z);
@@ -348,6 +348,16 @@ namespace GB::Incremental
 		if (const Element* post = content.FindElement(econ.PostElement))
 			for (const PostInstance& p : game.Posts)
 				if (p.Built) AddElementSolids(in.Colliders->Of(*post), { p.At.x, groundAt(p.At), p.At.y }, glm::degrees(p.Yaw), 1.0f, out);
+
+		// the house's big furniture once it stands at its spot (the chest, the table): only the pieces colliders.json names (a rug is walked on)
+		for (const Hands::Furniture& f : hand.FurnitureList)
+		{
+			const Element* e = content.FindElement(f.Id);
+			glm::vec2 at;
+			float yaw = 0.0f;
+			if (e && in.Colliders->Listed(f.Id) && game.FurnitureShown(f.Id) && game.FurnitureSpot(f.Id, at, yaw))
+				AddElementSolids(in.Colliders->Of(*e), { at.x, groundAt(at), at.y }, yaw, 1.0f, out);
+		}
 
 		// the standing and young trees, the veins, the rocks
 		for (const NodeInstance& n : game.Nodes)

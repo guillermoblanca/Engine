@@ -480,12 +480,52 @@ namespace GB::Incremental
 					for (const Json& pt : bj->value("spots", Json::array()))
 						if (pt.is_array() && pt.size() == 2) h.ChargerSpots.push_back({ pt[0].get<float>(), pt[1].get<float>() });
 					if (const auto q = bj->find("queueAt"); q != bj->end() && q->is_array() && q->size() == 2) h.QueueAt = { (*q)[0].get<float>(), (*q)[1].get<float>() };
+					h.StationFloor = bj->value("stationFloor", h.StationFloor);
+					h.StandTop = bj->value("standTop", h.StandTop);
+					h.StandSize = bj->value("standSize", h.StandSize);
+					h.StandSpots = bj->value("standSpots", h.StandSpots);
 				}
 				if (const auto sj = j.find("sleep"); sj != j.end() && sj->is_object())
 				{
 					h.BedElement = sj->value("element", h.BedElement);
 					h.BedAfter = sj->value("after", h.BedAfter);
 					h.SleepFade = sj->value("fade", h.SleepFade);
+					h.NightShare = sj->value("share", h.NightShare);
+					h.NightSharePerComfort = sj->value("sharePerComfort", h.NightSharePerComfort);
+					h.NightCap = sj->value("capSeconds", h.NightCap);
+					h.SleepRecharge = sj->value("recharge", h.SleepRecharge);
+				}
+				if (const auto hj = j.find("house"); hj != j.end() && hj->is_object())
+				{
+					const auto effects = [](const Json& o, std::map<std::string, float>& out)
+					{
+						if (o.is_object())
+							for (const auto& [k, v] : o.items())
+								if (v.is_number()) out[k] = v.get<float>();
+					};
+					for (const Json& rj : hj->value("rooms", Json::array()))
+					{
+						Hands::Room room;
+						room.Id = rj.value("id", "");
+						room.After = rj.value("after", "");
+						room.Later = rj.value("later", "");
+						room.Closed = rj.value("closed", false);
+						if (const auto c = rj.find("complete"); c != rj.end()) effects(*c, room.Complete);
+						for (const Json& fj : rj.value("furniture", Json::array()))
+						{
+							Hands::Furniture f;
+							f.Id = fj.value("id", "");
+							f.Room = room.Id;
+							f.At = fj.value("at", "");
+							f.Replaces = fj.value("replaces", "");
+							f.Cost = fj.value("cost", 0.0);
+							f.Comfort = fj.value("comfort", 0);
+							if (const auto e = fj.find("effects"); e != fj.end()) effects(*e, f.Effects);
+							room.Pieces.push_back(f.Id);
+							h.FurnitureList.push_back(std::move(f));
+						}
+						h.Rooms.push_back(std::move(room));
+					}
 				}
 				if (const auto fj = j.find("flume"); fj != j.end() && fj->is_object())
 				{
@@ -875,8 +915,41 @@ namespace GB::Incremental
 		if (h.BotBattery <= 0.0f || h.BotRecharge <= 0.0f || h.ChargerSlots < 1 || static_cast<int>(h.ChargerSpots.size()) < h.ChargerSlots || h.SoloCarry <= 0.0f ||
 			h.PickSeconds <= 0.0f || h.SawSeconds <= 0.0f || h.PlanksPerLoad < 1 || h.StonesPerLoad < 1)
 			return "hands.json: helpers need a battery, a recharge, charger slots with their spots, the solo factor, pick and saw seconds and the loads";
-		if (!FindElement(h.LogPile) || !FindElement(h.PlankPile) || !FindElement(h.BedElement) || !Econ.FindGoal(h.BedAfter))
+		if (!FindElement(h.LogPile) || !FindElement(h.PlankPile) || !FindElement(h.BedElement) || (!h.BedAfter.empty() && !Econ.FindGoal(h.BedAfter)))
 			return "hands.json: helpers name unknown piles, or sleep an unknown bed or goal";
+		if (h.NightShare < 0.0f || h.NightSharePerComfort < 0.0f || h.NightCap <= 0.0f) return "hands.json: sleep needs a share, a share per comfort and its cap seconds";
+		{
+			// the house's rooms and furniture: known phases, a spot for every piece (its own placement, or the one it is at), coins only, the
+			// effects the stats know; the night's share at most 30 % with every piece bought (propuesta-casa-y-dormir.md 4.5 point 9)
+			static const std::set<std::string> known{ "load", "walk", "botSpeed", "restShare", "restCap", "botRecharge", "battery", "dishes", "dishSeconds", "buffPower", "cropSale" };
+			std::set<std::string> ids;
+			float share = h.NightShare;
+			for (const Hands::Room& r : h.Rooms)
+			{
+				if (r.Id.empty() || (!r.After.empty() && !Econ.FindGoal(r.After))) return "hands.json: house room '" + r.Id + "' needs an id and a known goal (after)";
+				if (r.Closed && r.Later.empty()) return "hands.json: house room " + r.Id + " is closed and needs its later";
+				for (const auto& [k, v] : r.Complete) if (!known.count(k)) return "hands.json: house room " + r.Id + " completes an unknown stat " + k;
+				if (!r.Closed) for (const auto& [k, v] : r.Complete) if (k == "restShare") share += v;
+			}
+			for (const Hands::Furniture& f : h.FurnitureList)
+			{
+				if (f.Id.empty() || !ids.insert(f.Id).second || !FindElement(f.Id)) return "hands.json: house furniture '" + f.Id + "' needs a unique id that is an element";
+				if (f.Cost < 0.0 || f.Comfort < 0) return "hands.json: house furniture " + f.Id + " needs a cost and a comfort of 0 or more";
+				for (const auto& [k, v] : f.Effects) if (!known.count(k)) return "hands.json: house furniture " + f.Id + " has an unknown stat " + k;
+				if (!f.Replaces.empty() && !h.FindFurniture(f.Replaces)) return "hands.json: house furniture " + f.Id + " replaces an unknown piece " + f.Replaces;
+				const std::string spot = f.At.empty() ? f.Id : f.At;
+				bool placed = false;
+				for (const Placement& p : Layout) placed |= p.Element == spot;
+				if (!placed) return "hands.json: house furniture " + f.Id + " has no spot (no placement of " + spot + " in layout.json)";
+				const Hands::Room* room = h.FindRoom(f.Room);
+				if (room && !room->Closed)
+				{
+					share += h.NightSharePerComfort * static_cast<float>(f.Comfort);
+					if (const auto it = f.Effects.find("restShare"); it != f.Effects.end()) share += it->second;
+				}
+			}
+			if (share > 0.30f + 1e-4f) return "hands.json: the night's share reaches " + std::to_string(share) + " with every piece (at most 0.30)";
+		}
 		for (const Hands::Recipe& r : h.AutoRecipes)
 			if (r.Levels < 0 || (r.Levels > 0 && (r.LevelCost <= 0.0 || r.LevelGrowth < 1.0 || r.PerLevel < 1)))
 				return "hands.json: auto recipe of " + r.Goal + " has wrong levels";

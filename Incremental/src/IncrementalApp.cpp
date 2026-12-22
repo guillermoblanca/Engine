@@ -22,6 +22,9 @@
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 //        [--nohud] (everything but the HUD: the overhead captures of the map)
+//        [--new] (a new game: the saved one is not read, and the next save replaces it)
+//        [--save=file.json] (another save file; the default is %APPDATA%/GB/incremental/save.json, Save.h. The captures (--hidden, --state,
+//        --element, --cam, --blockout, --nohud, --stress) neither read nor write a game unless --save is given; --state never)
 // Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use (on the bed: sleep), Tab upgrades and
 // automation, Esc pause (Q quits).
 #include "GB.h"
@@ -38,6 +41,7 @@
 #include "IslandShape.h"
 #include "JuiceFx.h"
 #include "Lang.h"
+#include "Save.h"
 #include "Sfx.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -48,6 +52,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -120,7 +125,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito } What = Kind::None;
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture } What = Kind::None;   // Furniture: Index into hands.json house furniture
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 	};
@@ -252,13 +257,9 @@ public:
 		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
-		m_SeenOpened = m_Game.HitosOpened;
-		m_CoinsSeen = m_Game.Count("coin");
-		m_CoinsShown = m_CoinsSeen;
-		m_LoadPrev = CarriedPieces();
-		for (const NodeInstance& n : m_Game.Nodes) m_PrevStates.push_back(n.State);
-		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
-			if (m_Game.Sites[i].Built) m_SeenBuilt.insert(static_cast<int>(i));
+		OpenSave(options);
+		ApplyControllerSettings();
+		ResetTracking();
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -275,6 +276,7 @@ public:
 				ambient.Volume = 0.25f;
 				m_Audio->Play("birds", ambient);
 				for (const std::string& id : Sfx::Ids()) m_Sfx[id] = Sfx::Make(id);
+				if (!m_SettingsPath.empty()) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);   // the remembered volume
 			}
 		}
 		if (const std::string dump = options.GetValue("sfxdump"); !dump.empty())
@@ -308,6 +310,8 @@ public:
 			SetCursorCaptured(true);
 	}
 
+	~IncrementalApp() override { SaveNow(); }
+
 protected:
 	void OnUpdate(float dt) override
 	{
@@ -327,11 +331,12 @@ protected:
 		m_EscWasDown = esc;
 		if (m_Paused)
 		{
-			if (input.IsKeyDown(Key::Q)) Close();
+			if (input.IsKeyDown(Key::Q) && !m_ConfirmNew) { SaveNow(); Close(); }
 			// T: the camera shake, 100 %, 50 %, off (accessibility)
 			const bool t = input.IsKeyDown(Key::T);
-			if (t && !m_TWasDown) m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f;
+			if (t && !m_TWasDown) { m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f; StoreSettings(); }
 			m_TWasDown = t;
+			UpdatePauseSave(input);
 			return;
 		}
 		const bool tab = input.IsKeyDown(Key::Tab);
@@ -385,7 +390,8 @@ protected:
 		}
 		m_EWasDown = e;
 		m_BWasDown = b;
-		if (BuiltCount() > sitesBuilt) OnBuilt();
+		if (BuiltCount() > sitesBuilt) { OnBuilt(); SaveNow(); }
+		if (!m_SavePath.empty() && (m_SaveTimer += dt) >= m_Content.Econ.AutosaveSeconds) SaveNow();
 		// a hito's work: stone thuds while it goes on; when it ends, what it opened
 		bool working = false;
 		for (const HitoInstance& h : m_Game.Hitos) working |= h.Paid && !h.Open;
@@ -439,6 +445,7 @@ protected:
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
 			if (m_Paused) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
+			DrawSaveUi(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
 	}
@@ -508,6 +515,7 @@ private:
 		if (m_Content.Hand.FindNode(element) || element == "log_pile" || element == "plank_pile" || element == m_Content.Econ.SaleElement) return true;
 		if (m_Content.Econ.FindStall(element)) return true;
 		if (element == m_Content.Econ.PostElement) return true;   // the small chargers: drawn from the game's state
+		if (m_Content.Hand.FindFurniture(element)) return true;   // the house's furniture: at its spot once bought (UpdateSceneObjects)
 		for (const Goal& g : m_Content.Econ.Goals) if (g.Unlocks == element || g.Replaces == element) return true;
 		return false;
 	}
@@ -619,6 +627,13 @@ private:
 				++placed;
 				continue;
 			}
+			if (m_Solo.empty() && p.Element == m_Content.Hand.BedElement && !m_Content.Hand.FurnitureList.empty())
+			{
+				// the bed's placement: aimed at and slept in; what stands there is the house's furniture at its spot (the pallet, the straw bed)
+				m_Placed.push_back({ e, pos, p.Scale });
+				++placed;
+				continue;
+			}
 			const glm::mat4 world = ElementMatrix(pos, p.Yaw, p.Scale);
 			for (const ElementPart& part : e->Parts)
 			{
@@ -633,6 +648,7 @@ private:
 					GB_CLIENT_WARN("Incremental: model '{}' of {} is not in visuals_incremental.json", part.Model, e->Id);
 			}
 			m_Placed.push_back({ e, pos, p.Scale });
+			if (p.Element == m_Content.Hand.BotHome) m_StationBase = pos.y;
 			++placed;
 		}
 		for (PassPiece& piece : m_PassPieces)
@@ -811,8 +827,55 @@ private:
 				if (g.Posts[pi].Built) std::printf("%s: post %s at plan %.1f %.1f, %d busy\n", state.c_str(), g.Posts[pi].Def->Id.c_str(), g.Posts[pi].At.x, -g.Posts[pi].At.y, g.ChargerBusy(static_cast<int>(pi) + 1));
 			if (state == "sleep")
 			{
+				// (some of it sold by you at the box: the summary says who sold what; the night pays its share of it all)
+				g.Stock["plank"] += 40;
+				for (int k = 0; k < 4; ++k) g.Sell();
 				m_SleepSummary = g.Sleep();
 				m_SleepAt = m_Time - m_Content.Hand.SleepFade - 0.5f;
+			}
+		}
+		else if (state == "house_spots" || state == "house_furn" || state == "house_buy" || state == "house_shed" || state == "house_tab")
+		{
+			// the house that fills up (propuesta-casa-y-dormir.md 4.1): house_spots, F1 just built, the bedroom's spots empty (the straw bed free);
+			// house_furn, the bedroom complete; house_buy, the shutters just bought and the chest's spot looked at with its price and gain;
+			// house_shed, F3 with the workshop's pieces bought; house_tab, F3 built and the bedroom full, the panel's House tab open. A fixed camera inside the house (its frame: world yaw 0, the door at local z 3)
+			const std::string upTo = state == "house_shed" || state == "house_tab" ? "house3" : "house1";
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == upTo) break;
+			}
+			g.Owned.insert("axe");
+			g.ToolId = "axe";
+			g.CoinsEarned = 5000;
+			g.Stock["coin"] = state == "house_buy" ? 2600 : 900;
+			if (state == "house_furn" || state == "house_shed" || state == "house_tab")
+				for (const char* id : { "furn_chest", "furn_shutters", "furn_rug" }) g.Furniture.insert(id);
+			if (state == "house_shed") { g.Furniture.insert("furn_springs"); g.Furniture.insert("furn_oilcan"); }
+			if (state == "house_buy") BuyPiece("furn_shutters");
+			if (state == "house_tab") { g.Stock["coin"] = 31000; m_Panel = true; m_PanelTab = 2; }
+			// five minutes since the last sleep, 6 K coins earned in them: the night's line on the HUD has its coins and its bar
+			g.Clock = 300.0f;
+			g.NightBase = 6000.0;
+			const SiteInstance* house = SiteOf("house_f1");
+			const glm::vec2 h = house ? house->At : glm::vec2(-11.0f, -35.0f);
+			// the camera: from by the door toward the bed (spots, furniture), at the chest's spot (buy), before the shed (F3)
+			glm::vec2 eye = h + glm::vec2(-0.4f, 1.9f), look = h + glm::vec2(-2.4f, 0.3f);   // (on the rug's spot, within reach: its label)
+			float lookY = 0.0f;
+			if (state == "house_buy") { eye = h + glm::vec2(-0.1f, -0.7f); look = h + glm::vec2(-1.9f, -2.4f); lookY = 0.33f; }
+			if (state == "house_shed") { eye = h + glm::vec2(4.9f, 3.4f); look = h + glm::vec2(3.8f, 1.3f); lookY = 0.7f; }
+			m_ShadowCenter = glm::vec3(h.x, GroundAt(h), h.y);
+			// (a --cam given wins: other views of the interior; the house's ground is logged to aim it)
+			GB_CLIENT_INFO("Incremental: {}: the house's centre at world {:.2f}, {:.2f}, its ground {:.2f}", state, h.x, h.y, GroundAt(h));
+			if (!m_FixedCamera)
+			{
+				m_FixedCamera = true;
+				m_FixedPos = { eye.x, GroundAt(eye) + kEyeHeight, eye.y };
+				const glm::vec2 view = look - eye;
+				m_Yaw = std::atan2(-view.x, -view.y);
+				m_Pitch = std::atan2(GroundAt(look) + lookY - m_FixedPos.y, glm::length(view));
 			}
 		}
 		else if (state == "house3")
@@ -1164,6 +1227,24 @@ private:
 
 	// The automatons by trade where they are, each in its trade's colours (economy.json bots: their element); what they carry on their back
 	// (a log, a stone, planks); a little bob while they walk, a sway while they work; still while they wait at the charger.
+	// Where an automaton's feet are: the ground, or on the station's floor and its charging stands (hands.json helpers stands: they were drawn
+	// sunk into them), over the station's own base (StandHeight), not the ground at the bot
+	float BotFloor(const Bot& b) const
+	{
+		const float ground = GroundAt(b.At);
+		const Hands& h = m_Content.Hand;
+		if (!m_StationBase) return ground;
+		const glm::vec2 d = b.At - m_Game.StationAt;
+		const float c = std::cos(m_Game.StationYaw), s = std::sin(m_Game.StationYaw);
+		const glm::vec2 local(c * d.x - s * d.y, s * d.x + c * d.y);   // (the inverse of the station's yaw about +Y)
+		const Element* st = m_Content.FindElement(h.BotHome);
+		if (!st || std::abs(local.x) > 0.5f * st->Footprint.x || std::abs(local.y) > 0.5f * st->Footprint.y) return ground;
+		float top = h.StationFloor;
+		for (size_t k = 0; k < h.ChargerSpots.size() && k < h.StandSpots; ++k)
+			if (std::abs(local.x - h.ChargerSpots[k].x) <= 0.5f * h.StandSize && std::abs(local.y - h.ChargerSpots[k].y) <= 0.5f * h.StandSize) top = h.StandTop;
+		return std::max(ground, *m_StationBase + top);
+	}
+
 	void AddBots()
 	{
 		for (size_t i = 0; i < m_Game.Bots.size(); ++i)
@@ -1171,7 +1252,7 @@ private:
 			const Bot& b = m_Game.Bots[i];
 			const bool still = b.Task == BotTask::Queue || b.Task == BotTask::Charge || (b.Task == BotTask::Wait && b.Route.empty());
 			const float bob = still ? 0.0f : 0.05f * std::abs(std::sin(m_Game.Clock * 7.0f + static_cast<float>(i)));
-			glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.At.x, GroundAt(b.At) + bob, b.At.y));
+			glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.At.x, BotFloor(b) + bob, b.At.y));
 			m = glm::rotate(m, b.Yaw, glm::vec3(0, 1, 0));
 			if (b.Working && !still) m = glm::rotate(m, 0.15f * std::sin(m_Game.Clock * 12.0f), glm::vec3(1, 0, 0));
 			const Economy::BotKind* kind = m_Content.Econ.FindBotKind(b.Kind);
@@ -1187,6 +1268,41 @@ private:
 				else AddElement("plank_pile", glm::scale(back, glm::vec3(0.35f)));
 				break;
 			}
+		}
+	}
+
+	// The house's furniture (propuesta-casa-y-dormir.md 4.1): each piece owned at its spot (it pops in when bought), and an open room's empty
+	// spots as a chalk outline at the piece's footprint (the closed kitchen's too once F2 stands: it comes with the garden).
+	void AddFurniture()
+	{
+		const Hands& h = m_Content.Hand;
+		// from F1 on the house has a floor of its own (and the F3 shed its boards), 3 cm over the house's base (the walls' models,
+		// inchouse.py floor): the pieces stand on it, not on the ground under each one's centre; the ruin's pallet lies on the ground
+		constexpr float kHouseFloor = 0.03f;
+		const SiteInstance* floorPhase = SiteOf("house_f1");
+		const bool floored = floorPhase && floorPhase->Built;
+		const float floorY = floored ? GroundAt(floorPhase->At) + kHouseFloor : 0.0f;
+		for (const Hands::Furniture& f : h.FurnitureList)
+		{
+			glm::vec2 at;
+			float yaw = 0.0f;
+			const Element* e = m_Content.FindElement(f.Id);
+			const Hands::Room* room = h.FindRoom(f.Room);
+			if (!e || !room || !m_Game.FurnitureSpot(f.Id, at, yaw)) continue;
+			const glm::vec3 base(at.x, floored ? floorY : GroundAt(at), at.y);
+			if (m_Game.FurnitureShown(f.Id))
+			{
+				glm::vec3 pulse(1.0f);
+				if (const auto it = m_FurnPulse.find(f.Id); it != m_FurnPulse.end() && it->second < 1.2f)
+				{
+					const float a = it->second, k = std::exp(-a * 5.0f) * std::sin(a * 2.0f * kPi * 2.4f);
+					pulse = { 1.0f + 0.08f * k, 1.0f + 0.16f * k, 1.0f + 0.08f * k };
+				}
+				AddElement(*e, glm::scale(ElementMatrix(base, yaw, 1.0f), pulse), -1.0f, true);
+				continue;
+			}
+			if (m_Game.HasFurniture(f.Id) || !m_Game.GateOpen(room->After) || !f.At.empty()) continue;   // (the bed's spot always has its bed)
+			AddElement("furn_spot", glm::scale(ElementMatrix(base + glm::vec3(0.0f, 0.01f, 0.0f), yaw, 1.0f), glm::vec3(e->Footprint.x, 1.0f, e->Footprint.y)));
 		}
 	}
 
@@ -1357,6 +1473,7 @@ private:
 		AddPasses();
 		AddFlume();
 		AddBots();
+		AddFurniture();
 		for (const PostInstance& p : m_Game.Posts)
 		{
 			// the small chargers by the works: built once bought, their stakes while they can be bought
@@ -1764,6 +1881,21 @@ private:
 			consider(Target::Kind::Static, static_cast<int>(i), n.Position + glm::vec3(0.0f, std::min(n.Def->Height * n.Scale * 0.4f, 1.2f), 0.0f),
 				0.5f * std::max(n.Def->Footprint.x, n.Def->Footprint.y) * n.Scale);
 		}
+		// the house's furniture spots (bought or empty) of the rooms whose phase stands: inside the house they win over its site (whose E would
+		// deliver to the next phase), like the bed; the pallet and the straw bed are the bed's
+		const Hands& hands = m_Content.Hand;
+		for (size_t i = 0; i < hands.FurnitureList.size(); ++i)
+		{
+			const Hands::Furniture& f = hands.FurnitureList[i];
+			const Hands::Room* room = hands.FindRoom(f.Room);
+			const Element* e = m_Content.FindElement(f.Id);
+			glm::vec2 at;
+			float yaw = 0.0f;
+			if (!f.At.empty() || !room || !e || !m_Game.GateOpen(room->After) || !m_Game.FurnitureSpot(f.Id, at, yaw)) continue;
+			if (m_Target.What == Target::Kind::Site) best = 1e9f;
+			consider(Target::Kind::Furniture, static_cast<int>(i), glm::vec3(at.x, GroundAt(at) + std::clamp(e->Height * 0.6f, 0.3f, 1.5f), at.y),
+				std::max(0.35f, 0.5f * std::max(e->Footprint.x, e->Footprint.y)));
+		}
 	}
 
 	bool OnBuiltSite(Target t, const char* element) const
@@ -2008,13 +2140,26 @@ private:
 			}
 			return;
 		}
+		if (t.What == Target::Kind::Furniture)
+		{
+			BuyPiece(m_Content.Hand.FurnitureList[static_cast<size_t>(t.Index)].Id);
+			return;
+		}
 		if (t.What == Target::Kind::Static && m_Placed[static_cast<size_t>(t.Index)].Def->Id == m_Content.Hand.BedElement)
 		{
-			// sleeping (decisiones 2026-12-22 9): a fade, the day's summary, every automaton recharged; the world goes on (no pause, no wait)
+			// sleeping (propuesta-casa-y-dormir.md 4.2): a fade, the day's summary and the night paid, the coins jumping off the bed; the world
+			// goes on (no pause, no wait); the automatons are not recharged (decisiones 2026-12-22 23)
 			if (!g.CanSleep() || m_Time - m_SleepAt < m_Content.Hand.SleepFade) return;
 			m_SleepSummary = g.Sleep();
 			m_SleepAt = m_Time;
 			PlaySfx("ui", 0.5f, 0.0f);
+			if (m_SleepSummary.Night > 0)
+			{
+				m_Fx.Coins(m_Placed[static_cast<size_t>(t.Index)].Position + glm::vec3(0.0f, 0.8f, 0.0f), static_cast<int>(std::min<long long>(m_SleepSummary.Night, 1000000)));
+				PlaySfx("coins", 0.6f);
+				m_CoinPulse = 1.0f;
+			}
+			SaveNow();
 			return;
 		}
 		if (t.What == Target::Kind::Hito)
@@ -2095,6 +2240,80 @@ private:
 		PlaySfx("built", 0.7f, 0.0f);
 	}
 
+	// A piece of the house's furniture bought (at its spot or in the House tab): it pops in at its spot, and what it gives floats up.
+	bool BuyPiece(const std::string& id)
+	{
+		const std::string gain = FurnitureGain(id);
+		const std::string room = m_Content.Hand.FindFurniture(id) ? m_Content.Hand.FindFurniture(id)->Room : std::string();
+		const bool wasComplete = m_Game.RoomComplete(room);
+		if (!m_Game.BuyFurniture(id)) return false;
+		m_FurnPulse[id] = 0.0f;
+		AddFloater(UpperFirst(FurnitureName(id)) + (gain.empty() ? "" : ": " + gain), Rgba(255, 220, 140), true);
+		if (!wasComplete && m_Game.RoomComplete(room))
+			AddFloater(m_Lang.Text("{0} complete: {1}", UpperFirst(m_Lang.Name("room", room, room)), EffectsText(m_Content.Hand.FindRoom(room)->Complete)), Rgba(240, 200, 90), true);
+		OnBought();
+		return true;
+	}
+
+	std::string FurnitureName(const std::string& id) const { return m_Lang.Name("furniture", id, id); }
+
+	// A piece's or a room's effects as words ("+2 load, +3 pp of the night's share"; the comfort apart).
+	std::string EffectsText(const std::map<std::string, float>& effects, int comfort = 0) const
+	{
+		std::string out;
+		const auto add = [&](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
+		for (const auto& [k, v] : effects)
+		{
+			if (k == "load") add(m_Lang.Text("+{0} load", m_Lang.Num(v, 0)));
+			else if (k == "walk") add(m_Lang.Text("+{0} % walking and running", PctFine(v)));
+			else if (k == "botSpeed") add(m_Lang.Text("+{0} % the automatons' speed", PctFine(v)));
+			else if (k == "restShare") add(m_Lang.Text("+{0} pp of the night's share", PctFine(v)));
+			else if (k == "restCap") add(m_Lang.Text("+{0} min of the night's cap", m_Lang.Num(v / 60.0f, 0)));
+			else if (k == "botRecharge") add(m_Lang.Text("the automatons charge in {0} s", m_Lang.Num(v, 0)));
+			else if (k == "battery") add(m_Lang.Text("+{0} s of battery", m_Lang.Num(v, 0)));
+		}
+		if (comfort > 0) add(m_Lang.Text("+{0} comfort", comfort));
+		return out;
+	}
+
+	// What buying a piece changes, in numbers ("load 6 -> 8; the night's share 10 % -> 13 %"): Game::StatsWithFurniture against now.
+	std::string FurnitureGain(const std::string& id) const
+	{
+		const HandStats now = m_Game.Stats(), next = m_Game.StatsWithFurniture(id);
+		std::string out;
+		const auto add = [&](const std::string& s) { out += (out.empty() ? "" : "; ") + s; };
+		if (next.Load != now.Load) add(m_Lang.Text("load {0} -> {1}", now.Load, next.Load));
+		if (std::fabs(next.Walk - now.Walk) > 1e-3f) add(m_Lang.Text("walking {0} -> {1} m/s", m_Lang.Num(now.Walk, 2), m_Lang.Num(next.Walk, 2)));
+		if (std::fabs(next.NightShare - now.NightShare) > 1e-4f) add(m_Lang.Text("the night's share {0} % -> {1} %", PctFine(now.NightShare), PctFine(next.NightShare)));
+		if (std::fabs(next.NightCap - now.NightCap) > 0.5f) add(m_Lang.Text("the night's cap {0} -> {1} min", m_Lang.Num(now.NightCap / 60.0f, 0), m_Lang.Num(next.NightCap / 60.0f, 0)));
+		if (std::fabs(next.BotRecharge - now.BotRecharge) > 0.05f) add(m_Lang.Text("the automatons' charge {0} -> {1} s", m_Lang.Num(now.BotRecharge, 1), m_Lang.Num(next.BotRecharge, 1)));
+		if (std::fabs(next.BotSpeed - now.BotSpeed) > 1e-3f) add(m_Lang.Text("the automatons {0} -> {1} m/s", m_Lang.Num(now.BotSpeed, 2), m_Lang.Num(next.BotSpeed, 2)));
+		if (std::fabs(next.BotBattery - now.BotBattery) > 0.5f) add(m_Lang.Text("battery {0} -> {1} s", m_Lang.Num(now.BotBattery, 0), m_Lang.Num(next.BotBattery, 0)));
+		if (next.Comfort != now.Comfort) add(m_Lang.Text("comfort {0} -> {1}", now.Comfort, next.Comfort));
+		return out;
+	}
+
+	// A piece's state as its spot and the House tab say it: what it gives once yours, its price and gain, or what it waits for.
+	std::string FurnitureAction(const std::string& id) const
+	{
+		const FurnitureOffer o = m_Game.OfferFurniture(id);
+		if (!o.Def) return "";
+		if (o.Owned) return EffectsText(o.Def->Effects, o.Def->Comfort);
+		if (o.Room && o.Room->Closed) return m_Lang.Text(o.Room->Later.c_str());
+		if (!o.Gate.empty()) return m_Lang.Text("Comes with {0}", m_Lang.Name("goal", o.Gate, o.Gate));
+		const std::string price = Big(o.Cost) + " " + ResourceName("coin", 2), gain = FurnitureGain(id);
+		if (o.Affordable) return m_Lang.Text("[E] buy: {0}", price) + (gain.empty() ? "" : " - " + gain);
+		return price + "  " + m_Lang.Text("({0} more)", Big(o.Cost - m_Game.Count("coin"))) + (gain.empty() ? "" : " - " + gain);
+	}
+
+	// The piece standing at the bed's spot (the pallet, then the straw bed) for the bed's label.
+	std::string BedName() const
+	{
+		for (const Hands::Furniture& f : m_Content.Hand.FurnitureList)
+			if (f.At == m_Content.Hand.BedElement && m_Game.FurnitureShown(f.Id)) return UpperFirst(FurnitureName(f.Id));
+		return ElementName(m_Content.Hand.BedElement);
+	}
+
 	// A purchase (a node of the tree, an automaton, a tool made, a level of the wheel): its chime and the coins line's pulse.
 	void OnBought()
 	{
@@ -2145,6 +2364,11 @@ private:
 		{
 			it->second += dt;
 			it = it->second > 1.2f ? m_BuiltPulse.erase(it) : std::next(it);
+		}
+		for (auto it = m_FurnPulse.begin(); it != m_FurnPulse.end();)
+		{
+			it->second += dt;
+			it = it->second > 1.2f ? m_FurnPulse.erase(it) : std::next(it);
 		}
 		m_BannerAge += dt;
 		// the coins line rolls toward the count (a sale counts up, a purchase down) and shows the change beside it
@@ -2442,6 +2666,9 @@ private:
 		}
 		if (nodes > 0) list += (list.empty() ? "" : ", ") + m_Lang.Text("{0} nodes of the tree", nodes);
 		if (levels > 0) list += (list.empty() ? "" : ", ") + m_Lang.Text("levels 3 and 4 of {0} caps", levels);
+		for (const Hands::Room& room : m_Content.Hand.Rooms)
+			if (room.After == goal.Id && !room.Closed)
+				list += (list.empty() ? "" : ", ") + m_Lang.Text("the {0}: {1} spots for furniture", LowerFirst(m_Lang.Name("room", room.Id, room.Id)), static_cast<int>(room.Pieces.size()));
 		std::string out = list.empty() ? "" : m_Lang.Text("Opens: {0}", list);
 		// what it opens that is not in the game yet
 		std::string later;
@@ -2740,12 +2967,29 @@ private:
 			}
 			return;
 		}
+		if (t.What == Target::Kind::Furniture)
+		{
+			const std::string& id = m_Content.Hand.FurnitureList[static_cast<size_t>(t.Index)].Id;
+			name = UpperFirst(FurnitureName(id));
+			if (!g.HasFurniture(id)) name += " - " + m_Lang.Text("empty spot");
+			action = FurnitureAction(id);
+			return;
+		}
 		if (t.What == Target::Kind::Static)
 		{
 			name = ElementName(m_Placed[static_cast<size_t>(t.Index)].Def->Id);
 			if (m_Placed[static_cast<size_t>(t.Index)].Def->Id == m_Content.Hand.BedElement)
-				action = g.CanSleep() ? m_Lang.Text("[E] sleep: the day ends, every automaton recharged")
-					: m_Lang.Text("Comes with {0}", m_Lang.Name("goal", m_Content.Hand.BedAfter, m_Content.Hand.BedAfter));
+			{
+				// the night (propuesta-casa-y-dormir.md 4.2): what sleeping pays now, how full its time is and its cap
+				name = BedName();
+				const HandStats s = g.Stats();
+				const long long night = g.NightValue();
+				if (!g.CanSleep()) action = m_Lang.Text("Comes with {0}", m_Lang.Name("goal", m_Content.Hand.BedAfter, m_Content.Hand.BedAfter));
+				else if (night <= 0) action = m_Lang.Text("[E] sleep: the night is empty (earn coins and come back)");
+				else action = m_Lang.Text("[E] sleep: the night leaves you +{0}", Big(static_cast<double>(night))) + "  " +
+					m_Lang.Text("({0} % of the earnings, {1} of its {2} min)", PctFine(s.NightShare), g.NightFull() ? m_Lang.Text("full") : PctFine(g.NightFill()) + " %",
+						m_Lang.Num(s.NightCap / 60.0f, 0));
+			}
 		}
 	}
 
@@ -2882,6 +3126,9 @@ private:
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
 		lines.push_back(m_Lang.Text("Coins") + "   " + Big(static_cast<double>(std::llround(m_CoinsShown))));   // rolling toward the count
+		// the night's pot (propuesta-casa-y-dormir.md 4.2): beside the coins, its coins and a bar of its time; full, it glows and says so
+		const bool nightFull = g.NightFull() && g.NightValue() > 0;
+		lines.push_back(m_Lang.Text("Night") + "   +" + Big(static_cast<double>(g.NightValue())) + (nightFull ? "   " + m_Lang.Text("full: sleep at home") : ""));
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
@@ -2899,7 +3146,15 @@ private:
 				dl->AddRectFilled({ a.x - grow, a.y - grow }, { b.x + grow, b.y + grow }, Rgba(217, 168, 60, static_cast<int>(70.0f * k)), 7.0f * s);
 				dl->AddRect({ a.x - grow, a.y - grow }, { b.x + grow, b.y + grow }, Rgba(255, 215, 100, static_cast<int>(200.0f * k)), 7.0f * s, 0, 2.0f * s);
 			}
-			dl->AddText({ 24.0f * s, y }, i == 0 ? (m_CoinPulse > 0.0f ? Rgba(255, 226, 130) : Rgba(240, 200, 90)) : text, lines[i].c_str());
+			if (i == 1)
+			{
+				// the night's bar along the bottom of its box: its time since the last sleep, up to its cap
+				const float fill = g.NightFill(), glow = nightFull ? 0.5f + 0.5f * std::sin(m_Time * 4.0f) : 0.0f;
+				dl->AddRectFilled({ a.x + 4.0f * s, b.y - 4.0f * s }, { b.x - 4.0f * s, b.y - 2.0f * s }, Rgba(255, 255, 255, 40));
+				dl->AddRectFilled({ a.x + 4.0f * s, b.y - 4.0f * s }, { a.x + 4.0f * s + (b.x - a.x - 8.0f * s) * fill, b.y - 2.0f * s }, Rgba(150, 170, 235, 220));
+				if (nightFull) dl->AddRect(a, b, Rgba(170, 190, 255, static_cast<int>(90.0f + 140.0f * glow)), 5.0f * s, 0, 2.0f * s);
+			}
+			dl->AddText({ 24.0f * s, y }, i == 0 ? (m_CoinPulse > 0.0f ? Rgba(255, 226, 130) : Rgba(240, 200, 90)) : i == 1 ? Rgba(180, 196, 245) : text, lines[i].c_str());
 			if (i == 0 && m_CoinDelta != 0 && m_CoinDeltaAge < 1.6f)
 			{
 				// the change beside the line: "+N" in gold (a sale), "-N" in terracotta (a purchase), sliding out and fading
@@ -3363,7 +3618,7 @@ private:
 		ImGui::SetCursorPos({ pad, pad });
 		ImGui::TextUnformatted(m_Lang.Text("Climbing (hands.json controller)").c_str());
 		Hands::ControllerDef& c = m_Content.Hand.Controller;
-		bool changed = false;
+		bool changed = false, released = false;
 		auto slider = [&](const char* label, const char* id, float* v, float lo, float hi, const char* format)
 		{
 			ImGui::SetCursorPosX(pad);
@@ -3371,6 +3626,7 @@ private:
 			ImGui::SetCursorPosX(pad);
 			ImGui::PushItemWidth(pw - 2.0f * pad);
 			changed |= ImGui::SliderFloat(id, v, lo, hi, format);
+			released |= ImGui::IsItemDeactivatedAfterEdit();
 			ImGui::PopItemWidth();
 		};
 		slider("Step (m)", "##step", &c.StepHeight, 0.1f, 1.0f, "%.2f");
@@ -3383,6 +3639,14 @@ private:
 		{
 			PlayerBody(m_Player.Config, c, m_Solo.empty());
 			m_ClimbSaved.clear();
+		}
+		if (released && !m_SettingsPath.empty())   // remembered in settings.json (Settings.Controller) when a slider is let go
+		{
+			m_Settings.Controller["stepHeight"] = c.StepHeight;
+			m_Settings.Controller["jumpStepHeight"] = c.JumpStepHeight;
+			m_Settings.Controller["maxSlope"] = c.MaxSlope;
+			m_Settings.Controller["jumpSpeed"] = c.JumpSpeed;
+			StoreSettings();
 		}
 		// what the jump reaches: the feet's rise and 0.3 m more (CharacterController), capped by the jump step
 		const float rise = c.JumpSpeed * c.JumpSpeed / (2.0f * m_Player.Config.Gravity);
@@ -3727,7 +3991,318 @@ private:
 		}
 	}
 
+	// The House tab (propuesta-casa-y-dormir.md 4.1): the night's pot on top, then a column per room (its phase, its complete bonus) with a row
+	// per piece: its name, what it gives in numbers and its price; a click on a row that can be bought buys it (it stands at its spot).
+	void DrawHouse(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
+	{
+		const Hands& hands = m_Content.Hand;
+		const Game& g = m_Game;
+		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), green = Rgba(140, 214, 110), red = Rgba(230, 120, 90), night = Rgba(180, 196, 245);
+		ImFont* font = ImGui::GetFont();
+		const float small = font->FontSize * 0.86f;
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const auto inside = [&](ImVec2 p, ImVec2 q) { return mouse.x >= p.x && mouse.x <= q.x && mouse.y >= p.y && mouse.y <= q.y; };
+		// the night
+		const HandStats st = g.Stats();
+		const std::string line = m_Lang.Text("The night: +{0} now - {1} % of what you earn in the {2} min after you sleep - comfort {3}", Big(static_cast<double>(g.NightValue())),
+			PctFine(st.NightShare), m_Lang.Num(st.NightCap / 60.0f, 0), st.Comfort);
+		dl->AddText({ a.x, a.y + 4.0f * s }, night, line.c_str());
+		const float barY = a.y + 8.0f * s + font->FontSize;
+		dl->AddRectFilled({ a.x, barY }, { b.x, barY + 4.0f * s }, Rgba(255, 255, 255, 40), 2.0f * s);
+		dl->AddRectFilled({ a.x, barY }, { a.x + (b.x - a.x) * g.NightFill(), barY + 4.0f * s }, Rgba(150, 170, 235, 220), 2.0f * s);
+		// the rooms, side by side
+		const float top = barY + 16.0f * s, gap = 16.0f * s;
+		const float colW = (b.x - a.x - gap * static_cast<float>(hands.Rooms.size() - 1)) / static_cast<float>(std::max<size_t>(hands.Rooms.size(), 1));
+		std::string bought;
+		for (size_t r = 0; r < hands.Rooms.size(); ++r)
+		{
+			const Hands::Room& room = hands.Rooms[r];
+			const float x0 = a.x + static_cast<float>(r) * (colW + gap), x1 = x0 + colW;
+			float y = top;
+			const bool open = g.RoomOpen(room.Id), complete = g.RoomComplete(room.Id);
+			std::string phase = room.After.empty() ? m_Lang.Text("from the start") : m_Lang.Name("goal", room.After, room.After);
+			dl->AddText({ x0, y }, open ? text : dim, UpperFirst(m_Lang.Name("room", room.Id, room.Id)).c_str());
+			y += font->FontSize + 2.0f * s;
+			dl->AddText(font, small, { x0, y }, dim, phase.c_str());
+			y += small + 2.0f * s;
+			std::string state;
+			ImU32 stateColour = dim;
+			if (room.Closed) { state = m_Lang.Text(room.Later.c_str()); stateColour = red; }
+			else if (!open) { state = m_Lang.Text("Comes with {0}", m_Lang.Name("goal", room.After, room.After)); stateColour = red; }
+			else if (!room.Complete.empty()) { state = m_Lang.Text(complete ? "Complete: {0}" : "All its pieces: {0}", EffectsText(room.Complete)); stateColour = complete ? gold : dim; }
+			if (!state.empty())
+			{
+				dl->PushClipRect({ x0, y }, { x1, y + small + 2.0f * s }, true);
+				dl->AddText(font, small, { x0, y }, stateColour, state.c_str());
+				dl->PopClipRect();
+			}
+			y += small + 8.0f * s;
+			for (const std::string& id : room.Pieces)
+			{
+				const FurnitureOffer o = g.OfferFurniture(id);
+				const float rowH = font->FontSize + 2.0f * small + 14.0f * s;
+				const ImVec2 p(x0, y), q(x1, y + rowH);
+				const bool hover = inside(p, q);
+				dl->AddRectFilled(p, q, o.Owned ? Rgba(40, 56, 46, 240) : hover && o.Affordable ? Rgba(46, 58, 68, 245) : Rgba(32, 44, 54, 240), 6.0f * s);
+				if (o.Affordable) dl->AddRect(p, q, Rgba(240, 200, 90, 170 + static_cast<int>(70.0f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f))), 6.0f * s, 0, 2.0f * s);
+				if (const auto it = m_FurnPulse.find(id); it != m_FurnPulse.end())
+					dl->AddRect(p, q, Rgba(255, 250, 240, static_cast<int>(255.0f * std::max(0.0f, 1.0f - it->second / 0.6f))), 6.0f * s, 0, 3.0f * s);
+				dl->PushClipRect(p, q, true);
+				float ty = y + 4.0f * s;
+				dl->AddText({ x0 + 8.0f * s, ty }, o.Open || o.Owned ? text : dim, (UpperFirst(FurnitureName(id)) + (o.Owned ? "  " + m_Lang.Text("(yours)") : "")).c_str());
+				ty += font->FontSize + 1.0f * s;
+				const std::string gives = EffectsText(o.Def->Effects, o.Def->Comfort);
+				dl->AddText(font, small, { x0 + 8.0f * s, ty }, o.Owned || o.Open ? green : dim, (gives.empty() ? m_Lang.Text("for the eye") : gives).c_str());
+				ty += small + 1.0f * s;
+				std::string price;
+				ImU32 pc = dim;
+				if (o.Owned) price = o.Def->Cost <= 0.0 ? m_Lang.Text("free with its room") : "";
+				else if (room.Closed) { price = m_Lang.Text(room.Later.c_str()); pc = red; }
+				else if (!o.Gate.empty()) { price = m_Lang.Text("Comes with {0}", m_Lang.Name("goal", o.Gate, o.Gate)); pc = red; }
+				else if (o.Affordable) { price = m_Lang.Text("Buy: {0}", Big(o.Cost) + " " + ResourceName("coin", 2)); pc = gold; }
+				else price = Big(o.Cost) + " " + ResourceName("coin", 2) + "  " + m_Lang.Text("({0} more)", Big(o.Cost - g.Count("coin")));
+				if (!price.empty()) dl->AddText(font, small, { x0 + 8.0f * s, ty }, pc, price.c_str());
+				dl->PopClipRect();
+				if (hover && o.Affordable && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) bought = id;
+				y += rowH + 6.0f * s;
+			}
+		}
+		if (!bought.empty()) BuyPiece(bought);
+	}
+
 	// The night (decisiones 2026-12-22 9): a fade of hands.json's sleep seconds, then the day's summary for a while; the world goes on under it.
+	// ---- the saved game (Save.h): read at the start, written every autosaveSeconds, when a work is built, after sleeping and on quitting
+	// The captures (hidden, a --state, --element, a fixed camera, the blockout, no HUD, the stress) neither read nor write the player's game
+	// nor settings unless --save names a file; a --state never does.
+	void OpenSave(const GB::LaunchOptions& options)
+	{
+		const std::string saveArg = options.GetValue("save");
+		const bool capture = options.Hidden || !options.GetValue("state").empty() || !m_Solo.empty() || m_Blockout || m_NoHud || m_FixedCamera ||
+			std::atoi(options.GetValue("stress", "0").c_str()) > 0;
+		if (!options.GetValue("state").empty() || (capture && saveArg.empty())) return;
+		if (!capture)
+		{
+			// the remembered settings (--shake on the command line wins)
+			m_SettingsPath = DefaultSettingsPath();
+			std::vector<std::string> warnings;
+			m_Settings = LoadSettings(m_SettingsPath, &warnings);
+			for (const std::string& wmsg : warnings) GB_CLIENT_WARN("Incremental: {}", wmsg);
+			if (options.GetValue("shake").empty()) m_ShakeSetting = m_Settings.Shake;
+		}
+		const std::string path = saveArg.empty() ? DefaultSavePath() : saveArg;
+		if (!options.HasFlag("new"))
+		{
+			LoadResult r = LoadFromFile(path, m_Game);
+			if (r.What == LoadResult::Status::Corrupt)
+			{
+				GB_CLIENT_ERROR("Incremental: the saved game {} {}: a new game", path, r.Error);
+				m_SaveNotice = m_Lang.Text("The saved game was damaged: a copy is kept as save.json.bad, and a new game starts");
+				m_SaveNoticeAt = 0.0f;
+			}
+			else if (r.What == LoadResult::Status::Loaded)
+			{
+				for (const std::string& wmsg : r.Warnings) GB_CLIENT_WARN("Incremental: save: {}", wmsg);
+				const AwaySummary away = ApplyAway(m_Game, r.File, WallClockNow());   // (the marks move up by what was earned away)
+				m_Income = r.File.Income;
+				GB_CLIENT_INFO("Incremental: game {} continued (day {}, {} coins); away {:.0f} s, {:.0f} s counted: +{} coins", path, m_Game.Day,
+					m_Game.Count("coin"), away.AwaySeconds, away.CountedSeconds, away.Coins);
+				if (away.Coins > 0)
+				{
+					m_SaveNotice = m_Lang.Text("While you were away ({0}): +{1} coins from your automatons", AwayText(away.AwaySeconds), Big(static_cast<double>(away.Coins)));
+					m_SaveNoticeAt = 0.0f;
+				}
+				if (r.File.Player.Valid && options.GetValue("at").empty())
+				{
+					m_Yaw = r.File.Player.Yaw;
+					m_Pitch = std::clamp(r.File.Player.Pitch, -1.45f, 1.45f);
+					UpdateObstacles();
+					m_Player.SetPosition(m_World, r.File.Player.Position.x, r.File.Player.Position.z, m_Yaw);
+				}
+				else UpdateObstacles();
+			}
+		}
+		m_SavePath = path;
+		m_SaveTimer = 0.0f;
+	}
+
+	std::string AwayText(double seconds) const
+	{
+		const int minutes = static_cast<int>(seconds / 60.0);
+		if (minutes < 60) return m_Lang.Text("{0} min", std::max(minutes, 1));
+		return m_Lang.Text("{0} h {1} min", minutes / 60, minutes % 60);
+	}
+
+	// What the app follows of the game frame to frame (the celebrations, the counters, the falls), set to the game as it stands: after the
+	// start, a load or a new game, so nothing already there is celebrated again.
+	void ResetTracking()
+	{
+		m_SeenOpened = m_Game.HitosOpened;
+		m_CoinsSeen = m_Game.Count("coin");
+		m_CoinsShown = m_CoinsSeen;
+		m_CoinDelta = 0;
+		m_LoadPrev = CarriedPieces();
+		m_PrevStates.clear();
+		for (const NodeInstance& n : m_Game.Nodes) m_PrevStates.push_back(n.State);
+		m_SeenBuilt.clear();
+		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
+			if (m_Game.Sites[i].Built) m_SeenBuilt.insert(static_cast<int>(i));
+	}
+
+	void SaveNow()
+	{
+		if (m_SavePath.empty() || m_Game.Nodes.empty()) return;
+		m_SaveTimer = 0.0f;
+		m_Income.Mark(m_Game.Clock, m_Game.BotEarned);
+		SaveFile f;
+		f.SavedAt = WallClockNow();
+		f.Player = { true, m_Player.GetPosition(), m_Yaw, m_Pitch };
+		f.Income = m_Income;
+		std::string error;
+		if (SaveToFile(m_SavePath, m_Game, f, &error)) m_SavedAt = m_Time;
+		else GB_CLIENT_WARN("Incremental: the game could not be saved: {}", error);
+	}
+
+	// The climbing the player tuned in the pause (settings.json "controller"), over hands.json's, in the sliders' ranges.
+	void ApplyControllerSettings()
+	{
+		if (m_Settings.Controller.empty()) return;
+		Hands::ControllerDef& c = m_Content.Hand.Controller;
+		const auto take = [&](const char* key, float& v, float lo, float hi)
+		{
+			if (const auto it = m_Settings.Controller.find(key); it != m_Settings.Controller.end() && std::isfinite(it->second)) v = std::clamp(it->second, lo, hi);
+		};
+		take("stepHeight", c.StepHeight, 0.1f, 1.0f);
+		take("jumpStepHeight", c.JumpStepHeight, 0.1f, 2.0f);
+		take("maxSlope", c.MaxSlope, 0.3f, 2.0f);
+		take("jumpSpeed", c.JumpSpeed, 3.0f, Hands::kMaxJumpSpeed);
+		c.JumpStepHeight = std::max(c.JumpStepHeight, c.StepHeight);
+		PlayerBody(m_Player.Config, c, m_Solo.empty());
+		GB_CLIENT_INFO("Incremental: the climbing of settings.json: {}", ControllerLine(c));
+	}
+
+	void StoreSettings()
+	{
+		if (m_SettingsPath.empty()) return;
+		m_Settings.Shake = m_ShakeSetting;
+		if (m_Audio) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);
+		std::string error;
+		if (!SaveSettings(m_SettingsPath, m_Settings, &error)) GB_CLIENT_WARN("Incremental: the settings could not be saved: {}", error);
+	}
+
+	// A new game from the pause (asked again in the pause itself): the island as at the start, the player at the spawn, saved at once.
+	void NewGame()
+	{
+		m_Game.Start(m_Content, m_Placements);
+		m_Income = {};
+		m_Kicks.clear();
+		m_Falls.clear();
+		m_Pending.clear();
+		m_LoadPops.clear();
+		m_BuiltPulse.clear();
+		m_Floaters.clear();
+		m_Damage.clear();
+		m_PerkFlash.clear();
+		m_FurnPulse.clear();
+		m_Banner.clear();
+		m_SleepAt = -100.0f;
+		m_CraftSite = m_Placing = -1;
+		m_Panel = false;
+		const IslandDesc& is = m_Content.Island;
+		m_Yaw = glm::radians(is.SpawnYaw);
+		m_Pitch = glm::radians(-3.0f);
+		const glm::vec2 w = PlanToWorld({ is.SpawnX, is.SpawnY });
+		UpdateObstacles();
+		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
+		ResetTracking();
+		SaveNow();
+		m_SaveNotice = m_Lang.Text("A new game: the island is as it was at the start");
+		m_SaveNoticeAt = m_Time;
+	}
+
+	// The pause's keys for the game: N asks for a new game (Y, S or Enter confirms it, N or Esc not), V the volume.
+	void UpdatePauseSave(const GB::IInputSource& input)
+	{
+		using GB::Key;
+		const bool n = input.IsKeyDown(Key::N), y = input.IsKeyDown(Key::Y) || input.IsKeyDown(Key::S) || input.IsKeyDown(Key::Enter), v = input.IsKeyDown(Key::V);
+		if (m_ConfirmNew)
+		{
+			if (y && !m_YWasDown) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
+			else if (n && !m_NWasDown) m_ConfirmNew = false;
+		}
+		else if (n && !m_NWasDown) m_ConfirmNew = true;
+		if (v && !m_VWasDown && !m_ConfirmNew)
+		{
+			m_Settings.Volume = m_Settings.Volume > 0.875f ? 0.75f : m_Settings.Volume > 0.625f ? 0.5f : m_Settings.Volume > 0.375f ? 0.25f : m_Settings.Volume > 0.125f ? 0.0f : 1.0f;
+			StoreSettings();
+		}
+		m_NWasDown = n;
+		m_YWasDown = y;
+		m_VWasDown = v;
+	}
+
+	// The save's HUD: a quiet "Saved" by the bottom right for a moment after each save; a notice (what was earned while away, a damaged
+	// save, a new game) under the top for 8 s; in the pause, the new game's button and its confirmation (ImGui, never a system dialog).
+	void DrawSaveUi(float w, float h)
+	{
+		const float s = m_UiScale;
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		if (const float since = m_Time - m_SavedAt; since >= 0.0f && since < 2.0f && !m_SavePath.empty())
+		{
+			const int alpha = static_cast<int>(200.0f * std::clamp(std::min(since / 0.2f, (2.0f - since) / 0.6f), 0.0f, 1.0f));
+			const std::string t = m_Lang.Text("Saved");
+			const ImVec2 sz = ImGui::CalcTextSize(t.c_str());
+			dl->AddText({ w - sz.x - 18.0f * s, h - sz.y - 64.0f * s }, Rgba(247, 243, 232, alpha), t.c_str());
+		}
+		if (!m_SaveNotice.empty() && m_SaveNoticeAt >= 0.0f)
+		{
+			const float since = m_Time - m_SaveNoticeAt;
+			if (since > 8.0f) m_SaveNotice.clear();
+			else
+			{
+				const float alpha = std::clamp(std::min(since / 0.3f, (8.0f - since) / 0.8f), 0.0f, 1.0f);
+				const ImVec2 sz = ImGui::CalcTextSize(m_SaveNotice.c_str());
+				const ImVec2 p0((w - sz.x) * 0.5f - 18.0f * s, h * 0.2f), p1((w + sz.x) * 0.5f + 18.0f * s, h * 0.2f + sz.y + 20.0f * s);
+				dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, static_cast<int>(225.0f * alpha)), 8.0f * s);
+				dl->AddRect(p0, p1, Rgba(240, 200, 90, static_cast<int>(150.0f * alpha)), 8.0f * s, 0, 2.0f * s);
+				dl->AddText({ (w - sz.x) * 0.5f, p0.y + 10.0f * s }, Rgba(247, 243, 232, static_cast<int>(240.0f * alpha)), m_SaveNotice.c_str());
+			}
+		}
+		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = false; return; }
+		const std::string volume = m_Lang.Text("V: volume {0}", std::to_string(static_cast<int>(std::lround(m_Settings.Volume * 100.0f))) + " %");
+		// drawn on the foreground list after the pause's veil (DrawHud), so it is not dimmed; the clicks by hand, as the upgrades panel does
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		const auto button = [&](const std::string& label, float cx, float y)
+		{
+			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
+			const ImVec2 a(cx - sz.x * 0.5f - 14.0f * s, y), b(cx + sz.x * 0.5f + 14.0f * s, y + sz.y + 14.0f * s);
+			const bool hover = mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
+			dl->AddRectFilled(a, b, hover ? Rgba(60, 74, 86, 240) : Rgba(30, 40, 50, 230), 6.0f * s);
+			dl->AddRect(a, b, Rgba(240, 200, 90, hover ? 220 : 140), 6.0f * s, 0, 1.5f * s);
+			dl->AddText({ cx - sz.x * 0.5f, y + 7.0f * s }, Rgba(247, 243, 232), label.c_str());
+			return hover && click;
+		};
+		float y = h * 0.56f;   // under the pause's lines, above the tool bar
+		const ImVec2 vs = ImGui::CalcTextSize(volume.c_str());
+		dl->AddText({ (w - vs.x) * 0.5f, y }, Rgba(200, 196, 186), volume.c_str());
+		y += vs.y + 14.0f * s;
+		if (!m_ConfirmNew)
+		{
+			if (button(m_Lang.Text("N: new game"), w * 0.5f, y)) m_ConfirmNew = true;
+		}
+		else
+		{
+			const std::string ask = m_Lang.Text("Start a new game? The island goes back to the start and this game is lost.");
+			const ImVec2 as = ImGui::CalcTextSize(ask.c_str());
+			dl->AddText({ (w - as.x) * 0.5f, y }, Rgba(240, 200, 90), ask.c_str());
+			y += as.y + 12.0f * s;
+			const std::string yes = m_Lang.Text("Y: yes, start again"), no = m_Lang.Text("N: no, keep playing");
+			const float half = 0.5f * std::max(ImGui::CalcTextSize(yes.c_str()).x, ImGui::CalcTextSize(no.c_str()).x) + 30.0f * s;
+			if (button(yes, w * 0.5f - half, y)) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
+			else if (button(no, w * 0.5f + half, y)) m_ConfirmNew = false;
+		}
+	}
+
 	void DrawSleep(float w, float h)
 	{
 		const float since = m_Time - m_SleepAt, fade = std::max(m_Content.Hand.SleepFade, 0.1f);
@@ -3741,14 +4316,20 @@ private:
 		const int al = static_cast<int>(240.0f * alpha);
 		std::vector<std::pair<std::string, ImU32>> lines;
 		lines.push_back({ m_Lang.Text("Day {0} ends", d.Day), Rgba(240, 200, 90, al) });
-		lines.push_back({ m_Lang.Text("Coins earned: {0} (the automatons: {1})", Big(static_cast<double>(d.Coins)), Big(static_cast<double>(d.BotCoins))), Rgba(247, 243, 232, al) });
+		// who sold what (the director 2026-12-22: the automatons got the coins of the logs they felled, and it confused): what you sold, and
+		// what the chutes and the automatons sold on their own; what they produced is counted in trees and stones below
+		lines.push_back({ m_Lang.Text("Coins earned: {0}", Big(static_cast<double>(d.Coins))), Rgba(247, 243, 232, al) });
+		lines.push_back({ m_Lang.Text("Sold by you: {0} - sold on their own (chutes and automatons): {1}", Big(static_cast<double>(d.SoldByYou)), Big(static_cast<double>(d.SoldAlone))),
+			Rgba(200, 196, 186, al) });
 		lines.push_back({ m_Lang.Text("Trees felled: {0} (the automatons: {1})", d.Felled, d.BotFelled), Rgba(247, 243, 232, al) });
 		if (d.Stones > 0) lines.push_back({ m_Lang.Text("Stones the masons brought: {0}", d.Stones), Rgba(247, 243, 232, al) });
 		std::string built;
 		for (size_t i = 0; i < d.Built.size() && i < 3; ++i) built += (built.empty() ? "" : ", ") + m_Lang.Name("goal", d.Built[i], d.Built[i]);
 		if (d.Built.size() > 3) built += " " + m_Lang.Text("and {0} more", static_cast<int>(d.Built.size()) - 3);
 		lines.push_back({ m_Lang.Text("Built: {0}", built.empty() ? m_Lang.Text("nothing new") : built), Rgba(247, 243, 232, al) });
-		lines.push_back({ m_Lang.Text("Automatons recharged: {0}", d.Recharged), Rgba(120, 210, 255, al) });
+		if (d.Recharged > 0) lines.push_back({ m_Lang.Text("Automatons recharged: {0}", d.Recharged), Rgba(120, 210, 255, al) });
+		lines.push_back({ d.Night > 0 ? m_Lang.Text("The night leaves you +{0}", Big(static_cast<double>(d.Night))) : m_Lang.Text("The night was empty: earn coins and sleep again"),
+			d.Night > 0 ? Rgba(255, 215, 100, al) : Rgba(200, 196, 186, al) });
 		lines.push_back({ m_Lang.Text("Day {0} begins", d.Day + 1), Rgba(200, 196, 186, al) });
 		float bw = 0.0f, bh = 0.0f;
 		for (const auto& [l, c] : lines) { const ImVec2 sz = ImGui::CalcTextSize(l.c_str()); bw = std::max(bw, sz.x); bh += sz.y + 8.0f * s; }
@@ -3795,10 +4376,10 @@ private:
 		{
 			float x = p0.x + 44.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, title.c_str()).x;
 			const bool gensOpen = [&] { for (const Economy::BotKind& k : m_Content.Econ.BotKinds) if (m_Game.BotOpen(k.Id)) return true; return false; }();
-			const std::string labels[2] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation") };
-			for (int i = 0; i < 2; ++i)
+			const std::string labels[3] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation"), m_Lang.Text("House") };
+			for (int i = 0; i < 3; ++i)
 			{
-				const bool open = i == 0 || gensOpen, on = m_PanelTab == i;
+				const bool open = i != 1 || gensOpen, on = m_PanelTab == i;
 				const ImVec2 ts = ImGui::CalcTextSize(labels[i].c_str());
 				const ImVec2 a(x, p0.y + 12.0f * s), b(x + ts.x + 32.0f * s, p0.y + 26.0f * s + ts.y);
 				const bool hover = inside(a, b);
@@ -3807,17 +4388,24 @@ private:
 				if (hover && open && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_PanelTab = i;
 				x = b.x + 8.0f * s;
 			}
-			if (!gensOpen) m_PanelTab = 0;
+			if (!gensOpen && m_PanelTab == 1) m_PanelTab = 0;
 		}
 		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin"));
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 14.0f * s }, gold, coins.c_str());
-		const std::string closeText = (m_PanelTab == 1 ? m_Lang.Text("Click a row to buy") : m_Lang.Text("Click a card to buy a level")) + "   -   " + m_Lang.Text("Tab or Esc: close");
+		const std::string closeText = (m_PanelTab == 1 ? m_Lang.Text("Click a row to buy") : m_PanelTab == 2 ? m_Lang.Text("Click a piece to buy it: it stands at its spot in the house") :
+			m_Lang.Text("Click a card to buy a level")) + "   -   " + m_Lang.Text("Tab or Esc: close");
 		const float top = p0.y + 26.0f * s + big->FontSize, bottom = p1.y - font->FontSize - 16.0f * s;
 		dl->AddText({ p0.x + 22.0f * s, p1.y - font->FontSize - 9.0f * s }, dim, closeText.c_str());
 		if (m_PanelTab == 1)
 		{
 			DrawAutomation(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
+			ImGui::End();
+			return;
+		}
+		if (m_PanelTab == 2)
+		{
+			DrawHouse(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
 			ImGui::End();
 			return;
 		}
@@ -3973,6 +4561,8 @@ private:
 	std::vector<LoadPop> m_LoadPops;
 	int m_LoadPrev = 0;                   // pieces in the arms last frame
 	std::map<int, float> m_BuiltPulse;    // site -> seconds since it was built (its pulse)
+	std::map<std::string, float> m_FurnPulse;   // a piece of furniture -> seconds since it was bought (it pops in at its spot)
+	std::optional<float> m_StationBase;   // the automatons' station's base height (its floor and stands, BotFloor)
 	std::set<int> m_SeenBuilt;            // the sites already celebrated
 	std::string m_Banner;                 // the HUD's celebration of a work built
 	float m_BannerAge = 10.0f;
@@ -3984,6 +4574,16 @@ private:
 	float m_HitStop = 0.0f;               // seconds the visuals stay frozen at the impact
 	float m_Trauma = 0.0f;                // the camera shake's energy, 0..1 (squared on the view)
 	float m_ShakeSetting = 1.0f;          // the pause menu's camera shake: 1, 0.5 or 0 (--shake=)
+	// the saved game (Save.h)
+	std::string m_SavePath;               // "" the game is not saved (the captures)
+	std::string m_SettingsPath;           // "" the settings are not remembered (the captures)
+	Settings m_Settings;
+	IncomeMeter m_Income;                 // the automatons' income while playing (the progress while away)
+	float m_SaveTimer = 0.0f;             // seconds since the last save
+	float m_SavedAt = -100.0f;            // m_Time of the last save (the HUD's "Saved")
+	std::string m_SaveNotice;             // the notice under the top: while away, a damaged save, a new game
+	float m_SaveNoticeAt = -1.0f;
+	bool m_ConfirmNew = false, m_NWasDown = false, m_YWasDown = false, m_VWasDown = false;
 	bool m_TWasDown = false;
 	std::string m_Script;                 // --state=jugo_*: a strike, a sale or a work built at m_ScriptAt (the captures)
 	float m_ScriptAt = 1e9f;

@@ -13,8 +13,12 @@ from mathutils import Matrix, Vector
 
 
 # the iron of the heads: a warm grey that is not metallic. inc_iron (metallic 0.3) mirrors the sky and reads navy blue in first person,
-# the director's "caja azul" (2026-12-22); inc_stone_grey is the palette's "Piedra gris", matte
-HEAD_MID, HEAD_SHADE = "inc_stone_grey", 0.8
+# the director's "caja azul" (2026-12-22); inc_stone_grey at 0.8 still went blue in the shade under the sky's light (the lead, 2026-12-22),
+# so the heads are inc_steel, the palette's "Acero mate": a warmer steel grey, matte
+HEAD_MID, HEAD_SHADE = "inc_steel", 1.0
+# the honed edges, the points and the saws' blades: a pale warm grey (inc_limestone, the palette's "Caliza sucia"); inc_tin (metallic 0.4,
+# bluish) mirrored the sky and read blue-white like the heads did
+EDGE_MID = "inc_limestone"
 
 
 def frame(origin, ydir, xhint):
@@ -59,7 +63,7 @@ def handle(M, k, length, r=0.026, mid="inc_wood", shade=1.06, curve=0.014, knob=
     I.add(name, I.bm_tube(pts, rs, sides=sides, wobble=0.0), mid, shade, M @ _scale(k))
 
 
-def axe(M, k=1.0, length=0.8, head=1.0, edge_mid="inc_tin", head_mid=HEAD_MID, handle_mid="inc_wood", head_shade=HEAD_SHADE):
+def axe(M, k=1.0, length=0.8, head=1.0, edge_mid=EDGE_MID, head_mid=HEAD_MID, handle_mid="inc_wood", head_shade=HEAD_SHADE):
     """A felling axe: the curved handle and a broad iron head near its top, its bit flaring to a bright curved edge toward -X, the poll
     (the back) a squared block toward +X. head_shade: the head's shade (HEAD_MID)."""
     handle(M, k, length, mid=handle_mid)
@@ -90,7 +94,7 @@ def sledge(M, k=1.0, length=0.75, head_mid=HEAD_MID, handle_mid="inc_wood", head
               M @ _scale(k) @ Matrix.Translation((s * 0.15 - (0.02 if s < 0 else 0), length - 0.04, 0)))
 
 
-def pick(M, k=1.0, length=0.85, head_mid=HEAD_MID, handle_mid="inc_wood", tip_mid="inc_tin", head_shade=HEAD_SHADE):
+def pick(M, k=1.0, length=0.85, head_mid=HEAD_MID, handle_mid="inc_wood", tip_mid=EDGE_MID, head_shade=HEAD_SHADE):
     """A miner's pick: the handle and a curved iron head across it, a long point toward -X and a flat chisel toward +X, both curving down."""
     handle(M, k, length, curve=0.01, mid=handle_mid)
     hy = length - 0.06
@@ -117,7 +121,7 @@ def _teeth(x_edge, y0, y1, n, depth, belly=0.0, x_top=None):
     return pts
 
 
-def hand_saw(M, k=1.0, grip_mid="inc_wood", blade_mid="inc_tin", rivet_mid="inc_copper"):
+def hand_saw(M, k=1.0, grip_mid="inc_wood", blade_mid=EDGE_MID, rivet_mid="inc_copper"):
     """A panel hand saw: a closed wooden grip round the fist (y 0.1-0.34), the blade from it up to 0.95 m tapering, teeth on -X."""
     T = M @ _scale(k)
     # the grip: the bar in the fist, the frame behind it, the horn on top
@@ -132,7 +136,7 @@ def hand_saw(M, k=1.0, grip_mid="inc_wood", blade_mid="inc_tin", rivet_mid="inc_
     I.add("Blade", prism(prof, lambda x, y: 0.008), blade_mid, 1.0, T)
 
 
-def crosscut_saw(M, k=1.0, grip_mid="inc_wood", blade_mid="inc_tin", tooth_mid="inc_iron"):
+def crosscut_saw(M, k=1.0, grip_mid="inc_wood", blade_mid=EDGE_MID, tooth_mid=HEAD_MID):
     """The big two-man crosscut saw (tronzadera): a long blade bellied toward its big teeth on -X, a wooden grip along its axis at the
     bottom (the one in the fist) and a cross handle at the far end for the other sawyer."""
     T = M @ _scale(k)
@@ -148,7 +152,7 @@ def crosscut_saw(M, k=1.0, grip_mid="inc_wood", blade_mid="inc_tin", tooth_mid="
     I.add("Far Handle", I.bm_cyl(0.028, 0.028, 0.26, 7, axis="x"), grip_mid, 1.0, T @ Matrix.Translation((-0.13, L1 + 0.035, 0)))
 
 
-def frame_saw(M, k=1.0, wood_mid="inc_wood", blade_mid="inc_iron", cord_mid="inc_pine_bark"):
+def frame_saw(M, k=1.0, wood_mid="inc_wood", blade_mid=HEAD_MID, cord_mid="inc_pine_bark"):
     """A frame saw (the sawyer's): two upright stiles joined by a stretcher, the toothed blade across their bottoms, the twisted cord across
     their tops. Built in the tool's frame: the stile in the fist along +Y at the origin, the saw spreading toward -X."""
     T = M @ _scale(k)

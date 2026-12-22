@@ -292,9 +292,48 @@ namespace GB::Incremental
 		float BotWaitLook = 1.5f;    // waiting, it looks for work again every so many seconds
 		std::vector<glm::vec2> ChargerSpots;        // local metres on the station (its +Z the front), in order
 		glm::vec2 QueueAt{ 0.0f, 3.0f };            // where the queue waits (local)
+		// the station's floor and its charging stands (the model inc_bot_station): the first StandSpots places stand on a StandSize stand
+		// whose top is StandTop over the station's base, the rest on its floor (StationFloor); the app stands the bots on them
+		float StationFloor = 0.2f, StandTop = 0.4f, StandSize = 0.8f;
+		size_t StandSpots = 3;
 		std::string LogPile = "log_pile", PlankPile = "plank_pile";   // the sawmill's piles (elements) the porters walk to
-		std::string BedElement = "bed", BedAfter = "house1";          // sleeping (decisiones 2026-12-22 9): the bed, open with house F1
+		// sleeping (propuesta-casa-y-dormir.md 4.2; decisiones 2026-12-22 22-23): the bed (BedAfter "" = from the start) collects the night's
+		// pot: NightShare (+ NightSharePerComfort a point of comfort, + the furniture's restShare) of what is earned in the first NightCap
+		// seconds (+ the furniture's restCap) after the last sleep. SleepRecharge: sleeping also recharges every automaton (off since 23)
+		std::string BedElement = "bed", BedAfter;
 		float SleepFade = 2.0f;
+		float NightShare = 0.10f, NightSharePerComfort = 0.005f, NightCap = 600.0f;
+		bool SleepRecharge = false;
+		// the house that fills up (propuesta-casa-y-dormir.md 4.1, option B): rooms opened by the house's phases, with fixed spots for furniture
+		// bought with coins (Cost 0: free with its room); each piece's Effects are permanent stats, its Comfort adds to the night's share, and a
+		// room with every piece gives its Complete effects. At: the placement whose spot it takes ("" its own element's: layout.json);
+		// Replaces: the piece it stands instead of (the straw bed over the pallet). A Closed room is defined but not open yet (Later: what it waits for)
+		struct Furniture
+		{
+			std::string Id, Room, At, Replaces;
+			double Cost = 0.0;
+			int Comfort = 0;
+			std::map<std::string, float> Effects;
+		};
+		struct Room
+		{
+			std::string Id, After, Later;
+			bool Closed = false;
+			std::map<std::string, float> Complete;
+			std::vector<std::string> Pieces;   // its furniture, in order
+		};
+		std::vector<Furniture> FurnitureList;
+		std::vector<Room> Rooms;
+		const Furniture* FindFurniture(const std::string& id) const
+		{
+			for (const Furniture& f : FurnitureList) if (f.Id == id) return &f;
+			return nullptr;
+		}
+		const Room* FindRoom(const std::string& id) const
+		{
+			for (const Room& r : Rooms) if (r.Id == id) return &r;
+			return nullptr;
+		}
 		// the chutes (plan-serreria 5): each rolls the logs dropped at its mouth down to the log pile in Seconds (the higher chutes were
 		// removed 2026-12-22: they gave nothing)
 		// the family of chutes (economia-progresion-v3.md 6): T1 rolls logs to the log pile; T2 and T3 slide planks and stones down to the box,

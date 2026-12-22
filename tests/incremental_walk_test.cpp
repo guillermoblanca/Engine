@@ -272,13 +272,21 @@ int GBTest_incremental_walk(int argc, char** argv)
 				return n;
 			};
 			const int bed = static_cast<int>(colliders.Of(*content.FindElement("bed")).size());
-			const int f0 = near(solidsOf(g));
+			// the furniture that stands and colliders.json names collides too (the F3 shed's free board once F3 stands)
+			auto furniture = [&]
+			{
+				int n = 0;
+				for (const Hands::Furniture& f : content.Hand.FurnitureList)
+					if (colliders.Listed(f.Id) && g.FurnitureShown(f.Id)) n += static_cast<int>(colliders.Of(*content.FindElement(f.Id)).size());
+				return n;
+			};
+			const int f0 = near(solidsOf(g)) - furniture();
 			for (SiteInstance& s : g.Sites) if (s.Target->Id == "house1") s.Built = true;
-			const int p1 = near(solidsOf(g));
+			const int p1 = near(solidsOf(g)) - furniture();
 			for (SiteInstance& s : g.Sites) if (s.Target->Id == "house2") s.Built = true;
-			const int p2 = near(solidsOf(g));
+			const int p2 = near(solidsOf(g)) - furniture();
 			for (SiteInstance& s : g.Sites) if (s.Target->Id == "house3" || s.Target->Id == "house4" || s.Target->Id == "house5") s.Built = true;
-			const int p5 = near(solidsOf(g));
+			const int p5 = near(solidsOf(g)) - furniture();
 			auto count = [&](const char* id) { return static_cast<int>(colliders.Of(*content.FindElement(id)).size()) + bed; };
 			std::printf("house: shapes near it with the ruin %d, F1 %d, F2 %d, F5 %d (bed %d)\n", f0, p1, p2, p5, bed);
 			Expect(f0 == count("house_f0") && p1 == count("house_f1") && p2 == count("house_f2") && p5 == count("house_f5"),
@@ -292,6 +300,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 	for (SiteInstance& s : g.Sites) { s.Built = true; s.Delivered = s.Target->Amount; }
 	for (HitoInstance& h : g.Hitos) h.Paid = h.Open = true;
 	for (PostInstance& p : g.Posts) p.Built = true;
+	for (const Hands::Furniture& f : content.Hand.FurnitureList) g.Furniture.insert(f.Id);   // the house full (the chest stands; the way to the bed stays free)
 	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
 	CloseCliffCoasts(world, is);
 	world.Solids = solidsOf(g);

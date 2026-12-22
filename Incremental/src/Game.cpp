@@ -55,6 +55,8 @@ namespace GB::Incremental
 			if (p.Element == hd.LogPile) LogPileAt = { p.X, p.Z };
 			if (p.Element == hd.PlankPile) PlankPileAt = { p.X, p.Z };
 			if (p.Element == hd.BedElement) BedAt = { p.X, p.Z };
+			for (const Hands::Furniture& f : hd.FurnitureList)
+				if (p.Element == (f.At.empty() ? f.Id : f.At) && !FurnitureSpots.count(f.Id)) FurnitureSpots[f.Id] = { { p.X, p.Z }, p.Yaw };
 			if (const NodeRule* rule = content.Hand.FindNode(p.Element))
 			{
 				NodeInstance n;
@@ -203,7 +205,10 @@ namespace GB::Incremental
 		return n;
 	}
 
-	HandStats Game::StatsWith(const std::string& perk, int extra, const std::string& toolId) const
+	HandStats Game::StatsWith(const std::string& perk, int extra, const std::string& toolId) const { return StatsCore(perk, extra, toolId, ""); }
+	HandStats Game::StatsWithFurniture(const std::string& id) const { return StatsCore("", 0, "", id); }
+
+	HandStats Game::StatsCore(const std::string& perk, int extra, const std::string& toolId, const std::string& furniture) const
 	{
 		const Hands& h = Data->Hand;
 		const Tool* found = toolId.empty() ? nullptr : h.FindTool(toolId);
@@ -224,6 +229,36 @@ namespace GB::Incremental
 				}
 				else sum[stat] += v * static_cast<float>(level);
 			}
+		}
+		// the house's furniture owned (and `furniture` as if bought) and the rooms complete: their stats as one level of a node; botRecharge
+		// is the automatons' charge in seconds (the lowest counts), the rest add or multiply as the tree's
+		float rechargeBase = h.BotRecharge;
+		int comfort = 0;
+		const auto addEffects = [&](const std::map<std::string, float>& effects)
+		{
+			for (const auto& [stat, v] : effects)
+			{
+				if (stat == "botRecharge") rechargeBase = std::min(rechargeBase, v);
+				else if (std::find(h.PerkMultiply.begin(), h.PerkMultiply.end(), stat) != h.PerkMultiply.end())
+				{
+					const auto pr = product.find(stat);
+					product[stat] = (pr == product.end() ? 1.0f : pr->second) * (1.0f + v);
+				}
+				else sum[stat] += v;
+			}
+		};
+		for (const Hands::Room& room : h.Rooms)
+		{
+			if (!RoomOpen(room.Id)) continue;
+			bool complete = !room.Pieces.empty();
+			for (const std::string& id : room.Pieces)
+			{
+				if (!OwnsPiece(id, furniture)) { complete = false; continue; }
+				const Hands::Furniture* f = h.FindFurniture(id);
+				comfort += f->Comfort;
+				addEffects(f->Effects);
+			}
+			if (complete) addEffects(room.Complete);
 		}
 		const auto x = [&](const char* stat) { const auto it = product.find(stat); return it == product.end() ? 1.0f : std::max(0.1f, it->second); };
 		HandStats s;
@@ -257,7 +292,7 @@ namespace GB::Incremental
 		s.CapFeller = h.BotCap + static_cast<int>(std::lround(sum["capFeller"]));
 		// what the goals built provide the automatons (house F3: battery 240 s, 6 places, axes): the largest counts
 		s.BotBattery = h.BotBattery;
-		s.BotRecharge = h.BotRecharge / x("botCharge");
+		s.BotRecharge = rechargeBase / x("botCharge");
 		s.BotSaw = x("botSaw");
 		s.ChargerSlots = h.ChargerSlots;
 		for (const SiteInstance& st : Sites)
@@ -271,7 +306,98 @@ namespace GB::Incremental
 			}
 		}
 		s.ChargerSlots = std::min(s.ChargerSlots, static_cast<int>(h.ChargerSpots.size()));
+		s.BotBattery += sum["battery"];   // the workshop complete: + seconds over what the phases provide
+		s.Comfort = comfort;
+		s.NightShare = h.NightShare + h.NightSharePerComfort * static_cast<float>(comfort) + sum["restShare"];
+		s.NightCap = h.NightCap + sum["restCap"];
 		return s;
+	}
+
+	// ---- the house that fills up (propuesta-casa-y-dormir.md 4, option B; decisiones 2026-12-22 22-25)
+
+	bool Game::RoomOpen(const std::string& room) const
+	{
+		const Hands::Room* r = Data->Hand.FindRoom(room);
+		return r && !r->Closed && GateOpen(r->After);
+	}
+
+	bool Game::OwnsPiece(const std::string& id, const std::string& extra) const
+	{
+		// (a piece counts only while its room is open: the closed kitchen's are never there)
+		const Hands::Furniture* f = Data->Hand.FindFurniture(id);
+		return f && RoomOpen(f->Room) && (id == extra || Furniture.count(id) > 0 || f->Cost <= 0.0);
+	}
+
+	bool Game::HasFurniture(const std::string& id) const { return OwnsPiece(id, ""); }
+
+	bool Game::RoomComplete(const std::string& room) const
+	{
+		const Hands::Room* r = Data->Hand.FindRoom(room);
+		if (!r || r->Pieces.empty() || !RoomOpen(room)) return false;
+		for (const std::string& id : r->Pieces)
+			if (!HasFurniture(id)) return false;
+		return true;
+	}
+
+	bool Game::FurnitureShown(const std::string& id) const
+	{
+		if (!HasFurniture(id)) return false;
+		for (const Hands::Furniture& f : Data->Hand.FurnitureList)
+			if (f.Replaces == id && HasFurniture(f.Id)) return false;
+		return true;
+	}
+
+	FurnitureOffer Game::OfferFurniture(const std::string& id) const
+	{
+		FurnitureOffer o;
+		o.Def = Data->Hand.FindFurniture(id);
+		if (!o.Def) return o;
+		o.Room = Data->Hand.FindRoom(o.Def->Room);
+		o.Cost = o.Def->Cost;
+		o.Open = RoomOpen(o.Def->Room);
+		o.Owned = HasFurniture(id);
+		if (o.Room && o.Room->Closed) o.Gate = o.Room->Later;
+		else if (o.Room && !GateOpen(o.Room->After)) o.Gate = o.Room->After;
+		o.Affordable = !o.Owned && o.Open && static_cast<double>(Count("coin")) >= o.Cost;
+		return o;
+	}
+
+	bool Game::BuyFurniture(const std::string& id)
+	{
+		const FurnitureOffer o = OfferFurniture(id);
+		if (!o.Def || !o.Affordable) return false;
+		Stock["coin"] -= static_cast<int>(std::llround(o.Cost));
+		Furniture.insert(id);
+		return true;
+	}
+
+	bool Game::FurnitureSpot(const std::string& id, glm::vec2& at, float& yawDegrees) const
+	{
+		const auto it = FurnitureSpots.find(id);
+		if (it == FurnitureSpots.end()) return false;
+		at = it->second.At;
+		yawDegrees = it->second.Yaw;
+		return true;
+	}
+
+	void Game::Earn(long long coins, bool byYou)
+	{
+		if (coins == 0) return;
+		Stock["coin"] += static_cast<int>(coins);
+		CoinsEarned += static_cast<int>(coins);
+		(byYou ? SoldByYou : SoldAlone) += coins;
+		// the night's pot fills while its time runs: the first cap seconds after the last sleep (then it stops; it never empties)
+		if (Clock - DayStart.Clock < Stats().NightCap) NightBase += static_cast<double>(coins);
+	}
+
+	long long Game::NightValue() const
+	{
+		return static_cast<long long>(std::floor(NightBase * static_cast<double>(Stats().NightShare) + 1e-3));   // (+1e-3: 0.16f x 6000 is 959.99997)
+	}
+
+	float Game::NightFill() const
+	{
+		return std::clamp((Clock - DayStart.Clock) / std::max(Stats().NightCap, 1.0f), 0.0f, 1.0f);
 	}
 
 	int Game::StrikesFor(float health, const HandStats& s, const std::string& material) const
@@ -363,8 +489,7 @@ namespace GB::Incremental
 			if (luck.Golden >= s.Golden || boxValue <= 0) return;
 			r.Golden = true;
 			const int coins = static_cast<int>(std::lround(static_cast<double>(boxValue) * (h.GoldenMultiplier - 1.0f)));
-			Stock["coin"] += coins;
-			CoinsEarned += coins;
+			Earn(coins, true);
 			r.Gained["coin"] += coins;
 		};
 		if (!n.Rule->Plant)
@@ -754,7 +879,7 @@ namespace GB::Incremental
 		return 0.0f;
 	}
 
-	bool Game::CanSleep() const { return Built(Data->Hand.BedAfter); }
+	bool Game::CanSleep() const { return GateOpen(Data->Hand.BedAfter); }
 
 	DaySummary Game::Today() const
 	{
@@ -762,6 +887,9 @@ namespace GB::Incremental
 		d.Day = Day;
 		d.Coins = CoinsEarned - DayStart.Coins;
 		d.BotCoins = BotEarned - DayStart.BotCoins;
+		d.SoldByYou = SoldByYou - DayStart.SoldByYou;
+		d.SoldAlone = SoldAlone - DayStart.SoldAlone;
+		d.Night = NightValue();
 		d.Felled = Felled - DayStart.Felled;
 		d.BotFelled = BotFelled - DayStart.BotFelled;
 		d.Stones = BotStones - DayStart.Stones;
@@ -775,26 +903,36 @@ namespace GB::Incremental
 	{
 		DaySummary d = Today();
 		if (!CanSleep()) return d;
-		const HandStats s = Stats();
-		for (Bot& b : Bots)
+		// the night (propuesta-casa-y-dormir.md 4.2): its pot paid whole; it is not earned again into the next night's pot
+		Stock["coin"] += static_cast<int>(d.Night);
+		CoinsEarned += static_cast<int>(d.Night);
+		NightBase = 0.0;
+		if (Data->Hand.SleepRecharge)
 		{
-			if (b.Battery < s.BotBattery - 1e-3f || b.Task == BotTask::Queue || b.Task == BotTask::Charge || b.Task == BotTask::ToCharge) ++d.Recharged;
-			b.Battery = s.BotBattery;
-			if (b.Task == BotTask::Queue || b.Task == BotTask::Charge || b.Task == BotTask::ToCharge)
+			// (decisiones 2026-12-22 9, replaced by 23: the station and the posts charge them) every automaton recharged
+			const HandStats s = Stats();
+			for (Bot& b : Bots)
 			{
-				b.Task = BotTask::Idle;
-				b.Timer = 0.0f;
-				b.Route.clear();
+				if (b.Battery < s.BotBattery - 1e-3f || b.Task == BotTask::Queue || b.Task == BotTask::Charge || b.Task == BotTask::ToCharge) ++d.Recharged;
+				b.Battery = s.BotBattery;
+				if (b.Task == BotTask::Queue || b.Task == BotTask::Charge || b.Task == BotTask::ToCharge)
+				{
+					b.Task = BotTask::Idle;
+					b.Timer = 0.0f;
+					b.Route.clear();
+				}
+				b.Slot = -1;
 			}
-			b.Slot = -1;
+			ChargeQueue.clear();
+			std::fill(SlotBot.begin(), SlotBot.end(), -1);
+			for (PostInstance& p : Posts) { p.Queue.clear(); std::fill(p.SlotBot.begin(), p.SlotBot.end(), -1); }
 		}
-		ChargeQueue.clear();
-		std::fill(SlotBot.begin(), SlotBot.end(), -1);
-		for (PostInstance& p : Posts) { p.Queue.clear(); std::fill(p.SlotBot.begin(), p.SlotBot.end(), -1); }
 		++Day;
 		DayStart.Clock = Clock;
 		DayStart.Coins = CoinsEarned;
 		DayStart.BotCoins = BotEarned;
+		DayStart.SoldByYou = SoldByYou;
+		DayStart.SoldAlone = SoldAlone;
 		DayStart.Felled = Felled;
 		DayStart.BotFelled = BotFelled;
 		DayStart.Stones = BotStones;
@@ -819,8 +957,7 @@ namespace GB::Incremental
 		CoinFraction += v;
 		const int whole = static_cast<int>(std::floor(CoinFraction));
 		CoinFraction -= whole;
-		Stock["coin"] += whole;
-		CoinsEarned += whole;
+		Earn(whole, false);
 		if (bot) AddBotShare(v);
 		else if (IsWood(resource)) AddBotShare(v * static_cast<double>(BotLogShare));
 	}
@@ -1726,8 +1863,7 @@ namespace GB::Incremental
 		else if (CarriedPlanks > 0) CarriedPlanks = 0;
 		else if (const auto it = Carried.find(res); it != Carried.end() && it->second > 0) Carried.erase(it);
 		else Stock[res] -= n;
-		Stock["coin"] += coins;
-		CoinsEarned += coins;
+		Earn(coins, true);
 		if (IsWood(res)) AddBotShare(coins * static_cast<double>(BotLogShare));
 		LastSale = { res, n, coins, lucky, jackpot };
 		return sold;
@@ -1902,8 +2038,7 @@ namespace GB::Incremental
 			Sliding.erase(std::remove_if(Sliding.begin(), Sliding.end(), [](const Slide& sl) { return sl.Left <= 0.0f; }), Sliding.end());
 			const int whole = static_cast<int>(std::floor(coins));
 			CoinFraction = coins - whole;
-			Stock["coin"] += whole;
-			CoinsEarned += whole;
+			Earn(whole, false);
 			SlideCoins += whole;
 		}
 		for (float& t : Rolling) t -= dt;
