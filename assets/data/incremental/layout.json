@@ -7,7 +7,7 @@
     {"element": "boat", "zone": "cala", "x": -9.0, "y": 3.2, "yaw": 110, "scale": 1.0},
     {"element": "crates", "zone": "cala", "x": -3.6, "y": 6.8, "yaw": 120, "scale": 1.0},
     {"element": "barrels", "zone": "cala", "x": 9.0, "y": 5.6, "yaw": 90, "scale": 1.0},
-    {"element": "log_stack", "zone": "cala", "x": -12.0, "y": 6.0, "yaw": 90, "scale": 1.0},
+    {"element": "log_stack", "zone": "cala", "x": -12.0, "y": 9.6, "yaw": 90, "scale": 1.0},
     {"element": "rock", "zone": "cala", "x": -26.0, "y": 9.0, "yaw": 110, "scale": 1.0},
     {"element": "rock", "zone": "cala", "x": 20.0, "y": 3.5, "yaw": 170, "scale": 0.8},
     {"element": "stone_rock", "zone": "cala", "x": 13.0, "y": 8.0, "yaw": 120, "scale": 0.9},

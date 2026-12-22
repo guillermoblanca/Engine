@@ -31,6 +31,7 @@
 #include "GB/Visual/SceneVisuals.h"
 #include "GB/Visual/VisualDefs.h"
 #include "GB/World/Water/WaterPresets.h"
+#include "Colliders.h"
 #include "Game.h"
 #include "ImGuiLayer.h"
 #include "IncrementalData.h"
@@ -515,6 +516,8 @@ private:
 			GB_CLIENT_ERROR("Incremental: visuals_incremental.json: {}", error);
 		m_VisualCache = std::make_unique<GB::VisualCache>(m_Visuals);
 		m_VisualCache->AssetDir = std::string(GB_ASSET_DIR);
+		if (const std::string cerr = LoadColliders(dir + "/colliders.json", m_Colliders); !cerr.empty())
+			GB_CLIENT_ERROR("Incremental: colliders.json: {}", cerr);
 
 		std::vector<Placement> placements;
 		if (!solo.empty())
@@ -632,6 +635,7 @@ private:
 		for (PassPiece& piece : m_PassPieces)
 			if (piece.Step >= 0 && piece.Hito >= 0) piece.Steps = stepCount[m_Game.Hitos[static_cast<size_t>(piece.Hito)].Def->Id];
 		if (m_Solo.empty()) m_FlumeRun = BuildFlumeRun(m_Content, [&](float x, float z) { return GroundAt({ x, z }); });
+		if (m_Solo.empty()) m_Placements = placements;   // what the player bumps into follows them (UpdateObstacles)
 		if (m_Blockout)
 		{
 			// --blockout: the ground and the sea alone
@@ -1077,76 +1081,15 @@ private:
 		for (const SiteInstance& st : m_Game.Sites) if (st.Def->Id == element) return &st;
 		return nullptr;
 	}
-	static glm::vec2 Mouth(const SiteInstance& st)
-	{
-		const float yaw = glm::radians(st.Yaw);
-		return st.At + glm::vec2(std::sin(yaw), std::cos(yaw)) * 1.2f;   // the element's local +Z in world X, Z
-	}
 	std::vector<glm::vec3> ChuteLine(const Hands::ChuteDef& c) const
 	{
-		std::vector<glm::vec3> line;
 		const SiteInstance* chute = SiteOf(c.Element);
-		if (!chute || !chute->Built) return line;
-		if (const auto own = m_Content.Island.ChuteLines.find(c.Element); own != m_Content.Island.ChuteLines.end())
-		{
-			// T2, T3 (island.json chutes): from over its mouth down its line to the dock at an even fall, a point every 2 m; never under the
-			// ground, and over a path high enough to walk under (a bridge, mapa-isla-v3.md 5)
-			std::vector<glm::vec2> pts;
-			pts.push_back(Mouth(*chute));
-			for (size_t i = 1; i < own->second.size(); ++i) pts.push_back(PlanToWorld(own->second[i]));
-			float total = 0.0f;
-			for (size_t i = 1; i < pts.size(); ++i) total += glm::length(pts[i] - pts[i - 1]);
-			const float top = GroundAt(pts.front()) + 0.9f, bottom = GroundAt(pts.back()) + 0.6f;
-			const auto overPath = [&](glm::vec2 q)
-			{
-				const glm::vec2 plan = WorldToPlan(q.x, q.y);
-				for (const Path& path : m_Content.Island.Paths)
-					for (size_t i = 1; i < path.Points.size(); ++i)
-					{
-						const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
-						const float t = std::clamp(glm::dot(plan - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
-						if (glm::length(plan - (a + ab * t)) < 0.5f * m_Content.Island.WidthOf(path) + 1.0f) return true;
-					}
-				return false;
-			};
-			float walked = 0.0f;
-			for (size_t i = 1; i < pts.size(); ++i)
-			{
-				const float seg = glm::length(pts[i] - pts[i - 1]);
-				const int n = std::max(1, static_cast<int>(seg / 2.0f));
-				for (int k = (i == 1 ? 0 : 1); k <= n; ++k)
-				{
-					const float f = static_cast<float>(k) / static_cast<float>(n);
-					const glm::vec2 q = pts[i - 1] + (pts[i] - pts[i - 1]) * f;
-					const float straight = top + (bottom - top) * (walked + seg * f) / std::max(total, 0.01f);
-					const float lowest = GroundAt(q) + (overPath(q) ? 2.3f : 0.45f);
-					line.push_back({ q.x, std::max(straight, lowest), q.y });
-				}
-				walked += seg;
-			}
-			return line;
-		}
+		if (!chute || !chute->Built) return {};
 		const Pile* pile = nullptr;
 		for (const Pile& p : m_Piles) if (!p.Sale && p.Resource == m_Content.Hand.CutResource) pile = &p;
-		if (!pile) return line;
-		const glm::vec2 end = glm::vec2(pile->Position.x, pile->Position.z) + glm::normalize(chute->At - glm::vec2(pile->Position.x, pile->Position.z)) * 1.2f;
-		const float bottom = GroundAt(end) + 0.6f;
-		// a straight ramp on trestles (plan-bucle-base B): from over the mouth down to over its end, never under the ground
-		const glm::vec2 a = Mouth(*chute), b = end;
-		const float top = GroundAt(a) + 0.9f;
-		const int n = std::max(2, static_cast<int>(glm::length(b - a) / 2.0f));
-		bool bent = false;
-		for (int i = 0; i <= n; ++i)
-		{
-			const float t = static_cast<float>(i) / static_cast<float>(n);
-			const glm::vec2 q = a + (b - a) * t;
-			const float straight = top + (bottom - top) * t, lowest = GroundAt(q) + 0.45f;
-			bent |= i > 0 && i < n && lowest > straight;
-			line.push_back({ q.x, std::max(straight, lowest), q.y });
-		}
-		// a ramp the ground never lifts is one piece, stretched from end to end: no joints between pieces (plan-isla-referencia 1d)
-		if (!bent) line = { line.front(), line.back() };
-		return line;
+		const glm::vec2 pileAt = pile ? glm::vec2(pile->Position.x, pile->Position.z) : glm::vec2(0.0f);
+		// (Colliders.cpp: the player bumps into the same trestles)
+		return ChuteLinePoints(m_Content, c, chute->At, chute->Yaw, pile ? &pileAt : nullptr, [this](float x, float z) { return GroundAt({ x, z }); });
 	}
 
 	// The passes' rubble and their hitos' work (instrucciones 2026-12-18 section 4): while it is paid for, the rubble stands; as the work goes on it
@@ -1561,10 +1504,8 @@ private:
 		// first person: walking pace of a person, not of the colony's characters; wading only knee-deep (the sea is the edge)
 		m_Player.Config.WalkSpeed = 3.4f;
 		m_Player.Config.RunSpeed = 6.2f;
-		m_Player.Config.Radius = 0.3f;
-		m_Player.Config.MaxWadeDepth = 0.6f;
-		m_Player.Config.TurnSharpness = 30.0f;
-		m_Player.Config.MaxTurnRate = 40.0f;
+		// the body, the wading and the stable-ground rules (Colliders.h PlayerBody: the test incremental_walk walks the same one)
+		PlayerBody(m_Player.Config, m_Solo.empty());
 		const IslandDesc& is = m_Content.Island;
 		glm::vec2 spawn{ is.SpawnX, is.SpawnY };
 		float yaw = is.SpawnYaw;
@@ -1580,6 +1521,28 @@ private:
 	// the static obstacles and the loop's: standing and young pines, the veins, the built sites
 	void UpdateObstacles()
 	{
+		if (m_Solo.empty())
+		{
+			// the solids with their shapes and heights as the loop stands now (Colliders.h): the phase of the house that stands, the
+			// station, the stalls once open, the chutes with their trestles, the rubble until its pass opens
+			m_World.Obstacles.clear();
+			m_World.Solids.clear();
+			WorldSolidsInput in;
+			in.Data = &m_Content;
+			in.Loop = &m_Game;
+			in.Colliders = &m_Colliders;
+			in.Placements = &m_Placements;
+			in.Flume = &m_FlumeRun;
+			in.Ground = [this](float x, float z) { return GroundAt({ x, z }); };
+			in.PileFill = [this](const std::string& element)
+			{
+				for (const Pile& p : m_Piles)
+					if (!p.Sale && p.Def && p.Def->Id == element) return static_cast<float>(m_Game.Count(p.Resource)) / static_cast<float>(p.Full);
+				return 1.0f;
+			};
+			CollectWorldSolids(in, m_World.Solids);
+			return;
+		}
 		m_World.Obstacles = m_StaticObstacles;
 		for (const NodeInstance& n : m_Game.Nodes)
 		{
@@ -3915,7 +3878,9 @@ private:
 	glm::vec3 m_ShadowCenter{ 0.0f };
 	GB::CharacterController m_Player;
 	GB::CharacterWorld m_World;
-	std::vector<GB::CircleObstacle> m_StaticObstacles;
+	std::vector<GB::CircleObstacle> m_StaticObstacles;   // --element: the circles of the elements shown (the game itself: m_Colliders)
+	ColliderSet m_Colliders;                              // colliders.json
+	std::vector<Placement> m_Placements;                  // layout and features, as placed (what collides follows them)
 	std::unique_ptr<GB::Editor::ImGuiLayer> m_ImGui;
 	ImFont* m_FontBig = nullptr;
 	float m_UiScale = 1.0f;

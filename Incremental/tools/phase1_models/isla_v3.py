@@ -441,7 +441,7 @@ LAYOUT_V3 = [
     ("sell_box", "cala", 0.0, 5.6, -90, 1.0),
     ("sale_stall", "cala", -2.0, 7.6, -90, 1.15),
     ("boat", "cala", -9.0, 3.2, 20, 1.0),
-    ("crates", "cala", -3.6, 6.8, 30, 1.0), ("barrels", "cala", 9.0, 5.6, 0, 1.0), ("log_stack", "cala", -12.0, 6.0, 0, 1.0),
+    ("crates", "cala", -3.6, 6.8, 30, 1.0), ("barrels", "cala", 9.0, 5.6, 0, 1.0), ("log_stack", "cala", -12.0, 9.6, 0, 1.0),  # off the west beach path (it stood on it: solid since 2026-12-22)
     ("rock", "cala", -26.0, 9.0, 20, 1.0), ("rock", "cala", 20.0, 3.5, 80, 0.8),
     # density pass (decisiones 2026-12-22 19): stone to strike by the box, along the path down from the quarry, the first minute's loop
     ("stone_rock", "cala", 13.0, 8.0, 30, 0.9), ("stone_rock", "cala", 21.0, 11.0, 0, 1.0), ("stone_rock", "cala", 27.0, 11.5, 60, 0.9),

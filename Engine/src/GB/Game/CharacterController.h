@@ -63,6 +63,13 @@ namespace GB
 		float FallDrop = 0.6f;         // ground this far below the feet: the character falls instead of easing down
 		float TurnInPlaceAngle = 0.0f; // degrees; > 0: from a standstill the character first turns on the spot when the wanted direction is further than this (0 = off)
 		float TurnInPlaceRate = 3.0f;  // rad/s of that turn (a turn clip plays at about this speed)
+		// Opt-in (> 0): the stable-ground rules of a first-person walker. The character climbs only ground it could stand on (its slope, measured
+		// across the spot, at most MaxSlope) or a rise of at most StepHeight over the last ground it stood on; ground steeper than that is a
+		// wall it slides along, on foot or in a jump (a jump tops at most StepHeight too, so a cliff is not climbed hop by hop). It goes down
+		// anything (and falls off what drops more than FallDrop). Moves are taken in short steps, so a fast run neither tunnels through a
+		// thin wall nor jumps a narrow cliff. 0 = the old rules (the step's rise over its run against MaxSlope, any height in the air).
+		float StepHeight = 0.0f;
+		float BodyHeight = 1.8f;       // feet to head: the solids above it are walked under (SolidObstacle)
 	};
 
 	class CharacterController
@@ -85,9 +92,16 @@ namespace GB
 		bool JustLanded() const { return m_Landed; }                  // touched the ground in the last step
 		float GetLandingSpeed() const { return m_LandingSpeed; }      // downward m/s of that landing
 
+		float GetStableGround() const { return m_StableGround; }      // StepHeight > 0: the height of the last ground stood on (its lowest since)
+
 	private:
+		// StepHeight > 0: the horizontal move with the stable-ground rules, then the vertical one
+		void StepStable(const CharacterInput& input, const CharacterWorld& world, float dt, glm::vec2 v, const glm::vec2& wishDir, float speedCap);
+		void StepVertical(const CharacterInput& input, const CharacterWorld& world, float dt, const glm::vec2& to);
+
 		glm::vec3 m_Position{ 0.0f };
 		glm::vec3 m_Velocity{ 0.0f };
+		float m_StableGround = 0.0f;
 		float m_Yaw = 0.0f;
 		float m_WadeDepth = 0.0f;
 		bool m_Blocked = false;

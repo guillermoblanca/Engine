@@ -1,0 +1,72 @@
+#pragma once
+#include "Game.h"
+#include "IncrementalData.h"
+#include "GB/Game/CharacterController.h"
+#include "GB/Scene/CharacterTypes.h"
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+// La isla que se hace sola: what the player bumps into (bugs of the playtest of 2026-12-22: the house, the station, the chutes and the stall
+// were walked through). Each element has its rough shape in colliders.json (boxes and circles with a height, in the element's frame) or, when
+// it has none there, a circle of its obstacle radius (nodes) or a box of its footprint (the rest with an obstacle). What stands in the world
+// follows the loop as the game draws it: the house's phase that is built and not replaced, the ruin until F1, a stall once open, the chutes'
+// lines with their trestles once built, the automatons' posts once bought, a pass's rubble until its hito. CPU only: the game and the test incremental_walk share it.
+namespace GB::Incremental
+{
+	// The player's body for the engine's controller: 0.3 m of radius, wading knee-deep (the sea is the edge), quick turns, and (stable = true, the
+	// game; false for --element) the stable-ground rules: steps of at most kStepHeight, no slope over MaxSlope 0.85 (40 degrees; the paths are
+	// 20 % at most) climbed on foot or in a jump, walls slid along, solids met where they overlap the body (playtest 2026-12-22: the terraces'
+	// cliffs were climbed). The walking speeds follow the loop's stats (the app sets them every frame).
+	constexpr float kStepHeight = 0.4f;   // a stair, a kerb, the station's stands; a garden bed's frame (0.45 m) is walked round
+	void PlayerBody(GB::CharacterConfig& config, bool stable = true);
+
+	// One shape in an element's frame (origin at the centre of its base, metres, before the placement's scale).
+	struct ColliderShape
+	{
+		bool Round = false;
+		glm::vec2 At{ 0.0f };      // local x, z
+		glm::vec2 Size{ 1.0f };    // a box's full size along local x, z; a circle's radius is Size.x
+		float Yaw = 0.0f;          // degrees about +Y, in the element's frame
+		float Bottom = 0.0f, Top = 1.0f;   // metres over the element's base
+	};
+
+	struct ColliderSet
+	{
+		std::map<std::string, std::vector<ColliderShape>> Elements;   // the ones colliders.json names (an empty list: walkable)
+		// the shapes of an element: its own, or the default (a node: a circle of its obstacle; with an obstacle: a box of its footprint; else none)
+		std::vector<ColliderShape> Of(const Element& e) const;
+		bool Listed(const std::string& id) const { return Elements.count(id) > 0; }
+	};
+
+	// colliders.json: { "elements": { id: [ {"box": [x, z, sx, sz], "y": [bottom, top], "yaw": deg} | {"circle": [x, z, r], "y": [...]} ],
+	// or { "like": id, "add": [...] } } }. Returns what is wrong ("" = fine).
+	std::string LoadColliders(const std::string& path, ColliderSet& out);
+
+	// The shapes of an element placed at base (world), turned yawDegrees about +Y and scaled, into the character's solids. topScale scales the
+	// heights (a pile drawn at a fill).
+	void AddElementSolids(const std::vector<ColliderShape>& shapes, glm::vec3 base, float yawDegrees, float scale, std::vector<GB::SolidObstacle>& out, float topScale = 1.0f);
+
+	// A chute's line once built (moved from the app so the test walks the same trestles): from over its mouth down its island.json line (T2,
+	// T3) or straight to `pileAt` (T1), a point every 2 m, never under the ground, over a path high enough to walk under.
+	std::vector<glm::vec3> ChuteLinePoints(const Content& content, const Hands::ChuteDef& chute, glm::vec2 siteAt, float siteYawDegrees, const glm::vec2* pileAt,
+		const std::function<float(float, float)>& ground);
+	// The trestles under a chute's line and its trough, as solids: legs about every 1.6 m (as the game draws them), the trough between them.
+	void AddChuteSolids(const std::vector<glm::vec3>& line, const std::function<float(float, float)>& ground, std::vector<GB::SolidObstacle>& out);
+	void AddFlumeSolids(const FlumeRun& run, std::vector<GB::SolidObstacle>& out);
+
+	// Everything solid in the island now: the placements (layout and features) as the loop has them, its nodes, sites, piles, chutes and flume.
+	// pileFill(element) gives a home pile's drawn fill (0..1; null: full).
+	struct WorldSolidsInput
+	{
+		const Content* Data = nullptr;
+		const Game* Loop = nullptr;
+		const ColliderSet* Colliders = nullptr;
+		const std::vector<Placement>* Placements = nullptr;
+		const FlumeRun* Flume = nullptr;
+		std::function<float(float, float)> Ground;
+		std::function<float(const std::string&)> PileFill;
+	};
+	void CollectWorldSolids(const WorldSolidsInput& in, std::vector<GB::SolidObstacle>& out);
+}
