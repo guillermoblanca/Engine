@@ -22,6 +22,9 @@
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 //        [--nohud] (everything but the HUD: the overhead captures of the map)
+//        [--new] (a new game: the saved one is not read, and the next save replaces it)
+//        [--save=file.json] (another save file; the default is %APPDATA%/GB/incremental/save.json, Save.h. The captures (--hidden, --state,
+//        --element, --cam, --blockout, --nohud, --stress) neither read nor write a game unless --save is given; --state never)
 // Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use (on the bed: sleep), Tab upgrades and
 // automation, Esc pause (Q quits).
 #include "GB.h"
@@ -38,6 +41,7 @@
 #include "IslandShape.h"
 #include "JuiceFx.h"
 #include "Lang.h"
+#include "Save.h"
 #include "Sfx.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -250,13 +254,8 @@ public:
 		m_Fx.AddToScene(m_Scene);
 		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
 		ApplyState(options.GetValue("state"));
-		m_SeenOpened = m_Game.HitosOpened;
-		m_CoinsSeen = m_Game.Count("coin");
-		m_CoinsShown = m_CoinsSeen;
-		m_LoadPrev = CarriedPieces();
-		for (const NodeInstance& n : m_Game.Nodes) m_PrevStates.push_back(n.State);
-		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
-			if (m_Game.Sites[i].Built) m_SeenBuilt.insert(static_cast<int>(i));
+		OpenSave(options);
+		ResetTracking();
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -273,6 +272,7 @@ public:
 				ambient.Volume = 0.25f;
 				m_Audio->Play("birds", ambient);
 				for (const std::string& id : Sfx::Ids()) m_Sfx[id] = Sfx::Make(id);
+				if (!m_SettingsPath.empty()) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);   // the remembered volume
 			}
 		}
 		if (const std::string dump = options.GetValue("sfxdump"); !dump.empty())
@@ -306,6 +306,8 @@ public:
 			SetCursorCaptured(true);
 	}
 
+	~IncrementalApp() override { SaveNow(); }
+
 protected:
 	void OnUpdate(float dt) override
 	{
@@ -325,11 +327,12 @@ protected:
 		m_EscWasDown = esc;
 		if (m_Paused)
 		{
-			if (input.IsKeyDown(Key::Q)) Close();
+			if (input.IsKeyDown(Key::Q) && !m_ConfirmNew) { SaveNow(); Close(); }
 			// T: the camera shake, 100 %, 50 %, off (accessibility)
 			const bool t = input.IsKeyDown(Key::T);
-			if (t && !m_TWasDown) m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f;
+			if (t && !m_TWasDown) { m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f; StoreSettings(); }
 			m_TWasDown = t;
+			UpdatePauseSave(input);
 			return;
 		}
 		const bool tab = input.IsKeyDown(Key::Tab);
@@ -383,7 +386,8 @@ protected:
 		}
 		m_EWasDown = e;
 		m_BWasDown = b;
-		if (BuiltCount() > sitesBuilt) OnBuilt();
+		if (BuiltCount() > sitesBuilt) { OnBuilt(); SaveNow(); }
+		if (!m_SavePath.empty() && (m_SaveTimer += dt) >= m_Content.Econ.AutosaveSeconds) SaveNow();
 		// a hito's work: stone thuds while it goes on; when it ends, what it opened
 		bool working = false;
 		for (const HitoInstance& h : m_Game.Hitos) working |= h.Paid && !h.Open;
@@ -436,6 +440,7 @@ protected:
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
+			DrawSaveUi(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
 	}
@@ -2011,6 +2016,7 @@ private:
 			m_SleepSummary = g.Sleep();
 			m_SleepAt = m_Time;
 			PlaySfx("ui", 0.5f, 0.0f);
+			SaveNow();
 			return;
 		}
 		if (t.What == Target::Kind::Hito)
@@ -3659,6 +3665,203 @@ private:
 	}
 
 	// The night (decisiones 2026-12-22 9): a fade of hands.json's sleep seconds, then the day's summary for a while; the world goes on under it.
+	// ---- the saved game (Save.h): read at the start, written every autosaveSeconds, when a work is built, after sleeping and on quitting
+	// The captures (hidden, a --state, --element, a fixed camera, the blockout, no HUD, the stress) neither read nor write the player's game
+	// nor settings unless --save names a file; a --state never does.
+	void OpenSave(const GB::LaunchOptions& options)
+	{
+		const std::string saveArg = options.GetValue("save");
+		const bool capture = options.Hidden || !options.GetValue("state").empty() || !m_Solo.empty() || m_Blockout || m_NoHud || m_FixedCamera ||
+			std::atoi(options.GetValue("stress", "0").c_str()) > 0;
+		if (!options.GetValue("state").empty() || (capture && saveArg.empty())) return;
+		if (!capture)
+		{
+			// the remembered settings (--shake on the command line wins)
+			m_SettingsPath = DefaultSettingsPath();
+			std::vector<std::string> warnings;
+			m_Settings = LoadSettings(m_SettingsPath, &warnings);
+			for (const std::string& wmsg : warnings) GB_CLIENT_WARN("Incremental: {}", wmsg);
+			if (options.GetValue("shake").empty()) m_ShakeSetting = m_Settings.Shake;
+		}
+		const std::string path = saveArg.empty() ? DefaultSavePath() : saveArg;
+		if (!options.HasFlag("new"))
+		{
+			const LoadResult r = LoadFromFile(path, m_Game);
+			if (r.What == LoadResult::Status::Corrupt)
+			{
+				GB_CLIENT_ERROR("Incremental: the saved game {} {}: a new game", path, r.Error);
+				m_SaveNotice = m_Lang.Text("The saved game was damaged: a copy is kept as save.json.bad, and a new game starts");
+				m_SaveNoticeAt = 0.0f;
+			}
+			else if (r.What == LoadResult::Status::Loaded)
+			{
+				for (const std::string& wmsg : r.Warnings) GB_CLIENT_WARN("Incremental: save: {}", wmsg);
+				m_Income = r.File.Income;
+				const AwaySummary away = ApplyAway(m_Game, r.File, WallClockNow());
+				GB_CLIENT_INFO("Incremental: game {} continued (day {}, {} coins); away {:.0f} s, {:.0f} s counted: +{} coins", path, m_Game.Day,
+					m_Game.Count("coin"), away.AwaySeconds, away.CountedSeconds, away.Coins);
+				if (away.Coins > 0)
+				{
+					m_SaveNotice = m_Lang.Text("While you were away ({0}): +{1} coins from your automatons", AwayText(away.AwaySeconds), Big(static_cast<double>(away.Coins)));
+					m_SaveNoticeAt = 0.0f;
+				}
+				if (r.File.Player.Valid && options.GetValue("at").empty())
+				{
+					m_Yaw = r.File.Player.Yaw;
+					m_Pitch = std::clamp(r.File.Player.Pitch, -1.45f, 1.45f);
+					UpdateObstacles();
+					m_Player.SetPosition(m_World, r.File.Player.Position.x, r.File.Player.Position.z, m_Yaw);
+				}
+				else UpdateObstacles();
+			}
+		}
+		m_SavePath = path;
+		m_SaveTimer = 0.0f;
+	}
+
+	std::string AwayText(double seconds) const
+	{
+		const int minutes = static_cast<int>(seconds / 60.0);
+		if (minutes < 60) return m_Lang.Text("{0} min", std::max(minutes, 1));
+		return m_Lang.Text("{0} h {1} min", minutes / 60, minutes % 60);
+	}
+
+	// What the app follows of the game frame to frame (the celebrations, the counters, the falls), set to the game as it stands: after the
+	// start, a load or a new game, so nothing already there is celebrated again.
+	void ResetTracking()
+	{
+		m_SeenOpened = m_Game.HitosOpened;
+		m_CoinsSeen = m_Game.Count("coin");
+		m_CoinsShown = m_CoinsSeen;
+		m_CoinDelta = 0;
+		m_LoadPrev = CarriedPieces();
+		m_PrevStates.clear();
+		for (const NodeInstance& n : m_Game.Nodes) m_PrevStates.push_back(n.State);
+		m_SeenBuilt.clear();
+		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
+			if (m_Game.Sites[i].Built) m_SeenBuilt.insert(static_cast<int>(i));
+	}
+
+	void SaveNow()
+	{
+		if (m_SavePath.empty() || m_Game.Nodes.empty()) return;
+		m_SaveTimer = 0.0f;
+		m_Income.Mark(m_Game.Clock, m_Game.BotEarned);
+		SaveFile f;
+		f.SavedAt = WallClockNow();
+		f.Player = { true, m_Player.GetPosition(), m_Yaw, m_Pitch };
+		f.Income = m_Income;
+		std::string error;
+		if (SaveToFile(m_SavePath, m_Game, f, &error)) m_SavedAt = m_Time;
+		else GB_CLIENT_WARN("Incremental: the game could not be saved: {}", error);
+	}
+
+	void StoreSettings()
+	{
+		if (m_SettingsPath.empty()) return;
+		m_Settings.Shake = m_ShakeSetting;
+		if (m_Audio) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);
+		std::string error;
+		if (!SaveSettings(m_SettingsPath, m_Settings, &error)) GB_CLIENT_WARN("Incremental: the settings could not be saved: {}", error);
+	}
+
+	// A new game from the pause (asked again in the pause itself): the island as at the start, the player at the spawn, saved at once.
+	void NewGame()
+	{
+		m_Game.Start(m_Content, m_Placements);
+		m_Income = {};
+		m_Kicks.clear();
+		m_Falls.clear();
+		m_Pending.clear();
+		m_LoadPops.clear();
+		m_BuiltPulse.clear();
+		m_Floaters.clear();
+		m_Damage.clear();
+		m_PerkFlash.clear();
+		m_Banner.clear();
+		m_SleepAt = -100.0f;
+		m_CraftSite = m_Placing = -1;
+		m_Panel = false;
+		const IslandDesc& is = m_Content.Island;
+		m_Yaw = glm::radians(is.SpawnYaw);
+		m_Pitch = glm::radians(-3.0f);
+		const glm::vec2 w = PlanToWorld({ is.SpawnX, is.SpawnY });
+		UpdateObstacles();
+		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
+		ResetTracking();
+		SaveNow();
+		m_SaveNotice = m_Lang.Text("A new game: the island is as it was at the start");
+		m_SaveNoticeAt = m_Time;
+	}
+
+	// The pause's keys for the game: N asks for a new game (Y, S or Enter confirms it, N or Esc not), V the volume.
+	void UpdatePauseSave(const GB::IInputSource& input)
+	{
+		using GB::Key;
+		const bool n = input.IsKeyDown(Key::N), y = input.IsKeyDown(Key::Y) || input.IsKeyDown(Key::S) || input.IsKeyDown(Key::Enter), v = input.IsKeyDown(Key::V);
+		if (m_ConfirmNew)
+		{
+			if (y && !m_YWasDown) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
+			else if (n && !m_NWasDown) m_ConfirmNew = false;
+		}
+		else if (n && !m_NWasDown) m_ConfirmNew = true;
+		if (v && !m_VWasDown && !m_ConfirmNew)
+		{
+			m_Settings.Volume = m_Settings.Volume > 0.875f ? 0.75f : m_Settings.Volume > 0.625f ? 0.5f : m_Settings.Volume > 0.375f ? 0.25f : m_Settings.Volume > 0.125f ? 0.0f : 1.0f;
+			StoreSettings();
+		}
+		m_NWasDown = n;
+		m_YWasDown = y;
+		m_VWasDown = v;
+	}
+
+	// The save's HUD: a quiet "Saved" by the bottom right for a moment after each save; a notice (what was earned while away, a damaged
+	// save, a new game) under the top for 8 s; in the pause, the new game's button and its confirmation (ImGui, never a system dialog).
+	void DrawSaveUi(float w, float h)
+	{
+		const float s = m_UiScale;
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		if (const float since = m_Time - m_SavedAt; since >= 0.0f && since < 2.0f && !m_SavePath.empty())
+		{
+			const int alpha = static_cast<int>(200.0f * std::clamp(std::min(since / 0.2f, (2.0f - since) / 0.6f), 0.0f, 1.0f));
+			const std::string t = m_Lang.Text("Saved");
+			const ImVec2 sz = ImGui::CalcTextSize(t.c_str());
+			dl->AddText({ w - sz.x - 18.0f * s, h - sz.y - 64.0f * s }, Rgba(247, 243, 232, alpha), t.c_str());
+		}
+		if (!m_SaveNotice.empty() && m_SaveNoticeAt >= 0.0f)
+		{
+			const float since = m_Time - m_SaveNoticeAt;
+			if (since > 8.0f) m_SaveNotice.clear();
+			else
+			{
+				const float alpha = std::clamp(std::min(since / 0.3f, (8.0f - since) / 0.8f), 0.0f, 1.0f);
+				const ImVec2 sz = ImGui::CalcTextSize(m_SaveNotice.c_str());
+				const ImVec2 p0((w - sz.x) * 0.5f - 18.0f * s, h * 0.2f), p1((w + sz.x) * 0.5f + 18.0f * s, h * 0.2f + sz.y + 20.0f * s);
+				dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, static_cast<int>(225.0f * alpha)), 8.0f * s);
+				dl->AddRect(p0, p1, Rgba(240, 200, 90, static_cast<int>(150.0f * alpha)), 8.0f * s, 0, 2.0f * s);
+				dl->AddText({ (w - sz.x) * 0.5f, p0.y + 10.0f * s }, Rgba(247, 243, 232, static_cast<int>(240.0f * alpha)), m_SaveNotice.c_str());
+			}
+		}
+		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = false; return; }
+		const std::string volume = m_Lang.Text("V: volume {0}", std::to_string(static_cast<int>(std::lround(m_Settings.Volume * 100.0f))) + " %");
+		ImGui::SetNextWindowPos({ w * 0.5f, h * 0.66f }, ImGuiCond_Always, { 0.5f, 0.0f });
+		ImGui::Begin("##savepause", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground);
+		ImGui::TextDisabled("%s", volume.c_str());
+		if (!m_ConfirmNew)
+		{
+			if (ImGui::Button(m_Lang.Text("N: new game").c_str())) m_ConfirmNew = true;
+		}
+		else
+		{
+			ImGui::TextUnformatted(m_Lang.Text("Start a new game? The island goes back to the start and this game is lost.").c_str());
+			if (ImGui::Button(m_Lang.Text("Y: yes, start again").c_str())) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
+			ImGui::SameLine();
+			if (ImGui::Button(m_Lang.Text("N: no, keep playing").c_str())) m_ConfirmNew = false;
+		}
+		ImGui::End();
+	}
+
 	void DrawSleep(float w, float h)
 	{
 		const float since = m_Time - m_SleepAt, fade = std::max(m_Content.Hand.SleepFade, 0.1f);
@@ -3913,6 +4116,16 @@ private:
 	float m_HitStop = 0.0f;               // seconds the visuals stay frozen at the impact
 	float m_Trauma = 0.0f;                // the camera shake's energy, 0..1 (squared on the view)
 	float m_ShakeSetting = 1.0f;          // the pause menu's camera shake: 1, 0.5 or 0 (--shake=)
+	// the saved game (Save.h)
+	std::string m_SavePath;               // "" the game is not saved (the captures)
+	std::string m_SettingsPath;           // "" the settings are not remembered (the captures)
+	Settings m_Settings;
+	IncomeMeter m_Income;                 // the automatons' income while playing (the progress while away)
+	float m_SaveTimer = 0.0f;             // seconds since the last save
+	float m_SavedAt = -100.0f;            // m_Time of the last save (the HUD's "Saved")
+	std::string m_SaveNotice;             // the notice under the top: while away, a damaged save, a new game
+	float m_SaveNoticeAt = -1.0f;
+	bool m_ConfirmNew = false, m_NWasDown = false, m_YWasDown = false, m_VWasDown = false;
 	bool m_TWasDown = false;
 	std::string m_Script;                 // --state=jugo_*: a strike, a sale or a work built at m_ScriptAt (the captures)
 	float m_ScriptAt = 1e9f;

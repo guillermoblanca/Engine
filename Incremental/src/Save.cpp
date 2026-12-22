@@ -1,0 +1,870 @@
+#include "Save.h"
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+// The saved game (Save.h). Every block reads its keys one by one with Get: a key missing or of the wrong type keeps the new game's value.
+namespace GB::Incremental
+{
+	using json = nlohmann::json;
+	namespace fs = std::filesystem;
+
+	namespace
+	{
+		// The load's context: the warnings and how the saved indices map onto this content's (-1: gone).
+		struct Ctx
+		{
+			std::vector<std::string>* Warnings = nullptr;
+			std::string Block;
+			std::vector<int> NodeMap, SiteMap, PostMap, BotMap;
+			void Warn(const std::string& what) const { Warnings->push_back(Block + ": " + what); }
+		};
+
+		template <class T>
+		bool Get(const json& o, const char* key, T& out, const Ctx& c)
+		{
+			if (!o.is_object()) return false;
+			const auto it = o.find(key);
+			if (it == o.end()) return false;
+			try
+			{
+				T v = it->get<T>();
+				out = std::move(v);
+				return true;
+			}
+			catch (const json::exception&)
+			{
+				c.Warn(std::string("'") + key + "' has the wrong type: the new game's value is kept");
+				return false;
+			}
+		}
+
+		json Vec2(glm::vec2 v) { return json::array({ v.x, v.y }); }
+		bool GetVec2(const json& o, const char* key, glm::vec2& out, const Ctx& c)
+		{
+			std::vector<float> v;
+			if (!Get(o, key, v, c) || v.size() != 2) return false;
+			out = { v[0], v[1] };
+			return true;
+		}
+		std::vector<json> Vec2s(const std::vector<glm::vec2>& vs)
+		{
+			std::vector<json> out;
+			for (const glm::vec2& v : vs) out.push_back(Vec2(v));
+			return out;
+		}
+
+		int MapIndex(const std::vector<int>& map, int old) { return old >= 0 && old < static_cast<int>(map.size()) ? map[static_cast<size_t>(old)] : -1; }
+
+		constexpr const char* kTasks[] = { "idle", "toWork", "work", "deliver", "toCharge", "queue", "charge", "wait" };
+		constexpr const char* kDrops[] = { "none", "chute", "flume", "pile", "box", "house", "stoneChute" };
+		constexpr NodeState kStates[] = { NodeState::Standing, NodeState::Falling, NodeState::Fallen, NodeState::Stump, NodeState::Sprout, NodeState::Young };
+
+		template <size_t N>
+		int NameIndex(const char* const (&names)[N], const std::string& name)
+		{
+			for (size_t i = 0; i < N; ++i) if (name == names[i]) return static_cast<int>(i);
+			return -1;
+		}
+
+		// ---- economy: the coins and the resources, the load, the menu's queues, the steps
+		void WriteEconomy(const Game& g, const SaveFile&, json& b)
+		{
+			b["stock"] = g.Stock;
+			b["coinFraction"] = g.CoinFraction;
+			b["carriedLogs"] = g.CarriedLogs;
+			b["carriedPlanks"] = g.CarriedPlanks;
+			b["carried"] = g.Carried;
+			json lines = json::object();
+			for (const auto& [out, line] : g.Lines) lines[out] = { { "queued", line.Queued }, { "progress", line.Progress } };
+			b["lines"] = lines;
+			b["stepsDone"] = g.StepsDone;
+		}
+		void ReadEconomy(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			Get(b, "stock", g.Stock, c);
+			Get(b, "coinFraction", g.CoinFraction, c);
+			Get(b, "carriedLogs", g.CarriedLogs, c);
+			Get(b, "carriedPlanks", g.CarriedPlanks, c);
+			Get(b, "carried", g.Carried, c);
+			if (const auto it = b.find("lines"); it != b.end() && it->is_object())
+				for (const auto& [out, l] : it->items())
+				{
+					Game::CraftLine line;
+					Get(l, "queued", line.Queued, c);
+					Get(l, "progress", line.Progress, c);
+					g.Lines[out] = line;
+				}
+			Get(b, "stepsDone", g.StepsDone, c);
+		}
+
+		// ---- tools: the tools made and the active one
+		void WriteTools(const Game& g, const SaveFile&, json& b)
+		{
+			b["owned"] = g.Owned;
+			b["active"] = g.ToolId;
+		}
+		void ReadTools(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::vector<std::string> owned;
+			if (Get(b, "owned", owned, c))
+				for (const std::string& t : owned)
+				{
+					if (t == "hands" || g.Data->Hand.FindTool(t)) g.Owned.insert(t);
+					else c.Warn("the tool '" + t + "' is no longer in hands.json: skipped");
+				}
+			std::string active;
+			if (Get(b, "active", active, c))
+			{
+				if (g.Owned.count(active)) g.ToolId = active;
+				else c.Warn("the active tool '" + active + "' is not owned: the hands");
+			}
+		}
+
+		// ---- tree: the upgrade nodes bought, with their levels
+		void WriteTree(const Game& g, const SaveFile&, json& b) { b["levels"] = g.PerkLevel; }
+		void ReadTree(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::map<std::string, int> levels;
+			if (!Get(b, "levels", levels, c)) return;
+			for (const auto& [id, level] : levels)
+			{
+				const Perk* p = g.Data->Hand.FindPerk(id);
+				if (!p) { c.Warn("the node '" + id + "' is no longer in the tree: skipped"); continue; }
+				if (level > 0) g.PerkLevel[id] = level;
+			}
+		}
+
+		// ---- sites: the goals' works, built and in progress (what was delivered), where they stand (the workbench is placed)
+		void WriteSites(const Game& g, const SaveFile&, json& b)
+		{
+			json list = json::array();
+			for (const SiteInstance& s : g.Sites)
+				list.push_back({ { "goal", s.Target->Id }, { "at", Vec2(s.At) }, { "yaw", s.Yaw }, { "delivered", s.Delivered }, { "given", s.Given },
+					{ "loaded", s.Loaded }, { "built", s.Built } });
+			b["list"] = list;
+		}
+		void ReadSites(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const auto it = b.find("list");
+			if (it == b.end() || !it->is_array()) return;
+			std::set<int> used;
+			for (const json& s : *it)
+			{
+				std::string goal;
+				Get(s, "goal", goal, c);
+				int found = -1;
+				for (size_t i = 0; i < g.Sites.size(); ++i)
+					if (g.Sites[i].Target->Id == goal && !used.count(static_cast<int>(i))) { found = static_cast<int>(i); break; }
+				c.SiteMap.push_back(found);
+				if (found < 0) { c.Warn("the goal '" + goal + "' has no site now: skipped"); continue; }
+				used.insert(found);
+				SiteInstance& st = g.Sites[static_cast<size_t>(found)];
+				GetVec2(s, "at", st.At, c);
+				Get(s, "yaw", st.Yaw, c);
+				Get(s, "delivered", st.Delivered, c);
+				Get(s, "given", st.Given, c);
+				Get(s, "loaded", st.Loaded, c);
+				Get(s, "built", st.Built, c);
+			}
+		}
+
+		// ---- hitos: paid in parts, their work, open
+		void WriteHitos(const Game& g, const SaveFile&, json& b)
+		{
+			json list = json::array();
+			for (const HitoInstance& h : g.Hitos)
+				list.push_back({ { "id", h.Def->Id }, { "delivered", h.Delivered }, { "paid", h.Paid }, { "work", h.Work }, { "open", h.Open } });
+			b["list"] = list;
+			b["opened"] = g.HitosOpened;
+		}
+		void ReadHitos(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			if (const auto it = b.find("list"); it != b.end() && it->is_array())
+				for (const json& h : *it)
+				{
+					std::string id;
+					Get(h, "id", id, c);
+					const int k = g.HitoIndex(id);
+					if (k < 0) { c.Warn("the hito '" + id + "' is no longer in economy.json: skipped"); continue; }
+					HitoInstance& hi = g.Hitos[static_cast<size_t>(k)];
+					Get(h, "delivered", hi.Delivered, c);
+					Get(h, "paid", hi.Paid, c);
+					Get(h, "work", hi.Work, c);
+					Get(h, "open", hi.Open, c);
+				}
+			Get(b, "opened", g.HitosOpened, c);
+		}
+
+		// ---- nodes: the pines and the rocks (health, felled or growing back with its time, the logs lying)
+		void WriteNodes(const Game& g, const SaveFile&, json& b)
+		{
+			json list = json::array();
+			for (const NodeInstance& n : g.Nodes)
+				list.push_back({ { "element", n.Element }, { "at", Vec2(n.At) }, { "scale", n.Scale }, { "health", n.Health },
+					{ "state", NodeStateName(n.State) }, { "timer", n.Timer }, { "lying", n.Lying }, { "fallYaw", n.FallYaw }, { "byBot", n.ByBot } });
+			b["list"] = list;
+		}
+		void ReadNodes(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const auto it = b.find("list");
+			if (it == b.end() || !it->is_array()) return;
+			std::vector<bool> used(g.Nodes.size(), false);
+			int lost = 0;
+			for (size_t k = 0; k < it->size(); ++k)
+			{
+				const json& n = (*it)[k];
+				std::string element;
+				glm::vec2 at{ 0.0f };
+				Get(n, "element", element, c);
+				GetVec2(n, "at", at, c);
+				// the same index if it is the same element on the same spot (the layout unchanged), else the free one of that element nearest
+				// the spot within half a metre
+				int found = -1;
+				if (k < g.Nodes.size() && !used[k] && g.Nodes[k].Element == element && glm::length(g.Nodes[k].At - at) < 0.5f) found = static_cast<int>(k);
+				for (size_t i = 0; i < g.Nodes.size() && found < 0; ++i)
+					if (!used[i] && g.Nodes[i].Element == element && glm::length(g.Nodes[i].At - at) < 0.5f) found = static_cast<int>(i);
+				c.NodeMap.push_back(found);
+				if (found < 0) { ++lost; continue; }
+				used[static_cast<size_t>(found)] = true;
+				NodeInstance& ni = g.Nodes[static_cast<size_t>(found)];
+				Get(n, "scale", ni.Scale, c);
+				Get(n, "health", ni.Health, c);
+				std::string state;
+				if (Get(n, "state", state, c))
+				{
+					bool known = false;
+					for (const NodeState s : kStates) if (state == NodeStateName(s)) { ni.State = s; known = true; }
+					if (!known) c.Warn("a node's state '" + state + "' is unknown: standing");
+				}
+				Get(n, "timer", ni.Timer, c);
+				Get(n, "lying", ni.Lying, c);
+				Get(n, "fallYaw", ni.FallYaw, c);
+				Get(n, "byBot", ni.ByBot, c);
+			}
+			if (lost > 0) c.Warn(std::to_string(lost) + " saved nodes are not on the island now: skipped");
+		}
+
+		// ---- posts: the small chargers bought (their places and queues go with the chargers block)
+		void WritePosts(const Game& g, const SaveFile&, json& b)
+		{
+			json list = json::array();
+			for (const PostInstance& p : g.Posts) list.push_back({ { "id", p.Def->Id }, { "built", p.Built }, { "slots", p.SlotBot }, { "queue", p.Queue } });
+			b["list"] = list;
+		}
+		void ReadPosts(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const auto it = b.find("list");
+			if (it == b.end() || !it->is_array()) return;
+			for (const json& p : *it)
+			{
+				std::string id;
+				Get(p, "id", id, c);
+				const int k = g.PostIndex(id);
+				c.PostMap.push_back(k);
+				if (k < 0) { c.Warn("the post '" + id + "' is no longer in economy.json: skipped"); continue; }
+				Get(p, "built", g.Posts[static_cast<size_t>(k)].Built, c);
+			}
+		}
+
+		// ---- ground: the logs rolling down T1, floating down the flume, the pieces sliding down T2 and T3
+		void WriteGround(const Game& g, const SaveFile&, json& b)
+		{
+			b["rolling"] = g.Rolling;
+			b["floating"] = g.Floating;
+			json sliding = json::array();
+			for (const Slide& s : g.Sliding) sliding.push_back({ { "left", s.Left }, { "resource", s.Resource }, { "site", s.Site }, { "bot", s.Bot } });
+			b["sliding"] = sliding;
+		}
+		void ReadGround(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			Get(b, "rolling", g.Rolling, c);
+			Get(b, "floating", g.Floating, c);
+			if (const auto it = b.find("sliding"); it != b.end() && it->is_array())
+				for (const json& s : *it)
+				{
+					Slide sl;
+					int site = -1;
+					Get(s, "left", sl.Left, c);
+					Get(s, "resource", sl.Resource, c);
+					Get(s, "site", site, c);
+					Get(s, "bot", sl.Bot, c);
+					sl.Site = MapIndex(c.SiteMap, site);
+					if (sl.Site < 0) { c.Warn("a piece on a chute that is gone: skipped"); continue; }
+					g.Sliding.push_back(sl);
+				}
+		}
+
+		// ---- bots: the automatons (trade, where, task, battery, load, charger)
+		void WriteBots(const Game& g, const SaveFile&, json& b)
+		{
+			json list = json::array();
+			for (const Bot& bot : g.Bots)
+				list.push_back({ { "kind", bot.Kind }, { "at", Vec2(bot.At) }, { "yaw", bot.Yaw }, { "task", kTasks[static_cast<int>(bot.Task)] },
+					{ "target", bot.Target }, { "planks", bot.Planks }, { "solo", bot.Solo }, { "cargo", bot.Cargo }, { "cargoByBot", bot.CargoByBot },
+					{ "drop", kDrops[static_cast<int>(bot.Drop)] }, { "dropSite", bot.DropSite }, { "timer", bot.Timer }, { "work", bot.Work },
+					{ "battery", bot.Battery }, { "slot", bot.Slot }, { "charger", bot.Charger }, { "idle", bot.Idle }, { "look", bot.Look },
+					{ "stuck", bot.Stuck }, { "route", Vec2s(bot.Route) }, { "last", Vec2(bot.Last) }, { "working", bot.Working } });
+			b["list"] = list;
+		}
+		void ReadBots(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const auto it = b.find("list");
+			if (it == b.end() || !it->is_array()) return;
+			for (const json& j : *it)
+			{
+				Bot bot;
+				Get(j, "kind", bot.Kind, c);
+				if (!g.Data->Econ.FindBotKind(bot.Kind)) { c.Warn("an automaton of the trade '" + bot.Kind + "', no longer in economy.json: skipped"); c.BotMap.push_back(-1); continue; }
+				GetVec2(j, "at", bot.At, c);
+				Get(j, "yaw", bot.Yaw, c);
+				std::string task = "idle", drop = "none";
+				Get(j, "task", task, c);
+				Get(j, "drop", drop, c);
+				const int t = NameIndex(kTasks, task), d = NameIndex(kDrops, drop);
+				bot.Task = t < 0 ? BotTask::Idle : static_cast<BotTask>(t);
+				bot.Drop = d < 0 ? BotDrop::None : static_cast<BotDrop>(d);
+				Get(j, "target", bot.Target, c);
+				Get(j, "planks", bot.Planks, c);
+				Get(j, "solo", bot.Solo, c);
+				Get(j, "cargo", bot.Cargo, c);
+				Get(j, "cargoByBot", bot.CargoByBot, c);
+				Get(j, "dropSite", bot.DropSite, c);
+				Get(j, "timer", bot.Timer, c);
+				Get(j, "work", bot.Work, c);
+				Get(j, "battery", bot.Battery, c);
+				Get(j, "slot", bot.Slot, c);
+				Get(j, "charger", bot.Charger, c);
+				Get(j, "idle", bot.Idle, c);
+				Get(j, "look", bot.Look, c);
+				Get(j, "stuck", bot.Stuck, c);
+				std::vector<std::vector<float>> route;
+				if (Get(j, "route", route, c))
+					for (const std::vector<float>& p : route) if (p.size() == 2) bot.Route.push_back({ p[0], p[1] });
+				GetVec2(j, "last", bot.Last, c);
+				Get(j, "working", bot.Working, c);
+				// the indices onto this content: the node or bench it works, the site it takes its load to, the charger
+				// (a block that was missing maps nothing: what pointed into it is lost, and the bot starts its work again)
+				bool lost = false;
+				if (bot.Target >= 0) { bot.Target = MapIndex(bot.Kind == "sawyer" ? c.SiteMap : c.NodeMap, bot.Target); lost |= bot.Target < 0; }
+				if (bot.DropSite >= 0) { bot.DropSite = MapIndex(c.SiteMap, bot.DropSite); lost |= bot.DropSite < 0; }
+				if (bot.Charger > 0) { const int p = MapIndex(c.PostMap, bot.Charger - 1); bot.Charger = p < 0 ? 0 : 1 + p; lost |= p < 0; }
+				if (lost)
+				{
+					bot.Task = BotTask::Idle;
+					bot.Target = bot.DropSite = bot.Slot = -1;
+					bot.Drop = BotDrop::None;
+					bot.Route.clear();
+					bot.Timer = 0.0f;
+				}
+				c.BotMap.push_back(static_cast<int>(g.Bots.size()));
+				g.Bots.push_back(std::move(bot));
+			}
+		}
+
+		// ---- chargers: who is in each place of the station's charger and of the posts, and their queues
+		void WriteChargers(const Game& g, const SaveFile&, json& b)
+		{
+			b["slots"] = g.SlotBot;
+			b["queue"] = g.ChargeQueue;
+		}
+		std::vector<int> MapBots(const std::vector<int>& saved, const Ctx& c)
+		{
+			std::vector<int> out;
+			for (const int k : saved) out.push_back(k < 0 ? -1 : c.BotMap.empty() ? k : MapIndex(c.BotMap, k));
+			return out;
+		}
+		void ReadChargers(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::vector<int> slots, queue;
+			if (Get(b, "slots", slots, c))
+			{
+				slots = MapBots(slots, c);
+				for (size_t i = 0; i < g.SlotBot.size() && i < slots.size(); ++i) g.SlotBot[i] = slots[i];
+			}
+			if (Get(b, "queue", queue, c))
+				for (const int k : MapBots(queue, c)) if (k >= 0) g.ChargeQueue.push_back(k);
+		}
+		// the posts' places and queues (saved in the posts block, read here once the bots are known)
+		void ReadPostSlots(Game& g, const json& posts, Ctx& c)
+		{
+			const auto it = posts.find("list");
+			if (it == posts.end() || !it->is_array()) return;
+			for (size_t k = 0; k < it->size(); ++k)
+			{
+				const int p = MapIndex(c.PostMap, static_cast<int>(k));
+				if (p < 0) continue;
+				PostInstance& pi = g.Posts[static_cast<size_t>(p)];
+				std::vector<int> slots, queue;
+				if (Get((*it)[k], "slots", slots, c))
+				{
+					slots = MapBots(slots, c);
+					for (size_t i = 0; i < pi.SlotBot.size() && i < slots.size(); ++i) pi.SlotBot[i] = slots[i];
+				}
+				if (Get((*it)[k], "queue", queue, c))
+					for (const int b : MapBots(queue, c)) if (b >= 0) pi.Queue.push_back(b);
+			}
+		}
+
+		// ---- autos: the auto recipes' levels (the water saw's big wheel) and their timers
+		void WriteAutos(const Game& g, const SaveFile&, json& b)
+		{
+			b["levels"] = g.AutoLevel;
+			b["timers"] = g.AutoTimer;
+		}
+		void ReadAutos(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::map<std::string, int> levels;
+			std::map<std::string, float> timers;
+			if (Get(b, "levels", levels, c))
+				for (const auto& [goal, n] : levels)
+				{
+					if (g.Data->Econ.FindGoal(goal)) g.AutoLevel[goal] = n;
+					else c.Warn("the goal '" + goal + "' of an auto level is no longer in economy.json: skipped");
+				}
+			if (Get(b, "timers", timers, c))
+				for (const auto& [goal, t] : timers) if (g.Data->Econ.FindGoal(goal)) g.AutoTimer[goal] = t;
+		}
+
+		// ---- day: the day and the marks its summary counts from
+		void WriteDay(const Game& g, const SaveFile&, json& b)
+		{
+			b["day"] = g.Day;
+			std::vector<std::string> built;
+			for (size_t i = 0; i < g.Sites.size() && i < g.DayStart.Built.size(); ++i) if (g.DayStart.Built[i]) built.push_back(g.Sites[i].Target->Id);
+			b["start"] = { { "clock", g.DayStart.Clock }, { "coins", g.DayStart.Coins }, { "botCoins", g.DayStart.BotCoins }, { "felled", g.DayStart.Felled },
+				{ "botFelled", g.DayStart.BotFelled }, { "stones", g.DayStart.Stones }, { "built", built } };
+		}
+		void ReadDay(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			Get(b, "day", g.Day, c);
+			const auto it = b.find("start");
+			if (it == b.end() || !it->is_object()) return;
+			const json& s = *it;
+			Get(s, "clock", g.DayStart.Clock, c);
+			Get(s, "coins", g.DayStart.Coins, c);
+			Get(s, "botCoins", g.DayStart.BotCoins, c);
+			Get(s, "felled", g.DayStart.Felled, c);
+			Get(s, "botFelled", g.DayStart.BotFelled, c);
+			Get(s, "stones", g.DayStart.Stones, c);
+			std::vector<std::string> built;
+			if (Get(s, "built", built, c))
+				for (size_t i = 0; i < g.Sites.size() && i < g.DayStart.Built.size(); ++i)
+					g.DayStart.Built[i] = std::find(built.begin(), built.end(), g.Sites[i].Target->Id) != built.end();
+		}
+
+		// ---- stats: the clock and the counters (the summaries, the steps, the automatons' share)
+		void WriteStats(const Game& g, const SaveFile&, json& b)
+		{
+			b["clock"] = g.Clock;
+			b["crafted"] = g.Crafted;
+			b["felled"] = g.Felled;
+			b["botEarned"] = g.BotEarned;
+			b["botEarnedFraction"] = g.BotEarnedFraction;
+			b["botLogShare"] = g.BotLogShare;
+			b["botStones"] = g.BotStones;
+			b["botStonesFed"] = g.BotStonesFed;
+			b["sawyerLogs"] = g.SawyerLogs;
+			b["lyingIntegral"] = g.LyingIntegral;
+			b["autoWorked"] = g.AutoWorked;
+			b["flumeArrived"] = g.FlumeArrived;
+			b["totalStrikes"] = g.TotalStrikes;
+			b["coinsEarned"] = g.CoinsEarned;
+			b["streak"] = g.Streak;
+			b["chuteArrived"] = g.ChuteArrived;
+			b["slideSold"] = g.SlideSold;
+			b["slideFed"] = g.SlideFed;
+			b["slideCoins"] = g.SlideCoins;
+			b["chainFelled"] = g.ChainFelled;
+			b["botFelled"] = g.BotFelled;
+			b["botCarried"] = g.BotCarried;
+		}
+		void ReadStats(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			Get(b, "clock", g.Clock, c);
+			Get(b, "crafted", g.Crafted, c);
+			Get(b, "felled", g.Felled, c);
+			Get(b, "botEarned", g.BotEarned, c);
+			Get(b, "botEarnedFraction", g.BotEarnedFraction, c);
+			Get(b, "botLogShare", g.BotLogShare, c);
+			Get(b, "botStones", g.BotStones, c);
+			Get(b, "botStonesFed", g.BotStonesFed, c);
+			Get(b, "sawyerLogs", g.SawyerLogs, c);
+			Get(b, "lyingIntegral", g.LyingIntegral, c);
+			Get(b, "autoWorked", g.AutoWorked, c);
+			Get(b, "flumeArrived", g.FlumeArrived, c);
+			Get(b, "totalStrikes", g.TotalStrikes, c);
+			Get(b, "coinsEarned", g.CoinsEarned, c);
+			Get(b, "streak", g.Streak, c);
+			Get(b, "chuteArrived", g.ChuteArrived, c);
+			Get(b, "slideSold", g.SlideSold, c);
+			Get(b, "slideFed", g.SlideFed, c);
+			Get(b, "slideCoins", g.SlideCoins, c);
+			Get(b, "chainFelled", g.ChainFelled, c);
+			Get(b, "botFelled", g.BotFelled, c);
+			Get(b, "botCarried", g.BotCarried, c);
+		}
+
+		// ---- player: where the app's player stands and looks
+		void WritePlayer(const Game&, const SaveFile& f, json& b)
+		{
+			if (!f.Player.Valid) return;
+			b["position"] = { f.Player.Position.x, f.Player.Position.y, f.Player.Position.z };
+			b["yaw"] = f.Player.Yaw;
+			b["pitch"] = f.Player.Pitch;
+		}
+		void ReadPlayer(Game&, SaveFile& f, const json& b, Ctx& c)
+		{
+			std::vector<float> p;
+			if (!Get(b, "position", p, c) || p.size() != 3) return;
+			f.Player.Position = { p[0], p[1], p[2] };
+			Get(b, "yaw", f.Player.Yaw, c);
+			Get(b, "pitch", f.Player.Pitch, c);
+			f.Player.Valid = std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
+		}
+
+		// ---- offline: the automatons' income measured while playing
+		void WriteOffline(const Game&, const SaveFile& f, json& b)
+		{
+			json marks = json::array();
+			for (const auto& [clock, earned] : f.Income.Marks) marks.push_back(json::array({ clock, earned }));
+			b["marks"] = marks;
+		}
+		void ReadOffline(Game&, SaveFile& f, const json& b, Ctx& c)
+		{
+			std::vector<std::pair<float, long long>> marks;
+			if (Get(b, "marks", marks, c)) f.Income.Marks = std::move(marks);
+		}
+
+		struct Block
+		{
+			const char* Name;
+			void (*Write)(const Game&, const SaveFile&, json&);
+			void (*Read)(Game&, SaveFile&, const json&, Ctx&);
+		};
+
+		// The blocks, in the order they are read (the sites, nodes and posts before the bots that point at them; the bots before the
+		// chargers). A new system adds its line here, e.g. the house's furniture:
+		//     { "house", WriteHouse, ReadHouse },
+		// with WriteHouse filling its json object and ReadHouse reading it key by key with Get (a missing block: ReadHouse is not called).
+		const std::vector<Block>& Blocks()
+		{
+			static const std::vector<Block> blocks = {
+				{ "economy", WriteEconomy, ReadEconomy },
+				{ "tools", WriteTools, ReadTools },
+				{ "tree", WriteTree, ReadTree },
+				{ "sites", WriteSites, ReadSites },
+				{ "hitos", WriteHitos, ReadHitos },
+				{ "nodes", WriteNodes, ReadNodes },
+				{ "posts", WritePosts, ReadPosts },
+				{ "ground", WriteGround, ReadGround },
+				{ "bots", WriteBots, ReadBots },
+				{ "chargers", WriteChargers, ReadChargers },
+				{ "autos", WriteAutos, ReadAutos },
+				{ "day", WriteDay, ReadDay },
+				{ "stats", WriteStats, ReadStats },
+				{ "player", WritePlayer, ReadPlayer },
+				{ "offline", WriteOffline, ReadOffline },
+			};
+			return blocks;
+		}
+
+		// After the load: every automaton's task agrees with the chargers' places and queues, and points at something that exists; one that
+		// does not starts again from Idle (it decides anew in its next tick). Also what a missing block may leave out of step.
+		void Reconcile(Game& g, std::vector<std::string>& warnings)
+		{
+			const int nb = static_cast<int>(g.Bots.size());
+			const auto validBot = [&](int k) { return k >= 0 && k < nb; };
+			for (int c = 0; c < g.Chargers(); ++c)
+			{
+				for (int& k : g.SlotsOf(c)) if (!validBot(k)) k = -1;
+				std::vector<int>& q = g.QueueOf(c);
+				q.erase(std::remove_if(q.begin(), q.end(), [&](int k) { return !validBot(k); }), q.end());
+			}
+			int reset = 0;
+			for (int i = 0; i < nb; ++i)
+			{
+				Bot& b = g.Bots[static_cast<size_t>(i)];
+				bool ok = b.Charger >= 0 && b.Charger < g.Chargers();
+				if (ok && b.Target >= 0)
+					ok = b.Kind == "sawyer" ? b.Target < static_cast<int>(g.Sites.size()) : b.Target < static_cast<int>(g.Nodes.size());
+				if (ok && b.DropSite >= 0) ok = b.DropSite < static_cast<int>(g.Sites.size());
+				if (ok && b.Task == BotTask::Charge)
+				{
+					std::vector<int>& slots = g.SlotsOf(b.Charger);
+					ok = b.Slot >= 0 && b.Slot < static_cast<int>(slots.size()) && slots[static_cast<size_t>(b.Slot)] == i;
+				}
+				if (ok && b.Task == BotTask::Queue)
+				{
+					const std::vector<int>& q = g.QueueOf(b.Charger);
+					ok = std::find(q.begin(), q.end(), i) != q.end();
+				}
+				if (ok) continue;
+				++reset;
+				b.Charger = std::clamp(b.Charger, 0, g.Chargers() - 1);
+				b.Task = BotTask::Idle;
+				b.Target = b.DropSite = -1;
+				b.Drop = BotDrop::None;
+				b.Route.clear();
+				b.Timer = 0.0f;
+			}
+			// a place or a queue held by a bot that is not charging there is freed
+			for (int c = 0; c < g.Chargers(); ++c)
+			{
+				std::vector<int>& slots = g.SlotsOf(c);
+				for (size_t s = 0; s < slots.size(); ++s)
+				{
+					const int k = slots[s];
+					if (k < 0) continue;
+					const Bot& b = g.Bots[static_cast<size_t>(k)];
+					if (b.Charger != c || b.Slot != static_cast<int>(s) || (b.Task != BotTask::Charge && b.Task != BotTask::ToCharge && b.Task != BotTask::Queue)) slots[s] = -1;
+				}
+				std::vector<int>& q = g.QueueOf(c);
+				q.erase(std::remove_if(q.begin(), q.end(), [&](int k) { return g.Bots[static_cast<size_t>(k)].Charger != c || g.Bots[static_cast<size_t>(k)].Task != BotTask::Queue; }), q.end());
+			}
+			if (reset > 0) warnings.push_back("bots: " + std::to_string(reset) + " automatons did not agree with the island and start their work again");
+			if (!g.Owned.count(g.ToolId)) g.ToolId = "hands";
+		}
+	}
+
+	void IncomeMeter::Mark(float clock, long long botEarned)
+	{
+		// a clock that went back (a new game) starts the window again
+		if (!Marks.empty() && clock < Marks.back().first) Marks.clear();
+		Marks.emplace_back(clock, botEarned);
+		while (Marks.size() > 2 && clock - Marks[1].first >= WindowSeconds) Marks.erase(Marks.begin());
+	}
+
+	double IncomeMeter::Rate() const
+	{
+		if (Marks.size() < 2) return 0.0;
+		const double seconds = static_cast<double>(Marks.back().first - Marks.front().first);
+		if (seconds < 60.0) return 0.0;
+		return std::max(0.0, static_cast<double>(Marks.back().second - Marks.front().second) / seconds);
+	}
+
+	std::string SaveToText(const Game& g, const SaveFile& file)
+	{
+		json root = json::object();
+		root["version"] = kSaveVersion;
+		root["game"] = "incremental";
+		root["savedAt"] = file.SavedAt;
+		for (const Block& b : Blocks())
+		{
+			json block = json::object();
+			b.Write(g, file, block);
+			root[b.Name] = block;
+		}
+		return root.dump(1, '\t');
+	}
+
+	LoadResult LoadFromText(Game& g, const std::string& text)
+	{
+		LoadResult r;
+		json root;
+		try
+		{
+			root = json::parse(text);
+		}
+		catch (const json::exception& e)
+		{
+			r.What = LoadResult::Status::Corrupt;
+			r.Error = std::string("does not parse: ") + e.what();
+			return r;
+		}
+		if (!root.is_object() || !g.Data)
+		{
+			r.What = LoadResult::Status::Corrupt;
+			r.Error = g.Data ? "not a JSON object" : "the game was not started";
+			return r;
+		}
+		r.What = LoadResult::Status::Loaded;
+		Ctx c;
+		c.Warnings = &r.Warnings;
+		c.Block = "save";
+		Get(root, "version", r.File.Version, c);
+		Get(root, "savedAt", r.File.SavedAt, c);
+		if (r.File.Version > kSaveVersion) r.Warnings.push_back("save: written by a newer version (" + std::to_string(r.File.Version) + "): what this one knows is read");
+		std::set<std::string> known{ "version", "game", "savedAt" };
+		for (const Block& b : Blocks())
+		{
+			known.insert(b.Name);
+			c.Block = b.Name;
+			const auto it = root.find(b.Name);
+			if (it == root.end() || !it->is_object()) { r.Warnings.push_back(std::string(b.Name) + ": missing: a new game's"); continue; }
+			try
+			{
+				b.Read(g, r.File, *it, c);
+				if (std::string(b.Name) == "bots")
+					if (const auto posts = root.find("posts"); posts != root.end()) { c.Block = "posts"; ReadPostSlots(g, *posts, c); }
+			}
+			catch (const std::exception& e)
+			{
+				r.Warnings.push_back(std::string(b.Name) + ": " + e.what() + ": partly a new game's");
+			}
+		}
+		for (const auto& [key, v] : root.items())
+			if (!known.count(key)) r.Warnings.push_back("save: unknown block '" + key + "': ignored");
+		Reconcile(g, r.Warnings);
+		return r;
+	}
+
+	bool WriteFileAtomic(const std::string& path, const std::string& text, std::string* error)
+	{
+		std::error_code ec;
+		const fs::path p(path);
+		if (p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
+		const fs::path tmp = p.string() + ".tmp";
+		{
+			std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+			if (!out) { if (error) *error = "cannot write " + tmp.string(); return false; }
+			out.write(text.data(), static_cast<std::streamsize>(text.size()));
+			out.flush();
+			if (!out) { if (error) *error = "cannot write " + tmp.string(); return false; }
+		}
+		fs::rename(tmp, p, ec);
+		if (ec)
+		{
+			if (error) *error = "cannot rename " + tmp.string() + ": " + ec.message();
+			fs::remove(tmp, ec);
+			return false;
+		}
+		return true;
+	}
+
+	bool SaveToFile(const std::string& path, const Game& g, const SaveFile& file, std::string* error)
+	{
+		return WriteFileAtomic(path, SaveToText(g, file), error);
+	}
+
+	LoadResult LoadFromFile(const std::string& path, Game& g)
+	{
+		LoadResult r;
+		std::ifstream in(path, std::ios::binary);
+		if (!in) return r;   // Missing
+		std::stringstream ss;
+		ss << in.rdbuf();
+		in.close();
+		r = LoadFromText(g, ss.str());
+		if (r.What == LoadResult::Status::Corrupt)
+		{
+			// kept aside for a look, and the game starts new (Start again: a load that failed half-way leaves nothing behind)
+			std::error_code ec;
+			const std::string bad = path + ".bad";
+			fs::remove(bad, ec);
+			fs::rename(path, bad, ec);
+			r.Error += ec ? " (could not move it to " + bad + ": " + ec.message() + ")" : " (moved to " + bad + ")";
+		}
+		return r;
+	}
+
+	namespace
+	{
+		std::string Env(const char* name)
+		{
+#ifdef _MSC_VER
+			// getenv without MSVC's deprecation warning (warnings are errors), as in GB/Qa/Qa.cpp
+			char* value = nullptr;
+			size_t size = 0;
+			std::string out;
+			if (_dupenv_s(&value, &size, name) == 0 && value) out = value;
+			std::free(value);
+			return out;
+#else
+			const char* v = std::getenv(name);
+			return v ? v : "";
+#endif
+		}
+	}
+
+	std::string UserDataDir()
+	{
+#ifdef _WIN32
+		const std::string base = Env("APPDATA");
+		if (!base.empty()) return (fs::path(base) / "GB" / "incremental").string();
+#else
+		if (const std::string xdg = Env("XDG_DATA_HOME"); !xdg.empty()) return (fs::path(xdg) / "GB" / "incremental").string();
+		if (const std::string home = Env("HOME"); !home.empty()) return (fs::path(home) / ".local" / "share" / "GB" / "incremental").string();
+#endif
+		std::error_code ec;
+		const fs::path here = fs::current_path(ec);
+		return ec ? std::string(".") : here.string();
+	}
+
+	std::string DefaultSavePath() { return (fs::path(UserDataDir()) / "save.json").string(); }
+	std::string DefaultSettingsPath() { return (fs::path(UserDataDir()) / "settings.json").string(); }
+
+	double WallClockNow()
+	{
+		return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+	}
+
+	AwaySummary ApplyAway(Game& g, const SaveFile& file, double nowSeconds)
+	{
+		AwaySummary a;
+		if (!g.Data || file.SavedAt <= 0.0) return a;
+		a.AwaySeconds = std::max(0.0, nowSeconds - file.SavedAt);
+		const Economy& ec = g.Data->Econ;
+		a.CountedSeconds = std::min(a.AwaySeconds, static_cast<double>(ec.OfflineMaxHours) * 3600.0);
+		const double coins = file.Income.Rate() * static_cast<double>(ec.OfflineRate) * a.CountedSeconds;
+		a.Coins = static_cast<long long>(std::floor(std::min(coins, 2.0e9)));
+		if (a.Coins <= 0) { a.Coins = 0; return a; }
+		const long long room = std::max(0LL, 2000000000LL - static_cast<long long>(g.Count("coin")));
+		a.Coins = std::min(a.Coins, room);
+		g.Stock["coin"] += static_cast<int>(a.Coins);
+		g.CoinsEarned += static_cast<int>(std::min<long long>(a.Coins, 2000000000LL - g.CoinsEarned));
+		g.BotEarned += a.Coins;
+		return a;
+	}
+
+	Settings LoadSettings(const std::string& path, std::vector<std::string>* warnings)
+	{
+		Settings s;
+		std::ifstream in(path, std::ios::binary);
+		if (!in) return s;
+		std::stringstream ss;
+		ss << in.rdbuf();
+		json root;
+		try { root = json::parse(ss.str()); }
+		catch (const json::exception& e)
+		{
+			if (warnings) warnings->push_back(std::string("settings.json does not parse (") + e.what() + "): the defaults");
+			return s;
+		}
+		if (!root.is_object()) return s;
+		std::vector<std::string> sink;
+		Ctx c;
+		c.Warnings = warnings ? warnings : &sink;
+		c.Block = "settings";
+		Get(root, "shake", s.Shake, c);
+		Get(root, "volume", s.Volume, c);
+		Get(root, "grassQuality", s.GrassQuality, c);
+		Get(root, "controller", s.Controller, c);
+		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
+		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
+		for (const auto& [key, v] : root.items())
+			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller") s.Unknown[key] = v.dump();
+		return s;
+	}
+
+	bool SaveSettings(const std::string& path, const Settings& s, std::string* error)
+	{
+		json root = json::object();
+		for (const auto& [key, text] : s.Unknown)
+		{
+			try { root[key] = json::parse(text); }
+			catch (const json::exception&) {}
+		}
+		root["version"] = 1;
+		root["shake"] = s.Shake;
+		root["volume"] = s.Volume;
+		if (!s.GrassQuality.empty()) root["grassQuality"] = s.GrassQuality;
+		root["controller"] = s.Controller;
+		return WriteFileAtomic(path, root.dump(1, '\t'), error);
+	}
+}
