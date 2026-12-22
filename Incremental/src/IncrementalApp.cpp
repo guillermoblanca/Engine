@@ -2521,11 +2521,11 @@ private:
 		if (tool->CraftAt.empty()) return;
 		std::string cost;
 		for (const auto& [res, k] : tool->CraftCost) cost += (cost.empty() ? "" : " + ") + std::to_string(k) + " " + ResourceName(res, k);
-		line(m_Lang.Text("Made at: {0}", ElementName(tool->CraftAt)), dim, ImGui::GetFont());
+		line(m_Lang.Text("Made at: {0}", m_Lang.Name("goal", GoalIdOf(tool->CraftAt), ElementName(tool->CraftAt))), dim, ImGui::GetFont());
 		line(m_Lang.Text("Cost: {0}", cost), gold, ImGui::GetFont());
 		if (!tool->After.empty() && !m_Game.Built(tool->After))
 			line(m_Lang.Text("Needs: {0}", m_Lang.Name("goal", tool->After, tool->After)), Rgba(230, 120, 90), ImGui::GetFont());
-		if (CanCraftSomewhere(tool->Id)) line(m_Lang.Text("Go to the {0} and press E", ElementName(tool->CraftAt)), sea, ImGui::GetFont());
+		if (CanCraftSomewhere(tool->Id)) line(m_Lang.Text("Go to the {0} and press E", m_Lang.Name("goal", GoalIdOf(tool->CraftAt), ElementName(tool->CraftAt))), sea, ImGui::GetFont());
 	}
 
 	// The upgrades: a tab per perk tree (Guille 2026-12-19: Lenador, then each tool's own graph, the incremental games' skill trees). The tree's root

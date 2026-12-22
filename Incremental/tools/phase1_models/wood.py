@@ -155,8 +155,9 @@ ELEMENTS = {
     "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
     "planer": E("station", [2.4, 0.9], 1.1, [part("inc_planer")], obstacle=0.7, note="the planer of the mill: a long bench where planks are planed (hands.json recipes)"),
     "tool_hand_saw": E("tool", [0.2, 0.7], 0.15, [part("inc_hand_saw")], note="the hand saw, held: a wooden grip and a toothed blade"),
-    # nut_stone and log_chute_high were retired 2026-12-22 (elements.json keeps them with "retired" while layout.json places them)
+    "nut_stone": E("station", [1.4, 1.0], 0.7, [], retired=True, note="retired 2026-12-22 with the pine cones and nuts: kept only because layout.json still places it (the map redesign drops the placement and this entry); the game skips it"),
     "helper_bot": E("prop", [0.7, 0.7], 1.2, [part("inc_helper_bot")], note="a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it"),
+    "log_chute_high": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], retired=True, note="retired 2026-12-22 (the high chute gave nothing): kept only because layout.json still places it (the map redesign drops the placement and this entry); the game skips it"),
     "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),
     "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),
     "pine_felled": E("node", [3, 2], 0.5, [part("inc_stump", (1.2, 0, 0)), part("inc_log", (-0.3, 0, -0.5), (0, 80, 0))], note="a pine just felled: its stump and its log"),
