@@ -4,7 +4,9 @@
 // commands (the second is how H8's construction sites are shown until they arrive: BuildingVisuals::Build).
 #include "EditorApp.h"
 #include "GB/Log.h"
+#include "GB/Renderer/Framebuffer.h"
 #include "GB/Visual/BuildingVisuals.h"
+#include "GB/Visual/TextureGraph.h"
 #include "GB/World/Trees.h"
 #include <algorithm>
 #include <cmath>
@@ -20,6 +22,8 @@ namespace GB::Editor
 	void EditorApp::BindVisuals()
 	{
 		m_Visuals.SetAssetDir(m_AssetRoot);
+		// with a window the textures are made on their own threads; a capture or a fixed step makes them whole at once (the same picture every run)
+		m_Visuals.Cache().SetAsyncTextures(!Options().Hidden && Options().RecordDir.empty() && Options().StepFps <= 0.0f);
 		m_Visuals.SetNodes(&m_NodeDefs);
 		m_Visuals.SetBuildings(&m_Buildings.Defs);   // H8: the sites and buildings are drawn by phase and work
 		// the live amount of a node (and phase of a building) is the gameplay world's; the entity's own component is only what was loaded
@@ -71,6 +75,7 @@ namespace GB::Editor
 
 	void EditorApp::AddVisualsToScene()
 	{
+		m_Visuals.Cache().UpdateTextures();   // (one a frame: its upload is the only cost of a new texture)
 		TribeVisuals::Context ctx;
 		ctx.Actors = &m_Actors;
 		ctx.Items = &m_Items;
@@ -87,6 +92,71 @@ namespace GB::Editor
 	void EditorApp::RegisterVisualCommands()
 	{
 		CommandRunner& c = m_Commands;
+		c.Register("textures", "textures [status|list|reload [file]|size <px>|relief <0..2>|export <id> <dir> [px]]: the procedural textures (assets/data/textures.json, docs/TEXTURAS.md); `reload` reads the recipes again and makes what is on the screen anew; `export` writes the maps of one as PNG files",
+			[this](const std::vector<std::string>& a) -> CommandResult
+		{
+			VisualCache& cache = m_Visuals.Cache();
+			const TextureRecipes& recipes = m_Visuals.Library.Textures;
+			const std::string sub = a.empty() ? "status" : a[0];
+			if (sub == "status")
+			{
+				std::ostringstream out;
+				out << "textures: " << recipes.size() << " recipes, " << cache.CachedTextures() << " made at " << cache.TextureSize() << " px, " << cache.PendingTextures() << " on their way ("
+					<< (cache.AsyncTextures() ? "in the background" : "at once") << "); relief " << cache.Relief();
+				return { true, out.str() };
+			}
+			if (sub == "list")
+			{
+				std::string out;
+				for (const auto& [id, r] : recipes)
+				{
+					int users = 0;
+					for (const auto& [material, m] : m_Visuals.Library.Materials) users += m.Texture == id;
+					out += (out.empty() ? "" : "\n") + id + ": " + std::to_string(r.Graph->NodeCount()) + " nodes, " + std::to_string(users) + " materials";
+				}
+				return { true, out.empty() ? "no recipes" : out };
+			}
+			if (sub == "reload")
+			{
+				const std::string path = a.size() > 1 ? a[1] : m_AssetRoot + "/data/textures.json";
+				if (const std::string error = LoadVisualsFile(path, m_Visuals.Library); !error.empty()) return { false, error };
+				cache.Clear();
+				return { true, std::to_string(recipes.size()) + " recipes, read from " + path };
+			}
+			if (sub == "size" && a.size() > 1)
+			{
+				const int px = std::atoi(a[1].c_str());
+				if (px < 16 || px > 1024 || (px & (px - 1)) != 0) return { false, "the size is a power of two, 16..1024" };
+				cache.SetTextureSize(static_cast<uint32_t>(px));
+				return { true, "textures of " + a[1] + " px" };
+			}
+			if (sub == "relief" && a.size() > 1)
+			{
+				const float r = static_cast<float>(std::atof(a[1].c_str()));
+				if (!(r >= 0.0f && r <= 2.0f)) return { false, "the relief is 0..2" };
+				cache.SetRelief(r);
+				return { true, "relief " + a[1] };
+			}
+			if (sub == "export" && a.size() > 2)
+			{
+				if (!TextureKnown(recipes, a[1])) return { false, "no texture '" + a[1] + "' (textures list, or a kind of ProcTexture)" };
+				const int px = a.size() > 3 ? std::atoi(a[3].c_str()) : 1024;
+				if (px < 16 || px > 1024) return { false, "the size is 16..1024" };
+				std::error_code made;
+				std::filesystem::create_directories(a[2], made);
+				const TextureMaps maps = BakeTexture(recipes, a[1], static_cast<uint32_t>(px));
+				int written = 0;
+				for (const auto& [name, image] : { std::pair<const char*, const Image*>{ "albedo", &maps.Albedo }, { "normal", &maps.Normal }, { "orm", &maps.Surface } })
+				{
+					if (!image->IsValid()) continue;
+					const std::string path = a[2] + "/" + a[1] + "_" + name + ".png";
+					if (!SavePNG(path.c_str(), image->Width, image->Height, image->Pixels.data())) return { false, "cannot write " + path };
+					++written;
+				}
+				return { true, a[1] + ": " + std::to_string(written) + " maps of " + std::to_string(px) + " px in " + a[2] };
+			}
+			return { false, "textures [status|list|reload [file]|size <px>|relief <0..2>|export <id> <dir> [px]]" };
+		});
 		c.Register("visuals", "visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z [id...]]|creatures [x z]|workfx [<activity> <x> <z> [yaw] [seconds]]]: the procedural looks of nodes, buildings, creatures and the tribe's props (assets/data/visuals.json); `nodes` lays out every node model full, half and empty; `creatures` every creature with a procedural body in a row along X; `workfx` (A45) shows the work particles and the plant pushers, or plays an activity's particles at a place as if someone worked there",
 			[this](const std::vector<std::string>& a) -> CommandResult
 		{
@@ -96,7 +166,7 @@ namespace GB::Editor
 				std::ostringstream out;
 				out << "visuals " << (m_Visuals.Enabled ? "on" : "off") << ": " << m_Visuals.Library.Models.size() << " models, " << m_Visuals.Library.Buildings.size() << " buildings, "
 					<< m_Visuals.Library.Materials.size() << " materials; cache " << m_Visuals.Cache().CachedMeshes() << " meshes, " << m_Visuals.Cache().CachedTextures() << " textures"
-					<< (m_Visuals.Cache().LowRes() ? " (low-res)" : "") << "; tribe props " << (m_TribeVisuals.Props ? "on" : "off") << ", activities " << (m_TribeVisuals.Activities ? "on" : "off")
+					<< " of " << m_Visuals.Cache().TextureSize() << " px; tribe props " << (m_TribeVisuals.Props ? "on" : "off") << ", activities " << (m_TribeVisuals.Activities ? "on" : "off")
 					<< ", reach " << (m_TribeVisuals.Reach ? "on" : "off");
 				{
 					const TribeVisuals::FieldStats f = m_TribeVisuals.Fields();   // T332

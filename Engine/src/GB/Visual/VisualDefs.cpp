@@ -309,6 +309,8 @@ namespace GB
 		VisualLibrary next = library;   // all or nothing: a mistake leaves the library as it was
 		try
 		{
+			if (const auto it = root.find("textures"); it != root.end())
+				if (std::string why = LoadTextureRecipes(it->dump(), next.Textures); !why.empty()) return why;
 			if (const auto it = root.find("materials"); it != root.end())
 			{
 				if (!it->is_object()) return "materials must be an object";
@@ -318,7 +320,7 @@ namespace GB
 					if (!ReadVec(j, "color", m.Color) || !ReadVec(j, "emissive", m.Emissive)) return "material '" + id + "': color and emissive are [r, g, b]";
 					m.Texture = j.value("texture", "");
 					// a texture this build does not know (newer data, older binary) leaves the material flat instead of refusing the whole file
-					if (!m.Texture.empty() && !ProcTexture::Known(m.Texture))
+					if (!m.Texture.empty() && !TextureKnown(next.Textures, m.Texture))
 					{
 						GB_CORE_WARN("visuals: material '{}' uses the unknown procedural texture '{}': it is drawn with its flat colour", id, m.Texture);
 						m.Texture.clear();
@@ -738,6 +740,12 @@ namespace GB
 	std::string VisualsToJson(const VisualLibrary& lib)
 	{
 		Json root;
+		if (!lib.Textures.empty())
+		{
+			Json textures = Json::object();
+			for (const auto& [id, r] : lib.Textures) textures[id] = Json::parse(r.Source);
+			root["textures"] = textures;
+		}
 		Json materials = Json::object();
 		for (const auto& [id, m] : lib.Materials)
 		{

@@ -8,6 +8,7 @@
 #include "GB/Renderer/ModelGpu.h"
 #include "GB/Renderer/Renderer.h"
 #include "GB/Renderer/Texture.h"
+#include "GB/Visual/TextureBaker.h"
 #include "GB/Visual/VisualDefs.h"
 #include <functional>
 #include <map>
@@ -17,7 +18,8 @@
 namespace GB
 {
 	// The GPU side of the visual descriptions: meshes built from a model in a state (cached by model, variant and which copies show) and the
-	// procedural textures (made once at load, at a quarter of the size with `lowRes`). Needs a GL context; keep it alive while the scene is drawn.
+	// procedural textures (made once, the first time a material needs them: the recipes of the library or the patterns of ProcTexture, with the
+	// normal, occlusion and roughness maps they have; docs/TEXTURAS.md). Needs a GL context; keep it alive while the scene is drawn.
 	class VisualCache
 	{
 	public:
@@ -26,9 +28,22 @@ namespace GB
 		std::string AssetDir;   // where the kit pieces' paths start (the visuals' asset folder)
 
 		// Forgets every mesh and texture (after the library was reloaded, or the quality changed).
-		void Clear() { m_Meshes.clear(); m_Textures.clear(); ++m_MaterialStamp; }
-		void SetLowRes(bool lowRes) { if (lowRes != m_LowRes) { m_LowRes = lowRes; m_Textures.clear(); ++m_MaterialStamp; } }
-		bool LowRes() const { return m_LowRes; }
+		void Clear() { m_Meshes.clear(); ClearTextures(); }
+		void ClearTextures();
+		// The side of the textures in pixels (a power of two, 16..1024). Changing it makes them again.
+		void SetTextureSize(uint32_t size);
+		uint32_t TextureSize() const { return m_TextureSize; }
+		// Whether a texture is made on threads of its own: the first time it is needed a small one is drawn, and the whole one takes its place in
+		// an UpdateTextures of a later frame (the pointers do not change). Off (the default): made whole at once, so a picture never depends on
+		// the threads (captures, tests).
+		void SetAsyncTextures(bool async);
+		bool AsyncTextures() const { return m_Baker != nullptr; }
+		// Uploads up to `most` of the textures finished since the last call; once a frame, before the scene is drawn. Returns how many.
+		int UpdateTextures(int most = 1);
+		size_t PendingTextures() const { return m_Baker ? m_Baker->Pending() : 0; }
+		// How strong the textures' relief is drawn: 1 as the recipes say, 0 none (the albedo alone).
+		void SetRelief(float strength) { if (strength != m_Relief) { m_Relief = strength; ++m_MaterialStamp; } }
+		float Relief() const { return m_Relief; }
 		// The colour of the season's leaves: seasonal materials (crowns, bushes) multiply their colour by it.
 		glm::vec3 Foliage{ 0.22f, 0.45f, 0.16f };
 
@@ -47,7 +62,14 @@ namespace GB
 		// most of, when it is more than `plain` (the units of plain stone); "" = none. `count` reads "Built.<item>" of a building.
 		std::string StoneOf(const std::function<float(const std::string& item)>& count, float plain) const;
 		Material MaterialFor(const std::string& id) const;
-		const Texture2D* TextureFor(const std::string& kind) const;
+		const Texture2D* TextureFor(const std::string& kind) const;   // its albedo
+		// Every map of a texture on the GPU; Normal and Surface null for one without a relief.
+		struct TextureSet
+		{
+			std::unique_ptr<Texture2D> Albedo, Normal, Surface;
+			uint64_t Ticket = 0;                                                  // the bake it waits for (0: none)
+		};
+		const TextureSet* TextureSetFor(const std::string& kind) const;
 		// A11: what a visuals material lends to a glTF material of a kit piece named like it (KitMaterialId): its roughness and metallic (they
 		// win over the glTF's factors, so a change in visuals.json shows on every model without exporting it again), its wind (held still at
 		// the bottom of the primitive, its local heights minY..maxY, or at the top with WindRoot "top") and its season (Seasonal: times the
@@ -115,9 +137,11 @@ namespace GB
 		static const std::pair<std::shared_ptr<Mesh>, std::shared_ptr<Mesh>>& Windows(const KitPiece::Surface& s, const std::string& material, const VisualWindows& w);
 		std::map<std::string, KitPiece> m_Kits;
 		const VisualLibrary& m_Library;
-		bool m_LowRes = false;
+		uint32_t m_TextureSize = 512;
+		float m_Relief = 1.0f;
+		mutable std::unique_ptr<TextureBaker> m_Baker;                            // SetAsyncTextures
 		std::map<std::string, Entry> m_Meshes;
-		mutable std::map<std::string, std::unique_ptr<Texture2D>> m_Textures;
+		mutable std::map<std::string, TextureSet> m_Textures;
 	};
 
 	// Draws the entities whose look is data: resource nodes (by the node's model, in the state of its Amount), buildings (H8's construction sites and

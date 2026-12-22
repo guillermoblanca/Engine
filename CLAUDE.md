@@ -68,6 +68,18 @@
   la pared entera (`VisualCache::Windows`; ni en la puerta ni en una esquina). En la choza los postes van cada 36°: ventanas en 18° + 72°·i.
 - La textura `clay` es naranja de por sí: para barro neutro, compensar con un color azulado (material `daub`). La textura `stone` hace que el barro parezca mampostería.
 
+## Texturas procedurales (`textures.json`)
+
+- `assets/data/textures.json` (`GB/Visual/TextureGraph.h`, guía en `docs/TEXTURAS.md`, provisional ahí): cada textura es una receta de nodos (ruido, celdas,
+  sillares, ondas, mezclas...) que da color, normal, rugosidad, metal, oclusión y relieve. Una receta con el nombre de un tipo de `ProcTexture` lo sustituye en
+  todos los materiales de `visuals.json`; un tipo sin receta sigue saliendo del C++, con sus mapas si tiene relieve. Una textura nueva es una receta, no código.
+- Sin recompilar: consola del editor `textures status|list|reload [fichero]|size <px>|relief <0..2>|export <id> <carpeta> [px]`. Láminas sin ventana:
+  `GBRenderTests texture_graph --out <carpeta> [px] [ids]`. Tests `texture_graph` (que repita sin costura, igual con cualquier número de hilos, y todas las recetas) y `texture_cache` (GL).
+- Se hacen en hilos (`TextureBaker`): primero una muestra de 64 px y luego la entera, una por fotograma, en la misma `Texture2D` (`Replace`). Con `--hidden`, a
+  la primera, para que las capturas no dependan del reloj. Tamaño por calidad: 64/256/512/512/1024 px.
+- Falta: las piezas glTF pintadas (chozas de serie, peñas) y las capas del terreno no usan recetas; `Incremental` conserva su aspecto (relieve 0); revisar en Windows
+  las imágenes de `reference_scene`; llevar la guía a `../documentation`.
+
 ## Renders de validación
 
 - Desde `Engine/`: `build/Editor/Release/Editor.exe --hidden --quality=medium "--exec=generate temperate 5 0 0; time 10; building <id> phases -12 10; camera 0 22 40 <x> ground+0.5 10; wait 4; screenshot ../documentation/img/edificios/<id>_phases.png; quit"`.

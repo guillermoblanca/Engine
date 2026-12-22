@@ -157,6 +157,7 @@ gb_test(rhi_gl rhi_gl_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)   # 
 gb_test(frame_block frame_block_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)   # T69: the per-frame block (lib/frame) laid out as FrameConstants
 gb_test(material_block material_block_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)   # T36: the per-material block (lib/material) laid out as MaterialData; MaterialTable
 gb_test(material_gallery material_gallery_test.cpp POOL GBGLTests LINK GB::GB LABELS "imagen;gl" DEFS ${gb_golden} ${gb_data} JSON SKIP77)   # T91: the material families (ice, glass, sand, wood, rock, brick) against a golden; --out <dir> writes the gallery
+gb_test(texture_cache texture_cache_test.cpp POOL GBGLTests LINK GB::GB LABELS gl SKIP77)   # the maps of the procedural textures on the GPU, made at once or in the background
 gb_test(qa qa_test.cpp POOL GBRenderTests LINK GB::Render LABELS "rapido;imagen")
 gb_test(golden_images golden_test.cpp EXE GBGoldenTests LINK GB::GB LABELS "imagen;gl" DEFS ${gb_golden} SKIP77)
 gb_test(golden_data golden_data_test.cpp EXE GBGoldenDataTests LINK GB::Render LABELS "rapido;imagen" DEFS ${gb_golden} SKIP77)
@@ -272,6 +273,8 @@ gb_test(anim_usage anim_usage_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapid
 gb_test(anim_bindings anim_bindings_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_asset} ${gb_data})
 # The visual layer as data (GB/Visual): procedural meshes, textures, node looks by Amount, props by bag and job, buildings by phase
 gb_test(visuals visuals_test.cpp POOL GBRenderTests LINK GB::Render LABELS rapido DEFS ${gb_asset})
+# Procedural textures as data (docs/TEXTURAS.md): assets/data/textures.json; --out <dir> [size] [ids...] writes a sheet of each
+gb_test(texture_graph texture_graph_test.cpp POOL GBRenderTests LINK GB::Render LABELS rapido DEFS ${gb_asset})
 # T347: the canonical dump of the content the game loads (GBRenderTests content_dump <out.json>): moving data between files must leave it identical
 gb_test(content_dump content_dump_test.cpp POOL GBRenderTests LINK GB::Render LABELS rapido DEFS ${gb_assets} JSON)
 # H15: the player inside the society (PlayerMember, TribePlayer, ClansPlayer)

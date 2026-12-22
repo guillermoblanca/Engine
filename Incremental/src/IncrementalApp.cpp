@@ -574,6 +574,8 @@ private:
 			GB_CLIENT_ERROR("Incremental: visuals_incremental.json: {}", error);
 		m_VisualCache = std::make_unique<GB::VisualCache>(m_Visuals);
 		m_VisualCache->AssetDir = std::string(GB_ASSET_DIR);
+		m_VisualCache->SetTextureSize(256);
+		m_VisualCache->SetRelief(0.0f);   // (its look was set with the flat patterns: no normal nor occlusion maps, docs/TEXTURAS.md)
 		if (const std::string cerr = LoadColliders(dir + "/colliders.json", m_Colliders); !cerr.empty())
 			GB_CLIENT_ERROR("Incremental: colliders.json: {}", cerr);
 

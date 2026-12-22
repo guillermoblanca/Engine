@@ -1,6 +1,7 @@
 #pragma once
 #include "GB/Scene/Image.h"
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,20 @@ namespace GB
 		// Its fracture planes are on other scales than the surface's facets (3 and 8 cells a tile), so they do not line up with them. Made for
 		// `ice` and `ice_faceted`; any other kind gives a transparent size x size image (all zero), so a caller binds it without a special case.
 		Image GenerateInterior(const std::string& kind, uint32_t size, uint32_t seed = 0);
+		// Everything a pattern gives, before it is packed into images, in one pass (what TextureGraph reads): row by row, 0..1. An unknown kind
+		// is a flat mid grey. `parallel`: on the threads of GB::Jobs.
+		struct Relief
+		{
+			std::vector<glm::vec3> Albedo;   // sRGB
+			std::vector<float> Height, Rough;
+			float Depth = 0.004f;            // the height's range over the side of the tile
+		};
+		Relief GenerateRelief(const std::string& kind, uint32_t size, uint32_t seed = 0, bool parallel = false);
+		// Whether the kind is written as a surface, with a height and a roughness of its own (T91 on); the older ones only draw a colour, and a
+		// card is a picture.
+		bool HasRelief(const std::string& kind);
+		// The tangent-space normal map of a height (size x size, 0..1) that tiles; `depth`: its range over the side of the tile.
+		Image NormalFromHeight(const std::vector<float>& height, uint32_t size, float depth, bool parallel = false);
 		// The size to make a texture at for a quality: 256 normally, 64 with `lowRes` (the editor's `quality minimum`).
 		inline uint32_t Size(bool lowRes) { return lowRes ? 64u : 256u; }
 		// A 64-bit hash of the pixels (the determinism check).

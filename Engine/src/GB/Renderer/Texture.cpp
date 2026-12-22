@@ -12,6 +12,18 @@ namespace GB
 			GB_CORE_ERROR("Texture2D created from an invalid image");
 			return;
 		}
+		Create(image, encoding);
+	}
+
+	void Texture2D::Replace(const Image& image, TextureEncoding encoding)
+	{
+		if (!image.IsValid()) return;
+		if (m_Texture) RHI::GetDevice().DestroyTexture(m_Texture);
+		Create(image, encoding);
+	}
+
+	void Texture2D::Create(const Image& image, TextureEncoding encoding)
+	{
 		m_Width = image.Width;
 		m_Height = image.Height;
 

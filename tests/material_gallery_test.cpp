@@ -2,7 +2,7 @@
 // leaves), two to seven variants each, as a box and a ball (or, by the family's "shape": a slab of ground, tufts of grass cards, a bush of
 // cards, standing leaf cards) on a neutral floor under a midday sun with shadows and the default Neutral tone mapper. The materials are read with the
 // game's loader (LoadVisuals) and turned into renderer materials by the game's VisualCache::MaterialFor; the test adds the procedural normal and
-// roughness maps (ProcTexture::GenerateNormal / GenerateRoughness), which the game's path does not bind yet, and the opacity of the gallery
+// roughness maps (ProcTexture::GenerateNormal / GenerateRoughness), in place of the ones the game binds since docs/TEXTURAS.md, and the opacity of the gallery
 // section for glass and ice (the blend surface of today, until T34 brings transmission).
 // The small picture is a golden image (tests/golden/images/material_gallery.png; update: GB_UPDATE_GOLDEN=1 ctest -R "^material_gallery$").
 // `GBGLTests material_gallery --out <dir>` also writes the full-size gallery (galeria.png, 1600x900) and a close-up of every family
@@ -847,6 +847,8 @@ int GBTest_material_gallery(int argc, char** argv)
 
 	// ---- the GPU side: the game's material, plus the normal and roughness maps of its texture
 	GB::VisualCache cache(library);
+	cache.SetTextureSize(GB::ProcTexture::Size(false));
+	cache.SetRelief(0.0f);   // (the colour alone: the normal and roughness maps are the test's own, below)
 	std::map<std::string, std::unique_ptr<GB::Texture2D>> maps;
 	auto map = [&](const std::string& key, const GB::Image& img) -> const GB::Texture2D*
 	{

@@ -2,6 +2,7 @@
 #include "GB/Effects/WorkFxLook.h"
 #include "GB/Renderer/MaterialLayers.h"
 #include "GB/Visual/ProcMesh.h"
+#include "GB/Visual/TextureGraph.h"
 #include "GB/World/TilledGround.h"
 #include <glm/glm.hpp>
 #include <functional>
@@ -33,7 +34,7 @@ namespace GB
 	struct VisualMaterial
 	{
 		glm::vec3 Color{ 0.7f };          // linear albedo, multiplied with the texture
-		std::string Texture;              // a ProcTexture kind ("bark"); "" = flat colour
+		std::string Texture;              // a recipe (VisualLibrary::Textures) or a ProcTexture kind ("bark"); "" = flat colour
 		float UVScale = 1.0f;             // texture repeats per metre
 		float Roughness = 0.8f;
 		float Metallic = 0.0f;
@@ -249,6 +250,7 @@ namespace GB
 
 	struct VisualLibrary
 	{
+		TextureRecipes Textures;                                      // procedural textures as data ("textures", TextureGraph.h); one named as a ProcTexture kind takes its place
 		std::map<std::string, VisualMaterial> Materials;
 		std::map<std::string, VisualModel> Models;                    // nodes (by their model id: "tree", "berry_bush"...), props, piles, creatures
 		std::map<std::string, BuildingVisual> Buildings;
@@ -262,7 +264,7 @@ namespace GB
 		bool operator==(const VisualLibrary&) const = default;
 	};
 
-	// The "visuals" section: { "materials": {id: {...}}, "models": {id: {"variants", "note", "parts": [...]}}, "buildings": {id: {"footprint", "phases":
+	// The "visuals" section: { "textures": {id: {recipe}} (TextureGraph.h), "materials": {id: {...}}, "models": {id: {"variants", "note", "parts": [...]}}, "buildings": {id: {"footprint", "phases":
 	// [{"name", "parts"}]}}, "creatures", "piles", "reach", "props": {"looks", "items", "rest", "work", "hand", "carry", "carryJobs", "maxShown"}, "fields": {...} (TilledLook), "workFx": {...} (WorkFxLook) }.
 	// A material may say its "surface" (opaque, cutout, translucent) and switch on "layers" of the registry ({"moss": {"amount": 0.4, "color":
 	// [r, g, b]}}); an unknown layer or parameter, a value of the wrong type or out of range is a mistake. A model part may give "models": [one

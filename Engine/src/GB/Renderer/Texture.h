@@ -29,8 +29,12 @@ namespace GB
 		void Bind(uint32_t unit) const;
 		// Overwrites a w x h block (tightly packed RGBA8) at (x, y) of the base level and refreshes the mipmaps.
 		void Update(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t* rgba);
+		// Becomes another picture, of any size, keeping this object: the materials that point at it draw the new one (a texture that was a
+		// small preview while the whole one was made). An invalid image changes nothing.
+		void Replace(const Image& image, TextureEncoding encoding);
 
 	private:
+		void Create(const Image& image, TextureEncoding encoding);
 		RHI::TextureHandle m_Texture;
 		uint32_t m_Width = 0, m_Height = 0;
 	};

@@ -561,7 +561,7 @@ namespace GB::Editor
 			m_ViewportFb = std::make_unique<Framebuffer>(1u, 1u);   // forces OnRender to size both to the scaled viewport
 			m_MinimumQuality = minimum;
 		}
-		m_Visuals.Cache().SetLowRes(minimum);   // the procedural textures at a quarter of the size
+		m_Visuals.Cache().SetTextureSize(minimum ? 64u : name == "low" ? 256u : name == "ultra" ? 1024u : 512u);   // the procedural textures (docs/TEXTURAS.md)
 		if (name == "low" || minimum) {}
 		else if (name == "medium") { p.SSAO = 0.4f; }
 		else if (name == "high") { p.SSAO = 0.55f; p.Grain = 0.15f; }

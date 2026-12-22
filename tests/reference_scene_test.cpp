@@ -111,10 +111,11 @@ int main()
 
 	// ------------------------------------------------------------------ the visuals data: buildings, rocks, trees (glTF pieces, material layers)
 	GB::VisualLibrary library;
-	const std::string visualsError = GB::LoadVisualsFile(GB_ASSETS_DIR "/data/visuals.json", library);
+	std::string visualsError = GB::LoadVisualsFile(GB_ASSETS_DIR "/data/textures.json", library);
+	if (visualsError.empty()) visualsError = GB::LoadVisualsFile(GB_ASSETS_DIR "/data/visuals.json", library);
 	if (!visualsError.empty())
 	{
-		std::fprintf(stderr, "FAIL: visuals.json: %s\n", visualsError.c_str());
+		std::fprintf(stderr, "FAIL: textures.json, visuals.json: %s\n", visualsError.c_str());
 		return 1;
 	}
 	GB::VisualCache visuals(library);

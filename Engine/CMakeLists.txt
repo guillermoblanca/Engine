@@ -345,6 +345,8 @@ add_library(GB_Render STATIC
     src/GB/Visual/TribeVisuals.cpp
     src/GB/Visual/ProcMesh.cpp
     src/GB/Visual/ProcTexture.cpp
+    src/GB/Visual/TextureGraph.cpp
+    src/GB/Visual/TextureBaker.cpp
     src/GB/Visual/VisualDefs.cpp
     src/GB/Visual/PropVisuals.cpp
     src/GB/Visual/SceneVisuals.cpp

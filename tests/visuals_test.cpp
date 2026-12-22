@@ -90,6 +90,7 @@ int GBTest_visuals(int, char**)
 	// ---- the data
 	VisualLibrary lib;
 	const std::string path = std::string(GB_ASSET_DIR) + "/data/visuals.json";
+	Check(LoadVisualsFile(std::string(GB_ASSET_DIR) + "/data/textures.json", lib).empty(), "textures.json loads");
 	const std::string error = LoadVisualsFile(path, lib);
 	Check(error.empty(), "visuals.json loads: " + error);
 	Check(lib.Models.size() >= 30 && lib.Buildings.size() >= 16 && lib.Materials.size() >= 20, "it has the node, prop, pile and plot models, sixteen buildings and the materials");
@@ -296,7 +297,7 @@ int GBTest_visuals(int, char**)
 		Check(hashes.size() == ProcTexture::Kinds().size(), "every kind looks different");
 		Check(ProcTexture::Size(true) == 64 && ProcTexture::Size(false) == 256, "quality minimum makes them at 64 px instead of 256");
 		Check(ProcTexture::Hash(ProcTexture::Generate("bark", 64, 1)) != ProcTexture::Hash(ProcTexture::Generate("bark", 64, 2)), "the seed changes the pattern");
-		for (const auto& [id, m] : lib.Materials) Check(m.Texture.empty() || ProcTexture::Known(m.Texture), "material " + id + " names a texture this build makes");
+		for (const auto& [id, m] : lib.Materials) Check(m.Texture.empty() || TextureKnown(lib.Textures, m.Texture), "material " + id + " names a texture this build makes");
 	}
 
 	// ---- procedural meshes: deterministic, sound, within budget

@@ -14,16 +14,86 @@ namespace GB
 	namespace { constexpr float kTwoPi = 6.28318530718f; }
 
 	// ------------------------------------------------------------------ the cache
-	const Texture2D* VisualCache::TextureFor(const std::string& kind) const
+	namespace
+	{
+		constexpr uint32_t kPreviewSize = 64;   // the texture drawn while the whole one is made: a few milliseconds
+
+		void Upload(const TextureMaps& maps, VisualCache::TextureSet& set)
+		{
+			auto put = [](std::unique_ptr<Texture2D>& to, const Image& image, TextureEncoding encoding)
+			{
+				if (!image.IsValid()) return;
+				if (to) to->Replace(image, encoding);
+				else to = std::make_unique<Texture2D>(image, encoding);
+			};
+			put(set.Albedo, maps.Albedo, TextureEncoding::SRGB);
+			put(set.Normal, maps.Normal, TextureEncoding::Linear);
+			put(set.Surface, maps.Surface, TextureEncoding::Linear);
+		}
+	}
+
+	const VisualCache::TextureSet* VisualCache::TextureSetFor(const std::string& kind) const
 	{
 		if (kind.empty()) return nullptr;
 		auto it = m_Textures.find(kind);
 		if (it == m_Textures.end())
 		{
-			const Image img = ProcTexture::Generate(kind, ProcTexture::Size(m_LowRes), 0);
-			it = m_Textures.emplace(kind, std::make_unique<Texture2D>(img, TextureEncoding::SRGB)).first;
+			it = m_Textures.emplace(kind, TextureSet{}).first;
+			const bool later = m_Baker && m_TextureSize > kPreviewSize;
+			Upload(BakeTexture(m_Library.Textures, kind, later ? kPreviewSize : m_TextureSize), it->second);
+			if (later)
+			{
+				const auto recipe = m_Library.Textures.find(kind);
+				it->second.Ticket = m_Baker->Request(recipe == m_Library.Textures.end() ? nullptr : recipe->second.Graph, kind, m_TextureSize);
+			}
 		}
-		return it->second->IsValid() ? it->second.get() : nullptr;
+		return &it->second;
+	}
+
+	const Texture2D* VisualCache::TextureFor(const std::string& kind) const
+	{
+		const TextureSet* set = TextureSetFor(kind);
+		return set && set->Albedo && set->Albedo->IsValid() ? set->Albedo.get() : nullptr;
+	}
+
+	void VisualCache::ClearTextures()
+	{
+		if (m_Baker) m_Baker->Cancel();
+		m_Textures.clear();
+		++m_MaterialStamp;
+	}
+
+	void VisualCache::SetTextureSize(uint32_t size)
+	{
+		size = std::clamp(size, TextureGraph::kMinSize, TextureGraph::kMaxSize);
+		if (size == m_TextureSize) return;
+		m_TextureSize = size;
+		ClearTextures();
+	}
+
+	void VisualCache::SetAsyncTextures(bool async)
+	{
+		if (async == AsyncTextures()) return;
+		if (async) { m_Baker = std::make_unique<TextureBaker>(); return; }
+		// (what is still being made is waited for, or it would stay a preview)
+		m_Baker->Finish();
+		UpdateTextures(1 << 20);
+		m_Baker.reset();
+	}
+
+	int VisualCache::UpdateTextures(int most)
+	{
+		int done = 0;
+		TextureBaker::Result r;
+		while (m_Baker && done < most && m_Baker->Take(r))
+		{
+			const auto it = m_Textures.find(r.Kind);
+			if (it == m_Textures.end() || it->second.Ticket != r.Ticket) continue;   // (asked for before a Clear)
+			Upload(r.Maps, it->second);
+			it->second.Ticket = 0;
+			++done;
+		}
+		return done;
 	}
 
 	Material VisualCache::MaterialFor(const std::string& id) const
@@ -36,7 +106,18 @@ namespace GB
 		m.Roughness = v.Roughness;
 		m.Metallic = v.Metallic;
 		m.Emissive = v.Emissive;
-		m.AlbedoMap = TextureFor(v.Texture);
+		if (const TextureSet* set = TextureSetFor(v.Texture))
+		{
+			auto map = [](const std::unique_ptr<Texture2D>& t) { return t && t->IsValid() ? t.get() : nullptr; };
+			m.AlbedoMap = map(set->Albedo);
+			if (m_Relief > 0.0f)
+			{
+				m.NormalMap = map(set->Normal);
+				m.MetallicRoughnessMap = m.OcclusionMap = map(set->Surface);   // (R occlusion, G roughness, B metalness: one texture)
+				m.NormalStrength = m_Relief;
+				m.OcclusionStrength = std::min(m_Relief, 1.0f);
+			}
+		}
 		m.UVScale = v.UVScale;
 		m.Grain = v.Grain;
 		m.WindSway = v.Wind;
@@ -182,7 +263,13 @@ namespace GB
 						const Material made = MaterialFor(*to);
 						mat.Albedo = made.Albedo;
 						mat.AlbedoMap = made.AlbedoMap;
-						mat.NormalMap = mat.HeightMap = mat.MetallicRoughnessMap = mat.OcclusionMap = nullptr;   // (the atlas's, for its own UVs)
+						mat.HeightMap = nullptr;   // (the atlas's, for its own UVs; the other maps are the material's or none)
+						mat.NormalMap = made.NormalMap;
+						mat.MetallicRoughnessMap = made.MetallicRoughnessMap;
+						mat.OcclusionMap = made.OcclusionMap;
+						mat.NormalStrength = made.NormalStrength;
+						mat.OcclusionStrength = made.OcclusionStrength;
+						mat.NormalFlipX = mat.NormalFlipY = false;
 						k.Meshes[i] = roofed(s.Material) ? Smoothed(s) : Projected(s);
 						mat.DoubleSided = true;   // (a roof's shell is one sheet: seen from under the eave too)
 						mat.UVScale = made.UVScale;
@@ -398,9 +485,10 @@ namespace GB
 			for (Vertex& v : vertices)
 			{
 				const glm::vec3 n = v.Normal, p = v.Position;
-				if (std::fabs(n.y) > 0.85f) { v.UV = { p.x, p.z }; v.Tangent = { 1.0f, 0.0f, 0.0f, 1.0f }; }
-				else if (std::fabs(n.x) > std::fabs(n.z)) { v.UV = { n.x > 0.0f ? -p.z : p.z, -p.y }; v.Tangent = { 0.0f, 0.0f, n.x > 0.0f ? -1.0f : 1.0f, 1.0f }; }
-				else { v.UV = { n.z > 0.0f ? p.x : -p.x, -p.y }; v.Tangent = { n.z > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f, 1.0f }; }
+				// (the tangent's w: cross(normal, tangent) * w runs along +v, or a normal map's relief is lit from below)
+				if (std::fabs(n.y) > 0.85f) { v.UV = { p.x, p.z }; v.Tangent = { 1.0f, 0.0f, 0.0f, n.y > 0.0f ? -1.0f : 1.0f }; }
+				else if (std::fabs(n.x) > std::fabs(n.z)) { v.UV = { n.x > 0.0f ? -p.z : p.z, -p.y }; v.Tangent = { 0.0f, 0.0f, n.x > 0.0f ? -1.0f : 1.0f, -1.0f }; }
+				else { v.UV = { n.z > 0.0f ? p.x : -p.x, -p.y }; v.Tangent = { n.z > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f, -1.0f }; }
 			}
 			s.Projected = std::make_shared<Mesh>(vertices, s.Prim->Geometry.Indices);
 		}
@@ -552,7 +640,8 @@ namespace GB
 					v.Position = { p.x, y, p.y };
 					v.UV = { l - la, std::sqrt(run * run + drop * drop) };
 					v.Normal = glm::vec3(0.0f);
-					v.Tangent = alongX ? glm::vec4(1.0f, 0.0f, 0.0f, 1.0f) : glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+					// (w: +v runs down each slope, away from the ridge)
+					v.Tangent = alongX ? glm::vec4(1.0f, 0.0f, 0.0f, t < 0.0f ? 1.0f : -1.0f) : glm::vec4(0.0f, 0.0f, 1.0f, t < 0.0f ? -1.0f : 1.0f);
 					out.Vertices.push_back(v);
 				}
 			}

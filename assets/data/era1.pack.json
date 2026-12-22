@@ -35,6 +35,7 @@
     "rules/needs.json",
     "world.json",
     "cameras.json",
+    "textures.json",
     "visuals.json",
     "player.json",
     "social.json",

@@ -1,4 +1,5 @@
 #include "GB/Visual/ProcTexture.h"
+#include "GB/Core/Jobs.h"
 #include "GB/Visual/ProcMesh.h"
 #include <algorithm>
 #include <cmath>
@@ -1875,6 +1876,82 @@ namespace GB
 		bool IsCard(const std::string& kind)
 		{
 			return FindCard(kind) != nullptr;
+		}
+
+		bool HasRelief(const std::string& kind)
+		{
+			return FindShader(kind) == nullptr && FindSurface(kind) != nullptr;
+		}
+
+		Relief GenerateRelief(const std::string& kind, uint32_t size, uint32_t seed, bool parallel)
+		{
+			size = std::clamp(size, 16u, 1024u);
+			Relief r;
+			const size_t texels = static_cast<size_t>(size) * size;
+			r.Albedo.assign(texels, glm::vec3(0.5f));
+			r.Height.assign(texels, 0.5f);
+			r.Rough.assign(texels, 1.0f);
+			const Shader* shader = FindShader(kind);
+			const SurfaceKind* surface = shader ? nullptr : FindSurface(kind);
+			if (surface) r.Depth = surface->Depth;
+			if (const CardKind* card = shader || surface ? nullptr : FindCard(kind))
+			{
+				r.Depth = card->Depth;
+				const std::vector<Surface> cards = CardTexels(kind, size, seed);
+				for (size_t i = 0; i < texels; ++i) { r.Albedo[i] = cards[i].Albedo; r.Height[i] = cards[i].Height; r.Rough[i] = cards[i].Rough; }
+				return r;
+			}
+			if (!shader && !surface) return r;
+			const uint32_t s = VisualHash(kind.c_str(), seed);
+			const auto row = [&](size_t y)
+			{
+				const float inv = 1.0f / static_cast<float>(size);
+				for (uint32_t x = 0; x < size; ++x)
+				{
+					// (the texel's centre, as ForTexels)
+					const float u = (static_cast<float>(x) + 0.5f) * inv, v = (static_cast<float>(y) + 0.5f) * inv;
+					const size_t i = y * size + x;
+					if (surface)
+					{
+						const Surface at = surface->Fn(u, v, s);
+						r.Albedo[i] = at.Albedo; r.Height[i] = at.Height; r.Rough[i] = at.Rough;
+					}
+					else
+					{
+						r.Albedo[i] = glm::clamp((*shader)(u, v, s), glm::vec3(0.0f), glm::vec3(1.0f));
+						r.Height[i] = 0.2126f * r.Albedo[i].r + 0.7152f * r.Albedo[i].g + 0.0722f * r.Albedo[i].b;
+					}
+				}
+			};
+			if (parallel) Jobs::ForEach(size, row, 8);
+			else for (uint32_t y = 0; y < size; ++y) row(y);
+			return r;
+		}
+
+		Image NormalFromHeight(const std::vector<float>& height, uint32_t size, float depth, bool parallel)
+		{
+			Image img = Blank(size);
+			if (height.size() != static_cast<size_t>(size) * size) return img;
+			// slopes by central differences across the wrapped edges, in tile units (as GenerateNormal)
+			const float k = depth * static_cast<float>(size) * 0.5f;
+			const auto row = [&](size_t y)
+			{
+				const float* here = height.data() + y * size;
+				const float* down = height.data() + ((y + 1) % size) * size;
+				const float* up = height.data() + ((y + size - 1) % size) * size;
+				for (uint32_t x = 0; x < size; ++x)
+				{
+					const glm::vec3 n = glm::normalize(glm::vec3((here[(x + size - 1) % size] - here[(x + 1) % size]) * k, (up[x] - down[x]) * k, 1.0f));
+					uint8_t* p = &img.Pixels[(y * size + x) * 4];
+					p[0] = Byte(0.5f + 0.5f * n.x);
+					p[1] = Byte(0.5f + 0.5f * n.y);
+					p[2] = Byte(0.5f + 0.5f * n.z);
+					p[3] = 255;
+				}
+			};
+			if (parallel) Jobs::ForEach(size, row, 8);
+			else for (uint32_t y = 0; y < size; ++y) row(y);
+			return img;
 		}
 
 		Image Generate(const std::string& kind, uint32_t size, uint32_t seed)
