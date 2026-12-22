@@ -120,6 +120,7 @@ Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina
 | `hands.json` | El modelo de golpes (`sistema-golpes.md`): ritmo, crítico, alcance, velocidad cargando, daño de cada herramienta y dónde se hace, salud y rendimiento de cada nodo, plantar (tiempos de brote y de pino joven), cortar (tablones por tronco y por golpe en cada banco) las herramientas (mano, hacha, sierra de mano, sierra mecánica: daño, papel, dónde se hacen), serrar en el sitio y los árboles de perks (Leñador y uno por herramienta) con sus ramas, niveles, coste y crecimiento |
 | `visuals_incremental.json` | Los modelos de primitivas (caja, cilindro, blob, brizna), en el formato de `assets/data/visuals.json`, con ids `inc_*` y la paleta en RGB lineal. Una pieza móvil es un modelo propio construido alrededor de su pivote |
 | `elements.json` | La paleta (hex y nombre) y los elementos: tipo, huella, altura, obstáculo y sus partes; una parte con `motion` se mueve (giro, vaivén, martillo, prensa, deslizamiento, fuelle, llama) |
+| `colliders.json` | Con qué choca el jugador: por elemento, su forma aproximada en su marco (cajas `box` y círculos `circle` con su altura `y`, giradas con su `yaw`; `like` copia las de otro). Un elemento que no sale ahí choca como un círculo de su `obstacle` (nodos) o una caja de su huella (el resto con obstáculo). El jugador solo choca con lo que le toca el cuerpo, de los pies más el escalón (0,4 m) a la cabeza (1,8 m): pasa por debajo de un tobogán alto y por encima de un suelo. No lo sobrescribe `build.py` |
 | `layout.json` | Dónde está cada elemento, por zona y en coordenadas del plano. Lo genera `Incremental/tools/phase1_models/build.py` desde `isla_v2.py`; las cuevas y los pasos de hito los coloca `island.json` |
 | `fonts/Roboto-Medium.ttf` | La fuente del HUD (Apache 2.0, de `misc/fonts` de Dear ImGui) |
 | `lang/es.json` | El texto visible en español. Lo lee el mismo `Lang` que el Editor. Va en UTF-8 |
@@ -133,6 +134,17 @@ su zona. De la isla comprueba, medido sobre el terreno: la pendiente de cada cam
 de los ojos se vean la cueva cerrada y copas de los arbolitos y no se vean la otra costa ni las rocas del faro, y la longitud del primer viaje
 cargado (de los arbolitos al banco de trabajo). Además recorre la isla andando como el jugador (pendiente máxima 0,85 del controlador, vadeo de 0,6 m), con los derrumbes y las bocas de cueva de los hitos no comprados en medio: tras cada hito se llega a sus zonas y a ninguna otra. Las repisas se encuentran en cortados; en cada paso de hito el camino va encajonado, sin arcén, para que solo se pase por el derrumbe.
 
+El test `incremental_walk` anda con el controlador del juego (el del motor con `PlayerBody`, de `Colliders.h`) y las colisiones del juego, con todo construido y
+todos los hitos abiertos: recorre cada camino de island.json en los dos sentidos hasta el final, empuja contra 12 cantiles de las terrazas (andando, corriendo,
+saltando y en diagonal) sin subir ninguno ni temblar, choca con las paredes de la casa, la estación, el puesto de la serrería y los caballetes de T2 sin
+atravesarlos, entra por la puerta de la casa hasta la cama, sale de una esquina y pasa por debajo de T2 donde cruza un camino. Comprueba también que cada fase
+de la casa sustituye la colisión de la anterior y que cada forma de colliders.json cabe en la huella de su elemento.
+
+El controlador del jugador (reglas de suelo estable, `CharacterConfig::StepHeight` del motor): sube un escalón de 0,4 m como mucho sobre el último suelo
+pisable, y solo pisa suelo de pendiente 0,85 (40°) o menos (los caminos llevan un 20 % como mucho); una pared más empinada no se sube ni andando ni a
+saltos (el salto tampoco pasa de un escalón), se desliza a lo largo de ella, y cualquier cantil se baja (y se cae si baja más de 0,6 m). Se mueve a pasos
+de 15 cm, así que correr no atraviesa una pared fina.
+
 Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2`
 (sobrescribe `visuals_incremental.json`, `elements.json` y `layout.json`).
 
@@ -144,6 +156,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
 | `Incremental/src/IslandShape.*` | La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
+| `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Nav.*` | Los caminos de los autómatas: un grafo de los caminos de island.json y de una rejilla de 3 m del suelo transitable (pendiente ≤ la de los caminos), con las puertas de las zonas cerradas |
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras. «Un día de jugo» (22-12): el golpe se resuelve al clic y su respuesta llega en el impacto del swing (anticipación, golpe, parón de 45-70 ms solo visual: el ritmo y la ventana del golpe a tiempo no se congelan); temblor de cámara por trauma; el pino o la roca se sacuden; números de daño en el mundo (crítico naranja con «!», fortuna/dorado en oro); el pino cae en `fallSeconds` (se inclina, acelera, rebota, polvo y acículas, luego los troncos); contador de monedas que rueda y «+1» por pieza en la carga; pulso y estandarte al construir |
 | `Incremental/src/JuiceFx.*` | Las partículas del jugo sobre `GB::ParticleSystem`: astillas, corteza, acículas, polvo, esquirlas, chispas del crítico, monedas y motas de obra, con la paleta de elements.json |

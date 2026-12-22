@@ -1,0 +1,529 @@
+// La isla que se hace sola (branch `incremental`): the player's feet, walked by a script without a window on the real island (bugs of the
+// playtest of 2026-12-22: the terraces' cliffs were climbed step by step, the house, the station, the chutes and the stall were walked
+// through). With every goal built and every hito open (the most solids, no rubble), the engine's controller with the game's body (Colliders.h
+// PlayerBody) and the game's solids (CollectWorldSolids):
+//   - walks every path of island.json from end to end, both ways, and gets to the other end;
+//   - pushes against ten cliffs of the terraces, straight on foot, jumping, and slanted, and never gets up them (nor trembles at the wall);
+//   - bumps into the house's walls, the automatons' station, the sawmill's stall and a chute's trestles without going through, goes in by
+//     the house's door to the bed, and walks under the plank chute where it bridges a path;
+//   - the house's built phase replaces the collision of the one before; every shape of colliders.json lies inside its element's footprint.
+//
+//     GBRenderTests incremental_walk [content dir]
+#include "Colliders.h"
+#include "Game.h"
+#include "IncrementalData.h"
+#include "IslandShape.h"
+#include "GB/Game/CharacterController.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace GB::Incremental;
+
+namespace
+{
+	int g_Failures = 0;
+
+	void Expect(bool ok, const std::string& what)
+	{
+		if (!ok)
+		{
+			++g_Failures;
+			std::printf("FAIL: %s\n", what.c_str());
+		}
+	}
+
+	constexpr float kDt = 1.0f / 60.0f;
+
+	template <class Ground>
+	glm::vec2 Gradient2(const Ground& ground, glm::vec2 p)
+	{
+		constexpr float e = 0.25f;
+		return { (ground(p.x + e, p.y) - ground(p.x - e, p.y)) / (2.0f * e), (ground(p.x, p.y + e) - ground(p.x, p.y - e)) / (2.0f * e) };
+	}
+
+	// how far the body at p (feet at `feet`) is inside a solid it meets (0: clear)
+	float Penetration(const GB::CharacterWorld& w, glm::vec2 p, float feet, const GB::CharacterConfig& c)
+	{
+		float worst = 0.0f;
+		for (const GB::SolidObstacle& s : w.Solids)
+		{
+			if (!(s.Top > feet + c.StepHeight && s.Bottom < feet + c.BodyHeight)) continue;
+			float d = 0.0f;
+			if (s.Round) d = glm::distance(p, s.Center) - s.HalfSize.x;
+			else
+			{
+				const glm::vec2 ax(std::cos(s.Yaw), -std::sin(s.Yaw)), az(std::sin(s.Yaw), std::cos(s.Yaw));
+				const glm::vec2 rel = p - s.Center, local(glm::dot(rel, ax), glm::dot(rel, az));
+				const glm::vec2 q = glm::abs(local) - s.HalfSize;
+				d = glm::length(glm::max(q, glm::vec2(0.0f))) + std::min(std::max(q.x, q.y), 0.0f);
+			}
+			worst = std::max(worst, c.Radius - d);
+		}
+		return worst;
+	}
+
+	// one frame toward a world direction (x, z) as the game does (the camera looks along it, W held)
+	void StepToward(GB::CharacterController& pc, const GB::CharacterWorld& w, glm::vec2 dir, bool run = false, bool jump = false)
+	{
+		GB::CharacterInput in;
+		if (glm::length(dir) > 1e-5f)
+		{
+			dir = glm::normalize(dir);
+			in.Move = { 0.0f, 1.0f };
+			in.CameraYaw = std::atan2(-dir.x, -dir.y);   // forward = (-sin yaw, -cos yaw)
+		}
+		in.Run = run;
+		in.Jump = jump;
+		pc.Step(in, w, kDt);
+	}
+
+	struct Polyline
+	{
+		std::vector<glm::vec2> P;
+		float Length() const { float l = 0.0f; for (size_t i = 1; i < P.size(); ++i) l += glm::distance(P[i - 1], P[i]); return l; }
+		// the distance along it of the point nearest q
+		float Project(glm::vec2 q) const
+		{
+			float best = 1e9f, at = 0.0f, walked = 0.0f;
+			for (size_t i = 1; i < P.size(); ++i)
+			{
+				const glm::vec2 a = P[i - 1], ab = P[i] - a;
+				const float l = glm::length(ab), t = std::clamp(glm::dot(q - a, ab) / std::max(l * l, 1e-6f), 0.0f, 1.0f);
+				const float d = glm::distance(q, a + ab * t);
+				if (d < best) { best = d; at = walked + t * l; }
+				walked += l;
+			}
+			return at;
+		}
+		glm::vec2 At(float s) const
+		{
+			for (size_t i = 1; i < P.size(); ++i)
+			{
+				const float l = glm::distance(P[i - 1], P[i]);
+				if (s <= l || i + 1 == P.size()) return P[i - 1] + (P[i] - P[i - 1]) * std::clamp(s / std::max(l, 1e-6f), 0.0f, 1.0f);
+				s -= l;
+			}
+			return P.back();
+		}
+	};
+
+	// Follows a polyline (pure pursuit 1.5 m ahead) until within `arrive` of its end; the worst penetration into a solid on the way.
+	struct Walk { bool Arrived = false; glm::vec2 End{ 0.0f }; float Left = 0.0f, Seconds = 0.0f, Penetration = 0.0f; };
+	Walk Follow(GB::CharacterController& pc, const GB::CharacterWorld& w, const Polyline& line, float arrive = 0.8f)
+	{
+		Walk r;
+		const float length = line.Length(), timeout = length / 1.5f + 15.0f;
+		pc.SetPosition(w, line.P.front().x, line.P.front().y, 0.0f);
+		for (float t = 0.0f; t < timeout; t += kDt)
+		{
+			const glm::vec2 at(pc.GetPosition().x, pc.GetPosition().z);
+			if (glm::distance(at, line.P.back()) < arrive) { r.Arrived = true; break; }
+			const float s = line.Project(at);
+			StepToward(pc, w, line.At(std::min(s + 1.5f, length)) - at);
+			r.Penetration = std::max(r.Penetration, Penetration(w, { pc.GetPosition().x, pc.GetPosition().z }, pc.GetPosition().y, pc.Config));
+			r.Seconds = t;
+		}
+		r.End = { pc.GetPosition().x, pc.GetPosition().z };
+		r.Left = glm::distance(r.End, line.P.back());
+		return r;
+	}
+
+	const GB::SolidObstacle* NearestSolid(const GB::CharacterWorld& w, glm::vec2 p)
+	{
+		const GB::SolidObstacle* best = nullptr;
+		float bestD = 1e9f;
+		for (const GB::SolidObstacle& s : w.Solids)
+			if (const float d = glm::distance(p, s.Center); d < bestD) { bestD = d; best = &s; }
+		return best;
+	}
+
+	glm::vec2 Local(glm::vec2 base, float yawDeg, glm::vec2 local)
+	{
+		const float y = glm::radians(yawDeg);
+		return base + glm::vec2(std::cos(y), -std::sin(y)) * local.x + glm::vec2(std::sin(y), std::cos(y)) * local.y;
+	}
+	glm::vec2 ToLocal(glm::vec2 base, float yawDeg, glm::vec2 world)
+	{
+		const float y = glm::radians(yawDeg);
+		const glm::vec2 rel = world - base;
+		return { glm::dot(rel, glm::vec2(std::cos(y), -std::sin(y))), glm::dot(rel, glm::vec2(std::sin(y), std::cos(y))) };
+	}
+
+	// pushes from `from` toward `toward` for `seconds`; the worst penetration, the highest the feet got and where it ended
+	struct Push { glm::vec2 End{ 0.0f }; float Penetration = 0.0f, Highest = -1e9f, Tremble = 0.0f, Closest = 1e9f; };
+	Push PushToward(GB::CharacterController& pc, const GB::CharacterWorld& w, glm::vec2 from, glm::vec2 toward, float seconds, bool jump = false, bool run = false,
+		glm::vec2 watch = glm::vec2(1e9f))
+	{
+		Push r;
+		pc.SetPosition(w, from.x, from.y, 0.0f);
+		glm::vec2 last(0.0f), first(0.0f);
+		float travelled = 0.0f;
+		bool started = false;
+		int frame = 0;
+		for (float t = 0.0f; t < seconds; t += kDt, ++frame)
+		{
+			const glm::vec2 at(pc.GetPosition().x, pc.GetPosition().z);
+			StepToward(pc, w, toward - at, run, jump && (frame / 10) % 2 == 0);   // jumping: the key pressed again every third of a second
+			const glm::vec3 p = pc.GetPosition();
+			r.Penetration = std::max(r.Penetration, Penetration(w, { p.x, p.z }, p.y, pc.Config));
+			r.Highest = std::max(r.Highest, w.GroundHeight(p.x, p.z));
+			r.Closest = std::min(r.Closest, glm::distance(glm::vec2(p.x, p.z), watch));
+			if (t > seconds - 1.0f)
+			{
+				const glm::vec2 q(p.x, p.z);
+				if (!started) { first = last = q; started = true; }
+				travelled += glm::distance(q, last);
+				last = q;
+			}
+		}
+		r.End = { pc.GetPosition().x, pc.GetPosition().z };
+		r.Tremble = travelled - glm::distance(last, first);   // back and forth over the last second (a slow slide along the wall is not trembling)
+		return r;
+	}
+}
+
+int GBTest_incremental_walk(int argc, char** argv)
+{
+	const std::string dir = argc > 1 ? argv[1] : DefaultContentDir();
+	Content content;
+	if (const std::string error = content.Load(dir); !error.empty())
+	{
+		std::printf("FAIL: the content does not load: %s\n", error.c_str());
+		return 1;
+	}
+	ColliderSet colliders;
+	if (const std::string error = LoadColliders(dir + "/colliders.json", colliders); !error.empty())
+	{
+		std::printf("FAIL: colliders.json: %s\n", error.c_str());
+		return 1;
+	}
+	const IslandDesc& is = content.Island;
+	const IslandGround island = BuildIslandGround(is);
+	const auto ground = [&](float x, float z) { return island.TerrainPtr->GetHeight(x, z); };
+	std::vector<Placement> placements = content.Layout;
+	{
+		const std::vector<Placement> features = FeaturePlacements(content, ground);
+		placements.insert(placements.end(), features.begin(), features.end());
+	}
+	const FlumeRun flume = BuildFlumeRun(content, ground);
+
+	// ---- the shapes: each inside its element's footprint, and the table of what collides
+	{
+		std::map<std::string, int> placed;
+		for (const Placement& p : placements) ++placed[p.Element];
+		std::printf("colliders: element  placed  shapes  source\n");
+		for (const auto& [id, e] : content.Elements)
+		{
+			const std::vector<ColliderShape> shapes = colliders.Of(e);
+			for (const ColliderShape& s : shapes)
+			{
+				if (!colliders.Listed(id)) continue;   // (the defaults are the old obstacle radius)
+				const glm::vec2 half = s.Round ? glm::vec2(s.Size.x) : 0.5f * s.Size;
+				const float yaw = glm::radians(s.Yaw);
+				const glm::vec2 reach = s.Round ? half : glm::vec2(std::fabs(std::cos(yaw)) * half.x + std::fabs(std::sin(yaw)) * half.y, std::fabs(std::sin(yaw)) * half.x + std::fabs(std::cos(yaw)) * half.y);
+				const glm::vec2 far = glm::abs(s.At) + reach, limit = 0.5f * e.Footprint + glm::vec2(0.15f);
+				Expect(far.x <= limit.x && far.y <= limit.y, id + ": a shape of colliders.json reaches out of the footprint");
+				Expect(s.Top <= std::max(e.Height, 0.5f) * 1.25f + 0.5f, id + ": a shape far taller than the element");
+			}
+			if (placed[id] > 0 || colliders.Listed(id))
+				std::printf("  %-16s %3d  %2zu  %s\n", id.c_str(), placed[id], shapes.size(), colliders.Listed(id) ? "colliders.json" : shapes.empty() ? "none (walkable)" : e.Kind == "node" ? "circle of its obstacle" : "box of its footprint");
+		}
+		for (const auto& [id, shapes] : colliders.Elements) Expect(content.FindElement(id) != nullptr, "colliders.json names " + id + ", not an element");
+	}
+
+	auto solidsOf = [&](const Game& g)
+	{
+		WorldSolidsInput in;
+		in.Data = &content;
+		in.Loop = &g;
+		in.Colliders = &colliders;
+		in.Placements = &placements;
+		in.Flume = &flume;
+		in.Ground = ground;
+		std::vector<GB::SolidObstacle> out;
+		CollectWorldSolids(in, out);
+		return out;
+	};
+
+	// ---- the house's phases: only the one that stands collides
+	{
+		Game g;
+		g.Start(content, placements);
+		const SiteInstance* f1 = nullptr;
+		for (const SiteInstance& s : g.Sites) if (s.Def->Id == "house_f1") f1 = &s;
+		Expect(f1 != nullptr, "the house's F1 has a site");
+		if (f1)
+		{
+			const glm::vec2 house = f1->At;
+			auto near = [&](const std::vector<GB::SolidObstacle>& solids)
+			{
+				int n = 0;
+				for (const GB::SolidObstacle& s : solids) n += glm::distance(s.Center, house) < 7.5f;
+				return n;
+			};
+			const int bed = static_cast<int>(colliders.Of(*content.FindElement("bed")).size());
+			const int f0 = near(solidsOf(g));
+			for (SiteInstance& s : g.Sites) if (s.Target->Id == "house1") s.Built = true;
+			const int p1 = near(solidsOf(g));
+			for (SiteInstance& s : g.Sites) if (s.Target->Id == "house2") s.Built = true;
+			const int p2 = near(solidsOf(g));
+			for (SiteInstance& s : g.Sites) if (s.Target->Id == "house3" || s.Target->Id == "house4" || s.Target->Id == "house5") s.Built = true;
+			const int p5 = near(solidsOf(g));
+			auto count = [&](const char* id) { return static_cast<int>(colliders.Of(*content.FindElement(id)).size()) + bed; };
+			std::printf("house: shapes near it with the ruin %d, F1 %d, F2 %d, F5 %d (bed %d)\n", f0, p1, p2, p5, bed);
+			Expect(f0 == count("house_f0") && p1 == count("house_f1") && p2 == count("house_f2") && p5 == count("house_f5"),
+				"the house collides as its standing phase only: the ruin, then F1, F2, F5 (each replaces the one before)");
+		}
+	}
+
+	// ---- the island with everything built and open
+	Game g;
+	g.Start(content, placements);
+	for (SiteInstance& s : g.Sites) { s.Built = true; s.Delivered = s.Target->Amount; }
+	for (HitoInstance& h : g.Hitos) h.Paid = h.Open = true;
+	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
+	world.Solids = solidsOf(g);
+	{
+		const GB::Heightmap& hm = island.TerrainPtr->GetHeightmap();
+		world.BoundsMin = hm.GetMin() + glm::vec2(2.0f);
+		world.BoundsMax = hm.GetMax() - glm::vec2(2.0f);
+	}
+	GB::CharacterController pc;
+	PlayerBody(pc.Config);
+	pc.Config.WalkSpeed = 4.6f;
+	pc.Config.RunSpeed = 7.6f;
+	std::printf("world: %zu solids\n", world.Solids.size());
+
+	// ---- every path, both ways
+	{
+		int walked = 0;
+		float worstPen = 0.0f;
+		for (const Path& path : is.Paths)
+		{
+			Polyline line;
+			for (const PathPoint& q : path.Points) line.P.push_back(PlanToWorld(q.At));
+			for (int way = 0; way < 2; ++way)
+			{
+				Polyline l = line;
+				if (way == 1) std::reverse(l.P.begin(), l.P.end());
+				const Walk r = Follow(pc, world, l);
+				worstPen = std::max(worstPen, r.Penetration);
+				walked += r.Arrived;
+				if (!r.Arrived)
+				{
+					const GB::SolidObstacle* s = NearestSolid(world, r.End);
+					const glm::vec2 plan = WorldToPlan(r.End.x, r.End.y);
+					const float lv = island.TerrainPtr->GetWaterLevelAt(r.End.x, r.End.y);
+					std::printf("  path %s %s: stuck at plan (%.1f, %.1f), %.1f m short; ground %.2f, water %.2f, slope %.2f; nearest solid %.1f m away (%s %.2f x %.2f, y %.2f..%.2f)\n",
+						path.Id.c_str(), way ? "backward" : "forward", plan.x, plan.y, r.Left, ground(r.End.x, r.End.y), lv, glm::length(Gradient2(ground, r.End)),
+						s ? glm::distance(s->Center, r.End) : -1.0f, s && s->Round ? "circle" : "box", s ? s->HalfSize.x : 0.0f, s ? s->HalfSize.y : 0.0f, s ? s->Bottom : 0.0f, s ? s->Top : 0.0f);
+				}
+			}
+		}
+		std::printf("paths: %d of %zu walks (each path both ways) reached the end; worst overlap with a solid %.3f m\n", walked, 2 * is.Paths.size(), worstPen);
+		Expect(walked == static_cast<int>(2 * is.Paths.size()), "every path of island.json is walked to its end, both ways");
+		Expect(worstPen < 0.03f, "walking the paths, the body never goes into a solid");
+	}
+
+	// ---- ten cliffs of the terraces: found on their rims where the step between them and the ground round them is 1.5 m or more, well off
+	// the paths and the solids; pushed against on foot, jumping, and slanted
+	{
+		struct Cliff { std::string Zone; glm::vec2 Low{ 0.0f }, High{ 0.0f }; float Rise = 0.0f; };
+		std::vector<Cliff> cliffs;
+		std::map<std::string, int> perZone;
+		auto clearOfSolids = [&](glm::vec2 p) { for (const GB::SolidObstacle& s : world.Solids) if (glm::distance(p, s.Center) < std::max(s.HalfSize.x, s.HalfSize.y) + 2.0f) return false; return true; };
+		auto dry = [&](glm::vec2 p) { const float lv = island.TerrainPtr->GetWaterLevelAt(p.x, p.y); return lv <= -1e8f || lv - ground(p.x, p.y) < 0.2f; };
+		for (const Zone& z : is.Zones)
+		{
+			if (!z.Rect || z.Id.rfind("rellano", 0) == 0) continue;
+			const float rot = glm::radians(z.Rotation);
+			const glm::vec2 ux(std::cos(rot), std::sin(rot)), uy(-std::sin(rot), std::cos(rot));
+			for (int side = 0; side < 4; ++side)
+				for (float f = -0.75f; f <= 0.76f; f += 0.25f)
+				{
+					if (perZone[z.Id] >= 3) break;
+					const glm::vec2 n = side == 0 ? ux : side == 1 ? -ux : side == 2 ? uy : -uy;
+					const glm::vec2 along = side < 2 ? uy * (f * z.Radii.y) : ux * (f * z.Radii.x);
+					const glm::vec2 edge = z.Center + n * (side < 2 ? z.Radii.x : z.Radii.y) + along;
+					const glm::vec2 in = edge - n * 1.5f, out = edge + n * (z.Edge + 1.5f);
+					const glm::vec2 wi = PlanToWorld(in), wo = PlanToWorld(out);
+					const float rise = ground(wi.x, wi.y) - ground(wo.x, wo.y);
+					if (std::fabs(rise) < 1.5f) continue;
+					bool clear = true;
+					for (float t = -1.0f; t <= 2.01f && clear; t += 0.25f)
+						clear = PathInfluence(is, in + (out - in) * t) <= 0.0f && PathInfluence(is, in + (out - in) * t + glm::vec2(n.y, -n.x) * 3.0f) <= 0.0f
+							&& PathInfluence(is, in + (out - in) * t - glm::vec2(n.y, -n.x) * 3.0f) <= 0.0f;
+					const glm::vec2 lowPlan = rise > 0.0f ? out + n * 1.0f : in - n * 1.0f, highPlan = rise > 0.0f ? in : out;
+					const glm::vec2 low = PlanToWorld(lowPlan), high = PlanToWorld(highPlan);
+					if (!clear || !dry(low) || !clearOfSolids(low) || !clearOfSolids(high) || glm::length(Gradient2(ground, low)) > 0.5f) continue;
+					cliffs.push_back({ z.Id, low, high, std::fabs(rise) });
+					++perZone[z.Id];
+				}
+		}
+		int held = 0, slid = 0, steady = 0;
+		const size_t tried = std::min<size_t>(cliffs.size(), 12);
+		for (size_t k = 0; k < tried; ++k)
+		{
+			const Cliff& c = cliffs[k];
+			const float low = ground(c.Low.x, c.Low.y), high = ground(c.High.x, c.High.y);
+			const glm::vec2 into = c.High - c.Low, side(-into.y, into.x);
+			const Push walk = PushToward(pc, world, c.Low, c.High + into, 5.0f);
+			const Push run = PushToward(pc, world, c.Low, c.High + into, 5.0f, false, true);
+			const Push jump = PushToward(pc, world, c.Low, c.High + into, 6.0f, true, true);
+			const Push slant = PushToward(pc, world, c.Low, c.High + into + side, 4.0f);
+			const float top = std::max(std::max(walk.Highest, run.Highest), std::max(jump.Highest, slant.Highest));
+			const bool ok = top < high - 0.5f && top < low + 0.6f * (high - low);
+			held += ok;
+			slid += glm::distance(slant.End, c.Low) > 1.0f;
+			steady += walk.Tremble < 0.03f && run.Tremble < 0.03f;
+			std::printf("  cliff %-9s rise %.1f m (%.1f -> %.1f): highest ground reached %.2f (walk %.2f, run %.2f, jump %.2f, slant %.2f); slant moved %.1f m; tremble %.3f m\n",
+				c.Zone.c_str(), c.Rise, low, high, top, walk.Highest, run.Highest, jump.Highest, slant.Highest, glm::distance(slant.End, c.Low), std::max(walk.Tremble, run.Tremble));
+		}
+		std::printf("cliffs: %zu found, %zu pushed against; %d not climbed, %d slid along slanted, %d steady at the wall\n", cliffs.size(), tried, held, slid, steady);
+		Expect(tried >= 10, "ten cliffs of the terraces to push against");
+		Expect(held == static_cast<int>(tried), "no cliff of a terrace is climbed, walking, running, jumping or slanted");
+		Expect(slid >= static_cast<int>(tried) * 7 / 10, "pushed slanted against a cliff, the player slides along it");
+		Expect(steady == static_cast<int>(tried), "pushed against a cliff, the player stands still (no trembling)");
+	}
+
+	// ---- the solids
+	{
+		const SiteInstance* house = nullptr;
+		for (const SiteInstance& s : g.Sites) if (s.Def->Id == "house_f5") house = &s;
+		const Placement* station = nullptr;
+		const Placement* stall = nullptr;
+		const Placement* bed = nullptr;
+		for (const Placement& p : placements)
+		{
+			if (p.Element == content.Hand.BotHome) station = &p;
+			if (p.Element == "sawmill_stall") stall = &p;
+			if (p.Element == content.Hand.BedElement) bed = &p;
+		}
+		Expect(house && station && stall && bed, "the house, the station, the sawmill's stall and the bed are placed");
+		if (house && station && stall && bed)
+		{
+			// the house: against its back wall, its side wall and its front wall beside the door; then in by the door to the bed
+			const glm::vec2 h = house->At;
+			const float hy = house->Yaw;
+			struct Try { const char* What; glm::vec2 From, To; float Limit; int Axis; float Sign; };
+			const Try walls[] = {
+				{ "the house's back wall", { -1.5f, -6.0f }, { -1.5f, 0.0f }, -3.25f - 0.29f, 1, -1.0f },
+				{ "the house's left wall", { -8.0f, 0.0f }, { -1.5f, 0.0f }, -5.5f - 0.29f, 0, -1.0f },
+				{ "the house's front wall", { -3.5f, 6.0f }, { -3.5f, 0.0f }, 3.25f + 0.29f, 1, 1.0f },
+			};
+			for (const Try& t : walls)
+			{
+				const Push r = PushToward(pc, world, Local(h, hy, t.From), Local(h, hy, t.To), 4.0f, false, true);
+				const glm::vec2 end = ToLocal(h, hy, r.End);
+				const float v = t.Axis == 0 ? end.x : end.y;
+				std::printf("  %s: stopped at local (%.2f, %.2f), overlap %.3f m\n", t.What, end.x, end.y, r.Penetration);
+				Expect(t.Sign * (v - t.Limit) >= 0.0f && r.Penetration < 0.03f, std::string(t.What) + " stops the player");
+			}
+			Polyline in;
+			const glm::vec2 bedAt(bed->X, bed->Z), bedLocal = ToLocal(h, hy, bedAt);
+			for (glm::vec2 q : { glm::vec2(-0.5f, 7.0f), glm::vec2(-0.5f, 4.5f), glm::vec2(-0.5f, 1.5f), glm::vec2(bedLocal.x + 1.0f, bedLocal.y + 1.3f) }) in.P.push_back(Local(h, hy, q));
+			const Walk r = Follow(pc, world, in, 0.5f);
+			std::printf("  in by the house's door to the bed: %s in %.1f s, %.2f m from the bed's side, overlap %.3f m\n", r.Arrived ? "got there" : "did not get there", r.Seconds,
+				glm::distance(r.End, Local(h, hy, glm::vec2(bedLocal.x + 1.0f, bedLocal.y + 1.3f))), r.Penetration);
+			Expect(r.Arrived && r.Penetration < 0.03f, "the player goes into the house by its door and gets to the bed");
+			const Push onBed = PushToward(pc, world, Local(h, hy, glm::vec2(bedLocal.x + 1.0f, bedLocal.y + 1.3f)), bedAt, 3.0f);
+			Expect(onBed.Penetration < 0.03f && glm::distance(onBed.End, bedAt) > 0.6f, "the bed is not walked through");
+			// into the corner by the door (the front wall and the right wall meet there), then out by the door: never stuck nor trembling
+			const Push corner = PushToward(pc, world, Local(h, hy, { 1.0f, 1.0f }), Local(h, hy, { 4.0f, 5.0f }), 2.0f, false, true);
+			Polyline out;
+			out.P = { corner.End, Local(h, hy, { -0.5f, 1.5f }), Local(h, hy, { -0.5f, 4.5f }), Local(h, hy, { -0.5f, 7.0f }) };
+			const Walk away = Follow(pc, world, out, 0.5f);
+			std::printf("  the corner by the door: held at local (%.2f, %.2f) (tremble %.3f m, overlap %.3f m), out by the door %s\n", ToLocal(h, hy, corner.End).x,
+				ToLocal(h, hy, corner.End).y, corner.Tremble, corner.Penetration, away.Arrived ? "fine" : "STUCK");
+			Expect(corner.Tremble < 0.03f && corner.Penetration < 0.03f && away.Arrived, "pushed into a corner of the house the player holds still and walks out by the door");
+
+			// the station: along the row of its chargers, and into a post
+			const glm::vec2 st(station->X, station->Z);
+			const Push chargers = PushToward(pc, world, Local(st, station->Yaw, { -5.0f, -1.2f }), Local(st, station->Yaw, { 5.0f, -1.2f }), 4.0f, false, true);
+			const glm::vec2 cl = ToLocal(st, station->Yaw, chargers.End);
+			std::printf("  the station's chargers: stopped at local (%.2f, %.2f), overlap %.3f m\n", cl.x, cl.y, chargers.Penetration);
+			Expect(cl.x < -1.8f - 0.18f - 0.29f + 0.01f && chargers.Penetration < 0.03f, "the station's first charger stops the player walking along their row");
+			const Push post = PushToward(pc, world, Local(st, station->Yaw, { -2.8f, -5.0f }), Local(st, station->Yaw, { -2.8f, 0.0f }), 3.0f);
+			Expect(ToLocal(st, station->Yaw, post.End).y < -1.8f - 0.12f - 0.29f + 0.01f && post.Penetration < 0.03f, "a post of the station stops the player");
+
+			// the sawmill's stall, from the front
+			const glm::vec2 sa(stall->X, stall->Z);
+			const Push counter = PushToward(pc, world, Local(sa, stall->Yaw, { 0.0f, 2.2f }), Local(sa, stall->Yaw, { 0.0f, -3.0f }), 3.0f);
+			const glm::vec2 sl = ToLocal(sa, stall->Yaw, counter.End);
+			std::printf("  the sawmill's stall: stopped at local (%.2f, %.2f), overlap %.3f m\n", sl.x, sl.y, counter.Penetration);
+			Expect(sl.y > 1.0f + 0.29f && counter.Penetration < 0.03f, "the sawmill's stall stops the player");
+		}
+
+		// the plank chute (T2): a trestle's leg stops the player crossing it; where the trough bridges a path it is walked under
+		const Hands::ChuteDef* t2 = content.Hand.FindChute("plank_chute");
+		const SiteInstance* t2Site = nullptr;
+		for (const SiteInstance& s : g.Sites) if (s.Def->Id == "plank_chute") t2Site = &s;
+		Expect(t2 && t2Site, "the plank chute (T2) has its site");
+		if (t2 && t2Site)
+		{
+			const std::vector<glm::vec3> line = ChuteLinePoints(content, *t2, t2Site->At, t2Site->Yaw, &g.LogPileAt, ground);
+			std::vector<GB::SolidObstacle> own;
+			AddChuteSolids(line, ground, own);
+			int legs = 0, legsHeld = 0, low = 0, lowHeld = 0, bridges = 0, bridgesWalked = 0;
+			for (const GB::SolidObstacle& s : own)
+			{
+				const glm::vec2 c = s.Center;
+				const float g0 = ground(c.x, c.y);
+				const GB::SolidObstacle* trough = nullptr;
+				for (const GB::SolidObstacle& t : own) if (!t.Round && t.HalfSize.x > 0.5f && glm::distance(t.Center, c) < 1.2f) trough = &t;
+				if (!trough) continue;
+				const glm::vec2 across(std::cos(trough->Yaw), -std::sin(trough->Yaw));
+				if (s.Round && s.Top - g0 > 0.8f && legs < 4)
+				{
+					// straight at a trestle's leg, across the trough: never into the leg; under a high trough the player goes round the leg
+					++legs;
+					const Push r = PushToward(pc, world, c - across * 2.5f, c + across * 2.5f, 3.0f, false, false, c);
+					const bool ok = r.Penetration < 0.03f && r.Closest >= s.HalfSize.x + pc.Config.Radius - 0.03f;
+					legsHeld += ok;
+					const glm::vec2 plan = WorldToPlan(c.x, c.y);
+					std::printf("  a leg at plan (%.1f, %.1f), trough %.2f m over the ground: %s (closest %.2f m, %s), overlap %.3f m\n", plan.x, plan.y, trough->Bottom - g0,
+						ok ? "not walked through" : "WALKED THROUGH", r.Closest, glm::dot(r.End - c, across) > 0.0f ? "went round it" : "stopped", r.Penetration);
+				}
+				if (!s.Round && s.HalfSize.x > 0.5f && s.Bottom - g0 < 1.2f && low < 3)
+				{
+					// a low stretch of the trough: it is not crossed
+					++low;
+					const Push r = PushToward(pc, world, c - across * 2.5f, c + across * 2.5f, 3.0f);
+					lowHeld += glm::dot(r.End - c, across) < 0.0f && r.Penetration < 0.03f;
+				}
+				if (!s.Round && s.HalfSize.x > 0.5f && s.Bottom - g0 > pc.Config.BodyHeight + 0.1f && PathInfluence(is, WorldToPlan(c.x, c.y)) >= 1.0f && bridges < 2)
+				{
+					++bridges;
+					// along the path under it
+					const glm::vec2 plan = WorldToPlan(c.x, c.y);
+					glm::vec2 along(0.0f);
+					float nearest = 1e9f;
+					for (const Path& path : is.Paths)
+						for (size_t i = 1; i < path.Points.size(); ++i)
+						{
+							const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
+							const float t = std::clamp(glm::dot(plan - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+							if (const float d = glm::distance(plan, a + ab * t); d < nearest) { nearest = d; along = glm::normalize(PlanToWorld(path.Points[i].At) - PlanToWorld(a)); }
+						}
+					Polyline under;
+					under.P = { c - along * 3.0f, c + along * 3.0f };
+					const Walk r = Follow(pc, world, under, 0.5f);
+					bridgesWalked += r.Arrived;
+					std::printf("  a bridge at plan (%.1f, %.1f), %.2f m over the path: %s (%.2f m short)\n", plan.x, plan.y, s.Bottom - g0, r.Arrived ? "walked under" : "NOT WALKED UNDER", r.Left);
+				}
+			}
+			std::printf("plank chute: %zu points, %zu solids; %d of %d legs not walked through, %d of %d low stretches not crossed, %d of %d bridges over a path walked under\n",
+				line.size(), own.size(), legsHeld, legs, lowHeld, low, bridgesWalked, bridges);
+			Expect(legs > 0 && legsHeld == legs, "the plank chute's trestles' legs are solid");
+			Expect(low > 0 && lowHeld == low, "the plank chute's trough is not crossed where it runs low");
+			Expect(bridges > 0 && bridgesWalked == bridges, "the plank chute is walked under where it bridges a path");
+		}
+	}
+
+	std::printf(g_Failures ? "FAILED (%d failures)\n" : "OK\n", g_Failures);
+	return g_Failures ? 1 : 0;
+}

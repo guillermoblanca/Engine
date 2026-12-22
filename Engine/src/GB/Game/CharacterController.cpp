@@ -27,6 +27,57 @@ namespace GB
 			const float level = w.WaterLevel(x, z);
 			return level <= kNoWater ? 0.0f : std::max(0.0f, level - Ground(w, x, z));
 		}
+
+		// The ground's slope (rise over run) across a spot, by central differences half a heightmap cell wide.
+		glm::vec2 Gradient(const CharacterWorld& w, glm::vec2 p)
+		{
+			constexpr float e = 0.25f;
+			return { (Ground(w, p.x + e, p.y) - Ground(w, p.x - e, p.y)) / (2.0f * e), (Ground(w, p.x, p.y + e) - Ground(w, p.x, p.y - e)) / (2.0f * e) };
+		}
+
+		// Whether a solid stands in the body of a character whose feet are at `feet` (SolidObstacle).
+		bool InBody(const SolidObstacle& s, float feet, const CharacterConfig& c)
+		{
+			return s.Top > feet + c.StepHeight && s.Bottom < feet + c.BodyHeight;
+		}
+
+		// Pushes the circle of radius r at `p` out of the solid; true when it went in by more than a millimetre.
+		bool PushOut(glm::vec2& p, const SolidObstacle& s, float r)
+		{
+			if (s.Round)
+			{
+				const glm::vec2 d = p - s.Center;
+				const float reach = s.HalfSize.x + r, d2 = glm::dot(d, d);
+				if (d2 >= reach * reach) return false;
+				const float dist = std::sqrt(d2);
+				p = s.Center + (dist > 1e-5f ? d / dist : glm::vec2(1.0f, 0.0f)) * reach;
+				return reach - dist > 1e-3f;
+			}
+			const glm::vec2 ax(std::cos(s.Yaw), -std::sin(s.Yaw)), az(std::sin(s.Yaw), std::cos(s.Yaw));
+			const glm::vec2 rel = p - s.Center;
+			glm::vec2 local(glm::dot(rel, ax), glm::dot(rel, az));
+			const glm::vec2 nearest = glm::clamp(local, -s.HalfSize, s.HalfSize);
+			const glm::vec2 d = local - nearest;
+			const float d2 = glm::dot(d, d);
+			if (d2 >= r * r) return false;
+			float depth = 0.0f;
+			if (d2 > 1e-10f)
+			{
+				const float dist = std::sqrt(d2);
+				local = nearest + d / dist * r;
+				depth = r - dist;
+			}
+			else
+			{
+				// the centre inside the box: out through the nearer side
+				const float px = s.HalfSize.x - std::fabs(local.x), pz = s.HalfSize.y - std::fabs(local.y);
+				if (px < pz) local.x = (local.x < 0.0f ? -1.0f : 1.0f) * (s.HalfSize.x + r);
+				else local.y = (local.y < 0.0f ? -1.0f : 1.0f) * (s.HalfSize.y + r);
+				depth = std::min(px, pz) + r;
+			}
+			p = s.Center + ax * local.x + az * local.y;
+			return depth > 1e-3f;
+		}
 	}
 
 	// ------------------------------------------------------------ input
@@ -127,6 +178,7 @@ namespace GB
 	void CharacterController::SetPosition(const CharacterWorld& world, float x, float z, float yawRadians)
 	{
 		m_Position = { x, Ground(world, x, z), z };
+		m_StableGround = m_Position.y;
 		m_Velocity = glm::vec3(0.0f);
 		m_Yaw = WrapAngle(yawRadians);
 		m_WadeDepth = Depth(world, x, z);
@@ -184,6 +236,12 @@ namespace GB
 			m_Yaw = WrapAngle(m_Yaw + glm::clamp(diff * Damp(c.TurnSharpness, dt), -maxStep, maxStep));
 		}
 
+		if (c.StepHeight > 0.0f)
+		{
+			StepStable(input, world, dt, v, wishDir, speedCap);
+			return;
+		}
+
 		// Move, refusing steps onto steep ground or into deep water (sliding along the axes if one still works).
 		const glm::vec2 from(m_Position.x, m_Position.z);
 		const float fromDepth = Depth(world, from.x, from.y);
@@ -228,6 +286,8 @@ namespace GB
 				to = o.Center + n * reach;
 				m_Blocked = m_Blocked || reach - dist > 1e-3f;
 			}
+			for (const SolidObstacle& s : world.Solids)
+				if (InBody(s, m_Position.y, c) && PushOut(to, s, c.Radius)) m_Blocked = true;
 		}
 		to = glm::clamp(to, world.BoundsMin, world.BoundsMax);
 
@@ -236,7 +296,118 @@ namespace GB
 		if (m_Blocked && glm::length(v) > std::max(cap, glm::length(step) / dt) + 1e-3f)
 			v = glm::normalize(v) * std::max(cap, glm::length(step) / dt);   // a shove out of an overlap is not speed
 		m_Velocity = { v.x, 0.0f, v.y };
+		StepVertical(input, world, dt, to);
+	}
 
+	void CharacterController::StepStable(const CharacterInput& input, const CharacterWorld& world, float dt, glm::vec2 v, const glm::vec2& wishDir, float speedCap)
+	{
+		const CharacterConfig& c = Config;
+		const glm::vec2 from(m_Position.x, m_Position.z);
+		const float feet = m_Position.y;
+		const float climbTo = m_StableGround + c.StepHeight;   // the highest ground a step (or a jump) may reach without standable ground
+		auto standable = [&](glm::vec2 p) { return glm::length(Gradient(world, p)) <= c.MaxSlope; };
+		// a short move a -> b over the terrain and the water
+		auto terrainOk = [&](glm::vec2 a, glm::vec2 b)
+		{
+			const float dist = glm::distance(a, b);
+			if (dist < 1e-6f) return true;
+			if (Depth(world, b.x, b.y) > std::max(c.MaxWadeDepth, Depth(world, a.x, a.y))) return false;
+			if (b.x < world.BoundsMin.x || b.y < world.BoundsMin.y || b.x > world.BoundsMax.x || b.y > world.BoundsMax.y) return false;
+			const float ga = Ground(world, a.x, a.y), gb = Ground(world, b.x, b.y);
+			if (m_Airborne) return gb <= std::min(feet + 0.3f, std::max(climbTo, ga));   // in the air: never onto ground higher than a step
+			if (gb <= ga + 1e-4f || gb <= climbTo) return true;                          // down, level, or a step
+			return (gb - ga) / dist <= c.MaxSlope && standable(b);
+		};
+		auto solidsOk = [&](glm::vec2 p)
+		{
+			for (const CircleObstacle& o : world.Obstacles)
+				if (glm::distance(p, o.Center) < o.Radius + c.Radius - 1e-3f) return false;
+			for (const SolidObstacle& s : world.Solids)
+			{
+				glm::vec2 q = p;
+				if (InBody(s, feet, c) && PushOut(q, s, c.Radius)) return false;
+			}
+			return true;
+		};
+
+		// the move in steps of at most kSub metres; each one first over the terrain (sliding along a wall's contour when blocked), then out of
+		// the solids, and the result only if the terrain still allows it (a shove never lifts the character up a cliff)
+		constexpr float kSub = 0.15f;
+		const glm::vec2 move = v * dt;
+		const int subs = std::max(1, static_cast<int>(std::ceil(glm::length(move) / kSub)));
+		const glm::vec2 sub = move / static_cast<float>(subs);
+		glm::vec2 at = from;
+		m_Blocked = false;
+		for (int k = 0; k < subs; ++k)
+		{
+			glm::vec2 to = at + sub;
+			if (!terrainOk(at, to))
+			{
+				m_Blocked = true;
+				// along the contour: the step without its part up the slope
+				glm::vec2 slide(0.0f);
+				const glm::vec2 grad = Gradient(world, to);
+				if (glm::length(grad) > 1e-4f)
+				{
+					const glm::vec2 up = glm::normalize(grad);
+					slide = sub - up * std::max(0.0f, glm::dot(sub, up));
+				}
+				if (glm::length(slide) > 1e-5f && terrainOk(at, at + slide)) to = at + slide;
+				else if (terrainOk(at, at + glm::vec2(sub.x, 0.0f))) to = at + glm::vec2(sub.x, 0.0f);
+				else if (terrainOk(at, at + glm::vec2(0.0f, sub.y))) to = at + glm::vec2(0.0f, sub.y);
+				else to = at;
+			}
+			// out of the solids (circles and solids in the body), a few passes for the corners where two meet
+			glm::vec2 pushed = to;
+			for (int pass = 0; pass < 3; ++pass)
+			{
+				bool moved = false;
+				for (const CircleObstacle& o : world.Obstacles)
+				{
+					const glm::vec2 d = pushed - o.Center;
+					const float reach = o.Radius + c.Radius, d2 = glm::dot(d, d);
+					if (d2 >= reach * reach) continue;
+					const float dist = std::sqrt(d2);
+					pushed = o.Center + (dist > 1e-5f ? d / dist : glm::vec2(1.0f, 0.0f)) * reach;
+					moved = moved || reach - dist > 1e-3f;
+				}
+				for (const SolidObstacle& s : world.Solids)
+					if (InBody(s, feet, c) && PushOut(pushed, s, c.Radius)) moved = true;
+				if (!moved) break;
+				m_Blocked = true;
+			}
+			if (pushed != to)
+			{
+				// a shove that the terrain refuses, or that leaves it inside another solid (a corner), is no move: stay where it was clear
+				if (terrainOk(at, pushed) && solidsOk(pushed)) to = pushed;
+				else if (solidsOk(at)) to = at;
+				else to = pushed;   // already inside (a solid built on the spot): out, whatever the ground
+			}
+			if (to == at)
+			{
+				m_Blocked = true;
+				break;
+			}
+			at = to;
+		}
+
+		glm::vec2 vel = (at - from) / dt;
+		const float cap = std::max(glm::length(wishDir * speedCap), glm::length(move) / dt);
+		if (m_Blocked && glm::length(vel) > cap + 1e-3f) vel = glm::normalize(vel) * cap;   // a shove out of an overlap is not speed
+		m_Velocity = { vel.x, 0.0f, vel.y };
+		StepVertical(input, world, dt, at);
+
+		// the stable ground: where it stands on ground it could climb, or the lowest it has gone down since
+		if (!m_Airborne)
+		{
+			const float g = Ground(world, at.x, at.y);
+			m_StableGround = standable(at) ? g : std::min(m_StableGround, g);
+		}
+	}
+
+	void CharacterController::StepVertical(const CharacterInput& input, const CharacterWorld& world, float dt, const glm::vec2& to)
+	{
+		const CharacterConfig& c = Config;
 		// Vertical: standing on the ground (climbs snap, descents ease), or a jump / fall under gravity.
 		const float g = Ground(world, to.x, to.y);
 		m_Landed = false;
