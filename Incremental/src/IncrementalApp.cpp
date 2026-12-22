@@ -35,7 +35,9 @@
 #include "ImGuiLayer.h"
 #include "IncrementalData.h"
 #include "IslandShape.h"
+#include "JuiceFx.h"
 #include "Lang.h"
+#include "Sfx.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <algorithm>
@@ -146,6 +148,43 @@ namespace
 		float Value = 0.0f;
 		bool Strong = false;
 		float Age = 0.0f;
+		int Level = 0;        // 0 plain, 1 on the beat (above its normal damage), 2 a critical, 3 a fortune or golden strike
+		float Drift = 0.0f;   // sideways metres it drifts while it rises (the numbers of a quick series do not stack)
+	};
+
+	// A strike's feedback, held until the swing's impact keyframe (the rules resolved at the click): particles, number, sound, shake, hit-stop.
+	struct PendingImpact
+	{
+		float Delay = 0.0f;
+		Target What;
+		std::string Material;
+		int Level = 0;            // 0 plain, 1 critical, 2 fortune or golden
+		bool Finished = false;    // it felled the pine or broke the rock
+		bool Tree = false;
+		float Damage = 0.0f;
+		int NumberLevel = 0;      // DamageNumber::Level
+	};
+
+	// A struck node's kick: the pine sways away from the player, the rock jolts and squashes.
+	struct Kick
+	{
+		float Age = 0.0f, Amp = 0.0f;
+		bool Stone = false;
+	};
+
+	// A felled pine's fall as drawn (app-side, within the rules' fallSeconds): it leans, falls faster and faster, hits the ground and bounces,
+	// raises dust and needles, and only then its logs appear.
+	struct FallAnim
+	{
+		float Clock = 0.0f;
+		bool Landed = false;
+	};
+
+	// A piece that entered the load: a small "+1" by the load's box.
+	struct LoadPop
+	{
+		float Delay = 0.0f, Age = 0.0f;
+		bool Sounded = false;
 	};
 
 	glm::mat4 ElementMatrix(const glm::vec3& pos, float yawDegrees, float scale)
@@ -206,8 +245,17 @@ public:
 		BuildPlayer(options.GetValue("at"));
 		ParseFixedCamera(options.GetValue("cam"));
 		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
+		m_Fx.Init([this](float x, float z) { return GroundAt({ x, z }); });
+		m_Fx.AddToScene(m_Scene);
+		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
 		ApplyState(options.GetValue("state"));
 		m_SeenOpened = m_Game.HitosOpened;
+		m_CoinsSeen = m_Game.Count("coin");
+		m_CoinsShown = m_CoinsSeen;
+		m_LoadPrev = CarriedPieces();
+		for (const NodeInstance& n : m_Game.Nodes) m_PrevStates.push_back(n.State);
+		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
+			if (m_Game.Sites[i].Built) m_SeenBuilt.insert(static_cast<int>(i));
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -223,7 +271,18 @@ public:
 				m_Audio->Play("wind", ambient);
 				ambient.Volume = 0.25f;
 				m_Audio->Play("birds", ambient);
+				for (const std::string& id : Sfx::Ids()) m_Sfx[id] = Sfx::Make(id);
 			}
+		}
+		if (const std::string dump = options.GetValue("sfxdump"); !dump.empty())
+		{
+			// --sfxdump=DIR: every sound effect as a wav and its numbers (no device needed: the captures run without sound)
+			for (const std::string& id : Sfx::Ids())
+				if (const auto clip = Sfx::Make(id))
+				{
+					const bool saved = GB::SaveWav(dump + "/" + id + ".wav", clip->Samples(), clip->SampleRate(), 1);
+					std::printf("sfx %-11s %.2f s  peak %.2f  rms %.3f%s\n", id.c_str(), clip->Duration(), clip->Peak(), clip->Rms(), saved ? "" : "  (not saved)");
+				}
 		}
 
 		m_ImGui = std::make_unique<GB::Editor::ImGuiLayer>(*GetWindow(), "");
@@ -266,6 +325,10 @@ protected:
 		if (m_Paused)
 		{
 			if (input.IsKeyDown(Key::Q)) Close();
+			// T: the camera shake, 100 %, 50 %, off (accessibility)
+			const bool t = input.IsKeyDown(Key::T);
+			if (t && !m_TWasDown) m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f;
+			m_TWasDown = t;
 			return;
 		}
 		const bool tab = input.IsKeyDown(Key::Tab);
@@ -295,6 +358,7 @@ protected:
 		const int sitesBuilt = BuiltCount();
 		m_Game.Tick(dt);
 		UpdateLookAt();
+		if (!m_Script.empty() && m_Time >= m_ScriptAt) RunScript();
 		const bool e = input.IsKeyDown(Key::E);
 		const bool b = input.IsKeyDown(Key::B);
 		if (m_CraftSite >= 0)
@@ -337,8 +401,21 @@ protected:
 			PlaySound("step_stone", 0.4f, 1.0f);
 			PlaySound("step_wood", 0.5f, 1.0f);
 		}
+		// every piece into the arms: a small "+1" by the load (logs picked up, stones struck, planks sawn)
+		if (const int pieces = CarriedPieces(); pieces != m_LoadPrev)
+		{
+			for (int k = 0; k < std::min(pieces - m_LoadPrev, 8); ++k) m_LoadPops.push_back({ 0.07f * static_cast<float>(k), 0.0f, false });
+			m_LoadPrev = pieces;
+		}
 		UpdateEffects(dt);
 		UpdateFrameStats(dt);
+	}
+
+	int CarriedPieces() const
+	{
+		int n = m_Game.CarriedLogs + m_Game.CarriedPlanks;
+		for (const auto& [res, count] : m_Game.Carried) n += count;
+		return n;
 	}
 
 	void OnRender() override
@@ -798,8 +875,152 @@ private:
 				g.CarriedLogs = 1;
 			}
 		}
+		else if (state.rfind("jugo_", 0) == 0)
+			SetupJuice(state);
 		else
 			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, t2, bots, charging, sleep...)", state);
+	}
+
+	// --state=jugo_*: the captures of "un día de jugo". The player (or a fixed camera) is put before what is struck and, half a second in, a
+	// scripted strike, sale or work happens (RunScript); run with --step=60 and pick the moment with --frames=N.
+	//   jugo_hit, jugo_crit: a pine struck with the axe, plainly or critically (it does not fall); jugo_fall: a pine felled, seen from the side
+	//   (fixed camera), falling across the view; jugo_rock: the rock by the box broken; jugo_sell: logs sold at the box; jugo_built: the
+	//   house's F1 built; jugo_stress: a critical strike every 0.1 s on a pine (the particles' cost); jugo_idle: the same place, no strikes.
+	void SetupJuice(const std::string& state)
+	{
+		Game& g = m_Game;
+		g.Owned.insert("axe");
+		g.ToolId = "axe";
+		g.Stock["coin"] = 1234;
+		g.CoinsEarned = 2000;
+		g.PerkLevel["crit_eye"] = 5;   // a critical can happen (the scripted one forces its roll)
+		m_Script = state;
+		m_ScriptAt = m_Time + 0.5f;
+		const glm::vec2 spawn = PlanToWorld({ m_Content.Island.SpawnX, m_Content.Island.SpawnY });
+		// the player `dist` metres from `target`, on the side toward the spawn (the open way up), looking at `aimY`
+		const auto face = [&](glm::vec2 target, float dist, float aimY)
+		{
+			glm::vec2 away = spawn - target;
+			away = glm::length(away) > 0.01f ? glm::normalize(away) : glm::vec2(1.0f, 0.0f);
+			const glm::vec2 at = target + away * dist;
+			const glm::vec2 d = target - at;
+			m_Yaw = std::atan2(-d.x, -d.y);
+			m_Player.SetPosition(m_World, at.x, at.y, m_Yaw);
+			const glm::vec3 eye = EyePosition();
+			m_Pitch = std::atan2(aimY - eye.y, glm::length(glm::vec2(target.x - eye.x, target.y - eye.z)));
+		};
+		if (state == "jugo_sell")
+		{
+			for (size_t i = 0; i < m_Piles.size(); ++i)
+				if (m_Piles[i].Sale && m_Piles[i].Stall.empty()) { m_ScriptNode = static_cast<int>(i); break; }
+			if (m_ScriptNode < 0) return;
+			const Pile& p = m_Piles[static_cast<size_t>(m_ScriptNode)];
+			face({ p.Position.x, p.Position.z }, 2.6f, p.Position.y + 0.7f);
+			g.CarriedLogs = 3;
+			return;
+		}
+		if (state == "jugo_built")
+		{
+			// the house's F1 about to be built (its stone in), the camera on it from the way up
+			for (SiteInstance& st : g.Sites)
+			{
+				if (st.Target->Id == "house1") break;
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+			}
+			for (size_t i = 0; i < g.Sites.size(); ++i)
+				if (g.Sites[i].Target->Id == "house1") m_ScriptNode = static_cast<int>(i);
+			if (m_ScriptNode < 0) return;
+			const SiteInstance& st = g.Sites[static_cast<size_t>(m_ScriptNode)];
+			glm::vec2 away = spawn - st.At;
+			away = glm::length(away) > 0.01f ? glm::normalize(away) : glm::vec2(1.0f, 0.0f);
+			const float dist = 9.0f + 0.8f * std::max(st.Def->Footprint.x, st.Def->Footprint.y);
+			const glm::vec2 cam = st.At + away * dist;
+			m_FixedCamera = true;
+			m_FixedPos = { cam.x, std::max(GroundAt(cam), GroundAt(st.At)) + 3.5f, cam.y };
+			m_ShadowCenter = { st.At.x, GroundAt(st.At), st.At.y };
+			m_Yaw = std::atan2(away.x, away.y);
+			m_Pitch = std::atan2(GroundAt(st.At) + 0.4f * st.Def->Height - m_FixedPos.y, dist);
+			return;
+		}
+		const bool rock = state == "jugo_rock";
+		for (size_t i = 0; i < g.Nodes.size(); ++i)
+		{
+			const NodeInstance& n = g.Nodes[i];
+			if (n.State != NodeState::Standing || !g.ZoneOpen(n.Zone)) continue;
+			if (rock ? n.Rule->Material == "stone" : (n.Zone == "pinar" && n.Element == "pine")) { m_ScriptNode = static_cast<int>(i); break; }
+		}
+		if (m_ScriptNode < 0) return;
+		NodeInstance& n = g.Nodes[static_cast<size_t>(m_ScriptNode)];
+		const glm::vec3 base = NodeBase(n);
+		if (state == "jugo_fall")
+		{
+			// from the side, 10 m off: the pine falls to the right across the view
+			glm::vec2 view = n.At - spawn;
+			view = glm::length(view) > 0.01f ? glm::normalize(view) : glm::vec2(0.0f, 1.0f);
+			const glm::vec2 cam = n.At - view * 10.0f;
+			m_FixedCamera = true;
+			m_FixedPos = { cam.x, std::max(GroundAt(cam), base.y) + 1.8f, cam.y };
+			m_ShadowCenter = base;
+			m_Yaw = std::atan2(-view.x, -view.y);
+			m_Pitch = std::atan2(base.y + 2.4f - m_FixedPos.y, 10.0f);
+			n.Health = 0.01f;
+			return;
+		}
+		if (rock)
+		{
+			face(n.At, 1.5f, base.y + 0.45f);
+			n.Health = 0.01f;
+			return;
+		}
+		face(n.At, 1.55f, base.y + 1.15f);
+		// struck, not felled: the capture shows the strike (a critical of the axe does x3: the pine gets a little more health)
+		n.Health = state == "jugo_crit" ? 1.7f * n.Rule->Health : state == "jugo_stress" ? 1e6f : n.Rule->Health;
+	}
+
+	void RunScript()
+	{
+		Game& g = m_Game;
+		const std::string st = m_Script;
+		if (st == "jugo_idle" || m_ScriptNode < 0) { m_Script.clear(); return; }
+		if (st == "jugo_sell")
+		{
+			const Pile& p = m_Piles[static_cast<size_t>(m_ScriptNode)];
+			m_Target = { Target::Kind::Pile, m_ScriptNode, p.Position + glm::vec3(0.0f, 0.5f, 0.0f) };
+			Use();
+			m_Script.clear();
+			return;
+		}
+		if (st == "jugo_built")
+		{
+			SiteInstance& s = g.Sites[static_cast<size_t>(m_ScriptNode)];
+			s.Built = true;
+			s.Delivered = s.Target->Amount;
+			m_Script.clear();
+			return;
+		}
+		NodeInstance& n = g.Nodes[static_cast<size_t>(m_ScriptNode)];
+		const glm::vec3 base = NodeBase(n), eye = EyePosition();
+		glm::vec3 point = base + glm::vec3(0.0f, st == "jugo_rock" ? 0.45f : 1.15f, 0.0f);
+		const glm::vec3 toEye = eye - point;
+		point += glm::normalize(glm::vec3(toEye.x, 0.0f, toEye.z)) * (st == "jugo_rock" ? 0.5f : 0.22f);   // on the bark, the rock's face
+		const Target t{ Target::Kind::Node, m_ScriptNode, point };
+		if (st == "jugo_stress")
+		{
+			n.Health = 1e6f;
+			DoStrike(t, false, (m_ScriptSerial++ % 2 == 0) ? 0.0f : 1.0f);
+			m_ScriptAt += 0.1f;
+			return;
+		}
+		DoStrike(t, false, st == "jugo_crit" ? 0.0f : 1.0f);
+		if (st == "jugo_fall")
+		{
+			// across the view, to the right of the camera
+			const glm::vec3 f = LookDirection(), right = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
+			n.FallYaw = std::atan2(-right.x, -right.z);
+		}
+		m_Script.clear();
 	}
 
 	// ---- the scene every frame: the static objects, then the moving parts, the loop's things, the chips and the hand
@@ -1073,23 +1294,49 @@ private:
 		if (!m_Solo.empty()) return;
 
 		const Hands& hands = m_Content.Hand;
-		for (const NodeInstance& n : m_Game.Nodes)
+		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
 		{
+			const NodeInstance& n = m_Game.Nodes[ni];
 			const glm::vec3 base = NodeBase(n);
 			const glm::vec3 fall = FallDirection(n), axis = glm::normalize(glm::cross(glm::vec3(0, 1, 0), fall));
+			const auto falling = m_Falls.find(static_cast<int>(ni));
+			if ((n.State == NodeState::Falling || n.State == NodeState::Fallen) && falling != m_Falls.end())
+			{
+				// it leans, falls whole faster and faster about its base, hits the ground and bounces (sistema-golpes.md 1; the director
+				// 2026-12-22: "un árbol que cae con fuerza"); its logs appear when it has settled
+				const glm::mat4 world = glm::rotate(glm::translate(glm::mat4(1.0f), base), FallAngle(n, falling->second.Clock), axis);
+				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
+				continue;
+			}
 			switch (n.State)
 			{
 			case NodeState::Standing:
 			{
-				// the strike's shake: a short wobble about the base, away from the player
-				const float wobble = n.Shake > 0.0f ? std::sin(n.Shake * 45.0f) * 0.05f * (n.Shake / 0.25f) : 0.0f;
+				const auto kick = m_Kicks.find(static_cast<int>(ni));
+				if (kick != m_Kicks.end() && kick->second.Stone)
+				{
+					// the rock jolts away from the player and squashes for a moment
+					const float a = kick->second.Age, e = kick->second.Amp * std::exp(-a * 14.0f);
+					const glm::vec3 at = base + fall * (0.05f * e * std::sin(a * 70.0f));
+					const glm::mat4 world = glm::scale(glm::translate(glm::mat4(1.0f), at), glm::vec3(1.0f + 0.04f * e, 1.0f - 0.06f * e, 1.0f + 0.04f * e));
+					AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
+					break;
+				}
+				// the strike's sway: a damped swing about the base, away from the player (a critical swings it further); the automatons' strikes
+				// keep the rules' short wobble
+				float wobble = n.Shake > 0.0f ? std::sin(n.Shake * 45.0f) * 0.05f * (n.Shake / 0.25f) : 0.0f;
+				if (kick != m_Kicks.end())
+				{
+					const float a = kick->second.Age;
+					wobble = kick->second.Amp * std::exp(-a * 6.0f) * std::sin(a * 2.0f * kPi * 4.2f + 0.35f);
+				}
 				const glm::mat4 world = glm::rotate(glm::translate(glm::mat4(1.0f), base), wobble, axis);
 				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
 				break;
 			}
 			case NodeState::Falling:
 			{
-				// it falls whole, faster and faster, about its base (sistema-golpes.md 1: the tree creaks and falls whole)
+				// a fall the app did not see start (a capture's state): it falls whole, faster and faster, about its base
 				const float t = std::clamp(1.0f - n.Timer / std::max(hands.FallSeconds, 0.01f), 0.0f, 1.0f);
 				const glm::mat4 world = glm::rotate(glm::translate(glm::mat4(1.0f), base), 0.5f * kPi * t * t, axis);
 				AddElement(n.Element, glm::scale(glm::rotate(world, glm::radians(n.Yaw), glm::vec3(0, 1, 0)), glm::vec3(n.Scale)));
@@ -1140,12 +1387,20 @@ private:
 			if (m_PlaceOk) AddElement("pile_marker", ElementMatrix(glm::vec3(m_PlaceAt.x, GroundAt(m_PlaceAt), m_PlaceAt.y), 0.0f, 1.0f));
 		}
 
-		for (const SiteInstance& s : m_Game.Sites)
+		for (size_t si = 0; si < m_Game.Sites.size(); ++si)
 		{
+			const SiteInstance& s = m_Game.Sites[si];
 			const glm::vec3 base(s.At.x, GroundAt(s.At), s.At.y);
 			if (s.Built)
 			{
-				if (!ReplacedNow(s.Def->Id)) AddElement(*s.Def, ElementMatrix(base, s.Yaw, 1.0f), -1.0f, true);
+				// just built: it pops up out of the ground and settles (a squash and stretch of under a second)
+				glm::vec3 pulse(1.0f);
+				if (const auto it = m_BuiltPulse.find(static_cast<int>(si)); it != m_BuiltPulse.end())
+				{
+					const float a = it->second, k = std::exp(-a * 4.5f) * std::sin(a * 2.0f * kPi * 2.2f);
+					pulse = { 1.0f - 0.05f * k, 1.0f + 0.1f * k, 1.0f - 0.05f * k };
+				}
+				if (!ReplacedNow(s.Def->Id)) AddElement(*s.Def, glm::scale(ElementMatrix(base, s.Yaw, 1.0f), pulse), -1.0f, true);
 				continue;
 			}
 			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built
@@ -1188,7 +1443,7 @@ private:
 	// The hand in first person (instrucciones 6: a rigid piece animated by curves): the fist, or the tool in it, swinging with each strike.
 	void AddHand()
 	{
-		const glm::vec3 f = LookDirection();
+		const glm::vec3 f = ViewDirection();   // (the hand rides the camera's shake)
 		const glm::vec3 r = glm::normalize(glm::cross(f, glm::vec3(0, 1, 0)));
 		const glm::vec3 u = glm::cross(r, f);
 		glm::mat4 frame(1.0f);
@@ -1196,14 +1451,40 @@ private:
 		frame[1] = glm::vec4(u, 0.0f);
 		frame[2] = glm::vec4(-f, 0.0f);
 		const float bob = m_Game.Carrying() ? -0.08f : 0.0f;
-		frame[3] = glm::vec4(EyePosition() + r * 0.24f + u * (-0.27f + bob) + f * 0.42f, 1.0f);
 
-		// the swing: from raised (rest) down through the strike and back
+		// the swing (un día de jugo): anticipation (raised back and out), a fast strike down and in to the impact (where the hit-stop holds
+		// it), and a slower recovery to rest; the three phases scale with the active tool's interval (Swing)
+		const SwingPhases ph = Swing(m_SwingLength);
 		const float s = m_SwingTime;
-		float angle = 18.0f;
-		if (s < 0.07f) angle = 18.0f - 60.0f * (s / 0.07f);
-		else if (s < 0.32f) angle = -42.0f + 60.0f * ((s - 0.07f) / 0.25f);
-		const glm::mat4 hand = glm::scale(glm::rotate(frame, glm::radians(angle), glm::vec3(1, 0, 0)), glm::vec3(0.8f));
+		// keyframes: rest (18 deg pitched back, upright), raised (back and tilted out), impact (forward and tilted in: the head on the
+		// crosshair), with the fist pushed toward the centre at the impact
+		constexpr float kRestPitch = 18.0f, kUpPitch = 40.0f, kUpRoll = -14.0f, kHitPitch = -10.0f, kHitRoll = 46.0f;
+		float angle = kRestPitch, roll = 0.0f, lunge = 0.0f;
+		const auto smooth = [](float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); };
+		if (s < ph.Windup)
+		{
+			const float e = 1.0f - (1.0f - s / ph.Windup) * (1.0f - s / ph.Windup);   // ease out: up quick, slowing at the top
+			angle = kRestPitch + (kUpPitch - kRestPitch) * e;
+			roll = kUpRoll * e;
+			lunge = -0.4f * e;
+		}
+		else if (s < ph.Windup + ph.Strike)
+		{
+			const float e = (s - ph.Windup) / ph.Strike, e2 = e * e;   // ease in: faster and faster into the target
+			angle = kUpPitch + (kHitPitch - kUpPitch) * e2;
+			roll = kUpRoll + (kHitRoll - kUpRoll) * e2;
+			lunge = -0.4f + 1.4f * e2;
+		}
+		else if (s < ph.Windup + ph.Strike + ph.Recover)
+		{
+			const float e = smooth((s - ph.Windup - ph.Strike) / ph.Recover);
+			angle = kHitPitch + (kRestPitch - kHitPitch) * e;
+			roll = kHitRoll * (1.0f - e);
+			lunge = 1.0f - e;
+		}
+		// lunge: 1 at the impact (forward, in and up), negative while raised (pulled back)
+		frame[3] = glm::vec4(EyePosition() + r * (0.24f - 0.12f * std::max(lunge, 0.0f)) + u * (-0.27f + bob + 0.1f * std::max(lunge, 0.0f)) + f * (0.42f + 0.08f * lunge), 1.0f);
+		const glm::mat4 hand = glm::scale(glm::rotate(glm::rotate(frame, glm::radians(roll), glm::vec3(0, 0, 1)), glm::radians(angle), glm::vec3(1, 0, 0)), glm::vec3(0.8f));
 		m_VisualCache->AddModel("inc_hand", 1.0f, 0, hand, m_Scene);
 		const Tool& tool = m_Game.HeldTool();   // the active slot (keys 1-9, the wheel)
 		if (!tool.Element.empty())
@@ -1335,9 +1616,48 @@ private:
 
 	glm::vec3 LookDirection() const
 	{
-		// yaw 0 looks toward -Z (the OrbitController convention ReadCharacterInput expects); the strike's shake nods the view
-		const float pitch = m_Pitch + 0.012f * std::sin(m_ShakeTime * 60.0f) * (m_ShakeTime / 0.15f);
-		return { -std::sin(m_Yaw) * std::cos(pitch), std::sin(pitch), -std::cos(m_Yaw) * std::cos(pitch) };
+		// yaw 0 looks toward -Z (the OrbitController convention ReadCharacterInput expects)
+		return { -std::sin(m_Yaw) * std::cos(m_Pitch), std::sin(m_Pitch), -std::cos(m_Yaw) * std::cos(m_Pitch) };
+	}
+
+	// What the camera shows: the look with the shake on it (trauma squared, smooth noise; the pause menu scales it down or off). Aiming and
+	// the crosshair's target keep LookDirection, so the shake never moves what a strike lands on.
+	glm::vec3 ViewDirection() const
+	{
+		const float k = m_ShakeSetting * m_Trauma * m_Trauma, t = m_Time;
+		const float nx = 0.5f * (std::sin(t * 41.0f) + std::sin(t * 67.0f + 1.3f)), ny = 0.5f * (std::sin(t * 37.0f + 2.1f) + std::sin(t * 59.0f + 0.4f));
+		const float pitch = m_Pitch + 0.03f * k * nx, yaw = m_Yaw + 0.022f * k * ny;
+		return { -std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch) };
+	}
+
+	// The swing's phases (seconds): it fits in the active tool's interval (the crosscut saw strikes every 0.25 s) and is never slower than
+	// kSwingMax, so holding the button never stutters.
+	struct SwingPhases { float Windup = 0.0f, Strike = 0.0f, Recover = 0.0f; float Impact() const { return Windup + Strike; } };
+	static constexpr float kSwingMax = 0.42f;
+	static SwingPhases Swing(float interval)
+	{
+		const float t = std::min(std::max(interval, 0.12f), kSwingMax);
+		SwingPhases p;
+		p.Windup = std::clamp(0.3f * t, 0.03f, 0.085f);
+		p.Strike = std::clamp(0.13f * t, 0.022f, 0.045f);
+		p.Recover = std::max(t - p.Windup - p.Strike, 0.06f);
+		return p;
+	}
+
+	// A felled pine's angle from upright (radians) `clock` seconds into its fall: the fall lasts the rules' fallSeconds (at most 1.45 s); it
+	// leans and falls faster and faster for 72 % of it, lands lying along the ground (its slope there), and bounces twice, smaller.
+	float FallTotal() const { return std::clamp(m_Content.Hand.FallSeconds, 0.6f, 1.45f); }
+	float FallLand() const { return 0.72f * FallTotal(); }
+	float FallAngle(const NodeInstance& n, float clock) const
+	{
+		const Element* e = m_Content.FindElement(n.Element);
+		const float length = std::max(1.0f, 0.8f * (e ? e->Height : 5.0f) * n.Scale);
+		const glm::vec3 base = NodeBase(n), tip = base + FallDirection(n) * length;
+		const float lying = 0.5f * kPi - std::atan2(GroundAt({ tip.x, tip.z }) + 0.25f - base.y, length);
+		const float land = FallLand();
+		if (clock < land) return lying * std::pow(clock / land, 2.3f);
+		const float d = clock - land;
+		return lying - 0.1f * std::exp(-d * 6.5f) * std::fabs(std::sin(d * kPi / 0.17f));
 	}
 
 	glm::vec3 EyePosition() const
@@ -1349,7 +1669,7 @@ private:
 	{
 		GB::Camera camera;
 		camera.Position = EyePosition();
-		camera.Target = camera.Position + LookDirection();
+		camera.Target = camera.Position + ViewDirection();
 		camera.FovYDegrees = m_FovY;
 		camera.NearPlane = 0.05f;
 		camera.FarPlane = 3000.0f;
@@ -1444,7 +1764,7 @@ private:
 		const float before = m_Cooldown;
 		m_Cooldown = std::max(0.0f, m_Cooldown - dt);
 		if (m_Cooldown <= 0.0f) m_ReadyTime += dt;
-		if (before > window && m_Cooldown <= window && m_Cooldown > 0.0f) PlaySound("ui", 2.2f, 0.12f);   // the tick: now
+		if (before > window && m_Cooldown <= window && m_Cooldown > 0.0f) PlaySfx("tick", 0.2f, 0.0f);   // the tick: now
 		if (down && !m_LmbWasDown)
 		{
 			m_StrikeQueued = true;
@@ -1456,9 +1776,15 @@ private:
 		const bool perfect = m_StrikeQueued && m_QueuedPerfect;
 		m_StrikeQueued = false;
 		m_QueuedPerfect = false;
+		DoStrike(m_Target, perfect);
+	}
 
+	// A strike on what `t` is: the rules resolve now; what the player sees and hears waits for the swing's impact (PendingImpact).
+	// critRoll >= 0 forces the critical's roll (the captures' scripted strikes).
+	bool DoStrike(const Target& t, bool perfect, float critRoll = -1.0f)
+	{
 		std::uniform_real_distribution<float> roll(0.0f, 1.0f);
-		const Target t = m_Target;
+		const auto crit = [&]() { const float x = roll(m_Rng); return critRoll >= 0.0f ? critRoll : x; };
 		StrikeResult r;
 		float mult = 1.0f, normal = 0.0f;
 		std::string material = "wood";
@@ -1475,13 +1801,13 @@ private:
 			LuckRolls luck;
 			luck.Fortune = roll(m_Rng);
 			luck.Golden = roll(m_Rng);
-			r = m_Game.Strike(t.Index, roll(m_Rng), mult, roll(m_Rng), luck);
+			const float critAt = crit();
+			r = m_Game.Strike(t.Index, critAt, mult, roll(m_Rng), luck);
 			if (r.Fortune) AddFloater(m_Lang.Text("Fortune strike! x{0}", m_Lang.Num(m_Content.Hand.FortuneMultiplier, 0)), Rgba(240, 200, 90), true);
 			if (r.Golden)
 			{
 				const int coins = r.Gained.count("coin") ? r.Gained.at("coin") : 0;
 				AddFloater(m_Lang.Text("Golden! +{0} coins", Big(coins)), Rgba(255, 215, 80), true);
-				PlaySound("step_stone", 1.6f, 1.0f);
 			}
 			if (r.Overflow > 0)
 				AddFloater(m_Lang.Text("+{0} more from the strike", std::to_string(r.Overflow)), Rgba(160, 210, 120), false);
@@ -1492,24 +1818,71 @@ private:
 			// the hand saw (the active tool) on the log where the pine fell
 			mult = m_Game.Timed(perfect);
 			normal = m_Game.Stats().On(m_Game.Nodes[static_cast<size_t>(t.Index)].Rule->Material) * mult;
-			r = m_Game.Saw(t.Index, roll(m_Rng), mult);
+			r = m_Game.Saw(t.Index, crit(), mult);
 		}
-		if (!r.Struck) return;
+		if (!r.Struck) return false;
 
 		m_Swinging = true;
 		m_ReadyTime = 0.0f;
 		if (perfect) AddFloater(m_Lang.Text("On the beat! x{0}", m_Lang.Num(mult, 1)), Rgba(90, 210, 200), true);
-		if (t.What != Target::Kind::Site)
-			m_Damage.push_back({ t.Point + glm::vec3(0.0f, 0.4f, 0.0f), r.Damage, r.Damage > normal * 1.01f + 1e-4f, 0.0f });
 		m_Cooldown = m_Game.Stats().Interval;
 		m_SwingTime = 0.0f;
-		m_ShakeTime = 0.15f;
-		SpawnChips(t.Point, material, r.Crit ? 9 : 5);
-		PlaySound(material == "stone" || material == "metal" ? "step_stone" : "step_wood", r.Crit ? 1.25f : 0.85f + 0.15f * roll(m_Rng), r.Crit ? 1.0f : 0.8f);
-		if (r.Crit) AddFloater(m_Lang.Text("Critical! x{0}", m_Lang.Num(m_Game.Stats().CritPower, 0)), Rgba(255, 200, 90), true);
-		if (r.Finished && t.What == Target::Kind::Node && m_Game.Nodes[static_cast<size_t>(t.Index)].Rule->Plant)
-			PlaySound("step_wood", 0.45f, 1.0f);   // the creak and the fall
-		for (const auto& [res, n] : r.Gained) AddFloater("+" + std::to_string(n) + " " + ResourceName(res, n), Rgba(247, 243, 232), false);
+		m_SwingLength = m_Cooldown;
+		// the feedback at the impact keyframe
+		PendingImpact p;
+		p.Delay = Swing(m_SwingLength).Impact();
+		p.What = t;
+		p.Material = material;
+		p.Level = r.Fortune || r.Golden ? 2 : r.Crit ? 1 : 0;
+		p.Finished = r.Finished;
+		p.Tree = t.What == Target::Kind::Node && m_Game.Nodes[static_cast<size_t>(t.Index)].Rule->Plant;
+		p.Damage = r.Damage;
+		p.NumberLevel = p.Level == 2 ? 3 : p.Level == 1 ? 2 : r.Damage > normal * 1.01f + 1e-4f ? 1 : 0;
+		m_Pending.push_back(p);
+		if (r.Crit) AddFloater(m_Lang.Text("Critical! x{0}", m_Lang.Num(m_Game.Stats().CritPower, 0)), Rgba(255, 138, 60), true);
+		// what goes into the arms gets its "+1" by the load (OnUpdate); the rest (golden coins, planks to the stock) rises here
+		for (const auto& [res, n] : r.Gained)
+			if (m_Game.Weight(res) <= 0) AddFloater("+" + std::to_string(n) + " " + ResourceName(res, n), Rgba(247, 243, 232), false);
+		return true;
+	}
+
+	// The swing reached its target: what flies off, the number, the sound, the shake, the hit-stop, the node's kick.
+	void Impact(const PendingImpact& p)
+	{
+		const glm::vec3 at = p.What.Point;
+		const glm::vec3 eye = EyePosition();
+		const glm::vec3 toward = glm::length(eye - at) > 0.01f ? glm::normalize(eye - at) : glm::vec3(0, 1, 0);
+		const bool stone = p.Material == "stone" || p.Material == "metal";
+		m_Fx.Strike(at, toward, stone ? "stone" : "wood", p.Level);
+		SpawnChips(at, p.Material, p.Level == 0 ? 3 : 6);
+		std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+		m_Damage.push_back({ at + glm::vec3(0.0f, 0.15f, 0.0f), p.Damage, p.NumberLevel == 1, 0.0f, p.NumberLevel, 0.25f * u(m_Rng) });
+		PlaySfx(stone ? "hit_stone" : "hit_wood", p.Level == 0 ? 0.75f : 0.95f);
+		if (p.Level >= 1) PlaySfx("crit", 0.55f);
+		if (p.Level >= 2) PlaySfx("fortune", 0.6f, 0.02f);
+		m_HitStop = p.Level == 0 ? 0.045f : p.Level == 1 ? 0.06f : 0.07f;
+		m_Trauma = std::min(1.0f, m_Trauma + (p.Level == 0 ? 0.3f : p.Level == 1 ? 0.5f : 0.62f));
+		if (p.What.What != Target::Kind::Node || p.What.Index < 0 || p.What.Index >= static_cast<int>(m_Game.Nodes.size())) return;
+		const NodeInstance& n = m_Game.Nodes[static_cast<size_t>(p.What.Index)];
+		if (p.Tree && n.State == NodeState::Standing)
+		{
+			// the crown shakes needles down; the pine sways
+			const Element* e = m_Content.FindElement(n.Element);
+			const float h = (e ? e->Height : 5.0f) * n.Scale;
+			m_Fx.Needles(NodeBase(n) + glm::vec3(0.0f, 0.75f * h, 0.0f), 0.9f * n.Scale, p.Level == 0 ? 4 : 12);
+			m_Kicks[p.What.Index] = { 0.0f, p.Level == 0 ? 0.04f : p.Level == 1 ? 0.075f : 0.09f, false };
+		}
+		else if (!p.Tree)
+		{
+			m_Kicks[p.What.Index] = { 0.0f, p.Finished ? 2.6f : p.Level == 0 ? 1.0f : 1.8f, true };
+			if (p.Finished)
+			{
+				// the rock bursts into shards (a vein: it gives its yield and is whole again)
+				m_Fx.RockBreak(NodeBase(n) + glm::vec3(0.0f, 0.5f, 0.0f));
+				PlaySfx("rock_break", 0.8f);
+				m_Trauma = std::min(1.0f, m_Trauma + 0.2f);
+			}
+		}
 	}
 
 	// The tool slots (the director 2026-12-22): keys 1-9 pick a slot, the wheel the next or the one before; the model in the hand follows.
@@ -1530,7 +1903,7 @@ private:
 	{
 		m_SlotChanged = m_Time;
 		m_Game.Streak = 0;
-		PlaySound("ui", 1.4f, 0.35f);
+		PlaySfx("ui", 0.35f);
 	}
 
 	// E: the action of what is in sight (the label says which).
@@ -1585,7 +1958,7 @@ private:
 				AddFloater(m_Lang.Text("Made: {0}", m_Lang.Name("tool", tool, tool)), Rgba(255, 220, 140), true);
 				AddFloater(m_Lang.Text("In your hand (slot {0}): keys 1-9 or the wheel change the tool", g.ActiveSlot() + 1), Rgba(47, 168, 160), false);
 				OnToolChanged();
-				PlaySound("step_stone", 0.7f, 1.0f);
+				OnBought();
 				return;
 			}
 			if (const Hands::Recipe* rc = g.Sites[static_cast<size_t>(t.Index)].Built ? m_Content.Hand.FindRecipe(g.Sites[static_cast<size_t>(t.Index)].Def->Id) : nullptr)
@@ -1613,7 +1986,7 @@ private:
 			if (const std::string& id = g.Sites[static_cast<size_t>(t.Index)].Target->Id; g.UpgradeAuto(id))
 			{
 				AddFloater(m_Lang.Text("Big wheel level {0}: {1} logs a minute", g.AutoLevelOf(id), m_Lang.Num(g.AutoPerMinute(id), 0)), Rgba(255, 220, 140), true);
-				PlaySound("step_stone", 0.6f, 1.0f);
+				OnBought();
 				return;
 			}
 			return;
@@ -1624,7 +1997,7 @@ private:
 			if (!g.CanSleep() || m_Time - m_SleepAt < m_Content.Hand.SleepFade) return;
 			m_SleepSummary = g.Sleep();
 			m_SleepAt = m_Time;
-			PlaySound("ui", 0.6f, 0.5f);
+			PlaySfx("ui", 0.5f, 0.0f);
 			return;
 		}
 		if (t.What == Target::Kind::Hito)
@@ -1657,8 +2030,10 @@ private:
 				// Buena racha, Comprador generoso: the units that sold lucky
 				if (g.LastSale.Jackpot > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at ten times", m_Lang.Num(m_Content.Hand.SaleJackpotMultiplier, 0), g.LastSale.Jackpot), Rgba(255, 215, 80), true);
 				if (g.LastSale.Lucky > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at twice", m_Lang.Num(m_Content.Hand.SaleLuckyMultiplier, 0), g.LastSale.Lucky), Rgba(255, 200, 90), true);
-				PlaySound("step_stone", 1.6f, 0.7f);
-				PlaySound("step_stone", 1.9f, 0.5f);
+				// the coins jump out of the box, and ring
+				m_Fx.Coins(m_Piles[static_cast<size_t>(t.Index)].Position + glm::vec3(0.0f, 0.9f, 0.0f), coins);
+				PlaySfx("coins", 0.6f);
+				if (g.LastSale.Jackpot > 0 || g.LastSale.Lucky > 0) PlaySfx("fortune", 0.5f, 0.02f);
 			}
 			return;
 		}
@@ -1678,16 +2053,36 @@ private:
 
 	void OnBuilt()
 	{
-		for (auto it = m_Game.Sites.rbegin(); it != m_Game.Sites.rend(); ++it)
-			if (it->Built)
-			{
-				AddFloater(m_Lang.Text("Built: {0}!", m_Lang.Name("goal", it->Target->Id, it->Target->Id)), Rgba(255, 220, 140), true);
-				if (const std::string gain = GoalGain(*it->Target); !gain.empty()) m_Floaters.push_back({ gain, Rgba(160, 210, 120), 5.0f, 0.0f, false });
-				if (const std::string opens = GoalOpens(*it->Target); !opens.empty()) m_Floaters.push_back({ opens, Rgba(240, 200, 90), 6.0f, 0.0f, false });
-				break;
-			}
-		PlaySound("step_wood", 0.6f, 1.0f);
-		PlaySound("step_stone", 0.5f, 0.7f);
+		// the sites just built (the ones not yet pulsed since they were built): their pulse and gold motes; the last one names the banner
+		std::vector<int> fresh;
+		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
+			if (m_Game.Sites[i].Built && !m_SeenBuilt.count(static_cast<int>(i))) fresh.push_back(static_cast<int>(i));
+		if (fresh.empty())
+			for (int i = static_cast<int>(m_Game.Sites.size()) - 1; i >= 0; --i)
+				if (m_Game.Sites[static_cast<size_t>(i)].Built) { fresh.push_back(i); break; }
+		for (const int i : fresh)
+		{
+			m_SeenBuilt.insert(i);
+			const SiteInstance& st = m_Game.Sites[static_cast<size_t>(i)];
+			m_BuiltPulse[i] = 0.0f;
+			m_Fx.Built(glm::vec3(st.At.x, GroundAt(st.At), st.At.y), 0.5f * std::max(st.Def->Footprint.x, st.Def->Footprint.y), std::max(st.Def->Height, 1.0f));
+		}
+		if (!fresh.empty())
+		{
+			const SiteInstance& st = m_Game.Sites[static_cast<size_t>(fresh.back())];
+			m_Banner = m_Lang.Text("Built: {0}!", m_Lang.Name("goal", st.Target->Id, st.Target->Id));
+			m_BannerAge = 0.0f;
+			if (const std::string gain = GoalGain(*st.Target); !gain.empty()) m_Floaters.push_back({ gain, Rgba(160, 210, 120), 5.0f, 0.0f, false });
+			if (const std::string opens = GoalOpens(*st.Target); !opens.empty()) m_Floaters.push_back({ opens, Rgba(240, 200, 90), 6.0f, 0.0f, false });
+		}
+		PlaySfx("built", 0.7f, 0.0f);
+	}
+
+	// A purchase (a node of the tree, an automaton, a tool made, a level of the wheel): its chime and the coins line's pulse.
+	void OnBought()
+	{
+		PlaySfx("buy", 0.55f, 0.03f);
+		m_CoinPulse = 1.0f;
 	}
 
 	void SpawnChips(const glm::vec3& at, const std::string& material, int count)
@@ -1708,15 +2103,64 @@ private:
 
 	void UpdateEffects(float dt)
 	{
-		m_SwingTime += dt;
-		m_ShakeTime = std::max(0.0f, m_ShakeTime - dt);
+		// the hit-stop: the swing, the pieces flying, the particles and the shake hold still for a few hundredths at the impact (the rules, the
+		// cooldown and the beat's window go on: a mechanic is never frozen)
+		const float vdt = m_HitStop > 0.0f ? 0.0f : dt;
+		m_HitStop = std::max(0.0f, m_HitStop - dt);
+		for (PendingImpact& p : m_Pending) p.Delay -= dt;
+		for (size_t i = 0; i < m_Pending.size();)
+		{
+			if (m_Pending[i].Delay > 0.0f) { ++i; continue; }
+			const PendingImpact p = m_Pending[i];
+			m_Pending.erase(m_Pending.begin() + static_cast<std::ptrdiff_t>(i));
+			Impact(p);
+		}
+		m_SwingTime += vdt;
+		m_Trauma = std::max(0.0f, m_Trauma - 1.8f * vdt);
+		m_Fx.Update(vdt);
+		for (auto it = m_Kicks.begin(); it != m_Kicks.end();)
+		{
+			it->second.Age += vdt;
+			it = it->second.Age > 1.0f ? m_Kicks.erase(it) : std::next(it);
+		}
+		UpdateFalls(dt);
+		for (auto it = m_BuiltPulse.begin(); it != m_BuiltPulse.end();)
+		{
+			it->second += dt;
+			it = it->second > 1.2f ? m_BuiltPulse.erase(it) : std::next(it);
+		}
+		m_BannerAge += dt;
+		// the coins line rolls toward the count (a sale counts up, a purchase down) and shows the change beside it
+		const int coins = m_Game.Count("coin");
+		if (coins != m_CoinsSeen)
+		{
+			m_CoinDelta = (m_CoinDeltaAge < 1.2f ? m_CoinDelta : 0) + (coins - m_CoinsSeen);
+			m_CoinDeltaAge = 0.0f;
+			if (coins > m_CoinsSeen) m_CoinPulse = 1.0f;
+			m_CoinsSeen = coins;
+		}
+		m_CoinDeltaAge += dt;
+		m_CoinPulse = std::max(0.0f, m_CoinPulse - 2.0f * dt);
+		{
+			const double gap = static_cast<double>(coins) - m_CoinsShown;
+			const double step = gap * (1.0 - std::exp(-7.0 * dt));
+			m_CoinsShown += std::fabs(step) < 1.0 && std::fabs(gap) >= 1.0 ? (gap > 0.0 ? 1.0 : -1.0) : step;
+			if (std::fabs(static_cast<double>(coins) - m_CoinsShown) < 0.5) m_CoinsShown = coins;
+		}
+		for (LoadPop& lp : m_LoadPops)
+		{
+			if ((lp.Delay -= dt) > 0.0f) continue;
+			lp.Age += dt;
+			if (!lp.Sounded) { lp.Sounded = true; PlaySfx("pickup", 0.35f, 0.1f); }
+		}
+		m_LoadPops.erase(std::remove_if(m_LoadPops.begin(), m_LoadPops.end(), [](const LoadPop& lp) { return lp.Age >= 0.8f; }), m_LoadPops.end());
 		for (Chip& c : m_Chips)
 		{
-			c.Velocity.y -= 9.0f * dt;
-			c.Position += c.Velocity * dt;
+			c.Velocity.y -= 9.0f * vdt;
+			c.Position += c.Velocity * vdt;
 			const float ground = GroundAt({ c.Position.x, c.Position.z });
 			if (c.Position.y < ground) { c.Position.y = ground; c.Velocity = glm::vec3(0.0f); c.Spin = glm::vec3(0.0f); }
-			c.Angles += c.Spin * dt;
+			c.Angles += c.Spin * vdt;
 			c.Life -= dt;
 		}
 		m_Chips.erase(std::remove_if(m_Chips.begin(), m_Chips.end(), [](const Chip& c) { return c.Life <= 0.0f; }), m_Chips.end());
@@ -1729,6 +2173,66 @@ private:
 	void AddFloater(const std::string& text, ImU32 colour, bool big)
 	{
 		m_Floaters.push_back({ text, colour, big ? 2.2f : 1.1f, 0.0f, big });
+	}
+
+	// The game's own sounds (Sfx.h), with a little random pitch (jitter: the fraction either side) so a series of strikes never sounds the
+	// same twice; a sound far from the eyes plays quieter (at: where it happens; none: beside the player).
+	void PlaySfx(const char* id, float volume, float jitter = 0.07f, const glm::vec3* at = nullptr)
+	{
+		if (!m_Audio || !m_Audio->HasDevice()) return;
+		const auto it = m_Sfx.find(id);
+		if (it == m_Sfx.end() || !it->second) return;
+		std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+		GB::PlayParams p;
+		p.Pitch = 1.0f + jitter * u(m_Rng);
+		p.Volume = volume;
+		if (at) p.Volume *= std::clamp(1.0f - glm::length(*at - EyePosition()) / 45.0f, 0.12f, 1.0f);
+		m_Audio->Mixer().Play(it->second, p, id);
+	}
+
+	// A fall starts whoever felled the pine (the player, the chain, a feller): its creak; it lands (dust, needles, a thud that shakes the
+	// view when it is near); it settles and its logs appear with a puff.
+	void UpdateFalls(float dt)
+	{
+		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
+		{
+			const NodeInstance& n = m_Game.Nodes[i];
+			const NodeState before = i < m_PrevStates.size() ? m_PrevStates[i] : n.State;
+			if (before == NodeState::Standing && n.State == NodeState::Falling && n.Rule->Plant)
+			{
+				m_Falls[static_cast<int>(i)] = {};
+				m_Kicks.erase(static_cast<int>(i));
+				const glm::vec3 base = NodeBase(n);
+				PlaySfx("tree_creak", 0.6f, 0.06f, &base);
+			}
+			if (i < m_PrevStates.size()) m_PrevStates[i] = n.State;
+		}
+		for (auto it = m_Falls.begin(); it != m_Falls.end();)
+		{
+			const NodeInstance& n = m_Game.Nodes[static_cast<size_t>(it->first)];
+			FallAnim& f = it->second;
+			f.Clock += dt;
+			const glm::vec3 base = NodeBase(n);
+			if (!f.Landed && f.Clock >= FallLand())
+			{
+				f.Landed = true;
+				const Element* e = m_Content.FindElement(n.Element);
+				const float length = (e ? e->Height : 5.0f) * n.Scale;
+				m_Fx.TreeLands(base, FallDirection(n), length);
+				PlaySfx("tree_thud", 0.9f, 0.06f, &base);
+				const float near = 1.0f - glm::length(base - EyePosition()) / 25.0f;
+				if (near > 0.0f) m_Trauma = std::min(1.0f, m_Trauma + 0.45f * near);
+			}
+			const bool gone = n.State != NodeState::Falling && n.State != NodeState::Fallen;
+			if (gone || (f.Clock >= FallTotal() && n.State == NodeState::Fallen))
+			{
+				if (!gone)
+					for (int k = 0; k < n.Lying; ++k) m_Fx.LogsAppear(LogPosition(n) - FallDirection(n) * (0.7f * static_cast<float>(k)));
+				it = m_Falls.erase(it);
+			}
+			else
+				++it;
+		}
 	}
 
 	void PlaySound(const char* clip, float pitch, float volume)
@@ -1748,9 +2252,9 @@ private:
 		{
 			// (the frame rate is capped by the swap interval: the GPU time and the draw calls say how much room is left)
 			const GB::RenderStats& rs = m_Renderer->GetStats();
-			GB_CLIENT_INFO("Incremental: {:.1f} fps ({:.2f} ms/frame), {} scene objects, GPU {:.2f} ms, {} draw calls ({} instanced), {} k triangles",
+			GB_CLIENT_INFO("Incremental: {:.1f} fps ({:.2f} ms/frame), {} scene objects, GPU {:.2f} ms, {} draw calls ({} instanced), {} k triangles, {} particles, {} chips",
 				static_cast<float>(m_StatFrames) / m_StatTime, 1000.0f * m_StatTime / static_cast<float>(m_StatFrames), m_Scene.Objects.size(), rs.GpuTotalMs,
-				rs.DrawCalls, rs.InstancedDraws, rs.Triangles / 1000);
+				rs.DrawCalls, rs.InstancedDraws, rs.Triangles / 1000, m_Fx.Live(), m_Chips.size());
 			m_StatTime = 0.0f;
 			m_StatFrames = 0;
 		}
@@ -2357,7 +2861,7 @@ private:
 		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
-		lines.push_back(m_Lang.Text("Coins") + "   " + Big(g.Count("coin")));
+		lines.push_back(m_Lang.Text("Coins") + "   " + Big(static_cast<double>(std::llround(m_CoinsShown))));   // rolling toward the count
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
@@ -2366,8 +2870,27 @@ private:
 		for (size_t i = 0; i < lines.size(); ++i)
 		{
 			const ImVec2 size = ImGui::CalcTextSize(lines[i].c_str());
-			Box(dl, { 14.0f * s, y - 4.0f * s }, { 14.0f * s + size.x + 20.0f * s, y + size.y + 4.0f * s });
-			dl->AddText({ 24.0f * s, y }, i == 0 ? Rgba(240, 200, 90) : text, lines[i].c_str());
+			const ImVec2 a(14.0f * s, y - 4.0f * s), b(14.0f * s + size.x + 20.0f * s, y + size.y + 4.0f * s);
+			Box(dl, a, b);
+			if (i == 0 && m_CoinPulse > 0.0f)
+			{
+				// the coins line glows gold for a moment when coins come in or go out
+				const float k = m_CoinPulse, grow = 3.0f * s * k;
+				dl->AddRectFilled({ a.x - grow, a.y - grow }, { b.x + grow, b.y + grow }, Rgba(217, 168, 60, static_cast<int>(70.0f * k)), 7.0f * s);
+				dl->AddRect({ a.x - grow, a.y - grow }, { b.x + grow, b.y + grow }, Rgba(255, 215, 100, static_cast<int>(200.0f * k)), 7.0f * s, 0, 2.0f * s);
+			}
+			dl->AddText({ 24.0f * s, y }, i == 0 ? (m_CoinPulse > 0.0f ? Rgba(255, 226, 130) : Rgba(240, 200, 90)) : text, lines[i].c_str());
+			if (i == 0 && m_CoinDelta != 0 && m_CoinDeltaAge < 1.6f)
+			{
+				// the change beside the line: "+N" in gold (a sale), "-N" in terracotta (a purchase), sliding out and fading
+				const float t = m_CoinDeltaAge / 1.6f;
+				const int alpha = static_cast<int>(255.0f * std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f));
+				const std::string delta = (m_CoinDelta > 0 ? "+" : "-") + Big(std::abs(m_CoinDelta));
+				const ImU32 c = m_CoinDelta > 0 ? Rgba(255, 215, 100, alpha) : Rgba(230, 140, 100, alpha);
+				const ImVec2 at(b.x + (10.0f + 14.0f * t) * s, y);
+				dl->AddText({ at.x + 1.5f * s, at.y + 1.5f * s }, Rgba(0, 0, 0, alpha / 2), delta.c_str());
+				dl->AddText(at, c, delta.c_str());
+			}
 			y += size.y + 12.0f * s;
 		}
 
@@ -2516,17 +3039,28 @@ private:
 			ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
 			for (const DamageNumber& d : m_Damage)
 			{
-				const float t = d.Age / 1.1f;
-				const glm::vec4 clip = vp * glm::vec4(d.At + glm::vec3(0.0f, 0.9f * t, 0.0f), 1.0f);
+				// from the impact point: it pops (overshoots its size), rises decelerating and drifts a little sideways, then fades. A critical is
+				// bigger, in fire orange with "!"; a fortune or golden strike bigger still, in gold; on the beat, yellow
+				const float t = d.Age / 1.1f, rise = 1.0f - (1.0f - t) * (1.0f - t);
+				const glm::vec3 right = glm::normalize(glm::cross(cam.Target - cam.Position, glm::vec3(0, 1, 0)));
+				const glm::vec4 clip = vp * glm::vec4(d.At + glm::vec3(0.0f, (d.Level >= 2 ? 1.2f : 0.9f) * rise, 0.0f) + right * (d.Drift * rise), 1.0f);
 				if (clip.w < 0.1f) continue;
 				const ImVec2 p((clip.x / clip.w * 0.5f + 0.5f) * w, (0.5f - clip.y / clip.w * 0.5f) * h);
-				const int alpha = static_cast<int>(255.0f * std::clamp(1.6f - 1.6f * t, 0.0f, 1.0f));
-				const float size = font->FontSize * (d.Strong ? 2.1f : 1.5f) * (1.0f + 0.25f * std::max(0.0f, 1.0f - t * 6.0f));
-				const std::string number = m_Lang.Num(d.Value, d.Value < 10.0f && std::fabs(d.Value - std::round(d.Value)) > 0.05f ? 1 : 0);
+				const int alpha = static_cast<int>(255.0f * std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f));
+				const float base = d.Level == 3 ? 2.7f : d.Level == 2 ? 2.4f : d.Level == 1 ? 1.8f : 1.45f;
+				const float pop = t < 0.08f ? 0.6f + 0.9f * (t / 0.08f) : 1.0f + 0.5f * std::max(0.0f, 1.0f - (t - 0.08f) * 8.0f);   // 0.6 -> 1.5 -> 1
+				const float size = font->FontSize * base * pop;
+				std::string number = m_Lang.Num(d.Value, d.Value < 10.0f && std::fabs(d.Value - std::round(d.Value)) > 0.05f ? 1 : 0);
+				if (d.Level >= 2) number += "!";
 				const ImVec2 sz = font->CalcTextSizeA(size, 1e9f, 0.0f, number.c_str());
 				const ImVec2 at(p.x - sz.x * 0.5f, p.y - sz.y * 0.5f);
-				dl->AddText(font, size, { at.x + 2.0f * s, at.y + 2.0f * s }, Rgba(0, 0, 0, alpha * 2 / 3), number.c_str());
-				dl->AddText(font, size, at, d.Strong ? Rgba(255, 206, 60, alpha) : Rgba(250, 247, 238, alpha), number.c_str());
+				const ImU32 colour = d.Level == 3 ? Rgba(255, 215, 80, alpha) : d.Level == 2 ? Rgba(255, 138, 60, alpha) : d.Level == 1 ? Rgba(255, 206, 60, alpha) : Rgba(250, 247, 238, alpha);
+				const float o = (d.Level >= 2 ? 2.5f : 2.0f) * s;
+				if (d.Level >= 2)
+					for (const ImVec2 off : { ImVec2(-o * 0.6f, 0.0f), ImVec2(o * 0.6f, 0.0f), ImVec2(0.0f, -o * 0.6f), ImVec2(0.0f, o * 0.6f) })   // a dark outline
+						dl->AddText(font, size, { at.x + off.x, at.y + off.y }, Rgba(60, 20, 8, alpha * 3 / 4), number.c_str());
+				dl->AddText(font, size, { at.x + o, at.y + o }, Rgba(0, 0, 0, alpha * 2 / 3), number.c_str());
+				dl->AddText(font, size, at, colour, number.c_str());
 			}
 		}
 
@@ -2546,6 +3080,8 @@ private:
 			fy -= sz.y + 4.0f * s;
 		}
 
+		DrawBanner(dl, w, s);
+
 		// the load
 		{
 			// the one load: what is in the arms and its weight against the most
@@ -2561,6 +3097,17 @@ private:
 				const ImVec2 size = ImGui::CalcTextSize(line.c_str());
 				Box(dl, { w - size.x - 40.0f * s, h - size.y - 30.0f * s }, { w - 14.0f * s, h - 14.0f * s });
 				dl->AddText({ w - size.x - 27.0f * s, h - size.y - 22.0f * s }, sea, line.c_str());
+				// each piece that came in: a small "+1" rising from the box's top edge, a little apart
+				int k = 0;
+				for (const LoadPop& lp : m_LoadPops)
+				{
+					if (lp.Delay > 0.0f) continue;
+					const float t = lp.Age / 0.8f;
+					const int alpha = static_cast<int>(255.0f * std::clamp(1.6f - 1.6f * t, 0.0f, 1.0f));
+					const ImVec2 at(w - 60.0f * s - 16.0f * s * static_cast<float>(k++ % 4), h - size.y - 50.0f * s - 34.0f * s * (1.0f - (1.0f - t) * (1.0f - t)));
+					dl->AddText({ at.x + 1.0f * s, at.y + 1.0f * s }, Rgba(0, 0, 0, alpha / 2), "+1");
+					dl->AddText(at, Rgba(160, 230, 220, alpha), "+1");
+				}
 			}
 		}
 
@@ -2578,10 +3125,45 @@ private:
 		{
 			dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(10, 20, 30, 120));
 			const std::string a = m_Lang.Text("Paused"), b = m_Lang.Text("Esc: resume  -  Q: quit");
-			const ImVec2 sa = ImGui::CalcTextSize(a.c_str()), sb = ImGui::CalcTextSize(b.c_str());
+			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
+			const std::string shake = m_Lang.Text("T: camera shake {0}", level);
+			const ImVec2 sa = ImGui::CalcTextSize(a.c_str()), sb = ImGui::CalcTextSize(b.c_str()), sc = ImGui::CalcTextSize(shake.c_str());
 			dl->AddText({ (w - sa.x) * 0.5f, h * 0.45f }, text, a.c_str());
 			dl->AddText({ (w - sb.x) * 0.5f, h * 0.45f + sa.y + 10.0f * s }, text, b.c_str());
+			dl->AddText({ (w - sc.x) * 0.5f, h * 0.45f + sa.y + sb.y + 20.0f * s }, dim, shake.c_str());
 		}
+	}
+
+	// A work built (un día de jugo): a gold banner under the goal's panel that pops in, with sparkles round it, for 2.6 s.
+	void DrawBanner(ImDrawList* dl, float w, float s) const
+	{
+		constexpr float kLife = 2.6f;
+		if (m_Banner.empty() || m_BannerAge >= kLife) return;
+		const float t = m_BannerAge;
+		ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const float pop = t < 0.12f ? 0.5f + 0.8f * (t / 0.12f) : 1.0f + 0.3f * std::max(0.0f, 1.0f - (t - 0.12f) * 6.0f);   // 0.5 -> 1.3 -> 1
+		const float alphaK = std::clamp((kLife - t) / 0.5f, 0.0f, 1.0f);
+		const int alpha = static_cast<int>(255.0f * alphaK);
+		const float size = font->FontSize * 1.25f * pop;
+		const ImVec2 sz = font->CalcTextSizeA(size, 1e9f, 0.0f, m_Banner.c_str());
+		const float cy = 150.0f * s;
+		const ImVec2 a(w * 0.5f - sz.x * 0.5f - 22.0f * s, cy - sz.y * 0.5f - 10.0f * s), b(w * 0.5f + sz.x * 0.5f + 22.0f * s, cy + sz.y * 0.5f + 10.0f * s);
+		dl->AddRectFilled(a, b, Rgba(46, 30, 14, static_cast<int>(215.0f * alphaK)), 8.0f * s);
+		dl->AddRect(a, b, Rgba(217, 168, 60, alpha), 8.0f * s, 0, 2.5f * s);
+		// sparkles: small four-point stars round the banner, twinkling
+		for (int i = 0; i < 10; ++i)
+		{
+			const float u = static_cast<float>(i) / 10.0f, phase = t * 7.0f + 2.3f * static_cast<float>(i);
+			const float x = a.x + (b.x - a.x) * (0.05f + 0.9f * std::fmod(u * 1.618f + 0.07f * static_cast<float>(i), 1.0f));
+			const float y = i % 2 == 0 ? a.y - 6.0f * s - 4.0f * s * std::sin(phase) : b.y + 6.0f * s + 4.0f * s * std::sin(phase);
+			const float r = (2.0f + 3.0f * (0.5f + 0.5f * std::sin(phase))) * s;
+			const ImU32 c = Rgba(255, 226, 130, alpha);
+			dl->AddLine({ x - r, y }, { x + r, y }, c, 1.5f * s);
+			dl->AddLine({ x, y - r }, { x, y + r }, c, 1.5f * s);
+		}
+		const ImVec2 at(w * 0.5f - sz.x * 0.5f, cy - sz.y * 0.5f);
+		dl->AddText(font, size, { at.x + 2.0f * s, at.y + 2.0f * s }, Rgba(0, 0, 0, alpha / 2), m_Banner.c_str());
+		dl->AddText(font, size, at, Rgba(255, 220, 140, alpha), m_Banner.c_str());
 	}
 
 	// The tool slots, bottom centre (the director 2026-12-22, as in other incremental games): a box per tool owned in hands.json's order,
@@ -2926,13 +3508,13 @@ private:
 			if (m_Game.UpgradeAuto(buy))
 			{
 				AddFloater(m_Lang.Text("Big wheel level {0}: {1} logs a minute", m_Game.AutoLevelOf(buy), m_Lang.Num(m_Game.AutoPerMinute(buy), 0)), Rgba(255, 220, 140), true);
-				PlaySound("step_stone", 0.6f, 1.0f);
+				OnBought();
 			}
 		}
 		else if (m_Game.BuyBot(buy))
 		{
 			AddFloater(m_Lang.Text("{0}: it comes out of the station", m_Lang.Name("bot", buy, buy)), sea, true);
-			PlaySound("step_wood", 0.9f, 0.8f);
+			OnBought();
 		}
 	}
 
@@ -3180,8 +3762,7 @@ private:
 		{
 			m_PerkFlash[bought] = t;
 			AddFloater(m_Lang.Name("perk", bought, bought) + " " + std::to_string(m_Game.PerkLevel[bought]), Rgba(255, 220, 140), true);
-			PlaySound("step_stone", 1.4f, 0.6f);
-			PlaySound("step_wood", 1.8f, 0.5f);
+			OnBought();
 		}
 		(void)sea;
 		ImGui::End();
@@ -3232,7 +3813,32 @@ private:
 	std::vector<Floater> m_Floaters;
 	std::vector<DamageNumber> m_Damage;
 	std::mt19937 m_Rng{ 20261219u };
-	float m_Cooldown = 0.0f, m_SwingTime = 1.0f, m_ShakeTime = 0.0f;
+	float m_Cooldown = 0.0f, m_SwingTime = 1.0f;
+	// "un día de jugo" (the director 2026-12-22): the strike's feedback, the fall, the counters, the sounds
+	JuiceFx m_Fx;
+	std::map<std::string, std::shared_ptr<const GB::AudioClip>> m_Sfx;   // Sfx.h: synthesized in code
+	std::vector<PendingImpact> m_Pending;
+	std::map<int, Kick> m_Kicks;          // node -> its kick
+	std::map<int, FallAnim> m_Falls;      // node -> its fall as drawn
+	std::vector<NodeState> m_PrevStates;  // the nodes' states last frame (a fall starts whoever felled it: the player, the chain, a feller)
+	std::vector<LoadPop> m_LoadPops;
+	int m_LoadPrev = 0;                   // pieces in the arms last frame
+	std::map<int, float> m_BuiltPulse;    // site -> seconds since it was built (its pulse)
+	std::set<int> m_SeenBuilt;            // the sites already celebrated
+	std::string m_Banner;                 // the HUD's celebration of a work built
+	float m_BannerAge = 10.0f;
+	double m_CoinsShown = 0.0;            // the coins line rolls toward the real count
+	int m_CoinsSeen = 0;                  // the count last frame
+	int m_CoinDelta = 0;                  // the change shown beside the line (+ a sale, - a purchase)
+	float m_CoinDeltaAge = 10.0f, m_CoinPulse = 0.0f;
+	float m_SwingLength = 0.45f;          // this swing's length (the active tool's interval, at most kSwingMax)
+	float m_HitStop = 0.0f;               // seconds the visuals stay frozen at the impact
+	float m_Trauma = 0.0f;                // the camera shake's energy, 0..1 (squared on the view)
+	float m_ShakeSetting = 1.0f;          // the pause menu's camera shake: 1, 0.5 or 0 (--shake=)
+	bool m_TWasDown = false;
+	std::string m_Script;                 // --state=jugo_*: a strike, a sale or a work built at m_ScriptAt (the captures)
+	float m_ScriptAt = 1e9f;
+	int m_ScriptNode = -1, m_ScriptSerial = 0;
 	bool m_DigitWasDown[9] = {};   // keys 1-9: the tool slots
 	float m_SlotChanged = -10.0f;   // m_Time the active slot last changed (the bar lights it)
 	bool m_StrikeQueued = false, m_LmbWasDown = false, m_EWasDown = false, m_TabWasDown = false, m_Panel = false, m_BWasDown = false;

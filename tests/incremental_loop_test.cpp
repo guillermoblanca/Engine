@@ -13,6 +13,7 @@
 #include "Game.h"
 #include "IncrementalData.h"
 #include "IslandShape.h"
+#include "Sfx.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -597,6 +598,17 @@ int GBTest_incremental_loop(int argc, char** argv)
 		ws.Stock["log"] = 10;
 		ws.Tick(3.05f);
 		Expect(ws.Count("log") == 8 && ws.Count("plank") == 8, "two logs in 3 s at level 1");
+	}
+
+	{
+		// the sound effects (un día de jugo, Sfx.h): every id synthesizes a short clip, never clipping, and the same samples every time
+		for (const std::string& id : Sfx::Ids())
+		{
+			const auto a = Sfx::Make(id), b = Sfx::Make(id);
+			Expect(a && b && a->Frames() > 0 && a->Duration() <= 1.5f && a->Peak() <= 0.951f && a->Rms() > 0.01f, "sfx " + id + ": a short clip, peak <= 0.95, audible");
+			Expect(a && b && a->Samples() == b->Samples(), "sfx " + id + ": deterministic");
+		}
+		Expect(Sfx::Make("nope") == nullptr, "sfx: an unknown id gives nothing");
 	}
 
 	if (g_Failures == 0)
