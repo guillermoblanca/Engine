@@ -223,7 +223,8 @@
     "{0} logs": "{0} troncos",
     "{0} with {1} ({2})": "{0} con {1} ({2})",
     "A pine in 2 strikes": "Un pino en 2 golpes",
-    "5 planks a log, sawn where it falls": "5 tablones por tronco, serrado donde cae"
+    "5 planks a log, sawn where it falls": "5 tablones por tronco, serrado donde cae",
+    "Make: {0}": "Fabrica: {0}"
   },
   "names": {
     "hito": {

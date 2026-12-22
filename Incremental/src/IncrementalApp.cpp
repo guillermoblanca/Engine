@@ -1871,6 +1871,7 @@ private:
 		{
 			for (const HitoInstance& hi : m_Game.Hitos) if (hi.Def->Id == st.Target) line = m_Lang.Text("Pay {0} at its pillar", HitoName(hi));
 		}
+		else if (st.Kind == "tool" && st.Text.empty()) line = m_Lang.Text("Make: {0}", m_Lang.Name("tool", st.Target, st.Target));
 		else line = m_Lang.Text(st.Text.c_str());
 		if (!counter) return line;
 		int have = 0, need = 0;
