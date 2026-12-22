@@ -180,7 +180,7 @@ namespace GB::Incremental
 			Emit(Dust, at, out, 70.0f, { 0.3f, 1.1f }, static_cast<int>(3 * k));
 		}
 		if (level >= 1) Emit(Spark, at, toward, 75.0f, { 3.0f, 7.0f }, level == 1 ? 18 : 26);
-		if (level >= 2) Emit(Gold, at, out, 45.0f, { 2.5f, 5.0f }, 24);
+		if (level >= 2) Emit(Gold, at, out, 55.0f, { 3.0f, 6.0f }, 14);
 	}
 
 	void JuiceFx::Needles(const glm::vec3& crown, float radius, int count)

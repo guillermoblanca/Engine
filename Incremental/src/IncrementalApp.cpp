@@ -976,7 +976,8 @@ private:
 		}
 		face(n.At, 1.55f, base.y + 1.15f);
 		// struck, not felled: the capture shows the strike (a critical of the axe does x3: the pine gets a little more health)
-		n.Health = state == "jugo_crit" ? 1.7f * n.Rule->Health : state == "jugo_stress" ? 1e6f : n.Rule->Health;
+		n.Health = state == "jugo_crit" ? 1.7f * n.Rule->Health : state == "jugo_fortune" ? 6.0f * n.Rule->Health : state == "jugo_stress" ? 1e6f : n.Rule->Health;
+		if (state == "jugo_fortune") g.PerkLevel["luck_clover"] = 1;   // a fortune strike can happen (the scripted one forces its roll)
 	}
 
 	void RunScript()
@@ -1013,7 +1014,7 @@ private:
 			m_ScriptAt += 0.1f;
 			return;
 		}
-		DoStrike(t, false, st == "jugo_crit" ? 0.0f : 1.0f);
+		DoStrike(t, false, st == "jugo_crit" ? 0.0f : 1.0f, st == "jugo_fortune");
 		if (st == "jugo_fall")
 		{
 			// across the view, to the right of the camera
@@ -1640,8 +1641,16 @@ private:
 		SwingPhases p;
 		p.Windup = std::clamp(0.3f * t, 0.03f, 0.085f);
 		p.Strike = std::clamp(0.13f * t, 0.022f, 0.045f);
-		p.Recover = std::max(t - p.Windup - p.Strike, 0.06f);
+		p.Recover = std::max(t - p.Windup - p.Strike - HitStopFor(2, interval), 0.04f);   // the hit-stop sits inside the interval too
 		return p;
+	}
+
+	// The hit-stop at the impact (level 0 plain, 1 critical, 2 fortune or golden): 45, 55 and 60 ms at the base rhythm, shorter with a faster
+	// tool so a held button never stutters.
+	static float HitStopFor(int level, float interval)
+	{
+		const float base = level == 0 ? 0.045f : level == 1 ? 0.055f : 0.06f;
+		return base * std::clamp(interval / 0.45f, 0.3f, 1.0f);
 	}
 
 	// A felled pine's angle from upright (radians) `clock` seconds into its fall: the fall lasts the rules' fallSeconds (at most 1.45 s); it
@@ -1781,7 +1790,7 @@ private:
 
 	// A strike on what `t` is: the rules resolve now; what the player sees and hears waits for the swing's impact (PendingImpact).
 	// critRoll >= 0 forces the critical's roll (the captures' scripted strikes).
-	bool DoStrike(const Target& t, bool perfect, float critRoll = -1.0f)
+	bool DoStrike(const Target& t, bool perfect, float critRoll = -1.0f, bool fortune = false)
 	{
 		std::uniform_real_distribution<float> roll(0.0f, 1.0f);
 		const auto crit = [&]() { const float x = roll(m_Rng); return critRoll >= 0.0f ? critRoll : x; };
@@ -1799,7 +1808,7 @@ private:
 			mult = m_Game.Timed(perfect);
 			normal = m_Game.Stats().On(material) * mult;
 			LuckRolls luck;
-			luck.Fortune = roll(m_Rng);
+			luck.Fortune = fortune ? 0.0f : roll(m_Rng);
 			luck.Golden = roll(m_Rng);
 			const float critAt = crit();
 			r = m_Game.Strike(t.Index, critAt, mult, roll(m_Rng), luck);
@@ -1860,7 +1869,7 @@ private:
 		PlaySfx(stone ? "hit_stone" : "hit_wood", p.Level == 0 ? 0.75f : 0.95f);
 		if (p.Level >= 1) PlaySfx("crit", 0.55f);
 		if (p.Level >= 2) PlaySfx("fortune", 0.6f, 0.02f);
-		m_HitStop = p.Level == 0 ? 0.045f : p.Level == 1 ? 0.06f : 0.07f;
+		m_HitStop = HitStopFor(p.Level, m_SwingLength);
 		m_Trauma = std::min(1.0f, m_Trauma + (p.Level == 0 ? 0.3f : p.Level == 1 ? 0.5f : 0.62f));
 		if (p.What.What != Target::Kind::Node || p.What.Index < 0 || p.What.Index >= static_cast<int>(m_Game.Nodes.size())) return;
 		const NodeInstance& n = m_Game.Nodes[static_cast<size_t>(p.What.Index)];
@@ -2192,6 +2201,7 @@ private:
 
 	// A fall starts whoever felled the pine (the player, the chain, a feller): its creak; it lands (dust, needles, a thud that shakes the
 	// view when it is near); it settles and its logs appear with a puff.
+	static constexpr float kFxRange = 50.0f;   // metres from the eyes beyond which a fall makes no sound nor particles
 	void UpdateFalls(float dt)
 	{
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
@@ -2203,7 +2213,7 @@ private:
 				m_Falls[static_cast<int>(i)] = {};
 				m_Kicks.erase(static_cast<int>(i));
 				const glm::vec3 base = NodeBase(n);
-				PlaySfx("tree_creak", 0.6f, 0.06f, &base);
+				if (glm::length(base - EyePosition()) < kFxRange) PlaySfx("tree_creak", 0.6f, 0.06f, &base);
 			}
 			if (i < m_PrevStates.size()) m_PrevStates[i] = n.State;
 		}
@@ -2213,20 +2223,22 @@ private:
 			FallAnim& f = it->second;
 			f.Clock += dt;
 			const glm::vec3 base = NodeBase(n);
+			const bool near = glm::length(base - EyePosition()) < kFxRange;   // the automatons' far trees fall silently, without particles
 			if (!f.Landed && f.Clock >= FallLand())
 			{
 				f.Landed = true;
+				if (!near) { ++it; continue; }
 				const Element* e = m_Content.FindElement(n.Element);
 				const float length = (e ? e->Height : 5.0f) * n.Scale;
 				m_Fx.TreeLands(base, FallDirection(n), length);
 				PlaySfx("tree_thud", 0.9f, 0.06f, &base);
-				const float near = 1.0f - glm::length(base - EyePosition()) / 25.0f;
-				if (near > 0.0f) m_Trauma = std::min(1.0f, m_Trauma + 0.45f * near);
+				const float close = 1.0f - glm::length(base - EyePosition()) / 25.0f;
+				if (close > 0.0f) m_Trauma = std::min(1.0f, m_Trauma + 0.45f * close);
 			}
 			const bool gone = n.State != NodeState::Falling && n.State != NodeState::Fallen;
 			if (gone || (f.Clock >= FallTotal() && n.State == NodeState::Fallen))
 			{
-				if (!gone)
+				if (!gone && near)
 					for (int k = 0; k < n.Lying; ++k) m_Fx.LogsAppear(LogPosition(n) - FallDirection(n) * (0.7f * static_cast<float>(k)));
 				it = m_Falls.erase(it);
 			}
@@ -3045,7 +3057,9 @@ private:
 				const glm::vec3 right = glm::normalize(glm::cross(cam.Target - cam.Position, glm::vec3(0, 1, 0)));
 				const glm::vec4 clip = vp * glm::vec4(d.At + glm::vec3(0.0f, (d.Level >= 2 ? 1.2f : 0.9f) * rise, 0.0f) + right * (d.Drift * rise), 1.0f);
 				if (clip.w < 0.1f) continue;
-				const ImVec2 p((clip.x / clip.w * 0.5f + 0.5f) * w, (0.5f - clip.y / clip.w * 0.5f) * h);
+				ImVec2 p((clip.x / clip.w * 0.5f + 0.5f) * w, (0.5f - clip.y / clip.w * 0.5f) * h);
+				// never over the crosshair's label (what is struck and its strikes): at least a little above the crosshair
+				if (std::fabs(p.x - w * 0.5f) < 160.0f * s) p.y = std::min(p.y, h * 0.5f - (34.0f + 40.0f * rise) * s);
 				const int alpha = static_cast<int>(255.0f * std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f));
 				const float base = d.Level == 3 ? 2.7f : d.Level == 2 ? 2.4f : d.Level == 1 ? 1.8f : 1.45f;
 				const float pop = t < 0.08f ? 0.6f + 0.9f * (t / 0.08f) : 1.0f + 0.5f * std::max(0.0f, 1.0f - (t - 0.08f) * 8.0f);   // 0.6 -> 1.5 -> 1
