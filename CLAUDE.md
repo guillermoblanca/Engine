@@ -116,6 +116,14 @@
   verifica cada hallazgo en el código y propone cortes con plan. `--cut FROM:TO` simula un corte antes de hacerlo. La medición de referencia
   del 2026-11-03 está en su `references/cortes.md`.
 
+## Aspecto realista del juego incremental
+
+- `Incremental --look=real` (muestra de la cala, 2026-12-22): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
+  `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/` (sin versionar): `python Incremental/tools/realistic/build_pack.py`. Sin
+  `--look` nada cambia. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
+  `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). Tests `incremental_look` e `incremental_walk_ragged`. Falta: medir FPS en una GPU
+  de verdad y, si gusta, extenderlo al resto de la isla.
+
 ## Pendiente
 
 - **Dirección: de simulación a relato** (2026-12-11): `docs/SIGUIENTES_PASOS.md` § «Dirección», líneas D0-D5 (lo que ves es verdad, primera hora que

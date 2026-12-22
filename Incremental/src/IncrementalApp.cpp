@@ -42,6 +42,7 @@
 #include "IslandShape.h"
 #include "JuiceFx.h"
 #include "Lang.h"
+#include "Look.h"
 #include "Save.h"
 #include "Sfx.h"
 #include <GLFW/glfw3.h>
@@ -51,6 +52,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -232,8 +234,10 @@ public:
 			m_Content.Ages.size(), m_Content.Machines.size(), m_Content.Stations.size(), m_Content.Econ.Goals.size());
 
 		// renderer
+		ReadLook(dir, options.GetValue("look"));
 		const std::string quality = options.GetValue("quality", "medium");
-		const uint32_t msaa = quality == "low" ? 2u : 4u, shadows = quality == "high" ? 4096u : quality == "low" ? 1024u : 2048u;
+		// (a look's shadows reach farther: the bigger map keeps their texel)
+		const uint32_t msaa = quality == "low" ? 2u : 4u, shadows = quality == "high" || (m_HasLook && quality != "low") ? 4096u : quality == "low" ? 1024u : 2048u;
 		m_Renderer = std::make_unique<GB::Renderer>(GetWindow()->GetWidth(), GetWindow()->GetHeight(), msaa, shadows);
 		if (!m_Renderer->IsValid())
 		{
@@ -490,16 +494,91 @@ private:
 		return config;
 	}
 
+	// --look=<name>: another look over the same game (Look.h). Whatever is missing or wrong is said, and the game keeps its own.
+	void ReadLook(const std::string& dir, const std::string& name)
+	{
+		if (name.empty()) return;
+		Look look;
+		if (const std::string error = LoadLook(dir, name, look); !error.empty()) { GB_CLIENT_ERROR("Incremental: --look: {}", error); return; }
+		const std::string assets = std::string(GB_ASSET_DIR) + "/";
+		if (!look.Pack.empty() && !std::filesystem::exists(assets + look.Pack))
+		{
+			GB_CLIENT_ERROR("Incremental: --look={} needs the pack assets/{} (Incremental/tools/realistic/README.md): the game keeps its own look", name, look.Pack);
+			return;
+		}
+		static const std::map<std::string, GB::SurfaceLayerKind> kinds{ { "sand", GB::SurfaceLayerKind::Sand }, { "rock", GB::SurfaceLayerKind::Rock },
+			{ "path", GB::SurfaceLayerKind::Path }, { "dry", GB::SurfaceLayerKind::Dry }, { "grass", GB::SurfaceLayerKind::Grass } };
+		std::vector<GB::TerrainLayerTextures::PhotoLayer> layers;
+		for (const LookLayer& l : look.Layers)
+		{
+			GB::TerrainLayerTextures::PhotoLayer p;
+			p.Kind = static_cast<int>(kinds.at(l.Kind));
+			p.Albedo = GB::Image::Load(assets + l.Albedo, false);
+			p.Surface = GB::Image::Load(assets + l.Surface, false);
+			p.TileMetres = l.TileMetres;
+			p.Contrast = l.Contrast;
+			p.Triplanar = l.Triplanar;
+			p.BrokenTiles = l.BrokenTiles;
+			layers.push_back(std::move(p));
+		}
+		if (!GB::TerrainLayerTextures::SetPhotoLayers(std::move(layers))) { GB_CLIENT_ERROR("Incremental: --look={}: the ground's pictures are missing or not 1024 x 1024", name); return; }
+		m_Look = std::move(look);
+		m_HasLook = true;
+		m_LookSet = GB::TerrainLayerTextures::LookSet::Photo;
+		m_Content.Island.RaggedCoast = m_Look.RaggedCoast;
+		for (const auto& [kind, tint] : m_Look.Tint) m_Content.Island.Tint[kind] = tint;
+	}
+
+	// The look's visuals over the game's, and its models in the place of those with the same name.
+	void ApplyLookVisuals(const std::string& dir)
+	{
+		if (!m_HasLook) return;
+		if (const std::string error = m_Look.Visuals.empty() ? "" : GB::LoadVisualsFile(dir + "/" + m_Look.Visuals, m_Visuals); !error.empty())
+			GB_CLIENT_ERROR("Incremental: {}: {}", m_Look.Visuals, error);
+		if (m_Look.Models.empty()) return;
+		for (auto& [id, model] : m_Visuals.Models)
+			for (GB::VisualPart& part : model.Parts)
+				if (part.Model.rfind("models/incremental/", 0) == 0)
+				{
+					const std::string other = m_Look.Models + "/" + std::filesystem::path(part.Model).stem().string() + ".gltf";
+					if (std::filesystem::exists(std::string(GB_ASSET_DIR) + "/" + other)) part.Model = other;
+				}
+	}
+
+	// Which of a model's variants stands at a place: the game's own models have one each.
+	int VariantAt(const glm::mat4& world) const { return m_HasLook ? static_cast<int>(std::abs(world[3].x * 7.3f) + std::abs(world[3].z * 3.1f)) % 3 : 0; }
+
+	void AddDecor(const DecorPiece& p)
+	{
+		const glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
+		if (!m_VisualCache->AddModel(p.Model, 1.0f, VariantAt(world), world, m_Scene, p.Reach) && m_DecorMissing.insert(p.Model).second)
+			GB_CLIENT_WARN("Incremental: the look's model '{}' is not in its visuals", p.Model);
+	}
+
+	void BuildDecor(const std::vector<Placement>& placements)
+	{
+		if (!m_HasLook || !m_Solo.empty() || m_Blockout) return;
+		const IslandGrassGround ground(m_Content, *m_Ground.TerrainPtr, placements);
+		size_t count = 0;
+		for (const DecorPiece& p : PlaceDecor(m_Look, *m_Ground.TerrainPtr, m_Content.Island, [&](float x, float z) { return ground.InFootprint(x, z); }))
+		{
+			++count;
+			if (p.Needs.empty()) AddDecor(p);
+			else m_DecorWaiting.push_back(p);
+		}
+		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
+	}
+
 	void BuildIsland()
 	{
 		const IslandDesc& desc = m_Content.Island;
 		// what the ground costs (map v3: 461 samples a side against the v2's 321): built on the CPU, then uploaded
 		const auto t0 = std::chrono::steady_clock::now();
 		// (22-12: the meadow's crisp blade strokes, CrispMeadow, made in the background while the ground is built)
-		GB::TerrainLayerTextures::Prefetch(GB::TerrainLayerTextures::Size(false), GB::TerrainLayerTextures::LookSet::CrispMeadow);
+		GB::TerrainLayerTextures::Prefetch(GB::TerrainLayerTextures::Size(false, m_LookSet), m_LookSet);
 		m_Ground = BuildIslandGround(desc);
 		const auto t1 = std::chrono::steady_clock::now();
-		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr, GB::TerrainLayerTextures::LookSet::CrispMeadow);
+		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr, m_LookSet);
 		m_TerrainGpu->AddToScene(m_Scene);
 		const auto t2 = std::chrono::steady_clock::now();
 
@@ -508,6 +587,15 @@ private:
 		look.Sea.ShallowColor = { desc.SeaShallow[0], desc.SeaShallow[1], desc.SeaShallow[2] };   // island.json "sea": turquoise cove
 		look.Sea.DeepColor = { desc.SeaDeep[0], desc.SeaDeep[1], desc.SeaDeep[2] };               // deep sea blue
 		look.Sea.Clarity = desc.SeaClarity;
+		if (m_HasLook)
+		{
+			look.Sea.ShallowColor = m_Look.SeaShallow;
+			look.Sea.DeepColor = m_Look.SeaDeep;
+			look.Sea.Clarity = m_Look.SeaClarity;
+			look.Sea.Foam = m_Look.SeaFoam;
+			look.Sea.FoamWidth = m_Look.SeaFoamWidth;
+			look.Sea.WaveHeight *= m_Look.SeaWaves;
+		}
 		m_Sea = GB::MakeLakeSurface(m_Ground.Water, look);
 		if (m_Sea) m_Scene.Water.push_back(m_Sea.get());
 		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
@@ -527,18 +615,31 @@ private:
 		if (!m_Solo.empty() || m_Blockout) return;   // (the validation captures: the element alone, the ground alone)
 		const auto t0 = std::chrono::steady_clock::now();
 		m_GrassGround = std::make_shared<IslandGrassGround>(m_Content, *m_Ground.TerrainPtr, m_Placements);
-		m_Grass = std::make_unique<GB::GrassField>(MakeIslandGrassParams(m_GrassGround, m_GrassQuality));
+		m_Grass = std::make_unique<GB::GrassField>(GrassParamsOf(m_GrassQuality));
 		m_GrassGpu = std::make_unique<GB::GrassGpu>(*m_Grass);
 		m_Scene.Grass.push_back(m_GrassGpu.get());
 		GB_CLIENT_INFO("Incremental: grass {} ({} blades in {} chunks) in {:.0f} ms", GrassQualityName(m_GrassQuality), m_Grass->GetBladeCount(),
 			m_Grass->GetChunks().size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	}
 
+	GB::GrassParams GrassParamsOf(GrassQuality quality) const
+	{
+		GB::GrassParams params = MakeIslandGrassParams(m_GrassGround, quality);
+		if (m_HasLook)
+		{
+			params.BaseColor = m_Look.GrassBase;
+			params.TipColor = m_Look.GrassTip;
+			params.DryColor = m_Look.GrassDry;
+			params.Height *= m_Look.GrassHeight;
+		}
+		return params;
+	}
+
 	void SetGrassQuality(GrassQuality quality)
 	{
 		m_GrassQuality = quality;
 		if (!m_Grass) return;
-		m_Grass->Params = MakeIslandGrassParams(m_GrassGround, quality);
+		m_Grass->Params = GrassParamsOf(quality);
 		m_Grass->Regrow();
 	}
 
@@ -572,6 +673,7 @@ private:
 		const std::string error = GB::LoadVisualsFile(dir + "/visuals_incremental.json", m_Visuals);
 		if (!error.empty())
 			GB_CLIENT_ERROR("Incremental: visuals_incremental.json: {}", error);
+		ApplyLookVisuals(dir);
 		m_VisualCache = std::make_unique<GB::VisualCache>(m_Visuals);
 		m_VisualCache->AssetDir = std::string(GB_ASSET_DIR);
 		if (const std::string cerr = LoadColliders(dir + "/colliders.json", m_Colliders); !cerr.empty())
@@ -691,7 +793,7 @@ private:
 					m_Moving.push_back({ part.Model, at, part.Move, fill, true });
 					continue;
 				}
-				if (!m_VisualCache->AddModel(part.Model, fill, 0, at, m_Scene))
+				if (!m_VisualCache->AddModel(part.Model, fill, VariantAt(at), at, m_Scene))
 					GB_CLIENT_WARN("Incremental: model '{}' of {} is not in visuals_incremental.json", part.Model, e->Id);
 			}
 			m_Placed.push_back({ e, pos, p.Scale });
@@ -702,6 +804,7 @@ private:
 			if (piece.Step >= 0 && piece.Hito >= 0) piece.Steps = stepCount[m_Game.Hitos[static_cast<size_t>(piece.Hito)].Def->Id];
 		if (m_Solo.empty()) m_FlumeRun = BuildFlumeRun(m_Content, [&](float x, float z) { return GroundAt({ x, z }); });
 		if (m_Solo.empty()) m_Placements = placements;   // what the player bumps into follows them (UpdateObstacles)
+		BuildDecor(placements);
 		if (m_Blockout)
 		{
 			// --blockout: the ground and the sea alone
@@ -1266,7 +1369,7 @@ private:
 		{
 			glm::mat4 at = PartMatrix(world, part);
 			if (!part.Move.Type.empty()) at = at * MotionMatrix(part.Move, m_Time, running);
-			m_VisualCache->AddModel(part.Model, fill >= 0.0f ? fill : part.Fill, 0, at, m_Scene);
+			m_VisualCache->AddModel(part.Model, fill >= 0.0f ? fill : part.Fill, VariantAt(at), at, m_Scene);
 		}
 	}
 
@@ -1650,6 +1753,7 @@ private:
 		for (const MovingPart& m : m_Moving)
 			m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
+		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -2001,6 +2105,41 @@ private:
 		m_Scene.Sun = st.Sun;
 		m_Scene.Env.FogDensity = 0.0008f;
 		m_Scene.Env.ShadowRadius = 40.0f;
+		if (m_HasLook) ApplyLookLight();
+	}
+
+	void ApplyLookLight()
+	{
+		const Look& k = m_Look;
+		const float az = glm::radians(k.SunAzimuth), el = glm::radians(k.SunElevation);
+		m_Scene.Sun.Direction = -glm::vec3(std::sin(az) * std::cos(el), std::sin(el), std::cos(az) * std::cos(el));
+		m_Scene.Sun.Color = k.SunColor;
+		m_Scene.Sun.Intensity = k.SunIntensity;
+		GB::Environment& env = m_Scene.Env;
+		env.SkyTop = k.SkyTop;
+		env.SkyHorizon = k.SkyHorizon;
+		env.SkyGround = k.SkyGround;
+		env.Intensity = k.Ambient;
+		env.FogColor = k.FogColor;
+		env.FogDensity = k.FogDensity;
+		env.ShadowRadius = k.ShadowRadius;
+		if (!k.SkyMap.empty())
+		{
+			m_SkyMap = GB::EnvironmentMap::Load(std::string(GB_ASSET_DIR) + "/" + k.SkyMap);
+			if (m_SkyMap)
+			{
+				m_SkyMap->Rotation = k.SkyTurn * glm::two_pi<float>();
+				m_SkyMap->Exposure = k.SkyExposure;
+				env.EnvMap = m_SkyMap.get();
+				env.CloudCover = 0.0f;   // (the map has its own)
+			}
+			else GB_CLIENT_WARN("Incremental: the look's sky {} could not be read", k.SkyMap);
+		}
+		m_Scene.Post.SSAO = k.SSAO;
+		m_Scene.Post.SSAORadius = k.SSAORadius;
+		m_Scene.Post.Contrast = k.Contrast;
+		m_Scene.Post.Saturation = k.Saturation;
+		m_Scene.Post.SplitTone = k.SplitTone;
 	}
 
 	glm::vec3 LookDirection() const
@@ -4977,6 +5116,12 @@ private:
 	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;
+	Look m_Look;                 // --look (ReadLook); m_HasLook: it is on
+	bool m_HasLook = false;
+	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
+	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
+	std::vector<DecorPiece> m_DecorWaiting;   // the pieces that need a goal built: drawn from the game's state
+	std::set<std::string> m_DecorMissing;
 	size_t m_TerrainObjects = 0;   // the ground's scene objects (BuildIsland)
 	bool m_Blockout = false;       // --blockout
 	bool m_NoHud = false;          // --nohud

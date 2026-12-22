@@ -398,6 +398,9 @@ gb_test(incremental_walk incremental_walk_test.cpp POOL GBRenderTests LINK Incre
 gb_test(incremental_save incremental_save_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 # the ground's meadow and the 3D grass (22-12): partition, straw and green, no blade off the meadow, the qualities, the crisp maps
 gb_test(incremental_grass incremental_grass_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
+# the other looks (--look): look_real.json, its decor, the ragged coast, the ground's pictures; and the same walk on that coast
+gb_test(incremental_look incremental_look_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
+gb_test(incremental_walk_ragged incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS ragged)
 endif()
 gb_test_write_pool_mains()   # (after the last gb_test of a pool)
 

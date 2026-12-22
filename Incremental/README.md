@@ -157,6 +157,18 @@ La carpeta de destino tiene que existir. Abre cada PNG y míralo antes de darlo 
 `--cam` va en coordenadas del mundo: X = x del plano, Z = -y del plano, y la altura en metros. El yaw 0 mira hacia +y del plano (de la cala a
 la otra costa); para mirar hacia el ángulo `a` del plano (grados desde +x hacia +y), yaw = a - 90.
 
+## El aspecto realista (`--look=real`, muestra de la cala)
+
+```bash
+python Incremental/tools/realistic/build_pack.py          # una vez: hace assets/realistic (ver su README)
+build\Incremental\Release\Incremental.exe --look=real
+```
+
+Sin `--look` el juego es el de siempre. `look_real.json` pone el sol bajo, el cielo HDR, las fotos del suelo, el agua, la costa rota
+(`IslandDesc::RaggedCoast`) y lo que se reparte por la cala; `visuals_real.json` cambia materiales (`maps`) y modelos. Si falta el paquete, sale un
+error en el registro y el juego sigue con su aspecto. La decoración es solo para la vista: sin colisión, y los tres pinos grandes no se talan.
+El reparto acaba en el borde de la cala (`box` de cada regla).
+
 ## Dónde vive cada dato
 
 Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina o cambiar un coste se edita el JSON, sin recompilar.
@@ -216,6 +228,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Save.*` | La partida guardada (bloques por sistema, escritura atómica, `.bad`), el progreso sin jugar y los ajustes (settings.json). CPU; lo comparten el juego y el test `incremental_save` |
 | `Incremental/src/Nav.*` | Los caminos de los autómatas: un grafo de los caminos de island.json y de una rejilla de 3 m del suelo transitable (pendiente ≤ la de los caminos), con las puertas de las zonas cerradas |
+| `Incremental/src/Look.*` | Los otros aspectos de la isla (`--look`): lee `look_<nombre>.json` y reparte la decoración (`PlaceDecor`). CPU; test `incremental_look` |
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras. «Un día de jugo» (22-12): el golpe se resuelve al clic y su respuesta llega en el impacto del swing (anticipación, golpe, parón de 45-70 ms solo visual: el ritmo y la ventana del golpe a tiempo no se congelan); temblor de cámara por trauma; el pino o la roca se sacuden; números de daño en el mundo (crítico naranja con «!», fortuna/dorado en oro); el pino cae en `fallSeconds` (se inclina, acelera, rebota, polvo y acículas, luego los troncos); contador de monedas que rueda y «+1» por pieza en la carga; pulso y estandarte al construir |
 | `Incremental/src/JuiceFx.*` | Las partículas del jugo sobre `GB::ParticleSystem`: astillas, corteza, acículas, polvo, esquirlas, chispas del crítico, monedas y motas de obra, con la paleta de elements.json |
 | `Incremental/src/Sfx.*` | Los efectos de sonido sintetizados en código (sin ficheros ni licencias): golpe de madera y de piedra, crítico, fortuna, crujido y golpe del pino, roca rota, monedas, compra, obra, pieza a la carga, tic y clic. CPU, en `IncrementalCore`; el test `incremental_loop` los mide |

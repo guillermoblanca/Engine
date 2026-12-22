@@ -197,13 +197,15 @@ namespace
 
 int GBTest_incremental_walk(int argc, char** argv)
 {
-	const std::string dir = argc > 1 ? argv[1] : DefaultContentDir();
+	const bool ragged = argc > 1 && std::string(argv[1]) == "ragged";   // (the coast of --look=real)
+	const std::string dir = argc > 1 && !ragged ? argv[1] : DefaultContentDir();
 	Content content;
 	if (const std::string error = content.Load(dir); !error.empty())
 	{
 		std::printf("FAIL: the content does not load: %s\n", error.c_str());
 		return 1;
 	}
+	content.Island.RaggedCoast = ragged;
 	ColliderSet colliders;
 	if (const std::string error = LoadColliders(dir + "/colliders.json", colliders); !error.empty())
 	{

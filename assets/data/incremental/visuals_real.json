@@ -1,0 +1,714 @@
+{
+ "_doc": "The look 'real' (look_real.json): its materials take the place of visuals_incremental.json's with the same name (their maps come from the pack assets/realistic), and its models those of the trees, the shrubs and the rocks. real_*: the decor's.",
+ "visuals": {
+  "materials": {
+   "inc_wood": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "maps": "realistic/tex/wood",
+    "uvScale": 0.8,
+    "roughness": 1.0
+   },
+   "inc_pine_bark": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "maps": "realistic/tex/bark",
+    "uvScale": 0.9,
+    "roughness": 1.0
+   },
+   "inc_limestone": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "maps": "realistic/tex/stone",
+    "uvScale": 0.6,
+    "roughness": 1.0
+   },
+   "inc_stone_grey": {
+    "color": [
+     1.0,
+     0.9,
+     0.76
+    ],
+    "maps": "realistic/tex/stone",
+    "uvScale": 0.6,
+    "roughness": 1.0
+   },
+   "inc_lime": {
+    "color": [
+     1.0,
+     0.93,
+     0.82
+    ],
+    "maps": "realistic/tex/plaster",
+    "uvScale": 0.45,
+    "roughness": 1.0
+   },
+   "inc_terracotta": {
+    "color": [
+     0.92,
+     0.86,
+     0.8
+    ],
+    "maps": "realistic/tex/tiles",
+    "uvScale": 0.62,
+    "roughness": 1.0
+   },
+   "inc_clay": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "maps": "realistic/tex/clay",
+    "uvScale": 1.1,
+    "roughness": 1.0
+   },
+   "inc_tilled": {
+    "color": [
+     0.62,
+     0.58,
+     0.55
+    ],
+    "maps": "realistic/tex/earth",
+    "uvScale": 0.7,
+    "roughness": 1.0
+   },
+   "inc_earth": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "maps": "realistic/tex/earth",
+    "uvScale": 0.7,
+    "roughness": 1.0
+   },
+   "real_needles": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 0.75,
+    "wind": 0.25,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.41250000000000003,
+      "transmissionTint": [
+       1.0,
+       0.86,
+       0.5
+      ],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.06,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.0,
+      "occlusionHeight": 1.6,
+      "interiorOcclusion": 0.3,
+      "backlightSpread": 0.5
+     }
+    }
+   },
+   "real_leaves": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 0.75,
+    "wind": 0.3,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.44999999999999996,
+      "transmissionTint": [
+       1.0,
+       0.86,
+       0.5
+      ],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.06,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.0,
+      "occlusionHeight": 0.9,
+      "interiorOcclusion": 0.3,
+      "backlightSpread": 0.5
+     }
+    }
+   },
+   "real_cypress": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 0.75,
+    "wind": 0.1,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.26249999999999996,
+      "transmissionTint": [
+       1.0,
+       0.86,
+       0.5
+      ],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.06,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.0,
+      "occlusionHeight": 0.5,
+      "interiorOcclusion": 0.3,
+      "backlightSpread": 0.5
+     }
+    }
+   },
+   "real_bush": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 0.75,
+    "wind": 0.25,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.41250000000000003,
+      "transmissionTint": [
+       1.0,
+       0.86,
+       0.5
+      ],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.06,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.55,
+      "occlusionHeight": 0.55,
+      "interiorOcclusion": 0.35,
+      "backlightSpread": 0.5
+     }
+    }
+   },
+   "real_flowers": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 0.75,
+    "wind": 0.5,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.44999999999999996,
+      "transmissionTint": [
+       1.0,
+       0.86,
+       0.5
+      ],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.06,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.5,
+      "occlusionHeight": 0.3,
+      "interiorOcclusion": 0.0,
+      "backlightSpread": 0.5
+     }
+    }
+   },
+   "real_ivy": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 0.75,
+    "wind": 0.08,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.375,
+      "transmissionTint": [
+       1.0,
+       0.86,
+       0.5
+      ],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.06,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.0,
+      "occlusionHeight": 1.0,
+      "interiorOcclusion": 0.0,
+      "backlightSpread": 0.5
+     }
+    }
+   },
+   "real_scan": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "roughness": 1.0
+   }
+  },
+  "models": {
+   "inc_pine": {
+    "parts": [
+     {
+      "name": "Wood",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/pine_0_wood.gltf",
+       "realistic/models/pine_1_wood.gltf",
+       "realistic/models/pine_2_wood.gltf"
+      ]
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_needles",
+      "models": [
+       "realistic/models/pine_0_leaves.gltf",
+       "realistic/models/pine_1_leaves.gltf",
+       "realistic/models/pine_2_leaves.gltf"
+      ]
+     }
+    ]
+   },
+   "inc_olive": {
+    "parts": [
+     {
+      "name": "Wood",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/olive_0_wood.gltf",
+       "realistic/models/olive_1_wood.gltf",
+       "realistic/models/olive_2_wood.gltf"
+      ]
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_leaves",
+      "models": [
+       "realistic/models/olive_0_leaves.gltf",
+       "realistic/models/olive_1_leaves.gltf",
+       "realistic/models/olive_2_leaves.gltf"
+      ]
+     }
+    ]
+   },
+   "inc_cypress": {
+    "parts": [
+     {
+      "name": "Wood",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/cypress_0_wood.gltf"
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_cypress",
+      "model": "realistic/models/cypress_0_leaves.gltf"
+     }
+    ]
+   },
+   "inc_shrub": {
+    "parts": [
+     {
+      "name": "Bush",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_bush",
+      "models": [
+       "realistic/models/mastic.gltf",
+       "realistic/models/broom.gltf",
+       "realistic/models/mastic.gltf"
+      ]
+     }
+    ]
+   },
+   "inc_rock": {
+    "parts": [
+     {
+      "name": "Rock",
+      "shape": "model",
+      "size": [
+       2.5,
+       2.5,
+       2.5
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/namaqualand_boulder_03.gltf",
+       "realistic/models/namaqualand_boulder_05.gltf",
+       "realistic/models/namaqualand_boulder_06.gltf"
+      ],
+      "pos": [
+       0,
+       -0.25,
+       0
+      ]
+     }
+    ]
+   },
+   "inc_stone_rock": {
+    "parts": [
+     {
+      "name": "Rock",
+      "shape": "model",
+      "size": [
+       1.7,
+       1.7,
+       1.7
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/namaqualand_boulder_03.gltf",
+       "realistic/models/namaqualand_boulder_05.gltf",
+       "realistic/models/namaqualand_boulder_06.gltf"
+      ],
+      "pos": [
+       0,
+       -0.15,
+       0
+      ]
+     }
+    ]
+   },
+   "real_pine_big": {
+    "parts": [
+     {
+      "name": "Wood",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/pine_big_0_wood.gltf",
+       "realistic/models/pine_big_1_wood.gltf",
+       "realistic/models/pine_big_2_wood.gltf"
+      ]
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_needles",
+      "models": [
+       "realistic/models/pine_big_0_leaves.gltf",
+       "realistic/models/pine_big_1_leaves.gltf",
+       "realistic/models/pine_big_2_leaves.gltf"
+      ]
+     }
+    ]
+   },
+   "real_mastic": {
+    "parts": [
+     {
+      "name": "mastic",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_bush",
+      "model": "realistic/models/mastic.gltf"
+     }
+    ]
+   },
+   "real_mastic_big": {
+    "parts": [
+     {
+      "name": "mastic_big",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_bush",
+      "model": "realistic/models/mastic_big.gltf"
+     }
+    ]
+   },
+   "real_broom": {
+    "parts": [
+     {
+      "name": "broom",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_bush",
+      "model": "realistic/models/broom.gltf"
+     }
+    ]
+   },
+   "real_lavender": {
+    "parts": [
+     {
+      "name": "lavender",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_flowers",
+      "model": "realistic/models/lavender.gltf"
+     }
+    ]
+   },
+   "real_drygrass": {
+    "parts": [
+     {
+      "name": "drygrass",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_flowers",
+      "model": "realistic/models/drygrass.gltf"
+     }
+    ]
+   },
+   "real_crop": {
+    "parts": [
+     {
+      "name": "crop",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_flowers",
+      "model": "realistic/models/crop.gltf"
+     }
+    ]
+   },
+   "real_ivy": {
+    "parts": [
+     {
+      "name": "ivy",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_ivy",
+      "model": "realistic/models/ivy.gltf"
+     }
+    ]
+   },
+   "real_boulder": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/namaqualand_boulder_03.gltf",
+       "realistic/models/namaqualand_boulder_05.gltf",
+       "realistic/models/namaqualand_boulder_06.gltf"
+      ]
+     }
+    ]
+   },
+   "real_outcrop": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/rock_face_02.gltf",
+       "realistic/models/namaqualand_cliff_02.gltf",
+       "realistic/models/coast_rocks_05.gltf"
+      ]
+     }
+    ]
+   },
+   "real_coast_rock": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/coast_rocks_05.gltf",
+       "realistic/models/namaqualand_boulder_05.gltf",
+       "realistic/models/coast_rocks_05.gltf"
+      ]
+     }
+    ]
+   },
+   "real_drywall": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/drywall_0.gltf",
+       "realistic/models/drywall_1.gltf",
+       "realistic/models/drywall_0.gltf"
+      ]
+     }
+    ]
+   },
+   "real_drywall_short": {
+    "parts": [
+     {
+      "name": "drywall_2",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/drywall_2.gltf"
+     }
+    ]
+   },
+   "real_pergola": {
+    "parts": [
+     {
+      "name": "Wood",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/pergola_wood.gltf"
+     },
+     {
+      "name": "Vine",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_leaves",
+      "model": "realistic/models/pergola_leaves.gltf"
+     }
+    ]
+   },
+   "real_soil": {
+    "parts": [
+     {
+      "name": "Soil",
+      "shape": "blob",
+      "size": [
+       2.0,
+       0.2,
+       0.42
+      ],
+      "material": "inc_tilled",
+      "detail": 2,
+      "rough": 0.3
+     }
+    ]
+   }
+  }
+ }
+}

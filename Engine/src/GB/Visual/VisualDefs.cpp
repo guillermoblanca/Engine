@@ -323,6 +323,7 @@ namespace GB
 						GB_CORE_WARN("visuals: material '{}' uses the unknown procedural texture '{}': it is drawn with its flat colour", id, m.Texture);
 						m.Texture.clear();
 					}
+					m.Maps = j.value("maps", "");
 					m.UVScale = j.value("uvScale", 1.0f);
 					m.Roughness = j.value("roughness", 0.8f);
 					m.Metallic = j.value("metallic", 0.0f);
@@ -744,6 +745,7 @@ namespace GB
 			Json j;
 			j["color"] = Vec(m.Color);
 			if (!m.Texture.empty()) j["texture"] = m.Texture;
+			if (!m.Maps.empty()) j["maps"] = m.Maps;
 			if (m.UVScale != 1.0f) j["uvScale"] = m.UVScale;
 			j["roughness"] = m.Roughness;
 			if (m.Metallic != 0.0f) j["metallic"] = m.Metallic;

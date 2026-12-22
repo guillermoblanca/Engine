@@ -1,0 +1,222 @@
+#include "Look.h"
+#include "IslandShape.h"
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <glm/gtc/constants.hpp>
+#include <nlohmann/json.hpp>
+
+namespace GB::Incremental
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+
+		float Hash01(int a, int b, unsigned seed)
+		{
+			unsigned n = static_cast<unsigned>(a) * 73856093u ^ static_cast<unsigned>(b) * 19349663u ^ seed * 83492791u;
+			n = (n << 13u) ^ n;
+			n = n * (n * n * 15731u + 789221u) + 1376312589u;
+			return static_cast<float>(n & 0x7fffffffu) / 2147483647.0f;
+		}
+
+		// value noise with cells of `cell` metres, 0..1
+		float Noise(glm::vec2 p, float cell, unsigned seed)
+		{
+			const glm::vec2 f = p / cell, i = glm::floor(f), t = glm::smoothstep(glm::vec2(0.0f), glm::vec2(1.0f), f - i);
+			const int x = static_cast<int>(i.x), y = static_cast<int>(i.y);
+			return glm::mix(glm::mix(Hash01(x, y, seed), Hash01(x + 1, y, seed), t.x), glm::mix(Hash01(x, y + 1, seed), Hash01(x + 1, y + 1, seed), t.x), t.y);
+		}
+
+		glm::vec3 Vec3(const Json& j, const char* key, glm::vec3 fallback)
+		{
+			const auto it = j.find(key);
+			if (it == j.end()) return fallback;
+			return { it->at(0).get<float>(), it->at(1).get<float>(), it->at(2).get<float>() };
+		}
+	}
+
+	bool IsDecorPlace(const std::string& where)
+	{
+		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast";
+	}
+
+	std::string LoadLook(const std::string& dir, const std::string& name, Look& look)
+	{
+		const std::string file = "look_" + name + ".json";
+		std::ifstream in(dir + "/" + file);
+		if (!in) return "there is no " + file;
+		const Json j = Json::parse(in, nullptr, false);
+		if (!j.is_object()) return file + " is not valid JSON";
+		Look next;
+		try
+		{
+			next.Pack = j.value("pack", "");
+			next.Visuals = j.value("visuals", "");
+			next.Models = j.value("models", "");
+			const Json none = Json::object();
+			auto part = [&](const char* key) -> const Json& { const auto it = j.find(key); return it == j.end() ? none : *it; };
+			const Json& sky = part("sky");
+			next.SkyMap = sky.value("map", "");
+			next.SkyTurn = sky.value("turn", next.SkyTurn);
+			next.SkyExposure = sky.value("exposure", next.SkyExposure);
+			next.SkyTop = Vec3(sky, "top", next.SkyTop);
+			next.SkyHorizon = Vec3(sky, "horizon", next.SkyHorizon);
+			next.SkyGround = Vec3(sky, "ground", next.SkyGround);
+			next.Ambient = sky.value("ambient", next.Ambient);
+			next.FogColor = Vec3(sky, "fogColor", next.FogColor);
+			next.FogDensity = sky.value("fog", next.FogDensity);
+			const Json& sun = part("sun");
+			next.SunAzimuth = sun.value("azimuth", next.SunAzimuth);
+			next.SunElevation = sun.value("elevation", next.SunElevation);
+			next.SunColor = Vec3(sun, "color", next.SunColor);
+			next.SunIntensity = sun.value("intensity", next.SunIntensity);
+			next.ShadowRadius = sun.value("shadowRadius", next.ShadowRadius);
+			if (!(next.SunElevation > 0.0f && next.SunElevation <= 90.0f)) return file + ": the sun's elevation is over 0 and up to 90 degrees";
+			if (!(next.ShadowRadius > 0.0f)) return file + ": shadowRadius is over 0";
+			const Json& post = part("post");
+			next.SSAO = post.value("ssao", next.SSAO);
+			next.SSAORadius = post.value("ssaoRadius", next.SSAORadius);
+			next.Contrast = post.value("contrast", next.Contrast);
+			next.Saturation = post.value("saturation", next.Saturation);
+			next.SplitTone = post.value("splitTone", next.SplitTone);
+			const Json& sea = part("sea");
+			next.SeaShallow = Vec3(sea, "shallow", next.SeaShallow);
+			next.SeaDeep = Vec3(sea, "deep", next.SeaDeep);
+			next.SeaClarity = sea.value("clarity", next.SeaClarity);
+			next.SeaFoam = sea.value("foam", next.SeaFoam);
+			next.SeaFoamWidth = sea.value("foamWidth", next.SeaFoamWidth);
+			next.SeaWaves = sea.value("waves", next.SeaWaves);
+			const Json& grass = part("grass");
+			next.GrassBase = Vec3(grass, "base", next.GrassBase);
+			next.GrassTip = Vec3(grass, "tip", next.GrassTip);
+			next.GrassDry = Vec3(grass, "dry", next.GrassDry);
+			next.GrassHeight = grass.value("height", next.GrassHeight);
+			const Json& ground = part("ground");
+			next.RaggedCoast = ground.value("raggedCoast", false);
+			if (const auto it = ground.find("tint"); it != ground.end())
+				for (const auto& [kind, v] : it->items()) next.Tint[kind] = { v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>() };
+			if (const auto it = ground.find("layers"); it != ground.end())
+				for (const auto& [kind, v] : it->items())
+				{
+					if (kind != "sand" && kind != "rock" && kind != "path" && kind != "dry" && kind != "grass") return file + ": unknown ground layer '" + kind + "'";
+					LookLayer l;
+					l.Kind = kind;
+					l.Albedo = v.at("albedo").get<std::string>();
+					l.Surface = v.at("surface").get<std::string>();
+					l.TileMetres = v.value("tile", l.TileMetres);
+					l.Contrast = v.value("contrast", l.Contrast);
+					l.Triplanar = v.value("triplanar", false);
+					l.BrokenTiles = v.value("broken", false);
+					next.Layers.push_back(l);
+				}
+			if (const auto it = j.find("scatter"); it != j.end())
+				for (const Json& v : *it)
+				{
+					DecorRule r;
+					r.Model = v.at("model").get<std::string>();
+					r.Where = v.at("where").get<std::string>();
+					r.Per100 = v.value("per100", r.Per100);
+					r.Clump = v.value("clump", r.Clump);
+					r.Sink = v.value("sink", r.Sink);
+					r.Reach = v.value("reach", r.Reach);
+					if (const auto s = v.find("scale"); s != v.end()) r.Scale = { s->at(0).get<float>(), s->at(1).get<float>() };
+					if (const auto b = v.find("box"); b != v.end()) r.Box = { b->at(0).get<float>(), b->at(1).get<float>(), b->at(2).get<float>(), b->at(3).get<float>() };
+					if (!IsDecorPlace(r.Where)) return file + ": scatter of '" + r.Model + "': unknown place '" + r.Where + "'";
+					if (!(r.Per100 > 0.0f && r.Per100 <= 1000.0f)) return file + ": scatter of '" + r.Model + "': per100 is over 0 and up to 1000";
+					next.Rules.push_back(r);
+				}
+			if (const auto it = j.find("decor"); it != j.end())
+				for (const Json& v : *it)
+				{
+					DecorPiece p;
+					p.Model = v.at("model").get<std::string>();
+					p.Needs = v.value("needs", "");
+					p.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
+					p.Height = v.value("lift", 0.0f);
+					p.Yaw = v.value("yaw", 0.0f);
+					p.Scale = v.value("scale", 1.0f);
+					next.Pieces.push_back(p);
+				}
+		}
+		catch (const Json::exception& e)
+		{
+			return file + ": " + e.what();
+		}
+		look = std::move(next);
+		return "";
+	}
+
+	bool DecorSpot(const std::string& where, const Terrain& terrain, const IslandDesc& desc, glm::vec2 at, glm::vec2& facing)
+	{
+		facing = glm::vec2(0.0f);
+		const float h = terrain.GetHeight(at.x, at.y) - desc.SeaLevel;
+		const glm::vec3 n = terrain.GetHeightmap().GetNormal(at.x, at.y);
+		const float path = PathInfluence(desc, WorldToPlan(at.x, at.y));
+		const glm::vec2 down = glm::length(glm::vec2(n.x, n.z)) > 1e-4f ? glm::normalize(glm::vec2(n.x, n.z)) : glm::vec2(0.0f, 1.0f);
+		if (where == "cliff") { facing = down; return n.y < 0.74f && h > -0.4f && path < 0.3f; }
+		if (where == "coast") { facing = down; return h > -1.6f && h < 0.5f && n.y < 0.93f && path < 0.05f; }
+		if (path > 0.12f) return false;
+		if (where == "shallows") return h < -0.2f && h > -2.2f && n.y > 0.8f;
+		if (where == "beach") return h > 0.12f && h < 1.7f && n.y > 0.9f && terrain.SurfaceLayerWeight(SurfaceLayerKind::Sand, at.x, at.y) > 0.6f;
+		const float meadow = terrain.SurfaceLayerWeight(SurfaceLayerKind::Dry, at.x, at.y) + terrain.SurfaceLayerWeight(SurfaceLayerKind::Grass, at.x, at.y);
+		if (where == "meadow") return h > 0.4f && n.y > 0.9f && meadow > 0.6f;
+		// by a step of the ground: its brink (a drop close by) or its foot (a rise close by)
+		if (h < 0.25f || n.y < 0.8f) return false;
+		const float want = where == "brink" ? -1.0f : 1.0f;
+		float most = 0.7f;
+		for (int i = 0; i < 12; ++i)
+		{
+			const float a = glm::two_pi<float>() * static_cast<float>(i) / 12.0f;
+			const glm::vec2 d(std::sin(a), std::cos(a));
+			const float step = want * (terrain.GetHeight(at.x + d.x * 1.3f, at.y + d.y * 1.3f) - desc.SeaLevel - h);
+			if (step > most) { most = step; facing = where == "brink" ? d : -d; }
+		}
+		return most > 0.7f;
+	}
+
+	std::vector<DecorPiece> PlaceDecor(const Look& look, const Terrain& terrain, const IslandDesc& desc, const std::function<bool(float, float)>& taken)
+	{
+		std::vector<DecorPiece> out;
+		for (DecorPiece p : look.Pieces)
+		{
+			p.Height += terrain.GetHeight(p.At.x, p.At.y);
+			out.push_back(p);
+		}
+		const Heightmap& hm = terrain.GetHeightmap();
+		unsigned seed = 9001u;
+		for (const DecorRule& r : look.Rules)
+		{
+			seed += 17u;
+			const float cell = 10.0f / std::sqrt(r.Per100);
+			const glm::vec2 lo(std::max(hm.GetMin().x + 1.0f, r.Box.x), std::max(hm.GetMin().y + 1.0f, -r.Box.w));   // (the plan's y is -z)
+			const glm::vec2 hi(std::min(hm.GetMax().x - 1.0f, r.Box.z), std::min(hm.GetMax().y - 1.0f, -r.Box.y));
+			for (int j = static_cast<int>(std::floor(lo.y / cell)); static_cast<float>(j) * cell < hi.y; ++j)
+				for (int i = static_cast<int>(std::floor(lo.x / cell)); static_cast<float>(i) * cell < hi.x; ++i)
+				{
+					const glm::vec2 at((static_cast<float>(i) + Hash01(i, j, seed)) * cell, (static_cast<float>(j) + Hash01(i, j, seed + 1u)) * cell);
+					if (at.x < lo.x || at.y < lo.y || at.x >= hi.x || at.y >= hi.y) continue;
+					if (Hash01(i, j, seed + 2u) < r.Clump * (1.0f - glm::smoothstep(0.45f, 0.7f, Noise(at, 5.0f, seed + 3u)))) continue;
+					glm::vec2 facing;
+					if (taken(at.x, at.y) || !DecorSpot(r.Where, terrain, desc, at, facing)) continue;
+					DecorPiece p;
+					p.Model = r.Model;
+					p.At = at;
+					p.Scale = glm::mix(r.Scale.x, r.Scale.y, Hash01(i, j, seed + 4u));
+					p.Yaw = 360.0f * Hash01(i, j, seed + 5u);
+					if (facing != glm::vec2(0.0f)) p.Yaw = glm::degrees(std::atan2(facing.x, facing.y)) + 40.0f * (Hash01(i, j, seed + 5u) - 0.5f);
+					if (r.Where == "brink" && r.Sink < 0.0f)   // (what hangs: from the edge itself, where the ground starts to fall)
+					{
+						const float top = terrain.GetHeight(at.x, at.y);
+						for (int k = 0; k < 13 && terrain.GetHeight(p.At.x, p.At.y) > top - 0.25f; ++k) p.At += facing * 0.1f;
+						if (taken(p.At.x, p.At.y)) continue;
+						p.Height = top - r.Sink * p.Scale;
+					}
+					else p.Height = terrain.GetHeight(at.x, at.y) - r.Sink * p.Scale;
+					p.Reach = r.Reach;
+					out.push_back(p);
+				}
+		}
+		return out;
+	}
+}

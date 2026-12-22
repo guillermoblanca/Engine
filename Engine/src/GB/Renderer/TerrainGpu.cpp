@@ -180,7 +180,7 @@ namespace GB
 		m_Splat = std::make_unique<TextureArray>(std::vector<const Image*>{ &splat[0], &splat[1], &splat[2], &splat[3] }, TextureEncoding::Linear, false);
 
 		const auto mapsStart = std::chrono::steady_clock::now();
-		const std::shared_ptr<const TerrainLayerTextures::Maps> maps = TerrainLayerTextures::Get(TerrainLayerTextures::Size(false), looks);
+		const std::shared_ptr<const TerrainLayerTextures::Maps> maps = TerrainLayerTextures::Get(TerrainLayerTextures::Size(false, looks), looks);
 		const double mapsMs = msSince(mapsStart);
 		// (shared: the same maps are uploaded once while any terrain draws with them)
 		static std::weak_ptr<const TerrainLayerTextures::Maps> sharedSource;

@@ -49,7 +49,20 @@ namespace GB
 		// grass as a sward of short crisp blade strokes over the soil instead of the soft streaked noise, its tiles broken (no 4 m lattice)
 		// and its height edge harder (the blades stand over a path's earth); every other kind as Standard. Its mean and macro colours are
 		// Standard's, so the far ground (the macro map) does not change.
-		enum class LookSet { Standard, CrispMeadow };
+		// Photo: CrispMeadow with the kinds given to SetPhotoLayers drawn from pictures (photographed or scanned tiles).
+		enum class LookSet { Standard, CrispMeadow, Photo };
+		// One kind of ground from pictures, both square and of Size(false, LookSet::Photo) a side: the albedo and the surface as in Maps.
+		struct PhotoLayer
+		{
+			int Kind = 0;
+			Image Albedo, Surface;
+			float TileMetres = 3.0f;
+			bool Triplanar = false, BrokenTiles = false;
+			float Contrast = 0.5f;
+		};
+		// The pictures of LookSet::Photo, for the whole process: call it once, before anything asks for that set. False (and nothing changes)
+		// when a layer's kind or size is not right, or when the set has already been asked for.
+		bool SetPhotoLayers(std::vector<PhotoLayer> layers);
 		const std::array<Look, kKinds>& Looks(LookSet set = LookSet::Standard);
 
 		// The maps of every kind at one size, in kind order:
@@ -72,6 +85,6 @@ namespace GB
 		// it is created, so they are ready before the first partition terrain wants them (and no world load waits for them).
 		void Prefetch(uint32_t size, LookSet set = LookSet::Standard);
 		// The size the terrain's maps are made at: 512, or 256 with `lowRes` (the editor's `quality minimum`).
-		inline uint32_t Size(bool lowRes) { return lowRes ? 256u : 512u; }
+		inline uint32_t Size(bool lowRes, LookSet set = LookSet::Standard) { return set == LookSet::Photo ? 1024u : lowRes ? 256u : 512u; }
 	}
 }

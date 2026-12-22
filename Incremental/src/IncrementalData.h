@@ -72,6 +72,7 @@ namespace GB::Incremental
 		std::vector<glm::vec2> Coast;  // the outline (plan)
 		float CoastWander = 1.5f;     // metres the outline wanders
 		float Cliff = 2.5f;           // metres over which a cliff coast falls into the sea
+		bool RaggedCoast = false;     // a look's (Look.h), not island.json's: the cliff coasts notched and stepped, only ever outward
 		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach
 		float SandRise = 1.1f;        // ground: metres over the sea that are still beach
 		float RockSlope = 0.3f;       // ground: 1 - normal.y from which it is bare limestone

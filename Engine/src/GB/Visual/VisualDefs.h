@@ -34,6 +34,10 @@ namespace GB
 	{
 		glm::vec3 Color{ 0.7f };          // linear albedo, multiplied with the texture
 		std::string Texture;              // a ProcTexture kind ("bark"); "" = flat colour
+		// Its maps from files ("maps": a path under the assets without its ending): <maps>_albedo.jpg, <maps>_normal.jpg and <maps>_arm.jpg
+		// (occlusion, roughness, metallic, as Poly Haven packs them); a file that is missing is left out. They take the place of Texture, on the
+		// procedural parts and on the kit pieces (shape "model") whose glTF material has this name, which then need UVs in metres. "" = none.
+		std::string Maps;
 		float UVScale = 1.0f;             // texture repeats per metre
 		float Roughness = 0.8f;
 		float Metallic = 0.0f;

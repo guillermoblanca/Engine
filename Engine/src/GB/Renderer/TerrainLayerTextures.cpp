@@ -535,6 +535,40 @@ namespace GB::TerrainLayerTextures
 		}
 	}
 
+	namespace
+	{
+		struct PhotoSet
+		{
+			std::vector<PhotoLayer> Layers;
+			std::array<Look, kKinds> Table{};
+			bool Asked = false;   // Table is made: the layers no longer change
+			std::mutex Lock;
+		};
+		PhotoSet& Photo() { static PhotoSet set; return set; }
+
+		// The mean of a picture (rgb of RGBA8), each channel through `f`.
+		template <typename F> glm::vec3 MeanOf(const Image& image, F f)
+		{
+			glm::dvec3 sum(0.0);
+			for (size_t i = 0; i < image.Pixels.size(); i += 4)
+				for (int c = 0; c < 3; ++c) sum[c] += f(static_cast<float>(image.Pixels[i + static_cast<size_t>(c)]) / 255.0f);
+			return glm::vec3(sum / static_cast<double>(std::max<size_t>(image.Pixels.size() / 4, 1)));
+		}
+	}
+
+	bool SetPhotoLayers(std::vector<PhotoLayer> layers)
+	{
+		const uint32_t size = Size(false, LookSet::Photo);
+		for (const PhotoLayer& l : layers)
+			if (l.Kind < 0 || l.Kind >= kKinds || !l.Albedo.IsValid() || !l.Surface.IsValid() || l.Albedo.Width != size || l.Albedo.Height != size || l.Surface.Width != size
+				|| l.Surface.Height != size || l.TileMetres <= 0.0f) return false;
+		PhotoSet& photo = Photo();
+		const std::lock_guard<std::mutex> lock(photo.Lock);
+		if (photo.Asked) return false;
+		photo.Layers = std::move(layers);
+		return true;
+	}
+
 	const std::array<Look, kKinds>& Looks(LookSet set)
 	{
 		// By SurfaceLayerKind. MacroColor: Terrain::PaintPartition's flat colours (their mean over its noise), for the macro map's modulation.
@@ -571,6 +605,28 @@ namespace GB::TerrainLayerTextures
 			return t;
 		}();
 		if (set == LookSet::CrispMeadow) return crisp;
+		if (set == LookSet::Photo)
+		{
+			PhotoSet& photo = Photo();
+			const std::lock_guard<std::mutex> lock(photo.Lock);
+			if (!photo.Asked)
+			{
+				photo.Table = crisp;
+				for (const PhotoLayer& l : photo.Layers)
+				{
+					Look& look = photo.Table[static_cast<size_t>(l.Kind)];   // (its macro colour stays: what the CPU paints for it far away)
+					look.Pattern = "photo";
+					look.TileMetres = l.TileMetres;
+					look.Triplanar = l.Triplanar;
+					look.BrokenTiles = l.BrokenTiles;
+					look.Flat = false;
+					look.Contrast = l.Contrast;
+					look.MeanColor = MeanOf(l.Albedo, [](float c) { return c; });
+				}
+				photo.Asked = true;
+			}
+			return photo.Table;
+		}
 		return table;
 	}
 
@@ -583,8 +639,23 @@ namespace GB::TerrainLayerTextures
 		maps.Surface.resize(kKinds);
 		std::vector<std::thread> threads;
 		threads.reserve(kKinds);
+		std::array<const PhotoLayer*, kKinds> pictures{};
+		if (set == LookSet::Photo)
+		{
+			(void)Looks(set);   // (from here on the pictures do not change)
+			for (const PhotoLayer& l : Photo().Layers)
+				if (l.Albedo.Width == size) pictures[static_cast<size_t>(l.Kind)] = &l;
+		}
 		for (int kind = 0; kind < kKinds; ++kind)
-			threads.emplace_back([&maps, kind, size, set] { MakeKind(kind, size, set, maps.Albedo[static_cast<size_t>(kind)], maps.Surface[static_cast<size_t>(kind)], maps.MeanLinear[static_cast<size_t>(kind)],
+			if (const PhotoLayer* l = pictures[static_cast<size_t>(kind)])
+			{
+				const size_t k = static_cast<size_t>(kind);
+				maps.Albedo[k] = l->Albedo;
+				maps.Surface[k] = l->Surface;
+				maps.MeanLinear[k] = MeanOf(l->Albedo, [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); });
+				maps.MeanRoughness[k] = MeanOf(l->Surface, [](float c) { return c; }).z;
+			}
+			else threads.emplace_back([&maps, kind, size, set] { MakeKind(kind, size, set, maps.Albedo[static_cast<size_t>(kind)], maps.Surface[static_cast<size_t>(kind)], maps.MeanLinear[static_cast<size_t>(kind)],
 				maps.MeanRoughness[static_cast<size_t>(kind)]); });
 		for (std::thread& t : threads) t.join();
 		return maps;
@@ -594,7 +665,7 @@ namespace GB::TerrainLayerTextures
 	{
 		std::shared_future<std::shared_ptr<const Maps>> Request(uint32_t size, LookSet set)
 		{
-			(void)Looks(LookSet::Standard); (void)Looks(LookSet::CrispMeadow);   // (their tables outlive the cache: a worker still running at exit reads them)
+			(void)Looks(LookSet::Standard); (void)Looks(LookSet::CrispMeadow); (void)Photo();   // (their tables outlive the cache: a worker still running at exit reads them)
 			static std::mutex mutex;
 			static std::map<std::pair<uint32_t, int>, std::shared_future<std::shared_ptr<const Maps>>> cache;
 			const std::lock_guard<std::mutex> lock(mutex);

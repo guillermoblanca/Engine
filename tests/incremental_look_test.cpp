@@ -1,0 +1,115 @@
+// The game's other looks (Incremental/src/Look.*): look_real.json reads and names only what exists, its decor is the same twice and stands
+// where its rule says, off the footprints and the paths, a broken file is refused whole, the ragged coast leaves the land the player walks
+// on as it was, and a material's maps survive a save. CPU only, without the pack.
+#include "IncrementalData.h"
+#include "IslandGrass.h"
+#include "IslandShape.h"
+#include "Look.h"
+#include "GB/Renderer/TerrainLayerTextures.h"
+#include "GB/Visual/VisualDefs.h"
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+
+using namespace GB::Incremental;
+
+namespace
+{
+	int s_Failures = 0;
+	void Check(bool ok, const char* what)
+	{
+		if (!ok) { ++s_Failures; std::printf("FAIL: %s\n", what); }
+	}
+}
+
+int GBTest_incremental_look(int, char**)
+{
+	const std::string dir = DefaultContentDir();
+	Content content;
+	if (const std::string e = content.Load(dir); !e.empty()) { std::printf("FAIL: the content does not load: %s\n", e.c_str()); return 1; }
+
+	Look look;
+	const std::string error = LoadLook(dir, "real", look);
+	if (!error.empty()) { std::printf("FAIL: %s\n", error.c_str()); return 1; }
+	Check(!look.Pack.empty() && !look.Rules.empty() && !look.Pieces.empty() && look.Layers.size() == 5, "look_real.json has its pack, its scatter, its decor and five layers");
+
+	// its visuals go over the game's, and every model of the decor is there
+	GB::VisualLibrary visuals;
+	Check(GB::LoadVisualsFile(dir + "/visuals_incremental.json", visuals).empty(), "the game's visuals read");
+	const std::string laid = GB::LoadVisualsFile(dir + "/" + look.Visuals, visuals);
+	if (!laid.empty()) std::printf("  %s\n", laid.c_str());
+	Check(laid.empty(), "the look's visuals read over them");
+	for (const DecorRule& r : look.Rules) if (!visuals.Models.count(r.Model)) { std::printf("  scatter: %s\n", r.Model.c_str()); Check(false, "a rule's model exists"); }
+	for (const DecorPiece& p : look.Pieces) if (!visuals.Models.count(p.Model)) { std::printf("  decor: %s\n", p.Model.c_str()); Check(false, "a piece's model exists"); }
+	Check(visuals.Materials.count("inc_wood") && visuals.Materials["inc_wood"].Maps == "realistic/tex/wood", "a material's maps are read");
+	GB::VisualLibrary again;
+	Check(GB::LoadVisuals(GB::VisualsToJson(visuals), again).empty() && again.Materials["inc_wood"].Maps == "realistic/tex/wood", "and saved");
+
+	// the ragged coast: the sea's edge moves, the land inside does not
+	const IslandGround plain = BuildIslandGround(content.Island);
+	content.Island.RaggedCoast = true;
+	const IslandGround ground = BuildIslandGround(content.Island);
+	const GB::Terrain& terrain = *ground.TerrainPtr;
+	const glm::vec2 lo = terrain.GetHeightmap().GetMin(), hi = terrain.GetHeightmap().GetMax();
+	int moved = 0;
+	float inland = 0.0f, lowered = 0.0f;
+	for (float z = lo.y + 1.0f; z < hi.y; z += 1.0f)
+		for (float x = lo.x + 1.0f; x < hi.x; x += 1.0f)
+		{
+			const float was = plain.TerrainPtr->GetHeight(x, z), is = terrain.GetHeight(x, z);
+			const float dc = CoastDistance(content.Island, WorldToPlan(x, z));
+			if (std::abs(is - was) > 0.3f) ++moved;
+			if (dc > 6.0f) inland = std::max(inland, std::abs(is - was));
+			if (PathInfluence(content.Island, WorldToPlan(x, z)) > 0.99f && dc > 0.0f) lowered = std::max(lowered, std::abs(is - was));
+		}
+	std::printf("ragged coast: %d m2 moved, inland %.3f m, on the paths %.3f m\n", moved, inland, lowered);
+	Check(moved > 200, "the cliffs' edge moves");
+	Check(inland < 0.02f, "the land 6 m in from the coast stays as it was");
+	Check(lowered < 0.05f, "the paths stay as they were");
+
+	// the decor
+	const IslandGrassGround footprints(content, terrain, content.Layout);
+	const auto taken = [&](float x, float z) { return footprints.InFootprint(x, z); };
+	const std::vector<DecorPiece> a = PlaceDecor(look, terrain, content.Island, taken), b = PlaceDecor(look, terrain, content.Island, taken);
+	std::printf("decor: %zu pieces, %zu by hand\n", a.size(), look.Pieces.size());
+	Check(a.size() > 1000 && a.size() < 12000, "a cove's worth of decor, and no more");
+	bool same = a.size() == b.size();
+	for (size_t i = 0; same && i < a.size(); ++i) same = a[i].Model == b[i].Model && a[i].At == b[i].At && a[i].Yaw == b[i].Yaw && a[i].Scale == b[i].Scale;
+	Check(same, "the same decor twice");
+	int inside = 0, onPath = 0, floating = 0;
+	for (size_t i = look.Pieces.size(); i < a.size(); ++i)
+	{
+		const DecorPiece& p = a[i];
+		inside += taken(p.At.x, p.At.y);
+		onPath += PathInfluence(content.Island, WorldToPlan(p.At.x, p.At.y)) > 0.5f;
+		floating += p.Model != "real_ivy" && p.Height > terrain.GetHeight(p.At.x, p.At.y) + 0.05f;
+	}
+	std::printf("  in a footprint %d, on a path %d, floating %d\n", inside, onPath, floating);
+	Check(inside == 0 && onPath == 0 && floating == 0, "no piece in a footprint, on a path or in the air");
+
+	// a broken look is refused, and what was there stays
+	const std::filesystem::path bad = std::filesystem::temp_directory_path() / "gb_look_test";
+	std::filesystem::create_directories(bad);
+	std::ofstream(bad / "look_bad.json") << R"({"pack": "x", "scatter": [{"model": "real_ivy", "where": "moon"}]})";
+	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 5, "an unknown place is refused");
+	Check(!LoadLook(bad.string(), "none", look).empty(), "a look that is not there is refused");
+	std::filesystem::remove_all(bad);
+
+	// the ground's pictures: only of the right size, and only before the set is asked for
+	namespace Layers = GB::TerrainLayerTextures;
+	const auto picture = [](uint32_t side, uint8_t value) { GB::Image i; i.Width = i.Height = side; i.Pixels.assign(size_t(side) * side * 4, value); return i; };
+	const uint32_t side = Layers::Size(false, Layers::LookSet::Photo);
+	std::vector<Layers::PhotoLayer> small(1), right(1);
+	small[0].Kind = right[0].Kind = 3;
+	small[0].Albedo = small[0].Surface = picture(64, 128);
+	right[0].Albedo = right[0].Surface = picture(side, 128);
+	right[0].TileMetres = 7.0f;
+	Check(!Layers::SetPhotoLayers(small), "a picture of another size is refused");
+	Check(Layers::SetPhotoLayers(right), "the right one is taken");
+	Check(Layers::Looks(Layers::LookSet::Photo)[3].TileMetres == 7.0f && Layers::Looks(Layers::LookSet::CrispMeadow)[3].TileMetres != 7.0f, "only the photo set changes");
+	Check(!Layers::SetPhotoLayers(right), "and it does not change once asked for");
+
+	std::printf(s_Failures ? "%d failures\n" : "ok\n", s_Failures);
+	return s_Failures ? 1 : 0;
+}

@@ -119,8 +119,20 @@ namespace GB::Incremental
 					beach = std::max(beach, Smooth(desc.BeachWidth * 1.5f, 0.0f, z->Outside(p)));
 					shoal = std::max(shoal, z->Shoal * Smooth(desc.BeachWidth * 6.0f, 0.0f, z->Outside(p)));
 				}
-			const float dc = CoastDistance(desc, p);
+			// (RaggedCoast: a cliff coast reaches farther out in noses and notches; the beaches and the paths keep their line)
+			const float ragged = desc.RaggedCoast ? (1.0f - beach) * (1.0f - path) : 0.0f;
+			float dc = CoastDistance(desc, p);
+			if (ragged > 0.0f) dc += ragged * std::max(1.8f - 1.4f * Bumps(p.x, p.y, 5.0f, desc.Seed + 71u) - 0.9f * Bumps(p.x, p.y, 2.0f, desc.Seed + 73u), 0.0f);
 			const float sea = desc.SeaLevel;
+			if (ragged > 0.0f && dc >= 0.0f)
+			{
+				// three uneven ledges down the sea cliff instead of one smooth curve
+				const float u = std::clamp(dc / 5.0f, 0.0f, 1.0f), k = std::floor(u * 3.0f), f = u * 3.0f - k;
+				const float stepped = std::min((k + Smooth(0.25f, 0.75f, f)) / 3.0f, 1.0f);
+				const float ledges = sea + 0.04f + (std::max(h, sea) - sea) * stepped + (1.0f - u) * 0.6f * Bumps(p.x, p.y, 1.7f, desc.Seed + 77u);
+				const float smooth = sea + 0.04f + (std::max(h, sea) - sea) * Smooth(0.0f, desc.Cliff, dc);
+				return smooth + (ledges - smooth) * ragged;
+			}
 			if (dc >= 0.0f)
 			{
 				const float width = desc.Cliff + (desc.BeachWidth - desc.Cliff) * beach;
@@ -130,7 +142,9 @@ namespace GB::Incremental
 			const float shelf = 8.0f + 22.0f * shoal;
 			// at the foot of a cliff the bed drops at once past wading depth, so the sea is the edge and nobody walks round to the closed coasts
 			const float drop = 0.25f + 0.95f * (1.0f - beach);
-			return sea + 0.04f - (sea - desc.SeaFloor) * Smooth(0.0f, shelf, -dc) - drop * Smooth(0.0f, 2.0f, -dc) + 0.12f * Bumps(p.x, p.y, 8.0f, desc.Seed + 3u);
+			// (RaggedCoast: and dark water before the map ends, so its square does not show)
+			const float abyss = desc.RaggedCoast ? 18.0f * Smooth(9.0f, 24.0f, -dc) : 0.0f;
+			return sea + 0.04f - abyss - (sea - desc.SeaFloor) * Smooth(0.0f, shelf, -dc) - drop * Smooth(0.0f, 2.0f, -dc) + 0.12f * Bumps(p.x, p.y, 8.0f, desc.Seed + 3u);
 		}
 	}
 
@@ -297,7 +311,8 @@ namespace GB::Incremental
 				const float above = ground.At(i, j) - desc.SeaLevel;
 				// the beach: low ground by the water, its upper edge wandering so the sand comes in tongues; all of the sea bed
 				const float edge = desc.SandRise * (1.0f + 0.45f * Bumps(p.x, p.y, 5.0f, desc.Seed + 11u));
-				const float s = 1.0f - Smooth(edge * 0.6f, edge, above);
+				float s = 1.0f - Smooth(edge * 0.6f, edge, above);
+				if (desc.RaggedCoast && above > -1.5f) s *= 1.0f - Smooth(0.08f, 0.2f, 1.0f - ground.GetNormal(w.x, w.y).y);   // (no sand on a wall)
 				// (the steepest of the sample and its neighbours: the rock reaches the brink of a cliff, so the meadow's blades are not smeared
 				// down its face by the splat's blend, which spans about a sample)
 				float slope = 1.0f - ground.GetNormal(w.x, w.y).y;

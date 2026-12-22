@@ -1,0 +1,39 @@
+"""Builds the pack of the realistic look (assets/realistic, not in git): python Incremental/tools/realistic/build_pack.py
+
+Needs numpy and pillow; the scanned rocks also need Blender's Python module (pip install bpy). Everything downloaded is CC0 from Poly Haven
+(polyhaven.com/license); the plants, the walls and the pergola are made here. See README.md beside this file."""
+import argparse
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--out", type=Path, default=ROOT / "assets" / "realistic")
+    ap.add_argument("--cache", type=Path, help="where the downloads are kept (default: <out>/.cache)")
+    ap.add_argument("--only", default="textures,plants,props,scans", help="the steps to run")
+    args = ap.parse_args()
+    steps = set(args.only.split(","))
+    tex, models = args.out / "tex", args.out / "models"
+    cache = args.cache or args.out / ".cache"
+    for d in (tex, models, cache): d.mkdir(parents=True, exist_ok=True)
+    import plants, props, scans, textures
+    start = time.time()
+
+    def say(what): print(f"[{time.time() - start:5.1f} s] {what}", flush=True)
+    if "textures" in steps:
+        textures.download(cache, tex)
+        say("textures, sky and scans ready")
+    if "plants" in steps:
+        plants.cards(tex)
+        say(f"plants (triangles): {plants.models(models, '../tex')}")
+    if "props" in steps: say(f"props (triangles): {props.build(ROOT / 'assets' / 'models' / 'incremental', models, '../tex')}")
+    if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")
+
+
+if __name__ == "__main__": main()

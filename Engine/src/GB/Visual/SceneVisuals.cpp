@@ -26,6 +26,33 @@ namespace GB
 		return it->second->IsValid() ? it->second.get() : nullptr;
 	}
 
+	const Texture2D* VisualCache::FileTexture(const std::string& path, TextureEncoding encoding) const
+	{
+		const std::string file = ResolveAssetPath(path, AssetDir);
+		auto it = m_Textures.find(file);
+		if (it == m_Textures.end())
+		{
+			std::unique_ptr<Texture2D> texture;
+			if (std::filesystem::exists(file))
+				if (const Image img = Image::Load(file, false); img.IsValid()) texture = std::make_unique<Texture2D>(img, encoding);   // (row 0 at v = 0, as a glTF's)
+			if (!texture) GB_CORE_WARN("visuals: the map '{}' could not be loaded", file);
+			it = m_Textures.emplace(file, std::move(texture)).first;
+		}
+		return it->second && it->second->IsValid() ? it->second.get() : nullptr;
+	}
+
+	void VisualCache::ApplyMaps(const VisualMaterial& v, Material& m) const
+	{
+		if (v.Maps.empty()) return;
+		m.AlbedoMap = FileTexture(v.Maps + "_albedo.jpg", TextureEncoding::SRGB);
+		m.NormalMap = FileTexture(v.Maps + "_normal.jpg", TextureEncoding::Linear);
+		m.MetallicRoughnessMap = m.OcclusionMap = FileTexture(v.Maps + "_arm.jpg", TextureEncoding::Linear);
+		m.HeightMap = nullptr;
+		m.HeightScale = m.CavityStrength = 0.0f;
+		if (m.MetallicRoughnessMap) m.Metallic = 1.0f;   // (a factor: the map says how much)
+		m.UVScale = v.UVScale;
+	}
+
 	Material VisualCache::MaterialFor(const std::string& id) const
 	{
 		Material m;
@@ -45,6 +72,7 @@ namespace GB
 		if (v.SeasonTint > 0.0f) m.Albedo *= SeasonTint(Foliage, v.SeasonTint);
 		m.DoubleSided = v.DoubleSided;
 		m.Pushable = v.Push;
+		ApplyMaps(v, m);
 		m.Alpha = v.Surface == "translucent" ? AlphaMode::Blend : v.Surface == "cutout" ? AlphaMode::Mask : AlphaMode::Opaque;
 		ApplyMaterialLayers(v.Layers, m);
 		return m;
@@ -207,6 +235,7 @@ namespace GB
 					else if (const auto named = s.Material.empty() ? m_Library.Materials.end() : m_Library.Materials.find(s.Material); named != m_Library.Materials.end())
 					{
 						ApplyKitSurface(named->second, Foliage, s.MinY, s.MaxY, mat);
+						if (!named->second.Maps.empty()) { mat.Albedo *= named->second.Color; ApplyMaps(named->second, mat); }
 					}
 					if (layers) ApplyMaterialLayers(*layers, mat);
 					k.Materials.push_back(mat);

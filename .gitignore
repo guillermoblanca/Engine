@@ -42,3 +42,6 @@ __pycache__/
 referencias/
 
 qa_artifacts/
+
+# the pack of the realistic look (Incremental/tools/realistic/build_pack.py makes it)
+/assets/realistic/
