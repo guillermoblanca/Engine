@@ -232,7 +232,8 @@ HB = -1.5   # the body's centre in x
 MODELS = {
     "inc_house_ruin": M("F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam and a straw bed inside.", [
         P("Back Wall", "box", "inc_limestone", (HB, 0.8, -3.0), (8.0, 1.6, 0.5)),
-        P("Left Wall", "box", "inc_limestone", (HB - 3.75, 0.6, 0.0), (0.5, 1.2, 6.5)),
+        P("Gable Stub", "box", "inc_limestone", (HB - 1.6, 2.2, -3.0), (3.6, 1.2, 0.5)),
+        P("Left Wall", "box", "inc_limestone", (HB - 3.75, 1.1, 0.0), (0.5, 2.2, 6.5)),
         P("Right Wall", "box", "inc_limestone", (HB + 3.75, 0.35, -1.1), (0.5, 0.7, 4.3)),
         P("Front Wall", "box", "inc_limestone", (HB - 2.2, 0.7, 3.0), (3.6, 1.4, 0.5)),
         P("Front Stub", "box", "inc_limestone", (HB + 2.9, 0.3, 3.0), (1.6, 0.6, 0.5)),
@@ -252,10 +253,10 @@ MODELS = {
         P("Door", "box", "inc_shutter", (HB + 0.65, 1.0, 3.1), (1.1, 2.0, 0.08)),
     ]),
     "inc_house_roof_planks": M("F1: a roof of planks on a ridge beam with loose tiles laid on it.", [
-        P("Slope", "box", "inc_wood", (HB, 3.25, -1.75), (8.6, 0.12, 3.9), (24, 0, 0)),
-        P("Slope Front", "box", "inc_wood", (HB, 3.25, 1.75), (8.6, 0.12, 3.9), (-24, 0, 0)),
-        P("Ridge", "cylinder", "inc_pine_bark", (HB - 4.3, 4.05, 0.0), (0.2, 8.6, 0.2), (0, 0, -90), sides=6),
-        P("Loose Tile", "box", "inc_terracotta", (HB, 3.45, 1.4), (0.5, 0.06, 0.4), (-24, 0, 0), count=5, layout="scatter", radius=2.6),
+        P("Slope", "box", "inc_wood", (HB, 3.35, -1.75), (8.6, 0.12, 3.9), (-24, 0, 0)),
+        P("Slope Front", "box", "inc_wood", (HB, 3.35, 1.75), (8.6, 0.12, 3.9), (24, 0, 0)),
+        P("Ridge", "cylinder", "inc_pine_bark", (HB - 4.3, 4.15, 0.0), (0.2, 8.6, 0.2), (0, 0, -90), sides=6),
+        P("Loose Tile", "box", "inc_terracotta", (HB, 3.3, 1.9), (0.5, 0.06, 0.4), (24, 0, 0), count=5, layout="scatter", radius=2.6),
     ]),
     "inc_house_walls_stone": M("F2: whitewashed stone walls of 2.8 m, the door and two blue shutters.", [
         P("Back", "box", "inc_lime", (HB, 1.4, -3.0), (8.0, 2.8, 0.5)),
@@ -268,16 +269,16 @@ MODELS = {
         P("Shutter", "box", "inc_shutter", (HB - 2.4, 1.6, 3.28), (0.9, 1.0, 0.06), count=2, layout="row", spacing=2.6),
     ]),
     "inc_house_roof_tiles": M("F2: a roof of barrel tiles over the stone walls.", [
-        P("Slope", "box", "inc_terracotta", (HB, 3.45, -1.75), (8.8, 0.16, 3.95), (24, 0, 0)),
-        P("Slope Front", "box", "inc_terracotta", (HB, 3.45, 1.75), (8.8, 0.16, 3.95), (-24, 0, 0)),
-        P("Ridge", "box", "inc_terracotta", (HB, 4.27, 0.0), (8.9, 0.22, 0.32)),
+        P("Slope", "box", "inc_terracotta", (HB, 3.6, -1.75), (8.8, 0.16, 3.95), (-24, 0, 0)),
+        P("Slope Front", "box", "inc_terracotta", (HB, 3.6, 1.75), (8.8, 0.16, 3.95), (24, 0, 0)),
+        P("Ridge", "box", "inc_terracotta", (HB, 4.42, 0.0), (8.9, 0.22, 0.32)),
     ]),
     "inc_house_chimney": M("F2: the kitchen's chimney on the west gable, its cap, a curl of smoke breathing over it.", [
         P("Stack", "box", "inc_limestone", (HB - 3.2, 2.7, -1.0), (0.8, 5.4, 0.8)),
         P("Cap", "box", "inc_terracotta", (HB - 3.2, 5.5, -1.0), (1.0, 0.18, 1.0)),
     ]),
     "inc_house_smoke": M("the chimney's smoke: a pale puff that breathes (its pivot at its foot).", [
-        P("Puff", "blob", "inc_lime", (0, 0.45, 0), (0.7, 0.9, 0.7), detail=1, rough=0.3),
+        P("Puff", "blob", "inc_lime", (0, 0.3, 0), (0.45, 0.6, 0.45), detail=1, rough=0.3),
     ]),
     "inc_house_annex": M("F3: the big shed against the east wall: four posts, a lean-to roof of planks, a back of boards; a weathervane on the ridge.", [
         P("Post", "box", "inc_pine_bark", (4.6, 1.3, -2.8), (0.22, 2.6, 0.22), count=2, layout="row", spacing=2.6),
@@ -350,7 +351,7 @@ SMOKE = {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}
 HOUSE_F2 = [part("inc_house_walls_stone"), part("inc_house_roof_tiles"), part("inc_house_chimney"), part("inc_house_smoke", (HB - 3.2, 5.6, -1.0), motion=SMOKE)]
 UP = (0, 2.3, 0)   # F5: the roof and the chimney go up a floor
 ELEMENTS = {
-    "house_f0": E("building", [12.0, 10.0], 1.6, [part("inc_house_ruin")], obstacle=3.5, big=True,
+    "house_f0": E("building", [12.0, 10.0], 2.8, [part("inc_house_ruin")], obstacle=3.5, big=True,
                   note="the player's house in ruins (economia-progresion-v3 7.1 F0), seen from the start: rebuilt in phases on the same plot"),
     "house_f1": E("building", [12.0, 10.0], 4.1, [part("inc_house_walls_patched"), part("inc_house_roof_planks")], obstacle=3.5, big=True, site=True,
                   note="F1 the roof: planks and loose tiles, a new door"),
@@ -437,7 +438,7 @@ LAYOUT_V3 = [
     ("dirt_patch", "casa", 1.0, 32.0, 0, 0.8),
     ("barrels", "casa", 4.4, 38.6, 0, 1.0), ("crates", "casa", -2.4, 40.4, 0, 1.0), ("wheelbarrow", "casa", 1.6, 27.4, 30, 1.0),
     ("log_stack", "casa", -19.4, 25.6, 90, 0.8),
-    ("stone_wall", "casa", -4.0, 24.5, 0, 1.0), ("stone_wall", "casa", -14.0, 24.5, 0, 1.0), ("stone_wall", "casa", 3.0, 24.5, 0, 1.0),
+    ("stone_wall", "casa", 4.0, 24.5, 0, 1.0), ("stone_wall", "casa", -21.0, 30.0, 90, 1.0),   # (off the line from the sand to the ruin)
     # 3 the quarry (east): boulders, the shed, the paving, rails and a cart, the face of rocks on the north and east, the mouth of T3 by
     # its south wall
     ("stone_rock", "cantera", 44.0, 28.0, 20, 1.0), ("stone_rock", "cantera", 48.5, 24.0, 70, 1.1), ("stone_rock", "cantera", 38.0, 29.0, 0, 0.9),

@@ -1284,7 +1284,8 @@
         "note": "F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam and a straw bed inside.",
         "parts": [
           {"name": "Back Wall", "shape": "box", "pos": [-1.5, 0.8, -3.0], "size": [8.0, 1.6, 0.5], "material": "inc_limestone"},
-          {"name": "Left Wall", "shape": "box", "pos": [-5.25, 0.6, 0.0], "size": [0.5, 1.2, 6.5], "material": "inc_limestone"},
+          {"name": "Gable Stub", "shape": "box", "pos": [-3.1, 2.2, -3.0], "size": [3.6, 1.2, 0.5], "material": "inc_limestone"},
+          {"name": "Left Wall", "shape": "box", "pos": [-5.25, 1.1, 0.0], "size": [0.5, 2.2, 6.5], "material": "inc_limestone"},
           {"name": "Right Wall", "shape": "box", "pos": [2.25, 0.35, -1.1], "size": [0.5, 0.7, 4.3], "material": "inc_limestone"},
           {"name": "Front Wall", "shape": "box", "pos": [-3.7, 0.7, 3.0], "size": [3.6, 1.4, 0.5], "material": "inc_limestone"},
           {"name": "Front Stub", "shape": "box", "pos": [1.4, 0.3, 3.0], "size": [1.6, 0.6, 0.5], "material": "inc_limestone"},
@@ -1310,10 +1311,10 @@
       "inc_house_roof_planks": {
         "note": "F1: a roof of planks on a ridge beam with loose tiles laid on it.",
         "parts": [
-          {"name": "Slope", "shape": "box", "pos": [-1.5, 3.25, -1.75], "rot": [24, 0, 0], "size": [8.6, 0.12, 3.9], "material": "inc_wood"},
-          {"name": "Slope Front", "shape": "box", "pos": [-1.5, 3.25, 1.75], "rot": [-24, 0, 0], "size": [8.6, 0.12, 3.9], "material": "inc_wood"},
-          {"name": "Ridge", "shape": "cylinder", "pos": [-5.8, 4.05, 0.0], "rot": [0, 0, -90], "size": [0.2, 8.6, 0.2], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Loose Tile", "shape": "box", "pos": [-1.5, 3.45, 1.4], "rot": [-24, 0, 0], "size": [0.5, 0.06, 0.4], "material": "inc_terracotta", "count": 5, "layout": "scatter", "radius": 2.6}
+          {"name": "Slope", "shape": "box", "pos": [-1.5, 3.35, -1.75], "rot": [-24, 0, 0], "size": [8.6, 0.12, 3.9], "material": "inc_wood"},
+          {"name": "Slope Front", "shape": "box", "pos": [-1.5, 3.35, 1.75], "rot": [24, 0, 0], "size": [8.6, 0.12, 3.9], "material": "inc_wood"},
+          {"name": "Ridge", "shape": "cylinder", "pos": [-5.8, 4.15, 0.0], "rot": [0, 0, -90], "size": [0.2, 8.6, 0.2], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Loose Tile", "shape": "box", "pos": [-1.5, 3.3, 1.9], "rot": [24, 0, 0], "size": [0.5, 0.06, 0.4], "material": "inc_terracotta", "count": 5, "layout": "scatter", "radius": 2.6}
         ]
       },
       "inc_house_walls_stone": {
@@ -1332,9 +1333,9 @@
       "inc_house_roof_tiles": {
         "note": "F2: a roof of barrel tiles over the stone walls.",
         "parts": [
-          {"name": "Slope", "shape": "box", "pos": [-1.5, 3.45, -1.75], "rot": [24, 0, 0], "size": [8.8, 0.16, 3.95], "material": "inc_terracotta"},
-          {"name": "Slope Front", "shape": "box", "pos": [-1.5, 3.45, 1.75], "rot": [-24, 0, 0], "size": [8.8, 0.16, 3.95], "material": "inc_terracotta"},
-          {"name": "Ridge", "shape": "box", "pos": [-1.5, 4.27, 0.0], "size": [8.9, 0.22, 0.32], "material": "inc_terracotta"}
+          {"name": "Slope", "shape": "box", "pos": [-1.5, 3.6, -1.75], "rot": [-24, 0, 0], "size": [8.8, 0.16, 3.95], "material": "inc_terracotta"},
+          {"name": "Slope Front", "shape": "box", "pos": [-1.5, 3.6, 1.75], "rot": [24, 0, 0], "size": [8.8, 0.16, 3.95], "material": "inc_terracotta"},
+          {"name": "Ridge", "shape": "box", "pos": [-1.5, 4.42, 0.0], "size": [8.9, 0.22, 0.32], "material": "inc_terracotta"}
         ]
       },
       "inc_house_chimney": {
@@ -1347,7 +1348,7 @@
       "inc_house_smoke": {
         "note": "the chimney's smoke: a pale puff that breathes (its pivot at its foot).",
         "parts": [
-          {"name": "Puff", "shape": "blob", "pos": [0, 0.45, 0], "size": [0.7, 0.9, 0.7], "material": "inc_lime", "detail": 1, "rough": 0.3}
+          {"name": "Puff", "shape": "blob", "pos": [0, 0.3, 0], "size": [0.45, 0.6, 0.45], "material": "inc_lime", "detail": 1, "rough": 0.3}
         ]
       },
       "inc_house_annex": {

@@ -401,7 +401,7 @@
     "boat": {"kind": "prop", "footprint": [1.1, 3.5], "height": 0.7, "obstacle": 1.0, "note": "the boat the player came in, beached in the cove", "parts": [
       {"model": "inc_boat"}
     ]},
-    "house_f0": {"kind": "building", "footprint": [12.0, 10.0], "height": 1.6, "obstacle": 3.5, "big": true, "note": "the player's house in ruins (economia-progresion-v3 7.1 F0), seen from the start: rebuilt in phases on the same plot", "parts": [
+    "house_f0": {"kind": "building", "footprint": [12.0, 10.0], "height": 2.8, "obstacle": 3.5, "big": true, "note": "the player's house in ruins (economia-progresion-v3 7.1 F0), seen from the start: rebuilt in phases on the same plot", "parts": [
       {"model": "inc_house_ruin"}
     ]},
     "house_f1": {"kind": "building", "footprint": [12.0, 10.0], "height": 4.1, "site": true, "obstacle": 3.5, "big": true, "note": "F1 the roof: planks and loose tiles, a new door", "parts": [
