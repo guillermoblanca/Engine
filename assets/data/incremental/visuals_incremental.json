@@ -99,51 +99,51 @@
         ]
       },
       "inc_bot_porter": {
-        "note": "the porter automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (blue: takes the logs). The art lead makes the real one later.",
+        "note": "the porter automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; blue: a flat cap and a wicker back-basket on leather straps, the load drawn in its mouth. Its right arm is inc_bot_porter_arm.",
         "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_shutter", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_shutter"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_shutter", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter.glb"}
+        ]
+      },
+      "inc_bot_porter_arm": {
+        "note": "the porter automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
         ]
       },
       "inc_bot_mason": {
-        "note": "the mason automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (white: strikes the quarry's rock). The art lead makes the real one later.",
+        "note": "the mason automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; white: a round limestone cap, an apron and an iron sledge on its shoulder. Its right arm is inc_bot_mason_arm.",
         "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_lime", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_lime"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_lime", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason.glb"}
+        ]
+      },
+      "inc_bot_mason_arm": {
+        "note": "the mason automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason_arm.glb"}
         ]
       },
       "inc_bot_sawyer": {
-        "note": "the sawyer automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (magenta: saws at the bench). The art lead makes the real one later.",
+        "note": "the sawyer automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; magenta: a cocked beret and a frame saw in its hand. Its right arm is inc_bot_sawyer_arm.",
         "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_bougainvillea", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_bougainvillea"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_bougainvillea", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_sawyer.glb"}
+        ]
+      },
+      "inc_bot_sawyer_arm": {
+        "note": "the sawyer automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_sawyer_arm.glb"}
         ]
       },
       "inc_bot_feller": {
-        "note": "the feller automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (green: fells the pines). The art lead makes the real one later.",
+        "note": "the feller automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; green: a pointed hood, a belt and a felling axe on its shoulder. Its right arm is inc_bot_feller_arm.",
         "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_verdigris", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_verdigris"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_verdigris", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller.glb"}
+        ]
+      },
+      "inc_bot_feller_arm": {
+        "note": "the feller automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller_arm.glb"}
         ]
       },
       "inc_planer": {
@@ -153,11 +153,9 @@
         ]
       },
       "inc_hand_saw": {
-        "note": "a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.",
+        "note": "a panel hand saw (Blender model, inctools.py): a closed wooden grip round the fist, a tapering bright blade, its teeth toward -X; the handle along +Y from the origin, y 0.22 in the fist.",
         "parts": [
-          {"name": "Grip", "shape": "box", "pos": [0, 0.06, 0.02], "size": [0.05, 0.14, 0.12], "material": "inc_wood"},
-          {"name": "Blade", "shape": "box", "pos": [0, 0.42, -0.01], "size": [0.01, 0.62, 0.11], "material": "inc_tin"},
-          {"name": "Teeth", "shape": "box", "pos": [0, 0.42, -0.07], "size": [0.012, 0.62, 0.02], "material": "inc_iron"}
+          {"name": "Hand Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_hand_saw.glb"}
         ]
       },
       "inc_chute_hopper": {
@@ -1084,11 +1082,21 @@
         ]
       },
       "inc_pick": {
-        "note": "iron pick (3.6): handle and a curved head of two cones.",
+        "note": "a miner's pick (Blender model, inctools.py): the handle along +Y from the origin, a curved iron head, its long point toward -X and its chisel toward +X.",
         "parts": [
-          {"name": "Handle", "shape": "cylinder", "size": [0.045, 0.75, 0.04], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Head", "shape": "cylinder", "pos": [0, 0.68, 0], "rot": [0, 0, -100], "size": [0.06, 0.26, 0.0], "material": "inc_iron", "sides": 6},
-          {"name": "Head Other", "shape": "cylinder", "pos": [0, 0.68, 0], "rot": [0, 0, 100], "size": [0.06, 0.26, 0.0], "material": "inc_iron", "sides": 6}
+          {"name": "Pick", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_pick.glb"}
+        ]
+      },
+      "inc_axe": {
+        "note": "a felling axe (Blender model, inctools.py): a curved light-wood handle with a knob along +Y from the origin (y 0.22 in the fist), a broad iron head with a bright honed edge toward -X; the profile faces +-Z, toward the first-person camera.",
+        "parts": [
+          {"name": "Axe", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_axe.glb"}
+        ]
+      },
+      "inc_crosscut_saw": {
+        "note": "the big two-man crosscut saw, tronzadera (Blender model, inctools.py): a grip along +Y from the origin, a long bellied blade with big teeth toward -X, a cross handle at the far end.",
+        "parts": [
+          {"name": "Crosscut Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_crosscut_saw.glb"}
         ]
       },
       "inc_shovel": {

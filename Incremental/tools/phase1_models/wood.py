@@ -1,6 +1,9 @@
 # Islet and the wood age (diseno-elementos.md 3.1-3.5, in order of appearance): nodes, piles, the two benches, the wood machines, the shed.
 from common import P, M, K, part, E, wheel_parts
 
+# the automatons' right shoulder (Incremental/tools/blender/incbot.py SHOULDER): the pivot of their arm models
+SHOULDER = (-0.27, 0.68, 0.0)
+
 MODELS = {
     "inc_pine": M("stone pine (pino pinonero, Blender model): a leaning bowed trunk with faceted bark, three branches opening under a flat umbrella crown of faceted lumps in shades of the crown green. Footprint 1x1 m, origin at the base.", [
         K("Pine", "inc_pine", "inc_pine_crown"),
@@ -38,13 +41,35 @@ MODELS = {
         P("Arm", "box", "inc_wood", (0, 0.72, 0.2), (0.08, 0.08, 0.42), count=2, layout="row", spacing=0.64),
         P("Key", "box", "inc_copper", (0, 0.85, -0.32), (0.04, 0.18, 0.14)),
     ]),
+    "inc_bot_porter": M("the porter automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; blue: a flat cap and a wicker back-basket on leather straps, the load drawn in its mouth. Its right arm is inc_bot_porter_arm.", [
+        K("Bot", "inc_bot_porter", "inc_wood"),
+    ]),
+    "inc_bot_porter_arm": M("the porter automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.", [
+        K("Arm", "inc_bot_porter_arm", "inc_wood"),
+    ]),
+    "inc_bot_mason": M("the mason automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; white: a round limestone cap, an apron and an iron sledge on its shoulder. Its right arm is inc_bot_mason_arm.", [
+        K("Bot", "inc_bot_mason", "inc_wood"),
+    ]),
+    "inc_bot_mason_arm": M("the mason automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.", [
+        K("Arm", "inc_bot_mason_arm", "inc_wood"),
+    ]),
+    "inc_bot_sawyer": M("the sawyer automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; magenta: a cocked beret and a frame saw in its hand. Its right arm is inc_bot_sawyer_arm.", [
+        K("Bot", "inc_bot_sawyer", "inc_wood"),
+    ]),
+    "inc_bot_sawyer_arm": M("the sawyer automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.", [
+        K("Arm", "inc_bot_sawyer_arm", "inc_wood"),
+    ]),
+    "inc_bot_feller": M("the feller automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; green: a pointed hood, a belt and a felling axe on its shoulder. Its right arm is inc_bot_feller_arm.", [
+        K("Bot", "inc_bot_feller", "inc_wood"),
+    ]),
+    "inc_bot_feller_arm": M("the feller automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.", [
+        K("Arm", "inc_bot_feller_arm", "inc_wood"),
+    ]),
     "inc_planer": M("a planing bench, 2.4 m (Blender model): a long thick top on four squared legs with stretchers, a stop block, a plank half planed, a wooden plane and curls of shavings.", [
         K("Planer", "inc_planer", "inc_wood"),
     ]),
-    "inc_hand_saw": M("a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.", [
-        P("Grip", "box", "inc_wood", (0, 0.06, 0.02), (0.05, 0.14, 0.12)),
-        P("Blade", "box", "inc_tin", (0, 0.42, -0.01), (0.01, 0.62, 0.11)),
-        P("Teeth", "box", "inc_iron", (0, 0.42, -0.07), (0.012, 0.62, 0.02)),
+    "inc_hand_saw": M("a panel hand saw (Blender model, inctools.py): a closed wooden grip round the fist, a tapering bright blade, its teeth toward -X; the handle along +Y from the origin, y 0.22 in the fist.", [
+        K("Hand Saw", "inc_hand_saw", "inc_wood"),
     ]),
     "inc_chute_hopper": M("the log chute's mouth (Blender model): a slanted trough of boards closed at its high end on a log trestle at the shelf, open toward the cove (local -Z), a log waiting in it, a sign.", [
         K("Chute", "inc_chute_hopper", "inc_wood"),
@@ -155,6 +180,10 @@ ELEMENTS = {
     "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
     "planer": E("station", [2.4, 0.9], 1.1, [part("inc_planer")], obstacle=0.7, note="the planer of the mill: a long bench where planks are planed (hands.json recipes)"),
     "tool_hand_saw": E("tool", [0.2, 0.7], 0.15, [part("inc_hand_saw")], note="the hand saw, held: a wooden grip and a toothed blade"),
+    "bot_porter": E("prop", [0.7, 0.7], 1.2, [part("inc_bot_porter"), part("inc_bot_porter_arm", SHOULDER)], note="the porter automaton (economy.json bots): drawn where the game moves it, blue: takes the logs"),
+    "bot_mason": E("prop", [0.7, 0.7], 1.2, [part("inc_bot_mason"), part("inc_bot_mason_arm", SHOULDER)], note="the mason automaton (economy.json bots): drawn where the game moves it, white: strikes the quarry's rock"),
+    "bot_sawyer": E("prop", [0.7, 0.7], 1.2, [part("inc_bot_sawyer"), part("inc_bot_sawyer_arm", SHOULDER)], note="the sawyer automaton (economy.json bots): drawn where the game moves it, magenta: saws at the bench"),
+    "bot_feller": E("prop", [0.7, 0.7], 1.2, [part("inc_bot_feller"), part("inc_bot_feller_arm", SHOULDER)], note="the feller automaton (economy.json bots): drawn where the game moves it, green: fells the pines"),
     "helper_bot": E("prop", [0.7, 0.7], 1.2, [part("inc_helper_bot")], note="a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it"),
     "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),
     "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),
