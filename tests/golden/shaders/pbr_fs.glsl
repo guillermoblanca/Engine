@@ -58,6 +58,8 @@ const uint FLAG_FOLIAGE_NORMALS = 1u;
 const uint FLAG_ALPHA_TO_COVERAGE = 2u;
 const uint FLAG_DOUBLE_SIDED = 4u;
 const uint FLAG_PUSH = 8u;
+const uint FLAG_SCATTER = 16u;
+const uint FLAG_SCATTER_TURN = 32u;
 const uint LAYER_GRAIN = 1u;
 const uint LAYER_MOSS = 2u;
 const uint LAYER_SAND = 4u;
@@ -261,6 +263,61 @@ float PNoise3(vec3 p)
 	           mix(mix(PHash3(i + vec3(0, 0, 1)), PHash3(i + vec3(1, 0, 1)), f.x), mix(PHash3(i + vec3(0, 1, 1)), PHash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 float FBM3(vec3 p) { return PNoise3(p) * 0.55 + PNoise3(p * 2.07 + 3.1) * 0.3 + PNoise3(p * 4.3 + 7.7) * 0.15; }
+struct ScatterTaps { vec2 Uv[3]; vec2 Dx[3]; vec2 Dy[3]; vec2 Turn[3]; vec3 W; };
+vec3 ScatterHash(ivec2 v)
+{
+	uvec3 h = uvec3(uint(v.x) * 1597334673u ^ uint(v.y) * 3812015801u) * uvec3(1u, 2654435769u, 2246822519u);
+	h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+	return vec3(h & 0xffffffu) / 16777216.0;
+}
+ScatterTaps ScatterAt(vec2 uv, vec2 dx, vec2 dy, bool turned)
+{
+	const float size = 1.7;   // hexagons of about 0.6 of the tile: large enough for a crack or a stone to stay whole in one
+	const mat2 skew = mat2(1.0, 0.0, -0.57735027, 1.15470054), back = mat2(1.0, 0.0, 0.5, 0.8660254);
+	vec2 s = skew * (uv * size), base = floor(s), f = s - base;
+	float z = 1.0 - f.x - f.y;
+	vec2 corner[3];
+	ScatterTaps t;
+	if (z > 0.0) { t.W = vec3(z, f.y, f.x); corner = vec2[3](base, base + vec2(0.0, 1.0), base + vec2(1.0, 0.0)); }
+	else { t.W = vec3(-z, 1.0 - f.y, 1.0 - f.x); corner = vec2[3](base + 1.0, base + vec2(1.0, 0.0), base + vec2(0.0, 1.0)); }
+	for (int i = 0; i < 3; ++i)
+	{
+		vec3 h = ScatterHash(ivec2(corner[i]));
+		vec2 middle = back * corner[i] / size;
+		float a = turned ? h.z * 6.2831853 : 0.0;
+		t.Turn[i] = vec2(cos(a), sin(a));
+		mat2 r = mat2(t.Turn[i].x, t.Turn[i].y, -t.Turn[i].y, t.Turn[i].x);
+		t.Uv[i] = r * (uv - middle) + middle + h.xy;
+		t.Dx[i] = r * dx;
+		t.Dy[i] = r * dy;
+	}
+	return t;
+}
+vec4 ScatterAlbedo(sampler2D map, inout ScatterTaps t)
+{
+	vec4 c[3];
+	for (int i = 0; i < 3; ++i) c[i] = textureGrad(map, t.Uv[i], t.Dx[i], t.Dy[i]);
+	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+	vec3 lum = vec3(dot(c[0].rgb, luma), dot(c[1].rgb, luma), dot(c[2].rgb, luma));
+	t.W = pow(t.W, vec3(7.0)) * mix(vec3(1.0), lum / max(max(lum.x, max(lum.y, lum.z)), 1e-3), 0.6);   // (every other map uses these weights: they stay one surface)
+	t.W /= t.W.x + t.W.y + t.W.z;
+	return c[0] * t.W.x + c[1] * t.W.y + c[2] * t.W.z;
+}
+vec4 ScatterMap(sampler2D map, ScatterTaps t)
+{
+	return textureGrad(map, t.Uv[0], t.Dx[0], t.Dy[0]) * t.W.x + textureGrad(map, t.Uv[1], t.Dx[1], t.Dy[1]) * t.W.y + textureGrad(map, t.Uv[2], t.Dx[2], t.Dy[2]) * t.W.z;
+}
+vec3 ScatterNormal(sampler2D map, ScatterTaps t)   // its slopes, turned back with their piece
+{
+	vec2 slope = vec2(0.0);
+	for (int i = 0; i < 3; ++i)
+	{
+		vec3 n = textureGrad(map, t.Uv[i], t.Dx[i], t.Dy[i]).xyz * 2.0 - 1.0;
+		vec2 d = n.xy / max(n.z, 0.05), r = t.Turn[i];
+		slope += t.W[i] * vec2(dot(d, r), dot(d, vec2(-r.y, r.x)));
+	}
+	return normalize(vec3(slope, 1.0));
+}
 #ifdef GB_FOLIAGE
 float FHash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float FNoise2(vec2 p)
@@ -619,9 +676,17 @@ void main()
 	}
 #endif
 
+	bool scattered = HasFlag(FLAG_SCATTER);
+	ScatterTaps taps;
+	vec4 scatteredAlbedo = vec4(1.0);
+	if (scattered)
+	{
+		taps = ScatterAt(vUV, dFdx(vUV), dFdy(vUV), HasFlag(FLAG_SCATTER_TURN));
+		scatteredAlbedo = ScatterAlbedo(uAlbedoMap, taps);
+	}
 	if (HasTex(TEX_NORMAL))
 	{
-		vec3 tn = texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
+		vec3 tn = scattered ? ScatterNormal(uNormalMap, taps) : texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
 		tn.xy *= MATERIAL.Uv.zw;
 		tn.xy *= MATERIAL.Uv.y;
 		vec3 T = normalize(vTangent.xyz - N * dot(N, vTangent.xyz));
@@ -633,7 +698,7 @@ void main()
 	float alpha = MATERIAL.BaseColor.a;
 	if (HasTex(TEX_ALBEDO))
 	{
-		vec4 t = texture(uAlbedoMap, vUV);
+		vec4 t = scattered ? scatteredAlbedo : texture(uAlbedoMap, vUV);
 		albedo *= t.rgb;
 		alpha *= t.a;
 #ifdef GB_FOLIAGE
@@ -727,8 +792,9 @@ void main()
 		albedo *= mix(1.0, 0.55, puddle);
 	}
 	float ao = MATERIAL.Surface.z;
+	vec3 orm = !HasTex(TEX_MR) ? vec3(1.0) : scattered ? ScatterMap(uMRMap, taps).rgb : texture(uMRMap, vUV).rgb;
 	if (HasTex(TEX_OCCLUSION))
-		ao *= mix(1.0, texture(uOcclusionMap, vUV).r, MATERIAL.Surface.w);
+		ao *= mix(1.0, scattered && HasTex(TEX_MR) ? orm.r : texture(uOcclusionMap, vUV).r, MATERIAL.Surface.w);
 	if (HasTex(TEX_HEIGHT_MAP))
 	{
 		float h = texture(uHeightMap, vUV).r;
@@ -738,9 +804,8 @@ void main()
 	float roughness = MATERIAL.Surface.y;
 	if (HasTex(TEX_MR))
 	{
-		vec3 mr = texture(uMRMap, vUV).rgb;
-		roughness *= mr.g;
-		metallic *= mr.b;
+		roughness *= orm.g;
+		metallic *= orm.b;
 	}
 #ifdef GB_TERRAIN_LAYERS
 	roughness = terrainLayers.Roughness;

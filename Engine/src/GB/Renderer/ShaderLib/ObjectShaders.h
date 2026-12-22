@@ -188,6 +188,7 @@ vec3 ShadeSpecScaled(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, vec3 F0
 #include "lib/shadow"
 
 #include "lib/noise_pbr"
+#include "lib/scatter"
 #ifdef GB_FOLIAGE
 #include "lib/foliage"
 #endif
@@ -281,9 +282,17 @@ void main()
 	}
 #endif
 
+	bool scattered = HasFlag(FLAG_SCATTER);
+	ScatterTaps taps;
+	vec4 scatteredAlbedo = vec4(1.0);
+	if (scattered)
+	{
+		taps = ScatterAt(vUV, dFdx(vUV), dFdy(vUV), HasFlag(FLAG_SCATTER_TURN));
+		scatteredAlbedo = ScatterAlbedo(uAlbedoMap, taps);
+	}
 	if (HasTex(TEX_NORMAL))
 	{
-		vec3 tn = texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
+		vec3 tn = scattered ? ScatterNormal(uNormalMap, taps) : texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
 		tn.xy *= MATERIAL.Uv.zw;
 		tn.xy *= MATERIAL.Uv.y;
 		vec3 T = normalize(vTangent.xyz - N * dot(N, vTangent.xyz));
@@ -295,7 +304,7 @@ void main()
 	float alpha = MATERIAL.BaseColor.a;
 	if (HasTex(TEX_ALBEDO))
 	{
-		vec4 t = texture(uAlbedoMap, vUV);
+		vec4 t = scattered ? scatteredAlbedo : texture(uAlbedoMap, vUV);
 		albedo *= t.rgb;
 		alpha *= t.a;
 #ifdef GB_FOLIAGE
@@ -389,8 +398,9 @@ void main()
 		albedo *= mix(1.0, 0.55, puddle);
 	}
 	float ao = MATERIAL.Surface.z;
+	vec3 orm = !HasTex(TEX_MR) ? vec3(1.0) : scattered ? ScatterMap(uMRMap, taps).rgb : texture(uMRMap, vUV).rgb;
 	if (HasTex(TEX_OCCLUSION))
-		ao *= mix(1.0, texture(uOcclusionMap, vUV).r, MATERIAL.Surface.w);
+		ao *= mix(1.0, scattered && HasTex(TEX_MR) ? orm.r : texture(uOcclusionMap, vUV).r, MATERIAL.Surface.w);
 	if (HasTex(TEX_HEIGHT_MAP))
 	{
 		float h = texture(uHeightMap, vUV).r;
@@ -400,9 +410,8 @@ void main()
 	float roughness = MATERIAL.Surface.y;
 	if (HasTex(TEX_MR))
 	{
-		vec3 mr = texture(uMRMap, vUV).rgb;
-		roughness *= mr.g;
-		metallic *= mr.b;
+		roughness *= orm.g;
+		metallic *= orm.b;
 	}
 #ifdef GB_TERRAIN_LAYERS
 	roughness = terrainLayers.Roughness;

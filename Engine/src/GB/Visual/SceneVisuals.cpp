@@ -32,6 +32,26 @@ namespace GB
 		}
 	}
 
+	uint32_t VisualCache::TextureSizeOf(const std::string& kind) const
+	{
+		const auto it = m_Library.Textures.find(kind);
+		const float detail = it == m_Library.Textures.end() ? 1.0f : it->second.Graph->Detail();
+		const uint32_t most = std::max(kMaxTexture, m_TextureSize), want = static_cast<uint32_t>(static_cast<float>(m_TextureSize) * detail);
+		// (a power of two, from a detail that is not one: the nearest below)
+		uint32_t size = TextureGraph::kMinSize;
+		while (size * 2 <= std::min(want, most)) size *= 2;
+		return size;
+	}
+
+	size_t VisualCache::TextureBytes() const
+	{
+		size_t bytes = 0;
+		for (const auto& [kind, set] : m_Textures)
+			for (const auto* t : { &set.Albedo, &set.Normal, &set.Surface })
+				if (*t) bytes += static_cast<size_t>((*t)->GetWidth()) * (*t)->GetHeight() * 4 * 4 / 3;
+		return bytes;
+	}
+
 	const VisualCache::TextureSet* VisualCache::TextureSetFor(const std::string& kind) const
 	{
 		if (kind.empty()) return nullptr;
@@ -39,12 +59,13 @@ namespace GB
 		if (it == m_Textures.end())
 		{
 			it = m_Textures.emplace(kind, TextureSet{}).first;
-			const bool later = m_Baker && m_TextureSize > kPreviewSize;
-			Upload(BakeTexture(m_Library.Textures, kind, later ? kPreviewSize : m_TextureSize), it->second);
+			const uint32_t size = TextureSizeOf(kind);
+			const bool later = m_Baker && size > kPreviewSize;
+			Upload(BakeTexture(m_Library.Textures, kind, later ? kPreviewSize : size), it->second);
 			if (later)
 			{
 				const auto recipe = m_Library.Textures.find(kind);
-				it->second.Ticket = m_Baker->Request(recipe == m_Library.Textures.end() ? nullptr : recipe->second.Graph, kind, m_TextureSize);
+				it->second.Ticket = m_Baker->Request(recipe == m_Library.Textures.end() ? nullptr : recipe->second.Graph, kind, size);
 			}
 		}
 		return &it->second;
@@ -117,6 +138,7 @@ namespace GB
 				m.NormalStrength = m_Relief;
 				m.OcclusionStrength = std::min(m_Relief, 1.0f);
 			}
+			if (const auto recipe = m_Library.Textures.find(v.Texture); recipe != m_Library.Textures.end()) m.Scattered = recipe->second.Graph->Scatter();
 		}
 		m.UVScale = v.UVScale;
 		m.Grain = v.Grain;
@@ -157,7 +179,13 @@ namespace GB
 		{
 			Entry entry;
 			glm::vec3 lo(1e9f), hi(-1e9f);
-			for (VisualPiece& piece : BuildVisual(model, visible, variant))
+			auto scattered = [&](const std::string& material)
+			{
+				const auto m = m_Library.Materials.find(material);
+				const auto recipe = m == m_Library.Materials.end() ? m_Library.Textures.end() : m_Library.Textures.find(m->second.Texture);
+				return recipe != m_Library.Textures.end() && recipe->second.Graph->Scatter() != TextureScatter::None;
+			};
+			for (VisualPiece& piece : BuildVisual(model, visible, variant, scattered))
 			{
 				glm::vec3 a, b;
 				piece.Mesh.Bounds(a, b);
@@ -269,6 +297,7 @@ namespace GB
 						mat.OcclusionMap = made.OcclusionMap;
 						mat.NormalStrength = made.NormalStrength;
 						mat.OcclusionStrength = made.OcclusionStrength;
+						mat.Scattered = made.Scattered;
 						mat.NormalFlipX = mat.NormalFlipY = false;
 						k.Meshes[i] = roofed(s.Material) ? Smoothed(s) : Projected(s);
 						mat.DoubleSided = true;   // (a roof's shell is one sheet: seen from under the eave too)

@@ -30,9 +30,14 @@ namespace GB
 		// Forgets every mesh and texture (after the library was reloaded, or the quality changed).
 		void Clear() { m_Meshes.clear(); ClearTextures(); }
 		void ClearTextures();
-		// The side of the textures in pixels (a power of two, 16..1024). Changing it makes them again.
+		// The side of the textures in pixels (a power of two, 16..4096); a recipe's "detail" makes its own larger or smaller, up to
+		// kMaxTexture or this size if it is more. Changing it makes them again.
 		void SetTextureSize(uint32_t size);
 		uint32_t TextureSize() const { return m_TextureSize; }
+		static constexpr uint32_t kMaxTexture = 2048;   // (4096 px: 256 MB of GPU memory for one texture's three maps)
+		uint32_t TextureSizeOf(const std::string& kind) const;
+		// The GPU memory of the textures that are made, in bytes, mip levels included.
+		size_t TextureBytes() const;
 		// Whether a texture is made on threads of its own: the first time it is needed a small one is drawn, and the whole one takes its place in
 		// an UpdateTextures of a later frame (the pointers do not change). Off (the default): made whole at once, so a picture never depends on
 		// the threads (captures, tests).

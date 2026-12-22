@@ -1,4 +1,5 @@
 #include "EditorApp.h"
+#include "UserSettings.h"
 #include "GameTheme.h"
 #include "ShellPreview.h"   // (the shell's preview: complete for m_ShellPreview's destructor)
 #include "GB/World/Water/WaterParamInfo.h"
@@ -252,6 +253,12 @@ namespace GB::Editor
 		m_SettingsPath = options.GetValue("settings");
 		if (m_SettingsPath.empty()) m_SettingsPath = m_SaveDir + "/settings.json";
 		ApplyUserSettings();
+		// the size of the textures: `--textures=<px>`, else the player's (not without a window: a capture does not depend on who takes it)
+		if (const std::string px = options.GetValue("textures"); !px.empty())
+		{
+			if (const CommandResult r = m_Commands.Execute("textures size " + px + " once"); !r.Ok) GB_CLIENT_WARN("--textures={}: {}", px, r.Message);
+		}
+		else if (m_Visuals.Cache().AsyncTextures()) { m_TextureSize = LoadUserTextureSize(m_SettingsPath); ApplyTextureSize(); }
 		const std::string telemetry = options.GetValue("telemetry");
 		if (!telemetry.empty()) { const CommandResult r = TelemetryCommand({ "start", telemetry }); if (!r.Ok) GB_CLIENT_ERROR("{}", r.Message); }
 		if (shell) StartShell();   // the start menu (before any script: a test drives it with `shell ...`)
@@ -561,7 +568,6 @@ namespace GB::Editor
 			m_ViewportFb = std::make_unique<Framebuffer>(1u, 1u);   // forces OnRender to size both to the scaled viewport
 			m_MinimumQuality = minimum;
 		}
-		m_Visuals.Cache().SetTextureSize(minimum ? 64u : name == "low" ? 256u : name == "ultra" ? 1024u : 512u);   // the procedural textures (docs/TEXTURAS.md)
 		if (name == "low" || minimum) {}
 		else if (name == "medium") { p.SSAO = 0.4f; }
 		else if (name == "high") { p.SSAO = 0.55f; p.Grain = 0.15f; }
@@ -569,6 +575,7 @@ namespace GB::Editor
 		m_Actors.SetAnimLod(AnimLodForQuality(name));   // H16: how far the characters keep their full animation
 		m_Visuals.NodeDrawDistance = minimum ? 90.0f : name == "low" ? 120.0f : name == "medium" ? 170.0f : name == "high" ? 240.0f : 0.0f;   // H16: resource nodes culled by distance
 		m_QualityLevel = name;
+		ApplyTextureSize();
 		GB_CLIENT_INFO("Quality '{}'", name);
 	}
 
@@ -2091,6 +2098,10 @@ namespace GB::Editor
 			ImGui::SeparatorText("Levels (this session)");
 			for (const char* q : { "minimum", "low", "medium", "high", "ultra" })
 				if (ImGui::MenuItem(q, nullptr, m_QualityLevel == q)) SetQuality(q);
+			ImGui::SeparatorText("Textures (saved)");
+			if (ImGui::MenuItem(("By quality (" + std::to_string(PresetTextureSize()) + " px)").c_str(), nullptr, m_TextureSize == 0)) m_UiCommands.push_back("textures size auto");
+			for (const uint32_t px : { 128u, 256u, 512u, 1024u, 2048u })
+				if (ImGui::MenuItem((std::to_string(px) + " px").c_str(), nullptr, m_TextureSize == px)) m_UiCommands.push_back("textures size " + std::to_string(px));
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginMenu("Help"))

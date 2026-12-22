@@ -1984,6 +1984,7 @@ namespace GB::Editor
 			}
 			const GraphicsPreset* now = PresetOfLevel(m_QualityLevel);
 			ImGui::TextDisabled("%s", L.Text("In use: {0}", now ? L.Text(now->Label) : L.Text(m_LaunchQuality.empty() ? "Custom" : "Custom (given at launch)")).c_str());
+			DrawTextureSizeChoice();
 		}
 		ImGui::Spacing();
 		ImGui::TextDisabled("%s", L.Text("Screen").c_str());

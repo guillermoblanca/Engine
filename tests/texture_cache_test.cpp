@@ -36,8 +36,9 @@ int GBTest_texture_cache(int, char**)
 	}
 	VisualLibrary library;
 	const std::string error = LoadVisuals(R"({ "visuals": {
-		"textures": { "dunes": { "albedo": [0.8, 0.7, 0.5], "height": "n", "nodes": { "n": { "op": "noise", "cells": 6, "octaves": 4 } } } },
-		"materials": { "sand": { "texture": "dunes" }, "wall": { "texture": "rubble" }, "coat": { "texture": "fur" }, "plain": {} } } })", library);
+		"textures": { "dunes": { "albedo": [0.8, 0.7, 0.5], "height": "n", "nodes": { "n": { "op": "noise", "cells": 6, "octaves": 4 } } },
+			"fine": { "extends": "dunes", "detail": 2, "scatter": "turn" } },
+		"materials": { "sand": { "texture": "dunes" }, "fine": { "texture": "fine" }, "wall": { "texture": "rubble" }, "coat": { "texture": "fur" }, "plain": {} } } })", library);
 	Check(error.empty(), "the materials load: " + error);
 	if (failures) return 1;
 
@@ -52,6 +53,19 @@ int GBTest_texture_cache(int, char**)
 		cache.SetRelief(0.0f);
 		Check(cache.MaterialFor("sand").AlbedoMap && !cache.MaterialFor("sand").NormalMap, "no relief: the albedo alone");
 		cache.SetRelief(1.0f);
+	}
+
+	// a recipe's own size and how it is laid
+	{
+		const Material fine = cache.MaterialFor("fine");
+		Check(fine.AlbedoMap && fine.AlbedoMap->GetWidth() == 256 && fine.Scattered == TextureScatter::Turn && cache.MaterialFor("sand").Scattered == TextureScatter::None, "twice the detail: twice the size, and scattered");
+		cache.SetTextureSize(2048);
+		Check(cache.TextureSizeOf("fine") == VisualCache::kMaxTexture && cache.TextureSizeOf("dunes") == 2048, "no recipe goes over the largest on its own");
+		cache.SetTextureSize(4096);
+		Check(cache.TextureSizeOf("fine") == 4096, "unless every texture is asked for larger");
+		cache.SetTextureSize(128);
+		cache.MaterialFor("sand");
+		Check(cache.TextureBytes() == size_t(3) * (128 * 128 * 4 * 4 / 3), "the memory of the three maps, with their smaller levels");
 	}
 
 	// the smaller levels of the surface map are the ones that were made for it, not the device's plain mean

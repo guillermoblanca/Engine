@@ -6,7 +6,7 @@ Una textura es una **receta**: un grafo de nodos escrito en `assets/data/texture
 convierte en un juego PBR completo: albedo, normal, oclusión, rugosidad y metal. No hay ficheros de imagen ni hay que recompilar.
 
 - `GB/Visual/TextureGraph.h`: la receta (`TextureGraph::Parse`) y su evaluación (`Bake(tamaño, semilla)`). Solo CPU, determinista con cualquier
-  número de hilos, sin costuras (los ruidos son periódicos y los filtros dan la vuelta) y a cualquier tamaño de 16 a 1024 px: una octava más
+  número de hilos, sin costuras (los ruidos son periódicos y los filtros dan la vuelta) y a cualquier tamaño de 16 a 4096 px: una octava más
   fina que lo que cabe en la imagen se deja fuera, así que es el mismo dibujo, solo más nítido.
 - `GB/Visual/TextureBaker.h`: las hace en hilos propios (no usa los de `GB::Jobs`, que son de la simulación).
 - `VisualCache` (`SceneVisuals.h`): las sube y las enlaza al material (`AlbedoMap`, `NormalMap`, `MetallicRoughnessMap`, `OcclusionMap`).
@@ -42,6 +42,8 @@ Un material la usa por su nombre (`"texture": "moss_rock"` en `visuals.json`). D
 | `occlusion` | se multiplica por la que sale de la altura |
 | `cavity` | la oclusión de los huecos: cuántas veces más hondo se cuenta el relieve (`strength`; 1 = el real, 2-4 en un relieve muy fino) y hasta dónde tapa lo que sobresale (`radius`, parte del tile, por defecto 0,05) |
 | `mean` | albedo medio (sRGB) al que se escala, para no descalibrar los colores de los materiales |
+| `detail` | tamaño propio sobre el elegido para todas (0,25-4; 2 = el doble), hasta 2048 px o el elegido si es mayor |
+| `scatter` | rompe la repetición al dibujar: `shift` (trozos movidos) o `turn` (movidos y girados). Solo en lo que no tiene hiladas ni aristas que casar |
 | `seed` | otra semilla para toda la receta |
 | `extends` | parte de otra receta y cambia solo lo que dice (mezcla JSON; una clave a `null` se quita) |
 
@@ -52,8 +54,9 @@ Un material la usa por su nombre (`"texture": "moss_rock"` en `visuals.json`). D
 | `op` | Lee | Parámetros |
 |---|---|---|
 | `noise` | | `cells`, `octaves` 1-10, `gain`, `kind`: `perlin`, `value`, `ridged` (crestas), `billow` |
-| `cells` | | Voronoi: `cells`, `jitter`, `out`: `distance`, `edge` (0 en el borde), `id` (al azar por celda), `facet` (cara inclinada) |
-| `bricks` | | `cells` [columnas, filas], `gap`, `round`, `offset`, `vary` (largos distintos), `jitter`, `out`: `edge`, `id`, `along`, `across` |
+| `flow` | `turn`, `slope` | ondas con dirección (ruido phasor): `waves` (cuántas en el tile), `angle` (0 = líneas a lo largo de v), `cells` (cada cuánto cambian), `turn` gira `amount` grados (0,5 = nada), `slope` las hace bajar por la pendiente de una altura; `shape`: `sine`, `crest`, `saw` |
+| `cells` | | Voronoi: `cells`, `jitter`, `sizes` 0-1 (tamaños mezclados: diagrama de potencia), `round` 0-1 (esquinas redondas en `edge`), `out`: `distance`, `edge` (0 en el borde), `id` e `id2` (al azar por celda), `facet` (cara inclinada) |
+| `bricks` | | `cells` [columnas, filas], `gap`, `round`, `offset`, `vary` (largos distintos), `jitter`, `out`: `edge`, `id`, `id2`, `along`, `across` |
 | `spots` | | discos: `cells`, `chance`, `radius` [mín, máx] en celdas, `out`: `dome`, `id` |
 | `wave` | `phase` | `cells` [u, v] (con las dos, en diagonal), `amount` (vueltas que mete la fase), `offset`, `shape`: `sine`, `triangle`, `saw` |
 | `gradient` | | `axis`: `u`, `v` (no casa en el borde: solo dentro de algo que ya lo corte) |
@@ -73,6 +76,9 @@ rango se rechazan diciendo cuál es, y no cambian nada.
 - Grietas: `cells` `edge` → `warp` con dos ruidos → `levels` de `[0, 0.04]` a `[1, 0]`, y multiplicado por un ruido suave para que no salgan en todas partes.
 - Color por la forma: `highpass` de la altura oscurece los huecos y aclara los cantos.
 - Escalones (pizarra): `x - saw(x · N) / (N · k)`, con `wave` `saw` y `phase` = `x`.
+- Mampostería: `cells` con `sizes` y `round`, dos `warp` (uno ancho y otro fino) y otra capa de `cells` pequeñas como ripio en la junta (`rubble`).
+- Tejados: `bricks` `across` da la rampa de cada pieza y el salto sobre la hilada de abajo; `along` la curva de la teja (`tiles`).
+- Veta de la madera: `flow` `crest` con el giro sacado de los nudos (`spots` + `blur`): las vetas los rodean (`wood`, `split_wood`).
 - Un `mean` claro (más de 0,8) no deja sitio al contraste: el dibujo lo ponen el relieve y la oclusión.
 
 ## Lo que sale del relieve (`GB/Visual/TextureRelief.h`)
@@ -86,15 +92,30 @@ rango se rechazan diciendo cuál es, y no cambian nada.
 - **Octavas**: cada una lleva su rejilla desplazada una parte de celda. Un ruido de gradiente vale 0 en las esquinas de su rejilla; sin
   desplazar, todas las octavas se anulaban en los mismos puntos.
 
+## Sin repetición (`scatter`)
+
+El sombreador PBR (`lib/scatter`, según Mikkelsen, «Practical Real-Time Hex-Tiling», 2022) reparte la superficie en hexágonos, cada uno con un trozo
+del tile movido (y girado) al azar, y mezcla los tres que rodean cada punto con pesos afilados. Son tres lecturas por mapa en vez de una, solo en los
+materiales que lo piden (`Material::Scattered`). Además, cada copia de una pieza con esa textura (los bloques de un muro) empieza en otro sitio de ella
+(`BuildVisual`, `ownPlace`): sin eso todas enseñaban el mismo trozo. Las piezas glTF no llevan ese desplazamiento.
+
 ## Tamaño y cuándo se hacen
 
-`quality`: `minimum` 64 px, `low` 256, `medium` y `high` 512, `ultra` 1024. Con ventana, la primera vez que un material aparece se hace a 64 px en el
+El tamaño sale de la calidad (`minimum` 64 px, `low` 256, `medium` y `high` 512, `ultra` 1024) o del que se elija, que manda sobre ella:
+
+- menú de pausa y ajustes del inicio («Texturas»), menú «Quality» del editor, o `textures size <16..4096>` (potencia de dos) y `textures size auto`;
+- se guarda en los ajustes del jugador (`saves/settings.json`, `"textures": { "size": 1024 }`); con `once` al final, no;
+- `--textures=<px>` al lanzar manda sobre lo guardado. Sin ventana lo guardado no se lee ni se escribe: una captura no depende de quién la hace.
+
+Memoria de GPU por textura (tres mapas y sus niveles): 4 MB a 512 px, 16 MB a 1024, 64 MB a 2048, 256 MB a 4096. `textures status` dice el total.
+
+Con ventana, la primera vez que un material aparece se hace a 64 px en el
 momento y la buena llega de los hilos (una por fotograma); el puntero de la textura no cambia, solo lo que contiene. Sin ventana (capturas y tests) se
 hacen enteras en el momento, para que la imagen no dependa de los hilos.
 
 ## Ver y retocar
 
 - `GBRenderTests texture_graph --out <dir> [tamaño] [ids...]`: lámina de cada textura (albedo, normal, oclusión y rugosidad, iluminada) sin ventana ni GL.
-- En el editor: `textures list`, `textures reload` (relee `textures.json` y rehace lo que se ve), `textures export <id> <carpeta> [tamaño]` (PNG de
-  cada mapa), `textures size <px>`, `textures status`, `textures relief <0..2>`.
+- En el editor: `textures list`, `textures reload` (relee `textures.json`, quita las que ya no están y rehace lo que se ve), `textures export <id> <carpeta> [tamaño]` (PNG de
+  cada mapa), `textures size <px>|auto`, `textures status`, `textures relief <0..2>`.
 - Tests: `ctest -R "texture_graph|texture_cache"` (el segundo, los mapas en la GPU y la llegada en segundo plano; pide OpenGL 4.5).

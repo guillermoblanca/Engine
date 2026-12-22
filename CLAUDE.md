@@ -73,13 +73,16 @@
 - `assets/data/textures.json` (`GB/Visual/TextureGraph.h`, guía en `docs/TEXTURAS.md`, provisional ahí): cada textura es una receta de nodos (ruido, celdas,
   sillares, ondas, mezclas...) que da color, normal, rugosidad, metal, oclusión y relieve. Una receta con el nombre de un tipo de `ProcTexture` lo sustituye en
   todos los materiales de `visuals.json`; un tipo sin receta sigue saliendo del C++, con sus mapas si tiene relieve. Una textura nueva es una receta, no código.
-- Sin recompilar: consola del editor `textures status|list|reload [fichero]|size <px>|relief <0..2>|export <id> <carpeta> [px]`. Láminas sin ventana:
+- Sin recompilar: consola del editor `textures status|list|reload [fichero]|size <px>|auto|relief <0..2>|export <id> <carpeta> [px]`. Láminas sin ventana:
   `GBRenderTests texture_graph --out <carpeta> [px] [ids]`. Tests `texture_graph` (que repita sin costura, igual con cualquier número de hilos, y todas las recetas) y `texture_cache` (GL).
 - Se hacen en hilos (`TextureBaker`): primero una muestra de 64 px y luego la entera, una por fotograma, en la misma `Texture2D` (`Replace`). Con `--hidden`, a
-  la primera, para que las capturas no dependan del reloj. Tamaño por calidad: 64/256/512/512/1024 px.
+  la primera, para que las capturas no dependan del reloj. Tamaño por calidad: 64/256/512/512/1024 px,
+  o el elegido (`textures size`, menú de pausa, `--textures=<px>`; guardado en `saves/settings.json`, que sin ventana no se lee); `detail` de una receta lo multiplica.
 - `GB/Visual/TextureRelief.h`: la oclusión sale de los horizontes de la altura y los mipmaps de rugosidad guardan el relieve que se pierde de lejos.
-- Falta: romper la repetición (hex-tiling, por receta: no en hiladas), ruido con dirección (phasor) y piedras de tamaños mezclados; las piezas glTF pintadas (chozas de serie, peñas) y las capas del terreno no usan recetas; `Incremental` conserva su aspecto (relieve 0); revisar en Windows
-  las imágenes de `reference_scene`; llevar la guía a `../documentation`.
+- `scatter` (`shift`, `turn`) de una receta rompe la repetición en el sombreador (`lib/scatter`, hex-tiling, tres lecturas por mapa): nunca en hiladas. `flow` es
+  ruido con dirección (vetas, surcos) y `cells` con `sizes`/`round` da piedras de tamaños mezclados. Los estilos de casas (`rubble`, `slabs`, `tiles`...) son ya recetas.
+- Falta: medir en una GPU de verdad lo que cuesta `scatter`; las piezas glTF pintadas (chozas de serie, peñas) y las capas del terreno no usan recetas; `Incremental` conserva su
+  aspecto (relieve 0); revisar en Windows las imágenes de `reference_scene`; llevar la guía a `../documentation`.
 
 ## Renders de validación
 

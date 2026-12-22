@@ -12,7 +12,7 @@ namespace GB
 	// (VisualMaterial::Texture). Every one tiles (the noise is periodic over the image) and is
 	// deterministic: the same kind, size and seed give the same pixels on every run and machine (integer hashing, no std::rand). The colour is
 	// sRGB (an albedo map), meant to be multiplied by the material's colour, so they are mostly light and neutral in hue where a tint is expected.
-	// `size` is a power of two from 16 to 1024; `quality minimum` asks for a quarter of the normal size (ProcTextureSize).
+	// `size` is a power of two from 16 to 4096; `quality minimum` asks for a quarter of the normal size (ProcTextureSize).
 	namespace ProcTexture
 	{
 		// The kinds this build can make, in a fixed order.

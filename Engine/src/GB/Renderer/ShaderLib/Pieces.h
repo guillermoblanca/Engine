@@ -83,6 +83,8 @@ const uint FLAG_FOLIAGE_NORMALS = 1u;
 const uint FLAG_ALPHA_TO_COVERAGE = 2u;
 const uint FLAG_DOUBLE_SIDED = 4u;
 const uint FLAG_PUSH = 8u;
+const uint FLAG_SCATTER = 16u;
+const uint FLAG_SCATTER_TURN = 32u;
 const uint LAYER_GRAIN = 1u;
 const uint LAYER_MOSS = 2u;
 const uint LAYER_SAND = 4u;
@@ -306,6 +308,65 @@ float Shadow9(vec3 worldPos, vec3 N, vec3 L)
 }
 )GLSL";
 
+	// lib/scatter: a tiling material without its repetition (Material::Scattered; after Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT
+	// 2022). The surface is a lattice of hexagons, each with a piece of the tile moved (and turned) at random; a place blends the three round it, the
+	// weights sharpened so one leads and the brighter texel wins the edge (a plain mean would be a grey blur). PBR FS.
+	inline constexpr const char* Scatter = R"GLSL(struct ScatterTaps { vec2 Uv[3]; vec2 Dx[3]; vec2 Dy[3]; vec2 Turn[3]; vec3 W; };
+vec3 ScatterHash(ivec2 v)
+{
+	uvec3 h = uvec3(uint(v.x) * 1597334673u ^ uint(v.y) * 3812015801u) * uvec3(1u, 2654435769u, 2246822519u);
+	h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+	return vec3(h & 0xffffffu) / 16777216.0;
+}
+ScatterTaps ScatterAt(vec2 uv, vec2 dx, vec2 dy, bool turned)
+{
+	const float size = 1.7;   // hexagons of about 0.6 of the tile: large enough for a crack or a stone to stay whole in one
+	const mat2 skew = mat2(1.0, 0.0, -0.57735027, 1.15470054), back = mat2(1.0, 0.0, 0.5, 0.8660254);
+	vec2 s = skew * (uv * size), base = floor(s), f = s - base;
+	float z = 1.0 - f.x - f.y;
+	vec2 corner[3];
+	ScatterTaps t;
+	if (z > 0.0) { t.W = vec3(z, f.y, f.x); corner = vec2[3](base, base + vec2(0.0, 1.0), base + vec2(1.0, 0.0)); }
+	else { t.W = vec3(-z, 1.0 - f.y, 1.0 - f.x); corner = vec2[3](base + 1.0, base + vec2(1.0, 0.0), base + vec2(0.0, 1.0)); }
+	for (int i = 0; i < 3; ++i)
+	{
+		vec3 h = ScatterHash(ivec2(corner[i]));
+		vec2 middle = back * corner[i] / size;
+		float a = turned ? h.z * 6.2831853 : 0.0;
+		t.Turn[i] = vec2(cos(a), sin(a));
+		mat2 r = mat2(t.Turn[i].x, t.Turn[i].y, -t.Turn[i].y, t.Turn[i].x);
+		t.Uv[i] = r * (uv - middle) + middle + h.xy;
+		t.Dx[i] = r * dx;
+		t.Dy[i] = r * dy;
+	}
+	return t;
+}
+vec4 ScatterAlbedo(sampler2D map, inout ScatterTaps t)
+{
+	vec4 c[3];
+	for (int i = 0; i < 3; ++i) c[i] = textureGrad(map, t.Uv[i], t.Dx[i], t.Dy[i]);
+	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+	vec3 lum = vec3(dot(c[0].rgb, luma), dot(c[1].rgb, luma), dot(c[2].rgb, luma));
+	t.W = pow(t.W, vec3(7.0)) * mix(vec3(1.0), lum / max(max(lum.x, max(lum.y, lum.z)), 1e-3), 0.6);   // (every other map uses these weights: they stay one surface)
+	t.W /= t.W.x + t.W.y + t.W.z;
+	return c[0] * t.W.x + c[1] * t.W.y + c[2] * t.W.z;
+}
+vec4 ScatterMap(sampler2D map, ScatterTaps t)
+{
+	return textureGrad(map, t.Uv[0], t.Dx[0], t.Dy[0]) * t.W.x + textureGrad(map, t.Uv[1], t.Dx[1], t.Dy[1]) * t.W.y + textureGrad(map, t.Uv[2], t.Dx[2], t.Dy[2]) * t.W.z;
+}
+vec3 ScatterNormal(sampler2D map, ScatterTaps t)   // its slopes, turned back with their piece
+{
+	vec2 slope = vec2(0.0);
+	for (int i = 0; i < 3; ++i)
+	{
+		vec3 n = textureGrad(map, t.Uv[i], t.Dx[i], t.Dy[i]).xyz * 2.0 - 1.0;
+		vec2 d = n.xy / max(n.z, 0.05), r = t.Turn[i];
+		slope += t.W[i] * vec2(dot(d, r), dot(d, vec2(-r.y, r.x)));
+	}
+	return normalize(vec3(slope, 1.0));
+}
+)GLSL";
 	// lib/noise_pbr: value noise 2D/3D and FBM3 with PBR's names (PHash, PNoise, PHash3, PNoise3). PBR FS.
 	// Sky (SHash, SNoise) and Water (Hash, Noise) have the same formulas under other names: unified in M8.
 	inline constexpr const char* NoisePbr = R"GLSL(float PHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

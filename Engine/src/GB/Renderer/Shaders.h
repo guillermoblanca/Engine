@@ -46,6 +46,7 @@ namespace GB::Shaders
 		{ "lib/brdf", Lib::Brdf },
 		{ "lib/shadow", Lib::Shadow },
 		{ "lib/noise_pbr", Lib::NoisePbr },
+		{ "lib/scatter", Lib::Scatter },
 		{ "lib/foliage", Lib::Foliage },
 		{ "lib/water_waves", Lib::WaterWaves },
 		{ "lib/terrain_layers", Lib::TerrainLayers },   // T115 (PBR FS with GB_TERRAIN_LAYERS)

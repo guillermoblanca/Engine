@@ -5,6 +5,7 @@
 // the "input" section PlayerMode reads (PlayerMode.cpp) without a new format. No ImGui, no window: GBEditorTests covers it.
 #pragma once
 #include "GB/Game/PlayerMember.h"
+#include <cstdint>
 #include <map>
 #include <string>
 #include <utility>
@@ -33,4 +34,9 @@ namespace GB::Editor
 	// when the map is empty, never overwrites a broken file, and writes beside the file and moves it over. Returns why it could not, or "".
 	std::map<std::string, std::pair<float, float>> LoadUserPanels(const std::string& path);
 	std::string SaveUserPanels(const std::string& path, const std::map<std::string, std::pair<float, float>>& panels);
+
+	// The size of the procedural textures the player chose (`textures size`), the file's top-level "textures" ({ "size": 1024 }; a power of two,
+	// 16..4096). 0: it says none, or nothing that is a size: the graphics preset decides. Save with 0 takes it out; the rest as SaveUserPanels.
+	uint32_t LoadUserTextureSize(const std::string& path);
+	std::string SaveUserTextureSize(const std::string& path, uint32_t size);
 }

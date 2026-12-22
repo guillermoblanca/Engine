@@ -3,6 +3,7 @@
 // the carrying sets, the activity montages, the hands on what they work, the fields and the store's piles), and the `visuals` and `building`
 // commands (the second is how H8's construction sites are shown until they arrive: BuildingVisuals::Build).
 #include "EditorApp.h"
+#include "UserSettings.h"
 #include "GB/Log.h"
 #include "GB/Renderer/Framebuffer.h"
 #include "GB/Visual/BuildingVisuals.h"
@@ -89,10 +90,17 @@ namespace GB::Editor
 		m_WorkFx.AddToScene(m_Scene);   // A45 (after every clan: the particles once, the pushers replaced)
 	}
 
+	uint32_t EditorApp::PresetTextureSize() const
+	{
+		return m_MinimumQuality ? 64u : m_QualityLevel == "low" ? 256u : m_QualityLevel == "ultra" ? 1024u : 512u;
+	}
+
+	void EditorApp::ApplyTextureSize() { m_Visuals.Cache().SetTextureSize(m_TextureSize > 0 ? m_TextureSize : PresetTextureSize()); }
+
 	void EditorApp::RegisterVisualCommands()
 	{
 		CommandRunner& c = m_Commands;
-		c.Register("textures", "textures [status|list|reload [file]|size <px>|relief <0..2>|export <id> <dir> [px]]: the procedural textures (assets/data/textures.json, docs/TEXTURAS.md); `reload` reads the recipes again and makes what is on the screen anew; `export` writes the maps of one as PNG files",
+		c.Register("textures", "textures [status|list|reload [file]|size <px>|auto [once]|relief <0..2>|export <id> <dir> [px]]: the procedural textures (assets/data/textures.json, docs/TEXTURAS.md); `size` (a power of two, 16..4096) wins over the quality's and is kept in the player's settings (not with `once`, nor without a window), `auto` gives it back; `reload` reads the recipes again and makes what is on the screen anew; `export` writes the maps of one as PNG files",
 			[this](const std::vector<std::string>& a) -> CommandResult
 		{
 			VisualCache& cache = m_Visuals.Cache();
@@ -101,7 +109,7 @@ namespace GB::Editor
 			if (sub == "status")
 			{
 				std::ostringstream out;
-				out << "textures: " << recipes.size() << " recipes, " << cache.CachedTextures() << " made at " << cache.TextureSize() << " px, " << cache.PendingTextures() << " on their way ("
+				out << "textures: " << recipes.size() << " recipes, " << cache.CachedTextures() << " made at " << cache.TextureSize() << " px (" << (m_TextureSize > 0 ? "chosen" : "by quality") << ", " << cache.TextureBytes() / (1024 * 1024) << " MB), " << cache.PendingTextures() << " on their way ("
 					<< (cache.AsyncTextures() ? "in the background" : "at once") << "); relief " << cache.Relief();
 				return { true, out.str() };
 			}
@@ -112,23 +120,30 @@ namespace GB::Editor
 				{
 					int users = 0;
 					for (const auto& [material, m] : m_Visuals.Library.Materials) users += m.Texture == id;
-					out += (out.empty() ? "" : "\n") + id + ": " + std::to_string(r.Graph->NodeCount()) + " nodes, " + std::to_string(users) + " materials";
+					out += (out.empty() ? "" : "\n") + id + ": " + std::to_string(r.Graph->NodeCount()) + " nodes, " + std::to_string(users) + " materials, " + std::to_string(cache.TextureSizeOf(id)) + " px" + (r.Graph->Scatter() == TextureScatter::Turn ? ", scattered and turned" : r.Graph->Scatter() == TextureScatter::Shift ? ", scattered" : "");
 				}
 				return { true, out.empty() ? "no recipes" : out };
 			}
 			if (sub == "reload")
 			{
 				const std::string path = a.size() > 1 ? a[1] : m_AssetRoot + "/data/textures.json";
-				if (const std::string error = LoadVisualsFile(path, m_Visuals.Library); !error.empty()) return { false, error };
+				// (what the file no longer has goes too; a file with a mistake changes nothing)
+				TextureRecipes before;
+				before.swap(m_Visuals.Library.Textures);
+				if (const std::string error = LoadVisualsFile(path, m_Visuals.Library); !error.empty()) { m_Visuals.Library.Textures = std::move(before); return { false, error }; }
 				cache.Clear();
 				return { true, std::to_string(recipes.size()) + " recipes, read from " + path };
 			}
 			if (sub == "size" && a.size() > 1)
 			{
-				const int px = std::atoi(a[1].c_str());
-				if (px < 16 || px > 1024 || (px & (px - 1)) != 0) return { false, "the size is a power of two, 16..1024" };
-				cache.SetTextureSize(static_cast<uint32_t>(px));
-				return { true, "textures of " + a[1] + " px" };
+				const int px = a[1] == "auto" ? 0 : std::atoi(a[1].c_str());
+				if (a[1] != "auto" && (px < 16 || px > static_cast<int>(TextureGraph::kMaxSize) || (px & (px - 1)) != 0)) return { false, "the size is a power of two, 16..4096, or auto" };
+				m_TextureSize = static_cast<uint32_t>(px);
+				ApplyTextureSize();
+				const std::string said = "textures of " + std::to_string(cache.TextureSize()) + " px" + (px == 0 ? ", by quality" : "");
+				if ((a.size() > 2 && a[2] == "once") || !cache.AsyncTextures()) return { true, said };
+				if (const std::string error = SaveUserTextureSize(m_SettingsPath, m_TextureSize); !error.empty()) return { false, said + ", applied but not saved: " + error };
+				return { true, said + ", saved in " + m_SettingsPath };
 			}
 			if (sub == "relief" && a.size() > 1)
 			{
@@ -141,7 +156,7 @@ namespace GB::Editor
 			{
 				if (!TextureKnown(recipes, a[1])) return { false, "no texture '" + a[1] + "' (textures list, or a kind of ProcTexture)" };
 				const int px = a.size() > 3 ? std::atoi(a[3].c_str()) : 1024;
-				if (px < 16 || px > 1024) return { false, "the size is 16..1024" };
+				if (px < 16 || px > static_cast<int>(TextureGraph::kMaxSize)) return { false, "the size is 16..4096" };
 				std::error_code made;
 				std::filesystem::create_directories(a[2], made);
 				const TextureMaps maps = BakeTexture(recipes, a[1], static_cast<uint32_t>(px));
@@ -155,7 +170,7 @@ namespace GB::Editor
 				}
 				return { true, a[1] + ": " + std::to_string(written) + " maps of " + std::to_string(px) + " px in " + a[2] };
 			}
-			return { false, "textures [status|list|reload [file]|size <px>|relief <0..2>|export <id> <dir> [px]]" };
+			return { false, "textures [status|list|reload [file]|size <px>|auto [once]|relief <0..2>|export <id> <dir> [px]]" };
 		});
 		c.Register("visuals", "visuals [on|off|status|props on|off|activities on|off|reach on|off|nodes [x z [id...]]|creatures [x z]|workfx [<activity> <x> <z> [yaw] [seconds]]]: the procedural looks of nodes, buildings, creatures and the tribe's props (assets/data/visuals.json); `nodes` lays out every node model full, half and empty; `creatures` every creature with a procedural body in a row along X; `workfx` (A45) shows the work particles and the plant pushers, or plays an activity's particles at a place as if someone worked there",
 			[this](const std::vector<std::string>& a) -> CommandResult

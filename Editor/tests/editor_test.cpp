@@ -303,6 +303,20 @@ int main()
 		}
 		{ std::ofstream out(path, std::ios::binary | std::ios::trunc); out << "{ not json"; }
 		Check(!SaveUserQuality(path, "high").empty(), "a broken settings file is not overwritten");
+
+		// the size of the textures: beside the rest of the file, out again with 0, and nothing from what is not a size
+		Check(!SaveUserTextureSize(path, 1024).empty() && LoadUserTextureSize(path) == 0, "nor by the size of the textures");
+		fs::remove(path, ec);
+		Check(LoadUserTextureSize(path) == 0 && SaveUserTextureSize(path, 0).empty() && !fs::exists(path), "no size and no file: none is made");
+		Check(SaveUserQuality(path, "high").empty() && SaveUserTextureSize(path, 1024).empty() && LoadUserTextureSize(path) == 1024, "the size of the textures reads back");
+		c = base;
+		Check(ApplyUserSettings(path, c).Quality == "high" && c.Game.Quality == "high", "and the quality beside it still loads");
+		Check(SaveUserTextureSize(path, 0).empty() && LoadUserTextureSize(path) == 0 && ApplyUserSettings(path, c).Quality == "high", "0 takes the size out and keeps the rest");
+		for (const char* odd : { "{\"textures\":{\"size\":1000}}", "{\"textures\":{\"size\":8192}}", "{\"textures\":{\"size\":-4}}", "{\"textures\":{\"size\":\"big\"}}", "{\"textures\":4}" })
+		{
+			{ std::ofstream out(path, std::ios::binary | std::ios::trunc); out << odd; }
+			Check(LoadUserTextureSize(path) == 0, "what is not a size is no size");
+		}
 		fs::remove_all(dir, ec);
 	}
 

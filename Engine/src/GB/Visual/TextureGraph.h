@@ -1,5 +1,6 @@
 #pragma once
 #include "GB/Scene/Image.h"
+#include "GB/Scene/TextureScatter.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <map>
@@ -30,7 +31,7 @@ namespace GB
 	class TextureGraph
 	{
 	public:
-		static constexpr uint32_t kMinSize = 16, kMaxSize = 1024;
+		static constexpr uint32_t kMinSize = 16, kMaxSize = 4096;
 		static constexpr float kCavityRadius = 0.05f;   // how far a relief's own occlusion reaches, unless the recipe says otherwise
 
 		// Reads a recipe (a JSON object, already merged with what it "extends"). Null and `error` set if anything is wrong: an unknown node,
@@ -41,11 +42,15 @@ namespace GB
 		// background thread, which must not take the pool from the simulation).
 		TextureMaps Bake(uint32_t size, uint32_t seed = 0, bool parallel = true) const;
 
+		// The recipe's own size over the one asked for all of them ("detail", 0.25..4: 2 for a texture seen close or that covers a lot).
+		float Detail() const { return m_Detail; }
+		// How a surface may break its repetition when it is drawn ("scatter"; Material::Scatter): pieces of the tile moved, or moved and turned.
+		TextureScatter Scatter() const { return m_Scatter; }
 		size_t NodeCount() const { return m_Nodes.size(); }   // (the ones its outputs need)
 		// The operations a recipe can use, in alphabetical order.
 		static std::vector<std::string> Operations();
 
-		enum class Op { Noise, Cells, Bricks, Wave, Spots, Pattern, Gradient, Warp, Blur, Highpass, Levels, Ramp, Mix, Add, Subtract, Multiply, Min, Max };
+		enum class Op { Noise, Flow, Cells, Bricks, Wave, Spots, Pattern, Gradient, Warp, Blur, Highpass, Levels, Ramp, Mix, Add, Subtract, Multiply, Min, Max };
 		// What a node reads: another node, or a constant.
 		struct Arg
 		{
@@ -66,6 +71,7 @@ namespace GB
 			int Octaves = 1;
 			uint32_t Seed = 0;
 			float Gain = 0.5f, Amount = 0.0f, Jitter = 1.0f, Offset = 0.5f, Round = 0.0f, Gap = 0.0f, Chance = 1.0f;
+			float Waves = 0.0f, Angle = 0.0f, Sizes = 0.0f;   // flow: waves over the tile, their direction; cells: how much they differ in size
 			glm::vec2 From{ 0.0f, 1.0f }, To{ 0.0f, 1.0f }, Radius{ 0.0f };
 			bool Smooth = false;
 			std::vector<std::pair<float, glm::vec3>> Stops;
@@ -76,6 +82,8 @@ namespace GB
 		Arg m_Albedo, m_Height, m_Roughness, m_Metallic, m_Occlusion;
 		bool m_HasHeight = false, m_HasOcclusion = false, m_HasMean = false;
 		uint32_t m_Seed = 0;
+		float m_Detail = 1.0f;
+		TextureScatter m_Scatter = TextureScatter::None;
 		float m_Relief = 0.01f;                // the height's range over the tile's side
 		float m_CavityStrength = 1.0f, m_CavityRadius = kCavityRadius;   // (strength: how many times deeper the relief is for its occlusion)
 		glm::vec3 m_Mean{ 0.5f };              // the mean albedo it is scaled to (sRGB)

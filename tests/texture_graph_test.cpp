@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <set>
 #include <string>
+#include <map>
 #include <vector>
 
 using namespace GB;
@@ -259,11 +260,69 @@ int GBTest_texture_graph(int argc, char** argv)
 		Check(corners > 0.4 * all, "the corners of the first octave are not all flat (" + std::to_string(corners) + " against " + std::to_string(all) + ")");
 	}
 
+	// ---- noise with a direction: along its lines it changes far less than across them, and turned it is turned
+	{
+		TextureRecipes r;
+		const std::string error = LoadTextureRecipes(R"({
+			"up": { "albedo": "f", "height": "f", "nodes": { "f": { "op": "flow", "cells": 5, "waves": 20 } } },
+			"across": { "albedo": "f", "height": "f", "nodes": { "f": { "op": "flow", "cells": 5, "waves": 20, "angle": 90 } } },
+			"turned": { "albedo": "f", "height": "f", "nodes": { "f": { "op": "flow", "cells": 5, "waves": 20, "turn": 1, "amount": 180 } } },
+			"down": { "albedo": "f", "height": "f", "nodes": { "tent": { "op": "gradient", "axis": "v" }, "f": { "op": "flow", "cells": 5, "waves": 20, "slope": "tent" } } } })", r);
+		Check(error.empty(), "the flows load: " + error);
+		auto ratio = [&](const char* id)   // how much more it changes along u than along v
+		{
+			const std::vector<float> h = BakeTexture(r, id, 256).Height;
+			double du = 0.0, dv = 0.0;
+			for (size_t y = 0; y < 256; ++y)
+				for (size_t x = 0; x < 256; ++x)
+				{
+					du += std::fabs(static_cast<double>(h[y * 256 + x]) - h[y * 256 + (x + 1) % 256]);
+					dv += std::fabs(static_cast<double>(h[y * 256 + x]) - h[((y + 1) % 256) * 256 + x]);
+				}
+			return du / std::max(dv, 1e-9);
+		};
+		if (failures == 0)
+		{
+			Check(ratio("up") > 2.5, "lines along v (" + std::to_string(ratio("up")) + ")");
+			Check(ratio("across") < 0.4 && ratio("turned") < 0.4, "turned a quarter, by its angle or by an input: along u");
+			Check(ratio("down") > 2.5, "with a slope along v, furrows down it (" + std::to_string(ratio("down")) + ")");
+		}
+	}
+	// ---- cells of many sizes: the spread of their areas grows, and a texel of each cell still has one id
+	{
+		TextureRecipes r;
+		Check(LoadTextureRecipes(R"({
+			"even": { "albedo": "c", "height": "c", "nodes": { "c": { "op": "cells", "cells": 8, "out": "id" } } },
+			"mixed": { "albedo": "c", "height": "c", "nodes": { "c": { "op": "cells", "cells": 8, "out": "id", "sizes": 1 } } } })", r).empty(), "the cells load");
+		auto spread = [&](const char* id)
+		{
+			std::map<float, double> area;
+			for (const float h : BakeTexture(r, id, 256).Height) area[h] += 1.0;
+			double mean = 0.0, var = 0.0;
+			for (const auto& [h, n] : area) mean += n / static_cast<double>(area.size());
+			for (const auto& [h, n] : area) var += (n - mean) * (n - mean) / static_cast<double>(area.size());
+			return std::sqrt(var) / mean;
+		};
+		if (failures == 0) Check(spread("mixed") > 1.3 * spread("even"), "sizes mixes them (" + std::to_string(spread("mixed")) + " against " + std::to_string(spread("even")) + ")");
+	}
+	// ---- what a recipe says of its size and of how it is laid
+	{
+		TextureRecipes r;
+		Check(LoadTextureRecipes(R"({ "a": { "albedo": 1, "detail": 2, "scatter": "turn" }, "b": { "albedo": 1 }, "c": { "extends": "a", "scatter": "shift" } })", r).empty(), "detail and scatter load");
+		if (r.size() == 3)
+		{
+			Check(r["a"].Graph->Detail() == 2.0f && r["a"].Graph->Scatter() == TextureScatter::Turn, "as they are written");
+			Check(r["b"].Graph->Detail() == 1.0f && r["b"].Graph->Scatter() == TextureScatter::None, "or none");
+			Check(r["c"].Graph->Detail() == 2.0f && r["c"].Graph->Scatter() == TextureScatter::Shift, "and through extends");
+		}
+		Check(!LoadTextureRecipes(R"({ "x": { "albedo": 1, "scatter": "maybe" } })", r).empty() && !LoadTextureRecipes(R"({ "x": { "albedo": 1, "detail": 9 } })", r).empty(), "what they cannot be is refused");
+	}
+
 	// ---- the baker
 	{
 		TextureBaker baker(2);
 		const auto graph = recipes.at("stone").Graph;
-		const uint64_t first = baker.Request(graph, "stone", 128), second = baker.Request(nullptr, "rubble", 64);
+		const uint64_t first = baker.Request(graph, "stone", 128), second = baker.Request(nullptr, "rock", 64);
 		baker.Finish();
 		Check(baker.Pending() == 2, "two textures wait to be taken");
 		TextureBaker::Result r;

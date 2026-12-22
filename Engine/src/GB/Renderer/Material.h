@@ -1,4 +1,5 @@
 #pragma once
+#include "GB/Scene/TextureScatter.h"
 #include "Texture.h"
 #include "GB/Scene/AlphaMode.h"
 #include <glm/glm.hpp>
@@ -35,6 +36,7 @@ namespace GB
 		float UVScale = 1.0f;
 		float HeightScale = 0.1f;
 		float NormalStrength = 1.0f;
+		TextureScatter Scattered = TextureScatter::None;   // (with an AlbedoMap; its occlusion is the red of MetallicRoughnessMap)
 		bool NormalFlipX = false;
 		bool NormalFlipY = false;
 		float CavityStrength = 0.6f;

@@ -1885,7 +1885,7 @@ namespace GB
 
 		Relief GenerateRelief(const std::string& kind, uint32_t size, uint32_t seed, bool parallel)
 		{
-			size = std::clamp(size, 16u, 1024u);
+			size = std::clamp(size, 16u, 4096u);
 			Relief r;
 			const size_t texels = static_cast<size_t>(size) * size;
 			r.Albedo.assign(texels, glm::vec3(0.5f));
@@ -1956,7 +1956,7 @@ namespace GB
 
 		Image Generate(const std::string& kind, uint32_t size, uint32_t seed)
 		{
-			size = std::clamp(size, 16u, 1024u);
+			size = std::clamp(size, 16u, 4096u);
 			const Shader* shader = FindShader(kind);
 			const SurfaceKind* surface = shader ? nullptr : FindSurface(kind);
 			if (!shader && !surface && FindCard(kind))
@@ -1991,7 +1991,7 @@ namespace GB
 
 		Image GenerateNormal(const std::string& kind, uint32_t size, uint32_t seed)
 		{
-			size = std::clamp(size, 16u, 1024u);
+			size = std::clamp(size, 16u, 4096u);
 			const Shader* shader = FindShader(kind);
 			const SurfaceKind* surface = shader ? nullptr : FindSurface(kind);
 			const CardKind* card = shader || surface ? nullptr : FindCard(kind);
@@ -2041,7 +2041,7 @@ namespace GB
 
 		Image GenerateRoughness(const std::string& kind, uint32_t size, uint32_t seed)
 		{
-			size = std::clamp(size, 16u, 1024u);
+			size = std::clamp(size, 16u, 4096u);
 			const SurfaceKind* surface = FindShader(kind) ? nullptr : FindSurface(kind);
 			if (!surface && FindCard(kind))
 			{
@@ -2073,7 +2073,7 @@ namespace GB
 
 		Image GenerateInterior(const std::string& kind, uint32_t size, uint32_t seed)
 		{
-			size = std::clamp(size, 16u, 1024u);
+			size = std::clamp(size, 16u, 4096u);
 			Image img = Blank(size);   // all zero: transparent, clean ice
 			if (kind != "ice" && kind != "ice_faceted") return img;
 			const uint32_t s = VisualHash((kind + ".interior").c_str(), seed);

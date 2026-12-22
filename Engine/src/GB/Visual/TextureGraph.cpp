@@ -180,7 +180,17 @@ namespace GB
 				const uint32_t h = CellHash(Wrap(cx, px), Wrap(cy, py), seed);
 				return glm::vec2(static_cast<float>(cx) + 0.5f + (HashUnit(h) - 0.5f) * n.Jitter, static_cast<float>(cy) + 0.5f + (HashUnit(h * 0x9E3779B1u + 0x7F4A7C15u) - 0.5f) * n.Jitter);
 			};
-			const bool edge = n.Mode == "edge", id = n.Mode == "id", facet = n.Mode == "facet";
+			const bool edge = n.Mode == "edge", id = n.Mode == "id", id2 = n.Mode == "id2", facet = n.Mode == "facet";
+			// `sizes`: each point has a weight and the borders move toward the lighter one (a power diagram: still straight), so stones of many
+			// sizes fit together; some are left with no cell at all. (a wider search: a heavy point reaches further)
+			const bool weighted = n.Sizes > 0.0f;
+			const int near = weighted ? 2 : 1;
+			auto weight = [&](int cx, int cy)
+			{
+				if (!weighted) return 0.0f;
+				const float h = HashUnit(CellHash(Wrap(cx, px), Wrap(cy, py), seed ^ 0x38B34AE5u));
+				return n.Sizes * 0.7f * h * h;
+			};
 			bake.Each([&](size_t i, float u, float v)
 			{
 				const glm::vec2 p(u * static_cast<float>(px), v * static_cast<float>(py));
@@ -188,22 +198,23 @@ namespace GB
 				float best = 1e9f;
 				glm::vec2 at(0.0f);
 				int bx = 0, by = 0;
-				for (int dy = -1; dy <= 1; ++dy)
-					for (int dx = -1; dx <= 1; ++dx)
+				for (int dy = -near; dy <= near; ++dy)
+					for (int dx = -near; dx <= near; ++dx)
 					{
 						const glm::vec2 q = point(ix + dx, iy + dy), d = q - p;
-						const float d2 = d.x * d.x + d.y * d.y;
+						const float d2 = d.x * d.x + d.y * d.y - weight(ix + dx, iy + dy);
 						if (d2 < best) { best = d2; at = q; bx = ix + dx; by = iy + dy; }
 					}
-				if (id) { out.D[i] = HashUnit(CellHash(Wrap(bx, px), Wrap(by, py), seed ^ 0x5BD1E995u)); return; }
+				if (id || id2) { out.D[i] = HashUnit(CellHash(Wrap(bx, px), Wrap(by, py), seed ^ (id ? 0x5BD1E995u : 0x1B873593u))); return; }
 				if (facet)   // each cell a plane tilted its own way, 0.5 at its point
 				{
 					const float a = kTau * HashUnit(CellHash(Wrap(bx, px), Wrap(by, py), seed ^ 0x5BD1E995u));
 					out.D[i] = std::clamp(0.5f + 0.6f * ((p.x - at.x) * std::cos(a) + (p.y - at.y) * std::sin(a)), 0.0f, 1.0f);
 					return;
 				}
-				if (!edge) { out.D[i] = std::min(std::sqrt(best), 1.0f); return; }
-				float border = 1e9f;
+				if (!edge) { out.D[i] = std::min(std::sqrt(std::max(best + weight(bx, by), 0.0f)), 1.0f); return; }
+				float border = 1e9f, corners = 0.0f;
+				const float own = weight(bx, by), soft = n.Round * 0.12f;
 				for (int dy = -2; dy <= 2; ++dy)
 					for (int dx = -2; dx <= 2; ++dx)
 					{
@@ -212,16 +223,85 @@ namespace GB
 						const float len = std::sqrt(between.x * between.x + between.y * between.y);
 						if (len < 1e-5f) continue;
 						const glm::vec2 mid = (at + q) * 0.5f - p;
-						border = std::min(border, (mid.x * between.x + mid.y * between.y) / len);
+						const float d = (mid.x * between.x + mid.y * between.y) / len + (own - weight(bx + dx, by + dy)) * 0.5f / len;
+						border = std::min(border, d);
+						if (soft > 0.0f) corners += std::exp(-std::max(d, -1.0f) / soft);
 					}
+				// (`round`: a soft minimum, less than the true one where two borders are near: the corners are cut round)
+				if (soft > 0.0f && corners > 0.0f) border = std::min(border, -soft * std::log(corners));
 				out.D[i] = std::clamp(border * 2.0f, 0.0f, 1.0f);
+			});
+		}
+
+		// Waves that run side by side in a direction of their own at each place (procedural phasor noise, Tricard et al. 2019): kernels of a wave
+		// each, one or two in every cell, added as complex numbers; the angle of the sum is where in the wave the place is, so the profile keeps its
+		// contrast however the kernels meet, and the lines fork and end as grain and furrows do. The direction is read at each kernel's middle:
+		// `turn` (0.5: `angle` as it is), or down the slope of `slope` (furrows that water cuts).
+		void Flow(const Node& n, const Baker& bake, uint32_t seed, const std::function<float(size_t)>& turn, const float* slope, Field& out)
+		{
+			const int px = n.Count.x, py = n.Count.y, side = static_cast<int>(bake.Size);
+			constexpr int kEach = 2;
+			struct Kernel { glm::vec2 At, Wave; float Phase; };
+			std::vector<Kernel> kernels(static_cast<size_t>(px) * static_cast<size_t>(py) * kEach);
+			for (int cy = 0; cy < py; ++cy)
+				for (int cx = 0; cx < px; ++cx)
+					for (int k = 0; k < kEach; ++k)
+					{
+						const uint32_t h = CellHash(cx, cy, seed + static_cast<uint32_t>(k) * 0x9E3779B9u);
+						Kernel& at = kernels[(static_cast<size_t>(cy) * static_cast<size_t>(px) + static_cast<size_t>(cx)) * kEach + static_cast<size_t>(k)];
+						at.At = { static_cast<float>(cx) + HashUnit(h), static_cast<float>(cy) + HashUnit(h * 0x9E3779B1u + 0x7F4A7C15u) };
+						const int x = std::min(static_cast<int>(at.At.x / static_cast<float>(px) * static_cast<float>(side)), side - 1), y = std::min(static_cast<int>(at.At.y / static_cast<float>(py) * static_cast<float>(side)), side - 1);
+						float angle = (n.Angle + (turn(static_cast<size_t>(y) * bake.Size + static_cast<size_t>(x)) - 0.5f) * n.Amount) * kTau / 360.0f;
+						if (slope)
+						{
+							// (over a part of the cell, so the grain of the height does not turn it)
+							const int r = std::max(1, side / (std::max(px, py) * 3));
+							auto h2 = [&](int ax, int ay) { return slope[static_cast<size_t>(Wrap(ay, side)) * bake.Size + static_cast<size_t>(Wrap(ax, side))]; };
+							const float gx = h2(x + r, y) - h2(x - r, y), gy = h2(x, y + r) - h2(x, y - r);
+							if (gx * gx + gy * gy > 1e-10f) angle += std::atan2(gy, gx) + kTau * 0.25f;
+						}
+						at.Wave = glm::vec2(std::cos(angle), std::sin(angle)) * (n.Waves * kTau);
+						at.Phase = kTau * HashUnit(h * 0x85EBCA77u + 0x27D4EB2Fu);
+					}
+			// (waves finer than two texels are left out)
+			const float keep = std::clamp(2.0f - n.Waves * 4.0f / static_cast<float>(side), 0.0f, 1.0f);
+			const bool crest = n.Mode == "crest", saw = n.Mode == "saw";
+			bake.Each([&](size_t i, float u, float v)
+			{
+				const glm::vec2 p(u * static_cast<float>(px), v * static_cast<float>(py));
+				const int ix = static_cast<int>(p.x), iy = static_cast<int>(p.y);
+				float re = 0.0f, im = 0.0f, all = 0.0f;
+				for (int dy = -1; dy <= 1; ++dy)
+					for (int dx = -1; dx <= 1; ++dx)
+					{
+						const int cx = Wrap(ix + dx, px), cy = Wrap(iy + dy, py);
+						const glm::vec2 lap(static_cast<float>(ix + dx - cx), static_cast<float>(iy + dy - cy));
+						for (int k = 0; k < kEach; ++k)
+						{
+							const Kernel& at = kernels[(static_cast<size_t>(cy) * static_cast<size_t>(px) + static_cast<size_t>(cx)) * kEach + static_cast<size_t>(k)];
+							const glm::vec2 d = p - at.At - lap;
+							const float d2 = d.x * d.x + d.y * d.y;
+							if (d2 >= 1.0f) continue;
+							const float w = (1.0f - d2) * (1.0f - d2) * (1.0f - d2);   // (0 a cell away: the next cells are enough)
+							const float t = d.x / static_cast<float>(px) * at.Wave.x + d.y / static_cast<float>(py) * at.Wave.y + at.Phase;
+							re += w * std::cos(t);
+							im += w * std::sin(t);
+							all += w;
+						}
+					}
+				float t = std::atan2(im, re) / kTau;
+				t -= std::floor(t);
+				const float wave = crest ? 1.0f - std::fabs(t * 2.0f - 1.0f) : saw ? t : 0.5f + 0.5f * std::cos(t * kTau);
+				// (where the kernels cancel the phase jumps: the wave fades out there)
+				const float sure = all > 1e-5f ? SmoothUnit(std::clamp(std::sqrt(re * re + im * im) / all * 3.0f, 0.0f, 1.0f)) : 0.0f;
+				out.D[i] = 0.5f + (wave - 0.5f) * sure * keep;
 			});
 		}
 
 		void Bricks(const Node& n, const Baker& bake, uint32_t seed, Field& out)
 		{
 			const int columns = n.Count.x, rows = n.Count.y;
-			const bool id = n.Mode == "id", along = n.Mode == "along", across = n.Mode == "across";
+			const bool id = n.Mode == "id", id2 = n.Mode == "id2", along = n.Mode == "along", across = n.Mode == "across";
 			const float aspect = static_cast<float>(rows) / static_cast<float>(columns);   // a brick's length over its height
 			bake.Each([&](size_t i, float u, float v)
 			{
@@ -235,7 +315,7 @@ namespace GB
 				if (x < joint(col)) --col;
 				else if (x >= joint(col + 1)) ++col;
 				const float x0 = joint(col), x1 = joint(col + 1);
-				if (id) { out.D[i] = CellUnit(Wrap(col, columns), row, seed ^ 0x5BD1E995u); return; }
+				if (id || id2) { out.D[i] = CellUnit(Wrap(col, columns), row, seed ^ (id ? 0x5BD1E995u : 0x1B873593u)); return; }
 				if (along) { out.D[i] = std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f); return; }
 				if (across) { out.D[i] = std::clamp(y - static_cast<float>(row), 0.0f, 1.0f); return; }
 				// the distance to the joint, in rows, round at the corners: 0 in it, 0.5 at most in the middle of a brick (given as 0..1)
@@ -303,8 +383,9 @@ namespace GB
 			static const std::vector<OpInfo> infos = {
 				{ "add", Op::Add, { "a", "b" }, {}, {}, {}, nullptr },
 				{ "blur", Op::Blur, { "in" }, {}, { "radius" }, {}, nullptr },
-				{ "bricks", Op::Bricks, {}, {}, { "cells", "seed", "gap", "round", "offset", "vary", "jitter" }, { "edge", "id", "along", "across" }, "out" },
-				{ "cells", Op::Cells, {}, {}, { "cells", "seed", "jitter" }, { "distance", "edge", "id", "facet" }, "out" },
+				{ "bricks", Op::Bricks, {}, {}, { "cells", "seed", "gap", "round", "offset", "vary", "jitter" }, { "edge", "id", "id2", "along", "across" }, "out" },
+				{ "cells", Op::Cells, {}, {}, { "cells", "seed", "jitter", "sizes", "round" }, { "distance", "edge", "id", "id2", "facet" }, "out" },
+				{ "flow", Op::Flow, { "turn", "slope" }, { "turn", "slope" }, { "cells", "seed", "waves", "angle", "amount" }, { "sine", "crest", "saw" }, "shape" },
 				{ "gradient", Op::Gradient, {}, {}, {}, { "u", "v" }, "axis" },
 				{ "highpass", Op::Highpass, { "in" }, {}, { "radius", "gain" }, {}, nullptr },
 				{ "levels", Op::Levels, { "in" }, {}, { "from", "to", "gamma", "smooth" }, {}, nullptr },
@@ -395,6 +476,14 @@ namespace GB
 			case Op::Cells:
 				n.Count = CellCount(j, where, 2);
 				n.Jitter = Number(j, "jitter", 1.0f, 0.0f, 1.0f, where);
+				n.Sizes = Number(j, "sizes", 0.0f, 0.0f, 1.0f, where);
+				n.Round = Number(j, "round", 0.0f, 0.0f, 1.0f, where);
+				break;
+			case Op::Flow:
+				n.Count = CellCount(j, where, 3);
+				n.Waves = Number(j, "waves", 24.0f, 1.0f, 512.0f, where);
+				n.Angle = Number(j, "angle", 0.0f, -360.0f, 360.0f, where);
+				n.Amount = Number(j, "amount", 180.0f, 0.0f, 720.0f, where);
 				break;
 			case Op::Bricks:
 				n.Count = CellCount(j, where, 1);
@@ -470,7 +559,7 @@ namespace GB
 		{
 			const Json j = Json::parse(text);
 			if (!j.is_object()) Fail("a recipe is an object");
-			static const std::set<std::string> kKeys = { "note", "extends", "seed", "relief", "mean", "nodes", "albedo", "height", "roughness", "metallic", "occlusion", "cavity" };
+			static const std::set<std::string> kKeys = { "note", "extends", "seed", "detail", "scatter", "relief", "mean", "nodes", "albedo", "height", "roughness", "metallic", "occlusion", "cavity" };
 			for (const auto& [key, value] : j.items())
 				if (!kKeys.count(key)) Fail("unknown key '" + key + "'");
 			auto graph = std::make_shared<TextureGraph>();
@@ -524,6 +613,7 @@ namespace GB
 				{
 				case Op::Ramp: one(0); break;
 				case Op::Wave: one(0); break;
+				case Op::Flow: one(0); one(1); break;
 				case Op::Warp: one(1); one(2); n.Channels = n.In[0].Channels; break;
 				case Op::Mix: one(2); n.Channels = std::max(n.In[0].Channels, n.In[1].Channels); break;
 				case Op::Pattern: n.Channels = n.Mode == "albedo" ? 3 : 1; break;
@@ -551,6 +641,13 @@ namespace GB
 			graph->m_Occlusion = value("occlusion", 1.0f);
 			graph->m_HasOcclusion = j.contains("occlusion");
 			graph->m_Seed = static_cast<uint32_t>(Number(j, "seed", 0.0f, 0.0f, 1e6f, ""));
+			graph->m_Detail = Number(j, "detail", 1.0f, 0.25f, 4.0f, "");
+			if (const auto how = j.find("scatter"); how != j.end())
+			{
+				if (*how == "shift") graph->m_Scatter = TextureScatter::Shift;
+				else if (*how == "turn") graph->m_Scatter = TextureScatter::Turn;
+				else if (*how != "none") Fail("scatter is \"shift\", \"turn\" or \"none\"");
+			}
 			graph->m_Relief = Number(j, "relief", 0.01f, 0.0f, 0.5f, "");
 			if (const auto c = j.find("cavity"); c != j.end())
 			{
@@ -610,6 +707,12 @@ namespace GB
 			{
 				// (the same cells for every "out": seeded by the count and the node's seed, not its name)
 				Cells(n, bake, VisualHash("cells", VisualHash(m_Seed + n.Seed * 7919u, seed)), out);
+				break;
+			}
+			case Op::Flow:
+			{
+				const float* turn = plane(n.In[0], 0);
+				Flow(n, bake, s, [&](size_t i) { return read(turn, n.In[0], 0, i); }, plane(n.In[1], 0), out);
 				break;
 			}
 			case Op::Bricks: Bricks(n, bake, VisualHash("bricks", VisualHash(m_Seed + n.Seed * 7919u, seed)), out); break;

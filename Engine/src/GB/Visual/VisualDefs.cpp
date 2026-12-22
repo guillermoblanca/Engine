@@ -986,7 +986,8 @@ namespace GB
 		return key;
 	}
 
-	std::vector<VisualPiece> BuildVisual(const VisualModel& model, const std::vector<bool>& visible, int variant)
+	std::vector<VisualPiece> BuildVisual(const VisualModel& model, const std::vector<bool>& visible, int variant,
+		const std::function<bool(const std::string& material)>& ownPlace)
 	{
 		std::vector<VisualPiece> pieces;
 		const uint32_t seed = VisualHash(static_cast<uint32_t>(variant) + 1u, 0x2F6B7A3Du);
@@ -1005,12 +1006,19 @@ namespace GB
 				VisualPiece* target = nullptr;
 				for (VisualPiece& pc : pieces) if (pc.Material == p.Material) target = &pc;
 				if (!target) { pieces.push_back({ MeshData(), p.Material }); target = &pieces.back(); }
+				const size_t before = target->Mesh.Vertices.size();
 				if (p.Shape == "blob") target->Mesh.Append(Shape(p, VisualHash(partSeed, static_cast<uint32_t>(i))), CopyTransform(p, i, partSeed) * own);
 				else
 				{
 					if (shape.Empty()) shape = Shape(p, partSeed);
 					// (ring and scatter copies sit at their spot and then take the part's own offset and turn)
 					target->Mesh.Append(shape, CopyTransform(p, i, partSeed) * own);
+				}
+				if (ownPlace && ownPlace(p.Material))
+				{
+					const uint32_t h = VisualHash(partSeed ^ 0x6C8E9CF5u, static_cast<uint32_t>(i));
+					const glm::vec2 at(static_cast<float>(h & 0xFFFu) / 128.0f, static_cast<float>((h >> 12) & 0xFFFu) / 128.0f);   // (0..32 m)
+					for (size_t v = before; v < target->Mesh.Vertices.size(); ++v) target->Mesh.Vertices[v].UV += at;
 				}
 			}
 		}

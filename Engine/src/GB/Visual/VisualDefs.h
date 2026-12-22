@@ -296,7 +296,10 @@ namespace GB
 	// MaskKey(VisibleCopies(model, fraction)) appended to `key`, without the two in between (VisualCache::AddModel, every node every frame).
 	void AppendMaskKey(const VisualModel& model, float fraction, std::string& key);
 	// The meshes of a model in a state: `variant` (0..Variants-1) seeds the jitter of the copies.
-	std::vector<VisualPiece> BuildVisual(const VisualModel& model, const std::vector<bool>& visible, int variant);
+	// `ownPlace`: the materials whose copies each take a place of their own in the texture (a scattered one: without it every block of a wall,
+	// mapped from its own corner, would show the same piece of it).
+	std::vector<VisualPiece> BuildVisual(const VisualModel& model, const std::vector<bool>& visible, int variant,
+		const std::function<bool(const std::string& material)>& ownPlace = {});
 	inline std::vector<VisualPiece> BuildVisual(const VisualModel& model, float fraction, int variant) { return BuildVisual(model, VisibleCopies(model, fraction), variant); }
 	// The variant of a named instance (a hash of the name modulo the model's variants).
 	int VisualVariant(const VisualModel& model, const std::string& instance);

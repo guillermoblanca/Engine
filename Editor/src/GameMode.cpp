@@ -144,6 +144,25 @@ namespace GB::Editor
 		return nullptr;
 	}
 
+	void EditorApp::DrawTextureSizeChoice()
+	{
+		const Lang& L = m_Lang;
+		const std::string byQuality = L.Text("Auto ({0} px)", std::to_string(PresetTextureSize()));
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextDisabled("%s", L.Text("Textures").c_str());
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (!ImGui::BeginCombo("###texture_size", m_TextureSize == 0 ? byQuality.c_str() : (std::to_string(m_TextureSize) + " px").c_str()))
+		{
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", L.Text("Auto follows the graphics level. Larger textures are sharper up close and take more graphics memory: four times as much at each step").c_str());
+			return;
+		}
+		if (ImGui::Selectable((byQuality + "###auto").c_str(), m_TextureSize == 0)) m_UiCommands.push_back("textures size auto");
+		for (const uint32_t px : { 128u, 256u, 512u, 1024u, 2048u })
+			if (ImGui::Selectable((std::to_string(px) + " px").c_str(), m_TextureSize == px)) m_UiCommands.push_back("textures size " + std::to_string(px));
+		ImGui::EndCombo();
+	}
+
 	void EditorApp::ApplyUserSettings()
 	{
 		// what the packs left is player.json's default, unless it is still the saved value a load without "controls" did not touch

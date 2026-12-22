@@ -240,6 +240,7 @@ namespace GB::Editor
 					std::string inUse = now ? L.Text(now->Label) : L.Text(m_LaunchQuality.empty() ? "Custom" : "Custom (given at launch)");
 					if (m_Game.AutoQuality) inUse = m_Game.Lowered && now ? L.Text("Auto") + " (" + inUse + ")" : L.Text("Auto");   // (auto starts above low, at a level of its own)
 					ImGui::TextDisabled("%s", L.Text("In use: {0}", inUse).c_str());
+					DrawTextureSizeChoice();
 				}
 				ImGui::Separator();
 				if (m_Shell.On)   // GB.exe (G1): no editor behind the game, its start menu
