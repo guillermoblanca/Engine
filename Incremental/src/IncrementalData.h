@@ -334,6 +334,34 @@ namespace GB::Incremental
 			for (const Room& r : Rooms) if (r.Id == id) return &r;
 			return nullptr;
 		}
+		// the garden of the vega (economia-progresion-v3.md 7.2; hands.json garden): every placement of Element is a bed, opened with After
+		// (the house's F2); the k-th bed taken costs BedCosts[k] coins. A crop grows GrowSeconds into Yield pieces of its Id (a resource:
+		// sold, carried by weight, kept in the stock), its look by the share of its time (Stages, Models: sprout, bush, ripe); eaten, its
+		// Stat (walk, load, damage) x(1 + Power) for Seconds. The kitchen's hearth cooks a dish of one of each crop at hand (two at least):
+		// every stat of it at DishPower for DishSeconds. Automation: room for a gardener trade and the hydroponics (not played yet).
+		struct Crop
+		{
+			std::string Id, Stat, Item;
+			float GrowSeconds = 90.0f, Power = 0.3f, Seconds = 120.0f;
+			int Yield = 3;
+			std::vector<float> Stages;
+			std::vector<std::string> Models;
+		};
+		struct GardenDef
+		{
+			std::string Element, After;
+			std::vector<double> BedCosts;
+			std::vector<Crop> Crops;
+			std::string KitchenElement;
+			float DishPower = 0.5f, DishSeconds = 300.0f;
+			struct Later { std::string Id, Kind, After; };
+			std::vector<Later> Automation;
+			const Crop* Find(const std::string& id) const
+			{
+				for (const Crop& c : Crops) if (c.Id == id) return &c;
+				return nullptr;
+			}
+		} Garden;
 		// the chutes (plan-serreria 5): each rolls the logs dropped at its mouth down to the log pile in Seconds (the higher chutes were
 		// removed 2026-12-22: they gave nothing)
 		// the family of chutes (economia-progresion-v3.md 6): T1 rolls logs to the log pile; T2 and T3 slide planks and stones down to the box,

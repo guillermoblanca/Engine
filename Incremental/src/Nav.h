@@ -35,7 +35,8 @@ namespace GB::Incremental
 		bool Straight(glm::vec2 a, glm::vec2 b) const;
 		// The nearest point of the graph a bot at `at` reaches straight (-1: none); cached by position.
 		int Access(glm::vec2 at) const;
-		// The way from `from` to `to` (world): the points to walk through, `to` last; false when there is none (a closed gate, a cliff).
+		// The way from `from` to `to` (world): the points to walk through, `to` last; false when there is none (a closed gate, a cliff). A
+		// straight stretch (under 30 m, or to and from the graph) never crosses a closed gate.
 		bool Route(glm::vec2 from, glm::vec2 to, const GateFn& open, std::vector<glm::vec2>& route, float* length = nullptr) const;
 		// Lengths of the ways from `from` to every point of the graph (1e9: unreached) and the access of `from` (-1: none).
 		std::vector<float> Distances(glm::vec2 from, const GateFn& open, int* access = nullptr) const;
@@ -50,6 +51,10 @@ namespace GB::Incremental
 		std::shared_ptr<Heightmap> m_Ground;   // the island's ground (the game's own heightmap), for the grade
 		// the gate of a world point: the zone that opens with a hito or goal it lies in, or the pass whose rubble it stands by ("" open)
 		std::string GateAt(glm::vec2 world) const;
+		// every gate the straight stretch from a to b crosses is open (sampled every half metre)
+		bool GatesOpen(glm::vec2 a, glm::vec2 b, const GateFn& open) const;
+		// Access, but only a point reached without crossing a closed gate (not cached: it depends on the gates)
+		int AccessOpen(glm::vec2 at, const GateFn& open) const;
 		void Link(int a, int b, const std::string& gate);
 		std::vector<int> ShortestPath(int from, int to, const GateFn& open) const;
 		mutable std::map<std::pair<int, int>, int> m_Access;

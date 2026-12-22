@@ -150,7 +150,7 @@ int GBTest_incremental_data(int argc, char** argv)
 		Expect(!content.Econ.FindGoal("log_chute_high"), "no high chute");
 	}
 	// the house that fills up (propuesta-casa-y-dormir.md 4, option B; decisiones 2026-12-22 22-25): the night from the start (10 %, 10 min,
-	// no recharge), four rooms (the pallet's corner, the bedroom of F1, the kitchen of F2 closed until the garden, the workshop of F3), 11
+	// no recharge), four rooms (the pallet's corner, the bedroom of F1, the kitchen of F2 with the garden, the workshop of F3), 11
 	// pieces paid in coins only, the paid ones of F1 and F3 at 68.8 K in all; no charging post among them (they are bought at their zones)
 	{
 		const Hands& hd = content.Hand;
@@ -160,7 +160,7 @@ int GBTest_incremental_data(int argc, char** argv)
 		for (const Hands::Room& r : hd.Rooms) rooms.push_back(r.Id);
 		Expect(rooms == std::vector<std::string>{ "corner", "bedroom", "kitchen", "workshop" }, "the house's rooms: corner, bedroom, kitchen, workshop");
 		const Hands::Room* kitchen = hd.FindRoom("kitchen");
-		Expect(kitchen && kitchen->Closed && kitchen->Later == "Comes with the garden", "the kitchen is defined and closed: it comes with the garden");
+		Expect(kitchen && !kitchen->Closed && kitchen->After == "house2" && kitchen->After == hd.Garden.After, "the kitchen opens with the garden: the house's F2");
 		double paid = 0.0;
 		for (const Hands::Furniture& f : hd.FurnitureList)
 		{

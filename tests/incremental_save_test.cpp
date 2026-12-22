@@ -62,6 +62,7 @@ namespace
 		GB_SAME(DayStart.Clock); GB_SAME(DayStart.Coins); GB_SAME(DayStart.BotCoins); GB_SAME(DayStart.Felled); GB_SAME(DayStart.BotFelled);
 		GB_SAME(DayStart.Stones); GB_SAME(DayStart.Built); GB_SAME(DayStart.SoldByYou); GB_SAME(DayStart.SoldAlone);
 		GB_SAME(Furniture); GB_SAME(NightBase); GB_SAME(SoldByYou); GB_SAME(SoldAlone);
+		GB_SAME(Harvested); GB_SAME(Eaten); GB_SAME(Cooked); GB_SAME(Beds.size()); GB_SAME(Buffs.size());
 		GB_SAME(Lines.size()); GB_SAME(Nodes.size()); GB_SAME(Sites.size()); GB_SAME(Hitos.size()); GB_SAME(Bots.size()); GB_SAME(Posts.size());
 		GB_SAME(Sliding.size());
 #undef GB_SAME
@@ -91,6 +92,17 @@ namespace
 		{
 			const PostInstance &x = a.Posts[i], &y = b.Posts[i];
 			if (x.Built != y.Built || x.SlotBot != y.SlotBot || x.Queue != y.Queue) d.push_back("Posts[" + x.Def->Id + "]");
+		}
+		for (size_t i = 0; i < a.Beds.size() && i < b.Beds.size(); ++i)
+		{
+			const BedInstance &x = a.Beds[i], &y = b.Beds[i];
+			if (x.At != y.At || x.Zone != y.Zone || x.Owned != y.Owned || x.Crop != y.Crop || x.Grown != y.Grown || x.Ready != y.Ready || x.Choice != y.Choice)
+				d.push_back("Beds[" + std::to_string(i) + "]");
+		}
+		for (const auto& [stat, x] : a.Buffs)
+		{
+			const auto it = b.Buffs.find(stat);
+			if (it == b.Buffs.end() || it->second.Power != x.Power || it->second.Left != x.Left || it->second.From != x.From) d.push_back("Buffs[" + stat + "]");
 		}
 		for (size_t i = 0; i < a.Sliding.size() && i < b.Sliding.size(); ++i)
 		{
@@ -161,6 +173,23 @@ namespace
 		for (int k = 0; k < 20; ++k) g.Tick(0.25f);
 		for (size_t i = 0; i < g.Nodes.size(); ++i)
 			if (g.CanPickUp(static_cast<int>(i))) { g.PickUp(static_cast<int>(i)); break; }
+		// the garden (house F2 built): the free bed sown and harvested, two more bought (one ripe and waiting, one half grown, its crop
+		// changed), a crop kept in the stock and a food working
+		{
+			g.UseBed(0);
+			for (int k = 0; k < 400 && g.StateOf(0) != BedState::Ripe; ++k) g.Tick(0.25f);
+			g.UseBed(0);
+			g.Stock["veg_tomato"] += g.Carried["veg_tomato"];   // the tomatoes kept in the stock (dropped on a pile; the log in the arms stays)
+			g.Carried.erase("veg_tomato");
+			g.BuyBed(1);
+			g.UseBed(1);
+			g.BuyBed(2);
+			g.CycleChoice(2);
+			g.UseBed(2);
+			for (int k = 0; k < 300; ++k) g.Tick(0.25f);
+			g.Sow(0);
+			for (int k = 0; k < 120; ++k) g.Tick(0.25f);
+		}
 		// pieces on their way: logs down T1, a plank down T2, logs on the flume
 		if (const int t1 = SiteOf(g, "log_chute"); t1 >= 0) g.RollDown(t1, 3);
 		if (const int t2 = SiteOf(g, "plank_chute"); t2 >= 0) g.Sliding.push_back({ 2.5f, "plank", t2, false });
@@ -174,6 +203,10 @@ namespace
 		// (the house B: sleeping no longer recharges them, so their charging times drift; on until two charge, for the chargers' checks)
 		const auto charging = [&] { int n = 0; for (const Bot& b : g.Bots) n += b.Task == BotTask::Charge; return n; };
 		for (int k = 0; k < 2400 && charging() < 2; ++k) g.Tick(0.25f);
+		// the garden when saved: the first bed harvested again and sown anew (growing), the others ripe and waiting, a food working
+		g.UseBed(0);
+		g.UseBed(0);
+		g.Eat("veg_tomato");
 		// a site moved (the placed workbench)
 		if (const int wb = SiteOf(g, "workbench"); wb >= 0) { g.Sites[static_cast<size_t>(wb)].At += glm::vec2(0.75f, -0.5f); g.Sites[static_cast<size_t>(wb)].Yaw = 33.0f; }
 	}
@@ -210,6 +243,12 @@ int GBTest_incremental_save(int argc, char** argv)
 			a.Furniture.size(), a.Stats().Comfort, a.NightBase, a.NightValue(), a.SoldByYou, a.SoldAlone, a.BotEarned, a.BotEarned - a.DayStart.BotCoins);
 		Expect(built >= 5 && perks >= 5 && a.Bots.size() >= 5 && a.Day == 2, "the stretch played: works, tree, automatons and a night");
 		Expect(a.Furniture.size() == 3 && a.RoomComplete("bedroom") && a.NightBase > 0.0 && a.SoldAlone > 0 && a.SoldByYou > 0, "the house: the bedroom complete, the pot filling, sold by you and alone");
+		int sown = 0, ripe = 0;
+		for (int i = 0; i < static_cast<int>(a.Beds.size()); ++i) { sown += a.StateOf(i) == BedState::Growing; ripe += a.StateOf(i) == BedState::Ripe; }
+		std::printf("garden: %d beds taken, %d growing, %d ripe, %d harvested, %d tomatoes kept, foods on %zu stats (walk %.0f s left)\n",
+			a.BedsOwned(), sown, ripe, a.Harvested, a.Count("veg_tomato"), a.Buffs.size(), a.Buffs.count("walk") ? a.Buffs.at("walk").Left : 0.0f);
+		Expect(a.BedsOwned() == 3 && sown >= 1 && ripe >= 1 && a.Harvested >= 3 && a.Count("veg_tomato") >= 1 && a.Buffs.count("walk") == 1,
+			"the garden: beds taken, growing and ripe, a crop kept, a food working");
 	}
 	SaveFile file;
 	file.SavedAt = 1.0e9;
@@ -278,7 +317,7 @@ int GBTest_incremental_save(int argc, char** argv)
 	// 3. an unknown block and key, a missing block, a value of the wrong type
 	{
 		nlohmann::json j = nlohmann::json::parse(text);
-		j["garden"] = { { "crops", { "bean", "vine" } } };   // a block of a later build
+		j["vineyard"] = { { "crops", { "grape", "vine" } } };   // a block of a later build
 		j["economy"]["somethingNew"] = 3;
 		j.erase("ground");
 		j["stats"]["felled"] = "many";
@@ -288,7 +327,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		fresh.Start(content, content.Layout);
 		const LoadResult r = LoadFromText(c, j.dump());
 		Expect(r.What == LoadResult::Status::Loaded, "with an unknown block, a missing one and a bad value it still loads");
-		Expect(HasWarning(r, "unknown block 'garden'") && HasWarning(r, "ground: missing") && HasWarning(r, "'felled' has the wrong type"),
+		Expect(HasWarning(r, "unknown block 'vineyard'") && HasWarning(r, "ground: missing") && HasWarning(r, "'felled' has the wrong type"),
 			"the warnings name them (" + Join(r.Warnings) + ")");
 		Expect(c.Rolling.empty() && c.Floating.empty() && c.Sliding.empty(), "the missing block: a new game's (nothing on the chutes)");
 		Expect(c.Felled == fresh.Felled, "the bad value: a new game's");

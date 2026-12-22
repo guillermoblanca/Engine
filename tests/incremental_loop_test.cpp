@@ -535,10 +535,10 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const float walk = fu.Stats().Walk;
 		Expect(fu.BuyFurniture("furn_rug") && Near(fu.Stats().Walk, walk * 1.05f) && fu.RoomComplete("bedroom"), "the rug: +5 % walking; the bedroom complete");
 		Expect(Near(fu.Stats().NightCap, hh.NightCap + 600.0f) && fu.Stats().Comfort == 5, "the bedroom complete: the night's cap 20 min");
-		// the kitchen is defined and closed (it comes with the garden); the workshop with F3: the springs and the oil can, complete +60 s
+		// the kitchen opens with the garden (the house's F2; its rules below); the workshop with F3: the springs and the oil can, complete +60 s
+		Expect(!fu.RoomOpen("kitchen") && !fu.GardenOpen() && fu.OfferFurniture("furn_table").Gate == "house2", "the kitchen waits for F2, with the garden");
 		BuildGoal(fu, "house2");
-		Expect(!fu.RoomOpen("kitchen") && !fu.BuyFurniture("furn_table") && !fu.HasFurniture("furn_hearth") && fu.OfferFurniture("furn_table").Gate == "Comes with the garden",
-			"the kitchen stays closed: it comes with the garden");
+		Expect(fu.RoomOpen("kitchen") && fu.GardenOpen() && fu.HasFurniture("furn_hearth"), "the kitchen opens with the garden: the hearth free");
 		BuildGoal(fu, "house3");
 		const float battery3 = fu.Stats().BotBattery, speed3 = fu.Stats().BotSpeed;
 		Expect(fu.HasFurniture("furn_board") && fu.BuyFurniture("furn_springs") && Near(fu.Stats().BotRecharge, 8.0f), "the springs: the automatons charge in 8 s (15 before)");
@@ -695,6 +695,47 @@ int GBTest_incremental_loop(int argc, char** argv)
 		}
 		Expect(wayMost <= pathMost + 0.02f && runMost <= pathMost + 0.02f, "no way of the automatons is steeper than the steepest path (they never cross a cliff)");
 		Expect(pines >= 16 && rocks >= 4, "the automatons reach the pinar's pines and the quarry's rocks");
+
+		// the closed passes (Nav Route, 2026-12-22): a stretch under 30 m that the ground lets a bot walk straight across a closed pass is
+		// not taken straight; every leg of the way stays off the rubble (sampled every half metre), or there is no way; open, there is
+		const IslandNav& nav = *all.Nav;
+		const auto closed = [](const std::string& gate) { return gate.empty(); };
+		int across = 0, crossed = 0, openWays = 0;
+		for (const Feature& pass : content.Island.Passes)
+		{
+			const glm::vec2 c = PlanToWorld(pass.At);
+			for (int k = 0; k < 24; ++k)
+				for (const float d : { 6.0f, 9.0f, 12.0f })
+				{
+					const float a0 = glm::radians(15.0f * static_cast<float>(k));
+					const glm::vec2 dir(std::cos(a0), std::sin(a0)), a = c - dir * d, b = c + dir * d;
+					if (glm::length(b - a) >= 30.0f || !nav.Straight(a, b)) continue;
+					++across;
+					std::vector<glm::vec2> r;
+					if (nav.Route(a, b, open, r)) ++openWays;
+					if (!nav.Route(a, b, closed, r)) continue;
+					glm::vec2 at = a;
+					bool near = false;
+					for (const glm::vec2& p : r)
+					{
+						for (int s = 0; s <= 2 * static_cast<int>(glm::length(p - at)) + 1 && !near; ++s)
+						{
+							const glm::vec2 q = at + (p - at) * (static_cast<float>(s) / static_cast<float>(2 * static_cast<int>(glm::length(p - at)) + 1));
+							near = glm::length(q - c) < 3.0f;
+						}
+						at = p;
+					}
+					if (near)
+					{
+						if (crossed == 0) std::printf("  across the closed pass %s: (%.1f %.1f) -> (%.1f %.1f) in %zu legs\n", pass.Id.c_str(), a.x, -a.y, b.x, -b.y, r.size());
+						++crossed;
+					}
+				}
+		}
+		std::printf("closed passes: %d straight stretches across them under 30 m, %d ways over the rubble with the gates closed, %d ways with them open\n", across, crossed, openWays);
+		Expect(across >= 4, "there are straight stretches across the passes to try");
+		Expect(crossed == 0, "with the gates closed no way of the automatons crosses a pass's rubble (not even a straight stretch under 30 m)");
+		Expect(openWays >= across / 2, "with the gates open the ways across the passes are there");
 	}
 
 	// a measure, not a check: two porters and two fellers alone for ten minutes after the house's F2 (the logs lying on the ground, on
@@ -904,6 +945,104 @@ int GBTest_incremental_loop(int argc, char** argv)
 		ws.Stock["log"] = 10;
 		ws.Tick(3.05f);
 		Expect(ws.Count("log") == 8 && ws.Count("plank") == 8, "two logs in 3 s at level 1");
+	}
+
+	{
+		// the garden of the vega and the kitchen (economia-progresion-v3.md 7.2; decisiones 2026-12-22 2, 3, 12; hands.json garden)
+		const Hands::GardenDef& gd = content.Hand.Garden;
+		Game g;
+		g.Start(content, content.Layout);
+		g.Stock["coin"] = 100000;
+		Expect(g.Beds.size() == 4 && !g.GardenOpen() && !g.UseBed(0) && !g.RoomOpen("kitchen") && g.BedsOwned() == 0, "four beds in the vega, closed before F2 (and the kitchen too)");
+		BuildGoal(g, "house1");
+		BuildGoal(g, "house2");
+		Expect(g.GardenOpen() && g.BedUsable(0) && g.RoomOpen("kitchen") && g.HasFurniture("furn_hearth"), "the house's F2 opens the garden and the kitchen with its hearth");
+		// the first bed free: taken and sown at one press, with its crop (tomato, potato, bean in turn)
+		Expect(g.BedCost() == 0.0 && g.UseBed(0) && g.Beds[0].Owned && g.Beds[0].Crop == "veg_tomato" && g.Count("coin") == 100000 && g.StateOf(0) == BedState::Growing && g.StageOf(0) == 0,
+			"the first bed is free: taken and sown with a tomato, a sprout");
+		const Hands::Crop* tomato = gd.Find("veg_tomato");
+		Expect(tomato && Near(tomato->GrowSeconds, 90.0f) && tomato->Yield == 3 && content.Econ.SalePrices.at("veg_tomato") == 120, "a crop: 3 pieces of 120 coins every 90 s");
+		g.Tick(31.0f);
+		Expect(g.StageOf(0) == 1 && g.StateOf(0) == BedState::Growing && Near(g.BedLeft(0), 59.0f, 0.01f) && !g.UseBed(0), "a third of its time: the bush, 59 s left, nothing to harvest");
+		for (int k = 0; k < 60; ++k) g.Tick(1.0f);
+		Expect(g.StateOf(0) == BedState::Ripe && g.StageOf(0) == 2 && g.Beds[0].Ready == 3, "90 s: ripe, its 3 tomatoes waiting");
+		// harvested into the arms by weight; what does not fit waits on the bed
+		g.CarriedLogs = 2;   // the load full (2 logs of weight 3)
+		Expect(!g.CanHarvest(0) && !g.UseBed(0), "a full load harvests nothing");
+		g.CarriedLogs = 1;
+		Expect(g.Harvest(0) == 3 && g.Carried["veg_tomato"] == 3 && g.StateOf(0) == BedState::Empty && g.Harvested == 3, "three tomatoes into the arms beside a log; the bed bare");
+		g.CarriedLogs = 0;
+		// sold at its price, at the box and at a stall (what is carried)
+		{
+			Game box = g;
+			const auto [res, n] = box.SaleLot();
+			Expect(res == "veg_tomato" && n == 3 && box.SaleCoins() == 360 && box.SaleCoins(true) == 360, "the box and the stalls sell the 3 tomatoes for 360");
+			const int before = box.Count("coin");
+			box.Sell();
+			Expect(box.Count("coin") == before + 360 && box.Carried.count("veg_tomato") == 0 && box.SoldByYou == 360, "sold: +360 coins, by you");
+			// kept: dropped on a pile it goes to the stock under its id, and the box does not sell it from there
+			box.Carried["veg_bean"] = 2;
+			box.Drop();
+			box.Stock["plank"] = 0;
+			box.Stock["stone"] = 0;
+			Expect(box.Count("veg_bean") == 2 && box.Available("veg_bean") == 2 && !box.CanSell(), "a crop kept in the stock (for the orders) is not sold by the box");
+		}
+		// the other beds on the key curve, sown with their own crop; R changes it
+		Expect(g.BedCost() == 1500.0 && g.BuyBed(1) && g.Count("coin") == 98500 && g.StateOf(1) == BedState::Empty && g.BedCost() == 2500.0, "the second bed: 1.5 K coins (the third 2.5 K)");
+		g.CycleChoice(1);
+		Expect(g.Beds[1].Choice == "veg_bean" && g.UseBed(1) && g.Beds[1].Crop == "veg_bean", "R changes the crop: a bean sown in the potato's bed");
+		g.Stock["coin"] = 2000;
+		Expect(!g.CanBuyBed(2) && !g.UseBed(2), "the third bed waits for its 2.5 K coins");
+		g.Stock["coin"] = 100000;
+		Expect(g.BuyBed(2) && g.BuyBed(3) && g.BedCost() < 0.0 && g.Count("coin") == 100000 - 7500, "the third and fourth beds: 2.5 K and 5 K; none left");
+		// eating: +30 % for 120 s, from the arms first; the same again renews the seconds, never adds; it wears off
+		const HandStats before = g.Stats();
+		Expect(g.EatChoice() == "veg_tomato" && g.Eat("veg_tomato") && g.Carried["veg_tomato"] == 2, "Q eats a tomato from the arms");
+		const HandStats fed = g.Stats();
+		Expect(Near(fed.Walk, before.Walk * 1.3f) && Near(fed.Run, before.Run * 1.3f) && Near(fed.Carry, before.Carry * 1.3f) && Near(fed.Damage, before.Damage),
+			"the tomato: +30 % walking, running and carrying");
+		Expect(g.Buffs.count("walk") && Near(g.Buffs["walk"].Left, 120.0f) && Near(g.Buffs["walk"].Power, 0.3f), "for 120 s");
+		for (int k = 0; k < 60; ++k) g.Tick(1.0f);
+		Expect(Near(g.Buffs["walk"].Left, 60.0f) && g.CanEat("veg_tomato") && g.Eat("veg_tomato"), "a minute on: another tomato");
+		Expect(Near(g.Buffs["walk"].Left, 120.0f) && Near(g.Buffs["walk"].Power, 0.3f) && Near(g.Stats().Walk, before.Walk * 1.3f), "the same food renews its 120 s and does not add up");
+		for (int k = 0; k < 121; ++k) g.Tick(1.0f);
+		Expect(g.Buffs.empty() && Near(g.Stats().Walk, before.Walk), "past its 120 s it wears off");
+		// the potato on the load (over the whole load) and the bean on the damage; the three add up; from the stock when the arms have none
+		g.Stock["veg_potato"] = 1;
+		g.Stock["veg_bean"] = 1;
+		Expect(g.Eat("veg_potato") && g.Count("veg_potato") == 0 && g.Stats().Load == static_cast<int>(std::lround(before.Load * 1.3f)), "the potato from the stock: the load 6 -> 8");
+		Expect(g.Eat("veg_bean") && Near(g.Stats().Damage, before.Damage * 1.3f) && g.Stats().Load > before.Load, "the bean: +30 % damage, with the potato's load");
+		Expect(g.EatChoice() == "veg_tomato", "Q picks the food whose stat has the fewest seconds left (the tomato's: none)");
+		// the kitchen: the hearth cooks one of each crop at hand (two different at least) into a dish, +50 % for 300 s on each of its stats
+		Game k;
+		k.Start(content, content.Layout);
+		BuildGoal(k, "house1");
+		BuildGoal(k, "house2");
+		k.Carried["veg_tomato"] = 2;
+		Expect(!k.CanCook() && !k.Cook(), "one kind of crop: no dish");
+		k.Stock["veg_bean"] = 1;
+		Expect(k.CanCook() && k.Cook() && k.Carried["veg_tomato"] == 1 && k.Count("veg_bean") == 0 && k.Cooked == 1, "a tomato and a bean: a dish");
+		Expect(Near(k.BuffOn("walk"), gd.DishPower) && Near(k.BuffOn("damage"), gd.DishPower) && Near(k.Buffs["walk"].Left, 300.0f) && k.BuffOn("load") == 0.0f,
+			"the dish: +50 % walking and damage for 300 s");
+		Expect(!k.CanEat("veg_tomato") && !k.Eat("veg_tomato") && k.Carried["veg_tomato"] == 1, "a raw tomato never shortens the dish: not eaten");
+		// the table +10 points to every food, the jars +60 coins a crop, the kitchen complete +300 s a dish
+		k.Stock["coin"] = 20000;
+		Expect(Near(k.FoodBuff("veg_potato").Power, 0.3f) && k.BuyFurniture("furn_table") && Near(k.FoodBuff("veg_potato").Power, 0.4f), "the table: a food +30 % -> +40 %");
+		const double plain = k.UnitPrice("veg_tomato", k.Stats());
+		Expect(Near(static_cast<float>(plain), 120.0f) && k.BuyFurniture("furn_jars") && Near(static_cast<float>(k.UnitPrice("veg_tomato", k.Stats())), 180.0f) &&
+			Near(static_cast<float>(k.UnitPrice("plank", k.Stats())), 15.0f), "the jars: a crop sold 120 -> 180 coins (a plank as it was)");
+		Expect(k.RoomComplete("kitchen") && Near(k.Stats().DishSeconds, 600.0f), "the kitchen complete: a dish lasts 600 s");
+		k.Carried["veg_tomato"] = 1;
+		k.Carried["veg_potato"] = 1;
+		Expect(k.Cook() && Near(k.Buffs["load"].Left, 600.0f) && Near(k.BuffOn("load"), 0.6f) && Near(k.Buffs["walk"].Left, 600.0f), "a dish now: +60 % for 600 s");
+		const int sale = k.SaleCoins();
+		k.Carried["veg_bean"] = 3;
+		Expect(sale == 0 && k.SaleCoins() == 540, "3 beans sold with the jars: 540");
+		// the room left for later: a gardener trade and the hydroponics, data only
+		Expect(gd.Automation.size() == 2 && gd.Automation[0].Id == "gardener" && gd.Automation[1].After == "house5", "the automation of the garden: room for a gardener and the hydroponics (F5)");
+		std::printf("garden: %zu beds (%.0f, %.0f, %.0f, %.0f coins), crops of %d coins every %.0f s; food +%.0f %% for %.0f s, a dish +%.0f %% for %.0f s\n", g.Beds.size(),
+			gd.BedCosts[0], gd.BedCosts[1], gd.BedCosts[2], gd.BedCosts[3], content.Econ.SalePrices.at("veg_tomato"), tomato ? tomato->GrowSeconds : 0.0f,
+			100.0f * (tomato ? tomato->Power : 0.0f), tomato ? tomato->Seconds : 0.0f, 100.0f * gd.DishPower, gd.DishSeconds);
 	}
 
 	{

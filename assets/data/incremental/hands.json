@@ -31,7 +31,7 @@
     "stationFloor": 0.2, "standTop": 0.4, "standSize": 0.8, "standSpots": 3 },
   "_sleep": "sleeping (propuesta-casa-y-dormir.md 4.2, option B; decisiones 2026-12-22 22-23): E on the bed (element; the pallet of F0, the straw bed from F1: hands.json house) from the start (after: the goal it waits for, \"\" none) collects the night: the night's pot fills with what is earned (every coin: your sales, T2 and T3, the automatons) in the first capSeconds after the last sleep, and pays share of it, + sharePerComfort a point of the house's comfort and the furniture's restShare; the furniture's restCap raises capSeconds. A fade of fade seconds, the day's summary and the night paid. recharge: whether sleeping also recharges every automaton (false since decisiones 23: the station and the posts charge them). Not a pause: the island goes on",
   "sleep": { "element": "bed", "after": "", "fade": 2, "share": 0.10, "sharePerComfort": 0.005, "capSeconds": 600, "recharge": false },
-  "_house": "the house that fills up (propuesta-casa-y-dormir.md 4.1, option B; decisiones 2026-12-22 22-25): each phase of the house opens a room (after: the goal that builds it, \"\" from the start) with fixed spots for its furniture; a piece is bought with coins only (cost; 0: free with its room), looking at its spot inside the house ([E]) or in the panel's House tab, and stands at once at its spot: a placement of its element in layout.json (isla_v3.py, house_furniture.py), or the placement of the element at (the bed's). Its effects are permanent stats, as the tree's (load, walk and botSpeed as the perks; restShare: + the night's share; restCap: + seconds of the night's cap; botRecharge: the automatons' charge in seconds before Carga rapida; battery: + seconds over what the phases provide); comfort adds to the night's share; replaces: a piece it stands instead of (the straw bed over the pallet). Every piece of a room bought gives its complete effects. closed: a room defined but not open yet (later says what it waits for: the kitchen comes with the garden). F4 and F5 wait for the neighbour; the charging posts are bought at their zones (economy.json bots posts), not here",
+  "_house": "the house that fills up (propuesta-casa-y-dormir.md 4.1, option B; decisiones 2026-12-22 22-25): each phase of the house opens a room (after: the goal that builds it, \"\" from the start) with fixed spots for its furniture; a piece is bought with coins only (cost; 0: free with its room), looking at its spot inside the house ([E]) or in the panel's House tab, and stands at once at its spot: a placement of its element in layout.json (isla_v3.py, house_furniture.py), or the placement of the element at (the bed's). Its effects are permanent stats, as the tree's (load, walk and botSpeed as the perks; restShare: + the night's share; restCap: + seconds of the night's cap; botRecharge: the automatons' charge in seconds before Carga rapida; battery: + seconds over what the phases provide); comfort adds to the night's share; replaces: a piece it stands instead of (the straw bed over the pallet). Every piece of a room bought gives its complete effects. closed: a room defined but not open yet (later says what it waits for). The kitchen (F2) opens with the garden: the hearth cooks a dish (dishes; hands.json garden kitchen), the table adds buffPower to every food, the jars cropSale coins to every crop sold, and the room complete dishSeconds more to a dish. F4 and F5 wait for the neighbour; the charging posts are bought at their zones (economy.json bots posts), not here",
   "house": {
     "rooms": [
       { "id": "corner", "after": "", "furniture": [
@@ -43,7 +43,7 @@
         { "id": "furn_shutters", "cost": 1200, "comfort": 1, "effects": { "restShare": 0.03 } },
         { "id": "furn_rug", "cost": 2000, "comfort": 1, "effects": { "walk": 0.05 } }
       ] },
-      { "id": "kitchen", "after": "house2", "closed": true, "later": "Comes with the garden", "complete": { "dishSeconds": 300 }, "furniture": [
+      { "id": "kitchen", "after": "house2", "complete": { "dishSeconds": 300 }, "furniture": [
         { "id": "furn_hearth", "cost": 0, "comfort": 2, "effects": { "dishes": 1 } },
         { "id": "furn_table", "cost": 4000, "comfort": 1, "effects": { "buffPower": 0.1 } },
         { "id": "furn_jars", "cost": 7000, "comfort": 1, "effects": { "cropSale": 60 } }
@@ -53,6 +53,25 @@
         { "id": "furn_springs", "cost": 25000, "comfort": 1, "effects": { "botRecharge": 8 } },
         { "id": "furn_oilcan", "cost": 40000, "comfort": 1, "effects": { "botSpeed": 0.1 } }
       ] }
+    ]
+  },
+  "_garden": "the garden of the vega (economia-progresion-v3.md 7.2; decisiones 2026-12-22 2, 3, 12): the house's F2 (after) opens the vega and its beds (element: every placement of it is a bed). bedCosts: the coins of the k-th bed taken (the first free with F2, the others on the key curve); a bed is sown with E (the seed is free) with the crop chosen for it (R changes it), grows growSeconds while you do something else (stages: the share of its time each look starts at, in models: sprout, bush, ripe) and E harvests its yield into the arms (each crop weighs economy.json carry weight; what does not fit waits on the bed). A crop is sold at the box and the stalls (economy.json sale prices) and kept under its id (dropped on a pile it goes to the stock: the neighbours' orders will ask for it). Eaten (Q, from the arms first, then the stock) it gives its stat x(1 + power) for seconds: walk (walking, running and carrying), load (the load's weight) or damage; the same stat again renews its seconds, a weaker food never shortens a stronger one, the three stats add. kitchen: E on the hearth (element, once the kitchen is open) cooks one of each crop you have (at least 2 different) into a dish: each of its stats at dishPower for dishSeconds (+ the kitchen complete's dishSeconds); the table's buffPower adds to every food. automation: room for later, not played yet (a gardener trade, the hydroponics of F5): each after names the goal it will wait for",
+  "garden": {
+    "element": "garden_bed",
+    "after": "house2",
+    "bedCosts": [0, 1500, 2500, 5000],
+    "crops": [
+      { "id": "veg_tomato", "growSeconds": 90, "yield": 3, "stat": "walk", "power": 0.3, "seconds": 120, "stages": [0.0, 0.34, 1.0],
+        "models": ["inc_crop_tomato_sprout", "inc_crop_tomato_bush", "inc_crop_tomato_ripe"], "item": "inc_veg_tomato" },
+      { "id": "veg_potato", "growSeconds": 90, "yield": 3, "stat": "load", "power": 0.3, "seconds": 120, "stages": [0.0, 0.34, 1.0],
+        "models": ["inc_crop_potato_sprout", "inc_crop_potato_bush", "inc_crop_potato_ripe"], "item": "inc_veg_potato" },
+      { "id": "veg_bean", "growSeconds": 90, "yield": 3, "stat": "damage", "power": 0.3, "seconds": 120, "stages": [0.0, 0.34, 1.0],
+        "models": ["inc_crop_bean_sprout", "inc_crop_bean_bush", "inc_crop_bean_ripe"], "item": "inc_veg_bean" }
+    ],
+    "kitchen": { "element": "furn_hearth", "dishPower": 0.5, "dishSeconds": 300 },
+    "automation": [
+      { "id": "gardener", "kind": "trade", "after": "house3", "_doc": "a fifth trade of automatons that sows and harvests the beds (not played yet)" },
+      { "id": "hydroponics", "kind": "goal", "after": "house5", "_doc": "the beds sow and harvest themselves (economia-progresion-v3.md 7.1 F5; not played yet)" }
     ]
   },
   "_flume": "the log flume of the forest (instrucciones 2026-12-18 1, Z3; goal log_flume after hito 1): logs dropped at its mouth (element) float down a water trough that follows the stream (line: plan points from the mouth's spout to the head of the water saw's own chute, each within 3.5 m of the stream) in seconds, and go onto the pile the water saw (to: a goal with an auto recipe) saws alone; without it built they stay on the pile",

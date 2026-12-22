@@ -527,6 +527,36 @@ namespace GB::Incremental
 						h.Rooms.push_back(std::move(room));
 					}
 				}
+				if (const auto gj = j.find("garden"); gj != j.end() && gj->is_object())
+				{
+					Hands::GardenDef& gd = h.Garden;
+					gd.Element = gj->value("element", "");
+					gd.After = gj->value("after", "");
+					for (const Json& c : gj->value("bedCosts", Json::array()))
+						if (c.is_number()) gd.BedCosts.push_back(c.get<double>());
+					for (const Json& cj : gj->value("crops", Json::array()))
+					{
+						Hands::Crop c;
+						c.Id = cj.value("id", "");
+						c.Stat = cj.value("stat", "");
+						c.Item = cj.value("item", "");
+						c.GrowSeconds = cj.value("growSeconds", c.GrowSeconds);
+						c.Yield = cj.value("yield", c.Yield);
+						c.Power = cj.value("power", c.Power);
+						c.Seconds = cj.value("seconds", c.Seconds);
+						for (const Json& s : cj.value("stages", Json::array())) if (s.is_number()) c.Stages.push_back(s.get<float>());
+						for (const Json& m : cj.value("models", Json::array())) if (m.is_string()) c.Models.push_back(m.get<std::string>());
+						gd.Crops.push_back(std::move(c));
+					}
+					if (const auto kj = gj->find("kitchen"); kj != gj->end() && kj->is_object())
+					{
+						gd.KitchenElement = kj->value("element", "");
+						gd.DishPower = kj->value("dishPower", gd.DishPower);
+						gd.DishSeconds = kj->value("dishSeconds", gd.DishSeconds);
+					}
+					for (const Json& aj : gj->value("automation", Json::array()))
+						if (aj.is_object()) gd.Automation.push_back({ aj.value("id", ""), aj.value("kind", ""), aj.value("after", "") });
+				}
 				if (const auto fj = j.find("flume"); fj != j.end() && fj->is_object())
 				{
 					h.Flume.Element = fj->value("element", "");
@@ -950,6 +980,34 @@ namespace GB::Incremental
 			}
 			if (share > 0.30f + 1e-4f) return "hands.json: the night's share reaches " + std::to_string(share) + " with every piece (at most 0.30)";
 		}
+		if (const Hands::GardenDef& gd = h.Garden; !gd.Element.empty())
+		{
+			// the garden: a bed element placed, a known gate, a price for every bed, crops that are sold and carried with a known stat, their
+			// three looks in order, the kitchen's hearth a piece of furniture
+			int beds = 0;
+			for (const Placement& p : Layout) beds += p.Element == gd.Element;
+			if (!FindElement(gd.Element) || beds == 0 || (!gd.After.empty() && !Econ.FindGoal(gd.After) && !FindHito(gd.After)))
+				return "hands.json: garden needs a placed element and a known goal (after)";
+			if (static_cast<int>(gd.BedCosts.size()) < beds) return "hands.json: garden has " + std::to_string(beds) + " beds and " + std::to_string(gd.BedCosts.size()) + " bedCosts";
+			for (const double c : gd.BedCosts) if (c < 0.0) return "hands.json: garden bedCosts must be 0 or more";
+			if (gd.Crops.empty()) return "hands.json: garden needs crops";
+			std::set<std::string> crops;
+			for (const Hands::Crop& c : gd.Crops)
+			{
+				if (c.Id.empty() || !crops.insert(c.Id).second) return "hands.json: garden crop '" + c.Id + "' needs a unique id";
+				if (c.Stat != "walk" && c.Stat != "load" && c.Stat != "damage") return "hands.json: garden crop " + c.Id + " gives an unknown stat " + c.Stat + " (walk, load, damage)";
+				if (c.GrowSeconds <= 0.0f || c.Yield < 1 || c.Power <= 0.0f || c.Seconds <= 0.0f) return "hands.json: garden crop " + c.Id + " needs growSeconds, yield, power and seconds";
+				if (!Econ.SalePrices.count(c.Id) || !Econ.CarryWeight.count(c.Id)) return "hands.json: garden crop " + c.Id + " needs its price (economy.json sale prices) and its weight (carry weight)";
+				if (c.Stages.size() != 3 || c.Models.size() != 3 || c.Stages[0] != 0.0f || !(c.Stages[1] > 0.0f && c.Stages[1] < c.Stages[2]) || c.Stages[2] != 1.0f || c.Item.empty())
+					return "hands.json: garden crop " + c.Id + " needs three stages (0, a share, 1), their three models and its item";
+				for (const Economy::SaleItem& it : Econ.SaleItems)
+					if (it.Resource == c.Id) return "economy.json: sale items must not list the crop " + c.Id + " (the box would sell the stock kept for the orders)";
+			}
+			if (!gd.KitchenElement.empty() && !h.FindFurniture(gd.KitchenElement)) return "hands.json: garden kitchen " + gd.KitchenElement + " is not a piece of the house";
+			if (gd.DishPower <= 0.0f || gd.DishSeconds <= 0.0f) return "hands.json: garden kitchen needs dishPower and dishSeconds";
+			for (const Hands::GardenDef::Later& l : gd.Automation)
+				if (l.Id.empty() || (!l.After.empty() && !Econ.FindGoal(l.After))) return "hands.json: garden automation '" + l.Id + "' needs an id and a known goal (after)";
+		}
 		for (const Hands::Recipe& r : h.AutoRecipes)
 			if (r.Levels < 0 || (r.Levels > 0 && (r.LevelCost <= 0.0 || r.LevelGrowth < 1.0 || r.PerLevel < 1)))
 				return "hands.json: auto recipe of " + r.Goal + " has wrong levels";
@@ -1031,7 +1089,7 @@ namespace GB::Incremental
 		}
 		for (const Economy::Step& st : Econ.Steps)
 		{
-			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool", "bots" };
+			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool", "bots", "harvested" };
 			if (st.Id.empty() || !kinds.count(st.Kind)) return "economy.json: step '" + st.Id + "' needs an id and a known kind";
 			const bool named = st.Kind == "goal" || st.Kind == "hito" || st.Kind == "tool";
 			if (st.Kind == "bots" && !Econ.FindBotKind(st.Target)) return "economy.json: step " + st.Id + " counts an unknown trade " + st.Target;

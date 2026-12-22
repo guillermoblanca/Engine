@@ -173,6 +173,34 @@ namespace GB::Incremental
 		return found;
 	}
 
+	bool IslandNav::GatesOpen(glm::vec2 a, glm::vec2 b, const GateFn& open) const
+	{
+		if (!m_Desc) return false;
+		const int n = std::max(1, static_cast<int>(std::ceil(glm::length(b - a) / kStep)));
+		std::string last;   // (consecutive samples share their gate: asked once)
+		for (int k = 0; k <= n; ++k)
+		{
+			const std::string g = GateAt(a + (b - a) * (static_cast<float>(k) / static_cast<float>(n)));
+			if (g.empty() || g == last) continue;
+			if (!(open && open(g))) return false;
+			last = g;
+		}
+		return true;
+	}
+
+	int IslandNav::AccessOpen(glm::vec2 at, const GateFn& open) const
+	{
+		std::vector<std::pair<float, int>> near;
+		for (size_t i = 0; i < Points.size(); ++i) near.push_back({ glm::length(Points[i] - at), static_cast<int>(i) });
+		std::sort(near.begin(), near.end());
+		for (size_t i = 0; i < near.size() && near[i].first < 60.0f; ++i)
+		{
+			const glm::vec2 p = Points[static_cast<size_t>(near[i].second)];
+			if ((near[i].first < 0.05f || Straight(at, p)) && GatesOpen(at, p, open)) return near[i].second;
+		}
+		return -1;
+	}
+
 	std::vector<float> IslandNav::Distances(glm::vec2 from, const GateFn& open, int* access) const
 	{
 		std::vector<float> dist(Points.size(), 1e9f);
@@ -238,15 +266,19 @@ namespace GB::Incremental
 		route.clear();
 		if (length) *length = 0.0f;
 		if (glm::length(to - from) < 0.05f) { route.push_back(to); return true; }
-		// one flat zone: straight there
-		if (glm::length(to - from) < 30.0f && Straight(from, to))
+		// one flat zone: straight there, unless the stretch crosses a closed gate (a pass's rubble, a zone not open yet: 2026-12-22, a bot by a
+		// closed pass walked straight through it)
+		if (glm::length(to - from) < 30.0f && Straight(from, to) && GatesOpen(from, to, open))
 		{
 			route.push_back(to);
 			if (length) *length = glm::length(to - from);
 			return true;
 		}
-		const int a = Access(from);
+		int a = Access(from);
 		int b = Access(to);
+		// the nearest point reached straight may lie beyond a closed gate: then the nearest one this side of it
+		if (a >= 0 && !GatesOpen(from, Points[static_cast<size_t>(a)], open)) a = AccessOpen(from, open);
+		if (b >= 0 && !GatesOpen(Points[static_cast<size_t>(b)], to, open)) b = AccessOpen(to, open);
 		bool short_ = false;   // the target stands on a slope (a chute's mouth on the ledge's edge): the way ends at the nearest point beside it
 		if (b < 0)
 		{

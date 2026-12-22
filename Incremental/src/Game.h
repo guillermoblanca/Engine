@@ -103,6 +103,12 @@ namespace GB::Incremental
 		// counts, and the house's comfort (the furniture's points, each + hands.json sleep sharePerComfort to the share)
 		float NightShare = 0.10f, NightCap = 600.0f;
 		int Comfort = 0;
+		// the kitchen (hands.json house, garden kitchen): coins more for every crop sold (the jars), power more for every food (the table),
+		// whether the hearth cooks dishes and the seconds a dish lasts (the hearth's, + the kitchen complete's)
+		double CropSale = 0.0;
+		float BuffPower = 0.0f;
+		bool Dishes = false;
+		float DishSeconds = 0.0f;
 		// the damage of a strike on a node of `material` (the tool's multiplier on it; a material not listed: x1)
 		float On(const std::string& material) const
 		{
@@ -209,6 +215,28 @@ namespace GB::Incremental
 		bool NeedsParent = false;   // the node it hangs from is not yet at its level
 		std::string Gate;     // the goal or hito the next level waits for ("" none, or there)
 		bool Maxed = false, Affordable = false;
+	};
+
+	// A garden bed of the vega (hands.json garden; economia-progresion-v3.md 7.2): taken (the first free with F2, the others bought), sown with
+	// a crop, growing, ripe with its pieces waiting (what did not fit in the arms). Choice: the crop E sows next (R changes it).
+	enum class BedState { Empty, Growing, Ripe };
+	struct BedInstance
+	{
+		glm::vec2 At{ 0.0f };   // world X, Z
+		float Yaw = 0.0f;       // degrees
+		std::string Zone;
+		bool Owned = false;
+		std::string Crop;       // sown ("" empty)
+		float Grown = 0.0f;     // seconds grown
+		int Ready = 0;          // ripe pieces waiting on the bed
+		std::string Choice;     // the crop E sows next
+	};
+
+	// A food's effect on one stat (walk, load, damage): its x(1 + Power) for Left seconds more; From: the crop, or "dish".
+	struct BuffState
+	{
+		float Power = 0.0f, Left = 0.0f;
+		std::string From;
 	};
 
 	// A piece of the house's furniture as the panel and its spot show it (hands.json house; propuesta-casa-y-dormir.md 4.1).
@@ -404,6 +432,40 @@ namespace GB::Incremental
 		// where a piece stands: world X, Z and yaw (degrees) of its spot (false: none)
 		bool FurnitureSpot(const std::string& id, glm::vec2& at, float& yawDegrees) const;
 		bool IsWood(const std::string& resource) const;   // a log, or what the mill makes of it (planks, planed planks)
+		// The garden of the vega (hands.json garden; Garden.cpp): its beds open with the house's F2. E on a bed: take it (BedCost of the
+		// next; the first is free), sow its Choice, or harvest its pieces into the arms (what does not fit waits on it). The crops are sold
+		// at the box and the stalls, kept under their id in the stock (dropped on a pile: the neighbours' orders, later), and eaten (Q) for
+		// their stat; the kitchen's hearth cooks a dish of one of each at hand (two different at least) for every stat of it.
+		bool GardenOpen() const;
+		bool IsCrop(const std::string& resource) const { return Data && Data->Hand.Garden.Find(resource) != nullptr; }
+		int BedsOwned() const;
+		double BedCost() const;                    // of the next bed taken (0: free; < 0: none left)
+		bool BedUsable(int bed) const;             // its zone open and the garden's gate there
+		BedState StateOf(int bed) const;
+		int StageOf(int bed) const;                // 0 sprout, 1 bush, 2 ripe (-1: empty)
+		float BedLeft(int bed) const;              // seconds to ripe (0: ripe or empty)
+		bool CanBuyBed(int bed) const;
+		bool BuyBed(int bed);
+		bool CanSow(int bed) const;
+		bool Sow(int bed, const std::string& crop = "");   // "" its Choice
+		void CycleChoice(int bed, int step = 1);
+		bool CanHarvest(int bed) const;
+		int Harvest(int bed);                      // pieces into the arms
+		// what E on a bed does now: take it (and sow when it is free), sow, harvest; false nothing
+		bool UseBed(int bed);
+		// the coins a unit of `resource` sells for at the box with the stats (its price, the jars' cropSale for a crop, the sale branches)
+		double UnitPrice(const std::string& resource, const HandStats& s) const;
+		// eating: what it would give, whether it gives anything (a weaker food never shortens a stronger one), and the crop Q eats (the one
+		// at hand whose stat has the fewest seconds left; "" none)
+		BuffState FoodBuff(const std::string& crop) const;
+		bool CanEat(const std::string& crop) const;
+		bool Eat(const std::string& crop);
+		std::string EatChoice() const;
+		// the kitchen: the hearth cooks once owned (its dishes), with two different crops at hand at least; one of each goes in
+		std::vector<std::string> DishCrops() const;
+		bool CanCook() const;
+		bool Cook();
+		float BuffOn(const std::string& stat) const;   // the power of the food working on that stat (0 none)
 		void AddBotShare(double coins);                     // coins counted as the automatons'
 	private:
 		// the automatons' rules (Game.cpp): a sub-step, a decision, a way, a walk, where a load goes and leaving it there
@@ -463,6 +525,11 @@ namespace GB::Incremental
 		// the night's pot: the coins earned since the last sleep within its cap seconds (paid x the share when sleeping)
 		std::set<std::string> Furniture;
 		double NightBase = 0.0;
+		// the garden (state to save): the beds in their placements' order, the foods working by stat, the crops harvested, eaten and the
+		// dishes cooked (the crops kept are in the stock under their ids)
+		std::vector<BedInstance> Beds;
+		std::map<std::string, BuffState> Buffs;
+		int Harvested = 0, Eaten = 0, Cooked = 0;
 		long long SoldByYou = 0, SoldAlone = 0;   // coins sold by you (box, stalls, golden strikes) and on their own (chutes, automatons)
 		std::shared_ptr<IslandNav> Nav;           // the automatons' ways (built at Start from the island)
 		glm::vec2 StationAt{ 0.0f }, BoxAt{ 0.0f }, LogPileAt{ 0.0f }, PlankPileAt{ 0.0f }, BedAt{ 0.0f };

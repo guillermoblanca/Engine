@@ -169,6 +169,64 @@ namespace GB::Incremental
 			Get(b, "soldAlone", g.SoldAlone, c);
 		}
 
+		// ---- garden: the beds of the vega in their placements' order (taken, sown, grown, the pieces waiting, the crop chosen), the foods
+		// working by stat with their seconds left, and the counts (the crops kept are in the economy's stock under their ids). The beds do
+		// not grow while away (the progress while away is the automatons' only).
+		void WriteGarden(const Game& g, const SaveFile&, json& b)
+		{
+			json beds = json::array();
+			for (const BedInstance& bed : g.Beds)
+				beds.push_back({ { "owned", bed.Owned }, { "crop", bed.Crop }, { "grown", bed.Grown }, { "ready", bed.Ready }, { "choice", bed.Choice } });
+			b["beds"] = beds;
+			json buffs = json::object();
+			for (const auto& [stat, buff] : g.Buffs) buffs[stat] = { { "power", buff.Power }, { "left", buff.Left }, { "from", buff.From } };
+			b["buffs"] = buffs;
+			b["harvested"] = g.Harvested;
+			b["eaten"] = g.Eaten;
+			b["cooked"] = g.Cooked;
+		}
+		void ReadGarden(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const Hands::GardenDef& gd = g.Data->Hand.Garden;
+			if (const auto it = b.find("beds"); it != b.end() && it->is_array())
+			{
+				if (it->size() != g.Beds.size()) c.Warn("the garden had " + std::to_string(it->size()) + " beds and has " + std::to_string(g.Beds.size()) + ": the first ones read");
+				for (size_t i = 0; i < it->size() && i < g.Beds.size(); ++i)
+				{
+					const json& o = (*it)[i];
+					BedInstance& bed = g.Beds[i];
+					Get(o, "owned", bed.Owned, c);
+					std::string crop, choice;
+					if (Get(o, "crop", crop, c) && !crop.empty())
+					{
+						if (const Hands::Crop* def = gd.Find(crop))
+						{
+							bed.Crop = crop;
+							Get(o, "grown", bed.Grown, c);
+							Get(o, "ready", bed.Ready, c);
+							bed.Grown = std::clamp(std::isfinite(bed.Grown) ? bed.Grown : 0.0f, 0.0f, def->GrowSeconds);
+							bed.Ready = std::max(0, bed.Ready);
+						}
+						else c.Warn("the crop '" + crop + "' is no longer in hands.json garden: the bed is bare");
+					}
+					if (Get(o, "choice", choice, c) && gd.Find(choice)) bed.Choice = choice;
+				}
+			}
+			if (const auto it = b.find("buffs"); it != b.end() && it->is_object())
+				for (const auto& [stat, o] : it->items())
+				{
+					if (stat != "walk" && stat != "load" && stat != "damage") { c.Warn("the food on '" + stat + "' is not a stat the garden gives: skipped"); continue; }
+					BuffState buff;
+					Get(o, "power", buff.Power, c);
+					Get(o, "left", buff.Left, c);
+					Get(o, "from", buff.From, c);
+					if (std::isfinite(buff.Power) && std::isfinite(buff.Left) && buff.Power > 0.0f && buff.Left > 0.0f) g.Buffs[stat] = buff;
+				}
+			Get(b, "harvested", g.Harvested, c);
+			Get(b, "eaten", g.Eaten, c);
+			Get(b, "cooked", g.Cooked, c);
+		}
+
 		// ---- sites: the goals' works, built and in progress (what was delivered), where they stand (the workbench is placed)
 		void WriteSites(const Game& g, const SaveFile&, json& b)
 		{
@@ -595,6 +653,7 @@ namespace GB::Incremental
 				{ "tools", WriteTools, ReadTools },
 				{ "tree", WriteTree, ReadTree },
 				{ "house", WriteHouse, ReadHouse },
+				{ "garden", WriteGarden, ReadGarden },
 				{ "sites", WriteSites, ReadSites },
 				{ "hitos", WriteHitos, ReadHitos },
 				{ "nodes", WriteNodes, ReadNodes },

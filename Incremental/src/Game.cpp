@@ -55,6 +55,16 @@ namespace GB::Incremental
 			if (p.Element == hd.LogPile) LogPileAt = { p.X, p.Z };
 			if (p.Element == hd.PlankPile) PlankPileAt = { p.X, p.Z };
 			if (p.Element == hd.BedElement) BedAt = { p.X, p.Z };
+			if (!hd.Garden.Element.empty() && p.Element == hd.Garden.Element && !hd.Garden.Crops.empty())
+			{
+				// a bed of the vega: its first choice in turn (tomato, potato, bean, tomato...)
+				BedInstance bed;
+				bed.At = { p.X, p.Z };
+				bed.Yaw = p.Yaw;
+				bed.Zone = p.Zone;
+				bed.Choice = hd.Garden.Crops[Beds.size() % hd.Garden.Crops.size()].Id;
+				Beds.push_back(std::move(bed));
+			}
 			for (const Hands::Furniture& f : hd.FurnitureList)
 				if (p.Element == (f.At.empty() ? f.Id : f.At) && !FurnitureSpots.count(f.Id)) FurnitureSpots[f.Id] = { { p.X, p.Z }, p.Yaw };
 			if (const NodeRule* rule = content.Hand.FindNode(p.Element))
@@ -260,6 +270,13 @@ namespace GB::Incremental
 			}
 			if (complete) addEffects(room.Complete);
 		}
+		// the food working (hands.json garden): walk and damage multiply as the tree's, load over the whole load
+		for (const auto& [stat, b] : Buffs)
+			if (b.Left > 0.0f && (stat == "walk" || stat == "damage"))
+			{
+				const auto pr = product.find(stat);
+				product[stat] = (pr == product.end() ? 1.0f : pr->second) * (1.0f + b.Power);
+			}
 		const auto x = [&](const char* stat) { const auto it = product.find(stat); return it == product.end() ? 1.0f : std::max(0.1f, it->second); };
 		HandStats s;
 		s.Damage = tool.Damage * x("damage");
@@ -270,12 +287,15 @@ namespace GB::Incremental
 		s.Fortune = std::clamp(sum["fortune"], 0.0f, 1.0f);
 		s.Golden = std::clamp(sum["golden"], 0.0f, 1.0f);
 		s.Load = Data->Econ.CarryCapacity + static_cast<int>(std::lround(sum["load"]));
+		if (const auto lb = Buffs.find("load"); lb != Buffs.end() && lb->second.Left > 0.0f)
+			s.Load = static_cast<int>(std::lround(static_cast<float>(s.Load) * (1.0f + lb->second.Power)));
 		s.CarryLog = s.Load / std::max(1, Weight(h.CutResource));
 		s.CarryPlank = s.Load / std::max(1, Weight(h.CutOutput));
 		s.Walk = h.WalkSpeed * x("walk");
 		s.Run = h.RunSpeed * x("walk");
 		s.Carry = h.CarrySpeed * std::max(0.2f, 1.0f + sum["carry"]);
 		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
+		if (const auto wb = Buffs.find("walk"); wb != Buffs.end() && wb->second.Left > 0.0f) s.Carry *= 1.0f + wb->second.Power;   // the tomato: carrying too
 		s.Sale = x("sale");
 		s.SaleLucky = std::clamp(sum["saleLucky"], 0.0f, 1.0f);
 		s.SaleJackpot = std::clamp(sum["saleJackpot"], 0.0f, 1.0f);
@@ -310,6 +330,11 @@ namespace GB::Incremental
 		s.Comfort = comfort;
 		s.NightShare = h.NightShare + h.NightSharePerComfort * static_cast<float>(comfort) + sum["restShare"];
 		s.NightCap = h.NightCap + sum["restCap"];
+		// the kitchen: the jars, the table, the hearth and the room complete
+		s.CropSale = sum["cropSale"];
+		s.BuffPower = sum["buffPower"];
+		s.Dishes = sum["dishes"] > 0.5f;
+		s.DishSeconds = h.Garden.DishSeconds + sum["dishSeconds"];
 		return s;
 	}
 
@@ -1744,10 +1769,9 @@ namespace GB::Incremental
 	{
 		const Economy& ec = Data->Econ;
 		const auto [res, n] = SaleLot(carriedOnly);
-		const auto pr = ec.SalePrices.find(res);
-		if (n <= 0 || pr == ec.SalePrices.end()) return 0;
-		// Regateo, Marca de la isla: everything sold pays more (rounded to the nearest coin)
-		return static_cast<int>(std::lround(static_cast<double>(n) * pr->second * Stats().Sale));
+		if (n <= 0 || !ec.SalePrices.count(res)) return 0;
+		// Regateo, Marca de la isla: everything sold pays more (rounded to the nearest coin); the jars, more for a crop
+		return static_cast<int>(std::lround(static_cast<double>(n) * UnitPrice(res, Stats())));
 	}
 
 	const Hands::Recipe* Game::ActiveRecipe(const std::string& output) const
@@ -1856,7 +1880,7 @@ namespace GB::Incremental
 		const auto units = [&](float chance, float roll, int most) { return roll >= 1.0f || chance <= 0.0f ? 0 : std::min(most, static_cast<int>(std::floor(static_cast<float>(n) * chance + roll))); };
 		const int jackpot = units(s.SaleJackpot, jackpotRoll, n);
 		const int lucky = units(s.SaleLucky, luckyRoll, n - jackpot);
-		const double each = static_cast<double>(Data->Econ.SalePrices.at(res)) * s.Sale;
+		const double each = UnitPrice(res, s);
 		const int coins = static_cast<int>(std::lround(each * (static_cast<double>(n - lucky - jackpot) + lucky * h.SaleLuckyMultiplier + jackpot * h.SaleJackpotMultiplier)));
 		sold[res] = n;
 		if (CarriedLogs > 0) CarriedLogs = 0;
@@ -1925,6 +1949,7 @@ namespace GB::Incremental
 		else if (st.Kind == "felled") have = Felled;
 		else if (st.Kind == "crafted") have = Crafted;
 		else if (st.Kind == "bots") have = BotCount(st.Target);
+		else if (st.Kind == "harvested") have = Harvested;
 		else need = 0;   // goal, hito, tool: their own line
 	}
 
@@ -1959,6 +1984,20 @@ namespace GB::Incremental
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		TickBots(dt, stats);
+		// the garden: the beds grow while the player does something else (their pieces ripe at once), the food wears off
+		for (BedInstance& b : Beds)
+		{
+			const Hands::Crop* c = h.Garden.Find(b.Crop);
+			if (!c || b.Ready > 0) continue;
+			b.Grown = std::min(c->GrowSeconds, b.Grown + dt);
+			if (b.Grown >= c->GrowSeconds) b.Ready = c->Yield;
+		}
+		for (auto it = Buffs.begin(); it != Buffs.end();)
+		{
+			it->second.Left -= dt;
+			if (it->second.Left <= 0.0f) it = Buffs.erase(it);
+			else ++it;
+		}
 		// the menu's queues: a piece every Seconds of the fastest station built
 		for (auto& [output, line] : Lines)
 		{
