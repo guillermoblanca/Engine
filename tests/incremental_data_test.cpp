@@ -147,7 +147,7 @@ int GBTest_incremental_data(int argc, char** argv)
 				if (curve[i].Id == g.Id) { Expect(i >= last, g.Id + " stands in the goals in the curve's order"); last = i; }
 		Expect(!content.Econ.FindGoal("log_chute_high"), "no high chute");
 	}
-	// the upgrade tree (economia-progresion-v3.md 4, the director 2026-12-22): 13 branches in his order, in three groups, 26 nodes; no pine nuts,
+	// the upgrade tree (economia-progresion-v3.md 4, the director 2026-12-22): 13 branches in his order, in three groups, 27 nodes (Carga rapida, 2026-12-22); no pine nuts,
 	// no tool trees; the tools strike any material, the better one with its multiplier
 	{
 		const Hands& hd = content.Hand;
@@ -156,7 +156,7 @@ int GBTest_incremental_data(int argc, char** argv)
 		for (const PerkBranch& b : hd.Branches) got.push_back(b.Id);
 		Expect(got == order, "the 13 branches in the director's order");
 		Expect(hd.PerkGroups == std::vector<std::string>{ "you", "trade", "bots" }, "three groups: you, trade, automatons");
-		Expect(hd.Perks.size() == 26, "26 nodes (" + std::to_string(hd.Perks.size()) + ")");
+		Expect(hd.Perks.size() == 27, "27 nodes (" + std::to_string(hd.Perks.size()) + ")");
 		int levels = 0;
 		double total = 0.0;
 		for (const Perk& p : hd.Perks)
@@ -168,7 +168,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			Expect(p.Id.find("nut") == std::string::npos && !p.Effects.count("nut"), "no pine nuts: " + p.Id);
 		}
 		std::printf("tree: %zu branches, %zu nodes, %d levels, %.2f M coins in all\n", hd.Branches.size(), hd.Perks.size(), levels, total / 1e6);
-		Expect(levels == 313, "313 levels in all (" + std::to_string(levels) + ")");
+		Expect(levels == 321, "321 levels in all (" + std::to_string(levels) + ")");
 		Expect(total > 2.0e6 && total < 3.5e6, "the whole tree costs about 2.8 M coins");
 		for (const PerkBranch& b : hd.Branches)
 		{

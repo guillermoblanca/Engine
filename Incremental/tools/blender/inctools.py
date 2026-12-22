@@ -12,6 +12,11 @@ import incmodel as I
 from mathutils import Matrix, Vector
 
 
+# the iron of the heads: a warm grey that is not metallic. inc_iron (metallic 0.3) mirrors the sky and reads navy blue in first person,
+# the director's "caja azul" (2026-12-22); inc_stone_grey is the palette's "Piedra gris", matte
+HEAD_MID, HEAD_SHADE = "inc_stone_grey", 0.8
+
+
 def frame(origin, ydir, xhint):
     """The matrix whose +Y is ydir and +X is xhint made square to it, at origin (engine axes)."""
     y = Vector(ydir).normalized()
@@ -54,9 +59,9 @@ def handle(M, k, length, r=0.026, mid="inc_wood", shade=1.06, curve=0.014, knob=
     I.add(name, I.bm_tube(pts, rs, sides=sides, wobble=0.0), mid, shade, M @ _scale(k))
 
 
-def axe(M, k=1.0, length=0.8, head=1.0, edge_mid="inc_tin", head_mid="inc_iron", handle_mid="inc_wood"):
+def axe(M, k=1.0, length=0.8, head=1.0, edge_mid="inc_tin", head_mid=HEAD_MID, handle_mid="inc_wood", head_shade=HEAD_SHADE):
     """A felling axe: the curved handle and a broad iron head near its top, its bit flaring to a bright curved edge toward -X, the poll
-    (the back) a squared block toward +X."""
+    (the back) a squared block toward +X. head_shade: the head's shade (HEAD_MID)."""
     handle(M, k, length, mid=handle_mid)
     hy = length - 0.09
     s = head
@@ -66,7 +71,7 @@ def axe(M, k=1.0, length=0.8, head=1.0, edge_mid="inc_tin", head_mid="inc_iron",
             (edge_x - 0.012 * s, 0.04 * s), (edge_x - 0.014 * s, -0.03 * s), (edge_x, -0.12 * s),
             (-0.1 * s, -0.07 * s), (0.0, -0.05 * s), (0.06 * s, -0.045 * s)]
     thick = lambda x, y: max(0.012 * s, 0.06 * s * (1.0 - max(0.0, -x) / (0.24 * s)) + 0.012 * s * (x > 0))
-    I.add("Head", prism(prof, thick), head_mid, 1.0, M @ _scale(k) @ Matrix.Translation((0, hy, 0)))
+    I.add("Head", prism(prof, thick), head_mid, head_shade, M @ _scale(k) @ Matrix.Translation((0, hy, 0)))
     if edge_mid:
         # the honed edge: a bright strip along the bit, just proud of the iron
         e = [(edge_x + 0.032 * s, 0.085 * s), (edge_x, 0.1 * s), (edge_x - 0.012 * s, 0.04 * s), (edge_x - 0.014 * s, -0.03 * s),
@@ -76,26 +81,26 @@ def axe(M, k=1.0, length=0.8, head=1.0, edge_mid="inc_tin", head_mid="inc_iron",
     I.add("Handle Top", I.bm_cyl(0.022, 0.02, 0.03, 6), handle_mid, 0.8, M @ _scale(k) @ Matrix.Translation((0, length, 0)))
 
 
-def sledge(M, k=1.0, length=0.75, head_mid="inc_iron", handle_mid="inc_wood"):
+def sledge(M, k=1.0, length=0.75, head_mid=HEAD_MID, handle_mid="inc_wood", head_shade=HEAD_SHADE):
     """A stonemason's sledge: a straight handle and a squared iron head across it, its faces bevelled."""
     handle(M, k, length, curve=0.0, mid=handle_mid)
-    I.add("Head", I.bm_box(0.3, 0.12, 0.12, 0.025), head_mid, 1.0, M @ _scale(k) @ Matrix.Translation((0, length - 0.04, 0)))
+    I.add("Head", I.bm_box(0.3, 0.12, 0.12, 0.025), head_mid, head_shade, M @ _scale(k) @ Matrix.Translation((0, length - 0.04, 0)))
     for s in (-1, 1):
-        I.add("Head Face", I.bm_cyl(0.05, 0.05, 0.02, 8, axis="x"), head_mid, 1.15,
+        I.add("Head Face", I.bm_cyl(0.05, 0.05, 0.02, 8, axis="x"), head_mid, head_shade * 1.15,
               M @ _scale(k) @ Matrix.Translation((s * 0.15 - (0.02 if s < 0 else 0), length - 0.04, 0)))
 
 
-def pick(M, k=1.0, length=0.85, head_mid="inc_iron", handle_mid="inc_wood", tip_mid="inc_tin"):
+def pick(M, k=1.0, length=0.85, head_mid=HEAD_MID, handle_mid="inc_wood", tip_mid="inc_tin", head_shade=HEAD_SHADE):
     """A miner's pick: the handle and a curved iron head across it, a long point toward -X and a flat chisel toward +X, both curving down."""
     handle(M, k, length, curve=0.01, mid=handle_mid)
     hy = length - 0.06
     pts = [(-0.34, hy - 0.08, 0), (-0.2, hy - 0.005, 0), (0.0, hy + 0.03, 0), (0.18, hy, 0), (0.3, hy - 0.06, 0)]
     rs = [0.006, 0.026, 0.038, 0.03, 0.022]
-    I.add("Head", I.bm_tube(pts, rs, sides=6, wobble=0.0, cap_bottom=False), head_mid, 1.0, M @ _scale(k))
+    I.add("Head", I.bm_tube(pts, rs, sides=6, wobble=0.0, cap_bottom=False), head_mid, head_shade, M @ _scale(k))
     # the bright point and the chisel's edge
     I.add("Point", I.bm_cyl(0.012, 0.0, 0.05, 6), tip_mid, 1.0, M @ _scale(k) @ frame((-0.33, hy - 0.075, 0), (-0.9, -0.45, 0), (0, 1, 0)))
     I.add("Chisel", I.bm_box(0.04, 0.012, 0.07, 0.0), tip_mid, 1.0, M @ _scale(k) @ I.engine_matrix((0.31, hy - 0.07, 0), (0, 0, 30)))
-    I.add("Collar", I.bm_cyl(0.045, 0.045, 0.1, 8), head_mid, 0.85, M @ _scale(k) @ Matrix.Translation((0, hy - 0.05, 0)))
+    I.add("Collar", I.bm_cyl(0.045, 0.045, 0.1, 8), head_mid, head_shade * 0.85, M @ _scale(k) @ Matrix.Translation((0, hy - 0.05, 0)))
 
 
 def _teeth(x_edge, y0, y1, n, depth, belly=0.0, x_top=None):

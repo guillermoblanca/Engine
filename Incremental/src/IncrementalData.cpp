@@ -325,7 +325,28 @@ namespace GB::Incremental
 			{
 				ec.BotGrowth = bj->value("growth", 1.9);
 				for (const Json& k : bj->value("kinds", Json::array()))
+				{
 					ec.BotKinds.push_back({ k.value("id", ""), k.value("after", ""), k.value("capStat", ""), k.value("element", ""), k.value("cost", 0.0) });
+					ec.BotKinds.back().Cap = k.value("cap", 0);
+				}
+				if (const auto pj = bj->find("posts"); pj != bj->end() && pj->is_object())
+				{
+					ec.PostElement = pj->value("element", ec.PostElement);
+					for (const Json& pt : pj->value("spots", Json::array()))
+						if (pt.is_array() && pt.size() == 2) ec.PostSpots.push_back({ pt[0].get<float>(), pt[1].get<float>() });
+					if (const auto q = pj->find("queueAt"); q != pj->end() && q->is_array() && q->size() == 2) ec.PostQueueAt = { (*q)[0].get<float>(), (*q)[1].get<float>() };
+					for (const Json& p : pj->value("list", Json::array()))
+					{
+						Economy::BotPost post;
+						post.Id = p.value("id", "");
+						post.Zone = p.value("zone", "");
+						post.After = p.value("after", "");
+						post.Cost = p.value("cost", 0.0);
+						post.Slots = p.value("slots", 2);
+						for (const Json& k : p.value("kinds", Json::array())) if (k.is_string()) post.Kinds.push_back(k.get<std::string>());
+						ec.BotPosts.push_back(std::move(post));
+					}
+				}
 			}
 			for (const Json& c : j.value("keyCurve", Json::array()))
 				ec.KeyCurve.push_back({ c.value("id", ""), c.value("coin", 0.0), c.value("reserved", false) });
@@ -414,6 +435,8 @@ namespace GB::Incremental
 					h.PlanksPerLoad = bj->value("planksPerLoad", h.PlanksPerLoad);
 					h.StonesPerLoad = bj->value("stonesPerLoad", h.StonesPerLoad);
 					h.LyingWarn = bj->value("lyingWarn", h.LyingWarn);
+					h.BotWaitAfter = bj->value("waitAfter", h.BotWaitAfter);
+					h.BotWaitLook = bj->value("waitLook", h.BotWaitLook);
 					h.LogPile = bj->value("logPile", h.LogPile);
 					h.PlankPile = bj->value("plankPile", h.PlankPile);
 					for (const Json& pt : bj->value("spots", Json::array()))
@@ -772,7 +795,7 @@ namespace GB::Incremental
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "crit", "critPower", "fortune", "golden", "walk", "carry", "carryFree", "load",
-			"sale", "saleLucky", "saleJackpot", "botGather", "botDamage", "botSpeed", "botCarry", "capPorter", "capMason", "capSawyer", "capFeller" };
+			"sale", "saleLucky", "saleJackpot", "botGather", "botDamage", "botSpeed", "botCarry", "capPorter", "capMason", "capFeller", "botCharge", "botSaw" };
 		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";
 		for (const std::string& m : h.PerkMultiply)
 			if (!stats.count(m)) return "hands.json: perks multiply an unknown stat " + m;
@@ -871,10 +894,21 @@ namespace GB::Incremental
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
 		{
-			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller" }, caps{ "capPorter", "capMason", "capSawyer", "capFeller" };
+			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller" }, caps{ "capPorter", "capMason", "capFeller" };
 			for (const Economy::BotKind& k : Econ.BotKinds)
-				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || !caps.count(k.CapStat) || !FindElement(k.Element))
-					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat and a known element";
+				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || (k.Cap <= 0 && !caps.count(k.CapStat)) || (k.Cap > 0 && !k.CapStat.empty()) || !FindElement(k.Element))
+					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat or a fixed cap (not both) and a known element";
+			std::set<std::string> postIds;
+			for (const Economy::BotPost& p : Econ.BotPosts)
+			{
+				bool placed = false;
+				for (const Placement& pl : Layout) placed |= pl.Element == Econ.PostElement && pl.Zone == p.Zone;
+				bool kinds = !p.Kinds.empty();
+				for (const std::string& k : p.Kinds) kinds &= Econ.FindBotKind(k) != nullptr;
+				if (p.Id.empty() || !postIds.insert(p.Id).second || !FindElement(Econ.PostElement) || !placed || p.Cost <= 0.0 || p.Slots < 1 ||
+					p.Slots > static_cast<int>(Econ.PostSpots.size()) || !kinds || !(p.After.empty() || Econ.FindGoal(p.After) || std::any_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& h) { return h.Id == p.After; })))
+					return "economy.json: bot post '" + p.Id + "' needs its own id, a " + Econ.PostElement + " placed in its zone " + p.Zone + ", a cost, places up to the spots, known trades and a known goal or hito";
+			}
 			if (!Econ.BotKinds.empty() && Econ.BotGrowth <= 1.0) return "economy.json: the bots need a growth over 1";
 			for (const Goal& g : Econ.Goals)
 				for (const auto& [k, v] : g.Provides)

@@ -98,54 +98,6 @@
           {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
         ]
       },
-      "inc_bot_porter": {
-        "note": "the porter automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; blue: a flat cap and a wicker back-basket on leather straps, the load drawn in its mouth. Its right arm is inc_bot_porter_arm.",
-        "parts": [
-          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter.glb"}
-        ]
-      },
-      "inc_bot_porter_arm": {
-        "note": "the porter automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
-        "parts": [
-          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
-        ]
-      },
-      "inc_bot_mason": {
-        "note": "the mason automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; white: a round limestone cap, an apron and an iron sledge on its shoulder. Its right arm is inc_bot_mason_arm.",
-        "parts": [
-          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason.glb"}
-        ]
-      },
-      "inc_bot_mason_arm": {
-        "note": "the mason automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
-        "parts": [
-          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason_arm.glb"}
-        ]
-      },
-      "inc_bot_sawyer": {
-        "note": "the sawyer automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; magenta: a cocked beret and a frame saw in its hand. Its right arm is inc_bot_sawyer_arm.",
-        "parts": [
-          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_sawyer.glb"}
-        ]
-      },
-      "inc_bot_sawyer_arm": {
-        "note": "the sawyer automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
-        "parts": [
-          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_sawyer_arm.glb"}
-        ]
-      },
-      "inc_bot_feller": {
-        "note": "the feller automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; green: a pointed hood, a belt and a felling axe on its shoulder. Its right arm is inc_bot_feller_arm.",
-        "parts": [
-          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller.glb"}
-        ]
-      },
-      "inc_bot_feller_arm": {
-        "note": "the feller automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
-        "parts": [
-          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller_arm.glb"}
-        ]
-      },
       "inc_planer": {
         "note": "a planing bench, 2.4 m (Blender model): a long thick top on four squared legs with stretchers, a stop block, a plank half planed, a wooden plane and curls of shavings.",
         "parts": [
@@ -1465,6 +1417,12 @@
           {"name": "Sign", "shape": "box", "pos": [0, 2.1, 2.05], "size": [1.6, 0.5, 0.08], "material": "inc_wood"}
         ]
       },
+      "inc_bot_post": {
+        "note": "a small charger by a trade's work (Blender model; the director 2026-12-22; economy.json bots posts): a limestone plinth whose skirt runs under the ground, a slab floor, four log posts under a gable roof of barrel tiles, three chargers (an iron post, a copper coil) behind three low stands. 3.2 x 2 m.",
+        "parts": [
+          {"name": "Post", "shape": "model", "size": [1, 1, 1], "material": "inc_limestone", "model": "models/incremental/inc_bot_post.glb"}
+        ]
+      },
       "inc_plank_hopper": {
         "note": "the mouth of T2 (the plank chute): a hopper of boards on a frame with a short stack of planks waiting beside it.",
         "parts": [
@@ -1497,6 +1455,54 @@
           {"name": "Sprout", "shape": "blob", "pos": [0, 0.4, -0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
           {"name": "Sprout Mid", "shape": "blob", "pos": [0, 0.4, 0.0], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
           {"name": "Sprout Front", "shape": "blob", "pos": [0, 0.4, 0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_bot_porter": {
+        "note": "the porter automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; blue: a flat cap and a wicker back-basket on leather straps. Its right arm is inc_bot_porter_arm.",
+        "parts": [
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter.glb"}
+        ]
+      },
+      "inc_bot_porter_arm": {
+        "note": "the porter automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
+        ]
+      },
+      "inc_bot_mason": {
+        "note": "the mason automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; white: a round limestone cap, an apron and an iron sledge against its shoulder. Its right arm is inc_bot_mason_arm.",
+        "parts": [
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason.glb"}
+        ]
+      },
+      "inc_bot_mason_arm": {
+        "note": "the mason automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason_arm.glb"}
+        ]
+      },
+      "inc_bot_sawyer": {
+        "note": "the sawyer automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; magenta: a cocked beret and a frame saw in its hand. Its right arm is inc_bot_sawyer_arm.",
+        "parts": [
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_sawyer.glb"}
+        ]
+      },
+      "inc_bot_sawyer_arm": {
+        "note": "the sawyer automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_sawyer_arm.glb"}
+        ]
+      },
+      "inc_bot_feller": {
+        "note": "the feller automaton (Blender model, incbot.py): a wooden puppet with a big head, two copper lens eyes, a barrel body with copper hoops and a winding key, stubby legs; green: a pointed hood, a belt and a felling axe against its shoulder. Its right arm is inc_bot_feller_arm.",
+        "parts": [
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller.glb"}
+        ]
+      },
+      "inc_bot_feller_arm": {
+        "note": "the feller automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller_arm.glb"}
         ]
       }
     }

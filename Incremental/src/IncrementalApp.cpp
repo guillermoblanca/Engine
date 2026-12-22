@@ -503,6 +503,7 @@ private:
 	{
 		if (m_Content.Hand.FindNode(element) || element == "log_pile" || element == "plank_pile" || element == m_Content.Econ.SaleElement) return true;
 		if (m_Content.Econ.FindStall(element)) return true;
+		if (element == m_Content.Econ.PostElement) return true;   // the small chargers: drawn from the game's state
 		for (const Goal& g : m_Content.Econ.Goals) if (g.Unlocks == element || g.Replaces == element) return true;
 		return false;
 	}
@@ -767,7 +768,7 @@ private:
 			for (const Bot& b : g.Bots) std::printf("mill: %s at plan %.1f %.1f\n", b.Kind.c_str(), b.At.x, -b.At.y);
 			g.CoinsEarned = 300;
 		}
-		else if (state == "bots" || state == "charging" || state == "sleep")
+		else if (state == "bots" || state == "charging" || state == "sleep" || state == "posts")
 		{
 			// the trades (economia-progresion-v3.md 5): bots, the four at work in their colours; charging, their batteries out and the
 			// station's three places full with a queue; sleep, the bed used after a day's work: the fade over and the day's summary
@@ -782,19 +783,48 @@ private:
 			g.ToolId = "axe";
 			g.Stock["coin"] = 1000000;
 			g.Stock["log"] = 30;
-			for (const char* k : { "porter", "porter", "mason", "mason", "sawyer", "sawyer", "feller", "feller" }) g.BuyBot(k);
+			// posts: the pinar's small charger bought, its porters and fellers charging there (the director 2026-12-22)
+			if (state == "posts") g.BuyPost(g.PostIndex("post_pinar"));
+			for (const char* k : { "porter", "porter", "mason", "mason", "sawyer", "feller", "feller" }) g.BuyBot(k);
 			g.Stock["coin"] = 4200;
 			if (state == "charging")
 				for (Bot& bt : g.Bots) bt.Battery = 1.0f + 0.5f * static_cast<float>(&bt - g.Bots.data());
-			const int seconds = state == "bots" ? 70 : state == "charging" ? 16 : 300;
-			for (int i = 0; i < seconds * 10; ++i) g.Tick(0.1f);
+			if (state == "posts")
+				for (Bot& bt : g.Bots) if (bt.Kind == "porter" || bt.Kind == "feller") bt.Battery = 40.0f + 1.5f * static_cast<float>(&bt - g.Bots.data());
+			const int seconds = state == "bots" ? 70 : state == "charging" ? 16 : state == "posts" ? 200 : 300;
+			for (int i = 0; i < seconds * 10; ++i)
+			{
+				g.Tick(0.1f);
+				// posts: until three of them stand at the pinar's post (charging or in its queue)
+				if (state == "posts" && i > 300 && g.ChargerBusy(g.PostIndex("post_pinar") + 1) + static_cast<int>(g.Posts[static_cast<size_t>(g.PostIndex("post_pinar"))].Queue.size()) >= 3) break;
+			}
 			for (const Bot& bt : g.Bots) std::printf("%s: %s at plan %.1f %.1f, task %d, battery %.0f\n", state.c_str(), bt.Kind.c_str(), bt.At.x, -bt.At.y, static_cast<int>(bt.Task), bt.Battery);
 			std::printf("%s: chargers %d busy, queue %zu\n", state.c_str(), g.ChargersBusy(), g.ChargeQueue.size());
+			for (size_t pi = 0; pi < g.Posts.size(); ++pi)
+				if (g.Posts[pi].Built) std::printf("%s: post %s at plan %.1f %.1f, %d busy\n", state.c_str(), g.Posts[pi].Def->Id.c_str(), g.Posts[pi].At.x, -g.Posts[pi].At.y, g.ChargerBusy(static_cast<int>(pi) + 1));
 			if (state == "sleep")
 			{
 				m_SleepSummary = g.Sleep();
 				m_SleepAt = m_Time - m_Content.Hand.SleepFade - 0.5f;
 			}
+		}
+		else if (state == "house3")
+		{
+			// the house's F3 as the goal (the director 2026-12-22: past F2 there was no spot to build it): every work up to the water saw built,
+			// the coins for F3 and part of its stone in hand; its stakes round the F2 house and its label say what to bring
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "water_saw") break;
+			}
+			g.Owned.insert("axe");
+			g.Owned.insert("hand_saw");
+			g.ToolId = "axe";
+			g.Stock["coin"] = 52000;
+			g.Stock["stone"] = 120;
+			g.CoinsEarned = 90000;
 		}
 		else if (state == "house1")
 		{
@@ -878,7 +908,7 @@ private:
 		else if (state.rfind("jugo_", 0) == 0)
 			SetupJuice(state);
 		else
-			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, t2, bots, charging, sleep...)", state);
+			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, house3, t2, bots, charging, posts, sleep...)", state);
 	}
 
 	// --state=jugo_*: the captures of "un día de jugo". The player (or a fixed camera) is put before what is struck and, half a second in, a
@@ -1193,14 +1223,16 @@ private:
 		for (size_t i = 0; i < m_Game.Bots.size(); ++i)
 		{
 			const Bot& b = m_Game.Bots[i];
-			const bool still = b.Task == BotTask::Queue || b.Task == BotTask::Charge;
+			const bool still = b.Task == BotTask::Queue || b.Task == BotTask::Charge || (b.Task == BotTask::Wait && b.Route.empty());
 			const float bob = still ? 0.0f : 0.05f * std::abs(std::sin(m_Game.Clock * 7.0f + static_cast<float>(i)));
 			glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.At.x, GroundAt(b.At) + bob, b.At.y));
 			m = glm::rotate(m, b.Yaw, glm::vec3(0, 1, 0));
 			if (b.Working && !still) m = glm::rotate(m, 0.15f * std::sin(m_Game.Clock * 12.0f), glm::vec3(1, 0, 0));
 			const Economy::BotKind* kind = m_Content.Econ.FindBotKind(b.Kind);
 			AddElement(kind ? kind->Element : "helper_bot", m);
-			const glm::mat4 back = glm::translate(m, glm::vec3(0.0f, 1.3f, -0.15f));
+			// the load behind the head, resting on the shoulders (the porter's: in its basket's mouth; incbot.py: head top 1.13 m, back
+			// -0.18 m, the basket's rim 1.12 m centred at -0.44 m)
+			const glm::mat4 back = glm::translate(m, glm::vec3(0.0f, 0.98f, -0.32f));
 			for (const auto& [res, n] : b.Cargo)
 			{
 				if (n <= 0) continue;
@@ -1379,6 +1411,14 @@ private:
 		AddPasses();
 		AddFlume();
 		AddBots();
+		for (const PostInstance& p : m_Game.Posts)
+		{
+			// the small chargers by the works: built once bought, their stakes while they can be bought
+			const glm::vec3 base(p.At.x, GroundAt(p.At), p.At.y);
+			if (p.Built) AddElement(m_Content.Econ.PostElement, ElementMatrix(base, glm::degrees(p.Yaw), 1.0f));
+			else if (m_Game.PostOpen(static_cast<int>(&p - m_Game.Posts.data())))
+				if (const Element* e = m_Content.FindElement(m_Content.Econ.PostElement)) AddElement("pile_marker", ElementMatrix(base, glm::degrees(p.Yaw), StakesScale(*e)));
+		}
 		if (m_Placing >= 0)
 		{
 			// the workbench in the hands: where it would stand, and stakes in a ring when the spot is free
@@ -1404,7 +1444,7 @@ private:
 				if (!ReplacedNow(s.Def->Id)) AddElement(*s.Def, glm::scale(ElementMatrix(base, s.Yaw, 1.0f), pulse), -1.0f, true);
 				continue;
 			}
-			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built
+			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built (aimed at, it says what to bring)
 			if (s.Target->Placed) continue;              // bought and placed by the player: nothing stands there before
 			if (!s.Target->Follows.empty() && !m_Game.Built(s.Target->Follows)) continue;   // it will stand beside that one
 			// a site: the stakes, and the building rising as it is delivered (instrucciones 4: the work grows by phases)
@@ -1738,6 +1778,7 @@ private:
 		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
 		{
 			const SiteInstance& s = m_Game.Sites[i];
+			if (!m_Game.SiteShown(static_cast<int>(i))) continue;   // the house's phases share a plot: only the one to build (or the last) is aimed at
 			consider(Target::Kind::Site, static_cast<int>(i), glm::vec3(s.At.x, GroundAt(s.At) + 0.8f, s.At.y), 0.5f * std::max(s.Def->Footprint.x, s.Def->Footprint.y));
 		}
 		for (size_t i = 0; i < m_Piles.size(); ++i)
@@ -3270,10 +3311,15 @@ private:
 		if (e.count("botDamage")) return m_Lang.Text("Feller damage") + " " + num(now.BotDamage, next.BotDamage, 2);
 		if (e.count("botSpeed")) return m_Lang.Text("Speed") + " " + num(now.BotSpeed, next.BotSpeed, 1, "m/s");
 		if (e.count("botCarry")) return m_Lang.Text("Logs a trip") + " " + pair(std::to_string(now.BotCarry), std::to_string(next.BotCarry));
+		if (e.count("botCharge")) return m_Lang.Text("A charge") + " " + num(now.BotRecharge, next.BotRecharge, 1, "s");
+		if (e.count("botSaw"))
+		{
+			const float a = hand.SawSeconds / (now.BotGather * now.BotSaw), b = hand.SawSeconds / (next.BotGather * next.BotSaw);
+			return m_Lang.Text("A log sawn in") + " " + num(a, b, 1, "s");
+		}
 		const auto cap = [&](int a, int b) { return m_Lang.Text("Cap") + " " + pair(std::to_string(a), std::to_string(b)); };
 		if (e.count("capPorter")) return cap(now.CapPorter, next.CapPorter);
 		if (e.count("capMason")) return cap(now.CapMason, next.CapMason);
-		if (e.count("capSawyer")) return cap(now.CapSawyer, next.CapSawyer);
 		if (e.count("capFeller")) return cap(now.CapFeller, next.CapFeller);
 		return "";
 	}
@@ -3413,7 +3459,7 @@ private:
 		if (kind == "sawyer")
 		{
 			const Hands::Recipe* rc = g.ActiveRecipe(hand.CutOutput);
-			const float secs = hand.SawSeconds / st.BotGather;
+			const float secs = hand.SawSeconds / (st.BotGather * st.BotSaw);
 			const int k = rc ? rc->PerInput : 0;
 			const double coins = secs > 0.0f ? 60.0 / secs * k * g.ArrivalValue(hand.CutOutput) : 0.0;
 			return m_Lang.Text("Saws the pile's logs at the bench: a log into {0} planks every {1} s, about {2} a minute at the box",
@@ -3436,30 +3482,48 @@ private:
 		const std::string head = m_Lang.Text("Automatons that walk the island and work for you: each one costs more than the last, up to its cap");
 		dl->AddText({ a.x, a.y }, dim, head.c_str());
 		const std::string battery = m_Lang.Text("Battery {0} s, then {1} s at the station's charger: {2}/{3} places busy, {4} in the queue", m_Lang.Num(st.BotBattery, 0),
-			m_Lang.Num(m_Content.Hand.BotRecharge, 0), g.ChargersBusy(), st.ChargerSlots, static_cast<int>(g.ChargeQueue.size()));
+			m_Lang.Num(st.BotRecharge, 1), g.ChargersBusy(), st.ChargerSlots, static_cast<int>(g.ChargeQueue.size()));
 		const float line = ImGui::GetTextLineHeight();
 		dl->AddText({ a.x, a.y + line + 4.0f * s }, sea, battery.c_str());
-		const float rowH = std::min(line * 2.0f + big->FontSize + 30.0f * s, (b.y - a.y - 2.0f * line - 16.0f * s) / 5.0f);
+		// the tree's node that shortens the charge (Carga rapida, 2026-12-22): its level and what the next one gives
+		for (const Perk& p : m_Content.Hand.Perks)
+			if (p.Effects.count("botCharge"))
+			{
+				const PerkOffer o = g.Offer(p.Id);
+				const std::string node = m_Lang.Text("{0} (in the tree) {1}/{2}: a charge", m_Lang.Name("perk", p.Id, p.Id), o.Level, p.Levels) + " " +
+					(o.Maxed ? m_Lang.Num(st.BotRecharge, 1) : m_Lang.Num(st.BotRecharge, 1) + " -> " + m_Lang.Num(g.StatsWith(p.Id, 1).BotRecharge, 1)) + " s";
+				dl->AddText({ a.x + ImGui::CalcTextSize(battery.c_str()).x + 24.0f * s, a.y + line + 4.0f * s }, gold, node.c_str());
+				break;
+			}
+		int rows = static_cast<int>(ec.BotKinds.size() + g.Posts.size());
+		for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes) rows += rc.Levels > 0;
+		const float roomy = line * 2.0f + big->FontSize + 30.0f * s;
+		const float rowH = std::min(roomy, (b.y - a.y - 2.0f * line - 16.0f * s) / static_cast<float>(std::max(rows, 5)));
+		// many rows (the posts, 2026-12-22): the names in the text's font so the two lines under them still fit
+		ImFont* nameFont = rowH < roomy - 1.0f ? ImGui::GetFont() : big;
+		const float nameSize = rowH < roomy - 1.0f ? ImGui::GetFontSize() : big->FontSize;
+		const float pad = rowH < roomy - 1.0f ? 3.0f * s : 8.0f * s;
 		float y = a.y + 2.0f * line + 16.0f * s;
 		std::string buy;
 		bool wheel = false;
 		const auto row = [&](const std::string& name, const std::string& count, const std::string& gain, const std::string& price, bool open, bool can, const std::string& status, ImU32 statusColour)
 		{
-			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 8.0f * s);
+			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
 			const bool hover = open && mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
 			dl->AddRectFilled(r0, r1, hover ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open ? 235 : 150), 8.0f * s);
 			if (can) dl->AddRect(r0, r1, Rgba(240, 200, 90, 200), 8.0f * s, 0, 2.0f * s);
-			dl->AddText(big, big->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, open ? text : dim, name.c_str());
+			dl->AddText(nameFont, nameSize, { r0.x + 16.0f * s, r0.y + pad }, open ? text : dim, name.c_str());
 			if (!count.empty())
-				dl->AddText({ r0.x + 30.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, name.c_str()).x, r0.y + 8.0f * s + big->FontSize - line }, gold, count.c_str());
+				dl->AddText({ r0.x + 30.0f * s + nameFont->CalcTextSizeA(nameSize, 1e9f, 0.0f, name.c_str()).x, r0.y + pad + nameSize - line }, gold, count.c_str());
 			dl->PushClipRect(r0, { r1.x - 260.0f * s, r1.y }, true);
-			dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + 14.0f * s }, open ? green : dim, gain.c_str());
-			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + line + 18.0f * s }, statusColour, status.c_str());
+			const float gap = rowH < roomy - 1.0f ? 1.0f * s : 4.0f * s;
+			dl->AddText({ r0.x + 16.0f * s, r0.y + nameSize + pad + gap }, open ? green : dim, gain.c_str());
+			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + nameSize + line + pad + 2.0f * gap }, statusColour, status.c_str());
 			dl->PopClipRect();
 			if (!price.empty())
 			{
 				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
-				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 8.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
+				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 6.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
 				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
 				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : dim, price.c_str());
 			}
@@ -3485,7 +3549,8 @@ private:
 				std::string node;
 				for (const Perk& p : m_Content.Hand.Perks)
 					if (p.Effects.count(k.CapStat)) node = m_Lang.Name("perk", p.Id, p.Id);
-				status = node.empty() ? m_Lang.Text("Cap reached") : m_Lang.Text("Cap reached: {0} (in the tree) raises it", node);
+				status = k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
+					: node.empty() ? m_Lang.Text("Cap reached") : m_Lang.Text("Cap reached: {0} (in the tree) raises it", node);
 				colour = red;
 			}
 			else
@@ -3496,6 +3561,40 @@ private:
 				else { status = m_Lang.Text("The next one: {0}", Big(cost * ec.BotGrowth) + " " + ResourceName("coin", 2)); colour = dim; }
 			}
 			if (row(name, std::to_string(owned) + "/" + std::to_string(cap), TradeGain(k.Id), price, true, can, status, colour)) buy = k.Id;
+		}
+		// the small chargers by the works (the director 2026-12-22): where, for whom, how many places, how far it saves
+		int post = -1;
+		for (size_t pi = 0; pi < g.Posts.size(); ++pi)
+		{
+			const PostInstance& p = g.Posts[pi];
+			const std::string name = m_Lang.Name("post", p.Def->Id, p.Def->Id);
+			std::string kinds;
+			for (const std::string& k : p.Def->Kinds) kinds += (kinds.empty() ? "" : ", ") + m_Lang.Name("bots", k, k + "s");
+			const float far = glm::length(p.At - g.StationAt);
+			const std::string gain = m_Lang.Text("{0} places for the {1}, {2} m from the station: they charge by their work", p.Def->Slots, kinds, m_Lang.Num(far, 0));
+			if (!g.PostOpen(static_cast<int>(pi)))
+			{
+				const std::string& after = p.Def->After;
+				row(name, "", m_Lang.Text("Opens with: {0}", m_Content.Econ.FindGoal(after) ? m_Lang.Name("goal", after, after) : m_Lang.Name("hito", after, after)), "", false, false, "", dim);
+				continue;
+			}
+			if (p.Built)
+			{
+				row(name, std::to_string(g.ChargerBusy(static_cast<int>(pi) + 1)) + "/" + std::to_string(p.Def->Slots), gain, "", true, false, m_Lang.Text("Built"), gold);
+				continue;
+			}
+			const bool can = g.CanBuyPost(static_cast<int>(pi));
+			const std::string status = can ? "" : m_Lang.Text("You need {0} more", Big(p.Def->Cost - g.Count("coin")) + " " + ResourceName("coin", 2));
+			if (row(name, "", gain, m_Lang.Text("Buy for {0}", Big(p.Def->Cost) + " " + ResourceName("coin", 2)), true, can, status, red)) post = static_cast<int>(pi);
+		}
+		if (post >= 0)
+		{
+			if (m_Game.BuyPost(post))
+			{
+				AddFloater(m_Lang.Text("{0}: built", m_Lang.Name("post", m_Game.Posts[static_cast<size_t>(post)].Def->Id, "")), sea, true);
+				OnBought();
+			}
+			return;
 		}
 		// the water saw's big wheel
 		for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes)
