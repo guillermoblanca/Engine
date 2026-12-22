@@ -53,18 +53,6 @@
     "helper_bot": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it", "parts": [
       {"model": "inc_helper_bot"}
     ]},
-    "bot_porter": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the porter automaton (economy.json bots): drawn where the game moves it, blue: takes the logs", "parts": [
-      {"model": "inc_bot_porter"}
-    ]},
-    "bot_mason": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the mason automaton (economy.json bots): drawn where the game moves it, white: strikes the quarry's rock", "parts": [
-      {"model": "inc_bot_mason"}
-    ]},
-    "bot_sawyer": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the sawyer automaton (economy.json bots): drawn where the game moves it, magenta: saws at the bench", "parts": [
-      {"model": "inc_bot_sawyer"}
-    ]},
-    "bot_feller": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the feller automaton (economy.json bots): drawn where the game moves it, green: fells the pines", "parts": [
-      {"model": "inc_bot_feller"}
-    ]},
     "log_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built", "parts": [
       {"model": "inc_chute_hopper"}
     ]},
@@ -456,6 +444,9 @@
     "bot_station": {"kind": "building", "footprint": [6.0, 4.0], "height": 2.7, "site": true, "obstacle": 1.6, "big": true, "note": "the automatons' station in the middle of the island: they buy their trades and recharge only here (decisiones 2026-12-22 5)", "parts": [
       {"model": "inc_bot_station"}
     ]},
+    "bot_post": {"kind": "building", "footprint": [3.2, 2.0], "height": 2.4, "site": true, "obstacle": 0.9, "note": "a small charger by a trade's work, bought in the Automation tab (economy.json bots posts): the bots of its trades charge there", "parts": [
+      {"model": "inc_bot_post"}
+    ]},
     "plank_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "site": true, "obstacle": 0.6, "note": "T2's mouth at the sawmill: the planks go down to the dock and are sold there (v3 5)", "parts": [
       {"model": "inc_plank_hopper"}
     ]},
@@ -470,6 +461,18 @@
     ]},
     "garden_bed": {"kind": "prop", "footprint": [2.4, 1.2], "height": 0.45, "site": true, "note": "a garden bed of the vega (the house's F2 opens four, decisiones 2026-12-22 3)", "parts": [
       {"model": "inc_garden_bed"}
+    ]},
+    "bot_porter": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the porter automaton (economy.json bots): drawn where the game moves it, blue: takes the logs", "parts": [
+      {"model": "inc_bot_porter"}
+    ]},
+    "bot_mason": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the mason automaton (economy.json bots): drawn where the game moves it, white: strikes the quarry's rock", "parts": [
+      {"model": "inc_bot_mason"}
+    ]},
+    "bot_sawyer": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the sawyer automaton (economy.json bots): drawn where the game moves it, magenta: saws at the bench", "parts": [
+      {"model": "inc_bot_sawyer"}
+    ]},
+    "bot_feller": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the feller automaton (economy.json bots): drawn where the game moves it, green: fells the pines", "parts": [
+      {"model": "inc_bot_feller"}
     ]}
   }
 }

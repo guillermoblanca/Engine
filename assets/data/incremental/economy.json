@@ -27,9 +27,15 @@
   "bots": { "growth": 1.9, "cap": 2, "kinds": [
     { "id": "porter", "cost": 120,  "after": "house1",           "capStat": "capPorter", "element": "bot_porter" },
     { "id": "mason",  "cost": 150,  "after": "house1",           "capStat": "capMason",  "element": "bot_mason" },
-    { "id": "sawyer", "cost": 800,  "after": "better_saw_bench", "capStat": "capSawyer", "element": "bot_sawyer" },
+    { "id": "sawyer", "cost": 800,  "after": "better_saw_bench", "cap": 1,                "element": "bot_sawyer" },
     { "id": "feller", "cost": 2500, "after": "house2",           "capStat": "capFeller", "element": "bot_feller" }
-  ] },
+  ],
+  "_posts": "the small chargers by the works (the director 2026-12-22): a bot_post placed in each zone (layout.json, from isla_v3.py), bought once in the Automation tab for cost once after is there, with slots places (spots, local metres; the queue at queueAt) for the trades in kinds. A bot that needs a charge goes to the nearest charger with a free place that serves its trade (the station serves every trade), and with nothing to do it waits by the nearest post of its trade. Prices on the key curve: the quarry's after house1 for 2,000 (between F1 and the improved bench: the masons' 120 s battery lost a third to the walk), the pinar's for 4,000 (porters and fellers, before the hand saw), the forest's after hito 1 for 150,000 (between hito 1 and the flume)",
+  "posts": { "element": "bot_post", "spots": [ [-1.0, -0.3], [0, -0.3], [1.0, -0.3] ], "queueAt": [0, 1.8], "list": [
+    { "id": "post_cantera", "zone": "cantera", "cost": 2000,   "slots": 2, "after": "house1", "kinds": [ "mason" ] },
+    { "id": "post_pinar",   "zone": "pinar",   "cost": 4000,   "slots": 3, "after": "house1", "kinds": [ "porter", "feller" ] },
+    { "id": "post_bosque",  "zone": "bosque",  "cost": 150000, "slots": 3, "after": "hito1",  "kinds": [ "porter", "feller" ] }
+  ] } },
   "_keyCurve": "the key purchases in the order they are played, and their price in coins (economia-progresion-v3.md 2.2): about x2 each up to hito 1, x2.5 to x3 after. The goals, tools and hitos of the game cost what their entry says (the test incremental_data checks it); reserved: an id of a later block (none since the house's phases and the chutes T2 and T3 came in (2026-12-22)",
   "keyCurve": [
     { "id": "workbench",        "coin": 40 },

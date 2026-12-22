@@ -232,6 +232,13 @@
     "A strike every": "Un golpe cada",
     "Buy: {0}": "Comprar: {0}",
     "Cap": "Tope",
+    "A charge": "Una carga",
+    "{0} (in the tree) {1}/{2}: a charge": "{0} (en el árbol) {1}/{2}: una carga",
+    "A log sawn in": "Tronco en",
+    "Cap reached: one bench, one {0}": "Tope: un banco, un {0}",
+    "{0} places for the {1}, {2} m from the station: they charge by their work": "{0} plazas para {1}, a {2} m de la estación: cargan junto a su trabajo",
+    "Built": "Construido",
+    "{0}: built": "{0}: construido",
     "Click a card to buy a level": "Haz clic en una tarjeta para comprar un nivel",
     "Critical": "Crítico",
     "Critical (x{0})": "Crítico (x{0})",
@@ -520,10 +527,11 @@
       "sale_jackpot": "Comprador generoso",
       "bot_gather": "Manos de madera",
       "cap_mason": "Otro cantero",
-      "cap_sawyer": "Otro aserrador",
+      "saw_blade": "Hoja afilada",
       "bot_fell": "Brazo de engranaje",
       "cap_feller": "Otro leñador",
       "bot_move": "Ruedas engrasadas",
+      "bot_charge": "Carga rápida",
       "bot_load": "Cesta de mimbre",
       "cap_porter": "Otro porteador"
     },
@@ -532,6 +540,17 @@
       "feller": "Leñador",
       "mason": "Cantero",
       "sawyer": "Aserrador"
+    },
+    "bots": {
+      "porter": "porteadores",
+      "feller": "leñadores",
+      "mason": "canteros",
+      "sawyer": "aserradores"
+    },
+    "post": {
+      "post_cantera": "Cargador de la cantera",
+      "post_pinar": "Cargador del pinar",
+      "post_bosque": "Cargador del bosque"
     },
     "tree": {
       "tools": "Herramientas",

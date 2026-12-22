@@ -173,10 +173,18 @@ namespace GB::Incremental
 		std::vector<Step> Steps;
 		// the automatons by trade (economia-progresion-v3.md 5): the n-th unit (0-based) of a trade costs Cost x BotGrowth^n; After: the goal that
 		// opens the trade; CapStat: the tree's stat that raises its cap (Hands::BotCap at the start); Element: what is drawn
-		struct BotKind { std::string Id, After, CapStat, Element; double Cost = 0.0; };
+		// opens the trade; Cap: a fixed cap (the sawyer: one bench, one sawyer; the director 2026-12-22), else Hands::BotCap and CapStat
+		struct BotKind { std::string Id, After, CapStat, Element; double Cost = 0.0; int Cap = 0; };
 		std::vector<BotKind> BotKinds;
 		double BotGrowth = 1.9;
 		const BotKind* FindBotKind(const std::string& id) const;
+		// the small chargers bought by the works (the director 2026-12-22): a PostElement placed in Zone, bought for Cost once After is there,
+		// with Slots places (PostSpots, local metres; the queue at PostQueueAt) for the trades in Kinds. A bot goes to the nearest free charger.
+		struct BotPost { std::string Id, Zone, After; double Cost = 0.0; int Slots = 2; std::vector<std::string> Kinds; };
+		std::vector<BotPost> BotPosts;
+		std::string PostElement = "bot_post";
+		std::vector<glm::vec2> PostSpots;
+		glm::vec2 PostQueueAt{ 0.0f, 2.0f };
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
 		int RepeatCost(int base, int n) const;
@@ -280,6 +288,8 @@ namespace GB::Incremental
 		float SawSeconds = 4.0f;     // a sawyer works a log
 		int PlanksPerLoad = 3, StonesPerLoad = 3;   // a load of Cesta de mimbre in planks and stones (a log is one)
 		int LyingWarn = 6;           // logs lying from the fellers over which the panel warns
+		float BotWaitAfter = 2.0f;   // seconds with nothing to do before a bot walks to wait at its post or the station
+		float BotWaitLook = 1.5f;    // waiting, it looks for work again every so many seconds
 		std::vector<glm::vec2> ChargerSpots;        // local metres on the station (its +Z the front), in order
 		glm::vec2 QueueAt{ 0.0f, 3.0f };            // where the queue waits (local)
 		std::string LogPile = "log_pile", PlankPile = "plank_pile";   // the sawmill's piles (elements) the porters walk to

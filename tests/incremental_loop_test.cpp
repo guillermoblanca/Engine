@@ -159,7 +159,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(!p.Buy("dmg_edge"), "hito 1 does not open it");
 		BuildGoal(p, "house2");
 		Expect(p.Buy("dmg_edge"), "with the house's F2 built it can be bought");
-		Expect(p.Offer("bot_fell").Gate.empty() && p.Offer("cap_sawyer").Gate == "better_saw_bench", "F2 opens the feller's nodes; the sawyer's cap waits for the improved bench");
+		Expect(p.Offer("bot_fell").Gate.empty() && p.Offer("saw_blade").Gate == "better_saw_bench", "F2 opens the feller's nodes; the sawyer's blade waits for the improved bench");
 		Expect(p.Offer("bot_move").Locked && p.Offer("bot_move").Gate == "house1" && p.Offer("cap_mason").Locked, "the automatons' nodes wait for the house's F1");
 		Game q;
 		q.Start(content, content.Layout);
@@ -460,9 +460,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench" }) BuildGoal(c, id);
 		c.Stock["coin"] = 100000;
 		c.Stock["log"] = 400;
-		c.PerkLevel["cap_sawyer"] = 2;   // four at the same bench: they run out together
-		for (int k = 0; k < 4; ++k) c.BuyBot("sawyer");
-		c.BuyBot("mason");
+		c.PerkLevel["cap_mason"] = 2;   // four masons at the quarry: they run out together (one bench, one sawyer)
+		for (int k = 0; k < 4; ++k) c.BuyBot("mason");
+		c.BuyBot("sawyer");
 		int maxBusy = 0, maxQueue = 0;
 		float firstCharge = -1.0f;
 		bool workedAgain = false;
@@ -644,6 +644,180 @@ int GBTest_incremental_loop(int argc, char** argv)
 		}
 		std::printf("measure: 2 porters + 2 fellers, 10 min: %d pines felled, %d logs carried, %.1f logs lying on average (%d now), %d logs at the pile\n",
 			a.BotFelled, a.BotCarried, (a.LyingIntegral - lying0) / static_cast<double>(a.Clock - clock0), a.LyingLogs(), a.Count("log"));
+	}
+
+	// with nothing to do (the director 2026-12-22: the porters froze without logs to take): an automaton walks to wait by its post or the
+	// station, looks again every waitLook seconds and goes back to work as soon as there is some; never frozen half-way, never in a loop
+	{
+		const auto reachablePine = [](Game& g)
+		{
+			for (size_t i = 0; i < g.Nodes.size(); ++i)
+			{
+				std::vector<glm::vec2> way;
+				if (g.Nodes[i].Element == "pine" && g.Nodes[i].Zone == "pinar" && g.Nodes[i].State == NodeState::Standing &&
+					g.Nav->Route(g.StationAt, g.Nodes[i].At, [&](const std::string& gt) { return g.GateOpen(gt); }, way)) return static_cast<int>(i);
+			}
+			return -1;
+		};
+		Game z;
+		z.Start(content, content.Layout);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench" }) BuildGoal(z, id);
+		z.Stock["coin"] = 1000;
+		z.BuyBot("porter");
+		z.Stock["coin"] = 0;
+		glm::vec2 at50{ 0.0f };
+		for (int k = 0; k < 120; ++k) { z.Tick(0.5f); if (k == 99) at50 = z.Bots[0].At; }
+		const Bot idle = z.Bots[0];   // (a copy: as it stands after the 60 s)
+		const glm::vec2 spot = z.WaitSpot(idle, 0);
+		Expect(idle.Task == BotTask::Wait && glm::length(idle.At - spot) < 1.5f && glm::length(idle.At - at50) < 1e-3f,
+			"a porter without logs for 60 s waits by the station, still (" + std::to_string(glm::length(idle.At - spot)) + " m from its spot, task " + std::to_string(static_cast<int>(idle.Task)) + ")");
+		Expect(idle.Battery > 60.0f, "waiting still does not run the battery down (" + std::to_string(idle.Battery) + " s left)");
+		const int pine = reachablePine(z);
+		StrikeResult r;
+		z.Fell(pine, 0, r, false);
+		const int lying = z.Nodes[static_cast<size_t>(pine)].Lying;
+		float took = -1.0f;
+		for (int k = 0; k < 400 && took < 0.0f; ++k) { z.Tick(0.5f); if (z.Nodes[static_cast<size_t>(pine)].Lying < lying) took = 0.5f * static_cast<float>(k + 1); }
+		for (int k = 0; k < 400 && z.BotCarried == 0; ++k) z.Tick(0.5f);
+		Expect(took > 0.0f && z.BotCarried > 0, "then a pine felled: the porter takes its logs (the first after " + std::to_string(took) + " s) and carries them down");
+		std::printf("waiting: a porter idle 60 s by the station, %.1f s of battery left; a pine felled, its first log taken %.1f s later\n", idle.Battery, took);
+
+		// a feller with every pine down, a sawyer with no logs: they wait too, and work again when there is something
+		Game f;
+		f.Start(content, content.Layout);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(f, id);
+		for (NodeInstance& n : f.Nodes) if (n.Rule->Plant) { n.State = NodeState::Stump; n.Timer = -1e6f; }
+		f.Stock["coin"] = 10000;
+		f.BuyBot("feller");
+		f.BuyBot("sawyer");
+		for (int k = 0; k < 120; ++k) f.Tick(0.5f);
+		const Bot& fl = f.Bots[0];
+		const Bot& sw = f.Bots[1];
+		Expect(fl.Task == BotTask::Wait && glm::length(fl.At - f.WaitSpot(fl, 0)) < 1.5f, "a feller with no pine standing waits by the station");
+		Expect(sw.Task == BotTask::Work && !sw.Working && sw.Battery > 60.0f, "a sawyer with no logs waits at its bench, its battery kept");
+		const int back = reachablePine(f) >= 0 ? reachablePine(f) : [&] { for (size_t i = 0; i < f.Nodes.size(); ++i) if (f.Nodes[i].Zone == "pinar" && f.Nodes[i].Element == "pine") return static_cast<int>(i); return -1; }();
+		f.Nodes[static_cast<size_t>(back)].State = NodeState::Standing;
+		f.Nodes[static_cast<size_t>(back)].Health = f.Nodes[static_cast<size_t>(back)].Rule->Health;
+		f.Stock["log"] = 3;
+		for (int k = 0; k < 600 && (f.BotFelled == 0 || f.SawyerLogs < 3); ++k) f.Tick(0.5f);
+		Expect(f.BotFelled == 1 && f.SawyerLogs == 3, "a pine up again: the feller fells it; logs on the pile: the sawyer saws them (" + std::to_string(f.BotFelled) + " felled, " + std::to_string(f.SawyerLogs) + " sawn)");
+	}
+
+	// one bench, one sawyer (the director 2026-12-22): its cap is fixed at 1, and Hoja afilada (once Otro aserrador) makes it saw faster; Carga
+	// rapida shortens the 15 s at the chargers
+	{
+		Game q;
+		q.Start(content, content.Layout);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house3" }) BuildGoal(q, id);
+		q.Stock["coin"] = 1000000;
+		q.PerkLevel["saw_blade"] = 4;
+		Expect(q.BotCap("sawyer") == 1 && q.BuyBot("sawyer") && !q.CanBuyBot("sawyer") && !q.BuyBot("sawyer"), "the sawyer: a cap of 1, whatever the tree");
+		Expect(Near(q.Stats().BotSaw, 2.0f), "Hoja afilada: +25 % a level to the sawyer's pace (x2 at level 4)");
+		Expect(Near(q.Stats().BotRecharge, 15.0f), "a charge: 15 s");
+		q.PerkLevel["bot_charge"] = 2;
+		Expect(Near(q.Stats().BotRecharge, 10.0f), "Carga rapida 2: 15 -> 10 s");
+		q.PerkLevel.erase("bot_charge");
+		Expect(q.Offer("bot_charge").Cost == 400 && q.Offer("bot_charge").Def->Levels == 8 && !q.Offer("bot_charge").Locked, "Carga rapida: 400 coins, 8 levels, with the house's F1");
+		// the charge timed: an automaton out of battery at the station
+		const auto chargeSeconds = [&](int level)
+		{
+			Game c;
+			c.Start(content, content.Layout);
+			BuildGoal(c, "house1");
+			c.Stock["coin"] = 1000;
+			if (level > 0) c.PerkLevel["bot_charge"] = level;
+			c.BuyBot("porter");
+			c.Bots[0].Battery = 0.0f;
+			float start = -1.0f;
+			for (int k = 0; k < 1200; ++k)
+			{
+				c.Tick(0.05f);
+				if (start < 0.0f && c.Bots[0].Task == BotTask::Charge) start = c.Clock;
+				if (start >= 0.0f && c.Bots[0].Task != BotTask::Charge) return c.Clock - start;
+			}
+			return -1.0f;
+		};
+		const float base = chargeSeconds(0), fast = chargeSeconds(8);
+		Expect(Near(base, 15.0f, 0.1f) && Near(fast, 5.0f, 0.1f), "a charge at the station takes 15 s, 5 s with Carga rapida 8 (" + std::to_string(base) + ", " + std::to_string(fast) + ")");
+	}
+
+	// the small chargers by the works (the director 2026-12-22): bought once their goal is there; a bot goes to the nearest free charger of its
+	// trade; with nothing to do it waits by its post
+	{
+		Game p;
+		p.Start(content, content.Layout);
+		const int pinar = p.PostIndex("post_pinar"), quarry = p.PostIndex("post_cantera"), forest = p.PostIndex("post_bosque");
+		Expect(pinar >= 0 && quarry >= 0 && forest >= 0, "three posts: the quarry, the pinar, the forest");
+		p.Stock["coin"] = 1000000;
+		Expect(!p.PostOpen(pinar) && !p.BuyPost(pinar), "no post before the house's F1");
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(p, id);
+		Expect(p.PostOpen(pinar) && p.PostOpen(quarry) && !p.PostOpen(forest), "F1 opens the pinar's and the quarry's; the forest's waits for hito 1");
+		const int coins = p.Count("coin");
+		Expect(p.BuyPost(pinar) && p.Count("coin") == coins - 4000 && !p.BuyPost(pinar), "the pinar's post: 4,000 coins, bought once");
+		const auto open = [&](const std::string& gt) { return p.GateOpen(gt); };
+		std::vector<glm::vec2> way;
+		for (int c = 1; c < p.Chargers(); ++c)
+			Expect(p.Nav->Route(p.StationAt, p.QueueSpotOf(c, 0), [&](const std::string&) { return true; }, way), "post " + p.Posts[static_cast<size_t>(c - 1)].Def->Id + " reached from the station");
+		// four fellers out of battery in the pinar: three charge at its post, the fourth goes to the station
+		p.PerkLevel["cap_feller"] = 2;
+		int pine = -1;
+		for (size_t i = 0; i < p.Nodes.size() && pine < 0; ++i)
+			if (p.Nodes[i].Zone == "pinar" && p.Nav->Route(p.StationAt, p.Nodes[i].At, open, way)) pine = static_cast<int>(i);
+		for (int k = 0; k < 4; ++k)
+		{
+			p.BuyBot("feller");
+			Bot& b = p.Bots.back();
+			b.At = b.Last = way.empty() ? p.Nodes[static_cast<size_t>(pine)].At : way[way.size() > 2 ? way.size() - 2 : 0];
+			b.Battery = 0.05f;
+		}
+		std::map<size_t, int> chargedAt;   // bot -> the charger it charged at
+		for (int k = 0; k < 1200 && chargedAt.size() < 4; ++k)
+		{
+			p.Tick(0.1f);
+			for (size_t bi = 0; bi < p.Bots.size(); ++bi) if (p.Bots[bi].Task == BotTask::Charge) chargedAt.emplace(bi, p.Bots[bi].Charger);
+		}
+		int atPost = 0, atStation = 0;
+		for (const auto& [bi, c] : chargedAt) { atPost += c == pinar + 1; atStation += c == 0; }
+		Expect(atPost == 3 && atStation == 1, "four fellers out of battery in the pinar: 3 charge at its post, the 4th at the station (" + std::to_string(atPost) + ", " + std::to_string(atStation) + ")");
+		Game m;
+		m.Start(content, content.Layout);
+		for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1" }) BuildGoal(m, id);
+		m.Stock["coin"] = 100000;
+		m.BuyPost(m.PostIndex("post_pinar"));
+		m.BuyBot("mason");
+		m.Bots[0].Battery = 30.0f;
+		for (int k = 0; k < 400 && m.Bots[0].Task != BotTask::Charge; ++k) m.Tick(0.25f);
+		Expect(m.Bots[0].Task == BotTask::Charge && m.Bots[0].Charger == 0, "a mason never charges at the pinar's post (its own is the quarry's)");
+		m.BuyPost(m.PostIndex("post_cantera"));
+		for (int k = 0; k < 400 && m.Bots[0].Task != BotTask::Work; ++k) m.Tick(0.25f);   // charged, back at the quarry's rock
+		m.Bots[0].Battery = 0.01f;
+		for (int k = 0; k < 400 && m.Bots[0].Task != BotTask::Charge; ++k) m.Tick(0.25f);
+		Expect(m.Bots[0].Task == BotTask::Charge && m.Bots[0].Charger == m.PostIndex("post_cantera") + 1, "with the quarry's post the mason charges there");
+
+		// a measure: two porters and two fellers for ten minutes, with and without the pinar's post
+		const auto shift = [&](bool post)
+		{
+			Game a;
+			a.Start(content, content.Layout);
+			for (const std::string& id : { "workbench", "log_chute", "plank_chute", "house1", "better_saw_bench", "house2" }) BuildGoal(a, id);
+			a.Stock["coin"] = 100000;
+			if (post) a.BuyPost(a.PostIndex("post_pinar"));
+			for (const char* k : { "porter", "porter", "feller", "feller" }) a.BuyBot(k);
+			a.Stock["coin"] = 0;
+			int charges = 0;
+			for (int k = 0; k < 1200; ++k)
+			{
+				const int before = static_cast<int>(std::count_if(a.Bots.begin(), a.Bots.end(), [](const Bot& b) { return b.Task == BotTask::Charge; }));
+				a.Tick(0.5f);
+				const int after = static_cast<int>(std::count_if(a.Bots.begin(), a.Bots.end(), [](const Bot& b) { return b.Task == BotTask::Charge; }));
+				charges += std::max(0, after - before);
+				if (a.Count("log") > 0) a.Sell(0.99f, 0.99f, false);
+			}
+			std::printf("measure: 2 porters + 2 fellers, 10 min, %s: %d pines felled, %d logs carried, %d charges\n", post ? "with the pinar's post" : "station only", a.BotFelled, a.BotCarried, charges);
+			return a.BotCarried;
+		};
+		const int without = shift(false), with = shift(true);
+		Expect(with > without, "the pinar's post: more logs carried in ten minutes (" + std::to_string(without) + " -> " + std::to_string(with) + ")");
 	}
 
 	// the water saw's big wheel (economia-progresion-v3.md 6): 75 K for level 1, a log more every 3 s each level

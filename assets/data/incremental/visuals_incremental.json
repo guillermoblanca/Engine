@@ -98,54 +98,6 @@
           {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
         ]
       },
-      "inc_bot_porter": {
-        "note": "the porter automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (blue: takes the logs). The art lead makes the real one later.",
-        "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_shutter", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_shutter"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_shutter", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
-        ]
-      },
-      "inc_bot_mason": {
-        "note": "the mason automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (white: strikes the quarry's rock). The art lead makes the real one later.",
-        "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_lime", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_lime"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_lime", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
-        ]
-      },
-      "inc_bot_sawyer": {
-        "note": "the sawyer automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (magenta: saws at the bench). The art lead makes the real one later.",
-        "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_bougainvillea", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_bougainvillea"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_bougainvillea", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
-        ]
-      },
-      "inc_bot_feller": {
-        "note": "the feller automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (green: fells the pines). The art lead makes the real one later.",
-        "parts": [
-          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
-          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_verdigris", "sides": 8},
-          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
-          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_verdigris"},
-          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
-          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_verdigris", "count": 2, "layout": "row", "spacing": 0.64},
-          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
-        ]
-      },
       "inc_planer": {
         "note": "a planing bench, 2.4 m (Blender model): a long thick top on four squared legs with stretchers, a stop block, a plank half planed, a wooden plane and curls of shavings.",
         "parts": [
@@ -1457,6 +1409,17 @@
           {"name": "Sign", "shape": "box", "pos": [0, 2.1, 2.05], "size": [1.6, 0.5, 0.08], "material": "inc_wood"}
         ]
       },
+      "inc_bot_post": {
+        "note": "a small charger by a trade's work (the director 2026-12-22; economy.json bots posts): the station's half, a limestone floor under a tiled roof on two posts, three chargers with their copper coils and the stands. 3.2 x 2 m.",
+        "parts": [
+          {"name": "Floor", "shape": "box", "pos": [0, 0.08, 0], "size": [3.2, 0.16, 2.0], "material": "inc_limestone"},
+          {"name": "Post", "shape": "box", "pos": [0, 1.15, -0.85], "size": [0.16, 2.3, 0.16], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 3.0},
+          {"name": "Roof", "shape": "box", "pos": [0, 2.3, -0.2], "rot": [-8, 0, 0], "size": [3.5, 0.12, 2.0], "material": "inc_terracotta"},
+          {"name": "Charger", "shape": "cylinder", "pos": [0, 0.16, -0.75], "size": [0.14, 1.3, 0.14], "material": "inc_iron", "sides": 6, "count": 3, "layout": "row", "spacing": 1.0},
+          {"name": "Coil", "shape": "cylinder", "pos": [0, 1.15, -0.75], "size": [0.3, 0.26, 0.3], "material": "inc_copper", "sides": 8, "count": 3, "layout": "row", "spacing": 1.0},
+          {"name": "Stand", "shape": "box", "pos": [0, 0.24, -0.3], "size": [0.7, 0.16, 0.6], "material": "inc_wood", "count": 3, "layout": "row", "spacing": 1.0}
+        ]
+      },
       "inc_plank_hopper": {
         "note": "the mouth of T2 (the plank chute): a hopper of boards on a frame with a short stack of planks waiting beside it.",
         "parts": [
@@ -1489,6 +1452,54 @@
           {"name": "Sprout", "shape": "blob", "pos": [0, 0.4, -0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
           {"name": "Sprout Mid", "shape": "blob", "pos": [0, 0.4, 0.0], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
           {"name": "Sprout Front", "shape": "blob", "pos": [0, 0.4, 0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_bot_porter": {
+        "note": "the porter automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (blue: takes the logs). The art lead makes the real one later.",
+        "parts": [
+          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
+          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_shutter", "sides": 8},
+          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
+          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_shutter"},
+          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
+          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_shutter", "count": 2, "layout": "row", "spacing": 0.64},
+          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+        ]
+      },
+      "inc_bot_mason": {
+        "note": "the mason automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (white: strikes the quarry's rock). The art lead makes the real one later.",
+        "parts": [
+          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
+          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_lime", "sides": 8},
+          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
+          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_lime"},
+          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
+          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_lime", "count": 2, "layout": "row", "spacing": 0.64},
+          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+        ]
+      },
+      "inc_bot_sawyer": {
+        "note": "the sawyer automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (magenta: saws at the bench). The art lead makes the real one later.",
+        "parts": [
+          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
+          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_bougainvillea", "sides": 8},
+          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
+          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_bougainvillea"},
+          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
+          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_bougainvillea", "count": 2, "layout": "row", "spacing": 0.64},
+          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
+        ]
+      },
+      "inc_bot_feller": {
+        "note": "the feller automaton (economia-progresion-v3.md 5): the wooden automaton with its trade's colour on the head, the band and the arms (green: fells the pines). The art lead makes the real one later.",
+        "parts": [
+          {"name": "Body", "shape": "cylinder", "pos": [0, 0.35, 0], "size": [0.5, 0.6, 0.5], "material": "inc_wood", "sides": 8},
+          {"name": "Band", "shape": "cylinder", "pos": [0, 0.6, 0], "size": [0.54, 0.06, 0.54], "material": "inc_verdigris", "sides": 8},
+          {"name": "Wheel", "shape": "cylinder", "pos": [0, 0.22, 0], "rot": [0, 0, 90], "size": [0.44, 0.1, 0.44], "material": "inc_pine_bark", "sides": 10, "count": 2, "layout": "row", "spacing": 0.62},
+          {"name": "Head", "shape": "box", "pos": [0, 1.08, 0], "size": [0.38, 0.3, 0.34], "material": "inc_verdigris"},
+          {"name": "Eye", "shape": "cylinder", "pos": [0, 1.1, 0.16], "rot": [90, 0, 0], "size": [0.13, 0.05, 0.13], "material": "inc_copper", "sides": 8},
+          {"name": "Arm", "shape": "box", "pos": [0, 0.72, 0.2], "size": [0.08, 0.08, 0.42], "material": "inc_verdigris", "count": 2, "layout": "row", "spacing": 0.64},
+          {"name": "Key", "shape": "box", "pos": [0, 0.85, -0.32], "size": [0.04, 0.18, 0.14], "material": "inc_copper"}
         ]
       }
     }

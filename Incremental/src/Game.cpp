@@ -37,8 +37,19 @@ namespace GB::Incremental
 		}
 		Nav = nav;
 		const Hands& hd = content.Hand;
+		for (const Economy::BotPost& bp : content.Econ.BotPosts)
+		{
+			PostInstance pi;
+			pi.Def = &bp;
+			pi.SlotBot.assign(static_cast<size_t>(bp.Slots), -1);
+			Posts.push_back(std::move(pi));
+		}
+		std::set<size_t> postPlaced;
 		for (const Placement& p : placements)
 		{
+			if (p.Element == content.Econ.PostElement)
+				for (size_t k = 0; k < Posts.size(); ++k)
+					if (!postPlaced.count(k) && Posts[k].Def->Zone == p.Zone) { Posts[k].At = { p.X, p.Z }; Posts[k].Yaw = glm::radians(p.Yaw); postPlaced.insert(k); break; }
 			if (p.Element == hd.BotHome) { StationAt = { p.X, p.Z }; StationYaw = glm::radians(p.Yaw); }
 			if (p.Element == content.Econ.SaleElement) BoxAt = { p.X, p.Z };
 			if (p.Element == hd.LogPile) LogPileAt = { p.X, p.Z };
@@ -243,10 +254,11 @@ namespace GB::Incremental
 		s.BotGather = x("botGather");
 		s.CapPorter = h.BotCap + static_cast<int>(std::lround(sum["capPorter"]));
 		s.CapMason = h.BotCap + static_cast<int>(std::lround(sum["capMason"]));
-		s.CapSawyer = h.BotCap + static_cast<int>(std::lround(sum["capSawyer"]));
 		s.CapFeller = h.BotCap + static_cast<int>(std::lround(sum["capFeller"]));
 		// what the goals built provide the automatons (house F3: battery 240 s, 6 places, axes): the largest counts
 		s.BotBattery = h.BotBattery;
+		s.BotRecharge = h.BotRecharge / x("botCharge");
+		s.BotSaw = x("botSaw");
 		s.ChargerSlots = h.ChargerSlots;
 		for (const SiteInstance& st : Sites)
 		{
@@ -530,10 +542,10 @@ namespace GB::Incremental
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
 		if (!k) return 0;
+		if (k->Cap > 0) return k->Cap;   // fixed (the sawyer: one bench)
 		const HandStats s = Stats();
 		if (k->CapStat == "capPorter") return s.CapPorter;
 		if (k->CapStat == "capMason") return s.CapMason;
-		if (k->CapStat == "capSawyer") return s.CapSawyer;
 		if (k->CapStat == "capFeller") return s.CapFeller;
 		return Data->Hand.BotCap;
 	}
@@ -603,6 +615,108 @@ namespace GB::Incremental
 		int n = 0;
 		for (int b : SlotBot) n += b >= 0;
 		return n;
+	}
+
+	bool Game::ChargerServes(int charger, const std::string& kind) const
+	{
+		if (charger <= 0) return true;   // the station serves every trade
+		if (charger > static_cast<int>(Posts.size())) return false;
+		const PostInstance& p = Posts[static_cast<size_t>(charger - 1)];
+		return p.Built && std::find(p.Def->Kinds.begin(), p.Def->Kinds.end(), kind) != p.Def->Kinds.end();
+	}
+
+	int Game::ChargerPlaces(int charger, const HandStats& s) const
+	{
+		if (charger <= 0) return std::min(s.ChargerSlots, static_cast<int>(SlotBot.size()));
+		return static_cast<int>(Posts[static_cast<size_t>(charger - 1)].SlotBot.size());
+	}
+
+	glm::vec2 Game::ChargerSpotOf(int charger, int slot) const
+	{
+		if (charger <= 0) return ChargerSpot(slot);
+		const PostInstance& p = Posts[static_cast<size_t>(charger - 1)];
+		const auto& spots = Data->Econ.PostSpots;
+		const glm::vec2 l = slot >= 0 && slot < static_cast<int>(spots.size()) ? spots[static_cast<size_t>(slot)] : glm::vec2(0.0f);
+		return p.At + glm::vec2(std::cos(p.Yaw) * l.x + std::sin(p.Yaw) * l.y, -std::sin(p.Yaw) * l.x + std::cos(p.Yaw) * l.y);
+	}
+
+	glm::vec2 Game::QueueSpotOf(int charger, int place) const
+	{
+		if (charger <= 0) return QueueSpot(place);
+		const PostInstance& p = Posts[static_cast<size_t>(charger - 1)];
+		const glm::vec2 l = Data->Econ.PostQueueAt + glm::vec2(-1.6f + 0.8f * static_cast<float>(place % 5), 0.8f * static_cast<float>(place / 5));
+		return p.At + glm::vec2(std::cos(p.Yaw) * l.x + std::sin(p.Yaw) * l.y, -std::sin(p.Yaw) * l.x + std::cos(p.Yaw) * l.y);
+	}
+
+	int Game::ChargerBusy(int charger) const
+	{
+		const std::vector<int>& slots = charger <= 0 ? SlotBot : Posts[static_cast<size_t>(charger - 1)].SlotBot;
+		int n = 0;
+		for (int b : slots) n += b >= 0;
+		return n;
+	}
+
+	int Game::PostIndex(const std::string& id) const
+	{
+		for (size_t i = 0; i < Posts.size(); ++i) if (Posts[i].Def->Id == id) return static_cast<int>(i);
+		return -1;
+	}
+
+	bool Game::PostOpen(int post) const
+	{
+		return post >= 0 && post < static_cast<int>(Posts.size()) && GateOpen(Posts[static_cast<size_t>(post)].Def->After);
+	}
+
+	bool Game::CanBuyPost(int post) const
+	{
+		return PostOpen(post) && !Posts[static_cast<size_t>(post)].Built && static_cast<double>(Count("coin")) >= Posts[static_cast<size_t>(post)].Def->Cost;
+	}
+
+	bool Game::BuyPost(int post)
+	{
+		if (!CanBuyPost(post)) return false;
+		PostInstance& p = Posts[static_cast<size_t>(post)];
+		Stock["coin"] -= static_cast<int>(p.Def->Cost);
+		p.Built = true;
+		return true;
+	}
+
+	glm::vec2 Game::WaitSpot(const Bot& b, int self) const
+	{
+		// by the nearest built post of its trade (as the crow flies), a little behind its queue; else beside the station's queue
+		int best = 0;
+		float bestD = 1e9f;
+		for (int c = 1; c < Chargers(); ++c)
+			if (ChargerServes(c, b.Kind))
+			{
+				const float d = glm::length(Posts[static_cast<size_t>(c - 1)].At - b.At);
+				if (d < bestD) { bestD = d; best = c; }
+			}
+		return best > 0 ? QueueSpotOf(best, 5 + self % 5) : QueueSpot(14 + self % 7);
+	}
+
+	bool Game::HasWork(const Bot& b) const
+	{
+		if (b.Kind == "sawyer") return BenchSite() >= 0;
+		const bool porters = BotCount("porter") > 0;
+		for (const NodeInstance& n : Nodes)
+		{
+			if (!ZoneOpen(n.Zone)) continue;
+			const bool lying = (n.State == NodeState::Fallen || n.State == NodeState::Falling) && n.Lying > 0;
+			if (b.Kind == "porter" && lying) return true;
+			if (b.Kind == "feller" && ((n.State == NodeState::Standing && n.Rule->Plant) || (!porters && lying && n.ByBot))) return true;
+			if (b.Kind == "mason" && !n.Rule->Plant && n.Rule->Yield.count("stone")) return true;
+		}
+		if (b.Kind == "porter")
+		{
+			// the pile's planks to the box while there is no T2
+			for (size_t i = 0; i < Sites.size(); ++i)
+				if (const Hands::ChuteDef* c = ChuteOf(static_cast<int>(i)); c && !c->Logs() && std::find(c->Resources.begin(), c->Resources.end(), Data->Hand.CutOutput) != c->Resources.end()) return false;
+			int planks = Count(Data->Hand.CutOutput);
+			for (const Hands::Recipe& r : Data->Hand.Recipes) if (r.Input == Data->Hand.CutOutput) planks += Count(r.Output);
+			return planks > 0;
+		}
+		return false;
 	}
 
 	int Game::AutoLevelOf(const std::string& goal) const
@@ -676,6 +790,7 @@ namespace GB::Incremental
 		}
 		ChargeQueue.clear();
 		std::fill(SlotBot.begin(), SlotBot.end(), -1);
+		for (PostInstance& p : Posts) { p.Queue.clear(); std::fill(p.SlotBot.begin(), p.SlotBot.end(), -1); }
 		++Day;
 		DayStart.Clock = Clock;
 		DayStart.Coins = CoinsEarned;
@@ -767,7 +882,32 @@ namespace GB::Incremental
 		b.Target = -1;
 		b.Solo = b.Planks = false;
 		b.Timer = 0.0f;
-		if (!SetRoute(b, QueueSpot(0))) b.Route.clear();
+		// the nearest charger with a free place that serves its trade, by the length of the way; none free: the nearest that serves it
+		int charger = 0;
+		if (Chargers() > 1 && Nav)
+		{
+			const HandStats s = Stats();
+			const auto open = [this](const std::string& g) { return GateOpen(g); };
+			const std::vector<float> dist = Nav->Distances(b.At, open);
+			float bestFree = 1e9f, bestAny = 1e9f;
+			int free = -1, any = 0;
+			for (int c = 0; c < Chargers(); ++c)
+			{
+				if (!ChargerServes(c, b.Kind)) continue;
+				float d = Nav->Via(dist, QueueSpotOf(c, 0));
+				const glm::vec2 at = QueueSpotOf(c, 0);
+				if (glm::length(at - b.At) < 30.0f && Nav->Straight(b.At, at)) d = std::min(d, glm::length(at - b.At));
+				if (d >= 1e8f) continue;
+				if (d < bestAny) { bestAny = d; any = c; }
+				int inbound = 0;   // the others already on their way to it
+				for (const Bot& o : Bots) inbound += &o != &b && o.Task == BotTask::ToCharge && o.Charger == c;
+				const bool hasFree = ChargerBusy(c) + inbound < ChargerPlaces(c, s) && QueueOf(c).empty();
+				if (hasFree && d < bestFree) { bestFree = d; free = c; }
+			}
+			charger = free >= 0 ? free : any;
+		}
+		b.Charger = charger;
+		if (!SetRoute(b, QueueSpotOf(charger, 0))) b.Route.clear();
 	}
 
 	void Game::Decide(Bot& b, int self, const HandStats& s)
@@ -948,38 +1088,76 @@ namespace GB::Incremental
 	void Game::StepBots(float dt, const HandStats& s)
 	{
 		const Hands& h = Data->Hand;
-		// a free place at the charger (a charge done, or the house's F3 with more places): the first in the queue takes it
-		const auto seat = [&](int bi)
+		// a free place at a charger (a charge done, or the house's F3 with more places): the first in its queue takes it
+		const auto seat = [&](int c, int bi)
 		{
-			for (int k = 0; k < s.ChargerSlots && k < static_cast<int>(SlotBot.size()); ++k)
-				if (SlotBot[static_cast<size_t>(k)] < 0)
+			std::vector<int>& slots = SlotsOf(c);
+			const int places = std::min(ChargerPlaces(c, s), static_cast<int>(slots.size()));
+			for (int k = 0; k < places; ++k)
+				if (slots[static_cast<size_t>(k)] < 0)
 				{
-					SlotBot[static_cast<size_t>(k)] = bi;
+					slots[static_cast<size_t>(k)] = bi;
 					Bot& b = Bots[static_cast<size_t>(bi)];
 					b.Slot = k;
+					b.Charger = c;
 					b.Task = BotTask::Charge;
 					b.Timer = 0.0f;
-					b.Route = { ChargerSpot(k) };
+					b.Route = { ChargerSpotOf(c, k) };
 					return true;
 				}
 			return false;
 		};
-		while (!ChargeQueue.empty() && seat(ChargeQueue.front())) ChargeQueue.erase(ChargeQueue.begin());
-		for (size_t q = 0; q < ChargeQueue.size(); ++q) Bots[static_cast<size_t>(ChargeQueue[q])].Route = { QueueSpot(static_cast<int>(q)) };
+		for (int c = 0; c < Chargers(); ++c)
+		{
+			std::vector<int>& queue = QueueOf(c);
+			while (!queue.empty() && seat(c, queue.front())) queue.erase(queue.begin());
+			for (size_t q = 0; q < queue.size(); ++q) Bots[static_cast<size_t>(queue[q])].Route = { QueueSpotOf(c, static_cast<int>(q)) };
+		}
 		for (size_t i = 0; i < Bots.size(); ++i)
 		{
 			Bot& b = Bots[i];
 			b.Working = false;
-			if (b.Task != BotTask::Queue && b.Task != BotTask::Charge) b.Battery -= dt;
+			// the battery runs down while it walks and works, not while it charges, queues or stands waiting for work
+			if (b.Task != BotTask::Queue && b.Task != BotTask::Charge && !(b.Task == BotTask::Wait && b.Route.empty())) b.Battery -= dt;
+			if (b.Task != BotTask::Idle && b.Task != BotTask::Wait) b.Idle = 0.0f;
 			switch (b.Task)
 			{
 			case BotTask::Idle:
 				if (b.Battery <= 0.0f && b.Load() == 0) { GoCharge(b); break; }
+				b.Idle += dt;
 				b.Timer -= dt;
 				if (b.Timer > 0.0f) break;
-				if (b.Load() > 0) ChooseDrop(b);
-				else Decide(b, static_cast<int>(i), s);
-				if (b.Task == BotTask::Idle && b.Timer <= 0.0f) b.Timer = 1.0f;   // nothing to do: it looks again in a second
+				if (b.Load() > 0)
+				{
+					ChooseDrop(b);
+					// no way from where it stands with a load: after three tries it steps back onto the last point of its way
+					if (b.Task == BotTask::Idle && ++b.Stuck >= 3) { b.At = b.Last; b.Route.clear(); b.Stuck = 0; }
+					else if (b.Task != BotTask::Idle) b.Stuck = 0;
+					break;
+				}
+				if (HasWork(b)) Decide(b, static_cast<int>(i), s);
+				if (b.Task != BotTask::Idle) break;
+				b.Timer = 1.0f;   // nothing to do: it looks again in a second
+				if (b.Idle >= h.BotWaitAfter)
+				{
+					// it goes to wait by its post or the station, looking for work on the way (never frozen where its last job ended)
+					const glm::vec2 spot = WaitSpot(b, static_cast<int>(i));
+					if (glm::length(spot - b.At) < 1.0f || SetRoute(b, spot)) { b.Task = BotTask::Wait; b.Look = h.BotWaitLook; }
+					if (glm::length(spot - b.At) < 1.0f) b.Route.clear();
+				}
+				break;
+			case BotTask::Wait:
+				if (b.Battery <= 0.0f) { GoCharge(b); break; }
+				Walk(b, dt, s.BotSpeed);
+				b.Look -= dt;
+				if (b.Look > 0.0f) break;
+				b.Look = h.BotWaitLook;
+				if (HasWork(b))
+				{
+					const std::vector<glm::vec2> way = b.Route;
+					Decide(b, static_cast<int>(i), s);
+					if (b.Task == BotTask::Wait) b.Route = way;   // nothing it can reach yet: it goes on waiting
+				}
 				break;
 			case BotTask::ToWork:
 				if (b.Battery <= 0.0f && b.Load() == 0) { GoCharge(b); break; }
@@ -1001,8 +1179,8 @@ namespace GB::Incremental
 				{
 					const Hands::Recipe* rc = ActiveRecipe(h.CutOutput);
 					if (BenchSite() < 0 || !rc) { b.Task = BotTask::Idle; break; }
-					if (Count(h.CutResource) <= 0) { b.Working = false; b.Timer = std::min(b.Timer, h.SawSeconds); break; }   // waits for logs
-					b.Timer += dt * s.BotGather;
+					if (Count(h.CutResource) <= 0) { b.Working = false; b.Battery += dt; b.Timer = std::min(b.Timer, h.SawSeconds); break; }   // waits for logs, still
+					b.Timer += dt * s.BotGather * s.BotSaw;
 					if (b.Timer < h.SawSeconds) break;
 					b.Timer -= h.SawSeconds;
 					--Stock[h.CutResource];
@@ -1126,11 +1304,12 @@ namespace GB::Incremental
 				}
 				break;
 			case BotTask::ToCharge:
-				if (Walk(b, dt, s.BotSpeed) && !seat(static_cast<int>(i)))
+				if (Walk(b, dt, s.BotSpeed) && !seat(b.Charger, static_cast<int>(i)))
 				{
 					b.Task = BotTask::Queue;
-					ChargeQueue.push_back(static_cast<int>(i));
-					b.Route = { QueueSpot(static_cast<int>(ChargeQueue.size()) - 1) };
+					std::vector<int>& queue = QueueOf(b.Charger);
+					queue.push_back(static_cast<int>(i));
+					b.Route = { QueueSpotOf(b.Charger, static_cast<int>(queue.size()) - 1) };
 				}
 				break;
 			case BotTask::Queue:
@@ -1140,10 +1319,10 @@ namespace GB::Incremental
 				Walk(b, dt, s.BotSpeed);
 				b.Working = true;
 				b.Timer += dt;
-				if (b.Timer >= h.BotRecharge)
+				if (b.Timer >= s.BotRecharge)
 				{
 					b.Battery = s.BotBattery;
-					if (b.Slot >= 0) SlotBot[static_cast<size_t>(b.Slot)] = -1;
+					if (std::vector<int>& slots = SlotsOf(b.Charger); b.Slot >= 0 && b.Slot < static_cast<int>(slots.size())) slots[static_cast<size_t>(b.Slot)] = -1;
 					b.Slot = -1;
 					b.Task = BotTask::Idle;
 					b.Timer = 0.0f;

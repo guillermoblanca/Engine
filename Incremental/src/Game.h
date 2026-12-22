@@ -93,8 +93,10 @@ namespace GB::Incremental
 		float BotSpeed = 2.0f, BotDamage = 0.7f;       // m/s, a feller's damage a strike (Brazo de engranaje)
 		int BotCarry = 1;                              // logs a porter takes a trip (Cesta de mimbre: +1)
 		float BotGather = 1.0f;                        // the porters', masons' and sawyers' pace (x, Manos de madera)
-		int CapPorter = 2, CapMason = 2, CapSawyer = 2, CapFeller = 2;   // the caps of the trades
+		int CapPorter = 2, CapMason = 2, CapFeller = 2;   // the caps of the trades (the sawyer's is fixed: economy.json bots cap)
 		float BotBattery = 120.0f;                     // seconds of work between charges (the house's F3: 240)
+		float BotRecharge = 15.0f;                     // seconds at a charger (Carga rápida divides them)
+		float BotSaw = 1.0f;                           // the sawyer's pace at the bench (x, Hoja afilada; Manos de madera on top)
 		int ChargerSlots = 3;                          // places at the station's charger (F3: 6)
 		float BotAxe = 1.0f;                           // the fellers' x on wood (F3: their axes, x4)
 		// the damage of a strike on a node of `material` (the tool's multiplier on it; a material not listed: x1)
@@ -106,11 +108,22 @@ namespace GB::Incremental
 	};
 
 	// What an automaton is doing (economia-progresion-v3.md 5): going to its work, at it, taking what it carries somewhere, going to the charger,
-	// waiting in its queue, charging.
-	enum class BotTask { Idle, ToWork, Work, Deliver, ToCharge, Queue, Charge };
+	// waiting in its queue, charging; with nothing to do, waiting at its post or at the station (it looks again every WaitLook seconds).
+	enum class BotTask { Idle, ToWork, Work, Deliver, ToCharge, Queue, Charge, Wait };
 
 	// Where an automaton takes its load.
 	enum class BotDrop { None, Chute, Flume, Pile, Box, House, StoneChute };
+
+	// A small charger bought near a trade's work (economy.json bots posts; the director 2026-12-22): its places and its queue, like the station's.
+	struct PostInstance
+	{
+		const Economy::BotPost* Def = nullptr;
+		glm::vec2 At{ 0.0f };
+		float Yaw = 0.0f;          // radians
+		bool Built = false;
+		std::vector<int> SlotBot;  // the bot in each place (-1 free)
+		std::vector<int> Queue;    // the bots waiting for a place, in order
+	};
 
 	// A wooden automaton of a trade (porter, mason, sawyer, feller): it walks the island's paths (IslandNav) to its work and back, and goes to the
 	// station's charger when its battery runs out.
@@ -130,6 +143,10 @@ namespace GB::Incremental
 		float Timer = 0.0f, Work = 0.0f;   // seconds at the task; a mason's damage on its stone
 		float Battery = 0.0f;    // seconds of work left
 		int Slot = -1;           // its place at the charger
+		int Charger = 0;         // the charger it goes to or stands at: 0 the station, 1 + k the post k (Game::Posts)
+		float Idle = 0.0f;       // seconds without work (it goes to wait at WaitSpot after BotWaitAfter)
+		float Look = 0.0f;       // waiting: seconds to the next look for work
+		int Stuck = 0;           // ways not found in a row with a load (after 3 it steps back onto its last point)
 		std::vector<glm::vec2> Route;      // the points still to walk, the last its destination
 		glm::vec2 Last{ 0.0f };  // the last point of the way it reached (a new way starts there if it stands off the graph)
 		bool Working = false;
@@ -319,9 +336,27 @@ namespace GB::Incremental
 		bool BuyBot(const std::string& kind);
 		int LyingLogs(bool byBotOnly = false) const;      // logs lying on the ground (felled, not yet taken)
 		bool PortersBehind() const;                       // the fellers' logs pile up: more than lyingWarn lying
-		glm::vec2 ChargerSpot(int slot) const;            // world X, Z of a place at the charger
+		glm::vec2 ChargerSpot(int slot) const;            // world X, Z of a place at the station's charger
 		glm::vec2 QueueSpot(int place) const;
-		int ChargersBusy() const;
+		int ChargersBusy() const;                         // the station's places busy
+		// The chargers: 0 the station, 1 + k the post k. A bot that needs a charge goes to the nearest with a free place that serves its trade
+		// (by the length of its way), else to the nearest that serves it, and waits in that one's queue.
+		int Chargers() const { return 1 + static_cast<int>(Posts.size()); }
+		bool ChargerServes(int charger, const std::string& kind) const;
+		int ChargerPlaces(int charger, const HandStats& s) const;
+		glm::vec2 ChargerSpotOf(int charger, int slot) const;
+		glm::vec2 QueueSpotOf(int charger, int place) const;
+		int ChargerBusy(int charger) const;
+		std::vector<int>& SlotsOf(int charger) { return charger <= 0 ? SlotBot : Posts[static_cast<size_t>(charger - 1)].SlotBot; }
+		std::vector<int>& QueueOf(int charger) { return charger <= 0 ? ChargeQueue : Posts[static_cast<size_t>(charger - 1)].Queue; }
+		// the posts: open once their goal or hito is there, bought once
+		int PostIndex(const std::string& id) const;
+		bool PostOpen(int post) const;
+		bool CanBuyPost(int post) const;
+		bool BuyPost(int post);
+		// where a bot with nothing to do waits: by the nearest built post of its trade, else beside the station's queue
+		glm::vec2 WaitSpot(const Bot& b, int self) const;
+		bool HasWork(const Bot& b) const;   // something its trade could do now (cheap: no ways measured)
 		// The auto recipes' levels (the water saw's big wheel, economia-progresion-v3.md 6)
 		int AutoLevelOf(const std::string& goal) const;
 		double AutoLevelCost(const std::string& goal) const;   // of the next level (0: none left, or no levels)
@@ -415,6 +450,7 @@ namespace GB::Incremental
 		long long SlideCoins = 0;               // the coins they made
 		int ChainFelled = 0;
 		std::vector<Bot> Bots;
+		std::vector<PostInstance> Posts;           // economy.json bots posts, in order (placed where their zone's bot_post stands)
 		int BotFelled = 0, BotCarried = 0;
 		float Clock = 0.0f;
 	};
