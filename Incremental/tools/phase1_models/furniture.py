@@ -16,7 +16,7 @@ PIECES = {
     "pallet":      ("F0 corner", [0.9, 2.0], 0.34, 0.0, "the jergon: a linen sack of straw on the floor, a rolled terracotta blanket, a pillow; the head toward -Z"),
     "bed_straw":   ("F1 bedroom", [1.05, 2.1], 0.85, 0.5, "the straw bed: a pine frame on legs, a plank headboard (-Z), a straw mattress, lime sheet and terracotta blanket"),
     "chest":       ("F1 bedroom", [1.05, 0.6], 0.65, 0.3, "the arcon: a pine chest on runners, iron bands and hasp on its front (+Z)"),
-    "shutters":    ("F1 bedroom", [1.85, 0.4], 2.21, 0.0, "the bedroom's shutters: two blue board leaves standing open round a pine frame and limestone sill, a pot of bougainvillea; a wall piece for the house walls' bedroom window (0.9 x 1 m, sill at 1.1 m), its back against the wall's outer face"),
+    "shutters":    ("F1 bedroom", [1.85, 0.4], 2.21, 0.0, "the bedroom's shutters: two blue board leaves standing open round a pine frame and limestone sill, a pot of bougainvillea; a wall piece for the house walls' bedroom window (0.9 x 1 m, sill at 1.1 m, centre local x -3.9), its back (z -0.08) against the wall's face, outside (yaw 0) or inside (yaw 180)"),
     "rug":         ("F1 bedroom", [1.45, 2.05], 0.03, 0.0, "the esparto rug: an oval of braided rings, pale and dark straw, a terracotta ring; flat, walked over"),
     "hearth":      ("F2 kitchen", [1.3, 0.9], 1.74, 0.45, "the fogon: a limestone hearth against the wall under a lime hood, a clay pot on three hearthstones, a fire that flickers"),
     "table":       ("F2 kitchen", [1.45, 1.1], 1.01, 0.5, "the pine table: a plank top on splayed legs, a bench at its front (+Z), a jug, bowls and a loaf"),

@@ -6,7 +6,7 @@ the front left of the door limestone to 2.6 m, the front right boards; colliders
    stones, the footing running 0.3 m under the ground;
  - the boards are planks standing side by side in their own shades on a squared top plate, with the bedroom window (x HB-2.4,
    0.9 x 1.0 m, sill at 1.1 m: furn_shutters) cut in the front's old wall;
- - a floor of pine boards inside and the old walls whitewashed inside over an almagre zocalo;
+ - a floor of clay tiles inside and the old walls whitewashed inside over an almagre zocalo;
  - board gables under the roof (the primitive roof left them open);
  - a lintel beam over the doorway with boards above it, and the new blue door standing open inward (colliders.json: the door panel is
    open), against the right jamb.
@@ -104,17 +104,20 @@ def gables(R):
 
 
 def interior(R):
-    """The lead (2026-12-22): a floor of its own and a warm inside. A floor of pine boards along x (its top at 3 cm, a slab under it to
+    """The lead (2026-12-22): a floor of its own and a warm inside. A floor of clay tiles in staggered rows (its top at 3 cm, a slab under it to
     -0.3 m, walked over: the walls' collision does not change), the old stone walls whitewashed inside over an almagre zocalo; the boards
     above them stay wood."""
-    I.plank("Floor Slab", "inc_wood", (HB, -0.14, 0.0), (7.0, 0.32, 5.5), (0, 0, 0), 0.6, 0.0)
+    I.plank("Floor Slab", "inc_terracotta", (HB, -0.14, 0.0), (7.0, 0.32, 5.5), (0, 0, 0), 0.7, 0.0)
+    # clay tiles laid in rows (pine boards read as grey slate under the sky's light alone, 2026-12-22)
     z = -2.75
     while z < 2.74:
-        w = min(R.uniform(0.2, 0.3), 2.75 - z)
-        x = HB - 3.5
+        w = min(0.46, 2.75 - z)
+        x = HB - 3.5 + (0.23 if round((z + 2.75) / 0.46) % 2 else 0.0)
+        if x > HB - 3.5:
+            I.plank("Floor Tile", "inc_terracotta", (HB - 3.5 + (x - HB + 3.5) / 2, 0.02, z + w / 2), (x - HB + 3.5 - 0.02, 0.02, w - 0.02), (0, 0, 0), R.uniform(1.0, 1.3), 0.0)
         while x < HB + 3.49:
-            L = min(R.uniform(1.6, 3.2), HB + 3.5 - x)
-            I.plank("Floor Board", "inc_wood", (x + L / 2, 0.02, z + w / 2), (L - 0.012, 0.02, w - 0.01), (0, 0, 0), R.uniform(0.76, 1.0), 0.0)
+            L = min(0.46, HB + 3.5 - x)
+            I.plank("Floor Tile", "inc_terracotta", (x + L / 2, 0.02, z + w / 2), (L - 0.02, 0.02, w - 0.02), (0, 0, 0), R.uniform(1.0, 1.3), 0.0)
             x += L
         z += w
     # whitewash inside the old walls (to LOW on the back and sides, to TOP on the front left), the boards' inner faces left bare

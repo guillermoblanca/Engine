@@ -1335,7 +1335,7 @@
       "inc_house_chimney": {
         "note": "F2: the kitchen's chimney on the west gable, its cap, a curl of smoke breathing over it.",
         "parts": [
-          {"name": "Stack", "shape": "box", "pos": [-4.7, 2.7, -1.0], "size": [0.8, 5.4, 0.8], "material": "inc_limestone"},
+          {"name": "Stack", "shape": "box", "pos": [-4.7, 2.7, -1.0], "size": [0.8, 5.4, 0.8], "material": "inc_lime"},
           {"name": "Cap", "shape": "box", "pos": [-4.7, 5.5, -1.0], "size": [1.0, 0.18, 1.0], "material": "inc_terracotta"}
         ]
       },
@@ -1352,6 +1352,7 @@
           {"name": "Post Front", "shape": "box", "pos": [4.6, 1.1, 2.8], "size": [0.22, 2.2, 0.22], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 2.6},
           {"name": "Roof", "shape": "box", "pos": [4.6, 2.55, 0.0], "rot": [-4, 0, 0], "size": [3.2, 0.1, 6.2], "material": "inc_wood"},
           {"name": "Back Boards", "shape": "box", "pos": [4.6, 1.2, -2.95], "size": [3.0, 2.4, 0.1], "material": "inc_wood"},
+          {"name": "Floor", "shape": "box", "pos": [4.6, 0.015, 0.0], "size": [3.0, 0.03, 5.8], "material": "inc_wood"},
           {"name": "Vane Pole", "shape": "cylinder", "pos": [1.1, 4.3, 0.0], "size": [0.05, 1.0, 0.05], "material": "inc_pine_bark", "sides": 6},
           {"name": "Vane Arrow", "shape": "box", "pos": [1.1, 5.2, 0.0], "size": [0.7, 0.05, 0.12], "material": "inc_pine_bark"}
         ]
@@ -1510,7 +1511,7 @@
         ]
       },
       "inc_furn_shutters": {
-        "note": "furn_shutters (Blender model, inc_furn_shutters.py): the bedroom's shutters: two blue board leaves standing open round a pine frame and limestone sill, a pot of bougainvillea; a wall piece for the house walls' bedroom window (0.9 x 1 m, sill at 1.1 m), its back against the wall's outer face.",
+        "note": "furn_shutters (Blender model, inc_furn_shutters.py): the bedroom's shutters: two blue board leaves standing open round a pine frame and limestone sill, a pot of bougainvillea; a wall piece for the house walls' bedroom window (0.9 x 1 m, sill at 1.1 m, centre local x -3.9), its back (z -0.08) against the wall's face, outside (yaw 0) or inside (yaw 180).",
         "parts": [
           {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_shutters.glb"}
         ]

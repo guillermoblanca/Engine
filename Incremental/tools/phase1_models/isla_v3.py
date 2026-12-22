@@ -270,7 +270,7 @@ MODELS = {
         P("Ridge", "box", "inc_terracotta", (HB, 4.42, 0.0), (8.9, 0.22, 0.32)),
     ]),
     "inc_house_chimney": M("F2: the kitchen's chimney on the west gable, its cap, a curl of smoke breathing over it.", [
-        P("Stack", "box", "inc_limestone", (HB - 3.2, 2.7, -1.0), (0.8, 5.4, 0.8)),
+        P("Stack", "box", "inc_lime", (HB - 3.2, 2.7, -1.0), (0.8, 5.4, 0.8)),   # whitewashed: inside the room the limestone's grain read as a cloudy sky (the lead, 2026-12-22)
         P("Cap", "box", "inc_terracotta", (HB - 3.2, 5.5, -1.0), (1.0, 0.18, 1.0)),
     ]),
     "inc_house_smoke": M("the chimney's smoke: a pale puff that breathes (its pivot at its foot).", [
@@ -281,6 +281,7 @@ MODELS = {
         P("Post Front", "box", "inc_pine_bark", (4.6, 1.1, 2.8), (0.22, 2.2, 0.22), count=2, layout="row", spacing=2.6),
         P("Roof", "box", "inc_wood", (4.6, 2.55, 0.0), (3.2, 0.1, 6.2), (-4, 0, 0)),
         P("Back Boards", "box", "inc_wood", (4.6, 1.2, -2.95), (3.0, 2.4, 0.1)),
+        P("Floor", "box", "inc_wood", (4.6, 0.015, 0.0), (3.0, 0.03, 5.8)),   # a board floor of its own (the lead, 2026-12-22): walked over, no collider
         P("Vane Pole", "cylinder", "inc_pine_bark", (HB + 2.6, 4.3, 0.0), (0.05, 1.0, 0.05), sides=6),
         P("Vane Arrow", "box", "inc_pine_bark", (HB + 2.6, 5.2, 0.0), (0.7, 0.05, 0.12)),
     ]),

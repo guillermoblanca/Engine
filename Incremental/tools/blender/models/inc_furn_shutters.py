@@ -1,7 +1,8 @@
 """inc_furn_shutters: the bedroom's shutters (furn_shutters, propuesta-casa-y-dormir.md 4.1): a pair of blue board shutters (inc_shutter)
 standing open either side of the bedroom window, each three vertical boards on a Z of battens, on dark iron hinges, round a frame of
-pine with a limestone sill. A wall piece: it stands on the floor against the outside of the house's front wall, its back (the wall
-face) at z -0.08; the window it frames is the house walls' bedroom window, 0.9 x 1.0 m with its sill at 1.1 m. 1.9 x 0.16 m, 2.25 m high."""
+pine with a limestone sill. A wall piece: it stands on the floor against the house's front wall, its back (the wall face) at z -0.08, outside
+(yaw 0) or inside (yaw 180, the leaves open into the room: wt-inc-house's spot, local (-3.9, 2.6); with the back at -0.08 the spot's z
+is best 2.67 against the inner face 2.75); the window it frames is the house walls' bedroom window, 0.9 x 1.0 m with its sill at 1.1 m. 1.9 x 0.16 m, 2.25 m high."""
 import math, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import importlib, incmodel as I, incfurn as F
