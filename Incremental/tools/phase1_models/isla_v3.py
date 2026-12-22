@@ -403,14 +403,53 @@ MODELS = {
         P("Hopper", "box", "inc_iron", (0, 1.05, 0.1), (1.8, 0.35, 1.4), (-10, 0, 0)),
         P("Ore", "blob", "inc_copper", (0, 1.28, 0.0), (0.5, 0.3, 0.5), count=2, layout="scatter", radius=0.4, detail=1, rough=0.3),
     ]),
-    "inc_garden_bed": M("a raised garden bed of the vega (v3 7.2): a frame of boards round tilled earth, three rows of green sprouts. 2.4 x 1.2 m.", [
+    "inc_garden_bed": M("a raised garden bed of the vega (v3 7.2): a frame of boards round tilled earth in three furrows, bare (the crop growing on it is drawn apart: inc_crop_*). 2.4 x 1.2 m.", [
         P("Frame", "box", "inc_wood", (0, 0.15, 0), (2.4, 0.3, 1.2)),
         P("Earth", "box", "inc_tilled", (0, 0.3, 0), (2.2, 0.04, 1.0)),
-        P("Sprout", "blob", "inc_olive", (0, 0.4, -0.3), (0.22, 0.2, 0.22), count=4, layout="row", spacing=0.5, detail=1, rough=0.2),
-        P("Sprout Mid", "blob", "inc_olive", (0, 0.4, 0.0), (0.22, 0.2, 0.22), count=4, layout="row", spacing=0.5, detail=1, rough=0.2),
-        P("Sprout Front", "blob", "inc_olive", (0, 0.4, 0.3), (0.22, 0.2, 0.22), count=4, layout="row", spacing=0.5, detail=1, rough=0.2),
+        P("Furrow Back", "box", "inc_earth", (0, 0.33, -0.3), (2.1, 0.03, 0.16)),
+        P("Furrow Mid", "box", "inc_earth", (0, 0.33, 0.0), (2.1, 0.03, 0.16)),
+        P("Furrow Front", "box", "inc_earth", (0, 0.33, 0.3), (2.1, 0.03, 0.16)),
     ]),
 }
+
+# The garden's crops (hands.json garden; economia-progresion-v3.md 7.2): each crop's three looks on a bed (its own frame: the earth's top at
+# 0.32 m, three furrows along X at z -0.3, 0 and 0.3, four plants each) and the piece harvested (carried, sold, eaten). Placeholders: art
+# replaces them keeping the ids (inc_crop_<crop>_<sprout|bush|ripe>, inc_veg_<crop>).
+def furrows(name, shape, material, y, size, **kw):
+    return [P(f"{name} {k}", shape, material, (0, y, z), size, count=4, layout="row", spacing=0.5, **kw) for k, z in (("Back", -0.3), ("Mid", 0.0), ("Front", 0.3))]
+
+SOFT = dict(detail=1, rough=0.2)
+GARDEN_MODELS = {
+    # the tomato (walk): sprouts, a staked bush, red fruit on it
+    "inc_crop_tomato_sprout": M("tomato, sprouted: four small seedlings a furrow.", furrows("Seedling", "blob", "inc_olive", 0.38, (0.14, 0.12, 0.14), **SOFT)),
+    "inc_crop_tomato_bush": M("tomato, the bush: a cane each plant and a leafy bush round it.",
+                              furrows("Cane", "box", "inc_wood", 0.62, (0.03, 0.6, 0.03)) + furrows("Bush", "blob", "inc_pine_crown", 0.56, (0.2, 0.36, 0.18), **SOFT)),
+    "inc_crop_tomato_ripe": M("tomato, ripe: the bush, grown over its cane, hung with red tomatoes.",
+                              furrows("Bush", "blob", "inc_pine_crown", 0.58, (0.2, 0.38, 0.18), **SOFT) +
+                              [P("Fruit " + k, "blob", "inc_tomato", (0.04, 0.5, z + 0.19), (0.11, 0.1, 0.11), count=4, layout="row", spacing=0.5, **SOFT) for k, z in (("Back", -0.3), ("Mid", 0.0), ("Front", 0.3))] +
+                              [P("Fruit High " + k, "blob", "inc_tomato", (-0.12, 0.74, z - 0.16), (0.1, 0.09, 0.1), count=4, layout="row", spacing=0.5, **SOFT) for k, z in (("Back", -0.3), ("Mid", 0.0), ("Front", 0.3))]),
+    # the potato (load): sprouts, a low wide plant, the plant yellowing and the potatoes dug out on the earth
+    "inc_crop_potato_sprout": M("potato, sprouted: four low shoots a furrow.", furrows("Shoot", "blob", "inc_olive", 0.36, (0.16, 0.09, 0.16), **SOFT)),
+    "inc_crop_potato_bush": M("potato, the plant: low, wide, dark green mounds along the furrows.", furrows("Plant", "blob", "inc_pine_crown", 0.42, (0.42, 0.22, 0.34), **SOFT)),
+    "inc_crop_potato_ripe": M("potato, ripe: the plants gone yellow and the potatoes turned up on the earth.",
+                              furrows("Plant", "blob", "inc_dry_grass", 0.4, (0.38, 0.17, 0.3), **SOFT) +
+                              [P("Potato " + k, "blob", "inc_clay", (0.2, 0.37, z + 0.12), (0.13, 0.09, 0.1), count=4, layout="row", spacing=0.5, **SOFT) for k, z in (("Back", -0.3), ("Mid", 0.0), ("Front", 0.3))]),
+    # the broad bean (damage): sprouts, tall upright plants, pale pods hanging off them
+    "inc_crop_bean_sprout": M("broad bean, sprouted: four upright shoots a furrow.", furrows("Shoot", "blob", "inc_olive", 0.4, (0.1, 0.17, 0.1), **SOFT)),
+    "inc_crop_bean_bush": M("broad bean, the plant: tall narrow upright stems in their leaves.", furrows("Plant", "blob", "inc_pine_crown", 0.66, (0.2, 0.66, 0.18), **SOFT)),
+    "inc_crop_bean_ripe": M("broad bean, ripe: the tall plants hung with fat pale green pods.",
+                            furrows("Plant", "blob", "inc_pine_crown", 0.66, (0.2, 0.66, 0.18), **SOFT) +
+                            [P("Pod " + k, "blob", "inc_bean_pod", (0.11, 0.62, z + 0.09), (0.09, 0.26, 0.09), (0, 0, 22), count=4, layout="row", spacing=0.5, **SOFT) for k, z in (("Back", -0.3), ("Mid", 0.0), ("Front", 0.3))] +
+                            [P("Pod Low " + k, "blob", "inc_bean_pod", (-0.1, 0.5, z - 0.08), (0.09, 0.24, 0.09), (0, 0, -20), count=4, layout="row", spacing=0.5, **SOFT) for k, z in (("Back", -0.3), ("Mid", 0.0), ("Front", 0.3))]),
+    # the pieces harvested: what the hand holds, the HUD and the stock show
+    "inc_veg_tomato": M("a tomato: a red round fruit with its green calyx.", [
+        P("Fruit", "blob", "inc_tomato", (0, 0.06, 0), (0.12, 0.1, 0.12), **SOFT),
+        P("Calyx", "blob", "inc_pine_crown", (0, 0.115, 0), (0.06, 0.02, 0.06), detail=1, rough=0.4),
+    ]),
+    "inc_veg_potato": M("a potato: a lumpy brown tuber.", [P("Tuber", "blob", "inc_clay", (0, 0.045, 0), (0.13, 0.09, 0.1), detail=1, rough=0.35)]),
+    "inc_veg_bean": M("a broad bean pod: long, fat, pale green.", [P("Pod", "blob", "inc_bean_pod", (0, 0.035, 0), (0.2, 0.06, 0.07), **SOFT)]),
+}
+MODELS.update(GARDEN_MODELS)
 
 SMOKE = {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}
 HOUSE_F2 = [part("inc_house_walls_stone"), part("inc_house_roof_tiles"), part("inc_house_chimney"), part("inc_house_smoke", (HB - 3.2, 5.6, -1.0), motion=SMOKE)]

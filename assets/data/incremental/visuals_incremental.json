@@ -33,7 +33,9 @@
       "inc_skin": {"color": [0.565, 0.27, 0.144], "roughness": 0.7, "_hex": "#C68E6A"},
       "inc_stone_grey": {"color": [0.323, 0.296, 0.246], "roughness": 0.95, "grain": 0.7, "_hex": "#9A9488"},
       "inc_earth": {"color": [0.332, 0.195, 0.098], "roughness": 1.0, "grain": 0.5, "_hex": "#9C7A58"},
-      "inc_steel": {"color": [0.262, 0.22, 0.171], "roughness": 0.6, "_hex": "#8C8173"}
+      "inc_steel": {"color": [0.262, 0.22, 0.171], "roughness": 0.6, "_hex": "#8C8173"},
+      "inc_tomato": {"color": [0.462, 0.051, 0.024], "roughness": 0.45, "_hex": "#B5402B"},
+      "inc_bean_pod": {"color": [0.337, 0.434, 0.076], "roughness": 0.6, "_hex": "#9DB04E"}
     },
     "models": {
       "inc_pine": {
@@ -1434,13 +1436,122 @@
         ]
       },
       "inc_garden_bed": {
-        "note": "a raised garden bed of the vega (v3 7.2): a frame of boards round tilled earth, three rows of green sprouts. 2.4 x 1.2 m.",
+        "note": "a raised garden bed of the vega (v3 7.2): a frame of boards round tilled earth in three furrows, bare (the crop growing on it is drawn apart: inc_crop_*). 2.4 x 1.2 m.",
         "parts": [
           {"name": "Frame", "shape": "box", "pos": [0, 0.15, 0], "size": [2.4, 0.3, 1.2], "material": "inc_wood"},
           {"name": "Earth", "shape": "box", "pos": [0, 0.3, 0], "size": [2.2, 0.04, 1.0], "material": "inc_tilled"},
-          {"name": "Sprout", "shape": "blob", "pos": [0, 0.4, -0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
-          {"name": "Sprout Mid", "shape": "blob", "pos": [0, 0.4, 0.0], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
-          {"name": "Sprout Front", "shape": "blob", "pos": [0, 0.4, 0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+          {"name": "Furrow Back", "shape": "box", "pos": [0, 0.33, -0.3], "size": [2.1, 0.03, 0.16], "material": "inc_earth"},
+          {"name": "Furrow Mid", "shape": "box", "pos": [0, 0.33, 0.0], "size": [2.1, 0.03, 0.16], "material": "inc_earth"},
+          {"name": "Furrow Front", "shape": "box", "pos": [0, 0.33, 0.3], "size": [2.1, 0.03, 0.16], "material": "inc_earth"}
+        ]
+      },
+      "inc_crop_tomato_sprout": {
+        "note": "tomato, sprouted: four small seedlings a furrow.",
+        "parts": [
+          {"name": "Seedling Back", "shape": "blob", "pos": [0, 0.38, -0.3], "size": [0.14, 0.12, 0.14], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Seedling Mid", "shape": "blob", "pos": [0, 0.38, 0.0], "size": [0.14, 0.12, 0.14], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Seedling Front", "shape": "blob", "pos": [0, 0.38, 0.3], "size": [0.14, 0.12, 0.14], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_tomato_bush": {
+        "note": "tomato, the bush: a cane each plant and a leafy bush round it.",
+        "parts": [
+          {"name": "Cane Back", "shape": "box", "pos": [0, 0.62, -0.3], "size": [0.03, 0.6, 0.03], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.5},
+          {"name": "Cane Mid", "shape": "box", "pos": [0, 0.62, 0.0], "size": [0.03, 0.6, 0.03], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.5},
+          {"name": "Cane Front", "shape": "box", "pos": [0, 0.62, 0.3], "size": [0.03, 0.6, 0.03], "material": "inc_wood", "count": 4, "layout": "row", "spacing": 0.5},
+          {"name": "Bush Back", "shape": "blob", "pos": [0, 0.56, -0.3], "size": [0.2, 0.36, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Bush Mid", "shape": "blob", "pos": [0, 0.56, 0.0], "size": [0.2, 0.36, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Bush Front", "shape": "blob", "pos": [0, 0.56, 0.3], "size": [0.2, 0.36, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_tomato_ripe": {
+        "note": "tomato, ripe: the bush, grown over its cane, hung with red tomatoes.",
+        "parts": [
+          {"name": "Bush Back", "shape": "blob", "pos": [0, 0.58, -0.3], "size": [0.2, 0.38, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Bush Mid", "shape": "blob", "pos": [0, 0.58, 0.0], "size": [0.2, 0.38, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Bush Front", "shape": "blob", "pos": [0, 0.58, 0.3], "size": [0.2, 0.38, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Fruit Back", "shape": "blob", "pos": [0.04, 0.5, -0.11], "size": [0.11, 0.1, 0.11], "material": "inc_tomato", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Fruit Mid", "shape": "blob", "pos": [0.04, 0.5, 0.19], "size": [0.11, 0.1, 0.11], "material": "inc_tomato", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Fruit Front", "shape": "blob", "pos": [0.04, 0.5, 0.49], "size": [0.11, 0.1, 0.11], "material": "inc_tomato", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Fruit High Back", "shape": "blob", "pos": [-0.12, 0.74, -0.46], "size": [0.1, 0.09, 0.1], "material": "inc_tomato", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Fruit High Mid", "shape": "blob", "pos": [-0.12, 0.74, -0.16], "size": [0.1, 0.09, 0.1], "material": "inc_tomato", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Fruit High Front", "shape": "blob", "pos": [-0.12, 0.74, 0.14], "size": [0.1, 0.09, 0.1], "material": "inc_tomato", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_potato_sprout": {
+        "note": "potato, sprouted: four low shoots a furrow.",
+        "parts": [
+          {"name": "Shoot Back", "shape": "blob", "pos": [0, 0.36, -0.3], "size": [0.16, 0.09, 0.16], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Shoot Mid", "shape": "blob", "pos": [0, 0.36, 0.0], "size": [0.16, 0.09, 0.16], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Shoot Front", "shape": "blob", "pos": [0, 0.36, 0.3], "size": [0.16, 0.09, 0.16], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_potato_bush": {
+        "note": "potato, the plant: low, wide, dark green mounds along the furrows.",
+        "parts": [
+          {"name": "Plant Back", "shape": "blob", "pos": [0, 0.42, -0.3], "size": [0.42, 0.22, 0.34], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Mid", "shape": "blob", "pos": [0, 0.42, 0.0], "size": [0.42, 0.22, 0.34], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Front", "shape": "blob", "pos": [0, 0.42, 0.3], "size": [0.42, 0.22, 0.34], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_potato_ripe": {
+        "note": "potato, ripe: the plants gone yellow and the potatoes turned up on the earth.",
+        "parts": [
+          {"name": "Plant Back", "shape": "blob", "pos": [0, 0.4, -0.3], "size": [0.38, 0.17, 0.3], "material": "inc_dry_grass", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Mid", "shape": "blob", "pos": [0, 0.4, 0.0], "size": [0.38, 0.17, 0.3], "material": "inc_dry_grass", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Front", "shape": "blob", "pos": [0, 0.4, 0.3], "size": [0.38, 0.17, 0.3], "material": "inc_dry_grass", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Potato Back", "shape": "blob", "pos": [0.2, 0.37, -0.18], "size": [0.13, 0.09, 0.1], "material": "inc_clay", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Potato Mid", "shape": "blob", "pos": [0.2, 0.37, 0.12], "size": [0.13, 0.09, 0.1], "material": "inc_clay", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Potato Front", "shape": "blob", "pos": [0.2, 0.37, 0.42], "size": [0.13, 0.09, 0.1], "material": "inc_clay", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_bean_sprout": {
+        "note": "broad bean, sprouted: four upright shoots a furrow.",
+        "parts": [
+          {"name": "Shoot Back", "shape": "blob", "pos": [0, 0.4, -0.3], "size": [0.1, 0.17, 0.1], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Shoot Mid", "shape": "blob", "pos": [0, 0.4, 0.0], "size": [0.1, 0.17, 0.1], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Shoot Front", "shape": "blob", "pos": [0, 0.4, 0.3], "size": [0.1, 0.17, 0.1], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_bean_bush": {
+        "note": "broad bean, the plant: tall narrow upright stems in their leaves.",
+        "parts": [
+          {"name": "Plant Back", "shape": "blob", "pos": [0, 0.66, -0.3], "size": [0.2, 0.66, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Mid", "shape": "blob", "pos": [0, 0.66, 0.0], "size": [0.2, 0.66, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Front", "shape": "blob", "pos": [0, 0.66, 0.3], "size": [0.2, 0.66, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_crop_bean_ripe": {
+        "note": "broad bean, ripe: the tall plants hung with fat pale green pods.",
+        "parts": [
+          {"name": "Plant Back", "shape": "blob", "pos": [0, 0.66, -0.3], "size": [0.2, 0.66, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Mid", "shape": "blob", "pos": [0, 0.66, 0.0], "size": [0.2, 0.66, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Plant Front", "shape": "blob", "pos": [0, 0.66, 0.3], "size": [0.2, 0.66, 0.18], "material": "inc_pine_crown", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Pod Back", "shape": "blob", "pos": [0.11, 0.62, -0.21], "rot": [0, 0, 22], "size": [0.09, 0.26, 0.09], "material": "inc_bean_pod", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Pod Mid", "shape": "blob", "pos": [0.11, 0.62, 0.09], "rot": [0, 0, 22], "size": [0.09, 0.26, 0.09], "material": "inc_bean_pod", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Pod Front", "shape": "blob", "pos": [0.11, 0.62, 0.39], "rot": [0, 0, 22], "size": [0.09, 0.26, 0.09], "material": "inc_bean_pod", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Pod Low Back", "shape": "blob", "pos": [-0.1, 0.5, -0.38], "rot": [0, 0, -20], "size": [0.09, 0.24, 0.09], "material": "inc_bean_pod", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Pod Low Mid", "shape": "blob", "pos": [-0.1, 0.5, -0.08], "rot": [0, 0, -20], "size": [0.09, 0.24, 0.09], "material": "inc_bean_pod", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Pod Low Front", "shape": "blob", "pos": [-0.1, 0.5, 0.22], "rot": [0, 0, -20], "size": [0.09, 0.24, 0.09], "material": "inc_bean_pod", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
+      },
+      "inc_veg_tomato": {
+        "note": "a tomato: a red round fruit with its green calyx.",
+        "parts": [
+          {"name": "Fruit", "shape": "blob", "pos": [0, 0.06, 0], "size": [0.12, 0.1, 0.12], "material": "inc_tomato", "detail": 1, "rough": 0.2},
+          {"name": "Calyx", "shape": "blob", "pos": [0, 0.115, 0], "size": [0.06, 0.02, 0.06], "material": "inc_pine_crown", "detail": 1, "rough": 0.4}
+        ]
+      },
+      "inc_veg_potato": {
+        "note": "a potato: a lumpy brown tuber.",
+        "parts": [
+          {"name": "Tuber", "shape": "blob", "pos": [0, 0.045, 0], "size": [0.13, 0.09, 0.1], "material": "inc_clay", "detail": 1, "rough": 0.35}
+        ]
+      },
+      "inc_veg_bean": {
+        "note": "a broad bean pod: long, fat, pale green.",
+        "parts": [
+          {"name": "Pod", "shape": "blob", "pos": [0, 0.035, 0], "size": [0.2, 0.06, 0.07], "material": "inc_bean_pod", "detail": 1, "rough": 0.2}
         ]
       },
       "inc_bot_porter": {

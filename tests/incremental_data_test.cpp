@@ -697,6 +697,24 @@ int GBTest_incremental_data(int argc, char** argv)
 		}
 	}
 
+	// the garden's crops (hands.json garden): their three looks and the piece harvested are models of the visuals, at most 40 primitives
+	// (a bed's twelve plants and their fruit)
+	for (const Hands::Crop& c : content.Hand.Garden.Crops)
+	{
+		std::vector<std::string> models = c.Models;
+		models.push_back(c.Item);
+		for (const std::string& m : models)
+		{
+			const auto it = lib.Models.find(m);
+			Expect(it != lib.Models.end(), "garden crop " + c.Id + ": the model " + m + " is in visuals_incremental.json");
+			if (it == lib.Models.end()) continue;
+			int prims = 0;
+			for (const GB::VisualPart& p : it->second.Parts) prims += std::max(1, p.Count);
+			Expect(prims <= 40, m + ": " + std::to_string(prims) + " primitives (at most 40, a bed's 12 plants)");
+		}
+	}
+	std::printf("garden: %zu crops, %zu beds' prices, the kitchen's hearth %s\n", content.Hand.Garden.Crops.size(), content.Hand.Garden.BedCosts.size(), content.Hand.Garden.KitchenElement.c_str());
+
 	// elements: budgets per element over all its models (diseno-elementos.md 1: rules 1, 7 and 8)
 	for (const auto& [id, e] : content.Elements)
 	{

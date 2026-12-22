@@ -126,7 +126,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture } What = Kind::None;   // Furniture: Index into hands.json house furniture
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 	};
@@ -395,6 +395,12 @@ protected:
 			UpdateStrikes(input, dt);
 			UpdateSlots(input);
 			if (e && !m_EWasDown) Use();
+			// Q: eat a crop (hands.json garden); R: the crop a bed looked at sows next
+			const bool q = input.IsKeyDown(Key::Q), r = input.IsKeyDown(Key::R);
+			if (q && !m_QWasDown) EatNow();
+			if (r && !m_RWasDown && m_Target.What == Target::Kind::Bed) { m_Game.CycleChoice(m_Target.Index); PlaySfx("ui", 0.35f); }
+			m_QWasDown = q;
+			m_RWasDown = r;
 			// B: buy and place the workbench, or move it
 			if (b && !m_BWasDown)
 				for (size_t i = 0; i < m_Game.Sites.size(); ++i)
@@ -556,6 +562,7 @@ private:
 		if (m_Content.Econ.FindStall(element)) return true;
 		if (element == m_Content.Econ.PostElement) return true;   // the small chargers: drawn from the game's state
 		if (m_Content.Hand.FindFurniture(element)) return true;   // the house's furniture: at its spot once bought (UpdateSceneObjects)
+		if (element == m_Content.Hand.Garden.Element) return true;   // the garden's beds: the frame once taken, stakes before (AddGarden)
 		for (const Goal& g : m_Content.Econ.Goals) if (g.Unlocks == element || g.Replaces == element) return true;
 		return false;
 	}
@@ -909,6 +916,93 @@ private:
 			m_ShadowCenter = glm::vec3(h.x, GroundAt(h), h.y);
 			// (a --cam given wins: other views of the interior; the house's ground is logged to aim it)
 			GB_CLIENT_INFO("Incremental: {}: the house's centre at world {:.2f}, {:.2f}, its ground {:.2f}", state, h.x, h.y, GroundAt(h));
+			if (!m_FixedCamera)
+			{
+				m_FixedCamera = true;
+				m_FixedPos = { eye.x, GroundAt(eye) + kEyeHeight, eye.y };
+				const glm::vec2 view = look - eye;
+				m_Yaw = std::atan2(-view.x, -view.y);
+				m_Pitch = std::atan2(GroundAt(look) + lookY - m_FixedPos.y, glm::length(view));
+			}
+		}
+		else if (state == "garden" || state == "garden_harvest" || state == "garden_buff" || state == "kitchen")
+		{
+			// the garden of the vega and the kitchen (hands.json garden): the house up to F2 built. garden, the four beds: a sprout, a bush, a
+			// ripe one looked at with its label, and one not yet bought; garden_harvest, the ripe bed just harvested (the tomatoes in the arms, what
+			// they give); garden_buff, a tomato eaten and a dish of potato and bean working (the HUD's foods with their countdown); kitchen, the
+			// kitchen with its table and jars, the hearth looked at with a tomato and a bean in the arms
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house2") break;
+			}
+			g.Owned.insert("axe");
+			g.ToolId = "axe";
+			g.CoinsEarned = 20000;
+			g.Stock["coin"] = 3200;
+			if (g.Beds.size() >= 4)
+			{
+				g.UseBed(0);
+				g.Stock["coin"] = 6000;
+				g.BuyBed(1);
+				g.BuyBed(2);
+				g.UseBed(1);
+				g.UseBed(2);
+				g.Beds[0].Grown = 12.0f;                            // the tomato: a sprout
+				g.Beds[1].Grown = 55.0f;                            // the potato: the bush
+				g.Beds[2].Crop = "veg_bean";
+				g.Beds[2].Grown = 90.0f;                            // the bean: ripe
+				g.Beds[2].Ready = 3;
+				if (state != "garden")
+				{
+					// (the tomato ripe too, for the harvest and the foods)
+					g.Beds[0].Grown = 90.0f;
+					g.Beds[0].Ready = 3;
+				}
+			}
+			const int lookAt = state == "garden" ? 2 : 0;
+			if (state == "garden_harvest") UseBedNow(0);
+			if (state == "garden_buff")
+			{
+				g.Carried["veg_tomato"] = 1;
+				g.Stock["veg_potato"] = 1;
+				g.Stock["veg_bean"] = 2;
+				g.Eat("veg_tomato");
+				g.Furniture.insert("furn_table");
+				g.Cook();   // the potato and a bean: +60 % load and damage for 300 s
+				g.Tick(37.0f);
+			}
+			if (state == "kitchen")
+			{
+				g.Furniture.insert("furn_table");
+				g.Furniture.insert("furn_jars");
+				g.Carried["veg_tomato"] = 2;
+				g.Carried["veg_bean"] = 1;
+			}
+			glm::vec2 eye, look;
+			float lookY = 0.3f;
+			if (state == "kitchen")
+			{
+				float yaw = 0.0f;
+				glm::vec2 hearth(0.0f);
+				g.FurnitureSpot(m_Content.Hand.Garden.KitchenElement, hearth, yaw);
+				const SiteInstance* house = SiteOf("house_f1");
+				const glm::vec2 h = house ? house->At : hearth;
+				eye = hearth + glm::normalize(h - hearth + glm::vec2(0.0f, 0.8f)) * 2.0f;
+				look = hearth;
+				lookY = 1.05f;   // (over the rug's spot on the floor before it: the hearth is aimed at)
+				m_ShadowCenter = glm::vec3(h.x, GroundAt(h), h.y);
+			}
+			else
+			{
+				// the beds stand in a line along the world's Z at the vega's east side: seen from the west (the ridge behind), the one looked at (a --cam sees all four)
+				glm::vec2 bed = g.Beds.size() > static_cast<size_t>(lookAt) ? g.Beds[static_cast<size_t>(lookAt)].At : glm::vec2(-46.0f, -36.0f);
+				eye = bed + glm::vec2(-2.8f, 0.6f);
+				look = bed;
+				m_ShadowCenter = glm::vec3(bed.x, GroundAt(bed), bed.y);
+			}
 			if (!m_FixedCamera)
 			{
 				m_FixedCamera = true;
@@ -1346,6 +1440,135 @@ private:
 		}
 	}
 
+	// The garden (hands.json garden): a bed's base where its element stands (as the static placement), and its crop on it: the model of its
+	// stage (sprout, bush, ripe) in the bed's frame; the pieces still waiting on a ripe bed are the ripe look.
+	glm::vec3 BedBase(int bed) const
+	{
+		const BedInstance& b = m_Game.Beds[static_cast<size_t>(bed)];
+		const Element* e = m_Content.FindElement(m_Content.Hand.Garden.Element);
+		const float y = e ? StandHeight(*e, b.At, b.Yaw, 1.0f, [&](float x, float z) { return GroundAt({ x, z }); }) : GroundAt(b.At);
+		return { b.At.x, y, b.At.y };
+	}
+
+	void AddGarden()
+	{
+		const Element* frame = m_Content.FindElement(m_Content.Hand.Garden.Element);
+		for (size_t i = 0; i < m_Game.Beds.size(); ++i)
+		{
+			// the bed: its frame once taken; before, the stakes of a site (the price on its label)
+			if (frame)
+			{
+				const glm::mat4 bm = ElementMatrix(BedBase(static_cast<int>(i)), m_Game.Beds[i].Yaw, 1.0f);
+				if (m_Game.Beds[i].Owned) AddElement(*frame, bm, -1.0f, true);
+				else AddElement("pile_marker", ElementMatrix(glm::vec3(m_Game.Beds[i].At.x, GroundAt(m_Game.Beds[i].At), m_Game.Beds[i].At.y), m_Game.Beds[i].Yaw, StakesScale(*frame)));
+			}
+			const int stage = m_Game.StageOf(static_cast<int>(i));
+			const Hands::Crop* c = m_Content.Hand.Garden.Find(m_Game.Beds[i].Crop);
+			if (stage < 0 || !c || stage >= static_cast<int>(c->Models.size())) continue;
+			glm::mat4 m = ElementMatrix(BedBase(static_cast<int>(i)), m_Game.Beds[i].Yaw, 1.0f);
+			if (stage == 1)
+			{
+				// the bush grows toward the ripe look over its time (from 70 % of its height)
+				const float share = std::clamp((m_Game.Beds[i].Grown / c->GrowSeconds - c->Stages[1]) / (1.0f - c->Stages[1]), 0.0f, 1.0f);
+				m = glm::scale(m, glm::vec3(1.0f, 0.7f + 0.3f * share, 1.0f));
+			}
+			m_VisualCache->AddModel(c->Models[static_cast<size_t>(stage)], 1.0f, 0, m, m_Scene);
+		}
+	}
+
+	// A food's effect in words: "+30 % walking for 120 s".
+	std::string FoodText(const std::string& stat, float power, float seconds) const
+	{
+		const std::string pct = PctFine(power);
+		const std::string what = stat == "walk" ? m_Lang.Text("+{0} % walking and carrying", pct) : stat == "load" ? m_Lang.Text("+{0} % load", pct) : m_Lang.Text("+{0} % damage a strike", pct);
+		return m_Lang.Text("{0} for {1} s", what, m_Lang.Num(seconds, 0));
+	}
+
+	// What a crop gives eaten, in numbers against now ("walking 3.4 -> 4.4 m/s"; "load 6 -> 8: 2 -> 2 logs, 6 -> 8 stones"; "a pine 2 -> 2 strikes").
+	std::string CropGain(const std::string& crop, float power) const
+	{
+		const Hands::Crop* c = m_Content.Hand.Garden.Find(crop);
+		if (!c) return "";
+		const HandStats now = m_Game.Stats();
+		const float base = 1.0f + m_Game.BuffOn(c->Stat);
+		const float k = (1.0f + std::max(power, m_Game.BuffOn(c->Stat))) / base;
+		if (c->Stat == "walk")
+			return m_Lang.Text("walking {0} -> {1} m/s, carrying {2} -> {3} m/s", m_Lang.Num(now.Walk, 1), m_Lang.Num(now.Walk * k, 1), m_Lang.Num(now.Carry, 1), m_Lang.Num(now.Carry * k, 1));
+		if (c->Stat == "load")
+		{
+			const int baseLoad = static_cast<int>(std::lround(static_cast<float>(now.Load) / base)), load = static_cast<int>(std::lround(static_cast<float>(baseLoad) * (1.0f + std::max(power, m_Game.BuffOn("load")))));
+			const int log = std::max(1, m_Game.Weight(m_Content.Hand.CutResource)), stone = std::max(1, m_Game.Weight("stone"));
+			return m_Lang.Text("load {0} -> {1}: {2} -> {3} logs, {4} -> {5} stones", now.Load, load, now.Load / log, load / log, now.Load / stone, load / stone);
+		}
+		const NodeRule* pine = m_Content.Hand.FindNode("pine");
+		HandStats more = now;
+		more.Damage = now.Damage * k;
+		return m_Lang.Text("damage {0} -> {1} a strike", m_Lang.Num(now.On("wood"), 1), m_Lang.Num(more.On("wood"), 1)) +
+			(pine ? ", " + m_Lang.Text("a pine {0} -> {1}", Strikes(m_Game.StrikesFor(pine->Health, now, "wood")), Strikes(m_Game.StrikesFor(pine->Health, more, "wood"))) : std::string());
+	}
+
+	// A dish of these crops: each stat at the dish's power for its seconds.
+	std::string DishGain(const std::vector<std::string>& crops) const
+	{
+		const HandStats st = m_Game.Stats();
+		const float power = m_Content.Hand.Garden.DishPower + st.BuffPower;
+		std::string out;
+		for (const std::string& c : crops)
+			if (const Hands::Crop* def = m_Content.Hand.Garden.Find(c))
+			{
+				const std::string stat = def->Stat == "walk" ? m_Lang.Text("walking") : def->Stat == "load" ? m_Lang.Text("load") : m_Lang.Text("of damage");
+				out += (out.empty() ? "" : ", ") + m_Lang.Text("+{0} % {1}", PctFine(power), stat);
+			}
+		return m_Lang.Text("{0} for {1} s", out, m_Lang.Num(st.DishSeconds, 0));
+	}
+
+	// E on a bed: take it (and sow the free one), sow, harvest; what it did floats up.
+	void UseBedNow(int bed)
+	{
+		Game& g = m_Game;
+		const BedInstance before = g.Beds[static_cast<size_t>(bed)];
+		const double cost = g.BedCost();
+		const int carried = g.Carried.count(before.Crop) ? g.Carried.at(before.Crop) : 0;
+		if (!g.UseBed(bed)) return;
+		const BedInstance& b = g.Beds[static_cast<size_t>(bed)];
+		if (!before.Owned)
+		{
+			if (cost > 0.0) { AddFloater("-" + Big(cost) + " " + ResourceName("coin", 2), Rgba(230, 180, 120), false); OnBought(); }
+			AddFloater(m_Lang.Text("A bed of the garden is yours"), Rgba(255, 220, 140), true);
+		}
+		if (before.Crop.empty() && !b.Crop.empty())
+		{
+			const Hands::Crop* c = m_Content.Hand.Garden.Find(b.Crop);
+			AddFloater(m_Lang.Text("Sown: {0}, ripe in {1} s", ResourceName(b.Crop, 2), m_Lang.Num(c ? c->GrowSeconds : 0.0f, 0)), Rgba(160, 210, 120), false);
+			PlaySound("step_stone", 0.9f, 0.5f);
+		}
+		else if (const int now = g.Carried.count(before.Crop) ? g.Carried.at(before.Crop) : 0; now > carried)
+		{
+			const int n = now - carried;
+			std::string line = "+" + std::to_string(n) + " " + ResourceName(before.Crop, n) + "  (" + m_Lang.Text("{0} coins at the box", Big(g.UnitPrice(before.Crop, g.Stats()) * n)) + ")";
+			if (b.Ready > 0) line += "  " + m_Lang.Text("{0} wait on the bed: your load is full", b.Ready);
+			AddFloater(line, Rgba(160, 210, 120), true);
+			PlaySound("step_wood", 1.2f, 0.6f);
+		}
+	}
+
+	// Q: eat the crop whose stat has the fewest seconds left (the arms first, then the stock).
+	void EatNow()
+	{
+		const std::string crop = m_Game.EatChoice();
+		if (crop.empty())
+		{
+			if (m_Game.GardenOpen()) AddFloater(m_Lang.Text("Nothing to eat that would help now"), Rgba(200, 196, 186), false);
+			return;
+		}
+		const Hands::Crop* c = m_Content.Hand.Garden.Find(crop);
+		const BuffState f = m_Game.FoodBuff(crop);
+		const std::string gain = CropGain(crop, f.Power);
+		if (!m_Game.Eat(crop) || !c) return;
+		AddFloater(m_Lang.Text("You eat {0}: {1}", ResourceName(crop, 1), FoodText(c->Stat, f.Power, f.Left)) + (gain.empty() ? "" : " - " + gain), Rgba(160, 210, 120), true);
+		PlaySfx("buy", 0.3f, 0.02f);
+	}
+
 	void AddChute()
 	{
 		for (const Hands::ChuteDef& c : m_Content.Hand.Chutes)
@@ -1514,6 +1737,7 @@ private:
 		AddFlume();
 		AddBots();
 		AddFurniture();
+		AddGarden();
 		for (const PostInstance& p : m_Game.Posts)
 		{
 			// the small chargers by the works: built once bought, their stakes while they can be bought
@@ -1907,6 +2131,9 @@ private:
 		}
 		for (size_t i = 0; i < m_Piles.size(); ++i)
 			consider(Target::Kind::Pile, static_cast<int>(i), m_Piles[i].Position + glm::vec3(0.0f, 0.5f, 0.0f), 0.8f);
+		// the garden's beds (hands.json garden), once the vega is open
+		for (size_t i = 0; i < m_Game.Beds.size(); ++i)
+			if (m_Game.BedUsable(static_cast<int>(i))) consider(Target::Kind::Bed, static_cast<int>(i), BedBase(static_cast<int>(i)) + glm::vec3(0.0f, 0.45f, 0.0f), 1.0f);
 		for (const auto& [hito, at] : m_Pillars)
 			if (hito >= 0) consider(Target::Kind::Hito, hito, at + glm::vec3(0.0f, 1.0f, 0.0f), 0.5f);
 		// the scenery is named only when nothing usable is in sight (the shed over the workbench took its E, 2026-12-20)
@@ -2182,7 +2409,26 @@ private:
 		}
 		if (t.What == Target::Kind::Furniture)
 		{
-			BuyPiece(m_Content.Hand.FurnitureList[static_cast<size_t>(t.Index)].Id);
+			const std::string& id = m_Content.Hand.FurnitureList[static_cast<size_t>(t.Index)].Id;
+			if (id == m_Content.Hand.Garden.KitchenElement && g.HasFurniture(id))
+			{
+				// the hearth: a dish of one of each crop at hand (two different at least)
+				const std::vector<std::string> crops = g.DishCrops();
+				if (g.Cook())
+				{
+					std::string what;
+					for (const std::string& c : crops) what += (what.empty() ? "" : ", ") + ResourceName(c, 1);
+					AddFloater(m_Lang.Text("A dish of {0}: {1}", what, DishGain(crops)), Rgba(255, 220, 140), true);
+					PlaySfx("buy", 0.4f, 0.03f);
+				}
+				return;
+			}
+			BuyPiece(id);
+			return;
+		}
+		if (t.What == Target::Kind::Bed)
+		{
+			UseBedNow(t.Index);
 			return;
 		}
 		if (t.What == Target::Kind::Static && m_Placed[static_cast<size_t>(t.Index)].Def->Id == m_Content.Hand.BedElement)
@@ -2311,6 +2557,10 @@ private:
 			else if (k == "restCap") add(m_Lang.Text("+{0} min of the night's cap", m_Lang.Num(v / 60.0f, 0)));
 			else if (k == "botRecharge") add(m_Lang.Text("the automatons charge in {0} s", m_Lang.Num(v, 0)));
 			else if (k == "battery") add(m_Lang.Text("+{0} s of battery", m_Lang.Num(v, 0)));
+			else if (k == "dishes") add(m_Lang.Text("cooks dishes of the garden: +{0} % for {1} s", PctFine(m_Content.Hand.Garden.DishPower), m_Lang.Num(m_Content.Hand.Garden.DishSeconds, 0)));
+			else if (k == "buffPower") add(m_Lang.Text("+{0} points to every food", PctFine(v)));
+			else if (k == "cropSale") add(m_Lang.Text("+{0} coins a crop sold", m_Lang.Num(v, 0)));
+			else if (k == "dishSeconds") add(m_Lang.Text("+{0} s a dish", m_Lang.Num(v, 0)));
 		}
 		if (comfort > 0) add(m_Lang.Text("+{0} comfort", comfort));
 		return out;
@@ -2329,9 +2579,17 @@ private:
 		if (std::fabs(next.BotRecharge - now.BotRecharge) > 0.05f) add(m_Lang.Text("the automatons' charge {0} -> {1} s", m_Lang.Num(now.BotRecharge, 1), m_Lang.Num(next.BotRecharge, 1)));
 		if (std::fabs(next.BotSpeed - now.BotSpeed) > 1e-3f) add(m_Lang.Text("the automatons {0} -> {1} m/s", m_Lang.Num(now.BotSpeed, 2), m_Lang.Num(next.BotSpeed, 2)));
 		if (std::fabs(next.BotBattery - now.BotBattery) > 0.5f) add(m_Lang.Text("battery {0} -> {1} s", m_Lang.Num(now.BotBattery, 0), m_Lang.Num(next.BotBattery, 0)));
+		if (std::fabs(next.CropSale - now.CropSale) > 0.5) add(m_Lang.Text("a crop sold {0} -> {1} coins", Big(m_Game.UnitPrice(GardenCrop(), now)), Big(m_Game.UnitPrice(GardenCrop(), next))));
+		if (std::fabs(next.BuffPower - now.BuffPower) > 1e-4f)
+			add(m_Lang.Text("a food +{0} % -> +{1} %, a dish +{2} % -> +{3} %", PctFine(GardenPower() + now.BuffPower), PctFine(GardenPower() + next.BuffPower),
+				PctFine(m_Content.Hand.Garden.DishPower + now.BuffPower), PctFine(m_Content.Hand.Garden.DishPower + next.BuffPower)));
+		if (std::fabs(next.DishSeconds - now.DishSeconds) > 0.5f) add(m_Lang.Text("a dish {0} -> {1} s", m_Lang.Num(now.DishSeconds, 0), m_Lang.Num(next.DishSeconds, 0)));
 		if (next.Comfort != now.Comfort) add(m_Lang.Text("comfort {0} -> {1}", now.Comfort, next.Comfort));
 		return out;
 	}
+
+	std::string GardenCrop() const { return m_Content.Hand.Garden.Crops.empty() ? std::string() : m_Content.Hand.Garden.Crops[0].Id; }
+	float GardenPower() const { return m_Content.Hand.Garden.Crops.empty() ? 0.0f : m_Content.Hand.Garden.Crops[0].Power; }
 
 	// A piece's state as its spot and the House tab say it: what it gives once yours, its price and gain, or what it waits for.
 	std::string FurnitureAction(const std::string& id) const
@@ -3013,6 +3271,27 @@ private:
 			name = UpperFirst(FurnitureName(id));
 			if (!g.HasFurniture(id)) name += " - " + m_Lang.Text("empty spot");
 			action = FurnitureAction(id);
+			if (id == m_Content.Hand.Garden.KitchenElement && g.HasFurniture(id))
+			{
+				// the hearth: what a dish of what you have would give, or what it needs
+				const std::vector<std::string> crops = g.DishCrops();
+				if (g.CanCook())
+				{
+					std::string what;
+					for (const std::string& c : crops) what += (what.empty() ? "" : ", ") + ResourceName(c, 1);
+					action = m_Lang.Text("[E] cook a dish of {0}: {1}", what, DishGain(crops));
+				}
+				else if (crops.size() >= 2) action = m_Lang.Text("Your dish is still working: eat it out first");
+				else action = m_Lang.Text("Bring two different crops of the garden: a dish gives each of them +{0} % for {1} s (raw: +{2} % for {3} s)",
+					PctFine(m_Content.Hand.Garden.DishPower + g.Stats().BuffPower), m_Lang.Num(g.Stats().DishSeconds, 0),
+					PctFine((m_Content.Hand.Garden.Crops.empty() ? 0.0f : m_Content.Hand.Garden.Crops[0].Power) + g.Stats().BuffPower),
+					m_Lang.Num(m_Content.Hand.Garden.Crops.empty() ? 0.0f : m_Content.Hand.Garden.Crops[0].Seconds, 0));
+			}
+			return;
+		}
+		if (t.What == Target::Kind::Bed)
+		{
+			BedLabel(t.Index, name, action, health);
 			return;
 		}
 		if (t.What == Target::Kind::Static)
@@ -3030,6 +3309,64 @@ private:
 					m_Lang.Text("({0} % of the earnings, {1} of its {2} min)", PctFine(s.NightShare), g.NightFull() ? m_Lang.Text("full") : PctFine(g.NightFill()) + " %",
 						m_Lang.Num(s.NightCap / 60.0f, 0));
 			}
+		}
+	}
+
+	// A bed of the garden as the player reads it: its crop and stage with the time left, what E does, and what you gain in numbers.
+	void BedLabel(int bed, std::string& name, std::string& action, float& health) const
+	{
+		const Game& g = m_Game;
+		const BedInstance& b = g.Beds[static_cast<size_t>(bed)];
+		const Hands::GardenDef& gd = m_Content.Hand.Garden;
+		const HandStats st = g.Stats();
+		name = ElementName(gd.Element);
+		const auto yield = [&](const Hands::Crop& c)
+		{
+			// "3 tomatoes (360 coins), every 90 s: 240 coins a minute; eaten +30 % walking for 120 s"
+			const double coins = g.UnitPrice(c.Id, st) * c.Yield;
+			return m_Lang.Text("{0} ({1} coins) every {2} s: {3} coins a minute", std::to_string(c.Yield) + " " + ResourceName(c.Id, c.Yield), Big(coins),
+				m_Lang.Num(c.GrowSeconds, 0), Big(coins * 60.0 / c.GrowSeconds)) + "; " + m_Lang.Text("eaten {0}", FoodText(c.Stat, c.Power + st.BuffPower, c.Seconds));
+		};
+		const Hands::Crop* choice = gd.Find(b.Choice);
+		if (!b.Owned)
+		{
+			const double cost = g.BedCost();
+			name += " - " + m_Lang.Text("not yours");
+			if (cost < 0.0) { action = m_Lang.Text("No beds left to take"); return; }
+			const std::string price = cost <= 0.0 ? m_Lang.Text("free") : Big(cost) + " " + ResourceName("coin", 2);
+			action = g.CanBuyBed(bed) ? (cost <= 0.0 ? m_Lang.Text("[E] take it and sow {0} ({1})", ResourceName(b.Choice, 2), price) : m_Lang.Text("[E] buy it: {0}", price))
+				: m_Lang.Text("{0}  ({1} more)", price, Big(cost - g.Count("coin")));
+			if (choice)
+			{
+				action += "\n" + yield(*choice);
+				if (cost > 0.0) action += "\n" + m_Lang.Text("It pays for itself in {0} min of harvests", m_Lang.Num(static_cast<float>(cost / (g.UnitPrice(choice->Id, st) * choice->Yield * 60.0 / choice->GrowSeconds)), 1));
+			}
+			return;
+		}
+		const Hands::Crop* c = gd.Find(b.Crop);
+		switch (g.StateOf(bed))
+		{
+		case BedState::Empty:
+			name += " - " + m_Lang.Text("bare");
+			action = m_Lang.Text("[E] sow {0}   [R] another crop", ResourceName(b.Choice, 2));
+			if (choice) action += "\n" + yield(*choice);
+			break;
+		case BedState::Growing:
+		{
+			const int stage = g.StageOf(bed);
+			name += " - " + ResourceName(b.Crop, 2) + ", " + (stage == 0 ? m_Lang.Text("sprouted") : m_Lang.Text("growing"));
+			health = c ? b.Grown / c->GrowSeconds : 0.0f;
+			action = m_Lang.Text("Ripe in {0} s: go on with your work, it grows alone", static_cast<int>(std::ceil(g.BedLeft(bed))));
+			if (c) action += "\n" + yield(*c);
+			break;
+		}
+		case BedState::Ripe:
+			name += " - " + ResourceName(b.Crop, 2) + ", " + m_Lang.Text("ripe") + " (" + std::to_string(b.Ready) + ")";
+			health = 1.0f;
+			action = g.CanHarvest(bed) ? m_Lang.Text("[E] harvest {0}: {1} coins at the box, or eat them (Q)", std::to_string(std::min(b.Ready, g.Room(b.Crop))) + " " + ResourceName(b.Crop, b.Ready),
+				Big(g.UnitPrice(b.Crop, st) * std::min(b.Ready, g.Room(b.Crop))))
+				: m_Lang.Text("Your load is full: sell or drop it first");
+			break;
 		}
 	}
 
@@ -3127,6 +3464,13 @@ private:
 		if (best > 1e8f)
 			for (const SiteInstance& site : m_Game.Sites)
 				if (site.Built && site.Target->Unlocks == st->At) { at = { site.At.x, GroundAt(site.At) + site.Def->Height + 0.8f, site.At.y }; best = 0.0f; }
+		if (best > 1e8f && st->At == m_Content.Hand.Garden.Element)
+			for (size_t i = 0; i < m_Game.Beds.size(); ++i)
+				if (m_Game.BedUsable(static_cast<int>(i)) && glm::length(m_Game.Beds[i].At - me) < best)
+				{
+					best = glm::length(m_Game.Beds[i].At - me);
+					at = BedBase(static_cast<int>(i)) + glm::vec3(0.0f, 1.4f, 0.0f);
+				}
 		if (best > 1e8f) return false;
 		name = ElementName(st->At);
 		return true;
@@ -3153,6 +3497,51 @@ private:
 		return cost > 0 ? static_cast<float>(done) / static_cast<float>(cost) : 0.0f;
 	}
 
+	// The foods working (hands.json garden): an icon each, in its crop's colour (a dish: gold), with a ring of its time left and the countdown,
+	// and what it gives; under the resources. Returns the y under it.
+	float DrawFoods(ImDrawList* dl, float y, float s)
+	{
+		const Game& g = m_Game;
+		if (g.Buffs.empty()) return y;
+		const float r = 11.0f * s, line = std::max(2.0f * r + 6.0f * s, ImGui::GetTextLineHeight() + 8.0f * s);
+		std::vector<std::pair<std::string, const BuffState*>> rows;
+		for (const char* stat : { "walk", "load", "damage" })
+			if (const auto it = g.Buffs.find(stat); it != g.Buffs.end()) rows.push_back({ stat, &it->second });
+		float width = 0.0f;
+		std::vector<std::string> texts;
+		for (const auto& [stat, b] : rows)
+		{
+			const int left = static_cast<int>(std::ceil(b->Left));
+			const std::string clock = std::to_string(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + std::to_string(left % 60);
+			const std::string what = stat == "walk" ? m_Lang.Text("walking") : stat == "load" ? m_Lang.Text("load") : m_Lang.Text("of damage");
+			texts.push_back(m_Lang.Text("+{0} % {1}", PctFine(b->Power), what) + "   " + clock);
+			width = std::max(width, ImGui::CalcTextSize(texts.back().c_str()).x);
+		}
+		Box(dl, { 14.0f * s, y - 4.0f * s }, { 14.0f * s + 2.0f * r + 34.0f * s + width, y + line * static_cast<float>(rows.size()) });
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			const auto& [stat, b] = rows[i];
+			const ImVec2 c(24.0f * s + r, y + r + 2.0f * s);
+			const Hands::Crop* crop = nullptr;
+			for (const Hands::Crop& cr : m_Content.Hand.Garden.Crops) if (cr.Stat == stat) crop = &cr;
+			const bool dish = b->From == "dish";
+			const ImU32 colour = dish ? Rgba(240, 200, 90) : crop && crop->Id == "veg_tomato" ? Rgba(181, 64, 43) : crop && crop->Id == "veg_potato" ? Rgba(169, 113, 75) : Rgba(157, 176, 78);
+			// the full time of the food it came from: a dish's, or its crop's
+			const float full = dish ? std::max(g.Stats().DishSeconds, 1.0f) : crop ? crop->Seconds : 120.0f;
+			const float share = std::clamp(b->Left / full, 0.0f, 1.0f);
+			const bool ending = b->Left < 10.0f;
+			dl->AddCircleFilled(c, r, colour, 20);
+			if (stat == "walk") dl->AddTriangleFilled({ c.x - 0.45f * r, c.y - 0.5f * r }, { c.x + 0.55f * r, c.y }, { c.x - 0.45f * r, c.y + 0.5f * r }, Rgba(255, 250, 235));
+			else if (stat == "load") dl->AddRectFilled({ c.x - 0.5f * r, c.y - 0.35f * r }, { c.x + 0.5f * r, c.y + 0.45f * r }, Rgba(255, 250, 235), 2.0f * s);
+			else dl->AddQuadFilled({ c.x, c.y - 0.6f * r }, { c.x + 0.45f * r, c.y }, { c.x, c.y + 0.6f * r }, { c.x - 0.45f * r, c.y }, Rgba(255, 250, 235));
+			dl->PathArcTo(c, r + 2.5f * s, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * share, 24);
+			dl->PathStroke(ending ? Rgba(255, 150, 110, static_cast<int>(150.0f + 100.0f * std::sin(m_Time * 8.0f))) : Rgba(255, 255, 255, 210), 0, 2.5f * s);
+			dl->AddText({ c.x + r + 12.0f * s, y + r + 2.0f * s - ImGui::GetTextLineHeight() * 0.5f }, ending ? Rgba(255, 170, 130) : Rgba(247, 243, 232), texts[i].c_str());
+			y += line;
+		}
+		return y + 6.0f * s;
+	}
+
 	void Box(ImDrawList* dl, ImVec2 a, ImVec2 b) const { dl->AddRectFilled(a, b, Rgba(20, 28, 36, 160), 5.0f * m_UiScale); }
 
 	void DrawHud(float w, float h)
@@ -3173,6 +3562,13 @@ private:
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
 		lines.push_back(m_Lang.Text("Stone") + "   " + std::to_string(g.Count("stone")));
+		// the crops kept in the stock (the pantry: for eating, and the neighbours' orders later)
+		{
+			std::string kept;
+			for (const Hands::Crop& c : m_Content.Hand.Garden.Crops)
+				if (const int n = g.Count(c.Id); n > 0) kept += (kept.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(c.Id, n);
+			if (!kept.empty()) lines.push_back(m_Lang.Text("Pantry") + "   " + kept);
+		}
 		float y = 14.0f * s;
 		for (size_t i = 0; i < lines.size(); ++i)
 		{
@@ -3259,6 +3655,7 @@ private:
 			if (!gain.empty()) dl->AddText({ (w - gs.x) * 0.5f, y0 + size.y + 19.0f * s }, Rgba(160, 210, 120), gain.c_str());
 		}
 
+		y = DrawFoods(dl, y, s);
 		DrawSteps(dl, y + 8.0f * s, s);
 		DrawBotMarks(dl, w, h, s);
 		if (g.PortersBehind())
@@ -3432,7 +3829,8 @@ private:
 
 		// the keys: bottom left, always (a first player reads them before trying)
 		{
-			const std::string keys = m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause");
+			const std::string keys = g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause")
+				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause");
 			const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
 			Box(dl, { 14.0f * s, h - size.y - 30.0f * s }, { 14.0f * s + size.x + 20.0f * s, h - 14.0f * s });
 			dl->AddText({ 24.0f * s, h - size.y - 22.0f * s }, dim, keys.c_str());
@@ -4639,6 +5037,7 @@ private:
 	bool m_DigitWasDown[9] = {};   // keys 1-9: the tool slots
 	float m_SlotChanged = -10.0f;   // m_Time the active slot last changed (the bar lights it)
 	bool m_StrikeQueued = false, m_LmbWasDown = false, m_EWasDown = false, m_TabWasDown = false, m_Panel = false, m_BWasDown = false;
+	bool m_QWasDown = false, m_RWasDown = false;
 	int m_CraftSite = -1;   // the station whose menu is open
 	int m_Placing = -1;     // the placed goal being put down (the workbench)
 	glm::vec2 m_PlaceAt{ 0.0f };

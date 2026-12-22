@@ -36,7 +36,9 @@
     "#A8845E": "Madera curtida (pino viejo, gris calido)",
     "#6B5242": "Corteza vieja (troncos y postes oscuros, menos rojos)",
     "#C9BFA8": "Caliza sucia (la caliza con liquen y polvo)",
-    "#8C8173": "Acero mate (cabezas de herramientas: un gris acero calido que no azulea con la luz del cielo)"
+    "#8C8173": "Acero mate (cabezas de herramientas: un gris acero calido que no azulea con la luz del cielo)",
+    "#B5402B": "Rojo tomate (el tomate maduro del huerto)",
+    "#9DB04E": "Verde haba (las vainas de las habas, mas claras que la mata)"
   },
   "elements": {
     "pine": {"kind": "node", "footprint": [1, 1], "height": 6.0, "obstacle": 0.35, "note": "the protagonist tree: health 30, felled it gives 1 log and 1 seed and leaves its stump (hands.json)", "parts": [

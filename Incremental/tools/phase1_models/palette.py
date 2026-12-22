@@ -47,6 +47,9 @@ PALETTE = {
     "#C9BFA8": "Caliza sucia (la caliza con liquen y polvo)",
     # the art pass of 2026-12-22 (furniture): the tools' heads were a neutral grey that the sky's light turned blue in first person
     "#8C8173": "Acero mate (cabezas de herramientas: un gris acero calido que no azulea con la luz del cielo)",
+    # the garden of the vega (economia-progresion-v3.md 7.2, 2026-12-22): the ripe tomato and the bean's pods have no shade of their own
+    "#B5402B": "Rojo tomate (el tomate maduro del huerto)",
+    "#9DB04E": "Verde haba (las vainas de las habas, mas claras que la mata)",
 }
 
 def mat(hexv, **kw):
@@ -87,5 +90,7 @@ MATERIALS = {
     "inc_skin":       mat("#C68E6A", roughness=0.7),
     "inc_stone_grey": mat("#9A9488", roughness=0.95, grain=0.7),
     "inc_earth":      mat("#9C7A58", roughness=1.0, grain=0.5),
-    "inc_steel":      mat("#8C8173", roughness=0.6),   # (not metallic: a metallic grey mirrors the sky and reads blue, as inc_iron did)
+    "inc_steel":      mat("#8C8173", roughness=0.6),
+    "inc_tomato":     mat("#B5402B", roughness=0.45),
+    "inc_bean_pod":   mat("#9DB04E", roughness=0.6),   # (not metallic: a metallic grey mirrors the sky and reads blue, as inc_iron did)
 }
