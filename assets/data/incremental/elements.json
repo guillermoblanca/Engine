@@ -50,12 +50,8 @@
     "tool_hand_saw": {"kind": "tool", "footprint": [0.2, 0.7], "height": 0.15, "note": "the hand saw, held: a wooden grip and a toothed blade", "parts": [
       {"model": "inc_hand_saw"}
     ]},
-    "nut_stone": {"kind": "station", "footprint": [1.4, 1.0], "height": 0.7, "retired": true, "note": "retired 2026-12-22 with the pine cones and nuts: kept only because layout.json still places it (the map redesign drops the placement and this entry); the game skips it", "parts": []},
     "helper_bot": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it", "parts": [
       {"model": "inc_helper_bot"}
-    ]},
-    "log_chute_high": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "retired": true, "note": "retired 2026-12-22 (the high chute gave nothing): kept only because layout.json still places it (the map redesign drops the placement and this entry); the game skips it", "parts": [
-      {"model": "inc_chute_hopper"}
     ]},
     "log_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built", "parts": [
       {"model": "inc_chute_hopper"}
@@ -404,6 +400,64 @@
     ]},
     "boat": {"kind": "prop", "footprint": [1.1, 3.5], "height": 0.7, "obstacle": 1.0, "note": "the boat the player came in, beached in the cove", "parts": [
       {"model": "inc_boat"}
+    ]},
+    "house_f0": {"kind": "building", "footprint": [12.0, 10.0], "height": 1.6, "obstacle": 3.5, "big": true, "note": "the player's house in ruins (economia-progresion-v3 7.1 F0), seen from the start: rebuilt in phases on the same plot", "parts": [
+      {"model": "inc_house_ruin"}
+    ]},
+    "house_f1": {"kind": "building", "footprint": [12.0, 10.0], "height": 4.1, "site": true, "obstacle": 3.5, "big": true, "note": "F1 the roof: planks and loose tiles, a new door", "parts": [
+      {"model": "inc_house_walls_patched"},
+      {"model": "inc_house_roof_planks"}
+    ]},
+    "house_f2": {"kind": "building", "footprint": [12.0, 10.0], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F2 walls and kitchen: stone walls, the chimney smoking", "parts": [
+      {"model": "inc_house_walls_stone"},
+      {"model": "inc_house_roof_tiles"},
+      {"model": "inc_house_chimney"},
+      {"model": "inc_house_smoke", "pos": [-4.7, 5.6, -1.0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}}
+    ]},
+    "house_f3": {"kind": "building", "footprint": [12.0, 10.0], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F3 the workshop: the big shed against it, a weathervane", "parts": [
+      {"model": "inc_house_walls_stone"},
+      {"model": "inc_house_roof_tiles"},
+      {"model": "inc_house_chimney"},
+      {"model": "inc_house_smoke", "pos": [-4.7, 5.6, -1.0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}},
+      {"model": "inc_house_annex"}
+    ]},
+    "house_f4": {"kind": "building", "footprint": [12.0, 10.0], "height": 5.6, "site": true, "obstacle": 3.5, "big": true, "note": "F4 cellar and carpentry: the dug cellar, the carpenter's bench", "parts": [
+      {"model": "inc_house_walls_stone"},
+      {"model": "inc_house_roof_tiles"},
+      {"model": "inc_house_chimney"},
+      {"model": "inc_house_smoke", "pos": [-4.7, 5.6, -1.0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}},
+      {"model": "inc_house_annex"},
+      {"model": "inc_house_cellar"}
+    ]},
+    "house_f5": {"kind": "building", "footprint": [12.0, 10.0], "height": 7.9, "site": true, "obstacle": 3.5, "big": true, "note": "F5 the first floor with its balcony", "parts": [
+      {"model": "inc_house_walls_stone"},
+      {"model": "inc_house_upper"},
+      {"model": "inc_house_roof_tiles", "pos": [0, 2.3, 0]},
+      {"model": "inc_house_chimney", "pos": [0, 2.3, 0]},
+      {"model": "inc_house_smoke", "pos": [-4.7, 7.9, -1.0], "motion": {"type": "breathe", "axis": [0, 1, 0], "amplitude": 0.25, "period": 3.2}},
+      {"model": "inc_house_annex"},
+      {"model": "inc_house_cellar"}
+    ]},
+    "bed": {"kind": "prop", "footprint": [1.0, 2.1], "height": 0.6, "site": true, "note": "the bed inside the house: sleeping closes the day (decisiones 2026-12-22 9)", "parts": [
+      {"model": "inc_bed"}
+    ]},
+    "bot_station": {"kind": "building", "footprint": [6.0, 4.0], "height": 2.7, "site": true, "obstacle": 1.6, "big": true, "note": "the automatons' station in the middle of the island: they buy their trades and recharge only here (decisiones 2026-12-22 5)", "parts": [
+      {"model": "inc_bot_station"}
+    ]},
+    "plank_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "site": true, "obstacle": 0.6, "note": "T2's mouth at the sawmill: the planks go down to the dock and are sold there (v3 5)", "parts": [
+      {"model": "inc_plank_hopper"}
+    ]},
+    "stone_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "site": true, "obstacle": 0.6, "note": "T3's mouth at the quarry: the stone goes down to the dock (v3 5)", "parts": [
+      {"model": "inc_stone_hopper"}
+    ]},
+    "mine_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "site": true, "obstacle": 0.6, "note": "T4's mouth at the mine yard: ore and ingots go down to the quarry, then by T3 to the dock (v3 5)", "parts": [
+      {"model": "inc_ore_hopper_t4"}
+    ]},
+    "sawmill_stall": {"kind": "prop", "footprint": [2.4, 2.0], "height": 2.4, "site": true, "obstacle": 0.9, "note": "the sawmill's own sale stall, opened with T2: the planks sold from up here (v3 5)", "parts": [
+      {"model": "inc_sale_stall"}
+    ]},
+    "garden_bed": {"kind": "prop", "footprint": [2.4, 1.2], "height": 0.45, "site": true, "note": "a garden bed of the vega (the house's F2 opens four, decisiones 2026-12-22 3)", "parts": [
+      {"model": "inc_garden_bed"}
     ]}
   }
 }

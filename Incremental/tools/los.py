@@ -1,12 +1,12 @@
-# La isla que se hace sola: the line of sight from the spawn (eye 1.7 m) to the cave cueva_silex over the ground (port of incremental_data's inSight,
-# without bumps):  python -I los.py <island.json>
+# La isla que se hace sola: the line of sight from the spawn (eye 1.7 m) to a cave (by default the first one; map v3: the mine's mouth) over
+# the ground (port of incremental_data's inSight, without bumps):  python -I los.py <island.json> [cave id]
 import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hmap import Island
 j = json.load(open(sys.argv[1], encoding='utf-8'))
 isl = Island(j)
 sp = (j['spawn']['x'], j['spawn']['y'])
-cave = [c for c in j['caves'] if c['id'] == 'cueva_silex'][0]['at']
+cave = [c for c in j['caves'] if len(sys.argv) < 3 or c['id'] == sys.argv[2]][0]['at']
 eye = isl.h(sp) + 1.7
 tgt = isl.h(tuple(cave)) + 1.2
 print('spawn ground %.2f eye %.2f cave ground %.2f target %.2f' % (eye - 1.7, eye, tgt - 1.2, tgt))

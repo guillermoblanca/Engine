@@ -219,16 +219,16 @@ int GBTest_incremental_loop(int argc, char** argv)
 	for (const NodeInstance& n : g.Nodes)
 	{
 		shelf += n.Zone == "pinar" && n.Element == "pine";
-		big += n.Zone == "arbolitos" && n.Element == "pine_big";
+		big += n.Zone == "pinar" && n.Element == "pine_big";
 	}
-	std::printf("loop: %zu nodes (%d small pines on the ledge, %d big ones on the shelf), %zu sites:", g.Nodes.size(), shelf, big, g.Sites.size());
+	std::printf("loop: %zu nodes (%d small pines in the pines, %d big ones on their rim), %zu sites:", g.Nodes.size(), shelf, big, g.Sites.size());
 	for (const SiteInstance& s : g.Sites) std::printf(" %s(%d %s)", s.Def->Id.c_str(), s.Target->Amount, s.Target->Resource.c_str());
 	std::printf("\n");
-	Expect(shelf >= 12 && shelf <= 20 && big >= 3 && big <= 5, "12 to 20 small pines on the pine ledge and 3 to 5 big ones on the shelf");
+	Expect(shelf >= 12 && shelf <= 20 && big >= 3 && big <= 5, "12 to 20 small pines in the pines (map v3 5) and 3 to 5 big ones on their rim");
 	// propuesta-bucle-monedas.md 4: nothing to strike in the open zones but wood
 	for (const NodeInstance& n : g.Nodes)
 	{
-		const bool open = n.Zone == "cala" || n.Zone == "casa" || n.Zone == "cuesta" || n.Zone == "arbolitos" || n.Zone == "pinar";
+		const bool open = n.Zone == "cala" || n.Zone == "casa" || n.Zone == "serreria" || n.Zone == "estacion" || n.Zone == "pinar";
 		if (open && !n.Rule->Plant && n.Element != "stone_rock") Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
@@ -647,7 +647,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 
 		// the forest before the flume: its big pines carried down the climb to the mill (the path's length, not a straight line)
 		const Path* climb = nullptr;
-		for (const Path& p : is.Paths) if (p.Id == "subida") climb = &p;
+		for (const Path& p : is.Paths) if (p.Id == "subida_bosque") climb = &p;
 		const Zone* forest = is.FindZone("bosque");
 		float down = 0.0f, nearest = 1e9f, atBench = 0.0f, atForest = -1.0f;
 		for (size_t i = 1; climb && forest && i < climb->Points.size(); ++i)

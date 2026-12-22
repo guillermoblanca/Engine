@@ -335,7 +335,20 @@
       "rock_mound": "Rocas",
       "fence": "Valla",
       "dirt_patch": "Tierra",
-      "cobbles": "Empedrado"
+      "cobbles": "Empedrado",
+      "house_f0": "Casa en ruinas",
+      "house_f1": "Casa con tejado",
+      "house_f2": "Casa de piedra",
+      "house_f3": "Casa con taller",
+      "house_f4": "Casa con bodega",
+      "house_f5": "Casa de dos plantas",
+      "bed": "Cama",
+      "bot_station": "Estación de autómatas",
+      "plank_chute": "Tobogán de tablones",
+      "stone_chute": "Tobogán de piedra",
+      "mine_chute": "Tobogán de la mina",
+      "sawmill_stall": "Puesto del aserradero",
+      "garden_bed": "Bancal"
     },
     "resource1": {
       "log": "tronco",

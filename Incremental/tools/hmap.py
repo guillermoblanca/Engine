@@ -1,6 +1,6 @@
 # La isla que se hace sola: a Python port of IslandShape.cpp PlanHeight (no bumps, no coast wander; keep it in step with the C++), to look at the
 # relief from above in seconds: colour by height, a dark line every metre, a 10 m grid (white: x = 0, y = 0), the zones' names.
-#     python -I hmap.py <island.json> <out.png> [x0 x1 y0 y1 px_per_m]
+#     python -I hmap.py <island.json> <out.png> [x0 x1 y0 y1 px_per_m] [--ground <file>]
 import json, math, sys
 from PIL import Image, ImageDraw
 
@@ -62,18 +62,27 @@ class Island:
         s.rects = sorted([z for z in s.zones if z.rect], key=lambda z: max(z.h, z.h2))
         s.coast = j['coast']; s.paths = j['paths']; s.passes = j['passes']; s.stream = j['stream']
     def path(s, p):
-        half = s.j['pathWidth'] * 0.5; sh = s.j['pathShoulder']
+        # each path its own width (map v3); the nearest path's edge claims the point; the heights of the paths whose edges lie within a
+        # metre of it are blended (IslandShape.cpp PathInfluence)
+        sh = s.j['pathShoulder']
         for ps in s.passes: sh = min(sh, s.j['pathShoulder'] * smooth(3, 9, math.hypot(p[0] - ps['at'][0], p[1] - ps['at'][1])))
         sh = max(sh, 0.25)
-        best, bh, bd = 0.0, 0.0, 1e9
+        per = []
         for pa in s.paths:
-            pts = pa['points']
+            pts = pa['points']; half = pa.get('width', s.j['pathWidth']) * 0.5
+            d, h = 1e9, 0.0
             for i in range(1, len(pts)):
-                d, t = segdist(p, pts[i - 1], pts[i])
-                if d >= bd: continue
-                bd = d; best = 1.0 if d <= half else smooth(half + sh, half, d)
-                bh = pts[i - 1][2] + (pts[i][2] - pts[i - 1][2]) * t
-        return best, bh
+                di, t = segdist(p, pts[i - 1], pts[i])
+                di -= half
+                if di >= d: continue
+                d = di; h = pts[i - 1][2] + (pts[i][2] - pts[i - 1][2]) * t
+            per.append((d, h))
+        bd, bh = min(per)
+        if bd >= sh + 1.0: return 0.0, bh
+        ws = [(1.0 if d <= bd else smooth(bd + 1.0, bd, d), h) for d, h in per]
+        sw = sum(w for w, _ in ws)
+        return (1.0 if bd <= 0 else smooth(sh, 0, bd)), sum(w * h for w, h in ws) / sw
+
     def coastd(s, p):
         c = s.coast; d = 1e9; inside = False; j = len(c) - 1
         for i in range(len(c)):
@@ -118,7 +127,7 @@ class Island:
         st = s.stream['points']
         d = min(segdist(p, st[i - 1], st[i])[0] for i in range(1, len(st)))
         half = s.stream['width'] * 0.5
-        h -= s.stream['depth'] * smooth(half + 0.9, half * 0.4, d)
+        h -= s.stream['depth'] * smooth(half + 0.9, half * 0.4, d) * (1.0 - pi)   # a ford where a path crosses
         beach = 0.0
         for z in s.zones:
             if z.beach: beach = max(beach, smooth(s.j['beachWidth'] * 1.5, 0, z.outside(p)))
@@ -131,8 +140,13 @@ class Island:
         return (h, zone) if want_zone else h
 
 def main():
-    j = json.load(open(sys.argv[1], encoding='utf-8'))
-    isl = Island(j)
+    args = [a for a in sys.argv[1:]]
+    ground = None
+    if '--ground' in args:
+        k = args.index('--ground'); ground = args[k + 1]; del args[k:k + 2]
+    j = json.load(open(args[0], encoding='utf-8'))
+    isl = Island(j, ground)
+    sys.argv = [sys.argv[0]] + args
     x0, x1, y0, y1, ppm = (float(v) for v in sys.argv[3:8]) if len(sys.argv) > 7 else (-40, 40, -42, 30, 8)
     W, H = int((x1 - x0) * ppm), int((y1 - y0) * ppm)
     img = Image.new('RGB', (W, H))
@@ -143,7 +157,8 @@ def main():
         y = y1 - jy * step
         for ix in range(W):
             hs[(ix, jy)] = isl.h((x0 + ix * step, y))
-    pal = [(0, (230, 214, 160)), (1.1, (200, 220, 120)), (3, (120, 190, 90)), (5, (60, 150, 120)), (7, (70, 110, 170)), (9, (150, 90, 170)), (12, (220, 120, 90))]
+    pal = [(0, (230, 214, 160)), (1.1, (200, 220, 120)), (3, (120, 190, 90)), (5, (60, 150, 120)), (7, (70, 110, 170)), (9, (150, 90, 170)), (12, (220, 120, 90)),
+           (15, (240, 190, 80)), (19, (250, 240, 200)), (25, (255, 255, 255))]
     def colour(h):
         if h < 0: return (30, 70, 140)
         for (a, ca), (b, cb) in zip(pal, pal[1:]):

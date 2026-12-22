@@ -20,6 +20,7 @@
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
+//        [--nohud] (everything but the HUD: the overhead captures of the map)
 // Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use, Tab upgrades, Esc pause (Q quits).
 #include "GB.h"
 #include "GB/Audio/AudioEngine.h"
@@ -36,6 +37,7 @@
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -193,6 +195,7 @@ public:
 
 		BuildIsland();
 		m_Blockout = options.HasFlag("blockout");
+		m_NoHud = options.HasFlag("nohud");
 		m_TerrainObjects = m_Scene.Objects.size();
 		m_Time = static_cast<float>(std::atof(options.GetValue("time", "0").c_str()));
 		BuildElements(dir, options.GetValue("element"), std::atoi(options.GetValue("stress", "0").c_str()));
@@ -354,7 +357,7 @@ protected:
 		m_Renderer->Render(m_Scene, camera);
 
 		m_ImGui->BeginFrame(1.0f / 60.0f, w, h);
-		if (m_Solo.empty() && !m_Blockout)   // (the validation captures show the element alone; the blockout the ground alone)
+		if (m_Solo.empty() && !m_Blockout && !m_NoHud)   // (the validation captures show the element alone; the blockout the ground alone)
 		{
 			DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
@@ -384,9 +387,13 @@ private:
 	void BuildIsland()
 	{
 		const IslandDesc& desc = m_Content.Island;
+		// what the ground costs (map v3: 461 samples a side against the v2's 321): built on the CPU, then uploaded
+		const auto t0 = std::chrono::steady_clock::now();
 		m_Ground = BuildIslandGround(desc);
+		const auto t1 = std::chrono::steady_clock::now();
 		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr);
 		m_TerrainGpu->AddToScene(m_Scene);
+		const auto t2 = std::chrono::steady_clock::now();
 
 		// the sea: the engine's sea look (a longer swell, bluer) on the body BuildSea found, and the horizon beyond the map
 		GB::WaterLook look = GB::DefaultWaterLook();
@@ -398,8 +405,9 @@ private:
 		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
 		m_Horizon = GB::MakeSeaHorizonSurface(m_Ground.Water, hm.GetMin(), hm.GetMax(), 6000.0f, look);
 		if (m_Horizon) m_Scene.Water.push_back(m_Horizon.get());
-		GB_CLIENT_INFO("Incremental: island v2 of {} zones and {} paths, {} m at {} samples, heights {:.1f} .. {:.1f} m", desc.Zones.size(), desc.Paths.size(),
-			desc.Size, desc.Resolution, hm.GetMinHeight(), hm.GetMaxHeight());
+		GB_CLIENT_INFO("Incremental: island of {} zones and {} paths, {} m at {} samples, heights {:.1f} .. {:.1f} m; ground built in {:.0f} ms, uploaded in {:.0f} ms",
+			desc.Zones.size(), desc.Paths.size(), desc.Size, desc.Resolution, hm.GetMinHeight(), hm.GetMaxHeight(), std::chrono::duration<double, std::milli>(t1 - t0).count(),
+			std::chrono::duration<double, std::milli>(t2 - t1).count());
 	}
 
 	float GroundAt(glm::vec2 xz) const { return m_Ground.TerrainPtr->GetHeight(xz.x, xz.y); }
@@ -466,7 +474,7 @@ private:
 		for (const Placement& p : placements)
 		{
 			const Element* e = m_Content.FindElement(p.Element);
-			if (!e || e->Retired) continue;   // (taken out of the game; layout.json still places it)
+			if (!e) continue;
 			const glm::vec3 pos(p.X, StandHeight(*e, { p.X, p.Z }, p.Yaw, p.Scale, [&](float x, float z) { return GroundAt({ x, z }); }), p.Z);
 			if (m_Solo.empty() && !p.Hito.empty())
 			{
@@ -479,6 +487,26 @@ private:
 					++placed;
 					continue;
 				}
+			}
+			if (m_Solo.empty() && e->Site && !IsInteractive(p.Element))
+			{
+				// a work of the map v3 no goal builds yet (Element::Site): only its stakes, as a goal's site before it is built. None where
+				// another element already stands on the spot (the house's phases over the ruin of house_f0) or a site's stakes already stand
+				bool spotTaken = false;
+				bool earlier = true;
+				for (const Placement& q : placements)
+				{
+					if (&q == &p) { earlier = false; continue; }
+					const Element* qe = m_Content.FindElement(q.Element);
+					if (qe && glm::length(glm::vec2(q.X - p.X, q.Z - p.Z)) < 1.0f && (!qe->Site || earlier)) spotTaken = true;
+				}
+				if (const Element* stakes = spotTaken ? nullptr : m_Content.FindElement("pile_marker"))
+				{
+					const glm::mat4 world = ElementMatrix(glm::vec3(p.X, GroundAt({ p.X, p.Z }), p.Z), p.Yaw, std::max(e->Footprint.x, e->Footprint.y) / 2.4f);
+					for (const ElementPart& part : stakes->Parts) m_VisualCache->AddModel(part.Model, part.Fill, 0, PartMatrix(world, part), m_Scene);
+				}
+				++placed;
+				continue;
 			}
 			if (m_Solo.empty() && p.Zone != "stress" && IsInteractive(p.Element))
 			{
@@ -2910,6 +2938,7 @@ private:
 	size_t m_StaticObjects = 0;
 	size_t m_TerrainObjects = 0;   // the ground's scene objects (BuildIsland)
 	bool m_Blockout = false;       // --blockout
+	bool m_NoHud = false;          // --nohud
 	glm::vec3 m_ShadowCenter{ 0.0f };
 	GB::CharacterController m_Player;
 	GB::CharacterWorld m_World;

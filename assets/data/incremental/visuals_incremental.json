@@ -1279,6 +1279,168 @@
           {"name": "Back", "shape": "box", "pos": [0, 0.85, -0.22], "rot": [-10, 0, 0], "size": [1.7, 0.35, 0.06], "material": "inc_wood"},
           {"name": "Back Post", "shape": "box", "pos": [0, 0.65, -0.25], "size": [0.08, 0.6, 0.08], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.4}
         ]
+      },
+      "inc_house_ruin": {
+        "note": "F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam and a straw bed inside.",
+        "parts": [
+          {"name": "Back Wall", "shape": "box", "pos": [-1.5, 0.8, -3.0], "size": [8.0, 1.6, 0.5], "material": "inc_limestone"},
+          {"name": "Left Wall", "shape": "box", "pos": [-5.25, 0.6, 0.0], "size": [0.5, 1.2, 6.5], "material": "inc_limestone"},
+          {"name": "Right Wall", "shape": "box", "pos": [2.25, 0.35, -1.1], "size": [0.5, 0.7, 4.3], "material": "inc_limestone"},
+          {"name": "Front Wall", "shape": "box", "pos": [-3.7, 0.7, 3.0], "size": [3.6, 1.4, 0.5], "material": "inc_limestone"},
+          {"name": "Front Stub", "shape": "box", "pos": [1.4, 0.3, 3.0], "size": [1.6, 0.6, 0.5], "material": "inc_limestone"},
+          {"name": "Rubble", "shape": "blob", "pos": [2.4, 0.25, 1.6], "size": [1.3, 0.5, 1.1], "material": "inc_stone_grey", "count": 3, "layout": "scatter", "radius": 1.4, "detail": 1, "rough": 0.35},
+          {"name": "Fallen Beam", "shape": "cylinder", "pos": [-0.5, 0.15, 0.6], "rot": [0, 30, 84], "size": [0.24, 4.2, 0.22], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Straw Bed", "shape": "box", "pos": [-3.9, 0.1, -1.8], "size": [1.8, 0.2, 0.9], "material": "inc_dry_grass"}
+        ]
+      },
+      "inc_house_walls_patched": {
+        "note": "F1: the broken walls built up again with boards to 2.6 m, a new door of blue boards.",
+        "parts": [
+          {"name": "Back Low", "shape": "box", "pos": [-1.5, 0.8, -3.0], "size": [8.0, 1.6, 0.5], "material": "inc_limestone"},
+          {"name": "Back Boards", "shape": "box", "pos": [-1.5, 2.1, -3.0], "size": [8.0, 1.0, 0.14], "material": "inc_wood"},
+          {"name": "Left Low", "shape": "box", "pos": [-5.25, 0.8, 0.0], "size": [0.5, 1.6, 6.5], "material": "inc_limestone"},
+          {"name": "Left Boards", "shape": "box", "pos": [-5.25, 2.1, 0.0], "size": [0.14, 1.0, 6.5], "material": "inc_wood"},
+          {"name": "Right Low", "shape": "box", "pos": [2.25, 0.8, 0.0], "size": [0.5, 1.6, 6.5], "material": "inc_limestone"},
+          {"name": "Right Boards", "shape": "box", "pos": [2.25, 2.1, 0.0], "size": [0.14, 1.0, 6.5], "material": "inc_wood"},
+          {"name": "Front Low", "shape": "box", "pos": [-3.8, 1.3, 3.0], "size": [3.4, 2.6, 0.5], "material": "inc_limestone"},
+          {"name": "Front Right", "shape": "box", "pos": [1.1, 1.3, 3.0], "size": [2.8, 2.6, 0.14], "material": "inc_wood"},
+          {"name": "Door", "shape": "box", "pos": [-0.85, 1.0, 3.1], "size": [1.1, 2.0, 0.08], "material": "inc_shutter"}
+        ]
+      },
+      "inc_house_roof_planks": {
+        "note": "F1: a roof of planks on a ridge beam with loose tiles laid on it.",
+        "parts": [
+          {"name": "Slope", "shape": "box", "pos": [-1.5, 3.25, -1.75], "rot": [24, 0, 0], "size": [8.6, 0.12, 3.9], "material": "inc_wood"},
+          {"name": "Slope Front", "shape": "box", "pos": [-1.5, 3.25, 1.75], "rot": [-24, 0, 0], "size": [8.6, 0.12, 3.9], "material": "inc_wood"},
+          {"name": "Ridge", "shape": "cylinder", "pos": [-5.8, 4.05, 0.0], "rot": [0, 0, -90], "size": [0.2, 8.6, 0.2], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Loose Tile", "shape": "box", "pos": [-1.5, 3.45, 1.4], "rot": [-24, 0, 0], "size": [0.5, 0.06, 0.4], "material": "inc_terracotta", "count": 5, "layout": "scatter", "radius": 2.6}
+        ]
+      },
+      "inc_house_walls_stone": {
+        "note": "F2: whitewashed stone walls of 2.8 m, the door and two blue shutters.",
+        "parts": [
+          {"name": "Back", "shape": "box", "pos": [-1.5, 1.4, -3.0], "size": [8.0, 2.8, 0.5], "material": "inc_lime"},
+          {"name": "Left", "shape": "box", "pos": [-5.25, 1.4, 0.0], "size": [0.5, 2.8, 6.5], "material": "inc_lime"},
+          {"name": "Right", "shape": "box", "pos": [2.25, 1.4, 0.0], "size": [0.5, 2.8, 6.5], "material": "inc_lime"},
+          {"name": "Front", "shape": "box", "pos": [-3.45, 1.4, 3.0], "size": [4.1, 2.8, 0.5], "material": "inc_lime"},
+          {"name": "Front Right", "shape": "box", "pos": [1.45, 1.4, 3.0], "size": [2.1, 2.8, 0.5], "material": "inc_lime"},
+          {"name": "Lintel", "shape": "box", "pos": [-0.65, 2.45, 3.0], "size": [1.3, 0.7, 0.55], "material": "inc_limestone"},
+          {"name": "Door", "shape": "box", "pos": [-0.65, 1.05, 3.12], "size": [1.1, 2.1, 0.08], "material": "inc_shutter"},
+          {"name": "Shutter", "shape": "box", "pos": [-3.9, 1.6, 3.28], "size": [0.9, 1.0, 0.06], "material": "inc_shutter", "count": 2, "layout": "row", "spacing": 2.6}
+        ]
+      },
+      "inc_house_roof_tiles": {
+        "note": "F2: a roof of barrel tiles over the stone walls.",
+        "parts": [
+          {"name": "Slope", "shape": "box", "pos": [-1.5, 3.45, -1.75], "rot": [24, 0, 0], "size": [8.8, 0.16, 3.95], "material": "inc_terracotta"},
+          {"name": "Slope Front", "shape": "box", "pos": [-1.5, 3.45, 1.75], "rot": [-24, 0, 0], "size": [8.8, 0.16, 3.95], "material": "inc_terracotta"},
+          {"name": "Ridge", "shape": "box", "pos": [-1.5, 4.27, 0.0], "size": [8.9, 0.22, 0.32], "material": "inc_terracotta"}
+        ]
+      },
+      "inc_house_chimney": {
+        "note": "F2: the kitchen's chimney on the west gable, its cap, a curl of smoke breathing over it.",
+        "parts": [
+          {"name": "Stack", "shape": "box", "pos": [-4.7, 2.7, -1.0], "size": [0.8, 5.4, 0.8], "material": "inc_limestone"},
+          {"name": "Cap", "shape": "box", "pos": [-4.7, 5.5, -1.0], "size": [1.0, 0.18, 1.0], "material": "inc_terracotta"}
+        ]
+      },
+      "inc_house_smoke": {
+        "note": "the chimney's smoke: a pale puff that breathes (its pivot at its foot).",
+        "parts": [
+          {"name": "Puff", "shape": "blob", "pos": [0, 0.45, 0], "size": [0.7, 0.9, 0.7], "material": "inc_lime", "detail": 1, "rough": 0.3}
+        ]
+      },
+      "inc_house_annex": {
+        "note": "F3: the big shed against the east wall: four posts, a lean-to roof of planks, a back of boards; a weathervane on the ridge.",
+        "parts": [
+          {"name": "Post", "shape": "box", "pos": [4.6, 1.3, -2.8], "size": [0.22, 2.6, 0.22], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 2.6},
+          {"name": "Post Front", "shape": "box", "pos": [4.6, 1.1, 2.8], "size": [0.22, 2.2, 0.22], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 2.6},
+          {"name": "Roof", "shape": "box", "pos": [4.6, 2.55, 0.0], "rot": [-4, 0, 0], "size": [3.2, 0.1, 6.2], "material": "inc_wood"},
+          {"name": "Back Boards", "shape": "box", "pos": [4.6, 1.2, -2.95], "size": [3.0, 2.4, 0.1], "material": "inc_wood"},
+          {"name": "Vane Pole", "shape": "cylinder", "pos": [1.1, 4.3, 0.0], "size": [0.05, 1.0, 0.05], "material": "inc_pine_bark", "sides": 6},
+          {"name": "Vane Arrow", "shape": "box", "pos": [1.1, 5.2, 0.0], "size": [0.7, 0.05, 0.12], "material": "inc_pine_bark"}
+        ]
+      },
+      "inc_house_cellar": {
+        "note": "F4: the dug cellar's hatch of boards in a stone kerb in front of the house, and the carpenter's bench under the shed.",
+        "parts": [
+          {"name": "Kerb", "shape": "box", "pos": [-4.1, 0.12, 4.3], "size": [1.8, 0.24, 1.4], "material": "inc_limestone"},
+          {"name": "Hatch", "shape": "box", "pos": [-4.1, 0.27, 4.3], "rot": [-8, 0, 0], "size": [1.4, 0.06, 1.0], "material": "inc_wood"},
+          {"name": "Bench", "shape": "box", "pos": [4.6, 0.85, -1.4], "size": [2.2, 0.12, 0.8], "material": "inc_wood"},
+          {"name": "Bench Leg", "shape": "box", "pos": [4.6, 0.4, -1.4], "size": [0.1, 0.8, 0.7], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.9}
+        ]
+      },
+      "inc_house_upper": {
+        "note": "F5: the first floor of whitewashed walls over the stone ones, a wooden balcony on the front with its rail.",
+        "parts": [
+          {"name": "Upper Back", "shape": "box", "pos": [-1.5, 3.9, -3.0], "size": [8.0, 2.2, 0.4], "material": "inc_lime"},
+          {"name": "Upper Left", "shape": "box", "pos": [-5.25, 3.9, 0.0], "size": [0.4, 2.2, 6.5], "material": "inc_lime"},
+          {"name": "Upper Right", "shape": "box", "pos": [2.25, 3.9, 0.0], "size": [0.4, 2.2, 6.5], "material": "inc_lime"},
+          {"name": "Upper Front", "shape": "box", "pos": [-1.5, 3.9, 3.0], "size": [8.0, 2.2, 0.4], "material": "inc_lime"},
+          {"name": "Balcony Door", "shape": "box", "pos": [-0.65, 3.75, 3.22], "size": [1.0, 1.9, 0.06], "material": "inc_shutter"},
+          {"name": "Balcony", "shape": "box", "pos": [-0.65, 2.85, 3.75], "size": [3.0, 0.12, 1.1], "material": "inc_wood"},
+          {"name": "Balcony Rail", "shape": "box", "pos": [-0.65, 3.4, 4.25], "size": [3.0, 0.08, 0.08], "material": "inc_wood"},
+          {"name": "Balcony Post", "shape": "box", "pos": [-0.65, 3.15, 4.25], "size": [0.07, 0.55, 0.07], "material": "inc_pine_bark", "count": 3, "layout": "row", "spacing": 1.45}
+        ]
+      },
+      "inc_bed": {
+        "note": "the bed of the house: a frame of boards on short legs, a straw mattress under a lime sheet, a pillow. 1 x 2.1 m.",
+        "parts": [
+          {"name": "Frame", "shape": "box", "pos": [0, 0.22, 0], "size": [1.0, 0.16, 2.1], "material": "inc_wood"},
+          {"name": "Leg", "shape": "box", "pos": [0, 0.07, 0.95], "size": [0.9, 0.14, 0.08], "material": "inc_pine_bark", "count": 1},
+          {"name": "Leg Back", "shape": "box", "pos": [0, 0.07, -0.95], "size": [0.9, 0.14, 0.08], "material": "inc_pine_bark"},
+          {"name": "Mattress", "shape": "box", "pos": [0, 0.36, 0.05], "size": [0.9, 0.12, 1.9], "material": "inc_dry_grass"},
+          {"name": "Sheet", "shape": "box", "pos": [0, 0.43, 0.3], "size": [0.94, 0.04, 1.3], "material": "inc_lime"},
+          {"name": "Pillow", "shape": "box", "pos": [0, 0.47, -0.72], "size": [0.7, 0.1, 0.35], "material": "inc_lime"},
+          {"name": "Head", "shape": "box", "pos": [0, 0.55, -1.03], "size": [1.0, 0.7, 0.06], "material": "inc_wood"}
+        ]
+      },
+      "inc_bot_station": {
+        "note": "the automatons' station (v3 8): a limestone floor under a roof of tiles on four posts, three chargers (an iron post with a copper coil and a bench to stand on) and the workshop's sign. 6 x 4 m.",
+        "parts": [
+          {"name": "Floor", "shape": "box", "pos": [0, 0.1, 0], "size": [6.0, 0.2, 4.0], "material": "inc_limestone"},
+          {"name": "Post", "shape": "box", "pos": [0, 1.3, -1.8], "size": [0.2, 2.6, 0.2], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 5.6},
+          {"name": "Post Front", "shape": "box", "pos": [0, 1.2, 1.8], "size": [0.2, 2.4, 0.2], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 5.6},
+          {"name": "Roof", "shape": "box", "pos": [0, 2.6, 0], "rot": [-5, 0, 0], "size": [6.4, 0.14, 4.4], "material": "inc_terracotta"},
+          {"name": "Charger", "shape": "cylinder", "pos": [0, 0.2, -1.2], "size": [0.16, 1.5, 0.16], "material": "inc_iron", "sides": 6, "count": 3, "layout": "row", "spacing": 1.8},
+          {"name": "Coil", "shape": "cylinder", "pos": [0, 1.3, -1.2], "size": [0.36, 0.3, 0.36], "material": "inc_copper", "sides": 8, "count": 3, "layout": "row", "spacing": 1.8},
+          {"name": "Stand", "shape": "box", "pos": [0, 0.3, -0.5], "size": [0.8, 0.2, 0.8], "material": "inc_wood", "count": 3, "layout": "row", "spacing": 1.8},
+          {"name": "Sign", "shape": "box", "pos": [0, 2.1, 2.05], "size": [1.6, 0.5, 0.08], "material": "inc_wood"}
+        ]
+      },
+      "inc_plank_hopper": {
+        "note": "the mouth of T2 (the plank chute): a hopper of boards on a frame with a short stack of planks waiting beside it.",
+        "parts": [
+          {"name": "Frame", "shape": "box", "pos": [0, 0.45, 0], "size": [1.6, 0.9, 1.2], "material": "inc_pine_bark"},
+          {"name": "Hopper", "shape": "box", "pos": [0, 1.05, 0.1], "rot": [-10, 0, 0], "size": [1.8, 0.35, 1.4], "material": "inc_wood"},
+          {"name": "Planks", "shape": "box", "pos": [-0.5, 1.28, 0.0], "size": [1.4, 0.18, 0.3], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.4}
+        ]
+      },
+      "inc_stone_hopper": {
+        "note": "the mouth of T3 (the stone chute): a limestone hopper on a dry-stone base, a few stones in it.",
+        "parts": [
+          {"name": "Base", "shape": "box", "pos": [0, 0.4, 0], "size": [1.6, 0.8, 1.2], "material": "inc_limestone"},
+          {"name": "Hopper", "shape": "box", "pos": [0, 1.0, 0.1], "rot": [-10, 0, 0], "size": [1.8, 0.4, 1.4], "material": "inc_stone_grey"},
+          {"name": "Stone", "shape": "blob", "pos": [0, 1.25, 0.0], "size": [0.4, 0.3, 0.4], "material": "inc_limestone", "count": 3, "layout": "scatter", "radius": 0.5, "detail": 1, "rough": 0.3}
+        ]
+      },
+      "inc_ore_hopper_t4": {
+        "note": "the mouth of T4 (the mine's chute): an iron-bound hopper over a cart's rails, ore in it.",
+        "parts": [
+          {"name": "Base", "shape": "box", "pos": [0, 0.45, 0], "size": [1.6, 0.9, 1.2], "material": "inc_pine_bark"},
+          {"name": "Hopper", "shape": "box", "pos": [0, 1.05, 0.1], "rot": [-10, 0, 0], "size": [1.8, 0.35, 1.4], "material": "inc_iron"},
+          {"name": "Ore", "shape": "blob", "pos": [0, 1.28, 0.0], "size": [0.5, 0.3, 0.5], "material": "inc_copper", "count": 2, "layout": "scatter", "radius": 0.4, "detail": 1, "rough": 0.3}
+        ]
+      },
+      "inc_garden_bed": {
+        "note": "a raised garden bed of the vega (v3 7.2): a frame of boards round tilled earth, three rows of green sprouts. 2.4 x 1.2 m.",
+        "parts": [
+          {"name": "Frame", "shape": "box", "pos": [0, 0.15, 0], "size": [2.4, 0.3, 1.2], "material": "inc_wood"},
+          {"name": "Earth", "shape": "box", "pos": [0, 0.3, 0], "size": [2.2, 0.04, 1.0], "material": "inc_tilled"},
+          {"name": "Sprout", "shape": "blob", "pos": [0, 0.4, -0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Sprout Mid", "shape": "blob", "pos": [0, 0.4, 0.0], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2},
+          {"name": "Sprout Front", "shape": "blob", "pos": [0, 0.4, 0.3], "size": [0.22, 0.2, 0.22], "material": "inc_olive", "count": 4, "layout": "row", "spacing": 0.5, "detail": 1, "rough": 0.2}
+        ]
       }
     }
   }
