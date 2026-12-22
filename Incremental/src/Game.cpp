@@ -20,10 +20,30 @@ namespace GB::Incremental
 
 	void Game::Start(const Content& content, const std::vector<Placement>& placements)
 	{
+		std::shared_ptr<IslandNav> nav = Data == &content ? Nav : nullptr;   // the ways are the island's: kept over a restart
 		*this = Game{};
 		Data = &content;
+		if (!nav)
+		{
+			// one per island description in the process (the tests start many games on one content; building it takes the ground)
+			static std::map<const IslandDesc*, std::shared_ptr<IslandNav>> built;
+			std::shared_ptr<IslandNav>& cached = built[&content.Island];
+			if (!cached || cached->Points.empty())
+			{
+				cached = std::make_shared<IslandNav>();
+				cached->Build(content.Island);
+			}
+			nav = cached;
+		}
+		Nav = nav;
+		const Hands& hd = content.Hand;
 		for (const Placement& p : placements)
 		{
+			if (p.Element == hd.BotHome) { StationAt = { p.X, p.Z }; StationYaw = glm::radians(p.Yaw); }
+			if (p.Element == content.Econ.SaleElement) BoxAt = { p.X, p.Z };
+			if (p.Element == hd.LogPile) LogPileAt = { p.X, p.Z };
+			if (p.Element == hd.PlankPile) PlankPileAt = { p.X, p.Z };
+			if (p.Element == hd.BedElement) BedAt = { p.X, p.Z };
 			if (const NodeRule* rule = content.Hand.FindNode(p.Element))
 			{
 				NodeInstance n;
@@ -58,6 +78,8 @@ namespace GB::Incremental
 				if (p.Id == h.Id) { hi.At = PlanToWorld(p.At); break; }
 			Hitos.push_back(hi);
 		}
+		SlotBot.assign(content.Hand.ChargerSpots.size(), -1);
+		DayStart.Built.assign(Sites.size(), false);
 	}
 
 	bool Game::HitoOffered(int hito) const
@@ -215,13 +237,6 @@ namespace GB::Incremental
 		s.StreakCap = h.StreakCap;
 		s.Chain = h.ChainChance;
 		s.SawPlanks = h.SawPlanks;
-		// the generators show their automatons on the island (up to botsShown of each)
-		for (const Economy::Generator& gen : Data->Econ.Generators)
-		{
-			const int shown = std::min(GenCount(gen.Id), Data->Econ.BotsShown);
-			if (gen.Bot == "feller") s.Fellers += shown;
-			else if (gen.Bot == "carrier") s.Carriers += shown;
-		}
 		s.BotSpeed = h.BotSpeed * x("botSpeed");
 		s.BotDamage = h.BotDamage * x("botDamage");
 		s.BotCarry = h.BotCarry + static_cast<int>(std::lround(sum["botCarry"]));
@@ -230,6 +245,20 @@ namespace GB::Incremental
 		s.CapMason = h.BotCap + static_cast<int>(std::lround(sum["capMason"]));
 		s.CapSawyer = h.BotCap + static_cast<int>(std::lround(sum["capSawyer"]));
 		s.CapFeller = h.BotCap + static_cast<int>(std::lround(sum["capFeller"]));
+		// what the goals built provide the automatons (house F3: battery 240 s, 6 places, axes): the largest counts
+		s.BotBattery = h.BotBattery;
+		s.ChargerSlots = h.ChargerSlots;
+		for (const SiteInstance& st : Sites)
+		{
+			if (!st.Built) continue;
+			for (const auto& [k, v] : st.Target->Provides)
+			{
+				if (k == "battery") s.BotBattery = std::max(s.BotBattery, v);
+				else if (k == "chargerSlots") s.ChargerSlots = std::max(s.ChargerSlots, static_cast<int>(std::lround(v)));
+				else if (k == "botAxe") s.BotAxe = std::max(s.BotAxe, v);
+			}
+		}
+		s.ChargerSlots = std::min(s.ChargerSlots, static_cast<int>(h.ChargerSpots.size()));
 		return s;
 	}
 
@@ -381,10 +410,11 @@ namespace GB::Incremental
 		return r;
 	}
 
-	void Game::Fell(int node, int extra, StrikeResult& r)
+	void Game::Fell(int node, int extra, StrikeResult& r, bool byBot)
 	{
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		++Felled;
+		n.ByBot = byBot;
 		std::map<std::string, int> gained;
 		for (const auto& [res, count] : n.Rule->Yield)
 		{
@@ -392,6 +422,8 @@ namespace GB::Incremental
 			gained[res] += count;
 		}
 		n.Lying += extra;
+		// the share of the last logs felled that the fellers felled (each log weighs 2 %): the automatons' part of every sale of wood
+		for (int k = 0; k < n.Lying; ++k) BotLogShare += 0.02f * ((byBot ? 1.0f : 0.0f) - BotLogShare);
 		n.State = Data->Hand.FallSeconds > 0.0f ? NodeState::Falling : NodeState::Fallen;
 		n.Timer = Data->Hand.FallSeconds;
 		n.Health = 0.0f;
@@ -468,106 +500,655 @@ namespace GB::Incremental
 		for (int i = 0; i < logs; ++i) Rolling.push_back(c.Seconds + 0.6f * static_cast<float>(i));   // one after another
 	}
 
-	glm::vec2 Game::BotHome() const
+	// ---- the automatons by trade (economia-progresion-v3.md 5; decisiones 2026-12-22 5-8)
+
+	bool Game::IsWood(const std::string& resource) const
 	{
-		for (const SiteInstance& st : Sites) if (st.Target->Id == Data->Hand.BotHome) return st.At;
-		return glm::vec2(0.0f);
+		const Hands& h = Data->Hand;
+		if (resource == h.CutResource || resource == h.CutOutput) return true;
+		for (const Hands::Recipe& r : h.Recipes)
+			if (r.Output == resource && (r.Input == h.CutResource || r.Input == h.CutOutput)) return true;
+		return false;
+	}
+
+	void Game::AddBotShare(double coins)
+	{
+		BotEarnedFraction += coins;
+		const long long whole = static_cast<long long>(std::floor(BotEarnedFraction));
+		BotEarned += whole;
+		BotEarnedFraction -= static_cast<double>(whole);
+	}
+
+	int Game::BotCount(const std::string& kind) const
+	{
+		int n = 0;
+		for (const Bot& b : Bots) n += b.Kind == kind;
+		return n;
+	}
+
+	int Game::BotCap(const std::string& kind) const
+	{
+		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
+		if (!k) return 0;
+		const HandStats s = Stats();
+		if (k->CapStat == "capPorter") return s.CapPorter;
+		if (k->CapStat == "capMason") return s.CapMason;
+		if (k->CapStat == "capSawyer") return s.CapSawyer;
+		if (k->CapStat == "capFeller") return s.CapFeller;
+		return Data->Hand.BotCap;
+	}
+
+	bool Game::BotOpen(const std::string& kind) const
+	{
+		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
+		return k && GateOpen(k->After);
+	}
+
+	double Game::BotCost(const std::string& kind) const
+	{
+		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
+		return k ? std::round(k->Cost * std::pow(Data->Econ.BotGrowth, BotCount(kind))) : 0.0;
+	}
+
+	bool Game::CanBuyBot(const std::string& kind) const
+	{
+		return BotOpen(kind) && BotCount(kind) < BotCap(kind) && static_cast<double>(Count("coin")) >= BotCost(kind);
+	}
+
+	bool Game::BuyBot(const std::string& kind)
+	{
+		if (!CanBuyBot(kind)) return false;
+		Stock["coin"] -= static_cast<int>(BotCost(kind));
+		Bot b;
+		b.Kind = kind;
+		b.Battery = Stats().BotBattery;
+		// out of the workshop in front of the station, a step apart
+		const int n = static_cast<int>(Bots.size());
+		const glm::vec2 local(-2.4f + 1.6f * static_cast<float>(n % 4), 1.9f);
+		b.At = StationAt + glm::vec2(std::cos(StationYaw) * local.x + std::sin(StationYaw) * local.y, -std::sin(StationYaw) * local.x + std::cos(StationYaw) * local.y);
+		b.Last = b.At;
+		b.Yaw = StationYaw;
+		Bots.push_back(b);
+		return true;
+	}
+
+	int Game::LyingLogs(bool byBotOnly) const
+	{
+		int n = 0;
+		for (const NodeInstance& nd : Nodes)
+			if ((nd.State == NodeState::Fallen || nd.State == NodeState::Falling) && (!byBotOnly || nd.ByBot)) n += nd.Lying;
+		return n;
+	}
+
+	bool Game::PortersBehind() const
+	{
+		return BotCount("feller") > 0 && LyingLogs(true) > Data->Hand.LyingWarn;
+	}
+
+	glm::vec2 Game::ChargerSpot(int slot) const
+	{
+		const auto& spots = Data->Hand.ChargerSpots;
+		const glm::vec2 l = slot >= 0 && slot < static_cast<int>(spots.size()) ? spots[static_cast<size_t>(slot)] : glm::vec2(0.0f);
+		return StationAt + glm::vec2(std::cos(StationYaw) * l.x + std::sin(StationYaw) * l.y, -std::sin(StationYaw) * l.x + std::cos(StationYaw) * l.y);
+	}
+
+	glm::vec2 Game::QueueSpot(int place) const
+	{
+		const glm::vec2 l = Data->Hand.QueueAt + glm::vec2(-2.7f + 0.9f * static_cast<float>(place % 7), 0.9f * static_cast<float>(place / 7));
+		return StationAt + glm::vec2(std::cos(StationYaw) * l.x + std::sin(StationYaw) * l.y, -std::sin(StationYaw) * l.x + std::cos(StationYaw) * l.y);
+	}
+
+	int Game::ChargersBusy() const
+	{
+		int n = 0;
+		for (int b : SlotBot) n += b >= 0;
+		return n;
+	}
+
+	int Game::AutoLevelOf(const std::string& goal) const
+	{
+		const auto it = AutoLevel.find(goal);
+		return it == AutoLevel.end() ? 0 : it->second;
+	}
+
+	double Game::AutoLevelCost(const std::string& goal) const
+	{
+		for (const Hands::Recipe& r : Data->Hand.AutoRecipes)
+			if (r.Goal == goal && r.Levels > 0 && AutoLevelOf(goal) < r.Levels)
+				return std::round(r.LevelCost * std::pow(r.LevelGrowth, AutoLevelOf(goal) + 1));
+		return 0.0;
+	}
+
+	bool Game::CanUpgradeAuto(const std::string& goal) const
+	{
+		const double cost = AutoLevelCost(goal);
+		return Built(goal) && cost > 0.0 && static_cast<double>(Count("coin")) >= cost;
+	}
+
+	bool Game::UpgradeAuto(const std::string& goal)
+	{
+		if (!CanUpgradeAuto(goal)) return false;
+		Stock["coin"] -= static_cast<int>(AutoLevelCost(goal));
+		++AutoLevel[goal];
+		return true;
+	}
+
+	float Game::AutoPerMinute(const std::string& goal, int extraLevels) const
+	{
+		for (const Hands::Recipe& r : Data->Hand.AutoRecipes)
+			if (r.Goal == goal && r.Seconds > 0.0f) return 60.0f / r.Seconds * static_cast<float>(1 + (AutoLevelOf(goal) + extraLevels) * r.PerLevel);
+		return 0.0f;
+	}
+
+	bool Game::CanSleep() const { return Built(Data->Hand.BedAfter); }
+
+	DaySummary Game::Today() const
+	{
+		DaySummary d;
+		d.Day = Day;
+		d.Coins = CoinsEarned - DayStart.Coins;
+		d.BotCoins = BotEarned - DayStart.BotCoins;
+		d.Felled = Felled - DayStart.Felled;
+		d.BotFelled = BotFelled - DayStart.BotFelled;
+		d.Stones = BotStones - DayStart.Stones;
+		d.Seconds = Clock - DayStart.Clock;
+		for (size_t i = 0; i < Sites.size(); ++i)
+			if (Sites[i].Built && !(i < DayStart.Built.size() && DayStart.Built[i])) d.Built.push_back(Sites[i].Target->Id);
+		return d;
+	}
+
+	DaySummary Game::Sleep()
+	{
+		DaySummary d = Today();
+		if (!CanSleep()) return d;
+		const HandStats s = Stats();
+		for (Bot& b : Bots)
+		{
+			if (b.Battery < s.BotBattery - 1e-3f || b.Task == BotTask::Queue || b.Task == BotTask::Charge || b.Task == BotTask::ToCharge) ++d.Recharged;
+			b.Battery = s.BotBattery;
+			if (b.Task == BotTask::Queue || b.Task == BotTask::Charge || b.Task == BotTask::ToCharge)
+			{
+				b.Task = BotTask::Idle;
+				b.Timer = 0.0f;
+				b.Route.clear();
+			}
+			b.Slot = -1;
+		}
+		ChargeQueue.clear();
+		std::fill(SlotBot.begin(), SlotBot.end(), -1);
+		++Day;
+		DayStart.Clock = Clock;
+		DayStart.Coins = CoinsEarned;
+		DayStart.BotCoins = BotEarned;
+		DayStart.Felled = Felled;
+		DayStart.BotFelled = BotFelled;
+		DayStart.Stones = BotStones;
+		DayStart.Built.assign(Sites.size(), false);
+		for (size_t i = 0; i < Sites.size(); ++i) DayStart.Built[i] = Sites[i].Built;
+		return d;
+	}
+
+	int Game::BenchSite() const
+	{
+		// the station that cuts the logs now (the improved bench once built)
+		const Hands::Recipe* r = ActiveRecipe(Data->Hand.CutOutput);
+		if (!r) return -1;
+		for (size_t i = 0; i < Sites.size(); ++i)
+			if (Sites[i].Built && Sites[i].Def->Id == r->Station) return static_cast<int>(i);
+		return -1;
+	}
+
+	void Game::SellAtBox(const std::string& resource, int count, bool bot)
+	{
+		const double v = ArrivalValue(resource) * static_cast<double>(count);
+		CoinFraction += v;
+		const int whole = static_cast<int>(std::floor(CoinFraction));
+		CoinFraction -= whole;
+		Stock["coin"] += whole;
+		CoinsEarned += whole;
+		if (bot) AddBotShare(v);
+		else if (IsWood(resource)) AddBotShare(v * static_cast<double>(BotLogShare));
+	}
+
+	bool Game::SetRoute(Bot& b, glm::vec2 to)
+	{
+		if (!Nav) return false;
+		const auto open = [this](const std::string& g) { return GateOpen(g); };
+		std::vector<glm::vec2> route;
+		bool ok = Nav->Route(b.At, to, open, route);
+		if (!ok && glm::length(b.Last - b.At) > 0.05f)
+		{
+			// off the graph half-way (its battery ran out on a leg): back to the last point of its way first
+			ok = Nav->Route(b.Last, to, open, route);
+			if (ok) route.insert(route.begin(), b.Last);
+		}
+		if (!ok) return false;
+		b.Route = route;
+		if (LogRoutes)
+		{
+			std::vector<glm::vec2> r{ b.At };
+			r.insert(r.end(), route.begin(), route.end());
+			RoutesTaken.push_back(std::move(r));
+		}
+		return true;
+	}
+
+	bool Game::Walk(Bot& b, float dt, float speed)
+	{
+		float step = speed * dt;
+		const float reach = b.Task == BotTask::ToWork || b.Task == BotTask::Deliver ? Data->Hand.BotReach : 0.05f;
+		while (!b.Route.empty() && step > 0.0f)
+		{
+			const glm::vec2 to = b.Route.front();
+			const glm::vec2 d = to - b.At;
+			const float len = glm::length(d);
+			if (len > 1e-4f) b.Yaw = std::atan2(d.x, d.y);
+			// the last leg ends within reach of what it works (it stands beside a tree, not in it)
+			const float stop = b.Route.size() == 1 ? std::min(reach, len) : 0.0f;
+			if (len - stop <= step)
+			{
+				b.At += len > 1e-4f ? d * ((len - stop) / len) : glm::vec2(0.0f);
+				step -= len - stop;
+				if (stop <= 0.0f) b.Last = to;
+				b.Route.erase(b.Route.begin());
+			}
+			else
+			{
+				b.At += d * (step / len);
+				step = 0.0f;
+			}
+		}
+		return b.Route.empty();
+	}
+
+	void Game::GoCharge(Bot& b)
+	{
+		b.Task = BotTask::ToCharge;
+		b.Target = -1;
+		b.Solo = b.Planks = false;
+		b.Timer = 0.0f;
+		if (!SetRoute(b, QueueSpot(0))) b.Route.clear();
+	}
+
+	void Game::Decide(Bot& b, int self, const HandStats& s)
+	{
+		(void)s;
+		b.Planks = b.Solo = false;
+		b.Target = -1;
+		b.Timer = 0.0f;
+		b.Work = 0.0f;
+		if (b.Kind == "sawyer")
+		{
+			const int bench = BenchSite();
+			if (bench < 0) return;
+			int k = 0;
+			for (int j = 0; j < self; ++j) k += Bots[static_cast<size_t>(j)].Kind == "sawyer";
+			const glm::vec2 spot = Sites[static_cast<size_t>(bench)].At + glm::vec2(-0.9f + 0.9f * static_cast<float>(k % 3), 1.3f + 0.9f * static_cast<float>(k / 3));
+			if (SetRoute(b, spot)) { b.Target = bench; b.Task = BotTask::ToWork; }
+			return;
+		}
+		const auto open = [this](const std::string& g) { return GateOpen(g); };
+		const std::vector<float> dist = Nav->Distances(b.At, open);
+		const auto taken = [&](int node)
+		{
+			for (size_t j = 0; j < Bots.size(); ++j)
+			{
+				const Bot& o = Bots[j];
+				if (static_cast<int>(j) == self || o.Target != node || (o.Task != BotTask::ToWork && o.Task != BotTask::Work)) continue;
+				const bool picking = o.Kind == "porter" || o.Solo;
+				if (b.Kind == "porter" ? picking : o.Kind == b.Kind) return true;
+			}
+			return false;
+		};
+		const bool porters = BotCount("porter") > 0;
+		int best = -1, bestTier = 9;
+		float bestD = 1e9f;
+		for (size_t i = 0; i < Nodes.size(); ++i)
+		{
+			const NodeInstance& n = Nodes[i];
+			if (!ZoneOpen(n.Zone)) continue;
+			int tier = -1;
+			const bool lying = (n.State == NodeState::Fallen || n.State == NodeState::Falling) && n.Lying > 0;
+			if (b.Kind == "porter") { if (lying) tier = n.ByBot ? 1 : 0; }   // the player's logs first
+			else if (b.Kind == "feller")
+			{
+				if (!porters && lying && n.ByBot) tier = 0;   // its own logs first when nobody takes them
+				else if (n.State == NodeState::Standing && n.Rule->Plant) tier = 1;
+			}
+			else if (b.Kind == "mason") { if (!n.Rule->Plant && n.Rule->Yield.count("stone")) tier = 0; }
+			if (tier < 0) continue;
+			if (taken(static_cast<int>(i)))
+			{
+				if (b.Kind != "mason") continue;
+				tier = 1;   // a rock another mason strikes: only when every rock has one (two can share it)
+			}
+			if (tier > bestTier) continue;
+			const float d = Nav->Via(dist, n.At);
+			if (d >= 1e8f) continue;
+			if (tier < bestTier || d < bestD) { best = static_cast<int>(i); bestD = d; bestTier = tier; }
+		}
+		if (best >= 0)
+		{
+			if (SetRoute(b, Nodes[static_cast<size_t>(best)].At))
+			{
+				b.Solo = b.Kind == "feller" && bestTier == 0;
+				b.Target = best;
+				b.Task = BotTask::ToWork;
+			}
+			return;
+		}
+		// a porter with nothing lying: without T2 it takes the pile's planks to the box
+		if (b.Kind == "porter")
+		{
+			bool t2 = false;
+			for (size_t i = 0; i < Sites.size(); ++i)
+				if (const Hands::ChuteDef* c = ChuteOf(static_cast<int>(i)); c && !c->Logs() && std::find(c->Resources.begin(), c->Resources.end(), Data->Hand.CutOutput) != c->Resources.end()) t2 = true;
+			int planks = Count(Data->Hand.CutOutput);
+			for (const Hands::Recipe& r : Data->Hand.Recipes) if (r.Input == Data->Hand.CutOutput) planks += Count(r.Output);
+			if (!t2 && planks > 0 && SetRoute(b, PlankPileAt)) { b.Planks = true; b.Task = BotTask::ToWork; }
+		}
+	}
+
+	void Game::ChooseDrop(Bot& b)
+	{
+		const Hands& h = Data->Hand;
+		const auto open = [this](const std::string& g) { return GateOpen(g); };
+		const std::vector<float> dist = Nav->Distances(b.At, open);
+		b.Drop = BotDrop::None;
+		b.DropSite = -1;
+		glm::vec2 to{ 0.0f };
+		float best = 1e9f;
+		const auto consider = [&](BotDrop d, int site, glm::vec2 at)
+		{
+			float v = Nav->Via(dist, at);
+			if (glm::length(at - b.At) < 30.0f && Nav->Straight(b.At, at)) v = std::min(v, glm::length(at - b.At));
+			if (v < best) { best = v; b.Drop = d; b.DropSite = site; to = at; }
+		};
+		const auto chutesOf = [&](const std::string& res, BotDrop d)
+		{
+			for (size_t i = 0; i < Sites.size(); ++i)
+				if (const Hands::ChuteDef* c = ChuteOf(static_cast<int>(i)); c && std::find(c->Resources.begin(), c->Resources.end(), res) != c->Resources.end())
+					consider(d, static_cast<int>(i), Sites[i].At);
+		};
+		if (b.Cargo.count(h.CutResource))
+		{
+			chutesOf(h.CutResource, BotDrop::Chute);
+			for (size_t i = 0; i < Sites.size(); ++i)
+				if (Sites[i].Built && !h.Flume.Element.empty() && Sites[i].Def->Id == h.Flume.Element) consider(BotDrop::Flume, static_cast<int>(i), Sites[i].At);
+			consider(BotDrop::Pile, -1, LogPileAt);
+		}
+		else if (b.Cargo.count("stone"))
+		{
+			// the house's pile while its phase needs stone (or T3, which feeds it); otherwise sold (T3 or the box)
+			const int cur = CurrentSiteIndex();
+			const bool needed = MaterialNeeded(cur, "stone") > 0;
+			if (needed) consider(BotDrop::House, cur, Sites[static_cast<size_t>(cur)].At);
+			chutesOf("stone", BotDrop::StoneChute);
+			if (!needed) consider(BotDrop::Box, -1, BoxAt);
+		}
+		else consider(BotDrop::Box, -1, BoxAt);
+		if (b.Drop == BotDrop::None || !SetRoute(b, to))
+		{
+			b.Drop = BotDrop::None;
+			b.Task = BotTask::Idle;
+			b.Timer = 2.0f;
+			return;
+		}
+		b.Task = BotTask::Deliver;
+	}
+
+	void Game::LeaveLoad(Bot& b)
+	{
+		const Hands& h = Data->Hand;
+		for (const auto& [res, n] : b.Cargo)
+		{
+			if (n <= 0) continue;
+			switch (b.Drop)
+			{
+			case BotDrop::Chute: RollDown(b.DropSite, n); break;
+			case BotDrop::Flume:
+				for (int k = 0; k < n; ++k) Floating.push_back(h.Flume.Seconds + 0.8f * static_cast<float>(k));
+				break;
+			case BotDrop::Pile: Stock[res] += n; break;
+			case BotDrop::House:
+			{
+				const int give = std::min(n, MaterialNeeded(b.DropSite, res));
+				Sites[static_cast<size_t>(b.DropSite)].Given[res] += give;
+				BotStonesFed += give;
+				if (n > give) SellAtBox(res, n - give, true);
+				break;
+			}
+			case BotDrop::StoneChute:
+			{
+				const Hands::ChuteDef* c = ChuteOf(b.DropSite);
+				for (int k = 0; k < n; ++k) Sliding.push_back({ (c ? c->Seconds : 6.0f) + 0.3f * static_cast<float>(k), res, b.DropSite, true });
+				break;
+			}
+			case BotDrop::Box: SellAtBox(res, n, res == "stone"); break;
+			default: Stock[res] += n; break;
+			}
+			if (res == h.CutResource) BotCarried += n;
+			if (res == "stone") BotStones += n;
+		}
+		b.Cargo.clear();
+		b.CargoByBot = 0;
+		b.Drop = BotDrop::None;
+		b.DropSite = -1;
+		b.Solo = false;
 	}
 
 	void Game::TickBots(float dt, const HandStats& s)
 	{
+		if (Bots.empty() || !Nav) return;
+		// sub-steps of at most a tenth of a second: the tests tick in strides of many seconds, the app at the frame rate
+		const int n = std::max(1, static_cast<int>(std::ceil(dt / 0.1f - 1e-4f)));
+		for (int k = 0; k < n; ++k) StepBots(dt / static_cast<float>(n), s);
+	}
+
+	void Game::StepBots(float dt, const HandStats& s)
+	{
 		const Hands& h = Data->Hand;
-		// the crew bought: new ones start at home
-		for (const auto& [kind, want] : { std::pair<const char*, int>{ "feller", s.Fellers }, { "carrier", s.Carriers } })
+		// a free place at the charger (a charge done, or the house's F3 with more places): the first in the queue takes it
+		const auto seat = [&](int bi)
 		{
-			int have = 0;
-			for (const Bot& b : Bots) have += b.Kind == kind;
-			for (; have < want; ++have) { Bot b; b.Kind = kind; b.At = BotHome() + glm::vec2(0.8f * static_cast<float>(Bots.size() % 4), 1.5f); Bots.push_back(b); }
-		}
-		// the wood they tend: the plant nodes of the zones open from the start
-		const auto tended = [&](size_t i)
-		{
-			const NodeInstance& n = Nodes[i];
-			if (!n.Rule->Plant) return false;
-			const Zone* z = Data->Island.FindZone(n.Zone);
-			return !z || z->Opens.empty();
-		};
-		const auto nearest = [&](const Bot& me, auto wanted)
-		{
-			int best = -1;
-			float bestD = 1e9f;
-			for (size_t i = 0; i < Nodes.size(); ++i)
-			{
-				if (!tended(i) || !wanted(Nodes[i])) continue;
-				bool taken = false;
-				for (const Bot& b : Bots) taken |= &b != &me && b.Kind == me.Kind && b.Target == static_cast<int>(i);
-				if (taken) continue;
-				const float d = glm::length(Nodes[i].At - me.At);
-				if (d < bestD) { bestD = d; best = static_cast<int>(i); }
-			}
-			return best;
-		};
-		// a straight walk; true once within reach
-		const auto walk = [&](Bot& b, glm::vec2 to)
-		{
-			const glm::vec2 d = to - b.At;
-			const float len = glm::length(d);
-			if (len <= h.BotReach) return true;
-			b.Yaw = std::atan2(d.x, d.y);
-			b.At += d * std::min(1.0f, s.BotSpeed * dt / len);
-			return glm::length(to - b.At) <= h.BotReach;
-		};
-		for (Bot& b : Bots)
-		{
-			b.Working = false;
-			if (b.Kind == "feller")
-			{
-				if (b.Target < 0 || Nodes[static_cast<size_t>(b.Target)].State != NodeState::Standing)
-					b.Target = nearest(b, [](const NodeInstance& n) { return n.State == NodeState::Standing; });
-				if (b.Target < 0 || !walk(b, Nodes[static_cast<size_t>(b.Target)].At)) continue;
-				NodeInstance& n = Nodes[static_cast<size_t>(b.Target)];
-				b.Working = true;
-				for (b.Timer += dt; b.Timer >= h.BotInterval; b.Timer -= h.BotInterval)
+			for (int k = 0; k < s.ChargerSlots && k < static_cast<int>(SlotBot.size()); ++k)
+				if (SlotBot[static_cast<size_t>(k)] < 0)
 				{
-					n.Health -= s.BotDamage;
-					n.Shake = 0.2f;
-					if (n.Health <= 0.0f)
+					SlotBot[static_cast<size_t>(k)] = bi;
+					Bot& b = Bots[static_cast<size_t>(bi)];
+					b.Slot = k;
+					b.Task = BotTask::Charge;
+					b.Timer = 0.0f;
+					b.Route = { ChargerSpot(k) };
+					return true;
+				}
+			return false;
+		};
+		while (!ChargeQueue.empty() && seat(ChargeQueue.front())) ChargeQueue.erase(ChargeQueue.begin());
+		for (size_t q = 0; q < ChargeQueue.size(); ++q) Bots[static_cast<size_t>(ChargeQueue[q])].Route = { QueueSpot(static_cast<int>(q)) };
+		for (size_t i = 0; i < Bots.size(); ++i)
+		{
+			Bot& b = Bots[i];
+			b.Working = false;
+			if (b.Task != BotTask::Queue && b.Task != BotTask::Charge) b.Battery -= dt;
+			switch (b.Task)
+			{
+			case BotTask::Idle:
+				if (b.Battery <= 0.0f && b.Load() == 0) { GoCharge(b); break; }
+				b.Timer -= dt;
+				if (b.Timer > 0.0f) break;
+				if (b.Load() > 0) ChooseDrop(b);
+				else Decide(b, static_cast<int>(i), s);
+				if (b.Task == BotTask::Idle && b.Timer <= 0.0f) b.Timer = 1.0f;   // nothing to do: it looks again in a second
+				break;
+			case BotTask::ToWork:
+				if (b.Battery <= 0.0f && b.Load() == 0) { GoCharge(b); break; }
+				if (Walk(b, dt, s.BotSpeed)) { b.Task = BotTask::Work; b.Timer = 0.0f; }
+				break;
+			case BotTask::Work:
+			{
+				// the battery out: what it carries goes first, then to the charger
+				if (b.Battery <= 0.0f)
+				{
+					b.Target = -1;
+					if (b.Load() > 0) ChooseDrop(b);
+					else GoCharge(b);
+					break;
+				}
+				b.Working = true;
+				const int t = b.Target;
+				if (b.Kind == "sawyer")
+				{
+					const Hands::Recipe* rc = ActiveRecipe(h.CutOutput);
+					if (BenchSite() < 0 || !rc) { b.Task = BotTask::Idle; break; }
+					if (Count(h.CutResource) <= 0) { b.Working = false; b.Timer = std::min(b.Timer, h.SawSeconds); break; }   // waits for logs
+					b.Timer += dt * s.BotGather;
+					if (b.Timer < h.SawSeconds) break;
+					b.Timer -= h.SawSeconds;
+					--Stock[h.CutResource];
+					++SawyerLogs;
+					int made = rc->PerInput;
+					std::string out = h.CutOutput;
+					// planed at once with the planer (economia-progresion-v3.md 5: "y cepillado si hay cepilladora")
+					for (const Hands::Recipe& r2 : h.Recipes)
+						if (r2.Input == h.CutOutput && r2.Seconds <= 0.0f && std::any_of(Sites.begin(), Sites.end(), [&](const SiteInstance& st) { return st.Built && st.Def->Id == r2.Station; })) { out = r2.Output; made *= r2.PerInput; break; }
+					Stock[out] += made;
+					// down T2 from the pile, sold at the box on arrival
+					for (size_t k = 0; k < Sites.size(); ++k)
 					{
-						StrikeResult r;
-						Fell(b.Target, 0, r);
-						++BotFelled;
-						b.Target = -1;
-						b.Timer = 0.0f;
+						const Hands::ChuteDef* c = ChuteOf(static_cast<int>(k));
+						if (!c || c->Logs() || std::find(c->Resources.begin(), c->Resources.end(), out) == c->Resources.end()) continue;
+						int sent = 0;
+						for (const std::string& r : c->Resources)
+						{
+							const int have = Count(r);
+							Stock[r] -= have;
+							for (int u = 0; u < have; ++u, ++sent) Sliding.push_back({ c->Seconds + 0.3f * static_cast<float>(sent % 16), r, static_cast<int>(k), false });
+						}
 						break;
 					}
+					break;
 				}
-			}
-			else if (b.Kind == "carrier")
-			{
-				if (b.Carry == 0)
+				if (t < 0 || t >= static_cast<int>(Nodes.size())) { b.Task = BotTask::Idle; break; }
+				NodeInstance& n = Nodes[static_cast<size_t>(t)];
+				if (b.Kind == "feller" && !b.Solo)
 				{
-					if (b.Target < 0 || Nodes[static_cast<size_t>(b.Target)].State != NodeState::Fallen || Nodes[static_cast<size_t>(b.Target)].Lying <= 0)
-						b.Target = nearest(b, [](const NodeInstance& n) { return n.State == NodeState::Fallen && n.Lying > 0; });
-					if (b.Target < 0 || !walk(b, Nodes[static_cast<size_t>(b.Target)].At)) continue;
-					NodeInstance& n = Nodes[static_cast<size_t>(b.Target)];
-					b.Carry = std::min(n.Lying, s.BotCarry);
-					n.Lying -= b.Carry;
-					if (n.Lying == 0) ToStump(b.Target);
+					if (n.State != NodeState::Standing || !ZoneOpen(n.Zone)) { b.Task = BotTask::Idle; b.Target = -1; break; }
+					b.Timer += dt;
+					while (b.Timer >= h.BotInterval)
+					{
+						b.Timer -= h.BotInterval;
+						n.Health -= s.BotDamage * (n.Rule->Material == "wood" ? s.BotAxe : 1.0f);
+						n.Shake = 0.2f;
+						if (n.Health > 1e-4f) continue;
+						const glm::vec2 away = n.At - b.At;
+						if (glm::length(away) > 0.01f) n.FallYaw = std::atan2(-away.x, -away.y);
+						StrikeResult r;
+						Fell(t, 0, r, true);
+						++BotFelled;
+						if (BotCount("porter") == 0) { b.Solo = true; b.Timer = 0.0f; }   // nobody takes its logs: it carries them itself
+						else { b.Task = BotTask::Idle; b.Target = -1; b.Timer = 0.0f; }
+						break;
+					}
+					break;
+				}
+				if (b.Kind == "porter" && b.Planks)
+				{
+					// the pile's planks (planed first) for the box
+					const int most = h.PlanksPerLoad * s.BotCarry;
+					std::vector<std::string> order;
+					for (const Hands::Recipe& r : h.Recipes) if (r.Input == h.CutOutput) order.push_back(r.Output);
+					order.push_back(h.CutOutput);
+					for (const std::string& r : order)
+					{
+						const int take = std::min(most - b.Load(), Count(r));
+						if (take > 0) { Stock[r] -= take; b.Cargo[r] += take; }
+					}
+					b.Planks = false;
+					if (b.Load() == 0) { b.Task = BotTask::Idle; break; }
+					ChooseDrop(b);
+					break;
+				}
+				if (b.Kind == "porter" || b.Solo)
+				{
+					// the logs taken one by one (pickSeconds; Manos de madera; a feller alone at soloCarryFactor of the pace)
+					if (n.State == NodeState::Falling) break;   // it waits for it to come down
+					const bool can = n.State == NodeState::Fallen && n.Lying > 0 && ZoneOpen(n.Zone);
+					const int most = s.BotCarry;
+					if (can && b.Load() < most)
+					{
+						b.Timer += dt * s.BotGather * (b.Kind == "porter" ? 1.0f : h.SoloCarry);
+						if (b.Timer >= h.PickSeconds)
+						{
+							b.Timer -= h.PickSeconds;
+							--n.Lying;
+							++b.Cargo[h.CutResource];
+							if (n.ByBot) ++b.CargoByBot;
+							if (n.Lying == 0) ToStump(t);
+						}
+						if (b.Load() < most && n.Lying > 0) break;
+					}
 					b.Target = -1;
-					// down the nearest built chute, or to the pile when it is nearer
-					b.Site = -1;
-					float best = glm::length(BotHome() - b.At);
-					for (size_t i = 0; i < Sites.size(); ++i)
-						if (Sites[i].Built && h.FindChute(Sites[i].Def->Id) && h.FindChute(Sites[i].Def->Id)->Logs() && glm::length(Sites[i].At - b.At) < best) { best = glm::length(Sites[i].At - b.At); b.Site = static_cast<int>(i); }
+					if (b.Load() == 0) { b.Task = BotTask::Idle; b.Solo = false; b.Timer = 0.0f; break; }
+					ChooseDrop(b);
+					break;
 				}
-				else if (walk(b, b.Site >= 0 ? Sites[static_cast<size_t>(b.Site)].At : BotHome()))
+				if (b.Kind == "mason")
 				{
-					if (b.Site >= 0) RollDown(b.Site, b.Carry);
-					else { Stock[h.CutResource] += b.Carry; ChuteArrived += 0; }
-					BotCarried += b.Carry;
-					b.Carry = 0;
-					b.Site = -1;
+					if (!ZoneOpen(n.Zone)) { b.Task = BotTask::Idle; break; }
+					// a stone for each of the rock's health its strikes do (Manos de madera multiply them); its load: one, +stonesPerLoad a level of Cesta de mimbre
+					const int most = h.BotCarry + h.StonesPerLoad * (s.BotCarry - h.BotCarry);
+					b.Timer += dt;
+					while (b.Timer >= h.BotInterval && b.Load() < most)
+					{
+						b.Timer -= h.BotInterval;
+						b.Work += h.BotDamage * s.BotGather;
+						n.Shake = 0.2f;
+						while (b.Work >= n.Rule->Health && b.Load() < most)
+						{
+							b.Work -= n.Rule->Health;
+							for (const auto& [res, count] : n.Rule->Yield) b.Cargo[res] += count;
+						}
+					}
+					if (b.Load() >= most) { b.Target = -1; b.Work = 0.0f; ChooseDrop(b); }
+					break;
 				}
+				b.Task = BotTask::Idle;
+				break;
+			}
+			case BotTask::Deliver:
+				if (Walk(b, dt, s.BotSpeed))
+				{
+					LeaveLoad(b);
+					b.Task = BotTask::Idle;
+					b.Timer = 0.0f;
+					if (b.Battery <= 0.0f) GoCharge(b);
+				}
+				break;
+			case BotTask::ToCharge:
+				if (Walk(b, dt, s.BotSpeed) && !seat(static_cast<int>(i)))
+				{
+					b.Task = BotTask::Queue;
+					ChargeQueue.push_back(static_cast<int>(i));
+					b.Route = { QueueSpot(static_cast<int>(ChargeQueue.size()) - 1) };
+				}
+				break;
+			case BotTask::Queue:
+				Walk(b, dt, s.BotSpeed);
+				break;
+			case BotTask::Charge:
+				Walk(b, dt, s.BotSpeed);
+				b.Working = true;
+				b.Timer += dt;
+				if (b.Timer >= h.BotRecharge)
+				{
+					b.Battery = s.BotBattery;
+					if (b.Slot >= 0) SlotBot[static_cast<size_t>(b.Slot)] = -1;
+					b.Slot = -1;
+					b.Task = BotTask::Idle;
+					b.Timer = 0.0f;
+				}
+				break;
 			}
 		}
 	}
@@ -968,6 +1549,7 @@ namespace GB::Incremental
 		else Stock[res] -= n;
 		Stock["coin"] += coins;
 		CoinsEarned += coins;
+		if (IsWood(res)) AddBotShare(coins * static_cast<double>(BotLogShare));
 		LastSale = { res, n, coins, lucky, jackpot };
 		return sold;
 	}
@@ -1018,56 +1600,6 @@ namespace GB::Incremental
 		return true;
 	}
 
-	int Game::GenCount(const std::string& id) const { const auto it = GenOwned.find(id); return it == GenOwned.end() ? 0 : it->second; }
-
-	bool Game::GenOpen(const std::string& id) const
-	{
-		const Economy::Generator* g = Data->Econ.FindGenerator(id);
-		return g && (Built(g->After) || HitoOpen(g->After));
-	}
-
-	double Game::GenCost(const std::string& id) const
-	{
-		const Economy::Generator* g = Data->Econ.FindGenerator(id);
-		return g ? std::ceil(g->Cost * std::pow(Data->Econ.GenGrowth, GenCount(id))) : 0.0;
-	}
-
-	double Game::GenMultiplier(const std::string& id) const
-	{
-		double m = 1.0;
-		for (const int at : Data->Econ.GenMilestones) if (GenCount(id) >= at) m *= Data->Econ.GenMilestoneFactor;
-		return m;
-	}
-
-	int Game::GenNextMilestone(const std::string& id) const
-	{
-		for (const int at : Data->Econ.GenMilestones) if (GenCount(id) < at) return at;
-		return 0;
-	}
-
-	double Game::GenRate(const std::string& id) const
-	{
-		const Economy::Generator* g = Data->Econ.FindGenerator(id);
-		return g ? g->PerSecond * GenCount(id) * GenMultiplier(id) : 0.0;
-	}
-
-	double Game::CoinsPerSecond() const
-	{
-		double r = 0.0;
-		for (const Economy::Generator& g : Data->Econ.Generators) r += GenRate(g.Id);
-		return r;
-	}
-
-	bool Game::CanBuyGen(const std::string& id) const { return GenOpen(id) && static_cast<double>(Count("coin")) >= GenCost(id); }
-
-	bool Game::BuyGen(const std::string& id)
-	{
-		if (!CanBuyGen(id)) return false;
-		Stock["coin"] -= static_cast<int>(GenCost(id));
-		++GenOwned[id];
-		return true;
-	}
-
 	void Game::StepCount(const Economy::Step& st, int& have, int& need) const
 	{
 		have = 0;
@@ -1077,6 +1609,7 @@ namespace GB::Incremental
 		else if (st.Kind == "perks") for (const auto& [id, level] : PerkLevel) have += level;
 		else if (st.Kind == "felled") have = Felled;
 		else if (st.Kind == "crafted") have = Crafted;
+		else if (st.Kind == "bots") have = BotCount(st.Target);
 		else need = 0;   // goal, hito, tool: their own line
 	}
 
@@ -1107,16 +1640,7 @@ namespace GB::Incremental
 	{
 		Clock += dt;
 		AdvanceSteps();
-		// the generators' coins (economy.json generators): their fraction is kept to the next tick
-		CoinFraction += CoinsPerSecond() * static_cast<double>(dt);
-		if (CoinFraction >= 1.0)
-		{
-			const int whole = static_cast<int>(std::floor(CoinFraction));
-			CoinFraction -= whole;
-			Stock["coin"] += whole;
-			CoinsEarned += whole;
-			GenEarned += whole;
-		}
+		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		TickBots(dt, stats);
@@ -1144,15 +1668,17 @@ namespace GB::Incremental
 			// it works the mill's queue too (the logs down the chutes), then the pile
 			CraftLine& line = Lines[rc.Output];
 			const auto queued = [&] { return Recipe(rc.Output) == rc.Input ? line.Queued : 0; };
-			while (timer >= rc.Seconds && (queued() > 0 || Count(rc.Input) > 0))
+			// its levels (the water saw's big wheel): PerLevel more input every Seconds each
+			const float every = rc.Seconds / static_cast<float>(1 + AutoLevelOf(rc.Goal) * rc.PerLevel);
+			while (timer >= every && (queued() > 0 || Count(rc.Input) > 0))
 			{
-				timer -= rc.Seconds;
+				timer -= every;
 				if (queued() > 0) --line.Queued;
 				else --Stock[rc.Input];
 				Stock[rc.Output] += rc.PerInput;
 				++AutoWorked;
 			}
-			if (queued() == 0 && Count(rc.Input) == 0) timer = std::min(timer, rc.Seconds);
+			if (queued() == 0 && Count(rc.Input) == 0) timer = std::min(timer, every);
 		}
 		// the hitos' works: once paid, the work goes on until its zones open
 		for (HitoInstance& hi : Hitos)
@@ -1184,7 +1710,14 @@ namespace GB::Incremental
 				const Hands::ChuteDef* c = ChuteOf(sl.Site);
 				const int cur = CurrentSiteIndex();
 				if (c && c->Feeds && MaterialNeeded(cur, sl.Resource) > 0) { ++Sites[static_cast<size_t>(cur)].Given[sl.Resource]; ++SlideFed; }
-				else if (c && c->To == "box") { coins += ArrivalValue(sl.Resource); ++SlideSold; }
+				else if (c && c->To == "box")
+				{
+					const double v = ArrivalValue(sl.Resource);
+					coins += v;
+					++SlideSold;
+					if (sl.Bot) AddBotShare(v);
+					else if (IsWood(sl.Resource)) AddBotShare(v * static_cast<double>(BotLogShare));
+				}
 				else ++Stock[sl.Resource];
 			}
 			Sliding.erase(std::remove_if(Sliding.begin(), Sliding.end(), [](const Slide& sl) { return sl.Left <= 0.0f; }), Sliding.end());

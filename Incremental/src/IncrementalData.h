@@ -47,6 +47,7 @@ namespace GB::Incremental
 		std::string Id;
 		std::vector<PathPoint> Points;
 		float Width = 0.0f;   // metres (map v3: the main paths 3.5-4, the branches 2.5-3); 0 = the island's pathWidth
+		std::string Opens;    // the hito or goal whose pass closes it until then ("" open): the automatons do not walk it before
 		float Length() const;
 	};
 
@@ -119,6 +120,8 @@ namespace GB::Incremental
 		// the coins paid whole once they are all in ("cost": { "coin": 9000, "stone": 60 })
 		std::map<std::string, int> Materials;
 		std::vector<std::string> Gives;   // the tools it gives when built (house F4: the pick, free with the phase)
+		// what it raises for the automatons once built (house F3: battery 240 s, chargerSlots 6, botAxe 4); the largest of the goals built counts
+		std::map<std::string, float> Provides;
 		std::vector<std::string> Later;   // what it opens that is not in the game yet (English keys of lang/es.json): "comes later"
 	};
 
@@ -168,15 +171,12 @@ namespace GB::Incremental
 		// Target or of the kind, up to Amount), goal (Target built), hito (Target open), tool (Target made). At: the element marked in the world.
 		struct Step { std::string Id, Kind, Target, At, Text, Opens; int Amount = 0; };
 		std::vector<Step> Steps;
-		// the generators (propuesta-economia-incremental.md): bought again and again at Cost x GenGrowth^owned, each makes PerSecond coins; x GenMilestoneFactor
-		// at each of GenMilestones owned. After: the goal or hito that opens it; Bot: the automaton it shows on the island (up to BotsShown)
-		struct Generator { std::string Id, After, Bot; double Cost = 0.0, PerSecond = 0.0; };
-		std::vector<Generator> Generators;
-		std::string GeneratorTab;
-		double GenGrowth = 1.15, GenMilestoneFactor = 2.0;
-		std::vector<int> GenMilestones;
-		int BotsShown = 4;
-		const Generator* FindGenerator(const std::string& id) const;
+		// the automatons by trade (economia-progresion-v3.md 5): the n-th unit (0-based) of a trade costs Cost x BotGrowth^n; After: the goal that
+		// opens the trade; CapStat: the tree's stat that raises its cap (Hands::BotCap at the start); Element: what is drawn
+		struct BotKind { std::string Id, After, CapStat, Element; double Cost = 0.0; };
+		std::vector<BotKind> BotKinds;
+		double BotGrowth = 1.9;
+		const BotKind* FindBotKind(const std::string& id) const;
 
 		// Cost of the n-th unit (1-based) of a repeatable machine: base * growth^(n-1), rounded (GDD 6.1).
 		int RepeatCost(int base, int n) const;
@@ -267,11 +267,24 @@ namespace GB::Incremental
 		// luck (economia-progresion-v3.md 4): a fortune strike's x; a golden tree or load pays GoldenMultiplier x its box value in coins; a lucky
 		// unit sold pays SaleLuckyMultiplier x, a jackpot unit SaleJackpotMultiplier x
 		float FortuneMultiplier = 5.0f, GoldenMultiplier = 10.0f, SaleLuckyMultiplier = 2.0f, SaleJackpotMultiplier = 10.0f;
-		// the wooden automatons (plan-serreria 6): bought in their tree; they walk straight from the home site
-		std::string BotHome = "workbench";
+		// the automatons by trade (economia-progresion-v3.md 5; hands.json helpers): BotHome, the element of the station where they start and
+		// recharge; they walk the island's paths at BotSpeed; a feller strikes BotDamage every BotInterval
+		std::string BotHome = "bot_station";
 		float BotSpeed = 2.0f, BotDamage = 0.7f, BotInterval = 1.2f, BotReach = 1.2f;
 		int BotCarry = 1;
 		int BotCap = 2;   // automatons of each trade at the start (economia-progresion-v3.md 5; the tree raises it to 6)
+		float BotBattery = 120.0f, BotRecharge = 15.0f;   // seconds of work, seconds at the charger
+		int ChargerSlots = 3;                             // places at the charger (the house's F3 provides more)
+		float SoloCarry = 0.25f;     // a feller without porters takes its logs up at this share of the porter's pace
+		float PickSeconds = 2.0f;    // a porter takes a log
+		float SawSeconds = 4.0f;     // a sawyer works a log
+		int PlanksPerLoad = 3, StonesPerLoad = 3;   // a load of Cesta de mimbre in planks and stones (a log is one)
+		int LyingWarn = 6;           // logs lying from the fellers over which the panel warns
+		std::vector<glm::vec2> ChargerSpots;        // local metres on the station (its +Z the front), in order
+		glm::vec2 QueueAt{ 0.0f, 3.0f };            // where the queue waits (local)
+		std::string LogPile = "log_pile", PlankPile = "plank_pile";   // the sawmill's piles (elements) the porters walk to
+		std::string BedElement = "bed", BedAfter = "house1";          // sleeping (decisiones 2026-12-22 9): the bed, open with house F1
+		float SleepFade = 2.0f;
 		// the chutes (plan-serreria 5): each rolls the logs dropped at its mouth down to the log pile in Seconds (the higher chutes were
 		// removed 2026-12-22: they gave nothing)
 		// the family of chutes (economia-progresion-v3.md 6): T1 rolls logs to the log pile; T2 and T3 slide planks and stones down to the box,
@@ -303,7 +316,16 @@ namespace GB::Incremental
 		float PlantScale = 0.7f;   // a tree grown back: its size
 		std::string CutResource = "log", CutOutput = "plank";
 		// what the mill's stations work by hand (Station: the site's element) and what built goals work alone (Goal, every Seconds)
-		struct Recipe { std::string Station, Goal, Input, Output; int PerInput = 1, PerHit = 1; float Seconds = 0.0f; };
+		// Levels (an auto recipe's upgrade, the water saw's big wheel): level n (1-based) costs LevelCost x LevelGrowth^n coins and works
+		// PerLevel more input every Seconds
+		struct Recipe
+		{
+			std::string Station, Goal, Input, Output;
+			int PerInput = 1, PerHit = 1;
+			float Seconds = 0.0f;
+			int Levels = 0, PerLevel = 1;
+			double LevelCost = 0.0, LevelGrowth = 1.0;
+		};
 		std::vector<Recipe> Recipes, AutoRecipes;
 		const Recipe* FindRecipe(const std::string& station) const
 		{

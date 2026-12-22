@@ -209,6 +209,7 @@ namespace GB::Incremental
 				Path path;
 				path.Id = pj.value("id", "");
 				path.Width = pj.value("width", 0.0f);
+				path.Opens = pj.value("opens", "");
 				for (const Json& pt : pj.value("points", Json::array()))
 					if (pt.is_array() && pt.size() == 3) path.Points.push_back({ { pt[0].get<float>(), pt[1].get<float>() }, pt[2].get<float>() });
 				is.Paths.push_back(std::move(path));
@@ -306,6 +307,8 @@ namespace GB::Incremental
 					}
 				for (const Json& t : g.value("gives", Json::array())) if (t.is_string()) goal.Gives.push_back(t.get<std::string>());
 				for (const Json& t : g.value("later", Json::array())) if (t.is_string()) goal.Later.push_back(t.get<std::string>());
+				if (const auto pv = g.find("provides"); pv != g.end() && pv->is_object())
+					for (const auto& [k, v] : pv->items()) if (v.is_number()) goal.Provides[k] = v.get<float>();
 			}
 			if (const auto h = j.find("hitos"); h != j.end() && h->is_object())
 				for (const Json& hj : h->value("list", Json::array()))
@@ -318,15 +321,11 @@ namespace GB::Incremental
 					hito.WorkSeconds = hj.value("workSeconds", 0.0f);
 					ec.Hitos.push_back(std::move(hito));
 				}
-			if (const auto gj = j.find("generators"); gj != j.end() && gj->is_object())
+			if (const auto bj = j.find("bots"); bj != j.end() && bj->is_object())
 			{
-				ec.GeneratorTab = gj->value("tab", "");
-				ec.GenGrowth = gj->value("growth", 1.15);
-				ec.GenMilestoneFactor = gj->value("milestoneFactor", 2.0);
-				ec.BotsShown = gj->value("botsShown", 4);
-				for (const Json& m : gj->value("milestones", Json::array())) ec.GenMilestones.push_back(m.get<int>());
-				for (const Json& g : gj->value("list", Json::array()))
-					ec.Generators.push_back({ g.value("id", ""), g.value("after", ""), g.value("bot", ""), g.value("cost", 0.0), g.value("perSecond", 0.0) });
+				ec.BotGrowth = bj->value("growth", 1.9);
+				for (const Json& k : bj->value("kinds", Json::array()))
+					ec.BotKinds.push_back({ k.value("id", ""), k.value("after", ""), k.value("capStat", ""), k.value("element", ""), k.value("cost", 0.0) });
 			}
 			for (const Json& c : j.value("keyCurve", Json::array()))
 				ec.KeyCurve.push_back({ c.value("id", ""), c.value("coin", 0.0), c.value("reserved", false) });
@@ -406,6 +405,26 @@ namespace GB::Incremental
 					h.BotReach = bj->value("reach", h.BotReach);
 					h.BotCarry = bj->value("carry", h.BotCarry);
 					h.BotCap = bj->value("cap", h.BotCap);
+					h.BotBattery = bj->value("battery", h.BotBattery);
+					h.BotRecharge = bj->value("recharge", h.BotRecharge);
+					h.ChargerSlots = bj->value("chargerSlots", h.ChargerSlots);
+					h.SoloCarry = bj->value("soloCarryFactor", h.SoloCarry);
+					h.PickSeconds = bj->value("pickSeconds", h.PickSeconds);
+					h.SawSeconds = bj->value("sawSeconds", h.SawSeconds);
+					h.PlanksPerLoad = bj->value("planksPerLoad", h.PlanksPerLoad);
+					h.StonesPerLoad = bj->value("stonesPerLoad", h.StonesPerLoad);
+					h.LyingWarn = bj->value("lyingWarn", h.LyingWarn);
+					h.LogPile = bj->value("logPile", h.LogPile);
+					h.PlankPile = bj->value("plankPile", h.PlankPile);
+					for (const Json& pt : bj->value("spots", Json::array()))
+						if (pt.is_array() && pt.size() == 2) h.ChargerSpots.push_back({ pt[0].get<float>(), pt[1].get<float>() });
+					if (const auto q = bj->find("queueAt"); q != bj->end() && q->is_array() && q->size() == 2) h.QueueAt = { (*q)[0].get<float>(), (*q)[1].get<float>() };
+				}
+				if (const auto sj = j.find("sleep"); sj != j.end() && sj->is_object())
+				{
+					h.BedElement = sj->value("element", h.BedElement);
+					h.BedAfter = sj->value("after", h.BedAfter);
+					h.SleepFade = sj->value("fade", h.SleepFade);
 				}
 				if (const auto fj = j.find("flume"); fj != j.end() && fj->is_object())
 				{
@@ -484,6 +503,13 @@ namespace GB::Incremental
 						r.PerInput = rj.value("perInput", 1);
 						r.PerHit = rj.value("perHit", 1);
 						r.Seconds = rj.value("seconds", 0.0f);
+						if (const auto lv = rj.find("levels"); lv != rj.end() && lv->is_object())
+						{
+							r.Levels = lv->value("count", 0);
+							r.LevelCost = lv->value("cost", 0.0);
+							r.LevelGrowth = lv->value("growth", 1.0);
+							r.PerLevel = lv->value("perLevel", 1);
+						}
 						(std::string(key) == "recipes" ? h.Recipes : h.AutoRecipes).push_back(r);
 					}
 				}
@@ -780,8 +806,16 @@ namespace GB::Incremental
 		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
 		if (h.FortuneMultiplier < 1.0f || h.GoldenMultiplier < 1.0f || h.SaleLuckyMultiplier < 1.0f || h.SaleJackpotMultiplier < 1.0f) return "hands.json: luck needs its multipliers >= 1";
 		if (h.ChainRadius <= 0.0f || h.ChainChance < 0.0f || h.ChainChance > 1.0f) return "hands.json: the chain needs a radius and a chance in [0, 1]";
-		if (!Econ.FindGoal(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
-			return "hands.json: helpers need a home goal, speed, damage, interval, reach and carry";
+		if (!FindElement(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
+			return "hands.json: helpers need a home element (the station), speed, damage, interval, reach and carry";
+		if (h.BotBattery <= 0.0f || h.BotRecharge <= 0.0f || h.ChargerSlots < 1 || static_cast<int>(h.ChargerSpots.size()) < h.ChargerSlots || h.SoloCarry <= 0.0f ||
+			h.PickSeconds <= 0.0f || h.SawSeconds <= 0.0f || h.PlanksPerLoad < 1 || h.StonesPerLoad < 1)
+			return "hands.json: helpers need a battery, a recharge, charger slots with their spots, the solo factor, pick and saw seconds and the loads";
+		if (!FindElement(h.LogPile) || !FindElement(h.PlankPile) || !FindElement(h.BedElement) || !Econ.FindGoal(h.BedAfter))
+			return "hands.json: helpers name unknown piles, or sleep an unknown bed or goal";
+		for (const Hands::Recipe& r : h.AutoRecipes)
+			if (r.Levels < 0 || (r.Levels > 0 && (r.LevelCost <= 0.0 || r.LevelGrowth < 1.0 || r.PerLevel < 1)))
+				return "hands.json: auto recipe of " + r.Goal + " has wrong levels";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
 		for (const Hands::ChuteDef& c : h.Chutes)
 		{
@@ -836,16 +870,23 @@ namespace GB::Incremental
 			for (const std::string& t : g.Gives)
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
-		for (const Economy::Generator& g : Econ.Generators)
-			if (g.Id.empty() || g.Cost <= 0.0 || g.PerSecond <= 0.0 || (!Econ.FindGoal(g.After) && !FindHito(g.After)) || (!g.Bot.empty() && g.Bot != "feller" && g.Bot != "carrier" && g.Bot != "planter"))
-				return "economy.json: generator '" + g.Id + "' needs a cost, coins a second, a known goal or hito to open it and a known bot";
-		if (!Econ.Generators.empty() && (Econ.GenGrowth <= 1.0 || Econ.GenMilestoneFactor < 1.0 || Econ.GeneratorTab.empty()))
-			return "economy.json: the generators need a growth over 1, a milestone factor and a known tab";
+		{
+			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller" }, caps{ "capPorter", "capMason", "capSawyer", "capFeller" };
+			for (const Economy::BotKind& k : Econ.BotKinds)
+				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || !caps.count(k.CapStat) || !FindElement(k.Element))
+					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat and a known element";
+			if (!Econ.BotKinds.empty() && Econ.BotGrowth <= 1.0) return "economy.json: the bots need a growth over 1";
+			for (const Goal& g : Econ.Goals)
+				for (const auto& [k, v] : g.Provides)
+					if ((k != "battery" && k != "chargerSlots" && k != "botAxe") || v <= 0.0f || (k == "chargerSlots" && static_cast<int>(h.ChargerSpots.size()) < static_cast<int>(v)))
+						return "economy.json: goal " + g.Id + " provides an unknown or wrong " + k + " (battery, chargerSlots up to the spots, botAxe)";
+		}
 		for (const Economy::Step& st : Econ.Steps)
 		{
-			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool" };
+			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool", "bots" };
 			if (st.Id.empty() || !kinds.count(st.Kind)) return "economy.json: step '" + st.Id + "' needs an id and a known kind";
 			const bool named = st.Kind == "goal" || st.Kind == "hito" || st.Kind == "tool";
+			if (st.Kind == "bots" && !Econ.FindBotKind(st.Target)) return "economy.json: step " + st.Id + " counts an unknown trade " + st.Target;
 			if (st.Kind == "goal" ? !Econ.FindGoal(st.Target) : st.Kind == "hito" ? !FindHito(st.Target) : st.Kind == "tool" ? !Hand.FindTool(st.Target) : st.Amount < 1)
 				return "economy.json: step " + st.Id + " needs a known goal, hito or tool, or an amount";
 			if (!named && st.Text.empty()) return "economy.json: step " + st.Id + " needs its text";
@@ -880,9 +921,9 @@ namespace GB::Incremental
 		return "";
 	}
 
-	const Economy::Generator* Economy::FindGenerator(const std::string& id) const
+	const Economy::BotKind* Economy::FindBotKind(const std::string& id) const
 	{
-		for (const Generator& g : Generators) if (g.Id == id) return &g;
+		for (const BotKind& k : BotKinds) if (k.Id == id) return &k;
 		return nullptr;
 	}
 

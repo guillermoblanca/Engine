@@ -1,6 +1,8 @@
 #pragma once
 #include "IncrementalData.h"
+#include "Nav.h"
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -33,6 +35,7 @@ namespace GB::Incremental
 		float Timer = 0.0f;      // falling: seconds left; stump, sprout and young: seconds in the stage
 		int Lying = 0;           // logs on the ground after the fall
 		float FallYaw = 0.0f;    // world direction (radians, the camera's yaw convention) it falls toward; set by the caller
+		bool ByBot = false;      // felled by a feller automaton (the porters take the player's logs first)
 		float Shake = 0.0f;      // seconds of the last strike's shake left (the app's feedback)
 	};
 
@@ -87,11 +90,13 @@ namespace GB::Incremental
 		int StreakCap = 2;         // strikes in a row that add their bonus
 		float Chain = 0.0f;        // Tala en cadena: chance a falling pine fells its nearest neighbour
 		int SawPlanks = 5;         // planks per sawn log
-		int Fellers = 0, Carriers = 0;                 // the automatons the generators show
-		float BotSpeed = 2.0f, BotDamage = 0.7f;       // m/s, per strike
-		int BotCarry = 1;                              // logs a carrier takes
-		float BotGather = 1.0f;                        // the porters', masons' and sawyers' pace (x; they come in block 3)
-		int CapPorter = 2, CapMason = 2, CapSawyer = 2, CapFeller = 2;   // the caps of the trades (block 3)
+		float BotSpeed = 2.0f, BotDamage = 0.7f;       // m/s, a feller's damage a strike (Brazo de engranaje)
+		int BotCarry = 1;                              // logs a porter takes a trip (Cesta de mimbre: +1)
+		float BotGather = 1.0f;                        // the porters', masons' and sawyers' pace (x, Manos de madera)
+		int CapPorter = 2, CapMason = 2, CapSawyer = 2, CapFeller = 2;   // the caps of the trades
+		float BotBattery = 120.0f;                     // seconds of work between charges (the house's F3: 240)
+		int ChargerSlots = 3;                          // places at the station's charger (F3: 6)
+		float BotAxe = 1.0f;                           // the fellers' x on wood (F3: their axes, x4)
 		// the damage of a strike on a node of `material` (the tool's multiplier on it; a material not listed: x1)
 		float On(const std::string& material) const
 		{
@@ -100,17 +105,45 @@ namespace GB::Incremental
 		}
 	};
 
-	// A wooden automaton (plan-serreria 6): it walks straight to its target and works there.
+	// What an automaton is doing (economia-progresion-v3.md 5): going to its work, at it, taking what it carries somewhere, going to the charger,
+	// waiting in its queue, charging.
+	enum class BotTask { Idle, ToWork, Work, Deliver, ToCharge, Queue, Charge };
+
+	// Where an automaton takes its load.
+	enum class BotDrop { None, Chute, Flume, Pile, Box, House, StoneChute };
+
+	// A wooden automaton of a trade (porter, mason, sawyer, feller): it walks the island's paths (IslandNav) to its work and back, and goes to the
+	// station's charger when its battery runs out.
 	struct Bot
 	{
-		std::string Kind;        // feller, carrier
+		std::string Kind;
 		glm::vec2 At{ 0.0f };    // world X, Z
 		float Yaw = 0.0f;        // radians, the way it walks
-		int Target = -1;         // a node
-		int Site = -1;           // a carrier's chute (-1: the home pile)
-		int Carry = 0;
-		float Timer = 0.0f;
+		BotTask Task = BotTask::Idle;
+		int Target = -1;         // the node it works (porter, feller, mason) or the site of its bench (sawyer)
+		bool Planks = false;     // a porter's errand: the pile's planks to the box (no T2 yet)
+		bool Solo = false;       // a feller taking its own logs (no porters)
+		std::map<std::string, int> Cargo;   // what it carries
+		int CargoByBot = 0;      // of the logs carried, felled by the fellers
+		BotDrop Drop = BotDrop::None;
+		int DropSite = -1;       // the chute, flume or house site it takes its load to
+		float Timer = 0.0f, Work = 0.0f;   // seconds at the task; a mason's damage on its stone
+		float Battery = 0.0f;    // seconds of work left
+		int Slot = -1;           // its place at the charger
+		std::vector<glm::vec2> Route;      // the points still to walk, the last its destination
+		glm::vec2 Last{ 0.0f };  // the last point of the way it reached (a new way starts there if it stands off the graph)
 		bool Working = false;
+		int Load() const { int n = 0; for (const auto& [r, c] : Cargo) n += c; return n; }
+	};
+
+	// The day's summary (decisiones 2026-12-22 9: sleeping closes the day): since the last sleep.
+	struct DaySummary
+	{
+		int Day = 1;
+		long long Coins = 0, BotCoins = 0;
+		int Felled = 0, BotFelled = 0, Stones = 0, Recharged = 0;
+		float Seconds = 0.0f;
+		std::vector<std::string> Built;   // the goals built (their ids)
 	};
 
 	// A piece sliding down a chute to the box (T2 planks, T3 stones): seconds left, what it is, the chute's site.
@@ -119,6 +152,7 @@ namespace GB::Incremental
 		float Left = 0.0f;
 		std::string Resource;
 		int Site = -1;
+		bool Bot = false;   // sent by an automaton (a mason's stone): its coins are the automatons'
 	};
 
 	struct StrikeResult
@@ -264,7 +298,7 @@ namespace GB::Incremental
 		bool Built(const std::string& goal) const;
 		void ToStump(int node);   // a node left bare: its stump, which grows back alone
 		// The finishing of a tree: it falls, its logs (and `extra` more) lie where it falls.
-		void Fell(int node, int extra, StrikeResult& r);
+		void Fell(int node, int extra, StrikeResult& r, bool byBot = false);
 		// The goal built or the hito open a node of the tree waits for ("" always there).
 		bool GateOpen(const std::string& id) const;
 
@@ -273,7 +307,46 @@ namespace GB::Incremental
 
 		void Tick(float dt);
 		void TickBots(float dt, const HandStats& s);
-		glm::vec2 BotHome() const;
+		glm::vec2 BotHome() const { return StationAt; }
+
+		// The automatons by trade (economy.json bots; economia-progresion-v3.md 5): bought at the station, Cost x growth^owned, up to the trade's
+		// cap (2, the tree raises it to 6); open once the trade's goal is built.
+		int BotCount(const std::string& kind) const;
+		int BotCap(const std::string& kind) const;
+		bool BotOpen(const std::string& kind) const;
+		double BotCost(const std::string& kind) const;   // of the next one
+		bool CanBuyBot(const std::string& kind) const;
+		bool BuyBot(const std::string& kind);
+		int LyingLogs(bool byBotOnly = false) const;      // logs lying on the ground (felled, not yet taken)
+		bool PortersBehind() const;                       // the fellers' logs pile up: more than lyingWarn lying
+		glm::vec2 ChargerSpot(int slot) const;            // world X, Z of a place at the charger
+		glm::vec2 QueueSpot(int place) const;
+		int ChargersBusy() const;
+		// The auto recipes' levels (the water saw's big wheel, economia-progresion-v3.md 6)
+		int AutoLevelOf(const std::string& goal) const;
+		double AutoLevelCost(const std::string& goal) const;   // of the next level (0: none left, or no levels)
+		bool CanUpgradeAuto(const std::string& goal) const;
+		bool UpgradeAuto(const std::string& goal);
+		float AutoPerMinute(const std::string& goal, int extraLevels = 0) const;   // inputs a minute it works
+		// Sleeping (decisiones 2026-12-22 9): E on the bed once house F1 is built closes the day: the summary since the last sleep, every
+		// automaton recharged. Not a pause.
+		bool CanSleep() const;
+		DaySummary Today() const;
+		DaySummary Sleep();
+		bool IsWood(const std::string& resource) const;   // a log, or what the mill makes of it (planks, planed planks)
+		void AddBotShare(double coins);                     // coins counted as the automatons'
+	private:
+		// the automatons' rules (Game.cpp): a sub-step, a decision, a way, a walk, where a load goes and leaving it there
+		void StepBots(float dt, const HandStats& s);
+		void Decide(Bot& b, int self, const HandStats& s);
+		bool SetRoute(Bot& b, glm::vec2 to);
+		bool Walk(Bot& b, float dt, float speed);
+		void ChooseDrop(Bot& b);
+		void LeaveLoad(Bot& b);
+		void GoCharge(Bot& b);
+		int BenchSite() const;
+		void SellAtBox(const std::string& resource, int count, bool bot);
+	public:
 
 		const SiteInstance* CurrentSite() const;   // the first goal not yet built (a goal after a hito: once its work is done)
 		int CurrentSiteIndex() const;
@@ -294,19 +367,24 @@ namespace GB::Incremental
 		int Felled = 0;                           // pines felled, by any hand
 		// the steps list (economy.json steps): how many are done; a step later in the list that is met marks the ones before it done too
 		int StepsDone = 0;
-		// the generators (economy.json generators): how many of each, and the coins' fraction carried between ticks
-		std::map<std::string, int> GenOwned;
-		double CoinFraction = 0.0;
-		long long GenEarned = 0;   // the coins the generators made (the share of the income that is automated)
-		int GenCount(const std::string& id) const;
-		bool GenOpen(const std::string& id) const;
-		double GenCost(const std::string& id) const;
-		double GenMultiplier(const std::string& id) const;   // x factor per milestone reached
-		int GenNextMilestone(const std::string& id) const;   // 0: none left
-		double GenRate(const std::string& id) const;         // coins a second of all of that one
-		double CoinsPerSecond() const;
-		bool CanBuyGen(const std::string& id) const;
-		bool BuyGen(const std::string& id);
+		double CoinFraction = 0.0;   // the coins' fraction carried between ticks (T2, T3 and the automatons' sales)
+		// the automatons' share of the income (economia-progresion-v3.md 1, curva_v3.py bot_coins): the coins of the logs the fellers felled
+		// (BotLogShare: the share of the last logs felled that the fellers felled, by every sale of wood) and of the stone the masons sold
+		long long BotEarned = 0;
+		double BotEarnedFraction = 0.0;
+		float BotLogShare = 0.0f;
+		int BotStones = 0, BotStonesFed = 0, SawyerLogs = 0;
+		double LyingIntegral = 0.0;   // logs lying x seconds (the average on the ground)
+		std::map<std::string, int> AutoLevel;     // the auto recipes' levels bought
+		int Day = 1;
+		struct DayMark { float Clock = 0.0f; long long Coins = 0, BotCoins = 0; int Felled = 0, BotFelled = 0, Stones = 0; std::vector<bool> Built; } DayStart;
+		std::shared_ptr<IslandNav> Nav;           // the automatons' ways (built at Start from the island)
+		glm::vec2 StationAt{ 0.0f }, BoxAt{ 0.0f }, LogPileAt{ 0.0f }, PlankPileAt{ 0.0f }, BedAt{ 0.0f };
+		float StationYaw = 0.0f;                  // radians
+		std::vector<int> ChargeQueue;             // the bots waiting for a place, in order
+		std::vector<int> SlotBot;                 // the charger's places: the bot in each (-1 free)
+		bool LogRoutes = false;                   // the tests: keep every way the bots take
+		std::vector<std::vector<glm::vec2>> RoutesTaken;   // (its start first)
 		bool StepMet(const Economy::Step& st) const;
 		// a counting step's count and its target (need 0: a goal or hito, shown by its own line)
 		void StepCount(const Economy::Step& st, int& have, int& need) const;
