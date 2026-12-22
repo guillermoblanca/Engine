@@ -3,7 +3,8 @@
 # of the passes not yet open in the way), for every work spot of the loop (the rocks, every pine, the benches and piles, the chutes' mouths,
 # the sell box, the stall, the house and the automatons' station) the distance to the next useful thing of the loop and the seconds walking
 # and running (hands.json walkSpeed, runSpeed; carrySpeed on the loaded legs). Distances go from the ring where the player stands to use a
-# thing (its obstacle plus hands.json reach) to the next one's ring.
+# thing (its obstacle plus hands.json reach) to the next one's ring. Two stages: the start (nothing built) and hito 1 open with every work
+# of the key curve before it built (T1, T2 and its stall, T3; not the flume, which comes after).
 # It also lists the stretches of the paths open before hito 1 longer than 10 s walking with nothing to strike or use within 6 m.
 #
 #   python -I Incremental/tools/densidad.py assets/data/incremental --ground <file> [--speeds 4.5,7.5,4.2] [--md] [--ymax 125]
@@ -140,7 +141,7 @@ def main():
         def group(names):
             return [p for p in live if p["element"] in names]
         built = lambda names: names if works else {n for n in names if n in ("workbench", "log_pile", "plank_pile", "sell_box", "better_saw_bench", "planer", "house_f0", "bed", "bot_station")}
-        deposit = {"workbench", "log_pile"} | ({"log_chute", "flume_mouth"} if works else set())
+        deposit = {"workbench", "log_pile"} | ({"log_chute"} if works else set())   # (the flume comes after hito 1: log_flume)
         sell = {"sell_box"} | ({"stone_chute"} if works else set())
         plank_out = {"sell_box"} | ({"sawmill_stall", "plank_chute"} if works else set())
         anyuse = WOOD | ROCK | BENCHES | {"sell_box"}
@@ -149,7 +150,7 @@ def main():
         succ.append((ROCK, sell, True))
         succ.append((built(BENCHES), WOOD | plank_out, False))
         succ.append(({"sell_box"}, WOOD | ROCK, False))
-        if works: succ += [({"log_chute", "flume_mouth", "plank_chute", "sawmill_stall"}, WOOD, False), ({"stone_chute"}, ROCK, False)]
+        if works: succ += [({"log_chute", "plank_chute", "sawmill_stall"}, WOOD, False), ({"stone_chute"}, ROCK, False)]
         succ.append((HOME, anyuse, False))
         fields = {}
         def field(names):

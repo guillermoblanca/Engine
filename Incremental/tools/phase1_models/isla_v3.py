@@ -130,6 +130,8 @@ PATHS = [
     path("playa_muelle", [(-18, 8), (-6, 4), (4, 3)], 1.0, 0.5, 3.0, note="the west beach along the sand to the dock (branch)"),
     path("subida_bosque", [(-8, 85), (-18, 91), (-2, 96), (-14, 102), (-2, 105), (-5, 116)], 9.0, 14.1, 3.5, opens="hito1",
          note="the zigzag over the sawmill up to the forest (main); hito 1's pass where it enters the forest"),
+    path("atajo_pinar", [(-2, 105), (6, 101)], 13.21, 12.7, 3.0,
+         note="density pass (decisiones 2026-12-22 19): from the last bend of the zigzag, under hito 1's pass, across to the pines: the forest's logs reach T1 without the zigzag down and up (branch; the pass still closes the forest)"),
     path("puente_vega", [(-25, 33), (-34, 34), (-40, 36)], 3.0, 4.0, 3.0, opens="house2", note="the bridge over the stream to the vega (main); its pass at the vega's wall"),
     path("pinar_mina", [(34, 99), (40.5, 105.5)], 12.0, 12.0, 3.0, opens="house4", note="the pines to the mine yard through the spur (main)"),
     path("sendero_este", [(46, 33), (50, 37), (53, 60), (55, 84), (52, 105.5)], 5.0, 12.0, 2.5, opens="house4",
@@ -507,9 +509,11 @@ _works = [(10, 90), (20, 84), (36, 100), LOG_PILE]
 LAYOUT_V3 += scatter("pine", "pinar", (19, 93.5), (14, 8), 20, (0.6, 0.9), 8, avoid=ALL_PATHS + _works + along([T1_MOUTH, LOG_PILE], 0.5), clear=2.4, spacing=2.4)
 LAYOUT_V3 += [("pine_big", "pinar", 12.0, 99.0, 40, 1.3), ("pine_big", "pinar", 18.5, 100.0, -70, 1.35), ("pine_big", "pinar", 24.5, 99.5, 110, 1.3),
               ("pine_big", "pinar", 29.0, 96.5, -20, 1.3)]
-LAYOUT_V3 += [("pine", "ladera", 9.5, 70.5, 0, 0.75), ("pine", "ladera", 4.5, 86.5, 0, 0.8), ("pine", "ladera", 17.0, 79.0, 0, 0.7),
+LAYOUT_V3 += [("pine", "ladera", 9.5, 70.5, 0, 0.75), ("pine", "ladera", 3.0, 88.0, 0, 0.8), ("pine", "ladera", 17.0, 79.0, 0, 0.7),
               ("pine", "faldas", -15.0, 56.0, 0, 0.75)]   # (the last on the zigzag from the house: something to strike halfway up)
-LAYOUT_V3 += scatter("pine_big", "bosque", (-14, 129), (27, 13.5), 24, (1.25, 1.5), 11, avoid=ALL_PATHS + STREAM_PTS + [FLUME_MOUTH], clear=3.0, spacing=3.2)
+# density pass: most of the forest's big pines just inside hito 1's pass (their logs down the new shortcut to T1), the rest by the flume
+LAYOUT_V3 += scatter("pine_big", "bosque", (-7, 121), (13, 7), 14, (1.25, 1.5), 11, avoid=ALL_PATHS + STREAM_PTS + [FLUME_MOUTH], clear=3.0, spacing=3.2)
+LAYOUT_V3 += scatter("pine_big", "bosque", (-24, 128), (10, 9), 10, (1.25, 1.5), 13, avoid=ALL_PATHS + STREAM_PTS + [FLUME_MOUTH], clear=3.0, spacing=3.2)
 # dressing: scrub and limestone on the shelves round the terraces, cypresses by the house, pines on the slopes
 LAYOUT_V3 += [
     ("cypress", "faldas", -26.0, 42.0, 0, 1.0), ("cypress", "faldas", 12.0, 44.0, 0, 1.1), ("cypress", "faldas", 30.0, 40.0, 0, 0.9),

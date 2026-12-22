@@ -65,6 +65,7 @@
     {"id": "arroyo_bajo", "width": 3.0, "points": [[-23, 33, 3.0], [-25, 30, 2.74], [-25, 20, 2.01], [-18, 8, 1.0]], "_doc": "the house's west gate down to the west beach (branch)"},
     {"id": "playa_muelle", "width": 3.0, "points": [[-18, 8, 1.0], [-6, 4, 0.72], [4, 3, 0.5]], "_doc": "the west beach along the sand to the dock (branch)"},
     {"id": "subida_bosque", "width": 3.5, "points": [[-8, 85, 9.0], [-18, 91, 9.91], [-2, 96, 11.21], [-14, 102, 12.25], [-2, 105, 13.21], [-5, 116, 14.1]], "opens": "hito1", "_doc": "the zigzag over the sawmill up to the forest (main); hito 1's pass where it enters the forest"},
+    {"id": "atajo_pinar", "width": 3.0, "points": [[-2, 105, 13.21], [6, 101, 12.7]], "_doc": "density pass (decisiones 2026-12-22 19): from the last bend of the zigzag, under hito 1's pass, across to the pines: the forest's logs reach T1 without the zigzag down and up (branch; the pass still closes the forest)"},
     {"id": "puente_vega", "width": 3.0, "points": [[-25, 33, 3.0], [-34, 34, 3.59], [-40, 36, 4.0]], "opens": "house2", "_doc": "the bridge over the stream to the vega (main); its pass at the vega's wall"},
     {"id": "pinar_mina", "width": 3.0, "points": [[34, 99, 12.0], [40.5, 105.5, 12.0]], "opens": "house4", "_doc": "the pines to the mine yard through the spur (main)"},
     {"id": "sendero_este", "width": 2.5, "points": [[46, 33, 5.0], [50, 37, 5.53], [53, 60, 7.71], [55, 84, 9.96], [52, 105.5, 12.0]], "opens": "house4", "_doc": "the quarry up the east coast to the mine yard (branch); its pass at the yard"},
