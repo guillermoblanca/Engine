@@ -808,6 +808,24 @@ private:
 				m_SleepAt = m_Time - m_Content.Hand.SleepFade - 0.5f;
 			}
 		}
+		else if (state == "house3")
+		{
+			// the house's F3 as the goal (the director 2026-12-22: past F2 there was no spot to build it): every work up to the water saw built,
+			// the coins for F3 and part of its stone in hand; its stakes round the F2 house and its label say what to bring
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "water_saw") break;
+			}
+			g.Owned.insert("axe");
+			g.Owned.insert("hand_saw");
+			g.ToolId = "axe";
+			g.Stock["coin"] = 52000;
+			g.Stock["stone"] = 120;
+			g.CoinsEarned = 90000;
+		}
 		else if (state == "house1")
 		{
 			// the house's F1 just bought: its purchase notice (what it gives, what it opens, what comes later)
@@ -890,7 +908,7 @@ private:
 		else if (state.rfind("jugo_", 0) == 0)
 			SetupJuice(state);
 		else
-			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, t2, bots, charging, posts, sleep...)", state);
+			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, house3, t2, bots, charging, posts, sleep...)", state);
 	}
 
 	// --state=jugo_*: the captures of "un día de jugo". The player (or a fixed camera) is put before what is struck and, half a second in, a
@@ -1424,12 +1442,7 @@ private:
 				if (!ReplacedNow(s.Def->Id)) AddElement(*s.Def, glm::scale(ElementMatrix(base, s.Yaw, 1.0f), pulse), -1.0f, true);
 				continue;
 			}
-			// the old building stands there until the new one is built; once that phase is the goal, its stakes round the old one say where
-			if (!s.Target->Replaces.empty())
-			{
-				if (static_cast<int>(si) == m_Game.CurrentSiteIndex()) AddElement("pile_marker", ElementMatrix(base, s.Yaw, StakesScale(*s.Def)));
-				continue;
-			}
+			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built (aimed at, it says what to bring)
 			if (s.Target->Placed) continue;              // bought and placed by the player: nothing stands there before
 			if (!s.Target->Follows.empty() && !m_Game.Built(s.Target->Follows)) continue;   // it will stand beside that one
 			// a site: the stakes, and the building rising as it is delivered (instrucciones 4: the work grows by phases)
