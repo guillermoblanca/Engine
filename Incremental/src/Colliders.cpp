@@ -1,4 +1,5 @@
 #include "Colliders.h"
+#include "IslandShape.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
@@ -86,15 +87,36 @@ namespace GB::Incremental
 		}
 	}
 
-	void PlayerBody(GB::CharacterConfig& c, bool stable)
+	void PlayerBody(GB::CharacterConfig& c, const Hands::ControllerDef& climb, bool stable)
 	{
 		c.Radius = 0.3f;
 		c.MaxWadeDepth = 0.6f;
 		c.TurnSharpness = 30.0f;
 		c.MaxTurnRate = 40.0f;
-		c.MaxSlope = 0.85f;
-		c.StepHeight = stable ? kStepHeight : 0.0f;
+		c.MaxSlope = climb.MaxSlope;
+		c.JumpSpeed = climb.JumpSpeed;
+		c.StepHeight = stable ? climb.StepHeight : 0.0f;
+		c.JumpStepHeight = stable ? climb.JumpStepHeight : 0.0f;
+		c.SolidStepHeight = stable ? kSolidStepHeight : -1.0f;
 		c.BodyHeight = 1.8f;
+	}
+
+	bool OnCliffCoast(const IslandDesc& island, glm::vec2 plan)
+	{
+		if (std::fabs(CoastDistance(island, plan)) >= kCoastRail) return false;
+		for (const Zone& z : island.Zones)
+			if (z.Beach && z.Outside(plan) < island.BeachWidth * 1.5f) return false;
+		return true;
+	}
+
+	void CloseCliffCoasts(GB::CharacterWorld& world, const IslandDesc& island)
+	{
+		const std::function<float(float, float)> ground = world.GroundHeight, water = world.WaterLevel;
+		world.WaterLevel = [ground, water, &island](float x, float z)
+		{
+			if (OnCliffCoast(island, WorldToPlan(x, z))) return (ground ? ground(x, z) : 0.0f) + 5.0f;
+			return water ? water(x, z) : -1e9f;
+		};
 	}
 
 	std::vector<ColliderShape> ColliderSet::Of(const Element& e) const

@@ -16,11 +16,22 @@
 namespace GB::Incremental
 {
 	// The player's body for the engine's controller: 0.3 m of radius, wading knee-deep (the sea is the edge), quick turns, and (stable = true, the
-	// game; false for --element) the stable-ground rules: steps of at most kStepHeight, no slope over MaxSlope 0.85 (40 degrees; the paths are
-	// 20 % at most) climbed on foot or in a jump, walls slid along, solids met where they overlap the body (playtest 2026-12-22: the terraces'
-	// cliffs were climbed). The walking speeds follow the loop's stats (the app sets them every frame).
-	constexpr float kStepHeight = 0.4f;   // a stair, a kerb, the station's stands; a garden bed's frame (0.45 m) is walked round
-	void PlayerBody(GB::CharacterConfig& config, bool stable = true);
+	// game; false for --element) the stable-ground rules of hands.json controller (Hands::ControllerDef): steps of at most stepHeight walked up,
+	// ledges of at most jumpStepHeight jumped up, no slope over maxSlope climbed, walls slid along, solids met where they overlap the body
+	// (playtest 2026-12-22: the terraces' cliffs were climbed hop by hop; then too stiff, the director wanted small slopes and jumps climbed).
+	// The walking speeds follow the loop's stats (the app sets them every frame).
+	constexpr float kSolidStepHeight = 0.4f;   // the solids lower than this are walked through (a kerb); a garden bed's frame (0.45 m) is walked round
+	void PlayerBody(GB::CharacterConfig& config, const Hands::ControllerDef& climb, bool stable = true);
+
+	// The sea is the edge where the coast is a cliff: the island's ground meets the sea at the coastline at sea level, so a strip about a metre
+	// wide (dry at the cliff's foot, then knee-deep) runs round every cliff coast, and with steps of 0.5 m and jumps of a metre the player
+	// walked it round to the closed coasts (2026-12-22, the controller's tuning: from the vega's west shore to the far coast). OnCliffCoast:
+	// within kCoastRail metres of the coastline (either side), away from the beaches (a zone with beach: true, out to 1.5 x beachWidth from
+	// it). CloseCliffCoasts makes those spots water too deep to wade in the walker's world (the game's and the tests'); the drawn ground and
+	// sea are not touched.
+	constexpr float kCoastRail = 1.5f;
+	bool OnCliffCoast(const IslandDesc& island, glm::vec2 plan);
+	void CloseCliffCoasts(GB::CharacterWorld& world, const IslandDesc& island);
 
 	// One shape in an element's frame (origin at the centre of its base, metres, before the placement's scale).
 	struct ColliderShape

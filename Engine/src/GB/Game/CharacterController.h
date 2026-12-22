@@ -65,10 +65,17 @@ namespace GB
 		float TurnInPlaceRate = 3.0f;  // rad/s of that turn (a turn clip plays at about this speed)
 		// Opt-in (> 0): the stable-ground rules of a first-person walker. The character climbs only ground it could stand on (its slope, measured
 		// across the spot, at most MaxSlope) or a rise of at most StepHeight over the last ground it stood on; ground steeper than that is a
-		// wall it slides along, on foot or in a jump (a jump tops at most StepHeight too, so a cliff is not climbed hop by hop). It goes down
+		// wall it slides along, on foot or in a jump (a jump tops at most JumpStepHeight over that ground, so a cliff is not climbed hop by hop). It goes down
 		// anything (and falls off what drops more than FallDrop). Moves are taken in short steps, so a fast run neither tunnels through a
 		// thin wall nor jumps a narrow cliff. 0 = the old rules (the step's rise over its run against MaxSlope, any height in the air).
 		float StepHeight = 0.0f;
+		// With StepHeight > 0: in a jump, ground up to JumpStepHeight over the stable ground is climbed (a ledge, a small jump; only while the
+		// feet are within 0.3 m of it, so the jump has to get that high). 0 = StepHeight. The stable ground only moves up on standable ground,
+		// so a cliff is still not climbed hop by hop.
+		float JumpStepHeight = 0.0f;
+		// The solids lower than this over the feet are walked through (a kerb); < 0 = StepHeight. Solids are not stood on, so a game with a
+		// taller terrain step may keep its low solids (a garden bed's frame) in the way.
+		float SolidStepHeight = -1.0f;
 		float BodyHeight = 1.8f;       // feet to head: the solids above it are walked under (SolidObstacle)
 	};
 

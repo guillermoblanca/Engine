@@ -77,8 +77,8 @@ ZONES = [
         note="13 the monte (hito 5): its south face over the mine yard holds the mine's mouth; the bench of the lookout on top"),
     ell("lomo_pinar", (10, 113.5), (11, 4), 16.0, edge=1.2,
         note="a limestone ridge between the pines and the big forest: the pines stand under the forest's wall, the zigzag of hito 1 its only way up"),
-    ell("loma_vega", (-37.5, 50), (3, 11), 7.0, edge=1.2,
-        note="a ridge of rock between the lower slopes and the vega: the vega's east wall, so the bridge is its only way in"),
+    rect("loma_vega", (-37.5, 48.5), (2.5, 11.5), 7.0, edge=0.8, corner=0.6, rough=0.2,
+         note="a ridge of rock between the lower slopes and the vega: the vega's east wall, so the bridge is its only way in. Square down to y 37, against the rubble of the bridge's pass (the controller of 2026-12-22 climbs 0.5 m steps, 1 m jumps and 48 degree slopes: the tip of the old ellipse let it into the vega at y 44)"),
     ell("espolon", (37.5, 102.5), (7, 3.5), 15.5, edge=1.0, rot=-45,
         note="a rock spur between the pines and the mine yard: the path of hito 3 goes through it in a gorge"),
     rect("casa", (-8, 32), (15, 11), 3.0, corner=2.0,
@@ -185,6 +185,54 @@ for _k, (_h, _at, _f, _s, _n) in enumerate(PASSES):
     if _d > 3.0: continue   # (the quarry's face of hito 4 stands on the quarry's floor)
     ZONES.append(rect("rellano_%s_%d" % (_h, _k), _at, (1.6, 2.4), _ph, rot=_f, edge=0.6, corner=0.3, rough=0.2,
                       note="landing of the pass of %s (nothing floats): the rubble lies on it" % _h))
+
+# rims of rock on the tops over the closed zones (2026-12-22, the controller's tuning: the engine lets the player walk off any height, and
+# from the forest, once hito 1 is open, it walked down the north slope into the closed village's slope): a row of short rock walls just
+# inside the forest's north edge, 2 m over its floor (more than a jump), the descent of hito 4 carved through them at its pass (the rubble closes the cut)
+def rim_along(id_, c, r, inset, h, a0, a1, seg=5.0, note="", skip=None, skip_r=0.0):
+    out, pts = [], []
+    steps = max(2, int(math.pi * (r[0] + r[1]) * 0.5 * math.radians(a1 - a0) / seg))
+    for k in range(steps + 1):
+        a = math.radians(a0 + (a1 - a0) * k / steps)
+        pts.append((c[0] + (r[0] - inset) * math.cos(a), c[1] + (r[1] - inset) * math.sin(a)))
+    for k, (a, b) in enumerate(zip(pts, pts[1:])):
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        if skip and math.dist(mid, skip) < skip_r: continue   # (a pass's gorge: its own walls and the rubble close it)
+        half = (math.dist(a, b) / 2 + 0.4, 0.7)
+        out.append(rect("%s_%d" % (id_, k), (round(mid[0], 2), round(mid[1], 2)), (round(half[0], 2), half[1]), h,
+                        rot=round(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), 1), edge=0.6, corner=0.2, rough=0.2, note=note))
+    return out
+
+
+ZONES += rim_along("pretil_bosque", (-14, 129), (30, 16), 2.0, 17.0, 0, 180,
+                   note="the forest's north rim (2 m over it): the slope of the village (hito 4) below is not walked down to but by the descent")
+
+# ... and where the descent leaves the forest at the forest's own height (its pass), two walls along its south edge from the rubble on
+# (clear of its carve: a shoulder of 0.25 m by the pass, 1.4 m from 9 m on) and one back to the rim, so the descent is reached only past the rubble
+def wall(id_, a, b, h, note=""):
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    return rect(id_, (round(mid[0], 2), round(mid[1], 2)), (round(math.dist(a, b) / 2 + 0.3, 2), 0.7), h,
+                rot=round(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), 1), edge=0.6, corner=0.2, rough=0.2, note=note)
+
+
+def _along(o, d, n, s_, off):
+    return (o[0] + d[0] * s_ + n[0] * off, o[1] + d[1] * s_ + n[1] * off)
+
+
+_o = (-6.5, 143.7)
+_d = (18 / math.hypot(18, 3.5), 3.5 / math.hypot(18, 3.5))
+_n = (_d[1], -_d[0])
+ZONES += [
+    wall("pretil_bajada_0", _along(_o, _d, _n, 0.0, 2.75), _along(_o, _d, _n, 7.0, 2.75), 17.0, note="the descent's wall by the rubble"),
+    wall("pretil_bajada_1", _along(_o, _d, _n, 6.5, 3.9), _along(_o, _d, _n, 17.0, 3.9), 17.0, note="the descent's wall"),
+    wall("pretil_bajada_2", _along(_o, _d, _n, 17.0, 3.9), (11.5, 135.0), 17.0, note="the descent's wall back to the forest's rim"),
+    wall("pretil_bajada_3", _along(_o, _d, _n, 0.0, -2.75), _along(_o, _d, _n, -6.5, -2.75), 17.0, note="the wall north of the descent's start (no drop to the slope)"),
+    wall("pretil_bajada_4", _along(_o, _d, _n, -6.5, -2.75), (-13.5, 142.5), 17.0, note="the wall north of the descent's start back to the forest's rim"),
+    # the ground at the forest's height runs on past its east tip, between it and the monte, to over the slope: a wall across it
+    wall("pretil_monte", (13.3, 129.5), (24.5, 137.5), 17.0, note="the wall from the forest's rim to the monte: no way round the forest's east tip down to the slope"),
+]
+# the upland over the vega (10 m) looks down its 6 m north wall: a wall along its top, from the sea to the ridge (the vega opens with F2)
+ZONES += [wall("pretil_vega", (-72.0, 56.2), (-32.5, 56.2), 12.0, note="the wall along the top of the vega's north cliff: it is not walked down to before the house's F2")]
 
 CAVES = [
     {"id": "bocamina", "at": [40.0, 121.6], "height": 12.0, "facing": -90, "opens": "house4", "resource": "ore",

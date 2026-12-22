@@ -1,6 +1,8 @@
 #include "IncrementalData.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <iterator>
 #include <fstream>
 #include <set>
 #include <nlohmann/json.hpp>
@@ -49,6 +51,35 @@ namespace GB::Incremental
 	}
 
 	std::string DefaultContentDir() { return GB_INCREMENTAL_CONTENT_DIR; }
+
+	std::string ControllerLine(const Hands::ControllerDef& c)
+	{
+		char line[192];
+		std::snprintf(line, sizeof line, "\"controller\": { \"stepHeight\": %.2f, \"jumpStepHeight\": %.2f, \"maxSlope\": %.2f, \"jumpSpeed\": %.2f }",
+			c.StepHeight, c.JumpStepHeight, c.MaxSlope, c.JumpSpeed);
+		return line;
+	}
+
+	std::string SaveControllerLine(const std::string& path, const Hands::ControllerDef& climb)
+	{
+		std::string text;
+		{
+			std::ifstream in(path, std::ios::binary);
+			if (!in) return "cannot read " + path;
+			text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+		}
+		const size_t key = text.find("\"controller\"");
+		const size_t open = key == std::string::npos ? key : text.find('{', key);
+		const size_t close = open == std::string::npos ? open : text.find('}', open);
+		if (close == std::string::npos) return path + " has no \"controller\": { ... } to rewrite";
+		const std::string line = ControllerLine(climb);
+		text.replace(key, close + 1 - key, line);
+		if (nlohmann::json::parse(text, nullptr, false).is_discarded()) return "the rewritten " + path + " would not be JSON; not saved";
+		std::ofstream out(path, std::ios::binary | std::ios::trunc);
+		if (!out) return "cannot write " + path;
+		out << text;
+		return out ? std::string() : "cannot write " + path;
+	}
 
 	float Zone::Inside(glm::vec2 p) const
 	{
@@ -377,6 +408,13 @@ namespace GB::Incremental
 				h.RunSpeed = j.value("runSpeed", 6.2f);
 				h.CarrySpeed = j.value("carrySpeed", 3.2f);
 				h.FallSeconds = j.value("fallSeconds", 1.3f);
+				if (const auto cj = j.find("controller"); cj != j.end() && cj->is_object())
+				{
+					h.Controller.StepHeight = cj->value("stepHeight", h.Controller.StepHeight);
+					h.Controller.JumpStepHeight = cj->value("jumpStepHeight", h.Controller.JumpStepHeight);
+					h.Controller.MaxSlope = cj->value("maxSlope", h.Controller.MaxSlope);
+					h.Controller.JumpSpeed = cj->value("jumpSpeed", h.Controller.JumpSpeed);
+				}
 				if (const auto cj = j.find("chain"); cj != j.end() && cj->is_object())
 				{
 					h.ChainRadius = cj->value("radius", h.ChainRadius);
@@ -760,6 +798,9 @@ namespace GB::Incremental
 		const Hands& h = Hand;
 		if (h.HitSeconds <= 0.0f || h.CritMultiplier < 1.0f || h.Reach <= 0.0f || h.CarrySpeed <= 0.0f || h.WalkSpeed <= 0.0f || h.RunSpeed < h.WalkSpeed || h.FallSeconds < 0.0f)
 			return "hands.json: hitSeconds, reach and the speeds positive (running no slower than walking), critMultiplier at least 1";
+		if (const Hands::ControllerDef& c = h.Controller; c.StepHeight <= 0.0f || c.StepHeight > 1.0f || c.JumpStepHeight < c.StepHeight || c.JumpStepHeight > 2.0f
+			|| c.MaxSlope <= 0.0f || c.MaxSlope > 2.0f || c.JumpSpeed <= 0.0f || c.JumpSpeed > Hands::kMaxJumpSpeed)
+			return "hands.json: controller wants 0 < stepHeight <= 1, stepHeight <= jumpStepHeight <= 2, 0 < maxSlope <= 2 and 0 < jumpSpeed <= " + std::to_string(Hands::kMaxJumpSpeed).substr(0, 3);
 		if (!h.FindTool("hands")) return "hands.json: the bare hands are a tool (id 'hands')";
 		std::set<std::string> tools;
 		for (const Tool& t : h.Tools)

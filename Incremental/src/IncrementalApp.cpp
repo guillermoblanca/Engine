@@ -213,6 +213,7 @@ public:
 
 		// content
 		const std::string dir = options.GetValue("content", DefaultContentDir());
+		m_ContentDir = dir;
 		if (const std::string error = m_Content.Load(dir); !error.empty())
 		{
 			GB_CLIENT_ERROR("Incremental: the content of {} does not load: {}", dir, error);
@@ -250,6 +251,7 @@ public:
 		m_Fx.AddToScene(m_Scene);
 		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
 		ApplyState(options.GetValue("state"));
+		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		m_SeenOpened = m_Game.HitosOpened;
 		m_CoinsSeen = m_Game.Count("coin");
 		m_CoinsShown = m_CoinsSeen;
@@ -435,6 +437,7 @@ protected:
 			DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
+			if (m_Paused) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
@@ -1495,6 +1498,7 @@ private:
 	void BuildPlayer(const std::string& at)
 	{
 		m_World = GB::MakeTerrainCharacterWorld(*m_Ground.TerrainPtr);
+		if (m_Solo.empty()) CloseCliffCoasts(m_World, m_Content.Island);   // the sea is the edge where the coast is a cliff (Colliders.h)
 		for (const PlacedElement& p : m_Placed)
 			if (p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle * p.Scale });
 		m_StaticObstacles = m_World.Obstacles;
@@ -1505,7 +1509,7 @@ private:
 		m_Player.Config.WalkSpeed = 3.4f;
 		m_Player.Config.RunSpeed = 6.2f;
 		// the body, the wading and the stable-ground rules (Colliders.h PlayerBody: the test incremental_walk walks the same one)
-		PlayerBody(m_Player.Config, m_Solo.empty());
+		PlayerBody(m_Player.Config, m_Content.Hand.Controller, m_Solo.empty());
 		const IslandDesc& is = m_Content.Island;
 		glm::vec2 spawn{ is.SpawnX, is.SpawnY };
 		float yaw = is.SpawnYaw;
@@ -3341,6 +3345,71 @@ private:
 		m_LmbWasDown = lmb;
 	}
 
+	// The pause menu's climbing tuning (the director 2026-12-22: "ajustar la altura de verticalidad para las cuestas"): hands.json controller's
+	// step, jump step, slope and jump speed, live on the player's body; Save rewrites that line of hands.json (the rest of the file as it is),
+	// and the line is shown to copy by hand.
+	void DrawClimbTuning(float w, float h)
+	{
+		(void)h;
+		const float s = m_UiScale;
+		const float pw = 280.0f * s, ph = 350.0f * s, pad = 14.0f * s;
+		ImGui::SetNextWindowPos({ w - pw - pad, pad });   // the right edge: clear of "Paused", the goal, the steps and the tool bar
+		ImGui::SetNextWindowSize({ pw, ph });
+		ImGui::Begin("##climb", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings);
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		const ImVec2 p0 = ImGui::GetWindowPos();
+		dl->AddRectFilled(p0, { p0.x + pw, p0.y + ph }, Rgba(20, 28, 36, 225), 10.0f * s);
+		ImGui::PushTextWrapPos(pw - pad);
+		ImGui::SetCursorPos({ pad, pad });
+		ImGui::TextUnformatted(m_Lang.Text("Climbing (hands.json controller)").c_str());
+		Hands::ControllerDef& c = m_Content.Hand.Controller;
+		bool changed = false;
+		auto slider = [&](const char* label, const char* id, float* v, float lo, float hi, const char* format)
+		{
+			ImGui::SetCursorPosX(pad);
+			ImGui::TextDisabled("%s", m_Lang.Text(label).c_str());
+			ImGui::SetCursorPosX(pad);
+			ImGui::PushItemWidth(pw - 2.0f * pad);
+			changed |= ImGui::SliderFloat(id, v, lo, hi, format);
+			ImGui::PopItemWidth();
+		};
+		slider("Step (m)", "##step", &c.StepHeight, 0.1f, 1.0f, "%.2f");
+		slider("Jump step (m)", "##jumpstep", &c.JumpStepHeight, 0.1f, 2.0f, "%.2f");
+		const std::string slopeFormat = "%.2f (" + std::to_string(static_cast<int>(std::lround(glm::degrees(std::atan(c.MaxSlope))))) + m_Lang.Text(" degrees") + ")";
+		slider("Slope (rise / run)", "##slope", &c.MaxSlope, 0.3f, 2.0f, slopeFormat.c_str());
+		slider("Jump speed (m/s)", "##jumpspeed", &c.JumpSpeed, 3.0f, Hands::kMaxJumpSpeed, "%.2f");
+		c.JumpStepHeight = std::max(c.JumpStepHeight, c.StepHeight);
+		if (changed)
+		{
+			PlayerBody(m_Player.Config, c, m_Solo.empty());
+			m_ClimbSaved.clear();
+		}
+		// what the jump reaches: the feet's rise and 0.3 m more (CharacterController), capped by the jump step
+		const float rise = c.JumpSpeed * c.JumpSpeed / (2.0f * m_Player.Config.Gravity);
+		ImGui::SetCursorPosX(pad);
+		// (two short lines, not wrapped: the wrap splits a number at its decimal comma)
+		ImGui::TextUnformatted(m_Lang.Text("The jump lifts the feet {0} m", m_Lang.Num(rise, 2)).c_str());
+		ImGui::SetCursorPosX(pad);
+		ImGui::TextUnformatted(m_Lang.Text("and gets onto {0} m", m_Lang.Num(std::min(rise + 0.3f, c.JumpStepHeight), 2)).c_str());
+		ImGui::SetCursorPosX(pad);
+		ImGui::TextWrapped("%s", ControllerLine(c).c_str());
+		ImGui::SetCursorPosX(pad);
+		if (ImGui::Button(m_Lang.Text("Save to hands.json").c_str(), { pw - 2.0f * pad, 30.0f * s }))
+		{
+			const std::string error = SaveControllerLine(m_ContentDir + "/hands.json", c);
+			m_ClimbSaved = error.empty() ? m_Lang.Text("Saved") : error;
+			if (error.empty()) GB_CLIENT_INFO("Incremental: saved {} in {}/hands.json", ControllerLine(c), m_ContentDir);
+			else GB_CLIENT_ERROR("Incremental: {}", error);
+		}
+		if (!m_ClimbSaved.empty())
+		{
+			ImGui::SetCursorPosX(pad);
+			ImGui::TextWrapped("%s", m_ClimbSaved.c_str());
+		}
+		ImGui::PopTextWrapPos();
+		ImGui::End();
+	}
+
 	// The mill's menu (plan-bucle-base A4): one row per thing the built stations make; +1, +5 and all go into its queue.
 	void DrawCraftMenu(float w, float h)
 	{
@@ -3845,6 +3914,8 @@ private:
 	}
 
 	Content m_Content;
+	std::string m_ContentDir;              // where the content was read (the pause menu saves the controller line there)
+	std::string m_ClimbSaved;              // the pause menu's last save: "Saved" or what went wrong
 	GB::Editor::Lang m_Lang;
 	std::unique_ptr<GB::Renderer> m_Renderer;
 	GB::Scene m_Scene;

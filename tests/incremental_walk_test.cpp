@@ -3,7 +3,10 @@
 // through). With every goal built and every hito open (the most solids, no rubble), the engine's controller with the game's body (Colliders.h
 // PlayerBody) and the game's solids (CollectWorldSolids):
 //   - walks every path of island.json from end to end, both ways, and gets to the other end;
-//   - pushes against ten cliffs of the terraces, straight on foot, jumping, and slanted, and never gets up them (nor trembles at the wall);
+//   - pushes against ten cliffs of the terraces, straight on foot, jumping, and slanted, and never gets up them (nor trembles at the wall):
+//     at most one jump's step (hands.json controller jumpStepHeight) over the foot of the cliff, never hop by hop;
+//   - on a ledge of its own (a ground step): walks up 0.5 m, jumps up 1.0 m (running and from against the wall) and lands on top, and
+//     never gets up 1.5 m; the rubble of the closed passes and the closed caves' mouths are not jumped over;
 //   - bumps into the house's walls, the automatons' station, the sawmill's stall and a chute's trestles without going through, goes in by
 //     the house's door to the bed, and walks under the plank chute where it bridges a path;
 //   - the house's built phase replaces the collision of the one before; every shape of colliders.json lies inside its element's footprint.
@@ -51,7 +54,7 @@ namespace
 		float worst = 0.0f;
 		for (const GB::SolidObstacle& s : w.Solids)
 		{
-			if (!(s.Top > feet + c.StepHeight && s.Bottom < feet + c.BodyHeight)) continue;
+			if (!(s.Top > feet + (c.SolidStepHeight >= 0.0f ? c.SolidStepHeight : c.StepHeight) && s.Bottom < feet + c.BodyHeight)) continue;
 			float d = 0.0f;
 			if (s.Round) d = glm::distance(p, s.Center) - s.HalfSize.x;
 			else
@@ -154,14 +157,13 @@ namespace
 	}
 
 	// pushes from `from` toward `toward` for `seconds`; the worst penetration, the highest the feet got and where it ended
-	struct Push { glm::vec2 End{ 0.0f }; float Penetration = 0.0f, Highest = -1e9f, Tremble = 0.0f, Closest = 1e9f; };
+	struct Push { glm::vec2 End{ 0.0f }; float Penetration = 0.0f, Highest = -1e9f, Tremble = 0.0f, Closest = 1e9f, Stable = -1e9f; };
 	Push PushToward(GB::CharacterController& pc, const GB::CharacterWorld& w, glm::vec2 from, glm::vec2 toward, float seconds, bool jump = false, bool run = false,
 		glm::vec2 watch = glm::vec2(1e9f))
 	{
 		Push r;
 		pc.SetPosition(w, from.x, from.y, 0.0f);
-		glm::vec2 last(0.0f), first(0.0f);
-		float travelled = 0.0f;
+		glm::vec2 last(0.0f), heading(0.0f);
 		bool started = false;
 		int frame = 0;
 		for (float t = 0.0f; t < seconds; t += kDt, ++frame)
@@ -171,17 +173,21 @@ namespace
 			const glm::vec3 p = pc.GetPosition();
 			r.Penetration = std::max(r.Penetration, Penetration(w, { p.x, p.z }, p.y, pc.Config));
 			r.Highest = std::max(r.Highest, w.GroundHeight(p.x, p.z));
+			r.Stable = std::max(r.Stable, pc.GetStableGround());
 			r.Closest = std::min(r.Closest, glm::distance(glm::vec2(p.x, p.z), watch));
 			if (t > seconds - 1.0f)
 			{
 				const glm::vec2 q(p.x, p.z);
-				if (!started) { first = last = q; started = true; }
-				travelled += glm::distance(q, last);
+				if (!started) { last = q; started = true; }
+				// back and forth over the last second: each frame's move back against the way the last move went (a slide along a wall,
+				// even round its curve, goes on the same way; a tremble turns back)
+				const glm::vec2 d = q - last;
+				if (glm::length(heading) > 0.5f) r.Tremble += std::max(0.0f, -glm::dot(d, heading));
+				if (glm::length(d) > 1e-4f) heading = glm::normalize(d);
 				last = q;
 			}
 		}
 		r.End = { pc.GetPosition().x, pc.GetPosition().z };
-		r.Tremble = travelled - glm::distance(last, first);   // back and forth over the last second (a slow slide along the wall is not trembling)
 		return r;
 	}
 }
@@ -287,6 +293,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 	for (HitoInstance& h : g.Hitos) h.Paid = h.Open = true;
 	for (PostInstance& p : g.Posts) p.Built = true;
 	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
+	CloseCliffCoasts(world, is);
 	world.Solids = solidsOf(g);
 	{
 		const GB::Heightmap& hm = island.TerrainPtr->GetHeightmap();
@@ -294,7 +301,10 @@ int GBTest_incremental_walk(int argc, char** argv)
 		world.BoundsMax = hm.GetMax() - glm::vec2(2.0f);
 	}
 	GB::CharacterController pc;
-	PlayerBody(pc.Config);
+	PlayerBody(pc.Config, content.Hand.Controller);
+	const Hands::ControllerDef& climb = content.Hand.Controller;
+	std::printf("controller (hands.json): step %.2f m, jump step %.2f m, max slope %.2f (%.0f degrees), jump speed %.2f m/s (feet up %.2f m)\n", climb.StepHeight,
+		climb.JumpStepHeight, climb.MaxSlope, glm::degrees(std::atan(climb.MaxSlope)), climb.JumpSpeed, climb.JumpSpeed * climb.JumpSpeed / (2.0f * pc.Config.Gravity));
 	pc.Config.WalkSpeed = 4.6f;
 	pc.Config.RunSpeed = 7.6f;
 	std::printf("world: %zu solids\n", world.Solids.size());
@@ -340,7 +350,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 		auto dry = [&](glm::vec2 p) { const float lv = island.TerrainPtr->GetWaterLevelAt(p.x, p.y); return lv <= -1e8f || lv - ground(p.x, p.y) < 0.2f; };
 		for (const Zone& z : is.Zones)
 		{
-			if (!z.Rect || z.Id.rfind("rellano", 0) == 0) continue;
+			if (!z.Rect || z.Id.rfind("rellano", 0) == 0 || z.Id.rfind("pretil", 0) == 0) continue;   // (the walls on the tops: incremental_data walks them)
 			const float rot = glm::radians(z.Rotation);
 			const glm::vec2 ux(std::cos(rot), std::sin(rot)), uy(-std::sin(rot), std::cos(rot));
 			for (int side = 0; side < 4; ++side)
@@ -366,7 +376,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 				}
 		}
 		int held = 0, slid = 0, steady = 0;
-		const size_t tried = std::min<size_t>(cliffs.size(), 12);
+		const size_t tried = cliffs.size();
 		for (size_t k = 0; k < tried; ++k)
 		{
 			const Cliff& c = cliffs[k];
@@ -377,18 +387,104 @@ int GBTest_incremental_walk(int argc, char** argv)
 			const Push jump = PushToward(pc, world, c.Low, c.High + into, 6.0f, true, true);
 			const Push slant = PushToward(pc, world, c.Low, c.High + into + side, 4.0f);
 			const float top = std::max(std::max(walk.Highest, run.Highest), std::max(jump.Highest, slant.Highest));
-			const bool ok = top < high - 0.5f && top < low + 0.6f * (high - low);
+			// never on top; the highest ground stood on (the controller's stable ground: the foot of the cliff, never a step up its face) out of
+			// a jump's reach of the top, and nothing reached more than a jump's step over it (no height won hop by hop: a cliff of 1.7 m is
+			// jumped a metre up its face, not climbed)
+			const float stood = std::max(std::max(walk.Stable, run.Stable), std::max(jump.Stable, slant.Stable));
+			const bool ok = top < high - 0.3f && stood + climb.JumpStepHeight < high - 0.1f && top <= stood + climb.JumpStepHeight + 0.05f;
 			held += ok;
 			slid += glm::distance(slant.End, c.Low) > 1.0f;
 			steady += walk.Tremble < 0.03f && run.Tremble < 0.03f;
-			std::printf("  cliff %-9s rise %.1f m (%.1f -> %.1f): highest ground reached %.2f (walk %.2f, run %.2f, jump %.2f, slant %.2f); slant moved %.1f m; tremble %.3f m\n",
-				c.Zone.c_str(), c.Rise, low, high, top, walk.Highest, run.Highest, jump.Highest, slant.Highest, glm::distance(slant.End, c.Low), std::max(walk.Tremble, run.Tremble));
+			std::printf("  cliff %-9s rise %.1f m (%.1f -> %.1f): highest ground reached %.2f (walk %.2f, run %.2f, jump %.2f, slant %.2f), stood on %.2f; slant moved %.1f m; tremble %.3f / %.3f m\n",
+				c.Zone.c_str(), c.Rise, low, high, top, walk.Highest, run.Highest, jump.Highest, slant.Highest, stood, glm::distance(slant.End, c.Low), walk.Tremble, run.Tremble);
 		}
 		std::printf("cliffs: %zu found, %zu pushed against; %d not climbed, %d slid along slanted, %d steady at the wall\n", cliffs.size(), tried, held, slid, steady);
+		for (const Cliff& c : cliffs)
+			if (c.Rise <= climb.JumpStepHeight + 0.3f) std::printf("  note: cliff %s rises only %.1f m, within a jump\n", c.Zone.c_str(), c.Rise);
 		Expect(tried >= 10, "ten cliffs of the terraces to push against");
 		Expect(held == static_cast<int>(tried), "no cliff of a terrace is climbed, walking, running, jumping or slanted");
 		Expect(slid >= static_cast<int>(tried) * 7 / 10, "pushed slanted against a cliff, the player slides along it");
 		Expect(steady == static_cast<int>(tried), "pushed against a cliff, the player stands still (no trembling)");
+	}
+
+	// ---- ledges of its own: a ground step across half a metre (a heightmap cell), walked and jumped at, straight on
+	{
+		auto ledge = [&](float rise)
+		{
+			GB::CharacterWorld w;
+			w.GroundHeight = [rise](float x, float) { return rise * std::clamp(x / 0.5f, 0.0f, 1.0f); };
+			w.BoundsMin = glm::vec2(-50.0f);
+			w.BoundsMax = glm::vec2(50.0f);
+			return w;
+		};
+		struct Try { float Rise; bool Jump, Run; float From; bool Up; const char* What; };
+		const Try tries[] = {
+			{ 0.5f, false, false, -3.0f, true, "a step of 0.5 m is walked up" },
+			{ 0.5f, false, true, -3.0f, true, "a step of 0.5 m is run up" },
+			{ 1.0f, false, true, -3.0f, false, "a ledge of 1.0 m is not walked up" },
+			{ 1.0f, true, true, -3.0f, true, "a ledge of 1.0 m is jumped up running" },
+			{ 1.0f, true, false, -3.0f, true, "a ledge of 1.0 m is jumped up walking" },
+			{ 1.0f, true, false, -0.35f, true, "a ledge of 1.0 m is jumped up from against it" },
+			{ 1.5f, true, true, -3.0f, false, "a ledge of 1.5 m is not jumped up" },
+			{ 1.5f, true, false, -0.35f, false, "a ledge of 1.5 m is not jumped up from against it" },
+		};
+		for (const Try& t : tries)
+		{
+			const GB::CharacterWorld w = ledge(t.Rise);
+			const Push r = PushToward(pc, w, { t.From, 0.0f }, { 6.0f, 0.0f }, 5.0f, t.Jump, t.Run);
+			const bool up = r.End.x > 1.0f && r.Stable > t.Rise - 0.01f;   // past the edge, standing on top
+			std::printf("  ledge %.1f m, %s%s from %.2f m: %s (ended at x %.2f, highest ground %.2f, highest stood on %.2f)\n", t.Rise, t.Jump ? "jumping " : "", t.Run ? "running" : "walking",
+				t.From, up ? "on top" : "below", r.End.x, r.Highest, r.Stable);
+			Expect(up == t.Up && (t.Up || r.Highest <= climb.JumpStepHeight + 0.05f), t.What);
+		}
+	}
+
+	// ---- the closed passes' rubble and the closed caves' mouths: with nothing bought, jumped at running from four sides, never got over
+	{
+		Game closed;
+		closed.Start(content, placements);
+		GB::CharacterWorld shut = world;
+		shut.Solids = solidsOf(closed);
+		std::vector<std::pair<std::string, glm::vec2>> gates;
+		for (const Feature& f : is.Passes) gates.push_back({ "pass " + f.Id, PlanToWorld(f.At) });
+		for (const Feature& f : is.Caves) gates.push_back({ "cave " + f.Opens, PlanToWorld(f.At) });
+		int tried = 0, held = 0;
+		for (const auto& [what, at] : gates)
+		{
+			const GB::SolidObstacle* s = NearestSolid(shut, at);
+			if (!s || glm::distance(s->Center, at) > 1.0f) { std::printf("  %s: no solid on it\n", what.c_str()); continue; }
+			const float top = s->Top - ground(s->Center.x, s->Center.y), reach = std::max(s->HalfSize.x, s->HalfSize.y);
+			float worst = 0.0f;   // how far the body got into the heap's outline, at any height (0: never; a box's corner lets in a few cm)
+			int approaches = 0;
+			for (int k = 0; k < 4; ++k)
+			{
+				const float a = 1.5707963f * static_cast<float>(k) + 0.4f;
+				const glm::vec2 dir(std::cos(a), std::sin(a)), from = s->Center - dir * (reach + 3.0f);
+				// (from the pass's floor: a start higher than a jump over it is on the gorge's walls, which the player does not get onto; the
+				// walks of incremental_data check those)
+				if (ground(from.x, from.y) > ground(s->Center.x, s->Center.y) + climb.JumpStepHeight) continue;
+				pc.SetPosition(shut, from.x, from.y, 0.0f);
+				for (int frame = 0; frame < 180; ++frame)
+				{
+					const glm::vec2 here(pc.GetPosition().x, pc.GetPosition().z);
+					StepToward(pc, shut, s->Center + dir * 3.0f - here, true, (frame / 10) % 2 == 0);
+					GB::SolidObstacle tall = *s;
+					tall.Bottom = -1e9f;
+					tall.Top = 1e9f;
+					GB::CharacterWorld only;
+					only.Solids = { tall };
+					worst = std::max(worst, Penetration(only, { pc.GetPosition().x, pc.GetPosition().z }, 0.0f, pc.Config));
+				}
+				++approaches;
+			}
+			++tried;
+			const bool ok = approaches >= 2 && worst < 0.1f;   // (a few cm: the body rubbing a corner of the box)
+			held += ok;
+			std::printf("  %s: %s %.2f m over the ground, %.2f m across; jumped at from %d sides, at most %.3f m into it: %s\n", what.c_str(), s->Round ? "a circle" : "a box", top,
+				2.0f * reach, approaches, worst, ok ? "held" : "JUMPED OVER");
+		}
+		std::printf("gates: %d of %d closed passes and caves not jumped over\n", held, tried);
+		Expect(tried > 0 && held == tried, "the closed passes' rubble and the closed caves' mouths are not jumped over");
 	}
 
 	// ---- the solids

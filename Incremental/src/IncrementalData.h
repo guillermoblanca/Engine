@@ -321,6 +321,14 @@ namespace GB::Incremental
 		FlumeDef Flume;
 		float ChainRadius = 4.5f, ChainChance = 0.0f;   // Tala en cadena (a base mechanic): how far the neighbour may stand, and the chance
 		float WalkSpeed = 3.4f, RunSpeed = 6.2f, CarrySpeed = 3.2f;   // m/s; carrying a log, running is no faster
+		// the first-person controller's climbing (hands.json controller; the director 2026-12-22: small slopes and jumps climbed, the
+		// terraces' cliffs not): StepHeight walked up, JumpStepHeight jumped up (over the last ground stood on), MaxSlope (rise over run)
+		// walked up, JumpSpeed at take-off (m/s; with gravity 12 the feet rise JumpSpeed^2 / 24 m, and a ledge is reached 0.3 m over them)
+		struct ControllerDef { float StepHeight = 0.5f, JumpStepHeight = 1.0f, MaxSlope = 1.1f, JumpSpeed = 4.2f; };
+		// the fastest take-off hands.json and the pause menu's slider allow: at 6.5 m/s the rubble of a closed pass is jumped over (measured
+		// with test incremental_walk, 2026-12-22; 6.0 still held)
+		static constexpr float kMaxJumpSpeed = 5.5f;
+		ControllerDef Controller;
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;
 		float PlantScale = 0.7f;   // a tree grown back: its size
@@ -399,4 +407,10 @@ namespace GB::Incremental
 
 	// The default content folder (the repo's assets/data/incremental, set by CMake).
 	std::string DefaultContentDir();
+
+	// hands.json's controller line as it is written there: "controller": { "stepHeight": 0.5, ... } (two decimals)
+	std::string ControllerLine(const Hands::ControllerDef& climb);
+	// Rewrites only that line's object in the hands.json at `path` (the rest of the file as it is, its order and its notes kept), for the pause
+	// menu's tuning. Returns what is wrong ("" = saved).
+	std::string SaveControllerLine(const std::string& path, const Hands::ControllerDef& climb);
 }

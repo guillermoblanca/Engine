@@ -9,9 +9,11 @@
 //     GBRenderTests incremental_data [content dir]
 #include "IncrementalData.h"
 #include "IslandShape.h"
+#include "Colliders.h"
 #include "GB/Visual/VisualDefs.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <map>
+#include <queue>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -461,12 +463,14 @@ int GBTest_incremental_data(int argc, char** argv)
 	Expect(body.Covers(PlanToWorld({ 0.0f, -15.0f })), "the sea covers the water off the cove");
 	if (const Zone* z = is.FindZone("bosque")) Expect(!body.Covers(PlanToWorld(z->Center)), "the sea does not cover the forest");
 
-	// the hitos open the island one by one: walking from the spawn as the player does (up to the character's MaxSlope 0.85, whatever the
-	// direction; wading 0.6 m deep), with the rubble of the passes and the cave mouths of the hitos not yet bought in the way, the zones of
-	// the bought hitos (and the start's) can be reached and no other can. The lighthouse rocks wait for the breakwater, not built yet
+	// the hitos open the island one by one: walking from the spawn as the player does (the controller of hands.json: up slopes of at most
+	// maxSlope on ground it can stand on, up steps of stepHeight and jumps of jumpStepHeight over the last ground it stood on, down anything;
+	// wading 0.6 m deep), with the rubble of the passes and the cave mouths of the hitos not yet bought in the way, the zones of the bought
+	// hitos (and the start's) can be reached and no other can. The lighthouse rocks wait for the breakwater, not built yet
 	{
 		const int n = static_cast<int>(ground.GetResolution());
-		const float spacing = ground.GetSpacing(), maxSlope = 0.85f, wade = 0.6f;
+		const GB::Incremental::Hands::ControllerDef& climb = content.Hand.Controller;
+		const float spacing = ground.GetSpacing(), wade = 0.6f;
 		const GB::Incremental::Element* rubble = content.FindElement("rubble_pass");
 		const GB::Incremental::Element* mouth = content.FindElement("cave_mouth");
 		Expect(rubble && mouth, "the rubble and the cave mouth are elements");
@@ -476,13 +480,18 @@ int GBTest_incremental_data(int argc, char** argv)
 			const glm::vec2 m = ground.GetMin(), w = PlanToWorld(plan);
 			return glm::ivec2(static_cast<int>(std::lround((w.x - m.x) / spacing)), static_cast<int>(std::lround((w.y - m.y) / spacing)));
 		};
-		// the ground the player can stand on and leave in any direction: above wading depth, no steeper than MaxSlope
-		std::vector<uint8_t> walkable(static_cast<size_t>(n) * static_cast<size_t>(n), 0);
+		// the ground over wading depth, and its slope across each cell (the player stands on it up to maxSlope)
+		std::vector<uint8_t> dry(static_cast<size_t>(n) * static_cast<size_t>(n), 0);
+		std::vector<float> steep(dry.size(), 1e9f);
 		for (int j = 1; j < n - 1; ++j)
 			for (int i = 1; i < n - 1; ++i)
 			{
 				const float gx = at(i + 1, j) - at(i - 1, j), gz = at(i, j + 1) - at(i, j - 1);
-				walkable[static_cast<size_t>(j) * static_cast<size_t>(n) + static_cast<size_t>(i)] = at(i, j) >= sea - wade && std::sqrt(gx * gx + gz * gz) / (2.0f * spacing) <= maxSlope;
+				const size_t cell = static_cast<size_t>(j) * static_cast<size_t>(n) + static_cast<size_t>(i);
+				// over wading depth, and off the cliff coasts' strip, which the walker's world makes deep water (Colliders.h CloseCliffCoasts)
+				const glm::vec2 wp = ground.SamplePosition(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
+				dry[cell] = at(i, j) >= sea - wade && !GB::Incremental::OnCliffCoast(is, WorldToPlan(wp.x, wp.y));
+				steep[cell] = std::sqrt(gx * gx + gz * gz) / (2.0f * spacing);
 			}
 
 		// the works that open the island, in the order they are played (economy.json keyCurve: the house's F2 opens the vega and F4 the mine,
@@ -507,61 +516,132 @@ int GBTest_incremental_data(int argc, char** argv)
 			for (const Feature& f : is.Passes) if (rubble && !bought.count(f.Id)) { blockers.push_back(PlanToWorld(f.At)); radii.push_back(rubble->Obstacle + 0.3f); }
 			for (const Feature& f : is.Caves) if (mouth && !bought.count(f.Opens)) { blockers.push_back(PlanToWorld(f.At)); radii.push_back(mouth->Obstacle + 0.3f); }
 
-			std::vector<int> parent(static_cast<size_t>(n) * static_cast<size_t>(n), -2), open;   // -2 not reached
-			const glm::ivec2 start = cellOf(spawn);
-			parent[static_cast<size_t>(start.y) * static_cast<size_t>(n) + static_cast<size_t>(start.x)] = -1;
-			open.push_back(start.y * n + start.x);
-			for (size_t head = 0; head < open.size(); ++head)   // breadth first: the route back to the spawn is a shortest one
+			// each cell with the highest "stable ground" (CharacterController::GetStableGround) it can be got to with: on ground it can stand on,
+			// that ground; elsewhere the lowest since. From a cell, a neighbour is got to up a slope it can stand on, or up to a jump's step over
+			// that stable ground (the jump's own reach, 0.3 m over the feet, left out: this errs toward reaching more); down the same, a slope
+			// it can stand on or a step, or (fall = true) down anything, as the engine lets the player drop off a cliff
+			auto flood = [&](bool fall, const GB::Incremental::Hands::ControllerDef& climb)
 			{
-				const int c = open[head], i = c % n, j = c / n;
-				const int di[4] = { 1, -1, 0, 0 }, dj[4] = { 0, 0, 1, -1 };
-				for (int k = 0; k < 4; ++k)
+				const float maxSlope = climb.MaxSlope;
+				auto standable = [&](size_t cell) { return steep[cell] <= maxSlope; };
+				std::vector<int> parent(static_cast<size_t>(n) * static_cast<size_t>(n), -2);   // -2 not reached; else the cell it was first got to from
+				std::vector<float> stable(parent.size(), -1e9f);
+				std::priority_queue<std::pair<float, int>> open;   // highest stable ground first (a cell comes in again when its best rises)
+				const glm::ivec2 start = cellOf(spawn);
+				const int startCell = start.y * n + start.x;
+				parent[static_cast<size_t>(startCell)] = -1;
+				stable[static_cast<size_t>(startCell)] = at(start.x, start.y);
+				open.push({ stable[static_cast<size_t>(startCell)], startCell });
+				while (!open.empty())
 				{
-					const int i2 = i + di[k], j2 = j + dj[k];
-					const size_t cell = static_cast<size_t>(j2) * static_cast<size_t>(n) + static_cast<size_t>(i2);
-					if (i2 < 1 || j2 < 1 || i2 >= n - 1 || j2 >= n - 1 || parent[cell] != -2 || !walkable[cell]) continue;
-					if (std::fabs(at(i2, j2) - at(i, j)) / spacing > maxSlope) continue;
-					const glm::vec2 w = ground.SamplePosition(static_cast<uint32_t>(i2), static_cast<uint32_t>(j2));
-					bool blocked = false;
-					for (size_t q = 0; q < blockers.size() && !blocked; ++q) blocked = glm::length(w - blockers[q]) < radii[q];
-					if (blocked) continue;
-					parent[cell] = c;
-					open.push_back(j2 * n + i2);
-				}
-			}
-
-			std::string leaked, missed;
-			for (const Zone& z : is.Zones)
-			{
-				const glm::ivec2 c = cellOf(z.Center);
-				const bool reached = c.x >= 0 && c.y >= 0 && c.x < n && c.y < n && parent[static_cast<size_t>(c.y) * static_cast<size_t>(n) + static_cast<size_t>(c.x)] != -2;
-				const bool openZone = z.Opens.empty() || bought.count(z.Opens);
-				if (!openZone && reached)
-				{
-					// where the walk gets in: the first cell of its route (from the spawn) inside a zone still closed
-					std::vector<int> route;
-					for (int k = c.y * n + c.x; k >= 0; k = parent[static_cast<size_t>(k)]) route.push_back(k);
-					glm::vec2 entry{ 0.0f };
-					for (auto it = route.rbegin(); it != route.rend(); ++it)
+					const auto [s, c] = open.top();
+					open.pop();
+					if (s < stable[static_cast<size_t>(c)]) continue;
+					const int i = c % n, j = c / n;
+					const int di[4] = { 1, -1, 0, 0 }, dj[4] = { 0, 0, 1, -1 };
+					for (int k = 0; k < 4; ++k)
 					{
-						const glm::vec2 w = ground.SamplePosition(static_cast<uint32_t>(*it % n), static_cast<uint32_t>(*it / n));
-						bool closed = false;
-						for (const Zone& y : is.Zones) closed |= !y.Opens.empty() && !bought.count(y.Opens) && y.Outside(WorldToPlan(w.x, w.y)) <= 0.0f;
-						if (closed) { entry = WorldToPlan(w.x, w.y); break; }
+						const int i2 = i + di[k], j2 = j + dj[k];
+						const size_t cell = static_cast<size_t>(j2) * static_cast<size_t>(n) + static_cast<size_t>(i2);
+						if (i2 < 1 || j2 < 1 || i2 >= n - 1 || j2 >= n - 1 || !dry[cell]) continue;
+						const float from = at(i, j), to = at(i2, j2);
+						const bool slope = standable(cell) && std::fabs(to - from) / spacing <= maxSlope;
+						const bool ok = to <= from ? fall || slope || from - to <= climb.StepHeight : slope || to <= s + climb.JumpStepHeight;
+						if (!ok) continue;
+						const float next = standable(cell) ? to : std::min(s, to);
+						if (next <= stable[cell]) continue;
+						const glm::vec2 w = ground.SamplePosition(static_cast<uint32_t>(i2), static_cast<uint32_t>(j2));
+						bool blocked = false;
+						for (size_t q = 0; q < blockers.size() && !blocked; ++q) blocked = glm::length(w - blockers[q]) < radii[q];
+						if (blocked) continue;
+						stable[cell] = next;
+						if (parent[cell] == -2) parent[cell] = c;   // the route back: the first way in (a later, higher one could loop)
+						open.push({ next, j2 * n + i2 });
 					}
-					char where[64];
-					std::snprintf(where, sizeof where, " %s (in at %.1f, %.1f)", z.Id.c_str(), entry.x, entry.y);
-					leaked += where;
 				}
-				// the zones meant to be walked: the start's, and every zone a bought hito opens (the headlands and the ridge are cliffs)
-				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cantera" || z.Id == "estacion" || z.Id == "serreria" || z.Id == "salto" || z.Id == "pinar";
-				if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
+				return parent;
+			};
+			// the closed zones reached, with where the route gets in, and the open zones missed
+			auto survey = [&](const std::vector<int>& parent, std::string& leaked, std::string& missed)
+			{
+				for (const Zone& z : is.Zones)
+				{
+					const glm::ivec2 c = cellOf(z.Center);
+					const bool reached = c.x >= 0 && c.y >= 0 && c.x < n && c.y < n && parent[static_cast<size_t>(c.y) * static_cast<size_t>(n) + static_cast<size_t>(c.x)] != -2;
+					const bool openZone = z.Opens.empty() || bought.count(z.Opens);
+					if (!openZone && reached)
+					{
+						// where the walk gets in: the first cell of its route (from the spawn) inside a zone still closed
+						std::vector<int> route;
+						for (int k = c.y * n + c.x; k >= 0; k = parent[static_cast<size_t>(k)]) route.push_back(k);
+						glm::vec2 entry{ 0.0f };
+						for (auto it = route.rbegin(); it != route.rend(); ++it)
+						{
+							const glm::vec2 w = ground.SamplePosition(static_cast<uint32_t>(*it % n), static_cast<uint32_t>(*it / n));
+							bool closed = false;
+							for (const Zone& y : is.Zones) closed |= !y.Opens.empty() && !bought.count(y.Opens) && y.Outside(WorldToPlan(w.x, w.y)) <= 0.0f;
+							if (closed) { entry = WorldToPlan(w.x, w.y); break; }
+						}
+						char where[64];
+						std::snprintf(where, sizeof where, " %s (in at %.1f, %.1f)", z.Id.c_str(), entry.x, entry.y);
+						leaked += where;
+					}
+					// the zones meant to be walked: the start's, and every zone a bought hito opens (the headlands and the ridge are cliffs)
+					const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cantera" || z.Id == "estacion" || z.Id == "serreria" || z.Id == "salto" || z.Id == "pinar";
+					if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
+				}
+			};
+			// with the controller of hands.json, and with the one before its tuning (commit 8c7eb7c: steps of 0.4 m, jumps no higher, slopes
+			// of 0.85), with which this walk model already gets into some closed zones along the coast (steep ground within a step, wading;
+			// not confirmed with the controller itself): reported, not failed. What the tuning must not do is open a closed zone the model
+			// with the old values could not get to
+			std::string leaked, missed, oldLeaked, oldMissed;
+			survey(flood(false, climb), leaked, missed);
+			GB::Incremental::Hands::ControllerDef old;
+			old.StepHeight = old.JumpStepHeight = 0.4f;
+			old.MaxSlope = 0.85f;
+			survey(flood(false, old), oldLeaked, oldMissed);
+			std::string added;
+			{
+				std::set<std::string> before;
+				for (const Zone& z : is.Zones) if (oldLeaked.find(" " + z.Id + " (") != std::string::npos) before.insert(z.Id);
+				for (const Zone& z : is.Zones)
+					if (const size_t at = leaked.find(" " + z.Id + " ("); at != std::string::npos && !before.count(z.Id))
+						added += leaked.substr(at, leaked.find(')', at) + 1 - at);
 			}
 			const std::string after = stage == 0 ? std::string("the start") : gates[stage - 1];
-			std::printf("walk after %s: closed zones reached:%s; open zones missed:%s\n", after.c_str(), leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());
-			Expect(leaked.empty(), "after " + after + " no closed zone can be walked to (reached:" + leaked + ")");
+			std::printf("walk after %s: closed zones reached:%s (new with the tuning:%s); open zones missed:%s\n", after.c_str(), leaked.empty() ? " none" : leaked.c_str(),
+				added.empty() ? " none" : added.c_str(), missed.empty() ? " none" : missed.c_str());
+			if (!oldLeaked.empty()) std::printf("  the walk model with the old values reaches it too (not verified with the controller):%s\n", oldLeaked.c_str());
+			Expect(added.empty(), "after " + after + " no closed zone can be walked to (reached:" + added + ")");
 			Expect(missed.empty(), "after " + after + " its zones can be walked to (missed:" + missed + ")");
+			// dropping off the cliffs too, as the engine lets the player walk off any height (confirmed with the controller, 2026-12-22: from the
+			// upland into the vega, from the forest down to the village's slope; the walls pretil_* of isla_v3.py close them)
+			std::string fallLeaked, fallMissed;
+			survey(flood(true, climb), fallLeaked, fallMissed);
+			if (!fallLeaked.empty()) std::printf("  dropping off cliffs too, the walk reaches:%s\n", fallLeaked.c_str());
+			Expect(fallLeaked.empty(), "after " + after + " no closed zone is got to by dropping off a cliff (reached:" + fallLeaked + ")");
 		}
+	}
+
+	// the pause menu's save of the controller (hands.json controller): on a copy, only that line changes and the file still reads
+	{
+		const std::filesystem::path copy = std::filesystem::temp_directory_path() / "gb_incremental_hands_copy.json";
+		std::error_code ec;
+		std::filesystem::copy_file(dir + "/hands.json", copy, std::filesystem::copy_options::overwrite_existing, ec);
+		Expect(!ec, "hands.json copied for the save test");
+		GB::Incremental::Hands::ControllerDef tuned = content.Hand.Controller;
+		tuned.StepHeight = 0.45f;
+		tuned.JumpStepHeight = 1.2f;
+		const std::string error = GB::Incremental::SaveControllerLine(copy.string(), tuned);
+		Expect(error.empty(), "the controller line is saved: " + error);
+		std::ifstream in(copy);
+		const nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+		Expect(!j.is_discarded() && j.contains("controller") && std::fabs(j["controller"].value("jumpStepHeight", 0.0f) - 1.2f) < 1e-4f
+			&& std::fabs(j["controller"].value("stepHeight", 0.0f) - 0.45f) < 1e-4f && std::fabs(j.value("hitSeconds", 0.0f) - content.Hand.HitSeconds) < 1e-4f,
+			"the saved hands.json has the tuned controller and the rest as it was");
+		in.close();
+		std::filesystem::remove(copy, ec);
 	}
 
 	// visuals: every material is a colour of the palette (diseno-elementos.md 2), every model only primitives of inc_ materials

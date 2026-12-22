@@ -38,7 +38,7 @@ namespace GB
 		// Whether a solid stands in the body of a character whose feet are at `feet` (SolidObstacle).
 		bool InBody(const SolidObstacle& s, float feet, const CharacterConfig& c)
 		{
-			return s.Top > feet + c.StepHeight && s.Bottom < feet + c.BodyHeight;
+			return s.Top > feet + (c.SolidStepHeight >= 0.0f ? c.SolidStepHeight : c.StepHeight) && s.Bottom < feet + c.BodyHeight;
 		}
 
 		// Pushes the circle of radius r at `p` out of the solid; true when it went in by more than a millimetre.
@@ -304,7 +304,8 @@ namespace GB
 		const CharacterConfig& c = Config;
 		const glm::vec2 from(m_Position.x, m_Position.z);
 		const float feet = m_Position.y;
-		const float climbTo = m_StableGround + c.StepHeight;   // the highest ground a step (or a jump) may reach without standable ground
+		const float climbTo = m_StableGround + c.StepHeight;   // the highest ground a step may reach without standable ground
+		const float jumpTo = m_StableGround + std::max(c.StepHeight, c.JumpStepHeight);   // ... and a jump
 		auto standable = [&](glm::vec2 p) { return glm::length(Gradient(world, p)) <= c.MaxSlope; };
 		// a short move a -> b over the terrain and the water
 		auto terrainOk = [&](glm::vec2 a, glm::vec2 b)
@@ -314,7 +315,7 @@ namespace GB
 			if (Depth(world, b.x, b.y) > std::max(c.MaxWadeDepth, Depth(world, a.x, a.y))) return false;
 			if (b.x < world.BoundsMin.x || b.y < world.BoundsMin.y || b.x > world.BoundsMax.x || b.y > world.BoundsMax.y) return false;
 			const float ga = Ground(world, a.x, a.y), gb = Ground(world, b.x, b.y);
-			if (m_Airborne) return gb <= std::min(feet + 0.3f, std::max(climbTo, ga));   // in the air: never onto ground higher than a step
+			if (m_Airborne) return gb <= std::min(feet + 0.3f, std::max(jumpTo, ga));    // in the air: never onto ground higher than a jump's step
 			if (gb <= ga + 1e-4f || gb <= climbTo) return true;                          // down, level, or a step
 			return (gb - ga) / dist <= c.MaxSlope && standable(b);
 		};
