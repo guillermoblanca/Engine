@@ -250,16 +250,10 @@ MODELS = {
         P("Fallen Beam", "cylinder", "inc_pine_bark", (HB + 1.0, 0.15, 0.6), (0.24, 4.2, 0.22), (0, 30, 84), sides=6),
         P("Straw Bed", "box", "inc_dry_grass", (HB - 2.4, 0.1, -1.8), (1.8, 0.2, 0.9)),
     ]),
-    "inc_house_walls_patched": M("F1: the broken walls built up again with boards to 2.6 m, a new door of blue boards.", [
-        P("Back Low", "box", "inc_limestone", (HB, 0.8, -3.0), (8.0, 1.6, 0.5)),
-        P("Back Boards", "box", "inc_wood", (HB, 2.1, -3.0), (8.0, 1.0, 0.14)),
-        P("Left Low", "box", "inc_limestone", (HB - 3.75, 0.8, 0.0), (0.5, 1.6, 6.5)),
-        P("Left Boards", "box", "inc_wood", (HB - 3.75, 2.1, 0.0), (0.14, 1.0, 6.5)),
-        P("Right Low", "box", "inc_limestone", (HB + 3.75, 0.8, 0.0), (0.5, 1.6, 6.5)),
-        P("Right Boards", "box", "inc_wood", (HB + 3.75, 2.1, 0.0), (0.14, 1.0, 6.5)),
-        P("Front Low", "box", "inc_limestone", (HB - 2.3, 1.3, 3.0), (3.4, 2.6, 0.5)),
-        P("Front Right", "box", "inc_wood", (HB + 2.6, 1.3, 3.0), (2.8, 2.6, 0.14)),
-        P("Door", "box", "inc_shutter", (HB + 0.65, 1.0, 3.1), (1.1, 2.0, 0.08)),
+    # F1 and F2's walls are Blender models (2026-12-22, models/inc_house_walls_*.py with inchouse.py): the same wall boxes and doorways as
+    # the primitives they replace (colliders.json copies them), dressed with blocks, whitewash in tones, a zocalo, quoins and an open door
+    "inc_house_walls_patched": M("F1 (Blender model): the broken walls built up again: limestone blocks in courses with old whitewash on the back and sides to 1.6 m and boards on top to 2.6 m, the front left of the door stone to 2.6 m with the bedroom window, a lintel beam, the new blue door open inward.", [
+        K("Walls", "inc_house_walls_patched", "inc_limestone"),
     ]),
     "inc_house_roof_planks": M("F1: a roof of planks on a ridge beam with loose tiles laid on it.", [
         P("Slope", "box", "inc_wood", (HB, 3.35, -1.75), (8.6, 0.12, 3.9), (-24, 0, 0)),
@@ -267,15 +261,8 @@ MODELS = {
         P("Ridge", "cylinder", "inc_pine_bark", (HB - 4.3, 4.15, 0.0), (0.2, 8.6, 0.2), (0, 0, -90), sides=6),
         P("Loose Tile", "box", "inc_terracotta", (HB, 3.3, 1.9), (0.5, 0.06, 0.4), (24, 0, 0), count=5, layout="scatter", radius=2.6),
     ]),
-    "inc_house_walls_stone": M("F2: whitewashed stone walls of 2.8 m, the door and two blue shutters.", [
-        P("Back", "box", "inc_lime", (HB, 1.4, -3.0), (8.0, 2.8, 0.5)),
-        P("Left", "box", "inc_lime", (HB - 3.75, 1.4, 0.0), (0.5, 2.8, 6.5)),
-        P("Right", "box", "inc_lime", (HB + 3.75, 1.4, 0.0), (0.5, 2.8, 6.5)),
-        P("Front", "box", "inc_lime", (HB - 1.95, 1.4, 3.0), (4.1, 2.8, 0.5)),
-        P("Front Right", "box", "inc_lime", (HB + 2.95, 1.4, 3.0), (2.1, 2.8, 0.5)),
-        P("Lintel", "box", "inc_limestone", (HB + 0.85, 2.45, 3.0), (1.3, 0.7, 0.55)),
-        P("Door", "box", "inc_shutter", (HB + 0.85, 1.05, 3.12), (1.1, 2.1, 0.08)),
-        P("Shutter", "box", "inc_shutter", (HB - 2.4, 1.6, 3.28), (0.9, 1.0, 0.06), count=2, layout="row", spacing=2.6),
+    "inc_house_walls_stone": M("F2 (Blender model): whitewashed stone walls of 2.8 m in several tones of lime, a zocalo of limestone blocks, quoins, a limestone doorway with the double blue door open inward, the kitchen window shuttered and the bedroom window bare (for furn_shutters), a floor of terracotta tiles inside.", [
+        K("Walls", "inc_house_walls_stone", "inc_lime"),
     ]),
     "inc_house_roof_tiles": M("F2: a roof of barrel tiles over the stone walls.", [
         P("Slope", "box", "inc_terracotta", (HB, 3.6, -1.75), (8.8, 0.16, 3.95), (-24, 0, 0)),

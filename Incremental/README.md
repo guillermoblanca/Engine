@@ -149,7 +149,7 @@ pisable, y solo pisa suelo de pendiente 0,85 (40°) o menos (los caminos llevan 
 saltos (el salto tampoco pasa de un escalón), se desliza a lo largo de ella, y cualquier cantil se baja (y se cae si baja más de 0,6 m). Se mueve a pasos
 de 15 cm, así que correr no atraviesa una pared fina.
 
-Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3,bots`
+Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3,bots,furniture`
 (sobrescribe `visuals_incremental.json`, `elements.json` y `layout.json`).
 
 ## Código

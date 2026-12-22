@@ -32,7 +32,8 @@
       "inc_tilled": {"color": [0.156, 0.07, 0.032], "roughness": 1.0, "_hex": "#6E4B32"},
       "inc_skin": {"color": [0.565, 0.27, 0.144], "roughness": 0.7, "_hex": "#C68E6A"},
       "inc_stone_grey": {"color": [0.323, 0.296, 0.246], "roughness": 0.95, "grain": 0.7, "_hex": "#9A9488"},
-      "inc_earth": {"color": [0.332, 0.195, 0.098], "roughness": 1.0, "grain": 0.5, "_hex": "#9C7A58"}
+      "inc_earth": {"color": [0.332, 0.195, 0.098], "roughness": 1.0, "grain": 0.5, "_hex": "#9C7A58"},
+      "inc_steel": {"color": [0.262, 0.22, 0.171], "roughness": 0.6, "_hex": "#8C8173"}
     },
     "models": {
       "inc_pine": {
@@ -1303,17 +1304,9 @@
         ]
       },
       "inc_house_walls_patched": {
-        "note": "F1: the broken walls built up again with boards to 2.6 m, a new door of blue boards.",
+        "note": "F1 (Blender model): the broken walls built up again: limestone blocks in courses with old whitewash on the back and sides to 1.6 m and boards on top to 2.6 m, the front left of the door stone to 2.6 m with the bedroom window, a lintel beam, the new blue door open inward.",
         "parts": [
-          {"name": "Back Low", "shape": "box", "pos": [-1.5, 0.8, -3.0], "size": [8.0, 1.6, 0.5], "material": "inc_limestone"},
-          {"name": "Back Boards", "shape": "box", "pos": [-1.5, 2.1, -3.0], "size": [8.0, 1.0, 0.14], "material": "inc_wood"},
-          {"name": "Left Low", "shape": "box", "pos": [-5.25, 0.8, 0.0], "size": [0.5, 1.6, 6.5], "material": "inc_limestone"},
-          {"name": "Left Boards", "shape": "box", "pos": [-5.25, 2.1, 0.0], "size": [0.14, 1.0, 6.5], "material": "inc_wood"},
-          {"name": "Right Low", "shape": "box", "pos": [2.25, 0.8, 0.0], "size": [0.5, 1.6, 6.5], "material": "inc_limestone"},
-          {"name": "Right Boards", "shape": "box", "pos": [2.25, 2.1, 0.0], "size": [0.14, 1.0, 6.5], "material": "inc_wood"},
-          {"name": "Front Low", "shape": "box", "pos": [-3.8, 1.3, 3.0], "size": [3.4, 2.6, 0.5], "material": "inc_limestone"},
-          {"name": "Front Right", "shape": "box", "pos": [1.1, 1.3, 3.0], "size": [2.8, 2.6, 0.14], "material": "inc_wood"},
-          {"name": "Door", "shape": "box", "pos": [-0.85, 1.0, 3.1], "size": [1.1, 2.0, 0.08], "material": "inc_shutter"}
+          {"name": "Walls", "shape": "model", "size": [1, 1, 1], "material": "inc_limestone", "model": "models/incremental/inc_house_walls_patched.glb"}
         ]
       },
       "inc_house_roof_planks": {
@@ -1326,16 +1319,9 @@
         ]
       },
       "inc_house_walls_stone": {
-        "note": "F2: whitewashed stone walls of 2.8 m, the door and two blue shutters.",
+        "note": "F2 (Blender model): whitewashed stone walls of 2.8 m in several tones of lime, a zocalo of limestone blocks, quoins, a limestone doorway with the double blue door open inward, the kitchen window shuttered and the bedroom window bare (for furn_shutters), a floor of terracotta tiles inside.",
         "parts": [
-          {"name": "Back", "shape": "box", "pos": [-1.5, 1.4, -3.0], "size": [8.0, 2.8, 0.5], "material": "inc_lime"},
-          {"name": "Left", "shape": "box", "pos": [-5.25, 1.4, 0.0], "size": [0.5, 2.8, 6.5], "material": "inc_lime"},
-          {"name": "Right", "shape": "box", "pos": [2.25, 1.4, 0.0], "size": [0.5, 2.8, 6.5], "material": "inc_lime"},
-          {"name": "Front", "shape": "box", "pos": [-3.45, 1.4, 3.0], "size": [4.1, 2.8, 0.5], "material": "inc_lime"},
-          {"name": "Front Right", "shape": "box", "pos": [1.45, 1.4, 3.0], "size": [2.1, 2.8, 0.5], "material": "inc_lime"},
-          {"name": "Lintel", "shape": "box", "pos": [-0.65, 2.45, 3.0], "size": [1.3, 0.7, 0.55], "material": "inc_limestone"},
-          {"name": "Door", "shape": "box", "pos": [-0.65, 1.05, 3.12], "size": [1.1, 2.1, 0.08], "material": "inc_shutter"},
-          {"name": "Shutter", "shape": "box", "pos": [-3.9, 1.6, 3.28], "size": [0.9, 1.0, 0.06], "material": "inc_shutter", "count": 2, "layout": "row", "spacing": 2.6}
+          {"name": "Walls", "shape": "model", "size": [1, 1, 1], "material": "inc_lime", "model": "models/incremental/inc_house_walls_stone.glb"}
         ]
       },
       "inc_house_roof_tiles": {
@@ -1503,6 +1489,126 @@
         "note": "the feller automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
         "parts": [
           {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller_arm.glb"}
+        ]
+      },
+      "inc_furn_pallet": {
+        "note": "furn_pallet (Blender model, inc_furn_pallet.py): the jergon: a linen sack of straw on the floor, a rolled terracotta blanket, a pillow; the head toward -Z.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_pallet.glb"}
+        ]
+      },
+      "inc_furn_bed_straw": {
+        "note": "furn_bed_straw (Blender model, inc_furn_bed_straw.py): the straw bed: a pine frame on legs, a plank headboard (-Z), a straw mattress, lime sheet and terracotta blanket.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_bed_straw.glb"}
+        ]
+      },
+      "inc_furn_chest": {
+        "note": "furn_chest (Blender model, inc_furn_chest.py): the arcon: a pine chest on runners, iron bands and hasp on its front (+Z).",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_chest.glb"}
+        ]
+      },
+      "inc_furn_shutters": {
+        "note": "furn_shutters (Blender model, inc_furn_shutters.py): the bedroom's shutters: two blue board leaves standing open round a pine frame and limestone sill, a pot of bougainvillea; a wall piece for the house walls' bedroom window (0.9 x 1 m, sill at 1.1 m), its back against the wall's outer face.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_shutters.glb"}
+        ]
+      },
+      "inc_furn_rug": {
+        "note": "furn_rug (Blender model, inc_furn_rug.py): the esparto rug: an oval of braided rings, pale and dark straw, a terracotta ring; flat, walked over.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_rug.glb"}
+        ]
+      },
+      "inc_furn_hearth": {
+        "note": "furn_hearth (Blender model, inc_furn_hearth.py): the fogon: a limestone hearth against the wall under a lime hood, a clay pot on three hearthstones, a fire that flickers.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_hearth.glb"}
+        ]
+      },
+      "inc_furn_table": {
+        "note": "furn_table (Blender model, inc_furn_table.py): the pine table: a plank top on splayed legs, a bench at its front (+Z), a jug, bowls and a loaf.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_table.glb"}
+        ]
+      },
+      "inc_furn_jars": {
+        "note": "furn_jars (Blender model, inc_furn_jars.py): the tinajas: two big clay jars with board lids on a limestone kerb, a small terracotta one in front.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_jars.glb"}
+        ]
+      },
+      "inc_furn_board": {
+        "note": "furn_board (Blender model, inc_furn_board.py): the island board: a map of the island painted on a framed board standing on two battens against the wall, copper pins for the automatons.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_board.glb"}
+        ]
+      },
+      "inc_furn_springs": {
+        "note": "furn_springs (Blender model, inc_furn_springs.py): the clock springs: a pine stool with a big copper spring standing in a cradle, two small ones in a box, a winding key.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_springs.glb"}
+        ]
+      },
+      "inc_furn_oilcan": {
+        "note": "furn_oilcan (Blender model, inc_furn_oilcan.py): the oil can: a copper oil can with a long spout, a jar of oil and a rag on a little pine stand, spare tins below.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_oilcan.glb"}
+        ]
+      },
+      "inc_furn_carpenter": {
+        "note": "furn_carpenter (Blender model, inc_furn_carpenter.py): the carpenter's bench: a heavy top on squared legs, a screw vice holding a board, a plane, mallet and chisel, shavings; the worker's side +Z.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_carpenter.glb"}
+        ]
+      },
+      "inc_furn_barrels": {
+        "note": "furn_barrels (Blender model, inc_furn_barrels.py): the toneles: two casks lying on a pine cradle, iron hoops, wooden spigots in their front heads (+Z).",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_barrels.glb"}
+        ]
+      },
+      "inc_furn_tool_rack": {
+        "note": "furn_tool_rack (Blender model, inc_furn_tool_rack.py): the tool rack: three pine boards between two posts, pegs with the axe, the pick and the hand saw hanging head up, a whetstone on the shelf; a wall piece.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_tool_rack.glb"}
+        ]
+      },
+      "inc_furn_lantern": {
+        "note": "furn_lantern (Blender model, inc_furn_lantern.py): the cellar's lantern: an iron lantern with its flame hanging from the arm of a pine post on a limestone block, the lantern toward +Z.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_lantern.glb"}
+        ]
+      },
+      "inc_furn_guest_bed": {
+        "note": "furn_guest_bed (Blender model, inc_furn_guest_bed.py): the guest bed: turned posts, panelled head and foot boards, a lime mattress, a blue blanket, two pillows; the head toward -Z.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_guest_bed.glb"}
+        ]
+      },
+      "inc_furn_guest_table": {
+        "note": "furn_guest_table (Blender model, inc_furn_guest_table.py): the guest's table and chair: a small square pine table with a lime runner, a cup and a jug, a ladder-back chair with a rush seat at its front (+Z).",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_guest_table.glb"}
+        ]
+      },
+      "inc_furn_guest_vase": {
+        "note": "furn_guest_vase (Blender model, inc_furn_guest_vase.py): the jar of flowers: a terracotta jar of bougainvillea, olive sprigs and wheat on a little round stool.",
+        "parts": [
+          {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_furn_guest_vase.glb"}
+        ]
+      },
+      "inc_furn_hearth_fire": {
+        "note": "the fogon's fire (Blender model, inc_furn_hearth_fire.py): three tongues of flame round embers and two charred sticks, built on its base (it flickers).",
+        "parts": [
+          {"name": "Fire", "shape": "model", "size": [1, 1, 1], "material": "inc_fire", "model": "models/incremental/inc_furn_hearth_fire.glb"}
+        ]
+      },
+      "inc_house_table": {
+        "note": "house_table (Blender model, inc_house_table.py): a pine writing table with a drawer, the house's ledger open on it, an inkwell and quill, a purse of copper coins, a candle, a three-legged stool at its front (+Z).",
+        "parts": [
+          {"name": "Table", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_house_table.glb"}
         ]
       }
     }
