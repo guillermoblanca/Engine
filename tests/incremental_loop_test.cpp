@@ -4,8 +4,10 @@
 // level II behind hito 1 until the house phases, the caps' levels behind afterLevels), the luck (fortune, golden, the lucky sale), the
 // regrowth of the pine in 60 s, the chain felling and the beat as base mechanics, the chute, the mill's recipes and the water saw, the tool
 // slots. Then a bot plays the first hour as v3's model does (curva_v3.py): it does what pays most, pays the next key purchase as soon as it
-// can, and spends on the tree and the generators only up to 15 % of that purchase each and 60 % in all between two of them; it prints the
-// minute of every key purchase beside the v3 table and the share of the coins the generators made. Then hito 1, the forest and the flume.
+// can, and spends on the tree and the generators only up to 15 % of that purchase each and 60 % in all between two of them (but buys the
+// upgrade the steps list asks for); it prints the minute of every key purchase beside the v3 table and the share of the coins the generators
+// made. Then hito 1, the forest and the flume: until the flume it fells where more logs a second reach the mill (the ledge with its chute or
+// the forest carried down the climb), as the model's player does what pays most.
 //
 //     GBRenderTests incremental_loop [content dir]
 #include "Game.h"
@@ -81,6 +83,37 @@ namespace
 
 		float Roll() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(Rng); }
 		bool Mine(const NodeInstance& n) const { return n.Zone == Zone && n.Rule->Plant; }
+
+		// The logs a second felling in `zone` brings to the mill, as the bot plays it (v3's model: the player fells where it pays most): an
+		// armful takes the felling of its pines and the walk, up empty and down loaded; with the zone's chute, four armfuls go down it before
+		// walking down empty-handed; with the flume, the short walk to its mouth. Capped by the zone's regrowth (its trees x logs / cycle).
+		float ZoneRate(const std::string& zone, float trip, bool chute, bool flume, float mouthTrip) const
+		{
+			const HandStats s = G.Stats();
+			int trees = 0;
+			float health = 0.0f, logs = 0.0f, cycle = 0.0f;
+			for (const NodeInstance& n : G.Nodes)
+			{
+				if (n.Zone != zone || !n.Rule->Plant || !G.ZoneOpen(n.Zone)) continue;
+				const auto y = n.Rule->Yield.find(C.Hand.CutResource);
+				const float whole = std::floor(s.On(n.Rule->Material) / n.Rule->Health + 1e-4f);
+				const int extra = n.Rule->OverflowPer > 0 ? std::clamp(static_cast<int>(whole - 1.0f) * n.Rule->OverflowPer, 0, n.Rule->OverflowMax) : 0;
+				++trees;
+				health += n.Rule->Health;
+				logs += static_cast<float>((y == n.Rule->Yield.end() ? 0 : y->second) + extra);
+				cycle += n.Rule->RegrowSeconds + C.Hand.FallSeconds;
+			}
+			if (trees == 0) return 0.0f;
+			health /= static_cast<float>(trees);
+			const float perTree = logs / static_cast<float>(trees);
+			const float fell = static_cast<float>(G.StrikesFor(health, s, "wood")) * s.Interval + C.Hand.FallSeconds;
+			const float armful = static_cast<float>(s.CarryLog), felling = armful / perTree * fell;
+			float seconds = 0.0f;
+			if (flume) seconds = felling + mouthTrip / s.Carry + mouthTrip / s.Run;
+			else if (chute) seconds = felling + 2.0f * trip / s.Run / 4.0f;
+			else seconds = felling + trip / s.Run + trip / s.Carry;
+			return std::min(armful / seconds, logs / (cycle / static_cast<float>(trees)));
+		}
 
 		// logs per strike, with the best tool for wood in hand
 		int Pick() const
@@ -495,6 +528,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	const auto buyExtras = [&]
 	{
 		const double price = next < keys.size() ? keys[next].Coins : 1e12;
+		g.AdvanceSteps();   // the list as the player sees it after the sale
 		for (bool bought = true; bought;)
 		{
 			bought = false;
@@ -502,14 +536,19 @@ int GBTest_incremental_loop(int argc, char** argv)
 			double cost = 1e18;
 			for (const Perk& p : content.Hand.Perks)
 			{
-				bool later = false;   // the nodes of the trades of block 3 do nothing yet
-				for (const auto& [stat, v] : p.Effects) later |= stat == "botGather" || stat.rfind("cap", 0) == 0;
+				bool later = false;   // the automatons' nodes do nothing for the income yet (the trades come in the next block)
+				for (const auto& [stat, v] : p.Effects) later |= stat.rfind("bot", 0) == 0 || stat.rfind("cap", 0) == 0;
 				const PerkOffer o = g.Offer(p.Id);
 				if (!later && !o.Maxed && !o.Locked && o.Cost < cost) { cost = o.Cost; perk = p.Id; }
 			}
 			for (const Economy::Generator& ge : content.Econ.Generators)
 				if (g.GenOpen(ge.Id) && g.GenCost(ge.Id) < cost) { cost = g.GenCost(ge.Id); gen = ge.Id; perk.clear(); }
-			if (cost > 0.15 * price || spentSince + cost > 0.6 * price || g.Count("coin") < cost) break;
+			// the steps list says "buy an upgrade" right after the first sale (economy.json steps, before the workbench; economia-progresion-v3.md 1:
+			// the first 10-20 coin upgrades in minutes 0-1.6): the bot follows it whatever the share of the next purchase
+			const Economy::Step* step = g.CurrentStep();
+			const bool told = step && step->Kind == "perks" && !perk.empty();
+			if (!told && (cost > 0.15 * price || spentSince + cost > 0.6 * price)) break;
+			if (g.Count("coin") < cost) break;
 			if (!gen.empty() ? g.BuyGen(gen) : g.Buy(perk))
 			{
 				bought = true;
@@ -604,10 +643,33 @@ int GBTest_incremental_loop(int argc, char** argv)
 				down += glm::length(b - a) / static_cast<float>(steps);
 			}
 		}
+		const float pinarTrip = bot.Trip, forestTrip = atForest - atBench + nearest + 6.0f;
+		{
+			// the walk from the forest's pines to the flume's mouth: the nearest eight of them (the bot fells by the mouth), the path x1.2
+			glm::vec2 mouth{ 0.0f };
+			for (const Placement& p : content.Layout) if (p.Element == content.Hand.Flume.Element) mouth = { p.X, p.Z };
+			std::vector<float> d;
+			for (const NodeInstance& n : g.Nodes) if (n.Zone == "bosque" && n.Rule->Plant) d.push_back(glm::length(n.At - mouth));
+			std::sort(d.begin(), d.end());
+			float sum = 0.0f;
+			const size_t k = std::min<size_t>(8, d.size());
+			for (size_t i = 0; i < k; ++i) sum += d[i];
+			if (k > 0) bot.MouthTrip = sum / static_cast<float>(k) * 1.2f;
+		}
+		// where the bot fells now: the forest or the pine ledge with its chute, whichever brings more logs a second to the mill
+		const auto choose = [&]
+		{
+			const float pinar = bot.ZoneRate("pinar", pinarTrip, true, false, 0.0f), forest = bot.ZoneRate("bosque", forestTrip, false, false, 0.0f);
+			const bool there = forest > pinar;
+			bot.Zone = there ? "bosque" : "pinar";
+			bot.Trip = there ? forestTrip : pinarTrip;
+			bot.Chute = there ? -1 : chute;
+			return std::pair<float, float>{ pinar, forest };
+		};
 		bot.Zone = "bosque";
 		bot.Chute = -1;
-		bot.Trip = atForest - atBench + nearest + 6.0f;
-		std::printf("forest trip: %.0f m down the climb to the workbench\n", bot.Trip);
+		bot.Trip = forestTrip;
+		std::printf("forest trip: %.0f m down the climb to the workbench; %.0f m from its pines to the flume's mouth\n", bot.Trip, bot.MouthTrip);
 		const auto made = [&] { return g.Crafted * 4 + g.AutoWorked * 4; };   // planks made (4 a log at the improved bench and the water saw)
 		const float window = 300.0f;
 		const std::map<std::string, int> gens = g.GenOwned;
@@ -625,10 +687,18 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const float before = static_cast<float>(made() - made0) / ((g.Clock - t0) / 60.0f);
 		g.GenOwned = gens;
 		Expect(bot.Felled > felled0, "big pines felled in the forest");
-		// the flume: paid in coins, then the logs at its mouth float down to the water saw
-		while (!g.Sites[static_cast<size_t>(flume)].Built && g.Clock < t0 + 3600.0f) work();
+		// the flume: paid in coins, felling where it pays most; then the logs at its mouth float down to the water saw
+		const auto [pinarRate, forestRate] = choose();
+		std::printf("before the flume: %.2f logs a second from the pine ledge with its chute, %.2f carried down from the forest: the bot fells in the %s\n",
+			pinarRate, forestRate, bot.Zone.c_str());
+		while (!g.Sites[static_cast<size_t>(flume)].Built && g.Clock < t0 + 3600.0f) { choose(); work(); }
 		const float tFlume = g.Clock;
 		Expect(g.Sites[static_cast<size_t>(flume)].Built, "the log flume is built");
+		if (!g.Sites[static_cast<size_t>(flume)].Built)
+			std::printf("the flume not paid by minute %.1f: %d coins in hand, %d delivered of %d\n", mins(g.Clock), g.Count("coin"),
+				g.Sites[static_cast<size_t>(flume)].Delivered, g.Sites[static_cast<size_t>(flume)].Target->Amount);
+		bot.Zone = "bosque";
+		bot.Chute = -1;
 		bot.FlumeSite = flume;
 		while (g.Lines[content.Hand.CutOutput].Queued > 0 && g.Clock < tFlume + 600.0f) g.Tick(1.0f);
 		noBots();
