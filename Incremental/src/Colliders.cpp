@@ -322,6 +322,11 @@ namespace GB::Incremental
 			if (s.Built && s.Def && !replacedNow(s.Def->Id))
 				AddElementSolids(in.Colliders->Of(*s.Def), { s.At.x, groundAt(s.At), s.At.y }, s.Yaw, 1.0f, out);
 
+		// the automatons' small chargers by the works (economy.json bots posts), once bought
+		if (const Element* post = content.FindElement(econ.PostElement))
+			for (const PostInstance& p : game.Posts)
+				if (p.Built) AddElementSolids(in.Colliders->Of(*post), { p.At.x, groundAt(p.At), p.At.y }, glm::degrees(p.Yaw), 1.0f, out);
+
 		// the standing and young trees, the veins, the rocks
 		for (const NodeInstance& n : game.Nodes)
 		{

@@ -332,6 +332,14 @@ MODELS = {
         P("Stand", "box", "inc_wood", (0, 0.3, -0.5), (0.8, 0.2, 0.8), count=3, layout="row", spacing=1.8),
         P("Sign", "box", "inc_wood", (0, 2.1, 2.05), (1.6, 0.5, 0.08)),
     ]),
+    "inc_bot_post": M("a small charger by a trade's work (the director 2026-12-22; economy.json bots posts): the station's half, a limestone floor under a tiled roof on two posts, three chargers with their copper coils and the stands. 3.2 x 2 m.", [
+        P("Floor", "box", "inc_limestone", (0, 0.08, 0), (3.2, 0.16, 2.0)),
+        P("Post", "box", "inc_pine_bark", (0, 1.15, -0.85), (0.16, 2.3, 0.16), count=2, layout="row", spacing=3.0),
+        P("Roof", "box", "inc_terracotta", (0, 2.3, -0.2), (3.5, 0.12, 2.0), (-8, 0, 0)),
+        P("Charger", "cylinder", "inc_iron", (0, 0.16, -0.75), (0.14, 1.3, 0.14), sides=6, count=3, layout="row", spacing=1.0),
+        P("Coil", "cylinder", "inc_copper", (0, 1.15, -0.75), (0.3, 0.26, 0.3), sides=8, count=3, layout="row", spacing=1.0),
+        P("Stand", "box", "inc_wood", (0, 0.24, -0.3), (0.7, 0.16, 0.6), count=3, layout="row", spacing=1.0),
+    ]),
     "inc_plank_hopper": M("the mouth of T2 (the plank chute): a hopper of boards on a frame with a short stack of planks waiting beside it.", [
         P("Frame", "box", "inc_pine_bark", (0, 0.45, 0), (1.6, 0.9, 1.2)),
         P("Hopper", "box", "inc_wood", (0, 1.05, 0.1), (1.8, 0.35, 1.4), (-10, 0, 0)),
@@ -376,6 +384,8 @@ ELEMENTS = {
     "bed": E("prop", [1.0, 2.1], 0.6, [part("inc_bed")], site=True, note="the bed inside the house: sleeping closes the day (decisiones 2026-12-22 9)"),
     "bot_station": E("building", [6.0, 4.0], 2.7, [part("inc_bot_station")], obstacle=1.6, big=True, site=True,
                      note="the automatons' station in the middle of the island: they buy their trades and recharge only here (decisiones 2026-12-22 5)"),
+    "bot_post": E("building", [3.2, 2.0], 2.4, [part("inc_bot_post")], obstacle=0.9, site=True,
+                  note="a small charger by a trade's work, bought in the Automation tab (economy.json bots posts): the bots of its trades charge there"),
     "plank_chute": E("station", [2.0, 1.6], 1.4, [part("inc_plank_hopper")], obstacle=0.6, site=True,
                      note="T2's mouth at the sawmill: the planks go down to the dock and are sold there (v3 5)"),
     "stone_chute": E("station", [2.0, 1.6], 1.4, [part("inc_stone_hopper")], obstacle=0.6, site=True,
@@ -479,6 +489,9 @@ LAYOUT_V3 = [
     # 7 the automatons' station in the middle (its terrace's north half; the south half is the queue)
     ("bot_station", "estacion", 20.0, 63.0, -90, 1.0),
     ("crates", "estacion", 28.0, 64.0, 0, 1.0), ("barrels", "estacion", 12.0, 55.0, 0, 1.0),
+    # the small chargers by the works (the director 2026-12-22; economy.json bots posts): stakes until bought. In the quarry among its rocks,
+    # on the pinar's east flat by the pines, in the forest by hito 1's pass (flat ground, 3 m clear of every other element)
+    ("bot_post", "cantera", 44.0, 24.0, -90, 1.0), ("bot_post", "pinar", 24.5, 88.5, -90, 1.0), ("bot_post", "bosque", -9.5, 127.0, -90, 1.0),
     # 8 the forest: the log flume's mouth on the stream's east bank, its spout down the stream
     ("flume_mouth", "bosque", FLUME_MOUTH[0], FLUME_MOUTH[1], facing_of(FLUME_LINE[0], FLUME_LINE[1]), 1.0),
     # 9 the vega: the four garden beds by the stream, the clay on the bank, olives

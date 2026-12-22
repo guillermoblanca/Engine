@@ -57,6 +57,13 @@
       { "circle": [0.0, -1.2, 0.18], "y": [0.2, 1.7] },
       { "circle": [1.8, -1.2, 0.18], "y": [0.2, 1.7] }
     ],
+    "bot_post": [
+      { "circle": [-1.5, -0.85, 0.09], "y": [0, 2.3], "_n": "a small charger by the works: its two posts and three chargers (the floor and the stands are stepped on)" },
+      { "circle": [1.5, -0.85, 0.09], "y": [0, 2.3] },
+      { "circle": [-1.0, -0.75, 0.15], "y": [0.16, 1.46] },
+      { "circle": [0.0, -0.75, 0.15], "y": [0.16, 1.46] },
+      { "circle": [1.0, -0.75, 0.15], "y": [0.16, 1.46] }
+    ],
     "plank_chute": [ { "box": [0, 0.05, 1.8, 1.4], "y": [0, 1.4], "_n": "the hopper on its frame (T2)" } ],
     "stone_chute": [ { "box": [0, 0.05, 1.8, 1.4], "y": [0, 1.4], "_n": "T3" } ],
     "mine_chute": [ { "box": [0, 0.05, 1.8, 1.4], "y": [0, 1.4], "_n": "T4" } ],

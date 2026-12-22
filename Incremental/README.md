@@ -69,8 +69,12 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
    los troncos del suelo, primero los tuyos, y los lleva al tobogán, al canal o a la pila; sin T2, lleva tablones a la caja), leñador
    (tala solo; sin porteadores carga sus troncos despacio), cantero (golpea la roca y llena el montón de la casa cuando la fase pide
    piedra; si no, la vende) y aserrador (sierra la pila en el banco). Cada uno cuesta ×1,9 el anterior, con tope 2 por oficio que el árbol
-   sube hasta 6. Trabajan 120 s de batería y vuelven a la estación a cargar 15 s en una de 3 plazas (cola si están llenas); la casa F3 da
-   240 s, 6 plazas y hachas ×4. Andan por los caminos y por el suelo que no es más empinado que ellos: nunca bajan un cantil.
+   sube hasta 6; el aserrador, tope fijo 1 (un banco, un aserrador; Hoja afilada lo hace serrar más rápido). Trabajan 120 s de batería y
+   van a cargar 15 s (Carga rápida lo baja hasta 5 s) al cargador libre más cercano de su oficio: la estación (3 plazas, cola si están
+   llenas) o los cargadores pequeños que se compran en la pestaña Automatización junto a la cantera (2.000, canteros), el pinar (4.000,
+   porteadores y leñadores) y el bosque (150.000, tras el hito 1). Sin trabajo, esperan junto a su cargador o la estación, quietos y sin
+   gastar batería, y miran cada 1,5 s si hay algo. La casa F3 da 240 s, 6 plazas y hachas ×4. Andan por los caminos y por el suelo que no
+   es más empinado que ellos: nunca bajan un cantil.
 
 Opciones:
 
@@ -82,7 +86,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `sleep`, el resumen del día tras la cama; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
+| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|posts\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|house3\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `house3`, la casa F3 como obra (todo hasta la sierra de agua hecho, con sus monedas y 120 piedras); `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `posts`, el cargador del pinar comprado con porteadores y leñadores cargando; `sleep`, el resumen del día tras la cama; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--state=jugo_hit\|jugo_crit\|jugo_fortune\|jugo_fall\|jugo_rock\|jugo_sell\|jugo_built\|jugo_stress\|jugo_idle` | «Un día de jugo»: a los 0,5 s, un golpe con el hacha a un pino (normal o crítico), un pino talado visto de lado (cámara fija, cae hacia la derecha), la roca de la caja rota, una venta de 3 troncos, la casa F1 construida (cámara fija); `jugo_stress` da un golpe cada 0,1 s (la mitad críticos) para medir las partículas y `jugo_idle` es el mismo sitio sin golpes. Con `--step=60` y `--frames=N` se elige el instante; con `--record=DIR --fps=30`, la secuencia |
 | `--shake=0..1` | Escala del temblor de la cámara (1 por defecto) |
 | `--sfxdump=DIR` | Escribe cada efecto de sonido en DIR como wav y saca su duración, pico y RMS |
@@ -145,7 +149,7 @@ pisable, y solo pisa suelo de pendiente 0,85 (40°) o menos (los caminos llevan 
 saltos (el salto tampoco pasa de un escalón), se desliza a lo largo de ella, y cualquier cantil se baja (y se cae si baja más de 0,6 m). Se mueve a pasos
 de 15 cm, así que correr no atraviesa una pared fina.
 
-Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2`
+Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3,bots`
 (sobrescribe `visuals_incremental.json`, `elements.json` y `layout.json`).
 
 ## Código

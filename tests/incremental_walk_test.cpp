@@ -285,6 +285,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 	g.Start(content, placements);
 	for (SiteInstance& s : g.Sites) { s.Built = true; s.Delivered = s.Target->Amount; }
 	for (HitoInstance& h : g.Hitos) h.Paid = h.Open = true;
+	for (PostInstance& p : g.Posts) p.Built = true;
 	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
 	world.Solids = solidsOf(g);
 	{
@@ -457,6 +458,21 @@ int GBTest_incremental_walk(int argc, char** argv)
 			std::printf("  the sawmill's stall: stopped at local (%.2f, %.2f), overlap %.3f m\n", sl.x, sl.y, counter.Penetration);
 			Expect(sl.y > 1.0f + 0.29f && counter.Penetration < 0.03f, "the sawmill's stall stops the player");
 		}
+
+		// the automatons' small chargers by the works, once bought: straight at the middle charger, never into it (round a pole the player slides)
+		int posts = 0, postsHeld = 0;
+		for (const PostInstance& p : g.Posts)
+		{
+			++posts;
+			const float yaw = glm::degrees(p.Yaw);
+			const glm::vec2 charger = Local(p.At, yaw, { 0.0f, -0.75f });
+			const Push r = PushToward(pc, world, Local(p.At, yaw, { 0.0f, 2.5f }), Local(p.At, yaw, { 0.0f, -3.0f }), 3.0f, false, false, charger);
+			const bool ok = r.Closest >= 0.15f + pc.Config.Radius - 0.03f && r.Penetration < 0.03f;
+			postsHeld += ok;
+			std::printf("  post %s: closest to its middle charger %.2f m, overlap %.3f m\n", p.Def->Id.c_str(), r.Closest, r.Penetration);
+		}
+		std::printf("posts: %d of %d chargers not walked through\n", postsHeld, posts);
+		Expect(posts > 0 && postsHeld == posts, "the automatons' posts are solid once bought");
 
 		// the plank chute (T2): a trestle's leg stops the player crossing it; where the trough bridges a path it is walked under
 		const Hands::ChuteDef* t2 = content.Hand.FindChute("plank_chute");

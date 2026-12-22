@@ -12,7 +12,7 @@
 // were walked through). Each element has its rough shape in colliders.json (boxes and circles with a height, in the element's frame) or, when
 // it has none there, a circle of its obstacle radius (nodes) or a box of its footprint (the rest with an obstacle). What stands in the world
 // follows the loop as the game draws it: the house's phase that is built and not replaced, the ruin until F1, a stall once open, the chutes'
-// lines with their trestles once built, a pass's rubble until its hito. CPU only: the game and the test incremental_walk share it.
+// lines with their trestles once built, the automatons' posts once bought, a pass's rubble until its hito. CPU only: the game and the test incremental_walk share it.
 namespace GB::Incremental
 {
 	// The player's body for the engine's controller: 0.3 m of radius, wading knee-deep (the sea is the edge), quick turns, and (stable = true, the
