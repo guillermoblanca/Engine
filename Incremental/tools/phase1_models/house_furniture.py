@@ -89,15 +89,17 @@ ELEMENTS = {
     "furn_oilcan": E("prop", [0.5, 0.5], 0.9, [part("inc_furn_oilcan")], note="F3 workshop: the oil can (+10 % the automatons' speed)"),
 }
 
-# the spots (the pallet and the straw bed stand at the bed's placement, isla_v3.py)
+# the spots (the pallet and the straw bed stand at the bed's placement, isla_v3.py), fitted to the Blender models' footprints (furniture.py,
+# x by z, the front toward +Z, a wall piece's back at its -Z edge): the house's inner faces are x -5..2, z -2.75..2.75; the chimney's stack
+# stands inside the west wall at x -5.1..-4.3, z -1; the shed's back boards' inner face is z -2.9
 LAYOUT_V3 = [
     spot("furn_chest", -1.9, -2.4),
-    spot("furn_shutters", -3.9, 2.6, 180.0),
-    spot("furn_rug", -2.4, 0.3),
-    spot("furn_hearth", -4.4, 0.6, 90.0),
+    spot("furn_shutters", -3.9, 2.67, 180.0),   # inside, its back (z -0.08) on the front wall's inner face at the bedroom window
+    spot("furn_rug", -2.4, 0.3),                # 1.45 x 2.05, long in z: walked over on the way to the bed
+    spot("furn_hearth", -3.85, -1.0, 90.0),     # 1.3 x 0.9 turned: its back on the chimney's stack
     spot("furn_table", 1.0, -1.7),
-    spot("furn_jars", 1.5, 1.9, 180.0),
-    spot("furn_board", 4.6, -2.82),
+    spot("furn_jars", 1.35, 1.9, 180.0),        # 1.2 wide: clear of the east wall
+    spot("furn_board", 4.6, -2.77),             # 0.25 deep, its back 5 cm off the shed's boards
     spot("furn_springs", 3.8, 1.3),
     spot("furn_oilcan", 5.3, 1.5),
 ]

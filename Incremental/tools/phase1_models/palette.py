@@ -45,6 +45,8 @@ PALETTE = {
     "#A8845E": "Madera curtida (pino viejo, gris calido)",
     "#6B5242": "Corteza vieja (troncos y postes oscuros, menos rojos)",
     "#C9BFA8": "Caliza sucia (la caliza con liquen y polvo)",
+    # the art pass of 2026-12-22 (furniture): the tools' heads were a neutral grey that the sky's light turned blue in first person
+    "#8C8173": "Acero mate (cabezas de herramientas: un gris acero calido que no azulea con la luz del cielo)",
 }
 
 def mat(hexv, **kw):
@@ -85,4 +87,5 @@ MATERIALS = {
     "inc_skin":       mat("#C68E6A", roughness=0.7),
     "inc_stone_grey": mat("#9A9488", roughness=0.95, grain=0.7),
     "inc_earth":      mat("#9C7A58", roughness=1.0, grain=0.5),
+    "inc_steel":      mat("#8C8173", roughness=0.6),   # (not metallic: a metallic grey mirrors the sky and reads blue, as inc_iron did)
 }

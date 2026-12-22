@@ -862,12 +862,17 @@ private:
 			float lookY = 0.0f;
 			if (state == "house_buy") { eye = h + glm::vec2(-0.1f, -0.7f); look = h + glm::vec2(-1.9f, -2.4f); lookY = 0.33f; }
 			if (state == "house_shed") { eye = h + glm::vec2(4.9f, 3.4f); look = h + glm::vec2(3.8f, 1.3f); lookY = 0.7f; }
-			m_FixedCamera = true;
-			m_FixedPos = { eye.x, GroundAt(eye) + kEyeHeight, eye.y };
 			m_ShadowCenter = glm::vec3(h.x, GroundAt(h), h.y);
-			const glm::vec2 view = look - eye;
-			m_Yaw = std::atan2(-view.x, -view.y);
-			m_Pitch = std::atan2(GroundAt(look) + lookY - m_FixedPos.y, glm::length(view));
+			// (a --cam given wins: other views of the interior; the house's ground is logged to aim it)
+			GB_CLIENT_INFO("Incremental: {}: the house's centre at world {:.2f}, {:.2f}, its ground {:.2f}", state, h.x, h.y, GroundAt(h));
+			if (!m_FixedCamera)
+			{
+				m_FixedCamera = true;
+				m_FixedPos = { eye.x, GroundAt(eye) + kEyeHeight, eye.y };
+				const glm::vec2 view = look - eye;
+				m_Yaw = std::atan2(-view.x, -view.y);
+				m_Pitch = std::atan2(GroundAt(look) + lookY - m_FixedPos.y, glm::length(view));
+			}
 		}
 		else if (state == "house3")
 		{
@@ -1267,6 +1272,12 @@ private:
 	void AddFurniture()
 	{
 		const Hands& h = m_Content.Hand;
+		// from F1 on the house has a floor of its own (and the F3 shed its boards), 3 cm over the house's base (the walls' models,
+		// inchouse.py floor): the pieces stand on it, not on the ground under each one's centre; the ruin's pallet lies on the ground
+		constexpr float kHouseFloor = 0.03f;
+		const SiteInstance* floorPhase = SiteOf("house_f1");
+		const bool floored = floorPhase && floorPhase->Built;
+		const float floorY = floored ? GroundAt(floorPhase->At) + kHouseFloor : 0.0f;
 		for (const Hands::Furniture& f : h.FurnitureList)
 		{
 			glm::vec2 at;
@@ -1274,7 +1285,7 @@ private:
 			const Element* e = m_Content.FindElement(f.Id);
 			const Hands::Room* room = h.FindRoom(f.Room);
 			if (!e || !room || !m_Game.FurnitureSpot(f.Id, at, yaw)) continue;
-			const glm::vec3 base(at.x, GroundAt(at), at.y);
+			const glm::vec3 base(at.x, floored ? floorY : GroundAt(at), at.y);
 			if (m_Game.FurnitureShown(f.Id))
 			{
 				glm::vec3 pulse(1.0f);
