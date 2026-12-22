@@ -7,6 +7,8 @@
 //     at most one jump's step (hands.json controller jumpStepHeight) over the foot of the cliff, never hop by hop;
 //   - on a ledge of its own (a ground step): walks up 0.5 m, jumps up 1.0 m (running and from against the wall) and lands on top, and
 //     never gets up 1.5 m; the rubble of the closed passes and the closed caves' mouths are not jumped over;
+//   - from the open side of each pass and cave, along its path and beside it, walking, running and jumping toward the closed zone and past
+//     each end of the heap: never into the closed zone (the pass walls pretil_paso_* of isla_v3.py); once open, walked and Nav-routed through;
 //   - bumps into the house's walls, the automatons' station, the sawmill's stall and a chute's trestles without going through, goes in by
 //     the house's door to the bed, and walks under the plank chute where it bridges a path;
 //   - the house's built phase replaces the collision of the one before; every shape of colliders.json lies inside its element's footprint.
@@ -16,6 +18,7 @@
 #include "Game.h"
 #include "IncrementalData.h"
 #include "IslandShape.h"
+#include "Nav.h"
 #include "GB/Game/CharacterController.h"
 #include <algorithm>
 #include <cmath>
@@ -494,6 +497,138 @@ int GBTest_incremental_walk(int argc, char** argv)
 		}
 		std::printf("gates: %d of %d closed passes and caves not jumped over\n", held, tried);
 		Expect(tried > 0 && held == tried, "the closed passes' rubble and the closed caves' mouths are not jumped over");
+	}
+
+	// ---- round the rubble (the controller's measure of 22-12: from the path beside a pass's rubble, pushing on toward the closed zone, the player
+	// got into the mine yard by house4 14 times in 20, the gorge wider than the heap): with nothing bought, from the open side of each gate,
+	// along its path and beside it, walking, running and jumping, toward the closed zone's centre and slanted past each end of the heap; no
+	// push gets past it. With everything open the same pushes get through (the paths and the automatons' Nav pass once it opens).
+	{
+		Game closed;
+		closed.Start(content, placements);
+		GB::CharacterWorld shut = world;
+		shut.Solids = solidsOf(closed);
+		struct Gate { std::string What, Opens; glm::vec2 At; float Facing; bool OnPath, Cave; };
+		std::vector<Gate> gates;
+		auto onPath = [&](glm::vec2 plan)
+		{
+			float best = 1e9f;
+			for (const Path& path : is.Paths)
+				for (size_t i = 1; i < path.Points.size(); ++i)
+				{
+					const glm::vec2 a = path.Points[i - 1].At, ab = path.Points[i].At - a;
+					const float t = std::clamp(glm::dot(plan - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+					best = std::min(best, glm::distance(plan, a + ab * t));
+				}
+			return best < 3.0f;
+		};
+		for (const Feature& f : is.Passes) gates.push_back({ "pass " + f.Id, f.Id, f.At, f.Facing, onPath(f.At), false });
+		for (const Feature& f : is.Caves) gates.push_back({ "cave " + f.Opens, f.Opens, f.At, f.Facing, false, true });
+		int entries = 0, pushesClosed = 0, gatesOpen = 0, gatesTried = 0, navThrough = 0, navShut = 0, navGates = 0;
+		IslandNav nav;
+		nav.Build(is);
+		for (const Gate& gate : gates)
+		{
+			const glm::vec2 at = PlanToWorld(gate.At);
+			const GB::SolidObstacle* heap = NearestSolid(shut, at);
+			if (!heap || glm::distance(heap->Center, at) > 1.0f) { std::printf("  %s: no solid on it\n", gate.What.c_str()); continue; }
+			const float reach = std::max(heap->HalfSize.x, heap->HalfSize.y);
+			// the closed side: along the path's facing (a pass where its path crosses the wall), or into the wall (a cave's mouth, the quarry's face)
+			const float f = glm::radians(gate.Facing);
+			glm::vec2 d = PlanToWorld({ std::cos(f), std::sin(f) }) - PlanToWorld({ 0.0f, 0.0f });
+			if (!gate.OnPath) d = -d;
+			const glm::vec2 side(-d.y, d.x);
+			glm::vec2 centre = at + d * 12.0f;
+			float nearest = 40.0f;
+			for (const Zone& z : is.Zones)
+				if (z.Opens == gate.Opens)
+					if (const glm::vec2 c = PlanToWorld(z.Center); glm::distance(c, at) < nearest && glm::dot(c - at, d) > 0.0f) { nearest = glm::distance(c, at); centre = c; }
+			const float floor = ground(at.x, at.y);
+			// in the gate's closed zone: half a metre inside the outline of a zone it opens (the quarry's face opens none near it: a push past it
+			// is on the open upland, never an entry); a cave's mouth: a metre in past it
+			auto inClosed = [&](glm::vec2 world)
+			{
+				if (gate.Cave) return glm::dot(world - at, d) > reach + 1.0f && std::abs(glm::dot(world - at, glm::vec2(-d.y, d.x))) < 4.0f;   // (a cave's mouth: in past it)
+				for (const Zone& z : is.Zones)
+					if (z.Opens == gate.Opens && z.Inside(WorldToPlan(world.x, world.y)) > 0.5f) return true;
+				return false;
+			};
+			int entered = 0, passed = 0, tried = 0;
+			float deepest = -1e9f;
+			for (const float back : { 1.0f, 2.0f, 3.0f, 5.0f, 7.0f })
+				for (const float off : { -2.0f, -1.5f, -0.75f, 0.0f, 0.75f, 1.5f, 2.0f })
+					for (int aim = 0; aim < 3; ++aim)
+					{
+						const glm::vec2 from = at - d * (reach + back) + side * off;
+						if (ground(from.x, from.y) > floor + climb.JumpStepHeight || ground(from.x, from.y) < is.SeaLevel || inClosed(from)) continue;   // (on the gorge's walls, in the sea)
+						const glm::vec2 target = aim == 0 ? centre : at + d * 6.0f + side * (aim == 1 ? 4.0f : -4.0f);
+						const bool jump = (static_cast<int>(back) + aim) % 2 == 0, run = off >= 0.0f;
+						for (const bool open : { false, true })
+						{
+							const GB::CharacterWorld& w = open ? world : shut;
+							pc.SetPosition(w, from.x, from.y, 0.0f);
+							bool past = false, in = false;
+							float crossed = 1e9f;   // where it crossed the heap's line (metres to its side)
+							int frame = 0;
+							for (float t = 0.0f; t < 6.0f; t += kDt, ++frame)
+							{
+								const glm::vec2 here(pc.GetPosition().x, pc.GetPosition().z);
+								StepToward(pc, w, target - here, run, jump && (frame / 10) % 2 == 0);
+								const glm::vec2 q = glm::vec2(pc.GetPosition().x, pc.GetPosition().z) - at;
+								const float along = glm::dot(q, d);
+								if (!open) deepest = std::max(deepest, std::abs(glm::dot(q, side)) < 12.0f ? along : -1e9f);
+								if (along > reach + 1.5f && std::abs(glm::dot(q, side)) < 12.0f) past = true;
+								if (!open && along > reach && inClosed(here)) in = true;
+								if (!open && crossed > 1e8f && along > 0.0f) crossed = glm::dot(q, side);
+							}
+							if (open) passed += past;
+							else
+							{
+								entered += in;
+								++tried;
+								if (in) std::printf("    in from (%.1f, %.1f) %s%s toward %s, crossed the heap's line %.2f m to its side\n", WorldToPlan(from.x, from.y).x, WorldToPlan(from.x, from.y).y,
+									run ? "running" : "walking", jump ? " jumping" : "", aim == 0 ? "the zone" : aim == 1 ? "its left end" : "its right end", crossed);
+							}
+						}
+					}
+			// the automatons' ways (Nav.h): through the pass once its gate opens. While it is shut only reported: Route walks a straight stretch
+			// of under 30 m without looking at the gates (from 6 m before the heap to 6 m past it, so it says yes here; not looked at)
+			if (gate.OnPath)
+			{
+				// two points on its path, 6 m either side of the heap (world)
+				Polyline line;
+				float bestD = 1e9f;
+				for (const Path& path : is.Paths)
+				{
+					Polyline l;
+					for (const PathPoint& q : path.Points) l.P.push_back(PlanToWorld(q.At));
+					const float dd = glm::distance(l.At(l.Project(at)), at);
+					if (dd < bestD) { bestD = dd; line = l; }
+				}
+				const float sAt = line.Project(at);
+				glm::vec2 a = line.At(std::max(sAt - 6.0f, 0.0f)), b = line.At(std::min(sAt + 6.0f, line.Length()));
+				if (glm::dot(b - a, d) < 0.0f) std::swap(a, b);
+				std::vector<glm::vec2> way;
+				const bool through = nav.Route(a, b, [](const std::string&) { return true; }, way);
+				const bool shutWay = nav.Route(a, b, [&](const std::string& g) { return g != gate.Opens; }, way);
+				++navGates;
+				navThrough += through;
+				navShut += shutWay;
+				std::printf("    the automatons' way through it, (%.1f, %.1f) to (%.1f, %.1f): open %s, shut %s\n", WorldToPlan(a.x, a.y).x, WorldToPlan(a.x, a.y).y,
+					WorldToPlan(b.x, b.y).x, WorldToPlan(b.x, b.y).y, through ? "yes" : "NO", shutWay ? "YES" : "no");
+			}
+			entries += entered;
+			pushesClosed += tried;
+			++gatesTried;
+			gatesOpen += !gate.OnPath || passed > 0;   // (a cave's mouth and the quarry's face open onto no path)
+			std::printf("  %s: %d pushes round the heap (%.1f m across), %d got into its closed zone (furthest %.1f m past its centre); open, %d got through\n", gate.What.c_str(), tried,
+				2.0f * reach, entered, deepest, passed);
+		}
+		std::printf("round the rubble: %d entries in %d pushes at %zu gates; %d of %d gates walked through once open\n", entries, pushesClosed, gates.size(), gatesOpen, gatesTried);
+		Expect(gatesTried == static_cast<int>(gates.size()) && pushesClosed >= 8 * gatesTried, "every gate pushed at from its open side");
+		Expect(entries == 0, "no push from a gate's open side gets round its rubble into the closed zone");
+		std::printf("the automatons' ways through the %d passes: %d once open (%d also straight while shut, not looked at)\n", navGates, navThrough, navShut);
+		Expect(navGates > 0 && navThrough == navGates, "the automatons' ways go through every pass once its gate opens");
 	}
 
 	// ---- the solids

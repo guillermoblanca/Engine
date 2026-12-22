@@ -234,6 +234,24 @@ ZONES += [
 # the upland over the vega (10 m) looks down its 6 m north wall: a wall along its top, from the sea to the ridge (the vega opens with F2)
 ZONES += [wall("pretil_vega", (-72.0, 56.2), (-32.5, 56.2), 12.0, note="the wall along the top of the vega's north cliff: it is not walked down to before the house's F2")]
 
+# the passes' own walls (2026-12-22, round the rubble: the landing is 4.8 m wide and the heap 4.2, so from the path beside it the player got
+# round either end into the closed zone, 14 times in 20 at house4's gorge): on each side of the heap, on its line across the path, a wall from
+# just inside the heap's end (1.9 m off the path's line; the gorge's carve stops at 1.75 m) to past the landing's rim, 3 m over the path. The
+# path between them is the heap's, so the paths and the automatons pass once the work opens it. The east coast's pass (house4 at the mine
+# yard's wall) has a ledge of the sea cliff 6-8 m east of its path, where the coast lowers whatever stands on it over its last 2.5 m
+# (island.json cliff): its wall on that side goes on to the cliff's edge and stands taller, so that what the coast leaves of it is still a face
+PASS_WALL_FROM, PASS_WALL_TO, PASS_WALL_HEIGHT = 1.9, 6.5, 3.0
+PASS_WALL_SIDE_A = {3: (7.4, 7.0)}   # pass index: its wall on side a (right of the way in, here the east): to (m off the path), over the path
+for _k, (_h, _at, _f, _s, _n) in enumerate(PASSES):
+    _dist, _ph = path_height_at(_at)
+    if _dist > 3.0: continue   # (the quarry's face of hito 4: no path through it)
+    _dd = (math.cos(math.radians(_f)), math.sin(math.radians(_f)))
+    _nn = (_dd[1], -_dd[0])
+    _a = PASS_WALL_SIDE_A.get(_k, (PASS_WALL_TO, PASS_WALL_HEIGHT))
+    for _side, _sign, _to, _over in (("a", 1.0, _a[0], _a[1]), ("b", -1.0, PASS_WALL_TO, PASS_WALL_HEIGHT)):
+        ZONES.append(wall("pretil_paso_%s_%d%s" % (_h, _k, _side), _along(_at, _dd, _nn, 0.0, _sign * PASS_WALL_FROM), _along(_at, _dd, _nn, 0.0, _sign * _to),
+                          round(_ph + _over, 2), note="the pass of %s's wall beside its rubble: no way round the heap" % _h))
+
 CAVES = [
     {"id": "bocamina", "at": [40.0, 121.6], "height": 12.0, "facing": -90, "opens": "house4", "resource": "ore",
      "note": "the mine's mouth in the monte's south face over the yard (v3 9: the grid of tunnels under the monte opens behind it)"},

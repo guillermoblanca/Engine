@@ -104,7 +104,9 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
   mucho. Lo ganado fuera no cuenta como ingreso medido (las marcas suben con ello), así que una ausencia no infla la siguiente. Nada más se
   mueve: ni rebrotan los pinos ni avanzan las obras. Un nivel guardado por encima del tope actual del nodo se recorta al tope. Al volver, «Mientras no estabas (3 h 25 min): +N monedas de tus autómatas».
 - Los ajustes van aparte, en `settings.json` de la misma carpeta: temblor, volumen, calidad de la hierba (`grassQuality`) y los valores del
-  controlador (`controller`, un objeto de números). Las claves que esta versión no conoce se conservan.
+  controlador (`controller`: `stepHeight`, `jumpStepHeight`, `maxSlope`, `jumpSpeed`). Los deslizadores «Trepar» de la pausa se guardan ahí al
+  soltarlos y mandan sobre hands.json al empezar; su botón «Guardar en hands.json» reescribe la línea del contenido. Las claves que esta
+  versión no conoce se conservan.
 
 Opciones:
 
@@ -175,7 +177,11 @@ El test `incremental_walk` anda con el controlador del juego (el del motor con `
 todos los hitos abiertos: recorre cada camino de island.json en los dos sentidos hasta el final, empuja contra 12 cantiles de las terrazas (andando, corriendo,
 saltando y en diagonal) sin subir ninguno ni temblar, choca con las paredes de la casa, la estación, el puesto de la serrería y los caballetes de T2 sin
 atravesarlos, entra por la puerta de la casa hasta la cama, sale de una esquina y pasa por debajo de T2 donde cruza un camino. Comprueba también que cada fase
-de la casa sustituye la colisión de la anterior y que cada forma de colliders.json cabe en la huella de su elemento.
+de la casa sustituye la colisión de la anterior y que cada forma de colliders.json cabe en la huella de su elemento. Con nada comprado, empuja desde el
+lado abierto de cada paso y de la boca de la mina (por el camino y a su lado, andando, corriendo y saltando, hacia el centro de la zona cerrada y en diagonal
+hacia cada punta del derrumbe): ninguna entrada. Cada paso lleva a los dos lados del derrumbe un pretil (`pretil_paso_*` de `isla_v3.py`, 3 m sobre el
+camino, de 1,9 a 6,5 m de su eje; en el de la costa este, hasta el borde del acantilado y 7 m). Con todo abierto, los mismos empujones pasan y los
+caminos de los autómatas (`Nav`) cruzan cada paso.
 
 El controlador del jugador (reglas de suelo estable, `CharacterConfig::StepHeight` del motor): sube un escalón de 0,4 m como mucho sobre el último suelo
 pisable, y solo pisa suelo de pendiente 0,85 (40°) o menos (los caminos llevan un 20 % como mucho); una pared más empinada no se sube ni andando ni a
