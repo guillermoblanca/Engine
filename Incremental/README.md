@@ -92,7 +92,8 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
   la tabla `Blocks()`. La versión solo sube si un bloque que ya existe cambia de significado.
 - Progreso sin jugar (economy.json `offline`: `maxHours` 8, `rate` 0,6): los autómatas siguen ganando al 60 % de lo que ganaban mientras
   jugabas (las monedas de los autómatas, `BotEarned`, medidas en los últimos 10 min de juego y guardadas en el bloque `offline`), durante 8 h como
-  mucho. Nada más se mueve: ni rebrotan los pinos ni avanzan las obras. Al volver, «Mientras no estabas (3 h 25 min): +N monedas de tus autómatas».
+  mucho. Lo ganado fuera no cuenta como ingreso medido (las marcas suben con ello), así que una ausencia no infla la siguiente. Nada más se
+  mueve: ni rebrotan los pinos ni avanzan las obras. Un nivel guardado por encima del tope actual del nodo se recorta al tope. Al volver, «Mientras no estabas (3 h 25 min): +N monedas de tus autómatas».
 - Los ajustes van aparte, en `settings.json` de la misma carpeta: temblor, volumen, calidad de la hierba (`grassQuality`) y los valores del
   controlador (`controller`, un objeto de números). Las claves que esta versión no conoce se conservan.
 

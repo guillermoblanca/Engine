@@ -3686,7 +3686,7 @@ private:
 		const std::string path = saveArg.empty() ? DefaultSavePath() : saveArg;
 		if (!options.HasFlag("new"))
 		{
-			const LoadResult r = LoadFromFile(path, m_Game);
+			LoadResult r = LoadFromFile(path, m_Game);
 			if (r.What == LoadResult::Status::Corrupt)
 			{
 				GB_CLIENT_ERROR("Incremental: the saved game {} {}: a new game", path, r.Error);
@@ -3696,8 +3696,8 @@ private:
 			else if (r.What == LoadResult::Status::Loaded)
 			{
 				for (const std::string& wmsg : r.Warnings) GB_CLIENT_WARN("Incremental: save: {}", wmsg);
+				const AwaySummary away = ApplyAway(m_Game, r.File, WallClockNow());   // (the marks move up by what was earned away)
 				m_Income = r.File.Income;
-				const AwaySummary away = ApplyAway(m_Game, r.File, WallClockNow());
 				GB_CLIENT_INFO("Incremental: game {} continued (day {}, {} coins); away {:.0f} s, {:.0f} s counted: +{} coins", path, m_Game.Day,
 					m_Game.Count("coin"), away.AwaySeconds, away.CountedSeconds, away.Coins);
 				if (away.Coins > 0)
@@ -3844,22 +3844,38 @@ private:
 		}
 		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = false; return; }
 		const std::string volume = m_Lang.Text("V: volume {0}", std::to_string(static_cast<int>(std::lround(m_Settings.Volume * 100.0f))) + " %");
-		ImGui::SetNextWindowPos({ w * 0.5f, h * 0.66f }, ImGuiCond_Always, { 0.5f, 0.0f });
-		ImGui::Begin("##savepause", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoBackground);
-		ImGui::TextDisabled("%s", volume.c_str());
+		// drawn on the foreground list after the pause's veil (DrawHud), so it is not dimmed; the clicks by hand, as the upgrades panel does
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		const auto button = [&](const std::string& label, float cx, float y)
+		{
+			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
+			const ImVec2 a(cx - sz.x * 0.5f - 14.0f * s, y), b(cx + sz.x * 0.5f + 14.0f * s, y + sz.y + 14.0f * s);
+			const bool hover = mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
+			dl->AddRectFilled(a, b, hover ? Rgba(60, 74, 86, 240) : Rgba(30, 40, 50, 230), 6.0f * s);
+			dl->AddRect(a, b, Rgba(240, 200, 90, hover ? 220 : 140), 6.0f * s, 0, 1.5f * s);
+			dl->AddText({ cx - sz.x * 0.5f, y + 7.0f * s }, Rgba(247, 243, 232), label.c_str());
+			return hover && click;
+		};
+		float y = h * 0.56f;   // under the pause's lines, above the tool bar
+		const ImVec2 vs = ImGui::CalcTextSize(volume.c_str());
+		dl->AddText({ (w - vs.x) * 0.5f, y }, Rgba(200, 196, 186), volume.c_str());
+		y += vs.y + 14.0f * s;
 		if (!m_ConfirmNew)
 		{
-			if (ImGui::Button(m_Lang.Text("N: new game").c_str())) m_ConfirmNew = true;
+			if (button(m_Lang.Text("N: new game"), w * 0.5f, y)) m_ConfirmNew = true;
 		}
 		else
 		{
-			ImGui::TextUnformatted(m_Lang.Text("Start a new game? The island goes back to the start and this game is lost.").c_str());
-			if (ImGui::Button(m_Lang.Text("Y: yes, start again").c_str())) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
-			ImGui::SameLine();
-			if (ImGui::Button(m_Lang.Text("N: no, keep playing").c_str())) m_ConfirmNew = false;
+			const std::string ask = m_Lang.Text("Start a new game? The island goes back to the start and this game is lost.");
+			const ImVec2 as = ImGui::CalcTextSize(ask.c_str());
+			dl->AddText({ (w - as.x) * 0.5f, y }, Rgba(240, 200, 90), ask.c_str());
+			y += as.y + 12.0f * s;
+			const std::string yes = m_Lang.Text("Y: yes, start again"), no = m_Lang.Text("N: no, keep playing");
+			const float half = 0.5f * std::max(ImGui::CalcTextSize(yes.c_str()).x, ImGui::CalcTextSize(no.c_str()).x) + 30.0f * s;
+			if (button(yes, w * 0.5f - half, y)) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
+			else if (button(no, w * 0.5f + half, y)) m_ConfirmNew = false;
 		}
-		ImGui::End();
 	}
 
 	void DrawSleep(float w, float h)

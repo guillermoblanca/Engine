@@ -136,7 +136,8 @@ namespace GB::Incremental
 			{
 				const Perk* p = g.Data->Hand.FindPerk(id);
 				if (!p) { c.Warn("the node '" + id + "' is no longer in the tree: skipped"); continue; }
-				if (level > 0) g.PerkLevel[id] = level;
+				if (level > p->Levels) c.Warn("the node '" + id + "' has " + std::to_string(p->Levels) + " levels now: " + std::to_string(level) + " cut to them");
+				if (level > 0) g.PerkLevel[id] = std::min(level, p->Levels);
 			}
 		}
 
@@ -424,8 +425,11 @@ namespace GB::Incremental
 			if (Get(b, "levels", levels, c))
 				for (const auto& [goal, n] : levels)
 				{
-					if (g.Data->Econ.FindGoal(goal)) g.AutoLevel[goal] = n;
-					else c.Warn("the goal '" + goal + "' of an auto level is no longer in economy.json: skipped");
+					if (!g.Data->Econ.FindGoal(goal)) { c.Warn("the goal '" + goal + "' of an auto level is no longer in economy.json: skipped"); continue; }
+					int most = -1;   // the levels its auto recipe has (none listed: no cap known)
+					for (const Hands::Recipe& r : g.Data->Hand.AutoRecipes) if (r.Goal == goal) most = std::max(most, r.Levels);
+					if (most >= 0 && n > most) c.Warn("the auto level of '" + goal + "' cut to its " + std::to_string(most) + " levels");
+					g.AutoLevel[goal] = most >= 0 ? std::min(n, most) : n;
 				}
 			if (Get(b, "timers", timers, c))
 				for (const auto& [goal, t] : timers) if (g.Data->Econ.FindGoal(goal)) g.AutoTimer[goal] = t;
@@ -804,7 +808,7 @@ namespace GB::Incremental
 		return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 	}
 
-	AwaySummary ApplyAway(Game& g, const SaveFile& file, double nowSeconds)
+	AwaySummary ApplyAway(Game& g, SaveFile& file, double nowSeconds)
 	{
 		AwaySummary a;
 		if (!g.Data || file.SavedAt <= 0.0) return a;
@@ -819,6 +823,7 @@ namespace GB::Incremental
 		g.Stock["coin"] += static_cast<int>(a.Coins);
 		g.CoinsEarned += static_cast<int>(std::min<long long>(a.Coins, 2000000000LL - g.CoinsEarned));
 		g.BotEarned += a.Coins;
+		for (auto& mark : file.Income.Marks) mark.second += a.Coins;
 		return a;
 	}
 

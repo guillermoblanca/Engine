@@ -10,6 +10,7 @@
 #include "IncrementalData.h"
 #include "Save.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -273,24 +274,50 @@ int GBTest_incremental_save(int argc, char** argv)
 	{
 		nlohmann::json j = nlohmann::json::parse(text);
 		j["tree"]["levels"]["cap_sawyer"] = 3;
+		j["tree"]["levels"]["cap_porter"] = 99;   // more levels than the node has now
 		j["tools"]["owned"].push_back("laser_saw");
 		j["tools"]["active"] = "laser_saw";
 		j["sites"]["list"].push_back({ { "goal", "space_elevator" }, { "built", true } });
 		j["hitos"]["list"].push_back({ { "id", "hito9" }, { "open", true } });
 		j["autos"]["levels"]["moon_mill"] = 2;
-		nlohmann::json ghost = j["bots"]["list"][0];
-		ghost["kind"] = "robot_chef";
-		j["bots"]["list"].push_back(ghost);
+		j["bots"]["list"][0]["kind"] = "robot_chef";   // the first automaton's trade is gone: every one after it moves down an index
 		Game c;
 		c.Start(content, content.Layout);
 		const LoadResult r = LoadFromText(c, j.dump());
 		Expect(r.What == LoadResult::Status::Loaded, "with orphan ids it loads");
 		Expect(!c.PerkLevel.count("cap_sawyer") && HasWarning(r, "cap_sawyer"), "the tree's cap_sawyer skipped and named");
+		Expect(c.PerkLevel["cap_porter"] == content.Hand.FindPerk("cap_porter")->Levels && HasWarning(r, "cut to them"), "a level over the node's cut to its levels");
+		c.PerkLevel["cap_porter"] = saved.PerkLevel.count("cap_porter") ? saved.PerkLevel.at("cap_porter") : 0;
+		if (c.PerkLevel["cap_porter"] == 0) c.PerkLevel.erase("cap_porter");
 		Expect(!c.Owned.count("laser_saw") && c.ToolId == "hands" && HasWarning(r, "laser_saw"), "an unknown tool skipped, the hands in hand");
 		Expect(HasWarning(r, "space_elevator") && HasWarning(r, "hito9") && HasWarning(r, "moon_mill") && HasWarning(r, "robot_chef"),
 			"a goal, a hito, an auto level and a trade that are gone, named (" + Join(r.Warnings) + ")");
-		Expect(c.PerkLevel == saved.PerkLevel && c.Bots.size() == saved.Bots.size() && c.SlotBot == saved.SlotBot && c.ChargeQueue == saved.ChargeQueue,
-			"the rest as saved");
+		Expect(c.PerkLevel == saved.PerkLevel && c.Bots.size() + 1 == saved.Bots.size(), "the rest as saved, the automaton of the gone trade left out");
+		// the chargers' places and queues follow the automatons down an index: the same automaton (its trade and place) in each
+		bool follow = true;
+		int places = 0;
+		Game sv = saved;   // (SlotsOf and QueueOf are not const)
+		for (int ch = 0; ch < sv.Chargers(); ++ch)
+		{
+			const std::vector<int>& before = sv.SlotsOf(ch);
+			const std::vector<int>& after = c.SlotsOf(ch);
+			follow &= before.size() == after.size();
+			for (size_t k = 0; k < before.size() && k < after.size(); ++k)
+			{
+				const int expect = before[k] <= 0 ? -1 : before[k] - 1;   // the gone automaton's place is freed
+				follow &= after[k] == expect;
+				if (expect >= 0)
+				{
+					++places;
+					follow &= c.Bots[static_cast<size_t>(expect)].Kind == sv.Bots[static_cast<size_t>(before[k])].Kind &&
+						c.Bots[static_cast<size_t>(expect)].At == sv.Bots[static_cast<size_t>(before[k])].At;
+				}
+			}
+			std::vector<int> queue;
+			for (const int k : sv.QueueOf(ch)) if (k > 0) { queue.push_back(k - 1); ++places; }
+			follow &= c.QueueOf(ch) == queue;
+		}
+		Expect(follow && places > 0, "the chargers' places and queues follow the automatons down an index (" + std::to_string(places) + " checked)");
 		for (int t = 0; t < 80; ++t) c.Tick(0.25f);   // and the game goes on
 	}
 
@@ -333,6 +360,18 @@ int GBTest_incremental_save(int argc, char** argv)
 		const AwaySummary day = ApplyAway(d, f, 1000.0 + 24.0 * 3600.0);
 		Expect(day.CountedSeconds == static_cast<double>(hours) * 3600.0 && day.Coins == static_cast<long long>(std::floor(10.0 * rate * hours * 3600.0)),
 			"a day away counts maxHours at most (" + std::to_string(day.Coins) + ")");
+		// what was earned away is not income measured while playing: the rate after it is still 10 a second
+		SaveFile g2;   // (f's marks were moved up by the absences above)
+		g2.SavedAt = 1000.0;
+		g2.Income.Mark(100.0f, 500);
+		g2.Income.Mark(700.0f, 6500);
+		Game q;
+		q.Start(content, content.Layout);
+		q.BotEarned = 6500;
+		q.Clock = 700.0f;
+		const AwaySummary back = ApplyAway(q, g2, 1000.0 + 3600.0);
+		g2.Income.Mark(730.0f, q.BotEarned + 300);   // 30 s more of play at 10 a second
+		Expect(back.Coins > 0 && std::fabs(g2.Income.Rate() - 10.0) < 1e-6, "the coins of the absence do not raise the measured rate (" + std::to_string(g2.Income.Rate()) + ")");
 		Game e;
 		e.Start(content, content.Layout);
 		Expect(ApplyAway(e, f, 500.0).Coins == 0 && e.Count("coin") == 0, "a clock that went back: nothing");

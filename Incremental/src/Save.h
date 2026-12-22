@@ -76,14 +76,15 @@ namespace GB::Incremental
 
 	// The progress while away (economy.json offline: maxHours, rate): the automatons go on earning at `rate` of the income measured while
 	// playing (IncomeMeter), for at most maxHours; nothing else moves (no pine regrows, no work advances: the island waits). Applied once
-	// at the load; the coins go into the stock and count as the automatons' (BotEarned, CoinsEarned).
+	// at the load; the coins go into the stock and count as the automatons' (BotEarned, CoinsEarned). The income marks move up by the
+	// same coins, so what was earned away never counts as income measured while playing (the next absence is not paid on it).
 	struct AwaySummary
 	{
 		double AwaySeconds = 0.0;   // wall time since the save (0 if the clock went back)
 		double CountedSeconds = 0.0;   // min(away, maxHours)
 		long long Coins = 0;
 	};
-	AwaySummary ApplyAway(Game& g, const SaveFile& file, double nowSeconds);
+	AwaySummary ApplyAway(Game& g, SaveFile& file, double nowSeconds);
 
 	// settings.json: what the player chose, kept between games (and kept over a new game). Keys this build does not know are kept as they
 	// were, so a newer or another branch's setting is not lost.
