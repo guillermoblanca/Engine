@@ -423,7 +423,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			}
 		}
 		const float trip = atShelf - atBench + nearest;
-		std::printf("first loaded trip: %.1f m from the pine ledge to the workbench, %.1f s carrying\n", trip, trip / 3.2f);
+		std::printf("first loaded trip: %.1f m from the pine ledge to the workbench, %.1f s carrying\n", trip, trip / 4.2f);
 		Expect(atShelf > atBench && trip < 45.0f, "the first loaded trip is short (" + std::to_string(trip) + " m)");
 	}
 

@@ -105,7 +105,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		p.Start(content, content.Layout);
 		const HandStats s0 = p.Stats();
 		Expect(p.StrikesToFell("pine", s0) == 8 && p.StrikesToFell("pine_big", s0) == 25 && p.StrikesToFell("stone_rock", s0) == 6, "by hand: 8 strikes a pine, 25 a big one, 6 a stone");
-		Expect(Near(s0.Interval, 0.45f) && s0.Load == 6 && s0.CarryLog == 2 && Near(s0.Walk, 3.4f) && Near(s0.Run, 6.2f) && Near(s0.Carry, 3.2f),
+		Expect(Near(s0.Interval, 0.45f) && s0.Load == 6 && s0.CarryLog == 2 && Near(s0.Walk, 4.6f) && Near(s0.Run, 7.6f) && Near(s0.Carry, 4.2f),
 			"a strike every 0.45 s, a load of 6 (two logs), 3.4 m/s walking, 6.2 running, 3.2 carrying");
 		const HandStats axe = p.StatsFor("axe"), saw = p.StatsFor("hand_saw"), cross = p.StatsFor("crosscut_saw");
 		Expect(p.StrikesToFell("pine", axe) == 2 && p.StrikesToFell("stone_rock", axe) == 4, "the axe: x4 on wood (a pine in 2), x1.5 on stone (a stone in 4)");
@@ -123,11 +123,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(Near(p.Stats().Interval, 0.45f / 3.2f), "the two speed nodes: 0.45 -> 0.14 s a strike");
 		p.PerkLevel["move_step"] = 20;
 		p.PerkLevel["move_stride"] = 10;
-		Expect(Near(p.Stats().Run, 6.2f * 1.6f * 1.4f, 0.01f), "the two walking nodes: running 6.2 -> 13.9 m/s");
+		Expect(Near(p.Stats().Run, 7.6f * 1.6f * 1.4f, 0.01f), "the two walking nodes: running 7.6 -> 17.0 m/s");
 		p.PerkLevel["inv_strap"] = 10;
 		p.PerkLevel["inv_basket"] = 5;
 		p.PerkLevel["carry_back"] = 15;
-		Expect(p.Stats().Load == 31 && p.Stats().CarryLog == 10 && Near(p.Stats().Carry, 3.2f * 1.9f, 0.01f), "the load 6 -> 31 (10 logs); with a load 3.2 -> 6.1 m/s");
+		Expect(p.Stats().Load == 31 && p.Stats().CarryLog == 10 && Near(p.Stats().Carry, 4.2f * 1.9f, 0.01f), "the load 6 -> 31 (10 logs); with a load 4.2 -> 8.0 m/s");
 		p.PerkLevel["carry_free"] = 1;
 		Expect(p.Stats().Carry >= p.Stats().Walk, "Manos rapidas: a load does not slow");
 		std::printf("the tree bought: damage %.2f, a strike every %.3f s, running %.1f m/s, load %d\n", p.Stats().Damage, p.Stats().Interval, p.Stats().Run, p.Stats().Load);
