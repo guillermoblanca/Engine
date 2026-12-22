@@ -363,6 +363,66 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(c.MaterialNeeded(house[1], "stone") == 0 && c.SlideFed == 60 && c.Count("coin") == before + 10 * 3, "60 to the house's pile, the 10 over sold (30 coins)");
 	}
 
+	// every key purchase of the curve in its order (the director 2026-12-22: past the house's F2 there was no spot to build F3, the game stuck):
+	// given the coins and the stone each needs, each is offered where the player can stand and aim, can be paid and is built, up to house F5.
+	// The house's phases share one plot: the site aimed at there is always the phase to build (or the last one built).
+	{
+		Game k;
+		k.Start(content, content.Layout);
+		const auto zoneOf = [&](const SiteInstance& st)
+		{
+			for (const Placement& p : content.Layout) if (p.Element == st.Def->Id) return p.Zone;
+			return std::string();
+		};
+		const int houseSpot = FindSite(k, "house_f1");
+		int done = 0;
+		for (const Economy::CurveEntry& e : content.Econ.KeyCurve)
+		{
+			if (e.Reserved) continue;
+			k.Stock["coin"] = static_cast<int>(std::min(e.Coin * 2.0 + 1000.0, 2.0e9));
+			if (const Goal* goal = content.Econ.FindGoal(e.Id))
+			{
+				const int cur = k.CurrentSiteIndex();
+				const bool here = cur >= 0 && k.Sites[static_cast<size_t>(cur)].Target == goal;
+				Expect(here, "key curve: " + e.Id + " is the current goal when its turn comes (current: " + (cur >= 0 ? k.Sites[static_cast<size_t>(cur)].Target->Id : std::string("none")) + ")");
+				if (!here) break;
+				const SiteInstance& st = k.Sites[static_cast<size_t>(cur)];
+				Expect(k.SiteShown(cur), "key curve: " + e.Id + "'s site is the one aimed at on its spot");
+				Expect(k.ZoneOpen(zoneOf(st)), "key curve: " + e.Id + "'s site stands in an open zone (" + zoneOf(st) + ")");
+				for (const auto& [res, n] : goal->Materials) k.Stock[res] += n;
+				if (goal->Placed) Expect(k.CanPlace(cur) && k.Place(cur, st.At, st.Yaw), "key curve: " + e.Id + " bought and placed");
+				else
+				{
+					Expect(k.CanDeliver(cur), "key curve: " + e.Id + " can be delivered");
+					for (int t = 0; t < 4 && !k.Sites[static_cast<size_t>(cur)].Built; ++t) k.Deliver(cur);
+				}
+				Expect(k.Built(e.Id), "key curve: " + e.Id + " built");
+			}
+			else if (const Tool* tool = content.Hand.FindTool(e.Id))
+			{
+				const int at = FindSite(k, tool->CraftAt);
+				for (const auto& [res, n] : tool->CraftCost) k.Stock[res] += n;
+				Expect(at >= 0 && k.Sites[static_cast<size_t>(at)].Built && k.CanCraft(e.Id, at) && k.Craft(e.Id, at), "key curve: the " + e.Id + " made at " + tool->CraftAt);
+			}
+			else if (const int h = k.HitoIndex(e.Id); h >= 0)
+			{
+				for (const auto& [res, n] : k.Hitos[static_cast<size_t>(h)].Def->Cost) k.Stock[res] += n;
+				Expect(k.HitoOffered(h) && k.CanPayHito(h) && k.PayHito(h) > 0, "key curve: " + e.Id + " offered and paid");
+				k.Tick(k.Hitos[static_cast<size_t>(h)].Def->WorkSeconds + 0.5f);
+				Expect(k.HitoOpen(e.Id), "key curve: " + e.Id + "'s work done");
+			}
+			else Expect(false, "key curve: " + e.Id + " is no goal, tool or hito");
+			// on the house's plot the site aimed at is the next phase to build, or the last phase once all are
+			const int shown = k.SiteShownAt(houseSpot);
+			const int nextHouse = [&] { for (size_t i = 0; i < k.Sites.size(); ++i) if (k.Sites[i].At == k.Sites[static_cast<size_t>(houseSpot)].At && !k.Sites[i].Built) return static_cast<int>(i); return -1; }();
+			Expect(nextHouse >= 0 ? shown == nextHouse : (shown >= 0 && k.Sites[static_cast<size_t>(shown)].Target->Id == "house5"),
+				"key curve: after " + e.Id + " the house's plot shows " + (shown >= 0 ? k.Sites[static_cast<size_t>(shown)].Target->Id : std::string("none")));
+			++done;
+		}
+		Expect(k.Built("house5") && k.CurrentSiteIndex() < 0, "key curve: every purchase up to house F5 (" + std::to_string(done) + " done)");
+		std::printf("key curve: %d purchases in order, every one offered, paid and built\n", done);
+	}
+
 	// the automatons by trade (economia-progresion-v3.md 5, decisiones 2026-12-22 7): each opens with its goal, costs x1.9 a unit, up to its cap
 	// of 2 (the tree raises it to 6, levels 3 and 4 with the house's F3)
 	{

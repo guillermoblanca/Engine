@@ -1404,7 +1404,12 @@ private:
 				if (!ReplacedNow(s.Def->Id)) AddElement(*s.Def, glm::scale(ElementMatrix(base, s.Yaw, 1.0f), pulse), -1.0f, true);
 				continue;
 			}
-			if (!s.Target->Replaces.empty()) continue;   // the old building stands there until the new one is built
+			// the old building stands there until the new one is built; once that phase is the goal, its stakes round the old one say where
+			if (!s.Target->Replaces.empty())
+			{
+				if (static_cast<int>(si) == m_Game.CurrentSiteIndex()) AddElement("pile_marker", ElementMatrix(base, s.Yaw, StakesScale(*s.Def)));
+				continue;
+			}
 			if (s.Target->Placed) continue;              // bought and placed by the player: nothing stands there before
 			if (!s.Target->Follows.empty() && !m_Game.Built(s.Target->Follows)) continue;   // it will stand beside that one
 			// a site: the stakes, and the building rising as it is delivered (instrucciones 4: the work grows by phases)
@@ -1738,6 +1743,7 @@ private:
 		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
 		{
 			const SiteInstance& s = m_Game.Sites[i];
+			if (!m_Game.SiteShown(static_cast<int>(i))) continue;   // the house's phases share a plot: only the one to build (or the last) is aimed at
 			consider(Target::Kind::Site, static_cast<int>(i), glm::vec3(s.At.x, GroundAt(s.At) + 0.8f, s.At.y), 0.5f * std::max(s.Def->Footprint.x, s.Def->Footprint.y));
 		}
 		for (size_t i = 0; i < m_Piles.size(); ++i)

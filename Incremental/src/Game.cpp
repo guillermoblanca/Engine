@@ -1796,6 +1796,20 @@ namespace GB::Incremental
 		return -1;
 	}
 
+	int Game::SiteShownAt(int site) const
+	{
+		if (site < 0 || site >= static_cast<int>(Sites.size())) return -1;
+		const glm::vec2 at = Sites[static_cast<size_t>(site)].At;
+		int firstOpen = -1, lastBuilt = -1;
+		for (size_t i = 0; i < Sites.size(); ++i)
+		{
+			if (glm::length(Sites[i].At - at) > 0.25f) continue;   // another spot
+			if (!Sites[i].Built) { if (firstOpen < 0) firstOpen = static_cast<int>(i); }
+			else lastBuilt = static_cast<int>(i);
+		}
+		return firstOpen >= 0 ? firstOpen : lastBuilt;
+	}
+
 	const SiteInstance* Game::CurrentSite() const
 	{
 		const int i = CurrentSiteIndex();

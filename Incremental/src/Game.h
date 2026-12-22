@@ -350,6 +350,11 @@ namespace GB::Incremental
 
 		const SiteInstance* CurrentSite() const;   // the first goal not yet built (a goal after a hito: once its work is done)
 		int CurrentSiteIndex() const;
+		// The site the player looks at and uses where several goals share one spot (the house's five phases on one plot): the first of them
+		// not built (the current phase, or the next one with what it waits for); once they are all built, the last. Only that one is
+		// aimed at: the others on the spot are not (the director 2026-12-22: E on the house hit the built F1 for ever).
+		int SiteShownAt(int site) const;
+		bool SiteShown(int site) const { return SiteShownAt(site) == site; }
 		bool GoalsDone(size_t count) const;        // the first `count` goals built
 		const Tool& HeldTool() const;
 		int Count(const std::string& resource) const;
