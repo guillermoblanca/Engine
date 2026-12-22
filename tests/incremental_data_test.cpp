@@ -147,6 +147,29 @@ int GBTest_incremental_data(int argc, char** argv)
 				if (curve[i].Id == g.Id) { Expect(i >= last, g.Id + " stands in the goals in the curve's order"); last = i; }
 		Expect(!content.Econ.FindGoal("log_chute_high"), "no high chute");
 	}
+	// the house that fills up (propuesta-casa-y-dormir.md 4, option B; decisiones 2026-12-22 22-25): the night from the start (10 %, 10 min,
+	// no recharge), four rooms (the pallet's corner, the bedroom of F1, the kitchen of F2 closed until the garden, the workshop of F3), 11
+	// pieces paid in coins only, the paid ones of F1 and F3 at 68.8 K in all; no charging post among them (they are bought at their zones)
+	{
+		const Hands& hd = content.Hand;
+		Expect(hd.BedAfter.empty() && !hd.SleepRecharge && std::fabs(hd.NightShare - 0.10f) < 1e-4f && std::fabs(hd.NightCap - 600.0f) < 1e-3f,
+			"sleeping from the start: the night pays 10 % of 10 min and recharges no automaton");
+		std::vector<std::string> rooms;
+		for (const Hands::Room& r : hd.Rooms) rooms.push_back(r.Id);
+		Expect(rooms == std::vector<std::string>{ "corner", "bedroom", "kitchen", "workshop" }, "the house's rooms: corner, bedroom, kitchen, workshop");
+		const Hands::Room* kitchen = hd.FindRoom("kitchen");
+		Expect(kitchen && kitchen->Closed && kitchen->Later == "Comes with the garden", "the kitchen is defined and closed: it comes with the garden");
+		double paid = 0.0;
+		for (const Hands::Furniture& f : hd.FurnitureList)
+		{
+			Expect(f.Id.rfind("furn_", 0) == 0 && f.Id.find("post") == std::string::npos, f.Id + ": a furn_ piece and no charging post");
+			if (f.Room == "bedroom" || f.Room == "workshop") paid += f.Cost;
+		}
+		Expect(hd.FurnitureList.size() == 11, "11 pieces (" + std::to_string(hd.FurnitureList.size()) + ")");
+		Expect(std::fabs(paid - 68800.0) < 0.5, "the bedroom's and the workshop's pieces cost 68.8 K coins (" + std::to_string(paid) + ")");
+		std::printf("house: %zu rooms, %zu pieces, %.1f K coins for F1 and F3\n", hd.Rooms.size(), hd.FurnitureList.size(), paid / 1000.0);
+	}
+
 	// the upgrade tree (economia-progresion-v3.md 4, the director 2026-12-22): 13 branches in his order, in three groups, 27 nodes (Carga rapida, 2026-12-22); no pine nuts,
 	// no tool trees; the tools strike any material, the better one with its multiplier
 	{

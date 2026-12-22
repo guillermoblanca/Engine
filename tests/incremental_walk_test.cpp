@@ -286,6 +286,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 	for (SiteInstance& s : g.Sites) { s.Built = true; s.Delivered = s.Target->Amount; }
 	for (HitoInstance& h : g.Hitos) h.Paid = h.Open = true;
 	for (PostInstance& p : g.Posts) p.Built = true;
+	for (const Hands::Furniture& f : content.Hand.FurnitureList) g.Furniture.insert(f.Id);   // the house full (the chest stands; the way to the bed stays free)
 	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
 	world.Solids = solidsOf(g);
 	{

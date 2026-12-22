@@ -24,9 +24,35 @@
   "helpers": { "home": "bot_station", "speed": 2.0, "damage": 0.7, "interval": 1.2, "reach": 1.2, "carry": 1, "cap": 2,
     "battery": 120, "recharge": 15, "chargerSlots": 3, "soloCarryFactor": 0.25, "pickSeconds": 2, "sawSeconds": 4, "planksPerLoad": 3, "stonesPerLoad": 3, "lyingWarn": 10,
     "waitAfter": 2, "waitLook": 1.5,
-    "spots": [ [-1.8, -0.5], [0, -0.5], [1.8, -0.5], [-1.8, 0.9], [0, 0.9], [1.8, 0.9] ], "queueAt": [0, 3.2] },
-  "_sleep": "sleeping (decisiones 2026-12-22 9): E on the bed (element) once the goal after is built closes the day: fade seconds of fade, the day's summary (coins earned, trees felled, works built since the last sleep) and every automaton recharged. Not a pause: the island goes on",
-  "sleep": { "element": "bed", "after": "house1", "fade": 2 },
+    "spots": [ [-1.8, -0.5], [0, -0.5], [1.8, -0.5], [-1.8, 0.9], [0, 0.9], [1.8, 0.9] ], "queueAt": [0, 3.2],
+    "_stands": "the station's floor and stands (inc_bot_station): the first standSpots places stand on a standSize stand whose top is standTop m over the station's base, the others on its floor (stationFloor m): the bots are drawn on them",
+    "stationFloor": 0.2, "standTop": 0.4, "standSize": 0.8, "standSpots": 3 },
+  "_sleep": "sleeping (propuesta-casa-y-dormir.md 4.2, option B; decisiones 2026-12-22 22-23): E on the bed (element; the pallet of F0, the straw bed from F1: hands.json house) from the start (after: the goal it waits for, \"\" none) collects the night: the night's pot fills with what is earned (every coin: your sales, T2 and T3, the automatons) in the first capSeconds after the last sleep, and pays share of it, + sharePerComfort a point of the house's comfort and the furniture's restShare; the furniture's restCap raises capSeconds. A fade of fade seconds, the day's summary and the night paid. recharge: whether sleeping also recharges every automaton (false since decisiones 23: the station and the posts charge them). Not a pause: the island goes on",
+  "sleep": { "element": "bed", "after": "", "fade": 2, "share": 0.10, "sharePerComfort": 0.005, "capSeconds": 600, "recharge": false },
+  "_house": "the house that fills up (propuesta-casa-y-dormir.md 4.1, option B; decisiones 2026-12-22 22-25): each phase of the house opens a room (after: the goal that builds it, \"\" from the start) with fixed spots for its furniture; a piece is bought with coins only (cost; 0: free with its room), looking at its spot inside the house ([E]) or in the panel's House tab, and stands at once at its spot: a placement of its element in layout.json (isla_v3.py, house_furniture.py), or the placement of the element at (the bed's). Its effects are permanent stats, as the tree's (load, walk and botSpeed as the perks; restShare: + the night's share; restCap: + seconds of the night's cap; botRecharge: the automatons' charge in seconds before Carga rapida; battery: + seconds over what the phases provide); comfort adds to the night's share; replaces: a piece it stands instead of (the straw bed over the pallet). Every piece of a room bought gives its complete effects. closed: a room defined but not open yet (later says what it waits for: the kitchen comes with the garden). F4 and F5 wait for the neighbour; the charging posts are bought at their zones (economy.json bots posts), not here",
+  "house": {
+    "rooms": [
+      { "id": "corner", "after": "", "furniture": [
+        { "id": "furn_pallet", "cost": 0, "at": "bed", "comfort": 0, "_doc": "the straw pallet of the ruin: sleeping and the night from minute 0 (share 10 %, cap 10 min)" }
+      ] },
+      { "id": "bedroom", "after": "house1", "complete": { "restCap": 300 }, "furniture": [
+        { "id": "furn_bed_straw", "cost": 0, "at": "bed", "replaces": "furn_pallet", "comfort": 2, "effects": { "restCap": 300 } },
+        { "id": "furn_chest", "cost": 600, "comfort": 1, "effects": { "load": 2 } },
+        { "id": "furn_shutters", "cost": 1200, "comfort": 1, "effects": { "restShare": 0.03 } },
+        { "id": "furn_rug", "cost": 2000, "comfort": 1, "effects": { "walk": 0.05 } }
+      ] },
+      { "id": "kitchen", "after": "house2", "closed": true, "later": "Comes with the garden", "complete": { "dishSeconds": 300 }, "furniture": [
+        { "id": "furn_hearth", "cost": 0, "comfort": 2, "effects": { "dishes": 1 } },
+        { "id": "furn_table", "cost": 4000, "comfort": 1, "effects": { "buffPower": 0.1 } },
+        { "id": "furn_jars", "cost": 7000, "comfort": 1, "effects": { "cropSale": 60 } }
+      ] },
+      { "id": "workshop", "after": "house3", "complete": { "battery": 60 }, "furniture": [
+        { "id": "furn_board", "cost": 0, "comfort": 1, "_doc": "the island's board on the wall: every automaton and its battery (its map comes later; the same is in the Automation tab)" },
+        { "id": "furn_springs", "cost": 25000, "comfort": 1, "effects": { "botRecharge": 8 } },
+        { "id": "furn_oilcan", "cost": 40000, "comfort": 1, "effects": { "botSpeed": 0.1 } }
+      ] }
+    ]
+  },
   "_flume": "the log flume of the forest (instrucciones 2026-12-18 1, Z3; goal log_flume after hito 1): logs dropped at its mouth (element) float down a water trough that follows the stream (line: plan points from the mouth's spout to the head of the water saw's own chute, each within 3.5 m of the stream) in seconds, and go onto the pile the water saw (to: a goal with an auto recipe) saws alone; without it built they stay on the pile",
   "flume": { "element": "flume_mouth", "to": "water_saw", "seconds": 10, "line": [ [13.1, 28.5], [12.0, 25.5], [10.6, 22.6], [9.6, 20.0], [9.3, 17.6], [9.37, 16.24] ] },
   "_tools": "the tools (economia-progresion-v3.md 3; the director 2026-12-22): the tools owned fill the slots 1-9 in this order; the player picks the active one (keys 1-9, the wheel) and any tool strikes anything: the better one only gives more. A strike does damage x mult[the node's material] (a material not listed: x1) x the upgrades. role saw: while it is the active tool it also cuts the logs lying where a pine fell into planks you carry (with its wood multiplier against the sawing health). interval: seconds per strike (0 = hitSeconds). A tool is made at its station from what it costs, never bought from a menu; once made it is kept. A tool without craft is not made in this version: the pick comes free with the house phase F4 (house4, block 3).",

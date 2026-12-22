@@ -1289,7 +1289,7 @@
         ]
       },
       "inc_house_ruin": {
-        "note": "F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam and a straw bed inside.",
+        "note": "F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam inside (the straw pallet is furniture: house_furniture.py).",
         "parts": [
           {"name": "Back Wall", "shape": "box", "pos": [-1.5, 0.8, -3.0], "size": [8.0, 1.6, 0.5], "material": "inc_limestone"},
           {"name": "Gable Stub", "shape": "box", "pos": [-3.1, 2.2, -3.0], "size": [3.6, 1.2, 0.5], "material": "inc_limestone"},
@@ -1298,8 +1298,7 @@
           {"name": "Front Wall", "shape": "box", "pos": [-3.7, 0.7, 3.0], "size": [3.6, 1.4, 0.5], "material": "inc_limestone"},
           {"name": "Front Stub", "shape": "box", "pos": [1.4, 0.3, 3.0], "size": [1.6, 0.6, 0.5], "material": "inc_limestone"},
           {"name": "Rubble", "shape": "blob", "pos": [2.4, 0.25, 1.6], "size": [1.3, 0.5, 1.1], "material": "inc_stone_grey", "count": 3, "layout": "scatter", "radius": 1.4, "detail": 1, "rough": 0.35},
-          {"name": "Fallen Beam", "shape": "cylinder", "pos": [-0.5, 0.15, 0.6], "rot": [0, 30, 84], "size": [0.24, 4.2, 0.22], "material": "inc_pine_bark", "sides": 6},
-          {"name": "Straw Bed", "shape": "box", "pos": [-3.9, 0.1, -1.8], "size": [1.8, 0.2, 0.9], "material": "inc_dry_grass"}
+          {"name": "Fallen Beam", "shape": "cylinder", "pos": [-0.5, 0.15, 0.6], "rot": [0, 30, 84], "size": [0.24, 4.2, 0.22], "material": "inc_pine_bark", "sides": 6}
         ]
       },
       "inc_house_walls_patched": {
@@ -1503,6 +1502,96 @@
         "note": "the feller automaton's right arm with what it holds (Blender model, incbot.py), its origin at the shoulder pivot: the element draws it still; a motion on its part would swing it.",
         "parts": [
           {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_feller_arm.glb"}
+        ]
+      },
+      "inc_furn_spot": {
+        "note": "an empty furniture spot: a chalk outline on the floor, 1 x 1 m (the game scales it to the piece's footprint).",
+        "parts": [
+          {"name": "Side", "shape": "box", "pos": [0, 0.012, -0.48], "size": [1.0, 0.024, 0.04], "material": "inc_lime"},
+          {"name": "Side Front", "shape": "box", "pos": [0, 0.012, 0.48], "size": [1.0, 0.024, 0.04], "material": "inc_lime"},
+          {"name": "Side Left", "shape": "box", "pos": [-0.48, 0.012, 0], "size": [0.04, 0.024, 0.92], "material": "inc_lime"},
+          {"name": "Side Right", "shape": "box", "pos": [0.48, 0.012, 0], "size": [0.04, 0.024, 0.92], "material": "inc_lime"}
+        ]
+      },
+      "inc_furn_pallet": {
+        "note": "F0: the straw pallet of the ruin, a rolled blanket at its head. 0.9 x 1.9 m.",
+        "parts": [
+          {"name": "Straw", "shape": "box", "pos": [0, 0.08, 0], "size": [0.9, 0.16, 1.9], "material": "inc_dry_grass"},
+          {"name": "Blanket", "shape": "cylinder", "pos": [0, 0.22, -0.75], "rot": [0, 0, 90], "size": [0.14, 0.8, 0.14], "material": "inc_leather", "sides": 6}
+        ]
+      },
+      "inc_furn_chest": {
+        "note": "F1: a chest of boards with two iron bands, its lid of darker pine. 0.9 x 0.5 x 0.55 m.",
+        "parts": [
+          {"name": "Body", "shape": "box", "pos": [0, 0.24, 0], "size": [0.9, 0.48, 0.5], "material": "inc_wood"},
+          {"name": "Lid", "shape": "box", "pos": [0, 0.51, 0], "size": [0.94, 0.08, 0.54], "material": "inc_pine_bark"},
+          {"name": "Band", "shape": "box", "pos": [-0.28, 0.28, 0], "size": [0.05, 0.5, 0.52], "material": "inc_iron", "count": 2, "layout": "row", "spacing": 0.56}
+        ]
+      },
+      "inc_furn_shutters": {
+        "note": "F1: a window frame in the front wall with two blue shutters open into the room. 1 x 2.1 m, the window at 1.1-2.1 m.",
+        "parts": [
+          {"name": "Frame", "shape": "box", "pos": [0, 1.6, 0], "size": [1.0, 1.0, 0.06], "material": "inc_wood"},
+          {"name": "Glass", "shape": "box", "pos": [0, 1.6, 0.02], "size": [0.8, 0.8, 0.04], "material": "inc_hollow"},
+          {"name": "Leaf", "shape": "box", "pos": [-0.7, 1.6, 0.12], "rot": [0, -35, 0], "size": [0.45, 0.95, 0.04], "material": "inc_shutter"},
+          {"name": "Leaf Right", "shape": "box", "pos": [0.7, 1.6, 0.12], "rot": [0, 35, 0], "size": [0.45, 0.95, 0.04], "material": "inc_shutter"},
+          {"name": "Sill", "shape": "box", "pos": [0, 1.08, 0.04], "size": [1.1, 0.06, 0.14], "material": "inc_limestone"}
+        ]
+      },
+      "inc_furn_rug": {
+        "note": "F1: an esparto rug on the floor, a terracotta border. 2 x 1.3 m.",
+        "parts": [
+          {"name": "Rug", "shape": "box", "pos": [0, 0.015, 0], "size": [2.0, 0.03, 1.3], "material": "inc_dry_grass"},
+          {"name": "Border", "shape": "box", "pos": [0, 0.02, 0], "size": [1.7, 0.03, 1.0], "material": "inc_terracotta"},
+          {"name": "Centre", "shape": "box", "pos": [0, 0.025, 0], "size": [1.5, 0.03, 0.8], "material": "inc_dry_grass"}
+        ]
+      },
+      "inc_furn_hearth": {
+        "note": "F2 kitchen: a stone hearth with a copper pot over its embers. 0.8 x 1.2 x 0.9 m.",
+        "parts": [
+          {"name": "Hearth", "shape": "box", "pos": [0, 0.3, 0], "size": [0.8, 0.6, 1.2], "material": "inc_limestone"},
+          {"name": "Embers", "shape": "box", "pos": [0, 0.62, 0], "size": [0.5, 0.06, 0.8], "material": "inc_ember"},
+          {"name": "Pot", "shape": "cylinder", "pos": [0, 0.78, 0], "size": [0.24, 0.26, 0.24], "material": "inc_copper", "sides": 8}
+        ]
+      },
+      "inc_furn_table": {
+        "note": "F2 kitchen: a pine table, four legs. 1.4 x 0.8 x 0.8 m.",
+        "parts": [
+          {"name": "Top", "shape": "box", "pos": [0, 0.76, 0], "size": [1.4, 0.06, 0.8], "material": "inc_wood"},
+          {"name": "Leg", "shape": "box", "pos": [-0.62, 0.37, -0.32], "size": [0.07, 0.74, 0.07], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.24},
+          {"name": "Leg Front", "shape": "box", "pos": [-0.62, 0.37, 0.32], "size": [0.07, 0.74, 0.07], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 1.24}
+        ]
+      },
+      "inc_furn_jars": {
+        "note": "F2 kitchen: three clay jars against the wall. 0.9 x 0.5 x 0.7 m.",
+        "parts": [
+          {"name": "Jar", "shape": "blob", "pos": [-0.3, 0.3, 0], "size": [0.3, 0.6, 0.3], "material": "inc_clay", "count": 3, "layout": "row", "spacing": 0.3, "detail": 1, "rough": 0.1},
+          {"name": "Lid", "shape": "box", "pos": [-0.3, 0.62, 0], "size": [0.18, 0.04, 0.18], "material": "inc_wood", "count": 3, "layout": "row", "spacing": 0.3}
+        ]
+      },
+      "inc_furn_board": {
+        "note": "F3 workshop: the island's board on the shed's back wall, pins of copper for the automatons. 1.4 x 0.1 x 2 m, the board at 1-2 m.",
+        "parts": [
+          {"name": "Board", "shape": "box", "pos": [0, 1.5, 0], "size": [1.4, 1.0, 0.05], "material": "inc_wood"},
+          {"name": "Map", "shape": "box", "pos": [0, 1.5, 0.03], "size": [1.2, 0.8, 0.02], "material": "inc_sand"},
+          {"name": "Pin", "shape": "box", "pos": [-0.4, 1.6, 0.05], "size": [0.06, 0.06, 0.04], "material": "inc_copper", "count": 4, "layout": "row", "spacing": 0.26}
+        ]
+      },
+      "inc_furn_springs": {
+        "note": "F3 workshop: clock springs on a little stand, a winding key on top. 0.6 x 0.6 x 1 m.",
+        "parts": [
+          {"name": "Stand", "shape": "box", "pos": [0, 0.4, 0], "size": [0.6, 0.8, 0.6], "material": "inc_pine_bark"},
+          {"name": "Spring", "shape": "cylinder", "pos": [-0.12, 0.88, 0], "size": [0.18, 0.12, 0.18], "material": "inc_copper", "sides": 8, "count": 2, "layout": "row", "spacing": 0.24},
+          {"name": "Key", "shape": "box", "pos": [0, 0.98, 0], "size": [0.3, 0.05, 0.05], "material": "inc_iron"}
+        ]
+      },
+      "inc_furn_oilcan": {
+        "note": "F3 workshop: a copper oil can on a stool. 0.5 x 0.5 x 0.9 m.",
+        "parts": [
+          {"name": "Stool", "shape": "box", "pos": [0, 0.5, 0], "size": [0.5, 0.06, 0.5], "material": "inc_wood"},
+          {"name": "Stool Leg", "shape": "box", "pos": [0, 0.24, 0], "size": [0.08, 0.48, 0.08], "material": "inc_pine_bark"},
+          {"name": "Can", "shape": "cylinder", "pos": [0, 0.68, 0], "size": [0.18, 0.3, 0.18], "material": "inc_copper", "sides": 8},
+          {"name": "Spout", "shape": "cylinder", "pos": [0.14, 0.82, 0], "rot": [0, 0, -55], "size": [0.03, 0.24, 0.03], "material": "inc_copper", "sides": 6}
         ]
       }
     }

@@ -99,6 +99,10 @@ namespace GB::Incremental
 		float BotSaw = 1.0f;                           // the sawyer's pace at the bench (x, Hoja afilada; Manos de madera on top)
 		int ChargerSlots = 3;                          // places at the station's charger (F3: 6)
 		float BotAxe = 1.0f;                           // the fellers' x on wood (F3: their axes, x4)
+		// the night (propuesta-casa-y-dormir.md 4.2): the share of what is earned that sleeping pays, the seconds after the last sleep it
+		// counts, and the house's comfort (the furniture's points, each + hands.json sleep sharePerComfort to the share)
+		float NightShare = 0.10f, NightCap = 600.0f;
+		int Comfort = 0;
 		// the damage of a strike on a node of `material` (the tool's multiplier on it; a material not listed: x1)
 		float On(const std::string& material) const
 		{
@@ -153,11 +157,13 @@ namespace GB::Incremental
 		int Load() const { int n = 0; for (const auto& [r, c] : Cargo) n += c; return n; }
 	};
 
-	// The day's summary (decisiones 2026-12-22 9: sleeping closes the day): since the last sleep.
+	// The day's summary (decisiones 2026-12-22 9: sleeping closes the day): since the last sleep. SoldByYou: the coins of what you sold at the
+	// box and the stalls and of your golden strikes; SoldAlone: what the chutes T2 and T3 and the automatons sold on their own (the two add up
+	// to Coins); Night: what the night paid (or would pay now), not in Coins.
 	struct DaySummary
 	{
 		int Day = 1;
-		long long Coins = 0, BotCoins = 0;
+		long long Coins = 0, BotCoins = 0, SoldByYou = 0, SoldAlone = 0, Night = 0;
 		int Felled = 0, BotFelled = 0, Stones = 0, Recharged = 0;
 		float Seconds = 0.0f;
 		std::vector<std::string> Built;   // the goals built (their ids)
@@ -203,6 +209,18 @@ namespace GB::Incremental
 		bool NeedsParent = false;   // the node it hangs from is not yet at its level
 		std::string Gate;     // the goal or hito the next level waits for ("" none, or there)
 		bool Maxed = false, Affordable = false;
+	};
+
+	// A piece of the house's furniture as the panel and its spot show it (hands.json house; propuesta-casa-y-dormir.md 4.1).
+	struct FurnitureOffer
+	{
+		const Hands::Furniture* Def = nullptr;
+		const Hands::Room* Room = nullptr;
+		bool Owned = false;       // bought, or free with its room once open
+		bool Open = false;        // its room is open: the phase built and the room not closed
+		bool Affordable = false;  // not owned, open, and the coins are there
+		std::string Gate;         // the phase it waits for ("" none; a closed room: its Later)
+		double Cost = 0.0;
 	};
 
 	class Game
@@ -367,7 +385,24 @@ namespace GB::Incremental
 		// automaton recharged. Not a pause.
 		bool CanSleep() const;
 		DaySummary Today() const;
-		DaySummary Sleep();
+		DaySummary Sleep();   // pays the night (and recharges the automatons only with hands.json sleep recharge)
+		// The night's pot (propuesta-casa-y-dormir.md 4.2): the coins it pays now (share x what was earned in the first cap seconds since the
+		// last sleep), how full its time is (0..1) and whether it stopped filling
+		long long NightValue() const;
+		float NightFill() const;
+		bool NightFull() const { return NightFill() >= 1.0f; }
+		// The house's furniture (hands.json house): a room opens with its phase (a closed one waits for its later); a piece is bought with coins
+		// once its room is open, free pieces come with it; every piece of a room bought gives its complete effects.
+		bool RoomOpen(const std::string& room) const;
+		bool RoomComplete(const std::string& room) const;
+		bool HasFurniture(const std::string& id) const;
+		bool FurnitureShown(const std::string& id) const;   // owned and not stood over by another owned piece (the pallet under the bed)
+		FurnitureOffer OfferFurniture(const std::string& id) const;
+		bool BuyFurniture(const std::string& id);
+		// the stats with that piece owned too (the panel's and the spot's "before -> after")
+		HandStats StatsWithFurniture(const std::string& id) const;
+		// where a piece stands: world X, Z and yaw (degrees) of its spot (false: none)
+		bool FurnitureSpot(const std::string& id, glm::vec2& at, float& yawDegrees) const;
 		bool IsWood(const std::string& resource) const;   // a log, or what the mill makes of it (planks, planed planks)
 		void AddBotShare(double coins);                     // coins counted as the automatons'
 	private:
@@ -381,6 +416,12 @@ namespace GB::Incremental
 		void GoCharge(Bot& b);
 		int BenchSite() const;
 		void SellAtBox(const std::string& resource, int count, bool bot);
+		// every coin earned goes in here: the stock, the count, the night's pot while its time runs, and who sold it
+		void Earn(long long coins, bool byYou);
+		HandStats StatsCore(const std::string& perk, int extra, const std::string& tool, const std::string& furniture) const;
+		bool OwnsPiece(const std::string& furniture, const std::string& extra) const;
+		struct Spot { glm::vec2 At{ 0.0f }; float Yaw = 0.0f; };
+		std::map<std::string, Spot> FurnitureSpots;   // from the placements at Start (not state)
 	public:
 
 		const SiteInstance* CurrentSite() const;   // the first goal not yet built (a goal after a hito: once its work is done)
@@ -417,7 +458,12 @@ namespace GB::Incremental
 		double LyingIntegral = 0.0;   // logs lying x seconds (the average on the ground)
 		std::map<std::string, int> AutoLevel;     // the auto recipes' levels bought
 		int Day = 1;
-		struct DayMark { float Clock = 0.0f; long long Coins = 0, BotCoins = 0; int Felled = 0, BotFelled = 0, Stones = 0; std::vector<bool> Built; } DayStart;
+		struct DayMark { float Clock = 0.0f; long long Coins = 0, BotCoins = 0, SoldByYou = 0, SoldAlone = 0; int Felled = 0, BotFelled = 0, Stones = 0; std::vector<bool> Built; } DayStart;
+		// the house (state to save, propuesta-casa-y-dormir.md 4): the furniture bought (the free pieces come with their rooms, not listed);
+		// the night's pot: the coins earned since the last sleep within its cap seconds (paid x the share when sleeping)
+		std::set<std::string> Furniture;
+		double NightBase = 0.0;
+		long long SoldByYou = 0, SoldAlone = 0;   // coins sold by you (box, stalls, golden strikes) and on their own (chutes, automatons)
 		std::shared_ptr<IslandNav> Nav;           // the automatons' ways (built at Start from the island)
 		glm::vec2 StationAt{ 0.0f }, BoxAt{ 0.0f }, LogPileAt{ 0.0f }, PlankPileAt{ 0.0f }, BedAt{ 0.0f };
 		float StationYaw = 0.0f;                  // radians
