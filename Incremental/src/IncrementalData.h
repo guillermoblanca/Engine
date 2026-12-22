@@ -325,9 +325,9 @@ namespace GB::Incremental
 		// terraces' cliffs not): StepHeight walked up, JumpStepHeight jumped up (over the last ground stood on), MaxSlope (rise over run)
 		// walked up, JumpSpeed at take-off (m/s; with gravity 12 the feet rise JumpSpeed^2 / 24 m, and a ledge is reached 0.3 m over them)
 		struct ControllerDef { float StepHeight = 0.5f, JumpStepHeight = 1.0f, MaxSlope = 1.1f, JumpSpeed = 4.2f; };
-		// the fastest take-off hands.json and the pause menu's slider allow: at 6.5 m/s the rubble of a closed pass is jumped over (measured
-		// with test incremental_walk, 2026-12-22; 6.0 still held)
-		static constexpr float kMaxJumpSpeed = 5.5f;
+		// the fastest take-off hands.json and the pause menu's slider allow (measured with the controller, 2026-12-22): at 5.5 m/s a jump
+		// round the end of hito 4's rubble gets into the closed village, at 6.5 one over a rubble; up to 5.0 nothing more than at 4.2
+		static constexpr float kMaxJumpSpeed = 5.0f;
 		ControllerDef Controller;
 		std::vector<Tool> Tools;
 		std::vector<NodeRule> Nodes;
