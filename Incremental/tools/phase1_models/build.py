@@ -1,7 +1,7 @@
 # Writes visuals_incremental.json, elements.json, layout.json and island.json of La isla que se hace sola from the batches (wood, clay, ...):
 # how the phase-1 placeholders are authored (sRGB palette to linear, row/ring helpers). Running it overwrites those four files: edit the
 # batch, not the JSON.
-#   python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3
+#   python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3,bots,house_furniture
 # The layout and the island are the map v3's (isla_v3.LAYOUT_V3 and ISLAND, by zone, in the plan's coordinates); the batches' own LAYOUT
 # lists are the discarded ring layout and are not written.
 import json, math, os, sys, importlib

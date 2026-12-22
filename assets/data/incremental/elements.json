@@ -483,6 +483,42 @@
     "bot_feller": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the feller automaton (economy.json bots): drawn where the game moves it, green: fells the pines", "parts": [
       {"model": "inc_bot_feller"},
       {"model": "inc_bot_feller_arm", "pos": [-0.27, 0.68, 0.0]}
+    ]},
+    "furn_spot": {"kind": "prop", "footprint": [1.0, 1.0], "height": 0.05, "note": "an empty furniture spot of an open room (hands.json house): the game scales it to the piece's footprint", "parts": [
+      {"model": "inc_furn_spot"}
+    ]},
+    "furn_pallet": {"kind": "prop", "footprint": [0.9, 1.9], "height": 0.3, "note": "F0 corner: the straw pallet (sleeping and the night from minute 0)", "parts": [
+      {"model": "inc_furn_pallet"}
+    ]},
+    "furn_bed_straw": {"kind": "prop", "footprint": [1.0, 2.1], "height": 0.6, "note": "F1 bedroom: the straw bed, free with the phase, over the pallet (the night's cap 10 -> 15 min)", "parts": [
+      {"model": "inc_bed"}
+    ]},
+    "furn_chest": {"kind": "prop", "footprint": [0.9, 0.5], "height": 0.55, "note": "F1 bedroom: the chest (+2 load)", "parts": [
+      {"model": "inc_furn_chest"}
+    ]},
+    "furn_shutters": {"kind": "prop", "footprint": [1.0, 0.3], "height": 2.1, "note": "F1 bedroom: the shutters (+3 pp of the night's share)", "parts": [
+      {"model": "inc_furn_shutters"}
+    ]},
+    "furn_rug": {"kind": "prop", "footprint": [2.0, 1.3], "height": 0.03, "note": "F1 bedroom: the esparto rug (+5 % walking and running)", "parts": [
+      {"model": "inc_furn_rug"}
+    ]},
+    "furn_hearth": {"kind": "prop", "footprint": [0.8, 1.2], "height": 0.9, "note": "F2 kitchen (comes with the garden): the hearth", "parts": [
+      {"model": "inc_furn_hearth"}
+    ]},
+    "furn_table": {"kind": "prop", "footprint": [1.4, 0.8], "height": 0.8, "note": "F2 kitchen (comes with the garden): the pine table", "parts": [
+      {"model": "inc_furn_table"}
+    ]},
+    "furn_jars": {"kind": "prop", "footprint": [0.9, 0.5], "height": 0.7, "note": "F2 kitchen (comes with the garden): the jars", "parts": [
+      {"model": "inc_furn_jars"}
+    ]},
+    "furn_board": {"kind": "prop", "footprint": [1.4, 0.1], "height": 2.0, "note": "F3 workshop: the island's board, free with the phase", "parts": [
+      {"model": "inc_furn_board"}
+    ]},
+    "furn_springs": {"kind": "prop", "footprint": [0.6, 0.6], "height": 1.0, "note": "F3 workshop: the clock springs (the automatons' charge 15 -> 8 s)", "parts": [
+      {"model": "inc_furn_springs"}
+    ]},
+    "furn_oilcan": {"kind": "prop", "footprint": [0.5, 0.5], "height": 0.9, "note": "F3 workshop: the oil can (+10 % the automatons' speed)", "parts": [
+      {"model": "inc_furn_oilcan"}
     ]}
   }
 }

@@ -482,19 +482,91 @@ int GBTest_incremental_loop(int argc, char** argv)
 		std::printf("battery: the first charge at %.0f s; at most %d places busy and %d in the queue; %d logs sawn by the sawyers, %d stones by the masons (%d to the house)\n",
 			firstCharge, maxBusy, maxQueue, c.SawyerLogs, c.BotStones, c.BotStonesFed);
 
-		// sleeping (decisiones 2026-12-22 9): the bed with the house's F1; the day's summary and every automaton recharged
+		// sleeping (propuesta-casa-y-dormir.md 4.2; decisiones 2026-12-22 22-23): the bed from the start (the pallet of F0) collects the night,
+		// a pot that fills with a share of every coin earned in its first cap seconds and stops there; it no longer recharges the automatons
+		const Hands& hh = content.Hand;
 		Game z;
 		z.Start(content, content.Layout);
-		Expect(!z.CanSleep(), "no bed before the house's F1");
+		Expect(z.CanSleep() && z.HasFurniture("furn_pallet") && z.FurnitureShown("furn_pallet"), "the pallet of F0: sleeping from the start");
+		Expect(z.NightValue() == 0 && z.Sleep().Night == 0 && z.Day == 2 && z.Count("coin") == 0, "sleeping without earning pays nothing");
+		z.Stock["plank"] = 20;
+		for (int k = 0; k < 5; ++k) z.Sell();
+		const long long sold = z.SoldByYou;
+		Expect(sold > 0 && z.NightBase == static_cast<double>(sold), "every coin sold goes into the night's pot");
+		Expect(Near(z.Stats().NightShare, hh.NightShare) && z.NightValue() == static_cast<long long>(std::floor(static_cast<double>(sold) * hh.NightShare + 1e-3)),
+			"the night pays its share (" + std::to_string(z.NightValue()) + " of " + std::to_string(sold) + ")");
+		for (int k = 0; k < static_cast<int>(hh.NightCap) + 5; ++k) z.Tick(1.0f);
+		Expect(z.NightFull() && Near(z.NightFill(), 1.0f), "the night's time full after its cap seconds");
+		const double baseAtCap = z.NightBase;
+		z.Stock["plank"] = 20;
+		z.Sell();
+		Expect(z.NightBase == baseAtCap && z.SoldByYou > sold, "past its cap the pot stops filling (it never empties)");
+		// sleeping pays it and does not recharge: a porter at work keeps its battery
 		BuildGoal(z, "house1");
-		z.Stock["coin"] = 1000;
+		z.Stock["coin"] += 1000;
 		z.BuyBot("porter");
-		for (int k = 0; k < 140; ++k) z.Tick(1.0f);
-		z.CoinsEarned += 77;
+		for (int k = 0; k < 30; ++k) z.Tick(1.0f);
+		const float battery = z.Bots[0].Battery;
+		const BotTask task = z.Bots[0].Task;
+		const int coinsBefore = z.Count("coin");
+		const long long night = z.NightValue();
 		const DaySummary d = z.Sleep();
-		Expect(z.CanSleep() && d.Day == 1 && z.Day == 2 && d.Recharged == 1 && d.Coins == 77 && d.Built.size() == 1 && d.Built[0] == "house1", "sleeping: the day's summary (77 coins, house F1 built), the porter recharged");
-		Expect(Near(z.Bots[0].Battery, 120.0f) && z.Bots[0].Task != BotTask::Charge && z.ChargeQueue.empty() && z.ChargersBusy() == 0, "the battery full, out of the charger");
-		Expect(z.Today().Coins == 0 && z.Today().Built.empty(), "a new day starts");
+		Expect(night > 0 && d.Night == night && z.Count("coin") == coinsBefore + static_cast<int>(night), "sleeping pays the night (+" + std::to_string(night) + ")");
+		Expect(d.Recharged == 0 && Near(z.Bots[0].Battery, battery) && z.Bots[0].Task == task, "sleeping recharges no automaton (decisiones 2026-12-22 23)");
+		Expect(d.Coins == d.SoldByYou + d.SoldAlone && d.SoldByYou > 0 && d.Built.size() == 1 && d.Built[0] == "house1", "the day's summary: who sold what, house F1 built");
+		Expect(z.NightValue() == 0 && z.NightBase == 0.0 && z.Today().Coins == 0 && z.Sleep().Night == 0, "the pot is empty after the night: twice in a row pays nothing");
+
+		// the house's furniture (propuesta-casa-y-dormir.md 4.1): bought with coins at its room's phase, its bonus, the room complete
+		Game fu;
+		fu.Start(content, content.Layout);
+		fu.Stock["coin"] = 100000;
+		Expect(!fu.RoomOpen("bedroom") && !fu.OfferFurniture("furn_chest").Affordable && !fu.BuyFurniture("furn_chest") && fu.Furniture.empty() && fu.Count("coin") == 100000,
+			"no piece of a phase not built (the chest waits for F1)");
+		Expect(fu.OfferFurniture("furn_chest").Gate == "house1", "the chest says it comes with F1");
+		BuildGoal(fu, "house1");
+		Expect(fu.HasFurniture("furn_bed_straw") && fu.FurnitureShown("furn_bed_straw") && !fu.FurnitureShown("furn_pallet"), "the straw bed comes free with F1, over the pallet");
+		const HandStats f0 = fu.Stats();
+		Expect(Near(f0.NightCap, hh.NightCap + 300.0f) && f0.Comfort == 2, "the straw bed: the night's cap 10 -> 15 min, comfort 2");
+		Expect(fu.BuyFurniture("furn_chest") && fu.Count("coin") == 99400 && fu.Stats().Load == f0.Load + 2 && !fu.BuyFurniture("furn_chest"), "the chest: 600 coins, +2 load, bought once");
+		const HandStats withShutters = fu.StatsWithFurniture("furn_shutters");
+		Expect(fu.BuyFurniture("furn_shutters") && Near(fu.Stats().NightShare, withShutters.NightShare) && Near(fu.Stats().NightShare, hh.NightShare + 0.03f + 4.0f * hh.NightSharePerComfort),
+			"the shutters: +3 pp of the night's share (and their comfort), as their preview said");
+		Expect(!fu.RoomComplete("bedroom"), "the bedroom not complete without the rug");
+		const float walk = fu.Stats().Walk;
+		Expect(fu.BuyFurniture("furn_rug") && Near(fu.Stats().Walk, walk * 1.05f) && fu.RoomComplete("bedroom"), "the rug: +5 % walking; the bedroom complete");
+		Expect(Near(fu.Stats().NightCap, hh.NightCap + 600.0f) && fu.Stats().Comfort == 5, "the bedroom complete: the night's cap 20 min");
+		// the kitchen is defined and closed (it comes with the garden); the workshop with F3: the springs and the oil can, complete +60 s
+		BuildGoal(fu, "house2");
+		Expect(!fu.RoomOpen("kitchen") && !fu.BuyFurniture("furn_table") && !fu.HasFurniture("furn_hearth") && fu.OfferFurniture("furn_table").Gate == "Comes with the garden",
+			"the kitchen stays closed: it comes with the garden");
+		BuildGoal(fu, "house3");
+		const float battery3 = fu.Stats().BotBattery, speed3 = fu.Stats().BotSpeed;
+		Expect(fu.HasFurniture("furn_board") && fu.BuyFurniture("furn_springs") && Near(fu.Stats().BotRecharge, 8.0f), "the springs: the automatons charge in 8 s (15 before)");
+		Expect(fu.BuyFurniture("furn_oilcan") && Near(fu.Stats().BotSpeed, speed3 * 1.1f) && fu.RoomComplete("workshop") && Near(fu.Stats().BotBattery, battery3 + 60.0f),
+			"the oil can: +10 % the automatons' speed; the workshop complete: +60 s of battery (" + std::to_string(fu.Stats().BotBattery) + " s)");
+		// the pieces stand at their spots: inside the house's plot (12 x 10 m round its site), and the bedroom's inside its walls (8 x 6.5 m)
+		{
+			const int houseSite = FindSite(fu, "house_f1");
+			const glm::vec2 h = houseSite >= 0 ? fu.Sites[static_cast<size_t>(houseSite)].At : glm::vec2(0.0f);
+			int spots = 0;
+			for (const Hands::Furniture& piece : hh.FurnitureList)
+			{
+				glm::vec2 at;
+				float yaw = 0.0f;
+				const bool has = fu.FurnitureSpot(piece.Id, at, yaw);
+				const glm::vec2 local = at - h;   // (the house's frame: world yaw 0)
+				spots += has;
+				Expect(has && std::abs(local.x) <= 6.5f && std::abs(local.y) <= 5.0f, piece.Id + " stands at its spot inside the house's plot");
+				if (piece.Room == "bedroom" || piece.Room == "corner")
+					Expect(local.x > -5.5f && local.x < 2.5f && local.y > -3.0f && local.y < 3.0f, piece.Id + " stands inside the house's walls");
+				if (piece.Room == "workshop") Expect(local.x > 2.5f, piece.Id + " stands in the shed of F3");
+			}
+			Expect(spots == static_cast<int>(hh.FurnitureList.size()) && spots == 11, "every piece has its spot (" + std::to_string(spots) + ")");
+			glm::vec2 bed, pallet;
+			float y0 = 0.0f, y1 = 0.0f;
+			Expect(fu.FurnitureSpot("furn_bed_straw", bed, y0) && fu.FurnitureSpot("furn_pallet", pallet, y1) && glm::length(bed - fu.BedAt) < 1e-3f && glm::length(pallet - fu.BedAt) < 1e-3f,
+				"the pallet and the straw bed stand at the bed");
+		}
 
 		// the trades at work: the porters take the player's logs first; a feller alone carries its own; the masons fill the house's pile
 		Game w;

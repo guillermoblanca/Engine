@@ -45,8 +45,8 @@ cmake --build build --config Release --target Incremental
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
 | 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra grande a dos manos, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier material, cada una con su multiplicador (`mult` en hands.json: el hacha x4 en madera y x1,5 en piedra). La que acabas de fabricar pasa a ser la activa, y el aviso del pino dice cuántos golpes daría la mejor que tienes |
-| E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila, dormir en la cama (desde la casa F1: fundido de 2 s, resumen del día y todos los autómatas recargados; el mundo no se para), subir de nivel la rueda grande de la sierra de agua ya hecha |
-| Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) |
+| E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila, dormir en la cama (desde el principio, en el jergón: fundido de 2 s, el resumen del día y el cobro de la noche; ya no recarga a los autómatas; el mundo no se para), comprar el mueble de un hueco de la casa, subir de nivel la rueda grande de la sierra de agua ya hecha |
+| Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) y pestaña Casa (las habitaciones con sus muebles, lo que da cada uno en números y su precio; clic para comprar) |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 | T (en pausa) | Temblor de la cámara: 100 %, 50 %, quitado (accesibilidad; también `--shake=0..1`). Se recuerda en settings.json |
@@ -77,6 +77,14 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
    porteadores y leñadores) y el bosque (150.000, tras el hito 1). Sin trabajo, esperan junto a su cargador o la estación, quietos y sin
    gastar batería, y miran cada 1,5 s si hay algo. La casa F3 da 240 s, 6 plazas y hachas ×4. Andan por los caminos y por el suelo que no
    es más empinado que ellos: nunca bajan un cantil.
+8. La casa que se llena (`documentation/01_diseno/incremental_isla/v3/propuesta-casa-y-dormir.md`, opción B; hands.json `sleep` y `house`;
+   reglas en `Game.cpp`): dormir cobra **la noche**, una hucha que se llena con el 10 % de todo lo que ganas (tus ventas, T2 y T3, los
+   autómatas) durante los 10 min siguientes a la última vez que dormiste, y ahí se para (se ve en el HUD, bajo las monedas, con su barra). Cada
+   fase abre una habitación con huecos fijos para muebles, que se compran solo con monedas mirando su hueco ([E]) o en la pestaña Casa, aparecen
+   en su sitio y dan un bono permanente: el dormitorio de la F1 (la cama de paja gratis: tope 15 min; arcón 600, +2 de carga; contraventanas
+   1.200, +3 pp de cuota; alfombra 2.000, +5 % al andar; completo, tope 20 min) y el taller grande de la F3 (el tablero gratis; muelles de reloj
+   25.000, la carga de los autómatas en 8 s; aceitera 40.000, +10 % de velocidad; completo, +60 s de batería). Cada punto de confort suma
+   0,5 pp a la cuota. La cocina de la F2 está definida y cerrada: llega con el huerto. Los postes de carga no son muebles: se compran en su zona.
 
 ### La partida guardada (`Incremental/src/Save.*`)
 
@@ -107,7 +115,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|posts\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|house3\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `house3`, la casa F3 como obra (todo hasta la sierra de agua hecho, con sus monedas y 120 piedras); `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `posts`, el cargador del pinar comprado con porteadores y leñadores cargando; `sleep`, el resumen del día tras la cama; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
+| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|posts\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|house3\|house_spots\|house_furn\|house_buy\|house_shed\|house_tab\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `house3`, la casa F3 como obra (todo hasta la sierra de agua hecho, con sus monedas y 120 piedras); `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `posts`, el cargador del pinar comprado con porteadores y leñadores cargando; `sleep`, el resumen del día tras la cama con lo que vendiste tú, lo que se vendió solo y la noche cobrada; `house_spots`, el interior con la F1 y los huecos vacíos; `house_furn`, el dormitorio completo; `house_buy`, el hueco del arcón mirado con su precio y lo que da; `house_shed`, el taller de la F3 con sus muebles; `house_tab`, la pestaña Casa del panel; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--state=jugo_hit\|jugo_crit\|jugo_fortune\|jugo_fall\|jugo_rock\|jugo_sell\|jugo_built\|jugo_stress\|jugo_idle` | «Un día de jugo»: a los 0,5 s, un golpe con el hacha a un pino (normal o crítico), un pino talado visto de lado (cámara fija, cae hacia la derecha), la roca de la caja rota, una venta de 3 troncos, la casa F1 construida (cámara fija); `jugo_stress` da un golpe cada 0,1 s (la mitad críticos) para medir las partículas y `jugo_idle` es el mismo sitio sin golpes. Con `--step=60` y `--frames=N` se elige el instante; con `--record=DIR --fps=30`, la secuencia |
 | `--shake=0..1` | Escala del temblor de la cámara (1 por defecto; si no se da, la de settings.json) |
 | `--new` | Partida nueva: no lee la guardada, y el siguiente guardado la sustituye |
@@ -172,7 +180,7 @@ pisable, y solo pisa suelo de pendiente 0,85 (40°) o menos (los caminos llevan 
 saltos (el salto tampoco pasa de un escalón), se desliza a lo largo de ella, y cualquier cantil se baja (y se cae si baja más de 0,6 m). Se mueve a pasos
 de 15 cm, así que correr no atraviesa una pared fina.
 
-Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3,bots`
+Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_models/build.py assets/data/incremental wood,clay,copper,stone,iron,isla_v2,isla_v3,bots,house_furniture`
 (sobrescribe `visuals_incremental.json`, `elements.json` y `layout.json`).
 
 ## Código

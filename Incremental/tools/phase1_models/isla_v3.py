@@ -239,7 +239,7 @@ ISLAND = island()
 # floor with its balcony. Its body is 8 x 6.5 m on the west of a 12 x 10 m plot (the shed of F3 fills the east), front toward +Z.
 HB = -1.5   # the body's centre in x
 MODELS = {
-    "inc_house_ruin": M("F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam and a straw bed inside.", [
+    "inc_house_ruin": M("F0, the ruined house: limestone walls broken off at uneven heights round an 8 x 6.5 m body, no roof, rubble, a fallen beam inside (the straw pallet is furniture: house_furniture.py).", [
         P("Back Wall", "box", "inc_limestone", (HB, 0.8, -3.0), (8.0, 1.6, 0.5)),
         P("Gable Stub", "box", "inc_limestone", (HB - 1.6, 2.2, -3.0), (3.6, 1.2, 0.5)),
         P("Left Wall", "box", "inc_limestone", (HB - 3.75, 1.1, 0.0), (0.5, 2.2, 6.5)),
@@ -248,7 +248,6 @@ MODELS = {
         P("Front Stub", "box", "inc_limestone", (HB + 2.9, 0.3, 3.0), (1.6, 0.6, 0.5)),
         P("Rubble", "blob", "inc_stone_grey", (HB + 3.9, 0.25, 1.6), (1.3, 0.5, 1.1), count=3, layout="scatter", radius=1.4, detail=1, rough=0.35),
         P("Fallen Beam", "cylinder", "inc_pine_bark", (HB + 1.0, 0.15, 0.6), (0.24, 4.2, 0.22), (0, 30, 84), sides=6),
-        P("Straw Bed", "box", "inc_dry_grass", (HB - 2.4, 0.1, -1.8), (1.8, 0.2, 0.9)),
     ]),
     "inc_house_walls_patched": M("F1: the broken walls built up again with boards to 2.6 m, a new door of blue boards.", [
         P("Back Low", "box", "inc_limestone", (HB, 0.8, -3.0), (8.0, 1.6, 0.5)),
