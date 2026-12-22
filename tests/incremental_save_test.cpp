@@ -168,6 +168,8 @@ namespace
 		// a few minutes of the automatons, a night slept, a minute more
 		for (int k = 0; k < 900; ++k) g.Tick(0.25f);
 		g.Sleep();
+		g.Stock["stone"] += 5;
+		if (g.CanSell()) g.Sell();   // a sale by your hand at the box: SoldByYou in the save
 		for (int k = 0; k < 540; ++k) g.Tick(0.25f);   // their battery runs out again: some at the chargers when saved
 		// (the house B: sleeping no longer recharges them, so their charging times drift; on until two charge, for the chargers' checks)
 		const auto charging = [&] { int n = 0; for (const Bot& b : g.Bots) n += b.Task == BotTask::Charge; return n; };
@@ -207,7 +209,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		std::printf("house: %zu pieces bought, comfort %d, the night's pot %.0f coins (pays %lld), sold by you %lld, alone %lld; the automatons' %lld (today %lld)\n",
 			a.Furniture.size(), a.Stats().Comfort, a.NightBase, a.NightValue(), a.SoldByYou, a.SoldAlone, a.BotEarned, a.BotEarned - a.DayStart.BotCoins);
 		Expect(built >= 5 && perks >= 5 && a.Bots.size() >= 5 && a.Day == 2, "the stretch played: works, tree, automatons and a night");
-		Expect(a.Furniture.size() == 3 && a.RoomComplete("bedroom") && a.NightBase > 0.0 && a.SoldAlone > 0, "the house: the bedroom complete, the pot filling");
+		Expect(a.Furniture.size() == 3 && a.RoomComplete("bedroom") && a.NightBase > 0.0 && a.SoldAlone > 0 && a.SoldByYou > 0, "the house: the bedroom complete, the pot filling, sold by you and alone");
 	}
 	SaveFile file;
 	file.SavedAt = 1.0e9;

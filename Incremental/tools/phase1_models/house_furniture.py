@@ -99,7 +99,7 @@ LAYOUT_V3 = [
     spot("furn_hearth", -3.85, -1.0, 90.0),     # 1.3 x 0.9 turned: its back on the chimney's stack
     spot("furn_table", 1.0, -1.7),
     spot("furn_jars", 1.35, 1.9, 180.0),        # 1.2 wide: clear of the east wall
-    spot("furn_board", 4.6, -2.77),             # 0.25 deep, its back 5 cm off the shed's boards
+    spot("furn_board", 4.6, -2.77),             # 0.25 deep: its back on the shed's boards (it went 4.5 cm into them)
     spot("furn_springs", 3.8, 1.3),
     spot("furn_oilcan", 5.3, 1.5),
 ]
