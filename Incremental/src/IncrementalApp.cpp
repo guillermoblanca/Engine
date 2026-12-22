@@ -1230,7 +1230,9 @@ private:
 			if (b.Working && !still) m = glm::rotate(m, 0.15f * std::sin(m_Game.Clock * 12.0f), glm::vec3(1, 0, 0));
 			const Economy::BotKind* kind = m_Content.Econ.FindBotKind(b.Kind);
 			AddElement(kind ? kind->Element : "helper_bot", m);
-			const glm::mat4 back = glm::translate(m, glm::vec3(0.0f, 1.3f, -0.15f));
+			// the load behind the head, resting on the shoulders (the porter's: in its basket's mouth; incbot.py: head top 1.13 m, back
+			// -0.18 m, the basket's rim 1.12 m centred at -0.44 m)
+			const glm::mat4 back = glm::translate(m, glm::vec3(0.0f, 0.98f, -0.32f));
 			for (const auto& [res, n] : b.Cargo)
 			{
 				if (n <= 0) continue;

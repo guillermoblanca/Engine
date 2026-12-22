@@ -41,10 +41,8 @@ MODELS = {
     "inc_planer": M("a planing bench, 2.4 m (Blender model): a long thick top on four squared legs with stretchers, a stop block, a plank half planed, a wooden plane and curls of shavings.", [
         K("Planer", "inc_planer", "inc_wood"),
     ]),
-    "inc_hand_saw": M("a hand saw, 70 cm: a wooden grip at the origin, the blade up along +Y, its teeth toward -Z.", [
-        P("Grip", "box", "inc_wood", (0, 0.06, 0.02), (0.05, 0.14, 0.12)),
-        P("Blade", "box", "inc_tin", (0, 0.42, -0.01), (0.01, 0.62, 0.11)),
-        P("Teeth", "box", "inc_iron", (0, 0.42, -0.07), (0.012, 0.62, 0.02)),
+    "inc_hand_saw": M("a panel hand saw (Blender model, inctools.py): a closed wooden grip round the fist, a tapering bright blade, its teeth toward -X; the handle along +Y from the origin, y 0.22 in the fist.", [
+        K("Hand Saw", "inc_hand_saw", "inc_wood"),
     ]),
     "inc_chute_hopper": M("the log chute's mouth (Blender model): a slanted trough of boards closed at its high end on a log trestle at the shelf, open toward the cove (local -Z), a log waiting in it, a sign.", [
         K("Chute", "inc_chute_hopper", "inc_wood"),

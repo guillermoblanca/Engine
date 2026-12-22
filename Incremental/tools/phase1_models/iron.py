@@ -1,6 +1,6 @@
 # The iron and glass ages (diseno-elementos.md 3.2-3.6): the iron and flint veins, the silica sand, the anvil and forge, the glassworks, the
 # trip hammer, the machine works, the smithy (goal of the iron age), the lighthouse (final goal) and the tools in hand.
-from common import P, M, part, E
+from common import P, M, part, E, K
 from copper import vein
 
 FIRE = {"type": "flicker", "period": 0.7, "amplitude": 0.18}
@@ -134,7 +134,9 @@ MODELS = {
     "inc_axe_copper": tool("copper axe (3.6).", "inc_copper", with_material(axe_head(), "inc_copper")),
     "inc_saw_bronze": tool("bronze saw (3.6): handle and a long blade with teeth.", "inc_bronze", [P("Blade", "box", "inc_bronze", (0.0, 0.95, 0), (0.12, 0.5, 0.01)), P("Tooth", "box", "inc_bronze", (0.065, 0.78, 0), (0.03, 0.03, 0.01), count=5, layout="row", spacing=0.0)]),
     "inc_axe_iron": tool("iron axe (3.6).", "inc_iron", axe_head()),
-    "inc_pick": tool("iron pick (3.6): handle and a curved head of two cones.", "inc_iron", [P("Head", "cylinder", "inc_iron", (0, 0.68, 0), (0.06, 0.26, 0.0), (0, 0, -100), sides=6), P("Head Other", "cylinder", "inc_iron", (0, 0.68, 0), (0.06, 0.26, 0.0), (0, 0, 100), sides=6)]),
+    "inc_pick": M("a miner's pick (Blender model, inctools.py): the handle along +Y from the origin, a curved iron head, its long point toward -X and its chisel toward +X.", [K("Pick", "inc_pick", "inc_wood")]),
+    "inc_axe": M("a felling axe (Blender model, inctools.py): a curved light-wood handle with a knob along +Y from the origin (y 0.22 in the fist), a broad iron head with a bright honed edge toward -X; the profile faces +-Z, toward the first-person camera.", [K("Axe", "inc_axe", "inc_wood")]),
+    "inc_crosscut_saw": M("the big two-man crosscut saw, tronzadera (Blender model, inctools.py): a grip along +Y from the origin, a long bellied blade with big teeth toward -X, a cross handle at the far end.", [K("Crosscut Saw", "inc_crosscut_saw", "inc_wood")]),
     "inc_shovel": tool("iron shovel (3.6): handle and a blade.", "inc_iron", [P("Blade", "box", "inc_iron", (0, -0.12, 0), (0.22, 0.28, 0.02))]),
     "inc_blowpipe": tool("glassblower's pipe (3.6): a long iron pipe with a glowing gather.", "inc_iron", [P("Pipe", "cylinder", "inc_iron", (0, 0.7, 0), (0.025, 0.6, 0.025), sides=5), P("Gather", "blob", "inc_fire", (0, 1.32, 0), (0.07, 0.08, 0.07), detail=1)]),
 }
@@ -165,7 +167,9 @@ ELEMENTS = {
     "tool_axe_copper": E("tool", [0.3, 0.1], 0.8, [part("inc_axe_copper")]),
     "tool_saw_bronze": E("tool", [0.2, 0.1], 1.2, [part("inc_saw_bronze")]),
     "tool_axe_iron": E("tool", [0.3, 0.1], 0.8, [part("inc_axe_iron")]),
-    "tool_pick": E("tool", [0.6, 0.1], 0.8, [part("inc_pick")]),
+    "tool_pick": E("tool", [0.7, 0.1], 0.86, [part("inc_pick")]),
+    "tool_axe": E("tool", [0.32, 0.08], 0.83, [part("inc_axe")], note="the felling axe, held (hands.json axe): iron head, bright edge"),
+    "tool_crosscut_saw": E("tool", [0.3, 0.07], 1.26, [part("inc_crosscut_saw")], note="the big two-man crosscut saw, held (hands.json crosscut_saw)"),
     "tool_shovel": E("tool", [0.25, 0.05], 0.8, [part("inc_shovel", (0, 0.26, 0))]),
     "tool_blowpipe": E("tool", [0.2, 0.2], 1.4, [part("inc_blowpipe")]),
 }

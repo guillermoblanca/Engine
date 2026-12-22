@@ -315,8 +315,14 @@
     "tool_axe_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
       {"model": "inc_axe_iron"}
     ]},
-    "tool_pick": {"kind": "tool", "footprint": [0.6, 0.1], "height": 0.8, "parts": [
+    "tool_pick": {"kind": "tool", "footprint": [0.7, 0.1], "height": 0.86, "parts": [
       {"model": "inc_pick"}
+    ]},
+    "tool_axe": {"kind": "tool", "footprint": [0.32, 0.08], "height": 0.83, "note": "the felling axe, held (hands.json axe): iron head, bright edge", "parts": [
+      {"model": "inc_axe"}
+    ]},
+    "tool_crosscut_saw": {"kind": "tool", "footprint": [0.3, 0.07], "height": 1.26, "note": "the big two-man crosscut saw, held (hands.json crosscut_saw)", "parts": [
+      {"model": "inc_crosscut_saw"}
     ]},
     "tool_shovel": {"kind": "tool", "footprint": [0.25, 0.05], "height": 0.8, "parts": [
       {"model": "inc_shovel", "pos": [0, 0.26, 0]}
@@ -463,16 +469,20 @@
       {"model": "inc_garden_bed"}
     ]},
     "bot_porter": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the porter automaton (economy.json bots): drawn where the game moves it, blue: takes the logs", "parts": [
-      {"model": "inc_bot_porter"}
+      {"model": "inc_bot_porter"},
+      {"model": "inc_bot_porter_arm", "pos": [-0.27, 0.68, 0.0]}
     ]},
     "bot_mason": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the mason automaton (economy.json bots): drawn where the game moves it, white: strikes the quarry's rock", "parts": [
-      {"model": "inc_bot_mason"}
+      {"model": "inc_bot_mason"},
+      {"model": "inc_bot_mason_arm", "pos": [-0.27, 0.68, 0.0]}
     ]},
     "bot_sawyer": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the sawyer automaton (economy.json bots): drawn where the game moves it, magenta: saws at the bench", "parts": [
-      {"model": "inc_bot_sawyer"}
+      {"model": "inc_bot_sawyer"},
+      {"model": "inc_bot_sawyer_arm", "pos": [-0.27, 0.68, 0.0]}
     ]},
     "bot_feller": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the feller automaton (economy.json bots): drawn where the game moves it, green: fells the pines", "parts": [
-      {"model": "inc_bot_feller"}
+      {"model": "inc_bot_feller"},
+      {"model": "inc_bot_feller_arm", "pos": [-0.27, 0.68, 0.0]}
     ]}
   }
 }

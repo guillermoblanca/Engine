@@ -332,13 +332,8 @@ MODELS = {
         P("Stand", "box", "inc_wood", (0, 0.3, -0.5), (0.8, 0.2, 0.8), count=3, layout="row", spacing=1.8),
         P("Sign", "box", "inc_wood", (0, 2.1, 2.05), (1.6, 0.5, 0.08)),
     ]),
-    "inc_bot_post": M("a small charger by a trade's work (the director 2026-12-22; economy.json bots posts): the station's half, a limestone floor under a tiled roof on two posts, three chargers with their copper coils and the stands. 3.2 x 2 m.", [
-        P("Floor", "box", "inc_limestone", (0, 0.08, 0), (3.2, 0.16, 2.0)),
-        P("Post", "box", "inc_pine_bark", (0, 1.15, -0.85), (0.16, 2.3, 0.16), count=2, layout="row", spacing=3.0),
-        P("Roof", "box", "inc_terracotta", (0, 2.3, -0.2), (3.5, 0.12, 2.0), (-8, 0, 0)),
-        P("Charger", "cylinder", "inc_iron", (0, 0.16, -0.75), (0.14, 1.3, 0.14), sides=6, count=3, layout="row", spacing=1.0),
-        P("Coil", "cylinder", "inc_copper", (0, 1.15, -0.75), (0.3, 0.26, 0.3), sides=8, count=3, layout="row", spacing=1.0),
-        P("Stand", "box", "inc_wood", (0, 0.24, -0.3), (0.7, 0.16, 0.6), count=3, layout="row", spacing=1.0),
+    "inc_bot_post": M("a small charger by a trade's work (Blender model; the director 2026-12-22; economy.json bots posts): a limestone plinth whose skirt runs under the ground, a slab floor, four log posts under a gable roof of barrel tiles, three chargers (an iron post, a copper coil) behind three low stands. 3.2 x 2 m.", [
+        K("Post", "inc_bot_post", "inc_limestone"),
     ]),
     "inc_plank_hopper": M("the mouth of T2 (the plank chute): a hopper of boards on a frame with a short stack of planks waiting beside it.", [
         P("Frame", "box", "inc_pine_bark", (0, 0.45, 0), (1.6, 0.9, 1.2)),
