@@ -52,6 +52,7 @@ cmake --build build --config Release --target Incremental
 | T (en pausa) | Temblor de la cámara: 100 %, 50 %, quitado (accesibilidad; también `--shake=0..1`). Se recuerda en settings.json |
 | V (en pausa) | Volumen general: 100 %, 75 %, 50 %, 25 %, 0. Se recuerda en settings.json |
 | N (en pausa) | Nueva partida (también con el botón de la pausa); pide confirmación en la propia pausa: S, Y o Intro empieza de cero, N sigue |
+| G (en pausa) | Hierba 3D: media, alta, quitada, baja (densidad y distancia; también `--grass=off\|low\|medium\|high`). Se recuerda en settings.json |
 
 ### El bucle (economía v3: `documentation/01_diseno/incremental_isla/v3/economia-progresion-v3.md`)
 
@@ -120,6 +121,7 @@ Opciones:
 | `--shake=0..1` | Escala del temblor de la cámara (1 por defecto; si no se da, la de settings.json) |
 | `--new` | Partida nueva: no lee la guardada, y el siguiente guardado la sustituye |
 | `--save=fichero.json` | Otro fichero de partida. Las capturas (`--hidden`, `--state`, `--element`, `--cam`, `--blockout`, `--nohud`, `--stress`) no leen ni escriben la partida ni los ajustes del jugador si no se da `--save`; con `--state`, nunca |
+| `--grass=off\|low\|medium\|high` | Calidad de la hierba 3D (media por defecto): 16, 34 o 50 briznas por m² como mucho, dibujadas hasta 22, 32 o 42 m |
 | `--sfxdump=DIR` | Escribe cada efecto de sonido en DIR como wav y saca su duración, pico y RMS |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
@@ -189,7 +191,8 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 |---|---|
 | `Incremental/src/IncrementalData.*` | Carga y comprobación del contenido. CPU, biblioteca `IncrementalCore` |
 | `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
-| `Incremental/src/IslandShape.*` | La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
+| `Incremental/src/IslandShape.*` | El suelo (22-12): el prado repartido entre paja (Dry) y manchas verdes oliva (Grass) por `MeadowGreen` (manchas de ~26 y ~9 m, y las orillas del arroyo), dibujado con el juego de aspectos `CrispMeadow` del motor (`TerrainLayerTextures`: briznas nítidas en vez de ruido borroso, baldosas rotas). La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
+| `Incremental/src/IslandGrass.*` | La hierba 3D (22-12): un `GrassField` del motor para toda la isla sobre el prado (capas Dry y Grass), sin briznas en caminos, arena, roca, cantiles, mar, cauce del arroyo ni en la huella de los elementos (un árbol, solo junto al tronco; el parche de tierra y el empedrado, un círculo); teñida por `MeadowGreen` como el suelo; se aparta junto al jugador (`Scene::GrassPush`). CPU |
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
 | `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Save.*` | La partida guardada (bloques por sistema, escritura atómica, `.bad`), el progreso sin jugar y los ajustes (settings.json). CPU; lo comparten el juego y el test `incremental_save` |

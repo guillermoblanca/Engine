@@ -5,7 +5,7 @@
 # IncrementalCore: the content and the island's ground, CPU only (GB::Sim, no GL): what the tests and a headless economy simulation link.
 add_library(IncrementalCore STATIC
     src/IncrementalData.cpp
-    src/IslandShape.cpp src/Elements.cpp src/Game.cpp src/Nav.cpp src/Sfx.cpp src/Colliders.cpp src/Save.cpp)
+    src/IslandShape.cpp src/IslandGrass.cpp src/Elements.cpp src/Game.cpp src/Nav.cpp src/Sfx.cpp src/Colliders.cpp src/Save.cpp)
 target_include_directories(IncrementalCore PUBLIC src)
 target_link_libraries(IncrementalCore PUBLIC GB::Sim)
 target_include_directories(IncrementalCore SYSTEM PRIVATE ${json_SOURCE_DIR}/include)

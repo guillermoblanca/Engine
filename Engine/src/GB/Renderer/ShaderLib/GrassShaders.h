@@ -58,6 +58,19 @@ void main()
 		push = gl > 1e-5 ? -grad / gl : vec2(0.0);
 		trail = clamp(trail * uTrailBend * 1.4, 0.0, 1.0);
 	}
+	// 22-12: the bodies near (uPushers, with uGrassPush) part the blades away from them and flatten them, like a mark
+	if (uGrassPush > 0.0)
+	{
+		vec2 away = vec2(0.0);
+		for (int i = 0; i < uPushCount; ++i)
+		{
+			vec2 d = root.xz - uPushers[i].xy;
+			float r = max(uPushers[i].z, 1e-3), dl = length(d);
+			away += d / max(dl, 1e-3) * (1.0 - smoothstep(0.35 * r, r, dl)) * uPushers[i].w;
+		}
+		float body = clamp(length(away), 0.0, 1.0) * uGrassPush;
+		if (body > trail) { push = away / max(length(away), 1e-4); trail = body; }
+	}
 
 	float h = height * (1.0 - 0.7 * uSnowCover) * (1.0 - 0.8 * trail);
 	vec3 bladeRight = vec3(cos(yaw), 0.0, sin(yaw));

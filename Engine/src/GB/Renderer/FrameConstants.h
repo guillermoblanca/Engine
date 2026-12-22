@@ -38,8 +38,9 @@ namespace GB
 		int32_t ShadowsOn = 0;         int32_t PointCount = 0;      int32_t Ortho = 0;           int32_t HasEnvMap = 0;
 		glm::vec4 PointPosRadius[MaxPointLights] = {};              // xyz position, w radius
 		glm::vec4 PointColor[MaxPointLights] = {};                  // rgb color * intensity, w unused
-		// A45: the plants that lean away from a body (lib/tree_wind, materials with FlagPush): how many pushers, how far a tip moves and sinks
-		int32_t PushCount = 0;         float PushBend = 0.0f;       float PushDown = 0.0f;       float PushPad = 0.0f;
+		// A45: the plants that lean away from a body (lib/tree_wind, materials with FlagPush): how many pushers, how far a tip moves and sinks;
+		// GrassPush (22-12): how hard the same bodies part and flatten the grass blades (GrassVS; 0 = not at all, Scene::GrassPush)
+		int32_t PushCount = 0;         float PushBend = 0.0f;       float PushDown = 0.0f;       float GrassPush = 0.0f;
 		glm::vec4 Pushers[MaxPushers] = {};                         // x, z of the body, radius (m), strength 0..1
 	};
 

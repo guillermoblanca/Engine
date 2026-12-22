@@ -19,7 +19,7 @@ layout(std140, binding = 0) uniform FrameBlock
 	int uShadowsOn;    int uPointCount;  int uOrtho;  int uHasEnvMap;
 	vec4 uPointPosRadius[32];                 // xyz position, w radius (32 = Renderer::MaxPointLights)
 	vec4 uPointColor[32];                     // rgb color * intensity
-	int uPushCount;    float uPushBend;  float uPushDown;  float uPushPad;   // A45: the plants pushed by bodies (lib/tree_wind)
+	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
@@ -83,6 +83,19 @@ void main()
 		float gl = length(grad);
 		push = gl > 1e-5 ? -grad / gl : vec2(0.0);
 		trail = clamp(trail * uTrailBend * 1.4, 0.0, 1.0);
+	}
+	// 22-12: the bodies near (uPushers, with uGrassPush) part the blades away from them and flatten them, like a mark
+	if (uGrassPush > 0.0)
+	{
+		vec2 away = vec2(0.0);
+		for (int i = 0; i < uPushCount; ++i)
+		{
+			vec2 d = root.xz - uPushers[i].xy;
+			float r = max(uPushers[i].z, 1e-3), dl = length(d);
+			away += d / max(dl, 1e-3) * (1.0 - smoothstep(0.35 * r, r, dl)) * uPushers[i].w;
+		}
+		float body = clamp(length(away), 0.0, 1.0) * uGrassPush;
+		if (body > trail) { push = away / max(length(away), 1e-4); trail = body; }
 	}
 
 	float h = height * (1.0 - 0.7 * uSnowCover) * (1.0 - 0.8 * trail);
