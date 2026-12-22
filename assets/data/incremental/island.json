@@ -54,6 +54,7 @@
   "paths": [
     {"id": "playa_casa", "width": 4.0, "points": [[4, 4, 0.6], [10, 12, 1.32], [15, 20, 2.0], [13, 27, 2.52], [7, 30, 3.0]], "_doc": "the cove up to the house's east gate (main)"},
     {"id": "casa_cantera", "width": 3.5, "points": [[7, 30, 3.0], [20, 27, 4.27], [27, 24, 5.0]], "_doc": "the house to the quarry (main)"},
+    {"id": "escalera_cala", "width": 3.0, "points": [[-3, 26, 3.0], [-2.5, 18, 1.88], [-2, 11, 0.9]], "_doc": "density pass (decisiones 2026-12-22 19): stairs straight down the house terrace's south wall to the cove, so the house, the foot of the zigzag and the rocks by the house reach the sell box without the walk round by the east gate (branch)"},
     {"id": "cantera_muelle", "width": 3.0, "points": [[38, 13, 5.0], [31, 9, 3.92], [14, 5, 1.58], [6, 4, 0.5]], "_doc": "the quarry down to the dock (branch)"},
     {"id": "cuesta", "width": 4.0, "points": [[-10, 43, 3.0], [-18, 49, 4.44], [-4, 54, 6.59], [-13, 59, 8.08], [-8, 63, 9.0]], "_doc": "the zigzag from the house's north gate up to the sawmill (main)"},
     {"id": "cuesta_estacion", "width": 3.0, "points": [[-4, 54, 6.6], [9, 57, 6.0]], "_doc": "off the zigzag's bend to the automatons' station (branch)"},
@@ -64,6 +65,7 @@
     {"id": "arroyo_bajo", "width": 3.0, "points": [[-23, 33, 3.0], [-25, 30, 2.74], [-25, 20, 2.01], [-18, 8, 1.0]], "_doc": "the house's west gate down to the west beach (branch)"},
     {"id": "playa_muelle", "width": 3.0, "points": [[-18, 8, 1.0], [-6, 4, 0.72], [4, 3, 0.5]], "_doc": "the west beach along the sand to the dock (branch)"},
     {"id": "subida_bosque", "width": 3.5, "points": [[-8, 85, 9.0], [-18, 91, 9.91], [-2, 96, 11.21], [-14, 102, 12.25], [-2, 105, 13.21], [-5, 116, 14.1]], "opens": "hito1", "_doc": "the zigzag over the sawmill up to the forest (main); hito 1's pass where it enters the forest"},
+    {"id": "atajo_pinar", "width": 3.0, "points": [[-2, 105, 13.21], [6, 101, 12.7]], "_doc": "density pass (decisiones 2026-12-22 19): from the last bend of the zigzag, under hito 1's pass, across to the pines: the forest's logs reach T1 without the zigzag down and up (branch; the pass still closes the forest)"},
     {"id": "puente_vega", "width": 3.0, "points": [[-25, 33, 3.0], [-34, 34, 3.59], [-40, 36, 4.0]], "opens": "house2", "_doc": "the bridge over the stream to the vega (main); its pass at the vega's wall"},
     {"id": "pinar_mina", "width": 3.0, "points": [[34, 99, 12.0], [40.5, 105.5, 12.0]], "opens": "house4", "_doc": "the pines to the mine yard through the spur (main)"},
     {"id": "sendero_este", "width": 2.5, "points": [[46, 33, 5.0], [50, 37, 5.53], [53, 60, 7.71], [55, 84, 9.96], [52, 105.5, 12.0]], "opens": "house4", "_doc": "the quarry up the east coast to the mine yard (branch); its pass at the yard"},

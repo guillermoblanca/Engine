@@ -117,6 +117,8 @@ def path(id_, pts, h0, h1, width, opens="", note="", fixed=None):
 PATHS = [
     path("playa_casa", [(4, 4), (10, 12), (15, 20), (13, 27), (7, 30)], 0.6, 3.0, 4.0, note="the cove up to the house's east gate (main)"),
     path("casa_cantera", [(7, 30), (20, 27), (27, 24)], 3.0, 5.0, 3.5, note="the house to the quarry (main)"),
+    path("escalera_cala", [(-3, 26), (-2.5, 18), (-2, 11)], 3.0, 0.9, 3.0,
+         note="density pass (decisiones 2026-12-22 19): stairs straight down the house terrace's south wall to the cove, so the house, the foot of the zigzag and the rocks by the house reach the sell box without the walk round by the east gate (branch)"),
     path("cantera_muelle", [(38, 13), (31, 9), (14, 5), (6, 4)], 5.0, 0.5, 3.0, note="the quarry down to the dock (branch)"),
     path("cuesta", [(-10, 43), (-18, 49), (-4, 54), (-13, 59), (-8, 63)], 3.0, 9.0, 4.0, note="the zigzag from the house's north gate up to the sawmill (main)"),
     path("cuesta_estacion", [(-4, 54), (9, 57)], 6.6, 6.0, 3.0, note="off the zigzag's bend to the automatons' station (branch)"),
@@ -128,6 +130,8 @@ PATHS = [
     path("playa_muelle", [(-18, 8), (-6, 4), (4, 3)], 1.0, 0.5, 3.0, note="the west beach along the sand to the dock (branch)"),
     path("subida_bosque", [(-8, 85), (-18, 91), (-2, 96), (-14, 102), (-2, 105), (-5, 116)], 9.0, 14.1, 3.5, opens="hito1",
          note="the zigzag over the sawmill up to the forest (main); hito 1's pass where it enters the forest"),
+    path("atajo_pinar", [(-2, 105), (6, 101)], 13.21, 12.7, 3.0,
+         note="density pass (decisiones 2026-12-22 19): from the last bend of the zigzag, under hito 1's pass, across to the pines: the forest's logs reach T1 without the zigzag down and up (branch; the pass still closes the forest)"),
     path("puente_vega", [(-25, 33), (-34, 34), (-40, 36)], 3.0, 4.0, 3.0, opens="house2", note="the bridge over the stream to the vega (main); its pass at the vega's wall"),
     path("pinar_mina", [(34, 99), (40.5, 105.5)], 12.0, 12.0, 3.0, opens="house4", note="the pines to the mine yard through the spur (main)"),
     path("sendero_este", [(46, 33), (50, 37), (53, 60), (55, 84), (52, 105.5)], 5.0, 12.0, 2.5, opens="house4",
@@ -433,7 +437,10 @@ LAYOUT_V3 = [
     ("sale_stall", "cala", -2.0, 7.6, -90, 1.15),
     ("boat", "cala", -9.0, 3.2, 20, 1.0),
     ("crates", "cala", -3.6, 6.8, 30, 1.0), ("barrels", "cala", 9.0, 5.6, 0, 1.0), ("log_stack", "cala", -12.0, 6.0, 0, 1.0),
-    ("rock", "cala", -26.0, 9.0, 20, 1.0), ("rock", "cala", 20.0, 3.5, 80, 0.8), ("rock", "cala", 21.0, 11.0, 0, 0.7),
+    ("rock", "cala", -26.0, 9.0, 20, 1.0), ("rock", "cala", 20.0, 3.5, 80, 0.8),
+    # density pass (decisiones 2026-12-22 19): stone to strike by the box, along the path down from the quarry, the first minute's loop
+    ("stone_rock", "cala", 13.0, 8.0, 30, 0.9), ("stone_rock", "cala", 21.0, 11.0, 0, 1.0), ("stone_rock", "cala", 27.0, 11.5, 60, 0.9),
+    ("stone_rock", "cala", -7.5, 10.5, -30, 0.85),
     # 2 the house: the ruin on its plot at the back west of the terrace (its phases on the same spot), the bed inside, the yard of arrivals
     # by the east gate, room to grow on the west
     ("house_f0", "casa", -11.0, 35.0, -90, 1.0),
@@ -443,11 +450,12 @@ LAYOUT_V3 = [
     ("dirt_patch", "casa", 1.0, 32.0, 0, 0.8),
     ("barrels", "casa", 4.4, 38.6, 0, 1.0), ("crates", "casa", -2.4, 40.4, 0, 1.0), ("wheelbarrow", "casa", 1.6, 27.4, 30, 1.0),
     ("log_stack", "casa", -19.4, 25.6, 90, 0.8),
+    ("stone_rock", "casa", -8.0, 24.0, 10, 0.9),   # density pass: a boulder by the stairs to the cove (the house's next useful thing)
     ("stone_wall", "casa", 4.0, 24.5, 0, 1.0), ("stone_wall", "casa", -21.0, 30.0, 90, 1.0),   # (off the line from the sand to the ruin)
     # 3 the quarry (east): boulders, the shed, the paving, rails and a cart, the face of rocks on the north and east, the mouth of T3 by
     # its south wall
-    ("stone_rock", "cantera", 44.0, 28.0, 20, 1.0), ("stone_rock", "cantera", 48.5, 24.0, 70, 1.1), ("stone_rock", "cantera", 38.0, 29.0, 0, 0.9),
-    ("stone_rock", "cantera", 49.0, 29.5, 40, 1.0), ("stone_rock", "cantera", 43.0, 18.5, 0, 1.0),
+    ("stone_rock", "cantera", 44.0, 28.0, 20, 1.0), ("stone_rock", "cantera", 48.5, 24.0, 70, 1.1), ("stone_rock", "cantera", 35.5, 17.0, 0, 0.9),
+    ("stone_rock", "cantera", 49.0, 29.5, 40, 1.0), ("stone_rock", "cantera", 43.0, 18.5, 0, 1.0),   # (density pass: two by the exit to the dock)
     ("rock_mound", "cantera", 51.0, 31.0, 30, 0.6), ("rock_mound", "cantera", 36.5, 31.2, -40, 0.55),
     ("cobbles", "cantera", 36.0, 20.0, 0, 0.9), ("work_shed", "cantera", 31.5, 25.0, 90, 0.8),
     ("rails", "cantera", 46.0, 15.6, 90, 0.7), ("mine_cart", "cantera", 48.0, 15.6, 90, 1.0), ("barrels", "cantera", 30.0, 29.6, 0, 1.0),
@@ -496,17 +504,23 @@ LAYOUT_V3 = [
 
 # the trees: the pines' 20 small and middling ones and 4 big ones on their north rim; the forest's big pines
 _works = [(10, 90), (20, 84), (36, 100), LOG_PILE]
-LAYOUT_V3 += scatter("pine", "pinar", (20, 96), (17, 11), 20, (0.6, 0.9), 8, avoid=ALL_PATHS + _works + along([T1_MOUTH, LOG_PILE], 0.5), clear=2.4)
-LAYOUT_V3 += [("pine_big", "pinar", 10.0, 100.5, 40, 1.3), ("pine_big", "pinar", 16.0, 103.5, -70, 1.35), ("pine_big", "pinar", 25.0, 103.5, 110, 1.3),
-              ("pine_big", "pinar", 30.0, 100.5, -20, 1.3)]
-LAYOUT_V3 += scatter("pine_big", "bosque", (-14, 129), (27, 13.5), 24, (1.25, 1.5), 11, avoid=ALL_PATHS + STREAM_PTS + [FLUME_MOUTH], clear=3.0, spacing=3.2)
+# density pass (decisiones 2026-12-22 19): the pines packed into the pinar's south half, by T1's mouth and the path down to the sawmill
+# (every pine within 32 m, 10 s carrying, of the log pile or the bench), and pines on the slope beside the sawmill
+LAYOUT_V3 += scatter("pine", "pinar", (19, 93.5), (14, 8), 20, (0.6, 0.9), 8, avoid=ALL_PATHS + _works + along([T1_MOUTH, LOG_PILE], 0.5), clear=2.4, spacing=2.4)
+LAYOUT_V3 += [("pine_big", "pinar", 12.0, 99.0, 40, 1.3), ("pine_big", "pinar", 18.5, 100.0, -70, 1.35), ("pine_big", "pinar", 24.5, 99.5, 110, 1.3),
+              ("pine_big", "pinar", 29.0, 96.5, -20, 1.3)]
+LAYOUT_V3 += [("pine", "ladera", 9.5, 70.5, 0, 0.75), ("pine", "ladera", 3.0, 88.0, 0, 0.8), ("pine", "ladera", 17.0, 79.0, 0, 0.7),
+              ("pine", "faldas", -15.0, 56.0, 0, 0.75)]   # (the last on the zigzag from the house: something to strike halfway up)
+# density pass: most of the forest's big pines just inside hito 1's pass (their logs down the new shortcut to T1), the rest by the flume
+LAYOUT_V3 += scatter("pine_big", "bosque", (-7, 121), (13, 7), 14, (1.25, 1.5), 11, avoid=ALL_PATHS + STREAM_PTS + [FLUME_MOUTH], clear=3.0, spacing=3.2)
+LAYOUT_V3 += scatter("pine_big", "bosque", (-24, 128), (10, 9), 10, (1.25, 1.5), 13, avoid=ALL_PATHS + STREAM_PTS + [FLUME_MOUTH], clear=3.0, spacing=3.2)
 # dressing: scrub and limestone on the shelves round the terraces, cypresses by the house, pines on the slopes
 LAYOUT_V3 += [
     ("cypress", "faldas", -26.0, 42.0, 0, 1.0), ("cypress", "faldas", 12.0, 44.0, 0, 1.1), ("cypress", "faldas", 30.0, 40.0, 0, 0.9),
     ("shrub", "faldas", 20.0, 36.0, 0, 1.0), ("shrub", "faldas", -2.0, 47.0, 0, 0.9), ("shrub", "faldas", 26.0, 46.0, 0, 1.0),
     ("rock", "faldas", 16.0, 44.0, 30, 0.8), ("rock", "faldas", 36.0, 42.0, 0, 1.0),
     ("shrub", "ladera", 10.0, 66.0, 0, 1.0), ("shrub", "ladera", -16.0, 88.0, 0, 0.9), ("rock", "faldas", -12.0, 52.0, 0, 0.8),
-    ("pine", "ladera", 30.0, 80.0, 0, 0.8), ("pine", "ladera", 36.0, 76.0, 0, 0.75), ("pine", "ladera", -36.0, 76.0, 0, 0.8),
+    ("pine", "ladera", 30.0, 80.0, 0, 0.8), ("pine", "ladera", 20.5, 74.5, 0, 0.75), ("pine", "ladera", -36.0, 76.0, 0, 0.8),
     ("shrub", "oeste", -47.0, 80.0, 0, 1.0), ("rock", "oeste", -45.0, 88.0, 0, 1.2), ("cypress", "oeste", -48.0, 72.0, 0, 1.0),
     ("shrub", "repecho", -16.0, 100.0, 0, 1.0), ("rock", "repecho", -18.0, 96.0, 0, 1.0),
     ("shrub", "costa_este", 54.0, 66.0, 0, 1.0), ("rock", "costa_este", 53.0, 74.0, 0, 1.0), ("cypress", "costa_este", 53.0, 46.0, 0, 1.0),
