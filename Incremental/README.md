@@ -50,6 +50,7 @@ cmake --build build --config Release --target Incremental
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 | T (en pausa) | Temblor de la cámara: 100 %, 50 %, quitado (accesibilidad; también `--shake=0..1`) |
+| G (en pausa) | Hierba 3D: media, alta, quitada, baja (densidad y distancia; también `--grass=off\|low\|medium\|high`) |
 
 ### El bucle (economía v3: `documentation/01_diseno/incremental_isla/v3/economia-progresion-v3.md`)
 
@@ -89,6 +90,7 @@ Opciones:
 | `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|posts\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|house3\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `house3`, la casa F3 como obra (todo hasta la sierra de agua hecho, con sus monedas y 120 piedras); `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `posts`, el cargador del pinar comprado con porteadores y leñadores cargando; `sleep`, el resumen del día tras la cama; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--state=jugo_hit\|jugo_crit\|jugo_fortune\|jugo_fall\|jugo_rock\|jugo_sell\|jugo_built\|jugo_stress\|jugo_idle` | «Un día de jugo»: a los 0,5 s, un golpe con el hacha a un pino (normal o crítico), un pino talado visto de lado (cámara fija, cae hacia la derecha), la roca de la caja rota, una venta de 3 troncos, la casa F1 construida (cámara fija); `jugo_stress` da un golpe cada 0,1 s (la mitad críticos) para medir las partículas y `jugo_idle` es el mismo sitio sin golpes. Con `--step=60` y `--frames=N` se elige el instante; con `--record=DIR --fps=30`, la secuencia |
 | `--shake=0..1` | Escala del temblor de la cámara (1 por defecto) |
+| `--grass=off\|low\|medium\|high` | Calidad de la hierba 3D (media por defecto): 16, 34 o 50 briznas por m² como mucho, dibujadas hasta 22, 32 o 42 m |
 | `--sfxdump=DIR` | Escribe cada efecto de sonido en DIR como wav y saca su duración, pico y RMS |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
@@ -158,7 +160,8 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 |---|---|
 | `Incremental/src/IncrementalData.*` | Carga y comprobación del contenido. CPU, biblioteca `IncrementalCore` |
 | `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
-| `Incremental/src/IslandShape.*` | La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
+| `Incremental/src/IslandShape.*` | El suelo (22-12): el prado repartido entre paja (Dry) y manchas verdes oliva (Grass) por `MeadowGreen` (manchas de ~26 y ~9 m, y las orillas del arroyo), dibujado con el juego de aspectos `CrispMeadow` del motor (`TerrainLayerTextures`: briznas nítidas en vez de ruido borroso, baldosas rotas). La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
+| `Incremental/src/IslandGrass.*` | La hierba 3D (22-12): un `GrassField` del motor para toda la isla sobre el prado (capas Dry y Grass), sin briznas en caminos, arena, roca, cantiles, mar, cauce del arroyo ni en la huella de los elementos (un árbol, solo junto al tronco; el parche de tierra y el empedrado, un círculo); teñida por `MeadowGreen` como el suelo; se aparta junto al jugador (`Scene::GrassPush`). CPU |
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
 | `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Nav.*` | Los caminos de los autómatas: un grafo de los caminos de island.json y de una rejilla de 3 m del suelo transitable (pendiente ≤ la de los caminos), con las puertas de las zonas cerradas |

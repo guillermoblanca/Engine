@@ -29,6 +29,8 @@ namespace GB
 		// FrameConstants::MaxPushers are sent (put the nearest the camera first). PushBend: metres a tip moves at full lean; PushDown: how much it sinks.
 		std::vector<glm::vec4> Pushers;
 		float PushBend = 0.0f, PushDown = 0.0f;
+		// 22-12: how hard the Pushers part and flatten the grass blades (0..1; 0, the default, leaves the grass to the wind and Ground's marks)
+		float GrassPush = 0.0f;
 		std::vector<const GrassGpu*> Grass;
 		std::vector<const WaterSurface*> Water;
 		// T138: the lakes as their real mesh (GB/World/Water/LakeMesh.h: the shore, the depth and the distance to the shore per vertex).

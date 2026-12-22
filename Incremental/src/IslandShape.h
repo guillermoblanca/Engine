@@ -27,8 +27,12 @@ namespace GB::Incremental
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc);
 	// The sea: every sample under SeaLevel that touches the map's edge through other such samples.
 	LakeBody BuildSea(const IslandDesc& desc, const Heightmap& ground);
-	// The ground's material layers (flat colours for the whitebox): Sand by the water and under the sea, Rock on the cliffs and in
-	// patches, Path along the walked routes, Dry over the rest.
+	// How green the meadow is at a plan point, 0..1 (22-12: a mediterranean summer meadow, sun-cured straw with greener patches of tens of
+	// metres and green banks along the stream). The ground's layers share their grass between Dry and Grass by it, and the 3D grass
+	// (IslandGrass.h) tints its blades by it, so the blades and the ground under them agree.
+	float MeadowGreen(const IslandDesc& desc, glm::vec2 plan);
+	// The ground's material layers: Sand by the water and under the sea, Rock on the cliffs and in patches, Path along the walked routes,
+	// and the meadow over the rest, Dry (straw) and Grass (green) shared by MeadowGreen.
 	std::vector<SurfaceLayer> BuildIslandLayers(const IslandDesc& desc, const Heightmap& ground);
 	IslandGround BuildIslandGround(const IslandDesc& desc);
 }

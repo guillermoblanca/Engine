@@ -138,6 +138,77 @@ namespace GB::TerrainLayerTextures
 		Texel GrassWetPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.20f, 0.16f, 0.11f), vec3(0.14f, 0.21f, 0.09f), vec3(0.25f, 0.32f, 0.15f), 0.75f, 0.7f); }
 		Texel DryPattern(float u, float v, uint32_t s) { return Meadow(u, v, s, vec3(0.44f, 0.36f, 0.24f), vec3(0.48f, 0.44f, 0.24f), vec3(0.70f, 0.61f, 0.37f), 0.6f, 0.95f); }
 
+		// CrispMeadow (LookSet): a sward of short blades seen from above, each a crisp tapered stroke from its root (dark, in the soil) to its
+		// tip (lit), lying every way, in three scatters of cells (8, 6 and 4.5 cm on a 4 m tile) so they cross and pile up, the soil showing
+		// between them. The stroke's edge is a texel soft (its mips stay clean); the tips are the highest, so another layer's edge (a path's
+		// earth) is crossed by blades. `palette`: four blade colours (sRGB), drawn by the stroke's id; `cover` 0..1 how many cells hold one.
+		Texel CrispSward(float u, float v, uint32_t s, const vec3& soil, const vec3 (&palette)[4], float cover)
+		{
+			constexpr float kTexels = 512.0f;   // (the size the game makes them at: an edge of about a texel)
+			const float soilTone = Fbm(u, v, 10, 3, s);
+			const float grit = Noise(u, v, 220, s + 1u);
+			const float clumps = Fbm(u, v, 6, 2, s + 2u);   // (thicker and thinner sward, ~0.7 m)
+			Texel t;
+			t.Color = soil * (0.78f + 0.3f * soilTone) * (0.9f + 0.2f * grit);
+			t.Height = 0.12f * soilTone + 0.05f * grit;
+			t.Rough = 0.95f;
+			t.AO = 0.55f;
+			const int layers[3] = { 50, 66, 88 };
+			for (int k = 0; k < 3; ++k)
+			{
+				const int cells = layers[k];
+				const float x = u * static_cast<float>(cells), y = v * static_cast<float>(cells);
+				const int ix = static_cast<int>(std::floor(x)), iy = static_cast<int>(std::floor(y));
+				const float soft = static_cast<float>(cells) / kTexels;   // a texel in cell units
+				const float here = cover * (0.75f + 0.5f * clumps);
+				for (int dy = -1; dy <= 1; ++dy)
+					for (int dx = -1; dx <= 1; ++dx)
+					{
+						const int cx = ix + dx, cy = iy + dy, wx = Wrap(cx, cells), wy = Wrap(cy, cells);
+						const uint32_t salt = s + 31u + static_cast<uint32_t>(k) * 17u;
+						if (Rand(wx, wy, salt) > here) continue;
+						const vec2 root(static_cast<float>(cx) + Rand(wx, wy, salt + 1u), static_cast<float>(cy) + Rand(wx, wy, salt + 2u));
+						const float angle = Rand(wx, wy, salt + 3u) * 6.2831853f;
+						const float length = 0.9f + 0.7f * Rand(wx, wy, salt + 4u);   // cells
+						const float width = 0.13f + 0.08f * Rand(wx, wy, salt + 5u);  // at the root
+						const vec2 dir(std::cos(angle), std::sin(angle));
+						const vec2 to = vec2(x, y) - root;
+						const float along = std::clamp(glm::dot(to, dir) / length, 0.0f, 1.0f);
+						const float across = glm::length(to - dir * (along * length));
+						const float half = width * (1.0f - 0.85f * along) + 0.5f * soft;
+						const float inside = 1.0f - Smoothstep(half - soft, half + soft * 0.5f, across);
+						if (inside <= 0.0f) continue;
+						const float h = 0.45f + 0.12f * static_cast<float>(k) + 0.4f * along + 0.05f * Rand(wx, wy, salt + 6u);
+						if (h <= t.Height) continue;
+						const uint32_t id = HashU(wx, wy, salt + 7u);
+						const vec3 blade = palette[id % 4u] * (0.88f + 0.24f * Rand(wx, wy, salt + 8u));
+						// dark at the root, lit toward the tip
+						const vec3 lit = blade * (0.62f + 0.48f * along);
+						t.Color = glm::mix(t.Color, lit, inside);
+						t.Height = glm::mix(t.Height, h, inside);
+						t.AO = glm::mix(t.AO, 0.75f + 0.25f * along, inside);
+						t.Rough = glm::mix(t.Rough, 0.85f, inside);
+					}
+			}
+			return t;
+		}
+		Texel CrispDryPattern(float u, float v, uint32_t s)
+		{
+			// sun-cured mediterranean sward: straw, pale straw, olive and a greener olive
+			static const vec3 kBlades[4] = { { 0.70f, 0.62f, 0.36f }, { 0.80f, 0.72f, 0.46f }, { 0.52f, 0.52f, 0.26f }, { 0.44f, 0.48f, 0.22f } };
+			return CrispSward(u, v, s, vec3(0.50f, 0.40f, 0.27f), kBlades, 0.8f);
+		}
+		Texel CrispGreenPattern(float u, float v, uint32_t s)
+		{
+			static const vec3 kBlades[4] = { { 0.36f, 0.46f, 0.18f }, { 0.46f, 0.54f, 0.24f }, { 0.30f, 0.38f, 0.15f }, { 0.58f, 0.56f, 0.30f } };
+			return CrispSward(u, v, s, vec3(0.38f, 0.30f, 0.20f), kBlades, 0.88f);
+		}
+		Texel CrispWetPattern(float u, float v, uint32_t s)
+		{
+			static const vec3 kBlades[4] = { { 0.26f, 0.38f, 0.14f }, { 0.34f, 0.46f, 0.18f }, { 0.22f, 0.30f, 0.12f }, { 0.40f, 0.48f, 0.22f } };
+			return CrispSward(u, v, s, vec3(0.26f, 0.21f, 0.15f), kBlades, 0.92f);
+		}
+
 		// Forest floor: fallen leaves of browns and ochres over dark humus, a few twigs.
 		Texel ForestPattern(float u, float v, uint32_t s)
 		{
@@ -381,7 +452,8 @@ namespace GB::TerrainLayerTextures
 		const PatternEntry kPatterns[] = {
 			{ "rock", RockPattern }, { "snow", SnowPattern }, { "grass", GrassPattern }, { "sand", SandPattern }, { "dry_grass", DryPattern },
 			{ "forest_floor", ForestPattern }, { "cliff_strata", CliffPattern }, { "scree_blocks", ScreePattern }, { "gravel_pebbles", GravelPattern },
-			{ "mud", MudPattern }, { "mud_dry", MudDryPattern }, { "grass_wet", GrassWetPattern }, { "path_earth", PathPattern } };
+			{ "mud", MudPattern }, { "mud_dry", MudDryPattern }, { "grass_wet", GrassWetPattern }, { "path_earth", PathPattern },
+			{ "crisp_dry", CrispDryPattern }, { "crisp_grass", CrispGreenPattern }, { "crisp_wet", CrispWetPattern } };
 
 		Pattern FindPattern(const char* name)
 		{
@@ -396,9 +468,9 @@ namespace GB::TerrainLayerTextures
 
 		// One kind's maps: the pattern at every texel centre, its colour scaled (in linear) to the kind's mean, its height stretched to 0..1,
 		// and the normal from the height's slopes in metres.
-		void MakeKind(int kind, uint32_t size, Image& albedo, Image& surface, vec3& meanLinear, float& meanRough)
+		void MakeKind(int kind, uint32_t size, LookSet set, Image& albedo, Image& surface, vec3& meanLinear, float& meanRough)
 		{
-			const Look& look = Looks()[static_cast<size_t>(kind)];
+			const Look& look = Looks(set)[static_cast<size_t>(kind)];
 			const Pattern fn = FindPattern(look.Pattern);
 			const uint32_t seed = 1000u + static_cast<uint32_t>(kind) * 7919u;
 			const size_t count = static_cast<size_t>(size) * size;
@@ -463,7 +535,7 @@ namespace GB::TerrainLayerTextures
 		}
 	}
 
-	const std::array<Look, kKinds>& Looks()
+	const std::array<Look, kKinds>& Looks(LookSet set)
 	{
 		// By SurfaceLayerKind. MacroColor: Terrain::PaintPartition's flat colours (their mean over its noise), for the macro map's modulation.
 		static const std::array<Look, kKinds> table = { {
@@ -485,10 +557,24 @@ namespace GB::TerrainLayerTextures
 			{ "grass_wet", "grass_wet",      4.0f, false, false, true,  0.25f, 0.02f, { 0.22f, 0.28f, 0.14f }, { 0.22f, 0.29f, 0.14f } },
 			{ "path",      "path_earth",     5.0f, false, false, false, 0.45f, 0.03f, { 0.50f, 0.42f, 0.31f }, { 0.50f, 0.42f, 0.31f } },
 		} };
+		// CrispMeadow: the meadow kinds as crisp blade strokes (CrispSward), their tiles broken, a harder edge; mean and macro colours as above
+		static const std::array<Look, kKinds> crisp = [] {
+			std::array<Look, kKinds> t = table;
+			const struct { int Kind; const char* Pattern; } meadows[] = { { 2, "crisp_grass" }, { 4, "crisp_dry" }, { 11, "crisp_wet" } };
+			for (const auto& m : meadows)
+			{
+				Look& look = t[static_cast<size_t>(m.Kind)];
+				look.Pattern = m.Pattern;
+				look.BrokenTiles = true;
+				look.Contrast = 0.5f;
+			}
+			return t;
+		}();
+		if (set == LookSet::CrispMeadow) return crisp;
 		return table;
 	}
 
-	Maps Generate(uint32_t size)
+	Maps Generate(uint32_t size, LookSet set)
 	{
 		size = std::clamp(size, 16u, 1024u);
 		Maps maps;
@@ -498,7 +584,7 @@ namespace GB::TerrainLayerTextures
 		std::vector<std::thread> threads;
 		threads.reserve(kKinds);
 		for (int kind = 0; kind < kKinds; ++kind)
-			threads.emplace_back([&maps, kind, size] { MakeKind(kind, size, maps.Albedo[static_cast<size_t>(kind)], maps.Surface[static_cast<size_t>(kind)], maps.MeanLinear[static_cast<size_t>(kind)],
+			threads.emplace_back([&maps, kind, size, set] { MakeKind(kind, size, set, maps.Albedo[static_cast<size_t>(kind)], maps.Surface[static_cast<size_t>(kind)], maps.MeanLinear[static_cast<size_t>(kind)],
 				maps.MeanRoughness[static_cast<size_t>(kind)]); });
 		for (std::thread& t : threads) t.join();
 		return maps;
@@ -506,19 +592,19 @@ namespace GB::TerrainLayerTextures
 
 	namespace
 	{
-		std::shared_future<std::shared_ptr<const Maps>> Request(uint32_t size)
+		std::shared_future<std::shared_ptr<const Maps>> Request(uint32_t size, LookSet set)
 		{
-			(void)Looks();   // (its table outlives the cache: a worker still running at exit reads it)
+			(void)Looks(LookSet::Standard); (void)Looks(LookSet::CrispMeadow);   // (their tables outlive the cache: a worker still running at exit reads them)
 			static std::mutex mutex;
-			static std::map<uint32_t, std::shared_future<std::shared_ptr<const Maps>>> cache;
+			static std::map<std::pair<uint32_t, int>, std::shared_future<std::shared_ptr<const Maps>>> cache;
 			const std::lock_guard<std::mutex> lock(mutex);
-			std::shared_future<std::shared_ptr<const Maps>>& slot = cache[size];
-			if (!slot.valid()) slot = std::async(std::launch::async, [size] { return std::make_shared<const Maps>(Generate(size)); }).share();
+			std::shared_future<std::shared_ptr<const Maps>>& slot = cache[{ size, static_cast<int>(set) }];
+			if (!slot.valid()) slot = std::async(std::launch::async, [size, set] { return std::make_shared<const Maps>(Generate(size, set)); }).share();
 			return slot;
 		}
 	}
 
-	void Prefetch(uint32_t size) { Request(size); }
+	void Prefetch(uint32_t size, LookSet set) { Request(size, set); }
 
-	std::shared_ptr<const Maps> Get(uint32_t size) { return Request(size).get(); }
+	std::shared_ptr<const Maps> Get(uint32_t size, LookSet set) { return Request(size, set).get(); }
 }

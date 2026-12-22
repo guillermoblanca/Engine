@@ -2,6 +2,7 @@
 #include "GB/Renderer/Material.h"
 #include "GB/Renderer/Mesh.h"
 #include "GB/Renderer/Scene.h"
+#include "GB/Renderer/TerrainLayerTextures.h"
 #include "GB/Renderer/Texture.h"
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -29,8 +30,9 @@ namespace GB
 	class TerrainGpu
 	{
 	public:
-		// Prepares the terrain's render data if nobody did (on this thread), takes it and uploads it.
-		explicit TerrainGpu(Terrain& terrain);
+		// Prepares the terrain's render data if nobody did (on this thread), takes it and uploads it. `looks`: the set of layer looks a partition
+		// terrain is drawn with (TerrainLayerTextures::LookSet; Standard for every world of the game).
+		explicit TerrainGpu(Terrain& terrain, TerrainLayerTextures::LookSet looks = TerrainLayerTextures::LookSet::Standard);
 		TerrainGpu(const TerrainGpu&) = delete;
 		TerrainGpu& operator=(const TerrainGpu&) = delete;
 
@@ -53,7 +55,7 @@ namespace GB
 		const Material& GetPlainMaterial() const { return m_PlainMaterial; }
 
 	private:
-		void MakeLayerMaterials(const Terrain& terrain);   // T115: the splat arrays and the layers' maps, and m_LayerMaps pointing at them
+		void MakeLayerMaterials(const Terrain& terrain, TerrainLayerTextures::LookSet looks);   // T115: the splat arrays and the layers' maps, and m_LayerMaps pointing at them
 
 		Terrain* m_Terrain = nullptr;
 		uint64_t m_Revision = 0;   // the terrain's edit revision last uploaded

@@ -13,7 +13,7 @@
 
 namespace GB
 {
-	TerrainGpu::TerrainGpu(Terrain& terrain) : m_Terrain(&terrain)
+	TerrainGpu::TerrainGpu(Terrain& terrain, TerrainLayerTextures::LookSet looks) : m_Terrain(&terrain)
 	{
 		terrain.PrepareRenderData();
 		const std::unique_ptr<TerrainRenderData> data = terrain.TakeRenderData();
@@ -56,7 +56,7 @@ namespace GB
 		m_PlainMaterial = m_Material;
 
 		if (terrain.SurfaceLayersArePartition() && m_Macro && m_NormalMap)
-			MakeLayerMaterials(terrain);
+			MakeLayerMaterials(terrain, looks);
 	}
 
 	namespace
@@ -91,7 +91,7 @@ namespace GB
 		float Linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 	}
 
-	void TerrainGpu::MakeLayerMaterials(const Terrain& terrain)
+	void TerrainGpu::MakeLayerMaterials(const Terrain& terrain, TerrainLayerTextures::LookSet looks)
 	{
 		constexpr int kKinds = TerrainLayerMaps::kKinds;
 		const Heightmap& hm = terrain.GetHeightmap();
@@ -180,7 +180,7 @@ namespace GB
 		m_Splat = std::make_unique<TextureArray>(std::vector<const Image*>{ &splat[0], &splat[1], &splat[2], &splat[3] }, TextureEncoding::Linear, false);
 
 		const auto mapsStart = std::chrono::steady_clock::now();
-		const std::shared_ptr<const TerrainLayerTextures::Maps> maps = TerrainLayerTextures::Get(TerrainLayerTextures::Size(false));
+		const std::shared_ptr<const TerrainLayerTextures::Maps> maps = TerrainLayerTextures::Get(TerrainLayerTextures::Size(false), looks);
 		const double mapsMs = msSince(mapsStart);
 		// (shared: the same maps are uploaded once while any terrain draws with them)
 		static std::weak_ptr<const TerrainLayerTextures::Maps> sharedSource;
@@ -213,7 +213,7 @@ namespace GB
 		m_LayerMaps.SplatRect = { hm.GetMin().x, hm.GetMin().y, hm.GetSpacing(), static_cast<float>(n) };
 		for (int k = 0; k < kKinds; ++k)
 		{
-			const TerrainLayerTextures::Look& look = TerrainLayerTextures::Looks()[static_cast<size_t>(k)];
+			const TerrainLayerTextures::Look& look = TerrainLayerTextures::Looks(looks)[static_cast<size_t>(k)];
 			const float flags = (look.Triplanar ? 1.0f : 0.0f) + (look.BrokenTiles ? 2.0f : 0.0f) + (look.Flat ? 4.0f : 0.0f);
 			m_LayerMaps.Params[k] = { 1.0f / look.TileMetres, flags, look.Contrast, maps->MeanRoughness[static_cast<size_t>(k)] };
 			m_LayerMaps.MacroColor[k] = { Linear(look.MacroColor.r), Linear(look.MacroColor.g), Linear(look.MacroColor.b), 0.0f };

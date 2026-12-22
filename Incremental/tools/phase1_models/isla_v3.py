@@ -207,7 +207,7 @@ def island():
         "cliff": 2.5,
         "beachWidth": 6.0,
         "ground": {"_doc": "the ground's material layers (engine SurfaceLayer), flat colours for the whitebox", "sandRise": 1.1, "rockSlope": 0.3, "rockPatches": 0.12,
-                   "tint": {"sand": [1.1, 1.17, 1.3], "dry": [1.04, 1.02, 0.66], "rock": [1.55, 1.48, 1.25], "path": [1.12, 0.94, 0.7]}},
+                   "tint": {"sand": [1.1, 1.17, 1.3], "dry": [1.16, 1.02, 1.1], "grass": [1.12, 0.9, 1.0], "rock": [1.55, 1.48, 1.25], "path": [1.12, 0.94, 0.7]}},
         "sea": {"_doc": "the sea's look (engine WaterParams of the sea)", "shallow": [0.028, 0.392, 0.352], "deep": [0.007, 0.117, 0.254], "clarity": 1.8},
         "_zones": "the zones: an ellipse is a shelf (centre, radii, rot); every point of the island belongs to the shelf it lies deepest in, and where two meet the step spans the narrower edge (<= 2 m: a cliff). height2 makes it a slope along axis (degrees from +x toward +y). shape rect: a terrace laid over the shelves, a rounded rectangle (half sizes, corner) with a wall edge metres wide; rough: how much of the ground's unevenness it keeps. opens: the hito (economy.json) whose work opens it. island: land of its own outside the coast. shoal (beaches): how much shallow sand lies off its shore",
         "zones": ZONES,

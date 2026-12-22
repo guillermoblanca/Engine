@@ -44,7 +44,13 @@ namespace GB
 			// near look is not the far one (the forest floor under the canopy the macro map paints).
 			glm::vec3 MacroColor;
 		};
-		const std::array<Look, kKinds>& Looks();
+		// The sets of looks a terrain can be drawn with (TerrainGpu's constructor). Standard is every world of the game. CrispMeadow (La isla
+		// que se hace sola, 22-12: the ground seen from the eyes of a walker, low-poly and warm) draws the grass, the dry grass and the damp
+		// grass as a sward of short crisp blade strokes over the soil instead of the soft streaked noise, its tiles broken (no 4 m lattice)
+		// and its height edge harder (the blades stand over a path's earth); every other kind as Standard. Its mean and macro colours are
+		// Standard's, so the far ground (the macro map) does not change.
+		enum class LookSet { Standard, CrispMeadow };
+		const std::array<Look, kKinds>& Looks(LookSet set = LookSet::Standard);
 
 		// The maps of every kind at one size, in kind order:
 		// - Albedo: rgb the albedo (sRGB), a the height (0..1, linear: the height blend reads it);
@@ -58,13 +64,13 @@ namespace GB
 		};
 
 		// Generates the maps (one thread per kind). `size` is a power of two from 16 to 1024. Deterministic.
-		Maps Generate(uint32_t size);
-		// The maps at `size`, made once per process and size and kept for the process (a new world reuses them). Waits if they are still
+		Maps Generate(uint32_t size, LookSet set = LookSet::Standard);
+		// The maps at `size`, made once per process, size and set and kept for the process (a new world reuses them). Waits if they are still
 		// being made.
-		std::shared_ptr<const Maps> Get(uint32_t size);
+		std::shared_ptr<const Maps> Get(uint32_t size, LookSet set = LookSet::Standard);
 		// Starts making the maps at `size` on a worker thread, if nobody has asked for them yet, and returns at once: the renderer calls it when
 		// it is created, so they are ready before the first partition terrain wants them (and no world load waits for them).
-		void Prefetch(uint32_t size);
+		void Prefetch(uint32_t size, LookSet set = LookSet::Standard);
 		// The size the terrain's maps are made at: 512, or 256 with `lowRes` (the editor's `quality minimum`).
 		inline uint32_t Size(bool lowRes) { return lowRes ? 256u : 512u; }
 	}

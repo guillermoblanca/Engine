@@ -264,6 +264,20 @@ namespace GB::Incremental
 		return body;
 	}
 
+	float MeadowGreen(const IslandDesc& desc, glm::vec2 p)
+	{
+		// patches of ~26 m and ~9 m; with the banks about a third of the meadow green
+		const float field = 0.5f + 0.5f * (0.7f * Bumps(p.x, p.y, 26.0f, desc.Seed + 41u) + 0.3f * Bumps(p.x - 5.3f, p.y + 2.1f, 9.0f, desc.Seed + 43u));
+		float green = Smooth(0.58f, 0.78f, field);
+		if (desc.Stream.size() >= 2)   // the stream's banks
+		{
+			float d = 1e9f, t = 0.0f;
+			for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t));
+			green = std::max(green, 0.9f * Smooth(desc.StreamWidth * 0.5f + 5.0f, desc.StreamWidth * 0.5f + 1.0f, d));
+		}
+		return green;
+	}
+
 	std::vector<SurfaceLayer> BuildIslandLayers(const IslandDesc& desc, const Heightmap& ground)
 	{
 		const uint32_t n = ground.GetResolution();
@@ -273,6 +287,7 @@ namespace GB::Incremental
 		SurfaceLayer rock{ SurfaceLayerKind::Rock, std::vector<float>(count, 0.0f) };
 		// the walked paths: the engine's path layer (a kind after Forest makes the layers a partition)
 		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
+		SurfaceLayer green{ SurfaceLayerKind::Grass, std::vector<float>(count, 0.0f) };
 		for (uint32_t j = 0; j < n; ++j)
 			for (uint32_t i = 0; i < n; ++i)
 			{
@@ -283,7 +298,12 @@ namespace GB::Incremental
 				// the beach: low ground by the water, its upper edge wandering so the sand comes in tongues; all of the sea bed
 				const float edge = desc.SandRise * (1.0f + 0.45f * Bumps(p.x, p.y, 5.0f, desc.Seed + 11u));
 				const float s = 1.0f - Smooth(edge * 0.6f, edge, above);
-				const float slope = 1.0f - ground.GetNormal(w.x, w.y).y;
+				// (the steepest of the sample and its neighbours: the rock reaches the brink of a cliff, so the meadow's blades are not smeared
+				// down its face by the splat's blend, which spans about a sample)
+				float slope = 1.0f - ground.GetNormal(w.x, w.y).y;
+				const float step = ground.GetSpacing();
+				for (const glm::vec2 o : { glm::vec2(step, 0.0f), glm::vec2(-step, 0.0f), glm::vec2(0.0f, step), glm::vec2(0.0f, -step) })
+					slope = std::max(slope, 1.0f - ground.GetNormal(w.x + o.x, w.y + o.y).y);
 				// limestone: the cliffs, and patches showing through (two scales of noise, so the patches are rounded)
 				const float field = 0.5f + 0.5f * (0.65f * Bumps(p.x, p.y, 7.0f, desc.Seed + 23u) + 0.35f * Bumps(p.x + 3.1f, p.y - 1.7f, 2.9f, desc.Seed + 29u));
 				const float patch = Smooth(1.0f - 1.6f * desc.RockPatches, 1.0f - desc.RockPatches, field);
@@ -293,9 +313,12 @@ namespace GB::Incremental
 				sand.Weights[c] = s;
 				path.Weights[c] = walked;
 				rock.Weights[c] = (1.0f - s - walked) * r;
-				dry.Weights[c] = (1.0f - s - walked) * (1.0f - r);
+				// the meadow: straw and green by MeadowGreen
+				const float meadow = (1.0f - s - walked) * (1.0f - r), g = MeadowGreen(desc, p);
+				green.Weights[c] = meadow * g;
+				dry.Weights[c] = meadow * (1.0f - g);
 			}
-		return { std::move(dry), std::move(sand), std::move(rock), std::move(path) };
+		return { std::move(dry), std::move(green), std::move(sand), std::move(rock), std::move(path) };
 	}
 
 	IslandGround BuildIslandGround(const IslandDesc& desc)
@@ -310,8 +333,10 @@ namespace GB::Incremental
 		g.TerrainPtr->SetSurfaceLayers(BuildIslandLayers(desc, ground));
 		if (!desc.Tint.empty())
 		{
-			auto tintOf = [&](const char* key) { const auto it = desc.Tint.find(key); return it == desc.Tint.end() ? glm::vec3(1.0f) : glm::vec3(it->second[0], it->second[1], it->second[2]); };
-			const glm::vec3 sand = tintOf("sand"), dry = tintOf("dry"), rock = tintOf("rock"), path = tintOf("path");
+			auto tintOf = [&](const char* key, glm::vec3 fallback) { const auto it = desc.Tint.find(key); return it == desc.Tint.end() ? fallback : glm::vec3(it->second[0], it->second[1], it->second[2]); };
+			const glm::vec3 sand = tintOf("sand", glm::vec3(1.0f)), dry = tintOf("dry", glm::vec3(1.0f)), rock = tintOf("rock", glm::vec3(1.0f)), path = tintOf("path", glm::vec3(1.0f));
+			// (the green patches: a warm olive green, not the colony's lush one; island.json may set "grass")
+			const glm::vec3 grass = tintOf("grass", glm::vec3(1.12f, 0.9f, 1.0f));
 			g.TerrainPtr->SetGroundTint([=](float, float, SurfaceLayerKind kind)
 			{
 				switch (kind)
@@ -320,6 +345,7 @@ namespace GB::Incremental
 				case SurfaceLayerKind::Dry: return dry;
 				case SurfaceLayerKind::Rock: return rock;
 				case SurfaceLayerKind::Path: return path;
+				case SurfaceLayerKind::Grass: return grass;
 				default: return glm::vec3(1.0f);
 				}
 			});

@@ -35,6 +35,7 @@
 #include "Game.h"
 #include "ImGuiLayer.h"
 #include "IncrementalData.h"
+#include "IslandGrass.h"
 #include "IslandShape.h"
 #include "JuiceFx.h"
 #include "Lang.h"
@@ -242,6 +243,7 @@ public:
 		m_TerrainObjects = m_Scene.Objects.size();
 		m_Time = static_cast<float>(std::atof(options.GetValue("time", "0").c_str()));
 		BuildElements(dir, options.GetValue("element"), std::atoi(options.GetValue("stress", "0").c_str()));
+		BuildGrass(options.GetValue("grass", "medium"));
 		BuildSky();
 		BuildPlayer(options.GetValue("at"));
 		ParseFixedCamera(options.GetValue("cam"));
@@ -330,6 +332,10 @@ protected:
 			const bool t = input.IsKeyDown(Key::T);
 			if (t && !m_TWasDown) m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f;
 			m_TWasDown = t;
+			// G: the grass, medium, high, off, low (its density and how far it is drawn)
+			const bool g = input.IsKeyDown(Key::G);
+			if (g && !m_GWasDown) SetGrassQuality(NextGrassQuality(m_GrassQuality));
+			m_GWasDown = g;
 			return;
 		}
 		const bool tab = input.IsKeyDown(Key::Tab);
@@ -426,6 +432,10 @@ protected:
 		const GB::Camera camera = BuildCamera();
 		UpdateSceneObjects();
 		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_Player.GetPosition();
+		// the grass parts round the player's feet (Scene::GrassPush)
+		m_Scene.Pushers.clear();
+		if (!m_FixedCamera) m_Scene.Pushers.push_back({ m_Player.GetPosition().x, m_Player.GetPosition().z, 0.9f, 1.0f });
+		m_Scene.GrassPush = 0.8f;
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
 		m_Renderer->Render(m_Scene, camera);
 
@@ -463,9 +473,11 @@ private:
 		const IslandDesc& desc = m_Content.Island;
 		// what the ground costs (map v3: 461 samples a side against the v2's 321): built on the CPU, then uploaded
 		const auto t0 = std::chrono::steady_clock::now();
+		// (22-12: the meadow's crisp blade strokes, CrispMeadow, made in the background while the ground is built)
+		GB::TerrainLayerTextures::Prefetch(GB::TerrainLayerTextures::Size(false), GB::TerrainLayerTextures::LookSet::CrispMeadow);
 		m_Ground = BuildIslandGround(desc);
 		const auto t1 = std::chrono::steady_clock::now();
-		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr);
+		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr, GB::TerrainLayerTextures::LookSet::CrispMeadow);
 		m_TerrainGpu->AddToScene(m_Scene);
 		const auto t2 = std::chrono::steady_clock::now();
 
@@ -485,6 +497,28 @@ private:
 	}
 
 	float GroundAt(glm::vec2 xz) const { return m_Ground.TerrainPtr->GetHeight(xz.x, xz.y); }
+
+	// 22-12: the 3D grass over the meadow (IslandGrass.h), one field for the whole island; its quality from --grass= and the pause menu's G
+	void BuildGrass(const std::string& quality)
+	{
+		m_GrassQuality = ParseGrassQuality(quality);
+		if (!m_Solo.empty() || m_Blockout) return;   // (the validation captures: the element alone, the ground alone)
+		const auto t0 = std::chrono::steady_clock::now();
+		m_GrassGround = std::make_shared<IslandGrassGround>(m_Content, *m_Ground.TerrainPtr, m_Placements);
+		m_Grass = std::make_unique<GB::GrassField>(MakeIslandGrassParams(m_GrassGround, m_GrassQuality));
+		m_GrassGpu = std::make_unique<GB::GrassGpu>(*m_Grass);
+		m_Scene.Grass.push_back(m_GrassGpu.get());
+		GB_CLIENT_INFO("Incremental: grass {} ({} blades in {} chunks) in {:.0f} ms", GrassQualityName(m_GrassQuality), m_Grass->GetBladeCount(),
+			m_Grass->GetChunks().size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+	}
+
+	void SetGrassQuality(GrassQuality quality)
+	{
+		m_GrassQuality = quality;
+		if (!m_Grass) return;
+		m_Grass->Params = MakeIslandGrassParams(m_GrassGround, quality);
+		m_Grass->Regrow();
+	}
 
 	// The stakes of a site: pile_marker scaled to the footprint's longer side, but never more than kMaxStakes (the house's 12 m plot gave a ring of
 	// rocks five times their size). The data test measures them the same way.
@@ -3145,10 +3179,13 @@ private:
 			const std::string a = m_Lang.Text("Paused"), b = m_Lang.Text("Esc: resume  -  Q: quit");
 			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
 			const std::string shake = m_Lang.Text("T: camera shake {0}", level);
+			const std::string grass = m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality)));
 			const ImVec2 sa = ImGui::CalcTextSize(a.c_str()), sb = ImGui::CalcTextSize(b.c_str()), sc = ImGui::CalcTextSize(shake.c_str());
+			const ImVec2 sg = ImGui::CalcTextSize(grass.c_str());
 			dl->AddText({ (w - sa.x) * 0.5f, h * 0.45f }, text, a.c_str());
 			dl->AddText({ (w - sb.x) * 0.5f, h * 0.45f + sa.y + 10.0f * s }, text, b.c_str());
 			dl->AddText({ (w - sc.x) * 0.5f, h * 0.45f + sa.y + sb.y + 20.0f * s }, dim, shake.c_str());
+			dl->AddText({ (w - sg.x) * 0.5f, h * 0.45f + sa.y + sb.y + sc.y + 26.0f * s }, dim, grass.c_str());
 		}
 	}
 
@@ -3850,6 +3887,11 @@ private:
 	GB::Scene m_Scene;
 	IslandGround m_Ground;
 	std::unique_ptr<GB::TerrainGpu> m_TerrainGpu;   // after m_Ground: destroyed before its terrain
+	std::shared_ptr<IslandGrassGround> m_GrassGround;   // after m_Ground and m_Content: the 3D grass reads them
+	std::unique_ptr<GB::GrassField> m_Grass;
+	std::unique_ptr<GB::GrassGpu> m_GrassGpu;       // after m_Grass: destroyed before it
+	GrassQuality m_GrassQuality = GrassQuality::Medium;
+	bool m_GWasDown = false;
 	std::unique_ptr<GB::WaterSurface> m_Sea, m_Horizon;
 	GB::VisualLibrary m_Visuals;
 	std::unique_ptr<GB::VisualCache> m_VisualCache;   // after m_Visuals: destroyed before it
