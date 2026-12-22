@@ -9,9 +9,10 @@
 // Usage: Incremental [--hidden --frames=N --screenshot=file.png] [--size=WxH] [--lang=es|en] [--content=DIR] [--quality=low|medium|high]
 //        [--cam=x,y,z,yawDeg,pitchDeg] (a fixed camera instead of the player's eyes, for captures)
 //        [--at=x,y,yawDeg[,pitchDeg]] (the player starts there: plan metres, plan degrees as island.json's spawn)
-//        [--state=felling|sawing|stone|bench|panel|tree|treebuy|botstab|slots|chute|mill|place] (a game state to start in, for the captures: pines in
-//        every state; the benches built, some coins; tree: the upgrade tree a few minutes in; treebuy: further on, hito 1 open, much bought;
-//        botstab: the generators' tab; slots: the hand and the axe in the tool slots, the improved bench to buy;
+//        [--state=felling|sawing|stone|bench|panel|tree|treebuy|botstab|slots|chute|mill|place|bots|charging|sleep] (a game state to start in, for
+//        the captures: pines in every state; the benches built, some coins; tree: the upgrade tree a few minutes in; treebuy: further on, hito 1
+//        open, much bought; botstab: the Automation tab; bots: the four trades at work; charging: the station's charger full and a queue;
+//        sleep: the day's summary after the bed; slots: the hand and the axe in the tool slots, the improved bench to buy;
 //        hito1: the mill complete and hito 1's planks in the store; hito1work: paid, its work half done; forest: done, the forest open;
 //        flume: the log flume built and logs floating down it)
 //        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
@@ -21,7 +22,8 @@
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 //        [--nohud] (everything but the HUD: the overhead captures of the map)
-// Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use, Tab upgrades, Esc pause (Q quits).
+// Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use (on the bed: sleep), Tab upgrades and
+// automation, Esc pause (Q quits).
 #include "GB.h"
 #include "GB/Audio/AudioEngine.h"
 #include "GB/Effects/Sky.h"
@@ -355,6 +357,7 @@ protected:
 			DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
+			DrawSleep(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
 	}
@@ -495,7 +498,8 @@ private:
 					continue;
 				}
 			}
-			if (m_Solo.empty() && e->Site && !IsInteractive(p.Element))
+			// the automatons' station stands whole: they come out of it and charge in it (block 3), though no goal builds it
+			if (m_Solo.empty() && e->Site && !IsInteractive(p.Element) && p.Element != m_Content.Hand.BotHome)
 			{
 				// a work of the map v3 no goal builds yet (Element::Site): only its stakes, as a goal's site before it is built. None where
 				// another element already stands on the spot (the house's phases over the ruin of house_f0) or a site's stakes already stand
@@ -643,17 +647,22 @@ private:
 				g.Owned.insert("axe");
 				g.Owned.insert("hand_saw");
 				g.ToolId = "axe";
-				g.GenOwned["automaton"] = 6;
+				g.Stock["coin"] = 100000;
+				for (const char* k : { "porter", "porter", "mason", "sawyer", "feller", "feller" }) g.BuyBot(k);
 				g.Stock["coin"] = 9000;
 				g.CoinsEarned = 150000;
 			}
 			if (state == "botstab")
 			{
 				for (SiteInstance& st : g.Sites) if (st.Target->Hito.empty()) { st.Built = true; st.Delivered = st.Target->Amount; }
+				for (const char* gate : { "house1", "house2" })
+					for (SiteInstance& st : g.Sites) if (st.Target->Id == gate) { st.Built = true; st.Delivered = st.Target->Amount; }
 				m_PanelTab = 1;
+				g.PerkLevel["cap_porter"] = 1;
+				g.Stock["coin"] = 100000;
+				for (const char* k : { "porter", "porter", "porter", "mason", "sawyer", "feller" }) g.BuyBot(k);
 				g.Stock["coin"] = 12500;
-				g.GenOwned["automaton"] = 12;
-				g.GenOwned["crew"] = 3;
+				g.CoinsEarned = 40000;
 			}
 		}
 		else if (state == "chute")
@@ -673,11 +682,41 @@ private:
 			g.Stock["planed"] = 4;
 			g.Stock["coin"] = 80;
 			g.Stock["stone"] = 3;
-			g.GenOwned["automaton"] = 2;
-			g.GenOwned["crew"] = 2;
+			g.Stock["coin"] = 100000;
+			for (const char* k : { "porter", "mason", "sawyer", "feller" }) g.BuyBot(k);
+			g.Stock["coin"] = 80;
 			for (int i = 0; i < 300; ++i) g.Tick(0.1f);   // half a minute: they are out at work
 			for (const Bot& b : g.Bots) std::printf("mill: %s at plan %.1f %.1f\n", b.Kind.c_str(), b.At.x, -b.At.y);
 			g.CoinsEarned = 300;
+		}
+		else if (state == "bots" || state == "charging" || state == "sleep")
+		{
+			// the trades (economia-progresion-v3.md 5): bots, the four at work in their colours; charging, their batteries out and the
+			// station's three places full with a queue; sleep, the bed used after a day's work: the fade over and the day's summary
+			for (SiteInstance& st : g.Sites)
+			{
+				if (st.Target->Id == "water_saw") break;
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+			}
+			g.Owned.insert("axe");
+			g.ToolId = "axe";
+			g.Stock["coin"] = 1000000;
+			g.Stock["log"] = 30;
+			for (const char* k : { "porter", "porter", "mason", "mason", "sawyer", "sawyer", "feller", "feller" }) g.BuyBot(k);
+			g.Stock["coin"] = 4200;
+			if (state == "charging")
+				for (Bot& bt : g.Bots) bt.Battery = 1.0f + 0.5f * static_cast<float>(&bt - g.Bots.data());
+			const int seconds = state == "bots" ? 70 : state == "charging" ? 16 : 300;
+			for (int i = 0; i < seconds * 10; ++i) g.Tick(0.1f);
+			for (const Bot& bt : g.Bots) std::printf("%s: %s at plan %.1f %.1f, task %d, battery %.0f\n", state.c_str(), bt.Kind.c_str(), bt.At.x, -bt.At.y, static_cast<int>(bt.Task), bt.Battery);
+			std::printf("%s: chargers %d busy, queue %zu\n", state.c_str(), g.ChargersBusy(), g.ChargeQueue.size());
+			if (state == "sleep")
+			{
+				m_SleepSummary = g.Sleep();
+				m_SleepAt = m_Time - m_Content.Hand.SleepFade - 0.5f;
+			}
 		}
 		else if (state == "house1")
 		{
@@ -759,7 +798,7 @@ private:
 			}
 		}
 		else
-			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, t2...)", state);
+			GB_CLIENT_WARN("Incremental: unknown --state '{}' (felling, bench, panel, house, house1, house2, t2, bots, charging, sleep...)", state);
 	}
 
 	// ---- the scene every frame: the static objects, then the moving parts, the loop's things, the chips and the hand
@@ -924,18 +963,29 @@ private:
 		}
 	}
 
-	// The wooden automatons where they are; a log on a carrier's back; a little bob while they walk or work.
+	// The automatons by trade where they are, each in its trade's colours (economy.json bots: their element); what they carry on their back
+	// (a log, a stone, planks); a little bob while they walk, a sway while they work; still while they wait at the charger.
 	void AddBots()
 	{
 		for (size_t i = 0; i < m_Game.Bots.size(); ++i)
 		{
 			const Bot& b = m_Game.Bots[i];
-			const float bob = 0.05f * std::abs(std::sin(m_Game.Clock * 7.0f + static_cast<float>(i)));
+			const bool still = b.Task == BotTask::Queue || b.Task == BotTask::Charge;
+			const float bob = still ? 0.0f : 0.05f * std::abs(std::sin(m_Game.Clock * 7.0f + static_cast<float>(i)));
 			glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.At.x, GroundAt(b.At) + bob, b.At.y));
 			m = glm::rotate(m, b.Yaw, glm::vec3(0, 1, 0));
-			if (b.Working) m = glm::rotate(m, 0.15f * std::sin(m_Game.Clock * 12.0f), glm::vec3(1, 0, 0));
-			AddElement("helper_bot", m);
-			if (b.Carry > 0) AddElement("log_lying", glm::rotate(glm::translate(m, glm::vec3(0.0f, 1.3f, 0.0f)), glm::half_pi<float>(), glm::vec3(0, 1, 0)));
+			if (b.Working && !still) m = glm::rotate(m, 0.15f * std::sin(m_Game.Clock * 12.0f), glm::vec3(1, 0, 0));
+			const Economy::BotKind* kind = m_Content.Econ.FindBotKind(b.Kind);
+			AddElement(kind ? kind->Element : "helper_bot", m);
+			const glm::mat4 back = glm::translate(m, glm::vec3(0.0f, 1.3f, -0.15f));
+			for (const auto& [res, n] : b.Cargo)
+			{
+				if (n <= 0) continue;
+				if (res == m_Content.Hand.CutResource) AddElement("log_lying", glm::rotate(back, glm::half_pi<float>(), glm::vec3(0, 1, 0)));
+				else if (res == "stone") AddElement("stone_rock", glm::scale(back, glm::vec3(0.28f)));
+				else AddElement("plank_pile", glm::scale(back, glm::vec3(0.35f)));
+				break;
+			}
 		}
 	}
 
@@ -1366,9 +1416,10 @@ private:
 			if (hito >= 0) consider(Target::Kind::Hito, hito, at + glm::vec3(0.0f, 1.0f, 0.0f), 0.5f);
 		// the scenery is named only when nothing usable is in sight (the shed over the workbench took its E, 2026-12-20)
 		const bool usable = m_Target.What != Target::Kind::None;
-		for (size_t i = 0; i < m_Placed.size() && !usable; ++i)
+		for (size_t i = 0; i < m_Placed.size(); ++i)
 		{
 			const PlacedElement& n = m_Placed[i];
+			if (usable && n.Def->Id != m_Content.Hand.BedElement) continue;   // the bed is used (sleep), not only named
 			if (n.Def->Height * n.Scale < 0.3f) continue;   // the ground's dressing (earth, cobbles, rails) is not looked at
 			if (n.Def->Id == "hito_pillar" && !m_Pillars.empty()) continue;   // its hito's label instead
 			consider(Target::Kind::Static, static_cast<int>(i), n.Position + glm::vec3(0.0f, std::min(n.Def->Height * n.Scale * 0.4f, 1.2f), 0.0f),
@@ -1556,6 +1607,22 @@ private:
 				SetCursorCaptured(false);
 				return;
 			}
+			// the water saw's big wheel (economia-progresion-v3.md 6): a level more, a log more every 3 s
+			if (const std::string& id = g.Sites[static_cast<size_t>(t.Index)].Target->Id; g.UpgradeAuto(id))
+			{
+				AddFloater(m_Lang.Text("Big wheel level {0}: {1} logs a minute", g.AutoLevelOf(id), m_Lang.Num(g.AutoPerMinute(id), 0)), Rgba(255, 220, 140), true);
+				PlaySound("step_stone", 0.6f, 1.0f);
+				return;
+			}
+			return;
+		}
+		if (t.What == Target::Kind::Static && m_Placed[static_cast<size_t>(t.Index)].Def->Id == m_Content.Hand.BedElement)
+		{
+			// sleeping (decisiones 2026-12-22 9): a fade, the day's summary, every automaton recharged; the world goes on (no pause, no wait)
+			if (!g.CanSleep() || m_Time - m_SleepAt < m_Content.Hand.SleepFade) return;
+			m_SleepSummary = g.Sleep();
+			m_SleepAt = m_Time;
+			PlaySound("ui", 0.6f, 0.5f);
 			return;
 		}
 		if (t.What == Target::Kind::Hito)
@@ -1827,8 +1894,14 @@ private:
 		std::string list;
 		for (const Tool& tool : m_Content.Hand.Tools)
 			if (tool.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("tool", tool.Id, tool.Id);
-		for (const Economy::Generator& gen : m_Content.Econ.Generators)
-			if (gen.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("generator", gen.Id, gen.Id);
+		for (const Economy::BotKind& k : m_Content.Econ.BotKinds)
+			if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("bot", k.Id, k.Id);
+		if (const auto it = goal.Provides.find("battery"); it != goal.Provides.end())
+			list += (list.empty() ? "" : ", ") + m_Lang.Text("batteries of {0} s", m_Lang.Num(it->second, 0));
+		if (const auto it = goal.Provides.find("chargerSlots"); it != goal.Provides.end())
+			list += (list.empty() ? "" : ", ") + m_Lang.Text("{0} places at the charger", m_Lang.Num(it->second, 0));
+		if (const auto it = goal.Provides.find("botAxe"); it != goal.Provides.end())
+			list += (list.empty() ? "" : ", ") + m_Lang.Text("axes x{0} for the fellers", m_Lang.Num(it->second, 0));
 		for (const Hito& hi : m_Content.Econ.Hitos)
 			if (hi.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("hito", hi.Id, hi.Id);
 		// the house's phases: the zones they open, the tools they give, the nodes of the tree they open (and the caps' levels)
@@ -2064,7 +2137,15 @@ private:
 			}
 			for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes)
 				if (s.Built && rc.Goal == s.Target->Id)
-					actions.push_back(m_Lang.Text("Saws the pile's logs alone: {0} planks every {1} s", rc.PerInput, m_Lang.Num(rc.Seconds, 0)));
+				{
+					actions.push_back(m_Lang.Text("Saws the pile's logs alone: {0} logs a minute into {1} planks each", m_Lang.Num(g.AutoPerMinute(rc.Goal), 0), rc.PerInput));
+					if (const double cost = g.AutoLevelCost(rc.Goal); cost > 0.0)
+					{
+						const std::string next = m_Lang.Text("big wheel level {0}: {1} logs a minute", g.AutoLevelOf(rc.Goal) + 1, m_Lang.Num(g.AutoPerMinute(rc.Goal, 1), 0));
+						actions.push_back(g.Count("coin") >= cost ? m_Lang.Text("[E] {0} for {1}", next, Big(cost) + " " + ResourceName("coin", 2))
+							: m_Lang.Text("{0}: {1}", next, Big(cost) + " " + ResourceName("coin", 2)));
+					}
+				}
 			for (const std::string& a : actions) action += (action.empty() ? "" : "   ") + a;
 			if (!toolGain.empty()) action += (action.empty() ? "" : "\n") + toolGain;
 			return;
@@ -2133,7 +2214,13 @@ private:
 			}
 			return;
 		}
-		if (t.What == Target::Kind::Static) name = ElementName(m_Placed[static_cast<size_t>(t.Index)].Def->Id);
+		if (t.What == Target::Kind::Static)
+		{
+			name = ElementName(m_Placed[static_cast<size_t>(t.Index)].Def->Id);
+			if (m_Placed[static_cast<size_t>(t.Index)].Def->Id == m_Content.Hand.BedElement)
+				action = g.CanSleep() ? m_Lang.Text("[E] sleep: the day ends, every automaton recharged")
+					: m_Lang.Text("Comes with {0}", m_Lang.Name("goal", m_Content.Hand.BedAfter, m_Content.Hand.BedAfter));
+		}
 	}
 
 	// A hito as the player reads it: "Hito 1 - paso al bosque", what was delivered of its cost ("30/90 tablones") and its share
@@ -2268,7 +2355,7 @@ private:
 		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
-		lines.push_back(m_Lang.Text("Coins") + "   " + Big(g.Count("coin")) + (g.CoinsPerSecond() > 0.0 ? "   " + m_Lang.Text("{0}/s", "+" + Rate(g.CoinsPerSecond())) : std::string()));
+		lines.push_back(m_Lang.Text("Coins") + "   " + Big(g.Count("coin")));
 		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
 		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
 		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
@@ -2333,6 +2420,16 @@ private:
 		}
 
 		DrawSteps(dl, y + 8.0f * s, s);
+		DrawBotMarks(dl, w, h, s);
+		if (g.PortersBehind())
+		{
+			// the fellers fell more than the porters take (economia-progresion-v3.md 5)
+			const std::string warn = m_Lang.Text("Your fellers fell more than your porters pick up ({0} logs lying)", g.LyingLogs(true));
+			const ImVec2 ws = ImGui::CalcTextSize(warn.c_str());
+			const ImVec2 a((w - ws.x) * 0.5f - 12.0f * s, 120.0f * s), b2((w + ws.x) * 0.5f + 12.0f * s, 128.0f * s + ws.y);   // under the goal's panel
+			dl->AddRectFilled(a, b2, Rgba(60, 24, 16, 220), 6.0f * s);
+			dl->AddText({ a.x + 12.0f * s, a.y + 4.0f * s }, Rgba(255, 170, 120), warn.c_str());
+		}
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
 		const Meta meta = g.CurrentMeta();
@@ -2533,14 +2630,6 @@ private:
 		return m_Lang.Num(p, std::fabs(p - std::round(p)) < 0.05f ? 0 : 1);
 	}
 
-	// A node of the tree that acts on the automatons by trade (block 3): kept, with no effect yet ("(llega con los oficios)").
-	static bool ComesWithTrades(const Perk& p)
-	{
-		for (const auto& [stat, v] : p.Effects)
-			if (stat == "botGather" || stat.rfind("cap", 0) == 0) return true;
-		return false;
-	}
-
 	// What a node's next level changes, in the unit that matters, as "label now -> next" (economia-progresion-v3.md 4: "pine: 2 -> 1
 	// strike", "running: 6.2 -> 6.4 m/s", "plank: 30 -> 31.5 coins"). The values are Game::StatsWith's, now and with one level more;
 	// once maxed, the value alone.
@@ -2578,7 +2667,8 @@ private:
 		if (e.count("sale")) return m_Lang.Text("Plank") + " " + num(price("plank") * now.Sale, price("plank") * next.Sale, 1, ResourceName("coin", 2));
 		if (e.count("saleLucky")) return m_Lang.Text("Sold x{0}", m_Lang.Num(hand.SaleLuckyMultiplier, 0)) + " " + pct(now.SaleLucky, next.SaleLucky);
 		if (e.count("saleJackpot")) return m_Lang.Text("Sold x{0}", m_Lang.Num(hand.SaleJackpotMultiplier, 0)) + " " + pct(now.SaleJackpot, next.SaleJackpot);
-		if (e.count("botGather")) return m_Lang.Text("Pace") + " " + pair("+" + Pct(now.BotGather - 1.0f) + " %", "+" + Pct(next.BotGather - 1.0f) + " %");
+		if (e.count("botGather")) return m_Lang.Text("Pace") + " " + pair("+" + Pct(now.BotGather - 1.0f) + " %", "+" + Pct(next.BotGather - 1.0f) + " %") + "  " +
+			m_Lang.Text("a log picked in {0} s", maxed ? m_Lang.Num(hand.PickSeconds / now.BotGather, 2) : m_Lang.Num(hand.PickSeconds / now.BotGather, 2) + arrow + m_Lang.Num(hand.PickSeconds / next.BotGather, 2));
 		if (e.count("botDamage")) return m_Lang.Text("Feller damage") + " " + num(now.BotDamage, next.BotDamage, 2);
 		if (e.count("botSpeed")) return m_Lang.Text("Speed") + " " + num(now.BotSpeed, next.BotSpeed, 1, "m/s");
 		if (e.count("botCarry")) return m_Lang.Text("Logs a trip") + " " + pair(std::to_string(now.BotCarry), std::to_string(next.BotCarry));
@@ -2696,57 +2786,259 @@ private:
 		ImGui::End();
 	}
 
-	// The generators, as the incremental games list them (propuesta-economia-incremental.md): a row each with how many, what they make, the next x2
-	// and the price of one more; a click buys it. The ones not open yet say what opens them.
-	void DrawGenerators(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
+	// What a trade gives, in numbers (the director 2026-12-22: "qué ganas"): its pace from the stats now, the tree's levels included.
+	std::string TradeGain(const std::string& kind) const
 	{
-		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160);
-		const Economy& ec = m_Content.Econ;
-		const ImVec2 mouse = ImGui::GetIO().MousePos;
-		dl->AddText({ a.x, a.y }, dim, m_Lang.Text("Automation makes coins while you work: each one costs more than the last").c_str());
-		const std::string total = m_Lang.Text("Coins a second") + ": " + Rate(m_Game.CoinsPerSecond());
-		const ImVec2 ts = ImGui::CalcTextSize(total.c_str());
-		dl->AddText({ b.x - ts.x, a.y }, gold, total.c_str());
-		const float line = ImGui::GetTextLineHeight(), rowH = line * 2.0f + 34.0f * s;
-		float y = a.y + line + 18.0f * s;
-		for (const Economy::Generator& gen : ec.Generators)
+		const Game& g = m_Game;
+		const Hands& hand = m_Content.Hand;
+		const HandStats st = g.Stats();
+		if (kind == "porter")
+			return m_Lang.Text("Takes the logs lying on the ground to the chute, the flume or the pile: {0} a trip at {1} m/s, a log picked up in {2} s",
+				st.BotCarry, m_Lang.Num(st.BotSpeed, 1), m_Lang.Num(hand.PickSeconds / st.BotGather, 1));
+		if (kind == "feller")
 		{
-			const bool open = m_Game.GenOpen(gen.Id), can = m_Game.CanBuyGen(gen.Id);
+			const NodeRule* pine = m_Content.Hand.FindNode("pine");
+			const float strike = st.BotDamage * st.BotAxe;
+			const float secs = pine && strike > 0.0f ? std::ceil(pine->Health / strike) * hand.BotInterval : 0.0f;
+			return m_Lang.Text("Fells the pines alone: a pine in {0} s ({1} damage every {2} s); with no porter it carries its own logs, slowly",
+				m_Lang.Num(secs, 0), m_Lang.Num(strike, 1), m_Lang.Num(hand.BotInterval, 1));
+		}
+		if (kind == "mason")
+		{
+			const NodeRule* rock = m_Content.Hand.FindNode("stone_rock");
+			const float per = st.BotGather * hand.BotDamage;
+			const float secs = rock && per > 0.0f ? rock->Health / per * hand.BotInterval : 0.0f;
+			const int load = hand.BotCarry + hand.StonesPerLoad * (st.BotCarry - hand.BotCarry);
+			return m_Lang.Text("Strikes the quarry's rock: a stone every {0} s, {1} a trip; to the house when a phase needs stone, else sold",
+				m_Lang.Num(secs, 0), load);
+		}
+		if (kind == "sawyer")
+		{
+			const Hands::Recipe* rc = g.ActiveRecipe(hand.CutOutput);
+			const float secs = hand.SawSeconds / st.BotGather;
+			const int k = rc ? rc->PerInput : 0;
+			const double coins = secs > 0.0f ? 60.0 / secs * k * g.ArrivalValue(hand.CutOutput) : 0.0;
+			return m_Lang.Text("Saws the pile's logs at the bench: a log into {0} planks every {1} s, about {2} a minute at the box",
+				k, m_Lang.Num(secs, 1), Big(coins) + " " + ResourceName("coin", 2));
+		}
+		return "";
+	}
+
+	// The Automation tab (economia-progresion-v3.md 5; decisiones 2026-12-22 5-8): a row per trade with how many of its cap, what one gives in
+	// numbers, and the price of one more (x1.9 each), what opens it or which node of the tree raises its cap; the battery and the charger; and
+	// the water saw's big wheel (section 6). A click on a row that can be bought buys it.
+	void DrawAutomation(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
+	{
+		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160), green = Rgba(140, 214, 110), red = Rgba(230, 120, 90);
+		const Economy& ec = m_Content.Econ;
+		const Game& g = m_Game;
+		const HandStats st = g.Stats();
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const std::string head = m_Lang.Text("Automatons that walk the island and work for you: each one costs more than the last, up to its cap");
+		dl->AddText({ a.x, a.y }, dim, head.c_str());
+		const std::string battery = m_Lang.Text("Battery {0} s, then {1} s at the station's charger: {2}/{3} places busy, {4} in the queue", m_Lang.Num(st.BotBattery, 0),
+			m_Lang.Num(m_Content.Hand.BotRecharge, 0), g.ChargersBusy(), st.ChargerSlots, static_cast<int>(g.ChargeQueue.size()));
+		const float line = ImGui::GetTextLineHeight();
+		dl->AddText({ a.x, a.y + line + 4.0f * s }, sea, battery.c_str());
+		const float rowH = std::min(line * 2.0f + big->FontSize + 30.0f * s, (b.y - a.y - 2.0f * line - 16.0f * s) / 5.0f);
+		float y = a.y + 2.0f * line + 16.0f * s;
+		std::string buy;
+		bool wheel = false;
+		const auto row = [&](const std::string& name, const std::string& count, const std::string& gain, const std::string& price, bool open, bool can, const std::string& status, ImU32 statusColour)
+		{
 			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 8.0f * s);
 			const bool hover = open && mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
 			dl->AddRectFilled(r0, r1, hover ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open ? 235 : 150), 8.0f * s);
-			const std::string name = open ? m_Lang.Name("generator", gen.Id, gen.Id) : "?";
-			dl->AddText(m_FontBig ? m_FontBig : ImGui::GetFont(), (m_FontBig ? m_FontBig : ImGui::GetFont())->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, open ? text : dim, name.c_str());
-			if (!open)
+			if (can) dl->AddRect(r0, r1, Rgba(240, 200, 90, 200), 8.0f * s, 0, 2.0f * s);
+			dl->AddText(big, big->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, open ? text : dim, name.c_str());
+			if (!count.empty())
+				dl->AddText({ r0.x + 30.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, name.c_str()).x, r0.y + 8.0f * s + big->FontSize - line }, gold, count.c_str());
+			dl->PushClipRect(r0, { r1.x - 260.0f * s, r1.y }, true);
+			dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + 14.0f * s }, open ? green : dim, gain.c_str());
+			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + line + 18.0f * s }, statusColour, status.c_str());
+			dl->PopClipRect();
+			if (!price.empty())
 			{
-				const std::string after = ec.FindGoal(gen.After) ? m_Lang.Name("goal", gen.After, gen.After) : m_Lang.Name("hito", gen.After, gen.After);
-				dl->AddText({ r0.x + 16.0f * s, r0.y + line + 16.0f * s }, dim, m_Lang.Text("Opens with: {0}", after).c_str());
-				y += rowH;
-				continue;
-			}
-			const int owned = m_Game.GenCount(gen.Id), next = m_Game.GenNextMilestone(gen.Id);
-			std::string facts = m_Lang.Text("Owned: {0}", owned) + "   " + m_Lang.Text("{0} a second each", Rate(gen.PerSecond * m_Game.GenMultiplier(gen.Id)));
-			if (owned > 0) facts += "   = " + m_Lang.Text("{0}/s", Rate(m_Game.GenRate(gen.Id)));
-			if (next > 0) facts += "   " + m_Lang.Text("x{0} at {1}", m_Lang.Num(static_cast<float>(ec.GenMilestoneFactor), 0), next);
-			dl->AddText({ r0.x + 16.0f * s, r0.y + line + 16.0f * s }, dim, facts.c_str());
-			const std::string buy = m_Lang.Text("Buy for {0}", Big(m_Game.GenCost(gen.Id)) + " " + ResourceName("coin", 2));
-			const ImVec2 bs = ImGui::CalcTextSize(buy.c_str());
-			const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 8.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
-			dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
-			dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : dim, buy.c_str());
-			if (hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && m_Game.BuyGen(gen.Id))
-			{
-				AddFloater(m_Lang.Name("generator", gen.Id, gen.Id) + " +1", sea, false);
-				PlaySound("step_wood", 0.9f, 0.8f);
+				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
+				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 8.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
+				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
+				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : dim, price.c_str());
 			}
 			y += rowH;
+			return hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		};
+		for (const Economy::BotKind& k : ec.BotKinds)
+		{
+			const bool open = g.BotOpen(k.Id), can = g.CanBuyBot(k.Id);
+			const int owned = g.BotCount(k.Id), cap = g.BotCap(k.Id);
+			const std::string name = open ? m_Lang.Name("bot", k.Id, k.Id) : "?";
+			if (!open)
+			{
+				row(name, "", m_Lang.Text("Opens with: {0}", m_Lang.Name("goal", k.After, k.After)), "", false, false, "", dim);
+				continue;
+			}
+			std::string status;
+			ImU32 colour = dim;
+			std::string price;
+			if (owned >= cap)
+			{
+				// which node of the tree raises the cap
+				std::string node;
+				for (const Perk& p : m_Content.Hand.Perks)
+					if (p.Effects.count(k.CapStat)) node = m_Lang.Name("perk", p.Id, p.Id);
+				status = node.empty() ? m_Lang.Text("Cap reached") : m_Lang.Text("Cap reached: {0} (in the tree) raises it", node);
+				colour = red;
+			}
+			else
+			{
+				const double cost = g.BotCost(k.Id);
+				price = m_Lang.Text("Buy for {0}", Big(cost) + " " + ResourceName("coin", 2));
+				if (!can) { status = m_Lang.Text("You need {0} more", Big(cost - g.Count("coin")) + " " + ResourceName("coin", 2)); colour = red; }
+				else { status = m_Lang.Text("The next one: {0}", Big(cost * ec.BotGrowth) + " " + ResourceName("coin", 2)); colour = dim; }
+			}
+			if (row(name, std::to_string(owned) + "/" + std::to_string(cap), TradeGain(k.Id), price, true, can, status, colour)) buy = k.Id;
+		}
+		// the water saw's big wheel
+		for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes)
+		{
+			if (rc.Levels <= 0) continue;
+			const bool open = g.Built(rc.Goal);
+			const std::string name = m_Lang.Text("Big wheel of the {0}", LowerFirst(m_Lang.Name("goal", rc.Goal, rc.Goal)));
+			if (!open) { row(name, "", m_Lang.Text("Opens with: {0}", m_Lang.Name("goal", rc.Goal, rc.Goal)), "", false, false, "", dim); continue; }
+			const int lv = g.AutoLevelOf(rc.Goal);
+			const double cost = g.AutoLevelCost(rc.Goal);
+			const std::string gain = cost > 0.0 ? m_Lang.Text("Saws the pile's logs alone: {0} -> {1} logs a minute", m_Lang.Num(g.AutoPerMinute(rc.Goal), 0), m_Lang.Num(g.AutoPerMinute(rc.Goal, 1), 0))
+				: m_Lang.Text("Saws the pile's logs alone: {0} logs a minute", m_Lang.Num(g.AutoPerMinute(rc.Goal), 0));
+			const bool can = g.CanUpgradeAuto(rc.Goal);
+			const std::string status = cost <= 0.0 ? m_Lang.Text("Maxed") : can ? "" : m_Lang.Text("You need {0} more", Big(cost - g.Count("coin")) + " " + ResourceName("coin", 2));
+			if (row(name, std::to_string(lv) + "/" + std::to_string(rc.Levels), gain, cost > 0.0 ? m_Lang.Text("Buy for {0}", Big(cost) + " " + ResourceName("coin", 2)) : "", true, can, status, cost <= 0.0 ? gold : red))
+			{
+				buy = rc.Goal;
+				wheel = true;
+			}
+		}
+		if (buy.empty()) return;
+		if (wheel)
+		{
+			if (m_Game.UpgradeAuto(buy))
+			{
+				AddFloater(m_Lang.Text("Big wheel level {0}: {1} logs a minute", m_Game.AutoLevelOf(buy), m_Lang.Num(m_Game.AutoPerMinute(buy), 0)), Rgba(255, 220, 140), true);
+				PlaySound("step_stone", 0.6f, 1.0f);
+			}
+		}
+		else if (m_Game.BuyBot(buy))
+		{
+			AddFloater(m_Lang.Text("{0}: it comes out of the station", m_Lang.Name("bot", buy, buy)), sea, true);
+			PlaySound("step_wood", 0.9f, 0.8f);
+		}
+	}
+
+	// Over each automaton near: its battery (green, amber, red; blue and a spark while it charges); over the station: its busy places and the
+	// queue (economia-progresion-v3.md 5: "visible").
+	void DrawBotMarks(ImDrawList* dl, float w, float h, float s)
+	{
+		const Game& g = m_Game;
+		if (g.Bots.empty() || m_Panel) return;
+		const GB::Camera cam = BuildCamera();
+		const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
+		const auto project = [&](glm::vec3 at, ImVec2& out)
+		{
+			const glm::vec4 clip = vp * glm::vec4(at, 1.0f);
+			if (clip.w < 0.1f) return false;
+			out = ImVec2((clip.x / clip.w * 0.5f + 0.5f) * w, (0.5f - clip.y / clip.w * 0.5f) * h);
+			return out.x > 0.0f && out.x < w && out.y > 0.0f && out.y < h;
+		};
+		const float full = std::max(g.Stats().BotBattery, 1.0f);
+		const float t = static_cast<float>(ImGui::GetTime());
+		for (const Bot& b : g.Bots)
+		{
+			const glm::vec3 at(b.At.x, GroundAt(b.At) + 1.75f, b.At.y);
+			const float d = glm::length(at - cam.Position);
+			ImVec2 p;
+			if (d > 55.0f || !project(at, p)) continue;
+			const float k = std::clamp(1.0f - (d - 10.0f) / 60.0f, 0.45f, 1.0f);
+			const float bw = 30.0f * s * k, bh = 5.0f * s * k;
+			const bool charging = b.Task == BotTask::Charge;
+			const float frac = charging ? std::clamp(b.Timer / std::max(m_Content.Hand.BotRecharge, 0.1f), 0.0f, 1.0f) : std::clamp(b.Battery / full, 0.0f, 1.0f);
+			const ImU32 fill = charging ? Rgba(90, 190, 240) : frac > 0.5f ? Rgba(120, 210, 100) : frac > 0.2f ? Rgba(240, 190, 70) : Rgba(230, 90, 70);
+			dl->AddRectFilled({ p.x - bw * 0.5f - 1.5f, p.y - 1.5f }, { p.x + bw * 0.5f + 1.5f, p.y + bh + 1.5f }, Rgba(10, 14, 18, 200), 2.0f);
+			dl->AddRectFilled({ p.x - bw * 0.5f, p.y }, { p.x - bw * 0.5f + bw * frac, p.y + bh }, fill, 2.0f);
+			if (charging || b.Task == BotTask::Queue)
+			{
+				// the spark: a small zigzag over the bar (blinking in the queue)
+				if (charging || std::fmod(t, 1.0f) < 0.6f)
+				{
+					const float z = 6.0f * s * k;
+					const ImVec2 c(p.x, p.y - z - 3.0f * s);
+					const ImVec2 pts[6] = { { c.x + 0.2f * z, c.y - z }, { c.x - 0.5f * z, c.y + 0.1f * z }, { c.x, c.y + 0.1f * z },
+						{ c.x - 0.2f * z, c.y + z }, { c.x + 0.5f * z, c.y - 0.1f * z }, { c.x, c.y - 0.1f * z } };
+					dl->AddPolyline(pts, 6, charging ? Rgba(120, 210, 255) : Rgba(240, 190, 70), ImDrawFlags_Closed, 2.0f * s * k);
+				}
+			}
+		}
+		// the station: its places and its queue
+		const glm::vec3 st(g.StationAt.x, GroundAt(g.StationAt) + 3.2f, g.StationAt.y);
+		ImVec2 p;
+		if (glm::length(st - cam.Position) < 70.0f && project(st, p))
+		{
+			std::string label = m_Lang.Text("Charger {0}/{1}", g.ChargersBusy(), g.Stats().ChargerSlots);
+			if (!g.ChargeQueue.empty()) label += "  " + m_Lang.Text("queue {0}", static_cast<int>(g.ChargeQueue.size()));
+			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
+			Box(dl, { p.x - sz.x * 0.5f - 10.0f * s, p.y - 4.0f * s }, { p.x + sz.x * 0.5f + 10.0f * s, p.y + sz.y + 4.0f * s });
+			dl->AddText({ p.x - sz.x * 0.5f, p.y }, Rgba(120, 210, 255), label.c_str());
+			// a dot a place: lit while busy
+			const int slots = g.Stats().ChargerSlots;
+			for (int i = 0; i < slots; ++i)
+			{
+				const bool busy = i < static_cast<int>(g.SlotBot.size()) && g.SlotBot[static_cast<size_t>(i)] >= 0;
+				const ImVec2 c(p.x + (static_cast<float>(i) - 0.5f * static_cast<float>(slots - 1)) * 14.0f * s, p.y + sz.y + 14.0f * s);
+				dl->AddCircleFilled(c, 4.5f * s, busy ? Rgba(120, 210, 255) : Rgba(60, 70, 80, 220));
+			}
+		}
+	}
+
+	// The night (decisiones 2026-12-22 9): a fade of hands.json's sleep seconds, then the day's summary for a while; the world goes on under it.
+	void DrawSleep(float w, float h)
+	{
+		const float since = m_Time - m_SleepAt, fade = std::max(m_Content.Hand.SleepFade, 0.1f);
+		if (since < 0.0f || since > fade + 9.0f) return;
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		const float s = m_UiScale;
+		if (since < fade) dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 6, 12, static_cast<int>(255.0f * std::sin(glm::pi<float>() * since / fade))));
+		if (since < 0.5f * fade) return;
+		const DaySummary& d = m_SleepSummary;
+		const float alpha = std::clamp(std::min((since - 0.5f * fade) / 0.4f, (fade + 9.0f - since) / 0.8f), 0.0f, 1.0f);
+		const int al = static_cast<int>(240.0f * alpha);
+		std::vector<std::pair<std::string, ImU32>> lines;
+		lines.push_back({ m_Lang.Text("Day {0} ends", d.Day), Rgba(240, 200, 90, al) });
+		lines.push_back({ m_Lang.Text("Coins earned: {0} (the automatons: {1})", Big(static_cast<double>(d.Coins)), Big(static_cast<double>(d.BotCoins))), Rgba(247, 243, 232, al) });
+		lines.push_back({ m_Lang.Text("Trees felled: {0} (the automatons: {1})", d.Felled, d.BotFelled), Rgba(247, 243, 232, al) });
+		if (d.Stones > 0) lines.push_back({ m_Lang.Text("Stones the masons brought: {0}", d.Stones), Rgba(247, 243, 232, al) });
+		std::string built;
+		for (size_t i = 0; i < d.Built.size() && i < 3; ++i) built += (built.empty() ? "" : ", ") + m_Lang.Name("goal", d.Built[i], d.Built[i]);
+		if (d.Built.size() > 3) built += " " + m_Lang.Text("and {0} more", static_cast<int>(d.Built.size()) - 3);
+		lines.push_back({ m_Lang.Text("Built: {0}", built.empty() ? m_Lang.Text("nothing new") : built), Rgba(247, 243, 232, al) });
+		lines.push_back({ m_Lang.Text("Automatons recharged: {0}", d.Recharged), Rgba(120, 210, 255, al) });
+		lines.push_back({ m_Lang.Text("Day {0} begins", d.Day + 1), Rgba(200, 196, 186, al) });
+		float bw = 0.0f, bh = 0.0f;
+		for (const auto& [l, c] : lines) { const ImVec2 sz = ImGui::CalcTextSize(l.c_str()); bw = std::max(bw, sz.x); bh += sz.y + 8.0f * s; }
+		const ImVec2 p0((w - bw) * 0.5f - 24.0f * s, h * 0.28f), p1((w + bw) * 0.5f + 24.0f * s, h * 0.28f + bh + 28.0f * s);
+		dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, static_cast<int>(230.0f * alpha)), 10.0f * s);
+		dl->AddRect(p0, p1, Rgba(240, 200, 90, static_cast<int>(160.0f * alpha)), 10.0f * s, 0, 2.0f * s);
+		float y = p0.y + 14.0f * s;
+		for (const auto& [l, c] : lines)
+		{
+			const ImVec2 sz = ImGui::CalcTextSize(l.c_str());
+			dl->AddText({ (w - sz.x) * 0.5f, y }, c, l.c_str());
+			y += sz.y + 8.0f * s;
 		}
 	}
 
 	// The upgrades (economia-progresion-v3.md 4; the director 2026-12-22: the old graph was confusing). One tree of 13 branches in two
 	// columns: You (1-7) on the left, Trade (8-9) and Automatons (10-13) on the right, a row per branch with its name, and in it a card per
 	// node: its name and level n/m, what the next level changes in numbers (now -> next), and its price, or what it waits for, or what you
-	// lack. A click on a card that can be bought buys a level. The generators keep their own tab until the automatons by trade (block 3).
+	// lack. A click on a card that can be bought buys a level. The automatons by trade have their own tab (DrawAutomation).
 	void DrawPerkPanel(float w, float h)
 	{
 		const float s = m_UiScale;
@@ -2773,8 +3065,8 @@ private:
 		dl->AddText(big, big->FontSize, { p0.x + 22.0f * s, p0.y + 14.0f * s }, text, title.c_str());
 		{
 			float x = p0.x + 44.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, title.c_str()).x;
-			const bool gensOpen = [&] { for (const Economy::Generator& g : m_Content.Econ.Generators) if (m_Game.GenOpen(g.Id)) return true; return false; }();
-			const std::string labels[2] = { m_Lang.Text("Tree"), m_Lang.Name("tree", m_Content.Econ.GeneratorTab, m_Content.Econ.GeneratorTab) };
+			const bool gensOpen = [&] { for (const Economy::BotKind& k : m_Content.Econ.BotKinds) if (m_Game.BotOpen(k.Id)) return true; return false; }();
+			const std::string labels[2] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation") };
 			for (int i = 0; i < 2; ++i)
 			{
 				const bool open = i == 0 || gensOpen, on = m_PanelTab == i;
@@ -2788,15 +3080,15 @@ private:
 			}
 			if (!gensOpen) m_PanelTab = 0;
 		}
-		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin")) + (m_Game.CoinsPerSecond() > 0.0 ? "   " + m_Lang.Text("{0}/s", "+" + Rate(m_Game.CoinsPerSecond())) : std::string());
+		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin"));
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 14.0f * s }, gold, coins.c_str());
-		const std::string closeText = m_Lang.Text("Click a card to buy a level") + "   -   " + m_Lang.Text("Tab or Esc: close");
+		const std::string closeText = (m_PanelTab == 1 ? m_Lang.Text("Click a row to buy") : m_Lang.Text("Click a card to buy a level")) + "   -   " + m_Lang.Text("Tab or Esc: close");
 		const float top = p0.y + 26.0f * s + big->FontSize, bottom = p1.y - font->FontSize - 16.0f * s;
 		dl->AddText({ p0.x + 22.0f * s, p1.y - font->FontSize - 9.0f * s }, dim, closeText.c_str());
 		if (m_PanelTab == 1)
 		{
-			DrawGenerators(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
+			DrawAutomation(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
 			ImGui::End();
 			return;
 		}
@@ -2827,12 +3119,8 @@ private:
 					std::vector<const Perk*> nodes;
 					for (const Perk& p : hands.Perks) if (p.Branch == branch.Id) nodes.push_back(&p);
 					const int index = static_cast<int>(&branch - hands.Branches.data()) + 1;
-					// a branch whose nodes all wait for the trades of block 3 says so once, on its title; a single such node says it on its effect line
-					const bool branchLater = !nodes.empty() && std::all_of(nodes.begin(), nodes.end(), [&](const Perk* p) { return ComesWithTrades(*p); });
 					const std::string name = std::to_string(index) + ". " + m_Lang.Name("branch", branch.Id, branch.Id);
 					dl->AddText(font, small, { x0 + 2.0f * s, y }, Rgba(200, 196, 186), name.c_str());
-					if (branchLater)
-						dl->AddText(font, small, { x0 + 14.0f * s + font->CalcTextSizeA(small, 1e9f, 0.0f, name.c_str()).x, y }, dim, m_Lang.Text("(comes with the trades)").c_str());
 					const float cardTop = y + branchH, cardH = rowH - branchH - 4.0f * s;
 					const float cardW = (colW - 8.0f * s * static_cast<float>(std::max<size_t>(nodes.size(), 1) - 1)) / static_cast<float>(std::max<size_t>(nodes.size(), 1));
 					for (size_t k = 0; k < nodes.size(); ++k)
@@ -2863,8 +3151,6 @@ private:
 						// what the next level changes, in numbers
 						const std::string effect = NodeEffect(p, o.Maxed);
 						dl->AddText(font, small, { tx, ty }, o.Locked ? dim : Rgba(140, 214, 110), effect.c_str());
-						if (ComesWithTrades(p) && !branchLater)
-							dl->AddText(font, small, { tx + font->CalcTextSizeA(small, 1e9f, 0.0f, effect.c_str()).x + 8.0f * s, ty }, dim, m_Lang.Text("(comes with the trades)").c_str());
 						ty += small + 1.0f * s;
 						const float lastY = b.y - small - 6.0f * s;
 						// its price, what it waits for, or what you lack
@@ -2921,7 +3207,9 @@ private:
 	float m_WorkThud = 0.0f;              // seconds to the next stone thud of a work under way
 	float m_ReadyTime = 1.0f;     // seconds since the swing ended
 	bool m_QueuedPerfect = false, m_Swinging = false;
-	int m_PanelTab = 0;                       // the upgrades panel's tab: 0 the tree, 1 the generators
+	int m_PanelTab = 0;                       // the upgrades panel's tab: 0 the tree, 1 the automation (the trades)
+	DaySummary m_SleepSummary;                // the last night's summary (the bed)
+	float m_SleepAt = -100.0f;                // m_Time the bed was used
 	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;

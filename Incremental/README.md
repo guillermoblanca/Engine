@@ -45,8 +45,8 @@ cmake --build build --config Release --target Incremental
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
 | 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra grande a dos manos, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier material, cada una con su multiplicador (`mult` en hands.json: el hacha x4 en madera y x1,5 en piedra). La que acabas de fabricar pasa a ser la activa, y el aviso del pino dice cuántos golpes daría la mejor que tienes |
-| E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila |
-| Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los generadores, tras el banco mejorado) |
+| E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila, dormir en la cama (desde la casa F1: fundido de 2 s, resumen del día y todos los autómatas recargados; el mundo no se para), subir de nivel la rueda grande de la sierra de agua ya hecha |
+| Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 
@@ -64,8 +64,12 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
    abre el bosque, y su canal de troncos (300.000) la sierra grande a dos manos (800.000, x10 en madera).
 5. La tala en cadena (un pino que cae puede tumbar al de al lado) y el golpe a tiempo son mecánicas base, sin mejoras.
 6. Suerte: golpe de fortuna (x5), pino o carga de piedra dorada (paga x10) y, en la venta, unidades que pagan x2 o x10.
-7. Los nodos de nivel II del árbol se abren hoy con el hito 1 (en el diseño, con la fase F2 de la casa, que aún no existe); los de los
-   oficios de autómatas guardan su efecto y dicen «(llega con los oficios)».
+7. Los autómatas por oficio (economy.json `bots`, hands.json `helpers`; reglas en `Game.cpp`, caminos en `Nav.*`): porteador (recoge
+   los troncos del suelo, primero los tuyos, y los lleva al tobogán, al canal o a la pila; sin T2, lleva tablones a la caja), leñador
+   (tala solo; sin porteadores carga sus troncos despacio), cantero (golpea la roca y llena el montón de la casa cuando la fase pide
+   piedra; si no, la vende) y aserrador (sierra la pila en el banco). Cada uno cuesta ×1,9 el anterior, con tope 2 por oficio que el árbol
+   sube hasta 6. Trabajan 120 s de batería y vuelven a la estación a cargar 15 s en una de 3 plazas (cola si están llenas); la casa F3 da
+   240 s, 6 plazas y hachas ×4. Andan por los caminos y por el suelo que no es más empinado que ellos: nunca bajan un cantil.
 
 Opciones:
 
@@ -77,7 +81,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
+| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|t2` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `sleep`, el resumen del día tras la cama; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
@@ -135,10 +139,11 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/IncrementalData.*` | Carga y comprobación del contenido. CPU, biblioteca `IncrementalCore` |
 | `Incremental/src/Elements.*` | Elementos, partes, colocación y los movimientos de las piezas (`MotionMatrix`). CPU |
 | `Incremental/src/IslandShape.*` | La isla v2 como mapa de alturas (zonas en repisas y pendientes que se encuentran en acantilados, caminos tallados, el cauce del arroyo, playas y acantilados en la costa), el mar como masa de agua del motor y el `Terrain` del motor. CPU |
-| `Incremental/src/Game.*` | Las reglas del bucle manual: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks. CPU y sin azar propio (quien llama pasa las tiradas) |
+| `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
+| `Incremental/src/Nav.*` | Los caminos de los autómatas: un grafo de los caminos de island.json y de una rejilla de 3 m del suelo transitable (pendiente ≤ la de los caminos), con las puertas de las zonas cerradas |
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras |
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
-| `tests/incremental_loop_test.cpp` | Juega el bucle por guion hasta la última obra de la serrería (recetas, sierra de agua, toboganes, autómatas y suerte incluidos): golpes por pino según la mano y los perks, la venta, los precios de los perks, los árboles por herramienta, la sierra de mano, que el hacha espera a la casa, las primeras monedas antes de 45 s y el primer perk antes de 2 min, y que la repisa con su replantado llega al cobertizo. Etiqueta `rapido` |
+| `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
 
 Para lanzar ese test solo: `ctest -C Release -R incremental_data`, o a mano `GBRenderTests incremental_data`.
