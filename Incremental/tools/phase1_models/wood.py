@@ -46,9 +46,6 @@ MODELS = {
         P("Blade", "box", "inc_tin", (0, 0.42, -0.01), (0.01, 0.62, 0.11)),
         P("Teeth", "box", "inc_iron", (0, 0.42, -0.07), (0.012, 0.62, 0.02)),
     ]),
-    "inc_nut_stone": M("the cracking stone (Blender model): a flat limestone slab at knee height with a weathered table top, a round flint hammer stone on it, cones and shells around.", [
-        K("Nut Stone", "inc_nut_stone", "inc_limestone"),
-    ]),
     "inc_chute_hopper": M("the log chute's mouth (Blender model): a slanted trough of boards closed at its high end on a log trestle at the shelf, open toward the cove (local -Z), a log waiting in it, a sign.", [
         K("Chute", "inc_chute_hopper", "inc_wood"),
     ]),
@@ -56,9 +53,6 @@ MODELS = {
         P("Bottom", "box", "inc_wood", (0, 0.04, 0), (0.8, 0.08, 2.05)),
         P("Side", "box", "inc_wood", (0, 0.2, 0), (0.06, 0.3, 2.05), count=2, layout="row", spacing=0.78),
         P("Post", "cylinder", "inc_pine_bark", (0, -0.6, 0), (0.06, 0.6, 0.06), sides=5),
-    ]),
-    "inc_cone": M("a pine cone, 12 cm.", [
-        P("Cone", "blob", "inc_pine_bark", (0, 0.07, 0), (0.08, 0.11, 0.08), detail=1, rough=0.45),
     ]),
     "inc_sell_box": M("the sell box (venta, Blender model): a crate of boards on corner battens, its lid ajar, a post with a round copper sign of a coin, coins on the lid.", [
         K("Sell Box", "inc_sell_box", "inc_wood"),
@@ -161,9 +155,8 @@ ELEMENTS = {
     "pine_big": E("node", [1.4, 1.4], 8.0, [part("inc_pine")], obstacle=0.5, note="a big pine: health 75, 2 logs (hands.json); placed at scale 1.3-1.5. A few on the shelf's high rim, most in the forest"),
     "planer": E("station", [2.4, 0.9], 1.1, [part("inc_planer")], obstacle=0.7, note="the planer of the mill: a long bench where planks are planed (hands.json recipes)"),
     "tool_hand_saw": E("tool", [0.2, 0.7], 0.15, [part("inc_hand_saw")], note="the hand saw, held: a wooden grip and a toothed blade"),
-    "nut_stone": E("station", [1.4, 1.0], 0.7, [part("inc_nut_stone")], obstacle=0.5, note="the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)"),
+    # nut_stone and log_chute_high were retired 2026-12-22 (elements.json keeps them with "retired" while layout.json places them)
     "helper_bot": E("prop", [0.7, 0.7], 1.2, [part("inc_helper_bot")], note="a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it"),
-    "log_chute_high": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the second chute's mouth on the high ledge: its logs roll into the first chute's mouth (hands.json higherChutes)"),
     "log_chute": E("station", [2.0, 1.6], 1.4, [part("inc_chute_hopper")], obstacle=0.6, note="the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built"),
     "sell_box": E("station", [1.2, 0.9], 1.6, [part("inc_sell_box")], obstacle=0.6, note="the sell box by the house: wood in, coins out (economy.json sale)"),
     "pine_felled": E("node", [3, 2], 0.5, [part("inc_stump", (1.2, 0, 0)), part("inc_log", (-0.3, 0, -0.5), (0, 80, 0))], note="a pine just felled: its stump and its log"),

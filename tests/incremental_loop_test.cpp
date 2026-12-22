@@ -1,7 +1,7 @@
 // La isla que se hace sola (branch `incremental`): the manual loop of step 2 (instrucciones 2026-12-18 section 9; propuesta-bucle-monedas.md,
 // approved 2026-12-19) played by a script, without a window, on the real content: fell the pines of the shelf a strike at a time, carry the
 // logs down, sell them at the box for coins and buy perks, buy the workbench with coins, cut planks, build the small sawmill piece by piece
-// (saw bench, log chute, planer, water saw, high chute: plan-serreria 2026-12-19), plane and sell planks, make the axe, planting every stump.
+// (saw bench, log chute, planer, water saw: plan-serreria 2026-12-19; the high chute was removed 2026-12-22), plane and sell planks, make the axe, planting every stump.
 // It checks the strike model and the perks, the sale, the tools and their trees, the mill's recipes and the water saw, that the first
 // purchase and the first automation come in the GDD's minutes, and that every goal of the mill is reached; it prints the times. Then hito 1
 // (instrucciones 2026-12-18 section 9, step 3): paid in parts at its pillar, its work, the forest opening, its big pines felled and carried
@@ -232,11 +232,11 @@ int GBTest_incremental_loop(int argc, char** argv)
 		if (open && !n.Rule->Plant && n.Element != "stone_rock") Expect(false, "only wood to strike before its age: " + n.Element + " in " + n.Zone);
 	}
 	const int workbench = FindSite(g, "workbench"), better = FindSite(g, "better_saw_bench"), chute = FindSite(g, "log_chute"), planer = FindSite(g, "planer"),
-		waterSaw = FindSite(g, "water_saw"), high = FindSite(g, "log_chute_high");
+		waterSaw = FindSite(g, "water_saw");
 	const int flume = FindSite(g, content.Hand.Flume.Element);
-	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && high == 5 && flume == 6 && g.Sites.size() == 7,
-		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, high chute, and the log flume after hito 1");
-	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || high < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
+	Expect(workbench == 0 && better == 1 && chute == 2 && planer == 3 && waterSaw == 4 && flume == 5 && g.Sites.size() == 6 && FindSite(g, "log_chute_high") < 0,
+		"the sites in the mill's order: workbench, saw bench, log chute, planer, water saw, and the log flume after hito 1 (no high chute)");
+	if (workbench < 0 || better < 0 || chute < 0 || planer < 0 || waterSaw < 0 || flume < 0) { std::printf("FAILED (%d failures)\n", g_Failures); return 1; }
 	Expect(g.Sites[static_cast<size_t>(workbench)].Target->Resource == "coin", "the workbench is bought with coins, never with logs");
 
 	// the strike model and the perks, on a fresh game (propuesta-bucle-monedas.md 2)
@@ -284,10 +284,31 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(p.CraftableAt(workbench).empty(), "no axe before the saw bench");
 		p.Sites[static_cast<size_t>(better)].Built = true;
 		Expect(p.CraftableAt(workbench) == "axe", "the axe is made at the workbench once the saw bench stands");
+		// the tool slots (the director 2026-12-22): only the hand before the axe; a tool not owned cannot be picked
+		Expect(p.Slots() == std::vector<std::string>{ "hands" } && p.ActiveSlot() == 0 && !p.Select("axe") && !p.SelectSlot(1) && p.ToolId == "hands",
+			"slots: the hand alone in slot 1 before any tool; the axe cannot be picked before it is made");
 		p.Craft("axe", workbench);
 		Expect(p.ToolId == "axe" && std::fabs(p.Stats().Damage - 4.0f) < 1e-3f && p.StrikesToFell("pine", p.Stats()) == 2,
-			"the axe: damage 4 (the hand perks stay with the hand), a pine in 2 strikes");
-		Expect(p.StatsFor("hands").Damage > 1.0f, "the hand keeps its perks (for cones and bare-handed felling)");
+			"the axe, just made, is the active tool: damage 4 (the hand perks stay with the hand), a pine in 2 strikes");
+		Expect(p.Slots() == std::vector<std::string>{ "hands", "axe" } && p.ActiveSlot() == 1, "slots: the hand in 1, the axe in 2 and active");
+		Expect(p.StatsFor("hands").Damage > 1.0f, "the hand keeps its perks (for bare-handed felling)");
+		{
+			// back to the hand (key 1): it strikes with what the hand gives, and the axe is still there in slot 2
+			const HandStats hand = p.StatsFor("hands");
+			Expect(p.SelectSlot(0) && p.ToolId == "hands" && std::fabs(p.Stats().Damage - hand.Damage) < 1e-4f &&
+				p.StrikesToFell("pine", p.Stats()) == p.StrikesToFell("pine", hand) && p.StrikesToFell("pine", p.Stats()) > 2,
+				"back to the hand: its own damage and strikes per pine, not the axe's");
+			int handPine = -1;
+			for (size_t i = 0; i < p.Nodes.size() && handPine < 0; ++i) if (p.Nodes[i].Element == "pine" && p.CanStrike(static_cast<int>(i))) handPine = static_cast<int>(i);
+			const StrikeResult hs = p.Strike(handPine, 0.99f, 0.99f);
+			Expect(hs.Struck && std::fabs(hs.Damage - hand.Damage) < 1e-4f, "a strike with the hand in slot 1 does the hand's damage");
+			p.CycleTool(1);
+			Expect(p.ToolId == "axe", "the wheel: the next slot is the axe");
+			p.CycleTool(1);
+			Expect(p.ToolId == "hands", "the wheel wraps round to the hand");
+			p.CycleTool(-1);
+			Expect(p.ToolId == "axe", "and back");
+		}
 		// propuesta-grafos-herramientas.md: a tool's tree counts only with that tool, Lenador's always
 		Expect(!p.Offer("sharp_edge").NoTool && p.Offer("sharp_teeth").NoTool && p.Offer("sharp_teeth").Locked, "the axe's tree opens with the axe; the saw's waits for the saw");
 		const float handBefore = p.StatsFor("hands").Damage;
@@ -296,13 +317,16 @@ int GBTest_incremental_loop(int argc, char** argv)
 		// the hand saw: made at the improved bench, kept beside the axe; it saws the lying logs into planks in the arms
 		Expect(p.CraftableAt(better).empty(), "no hand saw before the log chute");
 		p.Sites[static_cast<size_t>(chute)].Built = true;
-		Expect(p.CraftableAt(better) == "hand_saw" && p.Craft("hand_saw", better) && p.Owns("hand_saw") && p.ToolId == "axe", "the hand saw is made and kept; the axe still fells");
+		Expect(p.CraftableAt(better) == "hand_saw" && p.Craft("hand_saw", better) && p.Owns("hand_saw") && p.ToolId == "hand_saw" && p.Owns("axe"),
+			"the hand saw is made, kept beside the axe, and is the active tool");
+		Expect(p.Slots() == std::vector<std::string>{ "hands", "axe", "hand_saw" } && p.ActiveSlot() == 2, "slots in hands.json's order: hand, axe, hand saw");
 		Expect(p.CraftableAt(workbench).empty() && p.CraftableAt(better).empty(), "a tool made is not made again");
 		const int fresh = [&] { for (size_t i = 0; i < p.Nodes.size(); ++i) if (p.Nodes[i].Element == "pine" && p.Nodes[i].State == NodeState::Standing) return static_cast<int>(i); return -1; }();
 		while (p.CanStrike(fresh)) p.Strike(fresh, 0.99f, 0.99f);
 		p.Tick(content.Hand.FallSeconds + 0.01f);
 		p.Nodes[static_cast<size_t>(fresh)].Lying = 1;   // one log of the two, to see the stump left
 		int sawStrikes = 0;
+		Expect(p.Select("axe") && !p.CanSaw(fresh) && p.Select("hand_saw") && p.CanSaw(fresh), "the lying log is sawn only with the saw in hand");
 		while (p.CanSaw(fresh)) { const StrikeResult sr = p.Saw(fresh, 0.99f); ++sawStrikes; if (sr.Finished) break; }
 		std::printf("hand saw: a log in %d strikes, %d planks in the arms\n", sawStrikes, p.CarriedPlanks);
 		Expect(sawStrikes == 3 && p.CarriedPlanks == 3 && p.Nodes[static_cast<size_t>(fresh)].State == NodeState::Stump, "the saw: a log in 3 strikes, 3 planks in the arms, the stump left");
@@ -363,7 +387,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		}
 	}
 
-	// propuesta-mejoras-mano.md 1-3 and 6: cones and pine nuts, the chute, Golpe a tiempo, the keystones
+	// propuesta-mejoras-mano.md 1-3 and 6: the chute, Golpe a tiempo, the keystones
 	{
 		{
 			// luck (plan-serreria 7): the Suerte branch; with a roll under the chance, a coin in the bark, a fortune strike, a golden pine
@@ -409,16 +433,9 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Game m;
 		m.Start(content, content.Layout);
 		const auto find = [&](const char* element) { for (size_t i = 0; i < m.Nodes.size(); ++i) if (m.Nodes[i].Element == element) return static_cast<int>(i); return -1; };
-		const int bigPine = find("pine_big"), smallPine = find("pine");
-		while (m.CanStrike(smallPine)) m.Strike(smallPine, 0.99f, 0.99f);
-		Expect(m.Count("cone") == 0, "a small pine gives no cones");
+		const int bigPine = find("pine_big");
 		while (m.CanStrike(bigPine)) m.Strike(bigPine, 0.99f, 0.99f);
-		Expect(m.Count("cone") == 2, "a big pine drops 2 cones");
-		int strikes = 0;
-		while (m.Count("nut") == 0 && m.CanCrack()) { m.Crack(0.99f); ++strikes; }
-		std::printf("cracking: a cone in %d strikes by hand\n", strikes);
-		Expect(m.Count("nut") == 1 && m.Count("cone") == 1 && strikes == 3, "a cone cracked in 3 strikes gives a pine nut");
-		Expect(m.SaleCoins() == 6 && m.Sell()["nut"] == 1 && m.Count("coin") == 6, "the box pays 6 coins a pine nut (3 logs)");
+		Expect(m.Count("cone") == 0 && m.Nodes[static_cast<size_t>(bigPine)].Lying == 3, "a big pine gives 3 logs and no cones (the pine cones were removed 2026-12-22)");
 		// the mill: the planer planes a plank a strike; planed planks sell for twice a plank; the water saw saws the pile alone
 		m.Sites[static_cast<size_t>(planer)].Built = true;
 		m.Stock["plank"] = 3;
@@ -443,15 +460,6 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(m.Count("log") == logs, "they are still rolling");
 		m.Tick(content.Hand.ChuteSeconds + 2.0f);
 		Expect(m.Count("log") == logs + 3 && m.Rolling.empty(), "they reached the log pile");
-		// the high chute rolls into the first one, which takes them on to the pile
-		m.Sites[static_cast<size_t>(high)].Built = true;
-		m.CarriedLogs = 2;
-		Expect(m.Chute(high) == 2 && m.Upper.size() == 2 && m.Rolling.empty(), "two logs into the high chute");
-		const Hands::ChuteDef* hc = content.Hand.FindChute("log_chute_high");
-		m.Tick(hc ? hc->Seconds + 1.0f : 9.0f);
-		Expect(m.Upper.empty() && m.Rolling.size() == 2, "they passed into the first chute");
-		m.Tick(content.Hand.ChuteSeconds + 1.0f);
-		Expect(m.Count("log") == logs + 5 && m.Rolling.empty(), "and reached the log pile");
 		// Golpe a tiempo
 		const float one = m.Timed(true), two = m.Timed(true), three = m.Timed(true);
 		Expect(std::fabs(one - 2.0f) < 1e-4f && std::fabs(two - 2.3f) < 1e-4f && std::fabs(three - 2.3f) < 1e-4f, "on the beat: x2, then x2.3 in a row (streak of 2 by hand)");
@@ -464,10 +472,6 @@ int GBTest_incremental_loop(int argc, char** argv)
 		Expect(m.Buy("haggler") && m.Buy("haggler") && m.Buy("planed_planks") && m.Buy("planed_planks") && m.Buy("merchant_eye"), "Ojo de comerciante after Tablon cepillado II");
 		m.Stock["plank"] = 5;
 		Expect(m.SaleCoins() == static_cast<int>(std::lround(75 * 1.2f * 2.2f)), "planks at the box: +20 % Buen trato, x2.2 Tablon cepillado and Ojo de comerciante");
-		Expect(m.Buy("collector") && m.Buy("cone_cracker"), "Recolector and Mano de pinonero");
-		HandStats cr = m.Stats();
-		cr.Damage *= cr.Crack;
-		Expect(m.StrikesFor(content.Hand.CrackHealth, cr) == 2, "Mano de pinonero: a cone in 2 strikes");
 		// Derribo en cadena, at the end of the axe's Filo: a certain roll fells the neighbour too
 		Expect(!m.Buy("sharp_edge"), "no axe perks without the axe");
 		m.Owned.insert("axe");
@@ -530,7 +534,6 @@ int GBTest_incremental_loop(int argc, char** argv)
 	const auto work = [&]
 	{
 		bot.FetchLogs();
-		while (g.CanCrack()) { g.Crack(0.99f); g.Tick(g.Stats().Interval); }
 		g.Drop();
 		bot.CutAll(g.Sites[static_cast<size_t>(better)].Built ? better : workbench);
 		const int held = g.Owns("axe") ? 0 : std::min(15, g.Count("plank"));   // (the axe asks 15 planks)
@@ -597,7 +600,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 	Expect(built[static_cast<size_t>(workbench)] > 0.0f && built[static_cast<size_t>(workbench)] < 6.0f * 60.0f, "the workbench, the first purchase, before minute 6 (GDD 4-6)");
 	Expect(built[static_cast<size_t>(chute)] > 0.0f && built[static_cast<size_t>(chute)] < 20.0f * 60.0f, "the chute before minute 20");
 	Expect(tAxe > built[static_cast<size_t>(better)], "the axe after the saw bench");
-	Expect(built[static_cast<size_t>(waterSaw)] > 0.0f && g.AutoWorked > 0, "the water saw is built and saws alone");
+	Expect(built[static_cast<size_t>(waterSaw)] > 0.0f, "the water saw is built (it saws alone: checked once hito 1 is paid)");
 	Expect(allBuilt() && g.Clock < 60.0f * 60.0f, "every goal of the mill within the hour");
 	std::printf("generators bought:");
 	for (const auto& [id, n] : g.GenOwned) std::printf(" %s %d", id.c_str(), n);
@@ -629,6 +632,7 @@ int GBTest_incremental_loop(int argc, char** argv)
 		const int payments = hitoPayments;
 		const float tPaid = g.Clock;
 		Expect(hito.Paid && hito.Delivered["coin"] == need, "hito 1 paid: " + std::to_string(need) + " coins");
+		Expect(g.AutoWorked > 0, "the water saw saws the pile alone while hito 1 is paid");
 		Expect(!g.ZoneOpen("bosque") && g.HitoProgress(h1) == 0.0f, "paid, its work starts: the forest is still closed");
 		while (!g.HitoOpen("hito1") && g.Clock < tPaid + 600.0f)
 		{

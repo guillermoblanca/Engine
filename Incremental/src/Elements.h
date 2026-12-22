@@ -47,6 +47,7 @@ namespace GB::Incremental
 		float Obstacle = 0.0f;            // radius the player cannot walk through (0 = walkable)
 		bool Big = false;                 // a big machine or building: 40 primitives instead of 24 (rule 1)
 		bool SitsLow = false;             // a rock or a heap: stands on the lowest ground under its footprint, sunk into a slope (StandHeight)
+		bool Retired = false;             // taken out of the game but still placed by layout.json: the game skips its placements
 		std::vector<ElementPart> Parts;
 		bool Moves() const;
 	};

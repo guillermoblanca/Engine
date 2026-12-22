@@ -331,19 +331,11 @@ namespace GB::Incremental
 					h.StreakBonus = tm->value("streakBonus", 0.15f);
 					h.StreakCap = tm->value("streakCap", 2);
 				}
-				if (const auto cr = j.find("cracking"); cr != j.end() && cr->is_object())
-				{
-					h.CrackElement = cr->value("element", "");
-					h.CrackInput = cr->value("input", "cone");
-					h.CrackOutput = cr->value("output", "nut");
-					h.CrackHealth = cr->value("health", 9.0f);
-					h.CrackOutputPer = cr->value("outputPer", 1);
-				}
 				if (const auto ch = j.find("chute"); ch != j.end() && ch->is_object())
 				{
 					h.ChuteElement = ch->value("element", "");
 					h.ChuteSeconds = ch->value("seconds", 7.0f);
-					h.Chutes.push_back({ h.ChuteElement, "", h.ChuteSeconds });
+					h.Chutes.push_back({ h.ChuteElement, h.ChuteSeconds });
 				}
 				if (const auto lj = j.find("luck"); lj != j.end() && lj->is_object())
 				{
@@ -369,8 +361,6 @@ namespace GB::Incremental
 					for (const Json& pt : fj->value("line", Json::array()))
 						if (pt.is_array() && pt.size() == 2) h.Flume.Line.push_back({ pt[0].get<float>(), pt[1].get<float>() });
 				}
-				for (const Json& c : j.value("higherChutes", Json::array()))
-					h.Chutes.push_back({ c.value("element", ""), c.value("to", ""), c.value("seconds", 7.0f) });
 				for (const Json& t : j.value("tools", Json::array()))
 				{
 					Tool tool;
@@ -501,6 +491,7 @@ namespace GB::Incremental
 				el.Obstacle = e.value("obstacle", 0.0f);
 				el.Big = e.value("big", false);
 				el.SitsLow = e.value("sitsLow", false);
+				el.Retired = e.value("retired", false);
 				for (const Json& p : e.value("parts", Json::array()))
 				{
 					ElementPart part;
@@ -625,7 +616,7 @@ namespace GB::Incremental
 			static const std::set<std::string> kinds{ "node", "station", "machine", "building", "pile", "tool", "prop" };
 			if (!kinds.count(e.Kind)) return "elements.json: " + id + " has an unknown kind '" + e.Kind + "'";
 			if (e.Footprint.x <= 0.0f || e.Footprint.y <= 0.0f || e.Height <= 0.0f) return "elements.json: " + id + " needs a positive footprint and height (rule 5)";
-			if (e.Parts.empty()) return "elements.json: " + id + " has no parts";
+			if (e.Parts.empty() && !e.Retired) return "elements.json: " + id + " has no parts";
 			for (const ElementPart& p : e.Parts)
 			{
 				if (p.Model.empty()) return "elements.json: " + id + " has a part without model";
@@ -679,8 +670,8 @@ namespace GB::Incremental
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
 		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "load", "seed", "grow", "sale", "haul", "autoPlant",
-			"window", "streak", "carryFree", "plankSale", "cones", "crack", "chain", "base", "critPower", "critFell", "double", "nutSale", "logChance",
-			"smallCones", "sawPlanks", "beatPower", "streakBonus",
+			"window", "streak", "carryFree", "plankSale", "chain", "base", "critPower", "critFell", "double", "logChance",
+			"sawPlanks", "beatPower", "streakBonus",
 			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry", "luckyCoin", "fortune", "golden" };
 		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";
 		std::set<std::string> trees;
@@ -711,21 +702,10 @@ namespace GB::Incremental
 				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;
 		}
 		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
-		if (!h.CrackElement.empty() && (!FindElement(h.CrackElement) || h.CrackHealth <= 0.0f || h.CrackOutputPer < 1)) return "hands.json: cracking needs a known element, health and output";
 		if (h.FortuneMultiplier < 1.0f || h.LuckyCoins < 1 || h.GoldenCoins < 1) return "hands.json: luck needs a fortune x >= 1 and positive coins";
 		if (!Econ.FindGoal(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
 			return "hands.json: helpers need a home goal, speed, damage, interval, reach and carry";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
-		{
-			// a higher chute rolls into one built before it
-			const auto goalOf = [&](const std::string& element) { for (size_t i = 0; i < Econ.Goals.size(); ++i) if (Econ.Goals[i].Unlocks == element) return static_cast<int>(i); return -1; };
-			for (const Hands::ChuteDef& c : h.Chutes)
-			{
-				if (c.To.empty()) continue;
-				if (!FindElement(c.Element) || !h.FindChute(c.To) || c.Seconds <= 0.0f) return "hands.json: higher chute " + c.Element + " needs a known element, a chute below and its seconds";
-				if (goalOf(c.Element) < 0 || goalOf(c.To) < 0 || goalOf(c.To) > goalOf(c.Element)) return "hands.json: higher chute " + c.Element + " must be a goal after the one of " + c.To;
-			}
-		}
 		if (!h.Flume.Element.empty())
 		{
 			const Hands::FlumeDef& f = h.Flume;

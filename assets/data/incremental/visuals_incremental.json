@@ -112,12 +112,6 @@
           {"name": "Teeth", "shape": "box", "pos": [0, 0.42, -0.07], "size": [0.012, 0.62, 0.02], "material": "inc_iron"}
         ]
       },
-      "inc_nut_stone": {
-        "note": "the cracking stone (Blender model): a flat limestone slab at knee height with a weathered table top, a round flint hammer stone on it, cones and shells around.",
-        "parts": [
-          {"name": "Nut Stone", "shape": "model", "size": [1, 1, 1], "material": "inc_limestone", "model": "models/incremental/inc_nut_stone.glb"}
-        ]
-      },
       "inc_chute_hopper": {
         "note": "the log chute's mouth (Blender model): a slanted trough of boards closed at its high end on a log trestle at the shelf, open toward the cove (local -Z), a log waiting in it, a sign.",
         "parts": [
@@ -130,12 +124,6 @@
           {"name": "Bottom", "shape": "box", "pos": [0, 0.04, 0], "size": [0.8, 0.08, 2.05], "material": "inc_wood"},
           {"name": "Side", "shape": "box", "pos": [0, 0.2, 0], "size": [0.06, 0.3, 2.05], "material": "inc_wood", "count": 2, "layout": "row", "spacing": 0.78},
           {"name": "Post", "shape": "cylinder", "pos": [0, -0.6, 0], "size": [0.06, 0.6, 0.06], "material": "inc_pine_bark", "sides": 5}
-        ]
-      },
-      "inc_cone": {
-        "note": "a pine cone, 12 cm.",
-        "parts": [
-          {"name": "Cone", "shape": "blob", "pos": [0, 0.07, 0], "size": [0.08, 0.11, 0.08], "material": "inc_pine_bark", "detail": 1, "rough": 0.45}
         ]
       },
       "inc_sell_box": {

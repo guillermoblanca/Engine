@@ -203,17 +203,13 @@ namespace GB::Incremental
 		s.Window = h.TimingWindow + sum["window"];
 		s.StreakCap = h.StreakCap + static_cast<int>(std::lround(sum["streak"]));
 		s.PlankSale = 1.0f + sum["plankSale"];
-		s.Cones = static_cast<int>(std::lround(sum["cones"]));
-		s.Crack = 1.0f + sum["crack"];
 		s.Chain = std::clamp(sum["chain"], 0.0f, 1.0f);
 		if (sum["carryFree"] >= 1.0f) s.Carry = std::max(s.Carry, s.Walk);   // Manos rapidas: a load does not slow
 		s.CritPower = h.CritMultiplier + sum["critPower"];
 		s.CritFell = sum["critFell"] >= 1.0f;
 		s.Double = std::clamp(sum["double"], 0.0f, 0.9f);
 		s.LogChance = std::clamp(sum["logChance"], 0.0f, 1.0f);
-		s.SmallCones = std::clamp(sum["smallCones"], 0.0f, 1.0f);
 		s.SawPlanks = h.SawPlanks + static_cast<int>(std::lround(sum["sawPlanks"]));
-		s.NutSale = 1.0f + sum["nutSale"];
 		s.BeatPower = sum["beatPower"];
 		s.StreakBonus = sum["streakBonus"];
 		s.LuckyCoin = std::clamp(sum["luckyCoin"], 0.0f, 1.0f);
@@ -353,7 +349,6 @@ namespace GB::Incremental
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		++Felled;
 		const HandStats s = Stats();
-		const HandStats hand = StatsFor("hands");   // the cones are gathered by hand, whatever fells the pine
 		std::map<std::string, int> gained;
 		for (const auto& [res, count] : n.Rule->Yield)
 		{
@@ -364,8 +359,6 @@ namespace GB::Incremental
 		const float extra = s.Seed;
 		const int extraSeeds = static_cast<int>(std::floor(extra)) + (seedRoll < extra - std::floor(extra) ? 1 : 0);
 		if (extraSeeds > 0 && n.Rule->Yield.count("seed")) gained["seed"] += extraSeeds;
-		if (hand.Cones > 0 && n.Rule->Yield.count(Data->Hand.CrackInput)) gained[Data->Hand.CrackInput] += hand.Cones;   // Recolector
-		if (!n.Rule->Yield.count(Data->Hand.CrackInput) && bonusRoll < hand.SmallCones) gained[Data->Hand.CrackInput] += 1;   // Ojo de ardilla
 		if (bonusRoll < s.LogChance) ++n.Lying;   // Astillas aprovechadas
 		n.State = Data->Hand.FallSeconds > 0.0f ? NodeState::Falling : NodeState::Fallen;
 		n.Timer = Data->Hand.FallSeconds;
@@ -380,37 +373,6 @@ namespace GB::Incremental
 		const HandStats s = Stats();
 		Streak = std::min(Streak + 1, s.StreakCap);
 		return (h.TimingMultiplier + s.BeatPower) * (1.0f + (h.StreakBonus + s.StreakBonus) * static_cast<float>(Streak - 1));
-	}
-
-	bool Game::CanCrack() const
-	{
-		return !Data->Hand.CrackElement.empty() && (CrackLeft > 0.0f || Count(Data->Hand.CrackInput) > 0);
-	}
-
-	StrikeResult Game::Crack(float critRoll, float multiplier)
-	{
-		StrikeResult r;
-		if (!CanCrack()) return r;
-		const Hands& h = Data->Hand;
-		if (CrackLeft <= 0.0f)
-		{
-			--Stock[h.CrackInput];
-			CrackLeft = h.CrackHealth;
-		}
-		const HandStats s = StatsFor("hands");   // cones are cracked by hand
-		r.Struck = true;
-		r.Crit = critRoll < s.Crit;
-		r.Damage = s.Damage * s.Crack * (r.Crit ? s.CritPower : 1.0f) * multiplier;
-		CrackLeft -= r.Damage;
-		++TotalStrikes;
-		if (CrackLeft <= 1e-4f)
-		{
-			CrackLeft = 0.0f;
-			r.Finished = true;
-			r.Gained[h.CrackOutput] = h.CrackOutputPer;
-			Stock[h.CrackOutput] += h.CrackOutputPer;
-		}
-		return r;
 	}
 
 	bool Game::CanChute(int site) const
@@ -432,11 +394,7 @@ namespace GB::Incremental
 	void Game::RollDown(int site, int logs)
 	{
 		const Hands::ChuteDef& c = *Data->Hand.FindChute(Sites[static_cast<size_t>(site)].Def->Id);
-		for (int i = 0; i < logs; ++i)   // one after another
-		{
-			if (c.To.empty()) Rolling.push_back(c.Seconds + 0.6f * static_cast<float>(i));
-			else Upper.push_back({ c.Seconds + 0.6f * static_cast<float>(i), c.Element });
-		}
+		for (int i = 0; i < logs; ++i) Rolling.push_back(c.Seconds + 0.6f * static_cast<float>(i));   // one after another
 	}
 
 	glm::vec2 Game::BotHome() const
@@ -699,15 +657,52 @@ namespace GB::Incremental
 		const Tool* t = Data->Hand.FindTool(tool);
 		for (const auto& [res, n] : t->CraftCost) Stock[res] -= n;
 		Owned.insert(tool);
-		if (t->Role == "fell" && t->Damage > HeldTool().Damage) ToolId = tool;   // the best felling tool is the one used
+		ToolId = tool;   // a tool just made is the active one (the director 2026-12-22)
 		return true;
+	}
+
+	std::vector<std::string> Game::Slots() const
+	{
+		// hands.json's order (Owned is a set: alphabetical)
+		std::vector<std::string> slots;
+		for (const Tool& t : Data->Hand.Tools)
+			if (Owns(t.Id)) slots.push_back(t.Id);
+		return slots;
+	}
+
+	int Game::ActiveSlot() const
+	{
+		const std::vector<std::string> slots = Slots();
+		for (size_t i = 0; i < slots.size(); ++i) if (slots[i] == ToolId) return static_cast<int>(i);
+		return 0;
+	}
+
+	bool Game::Select(const std::string& tool)
+	{
+		if (!Owns(tool) || !Data->Hand.FindTool(tool)) return false;
+		ToolId = tool;
+		return true;
+	}
+
+	bool Game::SelectSlot(int slot)
+	{
+		const std::vector<std::string> slots = Slots();
+		if (slot < 0 || slot >= static_cast<int>(slots.size())) return false;
+		ToolId = slots[static_cast<size_t>(slot)];
+		return true;
+	}
+
+	void Game::CycleTool(int step)
+	{
+		const int n = static_cast<int>(Slots().size());
+		if (n <= 1 || step == 0) return;
+		SelectSlot(((ActiveSlot() + step) % n + n) % n);
 	}
 
 	const Tool* Game::SawTool() const
 	{
-		for (const Tool& t : Data->Hand.Tools)
-			if (t.Role == "saw" && Owns(t.Id)) return &t;
-		return nullptr;
+		const Tool& t = HeldTool();
+		return t.Role == "saw" && Owns(t.Id) ? &t : nullptr;
 	}
 
 	bool Game::CanSaw(int node) const
@@ -758,11 +753,11 @@ namespace GB::Incremental
 		const auto price = [&](const std::string& r) { const auto it = ec.SalePrices.find(r); return it == ec.SalePrices.end() ? 0 : it->second; };
 		const auto [res, n] = SaleLot();
 		if (n <= 0) return 0;
-		// Buen trato: the box pays more; the planks' and the pine nuts' own perks (rounded to the nearest coin)
+		// Buen trato: the box pays more; the planks' own perks (rounded to the nearest coin)
 		const HandStats s = Stats();
 		std::string bonus = res == Data->Hand.CutOutput ? "plank" : "";
 		for (const Economy::SaleItem& it : ec.SaleItems) if (it.Resource == res) bonus = it.Bonus;
-		const float extra = bonus == "plank" ? s.PlankSale : bonus == "nut" ? s.NutSale : 1.0f;
+		const float extra = bonus == "plank" ? s.PlankSale : 1.0f;
 		return static_cast<int>(std::lround(static_cast<float>(n * price(res)) * s.Sale * extra));
 	}
 
@@ -1064,19 +1059,7 @@ namespace GB::Incremental
 				Floating.erase(std::remove_if(Floating.begin(), Floating.end(), [](float t) { return t <= 0.0f; }), Floating.end());
 			}
 		}
-		// the higher chutes: a log at the bottom goes on down the chute below
-		const size_t before = Rolling.size();
-		for (size_t i = 0; i < Upper.size(); ++i)
-		{
-			UpperLog& u = Upper[i];
-			u.Left -= dt;
-			if (u.Left > 0.0f) continue;
-			const Hands::ChuteDef* below = h.FindChute(h.FindChute(u.Chute)->To);
-			if (below->To.empty()) Rolling.push_back(below->Seconds + u.Left);
-			else { u.Chute = below->Element; u.Left += below->Seconds; }
-		}
-		Upper.erase(std::remove_if(Upper.begin(), Upper.end(), [](const UpperLog& u) { return u.Left <= 0.0f; }), Upper.end());
-		for (size_t i = 0; i < before; ++i) Rolling[i] -= dt;   // the ones just passed down start rolling next tick
+		for (float& t : Rolling) t -= dt;
 		const auto arrived = std::count_if(Rolling.begin(), Rolling.end(), [](float t) { return t <= 0.0f; });
 		if (arrived > 0)
 		{

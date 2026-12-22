@@ -8,13 +8,13 @@
   "autosaveSeconds": 30.0,
   "_carry": "the one load (propuesta-piedra-y-tala.md, Guille 2026-12-20): everything in the arms counts its weight against capacity (Carga perks add); a resource without a weight goes straight to the stock",
   "carry": { "capacity": 6, "weight": { "log": 3, "plank": 1, "stone": 1 } },
-  "_sale": "the sell box (propuesta-bucle-monedas.md 1; plan-serreria 2026-12-19): coins from the first pine. E at the box sells what is carried (logs, then sawn planks), or else the first of items the stock has: perUse of it (0 = all). bonus: the perk price that counts (plank: Tablon cepillado, Ojo de comerciante; nut: Pinon tostado). Each tier worth more, with a qualitative jump at the workbench (the director 2026-12-21: the plank at 15 so the effort pays): a stone 3, a log 5, its 3 planks 45, planed 90. A minute: stone ~42, logs sold ~44, cut planks ~320.",
-  "sale": { "element": "sell_box", "prices": { "log": 5, "plank": 15, "planed": 30, "nut": 6, "stone": 3 }, "planksPerUse": 5,
-    "items": [ { "resource": "nut", "perUse": 0, "bonus": "nut" }, { "resource": "stone", "perUse": 0, "bonus": "" }, { "resource": "planed", "perUse": 0, "bonus": "plank" }, { "resource": "plank", "perUse": 0, "bonus": "plank" } ] },
+  "_sale": "the sell box (propuesta-bucle-monedas.md 1; plan-serreria 2026-12-19): coins from the first pine. E at the box sells what is carried (logs, then sawn planks), or else the first of items the stock has: perUse of it (0 = all). bonus: the perk price that counts (plank: Tablon cepillado, Ojo de comerciante). Each tier worth more, with a qualitative jump at the workbench (the director 2026-12-21: the plank at 15 so the effort pays): a stone 3, a log 5, its 3 planks 45, planed 90. A minute: stone ~42, logs sold ~44, cut planks ~320.",
+  "sale": { "element": "sell_box", "prices": { "log": 5, "plank": 15, "planed": 30, "stone": 3 }, "planksPerUse": 5,
+    "items": [ { "resource": "stone", "perUse": 0, "bonus": "" }, { "resource": "planed", "perUse": 0, "bonus": "plank" }, { "resource": "plank", "perUse": 0, "bonus": "plank" } ] },
   "hitos": {
     "_doc": "the milestone of each age (instrucciones 2026-12-18 section 4): bought, never automatic; its work opens a pass of the climb (island.json passes) and the zones and caves whose opens names it. About 1.5x the age's goal and it never blocks: automating first is the clever way to pay it. after: the goal that must be built before it is offered (paid in parts at its pillar; '' = not in this version yet). workSeconds: how long its work takes once paid (the rubble goes down, the steps go in) before its zones open.",
     "list": [
-      { "id": "hito1", "age": "wood",   "cost": { "coin": 160000 }, "after": "log_chute_high", "workSeconds": 12 },
+      { "id": "hito1", "age": "wood",   "cost": { "coin": 160000 }, "after": "water_saw", "workSeconds": 12 },
       { "id": "hito2", "age": "clay",   "cost": { "tile": 300 }, "workSeconds": 18 },
       { "id": "hito3", "age": "copper", "cost": { "coin": 750 }, "workSeconds": 22 },
       { "id": "hito4", "age": "stone",  "cost": { "coin": 4000, "ingot": 50 }, "workSeconds": 28 },
@@ -29,7 +29,7 @@
     { "id": "forest_mill", "cost": 120000,  "perSecond": 300,  "after": "hito1" },
     { "id": "barge",       "cost": 1500000, "perSecond": 2600, "after": "log_flume" }
   ] },
-  "_goalCurve": "everything is paid in coins, on one fixed curve, as in every incremental (the director 2026-12-21: coins, abbreviations, the flume about minute 60): the workbench 40, then each work about x3.3 the last in the order they are played (the hito is a step): 400, 1,3 K, 4,4 K, 14,5 K, 48 K, 160 K (hito 1), 530 K. The test incremental_data checks the curve",
+  "_goalCurve": "everything is paid in coins, on one fixed curve, as in every incremental (the director 2026-12-21: coins, abbreviations, the flume about minute 60): the workbench 40, then each work about x3.3 the last in the order they are played (the hito is a step): 400, 1,3 K, 4,4 K, 14,5 K, 160 K (hito 1), 530 K (the high chute of 48 K was removed 2026-12-22: a x3.3^2 gap until the v3 economy). The test incremental_data checks the curve",
   "_goals": "the small sawmill on the terrace (plan-serreria 2026-12-19, Guille: the house and the shed made no sense as goals): each goal is a piece of the mill, in the order the wood goes. The workbench is paid in coins, never in logs (logs are always for selling). Every goal's site stands in a zone open from the start, but a goal with hito: it is played once that hito's work is done, and its site may stand in a zone that hito opens.",
   "_steps": "the steps list on the left (propuesta-progresion 3, the director 2026-12-21: a list of steps at the left): what to do next, in order; a step later in the list that is met marks the ones before done. kind carry (Target in the arms), earned (coins earned), perks (perk levels bought), felled (pines), crafted (logs cut): up to amount; goal (Target built) and hito (Target open) take their name and count from their own line. text and opens: English keys of lang/es.json. at: the element marked in the world while it is the step",
   "steps": [
@@ -43,7 +43,6 @@
     { "id": "chute",       "kind": "goal",    "target": "log_chute", "opens": "Logs roll down to the pile alone" },
     { "id": "planer",      "kind": "goal",    "target": "planer", "opens": "Planed planks, worth twice as much" },
     { "id": "water_saw",   "kind": "goal",    "target": "water_saw", "opens": "Saws the pile's logs alone" },
-    { "id": "chute_high",  "kind": "goal",    "target": "log_chute_high", "opens": "Logs from the high shelf" },
     { "id": "hito1",       "kind": "hito",    "target": "hito1", "opens": "the forest, its pines and its stream" },
     { "id": "flume",       "kind": "goal",    "target": "log_flume", "opens": "The forest's logs float to the saw" }
   ],
@@ -53,7 +52,6 @@
     { "id": "log_chute",        "resource": "coin",  "amount": 1300, "unlocks": "log_chute", "_doc": "the first automation built (GDD: minute 12-18): logs dropped at its mouth on the shelf roll down to the log pile" },
     { "id": "planer",           "resource": "coin",  "amount": 4400, "unlocks": "planer", "_doc": "planes planks: a planed plank sells for twice a plank" },
     { "id": "water_saw",        "resource": "coin",  "amount": 14500, "unlocks": "water_saw", "_doc": "the stream turns it: it saws the logs of the pile alone (hands.json autoRecipes). Moved from the forest to the terrace's edge by the stream (plan-serreria 2026-12-19)" },
-    { "id": "log_chute_high",   "resource": "coin",  "amount": 48000, "unlocks": "log_chute_high", "_doc": "the second chute, from the high ledge over the shelf down into the first one's mouth; the last piece of the mill before hito 1 (the log flume, machines.json layer 3, belongs to the forest after it)" },
     { "id": "log_flume",        "resource": "coin",  "amount": 530000, "unlocks": "flume_mouth", "hito": "hito1", "_doc": "the log flume (instrucciones 2026-12-18 1, Z3): its mouth by the stream in the forest; logs dropped in float down a water trough along the stream to the water saw, which saws them into the store (hands.json flume). It takes away carrying the forest's logs down the climb" }
   ],
   "targets": {

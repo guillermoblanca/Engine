@@ -43,8 +43,9 @@ cmake --build build --config Release --target Incremental
 | Shift | Correr |
 | Espacio | Saltar |
 | Ratón | Mirar |
-| Clic izquierdo | Golpear lo que miras: talar, picar, cortar en el banco. Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
-| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o lo primero de la lista de la caja: piñones, tablones cepillados, tablones), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila |
+| Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
+| 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra mecánica, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier cosa, la mejor solo rinde más. La que acabas de fabricar pasa a ser la activa |
+| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o lo primero de la lista de la caja: piedras, tablones cepillados, tablones), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila |
 | Tab | Mejoras: pestañas Leñador, Herramientas (Mano, Hacha, Sierra de mano, Sierra mecánica en fichas), Autómatas (tras la sierra de agua) y Suerte; cada árbol es un grafo; pasa el ratón por un nodo para ver lo que suma cada nivel (proporción y valor real) y clic para comprarlo. El árbol de una herramienta se abre al fabricarla |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
@@ -57,7 +58,9 @@ cmake --build build --config Release --target Incremental
    por tronco a 2 monedas, el triple que el tronco.
 4. La pequeña serrería, pieza a pieza en la terraza, en el orden en que va la madera: banco de sierra (10 tablones, 2 por golpe), tobogán de
    troncos (20: los troncos echados en su boca bajan solos a la pila), cepilladora (30: un tablón cepillado vale 4), sierra de agua (45:
-   sierra sola los troncos de la pila), y tobogán alto (50: desde la repisa alta al primer tobogán). El canal es del bosque: llega tras el hito 1. La casa es solo la casa.
+   sierra sola los troncos de la pila). El tobogán alto se quitó el 22-12-2026 (no aportaba nada): tras la sierra de agua llega el hito 1. El canal
+   es del bosque: llega tras el hito 1. La casa es solo la casa. Cada obra y cada herramienta dice en su aviso, y bajo la barra del objetivo, lo
+   que ganas con números («Tablones: 1 tronco -> 4 tablones (antes 3): +15 monedas por tronco»), calculado de los datos.
 5. El hacha (120 monedas y 15 tablones) llega tras el banco de sierra; la sierra de mano (sierra el tronco donde cae) tras el tobogán.
 6. Los pinos grandes del borde alto dan 2 troncos y aguantan 25 golpes a manos. Planta las semillas en los tocones: nada rebrota solo.
 7. Autómatas de madera (pestaña propia, tras la sierra de agua): leñadores, porteadores (al tobogán más cercano o a la pila) y plantadores,

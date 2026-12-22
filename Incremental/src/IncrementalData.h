@@ -183,7 +183,7 @@ namespace GB::Incremental
 	{
 		std::string Id, Element, CraftAt;   // Element: what is held in the hand ("" = the bare hands); CraftAt: the station it is made at
 		std::string After;                   // the goal that must be built before it can be made ("" none)
-		std::string Role = "fell";           // fell: strikes standing pines; saw: cuts lying logs into planks
+		std::string Role = "fell";           // fell or saw: any tool strikes anything; a saw, while active, also cuts lying logs into planks
 		float Damage = 1.0f;
 		float Interval = 0.0f;               // seconds per strike (0 = hitSeconds)
 		std::map<std::string, int> CraftCost;
@@ -234,10 +234,6 @@ namespace GB::Incremental
 		// Golpe a tiempo: a click within Window s of the swing's end strikes TimingMultiplier x, + StreakBonus for each in a row up to StreakCap
 		float TimingWindow = 0.09f, TimingMultiplier = 2.0f, StreakBonus = 0.15f;
 		int StreakCap = 2;
-		// the cracking stone: a cone of CrackInput takes CrackHealth, gives CrackOutputPer of CrackOutput
-		std::string CrackElement, CrackInput = "cone", CrackOutput = "nut";
-		float CrackHealth = 9.0f;
-		int CrackOutputPer = 1;
 		// the log chute: logs dropped at its mouth reach the log pile after ChuteSeconds
 		std::string ChuteElement;
 		float ChuteSeconds = 7.0f;
@@ -248,8 +244,9 @@ namespace GB::Incremental
 		std::string BotHome = "workbench";
 		float BotSpeed = 1.3f, BotDamage = 2.0f, BotInterval = 1.2f, BotReach = 1.2f, BotPlantSeconds = 2.0f;
 		int BotCarry = 1;
-		// the chutes by height (plan-serreria 5): [0] the one down to the pile, then the higher ones, each down into the mouth of To
-		struct ChuteDef { std::string Element, To; float Seconds = 7.0f; };
+		// the chutes (plan-serreria 5): each rolls the logs dropped at its mouth down to the log pile in Seconds (the higher chutes were
+		// removed 2026-12-22: they gave nothing)
+		struct ChuteDef { std::string Element; float Seconds = 7.0f; };
 		std::vector<ChuteDef> Chutes;
 		const ChuteDef* FindChute(const std::string& element) const
 		{

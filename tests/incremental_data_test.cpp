@@ -120,12 +120,18 @@ int GBTest_incremental_data(int argc, char** argv)
 				if (const Hito* h = content.FindHito(g.Hito); h && h->Cost.count("coin")) curve.push_back({ h->Id, h->Cost.at("coin") });
 			curve.push_back({ g.Id, g.Amount });
 		}
+		// (the high chute of 48 K, between the water saw and hito 1, was removed 2026-12-22: one step of about 3.3^2 is allowed there until
+		// the v3 economy redraws the curve)
+		int gaps = 0;
 		for (size_t i = 1; i < curve.size(); ++i)
 		{
 			const float ratio = static_cast<float>(curve[i].second) / static_cast<float>(curve[i - 1].second);
-			Expect(ratio > 3.1f && ratio < 3.7f, curve[i].first + " costs about 3.3x " + curve[i - 1].first + " (" + std::to_string(curve[i].second) + " / " + std::to_string(curve[i - 1].second) + ")");
+			const bool gap = ratio > 3.1f * 3.1f && ratio < 3.7f * 3.7f && curve[i].first == "hito1";
+			gaps += gap;
+			Expect((ratio > 3.1f && ratio < 3.7f) || gap, curve[i].first + " costs about 3.3x " + curve[i - 1].first + " (" + std::to_string(curve[i].second) + " / " + std::to_string(curve[i - 1].second) + ")");
 		}
-		Expect(curve.size() >= 6, "the curve has its steps");
+		Expect(gaps <= 1, "at most one removed step in the curve");
+		Expect(curve.size() >= 5, "the curve has its steps");
 	}
 	if (const Hito* h = content.FindHito("hito5")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 20000 && h->Cost.count("block") && h->Cost.at("block") == 30, "hito 5 costs 20000 coins and 30 blocks");
 
@@ -182,7 +188,7 @@ int GBTest_incremental_data(int argc, char** argv)
 				}
 		// built on posts or piles: the dock and the pier stand in the water on their piles, the chutes' mouths on their trestles (the
 		// trestles reach the ground: AddChuteLine), the lighthouse ruin on its rocks; the water saw straddles its stream, its wheel in the bed
-		const std::set<std::string> onPosts{ "dock", "pier", "boat", "log_chute", "log_chute_high", "water_saw" };
+		const std::set<std::string> onPosts{ "dock", "pier", "boat", "log_chute", "water_saw" };
 		const std::set<std::string> plants{ "pine", "pine_big", "pine_young", "pine_sprout", "pine_stump", "shrub", "cypress", "olive" };
 		const std::set<std::string> natural{ "rock", "stone_rock", "rock_mound", "cliff", "cave_mouth", "rubble_pass", "clay_pit" };
 		std::vector<Placement> all = content.Layout;
@@ -193,9 +199,9 @@ int GBTest_incremental_data(int argc, char** argv)
 		for (const Placement& p : all)
 		{
 			const Element* e = content.FindElement(p.Element);
-			if (!e || onPosts.count(p.Element)) continue;
+			if (!e || e->Retired || onPosts.count(p.Element)) continue;   // (a retired element is not drawn)
 			// the game draws the nodes at their scale and the piles, stalls and goal sites at 1 (IncrementalApp BuildElements, UpdateSceneObjects)
-			bool unit = p.Element == "log_pile" || p.Element == "plank_pile" || p.Element == content.Econ.SaleElement || p.Element == content.Hand.CrackElement;
+			bool unit = p.Element == "log_pile" || p.Element == "plank_pile" || p.Element == content.Econ.SaleElement;
 			for (const Goal& g : content.Econ.Goals) unit |= g.Unlocks == p.Element || g.Replaces == p.Element;
 			const float scale = unit && !content.Hand.FindNode(p.Element) ? 1.0f : p.Scale;
 			const bool plant = plants.count(p.Element) > 0, sinks = plant || natural.count(p.Element) > 0;
@@ -361,13 +367,13 @@ int GBTest_incremental_data(int argc, char** argv)
 		Expect(atShelf > atBench && trip < 45.0f, "the first loaded trip is short (" + std::to_string(trip) + " m)");
 	}
 
-	// the chutes never cross a path (Guille 2026-12-19: the canal blocked the climb): each chute's line, from its mouth to the pile or
-	// the chute below, keeps clear of every walked route by more than the path's width
+	// the chutes never cross a path (Guille 2026-12-19: the canal blocked the climb): each chute's line, from its mouth to the pile,
+	// keeps clear of every walked route by more than the path's width
 	{
 		auto placed = [&](const std::string& element) { for (const Placement& p : content.Layout) if (p.Element == element) return WorldToPlan(p.X, p.Z); return glm::vec2(1e9f); };
 		auto segDist = [](glm::vec2 p, glm::vec2 a, glm::vec2 b) { const glm::vec2 d = b - a; const float t = std::clamp(glm::dot(p - a, d) / std::max(glm::dot(d, d), 1e-6f), 0.0f, 1.0f); return glm::length(p - (a + d * t)); };
-		std::vector<std::pair<std::string, std::string>> chutes{ { content.Hand.Chutes.front().Element, "log_pile" } };
-		for (const auto& c : content.Hand.Chutes) if (!c.To.empty()) chutes.push_back({ c.Element, c.To });
+		std::vector<std::pair<std::string, std::string>> chutes;
+		for (const auto& c : content.Hand.Chutes) chutes.push_back({ c.Element, "log_pile" });   // (each chute rolls down to the pile)
 		for (const auto& [from, to] : chutes)
 		{
 			const glm::vec2 a = placed(from), b = placed(to);

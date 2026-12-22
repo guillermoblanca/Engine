@@ -50,13 +50,11 @@
     "tool_hand_saw": {"kind": "tool", "footprint": [0.2, 0.7], "height": 0.15, "note": "the hand saw, held: a wooden grip and a toothed blade", "parts": [
       {"model": "inc_hand_saw"}
     ]},
-    "nut_stone": {"kind": "station", "footprint": [1.4, 1.0], "height": 0.7, "obstacle": 0.5, "note": "the cracking stone: strike the pine cones on it for pine nuts (hands.json cracking)", "parts": [
-      {"model": "inc_nut_stone"}
-    ]},
+    "nut_stone": {"kind": "station", "footprint": [1.4, 1.0], "height": 0.7, "retired": true, "note": "retired 2026-12-22 with the pine cones and nuts: kept only because layout.json still places it (the map redesign drops the placement and this entry); the game skips it", "parts": []},
     "helper_bot": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "a wooden automaton (plan-serreria 6): fells, carries or plants; drawn where the game moves it", "parts": [
       {"model": "inc_helper_bot"}
     ]},
-    "log_chute_high": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the second chute's mouth on the high ledge: its logs roll into the first chute's mouth (hands.json higherChutes)", "parts": [
+    "log_chute_high": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "retired": true, "note": "retired 2026-12-22 (the high chute gave nothing): kept only because layout.json still places it (the map redesign drops the placement and this entry); the game skips it", "parts": [
       {"model": "inc_chute_hopper"}
     ]},
     "log_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "obstacle": 0.6, "note": "the log chute's mouth on the shelf: logs dropped in roll down to the log pile (hands.json chute); its trough is drawn down to the pile once built", "parts": [
