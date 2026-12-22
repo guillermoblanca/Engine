@@ -119,9 +119,9 @@ namespace GB::Incremental
 		return nullptr;
 	}
 
-	const PerkTree* Hands::FindTree(const std::string& id) const
+	const PerkBranch* Hands::FindBranch(const std::string& id) const
 	{
-		for (const PerkTree& t : Trees) if (t.Id == id) return &t;
+		for (const PerkBranch& b : Branches) if (b.Id == id) return &b;
 		return nullptr;
 	}
 
@@ -269,7 +269,7 @@ namespace GB::Incremental
 				if (const auto pr = s->find("prices"); pr != s->end()) ec.SalePrices = ReadCounts(*pr);
 				ec.SalePlanks = s->value("planksPerUse", 5);
 				for (const Json& it : s->value("items", Json::array()))
-					ec.SaleItems.push_back({ it.value("resource", ""), it.value("perUse", 0), it.value("bonus", "") });
+					ec.SaleItems.push_back({ it.value("resource", ""), it.value("perUse", 0) });
 			}
 			for (const Json& g : j.value("goals", Json::array()))
 				ec.Goals.push_back({ g.value("id", ""), g.value("resource", ""), g.value("unlocks", ""), g.value("amount", 0), g.value("replaces", ""), g.value("placed", false),
@@ -295,6 +295,8 @@ namespace GB::Incremental
 				for (const Json& g : gj->value("list", Json::array()))
 					ec.Generators.push_back({ g.value("id", ""), g.value("after", ""), g.value("bot", ""), g.value("cost", 0.0), g.value("perSecond", 0.0) });
 			}
+			for (const Json& c : j.value("keyCurve", Json::array()))
+				ec.KeyCurve.push_back({ c.value("id", ""), c.value("coin", 0.0), c.value("reserved", false) });
 			for (const Json& st : j.value("steps", Json::array()))
 				ec.Steps.push_back({ st.value("id", ""), st.value("kind", ""), st.value("target", ""), st.value("at", ""), st.value("text", ""), st.value("opens", ""),
 					st.value("amount", 0) });
@@ -322,8 +324,11 @@ namespace GB::Incremental
 				h.RunSpeed = j.value("runSpeed", 6.2f);
 				h.CarrySpeed = j.value("carrySpeed", 3.2f);
 				h.FallSeconds = j.value("fallSeconds", 1.3f);
-				h.AutoHaulSeconds = j.value("autoHaulSeconds", 45.0f);
-				h.ChainRadius = j.value("chainRadius", 4.5f);
+				if (const auto cj = j.find("chain"); cj != j.end() && cj->is_object())
+				{
+					h.ChainRadius = cj->value("radius", h.ChainRadius);
+					h.ChainChance = cj->value("chance", h.ChainChance);
+				}
 				if (const auto tm = j.find("timing"); tm != j.end() && tm->is_object())
 				{
 					h.TimingWindow = tm->value("window", 0.09f);
@@ -340,8 +345,9 @@ namespace GB::Incremental
 				if (const auto lj = j.find("luck"); lj != j.end() && lj->is_object())
 				{
 					h.FortuneMultiplier = lj->value("fortuneMultiplier", h.FortuneMultiplier);
-					h.LuckyCoins = lj->value("luckyCoins", h.LuckyCoins);
-					h.GoldenCoins = lj->value("goldenCoins", h.GoldenCoins);
+					h.GoldenMultiplier = lj->value("goldenMultiplier", h.GoldenMultiplier);
+					h.SaleLuckyMultiplier = lj->value("saleLuckyMultiplier", h.SaleLuckyMultiplier);
+					h.SaleJackpotMultiplier = lj->value("saleJackpotMultiplier", h.SaleJackpotMultiplier);
 				}
 				if (const auto bj = j.find("helpers"); bj != j.end() && bj->is_object())
 				{
@@ -350,8 +356,8 @@ namespace GB::Incremental
 					h.BotDamage = bj->value("damage", h.BotDamage);
 					h.BotInterval = bj->value("interval", h.BotInterval);
 					h.BotReach = bj->value("reach", h.BotReach);
-					h.BotPlantSeconds = bj->value("plantSeconds", h.BotPlantSeconds);
 					h.BotCarry = bj->value("carry", h.BotCarry);
+					h.BotCap = bj->value("cap", h.BotCap);
 				}
 				if (const auto fj = j.find("flume"); fj != j.end() && fj->is_object())
 				{
@@ -369,6 +375,9 @@ namespace GB::Incremental
 					tool.Damage = t.value("damage", 1.0f);
 					tool.Role = t.value("role", "fell");
 					tool.Interval = t.value("interval", 0.0f);
+					if (const auto m = t.find("mult"); m != t.end() && m->is_object())
+						for (const auto& [k, v] : m->items())
+							if (v.is_number()) tool.Mult[k] = v.get<float>();
 					if (const auto c = t.find("craft"); c != t.end() && c->is_object())
 					{
 						tool.CraftAt = c->value("at", "");
@@ -386,15 +395,28 @@ namespace GB::Incremental
 					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
 					node.Plant = n.value("plant", false);
 					node.Respawn = n.value("respawn", false);
+					node.RegrowSeconds = n.value("regrowSeconds", node.RegrowSeconds);
+					if (const auto o = n.find("overflow"); o != n.end())
+					{
+						if (o->is_string()) node.OverflowContinuous = o->get<std::string>() == "continuous";
+						else if (o->is_object()) { node.OverflowPer = o->value("perHealth", 0); node.OverflowMax = o->value("max", 0); }
+					}
 					h.Nodes.push_back(std::move(node));
 				}
-				if (const auto p = j.find("plant"); p != j.end() && p->is_object())
+				// the stages of a tree growing back: shares of its regrowSeconds
+				float stumpShare = 0.15f, sproutShare = 0.35f, youngShare = 0.5f;
+				if (const auto p = j.find("regrow"); p != j.end() && p->is_object())
 				{
-					h.StumpSeconds = p->value("stumpSeconds", 20.0f);
-			h.SproutSeconds = p->value("sproutSeconds", 40.0f);
-					h.YoungSeconds = p->value("youngSeconds", 80.0f);
+					stumpShare = p->value("stump", stumpShare);
+					sproutShare = p->value("sprout", sproutShare);
+					youngShare = p->value("young", youngShare);
 					h.PlantScale = p->value("scale", 0.7f);
-					h.PlantSeed = p->value("seed", 1);
+				}
+				for (NodeRule& node : h.Nodes)
+				{
+					node.StumpSeconds = stumpShare * node.RegrowSeconds;
+					node.SproutSeconds = sproutShare * node.RegrowSeconds;
+					node.YoungSeconds = youngShare * node.RegrowSeconds;
 				}
 				if (const auto c = j.find("cutting"); c != j.end() && c->is_object())
 				{
@@ -426,40 +448,29 @@ namespace GB::Incremental
 					h.PerkLevels = p->value("levels", 5);
 					h.PerkCostGrowth = p->value("costGrowth", 3.0f);
 					h.CritCap = p->value("critCap", 0.3f);
-					for (const Json& tj : p->value("trees", Json::array()))
-					{
-						PerkTree tree;
-						tree.Id = tj.value("id", "");
-						tree.Tool = tj.value("tool", "");
-						tree.Group = tj.value("group", "");
-						tree.After = tj.value("after", "");
-						for (const Json& b : tj.value("branches", Json::array())) tree.Branches.push_back(b.get<std::string>());
-						if (const auto bl = tj.find("branchLabels"); bl != tj.end() && bl->is_object())
-							for (const auto& [k, v] : bl->items())
-								if (v.is_array() && v.size() == 2) tree.BranchLabels[k] = { v[0].get<float>(), v[1].get<float>() };
-						h.Trees.push_back(std::move(tree));
-					}
+					for (const Json& g : p->value("groups", Json::array())) h.PerkGroups.push_back(g.get<std::string>());
+					for (const Json& m : p->value("multiply", Json::array())) h.PerkMultiply.push_back(m.get<std::string>());
+					for (const Json& bj : p->value("branches", Json::array())) h.Branches.push_back({ bj.value("id", ""), bj.value("group", "") });
 					for (const Json& pj : p->value("list", Json::array()))
 					{
 						Perk perk;
 						perk.Id = pj.value("id", "");
-						perk.Tree = pj.value("tree", "hands");
 						perk.Growth = pj.value("growth", 0.0f);
 						perk.Branch = pj.value("branch", "");
-						perk.Resource = pj.value("resource", "");
+						perk.Resource = pj.value("resource", "coin");
 						perk.Cost = pj.value("cost", 1);
 						perk.Levels = pj.value("levels", h.PerkLevels);
 						perk.Requires = pj.value("requires", "");
 						perk.RequiresLevel = pj.value("requiresLevel", 1);
-						perk.Pos = Vec2(pj, "pos", glm::vec2(0.0f));
-						perk.Keystone = pj.value("keystone", false);
+						perk.After = pj.value("after", "");
+						if (const auto al = pj.find("afterLevels"); al != pj.end() && al->is_object())
+							for (const auto& [k, v] : al->items())
+								if (v.is_string()) perk.AfterLevels[std::stoi(k)] = v.get<std::string>();
 						if (const auto e = pj.find("effects"); e != pj.end() && e->is_object())
 							for (const auto& [k, v] : e->items())
 								if (v.is_number()) perk.Effects[k] = v.get<float>();
 						h.Perks.push_back(std::move(perk));
 					}
-					for (const Json& tj : p->value("teasers", Json::array()))
-						h.Teasers.push_back({ tj.value("tool", ""), Vec2(tj, "pos", glm::vec2(0.0f)) });
 				}
 			}
 
@@ -650,14 +661,19 @@ namespace GB::Incremental
 			if (!t.CraftAt.empty() && (!FindElement(t.CraftAt) || t.CraftCost.empty())) return "hands.json: tool " + t.Id + " is made at an unknown station or costs nothing";
 			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: tool " + t.Id + " is made after an unknown goal " + t.After;
 			if ((t.Role != "fell" && t.Role != "saw") || t.Interval < 0.0f) return "hands.json: tool " + t.Id + " needs the role fell or saw and an interval >= 0";
+			for (const auto& [material, x] : t.Mult)
+				if (x <= 0.0f) return "hands.json: tool " + t.Id + " needs a positive multiplier on " + material;
 		}
 		std::set<std::string> nodes;
 		for (const NodeRule& n : h.Nodes)
 		{
 			if (!FindElement(n.Element) || !nodes.insert(n.Element).second) return "hands.json: node '" + n.Element + "' is not an element or is repeated";
 			if (n.Health <= 0.0f || n.Yield.empty()) return "hands.json: node " + n.Element + " needs health and a yield";
+			if (n.Plant && (n.RegrowSeconds <= 0.0f || n.SproutSeconds <= 0.0f || n.YoungSeconds <= 0.0f || n.StumpSeconds < 0.0f))
+				return "hands.json: tree " + n.Element + " needs its regrowSeconds and the regrow shares";
+			if (n.OverflowPer < 0 || n.OverflowMax < 0 || (n.OverflowContinuous && n.Plant)) return "hands.json: node " + n.Element + " has a wrong overflow (continuous is for veins)";
 		}
-		if (h.SproutSeconds <= 0.0f || h.YoungSeconds <= 0.0f || h.PlantScale <= 0.0f || h.PlantSeed < 1) return "hands.json: planting needs positive times, scale and seed";
+		if (h.PlantScale <= 0.0f) return "hands.json: regrow needs a scale";
 		if (h.Recipes.empty()) return "hands.json: the mill needs its recipes";
 		for (const Hands::Recipe& r : h.Recipes)
 			if (!FindElement(r.Station) || r.Input.empty() || r.Output.empty() || r.PerInput < 1 || r.Seconds < 0.0f)
@@ -669,40 +685,41 @@ namespace GB::Incremental
 				return "hands.json: auto recipe of " + r.Goal + " needs a known goal, an input, an output and its seconds";
 		if (h.PerkLevels < 1 || h.PerkCostGrowth < 1.0f || h.CritCap < 0.0f || h.CritCap > 1.0f)
 			return "hands.json: perks need levels, costGrowth >= 1 and critCap in [0, 1]";
-		static const std::set<std::string> stats{ "damage", "speed", "walk", "carry", "crit", "load", "seed", "grow", "sale", "haul", "autoPlant",
-			"window", "streak", "carryFree", "plankSale", "chain", "base", "critPower", "critFell", "double", "logChance",
-			"sawPlanks", "beatPower", "streakBonus",
-			"fellers", "carriers", "planters", "botSpeed", "botDamage", "botCarry", "luckyCoin", "fortune", "golden" };
+		static const std::set<std::string> stats{ "damage", "speed", "crit", "critPower", "fortune", "golden", "walk", "carry", "carryFree", "load",
+			"sale", "saleLucky", "saleJackpot", "botGather", "botDamage", "botSpeed", "botCarry", "capPorter", "capMason", "capSawyer", "capFeller" };
 		if (h.SawHealth <= 0.0f || h.SawPlanks < 1) return "hands.json: sawing needs a health and planks";
-		std::set<std::string> trees;
-		for (const PerkTree& t : h.Trees)
-		{
-			if (t.Id.empty() || !trees.insert(t.Id).second || t.Branches.empty()) return "hands.json: empty or repeated perk tree '" + t.Id + "', or without branches";
-			if (!t.Tool.empty() && !h.FindTool(t.Tool)) return "hands.json: perk tree " + t.Id + " of an unknown tool " + t.Tool;
-			if (!t.After.empty() && !Econ.FindGoal(t.After)) return "hands.json: perk tree " + t.Id + " opens after an unknown goal " + t.After;
-		}
+		for (const std::string& m : h.PerkMultiply)
+			if (!stats.count(m)) return "hands.json: perks multiply an unknown stat " + m;
+		std::set<std::string> branches, groups(h.PerkGroups.begin(), h.PerkGroups.end());
+		if (h.Branches.empty() || groups.size() != h.PerkGroups.size()) return "hands.json: the tree needs its branches and groups (not repeated)";
+		for (const PerkBranch& b : h.Branches)
+			if (b.Id.empty() || !branches.insert(b.Id).second || !groups.count(b.Group)) return "hands.json: empty or repeated branch '" + b.Id + "', or of an unknown group " + b.Group;
+		// a goal built or a hito open (the house phases are not ids yet: their nodes wait for a goal or hito1 meanwhile)
+		const auto knownGate = [&](const std::string& id) { return id.empty() || Econ.FindGoal(id) || FindHito(id); };
 		std::set<std::string> perks;
 		for (const Perk& p : h.Perks)
 		{
 			if (p.Id.empty() || !perks.insert(p.Id).second) return "hands.json: empty or repeated perk id '" + p.Id + "'";
-			const PerkTree* tree = h.FindTree(p.Tree);
-			if (!tree) return "hands.json: perk " + p.Id + " is in an unknown tree " + p.Tree;
-			if (std::find(tree->Branches.begin(), tree->Branches.end(), p.Branch) == tree->Branches.end()) return "hands.json: perk " + p.Id + " is in a branch its tree has not: " + p.Branch;
+			if (!branches.count(p.Branch)) return "hands.json: perk " + p.Id + " is in an unknown branch " + p.Branch;
 			if (p.Growth != 0.0f && p.Growth < 1.0f) return "hands.json: perk " + p.Id + " gets cheaper with its levels";
 			if (p.Resource.empty() || p.Cost < 1 || p.Effects.empty() || p.Levels < 1) return "hands.json: perk " + p.Id + " needs a resource, a cost, levels and effects";
-			// the graph: a perk hangs from one listed before it (so there are no cycles), at a level that perk has
+			// a node hangs from one listed before it (so there are no cycles), at a level that node has, of its own branch
 			if (!p.Requires.empty())
 			{
 				const Perk* parent = h.FindPerk(p.Requires);
 				if (!parent || !perks.count(p.Requires) || p.Requires == p.Id) return "hands.json: perk " + p.Id + " hangs from " + p.Requires + ", which is not listed before it";
 				if (p.RequiresLevel < 1 || p.RequiresLevel > parent->Levels) return "hands.json: perk " + p.Id + " needs a level of " + p.Requires + " it does not have";
-				if (parent->Tree != p.Tree) return "hands.json: perk " + p.Id + " hangs from " + p.Requires + ", of another tree";
+				if (parent->Branch != p.Branch) return "hands.json: perk " + p.Id + " hangs from " + p.Requires + ", of another branch";
 			}
+			if (!knownGate(p.After)) return "hands.json: perk " + p.Id + " opens after an unknown goal or hito " + p.After;
+			for (const auto& [level, gate] : p.AfterLevels)
+				if (level < 1 || level > p.Levels || !knownGate(gate)) return "hands.json: perk " + p.Id + " has a wrong afterLevels entry (level " + std::to_string(level) + ", " + gate + ")";
 			for (const auto& [stat, v] : p.Effects)
 				if (!stats.count(stat)) return "hands.json: perk " + p.Id + " has an unknown effect " + stat;
 		}
 		if (h.TimingWindow < 0.0f || h.TimingMultiplier < 1.0f || h.StreakBonus < 0.0f || h.StreakCap < 1) return "hands.json: timing needs a window, multiplier >= 1, a streak bonus and cap";
-		if (h.FortuneMultiplier < 1.0f || h.LuckyCoins < 1 || h.GoldenCoins < 1) return "hands.json: luck needs a fortune x >= 1 and positive coins";
+		if (h.FortuneMultiplier < 1.0f || h.GoldenMultiplier < 1.0f || h.SaleLuckyMultiplier < 1.0f || h.SaleJackpotMultiplier < 1.0f) return "hands.json: luck needs its multipliers >= 1";
+		if (h.ChainRadius <= 0.0f || h.ChainChance < 0.0f || h.ChainChance > 1.0f) return "hands.json: the chain needs a radius and a chance in [0, 1]";
 		if (!Econ.FindGoal(h.BotHome) || h.BotSpeed <= 0.0f || h.BotDamage <= 0.0f || h.BotInterval <= 0.0f || h.BotReach <= 0.0f || h.BotCarry < 1)
 			return "hands.json: helpers need a home goal, speed, damage, interval, reach and carry";
 		if (!h.ChuteElement.empty() && (!FindElement(h.ChuteElement) || h.ChuteSeconds <= 0.0f)) return "hands.json: the chute needs a known element and its seconds";
@@ -734,8 +751,6 @@ namespace GB::Incremental
 				if (to && p.Element == to->Unlocks && glm::length(WorldToPlan(p.X, p.Z) - f.Line.back()) > 4.0f) return "hands.json: the flume's line does not end at " + f.To;
 			}
 		}
-		for (const PerkTeaser& t : h.Teasers)
-			if (!h.FindTool(t.Tool)) return "hands.json: perk teaser of an unknown tool " + t.Tool;
 		for (const Goal& g : Econ.Goals)
 		{
 			if (!FindElement(g.Unlocks)) return "economy.json: goal " + g.Id + " builds an unknown element " + g.Unlocks;
@@ -750,16 +765,29 @@ namespace GB::Incremental
 		for (const Economy::Generator& g : Econ.Generators)
 			if (g.Id.empty() || g.Cost <= 0.0 || g.PerSecond <= 0.0 || (!Econ.FindGoal(g.After) && !FindHito(g.After)) || (!g.Bot.empty() && g.Bot != "feller" && g.Bot != "carrier" && g.Bot != "planter"))
 				return "economy.json: generator '" + g.Id + "' needs a cost, coins a second, a known goal or hito to open it and a known bot";
-		if (!Econ.Generators.empty() && (Econ.GenGrowth <= 1.0 || Econ.GenMilestoneFactor < 1.0 || !Hand.FindTree(Econ.GeneratorTab)))
+		if (!Econ.Generators.empty() && (Econ.GenGrowth <= 1.0 || Econ.GenMilestoneFactor < 1.0 || Econ.GeneratorTab.empty()))
 			return "economy.json: the generators need a growth over 1, a milestone factor and a known tab";
 		for (const Economy::Step& st : Econ.Steps)
 		{
-			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito" };
+			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool" };
 			if (st.Id.empty() || !kinds.count(st.Kind)) return "economy.json: step '" + st.Id + "' needs an id and a known kind";
-			if (st.Kind == "goal" ? !Econ.FindGoal(st.Target) : st.Kind == "hito" ? !FindHito(st.Target) : st.Amount < 1)
-				return "economy.json: step " + st.Id + " needs a known goal or hito, or an amount";
-			if (st.Kind != "goal" && st.Kind != "hito" && st.Text.empty()) return "economy.json: step " + st.Id + " needs its text";
+			const bool named = st.Kind == "goal" || st.Kind == "hito" || st.Kind == "tool";
+			if (st.Kind == "goal" ? !Econ.FindGoal(st.Target) : st.Kind == "hito" ? !FindHito(st.Target) : st.Kind == "tool" ? !Hand.FindTool(st.Target) : st.Amount < 1)
+				return "economy.json: step " + st.Id + " needs a known goal, hito or tool, or an amount";
+			if (!named && st.Text.empty()) return "economy.json: step " + st.Id + " needs its text";
 			if (!st.At.empty() && !FindElement(st.At)) return "economy.json: step " + st.Id + " marks an unknown element " + st.At;
+		}
+		// the key purchases: in order of price, every id once; a reserved id is of a later block (not in the game), the others a goal, a tool or a hito
+		{
+			std::set<std::string> ids;
+			double last = 0.0;
+			for (const Economy::CurveEntry& c : Econ.KeyCurve)
+			{
+				if (c.Id.empty() || !ids.insert(c.Id).second || c.Coin <= last) return "economy.json: keyCurve entry '" + c.Id + "' is empty, repeated or not dearer than the one before";
+				last = c.Coin;
+				const bool known = Econ.FindGoal(c.Id) || Hand.FindTool(c.Id) || FindHito(c.Id);
+				if (known == c.Reserved) return "economy.json: keyCurve entry " + c.Id + (c.Reserved ? " is reserved but exists" : " is not a goal, a tool nor a hito");
+			}
 		}
 		if (!Econ.SaleElement.empty())
 		{

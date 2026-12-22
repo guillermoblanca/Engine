@@ -6,9 +6,10 @@
 #include <vector>
 
 // La isla que se hace sola: the rules of the manual loop (sistema-golpes.md; instrucciones 2026-12-18 sections 4 and 7; propuesta-bucle-monedas.md,
-// approved 2026-12-19). Strike a pine until it falls, carry its log down, sell it at the box for coins or cut it at the bench a strike per plank,
-// deliver to the goal's site (workbench, improved bench, the house's repair, shed...), plant the seed on the stump, buy hand perks with coins. CPU only and without randomness of its own (the caller passes the rolls): the app plays it, the tests
-// script it. Every number comes from hands.json and economy.json.
+// approved 2026-12-19; economia-progresion-v3.md, approved 2026-12-22). Strike a pine until it falls (it grows back alone), carry its logs
+// down, sell them at the box for coins or cut them into planks, pay the goals' works in coins, make the tools (any tool strikes anything, the
+// better one only gives more), buy the nodes of the upgrade tree with coins. CPU only and without randomness of its own (the caller passes
+// the rolls): the app plays it, the tests script it. Every number comes from hands.json and economy.json.
 namespace GB::Incremental
 {
 	enum class NodeState
@@ -16,9 +17,9 @@ namespace GB::Incremental
 		Standing,   // can be struck
 		Falling,    // the finishing strike was given; it falls for FallSeconds
 		Fallen,     // lying: its logs wait to be picked up
-		Stump,      // nothing left but the stump: a seed can be planted
-		Sprout,     // planted, growing
-		Young       // growing, not yet to be felled
+		Stump,      // nothing left but the stump: it grows back alone (its rule's regrowSeconds)
+		Sprout,     // growing back
+		Young       // growing back, not yet to be felled
 	};
 
 	struct NodeInstance
@@ -29,7 +30,7 @@ namespace GB::Incremental
 		float Yaw = 0.0f, Scale = 1.0f;   // degrees
 		float Health = 0.0f;
 		NodeState State = NodeState::Standing;
-		float Timer = 0.0f;      // falling: seconds left; sprout and young: seconds in the stage
+		float Timer = 0.0f;      // falling: seconds left; stump, sprout and young: seconds in the stage
 		int Lying = 0;           // logs on the ground after the fall
 		float FallYaw = 0.0f;    // world direction (radians, the camera's yaw convention) it falls toward; set by the caller
 		float Shake = 0.0f;      // seconds of the last strike's shake left (the app's feedback)
@@ -68,40 +69,40 @@ namespace GB::Incremental
 
 	struct HandStats
 	{
-		float Damage = 1.0f;       // per strike
+		float Damage = 1.0f;       // per strike, before the tool's multiplier on the node's material
+		std::map<std::string, float> Mult;   // the tool's multipliers (hands.json tools mult)
 		float Interval = 0.45f;    // seconds between strikes
-		float Crit = 0.0f;         // chance of a x CritMultiplier strike
-		float Seed = 0.0f;         // chance (above 1: certain) of one more seed per pine
+		float Crit = 0.0f;         // chance of a x CritPower strike
+		float CritPower = 3.0f;    // a critical strike's x
+		float Fortune = 0.0f;      // chance of a fortune strike (x FortuneMultiplier)
+		float Golden = 0.0f;       // chance a felled tree or a load of stone is golden (GoldenMultiplier x its box value)
 		int Load = 6;                 // the load the arms take, in weight (economy.json carry)
 		int CarryLog = 2, CarryPlank = 6;   // what fits of each alone (Load / its weight)
 		float Walk = 3.4f, Run = 6.2f, Carry = 3.2f;   // m/s: walking, running, with a load
-		float Grow = 1.0f;   // the growing speed of what is planted (x)
-		float Sale = 1.0f;   // the coins at the sell box (x)
-		float Haul = 0.0f;   // seconds the felled logs take to roll down to the pile alone (0 = they wait to be carried)
-		bool AutoPlant = false;   // a stump is replanted alone when there are seeds
-		float Window = 0.09f;     // Golpe a tiempo: seconds either side of the swing's end
-		int StreakCap = 2;        // strikes in a row that add their bonus
-		float PlankSale = 1.0f;   // the planks' price at the box (x)
-		float Chain = 0.0f;       // chance a falling pine fells its nearest neighbour
-		float CritPower = 3.0f;   // a critical strike's x
-		bool CritFell = false;    // a critical fells (or saws) at once
-		float Double = 0.0f;      // chance a strike counts twice
-		float LogChance = 0.0f;   // chance of one more log per pine
-		int SawPlanks = 3;        // planks per sawn log
-		float BeatPower = 0.0f;   // more x on the beat
-		float StreakBonus = 0.0f; // more per strike in a row
-		float LuckyCoin = 0.0f;   // chance a strike finds a coin
-		float Fortune = 0.0f;     // chance of a fortune strike (x FortuneMultiplier)
-		float Golden = 0.0f;      // chance a felled pine is golden (GoldenCoins)
-		int Fellers = 0, Carriers = 0, Planters = 0;   // the automatons bought
-		float BotSpeed = 1.3f, BotDamage = 2.0f;       // m/s, per strike
+		float Sale = 1.0f;         // the coins at the sell box (x)
+		float SaleLucky = 0.0f;    // chance a unit sold pays SaleLuckyMultiplier x
+		float SaleJackpot = 0.0f;  // chance a unit sold pays SaleJackpotMultiplier x
+		float Window = 0.09f;      // Golpe a tiempo: seconds either side of the swing's end
+		int StreakCap = 2;         // strikes in a row that add their bonus
+		float Chain = 0.0f;        // Tala en cadena: chance a falling pine fells its nearest neighbour
+		int SawPlanks = 5;         // planks per sawn log
+		int Fellers = 0, Carriers = 0;                 // the automatons the generators show
+		float BotSpeed = 2.0f, BotDamage = 0.7f;       // m/s, per strike
 		int BotCarry = 1;                              // logs a carrier takes
+		float BotGather = 1.0f;                        // the porters', masons' and sawyers' pace (x; they come in block 3)
+		int CapPorter = 2, CapMason = 2, CapSawyer = 2, CapFeller = 2;   // the caps of the trades (block 3)
+		// the damage of a strike on a node of `material` (the tool's multiplier on it; a material not listed: x1)
+		float On(const std::string& material) const
+		{
+			const auto it = Mult.find(material);
+			return Damage * (it == Mult.end() ? 1.0f : it->second);
+		}
 	};
 
 	// A wooden automaton (plan-serreria 6): it walks straight to its target and works there.
 	struct Bot
 	{
-		std::string Kind;        // feller, carrier, planter
+		std::string Kind;        // feller, carrier
 		glm::vec2 At{ 0.0f };    // world X, Z
 		float Yaw = 0.0f;        // radians, the way it walks
 		int Target = -1;         // a node
@@ -116,13 +117,21 @@ namespace GB::Incremental
 		bool Struck = false, Crit = false, Finished = false;
 		bool Fortune = false, Golden = false;   // luck: a fortune strike, a golden pine
 		float Damage = 0.0f;
-		std::map<std::string, int> Gained;   // into the stock (seeds, flint, planks); a felled pine's logs lie on the ground instead
+		std::map<std::string, int> Gained;   // into the arms or the stock (stones, planks, golden coins); a felled pine's logs lie on the ground instead
+		int Overflow = 0;                    // more logs or stones from the damage left over
 	};
 
 	// The luck rolls of a strike, each in [0, 1) (1: no luck), independent of the others.
 	struct LuckRolls
 	{
-		float Fortune = 1.0f, Coin = 1.0f, Golden = 1.0f;
+		float Fortune = 1.0f, Golden = 1.0f;
+	};
+
+	// The last use of the sell box: what went, the coins, and how many units sold lucky (x2) or jackpot (x10).
+	struct SaleResult
+	{
+		std::string Resource;
+		int Count = 0, Coins = 0, Lucky = 0, Jackpot = 0;
 	};
 
 	struct PerkOffer
@@ -130,8 +139,9 @@ namespace GB::Incremental
 		const Perk* Def = nullptr;
 		int Level = 0;        // bought so far
 		int Cost = 0;         // of the next level
-		bool Locked = false;  // the perk it hangs from is not yet at its level, or its tree's tool is not made
-		bool NoTool = false;  // its tree's tool is not made yet
+		bool Locked = false;  // the node it hangs from is not yet at its level, or the goal or hito it waits for is not there
+		bool NeedsParent = false;   // the node it hangs from is not yet at its level
+		std::string Gate;     // the goal or hito the next level waits for ("" none, or there)
 		bool Maxed = false, Affordable = false;
 	};
 
@@ -141,20 +151,21 @@ namespace GB::Incremental
 		// The island's interactive things from the placements: every element with a node rule is a node, every goal's building a site.
 		void Start(const Content& content, const std::vector<Placement>& placements);
 
-		// The stats working with the active tool (the slot chosen): Lenador's tree and that tool's.
+		// The stats working with the active tool (the slot chosen) and every node of the tree bought.
 		HandStats Stats() const { return StatsWith("", 0); }
 		// The stats working with `tool` ("" the active tool), with `extra` more levels of `perk` (the panel's "before -> after").
 		HandStats StatsWith(const std::string& perk, int extra, const std::string& tool = "") const;
 		HandStats StatsFor(const std::string& tool) const { return StatsWith("", 0, tool); }
-		int StrikesFor(float health, const HandStats& s) const;
-		int StrikesLeft(const NodeInstance& n) const { return StrikesFor(n.Health, Stats()); }
-		// Strikes to fell a full node of `element` with the stats (the panel's "Golpes por pino: 3 -> 2").
+		int StrikesFor(float health, const HandStats& s, const std::string& material) const;
+		int StrikesLeft(const NodeInstance& n) const { return StrikesFor(n.Health, Stats(), n.Rule->Material); }
+		// Strikes to fell a full node of `element` with the stats (the panel's "pine: 3 -> 2 strikes").
 		int StrikesToFell(const std::string& element, const HandStats& s) const;
+		// The owned tool that strikes `material` hardest ("hands" at least): the hint over the node looked at.
+		std::string BestTool(const std::string& material) const;
 
 		bool CanStrike(int node) const;
-		// critRoll, seedRoll and chainRoll in [0, 1); multiplier: Golpe a tiempo's (Timed)
-		// bonusRoll: Golpe doble, one more log, a small pine's cone
-		StrikeResult Strike(int node, float critRoll, float seedRoll, float multiplier = 1.0f, float chainRoll = 1.0f, float bonusRoll = 1.0f, const LuckRolls& luck = {});
+		// critRoll and chainRoll in [0, 1); multiplier: Golpe a tiempo's (Timed)
+		StrikeResult Strike(int node, float critRoll, float multiplier = 1.0f, float chainRoll = 1.0f, const LuckRolls& luck = {});
 		// The tool slots (the director 2026-12-22): the tools owned, in hands.json's order, fill the slots 1, 2, 3...; the player picks the
 		// active one (keys 1-9, the wheel) and any tool strikes anything, the better one only gives more. A tool just made becomes the active one.
 		std::vector<std::string> Slots() const;
@@ -165,7 +176,7 @@ namespace GB::Incremental
 		// The hand saw on a lying log, while it is the active tool: its planks into the arms once sawn (nullptr: the active tool is no saw).
 		const Tool* SawTool() const;
 		bool CanSaw(int node) const;
-		StrikeResult Saw(int node, float critRoll, float multiplier = 1.0f, float bonusRoll = 1.0f);
+		StrikeResult Saw(int node, float critRoll, float multiplier = 1.0f);
 		bool Owns(const std::string& tool) const { return Owned.count(tool) > 0; }
 		// Golpe a tiempo: a strike on the beat (perfect) or not; returns its multiplier and keeps the streak
 		float Timed(bool perfect);
@@ -216,20 +227,23 @@ namespace GB::Incremental
 		int Drop();                    // everything carried onto the home pile
 		bool CanDeliver(int site) const;
 		int Deliver(int site);         // the goal's resource, from the arms first and then the stock
-		bool CanPlant(int node) const;
-		bool Plant(int node);
 		bool CanCraft(const std::string& tool, int site) const;   // at that site's station, with what it costs
 		bool Craft(const std::string& tool, int site);
 		// The tool made at `site` that is better than the one in hand ("" none).
 		std::string CraftableAt(int site) const;
 		// The sell box (economy.json sale): what a use of it sells and for how much. The carried logs first; with empty arms, planks of the pile.
 		bool CanSell() const;
-		int SaleCoins() const;   // what the next use would give
-		std::map<std::string, int> Sell();   // what was sold; the coins go into the stock
+		int SaleCoins() const;   // what the next use would give without luck
+		// what was sold; the coins go into the stock. luckyRoll, jackpotRoll in [0, 1) (1: no luck): the units that sell x2 and x10 are the
+		// expected count rounded by the roll (one roll per lot, never more than the lot)
+		std::map<std::string, int> Sell(float luckyRoll = 1.0f, float jackpotRoll = 1.0f);
+		SaleResult LastSale;
 		bool Built(const std::string& goal) const;
-		void ToStump(int node);   // a node left bare: its stump (replanted alone with Siembra al caer)
-		// The finishing of a plant node: it falls, its logs lie, its seeds go to the stock.
-		void Fell(int node, float seedRoll, float bonusRoll, StrikeResult& r);
+		void ToStump(int node);   // a node left bare: its stump, which grows back alone
+		// The finishing of a tree: it falls, its logs (and `extra` more) lie where it falls.
+		void Fell(int node, int extra, StrikeResult& r);
+		// The goal built or the hito open a node of the tree waits for ("" always there).
+		bool GateOpen(const std::string& id) const;
 
 		PerkOffer Offer(const std::string& perk) const;
 		bool Buy(const std::string& perk);
@@ -260,6 +274,7 @@ namespace GB::Incremental
 		// the generators (economy.json generators): how many of each, and the coins' fraction carried between ticks
 		std::map<std::string, int> GenOwned;
 		double CoinFraction = 0.0;
+		long long GenEarned = 0;   // the coins the generators made (the share of the income that is automated)
 		int GenCount(const std::string& id) const;
 		bool GenOpen(const std::string& id) const;
 		double GenCost(const std::string& id) const;
@@ -286,13 +301,12 @@ namespace GB::Incremental
 		int FlumeArrived = 0;
 		int TotalStrikes = 0;
 		int CoinsEarned = 0;
-		int AutoHauled = 0, AutoPlanted = 0;   // the automations' count (the app floats what they did)
 		int Streak = 0;                         // Golpe a tiempo: strikes on the beat in a row
 		std::vector<float> Rolling;             // the chute: seconds each log still rolls
 		int ChuteArrived = 0;
 		int ChainFelled = 0;
 		std::vector<Bot> Bots;
-		int BotFelled = 0, BotCarried = 0, BotPlanted = 0;
+		int BotFelled = 0, BotCarried = 0;
 		float Clock = 0.0f;
 	};
 

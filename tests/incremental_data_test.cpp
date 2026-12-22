@@ -108,30 +108,81 @@ int GBTest_incremental_data(int argc, char** argv)
 
 	// instrucciones 2026-12-18 section 4: the five hitos and their prices
 	Expect(content.Econ.Hitos.size() == 5, "five hitos");
-	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 160000, "hito 1 costs 160 K coins");
-	// the works in coins on one fixed curve, as in every incremental (the director 2026-12-21): each step about 3.3x the last, in the order
-	// they are played (economy.json _goalCurve; the hito is the step before the flume)
+	if (const Hito* h = content.FindHito("hito1")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 110000, "hito 1 costs 110 K coins (economia-progresion-v3.md 2.2)");
+	// the key purchases on one curve (economia-progresion-v3.md 2.2, economy.json keyCurve): about x2 each up to hito 1 and x2.5 to x3 after,
+	// with the ids of the later blocks reserved in their place; every goal, tool and hito of the game costs what its entry says, in its order.
+	// No gap is allowed (the x11 jump the high chute left is gone)
 	{
-		std::vector<std::pair<std::string, int>> curve;
-		for (const Goal& g : content.Econ.Goals)
-		{
-			if (g.Resource != "coin" || &g == &content.Econ.Goals.front()) continue;   // (the workbench, bought by hand with the first coins, opens the curve)
-			if (!g.Hito.empty())
-				if (const Hito* h = content.FindHito(g.Hito); h && h->Cost.count("coin")) curve.push_back({ h->Id, h->Cost.at("coin") });
-			curve.push_back({ g.Id, g.Amount });
-		}
-		// (the high chute of 48 K, between the water saw and hito 1, was removed 2026-12-22: one step of about 3.3^2 is allowed there until
-		// the v3 economy redraws the curve)
-		int gaps = 0;
+		const auto& curve = content.Econ.KeyCurve;
+		Expect(curve.size() >= 15 && !curve.empty() && curve.front().Id == "workbench", "the curve lists the key purchases from the workbench");
+		bool afterHito = false;
 		for (size_t i = 1; i < curve.size(); ++i)
 		{
-			const float ratio = static_cast<float>(curve[i].second) / static_cast<float>(curve[i - 1].second);
-			const bool gap = ratio > 3.1f * 3.1f && ratio < 3.7f * 3.7f && curve[i].first == "hito1";
-			gaps += gap;
-			Expect((ratio > 3.1f && ratio < 3.7f) || gap, curve[i].first + " costs about 3.3x " + curve[i - 1].first + " (" + std::to_string(curve[i].second) + " / " + std::to_string(curve[i - 1].second) + ")");
+			const double ratio = curve[i].Coin / curve[i - 1].Coin;
+			const bool ok = afterHito ? ratio >= 2.4 && ratio <= 3.1 : ratio >= 1.3 && ratio <= 3.05;
+			char buf[64];
+			std::snprintf(buf, sizeof buf, "%.2f", ratio);
+			Expect(ok, curve[i].Id + " costs x" + buf + " " + curve[i - 1].Id + (afterHito ? " (x2.5 to x3 after hito 1)" : " (about x2 up to hito 1)"));
+			if (curve[i].Id == "hito1") afterHito = true;
 		}
-		Expect(gaps <= 1, "at most one removed step in the curve");
-		Expect(curve.size() >= 5, "the curve has its steps");
+		std::printf("key curve:");
+		for (const Economy::CurveEntry& c : curve) std::printf(" %s %.0f%s", c.Id.c_str(), c.Coin, c.Reserved ? "*" : "");
+		std::printf("  (* reserved for a later block)\n");
+		// what the game asks: the goals in coins, the tools' coins, the hitos' coins
+		std::vector<std::pair<std::string, double>> asked;
+		for (const Goal& g : content.Econ.Goals) if (g.Resource == "coin") asked.push_back({ g.Id, g.Amount });
+		for (const Tool& tl : content.Hand.Tools) if (tl.CraftCost.count("coin")) asked.push_back({ tl.Id, tl.CraftCost.at("coin") });
+		for (const Hito& h : content.Econ.Hitos) if (h.Cost.count("coin") && !h.After.empty()) asked.push_back({ h.Id, h.Cost.at("coin") });
+		for (const auto& [id, coins] : asked)
+		{
+			const Economy::CurveEntry* entry = nullptr;
+			for (const Economy::CurveEntry& c : curve) if (c.Id == id) entry = &c;
+			Expect(entry && !entry->Reserved && std::fabs(entry->Coin - coins) < 0.5, id + " costs what its keyCurve entry says (" + std::to_string(static_cast<long long>(coins)) + ")");
+		}
+		// the goals are played in the curve's order (the sites stand in the goals' order)
+		size_t last = 0;
+		for (const Goal& g : content.Econ.Goals)
+			for (size_t i = 0; i < curve.size(); ++i)
+				if (curve[i].Id == g.Id) { Expect(i >= last, g.Id + " stands in the goals in the curve's order"); last = i; }
+		Expect(!content.Econ.FindGoal("log_chute_high"), "no high chute");
+	}
+	// the upgrade tree (economia-progresion-v3.md 4, the director 2026-12-22): 13 branches in his order, in three groups, 26 nodes; no pine nuts,
+	// no tool trees; the tools strike any material, the better one with its multiplier
+	{
+		const Hands& hd = content.Hand;
+		const std::vector<std::string> order{ "damage", "swing", "crit", "luck", "move", "carry", "load", "sale", "saleLuck", "botGather", "botFell", "botMove", "botLoad" };
+		std::vector<std::string> got;
+		for (const PerkBranch& b : hd.Branches) got.push_back(b.Id);
+		Expect(got == order, "the 13 branches in the director's order");
+		Expect(hd.PerkGroups == std::vector<std::string>{ "you", "trade", "bots" }, "three groups: you, trade, automatons");
+		Expect(hd.Perks.size() == 26, "26 nodes (" + std::to_string(hd.Perks.size()) + ")");
+		int levels = 0;
+		double total = 0.0;
+		for (const Perk& p : hd.Perks)
+		{
+			levels += p.Levels;
+			const double g = p.Growth > 0.0f ? p.Growth : hd.PerkCostGrowth;
+			for (int l = 0; l < p.Levels; ++l) total += std::round(p.Cost * std::pow(g, l));
+			Expect(p.Resource == "coin", p.Id + " is paid in coins");
+			Expect(p.Id.find("nut") == std::string::npos && !p.Effects.count("nut"), "no pine nuts: " + p.Id);
+		}
+		std::printf("tree: %zu branches, %zu nodes, %d levels, %.2f M coins in all\n", hd.Branches.size(), hd.Perks.size(), levels, total / 1e6);
+		Expect(levels == 313, "313 levels in all (" + std::to_string(levels) + ")");
+		Expect(total > 2.0e6 && total < 3.5e6, "the whole tree costs about 2.8 M coins");
+		for (const PerkBranch& b : hd.Branches)
+		{
+			int n = 0;
+			for (const Perk& p : hd.Perks) n += p.Branch == b.Id;
+			Expect(n >= 1, "branch " + b.Id + " has its nodes");
+		}
+		const Tool* axe = hd.FindTool("axe");
+		const Tool* pick = hd.FindTool("pick");
+		const Tool* big = hd.FindTool("crosscut_saw");
+		Expect(axe && std::fabs(axe->MultOn("wood") - 4.0f) < 1e-4f && std::fabs(axe->MultOn("stone") - 1.5f) < 1e-4f, "the axe: x4 on wood, x1.5 on stone");
+		Expect(pick && std::fabs(pick->MultOn("stone") - 5.0f) < 1e-4f && pick->CraftAt.empty(), "the pick: x5 on stone, defined but not made in this version (house F4)");
+		Expect(big && big->Role == "saw" && std::fabs(big->MultOn("wood") - 10.0f) < 1e-4f && !hd.FindTool("chainsaw"), "the chainsaw is the big two-man crosscut saw (x10 on wood)");
+		const NodeRule* pine = hd.FindNode("pine");
+		Expect(pine && pine->Plant && std::fabs(pine->RegrowSeconds - 60.0f) < 1e-4f, "the pine grows back alone in 60 s (decision 10)");
 	}
 	if (const Hito* h = content.FindHito("hito5")) Expect(h->Cost.count("coin") && h->Cost.at("coin") == 20000 && h->Cost.count("block") && h->Cost.at("block") == 30, "hito 5 costs 20000 coins and 30 blocks");
 

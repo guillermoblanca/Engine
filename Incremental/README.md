@@ -44,32 +44,28 @@ cmake --build build --config Release --target Incremental
 | Espacio | Saltar |
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
-| 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra mecánica, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier cosa, la mejor solo rinde más. La que acabas de fabricar pasa a ser la activa |
-| E | Usar lo que miras: cargar el tronco caído, plantar una semilla en el tocón, vender en la caja (lo que llevas, o lo primero de la lista de la caja: piedras, tablones cepillados, tablones), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila |
-| Tab | Mejoras: pestañas Leñador, Herramientas (Mano, Hacha, Sierra de mano, Sierra mecánica en fichas), Autómatas (tras la sierra de agua) y Suerte; cada árbol es un grafo; pasa el ratón por un nodo para ver lo que suma cada nivel (proporción y valor real) y clic para comprarlo. El árbol de una herramienta se abre al fabricarla |
+| 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra grande a dos manos, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier material, cada una con su multiplicador (`mult` en hands.json: el hacha x4 en madera y x1,5 en piedra). La que acabas de fabricar pasa a ser la activa, y el aviso del pino dice cuántos golpes daría la mejor que tienes |
+| E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila |
+| Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los generadores, tras el banco mejorado) |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 
-### El bucle (pasos 2 y 3: `propuesta-bucle-monedas.md` y `v2/plan-serreria-2026-12-19.md`)
+### El bucle (economía v3: `documentation/01_diseno/incremental_isla/v3/economia-progresion-v3.md`)
 
-1. Sube la cuesta a los arbolitos y tala un pino: 10 golpes a manos. Cae entero y deja su tronco en el suelo, una semilla y el tocón.
-2. Carga el tronco (E) y véndelo en la **caja del muelle**: 2 monedas. Con las monedas compras mejoras (Tab) desde el primer minuto.
-3. El banco de trabajo se compra con 12 monedas en su solar (ninguna obra se paga con troncos). En él cortas troncos a golpes: 3 tablones
-   por tronco a 2 monedas, el triple que el tronco.
-4. La pequeña serrería, pieza a pieza en la terraza, en el orden en que va la madera: banco de sierra (10 tablones, 2 por golpe), tobogán de
-   troncos (20: los troncos echados en su boca bajan solos a la pila), cepilladora (30: un tablón cepillado vale 4), sierra de agua (45:
-   sierra sola los troncos de la pila). El tobogán alto se quitó el 22-12-2026 (no aportaba nada): tras la sierra de agua llega el hito 1. El canal
-   es del bosque: llega tras el hito 1. La casa es solo la casa. Cada obra y cada herramienta dice en su aviso, y bajo la barra del objetivo, lo
-   que ganas con números («Tablones: 1 tronco -> 4 tablones (antes 3): +15 monedas por tronco»), calculado de los datos.
-5. El hacha (120 monedas y 15 tablones) llega tras el banco de sierra; la sierra de mano (sierra el tronco donde cae) tras el tobogán.
-6. Los pinos grandes del borde alto dan 2 troncos y aguantan 25 golpes a manos. Planta las semillas en los tocones: nada rebrota solo.
-7. Autómatas de madera (pestaña propia, tras la sierra de agua): leñadores, porteadores (al tobogán más cercano o a la pila) y plantadores,
-   con su hacha, engranajes y cesto. Uno de cada mueve unos 17 troncos en 10 minutos sin el jugador.
-8. Suerte: moneda en la corteza, golpe de fortuna (x5) y pino dorado (+25 monedas), cada uno con su porcentaje en la tarjeta.
+Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`): unas x2 cada una hasta el hito 1 y x2,5 a x3 después.
 
-En las zonas abiertas al principio solo se golpea madera: la arcilla y los minerales vuelven con su zona.
-
-El hito 1 y el bosque aún no están (no hay forma de comprar un hito): con la serrería completa el bucle de esta versión acaba, y el HUD lo dice.
+1. Golpea la roca junto a la caja (6 golpes a manos) y vende las piedras en la **caja del muelle**: 3 monedas cada una. Desde el primer
+   minuto compras mejoras (Tab).
+2. El banco de trabajo (40 monedas) corta troncos en tablones; el hacha (120) se hace en él al momento: un pino en 2 golpes en vez de 8.
+3. Sube al pinar y tala: el pino da 2 troncos (5 monedas cada uno) y, si el golpe le sobra de largo, hasta 2 más. El tocón rebrota solo:
+   el pino vuelve a estar en pie 60 s después de recoger sus troncos.
+4. La pequeña serrería, en orden: tobogán de troncos (350), banco mejorado (2.500: 4 tablones por tronco; abre la sierra de mano, 5.000, y
+   los autómatas), cepilladora (15.000: tablón cepillado a 30), sierra de agua (30.000: sierra sola la pila). Después, el hito 1 (110.000)
+   abre el bosque, y su canal de troncos (300.000) la sierra grande a dos manos (800.000, x10 en madera).
+5. La tala en cadena (un pino que cae puede tumbar al de al lado) y el golpe a tiempo son mecánicas base, sin mejoras.
+6. Suerte: golpe de fortuna (x5), pino o carga de piedra dorada (paga x10) y, en la venta, unidades que pagan x2 o x10.
+7. Los nodos de nivel II del árbol se abren hoy con el hito 1 (en el diseño, con la fase F2 de la casa, que aún no existe); los de los
+   oficios de autómatas guardan su efecto y dicen «(llega con los oficios)».
 
 Opciones:
 
@@ -81,7 +77,7 @@ Opciones:
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
-| `--state=felling\|sawing\|bench\|panel\|graph\|lumberjack\|tools\|sawtab\|chainsawtab\|botstab\|lucktab\|chute\|mill` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados; los bancos hechos; cada pestaña de mejoras; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
+| `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume` | Empieza en un estado del bucle, para las capturas: pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--mute` | Sin sonido |
 | `--element=id[,id...]` | Solo esos elementos, en fila en el punto `showroom` de `island.json` (el bosque llano), con la cámara encuadrándolos y sin HUD (captura de validación) |
 | `--view=yawGrados,pitchGrados` | Con `--element`, desde qué lado se mira (35,-16 por defecto) |
