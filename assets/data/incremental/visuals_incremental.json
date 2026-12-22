@@ -1351,7 +1351,7 @@
           {"name": "Post Front", "shape": "box", "pos": [4.6, 1.1, 2.8], "size": [0.22, 2.2, 0.22], "material": "inc_pine_bark", "count": 2, "layout": "row", "spacing": 2.6},
           {"name": "Roof", "shape": "box", "pos": [4.6, 2.55, 0.0], "rot": [-4, 0, 0], "size": [3.2, 0.1, 6.2], "material": "inc_wood"},
           {"name": "Back Boards", "shape": "box", "pos": [4.6, 1.2, -2.95], "size": [3.0, 2.4, 0.1], "material": "inc_wood"},
-          {"name": "Floor", "shape": "box", "pos": [4.6, 0.015, 0.0], "size": [3.0, 0.03, 5.8], "material": "inc_wood"},
+          {"name": "Floor", "shape": "box", "pos": [4.22, 0.015, 0.0], "size": [3.56, 0.03, 5.8], "material": "inc_wood"},
           {"name": "Vane Pole", "shape": "cylinder", "pos": [1.1, 4.3, 0.0], "size": [0.05, 1.0, 0.05], "material": "inc_pine_bark", "sides": 6},
           {"name": "Vane Arrow", "shape": "box", "pos": [1.1, 5.2, 0.0], "size": [0.7, 0.05, 0.12], "material": "inc_pine_bark"}
         ]

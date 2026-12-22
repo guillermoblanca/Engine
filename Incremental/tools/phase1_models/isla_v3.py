@@ -328,7 +328,7 @@ MODELS = {
         P("Post Front", "box", "inc_pine_bark", (4.6, 1.1, 2.8), (0.22, 2.2, 0.22), count=2, layout="row", spacing=2.6),
         P("Roof", "box", "inc_wood", (4.6, 2.55, 0.0), (3.2, 0.1, 6.2), (-4, 0, 0)),
         P("Back Boards", "box", "inc_wood", (4.6, 1.2, -2.95), (3.0, 2.4, 0.1)),
-        P("Floor", "box", "inc_wood", (4.6, 0.015, 0.0), (3.0, 0.03, 5.8)),   # a board floor of its own (the lead, 2026-12-22): walked over, no collider
+        P("Floor", "box", "inc_wood", (4.22, 0.015, 0.0), (3.56, 0.03, 5.8)),   # a board floor of its own (the lead, 2026-12-22): walked over, no collider; from the house's east wall (x 2.44, its face 2.5) to the plot's edge (6.0, by the outer posts): no strip of meadow between them
         P("Vane Pole", "cylinder", "inc_pine_bark", (HB + 2.6, 4.3, 0.0), (0.05, 1.0, 0.05), sides=6),
         P("Vane Arrow", "box", "inc_pine_bark", (HB + 2.6, 5.2, 0.0), (0.7, 0.05, 0.12)),
     ]),

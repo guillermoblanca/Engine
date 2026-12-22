@@ -2,7 +2,8 @@
 //   - the ground's layers are a partition (they sum to 1) and the meadow is shared between straw (Dry) and green (Grass): both are there,
 //     the straw the larger share (a mediterranean summer);
 //   - the 3D grass (IslandGrass.h): no blade on a path, the sand, the rock, under the sea, in the stream's channel, on a slope steeper than
-//     its limit, nor inside the footprint of a building of the layout (the house's plot); blades on the meadow; each quality has more blades
+//     its limit, nor inside the footprint of a building of the layout (the house's plot in every phase, the bed and the furniture), nor
+//     through a floor of its own on the ground (the shed's boards, which meet the house's east wall); blades on the meadow; each quality has more blades
 //     than the one below and off has none; a quality round trip gives the same field (deterministic);
 //   - the crisp meadow maps (TerrainLayerTextures::LookSet::CrispMeadow) keep the standard mean colours and are deterministic.
 //
@@ -12,9 +13,11 @@
 #include "IslandGrass.h"
 #include "IslandShape.h"
 #include "GB/Renderer/TerrainLayerTextures.h"
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -111,6 +114,71 @@ int GBTest_incremental_grass(int argc, char** argv)
 		Expect(underSea == 0, "no blade under the sea");
 		Expect(steep == 0, "no blade on a slope steeper than the grass's limit");
 		Expect(inPlot == 0, "no blade inside the house's plot");
+		// the house's plot in every phase, the bed and the furniture, turned by their yaw and a hand wider; and every floor of its own on the
+		// ground (the house's tiles are inside its plot; the shed's boards, the station's, the works' and the flume's), 0.2 m wider: no blade
+		// through a floor (int_casa_taller.png, 22-12: a strip of meadow between the house's east wall and the shed's boards)
+		{
+			nlohmann::json elements, visuals;
+			std::ifstream(dir + "/elements.json") >> elements;
+			std::ifstream(dir + "/visuals_incremental.json") >> visuals;
+			const nlohmann::json& models = visuals["visuals"]["models"];
+			struct Rect { std::string What; glm::vec2 Centre, Frame, Half; float Yaw = 0.0f, Scale = 1.0f; };
+			std::vector<Rect> rects;
+			for (const Placement& p : placements)
+			{
+				const auto it = content.Elements.find(p.Element);
+				if (it == content.Elements.end()) continue;
+				const bool house = p.Element.rfind("house_f", 0) == 0 || p.Element.rfind("furn_", 0) == 0 || p.Element == "bed";
+				if (house) rects.push_back({ p.Element + " plot", { p.X, p.Z }, { 0.0f, 0.0f }, 0.5f * it->second.Footprint + glm::vec2(0.2f), p.Yaw, p.Scale });
+				if (!elements["elements"].contains(p.Element)) continue;
+				for (const nlohmann::json& part : elements["elements"][p.Element]["parts"])
+				{
+					const std::string model = part.value("model", "");
+					if (!models.contains(model)) continue;
+					const glm::vec3 off = part.contains("pos") ? glm::vec3(part["pos"][0], part["pos"][1], part["pos"][2]) : glm::vec3(0.0f);
+					for (const nlohmann::json& q : models[model].value("parts", nlohmann::json::array()))
+					{
+						const std::string name = q.value("name", "");
+						if (name.rfind("Floor", 0) != 0 || q.value("shape", "") != "box" || !q.contains("pos") || !q.contains("size")) continue;
+						const float top = off.y + static_cast<float>(q["pos"][1]) + 0.5f * static_cast<float>(q["size"][1]);
+						if (top > 0.4f) continue;   // (a raised deck: the pier's over the sea)
+						rects.push_back({ p.Element + " " + model + " " + name, { p.X, p.Z },
+							{ off.x + static_cast<float>(q["pos"][0]), off.z + static_cast<float>(q["pos"][2]) },
+							0.5f * glm::vec2(q["size"][0], q["size"][2]) + glm::vec2(0.2f), p.Yaw, p.Scale });
+					}
+				}
+			}
+			int floors = 0, through = 0;
+			for (const Rect& r : rects)
+			{
+				floors += r.What.find("plot") == std::string::npos;
+				const float yaw = glm::radians(r.Yaw);
+				const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };
+				int n = 0;
+				for (const GB::GrassBlade& b : field.GetBlades())
+				{
+					const glm::vec2 d = glm::vec2(b.PositionYaw.x, b.PositionYaw.z) - r.Centre;
+					if (glm::dot(d, d) > 400.0f) continue;
+					const glm::vec2 local = glm::vec2(glm::dot(d, ax), glm::dot(d, az)) / r.Scale - r.Frame;
+					if (std::abs(local.x) < r.Half.x && std::abs(local.y) < r.Half.y) ++n;
+				}
+				if (n > 0) std::printf("  %d blades in %s\n", n, r.What.c_str());
+				through += n;
+			}
+			std::printf("  blades in the house's plots, the furniture and %d floors of their own: %d\n", floors, through);
+			Expect(floors >= 4 && through == 0, "no blade in the house's plot in any phase, under the furniture or through a floor of its own");
+
+			// the shed's boards meet the house's east wall (its collider's outer face): no strip of ground between them
+			nlohmann::json colliders;
+			std::ifstream(dir + "/colliders.json") >> colliders;
+			float wallFace = -1e9f, shedWest = 1e9f;
+			for (const nlohmann::json& c : colliders["elements"]["house_f2"])
+				if (c.contains("box")) wallFace = std::max(wallFace, static_cast<float>(c["box"][0]) + 0.5f * static_cast<float>(c["box"][2]));
+			for (const nlohmann::json& q : models["inc_house_annex"]["parts"])
+				if (q.value("name", "") == "Floor") shedWest = static_cast<float>(q["pos"][0]) - 0.5f * static_cast<float>(q["size"][0]);
+			std::printf("  the house's east wall at x %.2f, the shed's boards from x %.2f\n", wallFace, shedWest);
+			Expect(shedWest <= wallFace + 0.01f, "the shed's floor reaches the house's east wall");
+		}
 		// the stream's channel
 		int inStream = 0;
 		for (const GB::GrassBlade& b : field.GetBlades())

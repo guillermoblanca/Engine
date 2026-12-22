@@ -101,10 +101,11 @@ namespace GB::Incremental
 						if (dx * dx + dz * dz <= r * r) mark(p.X + dx, p.Z + dz);
 				continue;
 			}
-			// the footprint, turned by the yaw like StandHeight, a hand wider
+			// the footprint, turned by the yaw like StandHeight, wider by a blade's reach: the whole plot of the house in every phase (its own
+			// floors, the shed's boards, the furniture are all inside it), and no blade at the edge of a floor leans over its boards
 			const float yaw = glm::radians(p.Yaw);
 			const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };
-			const glm::vec2 half = 0.5f * p.Scale * e.Footprint + glm::vec2(0.15f);
+			const glm::vec2 half = 0.5f * p.Scale * e.Footprint + glm::vec2(kFootprintReach);
 			for (float v = -half.y; v <= half.y; v += m_Cell * 0.5f)
 				for (float u = -half.x; u <= half.x; u += m_Cell * 0.5f)
 				{

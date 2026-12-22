@@ -20,6 +20,9 @@ namespace GB::Incremental
 	const char* GrassQualityName(GrassQuality quality);         // the same words
 	GrassQuality NextGrassQuality(GrassQuality quality);        // medium -> high -> off -> low -> medium
 
+	// How far past a footprint no blade grows (m): a blade's lean at its tallest, so none crosses a floor's edge.
+	inline constexpr float kFootprintReach = 0.3f;
+
 	// Where grass may grow, 0..1, at a world point: the meadow's weight (Dry + Grass) away from the footprints, the water and the stream.
 	// Built once from the island and the placements (layout and features); the footprints are a mask of 0.25 m cells.
 	class IslandGrassGround
