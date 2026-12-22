@@ -18,7 +18,7 @@ import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hmap
 
-ON_PILES = {"dock", "pier", "boat", "log_chute", "log_chute_high"}   # as the test's onPosts (the lighthouse ruin now stands on its ledge)
+ON_PILES = {"dock", "pier", "boat", "log_chute", "plank_chute", "stone_chute", "mine_chute"}   # as the test's onPosts (the lighthouse ruin now stands on its ledge)
 PLANTS = {"pine", "pine_big", "pine_young", "pine_sprout", "pine_stump", "shrub", "cypress", "olive"}
 # machines meant to straddle a channel: the water saw's wheel stands in the stream bed, its frame on both banks
 STRADDLES = {"water_saw"}

@@ -101,6 +101,13 @@ namespace GB::Incremental
 		return nullptr;
 	}
 
+	float IslandDesc::WidestPath() const
+	{
+		float w = PathWidth;
+		for (const Path& p : Paths) w = std::max(w, WidthOf(p));
+		return w;
+	}
+
 	int Economy::RepeatCost(int base, int n) const
 	{
 		if (n < 1) n = 1;
@@ -201,6 +208,7 @@ namespace GB::Incremental
 			{
 				Path path;
 				path.Id = pj.value("id", "");
+				path.Width = pj.value("width", 0.0f);
 				for (const Json& pt : pj.value("points", Json::array()))
 					if (pt.is_array() && pt.size() == 3) path.Points.push_back({ { pt[0].get<float>(), pt[1].get<float>() }, pt[2].get<float>() });
 				is.Paths.push_back(std::move(path));
@@ -212,6 +220,9 @@ namespace GB::Incremental
 				for (const Json& pt : st->value("points", Json::array()))
 					if (pt.is_array() && pt.size() == 2) is.Stream.push_back({ pt[0].get<float>(), pt[1].get<float>() });
 			}
+			if (const auto fl = j.find("flume"); fl != j.end() && fl->is_object())
+				for (const Json& pt : fl->value("line", Json::array()))
+					if (pt.is_array() && pt.size() == 2) is.FlumeLine.push_back({ pt[0].get<float>(), pt[1].get<float>() });
 			auto features = [&](const char* key, std::vector<Feature>& out)
 			{
 				for (const Json& f : j.value(key, Json::array()))
@@ -367,6 +378,7 @@ namespace GB::Incremental
 					for (const Json& pt : fj->value("line", Json::array()))
 						if (pt.is_array() && pt.size() == 2) h.Flume.Line.push_back({ pt[0].get<float>(), pt[1].get<float>() });
 				}
+				if (!Island.FlumeLine.empty()) h.Flume.Line = Island.FlumeLine;   // (island.json owns the geography)
 				for (const Json& t : j.value("tools", Json::array()))
 				{
 					Tool tool;
@@ -502,7 +514,7 @@ namespace GB::Incremental
 				el.Obstacle = e.value("obstacle", 0.0f);
 				el.Big = e.value("big", false);
 				el.SitsLow = e.value("sitsLow", false);
-				el.Retired = e.value("retired", false);
+				el.Site = e.value("site", false);
 				for (const Json& p : e.value("parts", Json::array()))
 				{
 					ElementPart part;
@@ -557,7 +569,10 @@ namespace GB::Incremental
 			if (z.Height < is.SeaLevel || z.Height2 < is.SeaLevel) return "island.json: zone " + z.Id + " lies under the sea";
 		}
 		for (const Path& path : is.Paths)
+		{
 			if (path.Id.empty() || path.Points.size() < 2) return "island.json: path '" + path.Id + "' needs an id and two points";
+			if (path.Width < 0.0f) return "island.json: path " + path.Id + " has a negative width";
+		}
 		if (is.Paths.empty()) return "island.json: no paths (the climb)";
 
 		std::set<std::string> ages;
@@ -627,7 +642,7 @@ namespace GB::Incremental
 			static const std::set<std::string> kinds{ "node", "station", "machine", "building", "pile", "tool", "prop" };
 			if (!kinds.count(e.Kind)) return "elements.json: " + id + " has an unknown kind '" + e.Kind + "'";
 			if (e.Footprint.x <= 0.0f || e.Footprint.y <= 0.0f || e.Height <= 0.0f) return "elements.json: " + id + " needs a positive footprint and height (rule 5)";
-			if (e.Parts.empty() && !e.Retired) return "elements.json: " + id + " has no parts";
+			if (e.Parts.empty()) return "elements.json: " + id + " has no parts";
 			for (const ElementPart& p : e.Parts)
 			{
 				if (p.Model.empty()) return "elements.json: " + id + " has a part without model";
@@ -910,11 +925,10 @@ namespace GB::Incremental
 						}
 					return d;
 				};
-				const float clear = 0.5f * content.Island.PathWidth + r + 0.4f;
 				float flattest = 1e9f;
 				for (const glm::vec2 o : spots)
 				{
-					if (pathDistance(p.At + dir * o.y + side * o.x) < clear) continue;
+					if (pathDistance(p.At + dir * o.y + side * o.x) < 0.0f) continue;
 					const glm::vec2 w = PlanToWorld(p.At + dir * o.y + side * o.x);
 					const float h = ground(w.x, w.y);
 					float drop = 0.0f;

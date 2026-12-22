@@ -26,10 +26,10 @@ def part(model, pos=(0, 0, 0), rot=(0, 0, 0), motion=None, fill=None):
     if motion: d["motion"] = motion
     return d
 
-def E(kind, footprint, height, parts, obstacle=0.0, big=False, note="", sits_low=False, retired=False):
+def E(kind, footprint, height, parts, obstacle=0.0, big=False, note="", sits_low=False, site=False):
     d = {"kind": kind, "footprint": footprint, "height": height}
-    # taken out of the game but still placed by layout.json: the game skips its placements (Elements.h Retired)
-    if retired: d["retired"] = True
+    # a work of the map v3 whose goal is not in economy.json yet: the game draws only its stakes until a goal builds it (Elements.h Site)
+    if site: d["site"] = True
     if obstacle: d["obstacle"] = obstacle
     if big: d["big"] = True
     # rocks and heaps: the game stands them on the lowest ground under the footprint, sunk into a slope (Elements.h StandHeight)

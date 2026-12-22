@@ -46,6 +46,7 @@ namespace GB::Incremental
 	{
 		std::string Id;
 		std::vector<PathPoint> Points;
+		float Width = 0.0f;   // metres (map v3: the main paths 3.5-4, the branches 2.5-3); 0 = the island's pathWidth
 		float Length() const;
 	};
 
@@ -82,11 +83,16 @@ namespace GB::Incremental
 		float PathWidth = 3.0f, PathShoulder = 2.5f, MaxGrade = 0.2f;
 		std::vector<glm::vec2> Stream;
 		float StreamWidth = 1.6f, StreamDepth = 0.7f;
+		// the log flume's line (plan points from its mouth's spout along the stream to the water saw): geography, so the island owns it; when
+		// set it replaces hands.json flume.line
+		std::vector<glm::vec2> FlumeLine;
 		std::vector<Feature> Caves, Passes;
 		float SpawnX = 0.0f, SpawnY = 0.0f, SpawnYaw = 0.0f;   // plan; yaw in degrees, 0 = looking up the island (+y)
 		glm::vec2 Showroom{ 0.0f };   // a flat plan point where --element lines its elements up
 
 		const Zone* FindZone(const std::string& id) const;
+		float WidthOf(const Path& path) const { return path.Width > 0.0f ? path.Width : PathWidth; }
+		float WidestPath() const;
 	};
 
 	inline glm::vec2 PlanToWorld(glm::vec2 p) { return { p.x, -p.y }; }

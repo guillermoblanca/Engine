@@ -1,5 +1,6 @@
 #include "IslandShape.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <queue>
 
@@ -106,7 +107,8 @@ namespace GB::Incremental
 				float d = 1e9f, t = 0.0f;
 				for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t));
 				const float half = desc.StreamWidth * 0.5f;
-				h -= desc.StreamDepth * Smooth(half + 0.9f, half * 0.4f, d);
+				// a path crosses it on a ford level with the path (map v3: the bridge of the vega)
+				h -= desc.StreamDepth * Smooth(half + 0.9f, half * 0.4f, d) * (1.0f - path);
 			}
 
 			// the coast: beaches where a zone says so, cliffs elsewhere
@@ -151,25 +153,48 @@ namespace GB::Incremental
 
 	float PathInfluence(const IslandDesc& desc, glm::vec2 p, float* height)
 	{
-		float best = 0.0f, bestH = 0.0f, bestD = 1e9f;
-		const float half = desc.PathWidth * 0.5f;
+		// the nearest path's edge claims the point (map v3: each path has its own width, so the metres past its edge are compared, not to its
+		// line); where two paths meet, the heights of the ones whose edges lie within a metre of the nearest are blended, so a junction of a
+		// wide path and a narrow one has no step. Within one path the nearest segment wins (a zigzag's legs keep their own heights)
 		// at a hito's pass the path goes through a gorge: no shoulder, so the shelves' cliffs stand on both sides of the rubble and the only
 		// way on is through it (incremental_data walks the island to check that the closed zones stay closed)
 		float shoulder = desc.PathShoulder;
 		for (const Feature& pass : desc.Passes) shoulder = std::min(shoulder, desc.PathShoulder * Smooth(3.0f, 9.0f, glm::length(p - pass.At)));
 		shoulder = std::max(shoulder, 0.25f);
+		constexpr size_t kMost = 64;   // paths blended (more are still claimed, unblended)
+		constexpr float kBlend = 1.0f;
+		std::array<float, kMost> pathD{}, pathH{};
+		size_t count = 0;
+		float bestD = 1e9f, bestH = 0.0f;
 		for (const Path& path : desc.Paths)
+		{
+			const float half = desc.WidthOf(path) * 0.5f;
+			float d = 1e9f, h = 0.0f;
 			for (size_t i = 1; i < path.Points.size(); ++i)
 			{
 				float t = 0.0f;
-				const float d = SegmentDistance(p, path.Points[i - 1].At, path.Points[i].At, t);
-				if (d >= bestD) continue;
-				bestD = d;
-				best = d <= half ? 1.0f : Smooth(half + shoulder, half, d);
-				bestH = path.Points[i - 1].Height + (path.Points[i].Height - path.Points[i - 1].Height) * t;
+				const float di = SegmentDistance(p, path.Points[i - 1].At, path.Points[i].At, t) - half;
+				if (di >= d) continue;
+				d = di;
+				h = path.Points[i - 1].Height + (path.Points[i].Height - path.Points[i - 1].Height) * t;
 			}
-		if (height) *height = bestH;
-		return best;
+			if (d < bestD) { bestD = d; bestH = h; }
+			if (count < kMost) { pathD[count] = d; pathH[count] = h; ++count; }
+		}
+		if (bestD >= shoulder + kBlend)
+		{
+			if (height) *height = bestH;
+			return 0.0f;
+		}
+		float sumW = 0.0f, sumH = 0.0f;
+		for (size_t k = 0; k < count; ++k)
+		{
+			const float w = pathD[k] <= bestD ? 1.0f : Smooth(bestD + kBlend, bestD, pathD[k]);
+			sumW += w;
+			sumH += w * pathH[k];
+		}
+		if (height) *height = sumW > 0.0f ? sumH / sumW : bestH;
+		return bestD <= 0.0f ? 1.0f : Smooth(shoulder, 0.0f, bestD);
 	}
 
 	float IslandHeight(const IslandDesc& desc, float x, float z)

@@ -47,7 +47,10 @@ namespace GB::Incremental
 		float Obstacle = 0.0f;            // radius the player cannot walk through (0 = walkable)
 		bool Big = false;                 // a big machine or building: 40 primitives instead of 24 (rule 1)
 		bool SitsLow = false;             // a rock or a heap: stands on the lowest ground under its footprint, sunk into a slope (StandHeight)
-		bool Retired = false;             // taken out of the game but still placed by layout.json: the game skips its placements
+		// a building or work of the map v3 whose goal is not in economy.json yet (the house's phases, the bed, the automatons' station, the
+		// chutes T2-T4, the sawmill's stall, the garden beds): while no goal builds it the game draws only its stakes (a site); once a goal
+		// unlocks it, the goal's site takes it over
+		bool Site = false;
 		std::vector<ElementPart> Parts;
 		bool Moves() const;
 	};

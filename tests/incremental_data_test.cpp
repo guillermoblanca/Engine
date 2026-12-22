@@ -1,6 +1,7 @@
 // La isla que se hace sola (branch `incremental`): the content of assets/data/incremental loads and keeps its rules (GDD sections 4-6 and 11),
-// the economy formulas give the GDD's numbers, the island of level design v2 is a climb that keeps its promises (the paths at most 20 %
-// steep measured on the ground, the cave and the pine crowns seen from the sand, the far coast hidden from it, the first loaded trip short),
+// the economy formulas give the GDD's numbers, the island of the map v3 is a climb that keeps its promises (the paths at most 20 %
+// steep measured on the ground, the pine crowns seen from the sand, the far coast hidden from it, the first loaded trip short, the zones
+// opened one by one by the hitos),
 // and the visuals stay inside the budgets of diseno-elementos.md 1 per element (at most 24 primitives, 40 for a big machine or building,
 // 6 materials, 20000 triangles, only the palette's colours; a Blender model (shape "model", a .glb of assets/models/incremental made by
 // Incremental/tools/blender) counts as one primitive, its triangles read from the file, its materials named by inc_ ids), every machine
@@ -195,7 +196,7 @@ int GBTest_incremental_data(int argc, char** argv)
 	Expect(std::fabs(ec.PrestigeMultiplier(64000.0) - 3.0f) < 1e-4f, "64000 coins: 1 + 0.25 * 8 = 3");
 	Expect(std::fabs(ec.OfflineMaxHours - 8.0f) < 1e-5f && std::fabs(ec.OfflineRate - 0.6f) < 1e-5f, "offline: 8 h at 60 %");
 
-	// the island, level design v2: a climb. The heights of the profile (isla-v2-perfil.png) stand where the zones are
+	// the island, map v3: a climb. The heights of the profile (mapa-v3-perfil.png) stand where the zones are
 	const IslandDesc& is = content.Island;
 	const float sea = is.SeaLevel;
 	auto groundAt = [&](glm::vec2 plan) { const glm::vec2 w = PlanToWorld(plan); return IslandHeight(is, w.x, w.y); };
@@ -205,11 +206,11 @@ int GBTest_incremental_data(int argc, char** argv)
 		Expect(z != nullptr, std::string("zone ") + id + " exists");
 		return z ? groundAt(z->Center) : 0.0f;
 	};
-	const float cala = zoneHeight("cala"), arbolitos = zoneHeight("arbolitos"), bosque = zoneHeight("bosque"), alta = zoneHeight("alta"),
-		cumbre = zoneHeight("cuspide");
-	std::printf("profile: cove %.1f, small pines %.1f, forest %.1f, upland %.1f, top %.1f m\n", cala, arbolitos, bosque, alta, cumbre);
-	Expect(cala < 2.0f && arbolitos > 6.5f && arbolitos < 9.5f && bosque > 9.0f && bosque < 11.5f && alta > 11.0f && alta < 13.5f && cumbre > 15.0f,
-		"the profile climbs: cove 0-2, small pines 7-9, forest 9-11, upland 11-13, top 16 m");
+	const float cala = zoneHeight("cala"), casa = zoneHeight("casa"), serreria = zoneHeight("serreria"), pinar = zoneHeight("pinar"), bosque = zoneHeight("bosque"),
+		monte = zoneHeight("monte");
+	std::printf("profile: cove %.1f, house %.1f, sawmill %.1f, pines %.1f, forest %.1f, monte %.1f m\n", cala, casa, serreria, pinar, bosque, monte);
+	Expect(cala < 2.0f && casa > 2.5f && casa < 3.5f && serreria > 8.5f && serreria < 9.5f && pinar > 11.5f && pinar < 13.5f && bosque > 13.5f && bosque < 15.5f && monte > 20.0f,
+		"the profile climbs: cove 0-2, house 3, sawmill 9, pines 12-13, forest 14-15, monte over 20 m");
 	for (const Zone& z : is.Zones)
 		Expect(std::fabs(groundAt(z.Center) - z.HeightAt(z.Center)) < 1.2f || PathInfluence(is, z.Center) > 0.0f,
 			"zone " + z.Id + " stands at its height (" + std::to_string(groundAt(z.Center)) + " m against " + std::to_string(z.HeightAt(z.Center)) + ")");
@@ -240,6 +241,13 @@ int GBTest_incremental_data(int argc, char** argv)
 		// built on posts or piles: the dock and the pier stand in the water on their piles, the chutes' mouths on their trestles (the
 		// trestles reach the ground: AddChuteLine), the lighthouse ruin on its rocks; the water saw straddles its stream, its wheel in the bed
 		const std::set<std::string> onPosts{ "dock", "pier", "boat", "log_chute", "water_saw" };
+		// a work of the map v3 no goal builds yet (Element::Site): the game draws only its stakes, measured below with the goals' sites
+		auto unbuiltSite = [&](const Element& e)
+		{
+			if (!e.Site) return false;
+			for (const Goal& g : content.Econ.Goals) if (g.Unlocks == e.Id || g.Replaces == e.Id) return false;
+			return true;
+		};
 		const std::set<std::string> plants{ "pine", "pine_big", "pine_young", "pine_sprout", "pine_stump", "shrub", "cypress", "olive" };
 		const std::set<std::string> natural{ "rock", "stone_rock", "rock_mound", "cliff", "cave_mouth", "rubble_pass", "clay_pit" };
 		std::vector<Placement> all = content.Layout;
@@ -250,7 +258,7 @@ int GBTest_incremental_data(int argc, char** argv)
 		for (const Placement& p : all)
 		{
 			const Element* e = content.FindElement(p.Element);
-			if (!e || e->Retired || onPosts.count(p.Element)) continue;   // (a retired element is not drawn)
+			if (!e || onPosts.count(p.Element) || unbuiltSite(*e)) continue;
 			// the game draws the nodes at their scale and the piles, stalls and goal sites at 1 (IncrementalApp BuildElements, UpdateSceneObjects)
 			bool unit = p.Element == "log_pile" || p.Element == "plank_pile" || p.Element == content.Econ.SaleElement;
 			for (const Goal& g : content.Econ.Goals) unit |= g.Unlocks == p.Element || g.Replaces == p.Element;
@@ -293,7 +301,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			for (const Goal& g : content.Econ.Goals) if (g.Unlocks == p.Element && g.Replaces.empty() && !g.Placed) goal = &g;
 			const Element* e = content.FindElement(p.Element);
 			const Element* marker = content.FindElement("pile_marker");
-			if (!goal || !e || !marker || onPosts.count(p.Element)) continue;
+			if ((!goal && !(e && unbuiltSite(*e))) || !e || !marker || onPosts.count(p.Element)) continue;
 			const float half = 0.5f * marker->Footprint.x * std::max(e->Footprint.x, e->Footprint.y) / 2.4f, base = realAt({ p.X, p.Z });
 			const float yaw = glm::radians(p.Yaw);
 			const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) };
@@ -371,7 +379,7 @@ int GBTest_incremental_data(int argc, char** argv)
 			std::to_string(100.0f * worst) + " % at " + std::to_string(worstAt) + " m)");
 	}
 
-	// what the sand promises: from the spawn at eye height the closed cave and pine crowns are in sight; the far coast and the lighthouse are not
+	// what the sand promises: from the spawn at eye height the pine crowns up the island are in sight; the far coast and the lighthouse are not
 	auto inSight = [&](glm::vec2 from, float fromH, glm::vec2 to, float toH)
 	{
 		const int steps = static_cast<int>(glm::length(to - from) / 0.5f);
@@ -387,16 +395,17 @@ int GBTest_incremental_data(int argc, char** argv)
 		if (c.Id == "cueva_silex") Expect(inSight(spawn, eye, c.At, groundAt(c.At) + 1.2f), "the closed cave of the slope is seen from the sand");
 	int crowns = 0;
 	for (const Placement& p : content.Layout)
-		if (p.Zone == "arbolitos" && p.Element == "pine" && inSight(spawn, eye, WorldToPlan(p.X, p.Z), IslandHeight(is, p.X, p.Z) + 4.8f * p.Scale)) ++crowns;
-	std::printf("pine crowns of the small pines seen from the sand: %d\n", crowns);
+		if (p.Zone == "pinar" && p.Element == "pine" && inSight(spawn, eye, WorldToPlan(p.X, p.Z), IslandHeight(is, p.X, p.Z) + 4.8f * p.Scale)) ++crowns;
+	std::printf("pine crowns of the pines seen from the sand: %d\n", crowns);
 	Expect(crowns >= 3, "pine crowns are seen from the sand (" + std::to_string(crowns) + ")");
-	if (const Zone* far = is.FindZone("otra_costa")) Expect(!inSight(spawn, eye, far->Center, groundAt(far->Center) + 1.7f), "the far coast is hidden from the sand");
+	if (const Zone* far = is.FindZone("costa")) Expect(!inSight(spawn, eye, far->Center, groundAt(far->Center) + 1.7f), "the far coast is hidden from the sand");
 	if (const Zone* rocks = is.FindZone("faro")) Expect(!inSight(spawn, eye, rocks->Center, groundAt(rocks->Center) + 6.0f), "the lighthouse rocks are hidden from the sand");
 
-	// the first loaded trip: down the climb from where the small pines start to the workbench, about 35 m (11 s carrying at 3.2 m/s)
+	// the first loaded trip: down the path from where the pines start to the workbench in the sawmill (map v3 7: 25-30 m from the pines'
+	// south edge, about 17 s; the pines stand over the sawmill so T1 rolls down)
 	{
 		const Path* climb = is.Paths.empty() ? nullptr : &is.Paths.front();
-		for (const Path& p : is.Paths) if (p.Id == "pinar") climb = &p;   // the ramp to the first forest (plan-bucle-base B)
+		for (const Path& p : is.Paths) if (p.Id == "serreria_pinar") climb = &p;   // the sawmill's path up to the pines
 		const Zone* shelf = is.FindZone("pinar");
 		glm::vec2 bench{ 0.0f };
 		for (const Placement& p : content.Layout) if (p.Element == "workbench") bench = WorldToPlan(p.X, p.Z);
@@ -439,7 +448,7 @@ int GBTest_incremental_data(int argc, char** argv)
 						if (d < nearest) { nearest = d; where = path.Id; }
 					}
 			std::printf("chute %s -> %s: %.1f m from the nearest path (%s)\n", from.c_str(), to.c_str(), nearest, where.c_str());
-			Expect(nearest > is.PathWidth, "the chute " + from + " keeps off the paths (" + std::to_string(nearest) + " m from " + where + ")");
+			Expect(nearest > is.WidestPath(), "the chute " + from + " keeps off the paths (" + std::to_string(nearest) + " m from " + where + ")");
 		}
 	}
 
@@ -447,7 +456,7 @@ int GBTest_incremental_data(int argc, char** argv)
 	const GB::LakeBody body = BuildSea(is, ground);
 	Expect(body.Present && body.Sea, "the sea is a sea body");
 	Expect(!body.Covers(PlanToWorld(spawn)), "the sea does not cover the spawn");
-	Expect(body.Covers(PlanToWorld({ 0.0f, -50.0f })), "the sea covers the water off the cove");
+	Expect(body.Covers(PlanToWorld({ 0.0f, -15.0f })), "the sea covers the water off the cove");
 	if (const Zone* z = is.FindZone("bosque")) Expect(!body.Covers(PlanToWorld(z->Center)), "the sea does not cover the forest");
 
 	// the hitos open the island one by one: walking from the spawn as the player does (up to the character's MaxSlope 0.85, whatever the
@@ -530,8 +539,7 @@ int GBTest_incremental_data(int argc, char** argv)
 					leaked += where;
 				}
 				// the zones meant to be walked: the start's, and every zone a bought hito opens (the headlands and the ridge are cliffs)
-				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cuesta" || z.Id == "arbolitos" || z.Id == "pinar" || z.Id == "playa_este" || z.Id == "ladera" ||
-					z.Id == "cantera" || z.Id == "cultivos";
+				const bool start = z.Id == "cala" || z.Id == "casa" || z.Id == "cantera" || z.Id == "estacion" || z.Id == "serreria" || z.Id == "salto" || z.Id == "pinar";
 				if (!reached && !z.Island && (start || (!z.Opens.empty() && bought.count(z.Opens)))) missed += " " + z.Id;
 			}
 			std::printf("walk after %zu hitos: closed zones reached:%s; open zones missed:%s\n", stage, leaked.empty() ? " none" : leaked.c_str(), missed.empty() ? " none" : missed.c_str());
