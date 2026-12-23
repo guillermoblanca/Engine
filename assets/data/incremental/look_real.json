@@ -93,7 +93,7 @@
    {"center": [14.5, 38.2], "half": [6.0, 4.4], "height": 9}
   ],
   "shoal": {"cala": 0.85},
-  "tint": {"sand": [1.06, 1.02, 0.96], "dry": [1, 1, 1], "grass": [1, 1, 1], "rock": [1, 1, 1], "path": [1, 1, 1]},
+  "tint": {"sand": [1.06, 1.02, 0.96], "dry": [1, 1, 1], "grass": [1, 1, 1], "rock": [1, 1, 1], "path": [1.1, 1.01, 0.87]},
   "layers": {
    "sand": {"albedo": "realistic/tex/ground_sand_albedo.png", "surface": "realistic/tex/ground_sand_surface.png", "tile": 3.0, "contrast": 0.4, "broken": true},
    "rock": {"albedo": "realistic/tex/ground_rock_albedo.png", "surface": "realistic/tex/ground_rock_surface.png", "tile": 5.0, "contrast": 0.75, "triplanar": true},
@@ -104,7 +104,8 @@
    "litter": {"albedo": "realistic/tex/ground_litter_albedo.png", "surface": "realistic/tex/ground_litter_surface.png", "tile": 2.2, "contrast": 0.5, "broken": true}
   },
   "litter": ["pinar", "bosque", "serreria", {"center": [20, 77], "radii": [17, 10]}],
-  "open": [[20, 76, 10], [27, 85, 6], [30, 47, 6], [16, 47, 6], [4, 47, 6], [37, 62, 5], [37, 76, 4]]
+  "open": [[20, 76, 10], [27, 85, 6], [30, 47, 6], [16, 47, 6], [4, 47, 6], [37, 62, 5], [37, 76, 4]],
+  "pathBed": 0.22
  },
  "far": {
   "real_outcrop": {"model": "real_outcrop_far", "from": 26},
@@ -194,7 +195,7 @@
   {"model": "real_boulder", "where": "cliff", "per100": 30, "scale": [0.7, 1.6], "box": [-75, -14, 66, 190], "sink": 0.3, "tilt": true},
   {"model": "real_coast_rock", "where": "coast", "per100": 9, "scale": [2.0, 5.0], "box": [-75, -14, 66, 190], "sink": 0.12},
   {"model": "real_boulder", "where": "coast", "per100": 16, "scale": [0.5, 1.6], "box": [-75, -14, 66, 190], "sink": 0.2},
-  {"model": "real_boulder", "where": "foot", "per100": 14, "scale": [0.3, 0.9], "box": [-75, -14, 66, 190], "sink": 0.15},
+  {"model": "real_boulder", "where": "foot", "per100": 14, "scale": [0.3, 0.9], "box": [-75, -14, 66, 190], "sink": 0.24},
   {"model": "real_boulder", "where": "shallows", "per100": 9, "reach": 60, "scale": [0.25, 0.9], "box": [-75, -14, 66, 190], "sink": 0.15, "clump": 0.5},
   {"model": "real_boulder", "where": "beach", "per100": 3, "reach": 60, "scale": [0.12, 0.4], "box": [-75, -14, 66, 190], "sink": 0.1, "clump": 0.6},
   {"model": "real_mastic_big", "where": "brink", "per100": 7, "scale": [0.6, 1.0], "box": [-75, -14, 66, 190], "clump": 0.3},
@@ -221,19 +222,23 @@
   {"model": "real_lavender", "where": "ground", "per100": 13, "scale": [0.7, 1.1], "box": [0, 82, 40, 110], "clump": 0.85, "reach": 70},
   {"model": "real_mastic", "where": "ground", "per100": 13, "scale": [0.5, 1.0], "box": [0, 82, 40, 110], "clump": 0.75},
   {"model": "real_drygrass", "where": "ground", "per100": 26, "scale": [0.6, 1.1], "box": [0, 82, 40, 110], "clump": 0.8, "reach": 55},
-  {"model": "real_boulder", "where": "ground", "per100": 4, "scale": [0.15, 0.5], "box": [0, 82, 40, 110], "sink": 0.12, "clump": 0.4},
+  {"model": "real_boulder", "where": "ground", "per100": 4, "scale": [0.15, 0.5], "box": [0, 82, 40, 110], "sink": 0.24, "clump": 0.4},
   {"model": "real_mastic_big", "where": "ground", "per100": 2.5, "scale": [0.5, 0.9], "box": [0, 82, 40, 110], "clump": 0.6},
   {"model": "real_cones", "where": "ground", "per100": 9, "scale": [0.8, 1.2], "box": [-22, 62, 8, 86], "reach": 30},
   {"model": "real_lavender", "where": "ground", "per100": 13, "scale": [0.7, 1.1], "box": [-22, 62, 8, 86], "clump": 0.85, "reach": 70},
   {"model": "real_mastic", "where": "ground", "per100": 7, "scale": [0.5, 1.0], "box": [-22, 62, 8, 86], "clump": 0.75},
   {"model": "real_drygrass", "where": "ground", "per100": 26, "scale": [0.6, 1.1], "box": [-22, 62, 8, 86], "clump": 0.8, "reach": 55},
-  {"model": "real_boulder", "where": "ground", "per100": 4, "scale": [0.15, 0.5], "box": [-22, 62, 8, 86], "sink": 0.12, "clump": 0.4},
+  {"model": "real_boulder", "where": "ground", "per100": 4, "scale": [0.15, 0.5], "box": [-22, 62, 8, 86], "sink": 0.24, "clump": 0.4},
   {"model": "real_cones", "where": "ground", "per100": 22, "scale": [0.8, 1.2], "box": [-46, 112, 18, 146], "reach": 30},
   {"model": "real_lavender", "where": "ground", "per100": 13, "scale": [0.7, 1.1], "box": [-46, 112, 18, 146], "clump": 0.85, "reach": 70},
   {"model": "real_mastic", "where": "ground", "per100": 13, "scale": [0.5, 1.0], "box": [-46, 112, 18, 146], "clump": 0.75},
   {"model": "real_drygrass", "where": "ground", "per100": 26, "scale": [0.6, 1.1], "box": [-46, 112, 18, 146], "clump": 0.8, "reach": 55},
-  {"model": "real_boulder", "where": "ground", "per100": 4, "scale": [0.15, 0.5], "box": [-46, 112, 18, 146], "sink": 0.12, "clump": 0.4},
-  {"model": "real_mastic_big", "where": "ground", "per100": 2.5, "scale": [0.5, 0.9], "box": [-46, 112, 18, 146], "clump": 0.6}
+  {"model": "real_boulder", "where": "ground", "per100": 4, "scale": [0.15, 0.5], "box": [-46, 112, 18, 146], "sink": 0.24, "clump": 0.4},
+  {"model": "real_mastic_big", "where": "ground", "per100": 2.5, "scale": [0.5, 0.9], "box": [-46, 112, 18, 146], "clump": 0.6},
+  {"model": "real_boulder", "where": "verge", "per100": 70, "scale": [0.06, 0.2], "box": [-75, -14, 66, 190], "sink": 0.12, "clump": 0.55, "reach": 40},
+  {"model": "real_drygrass", "where": "verge", "per100": 110, "scale": [0.35, 0.8], "box": [-75, -14, 66, 190], "clump": 0.6, "reach": 45},
+  {"model": "real_boulder", "where": "verge", "per100": 8, "scale": [0.22, 0.45], "box": [-75, -14, 66, 190], "sink": 0.16, "clump": 0.7},
+  {"model": "real_cones", "where": "verge", "per100": 14, "scale": [0.8, 1.1], "box": [0, 66, 40, 110], "reach": 25}
  ],
  "decor": [
   {"model": "real_mountain_0", "x": -40, "y": 560, "yaw": 8, "scale": 1.0, "atSea": true},

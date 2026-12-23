@@ -83,6 +83,10 @@ namespace GB::Incremental
 		std::set<std::string> CragFree;   // zones walked all over (the forests): no crag in them
 		std::set<std::string> Litter;     // zones under pines: a carpet of fallen needles (the dry mud layer: the forest one is painted as canopy) in the place of most of the meadow
 		std::vector<Zone> LitterPatches;  // (a look's: the same, on ellipses of its own)
+		// a look's: the hillside comes up to the paths instead of leaving them on a bank of their own: how steep it falls away from their edge
+		// (rise over run, 0 = the bank of PathShoulder alone). Not in the circles of PathBedKeeps (plan x, y, radius), the stream nor the sea's edge
+		float PathBed = 0.0f;
+		std::vector<glm::vec3> PathBedKeeps;
 		float Seabed = 0.0f;   // 0..1: how much of the sea's bed is stones (the gravel layer), in patches; 0 = all sand
 		bool RaggedCoast = false;     // a look's (Look.h), not island.json's: the cliff coasts notched and stepped, only ever outward
 		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach

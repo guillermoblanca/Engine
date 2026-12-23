@@ -126,7 +126,7 @@ int GBTest_incremental_look(int, char**)
 		if (!p.Hand && (p.Model == "real_pine_big" || p.Model == "inc_cypress"))
 			for (const glm::vec3& o : look.Open) shut += glm::length(WorldToPlan(p.At.x, p.At.y) - glm::vec2(o)) < o.z - 0.01f ? 1 : 0;
 	Check(!look.Open.empty() && shut == 0, "no tree of a rule stands in an open view");
-	int inside = 0, onPath = 0, floating = 0;
+	int inside = 0, onPath = 0, floating = 0, verge = 0;
 	glm::vec2 facingAt;
 	int seated = 0, hanging = 0;
 	for (const DecorPiece& p : a)
@@ -143,12 +143,14 @@ int GBTest_incremental_look(int, char**)
 		}
 		if (p.Hand) continue;
 		inside += taken(p.At.x, p.At.y);
-		onPath += PathInfluence(content.Island, WorldToPlan(p.At.x, p.At.y)) > 0.5f;
+		onPath += PathInfluence(content.Island, WorldToPlan(p.At.x, p.At.y)) > (p.Verge ? 0.97f : 0.5f) || (p.Verge && p.Scale > 0.5f && p.Model == "real_boulder");   // (the verge has pebbles and tufts, the way itself nothing)
+		verge += p.Verge;
 		floating += p.Model != "real_ivy" && p.Up.y > 0.999f && p.Height > terrain.GetHeight(p.At.x, p.At.y) + 0.05f;
 	}
-	std::printf("  in a footprint %d, on a path %d, floating %d\n", inside, onPath, floating);
+	std::printf("  in a footprint %d, on a path %d, floating %d; %d on the verges\n", inside, onPath, floating, verge);
 	std::printf("  seated %d, hanging %d\n", seated, hanging);
 	Check(seated > 1000 && hanging == 0, "no piece hangs over its ground");
+	Check(verge > 200, "the paths' verges have their stones and tufts");
 	Check(inside == 0 && onPath == 0 && floating == 0, "no piece in a footprint, on a path or in the air");
 
 	// what of it stands in the way: only the models named, only where a goal has put them, and never on a path

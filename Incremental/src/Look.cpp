@@ -38,7 +38,7 @@ namespace GB::Incremental
 
 	bool IsDecorPlace(const std::string& where)
 	{
-		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace" || where == "ground";
+		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace" || where == "ground" || where == "verge";
 	}
 
 	void ApplyLookGround(const Look& look, Content& content)
@@ -71,6 +71,16 @@ namespace GB::Incremental
 					break;
 				}
 		}
+		island.PathBed = look.PathBed;
+		island.PathBedKeeps.clear();
+		for (const std::vector<Placement>& placed : { content.Layout, FeaturePlacements(content) })
+			for (const Placement& p : placed)
+			{
+				const Element* e = content.FindElement(p.Element);
+				island.PathBedKeeps.push_back({ WorldToPlan(p.X, p.Z), (e ? 0.75f * std::max(e->Footprint.x, e->Footprint.y) * p.Scale : 1.0f) + 0.2f });
+			}
+		for (const Feature& f : island.Passes) island.PathBedKeeps.push_back({ f.At, 9.0f });   // (the gorges that close a zone)
+		for (const Feature& f : island.Caves) island.PathBedKeeps.push_back({ f.At, 5.0f });
 		island.CragHeight = look.CragHeight;
 		island.CragBlocks = look.Cliffs;
 		island.CragKeeps.clear();
@@ -159,6 +169,7 @@ namespace GB::Incremental
 			const Json& ground = part("ground");
 			next.RaggedCoast = ground.value("raggedCoast", false);
 			next.CragHeight = ground.value("crags", 0.0f);
+			next.PathBed = ground.value("pathBed", 0.0f);
 			next.Seabed = ground.value("seabed", 0.0f);
 			if (const auto it = ground.find("litter"); it != ground.end())
 				for (const Json& zone : *it)
@@ -331,6 +342,7 @@ namespace GB::Incremental
 		const glm::vec2 down = glm::length(glm::vec2(n.x, n.z)) > 1e-4f ? glm::normalize(glm::vec2(n.x, n.z)) : glm::vec2(0.0f, 1.0f);
 		if (where == "cliff") { facing = down; return n.y < 0.74f && h > -0.4f && path < 0.3f; }
 		if (where == "coast") { facing = down; return h > -1.6f && h < 0.5f && n.y < 0.93f && path < 0.05f; }
+		if (where == "verge") return h > 0.6f && n.y > 0.8f && path > 0.2f && path < 0.96f;   // (the worn edge of a path)
 		if (path > 0.12f) return false;
 		if (where == "shallows") return h < -0.2f && h > -2.2f && n.y > 0.8f;
 		if (where == "terrace") return n.y > 0.9f && CragAt(desc, WorldToPlan(at.x, at.y)) > 3.0f;   // (the flats of the crags)
@@ -362,6 +374,22 @@ namespace GB::Incremental
 			{
 				const glm::vec2 at = piece.At + piece.Scale * 0.5f * (ax * (static_cast<float>(i) * seat.Half.x) + az * (static_cast<float>(j) * seat.Half.y));
 				gap = std::max(gap, base - terrain.GetHeight(at.x, at.y));
+			}
+		return gap;
+	}
+
+	// The most a piece leaning along the slope's normal (DecorPiece::Up) stands off the ground under its foot, along that normal.
+	static float TiltedGap(const Look::Seat& seat, const Terrain& terrain, const DecorPiece& piece)
+	{
+		const glm::vec3 up = glm::normalize(piece.Up);
+		const glm::vec3 side = glm::normalize(glm::cross(up, std::fabs(up.x) < 0.9f ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 0.0f, 1.0f))), along = glm::cross(side, up);
+		const float half = 0.5f * piece.Scale * std::max(seat.Half.x, seat.Half.y);
+		float gap = 0.0f;
+		for (int j = -1; j <= 1; ++j)
+			for (int i = -1; i <= 1; ++i)
+			{
+				const glm::vec3 at = glm::vec3(piece.At.x, piece.Height, piece.At.y) + half * (side * static_cast<float>(i) + along * static_cast<float>(j));
+				gap = std::max(gap, (at.y - terrain.GetHeight(at.x, at.z)) * up.y);
 			}
 		return gap;
 	}
@@ -431,6 +459,8 @@ namespace GB::Incremental
 							p.At -= glm::vec2(p.Up.x, p.Up.z) * (r.Sink * p.Scale);
 							p.Height = terrain.GetHeight(at.x, at.y) - p.Up.y * r.Sink * p.Scale;
 							if (taken(p.At.x, p.At.y) || PathInfluence(desc, WorldToPlan(p.At.x, p.At.y)) > 0.3f) continue;
+							// (no rock over the brow of a slope with its hollow foot in the air)
+							if (const auto seat = look.Seats.find(r.Model); seat != look.Seats.end() && TiltedGap(seat->second, terrain, p) > seat->second.Most * p.Scale) continue;
 						}
 						else if (const auto seat = look.Seats.find(r.Model); seat != look.Seats.end() && r.Where != "cliff")   // (on a wall a rock hangs from its back)
 						{
@@ -440,6 +470,7 @@ namespace GB::Incremental
 						}
 					}
 					p.Reach = r.Reach;
+					p.Verge = r.Where == "verge";
 					out.push_back(p);
 				}
 		}

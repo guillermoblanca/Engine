@@ -32,6 +32,9 @@ def build(sources, models, tex_dir, tex):
         for kind, tag in (("albedo", "_diff_"), ("normal", "_nor_gl_"), ("arm", "_arm_")):
             source = next(f for f in (path.parent / "textures").iterdir() if tag in f.name)
             im = np.asarray(Image.open(source).convert("RGB"))
+            if kind == "arm":   # (a scan's foot was never lit: its baked occlusion is 0 there, a black patch wherever that side shows)
+                im = im.copy()
+                im[..., 0] = np.maximum(im[..., 0], 140)
             name = f"{asset}_{kind}.jpg"
             Image.fromarray(toward(im, mean) if kind == "albedo" else im).save(tex_dir / name, quality=92)
             images[kind] = f"{tex}/{name}"

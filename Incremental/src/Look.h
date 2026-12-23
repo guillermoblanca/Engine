@@ -23,7 +23,7 @@ namespace GB::Incremental
 	struct DecorRule   // copies of a model spread over the ground
 	{
 		std::string Model;                   // a model of the visuals
-		std::string Where;                   // "meadow", "cliff", "brink", "foot", "beach", "shallows", "coast", "terrace", "ground" (DecorSpot)
+		std::string Where;                   // "meadow", "cliff", "brink", "foot", "beach", "shallows", "coast", "terrace", "ground", "verge" (DecorSpot)
 		float Per100 = 10.0f;                // tries per 100 m2 of ground
 		float Clump = 0.0f;                  // 0..1: gathered in patches of ~5 m
 		glm::vec2 Scale{ 0.8f, 1.2f };
@@ -39,6 +39,7 @@ namespace GB::Incremental
 		bool Hand = false;                   // placed by the look's list, not by a rule
 		glm::vec3 Up{ 0.0f, 1.0f, 0.0f };    // the way its top points
 		bool Stack = false;                  // a wall: courses of it go down under the piece until they reach the ground
+		bool Verge = false;                  // of a "verge" rule: small, on the worn edge of a path
 		bool OnCrag = false;                 // the crags do not keep off it: it stands on them
 		bool AtSea = false;                  // stands on the sea's level, wherever it is (the mountains across the water)
 		glm::vec2 At{ 0.0f };                // world x, z
@@ -69,6 +70,7 @@ namespace GB::Incremental
 		std::vector<Zone> Terraces;                  // rect zones of its own
 		struct Way { std::vector<PathPoint> Points; float Width = 0.0f, Shoulder = 0.0f; };   // (no points: the island's own; width 0: the island's own)
 		std::map<std::string, Way> Paths;    // a path of the island -> the way it goes in this look
+		float PathBed = 0.0f;                // IslandDesc::PathBed
 		float Seabed = 0.0f;                 // IslandDesc::Seabed
 		std::set<std::string> Litter;        // IslandDesc::Litter
 		std::vector<Zone> LitterPatches;     // IslandDesc::LitterPatches

@@ -25,6 +25,7 @@ namespace GB::Incremental
 	float IslandHeight(const IslandDesc& desc, float x, float z);
 
 	// The metres of crag over a plan point (IslandDesc::CragHeight), 0 on all the ground in use.
+	float PathBedAt(const IslandDesc& desc, glm::vec2 p, float ground);
 	float CragAt(const IslandDesc& desc, glm::vec2 plan);
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc);
 	// The sea: every sample under SeaLevel that touches the map's edge through other such samples.

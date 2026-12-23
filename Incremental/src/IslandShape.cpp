@@ -259,10 +259,46 @@ namespace GB::Incremental
 		return std::max(tiers(d + ragged, most, 5.6f + 1.8f * Bumps(p.x, p.y, 16.0f, desc.Seed + 87u)) * Smooth(0.5f, 3.0f, coast), cliff);
 	}
 
+	// The ground at a plan point with the hillside brought up to the paths over it (IslandDesc::PathBed), never lower than `ground`.
+	float PathBedAt(const IslandDesc& desc, glm::vec2 p, float ground)
+	{
+		constexpr float kReach = 14.0f;
+		const float steep = desc.PathBed * (1.0f + 0.35f * Bumps(p.x, p.y, 9.0f, desc.Seed + 95u));
+		// from the highest path near: level at its edge, then down the hill; and at a path under it, a bank over that one (a zigzag's legs)
+		float over = -1e9f, under = 1e9f, nearest = 1e9f, t = 0.0f;
+		for (const Path& path : desc.Paths)
+			for (size_t i = 1; i < path.Points.size(); ++i)
+			{
+				const PathPoint &a = path.Points[i - 1], &b = path.Points[i];
+				const float d = std::max(SegmentDistance(p, a.At, b.At, t) - 0.5f * desc.WidthOf(path), 0.0f);
+				if (d > kReach) continue;
+				nearest = std::min(nearest, d);
+				const float h = a.Height + (b.Height - a.Height) * t;
+				// (a low uneven lip along it: a path wears down into its ground)
+				const bool end = (i == 1 && t <= 0.0f) || (i + 1 == path.Points.size() && t >= 1.0f);
+				const float lip = end ? 0.0f : (0.08f + 0.05f * Bumps(p.x, p.y, 2.7f, desc.Seed + 96u)) * Smooth(0.15f, 1.5f, d);
+				over = std::max(over, h + lip - steep * (d - 0.75f * (1.0f - std::exp(-d))) - 2.0f * Smooth(kReach - 4.0f, kReach, d));
+				under = std::min(under, h + 0.75f * d);
+			}
+		const float bed = std::min(over, under);
+		if (bed <= ground) return ground;
+		float w = std::min(Smooth(0.5f, 3.0f, CoastDistance(desc, p)), Smooth(0.0f, 0.5f, nearest));   // (the paths themselves stay as they are)
+		for (const glm::vec3& k : desc.PathBedKeeps) w = std::min(w, Smooth(0.0f, 1.8f, glm::length(p - glm::vec2(k)) - k.z));
+		// nor against the step between two zones that do not open together: that cliff is what keeps the closed one closed
+		float own = -1e9f, other = -1e9f;
+		const Zone* mine = nullptr;
+		for (const Zone& z : desc.Zones) if (const float in = z.Rect ? -1e9f : ZoneInside(z, p); in > own) { own = in; mine = &z; }
+		for (const Zone& z : desc.Zones) if (!z.Rect && mine && z.Opens != mine->Opens) other = std::max(other, ZoneInside(z, p));
+		w = std::min(w, Smooth(2.0f, 5.0f, 0.5f * (own - other)));
+		for (size_t i = 1; i < desc.Stream.size(); ++i) w = std::min(w, Smooth(0.4f, 2.2f, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t) - 0.5f * desc.StreamWidth));
+		return ground + (bed - ground) * w;
+	}
+
 	float IslandHeight(const IslandDesc& desc, float x, float z)
 	{
 		const glm::vec2 p = WorldToPlan(x, z);
-		return PlanHeight(desc, ByHeight(desc), p) + (desc.CragHeight > 0.0f ? CragAt(desc, p) : 0.0f);
+		const float h = PlanHeight(desc, ByHeight(desc), p) + (desc.CragHeight > 0.0f ? CragAt(desc, p) : 0.0f);
+		return desc.PathBed > 0.0f ? PathBedAt(desc, p, h) : h;
 	}
 
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc)
@@ -275,6 +311,7 @@ namespace GB::Incremental
 				const glm::vec2 w = hm.SamplePosition(i, j);
 				hm.At(i, j) = PlanHeight(desc, zones, WorldToPlan(w.x, w.y));
 				if (desc.CragHeight > 0.0f) hm.At(i, j) += CragAt(desc, WorldToPlan(w.x, w.y));
+				if (desc.PathBed > 0.0f) hm.At(i, j) = PathBedAt(desc, WorldToPlan(w.x, w.y), hm.At(i, j));
 			}
 		return hm;
 	}
@@ -401,7 +438,7 @@ namespace GB::Incremental
 				const float clear = 0.5f + 0.5f * (0.6f * Bumps(p.x, p.y, 6.5f, desc.Seed + 71u) + 0.4f * Bumps(p.x, p.y, 2.3f, desc.Seed + 73u));
 				const float roof = under;   // (a path under pines is earth and needles all along)
 				under *= Smooth(0.10f, 0.34f, clear);
-				const float strewn = roof * (0.62f + 0.3f * Smooth(0.35f, 0.65f, clear));
+				const float strewn = roof * (0.62f + 0.3f * Smooth(0.35f, 0.65f, clear)) * (1.0f - 0.45f * Smooth(0.55f, 0.95f, walked + 0.25f * (clear - 0.5f)));   // (trodden thin along its middle)
 				litter.Weights[c] = under * meadow + strewn * walked;
 				green.Weights[c] *= 1.0f - under;
 				dry.Weights[c] *= 1.0f - under;

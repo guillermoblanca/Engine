@@ -187,6 +187,10 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   abren el ojo a la sombra (nunca por debajo de la luz del aspecto) y la mitad de abajo del cielo HDR lleva el rebote cálido del suelo (`sea_below`).
 - **Sendero y bancales**: un camino de `ground.paths` puede llevar `shoulder` (metros de talud a cada lado: poco = corte a pico, donde va un muro);
   `ground.terraces` pone los bancales y `ground.open` (`[x, y, radio]`) deja vistas sin riscos ni árboles de regla. `ground.litter` acepta también elipses.
+- **Caminos en su ladera** (`ground.pathBed`, `PathBedAt` en IslandShape.cpp): donde el suelo queda por debajo de un camino, la ladera sube hasta su borde
+  y cae con esa pendiente (0,22), con un reborde bajo e irregular; el camino no se mueve. No sube bajo los elementos, en el arroyo, en la orilla, en
+  los pasos ni contra el cortado entre dos zonas que se abren en momentos distintos (es lo que las cierra). El sitio `verge` de `scatter` es el borde
+  gastado del camino: solo piedras y matas pequeñas (`incremental_look` lo comprueba).
   Los muros van a mano (`stack`), con su `solids`: el test avisa si pisan el camino o si un bancal mueve el suelo de un pino.
 - **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por
   hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
