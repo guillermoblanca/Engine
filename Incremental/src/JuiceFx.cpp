@@ -130,6 +130,29 @@ namespace GB::Incremental
 		}
 	}
 
+	void JuiceFx::Dress(const GB::Texture2D* bits)
+	{
+		if (!bits) return;
+		const auto dress = [&](Sys s, uint32_t row, glm::vec2 size, float light)
+		{
+			GB::ParticleEmitterDesc& d = m_Systems[static_cast<size_t>(s)]->Desc;
+			d.Sprite = GB::ParticleSprite::Custom;
+			d.CustomTexture = bits;
+			d.SheetColumns = d.SheetRows = 4;
+			d.SheetPick = { 4 * row, 4 };
+			d.StartSize = size;
+			d.Stretch = 0.0f;   // (they tumble instead)
+			d.StartColor = glm::vec4(glm::vec3(d.StartColor) * light, d.StartColor.a);
+			d.EndColor = glm::vec4(glm::vec3(d.EndColor) * light, d.EndColor.a);
+		};
+		dress(Splinter, 0, { 0.035f, 0.085f }, 1.3f);
+		dress(Bark, 1, { 0.025f, 0.06f }, 1.4f);
+		dress(Shard, 2, { 0.02f, 0.065f }, 1.25f);
+		dress(ShardDark, 2, { 0.02f, 0.05f }, 1.3f);
+		dress(Leaf, 3, { 0.03f, 0.055f }, 1.3f);
+		dress(LeafOlive, 3, { 0.03f, 0.055f }, 1.3f);
+	}
+
 	void JuiceFx::AddToScene(GB::Scene& scene) const
 	{
 		for (const auto& s : m_Systems)

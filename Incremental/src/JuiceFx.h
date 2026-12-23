@@ -21,6 +21,8 @@ namespace GB::Incremental
 		// ground: the terrain height (the pieces bounce on it)
 		void Init(std::function<float(float, float)> ground);
 		// Adds the systems to scene.Particles (once; they live as long as this object).
+		// The sheet of real bits (LifeView::Bits: splinters, bark, shards, leaves) in place of the plain chunk; null: as they were.
+		void Dress(const GB::Texture2D* bits);
 		void AddToScene(GB::Scene& scene) const;
 		void Update(float dt);
 

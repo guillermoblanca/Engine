@@ -1,4 +1,5 @@
 #include "RuinsView.h"
+#include "LifeView.h"
 #include "GB/Log.h"
 #include <algorithm>
 #include <cmath>
@@ -30,7 +31,11 @@ namespace GB::Incremental
 
 	void RuinsView::Init(const Look& look, const std::string& assets, GB::EnvironmentMap* sky, GB::Scene& scene, const std::vector<GB::WaterSurface*>& seas, const std::function<float(float, float)>& ground)
 	{
-		for (const LookCrow& c : look.Crows) m_Crows.push_back({ c, -1.0f, glm::vec3(0.0f) });
+		for (const LookCrow& c : look.Crows)
+		{
+			m_Crows.push_back({ c, -1.0f, glm::vec3(0.0f) });
+			if (c.OnGround) m_Crows.back().Perch.At.y = ground(c.At.x, c.At.z);
+		}
 		if (!look.Air.Has()) return;
 		m_Air = look.Air;
 		m_Env = scene.Env;
@@ -177,12 +182,13 @@ namespace GB::Incremental
 			{
 				// (now and then it turns its body a little)
 				const float turn = 14.0f * std::sin(time * 0.31f + c.Perch.At.x) * std::sin(time * 0.17f + c.Perch.At.z);
-				visuals.AddModel("real_crow", 1.0f, 0, glm::rotate(at, glm::radians(c.Perch.Yaw + turn), glm::vec3(0, 1, 0)), scene, 70.0f);
+				visuals.AddModel(c.Perch.Gull ? "real_gull" : "real_crow", 1.0f, 0, glm::rotate(at, glm::radians(c.Perch.Yaw + turn), glm::vec3(0, 1, 0)), scene, 70.0f);
 				continue;
 			}
 			const float s = c.Away;
 			at[3] = glm::vec4(c.Perch.At + c.Way * s + glm::vec3(0.0f, 0.35f * std::sin(s * 5.0f) * std::exp(-s), 0.0f), 1.0f);
 			at = glm::rotate(at, std::atan2(c.Way.x, c.Way.z), glm::vec3(0, 1, 0));
+			if (c.Perch.Gull) { DrawGull(visuals, scene, at, std::sin(s * 17.0f) * std::exp(-0.12f * s)); continue; }
 			visuals.AddModel("real_crow_body", 1.0f, 0, at, scene, 120.0f);
 			const float beat = 0.25f + 0.85f * std::sin(s * 26.0f);
 			for (const float side : { 1.0f, -1.0f })

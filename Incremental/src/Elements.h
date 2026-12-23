@@ -20,6 +20,7 @@ namespace GB::Incremental
 	//   shuttle: moves to and fro along Axis, +- Amplitude metres, Period seconds (a frame saw's strokes)
 	//   breathe: scales along Axis by 1 +- Amplitude, Period seconds (bellows)
 	//   flicker: scales by 1 +- Amplitude unevenly (a flame)
+	//   bob: a thing afloat: up and down by Amplitude, leaning up to Rate degrees, Period seconds
 	struct Motion
 	{
 		std::string Type;                 // "" = still

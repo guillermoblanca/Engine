@@ -48,6 +48,7 @@
 #include "Look.h"
 #include "RuinsView.h"
 #include "LighthouseView.h"
+#include "LifeView.h"
 #include "Story.h"
 #include "Save.h"
 #include "Sfx.h"
@@ -285,6 +286,7 @@ public:
 		if (!m_Views.empty()) { ParseFixedCamera(m_Views.front().second); SetMaxFrames(kViewFrames * m_Views.size()); }
 		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
 		m_Fx.Init([this](float x, float z) { return GroundAt({ x, z }); });
+		m_Fx.Dress(m_Life.Bits());   // (null without a look)
 		m_Fx.AddToScene(m_Scene);
 		if (!m_Content.Mine.Empty() && m_Solo.empty()) { m_MineShape.Build(m_Content.Mine); m_Fx.AddToScene(m_Mine.Scene()); }
 		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
@@ -534,6 +536,7 @@ protected:
 		{
 			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
 			m_Lighthouse.Update(m_Scene, m_Game.Told.count("lit") > 0, m_Game.Told.count("peace") > 0, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
+			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return m_Game.Built(goal); });
 			m_RuinsTime = m_Time;
 			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
 		}
@@ -675,7 +678,8 @@ private:
 			++count;
 			if (!p.Ride.empty()) { m_YardWagon = p; m_YardLine.Set(p.Ride); continue; }
 			if (m_Look.Solids.count(p.Model)) m_DecorSolid.push_back(p);
-			if (p.Spin != 0.0f)
+			if (!p.Move.Type.empty()) m_Moving.push_back({ p.Model, ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale), p.Move, 1.0f, true });
+			else if (p.Spin != 0.0f)
 			{
 				Motion turn;
 				turn.Type = "spin";
@@ -1999,7 +2003,7 @@ private:
 			m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -2361,6 +2365,8 @@ private:
 		if (m_HasLook) ApplyLookLight();
 		if (m_HasLook) m_Ruins.Init(m_Look, std::string(GB_ASSET_DIR) + "/", m_SkyMap.get(), m_Scene, { m_Sea.get(), m_Horizon.get() }, [this](float x, float z) { return GroundAt({ x, z }); });
 		if (m_HasLook) m_Lighthouse.Init(m_Look.Lamp, { m_Sea.get(), m_Horizon.get() });
+		if (m_HasLook)
+			m_Life.Init(m_Look.Life, std::string(GB_ASSET_DIR) + "/realistic/tex/", m_Scene.Env.Wind, [this](float x, float z) { return GroundAt({ x, z }); });
 	}
 
 	// The hidden story (Story.h): what has come of it since the last frame; a line of it is said low on the screen, once.
@@ -6016,6 +6022,7 @@ private:
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
 	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
 	LighthouseView m_Lighthouse;              // its lamp lit, or the sea in peace: how the story ended
+	LifeView m_Life;                          // its animals, its boats under sail and the particles of its places
 	RuinsView m_Ruins;                        // the ruined village: its light, mist and crows
 	float m_RuinsTime = 0.0f;                 // m_Time at its last update
 	Story m_Story;                            // the hidden story (the look's)

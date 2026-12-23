@@ -37,7 +37,7 @@ namespace GB::Incremental
 
 	bool IsKnownMotion(const std::string& type)
 	{
-		return type.empty() || type == "spin" || type == "swing" || type == "hammer" || type == "press" || type == "slide" || type == "shuttle" || type == "breathe" || type == "flicker";
+		return type.empty() || type == "spin" || type == "swing" || type == "hammer" || type == "press" || type == "slide" || type == "shuttle" || type == "breathe" || type == "flicker" || type == "bob";
 	}
 
 	glm::mat4 MotionMatrix(const Motion& m, float t, bool running)
@@ -57,6 +57,13 @@ namespace GB::Incremental
 			return glm::translate(id, axis * (m.Amplitude * std::sin(kTwoPi * Cycle(m, t))));
 		if (m.Type == "slide")
 			return glm::translate(id, axis * (m.Amplitude * Cycle(m, t)));
+		if (m.Type == "bob")
+		{
+			// (three beats that never meet: a float does not repeat itself)
+			const float w = kTwoPi / (m.Period > 1e-3f ? m.Period : 1.0f), a = w * t + kTwoPi * m.Phase, lean = glm::radians(m.Rate);
+			const glm::mat4 up = glm::translate(id, glm::vec3(0.0f, m.Amplitude * (0.75f * std::sin(a) + 0.25f * std::sin(1.73f * a + 1.0f)), 0.0f));
+			return glm::rotate(glm::rotate(up, lean * std::sin(0.83f * a + 0.6f), glm::vec3(0, 0, 1)), 0.6f * lean * std::sin(1.21f * a + 2.1f), glm::vec3(1, 0, 0));
+		}
 		if (m.Type == "breathe" || m.Type == "flicker")
 		{
 			float k = std::sin(kTwoPi * Cycle(m, t));

@@ -304,7 +304,10 @@ namespace GB
 			inst.PositionSize = glm::vec4(position, size);
 			inst.Color = color;
 			inst.VelocityRotation = glm::vec4(velocity, p.Rotation);
-			inst.Frame = glm::vec4(std::min(std::floor(t * frames), frames - 1.0f), 0.0f, 0.0f, 0.0f);
+			float frame = std::min(std::floor(t * frames), frames - 1.0f);
+			if (Desc.SheetPick.y > 0)   // (from what the particle was born with: no draw of the generator, the others stay as they were)
+				frame = static_cast<float>(Desc.SheetPick.x + (static_cast<uint32_t>(p.Lifetime * 7919.0f) ^ static_cast<uint32_t>(p.StartSize * 104729.0f)) % Desc.SheetPick.y);
+			inst.Frame = glm::vec4(frame, 0.0f, 0.0f, 0.0f);
 			out.push_back(inst);
 		}
 

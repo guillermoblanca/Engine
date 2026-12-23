@@ -519,6 +519,20 @@
   {"model": "real_boulder", "where": "stream", "per100": 12, "scale": [0.2, 0.42], "box": [-41, 133, -22, 139], "sink": 0.1, "reach": 70}
  ],
  "decor": [
+  {"model": "real_llaut", "x": -12.5, "y": -8.5, "yaw": 62, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.05, "period": 4.3, "lean": 3.2, "phase": 0}},
+  {"model": "real_buoy_0", "x": 7.5, "y": -10, "yaw": 0, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.6, "lean": 13, "phase": 0.0}},
+  {"model": "real_buoy_1", "x": 9.6, "y": -11.4, "yaw": 40, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.73, "lean": 13, "phase": 0.17}},
+  {"model": "real_buoy_0", "x": 12.2, "y": -12.2, "yaw": 80, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.8600000000000003, "lean": 13, "phase": 0.34}},
+  {"model": "real_buoy_1", "x": 15.2, "y": -12.4, "yaw": 120, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.99, "lean": 13, "phase": 0.51}},
+  {"model": "real_buoy_0", "x": -19.5, "y": -11, "yaw": 160, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 3.12, "lean": 13, "phase": 0.68}},
+  {"model": "real_buoy_1", "x": -22, "y": -9.8, "yaw": 200, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 3.25, "lean": 13, "phase": 0.8500000000000001}},
+  {"model": "real_washing_posts", "x": -10.0, "y": 17.4, "yaw": 8.0, "lift": 1.57, "atSea": true},
+  {"model": "real_cloth_0", "x": -11.436, "y": 17.198, "yaw": 8.0, "lift": 3.408, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 7, "period": 3.1, "phase": 0}},
+  {"model": "real_cloth_1", "x": -10.356, "y": 17.35, "yaw": 8.0, "lift": 3.37, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 10, "period": 2.3, "phase": 0.3}},
+  {"model": "real_cloth_2", "x": -9.455, "y": 17.477, "yaw": 8.0, "lift": 3.374, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 9, "period": 2.6, "phase": 0.55}},
+  {"model": "real_cloth_3", "x": -8.515, "y": 17.609, "yaw": 8.0, "lift": 3.41, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 12, "period": 2.0, "phase": 0.8}},
+  {"model": "real_lantern_hung", "x": 2.5, "y": 17.25, "yaw": 0, "lift": 2.3, "motion": {"type": "swing", "axis": [1, 0, 0.4], "amplitude": 3.5, "period": 1.9, "phase": 0.0}},
+  {"model": "real_lantern_hung", "x": 6.4, "y": 17.25, "yaw": 20, "lift": 2.3, "motion": {"type": "swing", "axis": [1, 0, 0.4], "amplitude": 3.5, "period": 2.1, "phase": 0.4}},
   {"model": "real_mountain_0", "x": -40, "y": 560, "yaw": 8, "scale": 1.0, "atSea": true},
   {"model": "real_mountain_1", "x": -520, "y": 330, "yaw": -55, "scale": 1.0, "atSea": true},
   {"model": "real_mountain_1", "x": 470, "y": 430, "yaw": 40, "scale": 1.15, "atSea": true},
@@ -534,7 +548,7 @@
   {"model": "real_drywall", "x": 0.95, "y": 13.0, "yaw": 0, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
   {"model": "real_drywall", "x": 3.75, "y": 13.0, "yaw": 0, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
   {"model": "real_drywall", "x": 6.55, "y": 13.0, "yaw": 0, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
-  {"model": "real_drywall", "x": 10.1, "y": 14.2, "yaw": 48, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
+  {"model": "real_drywall", "x": 10.25, "y": 14.06, "yaw": 48, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
   {"model": "real_drywall", "x": 11.95, "y": 16.25, "yaw": 48, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
   {"model": "real_drywall", "x": 13.3, "y": 18.1, "yaw": 48, "scale": 1, "lift": 2.12, "atSea": true, "stack": true},
   {"model": "real_soil", "x": 1.3, "y": 8.7, "yaw": 0, "lift": -0.02},
@@ -1010,7 +1024,69 @@
  "air": {"box": [-28, 161, 17, 176], "edge": 13, "map": "realistic/tex/dusk.hdr", "turn": 0.437, "exposure": 0.32, "tint": [0.6, 0.8, 1.12], "sun": 0.32, "sunColor": [0.5, 0.66, 1.0], "ambient": 1.15, "fogColor": [0.035, 0.055, 0.1], "fog": 0.0075, "eyeMost": 1.25, "shafts": 0.0, "saturation": 1.0, "seaShallow": [0.03, 0.13, 0.2], "seaDeep": [0.004, 0.028, 0.07], "mist": 85, "mistColor": [0.12, 0.16, 0.25]},
  "gates": [{"from": "hito4", "to": "hito1", "zones": ["norte", "pueblo", "costa"], "pass": [-6.5, 143.7]}, {"from": "hito5", "to": "house4", "zones": ["monte", "faro"], "pass": [47.5, 124.5]}],
  "lamp": {"x": 38.8, "y": 163.4, "height": 33.58, "period": 16, "reach": 75, "beam": 0.05, "intensity": 24, "color": [1.0, 0.8, 0.5]},
+ "life": {
+  "_doc": "what lives and moves by itself (LifeView): only to look at. Places in plan metres, heights the world's",
+  "gulls": [
+   {"x": 0, "y": -22, "radius": 24, "height": 13, "low": 5, "count": 6},
+   {"x": 40, "y": 166, "radius": 21, "height": 39, "low": 35, "count": 5},
+   {"x": 68, "y": 44, "radius": 20, "height": 22, "low": 17.5, "count": 4},
+   {"x": -66, "y": 10, "radius": 22, "height": 19, "low": 14.5, "count": 4}
+  ],
+  "fish": [
+   {"x": 0.5, "y": -11, "radius": 1.2, "spread": 1.0, "top": -0.45, "bottom": -1.25, "count": 11},
+   {"x": 10.5, "y": -9.5, "radius": 1.4, "spread": 0.9, "top": -0.5, "bottom": -1.3, "count": 9, "length": 0.28},
+   {"x": -14, "y": -11.5, "radius": 1.5, "spread": 1.2, "top": -0.6, "bottom": -1.8, "count": 12, "length": 0.42},
+   {"kind": "dolphin", "x": 24, "y": -62, "radius": 30, "spread": 6, "top": -0.45, "bottom": -1.8, "count": 4},
+   {"kind": "dolphin", "x": 14, "y": 236, "radius": 28, "spread": 6, "top": -0.45, "bottom": -1.8, "count": 3}
+  ],
+  "butterflies": [
+   {"x": 15.6, "y": 4.4, "radius": 2.2, "count": 3},
+   {"x": 17.5, "y": 4.8, "radius": 2, "count": 3, "kind": 1},
+   {"x": 3.6, "y": 10.6, "radius": 3, "count": 4, "kind": 1},
+   {"x": -52, "y": 42, "radius": 5, "count": 5, "kind": 1},
+   {"x": -60, "y": 48, "radius": 4, "count": 4},
+   {"x": 36.2, "y": 146.2, "radius": 2.5, "count": 3},
+   {"x": 28.5, "y": 59.5, "radius": 2.5, "count": 3, "kind": 1},
+   {"x": -28, "y": 98, "radius": 3, "count": 4}
+  ],
+  "lizards": [
+   {"x": 1.4, "y": 17.1, "hide": [-0.3, 18.2], "lift": 0.09},
+   {"x": 38.4, "y": 146.6, "hide": [41.2, 149.4], "lift": 0.09},
+   {"x": 10.7, "y": 13.2, "hide": [10.2, 14.4]},
+   {"x": 37.0, "y": 24.4, "hide": [34.9, 24.9]}
+  ],
+  "sails": [
+   {"x": 0, "y": 75, "half": [165, 175], "speed": 2.4, "start": 0.735},
+   {"x": 0, "y": 75, "half": [185, 190], "speed": 2.0, "start": 0.24}
+  ],
+  "effects": [
+   {"kind": "smoke", "at": [[1.3, 23, 8.77]], "count": 55, "reach": 170, "needs": "house2", "until": "house5"},
+   {"kind": "smoke", "at": [[1.3, 23, 11.07]], "count": 55, "reach": 170, "needs": "house5"},
+   {"kind": "smoke", "at": [[-16.6, 134.9, 14.97]], "count": 60, "reach": 80, "size": 0.45},
+   {"kind": "smoke", "at": [[7.6, 134.4, 16.18]], "count": 60, "reach": 90, "size": 0.6},
+   {"kind": "leaves", "box": [-40, 108, 18, 141], "count": 80, "reach": 14},
+   {"kind": "leaves", "box": [14, 84, 40, 104], "count": 45, "reach": 14},
+   {"kind": "pollen", "box": [-40, 108, 18, 141], "count": 320, "reach": 10},
+   {"kind": "pollen", "box": [14, 70, 40, 104], "count": 280, "reach": 10},
+   {"kind": "pollen", "box": [-64, 28, -40, 58], "count": 260, "reach": 10},
+   {"kind": "pollen", "box": [-16, 8, 16, 34], "count": 180, "reach": 8},
+   {"kind": "bees", "at": [[-62.2, 47.9, 4.81]], "count": 36, "reach": 18},
+   {"kind": "fireflies", "box": [-26, 162, 14, 176], "count": 60, "reach": 12},
+   {"kind": "spray", "at": [[55, 10, 0.15], [60, 23, 0.15], [62, 31, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[60, 41, 0.15], [59, 53, 0.15], [60, 62, 0.15], [63, 74, 0.15], [62, 83, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[-60, 81, 0.15], [-56, 88, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[62, 91, 0.15], [62, 99, 0.15], [61, 112, 0.15], [60, 120, 0.15], [59, 128, 0.15], [58, 137, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[-53, 96, 0.15], [-50, 104, 0.15], [-51, 113, 0.15], [-51, 122, 0.15], [-48, 130, 0.15], [-48, 138, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[57, 145, 0.15], [54, 153, 0.15], [49, 160, 0.15], [46, 168, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[-48, 149, 0.15], [-47, 157, 0.15], [-45, 165, 0.15], [-39, 171, 0.15], [-30, 180, 0.15]], "count": 9, "reach": 85},
+   {"kind": "spray", "at": [[16.6, 0.9, 0.05], [13.4, 0.7, 0.05]], "count": 6, "reach": 60, "size": 0.4}
+  ]
+ },
  "crows": [
+  {"x": -6.4, "y": 2.3, "yaw": 150, "gull": true},
+  {"x": -5.2, "y": 1.9, "yaw": 205, "gull": true},
+  {"x": -14.6, "y": 2.4, "yaw": 170, "gull": true},
+  {"x": 13.2, "y": 1.5, "yaw": 190, "gull": true},
   {"x": 8.451, "y": 166.641, "height": 8.88, "yaw": 200},
   {"x": -6.95, "y": 170.75, "height": 7.17, "yaw": 160},
   {"x": -6.5, "y": 173.45, "height": 7.54, "yaw": 200},

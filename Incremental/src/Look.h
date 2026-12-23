@@ -1,6 +1,8 @@
 #pragma once
 #include "Colliders.h"
 #include "IncrementalData.h"
+#include "GB/World/Birds.h"
+#include "GB/World/FishSchools.h"
 #include "GB/World/Terrain.h"
 #include <functional>
 #include <string>
@@ -49,6 +51,7 @@ namespace GB::Incremental
 		std::vector<glm::vec2> Ride;         // a wagon of a line in the open, by hand only: its way (world x, z), from out of sight to its end; full out, `Back` home
 		std::string Back, Wheels;            // its model empty; its axle (at the wheels' centre, 0.29 m up and 0.4 m each way of its middle)
 		float Spin = 0.0f;                   // turns a minute round its own z (a water wheel), by hand only
+		Motion Move;                         // moves by itself ("motion", as an element's part: a buoy bobs, a lantern swings), by hand only
 	};
 
 	struct LookLight   // a lantern: a light with no shadow (day and night: the game's sun does not move)
@@ -85,14 +88,39 @@ namespace GB::Incremental
 		bool Has() const { return Height != 0.0f; }
 	};
 
-	struct LookCrow   // a crow on its perch; it flies off when somebody comes near
+	struct LookCrow   // a crow (or a gull) on its perch; it flies off when somebody comes near
 	{
 		glm::vec3 At{ 0.0f };                // world
 		float Yaw = 0.0f;
+		bool Gull = false, OnGround = false; // OnGround: no height was given, it stands on the ground
 	};
+
+	// What lives and moves by itself (LifeView): only to look at, nothing of it is in the game. World x, z everywhere.
+	struct LookLife
+	{
+		struct Flutter { glm::vec2 At{ 0.0f }; float Radius = 3.0f; int Count = 3, Kind = 0; };        // butterflies over a flowered spot
+		struct Lizard { glm::vec2 At{ 0.0f }, Hide{ 0.0f }; float Lift = 0.0f; };                      // basks at At, runs to Hide when somebody comes
+		struct Sail { glm::vec2 Centre{ 0.0f }, Half{ 100.0f }; float Speed = 2.0f, Start = 0.0f; };   // a boat round an ellipse; Start: a share of it
+		struct Effect   // particles of a place: "leaves", "pollen", "bees", "fireflies" fill a zone round the eye; "spray", "smoke" come from At
+		{
+			std::string Kind, Needs, Until;  // Needs, Until: goals between which it is there
+			glm::vec4 Box{ 0.0f };           // plan: min x, min y, max x, max y
+			std::vector<glm::vec3> At;       // world
+			float Count = 40.0f, Reach = 60.0f, Size = 1.0f;
+		};
+		std::vector<BirdFlock> Flocks;
+		std::vector<FishSchool> Schools;
+		std::vector<Flutter> Butterflies;
+		std::vector<Lizard> Lizards;
+		std::vector<Sail> Sails;
+		std::vector<Effect> Effects;
+	};
+	// The boat's place on its way at `time`, its heading (radians round +y from +z) in Yaw.
+	glm::vec2 SailAt(const LookLife::Sail& sail, double time, float& yaw);
 
 	struct Look
 	{
+		LookLife Life;
 		std::string Story;                   // the hidden story's file of the content folder (Story.h; "" none)
 		LookAir Air;
 		std::vector<LookCrow> Crows;

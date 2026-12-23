@@ -141,7 +141,8 @@
   (`tools/realistic/pueblo.py`, claves `air`, `crows`, `gates` y `story` de `look_real.json`): su luz es solo suya (`LookAir`, `RuinsView`), y la historia oculta va en `story.json` (`Incremental/src/Story.*`, `Game::Told`,
   test `incremental_story`): cada momento una vez, una frase como mucho, y nunca da recursos ni cambia el juego. El faro (`tools/realistic/faro.py`,
   `lamp`, `Incremental/src/LighthouseView.*`): la elección final (`choice` de `story.json`: encenderlo o dejar la isla en paz) sale cuando no queda nada que comprar; aún no hay prestigio, y cuando
-  lo haya debe esperar a él. El mirador y el faro se abren con la mina (`gates`). Falta: medir FPS
+  lo haya debe esperar a él. El mirador y el faro se abren con la mina (`gates`). Lo que vive y se mueve (`tools/realistic/fauna.py`, clave `life`, `Incremental/src/LifeView.*`): gaviotas,
+  peces, delfines, mariposas, lagartijas, barcas y partículas, solo para mirar; `motion` en `decor` (`bob` = flota). Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).
 
 ## Pendiente

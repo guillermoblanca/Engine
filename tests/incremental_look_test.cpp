@@ -2,6 +2,7 @@
 // where its rule says, off the footprints and the paths, a broken file is refused whole, its crags and its coast leave the paths and the
 // ground under every element as they were, and a material's maps survive a save. CPU only; the pack is looked at only where it
 // is: no vertex of its models lies out of the bounds its file states.
+#include "Elements.h"
 #include "IncrementalData.h"
 #include "IslandGrass.h"
 #include "IslandShape.h"
@@ -194,6 +195,60 @@ int GBTest_incremental_look(int, char**)
 	Check(inside == 0 && onPath == 0 && floating == 0, "no piece in a footprint, on a path or in the air");
 
 	// what of it stands in the way: only the models named, only where a goal has put them, and never on a path
+	// what lives there: every model of it, no gull through the ground, no fish through the bed or in the air but a dolphin's leap, no boat aground
+	{
+		const LookLife& life = look.Life;
+		Check(!life.Flocks.empty() && !life.Schools.empty() && !life.Butterflies.empty() && !life.Lizards.empty() && !life.Sails.empty() && !life.Effects.empty(), "the look has its life");
+		for (const char* model : { "real_gull", "real_gull_body", "real_gull_arm", "real_gull_arm_left", "real_gull_hand", "real_gull_hand_left", "real_dolphin", "real_dolphin_tail", "real_bass", "real_bass_tail",
+			"real_butterfly_0", "real_butterfly_0_left", "real_butterfly_1", "real_butterfly_1_left", "real_lizard", "real_llaut_sail" })
+			if (!visuals.Models.count(model)) { std::printf("  life: %s\n", model); Check(false, "an animal's model exists"); }
+		const auto bed = [&](float x, float z) { return terrain.GetHeight(std::clamp(x, lo.x, hi.x), std::clamp(z, lo.y, hi.y)); };
+		std::vector<GB::BirdPose> birds;
+		std::vector<GB::FishPose> fish;
+		glm::vec3 lowest(0.0f);
+		float overGround = 1e9f, overBed = 1e9f, underSurface = 1e9f, keel = 1e9f;
+		for (float t = 0.0f; t < 600.0f; t += 0.7f)
+		{
+			birds.clear();
+			for (const GB::BirdFlock& f : life.Flocks) GB::PoseFlock(f, t, birds);
+			for (const GB::BirdPose& b : birds)
+				if (const float gap = b.Position.y - std::max(bed(b.Position.x, b.Position.z), 0.0f); gap < overGround) { overGround = gap; lowest = b.Position; }
+			for (const GB::FishSchool& f : life.Schools)
+			{
+				fish.clear();
+				GB::PoseSchool(f, t, fish);
+				for (const GB::FishPose& p : fish)
+				{
+					overBed = std::min(overBed, p.Position.y - bed(p.Position.x, p.Position.z));
+					if (f.Kind != GB::FishKind::Dolphin) underSurface = std::min(underSurface, f.Surface - p.Position.y);
+				}
+			}
+			for (const LookLife::Sail& s : life.Sails)
+			{
+				float yaw = 0.0f;
+				const glm::vec2 at = SailAt(s, 2.0 * t, yaw), next = SailAt(s, 2.0 * t + 0.1, yaw);
+				keel = std::min(keel, -bed(at.x, at.y));
+				if (glm::length(next - at) > 0.1f) { const glm::vec2 way = glm::normalize(next - at); Check(glm::dot(way, glm::vec2(std::sin(yaw), std::cos(yaw))) > 0.99f, "the boat goes where its bow points"); }
+			}
+		}
+		std::printf("life: a gull %.1f m over the ground at least (at plan %.0f, %.0f), a fish %.2f over the bed and %.2f under the surface, %.1f m under a boat\n", overGround, lowest.x, -lowest.z, overBed, underSurface, keel);
+		Check(overGround > 1.5f, "no gull flies into the ground");
+		Check(overBed > 0.15f && underSurface > 0.1f, "the fish keep between the bed and the surface");
+		Check(keel > 3.0f, "the boats under sail have water under them");
+	}
+	// a thing afloat keeps within its swell and its lean
+	{
+		Motion m;
+		m.Type = "bob"; m.Amplitude = 0.1f; m.Period = 3.0f; m.Rate = 10.0f;
+		bool within = IsKnownMotion("bob"), moves = false;
+		for (float t = 0.0f; t < 60.0f; t += 0.21f)
+		{
+			const glm::mat4 b = MotionMatrix(m, t);
+			within &= std::abs(b[3].y) <= 0.1001f && b[1].y > std::cos(glm::radians(12.0f));
+			moves |= std::abs(b[3].y) > 0.05f;
+		}
+		Check(within && moves, "a buoy bobs within its swell");
+	}
 	for (const auto& [model, boxes] : look.Solids) Check(visuals.Models.count(model) && !boxes.empty(), "a solid's model exists");
 	for (const auto& [model, size] : look.Clears) Check(visuals.Models.count(model) && size.x > 0.0f && size.y > 0.0f, "a floor's model exists");
 	std::vector<GB::SolidObstacle> before, after;
@@ -256,6 +311,10 @@ int GBTest_incremental_look(int, char**)
 	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 7, "an unknown place is refused");
 	std::ofstream(bad / "look_flat.json") << R"({"pack": "x", "solids": {"real_table": [[0, 0, 1, 1, 0]]}})";
 	Check(!LoadLook(bad.string(), "flat", look).empty() && !look.Solids.empty(), "a solid without a height is refused");
+	std::ofstream(bad / "look_dry.json") << R"({"pack": "x", "life": {"fish": [{"x": 0, "y": 0, "top": 1, "bottom": -1}]}})";
+	Check(!LoadLook(bad.string(), "dry", look).empty() && !look.Life.Schools.empty(), "a school out of the water is refused");
+	std::ofstream(bad / "look_box.json") << R"({"pack": "x", "life": {"effects": [{"kind": "leaves"}]}})";
+	Check(!LoadLook(bad.string(), "box", look).empty(), "leaves without a place are refused");
 	Check(!LoadLook(bad.string(), "none", look).empty(), "a look that is not there is refused");
 	std::filesystem::remove_all(bad);
 

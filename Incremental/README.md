@@ -262,6 +262,13 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   El **final** es una elección en la puerta del faro (`choice` de `story.json`), disponible cuando no queda nada que comprar (`done`): `E` lo enciende (`lit`: la lente, dos haces que giran,
   y los autómatas viejos que bajan a mirar el mar cuando el jugador se aleja) y `R` deja la isla en paz (`peace`: el mar se calma y los cuervos vuelven al balcón). Ninguna da ni quita nada y se
   puede cambiar de idea. La luz y el mar los mueve `src/LighthouseView.*` con los datos de `lamp` (`look_real.json`). Para verlo: `--state=faro`, `faro_lit` y `faro_peace`.
+- **Lo que vive y se mueve** (`life` en `look_real.json`, `src/LifeView.*`, piezas en `tools/realistic/fauna.py`; solo en este aspecto y solo para mirar: nada se
+  guarda ni da recursos). `gulls` (bandadas, con `low`, la altura que nunca bajan; las posadas van en `crows` con `"gull": true` y alzan el vuelo al acercarse), `fish`
+  (`bass` o `dolphin`, entre `bottom` y `top`), `butterflies`, `lizards` (toman el sol y corren a `hide`), `sails` (barcas a la vela en una elipse) y `effects`:
+  hojas, polen y luciérnagas por caja (`box`), espuma en las rocas, humo y abejas por punto (`at`), con `needs`/`until` (metas) y `reach` (de lejos no se
+  calculan). Una pieza de `decor` con `motion` se mueve: `bob` es lo que flota (`amplitude` en metros, `lean` en grados). Las astillas, cortezas, esquirlas y hojas
+  de talar y picar llevan dibujo (`JuiceFx::Dress`). `incremental_look` comprueba que ninguna gaviota atraviesa el suelo, que los peces no tocan fondo y que las
+  barcas tienen agua bajo la quilla.
 - **Estación de autómatas** (piezas en `tools/realistic/station.py`): `inc_bot_station` conserva el suelo (0,2 m), las tarimas (0,4 m), los postes y los cargadores
   donde los tienen `hands.json` y `colliders.json`; el taller (`real_station_shop`), la noria, los cajones y el carro son adornos. Los cuatro autómatas van en latón, con
   el casco y el pañuelo del color de su oficio. `seated` (en `look_real.json`): oficio -> modelo sentado que se dibuja mientras carga en una tarima de la

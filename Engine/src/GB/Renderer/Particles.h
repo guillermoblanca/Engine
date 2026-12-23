@@ -56,6 +56,7 @@ namespace GB
 		ParticleSprite Sprite = ParticleSprite::SoftCircle;
 		const Texture2D* CustomTexture = nullptr;  // used when Sprite == Custom (not owned)
 		uint32_t SheetColumns = 1, SheetRows = 1;  // flipbook; plays once over the particle's lifetime
+		glm::uvec2 SheetPick{ 0, 0 };              // y > 0: no flipbook, each particle keeps one of the y frames from frame x on
 		float SoftDistance = 0.0f;                 // > 0: fade out within this distance of opaque geometry
 
 		// --- Forces

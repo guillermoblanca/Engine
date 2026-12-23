@@ -34,6 +34,93 @@ namespace GB::Incremental
 			if (it == j.end()) return fallback;
 			return { it->at(0).get<float>(), it->at(1).get<float>(), it->at(2).get<float>() };
 		}
+
+		// "life": the places in plan metres, the heights the world's. "" or what is wrong.
+		std::string ReadLife(const Json& j, LookLife& life)
+		{
+			const auto at = [](const Json& v) { return PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() }); };
+			const auto pair = [](const Json& v) { return PlanToWorld({ v.at(0).get<float>(), v.at(1).get<float>() }); };
+			const auto each = [&](const char* key, const auto& read) { if (const auto it = j.find(key); it != j.end()) for (const Json& v : *it) read(v); };
+			std::string wrong;
+			uint32_t seed = 700;
+			each("gulls", [&](const Json& v)
+			{
+				BirdFlock f;
+				f.Centre = at(v);
+				f.Radius = v.value("radius", f.Radius);
+				f.Height = v.at("height").get<float>();
+				f.Low = v.value("low", f.Height - 5.0f);
+				f.Speed = v.value("speed", 8.0f);
+				f.Count = v.value("count", 4);
+				f.Kind = BirdKind::Gull;
+				f.Seed = v.value("seed", seed++);
+				if (!(f.Radius >= 5.0f && f.Count > 0 && f.Count <= 30)) wrong = "a flock has a radius of 5 m or more and 1 to 30 birds";
+				life.Flocks.push_back(f);
+			});
+			each("fish", [&](const Json& v)
+			{
+				FishSchool f;
+				const std::string kind = v.value("kind", "bass");
+				if (kind != "bass" && kind != "dolphin") wrong = "unknown fish '" + kind + "'";
+				f.Kind = kind == "dolphin" ? FishKind::Dolphin : FishKind::Open;
+				f.Home = at(v);
+				f.Radius = v.value("radius", f.Radius);
+				f.Spread = v.value("spread", f.Spread);
+				f.Surface = v.value("surface", 0.0f);
+				f.Top = v.at("top").get<float>();
+				f.Bottom = v.at("bottom").get<float>();
+				f.Length = v.value("length", kind == "dolphin" ? 2.1f : 0.34f);
+				f.Speed = v.value("speed", kind == "dolphin" ? 3.2f : 0.55f);
+				f.Count = v.value("count", f.Count);
+				f.Seed = v.value("seed", seed++);
+				if (!(f.Bottom < f.Top && f.Top < f.Surface && f.Count > 0 && f.Count <= 40)) wrong = "a school swims between its bottom and its top, under the surface, 1 to 40 fish";
+				life.Schools.push_back(f);
+			});
+			each("butterflies", [&](const Json& v)
+			{
+				life.Butterflies.push_back({ at(v), v.value("radius", 3.0f), v.value("count", 3), v.value("kind", 0) });
+				if (life.Butterflies.back().Kind < 0 || life.Butterflies.back().Kind > 1) wrong = "there are butterflies 0 and 1";
+			});
+			each("lizards", [&](const Json& v)
+			{
+				life.Lizards.push_back({ at(v), pair(v.at("hide")), v.value("lift", 0.0f) });
+				if (glm::length(life.Lizards.back().Hide - life.Lizards.back().At) < 0.2f) wrong = "a lizard's hole is 0.2 m or more from it";
+			});
+			each("sails", [&](const Json& v)
+			{
+				life.Sails.push_back({ at(v), { v.at("half").at(0).get<float>(), v.at("half").at(1).get<float>() }, v.value("speed", 2.0f), v.value("start", 0.0f) });
+				if (!(life.Sails.back().Half.x > 5.0f && life.Sails.back().Half.y > 5.0f)) wrong = "a sail's round is over 5 m";
+			});
+			each("effects", [&](const Json& v)
+			{
+				LookLife::Effect e;
+				e.Kind = v.at("kind").get<std::string>();
+				e.Needs = v.value("needs", "");
+				e.Until = v.value("until", "");
+				e.Count = v.value("count", e.Count);
+				e.Reach = v.value("reach", e.Reach);
+				e.Size = v.value("size", e.Size);
+				if (const auto b = v.find("box"); b != v.end()) e.Box = { b->at(0).get<float>(), b->at(1).get<float>(), b->at(2).get<float>(), b->at(3).get<float>() };
+				if (const auto k = v.find("at"); k != v.end())
+					for (const Json& q : *k) { const glm::vec2 w = pair(q); e.At.push_back({ w.x, q.at(2).get<float>(), w.y }); }
+				const bool zone = e.Kind == "leaves" || e.Kind == "pollen" || e.Kind == "fireflies", point = e.Kind == "spray" || e.Kind == "smoke" || e.Kind == "bees";
+				if (!zone && !point) wrong = "unknown effect '" + e.Kind + "'";
+				else if (zone && !(e.At.empty() && e.Box.z > e.Box.x && e.Box.w > e.Box.y)) wrong = "'" + e.Kind + "' needs a box";
+				else if (point && e.At.empty()) wrong = "'" + e.Kind + "' needs its places";
+				if (!(e.Count > 0.0f && e.Count <= 600.0f)) wrong = "'" + e.Kind + "' has 1 to 600 particles";
+				life.Effects.push_back(std::move(e));
+			});
+			return wrong;
+		}
+	}
+
+	glm::vec2 SailAt(const LookLife::Sail& sail, double time, float& yaw)
+	{
+		const float round = glm::pi<float>() * (sail.Half.x + sail.Half.y);
+		const float a = glm::two_pi<float>() * static_cast<float>(std::fmod(sail.Start + time * sail.Speed / round, 1.0));
+		const glm::vec2 way(-sail.Half.x * std::sin(a), sail.Half.y * std::cos(a));
+		yaw = std::atan2(way.x, way.y);
+		return sail.Centre + sail.Half * glm::vec2(std::cos(a), std::sin(a));
 	}
 
 	bool IsDecorPlace(const std::string& where)
@@ -197,8 +284,10 @@ namespace GB::Incremental
 				for (const Json& v : *it)
 				{
 					const glm::vec2 at = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
-					next.Crows.push_back({ { at.x, v.at("height").get<float>(), at.y }, v.value("yaw", 0.0f) });
+					next.Crows.push_back({ { at.x, v.value("height", 0.0f), at.y }, v.value("yaw", 0.0f), v.value("gull", false), !v.contains("height") });
 				}
+			if (const auto it = j.find("life"); it != j.end())
+				if (const std::string e = ReadLife(*it, next.Life); !e.empty()) return file + ": life: " + e;
 			if (const auto it = j.find("lamp"); it != j.end())
 			{
 				next.Lamp.At = PlanToWorld({ it->at("x").get<float>(), it->at("y").get<float>() });
@@ -441,6 +530,16 @@ namespace GB::Incremental
 					p.Yaw = v.value("yaw", 0.0f);
 					p.Scale = v.value("scale", 1.0f);
 					p.Spin = v.value("spin", 0.0f);
+					if (const auto k = v.find("motion"); k != v.end())
+					{
+						p.Move.Type = k->at("type").get<std::string>();
+						if (!IsKnownMotion(p.Move.Type)) return file + ": the motion '" + p.Move.Type + "' of '" + p.Model + "' is unknown";
+						p.Move.Axis = Vec3(*k, "axis", p.Move.Axis);
+						p.Move.Amplitude = k->value("amplitude", p.Move.Amplitude);
+						p.Move.Period = std::max(k->value("period", p.Move.Period), 0.1f);
+						p.Move.Phase = k->value("phase", p.Move.Phase);
+						p.Move.Rate = k->value("lean", p.Move.Rate);
+					}
 					if (const auto k = v.find("ride"); k != v.end())
 					{
 						for (const Json& q : k->at("way")) p.Ride.push_back(PlanToWorld({ q.at(0).get<float>(), q.at(1).get<float>() }));
