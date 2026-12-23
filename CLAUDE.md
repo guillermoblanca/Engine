@@ -122,7 +122,9 @@
   `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/` (sin versionar): `python Incremental/tools/realistic/build_pack.py`. Sin
   `--look` nada cambia. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
   `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). `WaterParams::WindSea`/`Lace` (0 = el agua de siempre). Riscos en bancales
-  (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
+  (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Las piezas a mano
+  de `decor` solo estorban si su modelo está en `solids` (cajas y círculos; el test comprueba que ninguna pisa un camino) y `clear` quita la hierba
+  bajo un suelo propio. La casa (ruina, tejado, porche) sale de `house.py`; un modelo de `visuals.json` sin piezas (`parts: []`) anula todo el fichero. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
   `incremental_loop_real` (con ese suelo). Falta: medir FPS en una GPU de verdad.
 
 ## Pendiente

@@ -115,6 +115,19 @@ namespace GB::Incremental
 		}
 	}
 
+	void IslandGrassGround::Clear(glm::vec2 at, glm::vec2 size, float yawDegrees)
+	{
+		const float yaw = glm::radians(yawDegrees);
+		const glm::vec2 ax{ std::cos(yaw), -std::sin(yaw) }, az{ std::sin(yaw), std::cos(yaw) }, half = 0.5f * size;
+		for (float v = -half.y; v <= half.y; v += m_Cell * 0.5f)
+			for (float u = -half.x; u <= half.x; u += m_Cell * 0.5f)
+			{
+				const glm::vec2 cell = glm::floor((at + ax * u + az * v - m_Min) / m_Cell);
+				const int i = static_cast<int>(cell.x), j = static_cast<int>(cell.y);
+				if (i >= 0 && j >= 0 && i < m_Side && j < m_Side) m_Mask[static_cast<size_t>(j) * static_cast<size_t>(m_Side) + static_cast<size_t>(i)] = 1;
+			}
+	}
+
 	bool IslandGrassGround::InFootprint(float x, float z) const
 	{
 		const int i = static_cast<int>(std::floor((x - m_Min.x) / m_Cell)), j = static_cast<int>(std::floor((z - m_Min.y) / m_Cell));

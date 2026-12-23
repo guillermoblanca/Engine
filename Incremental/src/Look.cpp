@@ -158,6 +158,16 @@ namespace GB::Incremental
 					if (!(distant.From > 0.0f)) return file + ": far model of '" + model + "': from is over 0";
 					next.Far[model] = distant;
 				}
+			if (const auto it = j.find("solids"); it != j.end())
+				for (const auto& [model, list] : it->items())
+					for (const Json& v : list)
+					{
+						const Look::SolidBox box{ { v.at(0).get<float>(), v.at(1).get<float>() }, { v.at(2).get<float>(), v.at(3).get<float>() }, v.at(4).get<float>() };
+						if (!(box.Size.x > 0.0f && box.Size.y >= 0.0f && box.Height > 0.0f)) return file + ": solids of '" + model + "': the sizes are over 0";
+						next.Solids[model].push_back(box);
+					}
+			if (const auto it = j.find("clear"); it != j.end())
+				for (const auto& [model, v] : it->items()) next.Clears[model] = { v.at(0).get<float>(), v.at(1).get<float>() };
 			if (const auto it = j.find("scatter"); it != j.end())
 				for (const Json& v : *it)
 				{
@@ -194,6 +204,28 @@ namespace GB::Incremental
 		}
 		look = std::move(next);
 		return "";
+	}
+
+	void AddDecorSolids(const Look& look, const std::vector<DecorPiece>& placed, const std::function<bool(const std::string&)>& built, std::vector<GB::SolidObstacle>& out)
+	{
+		std::vector<ColliderShape> shapes;
+		for (const DecorPiece& p : placed)
+		{
+			const auto it = look.Solids.find(p.Model);
+			if (it == look.Solids.end() || (!p.Needs.empty() && !built(p.Needs))) continue;
+			shapes.clear();
+			for (const Look::SolidBox& b : it->second)
+			{
+				ColliderShape s;
+				s.Round = b.Size.y <= 0.0f;
+				s.At = b.At;
+				s.Size = s.Round ? glm::vec2(0.5f * b.Size.x) : b.Size;
+				s.Bottom = -0.5f;   // (into the ground: a slope leaves no gap under it)
+				s.Top = b.Height;
+				shapes.push_back(s);
+			}
+			AddElementSolids(shapes, { p.At.x, p.Height, p.At.y }, p.Yaw, p.Scale, out);
+		}
 	}
 
 	bool DecorSpot(const std::string& where, const Terrain& terrain, const IslandDesc& desc, glm::vec2 at, glm::vec2& facing)

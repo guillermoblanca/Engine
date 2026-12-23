@@ -10,7 +10,7 @@ AGENT = {"User-Agent": "realistic-pack-builder/1.0"}
 SURFACES = {
     "wood": ("weathered_brown_planks", (150, 112, 76)), "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
     "plaster": ("painted_plaster_wall", (236, 229, 214)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
-    "earth": ("dirt_floor", (124, 90, 62)),
+    "earth": ("dirt_floor", (124, 90, 62)), "paint": ("weathered_brown_planks", (96, 116, 128), 0.12),
 }
 # the ground's layers (GB::SurfaceLayerKind names): made of one albedo + height map and one normal, roughness and occlusion map
 GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
@@ -90,9 +90,12 @@ def toward(rgb, mean):
     return (np.clip(linear, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)
 
 
-def surface(cache, out, name, asset, mean):
+def surface(cache, out, name, asset, mean, own=1.0):
+    """`own`: how much of the picture's own colour stays (0: its light and dark alone, for paint)."""
     info = files(asset)
-    Image.fromarray(toward(np.asarray(channel(cache, info, "Diffuse").convert("RGB")), mean)).save(out / f"{name}_albedo.jpg", quality=92)
+    rgb = np.asarray(channel(cache, info, "Diffuse").convert("RGB")).astype(np.float32)
+    rgb = rgb.mean(2, keepdims=True) * (1 - own) + rgb * own
+    Image.fromarray(toward(rgb, mean)).save(out / f"{name}_albedo.jpg", quality=92)
     channel(cache, info, "nor_gl").convert("RGB").save(out / f"{name}_normal.jpg", quality=95)
     channel(cache, info, "arm").convert("RGB").save(out / f"{name}_arm.jpg", quality=92)
 

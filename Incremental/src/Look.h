@@ -1,4 +1,5 @@
 #pragma once
+#include "Colliders.h"
 #include "IncrementalData.h"
 #include "GB/World/Terrain.h"
 #include <functional>
@@ -8,7 +9,8 @@
 // A look of the island besides the game's own (--look=<name>: assets/data/incremental/look_<name>.json): its light and sky, its ground's
 // pictures, the visuals laid over visuals_incremental.json and the plants and stones scattered for the eye alone. Its heavy files are in a
 // pack of their own (assets/realistic, made by Incremental/tools/realistic/build_pack.py, not in git); without the pack the game keeps its own
-// look. CPU only: the game reads the pictures and draws. Decor has no collider and no part in the loop.
+// look. CPU only: the game reads the pictures and draws. Decor has no part in the loop; only the models the look
+// names in "solids" stand in the way.
 namespace GB::Incremental
 {
 	struct LookLayer   // a kind of the ground from pictures (TerrainLayerTextures::PhotoLayer)
@@ -59,6 +61,11 @@ namespace GB::Incremental
 		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
 		struct FarModel { std::string Model; float From = 30.0f; };
 		std::map<std::string, FarModel> Far;   // model -> its light version, drawn past From m (and the one that casts the shadow)
+		// What stands in the way of a piece of the model, in its frame (metres): the middle x, z, the size along x and z (0 along z: round, x its
+		// diameter) and the height. And the ground its floor covers (size along x, z): no grass and no scatter there.
+		struct SolidBox { glm::vec2 At{ 0.0f }, Size{ 1.0f }; float Height = 1.0f; };
+		std::map<std::string, std::vector<SolidBox>> Solids;
+		std::map<std::string, glm::vec2> Clears;
 		std::vector<LookLayer> Layers;
 		std::map<std::string, std::array<float, 3>> Tint;   // IslandDesc::Tint
 		std::vector<DecorRule> Rules;
@@ -70,6 +77,9 @@ namespace GB::Incremental
 
 	// Reads look_<name>.json of the content folder: "" or what is wrong (and `look` as it was).
 	std::string LoadLook(const std::string& dir, const std::string& name, Look& look);
+
+	// The solids of the placed pieces that are there (`built`: whether a goal is), for the player's world.
+	void AddDecorSolids(const Look& look, const std::vector<DecorPiece>& placed, const std::function<bool(const std::string&)>& built, std::vector<GB::SolidObstacle>& out);
 
 	// Whether a rule's place fits a world point, and the way it faces there (world x, z; down the slope or toward the drop; zero = any way).
 	bool DecorSpot(const std::string& where, const Terrain& terrain, const IslandDesc& desc, glm::vec2 at, glm::vec2& facing);

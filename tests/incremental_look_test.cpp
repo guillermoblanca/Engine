@@ -94,11 +94,37 @@ int GBTest_incremental_look(int, char**)
 	std::printf("  in a footprint %d, on a path %d, floating %d\n", inside, onPath, floating);
 	Check(inside == 0 && onPath == 0 && floating == 0, "no piece in a footprint, on a path or in the air");
 
+	// what of it stands in the way: only the models named, only where a goal has put them, and never on a path
+	for (const auto& [model, boxes] : look.Solids) Check(visuals.Models.count(model) && !boxes.empty(), "a solid's model exists");
+	for (const auto& [model, size] : look.Clears) Check(visuals.Models.count(model) && size.x > 0.0f && size.y > 0.0f, "a floor's model exists");
+	std::vector<GB::SolidObstacle> before, after;
+	AddDecorSolids(look, a, [](const std::string&) { return false; }, before);
+	AddDecorSolids(look, a, [](const std::string&) { return true; }, after);
+	int blocking = 0;
+	for (const GB::SolidObstacle& o : after)
+	{
+		const glm::vec2 ax(std::cos(o.Yaw), -std::sin(o.Yaw)), az(std::sin(o.Yaw), std::cos(o.Yaw));
+		for (float v = -1.0f; v <= 1.0f; v += 0.25f)
+			for (float u = -1.0f; u <= 1.0f; u += 0.25f)
+			{
+				if (o.Round && u * u + v * v > 1.0f) continue;
+				const glm::vec2 at = o.Center + ax * (u * o.HalfSize.x) + az * (v * o.HalfSize.y);
+				if (PathInfluence(content.Island, WorldToPlan(at.x, at.y)) <= 0.9f) continue;   // (the way itself, not its verge)
+				++blocking;
+				std::printf("  a solid on a path at plan %.1f, %.1f\n", at.x, -at.y);
+				u = v = 2.0f;
+			}
+	}
+	std::printf("solids: %zu, %zu before the goals are built, %d on a path\n", after.size(), before.size(), blocking);
+	Check(!before.empty() && after.size() > before.size() && blocking == 0, "the solids stand off the paths");
+
 	// a broken look is refused, and what was there stays
 	const std::filesystem::path bad = std::filesystem::temp_directory_path() / "gb_look_test";
 	std::filesystem::create_directories(bad);
 	std::ofstream(bad / "look_bad.json") << R"({"pack": "x", "scatter": [{"model": "real_ivy", "where": "moon"}]})";
 	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 5, "an unknown place is refused");
+	std::ofstream(bad / "look_flat.json") << R"({"pack": "x", "solids": {"real_table": [[0, 0, 1, 1, 0]]}})";
+	Check(!LoadLook(bad.string(), "flat", look).empty() && !look.Solids.empty(), "a solid without a height is refused");
 	Check(!LoadLook(bad.string(), "none", look).empty(), "a look that is not there is refused");
 	std::filesystem::remove_all(bad);
 

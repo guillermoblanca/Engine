@@ -1,4 +1,4 @@
-"""The game's own models with texture coordinates in metres, and the pieces of the cove that are made here: dry-stone walls, the pergola."""
+"""The game's own models with texture coordinates in metres, and the pieces of the cove that are made here: dry-stone walls."""
 import math
 import numpy as np
 from gltfio import Mesh, read_glb
@@ -25,7 +25,15 @@ def pieces(p, idx):
 
 
 # the materials that take their maps from the look (visuals_real.json): the file keeps only their shade; the others keep their colour
-MAPPED = {"inc_wood", "inc_pine_bark", "inc_limestone", "inc_stone_grey", "inc_lime", "inc_terracotta", "inc_clay", "inc_tilled", "inc_earth"}
+MAPPED = {"inc_wood", "inc_pine_bark", "inc_limestone", "inc_stone_grey", "inc_lime", "inc_terracotta", "inc_clay", "inc_tilled", "inc_earth", "inc_shutter"}
+
+
+def whitewashed(model, base, shade, q):
+    """The stone house of the look is limewashed all over: the blocks of its walls and corners take the lime, its plinth and its doorway stay stone."""
+    if model != "inc_house_walls_stone" or base != "inc_limestone": return ""
+    x, y, z = q.mean(0)
+    if y < 0.5 or (z > 2.6 and -1.9 < x < 0.9): return ""
+    return f"inc_lime.{round(shade * 100):03d}"
 
 
 def with_uvs(path, out, rng):
@@ -41,6 +49,8 @@ def with_uvs(path, out, rng):
         for piece in np.unique(label):
             t = tri[label == piece]
             q = p[t.reshape(-1)]
+            kept = whitewashed(path.stem, base, shade, q)   # (the name this piece is kept under)
+            if kept: shades[kept] = {"color": [0.97] * 3}
             centred = q - q.mean(0)
             _, _, axes = np.linalg.svd(centred[:: max(1, len(centred) // 400)], full_matrices=False)
             size = np.ptp(centred @ axes.T, axis=0)
@@ -53,7 +63,7 @@ def with_uvs(path, out, rng):
             u = np.where(end, local[:, 1], local[np.arange(len(q)), side])
             v = np.where(end, local[:, 2], local[:, 0])
             uv = np.stack([u, -v], 1) + rng.uniform(0, 1, 2)
-            mesh.add(name, q, n[t.reshape(-1)], uv, np.arange(len(q)))
+            mesh.add(kept or name, q, n[t.reshape(-1)], uv, np.arange(len(q)))
     # (no textures in the file: the visuals material of the same name brings them, VisualMaterial::Maps)
     mesh.save(out / (path.stem + ".gltf"), shades)
     return mesh.triangles()
@@ -79,7 +89,7 @@ def cube_sphere(k):
     return np.array(pts), np.array(idx)
 
 
-def stone(mesh, centre, half, rng, turn=0.0, k=3):
+def stone(mesh, centre, half, rng, turn=0.0, k=3, tile=0.9):
     """One rough stone: a box with its corners worn and its faces dented."""
     q, idx = cube_sphere(k)
     round_ = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-6)
@@ -101,7 +111,7 @@ def stone(mesh, centre, half, rng, turn=0.0, k=3):
     n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12) * 0.55 + round_ * 0.45
     offset = rng.uniform(0, 1, 2)
     major = np.abs(q).argmax(1)
-    uv = np.stack([p[np.arange(len(p)), np.where(major == 0, 2, 0)], p[np.arange(len(p)), np.where(major == 1, 2, 1)]], 1) * 1.1 + offset
+    uv = np.stack([p[np.arange(len(p)), np.where(major == 0, 2, 0)], p[np.arange(len(p)), np.where(major == 1, 2, 1)]], 1) / tile + offset
     mesh.add(("stone", "stone_grey", "stone_warm")[rng.integers(3)], p @ r.T + centre, n @ r.T, uv, idx)
 
 
@@ -123,31 +133,6 @@ def dry_wall(length, height, seed):
     return mesh
 
 
-def beam(mesh, a, b, r, seed):
-    from plants import tube
-    a, b = np.array(a, float), np.array(b, float)
-    rng = np.random.default_rng(seed)
-    pts = [a + (b - a) * t + (rng.normal(0, r * 0.25, 3) if 0 < t < 1 else 0) for t in np.linspace(0, 1, 5)]
-    tube(mesh, "bark", pts, [r, r * 0.96, r * 0.93, r * 0.9, r * 0.86], 8, 0.7, seed)
-
-
-def pergola(width=5.0, depth=2.6, height=2.35):
-    """Round posts, two beams and a roof of poles, with vine leaves over it (a second mesh)."""
-    from plants import quad, unit
-    wood, vine, rng = Mesh(), Mesh(), np.random.default_rng(71)
-    for i in range(3):
-        for z in (-depth / 2, depth / 2): beam(wood, (width * (i - 1) / 2, -0.3, z), (width * (i - 1) / 2, height, z), 0.075, 10 * i + int(z > 0))
-    for z in (-depth / 2, depth / 2): beam(wood, (-width / 2 - 0.3, height, z), (width / 2 + 0.3, height, z), 0.07, 50 + int(z > 0))
-    for i in range(11): beam(wood, (width * (i / 10 - 0.5), height + 0.1, -depth / 2 - 0.3), (width * (i / 10 - 0.5), height + 0.1, depth / 2 + 0.3), 0.035, 60 + i)
-    for _ in range(95):
-        at = np.array([rng.uniform(-0.52, 0.52) * width, height + rng.uniform(0.05, 0.28), rng.uniform(-0.55, 0.5) * depth])
-        hang = rng.uniform() < 0.35
-        up = unit(np.array([rng.normal(0, 0.5), -1.2 if hang else 0.35, rng.normal(0, 0.6)]))
-        s = rng.uniform(0.55, 0.85)
-        quad(vine, "leaves", at, up, unit(np.cross(up, rng.normal(0, 1, 3))), s, s, lambda q: unit(np.array([rng.normal(0, 0.25), 1.0, rng.normal(0, 0.25)])))
-    return wood, vine
-
-
 def build(models_in, out, tex):
     rng = np.random.default_rng(5)
     count = {}
@@ -158,7 +143,4 @@ def build(models_in, out, tex):
         wall = dry_wall(length, height, 81 + i)
         wall.save(out / f"drywall_{i}.gltf", stones)
         count[f"drywall_{i}"] = wall.triangles()
-    wood, vine = pergola()
-    wood.save(out / "pergola_wood.gltf", {"bark": {k: f"{tex}/bark_{k}.jpg" for k in ("albedo", "normal", "arm")}})
-    vine.save(out / "pergola_leaves.gltf", {"leaves": {"albedo": f"{tex}/card_crop.png", "cutout": True}})
     return count

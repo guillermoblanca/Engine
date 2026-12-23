@@ -104,7 +104,7 @@
     "doubleSided": true,
     "layers": {
      "foliage": {
-      "translucency": 0.41250000000000003,
+      "translucency": 0.42,
       "transmissionTint": [
        1.0,
        0.86,
@@ -112,7 +112,7 @@
       ],
       "colorVariation": 0.35,
       "macroVariation": 0.2,
-      "alphaMipScale": 0.06,
+      "alphaMipScale": 0.0,
       "normalBlend": 0.0,
       "baseOcclusion": 0.0,
       "occlusionHeight": 1.6,
@@ -272,6 +272,16 @@
      1,
      1
     ],
+    "roughness": 1.0
+   },
+   "inc_shutter": {
+    "color": [
+     1,
+     1,
+     1
+    ],
+    "maps": "realistic/tex/paint",
+    "uvScale": 0.8,
     "roughness": 1.0
    }
   },
@@ -747,6 +757,17 @@
       ],
       "material": "real_leaves",
       "model": "realistic/models/pergola_leaves.gltf"
+     },
+     {
+      "name": "Herbs",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_ivy",
+      "model": "realistic/models/pergola_herbs.gltf"
      }
     ]
    },
@@ -793,6 +814,305 @@
       ],
       "material": "real_scan",
       "model": "realistic/models/mountain_1.gltf"
+     }
+    ]
+   },
+   "real_pine_big_far": {
+    "parts": [
+     {
+      "name": "Wood",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/pine_big_0_far_wood.gltf",
+       "realistic/models/pine_big_1_far_wood.gltf",
+       "realistic/models/pine_big_2_far_wood.gltf"
+      ]
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_needles",
+      "models": [
+       "realistic/models/pine_big_0_far_leaves.gltf",
+       "realistic/models/pine_big_1_far_leaves.gltf",
+       "realistic/models/pine_big_2_far_leaves.gltf"
+      ]
+     }
+    ]
+   },
+   "inc_house_roof_tiles": {
+    "parts": [
+     {
+      "name": "Tiles",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/roof_tiles.gltf"
+     }
+    ]
+   },
+   "inc_house_chimney": {
+    "parts": [
+     {
+      "name": "Stack",
+      "shape": "box",
+      "pos": [
+       -4.7,
+       2.48,
+       -1.0
+      ],
+      "size": [
+       0.78,
+       4.96,
+       0.78
+      ],
+      "material": "inc_lime"
+     },
+     {
+      "name": "Top",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/chimney_top.gltf"
+     }
+    ]
+   },
+   "real_paving": {
+    "parts": [
+     {
+      "name": "Stones",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/paving.gltf"
+     }
+    ]
+   },
+   "real_table": {
+    "parts": [
+     {
+      "name": "Table",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/table.gltf"
+     }
+    ]
+   },
+   "real_pots_0": {
+    "parts": [
+     {
+      "name": "Pots",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/pots_0.gltf"
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_bush",
+      "model": "realistic/models/pots_0_leaves.gltf"
+     }
+    ]
+   },
+   "real_pots_1": {
+    "parts": [
+     {
+      "name": "Pots",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/pots_1.gltf"
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_bush",
+      "model": "realistic/models/pots_1_leaves.gltf"
+     }
+    ]
+   },
+   "real_pots_2": {
+    "parts": [
+     {
+      "name": "Pots",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/pots_2.gltf"
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_flowers",
+      "model": "realistic/models/pots_2_leaves.gltf"
+     }
+    ]
+   },
+   "real_canes": {
+    "parts": [
+     {
+      "name": "Canes",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/canes_wood.gltf"
+     },
+     {
+      "name": "Leaves",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_flowers",
+      "model": "realistic/models/canes_leaves.gltf"
+     }
+    ]
+   },
+   "real_rope_posts": {
+    "parts": [
+     {
+      "name": "Posts",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/rope_posts.gltf"
+     }
+    ]
+   },
+   "inc_house_smoke": {
+    "note": "the painted puff of smoke has no place in this look (a model needs a part: a grain of soot inside the stack)",
+    "parts": [
+     {
+      "name": "Soot",
+      "shape": "box",
+      "pos": [
+       0,
+       -1.5,
+       0
+      ],
+      "size": [
+       0.05,
+       0.05,
+       0.05
+      ],
+      "material": "inc_lime"
+     }
+    ]
+   },
+   "inc_boat": {
+    "parts": [
+     {
+      "name": "Boat",
+      "shape": "model",
+      "pos": [
+       0,
+       0.1,
+       0
+      ],
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "inc_shutter",
+      "model": "realistic/models/inc_boat.gltf"
+     },
+     {
+      "name": "Floor",
+      "shape": "model",
+      "pos": [
+       0,
+       0.1,
+       0
+      ],
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/boat_floor.gltf"
+     }
+    ]
+   },
+   "inc_house_ruin": {
+    "parts": [
+     {
+      "name": "Ruin",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "model": "realistic/models/ruin.gltf"
      }
     ]
    }

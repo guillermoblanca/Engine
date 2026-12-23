@@ -571,14 +571,23 @@ private:
 		}
 	}
 
+	void ClearFloors(IslandGrassGround& ground) const   // no grass on the floors of the look's own pieces
+	{
+		if (!m_HasLook) return;
+		for (const DecorPiece& p : m_Look.Pieces)
+			if (const auto it = m_Look.Clears.find(p.Model); it != m_Look.Clears.end()) ground.Clear(p.At, it->second * p.Scale, p.Yaw);
+	}
+
 	void BuildDecor(const std::vector<Placement>& placements)
 	{
 		if (!m_HasLook || !m_Solo.empty() || m_Blockout) return;
-		const IslandGrassGround ground(m_Content, *m_Ground.TerrainPtr, placements);
+		IslandGrassGround ground(m_Content, *m_Ground.TerrainPtr, placements);
+		ClearFloors(ground);
 		size_t count = 0;
 		for (const DecorPiece& p : PlaceDecor(m_Look, *m_Ground.TerrainPtr, m_Content.Island, [&](float x, float z) { return ground.InFootprint(x, z); }))
 		{
 			++count;
+			if (m_Look.Solids.count(p.Model)) m_DecorSolid.push_back(p);
 			if (p.Needs.empty()) AddDecor(p);
 			else m_DecorWaiting.push_back(p);
 		}
@@ -638,7 +647,9 @@ private:
 		m_GrassQuality = ParseGrassQuality(quality);
 		if (!m_Solo.empty() || m_Blockout) return;   // (the validation captures: the element alone, the ground alone)
 		const auto t0 = std::chrono::steady_clock::now();
-		m_GrassGround = std::make_shared<IslandGrassGround>(m_Content, *m_Ground.TerrainPtr, m_Placements);
+		const auto grassGround = std::make_shared<IslandGrassGround>(m_Content, *m_Ground.TerrainPtr, m_Placements);
+		ClearFloors(*grassGround);
+		m_GrassGround = grassGround;
 		m_Grass = std::make_unique<GB::GrassField>(GrassParamsOf(m_GrassQuality));
 		m_GrassGpu = std::make_unique<GB::GrassGpu>(*m_Grass);
 		m_Scene.Grass.push_back(m_GrassGpu.get());
@@ -2055,6 +2066,7 @@ private:
 				return 1.0f;
 			};
 			CollectWorldSolids(in, m_World.Solids);
+			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return m_Game.Built(goal); }, m_World.Solids);
 			return;
 		}
 		m_World.Obstacles = m_StaticObstacles;
@@ -5145,6 +5157,7 @@ private:
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
 	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
+	std::vector<DecorPiece> m_DecorSolid;     // the pieces that stand in the way (Look::Solids), waiting ones too
 	std::vector<DecorPiece> m_DecorWaiting;   // the pieces that need a goal built: drawn from the game's state
 	std::set<std::string> m_DecorMissing;
 	size_t m_TerrainObjects = 0;   // the ground's scene objects (BuildIsland)

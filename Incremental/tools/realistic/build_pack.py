@@ -1,7 +1,7 @@
 """Builds the pack of the realistic look (assets/realistic, not in git): python Incremental/tools/realistic/build_pack.py
 
 Needs numpy and pillow; the scanned rocks also need Blender's Python module (pip install bpy). Everything downloaded is CC0 from Poly Haven
-(polyhaven.com/license); the plants, the walls and the pergola are made here. See README.md beside this file."""
+(polyhaven.com/license); the plants, the walls and the house's pieces are made here. See README.md beside this file."""
 import argparse
 import sys
 import time
@@ -22,7 +22,7 @@ def main():
     tex, models = args.out / "tex", args.out / "models"
     cache = args.cache or args.out / ".cache"
     for d in (tex, models, cache): d.mkdir(parents=True, exist_ok=True)
-    import mountains, plants, props, scans, textures
+    import house, mountains, plants, props, scans, textures
     start = time.time()
 
     def say(what): print(f"[{time.time() - start:5.1f} s] {what}", flush=True)
@@ -33,6 +33,7 @@ def main():
         plants.cards(tex)
         say(f"plants (triangles): {plants.models(models, '../tex')}")
     if "props" in steps: say(f"props (triangles): {props.build(ROOT / 'assets' / 'models' / 'incremental', models, '../tex')}")
+    if "props" in steps: say(f"the house's (triangles): {house.build(models, '../tex')}")
     if "mountains" in steps: say(f"mountains (triangles): {mountains.build(models, tex, '../tex')}")
     if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")
 

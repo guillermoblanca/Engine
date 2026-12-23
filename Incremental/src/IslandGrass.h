@@ -31,6 +31,7 @@ namespace GB::Incremental
 		IslandGrassGround(const Content& content, const Terrain& terrain, const std::vector<Placement>& placements);
 		float DensityAt(float x, float z) const;
 		bool InFootprint(float x, float z) const;
+		void Clear(glm::vec2 at, glm::vec2 size, float yawDegrees);   // a floor of its own: world x, z of its middle, its size along its x and z
 		const Terrain& GetTerrain() const { return *m_Terrain; }
 		const IslandDesc& GetDesc() const { return *m_Desc; }
 

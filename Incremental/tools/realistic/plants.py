@@ -74,24 +74,61 @@ def twig(c, start, angle, length, steps, wander):
 
 
 def pine_card(path):
-    c = Card(1)
-    tips = []
-    main, a = twig(c, (0.5, 0.02), math.pi / 2, 0.55, 6, 0.06)
-    c.stem(main, 0.016, 0.008, (92, 70, 52))
-    tips.append((main[-1], a))
-    for i in range(1, 7):
-        for side in ((-1, 1)[i % 2],) if i < 5 else (-1, 1):
-            p, b = twig(c, main[min(i, 6)], math.pi / 2 + side * c.r.uniform(0.55, 1.15), c.r.uniform(0.2, 0.36), 4, 0.12)
-            c.stem(p, 0.009, 0.005, (98, 76, 54))
-            tips.append((p[-1], b))
-    for layer in range(3):
-        for p, a in tips:
-            for _ in range(13):
-                spread = c.r.normal(0, 0.62)
-                shade = c.r.uniform(0, 1)
-                color = mix((42, 54, 28), (120, 128, 64), (0.18 + 0.36 * layer) * 0.8 + 0.3 * shade * (layer + 1) / 3)
-                c.leaf(p + c.r.normal(0, 0.012, 2), a * 0.7 + math.pi * 0.15 + spread, c.r.uniform(0.13, 0.22), 0.0062, color, c.r.normal(0, 0.18), 0.3)
+    """A bough of an umbrella pine: long shoots clothed in needles, fanned out with air between them. A shoot is some texels wide in the small
+    mips, so the bough stays spiky from afar where single needles would melt into a disc."""
+    c, r = Card(1), np.random.default_rng(1)
+    main, _ = twig(c, (0.5, 0.0), math.pi / 2, 0.46, 6, 0.05)
+    c.stem(main, 0.016, 0.008, (84, 64, 48))
+    shoots = []
+    for ring, (count, start, length, fan) in enumerate(((11, 0.20, 0.36, 2.9), (9, 0.13, 0.30, 2.5), (6, 0.05, 0.27, 1.9))):
+        for k in range(count):
+            a = math.pi / 2 + ((k + 0.5) / count - 0.5) * fan + r.normal(0, 0.05)
+            foot = np.array([0.5, 0.36 - 0.06 * ring]) + np.array([math.cos(a) * 1.05, math.sin(a)]) * start * r.uniform(0.75, 1.15)
+            shoots.append((ring, foot, a + r.normal(0, 0.06), length * r.uniform(0.75, 1.05), (0.02, 0.24, 0.46)[ring] + r.uniform(0, 0.26)))
+    for ring, foot, a, length, tone in shoots:
+        c.stem([main[r.integers(1, 5)], foot, foot + np.array([math.cos(a), math.sin(a)]) * length * 0.6], 0.008, 0.005, (92, 70, 52))
+        bend = r.normal(0, 0.25)
+        for i in range(78):
+            t = (i + 0.5) / 78
+            ang = a + bend * t
+            at = foot + np.array([math.cos(a + bend * t / 2), math.sin(a + bend * t / 2)]) * length * 0.72 * t
+            side = 1 if i % 2 else -1
+            color = mix((32, 40, 23), (172, 162, 90), min(tone + 0.24 * t + r.uniform(-0.06, 0.14), 1.0))
+            c.leaf(at, ang + side * r.uniform(0.1, 0.62) * (1 - 0.6 * t), length * r.uniform(0.2, 0.3), 0.0066, color, -side * 0.22, 0.35)
     c.save(path)
+
+
+def bark_plates(out, side=1024, seed=12):
+    """The bark of an old pine: long plates, grey and rust, with deep dark furrows; the photo's grain over them. Repeats both ways."""
+    r = np.random.default_rng(seed)
+    nx, ny = 11, 6
+    pts = np.array([((i + 0.5 * (j % 2) + r.uniform(0.1, 0.9)) / nx % 1, (j + r.uniform(0.05, 0.95)) / ny) for j in range(ny) for i in range(nx)])
+    v, u = np.mgrid[0:side, 0:side] / side
+    u = u + 0.012 * np.sin(2 * math.pi * (3 * v + 2 * u)) + 0.006 * np.sin(2 * math.pi * (11 * v + 5 * u))
+    v = v + 0.010 * np.sin(2 * math.pi * (7 * u + 2 * v))
+    first, second, owner = np.full(u.shape, 9.0), np.full(u.shape, 9.0), np.zeros(u.shape, int)
+    for i, (x, y) in enumerate(pts):
+        dx, dy = np.abs(u - x), np.abs(v - y)
+        d = np.hypot(np.minimum(dx, 1 - dx) * 1.0, np.minimum(dy, 1 - dy) * 0.42)
+        closer = d < first
+        second = np.where(closer, first, np.minimum(second, d))
+        owner[closer] = i
+        first = np.where(closer, d, first)
+    plate = np.clip((second - first) / 0.034, 0, 1)
+    plate = plate * plate * (3 - 2 * plate)
+    photo = np.asarray(Image.open(out / "bark_albedo.jpg").convert("RGB").resize((side, side)), np.float32) / 255
+    grain = photo.mean(2) / photo.mean()
+    tone = r.uniform(0, 1, len(pts))[owner][..., None]
+    base = np.array([0.50, 0.375, 0.29]) * (1 - tone) + np.array([0.56, 0.47, 0.40]) * tone
+    rgb = np.array([0.19, 0.125, 0.092]) * (1 - plate[..., None]) + base * plate[..., None] * (0.35 + 0.65 * grain[..., None])
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "plates_albedo.jpg", quality=92)
+    h = (plate * 0.8 + 0.35 * grain * plate + 0.12 * r.uniform(0, 1, len(pts))[owner] * plate) * 16
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    n = np.dstack([-gx, gy, np.ones_like(h)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(out / "plates_normal.jpg", quality=95)
+    arm = np.dstack([0.35 + 0.65 * plate, np.full_like(plate, 0.92), np.zeros_like(plate)])
+    Image.fromarray((arm * 255).astype(np.uint8)).save(out / "plates_arm.jpg", quality=92)
 
 
 def leafy_card(path, seed, dark, light, leaf, width, twigs=9, per=26, back=None, flowers=None, spread=0.9, height=0.9):
@@ -176,6 +213,7 @@ def ivy_card(path):
 
 
 def cards(out):
+    bark_plates(out)
     pine_card(out / "card_pine.png")
     leafy_card(out / "card_olive.png", 2, (74, 84, 54), (156, 164, 118), 0.115, 0.019, 11, 24, back=(176, 182, 160))
     leafy_card(out / "card_mastic.png", 3, (40, 54, 24), (122, 134, 62), 0.075, 0.026, 13, 26)
@@ -256,7 +294,7 @@ def stone_pine(height, seed, clumps=30, cards_per=24, spread=0.62):
     rng, wood, leaves = np.random.default_rng(seed), Mesh(), Mesh()
     lean = rng.normal(0, 0.05, 2) * height
     fork = np.array([lean[0], height * rng.uniform(0.46, 0.54), lean[1]])
-    r0 = height * 0.036 + 0.05
+    r0 = height * 0.042 + 0.05
     trunk = curve((0, -0.25, 0), fork, (rng.normal(0, 0.1), 1, rng.normal(0, 0.1)), rng, 9, 0.035)
     radii = [r0 * (1.32 if i == 0 else 1.0) * (1 - 0.32 * i / 9) for i in range(10)]
     tube(wood, "bark", trunk, radii, 12, 1.1, seed)
@@ -285,6 +323,56 @@ def stone_pine(height, seed, clumps=30, cards_per=24, spread=0.62):
     size = height * 0.03 + 0.62
     for e in ends:
         puff(leaves, "needles", e, crown_r * 0.30, 0.55, cards_per, size, rng, middle - np.array([0, height * 0.3, 0]))
+    return wood, leaves
+
+
+def great_pine(height, seed, clumps=120, cards_per=24, spread=0.6, light=False):
+    """An old umbrella pine: a trunk as thick as a man is wide on a flared foot, few heavy limbs that fork twice, and a broad crown of flat
+    clumps in layers. `light`: the same tree for far off, its clumps fewer and larger."""
+    rng, wood, leaves = np.random.default_rng(seed), Mesh(), Mesh()
+    sides = 7 if light else 16
+    r0 = 0.052 * height
+    lean = rng.normal(0, 0.06, 2) * height
+    fork = np.array([lean[0], height * rng.uniform(0.50, 0.56), lean[1]])
+    trunk = curve((0, -0.5, 0), fork, (rng.normal(0, 0.16), 1, rng.normal(0, 0.16)), rng, 12, 0.03)
+    radii = [r0 * ((1.75, 1.42, 1.18)[i] if i < 3 else 1.06 - 0.028 * i) for i in range(13)]
+    tube(wood, "bark", trunk, radii, sides, 1.9, seed)
+    for k in range(5):   # the roots
+        a = 1.2566 * k + rng.normal(0, 0.25)
+        d = np.array([math.cos(a), 0, math.sin(a)])
+        if not light: tube(wood, "bark", curve(d * r0 * 0.75 + [0, 0.42, 0], d * r0 * rng.uniform(2.6, 3.6) - [0, 0.3, 0], d - np.array([0, 0.75, 0]), rng, 5, 0.05), [r0 * f for f in (0.42, 0.38, 0.3, 0.22, 0.14, 0.05)], 7, 1.1, seed + 40 + k)
+    crown, middle = height * spread, np.array([lean[0], height * 0.80, lean[1]])
+    ends = []
+    for i in range(clumps):
+        rr = math.sqrt((i + 0.4) / clumps)
+        a = 2.39996 * i + rng.normal(0, 0.2)
+        lump = 0.055 * math.sin(3 * a + seed) + 0.04 * math.sin(5 * a + 2 * seed)   # (the dome is not even: lobes with sky between them)
+        out = crown * rr * rng.uniform(0.9, 1.06) * (1 + 1.6 * lump)
+        layer = -0.10 * height * (i % 3 == 2) * (0.35 + 0.65 * rr)
+        y = height * (0.175 * math.sqrt(max(1 - 0.95 * rr * rr, 0)) - 0.03 + lump * 0.6) + layer
+        ends.append(middle + [out * math.cos(a), y + rng.normal(0, 0.012) * height, out * math.sin(a)])
+    ends = np.array(ends)
+    ang = np.arctan2(ends[:, 2] - middle[2], ends[:, 0] - middle[0]) + math.pi
+    limbs = 5
+    for k in range(limbs):
+        mine = ends[(ang / (2 * math.pi) * limbs).astype(int).clip(0, limbs - 1) == k]
+        goal = mine.mean(0)
+        start = trunk[-1] if k % 2 else trunk[-2] + (trunk[-1] - trunk[-2]) * rng.uniform(0.0, 0.8)
+        limb = curve(start, start + (goal - start) * 0.62 - [0, 0.035 * height, 0], (goal[0] - start[0], 0.16 * height, goal[2] - start[2]), rng, 7, 0.08)
+        rl = r0 * rng.uniform(0.46, 0.56)
+        tube(wood, "bark", limb, [rl * (1 - 0.4 * i / 7) for i in range(8)], 5 if light else 10, 1.2, seed + k)
+        sub = np.arctan2(mine[:, 2] - limb[-1][2], mine[:, 0] - limb[-1][0])
+        order = np.argsort(sub)
+        for part in np.array_split(order, 4):
+            hub = mine[part].mean(0) - [0, 0.045 * height, 0]
+            arm = curve(limb[-1] if rng.uniform() < 0.5 else limb[-2], hub, limb[-1] - limb[-3], rng, 5, 0.1)
+            tube(wood, "bark", arm, [rl * 0.5 * (1 - 0.55 * i / 5) for i in range(6)], 4 if light else 7, 0.9, seed + 9)
+            if light: continue
+            for e in mine[part]:
+                tube(wood, "bark", curve(arm[-1] if rng.uniform() < 0.6 else arm[-3], e - [0, 0.1, 0], arm[-1] - arm[-3], rng, 4, 0.1), [rl * f for f in (0.2, 0.16, 0.12, 0.08, 0.03)], 4, 0.7, seed + 31)
+    below = middle - np.array([0, height * 0.32, 0])
+    for e in ends[:: 2 if light else 1]:
+        puff(leaves, "needles", e, crown * (0.21 if light else 0.165), 0.5, 12 if light else cards_per, height * (0.115 if light else 0.074), rng, below, -0.2)
     return wood, leaves
 
 
@@ -362,17 +450,19 @@ def ivy(seed, width=1.5, drop=1.7):
 def models(out, tex):
     """Every plant's .gltf. The crowns are apart from the trunks: each is one part of the element with its own visuals material."""
     def card(name): return {"albedo": f"{tex}/card_{name}.png", "cutout": True}
+    plates = {"bark": {k: f"{tex}/plates_{k}.jpg" for k in ("albedo", "normal", "arm")}}
     bark = {"bark": {k: f"{tex}/bark_{k}.jpg" for k in ("albedo", "normal", "arm")}}
     done = {}
 
     def tree(name, made, leaf, card_name):
         wood, leaves = made
-        wood.save(out / f"{name}_wood.gltf", bark)
+        wood.save(out / f"{name}_wood.gltf", plates if card_name == "pine" else bark)
         leaves.save(out / f"{name}_leaves.gltf", {leaf: card(card_name)})
         done[name] = wood.triangles() + leaves.triangles()
     for v in range(3):
         tree(f"pine_{v}", stone_pine(6.4, 11 + v, 34, 30), "needles", "pine")
-        tree(f"pine_big_{v}", stone_pine(9.0, 21 + v, 56, 34, 0.66), "needles", "pine")
+        tree(f"pine_big_{v}", great_pine(11.0, 21 + v), "needles", "pine")
+        tree(f"pine_big_{v}_far", great_pine(11.0, 21 + v, light=True), "needles", "pine")
         tree(f"olive_{v}", olive_tree(3.6, 41 + v), "leaves", "olive")
     tree("cypress_0", cypress_tree(6.1, 51), "leaves", "cypress")
     small = {"mastic": bush(1.0, 1.1, 61, 46, 0.8), "mastic_big": bush(1.7, 1.9, 62, 90, 1.05), "broom": bush(0.8, 1.0, 63, 34, 0.75), "lavender": tuft(64, 12, 0.7, 0.72, 0.22),
