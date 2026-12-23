@@ -421,6 +421,15 @@ void main()
 	float surfZ = dot(vPos - uCamPos, normalize(cross(uCamUp, uCamRight)));
 	float dz = DepthStep(surfZ);
 	float sceneZ = LinearDepth(texture(uSceneDepth, uv).r);
+	if (uLace > 0.0 && sceneZ < surfZ - 0.15)
+	{
+		// The edge of something that stands in front of the water: this sample of the pixel is water, but the resolved depth is that of the
+		// thing in front, and the bare bed would show through in a row of bright dots. The bed's depth is the one of a neighbour.
+		vec2 px = 1.0 / vec2(textureSize(uSceneDepth, 0));
+		for (int y = -2; y <= 2; y++)
+			for (int x = -2; x <= 2; x++)
+				sceneZ = max(sceneZ, LinearDepth(texture(uSceneDepth, uv + vec2(x, y) * px).r));
+	}
 	float thickSigned = sceneZ - surfZ;
 	float thick = max(thickSigned, 0.0);
 	float rayLen = thick * camDist / max(surfZ, 1e-3);   // view z to distance along the ray

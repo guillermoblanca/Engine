@@ -402,6 +402,7 @@ gb_test(incremental_mine incremental_mine_test.cpp POOL GBRenderTests LINK Incre
 gb_test(incremental_grass incremental_grass_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 # the other looks (--look): look_real.json, its decor, the ragged coast, the ground's pictures; and the walk, the content and the loop on its ground
 gb_test(incremental_look incremental_look_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
+gb_test(incremental_story incremental_story_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 gb_test(incremental_walk_ragged incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS ragged)
 gb_test(incremental_data_real incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido ARGS real)
 gb_test(incremental_loop_real incremental_loop_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS real)

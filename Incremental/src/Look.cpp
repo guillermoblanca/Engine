@@ -41,9 +41,22 @@ namespace GB::Incremental
 		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace" || where == "ground" || where == "verge" || where == "stream" || where == "bank" || where == "pool";
 	}
 
+	float LookAir::At(glm::vec2 plan) const
+	{
+		if (!Has()) return 0.0f;
+		const glm::vec2 out = glm::max(glm::max(glm::vec2(Box) - plan, plan - glm::vec2(Box.z, Box.w)), glm::vec2(0.0f));
+		const float t = std::clamp(1.0f - glm::length(out) / Edge, 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	}
+
 	void ApplyLookGround(const Look& look, Content& content)
 	{
 		IslandDesc& island = content.Island;
+		for (const Look::Gate& g : look.Gates)
+		{
+			for (Zone& z : island.Zones) if (z.Opens == g.From && g.Zones.count(z.Id)) z.Opens = g.To;
+			for (Feature& p : island.Passes) if (p.Id == g.From && glm::length(p.At - g.Pass) < 0.5f) p.Id = g.To;   // (its rockfall goes with that hito's)
+		}
 		island.RaggedCoast = look.RaggedCoast;
 		for (const auto& [kind, tint] : look.Tint) island.Tint[kind] = tint;
 		for (Zone& z : island.Zones)
@@ -65,8 +78,8 @@ namespace GB::Incremental
 		{
 			const Element* e = content.FindElement(p.Element);
 			const glm::vec2 at = WorldToPlan(p.X, p.Z);
-			return e && e->Kind == "prop" && std::any_of(look.Moves.begin(), look.Moves.end(), [&](const Look::Move& m)
-				{ return m.Gone && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w; });
+			return e && std::any_of(look.Moves.begin(), look.Moves.end(), [&](const Look::Move& m)
+				{ return m.Gone && (m.Element.empty() ? e->Kind == "prop" : m.Element == p.Element) && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w; });
 		});
 		for (Placement& p : content.Layout)
 		{
@@ -154,6 +167,47 @@ namespace GB::Incremental
 			next.ShadowRadius = sun.value("shadowRadius", next.ShadowRadius);
 			if (!(next.SunElevation > 0.0f && next.SunElevation <= 90.0f)) return file + ": the sun's elevation is over 0 and up to 90 degrees";
 			if (!(next.ShadowRadius > 0.0f)) return file + ": shadowRadius is over 0";
+			next.Story = j.value("story", "");
+			if (const auto it = j.find("air"); it != j.end())
+			{
+				LookAir& a = next.Air;
+				const Json &v = *it, &b = v.at("box");
+				a.Box = { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() };
+				a.Edge = v.value("edge", a.Edge);
+				a.SkyMap = v.at("map").get<std::string>();
+				a.SkyExposure = v.value("exposure", a.SkyExposure);
+				a.SkyTurn = v.value("turn", 0.0f);
+				a.SkyTint = Vec3(v, "tint", a.SkyTint);
+				a.SunColor = Vec3(v, "sunColor", a.SunColor);
+				a.SunIntensity = v.value("sun", a.SunIntensity);
+				a.Ambient = v.value("ambient", a.Ambient);
+				a.FogColor = Vec3(v, "fogColor", a.FogColor);
+				a.FogDensity = v.value("fog", a.FogDensity);
+				a.EyeMost = v.value("eyeMost", a.EyeMost);
+				a.Shafts = v.value("shafts", a.Shafts);
+				a.Saturation = v.value("saturation", a.Saturation);
+				a.SeaShallow = Vec3(v, "seaShallow", a.SeaShallow);
+				a.SeaDeep = Vec3(v, "seaDeep", a.SeaDeep);
+				a.Mist = v.value("mist", a.Mist);
+				a.MistColor = Vec3(v, "mistColor", a.MistColor);
+				if (!(a.Box.z > a.Box.x && a.Box.w > a.Box.y && a.Edge > 0.0f)) return file + ": the air's box and edge are over 0";
+			}
+			if (const auto it = j.find("crows"); it != j.end())
+				for (const Json& v : *it)
+				{
+					const glm::vec2 at = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
+					next.Crows.push_back({ { at.x, v.at("height").get<float>(), at.y }, v.value("yaw", 0.0f) });
+				}
+			if (const auto it = j.find("gates"); it != j.end())
+				for (const Json& v : *it)
+				{
+					Look::Gate g;
+					g.From = v.at("from").get<std::string>();
+					g.To = v.at("to").get<std::string>();
+					for (const Json& z : v.at("zones")) g.Zones.insert(z.get<std::string>());
+					g.Pass = { v.at("pass").at(0).get<float>(), v.at("pass").at(1).get<float>() };
+					next.Gates.push_back(g);
+				}
 			const Json& post = part("post");
 			next.SunShafts = post.value("shafts", next.SunShafts);
 			next.EyeKey = post.value("eyeKey", next.EyeKey);
@@ -293,6 +347,7 @@ namespace GB::Incremental
 					Look::Move m;
 					m.Box = { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() };
 					m.Gone = v.value("gone", false);
+					m.Element = v.value("element", "");
 					if (!m.Gone) m.By = { v.at("by").at(0).get<float>(), v.at("by").at(1).get<float>() };
 					next.Moves.push_back(m);
 				}
@@ -353,6 +408,7 @@ namespace GB::Incremental
 					r.Sink = v.value("sink", r.Sink);
 					r.Tilt = v.value("tilt", false);
 					r.Reach = v.value("reach", r.Reach);
+					r.Rest = v.value("rest", false);
 					if (const auto s = v.find("scale"); s != v.end()) r.Scale = { s->at(0).get<float>(), s->at(1).get<float>() };
 					if (const auto b = v.find("box"); b != v.end()) r.Box = { b->at(0).get<float>(), b->at(1).get<float>(), b->at(2).get<float>(), b->at(3).get<float>() };
 					if (!IsDecorPlace(r.Where)) return file + ": scatter of '" + r.Model + "': unknown place '" + r.Where + "'";
@@ -571,6 +627,11 @@ namespace GB::Incremental
 							p.At -= glm::vec2(p.Up.x, p.Up.z) * (r.Sink * p.Scale);
 							p.Height = terrain.GetHeight(at.x, at.y) - p.Up.y * r.Sink * p.Scale;
 							if (taken(p.At.x, p.At.y) || PathInfluence(desc, WorldToPlan(p.At.x, p.At.y)) > 0.3f) continue;
+							if (r.Rest && facing != glm::vec2(0.0f))   // (the ground under its outer half: a step down of more than a third of it, and it hangs)
+							{
+								const glm::vec2 q = at + facing * (0.45f * p.Scale);
+								if (p.Height - terrain.GetHeight(q.x, q.y) > 0.3f * p.Scale) continue;
+							}
 							// (no rock over the brow of a slope with its hollow foot in the air)
 							if (const auto seat = look.Seats.find(r.Model); seat != look.Seats.end() && TiltedGap(seat->second, terrain, p) > seat->second.Most * p.Scale) continue;
 						}

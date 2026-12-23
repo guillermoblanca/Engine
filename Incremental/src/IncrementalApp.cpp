@@ -46,6 +46,8 @@
 #include "MineView.h"
 #include "Lang.h"
 #include "Look.h"
+#include "RuinsView.h"
+#include "Story.h"
 #include "Save.h"
 #include "Sfx.h"
 #include <GLFW/glfw3.h>
@@ -439,6 +441,7 @@ protected:
 
 		const int sitesBuilt = BuiltCount();
 		m_Game.Tick(dt);
+		UpdateStory(dt);
 		UpdateLookAt();
 		if (!m_Script.empty() && m_Time >= m_ScriptAt) RunScript();
 		const bool e = input.IsKeyDown(Key::E);
@@ -525,6 +528,12 @@ protected:
 		m_Scene.Pushers.clear();
 		if (!m_FixedCamera) m_Scene.Pushers.push_back({ m_Player.GetPosition().x, m_Player.GetPosition().z, 0.9f, 1.0f });
 		m_Scene.GrassPush = 0.8f;
+		if (m_HasLook)
+		{
+			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
+			m_RuinsTime = m_Time;
+			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
+		}
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
 		m_Renderer->Render(m_Scene, camera);
 		DrawInterface(w, h);
@@ -540,6 +549,7 @@ protected:
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
 			if (m_Paused) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
+			DrawStoryLine(static_cast<float>(w), static_cast<float>(h));
 			DrawGate(static_cast<float>(w), static_cast<float>(h));
 			DrawSaveUi(static_cast<float>(w), static_cast<float>(h));
 		}
@@ -596,6 +606,8 @@ private:
 		m_HasLook = true;
 		m_LookSet = GB::TerrainLayerTextures::LookSet::Photo;
 		ApplyLookGround(m_Look, m_Content);
+		if (!m_Look.Story.empty())
+			if (const std::string error = m_Story.Load(dir + "/" + m_Look.Story); !error.empty()) GB_CLIENT_ERROR("Incremental: {}", error);
 	}
 
 	// The look's visuals over the game's, and its models in the place of those with the same name.
@@ -671,6 +683,17 @@ private:
 			else if (p.Needs.empty()) AddDecor(p);
 			else m_DecorWaiting.push_back(p);
 		}
+		for (const StoryProp& p : m_Story.Props)
+			if (!p.Mine && p.From.empty() && m_Look.Solids.count(p.Model))
+			{
+				DecorPiece solid;
+				solid.Model = p.Model;
+				solid.At = p.At;
+				solid.Height = GroundAt(p.At) + p.Lift;
+				solid.Yaw = p.Yaw;
+				solid.Scale = p.Scale;
+				m_DecorSolid.push_back(solid);
+			}
 		for (const LookLight& l : m_Look.Lights) m_Scene.PointLights.push_back({ glm::vec3(l.At.x, l.Height, l.At.y), l.Color, l.Intensity, l.Radius });
 		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
 	}
@@ -1313,7 +1336,7 @@ private:
 			for (size_t i = 0; i < g.Sites.size(); ++i)
 				if (g.CanPlace(static_cast<int>(i))) { m_Placing = static_cast<int>(i); break; }
 		}
-		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume")
+		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins")
 		{
 			// hito 1 (instrucciones 2026-12-18 section 9 step 3): the mill complete and the planks for the hito (hito1); paid, its work half
 			// done (hito1work); done, the forest open (forest); the log flume built with logs floating down it (flume)
@@ -1957,6 +1980,7 @@ private:
 			m_Mine.Prepare(m_MineShape, m_HasLook, m_Game.MineOpenNow());
 			m_Mine.Update(m_Game, *m_VisualCache, 1.0f / 60.0f, m_Time, EyePosition(), LookDirection());
 			m_Draw = &m_Mine.Scene();
+			DrawStoryProps(m_Mine.Scene(), true);
 			AddChips();
 			if (!m_FixedCamera) AddHand();
 			m_Draw = &m_Scene;
@@ -1968,6 +1992,7 @@ private:
 			m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -2327,6 +2352,50 @@ private:
 		m_Scene.Env.FogDensity = 0.0008f;
 		m_Scene.Env.ShadowRadius = 40.0f;
 		if (m_HasLook) ApplyLookLight();
+		if (m_HasLook) m_Ruins.Init(m_Look, std::string(GB_ASSET_DIR) + "/", m_SkyMap.get(), m_Scene, { m_Sea.get(), m_Horizon.get() }, [this](float x, float z) { return GroundAt({ x, z }); });
+	}
+
+	// The hidden story (Story.h): what has come of it since the last frame; a line of it is said low on the screen, once.
+	void UpdateStory(float dt)
+	{
+		m_StoryAge += dt;
+		if (m_Story.Empty() || !m_Solo.empty() || m_GateClock >= 0.0f) return;
+		StoryView view{ EyePosition(), LookDirection(), InMine() };
+		if (view.Mine && !m_Mine.Started()) return;
+		const StoryBeat* told = m_Story.Update(m_Game, view, dt, [this](const StoryProp& p) { return glm::vec3(StoryMatrix(p) * glm::vec4(p.Eye, 1.0f)); });
+		if (!told) return;
+		m_StoryLine = m_Lang.Text(told->Line);
+		m_StoryAge = 0.0f;
+	}
+
+	glm::mat4 StoryMatrix(const StoryProp& p)
+	{
+		const glm::vec2 xz = p.Mine ? glm::vec2(m_MineShape.World(p.At).x, m_MineShape.World(p.At).z) : p.At;
+		return ElementMatrix(glm::vec3(xz.x, GroundAt(xz) + p.Lift, xz.y), Story::YawOf(p, m_Game), p.Scale);
+	}
+
+	void DrawStoryProps(GB::Scene& scene, bool mine)
+	{
+		for (const StoryProp& p : m_Story.Props)
+			if (!p.Model.empty() && p.Mine == mine && Story::Shown(p, m_Game) && !m_VisualCache->AddModel(p.Model, 1.0f, 0, StoryMatrix(p), scene, 60.0f) && m_DecorMissing.insert(p.Model).second)
+				GB_CLIENT_WARN("Incremental: the story's model '{}' is not in the look's visuals", p.Model);
+	}
+
+	// A line of the story: no box, no title; it comes and goes by itself.
+	void DrawStoryLine(float w, float h) const
+	{
+		constexpr float kLife = 6.5f;
+		if (m_StoryLine.empty() || m_StoryAge >= kLife) return;
+		const float s = m_UiScale, alpha = std::clamp(std::min(m_StoryAge / 0.8f, (kLife - m_StoryAge) / 1.4f), 0.0f, 1.0f);
+		ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const float size = font->FontSize * 0.86f;
+		const float wrap = 0.7f * w;
+		const ImVec2 sz = font->CalcTextSizeA(size, wrap, wrap, m_StoryLine.c_str());
+		const ImVec2 at(0.5f * (w - sz.x), 0.70f * h - 0.5f * sz.y);
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		for (const ImVec2 o : { ImVec2(1.5f, 1.5f), ImVec2(-1.0f, 1.0f), ImVec2(0.0f, 2.5f) })
+			dl->AddText(font, size, { at.x + o.x * s, at.y + o.y * s }, Rgba(8, 10, 16, static_cast<int>(150.0f * alpha)), m_StoryLine.c_str(), nullptr, wrap);
+		dl->AddText(font, size, at, Rgba(236, 230, 216, static_cast<int>(245.0f * alpha)), m_StoryLine.c_str(), nullptr, wrap);
 	}
 
 	void ApplyLookLight()
@@ -4975,6 +5044,8 @@ private:
 	// start, a load or a new game, so nothing already there is celebrated again.
 	void ResetTracking()
 	{
+		m_Story.Begin(m_Game);
+		m_StoryLine.clear();
 		m_SeenOpened = m_Game.HitosOpened;
 		m_CoinsSeen = m_Game.Count("coin");
 		m_CoinsShown = m_CoinsSeen;
@@ -5915,6 +5986,11 @@ private:
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
 	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
+	RuinsView m_Ruins;                        // the ruined village: its light, mist and crows
+	float m_RuinsTime = 0.0f;                 // m_Time at its last update
+	Story m_Story;                            // the hidden story (the look's)
+	std::string m_StoryLine;
+	float m_StoryAge = 100.0f;                // seconds since the line was said
 	std::vector<DecorPiece> m_DecorSolid;     // the pieces that stand in the way (Look::Solids), waiting ones too
 	std::vector<DecorPiece> m_DecorWaiting;   // the pieces that need a goal built: drawn from the game's state
 	std::set<std::string> m_DecorMissing;

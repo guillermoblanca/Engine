@@ -29,6 +29,7 @@ namespace GB::Incremental
 		glm::vec2 Scale{ 0.8f, 1.2f };
 		float Sink = 0.0f;                   // metres (times the scale) it goes into the ground
 		bool Tilt = false;                   // lies along the ground's slope (stones of the bed) instead of upright
+		bool Rest = false;                   // only where the ground bears it: a loose rock does not hang on the wall of a cliff
 		float Reach = 0.0f;                  // drawn up to this far (m; 0: always)
 		glm::vec4 Box{ -1e6f, -1e6f, 1e6f, 1e6f };   // plan: min x, min y, max x, max y
 	};
@@ -58,8 +59,38 @@ namespace GB::Incremental
 		glm::vec3 Color{ 1.0f, 0.55f, 0.2f };
 	};
 
+	// A place with a light of its own (the ruined village, at the blue hour): all of it inside the box, none of it Edge metres outside, and in
+	// between a mix of the two. It is the player's eye that is in it: the rest of the island keeps the look's light.
+	struct LookAir
+	{
+		glm::vec4 Box{ 0.0f };               // plan: min x, min y, max x, max y
+		float Edge = 12.0f;
+		std::string SkyMap;                  // an HDR sky, turned by SkyTurn (the share of a turn) and coloured by SkyTint
+		float SkyTurn = 0.0f;
+		glm::vec3 SkyTint{ 1.0f };
+		float SkyExposure = 1.0f, SunIntensity = 1.0f, Ambient = 1.0f, FogDensity = 0.0f, EyeMost = 1.0f, Shafts = 0.0f, Saturation = 1.0f;
+		glm::vec3 SunColor{ 1.0f }, FogColor{ 0.5f }, SeaShallow{ 0.1f }, SeaDeep{ 0.02f };
+		float Mist = 0.0f;                   // wisps of mist lying on its ground (alive at once)
+		glm::vec3 MistColor{ 0.4f };
+		bool Has() const { return Box.z > Box.x; }
+		float At(glm::vec2 plan) const;      // 0 outside .. 1 inside
+	};
+
+	struct LookCrow   // a crow on its perch; it flies off when somebody comes near
+	{
+		glm::vec3 At{ 0.0f };                // world
+		float Yaw = 0.0f;
+	};
+
 	struct Look
 	{
+		std::string Story;                   // the hidden story's file of the content folder (Story.h; "" none)
+		LookAir Air;
+		std::vector<LookCrow> Crows;
+		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is
+		// sold, bought or worked there)
+		struct Gate { std::string From, To; std::set<std::string> Zones; glm::vec2 Pass{ 0.0f }; };
+		std::vector<Gate> Gates;
 		std::string Pack, Visuals, Models;   // the folder that must exist; a visuals file; the folder whose models replace those of the same name
 		std::string SkyMap;                  // an HDR sky
 		float SkyTurn = 0.0f, SkyExposure = 1.0f;     // turns, 0..1
@@ -94,7 +125,7 @@ namespace GB::Incremental
 		std::vector<glm::vec3> TroddenTint;  // IslandDesc::TroddenTint
 		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove. Gone: the
 		// props in it are not there in this look, whose own pieces take their place.
-		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; bool Gone = false; };
+		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; bool Gone = false; std::string Element; };   // Gone: the props in the box, or with Element the ones of that element, whatever their kind
 		std::vector<Move> Moves;
 		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
 		struct FarModel { std::string Model; float From = 30.0f; };

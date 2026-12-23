@@ -1,6 +1,9 @@
 {
   "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
   "ui": {
+    "Somebody counted the days on this wall.": "Alguien contó los días en esta pared.",
+    "There is a new one now.": "Ya hay uno nuevo.",
+    "The same marks. In the mine, in the quarry... they were counting everywhere.": "Las mismas marcas. En la mina, en la cantera… contaban en todas partes.",
     "The mine": "La mina",
     "[E] go in": "[E] entrar",
     "[E] go out": "[E] salir",

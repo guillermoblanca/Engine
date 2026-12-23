@@ -6,18 +6,27 @@
 
 namespace GB
 {
-	std::unique_ptr<EnvironmentMap> EnvironmentMap::Load(const std::string& path)
+	bool EnvironmentMap::ReadPixels(const std::string& path, uint32_t& width, uint32_t& height, std::vector<float>& rgb)
 	{
 		int w = 0, h = 0, n = 0;
 		float* data = stbi_loadf(path.c_str(), &w, &h, &n, 3);
 		if (!data)
 		{
 			GB_CORE_ERROR("Could not load environment map '{}': {}", path, stbi_failure_reason());
-			return nullptr;
+			return false;
 		}
-		std::vector<float> rgb(data, data + static_cast<size_t>(w) * h * 3);
+		rgb.assign(data, data + static_cast<size_t>(w) * h * 3);
 		stbi_image_free(data);
-		return FromPixels(static_cast<uint32_t>(w), static_cast<uint32_t>(h), rgb);
+		width = static_cast<uint32_t>(w);
+		height = static_cast<uint32_t>(h);
+		return true;
+	}
+
+	std::unique_ptr<EnvironmentMap> EnvironmentMap::Load(const std::string& path)
+	{
+		uint32_t w = 0, h = 0;
+		std::vector<float> rgb;
+		return ReadPixels(path, w, h, rgb) ? FromPixels(w, h, rgb) : nullptr;
 	}
 
 	std::unique_ptr<EnvironmentMap> EnvironmentMap::FromPixels(uint32_t width, uint32_t height, const std::vector<float>& rgb)

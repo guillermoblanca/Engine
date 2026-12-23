@@ -417,6 +417,10 @@ int GBTest_incremental_walk(int argc, char** argv)
 					if (std::fabs(rise) < 1.5f) continue;
 					// (a look's crag over ground that was open: no wall of a terrace, and climbing onto it opens nothing: incremental_data_real walks it)
 					if (own && std::fabs(IslandHeight(*own, wi.x, wi.y) - IslandHeight(*own, wo.x, wo.y)) < 1.5f) continue;
+					// (the bushy slope between the ruined village and the shelf its way down crosses: a look clears the houses that stood at its foot,
+					// and both sides open together, so whoever scrambles up it is where they could already walk)
+					const Zone* shelf = is.FindZone("norte");
+					if (own && z.Id == "pueblo" && n.y < -0.5f && shelf && shelf->Opens == z.Opens) continue;
 					bool clear = true;
 					for (float t = -1.0f; t <= 2.01f && clear; t += 0.25f)
 						clear = PathInfluence(is, in + (out - in) * t) <= 0.0f && PathInfluence(is, in + (out - in) * t + glm::vec2(n.y, -n.x) * 3.0f) <= 0.0f
@@ -446,6 +450,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 			const float stood = std::max(std::max(walk.Stable, run.Stable), std::max(jump.Stable, slant.Stable));
 			const bool ok = top < high - 0.3f && stood + climb.JumpStepHeight < high - 0.1f && top <= stood + climb.JumpStepHeight + 0.05f;
 			held += ok;
+			if (!ok) std::printf("  climbed: %s from plan (%.1f, %.1f) towards (%.1f, %.1f)\n", c.Zone.c_str(), c.Low.x, -c.Low.y, c.High.x, -c.High.y);
 			slid += glm::distance(slant.End, c.Low) > 1.0f;
 			steady += walk.Tremble < 0.03f && run.Tremble < 0.03f;
 			std::printf("  cliff %-9s rise %.1f m (%.1f -> %.1f): highest ground reached %.2f (walk %.2f, run %.2f, jump %.2f, slant %.2f), stood on %.2f; slant moved %.1f m; tremble %.3f / %.3f m\n",

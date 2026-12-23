@@ -61,7 +61,7 @@ namespace
 		GB_SAME(SlideCoins); GB_SAME(ChainFelled); GB_SAME(BotFelled); GB_SAME(BotCarried); GB_SAME(Clock);
 		GB_SAME(DayStart.Clock); GB_SAME(DayStart.Coins); GB_SAME(DayStart.BotCoins); GB_SAME(DayStart.Felled); GB_SAME(DayStart.BotFelled);
 		GB_SAME(DayStart.Stones); GB_SAME(DayStart.Built); GB_SAME(DayStart.SoldByYou); GB_SAME(DayStart.SoldAlone);
-		GB_SAME(Furniture); GB_SAME(NightBase); GB_SAME(SoldByYou); GB_SAME(SoldAlone);
+		GB_SAME(Furniture); GB_SAME(Told); GB_SAME(NightBase); GB_SAME(SoldByYou); GB_SAME(SoldAlone);
 		GB_SAME(Harvested); GB_SAME(Eaten); GB_SAME(Cooked); GB_SAME(Beds.size()); GB_SAME(Buffs.size());
 		GB_SAME(Lines.size()); GB_SAME(Nodes.size()); GB_SAME(Sites.size()); GB_SAME(Hitos.size()); GB_SAME(Bots.size()); GB_SAME(Posts.size());
 		GB_SAME(Sliding.size());

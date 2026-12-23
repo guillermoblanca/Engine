@@ -19,6 +19,7 @@ GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186
     "gravel": ("river_small_rocks", (142, 124, 94)), "dry": ("forest_leaves_02", (150, 128, 82)), "grass": ("forest_leaves_02", (122, 116, 66))}
 RELIEF = {"sand": 0.45, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
 SKY = "rocky_ridge_puresky"
+DUSK = "belfast_sunset_puresky"   # over the ruined village
 SCANS = ["namaqualand_boulder_03", "namaqualand_boulder_05", "namaqualand_boulder_06", "rock_face_02", "namaqualand_cliff_02", "coast_rocks_05"]
 
 
@@ -314,8 +315,9 @@ def download(cache, out):
     with ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(surface, cache, out, n, *v) for n, v in SURFACES.items()] + [pool.submit(ground, cache, out, n, *v) for n, v in GROUND.items()]
         sky = pool.submit(lambda: (out / "sky.hdr").write_bytes(sea_below(cached(cache, files(SKY)["hdri"]["2k"]["hdr"]["url"]).read_bytes())))
+        dusk = pool.submit(lambda: (out / "dusk.hdr").write_bytes(sea_below(cached(cache, files(DUSK)["hdri"]["2k"]["hdr"]["url"]).read_bytes())))
         scans = {a: pool.submit(scan, cache, a) for a in SCANS}
-        for j in jobs + [sky]: j.result()
+        for j in jobs + [sky, dusk]: j.result()
         return {a: j.result() for a, j in scans.items()}
 
 

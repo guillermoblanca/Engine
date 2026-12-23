@@ -704,6 +704,14 @@ namespace GB::Incremental
 			if (Get(b, "marks", marks, c)) f.Income.Marks = std::move(marks);
 		}
 
+		// ---- story: its beats told (Story.h)
+		void WriteStory(const Game& g, const SaveFile&, json& b) { b["told"] = std::vector<std::string>(g.Told.begin(), g.Told.end()); }
+		void ReadStory(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::vector<std::string> told;
+			if (Get(b, "told", told, c)) g.Told = { told.begin(), told.end() };
+		}
+
 		struct Block
 		{
 			const char* Name;
@@ -737,6 +745,7 @@ namespace GB::Incremental
 				{ "stats", WriteStats, ReadStats },
 				{ "player", WritePlayer, ReadPlayer },
 				{ "offline", WriteOffline, ReadOffline },
+				{ "story", WriteStory, ReadStory },
 			};
 			return blocks;
 		}

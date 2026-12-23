@@ -1,6 +1,6 @@
 // The game's other looks (Incremental/src/Look.*): look_real.json reads and names only what exists, its decor is the same twice and stands
 // where its rule says, off the footprints and the paths, a broken file is refused whole, its crags and its coast leave the paths and the
-// ground under every element as they were, and a material's maps survive a save. CPU only; the pack (not versioned) is looked at only where it
+// ground under every element as they were, and a material's maps survive a save. CPU only; the pack is looked at only where it
 // is: no vertex of its models lies out of the bounds its file states.
 #include "IncrementalData.h"
 #include "IslandGrass.h"
@@ -132,8 +132,8 @@ int GBTest_incremental_look(int, char**)
 	std::erase_if(kept, [&](const Placement& p)
 	{
 		const glm::vec2 at = WorldToPlan(p.X, p.Z);
-		return content.FindElement(p.Element)->Kind == "prop" && std::any_of(look.Moves.begin(), look.Moves.end(), [&](const Look::Move& m)
-			{ return m.Gone && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w; });
+		return std::any_of(look.Moves.begin(), look.Moves.end(), [&](const Look::Move& m)
+			{ return m.Gone && (m.Element.empty() ? content.FindElement(p.Element)->Kind == "prop" : m.Element == p.Element) && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w; });
 	});
 	Check(kept.size() == content.Layout.size(), "only the props the look puts out are gone");
 	for (size_t i = 0; i < std::min(kept.size(), content.Layout.size()); ++i) stands(content.Layout[i], kept[i]);

@@ -9,7 +9,7 @@
 // (settings.json). CPU only, in IncrementalCore: the app and the test incremental_save share it.
 //
 // save.json is one JSON object with a version and one block per system ("economy", "tools", "tree", "house", "sites", "hitos", "nodes",
-// "posts", "ground", "bots", "chargers", "autos", "day", "stats", "player", "offline"). A block that is missing, a key that is unknown or a value of the
+// "posts", "ground", "bots", "chargers", "autos", "day", "stats", "player", "offline", "story"). A block that is missing, a key that is unknown or a value of the
 // wrong type never stops the load: that block (or that key) keeps the value of a new game, and the load says so in its warnings. Ids that the
 // content no longer has (an upgrade node such as cap_sawyer, a tool, a goal, a hito, a post, a bot's trade, a piece of furniture) are skipped and named in the
 // warnings. A file that does not parse is moved aside to <file>.bad and the game starts new.

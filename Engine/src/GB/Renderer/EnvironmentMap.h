@@ -14,6 +14,8 @@ namespace GB
 	public:
 		// Radiance .hdr (or any format stb_image reads as float). Returns null when the file cannot be read.
 		static std::unique_ptr<EnvironmentMap> Load(const std::string& path);
+		// The file's pixels as FromPixels takes them (to mix two skies before they are maps). CPU only; false when it cannot be read.
+		static bool ReadPixels(const std::string& path, uint32_t& width, uint32_t& height, std::vector<float>& rgb);
 		// Linear RGB floats, width * height * 3, first row = zenith.
 		static std::unique_ptr<EnvironmentMap> FromPixels(uint32_t width, uint32_t height, const std::vector<float>& rgb);
 

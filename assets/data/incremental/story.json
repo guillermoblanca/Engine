@@ -1,0 +1,30 @@
+{
+ "_doc": [
+  "The hidden story (Story.h, the director 2026-12-23): the island was lived in before; its people left and their automatons sat down to wait. It is told by the place: a prop that is",
+  "there, one that has turned when nobody looked, and at most a line, said once (lang/es.json has it in Spanish). It gives nothing and takes nothing: no resources, no prices.",
+  "props: x, y in the plan's metres (mine: in mine.json's own); from: the beat that brings it; turned: the degrees it has turned once that beat comes; eye: the point looked at, in its frame. A prop without a model is a place to look at (the look's decor has it).",
+  "beats: look (props, from reach metres), enter (a box: plan min x, min y, max x, max y), section (a stretch of the mine restored) or when: firstBot, chargers (every charger built), end",
+  "(nothing left to buy: the game has no prestige yet; when it has one, new_mark goes before the first); after: the beat that must have come; away: only with the player farther than that."
+ ],
+ "props": [
+  {"id": "mural", "model": "", "x": 7.4, "y": 165.4, "yaw": 240, "eye": [0, 1.95, 0.1]},
+  {"id": "new_mark", "model": "real_tally_new", "x": 6.43, "y": 163.81, "lift": 1.0, "yaw": 240, "from": "new_mark", "eye": [0, 0.13, 0]},
+  {"id": "waiting", "model": "real_old_bot_seated", "x": 1.75, "y": 172.35, "yaw": 4, "eye": [0, 1.1, 0.2]},
+  {"id": "watcher", "model": "real_old_bot_seated", "x": 5.6, "y": 170.9, "yaw": -30, "turned": 38, "from": "all_charging", "eye": [0, 1.1, 0.2]},
+  {"id": "fallen", "model": "real_old_bot_fallen", "x": 6.55, "y": 164.16, "yaw": 246, "eye": [0, 0.5, 0.4]},
+  {"id": "marks_mine", "model": "", "x": 35.2, "y": 121.6, "yaw": 40, "eye": [0, 0.5, 0.1]},
+  {"id": "marks_quarry", "model": "", "x": 38.2, "y": 18.6, "yaw": 10, "eye": [0, 0.4, 0.1]},
+  {"id": "marks_forest", "model": "", "x": -12.4, "y": 129.6, "yaw": 30, "eye": [0, 0.4, 0.1]},
+  {"id": "marks_station", "model": "", "x": 28.4, "y": 61.4, "yaw": -60, "eye": [0, 0.5, 0.1]},
+  {"id": "marks_deep", "model": "real_tally_0", "mine": true, "x": -8.6, "y": 43.6, "yaw": -50, "scale": 1.15, "from": "deep_marks", "eye": [0, 0.5, 0.1]}
+ ],
+ "beats": [
+  {"id": "ruins", "enter": [-28, 161, 17, 176]},
+  {"id": "mural", "after": "ruins", "look": ["mural"], "reach": 9.0, "line": "Somebody counted the days on this wall."},
+  {"id": "same_marks", "after": "mural", "look": ["marks_mine", "marks_quarry", "marks_forest", "marks_station", "marks_deep"], "reach": 5.0, "line": "The same marks. In the mine, in the quarry... they were counting everywhere."},
+  {"id": "first_bot", "when": "firstBot", "line": "There is a new one now."},
+  {"id": "all_charging", "when": "chargers", "away": [-5, 168, 34]},
+  {"id": "deep_marks", "section": "camara"},
+  {"id": "new_mark", "when": "end", "away": [-5, 168, 34]}
+ ]
+}

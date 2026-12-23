@@ -638,6 +638,7 @@ namespace GB::Incremental
 		std::vector<Bot> Bots;
 		std::vector<PostInstance> Posts;           // economy.json bots posts, in order (placed where their zone's bot_post stands)
 		int BotFelled = 0, BotCarried = 0;
+		std::set<std::string> Told;                // the hidden story: its beats told (Story.h; state to save, nothing in the rules reads it)
 		float Clock = 0.0f;
 	};
 

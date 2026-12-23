@@ -249,6 +249,14 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   pinos que se talan, con sotobosque de helechos, setas y ramas caídas en vez de lavanda; al norte, el campamento de leñadores (toldo, lumbre, tronco a medio serrar, carro de rodales y leña) y al este, la gran encina
   con su banco y la carbonera. El arroyo nace en un manantial de piedra (`real_spring`). La boca y el canal del agua (`inc_flume_mouth`, `inc_flume_run`, `inc_trestle`), el cargador pequeño (`inc_bot_post`) y los
   peldaños del paso (`inc_pass_step`) tienen aquí su pieza, con las medidas del juego. Los árboles que no se talan son de otra especie (encina) o están secos: un pino en pie del bosque siempre da troncos.
+- **Pueblo en ruinas** (piezas en `tools/realistic/pueblo.py`, solo en este aspecto): plaza con la fuente seca, casas sin techo, resto de la fragua, el mural en la pared
+  grande, autómatas viejos que no se pueden arrancar, cuervos y, en el acantilado, el faro apagado (`move` lo trae desde el islote; `gone` con `element` quita las casas y el olivo del
+  juego). `air` da a un recuadro del plano su propia luz (cielo, sol, bruma, mar, exposición y jirones de niebla) y la mezcla en `edge` metros: el resto de la isla no cambia. `crows` posa los
+  cuervos (levantan el vuelo a 6,5 m). `gates` cambia qué hito abre unas zonas: aquí la bajada al pueblo se abre con el hito 1, sin coste ni recompensa.
+- **Historia oculta** (`story` nombra `story.json`; código en `src/Story.*`): `props` son cosas del sitio (sin `model`, un punto al que se mira; con `from`, aparece tras ese momento; con `turned`, gira
+  entonces) y `beats` los momentos: `look` (mirar algo a menos de `reach` m), `enter` (entrar en un recuadro), `section` (tramo de la mina restaurado) o `when` (`firstBot`, `chargers`, `end`), con
+  `after` (otro antes) y `away` (solo con el jugador lejos). Cada momento pasa una vez y como mucho dice una frase, traducida en `lang/es.json`. No da ni quita nada: solo se guarda qué se ha contado (`Game::Told`,
+  bloque `story` de la partida; una partida vieja carga igual). `end` es «no queda nada que comprar»: el juego aún no tiene prestigio. Test `incremental_story`. Para verlo: `--state=ruins`.
 - **Estación de autómatas** (piezas en `tools/realistic/station.py`): `inc_bot_station` conserva el suelo (0,2 m), las tarimas (0,4 m), los postes y los cargadores
   donde los tienen `hands.json` y `colliders.json`; el taller (`real_station_shop`), la noria, los cajones y el carro son adornos. Los cuatro autómatas van en latón, con
   el casco y el pañuelo del color de su oficio. `seated` (en `look_real.json`): oficio -> modelo sentado que se dibuja mientras carga en una tarima de la

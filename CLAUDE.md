@@ -137,7 +137,9 @@
   agua de verdad en el cauce con el río del motor (`StreamRiver`, `StreamSide`; el agua cae en hilos con `WaterParams::Strands`), sitios `stream`, `bank` y `pool`
   en `scatter`; nada de tierra seca crece dentro. El camino de la vega sigue siendo tierra: el puente son dos caras de piedra a sus lados. El bosque grande
   (`tools/realistic/bosque.py`): `mossed` pone musgo sobre cualquier malla y `skin` orienta una lámina sola (`mine.sheet` se descarta de espaldas si la rejilla va al revés);
-  los árboles de adorno dentro del bosque son encinas o secos, para que todo pino en pie se pueda talar. Falta: medir FPS
+  los árboles de adorno dentro del bosque son encinas o secos, para que todo pino en pie se pueda talar. El pueblo en ruinas
+  (`tools/realistic/pueblo.py`, claves `air`, `crows`, `gates` y `story` de `look_real.json`): su luz es solo suya (`LookAir`, `RuinsView`), y la historia oculta va en `story.json` (`Incremental/src/Story.*`, `Game::Told`,
+  test `incremental_story`): cada momento una vez, una frase como mucho, y nunca da recursos ni cambia el juego. Sin prestigio ni faro restaurable todavía: sus dos momentos finales esperan a eso. Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).
 
 ## Pendiente
