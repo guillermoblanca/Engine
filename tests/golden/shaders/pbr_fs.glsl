@@ -18,7 +18,7 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec2 uNearFar;     float uStars;  float uCloudCover;
 	int uShadowsOn;    int uPointCount;  int uOrtho;  int uHasEnvMap;
 	vec4 uPointPosRadius[32];                 // xyz position, w radius (32 = Renderer::MaxPointLights)
-	vec4 uPointColor[32];                     // rgb color * intensity
+	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 };
@@ -39,7 +39,7 @@ struct MaterialData
 	uvec4 Flags;        // x LAYER_* bits, y shading model, z alpha mode (0 opaque, 1 mask, 2 blend), w FLAG_* bits
 	vec4 Wind;          // x sway, y height of full sway, z flutter
 	vec4 ModelParams;   // standard: x height (displacement) scale, y cavity strength, z index of refraction, w transmission (LAYER_TRANSMISSION)
-	vec4 Layer[13];     // the layers' slots (SLOT_*)
+	vec4 Layer[16];     // the layers' slots (SLOT_*)
 };
 layout(std430, binding = 3) readonly buffer MaterialBuffer { MaterialData uMaterials[]; };
 uniform int uMaterialId;
@@ -67,6 +67,8 @@ const uint LAYER_TRAIL = 16u;
 const uint LAYER_MACRO = 32u;
 const uint LAYER_TRANSMISSION = 64u;
 const uint LAYER_FOLIAGE = 128u;
+const uint LAYER_CRYSTAL = 256u;
+const uint LAYER_SCREEN = 512u;
 const uint SLOT_GRAIN = 0u;        // x amount, y scale
 const uint SLOT_MOSS = 1u;         // rgb color, w amount
 const uint SLOT_SAND = 2u;         // rgb color, w amount
@@ -80,7 +82,10 @@ const uint SLOT_TRANSMISSION_EXTRA = 9u;   // x interior depth (uv), y scatter, 
 const uint SLOT_FOLIAGE = 10u;     // rgb transmission tint, w translucency
 const uint SLOT_FOLIAGE_EXTRA = 11u;   // x colour variation, y normal blend, z macro variation, w alpha mip scale
 const uint SLOT_FOLIAGE_SHADE = 12u;   // x base occlusion, y occlusion height (m), z interior occlusion, w back-light spread
-const uint LAYER_SLOTS = 13u;
+const uint SLOT_CRYSTAL = 13u;     // x amount, y planes per metre, z fractures, w glow
+const uint SLOT_CRYSTAL_TINT = 14u;   // rgb absorption (1/m), w depth (m)
+const uint SLOT_GLASS_EXTRA = 15u;    // x screen reflection, y its reach (m), z iris, w veil
+const uint LAYER_SLOTS = 16u;
 bool HasTex(uint bit) { return (MATERIAL.Tex.x & bit) != 0u; }
 bool HasFlag(uint bit) { return (MATERIAL.Flags.w & bit) != 0u; }
 
@@ -589,6 +594,156 @@ vec3 Transmitted(vec3 N, vec3 V, float roughness, float thickness)
 		behind = textureLod(uSceneColor, uv, 0.0).rgb;
 	return behind * exp(-MATERIAL.Layer[SLOT_TRANSMISSION].rgb * thickness);
 }
+#ifdef GB_GLASS
+in vec3 vGlassPos;             // the point in the object's own axes, in metres (the cracks move with the stone)
+flat in mat3 vGlassAxes;       // a world direction -> those axes
+
+vec3 GlassHash(ivec3 c)
+{
+	uvec3 q = uvec3(c) * uvec3(1597334673u, 3812015801u, 2798796415u);
+	uint n = q.x ^ q.y ^ q.z;
+	uvec3 r = (uvec3(n) ^ (uvec3(n) >> 15u)) * uvec3(1597334673u, 3812015801u, 2798796415u);
+	r ^= r >> 13u;
+	return vec3(r & uvec3(0xFFFFFFu)) * (1.0 / 16777216.0);
+}
+vec3 GlassCell(vec3 p)   // the centre of the cell a point is in (of the eight round it)
+{
+	ivec3 base = ivec3(floor(p - 0.5));
+	vec3 best = vec3(0.0);
+	float near = 1e9;
+	for (int k = 0; k < 8; ++k)
+	{
+		ivec3 c = base + ivec3(k & 1, (k >> 1) & 1, k >> 2);
+		vec3 at = vec3(c) + 0.15 + 0.7 * GlassHash(c);
+		vec3 d = (at - p) * vec3(1.0, 0.72, 1.0);
+		float l = dot(d, d);
+		if (l < near) { near = l; best = at; }
+	}
+	return best;
+}
+float GlassVeil(vec3 p)
+{
+	vec3 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float v = 0.0;
+	for (int k = 0; k < 8; ++k)
+	{
+		ivec3 o = ivec3(k & 1, (k >> 1) & 1, k >> 2);
+		vec3 w = mix(1.0 - f, f, vec3(o));
+		v += w.x * w.y * w.z * GlassHash(ivec3(i) + o).x;
+	}
+	return v;
+}
+
+const int GLASS_STEPS = 7;
+const int GLASS_PLANES = 3;
+struct Inside
+{
+	vec3 Plane[GLASS_PLANES];    // the broken planes the ray meets: their normals (world)
+	vec3 Mirror[GLASS_PLANES];   // how much of a lamp each gives back, by channel
+	vec3 Body;                   // how much of the light that has got in comes out toward the eye, by channel
+	vec3 Clear;                  // what is left of what is behind the whole depth
+	vec3 Way;                    // the ray inside (world)
+};
+Inside LookInside(vec3 N, vec3 V)
+{
+	vec4 crystal = MATERIAL.Layer[SLOT_CRYSTAL], tint = MATERIAL.Layer[SLOT_CRYSTAL_TINT], extra = MATERIAL.Layer[SLOT_GLASS_EXTRA];
+	Inside s;
+	for (int k = 0; k < GLASS_PLANES; ++k) { s.Plane[k] = N; s.Mirror[k] = vec3(0.0); }
+	s.Body = vec3(0.0);
+	s.Way = refract(-V, N, 1.0 / 1.55);
+	vec3 dir = vGlassAxes * s.Way;
+	float ds = tint.w / float(GLASS_STEPS);
+	vec3 clear = vec3(1.0);
+	vec3 cell = GlassCell(vGlassPos * crystal.y);
+	int found = 0;
+	for (int i = 0; i < GLASS_STEPS; ++i)
+	{
+		float t = (float(i) + 1.0) * ds;
+		vec3 p = (vGlassPos + dir * t) * crystal.y;
+		vec3 next = GlassCell(p);
+		vec3 step = exp(-tint.rgb * ds);
+		float veil = smoothstep(0.52, 0.86, GlassVeil(p * 1.7 + 11.0)) * extra.w;
+		float murk = 1.0 - exp(-ds * (2.0 + 30.0 * veil));   // what the stone itself gives back on this stretch
+		s.Body += clear * murk;
+		clear *= step * (1.0 - murk);
+		if (next != cell)
+		{
+			vec3 pair = GlassHash(ivec3(floor((next + cell) * 37.0)));
+			if (found < GLASS_PLANES && pair.x < 0.35 + 0.65 * crystal.z)
+			{
+				// (the plane between two centres, a little turned: no two alike)
+				vec3 n = normalize(transpose(vGlassAxes) * normalize(next - cell + 0.5 * (pair.yzx - 0.5)));
+				float strong = crystal.z * (0.25 + 0.75 * pair.y);
+				vec3 film = mix(vec3(1.0), 0.5 + 0.5 * cos(6.2832 * (abs(dot(n, s.Way)) * 2.3 + pair.z + vec3(0.0, 0.33, 0.67))), extra.z);
+				s.Plane[found] = n;
+				s.Mirror[found] = clear * strong * film;
+				clear *= 1.0 - 0.3 * strong;
+				++found;
+			}
+			cell = next;
+		}
+	}
+	s.Clear = clear;
+	return s;
+}
+// What a lamp in direction L (its light, `radiance`, at the surface) makes of the inside: in at the surface, off the planes, and all through.
+vec3 InsideLit(Inside s, vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 stone)
+{
+	float glow = MATERIAL.Layer[SLOT_CRYSTAL].w;
+	vec3 into = -normalize(L + 0.35 * N);                 // the lamp's way inside, bent toward the normal
+	vec3 half_ = normalize(-s.Way - into);
+	vec3 lit = vec3(0.0);
+	for (int k = 0; k < GLASS_PLANES; ++k)
+	{
+		float c = abs(dot(s.Plane[k], half_)), c2 = c * c, c8 = c2 * c2 * c2 * c2;
+		float sharp = c8 * c8 * c8 * c8;                    // (^32)
+		lit += s.Mirror[k] * (3.2 * sharp * sharp + 0.10 * c8);
+	}
+	// the light goes in by every face: also those the lamp is behind of, and then the stone glows against it
+	float through = 0.30 + 0.45 * max(dot(N, L), 0.0) + 0.55 * pow(max(dot(-V, L), 0.0), 3.0);
+	return radiance * (lit * 0.16 + s.Body * stone * (through * glow / PI));
+}
+
+// The copy of the scene where the ray from `p` along `r` meets it: rgb, and how sure (0: it left the screen or went behind something).
+vec4 ScreenReflection(vec3 p, vec3 r, float reach, float roughness)
+{
+	float n = uNearFar.x, f = uNearFar.y;
+	vec4 from = uViewProj * vec4(p, 1.0), along = uViewProj * vec4(r, 0.0);
+	float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+	float before = 0.0, t = 0.0;
+	const int steps = 28;
+	for (int i = 0; i < steps; ++i)
+	{
+		before = t;
+		float k = (float(i) + 0.4 + 0.6 * jitter) / float(steps);
+		t = reach * k * k;
+		vec4 c = from + along * t;
+		if (c.w < n) break;
+		vec2 uv = c.xy / c.w * 0.5 + 0.5;
+		if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+		float z = n * f / (textureLod(uSceneDepth, uv, 0.0).r * (f - n) + n);   // (reversed Z -> metres)
+		if (c.w > z)
+		{
+			float a = before, b = t;
+			for (int j = 0; j < 5; ++j)
+			{
+				float m = 0.5 * (a + b);
+				vec4 q = from + along * m;
+				uv = q.xy / q.w * 0.5 + 0.5;
+				z = n * f / (textureLod(uSceneDepth, uv, 0.0).r * (f - n) + n);
+				if (q.w > z) b = m; else a = m;
+			}
+			vec4 q = from + along * b;
+			if (q.w - z > 0.35 + 0.05 * q.w) return vec4(0.0);   // (behind it, not on it)
+			vec2 edge = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
+			float lod = clamp(log2(1.0 + roughness * 60.0 * b / max(q.w, 0.5)), 0.0, uSceneColorLods);
+			return vec4(min(textureLod(uSceneColor, uv, lod).rgb, vec3(24.0)), edge.x * edge.y * (1.0 - k * k));
+		}
+	}
+	return vec4(0.0);
+}
+#endif
 
 void main()
 {
@@ -877,7 +1032,24 @@ void main()
 	}
 #endif
 
+#ifdef GB_GLASS
+	// the surface's own colour gives way to the inside's
+	vec3 stone = albedo;
+	float inner = MATERIAL.Layer[SLOT_CRYSTAL].x;
+	Inside inside_;
+	vec3 insideLight = vec3(0.0);
+	if (inner > 0.0)
+	{
+		if (transmission > 0.0) stone = albedo / max(1.0 - transmission, 0.02);
+		inside_ = LookInside(N, V);
+		F0 = max(F0, vec3(0.055));
+		Lo *= 1.0 - inner * (1.0 - metallic);
+		Lo += InsideLit(inside_, N, V, Ls, uSunColor, stone) * sunShadow * inner;
+		albedo *= 1.0 - inner;
+	}
+#endif
 	vec3 sunOnly = Lo;
+	vec3 carried = vec3(0.0);   // the lamps that are in no baked share (PointLight::Baked)
 	for (int i = 0; i < uPointCount; ++i)
 	{
 		vec3 toLight = uPointPosRadius[i].xyz - vPos;
@@ -891,14 +1063,21 @@ void main()
 			window *= window;
 		}
 		if (crownNormals)
-			Lo += ShadeSpecScaled(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01)), albedo, F0, a, metallic, specScale);
+			Lo += ShadeSpecScaled(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), albedo, F0, a, metallic, specScale);
 		else
-			Lo += Shade(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01)), albedo, F0, a, metallic);
+		{
+			vec3 one = Shade(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), albedo, F0, a, metallic);
+#ifdef GB_GLASS
+			if (inner > 0.0) one += InsideLit(inside_, N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), stone) * inner;
+#endif
+			Lo += one;
+			if (uPointColor[i].w < 0.0) carried += one;
+		}
 	}
 
 	if (HasFlag(FLAG_BAKED_LIGHT))
 	{
-		Lo = sunOnly + (Lo - sunOnly) * reaches;
+		Lo = sunOnly + (Lo - sunOnly - carried) * reaches + carried;
 		ao *= 0.5 + 0.5 * reaches;
 	}
 
@@ -908,6 +1087,19 @@ void main()
 	vec3 kd = (1.0 - F) * (1.0 - metallic);
 	vec3 ambientDiffuse = kd * albedo * SkyIrradiance(N);
 	vec3 ambientSpec = SkyPrefiltered(R, roughness) * F;
+#ifdef GB_GLASS
+	vec3 mirrored = vec3(0.0);
+	if (inner > 0.0)   // the light of the place, in by every face; and off the first broken plane
+		ambientDiffuse += (inside_.Body * stone * (0.5 * (SkyIrradiance(N) + SkyIrradiance(-N)) * MATERIAL.Layer[SLOT_CRYSTAL].w)
+			+ inside_.Mirror[0] * SkyPrefiltered(reflect(inside_.Way, inside_.Plane[0]), 0.4) * 0.35) * inner;
+	if (MATERIAL.Layer[SLOT_GLASS_EXTRA].x > 0.0)
+	{
+		vec4 seen = ScreenReflection(vPos, R, MATERIAL.Layer[SLOT_GLASS_EXTRA].y, roughness);
+		seen.a *= MATERIAL.Layer[SLOT_GLASS_EXTRA].x;
+		mirrored = seen.rgb * seen.a * F;
+		ambientSpec *= 1.0 - seen.a;
+	}
+#endif
 	if (crownNormals)
 		ambientSpec *= specScale;
 	// Horizon occlusion: reflections under the surface plane fade out.
@@ -922,6 +1114,9 @@ void main()
 	vec3 emissive = MATERIAL.Emissive.rgb;
 	if (HasTex(TEX_EMISSIVE)) emissive *= texture(uEmissiveMap, vUV).rgb;
 	vec3 color = Lo + ambient + emissive;
+#ifdef GB_GLASS
+	color += mirrored;
+#endif
 	// T34: the part of what is behind that gets through: not reflected (the Fresnel term of the ambient light), not absorbed. The reflection
 	// is not dimmed by any opacity; the transmitted light is, by (1 - F) and the amount.
 	vec3 through = vec3(0.0), passing = vec3(0.0);
@@ -929,6 +1124,9 @@ void main()
 	{
 		passing = (1.0 - F) * (1.0 - metallic) * transmission;
 		through = Transmitted(N, V, roughness, thickness) * passing;
+#ifdef GB_GLASS
+		if (inner > 0.0) through *= mix(vec3(1.0), inside_.Clear, inner);
+#endif
 		vec3 absorb = MATERIAL.Layer[SLOT_TRANSMISSION].rgb * thickness;
 		float scatter = MATERIAL.Layer[SLOT_TRANSMISSION_EXTRA].y;
 		float wrap = clamp((dot(N, Ls) + 0.6) / 1.6, 0.0, 1.0);

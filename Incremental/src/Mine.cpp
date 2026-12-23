@@ -24,7 +24,7 @@ namespace GB::Incremental
 		MineLine line;
 		line.Set(d.Track);
 		Mine.LineEnd = line.Length() - 0.8f;
-		Mine.LineClosed = line.Nearest(d.BarrierAt) - 1.6f;
+		Mine.LineClosed = line.Nearest(d.Barriers.front().At) - 1.6f;
 		Mine.Train.S = std::min(d.TipS + 4.2f, Mine.LineClosed);
 	}
 
@@ -47,8 +47,8 @@ namespace GB::Incremental
 		const MineDef::Work* w = Data->Mine.FindWork(work);
 		if (!w) return 0;
 		if (work != "miner") return w->Levels;
-		int open = 0;   // a miner for each vein one can reach
-		for (size_t i = 0; i < Data->Mine.Veins.size(); ++i) open += VeinOpen(static_cast<int>(i));
+		int open = 0;   // a miner for each vein one can reach, where there is light
+		for (size_t i = 0; i < Data->Mine.Veins.size(); ++i) open += VeinOpen(static_cast<int>(i)) && MineLit(Data->Mine.Veins[i].Section);
 		return std::min(w->Levels, open);
 	}
 
@@ -81,7 +81,7 @@ namespace GB::Incremental
 		{
 			int vein = -1;
 			for (size_t i = 0; i < Data->Mine.Veins.size() && vein < 0; ++i)
-				if (VeinOpen(static_cast<int>(i)) && std::none_of(Mine.Miners.begin(), Mine.Miners.end(), [&](const MineState::Miner& m) { return m.Vein == static_cast<int>(i); })) vein = static_cast<int>(i);
+				if (VeinOpen(static_cast<int>(i)) && MineLit(Data->Mine.Veins[i].Section) && std::none_of(Mine.Miners.begin(), Mine.Miners.end(), [&](const MineState::Miner& m) { return m.Vein == static_cast<int>(i); })) vein = static_cast<int>(i);
 			if (vein < 0) return;
 			Mine.Miners.push_back({ vein, 0.0f, battery, 0.0f });
 		}
@@ -91,7 +91,44 @@ namespace GB::Incremental
 	{
 		if (vein < 0 || vein >= static_cast<int>(Data->Mine.Veins.size())) return false;
 		const std::string& after = Data->Mine.Veins[static_cast<size_t>(vein)].After;
-		return MineOpen() && (after.empty() || MineLevel(after) > 0);
+		return MineOpen() && (after.empty() || MineHas(after));
+	}
+
+	bool Game::MineLit(int section) const
+	{
+		return section < 0 || (section < static_cast<int>(Data->Mine.Sections.size()) && Mine.Restored.count(Data->Mine.Sections[static_cast<size_t>(section)].Id) > 0);
+	}
+
+	bool Game::MineHas(const std::string& id) const { return MineLevel(id) > 0 || Mine.Restored.count(id) > 0; }
+
+	bool Game::SectionOpen(int section) const
+	{
+		if (section < 0 || section >= static_cast<int>(Data->Mine.Sections.size()) || !MineOpen()) return false;
+		const std::string& after = Data->Mine.Sections[static_cast<size_t>(section)].After;
+		return after.empty() || MineHas(after);
+	}
+
+	bool Game::CanRestore(int section) const
+	{
+		return SectionOpen(section) && !MineLit(section) && static_cast<double>(Count("coin")) >= Data->Mine.Sections[static_cast<size_t>(section)].Cost;
+	}
+
+	bool Game::Restore(int section)
+	{
+		if (!CanRestore(section)) return false;
+		const MineDef::Section& s = Data->Mine.Sections[static_cast<size_t>(section)];
+		Stock["coin"] -= static_cast<int>(s.Cost);
+		Mine.Restored.insert(s.Id);
+		HireMiners();
+		return true;
+	}
+
+	MineOpenings Game::MineOpenNow() const
+	{
+		MineOpenings o;
+		for (const MineDef::Barrier& b : Data->Mine.Barriers) o.Barriers.push_back(MineHas(b.Until));
+		for (size_t i = 0; i < Data->Mine.Sections.size(); ++i) o.Sections.push_back(MineLit(static_cast<int>(i)));
+		return o;
 	}
 
 	bool Game::VeinFull(int vein) const

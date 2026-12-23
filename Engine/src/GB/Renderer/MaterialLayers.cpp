@@ -66,6 +66,27 @@ namespace GB
 			m.BacklightSpread = Get(self, values, "backlightSpread");
 		}
 
+		// Crystals and gems (lib/glass): what one sees under the surface. Opaque or, with "transmission" too, clear.
+		void ApplyCrystal(const MaterialLayerValues& values, Material& m)
+		{
+			const MaterialLayerDef& self = *FindMaterialLayer("crystal");
+			m.Crystal = Get(self, values, "amount");
+			m.CrystalScale = Get(self, values, "scale");
+			m.CrystalFractures = Get(self, values, "fractures");
+			m.CrystalGlow = Get(self, values, "glow");
+			m.CrystalAbsorption = LayerParam(self, values, "absorption");
+			m.CrystalDepth = Get(self, values, "depth");
+			m.CrystalIris = Get(self, values, "iris");
+			m.CrystalVeil = Get(self, values, "veil");
+		}
+
+		void ApplyReflection(const MaterialLayerValues& values, Material& m)
+		{
+			const MaterialLayerDef& self = *FindMaterialLayer("reflection");
+			m.ScreenReflection = Get(self, values, "amount");
+			m.ScreenReach = Get(self, values, "reach");
+		}
+
 		std::vector<MaterialLayerDef> MakeRegistry()
 		{
 			const Material d;   // the defaults are the render material's, so a layer at its defaults draws as before
@@ -105,6 +126,20 @@ namespace GB
 					  { "interiorOcclusion", LayerParamType::Float, glm::vec3(d.InteriorOcclusion), 0.0f, 1.0f, "Layer[SLOT_FOLIAGE_SHADE].z", "how dark the core is near the vertical axis through the pivot (within occlusionHeight; fades out by 3x it up)" },
 					  { "backlightSpread", LayerParamType::Float, glm::vec3(d.BacklightSpread), 0.0f, 1.0f, "Layer[SLOT_FOLIAGE_SHADE].w", "widens the light through the leaf (bent by the normal) and makes the grazing edges glow: it shows with the sun high or to a side (0: as T46)" } },
 					&ApplyFoliage },
+				{ "crystal", "the inside of a crystal or a gem: broken planes and veils under the surface, lit by the lamps (opaque, or clear with \"transmission\")",
+					{ { "amount", LayerParamType::Float, glm::vec3(1.0f), 0.0f, 1.0f, "Layer[SLOT_CRYSTAL].x", "how much of the surface's own colour gives way to the inside" },
+					  { "scale", LayerParamType::Float, glm::vec3(d.CrystalScale), 0.1f, 200.0f, "Layer[SLOT_CRYSTAL].y", "broken planes per metre" },
+					  { "fractures", LayerParamType::Float, glm::vec3(d.CrystalFractures), 0.0f, 1.0f, "Layer[SLOT_CRYSTAL].z", "how many broken planes, and how much light they give back" },
+					  { "glow", LayerParamType::Float, glm::vec3(d.CrystalGlow), 0.0f, 8.0f, "Layer[SLOT_CRYSTAL].w", "how much of the light that gets in comes out again" },
+					  { "absorption", LayerParamType::Vec3, d.CrystalAbsorption, 0.0f, 200.0f, "Layer[SLOT_CRYSTAL_TINT].rgb", "absorbed per metre and channel (1/m): what is taken out, so a green stone absorbs red and blue" },
+					  { "depth", LayerParamType::Float, glm::vec3(d.CrystalDepth), 0.001f, 10.0f, "Layer[SLOT_CRYSTAL_TINT].w", "metres one sees into it" },
+					  { "iris", LayerParamType::Float, glm::vec3(d.CrystalIris), 0.0f, 1.0f, "Layer[SLOT_GLASS_EXTRA].z", "the colours of a thin film on the broken planes" },
+					  { "veil", LayerParamType::Float, glm::vec3(d.CrystalVeil), 0.0f, 1.0f, "Layer[SLOT_GLASS_EXTRA].w", "clouds inside" } },
+					&ApplyCrystal },
+				{ "reflection", "a pool, a wet floor: mirrors the scene on the screen (surface \"translucent\" only)",
+					{ { "amount", LayerParamType::Float, glm::vec3(1.0f), 0.0f, 1.0f, "Layer[SLOT_GLASS_EXTRA].x", "how much of the mirrored light is the screen's, where it is on it (else the sky's)" },
+					  { "reach", LayerParamType::Float, glm::vec3(d.ScreenReach), 0.1f, 100.0f, "Layer[SLOT_GLASS_EXTRA].y", "metres the ray is followed" } },
+					&ApplyReflection },
 			};
 		}
 	}

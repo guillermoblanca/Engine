@@ -14,6 +14,7 @@
 // the rolls): the app plays it, the tests script it. Every number comes from hands.json and economy.json.
 namespace GB::Incremental
 {
+	struct MineOpenings;
 	enum class NodeState
 	{
 		Standing,   // can be struck
@@ -221,6 +222,7 @@ namespace GB::Incremental
 	struct MineState
 	{
 		std::map<std::string, int> Works;                   // what was bought: work -> level
+		std::set<std::string> Restored;                     // the stretches cleared and lit (mine.json sections)
 		std::vector<float> Health, Shake;                   // by vein
 		std::vector<std::map<std::string, int>> Piles;      // by stop: the ore that waits
 		struct Miner { int Vein = 0; float Work = 0.0f, Battery = 0.0f, Charge = 0.0f; bool Waiting = false; };   // Charge > 0: seconds of it left
@@ -475,6 +477,14 @@ namespace GB::Incremental
 		double MineWorkCost(const std::string& work) const;   // of the next level (< 0: none left)
 		bool CanBuyMineWork(const std::string& work) const;
 		bool BuyMineWork(const std::string& work);
+		// The mine is found in ruins and dark: each stretch is restored (paid) at one of its lanterns. Its veins can be picked before that; a miner
+		// needs its light. MineHas: a work bought or a stretch restored.
+		bool MineLit(int section) const;
+		bool MineHas(const std::string& id) const;
+		bool SectionOpen(int section) const;                  // the work it waits for is bought
+		bool CanRestore(int section) const;
+		bool Restore(int section);
+		MineOpenings MineOpenNow() const;              // what is open of its ways (MineShape.h)
 		void HireMiners();                                    // the miners bought onto their veins (after a purchase or a load)
 		bool VeinOpen(int vein) const;
 		bool VeinFull(int vein) const;                        // what it gives does not fit in the arms

@@ -18,13 +18,14 @@ namespace GB
 	struct MaterialData
 	{
 		static constexpr uint32_t Binding = 3;      // layout(std430, binding = 3) readonly buffer MaterialBuffer
-		static constexpr uint32_t LayerSlots = 13;  // Layer[]: fixed slots, one or two per layer (below). T101: 8 -> 10 for the transmission's
+		static constexpr uint32_t LayerSlots = 16;  // Layer[]: fixed slots, one or two per layer (below). T101: 8 -> 10 for the transmission's
 		                                            // interior, scatter and shadow (7 more floats; no slot was free and Tex.yzw is M6's).
 		                                            // T46: 10 -> 12 for the foliage (8 floats; only Wind.w was free, and the transmission's
 		                                            // slots are Blend-only while foliage is opaque or masked: sharing them would make a slot
 		                                            // mean two things)
 		                                            // T107: 12 -> 13 for the foliage's occlusion and back-light spread (4 floats; the free
 		                                            // floats left are Wind.w and the zw of other layers' slots, which would mean two things)
+		                                            // 2026-12-23: 13 -> 16 for the crystals and the screen's reflections (GB_GLASS)
 
 		// Tex.x: the loose maps the draw binds (until M6 puts them in arrays and Tex.yzw holds their layers)
 		static constexpr uint32_t TexAlbedo = 1u << 0;           // unit 1
@@ -57,6 +58,9 @@ namespace GB
 		static constexpr uint32_t LayerFoliage = 1u << 7;        // T46: leaves and grass cards: diffuse back light (translucency), colour variation
 		                                                         // per instance, the crown normal blend and the alpha mip scale (SlotFoliage*)
 
+		static constexpr uint32_t LayerCrystal = 1u << 8;        // broken planes and veils under the surface (GB_GLASS; SlotCrystal, SlotCrystalTint, SlotGlassExtra)
+		static constexpr uint32_t LayerScreen = 1u << 9;         // mirrors the scene on the screen (GB_GLASS; SlotGlassExtra)
+
 		// Layer[] slots
 		static constexpr uint32_t SlotGrain = 0;       // x amount, y scale (noise frequency per metre)
 		static constexpr uint32_t SlotMoss = 1;        // rgb color, w amount
@@ -74,6 +78,11 @@ namespace GB
 		static constexpr uint32_t SlotFoliageExtra = 11;   // x colour variation, y normal blend, z macro variation, w alpha mip scale
 		// T107, with LayerFoliage only (else 0):
 		static constexpr uint32_t SlotFoliageShade = 12;   // x base occlusion, y occlusion height (m), z interior occlusion, w back-light spread
+
+		// With LayerCrystal or LayerScreen only (else 0):
+		static constexpr uint32_t SlotCrystal = 13;        // x amount, y planes per metre, z fractures, w glow
+		static constexpr uint32_t SlotCrystalTint = 14;    // rgb absorption (1/m), w depth (m)
+		static constexpr uint32_t SlotGlassExtra = 15;     // x screen reflection, y its reach (m), z iris, w veil
 
 		glm::vec4 BaseColor{ 0.0f };     // rgb albedo (linear), a opacity
 		glm::vec4 Emissive{ 0.0f };      // rgb emissive, a alpha cutoff
@@ -97,5 +106,5 @@ namespace GB
 	static_assert(offsetof(MaterialData, Wind) == 96);
 	static_assert(offsetof(MaterialData, ModelParams) == 112);
 	static_assert(offsetof(MaterialData, Layer) == 128);
-	static_assert(sizeof(MaterialData) == 336, "8 x 16 + 13 slots x 16 B (std430, array stride 336)");
+	static_assert(sizeof(MaterialData) == 384, "8 x 16 + 16 slots x 16 B (std430, array stride 384)");
 }

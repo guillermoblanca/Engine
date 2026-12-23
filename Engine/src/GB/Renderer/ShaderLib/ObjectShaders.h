@@ -81,6 +81,10 @@ flat out mat3 vFoliageInstance;   // T128: the per-instance colour (lib/foliage,
 out vec3 vFoliagePatch;           // T128: the macro patch's tint (FoliagePatchTint)
 #endif
 #include "lib/tree_wind"
+#ifdef GB_GLASS
+out vec3 vGlassPos;           // lib/glass
+flat out mat3 vGlassAxes;
+#endif
 void main()
 {
 	vec3 pos = aPos;
@@ -111,6 +115,11 @@ void main()
 	vFoliageInstance = FoliageInstanceMatrix(model[3].xyz, MATERIAL.Layer[SLOT_FOLIAGE_EXTRA].x);
 	vFoliagePatch = FoliagePatchTint(world.xyz, MATERIAL.Layer[SLOT_FOLIAGE_EXTRA].z);
 #endif
+#ifdef GB_GLASS
+	vec3 glassSize = vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
+	vGlassPos = pos * glassSize;
+	vGlassAxes = transpose(mat3(model[0].xyz / glassSize.x, model[1].xyz / glassSize.y, model[2].xyz / glassSize.z));
+#endif
 	gl_Position = uViewProj * world;
 }
 )GLSL";
@@ -120,6 +129,7 @@ void main()
 	// MaterialTable.h) it adds the crown normal blend, the alpha mip scale, the per-instance colour and the light through the leaf. In the
 	// base program those blocks are compiled out: as branches on the layer bit they cost every object ~6% of the opaque pass on the
 	// reference scene (register pressure; measured, MATERIALES.md "Follaje"), even with no foliage in view.
+	// 2026-12-23: compiled a fourth time with GB_GLASS (lib/glass): crystals with an inside, and pools that mirror the screen.
 	// T115: compiled a third time with GB_TERRAIN_LAYERS (the Renderer's terrain program, for a material with Material::TerrainLayers: a
 	// partition terrain): the colour, normal, roughness and occlusion come from the terrain's material layers (lib/terrain_layers), and the
 	// transmission is compiled out. The other two programs compile none of it.
@@ -250,6 +260,9 @@ vec3 Transmitted(vec3 N, vec3 V, float roughness, float thickness)
 		behind = textureLod(uSceneColor, uv, 0.0).rgb;
 	return behind * exp(-MATERIAL.Layer[SLOT_TRANSMISSION].rgb * thickness);
 }
+#ifdef GB_GLASS
+#include "lib/glass"
+#endif
 )GLSL" R"GLSL(
 void main()
 {
@@ -538,7 +551,24 @@ void main()
 	}
 #endif
 
+#ifdef GB_GLASS
+	// the surface's own colour gives way to the inside's
+	vec3 stone = albedo;
+	float inner = MATERIAL.Layer[SLOT_CRYSTAL].x;
+	Inside inside_;
+	vec3 insideLight = vec3(0.0);
+	if (inner > 0.0)
+	{
+		if (transmission > 0.0) stone = albedo / max(1.0 - transmission, 0.02);
+		inside_ = LookInside(N, V);
+		F0 = max(F0, vec3(0.055));
+		Lo *= 1.0 - inner * (1.0 - metallic);
+		Lo += InsideLit(inside_, N, V, Ls, uSunColor, stone) * sunShadow * inner;
+		albedo *= 1.0 - inner;
+	}
+#endif
 	vec3 sunOnly = Lo;
+	vec3 carried = vec3(0.0);   // the lamps that are in no baked share (PointLight::Baked)
 	for (int i = 0; i < uPointCount; ++i)
 	{
 		vec3 toLight = uPointPosRadius[i].xyz - vPos;
@@ -552,14 +582,21 @@ void main()
 			window *= window;
 		}
 		if (crownNormals)
-			Lo += ShadeSpecScaled(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01)), albedo, F0, a, metallic, specScale);
+			Lo += ShadeSpecScaled(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), albedo, F0, a, metallic, specScale);
 		else
-			Lo += Shade(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01)), albedo, F0, a, metallic);
+		{
+			vec3 one = Shade(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), albedo, F0, a, metallic);
+#ifdef GB_GLASS
+			if (inner > 0.0) one += InsideLit(inside_, N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), stone) * inner;
+#endif
+			Lo += one;
+			if (uPointColor[i].w < 0.0) carried += one;
+		}
 	}
 
 	if (HasFlag(FLAG_BAKED_LIGHT))
 	{
-		Lo = sunOnly + (Lo - sunOnly) * reaches;
+		Lo = sunOnly + (Lo - sunOnly - carried) * reaches + carried;
 		ao *= 0.5 + 0.5 * reaches;
 	}
 
@@ -569,6 +606,19 @@ void main()
 	vec3 kd = (1.0 - F) * (1.0 - metallic);
 	vec3 ambientDiffuse = kd * albedo * SkyIrradiance(N);
 	vec3 ambientSpec = SkyPrefiltered(R, roughness) * F;
+#ifdef GB_GLASS
+	vec3 mirrored = vec3(0.0);
+	if (inner > 0.0)   // the light of the place, in by every face; and off the first broken plane
+		ambientDiffuse += (inside_.Body * stone * (0.5 * (SkyIrradiance(N) + SkyIrradiance(-N)) * MATERIAL.Layer[SLOT_CRYSTAL].w)
+			+ inside_.Mirror[0] * SkyPrefiltered(reflect(inside_.Way, inside_.Plane[0]), 0.4) * 0.35) * inner;
+	if (MATERIAL.Layer[SLOT_GLASS_EXTRA].x > 0.0)
+	{
+		vec4 seen = ScreenReflection(vPos, R, MATERIAL.Layer[SLOT_GLASS_EXTRA].y, roughness);
+		seen.a *= MATERIAL.Layer[SLOT_GLASS_EXTRA].x;
+		mirrored = seen.rgb * seen.a * F;
+		ambientSpec *= 1.0 - seen.a;
+	}
+#endif
 	if (crownNormals)
 		ambientSpec *= specScale;
 	// Horizon occlusion: reflections under the surface plane fade out.
@@ -583,6 +633,9 @@ void main()
 	vec3 emissive = MATERIAL.Emissive.rgb;
 	if (HasTex(TEX_EMISSIVE)) emissive *= texture(uEmissiveMap, vUV).rgb;
 	vec3 color = Lo + ambient + emissive;
+#ifdef GB_GLASS
+	color += mirrored;
+#endif
 	// T34: the part of what is behind that gets through: not reflected (the Fresnel term of the ambient light), not absorbed. The reflection
 	// is not dimmed by any opacity; the transmitted light is, by (1 - F) and the amount.
 	vec3 through = vec3(0.0), passing = vec3(0.0);
@@ -590,6 +643,9 @@ void main()
 	{
 		passing = (1.0 - F) * (1.0 - metallic) * transmission;
 		through = Transmitted(N, V, roughness, thickness) * passing;
+#ifdef GB_GLASS
+		if (inner > 0.0) through *= mix(vec3(1.0), inside_.Clear, inner);
+#endif
 		vec3 absorb = MATERIAL.Layer[SLOT_TRANSMISSION].rgb * thickness;
 		float scatter = MATERIAL.Layer[SLOT_TRANSMISSION_EXTRA].y;
 		float wrap = clamp((dot(N, Ls) + 0.6) / 1.6, 0.0, 1.0);

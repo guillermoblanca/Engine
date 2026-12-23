@@ -52,6 +52,8 @@ namespace GB
 		// 0 = unlimited. Lets agents and tests run the engine headless for N frames.
 		void SetMaxFrames(uint64_t frames) { m_MaxFrames = frames; }
 		void SetScreenshotPath(std::string path) { m_Screenshot = std::move(path); }
+		// Saves the frame being drawn (or the next one) as a PNG; the run goes on.
+		void CaptureFrame(std::string path) { m_Capture = std::move(path); }
 		uint64_t GetFrameCount() const { return m_FrameCount; }
 
 		// False when a window was requested but could not be created.
@@ -71,7 +73,7 @@ namespace GB
 		LaunchOptions m_Options;
 		NoInput m_NoInput;
 		std::unique_ptr<Window> m_Window;
-		std::string m_Screenshot;
+		std::string m_Screenshot, m_Capture;
 		bool m_Valid = true;
 		bool m_Running = true;
 		int m_ExitCode = 0;

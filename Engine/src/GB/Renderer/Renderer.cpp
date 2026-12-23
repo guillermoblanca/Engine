@@ -29,6 +29,8 @@ namespace GB
 			m_PBRFoliageShader = std::make_unique<Shader>(Shaders::Assemble(Shaders::PBRVS, foliage), Shaders::Assemble(Shaders::PBRFS, foliage));
 			const std::string_view terrain[] = { "GB_TERRAIN_LAYERS" };   // T115
 			m_PBRTerrainShader = std::make_unique<Shader>(Shaders::Assemble(Shaders::PBRVS), Shaders::Assemble(Shaders::PBRFS, terrain));
+			const std::string_view glass[] = { "GB_GLASS" };
+			m_PBRGlassShader = std::make_unique<Shader>(Shaders::Assemble(Shaders::PBRVS, glass), Shaders::Assemble(Shaders::PBRFS, glass));
 			// its layer maps, made in the background from now on: a world load then finds them ready
 			TerrainLayerTextures::Prefetch(TerrainLayerTextures::Size(false));
 		}
@@ -59,6 +61,8 @@ namespace GB
 			m_PBRFoliagePipeline = device.CreatePipeline(pbr);
 			pbr.Program = m_PBRTerrainShader->GetHandle();
 			m_PBRTerrainPipeline = device.CreatePipeline(pbr);
+			pbr.Program = m_PBRGlassShader->GetHandle();
+			m_PBRGlassPipeline = device.CreatePipeline(pbr);
 		}
 
 		m_ParticleRenderer = std::make_unique<ParticleRenderer>();
@@ -75,7 +79,7 @@ namespace GB
 		m_WaterRenderer = std::make_unique<WaterRenderer>();
 		m_ShadowRenderer = std::make_unique<ShadowRenderer>();
 
-		m_Valid = m_FrameRing && m_ShadowRenderer->IsValid() && m_PBRShader->IsValid() && m_PBRFoliageShader->IsValid() && m_PBRTerrainShader->IsValid() && m_SkyShader->IsValid() &&
+		m_Valid = m_FrameRing && m_ShadowRenderer->IsValid() && m_PBRShader->IsValid() && m_PBRFoliageShader->IsValid() && m_PBRTerrainShader->IsValid() && m_PBRGlassShader->IsValid() && m_SkyShader->IsValid() &&
 			m_ParticleRenderer->IsValid() && m_GrassRenderer->IsValid() && m_WaterRenderer->IsValid() &&
 			m_ShadowMap->IsComplete() && m_SceneMSAA->IsComplete() && m_SceneResolved->IsComplete() &&
 			m_SceneDepth->IsComplete() && m_SceneAmbient->IsComplete() && m_PostProcessor->IsValid();
@@ -96,6 +100,7 @@ namespace GB
 		device.DestroyPipeline(m_PBRPipeline);
 		device.DestroyPipeline(m_PBRFoliagePipeline);
 		device.DestroyPipeline(m_PBRTerrainPipeline);
+		device.DestroyPipeline(m_PBRGlassPipeline);
 		m_FrameRing.reset();
 	}
 
@@ -238,7 +243,7 @@ namespace GB
 		{
 			const PointLight& light = scene.PointLights[i];
 			f.PointPosRadius[i] = glm::vec4(light.Position, light.Radius);
-			f.PointColor[i] = glm::vec4(light.Color * light.Intensity, 0.0f);
+			f.PointColor[i] = glm::vec4(light.Color * light.Intensity, light.Baked ? light.Size * light.Size : -std::max(light.Size * light.Size, 1e-6f));
 		}
 
 		RHI::Device& device = RHI::GetDevice();
@@ -297,9 +302,9 @@ namespace GB
 		// T46: the foliage materials draw with the GB_FOLIAGE program; the pipeline is switched only when the kind changes (the pipeline sets
 		// the cull, so it goes first). T128: the instanced batches are sorted by it (BatchEntry::Program), so a forest switches once.
 		// T115: a material with terrain layers draws with the GB_TERRAIN_LAYERS program the same way. bound: the program bound (0 base,
-		// 1 foliage, 2 terrain layers).
+		// 1 foliage, 2 terrain layers, 3 glass: crystals and what mirrors the screen).
 		uint32_t bound = 0;
-		const auto programOf = [](const Material& m) -> uint32_t { return m.TerrainLayers ? 2u : FoliageOn(m) ? 1u : 0u; };
+		const auto programOf = [](const Material& m) -> uint32_t { return m.TerrainLayers ? 2u : GlassOn(m) ? 3u : FoliageOn(m) ? 1u : 0u; };
 		auto drawObject = [&](const RenderObject& obj, uint32_t copies = 0)
 		{
 			const auto drawStart = Clock::now();
@@ -308,10 +313,10 @@ namespace GB
 			const uint32_t kind = programOf(m);
 			if (kind != bound)
 			{
-				cmd.BindPipeline(kind == 2 ? m_PBRTerrainPipeline : kind == 1 ? m_PBRFoliagePipeline : m_PBRPipeline);
+				cmd.BindPipeline(kind == 3 ? m_PBRGlassPipeline : kind == 2 ? m_PBRTerrainPipeline : kind == 1 ? m_PBRFoliagePipeline : m_PBRPipeline);
 				bound = kind;
 			}
-			Shader& program = kind == 2 ? *m_PBRTerrainShader : kind == 1 ? *m_PBRFoliageShader : pbr;
+			Shader& program = kind == 3 ? *m_PBRGlassShader : kind == 2 ? *m_PBRTerrainShader : kind == 1 ? *m_PBRFoliageShader : pbr;
 			if (layers)
 			{
 				layers->Splat->Bind(14);
@@ -423,7 +428,7 @@ namespace GB
 			// T101: the copy has a target of its own with a mip chain (m_SceneTransmission, made the first time a transmissive surface is in
 			// view): the mips are generated only when one of them is rough enough to blur (a smooth glass reads level 0), and the shader is told
 			// how many levels it may read (uSceneColorLods). The opaque depth is resolved too (unit 12) for the refraction's depth test.
-			const auto isTransmissive = [](const RenderObject* o) { return o->Mat.Alpha == AlphaMode::Blend && o->Mat.Transmission > 0.0f; };
+			const auto isTransmissive = [](const RenderObject* o) { return o->Mat.Alpha == AlphaMode::Blend && (o->Mat.Transmission > 0.0f || o->Mat.ScreenReflection > 0.0f); };
 			const bool transmissive = std::any_of(translucent.begin(), translucent.end(), isTransmissive);
 			if (transmissive)
 			{
@@ -450,6 +455,7 @@ namespace GB
 					++m_Stats.TransmissionMips;
 				}
 				m_PBRShader->SetFloat("uSceneColorLods", lods);
+				m_PBRGlassShader->SetFloat("uSceneColorLods", lods);
 				Framebuffer::BlitDepth(*m_SceneMSAA, *m_SceneDepth);
 				cmd.BindTexture(11, m_SceneTransmission->ColorTexture());
 				cmd.BindTexture(12, m_SceneDepth->DepthTexture());
@@ -466,7 +472,13 @@ namespace GB
 			cmd.SetBlend({ true, RHI::BlendFactor::SrcAlpha, RHI::BlendFactor::OneMinusSrcAlpha, {} });
 			cmd.SetDepthWrite(false);
 			for (const RenderObject* obj : translucent)
+			{
+				// (a clear crystal covers what it is before: its near faces hide its far ones, the light through them is in its colour already)
+				const bool solid = obj->Mat.Crystal > 0.0f && obj->Mat.Transmission > 0.0f;
+				if (solid) cmd.SetDepthWrite(true);
 				drawObject(*obj);
+				if (solid) cmd.SetDepthWrite(false);
+			}
 			cmd.SetDepthWrite(true);
 			cmd.SetBlend({});
 			endLoop();

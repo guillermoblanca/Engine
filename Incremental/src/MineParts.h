@@ -114,10 +114,10 @@ namespace GB::Incremental
 
 		using Part = MineShape::Part;
 		// (a deque: the references it gave stay good while it grows)
-		inline MeshData& Of(std::deque<Part>& out, const std::string& material, int vein = -1, bool barrier = false)
+		inline MeshData& Of(std::deque<Part>& out, const std::string& material, int vein = -1, int barrier = -1, int until = -1)
 		{
-			for (Part& p : out) if (p.Material == material && p.Vein == vein && p.Barrier == barrier) return p.Mesh;
-			out.push_back({ material, {}, vein, barrier, true });
+			for (Part& p : out) if (p.Material == material && p.Vein == vein && p.Barrier == barrier && p.Until == until) return p.Mesh;
+		out.push_back({ material, {}, vein, barrier, true, until, {}, {} });
 			return out.back().Mesh;
 		}
 		// A box from a to b (its long axis), `wide` along `side` and `high` across; the UVs run along it.

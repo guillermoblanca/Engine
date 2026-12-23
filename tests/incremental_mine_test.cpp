@@ -44,7 +44,7 @@ namespace
 			Body.Config.MaxSlope = 1.2f;
 			Body.Config.RunSpeed = 6.2f;
 			World.GroundHeight = [this](float x, float z) { return Shape.Ground({ x, z }, Body.GetStableGround(), Open); };
-			Shape.Solids(World.Solids);
+			Shape.Solids(World.Solids, Open);
 			const glm::vec3 w = Shape.World(at);
 			Body.SetPosition(World, w.x, w.z, 0.0f);
 		}
@@ -70,6 +70,7 @@ namespace
 		for (SiteInstance& s : g.Sites) if (s.Target->Id != "house5") { s.Built = true; s.Delivered = s.Target->Amount; }
 		g.Owned.insert("pick");
 		g.ToolId = "pick";
+		for (const MineDef::Section& s : g.Data->Mine.Sections) g.Mine.Restored.insert(s.Id);
 	}
 }
 
@@ -86,6 +87,8 @@ int GBTest_incremental_mine(int argc, char** argv)
 	shape.Build(d);
 	std::printf("shape: %.0f ms; line %.1f m, closed at %.1f, walkway %.1f m, %zu frames\n", ms(), shape.Track().Length(), shape.BarrierS(), shape.DeckLine().Length(), shape.Frames().size());
 
+	const std::vector<Placement>& placed_ = content.Layout;
+	const MineOpenings none_{ std::vector<char>(d.Barriers.size(), 0), std::vector<char>(d.Sections.size(), 0) }, whole{ std::vector<char>(d.Barriers.size(), 1), std::vector<char>(d.Sections.size(), 1) };
 	// ---- the places
 	const auto open = [&](glm::vec2 p, float h, float room) { return shape.Rock({ p.x, h, p.y }) < -room; };
 	for (float s = 0.0f; s < shape.Track().Length(); s += 0.5f)
@@ -104,7 +107,7 @@ int GBTest_incremental_mine(int argc, char** argv)
 	}
 	{
 		std::vector<GB::SolidObstacle> solids;
-		shape.Solids(solids);
+		shape.Solids(solids, whole);
 		for (float s = 0.0f; s < shape.Track().Length(); s += 0.25f)
 		{
 			const glm::vec3 w = shape.World(shape.Track().At(s));
@@ -115,15 +118,15 @@ int GBTest_incremental_mine(int argc, char** argv)
 
 	// ---- the feet
 	{
-		Walker w(shape, content.Hand, { false }, d.Inside);
+		Walker w(shape, content.Hand, none_, d.Inside);
 		Expect(w.Go({ 0.9f, 8.0f }, 6.0f), "in from the mouth");
 		Expect(w.Go({ 9.6f, 18.2f }, 8.0f) || w.Go({ 6.0f, 15.6f }, 4.0f), "into the side gallery");
 		w.Go({ 0.6f, 9.5f }, 6.0f);
 		for (float s = 10.0f; s < 60.0f; s += 2.0f) w.Go(shape.Track().At(s) + glm::vec2(0.9f, 0.0f), 1.5f);
-		Expect(w.Plan().y < d.BarrierAt.y + 0.5f, "the gallery is closed before the shoring (got to " + std::to_string(w.Plan().y) + ")");
+		Expect(w.Plan().y < d.Barriers.front().At.y + 0.5f, "the gallery is closed before the shoring (got to " + std::to_string(w.Plan().y) + ")");
 	}
 	{
-		Walker w(shape, content.Hand, { true }, d.Inside);
+		Walker w(shape, content.Hand, whole, d.Inside);
 		bool all = true;
 		for (float s = 2.0f; s < shape.Track().Length() - 1.0f; s += 2.0f) all = w.Go(shape.Track().At(s), 3.0f) && all;
 		Expect(all, "along the whole line on foot, to its end");
@@ -160,12 +163,63 @@ int GBTest_incremental_mine(int argc, char** argv)
 		// never into the rock: pushed outwards all round the chamber's floor
 		for (int k = 0; k < 24 && g_Failures < 30; ++k)
 		{
-			Walker c(shape, content.Hand, { true }, { -3.0f, 50.0f });
+			Walker c(shape, content.Hand, whole, { -3.0f, 50.0f });
 			const float a = 6.2831853f * static_cast<float>(k) / 24.0f;
 			for (int n = 0; n < 200; ++n) { GB::CharacterInput in; in.Move = { std::sin(a), std::cos(a) }; in.Run = true; in.Jump = n % 40 < 20; c.Body.Step(in, c.World, 1.0f / 60.0f); }
 			const glm::vec2 p = c.Plan();
 			Expect(shape.Rock({ p.x, 1.1f, p.y }) < 0.02f, "not into the rock (" + std::to_string(p.x) + ", " + std::to_string(p.y) + ")");
 		}
+	}
+
+	// ---- the ways round: the pass from the side gallery to the chamber, the fall at the end of the line and the geode behind it
+	{
+		const auto hall = [&](const char* id) { for (const MineDef::Hall& h : d.Halls) if (h.Id == id) return h.Line; return std::vector<glm::vec2>{}; };
+		const auto along = [&](Walker& w, const char* id, bool back) { std::vector<glm::vec2> l = hall(id); if (back) std::reverse(l.begin(), l.end()); bool all = !l.empty(); for (const glm::vec2& p : l) { if (!w.Go(p, 8.0f)) { std::printf("  %s: stopped at %.1f, %.1f before %.1f, %.1f\n", id, w.Plan().x, w.Plan().y, p.x, p.y); all = false; } } return all; };
+		Walker w(shape, content.Hand, whole, { 8.4f, 18.0f });
+		Expect(along(w, "paso", false) && w.Go({ 7.0f, 49.6f }, 8.0f), "through the pass into the chamber");
+		Expect(w.Go({ 7.0f, 49.6f }, 8.0f) && along(w, "paso", true) && w.Go({ 8.4f, 18.0f }, 5.0f), "and back by it");
+		Walker g(shape, content.Hand, whole, d.Track.back());
+		Expect(along(g, "gatera", false) && along(g, "geoda", false), "past the end of the line into the geode");
+		Expect(along(g, "gatera", true) && g.Go(d.Track.back(), 5.0f), "and out again");
+		Walker c(shape, content.Hand, none_, { 8.4f, 18.0f });
+		for (const glm::vec2& p : hall("paso")) c.Go(p, 5.0f);
+		Expect(c.Plan().y < d.Barriers[1].At.y + 0.6f, "the pass is closed until it is restored");
+		MineOpenings shored = none_;
+		shored.Barriers.front() = 1;
+		Walker e(shape, content.Hand, shored, d.ChamberAt);
+		for (const glm::vec2& p : hall("fondo")) e.Go(p, 5.0f);
+		Expect(e.Plan().y < d.Barriers[2].At.y + 0.6f, "the end of the line is closed until it is restored");
+		for (const MineDef::Ruin& u : d.Ruins)
+		{
+			float away = 0.0f;
+			shape.Track().Nearest(u.At, &away);
+			Expect(u.Kind == "beams" || u.Kind == "post" || std::abs(away) > 0.8f + 0.7f * u.Size || u.Kind == "planks", "ruins off the line at " + std::to_string(u.At.x) + ", " + std::to_string(u.At.y));
+			Expect(shape.Rock({ u.At.x, 1.1f, u.At.y }) < 0.0f, "ruins in the open at " + std::to_string(u.At.x) + ", " + std::to_string(u.At.y));
+		}
+	}
+
+	// ---- found in ruins: restored stretch by stretch
+	{
+		Game g;
+		g.Start(content, placed_);
+		BuildAll(g);
+		g.Mine.Restored.clear();
+		const int first = d.FindSection("entrada"), deep = d.FindSection("camara");
+		g.Stock["coin"] = static_cast<int>(d.Sections[static_cast<size_t>(first)].Cost) - 1;
+		Expect(!g.Restore(first) && !g.MineLit(first), "a stretch is not restored for less");
+		Expect(g.StrikeVein(0, 1.0f).Struck, "its veins are picked in the dark");
+		g.Mine.Works["miner"] = 2;
+		g.HireMiners();
+		Expect(g.Mine.Miners.empty() && !g.CanBuyMineWork("miner"), "no miner works in the dark");
+		g.Stock["coin"] = 2000000;
+		Expect(g.Restore(first) && g.MineLit(first) && !g.Restore(first) && g.Mine.Miners.size() == 2, "restored once; the miners start");
+		Expect(!g.Restore(deep), "the chamber waits for the shoring");
+		g.Mine.Works["shoring"] = 1;
+		Expect(g.Restore(deep), "and then is restored");
+		const std::vector<float> burn = shape.Burning(g.MineOpenNow());
+		size_t lit = 0, of = 0;
+		for (size_t i = 0; i < d.Lamps.size(); ++i) { lit += burn[i] > 0.0f; of += d.LampSection[i] == first || d.LampSection[i] == deep; }
+		Expect(lit == of, "only the lanterns of the stretches restored burn");
 	}
 
 	// ---- the rules
@@ -248,16 +302,29 @@ int GBTest_incremental_mine(int argc, char** argv)
 		h.Start(content, placed);
 		const LoadResult r = LoadFromText(h, text);
 		Expect(r.Warnings.empty(), "read without a warning" + (r.Warnings.empty() ? "" : ": " + r.Warnings.front()));
-		Expect(h.Mine.Works == g.Mine.Works && h.Mine.Piles == g.Mine.Piles && h.Mine.Train.Load == g.Mine.Train.Load && std::abs(h.Mine.Train.S - g.Mine.Train.S) < 1e-3f &&
+		Expect(h.Mine.Works == g.Mine.Works && h.Mine.Restored == g.Mine.Restored && h.Mine.Piles == g.Mine.Piles && h.Mine.Train.Load == g.Mine.Train.Load && std::abs(h.Mine.Train.S - g.Mine.Train.S) < 1e-3f &&
 			h.Mine.Coins == g.Mine.Coins && h.Mine.Miners.size() == g.Mine.Miners.size(), "the mine saved and loaded is the same");
 	}
 
 	// ---- the meshes
 	ms();
-	const std::vector<MineShape::Part> parts = shape.Meshes(0.4f);
+	MineShape::LightGrid grid;
+	std::vector<MineShape::Part> parts = shape.Meshes(0.4f, &grid);
 	size_t triangles = 0;
 	for (const MineShape::Part& p : parts) { triangles += p.Mesh.Triangles(); if (argc > 2) std::printf("  %s%s: %zu triangles\n", p.Material.c_str(), p.Vein >= 0 ? (" (" + d.Veins[static_cast<size_t>(p.Vein)].Id + ")").c_str() : "", p.Mesh.Triangles()); }
 	std::printf("meshes: %.0f ms, %zu parts, %zu triangles\n", ms(), parts.size(), triangles);
+	{
+		// lit otherwise: with every light on nothing changes, with one stretch only some does, and back it is as it was
+		const auto all = shape.Relight(grid, parts, std::vector<float>(shape.Lights().size(), 1.0f));
+		Expect(std::count(all.begin(), all.end(), 1) == 0, "lit as it was, nothing changes");
+		const float was = parts.front().Mesh.Vertices.front().Tangent.w;
+		ms();
+		const auto some = shape.Relight(grid, parts, shape.Burning(none_));
+		std::printf("relit in %.0f ms: %d of %zu parts changed\n", ms(), static_cast<int>(std::count(some.begin(), some.end(), 1)), parts.size());
+		Expect(std::count(some.begin(), some.end(), 1) > 0, "the ruins are lit otherwise");
+		shape.Relight(grid, parts, std::vector<float>(shape.Lights().size(), 1.0f));
+		Expect(parts.front().Mesh.Vertices.front().Tangent.w == was, "and restored it is as it was");
+	}
 	for (const MineShape::Part& p : parts)
 	{
 		if (p.Material != "mine_floor") continue;

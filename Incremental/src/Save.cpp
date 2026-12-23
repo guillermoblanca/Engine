@@ -232,6 +232,7 @@ namespace GB::Incremental
 		{
 			const MineState& m = g.Mine;
 			b["works"] = m.Works;
+			b["restored"] = m.Restored;
 			json piles = json::object();
 			for (size_t i = 0; i < m.Piles.size() && i < g.Data->Mine.Stops.size(); ++i) piles[g.Data->Mine.Stops[i].Id] = m.Piles[i];
 			b["piles"] = piles;
@@ -277,6 +278,17 @@ namespace GB::Incremental
 			Get(b, "sold", m.Sold, c);
 			Get(b, "tips", m.Tips, c);
 			Get(b, "coins", m.Coins, c);
+			if (const auto it = b.find("restored"); it != b.end() && it->is_array())
+			{
+				for (const json& id : *it)
+				{
+					if (id.is_string() && d.FindSection(id.get<std::string>()) >= 0) m.Restored.insert(id.get<std::string>());
+					else c.Warn("a stretch of the mine is no longer in mine.json: skipped");
+				}
+			}
+			else if (!m.Works.empty() || m.Mined > 0)   // (played before the mine was found in ruins: what one could reach stays lit)
+				for (const MineDef::Section& s : d.Sections)
+					if (s.After.empty() || g.MineLevel(s.After) > 0) m.Restored.insert(s.Id);
 			g.HireMiners();
 		}
 

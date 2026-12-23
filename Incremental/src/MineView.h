@@ -15,11 +15,12 @@ namespace GB::Incremental
 	class MineView
 	{
 	public:
-		void Prepare(const MineShape& shape, bool real);
+		void Prepare(const MineShape& shape, bool real, const MineOpenings& open);
 		bool Started() const { return m_Shape != nullptr; }
 		GB::Scene& Scene() { return m_Scene; }
-		// The scene as the game stands: what never moves plus the wagons, the miners, the heaps and the lanterns' flicker.
-		void Update(const Game& game, GB::VisualCache& visuals, float dt, float time);
+		// The scene as the game stands: what never moves plus the wagons, the miners, the heaps and the lanterns' flicker. `eye`, `look`: who sees it
+		// (their lamp, the light round them).
+		void Update(const Game& game, GB::VisualCache& visuals, float dt, float time, const glm::vec3& eye, const glm::vec3& look);
 		// The wagon `k` of the train: its place and way in the world.
 		glm::mat4 WagonMatrix(const Game& game, int k) const;
 
@@ -27,11 +28,21 @@ namespace GB::Incremental
 		void Upload(GB::VisualCache& visuals);
 		void AddLoad(const std::map<std::string, int>& load, int count, const glm::mat4& at, unsigned seed);
 
-		struct Piece { std::unique_ptr<GB::Mesh> MeshPtr; GB::Material Mat; glm::vec3 Center{ 0.0f }; float Radius = 0.0f; int Vein = -1; bool Barrier = false, Shadow = true; };
+		// The lanterns of a stretch just restored: the shares of their light are worked out on a thread, the meshes that change sent a few a frame,
+		// and then they are lit one after another.
+		void Light(const MineOpenings& open, float dt);
+
+		static constexpr size_t kNoPart = ~size_t(0);
+		struct Piece { std::unique_ptr<GB::Mesh> MeshPtr; GB::Material Mat; glm::vec3 Center{ 0.0f }; float Radius = 0.0f; int Vein = -1, Barrier = -1, Until = -1; bool Shadow = true; size_t Part = 0; };
 		const MineShape* m_Shape = nullptr;
 		bool m_Real = false;
-		struct Made { std::vector<MineShape::Part> Parts; MineShape::FloorTint Tint; };
+		struct Made { std::vector<MineShape::Part> Parts; MineShape::FloorTint Tint; MineShape::LightGrid Grid; };
 		std::future<Made> m_Making;
+		Made m_Made;                                      // (kept: its tangents change as the lanterns are lit)
+		std::future<std::vector<char>> m_Relighting;
+		std::vector<float> m_Lit, m_Asked, m_Burn;        // each light's share: the meshes', the one being worked out, as it burns now
+		std::vector<size_t> m_ToSend;                     // pieces whose tangents changed
+		float m_Round = -1.0f;                            // how lit it is round who sees it, 0..1 (< 0: not known yet)
 		std::vector<std::unique_ptr<GB::Texture2D>> m_Pictures;
 		std::unique_ptr<GB::Texture2D> m_Tint;   // the floor's (MineShape::Tint)
 		std::vector<Piece> m_Pieces;

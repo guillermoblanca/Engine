@@ -17,5 +17,7 @@ namespace GB
 		glm::vec3 Color{ 1.0f };
 		float Intensity = 20.0f;
 		float Radius = 0.0f;
+		float Size = 0.0f;       // metres: the size of what shines (a flame and its glass); near it the light stops growing (0: a point)
+		bool Baked = true;       // whether the shares of Material::BakedLight count it; a lamp that moves (one carried) does not: it lights whole
 	};
 }

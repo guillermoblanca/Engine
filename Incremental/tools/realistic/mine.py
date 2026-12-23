@@ -362,6 +362,68 @@ def wheel(mesh, at, r, rng):
         mesh.add(name, p + at, n, np.concatenate(uv), np.concatenate(idx) if at[0] < 0 else np.concatenate(idx)[::-1])
 
 
+def spoked(mesh, at, r):
+    """A cast iron wheel, open between its six spokes: its flange inwards, the hub and its cap outwards."""
+    at, out3 = np.asarray(at, float), np.array([np.sign(at[0]), 0, 0.0])
+    m = Mesh()
+    lathe(m, "rail", (0, 0, 0), [(r * 0.8, -0.03), (r * 1.17, -0.03), (r * 1.17, -0.012), (r, -0.008), (r, 0.05), (r * 0.8, 0.05), (r * 0.8, -0.03)], 26)
+    lathe(m, "rail", (0, 0, 0), [(0, -0.03), (r * 0.3, -0.03), (r * 0.3, 0.05), (r * 0.2, 0.075), (r * 0.12, 0.085), (0, 0.085)], 12)
+    for name, (p, n, uv, idx, _) in m.parts.items():
+        t = np.array([[0, 1, 0], [np.sign(at[0]), 0, 0], [0, 0, 1]], float)
+        p, n = np.concatenate(p) @ t, np.concatenate(n) @ t
+        mesh.add(name, p + at, n, np.concatenate(uv), np.concatenate(idx) if at[0] < 0 else np.concatenate(idx)[::-1])
+    for k in range(6):
+        a = math.pi * k / 3 + 0.3
+        d = np.array([0, math.cos(a), math.sin(a)])
+        tube(mesh, "rail", [at + out3 * 0.02 + d * r * 0.24, at + out3 * 0.012 + d * r * 0.55, at + out3 * 0.02 + d * r * 0.86], [0.022, 0.015, 0.02], 6, 0.3, 1)
+
+
+def wagon():
+    """The mine's own wagon, along z, empty: a deep box of thick boards let into broad iron at its corners, a band round its middle, a rim, a
+    handle on brackets at each end, and spoked wheels standing out under a heavy frame."""
+    mesh, rng = Mesh(), np.random.default_rng(15)
+    lo, hi, w, l = 0.47, 1.12, 0.47, 0.68
+    n = 4
+    for i in range(n):
+        y = lo + (hi - lo) * (i + 0.5) / n
+        for s in (-1, 1):
+            box(mesh, "plank", (s * (w + rng.normal(0, 0.003)), y, 0), (0.055, (hi - lo) / n - 0.012, 2 * l), rng=rng)
+            box(mesh, "plank", (0, y, s * (l + rng.normal(0, 0.003))), (2 * w, (hi - lo) / n - 0.012, 0.055), rng=rng)
+    box(mesh, "plank", (0, lo + 0.02, 0), (2 * w, 0.05, 2 * l), rng=rng)
+    mid, tall = (lo + hi) / 2, hi - lo + 0.03
+    def bolt(at, axis):
+        at, axis = np.asarray(at, float), np.asarray(axis, float)
+        tube(mesh, "rail", [at, at + axis * 0.012, at + axis * 0.018], [0.017, 0.016, 0.006], 7, 0.3, 1)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            # the corners: an angle of broad iron, bolted through each board
+            box(mesh, "iron", (s * (w + 0.036), mid, t * (l - 0.045)), (0.018, tall, 0.15), rng=rng)
+            box(mesh, "iron", (s * (w - 0.045), mid, t * (l + 0.036)), (0.15, tall, 0.018), rng=rng)
+            for y in np.linspace(lo + 0.08, hi - 0.09, 4):
+                bolt((s * (w + 0.045), y, t * (l - 0.06)), (s, 0, 0))
+                bolt((s * (w - 0.06), y, t * (l + 0.045)), (0, 0, t))
+            spoked(mesh, (s * 0.43, 0.325, t * 0.4), 0.17)
+            box(mesh, "iron", (s * 0.3, 0.33, t * 0.4), (0.07, 0.13, 0.15), rng=rng)   # (the axle's box)
+        for z in (-0.22, 0.22):
+            box(mesh, "iron", (s * (w + 0.034), mid, z), (0.012, tall, 0.06), rng=rng)
+            for y in (lo + 0.1, hi - 0.1): bolt((s * (w + 0.04), y, z), (s, 0, 0))
+        box(mesh, "iron", (s * (w + 0.008), hi + 0.005, 0), (0.1, 0.03, 2 * l + 0.11), rng=rng)
+        box(mesh, "iron", (0, hi + 0.005, s * (l + 0.008)), (2 * w + 0.11, 0.03, 0.1), rng=rng)
+        box(mesh, "iron", (s * (w + 0.034), lo + 0.03, 0), (0.014, 0.07, 2 * l + 0.05), rng=rng)
+        box(mesh, "iron", (0, lo + 0.03, s * (l + 0.034)), (2 * w + 0.05, 0.07, 0.014), rng=rng)
+        box(mesh, "beam", (s * 0.27, 0.39, 0), (0.13, 0.13, 2 * l + 0.26), rng=rng)
+        box(mesh, "beam", (0, 0.39, s * (l + 0.06)), (0.72, 0.13, 0.12), rng=rng)
+        # the handle: a bar held off the boards by two brackets
+        z = s * (l + 0.13)
+        pole(mesh, (-0.36, 0.87, z), (0.36, 0.87, z), 0.02, 3, 0, 9, "rail")
+        for x in (-0.27, 0.27):
+            box(mesh, "iron", (x, 0.87, s * (l + 0.036)), (0.06, 0.16, 0.016), rng=rng)
+            tube(mesh, "iron", [(x, 0.82, s * (l + 0.04)), (x, 0.84, s * (l + 0.1)), (x, 0.87, z)], [0.017, 0.017, 0.019], 7, 0.3, 1)
+        box(mesh, "iron", (0, 0.39, s * (l + 0.13)), (0.1, 0.09, 0.05), rng=rng)
+        pole(mesh, (-0.42, 0.325, s * 0.4), (0.42, 0.325, s * 0.4), 0.028, 3, 0, 8, "rail")
+    return mesh
+
+
 def cart(load="ore"):
     """The ore cart, along z: a deep box of boards in iron straps on a heavy frame with four flanged wheels, heaped with ore (or the quarry's stone)."""
     mesh, rng = Mesh(), np.random.default_rng(15)
@@ -699,7 +761,7 @@ def build(out, tex):
     mesh, glass = gallery()
     save("mine_gallery", mesh)
     save("mine_gallery_glass", glass, plain)
-    for name, make in (("rails", rails), ("cart", cart), ("cart_stone", lambda: cart("pale")), ("wagon", lambda: cart(None)), ("tools", tools), ("bench", bench), ("barrel", tool_barrel), ("crates", crates), ("basket", basket), ("heaps", heaps), ("gravel", gravel), ("corner", corner), ("track", track), ("floor", floor), ("mound", mound), ("rubble", rubble)): save(f"mine_{name}", make())
+    for name, make in (("rails", rails), ("cart", cart), ("cart_stone", lambda: cart("pale")), ("wagon", wagon), ("tools", tools), ("bench", bench), ("barrel", tool_barrel), ("crates", crates), ("basket", basket), ("heaps", heaps), ("gravel", gravel), ("corner", corner), ("track", track), ("floor", floor), ("mound", mound), ("rubble", rubble)): save(f"mine_{name}", make())
     mesh, glass = Mesh(), Mesh()   # the lanterns of the tunnels (mine.json lamps): the lamp's light is at the flame, the origin a little under it
     lantern(mesh, glass, (0, -0.16, 0), 1.45, 0.02)
     save("mine_lantern", mesh)

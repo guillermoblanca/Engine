@@ -61,6 +61,8 @@ namespace GB
 		// T115: the PBR program with GB_TERRAIN_LAYERS, for a partition terrain drawn by its material layers (Material::TerrainLayers,
 		// TerrainGpu): the layers' lookups and blend are compiled into this program only.
 		std::unique_ptr<Shader> m_PBRTerrainShader;
+		// The PBR program with GB_GLASS (lib/glass), for the materials with an inside (Material::Crystal) or that mirror the screen (GlassOn).
+		std::unique_ptr<Shader> m_PBRGlassShader;
 		std::unique_ptr<class ParticleRenderer> m_ParticleRenderer;
 		std::unique_ptr<GrassRenderer> m_GrassRenderer;
 		std::unique_ptr<WaterRenderer> m_WaterRenderer;
@@ -79,6 +81,7 @@ namespace GB
 		// The state of the scene pass: the sky (no depth), the objects (depth, back faces culled).
 		RHI::PipelineHandle m_SkyPipeline, m_PBRPipeline, m_PBRFoliagePipeline;   // (the foliage one: the same state, the GB_FOLIAGE program)
 		RHI::PipelineHandle m_PBRTerrainPipeline;   // T115: the same state, the GB_TERRAIN_LAYERS program
+		RHI::PipelineHandle m_PBRGlassPipeline;     // the same state, the GB_GLASS program
 		// T69 (render M3): the per-frame block and the ring it is written into, one region per frame in flight. m_Frame is kept between
 		// frames: the ground marks window and the environment map's values are only rewritten when there are marks or a map, as the loose
 		// uniforms they replace kept their last value.

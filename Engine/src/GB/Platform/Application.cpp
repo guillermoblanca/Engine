@@ -93,6 +93,12 @@ namespace GB
 					SaveBackbufferPNG(m_Screenshot.c_str(), m_Window->GetWidth(), m_Window->GetHeight());
 					GB_CORE_INFO("Screenshot saved to {}", m_Screenshot);
 				}
+				if (!m_Capture.empty())
+				{
+					SaveBackbufferPNG(m_Capture.c_str(), m_Window->GetWidth(), m_Window->GetHeight());
+					GB_CORE_INFO("Frame saved to {}", m_Capture);
+					m_Capture.clear();
+				}
 				m_Window->SwapBuffers();
 				if (m_Window->ShouldClose())
 					m_Running = false;

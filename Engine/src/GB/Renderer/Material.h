@@ -131,5 +131,23 @@ namespace GB
 		float ShadowDensity = 0.0f;
 		// - how much the height map (or else the interior's density) changes the absorption's thickness (0: a fixed thickness).
 		float ThicknessVariation = 0.5f;
+
+		// The inside of a crystal or a gem (lib/glass, the GB_GLASS program), opaque or transmissive (MATERIALES.md, "Cristales"): broken planes
+		// and veils under the surface, lit by the lamps, seen by the refracted ray. 0: off.
+		// - Crystal (0-1): how much of the surface's own colour gives way to the inside.
+		// - CrystalScale: broken planes per metre. CrystalFractures (0-1): how many there are and how bright. CrystalVeil (0-1): the clouds.
+		// - CrystalGlow: how much of the light that gets in comes out again. CrystalAbsorption: per metre and channel, over CrystalDepth metres.
+		// - CrystalIris (0-1): the colours of a thin film on the planes (a clear quartz's rainbows).
+		float Crystal = 0.0f;
+		float CrystalScale = 12.0f;
+		float CrystalFractures = 0.6f;
+		float CrystalGlow = 1.0f;
+		glm::vec3 CrystalAbsorption{ 0.0f };
+		float CrystalDepth = 0.12f;
+		float CrystalIris = 0.0f;
+		float CrystalVeil = 0.5f;
+		// Blend only: the mirrored part reads the scene on the screen (a pool on the floor), as far as ScreenReach metres. 0: off.
+		float ScreenReflection = 0.0f;
+		float ScreenReach = 12.0f;
 	};
 }

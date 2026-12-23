@@ -49,6 +49,12 @@ namespace GB
 			(m.AlphaMipScale > 0.0f && m.Alpha == AlphaMode::Mask) || (m.OcclusionHeight > 0.0f && (m.BaseOcclusion > 0.0f || m.InteriorOcclusion > 0.0f));
 	}
 
+	// Whether a material is drawn by the glass program (GB_GLASS): it has an inside, or mirrors the screen (translucent ones only).
+	inline bool GlassOn(const Material& m)
+	{
+		return m.Crystal > 0.0f || (m.ScreenReflection > 0.0f && m.Alpha == AlphaMode::Blend);
+	}
+
 	inline MaterialDesc PackMaterial(const Material& m, const MaterialContext& context)
 	{
 		using D = MaterialData;
@@ -87,6 +93,9 @@ namespace GB
 		// packs the bytes it packed before.
 		const bool foliage = FoliageOn(m);
 		if (foliage) layers |= D::LayerFoliage;
+		const bool crystal = m.Crystal > 0.0f, screen = m.ScreenReflection > 0.0f && m.Alpha == AlphaMode::Blend;
+		if (crystal) layers |= D::LayerCrystal;
+		if (screen) layers |= D::LayerScreen;
 		uint32_t flags = 0;
 		if (m.FoliageNormals) flags |= D::FlagFoliageNormals;
 		if (m.Alpha == AlphaMode::Mask && context.Multisample) flags |= D::FlagAlphaToCoverage;
@@ -116,6 +125,9 @@ namespace GB
 		d.Layer[D::SlotFoliageShade] = foliage
 			? glm::vec4(occlusion ? m.BaseOcclusion : 0.0f, occlusion ? m.OcclusionHeight : 0.0f, occlusion ? m.InteriorOcclusion : 0.0f, m.BacklightSpread)
 			: glm::vec4(0.0f);
+		d.Layer[D::SlotCrystal] = crystal ? glm::vec4(m.Crystal, m.CrystalScale, m.CrystalFractures, m.CrystalGlow) : glm::vec4(0.0f);
+		d.Layer[D::SlotCrystalTint] = crystal ? glm::vec4(m.CrystalAbsorption, m.CrystalDepth) : glm::vec4(0.0f);
+		d.Layer[D::SlotGlassExtra] = glm::vec4(screen ? m.ScreenReflection : 0.0f, screen ? m.ScreenReach : 0.0f, crystal ? m.CrystalIris : 0.0f, crystal ? m.CrystalVeil : 0.0f);
 		return desc;
 	}
 

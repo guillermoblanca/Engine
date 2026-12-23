@@ -20,6 +20,7 @@
 #include "GB/Renderer/ShaderAssembler.h"
 #include "GB/Renderer/ShaderLib/GrassShaders.h"
 #include "GB/Renderer/ShaderLib/ObjectShaders.h"
+#include "GB/Renderer/ShaderLib/GlassShaders.h"
 #include "GB/Renderer/ShaderLib/ParticleShaders.h"
 #include "GB/Renderer/ShaderLib/Pieces.h"
 #include "GB/Renderer/ShaderLib/PostShaders.h"
@@ -46,6 +47,7 @@ namespace GB::Shaders
 		{ "lib/brdf", Lib::Brdf },
 		{ "lib/shadow", Lib::Shadow },
 		{ "lib/noise_pbr", Lib::NoisePbr },
+		{ "lib/glass", Lib::Glass },
 		{ "lib/foliage", Lib::Foliage },
 		{ "lib/water_waves", Lib::WaterWaves },
 		{ "lib/terrain_layers", Lib::TerrainLayers },   // T115 (PBR FS with GB_TERRAIN_LAYERS)

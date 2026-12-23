@@ -378,6 +378,8 @@ namespace GB
 					// T34: only a translucent surface transmits (the renderer ignores the layer on any other): say so instead of drawing it opaque
 					if (m.Layers.count("transmission") && m.Surface != "translucent")
 						return "material '" + id + "': layer 'transmission' needs \"surface\": \"translucent\"";
+					if (m.Layers.count("reflection") && m.Surface != "translucent")
+						return "material '" + id + "': layer 'reflection' needs \"surface\": \"translucent\"";
 					next.Materials[id] = m;
 				}
 				for (const auto& [id, m] : next.Materials)   // (a kind of stone's walls and roofs: materials of this file)

@@ -105,14 +105,21 @@ La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galerí
 - **Vagoneta**: `E` sube y baja, `W`/`S` conducen. En el volcadero de la entrada (`tip`) se vacía y se vende. Lleva `wagon.capacity` por vagoneta del tren.
 - **Automatización** (pestaña «Mina» de las mejoras, `works`): apuntalar, más vagonetas, mineros autómatas (cada uno en su veta; su mineral espera en la parada), mejores picos y tren
   automático (va de las paradas al volcadero y vende; si el jugador sube, conduce él).
-- **Guardado**: bloque `mine` (compras, vetas, montones y tren); quien guarda dentro vuelve dentro.
+- **Restauración** (`sections`): la mina se encuentra en ruinas y a oscuras. Cada tramo se restaura con `E` en uno de sus faroles o en la pestaña «Mina» (`cost`; `after`, la compra que espera): se encienden
+  sus faroles uno a uno, desaparecen sus `ruins` y vuelven sus cosas (`section` en `props` y `fills`; `until`, lo que solo está mientras tanto). Las vetas se pican también a oscuras; un minero
+  necesita luz. El jugador lleva una lámpara (`hand`) que se atenúa donde hay faroles. Una partida de antes de las ruinas carga con lo que ya alcanzaba encendido.
+- **Recorridos**: `barriers` cierra pasos hasta una compra o un tramo restaurado: la galería, el paso del ramal a la cámara (que hace un bucle) y el derrumbe del fondo, con la geoda detrás (`clusters`: cristales que solo se ven).
+  Plano con medidas: `python Incremental/tools/mine_plan.py <salida.png>`. Estados: `--state=mine_dark`, `mine_first`, `mine_cave`; varias cámaras de una vez: `--views=a.png:x,y,z,yaw,pitch;...`.
+- **Guardado**: bloque `mine` (compras, tramos restaurados, vetas, montones y tren); quien guarda dentro vuelve dentro.
 - **Forma**: `MineShape` hace la cueva de los datos (`halls`, `chamber`, `skylight`, `track`): un campo de distancias del que salen la roca que se ve, el suelo que se pisa y los obstáculos. Mover una línea lo mueve todo.
-  `uppers` y `ladders` son andamios que solo se ven. La mina vive en x = 1000 del mundo y es una escena propia (`MineView`); sus mallas (unos 1,7 millones de triángulos) se hacen en otro hilo en 8-10 s.
-- **Luz** (`MineLight.cpp`): las luces puntuales del motor atraviesan la roca, así que `BakeLight` calcula una vez, con las mallas, qué parte de la luz de los faroles llega a cada vértice (roca, vigas y
-  tablas la cortan) y la guarda en la `w` de la tangente (`Material::BakedLight`). No cuesta nada por fotograma; los objetos que se mueven (vagonetas, mineros) no la llevan ni dan sombra de farol.
-  `fills` en `mine.json` son las luces sin farol. Con los faroles, 32 como mucho (el tope del renderer).
+  `uppers` y `ladders` son andamios que solo se ven. La mina vive en x = 1000 del mundo y es una escena propia (`MineView`); sus mallas (unos 2,1 millones de triángulos) se hacen en otro hilo en 8-10 s.
+- **Luz** (`MineLight.cpp`): las luces puntuales del motor atraviesan la roca, así que `BakeLight` calcula una vez, con las mallas, qué luces ve cada sitio (roca, vigas y
+  tablas las cortan; un bit por luz) y `Relight`, al encender un tramo, qué parte de la luz de los faroles encendidos llega a cada vértice (unos 2 s en otro hilo) y la guarda en la `w` de la tangente (`Material::BakedLight`). No cuesta nada por fotograma; los objetos que se mueven (vagonetas, mineros) no la llevan ni dan sombra de farol.
+  `fills` en `mine.json` son las luces sin farol. Se dibujan las 32 más cercanas (el tope del renderer); 64 como mucho en los datos.
 - **Minerales** (`VeinMeshes`): con `shards` el mineral es de trozos de caras planas (`MineShard`), si no, de cantos (`MineLump`); `with` sale en una mancha aparte; `crystals` en una veta hace un racimo de
   prismas (`MineCrystal`). Fotos dibujadas por `minerals` en `textures.py` (`patina`, `quartz`, `gem_*`).
+  Con `--look=real` el material lleva la capa `crystal` del motor (`GlassShaders.h`: el rayo entra en la piedra, encuentra planos rotos y velos y sale teñido por el camino recorrido; `clear` son los prismas que dejan
+  ver a través) y los charcos la capa `reflection` (reflejo de lo que hay en pantalla).
 - **Suelo** (`MineFloor.cpp`): el jugador pisa `Floor`; lo que se ve es `Relief` (a pocos centímetros): tierra con bultos, el balasto de la vía y los hoyos de los charcos. El agua es una lámina
   horizontal, así que su orilla la hace el relieve. Encima van unas 30 000 piedras hundidas (en tramos de 9 m, para no dibujar los que no se ven), losas, astillas, maleza y mineral caído al pie de las vetas.
   `Tint` pinta por zonas el color del suelo (mojado, polvo, hollín, arcilla). En `mine.json`: `wet` (charcos a mano), `piles` (pilas de piedra o de mineral) y `outcrops` (salientes de roca, donde pueden ir vetas).
@@ -144,6 +151,7 @@ Opciones:
 |---|---|
 | `--size=1600x900` | Tamaño de la ventana |
 | `--lang=es\|en` | Idioma del texto |
+| `--views=f.png:x,y,z,yaw,pitch;...` | Varias capturas con cámara fija en una ejecución |
 | `--quality=low\|medium\|high` | Calidad del render |
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |

@@ -1,23 +1,34 @@
 #include "MineView.h"
 #include "GB/Scene/Image.h"
+#include "GB/Renderer/Renderer.h"
 #include "GB/Renderer/Texture.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace GB::Incremental
 {
-	void MineView::Prepare(const MineShape& shape, bool real)
+	void MineView::Prepare(const MineShape& shape, bool real, const MineOpenings& open)
 	{
 		if (m_Shape) return;
 		m_Shape = &shape;
 		m_Real = real;
-		m_Making = std::async(std::launch::async, [&shape] { return Made{ shape.Meshes(0.25f), shape.Tint() }; });
+		m_Lit = m_Asked = m_Burn = shape.Burning(open);
+		m_Making = std::async(std::launch::async, [&shape, lit = m_Lit]
+		{
+			Made made;
+			made.Parts = shape.Meshes(0.25f, &made.Grid);
+			made.Tint = shape.Tint();
+			shape.Relight(made.Grid, made.Parts, lit);
+			return made;
+		});
 	}
 
 	void MineView::Upload(GB::VisualCache& visuals)
 	{
 		const MineDef& d = m_Shape->Def();
-		const Made made = m_Making.get();
+		m_Made = m_Making.get();
+		const Made& made = m_Made;
 		{
 			const MineShape::FloorTint& t = made.Tint;
 			m_Tint = std::make_unique<GB::Texture2D>(GB::Image{ static_cast<uint32_t>(t.Width), static_cast<uint32_t>(t.Height), t.Rgba }, GB::TextureEncoding::Linear);
@@ -32,7 +43,6 @@ namespace GB::Incremental
 			piece.Radius = 0.5f * glm::length(hi - lo);
 			piece.MeshPtr = std::make_unique<GB::Mesh>(p.Mesh.Vertices, p.Mesh.Indices);
 			piece.Mat = visuals.MaterialFor(p.Material);
-			if (p.Material == "mine_puddle") piece.Mat.AO = 0.35f;   // (it would mirror a sky that is not there)
 			if (m_Real && p.Material == "mine_puddle")
 			{
 				// (a slow ripple, from the relief of the rock's picture: it draws the lanterns' light out over the water)
@@ -41,7 +51,7 @@ namespace GB::Incremental
 				{
 					m_Pictures.push_back(std::make_unique<GB::Texture2D>(ripple, GB::TextureEncoding::Linear));
 					piece.Mat.NormalMap = m_Pictures.back().get();
-					piece.Mat.NormalStrength = 0.22f;
+					piece.Mat.NormalStrength = 0.10f;
 					piece.Mat.UVScale = 0.45f;
 				}
 			}
@@ -59,11 +69,13 @@ namespace GB::Incremental
 				piece.Mat.AlbedoMap = m_Pictures.back().get();
 				piece.Mat.FoliageNormals = true;
 			}
-			piece.Mat.BakedLight = p.Baked;
+			piece.Mat.BakedLight = true;
 			// (a stone that lets some light through: what it glows with is its own picture)
-			if (glm::length(piece.Mat.Emissive) > 0.0f && piece.Mat.AlbedoMap && p.Material != "mine_puddle") piece.Mat.EmissiveMap = piece.Mat.AlbedoMap;
+			if (glm::length(piece.Mat.Emissive) > 0.0f && piece.Mat.AlbedoMap) piece.Mat.EmissiveMap = piece.Mat.AlbedoMap;
 			piece.Vein = p.Vein;
 			piece.Barrier = p.Barrier;
+			piece.Until = p.Until;
+			piece.Part = static_cast<size_t>(&p - made.Parts.data());
 			piece.Shadow = p.Shadow;
 			m_Pieces.push_back(std::move(piece));
 		}
@@ -73,6 +85,34 @@ namespace GB::Incremental
 			m_Heaps.push_back(std::make_unique<GB::Mesh>(heap.Vertices, heap.Indices));
 		}
 		for (const auto& [id, ore] : d.Ores) m_OreMaterials[id] = visuals.MaterialFor(ore.Loose.empty() ? ore.Material : ore.Loose);
+
+		// what lies over the mine, only for its shadow: the drawn rock is a skin, and by its ledges the sun would come in
+		{
+			GB::MeshData lid;
+			const float h = d.SkyFrom + 5.0f, reach = d.SkyRadius + 2.5f;
+			const auto slab = [&](glm::vec2 a, glm::vec2 b)
+			{
+				const uint32_t n = static_cast<uint32_t>(lid.Vertices.size());
+				for (const glm::vec2 p : { a, glm::vec2(b.x, a.y), b, glm::vec2(a.x, b.y) }) lid.Vertices.push_back({ m_Shape->World(p, h), { 0, 1, 0 }, { 0, 0 }, { 1, 0, 0, 1 } });
+				for (const uint32_t k : { 0u, 1u, 2u, 0u, 2u, 3u, 0u, 2u, 1u, 0u, 3u, 2u }) lid.Indices.push_back(n + k);
+			};
+			const glm::vec2 lo = d.SkyAt - reach, hi = d.SkyAt + reach;
+			slab({ lo.x - 60.0f, lo.y - 90.0f }, { hi.x + 60.0f, lo.y });
+			slab({ lo.x - 60.0f, hi.y }, { hi.x + 60.0f, hi.y + 60.0f });
+			slab({ lo.x - 60.0f, lo.y }, { lo.x, hi.y });
+			slab({ hi.x, lo.y }, { hi.x + 60.0f, hi.y });
+			const int n = static_cast<int>(2.0f * reach / 0.25f) + 1;
+			for (int y = 0; y < n; ++y)
+				for (int x = 0; x < n; ++x)
+				{
+					const glm::vec2 a = lo + 0.25f * glm::vec2(x, y);
+					if (m_Shape->Rock({ a.x + 0.125f, h, a.y + 0.125f }) > 0.0f) slab(a, a + 0.25f);
+				}
+			Piece piece;
+			piece.MeshPtr = std::make_unique<GB::Mesh>(lid.Vertices, lid.Indices);
+			piece.Part = kNoPart;
+			m_Pieces.push_back(std::move(piece));
+		}
 
 		// the light: hardly any from the sky (a cold blue in the depth), the sun only by the skylight, the lanterns
 		GB::Environment& env = m_Scene.Env;
@@ -87,9 +127,9 @@ namespace GB::Incremental
 		env.BloomIntensity = 0.34f;
 		env.Vignette = 0.32f;
 		env.CloudCover = 0.0f;
-		const glm::vec3 mid = m_Shape->World({ d.ChamberAt.x, 38.0f }, 2.0f);
+		const glm::vec3 mid = m_Shape->World({ d.ChamberAt.x, 44.0f }, 2.0f);
 		env.ShadowCenter = mid;
-		env.ShadowRadius = 46.0f;
+		env.ShadowRadius = 54.0f;   // (all of it: beyond, the sun would come in through the rock)
 		m_BeamDir = glm::normalize(glm::vec3(-0.20f, -1.0f, 0.10f));
 		m_Scene.Sun.Direction = m_BeamDir;
 		m_Scene.Sun.Color = { 1.0f, 0.86f, 0.62f };
@@ -163,7 +203,42 @@ namespace GB::Incremental
 		}
 	}
 
-	void MineView::Update(const Game& game, GB::VisualCache& visuals, float dt, float time)
+	void MineView::Light(const MineOpenings& open, float dt)
+	{
+		const std::vector<float> now = m_Shape->Burning(open);
+		if (m_Relighting.valid())
+		{
+			if (m_Relighting.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+			const std::vector<char> changed = m_Relighting.get();
+			for (size_t i = 0; i < m_Pieces.size(); ++i) if (m_Pieces[i].Part != kNoPart && changed[m_Pieces[i].Part]) m_ToSend.push_back(i);
+		}
+		for (size_t sent = 0; !m_ToSend.empty() && sent < 60000;)   // (vertices a frame: about three megabytes)
+		{
+			Piece& p = m_Pieces[m_ToSend.back()];
+			const std::vector<GB::Vertex>& v = m_Made.Parts[p.Part].Mesh.Vertices;
+			p.MeshPtr->UpdateVertices(0, v.data(), static_cast<uint32_t>(v.size()));
+			sent += v.size();
+			m_ToSend.pop_back();
+		}
+		if (!m_ToSend.empty()) return;
+		m_Lit = m_Asked;
+		if (now != m_Lit)
+		{
+			m_Asked = now;
+			m_Relighting = std::async(std::launch::async, [this] { return m_Shape->Relight(m_Made.Grid, m_Made.Parts, m_Asked); });
+			return;
+		}
+		// one lantern after another
+		float wait = 0.0f;
+		for (size_t i = 0; i < m_Burn.size(); ++i)
+		{
+			if (m_Burn[i] >= m_Lit[i]) { m_Burn[i] = m_Lit[i]; continue; }
+			if (wait < 0.5f) m_Burn[i] = std::min(m_Lit[i], m_Burn[i] + dt / 0.35f);
+			wait = 1.0f;
+		}
+	}
+
+	void MineView::Update(const Game& game, GB::VisualCache& visuals, float dt, float time, const glm::vec3& eye, const glm::vec3& look)
 	{
 		if (!m_Shape) return;
 		if (m_Pieces.empty()) Upload(visuals);
@@ -172,10 +247,12 @@ namespace GB::Incremental
 		m_Scene.Objects.clear();
 		m_Scene.PointLights.clear();
 		m_Scene.Env.Time = time;
+		const MineOpenings opened = game.MineOpenNow();
 		const bool open = game.MineLevel("shoring") > 0;
+		Light(opened, dt);
 		for (const Piece& p : m_Pieces)
 		{
-			if (p.Barrier && open) continue;
+			if ((p.Barrier >= 0 && opened.Gone(static_cast<size_t>(p.Barrier))) || (p.Until >= 0 && opened.Restored(p.Until))) continue;
 			GB::RenderObject o;
 			o.MeshPtr = p.MeshPtr.get();
 			o.Mat = p.Mat;
@@ -190,19 +267,44 @@ namespace GB::Incremental
 			m_Scene.Objects.push_back(o);
 		}
 
-		// the lanterns, each with its own flicker; the day at the mouth and under the skylight
+		// the lanterns that burn, each with its own flicker; the day at the mouth and under the skylight
+		const std::vector<MineShape::Light>& lights = m_Shape->Lights();
 		const std::vector<glm::vec3>& lamps = m_Shape->Lamps();
 		const std::string& lamp = m_Real && !d.LampReal.empty() ? d.LampReal : d.LampModel;
-		for (size_t i = 0; i < lamps.size(); ++i)
+		std::vector<std::pair<float, GB::PointLight>> shine;   // by how far off their reach is
+		float round = 0.0f;
+		for (size_t i = 0; i < lights.size(); ++i)
 		{
-			const glm::vec3 at = m_Shape->World({ lamps[i].x, lamps[i].y }, lamps[i].z);
-			const float ph = 1.7f * static_cast<float>(i);
-			const float flicker = 1.0f + 0.05f * std::sin(time * 9.0f + ph) + 0.04f * std::sin(time * 14.3f + 2.1f * ph) + 0.03f * std::sin(time * 3.1f + ph);
-			const MineShape::Light& g = m_Shape->Lights()[i];
-			m_Scene.PointLights.push_back({ g.At, g.Color, g.Intensity * flicker, g.Radius });
-			visuals.AddModel(lamp, 1.0f, 0, glm::rotate(glm::translate(glm::mat4(1.0f), at), ph, glm::vec3(0, 1, 0)), m_Scene);
+			const MineShape::Light& g = lights[i];
+			const bool lantern = i < lamps.size();
+			const float ph = 1.7f * static_cast<float>(i), burn = m_Burn[i];
+			const float flicker = lantern ? 1.0f + 0.05f * std::sin(time * 9.0f + ph) + 0.04f * std::sin(time * 14.3f + 2.1f * ph) + 0.03f * std::sin(time * 3.1f + ph) : 1.0f;
+			if (lantern)
+			{
+				glm::mat4 at = glm::rotate(glm::translate(glm::mat4(1.0f), m_Shape->World({ lamps[i].x, lamps[i].y }, lamps[i].z)), ph, glm::vec3(0, 1, 0));
+				visuals.AddModel(burn > 0.03f ? lamp : lamp + "_off", 1.0f, 0, at, m_Scene);
+			}
+			if (burn <= 0.0f) continue;
+			const float away = glm::length(g.At - eye);
+			round += burn * std::max(0.0f, 1.0f - away / 14.0f) * (lantern ? 1.0f : 0.6f);
+			shine.push_back({ away - g.Radius, { g.At, g.Color, g.Intensity * flicker * burn, g.Radius, g.Size } });
 		}
-		for (size_t i = lamps.size(); i < m_Shape->Lights().size(); ++i) { const MineShape::Light& g = m_Shape->Lights()[i]; m_Scene.PointLights.push_back({ g.At, g.Color, g.Intensity, g.Radius }); }
+		round = std::min(round, 1.0f);
+		m_Round = m_Round < 0.0f ? round : m_Round + (round - m_Round) * std::min(1.0f, dt / 0.6f);
+		m_Scene.Env.Intensity = glm::mix(0.28f, 0.55f, m_Round);
+		// (as many as the renderer takes, the nearest; and one's own lamp, on the head and soft so it does not burn the tool in the hand, that no wall's share counts: it is always where one is)
+		if (d.Hand.Intensity > 0.0f)
+		{
+			const glm::vec3 right = glm::normalize(glm::cross(look, glm::vec3(0, 1, 0)) + glm::vec3(1e-5f));
+			const float waver = 1.0f + 0.03f * std::sin(time * 7.0f) + 0.02f * std::sin(time * 17.0f);
+			m_Scene.PointLights.push_back({ eye - 0.35f * look - 0.25f * right + glm::vec3(0.0f, 0.3f, 0.0f), d.Hand.Color, d.Hand.Intensity * waver * glm::mix(1.0f, d.Hand.Lit, m_Round), d.Hand.Radius, 1.7f, false });
+		}
+		if (const size_t most = GB::Renderer::MaxPointLights - m_Scene.PointLights.size(); shine.size() > most)
+		{
+			std::nth_element(shine.begin(), shine.begin() + static_cast<std::ptrdiff_t>(most), shine.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+			shine.resize(most);
+		}
+		for (const auto& [away, light] : shine) m_Scene.PointLights.push_back(light);
 		const auto plate = [&](const glm::vec3& at, const glm::vec3& size, float turn)
 		{
 			const size_t first = m_Scene.Objects.size();
@@ -215,9 +317,11 @@ namespace GB::Incremental
 		for (const MineDef::Prop& p : d.Props)
 		{
 			const std::string& model = m_Real ? p.Real : p.Model;
-			if (model.empty()) continue;
-			const float h = p.Height > 0.0f ? p.Height : m_Shape->Floor(p.At) - 0.02f;
-			visuals.AddModel(model, 1.0f, 0, glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), m_Shape->World(p.At, h)), glm::radians(p.Yaw), glm::vec3(0, 1, 0)), glm::vec3(p.Scale)), m_Scene);
+			if (model.empty() || !opened.Restored(p.Section) || (p.Until >= 0 && opened.Restored(p.Until))) continue;
+			const float h = p.Height > 0.0f && p.Until < 0 ? p.Height : m_Shape->Floor(p.At) - 0.02f + p.Height;
+			glm::mat4 at = glm::rotate(glm::translate(glm::mat4(1.0f), m_Shape->World(p.At, h)), glm::radians(p.Yaw), glm::vec3(0, 1, 0));
+			if (p.Roll != 0.0f) at = glm::rotate(at, glm::radians(p.Roll), glm::vec3(0, 0, 1));
+			visuals.AddModel(model, 1.0f, 0, glm::scale(at, glm::vec3(p.Scale)), m_Scene);
 		}
 
 		// the train, its load rising in its boxes from the first wagon on

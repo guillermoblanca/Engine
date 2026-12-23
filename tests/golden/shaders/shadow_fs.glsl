@@ -9,7 +9,7 @@ struct MaterialData
 	uvec4 Flags;        // x LAYER_* bits, y shading model, z alpha mode (0 opaque, 1 mask, 2 blend), w FLAG_* bits
 	vec4 Wind;          // x sway, y height of full sway, z flutter
 	vec4 ModelParams;   // standard: x height (displacement) scale, y cavity strength, z index of refraction, w transmission (LAYER_TRANSMISSION)
-	vec4 Layer[13];     // the layers' slots (SLOT_*)
+	vec4 Layer[16];     // the layers' slots (SLOT_*)
 };
 layout(std430, binding = 3) readonly buffer MaterialBuffer { MaterialData uMaterials[]; };
 uniform int uMaterialId;
@@ -37,6 +37,8 @@ const uint LAYER_TRAIL = 16u;
 const uint LAYER_MACRO = 32u;
 const uint LAYER_TRANSMISSION = 64u;
 const uint LAYER_FOLIAGE = 128u;
+const uint LAYER_CRYSTAL = 256u;
+const uint LAYER_SCREEN = 512u;
 const uint SLOT_GRAIN = 0u;        // x amount, y scale
 const uint SLOT_MOSS = 1u;         // rgb color, w amount
 const uint SLOT_SAND = 2u;         // rgb color, w amount
@@ -50,7 +52,10 @@ const uint SLOT_TRANSMISSION_EXTRA = 9u;   // x interior depth (uv), y scatter, 
 const uint SLOT_FOLIAGE = 10u;     // rgb transmission tint, w translucency
 const uint SLOT_FOLIAGE_EXTRA = 11u;   // x colour variation, y normal blend, z macro variation, w alpha mip scale
 const uint SLOT_FOLIAGE_SHADE = 12u;   // x base occlusion, y occlusion height (m), z interior occlusion, w back-light spread
-const uint LAYER_SLOTS = 13u;
+const uint SLOT_CRYSTAL = 13u;     // x amount, y planes per metre, z fractures, w glow
+const uint SLOT_CRYSTAL_TINT = 14u;   // rgb absorption (1/m), w depth (m)
+const uint SLOT_GLASS_EXTRA = 15u;    // x screen reflection, y its reach (m), z iris, w veil
+const uint LAYER_SLOTS = 16u;
 bool HasTex(uint bit) { return (MATERIAL.Tex.x & bit) != 0u; }
 bool HasFlag(uint bit) { return (MATERIAL.Flags.w & bit) != 0u; }
 in vec2 vUV;

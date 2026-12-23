@@ -204,6 +204,27 @@ namespace
 		}
 		Check(!GB::LoadVisuals(R"({ "visuals": { "materials": { "x": { "layers": { "foliage": { "translucency": 2 } } } } } })", bad).empty(),
 			"visuals: a translucency out of range is a mistake");
+		// the crystals and the screen's reflections (GB_GLASS)
+		GB::VisualLibrary gem;
+		const std::string whyGem = GB::LoadVisuals(R"({ "visuals": { "materials": {
+			"gem": { "layers": { "crystal": { "scale": 20, "absorption": [30, 2, 12], "depth": 0.1, "iris": 0.25 } } },
+			"pool": { "surface": "translucent", "layers": { "reflection": { "amount": 0.9, "reach": 8 } } } } } })", gem);
+		Check(whyGem.empty(), "visuals: the crystal and reflection layers load (" + whyGem + ")");
+		if (whyGem.empty())
+		{
+			using D = GB::MaterialData;
+			GB::Material g, p;
+			GB::ApplyMaterialLayers(gem.Materials.at("gem").Layers, g);
+			GB::ApplyMaterialLayers(gem.Materials.at("pool").Layers, p);
+			Check(!GB::GlassOn(p), "a reflection on an opaque material is off");
+			p.Alpha = GB::AlphaMode::Blend;
+			const D gd = GB::PackMaterial(g, {}).Data, pd = GB::PackMaterial(p, {}).Data;
+			Check(GB::GlassOn(g) && GB::GlassOn(p) && gd.Flags.x == D::LayerCrystal && pd.Flags.x == D::LayerScreen, "the glass program draws both, each with its layer");
+			Check(gd.Layer[D::SlotCrystal].y == 20.0f && gd.Layer[D::SlotCrystalTint] == glm::vec4(30.0f, 2.0f, 12.0f, 0.1f) && gd.Layer[D::SlotGlassExtra].z == 0.25f &&
+				pd.Layer[D::SlotGlassExtra] == glm::vec4(0.9f, 8.0f, 0.0f, 0.0f), "their values are in their slots");
+			Check(!GB::GlassOn(GB::Material{}) && GB::PackMaterial(GB::Material{}, {}).Data.Layer[D::SlotCrystal] == glm::vec4(0.0f), "a plain material has neither");
+		}
+		Check(!GB::LoadVisuals(R"({ "visuals": { "materials": { "x": { "layers": { "reflection": {} } } } } })", bad).empty(), "visuals: a reflection on an opaque material is a mistake");
 	}
 
 	// The constants of lib/material, as text: "const uint NAME = <value>u;".
@@ -219,12 +240,12 @@ namespace
 			{ "FLAG_FOLIAGE_NORMALS", D::FlagFoliageNormals }, { "FLAG_ALPHA_TO_COVERAGE", D::FlagAlphaToCoverage }, { "FLAG_DOUBLE_SIDED", D::FlagDoubleSided }, { "FLAG_PUSH", D::FlagPush }, { "FLAG_BAKED_LIGHT", D::FlagBakedLight },
 			{ "LAYER_GRAIN", D::LayerGrain }, { "LAYER_MOSS", D::LayerMoss }, { "LAYER_SAND", D::LayerSand }, { "LAYER_WATER_LINE", D::LayerWaterLine },
 			{ "LAYER_TRAIL", D::LayerTrail }, { "LAYER_MACRO", D::LayerMacro }, { "LAYER_TRANSMISSION", D::LayerTransmission },
-			{ "LAYER_FOLIAGE", D::LayerFoliage },
+			{ "LAYER_FOLIAGE", D::LayerFoliage }, { "LAYER_CRYSTAL", D::LayerCrystal }, { "LAYER_SCREEN", D::LayerScreen },
 			{ "SLOT_GRAIN", D::SlotGrain }, { "SLOT_MOSS", D::SlotMoss }, { "SLOT_SAND", D::SlotSand }, { "SLOT_WATER_LINE", D::SlotWaterLine },
 			{ "SLOT_TRAIL", D::SlotTrail }, { "SLOT_TRAIL_TINT", D::SlotTrailTint }, { "SLOT_MACRO", D::SlotMacro },
 			{ "SLOT_TRANSMISSION", D::SlotTransmission }, { "SLOT_INTERIOR", D::SlotInterior },
 			{ "SLOT_TRANSMISSION_EXTRA", D::SlotTransmissionExtra }, { "SLOT_FOLIAGE", D::SlotFoliage }, { "SLOT_FOLIAGE_EXTRA", D::SlotFoliageExtra },
-			{ "SLOT_FOLIAGE_SHADE", D::SlotFoliageShade }, { "LAYER_SLOTS", D::LayerSlots },
+			{ "SLOT_FOLIAGE_SHADE", D::SlotFoliageShade }, { "SLOT_CRYSTAL", D::SlotCrystal }, { "SLOT_CRYSTAL_TINT", D::SlotCrystalTint }, { "SLOT_GLASS_EXTRA", D::SlotGlassExtra }, { "LAYER_SLOTS", D::LayerSlots },
 		};
 		int found = 0;
 		for (const Constant& c : constants)

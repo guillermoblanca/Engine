@@ -37,7 +37,7 @@ namespace GB
 		glm::vec2 NearFar{ 0.0f };     float Stars = 0.0f;          float CloudCover = 0.0f;
 		int32_t ShadowsOn = 0;         int32_t PointCount = 0;      int32_t Ortho = 0;           int32_t HasEnvMap = 0;
 		glm::vec4 PointPosRadius[MaxPointLights] = {};              // xyz position, w radius
-		glm::vec4 PointColor[MaxPointLights] = {};                  // rgb color * intensity, w unused
+		glm::vec4 PointColor[MaxPointLights] = {};                  // rgb color * intensity; |w| the lamp's size squared (m2), w < 0: not in the baked shares (PointLight::Baked)
 		// A45: the plants that lean away from a body (lib/tree_wind, materials with FlagPush): how many pushers, how far a tip moves and sinks;
 		// GrassPush (22-12): how hard the same bodies part and flatten the grass blades (GrassVS; 0 = not at all, Scene::GrassPush)
 		int32_t PushCount = 0;         float PushBend = 0.0f;       float PushDown = 0.0f;       float GrassPush = 0.0f;

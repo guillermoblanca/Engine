@@ -85,7 +85,7 @@ namespace GB::Incremental
 		m_Track.Set(def.Track);
 		m_Branch.Set(def.Branch);
 		m_Deck.Set(def.Deck);
-		m_BarrierS = m_Track.Nearest(def.BarrierAt);
+		m_BarrierS = m_Track.Nearest(def.Barriers.front().At);
 		m_WallW = static_cast<int>(std::ceil((m_Max.x - m_Min.x) / kCell)) + 1;
 		m_WallH = static_cast<int>(std::ceil((m_Max.y - m_Min.y) / kCell)) + 1;
 		m_Wall.assign(static_cast<size_t>(m_WallW) * static_cast<size_t>(m_WallH), 0.0f);
@@ -116,7 +116,6 @@ namespace GB::Incremental
 				f.Thick = h.Half > 3.0f ? 0.44f : 0.25f;
 				f.Cap = straight + up;
 				f.Half = std::sqrt(h.Half * h.Half - up * up) - 0.15f - 0.5f * f.Thick;
-				f.Behind = m_Track.Nearest(f.At) > m_BarrierS && f.At.y > def.BarrierAt.y;
 				const glm::vec2 r(f.Dir.y, -f.Dir.x);
 				// (not where another hall crosses it: a post would stand in the open)
 				bool standing = true;
@@ -127,7 +126,7 @@ namespace GB::Incremental
 				}
 				float away = 0.0f;
 				const glm::vec2 c = (f.At - def.ChamberAt) / def.ChamberRadii;
-				if (glm::length(c) < 1.02f) standing = false;
+				if (glm::length(c) < (h.Half < 2.0f ? 1.2f : 1.02f)) standing = false;   // (a narrow way leaves its mouth free)
 				m_Track.Nearest(f.At, &away);
 				if (standing || h.Half > 3.0f) m_Frames.push_back(f);
 			}
@@ -283,12 +282,15 @@ namespace GB::Incremental
 			const float e = SegmentDistance(p, s.From, s.To, t);
 			if (e < 0.5f * s.Width + 0.1f && t > 0.0f && m_Def->DeckHeight * t < 2.0f) g = std::max(g, m_Def->DeckHeight * t);   // its foot is a step; under it, only where one fits
 		}
-		if (!open.Chamber)
+		for (size_t i = 0; i < m_Def->Barriers.size(); ++i)
 		{
-			const float a = m_Def->BarrierFace * kPi / 180.0f;
-			const glm::vec2 q = p - m_Def->BarrierAt;
-			const float past = glm::dot(q, glm::vec2(std::sin(a), std::cos(a)));
-			if (past > -0.7f && past < 6.0f && glm::length(q) < 8.0f) g += kSteep * (past + 0.7f);
+			if (open.Gone(i)) continue;
+			const MineDef::Barrier& b = m_Def->Barriers[i];
+			const float a = b.Face * kPi / 180.0f;
+			const glm::vec2 q = p - b.At;
+			// (a ridge: from either side one stands before it)
+			const float past = 2.2f - std::abs(glm::dot(q, glm::vec2(std::sin(a), std::cos(a))) - 1.5f);
+			if (past > 0.0f && std::abs(glm::dot(q, glm::vec2(std::cos(a), -std::sin(a)))) < b.Half + 1.6f) g += kSteep * past;
 		}
 		const float out = m_Def->Inside.y - 1.6f - p.y;   // the mouth: one leaves by the door
 		return g + kSteep * std::max(0.0f, out);
@@ -337,7 +339,7 @@ namespace GB::Incremental
 		return out;
 	}
 
-	void MineShape::Solids(std::vector<SolidObstacle>& out) const
+	void MineShape::Solids(std::vector<SolidObstacle>& out, const MineOpenings& open) const
 	{
 		const auto post = [&](glm::vec2 plan, float radius, float top)
 		{
@@ -352,11 +354,13 @@ namespace GB::Incremental
 		};
 		for (const Frame& f : m_Frames)
 			for (const float side : { -1.0f, 1.0f }) post(f.At + glm::vec2(f.Dir.y, -f.Dir.x) * (side * (f.Half + 0.05f)), 0.5f * f.Thick, f.Cap);
+		for (const MineDef::Arch& g : m_Def->Arches)
+			for (const float side : { -1.0f, 1.0f }) post(g.At + glm::vec2(std::cos(g.Face * kPi / 180.0f), -std::sin(g.Face * kPi / 180.0f)) * (side * (g.Half + 0.02f)), 0.55f * g.Thick, g.Spring + 0.5f);
 		for (const glm::vec2& p : DeckPosts()) post(p, 0.12f, m_Def->DeckHeight - 0.2f);
 		for (const MineDef::Pile& p : m_Def->Piles) if (p.Size.x > 0.4f || p.Blocks) post(p.At, 0.75f * p.Size.x, p.Size.y);
 		for (const MineDef::Prop& p : m_Def->Props)
 		{
-			if (p.Solid.z <= 0.0f) continue;
+			if (p.Solid.z <= 0.0f || !open.Restored(p.Section) || (p.Until >= 0 && open.Restored(p.Until))) continue;
 			SolidObstacle s;
 			const glm::vec3 w = World(p.At);
 			s.Center = { w.x, w.z };
@@ -580,6 +584,9 @@ namespace GB::Incremental
 			const glm::vec2 p = Plan({ m_Veins[i].At.x, m_Veins[i].At.z });
 			clay.push_back({ { p.x, m_Veins[i].At.y, p.y }, std::max(d.Veins[i].Size.x, d.Veins[i].Size.y), d.Ores.at(d.Veins[i].Resource).Clay });
 		}
+		std::string last;
+		int lastRow = 0;
+		MeshData* into = nullptr;
 		for (const auto& t : tris)
 		{
 			const glm::vec3 mid = (points[t[0]] + points[t[1]] + points[t[2]]) / 3.0f;
@@ -624,11 +631,13 @@ namespace GB::Incremental
 				}
 				pieces = std::move(next);
 			}
+			const int row = -200 - static_cast<int>((mid.z - m_Min.y) / 12.0f);   // (in stretches: those out of sight are not drawn)
 			for (const auto& q : pieces)
 			{
 				std::string of = material;
 				if (near && edge(q) < 0.0f) of = near->Material;
-				MeshData& m = Of(out, of);
+				if (of != last || row != lastRow) { into = &Of(out, of, row); last = of; lastRow = row; }
+				MeshData& m = *into;
 				for (const int k : { 0, 2, 1 })
 				{
 					const glm::vec3& p = q[static_cast<size_t>(k)];
@@ -680,6 +689,29 @@ namespace GB::Incremental
 						const glm::vec2 q = f.At + r * (0.42f * static_cast<float>(b));
 						Beam(wood, World(q - f.Dir * 1.3f, f.Cap + f.Thick + 0.02f), World(q + f.Dir * 1.3f, f.Cap + f.Thick + 0.02f), 0.24f, 0.05f, side, rng);
 					}
+		}
+
+		// the rings at the tunnels' mouths: posts, the arch in pieces cut to it with an iron plate over each joint, a tie across its foot at each side
+		for (const MineDef::Arch& g : d.Arches)
+		{
+			MeshData& wood = Of(out, "mine_timber");
+			MeshData& iron = Of(out, "mine_iron_work");
+			const float a = g.Face * kPi / 180.0f;
+			const glm::vec2 f(std::sin(a), std::cos(a)), r = right(f);
+			const glm::vec3 along = w3(f), side = w3(r);
+			const auto on = [&](float b, float radius) { return World(g.At + r * (radius * std::cos(b)), g.Spring + radius * std::sin(b)); };
+			for (const float s : { -1.0f, 1.0f })
+			{
+				Timber(wood, World(g.At + r * (s * (g.Half + 0.05f)), -0.25f), World(g.At + r * (s * g.Half), g.Spring + 0.1f), g.Thick * 1.15f, g.Thick * 1.1f, side, rng);
+				Beam(iron, World(g.At + r * (s * (g.Half + 0.01f)), g.Spring - 0.12f), World(g.At + r * (s * (g.Half + 0.01f)), g.Spring + 0.0f), g.Thick * 1.2f, g.Thick * 1.16f, side, rng);
+			}
+			const int n = 7;
+			for (int k = 0; k < n; ++k)
+			{
+				const float b0 = kPi * static_cast<float>(k) / static_cast<float>(n), b1 = kPi * static_cast<float>(k + 1) / static_cast<float>(n), over = 0.022f;
+				Timber(wood, on(b0 - over, g.Half + 0.02f), on(b1 + over, g.Half + 0.02f), g.Thick, g.Thick * 1.05f, along, rng);
+				if (k > 0) Beam(iron, on(b0 - 0.05f, g.Half + 0.01f), on(b0 + 0.05f, g.Half + 0.01f), g.Thick * 1.06f, g.Thick * 1.1f, along, rng);
+			}
 		}
 
 		// the rails: two bars on split sleepers
@@ -848,37 +880,75 @@ namespace GB::Incremental
 			}
 		}
 
-		// what closes the gallery before the shoring: planks across, props leaning, broken rock
+		// what closes the ways: planks across and props leaning before the gallery; broken rock
+		for (size_t i = 0; i < d.Barriers.size(); ++i)
 		{
-			const float a = d.BarrierFace * kPi / 180.0f;
+			const MineDef::Barrier& b = d.Barriers[i];
+			const int id = static_cast<int>(i);
+			const float a = b.Face * kPi / 180.0f;
 			const glm::vec2 f(std::sin(a), std::cos(a)), r = right(f);
+			if (b.Planks)
 			{
-				MeshData& wood = Of(out, "mine_plank", -1, true);
+				MeshData& wood = Of(out, "mine_plank", -1, id);
 				for (int k = 0; k < 6; ++k)
 				{
 					const float y = 0.35f + 0.42f * static_cast<float>(k), tilt = rng.In(-0.28f, 0.28f);
-					Beam(wood, World(d.BarrierAt - r * 1.95f, y - tilt), World(d.BarrierAt + r * 1.95f, y + tilt), 0.045f, 0.24f, w3(f), rng);
+					Beam(wood, World(b.At - r * b.Half, y - tilt), World(b.At + r * b.Half, y + tilt), 0.045f, 0.24f, w3(f), rng);
 				}
-				for (const float k : { -1.3f, 0.1f, 1.4f }) Beam(wood, World(d.BarrierAt + r * k + f * 0.1f, -0.1f), World(d.BarrierAt + r * (k + 0.1f) + f * 0.1f, 2.7f), 0.2f, 0.1f, w3(r), rng);
+				for (const float k : { -1.3f, 0.1f, 1.4f }) Beam(wood, World(b.At + r * k + f * 0.1f, -0.1f), World(b.At + r * (k + 0.1f) + f * 0.1f, 2.7f), 0.2f, 0.1f, w3(r), rng);
 			}
-			MeshData& stone = Of(out, "mine_rock", -1, true);
-			for (int k = 0; k < 46; ++k)
+			MeshData& stone = Of(out, "mine_rubble", -1, id);
+			for (int k = 0; k < 150; ++k)
 			{
-				const float across = rng.In(-1.0f, 1.0f), deep = rng.In(0.4f, 3.4f), size = rng.In(0.18f, 0.62f);
-				glm::mat4 t(1.0f);
-				t[3] = glm::vec4(World(d.BarrierAt + r * (across * 2.0f) + f * deep, std::min(2.6f, 0.8f * deep) * rng.In(0.0f, 1.0f)), 1.0f);
-				stone.Append(MineLump(900u + static_cast<unsigned>(k), size), t);
+				// (a slope of broken rock up to the roof, higher the further in; the big ones below)
+				const float across = rng.In(-1.0f, 1.0f), deep = rng.In(0.3f, 3.4f), up1 = rng.U(), size = rng.In(0.16f, 0.62f) * (1.15f - 0.55f * up1);
+				glm::mat4 t = glm::rotate(glm::mat4(1.0f), rng.In(0.0f, 6.28f), rng.Dir());
+				t[3] = glm::vec4(World(b.At + r * (across * (b.Half + 0.35f)) + f * deep, std::min(3.6f, 1.5f * std::min(deep, 3.6f - deep) + 0.3f) * up1), 1.0f);
+				stone.Append(MineLump(900u + 200u * static_cast<unsigned>(i) + static_cast<unsigned>(k), size), t);
 			}
-			// and the end of the gallery beyond the chamber, fallen in for good
-			const glm::vec2 end = m_Track.At(m_Track.Length()), ef = m_Track.Dir(m_Track.Length()), er = right(ef);
-			MeshData& fallen = Of(out, "mine_rock");
-			for (int k = 0; k < 60; ++k)
+		}
+	}
+
+	// What lies about each stretch until it is restored: heaps come down from the roof, timbers across, props out of true, planks.
+	void MineShape::RuinMeshes(std::deque<Part>& out) const
+	{
+		unsigned n = 0;
+		for (const MineDef::Ruin& u : m_Def->Ruins)
+		{
+			Rng rng{ m_Def->Seed * 401u + 7919u * ++n };
+			const float a = u.Yaw * kPi / 180.0f;
+			const glm::vec2 f(std::sin(a), std::cos(a)), r(f.y, -f.x);
+			const glm::vec3 side(r.x, 0.0f, -r.y), up(0, 1, 0);
+			MeshData& wood = Of(out, "mine_timber", -1, -1, u.Section);
+			const float floor = Floor(u.At);
+			const auto heap = [&](glm::vec2 at, float reach, int count, float big)
 			{
-				const float across = rng.In(-1.0f, 1.0f), deep = rng.In(0.6f, 4.2f), size = rng.In(0.2f, 0.75f);
-				glm::mat4 t(1.0f);
-				t[3] = glm::vec4(World(end + er * (across * 2.1f) + ef * deep, std::min(3.0f, 0.9f * deep) * rng.In(0.0f, 1.0f)), 1.0f);
-				fallen.Append(MineLump(1200u + static_cast<unsigned>(k), size), t);
+				MeshData& stone = Of(out, "mine_rubble", -1, -1, u.Section);
+				for (int k = 0; k < count; ++k)
+				{
+					const float t = std::sqrt(rng.U()), b = rng.In(0.0f, 2.0f * kPi), size = big * rng.In(0.25f, 1.0f) * (1.15f - 0.6f * t);
+					glm::mat4 m = glm::rotate(glm::mat4(1.0f), rng.In(0.0f, 6.28f), rng.Dir());
+					m[3] = glm::vec4(World(at + reach * t * glm::vec2(std::cos(b), std::sin(b)), floor + 0.3f * size + 0.55f * reach * (1.0f - t) * rng.U()), 1.0f);
+					stone.Append(MineLump(2400u + 131u * n + static_cast<unsigned>(k), size), m);
+				}
+			};
+			if (u.Kind == "rubble") heap(u.At, u.Size, 34 + static_cast<int>(26.0f * u.Size), 0.24f * std::sqrt(u.Size));
+			else if (u.Kind == "beams")
+			{
+				// a cap come down on one end, two more over it, and what came with them
+				const glm::vec2 l = u.At - r * (0.5f * u.Size), h = u.At + r * (0.5f * u.Size);
+				Timber(wood, World(l, floor + 0.12f), World(h, floor + 0.55f * u.Size), 0.26f, 0.26f, up, rng);
+				Timber(wood, World(l - f * 0.5f, floor + 0.1f), World(h + f * 0.7f, floor + 0.22f), 0.2f, 0.22f, up, rng);
+				Beam(wood, World(l + f * 0.8f, floor + 0.05f), World(h - f * 0.3f, floor + 0.32f * u.Size), 0.24f, 0.05f, up, rng);
+				heap(h, 0.3f * u.Size, 24, 0.2f);
 			}
+			else if (u.Kind == "post") Timber(wood, World(u.At, floor - 0.1f), World(u.At + r * (0.32f * u.Size), floor + u.Size), 0.18f, 0.18f, side, rng);
+			else if (u.Kind == "planks")
+				for (int k = 0; k < 5; ++k)
+				{
+					const glm::vec2 c = u.At + u.Size * glm::vec2(rng.In(-0.4f, 0.4f), rng.In(-0.4f, 0.4f)), w = glm::vec2(std::cos(a + rng.In(-0.7f, 0.7f)), std::sin(a + rng.In(-0.7f, 0.7f))) * (0.5f * u.Size * rng.In(0.6f, 1.0f));
+					Beam(Of(out, "mine_plank", -1, -1, u.Section), World(c - w, floor + 0.05f + 0.04f * static_cast<float>(k)), World(c + w, floor + 0.05f + rng.In(0.0f, 0.22f)), 0.22f, 0.04f, up, rng);
+				}
 		}
 	}
 
@@ -926,12 +996,14 @@ namespace GB::Incremental
 
 	void MineShape::VeinMeshes(const Field& field, std::deque<Part>& out) const
 	{
-		for (size_t i = 0; i < m_Def->Veins.size(); ++i)
+		for (size_t i = 0; i < m_Def->Veins.size() + m_Def->Clusters.size(); ++i)
 		{
-			const MineDef::Vein& v = m_Def->Veins[i];
+			const bool seen = i >= m_Def->Veins.size();   // (crystals only seen: part of the rock)
+			const MineDef::Vein& v = seen ? m_Def->Clusters[i - m_Def->Veins.size()] : m_Def->Veins[i];
+			const int id = seen ? -1 : static_cast<int>(i);
 			const MineDef::Ore& ore = m_Def->Ores.at(v.Resource);
 			Rng rng{ m_Def->Seed * 131u + 1009u * static_cast<uint32_t>(i) };
-			MeshData& m = Of(out, ore.Material, static_cast<int>(i));
+			MeshData& m = Of(out, ore.Material, id);
 			const float a = v.Face * kPi / 180.0f;
 			const glm::vec3 dir(std::sin(a), 0.0f, std::cos(a)), side(std::cos(a), 0.0f, -std::sin(a)), from(v.At.x, v.Height, v.At.y);
 			// (the light does not get in between them: dark at their root, whole at their tips)
@@ -961,7 +1033,8 @@ namespace GB::Incremental
 			{
 				// a cluster: a few great prisms fanning out of its heart, smaller ones round their feet, a crust of points between
 				const glm::vec3 across(side.x, side.y, -side.z);
-				MeshData& crust = Of(out, ore.Loose.empty() ? ore.Material : ore.Loose, static_cast<int>(i));
+				MeshData& clear = Of(out, ore.Clear.empty() ? ore.Material : ore.Clear, id);
+				MeshData& crust = Of(out, ore.Loose.empty() ? ore.Material : ore.Loose, id);
 				for (int k = 0; k < 330; ++k)
 				{
 					const bool great = k < 7, middle = !great && k < 46;
@@ -973,7 +1046,7 @@ namespace GB::Incremental
 					const float tall = great ? rng.In(1.0f, 1.25f) * (1.6f - 0.75f * t) : middle ? rng.In(0.38f, 0.72f) : rng.In(0.12f, 0.3f), thick = tall * (great ? rng.In(0.125f, 0.16f) : rng.In(0.15f, 0.21f));
 					const glm::vec3 axis = glm::normalize(o * 0.75f + glm::vec3(0.0f, 0.62f, 0.0f) + (great ? 1.0f : 1.15f) * r * (across * std::cos(a) + glm::vec3(0.0f, 0.8f * std::sin(a), 0.0f)) + 0.16f * rng.Dir());
 					const glm::vec3 x = glm::normalize(glm::cross(axis, glm::vec3(0.31f, 0.12f, 0.94f)));
-					put(m, MineCrystal(static_cast<unsigned>(k) + 100u * static_cast<unsigned>(i), thick, tall), glm::mat4(glm::vec4(x, 0), glm::vec4(axis, 0), glm::vec4(glm::cross(x, axis), 0), glm::vec4(w - axis * ((great ? 0.12f : 0.26f) * tall), 1)), w, axis, 0.5f * tall, 0.4f);
+					put(great ? clear : m, MineCrystal(static_cast<unsigned>(k) + 100u * static_cast<unsigned>(i), thick, tall), glm::mat4(glm::vec4(x, 0), glm::vec4(axis, 0), glm::vec4(glm::cross(x, axis), 0), glm::vec4(w - axis * ((great ? 0.12f : 0.26f) * tall), 1)), w, axis, 0.5f * tall, 0.4f);
 				}
 				continue;
 			}
@@ -988,27 +1061,30 @@ namespace GB::Incremental
 				if (other) q = glm::vec2(v.Size.x * ((slant > 0.0f ? -0.55f : 0.55f) + 0.24f * rng.N()), v.Size.y * (0.35f + 0.33f * rng.N()));
 				if (!wall(q, w, o, 0.6f)) continue;
 				const float centre = std::max(0.0f, 1.0f - std::abs(off) * 2.2f) * (1.0f - 0.55f * std::abs(t));
-				const float size = crumb || other ? rng.In(0.03f, 0.13f) : ore.Shards ? rng.In(0.05f, 0.12f) + 0.17f * centre * rng.U() : rng.In(0.05f, 0.13f) + 0.36f * centre * rng.U() * rng.U();
+				const float size = crumb || other ? rng.In(0.03f, 0.13f) : ore.Shards ? rng.In(0.06f, 0.14f) + 0.30f * centre * rng.U() : rng.In(0.05f, 0.13f) + 0.36f * centre * rng.U() * rng.U();
 				const unsigned seed = static_cast<unsigned>(k) + 500u * static_cast<unsigned>(i + 1);
 				glm::mat4 at = glm::rotate(glm::mat4(1.0f), rng.In(0.0f, 6.28f), rng.Dir());
-				at[3] = glm::vec4(w + o * ((ore.Shards ? 0.25f + 0.35f * centre * rng.U() : -0.12f) * size), 1.0f);
-				put(other ? Of(out, ore.With, static_cast<int>(i)) : m, ore.Shards || other ? MineShard(seed, size) : MineLump(seed, size), at, w - o * (0.2f * size), o, 1.1f * size, 0.22f);
+				at[3] = glm::vec4(w + o * ((ore.Shards ? 0.05f + 0.30f * centre * rng.U() : -0.12f) * size), 1.0f);
+				put(other ? Of(out, ore.With, id) : m, ore.Shards || other ? MineShard(seed, size) : MineLump(seed, size), at, w - o * (0.2f * size), o, 1.1f * size, 0.22f);
 			}
 		}
 	}
 
-	std::vector<MineShape::Part> MineShape::Meshes(float cell) const
+	std::vector<MineShape::Part> MineShape::Meshes(float cell, LightGrid* grid) const
 	{
 		std::deque<Part> out;
 		if (!m_Def) return {};
 		const Field field = RockMeshes(cell, out);
 		WoodMeshes(out);
 		FloorMeshes(out);
+		RuinMeshes(out);
 		IvyMeshes(out);
 		VeinMeshes(field, out);
 		std::vector<Part> made;
 		for (Part& p : out) if (!p.Mesh.Empty()) made.push_back(std::move(p));
-		BakeLight(field, made);
+		LightGrid lights = BakeLight(field, made);
+		Relight(lights, made, std::vector<float>(m_Lights.size(), 1.0f));
+		if (grid) *grid = std::move(lights);
 		return made;
 	}
 }
