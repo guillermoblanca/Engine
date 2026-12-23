@@ -110,7 +110,7 @@ def stone(mesh, centre, half, rng, turn=0.0, k=3, tile=0.9):
     for m in range(3): np.add.at(n, tri[:, m], f)
     n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12) * 0.55 + round_ * 0.45
     offset = rng.uniform(0, 1, 2)
-    major = np.abs(q).argmax(1)
+    major = np.repeat(np.arange(3), 2 * (k + 1) ** 2)   # (the face each point is of, as cube_sphere lays them: its edges are not its neighbour's)
     uv = np.stack([p[np.arange(len(p)), np.where(major == 0, 2, 0)], p[np.arange(len(p)), np.where(major == 1, 2, 1)]], 1) / tile + offset
     mesh.add(("stone", "stone_grey", "stone_warm")[rng.integers(3)], p @ r.T + centre, n @ r.T, uv, idx)
 

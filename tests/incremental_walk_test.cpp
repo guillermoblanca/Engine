@@ -207,11 +207,11 @@ int GBTest_incremental_walk(int argc, char** argv)
 		std::printf("FAIL: the content does not load: %s\n", error.c_str());
 		return 1;
 	}
+	Look look;
 	std::optional<IslandDesc> own;   // the island as island.json draws it, when a look has changed the ground
 	if (ragged)
 	{
 		own = content.Island;
-		Look look;
 		if (const std::string error = LoadLook(dir, "real", look); !error.empty()) { std::printf("FAIL: %s\n", error.c_str()); return 1; }
 		ApplyLookGround(look, content);
 	}
@@ -331,6 +331,26 @@ int GBTest_incremental_walk(int argc, char** argv)
 	pc.Config.WalkSpeed = 4.6f;
 	pc.Config.RunSpeed = 7.6f;
 	std::printf("world: %zu solids\n", world.Solids.size());
+
+	// ---- a look's house: from the head of the stairs over its porch to the middle of its floor, and out again, past the look's own solids
+	if (ragged)
+	{
+		const std::vector<DecorPiece> decor = PlaceDecor(look, *island.TerrainPtr, is, [](float, float) { return false; });
+		GB::CharacterWorld home = world;
+		AddDecorSolids(look, decor, [](const std::string&) { return true; }, home.Solids);
+		glm::vec2 house(0.0f);
+		for (const Placement& p : placements) if (p.Element == "house_f2") house = WorldToPlan(p.X, p.Z);
+		Polyline in, out;
+		for (const glm::vec2 q : { glm::vec2(-9.7f, 3.0f), glm::vec2(-6.9f, 1.0f), glm::vec2(-6.4f, -2.6f), glm::vec2(-5.6f, -4.5f), glm::vec2(-0.5f, -4.6f), glm::vec2(-0.5f, -1.6f) }) in.P.push_back(PlanToWorld(house + q));
+		out.P.assign(in.P.rbegin(), in.P.rend());
+		for (const Polyline* way : { &in, &out })
+		{
+			const Walk w = Follow(pc, home, *way);
+			const glm::vec2 end = WorldToPlan(w.End.x, w.End.y);
+			std::printf("the look's house, %s: ended at plan %.1f, %.1f (%.2f m left, %.1f s)\n", way == &in ? "in" : "out", end.x, end.y, w.Left, w.Seconds);
+			Expect(w.Arrived, "the look's house can be walked into and out of");
+		}
+	}
 
 	// ---- every path, both ways
 	{

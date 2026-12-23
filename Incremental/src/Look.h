@@ -35,6 +35,7 @@ namespace GB::Incremental
 	struct DecorPiece   // one copy, by hand or from a rule
 	{
 		std::string Model, Needs;            // Needs: a goal that must be built for it to be there ("" = always)
+		bool OnCrag = false;                 // the crags do not keep off it: it stands on them
 		bool AtSea = false;                  // stands on the sea's level, wherever it is (the mountains across the water)
 		glm::vec2 At{ 0.0f };                // world x, z
 		float Height = 0.0f;                 // world y (from the ground when LoadLook reads it: PlaceDecor adds the ground)
@@ -58,6 +59,12 @@ namespace GB::Incremental
 		bool RaggedCoast = false;            // IslandDesc::RaggedCoast
 		float CragHeight = 0.0f;             // IslandDesc::CragHeight
 		std::set<std::string> CragFree;      // IslandDesc::CragFree
+		std::vector<IslandDesc::CragBlock> Cliffs;   // IslandDesc::CragBlocks
+		std::vector<Zone> Terraces;                  // rect zones of its own
+		std::map<std::string, std::vector<PathPoint>> Paths;   // a path of the island -> the way it goes in this look
+		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove.
+		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; };
+		std::vector<Move> Moves;
 		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
 		struct FarModel { std::string Model; float From = 30.0f; };
 		std::map<std::string, FarModel> Far;   // model -> its light version, drawn past From m (and the one that casts the shadow)
@@ -72,7 +79,8 @@ namespace GB::Incremental
 		std::vector<DecorPiece> Pieces;
 	};
 
-	// The look's shape of the island onto the content's: the coast, the crags with all that they keep clear of, the shoals, the tints.
+	// The look's shape of the island onto the content's: the coast, the terraces, the moved elements, the crags with all that they keep clear
+	// of, the shoals, the tints. Once per content.
 	void ApplyLookGround(const Look& look, Content& content);
 
 	// Reads look_<name>.json of the content folder: "" or what is wrong (and `look` as it was).

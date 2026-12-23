@@ -167,7 +167,10 @@ build\Incremental\Release\Incremental.exe --look=real
 Sin `--look` el juego es el de siempre. `look_real.json` pone el sol bajo, el cielo HDR, las fotos del suelo, el agua, la costa rota
 (`IslandDesc::RaggedCoast`) y lo que se reparte por la isla; `visuals_real.json` cambia materiales (`maps`) y modelos. Si falta el paquete, sale un
 error en el registro y el juego sigue con su aspecto. La decoración es para la vista y sus pinos no se talan; solo chocan los
-modelos de `solids` (troncos grandes, muros, mesa, tiestos, postes), que nunca pisan un camino. `clear`: los suelos propios (el porche, el huerto), sin hierba.
+modelos de `solids` (troncos grandes, muros, mesa, tiestos, postes), que nunca pisan un camino. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
+de una caja del plano, desplazado (la casa, sus muebles y su cama están 17 m al este y 13 m al sur, sobre la playa); `ground.terraces`: terrazas propias,
+`ground.paths`: el nuevo trazado de un camino de la isla, y `ground.cliffs`: paredes de roca puestas a mano (`center`, `half`, `height`), también sobre
+una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con el que se juega.
 
 - **Alturas** (`ground.crags`, `CragAt` en IslandShape.cpp): riscos en bancales, con pared y llano, solo donde no hay caminos, terrazas, arroyo, playas ni
   elementos. `cragFree` nombra las zonas que se recorren enteras. Suelo del juego, no decoración: se anda y se choca. El lugar `terrace` del reparto son

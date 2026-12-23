@@ -219,6 +219,13 @@ namespace GB::Incremental
 	{
 		const float coast = CoastDistance(desc, p);
 		if (coast <= 0.5f) return 0.0f;
+		// (terraces: a wall, a flat to stand a pine on, the next wall; the first wall at once and steep, so nobody climbs what was closed)
+		const auto tiers = [&](float in, float most, float tier)
+		{
+			const float rise = std::min(std::max(in - 1.2f, 0.0f) * 0.95f, most), k = std::floor(rise / tier), f = rise / tier - k;
+			return std::max(tier * (k + 0.94f * Smooth(0.0f, 0.36f, f) + 0.06f * f) + 0.35f * Bumps(p.x, p.y, 3.1f, desc.Seed + 89u) * std::min(rise, 1.0f), 0.0f);
+		};
+		const float ragged = 1.1f * Bumps(p.x, p.y, 4.3f, desc.Seed + 81u) + 0.5f * Bumps(p.x, p.y, 1.7f, desc.Seed + 83u);
 		// metres to the nearest thing in use
 		float d = 1e9f, t = 0.0f;
 		for (const glm::vec3& k : desc.CragKeeps) d = std::min(d, glm::length(p - glm::vec2(k)) - k.z);
@@ -227,22 +234,28 @@ namespace GB::Incremental
 			for (size_t i = 1; i < path.Points.size(); ++i)
 				d = std::min(d, SegmentDistance(p, path.Points[i - 1].At, path.Points[i].At, t) - 0.5f * desc.WidthOf(path) - desc.PathShoulder);
 		for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t) - desc.StreamWidth - 1.0f);
+		if (d <= 0.0f) return 0.0f;
+		// the cliffs set by hand, on a terrace too
+		float cliff = 0.0f;
+		const float uneven = 0.88f + 0.24f * Bumps(p.x, p.y, 6.0f, desc.Seed + 91u);
+		for (const IslandDesc::CragBlock& c : desc.CragBlocks)
+		{
+			const glm::vec2 q = glm::abs(p - c.At) - c.Half;
+			const float in = -(glm::length(glm::max(q, glm::vec2(0.0f))) + std::min(std::max(q.x, q.y), 0.0f));
+			const float high = c.Height * uneven;   // (one wall and its flat: a second one on so small a base is a tower)
+			if (in > -2.0f) cliff = std::max(cliff, tiers(1.2f + 2.4f * std::min(in + 0.5f * ragged, d + 0.3f * ragged), high, 1.02f * high));
+		}
 		for (const Zone& z : desc.Zones)
 		{
 			if (z.Beach) d = std::min(d, z.Outside(p) - 3.0f);
 			else if (desc.CragFree.count(z.Id)) d = std::min(d, z.Outside(p));
 			else if (z.Rect && std::min(z.Radii.x, z.Radii.y) > 2.0f) d = std::min(d, -z.Inside(p) - z.Edge - 0.8f);
-			if (d <= 0.0f) return 0.0f;
+			if (d <= 0.0f) return cliff;
 		}
-		d += 1.1f * Bumps(p.x, p.y, 4.3f, desc.Seed + 81u) + 0.5f * Bumps(p.x, p.y, 1.7f, desc.Seed + 83u);
 		// the island climbs from the cove: so do its crags; highest over the two coasts, where they close the view
 		const float back = Smooth(10.0f, 85.0f, p.y), side = Smooth(22.0f, 48.0f, std::abs(p.x + 3.0f));
 		const float most = desc.CragHeight * (0.22f + 0.48f * back + 0.30f * side * Smooth(25.0f, 60.0f, p.y)) * (0.78f + 0.32f * Bumps(p.x, p.y, 13.0f, desc.Seed + 85u));
-		// terraces: a wall, a flat to stand a pine on, the next wall (the first wall at once and steep, so nobody climbs what was closed)
-		const float tier = 5.6f + 1.8f * Bumps(p.x, p.y, 16.0f, desc.Seed + 87u);
-		const float rise = std::min(std::max(d - 1.2f, 0.0f) * 0.95f, most), k = std::floor(rise / tier), f = rise / tier - k;
-		const float h = tier * (k + 0.94f * Smooth(0.0f, 0.36f, f) + 0.06f * f) + 0.35f * Bumps(p.x, p.y, 3.1f, desc.Seed + 89u) * std::min(rise, 1.0f);
-		return std::max(h, 0.0f) * Smooth(0.5f, 3.0f, coast);
+		return std::max(tiers(d + ragged, most, 5.6f + 1.8f * Bumps(p.x, p.y, 16.0f, desc.Seed + 87u)) * Smooth(0.5f, 3.0f, coast), cliff);
 	}
 
 	float IslandHeight(const IslandDesc& desc, float x, float z)

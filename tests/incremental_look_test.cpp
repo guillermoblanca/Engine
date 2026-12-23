@@ -49,10 +49,17 @@ int GBTest_incremental_look(int, char**)
 	// the look's ground: the sea's edge moves and crags rise, and nothing in use does
 	const IslandGround plain = BuildIslandGround(content.Island);
 	const std::vector<Placement> features = FeaturePlacements(content);
+	const std::vector<Placement> layout = content.Layout;
+	const IslandDesc island = content.Island;
 	ApplyLookGround(look, content);
 	const IslandGround ground = BuildIslandGround(content.Island);
 	const GB::Terrain& terrain = *ground.TerrainPtr;
 	const glm::vec2 lo = terrain.GetHeightmap().GetMin(), hi = terrain.GetHeightmap().GetMax();
+	IslandDesc led = content.Island;   // the paths that go another way in this look, as they were and as they are
+	led.Paths.clear();
+	for (const Path& p : island.Paths) if (look.Paths.count(p.Id)) led.Paths.push_back(p);
+	Check(led.Paths.size() == look.Paths.size(), "a path of the look is one of the island's");
+	for (const Path& p : content.Island.Paths) if (look.Paths.count(p.Id)) led.Paths.push_back(p);
 	int raised = 0;
 	float highest = 0.0f, onPaths = 0.0f, under = 0.0f;
 	for (float z = lo.y + 1.0f; z < hi.y; z += 1.0f)
@@ -63,16 +70,46 @@ int GBTest_incremental_look(int, char**)
 			const float coast = CoastDistance(content.Island, p);
 			if (coast > 6.0f && up > 3.0f) ++raised;
 			if (coast > 6.0f) highest = std::max(highest, up);
-			if (coast > 0.0f && PathInfluence(content.Island, p) > 0.99f) onPaths = std::max(onPaths, std::abs(up));
+			if (coast > 0.0f && PathInfluence(content.Island, p) > 0.99f && PathInfluence(led, p) <= 0.0f) onPaths = std::max(onPaths, std::abs(up));
 		}
-	for (const std::vector<Placement>* list : { static_cast<const std::vector<Placement>*>(&content.Layout), &features })
-		for (const Placement& p : *list)
-			if (CoastDistance(content.Island, WorldToPlan(p.X, p.Z)) > 6.0f)
-				under = std::max(under, std::abs(terrain.GetHeight(p.X, p.Z) - plain.TerrainPtr->GetHeight(p.X, p.Z)));
+	// what the look moves stands level on its new ground; the rest, on the ground it had
+	int moved = 0;
+	float uneven = 0.0f;
+	const auto stands = [&](const Placement& p, const Placement& was)
+	{
+		if (CoastDistance(content.Island, WorldToPlan(p.X, p.Z)) <= 6.0f) return;
+		if (p.X == was.X && p.Z == was.Z)
+		{
+			const float up = std::abs(terrain.GetHeight(p.X, p.Z) - plain.TerrainPtr->GetHeight(p.X, p.Z));
+			if (up > 0.05f) std::printf("  the ground under %s at plan %.1f, %.1f: %.2f m\n", p.Element.c_str(), p.X, -p.Z, up);
+			under = std::max(under, up);
+			return;
+		}
+		++moved;
+		const Element* e = content.FindElement(p.Element);
+		const glm::vec2 half = e ? 0.5f * p.Scale * e->Footprint : glm::vec2(0.5f);
+		const float yaw = glm::radians(p.Yaw), middle = terrain.GetHeight(p.X, p.Z);
+		for (const glm::vec2 c : { glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(-1, 1), glm::vec2(1, 1) })
+		{
+			const glm::vec2 q = c * half;
+			uneven = std::max(uneven, std::abs(terrain.GetHeight(p.X + std::cos(yaw) * q.x + std::sin(yaw) * q.y, p.Z - std::sin(yaw) * q.x + std::cos(yaw) * q.y) - middle));
+		}
+	};
+	for (size_t i = 0; i < content.Layout.size(); ++i) stands(content.Layout[i], layout[i]);
+	for (const Placement& p : features) stands(p, p);
+	std::printf("moved: %d elements, the ground under them level to %.2f m\n", moved, uneven);
+	Check(moved > 0 && uneven < 0.3f, "what the look moves stands level");
+	for (const Look::Move& m : look.Moves)
+	{
+		bool found = false;
+		for (const Placement& p : layout) { const glm::vec2 at = WorldToPlan(p.X, p.Z); found = found || (at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w); }
+		if (!found) std::printf("  the box from plan %.1f, %.1f\n", m.Box.x, m.Box.y);
+		Check(found, "a move of the look finds something to move");
+	}
 	std::printf("crags: %d m2 over 3 m, the highest %.1f m; on the paths %.3f m, under the elements %.3f m\n", raised, highest, onPaths, under);
 	Check(raised > 1500 && highest > 12.0f, "crags rise over the free ground");
-	Check(onPaths < 0.05f, "the paths stay as they were");
-	Check(under < 0.05f, "the ground under every element stays as it was");
+	Check(onPaths < 0.05f, "the paths the look does not lead another way stay as they were");
+	Check(under < 0.05f, "the ground under every element that stays is as it was");
 
 	// the decor
 	const IslandGrassGround footprints(content, terrain, content.Layout);

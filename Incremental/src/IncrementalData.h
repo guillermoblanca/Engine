@@ -77,6 +77,8 @@ namespace GB::Incremental
 		// cove, away from the paths, the terraces, the stream, the beaches and every circle of CragKeeps (plan x, y, radius). 0 = none
 		float CragHeight = 0.0f;
 		std::vector<glm::vec3> CragKeeps;
+		struct CragBlock { glm::vec2 At{ 0.0f }, Half{ 1.0f }; float Height = 8.0f; };   // plan metres; one wall about Height tall
+		std::vector<CragBlock> CragBlocks;   // cliffs set by hand, on a terrace too (never on a path nor in a circle of CragKeeps)
 		std::set<std::string> CragFree;   // zones walked all over (the forests): no crag in them
 		bool RaggedCoast = false;     // a look's (Look.h), not island.json's: the cliff coasts notched and stepped, only ever outward
 		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach

@@ -124,7 +124,8 @@
   `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). `WaterParams::WindSea`/`Lace` (0 = el agua de siempre). Riscos en bancales
   (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Las piezas a mano
   de `decor` solo estorban si su modelo está en `solids` (cajas y círculos; el test comprueba que ninguna pisa un camino) y `clear` quita la hierba
-  bajo un suelo propio. La casa (ruina, tejado, porche) sale de `house.py`; un modelo de `visuals.json` sin piezas (`parts: []`) anula todo el fichero. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
+  bajo un suelo propio. La casa está movida solo en este aspecto (`move`, con su terraza en `ground.terraces`, los caminos de `ground.paths` y los
+  acantilados de `ground.cliffs`): la partida guardada no lleva su sitio (`Save.cpp`), y `incremental_walk_ragged` comprueba que se entra a pie. La casa (ruina, tejado, porche) sale de `house.py`; un modelo de `visuals.json` sin piezas (`parts: []`) anula todo el fichero. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
   `incremental_loop_real` (con ese suelo). Falta: medir FPS en una GPU de verdad.
 
 ## Pendiente

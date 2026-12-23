@@ -252,8 +252,11 @@ namespace GB::Incremental
 				if (found < 0) { c.Warn("the goal '" + goal + "' has no site now: skipped"); continue; }
 				used.insert(found);
 				SiteInstance& st = g.Sites[static_cast<size_t>(found)];
-				GetVec2(s, "at", st.At, c);
-				Get(s, "yaw", st.Yaw, c);
+				if (st.Target->Replaces.empty())   // (what rises over another, the house's phases, stands where the layout has it now: a look may move it)
+				{
+					GetVec2(s, "at", st.At, c);
+					Get(s, "yaw", st.Yaw, c);
+				}
 				Get(s, "delivered", st.Delivered, c);
 				Get(s, "given", st.Given, c);
 				Get(s, "loaded", st.Loaded, c);

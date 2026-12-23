@@ -268,6 +268,21 @@ int GBTest_incremental_save(int argc, char** argv)
 	Expect(lr.File.Player.Valid && lr.File.Player.Position == file.Player.Position && lr.File.Player.Yaw == file.Player.Yaw && lr.File.Player.Pitch == file.Player.Pitch,
 		"the player's place and look");
 	Expect(lr.File.SavedAt == file.SavedAt && lr.File.Income.Marks == file.Income.Marks, "the save's time and the income marks");
+	{
+		// a look moves the house (Look.h, Moves): a game saved with it in one place stands it in the layout's of the look it loads in
+		std::vector<Placement> elsewhere = content.Layout;
+		for (Placement& p : elsewhere) if (p.Element.rfind("house_f", 0) == 0) { p.X += 17.0f; p.Z += 13.0f; }
+		Game m;
+		m.Start(content, elsewhere);
+		const LoadResult ml = LoadFromText(m, text);
+		const int f1 = SiteOf(m, "house1"), was = SiteOf(saved, "house1");
+		Expect(ml.What == LoadResult::Status::Loaded && f1 >= 0 && was >= 0, "the save loads with the house elsewhere");
+		if (f1 >= 0 && was >= 0)
+		{
+			const SiteInstance &now = m.Sites[static_cast<size_t>(f1)], &then = saved.Sites[static_cast<size_t>(was)];
+			Expect(glm::distance(now.At, then.At + glm::vec2(17.0f, 13.0f)) < 0.01f && now.Built == then.Built && now.Delivered == then.Delivered, "the house stands where the layout has it, as built as it was");
+		}
+	}
 	// both go on: a field left out would part them
 	for (int k = 0; k < 480; ++k) { a.Tick(0.25f); b.Tick(0.25f); }
 	const std::vector<std::string> d1 = Diff(a, b);

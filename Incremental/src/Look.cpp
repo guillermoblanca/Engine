@@ -48,7 +48,23 @@ namespace GB::Incremental
 		for (const auto& [kind, tint] : look.Tint) island.Tint[kind] = tint;
 		for (Zone& z : island.Zones)
 			if (const auto it = look.Shoal.find(z.Id); it != look.Shoal.end()) z.Shoal = it->second;
+		island.Zones.insert(island.Zones.end(), look.Terraces.begin(), look.Terraces.end());
+		for (Path& p : island.Paths)
+			if (const auto it = look.Paths.find(p.Id); it != look.Paths.end()) p.Points = it->second;
+		for (Placement& p : content.Layout)
+		{
+			const glm::vec2 at = WorldToPlan(p.X, p.Z);
+			for (const Look::Move& m : look.Moves)
+				if (at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w)
+				{
+					const glm::vec2 to = PlanToWorld(at + m.By);
+					p.X = to.x;
+					p.Z = to.y;
+					break;
+				}
+		}
 		island.CragHeight = look.CragHeight;
+		island.CragBlocks = look.Cliffs;
 		island.CragKeeps.clear();
 		island.CragFree = look.CragFree;
 		if (look.CragHeight <= 0.0f) return;
@@ -72,7 +88,7 @@ namespace GB::Incremental
 		for (const auto& [chute, points] : island.ChuteLines) line(points);
 		for (const Feature& f : island.Caves) keep(f.At, 9.0f);
 		for (const Feature& f : island.Passes) keep(f.At, 9.0f);   // (their gorges stay as they are)
-		for (const DecorPiece& p : look.Pieces) if (!p.AtSea) keep(WorldToPlan(p.At.x, p.At.y), 2.5f);
+		for (const DecorPiece& p : look.Pieces) if (!p.AtSea && !p.OnCrag) keep(WorldToPlan(p.At.x, p.At.y), 2.5f);
 	}
 
 	std::string LoadLook(const std::string& dir, const std::string& name, Look& look)
@@ -133,6 +149,43 @@ namespace GB::Incremental
 			next.CragHeight = ground.value("crags", 0.0f);
 			if (const auto it = ground.find("cragFree"); it != ground.end())
 				for (const Json& zone : *it) next.CragFree.insert(zone.get<std::string>());
+			if (const auto it = ground.find("cliffs"); it != ground.end())
+				for (const Json& v : *it)
+				{
+					IslandDesc::CragBlock c;
+					c.At = { v.at("center").at(0).get<float>(), v.at("center").at(1).get<float>() };
+					c.Half = { v.at("half").at(0).get<float>(), v.at("half").at(1).get<float>() };
+					c.Height = v.at("height").get<float>();
+					if (!(c.Half.x > 0.0f && c.Half.y > 0.0f && c.Height > 0.0f)) return file + ": a cliff's half and height are over 0";
+					next.Cliffs.push_back(c);
+				}
+			if (const auto it = ground.find("terraces"); it != ground.end())
+				for (const auto& [zone, v] : it->items())
+				{
+					Zone t;
+					t.Id = zone;
+					t.Rect = true;
+					t.Center = { v.at("center").at(0).get<float>(), v.at("center").at(1).get<float>() };
+					t.Radii = { v.at("half").at(0).get<float>(), v.at("half").at(1).get<float>() };
+					t.Height = t.Height2 = v.at("height").get<float>();
+					t.Edge = v.value("edge", 0.8f);
+					t.Corner = v.value("corner", 1.0f);
+					t.Rough = 0.2f;
+					if (!(t.Radii.x > 0.0f && t.Radii.y > 0.0f && t.Edge > 0.0f && t.Corner >= 0.0f)) return file + ": terrace " + zone + ": half and edge are over 0";
+					next.Terraces.push_back(t);
+				}
+			if (const auto it = ground.find("paths"); it != ground.end())
+				for (const auto& [path, v] : it->items())
+				{
+					for (const Json& p : v) next.Paths[path].push_back({ { p.at(0).get<float>(), p.at(1).get<float>() }, p.at(2).get<float>() });
+					if (next.Paths[path].size() < 2) return file + ": path " + path + " needs two points";
+				}
+			if (const auto it = j.find("move"); it != j.end())
+				for (const Json& v : *it)
+				{
+					const Json &b = v.at("box"), &by = v.at("by");
+					next.Moves.push_back({ { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() }, { by.at(0).get<float>(), by.at(1).get<float>() } });
+				}
 			if (const auto it = ground.find("shoal"); it != ground.end())
 				for (const auto& [zone, v] : it->items()) next.Shoal[zone] = v.get<float>();
 			if (const auto it = ground.find("tint"); it != ground.end())
@@ -193,6 +246,7 @@ namespace GB::Incremental
 					p.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
 					p.Height = v.value("lift", 0.0f);
 					p.AtSea = v.value("atSea", false);
+					p.OnCrag = v.value("onCrag", false);
 					p.Yaw = v.value("yaw", 0.0f);
 					p.Scale = v.value("scale", 1.0f);
 					next.Pieces.push_back(p);
@@ -281,6 +335,7 @@ namespace GB::Incremental
 					if (Hash01(i, j, seed + 2u) < r.Clump * (1.0f - glm::smoothstep(0.45f, 0.7f, Noise(at, 5.0f, seed + 3u)))) continue;
 					glm::vec2 facing;
 					if (taken(at.x, at.y) || !DecorSpot(r.Where, terrain, desc, at, facing)) continue;
+					if (r.Where == "cliff" && std::any_of(look.Terraces.begin(), look.Terraces.end(), [&](const Zone& z) { return z.Outside(WorldToPlan(at.x, at.y)) < 1.8f; })) continue;   // (its walls are built by hand)
 					DecorPiece p;
 					p.Model = r.Model;
 					p.At = at;
@@ -291,7 +346,7 @@ namespace GB::Incremental
 					{
 						const float top = terrain.GetHeight(at.x, at.y);
 						for (int k = 0; k < 13 && terrain.GetHeight(p.At.x, p.At.y) > top - 0.25f; ++k) p.At += facing * 0.1f;
-						if (taken(p.At.x, p.At.y)) continue;
+						if (taken(p.At.x, p.At.y) || PathInfluence(desc, WorldToPlan(p.At.x, p.At.y)) > 0.3f) continue;
 						p.Height = top - r.Sink * p.Scale;
 					}
 					else p.Height = terrain.GetHeight(at.x, at.y) - r.Sink * p.Scale;
