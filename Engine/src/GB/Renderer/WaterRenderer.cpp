@@ -55,7 +55,7 @@ namespace GB
 		entry.Source = geometry;
 		entry.Gpu = geometry->IsRiver()
 			? std::make_unique<Mesh>(geometry->RiverVertices, geometry->RiverIndices)
-			: std::make_unique<Mesh>(Mesh::CreateGrid(geometry->GridSize, geometry->GridSubdivisions));
+			: std::make_unique<Mesh>(Mesh::CreateGrid(geometry->GridSize, geometry->GridSubdivisions, surface.HasShore() ? &geometry->Shore : nullptr));
 		return *(m_Meshes[geometry.get()] = std::move(entry)).Gpu;
 	}
 
@@ -192,6 +192,7 @@ namespace GB
 				const WaterBodyParams& body = mesh.Bodies[k];
 				m_Shader.SetFloat("uOriginY", body.Level);
 				m_Shader.SetVec3("uOriginXZ", glm::vec3(body.Center.x, body.Level, body.Center.y));
+				m_Shader.SetFloat("uSurf", 0.0f);
 				SetLook(looks[k] ? *looks[k] : body.Look);
 				cmd.DrawIndexed(range.FirstIndex, range.IndexCount);
 				DrawCounter::Add(range.IndexCount / 3);
@@ -210,6 +211,7 @@ namespace GB
 			m_Shader.SetFloat("uMask", water->Radius);
 			m_Shader.SetVec4("uHole", water->Hole);
 			SetLook(water->Params);
+			m_Shader.SetFloat("uSurf", water->HasShore() ? water->Params.Surf : 0.0f);
 			MeshFor(*water).Draw();
 		}
 		cmd.BindPipeline(m_End);

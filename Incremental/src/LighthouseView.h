@@ -19,7 +19,8 @@ namespace GB::Incremental
 	private:
 		LookLamp m_Lamp;
 		std::unique_ptr<GB::ParticleSystem> m_Beam;
-		std::vector<std::pair<GB::WaterSurface*, float>> m_Seas;   // and their own WindSea
+		struct Sea { GB::WaterSurface* Surface; float Wind, Surf; };
+		std::vector<Sea> m_Seas;   // and their own WindSea
 		float m_Turn = 0.0f, m_Calm = 0.0f;
 		bool m_Lit = false, m_First = true;
 	};

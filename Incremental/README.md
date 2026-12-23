@@ -34,7 +34,7 @@ cmake --build build --config Release --target Incremental
 ## Jugar
 
 - Windows, en esta worktree: `C:\gb-build\wt-incremental\build\Incremental\Release\Incremental.exe` (doble clic, o desde una consola
-  en esa carpeta). Sales en la arena de la cala, junto a la barca, mirando a la cuesta.
+  en esa carpeta). Una partida nueva empieza a bordo: un llaüt a vela te trae hasta el muelle (46 s, se mira con el ratón, Espacio la salta).
 - Linux: `./build/Incremental/Incremental`
 
 | Tecla | Acción |
@@ -46,6 +46,7 @@ cmake --build build --config Release --target Incremental
 | Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
 | 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra grande a dos manos, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier material, cada una con su multiplicador (`mult` en hands.json: el hacha x4 en madera y x1,5 en piedra). La que acabas de fabricar pasa a ser la activa, y el aviso del pino dice cuántos golpes daría la mejor que tienes |
 | E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila, dormir en la cama (desde el principio, en el jergón: fundido de 2 s, el resumen del día y el cobro de la noche; ya no recarga a los autómatas; el mundo no se para), comprar el mueble de un hueco de la casa, cocinar un plato en el fogón, tomar, sembrar o cosechar un bancal del huerto, subir de nivel la rueda grande de la sierra de agua ya hecha |
+| F | Mirar alrededor con el visor: una onda recorre el suelo y nueve segundos de etiquetas holográficas dicen qué hay cerca |
 | Q | Comer una hortaliza del huerto (de la carga primero, después de la despensa): la del bono con menos tiempo por delante. Una más débil que el bono activo no se come |
 | R | Mirando un bancal: cambiar la hortaliza que siembra E (tomate, patata, haba) |
 | Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) y pestaña Casa (las habitaciones con sus muebles, lo que da cada uno en números y su precio; clic para comprar) |
@@ -118,7 +119,7 @@ La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galerí
   `fills` en `mine.json` son las luces sin farol. Se dibujan las 32 más cercanas (el tope del renderer); 64 como mucho en los datos.
 - **Minerales** (`VeinMeshes`): con `shards` el mineral es de trozos de caras planas (`MineShard`), si no, de cantos (`MineLump`); `with` sale en una mancha aparte; `crystals` en una veta hace un racimo de
   prismas (`MineCrystal`). Fotos dibujadas por `minerals` en `textures.py` (`patina`, `quartz`, `gem_*`).
-  Con `--look=real` el material lleva la capa `crystal` del motor (`GlassShaders.h`: el rayo entra en la piedra, encuentra planos rotos y velos y sale teñido por el camino recorrido; `clear` son los prismas que dejan
+  El material lleva la capa `crystal` del motor (`GlassShaders.h`: el rayo entra en la piedra, encuentra planos rotos y velos y sale teñido por el camino recorrido; `clear` son los prismas que dejan
   ver a través) y los charcos la capa `reflection` (reflejo de lo que hay en pantalla).
 - **Suelo** (`MineFloor.cpp`): el jugador pisa `Floor`; lo que se ve es `Relief` (a pocos centímetros): tierra con bultos, el balasto de la vía y los hoyos de los charcos. El agua es una lámina
   horizontal, así que su orilla la hace el relieve. Encima van unas 30 000 piedras hundidas (en tramos de 9 m, para no dibujar los que no se ven), losas, astillas, maleza y mineral caído al pie de las vetas.
@@ -129,7 +130,7 @@ cada extremo del tren cuelga un farol que alumbra por donde va (`wagon.lamp` en 
 - **Agujas** (`points`): la palanca junto a la vía (E), o Espacio subido, manda el tren al ramal de la entrada cuando el ramal está restaurado y el tren entero está antes de ellas.
   La vía del ramal es `Way`: la principal hasta las agujas y luego `branch` (`MineShape::Line(route)`). Solo, el tren sale del ramal, vuelca y devuelve las agujas.
 - **Campanas** (`bells`): E llama al tren, que viene solo y espera unos 15 s antes de volver a lo suyo. No hace falta el tren automático.
-- **Fuera** (solo `--look=real`): un adorno con `ride` en `look_real.json` (`way`, `back` = vacío, `wheels`) sale lleno de la galería, vuelca al final de la vía y vuelve vacío; se
+- **Fuera**: un adorno con `ride` en `look_real.json` (`way`, `back` = vacío, `wheels`) sale lleno de la galería, vuelca al final de la vía y vuelve vacío; se
   para si alguien está delante. Hasta que se abre la mina está quieto en su sitio. Es solo un adorno: no vende nada.
 - Se guarda la vía (`train.route`); una partida anterior carga en la principal. Capturas: `--state=mine_branch`.
 
@@ -193,16 +194,16 @@ La carpeta de destino tiene que existir. Abre cada PNG y míralo antes de darlo 
 `--cam` va en coordenadas del mundo: X = x del plano, Z = -y del plano, y la altura en metros. El yaw 0 mira hacia +y del plano (de la cala a
 la otra costa); para mirar hacia el ángulo `a` del plano (grados desde +x hacia +y), yaw = a - 90.
 
-## El aspecto realista (`--look=real`)
+## El aspecto de la isla
 
 ```bash
 python Incremental/tools/realistic/build_pack.py          # solo para rehacer assets/realistic, que ya viene en el repo (ver su README)
-build\Incremental\Release\Incremental.exe --look=real
+build\Incremental\Release\Incremental.exe
 ```
 
-Sin `--look` el juego es el de siempre. `look_real.json` pone el sol bajo, el cielo HDR, las fotos del suelo, el agua, la costa rota
+El aspecto realista es el del juego, no una opción (23-12-2026; ya no hay `--look`). `look_real.json` pone el sol bajo, el cielo HDR, las fotos del suelo, el agua, la costa rota
 (`IslandDesc::RaggedCoast`) y lo que se reparte por la isla; `visuals_real.json` cambia materiales (`maps`) y modelos. Si falta el paquete, sale un
-error en el registro y el juego sigue con su aspecto. La decoración es para la vista y sus pinos no se talan; solo chocan los
+error en el registro y se juega con las formas simples de los primeros días. La decoración es para la vista y sus pinos no se talan; solo chocan los
 modelos de `solids` (troncos grandes, muros, mesa, tiestos, postes), que nunca pisan un camino. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
 de una caja del plano, desplazado (la casa, sus muebles y su cama están 17 m al este y 13 m al sur, sobre la playa); `ground.terraces`: terrazas propias,
 `ground.paths`: el nuevo trazado de un camino de la isla (`points`) y su anchura (`width`), y `ground.cliffs`: paredes de roca puestas a mano (`center`, `half`, `height`), también sobre
@@ -214,6 +215,17 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Montañas** (`mountains.py`): tres macizos al otro lado del mar (`atSea`), solo vista.
 - **Versiones ligeras** (`far`): una roca escaneada se dibuja entera hasta `from` metros y después con su `_far` (9 % de los triángulos), que es
   también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`).
+- **Olas** (`sea.surf`: metros de la cresta mayor; `GB/World/Water/Surf.h`): crecen donde el mar pierde fondo, rompen en espuma, suben por la arena y vuelven.
+  `ShoreField` dice de cada punto a qué distancia está la orilla y si es playa (rompen) o cortado (solo suben y bajan); el sombreador lleva una copia de
+  `SurfAt` (`lib/water_waves`): se cambian las dos. Las barcas y las boyas flotan sobre ellas (`Afloat`) y cada tramo de playa suena (`Sfx::Surf`).
+- **La llegada** (`arrival` de `story.json`, `Incremental/src/Arrival.*`; prueba `incremental_arrival`): el rumbo del llaüt, el asiento, las frases (90 letras
+  como mucho, con su español en `lang/es.json`), el título y dónde se desembarca. Solo en una partida nueva; no se guarda nada hasta desembarcar, y al hacerlo
+  se cuenta el momento `arrival`. Capturas: `--intro=<segundos>`. `decks` son los suelos que se pisan sobre el terreno: las tablas del muelle y su pasarela.
+- **HUD holográfico** (`HoloPlane.h`, `HoloUi.*`): cada panel se dibuja plano entre `Begin` y `End` y se cuelga en el espacio delante del ojo, girado, con sus
+  capas a distinta profundidad y un poco por detrás de la cabeza al girarla; el ratón se lleva a su plano (`Unproject`). En la isla: el rombo y el haz del
+  objetivo, su obra como un edificio de luz (`AddGoalGhost`), las marcas y la ficha de lo que se mira. Se abre por primera vez al desembarcar (el visor que
+  alguien dejó en el muelle). Colores en `Holo::`: cian la luz, ámbar lo que se busca ahora, verde lo hecho y rojo lo que falta.
+- **La mano** (`tools/realistic/hands.py`): un guante de cuero cerrado sobre el mango, con su manga; las herramientas van en `GRIP`, a lo largo de `AXIS`.
 - **Agua** (`sea`): `windSea` (olas cortas), `lace` (red de espuma en lo somero) y `shoal` por playa (menos: el fondo cae antes y se ve turquesa).
   El fondo es de cantos (`ground.seabed`, 0..1: la capa `gravel`) con piedras sueltas encima (`real_pebbles`); el oleaje corto tapa el largo y la espuma son hilos a lo largo de la orilla.
 - **Pinar y serrería**: `ground.litter` nombra las zonas con alfombra de pinocha (capa `litter`, `SurfaceLayerKind::MudDry`: la de bosque se pinta de lejos
@@ -234,7 +246,7 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   faroles (`x`, `y` del plano, `height` sobre el mar, `intensity`, `radius`; sin sombra, 32 como mucho en la escena), `ground.trodden` elipses de tierra
   pisada sin hierba, y un `move` con `gone` quita los adornos (`prop`) del juego que las piezas del aspecto sustituyen.
 - **Interior de la mina**: los materiales `mine_*` de `visuals_real.json` (roca, suelo, vetas, cuarzo translúcido) y los adornos `real` de `props` en `mine.json`; la hiedra, la maleza y el rizo del agua usan
-  fotos del paquete que `MineView` carga aparte; el suelo es `mineground` (`mine_ground` en `textures.py`: dos fotos mezcladas por su altura) y la roca `rockface`, proyectada desde trece direcciones. Sin `--look`, los mismos nombres están en `visuals_incremental.json` con colores lisos.
+  fotos del paquete que `MineView` carga aparte; el suelo es `mineground` (`mine_ground` en `textures.py`: dos fotos mezcladas por su altura) y la roca `rockface`, proyectada desde trece direcciones. Sin el paquete, los mismos nombres están en `visuals_incremental.json` con colores lisos.
 - **Cantera** (piezas en `tools/realistic/quarry.py`): cuatro bancales tallados en la pared este (`real_quarry_benches`) sobre las terrazas `bancal_cantera_0..3`
   de `ground.terraces` (la pieza y las terrazas comparten medidas: `STEP`, `RISE` y `LONG` del script), sillares apilados, conos de grava, el bloque en labra
   con el cantero de latón, carretilla, canal de tablas, cajones y sacos. `ground.trodden` admite `tint` (el color de la tierra de ese parche: aquí, polvo claro).
@@ -342,7 +354,9 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Save.*` | La partida guardada (bloques por sistema, escritura atómica, `.bad`), el progreso sin jugar y los ajustes (settings.json). CPU; lo comparten el juego y el test `incremental_save` |
 | `Incremental/src/Nav.*` | Los caminos de los autómatas: un grafo de los caminos de island.json y de una rejilla de 3 m del suelo transitable (pendiente ≤ la de los caminos), con las puertas de las zonas cerradas |
-| `Incremental/src/Look.*` | Los otros aspectos de la isla (`--look`): lee `look_<nombre>.json` y reparte la decoración (`PlaceDecor`). CPU; test `incremental_look` |
+| `Incremental/src/Look.*` | El aspecto de la isla: lee `look_real.json` y reparte la decoración (`PlaceDecor`). CPU; test `incremental_look` |
+| `Incremental/src/Arrival.*` | La llegada en barca de una partida nueva: rumbo, frases, negro. CPU; test `incremental_arrival` |
+| `Incremental/src/HoloPlane.h`, `HoloUi.*` | El HUD como hologramas en 3D: el plano de cada panel (CPU, con su prueba) y su dibujo |
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras. «Un día de jugo» (22-12): el golpe se resuelve al clic y su respuesta llega en el impacto del swing (anticipación, golpe, parón de 45-70 ms solo visual: el ritmo y la ventana del golpe a tiempo no se congelan); temblor de cámara por trauma; el pino o la roca se sacuden; números de daño en el mundo (crítico naranja con «!», fortuna/dorado en oro); el pino cae en `fallSeconds` (se inclina, acelera, rebota, polvo y acículas, luego los troncos); contador de monedas que rueda y «+1» por pieza en la carga; pulso y estandarte al construir |
 | `Incremental/src/JuiceFx.*` | Las partículas del jugo sobre `GB::ParticleSystem`: astillas, corteza, acículas, polvo, esquirlas, chispas del crítico, monedas y motas de obra, con la paleta de elements.json |
 | `Incremental/src/Sfx.*` | Los efectos de sonido sintetizados en código (sin ficheros ni licencias): golpe de madera y de piedra, crítico, fortuna, crujido y golpe del pino, roca rota, monedas, compra, obra, pieza a la carga, tic y clic. CPU, en `IncrementalCore`; el test `incremental_loop` los mide |

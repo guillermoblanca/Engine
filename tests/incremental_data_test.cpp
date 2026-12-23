@@ -101,7 +101,7 @@ namespace
 int GBTest_incremental_data(int argc, char** argv)
 {
 	using namespace GB::Incremental;
-	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of --look=real)
+	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of the game's look)
 	const std::string dir = !look && argc > 1 && std::string(argv[1]).rfind("--", 0) != 0 ? argv[1] : DefaultContentDir();
 
 	Content content;

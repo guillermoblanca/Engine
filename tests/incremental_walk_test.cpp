@@ -199,7 +199,7 @@ namespace
 
 int GBTest_incremental_walk(int argc, char** argv)
 {
-	const bool ragged = argc > 1 && std::string(argv[1]) == "ragged";   // (the ground of --look=real)
+	const bool ragged = argc > 1 && std::string(argv[1]) == "ragged";   // (the ground of the game's look; without it, the bare island's)
 	const std::string dir = argc > 1 && !ragged ? argv[1] : DefaultContentDir();
 	Content content;
 	if (const std::string error = content.Load(dir); !error.empty())
@@ -316,6 +316,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 	for (PostInstance& p : g.Posts) p.Built = true;
 	for (const Hands::Furniture& f : content.Hand.FurnitureList) g.Furniture.insert(f.Id);   // the house full (the chest stands; the way to the bed stays free)
 	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
+	if (ragged) AddDecks(look, world);
 	CloseCliffCoasts(world, is);
 	// (a look's own pieces stand in the way too, at every closed gate: the mine's gallery is a picture nobody walks into)
 	std::vector<GB::SolidObstacle> lookSolids;

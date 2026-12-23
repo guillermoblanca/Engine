@@ -32,6 +32,7 @@ vec3 FogTint(vec3 view)
 in vec3 vPos;
 in vec4 vRiver;
 in vec2 vFlowDir;
+in vec4 vShore;
 in vec3 vBody;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outAmbient;   // the ambient (indirect) part of outColor, for the SSAO (Renderer::m_SceneAmbient)
@@ -125,6 +126,35 @@ vec3 Waves(vec2 p, float fade, out vec2 slope)
 		slope += d * (amp * k * cs);
 	}
 	return o;
+}
+
+// The waves that come in to a shore (World/Water/Surf.cpp SurfAt, line by line): x the height in metres, y the foam. `shore`: the distance from
+// the waterline (> 0 in the water) and how much of a beach it is.
+uniform float uSurf;
+vec2 Surf(vec2 shore, vec2 q)
+{
+	const float kLength = 5.0, kPeriod = 6.5;
+	float d = shore.x, sea = max(d, 0.0), beach = shore.y, t = uTime;
+	if (uSurf <= 0.0 || d > 60.0 || d < -10.0) return vec2(0.0);
+	float along = 0.34 * sin(q.x * 0.11 + 1.3) + 0.28 * sin(q.y * 0.13 + q.x * 0.05) + 0.07 * sin(q.x * 0.47 - q.y * 0.39);
+	float s = 6.0 * log(1.0 + sea / 6.0) / kLength + t / kPeriod + along;
+	float k = floor(s + 0.5), m = (s - k) * kLength * (1.0 + sea / 6.0);
+	float big = (0.68 + 0.32 * sin(k * 2.4)) * (0.82 + 0.18 * sin(q.x * 0.21 + q.y * 0.17 + k * 1.7));
+	float rise = (1.0 - smoothstep(11.0, 42.0, d)) * mix(0.35, 1.0, beach), spent = mix(1.0, 0.28, beach * (1.0 - smoothstep(0.5, 6.0, d)));
+	float steep = (1.0 - smoothstep(5.0, 18.0, d)) * beach;
+	float w = m < 0.0 ? mix(2.6, 0.75, steep) : mix(3.0, 2.1, steep);
+	float height = uSurf * big * rise * spent * (exp(-(m / w) * (m / w)) - 0.18) * smoothstep(-0.5, 1.5, d);
+	float breaks = (1.0 - smoothstep(5.0, 9.5, d)) * beach * smoothstep(0.35, 0.75, big);
+	float roller = (m + 0.25) / 0.75;
+	float foam = breaks * max(exp(-roller * roller), m > 0.0 ? 0.62 * exp(-m / 2.2) : 0.0) * smoothstep(-1.0, 1.0, d);
+	float s0 = t / kPeriod + along, n = floor(s0), since = s0 - n;
+	float last = 0.68 + 0.32 * sin(n * 2.4);
+	float up = last * smoothstep(0.0, 0.2, since) * (1.0 - smoothstep(0.2, 0.95, since));
+	float near = (1.0 - smoothstep(0.0, 4.0, d)) * smoothstep(-9.0, -6.0, d);
+	height += uSurf * near * beach * (0.85 * up - 0.10);
+	foam = max(foam, near * beach * 0.75 * last * smoothstep(0.0, 0.08, since) * (1.0 - smoothstep(0.18, 0.6, since)));
+	foam = max(foam, (1.0 - beach) * 0.8 * (1.0 - smoothstep(0.3, 2.6, d)) * smoothstep(0.0, 0.06, since) * (1.0 - smoothstep(0.1, 0.5, since)));
+	return vec2(height, foam);
 }
 
 float LinearDepth(float d)
@@ -380,6 +410,15 @@ void main()
 	vec2 slope = WaveSlope(q + warp, lost) * mix(0.75 + 0.35 * gust, 0.3, flowing) * (1.0 - 0.85 * min(uWindSea, 1.0));   // (a choppy sea hides its swell)
 	lost *= mix(1.0, 0.1, flowing);
 
+	// the waves coming in to the shore: their slope lies along the way out to sea
+	vec2 surf = vec2(0.0);
+	if (uSurf > 0.0 && vShore.x < 60.0)
+	{
+		surf = Surf(vShore.xy, q);
+		float dh = Surf(vShore.xy + vec2(0.15, 0.0), q).x - Surf(vShore.xy - vec2(0.15, 0.0), q).x;
+		slope += vShore.zw * (dh / 0.3) * Band(3.0);
+	}
+
 	float chop = 0.0;   // the wind sea's height, about -0.5..0.8: its crests let the light through
 	float foamRapids = 0.0, foamBank = 0.0;   // rivers: the white water carried by the current (in the rapids, along the banks)
 	if (flowing < 1.0)
@@ -554,6 +593,9 @@ void main()
 	// (a crest is thin water with the sun behind it: it lights up in the shallow colour)
 	body += uShallow * uSunColor * (0.028 * uWindSea * sunVis * max(chop, 0.0) * smoothstep(0.2, 1.2, vdepth));
 
+	// (and the face of a wave about to break, green with the light through it)
+	body += uShallow * uSunColor * (0.16 * sunVis * max(surf.x, 0.0) * smoothstep(0.1, 0.6, vdepth));
+
 	// Refraction: look through the surface along a bent ray. Only take samples that lie behind the water
 	// (objects in front of the surface must not smear into it); the bend grows with the water depth.
 	vec2 bend = N.xz * clamp(vdepth, 0.0, 1.5) * 0.12 / max(surfZ, 1.0) * mix(6.0, 1.6, min(uWindSea, 1.0));   // (short waves are too shallow to pull the bed about)
@@ -617,7 +659,7 @@ void main()
 
 	// Foam. At the shore: a broken, bubbly line where the water is shallow, with bands lapping in toward the land, and
 	// whole stretches without it. On a river: white water in the rapids, and along the banks where the current is fast.
-	float foam = 0.0;
+	float foam = 0.0, froth = 0.0;   // froth: the shade between the lumps of a roller
 	// (the noise is only worth sampling near a shore, on a crest or a ripple; the rest of a lake skips it)
 	float foamy = (1.0 - smoothstep(0.0, uFoamWidth * 1.4, vdepth)) * (1.0 - smoothstep(0.4, 1.5, shoreDist)) * certain
 		+ step(0.8, (vPos.y - uOriginY) / max(uWaveHeight * 2.2, 1e-3)) * (1.0 - flowing) + step(0.015, abs(ripple));
@@ -669,6 +711,18 @@ void main()
 			lace = clamp(lace * smoothstep(0.02, 0.22, much), 0.0, 0.95);
 		}
 		foam = max(foam, lace * uLace * certain * (1.0 - flowing));
+	}
+	if (surf.y > 0.01)
+	{
+		// the white water of a broken wave: lumps tumbling down its front, torn into rags and threads as it is left behind
+		vec2 w = q + NoiseD(q * 0.9 + vec2(t * 0.12, -t * 0.1)).yz * 0.35;
+		float lumps = Noise(w * 2.7 + vShore.zw * t * 1.3) * 0.55 + Noise(w * 7.0 + vShore.zw * t * 1.9) * 0.3 + Noise(w * 17.0 - t * 0.4) * 0.15;
+		float torn = Noise(q * 0.55 - t * 0.1);   // (the crest does not break everywhere at once)
+		float much = surf.y * mix(0.45, 1.12, smoothstep(0.3, 0.62, torn));
+		float cover = smoothstep(0.95 - 0.85 * much, 1.25 - 0.85 * much, lumps + 0.2);
+		float threads = mix(0.6, max(CausticThread(w / 0.34, t * 0.5, much), CausticThread(w.yx / 0.13 + 7.0, t * 0.6, much)), Band(0.12));
+		foam = max(foam, cover * mix(0.3 + 0.7 * threads, 1.0, smoothstep(0.6, 1.0, much)) * smoothstep(0.0, 0.02, thick));
+		froth = cover * smoothstep(0.35, 0.8, much) * (lumps - 0.5);
 	}
 	if (uFoam > 0.0 && flowing > 0.0)
 	{
@@ -732,6 +786,7 @@ void main()
 	glint *= 1.0 - fall;
 	vec3 color = mix(transmitted, refl, F) + glint;
 	color += (uSkyHorizon * uEnvIntensity * 0.8 + 0.06) * ringLight * 0.8;   // rings catch the light of the sky
+	foamColor *= 1.0 + clamp(froth * 2.2, -0.45, 0.35);
 	color = mix(color, foamColor, foam);
 	// no hard edge where the water meets the shore; far away the edge is as soft as the depth buffer is coarse
 	float opacity = smoothstep(0.3 * dz, 0.05 + 1.5 * dz, thickSigned);
@@ -743,7 +798,10 @@ void main()
 	if (uFogDensity > 0.0)
 	{
 		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
-		color = mix(FogTint(normalize(vPos - uCamPos)) * uEnvIntensity, color, exp(-density * density * camDist * camDist));
+		vec3 away = normalize(vPos - uCamPos), haze = FogTint(away);
+		// the sea's edge melts into the sky that stands behind it (a photographed sky has not the haze's one colour all round: it drew a line there)
+		if (uHasEnvMap != 0) haze = mix(haze, SkyColor(normalize(vec3(away.x, 0.0, away.z))), smoothstep(120.0, 700.0, camDist));
+		color = mix(haze * uEnvIntensity, color, exp(-density * density * camDist * camDist));
 	}
 	outColor = vec4(min(color, vec3(64.0)), opacity);
 	outAmbient = vec4(0.0, 0.0, 0.0, opacity);   // no SSAO on the water: it hides the ambient of the bed behind it

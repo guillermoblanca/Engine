@@ -325,6 +325,7 @@ namespace GB::Incremental
 			next.SeaFoamWidth = sea.value("foamWidth", next.SeaFoamWidth);
 			next.SeaWaves = sea.value("waves", next.SeaWaves);
 			next.SeaWindSea = sea.value("windSea", 0.0f);
+			next.SeaSurf = sea.value("surf", 0.0f);
 			next.SeaLace = sea.value("lace", 0.0f);
 			const Json& grass = part("grass");
 			next.GrassBase = Vec3(grass, "base", next.GrassBase);
@@ -477,6 +478,12 @@ namespace GB::Incremental
 					if (!(distant.From > 0.0f)) return file + ": far model of '" + model + "': from is over 0";
 					next.Far[model] = distant;
 				}
+			if (const auto it = j.find("decks"); it != j.end())
+				for (const Json& d : *it)
+				{
+					const Json &b = d.at("box"), &o = d.at("over"), &h = d.at("height");
+					next.Decks.push_back({ { b.at(0).get<float>(), b.at(1).get<float>() }, { b.at(2).get<float>(), b.at(3).get<float>() }, { o.at(0).get<float>(), o.at(1).get<float>() }, h.at(0).get<float>(), h.at(1).get<float>() });
+				}
 			if (const auto it = j.find("solids"); it != j.end())
 				for (const auto& [model, list] : it->items())
 					for (const Json& v : list)
@@ -556,6 +563,26 @@ namespace GB::Incremental
 		}
 		look = std::move(next);
 		return "";
+	}
+
+	void AddDecks(const Look& look, GB::CharacterWorld& world)
+	{
+		if (look.Decks.empty()) return;
+		struct Floor { glm::vec2 Min, Max; float South, North; };
+		std::vector<Floor> floors;
+		for (const Look::Deck& d : look.Decks)
+		{
+			const glm::vec2 over = PlanToWorld(d.Over);
+			const float base = world.GroundHeight(over.x, over.y);
+			floors.push_back({ d.Min, d.Max, base + d.South, base + d.North });
+		}
+		world.GroundHeight = [floors, ground = world.GroundHeight](float x, float z)
+		{
+			float y = ground(x, z);
+			for (const Floor& f : floors)
+				if (x >= f.Min.x && x <= f.Max.x && -z >= f.Min.y && -z <= f.Max.y) y = std::max(y, glm::mix(f.South, f.North, (-z - f.Min.y) / std::max(f.Max.y - f.Min.y, 1e-3f)));
+			return y;
+		};
 	}
 
 	void AddDecorSolids(const Look& look, const std::vector<DecorPiece>& placed, const std::function<bool(const std::string&)>& built, std::vector<GB::SolidObstacle>& out)

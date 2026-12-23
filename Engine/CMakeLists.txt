@@ -54,6 +54,7 @@ add_library(GB_WorldGen STATIC
     src/GB/World/Water/WaterPresets.cpp
     src/GB/World/Water/WaterGeometry.cpp
     src/GB/World/Water/WaterWaves.cpp
+    src/GB/World/Water/Surf.cpp
     src/GB/World/Water/RiverHydraulics.cpp
     src/GB/World/Water/WaterPlanner.cpp
     src/GB/World/Water/LakeMesh.cpp

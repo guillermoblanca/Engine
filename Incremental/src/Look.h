@@ -8,11 +8,10 @@
 #include <string>
 #include <vector>
 
-// A look of the island besides the game's own (--look=<name>: assets/data/incremental/look_<name>.json): its light and sky, its ground's
-// pictures, the visuals laid over visuals_incremental.json and the plants and stones scattered for the eye alone. Its heavy files are in a
-// pack of their own (assets/realistic, made by Incremental/tools/realistic/build_pack.py, not in git); without the pack the game keeps its own
-// look. CPU only: the game reads the pictures and draws. Decor has no part in the loop; only the models the look
-// names in "solids" stand in the way.
+// The look of the island (look_real.json; LoadLook takes the name of its file): its light and sky, its ground's pictures, the visuals laid over
+// visuals_incremental.json and the plants and stones scattered for the eye alone. Its heavy files are in a pack of their own (assets/realistic,
+// made by Incremental/tools/realistic/build_pack.py); without the pack the island is drawn with its plain shapes. CPU only: the game reads the
+// pictures and draws. Decor has no part in the loop; only the models the look names in "solids" stand in the way.
 namespace GB::Incremental
 {
 	struct LookLayer   // a kind of the ground from pictures (TerrainLayerTextures::PhotoLayer)
@@ -142,7 +141,7 @@ namespace GB::Incremental
 		std::vector<IslandDesc::WaterPoint> StreamWater;   // the stream's water (IslandDesc::StreamWater) and its look
 		glm::vec3 StreamShallow{ 0.20f, 0.42f, 0.34f }, StreamDeep{ 0.02f, 0.13f, 0.12f };
 		float StreamClarity = 1.6f;
-		float SeaWindSea = 0.0f, SeaLace = 0.0f;   // WaterParams::WindSea, Lace
+		float SeaWindSea = 0.0f, SeaSurf = 0.0f, SeaLace = 0.0f;   // WaterParams::WindSea, Surf, Lace
 		float SeaClarity = 1.8f, SeaFoam = 1.0f, SeaFoamWidth = 0.35f, SeaWaves = 1.0f;
 		glm::vec3 GrassBase{ 0.1f }, GrassTip{ 0.4f }, GrassDry{ 0.5f };
 		float GrassHeight = 1.0f;
@@ -176,6 +175,10 @@ namespace GB::Incremental
 		// diameter) and the height. And the ground its floor covers (size along x, z): no grass and no scatter there.
 		struct SolidBox { glm::vec2 At{ 0.0f }, Size{ 1.0f }; float Height = 1.0f; };
 		std::map<std::string, std::vector<SolidBox>> Solids;
+		// A floor one walks on over the ground (the dock's planks and the way up to them): a box of the plan, its height at its south and north
+		// edges over the ground of the place `Over`.
+		struct Deck { glm::vec2 Min{ 0.0f }, Max{ 0.0f }, Over{ 0.0f }; float South = 0.0f, North = 0.0f; };
+		std::vector<Deck> Decks;
 		// The ground a model needs under it (half its size along x and z, and the most it may sink, metres at scale 1): it goes down until no
 		// side of it hangs over a slope, and a rule's copy that would have to go deeper is not there.
 		struct Seat { glm::vec2 Half{ 0.3f }; float Most = 0.3f; };
@@ -197,6 +200,9 @@ namespace GB::Incremental
 
 	// The solids of the placed pieces that are there (`built`: whether a goal is), for the player's world.
 	void AddDecorSolids(const Look& look, const std::vector<DecorPiece>& placed, const std::function<bool(const std::string&)>& built, std::vector<GB::SolidObstacle>& out);
+
+	// The look's decks as ground for who walks in `world` (and dry: no water stands over them).
+	void AddDecks(const Look& look, GB::CharacterWorld& world);
 
 	// Whether a rule's place fits a world point, and the way it faces there (world x, z; down the slope or toward the drop; zero = any way).
 	bool DecorSpot(const std::string& where, const Terrain& terrain, const IslandDesc& desc, glm::vec2 at, glm::vec2& facing);

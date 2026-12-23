@@ -68,7 +68,7 @@ namespace
 
 int GBTest_incremental_loop(int argc, char** argv)
 {
-	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of --look=real)
+	const bool look = argc > 1 && std::string(argv[1]) == "real";   // (on the ground of the game's look)
 	const std::string dir = !look && argc > 1 ? argv[1] : DefaultContentDir();
 	Content content;
 	if (const std::string error = content.Load(dir); !error.empty())

@@ -429,6 +429,35 @@ vec3 Waves(vec2 p, float fade, out vec2 slope)
 	}
 	return o;
 }
+
+// The waves that come in to a shore (World/Water/Surf.cpp SurfAt, line by line): x the height in metres, y the foam. `shore`: the distance from
+// the waterline (> 0 in the water) and how much of a beach it is.
+uniform float uSurf;
+vec2 Surf(vec2 shore, vec2 q)
+{
+	const float kLength = 5.0, kPeriod = 6.5;
+	float d = shore.x, sea = max(d, 0.0), beach = shore.y, t = uTime;
+	if (uSurf <= 0.0 || d > 60.0 || d < -10.0) return vec2(0.0);
+	float along = 0.34 * sin(q.x * 0.11 + 1.3) + 0.28 * sin(q.y * 0.13 + q.x * 0.05) + 0.07 * sin(q.x * 0.47 - q.y * 0.39);
+	float s = 6.0 * log(1.0 + sea / 6.0) / kLength + t / kPeriod + along;
+	float k = floor(s + 0.5), m = (s - k) * kLength * (1.0 + sea / 6.0);
+	float big = (0.68 + 0.32 * sin(k * 2.4)) * (0.82 + 0.18 * sin(q.x * 0.21 + q.y * 0.17 + k * 1.7));
+	float rise = (1.0 - smoothstep(11.0, 42.0, d)) * mix(0.35, 1.0, beach), spent = mix(1.0, 0.28, beach * (1.0 - smoothstep(0.5, 6.0, d)));
+	float steep = (1.0 - smoothstep(5.0, 18.0, d)) * beach;
+	float w = m < 0.0 ? mix(2.6, 0.75, steep) : mix(3.0, 2.1, steep);
+	float height = uSurf * big * rise * spent * (exp(-(m / w) * (m / w)) - 0.18) * smoothstep(-0.5, 1.5, d);
+	float breaks = (1.0 - smoothstep(5.0, 9.5, d)) * beach * smoothstep(0.35, 0.75, big);
+	float roller = (m + 0.25) / 0.75;
+	float foam = breaks * max(exp(-roller * roller), m > 0.0 ? 0.62 * exp(-m / 2.2) : 0.0) * smoothstep(-1.0, 1.0, d);
+	float s0 = t / kPeriod + along, n = floor(s0), since = s0 - n;
+	float last = 0.68 + 0.32 * sin(n * 2.4);
+	float up = last * smoothstep(0.0, 0.2, since) * (1.0 - smoothstep(0.2, 0.95, since));
+	float near = (1.0 - smoothstep(0.0, 4.0, d)) * smoothstep(-9.0, -6.0, d);
+	height += uSurf * near * beach * (0.85 * up - 0.10);
+	foam = max(foam, near * beach * 0.75 * last * smoothstep(0.0, 0.08, since) * (1.0 - smoothstep(0.18, 0.6, since)));
+	foam = max(foam, (1.0 - beach) * 0.8 * (1.0 - smoothstep(0.3, 2.6, d)) * smoothstep(0.0, 0.06, since) * (1.0 - smoothstep(0.1, 0.5, since)));
+	return vec2(height, foam);
+}
 )GLSL";
 
 	// lib/terrain_layers (T115, render.md "Terreno por capas de material"): the material layers of a partition terrain, for the PBR FS of the

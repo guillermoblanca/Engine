@@ -14,4 +14,6 @@ namespace GB::Incremental::Sfx
 	const std::vector<std::string>& Ids();
 	// The clip of `id` (mono, 44.1 kHz, peak <= 0.95); nullptr for an unknown id.
 	std::shared_ptr<const GB::AudioClip> Make(const std::string& id);
+	// The waves on a beach, to be looped: two of them, each a swell, its break and the water drawn back over the sand.
+	std::shared_ptr<const GB::AudioClip> Surf();
 }

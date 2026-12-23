@@ -9,7 +9,7 @@ namespace GB::Incremental
 	void LighthouseView::Init(const LookLamp& lamp, const std::vector<GB::WaterSurface*>& seas)
 	{
 		m_Lamp = lamp;
-		for (GB::WaterSurface* s : seas) if (s) m_Seas.push_back({ s, s->Params.WindSea });
+		for (GB::WaterSurface* s : seas) if (s) m_Seas.push_back({ s, s->Params.WindSea, s->Params.Surf });
 		if (!lamp.Has()) return;
 		GB::ParticleEmitterDesc d;
 		d.Shape = GB::ParticleShape::Point;
@@ -47,7 +47,7 @@ namespace GB::Incremental
 		if (m_Calm != calm)
 		{
 			m_Calm = m_First ? calm : std::clamp(m_Calm + (calm > m_Calm ? dt : -dt) / 8.0f, 0.0f, 1.0f);
-			for (const auto& [sea, wind] : m_Seas) sea->Params.WindSea = wind * (1.0f - 0.72f * m_Calm);
+			for (const auto& [sea, wind, surf] : m_Seas) { sea->Params.WindSea = wind * (1.0f - 0.72f * m_Calm); sea->Params.Surf = surf * (1.0f - 0.6f * m_Calm); }
 		}
 		m_First = false;
 		const glm::vec3 at(m_Lamp.At.x, m_Lamp.Height, m_Lamp.At.y);

@@ -131,6 +131,37 @@ namespace GB::Incremental::Sfx
 		return ids;
 	}
 
+	std::shared_ptr<const GB::AudioClip> Surf()
+	{
+		constexpr float kWave = 6.5f, kLong = 2.0f * kWave, kJoin = 0.8f;   // (SurfAt's period)
+		Rng rng{ 0x6C8E9CF5u };
+		std::vector<float> s = Buffer(kLong + kJoin);
+		LowPass deep(170.0f), body(900.0f), hiss(5200.0f), cut(1500.0f);
+		for (size_t i = 0; i < s.size(); ++i)
+		{
+			const float t = TimeOf(i), n = rng.Next();
+			const bool second = std::fmod(t, kLong) >= kWave;
+			const float a = std::fmod(t, kWave), big = second ? 0.78f : 1.0f, at = second ? 2.35f : 2.0f;
+			// the swell grows, breaks at `at`, and runs back hissing
+			const float swell = a < at ? std::pow(a / at, 3.0f) : std::exp(-(a - at) / 0.9f);
+			const float crash = a < at ? std::exp(-(at - a) / 0.16f) : std::exp(-(a - at) / 0.75f);
+			const float back = a < at ? 0.0f : std::min((a - at) / 0.8f, 1.0f) * std::exp(-(a - at) / 1.5f);
+			const float high = hiss.Step(n), low = cut.Step(n);
+			s[i] = big * (3.2f * swell * deep.Step(n) + 1.5f * crash * body.Step(n) + 0.55f * back * (high - low)) + 0.10f * low;
+		}
+		// the end runs into the start
+		const size_t join = static_cast<size_t>(kJoin * static_cast<float>(kRate)), length = s.size() - join;
+		for (size_t i = 0; i < join; ++i)
+		{
+			const float k = static_cast<float>(i) / static_cast<float>(join);
+			s[i] = s[i] * k + s[length + i] * (1.0f - k);
+		}
+		s.resize(length);
+		auto clip = std::make_shared<GB::AudioClip>(std::move(s), kRate);   // (no fade at its end: it goes on)
+		clip->Normalize(0.8f);
+		return clip;
+	}
+
 	std::shared_ptr<const GB::AudioClip> Make(const std::string& id)
 	{
 		if (id == "hit_wood") return Finish(WoodKnock(0x9E3779B9u), 0.9f);

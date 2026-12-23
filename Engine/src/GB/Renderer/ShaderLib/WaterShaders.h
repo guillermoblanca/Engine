@@ -27,6 +27,7 @@ uniform int uLakeMesh;   // 1: a lake drawn from its mesh (aDepth, aShore are se
 out vec3 vPos;
 out vec4 vRiver;     // rivers: x = along (m), y = across (-1..1), z = speed (m/s), w = opacity; lakes: 0, 0, 0, 1
 out vec2 vFlowDir;   // rivers: the direction of the current (xz)
+out vec4 vShore;     // a grid with a shore (uSurf > 0): the distance to the waterline, how much of a beach, the way out to sea (xz)
 out vec3 vBody;      // lake mesh: x = depth (m), y = distance to the shore (m); rivers: y = waterfall (0..1), z = half-width (m); otherwise 0
 #include "lib/water_waves"
 
@@ -36,7 +37,8 @@ void main()
 	float fade = 1.0 - smoothstep(30.0, 120.0, length(world.xz - uCamPos.xz));
 	vec2 slope;
 	vec3 w = Waves(world.xz, fade, slope);
-	world += vec3(w.x, w.y, w.z);
+	vShore = uSurf > 0.0 ? aTangent : vec4(1000.0, 0.0, 0.0, 0.0);
+	world += vec3(w.x, w.y + Surf(vShore.xy, world.xz).x, w.z);
 	vPos = world;
 	vRiver = uRiver != 0 ? vec4(aUV.y * 4.0, aUV.x, aTangent.z, aNormal.x) : vec4(0.0, 0.0, 0.0, 1.0);
 	vFlowDir = uRiver != 0 ? aTangent.xy : vec2(1.0, 0.0);
@@ -52,6 +54,7 @@ void main()
 in vec3 vPos;
 in vec4 vRiver;
 in vec2 vFlowDir;
+in vec4 vShore;
 in vec3 vBody;
 #include "lib/scene_targets"
 layout(binding = 1) uniform sampler2D uSceneDepth;
@@ -298,6 +301,15 @@ void main()
 	vec2 slope = WaveSlope(q + warp, lost) * mix(0.75 + 0.35 * gust, 0.3, flowing) * (1.0 - 0.85 * min(uWindSea, 1.0));   // (a choppy sea hides its swell)
 	lost *= mix(1.0, 0.1, flowing);
 
+	// the waves coming in to the shore: their slope lies along the way out to sea
+	vec2 surf = vec2(0.0);
+	if (uSurf > 0.0 && vShore.x < 60.0)
+	{
+		surf = Surf(vShore.xy, q);
+		float dh = Surf(vShore.xy + vec2(0.15, 0.0), q).x - Surf(vShore.xy - vec2(0.15, 0.0), q).x;
+		slope += vShore.zw * (dh / 0.3) * Band(3.0);
+	}
+
 	float chop = 0.0;   // the wind sea's height, about -0.5..0.8: its crests let the light through
 	float foamRapids = 0.0, foamBank = 0.0;   // rivers: the white water carried by the current (in the rapids, along the banks)
 	if (flowing < 1.0)
@@ -410,7 +422,8 @@ void main()
 		ringLight = clamp(length(g) * uRippleStrength * 5.0, 0.0, 1.0) * wr;
 	}
 	if (dot(N, V) < 0.0) N = reflect(N, vec3(0, 1, 0)); // keeps the horizon from flipping
-
+)GLSL"   // (in two pieces: MSVC takes 16 KB at most in one)
+R"GLSL(
 	// Toksvig: the slope the pixel could not show widens the highlight instead of glittering.
 	float a2 = uRoughness * uRoughness + lost;
 	float alpha = sqrt(a2);
@@ -471,6 +484,9 @@ void main()
 
 	// (a crest is thin water with the sun behind it: it lights up in the shallow colour)
 	body += uShallow * uSunColor * (0.028 * uWindSea * sunVis * max(chop, 0.0) * smoothstep(0.2, 1.2, vdepth));
+
+	// (and the face of a wave about to break, green with the light through it)
+	body += uShallow * uSunColor * (0.16 * sunVis * max(surf.x, 0.0) * smoothstep(0.1, 0.6, vdepth));
 
 	// Refraction: look through the surface along a bent ray. Only take samples that lie behind the water
 	// (objects in front of the surface must not smear into it); the bend grows with the water depth.
@@ -536,7 +552,7 @@ void main()
 R"GLSL(
 	// Foam. At the shore: a broken, bubbly line where the water is shallow, with bands lapping in toward the land, and
 	// whole stretches without it. On a river: white water in the rapids, and along the banks where the current is fast.
-	float foam = 0.0;
+	float foam = 0.0, froth = 0.0;   // froth: the shade between the lumps of a roller
 	// (the noise is only worth sampling near a shore, on a crest or a ripple; the rest of a lake skips it)
 	float foamy = (1.0 - smoothstep(0.0, uFoamWidth * 1.4, vdepth)) * (1.0 - smoothstep(0.4, 1.5, shoreDist)) * certain
 		+ step(0.8, (vPos.y - uOriginY) / max(uWaveHeight * 2.2, 1e-3)) * (1.0 - flowing) + step(0.015, abs(ripple));
@@ -588,6 +604,18 @@ R"GLSL(
 			lace = clamp(lace * smoothstep(0.02, 0.22, much), 0.0, 0.95);
 		}
 		foam = max(foam, lace * uLace * certain * (1.0 - flowing));
+	}
+	if (surf.y > 0.01)
+	{
+		// the white water of a broken wave: lumps tumbling down its front, torn into rags and threads as it is left behind
+		vec2 w = q + NoiseD(q * 0.9 + vec2(t * 0.12, -t * 0.1)).yz * 0.35;
+		float lumps = Noise(w * 2.7 + vShore.zw * t * 1.3) * 0.55 + Noise(w * 7.0 + vShore.zw * t * 1.9) * 0.3 + Noise(w * 17.0 - t * 0.4) * 0.15;
+		float torn = Noise(q * 0.55 - t * 0.1);   // (the crest does not break everywhere at once)
+		float much = surf.y * mix(0.45, 1.12, smoothstep(0.3, 0.62, torn));
+		float cover = smoothstep(0.95 - 0.85 * much, 1.25 - 0.85 * much, lumps + 0.2);
+		float threads = mix(0.6, max(CausticThread(w / 0.34, t * 0.5, much), CausticThread(w.yx / 0.13 + 7.0, t * 0.6, much)), Band(0.12));
+		foam = max(foam, cover * mix(0.3 + 0.7 * threads, 1.0, smoothstep(0.6, 1.0, much)) * smoothstep(0.0, 0.02, thick));
+		froth = cover * smoothstep(0.35, 0.8, much) * (lumps - 0.5);
 	}
 	if (uFoam > 0.0 && flowing > 0.0)
 	{
@@ -651,6 +679,7 @@ R"GLSL(
 	glint *= 1.0 - fall;
 	vec3 color = mix(transmitted, refl, F) + glint;
 	color += (uSkyHorizon * uEnvIntensity * 0.8 + 0.06) * ringLight * 0.8;   // rings catch the light of the sky
+	foamColor *= 1.0 + clamp(froth * 2.2, -0.45, 0.35);
 	color = mix(color, foamColor, foam);
 	// no hard edge where the water meets the shore; far away the edge is as soft as the depth buffer is coarse
 	float opacity = smoothstep(0.3 * dz, 0.05 + 1.5 * dz, thickSigned);
@@ -662,7 +691,10 @@ R"GLSL(
 	if (uFogDensity > 0.0)
 	{
 		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
-		color = mix(FogTint(normalize(vPos - uCamPos)) * uEnvIntensity, color, exp(-density * density * camDist * camDist));
+		vec3 away = normalize(vPos - uCamPos), haze = FogTint(away);
+		// the sea's edge melts into the sky that stands behind it (a photographed sky has not the haze's one colour all round: it drew a line there)
+		if (uHasEnvMap != 0) haze = mix(haze, SkyColor(normalize(vec3(away.x, 0.0, away.z))), smoothstep(120.0, 700.0, camDist));
+		color = mix(haze * uEnvIntensity, color, exp(-density * density * camDist * camDist));
 	}
 	outColor = vec4(min(color, vec3(64.0)), opacity);
 	outAmbient = vec4(0.0, 0.0, 0.0, opacity);   // no SSAO on the water: it hides the ambient of the bed behind it

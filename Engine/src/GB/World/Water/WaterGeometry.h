@@ -14,6 +14,7 @@ namespace GB
 	{
 		float GridSize = 0.0f;               // lake: meters per side of the flat grid
 		uint32_t GridSubdivisions = 0;       // lake: cells per side
+		std::vector<glm::vec4> Shore;        // lake with a shore's waves (Surf.h): a vertex each, rows from +z to -z: distance, beach, away x, z (empty: none)
 		std::vector<Vertex> RiverVertices;   // river: RiverColumns vertices per row, rows along the flow
 		std::vector<uint32_t> RiverIndices;
 

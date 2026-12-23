@@ -138,7 +138,7 @@ namespace GB
 		return Mesh(vertices, { 0, 1, 2, 0, 2, 3 });
 	}
 
-	Mesh Mesh::CreateGrid(float size, uint32_t subdivisions)
+	Mesh Mesh::CreateGrid(float size, uint32_t subdivisions, const std::vector<glm::vec4>* tangents)
 	{
 		subdivisions = std::max(subdivisions, 1u);
 		const uint32_t stride = subdivisions + 1;
@@ -154,7 +154,7 @@ namespace GB
 			for (uint32_t i = 0; i <= subdivisions; ++i)
 			{
 				const float u = static_cast<float>(i) / static_cast<float>(subdivisions);
-				vertices.push_back({ { (u - 0.5f) * size, 0.0f, (0.5f - v) * size }, { 0, 1, 0 }, { u, v }, { 1, 0, 0, 1 } });
+				vertices.push_back({ { (u - 0.5f) * size, 0.0f, (0.5f - v) * size }, { 0, 1, 0 }, { u, v }, tangents ? (*tangents)[vertices.size()] : glm::vec4(1, 0, 0, 1) });
 			}
 		}
 		for (uint32_t j = 0; j < subdivisions; ++j)

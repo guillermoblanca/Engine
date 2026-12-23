@@ -1,6 +1,7 @@
 // The water module (GB/World/Water), headless: the WaterField that Terrain holds answers like the queries it replaced, the carver digs
 // what the terrain recipe asked for, the surfaces and their geometry need no OpenGL, and the shader's wave constants are
 // generated from the CPU wave set. Nothing here opens a window.
+#include "GB/World/Water/Surf.h"
 #include "GB/Log.h"
 #include "GB/World/Water/WaterCarver.h"
 #include "GB/World/Water/WaterField.h"
@@ -454,6 +455,32 @@ int GBTest_water_module(int, char**)
 		}
 		const GB::GeneratedWorld a = make(3, 5), b = make(3, 5);
 		Check(a.TerrainRef->GetRiver()->Points == b.TerrainRef->GetRiver()->Points && a.TerrainRef->GetHeight(10.0f, -20.0f) == b.TerrainRef->GetHeight(10.0f, -20.0f), "a seed gives the same water every time");
+	}
+	// the waves on a shore (Water/Surf.h): a beach that goes down 1 in 12 to the south, and a cliff at its east end
+	{
+		const auto ground = [](float x, float z) { return x > 60.0f ? (z < 0.0f ? 12.0f : -9.0f) : -z / 12.0f; };
+		const GB::ShoreField shore(ground, 0.0f, { -100.0f, -60.0f }, { 100.0f, 60.0f });
+		const GB::ShoreSample sea = shore.At(0.0f, 20.0f), sand = shore.At(0.0f, -10.0f), cliff = shore.At(85.0f, 3.0f), far = shore.At(0.0f, 160.0f);
+		Check(std::fabs(sea.Distance - 20.0f) < 1.5f && std::fabs(sand.Distance + 10.0f) < 1.5f && far.Distance > 90.0f, "the shore's distance: over 0 at sea, under it on land, and on beyond the map");
+		Check(sea.Beach > 0.8f && cliff.Beach < 0.3f, "a beach is told from a cliff");
+		Check(sea.Away.y > 0.9f, "away points out to sea");
+		float crest = 0.0f, foamIn = 0.0f, foamOut = 0.0f, moves = 0.0f;
+		for (float t = 0.0f; t < 13.0f; t += 0.1f)
+		{
+			for (float z = -6.0f; z < 40.0f; z += 0.5f)
+			{
+				const GB::SurfPoint p = GB::SurfAt(shore.At(0.0f, z), { 0.0f, z }, t, 0.5f);
+				crest = std::max(crest, std::fabs(p.Height));
+				(z < 8.0f ? foamIn : foamOut) = std::max(z < 8.0f ? foamIn : foamOut, z < 8.0f || z > 25.0f ? p.Foam : 0.0f);
+			}
+			moves = std::max(moves, std::fabs(GB::SurfAt(shore.At(0.0f, 4.0f), { 0.0f, 4.0f }, t, 0.5f).Height - GB::SurfAt(shore.At(0.0f, 4.0f), { 0.0f, 4.0f }, 0.0f, 0.5f).Height));
+			const GB::SurfPoint open = GB::SurfAt(shore.At(0.0f, 160.0f), { 0.0f, 160.0f }, t, 0.5f);
+			Check(std::fabs(open.Height) < 0.02f && open.Foam < 0.02f, "far out there are none");
+		}
+		Check(crest > 0.2f && crest < 0.9f && moves > 0.1f, "they rise to about their height and move");
+		Check(foamIn > 0.5f && foamOut < 0.1f, "they break by the shore, not out at sea");
+		const GB::SurfPoint none = GB::SurfAt(shore.At(0.0f, 4.0f), { 0.0f, 4.0f }, 2.0f, 0.0f);
+		Check(none.Height == 0.0f, "a height of 0 is the sea of before");
 	}
 	if (failures == 0) std::printf("water_module_test: OK\n");
 	return failures;

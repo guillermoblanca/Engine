@@ -1,5 +1,5 @@
 {
- "_doc": "--look=real: the cove as a near-photographic Mediterranean evening (Look.h). Needs the pack assets/realistic (Incremental/tools/realistic/README.md). scatter and decor are for the eye alone; of them only the models in solids stand in the way, and none may be on a path. clear: the floors where no grass grows. The rules' box keeps them round the cove, the sample zone.",
+ "_doc": "The game's look: the island as a near-photographic Mediterranean evening (Look.h). Needs the pack assets/realistic (Incremental/tools/realistic/README.md). scatter and decor are for the eye alone; of them only the models in solids stand in the way, and none may be on a path. clear: the floors where no grass grows. The rules' box keeps them round the cove, the sample zone.",
  "pack": "realistic",
  "visuals": "visuals_real.json",
  "models": "realistic/models",
@@ -37,7 +37,7 @@
   "clarity": 1.5,
   "foam": 0.6,
   "foamWidth": 0.3,
-  "waves": 0.45,
+  "waves": 0.6, "surf": 0.42,
   "windSea": 1.0,
   "lace": 0.9
  },
@@ -141,6 +141,11 @@
   "real_boulder": {"model": "real_boulder_far", "from": 14},
   "real_pine_big": {"model": "real_pine_big_far", "from": 38}
  },
+ "decks": [
+  {"box": [2.95, -5.75, 5.05, 3.0], "over": [4, 3], "height": [0.80, 0.80]},
+  {"box": [5.0, -5.75, 9.0, -2.95], "over": [4, 3], "height": [0.80, 0.80]},
+  {"box": [3.25, 3.0, 4.75, 5.3], "over": [4, 3], "height": [0.80, 0.06]}
+ ],
  "solids": {
   "real_spyglass": [[0, 0, 0.6, 0, 1.0]],
   "real_faro_stores": [[-0.44, 0.0, 1.2, 0.6, 0.9], [0.55, 0.1, 0.5, 0.4, 0.4]],
@@ -519,7 +524,8 @@
   {"model": "real_boulder", "where": "stream", "per100": 12, "scale": [0.2, 0.42], "box": [-41, 133, -22, 139], "sink": 0.1, "reach": 70}
  ],
  "decor": [
-  {"model": "real_llaut", "x": -12.5, "y": -8.5, "yaw": 62, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.05, "period": 4.3, "lean": 3.2, "phase": 0}},
+  {"model": "real_llaut", "x": 6.4, "y": -7.35, "yaw": 90, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.03, "period": 4.3, "lean": 2.0, "phase": 0}},
+  {"model": "real_gangway", "x": 4.0, "y": 3.0, "yaw": 0, "scale": 1},
   {"model": "real_buoy_0", "x": 7.5, "y": -10, "yaw": 0, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.6, "lean": 13, "phase": 0.0}},
   {"model": "real_buoy_1", "x": 9.6, "y": -11.4, "yaw": 40, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.73, "lean": 13, "phase": 0.17}},
   {"model": "real_buoy_0", "x": 12.2, "y": -12.2, "yaw": 80, "lift": 0, "atSea": true, "motion": {"type": "bob", "amplitude": 0.06, "period": 2.8600000000000003, "lean": 13, "phase": 0.34}},

@@ -118,9 +118,8 @@
 
 ## Aspecto realista del juego incremental
 
-- `Incremental --look=real` (2026-12-22): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
-  `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/`, versionado desde el 2026-12-23 por orden del usuario (excepción a «no versionar binarios»; sin su `.cache`): lo rehace `python Incremental/tools/realistic/build_pack.py`; subir solo los ficheros que cambian y solo al acabar una zona, que cada versión se queda en el historial. Sin
-  `--look` nada cambia. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
+- Es el aspecto del juego, no una opción (2026-12-23, orden del usuario; ya no hay `--look`; sin el paquete se juega con las formas simples): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
+  `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/`, versionado desde el 2026-12-23 por orden del usuario (excepción a «no versionar binarios»; sin su `.cache`): lo rehace `python Incremental/tools/realistic/build_pack.py`; subir solo los ficheros que cambian y solo al acabar una zona, que cada versión se queda en el historial. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
   `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). `WaterParams::WindSea`/`Lace` (0 = el agua de siempre). Riscos en bancales
   (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Las piezas a mano
   de `decor` solo estorban si su modelo está en `solids` (cajas y círculos; el test comprueba que ninguna pisa un camino) y `clear` quita la hierba
@@ -142,7 +141,9 @@
   test `incremental_story`): cada momento una vez, una frase como mucho, y nunca da recursos ni cambia el juego. El faro (`tools/realistic/faro.py`,
   `lamp`, `Incremental/src/LighthouseView.*`): la elección final (`choice` de `story.json`: encenderlo o dejar la isla en paz) sale cuando no queda nada que comprar; aún no hay prestigio, y cuando
   lo haya debe esperar a él. El mirador y el faro se abren con la mina (`gates`). Lo que vive y se mueve (`tools/realistic/fauna.py`, clave `life`, `Incremental/src/LifeView.*`): gaviotas,
-  peces, delfines, mariposas, lagartijas, barcas y partículas, solo para mirar; `motion` en `decor` (`bob` = flota). Falta: medir FPS
+  peces, delfines, mariposas, lagartijas, barcas y partículas, solo para mirar; `motion` en `decor` (`bob` = flota). Olas (`sea.surf`, `GB/World/Water/Surf.h`: `SurfAt` tiene copia en `lib/water_waves`, se cambian las dos),
+  llegada en barca de una partida nueva (`arrival` de `story.json`, `Incremental/src/Arrival.*`, `--intro=<s>`, test `incremental_arrival`; `decks` = suelo del muelle), HUD
+  holográfico en 3D (`HoloPlane.h`, `HoloUi.*`: todo panel nuevo va entre `m_Holo.Begin` y `End`, colores `Holo::`; `F` mira alrededor) guante (`tools/realistic/hands.py`) y muelle (`dock.py`, con las medidas de `inc_dock_long`). `m_Scene.Env.Time` mueve mar, cascada y viento. Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).
 
 ## Pendiente

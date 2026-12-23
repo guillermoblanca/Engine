@@ -1,6 +1,6 @@
 # El paquete del aspecto realista
 
-`build_pack.py` hace `assets/realistic/` (unos 220 MB, versionado sin su `.cache`), que usa `Incremental --look=real`.
+`build_pack.py` hace `assets/realistic/` (unos 220 MB, versionado sin su `.cache`), que usa `Incremental` (es el aspecto del juego, no una opción).
 
 ```bash
 pip install numpy pillow          # y bpy, solo para las rocas escaneadas
@@ -24,6 +24,8 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `bosque.py` | El bosque grande: encina vieja, pinos caídos (con su cepellón de raíces, y otro hueco y partido), pino seco, piedras con musgo, setas, ramas caídas y helechos; el campamento de leñadores (sierra a dos manos en su corte, carro de rodales, cargadero de troncos, toldo, lumbre, leña cortada, carbonera, banco), el manantial, la boca y el canal del agua de los troncos, el cargador pequeño y los peldaños del paso. `mossed` pone el musgo sobre cualquier pieza: la misma piel, hacia fuera donde lo hay y hacia dentro donde no; `skin` orienta sola una lámina |
 | `faro.py` | El último mirador (losas, pretil, asiento, catalejo) y el pie del faro (enlosado, bidones, cabo, ancla) y su lente, apagada y encendida |
 | `fauna.py` | Lo que vive y se mueve: gaviota (posada y en piezas para volar), delfín, lubina, mariposas, lagartija, llaüt (fondeado y con vela), boyas, tendedero con su ropa y farol colgante; y las hojas de dibujos de las partículas (`bits.png`, `spray.png`). La lubina es el pez de muestra BarramundiFish de Khronos (CC0 1.0), cortado en cuerpo y cola; lo demás está hecho aquí |
+| `hands.py` | El guante del jugador, cerrado sobre el mango |
+| `dock.py` | El muelle de la cala, con las medidas del juego |
 | `pueblo.py` | El pueblo en ruinas: muros de mampostería con el encalado caído, casas, casa alta con glicinia, fragua, fuente seca, enlosado, bancos, farol, cántaros, autómatas viejos, cuervos (posado y en tres piezas para volar), el faro, las piedras con marcas de cuenta y el derrumbe del paso del bosque. Las pinturas de `murals/` son del usuario; de ellas salen `mural_0..3.png`. |
 
 - Todo lo de fuera es CC0 (polyhaven.com/license): se puede usar y repartir sin atribución.

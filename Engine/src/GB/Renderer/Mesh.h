@@ -33,7 +33,7 @@ namespace GB
 		static Mesh CreateSphere(float radius = 0.5f, uint32_t segments = 64, uint32_t rings = 32);
 		static Mesh CreatePlane(float size = 1.0f, float uvScale = 1.0f);
 		// Plane in XZ (normal +Y) with (subdivisions+1)^2 vertices, UV 0..1; for displacement mapping.
-		static Mesh CreateGrid(float size, uint32_t subdivisions);
+		static Mesh CreateGrid(float size, uint32_t subdivisions, const std::vector<glm::vec4>* tangents = nullptr);
 		static Mesh CreateCube(float size = 1.0f);
 
 	private:

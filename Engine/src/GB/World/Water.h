@@ -1,6 +1,7 @@
 #pragma once
 #include "GB/World/Water/WaterGeometry.h"
 #include "GB/World/RiverData.h"
+#include "GB/World/Water/Surf.h"
 #include <glm/glm.hpp>
 #include <memory>
 #include <vector>
@@ -24,6 +25,7 @@ namespace GB
 		float Caustics = 1.0f;         // the sun's caustics on the bed seen through shallow water (0 = off)
 		float WindSea = 0.0f;          // short steep waves of 2-7 m over the swell, in the shading only (0 = off)
 		float Lace = 0.0f;             // the foam a broken wave leaves: nets of white lines over the shallows, thinning out with the depth (0 = off)
+		float Surf = 0.0f;             // metres of the waves that come in, break and run up the shore (0 = none); needs a surface with a ShoreField
 		float Strands = 0.0f;          // a waterfall in ropes and threads with the rock showing between them (0 = one white sheet)
 	};
 
@@ -36,6 +38,8 @@ namespace GB
 	public:
 		// A flat grid (a lake, see Radius).
 		explicit WaterSurface(float size = 64.0f, uint32_t subdivisions = 192);
+		// A flat grid round a shore: its waves come in to it (Surf.h, WaterParams::Surf). `centre` is the Position's x, z.
+		WaterSurface(float size, uint32_t subdivisions, const ShoreField& shore, glm::vec2 centre);
 		// A ribbon of flowing water along a river (see MakeRiverGeometry for how it is resampled).
 		explicit WaterSurface(const RiverData& river, float widthScale = 1.5f);
 		static constexpr int RiverColumns = kRiverColumns;
@@ -56,6 +60,8 @@ namespace GB
 		float GetSize() const { return m_Geometry->GridSize; }
 		// The geometry the renderer uploads. Shared and immutable: a renderer may key its GPU mesh on it and notice when it is gone.
 		const std::shared_ptr<const WaterGeometry>& Geometry() const { return m_Geometry; }
+
+		bool HasShore() const { return !m_Geometry->Shore.empty(); }
 
 		// Vertical displacement of the waves at a world xz and time (same waves as the shader).
 		float HeightAt(float x, float z, float time) const;

@@ -23,6 +23,7 @@
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 //        [--nohud] (everything but the HUD: the overhead captures of the map)
+//        [--intro=seconds] (the arrival by sea at that moment: captures; a new game starts with it)
 //        [--new] (a new game: the saved one is not read, and the next save replaces it)
 //        [--save=file.json] (another save file; the default is %APPDATA%/GB/incremental/save.json, Save.h. The captures (--hidden, --state,
 //        --element, --cam, --blockout, --nohud, --stress) neither read nor write a game unless --save is given; --state never)
@@ -39,6 +40,8 @@
 #include "Colliders.h"
 #include "Game.h"
 #include "ImGuiLayer.h"
+#include "Arrival.h"
+#include "HoloUi.h"
 #include "IncrementalData.h"
 #include "IslandGrass.h"
 #include "IslandShape.h"
@@ -139,6 +142,8 @@ namespace
 		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
+		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
+		float Radius = 0.5f;
 	};
 
 	// A chip flying off a strike.
@@ -253,7 +258,7 @@ public:
 			m_Content.Ages.size(), m_Content.Machines.size(), m_Content.Stations.size(), m_Content.Econ.Goals.size());
 
 		// renderer
-		ReadLook(dir, options.GetValue("look"));
+		ReadLook(dir, "real");
 		const std::string quality = options.GetValue("quality", "medium");
 		// (a look's shadows reach farther: the bigger map keeps their texel)
 		const uint32_t msaa = quality == "low" ? 2u : 4u, shadows = quality == "high" || (m_HasLook && quality != "low") ? 4096u : quality == "low" ? 1024u : 2048u;
@@ -293,6 +298,8 @@ public:
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		OpenSave(options);
+		if (const std::string age = options.GetValue("focus"); !age.empty()) { LookRound(); m_FocusAt -= static_cast<float>(std::atof(age.c_str())); }   // (captures of F: so many seconds after)
+		if (const std::string at = options.GetValue("intro"); !at.empty()) { StartArrival(); if (m_ArrivalClock >= 0.0f) { m_ArrivalClock = std::max(static_cast<float>(std::atof(at.c_str())), 0.0f); m_FixedCamera = false; SteerArrival(); } }
 		ApplyControllerSettings();
 		if (!m_Settings.GrassQuality.empty() && options.GetValue("grass").empty()) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));   // the remembered grass
 		ResetTracking();
@@ -330,6 +337,21 @@ public:
 					water.MinDistance = 2.0f;
 					water.MaxDistance = 16.0f;
 					for (size_t i = 12; i < river->Points.size(); i += 14) { water.Position = river->Points[i]; m_Audio->Play("river", water); }
+				}
+				if (m_Sea && m_Sea->HasShore() && m_HasLook)   // the waves on the beaches, each stretch a little out of step with the next
+				{
+					const auto surf = Sfx::Surf();
+					GB::PlayParams wave = ambient;
+					wave.Spatial = true;
+					wave.Volume = 0.55f;
+					wave.MinDistance = 5.0f;
+					wave.MaxDistance = 60.0f;
+					for (const glm::vec2 at : m_Beaches)
+					{
+						wave.Position = { at.x, 0.3f, at.y };
+						wave.Pitch = 0.92f + 0.16f * std::fabs(std::sin(7.3f * at.x));
+						m_Audio->Mixer().Play(surf, wave, "surf");
+					}
 				}
 				for (const std::string& id : Sfx::Ids()) m_Sfx[id] = Sfx::Make(id);
 				if (!m_SettingsPath.empty()) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);   // the remembered volume
@@ -413,6 +435,7 @@ protected:
 			m_GWasDown = g;
 			return;
 		}
+		if (m_ArrivalClock >= 0.0f) { UpdateArrival(input, dt); return; }
 		const bool tab = input.IsKeyDown(Key::Tab);
 		if (tab && !m_TabWasDown && m_Solo.empty())
 		{
@@ -463,6 +486,9 @@ protected:
 			UpdateStrikes(input, dt);
 			UpdateSlots(input);
 			if (e && !m_EWasDown) Use();
+			const bool f = input.IsKeyDown(Key::F);
+			if (f && !m_FWasDown) LookRound();
+			m_FWasDown = f;
 			// Q: eat a crop (hands.json garden); R: the crop a bed looked at sows next
 			const bool q = input.IsKeyDown(Key::Q), r = input.IsKeyDown(Key::R);
 			if (q && !m_QWasDown) EatNow();
@@ -527,7 +553,8 @@ protected:
 			DrawInterface(w, h);
 			return;
 		}
-		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_Player.GetPosition();
+		m_Scene.Env.Time = m_Time;   // the sea, the falls, the wind in the grass
+		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_ArrivalClock >= 0.0f ? camera.Position + 0.7f * m_Scene.Env.ShadowRadius * glm::vec3(m_ArrivalBoat[2]) : m_Player.GetPosition();
 		// the grass parts round the player's feet (Scene::GrassPush)
 		m_Scene.Pushers.clear();
 		if (!m_FixedCamera) m_Scene.Pushers.push_back({ m_Player.GetPosition().x, m_Player.GetPosition().z, 0.9f, 1.0f });
@@ -548,9 +575,11 @@ protected:
 	void DrawInterface(uint32_t w, uint32_t h)
 	{
 		m_ImGui->BeginFrame(1.0f / 60.0f, w, h);
+		HoloFrame(static_cast<float>(w), static_cast<float>(h));
 		if (m_Solo.empty() && !m_Blockout && !m_NoHud)   // (the validation captures show the element alone; the blockout the ground alone)
 		{
-			DrawHud(static_cast<float>(w), static_cast<float>(h));
+			if (m_ArrivalClock >= 0.0f) DrawArrival(static_cast<float>(w), static_cast<float>(h));
+			if (m_ArrivalClock < 0.0f || m_Paused) DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
 			if (m_Paused) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
@@ -580,16 +609,17 @@ private:
 		return config;
 	}
 
-	// --look=<name>: another look over the same game (Look.h). Whatever is missing or wrong is said, and the game keeps its own.
+	// The game's look (Look.h): look_real.json with the pack assets/realistic. Without the pack the island is still played, with the plain shapes it was
+	// blocked out with.
 	void ReadLook(const std::string& dir, const std::string& name)
 	{
 		if (name.empty()) return;
 		Look look;
-		if (const std::string error = LoadLook(dir, name, look); !error.empty()) { GB_CLIENT_ERROR("Incremental: --look: {}", error); return; }
+		if (const std::string error = LoadLook(dir, name, look); !error.empty()) { GB_CLIENT_ERROR("Incremental: the look does not load: {}", error); return; }
 		const std::string assets = std::string(GB_ASSET_DIR) + "/";
 		if (!look.Pack.empty() && !std::filesystem::exists(assets + look.Pack))
 		{
-			GB_CLIENT_ERROR("Incremental: --look={} needs the pack assets/{} (Incremental/tools/realistic/README.md): the game keeps its own look", name, look.Pack);
+			GB_CLIENT_ERROR("Incremental: the look needs the pack assets/{} (Incremental/tools/realistic/README.md): the island is drawn with its plain shapes", look.Pack);
 			return;
 		}
 		static const std::map<std::string, GB::SurfaceLayerKind> kinds{ { "sand", GB::SurfaceLayerKind::Sand }, { "rock", GB::SurfaceLayerKind::Rock },
@@ -607,13 +637,16 @@ private:
 			p.BrokenTiles = l.BrokenTiles;
 			layers.push_back(std::move(p));
 		}
-		if (!GB::TerrainLayerTextures::SetPhotoLayers(std::move(layers))) { GB_CLIENT_ERROR("Incremental: --look={}: the ground's pictures are missing or not 1024 x 1024", name); return; }
+		if (!GB::TerrainLayerTextures::SetPhotoLayers(std::move(layers))) { GB_CLIENT_ERROR("Incremental: the look's pictures of the ground are missing or not 1024 x 1024"); return; }
 		m_Look = std::move(look);
 		m_HasLook = true;
 		m_LookSet = GB::TerrainLayerTextures::LookSet::Photo;
 		ApplyLookGround(m_Look, m_Content);
 		if (!m_Look.Story.empty())
+		{
 			if (const std::string error = m_Story.Load(dir + "/" + m_Look.Story); !error.empty()) GB_CLIENT_ERROR("Incremental: {}", error);
+			else if (const std::string wrong = m_Arrival.Read(dir + "/" + m_Look.Story); !wrong.empty()) GB_CLIENT_ERROR("Incremental: {}", wrong);
+		}
 	}
 
 	// The look's visuals over the game's, and its models in the place of those with the same name.
@@ -733,13 +766,25 @@ private:
 			look.Sea.WaveHeight *= m_Look.SeaWaves;
 			look.Sea.WindSea = m_Look.SeaWindSea;
 			look.Sea.Lace = m_Look.SeaLace;
+			look.Sea.Surf = m_Look.SeaSurf;
 		}
 		// the sea near the island on a fine grid (its waves move the vertices up to 120 m from the camera, which never leaves the map), the
 		// horizon's coarse one from there on
 		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
 		const float margin = 125.0f;
 		const glm::vec2 middle = 0.5f * (hm.GetMin() + hm.GetMax());
-		m_Sea = std::make_unique<GB::WaterSurface>(hm.GetMax().x - hm.GetMin().x + 2.0f * margin, 400u);
+		const float seaSize = hm.GetMax().x - hm.GetMin().x + 2.0f * margin;
+		if (look.Sea.Surf > 0.0f)   // (its waves come in to the shore: a finer grid, that knows how far the shore is)
+		{
+			const GB::ShoreField shore([this](float x, float z) { return m_Ground.TerrainPtr->GetHeight(x, z); }, desc.SeaLevel, hm.GetMin(), hm.GetMax());
+			m_Sea = std::make_unique<GB::WaterSurface>(seaSize, 720u, shore, middle);
+			for (float z = hm.GetMin().y; z < hm.GetMax().y; z += 2.0f)   // where the waves are heard: a place every 18 m of beach
+				for (float x = hm.GetMin().x; x < hm.GetMax().x; x += 2.0f)
+					if (const GB::ShoreSample at = shore.At(x, z); std::fabs(at.Distance) < 1.5f && at.Beach > 0.5f && m_Beaches.size() < 16 &&
+						std::none_of(m_Beaches.begin(), m_Beaches.end(), [&](glm::vec2 b) { return glm::length(b - glm::vec2(x, z)) < 18.0f; })) m_Beaches.push_back({ x, z });
+		}
+		else
+			m_Sea = std::make_unique<GB::WaterSurface>(seaSize, 400u);
 		m_Sea->Position = { middle.x, desc.SeaLevel, middle.y };
 		m_Sea->Params = look.Sea;
 		m_Scene.Water.push_back(m_Sea.get());
@@ -1528,12 +1573,23 @@ private:
 
 	// ---- the scene every frame: the static objects, then the moving parts, the loop's things, the chips and the hand
 
+	// A hull on the sea's waves: lifted and pitched with the water under it (`half`: half its length, along its z). On land, as it is.
+	glm::mat4 Afloat(const glm::mat4& at, float half) const
+	{
+		const glm::vec3 p(at[3]), along = glm::normalize(glm::vec3(at[2].x, 0.0f, at[2].z)) * half;
+		if (!m_Sea || InMine() || GroundAt({ p.x, p.z }) > m_Sea->Position.y + 0.1f) return at;
+		const float bow = m_Sea->HeightAt(p.x + along.x, p.z + along.z, m_Time), stern = m_Sea->HeightAt(p.x - along.x, p.z - along.z, m_Time), mid = m_Sea->HeightAt(p.x, p.z, m_Time);
+		glm::mat4 out = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.25f * (bow + stern) + 0.5f * mid, 0.0f)) * at;
+		return glm::rotate(out, -0.7f * std::atan((bow - stern) / (2.0f * half)), glm::vec3(1.0f, 0.0f, 0.0f));
+	}
+
 	void AddElement(const Element& e, const glm::mat4& world, float fill, bool running)
 	{
 		for (const ElementPart& part : e.Parts)
 		{
 			glm::mat4 at = PartMatrix(world, part);
 			if (!part.Move.Type.empty()) at = at * MotionMatrix(part.Move, m_Time, running);
+			if (part.Model == "inc_boat") at = Afloat(at, 2.0f);
 			m_VisualCache->AddModel(part.Model, fill >= 0.0f ? fill : part.Fill, VariantAt(at), at, *m_Draw);
 		}
 	}
@@ -2000,9 +2056,11 @@ private:
 		m_Scene.Objects.resize(m_StaticObjects);
 		if (m_Blockout) return;
 		for (const MovingPart& m : m_Moving)
-			m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
+			if (m_ArrivalClock < 0.0f || m.Model != "real_llaut")   // (it is the boat one arrives in: moored once it has come)
+				m_VisualCache->AddModel(m.Model, m.Fill, 0, m.Move.Type == "bob" ? Afloat(m.Base * MotionMatrix(m.Move, m_Time, m.Running), 2.4f) : m.Base * MotionMatrix(m.Move, m_Time, m.Running), m_Scene);
 		if (!m_Solo.empty()) return;
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
+		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
 		if (m_HasLook) { DrawStoryProps(m_Scene, false); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
@@ -2138,6 +2196,8 @@ private:
 			}
 		}
 
+		AddGoalGhost();
+
 		for (const Pile& p : m_Piles)
 		{
 			if (p.Sale)
@@ -2152,7 +2212,35 @@ private:
 		}
 
 		AddChips();
-		if (!m_FixedCamera) AddHand();
+		if (!m_FixedCamera && m_ArrivalClock < 0.0f) AddHand();
+	}
+
+	// The goal's work as it will stand, a building of light over its stakes.
+	void AddGoalGhost()
+	{
+		const Meta meta = m_Game.CurrentMeta();
+		if (m_ArrivalClock >= 0.0f || m_NoHud || meta.What != Meta::Kind::Site) return;
+		const SiteInstance& s = m_Game.Sites[static_cast<size_t>(meta.Index)];
+		if (s.Built || !s.Target->Replaces.empty() || s.Target->Placed || (!s.Target->Follows.empty() && !m_Game.Built(s.Target->Follows))) return;
+		const glm::vec3 base(s.At.x, GroundAt(s.At) + 0.02f, s.At.y);
+		if (glm::length(base - EyePosition()) > 60.0f) return;
+		const size_t from = m_Scene.Objects.size();
+		AddElement(*s.Def, ElementMatrix(base, s.Yaw, 1.002f), -1.0f, false);
+		for (size_t i = from; i < m_Scene.Objects.size(); ++i)
+		{
+			GB::RenderObject& o = m_Scene.Objects[i];
+			GB::Material light;
+			light.Albedo = { 0.10f, 0.42f, 0.50f };
+			light.Emissive = glm::vec3(0.05f, 0.34f, 0.42f) * (1.0f + 0.12f * std::sin(3.1f * m_Time) + 0.06f * std::sin(17.0f * m_Time));
+			light.Roughness = 0.25f;
+			light.NormalMap = o.Mat.NormalMap;
+			light.UVScale = o.Mat.UVScale;
+			light.Alpha = GB::AlphaMode::Blend;
+			light.Opacity = 0.26f;
+			o.Mat = light;
+			o.CastsShadow = false;
+			o.Instanced = false;
+		}
 	}
 
 	void AddChips()
@@ -2237,6 +2325,7 @@ private:
 	void BuildPlayer(const std::string& at)
 	{
 		m_World = GB::MakeTerrainCharacterWorld(*m_Ground.TerrainPtr);
+		if (m_HasLook && m_Solo.empty()) AddDecks(m_Look, m_World);
 		if (m_Solo.empty()) CloseCliffCoasts(m_World, m_Content.Island);   // the sea is the edge where the coast is a cliff (Colliders.h)
 		for (const PlacedElement& p : m_Placed)
 			if (p.Def->Obstacle > 0.0f) m_World.Obstacles.push_back({ { p.Position.x, p.Position.z }, p.Def->Obstacle * p.Scale });
@@ -2382,6 +2471,106 @@ private:
 		m_StoryAge = 0.0f;
 	}
 
+	// ---- the arrival (Arrival.h): how a new game starts
+	void StartArrival()
+	{
+		if (m_Arrival.Empty() || !m_HasLook || !m_Solo.empty() || m_Blockout) return;
+		m_ArrivalClock = 0.0f;
+		m_ArrivalLooked = false;
+		m_ArrivalYaw = m_Arrival.At(0.0f).Yaw;
+		m_Yaw = m_ArrivalYaw + kPi;
+		m_Pitch = -0.02f;
+		SteerArrival();
+	}
+
+	// The boat on the waves at the clock's moment, and the eyes on its thwart: they turn with it.
+	void SteerArrival()
+	{
+		const Arrival::Pose pose = m_Arrival.At(m_ArrivalClock);
+		m_Yaw += std::remainder(pose.Yaw - m_ArrivalYaw, 2.0f * kPi);
+		m_ArrivalYaw = pose.Yaw;
+		if (!m_ArrivalLooked)
+		{
+			// toward the house, as far as one turns on a thwart
+			const glm::vec2 to = PlanToWorld(m_Arrival.Look) - pose.At;
+			m_Yaw = pose.Yaw + kPi + std::clamp(std::remainder(std::atan2(to.x, to.y) - pose.Yaw, 2.0f * kPi), -1.5f, 1.5f) * std::clamp(0.35f + m_ArrivalClock / 30.0f, 0.0f, 1.0f);
+		}
+		const float wind = std::clamp(pose.Speed / 3.0f, 0.0f, 1.0f), t = m_ArrivalClock;
+		glm::mat4 boat = ElementMatrix({ pose.At.x, 0.0f, pose.At.y }, glm::degrees(pose.Yaw), 1.0f);
+		boat = Afloat(boat, 2.6f);
+		boat = glm::rotate(boat, 0.022f * std::sin(1.15f * t) - 0.012f * wind, glm::vec3(1.0f, 0.0f, 0.0f));
+		m_ArrivalBoat = glm::rotate(boat, 0.075f * wind + 0.03f * std::sin(0.83f * t), glm::vec3(0.0f, 0.0f, 1.0f));
+		m_ArrivalEye = glm::vec3(m_ArrivalBoat * glm::vec4(m_Arrival.Seat, 1.0f));
+	}
+
+	void UpdateArrival(const GB::IInputSource& input, float dt)
+	{
+		if (m_CursorCaptured)
+		{
+			const auto [dx, dy] = input.GetMouseDelta();
+			if (std::fabs(dx) + std::fabs(dy) > 2.0 && m_ArrivalClock > 0.3f) m_ArrivalLooked = true;
+			m_Yaw -= static_cast<float>(dx) * m_MouseSensitivity;
+			m_Pitch = std::clamp(m_Pitch - static_cast<float>(dy) * m_MouseSensitivity, -1.45f, 1.45f);
+		}
+		if (m_Audio && m_HullVoice == 0)   // the water along the hull
+		{
+			GB::PlayParams hull;
+			hull.BusId = GB::Bus::Ambient;
+			hull.Loop = true;
+			hull.Volume = 0.22f;
+			hull.Pitch = 0.8f;
+			hull.FadeIn = 2.0f;
+			m_HullVoice = m_Audio->Play("river", hull);
+		}
+		m_ArrivalClock += dt;
+		// skipped with Space: straight to the black at its end
+		if (input.IsKeyDown(GB::Key::Space) && m_ArrivalClock > 1.0f) m_ArrivalClock = std::max(m_ArrivalClock, m_Arrival.Seconds - Arrival::kFade);
+		SteerArrival();
+		UpdateEffects(dt);
+		if (m_ArrivalClock >= m_Arrival.Seconds) Land();
+	}
+
+	void Land()
+	{
+		m_ArrivalClock = -1.0f;
+		if (m_Audio && m_HullVoice != 0) m_Audio->Mixer().Stop(m_HullVoice, 1.5f);
+		m_HullVoice = 0;
+		m_Yaw = glm::radians(m_Arrival.LandYaw);
+		m_Pitch = glm::radians(-2.0f);
+		UpdateObstacles();
+		const glm::vec2 at = PlanToWorld(m_Arrival.Land);
+		m_Player.SetPosition(m_World, at.x, at.y, m_Yaw);
+		m_Game.Told.insert(m_Arrival.Beat);
+		m_LandedAt = m_Time;
+		m_StoryLine = m_Lang.Text(m_Arrival.Landed);
+		m_StoryAge = -1.2f;
+		m_Holo.Boot(m_HoloTime + 2.4f);   // the lens they left there: the holograms open for the first time
+		SaveNow();
+	}
+
+	// The black it opens and ends with, its lines and the title: nothing else is on the screen.
+	void DrawArrival(float w, float h)
+	{
+		const float s = m_UiScale, t = m_ArrivalClock;
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		if (const float black = m_Arrival.Black(t); black > 0.0f) dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(0, 0, 0, static_cast<int>(255.0f * black)));
+		const auto words = [&](const std::string& text, float size, float y, float alpha, ImU32 colour)
+		{
+			ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
+			const ImVec2 sz = font->CalcTextSizeA(size, 0.8f * w, 0.8f * w, text.c_str());
+			const ImVec2 at(0.5f * (w - sz.x), y - 0.5f * sz.y);
+			for (const ImVec2 o : { ImVec2(1.5f, 1.5f), ImVec2(-1.0f, 1.0f), ImVec2(0.0f, 2.5f) })
+				dl->AddText(font, size, { at.x + o.x * s, at.y + o.y * s }, Rgba(8, 10, 16, static_cast<int>(150.0f * alpha)), text.c_str(), nullptr, 0.8f * w);
+			dl->AddText(font, size, at, Holo::Fade(colour, alpha), text.c_str(), nullptr, 0.8f * w);
+		};
+		const float big = m_FontBig ? m_FontBig->FontSize : ImGui::GetFontSize();
+		float strength = 0.0f;
+		if (const std::string* line = m_Arrival.Line(t, strength)) words(m_Lang.Text(*line), 0.86f * big, 0.78f * h, strength, Rgba(236, 230, 216, 245));
+		if (const float age = t - m_Arrival.TitleAt; age > 0.0f && age < m_Arrival.TitleFor && !m_Arrival.Title.empty())
+			words(m_Arrival.Title, 1.9f * big, 0.24f * h, std::clamp(std::min(age / 1.2f, (m_Arrival.TitleFor - age) / 1.4f), 0.0f, 1.0f), Rgba(250, 244, 230));
+		if (t > 2.0f && t < 9.0f && m_Arrival.Black(t) < 0.5f) words(m_Lang.Text("Space: skip"), 0.5f * big, h - 22.0f * s, 0.6f, Holo::Dim);
+	}
+
 	void ChooseEnd(int option)
 	{
 		const StoryChoice::Option* taken = m_Story.Choose(m_Game, option);
@@ -2408,7 +2597,9 @@ private:
 	void DrawStoryLine(float w, float h) const
 	{
 		constexpr float kLife = 6.5f;
-		if (m_StoryLine.empty() || m_StoryAge >= kLife) return;
+		if (const float since = m_Time - m_LandedAt; since < 1.6f)   // (the black the arrival ended with opens)
+			ImGui::GetForegroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(0, 0, 0, static_cast<int>(255.0f * std::clamp(1.0f - since / 1.6f, 0.0f, 1.0f))));
+		if (m_StoryLine.empty() || m_StoryAge >= kLife || m_ArrivalClock >= 0.0f || m_StoryAge < 0.0f) return;
 		const float s = m_UiScale, alpha = std::clamp(std::min(m_StoryAge / 0.8f, (kLife - m_StoryAge) / 1.4f), 0.0f, 1.0f);
 		ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
 		const float size = font->FontSize * 0.86f;
@@ -2519,7 +2710,7 @@ private:
 
 	glm::vec3 EyePosition() const
 	{
-		return m_FixedCamera ? m_FixedPos : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f), 0.0f);
+		return m_FixedCamera ? m_FixedPos : m_ArrivalClock >= 0.0f ? m_ArrivalEye : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f), 0.0f);
 	}
 
 	GB::Camera BuildCamera() const
@@ -2557,7 +2748,7 @@ private:
 			const float off = glm::length(to - dir * along);
 			if (off > std::max(radius, 0.5f) + 0.25f || along >= best) return;
 			best = along;
-			m_Target = { kind, index, eye + dir * std::max(0.2f, along - radius * 0.5f) };
+			m_Target = { kind, index, eye + dir * std::max(0.2f, along - radius * 0.5f), centre, radius };
 		};
 		if (InMine()) { LookAtMine(consider); return; }
 		if (const StoryProp* p = m_HasLook ? m_Story.FindProp(m_Story.Choice.At) : nullptr) consider(Target::Kind::Choice, 0, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.9f);
@@ -3913,7 +4104,7 @@ private:
 	{
 		const auto& steps = m_Content.Econ.Steps;
 		if (steps.empty()) return;
-		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(160, 156, 148), sea = Rgba(47, 168, 160), gold = Rgba(240, 200, 90), terracotta = Rgba(192, 91, 46);
+		const ImU32 text = Holo::Text, dim = Holo::Dim, sea = Holo::Cyan, gold = Holo::Amber, terracotta = Holo::Amber;
 		const int done = m_Game.StepsDone, n = static_cast<int>(steps.size());
 		struct Row { std::string Text; ImU32 Colour; int Mark; };   // mark: 0 done, 1 current, 2 next, 3 what it opens
 		std::vector<Row> rows;
@@ -3927,19 +4118,25 @@ private:
 		const std::string title = m_Lang.Text("Steps");
 		float width = ImGui::CalcTextSize(title.c_str()).x;
 		for (const Row& r : rows) width = std::max(width, ImGui::CalcTextSize(r.Text.c_str()).x + (r.Mark == 3 ? 34.0f : 22.0f) * s);
-		const float line = ImGui::GetTextLineHeight() + 8.0f * s, x = 24.0f * s;
-		Box(dl, { 14.0f * s, y - 4.0f * s }, { x + width + 14.0f * s, y + line * static_cast<float>(rows.size() + 1) + 4.0f * s });
-		dl->AddText({ x, y }, gold, title.c_str());
+		const float line = ImGui::GetTextLineHeight() + 8.0f * s, x = 34.0f * s;
+		m_Holo.Begin(dl, LeftPane({ 22.0f * s, y }), 3);
+		m_Holo.Glass(dl, { 22.0f * s, y - 6.0f * s }, { x + width + 16.0f * s, y + line * static_cast<float>(rows.size() + 1) + 4.0f * s });
+		m_Holo.Label(dl, { x, y }, gold, title.c_str());
 		y += line;
 		for (const Row& r : rows)
 		{
+			// (the one to do now stands out of the glass)
+			m_Holo.Lift(r.Mark == 1 ? 30.0f : r.Mark == 3 ? 24.0f : 12.0f);
 			const ImVec2 c(x + 6.0f * s, y + ImGui::GetTextLineHeight() * 0.5f);
-			if (r.Mark == 0) dl->AddCircleFilled(c, 4.0f * s, sea, 12);
-			else if (r.Mark == 1) dl->AddCircleFilled(c, 5.0f * s, terracotta, 12);
-			else if (r.Mark == 2) dl->AddCircle(c, 4.0f * s, dim, 12, 1.5f * s);
-			dl->AddText({ x + (r.Mark == 3 ? 34.0f : 22.0f) * s, y }, r.Colour, r.Text.c_str());
+			const float k = r.Mark == 1 ? 5.5f * s : 4.0f * s;
+			const ImVec2 mark[4] = { { c.x, c.y - k }, { c.x + k, c.y }, { c.x, c.y + k }, { c.x - k, c.y } };
+			if (r.Mark == 0) dl->AddConvexPolyFilled(mark, 4, Holo::Fade(sea, 0.7f));
+			else if (r.Mark == 1) { dl->AddConvexPolyFilled(mark, 4, terracotta); HoloUi::Glow(dl, mark, 4, terracotta, 1.4f * s, true); }
+			else if (r.Mark == 2) dl->AddPolyline(mark, 4, dim, ImDrawFlags_Closed, 1.4f * s);
+			m_Holo.Label(dl, { x + (r.Mark == 3 ? 34.0f : 22.0f) * s, y }, r.Colour, r.Text.c_str());
 			y += line;
 		}
+		m_Holo.End();
 	}
 
 	// Where the current step's element is (economy.json steps at): the nearest one standing of a node, the sell box, or a built site.
@@ -4016,15 +4213,16 @@ private:
 			texts.push_back(m_Lang.Text("+{0} % {1}", PctFine(b->Power), what) + "   " + clock);
 			width = std::max(width, ImGui::CalcTextSize(texts.back().c_str()).x);
 		}
-		Box(dl, { 14.0f * s, y - 4.0f * s }, { 14.0f * s + 2.0f * r + 34.0f * s + width, y + line * static_cast<float>(rows.size()) });
+		m_Holo.Begin(dl, LeftPane({ 22.0f * s, y }), 2);
+		m_Holo.Glass(dl, { 22.0f * s, y - 6.0f * s }, { 22.0f * s + 2.0f * r + 38.0f * s + width, y + line * static_cast<float>(rows.size()) + 2.0f * s });
 		for (size_t i = 0; i < rows.size(); ++i)
 		{
 			const auto& [stat, b] = rows[i];
-			const ImVec2 c(24.0f * s + r, y + r + 2.0f * s);
+			const ImVec2 c(33.0f * s + r, y + r + 2.0f * s);
 			const Hands::Crop* crop = nullptr;
 			for (const Hands::Crop& cr : m_Content.Hand.Garden.Crops) if (cr.Stat == stat) crop = &cr;
 			const bool dish = b->From == "dish";
-			const ImU32 colour = dish ? Rgba(240, 200, 90) : crop && crop->Id == "veg_tomato" ? Rgba(181, 64, 43) : crop && crop->Id == "veg_potato" ? Rgba(169, 113, 75) : Rgba(157, 176, 78);
+			const ImU32 colour = dish ? Holo::Amber : crop && crop->Id == "veg_tomato" ? Rgba(181, 64, 43) : crop && crop->Id == "veg_potato" ? Rgba(169, 113, 75) : Rgba(157, 176, 78);
 			// the full time of the food it came from: a dish's, or its crop's
 			const float full = dish ? std::max(g.Stats().DishSeconds, 1.0f) : crop ? crop->Seconds : 120.0f;
 			const float share = std::clamp(b->Left / full, 0.0f, 1.0f);
@@ -4035,22 +4233,232 @@ private:
 			else dl->AddQuadFilled({ c.x, c.y - 0.6f * r }, { c.x + 0.45f * r, c.y }, { c.x, c.y + 0.6f * r }, { c.x - 0.45f * r, c.y }, Rgba(255, 250, 235));
 			dl->PathArcTo(c, r + 2.5f * s, -kPi * 0.5f, -kPi * 0.5f + 2.0f * kPi * share, 24);
 			dl->PathStroke(ending ? Rgba(255, 150, 110, static_cast<int>(150.0f + 100.0f * std::sin(m_Time * 8.0f))) : Rgba(255, 255, 255, 210), 0, 2.5f * s);
-			dl->AddText({ c.x + r + 12.0f * s, y + r + 2.0f * s - ImGui::GetTextLineHeight() * 0.5f }, ending ? Rgba(255, 170, 130) : Rgba(247, 243, 232), texts[i].c_str());
+			dl->AddText({ c.x + r + 12.0f * s, y + r + 2.0f * s - ImGui::GetTextLineHeight() * 0.5f }, ending ? Rgba(255, 170, 130) : Holo::Text, texts[i].c_str());
 			y += line;
 		}
-		return y + 6.0f * s;
+		m_Holo.End();
+		return y + 14.0f * s;
 	}
 
-	void Box(ImDrawList* dl, ImVec2 a, ImVec2 b) const { dl->AddRectFilled(a, b, Rgba(20, 28, 36, 160), 5.0f * m_UiScale); }
+	// The panes at the sides turn toward the eye, as if they stood round it.
+	HoloPlane LeftPane(ImVec2 at) const { HoloPlane p; p.Pivot = { at.x, at.y }; p.Yaw = 0.30f; return p; }
+	HoloPlane RightPane(ImVec2 at) const { HoloPlane p; p.Pivot = { at.x, at.y }; p.Yaw = -0.30f; return p; }
+	// A pane in the middle that a hand (the mouse) tips a little.
+	HoloPlane HandPane(float w, float h) const
+	{
+		HoloPlane p;
+		p.Pivot = { 0.5f * w, 0.5f * h };
+		p.Yaw = -0.11f * m_Tip.x;
+		p.Pitch = 0.08f * m_Tip.y;
+		return p;
+	}
+
+	HoloPlane MiddlePane(float w, float y) const { HoloPlane p; p.Pivot = { 0.5f * w, y }; p.Pitch = -0.3f; p.Near = 30.0f * m_UiScale; return p; }
+
+	void LookRound()   // F (DrawFocus)
+	{
+		m_FocusAt = m_Time;
+		m_FocusFrom = m_Player.GetPosition();
+		PlaySfx("ui", 0.4f);
+	}
+
+	void HoloFrame(float w, float h)
+	{
+		const GB::Camera cam = BuildCamera();
+		const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
+		const float dt = std::clamp(ImGui::GetIO().DeltaTime, 0.0f, 0.1f);
+		if (m_Paused || m_Panel || m_CraftSite >= 0) m_HoloTime += dt;   // (the panes unfold and shine in a pause too)
+		else m_HoloTime += std::clamp(m_Time - m_HoloSeen, 0.0f, 0.1f);
+		m_HoloSeen = m_Time;
+		m_Holo.Frame(w, h, m_FovY, m_UiScale, m_HoloTime, vp, cam.Position, m_Yaw, m_Pitch, m_FixedCamera ? 0.0f : m_ShakeSetting);
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const glm::vec2 want = ImGui::IsMousePosValid(&mouse) ? glm::clamp(glm::vec2(mouse.x / w, mouse.y / h) * 2.0f - 1.0f, glm::vec2(-1.0f), glm::vec2(1.0f)) : glm::vec2(-0.55f, 0.3f);
+		m_Tip += (want - m_Tip) * (1.0f - std::exp(-5.0f * dt));
+	}
+
+	// A pane that stands in the island over `at` (on the screen at p) and faces the way it does (radians, as the camera's yaw): seen from the
+	// side it is seen turned, up to where it could still be read.
+	HoloPlane FacingPane(const glm::vec3& at, ImVec2 p, float facing) const
+	{
+		HoloPlane pane;
+		pane.Pivot = { p.x, p.y };
+		const glm::vec3 to = at - EyePosition();
+		const float seen = std::atan2(-to.x, -to.z);
+		pane.Yaw = 0.62f * std::sin(seen - facing);
+		pane.Pitch = std::clamp(0.7f * std::atan2(to.y, std::max(glm::length(glm::vec2(to.x, to.z)), 0.5f)), -0.5f, 0.5f);
+		return pane;
+	}
+
+	// The goal in the island: a stone of light that turns over its place, a beam down to a ring on the ground, its name and how far it is.
+	void DrawGoalMark(ImDrawList* dl, glm::vec3 at, const std::string& name)
+	{
+		const float s = m_UiScale, distance = glm::length(at - EyePosition()), k = std::clamp((distance - 4.0f) / 3.0f, 0.0f, 1.0f);
+		if (k <= 0.0f) return;
+		const ImU32 light = Holo::Fade(Holo::Amber, k);
+		const float size = std::clamp(0.016f * distance, 0.22f, 2.2f), ground = GroundAt({ at.x, at.z });
+		at.y += 0.12f * size * std::sin(2.0f * m_Time);
+		const glm::vec3 foot(at.x, ground + 0.06f, at.z);
+		m_Holo.Column(dl, foot, at.y - ground - size, 0.9f * size, Holo::Fade(light, 0.8f));
+		m_Holo.Ring(dl, foot, 1.5f * size + 0.5f, Holo::Fade(light, 0.8f), 1.6f * s, 0);
+		m_Holo.Ring(dl, foot, 2.1f * size + 0.7f, Holo::Fade(light, 0.6f), 2.4f * s, 6, 0.6f * m_Time);
+		const float wave = std::fmod(0.5f * m_Time, 1.0f);
+		m_Holo.Ring(dl, foot, (1.5f + 3.0f * wave) * size + 0.5f, Holo::Fade(light, 0.5f * (1.0f - wave)), 1.2f * s);
+		m_Holo.Diamond(dl, at, size, 1.4f * m_Time, light);
+		ImVec2 p;
+		if (!m_Holo.World(at + glm::vec3(0.0f, 1.5f * size, 0.0f), p)) return;
+		const std::string far = std::to_string(static_cast<int>(distance)) + " m";
+		const ImVec2 sz = ImGui::CalcTextSize(name.c_str()), fs = ImGui::CalcTextSize(far.c_str());
+		if (p.x < -sz.x || p.x > ImGui::GetIO().DisplaySize.x + sz.x || p.y < 0.0f || p.y > ImGui::GetIO().DisplaySize.y) return;
+		m_Holo.Label(dl, { p.x - 0.5f * sz.x, p.y - sz.y - fs.y - 2.0f * s }, Holo::Fade(Holo::Text, k), name.c_str());
+		m_Holo.Label(dl, { p.x - 0.5f * fs.x, p.y - fs.y }, light, far.c_str());
+	}
+
+	// What is aimed at: marks round it in the island, and beside it, at the end of a line of light, a pane with its name, its health and what can
+	// be done. The pane stands in the island: it faces where the player was when it was first looked at.
+	void DrawTarget(ImDrawList* dl, float w, float h)
+	{
+		const float s = m_UiScale;
+		std::string name, action;
+		float health = -1.0f;
+		TargetLabel(name, action, health);
+		const int seen = static_cast<int>(m_Target.What) * 100000 + m_Target.Index;
+		if (seen != m_TargetSeen) { m_TargetSeen = seen; m_TargetAt = m_HoloTime; m_TargetFacing = m_Yaw; }
+		const float in = std::clamp((m_HoloTime - m_TargetAt) / 0.22f, 0.0f, 1.0f), ease = in * in * (3.0f - 2.0f * in);
+		const bool usable = !action.empty();
+		const ImU32 light = usable ? Holo::Cyan : Rgba(150, 200, 212);
+		const float radius = std::clamp(m_Target.Radius, 0.3f, 1.4f) * (1.35f - 0.25f * ease);
+		m_Holo.Brackets(dl, m_Target.Centre, radius, Holo::Fade(light, 0.9f * ease), 1.8f * s);
+		const ImVec2 c(0.5f * w, 0.5f * h);
+		if (usable)
+		{
+			const float r = 9.0f * s, turn = 0.4f * m_Time;
+			for (int i = 0; i < 3; ++i) { dl->PathArcTo(c, r, turn + 2.094f * static_cast<float>(i), turn + 2.094f * static_cast<float>(i) + 1.25f, 10); dl->PathStroke(light, 0, 1.8f * s); }
+		}
+		ImVec2 from, p;
+		const glm::vec3 right(std::cos(m_Yaw), 0.0f, -std::sin(m_Yaw));
+		if (!m_Holo.World(m_Target.Centre + 0.72f * radius * right + glm::vec3(0.0f, 0.72f * radius, 0.0f), from)) return;
+		const ImVec2 sn = ImGui::CalcTextSize(name.c_str()), sa = usable ? ImGui::CalcTextSize(action.c_str()) : ImVec2(0.0f, 0.0f);
+		const float width = std::max({ sn.x, sa.x, 110.0f * s }) + 28.0f * s, tall = sn.y + 16.0f * s + (health >= 0.0f ? 12.0f * s : 0.0f) + (usable ? sa.y + 8.0f * s : 0.0f);
+		// beside it, but never over the crosshair nor out of the screen
+		p.x = std::clamp(from.x + 46.0f * s, c.x + 84.0f * s, std::max(w - 0.86f * width - 20.0f * s, c.x + 84.0f * s));
+		p.y = std::clamp(from.y - 40.0f * s, 0.26f * h, 0.62f * h);
+		const ImVec2 lead[3] = { { std::clamp(from.x, 0.0f, w), std::clamp(from.y, 0.0f, h) }, { p.x - 22.0f * s, p.y + 0.5f * tall }, { p.x, p.y + 0.5f * tall } };
+		HoloUi::Glow(dl, lead, 3, Holo::Fade(light, 0.85f * ease), 1.3f * s, false);
+		dl->AddCircleFilled(lead[0], 3.0f * s, Holo::Fade(light, ease), 10);
+		HoloPlane pane = FacingPane(m_Target.Centre, { p.x, p.y + 0.5f * tall }, m_TargetFacing);
+		pane.Yaw += 0.26f;
+		pane.Near = 34.0f * s * ease;
+		m_Holo.Begin(dl, pane, 0);
+		const ImVec2 b(p.x + width * (0.35f + 0.65f * ease), p.y + tall);
+		m_Holo.Glass(dl, p, b, light, ease);
+		dl->PushClipRect(p, b, true);
+		float y = p.y + 8.0f * s;
+		m_Holo.Label(dl, { p.x + 14.0f * s, y }, Holo::Fade(Holo::Text, ease), name.c_str());
+		y += sn.y + 5.0f * s;
+		if (health >= 0.0f)
+		{
+			m_Holo.Bar(dl, { p.x + 14.0f * s, y + 1.0f * s }, { p.x + width - 14.0f * s, y + 6.0f * s }, health, Holo::Amber);
+			y += 12.0f * s;
+		}
+		m_Holo.Lift(28.0f);
+		if (usable) m_Holo.Label(dl, { p.x + 14.0f * s, y + 3.0f * s }, Holo::Fade(Holo::Cyan, ease), action.c_str());
+		dl->PopClipRect();
+		m_Holo.End();
+	}
+
+	// F: the lens looks round. A wave of light runs over the ground and what it passes says its name for a while: what can be cut, struck,
+	// sold at, paid or picked, the nearest of each first.
+	void DrawFocus(ImDrawList* dl)
+	{
+		constexpr float kLife = 9.0f, kSpeed = 22.0f, kReach = 46.0f;
+		const float age = m_Time - m_FocusAt, s = m_UiScale;
+		if (age < 0.0f || age > kLife) return;
+		if (const float r = kSpeed * age; r < kReach)
+		{
+			constexpr int kSides = 72;
+			const float fade = 1.0f - r / kReach;
+			for (int ring = 0; ring < 3; ++ring)
+			{
+				const float rr = r - 0.9f * static_cast<float>(ring);
+				if (rr <= 0.3f) continue;
+				glm::vec3 last(0.0f);
+				for (int i = 0; i <= kSides; ++i)
+				{
+					const float t = 2.0f * kPi * static_cast<float>(i) / kSides;
+					const glm::vec2 xz = glm::vec2(m_FocusFrom.x, m_FocusFrom.z) + rr * glm::vec2(std::cos(t), std::sin(t));
+					const glm::vec3 at(xz.x, std::max(GroundAt(xz), 0.0f) + 0.08f, xz.y);
+					if (i > 0) m_Holo.Line(dl, last, at, Holo::Fade(Holo::Cyan, fade * (ring == 0 ? 0.9f : 0.35f)), (ring == 0 ? 2.2f : 1.2f) * s);
+					last = at;
+				}
+			}
+		}
+		struct Tag { glm::vec3 At; std::string Name; ImU32 Colour; float Far; };
+		std::vector<Tag> tags;
+		const auto add = [&](const glm::vec3& at, const std::string& what, ImU32 colour) { if (const float d = glm::length(at - m_FocusFrom); d < kReach && !what.empty()) tags.push_back({ at, what, colour, d }); };
+		for (const NodeInstance& n : m_Game.Nodes)
+			if (n.State == NodeState::Standing && m_Game.ZoneOpen(n.Zone))
+				if (const Element* e = m_Content.FindElement(n.Element)) add(NodeBase(n) + glm::vec3(0.0f, std::min(e->Height * n.Scale, 2.4f) + 0.3f, 0.0f), ElementName(n.Element), Holo::Cyan);
+		for (const Pile& p : m_Piles) if (p.Def) add(p.Position + glm::vec3(0.0f, p.Def->Height + 0.5f, 0.0f), p.Sale ? ElementName(p.Def->Id) : UpperFirst(ResourceName(p.Resource, 2)), p.Sale ? Holo::Amber : Holo::Cyan);
+		const Meta goal = m_Game.CurrentMeta();   // (its own mark says it)
+		for (size_t i = 0; i < m_Game.Sites.size(); ++i)
+			if (const SiteInstance& site = m_Game.Sites[i]; !(goal.What == Meta::Kind::Site && goal.Index == static_cast<int>(i)) && m_Game.SiteShown(static_cast<int>(i)) && (site.Built || !site.Target->Placed))
+				add({ site.At.x, GroundAt(site.At) + std::min(site.Def->Height, 4.0f) + 0.5f, site.At.y }, m_Lang.Name("goal", site.Target->Id, site.Target->Id), site.Built ? Holo::Cyan : Holo::Amber);
+		for (const auto& [hito, at] : m_Pillars) if (hito >= 0) add(at + glm::vec3(0.0f, 2.4f, 0.0f), HitoName(m_Game.Hitos[static_cast<size_t>(hito)]), Holo::Amber);
+		std::sort(tags.begin(), tags.end(), [](const Tag& a, const Tag& b) { return a.Far < b.Far; });
+		std::map<std::string, int> said;
+		int shown = 0;
+		std::vector<ImVec4> taken;
+		for (const Tag& t : tags)
+		{
+			const float since = age - t.Far / kSpeed;
+			if (++said[t.Name] > 2 || since < 0.0f) continue;
+			ImVec2 p;
+			if (!m_Holo.World(t.At, p) || shown >= 16) continue;
+			const std::string label = t.Name + "  " + std::to_string(static_cast<int>(glm::length(t.At - EyePosition()))) + " m";
+			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
+			const float k = std::clamp(std::min(since / 0.25f, (kLife - age) / 1.2f), 0.0f, 1.0f), rise = 30.0f * s;
+			float y = p.y - rise - sz.y;
+			for (const ImVec4& b : taken) if (p.x < b.z && p.x + sz.x + 26.0f * s > b.x && y < b.w && y + sz.y > b.y) y = b.y - sz.y - 6.0f * s;   // (one over another)
+			taken.push_back({ p.x, y - 4.0f * s, p.x + sz.x + 26.0f * s, y + sz.y + 4.0f * s });
+			++shown;
+			const ImVec2 stem[2] = { p, { p.x, y + sz.y } };
+			HoloUi::Glow(dl, stem, 2, Holo::Fade(t.Colour, 0.8f * k), 1.2f * s, false);
+			m_Holo.Diamond(dl, t.At, 0.16f, 1.3f * m_Time + t.Far, Holo::Fade(t.Colour, k));
+			m_Holo.Begin(dl, FacingPane(t.At, { p.x, y + sz.y }, std::atan2(m_FocusFrom.x - t.At.x, m_FocusFrom.z - t.At.z)), 0, false);
+			dl->AddRectFilledMultiColor({ p.x, y - 3.0f * s }, { p.x + sz.x + 26.0f * s, y + sz.y + 3.0f * s }, Holo::Fade(Rgba(6, 30, 44, 200), k), Rgba(6, 30, 44, 0), Rgba(6, 30, 44, 0), Holo::Fade(Rgba(6, 30, 44, 200), k));
+			m_Holo.Lift(8.0f);
+			m_Holo.Label(dl, { p.x + 8.0f * s, y }, Holo::Fade(t.Colour == Holo::Amber ? Holo::Amber : Holo::Text, k), label.c_str());
+			m_Holo.End();
+		}
+	}
 
 	void DrawHud(float w, float h)
 	{
 		ImDrawList* dl = ImGui::GetForegroundDrawList();
 		const float s = m_UiScale;
-		const ImU32 text = Rgba(247, 243, 232), terracotta = Rgba(192, 91, 46), sea = Rgba(47, 168, 160), dim = Rgba(200, 196, 186);
+		const ImU32 text = Holo::Text, terracotta = Holo::Amber, sea = Holo::Cyan, dim = Holo::Dim;
 		const Game& g = m_Game;
 
 		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
+		if (m_Paused)
+		{
+			// the island behind a veil, and no other pane
+			ImGui::GetBackgroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150));
+			m_Holo.Begin(dl, HandPane(w, h), 0, false);
+			m_Holo.Glass(dl, { 0.5f * w - 0.25f * h - 60.0f * s, h * 0.40f }, { 0.5f * w + 0.25f * h + 60.0f * s, h * 0.45f + 230.0f * s });
+			const std::string a = m_Lang.Text("Paused"), b = m_Lang.Text("Esc: resume  -  Q: quit");
+			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
+			const std::string shake = m_Lang.Text("T: camera shake {0}", level);
+			const std::string grass = m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality)));
+			const ImVec2 sa = ImGui::CalcTextSize(a.c_str()), sb = ImGui::CalcTextSize(b.c_str()), sc = ImGui::CalcTextSize(shake.c_str());
+			const ImVec2 sg = ImGui::CalcTextSize(grass.c_str());
+			dl->AddText({ (w - sa.x) * 0.5f, h * 0.45f }, text, a.c_str());
+			dl->AddText({ (w - sb.x) * 0.5f, h * 0.45f + sa.y + 10.0f * s }, text, b.c_str());
+			dl->AddText({ (w - sc.x) * 0.5f, h * 0.45f + sa.y + sb.y + 20.0f * s }, dim, shake.c_str());
+			dl->AddText({ (w - sg.x) * 0.5f, h * 0.45f + sa.y + sb.y + sc.y + 26.0f * s }, dim, grass.c_str());
+			m_Holo.End();
+			return;
+		}
 		// resources: the home piles, the pockets and the tool in hand
 		std::vector<std::string> lines;
 		lines.push_back(m_Lang.Text("Coins") + "   " + Big(static_cast<double>(std::llround(m_CoinsShown))));   // rolling toward the count
@@ -4069,40 +4477,45 @@ private:
 			if (!kept.empty()) lines.push_back(m_Lang.Text("Pantry") + "   " + kept);
 		}
 		if (InMine()) MineLines(lines);
-		float y = 14.0f * s;
-		for (size_t i = 0; i < lines.size(); ++i)
+		float y = 34.0f * s;
 		{
-			const ImVec2 size = ImGui::CalcTextSize(lines[i].c_str());
-			const ImVec2 a(14.0f * s, y - 4.0f * s), b(14.0f * s + size.x + 20.0f * s, y + size.y + 4.0f * s);
-			Box(dl, a, b);
-			if (i == 0 && m_CoinPulse > 0.0f)
+			// one pane: what it is on the left, how much on the right
+			const float line = ImGui::GetTextLineHeight(), step = line + 8.0f * s, x = 36.0f * s;
+			std::vector<std::pair<std::string, std::string>> rows;
+			float names = 0.0f, values = 0.0f;
+			for (const std::string& l : lines)
 			{
-				// the coins line glows gold for a moment when coins come in or go out
-				const float k = m_CoinPulse, grow = 3.0f * s * k;
-				dl->AddRectFilled({ a.x - grow, a.y - grow }, { b.x + grow, b.y + grow }, Rgba(217, 168, 60, static_cast<int>(70.0f * k)), 7.0f * s);
-				dl->AddRect({ a.x - grow, a.y - grow }, { b.x + grow, b.y + grow }, Rgba(255, 215, 100, static_cast<int>(200.0f * k)), 7.0f * s, 0, 2.0f * s);
+				const size_t cut = l.find("   ");
+				rows.push_back({ l.substr(0, cut), cut == std::string::npos ? "" : l.substr(cut + 3) });
+				names = std::max(names, ImGui::CalcTextSize(rows.back().first.c_str()).x);
+				values = std::max(values, ImGui::CalcTextSize(rows.back().second.c_str()).x);
 			}
-			if (i == 1)
+			const float right = x + std::max(names + 20.0f * s + values, 116.0f * s);
+			const ImVec2 a(22.0f * s, y - 8.0f * s), b(right + 14.0f * s, y + step * static_cast<float>(rows.size()) + 6.0f * s);
+			m_Holo.Begin(dl, LeftPane({ a.x, a.y }), 1);
+			m_Holo.Glass(dl, a, b);
+			for (size_t i = 0; i < rows.size(); ++i)
 			{
-				// the night's bar along the bottom of its box: its time since the last sleep, up to its cap
-				const float fill = g.NightFill(), glow = nightFull ? 0.5f + 0.5f * std::sin(m_Time * 4.0f) : 0.0f;
-				dl->AddRectFilled({ a.x + 4.0f * s, b.y - 4.0f * s }, { b.x - 4.0f * s, b.y - 2.0f * s }, Rgba(255, 255, 255, 40));
-				dl->AddRectFilled({ a.x + 4.0f * s, b.y - 4.0f * s }, { a.x + 4.0f * s + (b.x - a.x - 8.0f * s) * fill, b.y - 2.0f * s }, Rgba(150, 170, 235, 220));
-				if (nightFull) dl->AddRect(a, b, Rgba(170, 190, 255, static_cast<int>(90.0f + 140.0f * glow)), 5.0f * s, 0, 2.0f * s);
+				const float at = right - ImGui::CalcTextSize(rows[i].second.c_str()).x;
+				if (i == 0 && m_CoinPulse > 0.0f)   // the coins glow for a moment when some come in or go out
+					dl->AddRectFilled({ a.x + 4.0f * s, y - 3.0f * s }, { b.x - 4.0f * s, y + line + 3.0f * s }, Holo::Fade(Holo::Amber, 0.34f * m_CoinPulse));
+				if (i == 1)   // the night's bar: its time since the last sleep, up to its cap
+					m_Holo.Bar(dl, { x, y + line + 2.0f * s }, { right, y + line + 4.5f * s }, g.NightFill(), nightFull ? Holo::Fade(Rgba(190, 206, 255), 0.65f + 0.35f * std::sin(m_Time * 4.0f)) : Rgba(150, 176, 250, 230));
+				m_Holo.Lift(12.0f);
+				m_Holo.Label(dl, { x, y }, i == 0 ? Holo::Amber : dim, rows[i].first.c_str());
+				m_Holo.Lift(i == 0 ? 28.0f : 20.0f);
+				m_Holo.Label(dl, { at, y }, i == 0 ? (m_CoinPulse > 0.0f ? Rgba(255, 226, 150) : Holo::Amber) : i == 1 ? Rgba(190, 206, 255) : text, rows[i].second.c_str());
+				if (i == 0 && m_CoinDelta != 0 && m_CoinDeltaAge < 1.6f)
+				{
+					// the change beside the line: "+N" (a sale), "-N" (a purchase), sliding out and fading
+					const float t = m_CoinDeltaAge / 1.6f, alpha = std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f);
+					const std::string delta = (m_CoinDelta > 0 ? "+" : "-") + Big(std::abs(m_CoinDelta));
+					m_Holo.Label(dl, { b.x + (10.0f + 14.0f * t) * s, y }, Holo::Fade(m_CoinDelta > 0 ? Holo::Amber : Holo::Red, alpha), delta.c_str());
+				}
+				y += step;
 			}
-			dl->AddText({ 24.0f * s, y }, i == 0 ? (m_CoinPulse > 0.0f ? Rgba(255, 226, 130) : Rgba(240, 200, 90)) : i == 1 ? Rgba(180, 196, 245) : text, lines[i].c_str());
-			if (i == 0 && m_CoinDelta != 0 && m_CoinDeltaAge < 1.6f)
-			{
-				// the change beside the line: "+N" in gold (a sale), "-N" in terracotta (a purchase), sliding out and fading
-				const float t = m_CoinDeltaAge / 1.6f;
-				const int alpha = static_cast<int>(255.0f * std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f));
-				const std::string delta = (m_CoinDelta > 0 ? "+" : "-") + Big(std::abs(m_CoinDelta));
-				const ImU32 c = m_CoinDelta > 0 ? Rgba(255, 215, 100, alpha) : Rgba(230, 140, 100, alpha);
-				const ImVec2 at(b.x + (10.0f + 14.0f * t) * s, y);
-				dl->AddText({ at.x + 1.5f * s, at.y + 1.5f * s }, Rgba(0, 0, 0, alpha / 2), delta.c_str());
-				dl->AddText(at, c, delta.c_str());
-			}
-			y += size.y + 12.0f * s;
+			m_Holo.End();
+			y = b.y + 18.0f * s;
 		}
 
 		// the goal: the current site's delivery, and its bar
@@ -4146,26 +4559,37 @@ private:
 			const ImVec2 size = ImGui::CalcTextSize(line.c_str());
 			const ImVec2 gs = gain.empty() ? ImVec2(0.0f, 0.0f) : ImGui::CalcTextSize(gain.c_str());
 			const float half = 0.5f * std::max(size.x, gs.x);
-			const float x0 = w * 0.5f - half - 18.0f * s, x1 = w * 0.5f + half + 18.0f * s, y0 = 12.0f * s;
+			const float x0 = w * 0.5f - half - 18.0f * s, x1 = w * 0.5f + half + 18.0f * s, y0 = 18.0f * s;
 			const float extra = gain.empty() ? 0.0f : gs.y + 8.0f * s;
-			Box(dl, { x0, y0 }, { x1, y0 + size.y + 18.0f * s + extra });
-			dl->AddText({ (w - size.x) * 0.5f, y0 + 6.0f * s }, text, line.c_str());
-			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x1 - 10.0f * s, y0 + size.y + 13.0f * s }, Rgba(255, 255, 255, 50));
-			dl->AddRectFilled({ x0 + 10.0f * s, y0 + size.y + 11.0f * s }, { x0 + 10.0f * s + (x1 - x0 - 20.0f * s) * frac, y0 + size.y + 13.0f * s }, terracotta);
-			if (!gain.empty()) dl->AddText({ (w - gs.x) * 0.5f, y0 + size.y + 19.0f * s }, Rgba(160, 210, 120), gain.c_str());
+			HoloPlane pane;   // over the brow: its foot leans away
+			pane.Pivot = { 0.5f * w, y0 };
+			pane.Pitch = -0.4f;
+			pane.Near = 16.0f * s;
+			pane.Curve = 26.0f * s;
+			pane.Half = 0.5f * (x1 - x0);
+			m_Holo.Begin(dl, pane, 0);
+			m_Holo.Glass(dl, { x0, y0 }, { x1, y0 + size.y + 24.0f * s + extra }, Holo::Amber);
+			m_Holo.Bar(dl, { x0 + 14.0f * s, y0 + size.y + 13.0f * s }, { x1 - 14.0f * s, y0 + size.y + 17.0f * s }, frac, terracotta);
+			m_Holo.Lift(20.0f);
+			m_Holo.Label(dl, { (w - size.x) * 0.5f, y0 + 7.0f * s }, text, line.c_str());
+			if (!gain.empty()) m_Holo.Label(dl, { (w - gs.x) * 0.5f, y0 + size.y + 23.0f * s }, Holo::Green, gain.c_str());
+			m_Holo.End();
 		}
 
 		y = DrawFoods(dl, y, s);
-		DrawSteps(dl, y + 8.0f * s, s);
-		if (!InMine()) DrawBotMarks(dl, w, h, s);
+		const bool asleep = m_Time - m_SleepAt >= 0.0f && m_Time - m_SleepAt < std::max(m_Content.Hand.SleepFade, 0.1f) + 9.0f;   // (the day's summary has the middle)
+		if (!asleep) DrawSteps(dl, y + 8.0f * s, s);
+		if (!InMine() && !asleep) DrawBotMarks(dl, w, h, s);
 		if (g.PortersBehind())
 		{
 			// the fellers fell more than the porters take (economia-progresion-v3.md 5)
 			const std::string warn = m_Lang.Text("Your fellers fell more than your porters pick up ({0} logs lying)", g.LyingLogs(true));
 			const ImVec2 ws = ImGui::CalcTextSize(warn.c_str());
-			const ImVec2 a((w - ws.x) * 0.5f - 12.0f * s, 120.0f * s), b2((w + ws.x) * 0.5f + 12.0f * s, 128.0f * s + ws.y);   // under the goal's panel
-			dl->AddRectFilled(a, b2, Rgba(60, 24, 16, 220), 6.0f * s);
-			dl->AddText({ a.x + 12.0f * s, a.y + 4.0f * s }, Rgba(255, 170, 120), warn.c_str());
+			m_Holo.Begin(dl, MiddlePane(w, 122.0f * s), 2);
+			const ImVec2 a((w - ws.x) * 0.5f - 14.0f * s, 122.0f * s), b2((w + ws.x) * 0.5f + 14.0f * s, 134.0f * s + ws.y);   // under the goal's panel
+			m_Holo.Glass(dl, a, b2, Holo::Red);
+			dl->AddText({ a.x + 14.0f * s, a.y + 6.0f * s }, Holo::Red, warn.c_str());
+			m_Holo.End();
 		}
 
 		// the current goal's site, marked over the world while it is far (a first player finds where the logs go)
@@ -4175,55 +4599,18 @@ private:
 		glm::vec3 stepAt;
 		std::string stepName;
 		const bool stepMark = StepMark(stepAt, stepName);
-		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel && !InMine())
+		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
 		{
-			const GB::Camera cam = BuildCamera();
-			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
 			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
-			const glm::vec4 clip = vp * glm::vec4(at, 1.0f);
-			const float distance = glm::length(at - cam.Position);
-			if (clip.w > 0.1f && distance > 6.0f)
-			{
-				const ImVec2 p((clip.x / clip.w * 0.5f + 0.5f) * w, (0.5f - clip.y / clip.w * 0.5f) * h);
-				if (p.x > 0.0f && p.x < w && p.y > 0.0f && p.y < h)
-				{
-					const float r = 7.0f * s;
-					dl->AddQuadFilled({ p.x, p.y - r }, { p.x + r, p.y }, { p.x, p.y + r }, { p.x - r, p.y }, terracotta);
-					const std::string label = (stepMark ? stepName : site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)])) + "  " +
-						std::to_string(static_cast<int>(distance)) + " m";
-					const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
-					dl->AddText({ p.x - sz.x * 0.5f + 1.0f, p.y - r - sz.y - 2.0f * s + 1.0f }, Rgba(0, 0, 0, 140), label.c_str());
-					dl->AddText({ p.x - sz.x * 0.5f, p.y - r - sz.y - 2.0f * s }, text, label.c_str());
-				}
-			}
+			const std::string label = stepMark ? stepName : site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)]);
+			DrawGoalMark(dl, at, label);
 		}
+		if (!InMine()) DrawFocus(dl);
 
 		// the crosshair: a dot; on something, a ring, its name, a thin health bar and its action
 		const ImVec2 c(w * 0.5f, h * 0.5f);
-		if (m_Target.What != Target::Kind::None && !m_Panel)
-		{
-			std::string name, action;
-			float health = -1.0f;
-			TargetLabel(name, action, health);
-			dl->AddCircle(c, 9.0f * s, terracotta, 24, 2.0f * s);
-			float ly = c.y + 20.0f * s;
-			const ImVec2 sn = ImGui::CalcTextSize(name.c_str());
-			Box(dl, { c.x - sn.x * 0.5f - 10.0f * s, ly - 3.0f * s }, { c.x + sn.x * 0.5f + 10.0f * s, ly + sn.y + (health >= 0.0f ? 9.0f : 3.0f) * s });
-			dl->AddText({ c.x - sn.x * 0.5f, ly }, text, name.c_str());
-			if (health >= 0.0f)
-			{
-				const float x0 = c.x - sn.x * 0.5f, x1 = c.x + sn.x * 0.5f, by = ly + sn.y + 3.0f * s;
-				dl->AddRectFilled({ x0, by }, { x1, by + 3.0f * s }, Rgba(255, 255, 255, 50));
-				dl->AddRectFilled({ x0, by }, { x0 + (x1 - x0) * std::clamp(health, 0.0f, 1.0f), by + 3.0f * s }, terracotta);
-			}
-			ly += sn.y + 16.0f * s;
-			if (!action.empty())
-			{
-				const ImVec2 sa = ImGui::CalcTextSize(action.c_str());
-				Box(dl, { c.x - sa.x * 0.5f - 10.0f * s, ly - 3.0f * s }, { c.x + sa.x * 0.5f + 10.0f * s, ly + sa.y + 3.0f * s });
-				dl->AddText({ c.x - sa.x * 0.5f, ly }, sea, action.c_str());
-			}
-		}
+		if (m_Target.What != Target::Kind::None && !m_Panel) DrawTarget(dl, w, h);
+		else m_TargetSeen = -1;
 		if (!m_Panel) dl->AddCircleFilled(c, 2.5f * s, text, 12);
 		// the swing: a ring closing round the crosshair, its last stretch gold (the window of Golpe a tiempo)
 		if (!m_Panel && m_Swinging)
@@ -4232,10 +4619,10 @@ private:
 			const float progress = 1.0f - m_Cooldown / std::max(st.Interval, 0.01f), rr = 15.0f * s;
 			const float a0 = -0.5f * kPi, winStart = 1.0f - st.Window / std::max(st.Interval, 0.01f);
 			dl->PathArcTo(c, rr, a0 + 2.0f * kPi * winStart, a0 + 2.0f * kPi, 16);
-			dl->PathStroke(Rgba(240, 200, 90, 120), 0, 3.0f * s);
+			dl->PathStroke(Rgba(255, 190, 92, 120), 0, 3.0f * s);
 			dl->PathArcTo(c, rr, a0, a0 + 2.0f * kPi * std::clamp(progress, 0.0f, 1.0f), 32);
 			const bool inWindow = (m_Cooldown > 0.0f && m_Cooldown <= st.Window) || (m_Cooldown <= 0.0f && m_ReadyTime <= st.Window);
-			dl->PathStroke(inWindow ? Rgba(255, 215, 100) : Rgba(247, 243, 232, 170), 0, (inWindow ? 3.5f : 2.0f) * s);
+			dl->PathStroke(inWindow ? Rgba(255, 215, 100) : Rgba(228, 248, 252, 170), 0, (inWindow ? 3.5f : 2.0f) * s);
 			if (g.Streak > 1)
 			{
 				const std::string streak = m_Lang.Text("Streak {0}", g.Streak);
@@ -4309,8 +4696,9 @@ private:
 			if (!line.empty())
 			{
 				const ImVec2 size = ImGui::CalcTextSize(line.c_str());
-				Box(dl, { w - size.x - 40.0f * s, h - size.y - 30.0f * s }, { w - 14.0f * s, h - 14.0f * s });
-				dl->AddText({ w - size.x - 27.0f * s, h - size.y - 22.0f * s }, sea, line.c_str());
+				m_Holo.Begin(dl, RightPane({ w - 24.0f * s, h - 24.0f * s }), 3);
+				m_Holo.Glass(dl, { w - size.x - 52.0f * s, h - size.y - 40.0f * s }, { w - 22.0f * s, h - 22.0f * s });
+				m_Holo.Label(dl, { w - size.x - 37.0f * s, h - size.y - 31.0f * s }, sea, line.c_str());
 				// each piece that came in: a small "+1" rising from the box's top edge, a little apart
 				int k = 0;
 				for (const LoadPop& lp : m_LoadPops)
@@ -4322,6 +4710,7 @@ private:
 					dl->AddText({ at.x + 1.0f * s, at.y + 1.0f * s }, Rgba(0, 0, 0, alpha / 2), "+1");
 					dl->AddText(at, Rgba(160, 230, 220, alpha), "+1");
 				}
+				m_Holo.End();
 			}
 		}
 
@@ -4329,31 +4718,21 @@ private:
 
 		// the keys: bottom left, always (a first player reads them before trying)
 		{
-			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause")
-				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause");
+			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause") + " - " + m_Lang.Text("F look round")
+				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause") + " - " + m_Lang.Text("F look round");
 			const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
-			Box(dl, { 14.0f * s, h - size.y - 30.0f * s }, { 14.0f * s + size.x + 20.0f * s, h - 14.0f * s });
-			dl->AddText({ 24.0f * s, h - size.y - 22.0f * s }, dim, keys.c_str());
-		}
-
-		if (m_Paused)
-		{
-			dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(10, 20, 30, 120));
-			const std::string a = m_Lang.Text("Paused"), b = m_Lang.Text("Esc: resume  -  Q: quit");
-			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
-			const std::string shake = m_Lang.Text("T: camera shake {0}", level);
-			const std::string grass = m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality)));
-			const ImVec2 sa = ImGui::CalcTextSize(a.c_str()), sb = ImGui::CalcTextSize(b.c_str()), sc = ImGui::CalcTextSize(shake.c_str());
-			const ImVec2 sg = ImGui::CalcTextSize(grass.c_str());
-			dl->AddText({ (w - sa.x) * 0.5f, h * 0.45f }, text, a.c_str());
-			dl->AddText({ (w - sb.x) * 0.5f, h * 0.45f + sa.y + 10.0f * s }, text, b.c_str());
-			dl->AddText({ (w - sc.x) * 0.5f, h * 0.45f + sa.y + sb.y + 20.0f * s }, dim, shake.c_str());
-			dl->AddText({ (w - sg.x) * 0.5f, h * 0.45f + sa.y + sb.y + sc.y + 26.0f * s }, dim, grass.c_str());
+			HoloPlane pane;
+			pane.Pivot = { 0.5f * w, h - 8.0f * s };
+			pane.Pitch = 0.5f;
+			m_Holo.Begin(dl, pane, 6);
+			const float small = 0.84f * ImGui::GetFontSize();
+			m_Holo.Label(dl, { 0.5f * (w - 0.84f * size.x), h - small - 8.0f * s }, Holo::Fade(dim, 0.85f), keys.c_str(), nullptr, small);
+			m_Holo.End();
 		}
 	}
 
 	// A work built (un día de jugo): a gold banner under the goal's panel that pops in, with sparkles round it, for 2.6 s.
-	void DrawBanner(ImDrawList* dl, float w, float s) const
+	void DrawBanner(ImDrawList* dl, float w, float s)
 	{
 		constexpr float kLife = 2.6f;
 		if (m_Banner.empty() || m_BannerAge >= kLife) return;
@@ -4366,8 +4745,9 @@ private:
 		const ImVec2 sz = font->CalcTextSizeA(size, 1e9f, 0.0f, m_Banner.c_str());
 		const float cy = 150.0f * s;
 		const ImVec2 a(w * 0.5f - sz.x * 0.5f - 22.0f * s, cy - sz.y * 0.5f - 10.0f * s), b(w * 0.5f + sz.x * 0.5f + 22.0f * s, cy + sz.y * 0.5f + 10.0f * s);
-		dl->AddRectFilled(a, b, Rgba(46, 30, 14, static_cast<int>(215.0f * alphaK)), 8.0f * s);
-		dl->AddRect(a, b, Rgba(217, 168, 60, alpha), 8.0f * s, 0, 2.5f * s);
+		m_Holo.Begin(dl, MiddlePane(w, cy), 0);
+		m_Holo.Glass(dl, a, b, Holo::Amber, alphaK);
+		m_Holo.Lift(34.0f);
 		// sparkles: small four-point stars round the banner, twinkling
 		for (int i = 0; i < 10; ++i)
 		{
@@ -4382,6 +4762,7 @@ private:
 		const ImVec2 at(w * 0.5f - sz.x * 0.5f, cy - sz.y * 0.5f);
 		dl->AddText(font, size, { at.x + 2.0f * s, at.y + 2.0f * s }, Rgba(0, 0, 0, alpha / 2), m_Banner.c_str());
 		dl->AddText(font, size, at, Rgba(255, 220, 140, alpha), m_Banner.c_str());
+		m_Holo.End();
 	}
 
 	// The tool slots, bottom centre (the director 2026-12-22, as in other incremental games): a box per tool owned in hands.json's order,
@@ -4391,26 +4772,34 @@ private:
 		const float s = m_UiScale;
 		const std::vector<std::string> slots = m_Game.Slots();
 		const int active = m_Game.ActiveSlot();
-		const float box = 62.0f * s, gap = 8.0f * s;
+		const float box = 62.0f * s, gap = 10.0f * s;
 		const float total = static_cast<float>(slots.size()) * box + static_cast<float>(slots.size() > 0 ? slots.size() - 1 : 0) * gap;
 		float x = (w - total) * 0.5f;
-		const float y = h - box - ImGui::GetTextLineHeight() - 44.0f * s;   // over the keys line
+		const float y = h - box - 40.0f * s;   // over the keys
 		const float flash = std::clamp(1.0f - (m_Time - m_SlotChanged) / 0.4f, 0.0f, 1.0f);
 		for (size_t i = 0; i < slots.size() && i < 9; ++i)
 		{
+			// a console's keys: each a pane of its own, leaning back, round the hand; the one in the hand comes forward
 			const bool on = static_cast<int>(i) == active;
+			const float k = static_cast<float>(i) - 0.5f * static_cast<float>(std::min<size_t>(slots.size(), 9) - 1);
 			const ImVec2 a(x, y), b(x + box, y + box);
-			dl->AddRectFilled(a, b, on ? Rgba(36, 64, 70, 225) : Rgba(20, 28, 36, 170), 7.0f * s);
-			dl->AddRect(a, b, on ? Rgba(47 + static_cast<int>(200 * flash), 168 + static_cast<int>(80 * flash), 160 + static_cast<int>(80 * flash)) : Rgba(120, 120, 112, 160),
-				7.0f * s, 0, (on ? 3.0f : 1.5f) * s);
-			const std::string key = std::to_string(i + 1);
-			dl->AddText({ a.x + 6.0f * s, a.y + 4.0f * s }, on ? Rgba(255, 215, 100) : Rgba(200, 196, 186), key.c_str());
+			HoloPlane pane;
+			pane.Pivot = { x + 0.5f * box, y + box };
+			pane.Pitch = 0.62f;
+			pane.Yaw = -0.11f * k;
+			pane.Near = (on ? 62.0f + 30.0f * flash : 14.0f + 5.0f * std::fabs(k)) * s;
+			m_Holo.Begin(dl, pane, 4 + static_cast<int>(i) / 3);
+			m_Holo.Glass(dl, a, b, on ? Holo::Cyan : Rgba(110, 176, 190), on ? 1.0f : 0.72f);
+			if (on) dl->AddRectFilled(a, b, Holo::Fade(Holo::Cyan, 0.14f + 0.4f * flash));
 			// the name, in up to two lines that fit the box
 			const std::string name = m_Lang.Name("tool", slots[i], slots[i]);
 			const float wrap = box - 8.0f * s;
 			const ImVec2 ns = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), 1e9f, wrap, name.c_str());
-			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), { a.x + (box - std::min(ns.x, wrap)) * 0.5f, a.y + box * 0.5f - ns.y * 0.5f + 4.0f * s },
-				on ? Rgba(255, 250, 240) : Rgba(200, 196, 186), name.c_str(), nullptr, wrap);
+			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), { a.x + (box - std::min(ns.x, wrap)) * 0.5f, a.y + box * 0.5f - ns.y * 0.5f + 5.0f * s },
+				on ? Holo::Text : Holo::Dim, name.c_str(), nullptr, wrap);
+			m_Holo.Lift(26.0f);
+			m_Holo.Label(dl, { a.x + 7.0f * s, a.y + 3.0f * s }, on ? Holo::Amber : Holo::Dim, std::to_string(i + 1).c_str());
+			m_Holo.End();
 			x += box + gap;
 		}
 		if (!slots.empty())
@@ -4418,8 +4807,13 @@ private:
 			// the active tool's damage, over the bar
 			const std::string dmg = m_Lang.Name("tool", m_Game.ToolId, m_Game.ToolId) + ": " + m_Lang.Text("wood {0}, stone {1} a strike", m_Lang.Num(m_Game.Stats().On("wood"), 1), m_Lang.Num(m_Game.Stats().On("stone"), 1));
 			const ImVec2 ds = ImGui::CalcTextSize(dmg.c_str());
-			Box(dl, { (w - ds.x) * 0.5f - 10.0f * s, y - ds.y - 12.0f * s }, { (w + ds.x) * 0.5f + 10.0f * s, y - 4.0f * s });
-			dl->AddText({ (w - ds.x) * 0.5f, y - ds.y - 8.0f * s }, Rgba(47, 168, 160), dmg.c_str());
+			HoloPlane pane;
+			pane.Pivot = { 0.5f * w, y };
+			pane.Pitch = 0.4f;
+			pane.Near = 20.0f * s;
+			m_Holo.Begin(dl, pane, 5);
+			m_Holo.Label(dl, { (w - ds.x) * 0.5f, y - ds.y - 16.0f * s }, Holo::Cyan, dmg.c_str());
+			m_Holo.End();
 		}
 	}
 
@@ -4499,9 +4893,9 @@ private:
 	// The colour of a group of the tree (the art book's terracotta, sea and ochre).
 	static ImU32 GroupColour(const std::string& group, int alpha = 255)
 	{
-		if (group == "trade") return Rgba(236, 196, 80, alpha);
-		if (group == "bots") return Rgba(47, 168, 160, alpha);
-		return Rgba(192, 91, 46, alpha);
+		if (group == "trade") return Rgba(255, 190, 92, alpha);
+		if (group == "bots") return Rgba(104, 228, 242, alpha);
+		return Rgba(150, 236, 170, alpha);
 	}
 
 	bool CanCraftSomewhere(const std::string& tool) const
@@ -4533,7 +4927,7 @@ private:
 		const bool lmb = input.IsMouseDown(GB::MouseButton::Left);
 		if (lmb && !m_LmbWasDown && m_PlaceOk && m_Game.Place(m_Placing, m_PlaceAt, glm::degrees(m_Yaw) + 180.0f))
 		{
-			AddFloater(m_Lang.Text("Workbench placed: [E] opens its menu, [B] moves it"), Rgba(255, 220, 140), true);
+			AddFloater(m_Lang.Text("Workbench placed: [E] opens its menu, [B] moves it"), Holo::Amber, true);
 			PlaySound("step_wood", 0.7f, 1.0f);
 			m_Placing = -1;
 		}
@@ -4554,7 +4948,12 @@ private:
 		ImGui::Begin("##climb", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings);
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		const ImVec2 p0 = ImGui::GetWindowPos();
-		dl->AddRectFilled(p0, { p0.x + pw, p0.y + ph }, Rgba(20, 28, 36, 225), 10.0f * s);
+		dl->AddRectFilled(p0, { p0.x + pw, p0.y + ph }, Rgba(6, 26, 38, 205), 4.0f * s);
+		dl->AddRect(p0, { p0.x + pw, p0.y + ph }, Holo::Fade(Holo::Cyan, 0.5f), 4.0f * s);
+		const std::pair<ImGuiCol, ImU32> light[] = { { ImGuiCol_FrameBg, Rgba(12, 52, 68, 200) }, { ImGuiCol_FrameBgHovered, Rgba(20, 76, 96, 220) }, { ImGuiCol_FrameBgActive, Rgba(20, 76, 96, 240) },
+			{ ImGuiCol_SliderGrab, Holo::Cyan }, { ImGuiCol_SliderGrabActive, Holo::Amber }, { ImGuiCol_Button, Rgba(16, 72, 92, 230) }, { ImGuiCol_ButtonHovered, Rgba(28, 104, 128, 240) },
+			{ ImGuiCol_ButtonActive, Rgba(40, 132, 156, 250) }, { ImGuiCol_Text, Holo::Text }, { ImGuiCol_TextDisabled, Holo::Dim } };
+		for (const auto& [slot, colour] : light) ImGui::PushStyleColor(slot, colour);
 		ImGui::PushTextWrapPos(pw - pad);
 		ImGui::SetCursorPos({ pad, pad });
 		ImGui::TextUnformatted(m_Lang.Text("Climbing (hands.json controller)").c_str());
@@ -4611,6 +5010,7 @@ private:
 			ImGui::SetCursorPosX(pad);
 			ImGui::TextWrapped("%s", m_ClimbSaved.c_str());
 		}
+		ImGui::PopStyleColor(static_cast<int>(std::size(light)));
 		ImGui::PopTextWrapPos();
 		ImGui::End();
 	}
@@ -4628,10 +5028,12 @@ private:
 		ImGui::Begin("##craft", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings);
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		const ImVec2 p0 = ImGui::GetWindowPos();
-		dl->AddRectFilled(p0, { p0.x + pw, p0.y + ph }, Rgba(20, 28, 36, 235), 10.0f * s);
+		m_Holo.Begin(dl, HandPane(w, h), 0, false);
+		m_Holo.TakeMouse();
+		m_Holo.Glass(dl, p0, { p0.x + pw, p0.y + ph }, Holo::Cyan, 1.2f);
 		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
 		const SiteInstance& site = g.Sites[static_cast<size_t>(m_CraftSite)];
-		dl->AddText(big, big->FontSize, { p0.x + 20.0f * s, p0.y + 16.0f * s }, Rgba(247, 243, 232), m_Lang.Name("goal", site.Target->Id, site.Target->Id).c_str());
+		dl->AddText(big, big->FontSize, { p0.x + 20.0f * s, p0.y + 16.0f * s }, Holo::Text, m_Lang.Name("goal", site.Target->Id, site.Target->Id).c_str());
 		float y = p0.y + 30.0f * s + big->FontSize;
 		std::set<std::string> outputs;
 		for (const Hands::Recipe& r : m_Content.Hand.Recipes) outputs.insert(r.Output);
@@ -4643,13 +5045,13 @@ private:
 			const Game::CraftLine line = g.Lines.count(output) ? g.Lines.at(output) : Game::CraftLine{};
 			const std::string what = m_Lang.Text("{0}: 1 {1} -> {2} {3}, {4} s", ResourceName(output, 2), ResourceName(r->Input, 1), r->PerInput, ResourceName(output, r->PerInput),
 				m_Lang.Num(r->Seconds, 0));
-			dl->AddText({ p0.x + 20.0f * s, y }, Rgba(247, 243, 232), what.c_str());
+			dl->AddText({ p0.x + 20.0f * s, y }, Holo::Text, what.c_str());
 			const std::string queue = m_Lang.Text("In the queue: {0}   you have: {1}", line.Queued, g.Queueable(output));
-			dl->AddText({ p0.x + 20.0f * s, y + 24.0f * s }, Rgba(190, 186, 176), queue.c_str());
+			dl->AddText({ p0.x + 20.0f * s, y + 24.0f * s }, Holo::Dim, queue.c_str());
 			// the progress of the piece being made
 			const float bx = p0.x + 20.0f * s, bw = 260.0f * s, by = y + 50.0f * s;
 			dl->AddRectFilled({ bx, by }, { bx + bw, by + 6.0f * s }, Rgba(255, 255, 255, 40), 3.0f * s);
-			dl->AddRectFilled({ bx, by }, { bx + bw * line.Progress, by + 6.0f * s }, Rgba(196, 164, 64), 3.0f * s);
+			dl->AddRectFilled({ bx, by }, { bx + bw * line.Progress, by + 6.0f * s }, Holo::Amber, 3.0f * s);
 			ImGui::SetCursorScreenPos({ p0.x + pw - 250.0f * s, y + 6.0f * s });
 			ImGui::PushID(row++);
 			const int have = g.Queueable(output);
@@ -4663,7 +5065,8 @@ private:
 			ImGui::PopID();
 			y += 86.0f * s;
 		}
-		dl->AddText({ p0.x + 20.0f * s, p0.y + ph - 30.0f * s }, Rgba(190, 186, 176), m_Lang.Text("It makes them alone while you work. The logs down the chutes go into the queue. E or Esc: close").c_str());
+		dl->AddText({ p0.x + 20.0f * s, p0.y + ph - 30.0f * s }, Holo::Dim, m_Lang.Text("It makes them alone while you work. The logs down the chutes go into the queue. E or Esc: close").c_str());
+		m_Holo.End();
 		ImGui::End();
 	}
 
@@ -4710,7 +5113,7 @@ private:
 	// the water saw's big wheel (section 6). A click on a row that can be bought buys it.
 	void DrawAutomation(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
 	{
-		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160), green = Rgba(140, 214, 110), red = Rgba(230, 120, 90);
+		const ImU32 text = Holo::Text, dim = Holo::Dim, gold = Holo::Amber, sea = Holo::Cyan, green = Holo::Green, red = Holo::Red;
 		const Economy& ec = m_Content.Econ;
 		const Game& g = m_Game;
 		const HandStats st = g.Stats();
@@ -4747,8 +5150,8 @@ private:
 		{
 			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
 			const bool hover = open && mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
-			dl->AddRectFilled(r0, r1, hover ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open ? 235 : 150), 8.0f * s);
-			if (can) dl->AddRect(r0, r1, Rgba(240, 200, 90, 200), 8.0f * s, 0, 2.0f * s);
+			dl->AddRectFilled(r0, r1, hover ? Rgba(22, 88, 112, 240) : Rgba(10, 48, 66, open ? 235 : 150), 8.0f * s);
+			if (can) dl->AddRect(r0, r1, Rgba(255, 190, 92, 200), 8.0f * s, 0, 2.0f * s);
 			dl->AddText(nameFont, nameSize, { r0.x + 16.0f * s, r0.y + pad }, open ? text : dim, name.c_str());
 			if (!count.empty())
 				dl->AddText({ r0.x + 30.0f * s + nameFont->CalcTextSizeA(nameSize, 1e9f, 0.0f, name.c_str()).x, r0.y + pad + nameSize - line }, gold, count.c_str());
@@ -4761,8 +5164,8 @@ private:
 			{
 				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
 				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 6.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
-				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
-				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : dim, price.c_str());
+				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(255, 206, 120) : Holo::Amber) : Rgba(16, 54, 68, 200), 6.0f * s);
+				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(10, 30, 40) : dim, price.c_str());
 			}
 			y += rowH;
 			return hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -4857,7 +5260,7 @@ private:
 		{
 			if (m_Game.UpgradeAuto(buy))
 			{
-				AddFloater(m_Lang.Text("Big wheel level {0}: {1} logs a minute", m_Game.AutoLevelOf(buy), m_Lang.Num(m_Game.AutoPerMinute(buy), 0)), Rgba(255, 220, 140), true);
+				AddFloater(m_Lang.Text("Big wheel level {0}: {1} logs a minute", m_Game.AutoLevelOf(buy), m_Lang.Num(m_Game.AutoPerMinute(buy), 0)), Holo::Amber, true);
 				OnBought();
 			}
 		}
@@ -4919,7 +5322,8 @@ private:
 			std::string label = m_Lang.Text("Charger {0}/{1}", g.ChargersBusy(), g.Stats().ChargerSlots);
 			if (!g.ChargeQueue.empty()) label += "  " + m_Lang.Text("queue {0}", static_cast<int>(g.ChargeQueue.size()));
 			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
-			Box(dl, { p.x - sz.x * 0.5f - 10.0f * s, p.y - 4.0f * s }, { p.x + sz.x * 0.5f + 10.0f * s, p.y + sz.y + 4.0f * s });
+			m_Holo.Begin(dl, FacingPane(st, p, 0.0f), 2, false);
+			m_Holo.Glass(dl, { p.x - sz.x * 0.5f - 12.0f * s, p.y - 6.0f * s }, { p.x + sz.x * 0.5f + 12.0f * s, p.y + sz.y + 24.0f * s });
 			dl->AddText({ p.x - sz.x * 0.5f, p.y }, Rgba(120, 210, 255), label.c_str());
 			// a dot a place: lit while busy
 			const int slots = g.Stats().ChargerSlots;
@@ -4927,8 +5331,9 @@ private:
 			{
 				const bool busy = i < static_cast<int>(g.SlotBot.size()) && g.SlotBot[static_cast<size_t>(i)] >= 0;
 				const ImVec2 c(p.x + (static_cast<float>(i) - 0.5f * static_cast<float>(slots - 1)) * 14.0f * s, p.y + sz.y + 14.0f * s);
-				dl->AddCircleFilled(c, 4.5f * s, busy ? Rgba(120, 210, 255) : Rgba(60, 70, 80, 220));
+				dl->AddCircleFilled(c, 4.5f * s, busy ? Rgba(120, 210, 255) : Rgba(60, 90, 104, 220));
 			}
+			m_Holo.End();
 		}
 	}
 
@@ -4938,7 +5343,7 @@ private:
 	{
 		const Hands& hands = m_Content.Hand;
 		const Game& g = m_Game;
-		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), green = Rgba(140, 214, 110), red = Rgba(230, 120, 90), night = Rgba(180, 196, 245);
+		const ImU32 text = Holo::Text, dim = Holo::Dim, gold = Holo::Amber, green = Holo::Green, red = Holo::Red, night = Rgba(180, 196, 245);
 		ImFont* font = ImGui::GetFont();
 		const float small = font->FontSize * 0.86f;
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -4984,8 +5389,8 @@ private:
 				const float rowH = font->FontSize + 2.0f * small + 14.0f * s;
 				const ImVec2 p(x0, y), q(x1, y + rowH);
 				const bool hover = inside(p, q);
-				dl->AddRectFilled(p, q, o.Owned ? Rgba(40, 56, 46, 240) : hover && o.Affordable ? Rgba(46, 58, 68, 245) : Rgba(32, 44, 54, 240), 6.0f * s);
-				if (o.Affordable) dl->AddRect(p, q, Rgba(240, 200, 90, 170 + static_cast<int>(70.0f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f))), 6.0f * s, 0, 2.0f * s);
+				dl->AddRectFilled(p, q, o.Owned ? Rgba(16, 72, 66, 240) : hover && o.Affordable ? Rgba(22, 88, 112, 245) : Rgba(10, 48, 66, 240), 6.0f * s);
+				if (o.Affordable) dl->AddRect(p, q, Rgba(255, 190, 92, 170 + static_cast<int>(70.0f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f))), 6.0f * s, 0, 2.0f * s);
 				if (const auto it = m_FurnPulse.find(id); it != m_FurnPulse.end())
 					dl->AddRect(p, q, Rgba(255, 250, 240, static_cast<int>(255.0f * std::max(0.0f, 1.0f - it->second / 0.6f))), 6.0f * s, 0, 3.0f * s);
 				dl->PushClipRect(p, q, true);
@@ -5063,7 +5468,10 @@ private:
 				}
 				else UpdateObstacles();
 			}
+			// (a new game, or one left before the boat came in)
+			if (r.What != LoadResult::Status::Loaded || (m_Game.Clock < 1.0 && !m_Game.Told.count(m_Arrival.Beat))) StartArrival();
 		}
+		else StartArrival();
 		m_SavePath = path;
 		m_SaveTimer = 0.0f;
 	}
@@ -5095,7 +5503,7 @@ private:
 
 	void SaveNow()
 	{
-		if (m_SavePath.empty() || m_Game.Nodes.empty()) return;
+		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f) return;   // (there is no game yet while one arrives)
 		m_SaveTimer = 0.0f;
 		m_Income.Mark(m_Game.Clock, m_Game.BotEarned);
 		SaveFile f;
@@ -5160,6 +5568,8 @@ private:
 		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
 		ResetTracking();
 		SaveNow();
+		StartArrival();
+		if (m_ArrivalClock >= 0.0f) return;
 		m_SaveNotice = m_Lang.Text("A new game: the island is as it was at the start");
 		m_SaveNoticeAt = m_Time;
 	}
@@ -5196,7 +5606,7 @@ private:
 			const int alpha = static_cast<int>(200.0f * std::clamp(std::min(since / 0.2f, (2.0f - since) / 0.6f), 0.0f, 1.0f));
 			const std::string t = m_Lang.Text("Saved");
 			const ImVec2 sz = ImGui::CalcTextSize(t.c_str());
-			dl->AddText({ w - sz.x - 18.0f * s, h - sz.y - 64.0f * s }, Rgba(247, 243, 232, alpha), t.c_str());
+			dl->AddText({ w - sz.x - 18.0f * s, h - sz.y - 64.0f * s }, Rgba(228, 248, 252, alpha), t.c_str());
 		}
 		if (!m_SaveNotice.empty() && m_SaveNoticeAt >= 0.0f)
 		{
@@ -5207,14 +5617,18 @@ private:
 				const float alpha = std::clamp(std::min(since / 0.3f, (8.0f - since) / 0.8f), 0.0f, 1.0f);
 				const ImVec2 sz = ImGui::CalcTextSize(m_SaveNotice.c_str());
 				const ImVec2 p0((w - sz.x) * 0.5f - 18.0f * s, h * 0.2f), p1((w + sz.x) * 0.5f + 18.0f * s, h * 0.2f + sz.y + 20.0f * s);
-				dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, static_cast<int>(225.0f * alpha)), 8.0f * s);
-				dl->AddRect(p0, p1, Rgba(240, 200, 90, static_cast<int>(150.0f * alpha)), 8.0f * s, 0, 2.0f * s);
-				dl->AddText({ (w - sz.x) * 0.5f, p0.y + 10.0f * s }, Rgba(247, 243, 232, static_cast<int>(240.0f * alpha)), m_SaveNotice.c_str());
+				m_Holo.Begin(dl, MiddlePane(w, p0.y), 0);
+				m_Holo.Glass(dl, p0, p1, Holo::Amber, alpha);
+				dl->AddText({ (w - sz.x) * 0.5f, p0.y + 10.0f * s }, Rgba(228, 248, 252, static_cast<int>(240.0f * alpha)), m_SaveNotice.c_str());
+				m_Holo.End();
 			}
 		}
 		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = false; return; }
 		const std::string volume = m_Lang.Text("V: volume {0}", std::to_string(static_cast<int>(std::lround(m_Settings.Volume * 100.0f))) + " %");
 		// drawn on the foreground list after the pause's veil (DrawHud), so it is not dimmed; the clicks by hand, as the upgrades panel does
+		m_Holo.Begin(dl, HandPane(w, h), 0, false);
+		m_Holo.TakeMouse();
+		m_Holo.Lift(18.0f);
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 		const auto button = [&](const std::string& label, float cx, float y)
@@ -5222,14 +5636,14 @@ private:
 			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
 			const ImVec2 a(cx - sz.x * 0.5f - 14.0f * s, y), b(cx + sz.x * 0.5f + 14.0f * s, y + sz.y + 14.0f * s);
 			const bool hover = mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
-			dl->AddRectFilled(a, b, hover ? Rgba(60, 74, 86, 240) : Rgba(30, 40, 50, 230), 6.0f * s);
-			dl->AddRect(a, b, Rgba(240, 200, 90, hover ? 220 : 140), 6.0f * s, 0, 1.5f * s);
-			dl->AddText({ cx - sz.x * 0.5f, y + 7.0f * s }, Rgba(247, 243, 232), label.c_str());
+			dl->AddRectFilled(a, b, hover ? Rgba(24, 92, 116, 240) : Rgba(10, 48, 66, 230), 6.0f * s);
+			dl->AddRect(a, b, Rgba(255, 190, 92, hover ? 220 : 140), 6.0f * s, 0, 1.5f * s);
+			dl->AddText({ cx - sz.x * 0.5f, y + 7.0f * s }, Holo::Text, label.c_str());
 			return hover && click;
 		};
 		float y = h * 0.45f + 4.0f * ImGui::GetTextLineHeight() + 46.0f * s;   // under the pause's four lines (Paused, the keys, T, G), above the tool bar
 		const ImVec2 vs = ImGui::CalcTextSize(volume.c_str());
-		dl->AddText({ (w - vs.x) * 0.5f, y }, Rgba(200, 196, 186), volume.c_str());
+		dl->AddText({ (w - vs.x) * 0.5f, y }, Holo::Dim, volume.c_str());
 		y += vs.y + 14.0f * s;
 		if (!m_ConfirmNew)
 		{
@@ -5239,13 +5653,14 @@ private:
 		{
 			const std::string ask = m_Lang.Text("Start a new game? The island goes back to the start and this game is lost.");
 			const ImVec2 as = ImGui::CalcTextSize(ask.c_str());
-			dl->AddText({ (w - as.x) * 0.5f, y }, Rgba(240, 200, 90), ask.c_str());
+			dl->AddText({ (w - as.x) * 0.5f, y }, Holo::Amber, ask.c_str());
 			y += as.y + 12.0f * s;
 			const std::string yes = m_Lang.Text("Y: yes, start again"), no = m_Lang.Text("N: no, keep playing");
 			const float half = 0.5f * std::max(ImGui::CalcTextSize(yes.c_str()).x, ImGui::CalcTextSize(no.c_str()).x) + 30.0f * s;
 			if (button(yes, w * 0.5f - half, y)) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
 			else if (button(no, w * 0.5f + half, y)) m_ConfirmNew = false;
 		}
+		m_Holo.End();
 	}
 
 	void DrawSleep(float w, float h)
@@ -5260,27 +5675,27 @@ private:
 		const float alpha = std::clamp(std::min((since - 0.5f * fade) / 0.4f, (fade + 9.0f - since) / 0.8f), 0.0f, 1.0f);
 		const int al = static_cast<int>(240.0f * alpha);
 		std::vector<std::pair<std::string, ImU32>> lines;
-		lines.push_back({ m_Lang.Text("Day {0} ends", d.Day), Rgba(240, 200, 90, al) });
+		lines.push_back({ m_Lang.Text("Day {0} ends", d.Day), Rgba(255, 190, 92, al) });
 		// who sold what (the director 2026-12-22: the automatons got the coins of the logs they felled, and it confused): what you sold, and
 		// what the chutes and the automatons sold on their own; what they produced is counted in trees and stones below
-		lines.push_back({ m_Lang.Text("Coins earned: {0}", Big(static_cast<double>(d.Coins))), Rgba(247, 243, 232, al) });
+		lines.push_back({ m_Lang.Text("Coins earned: {0}", Big(static_cast<double>(d.Coins))), Rgba(228, 248, 252, al) });
 		lines.push_back({ m_Lang.Text("Sold by you: {0} - sold on their own (chutes and automatons): {1}", Big(static_cast<double>(d.SoldByYou)), Big(static_cast<double>(d.SoldAlone))),
-			Rgba(200, 196, 186, al) });
-		lines.push_back({ m_Lang.Text("Trees felled: {0} (the automatons: {1})", d.Felled, d.BotFelled), Rgba(247, 243, 232, al) });
-		if (d.Stones > 0) lines.push_back({ m_Lang.Text("Stones the masons brought: {0}", d.Stones), Rgba(247, 243, 232, al) });
+			Rgba(146, 190, 202, al) });
+		lines.push_back({ m_Lang.Text("Trees felled: {0} (the automatons: {1})", d.Felled, d.BotFelled), Rgba(228, 248, 252, al) });
+		if (d.Stones > 0) lines.push_back({ m_Lang.Text("Stones the masons brought: {0}", d.Stones), Rgba(228, 248, 252, al) });
 		std::string built;
 		for (size_t i = 0; i < d.Built.size() && i < 3; ++i) built += (built.empty() ? "" : ", ") + m_Lang.Name("goal", d.Built[i], d.Built[i]);
 		if (d.Built.size() > 3) built += " " + m_Lang.Text("and {0} more", static_cast<int>(d.Built.size()) - 3);
-		lines.push_back({ m_Lang.Text("Built: {0}", built.empty() ? m_Lang.Text("nothing new") : built), Rgba(247, 243, 232, al) });
+		lines.push_back({ m_Lang.Text("Built: {0}", built.empty() ? m_Lang.Text("nothing new") : built), Rgba(228, 248, 252, al) });
 		if (d.Recharged > 0) lines.push_back({ m_Lang.Text("Automatons recharged: {0}", d.Recharged), Rgba(120, 210, 255, al) });
 		lines.push_back({ d.Night > 0 ? m_Lang.Text("The night leaves you +{0}", Big(static_cast<double>(d.Night))) : m_Lang.Text("The night was empty: earn coins and sleep again"),
-			d.Night > 0 ? Rgba(255, 215, 100, al) : Rgba(200, 196, 186, al) });
-		lines.push_back({ m_Lang.Text("Day {0} begins", d.Day + 1), Rgba(200, 196, 186, al) });
+			d.Night > 0 ? Rgba(255, 215, 100, al) : Rgba(146, 190, 202, al) });
+		lines.push_back({ m_Lang.Text("Day {0} begins", d.Day + 1), Rgba(146, 190, 202, al) });
 		float bw = 0.0f, bh = 0.0f;
 		for (const auto& [l, c] : lines) { const ImVec2 sz = ImGui::CalcTextSize(l.c_str()); bw = std::max(bw, sz.x); bh += sz.y + 8.0f * s; }
 		const ImVec2 p0((w - bw) * 0.5f - 24.0f * s, h * 0.28f), p1((w + bw) * 0.5f + 24.0f * s, h * 0.28f + bh + 28.0f * s);
-		dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, static_cast<int>(230.0f * alpha)), 10.0f * s);
-		dl->AddRect(p0, p1, Rgba(240, 200, 90, static_cast<int>(160.0f * alpha)), 10.0f * s, 0, 2.0f * s);
+		m_Holo.Begin(dl, MiddlePane(w, 0.5f * (p0.y + p1.y)), 0);
+		m_Holo.Glass(dl, p0, p1, Holo::Amber, alpha);
 		float y = p0.y + 14.0f * s;
 		for (const auto& [l, c] : lines)
 		{
@@ -5288,6 +5703,7 @@ private:
 			dl->AddText({ (w - sz.x) * 0.5f, y }, c, l.c_str());
 			y += sz.y + 8.0f * s;
 		}
+		m_Holo.End();
 	}
 
 	// ---- the mine (mine.json, Mine.cpp, MineShape.h, MineView.h): a place of its own, far from the island in the same coordinates
@@ -5506,7 +5922,7 @@ private:
 			AddFloater(to == 1 ? m_Lang.Text("Points: to the side gallery") : m_Lang.Text("Points: along the main line"), Rgba(255, 215, 100), false);
 			return;
 		}
-		AddFloater(to == 1 && !m_Game.WayOpen() ? m_Lang.Text("The side gallery is in ruins: restore it first") : m_Lang.Text("The train stands on the points: take it back to the entrance"), Rgba(230, 120, 90), false);
+		AddFloater(to == 1 && !m_Game.WayOpen() ? m_Lang.Text("The side gallery is in ruins: restore it first") : m_Lang.Text("The train stands on the points: take it back to the entrance"), Holo::Red, false);
 		PlaySound("step_stone", 0.8f, 0.5f);
 	}
 
@@ -5538,7 +5954,7 @@ private:
 			{
 				if (const int n = g.LoadTrain(); n > 0)
 				{
-					AddFloater(m_Lang.Text("{0} into the wagon", std::to_string(n)), Rgba(160, 210, 120), false);
+					AddFloater(m_Lang.Text("{0} into the wagon", std::to_string(n)), Holo::Green, false);
 					PlaySfx("rock_break", 0.4f);
 				}
 				return true;
@@ -5554,7 +5970,7 @@ private:
 			return true;
 		case Target::Kind::Bell:
 			PlaySfx("bell", 0.6f, 0.02f, &t.Point);
-			if (g.RingBell(t.Index)) AddFloater(m_Lang.Text("The train is coming"), Rgba(160, 210, 120), false);
+			if (g.RingBell(t.Index)) AddFloater(m_Lang.Text("The train is coming"), Holo::Green, false);
 			return true;
 		case Target::Kind::Tip:
 			g.TipArms();
@@ -5652,7 +6068,15 @@ private:
 	{
 		const Game& g = m_Game;
 		const std::string load = OreList(g.Mine.Train.Load);
-		lines.push_back(m_Lang.Text("Wagon") + "   " + std::to_string(g.TrainLoad()) + "/" + std::to_string(g.TrainCapacity()) + (load.empty() ? "" : "   " + load));
+		lines.push_back(m_Lang.Text("Wagon") + "   " + std::to_string(g.TrainLoad()) + "/" + std::to_string(g.TrainCapacity()));
+		for (size_t at = 0; at < load.size();)   // what it carries, a row for each ("12 iron ore" -> iron ore, 12)
+		{
+			const size_t end = std::min(load.find(", ", at), load.size());
+			const std::string one = load.substr(at, end - at);
+			const size_t gap = one.find(' ');
+			lines.push_back(gap == std::string::npos ? one : "  " + one.substr(gap + 1) + "   " + one.substr(0, gap));
+			at = end + 2;
+		}
 		if (g.Mine.Restored.size() < m_Content.Mine.Sections.size()) lines.push_back(m_Lang.Text("Stretches lit") + "   " + std::to_string(g.Mine.Restored.size()) + "/" + std::to_string(m_Content.Mine.Sections.size()));
 		if (!g.Mine.Miners.empty())
 			for (size_t i = 0; i < m_Content.Mine.Stops.size(); ++i)
@@ -5673,7 +6097,7 @@ private:
 	// The Mine tab: what is bought for it, a row each (mine.json works).
 	void DrawMine(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
 	{
-		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160), green = Rgba(140, 214, 110), red = Rgba(230, 120, 90);
+		const ImU32 text = Holo::Text, dim = Holo::Dim, gold = Holo::Amber, sea = Holo::Cyan, green = Holo::Green, red = Holo::Red;
 		const Game& g = m_Game;
 		const MineDef& d = m_Content.Mine;
 		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
@@ -5694,8 +6118,8 @@ private:
 			const bool done = which < 0, open = !done && g.SectionOpen(which), can = !done && g.CanRestore(which);
 			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
 			const bool hover = mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
-			dl->AddRectFilled(r0, r1, hover && open ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open || done ? 235 : 150), 8.0f * s);
-			if (can) dl->AddRect(r0, r1, Rgba(240, 200, 90, 200), 8.0f * s, 0, 2.0f * s);
+			dl->AddRectFilled(r0, r1, hover && open ? Rgba(22, 88, 112, 240) : Rgba(10, 48, 66, open || done ? 235 : 150), 8.0f * s);
+			if (can) dl->AddRect(r0, r1, Rgba(255, 190, 92, 200), 8.0f * s, 0, 2.0f * s);
 			const std::string name = m_Lang.Text("Restore the mine");
 			dl->AddText(big, big->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, text, name.c_str());
 			dl->AddText({ r0.x + 30.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, name.c_str()).x, r0.y + 8.0f * s + big->FontSize - line }, gold, (std::to_string(g.Mine.Restored.size()) + "/" + std::to_string(d.Sections.size())).c_str());
@@ -5710,8 +6134,8 @@ private:
 				const std::string price = done ? m_Lang.Text("Complete") : m_Lang.Text("Buy for {0}", Big(d.Sections[static_cast<size_t>(which)].Cost) + " " + ResourceName("coin", 2));
 				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
 				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 6.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
-				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
-				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : done ? gold : dim, price.c_str());
+				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(255, 206, 120) : Holo::Amber) : Rgba(16, 54, 68, 200), 6.0f * s);
+				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(10, 30, 40) : done ? gold : dim, price.c_str());
 			}
 			if (hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) RestoreMine(which);
 			y += rowH;
@@ -5722,8 +6146,8 @@ private:
 			const bool open = g.MineWorkOpen(k.Id), can = g.CanBuyMineWork(k.Id), done = level >= k.Levels;
 			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
 			const bool hover = mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
-			dl->AddRectFilled(r0, r1, hover && open ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open ? 235 : 150), 8.0f * s);
-			if (can) dl->AddRect(r0, r1, Rgba(240, 200, 90, 200), 8.0f * s, 0, 2.0f * s);
+			dl->AddRectFilled(r0, r1, hover && open ? Rgba(22, 88, 112, 240) : Rgba(10, 48, 66, open ? 235 : 150), 8.0f * s);
+			if (can) dl->AddRect(r0, r1, Rgba(255, 190, 92, 200), 8.0f * s, 0, 2.0f * s);
 			const std::string name = m_Lang.Name("mineWork", k.Id, k.Id);
 			dl->AddText(big, big->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, open ? text : dim, name.c_str());
 			dl->AddText({ r0.x + 30.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, name.c_str()).x, r0.y + 8.0f * s + big->FontSize - line }, gold, (std::to_string(level) + "/" + std::to_string(k.Levels)).c_str());
@@ -5744,8 +6168,8 @@ private:
 				const std::string price = done ? m_Lang.Text("Complete") : m_Lang.Text("Buy for {0}", Big(g.MineWorkCost(k.Id)) + " " + ResourceName("coin", 2));
 				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
 				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 6.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
-				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
-				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : done ? gold : dim, price.c_str());
+				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(255, 206, 120) : Holo::Amber) : Rgba(16, 54, 68, 200), 6.0f * s);
+				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(10, 30, 40) : done ? gold : dim, price.c_str());
 			}
 			if (hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) buy = k.Id;
 			y += rowH;
@@ -5822,21 +6246,23 @@ private:
 	{
 		const float s = m_UiScale;
 		const Hands& hands = m_Content.Hand;
-		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160), red = Rgba(230, 120, 90);
+		const ImU32 text = Holo::Text, dim = Holo::Dim, gold = Holo::Amber, sea = Holo::Cyan, red = Holo::Red;
 		ImGui::SetNextWindowPos({ 0.0f, 0.0f });
 		ImGui::SetNextWindowSize({ w, h });
 		ImGui::Begin("##perkgraph", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoBringToFrontOnFocus);
 		ImDrawList* dl = ImGui::GetWindowDrawList();
 		const float t = static_cast<float>(ImGui::GetTime());
-		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const ImVec2& mouse = ImGui::GetIO().MousePos;   // (the pane's own once it is taken)
 		const auto inside = [&](ImVec2 a, ImVec2 b) { return mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y; };
 
 		// the panel, its title, its two tabs and the coins
 		// the panel takes almost the whole screen: thirteen rows of cards with three lines each must fit at 1280x720
 		const ImVec2 p0(w * 0.03f, h * 0.025f), p1(w * 0.97f, h * 0.975f);
-		dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(8, 14, 20, 110));
-		dl->AddRectFilled(p0, p1, Rgba(18, 26, 34, 238), 10.0f * s);
+		dl->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 120));
+		m_Holo.Begin(dl, HandPane(w, h), 0, false);
+		m_Holo.TakeMouse();
+		m_Holo.Glass(dl, p0, p1, Holo::Cyan, 1.25f);
 		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
 		ImFont* font = ImGui::GetFont();
 		const float small = font->FontSize * 0.86f;
@@ -5852,8 +6278,8 @@ private:
 				const ImVec2 ts = ImGui::CalcTextSize(labels[i].c_str());
 				const ImVec2 a(x, p0.y + 12.0f * s), b(x + ts.x + 32.0f * s, p0.y + 26.0f * s + ts.y);
 				const bool hover = inside(a, b);
-				dl->AddRectFilled(a, b, on ? Rgba(192, 91, 46, 235) : hover && open ? Rgba(60, 72, 84, 235) : Rgba(36, 46, 56, open ? 235 : 150), 6.0f * s);
-				dl->AddText({ a.x + 16.0f * s, a.y + 7.0f * s }, on ? Rgba(255, 250, 240) : open ? Rgba(200, 196, 186) : Rgba(120, 120, 112), labels[i].c_str());
+				dl->AddRectFilled(a, b, on ? Rgba(34, 140, 164, 235) : hover && open ? Rgba(24, 92, 116, 235) : Rgba(12, 50, 68, open ? 235 : 150), 6.0f * s);
+				dl->AddText({ a.x + 16.0f * s, a.y + 7.0f * s }, on ? Holo::Text : open ? Holo::Dim : Rgba(90, 130, 142), labels[i].c_str());
 				if (hover && open && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_PanelTab = i;
 				x = b.x + 8.0f * s;
 			}
@@ -5869,19 +6295,22 @@ private:
 		if (m_PanelTab == 1)
 		{
 			DrawAutomation(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
-			ImGui::End();
+			m_Holo.End();
+		ImGui::End();
 			return;
 		}
 		if (m_PanelTab == 3)
 		{
 			DrawMine(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
-			ImGui::End();
+			m_Holo.End();
+		ImGui::End();
 			return;
 		}
 		if (m_PanelTab == 2)
 		{
 			DrawHouse(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
-			ImGui::End();
+			m_Holo.End();
+		ImGui::End();
 			return;
 		}
 
@@ -5912,7 +6341,7 @@ private:
 					for (const Perk& p : hands.Perks) if (p.Branch == branch.Id) nodes.push_back(&p);
 					const int index = static_cast<int>(&branch - hands.Branches.data()) + 1;
 					const std::string name = std::to_string(index) + ". " + m_Lang.Name("branch", branch.Id, branch.Id);
-					dl->AddText(font, small, { x0 + 2.0f * s, y }, Rgba(200, 196, 186), name.c_str());
+					dl->AddText(font, small, { x0 + 2.0f * s, y }, Holo::Dim, name.c_str());
 					const float cardTop = y + branchH, cardH = rowH - branchH - 4.0f * s;
 					const float cardW = (colW - 8.0f * s * static_cast<float>(std::max<size_t>(nodes.size(), 1) - 1)) / static_cast<float>(std::max<size_t>(nodes.size(), 1));
 					for (size_t k = 0; k < nodes.size(); ++k)
@@ -5923,13 +6352,13 @@ private:
 						const bool hover = inside(a, b);
 						const auto fl = m_PerkFlash.find(p.Id);
 						const float flash = fl == m_PerkFlash.end() ? 0.0f : std::max(0.0f, 1.0f - (t - fl->second) / 0.6f);
-						const ImU32 fill = o.Locked ? Rgba(30, 36, 42, 235) : hover ? Rgba(46, 58, 68, 245) : Rgba(32, 44, 54, 240);
+						const ImU32 fill = o.Locked ? Rgba(8, 30, 42, 235) : hover ? Rgba(22, 88, 112, 245) : Rgba(10, 48, 66, 240);
 						dl->AddRectFilled(a, b, fill, 7.0f * s);
 						// the level bar along the bottom: how much of the node is bought
 						const float frac = static_cast<float>(o.Level) / static_cast<float>(std::max(p.Levels, 1));
 						dl->AddRectFilled({ a.x, b.y - 4.0f * s }, { a.x + (b.x - a.x) * frac, b.y }, GroupColour(group, o.Locked ? 90 : 230), 7.0f * s, ImDrawFlags_RoundCornersBottom);
-						if (o.Affordable) dl->AddRect(a, b, Rgba(240, 200, 90, 170 + static_cast<int>(70.0f * std::sin(t * 5.0f))), 7.0f * s, 0, 2.5f * s);
-						else dl->AddRect(a, b, o.Locked ? Rgba(70, 76, 82, 200) : Rgba(110, 116, 120, 200), 7.0f * s, 0, 1.0f * s);
+						if (o.Affordable) dl->AddRect(a, b, Rgba(255, 190, 92, 170 + static_cast<int>(70.0f * std::sin(t * 5.0f))), 7.0f * s, 0, 2.5f * s);
+						else dl->AddRect(a, b, o.Locked ? Rgba(70, 130, 146, 90) : Rgba(104, 228, 242, 120), 7.0f * s, 0, 1.0f * s);
 						if (flash > 0.0f) dl->AddRect(a, b, Rgba(255, 250, 240, static_cast<int>(255 * flash)), 7.0f * s, 0, 3.0f * s);
 						dl->PushClipRect(a, b, true);
 						const float tx = a.x + 9.0f * s;
@@ -5942,7 +6371,7 @@ private:
 						ty += font->FontSize + 1.0f * s;
 						// what the next level changes, in numbers
 						const std::string effect = NodeEffect(p, o.Maxed);
-						dl->AddText(font, small, { tx, ty }, o.Locked ? dim : Rgba(140, 214, 110), effect.c_str());
+						dl->AddText(font, small, { tx, ty }, o.Locked ? dim : Holo::Green, effect.c_str());
 						ty += small + 1.0f * s;
 						const float lastY = b.y - small - 6.0f * s;
 						// its price, what it waits for, or what you lack
@@ -5969,13 +6398,22 @@ private:
 		if (!bought.empty() && m_Game.Buy(bought))
 		{
 			m_PerkFlash[bought] = t;
-			AddFloater(m_Lang.Name("perk", bought, bought) + " " + std::to_string(m_Game.PerkLevel[bought]), Rgba(255, 220, 140), true);
+			AddFloater(m_Lang.Name("perk", bought, bought) + " " + std::to_string(m_Game.PerkLevel[bought]), Holo::Amber, true);
 			OnBought();
 		}
 		(void)sea;
+		m_Holo.End();
 		ImGui::End();
 	}
 
+	HoloUi m_Holo;                         // the HUD's holograms
+	glm::vec2 m_Tip{ 0.0f };               // how the mouse tips the panes in the middle
+	float m_HoloTime = 0.0f, m_HoloSeen = 0.0f;   // seconds the holograms have shone (a pause does not stop them)
+	int m_TargetSeen = -1;                 // what the target's pane is of, since when, and the way it faces
+	float m_TargetAt = 0.0f, m_TargetFacing = 0.0f;
+	float m_FocusAt = -100.0f;             // F
+	glm::vec3 m_FocusFrom{ 0.0f };
+	bool m_FWasDown = false;
 	Content m_Content;
 	std::string m_ContentDir;              // where the content was read (the pause menu saves the controller line there)
 	std::string m_ClimbSaved;              // the pause menu's last save: "Saved" or what went wrong
@@ -6017,7 +6455,7 @@ private:
 	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;
-	Look m_Look;                 // --look (ReadLook); m_HasLook: it is on
+	Look m_Look;                 // ReadLook; m_HasLook: its pack is there
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
 	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
@@ -6110,6 +6548,13 @@ private:
 	static constexpr uint64_t kViewFrames = 4;
 	std::vector<std::pair<std::string, std::string>> m_Views;   // --views: file and camera
 	glm::vec3 m_FixedPos{ 0.0f };
+	Arrival m_Arrival;
+	float m_ArrivalClock = -1.0f, m_ArrivalYaw = 0.0f, m_LandedAt = -100.0f;   // the clock: < 0 when nobody is arriving
+	bool m_ArrivalLooked = false;            // the mouse has moved the eyes
+	glm::mat4 m_ArrivalBoat{ 1.0f };
+	glm::vec3 m_ArrivalEye{ 0.0f };
+	GB::VoiceId m_HullVoice = 0;
+	std::vector<glm::vec2> m_Beaches;        // where the waves are heard (world x, z)
 	bool m_CursorCaptured = false, m_Paused = false, m_EscWasDown = false;
 	float m_Time = 0.0f, m_StatTime = 0.0f;
 	int m_StatFrames = 0;

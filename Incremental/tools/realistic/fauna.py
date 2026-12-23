@@ -490,6 +490,23 @@ def spar(mesh, material, pts, radii, sides=8, tile=0.8, seed=0):
     mesh.add(material, p[0], n[0], uv[0][:, ::-1] * [0.7, 0.25], idx[0])
 
 
+def gangway():
+    """The way up from the sand to the dock: worn planks on two beams, its head (z = 0, 0.80 m up) at the dock's landward edge and its foot 2.3 m inland (-z)."""
+    mesh, rng = Mesh(), np.random.default_rng(97)
+    def top(z): return 0.80 + (0.06 - 0.80) * z / 2.3
+    for x in (-0.55, 0.55): spar(mesh, "wood", [(x, top(z) - 0.11, -z) for z in (0.0, 1.2, 2.42)], [0.06, 0.065, 0.055], 8, 0.8, 1)
+    slope = math.hypot(0.74, 2.3)
+    up = np.array([0.0, 2.3, -0.74]) / slope
+    axes = np.array([[1.0, 0.0, 0.0], up, np.cross([1.0, 0.0, 0.0], up)])
+    z = 0.06
+    while z < 2.36:
+        w = rng.uniform(0.15, 0.21)
+        box(mesh, "wood", np.array([rng.uniform(-0.03, 0.03), top(z + w / 2), -(z + w / 2)]) - up * 0.022, (rng.uniform(1.42, 1.6), 0.042, w - 0.012), axes, rng=rng)
+        z += w
+    for x in (-0.62, 0.62): spar(mesh, "wood", [(x, -0.35, -0.9), (x, top(0.9) - 0.05, -0.9)], [0.06, 0.05], 8, 0.8, 1)
+    return mesh
+
+
 def llaut(sail):
     """A llaut of 6.4 m: a full double-ended hull, white with a blue strake, decked fore and aft, its mast and yard; under sail, or the sail furled on
     the yard. The water is at y = 0."""
@@ -659,6 +676,7 @@ def build(out, tex_dir, cache, tex):
         for side, name in ((1, ""), (-1, "_left")): save(f"butterfly_{kind}{name}", butterfly_wing(kind, side), fly)
     save("lizard", lizard(), {"skin": {"albedo": f"{tex}/lizard.jpg", "roughness": 0.7}, "black": mats["black"]})
     save("llaut", llaut(False), boat); save("llaut_sail", llaut(True), boat)
+    save("gangway", gangway(), boat)
     save("buoy_0", buoy("orange"), boat); save("buoy_1", buoy("pale"), boat)
     save("washing_posts", washing_posts(), boat)
     save("cloth_0", cloth(1.25, 1.15, "linen", 1), boat); save("cloth_1", cloth(0.62, 0.8, "indigo", 2), boat); save("cloth_2", cloth(0.85, 0.7, "linen", 3, True), boat); save("cloth_3", cloth(0.5, 0.62, "ochre", 4), boat)
