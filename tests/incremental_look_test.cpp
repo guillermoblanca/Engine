@@ -121,6 +121,11 @@ int GBTest_incremental_look(int, char**)
 	bool same = a.size() == b.size();
 	for (size_t i = 0; same && i < a.size(); ++i) same = a[i].Model == b[i].Model && a[i].At == b[i].At && a[i].Yaw == b[i].Yaw && a[i].Scale == b[i].Scale;
 	Check(same, "the same decor twice");
+	int shut = 0;
+	for (const DecorPiece& p : a)
+		if (!p.Hand && (p.Model == "real_pine_big" || p.Model == "inc_cypress"))
+			for (const glm::vec3& o : look.Open) shut += glm::length(WorldToPlan(p.At.x, p.At.y) - glm::vec2(o)) < o.z - 0.01f ? 1 : 0;
+	Check(!look.Open.empty() && shut == 0, "no tree of a rule stands in an open view");
 	int inside = 0, onPath = 0, floating = 0;
 	glm::vec2 facingAt;
 	int seated = 0, hanging = 0;

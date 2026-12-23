@@ -54,9 +54,11 @@ namespace GB::Incremental
 			{
 				if (!it->second.Points.empty()) p.Points = it->second.Points;
 				if (it->second.Width > 0.0f) p.Width = it->second.Width;
+				p.Shoulder = it->second.Shoulder;
 			}
 		island.Seabed = look.Seabed;
 		island.Litter = look.Litter;
+		island.LitterPatches = look.LitterPatches;
 		for (Placement& p : content.Layout)
 		{
 			const glm::vec2 at = WorldToPlan(p.X, p.Z);
@@ -90,6 +92,7 @@ namespace GB::Incremental
 				for (int k = 0; k <= steps; ++k) keep(glm::mix(points[i - 1], points[i], static_cast<float>(k) / static_cast<float>(steps)), 2.4f);
 			}
 		};
+		for (const glm::vec3& o : look.Open) keep(glm::vec2(o), o.z);
 		line(island.FlumeLine);
 		for (const auto& [chute, points] : island.ChuteLines) line(points);
 		for (const Feature& f : island.Caves) keep(f.At, 9.0f);
@@ -131,6 +134,9 @@ namespace GB::Incremental
 			if (!(next.SunElevation > 0.0f && next.SunElevation <= 90.0f)) return file + ": the sun's elevation is over 0 and up to 90 degrees";
 			if (!(next.ShadowRadius > 0.0f)) return file + ": shadowRadius is over 0";
 			const Json& post = part("post");
+			next.SunShafts = post.value("shafts", next.SunShafts);
+			next.EyeKey = post.value("eyeKey", next.EyeKey);
+			next.EyeMost = post.value("eyeMost", next.EyeMost);
 			next.SSAO = post.value("ssao", next.SSAO);
 			next.SSAORadius = post.value("ssaoRadius", next.SSAORadius);
 			next.Contrast = post.value("contrast", next.Contrast);
@@ -155,7 +161,17 @@ namespace GB::Incremental
 			next.CragHeight = ground.value("crags", 0.0f);
 			next.Seabed = ground.value("seabed", 0.0f);
 			if (const auto it = ground.find("litter"); it != ground.end())
-				for (const Json& zone : *it) next.Litter.insert(zone.get<std::string>());
+				for (const Json& zone : *it)
+				{
+					if (zone.is_string()) { next.Litter.insert(zone.get<std::string>()); continue; }
+					Zone patch;
+					patch.Center = { zone.at("center").at(0).get<float>(), zone.at("center").at(1).get<float>() };
+					patch.Radii = { zone.at("radii").at(0).get<float>(), zone.at("radii").at(1).get<float>() };
+					if (!(patch.Radii.x > 0.0f && patch.Radii.y > 0.0f)) return file + ": a patch of litter's radii are over 0";
+					next.LitterPatches.push_back(patch);
+				}
+			if (const auto it = ground.find("open"); it != ground.end())
+				for (const Json& v : *it) next.Open.push_back({ v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>() });
 			if (const auto it = ground.find("cragFree"); it != ground.end())
 				for (const Json& zone : *it) next.CragFree.insert(zone.get<std::string>());
 			if (const auto it = ground.find("cliffs"); it != ground.end())
@@ -188,6 +204,7 @@ namespace GB::Incremental
 				{
 					Look::Way& way = next.Paths[path];
 					way.Width = v.value("width", 0.0f);
+					way.Shoulder = v.value("shoulder", 0.0f);
 					if (const auto points = v.find("points"); points != v.end())
 						for (const Json& p : *points) way.Points.push_back({ { p.at(0).get<float>(), p.at(1).get<float>() }, p.at(2).get<float>() });
 					if (way.Points.size() == 1 || (way.Points.empty() && way.Width <= 0.0f)) return file + ": path " + path + " needs a width or two points";
@@ -390,6 +407,7 @@ namespace GB::Incremental
 					if (Hash01(i, j, seed + 2u) < r.Clump * (1.0f - glm::smoothstep(0.45f, 0.7f, Noise(at, 5.0f, seed + 3u)))) continue;
 					glm::vec2 facing;
 					if (taken(at.x, at.y) || !DecorSpot(r.Where, terrain, desc, at, facing)) continue;
+					if (r.Where == "terrace" && std::any_of(look.Open.begin(), look.Open.end(), [&](const glm::vec3& o) { return glm::length(WorldToPlan(at.x, at.y) - glm::vec2(o)) < o.z; })) continue;
 					if (r.Where == "cliff" && std::any_of(look.Terraces.begin(), look.Terraces.end(), [&](const Zone& z) { return z.Outside(WorldToPlan(at.x, at.y)) < 1.8f; })) continue;   // (its walls are built by hand)
 					DecorPiece p;
 					p.Model = r.Model;

@@ -567,6 +567,11 @@ namespace GB
 		m_Stats.MaterialsAdded = materials.Added;
 		m_Stats.Materials = materials.Count;
 		m_Stats.SceneCalls = m_Stats.DrawCalls - shadowCalls - m_Stats.GrassCalls - m_Stats.WaterCalls;
+		if (scene.Post.SunShafts > 0.0f && !camera.Orthographic)
+		{
+			Framebuffer::BlitDepth(*m_SceneMSAA, *m_SceneDepth);
+			m_PostProcessor->SunShaftsPass(*m_SceneResolved, *m_SceneDepth, scene, camera);
+		}
 		m_PostProcessor->BloomPass(*m_SceneResolved, scene.Env);
 		Mark(kAfterBloom);
 		{

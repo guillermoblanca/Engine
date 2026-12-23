@@ -345,7 +345,7 @@ def stone_pine(height, seed, clumps=30, cards_per=24, spread=0.62):
             tube(wood, "bark", branch, [rl * 0.5 * (1 - 0.8 * i / 5) for i in range(6)], 6, 0.7, seed + 31)
     size = height * 0.03 + 0.3
     for e in ends:
-        puff(leaves, "needles", e, crown_r * 0.30, 0.55, cards_per, size, rng, middle - np.array([0, height * 0.3, 0]))
+        puff(leaves, "needles", e, crown_r * 0.255, 0.55, cards_per, size, rng, middle - np.array([0, height * 0.3, 0]))
     return wood, leaves
 
 
@@ -369,6 +369,7 @@ def great_pine(height, seed, clumps=120, cards_per=24, spread=0.6, light=False):
     for i in range(clumps):
         rr = math.sqrt((i + 0.4) / clumps)
         a = 2.39996 * i + rng.normal(0, 0.2)
+        if math.sin(3.7 * a + 6.0 * rr + 1.9 * seed) < -0.72: continue   # (gaps the sun comes through to the ground)
         lump = 0.055 * math.sin(3 * a + seed) + 0.04 * math.sin(5 * a + 2 * seed)   # (the dome is not even: lobes with sky between them)
         out = crown * rr * rng.uniform(0.9, 1.06) * (1 + 1.6 * lump)
         layer = -0.10 * height * (i % 3 == 2) * (0.35 + 0.65 * rr)
@@ -483,7 +484,7 @@ def models(out, tex):
         leaves.save(out / f"{name}_leaves.gltf", {leaf: card(card_name)})
         done[name] = wood.triangles() + leaves.triangles()
     for v in range(3):
-        tree(f"pine_{v}", stone_pine(8.6, 11 + v, 50, 62, 0.42), "needles", "pine")
+        tree(f"pine_{v}", stone_pine(8.6, 11 + v, 36, 66, 0.44), "needles", "pine")
         tree(f"pine_big_{v}", great_pine(11.0, 21 + v), "needles", "pine")
         tree(f"pine_big_{v}_far", great_pine(11.0, 21 + v, light=True), "needles", "pine")
         tree(f"olive_{v}", olive_tree(3.6, 41 + v), "leaves", "olive")

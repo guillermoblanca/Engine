@@ -17,6 +17,7 @@ namespace GB
 		m_AOBlurShader = std::make_unique<Shader>(fullscreen, Shaders::Assemble(Shaders::AOBlurFS));
 		m_LumShader = std::make_unique<Shader>(fullscreen, Shaders::Assemble(Shaders::LumFS));
 		m_AdaptShader = std::make_unique<Shader>(fullscreen, Shaders::Assemble(Shaders::AdaptFS));
+		m_Shafts = std::make_unique<Shader>(fullscreen, Shaders::Assemble(Shaders::SunShaftsFS));
 		RHI::Device& device = RHI::GetDevice();
 		m_EmptyVAO = device.CreateVertexLayout({});
 		// `first`: the first pass of a chain, which sets the depth test and the blending off; the next ones only change the program.
@@ -37,6 +38,9 @@ namespace GB
 			up.Program = m_BloomUp->GetHandle();
 			up.Blend = RHI::BlendState{ true, RHI::BlendFactor::One, RHI::BlendFactor::One, {} };
 			m_BloomUpPipe = device.CreatePipeline(up);
+			up.Program = m_Shafts->GetHandle();
+			up.DepthTest = false;
+			m_ShaftsPipe = device.CreatePipeline(up);
 		}
 		m_AOPipe = pipeline(*m_AOShader, true);
 		m_AOBlurPipe = pipeline(*m_AOBlurShader, false);
@@ -58,13 +62,13 @@ namespace GB
 	{
 		RHI::Device& device = RHI::GetDevice();
 		device.DestroyVertexLayout(m_EmptyVAO);
-		for (RHI::PipelineHandle p : { m_BloomDownPipe, m_BloomUpPipe, m_AOPipe, m_AOBlurPipe, m_LumPipe, m_AdaptPipe, m_CompositePipe, m_DepthOn })
+		for (RHI::PipelineHandle p : { m_BloomDownPipe, m_BloomUpPipe, m_AOPipe, m_AOBlurPipe, m_LumPipe, m_AdaptPipe, m_CompositePipe, m_ShaftsPipe, m_DepthOn })
 			device.DestroyPipeline(p);
 	}
 
 	bool PostProcessor::IsValid() const
 	{
-		return m_BloomDown->IsValid() && m_BloomUp->IsValid() && m_Composite->IsValid() &&
+		return m_BloomDown->IsValid() && m_BloomUp->IsValid() && m_Composite->IsValid() && m_Shafts->IsValid() &&
 			m_AOShader->IsValid() && m_AOBlurShader->IsValid() && m_LumShader->IsValid() &&
 			m_AdaptShader->IsValid() && m_AO->IsComplete() && m_AOBlur->IsComplete() &&
 			m_LumSmall->IsComplete() && m_Adapt[0]->IsComplete() && m_Adapt[1]->IsComplete() &&
@@ -145,6 +149,28 @@ namespace GB
 			m_BloomUp->SetFloat("uRadius", env.BloomRadius);
 			cmd.Draw(RHI::Topology::Triangles, 0, 3);
 		}
+		cmd.SetBlend({});
+	}
+
+	void PostProcessor::SunShaftsPass(const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, const Scene& scene, const Camera& camera)
+	{
+		const float aspect = static_cast<float>(m_Width) / static_cast<float>(m_Height);
+		const glm::vec3 toSun = glm::normalize(-scene.Sun.Direction);
+		const glm::vec4 view = camera.GetView() * glm::vec4(toSun, 0.0f);
+		const float ahead = glm::smoothstep(0.05f, 0.35f, -view.z);   // (going as the sun leaves the view, before its place on the screen runs off)
+		if (ahead <= 0.0f || toSun.y <= 0.0f) return;
+		const glm::vec4 clip = camera.GetReversedZProjection(aspect) * view;
+		const glm::vec2 sun = glm::vec2(clip) / clip.w * 0.5f + 0.5f;
+		RHI::CommandList& cmd = RHI::GetDevice().Commands();
+		cmd.BindPipeline(m_ShaftsPipe);
+		cmd.BindVertexLayout(m_EmptyVAO);
+		cmd.BeginPass(sceneResolved.Pass("sun shafts"));
+		cmd.BindTexture(0, sceneDepth.DepthTexture());
+		m_Shafts->SetVec2("uSun", sun);
+		m_Shafts->SetVec3("uColor", scene.Sun.Color * (scene.Sun.Intensity * scene.Post.SunShafts * ahead));
+		m_Shafts->SetFloat("uAspect", aspect);
+		m_Shafts->SetVec2("uNearFar", { camera.NearPlane, camera.FarPlane });
+		cmd.Draw(RHI::Topology::Triangles, 0, 3);
 		cmd.SetBlend({});
 	}
 

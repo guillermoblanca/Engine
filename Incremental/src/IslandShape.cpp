@@ -175,9 +175,9 @@ namespace GB::Incremental
 		// wide path and a narrow one has no step. Within one path the nearest segment wins (a zigzag's legs keep their own heights)
 		// at a hito's pass the path goes through a gorge: no shoulder, so the shelves' cliffs stand on both sides of the rubble and the only
 		// way on is through it (incremental_data walks the island to check that the closed zones stay closed)
+		float narrow = 1.0f;
+		for (const Feature& pass : desc.Passes) narrow = std::min(narrow, Smooth(3.0f, 9.0f, glm::length(p - pass.At)));
 		float shoulder = desc.PathShoulder;
-		for (const Feature& pass : desc.Passes) shoulder = std::min(shoulder, desc.PathShoulder * Smooth(3.0f, 9.0f, glm::length(p - pass.At)));
-		shoulder = std::max(shoulder, 0.25f);
 		constexpr size_t kMost = 64;   // paths blended (more are still claimed, unblended)
 		constexpr float kBlend = 1.0f;
 		std::array<float, kMost> pathD{}, pathH{};
@@ -195,9 +195,10 @@ namespace GB::Incremental
 				d = di;
 				h = path.Points[i - 1].Height + (path.Points[i].Height - path.Points[i - 1].Height) * t;
 			}
-			if (d < bestD) { bestD = d; bestH = h; }
+			if (d < bestD) { bestD = d; bestH = h; shoulder = path.Shoulder > 0.0f ? path.Shoulder : desc.PathShoulder; }
 			if (count < kMost) { pathD[count] = d; pathH[count] = h; ++count; }
 		}
+		shoulder = std::max(shoulder * narrow, 0.25f);
 		if (bestD >= shoulder + kBlend)
 		{
 			if (height) *height = bestH;
@@ -352,9 +353,10 @@ namespace GB::Incremental
 		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
 		SurfaceLayer green{ SurfaceLayerKind::Grass, std::vector<float>(count, 0.0f) };
 		SurfaceLayer bed{ SurfaceLayerKind::Gravel, std::vector<float>(desc.Seabed > 0.0f ? count : 0, 0.0f) };
-		SurfaceLayer litter{ SurfaceLayerKind::MudDry, std::vector<float>(desc.Litter.empty() ? 0 : count, 0.0f) };
+		SurfaceLayer litter{ SurfaceLayerKind::MudDry, std::vector<float>(desc.Litter.empty() && desc.LitterPatches.empty() ? 0 : count, 0.0f) };
 		std::vector<const Zone*> pines;
 		for (const Zone& z : desc.Zones) if (desc.Litter.count(z.Id)) pines.push_back(&z);
+		for (const Zone& z : desc.LitterPatches) pines.push_back(&z);
 		for (uint32_t j = 0; j < n; ++j)
 			for (uint32_t i = 0; i < n; ++i)
 			{
@@ -397,8 +399,9 @@ namespace GB::Incremental
 				float under = 0.0f;
 				for (const Zone* z : pines) under = std::max(under, Smooth(4.0f, -1.0f, z->Outside(p)));
 				const float clear = 0.5f + 0.5f * (0.6f * Bumps(p.x, p.y, 6.5f, desc.Seed + 71u) + 0.4f * Bumps(p.x, p.y, 2.3f, desc.Seed + 73u));
+				const float roof = under;   // (a path under pines is earth and needles all along)
 				under *= Smooth(0.10f, 0.34f, clear);
-				const float strewn = 0.55f * under * Smooth(0.35f, 0.65f, clear);
+				const float strewn = roof * (0.62f + 0.3f * Smooth(0.35f, 0.65f, clear));
 				litter.Weights[c] = under * meadow + strewn * walked;
 				green.Weights[c] *= 1.0f - under;
 				dry.Weights[c] *= 1.0f - under;

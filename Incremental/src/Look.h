@@ -54,6 +54,8 @@ namespace GB::Incremental
 		float SunAzimuth = 160.0f, SunElevation = 45.0f, SunIntensity = 3.0f;   // degrees (azimuth from +z toward +x: where the sun stands)
 		glm::vec3 SunColor{ 1.0f }, SkyTop{ 0.2f, 0.4f, 0.8f }, SkyHorizon{ 0.7f }, SkyGround{ 0.3f }, FogColor{ 0.7f };
 		float Ambient = 1.0f, FogDensity = 0.0008f, ShadowRadius = 40.0f;
+		float SunShafts = 0.0f;              // PostSettings::SunShafts
+		float EyeKey = 0.0f, EyeMost = 1.0f;  // the eye opens in the shade: the light it brings the view to, up to EyeMost times (0: it does not)
 		float SSAO = 0.0f, SSAORadius = 0.7f, Contrast = 1.06f, Saturation = 1.0f, SplitTone = 1.0f;
 		glm::vec3 SeaShallow{ 0.0f }, SeaDeep{ 0.0f };
 		float SeaWindSea = 0.0f, SeaLace = 0.0f;   // WaterParams::WindSea, Lace
@@ -65,10 +67,12 @@ namespace GB::Incremental
 		std::set<std::string> CragFree;      // IslandDesc::CragFree
 		std::vector<IslandDesc::CragBlock> Cliffs;   // IslandDesc::CragBlocks
 		std::vector<Zone> Terraces;                  // rect zones of its own
-		struct Way { std::vector<PathPoint> Points; float Width = 0.0f; };   // (no points: the island's own; width 0: the island's own)
+		struct Way { std::vector<PathPoint> Points; float Width = 0.0f, Shoulder = 0.0f; };   // (no points: the island's own; width 0: the island's own)
 		std::map<std::string, Way> Paths;    // a path of the island -> the way it goes in this look
 		float Seabed = 0.0f;                 // IslandDesc::Seabed
 		std::set<std::string> Litter;        // IslandDesc::Litter
+		std::vector<Zone> LitterPatches;     // IslandDesc::LitterPatches
+		std::vector<glm::vec3> Open;         // plan x, y, radius: views kept open, with no crag and no tree of a rule
 		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove.
 		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; };
 		std::vector<Move> Moves;

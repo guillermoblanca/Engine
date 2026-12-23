@@ -28,6 +28,9 @@ def get(url):
             if attempt == 2: raise
 
 
+GLOW = 1.6   # how far over 1 the sky by the sun goes
+
+
 def sea_below(hdr):
     """The sky map (Radiance, run-length rows) with the half under the horizon, streaks in this one, as even haze that darkens to deep sea."""
     start = hdr.index(b"\n", hdr.index(b"\n\n") + 2) + 1
@@ -44,36 +47,36 @@ def sea_below(hdr):
                 if n > 128: x, at = x + n - 128, at + 2
                 else: x, at = x + n, at + 1 + n
         rows.append((first, at))
-    row, a = np.zeros((4, w), np.uint8), rows[int(h * 0.494)][0] + 4
-    for c in range(4):
-        x = 0
-        while x < w:
-            n = hdr[a]
-            if n > 128: row[c, x:x + n - 128], x, a = hdr[a + 1], x + n - 128, a + 2
-            else: row[c, x:x + n], x, a = np.frombuffer(hdr[a + 1:a + 1 + n], np.uint8), x + n, a + 1 + n
-    line = row[:3] * np.exp2(row[3].astype(np.float32) - 136)
+    def decoded(a):
+        row = np.zeros((4, w), np.uint8)
+        for c in range(4):
+            x = 0
+            while x < w:
+                n = hdr[a]
+                if n > 128: row[c, x:x + n - 128], x, a = hdr[a + 1], x + n - 128, a + 2
+                else: row[c, x:x + n], x, a = np.frombuffer(hdr[a + 1:a + 1 + n], np.uint8), x + n, a + 1 + n
+        return row[:3] * np.exp2(row[3].astype(np.float32) - 136)
+    line = decoded(rows[int(h * 0.494)][0] + 4)
     k = np.exp(-0.5 * ((np.arange(w) - w / 2) / (w * 0.04)) ** 2)
     line = np.real(np.fft.ifft(np.fft.fft(line, axis=1) * np.fft.fft(np.fft.ifftshift(k / k.sum())), axis=1)).clip(1e-4)
-    # (the sun's own disc off, whose light the game gives: what is over 16 is brought there, or it would light everything twice)
-    upper = bytearray(hdr[:rows[h // 2][0]])
-    for first, end in rows[:h // 2]:
-        at, c, x = first + 4, 0, 0
-        while c < 4:
-            n = upper[at]
-            run = range(at + 1, at + 2) if n > 128 else range(at + 1, at + 1 + n)
-            if c == 3:
-                for k in run: upper[k] = min(upper[k], 132)
-            at, x = run.stop, x + (n - 128 if n > 128 else n)
-            if x >= w: c, x = c + 1, 0
-    out = [bytes(upper)]
-    for y in range(h // 2, h):
-        t = min((y - h // 2 + 1) / 2, 1.0)   # (at once: the sea the game draws ends a hair under the horizon, and a pale sky would show as a line there)
-        rgb = line * (1 - t) + np.array([[0.05], [0.085], [0.13]]) * t
+    out = [hdr[:start]]
+    def put(rgb):
         e = np.ceil(np.log2(rgb.max(0)) + 1e-3)
         px = np.vstack([(rgb * np.exp2(8 - e)).clip(0, 255), e + 128]).astype(np.uint8)
         out.append(bytes([2, 2, w >> 8, w & 255]))
         for c in range(4):
             for x in range(0, w, 128): out.append(bytes([len(px[c, x:x + 128])]) + px[c, x:x + 128].tobytes())
+    # (the sun's own disc off, whose light the game gives, and the glow round it brought down softly: the clouds before it still show)
+    for first, _ in rows[:h // 2]:
+        rgb = decoded(first + 4)
+        top = np.maximum(rgb.max(0), 1e-5)
+        put((rgb * np.where(top > 1, (1 + (top - 1) / (1 + (top - 1) / GLOW)) / top, 1)).clip(1e-5))
+    for y in range(h // 2, h):
+        t = min((y - h // 2 + 1) / 2, 1.0)   # (at once: the sea the game draws ends a hair under the horizon, and a pale sky would show as a line there)
+        # (and farther down, the light the sunlit ground gives back: nobody sees it, but the trunks and the undersides take their shade from it)
+        g = min(max((y - h * 0.525) / (h * 0.12), 0), 1)
+        below = np.array([[0.05], [0.085], [0.13]]) * (1 - g) + np.array([[0.40], [0.235], [0.11]]) * g
+        put(line * (1 - t) + below * t)
     return b"".join(out)
 
 
@@ -204,7 +207,7 @@ def needles(out, side=1024):
     r = np.random.default_rng(33)
     big = side * 2
     base = 0.6 * waves(r, 12, 12, side) + 0.4 * waves(r, 60, 60, side)
-    rgb = Image.fromarray((np.array([0.17, 0.105, 0.062]) * (0.7 + 0.6 * base[..., None]) * 255).astype(np.uint8)).resize((big, big))
+    rgb = Image.fromarray((np.array([0.21, 0.13, 0.076]) * (0.7 + 0.6 * base[..., None]) * 255).astype(np.uint8)).resize((big, big))
     tall = Image.fromarray((base * 60).astype(np.uint8)).resize((big, big))
     d, h = ImageDraw.Draw(rgb), ImageDraw.Draw(tall)
     old, fresh, pale = np.array([82, 56, 36]), np.array([156, 104, 62]), np.array([202, 160, 106])
@@ -222,7 +225,7 @@ def needles(out, side=1024):
         t = i / count   # (the later over the earlier: from the old, dark ones up)
         at, a, length = r.uniform(0, big, 2), r.uniform(0, 2 * math.pi), r.uniform(0.045, 0.075) * big
         k = r.uniform(0, 1)
-        colour = (old + (fresh - old) * min(1, t * 0.9 + 0.25 * k)) * r.uniform(0.7, 1.12)
+        colour = (old + (fresh - old) * min(1, t * 0.9 + 0.25 * k)) * r.uniform(0.85, 1.36)
         if k > 0.93: colour = pale * r.uniform(0.8, 1.0)
         for s in (-1, 1):
             bend = a + s * r.uniform(0.03, 0.12)

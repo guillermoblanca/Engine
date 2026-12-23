@@ -9,6 +9,7 @@ namespace GB
 	{
 		Tonemap Mapper = Tonemap::Neutral;   // Khronos PBR Neutral keeps the art bible's albedos and hues; ACES stays as an option
 		float SSAO = 0.0f;
+		float SunShafts = 0.0f;     // light scattered in the air round the sun, cut into shafts by what stands before the sky (0: none)
 		float SSAORadius = 0.7f;
 		float SSAOBias = 0.04f;
 		float DepthOfField = 0.0f;

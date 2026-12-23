@@ -81,6 +81,7 @@ namespace GB::Shaders
 		{ "ao_blur_fs", AOBlurFS },
 		{ "lum_fs", LumFS },
 		{ "adapt_fs", AdaptFS },
+		{ "sun_shafts_fs", SunShaftsFS },
 		{ "particle_vs", ParticleVS },
 		{ "particle_fs", ParticleFS },
 		{ "water_vs", WaterVS },   // + InjectWaveSet

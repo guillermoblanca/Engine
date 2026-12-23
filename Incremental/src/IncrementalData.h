@@ -49,6 +49,7 @@ namespace GB::Incremental
 		std::vector<PathPoint> Points;
 		float Width = 0.0f;   // metres (map v3: the main paths 3.5-4, the branches 2.5-3); 0 = the island's pathWidth
 		std::string Opens;    // the hito or goal whose pass closes it until then ("" open): the automatons do not walk it before
+		float Shoulder = 0.0f;   // a look's: metres over which the ground meets it (a bank or a wall by its side); 0 = the island's pathShoulder
 		float Length() const;
 	};
 
@@ -81,6 +82,7 @@ namespace GB::Incremental
 		std::vector<CragBlock> CragBlocks;   // cliffs set by hand, on a terrace too (never on a path nor in a circle of CragKeeps)
 		std::set<std::string> CragFree;   // zones walked all over (the forests): no crag in them
 		std::set<std::string> Litter;     // zones under pines: a carpet of fallen needles (the dry mud layer: the forest one is painted as canopy) in the place of most of the meadow
+		std::vector<Zone> LitterPatches;  // (a look's: the same, on ellipses of its own)
 		float Seabed = 0.0f;   // 0..1: how much of the sea's bed is stones (the gravel layer), in patches; 0 = all sand
 		bool RaggedCoast = false;     // a look's (Look.h), not island.json's: the cliff coasts notched and stepped, only ever outward
 		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach

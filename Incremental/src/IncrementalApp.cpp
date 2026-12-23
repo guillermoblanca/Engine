@@ -2185,6 +2185,14 @@ private:
 			}
 			else GB_CLIENT_WARN("Incremental: the look's sky {} could not be read", k.SkyMap);
 		}
+		m_Scene.Post.SunShafts = k.SunShafts;
+		m_Scene.Post.AutoExposure = k.EyeKey > 0.0f;
+		if (m_Scene.Post.AutoExposure)
+		{
+			m_Scene.Post.ExposureKey = k.EyeKey;
+			m_Scene.Post.MinExposure = 1.0f;   // (never less than the look's own light)
+			m_Scene.Post.MaxExposure = std::max(k.EyeMost, 1.0f);
+		}
 		m_Scene.Post.SSAO = k.SSAO;
 		m_Scene.Post.SSAORadius = k.SSAORadius;
 		m_Scene.Post.Contrast = k.Contrast;
