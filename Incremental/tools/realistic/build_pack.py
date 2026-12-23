@@ -22,7 +22,7 @@ def main():
     tex, models = args.out / "tex", args.out / "models"
     cache = args.cache or args.out / ".cache"
     for d in (tex, models, cache): d.mkdir(parents=True, exist_ok=True)
-    import forest, house, mine, mountains, plants, props, quarry, scans, station, textures
+    import forest, house, mine, mountains, plants, props, quarry, scans, station, textures, vega
     start = time.time()
 
     def say(what): print(f"[{time.time() - start:5.1f} s] {what}", flush=True)
@@ -35,6 +35,7 @@ def main():
         say("textures, sky and scans ready")
     if "plants" in steps:
         plants.cards(tex)
+        vega.cards(tex)
         say(f"plants (triangles): {plants.models(models, '../tex')}")
     if "props" in steps: say(f"props (triangles): {props.build(ROOT / 'assets' / 'models' / 'incremental', models, '../tex')}")
     if "props" in steps: say(f"the house's (triangles): {house.build(models, '../tex')}")
@@ -42,6 +43,7 @@ def main():
     if "props" in steps: say(f"the mine's (triangles): {mine.build(models, '../tex')}")
     if "props" in steps: say(f"the quarry's (triangles): {quarry.build(models, '../tex')}")
     if "props" in steps: say(f"the station's (triangles): {station.build(models, '../tex')}")
+    if "props" in steps: say(f"the vega's (triangles): {vega.build(models, '../tex')}")
     if "mountains" in steps: say(f"mountains (triangles): {mountains.build(models, tex, '../tex')}")
     if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")
 

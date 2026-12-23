@@ -132,7 +132,10 @@
   final (su orden es su semilla). Tocar `WaterShaders.h` pide regenerar `tests/golden/shaders` (`GB_UPDATE_GOLDEN=1 GBRenderTests shader_assembly`). La mina (`tools/realistic/mine.py`): galería en perspectiva
   forzada que nadie pisa (el interior de verdad es `mine.json`, `Incremental/src/Mine*`, escena propia en x = 1000: vetas, vagoneta, mineros y tren; empieza en ruinas y a oscuras y se restaura por tramos, `sections`; plano con `tools/mine_plan.py`; cristales con la capa `crystal` del motor; README «La mina por dentro», test `incremental_mine`), `lights` (faroles), `ground.trodden` (tierra pisada, con `tint`) y `move` con `gone` (quita adornos del juego). La cantera (`tools/realistic/quarry.py`): bancales tallados sobre
   las terrazas `bancal_cantera_*`, con las mismas medidas que el script. La estación (`station.py`): `seated` (autómatas sentados al cargar y dormidos hasta
-  que se compran), `spin` en `decor` (noria) y `keep` en una terraza (el talud de los caminos no sube). Falta: medir FPS
+  que se compran), `spin` en `decor` (noria) y `keep` en una terraza (el talud de los caminos no sube). La vega, el arroyo y la
+  cascada (`tools/realistic/vega.py`): `ground.stream` (puntos x, y, nivel, medio ancho; una bajada de medio metro o más y de más de uno en dos es una cascada) pone
+  agua de verdad en el cauce con el río del motor (`StreamRiver`, `StreamSide`; el agua cae en hilos con `WaterParams::Strands`), sitios `stream`, `bank` y `pool`
+  en `scatter`; nada de tierra seca crece dentro. El camino de la vega sigue siendo tierra: el puente son dos caras de piedra a sus lados. Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).
 
 ## Pendiente

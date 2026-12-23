@@ -38,7 +38,7 @@ namespace GB::Incremental
 
 	bool IsDecorPlace(const std::string& where)
 	{
-		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace" || where == "ground" || where == "verge";
+		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace" || where == "ground" || where == "verge" || where == "stream" || where == "bank" || where == "pool";
 	}
 
 	void ApplyLookGround(const Look& look, Content& content)
@@ -81,6 +81,7 @@ namespace GB::Incremental
 				}
 		}
 		island.PathBed = look.PathBed;
+		island.StreamWater = look.StreamWater;
 		island.PathBedKeeps.clear();
 		for (const std::vector<Placement>& placed : { content.Layout, FeaturePlacements(content) })
 			for (const Placement& p : placed)
@@ -218,6 +219,33 @@ namespace GB::Incremental
 					if (!valid(patch)) return file + ": a patch of litter's radii are over 0";
 					next.LitterPatches.push_back(patch);
 				}
+			if (const auto it = ground.find("stream"); it != ground.end())
+			{
+				const Json& points = it->at("points");
+				std::vector<IslandDesc::WaterPoint> line;
+				for (const Json& p : points) line.push_back({ { p.at(0).get<float>(), p.at(1).get<float>() }, p.at(2).get<float>(), p.at(3).get<float>() });
+				if (line.size() < 2) return file + ": the stream needs two points";
+				for (size_t i = 0; i < line.size(); ++i)
+					if (!(line[i].Half > 0.0f) || (i > 0 && line[i].Level > line[i - 1].Level)) return file + ": the stream's widths are over 0 and its water never climbs";
+				// (a curve through them, a point every metre; a fall stays as it is given)
+				for (size_t i = 0; i + 1 < line.size(); ++i)
+				{
+					const IslandDesc::WaterPoint &a = line[i], &b = line[i + 1];
+					const glm::vec2 before = i > 0 ? line[i - 1].At : a.At, after = i + 2 < line.size() ? line[i + 2].At : b.At;
+					const float drop = a.Level - b.Level;   // (a slope is no fall: it is steeper than one in two)
+					const int steps = drop >= IslandDesc::kWaterfall && drop > 0.5f * glm::length(b.At - a.At) ? 1 : std::max(1, static_cast<int>(glm::length(b.At - a.At)));
+					for (int k = 0; k < steps; ++k)
+					{
+						const float t = static_cast<float>(k) / static_cast<float>(steps);
+						const glm::vec2 at = 0.5f * (2.0f * a.At + (b.At - before) * t + (2.0f * before - 5.0f * a.At + 4.0f * b.At - after) * t * t + (3.0f * a.At - before - 3.0f * b.At + after) * t * t * t);
+						next.StreamWater.push_back({ at, glm::mix(a.Level, b.Level, t), glm::mix(a.Half, b.Half, t) });
+					}
+				}
+				next.StreamWater.push_back(line.back());
+				next.StreamShallow = Vec3(*it, "shallow", next.StreamShallow);
+				next.StreamDeep = Vec3(*it, "deep", next.StreamDeep);
+				next.StreamClarity = it->value("clarity", next.StreamClarity);
+			}
 			if (const auto it = ground.find("open"); it != ground.end())
 				for (const Json& v : *it) next.Open.push_back({ v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>() });
 			if (const auto it = ground.find("cragFree"); it != ground.end())
@@ -389,6 +417,19 @@ namespace GB::Incremental
 		if (where == "coast") { facing = down; return h > -1.6f && h < 0.5f && n.y < 0.93f && path < 0.05f; }
 		if (where == "verge") return h > 0.6f && n.y > 0.8f && path > 0.2f && path < 0.96f;   // (the worn edge of a path)
 		if (path > 0.12f) return false;
+		if (where == "stream" || where == "bank" || where == "pool")   // in the stream's bed, along its edge, or under a waterfall
+		{
+			const float side = StreamSide(desc, WorldToPlan(at.x, at.y));
+			if (where == "stream") return side < 0.25f && h > 0.1f;
+			if (where == "bank") return side > 0.1f && side < 1.7f && h > 0.5f && n.y > 0.55f;
+			for (size_t i = 1; i < desc.StreamWater.size(); ++i)
+				if (desc.StreamWater[i - 1].Level - desc.StreamWater[i].Level >= IslandDesc::kWaterfall)
+				{
+					const glm::vec2 foot = WorldToPlan(at.x, at.y) - desc.StreamWater[i].At;
+					if (glm::length(foot) < 4.5f && side > -0.5f && side < 1.2f && n.y > 0.35f && h + desc.SeaLevel < desc.StreamWater[i].Level + 1.6f) { facing = down; return true; }
+				}
+			return false;
+		}
 		if (where == "shallows") return h < -0.2f && h > -2.2f && n.y > 0.8f;
 		if (where == "terrace") return n.y > 0.9f && CragAt(desc, WorldToPlan(at.x, at.y)) > 3.0f;   // (the flats of the crags)
 		if (where == "ground") return h > 0.9f && n.y > 0.62f && terrain.SurfaceLayerWeight(SurfaceLayerKind::Sand, at.x, at.y) < 0.5f;   // (any ground a root takes: rock too)
@@ -483,6 +524,8 @@ namespace GB::Incremental
 					if ((r.Where == "ground" || r.Where == "meadow") && TroddenAt(desc, WorldToPlan(at.x, at.y)) > 0.35f) continue;
 					if (r.Where == "terrace" && std::any_of(look.Open.begin(), look.Open.end(), [&](const glm::vec3& o) { return glm::length(WorldToPlan(at.x, at.y) - glm::vec2(o)) < o.z; })) continue;
 					if (r.Where == "cliff" && std::any_of(look.Terraces.begin(), look.Terraces.end(), [&](const Zone& z) { return z.Outside(WorldToPlan(at.x, at.y)) < 1.8f; })) continue;   // (its walls are built by hand)
+					const bool wet = r.Where == "stream" || r.Where == "bank" || r.Where == "pool";
+					if (!wet && !desc.StreamWater.empty() && StreamSide(desc, WorldToPlan(at.x, at.y)) < 0.15f + 0.45f * r.Scale.x) continue;   // (nothing of the dry ground grows in the stream)
 					DecorPiece p;
 					p.Model = r.Model;
 					p.At = at;

@@ -35,6 +35,7 @@
 #include "GB/Visual/SceneVisuals.h"
 #include "GB/Visual/VisualDefs.h"
 #include "GB/World/Water/WaterPresets.h"
+#include "GB/Effects/WaterfallMist.h"
 #include "Colliders.h"
 #include "Game.h"
 #include "ImGuiLayer.h"
@@ -305,6 +306,26 @@ public:
 				m_Audio->Play("wind", ambient);
 				ambient.Volume = 0.25f;
 				m_Audio->Play("birds", ambient);
+				if (const GB::RiverData* river = m_Ground.Water.River())   // the stream: a murmur along it, louder at its falls
+				{
+					GB::PlayParams water = ambient;
+					water.Spatial = true;
+					water.Rolloff = 1.6f;
+					for (const GB::RiverFall& fall : river->Falls)
+					{
+						water.Position = fall.Lip - glm::vec3(0.0f, fall.Drop, 0.0f);
+						water.Volume = std::min(0.2f + 0.16f * fall.Drop, 0.8f);
+						water.Pitch = 1.1f - 0.05f * fall.Drop;
+						water.MinDistance = 1.0f + fall.Drop;
+						water.MaxDistance = 12.0f + 8.0f * fall.Drop;
+						m_Audio->Play("river", water);
+					}
+					water.Volume = 0.16f;
+					water.Pitch = 1.25f;
+					water.MinDistance = 2.0f;
+					water.MaxDistance = 16.0f;
+					for (size_t i = 12; i < river->Points.size(); i += 14) { water.Position = river->Points[i]; m_Audio->Play("river", water); }
+				}
 				for (const std::string& id : Sfx::Ids()) m_Sfx[id] = Sfx::Make(id);
 				if (!m_SettingsPath.empty()) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);   // the remembered volume
 			}
@@ -692,6 +713,18 @@ private:
 		m_Scene.Water.push_back(m_Sea.get());
 		m_Horizon = GB::MakeSeaHorizonSurface(m_Ground.Water, hm.GetMin() - margin, hm.GetMax() + margin, 6000.0f, look);
 		if (m_Horizon) m_Scene.Water.push_back(m_Horizon.get());
+		if (m_Ground.Water.River())   // the stream (a look's) and the white water at the foot of its falls
+		{
+			look.River.ShallowColor = m_Look.StreamShallow;
+			look.River.DeepColor = m_Look.StreamDeep;
+			look.River.Clarity = m_Look.StreamClarity;
+			look.River.Strands = 1.0f;
+			m_Stream = GB::MakeRiverSurface(m_Ground.Water, look);
+			m_Scene.Water.push_back(m_Stream.get());
+			m_FallMist = std::make_unique<GB::WaterfallMist>(m_Ground.Water.River()->Falls, desc.Seed);
+			m_FallMist->SetWind(m_Scene.Env.Wind);
+			m_FallMist->AddToScene(m_Scene);
+		}
 		GB_CLIENT_INFO("Incremental: island of {} zones and {} paths, {} m at {} samples, heights {:.1f} .. {:.1f} m; ground built in {:.0f} ms, uploaded in {:.0f} ms",
 			desc.Zones.size(), desc.Paths.size(), desc.Size, desc.Resolution, hm.GetMinHeight(), hm.GetMaxHeight(), std::chrono::duration<double, std::milli>(t1 - t0).count(),
 			std::chrono::duration<double, std::milli>(t2 - t1).count());
@@ -2953,6 +2986,14 @@ private:
 		m_SwingTime += vdt;
 		m_Trauma = std::max(0.0f, m_Trauma - 1.8f * vdt);
 		m_Fx.Update(vdt);
+		if (m_Audio && m_Ground.Water.River())
+		{
+			GB::Listener ear;
+			ear.Position = EyePosition();
+			ear.Forward = { -std::cos(m_Pitch) * std::sin(m_Yaw), std::sin(m_Pitch), -std::cos(m_Pitch) * std::cos(m_Yaw) };
+			m_Audio->Mixer().SetListener(ear);
+		}
+		if (m_FallMist) m_FallMist->Update(vdt, EyePosition());
 		for (auto it = m_Kicks.begin(); it != m_Kicks.end();)
 		{
 			it->second.Age += vdt;
@@ -5717,7 +5758,8 @@ private:
 	std::unique_ptr<GB::GrassGpu> m_GrassGpu;       // after m_Grass: destroyed before it
 	GrassQuality m_GrassQuality = GrassQuality::Medium;
 	bool m_GWasDown = false;
-	std::unique_ptr<GB::WaterSurface> m_Sea, m_Horizon;
+	std::unique_ptr<GB::WaterSurface> m_Sea, m_Horizon, m_Stream;
+	std::unique_ptr<GB::WaterfallMist> m_FallMist;
 	GB::VisualLibrary m_Visuals;
 	std::unique_ptr<GB::VisualCache> m_VisualCache;   // after m_Visuals: destroyed before it
 	std::vector<PlacedElement> m_Placed;

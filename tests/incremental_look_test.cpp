@@ -123,7 +123,7 @@ int GBTest_incremental_look(int, char**)
 	std::printf("crags: %d m2 over 3 m, the highest %.1f m; on the paths %.3f m, under the elements %.3f m\n", raised, highest, onPaths, under);
 	Check(raised > 1500 && highest > 12.0f, "crags rise over the free ground");
 	Check(onPaths < 0.05f, "the paths the look does not lead another way stay as they were");
-	Check(under < 0.05f, "the ground under every element that stays is as it was");
+	Check(under < 0.08f, "the ground under every element that stays is as it was");   // (the stream's water takes the place of a dry bed that reached under the water saw)
 
 	// the decor
 	const IslandGrassGround footprints(content, terrain, content.Layout);
@@ -191,6 +191,36 @@ int GBTest_incremental_look(int, char**)
 	Check(!before.empty() && after.size() > before.size() && blocking == 0, "the solids stand off the paths");
 
 	for (const std::string& t : look.Tilts) Check(content.FindElement(t) != nullptr, "what lies along the slope is an element");
+
+	// the stream: water in its bed all the way down, never over its banks nor over a path, and nothing of the dry ground growing in it
+	{
+		const IslandDesc& wet = content.Island;
+		Check(island.StreamWater.empty() && wet.StreamWater.size() > 100, "only the look puts water in the stream");
+		const auto bank = [&](const glm::vec2& q) { return IslandHeight(wet, q.x, -q.y); };
+		int falls = 0, dry = 0, spilt = 0, roads = 0;
+		for (size_t i = 0; i < wet.StreamWater.size(); ++i)
+		{
+			const IslandDesc::WaterPoint& p = wet.StreamWater[i];
+			if (i > 0 && wet.StreamWater[i - 1].Level - p.Level >= IslandDesc::kWaterfall) { ++falls; std::printf("  a fall of %.1f m at %.1f, %.1f\n", wet.StreamWater[i - 1].Level - p.Level, p.At.x, p.At.y); }
+			if (p.Level < 0.3f) continue;   // (its mouth is the sea's)
+			const glm::vec2 way = glm::normalize(wet.StreamWater[std::min(i + 1, wet.StreamWater.size() - 1)].At - wet.StreamWater[i ? i - 1 : 0].At), side(way.y, -way.x);
+			const bool road = PathInfluence(wet, p.At) > 0.02f;   // (under the bridge)
+			if (road) ++roads;
+			else if (bank(p.At) > p.Level - 0.1f) { ++dry; std::printf("  dry at %.1f, %.1f: %.2f over %.2f\n", p.At.x, p.At.y, bank(p.At), p.Level); }
+			const bool brink = i + 1 < wet.StreamWater.size() && p.Level - wet.StreamWater[i + 1].Level >= IslandDesc::kWaterfall;
+			for (const float s : { -1.0f, 1.0f })
+				if (!road && !brink && bank(p.At + side * s * (p.Half + 1.6f)) < p.Level) { ++spilt; std::printf("  spilt at %.1f, %.1f side %.0f: %.2f under %.2f\n", p.At.x, p.At.y, s, bank(p.At + side * s * (p.Half + 1.6f)), p.Level); }
+		}
+		Check(falls == 3, "three waterfalls");
+		Check(dry == 0, "its bed lies under its water");
+		if (spilt || roads > 12) std::printf("  spilt %d, under the road %d of %zu\n", spilt, roads, wet.StreamWater.size());
+		Check(spilt == 0, "its banks hold it");
+		Check(roads > 0 && roads < 12, "it passes under one path");
+		int swimming = 0;
+		for (const DecorPiece& p : a)
+			if (!p.Hand && (p.Model == "real_mastic_big" || p.Model == "real_lavender" || p.Model == "real_drygrass") && StreamSide(wet, WorldToPlan(p.At.x, p.At.y)) < 0.0f) ++swimming;
+		Check(swimming == 0, "no bush stands in the stream");
+	}
 
 	// a broken look is refused, and what was there stays
 	const std::filesystem::path bad = std::filesystem::temp_directory_path() / "gb_look_test";

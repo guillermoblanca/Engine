@@ -307,7 +307,7 @@ def tank():
     for s in (-1, 1): box(mesh, "iron", (s * 0.98, 0.35, 0), (0.12, 0.05, 1.3), rng=rng)
     x, z = np.meshgrid(np.linspace(-0.97, 0.97, 24), np.linspace(0.57, -0.57, 14))
     r = np.hypot(x, z)
-    sheet(water, "water", np.stack([x, 0.6 + 0.008 * np.sin(r * 26) * np.exp(-r * 2), z], 2)[::-1], 1.0)
+    sheet(water, "water", np.stack([x, 0.6 + 0.008 * np.sin(r * 26) * np.exp(-r * 2), z], 2), 1.0)
     return mesh, water
 
 

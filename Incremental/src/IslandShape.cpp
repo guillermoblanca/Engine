@@ -108,7 +108,7 @@ namespace GB::Incremental
 				for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t));
 				const float half = desc.StreamWidth * 0.5f;
 				// a path crosses it on a ford level with the path (map v3: the bridge of the vega)
-				h -= desc.StreamDepth * Smooth(half + 0.9f, half * 0.4f, d) * (1.0f - path);
+				if (desc.StreamWater.empty()) h -= desc.StreamDepth * Smooth(half + 0.9f, half * 0.4f, d) * (1.0f - path);
 			}
 
 			// the coast: beaches where a zone says so, cliffs elsewhere
@@ -235,6 +235,7 @@ namespace GB::Incremental
 			for (size_t i = 1; i < path.Points.size(); ++i)
 				d = std::min(d, SegmentDistance(p, path.Points[i - 1].At, path.Points[i].At, t) - 0.5f * desc.WidthOf(path) - desc.PathShoulder);
 		for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t) - desc.StreamWidth - 1.0f);
+		if (!desc.StreamWater.empty()) d = std::min(d, StreamSide(desc, p) - 1.4f);
 		if (d <= 0.0f) return 0.0f;
 		// the cliffs set by hand, on a terrace too
 		float cliff = 0.0f;
@@ -291,14 +292,107 @@ namespace GB::Incremental
 		for (const Zone& z : desc.Zones) if (!z.Rect && mine && z.Opens != mine->Opens) other = std::max(other, ZoneInside(z, p));
 		w = std::min(w, Smooth(2.0f, 5.0f, 0.5f * (own - other)));
 		for (size_t i = 1; i < desc.Stream.size(); ++i) w = std::min(w, Smooth(0.4f, 2.2f, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t) - 0.5f * desc.StreamWidth));
+		if (!desc.StreamWater.empty()) w = std::min(w, Smooth(0.8f, 3.0f, StreamSide(desc, p)));
 		return ground + (bed - ground) * w;
+	}
+
+	namespace
+	{
+		// The stretch of the stream a plan point belongs to: how far out of its water it is, the level there, and how steep the banks stand (over a
+		// waterfall and round its pool, rock). A fall is a cliff across the stream: what is over its lip belongs to the water above it, what is
+		// under it to the pool, however near the other is.
+		struct StreamSpot { float Side = 1e9f, Level = 0.0f, Half = 1.0f, Steep = 0.0f; };
+		StreamSpot SpotOnStream(const IslandDesc& desc, glm::vec2 p)
+		{
+			StreamSpot spot;
+			const std::vector<IslandDesc::WaterPoint>& w = desc.StreamWater;
+			struct Lip { size_t Point; float Along; };
+			std::array<Lip, 8> lips{};
+			size_t falls = 0;
+			for (size_t i = 1; i < w.size() && falls < lips.size(); ++i)
+			{
+				if (w[i - 1].Level - w[i].Level < IslandDesc::kWaterfall) continue;
+				const glm::vec2 lip = glm::mix(w[i - 1].At, w[i].At, 0.42f), way = glm::normalize(w[i].At - w[i - 1].At);
+				if (glm::length(p - lip) < 14.0f) lips[falls++] = { i, glm::dot(p - lip, way) + 0.22f * Bumps(p.x, p.y, 0.9f, desc.Seed + 103u) };
+			}
+			for (size_t i = 1; i < w.size(); ++i)
+			{
+				if (w[i - 1].Level - w[i].Level >= IslandDesc::kWaterfall) continue;
+				bool mine = true;
+				float steep = 0.0f;
+				for (size_t k = 0; k < falls; ++k)
+				{
+					mine = mine && (i < lips[k].Point ? lips[k].Along < 0.0f : lips[k].Along >= 0.0f);
+					steep = std::max(steep, i < lips[k].Point ? Smooth(4.0f, 1.0f, std::fabs(lips[k].Along)) : Smooth(9.0f, 4.0f, lips[k].Along));
+				}
+				if (!mine) continue;
+				float t = 0.0f;
+				const float d = SegmentDistance(p, w[i - 1].At, w[i].At, t), half = glm::mix(w[i - 1].Half, w[i].Half, t);
+				if (d - half < spot.Side) spot = { d - half, glm::mix(w[i - 1].Level, w[i].Level, t), half, steep };
+			}
+			return spot;
+		}
+
+		// The ground with the stream's bed and banks carved in it (and built up where it lies under the water).
+		float StreamCut(const IslandDesc& desc, glm::vec2 p, float ground)
+		{
+			if (desc.StreamWater.empty()) return ground;
+			const StreamSpot s = SpotOnStream(desc, p);
+			if (s.Side > 14.0f) return ground;
+			const float side = s.Side + (0.10f + 0.12f * s.Half) * Bumps(p.x, p.y, 1.6f, desc.Seed + 101u);
+			float h = ground;
+			if (side <= 0.0f)
+				h = s.Level - (0.22f + 0.16f * s.Half) * Smooth(0.0f, -0.8f * s.Half, side) + 0.05f * Bumps(p.x, p.y, 0.8f, desc.Seed + 105u);
+			else
+			{
+				const float rise = 0.75f + 1.75f * s.Steep;
+				h = std::min(h, s.Level + 0.04f + rise * side + 0.25f * s.Steep * Bumps(p.x, p.y, 1.3f, desc.Seed + 107u) * std::min(side, 1.0f));
+				h = std::max(h, glm::mix(s.Level + 0.04f + 0.25f * std::min(side, 0.6f), ground, Smooth(0.7f, 2.0f, side)));
+				h = std::max(h, s.Level + 0.04f + 0.25f * std::min(side, 0.6f) - 0.6f * std::max(side - 2.0f, 0.0f));   // (over lower ground, a low bank that slopes away)
+			}
+			return h + (ground - h) * PathInfluence(desc, p);
+		}
+	}
+
+	float StreamSide(const IslandDesc& desc, glm::vec2 plan, float* level)
+	{
+		if (desc.StreamWater.empty()) return 1e9f;
+		const StreamSpot s = SpotOnStream(desc, plan);
+		if (level) *level = s.Level;
+		return s.Side;
+	}
+
+	RiverData StreamRiver(const IslandDesc& desc)
+	{
+		RiverData river;
+		const std::vector<IslandDesc::WaterPoint>& w = desc.StreamWater;
+		if (w.size() < 2) return river;
+		river.HalfWidth = 0.0f;
+		river.Depth = 0.4f;
+		river.MouthLength = 6.0f;
+		river.Sea = true;
+		for (size_t i = 0; i < w.size(); ++i)
+		{
+			const glm::vec2 at = PlanToWorld(w[i].At);
+			river.Points.push_back({ at.x, w[i].Level, at.y });
+			river.HalfWidths.push_back(w[i].Half);
+			river.HalfWidth = std::max(river.HalfWidth, w[i].Half);
+			const size_t a = i > 0 ? i - 1 : 0, b = i > 0 ? i : 1;
+			const float drop = w[a].Level - w[b].Level;
+			// (the narrower and the steeper, the faster; a pool hardly moves)
+			river.Speed.push_back(std::clamp((0.25f + 5.0f * drop / std::max(glm::length(w[b].At - w[a].At), 0.1f)) * 0.8f / std::max(w[i].Half, 0.4f), 0.15f, 2.4f));
+			if (i == 0 || drop < IslandDesc::kWaterfall) continue;
+			const glm::vec2 lip = PlanToWorld(w[a].At);
+			river.Falls.push_back({ { lip.x, w[a].Level, lip.y }, glm::normalize(at - lip), drop, w[a].Half, i });
+		}
+		return river;
 	}
 
 	float IslandHeight(const IslandDesc& desc, float x, float z)
 	{
 		const glm::vec2 p = WorldToPlan(x, z);
 		const float h = PlanHeight(desc, ByHeight(desc), p) + (desc.CragHeight > 0.0f ? CragAt(desc, p) : 0.0f);
-		return desc.PathBed > 0.0f ? PathBedAt(desc, p, h) : h;
+		return StreamCut(desc, p, desc.PathBed > 0.0f ? PathBedAt(desc, p, h) : h);
 	}
 
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc)
@@ -312,6 +406,7 @@ namespace GB::Incremental
 				hm.At(i, j) = PlanHeight(desc, zones, WorldToPlan(w.x, w.y));
 				if (desc.CragHeight > 0.0f) hm.At(i, j) += CragAt(desc, WorldToPlan(w.x, w.y));
 				if (desc.PathBed > 0.0f) hm.At(i, j) = PathBedAt(desc, WorldToPlan(w.x, w.y), hm.At(i, j));
+				hm.At(i, j) = StreamCut(desc, WorldToPlan(w.x, w.y), hm.At(i, j));
 			}
 		return hm;
 	}
@@ -370,7 +465,8 @@ namespace GB::Incremental
 		// patches of ~26 m and ~9 m; with the banks about a third of the meadow green
 		const float field = 0.5f + 0.5f * (0.7f * Bumps(p.x, p.y, 26.0f, desc.Seed + 41u) + 0.3f * Bumps(p.x - 5.3f, p.y + 2.1f, 9.0f, desc.Seed + 43u));
 		float green = Smooth(0.58f, 0.78f, field);
-		if (desc.Stream.size() >= 2)   // the stream's banks
+		if (!desc.StreamWater.empty()) green = std::max(green, 0.95f * Smooth(5.5f, 1.5f, StreamSide(desc, p)));
+		else if (desc.Stream.size() >= 2)   // the stream's banks
 		{
 			float d = 1e9f, t = 0.0f;
 			for (size_t i = 1; i < desc.Stream.size(); ++i) d = std::min(d, SegmentDistance(p, desc.Stream[i - 1], desc.Stream[i], t));
@@ -415,7 +511,8 @@ namespace GB::Incremental
 		// the walked paths: the engine's path layer (a kind after Forest makes the layers a partition)
 		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
 		SurfaceLayer green{ SurfaceLayerKind::Grass, std::vector<float>(count, 0.0f) };
-		SurfaceLayer bed{ SurfaceLayerKind::Gravel, std::vector<float>(desc.Seabed > 0.0f ? count : 0, 0.0f) };
+		const bool stony = desc.Seabed > 0.0f || !desc.StreamWater.empty();
+		SurfaceLayer bed{ SurfaceLayerKind::Gravel, std::vector<float>(stony ? count : 0, 0.0f) };
 		SurfaceLayer litter{ SurfaceLayerKind::MudDry, std::vector<float>(desc.Litter.empty() && desc.LitterPatches.empty() ? 0 : count, 0.0f) };
 		std::vector<const Zone*> pines;
 		for (const Zone& z : desc.Zones) if (desc.Litter.count(z.Id)) pines.push_back(&z);
@@ -449,14 +546,17 @@ namespace GB::Incremental
 				sand.Weights[c] = s;
 				if (desc.Seabed > 0.0f && above < -0.05f)   // (stones from the foot of the beach down, in patches with the sand between them)
 				{
-					const float stony = 0.5f + 0.5f * (0.6f * Bumps(p.x, p.y, 4.6f, desc.Seed + 61u) + 0.4f * Bumps(p.x, p.y, 1.9f, desc.Seed + 63u));
-					bed.Weights[c] = s * Smooth(-0.05f, -0.4f, above) * Smooth(0.95f - 0.75f * desc.Seabed, 1.15f - 0.75f * desc.Seabed, stony);
+					const float stones = 0.5f + 0.5f * (0.6f * Bumps(p.x, p.y, 4.6f, desc.Seed + 61u) + 0.4f * Bumps(p.x, p.y, 1.9f, desc.Seed + 63u));
+					bed.Weights[c] = s * Smooth(-0.05f, -0.4f, above) * Smooth(0.95f - 0.75f * desc.Seabed, 1.15f - 0.75f * desc.Seabed, stones);
 					sand.Weights[c] = s - bed.Weights[c];
 				}
 				path.Weights[c] = walked;
+				// the stream's bed: stones, out to a ragged edge on its banks
+				const float bare = desc.StreamWater.empty() ? 0.0f : (1.0f - s - walked) * (1.0f - r) * Smooth(0.75f, 0.1f, StreamSide(desc, p) + 0.35f * Bumps(p.x, p.y, 1.2f, desc.Seed + 109u));
+				if (bare > 0.0f) bed.Weights[c] += bare;
 				rock.Weights[c] = (1.0f - s - walked) * r;
 				// the meadow: straw and green by MeadowGreen
-				const float meadow = (1.0f - s - walked) * (1.0f - r), g = MeadowGreen(desc, p);
+				const float meadow = (1.0f - s - walked) * (1.0f - r) - bare, g = MeadowGreen(desc, p);
 				green.Weights[c] = meadow * g;
 				dry.Weights[c] = meadow * (1.0f - g);
 				if (pines.empty()) continue;
@@ -473,7 +573,7 @@ namespace GB::Incremental
 				path.Weights[c] *= 1.0f - strewn;
 			}
 		std::vector<SurfaceLayer> layers{ std::move(dry), std::move(green), std::move(sand), std::move(rock), std::move(path) };
-		if (desc.Seabed > 0.0f) layers.push_back(std::move(bed));
+		if (stony) layers.push_back(std::move(bed));
 		if (!pines.empty()) layers.push_back(std::move(litter));
 		return layers;
 	}
@@ -483,6 +583,7 @@ namespace GB::Incremental
 		IslandGround g;
 		const Heightmap ground = BuildIslandHeightmap(desc);
 		g.Water.SetLake(BuildSea(desc, ground));
+		if (desc.StreamWater.size() >= 2) g.Water.SetRiver(StreamRiver(desc));
 		HillParams recipe;
 		recipe.Seed = desc.Seed;
 		recipe.WaterLevel = desc.SeaLevel;

@@ -229,6 +229,13 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Cantera** (piezas en `tools/realistic/quarry.py`): cuatro bancales tallados en la pared este (`real_quarry_benches`) sobre las terrazas `bancal_cantera_0..3`
   de `ground.terraces` (la pieza y las terrazas comparten medidas: `STEP`, `RISE` y `LONG` del script), sillares apilados, conos de grava, el bloque en labra
   con el cantero de latón, carretilla, canal de tablas, cajones y sacos. `ground.trodden` admite `tint` (el color de la tierra de ese parche: aquí, polvo claro).
+- **Arroyo y cascada** (`ground.stream`, `StreamCut` y `StreamRiver` en `IslandShape`): cada punto es x, y, nivel del agua y medio ancho; una bajada de medio metro o más y de más
+  de uno en dos es una cascada (hay tres: la del bosque, la de la sierra de agua y un escalón). El cauce se talla, sus orillas aguantan el agua (lo mide `incremental_look`) y el
+  agua es el río del motor, con niebla (`WaterfallMist`), sonido y la lámina en hilos (`WaterParams::Strands`; 0 = como siempre). `scatter` tiene tres sitios más: `stream` (cauce),
+  `bank` (orilla) y `pool` (al pie de una cascada), y nada de lo demás crece en el agua. Pasa bajo `puente_vega`: el camino sigue siendo tierra y `real_bridge` son sus dos caras.
+- **Vega** (piezas en `tools/realistic/vega.py`): los bancales del juego (`inc_garden_bed`, `inc_crop_*`) con borde de piedra y plantas de verdad, alberca al pie del cortado con su
+  caño, acequia, berzas, cañas, viñas, naranjos, caseta de aperos, colmenas, espantapájaros, cosecha en cajas; y la barrera, la sierra de agua, su rueda y el canal de troncos. Sin
+  imagen de referencia: sigue el lenguaje de las demás zonas.
 - **Estación de autómatas** (piezas en `tools/realistic/station.py`): `inc_bot_station` conserva el suelo (0,2 m), las tarimas (0,4 m), los postes y los cargadores
   donde los tienen `hands.json` y `colliders.json`; el taller (`real_station_shop`), la noria, los cajones y el carro son adornos. Los cuatro autómatas van en latón, con
   el casco y el pañuelo del color de su oficio. `seated` (en `look_real.json`): oficio -> modelo sentado que se dibuja mientras carga en una tarima de la

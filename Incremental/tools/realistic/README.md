@@ -20,6 +20,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `station.py` | La estación: tejado de tejas viejas sobre troncos con hiedra, cargadores con sus relojes y faroles, tarimas, taller con estanterías de cargas y banco de engranajes, noria, carro de troncos y los autómatas de cada oficio, de pie y sentados |
 | `scans.py` | Rocas escaneadas de Poly Haven (CC0), reducidas con `bpy` |
 | `gltfio.py` | Leer y escribir glTF |
+| `vega.py` | La vega y el arroyo: bancales y sus tres hortalizas en tres fases, berzas, viñas, naranjos, alberca, acequia, caseta, espantapájaros, colmenas, cosecha, barrera, puente de piedra, juncos y helechos; la sierra de agua, su rueda y el canal de troncos |
 
 - Todo lo de fuera es CC0 (polyhaven.com/license): se puede usar y repartir sin atribución.
 - Las descargas quedan en `assets/realistic/.cache`; se puede borrar.

@@ -806,7 +806,35 @@
      {"name": "Iron", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_lantern.gltf"},
      {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_lantern_glass.gltf"}
     ]
-   }
-  }
+   },
+   "inc_garden_bed": {"parts": [{"name": "Bed", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/garden_bed.gltf"}]},
+   "inc_crop_tomato_sprout": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_tomato_sprout_leaves.gltf"}]},
+   "inc_crop_tomato_bush": {"parts": [{"name": "Plant", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crop_tomato_bush.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_tomato_bush_leaves.gltf"}]},
+   "inc_crop_tomato_ripe": {"parts": [{"name": "Plant", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crop_tomato_ripe.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_tomato_ripe_leaves.gltf"}]},
+   "inc_crop_potato_sprout": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_potato_sprout_leaves.gltf"}]},
+   "inc_crop_potato_bush": {"parts": [{"name": "Plant", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crop_potato_bush.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_potato_bush_leaves.gltf"}]},
+   "inc_crop_potato_ripe": {"parts": [{"name": "Plant", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crop_potato_ripe.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_potato_ripe_leaves.gltf"}]},
+   "inc_crop_bean_sprout": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_bean_sprout_leaves.gltf"}]},
+   "inc_crop_bean_bush": {"parts": [{"name": "Plant", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crop_bean_bush.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_bean_bush_leaves.gltf"}]},
+   "inc_crop_bean_ripe": {"parts": [{"name": "Plant", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crop_bean_ripe.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/crop_bean_ripe_leaves.gltf"}]},
+   "inc_clay_pit": {"parts": [{"name": "Pit", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/clay_pit.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/clay_pit_water.gltf"}]},
+   "inc_water_saw_frame": {"parts": [{"name": "Frame", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/saw_frame.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/saw_frame_water.gltf"}]},
+   "inc_water_wheel": {"parts": [{"name": "Wheel", "shape": "model", "size": [1.28, 1.28, 1.28], "material": "real_scan", "model": "realistic/models/saw_wheel.gltf"}]},
+   "inc_flume_trough": {"parts": [{"name": "Trough", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_trough.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_trough_water.gltf"}]},
+   "real_cabbages": {"parts": [{"name": "Row", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/cabbages_0.gltf", "realistic/models/cabbages_1.gltf"]}]},
+   "real_vines": {"parts": [{"name": "Row", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/vines_0.gltf", "realistic/models/vines_1.gltf"]}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "models": ["realistic/models/vines_0_leaves.gltf", "realistic/models/vines_1_leaves.gltf"]}]},
+   "real_orange": {"parts": [{"name": "Wood", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/orange_0.gltf", "realistic/models/orange_1.gltf"]}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_leaves", "models": ["realistic/models/orange_0_leaves.gltf", "realistic/models/orange_1_leaves.gltf"]}]},
+   "real_cistern": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/cistern.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/cistern_water.gltf"}, {"name": "Ferns", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/cistern_leaves.gltf"}]},
+   "real_channel": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/channel_0.gltf", "realistic/models/channel_1.gltf"]}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/channel_0_water.gltf", "realistic/models/channel_1_water.gltf"]}]},
+   "real_hut": {"parts": [{"name": "Hut", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/hut.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_ivy", "model": "realistic/models/hut_leaves.gltf"}]},
+   "real_tilled": {"parts": [{"name": "Soil", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/tilled.gltf"}]},
+   "real_scarecrow": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/scarecrow.gltf"}]},
+   "real_hives": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/hives.gltf"}]},
+   "real_harvest": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/harvest.gltf"}]},
+   "real_oranges": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/oranges_fallen.gltf"}]},
+   "real_bridge": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bridge.gltf"}]},
+   "real_reeds": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/reeds.gltf"}]},
+   "real_ferns": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/ferns.gltf"}]}
+ }
  }
 }

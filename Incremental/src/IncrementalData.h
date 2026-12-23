@@ -104,6 +104,11 @@ namespace GB::Incremental
 		float PathWidth = 3.0f, PathShoulder = 2.5f, MaxGrade = 0.2f;
 		std::vector<glm::vec2> Stream;
 		float StreamWidth = 1.6f, StreamDepth = 0.7f;
+		// a look's (Look.h): the stream with its water: the axis (plan), the water's level and its half-width. Its bed and banks are carved to it in
+		// the place of Stream's channel; where a point lies kWaterfall or more under the one before, the water falls. Empty = the dry channel
+		struct WaterPoint { glm::vec2 At{ 0.0f }; float Level = 0.0f, Half = 0.8f; };
+		static constexpr float kWaterfall = 0.5f;
+		std::vector<WaterPoint> StreamWater;
 		// the log flume's line (plan points from its mouth's spout along the stream to the water saw): geography, so the island owns it; when
 		// set it replaces hands.json flume.line
 		std::vector<glm::vec2> FlumeLine;

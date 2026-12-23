@@ -68,6 +68,9 @@ namespace GB::Incremental
 		float EyeKey = 0.0f, EyeMost = 1.0f;  // the eye opens in the shade: the light it brings the view to, up to EyeMost times (0: it does not)
 		float SSAO = 0.0f, SSAORadius = 0.7f, Contrast = 1.06f, Saturation = 1.0f, SplitTone = 1.0f;
 		glm::vec3 SeaShallow{ 0.0f }, SeaDeep{ 0.0f };
+		std::vector<IslandDesc::WaterPoint> StreamWater;   // the stream's water (IslandDesc::StreamWater) and its look
+		glm::vec3 StreamShallow{ 0.20f, 0.42f, 0.34f }, StreamDeep{ 0.02f, 0.13f, 0.12f };
+		float StreamClarity = 1.6f;
 		float SeaWindSea = 0.0f, SeaLace = 0.0f;   // WaterParams::WindSea, Lace
 		float SeaClarity = 1.8f, SeaFoam = 1.0f, SeaFoamWidth = 0.35f, SeaWaves = 1.0f;
 		glm::vec3 GrassBase{ 0.1f }, GrassTip{ 0.4f }, GrassDry{ 0.5f };

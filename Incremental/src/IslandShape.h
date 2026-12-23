@@ -27,6 +27,10 @@ namespace GB::Incremental
 	// The metres of crag over a plan point (IslandDesc::CragHeight), 0 on all the ground in use.
 	float PathBedAt(const IslandDesc& desc, glm::vec2 p, float ground);
 	float CragAt(const IslandDesc& desc, glm::vec2 plan);
+	// Metres from a plan point to the edge of the stream's water (IslandDesc::StreamWater), negative in it; 1e9 without water. `level`: its level there.
+	float StreamSide(const IslandDesc& desc, glm::vec2 plan, float* level = nullptr);
+	// The stream as the engine's river: its surface, its current and its waterfalls (no points without water).
+	RiverData StreamRiver(const IslandDesc& desc);
 	Heightmap BuildIslandHeightmap(const IslandDesc& desc);
 	// The sea: every sample under SeaLevel that touches the map's edge through other such samples.
 	LakeBody BuildSea(const IslandDesc& desc, const Heightmap& ground);

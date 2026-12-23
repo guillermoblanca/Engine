@@ -125,6 +125,7 @@ namespace GB
 		m_Shader.SetFloat("uCaustics", p.Caustics);
 		m_Shader.SetFloat("uWindSea", p.WindSea);
 		m_Shader.SetFloat("uLace", p.Lace);
+		m_Shader.SetFloat("uStrands", p.Strands);
 	}
 
 	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap)

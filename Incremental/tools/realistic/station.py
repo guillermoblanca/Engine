@@ -422,7 +422,7 @@ def wheel_frame():
         half = np.array([rng.uniform(0.17, 0.3), rng.uniform(0.14, 0.24), rng.uniform(0.14, 0.22)])
         stone(mesh, np.array([0.25 + 1.55 * math.cos(q), 0.05, 0.85 * math.sin(q)]), half, rng, -q + 1.57, 4)
     g = np.array([[(0.25 + 1.5 * r * math.cos(q), 0.17 + 0.012 * math.sin(20 * r + 3 * q), 0.8 * r * math.sin(q)) for q in np.linspace(0, 6.2832, 33)] for r in np.linspace(1, 0.02, 9)])
-    sheet(water, "water", g, 1.0)
+    sheet(water, "water", g[::-1], 1.0)
     return mesh, water
 
 

@@ -56,6 +56,7 @@ uniform float uLakeSpacing;   // m between the samples of the grid the lake mesh
 uniform float uCaustics;      // strength of the sun's caustics on the bed (0 = off)
 uniform float uWindSea;       // WaterParams::WindSea
 uniform float uLace;          // WaterParams::Lace
+uniform float uStrands;       // WaterParams::Strands
 layout(binding = 0) uniform sampler2DShadow uShadowMap;   // the sun's shadow map (lib/shadow)
 
 
@@ -696,9 +697,26 @@ void main()
 		float frayed = smoothstep(0.15, 0.55, fall + 0.45 * (across - 0.5) + 0.25 * (churn - 0.5));
 		foam = max(foam, fall * frayed * white * mix(1.0, edge, sheet));
 		fallSheet = sheet * edge * mix(0.75, 1.0, streaks);
+		if (uStrands > 0.0)
+		{
+			// threads: the water comes down in ropes of a hand's width, each of finer and faster strings, that wander, part and join again;
+			// through the thin places between them the wet rock shows
+			float m = vRiver.y * halfWidth, down = vRiver.x;
+			m += 0.16 * (Noise(vec2(m * 1.7, down * 0.9 - t * 0.5) + 31.0) - 0.5);
+			float rope = Noise(vec2(m * 4.6, down * 0.32 - t * 2.2) + 5.0);
+			float strings = Noise(vec2(m * 15.0, down * 0.55 - t * 3.6) + 17.0);
+			float hairs = Noise(vec2(m * 39.0, down * 1.3 - t * 5.2) + 43.0);
+			float spatter = Noise(vec2(m * 9.0, down * 4.5 - t * 6.0) + 67.0);
+			float veil = smoothstep(0.24, 0.62, rope * 0.55 + strings * 0.3 + hairs * 0.15);
+			float thread = smoothstep(0.38, 0.72, strings * 0.45 + hairs * 0.3 + spatter * 0.25);
+			float k = min(uStrands, 1.0) * sheet;
+			foam = mix(foam, edge * veil * mix(0.3, 0.9, thread), k);
+			fallSheet *= mix(1.0, veil * mix(0.45, 1.0, thread), k);
+		}
 	}
 	foam = clamp(foam, 0.0, 1.0);
 	vec3 foamColor = (amb + uSunColor * max(L.y, 0.0) * mix(0.1, 0.3 * mix(0.3, 1.0, sunVis), min(uLace, 1.0))) * vec3(1.6);
+	foamColor *= mix(vec3(1.0), vec3(1.25, 1.03, 0.76), min(uStrands, 1.0) * fall);   // (it carries the warm of the rock behind)
 
 	// (the falling water is broken and aerated, no mirror: on a steep sheet the Fresnel term turned it into a pane of glass reflecting the sky)
 	F *= 1.0 - 0.8 * fall;
