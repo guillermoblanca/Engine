@@ -94,23 +94,24 @@ def tallies(out):
         Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a * 255]).astype(np.uint8), "RGBA").save(out / f"{name}.png", optimize=True)
 
 
-def weathered(out, side=1024):
+def weathered(out, side=1024, name="oldwall", damp=1.0, seed=91):
     """Limewash that nobody has renewed: the plaster's own picture with its broad stains, the runs under the rain, grey damp and a little green."""
     from PIL import Image
     from textures import waves
     a = np.asarray(Image.open(out / "plaster_albedo.jpg").convert("RGB").resize((side, side)), float) / 255
-    r = np.random.default_rng(91)
+    r = np.random.default_rng(seed)
     broad, blot, fine = waves(r, 3, 3, side), waves(r, 9, 8, side), waves(r, 60, 50, side)
-    runs = np.clip((waves(r, 34, 3, side) - 0.5) / 0.35, 0, 1) * np.clip((waves(r, 4, 3, side) - 0.3) / 0.4, 0, 1)
+    runs = np.clip((waves(r, 3, 34, side) - 0.5) / 0.35, 0, 1) * np.clip((waves(r, 4, 3, side) - 0.3) / 0.4, 0, 1)
     dirt = np.clip(0.75 * broad + 0.5 * blot + 0.25 * fine - 0.42, 0, 1)[..., None]
     a = a * (1 - 0.5 * dirt * np.array([0.72, 0.9, 1.0])) * (1 - 0.34 * runs[..., None] * np.array([0.85, 0.95, 1.0]))
     green = np.clip((waves(r, 6, 5, side) + 0.3 * fine - 0.78) / 0.2, 0, 1)[..., None]
-    a = a * (1 - green * np.array([0.5, 0.36, 0.62]))
-    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(out / "oldwall_albedo.jpg", quality=92)
+    a = a * (1 - damp * green * np.array([0.5, 0.36, 0.62]))
+    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(out / f"{name}_albedo.jpg", quality=92)
 
 
 def cards(out):
     weathered(out)
+    weathered(out, name="seawall", damp=0.0, seed=92)   # the lighthouse's: salt and sun, nothing green
     wisteria_card(out / "card_wisteria.png")
     murals(out)
     tallies(out)
@@ -622,6 +623,43 @@ def crow(part):
 
 
 # --------------------------------------------------------------------------------------------- the lighthouse
+def lighthouse_door(mesh, a, radius, rng):
+    """The way into the tower: an arch of dressed stone standing out of it, two steps, and its door left ajar."""
+    d = np.array([math.cos(a), 0, math.sin(a)])
+    s = np.cross(UP, d)
+    yaw = math.atan2(d[0], d[2])
+
+    def at(x, y, z): return s * x + UP * y + d * z
+    face = radius(0.8) + 0.12
+    box(mesh, "dark", at(0, 1.08, face - 0.1), (0.98, 2.1, 0.12), np.array([s, UP, d]))
+    for x in (-0.64, 0.64):
+        y = -0.1
+        while y < 1.6:
+            h = rng.uniform(0.26, 0.36)
+            ashlar(mesh, at(x, y + h / 2, face - 0.02), (0.17 + 0.02 * (rng.uniform() < 0.5), h / 2 * 0.98, 0.24), yaw, rng, 0.09, 4, material=("block", "block_grey", "block_warm")[rng.integers(3)])
+            y += h
+        spring = y
+    for k in range(9):
+        t = math.pi * (k + 0.5) / 9
+        ashlar(mesh, at(0.62 * math.cos(t), spring + 0.02 + 0.62 * math.sin(t), face), (0.115, 0.17, 0.24 + 0.03 * (k == 4)), yaw, rng, 0.08, 4, t - math.pi / 2, ("block", "block_warm")[k % 2])
+    g = np.array([[at(0.5 * math.cos(t) * r, spring + 0.5 * math.sin(t) * r, face - 0.045) for t in np.linspace(0, math.pi, 13)] for r in (0, 1.05)])
+    skin(mesh, "dark", g, 1.0, d)
+    for k in range(2): ashlar(mesh, at(0, 0.075 - 0.09 * k, face + 0.3 + 0.3 * k), (0.72 + 0.16 * k, 0.1, 0.24), yaw, rng, 0.08, 6, material="block_grey")
+    # the leaf, let into the arch, a hand open
+    hinge, turn = at(-0.47, 0, face + 0.06), 0.62
+    along_, out_ = s * math.cos(turn) + d * math.sin(turn), d * math.cos(turn) - s * math.sin(turn)
+    ax = np.array([along_, UP, out_])
+    for k in range(6):
+        x = 0.075 + 0.152 * k
+        tall = 1.62 + math.sqrt(max(0.47 ** 2 - (x - 0.47) ** 2, 0)) * 0.92
+        box(mesh, "old", hinge + along_ * x + UP * (0.17 + tall / 2), (0.146, tall, 0.045), ax, rng=rng)
+    for y in (0.45, 1.5):
+        box(mesh, "iron", hinge + along_ * 0.42 + UP * y + out_ * 0.028, (0.8, 0.07, 0.014), ax)
+        for k in range(5): lathe(mesh, "iron", hinge + along_ * (0.1 + 0.16 * k) + UP * y + out_ * 0.036, [(0, -0.014), (0.014, 0), (0, 0.014)], 7)
+    ring = [hinge + along_ * (0.78 + 0.05 * math.sin(q)) + UP * (1.02 + 0.05 * math.cos(q)) + out_ * 0.045 for q in np.linspace(0, 2 * math.pi, 14)]
+    tube(mesh, "iron", ring, [0.008] * 14, 6, 0.3, 1)
+
+
 def lighthouse(height=13.0):
     """The lighthouse on its cliff, out for years: a tower of plastered stone, the gallery on its brackets, the bare ribs of the lantern room, the
     keeper's house without a roof at its foot."""
@@ -636,15 +674,14 @@ def lighthouse(height=13.0):
         if layer == "lime": r = r + np.clip(0.03 + 0.12 * (0.15 + 0.8 * noise(p, 3.2, 802) + 0.35 * noise(p, 0.9, 803)), -0.09, 0.035)
         else: r = r + 0.02 * np.round(np.sin(q[:, 1] * 2 * math.pi / 0.42))
         g = (q * np.stack([r, np.ones_like(r), r], 1)).reshape(len(ys), len(ts), 3)
-        skin(mesh, layer, g, 2.2, lambda m: m * [1, 0, 1])
+        skin(mesh, "lime_sea" if layer == "lime" else layer, g, 2.2, lambda m: m * [1, 0, 1])
     for y, a in ((3.4, 2.4), (6.6, 2.9), (9.8, 2.2), (9.4, 5.0), (4.8, 5.4)):   # its narrow windows
         d = np.array([math.cos(a), 0, math.sin(a)])
         ax = np.array([np.cross(UP, d), UP, d])
         box(mesh, "dark", d * (radius(y) + 0.02) + UP * y, (0.5, 0.95, 0.12), ax)
         box(mesh, "block", d * (radius(y) + 0.06) + UP * (y - 0.55), (0.8, 0.14, 0.24), ax, rng=rng)
         box(mesh, "block", d * (radius(y) + 0.05) + UP * (y + 0.56), (0.76, 0.16, 0.2), ax, rng=rng)
-    d = np.array([math.cos(2.6), 0, math.sin(2.6)])
-    box(mesh, "dark", d * 2.12 + UP * 0.9, (0.95, 1.95, 0.16), np.array([np.cross(UP, d), UP, d]))
+    lighthouse_door(mesh, 1.92, radius, rng)
     lathe(mesh, "block", (0, height - 0.55, 0), [(1.4, 0), (1.52, 0.08), (1.55, 0.2), (1.42, 0.26)], 36, 1.0)
     for k in range(18):
         a = 2 * math.pi * k / 18
@@ -671,7 +708,6 @@ def lighthouse(height=13.0):
     g = np.array([[(r * math.cos(t), height + y, r * math.sin(t)) for t in np.linspace(2.9, 6.6, 20)] for r, y in ((1.14, 2.78), (0.9, 3.3), (0.42, 3.72), (0.05, 3.84))])
     skin(mesh, "iron", g, 1.0, UP, True)
     tube(mesh, "iron", [UP * (height + 3.75), np.array([0.05, height + 4.7, 0.02])], [0.04, 0.012], 6, 0.3, 1)
-    lathe(mesh, "iron", (0, height + 1.2, 0), [(0, 0), (0.3, 0), (0.3, 0.12), (0.12, 0.2), (0.1, 0.5), (0, 0.5)], 14)   # the lamp's foot: no lamp
     for k in range(120):   # the ivy up its foot
         a, y = rng.normal(2.9, 0.6), 5.5 * rng.uniform() ** 1.5
         d = np.array([math.cos(a), 0, math.sin(a)])
@@ -719,19 +755,25 @@ def rockfall():
     return whole(mesh, 824, 0.05, 0.03, 0.6)
 
 
-def build(out, tex):
+def palette(tex):
+    """The village's materials, and those of its old metal."""
     def maps(name, color=(1, 1, 1)): return {**{k: f"{tex}/{name}_{k}.jpg" for k in ("albedo", "normal", "arm")}, "color": list(color)}
 
-    def card(name): return {"leaves": {"albedo": f"{tex}/card_{name}.png", "cutout": True}}
-
-    def art(name): return {"mural": {"albedo": f"{tex}/{name}.png", "cutout": True}, "tally": {"albedo": f"{tex}/tally.png", "cutout": True}, "tally_new": {"albedo": f"{tex}/tally_new.png", "cutout": True}}
-    mats = {"lime": {**maps("plaster", (1.0, 0.94, 0.84)), "albedo": f"{tex}/oldwall_albedo.jpg"}, "stone": maps("stone", (0.9, 0.88, 0.84)), "stone_grey": maps("stone", (0.68, 0.68, 0.68)), "stone_warm": maps("stone", (0.84, 0.74, 0.6)),
+    mats = {"lime": {**maps("plaster", (1.0, 0.94, 0.84)), "albedo": f"{tex}/oldwall_albedo.jpg"}, "lime_sea": {**maps("plaster", (1.0, 0.95, 0.87)), "albedo": f"{tex}/seawall_albedo.jpg"}, "stone": maps("stone", (0.9, 0.88, 0.84)), "stone_grey": maps("stone", (0.68, 0.68, 0.68)), "stone_warm": maps("stone", (0.84, 0.74, 0.6)),
         "block": maps("sawn", (0.66, 0.64, 0.58)), "block_grey": maps("sawn", (0.54, 0.54, 0.51)), "block_warm": maps("sawn", (0.72, 0.64, 0.53)), "flag": maps("sawn", (0.72, 0.69, 0.62)), "flag_grey": maps("sawn", (0.58, 0.58, 0.55)),
         "flag_warm": maps("sawn", (0.76, 0.67, 0.55)), "old": maps("wood", (0.5, 0.42, 0.34)), "bark": maps("bark", (0.7, 0.64, 0.56)), "cut": maps("wood", (0.6, 0.5, 0.4)), "iron": maps("earth", (0.3, 0.24, 0.2)), "soil": maps("earth", (0.55, 0.43, 0.33)),
         "char": maps("plates", (0.12, 0.11, 0.11)), "ash": maps("earth", (0.85, 0.85, 0.88)), "moss": maps("moss", (1.0, 0.84, 0.66)), "rock": maps("cliff", (0.72, 0.7, 0.66)), "rock_warm": maps("cliff", (0.84, 0.74, 0.6)), "clay": maps("clay", (0.7, 0.66, 0.6)),
         "clay_dark": maps("clay", (0.5, 0.44, 0.4)), "dark": {"color": [0.012, 0.011, 0.01], "roughness": 0.35}, "leaf_0": {"color": [0.30, 0.13, 0.045]}, "leaf_1": {"color": [0.38, 0.21, 0.07]}, "leaf_2": {"color": [0.19, 0.085, 0.035]},
         "feather": {"color": [0.012, 0.013, 0.017], "roughness": 0.75}, "bill": {"color": [0.02, 0.02, 0.022], "roughness": 0.4}, "eye": {"color": [0.05, 0.03, 0.02], "roughness": 0.1}, **{k: maps("clay", v) for k, v in TILES.items()}}
     metal = {"rust": {**maps("brass", (0.95, 0.56, 0.28)), "metallic": 0.7}, "rust_dark": {**maps("brass", (0.6, 0.33, 0.17)), "metallic": 0.6}, "iron": mats["iron"]}
+    return mats, metal
+
+
+def build(out, tex):
+    def card(name): return {"leaves": {"albedo": f"{tex}/card_{name}.png", "cutout": True}}
+
+    def art(name): return {"mural": {"albedo": f"{tex}/{name}.png", "cutout": True}, "tally": {"albedo": f"{tex}/tally.png", "cutout": True}, "tally_new": {"albedo": f"{tex}/tally_new.png", "cutout": True}}
+    mats, metal = palette(tex)
     glow = {"glass": {"color": [0.8, 0.42, 0.12], "roughness": 0.4, "emissive": [3.0, 1.25, 0.32]}}
     count = {}
 
@@ -766,6 +808,6 @@ def build(out, tex):
     save("tally_new", new_mark(), art("mural_0"))
     for part in ("whole", "body", "wing", "wing_left"): save("crow" if part == "whole" else f"crow_{part}", crow(part))
     mesh, leaves = lighthouse()
-    save("ruin_lighthouse", mesh); save("ruin_lighthouse_leaves", leaves, card("ivy"))
+    save("ruin_lighthouse", mesh, {**mats, "lime": mats["lime_sea"]}); save("ruin_lighthouse_leaves", leaves, card("ivy"))
     save("rockfall", rockfall())
     return count

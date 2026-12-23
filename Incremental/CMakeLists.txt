@@ -13,7 +13,7 @@ target_include_directories(IncrementalCore SYSTEM PRIVATE ${json_SOURCE_DIR}/inc
 target_compile_definitions(IncrementalCore PRIVATE GB_INCREMENTAL_CONTENT_DIR="${CMAKE_SOURCE_DIR}/assets/data/incremental")
 
 add_executable(Incremental
-    src/IncrementalApp.cpp src/JuiceFx.cpp src/RuinsView.cpp src/MineView.cpp
+    src/IncrementalApp.cpp src/JuiceFx.cpp src/RuinsView.cpp src/LighthouseView.cpp src/MineView.cpp
     ${CMAKE_SOURCE_DIR}/Editor/src/Lang.cpp
     ${CMAKE_SOURCE_DIR}/Editor/src/ImGuiLayer.cpp)
 target_include_directories(Incremental PRIVATE ${CMAKE_SOURCE_DIR}/Editor/src)

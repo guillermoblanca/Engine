@@ -2,6 +2,13 @@
   "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
   "ui": {
     "Somebody counted the days on this wall.": "Alguien contó los días en esta pared.",
+    "This one kept the light.": "Este cuidaba la luz.",
+    "The lighthouse": "El faro",
+    "It is out. There is still work on the island": "Está apagado. Aún queda trabajo en la isla",
+    "light it again": "encenderlo otra vez",
+    "leave the island in peace": "dejar la isla en paz",
+    "There is light again. Somebody will see it.": "Vuelve a haber luz. Alguien la verá.",
+    "The island is fine as it is.": "La isla está bien así.",
     "There is a new one now.": "Ya hay uno nuevo.",
     "The same marks. In the mine, in the quarry... they were counting everywhere.": "Las mismas marcas. En la mina, en la cantera… contaban en todas partes.",
     "The mine": "La mina",

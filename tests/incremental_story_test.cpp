@@ -1,7 +1,7 @@
 // The hidden story (Incremental/src/Story.*, assets/data/incremental/story.json): it reads and names only what exists, every line has its
 // Spanish; the mural says its line once and only it, the marks say theirs only after the mural and once; the first automaton counts only when
 // it is bought now (not in a game loaded with it); what changes in the village changes with the player away; the story touches nothing of the
-// game but Game::Told, which is saved; a save from before it loads. And the ruins: the descent opens with the forest's hito in the look, and
+// game but Game::Told, which is saved; a save from before it loads; the choice at the lighthouse waits for the end, is free and can be undone. And the ruins: the descent opens with the forest's hito in the look, and
 // its light is only there. CPU only.
 #include "Game.h"
 #include "IncrementalData.h"
@@ -79,6 +79,17 @@ int GBTest_incremental_story(int, char**)
 	Check(game.ZoneOpen("pueblo") && game.ZoneOpen("norte") && !game.ZoneOpen("monte"), "the forest's hito opens the way down to the village, not the monte");
 	for (const Zone& z : before.Zones) if (z.Id == "pueblo") Check(z.Opens == "hito4", "without the look the village waits for its own hito");
 
+	{
+		// the monte and the lighthouse's ledge: with the mine's own work in this look; the stairs end at the lighthouse and are no steeper than the others
+		Game mine;
+		mine.Start(content, placements);
+		for (SiteInstance& site : mine.Sites) if (site.Target->Id == "house4") site.Built = true;
+		Check(!game.ZoneOpen("monte") && mine.ZoneOpen("monte") && mine.ZoneOpen("faro"), "the monte opens with the work that opens the mine");
+		for (const Zone& z : before.Zones) if (z.Id == "monte") Check(z.Opens == "hito5", "without the look the monte waits for its own hito");
+		for (const Path& path : content.Island.Paths)
+			if (path.Id == "escalera_mirador") Check(glm::distance(path.Points.back().At, look.Lamp.At * glm::vec2(1.0f, -1.0f)) < 7.0f, "the stairs of the lookout go on down to the lighthouse");
+	}
+
 	// its light: none of it anywhere else
 	Check(look.Air.At({ -3.0f, 168.0f }) == 1.0f, "the square is all in its own light");
 	for (const glm::vec2 at : { glm::vec2(0.0f, 5.0f), glm::vec2(-13.0f, 28.0f), glm::vec2(20.0f, 63.0f), glm::vec2(24.0f, 85.0f), glm::vec2(40.0f, 24.0f), glm::vec2(38.0f, 122.0f), glm::vec2(-9.0f, 127.0f), glm::vec2(-6.5f, 143.7f), glm::vec2(37.0f, 146.0f) })
@@ -128,6 +139,29 @@ int GBTest_incremental_story(int, char**)
 	Run(story, game, home, 1.0f);
 	Check(Story::Shown(*deep, game), "the great chamber restored: the marks are found");
 
+	// the end: a choice at the lighthouse, once there is nothing left to buy; either way, free, and it can be made again
+	{
+		Check(story.FindProp(story.Choice.At) != nullptr, "the choice has its place");
+		for (const std::string& text : { story.Choice.Name, story.Choice.Before, story.Choice.Options[0].Label, story.Choice.Options[1].Label, story.Choice.Options[0].Line, story.Choice.Options[1].Line })
+			Check(es["ui"].contains(text), "'" + text + "' has its Spanish");
+		Check(!story.CanChoose(game) && !story.Choose(game, 0) && !game.Told.count("lit"), "no choice while there is work left");
+		game.Told.insert("done");
+		const auto had = game.Stock;
+		const StoryProp *lamp = story.FindProp("lamp_lit"), *watching = story.FindProp("watching_lookout"), *nest = story.FindProp("nest_a");
+		const glm::vec2 door = PlanToWorld({ 38.8f, 160.0f });
+		const StoryChoice::Option* taken = story.Choose(game, 0);
+		Check(taken && taken->Beat == "lit" && Story::Shown(*lamp, game) && !Story::Shown(*nest, game), "lit: the lamp burns");
+		Check(!story.Choose(game, 0), "it is lit already");
+		Run(story, game, { { door.x, 20.0f, door.y }, { 0, 0, -1 } }, 20.0f);
+		Check(!Story::Shown(*watching, game), "nobody comes while one looks");
+		Run(story, game, home, 20.0f);
+		Check(Story::Shown(*watching, game), "the old ones come to look at the sea");
+		taken = story.Choose(game, 1);
+		Check(taken && taken->Beat == "peace" && !Story::Shown(*lamp, game) && Story::Shown(*nest, game), "in peace: the lamp is out, the crows are back");
+		Check(story.Choose(game, 0) && !game.Told.count("peace"), "and lit again");
+		Check(game.Stock == had, "neither end gives or takes anything");
+	}
+
 	// saved, and a save from before the story
 	const std::string file = (std::filesystem::temp_directory_path() / "gb_incremental_story_save.json").string();
 	SaveFile f;
@@ -150,7 +184,7 @@ int GBTest_incremental_story(int, char**)
 	// a story that is wrong is refused whole
 	const std::string bad = (std::filesystem::temp_directory_path() / "gb_incremental_story_bad.json").string();
 	for (const char* text : { R"({"props": [], "beats": [{"id": "a", "look": ["nobody"]}]})", R"({"props": [], "beats": [{"id": "a"}]})",
-		R"({"props": [{"id": "p", "model": "", "x": 0, "y": 0, "from": "none"}], "beats": []})", R"({"props": [], "beats": [{"id": "a", "when": "rain"}]})", "{" })
+		R"({"props": [{"id": "p", "model": "", "x": 0, "y": 0, "from": "none"}], "beats": []})", R"({"props": [], "beats": [{"id": "a", "when": "rain"}]})", R"({"props": [], "beats": [{"id": "a", "when": "chosen"}]})", "{" })
 	{
 		std::ofstream(bad) << text;
 		const size_t count = story.Beats.size();

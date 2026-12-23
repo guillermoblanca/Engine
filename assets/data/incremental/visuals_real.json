@@ -889,7 +889,14 @@
    "real_crow_body": {"parts": [{"name": "Crow", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crow_body.gltf"}]},
    "real_crow_wing": {"parts": [{"name": "Crow", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crow_wing.gltf"}]},
    "real_crow_wing_left": {"parts": [{"name": "Crow", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crow_wing_left.gltf"}]},
-   "inc_ruin_lighthouse": {"parts": [{"name": "Tower", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/ruin_lighthouse.gltf"}, {"name": "Ivy", "shape": "model", "size": [1, 1, 1], "material": "real_ivy", "model": "realistic/models/ruin_lighthouse_leaves.gltf"}]}
+   "inc_ruin_lighthouse": {"parts": [{"name": "Tower", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/ruin_lighthouse.gltf"}, {"name": "Ivy", "shape": "model", "size": [1, 1, 1], "material": "real_ivy", "model": "realistic/models/ruin_lighthouse_leaves.gltf"}]},
+   "real_lookout": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/lookout.gltf"}]},
+   "inc_bench_top": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/lookout_seat.gltf"}]},
+   "real_faro_yard": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_yard.gltf"}]},
+   "real_spyglass": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/spyglass.gltf"}, {"name": "Tube", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/spyglass_rust.gltf"}, {"name": "Joints", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/spyglass_rust_dark.gltf"}]},
+   "real_faro_stores": {"parts": [{"name": "Rope", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_stores.gltf"}, {"name": "Iron", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_stores_rust.gltf"}, {"name": "Rings", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_stores_rust_dark.gltf"}]},
+   "real_faro_lens": {"parts": [{"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_lens.gltf"}, {"name": "Foot", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_lens_rust.gltf"}, {"name": "Frame", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_lens_rust_dark.gltf"}]},
+   "real_faro_lit": {"parts": [{"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/faro_lit.gltf"}]}
   }
  }
 }

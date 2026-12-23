@@ -15,7 +15,7 @@
 //        open, much bought; botstab: the Automation tab; bots: the four trades at work; charging: the station's charger full and a queue;
 //        sleep: the day's summary after the bed; slots: the hand and the axe in the tool slots, the improved bench to buy;
 //        hito1: the mill complete and hito 1's planks in the store; hito1work: paid, its work half done; forest: done, the forest open;
-//        flume: the log flume built and logs floating down it)
+//        flume: the log flume built and logs floating down it; faro: nothing left to buy, the choice at the lighthouse; faro_lit, faro_peace: made)
 //        [--element=id[,id...]] (only these elements, in a row on the showroom spot of island.json, the camera framing them: the captures)
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
@@ -47,6 +47,7 @@
 #include "Lang.h"
 #include "Look.h"
 #include "RuinsView.h"
+#include "LighthouseView.h"
 #include "Story.h"
 #include "Save.h"
 #include "Sfx.h"
@@ -134,7 +135,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 	};
@@ -464,6 +465,7 @@ protected:
 			const bool q = input.IsKeyDown(Key::Q), r = input.IsKeyDown(Key::R);
 			if (q && !m_QWasDown) EatNow();
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Bed) { m_Game.CycleChoice(m_Target.Index); PlaySfx("ui", 0.35f); }
+			if (r && !m_RWasDown && m_Target.What == Target::Kind::Choice) ChooseEnd(1);
 			m_QWasDown = q;
 			m_RWasDown = r;
 			// B: buy and place the workbench, or move it
@@ -531,6 +533,7 @@ protected:
 		if (m_HasLook)
 		{
 			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
+			m_Lighthouse.Update(m_Scene, m_Game.Told.count("lit") > 0, m_Game.Told.count("peace") > 0, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
 			m_RuinsTime = m_Time;
 			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
 		}
@@ -1336,7 +1339,7 @@ private:
 			for (size_t i = 0; i < g.Sites.size(); ++i)
 				if (g.CanPlace(static_cast<int>(i))) { m_Placing = static_cast<int>(i); break; }
 		}
-		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins")
+		else if (state == "hito1" || state == "hito1work" || state == "forest" || state == "flume" || state == "ruins" || state == "faro" || state == "faro_lit" || state == "faro_peace")
 		{
 			// hito 1 (instrucciones 2026-12-18 section 9 step 3): the mill complete and the planks for the hito (hito1); paid, its work half
 			// done (hito1work); done, the forest open (forest); the log flume built with logs floating down it (flume)
@@ -1358,6 +1361,10 @@ private:
 				}
 			}
 			g.Stock["plank"] += 12;
+			// the end of the story: the choice at the lighthouse open (faro), and each of its two ends
+			if (state.rfind("faro", 0) == 0) g.Told.insert("done");
+			if (state == "faro_lit") g.Told.insert({ "lit", "watching" });
+			if (state == "faro_peace") g.Told.insert("peace");
 			if (state == "flume")
 			{
 				for (SiteInstance& st : g.Sites)
@@ -2353,6 +2360,7 @@ private:
 		m_Scene.Env.ShadowRadius = 40.0f;
 		if (m_HasLook) ApplyLookLight();
 		if (m_HasLook) m_Ruins.Init(m_Look, std::string(GB_ASSET_DIR) + "/", m_SkyMap.get(), m_Scene, { m_Sea.get(), m_Horizon.get() }, [this](float x, float z) { return GroundAt({ x, z }); });
+		if (m_HasLook) m_Lighthouse.Init(m_Look.Lamp, { m_Sea.get(), m_Horizon.get() });
 	}
 
 	// The hidden story (Story.h): what has come of it since the last frame; a line of it is said low on the screen, once.
@@ -2368,6 +2376,15 @@ private:
 		m_StoryAge = 0.0f;
 	}
 
+	void ChooseEnd(int option)
+	{
+		const StoryChoice::Option* taken = m_Story.Choose(m_Game, option);
+		if (!taken) return;
+		m_StoryLine = m_Lang.Text(taken->Line);
+		m_StoryAge = 0.0f;
+		PlaySound(option == 0 ? "step_stone" : "step_wood", 0.5f, 0.8f);
+	}
+
 	glm::mat4 StoryMatrix(const StoryProp& p)
 	{
 		const glm::vec2 xz = p.Mine ? glm::vec2(m_MineShape.World(p.At).x, m_MineShape.World(p.At).z) : p.At;
@@ -2377,7 +2394,7 @@ private:
 	void DrawStoryProps(GB::Scene& scene, bool mine)
 	{
 		for (const StoryProp& p : m_Story.Props)
-			if (!p.Model.empty() && p.Mine == mine && Story::Shown(p, m_Game) && !m_VisualCache->AddModel(p.Model, 1.0f, 0, StoryMatrix(p), scene, 60.0f) && m_DecorMissing.insert(p.Model).second)
+			if (!p.Model.empty() && p.Mine == mine && Story::Shown(p, m_Game) && !m_VisualCache->AddModel(p.Model, 1.0f, 0, StoryMatrix(p), scene, p.Seen) && m_DecorMissing.insert(p.Model).second)
 				GB_CLIENT_WARN("Incremental: the story's model '{}' is not in the look's visuals", p.Model);
 	}
 
@@ -2537,6 +2554,7 @@ private:
 			m_Target = { kind, index, eye + dir * std::max(0.2f, along - radius * 0.5f) };
 		};
 		if (InMine()) { LookAtMine(consider); return; }
+		if (const StoryProp* p = m_HasLook ? m_Story.FindProp(m_Story.Choice.At) : nullptr) consider(Target::Kind::Choice, 0, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.9f);
 		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
 		{
@@ -2781,6 +2799,7 @@ private:
 		const Target t = m_Target;
 		Game& g = m_Game;
 		if (UseMine(t)) return;
+		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
 		if (t.What == Target::Kind::Node)
 		{
 			if (const int n = g.PickUp(t.Index); n > 0) { PlaySound("step_wood", 1.3f, 0.6f); return; }
@@ -3749,6 +3768,16 @@ private:
 					PctFine((m_Content.Hand.Garden.Crops.empty() ? 0.0f : m_Content.Hand.Garden.Crops[0].Power) + g.Stats().BuffPower),
 					m_Lang.Num(m_Content.Hand.Garden.Crops.empty() ? 0.0f : m_Content.Hand.Garden.Crops[0].Seconds, 0));
 			}
+			return;
+		}
+		if (t.What == Target::Kind::Choice)
+		{
+			const StoryChoice& c = m_Story.Choice;
+			name = m_Lang.Text(c.Name);
+			if (!m_Story.CanChoose(g)) action = m_Lang.Text(c.Before);
+			else
+				for (size_t i = 0; i < c.Options.size(); ++i)
+					if (!g.Told.count(c.Options[i].Beat)) action += (action.empty() ? "" : "     ") + std::string(i == 0 ? "[E] " : "[R] ") + m_Lang.Text(c.Options[i].Label);
 			return;
 		}
 		if (t.What >= Target::Kind::MineGate) { MineLabel(t, name, action, health); return; }
@@ -5986,6 +6015,7 @@ private:
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
 	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
+	LighthouseView m_Lighthouse;              // its lamp lit, or the sea in peace: how the story ended
 	RuinsView m_Ruins;                        // the ruined village: its light, mist and crows
 	float m_RuinsTime = 0.0f;                 // m_Time at its last update
 	Story m_Story;                            // the hidden story (the look's)

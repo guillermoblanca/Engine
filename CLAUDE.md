@@ -139,7 +139,9 @@
   (`tools/realistic/bosque.py`): `mossed` pone musgo sobre cualquier malla y `skin` orienta una lámina sola (`mine.sheet` se descarta de espaldas si la rejilla va al revés);
   los árboles de adorno dentro del bosque son encinas o secos, para que todo pino en pie se pueda talar. El pueblo en ruinas
   (`tools/realistic/pueblo.py`, claves `air`, `crows`, `gates` y `story` de `look_real.json`): su luz es solo suya (`LookAir`, `RuinsView`), y la historia oculta va en `story.json` (`Incremental/src/Story.*`, `Game::Told`,
-  test `incremental_story`): cada momento una vez, una frase como mucho, y nunca da recursos ni cambia el juego. Sin prestigio ni faro restaurable todavía: sus dos momentos finales esperan a eso. Falta: medir FPS
+  test `incremental_story`): cada momento una vez, una frase como mucho, y nunca da recursos ni cambia el juego. El faro (`tools/realistic/faro.py`,
+  `lamp`, `Incremental/src/LighthouseView.*`): la elección final (`choice` de `story.json`: encenderlo o dejar la isla en paz) sale cuando no queda nada que comprar; aún no hay prestigio, y cuando
+  lo haya debe esperar a él. El mirador y el faro se abren con la mina (`gates`). Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).
 
 ## Pendiente

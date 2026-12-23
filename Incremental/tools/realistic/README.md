@@ -13,7 +13,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `plants.py` | Pinos piñoneros (los grandes, con corteza de placas propia y versión ligera para lejos), olivos, cipreses, lentisco, retama, lavanda, hierba seca, hiedra y hortalizas: ramas y tarjetas de hojas propias |
 | `props.py` | Los modelos del juego (`assets/models/incremental`) con UV en metros y los muros de piedra seca; la casa de piedra (F2) sale encalada entera |
 | `house.py` | La casa: ruina de mampostería, tejado de teja curva, chimenea, porche enlosado con pérgola, mesa y tiestos, cañas del huerto, postes con cuerda y el suelo de las barcas |
-| `mountains.py` | Los macizos de caliza del fondo: relieve erosionado con su color en una textura |
+| `mountains.py` | Los macizos de caliza del fondo: relieve erosionado con su color en una textura; filas y píxeles van por la longitud del terreno, no por su planta, para que los cortados no salgan estirados |
 | `forest.py` | El pinar y la serrería: troncos con anillos, tocones (uno rebrota), plantones entre estacas, banco de carpintero, tablones, tajo con hacha, piñas y virutas |
 | `mine.py` | El patio de la mina: roca con hiedra, pórtico y galería con faroles, vía, vagoneta, mineral de cobre, canal de agua en caballetes, banco, barril, cajas, cesto, herramientas y el minero de latón; también la vía, la vagoneta y los derrumbes de la cantera y los pasos, y la vagoneta vacía (`mine_wagon`) y el farol colgante (`mine_lantern`) del interior |
 | `quarry.py` | La cantera: bancales tallados, sillares en pilas y sueltos, conos de grava, el bloque en labra sobre sus maderos, carretilla, canal de tablas, cajones, saco y el cantero de latón |
@@ -22,6 +22,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `gltfio.py` | Leer y escribir glTF |
 | `vega.py` | La vega y el arroyo: bancales y sus tres hortalizas en tres fases, berzas, viñas, naranjos, alberca, acequia, caseta, espantapájaros, colmenas, cosecha, barrera, puente de piedra, juncos y helechos; la sierra de agua, su rueda y el canal de troncos |
 | `bosque.py` | El bosque grande: encina vieja, pinos caídos (con su cepellón de raíces, y otro hueco y partido), pino seco, piedras con musgo, setas, ramas caídas y helechos; el campamento de leñadores (sierra a dos manos en su corte, carro de rodales, cargadero de troncos, toldo, lumbre, leña cortada, carbonera, banco), el manantial, la boca y el canal del agua de los troncos, el cargador pequeño y los peldaños del paso. `mossed` pone el musgo sobre cualquier pieza: la misma piel, hacia fuera donde lo hay y hacia dentro donde no; `skin` orienta sola una lámina |
+| `faro.py` | El último mirador (losas, pretil, asiento, catalejo) y el pie del faro (enlosado, bidones, cabo, ancla) y su lente, apagada y encendida |
 | `pueblo.py` | El pueblo en ruinas: muros de mampostería con el encalado caído, casas, casa alta con glicinia, fragua, fuente seca, enlosado, bancos, farol, cántaros, autómatas viejos, cuervos (posado y en tres piezas para volar), el faro, las piedras con marcas de cuenta y el derrumbe del paso del bosque. Las pinturas de `murals/` son del usuario; de ellas salen `mural_0..3.png`. |
 
 - Todo lo de fuera es CC0 (polyhaven.com/license): se puede usar y repartir sin atribución.

@@ -4,7 +4,9 @@
   "there, one that has turned when nobody looked, and at most a line, said once (lang/es.json has it in Spanish). It gives nothing and takes nothing: no resources, no prices.",
   "props: x, y in the plan's metres (mine: in mine.json's own); from: the beat that brings it; turned: the degrees it has turned once that beat comes; eye: the point looked at, in its frame. A prop without a model is a place to look at (the look's decor has it).",
   "beats: look (props, from reach metres), enter (a box: plan min x, min y, max x, max y), section (a stretch of the mine restored) or when: firstBot, chargers (every charger built), end",
-  "(nothing left to buy: the game has no prestige yet; when it has one, new_mark goes before the first); after: the beat that must have come; away: only with the player farther than that."
+  "(nothing left to buy: the game has no prestige yet; when it has one, new_mark goes before the first); after: the beat that must have come; away: only with the player farther than that.",
+  "seen: the metres a prop is drawn from (60). choice: the end, at the lighthouse once `after` is told: one of two beats (when: chosen), E or R, both good and free, and it can be made",
+  "again the other way; it only changes what is seen (LighthouseView: the lamp and its beams, and the old automatons that come to look at the sea; or a quiet sea and crows on the gallery). when: later: as soon as after and away let it."
  ],
  "props": [
   {"id": "mural", "model": "", "x": 7.4, "y": 165.4, "yaw": 240, "eye": [0, 1.95, 0.1]},
@@ -16,15 +18,35 @@
   {"id": "marks_quarry", "model": "", "x": 38.2, "y": 18.6, "yaw": 10, "eye": [0, 0.4, 0.1]},
   {"id": "marks_forest", "model": "", "x": -12.4, "y": 129.6, "yaw": 30, "eye": [0, 0.4, 0.1]},
   {"id": "marks_station", "model": "", "x": 28.4, "y": 61.4, "yaw": -60, "eye": [0, 0.5, 0.1]},
-  {"id": "marks_deep", "model": "real_tally_0", "mine": true, "x": -8.6, "y": 43.6, "yaw": -50, "scale": 1.15, "from": "deep_marks", "eye": [0, 0.5, 0.1]}
+  {"id": "marks_deep", "model": "real_tally_0", "mine": true, "x": -8.6, "y": 43.6, "yaw": -50, "scale": 1.15, "from": "deep_marks", "eye": [0, 0.5, 0.1]},
+  {"id": "keeper", "model": "real_old_bot_seated", "x": 41.0, "y": 165.75, "yaw": 127, "eye": [0, 1.1, 0.2]},
+  {"id": "marks_lighthouse", "model": "", "x": 36.75, "y": 161.35, "yaw": -14, "eye": [0, 0.4, 0.1]},
+  {"id": "lamp_door", "model": "", "x": 38.8, "y": 160.95, "yaw": 0, "eye": [0, 1.1, 0]},
+  {"id": "lamp_lit", "model": "real_faro_lit", "x": 38.8, "y": 163.4, "yaw": 0, "from": "lit", "seen": 600},
+  {"id": "watching_lookout", "model": "real_old_bot_seated", "x": 37.45, "y": 148.05, "yaw": 168, "from": "watching"},
+  {"id": "watching_west", "model": "real_old_bot_seated", "x": 35.78, "y": 167.3, "yaw": 176, "from": "watching"},
+  {"id": "watching_east", "model": "real_old_bot_seated", "x": 36.62, "y": 167.3, "yaw": 186, "from": "watching"},
+  {"id": "nest_a", "model": "real_crow", "x": 38.0, "y": 165.1, "lift": 14.2, "yaw": 200, "from": "peace"},
+  {"id": "nest_b", "model": "real_crow", "x": 37.75, "y": 164.95, "lift": 14.2, "yaw": 150, "from": "peace"},
+  {"id": "nest_c", "model": "real_crow", "x": 40.6, "y": 162.8, "lift": 14.2, "yaw": 60, "from": "peace"}
  ],
  "beats": [
   {"id": "ruins", "enter": [-28, 161, 17, 176]},
   {"id": "mural", "after": "ruins", "look": ["mural"], "reach": 9.0, "line": "Somebody counted the days on this wall."},
-  {"id": "same_marks", "after": "mural", "look": ["marks_mine", "marks_quarry", "marks_forest", "marks_station", "marks_deep"], "reach": 5.0, "line": "The same marks. In the mine, in the quarry... they were counting everywhere."},
+  {"id": "same_marks", "after": "mural", "look": ["marks_mine", "marks_quarry", "marks_forest", "marks_station", "marks_deep", "marks_lighthouse"], "reach": 5.0, "line": "The same marks. In the mine, in the quarry... they were counting everywhere."},
   {"id": "first_bot", "when": "firstBot", "line": "There is a new one now."},
   {"id": "all_charging", "when": "chargers", "away": [-5, 168, 34]},
   {"id": "deep_marks", "section": "camara"},
-  {"id": "new_mark", "when": "end", "away": [-5, 168, 34]}
- ]
+  {"id": "new_mark", "when": "end", "away": [-5, 168, 34]},
+  {"id": "keeper", "look": ["keeper"], "reach": 5.0, "line": "This one kept the light."},
+  {"id": "done", "when": "end"},
+  {"id": "lit", "when": "chosen"},
+  {"id": "peace", "when": "chosen"},
+  {"id": "watching", "when": "later", "after": "lit", "away": [38, 158, 26]}
+ ],
+ "choice": {"at": "lamp_door", "after": "done", "name": "The lighthouse", "before": "It is out. There is still work on the island",
+  "options": [
+   {"beat": "lit", "label": "light it again", "line": "There is light again. Somebody will see it."},
+   {"beat": "peace", "label": "leave the island in peace", "line": "The island is fine as it is."}
+  ]}
 }

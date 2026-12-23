@@ -76,6 +76,15 @@ namespace GB::Incremental
 		float At(glm::vec2 plan) const;      // 0 outside .. 1 inside
 	};
 
+	struct LookLamp   // the lamp of the lighthouse, once lit (LighthouseView)
+	{
+		glm::vec2 At{ 0.0f };                // world x, z
+		float Height = 0.0f, Period = 14.0f; // world height; seconds a turn takes
+		float Reach = 70.0f, Beam = 0.05f, Intensity = 20.0f;   // metres of beam, its light, the light on the gallery
+		glm::vec3 Color{ 1.0f, 0.8f, 0.5f };
+		bool Has() const { return Height != 0.0f; }
+	};
+
 	struct LookCrow   // a crow on its perch; it flies off when somebody comes near
 	{
 		glm::vec3 At{ 0.0f };                // world
@@ -87,6 +96,7 @@ namespace GB::Incremental
 		std::string Story;                   // the hidden story's file of the content folder (Story.h; "" none)
 		LookAir Air;
 		std::vector<LookCrow> Crows;
+		LookLamp Lamp;
 		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is
 		// sold, bought or worked there)
 		struct Gate { std::string From, To; std::set<std::string> Zones; glm::vec2 Pass{ 0.0f }; };
@@ -124,8 +134,8 @@ namespace GB::Incremental
 		std::vector<Zone> Trodden;           // IslandDesc::Trodden
 		std::vector<glm::vec3> TroddenTint;  // IslandDesc::TroddenTint
 		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove. Gone: the
-		// props in it are not there in this look, whose own pieces take their place.
-		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; bool Gone = false; std::string Element; };   // Gone: the props in the box, or with Element the ones of that element, whatever their kind
+		// props in it are not there in this look, whose own pieces take their place. Turn: degrees more of its yaw.
+		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; float Turn = 0.0f; bool Gone = false; std::string Element; };   // Gone: the props in the box, or with Element the ones of that element, whatever their kind
 		std::vector<Move> Moves;
 		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
 		struct FarModel { std::string Model; float From = 30.0f; };

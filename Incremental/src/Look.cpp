@@ -90,6 +90,7 @@ namespace GB::Incremental
 					const glm::vec2 to = PlanToWorld(at + m.By);
 					p.X = to.x;
 					p.Z = to.y;
+					p.Yaw += m.Turn;
 					break;
 				}
 		}
@@ -198,6 +199,16 @@ namespace GB::Incremental
 					const glm::vec2 at = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
 					next.Crows.push_back({ { at.x, v.at("height").get<float>(), at.y }, v.value("yaw", 0.0f) });
 				}
+			if (const auto it = j.find("lamp"); it != j.end())
+			{
+				next.Lamp.At = PlanToWorld({ it->at("x").get<float>(), it->at("y").get<float>() });
+				next.Lamp.Height = it->at("height").get<float>();
+				next.Lamp.Period = std::max(it->value("period", next.Lamp.Period), 1.0f);
+				next.Lamp.Reach = std::clamp(it->value("reach", next.Lamp.Reach), 5.0f, 200.0f);
+				next.Lamp.Beam = it->value("beam", next.Lamp.Beam);
+				next.Lamp.Intensity = it->value("intensity", next.Lamp.Intensity);
+				if (const auto c = it->find("color"); c != it->end()) next.Lamp.Color = { c->at(0).get<float>(), c->at(1).get<float>(), c->at(2).get<float>() };
+			}
 			if (const auto it = j.find("gates"); it != j.end())
 				for (const Json& v : *it)
 				{
@@ -349,6 +360,7 @@ namespace GB::Incremental
 					m.Gone = v.value("gone", false);
 					m.Element = v.value("element", "");
 					if (!m.Gone) m.By = { v.at("by").at(0).get<float>(), v.at("by").at(1).get<float>() };
+					m.Turn = v.value("turn", 0.0f);
 					next.Moves.push_back(m);
 				}
 			if (const auto it = ground.find("shoal"); it != ground.end())

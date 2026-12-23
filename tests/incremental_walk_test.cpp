@@ -594,7 +594,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 			// is on the open upland, never an entry); a cave's mouth: a metre in past it
 			auto inClosed = [&](glm::vec2 world)
 			{
-				if (gate.Cave) return glm::dot(world - at, d) > reach + 1.0f && std::abs(glm::dot(world - at, glm::vec2(-d.y, d.x))) < 4.0f;   // (a cave's mouth: in past it)
+				if (gate.Cave) return glm::dot(world - at, d) > reach + 1.0f && std::abs(glm::dot(world - at, glm::vec2(-d.y, d.x))) < 2.5f;   // (a cave's mouth: in past it; farther to its side is the yard's own corner, where the stairs up the monte start)
 				for (const Zone& z : is.Zones)
 					if (z.Opens == gate.Opens && z.Inside(WorldToPlan(world.x, world.y)) > 0.5f) return true;
 				return false;

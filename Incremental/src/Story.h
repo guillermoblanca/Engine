@@ -19,6 +19,7 @@ namespace GB::Incremental
 		float Turned = 0.0f;                 // degrees it has turned once the beat From is told
 		bool Mine = false;                   // inside the mine
 		std::string From;                    // the beat that brings it (with Turned: that turns it); "" there from the start
+		float Seen = 60.0f;                  // metres from which it is drawn
 		glm::vec3 Eye{ 0.0f, 1.0f, 0.0f };   // the point of it one looks at, in its frame (metres)
 	};
 
@@ -30,9 +31,19 @@ namespace GB::Incremental
 		std::vector<std::string> Look;       // looking at one of these props from Reach metres
 		float Reach = 5.0f;
 		glm::vec4 Enter{ 0.0f };             // plan min x, min y, max x, max y: the feet inside
-		std::string When;                    // "firstBot" (the first automaton, bought now), "chargers" (every charger built), "end" (nothing left to buy)
+		std::string When;                    // "firstBot" (the first automaton, bought now), "chargers" (every charger built), "end" (nothing left to buy), "chosen" (Choice), "later" (as soon as After and Away let it)
 		std::string Section;                 // a stretch of the mine restored
 		glm::vec3 Away{ 0.0f };              // plan x, y, radius: only with the player farther than that (what changes there is not seen changing)
+	};
+
+	// How the story ends (the director 2026-12-23: a choice at the lighthouse, both good, neither with a price; it changes what is seen and no
+	// more). Made at a prop, once the beat After is told, by the use key or the other one; it can be made again the other way. The one taken is
+	// a beat told, the others are not.
+	struct StoryChoice
+	{
+		struct Option { std::string Beat, Label, Line; };
+		std::string At, After, Name, Before;   // Before: what it says until then
+		std::vector<Option> Options;           // two: E, R
 	};
 
 	struct StoryView   // the player
@@ -48,6 +59,7 @@ namespace GB::Incremental
 
 		std::vector<StoryProp> Props;
 		std::vector<StoryBeat> Beats;
+		StoryChoice Choice;
 
 		// Reads story.json: "" or what is wrong (and the story as it was).
 		std::string Load(const std::string& path);
@@ -59,6 +71,10 @@ namespace GB::Incremental
 		// Whether the prop is there, and its yaw now.
 		static bool Shown(const StoryProp& p, const Game& game) { return p.From.empty() || p.Turned != 0.0f || game.Told.count(p.From) > 0; }
 		static float YawOf(const StoryProp& p, const Game& game) { return p.Yaw + (p.Turned != 0.0f && game.Told.count(p.From) > 0 ? p.Turned : 0.0f); }
+
+		bool CanChoose(const Game& game) const { return !Choice.Options.empty() && game.Told.count(Choice.After) > 0; }
+		// Takes an option: the one taken, or null when it cannot be (too early, or it already is).
+		const StoryChoice::Option* Choose(Game& game, int option);
 
 		// `place`: the world point of a prop's Eye. Marks the beats that come in game.Told; returns the one whose line is to be said now, or null.
 		// At most one line at a time.

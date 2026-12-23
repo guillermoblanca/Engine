@@ -257,6 +257,11 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   entonces) y `beats` los momentos: `look` (mirar algo a menos de `reach` m), `enter` (entrar en un recuadro), `section` (tramo de la mina restaurado) o `when` (`firstBot`, `chargers`, `end`), con
   `after` (otro antes) y `away` (solo con el jugador lejos). Cada momento pasa una vez y como mucho dice una frase, traducida en `lang/es.json`. No da ni quita nada: solo se guarda qué se ha contado (`Game::Told`,
   bloque `story` de la partida; una partida vieja carga igual). `end` es «no queda nada que comprar»: el juego aún no tiene prestigio. Test `incremental_story`. Para verlo: `--state=ruins`.
+- **Último mirador y faro** (piezas en `tools/realistic/faro.py` y la torre en `pueblo.py`, solo en este aspecto): la escalera del monte sigue por el borde del mar hasta la terraza del faro
+  (`ground.paths.escalera_mirador`, menos del 20 % de pendiente) y se abre con la mina (`gates`, `hito5` -> `house4`), sin coste ni recompensa. `move` acepta `turn` (grados de giro).
+  El **final** es una elección en la puerta del faro (`choice` de `story.json`), disponible cuando no queda nada que comprar (`done`): `E` lo enciende (`lit`: la lente, dos haces que giran,
+  y los autómatas viejos que bajan a mirar el mar cuando el jugador se aleja) y `R` deja la isla en paz (`peace`: el mar se calma y los cuervos vuelven al balcón). Ninguna da ni quita nada y se
+  puede cambiar de idea. La luz y el mar los mueve `src/LighthouseView.*` con los datos de `lamp` (`look_real.json`). Para verlo: `--state=faro`, `faro_lit` y `faro_peace`.
 - **Estación de autómatas** (piezas en `tools/realistic/station.py`): `inc_bot_station` conserva el suelo (0,2 m), las tarimas (0,4 m), los postes y los cargadores
   donde los tienen `hands.json` y `colliders.json`; el taller (`real_station_shop`), la noria, los cajones y el carro son adornos. Los cuatro autómatas van en latón, con
   el casco y el pañuelo del color de su oficio. `seated` (en `look_real.json`): oficio -> modelo sentado que se dibuja mientras carga en una tarima de la
