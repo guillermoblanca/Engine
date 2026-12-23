@@ -253,6 +253,61 @@ int GBTest_incremental_mine(int argc, char** argv)
 		Expect(g.Mine.Train.S > 60.0f, "ridden to the end of the line");
 		g.Board(false);
 	}
+	{
+		// the points, the side gallery and the bells
+		Game g;
+		g.Start(content, placed);
+		BuildAll(g);
+		g.Mine.Restored = { "entrada" };
+		const auto run = [&](float seconds) { for (int k = 0; k < static_cast<int>(seconds * 60.0f); ++k) g.Tick(1.0f / 60.0f); };
+		g.Mine.Train.S = d.TipS;
+		Expect(!g.WayOpen() && !g.SetRoute(1), "the points hold while the side gallery is in ruins");
+		g.Mine.Restored.insert("ramal");
+		g.Mine.Works["wagon"] = 3;
+		Expect(g.CanSwitch() && g.SetRoute(1), "clear, they are thrown with four wagons at the entrance");
+		g.Mine.Works["wagon"] = 0;
+		// (the two ways are one up to the points, and the wagon has room on the branch)
+		float apart = 0.0f, tight = -9.0f;
+		for (float s = 0.0f; s <= d.Switch.S + 0.8f; s += 0.2f) apart = std::max(apart, glm::length(shape.Line(1).At(s) - shape.Line(0).At(s)));
+		g.Board(true);
+		g.Mine.Train.Throttle = 1.0f;
+		run(8.0f);
+		for (float s = d.Switch.S; s <= g.Mine.Train.S; s += 0.25f)
+			for (const float side : { -0.6f, 0.6f })
+			{
+				const glm::vec2 p = shape.Line(1).At(s) + glm::vec2(shape.Line(1).Dir(s).y, -shape.Line(1).Dir(s).x) * side;
+				tight = std::max(tight, shape.Rock({ p.x, 0.8f, p.y }));
+			}
+		std::printf("branch: %.1f m, ridden to %.1f; the ways %.2f m apart at the points, the rock %.2f m off the wagon\n", shape.Line(1).Length(), g.Mine.Train.S, apart, -tight);
+		Expect(apart < 0.15f && tight < -0.1f, "the wagon goes on to the branch without a jump and clears its walls");
+		Expect(std::abs(g.Mine.Train.S - g.TrainMost()) < 0.01f && glm::length(shape.Line(1).At(g.Mine.Train.S) - d.Branch.back()) < 2.0f, "ridden to the end of the side gallery");
+		Expect(!g.CanSwitch() && !g.SetRoute(0), "the points are not thrown under it");
+		{
+			SaveFile f;
+			Game h;
+			h.Start(content, placed);
+			const LoadResult r = LoadFromText(h, SaveToText(g, f));
+			Expect(r.Warnings.empty() && h.Mine.Train.Route == 1 && std::abs(h.Mine.Train.S - g.Mine.Train.S) < 1e-3f, "saved in the side gallery, it is there again");
+		}
+		Expect(!g.RingBell(0), "nobody calls it while it is ridden");
+		g.Board(false);
+		g.Mine.Train.Load = { { "ore", 5 } };
+		Expect(g.RingBell(0), "called from the entrance");
+		run(12.0f);
+		Expect(g.Mine.Train.Route == 0 && g.Mine.Train.S < d.TipS + 0.6f && g.TrainLoad() == 0 && g.Mine.Train.Called < 0.0f, "it comes out, is tipped, and the points go back");
+		Expect(!g.BellOpen(1), "no bell in a chamber nobody has reached");
+		g.Mine.Works["shoring"] = 1;
+		g.Mine.Restored.insert("camara");
+		Expect(g.BellOpen(1) && g.RingBell(1), "the chamber's");
+		run(14.0f);
+		Expect(std::abs(g.Mine.Train.S - d.Bells[1].S) < 0.2f && std::abs(g.Mine.Train.V) < 0.1f, "the train is there, and stands");
+		for (const MineDef::Bell& b : d.Bells)
+		{
+			float off = 0.0f;
+			shape.Track().Nearest(b.At, &off);
+			Expect(off > 0.9f && shape.Rock({ b.At.x, 1.0f, b.At.y }) < -0.25f, "the bell " + b.Id + " stands in the open, off the rails (" + std::to_string(off) + " m)");
+		}
+	}
 	const auto income = [&](int miners, int drills, int wagons, bool haul, double& waiting)
 	{
 		Game g;

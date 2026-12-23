@@ -373,6 +373,13 @@ namespace GB::Incremental
 					p.Yaw = v.value("yaw", 0.0f);
 					p.Scale = v.value("scale", 1.0f);
 					p.Spin = v.value("spin", 0.0f);
+					if (const auto k = v.find("ride"); k != v.end())
+					{
+						for (const Json& q : k->at("way")) p.Ride.push_back(PlanToWorld({ q.at(0).get<float>(), q.at(1).get<float>() }));
+						p.Back = k->at("back").get<std::string>();
+						p.Wheels = k->at("wheels").get<std::string>();
+						if (p.Ride.size() < 3) return file + ": the way of '" + p.Model + "' needs three points";
+					}
 					next.Pieces.push_back(p);
 				}
 		}
@@ -420,8 +427,9 @@ namespace GB::Incremental
 		if (where == "stream" || where == "bank" || where == "pool")   // in the stream's bed, along its edge, or under a waterfall
 		{
 			const float side = StreamSide(desc, WorldToPlan(at.x, at.y));
-			if (where == "stream") return side < 0.25f && h > 0.1f;
-			if (where == "bank") return side > 0.1f && side < 1.7f && h > 0.5f && n.y > 0.55f;
+			if (where == "stream") return side < 0.25f && h > 0.1f && n.y > 0.78f;
+			if (where == "bank") return side > 0.1f && side < 1.7f && h > 0.5f && n.y > 0.62f;
+			if (n.y < 0.78f) return false;   // (no stones on the wall behind a fall)
 			for (size_t i = 1; i < desc.StreamWater.size(); ++i)
 				if (desc.StreamWater[i - 1].Level - desc.StreamWater[i].Level >= IslandDesc::kWaterfall)
 				{
@@ -480,6 +488,20 @@ namespace GB::Incremental
 		return gap;
 	}
 
+	namespace
+	{
+		bool OnRails(const Look& look, glm::vec2 at)   // where a wagon of the look rides (DecorPiece::Ride)
+		{
+			for (const DecorPiece& p : look.Pieces)
+				for (size_t i = 1; i < p.Ride.size(); ++i)
+				{
+					const glm::vec2 a = p.Ride[i - 1], d = p.Ride[i] - a;
+					if (glm::length(at - a - d * glm::clamp(glm::dot(at - a, d) / std::max(glm::dot(d, d), 1e-6f), 0.0f, 1.0f)) < 1.0f) return true;
+				}
+			return false;
+		}
+	}
+
 	std::vector<DecorPiece> PlaceDecor(const Look& look, const Terrain& terrain, const IslandDesc& desc, const std::function<bool(float, float)>& taken)
 	{
 		std::vector<DecorPiece> out;
@@ -526,6 +548,7 @@ namespace GB::Incremental
 					if (r.Where == "cliff" && std::any_of(look.Terraces.begin(), look.Terraces.end(), [&](const Zone& z) { return z.Outside(WorldToPlan(at.x, at.y)) < 1.8f; })) continue;   // (its walls are built by hand)
 					const bool wet = r.Where == "stream" || r.Where == "bank" || r.Where == "pool";
 					if (!wet && !desc.StreamWater.empty() && StreamSide(desc, WorldToPlan(at.x, at.y)) < 0.15f + 0.45f * r.Scale.x) continue;   // (nothing of the dry ground grows in the stream)
+					if (OnRails(look, at)) continue;
 					DecorPiece p;
 					p.Model = r.Model;
 					p.At = at;

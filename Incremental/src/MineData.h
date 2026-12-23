@@ -60,6 +60,11 @@ namespace GB::Incremental
 		float SkyRadius = 2.5f, SkyFrom = 9.0f, SkyTo = 22.0f;
 		float Rough = 0.6f;
 		std::vector<glm::vec2> Track, Branch;
+		std::vector<glm::vec2> Way;            // the other way of a train: the track up to where the branch leaves it, and the branch
+		struct Points { float S = 0.0f; glm::vec2 At{ 0.0f }; int Section = -1; } Switch;   // where the branch leaves (metres of the line), its lever, the stretch whose ruins lie on it
+		struct Bell { std::string Id; glm::vec2 At{ 0.0f }; float S = 0.0f; int Section = -1; std::string After; };   // rung, the train comes to S
+		std::vector<Bell> Bells;
+		struct Light { glm::vec3 Color{ 1.0f, 0.7f, 0.4f }; float Intensity = 0.0f, Radius = 9.0f; } WagonLamp;   // the lantern at each end of the train
 		glm::vec2 TipAt{ 0.0f };
 		float TipS = 1.0f;
 		float WagonLength = 1.9f, WagonSpeed = 9.0f, WagonAccel = 4.5f, WagonBrake = 9.0f, WagonDrag = 0.5f;

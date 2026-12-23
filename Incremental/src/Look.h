@@ -45,6 +45,8 @@ namespace GB::Incremental
 		glm::vec2 At{ 0.0f };                // world x, z
 		float Height = 0.0f;                 // world y (from the ground when LoadLook reads it: PlaceDecor adds the ground)
 		float Yaw = 0.0f, Scale = 1.0f, Reach = 0.0f;
+		std::vector<glm::vec2> Ride;         // a wagon of a line in the open, by hand only: its way (world x, z), from out of sight to its end; full out, `Back` home
+		std::string Back, Wheels;            // its model empty; its axle (at the wheels' centre, 0.29 m up and 0.4 m each way of its middle)
 		float Spin = 0.0f;                   // turns a minute round its own z (a water wheel), by hand only
 	};
 

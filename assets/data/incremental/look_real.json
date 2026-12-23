@@ -632,7 +632,7 @@
   {"model": "real_bucket", "x": 17.0, "y": 86.6, "yaw": 0, "scale": 1},
   {"model": "real_mine_rails", "x": 40.0, "y": 121.6, "yaw": 0, "scale": 1},
   {"model": "real_mine_gravel", "x": 41.0, "y": 115.0, "yaw": 0, "scale": 1},
-  {"model": "real_mine_cart", "x": 40.55, "y": 115.4, "yaw": 10, "scale": 1},
+  {"model": "real_mine_cart_box", "x": 40.55, "y": 115.4, "yaw": 10, "scale": 1, "ride": {"back": "real_mine_cart_empty", "wheels": "real_mine_cart_wheels", "way": [[40.0, 126.0], [40.0, 124.6], [40.0, 122.6], [40.0, 120.0], [40.3, 116.6], [41.3, 113.2], [43.1, 110.2], [45.6, 108.0], [48.8, 107.2], [52.6, 107.7]]}},
   {"model": "real_miner", "x": 43.2, "y": 115.9, "yaw": -38, "scale": 1},
   {"model": "real_mine_corner", "x": 43.5, "y": 116.2, "yaw": -20, "scale": 1},
   {"model": "real_mine_heaps", "x": 37.6, "y": 115.6, "yaw": 50, "scale": 1},

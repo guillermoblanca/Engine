@@ -236,7 +236,7 @@ namespace GB::Incremental
 			json piles = json::object();
 			for (size_t i = 0; i < m.Piles.size() && i < g.Data->Mine.Stops.size(); ++i) piles[g.Data->Mine.Stops[i].Id] = m.Piles[i];
 			b["piles"] = piles;
-			b["train"] = { { "s", m.Train.S }, { "load", m.Train.Load } };
+			b["train"] = { { "s", m.Train.S }, { "route", m.Train.Route }, { "load", m.Train.Load } };
 			b["mined"] = m.Mined;
 			b["byMiners"] = m.ByMiners;
 			b["sold"] = m.Sold;
@@ -265,14 +265,6 @@ namespace GB::Incremental
 			}
 			if (const auto it = b.find("piles"); it != b.end() && it->is_object())
 				for (size_t i = 0; i < d.Stops.size(); ++i) { Get(*it, d.Stops[i].Id.c_str(), m.Piles[i], c); ores(m.Piles[i]); }
-			if (const auto it = b.find("train"); it != b.end() && it->is_object())
-			{
-				float s = m.Train.S;
-				Get(*it, "s", s, c);
-				if (std::isfinite(s)) m.Train.S = std::clamp(s, d.TipS, std::max(d.TipS, g.TrainMost()));
-				Get(*it, "load", m.Train.Load, c);
-				ores(m.Train.Load);
-			}
 			Get(b, "mined", m.Mined, c);
 			Get(b, "byMiners", m.ByMiners, c);
 			Get(b, "sold", m.Sold, c);
@@ -289,6 +281,16 @@ namespace GB::Incremental
 			else if (!m.Works.empty() || m.Mined > 0)   // (played before the mine was found in ruins: what one could reach stays lit)
 				for (const MineDef::Section& s : d.Sections)
 					if (s.After.empty() || g.MineLevel(s.After) > 0) m.Restored.insert(s.Id);
+			if (const auto it = b.find("train"); it != b.end() && it->is_object())
+			{
+				float s = m.Train.S;
+				Get(*it, "s", s, c);
+				Get(*it, "route", m.Train.Route, c);
+				if (m.Train.Route != 1 || !g.WayOpen()) m.Train.Route = 0;
+				if (std::isfinite(s)) m.Train.S = std::clamp(s, d.TipS, std::max(d.TipS, g.TrainMost()));
+				Get(*it, "load", m.Train.Load, c);
+				ores(m.Train.Load);
+			}
 			g.HireMiners();
 		}
 

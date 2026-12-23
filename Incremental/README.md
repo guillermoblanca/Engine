@@ -124,6 +124,15 @@ La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galerí
   horizontal, así que su orilla la hace el relieve. Encima van unas 30 000 piedras hundidas (en tramos de 9 m, para no dibujar los que no se ven), losas, astillas, maleza y mineral caído al pie de las vetas.
   `Tint` pinta por zonas el color del suelo (mojado, polvo, hollín, arcilla). En `mine.json`: `wet` (charcos a mano), `piles` (pilas de piedra o de mineral) y `outcrops` (salientes de roca, donde pueden ir vetas).
 
+**El tren y sus vagonetas** (`Mine.cpp`, `MineView.cpp`): las ruedas (`mine_wheels`) giran con lo recorrido, la caja se inclina al arrancar y al frenar y cabecea en las juntas, y en
+cada extremo del tren cuelga un farol que alumbra por donde va (`wagon.lamp` en `mine.json`). Al frenar fuerte saltan chispas y chirría.
+- **Agujas** (`points`): la palanca junto a la vía (E), o Espacio subido, manda el tren al ramal de la entrada cuando el ramal está restaurado y el tren entero está antes de ellas.
+  La vía del ramal es `Way`: la principal hasta las agujas y luego `branch` (`MineShape::Line(route)`). Solo, el tren sale del ramal, vuelca y devuelve las agujas.
+- **Campanas** (`bells`): E llama al tren, que viene solo y espera unos 15 s antes de volver a lo suyo. No hace falta el tren automático.
+- **Fuera** (solo `--look=real`): un adorno con `ride` en `look_real.json` (`way`, `back` = vacío, `wheels`) sale lleno de la galería, vuelca al final de la vía y vuelve vacío; se
+  para si alguien está delante. Hasta que se abre la mina está quieto en su sitio. Es solo un adorno: no vende nada.
+- Se guarda la vía (`train.route`); una partida anterior carga en la principal. Capturas: `--state=mine_branch`.
+
 ### La partida guardada (`Incremental/src/Save.*`)
 
 - Al arrancar se continúa la partida de `%APPDATA%\GB\incremental\save.json` (en Linux, `$XDG_DATA_HOME` o `~/.local/share/GB/incremental`; si no

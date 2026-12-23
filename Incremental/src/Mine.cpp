@@ -24,6 +24,7 @@ namespace GB::Incremental
 		MineLine line;
 		line.Set(d.Track);
 		Mine.LineEnd = line.Length() - 0.8f;
+		if (MineLine way; !d.Way.empty()) { way.Set(d.Way); Mine.LineWay = way.Length() - 1.4f; }
 		Mine.LineClosed = line.Nearest(d.Barriers.front().At) - 1.6f;
 		Mine.Train.S = std::min(d.TipS + 4.2f, Mine.LineClosed);
 	}
@@ -186,7 +187,39 @@ namespace GB::Incremental
 
 	float Game::TrainMost() const
 	{
-		return (MineLevel("shoring") > 0 ? Mine.LineEnd : Mine.LineClosed) - Data->Mine.WagonLength * static_cast<float>(TrainWagons() - 1);
+		const float end = Mine.Train.Route == 1 ? Mine.LineWay : MineLevel("shoring") > 0 ? Mine.LineEnd : Mine.LineClosed;
+		return end - Data->Mine.WagonLength * static_cast<float>(TrainWagons() - 1);
+	}
+
+	bool Game::WayOpen() const { return !Data->Mine.Way.empty() && MineLit(Data->Mine.Switch.Section); }
+
+	bool Game::CanSwitch() const
+	{
+		// (the last wagon may stand a step past the points: there the two ways are still a hand apart)
+		return Mine.Train.S + Data->Mine.WagonLength * static_cast<float>(TrainWagons() - 1) <= Data->Mine.Switch.S + 0.8f;
+	}
+
+	bool Game::SetRoute(int route)
+	{
+		if (route == Mine.Train.Route) return true;
+		if (route < 0 || route > 1 || (route == 1 && !WayOpen()) || !CanSwitch()) return false;
+		Mine.Train.Route = route;
+		return true;
+	}
+
+	bool Game::BellOpen(int bell) const
+	{
+		const MineDef::Bell& b = Data->Mine.Bells[static_cast<size_t>(bell)];
+		return MineOpen() && MineLit(b.Section) && (b.After.empty() || MineLevel(b.After) > 0);
+	}
+
+	bool Game::RingBell(int bell)
+	{
+		MineState::TrainState& t = Mine.Train;
+		const float s = Data->Mine.Bells[static_cast<size_t>(bell)].S;
+		if (t.Aboard || !BellOpen(bell) || (t.Route == 0 && std::abs(t.S - s) < 0.5f)) return false;
+		t.Called = s;
+		return true;
 	}
 
 	int Game::LoadTrain()
@@ -247,6 +280,7 @@ namespace GB::Incremental
 		Mine.Train.Aboard = on && MineOpen();
 		Mine.Train.Throttle = 0.0f;
 		Mine.Train.Idle = 0.0f;
+		Mine.Train.Called = -1.0f;
 		if (on) Mine.Train.Yours = true;
 	}
 
@@ -298,7 +332,28 @@ namespace GB::Incremental
 		{
 			t.Idle += dt;
 			hold = true;
-			if (MineLevel("haul") > 0 && t.Idle > (t.Yours ? 6.0f : 0.0f))
+			// goes for a place of the line, slowing down before it; true: there
+			const auto go = [&](float goal)
+			{
+				const float left = goal - t.S;
+				if (std::abs(left) < 0.12f) { t.S = goal; t.V = 0.0f; }
+				else want = (left > 0.0f ? 1.0f : -1.0f) * std::min(d.HaulSpeed, std::sqrt(1.6f * d.WagonAccel * std::abs(left)) + 0.05f);
+				hold = std::abs(want) < std::abs(t.V);
+				return std::abs(left) < 0.5f;
+			};
+			const bool back = t.Route == 1 && (t.Called >= 0.0f || (MineLevel("haul") > 0 && t.Idle > (t.Yours ? 6.0f : 0.0f)));
+			if (back)   // alone it comes out of the side gallery, and the points are thrown behind it
+			{
+				go(d.TipS);
+				if (CanSwitch() && TrainLoad() == 0) t.Route = 0;
+			}
+			else if (t.Called >= 0.0f)
+			{
+				if (go(std::min(t.Called, most))) { if (std::abs(t.V) < 0.05f) t.Called = -1.0f; }
+				t.Idle = -9.0f;   // (come, it waits a while for who called it)
+				t.Yours = true;
+			}
+			else if (MineLevel("haul") > 0 && t.Idle > (t.Yours ? 6.0f : 0.0f))
 			{
 				// alone: to the stop with most ore waiting, there until it is full or it has waited, then to the tip
 				t.Yours = false;
@@ -311,16 +366,15 @@ namespace GB::Incremental
 				float goal = t.S;
 				if (t.ToTip) goal = d.TipS;
 				else if (stop >= 0) goal = std::min(d.Stops[static_cast<size_t>(stop)].S, most);
-				const float left = goal - t.S;
-				if (std::abs(left) < 0.12f) { t.S = goal; t.V = 0.0f; }
-				else want = (left > 0.0f ? 1.0f : -1.0f) * std::min(d.HaulSpeed, std::sqrt(1.6f * d.WagonAccel * std::abs(left)) + 0.05f);
-				hold = std::abs(want) < std::abs(t.V);
-				if (!t.ToTip && std::abs(left) < 0.5f) t.Waited += dt;
+				if (go(goal) && !t.ToTip) t.Waited += dt;
 			}
 			if (Mine.InWay) { want = 0.0f; hold = true; }
 		}
 		const float rate = hold ? d.WagonBrake : std::abs(want) > 0.01f ? d.WagonAccel : d.WagonDrag;
+		const float was = t.V;
 		t.V += std::clamp(want - t.V, -rate * dt, rate * dt);
+		t.Braking = hold && std::abs(was) > 2.5f && std::abs(t.V) < std::abs(was);
+		t.Push = dt > 0.0f ? (t.V - was) / dt : 0.0f;
 		t.S += t.V * dt;
 		t.Bump = false;
 		if (t.S < d.TipS) { t.Bump = t.V < -1.5f; t.S = d.TipS; t.V = std::max(t.V, 0.0f); }

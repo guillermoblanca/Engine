@@ -29,6 +29,7 @@ namespace GB::Incremental
 		// Needles shaken off a pine's crown by a strike (crown: the top of the tree).
 		void Needles(const glm::vec3& crown, float radius, int count);
 		void RockBreak(const glm::vec3& at);
+		void Sparks(const glm::vec3& at, const glm::vec3& way, int count);   // off a braked wheel
 		// The felled pine on the ground: from its base along `fall` (unit, horizontal), `length` metres.
 		void TreeLands(const glm::vec3& base, const glm::vec3& fall, float length);
 		void LogsAppear(const glm::vec3& at);

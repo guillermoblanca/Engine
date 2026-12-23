@@ -132,7 +132,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, MineGate, Vein, Wagon, Heap, Tip, Lamp } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 	};
@@ -430,6 +430,7 @@ protected:
 		m_Player.Config.RunSpeed = carrying ? stats.Carry : stats.Run;
 		GB::CharacterInput in = (m_FixedCamera || m_Panel || m_CraftSite >= 0) ? GB::CharacterInput{} : GB::ReadCharacterInput(input, m_Yaw);
 		UpdateMine(in, dt);
+		UpdateYard(dt);
 		if (!InMine())
 		{
 			UpdateObstacles();
@@ -657,6 +658,7 @@ private:
 		for (const DecorPiece& p : PlaceDecor(m_Look, *m_Ground.TerrainPtr, m_Content.Island, [&](float x, float z) { return ground.InFootprint(x, z); }))
 		{
 			++count;
+			if (!p.Ride.empty()) { m_YardWagon = p; m_YardLine.Set(p.Ride); continue; }
 			if (m_Look.Solids.count(p.Model)) m_DecorSolid.push_back(p);
 			if (p.Spin != 0.0f)
 			{
@@ -1630,8 +1632,55 @@ private:
 		return glm::translate(m, glm::vec3(h.ChargerSpots[spot].x, 0.0f, h.ChargerSpots[spot].y));
 	}
 
+	// The wagon of the yard outside the mine (a look's decor with a `ride`): still at its first place until the mine is open; then out of the gallery
+	// full, tipped at the line's end, and home empty; it waits for who is in its way.
+	void UpdateYard(float dt)
+	{
+		if (m_YardLine.Length() <= 0.0f) return;
+		if (!m_Game.MineOpen()) { m_YardS = m_YardLine.Nearest(m_YardWagon.At); m_YardWait = 0.0f; return; }
+		const glm::vec2 me(m_Player.GetPosition().x, m_Player.GetPosition().z);
+		const bool near = !InMine() && glm::length(me - m_YardLine.At(m_YardS + (m_YardHome ? -1.0f : 1.0f))) < 2.3f;
+		const float end = m_YardLine.Length() - 1.0f;
+		float want = 0.0f;
+		if (m_YardWait > 0.0f) m_YardWait -= dt;
+		else if (!near) want = m_YardHome ? -std::min(1.9f, 0.15f + std::sqrt(1.2f * m_YardS)) : std::min(1.5f, 0.15f + std::sqrt(1.2f * std::max(end - m_YardS, 0.0f)));
+		m_YardV += std::clamp(want - m_YardV, -(near ? 6.0f : 1.2f) * dt, (near ? 6.0f : 1.2f) * dt);
+		m_YardS += m_YardV * dt;
+		if (m_YardS >= end && !m_YardHome) { m_YardS = end; m_YardV = 0.0f; m_YardHome = true; m_YardWait = 5.0f; }
+		if (m_YardS <= 0.0f && m_YardHome) { m_YardS = 0.0f; m_YardV = 0.0f; m_YardHome = false; m_YardWait = 14.0f; }
+		if (m_YardSolid >= 0 && static_cast<size_t>(m_YardSolid) < m_World.Solids.size()) m_World.Solids[static_cast<size_t>(m_YardSolid)] = YardSolid();
+	}
+
+	GB::SolidObstacle YardSolid() const
+	{
+		const glm::vec2 way = m_YardLine.Dir(m_YardS);
+		GB::SolidObstacle o;
+		o.Center = m_YardLine.At(m_YardS);
+		o.HalfSize = { 0.52f, 0.75f };
+		o.Yaw = std::atan2(way.x, way.y);
+		o.Bottom = m_YardWagon.Height - 0.2f;
+		o.Top = m_YardWagon.Height + 1.15f;
+		return o;
+	}
+
+	void AddYard()
+	{
+		if (m_YardLine.Length() <= 0.0f) return;
+		const glm::vec2 at = m_YardLine.At(m_YardS), way = m_YardLine.Dir(m_YardS);
+		glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1.0f), glm::vec3(at.x, m_YardWagon.Height, at.y)), std::atan2(way.x, way.y), glm::vec3(0, 1, 0));
+		for (const float z : { -0.4f, 0.4f })
+			m_VisualCache->AddModel(m_YardWagon.Wheels, 1.0f, 0, glm::rotate(glm::translate(m, glm::vec3(0.0f, 0.29f, z)), m_YardS / 0.135f, glm::vec3(1, 0, 0)), m_Scene);
+		// (tipped over its side at the end, and up again)
+		const bool pouring = m_YardHome && m_YardWait > 0.0f;
+		const float tip = pouring ? 0.62f * std::sin(kPi * std::clamp((5.0f - m_YardWait) / 4.0f, 0.0f, 1.0f)) : 0.0f;
+		m = glm::rotate(glm::translate(m, glm::vec3(0.3f, 0.4f, 0.0f)), -tip, glm::vec3(0, 0, 1));
+		m = glm::rotate(glm::translate(m, glm::vec3(-0.3f, -0.4f, 0.0f)), 0.009f * std::min(std::abs(m_YardV), 1.0f) * std::sin(3.0f * m_YardS), glm::vec3(0, 0, 1));
+		m_VisualCache->AddModel(m_YardHome && !(pouring && m_YardWait > 3.0f) ? m_YardWagon.Back : m_YardWagon.Model, 1.0f, 0, m, m_Scene);
+	}
+
 	void AddBots()
 	{
+		AddYard();
 		AddSleepers();
 		for (size_t i = 0; i < m_Game.Bots.size(); ++i)
 		{
@@ -2200,6 +2249,8 @@ private:
 			};
 			CollectWorldSolids(in, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return m_Game.Built(goal); }, m_World.Solids);
+			m_YardSolid = -1;
+			if (m_YardLine.Length() > 0.0f) { m_YardSolid = static_cast<int>(m_World.Solids.size()); m_World.Solids.push_back(YardSolid()); }
 			return;
 		}
 		m_World.Obstacles = m_StaticObstacles;
@@ -4174,7 +4225,7 @@ private:
 
 		// the keys: bottom left, always (a first player reads them before trying)
 		{
-			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause")
+			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause")
 				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause");
 			const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
 			Box(dl, { 14.0f * s, h - size.y - 30.0f * s }, { 14.0f * s + size.x + 20.0f * s, h - 14.0f * s });
@@ -5181,6 +5232,18 @@ private:
 			const float c = std::cos(o.Yaw), s = std::sin(o.Yaw);
 			return p.y < o.Top && std::abs(c * q.x - s * q.y) < o.HalfSize.x && std::abs(s * q.x + c * q.y) < o.HalfSize.y;
 		});
+		for (size_t i = 0; i <= m_Content.Mine.Bells.size(); ++i)   // the bells' posts and the points' lever
+		{
+			if (i < m_Content.Mine.Bells.size() ? !m_Game.BellOpen(static_cast<int>(i)) : m_Content.Mine.Way.empty()) continue;
+			const glm::vec3 w = m_MineShape.World(i < m_Content.Mine.Bells.size() ? m_Content.Mine.Bells[i].At : m_Content.Mine.Switch.At);
+			GB::SolidObstacle o;
+			o.Round = true;
+			o.Center = { w.x, w.z };
+			o.HalfSize = glm::vec2(0.14f);
+			o.Bottom = 0.0f;
+			o.Top = 1.4f;
+			m_MineWorld.Solids.push_back(o);
+		}
 		// the wagons: solid for who walks
 		if (m_Game.Mine.Train.Aboard) return;
 		for (int k = 0; k < m_Game.TrainWagons(); ++k)
@@ -5244,14 +5307,34 @@ private:
 		if (std::abs(mine.Train.V) > 0.4f && (m_RailClock += std::abs(mine.Train.V) * dt) > 2.2f)
 		{
 			m_RailClock = 0.0f;
-			const glm::vec3 at = m_MineShape.World(m_MineShape.Track().At(mine.Train.S), 0.3f);
+			const glm::vec3 at = m_MineShape.World(m_MineShape.Line(mine.Train.Route).At(mine.Train.S), 0.3f);
 			PlaySfx("hit_stone", 0.12f + 0.02f * std::abs(mine.Train.V), 0.1f, &at);
 		}
+		if (mine.Train.Braking && m_Mine.Started())
+		{
+			// the shoes on the wheels: sparks behind them, and their squeal
+			const float back = mine.Train.V > 0.0f ? -1.0f : 1.0f;
+			for (int k = 0; k < m_Game.TrainWagons(); ++k)
+			{
+				const glm::mat4 w = m_Mine.WagonMatrix(m_Game, k);
+				for (const float x : { -0.42f, 0.42f })
+					if ((m_SparkTurn = (m_SparkTurn + 1) % 3) == 0) m_Fx.Sparks(glm::vec3(w * glm::vec4(x, 0.17f, 0.4f * back, 1.0f)), glm::vec3(w[2]) * back, 2);
+			}
+			if ((m_SquealClock -= dt) <= 0.0f)
+			{
+				m_SquealClock = 0.3f;
+				const glm::vec3 at = glm::vec3(m_Mine.WagonMatrix(m_Game, 0)[3]);
+				PlaySfx("squeal", 0.06f + 0.03f * std::abs(mine.Train.V), 0.08f, &at);
+			}
+		}
+		else m_SquealClock = 0.0f;
 		if (mine.Train.Bump) { m_Trauma = std::min(1.0f, m_Trauma + 0.45f); PlaySound("step_wood", 0.6f, 1.0f); }
 
 		if (mine.Train.Aboard)
 		{
-			const MineLine& line = m_MineShape.Track();
+			if (in.Jump && !m_PointsWasDown && !m_Content.Mine.Way.empty()) ThrowPoints();   // (from the wagon, before it is on them)
+			m_PointsWasDown = in.Jump;
+			const MineLine& line = m_MineShape.Line(mine.Train.Route);
 			const glm::vec2 way = line.Dir(mine.Train.S);
 			const glm::vec3 look = LookDirection();
 			// W goes where one looks: in or out along the line
@@ -5271,7 +5354,7 @@ private:
 		{
 			const glm::vec2 p = m_MineShape.Plan({ m_Player.GetPosition().x, m_Player.GetPosition().z });
 			float off = 9.0f;
-			const float s = m_MineShape.Track().Nearest(p, &off), back = mine.Train.S + m_Content.Mine.WagonLength * static_cast<float>(m_Game.TrainWagons() - 1);
+			const float s = m_MineShape.Line(mine.Train.Route).Nearest(p, &off), back = mine.Train.S + m_Content.Mine.WagonLength * static_cast<float>(m_Game.TrainWagons() - 1);
 			mine.InWay = off < 1.15f && m_Player.GetPosition().y < 1.5f && s > mine.Train.S - 4.0f && s < back + 4.0f;
 		}
 	}
@@ -5300,8 +5383,25 @@ private:
 				consider(Target::Kind::Wagon, k, glm::vec3(m_Mine.WagonMatrix(m_Game, k)[3]) + glm::vec3(0.0f, 0.8f, 0.0f), 0.8f);
 		for (size_t i = 0; i < m_MineShape.Lamps().size(); ++i)
 			if (const int s = d.LampSection[i]; !m_Game.MineLit(s)) { const glm::vec3& l = m_MineShape.Lamps()[i]; consider(Target::Kind::Lamp, s, m_MineShape.World({ l.x, l.y }, l.z), 0.5f); }
+		if (!d.Way.empty()) consider(Target::Kind::Points, 0, m_MineShape.World(d.Switch.At, 0.8f), 0.45f);
+		for (size_t i = 0; i < d.Bells.size(); ++i)
+			if (m_Game.BellOpen(static_cast<int>(i))) consider(Target::Kind::Bell, static_cast<int>(i), m_MineShape.World(d.Bells[i].At, 1.5f), 0.45f);
 		if (m_Game.OreCarried() > 0) consider(Target::Kind::Tip, 0, m_MineShape.World(d.TipAt, 0.8f), 0.8f);
 		consider(Target::Kind::MineGate, 1, m_MineShape.World({ d.Inside.x, d.Inside.y - 2.6f }, 1.4f), 1.0f);
+	}
+
+	// The points thrown, by their lever or from the wagon; said when they cannot be.
+	void ThrowPoints()
+	{
+		const int to = 1 - m_Game.Mine.Train.Route;
+		if (m_Game.SetRoute(to))
+		{
+			PlaySfx("points", 0.7f);
+			AddFloater(to == 1 ? m_Lang.Text("Points: to the side gallery") : m_Lang.Text("Points: along the main line"), Rgba(255, 215, 100), false);
+			return;
+		}
+		AddFloater(to == 1 && !m_Game.WayOpen() ? m_Lang.Text("The side gallery is in ruins: restore it first") : m_Lang.Text("The train stands on the points: take it back to the entrance"), Rgba(230, 120, 90), false);
+		PlaySound("step_stone", 0.8f, 0.5f);
 	}
 
 	// E in the mine (and at its mouth). true: done.
@@ -5313,7 +5413,7 @@ private:
 			g.Board(false);
 			// off to the side with room
 			const float s = g.Mine.Train.S;
-			const glm::vec2 at = m_MineShape.Track().At(s), way = m_MineShape.Track().Dir(s), side(way.y, -way.x);
+			const glm::vec2 at = m_MineShape.Line(g.Mine.Train.Route).At(s), way = m_MineShape.Line(g.Mine.Train.Route).Dir(s), side(way.y, -way.x);
 			glm::vec2 to = at + side * 1.1f;
 			if (m_MineShape.Rock({ to.x, 1.0f, to.y }) > -0.45f) to = at - side * 1.1f;
 			const glm::vec3 w = m_MineShape.World(to);
@@ -5342,6 +5442,13 @@ private:
 			return true;
 		case Target::Kind::Heap:
 			if (g.TakeFromPile(t.Index) > 0) PlaySfx("pickup", 0.5f);
+			return true;
+		case Target::Kind::Points:
+			ThrowPoints();
+			return true;
+		case Target::Kind::Bell:
+			PlaySfx("bell", 0.6f, 0.02f, &t.Point);
+			if (g.RingBell(t.Index)) AddFloater(m_Lang.Text("The train is coming"), Rgba(160, 210, 120), false);
 			return true;
 		case Target::Kind::Tip:
 			g.TipArms();
@@ -5415,6 +5522,16 @@ private:
 			name = m_Lang.Text("In ruins: {0}", m_Lang.Name("mineSection", s.Id, s.Id));
 			action = !g.SectionOpen(t.Index) ? m_Lang.Text("Opens with: {0}", m_Lang.Name("mineWork", s.After, s.After))
 				: g.CanRestore(t.Index) ? m_Lang.Text("[E] clear it and light its lanterns: {0}", price) : m_Lang.Text("To clear it and light its lanterns: {0}", price);
+		}
+		else if (t.What == Target::Kind::Points)
+		{
+			name = m_Lang.Text("Points") + "  -  " + (g.Mine.Train.Route == 1 ? m_Lang.Text("to the side gallery") : m_Lang.Text("along the main line"));
+			action = g.Mine.Train.Route == 0 && !g.WayOpen() ? m_Lang.Text("The side gallery is in ruins: restore it first") : g.CanSwitch() ? m_Lang.Text("[E] throw them") : m_Lang.Text("The train stands on the points: take it back to the entrance");
+		}
+		else if (t.What == Target::Kind::Bell)
+		{
+			name = m_Lang.Text("Bell");
+			action = m_Lang.Text("[E] call the train here");
 		}
 		else if (t.What == Target::Kind::Tip)
 		{
@@ -5530,7 +5647,7 @@ private:
 		if (!buy.empty() && m_Game.BuyMineWork(buy)) { OnBought(); SaveNow(); }
 	}
 
-	// --state=mine, mine_chamber, mine_ride, mine_auto, mine_panel, mine_gate: the mine for the captures, everything before it built.
+	// --state=mine, mine_chamber, mine_ride, mine_branch, mine_auto, mine_panel, mine_gate: the mine for the captures, everything before it built.
 	bool ApplyMineState(const std::string& state)
 	{
 		if (!m_MineShape.Ready()) return false;
@@ -5561,6 +5678,14 @@ private:
 		m_Mine.Prepare(m_MineShape, m_HasLook, g.MineOpenNow());
 		if (state == "mine_deck") { at = { -9.9f, 61.2f }; yaw = 200.0f; pitch = -14.0f; height = 4.0f; }
 		if (state == "mine_ride") { g.Board(true); g.Mine.Train.S = 33.0f; g.Mine.Train.Load = { { "malachite", 22 } }; }
+		if (state == "mine_branch")
+		{
+			g.Mine.Works["wagon"] = 1;
+			g.Mine.Train.S = m_Content.Mine.TipS;
+			g.SetRoute(1);
+			g.Mine.Train.S = 10.5f;
+			at = m_Content.Mine.Inside;
+		}
 		if (state == "mine_panel") { m_Panel = true; m_PanelTab = 3; }
 		if (state == "mine_gate")
 		{
@@ -5764,6 +5889,11 @@ private:
 	std::unique_ptr<GB::VisualCache> m_VisualCache;   // after m_Visuals: destroyed before it
 	std::vector<PlacedElement> m_Placed;
 	std::vector<MovingPart> m_Moving;
+	DecorPiece m_YardWagon;          // the look's wagon outside the mine (UpdateYard): its line, where it is on it, going home or out, what it waits
+	MineLine m_YardLine;
+	float m_YardS = 0.0f, m_YardV = 0.0f, m_YardWait = 0.0f, m_SquealClock = 0.0f;
+	bool m_YardHome = false, m_PointsWasDown = false;
+	int m_YardSolid = -1, m_SparkTurn = 0;
 	std::vector<Pile> m_Piles;
 	std::vector<Replaced> m_Replaced;
 	// a pass's rubble and its hito's steps (FeaturePlacements with a hito): drawn from the hito's work, the rubble going down, the steps going in

@@ -176,8 +176,8 @@ namespace GB::Incremental
 	{
 		const MineDef& d = m_Shape->Def();
 		const float s = game.Mine.Train.S + d.WagonLength * static_cast<float>(k);
-		const glm::vec2 dir = m_Shape->Track().Dir(s);
-		const glm::vec3 at = m_Shape->World(m_Shape->Track().At(s), 0.0f), z(dir.x, 0.0f, -dir.y), x = glm::cross(glm::vec3(0, 1, 0), z);
+		const glm::vec2 dir = m_Shape->Line(game.Mine.Train.Route).Dir(s);
+		const glm::vec3 at = m_Shape->World(m_Shape->Line(game.Mine.Train.Route).At(s), 0.0f), z(dir.x, 0.0f, -dir.y), x = glm::cross(glm::vec3(0, 1, 0), z);
 		return glm::mat4(glm::vec4(x, 0), glm::vec4(0, 1, 0, 0), glm::vec4(z, 0), glm::vec4(at, 1));
 	}
 
@@ -299,6 +299,33 @@ namespace GB::Incremental
 			const float waver = 1.0f + 0.03f * std::sin(time * 7.0f) + 0.02f * std::sin(time * 17.0f);
 			m_Scene.PointLights.push_back({ eye - 0.35f * look - 0.25f * right + glm::vec3(0.0f, 0.3f, 0.0f), d.Hand.Color, d.Hand.Intensity * waver * glm::mix(1.0f, d.Hand.Lit, m_Round), d.Hand.Radius, 1.7f, false });
 		}
+		// the train's lanterns, one over each end: they go with it, so no wall's share counts for them either
+		const int wagons = game.TrainWagons();
+		m_Lean += (glm::clamp(-0.011f * m.Train.Push, -0.055f, 0.055f) - m_Lean) * std::min(1.0f, dt * 7.0f);
+		m_SwingSpeed += (-26.0f * m_Swing - 1.6f * m_SwingSpeed + 2.2f * glm::clamp(m.Train.Push, -9.0f, 9.0f) + 0.5f * std::abs(m.Train.V) * std::sin(2.9f * m.Train.S)) * std::min(dt, 0.03f);
+		m_Swing = glm::clamp(m_Swing + m_SwingSpeed * std::min(dt, 0.03f), -0.7f, 0.7f);
+		// a wagon's box on its axles: it leans back as it is pushed on, and rocks over the joints
+		const auto box = [&](int k)
+		{
+			const float run = std::min(std::abs(m.Train.V) / 5.0f, 1.0f), at = m.Train.S + 1.3f * static_cast<float>(k);
+			glm::mat4 b = glm::translate(WagonMatrix(game, k), glm::vec3(0.0f, 0.325f + 0.006f * run * std::sin(5.3f * at), 0.0f));
+			b = glm::rotate(b, m_Lean + 0.007f * run * std::sin(3.1f * at + 0.6f), glm::vec3(1, 0, 0));
+			b = glm::rotate(b, 0.016f * run * std::sin(2.2f * at), glm::vec3(0, 0, 1));
+			return glm::translate(b, glm::vec3(0.0f, -0.325f, 0.0f));
+		};
+		for (int end = 0; end < 2; ++end)
+		{
+			// (the hook's tip: 0.3 m aside, 1.62 m up, 0.94 m from the middle; the second one is the first turned round)
+			glm::mat4 b = box(end == 0 ? 0 : wagons - 1);
+			if (end == 0) b = glm::rotate(b, glm::pi<float>(), glm::vec3(0, 1, 0));
+			visuals.AddModel("mine_wagon_hook", 1.0f, 0, b, m_Scene);
+			glm::mat4 h = glm::rotate(glm::translate(b, glm::vec3(0.3f, 1.62f, 0.94f)), end == 0 ? -m_Swing : m_Swing, glm::vec3(1, 0, 0));
+			h = glm::scale(glm::translate(h, glm::vec3(0.0f, -0.33f, 0.0f)), glm::vec3(0.7f));
+			visuals.AddModel(lamp, 1.0f, 0, h, m_Scene);
+			const float waver = 1.0f + 0.05f * std::sin(time * 9.7f + 2.0f * static_cast<float>(end)) + 0.04f * std::sin(time * 15.1f + static_cast<float>(end));
+			if (d.WagonLamp.Intensity > 0.0f)
+				m_Scene.PointLights.push_back({ glm::vec3(h * glm::vec4(0.0f, 0.02f, 0.2f, 1.0f)), d.WagonLamp.Color, d.WagonLamp.Intensity * waver, d.WagonLamp.Radius, 0.3f, false });
+		}
 		if (const size_t most = GB::Renderer::MaxPointLights - m_Scene.PointLights.size(); shine.size() > most)
 		{
 			std::nth_element(shine.begin(), shine.begin() + static_cast<std::ptrdiff_t>(most), shine.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -328,7 +355,10 @@ namespace GB::Incremental
 		int left = game.TrainLoad(), before = 0;
 		for (int k = 0; k < game.TrainWagons(); ++k)
 		{
-			glm::mat4 at = WagonMatrix(game, k);
+			const glm::mat4 rails = WagonMatrix(game, k);
+			for (const float z : { -0.4f, 0.4f })
+				visuals.AddModel("mine_wheels", 1.0f, 0, glm::rotate(glm::translate(rails, glm::vec3(0.0f, 0.325f, z)), std::fmod(m.Train.S / 0.17f, glm::two_pi<float>()), glm::vec3(1, 0, 0)), m_Scene);
+			glm::mat4 at = box(k);
 			if (k == 0 && m.Train.Tipping > 0.0f)
 				at = glm::rotate(at, 0.45f * std::sin(glm::pi<float>() * std::min(m.Train.Tipping / 0.9f, 1.0f)), glm::vec3(0, 0, 1));
 			visuals.AddModel("mine_wagon", 1.0f, 0, at, m_Scene);
@@ -346,6 +376,22 @@ namespace GB::Incremental
 			AddLoad(load, here, glm::translate(at, glm::vec3(0.0f, 0.36f + 0.52f * std::sqrt(fill), 0.0f)), static_cast<unsigned>(k));
 			left -= here;
 			before += here;
+		}
+		// the points' lever, over to the way that is open, and the bells that call the train
+		if (!d.Way.empty())
+		{
+			const float want = m.Train.Route == 1 ? 1.0f : 0.0f;
+			m_Arm = m_Arm < 0.0f ? want : m_Arm + glm::clamp(want - m_Arm, -4.0f * dt, 4.0f * dt);
+			const glm::vec2 dir = m_Shape->Track().Dir(d.Switch.S);
+			const glm::mat4 at = glm::rotate(glm::translate(glm::mat4(1.0f), m_Shape->World(d.Switch.At, m_Shape->Floor(d.Switch.At) - 0.02f)), std::atan2(dir.x, -dir.y), glm::vec3(0, 1, 0));
+			visuals.AddModel("mine_lever", 1.0f, 0, at, m_Scene);
+			visuals.AddModel("mine_lever_arm", 1.0f, 0, glm::rotate(glm::translate(at, glm::vec3(0.0f, 0.2f, 0.0f)), glm::mix(-0.55f, 0.55f, m_Arm), glm::vec3(1, 0, 0)), m_Scene);
+		}
+		for (size_t i = 0; i < d.Bells.size(); ++i)
+		{
+			if (!game.BellOpen(static_cast<int>(i))) continue;
+			const glm::vec2 to = m_Shape->Track().At(d.Bells[i].S) - d.Bells[i].At;   // (its arm towards the rails)
+			visuals.AddModel("mine_bell", 1.0f, 0, glm::rotate(glm::translate(glm::mat4(1.0f), m_Shape->World(d.Bells[i].At, m_Shape->Floor(d.Bells[i].At) - 0.02f)), std::atan2(to.x, -to.y), glm::vec3(0, 1, 0)), m_Scene);
 		}
 		for (size_t i = 0; i < d.Stops.size(); ++i)
 		{

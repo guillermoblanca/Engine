@@ -402,7 +402,6 @@ def wagon():
             for y in np.linspace(lo + 0.08, hi - 0.09, 4):
                 bolt((s * (w + 0.045), y, t * (l - 0.06)), (s, 0, 0))
                 bolt((s * (w - 0.06), y, t * (l + 0.045)), (0, 0, t))
-            spoked(mesh, (s * 0.43, 0.325, t * 0.4), 0.17)
             box(mesh, "iron", (s * 0.3, 0.33, t * 0.4), (0.07, 0.13, 0.15), rng=rng)   # (the axle's box)
         for z in (-0.22, 0.22):
             box(mesh, "iron", (s * (w + 0.034), mid, z), (0.012, tall, 0.06), rng=rng)
@@ -420,11 +419,59 @@ def wagon():
             box(mesh, "iron", (x, 0.87, s * (l + 0.036)), (0.06, 0.16, 0.016), rng=rng)
             tube(mesh, "iron", [(x, 0.82, s * (l + 0.04)), (x, 0.84, s * (l + 0.1)), (x, 0.87, z)], [0.017, 0.017, 0.019], 7, 0.3, 1)
         box(mesh, "iron", (0, 0.39, s * (l + 0.13)), (0.1, 0.09, 0.05), rng=rng)
-        pole(mesh, (-0.42, 0.325, s * 0.4), (0.42, 0.325, s * 0.4), 0.028, 3, 0, 8, "rail")
     return mesh
 
 
-def cart(load="ore"):
+def wheelset():
+    """The wagon's axle with its two wheels, about its middle: the game turns it."""
+    mesh = Mesh()
+    for s in (-1, 1): spoked(mesh, (s * 0.43, 0, 0), 0.17)
+    pole(mesh, (-0.42, 0, 0), (0.42, 0, 0), 0.028, 3, 0, 8, "rail")
+    return mesh
+
+
+def wagon_hook():
+    """The iron that holds a lantern over the wagon's end (+z): a post strapped to the boards, bent out, its tip where MineView hangs the lantern."""
+    mesh, rng = Mesh(), np.random.default_rng(41)
+    z = 0.68 + 0.05
+    tube(mesh, "iron", [(0.3, 0.62, z), (0.3, 1.1, z), (0.3, 1.5, z), (0.3, 1.63, z + 0.03), (0.3, 1.69, z + 0.1), (0.3, 1.68, z + 0.17), (0.3, 1.62, z + 0.21), (0.3, 1.625, z + 0.235)], [0.014, 0.014, 0.013, 0.012, 0.011, 0.01, 0.009, 0.007], 8, 0.3, 1)
+    for y in (0.72, 1.0): box(mesh, "iron", (0.3, y, z), (0.11, 0.035, 0.04), rng=rng)
+    return mesh
+
+
+def call_bell():
+    """The bell of a stop: a post in the ground, an iron arm (+z) with its brace, the bronze bell and its cord."""
+    mesh, brass, rng = Mesh(), Mesh(), np.random.default_rng(42)
+    timber(mesh, (0, -0.3, 0), (0.02, 1.95, 0), 0.15, 0.15, rng, (1, 0, 0))
+    for a in np.linspace(0, 6.28, 6)[:-1]: lump(mesh, "rock", (0.17 * math.cos(a), 0.0, 0.17 * math.sin(a)), rng.uniform(0.06, 0.1), rng, 3)
+    box(mesh, "iron", (0.01, 1.8, 0.21), (0.03, 0.045, 0.42), rng=rng)
+    tube(mesh, "iron", [(0.01, 1.45, 0.07), (0.01, 1.62, 0.14), (0.01, 1.79, 0.32)], [0.011] * 3, 7, 0.3, 1)
+    tube(mesh, "iron", [(0.01, 1.79, 0.34), (0.01, 1.7, 0.34)], [0.012] * 2, 7, 0.3, 1)
+    lathe(brass, "brass", (0.01, 1.5, 0.34), [(0.105, 0.0), (0.118, 0.006), (0.098, 0.05), (0.074, 0.11), (0.066, 0.17), (0.045, 0.205), (0.0, 0.212)], 24)
+    lathe(brass, "brass", (0.01, 1.5, 0.34), [(0.0, 0.19), (0.05, 0.17), (0.066, 0.1), (0.1, 0.0)], 24)
+    tube(mesh, "iron", [(0.01, 1.66, 0.34), (0.01, 1.5, 0.34)], [0.008] * 2, 6, 0.3, 1)
+    lathe(mesh, "iron", (0.01, 1.465, 0.34), [(0, 0), (0.02, 0.008), (0.024, 0.024), (0.014, 0.042), (0, 0.046)], 10)
+    tube(mesh, "rope", [(0.01, 1.47, 0.34), (0.012, 1.3, 0.342), (0.006, 1.12, 0.338)], [0.007, 0.007, 0.008], 6, 0.2, 2)
+    lathe(mesh, "rope", (0.006, 1.07, 0.338), [(0, 0), (0.017, 0.012), (0.017, 0.035), (0, 0.055)], 8)
+    return mesh, brass
+
+
+def lever():
+    """The points' lever: its foot bolted to a long sleeper that runs to the rails (+x), the rod to the blades; the arm apart, about its pin."""
+    mesh, arm, rng = Mesh(), Mesh(), np.random.default_rng(43)
+    timber(mesh, (-0.35, -0.02, 0), (1.1, -0.02, 0), 0.24, 0.21, rng, (0, 0, 1))
+    for s in (-1, 1):
+        box(mesh, "iron", (s * 0.045, 0.16, 0), (0.02, 0.18, 0.2), rng=rng)
+        box(mesh, "iron", (s * 0.09, 0.095, 0), (0.1, 0.02, 0.24), rng=rng)
+    pole(mesh, (-0.07, 0.2, 0), (0.07, 0.2, 0), 0.016, 3, 0, 8, "rail")
+    tube(mesh, "rail", [(0.03, 0.13, 0.05), (0.5, 0.115, 0.07), (0.98, 0.11, 0.07)], [0.014] * 3, 7, 0.3, 1)
+    tube(arm, "rail", [(0, -0.07, 0), (0, 0.3, 0), (0, 0.74, 0)], [0.018, 0.016, 0.014], 8, 0.3, 1)
+    lathe(arm, "iron", (0, 0.4, 0), [(0, 0), (0.05, 0.006), (0.078, 0.04), (0.082, 0.075), (0.072, 0.11), (0.045, 0.14), (0, 0.146)], 18)
+    lathe(arm, "handle", (0, 0.7, 0), [(0, 0), (0.017, 0.004), (0.023, 0.06), (0.021, 0.13), (0.026, 0.16), (0.016, 0.182), (0, 0.186)], 12)
+    return mesh, arm
+
+
+def cart(load="ore", wheels=True):
     """The ore cart, along z: a deep box of boards in iron straps on a heavy frame with four flanged wheels, heaped with ore (or the quarry's stone)."""
     mesh, rng = Mesh(), np.random.default_rng(15)
     lo, hi, w, l = 0.42, 1.12, 0.47, 0.68
@@ -440,13 +487,21 @@ def cart(load="ore"):
             box(mesh, "iron", (s * (w - 0.035), (lo + hi) / 2, t * (l + 0.03)), (0.09, hi - lo + 0.04, 0.014), rng=rng)
             for y in np.linspace(lo + 0.08, hi - 0.08, 5):
                 lathe(mesh, "rail", (s * (w + 0.036), y, t * (l - 0.035)), [(0, -0.012), (0.012, -0.012), (0.012, 0.012), (0, 0.012)], 6)
-            wheel(mesh, (s * 0.4, 0.29, t * 0.4), 0.135, rng)
+            if wheels: wheel(mesh, (s * 0.4, 0.29, t * 0.4), 0.135, rng)
         box(mesh, "iron", (s * (w + 0.012), hi, 0), (0.09, 0.025, 2 * l + 0.09), rng=rng)
         box(mesh, "iron", (0, hi, s * (l + 0.012)), (2 * w + 0.09, 0.025, 0.09), rng=rng)
         box(mesh, "beam", (s * 0.27, 0.355, 0), (0.12, 0.13, 2 * l + 0.24), rng=rng)
         tube(mesh, "rail", [(s * 0.3, 0.8, l + 0.03), (s * 0.3, 0.8, l + 0.13), (0, 0.8, l + 0.14)], [0.013] * 3, 6, 0.3, 1)
-        pole(mesh, (-0.42, 0.29, s * 0.4), (0.42, 0.29, s * 0.4), 0.028, 3, 0, 8, "rail")
+        if wheels: pole(mesh, (-0.42, 0.29, s * 0.4), (0.42, 0.29, s * 0.4), 0.028, 3, 0, 8, "rail")
     if load: ore_heap(mesh, (0, hi - 0.1, 0), 0.4, 0.3, 66, rng, (0.09, 0.155), (0.95, 1.4), load)
+    return mesh
+
+
+def cart_wheels():
+    """One axle of the ore cart about its middle, for the one that rides (look_real.json `ride`)."""
+    mesh, rng = Mesh(), np.random.default_rng(44)
+    for s in (-1, 1): wheel(mesh, (s * 0.4, 0, 0), 0.135, rng)
+    pole(mesh, (-0.42, 0, 0), (0.42, 0, 0), 0.028, 3, 0, 8, "rail")
     return mesh
 
 
@@ -761,11 +816,17 @@ def build(out, tex):
     mesh, glass = gallery()
     save("mine_gallery", mesh)
     save("mine_gallery_glass", glass, plain)
-    for name, make in (("rails", rails), ("cart", cart), ("cart_stone", lambda: cart("pale")), ("wagon", wagon), ("tools", tools), ("bench", bench), ("barrel", tool_barrel), ("crates", crates), ("basket", basket), ("heaps", heaps), ("gravel", gravel), ("corner", corner), ("track", track), ("floor", floor), ("mound", mound), ("rubble", rubble)): save(f"mine_{name}", make())
+    for name, make in (("rails", rails), ("cart", cart), ("cart_stone", lambda: cart("pale")), ("wagon", wagon), ("wheels", wheelset), ("wagon_hook", wagon_hook), ("cart_box", lambda: cart(wheels=False)), ("cart_empty", lambda: cart(None, False)), ("cart_wheels", cart_wheels), ("tools", tools), ("bench", bench), ("barrel", tool_barrel), ("crates", crates), ("basket", basket), ("heaps", heaps), ("gravel", gravel), ("corner", corner), ("track", track), ("floor", floor), ("mound", mound), ("rubble", rubble)): save(f"mine_{name}", make())
     mesh, glass = Mesh(), Mesh()   # the lanterns of the tunnels (mine.json lamps): the lamp's light is at the flame, the origin a little under it
     lantern(mesh, glass, (0, -0.16, 0), 1.45, 0.02)
     save("mine_lantern", mesh)
     save("mine_lantern_glass", glass, plain)
+    mesh, brass = call_bell()
+    for name, (p, n, uv, idx, _) in brass.parts.items(): mesh.add(name, np.concatenate(p), np.concatenate(n), np.concatenate(uv), np.concatenate(idx))
+    save("mine_bell", mesh, {**mats, "brass": plain["brass"]})
+    mesh, arm = lever()
+    save("mine_lever", mesh)
+    save("mine_lever_arm", arm)
     mesh, water = sluice()
     save("mine_sluice", mesh)
     save("mine_sluice_water", water, plain)

@@ -793,6 +793,14 @@
      {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_arm_brass.gltf", "pos": [-0.27, 0.68, 0]}
     ]
    },
+   "mine_wheels": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_wheels.gltf"}]},
+   "mine_wagon_hook": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_wagon_hook.gltf"}]},
+   "mine_bell": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_bell.gltf"}]},
+   "mine_lever": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_lever.gltf"}]},
+   "mine_lever_arm": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_lever_arm.gltf"}]},
+   "real_mine_cart_box": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_cart_box.gltf"}]},
+   "real_mine_cart_empty": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_cart_empty.gltf"}]},
+   "real_mine_cart_wheels": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_cart_wheels.gltf"}]},
    "mine_wagon": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_wagon.gltf"}]},
    "real_mine_lantern_off": {
     "parts": [

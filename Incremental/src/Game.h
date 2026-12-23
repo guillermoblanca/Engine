@@ -233,11 +233,15 @@ namespace GB::Incremental
 			std::map<std::string, int> Load;
 			bool Aboard = false, Yours = true;              // ridden; the last to move it was the player (the coins of its load are theirs)
 			float Throttle = 0.0f;                          // -1 out, 1 in
+			int Route = 0;                                  // 0 along the track, 1 by the side gallery (mine.json points)
+			float Called = -1.0f;                           // a bell rung: it comes to this place of the line (< 0: none)
+			float Push = 0.0f;                              // its last change of speed (m/s2): how its boxes lean
+			bool Braking = false;                           // hard, with speed: sparks
 			bool ToTip = false, Filling = false, Bump = false;
 			float Idle = 0.0f, Waited = 0.0f, Pour = 0.0f, Tipping = 0.0f;
 		} Train;
 		bool InWay = false;                                 // somebody on the line before the train (the app says): alone, it waits
-		float LineEnd = 0.0f, LineClosed = 0.0f;            // where the line ends, and where before the shoring
+		float LineEnd = 0.0f, LineClosed = 0.0f, LineWay = 0.0f;            // where the line ends, and where before the shoring
 		int Mined = 0, ByMiners = 0, Sold = 0, Tips = 0;    // ore: picked by hand, by the miners, sold; loads tipped
 		long long Coins = 0;
 		double Fraction = 0.0;
@@ -494,6 +498,11 @@ namespace GB::Incremental
 		int TrainCapacity() const;
 		int TrainLoad() const;
 		float TrainMost() const;                              // how far in its first wagon goes
+		bool WayOpen() const;                                 // the side gallery's rails are clear
+		bool CanSwitch() const;                               // the whole train stands before the points
+		bool SetRoute(int route);                             // the points thrown; false: the train stands on them, or the way is not clear
+		bool BellOpen(int bell) const;
+		bool RingBell(int bell);                              // the train comes to it; false: ridden, or already there
 		int PileCount(int stop) const;
 		int LoadTrain();                                      // the arms' ore into the wagons: how many
 		int TakeFromPile(int stop);                           // a stop's ore into the arms: how many

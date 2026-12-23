@@ -42,6 +42,7 @@ namespace GB::Incremental
 		std::future<std::vector<char>> m_Relighting;
 		std::vector<float> m_Lit, m_Asked, m_Burn;        // each light's share: the meshes', the one being worked out, as it burns now
 		std::vector<size_t> m_ToSend;                     // pieces whose tangents changed
+		float m_Lean = 0.0f, m_Swing = 0.0f, m_SwingSpeed = 0.0f, m_Arm = -1.0f;   // the train's boxes on their springs, its lanterns on their hooks (rad); the points' lever
 		float m_Round = -1.0f;                            // how lit it is round who sees it, 0..1 (< 0: not known yet)
 		std::vector<std::unique_ptr<GB::Texture2D>> m_Pictures;
 		std::unique_ptr<GB::Texture2D> m_Tint;   // the floor's (MineShape::Tint)

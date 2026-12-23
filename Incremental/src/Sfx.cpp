@@ -127,7 +127,7 @@ namespace GB::Incremental::Sfx
 	const std::vector<std::string>& Ids()
 	{
 		static const std::vector<std::string> ids = { "hit_wood", "hit_stone", "crit", "fortune", "tree_creak", "tree_thud", "rock_break", "coins", "buy",
-			"built", "pickup", "tick", "ui" };
+			"built", "pickup", "tick", "ui", "bell", "squeal", "points" };
 		return ids;
 	}
 
@@ -281,6 +281,50 @@ namespace GB::Incremental::Sfx
 			Mode(s, 0.0f, 1.0f, 1200.0f, 0.018f);
 			Mode(s, 0.0f, 0.3f, 2400.0f, 0.008f);
 			return Finish(std::move(s), 0.5f);
+		}
+		if (id == "bell")
+		{
+			// the hand bell of a stop, struck twice: a small bronze's partials
+			std::vector<float> s = Buffer(1.15f);
+			for (int k = 0; k < 2; ++k)
+			{
+				const float at = 0.28f * static_cast<float>(k);
+				Mode(s, at, 0.6f, 880.0f, 0.5f);
+				Mode(s, at, 0.42f, 880.0f * 2.01f, 0.32f);
+				Mode(s, at, 0.3f, 880.0f * 2.42f, 0.24f);
+				Mode(s, at, 0.2f, 880.0f * 5.2f, 0.08f);
+				Mode(s, at, 0.2f, 443.0f, 0.6f);
+			}
+			return Finish(std::move(s), 0.7f);
+		}
+		if (id == "squeal")
+		{
+			// iron shoes on iron wheels: a thin uneven squeal in a hiss
+			Rng rng{ 0x9E3779B1u };
+			std::vector<float> s = Buffer(0.42f);
+			BandPass a(2650.0f, 28.0f), b(3980.0f, 34.0f), hiss(5200.0f, 1.2f);
+			for (size_t i = 0; i < s.size(); ++i)
+			{
+				const float t = TimeOf(i), env = std::min(1.0f, t / 0.05f) * std::min(1.0f, (0.42f - t) / 0.16f);
+				const float n = rng.Next(), chatter = 0.7f + 0.3f * std::sin(kTwoPi * 31.0f * t);
+				s[i] = env * (chatter * (5.0f * a.Step(n) + 3.0f * b.Step(n)) + 0.35f * hiss.Step(n));
+			}
+			return Finish(std::move(s), 0.4f);
+		}
+		if (id == "points")
+		{
+			// the lever over, and the blades against the rail
+			Rng rng{ 0x51ED270Bu };
+			std::vector<float> s = Buffer(0.5f);
+			for (int k = 0; k < 2; ++k)
+			{
+				const float at = 0.16f * static_cast<float>(k);
+				Noise(s, rng, at, 0.8f, 0.012f, 1900.0f, 1.5f);
+				Mode(s, at, 0.5f, k == 0 ? 340.0f : 520.0f, 0.09f);
+				Mode(s, at, 0.3f, k == 0 ? 1230.0f : 1710.0f, 0.06f);
+				Mode(s, at, 0.5f, 110.0f, 0.05f, 0.3f);
+			}
+			return Finish(std::move(s), 0.8f);
 		}
 		return nullptr;
 	}

@@ -84,6 +84,7 @@ namespace GB::Incremental
 		m_Max = glm::max(m_Max, def.ChamberAt + def.ChamberRadii) + 2.0f;
 		m_Track.Set(def.Track);
 		m_Branch.Set(def.Branch);
+		m_Way.Set(def.Way);
 		m_Deck.Set(def.Deck);
 		m_BarrierS = m_Track.Nearest(def.Barriers.front().At);
 		m_WallW = static_cast<int>(std::ceil((m_Max.x - m_Min.x) / kCell)) + 1;
@@ -737,7 +738,8 @@ namespace GB::Incremental
 			}
 		};
 		rails(m_Track, 0.0f, m_Track.Length());
-		if (m_Branch.Length() > 2.0f) rails(m_Branch, 0.6f, m_Branch.Length());
+		if (m_Way.Length() > 2.0f) rails(m_Way, m_Def->Switch.S + 0.6f, m_Way.Length());
+		else if (m_Branch.Length() > 2.0f) rails(m_Branch, 0.6f, m_Branch.Length());
 		{
 			// the buffers: a beam across at the entrance's end
 			MeshData& wood = Of(out, "mine_timber");

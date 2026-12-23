@@ -140,6 +140,19 @@ namespace GB::Incremental
 			for (const Json& p : j.value("piles", Json::array()))
 				Piles.push_back({ V2(p.at("at")), p.value("yaw", 0.0f), V2(p.at("size")), p.value("blocks", false), p.at("materials").get<std::vector<std::string>>(), p.value("lump", 0.12f) });
 			for (const Json& p : j.value("wet", Json::array())) Wet.push_back({ p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>(), p.at(3).get<float>() });
+			if (const auto it = j.find("points"); it != j.end() && !Branch.empty())
+			{
+				Switch = { it->value("s", 6.0f), V2(it->at("at")), section(*it, "section") };
+				float run = 0.0f;   // (the track's points before it, then the branch's)
+				for (size_t i = 0; i < Track.size(); ++i)
+				{
+					if (i > 0) run += glm::length(Track[i] - Track[i - 1]);
+					if (run < Switch.S) Way.push_back(Track[i]);
+				}
+				Way.insert(Way.end(), Branch.begin(), Branch.end());
+			}
+			for (const Json& p : j.value("bells", Json::array())) Bells.push_back({ p.value("id", ""), V2(p.at("at")), p.value("s", 0.0f), section(p, "section"), p.value("after", "") });
+			if (const auto it = w.find("lamp"); it != w.end()) WagonLamp = { V3(it->at("color")), it->value("intensity", 0.0f), it->value("radius", 9.0f) };
 			if (Track.size() < 3 || Deck.size() < 2 || Halls.empty() || Stops.empty() || Barriers.empty() || Sections.empty() || Lamps.size() + Fills.size() > 64 || MinerSeconds <= 0.0f) return "mine.json: it needs halls, a track, a deck, stops, stretches and a barrier, and at most 64 lights";
 		}
 		catch (const std::exception& e)

@@ -193,6 +193,8 @@ namespace GB::Incremental
 		}
 	}
 
+	void JuiceFx::Sparks(const glm::vec3& at, const glm::vec3& way, int count) { Emit(Spark, at, glm::normalize(way + glm::vec3(0.0f, 0.35f, 0.0f)), 24.0f, { 1.5f, 4.5f }, count); }
+
 	void JuiceFx::RockBreak(const glm::vec3& at)
 	{
 		const glm::vec3 up(0.0f, 1.0f, 0.0f);

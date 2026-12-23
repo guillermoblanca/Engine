@@ -57,6 +57,7 @@ namespace GB::Incremental
 
 		const MineLine& Track() const { return m_Track; }
 		const MineLine& BranchLine() const { return m_Branch; }
+		const MineLine& Line(int route) const { return route == 1 && m_Way.Length() > 0.0f ? m_Way : m_Track; }   // the train's way: 0 the track, 1 by the branch
 		const MineLine& DeckLine() const { return m_Deck; }
 		float BarrierS() const { return m_BarrierS; }   // where the line is closed before the shoring
 
@@ -122,7 +123,7 @@ namespace GB::Incremental
 
 		const MineDef* m_Def = nullptr;
 		std::vector<MineLine> m_Halls;
-		MineLine m_Track, m_Branch, m_Deck;
+		MineLine m_Track, m_Branch, m_Way, m_Deck;
 		float m_BarrierS = 0.0f;
 		std::vector<Puddle> m_Puddles;
 		std::vector<glm::vec3> m_Lamps;
