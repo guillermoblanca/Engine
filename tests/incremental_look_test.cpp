@@ -7,6 +7,7 @@
 #include "Look.h"
 #include "GB/Renderer/TerrainLayerTextures.h"
 #include "GB/Visual/VisualDefs.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -32,7 +33,7 @@ int GBTest_incremental_look(int, char**)
 	Look look;
 	const std::string error = LoadLook(dir, "real", look);
 	if (!error.empty()) { std::printf("FAIL: %s\n", error.c_str()); return 1; }
-	Check(!look.Pack.empty() && !look.Rules.empty() && !look.Pieces.empty() && look.Layers.size() == 5, "look_real.json has its pack, its scatter, its decor and five layers");
+	Check(!look.Pack.empty() && !look.Rules.empty() && !look.Pieces.empty() && look.Layers.size() == 6, "look_real.json has its pack, its scatter, its decor and six layers");
 
 	// its visuals go over the game's, and every model of the decor is there
 	GB::VisualLibrary visuals;
@@ -121,14 +122,28 @@ int GBTest_incremental_look(int, char**)
 	for (size_t i = 0; same && i < a.size(); ++i) same = a[i].Model == b[i].Model && a[i].At == b[i].At && a[i].Yaw == b[i].Yaw && a[i].Scale == b[i].Scale;
 	Check(same, "the same decor twice");
 	int inside = 0, onPath = 0, floating = 0;
-	for (size_t i = look.Pieces.size(); i < a.size(); ++i)
+	glm::vec2 facingAt;
+	int seated = 0, hanging = 0;
+	for (const DecorPiece& p : a)
 	{
-		const DecorPiece& p = a[i];
+		// nothing hangs over the ground: under every corner of what a piece covers there is ground at its foot, or it is a wall's upper course
+		// with another under it, or a rock set into a cliff
+		if (const auto seat = look.Seats.find(p.Model); seat != look.Seats.end() && !p.OnCrag && p.Up.y > 0.999f)   // (what lies along the slope has its foot on it)
+		{
+			const float gap = SeatGap(seat->second, terrain, p, p.Height);
+			const bool carried = std::any_of(a.begin(), a.end(), [&](const DecorPiece& q) { return p.AtSea && q.Model == p.Model && q.Height < p.Height - 0.1f && glm::length(q.At - p.At) < 0.2f; });
+			const bool wall = !p.Hand && DecorSpot("cliff", terrain, content.Island, p.At, facingAt);
+			++seated;
+			if (gap > 0.2f && !carried && !wall) { ++hanging; std::printf("  %s at plan %.1f, %.1f hangs %.2f m\n", p.Model.c_str(), p.At.x, -p.At.y, gap); }
+		}
+		if (p.Hand) continue;
 		inside += taken(p.At.x, p.At.y);
 		onPath += PathInfluence(content.Island, WorldToPlan(p.At.x, p.At.y)) > 0.5f;
-		floating += p.Model != "real_ivy" && p.Height > terrain.GetHeight(p.At.x, p.At.y) + 0.05f;
+		floating += p.Model != "real_ivy" && p.Up.y > 0.999f && p.Height > terrain.GetHeight(p.At.x, p.At.y) + 0.05f;
 	}
 	std::printf("  in a footprint %d, on a path %d, floating %d\n", inside, onPath, floating);
+	std::printf("  seated %d, hanging %d\n", seated, hanging);
+	Check(seated > 1000 && hanging == 0, "no piece hangs over its ground");
 	Check(inside == 0 && onPath == 0 && floating == 0, "no piece in a footprint, on a path or in the air");
 
 	// what of it stands in the way: only the models named, only where a goal has put them, and never on a path
@@ -155,11 +170,13 @@ int GBTest_incremental_look(int, char**)
 	std::printf("solids: %zu, %zu before the goals are built, %d on a path\n", after.size(), before.size(), blocking);
 	Check(!before.empty() && after.size() > before.size() && blocking == 0, "the solids stand off the paths");
 
+	for (const std::string& t : look.Tilts) Check(content.FindElement(t) != nullptr, "what lies along the slope is an element");
+
 	// a broken look is refused, and what was there stays
 	const std::filesystem::path bad = std::filesystem::temp_directory_path() / "gb_look_test";
 	std::filesystem::create_directories(bad);
 	std::ofstream(bad / "look_bad.json") << R"({"pack": "x", "scatter": [{"model": "real_ivy", "where": "moon"}]})";
-	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 5, "an unknown place is refused");
+	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 6, "an unknown place is refused");
 	std::ofstream(bad / "look_flat.json") << R"({"pack": "x", "solids": {"real_table": [[0, 0, 1, 1, 0]]}})";
 	Check(!LoadLook(bad.string(), "flat", look).empty() && !look.Solids.empty(), "a solid without a height is refused");
 	Check(!LoadLook(bad.string(), "none", look).empty(), "a look that is not there is refused");

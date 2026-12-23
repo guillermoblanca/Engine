@@ -25,7 +25,9 @@ def pieces(p, idx):
 
 
 # the materials that take their maps from the look (visuals_real.json): the file keeps only their shade; the others keep their colour
-MAPPED = {"inc_wood", "inc_pine_bark", "inc_limestone", "inc_stone_grey", "inc_lime", "inc_terracotta", "inc_clay", "inc_tilled", "inc_earth", "inc_shutter"}
+MAPPED = {"inc_wood", "inc_pine_bark", "inc_limestone", "inc_stone_grey", "inc_lime", "inc_terracotta", "inc_clay", "inc_tilled", "inc_earth", "inc_shutter", "inc_deck", "inc_hull", "inc_post"}
+WOODS = {"inc_wood": "inc_deck", "inc_shutter": "inc_hull", "inc_pine_bark": "inc_post"}
+SUNNED = {"inc_dock_long", "inc_boat"}   # models whose boards are pale and oiled: a wood of their own
 
 
 def whitewashed(model, base, shade, q):
@@ -42,6 +44,9 @@ def with_uvs(path, out, rng):
     shades = {}
     for name, color, p, n, idx in read_glb(path):
         base, shade = base_of(name)
+        if path.stem in SUNNED and base in WOODS:
+            base = WOODS[base]
+            name = f"{base}.{round(shade * 100):03d}"
         if base == "inc_lime": shade = 0.85 + 0.15 * shade   # (whitewash: the patches of bare stone hardly show)
         shades[name] = {"color": [shade] * 3 if base in MAPPED else color}
         tri = idx.reshape(-1, 3)
@@ -54,7 +59,7 @@ def with_uvs(path, out, rng):
             centred = q - q.mean(0)
             _, _, axes = np.linalg.svd(centred[:: max(1, len(centred) // 400)], full_matrices=False)
             size = np.ptp(centred @ axes.T, axis=0)
-            long_piece = size[0] > 1.8 * max(size[1], 1e-4) and base in ("inc_wood", "inc_pine_bark")
+            long_piece = size[0] > 1.8 * max(size[1], 1e-4) and base in ("inc_wood", "inc_deck", "inc_hull", "inc_post", "inc_pine_bark")
             if not long_piece: axes = np.eye(3)[[1, 0, 2]]   # (v up, u level)
             face = np.repeat(np.cross(q[1::3] - q[0::3], q[2::3] - q[0::3]), 3, axis=0)
             local, flat = q @ axes.T, np.abs(face @ axes.T)
@@ -133,6 +138,29 @@ def dry_wall(length, height, seed):
     return mesh
 
 
+def pebbles(seed, reach=0.75, count=26):
+    """A patch of the sea's bed: worn stones of a hand to a head, half sunk, the big ones toward its middle."""
+    rng, mesh = np.random.default_rng(seed), Mesh()
+    for i in range(count):
+        size = rng.uniform(0.1, 0.17) if i < 3 else rng.uniform(0.035, 0.09)
+        far, turn = reach * (rng.uniform(0.0, 0.5) if i < 3 else math.sqrt(rng.uniform())), rng.uniform(0, 2 * math.pi)
+        k = 4 if i < 3 else 2
+        q, idx = cube_sphere(k)
+        round_ = q / np.linalg.norm(q, axis=1, keepdims=True)
+        shape = round_ * (1 + sum(np.sin(round_ @ rng.normal(0, 1.7, 3) + rng.uniform(0, 6.28)) for _ in range(4)) * 0.13)[:, None]
+        shape = shape * (1 - 0.35 * rng.uniform()) + np.clip(q, -0.72, 0.72) * 0.35   # (a few flat sides)
+        half = size * np.array([rng.uniform(0.9, 1.35), rng.uniform(0.5, 0.8), rng.uniform(0.75, 1.0)])
+        c, s = math.cos(turn), math.sin(turn)
+        r = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        major, at = np.repeat(np.arange(3), 2 * (k + 1) ** 2), np.arange(len(q))   # (the face each point is of: no stretched sides)
+        n = round_ / half
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        p = shape * half
+        mesh.add(("pebble", "pebble_dark", "pebble_moss", "pebble_pale")[rng.choice(4, p=(0.4, 0.27, 0.13, 0.2))], p @ r.T + np.array([far * s, half[1] * 0.35, far * c]), n @ r.T,
+            np.stack([p[at, np.where(major == 0, 2, 0)], p[at, np.where(major == 1, 2, 1)]], 1) / 0.45 + rng.uniform(0, 1, 2), idx)
+    return mesh
+
+
 def build(models_in, out, tex):
     rng = np.random.default_rng(5)
     count = {}
@@ -143,4 +171,10 @@ def build(models_in, out, tex):
         wall = dry_wall(length, height, 81 + i)
         wall.save(out / f"drywall_{i}.gltf", stones)
         count[f"drywall_{i}"] = wall.triangles()
+    beds = {"pebble": {**maps, "color": [0.84, 0.70, 0.50]}, "pebble_dark": {**maps, "color": [0.44, 0.36, 0.27]}, "pebble_moss": {**maps, "color": [0.50, 0.42, 0.20]},
+        "pebble_pale": {**maps, "color": [1.0, 0.94, 0.82]}}
+    for i in range(3):
+        bed = pebbles(41 + i)
+        bed.save(out / f"pebbles_{i}.gltf", beds)
+        count[f"pebbles_{i}"] = bed.triangles()
     return count

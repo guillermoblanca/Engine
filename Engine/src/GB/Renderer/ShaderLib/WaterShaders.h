@@ -212,6 +212,22 @@ float CausticNet(vec2 p, float t)
 	// (a line's width wanders along it with the distance to the nearest point: thicker near the junctions, as focused light is)
 	return 1.0 - smoothstep(0.0, 0.06 + 0.16 * d1, d2 - d1);
 }
+// The same edges as threads of foam: `much` 0..1 widens them until the holes close.
+float CausticThread(vec2 p, float t, float much)
+{
+	vec2 i = floor(p), f = fract(p);
+	float d1 = 8.0, d2 = 8.0;
+	for (int y = -1; y <= 1; ++y)
+		for (int x = -1; x <= 1; ++x)
+		{
+			vec2 g = vec2(x, y), h = vec2(Hash(i + g + 5.0), Hash(i + g + vec2(61.0, 23.0)));
+			float d = length(g + 0.5 + 0.45 * sin(t * (0.6 + 0.5 * h.yx) + 6.2831853 * h) - f);
+			if (d < d1) { d2 = d1; d1 = d; }
+			else if (d < d2) d2 = d;
+		}
+	float wide = 0.07 + 0.3 * much * much;
+	return 1.0 - smoothstep(wide * 0.35, wide, d2 - d1);
+}
 // Two nets of different sizes, turned and drifting apart, through a slow warp so the lines wobble; filtered to their mean
 // (about 0.12) as the pixel's footprint on the bed grows past the finer net's cells.
 float Caustics(vec2 p, float t)
@@ -278,9 +294,10 @@ void main()
 	// straight wave trains do not draw a regular lattice of highlights from a hundred meters (the geometry keeps them
 	// straight: its heights are the CPU's, WaterSurface::HeightAt).
 	vec2 warp = NoiseD(q / 23.0 + 3.0).yz * uWaveLength * 0.3;
-	vec2 slope = WaveSlope(q + warp, lost) * mix(0.75 + 0.35 * gust, 0.3, flowing);
+	vec2 slope = WaveSlope(q + warp, lost) * mix(0.75 + 0.35 * gust, 0.3, flowing) * (1.0 - 0.85 * min(uWindSea, 1.0));   // (a choppy sea hides its swell)
 	lost *= mix(1.0, 0.1, flowing);
 
+	float chop = 0.0;   // the wind sea's height, about -0.5..0.8: its crests let the light through
 	float foamRapids = 0.0, foamBank = 0.0;   // rivers: the white water carried by the current (in the rapids, along the banks)
 	if (flowing < 1.0)
 	{
@@ -295,19 +312,31 @@ void main()
 		else l += 0.05 * 0.05 * 0.3;
 		float amount = uChop * wind * gust * (1.0 - flowing);
 		slope += (wd * rs.x + ws * rs.y) * amount;
-		// the wind sea: short crests a few metres long, each band turned from the last so they cross
+		// the wind sea: short choppy waves from 4 m down to a hand, each band turned from the last so they cross, their crests sharp and
+		// their troughs round (ridged noise: the slope turns over at the crest)
 		if (uWindSea > 0.0)
 		{
-			vec2 c2 = vec2(c.x * 0.87 + c.y * 0.5, c.y * 0.87 - c.x * 0.5), c3 = vec2(c.x * 0.82 - c.y * 0.57, c.y * 0.82 + c.x * 0.57);
+			const float len[4] = float[4](2.6, 1.15, 0.5, 0.21), gain[4] = float[4](0.06, 0.12, 0.14, 0.10), turn[4] = float[4](0.35, -0.55, 0.8, -0.25), pace[4] = float[4](2.2, 1.6, 1.05, 0.7);
 			float m = 0.0;
-			vec2 a = NoiseBand(NoiseD(vec2(c2.x - t * 2.4, c2.y * 0.5) / 5.5 + 17.0).yz, vec2(5.5, 11.0), 0.20, m);
-			vec2 b = NoiseBand(NoiseD(vec2(c3.x - t * 1.7, c3.y * 0.6) / 2.4 + 43.0).yz, vec2(2.4, 4.0), 0.17, m);
-			vec2 s = vec2(a.x * 0.87 - a.y * 0.5, a.y * 0.87 + a.x * 0.5) + vec2(b.x * 0.82 + b.y * 0.57, b.y * 0.82 - b.x * 0.57);
-			float k = uWindSea * mix(0.7, 1.0, gust) * (1.0 - flowing);
-			if (Band(0.9) > 0.0) s += NoiseBand(NoiseD(c3 / 0.9 + vec2(-t * 1.1, t * 0.25) + 71.0).yz, vec2(0.9), 0.15, m);
-			else m += 0.15 * 0.15 * 0.3;
-			if (Band(0.33) > 0.0) s += NoiseBand(NoiseD(c2 / 0.33 + vec2(-t * 1.9, -t * 0.4) + 97.0).yz, vec2(0.33), 0.10, m);
-			else m += 0.10 * 0.10 * 0.3;
+			vec2 s = vec2(0.0);
+			// (seen low the pixel is long and thin: filtered by its mean size here, or the far sea would keep only its longest waves and look like silk)
+			float whole = gFootprint;
+			gFootprint = sqrt(max(length(dpx), length(dpy)) * max(min(length(dpx), length(dpy)), 1e-4));
+			for (int i = 0; i < 4; ++i)
+			{
+				float shown = Band(len[i]);
+				m += gain[i] * gain[i] * 1.2 * (1.0 - shown * shown);
+				if (shown <= 0.0) continue;
+				float cs = cos(turn[i]), sn = sin(turn[i]);
+				vec2 a = vec2(cs * c.x + sn * c.y, cs * c.y - sn * c.x);
+				vec3 n = NoiseD(vec2(a.x - t * pace[i], a.y * 0.55) / len[i] + float(i) * 23.7 + 0.35 * s * 4.0);
+				float e = 2.0 * n.x - 1.0;
+				vec2 g = -2.0 * e / sqrt(e * e + 0.03) * n.yz * vec2(1.0, 0.55) * gain[i] * shown;
+				s += vec2(cs * g.x - sn * g.y, sn * g.x + cs * g.y);
+				chop += (0.6 - abs(e)) * shown * (i < 2 ? 0.5 : 0.25);
+			}
+			gFootprint = whole;
+			float k = uWindSea * mix(0.6, 1.15, gust) * (1.0 - flowing);
 			slope += (wd * s.x + ws * s.y) * k;
 			lost += m * k * k;
 		}
@@ -430,9 +459,12 @@ void main()
 	float absorb = 1.0 - exp(-vdepth / max(uClarity, 0.05));
 	vec3 body = mix(uShallow, uDeep, pow(absorb, 0.8)) * (amb + uSunColor * max(L.y, 0.0) * 0.06 * mix(0.35, 1.0, sunVis));
 
+	// (a crest is thin water with the sun behind it: it lights up in the shallow colour)
+	body += uShallow * uSunColor * (0.028 * uWindSea * sunVis * max(chop, 0.0) * smoothstep(0.2, 1.2, vdepth));
+
 	// Refraction: look through the surface along a bent ray. Only take samples that lie behind the water
 	// (objects in front of the surface must not smear into it); the bend grows with the water depth.
-	vec2 bend = N.xz * clamp(vdepth, 0.0, 1.5) * 0.12 / max(surfZ, 1.0) * 6.0;
+	vec2 bend = N.xz * clamp(vdepth, 0.0, 1.5) * 0.12 / max(surfZ, 1.0) * mix(6.0, 1.6, min(uWindSea, 1.0));   // (short waves are too shallow to pull the bed about)
 	vec2 uvR = uv + bend;
 	float zR = LinearDepth(texture(uSceneDepth, uvR).r);
 	if (zR < surfZ) uvR = uv;
@@ -447,6 +479,7 @@ void main()
 		{
 			vec3 bed = vPos - V * rayLen;
 			float c = Caustics(bed.xz, t);
+			if (uLace > 0.0) c = mix(c, 0.12 + 0.5 * (Caustics(bed.xz * 1.9 + 7.0, t * 1.3) - 0.12) + 0.35 * (c - 0.12), min(uLace, 1.0));   // (a choppy sea breaks the net up: small and faint)
 			seen *= max(1.0 + cw * (c * 2.2 - 0.2), 0.0);
 		}
 	}
@@ -458,6 +491,7 @@ void main()
 	// Fresnel (F0 = 0.02, water), a little less at grazing angles on rough water; the sky prefiltered by the roughness.
 	float cosV = clamp(dot(N, V), 0.0, 1.0);
 	float F = 0.02 + (max(1.0 - alpha, 0.02) - 0.02) * pow(1.0 - cosV, 5.0);
+	F *= 1.0 - 0.45 * min(uWindSea, 1.0) * smoothstep(0.1, 0.6, F);   // (toward the horizon one sees the near sides of the waves, which mirror less)
 	vec3 R = reflect(-V, N);
 	R.y = abs(R.y);
 	vec3 refl = SkyPrefiltered(R, min(alpha * 3.0, 1.0)) * uEnvIntensity;
@@ -526,17 +560,23 @@ R"GLSL(
 	}
 	if (uLace > 0.0 && flowing < 1.0 && vdepth < 2.4 && certain > 0.0)
 	{
-		// the lace: two nets of foam lines stretched by a slow warp, thick at the waterline and thinning out to deeper water, in patches; each
-		// wave that comes in brings a fresh band of it toward the land
-		vec2 w = q + NoiseD(q * 0.45 + vec2(t * 0.06, -t * 0.05)).yz * 0.8 + NoiseD(q * 1.7 - t * 0.08 + 5.0).yz * 0.16;
-		float patches = smoothstep(0.34, 0.62, Noise(q / 3.7 + vec2(t * 0.03, 11.0)) * 0.7 + Noise(q / 1.3 - t * 0.04) * 0.3);
-		float wave = 0.5 + 0.5 * sin(6.2831853 * (vdepth / 0.75 + t * 0.13) + Noise(q / 2.6 + 3.0) * 5.0);
-		float cover = exp(-vdepth / 0.55) * mix(0.35, 1.0, wave) * mix(0.25, 1.0, patches);
-		vec2 r = w + (vec2(Noise(q * 9.0), Noise(q * 9.0 + 31.0)) - 0.5) * 0.10;   // (ragged threads, not ruled ones)
-		float wide = CausticNet(r / 0.62 + 5.0, t * 0.35), tight = CausticNet(mat2(0.8, -0.6, 0.6, 0.8) * r / 0.24 + 19.0, t * 0.5);
-		float froth = 0.45 + 0.55 * Noise(q * 14.0 - t * 0.3);
-		float lace = mix(0.35, max(wide, tight * smoothstep(0.2, 0.6, cover)) * froth, Band(0.3));
-		lace = clamp(lace * cover * 2.4 + smoothstep(0.6, 0.95, cover) * froth * 0.5, 0.0, 1.0);
+		// the lace: what a broken wave leaves behind. Threads round holes of every size (three nets on a strong warp, so no cell keeps its
+		// shape), thick where much foam lies and thin where little does; it lies in streaks along the shore, one for each wave that came in.
+		vec2 w = q + NoiseD(q * 0.7 + vec2(t * 0.05, -t * 0.04)).yz * 0.5 + NoiseD(q * 2.6 - t * 0.06 + 5.0).yz * 0.13 + NoiseD(q * 7.9 + 9.0).yz * 0.035;
+		float n1 = Noise(q / 2.9 + vec2(t * 0.02, 11.0)), n2 = Noise(q / 0.95 - t * 0.03 + 3.0);
+		// (streaks: noise that runs fast across the depth and slowly along the shore)
+		float in1 = vdepth / 0.20 + t * 0.16 + n1 * 3.0, in2 = vdepth / 0.075 + t * 0.21 + n1 * 4.0 + n2 * 1.5;
+		float streak = Noise(vec2(in1, n1 * 2.0 + 4.0)) * 0.6 + Noise(vec2(in2, n2 * 2.0 + 17.0)) * 0.4;
+		float much = smoothstep(0.38, 0.74, streak + 0.35 * (n2 - 0.5)) * smoothstep(0.25, 0.6, n1 * 0.6 + n2 * 0.4 + 0.12);
+		much *= exp(-vdepth / 0.62) * (1.0 - smoothstep(1.2, 2.2, vdepth));
+		much = max(much, 0.8 * smoothstep(0.07, 0.0, vdepth) * smoothstep(0.3, 0.62, n2 * 0.6 + n1 * 0.4));   // (the edge itself: a broken line of froth)
+		float lace = 0.0;
+		if (much > 0.01)
+		{
+			float threads = max(0.8 * CausticThread(w / 0.42 + 5.0, t * 0.25, much), max(CausticThread(w.yx / 0.19 + 19.0, t * 0.35, much) * smoothstep(0.15, 0.5, much), CausticThread(w / 0.085 + 31.0, t * 0.4, much) * smoothstep(0.35, 0.7, much)));
+			lace = mix(much * 0.45, threads * mix(0.45, 1.0, Noise(q * 31.0) * 0.6 + Noise(q * 13.0 - t * 0.1) * 0.4), Band(0.12));
+			lace = clamp(lace * smoothstep(0.02, 0.22, much), 0.0, 0.95);
+		}
 		foam = max(foam, lace * uLace * certain * (1.0 - flowing));
 	}
 	if (uFoam > 0.0 && flowing > 0.0)

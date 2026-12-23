@@ -15,7 +15,7 @@ namespace GB::Incremental
 {
 	struct LookLayer   // a kind of the ground from pictures (TerrainLayerTextures::PhotoLayer)
 	{
-		std::string Kind, Albedo, Surface;   // "sand", "rock", "path", "dry", "grass"; the pictures' paths under the assets
+		std::string Kind, Albedo, Surface;   // "sand", "rock", "path", "dry", "grass", "gravel"; the pictures' paths under the assets
 		float TileMetres = 3.0f, Contrast = 0.5f;
 		bool Triplanar = false, BrokenTiles = false;
 	};
@@ -23,11 +23,12 @@ namespace GB::Incremental
 	struct DecorRule   // copies of a model spread over the ground
 	{
 		std::string Model;                   // a model of the visuals
-		std::string Where;                   // "meadow", "cliff", "brink", "foot", "beach", "shallows", "coast" (DecorSpot)
+		std::string Where;                   // "meadow", "cliff", "brink", "foot", "beach", "shallows", "coast", "terrace", "ground" (DecorSpot)
 		float Per100 = 10.0f;                // tries per 100 m2 of ground
 		float Clump = 0.0f;                  // 0..1: gathered in patches of ~5 m
 		glm::vec2 Scale{ 0.8f, 1.2f };
 		float Sink = 0.0f;                   // metres (times the scale) it goes into the ground
+		bool Tilt = false;                   // lies along the ground's slope (stones of the bed) instead of upright
 		float Reach = 0.0f;                  // drawn up to this far (m; 0: always)
 		glm::vec4 Box{ -1e6f, -1e6f, 1e6f, 1e6f };   // plan: min x, min y, max x, max y
 	};
@@ -35,6 +36,9 @@ namespace GB::Incremental
 	struct DecorPiece   // one copy, by hand or from a rule
 	{
 		std::string Model, Needs;            // Needs: a goal that must be built for it to be there ("" = always)
+		bool Hand = false;                   // placed by the look's list, not by a rule
+		glm::vec3 Up{ 0.0f, 1.0f, 0.0f };    // the way its top points
+		bool Stack = false;                  // a wall: courses of it go down under the piece until they reach the ground
 		bool OnCrag = false;                 // the crags do not keep off it: it stands on them
 		bool AtSea = false;                  // stands on the sea's level, wherever it is (the mountains across the water)
 		glm::vec2 At{ 0.0f };                // world x, z
@@ -61,7 +65,9 @@ namespace GB::Incremental
 		std::set<std::string> CragFree;      // IslandDesc::CragFree
 		std::vector<IslandDesc::CragBlock> Cliffs;   // IslandDesc::CragBlocks
 		std::vector<Zone> Terraces;                  // rect zones of its own
-		std::map<std::string, std::vector<PathPoint>> Paths;   // a path of the island -> the way it goes in this look
+		struct Way { std::vector<PathPoint> Points; float Width = 0.0f; };   // (no points: the island's own; width 0: the island's own)
+		std::map<std::string, Way> Paths;    // a path of the island -> the way it goes in this look
+		float Seabed = 0.0f;                 // IslandDesc::Seabed
 		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove.
 		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; };
 		std::vector<Move> Moves;
@@ -72,6 +78,11 @@ namespace GB::Incremental
 		// diameter) and the height. And the ground its floor covers (size along x, z): no grass and no scatter there.
 		struct SolidBox { glm::vec2 At{ 0.0f }, Size{ 1.0f }; float Height = 1.0f; };
 		std::map<std::string, std::vector<SolidBox>> Solids;
+		// The ground a model needs under it (half its size along x and z, and the most it may sink, metres at scale 1): it goes down until no
+		// side of it hangs over a slope, and a rule's copy that would have to go deeper is not there.
+		struct Seat { glm::vec2 Half{ 0.3f }; float Most = 0.3f; };
+		std::map<std::string, Seat> Seats;
+		std::set<std::string> Tilts;         // elements of the layout that lie along the ground's slope (a beached boat) instead of level
 		std::map<std::string, glm::vec2> Clears;
 		std::vector<LookLayer> Layers;
 		std::map<std::string, std::array<float, 3>> Tint;   // IslandDesc::Tint
@@ -91,6 +102,8 @@ namespace GB::Incremental
 
 	// Whether a rule's place fits a world point, and the way it faces there (world x, z; down the slope or toward the drop; zero = any way).
 	bool DecorSpot(const std::string& where, const Terrain& terrain, const IslandDesc& desc, glm::vec2 at, glm::vec2& facing);
+	// How far under `base` the lowest ground lies that a piece's seat covers (metres, 0 = none of it hangs).
+	float SeatGap(const Look::Seat& seat, const Terrain& terrain, const DecorPiece& piece, float base);
 	bool IsDecorPlace(const std::string& where);
 
 	// The pieces of the look on their ground and the rules' copies; `taken`: where nothing may stand (the footprints). Deterministic.

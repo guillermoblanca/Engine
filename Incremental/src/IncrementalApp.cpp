@@ -196,6 +196,17 @@ namespace
 		bool Sounded = false;
 	};
 
+	// The matrix turned about its own place so that its up points along `up`.
+	void TiltTo(glm::mat4& world, const glm::vec3& up)
+	{
+		const glm::vec3 axis = glm::cross(glm::vec3(0, 1, 0), up);
+		if (glm::length(axis) <= 1e-3f) return;
+		const glm::vec4 at = world[3];
+		world[3] = glm::vec4(0, 0, 0, 1);
+		world = glm::rotate(glm::mat4(1.0f), std::acos(glm::clamp(up.y, -1.0f, 1.0f)), glm::normalize(axis)) * world;
+		world[3] = at;
+	}
+
 	glm::mat4 ElementMatrix(const glm::vec3& pos, float yawDegrees, float scale)
 	{
 		return glm::scale(glm::rotate(glm::translate(glm::mat4(1.0f), pos), glm::radians(yawDegrees), glm::vec3(0, 1, 0)), glm::vec3(scale));
@@ -507,7 +518,7 @@ private:
 			return;
 		}
 		static const std::map<std::string, GB::SurfaceLayerKind> kinds{ { "sand", GB::SurfaceLayerKind::Sand }, { "rock", GB::SurfaceLayerKind::Rock },
-			{ "path", GB::SurfaceLayerKind::Path }, { "dry", GB::SurfaceLayerKind::Dry }, { "grass", GB::SurfaceLayerKind::Grass } };
+			{ "path", GB::SurfaceLayerKind::Path }, { "gravel", GB::SurfaceLayerKind::Gravel }, { "dry", GB::SurfaceLayerKind::Dry }, { "grass", GB::SurfaceLayerKind::Grass } };
 		std::vector<GB::TerrainLayerTextures::PhotoLayer> layers;
 		for (const LookLayer& l : look.Layers)
 		{
@@ -549,7 +560,8 @@ private:
 
 	void AddDecor(const DecorPiece& p)
 	{
-		const glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
+		glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
+		TiltTo(world, p.Up);
 		auto add = [&](const std::string& model, float reach)
 		{
 			const bool added = m_VisualCache->AddModel(model, 1.0f, VariantAt(world), world, m_Scene, reach);
@@ -818,7 +830,8 @@ private:
 				++placed;
 				continue;
 			}
-			const glm::mat4 world = ElementMatrix(pos, p.Yaw, p.Scale);
+			glm::mat4 world = ElementMatrix(pos, p.Yaw, p.Scale);
+			if (m_HasLook && m_Look.Tilts.count(p.Element)) TiltTo(world, m_Ground.TerrainPtr->GetHeightmap().GetNormal(p.X, p.Z));
 			for (const ElementPart& part : e->Parts)
 			{
 				const glm::mat4 at = PartMatrix(world, part);

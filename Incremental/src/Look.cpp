@@ -38,7 +38,7 @@ namespace GB::Incremental
 
 	bool IsDecorPlace(const std::string& where)
 	{
-		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace";
+		return where == "meadow" || where == "cliff" || where == "brink" || where == "foot" || where == "beach" || where == "shallows" || where == "coast" || where == "terrace" || where == "ground";
 	}
 
 	void ApplyLookGround(const Look& look, Content& content)
@@ -50,7 +50,12 @@ namespace GB::Incremental
 			if (const auto it = look.Shoal.find(z.Id); it != look.Shoal.end()) z.Shoal = it->second;
 		island.Zones.insert(island.Zones.end(), look.Terraces.begin(), look.Terraces.end());
 		for (Path& p : island.Paths)
-			if (const auto it = look.Paths.find(p.Id); it != look.Paths.end()) p.Points = it->second;
+			if (const auto it = look.Paths.find(p.Id); it != look.Paths.end())
+			{
+				if (!it->second.Points.empty()) p.Points = it->second.Points;
+				if (it->second.Width > 0.0f) p.Width = it->second.Width;
+			}
+		island.Seabed = look.Seabed;
 		for (Placement& p : content.Layout)
 		{
 			const glm::vec2 at = WorldToPlan(p.X, p.Z);
@@ -147,6 +152,7 @@ namespace GB::Incremental
 			const Json& ground = part("ground");
 			next.RaggedCoast = ground.value("raggedCoast", false);
 			next.CragHeight = ground.value("crags", 0.0f);
+			next.Seabed = ground.value("seabed", 0.0f);
 			if (const auto it = ground.find("cragFree"); it != ground.end())
 				for (const Json& zone : *it) next.CragFree.insert(zone.get<std::string>());
 			if (const auto it = ground.find("cliffs"); it != ground.end())
@@ -177,8 +183,11 @@ namespace GB::Incremental
 			if (const auto it = ground.find("paths"); it != ground.end())
 				for (const auto& [path, v] : it->items())
 				{
-					for (const Json& p : v) next.Paths[path].push_back({ { p.at(0).get<float>(), p.at(1).get<float>() }, p.at(2).get<float>() });
-					if (next.Paths[path].size() < 2) return file + ": path " + path + " needs two points";
+					Look::Way& way = next.Paths[path];
+					way.Width = v.value("width", 0.0f);
+					if (const auto points = v.find("points"); points != v.end())
+						for (const Json& p : *points) way.Points.push_back({ { p.at(0).get<float>(), p.at(1).get<float>() }, p.at(2).get<float>() });
+					if (way.Points.size() == 1 || (way.Points.empty() && way.Width <= 0.0f)) return file + ": path " + path + " needs a width or two points";
 				}
 			if (const auto it = j.find("move"); it != j.end())
 				for (const Json& v : *it)
@@ -193,7 +202,7 @@ namespace GB::Incremental
 			if (const auto it = ground.find("layers"); it != ground.end())
 				for (const auto& [kind, v] : it->items())
 				{
-					if (kind != "sand" && kind != "rock" && kind != "path" && kind != "dry" && kind != "grass") return file + ": unknown ground layer '" + kind + "'";
+					if (kind != "sand" && kind != "rock" && kind != "path" && kind != "dry" && kind != "grass" && kind != "gravel") return file + ": unknown ground layer '" + kind + "'";
 					LookLayer l;
 					l.Kind = kind;
 					l.Albedo = v.at("albedo").get<std::string>();
@@ -219,6 +228,15 @@ namespace GB::Incremental
 						if (!(box.Size.x > 0.0f && box.Size.y >= 0.0f && box.Height > 0.0f)) return file + ": solids of '" + model + "': the sizes are over 0";
 						next.Solids[model].push_back(box);
 					}
+			if (const auto it = j.find("tilt"); it != j.end())
+				for (const Json& element : *it) next.Tilts.insert(element.get<std::string>());
+			if (const auto it = j.find("seat"); it != j.end())
+				for (const auto& [model, v] : it->items())
+				{
+					const Look::Seat seat{ { v.at(0).get<float>(), v.at(1).get<float>() }, v.at(2).get<float>() };
+					if (!(seat.Half.x >= 0.0f && seat.Half.y >= 0.0f && seat.Most > 0.0f)) return file + ": seat of '" + model + "': the most it sinks is over 0";
+					next.Seats[model] = seat;
+				}
 			if (const auto it = j.find("clear"); it != j.end())
 				for (const auto& [model, v] : it->items()) next.Clears[model] = { v.at(0).get<float>(), v.at(1).get<float>() };
 			if (const auto it = j.find("scatter"); it != j.end())
@@ -230,6 +248,7 @@ namespace GB::Incremental
 					r.Per100 = v.value("per100", r.Per100);
 					r.Clump = v.value("clump", r.Clump);
 					r.Sink = v.value("sink", r.Sink);
+					r.Tilt = v.value("tilt", false);
 					r.Reach = v.value("reach", r.Reach);
 					if (const auto s = v.find("scale"); s != v.end()) r.Scale = { s->at(0).get<float>(), s->at(1).get<float>() };
 					if (const auto b = v.find("box"); b != v.end()) r.Box = { b->at(0).get<float>(), b->at(1).get<float>(), b->at(2).get<float>(), b->at(3).get<float>() };
@@ -247,6 +266,7 @@ namespace GB::Incremental
 					p.Height = v.value("lift", 0.0f);
 					p.AtSea = v.value("atSea", false);
 					p.OnCrag = v.value("onCrag", false);
+					p.Stack = v.value("stack", false);
 					p.Yaw = v.value("yaw", 0.0f);
 					p.Scale = v.value("scale", 1.0f);
 					next.Pieces.push_back(p);
@@ -294,6 +314,7 @@ namespace GB::Incremental
 		if (path > 0.12f) return false;
 		if (where == "shallows") return h < -0.2f && h > -2.2f && n.y > 0.8f;
 		if (where == "terrace") return n.y > 0.9f && CragAt(desc, WorldToPlan(at.x, at.y)) > 3.0f;   // (the flats of the crags)
+		if (where == "ground") return h > 0.9f && n.y > 0.62f && terrain.SurfaceLayerWeight(SurfaceLayerKind::Sand, at.x, at.y) < 0.5f;   // (any ground a root takes: rock too)
 		if (where == "beach") return h > 0.12f && h < 1.7f && n.y > 0.9f && terrain.SurfaceLayerWeight(SurfaceLayerKind::Sand, at.x, at.y) > 0.6f;
 		const float meadow = terrain.SurfaceLayerWeight(SurfaceLayerKind::Dry, at.x, at.y) + terrain.SurfaceLayerWeight(SurfaceLayerKind::Grass, at.x, at.y);
 		if (where == "meadow") return h > 0.4f && n.y > 0.9f && meadow > 0.6f;
@@ -311,12 +332,43 @@ namespace GB::Incremental
 		return most > 0.7f;
 	}
 
+	float SeatGap(const Look::Seat& seat, const Terrain& terrain, const DecorPiece& piece, float base)
+	{
+		const float yaw = glm::radians(piece.Yaw);
+		const glm::vec2 ax(std::cos(yaw), -std::sin(yaw)), az(std::sin(yaw), std::cos(yaw));
+		float gap = 0.0f;
+		for (int j = -2; j <= 2; ++j)
+			for (int i = -2; i <= 2; ++i)
+			{
+				const glm::vec2 at = piece.At + piece.Scale * 0.5f * (ax * (static_cast<float>(i) * seat.Half.x) + az * (static_cast<float>(j) * seat.Half.y));
+				gap = std::max(gap, base - terrain.GetHeight(at.x, at.y));
+			}
+		return gap;
+	}
+
 	std::vector<DecorPiece> PlaceDecor(const Look& look, const Terrain& terrain, const IslandDesc& desc, const std::function<bool(float, float)>& taken)
 	{
 		std::vector<DecorPiece> out;
 		for (DecorPiece p : look.Pieces)
 		{
-			p.Height += p.AtSea ? desc.SeaLevel : terrain.GetHeight(p.At.x, p.At.y);
+			const float base = p.AtSea ? desc.SeaLevel : terrain.GetHeight(p.At.x, p.At.y);
+			p.Height += base;
+			p.Hand = true;
+			const auto seat = look.Seats.find(p.Model);
+			if (seat != look.Seats.end() && p.Stack)
+			{
+				// (each course a little further out than the one over it, its stones the other way round)
+				const float yaw = glm::radians(p.Yaw);
+				DecorPiece course = p;
+				for (int k = 0; k < 8 && SeatGap(seat->second, terrain, course, course.Height) > 0.15f; ++k)
+				{
+					course.Height -= seat->second.Most * p.Scale;
+					course.At += glm::vec2(std::sin(yaw), std::cos(yaw)) * 0.07f;
+					course.Yaw += 180.0f;
+					out.push_back(course);
+				}
+			}
+			else if (seat != look.Seats.end() && !p.AtSea) p.Height -= std::min(SeatGap(seat->second, terrain, p, base), 2.0f * seat->second.Most * p.Scale);   // (by hand: it was meant to be there)
 			out.push_back(p);
 		}
 		const Heightmap& hm = terrain.GetHeightmap();
@@ -349,7 +401,23 @@ namespace GB::Incremental
 						if (taken(p.At.x, p.At.y) || PathInfluence(desc, WorldToPlan(p.At.x, p.At.y)) > 0.3f) continue;
 						p.Height = top - r.Sink * p.Scale;
 					}
-					else p.Height = terrain.GetHeight(at.x, at.y) - r.Sink * p.Scale;
+					else
+					{
+						p.Height = terrain.GetHeight(at.x, at.y) - r.Sink * p.Scale;
+						if (r.Tilt)   // (its foot on the slope, or on the wall of a cliff: it sinks along the way it points)
+						{
+							p.Up = hm.GetNormal(at.x, at.y);
+							p.At -= glm::vec2(p.Up.x, p.Up.z) * (r.Sink * p.Scale);
+							p.Height = terrain.GetHeight(at.x, at.y) - p.Up.y * r.Sink * p.Scale;
+							if (taken(p.At.x, p.At.y) || PathInfluence(desc, WorldToPlan(p.At.x, p.At.y)) > 0.3f) continue;
+						}
+						else if (const auto seat = look.Seats.find(r.Model); seat != look.Seats.end() && r.Where != "cliff")   // (on a wall a rock hangs from its back)
+						{
+							const float gap = SeatGap(seat->second, terrain, p, p.Height);
+							if (gap > seat->second.Most * p.Scale) continue;
+							p.Height -= gap;
+						}
+					}
 					p.Reach = r.Reach;
 					out.push_back(p);
 				}

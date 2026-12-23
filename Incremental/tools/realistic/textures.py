@@ -14,8 +14,8 @@ SURFACES = {
 }
 # the ground's layers (GB::SurfaceLayerKind names): made of one albedo + height map and one normal, roughness and occlusion map
 GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
-    "dry": ("forest_leaves_02", (150, 128, 82)), "grass": ("forest_leaves_02", (122, 116, 66))}
-RELIEF = {"sand": 0.7, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
+    "gravel": ("river_small_rocks", (142, 124, 94)), "dry": ("forest_leaves_02", (150, 128, 82)), "grass": ("forest_leaves_02", (122, 116, 66))}
+RELIEF = {"sand": 0.45, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
 SKY = "kloppenheim_06_puresky"
 SCANS = ["namaqualand_boulder_03", "namaqualand_boulder_05", "namaqualand_boulder_06", "rock_face_02", "namaqualand_cliff_02", "coast_rocks_05"]
 
@@ -55,8 +55,8 @@ def sea_below(hdr):
     line = np.real(np.fft.ifft(np.fft.fft(line, axis=1) * np.fft.fft(np.fft.ifftshift(k / k.sum())), axis=1)).clip(1e-4)
     out = [hdr[:rows[h // 2][0]]]
     for y in range(h // 2, h):
-        t = min((y - h / 2) / (h * 0.12), 1.0)
-        rgb = line * (1 - t) + np.array([[0.05], [0.11], [0.15]]) * t
+        t = min((y - h // 2 + 1) / 2, 1.0)   # (at once: the sea the game draws ends a hair under the horizon, and a pale sky would show as a line there)
+        rgb = line * (1 - t) + np.array([[0.05], [0.085], [0.13]]) * t
         e = np.ceil(np.log2(rgb.max(0)) + 1e-3)
         px = np.vstack([(rgb * np.exp2(8 - e)).clip(0, 255), e + 128]).astype(np.uint8)
         out.append(bytes([2, 2, w >> 8, w & 255]))

@@ -12,6 +12,24 @@
     "uvScale": 0.8,
     "roughness": 1.0
    },
+   "inc_deck": {
+    "color": [1.9, 1.7, 1.38],
+    "maps": "realistic/tex/wood",
+    "uvScale": 0.8,
+    "roughness": 1.0
+   },
+   "inc_post": {
+    "color": [1.7, 1.5, 1.2],
+    "maps": "realistic/tex/bark",
+    "uvScale": 0.8,
+    "roughness": 1.0
+   },
+   "inc_hull": {
+    "color": [1.7, 1.55, 1.3],
+    "maps": "realistic/tex/wood",
+    "uvScale": 0.8,
+    "roughness": 1.0
+   },
    "inc_pine_bark": {
     "color": [
      1,
@@ -617,7 +635,7 @@
       ],
       "material": "real_scan",
       "models": [
-       "realistic/models/rock_face_02.gltf",
+       "realistic/models/coast_rocks_05.gltf",
        "realistic/models/namaqualand_cliff_02.gltf",
        "realistic/models/coast_rocks_05.gltf"
       ]
@@ -674,7 +692,7 @@
       ],
       "material": "real_scan",
       "models": [
-       "realistic/models/rock_face_02_far.gltf",
+       "realistic/models/coast_rocks_05_far.gltf",
        "realistic/models/namaqualand_cliff_02_far.gltf",
        "realistic/models/coast_rocks_05_far.gltf"
       ]
@@ -696,6 +714,25 @@
        "realistic/models/coast_rocks_05_far.gltf",
        "realistic/models/namaqualand_boulder_05_far.gltf",
        "realistic/models/coast_rocks_05_far.gltf"
+      ]
+     }
+    ]
+   },
+   "real_pebbles": {
+    "parts": [
+     {
+      "name": "Piece",
+      "shape": "model",
+      "size": [
+       1,
+       1,
+       1
+      ],
+      "material": "real_scan",
+      "models": [
+       "realistic/models/pebbles_0.gltf",
+       "realistic/models/pebbles_1.gltf",
+       "realistic/models/pebbles_2.gltf"
       ]
      }
     ]
@@ -1080,7 +1117,7 @@
        1,
        1
       ],
-      "material": "inc_shutter",
+      "material": "inc_hull",
       "model": "realistic/models/inc_boat.gltf"
      },
      {

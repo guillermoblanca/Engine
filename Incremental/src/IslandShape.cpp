@@ -351,6 +351,7 @@ namespace GB::Incremental
 		// the walked paths: the engine's path layer (a kind after Forest makes the layers a partition)
 		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
 		SurfaceLayer green{ SurfaceLayerKind::Grass, std::vector<float>(count, 0.0f) };
+		SurfaceLayer bed{ SurfaceLayerKind::Gravel, std::vector<float>(desc.Seabed > 0.0f ? count : 0, 0.0f) };
 		for (uint32_t j = 0; j < n; ++j)
 			for (uint32_t i = 0; i < n; ++i)
 			{
@@ -372,9 +373,16 @@ namespace GB::Incremental
 				const float field = 0.5f + 0.5f * (0.65f * Bumps(p.x, p.y, 7.0f, desc.Seed + 23u) + 0.35f * Bumps(p.x + 3.1f, p.y - 1.7f, 2.9f, desc.Seed + 29u));
 				const float patch = Smooth(1.0f - 1.6f * desc.RockPatches, 1.0f - desc.RockPatches, field);
 				const float r = std::max(Smooth(desc.RockSlope * 0.7f, desc.RockSlope, slope), 0.85f * patch);
-				const float walked = Smooth(0.7f, 0.97f, PathInfluence(desc, p)) * (1.0f - s);
+				float walked = Smooth(0.7f, 0.97f, PathInfluence(desc, p)) * (1.0f - s);
+				if (desc.RaggedCoast) walked *= 1.0f - Smooth(0.05f, 0.14f, 1.0f - ground.GetNormal(w.x, w.y).y);   // (nor trodden earth down the bank of a path)
 				// a partition: sand first, the path out of what is left, then rock, dry grass the rest
 				sand.Weights[c] = s;
+				if (desc.Seabed > 0.0f && above < -0.05f)   // (stones from the foot of the beach down, in patches with the sand between them)
+				{
+					const float stony = 0.5f + 0.5f * (0.6f * Bumps(p.x, p.y, 4.6f, desc.Seed + 61u) + 0.4f * Bumps(p.x, p.y, 1.9f, desc.Seed + 63u));
+					bed.Weights[c] = s * Smooth(-0.05f, -0.4f, above) * Smooth(0.95f - 0.75f * desc.Seabed, 1.15f - 0.75f * desc.Seabed, stony);
+					sand.Weights[c] = s - bed.Weights[c];
+				}
 				path.Weights[c] = walked;
 				rock.Weights[c] = (1.0f - s - walked) * r;
 				// the meadow: straw and green by MeadowGreen
@@ -382,7 +390,9 @@ namespace GB::Incremental
 				green.Weights[c] = meadow * g;
 				dry.Weights[c] = meadow * (1.0f - g);
 			}
-		return { std::move(dry), std::move(green), std::move(sand), std::move(rock), std::move(path) };
+		std::vector<SurfaceLayer> layers{ std::move(dry), std::move(green), std::move(sand), std::move(rock), std::move(path) };
+		if (desc.Seabed > 0.0f) layers.push_back(std::move(bed));
+		return layers;
 	}
 
 	IslandGround BuildIslandGround(const IslandDesc& desc)

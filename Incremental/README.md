@@ -169,7 +169,7 @@ Sin `--look` el juego es el de siempre. `look_real.json` pone el sol bajo, el ci
 error en el registro y el juego sigue con su aspecto. La decoración es para la vista y sus pinos no se talan; solo chocan los
 modelos de `solids` (troncos grandes, muros, mesa, tiestos, postes), que nunca pisan un camino. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
 de una caja del plano, desplazado (la casa, sus muebles y su cama están 17 m al este y 13 m al sur, sobre la playa); `ground.terraces`: terrazas propias,
-`ground.paths`: el nuevo trazado de un camino de la isla, y `ground.cliffs`: paredes de roca puestas a mano (`center`, `half`, `height`), también sobre
+`ground.paths`: el nuevo trazado de un camino de la isla (`points`) y su anchura (`width`), y `ground.cliffs`: paredes de roca puestas a mano (`center`, `half`, `height`), también sobre
 una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con el que se juega.
 
 - **Alturas** (`ground.crags`, `CragAt` en IslandShape.cpp): riscos en bancales, con pared y llano, solo donde no hay caminos, terrazas, arroyo, playas ni
@@ -179,6 +179,10 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Versiones ligeras** (`far`): una roca escaneada se dibuja entera hasta `from` metros y después con su `_far` (9 % de los triángulos), que es
   también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`).
 - **Agua** (`sea`): `windSea` (olas cortas), `lace` (red de espuma en lo somero) y `shoal` por playa (menos: el fondo cae antes y se ve turquesa).
+  El fondo es de cantos (`ground.seabed`, 0..1: la capa `gravel`) con piedras sueltas encima (`real_pebbles`); el oleaje corto tapa el largo y la espuma son hilos a lo largo de la orilla.
+- **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por
+  hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
+  elementos de la isla (la barca). `incremental_look` falla si algo cuelga más de 20 cm.
 
 ## Dónde vive cada dato
 
