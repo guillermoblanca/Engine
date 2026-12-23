@@ -107,7 +107,10 @@ La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galerí
   automático (va de las paradas al volcadero y vende; si el jugador sube, conduce él).
 - **Guardado**: bloque `mine` (compras, vetas, montones y tren); quien guarda dentro vuelve dentro.
 - **Forma**: `MineShape` hace la cueva de los datos (`halls`, `chamber`, `skylight`, `track`): un campo de distancias del que salen la roca que se ve, el suelo que se pisa y los obstáculos. Mover una línea lo mueve todo.
-  `uppers` y `ladders` son andamios que solo se ven. La mina vive en x = 1000 del mundo y es una escena propia (`MineView`); su malla (unos 550 000 triángulos) se hace en otro hilo en 5-8 s.
+  `uppers` y `ladders` son andamios que solo se ven. La mina vive en x = 1000 del mundo y es una escena propia (`MineView`); sus mallas (unos 2 millones de triángulos) se hacen en otro hilo en 6-9 s.
+- **Suelo** (`MineFloor.cpp`): el jugador pisa `Floor`; lo que se ve es `Relief` (a pocos centímetros): tierra con bultos, el balasto de la vía y los hoyos de los charcos. El agua es una lámina
+  horizontal, así que su orilla la hace el relieve. Encima van unas 30 000 piedras hundidas (en tramos de 9 m, para no dibujar los que no se ven), losas, astillas, maleza y mineral caído al pie de las vetas.
+  `Tint` pinta por zonas el color del suelo (mojado, polvo, hollín, arcilla). En `mine.json`: `wet` (charcos a mano), `piles` (pilas de piedra o de mineral) y `outcrops` (salientes de roca, donde pueden ir vetas).
 
 ### La partida guardada (`Incremental/src/Save.*`)
 
@@ -208,8 +211,8 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   `ground.terraces`; no se anda por él (`solids` de `real_mine_rails` la cierra, y `incremental_walk_ragged` lo comprueba): en la boca, `E` lleva al interior (`mine.json`). `lights` son las luces de los
   faroles (`x`, `y` del plano, `height` sobre el mar, `intensity`, `radius`; sin sombra, 32 como mucho en la escena), `ground.trodden` elipses de tierra
   pisada sin hierba, y un `move` con `gone` quita los adornos (`prop`) del juego que las piezas del aspecto sustituyen.
-- **Interior de la mina**: los materiales `mine_*` de `visuals_real.json` (roca, suelo, vetas, cuarzo translúcido) y los adornos `real` de `props` en `mine.json`; la hiedra y la grava usan
-  fotos del paquete que `MineView` carga aparte. Sin `--look`, los mismos nombres están en `visuals_incremental.json` con colores lisos.
+- **Interior de la mina**: los materiales `mine_*` de `visuals_real.json` (roca, suelo, vetas, cuarzo translúcido) y los adornos `real` de `props` en `mine.json`; la hiedra, la maleza y el rizo del agua usan
+  fotos del paquete que `MineView` carga aparte; el suelo es `mineground` (`mine_ground` en `textures.py`: dos fotos mezcladas por su altura) y la roca `rockface`, proyectada desde trece direcciones. Sin `--look`, los mismos nombres están en `visuals_incremental.json` con colores lisos.
 - **Cantera** (piezas en `tools/realistic/quarry.py`): cuatro bancales tallados en la pared este (`real_quarry_benches`) sobre las terrazas `bancal_cantera_0..3`
   de `ground.terraces` (la pieza y las terrazas comparten medidas: `STEP`, `RISE` y `LONG` del script), sillares apilados, conos de grava, el bloque en labra
   con el cantero de latón, carretilla, canal de tablas, cajones y sacos. `ground.trodden` admite `tint` (el color de la tierra de ese parche: aquí, polvo claro).
@@ -281,7 +284,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
 | `Incremental/src/Garden.cpp` | Las reglas del huerto y de la comida (métodos de `Game`): bancales, siembra, crecimiento, cosecha a la carga, el precio con las tinajas, comer y cocinar, los bonos por stat. CPU |
 | `Incremental/src/Mine.cpp` | Las reglas de la mina (métodos de `Game`): vetas, montones, tren, volcadero, mineros, compras. CPU |
-| `Incremental/src/MineData.*`, `MineShape.*` | Los datos de `mine.json` y la forma de la mina: hueco, suelo, vía, obstáculos y mallas. CPU, sin GL; test `incremental_mine` |
+| `Incremental/src/MineData.*`, `MineShape.*`, `MineFloor.cpp`, `MineParts.h` | Los datos de `mine.json` y la forma de la mina: hueco, suelo, vía, obstáculos y mallas. CPU, sin GL; test `incremental_mine` |
 | `Incremental/src/MineView.*` | La escena de la mina: luces de faroles, rayo del lucernario, vagonetas, montones y mineros |
 | `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Save.*` | La partida guardada (bloques por sistema, escritura atómica, `.bad`), el progreso sin jugar y los ajustes (settings.json). CPU; lo comparten el juego y el test `incremental_save` |

@@ -70,12 +70,22 @@ namespace GB::Incremental
 		struct Part { std::string Material; MeshData Mesh; int Vein = -1; bool Barrier = false; bool Shadow = true; };
 		// Every mesh of the mine that never moves, in world metres, by material (visuals.json): the rock, the floor, the timbers, the rails, the
 		// walkways and the veins (their lumps in the wall). The same data and seed give the same meshes.
+		// The floor as it is drawn (MineFloor.cpp): Floor with its lumps, the ballast of the line and the hollows where the water stands.
+		float Relief(glm::vec2 plan) const;
+		// A pool: where the floor falls under `Level` within its reach there is water, so its shore is the ground's own.
+		struct Puddle { glm::vec2 At{ 0.0f }, Along{ 1.0f, 0.0f }; float Long = 0.5f, Wide = 0.3f, Level = 0.0f; };
+		const std::vector<Puddle>& Puddles() const { return m_Puddles; }
+		// What the floor's colour is multiplied by over the whole plan: damp round the pools, dust where feet and wagons go, the clay under the veins.
+		struct FloorTint { int Width = 0, Height = 0; glm::vec4 Rect{ 0.0f }; std::vector<uint8_t> Rgba; };   // Rect: world x, z of its first texel, its size
+		FloorTint Tint(float texel = 0.09f) const;
 		std::vector<Part> Meshes(float cell = 0.25f) const;
 
 	private:
 		void RockMeshes(float cell, std::deque<Part>& out) const;
 		void WoodMeshes(std::deque<Part>& out) const;
-		void WetMeshes(std::deque<Part>& out) const;
+		void FloorMeshes(std::deque<Part>& out) const;   // MineFloor.cpp
+		void MakePuddles();
+		void IvyMeshes(std::deque<Part>& out) const;
 		void VeinMeshes(std::deque<Part>& out) const;
 		float WallAt(glm::vec2 plan) const;   // Rock at a person's height, from the grid
 
@@ -83,6 +93,7 @@ namespace GB::Incremental
 		std::vector<MineLine> m_Halls;
 		MineLine m_Track, m_Branch, m_Deck;
 		float m_BarrierS = 0.0f;
+		std::vector<Puddle> m_Puddles;
 		std::vector<glm::vec3> m_Lamps;
 		std::vector<VeinSpot> m_Veins;
 		std::vector<Frame> m_Frames;

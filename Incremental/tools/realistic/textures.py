@@ -12,7 +12,7 @@ SURFACES = {
     "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
     "plaster": ("painted_plaster_wall", (236, 229, 214)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
     "earth": ("dirt_floor", (124, 90, 62)), "paint": ("weathered_brown_planks", (96, 116, 128), 0.12),
-    "cliff": ("marble_cliff_03", (190, 158, 114)),
+    "cliff": ("marble_cliff_03", (190, 158, 114)), "rockface": ("rock_face_03", (178, 146, 106)),
 }
 # the ground's layers (GB::SurfaceLayerKind names): made of one albedo + height map and one normal, roughness and occlusion map
 GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
@@ -170,6 +170,7 @@ def ore(out, side=512, seed=5):
     teal = np.array([74, 158, 142.0]) + (np.array([134, 196, 172.0]) - np.array([74, 158, 142.0])) * ramp(pale, -0.6, 1.0)
     col = col + (teal - col) * t
     Image.fromarray(np.clip(col * grey[..., None] ** 0.8, 0, 255).astype(np.uint8)).save(out / "ore_albedo.jpg", quality=93)
+    for kind in ("normal", "arm"): Image.open(out / f"stone_{kind}.jpg").resize((side, side), Image.LANCZOS).save(out / f"ore_{kind}.jpg", quality=93)
 
 
 def scan(cache, asset):
@@ -283,7 +284,30 @@ def needles(out, side=1024):
     Image.fromarray(np.dstack([normal[..., 0], 255 - normal[..., 1], rough, dim]), "RGBA").save(out / "ground_litter_surface.png")
 
 
+def mine_ground(cache, out, side=2048):
+    """The mine's floor, 4 m of it: a stony trail over dark mud, laid by their own heights (the stones stand out of the mud, no fade between them)."""
+    def load(asset, times):
+        info, px = files(asset), side // times
+        get_ = lambda ch, mode: np.asarray(channel(cache, info, ch).convert(mode).resize((px, px), Image.LANCZOS)).astype(np.float32)
+        height = np.asarray(channel(cache, info, "Displacement"), np.float32)
+        height = height.mean(2) if height.ndim == 3 else height
+        lo, hi = np.percentile(height, (1, 99))
+        height = np.asarray(Image.fromarray(np.clip((height - lo) / (hi - lo), 0, 1).astype(np.float32)).resize((px, px), Image.LANCZOS))
+        return [np.tile(a, (times, times) + (1,) * (a.ndim - 2))[:side, :side] for a in (get_("Diffuse", "RGB"), get_("nor_gl", "RGB"), get_("arm", "RGB"), height)]
+    stony, mud = load("rocky_trail", 2), load("brown_mud_rocks_01", 4)
+    r = np.random.default_rng(61)
+    patch = 0.62 * waves(r, 2, 3, side) + 0.38 * waves(r, 9, 8, side)
+    patch = (patch - patch.mean()) / patch.std()
+    w = np.clip((stony[3] - 0.5 * mud[3] + 0.20 * patch - 0.10) / 0.09 + 0.5, 0, 1)[..., None]
+    albedo = toward(np.clip(stony[0], 0, 255), (134, 112, 85)) * w + toward(np.clip(mud[0], 0, 255), (96, 75, 54)) * (1 - w)
+    normal, arm = stony[1] * w + mud[1] * (1 - w), stony[2] * w + mud[2] * (1 - w)
+    arm[..., 1:2] *= 0.72 + 0.28 * w   # (the mud is damp: it shines a little)
+    for name, a, q in (("albedo", albedo, 93), ("normal", normal, 95), ("arm", arm, 92)):
+        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(out / f"mineground_{name}.jpg", quality=q)
+
+
 def download(cache, out):
+    mine_ground(cache, out)
     board(out)
     log_end(out)
     needles(out)

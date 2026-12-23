@@ -1,4 +1,5 @@
 #include "MineShape.h"
+#include "MineParts.h"
 #include "GB/Core/Jobs.h"
 #include <algorithm>
 #include <array>
@@ -7,139 +8,7 @@
 
 namespace GB::Incremental
 {
-	namespace
-	{
-		constexpr float kPi = 3.14159265f;
-		constexpr float kCell = 0.25f;   // the wall grid's
-		float Smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
-		float SmoothMin(float a, float b, float k)
-		{
-			const float h = std::clamp(0.5f + 0.5f * (b - a) / k, 0.0f, 1.0f);
-			return b + (a - b) * h - k * h * (1.0f - h);
-		}
-		float Hash(int x, int y, int z, uint32_t seed)
-		{
-			uint32_t h = seed ^ (static_cast<uint32_t>(x) * 0x8DA6B343u) ^ (static_cast<uint32_t>(y) * 0xD8163841u) ^ (static_cast<uint32_t>(z) * 0xCB1AB31Fu);
-			h ^= h >> 13; h *= 0x5BD1E995u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
-			return static_cast<float>(h >> 8) * (1.0f / 8388608.0f) - 1.0f;
-		}
-		// Smooth value noise, -1..1
-		float Noise(const glm::vec3& p, uint32_t seed)
-		{
-			const glm::vec3 f = glm::floor(p), t = p - f, u = t * t * (3.0f - 2.0f * t);
-			const int x = static_cast<int>(f.x), y = static_cast<int>(f.y), z = static_cast<int>(f.z);
-			const auto row = [&](int j, int k) { return glm::mix(Hash(x, y + j, z + k, seed), Hash(x + 1, y + j, z + k, seed), u.x); };
-			return glm::mix(glm::mix(row(0, 0), row(1, 0), u.y), glm::mix(row(0, 1), row(1, 1), u.y), u.z);
-		}
-		// Blocks of broken rock: 0 at a joint, up to 1 at the middle of a block
-		float Blocks(const glm::vec3& p, uint32_t seed)
-		{
-			const glm::vec3 f = glm::floor(p);
-			float a = 9.0f, b = 9.0f;
-			for (int k = -1; k <= 1; ++k) for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i)
-			{
-				const int x = static_cast<int>(f.x) + i, y = static_cast<int>(f.y) + j, z = static_cast<int>(f.z) + k;
-				const glm::vec3 c = glm::vec3(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)) + 0.5f +
-					0.42f * glm::vec3(Hash(x, y, z, seed), Hash(x, y, z, seed + 11u), Hash(x, y, z, seed + 23u));
-				const float d = glm::length(p - c);
-				if (d < a) { b = a; a = d; } else b = std::min(b, d);
-			}
-			return std::min((b - a) * 1.6f, 1.0f);
-		}
-		struct Rng
-		{
-			uint32_t S;
-			float U() { S = S * 1664525u + 1013904223u; uint32_t h = S; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; return static_cast<float>(h >> 8) * (1.0f / 16777216.0f); }
-			float In(float a, float b) { return a + (b - a) * U(); }
-			float N() { return (U() + U() + U() + U() - 2.0f) * 0.9f; }   // about a normal's
-			glm::vec3 Dir() { for (;;) { const glm::vec3 v(In(-1, 1), In(-1, 1), In(-1, 1)); const float l = glm::length(v); if (l > 0.1f && l < 1.0f) return v / l; } }
-		};
-		float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b, float& t)
-		{
-			const glm::vec2 d = b - a;
-			t = std::clamp(glm::dot(p - a, d) / std::max(glm::dot(d, d), 1e-6f), 0.0f, 1.0f);
-			return glm::length(p - a - d * t);
-		}
-
-		// A box centred on the origin, each face mapped in metres (CPU, of its own: the shapes of GB/Visual are a layer above this library)
-		MeshData Box(const glm::vec3& size)
-		{
-			MeshData m;
-			const glm::vec3 h = size * 0.5f;
-			for (int axis = 0; axis < 3; ++axis)
-				for (const float s : { -1.0f, 1.0f })
-				{
-					glm::vec3 n(0.0f), u(0.0f), v(0.0f);
-					n[axis] = s;
-					u[(axis + 1) % 3] = 1.0f;
-					v[(axis + 2) % 3] = s;   // (u x v = n)
-					const uint32_t base = static_cast<uint32_t>(m.Vertices.size());
-					for (const glm::vec2& c : { glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(1, 1), glm::vec2(-1, 1) })
-					{
-						const glm::vec3 p = (n + u * c.x + v * c.y) * h;
-						const glm::vec2 uv = axis == 0 ? glm::vec2(p.z, p.y) : axis == 1 ? glm::vec2(p.x, p.z) : glm::vec2(p.x, p.y);
-						m.Vertices.push_back({ p, n, uv, glm::vec4(1, 0, 0, 1) });
-					}
-					for (const uint32_t i : { 0u, 1u, 2u, 0u, 2u, 3u }) m.Indices.push_back(base + i);
-				}
-			return m;
-		}
-		// A ball's directions and triangles: an octahedron cut twice in four
-		const MeshData& Ball()
-		{
-			static const MeshData ball = []
-			{
-				std::vector<std::array<glm::vec3, 3>> t;
-				for (const float x : { -1.0f, 1.0f }) for (const float y : { -1.0f, 1.0f }) for (const float z : { -1.0f, 1.0f })
-				{
-					const glm::vec3 a(x, 0, 0), b(0, y, 0), c(0, 0, z);
-					if (x * y * z > 0.0f) t.push_back({ a, b, c }); else t.push_back({ a, c, b });
-				}
-				for (int k = 0; k < 2; ++k)
-				{
-					std::vector<std::array<glm::vec3, 3>> next;
-					for (const auto& q : t)
-					{
-						const glm::vec3 ab = glm::normalize(q[0] + q[1]), bc = glm::normalize(q[1] + q[2]), ca = glm::normalize(q[2] + q[0]);
-						next.push_back({ q[0], ab, ca }); next.push_back({ ab, q[1], bc }); next.push_back({ ca, bc, q[2] }); next.push_back({ ab, bc, ca });
-					}
-					t = next;
-				}
-				MeshData m;
-				for (const auto& q : t) for (const glm::vec3& p : q) { m.Indices.push_back(static_cast<uint32_t>(m.Vertices.size())); m.Vertices.push_back({ p, p, glm::vec2(0.0f), glm::vec4(1, 0, 0, 1) }); }
-				return m;
-			}();
-			return ball;
-		}
-
-		using Part = MineShape::Part;
-		// (a deque: the references it gave stay good while it grows)
-		MeshData& Of(std::deque<Part>& out, const std::string& material, int vein = -1, bool barrier = false)
-		{
-			for (Part& p : out) if (p.Material == material && p.Vein == vein && p.Barrier == barrier) return p.Mesh;
-			out.push_back({ material, {}, vein, barrier, true });
-			return out.back().Mesh;
-		}
-		// A box from a to b (its long axis), `wide` along `side` and `high` across; the UVs run along it.
-		void Beam(MeshData& m, const glm::vec3& a, const glm::vec3& b, float wide, float high, const glm::vec3& side, Rng& rng)
-		{
-			const float l = glm::length(b - a);
-			if (l < 1e-3f) return;
-			const glm::vec3 d = (b - a) / l, s = glm::normalize(side - d * glm::dot(side, d)), u = glm::cross(s, d);
-			MeshData box = Box({ wide, l, high });
-			const glm::vec2 shift(rng.U(), rng.U());
-			for (Vertex& v : box.Vertices) v.UV = (std::abs(v.Normal.y) < 0.5f ? glm::vec2(v.UV.y, v.UV.x) : v.UV) + shift;   // the grain along the beam
-			box.ComputeTangents();
-			m.Append(box, glm::mat4(glm::vec4(s, 0), glm::vec4(d, 0), glm::vec4(u, 0), glm::vec4((a + b) * 0.5f, 1)));
-		}
-		// A hewn timber: three boxes let into one another, a little out of true, so its corners are worn.
-		void Timber(MeshData& m, const glm::vec3& a, const glm::vec3& b, float wide, float high, const glm::vec3& side, Rng& rng)
-		{
-			const std::array<glm::vec2, 3> cut{ glm::vec2(1.0f, 0.74f), glm::vec2(0.74f, 1.0f), glm::vec2(0.9f, 0.9f) };
-			for (const glm::vec2& c : cut)
-				Beam(m, a + glm::vec3(rng.In(-0.012f, 0.012f), 0, rng.In(-0.012f, 0.012f)), b + glm::vec3(rng.In(-0.012f, 0.012f), 0, rng.In(-0.012f, 0.012f)), wide * c.x, high * c.y, side, rng);
-		}
-	}
+	using namespace MineParts;
 
 	// ---- the line
 
@@ -277,6 +146,7 @@ namespace GB::Incremental
 			l = glm::vec3(in, l.z);
 		}
 
+		MakePuddles();
 		m_Veins.clear();
 		for (const MineDef::Vein& v : def.Veins)
 		{
@@ -319,6 +189,12 @@ namespace GB::Incremental
 			const float d = (std::sqrt(glm::dot(e, e) + over * over) - 1.0f) * std::min(m_Def->ChamberRadii.x, m_Def->ChamberRadii.y) * (over > 0.6f ? 0.75f : 1.0f);
 			r = SmoothMin(r, d, 1.0f);
 		}
+		for (const MineDef::Outcrop& o : m_Def->Outcrops)   // rock left standing
+		{
+			const glm::vec3 k((q.x - o.At.x) / o.Radii.x, std::max(p.y, 0.0f) / o.Tall, (q.y - o.At.y) / o.Radii.y);
+			const float in = (1.0f - glm::length(k)) * std::min(o.Radii.x, o.Radii.y);
+			r = -SmoothMin(-r, -in, 0.6f);
+		}
 		if (p.y > m_Def->SkyFrom - 3.0f)
 		{
 			const float wide = m_Def->SkyRadius + 0.07f * std::max(p.y - m_Def->SkyFrom, 0.0f);
@@ -337,7 +213,7 @@ namespace GB::Incremental
 		const float block = Blocks(p * glm::vec3(0.72f, 1.15f, 0.72f) + 0.35f * big, s + 5u);
 		const float small = Blocks(p * glm::vec3(1.9f, 2.7f, 1.9f), s + 9u);
 		const float fine = Noise(p * 3.7f, s + 3u);
-		const float in = 0.5f * big + 0.95f * (block - 0.55f) + 0.32f * (small - 0.5f) + 0.1f * fine;
+		const float in = 0.5f * big + 1.1f * (block - 0.55f) + 0.42f * (small - 0.5f) + 0.1f * fine;
 		// the chamber is a great hollow, not a drum: deep bays at its foot, overhangs and buttresses above the walkway
 		float bay = 0.0f;
 		const float room = 1.25f - glm::length((glm::vec2(p.x, p.z) - m_Def->ChamberAt) / m_Def->ChamberRadii);
@@ -476,6 +352,7 @@ namespace GB::Incremental
 		for (const Frame& f : m_Frames)
 			for (const float side : { -1.0f, 1.0f }) post(f.At + glm::vec2(f.Dir.y, -f.Dir.x) * (side * (f.Half + 0.05f)), 0.5f * f.Thick, f.Cap);
 		for (const glm::vec2& p : DeckPosts()) post(p, 0.12f, m_Def->DeckHeight - 0.2f);
+		for (const MineDef::Pile& p : m_Def->Piles) if (p.Size.x > 0.4f || p.Blocks) post(p.At, 0.75f * p.Size.x, p.Size.y);
 		for (const MineDef::Prop& p : m_Def->Props)
 		{
 			if (p.Solid.z <= 0.0f) continue;
@@ -659,7 +536,6 @@ namespace GB::Incremental
 			const glm::vec2 p = Plan({ m_Veins[i].At.x, m_Veins[i].At.z });
 			clay.push_back({ { p.x, m_Veins[i].At.y, p.y }, std::max(d.Veins[i].Size.x, d.Veins[i].Size.y), d.Ores.at(d.Veins[i].Resource).Clay });
 		}
-		std::map<std::string, std::map<std::pair<uint32_t, int>, uint32_t>> used;
 		for (const auto& t : tris)
 		{
 			const glm::vec3 mid = (points[t[0]] + points[t[1]] + points[t[2]]) / 3.0f;
@@ -668,34 +544,54 @@ namespace GB::Incremental
 			g = glm::normalize(g);
 			std::string material = "mine_rock";
 			const float ground = Floor({ mid.x, mid.z });
-			if (mid.y < ground + 0.14f && std::abs(g.y) > 0.55f)
-				material = Noise(mid * 0.55f, d.Seed + 79u) + 0.5f * Noise(mid * 1.9f, d.Seed + 80u) > 0.02f ? "mine_gravel" : "mine_floor";
-			else
-				for (const Clay& c : clay)
-				{
-					const float away = glm::length((mid - c.At) * glm::vec3(1.0f, 1.0f, 1.0f)) / c.Reach;
-					if (away < 1.25f && away + 0.5f * Noise(mid * 1.7f, d.Seed + 77u) < 0.92f) { material = c.Material; break; }
-				}
+			if (mid.y < ground + 0.14f && std::abs(g.y) > 0.55f) continue;   // (the floor has a finer mesh of its own: FloorMeshes)
 			if (material == "mine_rock" && mid.y > 4.6f + 1.3f * Noise(mid * 0.5f, d.Seed + 78u)) material = "mine_rock_high";   // (bigger grain far overhead: it does not repeat)
-			// (the side from the rounded normals: fewer seams than each facet's own)
 			glm::vec3 round(0.0f);
 			for (const uint32_t i : t) round += normal[i] / std::max(glm::length(normal[i]), 1e-9f);
-			const glm::vec3 a = glm::abs(round);
-			const bool floor = material == "mine_floor" || material == "mine_gravel";
-			const int axis = floor || (a.y > a.x && a.y > a.z) ? 1 : a.x > a.z ? 0 : 2;
-			MeshData& m = Of(out, material);
-			auto& seen = used[material];
-			for (const uint32_t i : { t[0], t[2], t[1] })
+			round = glm::normalize(round + 1.2f * g + glm::vec3(1e-6f));
+			// mapped from the nearest of thirteen directions (the axes and what lies between them): from three alone the picture runs on the slopes
+			glm::ivec3 from(0, 1, 0);
+			float best = -1.0f;
+			for (int z = -1; z <= 1; ++z) for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x)
 			{
-				const auto [it, fresh] = seen.try_emplace({ i, axis }, static_cast<uint32_t>(m.Vertices.size()));
-				if (fresh)
+				if (x == 0 && y == 0 && z == 0) continue;
+				const float c = glm::dot(round, glm::normalize(glm::vec3(x, y, z)));
+				if (c > best) { best = c; from = { x, y, z }; }
+			}
+			const glm::vec3 out3 = glm::normalize(glm::vec3(from)), u = glm::normalize(std::abs(from.x) + std::abs(from.z) > 0 ? glm::vec3(out3.z, 0.0f, -out3.x) : glm::vec3(1, 0, 0)), v = glm::cross(out3, u);
+			const glm::vec2 shift = glm::vec2(from.x * 0.37f + from.y * 0.61f, from.z * 0.43f + from.y * 0.29f);
+			// round a vein the clay is cut finer than the rock's facets: its edge is ragged, not a saw
+			std::vector<std::array<glm::vec3, 6>> pieces{ { points[t[0]], points[t[1]], points[t[2]], normal[t[0]], normal[t[1]], normal[t[2]] } };
+			const Clay* near = nullptr;
+			for (const Clay& c : clay) if (glm::length(mid - c.At) < 1.45f * c.Reach) near = &c;
+			for (int cut = 0; near && cut < 2; ++cut)
+			{
+				std::vector<std::array<glm::vec3, 6>> next;
+				for (const auto& q : pieces)
 				{
-					const glm::vec3& p = points[i];
-					const glm::vec3 nn = glm::length(normal[i]) > 1e-9f ? glm::normalize(normal[i]) : g;
-					const glm::vec2 uv = axis == 1 ? glm::vec2(p.x, p.z) : axis == 0 ? glm::vec2(p.z, -p.y) : glm::vec2(p.x, -p.y);
-					m.Vertices.push_back({ World({ p.x, p.z }, p.y), glm::vec3(nn.x, nn.y, -nn.z), uv, glm::vec4(1, 0, 0, 1) });
+					const glm::vec3 ab = 0.5f * (q[0] + q[1]), bc = 0.5f * (q[1] + q[2]), ca = 0.5f * (q[2] + q[0]), nab = q[3] + q[4], nbc = q[4] + q[5], nca = q[5] + q[3];
+					next.push_back({ q[0], ab, ca, q[3], nab, nca }); next.push_back({ ab, q[1], bc, nab, q[4], nbc }); next.push_back({ ca, bc, q[2], nca, nbc, q[5] }); next.push_back({ ab, bc, ca, nab, nbc, nca });
 				}
-				m.Indices.push_back(it->second);
+				pieces = std::move(next);
+			}
+			for (const auto& q : pieces)
+			{
+				std::string of = material;
+				if (near)
+				{
+					const glm::vec3 c = (q[0] + q[1] + q[2]) / 3.0f;
+					const float away = glm::length(c - near->At) / near->Reach;
+					if (away + 0.45f * Noise(c * 1.7f, d.Seed + 77u) + 0.28f * Noise(c * 5.5f, d.Seed + 76u) < 0.86f) of = near->Material;
+				}
+				MeshData& m = Of(out, of);
+				for (const int k : { 0, 2, 1 })
+				{
+					const glm::vec3& p = q[static_cast<size_t>(k)];
+					const glm::vec3& r = q[static_cast<size_t>(k) + 3];
+					const glm::vec3 nn = glm::normalize((glm::length(r) > 1e-9f ? glm::normalize(r) : g) * 0.45f + g * 0.55f);
+					m.Indices.push_back(static_cast<uint32_t>(m.Vertices.size()));
+					m.Vertices.push_back({ World({ p.x, p.z }, p.y), glm::vec3(nn.x, nn.y, -nn.z), glm::vec2(glm::dot(p, u), -glm::dot(p, v)) + shift, glm::vec4(1, 0, 0, 1) });
+				}
 			}
 		}
 		for (Part& p : out) if (p.Mesh.Vertices.size() > 0) p.Mesh.ComputeTangents();
@@ -938,58 +834,13 @@ namespace GB::Incremental
 				fallen.Append(MineLump(1200u + static_cast<unsigned>(k), size), t);
 			}
 		}
-		// broken rock at the foot of the walls
-		{
-			MeshData& stone = Of(out, "mine_rubble");
-			for (int k = 0, put = 0; k < 30000 && put < 1700; ++k)
-			{
-				const glm::vec2 q(rng.In(m_Min.x, m_Max.x), rng.In(m_Min.y, m_Max.y));
-				const float b = Bore({ q.x, 0.3f, q.y });
-				if (b > 0.1f || rng.U() > Smooth(-2.4f, -0.2f, b) * 0.9f + 0.1f) continue;
-				float away = 9.0f, side = 9.0f;
-				m_Track.Nearest(q, &away);
-				m_Branch.Nearest(q, &side);
-				const float size = b > -0.7f ? rng.In(0.08f, 0.34f) : rng.In(0.018f, 0.075f);
-				if (std::min(away, side) < 0.75f + size) continue;
-				glm::mat4 t(1.0f);
-				t[3] = glm::vec4(World(q, Floor(q) + 0.25f * size), 1.0f);
-				stone.Append(MineLump(3000u + static_cast<unsigned>(k), size), t);
-				++put;
-			}
-		}
 	}
 
-	// Water that drips from the roof: puddles between the rails and in the low places; and ivy, let down from the skylight and in at the mouth.
-	void MineShape::WetMeshes(std::deque<Part>& out) const
+	// Ivy, let down from the skylight and in at the mouth.
+	void MineShape::IvyMeshes(std::deque<Part>& out) const
 	{
 		const MineDef& d = *m_Def;
 		Rng rng{ d.Seed * 53u + 9u };
-		MeshData& water = Of(out, "mine_puddle");
-		for (int k = 0, put = 0; k < 4000 && put < 90; ++k)
-		{
-			const bool rails = put % 5 < 3;
-			const float s = rng.In(0.5f, m_Track.Length());
-			glm::vec2 c = m_Track.At(s) + glm::vec2(rng.In(-1.0f, 1.0f), rng.In(-1.0f, 1.0f)) * (rails ? 0.9f : 7.0f);
-			const float r = rails ? rng.In(0.18f, 0.5f) : rng.In(0.25f, 0.9f);
-			if (Bore({ c.x, 0.3f, c.y }) > -r - 0.5f) continue;
-			float level = 1e9f;
-			for (int i = 0; i < 8; ++i) level = std::min(level, Floor(c + 0.6f * r * glm::vec2(std::cos(0.7854f * static_cast<float>(i)), std::sin(0.7854f * static_cast<float>(i)))));
-			level = std::max(level, Floor(c)) + 0.012f;
-			const uint32_t base = static_cast<uint32_t>(water.Vertices.size());
-			const float turn = rng.In(0.0f, 6.28f), wide = rng.In(0.6f, 1.0f);
-			water.Vertices.push_back({ World(c, level), { 0, 1, 0 }, c, glm::vec4(1, 0, 0, 1) });
-			for (int i = 0; i < 28; ++i)
-			{
-				const float a = 2.0f * kPi * static_cast<float>(i) / 28.0f;
-				const glm::vec2 u(std::cos(a), std::sin(a) * wide);
-				const float w = r * (1.0f + 0.38f * Noise(glm::vec3(u * 1.7f, static_cast<float>(k)), d.Seed + 61u));
-				const glm::vec2 q = c + w * glm::vec2(u.x * std::cos(turn) - u.y * std::sin(turn), u.x * std::sin(turn) + u.y * std::cos(turn));
-				water.Vertices.push_back({ World(q, level), { 0, 1, 0 }, q, glm::vec4(1, 0, 0, 1) });
-				const uint32_t i0 = base + 1 + static_cast<uint32_t>(i), i1 = base + 1 + static_cast<uint32_t>((i + 1) % 28);
-				for (const uint32_t v : { base, i0, i1 }) water.Indices.push_back(v);
-			}
-			++put;
-		}
 		MeshData& ivy = Of(out, "mine_ivy");
 		const auto strand = [&](const glm::vec3& at, const glm::vec3& outw, float length)   // plan axes
 		{
@@ -1024,7 +875,6 @@ namespace GB::Incremental
 			const glm::vec3 dir(std::sin(a) , std::cos(a), 0.0f);
 			if (Cast(from, dir, 7.0f, hit)) strand(hit, -dir, rng.In(0.3f, 1.5f));
 		}
-		water.ComputeTangents();
 		ivy.ComputeTangents();
 	}
 
@@ -1038,7 +888,7 @@ namespace GB::Incremental
 			MeshData& m = Of(out, ore.Material, static_cast<int>(i));
 			const float a = v.Face * kPi / 180.0f;
 			const glm::vec3 dir(std::sin(a), 0.0f, std::cos(a)), side(std::cos(a), 0.0f, -std::sin(a)), from(v.At.x, v.Height, v.At.y);
-			const int count = v.Crystals ? 90 : 400;
+			const int count = v.Crystals ? 90 : 600;
 			const std::array<float, 3> slant{ rng.In(-0.35f, 0.35f), rng.In(0.35f, 0.8f), rng.In(-0.8f, -0.35f) };
 			for (int k = 0; k < count; ++k)
 			{
@@ -1062,7 +912,7 @@ namespace GB::Incremental
 				}
 				else
 				{
-					const float size = rng.In(0.05f, 0.13f) + 0.3f * centre * rng.U() * rng.U();
+					const float size = rng.In(0.03f, 0.10f) + 0.34f * centre * rng.U() * rng.U();
 					glm::mat4 at(1.0f);
 					at[3] = glm::vec4(w + o * (0.12f * size), 1.0f);
 					(k % 7 == 3 && !ore.With.empty() ? Of(out, ore.With, static_cast<int>(i)) : m).Append(MineLump(static_cast<unsigned>(k) + 500u * static_cast<unsigned>(i + 1), size), at);
@@ -1077,7 +927,8 @@ namespace GB::Incremental
 		if (!m_Def) return {};
 		RockMeshes(cell, out);
 		WoodMeshes(out);
-		WetMeshes(out);
+		FloorMeshes(out);
+		IvyMeshes(out);
 		VeinMeshes(out);
 		std::vector<Part> made;
 		for (Part& p : out) if (!p.Mesh.Empty()) made.push_back(std::move(p));

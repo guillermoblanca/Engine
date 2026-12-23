@@ -64,7 +64,7 @@ namespace GB::Incremental
 			BarrierAt = V2(j.at("barrier").at("at"));
 			BarrierFace = j.at("barrier").value("face", 0.0f);
 			for (const auto& [id, o] : j.at("ores").items())
-				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", "") };
+				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", ""), o.value("loose", "") };
 			for (const Json& k : j.at("works")) Works.push_back({ k.value("id", ""), k.value("after", ""), k.value("cost", 0.0), k.value("growth", 1.0), k.value("levels", 1) });
 			for (const Json& v : j.at("veins"))
 			{
@@ -113,6 +113,10 @@ namespace GB::Incremental
 			for (const Json& p : j.value("props", Json::array()))
 				Props.push_back({ p.value("model", ""), p.value("real", ""), V2(p.at("at")), p.value("h", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f),
 					p.contains("solid") ? V3(p.at("solid")) : glm::vec3(0.0f) });
+			for (const Json& p : j.value("outcrops", Json::array())) Outcrops.push_back({ V2(p.at("at")), V2(p.at("radii")), p.value("tall", 4.0f) });
+			for (const Json& p : j.value("piles", Json::array()))
+				Piles.push_back({ V2(p.at("at")), p.value("yaw", 0.0f), V2(p.at("size")), p.value("blocks", false), p.at("materials").get<std::vector<std::string>>(), p.value("lump", 0.12f) });
+			for (const Json& p : j.value("wet", Json::array())) Wet.push_back({ p.at(0).get<float>(), p.at(1).get<float>(), p.at(2).get<float>(), p.at(3).get<float>() });
 			if (Track.size() < 3 || Deck.size() < 2 || Halls.empty() || Stops.empty() || MinerSeconds <= 0.0f) return "mine.json: it needs halls, a track, a deck and stops";
 		}
 		catch (const std::exception& e)

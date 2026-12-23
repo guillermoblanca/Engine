@@ -5414,7 +5414,7 @@ private:
 		glm::vec2 at = m_Content.Mine.Inside;
 		float yaw = 0.0f, pitch = -4.0f, height = 0.0f;
 		g.Mine.Train.Load = { { "ore", 34 }, { "iron_ore", 12 } };
-		if (state == "mine") g.Mine.Train.S = 6.4f;
+		if (state == "mine") g.Mine.Train.S = 4.8f;
 		if (state != "mine" && state != "mine_gate")
 		{
 			g.Mine.Works = { { "shoring", 1 }, { "miner", state == "mine_auto" ? 8 : 5 }, { "drill", 2 }, { "wagon", state == "mine_ride" ? 0 : 2 }, { "haul", state == "mine_auto" ? 1 : 0 } };

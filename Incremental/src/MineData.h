@@ -20,10 +20,12 @@ namespace GB::Incremental
 			int Stop = 0;                      // the wagon stop its miner's ore waits at
 			bool Deck = false, Crystals = false;
 		};
-		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With; };   // With: the lumps of another mineral among its own (only seen)
+		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With, Loose; };   // With: the lumps of another mineral among its own (only seen)
 		struct Work { std::string Id, After; double Cost = 0.0, Growth = 1.0; int Levels = 1; };
 		struct Stop { std::string Id; float S = 0.0f; glm::vec2 At{ 0.0f }; int Capacity = 200; };
 		struct Prop { std::string Model, Real; glm::vec2 At{ 0.0f }; float Height = 0.0f, Yaw = 0.0f, Scale = 1.0f; glm::vec3 Solid{ 0.0f }; };
+		struct Outcrop { glm::vec2 At{ 0.0f }, Radii{ 2.0f }; float Tall = 4.0f; };   // a mass of rock left standing in a hall
+		std::vector<Outcrop> Outcrops;
 		struct Stair { glm::vec2 From{ 0.0f }, To{ 0.0f }; float Width = 1.5f; };
 		struct Upper { float Height = 7.0f, Width = 1.6f; std::vector<glm::vec2> Line; };
 		struct Ladder { glm::vec2 At{ 0.0f }; float From = 0.0f, To = 4.0f, Yaw = 0.0f; };
@@ -66,6 +68,9 @@ namespace GB::Incremental
 		float LampIntensity = 30.0f, LampRadius = 12.0f;
 		std::vector<glm::vec3> Lamps;          // plan x, y and the height
 		std::vector<Prop> Props;
+		struct Pile { glm::vec2 At{ 0.0f }; float Yaw = 0.0f; glm::vec2 Size{ 0.5f }; bool Blocks = false; std::vector<std::string> Materials; float Lump = 0.12f; };   // Size: its radius and its height
+		std::vector<Pile> Piles;
+		std::vector<glm::vec4> Wet;            // pools put by hand: plan x, y, half their length and width (along the line)
 
 		bool Empty() const { return Halls.empty(); }
 		const Work* FindWork(const std::string& id) const { for (const Work& w : Works) if (w.Id == id) return &w; return nullptr; }

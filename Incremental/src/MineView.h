@@ -30,8 +30,10 @@ namespace GB::Incremental
 		struct Piece { std::unique_ptr<GB::Mesh> MeshPtr; GB::Material Mat; glm::vec3 Center{ 0.0f }; float Radius = 0.0f; int Vein = -1; bool Barrier = false, Shadow = true; };
 		const MineShape* m_Shape = nullptr;
 		bool m_Real = false;
-		std::future<std::vector<MineShape::Part>> m_Making;
+		struct Made { std::vector<MineShape::Part> Parts; MineShape::FloorTint Tint; };
+		std::future<Made> m_Making;
 		std::vector<std::unique_ptr<GB::Texture2D>> m_Pictures;
+		std::unique_ptr<GB::Texture2D> m_Tint;   // the floor's (MineShape::Tint)
 		std::vector<Piece> m_Pieces;
 		std::vector<std::unique_ptr<GB::Mesh>> m_Heaps;
 		std::map<std::string, GB::Material> m_OreMaterials;

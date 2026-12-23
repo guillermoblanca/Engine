@@ -11,15 +11,20 @@ namespace GB::Incremental
 		if (m_Shape) return;
 		m_Shape = &shape;
 		m_Real = real;
-		m_Making = std::async(std::launch::async, [&shape] { return shape.Meshes(0.25f); });
+		m_Making = std::async(std::launch::async, [&shape] { return Made{ shape.Meshes(0.25f), shape.Tint() }; });
 	}
 
 	void MineView::Upload(GB::VisualCache& visuals)
 	{
 		const MineDef& d = m_Shape->Def();
-		for (const MineShape::Part& p : m_Making.get())
+		const Made made = m_Making.get();
 		{
-			if (p.Material == "mine_ivy" && !m_Real) continue;   // (cards: only with their picture)
+			const MineShape::FloorTint& t = made.Tint;
+			m_Tint = std::make_unique<GB::Texture2D>(GB::Image{ static_cast<uint32_t>(t.Width), static_cast<uint32_t>(t.Height), t.Rgba }, GB::TextureEncoding::Linear);
+		}
+		for (const MineShape::Part& p : made.Parts)
+		{
+			if ((p.Material == "mine_ivy" || p.Material == "mine_weed") && !m_Real) continue;   // (cards: only with their picture)
 			Piece piece;
 			glm::vec3 lo(1e9f), hi(-1e9f);
 			for (const GB::Vertex& v : p.Mesh.Vertices) { lo = glm::min(lo, v.Position); hi = glm::max(hi, v.Position); }
@@ -28,16 +33,31 @@ namespace GB::Incremental
 			piece.MeshPtr = std::make_unique<GB::Mesh>(p.Mesh.Vertices, p.Mesh.Indices);
 			piece.Mat = visuals.MaterialFor(p.Material);
 			if (p.Material == "mine_puddle") piece.Mat.AO = 0.35f;   // (it would mirror a sky that is not there)
-			if (m_Real && (p.Material == "mine_ivy" || p.Material == "mine_gravel" || p.Material == "mine_floor" || p.Material == "mine_puddle"))
+			if (m_Real && p.Material == "mine_puddle")
+			{
+				// (a slow ripple, from the relief of the rock's picture: it draws the lanterns' light out over the water)
+				const GB::Image ripple = GB::Image::Load(std::string(GB_ASSET_DIR) + "/realistic/tex/rockface_normal.jpg", false);
+				if (ripple.IsValid())
+				{
+					m_Pictures.push_back(std::make_unique<GB::Texture2D>(ripple, GB::TextureEncoding::Linear));
+					piece.Mat.NormalMap = m_Pictures.back().get();
+					piece.Mat.NormalStrength = 0.22f;
+					piece.Mat.UVScale = 0.45f;
+				}
+			}
+			if (p.Material == "mine_floor")
+			{
+				piece.Mat.MacroMap = m_Tint.get();
+				piece.Mat.MacroRect = made.Tint.Rect;
+			}
+			if (m_Real && (p.Material == "mine_ivy" || p.Material == "mine_weed"))
 			{
 				// (pictures of the pack that are not a set of maps)
-				const GB::Image picture = GB::Image::Load(std::string(GB_ASSET_DIR) + (p.Material == "mine_ivy" ? "/realistic/tex/card_ivy.png" : "/realistic/tex/ground_gravel_albedo.png"), false);
-				if (picture.IsValid())
-				{
-					m_Pictures.push_back(std::make_unique<GB::Texture2D>(picture, GB::TextureEncoding::SRGB));
-					piece.Mat.AlbedoMap = m_Pictures.back().get();
-				}
-				else if (p.Material == "mine_ivy") continue;
+				const GB::Image picture = GB::Image::Load(std::string(GB_ASSET_DIR) + (p.Material == "mine_ivy" ? "/realistic/tex/card_ivy.png" : "/realistic/tex/card_grass.png"), true);
+				if (!picture.IsValid()) continue;
+				m_Pictures.push_back(std::make_unique<GB::Texture2D>(picture, GB::TextureEncoding::SRGB));
+				piece.Mat.AlbedoMap = m_Pictures.back().get();
+				piece.Mat.FoliageNormals = true;
 			}
 			piece.Vein = p.Vein;
 			piece.Barrier = p.Barrier;
@@ -49,7 +69,7 @@ namespace GB::Incremental
 			const MeshData heap = MineHeap(k + 1, { 0.36f, 0.56f }, 0.3f, 26, 0.115f);
 			m_Heaps.push_back(std::make_unique<GB::Mesh>(heap.Vertices, heap.Indices));
 		}
-		for (const auto& [id, ore] : d.Ores) m_OreMaterials[id] = visuals.MaterialFor(ore.Material);
+		for (const auto& [id, ore] : d.Ores) m_OreMaterials[id] = visuals.MaterialFor(ore.Loose.empty() ? ore.Material : ore.Loose);
 
 		// the light: hardly any from the sky (a cold blue in the depth), the sun only by the skylight, the lanterns
 		GB::Environment& env = m_Scene.Env;
@@ -181,8 +201,8 @@ namespace GB::Incremental
 			visuals.AddModel(lamp, 1.0f, 0, glm::rotate(glm::translate(glm::mat4(1.0f), at), ph, glm::vec3(0, 1, 0)), m_Scene);
 		}
 		m_Scene.PointLights.push_back({ m_Shape->World({ 0.0f, -4.2f }, 1.6f), { 0.75f, 0.88f, 1.0f }, 26.0f, 9.0f });
-		m_Scene.PointLights.push_back({ m_Shape->World(d.SkyAt, d.SkyFrom + 3.0f), { 0.62f, 0.78f, 1.0f }, 200.0f, 26.0f });
-		m_Scene.PointLights.push_back({ m_Shape->World(d.SkyAt, 0.0f) + m_BeamDir * 2.0f + glm::vec3(0.0f, 4.0f, 0.0f), { 1.0f, 0.85f, 0.6f }, 45.0f, 17.0f });
+		m_Scene.PointLights.push_back({ m_Shape->World(d.SkyAt, d.SkyFrom + 3.0f), { 0.80f, 0.88f, 1.0f }, 170.0f, 26.0f });
+		m_Scene.PointLights.push_back({ m_Shape->World(d.SkyAt, 0.0f) + m_BeamDir * 2.0f + glm::vec3(0.0f, 4.5f, 0.0f), { 1.0f, 0.80f, 0.50f }, 150.0f, 24.0f });
 		for (const glm::vec3& c : d.Cold) m_Scene.PointLights.push_back({ m_Shape->World({ c.x, c.y }, c.z), d.ColdColor, d.ColdIntensity, d.ColdRadius });
 		const auto plate = [&](const glm::vec3& at, const glm::vec3& size, float turn)
 		{
