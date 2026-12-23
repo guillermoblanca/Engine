@@ -30,6 +30,8 @@ class Mesh:
             return images.index(uri)
 
         def accessor(a, kind, component, target, bounds=False):
+            a = np.ascontiguousarray(a, np.uint32 if component == 5125 else np.float32)   # (a part turned by hand may come back in doubles: the file says floats)
+            if not np.isfinite(a).all(): raise ValueError(f"{path.name}: a vertex that is not a number")
             views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": a.nbytes, "target": target})
             blob.extend(a.tobytes())
             acc = {"bufferView": len(views) - 1, "componentType": component, "count": len(a), "type": kind}

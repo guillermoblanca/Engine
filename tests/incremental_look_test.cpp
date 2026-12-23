@@ -1,6 +1,7 @@
 // The game's other looks (Incremental/src/Look.*): look_real.json reads and names only what exists, its decor is the same twice and stands
 // where its rule says, off the footprints and the paths, a broken file is refused whole, its crags and its coast leave the paths and the
-// ground under every element as they were, and a material's maps survive a save. CPU only, without the pack.
+// ground under every element as they were, and a material's maps survive a save. CPU only; the pack (not versioned) is looked at only where it
+// is: no vertex of its models lies out of the bounds its file states.
 #include "IncrementalData.h"
 #include "IslandGrass.h"
 #include "IslandShape.h"
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <nlohmann/json.hpp>
 
 using namespace GB::Incremental;
 
@@ -21,6 +23,25 @@ namespace
 	void Check(bool ok, const char* what)
 	{
 		if (!ok) { ++s_Failures; std::printf("FAIL: %s\n", what); }
+	}
+
+	// The vertices of a .gltf of the pack against the bounds it states (a wheel saved in doubles read as floats once blacked out the island).
+	bool InItsBounds(const std::filesystem::path& file)
+	{
+		std::ifstream in(file), bin(std::filesystem::path(file).replace_extension(".bin"), std::ios::binary);
+		const nlohmann::json doc = nlohmann::json::parse(in, nullptr, false);
+		if (doc.is_discarded()) return false;
+		for (const auto& part : doc["meshes"][0]["primitives"])
+		{
+			const auto& a = doc["accessors"][part["attributes"]["POSITION"].get<size_t>()];
+			std::vector<glm::vec3> p(a["count"].get<size_t>());
+			bin.seekg(doc["bufferViews"][a["bufferView"].get<size_t>()].value("byteOffset", 0));
+			if (!bin.read(reinterpret_cast<char*>(p.data()), static_cast<std::streamsize>(p.size() * sizeof(glm::vec3)))) return false;
+			for (const glm::vec3& v : p)
+				for (int k = 0; k < 3; ++k)
+					if (!(v[k] >= a["min"][k].get<float>() - 0.001f && v[k] <= a["max"][k].get<float>() + 0.001f)) return false;
+		}
+		return true;
 	}
 }
 
@@ -51,6 +72,12 @@ int GBTest_incremental_look(int, char**)
 	Check(visuals.Materials.count("inc_wood") && visuals.Materials["inc_wood"].Maps == "realistic/tex/wood", "a material's maps are read");
 	GB::VisualLibrary again;
 	Check(GB::LoadVisuals(GB::VisualsToJson(visuals), again).empty() && again.Materials["inc_wood"].Maps == "realistic/tex/wood", "and saved");
+
+	int read = 0;
+	if (const auto models = std::filesystem::path(dir) / "../.." / look.Pack / "models"; std::filesystem::exists(models))
+		for (const auto& f : std::filesystem::directory_iterator(models))
+			if (f.path().extension() == ".gltf" && ++read && !InItsBounds(f.path())) { std::printf("  %s\n", f.path().filename().string().c_str()); Check(false, "a model's vertices lie in the bounds it states"); }
+	std::printf("pack: %d models%s\n", read, read ? "" : " (not built here)");
 
 	// the look's ground: the sea's edge moves and crags rise, and nothing in use does
 	const IslandGround plain = BuildIslandGround(content.Island);

@@ -842,7 +842,30 @@
    "real_oranges": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/oranges_fallen.gltf"}]},
    "real_bridge": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bridge.gltf"}]},
    "real_reeds": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_flowers", "model": "realistic/models/reeds.gltf"}]},
-   "real_ferns": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/ferns.gltf"}]}
- }
+   "real_ferns": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/ferns.gltf"}]},
+   "inc_flume_mouth": {"parts": [{"name": "Mouth", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_mouth.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_mouth_water.gltf"}]},
+   "inc_flume_run": {"parts": [{"name": "Run", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_run.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/flume_run_water.gltf"}]},
+   "inc_trestle": {"parts": [{"name": "Trestle", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/trestle.gltf"}]},
+   "inc_bot_post": {"parts": [{"name": "Post", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_post.gltf"}, {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_post_brass.gltf"}, {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_post_copper.gltf"}, {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_post_glass.gltf"}]},
+   "inc_pass_step": {"parts": [{"name": "Step", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/pass_step.gltf"}]},
+   "real_holm_oak": {"parts": [{"name": "Wood", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/holm_oak_0.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_leaves", "model": "realistic/models/holm_oak_0_leaves.gltf"}]},
+   "real_holm_oak_small": {"parts": [{"name": "Wood", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/holm_oak_1.gltf"}, {"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_leaves", "model": "realistic/models/holm_oak_1_leaves.gltf"}]},
+   "real_fallen_pine": {"parts": [{"name": "Trunk", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/fallen_0.gltf"}, {"name": "Ferns", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/fallen_0_leaves.gltf"}]},
+   "real_fallen_old": {"parts": [{"name": "Trunk", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/fallen_1.gltf"}, {"name": "Ferns", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/fallen_1_leaves.gltf"}]},
+   "real_snag": {"parts": [{"name": "Trunk", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/snag.gltf"}, {"name": "Ferns", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/snag_leaves.gltf"}]},
+   "real_moss_rock": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/moss_rock_0.gltf", "realistic/models/moss_rock_1.gltf"]}]},
+   "real_mushrooms": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/mushrooms_0.gltf", "realistic/models/mushrooms_1.gltf"]}]},
+   "real_windfall": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "models": ["realistic/models/windfall_0.gltf", "realistic/models/windfall_1.gltf"]}]},
+   "real_wood_fern": {"parts": [{"name": "Leaves", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/wood_fern.gltf"}]},
+   "real_great_saw": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/great_saw.gltf"}]},
+   "real_timber_cart": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/timber_cart.gltf"}]},
+   "real_log_deck": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/log_deck.gltf"}]},
+   "real_log_shelter": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/log_shelter.gltf"}]},
+   "real_cordwood": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/cordwood.gltf"}]},
+   "real_charcoal": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/charcoal.gltf"}]},
+   "real_log_bench": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/log_bench.gltf"}]},
+   "real_camp_fire": {"parts": [{"name": "Fire", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/camp_fire.gltf"}, {"name": "Ember", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/camp_fire_ember.gltf"}]},
+   "real_spring": {"parts": [{"name": "Stone", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/spring.gltf"}, {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/spring_water.gltf"}, {"name": "Ferns", "shape": "model", "size": [1, 1, 1], "material": "real_bush", "model": "realistic/models/spring_leaves.gltf"}]}
+  }
  }
 }

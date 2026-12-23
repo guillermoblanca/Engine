@@ -135,7 +135,9 @@
   que se compran), `spin` en `decor` (noria) y `keep` en una terraza (el talud de los caminos no sube). La vega, el arroyo y la
   cascada (`tools/realistic/vega.py`): `ground.stream` (puntos x, y, nivel, medio ancho; una bajada de medio metro o más y de más de uno en dos es una cascada) pone
   agua de verdad en el cauce con el río del motor (`StreamRiver`, `StreamSide`; el agua cae en hilos con `WaterParams::Strands`), sitios `stream`, `bank` y `pool`
-  en `scatter`; nada de tierra seca crece dentro. El camino de la vega sigue siendo tierra: el puente son dos caras de piedra a sus lados. Falta: medir FPS
+  en `scatter`; nada de tierra seca crece dentro. El camino de la vega sigue siendo tierra: el puente son dos caras de piedra a sus lados. El bosque grande
+  (`tools/realistic/bosque.py`): `mossed` pone musgo sobre cualquier malla y `skin` orienta una lámina sola (`mine.sheet` se descarta de espaldas si la rejilla va al revés);
+  los árboles de adorno dentro del bosque son encinas o secos, para que todo pino en pie se pueda talar. Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).
 
 ## Pendiente

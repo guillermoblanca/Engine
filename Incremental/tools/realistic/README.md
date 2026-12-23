@@ -21,6 +21,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `scans.py` | Rocas escaneadas de Poly Haven (CC0), reducidas con `bpy` |
 | `gltfio.py` | Leer y escribir glTF |
 | `vega.py` | La vega y el arroyo: bancales y sus tres hortalizas en tres fases, berzas, viñas, naranjos, alberca, acequia, caseta, espantapájaros, colmenas, cosecha, barrera, puente de piedra, juncos y helechos; la sierra de agua, su rueda y el canal de troncos |
+| `bosque.py` | El bosque grande: encina vieja, pinos caídos (con su cepellón de raíces, y otro hueco y partido), pino seco, piedras con musgo, setas, ramas caídas y helechos; el campamento de leñadores (sierra a dos manos en su corte, carro de rodales, cargadero de troncos, toldo, lumbre, leña cortada, carbonera, banco), el manantial, la boca y el canal del agua de los troncos, el cargador pequeño y los peldaños del paso. `mossed` pone el musgo sobre cualquier pieza: la misma piel, hacia fuera donde lo hay y hacia dentro donde no; `skin` orienta sola una lámina |
 
 - Todo lo de fuera es CC0 (polyhaven.com/license): se puede usar y repartir sin atribución.
 - Las descargas quedan en `assets/realistic/.cache`; se puede borrar.

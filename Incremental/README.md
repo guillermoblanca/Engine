@@ -245,6 +245,10 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Vega** (piezas en `tools/realistic/vega.py`): los bancales del juego (`inc_garden_bed`, `inc_crop_*`) con borde de piedra y plantas de verdad, alberca al pie del cortado con su
   caño, acequia, berzas, cañas, viñas, naranjos, caseta de aperos, colmenas, espantapájaros, cosecha en cajas; y la barrera, la sierra de agua, su rueda y el canal de troncos. Sin
   imagen de referencia: sigue el lenguaje de las demás zonas.
+- **Bosque grande** (piezas en `tools/realistic/bosque.py`): al oeste del arroyo, el bosque viejo (encinas, un pino caído con sus raíces, otro hueco, helechos, piedras con musgo); en el centro, los
+  pinos que se talan, con sotobosque de helechos, setas y ramas caídas en vez de lavanda; al norte, el campamento de leñadores (toldo, lumbre, tronco a medio serrar, carro de rodales y leña) y al este, la gran encina
+  con su banco y la carbonera. El arroyo nace en un manantial de piedra (`real_spring`). La boca y el canal del agua (`inc_flume_mouth`, `inc_flume_run`, `inc_trestle`), el cargador pequeño (`inc_bot_post`) y los
+  peldaños del paso (`inc_pass_step`) tienen aquí su pieza, con las medidas del juego. Los árboles que no se talan son de otra especie (encina) o están secos: un pino en pie del bosque siempre da troncos.
 - **Estación de autómatas** (piezas en `tools/realistic/station.py`): `inc_bot_station` conserva el suelo (0,2 m), las tarimas (0,4 m), los postes y los cargadores
   donde los tienen `hands.json` y `colliders.json`; el taller (`real_station_shop`), la noria, los cajones y el carro son adornos. Los cuatro autómatas van en latón, con
   el casco y el pañuelo del color de su oficio. `seated` (en `look_real.json`): oficio -> modelo sentado que se dibuja mientras carga en una tarima de la
