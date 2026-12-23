@@ -41,6 +41,7 @@
 #include "IslandGrass.h"
 #include "IslandShape.h"
 #include "JuiceFx.h"
+#include "MineView.h"
 #include "Lang.h"
 #include "Look.h"
 #include "Save.h"
@@ -128,7 +129,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, MineGate, Vein, Wagon, Heap, Tip } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 	};
@@ -271,6 +272,7 @@ public:
 		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
 		m_Fx.Init([this](float x, float z) { return GroundAt({ x, z }); });
 		m_Fx.AddToScene(m_Scene);
+		if (!m_Content.Mine.Empty() && m_Solo.empty()) { m_MineShape.Build(m_Content.Mine); m_Fx.AddToScene(m_Mine.Scene()); }
 		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
@@ -387,8 +389,12 @@ protected:
 		m_Player.Config.WalkSpeed = carrying ? stats.Carry : stats.Walk;
 		m_Player.Config.RunSpeed = carrying ? stats.Carry : stats.Run;
 		GB::CharacterInput in = (m_FixedCamera || m_Panel || m_CraftSite >= 0) ? GB::CharacterInput{} : GB::ReadCharacterInput(input, m_Yaw);
-		UpdateObstacles();
-		m_Player.Step(in, m_World, dt);
+		UpdateMine(in, dt);
+		if (!InMine())
+		{
+			UpdateObstacles();
+			m_Player.Step(in, m_World, dt);
+		}
 
 		const int sitesBuilt = BuiltCount();
 		m_Game.Tick(dt);
@@ -466,6 +472,13 @@ protected:
 		m_Renderer->Resize(w, h);
 		const GB::Camera camera = BuildCamera();
 		UpdateSceneObjects();
+		if (InMine())
+		{
+			m_Mine.Scene().Post.DeltaTime = 1.0f / 60.0f;
+			m_Renderer->Render(m_Mine.Scene(), camera);
+			DrawInterface(w, h);
+			return;
+		}
 		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_Player.GetPosition();
 		// the grass parts round the player's feet (Scene::GrassPush)
 		m_Scene.Pushers.clear();
@@ -473,7 +486,11 @@ protected:
 		m_Scene.GrassPush = 0.8f;
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
 		m_Renderer->Render(m_Scene, camera);
+		DrawInterface(w, h);
+	}
 
+	void DrawInterface(uint32_t w, uint32_t h)
+	{
 		m_ImGui->BeginFrame(1.0f / 60.0f, w, h);
 		if (m_Solo.empty() && !m_Blockout && !m_NoHud)   // (the validation captures show the element alone; the blockout the ground alone)
 		{
@@ -482,6 +499,7 @@ protected:
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
 			if (m_Paused) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
+			DrawGate(static_cast<float>(w), static_cast<float>(h));
 			DrawSaveUi(static_cast<float>(w), static_cast<float>(h));
 		}
 		m_ImGui->EndFrame();
@@ -660,7 +678,7 @@ private:
 			std::chrono::duration<double, std::milli>(t2 - t1).count());
 	}
 
-	float GroundAt(glm::vec2 xz) const { return m_Ground.TerrainPtr->GetHeight(xz.x, xz.y); }
+	float GroundAt(glm::vec2 xz) const { if (m_MineShape.Contains(xz)) return m_MineShape.Floor(m_MineShape.Plan(xz)); return m_Ground.TerrainPtr->GetHeight(xz.x, xz.y); }
 
 	// 22-12: the 3D grass over the meadow (IslandGrass.h), one field for the whole island; its quality from --grass= and the pause menu's G
 	void BuildGrass(const std::string& quality)
@@ -881,6 +899,7 @@ private:
 	{
 		if (state.empty() || !m_Solo.empty()) return;
 		Game& g = m_Game;
+		if (state.rfind("mine", 0) == 0 && ApplyMineState(state)) return;
 		if (state == "felling" || state == "sawing")
 		{
 			// the shelf's pines in every state: struck, falling, fallen, stump, sprout, young; a log in the arms
@@ -1427,7 +1446,7 @@ private:
 		{
 			glm::mat4 at = PartMatrix(world, part);
 			if (!part.Move.Type.empty()) at = at * MotionMatrix(part.Move, m_Time, running);
-			m_VisualCache->AddModel(part.Model, fill >= 0.0f ? fill : part.Fill, VariantAt(at), at, m_Scene);
+			m_VisualCache->AddModel(part.Model, fill >= 0.0f ? fill : part.Fill, VariantAt(at), at, *m_Draw);
 		}
 	}
 
@@ -1832,6 +1851,16 @@ private:
 
 	void UpdateSceneObjects()
 	{
+		if (InMine())
+		{
+			m_Mine.Prepare(m_MineShape, m_HasLook);
+			m_Mine.Update(m_Game, *m_VisualCache, 1.0f / 60.0f, m_Time);
+			m_Draw = &m_Mine.Scene();
+			AddChips();
+			if (!m_FixedCamera) AddHand();
+			m_Draw = &m_Scene;
+			return;
+		}
 		m_Scene.Objects.resize(m_StaticObjects);
 		if (m_Blockout) return;
 		for (const MovingPart& m : m_Moving)
@@ -1985,15 +2014,19 @@ private:
 			AddElement(*p.Def, ElementMatrix(p.Position, p.Yaw, 1.0f), fill, true);
 		}
 
+		AddChips();
+		if (!m_FixedCamera) AddHand();
+	}
+
+	void AddChips()
+	{
 		for (const Chip& c : m_Chips)
 		{
 			glm::mat4 m = glm::translate(glm::mat4(1.0f), c.Position);
 			m = glm::rotate(m, c.Angles.x, glm::vec3(1, 0, 0));
 			m = glm::rotate(m, c.Angles.y, glm::vec3(0, 1, 0));
-			m_VisualCache->AddModel(c.Model, 1.0f, 0, m, m_Scene);
+			m_VisualCache->AddModel(c.Model, 1.0f, 0, m, *m_Draw);
 		}
-
-		if (!m_FixedCamera) AddHand();
 	}
 
 	// The hand in first person (instrucciones 6: a rigid piece animated by curves): the fist, or the tool in it, swinging with each strike.
@@ -2041,7 +2074,7 @@ private:
 		// lunge: 1 at the impact (forward, in and up), negative while raised (pulled back)
 		frame[3] = glm::vec4(EyePosition() + r * (0.24f - 0.12f * std::max(lunge, 0.0f)) + u * (-0.27f + bob + 0.1f * std::max(lunge, 0.0f)) + f * (0.42f + 0.08f * lunge), 1.0f);
 		const glm::mat4 hand = glm::scale(glm::rotate(glm::rotate(frame, glm::radians(roll), glm::vec3(0, 0, 1)), glm::radians(angle), glm::vec3(1, 0, 0)), glm::vec3(0.8f));
-		m_VisualCache->AddModel("inc_hand", 1.0f, 0, hand, m_Scene);
+		m_VisualCache->AddModel("inc_hand", 1.0f, 0, hand, *m_Draw);
 		const Tool& tool = m_Game.HeldTool();   // the active slot (keys 1-9, the wheel)
 		if (!tool.Element.empty())
 		{
@@ -2291,7 +2324,7 @@ private:
 
 	glm::vec3 EyePosition() const
 	{
-		return m_FixedCamera ? m_FixedPos : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight, 0.0f);
+		return m_FixedCamera ? m_FixedPos : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f), 0.0f);
 	}
 
 	GB::Camera BuildCamera() const
@@ -2331,6 +2364,8 @@ private:
 			best = along;
 			m_Target = { kind, index, eye + dir * std::max(0.2f, along - radius * 0.5f) };
 		};
+		if (InMine()) { LookAtMine(consider); return; }
+		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
 		{
 			const NodeInstance& n = m_Game.Nodes[i];
@@ -2468,6 +2503,19 @@ private:
 			normal = m_Game.Stats().On(m_Game.Nodes[static_cast<size_t>(t.Index)].Rule->Material) * mult;
 			r = m_Game.Saw(t.Index, crit(), mult);
 		}
+		else if (t.What == Target::Kind::Vein)
+		{
+			material = "metal";
+			mult = m_Game.Timed(perfect);
+			normal = m_Game.Stats().On(material) * mult;
+			LuckRolls luck;
+			luck.Fortune = fortune ? 0.0f : roll(m_Rng);
+			luck.Golden = roll(m_Rng);
+			r = m_Game.StrikeVein(t.Index, crit(), mult, luck);
+			if (r.Fortune) AddFloater(m_Lang.Text("Fortune strike! x{0}", m_Lang.Num(m_Content.Hand.FortuneMultiplier, 0)), Rgba(240, 200, 90), true);
+			if (r.Golden) AddFloater(m_Lang.Text("Golden! +{0} coins", Big(r.Gained.count("coin") ? r.Gained.at("coin") : 0)), Rgba(255, 215, 80), true);
+			if (r.Overflow > 0) AddFloater(m_Lang.Text("+{0} more from the strike", std::to_string(r.Overflow)), Rgba(160, 210, 120), false);
+		}
 		if (!r.Struck) return false;
 
 		m_Swinging = true;
@@ -2510,6 +2558,7 @@ private:
 		if (p.Level >= 2) PlaySfx("fortune", 0.6f, 0.02f);
 		m_HitStop = HitStopFor(p.Level, m_SwingLength);
 		m_Trauma = std::min(1.0f, m_Trauma + (p.Level == 0 ? 0.3f : p.Level == 1 ? 0.5f : 0.62f));
+		if (p.What.What == Target::Kind::Vein && p.Finished) { m_Fx.RockBreak(at); PlaySfx("rock_break", 0.8f); m_Trauma = std::min(1.0f, m_Trauma + 0.2f); }
 		if (p.What.What != Target::Kind::Node || p.What.Index < 0 || p.What.Index >= static_cast<int>(m_Game.Nodes.size())) return;
 		const NodeInstance& n = m_Game.Nodes[static_cast<size_t>(p.What.Index)];
 		if (p.Tree && n.State == NodeState::Standing)
@@ -2559,6 +2608,7 @@ private:
 	{
 		const Target t = m_Target;
 		Game& g = m_Game;
+		if (UseMine(t)) return;
 		if (t.What == Target::Kind::Node)
 		{
 			if (const int n = g.PickUp(t.Index); n > 0) { PlaySound("step_wood", 1.3f, 0.6f); return; }
@@ -3521,6 +3571,7 @@ private:
 			}
 			return;
 		}
+		if (t.What >= Target::Kind::MineGate) { MineLabel(t, name, action, health); return; }
 		if (t.What == Target::Kind::Bed)
 		{
 			BedLabel(t.Index, name, action, health);
@@ -3680,6 +3731,7 @@ private:
 	bool StepMark(glm::vec3& at, std::string& name) const
 	{
 		const Economy::Step* st = m_Game.CurrentStep();
+		if ((!st || st->At.empty()) && m_Game.MineOpen() && m_Game.Mine.Mined == 0 && MineMouth(at)) { at.y += 2.4f; name = m_Lang.Text("The mine"); return true; }   // open and never picked in
 		if (!st || st->At.empty()) return false;
 		const glm::vec2 me(m_Player.GetPosition().x, m_Player.GetPosition().z);
 		float best = 1e9f;
@@ -3801,6 +3853,7 @@ private:
 				if (const int n = g.Count(c.Id); n > 0) kept += (kept.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(c.Id, n);
 			if (!kept.empty()) lines.push_back(m_Lang.Text("Pantry") + "   " + kept);
 		}
+		if (InMine()) MineLines(lines);
 		float y = 14.0f * s;
 		for (size_t i = 0; i < lines.size(); ++i)
 		{
@@ -3889,7 +3942,7 @@ private:
 
 		y = DrawFoods(dl, y, s);
 		DrawSteps(dl, y + 8.0f * s, s);
-		DrawBotMarks(dl, w, h, s);
+		if (!InMine()) DrawBotMarks(dl, w, h, s);
 		if (g.PortersBehind())
 		{
 			// the fellers fell more than the porters take (economia-progresion-v3.md 5)
@@ -3907,7 +3960,7 @@ private:
 		glm::vec3 stepAt;
 		std::string stepName;
 		const bool stepMark = StepMark(stepAt, stepName);
-		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel)
+		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel && !InMine())
 		{
 			const GB::Camera cam = BuildCamera();
 			const glm::mat4 vp = glm::perspective(glm::radians(m_FovY), w / std::max(h, 1.0f), cam.NearPlane, cam.FarPlane) * glm::lookAt(cam.Position, cam.Target, glm::vec3(0, 1, 0));
@@ -4061,7 +4114,7 @@ private:
 
 		// the keys: bottom left, always (a first player reads them before trying)
 		{
-			const std::string keys = g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause")
+			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause")
 				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause");
 			const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
 			Box(dl, { 14.0f * s, h - size.y - 30.0f * s }, { 14.0f * s + size.x + 20.0f * s, h - 14.0f * s });
@@ -4789,7 +4842,9 @@ private:
 					m_Yaw = r.File.Player.Yaw;
 					m_Pitch = std::clamp(r.File.Player.Pitch, -1.45f, 1.45f);
 					UpdateObstacles();
-					m_Player.SetPosition(m_World, r.File.Player.Position.x, r.File.Player.Position.z, m_Yaw);
+					const glm::vec3 at = r.File.Player.Position;
+					if (m_MineShape.Contains({ at.x, at.z }) && m_Game.MineOpen()) PlaceInMine({ at.x, at.z }, at.y);
+					else if (!m_MineShape.Contains({ at.x, at.z })) m_Player.SetPosition(m_World, at.x, at.z, m_Yaw);
 				}
 				else UpdateObstacles();
 			}
@@ -5018,6 +5073,381 @@ private:
 		}
 	}
 
+	// ---- the mine (mine.json, Mine.cpp, MineShape.h, MineView.h): a place of its own, far from the island in the same coordinates
+
+	bool InMine() const
+	{
+		const glm::vec3 p = m_FixedCamera ? m_FixedPos : m_Player.GetPosition();
+		return m_Solo.empty() && m_MineShape.Contains({ p.x, p.z });
+	}
+
+	// The cave's mouth on the island: where E goes in.
+	bool MineMouth(glm::vec3& at) const
+	{
+		for (const auto& c : m_Content.Island.Caves)
+			if (c.Id == m_Content.Mine.Cave)
+			{
+				const glm::vec2 w = PlanToWorld({ c.At.x, c.At.y - 0.6f });
+				at = { w.x, GroundAt(w) + 1.4f, w.y };
+				return true;
+			}
+		return false;
+	}
+
+	void PlaceInMine(glm::vec2 xz, float height)
+	{
+		m_MineWorld.GroundHeight = [this](float x, float z) { return m_MineShape.Floor(m_MineShape.Plan({ x, z })); };
+		m_Player.SetPosition(m_MineWorld, xz.x, xz.y, m_Yaw);
+		// (up on the walkway: SetPosition put the feet on the floor under it)
+		if (height > 2.0f && m_MineShape.DeckGround(m_MineShape.Plan(xz)) < height + 0.5f)
+		{
+			m_MineWorld.GroundHeight = [this](float x, float z) { return m_MineShape.DeckGround(m_MineShape.Plan({ x, z })); };
+			m_Player.SetPosition(m_MineWorld, xz.x, xz.y, m_Yaw);
+		}
+		BuildMineWorld();
+	}
+
+	void BuildMineWorld()
+	{
+		m_MineWorld.GroundHeight = [this](float x, float z) { return m_MineShape.Ground({ x, z }, m_Player.GetStableGround(), { m_Game.MineLevel("shoring") > 0 }); };
+		m_MineWorld.Solids.clear();
+		m_MineShape.Solids(m_MineWorld.Solids);
+		// the wagons: solid for who walks
+		if (m_Game.Mine.Train.Aboard) return;
+		for (int k = 0; k < m_Game.TrainWagons(); ++k)
+		{
+			const glm::mat4 m = m_Mine.Started() ? m_Mine.WagonMatrix(m_Game, k) : glm::mat4(1.0f);
+			GB::SolidObstacle o;
+			o.Center = { m[3].x, m[3].z };
+			o.HalfSize = { 0.52f, 0.78f };
+			o.Yaw = std::atan2(m[2].x, m[2].z);
+			o.Bottom = 0.0f;
+			o.Top = 1.15f;
+			m_MineWorld.Solids.push_back(o);
+		}
+	}
+
+	// Each frame before the player's step: the way in and out, riding, and walking inside.
+	void UpdateMine(GB::CharacterInput& in, float dt)
+	{
+		if (!m_MineShape.Ready() || !m_Game.MineOpen()) return;
+		m_Mine.Prepare(m_MineShape, m_HasLook);   // (its meshes, on a thread, before anybody comes)
+		MineState& mine = m_Game.Mine;
+		if (m_GateClock >= 0.0f)
+		{
+			const float before = m_GateClock;
+			m_GateClock += dt;
+			in = {};
+			if (before < 0.35f && m_GateClock >= 0.35f)
+			{
+				if (m_GateIn)
+				{
+					m_Yaw = 0.0f;
+					m_Pitch = 0.0f;
+					const glm::vec3 w = m_MineShape.World(m_Content.Mine.Inside);
+					PlaceInMine({ w.x, w.z }, 0.0f);
+				}
+				else if (glm::vec3 mouth; MineMouth(mouth))
+				{
+					m_Yaw = kPi;
+					m_Pitch = 0.0f;
+					UpdateObstacles();
+					m_Player.SetPosition(m_World, mouth.x, mouth.z + 2.6f, m_Yaw);
+				}
+			}
+			if (m_GateClock > 0.9f) m_GateClock = -1.0f;
+		}
+		if (mine.Tips != m_TipsSeen)
+		{
+			// a load sold at the tip: said to who is in the mine (the coins line shows it outside)
+			if (InMine() && mine.Tips > m_TipsSeen)
+			{
+				AddFloater(m_Lang.Text("Tipped: +{0}", Big(mine.LastTip.Coins) + " " + ResourceName("coin", 2)), Rgba(255, 215, 100), true);
+				const glm::vec3 at = m_MineShape.World(m_Content.Mine.TipAt, 0.9f);
+				m_Fx.Coins(at, mine.LastTip.Coins);
+				PlaySfx("coins", 0.7f, 0.03f, &at);
+			}
+			m_TipsSeen = mine.Tips;
+		}
+		if (!InMine()) { mine.InWay = false; return; }
+
+		// the wheels over the joints of the rails
+		if (std::abs(mine.Train.V) > 0.4f && (m_RailClock += std::abs(mine.Train.V) * dt) > 2.2f)
+		{
+			m_RailClock = 0.0f;
+			const glm::vec3 at = m_MineShape.World(m_MineShape.Track().At(mine.Train.S), 0.3f);
+			PlaySfx("hit_stone", 0.12f + 0.02f * std::abs(mine.Train.V), 0.1f, &at);
+		}
+		if (mine.Train.Bump) { m_Trauma = std::min(1.0f, m_Trauma + 0.45f); PlaySound("step_wood", 0.6f, 1.0f); }
+
+		if (mine.Train.Aboard)
+		{
+			const MineLine& line = m_MineShape.Track();
+			const glm::vec2 way = line.Dir(mine.Train.S);
+			const glm::vec3 look = LookDirection();
+			// W goes where one looks: in or out along the line
+			const float along = look.x * way.x - look.z * way.y;
+			mine.Train.Throttle = m_FixedCamera ? mine.Train.Throttle : std::clamp(in.Move.y, -1.0f, 1.0f) * (along >= 0.0f ? 1.0f : -1.0f);
+			const float heading = std::atan2(-way.x, way.y);   // (as a yaw: 0 inwards, to the left positive)
+			if (m_RideHeading < 10.0f) m_Yaw += std::remainder(heading - m_RideHeading, 2.0f * kPi);   // the view turns with the wagon
+			m_RideHeading = heading;
+			const glm::vec3 w = m_MineShape.World(line.At(mine.Train.S));
+			m_MineWorld.GroundHeight = [](float, float) { return 0.0f; };
+			m_Player.SetPosition(m_MineWorld, w.x, w.z, m_Yaw);
+			return;
+		}
+		m_RideHeading = 100.0f;
+		BuildMineWorld();
+		m_Player.Step(in, m_MineWorld, dt);
+		{
+			const glm::vec2 p = m_MineShape.Plan({ m_Player.GetPosition().x, m_Player.GetPosition().z });
+			float off = 9.0f;
+			const float s = m_MineShape.Track().Nearest(p, &off), back = mine.Train.S + m_Content.Mine.WagonLength * static_cast<float>(m_Game.TrainWagons() - 1);
+			mine.InWay = off < 1.15f && m_Player.GetPosition().y < 1.5f && s > mine.Train.S - 4.0f && s < back + 4.0f;
+		}
+	}
+
+	template <class Consider>
+	void LookAtMine(const Consider& consider)
+	{
+		if (m_Game.Mine.Train.Aboard) return;
+		const MineDef& d = m_Content.Mine;
+		for (size_t i = 0; i < d.Veins.size(); ++i)
+			if (m_Game.VeinOpen(static_cast<int>(i)))
+			{
+				// the point of the vein nearest to where one looks: it is wide
+				const MineShape::VeinSpot& v = m_MineShape.Veins()[i];
+				const glm::vec3 eye = EyePosition(), dir = LookDirection();
+				const float t = std::clamp(glm::dot(v.At - eye, dir), 0.0f, 6.0f);
+				glm::vec3 off = eye + dir * t - v.At;
+				const float across = std::max(d.Veins[i].Size.x, d.Veins[i].Size.y);
+				if (glm::length(off) > 0.75f * across) off *= 0.75f * across / glm::length(off);
+				consider(Target::Kind::Vein, static_cast<int>(i), v.At + off, 0.6f);
+			}
+		for (size_t i = 0; i < d.Stops.size(); ++i)
+			if (m_Game.PileCount(static_cast<int>(i)) > 0) consider(Target::Kind::Heap, static_cast<int>(i), m_MineShape.World(d.Stops[i].At, 0.5f), 0.9f);
+		if (m_Mine.Started())
+			for (int k = 0; k < m_Game.TrainWagons(); ++k)
+				consider(Target::Kind::Wagon, k, glm::vec3(m_Mine.WagonMatrix(m_Game, k)[3]) + glm::vec3(0.0f, 0.8f, 0.0f), 0.8f);
+		if (m_Game.OreCarried() > 0) consider(Target::Kind::Tip, 0, m_MineShape.World(d.TipAt, 0.8f), 0.8f);
+		consider(Target::Kind::MineGate, 1, m_MineShape.World({ d.Inside.x, d.Inside.y - 2.6f }, 1.4f), 1.0f);
+	}
+
+	// E in the mine (and at its mouth). true: done.
+	bool UseMine(const Target& t)
+	{
+		Game& g = m_Game;
+		if (g.Mine.Train.Aboard)
+		{
+			g.Board(false);
+			// off to the side with room
+			const float s = g.Mine.Train.S;
+			const glm::vec2 at = m_MineShape.Track().At(s), way = m_MineShape.Track().Dir(s), side(way.y, -way.x);
+			glm::vec2 to = at + side * 1.1f;
+			if (m_MineShape.Rock({ to.x, 1.0f, to.y }) > -0.45f) to = at - side * 1.1f;
+			const glm::vec3 w = m_MineShape.World(to);
+			m_Player.SetPosition(m_MineWorld, w.x, w.z, m_Yaw);
+			BuildMineWorld();
+			PlaySound("step_wood", 0.9f, 0.6f);
+			return true;
+		}
+		switch (t.What)
+		{
+		case Target::Kind::MineGate:
+			if (m_GateClock < 0.0f) { m_GateIn = t.Index == 0; m_GateClock = 0.0f; PlaySound("step_stone", 0.8f, 0.8f); }
+			return true;
+		case Target::Kind::Wagon:
+			if (g.OreCarried() > 0)
+			{
+				if (const int n = g.LoadTrain(); n > 0)
+				{
+					AddFloater(m_Lang.Text("{0} into the wagon", std::to_string(n)), Rgba(160, 210, 120), false);
+					PlaySfx("rock_break", 0.4f);
+				}
+				return true;
+			}
+			g.Board(true);
+			PlaySound("step_wood", 0.8f, 0.8f);
+			return true;
+		case Target::Kind::Heap:
+			if (g.TakeFromPile(t.Index) > 0) PlaySfx("pickup", 0.5f);
+			return true;
+		case Target::Kind::Tip:
+			g.TipArms();
+			return true;
+		case Target::Kind::Vein:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	std::string OreList(const std::map<std::string, int>& load) const
+	{
+		std::string what;
+		for (const auto& [res, n] : load) if (n > 0 && m_Content.Mine.Ores.count(res)) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(res, n);
+		return what;
+	}
+
+	void MineLabel(const Target& t, std::string& name, std::string& action, float& health) const
+	{
+		const Game& g = m_Game;
+		const MineDef& d = m_Content.Mine;
+		if (t.What == Target::Kind::MineGate)
+		{
+			name = m_Lang.Text("The mine");
+			action = t.Index == 0 ? m_Lang.Text("[E] go in") : m_Lang.Text("[E] go out");
+		}
+		else if (t.What == Target::Kind::Vein)
+		{
+			const MineDef::Vein& v = d.Veins[static_cast<size_t>(t.Index)];
+			const MineDef::Ore& ore = d.Ores.at(v.Resource);
+			name = m_Lang.Text("Vein: {0}", ResourceName(v.Resource, 2)) + "  -  " + m_Lang.Text("{0} coins each", Big(g.ArrivalValue(v.Resource)));
+			health = g.Mine.Health[static_cast<size_t>(t.Index)] / ore.Health;
+			action = g.VeinFull(t.Index) ? m_Lang.Text("Your arms are full: load the wagon") : m_Lang.Text("Click: strike it (+{0})", ore.Yield);
+		}
+		else if (t.What == Target::Kind::Wagon)
+		{
+			name = m_Lang.Text("Wagon") + "  -  " + std::to_string(g.TrainLoad()) + "/" + std::to_string(g.TrainCapacity());
+			health = static_cast<float>(g.TrainLoad()) / static_cast<float>(g.TrainCapacity());
+			action = g.OreCarried() > 0 ? (g.TrainLoad() < g.TrainCapacity() ? m_Lang.Text("[E] load your ore") : m_Lang.Text("Full: take it to the entrance"))
+				: m_Lang.Text("[E] get in: W and S drive it");
+		}
+		else if (t.What == Target::Kind::Heap)
+		{
+			name = OreList(g.Mine.Piles[static_cast<size_t>(t.Index)]);
+			action = m_Lang.Text("A wagon stopped here loads itself - [E] take some");
+		}
+		else if (t.What == Target::Kind::Tip)
+		{
+			double coins = 0.0;
+			for (const auto& [res, n] : g.Carried) if (d.Ores.count(res)) coins += g.ArrivalValue(res) * n;
+			name = m_Lang.Text("The tip: ore is sold here");
+			action = m_Lang.Text("[E] sell {0}: +{1}", OreList(g.Carried), Big(std::floor(coins)) + " " + ResourceName("coin", 2));
+		}
+	}
+
+	void MineLines(std::vector<std::string>& lines) const
+	{
+		const Game& g = m_Game;
+		const std::string load = OreList(g.Mine.Train.Load);
+		lines.push_back(m_Lang.Text("Wagon") + "   " + std::to_string(g.TrainLoad()) + "/" + std::to_string(g.TrainCapacity()) + (load.empty() ? "" : "   " + load));
+		if (!g.Mine.Miners.empty())
+			for (size_t i = 0; i < m_Content.Mine.Stops.size(); ++i)
+			{
+				const MineDef::Stop& stop = m_Content.Mine.Stops[i];
+				if (i > 0 && g.MineLevel("shoring") == 0) continue;
+				lines.push_back(m_Lang.Name("mineStop", stop.Id, stop.Id) + "   " + std::to_string(g.PileCount(static_cast<int>(i))) + "/" + std::to_string(stop.Capacity));
+			}
+	}
+
+	void DrawGate(float w, float h)
+	{
+		if (m_GateClock < 0.0f) return;
+		const float a = m_GateClock < 0.35f ? m_GateClock / 0.35f : 1.0f - (m_GateClock - 0.35f) / 0.55f;
+		ImGui::GetForegroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 5, 9, static_cast<int>(255.0f * std::clamp(a, 0.0f, 1.0f))));
+	}
+
+	// The Mine tab: what is bought for it, a row each (mine.json works).
+	void DrawMine(ImDrawList* dl, ImVec2 a, ImVec2 b, float s)
+	{
+		const ImU32 text = Rgba(247, 243, 232), dim = Rgba(150, 150, 140), gold = Rgba(240, 200, 90), sea = Rgba(47, 168, 160), green = Rgba(140, 214, 110), red = Rgba(230, 120, 90);
+		const Game& g = m_Game;
+		const MineDef& d = m_Content.Mine;
+		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const float line = ImGui::GetTextLineHeight();
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		dl->AddText({ a.x, a.y }, dim, m_Lang.Text("Pick the veins, load the wagon and drive it to the entrance: there it is tipped and sold").c_str());
+		dl->AddText({ a.x, a.y + line + 4.0f * s }, sea, m_Lang.Text("Ore sold: {0}, for {1} coins ({2} picked by you, {3} by the miners)", Big(g.Mine.Sold), Big(static_cast<double>(g.Mine.Coins)), Big(g.Mine.Mined), Big(g.Mine.ByMiners)).c_str());
+		const float rowH = std::min(line * 2.0f + big->FontSize + 30.0f * s, (b.y - a.y - 2.0f * line - 16.0f * s) / static_cast<float>(std::max<size_t>(d.Works.size(), 1)));
+		float y = a.y + 2.0f * line + 16.0f * s;
+		std::string buy;
+		const float drill = d.MinerSeconds / (1.0f + d.MinerDrill * static_cast<float>(g.MineLevel("drill")));
+		const float next = d.MinerSeconds / (1.0f + d.MinerDrill * static_cast<float>(g.MineLevel("drill") + 1));
+		for (const MineDef::Work& k : d.Works)
+		{
+			const int level = g.MineLevel(k.Id), most = g.MineWorkMost(k.Id);
+			const bool open = g.MineWorkOpen(k.Id), can = g.CanBuyMineWork(k.Id), done = level >= k.Levels;
+			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
+			const bool hover = mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
+			dl->AddRectFilled(r0, r1, hover && open ? Rgba(44, 56, 66, 240) : Rgba(30, 40, 50, open ? 235 : 150), 8.0f * s);
+			if (can) dl->AddRect(r0, r1, Rgba(240, 200, 90, 200), 8.0f * s, 0, 2.0f * s);
+			const std::string name = m_Lang.Name("mineWork", k.Id, k.Id);
+			dl->AddText(big, big->FontSize, { r0.x + 16.0f * s, r0.y + 8.0f * s }, open ? text : dim, name.c_str());
+			dl->AddText({ r0.x + 30.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, name.c_str()).x, r0.y + 8.0f * s + big->FontSize - line }, gold, (std::to_string(level) + "/" + std::to_string(k.Levels)).c_str());
+			std::string gain;
+			if (k.Id == "shoring") gain = m_Lang.Text("Opens the gallery to the great chamber: malachite, hematite, silver and quartz");
+			else if (k.Id == "wagon") gain = m_Lang.Text("One more wagon behind: the train carries {0} -> {1}", g.TrainCapacity(), g.TrainCapacity() + d.WagonCapacity);
+			else if (k.Id == "miner") gain = m_Lang.Text("An automaton picks the next vein, alone: its ore waits at the wagon's stop");
+			else if (k.Id == "drill") gain = done ? m_Lang.Text("Each miner finishes a vein every {0} s", m_Lang.Num(drill, 1)) : m_Lang.Text("Each miner finishes a vein every {0} -> {1} s", m_Lang.Num(drill, 1), m_Lang.Num(next, 1));
+			else if (k.Id == "haul") gain = m_Lang.Text("The train goes alone from the stops to the tip and sells; it waits for you if you get in");
+			dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + 12.0f * s }, open ? green : dim, gain.c_str());
+			std::string status;
+			if (!open) status = m_Lang.Text("Opens with: {0}", m_Lang.Name("mineWork", k.After, k.After));
+			else if (!done && level >= most) status = m_Lang.Text("No vein left without a miner: shore the gallery");
+			else if (!done && !can) status = m_Lang.Text("You need {0} more", Big(g.MineWorkCost(k.Id) - g.Count("coin")) + " " + ResourceName("coin", 2));
+			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + big->FontSize + line + 16.0f * s }, open ? red : dim, status.c_str());
+			if (open)
+			{
+				const std::string price = done ? m_Lang.Text("Complete") : m_Lang.Text("Buy for {0}", Big(g.MineWorkCost(k.Id)) + " " + ResourceName("coin", 2));
+				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
+				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 6.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
+				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(214, 110, 60) : Rgba(192, 91, 46)) : Rgba(60, 66, 72), 6.0f * s);
+				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(255, 250, 240) : done ? gold : dim, price.c_str());
+			}
+			if (hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) buy = k.Id;
+			y += rowH;
+		}
+		if (!buy.empty() && m_Game.BuyMineWork(buy)) { OnBought(); SaveNow(); }
+	}
+
+	// --state=mine, mine_chamber, mine_ride, mine_auto, mine_panel, mine_gate: the mine for the captures, everything before it built.
+	bool ApplyMineState(const std::string& state)
+	{
+		if (!m_MineShape.Ready()) return false;
+		Game& g = m_Game;
+		for (SiteInstance& site : g.Sites) if (site.Target->Id != "house5") { site.Built = true; site.Delivered = site.Target->Amount; }
+		for (const char* tool : { "axe", "pick" }) g.Owned.insert(tool);
+		g.ToolId = "pick";
+		g.Stock["coin"] = 640000;
+		m_Mine.Prepare(m_MineShape, m_HasLook);
+		glm::vec2 at = m_Content.Mine.Inside;
+		float yaw = 0.0f, pitch = -4.0f, height = 0.0f;
+		g.Mine.Train.Load = { { "ore", 34 }, { "iron_ore", 12 } };
+		if (state == "mine") g.Mine.Train.S = 6.4f;
+		if (state != "mine" && state != "mine_gate")
+		{
+			g.Mine.Works = { { "shoring", 1 }, { "miner", state == "mine_auto" ? 8 : 5 }, { "drill", 2 }, { "wagon", state == "mine_ride" ? 0 : 2 }, { "haul", state == "mine_auto" ? 1 : 0 } };
+			g.HireMiners();
+			g.Mine.Train.Load = { { "malachite", 40 }, { "hematite", 38 }, { "quartz", 12 } };
+			g.Mine.Train.S = 47.0f;
+			for (int k = 0; k < 90 * 20; ++k) g.Tick(0.05f);
+			at = { 1.8f, 41.4f };
+		}
+		if (state == "mine_deck") { at = { -9.9f, 61.2f }; yaw = 200.0f; pitch = -14.0f; height = 4.0f; }
+		if (state == "mine_ride") { g.Board(true); g.Mine.Train.S = 33.0f; g.Mine.Train.Load = { { "malachite", 22 } }; }
+		if (state == "mine_panel") { m_Panel = true; m_PanelTab = 3; }
+		if (state == "mine_gate")
+		{
+			glm::vec3 mouth;
+			if (!MineMouth(mouth)) return false;
+			m_Yaw = 0.0f;
+			UpdateObstacles();
+			m_Player.SetPosition(m_World, mouth.x, mouth.z + 4.0f, 0.0f);
+			return true;
+		}
+		if (!m_FixedCamera)
+		{
+			m_Yaw = glm::radians(yaw);
+			m_Pitch = glm::radians(pitch);
+		}
+		BuildMineWorld();
+		const glm::vec3 w = m_MineShape.World(at);
+		PlaceInMine({ w.x, w.z }, height);
+		m_TipsSeen = g.Mine.Tips;
+		return true;
+	}
+
 	// The upgrades (economia-progresion-v3.md 4; the director 2026-12-22: the old graph was confusing). One tree of 13 branches in two
 	// columns: You (1-7) on the left, Trade (8-9) and Automatons (10-13) on the right, a row per branch with its name, and in it a card per
 	// node: its name and level n/m, what the next level changes in numbers (now -> next), and its price, or what it waits for, or what you
@@ -5049,8 +5479,8 @@ private:
 		{
 			float x = p0.x + 44.0f * s + big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, title.c_str()).x;
 			const bool gensOpen = [&] { for (const Economy::BotKind& k : m_Content.Econ.BotKinds) if (m_Game.BotOpen(k.Id)) return true; return false; }();
-			const std::string labels[3] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation"), m_Lang.Text("House") };
-			for (int i = 0; i < 3; ++i)
+			const std::string labels[4] = { m_Lang.Text("Tree"), m_Lang.Name("tree", "bots", "Automation"), m_Lang.Text("House"), m_Lang.Text("Mine") };
+			for (int i = 0; i < (m_Game.MineOpen() ? 4 : 3); ++i)
 			{
 				const bool open = i != 1 || gensOpen, on = m_PanelTab == i;
 				const ImVec2 ts = ImGui::CalcTextSize(labels[i].c_str());
@@ -5066,13 +5496,19 @@ private:
 		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin"));
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
 		dl->AddText(big, big->FontSize, { p1.x - cs.x - 22.0f * s, p0.y + 14.0f * s }, gold, coins.c_str());
-		const std::string closeText = (m_PanelTab == 1 ? m_Lang.Text("Click a row to buy") : m_PanelTab == 2 ? m_Lang.Text("Click a piece to buy it: it stands at its spot in the house") :
+		const std::string closeText = (m_PanelTab == 1 || m_PanelTab == 3 ? m_Lang.Text("Click a row to buy") : m_PanelTab == 2 ? m_Lang.Text("Click a piece to buy it: it stands at its spot in the house") :
 			m_Lang.Text("Click a card to buy a level")) + "   -   " + m_Lang.Text("Tab or Esc: close");
 		const float top = p0.y + 26.0f * s + big->FontSize, bottom = p1.y - font->FontSize - 16.0f * s;
 		dl->AddText({ p0.x + 22.0f * s, p1.y - font->FontSize - 9.0f * s }, dim, closeText.c_str());
 		if (m_PanelTab == 1)
 		{
 			DrawAutomation(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
+			ImGui::End();
+			return;
+		}
+		if (m_PanelTab == 3)
+		{
+			DrawMine(dl, { p0.x + 22.0f * s, top }, { p1.x - 22.0f * s, bottom }, s);
 			ImGui::End();
 			return;
 		}
@@ -5222,6 +5658,14 @@ private:
 	glm::vec3 m_ShadowCenter{ 0.0f };
 	GB::CharacterController m_Player;
 	GB::CharacterWorld m_World;
+	MineShape m_MineShape;                    // the mine under the monte: its rock and floor (built at the start), its scene (made when it opens)
+	MineView m_Mine;
+	GB::CharacterWorld m_MineWorld;
+	GB::Scene* m_Draw = &m_Scene;             // where AddElement, the chips and the hand are drawn: the island or the mine
+	float m_GateClock = -1.0f, m_RailClock = 0.0f;   // the fade through the mine's mouth (seconds in; < 0: none)
+	int m_TipsSeen = 0;
+	float m_RideHeading = 100.0f;             // the wagon's way at the last frame, riding (100: not yet)
+	bool m_GateIn = false;
 	std::vector<GB::CircleObstacle> m_StaticObstacles;   // --element: the circles of the elements shown (the game itself: m_Colliders)
 	ColliderSet m_Colliders;                              // colliders.json
 	std::vector<Placement> m_Placements;                  // layout and features, as placed (what collides follows them)

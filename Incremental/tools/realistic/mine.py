@@ -384,7 +384,7 @@ def cart(load="ore"):
         box(mesh, "beam", (s * 0.27, 0.355, 0), (0.12, 0.13, 2 * l + 0.24), rng=rng)
         tube(mesh, "rail", [(s * 0.3, 0.8, l + 0.03), (s * 0.3, 0.8, l + 0.13), (0, 0.8, l + 0.14)], [0.013] * 3, 6, 0.3, 1)
         pole(mesh, (-0.42, 0.29, s * 0.4), (0.42, 0.29, s * 0.4), 0.028, 3, 0, 8, "rail")
-    ore_heap(mesh, (0, hi - 0.1, 0), 0.4, 0.3, 66, rng, (0.09, 0.155), (0.95, 1.4), load)
+    if load: ore_heap(mesh, (0, hi - 0.1, 0), 0.4, 0.3, 66, rng, (0.09, 0.155), (0.95, 1.4), load)
     return mesh
 
 
@@ -699,7 +699,11 @@ def build(out, tex):
     mesh, glass = gallery()
     save("mine_gallery", mesh)
     save("mine_gallery_glass", glass, plain)
-    for name, make in (("rails", rails), ("cart", cart), ("cart_stone", lambda: cart("pale")), ("tools", tools), ("bench", bench), ("barrel", tool_barrel), ("crates", crates), ("basket", basket), ("heaps", heaps), ("gravel", gravel), ("corner", corner), ("track", track), ("floor", floor), ("mound", mound), ("rubble", rubble)): save(f"mine_{name}", make())
+    for name, make in (("rails", rails), ("cart", cart), ("cart_stone", lambda: cart("pale")), ("wagon", lambda: cart(None)), ("tools", tools), ("bench", bench), ("barrel", tool_barrel), ("crates", crates), ("basket", basket), ("heaps", heaps), ("gravel", gravel), ("corner", corner), ("track", track), ("floor", floor), ("mound", mound), ("rubble", rubble)): save(f"mine_{name}", make())
+    mesh, glass = Mesh(), Mesh()   # the lanterns of the tunnels (mine.json lamps): the lamp's light is at the flame, the origin a little under it
+    lantern(mesh, glass, (0, -0.16, 0), 1.45, 0.02)
+    save("mine_lantern", mesh)
+    save("mine_lantern_glass", glass, plain)
     mesh, water = sluice()
     save("mine_sluice", mesh)
     save("mine_sluice_water", water, plain)

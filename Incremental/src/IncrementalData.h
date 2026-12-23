@@ -1,5 +1,6 @@
 #pragma once
 #include "Elements.h"
+#include "MineData.h"
 #include <array>
 #include <functional>
 #include <map>
@@ -461,6 +462,7 @@ namespace GB::Incremental
 		Hands Hand;                                   // hands.json
 		std::map<std::string, Element> Elements;      // elements.json
 		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
+		MineDef Mine;                                 // mine.json (the mine's own place; empty without the file)
 		std::vector<Placement> Layout;                // layout.json
 		std::string Dir;   // the folder it was read from
 

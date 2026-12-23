@@ -1,0 +1,100 @@
+#pragma once
+#include "GB/Game/CharacterController.h"
+#include "GB/Scene/MeshData.h"
+#include "MineData.h"
+#include <deque>
+#include <string>
+#include <vector>
+
+// The mine's ground and rock, on the CPU: the bore as a distance field (its halls, the great chamber and its skylight, roughened), the floor and
+// the walkways one walks, the line of the wagons, and the meshes made of them.
+namespace GB::Incremental
+{
+	// A smooth line through points with its length: At(s), Dir(s) (plan, unit), Nearest(p).
+	class MineLine
+	{
+	public:
+		void Set(const std::vector<glm::vec2>& points, float step = 0.2f);
+		float Length() const { return m_Step * static_cast<float>(m_At.empty() ? 0 : m_At.size() - 1); }
+		glm::vec2 At(float s) const;
+		glm::vec2 Dir(float s) const;
+		float Nearest(glm::vec2 p, float* distance = nullptr) const;
+	private:
+		std::vector<glm::vec2> m_At;
+		float m_Step = 0.2f;
+	};
+
+	// What of the mine is there now (the works bought): it changes where one can go.
+	struct MineOpenings { bool Chamber = false; };
+
+	class MineShape
+	{
+	public:
+		void Build(const MineDef& def);
+		bool Ready() const { return m_Def != nullptr; }
+		const MineDef& Def() const { return *m_Def; }
+
+		// Plan (x to the right, y inwards) and height <-> world.
+		glm::vec3 World(glm::vec2 plan, float h = 0.0f) const { return { m_Def->Origin.x + plan.x, h, -(m_Def->Origin.y + plan.y) }; }
+		glm::vec2 Plan(glm::vec2 xz) const { return { xz.x - m_Def->Origin.x, -xz.y - m_Def->Origin.y }; }
+		bool Contains(glm::vec2 xz) const;   // a world point of the mine's plan (and not of the island)
+
+		float Rock(const glm::vec3& p) const;       // p: plan x, height, plan y. < 0 in the open, > 0 in the rock (about metres)
+		float Bore(const glm::vec3& p) const;       // the same without its roughness
+		float Floor(glm::vec2 plan) const;          // the floor's height (a little uneven, flat along the rails)
+		// The ground for someone whose last firm ground was at `feet`: the floor or the walkways, rising steeply at the walls and the rails, so
+		// the character controller slides along them.
+		float Ground(glm::vec2 xz, float feet, const MineOpenings& open) const;
+		// The deck and the stairs alone: their height with the rail's rise outside them.
+		float DeckGround(glm::vec2 plan) const;
+
+		const MineLine& Track() const { return m_Track; }
+		const MineLine& BranchLine() const { return m_Branch; }
+		const MineLine& DeckLine() const { return m_Deck; }
+		float BarrierS() const { return m_BarrierS; }   // where the line is closed before the shoring
+
+		struct VeinSpot { glm::vec3 At{ 0.0f }; glm::vec3 Out{ 0.0f }; glm::vec2 Stand{ 0.0f }; float StandHeight = 0.0f; };   // world: its middle on the wall, the way out of it, where its miner stands (plan)
+		const std::vector<glm::vec3>& Lamps() const { return m_Lamps; }   // plan x, y and the height, as they hang
+		const std::vector<VeinSpot>& Veins() const { return m_Veins; }
+		// From an open point along a direction (plan x, h, y) to the rock: the point on it. false: none within `reach`.
+		bool Cast(const glm::vec3& from, const glm::vec3& dir, float reach, glm::vec3& hit) const;
+		glm::vec3 Inward(const glm::vec3& p) const;   // the way out of the rock at a point (unit)
+
+		// The frames of the galleries: where each set of timbers stands (plan), its way (unit), half its opening, the cap's height and its beams' thickness.
+		struct Frame { glm::vec2 At, Dir; float Half, Cap, Thick; bool Behind; };   // Behind: past the barrier
+		const std::vector<Frame>& Frames() const { return m_Frames; }
+		// What stands in the way: the frames' posts, the walkway's, the props.
+		void Solids(std::vector<SolidObstacle>& out) const;
+		std::vector<glm::vec2> DeckPosts() const;     // (plan) the posts under the walkway's inner side
+
+		struct Part { std::string Material; MeshData Mesh; int Vein = -1; bool Barrier = false; bool Shadow = true; };
+		// Every mesh of the mine that never moves, in world metres, by material (visuals.json): the rock, the floor, the timbers, the rails, the
+		// walkways and the veins (their lumps in the wall). The same data and seed give the same meshes.
+		std::vector<Part> Meshes(float cell = 0.25f) const;
+
+	private:
+		void RockMeshes(float cell, std::deque<Part>& out) const;
+		void WoodMeshes(std::deque<Part>& out) const;
+		void WetMeshes(std::deque<Part>& out) const;
+		void VeinMeshes(std::deque<Part>& out) const;
+		float WallAt(glm::vec2 plan) const;   // Rock at a person's height, from the grid
+
+		const MineDef* m_Def = nullptr;
+		std::vector<MineLine> m_Halls;
+		MineLine m_Track, m_Branch, m_Deck;
+		float m_BarrierS = 0.0f;
+		std::vector<glm::vec3> m_Lamps;
+		std::vector<VeinSpot> m_Veins;
+		std::vector<Frame> m_Frames;
+		glm::vec2 m_Min{ 0.0f }, m_Max{ 0.0f };
+		std::vector<float> m_Wall;
+		int m_WallW = 0, m_WallH = 0;
+	};
+
+	// A broken stone of radius 1: a ball cut by planes, flat faces and sharp edges (the ore in the walls and in the wagons). UVs in metres at `size`.
+	MeshData MineLump(unsigned seed, float size);
+	// A crystal of quartz standing on the origin: six sides and a point.
+	MeshData MineCrystal(unsigned seed, float radius, float height);
+	// Lumps heaped over a rectangle (half x, half z), `share` of 4: a wagon's load is four of these, one material each.
+	MeshData MineHeap(unsigned seed, glm::vec2 half, float rise, int count, float size);
+}

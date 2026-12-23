@@ -1,6 +1,33 @@
 {
   "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
   "ui": {
+    "The mine": "La mina",
+    "[E] go in": "[E] entrar",
+    "[E] go out": "[E] salir",
+    "Vein: {0}": "Veta: {0}",
+    "{0} coins each": "{0} monedas la pieza",
+    "Your arms are full: load the wagon": "Vas cargado: llena la vagoneta",
+    "Click: strike it (+{0})": "Clic: picar (+{0})",
+    "Wagon": "Vagoneta",
+    "[E] load your ore": "[E] cargar tu mineral",
+    "Full: take it to the entrance": "Llena: llévala a la entrada",
+    "[E] get in: W and S drive it": "[E] subir: con W y S la conduces",
+    "A wagon stopped here loads itself - [E] take some": "Una vagoneta parada aquí se carga sola - [E] coger",
+    "The tip: ore is sold here": "El volcadero: aquí se vende el mineral",
+    "Tipped: +{0}": "Volcado: +{0}",
+    "{0} into the wagon": "{0} a la vagoneta",
+    "W/S drive the wagon - E get off - Tab upgrades - Esc pause": "W/S conducir la vagoneta - E bajar - Tab mejoras - Esc pausa",
+    "Mine": "Mina",
+    "Pick the veins, load the wagon and drive it to the entrance: there it is tipped and sold": "Pica las vetas, carga la vagoneta y llévala a la entrada: allí se vuelca y se vende",
+    "Ore sold: {0}, for {1} coins ({2} picked by you, {3} by the miners)": "Mineral vendido: {0}, por {1} monedas ({2} picado por ti, {3} por los mineros)",
+    "Opens the gallery to the great chamber: malachite, hematite, silver and quartz": "Abre la galería hasta la gran cámara: malaquita, hematites, plata y cuarzo",
+    "One more wagon behind: the train carries {0} -> {1}": "Una vagoneta más: el tren lleva {0} -> {1}",
+    "An automaton picks the next vein, alone: its ore waits at the wagon's stop": "Un autómata pica la veta siguiente él solo: su mineral espera en la parada",
+    "Each miner finishes a vein every {0} s": "Cada minero saca una tanda cada {0} s",
+    "Each miner finishes a vein every {0} -> {1} s": "Cada minero saca una tanda cada {0} -> {1} s",
+    "The train goes alone from the stops to the tip and sells; it waits for you if you get in": "El tren va solo de las paradas al volcadero y vende; si subes, es tuyo",
+    "No vein left without a miner: shore the gallery": "No queda veta sin minero: apuntala la galería",
+    "Complete": "Completo",
     "Workbench": "Banco de trabajo",
     "Logs": "Troncos",
     "Planks": "Tablones",
@@ -418,6 +445,8 @@
     "Sow a bed in the vega (E) and harvest it": "Siembra un bancal de la vega (E) y cosecha lo que dé"
   },
   "names": {
+    "mineWork": {"shoring": "Apuntalar la galería", "wagon": "Otra vagoneta", "miner": "Minero autómata", "drill": "Mejores picos", "haul": "Tren automático"},
+    "mineStop": {"entrada": "Parada de la entrada", "camara": "Parada de la cámara"},
     "hito": {
       "hito1": "Hito 1 - paso al bosque",
       "hito2": "Hito 2 - la cueva y la vega",
@@ -447,7 +476,7 @@
       "house4": "Casa F4 - bodega y carpintería",
       "house5": "Casa F5 - el primer piso"
     },
-    "resource": {
+    "resource": { "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
       "log": "troncos",
       "plank": "tablones",
       "tile": "tejas",
@@ -595,7 +624,7 @@
       "furn_springs": "Muelles de reloj",
       "furn_oilcan": "Aceitera"
     },
-    "resource1": {
+    "resource1": { "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
       "log": "tronco",
       "plank": "tablón",
       "seed": "semilla",

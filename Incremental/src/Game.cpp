@@ -102,6 +102,7 @@ namespace GB::Incremental
 			Hitos.push_back(hi);
 		}
 		SlotBot.assign(content.Hand.ChargerSpots.size(), -1);
+		StartMine();
 		DayStart.Built.assign(Sites.size(), false);
 	}
 
@@ -1950,6 +1951,7 @@ namespace GB::Incremental
 		else if (st.Kind == "crafted") have = Crafted;
 		else if (st.Kind == "bots") have = BotCount(st.Target);
 		else if (st.Kind == "harvested") have = Harvested;
+		else if (st.Kind == "mined") have = Mine.Mined;
 		else need = 0;   // goal, hito, tool: their own line
 	}
 
@@ -1984,6 +1986,7 @@ namespace GB::Incremental
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
 		TickBots(dt, stats);
+		TickMine(dt, stats);
 		// the garden: the beds grow while the player does something else (their pieces ripe at once), the food wears off
 		for (BedInstance& b : Beds)
 		{

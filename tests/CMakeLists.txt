@@ -396,6 +396,8 @@ gb_test(incremental_loop incremental_loop_test.cpp POOL GBRenderTests LINK Incre
 gb_test(incremental_walk incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 # the saved game: a stretch played, saved, loaded and compared field by field; unknown and missing blocks, orphan ids, a corrupt file
 gb_test(incremental_save incremental_save_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
+# the mine (mine.json): its bore, the player's feet in it, the veins, the train ridden and alone, the miners, what it pays, its save and its meshes
+gb_test(incremental_mine incremental_mine_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 # the ground's meadow and the 3D grass (22-12): partition, straw and green, no blade off the meadow, the qualities, the crisp maps
 gb_test(incremental_grass incremental_grass_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 # the other looks (--look): look_real.json, its decor, the ragged coast, the ground's pictures; and the walk, the content and the loop on its ground

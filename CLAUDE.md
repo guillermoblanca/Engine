@@ -130,7 +130,7 @@
   `stack` (muros por hiladas) y `tilt`, que comprueba `incremental_look`; `ground.seabed` pone cantos en el fondo del mar y `ground.litter`, pinocha en las zonas
   de pinos (piezas del pinar y la serrería en `tools/realistic/forest.py`); `post.shafts` (`PostSettings::SunShafts`), rayos de sol, y `ground.open`, vistas sin riscos. `ground.pathBed` sube la ladera hasta los caminos (no son terraplenes; nunca contra el cortado de una zona cerrada) y `verge` en `scatter` es su borde. Reglas de `scatter` nuevas, al
   final (su orden es su semilla). Tocar `WaterShaders.h` pide regenerar `tests/golden/shaders` (`GB_UPDATE_GOLDEN=1 GBRenderTests shader_assembly`). La mina (`tools/realistic/mine.py`): galería en perspectiva
-  forzada que nadie pisa, `lights` (faroles), `ground.trodden` (tierra pisada, con `tint`) y `move` con `gone` (quita adornos del juego). La cantera (`tools/realistic/quarry.py`): bancales tallados sobre
+  forzada que nadie pisa (el interior de verdad es `mine.json`, `Incremental/src/Mine*`, escena propia en x = 1000: vetas, vagoneta, mineros y tren; README «La mina por dentro», test `incremental_mine`), `lights` (faroles), `ground.trodden` (tierra pisada, con `tint`) y `move` con `gone` (quita adornos del juego). La cantera (`tools/realistic/quarry.py`): bancales tallados sobre
   las terrazas `bancal_cantera_*`, con las mismas medidas que el script. La estación (`station.py`): `seated` (autómatas sentados al cargar y dormidos hasta
   que se compran), `spin` en `decor` (noria) y `keep` en una terraza (el talud de los caminos no sube). Falta: medir FPS
   en una GPU de verdad (el usuario tiene una GTX 2060; 8,2 M de triángulos por fotograma en la cala).

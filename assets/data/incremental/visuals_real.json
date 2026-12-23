@@ -162,7 +162,29 @@
     }
    },
    "real_scan": {"color": [1, 1, 1], "roughness": 1.0},
-   "inc_shutter": {"color": [1, 1, 1], "maps": "realistic/tex/paint", "uvScale": 0.8, "roughness": 1.0}
+   "inc_shutter": {"color": [1, 1, 1], "maps": "realistic/tex/paint", "uvScale": 0.8, "roughness": 1.0},
+   "mine_rock": {"color": [0.56, 0.55, 0.56], "maps": "realistic/tex/cliff", "uvScale": 0.33, "roughness": 1.0},
+   "mine_floor": {"color": [0.5, 0.45, 0.41], "maps": "realistic/tex/earth", "uvScale": 0.5, "roughness": 0.6},
+   "mine_rubble": {"color": [0.42, 0.4, 0.4], "maps": "realistic/tex/stone", "uvScale": 0.9, "roughness": 1.0},
+   "mine_clay": {"color": [0.44, 0.2, 0.12], "maps": "realistic/tex/cliff", "uvScale": 0.5, "roughness": 1.0},
+   "mine_clay_green": {"color": [0.42, 0.55, 0.38], "maps": "realistic/tex/cliff", "uvScale": 0.5, "roughness": 1.0},
+   "mine_clay_grey": {"color": [0.62, 0.65, 0.72], "maps": "realistic/tex/cliff", "uvScale": 0.5, "roughness": 1.0},
+   "mine_clay_pale": {"color": [0.95, 0.85, 0.76], "maps": "realistic/tex/cliff", "uvScale": 0.5, "roughness": 1.0},
+   "mine_timber": {"color": [0.98, 0.9, 0.8], "maps": "realistic/tex/wood", "uvScale": 0.8, "roughness": 1.0},
+   "mine_plank": {"color": [0.95, 0.85, 0.74], "maps": "realistic/tex/wood", "uvScale": 0.8, "roughness": 1.0},
+   "mine_sleeper": {"color": [0.6, 0.54, 0.5], "maps": "realistic/tex/wood", "uvScale": 0.8, "roughness": 1.0},
+   "mine_rail": {"color": [0.7, 0.52, 0.42], "maps": "realistic/tex/earth", "uvScale": 1.2, "roughness": 0.42, "metallic": 0.15},
+   "mine_iron_work": {"color": [0.34, 0.33, 0.34], "maps": "realistic/tex/earth", "uvScale": 1.2, "roughness": 0.6, "metallic": 0.4},
+   "mine_copper": {"color": [0.06, 0.78, 1.7], "maps": "realistic/tex/stone", "uvScale": 1.6, "roughness": 0.55},
+   "mine_iron": {"color": [0.85, 0.42, 0.24], "maps": "realistic/tex/stone", "uvScale": 1.6, "roughness": 0.6},
+   "mine_malachite": {"color": [0.03, 0.85, 0.5], "maps": "realistic/tex/stone", "uvScale": 1.6, "roughness": 0.42},
+   "mine_hematite": {"color": [1.05, 0.15, 0.1], "maps": "realistic/tex/stone", "uvScale": 1.6, "roughness": 0.5},
+   "mine_silver": {"color": [1.0, 1.05, 1.15], "maps": "realistic/tex/stone", "uvScale": 1.6, "roughness": 0.5, "metallic": 0.5},
+   "mine_quartz": {"color": [0.86, 0.9, 1.0], "roughness": 0.07, "emissive": [0.035, 0.045, 0.075], "surface": "translucent", "layers": {"transmission": {"amount": 0.72, "ior": 1.45}}},
+   "mine_puddle": {"color": [0.2, 0.18, 0.16], "maps": "realistic/tex/earth", "uvScale": 0.5, "roughness": 0.13},
+   "mine_ivy": {"color": [0.8, 0.95, 0.7], "roughness": 0.9, "surface": "cutout", "doubleSided": true},
+   "mine_rock_high": {"color": [0.42, 0.43, 0.47], "maps": "realistic/tex/cliff", "uvScale": 0.17, "roughness": 1.0},
+   "mine_gravel": {"color": [0.62, 0.55, 0.47], "maps": "realistic/tex/earth", "uvScale": 0.5, "roughness": 0.66}
   },
   "models": {
    "inc_pine": {
@@ -712,6 +734,13 @@
      {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_copper.gltf"},
      {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_glass.gltf"},
      {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_arm_brass.gltf", "pos": [-0.27, 0.68, 0]}
+    ]
+   },
+   "mine_wagon": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_wagon.gltf"}]},
+   "real_mine_lantern": {
+    "parts": [
+     {"name": "Iron", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_lantern.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_lantern_glass.gltf"}
     ]
    }
   }

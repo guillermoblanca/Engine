@@ -227,6 +227,59 @@ namespace GB::Incremental
 			Get(b, "cooked", g.Cooked, c);
 		}
 
+		// ---- mine: the works bought, the ore at the stops and in the train, where it stands, the counts (the miners are hired again from the works)
+		void WriteMine(const Game& g, const SaveFile&, json& b)
+		{
+			const MineState& m = g.Mine;
+			b["works"] = m.Works;
+			json piles = json::object();
+			for (size_t i = 0; i < m.Piles.size() && i < g.Data->Mine.Stops.size(); ++i) piles[g.Data->Mine.Stops[i].Id] = m.Piles[i];
+			b["piles"] = piles;
+			b["train"] = { { "s", m.Train.S }, { "load", m.Train.Load } };
+			b["mined"] = m.Mined;
+			b["byMiners"] = m.ByMiners;
+			b["sold"] = m.Sold;
+			b["tips"] = m.Tips;
+			b["coins"] = m.Coins;
+		}
+		void ReadMine(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			const MineDef& d = g.Data->Mine;
+			MineState& m = g.Mine;
+			const auto ores = [&](std::map<std::string, int>& load)
+			{
+				for (auto it = load.begin(); it != load.end();)
+				{
+					if (!d.Ores.count(it->first)) { c.Warn("the ore '" + it->first + "' is no longer in mine.json: skipped"); it = load.erase(it); }
+					else it = it->second <= 0 ? load.erase(it) : std::next(it);
+				}
+			};
+			std::map<std::string, int> works;
+			Get(b, "works", works, c);
+			for (const auto& [id, level] : works)
+			{
+				const MineDef::Work* w = d.FindWork(id);
+				if (!w) { c.Warn("the mine's work '" + id + "' is no longer in mine.json: skipped"); continue; }
+				if (level > 0) m.Works[id] = std::min(level, w->Levels);
+			}
+			if (const auto it = b.find("piles"); it != b.end() && it->is_object())
+				for (size_t i = 0; i < d.Stops.size(); ++i) { Get(*it, d.Stops[i].Id.c_str(), m.Piles[i], c); ores(m.Piles[i]); }
+			if (const auto it = b.find("train"); it != b.end() && it->is_object())
+			{
+				float s = m.Train.S;
+				Get(*it, "s", s, c);
+				if (std::isfinite(s)) m.Train.S = std::clamp(s, d.TipS, std::max(d.TipS, g.TrainMost()));
+				Get(*it, "load", m.Train.Load, c);
+				ores(m.Train.Load);
+			}
+			Get(b, "mined", m.Mined, c);
+			Get(b, "byMiners", m.ByMiners, c);
+			Get(b, "sold", m.Sold, c);
+			Get(b, "tips", m.Tips, c);
+			Get(b, "coins", m.Coins, c);
+			g.HireMiners();
+		}
+
 		// ---- sites: the goals' works, built and in progress (what was delivered), where they stand (the workbench is placed)
 		void WriteSites(const Game& g, const SaveFile&, json& b)
 		{
@@ -659,6 +712,7 @@ namespace GB::Incremental
 				{ "garden", WriteGarden, ReadGarden },
 				{ "sites", WriteSites, ReadSites },
 				{ "hitos", WriteHitos, ReadHitos },
+				{ "mine", WriteMine, ReadMine },
 				{ "nodes", WriteNodes, ReadNodes },
 				{ "posts", WritePosts, ReadPosts },
 				{ "ground", WriteGround, ReadGround },

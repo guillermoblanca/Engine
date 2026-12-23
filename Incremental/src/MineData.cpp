@@ -1,0 +1,124 @@
+#include "MineData.h"
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+
+namespace GB::Incremental
+{
+	namespace
+	{
+		using Json = nlohmann::json;
+		glm::vec2 V2(const Json& j) { return { j.at(0).get<float>(), j.at(1).get<float>() }; }
+		glm::vec3 V3(const Json& j) { return { j.at(0).get<float>(), j.at(1).get<float>(), j.at(2).get<float>() }; }
+		std::vector<glm::vec2> Line(const Json& j) { std::vector<glm::vec2> out; for (const Json& p : j) out.push_back(V2(p)); return out; }
+	}
+
+	std::string MineDef::Load(const std::string& dir)
+	{
+		*this = MineDef{};
+		const std::string path = dir + "/mine.json";
+		std::error_code ec;
+		if (!std::filesystem::exists(std::filesystem::path(path), ec)) return "";
+		try
+		{
+			std::ifstream in(path);
+			const Json j = Json::parse(in);
+			After = j.value("after", "");
+			Origin = V2(j.at("origin"));
+			const Json& gate = j.at("gate");
+			Cave = gate.value("cave", "");
+			Inside = V2(gate.at("inside"));
+			GateReach = gate.value("reach", 3.0f);
+			Seed = j.value("seed", 1u);
+			for (const Json& h : j.at("halls")) Halls.push_back({ h.value("id", ""), Line(h.at("line")), h.value("half", 2.0f), h.value("tall", 3.4f) });
+			const Json& c = j.at("chamber");
+			ChamberAt = V2(c.at("center"));
+			ChamberRadii = V2(c.at("radii"));
+			ChamberWall = c.value("wall", 5.0f);
+			ChamberTall = c.value("tall", 12.0f);
+			const Json& sky = j.at("skylight");
+			SkyAt = V2(sky.at("at"));
+			SkyRadius = sky.value("radius", 2.5f);
+			SkyFrom = sky.value("from", 9.0f);
+			SkyTo = sky.value("to", 22.0f);
+			Rough = j.value("rough", 0.6f);
+			Track = Line(j.at("track"));
+			Branch = Line(j.value("branch", Json::array()));
+			TipAt = V2(j.at("tip").at("at"));
+			TipS = j.at("tip").value("s", 1.0f);
+			const Json& w = j.at("wagon");
+			WagonLength = w.value("length", 1.9f);
+			WagonCapacity = w.value("capacity", 60);
+			WagonSpeed = w.value("speed", 9.0f);
+			WagonAccel = w.value("accel", 4.5f);
+			WagonBrake = w.value("brake", 9.0f);
+			WagonDrag = w.value("drag", 0.5f);
+			for (const Json& s : j.at("stops")) Stops.push_back({ s.value("id", ""), s.value("s", 0.0f), V2(s.at("at")), s.value("capacity", 200) });
+			const Json& d = j.at("deck");
+			DeckHeight = d.value("height", 4.0f);
+			DeckWidth = d.value("width", 2.0f);
+			Deck = Line(d.at("line"));
+			for (const Json& s : j.value("stairs", Json::array())) Stairs.push_back({ V2(s.at("from")), V2(s.at("to")), s.value("width", 1.5f) });
+			for (const Json& u : j.value("uppers", Json::array())) Uppers.push_back({ u.value("height", 7.0f), u.value("width", 1.6f), Line(u.at("line")) });
+			for (const Json& l : j.value("ladders", Json::array())) Ladders.push_back({ V2(l.at("at")), l.value("from", 0.0f), l.value("to", 4.0f), l.value("yaw", 0.0f) });
+			BarrierAt = V2(j.at("barrier").at("at"));
+			BarrierFace = j.at("barrier").value("face", 0.0f);
+			for (const auto& [id, o] : j.at("ores").items())
+				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", "") };
+			for (const Json& k : j.at("works")) Works.push_back({ k.value("id", ""), k.value("after", ""), k.value("cost", 0.0), k.value("growth", 1.0), k.value("levels", 1) });
+			for (const Json& v : j.at("veins"))
+			{
+				Vein n;
+				n.Id = v.value("id", "");
+				n.Resource = v.value("resource", "");
+				n.After = v.value("after", "");
+				n.At = V2(v.at("at"));
+				n.Face = v.value("face", 0.0f);
+				n.Height = v.value("h", 1.6f);
+				n.Size = V2(v.at("size"));
+				n.Deck = v.value("deck", false);
+				n.Crystals = v.value("crystals", false);
+				n.Stop = -1;
+				for (size_t i = 0; i < Stops.size(); ++i) if (Stops[i].Id == v.value("stop", "")) n.Stop = static_cast<int>(i);
+				if (n.Stop < 0) return "mine.json: vein " + n.Id + " names no known stop";
+				if (!Ores.count(n.Resource)) return "mine.json: vein " + n.Id + " gives " + n.Resource + ", which is not in ores";
+				if (!n.After.empty() && !FindWork(n.After)) return "mine.json: vein " + n.Id + " waits for the unknown work " + n.After;
+				Veins.push_back(n);
+			}
+			for (const Work& k : Works)
+				if (k.Id.empty() || k.Levels < 1 || k.Cost <= 0.0 || (!k.After.empty() && !FindWork(k.After))) return "mine.json: the work '" + k.Id + "' needs a cost, levels and a known after";
+			for (const auto& [id, o] : Ores)
+				if (o.Health <= 0.0f || o.Yield < 1 || o.Price < 1) return "mine.json: the ore " + id + " needs health, yield and price";
+			const Json& m = j.at("miner");
+			MinerElement = m.value("element", "");
+			MinerReal = m.value("real", "");
+			MinerSeconds = m.value("seconds", 4.5f);
+			MinerDrill = m.value("drill", 0.25f);
+			HaulWait = j.at("haul").value("wait", 12.0f);
+			HaulSpeed = j.at("haul").value("speed", 6.0f);
+			const Json& l = j.at("lamp");
+			LampModel = l.value("model", "");
+			LampReal = l.value("real", "");
+			LampColor = V3(l.at("color"));
+			LampIntensity = l.value("intensity", 30.0f);
+			LampRadius = l.value("radius", 12.0f);
+			if (const auto cold = j.find("cold"); cold != j.end())
+			{
+				ColdColor = V3(cold->at("color"));
+				ColdIntensity = cold->value("intensity", 30.0f);
+				ColdRadius = cold->value("radius", 12.0f);
+				for (const Json& p : cold->at("at")) Cold.push_back(V3(p));
+			}
+			for (const Json& p : j.at("lamps")) Lamps.push_back(V3(p));
+			for (const Json& p : j.value("props", Json::array()))
+				Props.push_back({ p.value("model", ""), p.value("real", ""), V2(p.at("at")), p.value("h", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f),
+					p.contains("solid") ? V3(p.at("solid")) : glm::vec3(0.0f) });
+			if (Track.size() < 3 || Deck.size() < 2 || Halls.empty() || Stops.empty() || MinerSeconds <= 0.0f) return "mine.json: it needs halls, a track, a deck and stops";
+		}
+		catch (const std::exception& e)
+		{
+			return std::string("mine.json: ") + e.what();
+		}
+		return "";
+	}
+}

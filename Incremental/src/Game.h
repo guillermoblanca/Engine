@@ -217,6 +217,31 @@ namespace GB::Incremental
 		bool Maxed = false, Affordable = false;
 	};
 
+	// The mine as it stands (mine.json, Mine.cpp).
+	struct MineState
+	{
+		std::map<std::string, int> Works;                   // what was bought: work -> level
+		std::vector<float> Health, Shake;                   // by vein
+		std::vector<std::map<std::string, int>> Piles;      // by stop: the ore that waits
+		struct Miner { int Vein = 0; float Work = 0.0f, Battery = 0.0f, Charge = 0.0f; bool Waiting = false; };   // Charge > 0: seconds of it left
+		std::vector<Miner> Miners;
+		struct TrainState
+		{
+			float S = 0.0f, V = 0.0f;                       // its first wagon along the line (metres from the tip's end; the others behind it, inwards), its speed
+			std::map<std::string, int> Load;
+			bool Aboard = false, Yours = true;              // ridden; the last to move it was the player (the coins of its load are theirs)
+			float Throttle = 0.0f;                          // -1 out, 1 in
+			bool ToTip = false, Filling = false, Bump = false;
+			float Idle = 0.0f, Waited = 0.0f, Pour = 0.0f, Tipping = 0.0f;
+		} Train;
+		bool InWay = false;                                 // somebody on the line before the train (the app says): alone, it waits
+		float LineEnd = 0.0f, LineClosed = 0.0f;            // where the line ends, and where before the shoring
+		int Mined = 0, ByMiners = 0, Sold = 0, Tips = 0;    // ore: picked by hand, by the miners, sold; loads tipped
+		long long Coins = 0;
+		double Fraction = 0.0;
+		SaleResult LastTip;
+	};
+
 	// A garden bed of the vega (hands.json garden; economia-progresion-v3.md 7.2): taken (the first free with F2, the others bought), sown with
 	// a crop, growing, ripe with its pieces waiting (what did not fit in the arms). Choice: the crop E sows next (R changes it).
 	enum class BedState { Empty, Growing, Ripe };
@@ -439,6 +464,31 @@ namespace GB::Incremental
 		bool GardenOpen() const;
 		bool IsCrop(const std::string& resource) const { return Data && Data->Hand.Garden.Find(resource) != nullptr; }
 		int BedsOwned() const;
+
+		// The mine under the monte (mine.json; Mine.cpp), once its goal is built. The veins are picked with the tool in hand (the "metal"
+		// damage) and their ore goes into the arms; the train takes it to the tip at the mouth, ridden (Board, Mine.Train.Throttle) or alone
+		// (the work "haul"); the miners (the work "miner") fill the stops' piles, which run into a train at rest beside them.
+		bool MineOpen() const;
+		int MineLevel(const std::string& work) const;
+		bool MineWorkOpen(const std::string& work) const;
+		int MineWorkMost(const std::string& work) const;      // the levels one can have now (a miner for each vein open)
+		double MineWorkCost(const std::string& work) const;   // of the next level (< 0: none left)
+		bool CanBuyMineWork(const std::string& work) const;
+		bool BuyMineWork(const std::string& work);
+		void HireMiners();                                    // the miners bought onto their veins (after a purchase or a load)
+		bool VeinOpen(int vein) const;
+		bool VeinFull(int vein) const;                        // what it gives does not fit in the arms
+		StrikeResult StrikeVein(int vein, float critRoll, float multiplier = 1.0f, const LuckRolls& luck = {});
+		int OreCarried() const;
+		int TrainWagons() const;
+		int TrainCapacity() const;
+		int TrainLoad() const;
+		float TrainMost() const;                              // how far in its first wagon goes
+		int PileCount(int stop) const;
+		int LoadTrain();                                      // the arms' ore into the wagons: how many
+		int TakeFromPile(int stop);                           // a stop's ore into the arms: how many
+		int TipArms();                                        // the arms' ore sold at the tip: the coins
+		void Board(bool on);
 		double BedCost() const;                    // of the next bed taken (0: free; < 0: none left)
 		bool BedUsable(int bed) const;             // its zone open and the garden's gate there
 		BedState StateOf(int bed) const;
@@ -480,6 +530,9 @@ namespace GB::Incremental
 		void SellAtBox(const std::string& resource, int count, bool bot);
 		// every coin earned goes in here: the stock, the count, the night's pot while its time runs, and who sold it
 		void Earn(long long coins, bool byYou);
+		void StartMine();
+		void TickMine(float dt, const HandStats& stats);
+		int SellOre(std::map<std::string, int>& load, bool byYou);
 		HandStats StatsCore(const std::string& perk, int extra, const std::string& tool, const std::string& furniture) const;
 		bool OwnsPiece(const std::string& furniture, const std::string& extra) const;
 		struct Spot { glm::vec2 At{ 0.0f }; float Yaw = 0.0f; };
@@ -527,6 +580,7 @@ namespace GB::Incremental
 		double NightBase = 0.0;
 		// the garden (state to save): the beds in their placements' order, the foods working by stat, the crops harvested, eaten and the
 		// dishes cooked (the crops kept are in the stock under their ids)
+		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;
 		std::map<std::string, BuffState> Buffs;
 		int Harvested = 0, Eaten = 0, Cooked = 0;

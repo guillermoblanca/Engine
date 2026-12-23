@@ -741,6 +741,15 @@ namespace GB::Incremental
 		{
 			return std::string("incremental content: ") + e.what();
 		}
+		// the mine: its ores are sold and carried like the rest (at the island's box too)
+		if (std::string e = Mine.Load(dir); !e.empty()) return e;
+		for (const auto& [id, ore] : Mine.Ores)
+		{
+			if (Econ.SalePrices.count(id)) return "mine.json: the ore " + id + " has a price in economy.json too";
+			Econ.SalePrices[id] = ore.Price;
+			Econ.CarryWeight[id] = 1;
+		}
+		if (!Mine.After.empty() && !Econ.FindGoal(Mine.After)) return "mine.json: after names no known goal";
 		return Check();
 	}
 
@@ -1089,7 +1098,7 @@ namespace GB::Incremental
 		}
 		for (const Economy::Step& st : Econ.Steps)
 		{
-			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool", "bots", "harvested" };
+			static const std::set<std::string> kinds{ "carry", "earned", "perks", "felled", "crafted", "goal", "hito", "tool", "bots", "harvested", "mined" };
 			if (st.Id.empty() || !kinds.count(st.Kind)) return "economy.json: step '" + st.Id + "' needs an id and a known kind";
 			const bool named = st.Kind == "goal" || st.Kind == "hito" || st.Kind == "tool";
 			if (st.Kind == "bots" && !Econ.FindBotKind(st.Target)) return "economy.json: step " + st.Id + " counts an unknown trade " + st.Target;
