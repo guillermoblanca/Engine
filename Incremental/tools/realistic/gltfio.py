@@ -22,7 +22,7 @@ class Mesh:
         return sum(len(i) for part in self.parts.values() for i in part[3]) // 3
 
     def save(self, path, materials):
-        """`materials`: name -> dict(albedo=, normal=, arm=, color=, cutout=bool); the images are paths relative to the .gltf."""
+        """`materials`: name -> dict(albedo=, normal=, arm=, color=, cutout=bool, metallic=, roughness=, emissive=); the images are paths relative to the .gltf."""
         blob, views, accessors, prims, mats, images, textures = bytearray(), [], [], [], [], [], []
 
         def texture(uri):
@@ -39,7 +39,8 @@ class Mesh:
 
         for name, (p, n, uv, idx, _) in self.parts.items():
             d = materials.get(name, {})
-            m = {"name": name, "pbrMetallicRoughness": {"baseColorFactor": list(d.get("color", [1, 1, 1])) + [1], "metallicFactor": 0, "roughnessFactor": 1}}
+            m = {"name": name, "pbrMetallicRoughness": {"baseColorFactor": list(d.get("color", [1, 1, 1])) + [1], "metallicFactor": d.get("metallic", 0), "roughnessFactor": d.get("roughness", 1)}}
+            if "emissive" in d: m["emissiveFactor"] = list(d["emissive"])
             if "albedo" in d: m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": texture(d["albedo"])}
             if "arm" in d:
                 m["pbrMetallicRoughness"]["metallicRoughnessTexture"] = {"index": texture(d["arm"])}

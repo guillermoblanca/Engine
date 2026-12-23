@@ -12,6 +12,7 @@ SURFACES = {
     "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
     "plaster": ("painted_plaster_wall", (236, 229, 214)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
     "earth": ("dirt_floor", (124, 90, 62)), "paint": ("weathered_brown_planks", (96, 116, 128), 0.12),
+    "cliff": ("marble_cliff_03", (190, 158, 114)),
 }
 # the ground's layers (GB::SurfaceLayerKind names): made of one albedo + height map and one normal, roughness and occlusion map
 GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
@@ -130,6 +131,45 @@ def ground(cache, out, name, asset, mean, side=1024):
     Image.fromarray(np.dstack([albedo, np.asarray(height)]), "RGBA").save(out / f"ground_{name}_albedo.png")
     # (the ground's v runs down the picture: the green of an OpenGL normal map turns round)
     Image.fromarray(np.dstack([normal[..., 0], 255 - normal[..., 1], arm[..., 1], arm[..., 0]]), "RGBA").save(out / f"ground_{name}_surface.png")
+
+
+def brass(out, side=512, seed=6):
+    """Old brass, light grey for a material's colour: rubbed bright in patches, dull and dark in others, with fine scratches."""
+    rng = np.random.default_rng(seed)
+    f = np.hypot(*np.meshgrid(np.fft.fftfreq(side) * side, np.fft.fftfreq(side) * side))
+
+    def cloud(low, high):
+        a = np.real(np.fft.ifft2(np.fft.fft2(rng.normal(0, 1, (side, side))) * ((f >= low) & (f <= high)) / np.maximum(f, 1) ** 1.1))
+        return a / a.std()
+    dull = np.clip(0.3 + 0.2 * cloud(1, 9) + 0.05 * cloud(30, 200), 0, 1)[..., None]
+    grey = 235 * (1 - dull) + np.array([112, 116, 96.0]) * dull
+    Image.fromarray(np.clip(grey, 0, 255).astype(np.uint8)).save(out / "brass_albedo.jpg", quality=93)
+    arm = np.concatenate([np.full_like(dull, 255), 255 * (0.24 + 0.42 * dull), 255 * (1 - 0.45 * dull)], 2)
+    Image.fromarray(np.clip(arm, 0, 255).astype(np.uint8)).save(out / "brass_arm.jpg", quality=93)
+    bump = cloud(6, 60) * 0.12
+    n = np.stack([-np.gradient(bump, axis=1) * 1.5, np.gradient(bump, axis=0) * 1.5, np.ones((side, side))], 2)
+    Image.fromarray((127.5 + 127.5 * n / np.linalg.norm(n, axis=2, keepdims=True)).astype(np.uint8)).save(out / "brass_normal.jpg", quality=95)
+
+
+def ore(out, side=512, seed=5):
+    """Copper ore: a rusty stone with verdigris in its hollows and along its veins, on the relief of the walls' stone."""
+    rng = np.random.default_rng(seed)
+    grey = np.asarray(Image.open(out / "stone_albedo.jpg").convert("L").resize((side, side), Image.LANCZOS)).astype(np.float32)
+    grey = np.clip(grey / grey.mean(), 0.35, 1.7)
+
+    def cloud(low, high):
+        f = np.hypot(*np.meshgrid(np.fft.fftfreq(side) * side, np.fft.fftfreq(side) * side))
+        a = np.real(np.fft.ifft2(np.fft.fft2(rng.normal(0, 1, (side, side))) * ((f >= low) & (f <= high)) / np.maximum(f, 1) ** 1.3))
+        return a / a.std()
+
+    def ramp(x, lo, hi): return np.clip((x - lo) / (hi - lo), 0, 1)[..., None]
+    green, vein, dark, pale = cloud(2, 60), np.abs(cloud(3, 40)), cloud(2, 50), cloud(5, 90)
+    col = np.array([196, 104, 58.0]) * (1 - ramp(dark, 0.2, 1.1)) + np.array([112, 66, 50.0]) * ramp(dark, 0.2, 1.1)
+    col = col + (np.array([222, 170, 122.0]) - col) * ramp(pale, 1.0, 1.7) * 0.8
+    t = np.maximum(ramp(green, 0.35, 0.75), ramp(-vein, -0.13, -0.05) * 0.7)
+    teal = np.array([74, 158, 142.0]) + (np.array([134, 196, 172.0]) - np.array([74, 158, 142.0])) * ramp(pale, -0.6, 1.0)
+    col = col + (teal - col) * t
+    Image.fromarray(np.clip(col * grey[..., None] ** 0.8, 0, 255).astype(np.uint8)).save(out / "ore_albedo.jpg", quality=93)
 
 
 def scan(cache, asset):

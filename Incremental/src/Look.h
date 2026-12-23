@@ -47,6 +47,14 @@ namespace GB::Incremental
 		float Yaw = 0.0f, Scale = 1.0f, Reach = 0.0f;
 	};
 
+	struct LookLight   // a lantern: a light with no shadow (day and night: the game's sun does not move)
+	{
+		glm::vec2 At{ 0.0f };                // world x, z
+		float Height = 0.0f;                 // world y (from the sea's level)
+		float Intensity = 4.0f, Radius = 4.0f;
+		glm::vec3 Color{ 1.0f, 0.55f, 0.2f };
+	};
+
 	struct Look
 	{
 		std::string Pack, Visuals, Models;   // the folder that must exist; a visuals file; the folder whose models replace those of the same name
@@ -75,11 +83,14 @@ namespace GB::Incremental
 		std::set<std::string> Litter;        // IslandDesc::Litter
 		std::vector<Zone> LitterPatches;     // IslandDesc::LitterPatches
 		std::vector<glm::vec3> Open;         // plan x, y, radius: views kept open, with no crag and no tree of a rule
-		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove.
-		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; };
+		std::vector<Zone> Trodden;           // IslandDesc::Trodden
+		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove. Gone: the
+		// props in it are not there in this look, whose own pieces take their place.
+		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; bool Gone = false; };
 		std::vector<Move> Moves;
 		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
 		struct FarModel { std::string Model; float From = 30.0f; };
+		std::vector<LookLight> Lights;
 		std::map<std::string, FarModel> Far;   // model -> its light version, drawn past From m (and the one that casts the shadow)
 		// What stands in the way of a piece of the model, in its frame (metres): the middle x, z, the size along x and z (0 along z: round, x its
 		// diameter) and the height. And the ground its floor covers (size along x, z): no grass and no scatter there.

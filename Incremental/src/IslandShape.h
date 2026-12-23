@@ -36,6 +36,7 @@ namespace GB::Incremental
 	float MeadowGreen(const IslandDesc& desc, glm::vec2 plan);
 	// The ground's material layers: Sand by the water and under the sea, Rock on the cliffs and in patches, Path along the walked routes,
 	// and the meadow over the rest, Dry (straw) and Grass (green) shared by MeadowGreen.
+	float TroddenAt(const IslandDesc& desc, glm::vec2 plan);   // 0..1: how bare IslandDesc::Trodden leaves the ground
 	std::vector<SurfaceLayer> BuildIslandLayers(const IslandDesc& desc, const Heightmap& ground);
 	IslandGround BuildIslandGround(const IslandDesc& desc);
 }

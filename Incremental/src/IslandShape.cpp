@@ -379,6 +379,15 @@ namespace GB::Incremental
 		return green;
 	}
 
+	float TroddenAt(const IslandDesc& desc, glm::vec2 p)
+	{
+		float most = 0.0f;
+		for (const Zone& z : desc.Trodden)
+			if (const float out = (glm::length((p - z.Center) / z.Radii) - 1.0f) * std::min(z.Radii.x, z.Radii.y); out < 3.0f)
+				most = std::max(most, Smooth(0.7f, -0.9f, out + 1.5f * Bumps(p.x, p.y, 3.4f, desc.Seed + 91u) + 0.5f * Bumps(p.x, p.y, 1.1f, desc.Seed + 93u)));
+		return most;
+	}
+
 	std::vector<SurfaceLayer> BuildIslandLayers(const IslandDesc& desc, const Heightmap& ground)
 	{
 		const uint32_t n = ground.GetResolution();
@@ -417,6 +426,7 @@ namespace GB::Incremental
 				const float r = std::max(Smooth(desc.RockSlope * 0.7f, desc.RockSlope, slope), 0.85f * patch);
 				float walked = Smooth(0.7f, 0.97f, PathInfluence(desc, p)) * (1.0f - s);
 				if (desc.RaggedCoast) walked *= 1.0f - Smooth(0.05f, 0.14f, 1.0f - ground.GetNormal(w.x, w.y).y);   // (nor trodden earth down the bank of a path)
+				if (const float bare = TroddenAt(desc, p); bare > 0.0f) walked = std::max(walked, bare * (1.0f - s) * Smooth(0.3f, 0.16f, 1.0f - ground.GetNormal(w.x, w.y).y));
 				// a partition: sand first, the path out of what is left, then rock, dry grass the rest
 				sand.Weights[c] = s;
 				if (desc.Seabed > 0.0f && above < -0.05f)   // (stones from the foot of the beach down, in patches with the sand between them)

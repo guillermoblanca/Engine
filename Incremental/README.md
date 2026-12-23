@@ -192,6 +192,11 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   los pasos ni contra el cortado entre dos zonas que se abren en momentos distintos (es lo que las cierra). El sitio `verge` de `scatter` es el borde
   gastado del camino: solo piedras y matas pequeñas (`incremental_look` lo comprueba).
   Los muros van a mano (`stack`), con su `solids`: el test avisa si pisan el camino o si un bancal mueve el suelo de un pino.
+- **Patio de la mina** (piezas en `tools/realistic/mine.py`): la boca es `inc_cave_mouth` con la pared de roca y su hiedra, el pórtico y la galería. La galería es
+  un decorado: 12 m a la vista en 3,4 m de monte (`staged`, perspectiva forzada para quien mira a 9 m), dentro de la trinchera `galeria_mina` de
+  `ground.terraces`; nadie entra (`solids` de `real_mine_rails` la cierra, y `incremental_walk_ragged` lo comprueba). `lights` son las luces de los
+  faroles (`x`, `y` del plano, `height` sobre el mar, `intensity`, `radius`; sin sombra, 32 como mucho en la escena), `ground.trodden` elipses de tierra
+  pisada sin hierba, y un `move` con `gone` quita los adornos (`prop`) del juego que las piezas del aspecto sustituyen.
 - **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por
   hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
   elementos de la isla (la barca). `incremental_look` falla si algo cuelga más de 20 cm.

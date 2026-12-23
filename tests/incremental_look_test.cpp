@@ -96,7 +96,15 @@ int GBTest_incremental_look(int, char**)
 			uneven = std::max(uneven, std::abs(terrain.GetHeight(p.X + std::cos(yaw) * q.x + std::sin(yaw) * q.y, p.Z - std::sin(yaw) * q.x + std::cos(yaw) * q.y) - middle));
 		}
 	};
-	for (size_t i = 0; i < content.Layout.size(); ++i) stands(content.Layout[i], layout[i]);
+	std::vector<Placement> kept = layout;
+	std::erase_if(kept, [&](const Placement& p)
+	{
+		const glm::vec2 at = WorldToPlan(p.X, p.Z);
+		return content.FindElement(p.Element)->Kind == "prop" && std::any_of(look.Moves.begin(), look.Moves.end(), [&](const Look::Move& m)
+			{ return m.Gone && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w; });
+	});
+	Check(kept.size() == content.Layout.size(), "only the props the look puts out are gone");
+	for (size_t i = 0; i < std::min(kept.size(), content.Layout.size()); ++i) stands(content.Layout[i], kept[i]);
 	for (const Placement& p : features) stands(p, p);
 	std::printf("moved: %d elements, the ground under them level to %.2f m\n", moved, uneven);
 	Check(moved > 0 && uneven < 0.3f, "what the look moves stands level");

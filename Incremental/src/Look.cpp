@@ -59,11 +59,19 @@ namespace GB::Incremental
 		island.Seabed = look.Seabed;
 		island.Litter = look.Litter;
 		island.LitterPatches = look.LitterPatches;
+		island.Trodden = look.Trodden;
+		std::erase_if(content.Layout, [&](const Placement& p)
+		{
+			const Element* e = content.FindElement(p.Element);
+			const glm::vec2 at = WorldToPlan(p.X, p.Z);
+			return e && e->Kind == "prop" && std::any_of(look.Moves.begin(), look.Moves.end(), [&](const Look::Move& m)
+				{ return m.Gone && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w; });
+		});
 		for (Placement& p : content.Layout)
 		{
 			const glm::vec2 at = WorldToPlan(p.X, p.Z);
 			for (const Look::Move& m : look.Moves)
-				if (at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w)
+				if (!m.Gone && at.x >= m.Box.x && at.y >= m.Box.y && at.x <= m.Box.z && at.y <= m.Box.w)
 				{
 					const glm::vec2 to = PlanToWorld(at + m.By);
 					p.X = to.x;
@@ -171,14 +179,38 @@ namespace GB::Incremental
 			next.CragHeight = ground.value("crags", 0.0f);
 			next.PathBed = ground.value("pathBed", 0.0f);
 			next.Seabed = ground.value("seabed", 0.0f);
+			auto ellipse = [](const Json& v)
+			{
+				Zone z;
+				z.Center = { v.at("center").at(0).get<float>(), v.at("center").at(1).get<float>() };
+				z.Radii = { v.at("radii").at(0).get<float>(), v.at("radii").at(1).get<float>() };
+				return z;
+			};
+			auto valid = [](const Zone& z) { return z.Radii.x > 0.0f && z.Radii.y > 0.0f; };
+			if (const auto it = ground.find("trodden"); it != ground.end())
+				for (const Json& v : *it)
+				{
+					next.Trodden.push_back(ellipse(v));
+					if (!valid(next.Trodden.back())) return file + ": a trodden patch's radii are over 0";
+				}
+			if (const auto it = j.find("lights"); it != j.end())
+				for (const Json& v : *it)
+				{
+					LookLight l;
+					l.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
+					l.Height = v.at("height").get<float>();
+					l.Intensity = v.value("intensity", l.Intensity);
+					l.Radius = v.value("radius", l.Radius);
+					if (const auto c = v.find("color"); c != v.end()) l.Color = { c->at(0).get<float>(), c->at(1).get<float>(), c->at(2).get<float>() };
+					if (!(l.Radius > 0.0f)) return file + ": a light's radius is over 0";
+					next.Lights.push_back(l);
+				}
 			if (const auto it = ground.find("litter"); it != ground.end())
 				for (const Json& zone : *it)
 				{
 					if (zone.is_string()) { next.Litter.insert(zone.get<std::string>()); continue; }
-					Zone patch;
-					patch.Center = { zone.at("center").at(0).get<float>(), zone.at("center").at(1).get<float>() };
-					patch.Radii = { zone.at("radii").at(0).get<float>(), zone.at("radii").at(1).get<float>() };
-					if (!(patch.Radii.x > 0.0f && patch.Radii.y > 0.0f)) return file + ": a patch of litter's radii are over 0";
+					const Zone patch = ellipse(zone);
+					if (!valid(patch)) return file + ": a patch of litter's radii are over 0";
 					next.LitterPatches.push_back(patch);
 				}
 			if (const auto it = ground.find("open"); it != ground.end())
@@ -223,8 +255,12 @@ namespace GB::Incremental
 			if (const auto it = j.find("move"); it != j.end())
 				for (const Json& v : *it)
 				{
-					const Json &b = v.at("box"), &by = v.at("by");
-					next.Moves.push_back({ { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() }, { by.at(0).get<float>(), by.at(1).get<float>() } });
+					const Json& b = v.at("box");
+					Look::Move m;
+					m.Box = { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() };
+					m.Gone = v.value("gone", false);
+					if (!m.Gone) m.By = { v.at("by").at(0).get<float>(), v.at("by").at(1).get<float>() };
+					next.Moves.push_back(m);
 				}
 			if (const auto it = ground.find("shoal"); it != ground.end())
 				for (const auto& [zone, v] : it->items()) next.Shoal[zone] = v.get<float>();
@@ -435,6 +471,7 @@ namespace GB::Incremental
 					if (Hash01(i, j, seed + 2u) < r.Clump * (1.0f - glm::smoothstep(0.45f, 0.7f, Noise(at, 5.0f, seed + 3u)))) continue;
 					glm::vec2 facing;
 					if (taken(at.x, at.y) || !DecorSpot(r.Where, terrain, desc, at, facing)) continue;
+					if ((r.Where == "ground" || r.Where == "meadow") && TroddenAt(desc, WorldToPlan(at.x, at.y)) > 0.35f) continue;
 					if (r.Where == "terrace" && std::any_of(look.Open.begin(), look.Open.end(), [&](const glm::vec3& o) { return glm::length(WorldToPlan(at.x, at.y) - glm::vec2(o)) < o.z; })) continue;
 					if (r.Where == "cliff" && std::any_of(look.Terraces.begin(), look.Terraces.end(), [&](const Zone& z) { return z.Outside(WorldToPlan(at.x, at.y)) < 1.8f; })) continue;   // (its walls are built by hand)
 					DecorPiece p;

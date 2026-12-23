@@ -15,6 +15,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `house.py` | La casa: ruina de mampostería, tejado de teja curva, chimenea, porche enlosado con pérgola, mesa y tiestos, cañas del huerto, postes con cuerda y el suelo de las barcas |
 | `mountains.py` | Los macizos de caliza del fondo: relieve erosionado con su color en una textura |
 | `forest.py` | El pinar y la serrería: troncos con anillos, tocones (uno rebrota), plantones entre estacas, banco de carpintero, tablones, tajo con hacha, piñas y virutas |
+| `mine.py` | El patio de la mina: roca con hiedra, pórtico y galería con faroles, vía, vagoneta, mineral de cobre, canal de agua en caballetes, banco, barril, cajas, cesto, herramientas y el minero de latón; también la vía, la vagoneta y los derrumbes de la cantera y los pasos |
 | `scans.py` | Rocas escaneadas de Poly Haven (CC0), reducidas con `bpy` |
 | `gltfio.py` | Leer y escribir glTF |
 

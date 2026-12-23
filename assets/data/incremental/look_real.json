@@ -55,7 +55,8 @@
    "casa_playa": {"center": [6.0, 20.0], "half": [6.8, 6.7], "height": 3.0},
    "bancal_pinar": {"center": [12.6, 85.7], "half": [4.7, 1.8], "height": 12.0, "edge": 0.6, "corner": 0.6},
    "bancal_alto": {"center": [19, 79.6], "half": [4.2, 2.2], "height": 11.0, "edge": 0.6, "corner": 0.6},
-   "bancal_bajo": {"center": [20, 75], "half": [3.6, 1.4], "height": 9.3, "edge": 0.6, "corner": 0.6}
+   "bancal_bajo": {"center": [20, 75], "half": [3.6, 1.4], "height": 9.3, "edge": 0.6, "corner": 0.6},
+   "galeria_mina": {"center": [40.0, 124.3], "half": [1.55, 2.3], "height": 12.0, "edge": 0.3, "corner": 0.3}
   },
   "seabed": 0.75,
   "paths": {
@@ -104,8 +105,9 @@
    "litter": {"albedo": "realistic/tex/ground_litter_albedo.png", "surface": "realistic/tex/ground_litter_surface.png", "tile": 2.2, "contrast": 0.5, "broken": true}
   },
   "litter": ["pinar", "bosque", "serreria", {"center": [20, 77], "radii": [17, 10]}],
-  "open": [[20, 76, 10], [27, 85, 6], [30, 47, 6], [16, 47, 6], [4, 47, 6], [37, 62, 5], [37, 76, 4]],
-  "pathBed": 0.22
+  "open": [[20, 76, 10], [27, 85, 6], [30, 47, 6], [16, 47, 6], [4, 47, 6], [37, 62, 5], [37, 76, 4], [40, 100, 7], [45, 99, 6]],
+  "pathBed": 0.22,
+  "trodden": [{"center": [43, 113.2], "radii": [7.8, 5.2]}, {"center": [41, 119], "radii": [6, 4]}]
  },
  "far": {
   "real_outcrop": {"model": "real_outcrop_far", "from": 26},
@@ -125,7 +127,17 @@
   "real_stump_old": [[0, 0, 1.05, 0, 0.8]],
   "real_planks_leaning": [[0, 0.45, 1.0, 0.7, 2.0]],
   "real_block": [[0, 0, 0.5, 0, 0.46]],
-  "real_log_stack": [[0, 0, 2.0, 3.1, 0.85]]
+  "real_log_stack": [[0, 0, 2.0, 3.1, 0.85]],
+  "real_mine_cart": [[0, 0, 1.05, 1.45, 1.15]],
+  "real_mine_heaps": [[0, -0.55, 1.7, 0.85, 0.8], [-0.35, 0.35, 1.3, 0.9, 0.4]],
+  "real_mine_crates": [[0, 0, 1.0, 0.75, 0.5], [0.95, 0.75, 0.9, 0.7, 0.45]],
+  "real_mine_basket": [[0, 0, 0.7, 0, 0.6]],
+  "real_mine_bench": [[0, 0, 1.95, 0.8, 0.9]],
+  "real_mine_barrel": [[0, 0, 0.6, 0, 0.9]],
+  "real_mine_tank": [[0, 0, 2.05, 1.35, 0.7]],
+  "real_miner": [[0, 0, 0.5, 0, 1.2]],
+  "real_mine_corner": [[-1.25, 0, 0.6, 0.75, 0.35]],
+  "real_mine_rails": [[0, -1.4, 3.8, 1.0, 3]]
  },
  "move": [
   {"box": [-17, 31.5, -2.6, 38.5], "by": [17, -13]},
@@ -134,7 +146,9 @@
   {"box": [-2.5, 40.3, -2.3, 40.5], "by": [-6.6, -5.4]},
   {"box": [16.9, 78.9, 17.1, 79.1], "by": [-0.2, 0.3]},
   {"box": [20.4, 74.4, 20.6, 74.6], "by": [1.2, 0.4]},
-  {"box": [29.9, 79.9, 30.1, 80.1], "by": [-7.8, -1.4]}
+  {"box": [29.9, 79.9, 30.1, 80.1], "by": [-7.8, -1.4]},
+  {"box": [35, 105, 46, 121.9], "gone": true},
+  {"box": [47.9, 15.5, 48.1, 15.7], "by": [-2, -0.6]}
  ],
  "tilt": [
   "boat"
@@ -166,7 +180,16 @@
   "real_bucket": [0.12, 0.12, 0.05],
   "real_log_stack": [2.0, 3.0, 0.2],
   "real_cones": [0.8, 0.8, 0.05],
-  "real_chips": [0.9, 0.9, 0.05]
+  "real_chips": [0.9, 0.9, 0.05],
+  "real_mine_cart": [0.4, 0.4, 0.05],
+  "real_mine_heaps": [0.7, 0.6, 0.1],
+  "real_mine_crates": [0.5, 0.5, 0.08],
+  "real_mine_basket": [0.2, 0.2, 0.05],
+  "real_mine_bench": [0.8, 0.35, 0.06],
+  "real_mine_barrel": [0.2, 0.2, 0.05],
+  "real_mine_corner": [0.8, 0.4, 0.1],
+  "real_miner": [0.15, 0.1, 0.05],
+  "real_mine_tank": [1, 0.6, 0.12]
  },
  "clear": {
   "real_paving": [10.4, 6.4],
@@ -176,7 +199,14 @@
   "real_log_stack": [2.8, 3.8],
   "real_stump_old": [1.9, 1.9],
   "real_sapling": [1.1, 1.1],
-  "real_bucket": [0.8, 0.8]
+  "real_bucket": [0.8, 0.8],
+  "real_mine_rails": [3.4, 9.6],
+  "real_mine_heaps": [2.4, 2.2],
+  "real_mine_crates": [2.6, 2.4],
+  "real_mine_bench": [2.2, 1.4],
+  "real_mine_cart": [2, 2.6],
+  "real_mine_corner": [3.6, 1.8],
+  "real_mine_tank": [2.4, 1.8]
  },
  "scatter": [
   {"model": "real_mastic", "where": "brink", "per100": 90, "scale": [0.5, 1.0], "box": [15, 6, 26, 17], "clump": 0.2},
@@ -238,7 +268,10 @@
   {"model": "real_boulder", "where": "verge", "per100": 70, "scale": [0.06, 0.2], "box": [-75, -14, 66, 190], "sink": 0.12, "clump": 0.55, "reach": 40},
   {"model": "real_drygrass", "where": "verge", "per100": 110, "scale": [0.35, 0.8], "box": [-75, -14, 66, 190], "clump": 0.6, "reach": 45},
   {"model": "real_boulder", "where": "verge", "per100": 8, "scale": [0.22, 0.45], "box": [-75, -14, 66, 190], "sink": 0.16, "clump": 0.7},
-  {"model": "real_cones", "where": "verge", "per100": 14, "scale": [0.8, 1.1], "box": [0, 66, 40, 110], "reach": 25}
+  {"model": "real_cones", "where": "verge", "per100": 14, "scale": [0.8, 1.1], "box": [0, 66, 40, 110], "reach": 25},
+  {"model": "real_ivy", "where": "brink", "per100": 150, "scale": [1.0, 1.7], "box": [34, 104, 58, 124], "sink": -0.12, "clump": 0.45},
+  {"model": "real_lavender", "where": "ground", "per100": 26, "scale": [0.8, 1.2], "box": [34, 104, 58, 124], "clump": 0.6, "reach": 70},
+  {"model": "real_drygrass", "where": "ground", "per100": 30, "scale": [0.5, 1.0], "box": [34, 104, 58, 124], "clump": 0.7, "reach": 55}
  ],
  "decor": [
   {"model": "real_mountain_0", "x": -40, "y": 560, "yaw": 8, "scale": 1.0, "atSea": true},
@@ -449,6 +482,77 @@
   {"model": "real_rope_posts", "x": 14.0, "y": 84.75, "yaw": 0, "scale": 1},
   {"model": "real_rope_posts", "x": 11.0, "y": 84.75, "yaw": 0, "scale": 1},
   {"model": "real_log_stack", "x": 14.6, "y": 87.5, "yaw": 92, "scale": 1},
-  {"model": "real_bucket", "x": 17.0, "y": 86.6, "yaw": 0, "scale": 1}
+  {"model": "real_bucket", "x": 17.0, "y": 86.6, "yaw": 0, "scale": 1},
+  {"model": "real_mine_rails", "x": 40.0, "y": 121.6, "yaw": 0, "scale": 1},
+  {"model": "real_mine_gravel", "x": 41.0, "y": 115.0, "yaw": 0, "scale": 1},
+  {"model": "real_mine_cart", "x": 40.55, "y": 115.4, "yaw": 10, "scale": 1},
+  {"model": "real_miner", "x": 43.2, "y": 115.9, "yaw": -38, "scale": 1},
+  {"model": "real_mine_corner", "x": 43.5, "y": 116.2, "yaw": -20, "scale": 1},
+  {"model": "real_mine_heaps", "x": 37.6, "y": 115.6, "yaw": 50, "scale": 1},
+  {"model": "real_mine_crates", "x": 36.2, "y": 113.4, "yaw": 95, "scale": 1},
+  {"model": "real_mine_basket", "x": 38.3, "y": 113.9, "yaw": 0, "scale": 1},
+  {"model": "real_mine_bench", "x": 36.4, "y": 119.4, "yaw": 72, "scale": 1},
+  {"model": "real_mine_barrel", "x": 37.6, "y": 120.9, "yaw": 0, "scale": 1},
+  {"model": "real_mine_tools", "x": 35.05, "y": 116.9, "yaw": 90, "scale": 1, "lift": 12.0, "atSea": true},
+  {"model": "real_mine_sluice", "x": 42.7, "y": 123.9, "yaw": -33.0, "scale": 1, "lift": 19.75, "atSea": true},
+  {"model": "real_mine_trestle_6", "x": 44.96, "y": 122.43, "yaw": -33.0, "scale": 1, "lift": 18.45, "atSea": true},
+  {"model": "real_mine_trestle_6", "x": 47.14, "y": 121.01, "yaw": -33.0, "scale": 1, "lift": 17.23, "atSea": true},
+  {"model": "real_mine_trestle_4", "x": 51.34, "y": 118.29, "yaw": -33.0, "scale": 1, "lift": 14.89, "atSea": true},
+  {"model": "real_mine_trestle_4", "x": 52.93, "y": 117.26, "yaw": -33.0, "scale": 1, "lift": 14.0, "atSea": true},
+  {"model": "real_mine_tank", "x": 54.19, "y": 116.44, "yaw": -33.0, "scale": 1},
+  {"model": "real_pine_big", "x": 54.0, "y": 124.7, "yaw": 40, "scale": 1.0, "lift": -0.1},
+  {"model": "real_pine_big", "x": 54.2, "y": 121.2, "yaw": 200, "scale": 0.85, "lift": -0.1},
+  {"model": "real_pine_big", "x": 36.0, "y": 125.3, "yaw": 120, "scale": 0.8, "lift": -0.1},
+  {"model": "real_pine_big", "x": 33.3, "y": 117.6, "yaw": 300, "scale": 0.95, "lift": -0.1},
+  {"model": "inc_pine_young", "x": 49.8, "y": 117.0, "yaw": 106, "scale": 1.07},
+  {"model": "inc_pine_young", "x": 52.6, "y": 114.0, "yaw": 106, "scale": 0.95},
+  {"model": "inc_pine_young", "x": 48.2, "y": 107.6, "yaw": 31, "scale": 0.92},
+  {"model": "inc_pine_young", "x": 35.8, "y": 107.4, "yaw": 86, "scale": 1.14},
+  {"model": "inc_pine_young", "x": 52.6, "y": 118.0, "yaw": 76, "scale": 1.14},
+  {"model": "real_drywall", "x": 47.0, "y": 119.6, "yaw": -20, "scale": 0.8},
+  {"model": "real_drywall", "x": 49.6, "y": 118.7, "yaw": 160, "scale": 0.8},
+  {"model": "real_drygrass", "x": 43.28, "y": 112.36, "yaw": 164, "scale": 0.8},
+  {"model": "real_drygrass", "x": 37.94, "y": 113.1, "yaw": 209, "scale": 0.64},
+  {"model": "real_boulder", "x": 38.92, "y": 117.62, "yaw": 224, "scale": 0.19, "lift": -0.05},
+  {"model": "real_drygrass", "x": 39.53, "y": 108.13, "yaw": 110, "scale": 0.57},
+  {"model": "real_drygrass", "x": 39.45, "y": 117.53, "yaw": 118, "scale": 0.54},
+  {"model": "real_boulder", "x": 47.63, "y": 116.06, "yaw": 59, "scale": 0.3, "lift": -0.05},
+  {"model": "real_drygrass", "x": 41.48, "y": 107.97, "yaw": 334, "scale": 0.74},
+  {"model": "real_drygrass", "x": 41.28, "y": 114.46, "yaw": 293, "scale": 0.75},
+  {"model": "real_boulder", "x": 48.05, "y": 115.76, "yaw": 336, "scale": 0.2, "lift": -0.05},
+  {"model": "real_drygrass", "x": 47.75, "y": 116.05, "yaw": 215, "scale": 0.59},
+  {"model": "real_drygrass", "x": 44.65, "y": 110.93, "yaw": 137, "scale": 0.5},
+  {"model": "real_boulder", "x": 47.22, "y": 116.53, "yaw": 321, "scale": 0.24, "lift": -0.05},
+  {"model": "real_drygrass", "x": 36.96, "y": 107.99, "yaw": 65, "scale": 0.7},
+  {"model": "real_drygrass", "x": 39.79, "y": 108.58, "yaw": 85, "scale": 0.66},
+  {"model": "real_boulder", "x": 42.25, "y": 113.88, "yaw": 206, "scale": 0.29, "lift": -0.05},
+  {"model": "real_drygrass", "x": 39.15, "y": 120.35, "yaw": 80, "scale": 0.36},
+  {"model": "real_drygrass", "x": 46.6, "y": 109.6, "yaw": 113, "scale": 0.6},
+  {"model": "real_boulder", "x": 47.47, "y": 117.62, "yaw": 343, "scale": 0.23, "lift": -0.05},
+  {"model": "real_drygrass", "x": 46.71, "y": 112.64, "yaw": 241, "scale": 0.76},
+  {"model": "real_drygrass", "x": 41.94, "y": 119.31, "yaw": 356, "scale": 0.62},
+  {"model": "real_boulder", "x": 42.56, "y": 108.47, "yaw": 311, "scale": 0.26, "lift": -0.05},
+  {"model": "real_drygrass", "x": 36.92, "y": 119.3, "yaw": 267, "scale": 0.76},
+  {"model": "real_drygrass", "x": 40.14, "y": 115.61, "yaw": 38, "scale": 0.39},
+  {"model": "real_boulder", "x": 46.32, "y": 116.11, "yaw": 119, "scale": 0.26, "lift": -0.05},
+  {"model": "real_drygrass", "x": 47.18, "y": 114.88, "yaw": 39, "scale": 0.4},
+  {"model": "real_drygrass", "x": 44.22, "y": 108.18, "yaw": 262, "scale": 0.8},
+  {"model": "real_boulder", "x": 41.64, "y": 110.58, "yaw": 227, "scale": 0.13, "lift": -0.05},
+  {"model": "real_drygrass", "x": 47.5, "y": 117.7, "yaw": 154, "scale": 0.77},
+  {"model": "real_drygrass", "x": 42.43, "y": 118.77, "yaw": 285, "scale": 0.43},
+  {"model": "real_boulder", "x": 47.42, "y": 117.97, "yaw": 76, "scale": 0.18, "lift": -0.05},
+  {"model": "real_drygrass", "x": 47.23, "y": 116.83, "yaw": 2, "scale": 0.67},
+  {"model": "real_drygrass", "x": 43.27, "y": 113.69, "yaw": 307, "scale": 0.57},
+  {"model": "real_boulder", "x": 47.08, "y": 115.48, "yaw": 92, "scale": 0.3, "lift": -0.05},
+  {"model": "real_drygrass", "x": 44.3, "y": 111.06, "yaw": 312, "scale": 0.76},
+  {"model": "real_mastic", "x": 35.5, "y": 121.4, "yaw": 278, "scale": 0.9},
+  {"model": "real_mastic", "x": 43.4, "y": 120.6, "yaw": 239, "scale": 0.8},
+  {"model": "real_mastic", "x": 46.4, "y": 120.4, "yaw": 290, "scale": 0.9}
+ ],
+ "lights": [
+  {"x": 39.02, "y": 121.48, "height": 13.85, "intensity": 5, "radius": 4},
+  {"x": 40.24, "y": 123.41, "height": 12.91, "intensity": 4, "radius": 3.2},
+  {"x": 39.66, "y": 124.48, "height": 13.67, "intensity": 3, "radius": 2.4},
+  {"x": 40.25, "y": 125.39, "height": 13.61, "intensity": 2.5, "radius": 2}
  ]
 }

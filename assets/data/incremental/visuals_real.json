@@ -481,7 +481,53 @@
    "real_planks_leaning": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/planks_leaning.gltf"}]},
    "real_block": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/block.gltf"}]},
    "real_bucket": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bucket.gltf"}]},
-   "real_log_stack": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/log_stack.gltf"}]}
+   "real_log_stack": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/log_stack.gltf"}]},
+   "inc_cave_mouth": {
+    "parts": [
+     {"name": "Rock", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_rock.gltf"},
+     {"name": "Gallery", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_gallery.gltf"},
+     {"name": "Lamps", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_gallery_glass.gltf"},
+     {"name": "Ivy", "shape": "model", "size": [1, 1, 1], "material": "real_ivy", "model": "realistic/models/mine_rock_ivy.gltf"}
+    ]
+   },
+   "inc_mine_cart": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_cart_stone.gltf"}]},
+   "inc_rails": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_track.gltf"}]},
+   "inc_cobbles": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_floor.gltf"}]},
+   "inc_rock_mound": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_mound.gltf"}]},
+   "real_mine_rails": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_rails.gltf"}]},
+   "real_mine_cart": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_cart.gltf"}]},
+   "real_mine_tools": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_tools.gltf"}]},
+   "real_mine_bench": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_bench.gltf"}]},
+   "real_mine_barrel": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_barrel.gltf"}]},
+   "real_mine_crates": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_crates.gltf"}]},
+   "real_mine_basket": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_basket.gltf"}]},
+   "real_mine_heaps": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_heaps.gltf"}]},
+   "real_mine_gravel": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_gravel.gltf"}]},
+   "real_mine_corner": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_corner.gltf"}]},
+   "real_mine_trestle_2": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_trestle_2.gltf"}]},
+   "real_mine_trestle_4": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_trestle_4.gltf"}]},
+   "real_mine_trestle_6": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_trestle_6.gltf"}]},
+   "real_mine_sluice": {
+    "parts": [
+     {"name": "Wood", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_sluice.gltf"},
+     {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_sluice_water.gltf"}
+    ]
+   },
+   "real_mine_tank": {
+    "parts": [
+     {"name": "Wood", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_tank.gltf"},
+     {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_tank_water.gltf"}
+    ]
+   },
+   "real_miner": {
+    "parts": [
+     {"name": "Tools", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/miner.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/miner_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/miner_copper.gltf"},
+     {"name": "Lamps", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/miner_glass.gltf"}
+    ]
+   },
+   "inc_rubble": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_rubble.gltf"}]}
   }
  }
 }

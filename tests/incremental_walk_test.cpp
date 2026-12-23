@@ -317,6 +317,15 @@ int GBTest_incremental_walk(int argc, char** argv)
 	for (const Hands::Furniture& f : content.Hand.FurnitureList) g.Furniture.insert(f.Id);   // the house full (the chest stands; the way to the bed stays free)
 	GB::CharacterWorld world = GB::MakeTerrainCharacterWorld(*island.TerrainPtr);
 	CloseCliffCoasts(world, is);
+	// (a look's own pieces stand in the way too, at every closed gate: the mine's gallery is a picture nobody walks into)
+	std::vector<GB::SolidObstacle> lookSolids;
+	if (ragged) AddDecorSolids(look, PlaceDecor(look, *island.TerrainPtr, is, [](float, float) { return false; }), [](const std::string&) { return true; }, lookSolids);
+	auto allSolidsOf = [&](const Game& of)
+	{
+		std::vector<GB::SolidObstacle> all = solidsOf(of);
+		all.insert(all.end(), lookSolids.begin(), lookSolids.end());
+		return all;
+	};
 	world.Solids = solidsOf(g);
 	{
 		const GB::Heightmap& hm = island.TerrainPtr->GetHeightmap();
@@ -335,9 +344,8 @@ int GBTest_incremental_walk(int argc, char** argv)
 	// ---- a look's house: from the head of the stairs over its porch to the middle of its floor, and out again, past the look's own solids
 	if (ragged)
 	{
-		const std::vector<DecorPiece> decor = PlaceDecor(look, *island.TerrainPtr, is, [](float, float) { return false; });
 		GB::CharacterWorld home = world;
-		AddDecorSolids(look, decor, [](const std::string&) { return true; }, home.Solids);
+		home.Solids = allSolidsOf(g);
 		glm::vec2 house(0.0f);
 		for (const Placement& p : placements) if (p.Element == "house_f2") house = WorldToPlan(p.X, p.Z);
 		Polyline in, out;
@@ -489,7 +497,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 		Game closed;
 		closed.Start(content, placements);
 		GB::CharacterWorld shut = world;
-		shut.Solids = solidsOf(closed);
+		shut.Solids = allSolidsOf(closed);
 		std::vector<std::pair<std::string, glm::vec2>> gates;
 		for (const Feature& f : is.Passes) gates.push_back({ "pass " + f.Id, PlanToWorld(f.At) });
 		for (const Feature& f : is.Caves) gates.push_back({ "cave " + f.Opens, PlanToWorld(f.At) });
@@ -540,7 +548,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 		Game closed;
 		closed.Start(content, placements);
 		GB::CharacterWorld shut = world;
-		shut.Solids = solidsOf(closed);
+		shut.Solids = allSolidsOf(closed);
 		struct Gate { std::string What, Opens; glm::vec2 At; float Facing; bool OnPath, Cave; };
 		std::vector<Gate> gates;
 		auto onPath = [&](glm::vec2 plan)

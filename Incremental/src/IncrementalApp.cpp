@@ -603,6 +603,7 @@ private:
 			if (p.Needs.empty()) AddDecor(p);
 			else m_DecorWaiting.push_back(p);
 		}
+		for (const LookLight& l : m_Look.Lights) m_Scene.PointLights.push_back({ glm::vec3(l.At.x, l.Height, l.At.y), l.Color, l.Intensity, l.Radius });
 		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
 	}
 
