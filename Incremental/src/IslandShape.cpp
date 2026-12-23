@@ -352,6 +352,9 @@ namespace GB::Incremental
 		SurfaceLayer path{ SurfaceLayerKind::Path, std::vector<float>(count, 0.0f) };
 		SurfaceLayer green{ SurfaceLayerKind::Grass, std::vector<float>(count, 0.0f) };
 		SurfaceLayer bed{ SurfaceLayerKind::Gravel, std::vector<float>(desc.Seabed > 0.0f ? count : 0, 0.0f) };
+		SurfaceLayer litter{ SurfaceLayerKind::MudDry, std::vector<float>(desc.Litter.empty() ? 0 : count, 0.0f) };
+		std::vector<const Zone*> pines;
+		for (const Zone& z : desc.Zones) if (desc.Litter.count(z.Id)) pines.push_back(&z);
 		for (uint32_t j = 0; j < n; ++j)
 			for (uint32_t i = 0; i < n; ++i)
 			{
@@ -389,9 +392,21 @@ namespace GB::Incremental
 				const float meadow = (1.0f - s - walked) * (1.0f - r), g = MeadowGreen(desc, p);
 				green.Weights[c] = meadow * g;
 				dry.Weights[c] = meadow * (1.0f - g);
+				if (pines.empty()) continue;
+				// the needles under the pines, thinning out past the zone's rim, with holes where the meadow comes through; a veil of them on the paths
+				float under = 0.0f;
+				for (const Zone* z : pines) under = std::max(under, Smooth(4.0f, -1.0f, z->Outside(p)));
+				const float clear = 0.5f + 0.5f * (0.6f * Bumps(p.x, p.y, 6.5f, desc.Seed + 71u) + 0.4f * Bumps(p.x, p.y, 2.3f, desc.Seed + 73u));
+				under *= Smooth(0.10f, 0.34f, clear);
+				const float strewn = 0.55f * under * Smooth(0.35f, 0.65f, clear);
+				litter.Weights[c] = under * meadow + strewn * walked;
+				green.Weights[c] *= 1.0f - under;
+				dry.Weights[c] *= 1.0f - under;
+				path.Weights[c] *= 1.0f - strewn;
 			}
 		std::vector<SurfaceLayer> layers{ std::move(dry), std::move(green), std::move(sand), std::move(rock), std::move(path) };
 		if (desc.Seabed > 0.0f) layers.push_back(std::move(bed));
+		if (!pines.empty()) layers.push_back(std::move(litter));
 		return layers;
 	}
 

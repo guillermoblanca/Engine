@@ -9,11 +9,12 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 
 | Fichero | Qué hace |
 |---|---|
-| `textures.py` | Baja de Poly Haven (CC0) las fotos de madera, corteza, piedra, cal, teja, arena, tierra y hojarasca y el cielo HDR, y las lleva al color de la paleta |
+| `textures.py` | Dibuja la madera de una tabla (veta a lo largo de u, sin juntas), el corte de un tronco y la pinocha; baja de Poly Haven (CC0) las fotos de madera, corteza, piedra, cal, teja, arena, tierra y hojarasca y el cielo HDR, y las lleva al color de la paleta |
 | `plants.py` | Pinos piñoneros (los grandes, con corteza de placas propia y versión ligera para lejos), olivos, cipreses, lentisco, retama, lavanda, hierba seca, hiedra y hortalizas: ramas y tarjetas de hojas propias |
 | `props.py` | Los modelos del juego (`assets/models/incremental`) con UV en metros y los muros de piedra seca; la casa de piedra (F2) sale encalada entera |
 | `house.py` | La casa: ruina de mampostería, tejado de teja curva, chimenea, porche enlosado con pérgola, mesa y tiestos, cañas del huerto, postes con cuerda y el suelo de las barcas |
 | `mountains.py` | Los macizos de caliza del fondo: relieve erosionado con su color en una textura |
+| `forest.py` | El pinar y la serrería: troncos con anillos, tocones (uno rebrota), plantones entre estacas, banco de carpintero, tablones, tajo con hacha, piñas y virutas |
 | `scans.py` | Rocas escaneadas de Poly Haven (CC0), reducidas con `bpy` |
 | `gltfio.py` | Leer y escribir glTF |
 

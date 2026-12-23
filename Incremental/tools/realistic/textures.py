@@ -1,14 +1,15 @@
 """Downloads the CC0 textures, the sky and the scans of the realistic look from Poly Haven and prepares them for the engine."""
 import json
+import math
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 AGENT = {"User-Agent": "realistic-pack-builder/1.0"}
 # our name: (Poly Haven asset, mean colour it is brought to, sRGB 0..255; None keeps its own)
 SURFACES = {
-    "wood": ("weathered_brown_planks", (150, 112, 76)), "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
+    "bark": ("pine_bark", (112, 84, 64)), "stone": ("sandstone_cracks", (190, 164, 126)),
     "plaster": ("painted_plaster_wall", (236, 229, 214)), "tiles": ("clay_roof_tiles_03", (176, 98, 62)), "clay": ("dirt_floor", (170, 98, 62)),
     "earth": ("dirt_floor", (124, 90, 62)), "paint": ("weathered_brown_planks", (96, 116, 128), 0.12),
 }
@@ -16,7 +17,7 @@ SURFACES = {
 GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
     "gravel": ("river_small_rocks", (142, 124, 94)), "dry": ("forest_leaves_02", (150, 128, 82)), "grass": ("forest_leaves_02", (122, 116, 66))}
 RELIEF = {"sand": 0.45, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
-SKY = "kloppenheim_06_puresky"
+SKY = "rocky_ridge_puresky"
 SCANS = ["namaqualand_boulder_03", "namaqualand_boulder_05", "namaqualand_boulder_06", "rock_face_02", "namaqualand_cliff_02", "coast_rocks_05"]
 
 
@@ -53,7 +54,18 @@ def sea_below(hdr):
     line = row[:3] * np.exp2(row[3].astype(np.float32) - 136)
     k = np.exp(-0.5 * ((np.arange(w) - w / 2) / (w * 0.04)) ** 2)
     line = np.real(np.fft.ifft(np.fft.fft(line, axis=1) * np.fft.fft(np.fft.ifftshift(k / k.sum())), axis=1)).clip(1e-4)
-    out = [hdr[:rows[h // 2][0]]]
+    # (the sun's own disc off, whose light the game gives: what is over 16 is brought there, or it would light everything twice)
+    upper = bytearray(hdr[:rows[h // 2][0]])
+    for first, end in rows[:h // 2]:
+        at, c, x = first + 4, 0, 0
+        while c < 4:
+            n = upper[at]
+            run = range(at + 1, at + 2) if n > 128 else range(at + 1, at + 1 + n)
+            if c == 3:
+                for k in run: upper[k] = min(upper[k], 132)
+            at, x = run.stop, x + (n - 128 if n > 128 else n)
+            if x >= w: c, x = c + 1, 0
+    out = [bytes(upper)]
     for y in range(h // 2, h):
         t = min((y - h // 2 + 1) / 2, 1.0)   # (at once: the sea the game draws ends a hair under the horizon, and a pale sky would show as a line there)
         rgb = line * (1 - t) + np.array([[0.05], [0.085], [0.13]]) * t
@@ -131,7 +143,107 @@ def scan(cache, asset):
     return target
 
 
+def waves(rng, across, along, side=1024, low=0.0):
+    """Even noise that repeats both ways, 0..1: `across` waves over v, `along` over u, none slower than `low` of them."""
+    f = np.fft.fft2(rng.normal(0, 1, (side, side)))
+    kv, ku = np.meshgrid(np.fft.fftfreq(side) * side, np.fft.fftfreq(side) * side, indexing="ij")
+    r = np.hypot(kv / across, ku / along)
+    n = np.fft.ifft2(f * np.exp(-r * r) * (r > low)).real
+    return 0.5 + 0.5 * np.clip(n / (2.2 * n.std()), -1, 1)
+
+
+def bumps(height, strength):
+    """A normal map (OpenGL) of a height of 0..1, the pictures being a texel tall per unit of `strength`."""
+    h = height * strength
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    n = np.dstack([-gx, gy, np.ones_like(h)])
+    return ((n / np.linalg.norm(n, axis=2, keepdims=True) * 0.5 + 0.5) * 255).astype(np.uint8)
+
+
+def board(out):
+    """The wood of one board, its grain along u and no joint across it (a photo of planks shows its joints on every board): weathered pine."""
+    r = np.random.default_rng(31)
+    v = np.mgrid[0:1024, 0:1024][0] / 1024
+    warp = waves(r, 5, 1.6) - 0.5
+    rings = 0.5 + 0.5 * np.sin(2 * math.pi * (9 * v + 1.1 * warp + 0.35 * (waves(r, 14, 2) - 0.5)))
+    fine, hair, blotch = waves(r, 90, 3), waves(r, 260, 9), waves(r, 4, 2)
+    split = np.clip((waves(r, 110, 1.8, low=0.2) - 0.9) / 0.08, 0, 1) * np.clip((waves(r, 5, 5) - 0.45) / 0.2, 0, 1)   # (a few cracks along the grain)
+    tone = np.clip(0.40 * rings ** 1.6 + 0.34 * fine + 0.26 * hair, 0, 1)
+    dark, pale, grey = np.array([0.36, 0.235, 0.14]), np.array([0.74, 0.575, 0.395]), np.array([0.60, 0.53, 0.45])
+    rgb = dark + (pale - dark) * tone[..., None]
+    rgb = rgb + (grey * (0.5 + 0.6 * tone[..., None]) - rgb) * (0.35 * blotch[..., None])
+    rgb *= 1 - 0.6 * split[..., None]
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "wood_albedo.jpg", quality=93)
+    Image.fromarray(bumps(0.45 * fine + 0.35 * hair + 0.3 * rings - 1.1 * split, 5.0)).save(out / "wood_normal.jpg", quality=95)
+    arm = np.dstack([1 - 0.6 * split, 0.88 - 0.16 * tone, np.zeros_like(tone)])
+    Image.fromarray((arm * 255).astype(np.uint8)).save(out / "wood_arm.jpg", quality=92)
+
+
+def log_end(out, side=512):
+    """A sawn end of a pine log: its rings round a heart off the middle, the red heartwood, radial cracks and the rim of bark."""
+    r = np.random.default_rng(32)
+    y, x = np.mgrid[0:side, 0:side] / side * 2 - 1
+    a, d = np.arctan2(y - 0.05, x + 0.07), np.hypot(x + 0.07, y - 0.05)
+    wob = sum(r.uniform(0.002, 0.008) * np.sin(k * a + r.uniform(0, 6.28)) for k in (2, 3, 5, 8))
+    q = d * (1 + 2.4 * wob)
+    ring = 0.5 + 0.5 * np.sin(2 * math.pi * 21 * q ** 0.85)
+    heart = np.clip((0.55 - q) / 0.12, 0, 1)[..., None]
+    rgb = np.array([0.84, 0.645, 0.40]) * (1 - heart) + np.array([0.74, 0.46, 0.25]) * heart
+    rgb = rgb * (0.70 + 0.36 * ring[..., None]) * (0.9 + 0.2 * waves(r, 40, 40, side)[..., None])
+    for _ in range(9):
+        at, reach = r.uniform(-math.pi, math.pi), r.uniform(0.35, 0.95)
+        off = np.abs(np.angle(np.exp(1j * (a - at - 0.08 * np.sin(9 * d))))) * d
+        rgb *= 1 - 0.75 * (np.clip(1 - off / 0.012, 0, 1) * (d < reach) * (d > 0.05))[..., None]
+    rim = np.clip((np.hypot(x, y) - 0.93) / 0.03, 0, 1)[..., None]
+    rgb = rgb * (1 - rim) + np.array([0.24, 0.15, 0.10]) * rim
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "log_end_albedo.jpg", quality=93)
+
+
+def needles(out, side=1024):
+    """The ground under pines: a carpet of fallen needles in pairs, rust over brown over earth, with cones' scales and bits of bark. Repeats both ways."""
+    r = np.random.default_rng(33)
+    big = side * 2
+    base = 0.6 * waves(r, 12, 12, side) + 0.4 * waves(r, 60, 60, side)
+    rgb = Image.fromarray((np.array([0.17, 0.105, 0.062]) * (0.7 + 0.6 * base[..., None]) * 255).astype(np.uint8)).resize((big, big))
+    tall = Image.fromarray((base * 60).astype(np.uint8)).resize((big, big))
+    d, h = ImageDraw.Draw(rgb), ImageDraw.Draw(tall)
+    old, fresh, pale = np.array([82, 56, 36]), np.array([156, 104, 62]), np.array([202, 160, 106])
+
+    def around(points, colour, level, width):
+        q = np.array(points)
+        for ox in (-big, 0, big):
+            for oy in (-big, 0, big):
+                m = q + [ox, oy]
+                if m.max(0)[0] < 0 or m.max(0)[1] < 0 or m.min(0)[0] > big or m.min(0)[1] > big: continue
+                d.line([tuple(k) for k in m], fill=tuple(int(c) for c in colour), width=width)
+                h.line([tuple(k) for k in m], fill=int(level), width=width)
+    count = 15000
+    for i in range(count):
+        t = i / count   # (the later over the earlier: from the old, dark ones up)
+        at, a, length = r.uniform(0, big, 2), r.uniform(0, 2 * math.pi), r.uniform(0.045, 0.075) * big
+        k = r.uniform(0, 1)
+        colour = (old + (fresh - old) * min(1, t * 0.9 + 0.25 * k)) * r.uniform(0.7, 1.12)
+        if k > 0.93: colour = pale * r.uniform(0.8, 1.0)
+        for s in (-1, 1):
+            bend = a + s * r.uniform(0.03, 0.12)
+            mid = at + np.array([math.cos(bend), math.sin(bend)]) * length * 0.5
+            end = mid + np.array([math.cos(bend + s * 0.1), math.sin(bend + s * 0.1)]) * length * 0.5
+            around([at, mid, end], colour, 60 + 190 * t, 4 if t > 0.5 else 5)
+    for _ in range(150):   # (scales and bark)
+        at, a, w = r.uniform(0, big, 2), r.uniform(0, 6.28), r.uniform(8, 20)
+        around([at, at + np.array([math.cos(a), math.sin(a)]) * w * 1.5], np.array([104, 70, 48]) * r.uniform(0.6, 1.3), 235, int(w))
+    albedo = np.asarray(rgb.resize((side, side), Image.LANCZOS))
+    height = np.asarray(tall.resize((side, side), Image.LANCZOS), np.float32) / 255
+    normal = bumps(height, 5.0)
+    Image.fromarray(np.dstack([albedo, (height * 255).astype(np.uint8)]), "RGBA").save(out / "ground_litter_albedo.png")
+    rough, dim = np.full((side, side), 235, np.uint8), (255 * (0.55 + 0.45 * height)).astype(np.uint8)
+    Image.fromarray(np.dstack([normal[..., 0], 255 - normal[..., 1], rough, dim]), "RGBA").save(out / "ground_litter_surface.png")
+
+
 def download(cache, out):
+    board(out)
+    log_end(out)
+    needles(out)
     with ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(surface, cache, out, n, *v) for n, v in SURFACES.items()] + [pool.submit(ground, cache, out, n, *v) for n, v in GROUND.items()]
         sky = pool.submit(lambda: (out / "sky.hdr").write_bytes(sea_below(cached(cache, files(SKY)["hdri"]["2k"]["hdr"]["url"]).read_bytes())))

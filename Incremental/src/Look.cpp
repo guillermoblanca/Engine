@@ -56,6 +56,7 @@ namespace GB::Incremental
 				if (it->second.Width > 0.0f) p.Width = it->second.Width;
 			}
 		island.Seabed = look.Seabed;
+		island.Litter = look.Litter;
 		for (Placement& p : content.Layout)
 		{
 			const glm::vec2 at = WorldToPlan(p.X, p.Z);
@@ -153,6 +154,8 @@ namespace GB::Incremental
 			next.RaggedCoast = ground.value("raggedCoast", false);
 			next.CragHeight = ground.value("crags", 0.0f);
 			next.Seabed = ground.value("seabed", 0.0f);
+			if (const auto it = ground.find("litter"); it != ground.end())
+				for (const Json& zone : *it) next.Litter.insert(zone.get<std::string>());
 			if (const auto it = ground.find("cragFree"); it != ground.end())
 				for (const Json& zone : *it) next.CragFree.insert(zone.get<std::string>());
 			if (const auto it = ground.find("cliffs"); it != ground.end())
@@ -202,7 +205,7 @@ namespace GB::Incremental
 			if (const auto it = ground.find("layers"); it != ground.end())
 				for (const auto& [kind, v] : it->items())
 				{
-					if (kind != "sand" && kind != "rock" && kind != "path" && kind != "dry" && kind != "grass" && kind != "gravel") return file + ": unknown ground layer '" + kind + "'";
+					if (kind != "sand" && kind != "rock" && kind != "path" && kind != "dry" && kind != "grass" && kind != "gravel" && kind != "litter") return file + ": unknown ground layer '" + kind + "'";
 					LookLayer l;
 					l.Kind = kind;
 					l.Albedo = v.at("albedo").get<std::string>();

@@ -518,7 +518,7 @@ private:
 			return;
 		}
 		static const std::map<std::string, GB::SurfaceLayerKind> kinds{ { "sand", GB::SurfaceLayerKind::Sand }, { "rock", GB::SurfaceLayerKind::Rock },
-			{ "path", GB::SurfaceLayerKind::Path }, { "gravel", GB::SurfaceLayerKind::Gravel }, { "dry", GB::SurfaceLayerKind::Dry }, { "grass", GB::SurfaceLayerKind::Grass } };
+			{ "path", GB::SurfaceLayerKind::Path }, { "gravel", GB::SurfaceLayerKind::Gravel }, { "litter", GB::SurfaceLayerKind::MudDry }, { "dry", GB::SurfaceLayerKind::Dry }, { "grass", GB::SurfaceLayerKind::Grass } };
 		std::vector<GB::TerrainLayerTextures::PhotoLayer> layers;
 		for (const LookLayer& l : look.Layers)
 		{

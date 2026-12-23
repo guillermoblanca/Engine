@@ -33,7 +33,7 @@ int GBTest_incremental_look(int, char**)
 	Look look;
 	const std::string error = LoadLook(dir, "real", look);
 	if (!error.empty()) { std::printf("FAIL: %s\n", error.c_str()); return 1; }
-	Check(!look.Pack.empty() && !look.Rules.empty() && !look.Pieces.empty() && look.Layers.size() == 6, "look_real.json has its pack, its scatter, its decor and six layers");
+	Check(!look.Pack.empty() && !look.Rules.empty() && !look.Pieces.empty() && look.Layers.size() == 7, "look_real.json has its pack, its scatter, its decor and seven layers");
 
 	// its visuals go over the game's, and every model of the decor is there
 	GB::VisualLibrary visuals;
@@ -176,7 +176,7 @@ int GBTest_incremental_look(int, char**)
 	const std::filesystem::path bad = std::filesystem::temp_directory_path() / "gb_look_test";
 	std::filesystem::create_directories(bad);
 	std::ofstream(bad / "look_bad.json") << R"({"pack": "x", "scatter": [{"model": "real_ivy", "where": "moon"}]})";
-	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 6, "an unknown place is refused");
+	Check(!LoadLook(bad.string(), "bad", look).empty() && look.Layers.size() == 7, "an unknown place is refused");
 	std::ofstream(bad / "look_flat.json") << R"({"pack": "x", "solids": {"real_table": [[0, 0, 1, 1, 0]]}})";
 	Check(!LoadLook(bad.string(), "flat", look).empty() && !look.Solids.empty(), "a solid without a height is refused");
 	Check(!LoadLook(bad.string(), "none", look).empty(), "a look that is not there is refused");

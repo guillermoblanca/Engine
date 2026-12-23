@@ -15,7 +15,7 @@ namespace GB::Incremental
 {
 	struct LookLayer   // a kind of the ground from pictures (TerrainLayerTextures::PhotoLayer)
 	{
-		std::string Kind, Albedo, Surface;   // "sand", "rock", "path", "dry", "grass", "gravel"; the pictures' paths under the assets
+		std::string Kind, Albedo, Surface;   // "sand", "rock", "path", "dry", "grass", "gravel", "litter"; the pictures' paths under the assets
 		float TileMetres = 3.0f, Contrast = 0.5f;
 		bool Triplanar = false, BrokenTiles = false;
 	};
@@ -68,6 +68,7 @@ namespace GB::Incremental
 		struct Way { std::vector<PathPoint> Points; float Width = 0.0f; };   // (no points: the island's own; width 0: the island's own)
 		std::map<std::string, Way> Paths;    // a path of the island -> the way it goes in this look
 		float Seabed = 0.0f;                 // IslandDesc::Seabed
+		std::set<std::string> Litter;        // IslandDesc::Litter
 		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove.
 		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; };
 		std::vector<Move> Moves;

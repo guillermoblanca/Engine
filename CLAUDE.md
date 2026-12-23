@@ -127,9 +127,10 @@
   bajo un suelo propio. La casa está movida solo en este aspecto (`move`, con su terraza en `ground.terraces`, los caminos de `ground.paths` y los
   acantilados de `ground.cliffs`): la partida guardada no lleva su sitio (`Save.cpp`), y `incremental_walk_ragged` comprueba que se entra a pie. La casa (ruina, tejado, porche) sale de `house.py`; un modelo de `visuals.json` sin piezas (`parts: []`) anula todo el fichero. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
   `incremental_loop_real` (con ese suelo). Los caminos de `ground.paths` llevan `width`; ninguna pieza flota: `seat` (suelo que pide un modelo),
-  `stack` (muros por hiladas) y `tilt`, que comprueba `incremental_look`; `ground.seabed` pone cantos en el fondo del mar. Reglas de `scatter` nuevas, al
+  `stack` (muros por hiladas) y `tilt`, que comprueba `incremental_look`; `ground.seabed` pone cantos en el fondo del mar y `ground.litter`, pinocha en las zonas
+  de pinos (piezas del pinar y la serrería en `tools/realistic/forest.py`). Reglas de `scatter` nuevas, al
   final (su orden es su semilla). Tocar `WaterShaders.h` pide regenerar `tests/golden/shaders` (`GB_UPDATE_GOLDEN=1 GBRenderTests shader_assembly`). Falta: medir FPS
-  en una GPU de verdad (el usuario tiene una GTX 2060; 7,2 M de triángulos por fotograma en la cala).
+  en una GPU de verdad (el usuario tiene una GTX 2060; 8 M de triángulos por fotograma en la cala).
 
 ## Pendiente
 

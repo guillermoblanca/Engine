@@ -180,6 +180,9 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`).
 - **Agua** (`sea`): `windSea` (olas cortas), `lace` (red de espuma en lo somero) y `shoal` por playa (menos: el fondo cae antes y se ve turquesa).
   El fondo es de cantos (`ground.seabed`, 0..1: la capa `gravel`) con piedras sueltas encima (`real_pebbles`); el oleaje corto tapa el largo y la espuma son hilos a lo largo de la orilla.
+- **Pinar y serrería**: `ground.litter` nombra las zonas con alfombra de pinocha (capa `litter`, `SurfaceLayerKind::MudDry`: la de bosque se pinta de lejos
+  como copas); ahí casi no crece hierba. Las agujas de los pinos llevan menos alfa (`Card.save(solid)`) para que de lejos no se fundan en hojas. Las tablas toman
+  la veta a lo largo (`with_uvs`), y los postes escuadrados son de madera, no de corteza (`TRUNKS`: los modelos que sí la llevan).
 - **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por
   hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
   elementos de la isla (la barca). `incremental_look` falla si algo cuelga más de 20 cm.

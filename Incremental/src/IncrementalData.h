@@ -80,6 +80,7 @@ namespace GB::Incremental
 		struct CragBlock { glm::vec2 At{ 0.0f }, Half{ 1.0f }; float Height = 8.0f; };   // plan metres; one wall about Height tall
 		std::vector<CragBlock> CragBlocks;   // cliffs set by hand, on a terrace too (never on a path nor in a circle of CragKeeps)
 		std::set<std::string> CragFree;   // zones walked all over (the forests): no crag in them
+		std::set<std::string> Litter;     // zones under pines: a carpet of fallen needles (the dry mud layer: the forest one is painted as canopy) in the place of most of the meadow
 		float Seabed = 0.0f;   // 0..1: how much of the sea's bed is stones (the gravel layer), in patches; 0 = all sand
 		bool RaggedCoast = false;     // a look's (Look.h), not island.json's: the cliff coasts notched and stepped, only ever outward
 		float BeachWidth = 9.0f;      // the same for the beaches of the zones with Beach

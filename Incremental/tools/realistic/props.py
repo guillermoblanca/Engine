@@ -27,6 +27,7 @@ def pieces(p, idx):
 # the materials that take their maps from the look (visuals_real.json): the file keeps only their shade; the others keep their colour
 MAPPED = {"inc_wood", "inc_pine_bark", "inc_limestone", "inc_stone_grey", "inc_lime", "inc_terracotta", "inc_clay", "inc_tilled", "inc_earth", "inc_shutter", "inc_deck", "inc_hull", "inc_post"}
 WOODS = {"inc_wood": "inc_deck", "inc_shutter": "inc_hull", "inc_pine_bark": "inc_post"}
+TRUNKS = {"inc_log", "inc_log_stack", "inc_pine", "inc_olive", "inc_cypress", "inc_chute_run"}
 SUNNED = {"inc_dock_long", "inc_boat"}   # models whose boards are pale and oiled: a wood of their own
 
 
@@ -46,6 +47,9 @@ def with_uvs(path, out, rng):
         base, shade = base_of(name)
         if path.stem in SUNNED and base in WOODS:
             base = WOODS[base]
+            name = f"{base}.{round(shade * 100):03d}"
+        if base == "inc_pine_bark" and path.stem not in TRUNKS:   # (squared posts and beams: a darker wood, not bark)
+            base, shade = "inc_wood", shade * 0.78
             name = f"{base}.{round(shade * 100):03d}"
         if base == "inc_lime": shade = 0.85 + 0.15 * shade   # (whitewash: the patches of bare stone hardly show)
         shades[name] = {"color": [shade] * 3 if base in MAPPED else color}
@@ -68,6 +72,7 @@ def with_uvs(path, out, rng):
             u = np.where(end, local[:, 1], local[np.arange(len(q)), side])
             v = np.where(end, local[:, 2], local[:, 0])
             uv = np.stack([u, -v], 1) + rng.uniform(0, 1, 2)
+            if long_piece and base != "inc_pine_bark": uv = uv[:, ::-1]   # (the board's grain runs along u, a trunk's along v)
             mesh.add(kept or name, q, n[t.reshape(-1)], uv, np.arange(len(q)))
     # (no textures in the file: the visuals material of the same name brings them, VisualMaterial::Maps)
     mesh.save(out / (path.stem + ".gltf"), shades)
