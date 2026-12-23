@@ -35,6 +35,27 @@
      }
     }
    },
+   "real_needles_far": {
+    "color": [1.12, 1.1, 0.95],
+    "roughness": 0.98,
+    "wind": 0.25,
+    "surface": "cutout",
+    "doubleSided": true,
+    "layers": {
+     "foliage": {
+      "translucency": 0.62,
+      "transmissionTint": [1.0, 0.86, 0.5],
+      "colorVariation": 0.35,
+      "macroVariation": 0.2,
+      "alphaMipScale": 0.24,
+      "normalBlend": 0.0,
+      "baseOcclusion": 0.0,
+      "occlusionHeight": 1.6,
+      "interiorOcclusion": 0.15,
+      "backlightSpread": 0.5
+     }
+    }
+   },
    "real_leaves": {
     "color": [1, 1, 1],
     "roughness": 0.75,
@@ -157,7 +178,7 @@
       "name": "Leaves",
       "shape": "model",
       "size": [1, 1, 1],
-      "material": "real_needles",
+      "material": "real_needles_far",
       "models": ["realistic/models/pine_0_leaves.gltf", "realistic/models/pine_1_leaves.gltf", "realistic/models/pine_2_leaves.gltf"]
      }
     ]
@@ -358,7 +379,7 @@
       "name": "Leaves",
       "shape": "model",
       "size": [1, 1, 1],
-      "material": "real_needles",
+      "material": "real_needles_far",
       "models": ["realistic/models/pine_big_0_far_leaves.gltf", "realistic/models/pine_big_1_far_leaves.gltf", "realistic/models/pine_big_2_far_leaves.gltf"]
      }
     ]
@@ -527,7 +548,31 @@
      {"name": "Lamps", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/miner_glass.gltf"}
     ]
    },
-   "inc_rubble": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_rubble.gltf"}]}
+   "inc_rubble": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mine_rubble.gltf"}]},
+   "real_quarry_benches": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_benches.gltf"}]},
+   "real_quarry_stack_0": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_stack_0.gltf"}]},
+   "real_quarry_stack_1": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_stack_1.gltf"}]},
+   "real_quarry_stack_2": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_stack_2.gltf"}]},
+   "real_quarry_waste_0": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_waste_0.gltf"}]},
+   "real_quarry_waste_1": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_waste_1.gltf"}]},
+   "real_quarry_cone": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_cone.gltf"}]},
+   "real_quarry_worked": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_worked.gltf"}]},
+   "real_quarry_slab": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_slab.gltf"}]},
+   "real_quarry_barrow": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_barrow.gltf"}]},
+   "real_quarry_trough": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_trough.gltf"}]},
+   "real_quarry_stores": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_stores.gltf"}]},
+   "real_quarry_tray": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_tray.gltf"}]},
+   "real_quarry_chips": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_chips.gltf"}]},
+   "real_quarry_basket": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_basket.gltf"}]},
+   "real_quarry_basket_low": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/quarry_basket_low.gltf"}]},
+   "real_mason": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mason.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mason_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mason_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mason_glass.gltf"}
+    ]
+   }
   }
  }
 }

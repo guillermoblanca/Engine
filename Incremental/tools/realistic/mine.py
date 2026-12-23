@@ -542,8 +542,8 @@ def crates():
     return mesh
 
 
-def basket():
-    """A wicker basket of ore."""
+def basket(load="ore", squat=1.0):
+    """A wicker basket of ore (or of the quarry's stone); `squat`: how tall for its width."""
     mesh, rng = Mesh(), np.random.default_rng(22)
     rows, n = 15, 40
 
@@ -557,7 +557,9 @@ def basket():
         a = 2 * math.pi * (i + 0.25) / (n // 2)
         tube(mesh, "wicker", [(radius(t) * math.cos(a), 0.02 + 0.4 * t, radius(t) * math.sin(a)) for t in np.linspace(0, 1, 5)], [0.011] * 5, 4, 0.3, i)
     lathe(mesh, "black", (0, 0.2, 0), [(0.3, 0), (0, 0.001)], 16)
-    ore_heap(mesh, (0, 0.3, 0), 0.26, 0.2, 44, rng, (0.055, 0.09))
+    ore_heap(mesh, (0, 0.3, 0), 0.26, 0.2, 44, rng, (0.055, 0.09), material=load)
+    for part in mesh.parts.values():
+        for p in part[0]: p[:, 1] *= squat
     return mesh
 
 
@@ -604,8 +606,9 @@ def limb(mesh, a, b, r0, r1):
     tube(mesh, "brass", [a + (b - a) * t for t in ts], [r0 * 0.8, r0 * 1.25, r0, (r0 + r1) / 2, r1, r1 * 1.25, r1 * 0.8], 14, 0.4, 1)
 
 
-def miner():
-    """The brass miner, 1.2 m, front toward +z: helmet with its lamp, a kettle of a body, ball joints, a pick on its shoulder and a satchel."""
+def miner(mason=False):
+    """The brass miner, 1.2 m, front toward +z: helmet with its lamp, a kettle of a body, ball joints, a pick on its shoulder and a satchel. The quarry's
+    `mason` holds a chisel before it and a hammer raised."""
     mesh, brass, glass, rng = Mesh(), Mesh(), Mesh(), np.random.default_rng(25)
     for s in (-1, 1):
         x = 0.12 * s
@@ -628,13 +631,21 @@ def miner():
     turned(brass, "copper", (0.0, 1.09, 0.105), [(0, 0), (0.05, 0), (0.062, 0.05), (0.066, 0.075), (0.056, 0.078), (0.05, 0.05), (0, 0.045)])
     turned(glass, "glass", (0.0, 1.09, 0.155), [(0.05, 0), (0.035, 0.012), (0, 0.017)])
     # its right arm holds the pick over the shoulder, the left hangs
-    for s, elbow, hand in ((-1, (-0.3, 0.6, 0.06), (-0.26, 0.58, 0.24)), (1, (0.31, 0.58, 0.02), (0.31, 0.43, 0.13))):
+    arms = ((-1, (-0.33, 0.66, 0.12), (-0.24, 0.86, 0.27)), (1, (0.3, 0.6, 0.12), (0.13, 0.6, 0.34))) if mason else ((-1, (-0.3, 0.6, 0.06), (-0.26, 0.58, 0.24)), (1, (0.31, 0.58, 0.02), (0.31, 0.43, 0.13)))
+    for s, elbow, hand in arms:
         limb(brass, (0.24 * s, 0.72, 0), elbow, 0.036, 0.034)
         ball(brass, "brass", elbow, 0.043)
         limb(brass, elbow, hand, 0.034, 0.03)
         ball(brass, "brass", hand, 0.045)
         for k in range(3): limb(brass, np.array(hand) + [0.018 * (k - 1), -0.02, 0.02], np.array(hand) + [0.022 * (k - 1), -0.055, 0.055], 0.011, 0.009)
-    tool(mesh, "pick", (-0.25, 0.46, 0.33), (-0.3, 1.02, -0.14), rng)
+    if mason:
+        pole(mesh, (0.15, 0.7, 0.33), (0.06, 0.5, 0.4), 0.012, 3, 0, 6, "iron")
+        pole(mesh, (-0.27, 0.78, 0.24), (-0.16, 1.04, 0.33), 0.013, 4, 0.05, 7, "handle")
+        d = unit(np.array([0.11, 0.26, 0.09]))
+        x = unit(np.cross(d, [1.0, 0, -0.4]))
+        box(mesh, "iron", (-0.155, 1.05, 0.335), (0.15, 0.055, 0.055), np.array([x, d, np.cross(x, d)]), rng=rng)
+        tool(mesh, "pick", (-0.2, 0.42, -0.2), (0.2, 0.95, -0.24), rng)
+    else: tool(mesh, "pick", (-0.25, 0.46, 0.33), (-0.3, 1.02, -0.14), rng)
     box(mesh, "leather", (0.235, 0.5, -0.04), (0.09, 0.19, 0.23), np.array([[0.98, 0.17, 0], [-0.17, 0.98, 0], [0, 0, 1]]), rng=rng)
     box(mesh, "leather", (0.265, 0.55, -0.04), (0.07, 0.11, 0.24), np.array([[0.98, 0.17, 0], [-0.17, 0.98, 0], [0, 0, 1]]), rng=rng)
     tube(mesh, "leather", [(0.24, 0.6, 0.05), (0.13, 0.73, 0.165), (-0.06, 0.82, 0.12), (-0.13, 0.82, 0.0), (-0.05, 0.8, -0.13), (0.14, 0.7, -0.165), (0.24, 0.6, -0.12)], [0.014] * 7, 5, 0.3, 1)

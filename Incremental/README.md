@@ -197,6 +197,11 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   `ground.terraces`; nadie entra (`solids` de `real_mine_rails` la cierra, y `incremental_walk_ragged` lo comprueba). `lights` son las luces de los
   faroles (`x`, `y` del plano, `height` sobre el mar, `intensity`, `radius`; sin sombra, 32 como mucho en la escena), `ground.trodden` elipses de tierra
   pisada sin hierba, y un `move` con `gone` quita los adornos (`prop`) del juego que las piezas del aspecto sustituyen.
+- **Cantera** (piezas en `tools/realistic/quarry.py`): cuatro bancales tallados en la pared este (`real_quarry_benches`) sobre las terrazas `bancal_cantera_0..3`
+  de `ground.terraces` (la pieza y las terrazas comparten medidas: `STEP`, `RISE` y `LONG` del script), sillares apilados, conos de grava, el bloque en labra
+  con el cantero de latón, carretilla, canal de tablas, cajones y sacos. `ground.trodden` admite `tint` (el color de la tierra de ese parche: aquí, polvo claro).
+- **Finales de camino**: con `raggedCoast`, la tierra pisada sigue un poco más allá del final de cada camino y se deshace, y sus bordes no van a regla (`TroddenAt`).
+- **Pinos lejanos**: `real_needles_far` sube `alphaMipScale` (0,24) para que las agujas no pierdan cobertura en los mips y la copa no desaparezca desde unos 90 m.
 - **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por
   hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
   elementos de la isla (la barca). `incremental_look` falla si algo cuelga más de 20 cm.

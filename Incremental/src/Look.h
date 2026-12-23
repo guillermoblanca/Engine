@@ -84,6 +84,7 @@ namespace GB::Incremental
 		std::vector<Zone> LitterPatches;     // IslandDesc::LitterPatches
 		std::vector<glm::vec3> Open;         // plan x, y, radius: views kept open, with no crag and no tree of a rule
 		std::vector<Zone> Trodden;           // IslandDesc::Trodden
+		std::vector<glm::vec3> TroddenTint;  // IslandDesc::TroddenTint
 		// What stands in a box of the plan (min x, min y, max x, max y, as layout.json has it) moved by By: the house nearer the cove. Gone: the
 		// props in it are not there in this look, whose own pieces take their place.
 		struct Move { glm::vec4 Box{ 0.0f }; glm::vec2 By{ 0.0f }; bool Gone = false; };

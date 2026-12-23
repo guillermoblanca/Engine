@@ -379,12 +379,29 @@ namespace GB::Incremental
 		return green;
 	}
 
+	// How far a point is out of a trodden patch, its rim ragged.
+	static float WornRim(const IslandDesc& desc, glm::vec2 p) { return 1.5f * Bumps(p.x, p.y, 3.4f, desc.Seed + 91u) + 0.5f * Bumps(p.x, p.y, 1.1f, desc.Seed + 93u); }
+
 	float TroddenAt(const IslandDesc& desc, glm::vec2 p)
 	{
 		float most = 0.0f;
 		for (const Zone& z : desc.Trodden)
 			if (const float out = (glm::length((p - z.Center) / z.Radii) - 1.0f) * std::min(z.Radii.x, z.Radii.y); out < 3.0f)
-				most = std::max(most, Smooth(0.7f, -0.9f, out + 1.5f * Bumps(p.x, p.y, 3.4f, desc.Seed + 91u) + 0.5f * Bumps(p.x, p.y, 1.1f, desc.Seed + 93u)));
+				most = std::max(most, Smooth(0.7f, -0.9f, out + WornRim(desc, p)));
+		if (!desc.RaggedCoast) return most;
+		// a path does not stop at a line: its earth goes on past its end, narrower and broken, where the feet part
+		for (const Path& path : desc.Paths)
+			for (const bool last : { false, true })
+			{
+				const size_t n = path.Points.size();
+				if (n < 2) break;
+				const glm::vec2 end = path.Points[last ? n - 1 : 0].At, way = end - path.Points[last ? n - 2 : 1].At;
+				const float width = desc.WidthOf(path);
+				if (glm::length(p - end) > 3.0f * width + 3.0f || glm::length(way) < 0.01f) continue;
+				const glm::vec2 d = glm::normalize(way), q = p - end - d * (0.6f * width);
+				const float out = (glm::length(glm::vec2(glm::dot(q, d) / 1.5f, glm::dot(q, glm::vec2(-d.y, d.x)))) - 0.75f * width);
+				most = std::max(most, 0.9f * Smooth(0.6f, -0.9f, out + 0.6f * WornRim(desc, p)));
+			}
 		return most;
 	}
 
@@ -424,7 +441,8 @@ namespace GB::Incremental
 				const float field = 0.5f + 0.5f * (0.65f * Bumps(p.x, p.y, 7.0f, desc.Seed + 23u) + 0.35f * Bumps(p.x + 3.1f, p.y - 1.7f, 2.9f, desc.Seed + 29u));
 				const float patch = Smooth(1.0f - 1.6f * desc.RockPatches, 1.0f - desc.RockPatches, field);
 				const float r = std::max(Smooth(desc.RockSlope * 0.7f, desc.RockSlope, slope), 0.85f * patch);
-				float walked = Smooth(0.7f, 0.97f, PathInfluence(desc, p)) * (1.0f - s);
+				const glm::vec2 stray = desc.RaggedCoast ? 0.38f * glm::vec2(Bumps(p.x, p.y, 2.7f, desc.Seed + 95u), Bumps(p.x, p.y, 2.7f, desc.Seed + 97u)) : glm::vec2(0.0f);   // (a path's edge is not ruled)
+				float walked = Smooth(0.7f, 0.97f, PathInfluence(desc, p + stray)) * (1.0f - s);
 				if (desc.RaggedCoast) walked *= 1.0f - Smooth(0.05f, 0.14f, 1.0f - ground.GetNormal(w.x, w.y).y);   // (nor trodden earth down the bank of a path)
 				if (const float bare = TroddenAt(desc, p); bare > 0.0f) walked = std::max(walked, bare * (1.0f - s) * Smooth(0.3f, 0.16f, 1.0f - ground.GetNormal(w.x, w.y).y));
 				// a partition: sand first, the path out of what is left, then rock, dry grass the rest
@@ -476,14 +494,24 @@ namespace GB::Incremental
 			const glm::vec3 sand = tintOf("sand", glm::vec3(1.0f)), dry = tintOf("dry", glm::vec3(1.0f)), rock = tintOf("rock", glm::vec3(1.0f)), path = tintOf("path", glm::vec3(1.0f));
 			// (the green patches: a warm olive green, not the colony's lush one; island.json may set "grass")
 			const glm::vec3 grass = tintOf("grass", glm::vec3(1.12f, 0.9f, 1.0f));
-			g.TerrainPtr->SetGroundTint([=](float, float, SurfaceLayerKind kind)
+			g.TerrainPtr->SetGroundTint([=, &desc](float x, float z, SurfaceLayerKind kind)
 			{
 				switch (kind)
 				{
 				case SurfaceLayerKind::Sand: return sand;
 				case SurfaceLayerKind::Dry: return dry;
 				case SurfaceLayerKind::Rock: return rock;
-				case SurfaceLayerKind::Path: return path;
+				case SurfaceLayerKind::Path:
+				{
+					glm::vec3 earth = path;
+					const glm::vec2 p = WorldToPlan(x, z);
+					for (size_t i = 0; i < desc.TroddenTint.size(); ++i)
+					{
+						const Zone& patch = desc.Trodden[i];
+						earth = glm::mix(earth, path * desc.TroddenTint[i], Smooth(1.5f, -2.0f, (glm::length((p - patch.Center) / patch.Radii) - 1.0f) * std::min(patch.Radii.x, patch.Radii.y)));
+					}
+					return earth;
+				}
 				case SurfaceLayerKind::Grass: return grass;
 				default: return glm::vec3(1.0f);
 				}

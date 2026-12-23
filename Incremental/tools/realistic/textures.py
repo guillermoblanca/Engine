@@ -293,3 +293,22 @@ def download(cache, out):
         scans = {a: pool.submit(scan, cache, a) for a in SCANS}
         for j in jobs + [sky]: j.result()
         return {a: j.result() for a, j in scans.items()}
+
+
+def sawn(out, side=1024):
+    """Quarried limestone: a cream and gold face in thin beds, the slanting marks of the pick, pits and the brown runs of the rain."""
+    r = np.random.default_rng(37)
+    v, u = np.mgrid[0:side, 0:side] / side
+    beds, broad, fine, grain = waves(r, 2, 16), waves(r, 3, 4), waves(r, 60, 60), waves(r, 200, 200)
+    marks = np.clip(np.sin(2 * math.pi * (26 * u + 38 * v) + 3.0 * (waves(r, 6, 6) - 0.5)), 0, 1) ** 3 * np.clip((waves(r, 5, 7) - 0.4) / 0.3, 0, 1)
+    pits = np.clip((waves(r, 70, 55) - 0.78) / 0.1, 0, 1)
+    runs = np.clip((waves(r, 26, 2) - 0.6) / 0.3, 0, 1) * np.clip((waves(r, 3, 3) - 0.35) / 0.4, 0, 1)
+    crack = np.clip(1 - np.abs(waves(r, 3, 9) - 0.5) / 0.007, 0, 1) * np.clip((waves(r, 5, 5) - 0.5) / 0.2, 0, 1)
+    tone = 0.80 + 0.22 * (beds - 0.5) + 0.12 * (broad - 0.5) + 0.16 * (fine - 0.5) + 0.12 * (grain - 0.5) + 0.05 * marks
+    pale, gold, brown = np.array([0.92, 0.83, 0.67]), np.array([0.87, 0.72, 0.50]), np.array([0.58, 0.45, 0.32])
+    rgb = pale + (gold - pale) * np.clip(1.5 * (0.6 * beds + 0.4 * broad) - 0.35, 0, 1)[..., None]
+    rgb = rgb * tone[..., None]
+    rgb += (brown - rgb) * (0.42 * runs + 0.28 * pits + 0.6 * crack)[..., None].clip(0, 0.8)
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "sawn_albedo.jpg", quality=93)
+    Image.fromarray(bumps(0.5 * beds + 0.5 * fine + 0.25 * grain + 0.35 * marks - 0.9 * pits - 1.0 * crack, 2.0)).save(out / "sawn_normal.jpg", quality=95)
+    Image.fromarray((np.dstack([1 - 0.5 * np.maximum(pits, crack), np.full_like(tone, 0.94), np.zeros_like(tone)]) * 255).astype(np.uint8)).save(out / "sawn_arm.jpg", quality=92)

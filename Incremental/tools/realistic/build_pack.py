@@ -22,7 +22,7 @@ def main():
     tex, models = args.out / "tex", args.out / "models"
     cache = args.cache or args.out / ".cache"
     for d in (tex, models, cache): d.mkdir(parents=True, exist_ok=True)
-    import forest, house, mine, mountains, plants, props, scans, textures
+    import forest, house, mine, mountains, plants, props, quarry, scans, textures
     start = time.time()
 
     def say(what): print(f"[{time.time() - start:5.1f} s] {what}", flush=True)
@@ -30,6 +30,7 @@ def main():
         textures.download(cache, tex)
         textures.ore(tex)
         textures.brass(tex)
+        textures.sawn(tex)
         say("textures, sky and scans ready")
     if "plants" in steps:
         plants.cards(tex)
@@ -38,6 +39,7 @@ def main():
     if "props" in steps: say(f"the house's (triangles): {house.build(models, '../tex')}")
     if "props" in steps: say(f"the forest's (triangles): {forest.build(models, '../tex')}")
     if "props" in steps: say(f"the mine's (triangles): {mine.build(models, '../tex')}")
+    if "props" in steps: say(f"the quarry's (triangles): {quarry.build(models, '../tex')}")
     if "mountains" in steps: say(f"mountains (triangles): {mountains.build(models, tex, '../tex')}")
     if "scans" in steps: say(f"scans (triangles, size): {scans.build({a: textures.scan(cache, a) for a in textures.SCANS}, models, tex, '../tex')}")
 

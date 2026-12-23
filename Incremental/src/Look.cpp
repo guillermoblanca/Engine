@@ -60,6 +60,7 @@ namespace GB::Incremental
 		island.Litter = look.Litter;
 		island.LitterPatches = look.LitterPatches;
 		island.Trodden = look.Trodden;
+		island.TroddenTint = look.TroddenTint;
 		std::erase_if(content.Layout, [&](const Placement& p)
 		{
 			const Element* e = content.FindElement(p.Element);
@@ -192,6 +193,9 @@ namespace GB::Incremental
 				{
 					next.Trodden.push_back(ellipse(v));
 					if (!valid(next.Trodden.back())) return file + ": a trodden patch's radii are over 0";
+					const auto tint = v.value("tint", std::vector<float>{ 1.0f, 1.0f, 1.0f });
+					if (tint.size() != 3) return file + ": a trodden patch's tint is three numbers";
+					next.TroddenTint.push_back({ tint[0], tint[1], tint[2] });
 				}
 			if (const auto it = j.find("lights"); it != j.end())
 				for (const Json& v : *it)
