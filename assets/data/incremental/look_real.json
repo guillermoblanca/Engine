@@ -60,7 +60,9 @@
    "bancal_cantera_0": {"center": [54.17, 26.3], "half": [3.62, 6.45], "height": 5.98, "edge": 0.4, "corner": 0.3},
    "bancal_cantera_1": {"center": [54.9, 26.65], "half": [2.9, 6.25], "height": 7.03, "edge": 0.4, "corner": 0.3},
    "bancal_cantera_2": {"center": [55.62, 27.0], "half": [2.17, 5.65], "height": 8.08, "edge": 0.4, "corner": 0.3},
-   "bancal_cantera_3": {"center": [56.35, 27.35], "half": [1.45, 4.85], "height": 9.13, "edge": 0.4, "corner": 0.3}
+   "bancal_cantera_3": {"center": [56.35, 27.35], "half": [1.45, 4.85], "height": 9.13, "edge": 0.4, "corner": 0.3},
+   "taller_estacion": {"center": [26.2, 63.2], "half": [3.3, 3.0], "height": 6.0, "edge": 0.5, "corner": 0.4, "keep": 3.6},
+   "noria_estacion": {"center": [13.9, 61.6], "half": [1.5, 1.7], "height": 6.0, "edge": 0.6, "corner": 0.6, "keep": 2.2}
   },
   "seabed": 0.75,
   "paths": {
@@ -109,9 +111,15 @@
    "litter": {"albedo": "realistic/tex/ground_litter_albedo.png", "surface": "realistic/tex/ground_litter_surface.png", "tile": 2.2, "contrast": 0.5, "broken": true}
   },
   "litter": ["pinar", "bosque", "serreria", {"center": [20, 77], "radii": [17, 10]}],
-  "open": [[20, 76, 10], [27, 85, 6], [30, 47, 6], [16, 47, 6], [4, 47, 6], [37, 62, 5], [37, 76, 4], [40, 100, 7], [45, 99, 6]],
+  "open": [[20, 76, 10], [27, 85, 6], [30, 47, 6], [16, 47, 6], [4, 47, 6], [37, 62, 5], [37, 76, 4], [40, 100, 7], [45, 99, 6], [27.5, 64, 4.6], [13.9, 61.8, 1.9]],
   "pathBed": 0.22,
-  "trodden": [{"center": [43, 113.2], "radii": [7.8, 5.2]}, {"center": [41, 119], "radii": [6, 4]}, {"center": [41.5, 23.3], "radii": [11.5, 9.3], "tint": [1.36, 1.42, 1.36]}]
+  "trodden": [
+   {"center": [43, 113.2], "radii": [7.8, 5.2]},
+   {"center": [41, 119], "radii": [6, 4]},
+   {"center": [41.5, 23.3], "radii": [11.5, 9.3], "tint": [1.36, 1.42, 1.36]},
+   {"center": [20, 59.6], "radii": [10.5, 3.6], "tint": [1.18, 1.16, 1.05]},
+   {"center": [25.5, 61.5], "radii": [4, 3.2], "tint": [1.18, 1.16, 1.05]}
+  ]
  },
  "far": {
   "real_outcrop": {"model": "real_outcrop_far", "from": 26},
@@ -155,7 +163,27 @@
   "real_quarry_basket_low": [[0, 0, 0.7, 0, 0.4]],
   "real_quarry_tray": [[0, 0, 1.0, 0.65, 0.28]],
   "real_quarry_slab": [[0, 0, 1.9, 1.25, 0.3]],
-  "real_mason": [[0, 0, 0.5, 0, 1.2]]
+  "real_mason": [[0, 0, 0.5, 0, 1.2]],
+  "real_station_shop": [
+   [-4.6, -1.8, 0.26, 0, 2.9],
+   [-4.6, 1.8, 0.3, 0, 2.4],
+   [7, -1.8, 0.26, 0, 2.9],
+   [7, 1.8, 0.3, 0, 2.4],
+   [-3.7, -0.5, 0.84, 0.84, 0.4],
+   [3.7, -0.5, 0.84, 0.84, 0.4],
+   [-3.7, -1.2, 0.36, 0, 2.2],
+   [3.7, -1.2, 0.36, 0, 2.2],
+   [5.75, -1.05, 2.85, 1.0, 0.95],
+   [5.8, -2.1, 3.1, 0.45, 3],
+   [7.3, -1.2, 0.4, 1.9, 1.6]
+  ],
+  "real_station_stores": [[0, 0, 1.2, 0.85, 0.5], [0.35, 1.25, 1.3, 1.0, 0.6], [-1.05, 0.95, 0.58, 0, 0.74], [1.05, -0.25, 0.72, 0, 0.92], [0.1, -0.85, 0.86, 0.3, 0.75]],
+  "real_station_cart": [[0, 0, 1.0, 0.75, 0.8]],
+  "real_bot_porter": [[0, -0.1, 0.55, 0, 1.15]],
+  "real_station_stool": [[0, 0, 0.42, 0, 0.4]],
+  "real_station_slab": [[0, 0, 1.7, 1.0, 0.2]],
+  "real_station_race": [[0, 0, 1.9, 1.1, 2.0], [0.25, 0, 3.4, 2.0, 0.25]],
+  "real_bot_seated": [[0, 0, 0.5, 0.5, 0.9]]
  },
  "move": [
   {"box": [-17, 31.5, -2.6, 38.5], "by": [17, -13]},
@@ -170,7 +198,8 @@
   {"box": [45, 15, 49, 16], "gone": true},
   {"box": [50.5, 30.5, 51.5, 31.5], "gone": true},
   {"box": [36, 30.7, 37, 31.7], "gone": true},
-  {"box": [31.2, 24.7, 31.8, 25.3], "by": [-1.9, -4.2]}
+  {"box": [31.2, 24.7, 31.8, 25.3], "by": [-1.9, -4.2]},
+  {"box": [27.5, 63.5, 28.5, 64.5], "gone": true}
  ],
  "tilt": [
   "boat"
@@ -225,7 +254,12 @@
   "real_quarry_basket_low": [0.2, 0.2, 0.05],
   "real_quarry_tray": [0.4, 0.3, 0.06],
   "real_quarry_slab": [0.8, 0.5, 0.1],
-  "real_mason": [0.15, 0.1, 0.05]
+  "real_mason": [0.15, 0.1, 0.05],
+  "real_station_stores": [0.9, 1.0, 0.1],
+  "real_station_cart": [0.5, 0.4, 0.08],
+  "real_bot_porter": [0.15, 0.1, 0.05],
+  "real_station_stool": [0.15, 0.15, 0.05],
+  "real_station_slab": [0.7, 0.4, 0.12]
  },
  "clear": {
   "real_paving": [10.4, 6.4],
@@ -250,7 +284,14 @@
   "real_quarry_cone": [2.9, 2.9],
   "real_quarry_stores": [4.2, 3.4],
   "real_quarry_barrow": [1.4, 2.2],
-  "real_quarry_slab": [2.3, 1.7]
+  "real_quarry_slab": [2.3, 1.7],
+  "real_station_shop": [14.8, 5.0],
+  "real_station_stores": [3.2, 3.6],
+  "real_station_cart": [2.2, 2.6],
+  "real_station_race": [3.6, 2.4],
+  "real_station_slab": [2, 1.4],
+  "real_station_stool": [0.7, 0.7],
+  "real_bot_porter": [0.8, 0.8]
  },
  "scatter": [
   {"model": "real_mastic", "where": "brink", "per100": 90, "scale": [0.5, 1.0], "box": [15, 6, 26, 17], "clump": 0.2},
@@ -322,7 +363,12 @@
   {"model": "real_ivy", "where": "brink", "per100": 90, "scale": [0.7, 1.3], "box": [50, 18, 59, 35], "sink": -0.12, "clump": 0.6},
   {"model": "real_mastic", "where": "brink", "per100": 14, "scale": [0.4, 0.8], "box": [50, 18, 59, 35], "clump": 0.6},
   {"model": "real_mastic", "where": "ground", "per100": 16, "scale": [0.6, 1.2], "box": [36, 12, 54, 16], "clump": 0.4},
-  {"model": "real_drygrass", "where": "ground", "per100": 50, "scale": [0.5, 1.0], "box": [36, 12, 54, 16], "clump": 0.5, "reach": 55}
+  {"model": "real_drygrass", "where": "ground", "per100": 50, "scale": [0.5, 1.0], "box": [36, 12, 54, 16], "clump": 0.5, "reach": 55},
+  {"model": "real_lavender", "where": "ground", "per100": 45, "scale": [0.7, 1.15], "box": [8, 50.5, 32, 57.8], "clump": 0.5, "reach": 70},
+  {"model": "real_mastic", "where": "ground", "per100": 14, "scale": [0.5, 1.0], "box": [8, 50.5, 32, 57.8], "clump": 0.5},
+  {"model": "real_drygrass", "where": "ground", "per100": 50, "scale": [0.35, 0.8], "box": [10, 55, 31, 62], "clump": 0.45, "reach": 55},
+  {"model": "real_boulder", "where": "ground", "per100": 22, "scale": [0.06, 0.2], "box": [10, 55, 31, 62], "sink": 0.12, "clump": 0.4, "reach": 40},
+  {"model": "real_ivy", "where": "brink", "per100": 70, "scale": [0.8, 1.4], "box": [9, 60, 32, 70], "sink": -0.12, "clump": 0.5}
  ],
  "decor": [
   {"model": "real_mountain_0", "x": -40, "y": 560, "yaw": 8, "scale": 1.0, "atSea": true},
@@ -632,12 +678,52 @@
   {"model": "real_mastic_big", "x": 50.3, "y": 34.3, "yaw": 313, "scale": 0.7},
   {"model": "real_mastic_big", "x": 52.5, "y": 34.9, "yaw": 316, "scale": 0.77},
   {"model": "real_mastic_big", "x": 49.7, "y": 19.0, "yaw": 226, "scale": 0.5599999999999999},
-  {"model": "real_mastic_big", "x": 51.0, "y": 18.4, "yaw": 200, "scale": 0.7}
+  {"model": "real_mastic_big", "x": 51.0, "y": 18.4, "yaw": 200, "scale": 0.7},
+  {"model": "real_station_shop", "x": 20.0, "y": 63.0, "yaw": 0, "scale": 1, "lift": 6.0, "atSea": true},
+  {"model": "real_bot_seated", "x": 16.3, "y": 63.5, "yaw": 0, "scale": 1, "lift": 6.4, "atSea": true},
+  {"model": "real_bot_seated", "x": 23.7, "y": 63.5, "yaw": 0, "scale": 1, "lift": 6.4, "atSea": true},
+  {"model": "real_station_flags", "x": 20, "y": 59.4, "yaw": 0, "scale": 1},
+  {"model": "real_station_stores", "x": 28.5, "y": 60.6, "yaw": -60, "scale": 1},
+  {"model": "real_station_cart", "x": 23.3, "y": 56.4, "yaw": 165, "scale": 1},
+  {"model": "real_bot_porter", "x": 21.85, "y": 56.25, "yaw": 80, "scale": 1},
+  {"model": "real_station_stool", "x": 22.9, "y": 59.7, "yaw": 0, "scale": 1},
+  {"model": "real_quarry_basket_low", "x": 21.2, "y": 57.9, "yaw": 0, "scale": 1},
+  {"model": "real_station_slab", "x": 26.4, "y": 55.2, "yaw": 30, "scale": 1},
+  {"model": "real_pots_2", "x": 27.3, "y": 61.9, "yaw": 40, "scale": 1},
+  {"model": "real_pots_2", "x": 15.4, "y": 60.6, "yaw": 200, "scale": 1},
+  {"model": "real_pots_1", "x": 22.1, "y": 60.6, "yaw": 20, "scale": 0.8},
+  {"model": "real_quarry_tray", "x": 24.3, "y": 58.6, "yaw": 60, "scale": 1},
+  {"model": "real_station_race", "x": 13.9, "y": 61.6, "yaw": -90, "scale": 1, "lift": 6.0, "atSea": true},
+  {"model": "real_station_wheel", "x": 13.9, "y": 61.6, "yaw": -90, "scale": 1, "lift": 7.05, "atSea": true, "spin": -7},
+  {"model": "real_boulder", "x": 12.9, "y": 64.6, "yaw": 72, "scale": 1.3, "lift": -0.25},
+  {"model": "real_boulder", "x": 14.9, "y": 65.2, "yaw": 128, "scale": 1.2, "lift": -0.25},
+  {"model": "real_boulder", "x": 12.2, "y": 62.8, "yaw": 305, "scale": 0.9, "lift": -0.25},
+  {"model": "real_boulder", "x": 15.3, "y": 63.9, "yaw": 185, "scale": 0.7, "lift": -0.25},
+  {"model": "real_pine_big", "x": 16.6, "y": 49.4, "yaw": 20, "scale": 0.95, "lift": -0.1},
+  {"model": "real_pine_big", "x": 9.8, "y": 60.6, "yaw": 140, "scale": 0.8, "lift": -0.1},
+  {"model": "real_pine_big", "x": 30.0, "y": 65.4, "yaw": 250, "scale": 0.85, "lift": -0.1},
+  {"model": "real_mastic_big", "x": 12.4, "y": 65.6, "yaw": 338, "scale": 0.8},
+  {"model": "real_mastic_big", "x": 11.6, "y": 61.6, "yaw": 174, "scale": 0.7},
+  {"model": "real_mastic_big", "x": 29.2, "y": 63.2, "yaw": 68, "scale": 0.6}
  ],
  "lights": [
   {"x": 39.02, "y": 121.48, "height": 13.85, "intensity": 5, "radius": 4},
   {"x": 40.24, "y": 123.41, "height": 12.91, "intensity": 4, "radius": 3.2},
   {"x": 39.66, "y": 124.48, "height": 13.67, "intensity": 3, "radius": 2.4},
-  {"x": 40.25, "y": 125.39, "height": 13.61, "intensity": 2.5, "radius": 2}
- ]
+  {"x": 40.25, "y": 125.39, "height": 13.61, "intensity": 2.5, "radius": 2},
+  {"x": 16.3, "y": 63.85, "height": 8.0, "intensity": 0.8, "radius": 2.2},
+  {"x": 18.2, "y": 63.85, "height": 8.0, "intensity": 0.8, "radius": 2.2},
+  {"x": 20.0, "y": 63.85, "height": 8.0, "intensity": 0.8, "radius": 2.2},
+  {"x": 21.8, "y": 63.85, "height": 8.0, "intensity": 0.8, "radius": 2.2},
+  {"x": 23.7, "y": 63.85, "height": 8.0, "intensity": 0.8, "radius": 2.2},
+  {"x": 25.0, "y": 62.25, "height": 8.0, "intensity": 2.2, "radius": 3.4},
+  {"x": 25.8, "y": 64.2, "height": 7.75, "intensity": 1.1, "radius": 2.4}
+ ],
+ "seated": {
+  "": "real_bot_seated",
+  "porter": "real_bot_porter_seated",
+  "mason": "real_bot_mason_seated",
+  "sawyer": "real_bot_sawyer_seated",
+  "feller": "real_bot_feller_seated"
+ }
 }

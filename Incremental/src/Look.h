@@ -45,6 +45,7 @@ namespace GB::Incremental
 		glm::vec2 At{ 0.0f };                // world x, z
 		float Height = 0.0f;                 // world y (from the ground when LoadLook reads it: PlaceDecor adds the ground)
 		float Yaw = 0.0f, Scale = 1.0f, Reach = 0.0f;
+		float Spin = 0.0f;                   // turns a minute round its own z (a water wheel), by hand only
 	};
 
 	struct LookLight   // a lantern: a light with no shadow (day and night: the game's sun does not move)
@@ -76,6 +77,7 @@ namespace GB::Incremental
 		std::set<std::string> CragFree;      // IslandDesc::CragFree
 		std::vector<IslandDesc::CragBlock> Cliffs;   // IslandDesc::CragBlocks
 		std::vector<Zone> Terraces;                  // rect zones of its own
+		std::vector<glm::vec3> BedKeeps;             // plan x, y, radius: the floors of those the paths' beds do not climb onto ("keep")
 		struct Way { std::vector<PathPoint> Points; float Width = 0.0f, Shoulder = 0.0f; };   // (no points: the island's own; width 0: the island's own)
 		std::map<std::string, Way> Paths;    // a path of the island -> the way it goes in this look
 		float PathBed = 0.0f;                // IslandDesc::PathBed
@@ -92,6 +94,9 @@ namespace GB::Incremental
 		std::map<std::string, float> Shoal;  // zone -> its Zone::Shoal in this look
 		struct FarModel { std::string Model; float From = 30.0f; };
 		std::vector<LookLight> Lights;
+		// The automatons sitting on the station's stands: a trade's id -> the model that takes the place of the one on its feet while it charges
+		// there; "" -> the one asleep on each stand until an automaton is bought for it.
+		std::map<std::string, std::string> Seated;
 		std::map<std::string, FarModel> Far;   // model -> its light version, drawn past From m (and the one that casts the shadow)
 		// What stands in the way of a piece of the model, in its frame (metres): the middle x, z, the size along x and z (0 along z: round, x its
 		// diameter) and the height. And the ground its floor covers (size along x, z): no grass and no scatter there.

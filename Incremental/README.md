@@ -200,6 +200,11 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Cantera** (piezas en `tools/realistic/quarry.py`): cuatro bancales tallados en la pared este (`real_quarry_benches`) sobre las terrazas `bancal_cantera_0..3`
   de `ground.terraces` (la pieza y las terrazas comparten medidas: `STEP`, `RISE` y `LONG` del script), sillares apilados, conos de grava, el bloque en labra
   con el cantero de latón, carretilla, canal de tablas, cajones y sacos. `ground.trodden` admite `tint` (el color de la tierra de ese parche: aquí, polvo claro).
+- **Estación de autómatas** (piezas en `tools/realistic/station.py`): `inc_bot_station` conserva el suelo (0,2 m), las tarimas (0,4 m), los postes y los cargadores
+  donde los tienen `hands.json` y `colliders.json`; el taller (`real_station_shop`), la noria, los cajones y el carro son adornos. Los cuatro autómatas van en latón, con
+  el casco y el pañuelo del color de su oficio. `seated` (en `look_real.json`): oficio -> modelo sentado que se dibuja mientras carga en una tarima de la
+  estación; la clave vacía es el dormido que ocupa cada tarima hasta que se compra un autómata para ella. `spin` en `decor`: vueltas por minuto sobre su eje z (la
+  noria). `keep` en una terraza: radio al que el talud de los caminos (`pathBed`) no sube. Una captura con autómatas pide `--step=60` (sin él, el juego corre a tiempo real).
 - **Finales de camino**: con `raggedCoast`, la tierra pisada sigue un poco más allá del final de cada camino y se deshace, y sus bordes no van a regla (`TroddenAt`).
 - **Pinos lejanos**: `real_needles_far` sube `alphaMipScale` (0,24) para que las agujas no pierdan cobertura en los mips y la copa no desaparezca desde unos 90 m.
 - **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por

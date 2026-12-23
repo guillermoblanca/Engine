@@ -17,6 +17,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `forest.py` | El pinar y la serrería: troncos con anillos, tocones (uno rebrota), plantones entre estacas, banco de carpintero, tablones, tajo con hacha, piñas y virutas |
 | `mine.py` | El patio de la mina: roca con hiedra, pórtico y galería con faroles, vía, vagoneta, mineral de cobre, canal de agua en caballetes, banco, barril, cajas, cesto, herramientas y el minero de latón; también la vía, la vagoneta y los derrumbes de la cantera y los pasos |
 | `quarry.py` | La cantera: bancales tallados, sillares en pilas y sueltos, conos de grava, el bloque en labra sobre sus maderos, carretilla, canal de tablas, cajones, saco y el cantero de latón |
+| `station.py` | La estación: tejado de tejas viejas sobre troncos con hiedra, cargadores con sus relojes y faroles, tarimas, taller con estanterías de cargas y banco de engranajes, noria, carro de troncos y los autómatas de cada oficio, de pie y sentados |
 | `scans.py` | Rocas escaneadas de Poly Haven (CC0), reducidas con `bpy` |
 | `gltfio.py` | Leer y escribir glTF |
 

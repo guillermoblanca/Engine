@@ -600,7 +600,15 @@ private:
 		{
 			++count;
 			if (m_Look.Solids.count(p.Model)) m_DecorSolid.push_back(p);
-			if (p.Needs.empty()) AddDecor(p);
+			if (p.Spin != 0.0f)
+			{
+				Motion turn;
+				turn.Type = "spin";
+				turn.Axis = { 0.0f, 0.0f, 1.0f };
+				turn.Rate = p.Spin;
+				m_Moving.push_back({ p.Model, ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale), turn, 1.0f, true });
+			}
+			else if (p.Needs.empty()) AddDecor(p);
 			else m_DecorWaiting.push_back(p);
 		}
 		for (const LookLight& l : m_Look.Lights) m_Scene.PointLights.push_back({ glm::vec3(l.At.x, l.Height, l.At.y), l.Color, l.Intensity, l.Radius });
@@ -1532,11 +1540,37 @@ private:
 		return std::max(ground, *m_StationBase + top);
 	}
 
+	// The automatons that sit on the station's stands in a look (Look::Seated): asleep where none is bought yet for the stand (the first bought
+	// is the first to get up; the chargers fill from the first place, so no more places than automatons are ever taken).
+	void AddSleepers()
+	{
+		const auto it = m_Look.Seated.find("");
+		if (!m_HasLook || it == m_Look.Seated.end() || !m_StationBase) return;
+		const Hands& h = m_Content.Hand;
+		for (size_t k = m_Game.Bots.size(); k < h.ChargerSpots.size() && k < h.StandSpots; ++k)
+			m_VisualCache->AddModel(it->second, 1.0f, 0, SeatAt(k), m_Scene);
+	}
+
+	glm::mat4 SeatAt(size_t spot) const
+	{
+		const Hands& h = m_Content.Hand;
+		glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(m_Game.StationAt.x, *m_StationBase + h.StandTop, m_Game.StationAt.y));
+		m = glm::rotate(m, m_Game.StationYaw, glm::vec3(0, 1, 0));
+		return glm::translate(m, glm::vec3(h.ChargerSpots[spot].x, 0.0f, h.ChargerSpots[spot].y));
+	}
+
 	void AddBots()
 	{
+		AddSleepers();
 		for (size_t i = 0; i < m_Game.Bots.size(); ++i)
 		{
 			const Bot& b = m_Game.Bots[i];
+			if (const auto seat = m_Look.Seated.find(b.Kind); m_HasLook && seat != m_Look.Seated.end() && m_StationBase && b.Task == BotTask::Charge && b.Charger == 0
+				&& b.Route.empty() && b.Slot >= 0 && static_cast<size_t>(b.Slot) < std::min(m_Content.Hand.StandSpots, m_Content.Hand.ChargerSpots.size()))
+			{
+				m_VisualCache->AddModel(seat->second, 1.0f, 0, SeatAt(static_cast<size_t>(b.Slot)), m_Scene);
+				continue;
+			}
 			const bool still = b.Task == BotTask::Queue || b.Task == BotTask::Charge || (b.Task == BotTask::Wait && b.Route.empty());
 			const float bob = still ? 0.0f : 0.05f * std::abs(std::sin(m_Game.Clock * 7.0f + static_cast<float>(i)));
 			glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(b.At.x, BotFloor(b) + bob, b.At.y));

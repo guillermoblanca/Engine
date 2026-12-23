@@ -42,6 +42,11 @@ int GBTest_incremental_look(int, char**)
 	if (!laid.empty()) std::printf("  %s\n", laid.c_str());
 	Check(laid.empty(), "the look's visuals read over them");
 	for (const DecorRule& r : look.Rules) if (!visuals.Models.count(r.Model)) { std::printf("  scatter: %s\n", r.Model.c_str()); Check(false, "a rule's model exists"); }
+	for (const auto& [trade, model] : look.Seated)
+	{
+		const bool known = trade.empty() || content.Econ.FindBotKind(trade);
+		if (!known || !visuals.Models.count(model)) { std::printf("  seated: %s -> %s\n", trade.c_str(), model.c_str()); Check(false, "a seated automaton's trade and model exist"); }
+	}
 	for (const DecorPiece& p : look.Pieces) if (!visuals.Models.count(p.Model)) { std::printf("  decor: %s\n", p.Model.c_str()); Check(false, "a piece's model exists"); }
 	Check(visuals.Materials.count("inc_wood") && visuals.Materials["inc_wood"].Maps == "realistic/tex/wood", "a material's maps are read");
 	GB::VisualLibrary again;

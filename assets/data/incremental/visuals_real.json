@@ -572,6 +572,147 @@
      {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mason_copper.gltf"},
      {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/mason_glass.gltf"}
     ]
+   },
+   "inc_bot_station": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_glass.gltf"},
+     {"name": "Ivy", "shape": "model", "size": [1, 1, 1], "material": "real_ivy", "model": "realistic/models/station_ivy.gltf"}
+    ]
+   },
+   "real_station_shop": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_shop.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_shop_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_shop_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_shop_glass.gltf"}
+    ]
+   },
+   "real_station_stores": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_stores.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_stores_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_stores_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_stores_glass.gltf"}
+    ]
+   },
+   "real_station_slab": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_slab.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_slab_copper.gltf"}
+    ]
+   },
+   "real_station_flags": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_flags.gltf"}]},
+   "real_station_stool": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_stool.gltf"}]},
+   "real_station_cart": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_cart.gltf"}]},
+   "real_station_wheel": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_wheel.gltf"}]},
+   "real_station_race": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_race.gltf"},
+     {"name": "Water", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/station_race_water.gltf"}
+    ]
+   },
+   "real_bot_seated": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_seated.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_seated_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_seated_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_seated_glass.gltf"}
+    ]
+   },
+   "inc_bot_porter": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_glass.gltf"}
+    ]
+   },
+   "inc_bot_porter_arm": {"parts": [{"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_arm_brass.gltf"}]},
+   "real_bot_porter_seated": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_seated.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_seated_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_seated_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_seated_glass.gltf"}
+    ]
+   },
+   "inc_bot_mason": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_glass.gltf"}
+    ]
+   },
+   "inc_bot_mason_arm": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_arm.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_arm_brass.gltf"}
+    ]
+   },
+   "real_bot_mason_seated": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_seated.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_seated_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_seated_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_mason_seated_glass.gltf"}
+    ]
+   },
+   "inc_bot_sawyer": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_glass.gltf"}
+    ]
+   },
+   "inc_bot_sawyer_arm": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_arm.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_arm_brass.gltf"}
+    ]
+   },
+   "real_bot_sawyer_seated": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_seated.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_seated_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_seated_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_sawyer_seated_glass.gltf"}
+    ]
+   },
+   "inc_bot_feller": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_glass.gltf"}
+    ]
+   },
+   "inc_bot_feller_arm": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_arm.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_arm_brass.gltf"}
+    ]
+   },
+   "real_bot_feller_seated": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_seated.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_seated_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_seated_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_seated_glass.gltf"}
+    ]
+   },
+   "real_bot_porter": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_glass.gltf"},
+     {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter_arm_brass.gltf", "pos": [-0.27, 0.68, 0]}
+    ]
    }
   }
  }

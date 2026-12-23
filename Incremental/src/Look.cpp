@@ -88,6 +88,7 @@ namespace GB::Incremental
 				const Element* e = content.FindElement(p.Element);
 				island.PathBedKeeps.push_back({ WorldToPlan(p.X, p.Z), (e ? 0.75f * std::max(e->Footprint.x, e->Footprint.y) * p.Scale : 1.0f) + 0.2f });
 			}
+		for (const glm::vec3& k : look.BedKeeps) island.PathBedKeeps.push_back(k);
 		for (const Feature& f : island.Passes) island.PathBedKeeps.push_back({ f.At, 9.0f });   // (the gorges that close a zone)
 		for (const Feature& f : island.Caves) island.PathBedKeeps.push_back({ f.At, 5.0f });
 		island.CragHeight = look.CragHeight;
@@ -244,6 +245,7 @@ namespace GB::Incremental
 					t.Corner = v.value("corner", 1.0f);
 					t.Rough = 0.2f;
 					if (!(t.Radii.x > 0.0f && t.Radii.y > 0.0f && t.Edge > 0.0f && t.Corner >= 0.0f)) return file + ": terrace " + zone + ": half and edge are over 0";
+					if (const float r = v.value("keep", 0.0f); r > 0.0f) next.BedKeeps.push_back({ t.Center, r });
 					next.Terraces.push_back(t);
 				}
 			if (const auto it = ground.find("paths"); it != ground.end())
@@ -299,6 +301,8 @@ namespace GB::Incremental
 						if (!(box.Size.x > 0.0f && box.Size.y >= 0.0f && box.Height > 0.0f)) return file + ": solids of '" + model + "': the sizes are over 0";
 						next.Solids[model].push_back(box);
 					}
+			if (const auto it = j.find("seated"); it != j.end())
+				for (const auto& [trade, model] : it->items()) next.Seated[trade] = model.get<std::string>();
 			if (const auto it = j.find("tilt"); it != j.end())
 				for (const Json& element : *it) next.Tilts.insert(element.get<std::string>());
 			if (const auto it = j.find("seat"); it != j.end())
@@ -340,6 +344,7 @@ namespace GB::Incremental
 					p.Stack = v.value("stack", false);
 					p.Yaw = v.value("yaw", 0.0f);
 					p.Scale = v.value("scale", 1.0f);
+					p.Spin = v.value("spin", 0.0f);
 					next.Pieces.push_back(p);
 				}
 		}
