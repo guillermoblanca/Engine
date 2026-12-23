@@ -827,6 +827,7 @@ private:
 		for (PassPiece& piece : m_PassPieces)
 			if (piece.Step >= 0 && piece.Hito >= 0) piece.Steps = stepCount[m_Game.Hitos[static_cast<size_t>(piece.Hito)].Def->Id];
 		if (m_Solo.empty()) m_FlumeRun = BuildFlumeRun(m_Content, [&](float x, float z) { return GroundAt({ x, z }); });
+		if (!m_Solo.empty()) m_Game.Data = &m_Content;   // (an element alone: no loop is started, but its rules are read)
 		if (m_Solo.empty()) m_Placements = placements;   // what the player bumps into follows them (UpdateObstacles)
 		BuildDecor(placements);
 		if (m_Blockout)
