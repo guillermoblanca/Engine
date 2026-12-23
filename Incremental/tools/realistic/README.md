@@ -1,6 +1,6 @@
 # El paquete del aspecto realista
 
-`build_pack.py` hace `assets/realistic/` (unos 80 MB, sin versionar), que usa `Incremental --look=real`.
+`build_pack.py` hace `assets/realistic/` (unos 220 MB, versionado sin su `.cache`), que usa `Incremental --look=real`.
 
 ```bash
 pip install numpy pillow          # y bpy, solo para las rocas escaneadas

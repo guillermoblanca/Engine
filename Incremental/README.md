@@ -196,7 +196,7 @@ la otra costa); para mirar hacia el ángulo `a` del plano (grados desde +x hacia
 ## El aspecto realista (`--look=real`)
 
 ```bash
-python Incremental/tools/realistic/build_pack.py          # una vez: hace assets/realistic (ver su README)
+python Incremental/tools/realistic/build_pack.py          # solo para rehacer assets/realistic, que ya viene en el repo (ver su README)
 build\Incremental\Release\Incremental.exe --look=real
 ```
 

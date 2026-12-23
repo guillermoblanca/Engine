@@ -119,7 +119,7 @@
 ## Aspecto realista del juego incremental
 
 - `Incremental --look=real` (2026-12-22): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
-  `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/` (sin versionar): `python Incremental/tools/realistic/build_pack.py`. Sin
+  `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/`, versionado desde el 2026-12-23 por orden del usuario (excepción a «no versionar binarios»; sin su `.cache`): lo rehace `python Incremental/tools/realistic/build_pack.py`; subir solo los ficheros que cambian y solo al acabar una zona, que cada versión se queda en el historial. Sin
   `--look` nada cambia. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
   `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). `WaterParams::WindSea`/`Lace` (0 = el agua de siempre). Riscos en bancales
   (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Las piezas a mano

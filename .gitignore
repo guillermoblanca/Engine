@@ -43,5 +43,5 @@ referencias/
 
 qa_artifacts/
 
-# the pack of the realistic look (Incremental/tools/realistic/build_pack.py makes it)
-/assets/realistic/
+# the pack of the realistic look is versioned (2026-12-23, the director); what build_pack.py downloads to make it is not
+/assets/realistic/.cache/
