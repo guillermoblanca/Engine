@@ -31,6 +31,7 @@ def main():
         textures.ore(tex)
         textures.brass(tex)
         textures.sawn(tex)
+        textures.minerals(tex)
         say("textures, sky and scans ready")
     if "plants" in steps:
         plants.cards(tex)

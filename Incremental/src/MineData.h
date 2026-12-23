@@ -20,8 +20,10 @@ namespace GB::Incremental
 			int Stop = 0;                      // the wagon stop its miner's ore waits at
 			bool Deck = false, Crystals = false;
 		};
-		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With, Loose; };   // With: the lumps of another mineral among its own (only seen)
+		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With, Loose; bool Shards = false; };   // With: the lumps of another mineral among its own (only seen)
 		struct Work { std::string Id, After; double Cost = 0.0, Growth = 1.0; int Levels = 1; };
+		struct Fill { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f; };   // a still light (plan x, y, height)
+		std::vector<Fill> Fills;
 		struct Stop { std::string Id; float S = 0.0f; glm::vec2 At{ 0.0f }; int Capacity = 200; };
 		struct Prop { std::string Model, Real; glm::vec2 At{ 0.0f }; float Height = 0.0f, Yaw = 0.0f, Scale = 1.0f; glm::vec3 Solid{ 0.0f }; };
 		struct Outcrop { glm::vec2 At{ 0.0f }, Radii{ 2.0f }; float Tall = 4.0f; };   // a mass of rock left standing in a hall
@@ -61,9 +63,6 @@ namespace GB::Incremental
 		float MinerSeconds = 4.5f, MinerDrill = 0.25f;
 		float HaulWait = 12.0f, HaulSpeed = 6.0f;
 		std::string LampModel, LampReal;
-		glm::vec3 ColdColor{ 0.2f, 0.45f, 1.0f };   // the blue of the depth: lights with no lantern
-		float ColdIntensity = 0.0f, ColdRadius = 10.0f;
-		std::vector<glm::vec3> Cold;
 		glm::vec3 LampColor{ 1.0f, 0.55f, 0.2f };
 		float LampIntensity = 30.0f, LampRadius = 12.0f;
 		std::vector<glm::vec3> Lamps;          // plan x, y and the height

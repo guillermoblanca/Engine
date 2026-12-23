@@ -336,3 +336,96 @@ def sawn(out, side=1024):
     Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(out / "sawn_albedo.jpg", quality=93)
     Image.fromarray(bumps(0.5 * beds + 0.5 * fine + 0.25 * grain + 0.35 * marks - 0.9 * pits - 1.0 * crack, 2.0)).save(out / "sawn_normal.jpg", quality=95)
     Image.fromarray((np.dstack([1 - 0.5 * np.maximum(pits, crack), np.full_like(tone, 0.94), np.zeros_like(tone)]) * 255).astype(np.uint8)).save(out / "sawn_arm.jpg", quality=92)
+
+
+def shards(rng, count, side, stretch=1.0):
+    """Broken planes that repeat both ways: for each texel the lean of the plane it is on (-1..1) and how far it is from the next (in widths)."""
+    p = rng.random((count, 2))
+    p = np.concatenate([p + (i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    p = p[((p > -0.35) & (p < 1.35)).all(1)]
+    lean, tone = rng.normal(0, 1, (count * 9, 2)), rng.uniform(-1, 1, count * 9)
+    v, u = np.mgrid[0:side, 0:side] / side
+    near, second, value = np.full((side, side), 9.0), np.full((side, side), 9.0), np.zeros((side, side))
+    for k, (x, y) in enumerate(p):
+        # (the copies over the edges lean as the plane they copy: by its place in the tile)
+        n = int(((x % 1) * 7919 + (y % 1) * 104729) * 1000) % len(lean)
+        d = np.hypot((u - x) * stretch, v - y)
+        closer = d < near
+        second = np.where(closer, near, np.minimum(second, d))
+        value = np.where(closer, tone[n] * 0.6 + ((u - x) * lean[n][0] + (v - y) * lean[n][1]) * math.sqrt(count) * 0.8, value)
+        near = np.where(closer, d, near)
+    return np.clip(value, -1.5, 1.5), (second - near) * math.sqrt(count)
+
+
+def gem(out, name, dark, mid, pale, seed, rough=0.3, metal=0.0, side=512):
+    """A mineral broken in glassy planes, of a colour from its depth to its edges: planes inside planes, bright where they meet."""
+    r = np.random.default_rng(seed)
+    big, edge = shards(r, 14, side)
+    small, thin = shards(r, 70, side)
+    cloud, grain = waves(r, 4, 5, side) - 0.5, waves(r, 90, 80, side) - 0.5
+    t = 0.42 + 0.22 * big + 0.13 * small + 0.55 * cloud + 0.16 * grain
+    line = np.clip(1 - edge / 0.07, 0, 1) * np.clip(0.5 + 2.4 * cloud, 0, 1) + 0.5 * np.clip(1 - thin / 0.08, 0, 1) * np.clip(0.3 + 2.4 * grain, 0, 1)
+    t = np.clip(t, 0, 1)[..., None]
+    dark, mid, pale = (np.array(c, np.float64) for c in (dark, mid, pale))
+    rgb = dark + (mid - dark) * np.clip(t / 0.55, 0, 1) + (pale - mid) * np.clip((t - 0.55) / 0.45, 0, 1) ** 1.4
+    rgb += (pale - rgb) * (0.65 * np.clip(line, 0, 1))[..., None]
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(out / f"{name}_albedo.jpg", quality=93)
+    Image.fromarray(bumps(0.5 + 0.25 * big + 0.12 * small + 0.1 * grain, 5.0)).save(out / f"{name}_normal.jpg", quality=95)
+    arm = np.dstack([0.75 + 0.25 * np.clip(edge / 0.2, 0, 1), np.clip(rough + 0.35 * cloud + 0.2 * grain + 0.25 * np.clip(line, 0, 1), 0.08, 1), np.full((side, side), metal)])
+    Image.fromarray((np.clip(arm, 0, 1) * 255).astype(np.uint8)).save(out / f"{name}_arm.jpg", quality=92)
+
+
+def patina(out, side=1024, seed=19):
+    """Copper in its rock: brown stone under a crust of blue-green, rust in the cracks and where the crust has gone."""
+    r = np.random.default_rng(seed)
+    grey = np.asarray(Image.open(out / "rockface_albedo.jpg").convert("L").resize((side, side), Image.LANCZOS)).astype(np.float32)
+    grey = np.clip(grey / grey.mean(), 0.4, 1.7)[..., None]
+    broad, mid, fine = waves(r, 4, 4, side) - 0.5, waves(r, 16, 15, side) - 0.5, waves(r, 70, 75, side) - 0.5
+    crust = np.clip((1.0 * broad + 0.8 * mid + 0.45 * fine + 0.55 * (grey[..., 0] - 1) + 0.27) / 0.16, 0, 1)[..., None]
+    thick = np.clip(0.5 + 1.6 * mid + 1.0 * fine, 0, 1)[..., None]
+    teal = np.array([40, 84, 84.0]) + (np.array([112, 166, 156.0]) - np.array([40, 84, 84.0])) * thick
+    rust = np.array([88, 44, 26.0]) + (np.array([158, 84, 46.0]) - np.array([88, 44, 26.0])) * np.clip(0.5 + 1.8 * broad + 1.2 * fine, 0, 1)[..., None]
+    rgb = (rust + (teal - rust) * crust) * grey ** 0.9
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(out / "patina_albedo.jpg", quality=93)
+    for kind in ("normal", "arm"): Image.open(out / f"rockface_{kind}.jpg").resize((side, side), Image.LANCZOS).save(out / f"patina_{kind}.jpg", quality=93)
+
+
+def quartz(out, seed=43, columns=18, wide=112, tall=1024):
+    """The faces of the quartz: three crystals of six faces side by side, from the root (milky, stained) to the point (clear, cold). The prism
+    ends at 0.75 of the height and the faces of its point draw in over it; the edges catch the light, planes of old breaks cross the inside."""
+    r = np.random.default_rng(seed)
+    side = max(columns * wide, tall)
+    big, edge = shards(r, 26, 1024, 1.6)
+    pick = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((columns * wide, tall), Image.BILINEAR))
+    cloud, wisps = waves(r, 5, 14, 1024) - 0.5, waves(r, 40, 30, 1024) - 0.5
+    big, edge, cloud, wisps = (pick(a) for a in (big, edge, cloud, wisps))
+    y = 1 - (np.arange(tall)[:, None] + 0.5) / tall                       # 1 at the point
+    x = ((np.arange(columns * wide)[None, :] + 0.5) / wide) % 1.0
+    face = np.repeat(r.uniform(-1, 1, columns), wide)[None, :]
+    root = np.clip(1.05 - 2.3 * y + 1.3 * cloud, 0, 1)
+    tone = np.clip(0.50 + 0.17 * face + 0.15 * big + 0.5 * cloud + 0.08 * wisps, 0, 1)
+    deep, clear, white = np.array([112, 122, 140.0]), np.array([200, 208, 220.0]), np.array([250, 248, 244.0])
+    rgb = deep + (clear - deep) * tone[..., None]
+    milk = np.array([206, 184, 154.0]) * (0.86 + 0.22 * (wisps + big))[..., None]
+    rgb += (milk - rgb) * (0.85 * root)[..., None]
+    breaks = np.clip(1 - edge / 0.05, 0, 1) * np.clip(0.35 + 2.5 * cloud, 0, 1)
+    sheet = np.clip((big - 0.45) / 0.5, 0, 1) * np.clip(0.7 + wisps, 0, 1)
+    half = np.where(y < 0.75, 0.5, np.maximum(0.5 * (1 - (y - 0.75) / 0.25), 1e-3))
+    gap = np.minimum((half - np.abs(x - 0.5)) * wide, np.abs(y - 0.75) * tall * 0.35)
+    rim = np.exp(-np.maximum(gap, 0) / 3.0) * 0.9 + np.exp(-np.maximum(gap, 0) / 16.0) * 0.28
+    glow = np.clip(rim + 0.6 * breaks + 0.35 * sheet, 0, 1)[..., None]
+    rgb += (white - rgb) * glow
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(out / "quartz_albedo.jpg", quality=95)
+    steps = np.asarray(Image.fromarray(np.repeat(waves(r, 90, 1, 1024)[:, :1], columns * wide, 1).astype(np.float32)))   # (the growth lines across the prism)
+    Image.fromarray(bumps(0.015 * steps + 0.16 * big + 0.02 * wisps, 1.6)).save(out / "quartz_normal.jpg", quality=95)
+    arm = np.dstack([np.ones_like(tone), np.clip(0.20 + 0.45 * root + 0.06 * (wisps + 0.5), 0.08, 1), np.zeros_like(tone)])
+    Image.fromarray((np.clip(arm, 0, 1) * 255).astype(np.uint8)).save(out / "quartz_arm.jpg", quality=92)
+
+
+def minerals(out):
+    patina(out)
+    quartz(out)
+    gem(out, "gem_green", (12, 44, 34), (44, 118, 84), (164, 206, 176), 3)
+    gem(out, "gem_red", (38, 12, 11), (112, 36, 28), (206, 128, 104), 8, 0.34, 0.25)
+    gem(out, "gem_silver", (52, 56, 64), (142, 148, 158), (232, 236, 242), 12, 0.3, 0.55)
+    gem(out, "gem_quartz", (126, 132, 146), (200, 204, 212), (250, 248, 244), 15, 0.22)

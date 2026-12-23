@@ -107,7 +107,12 @@ La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galerí
   automático (va de las paradas al volcadero y vende; si el jugador sube, conduce él).
 - **Guardado**: bloque `mine` (compras, vetas, montones y tren); quien guarda dentro vuelve dentro.
 - **Forma**: `MineShape` hace la cueva de los datos (`halls`, `chamber`, `skylight`, `track`): un campo de distancias del que salen la roca que se ve, el suelo que se pisa y los obstáculos. Mover una línea lo mueve todo.
-  `uppers` y `ladders` son andamios que solo se ven. La mina vive en x = 1000 del mundo y es una escena propia (`MineView`); sus mallas (unos 2 millones de triángulos) se hacen en otro hilo en 6-9 s.
+  `uppers` y `ladders` son andamios que solo se ven. La mina vive en x = 1000 del mundo y es una escena propia (`MineView`); sus mallas (unos 1,7 millones de triángulos) se hacen en otro hilo en 8-10 s.
+- **Luz** (`MineLight.cpp`): las luces puntuales del motor atraviesan la roca, así que `BakeLight` calcula una vez, con las mallas, qué parte de la luz de los faroles llega a cada vértice (roca, vigas y
+  tablas la cortan) y la guarda en la `w` de la tangente (`Material::BakedLight`). No cuesta nada por fotograma; los objetos que se mueven (vagonetas, mineros) no la llevan ni dan sombra de farol.
+  `fills` en `mine.json` son las luces sin farol. Con los faroles, 32 como mucho (el tope del renderer).
+- **Minerales** (`VeinMeshes`): con `shards` el mineral es de trozos de caras planas (`MineShard`), si no, de cantos (`MineLump`); `with` sale en una mancha aparte; `crystals` en una veta hace un racimo de
+  prismas (`MineCrystal`). Fotos dibujadas por `minerals` en `textures.py` (`patina`, `quartz`, `gem_*`).
 - **Suelo** (`MineFloor.cpp`): el jugador pisa `Floor`; lo que se ve es `Relief` (a pocos centímetros): tierra con bultos, el balasto de la vía y los hoyos de los charcos. El agua es una lámina
   horizontal, así que su orilla la hace el relieve. Encima van unas 30 000 piedras hundidas (en tramos de 9 m, para no dibujar los que no se ven), losas, astillas, maleza y mineral caído al pie de las vetas.
   `Tint` pinta por zonas el color del suelo (mojado, polvo, hollín, arcilla). En `mine.json`: `wet` (charcos a mano), `piles` (pilas de piedra o de mineral) y `outcrops` (salientes de roca, donde pueden ir vetas).
@@ -284,7 +289,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
 | `Incremental/src/Garden.cpp` | Las reglas del huerto y de la comida (métodos de `Game`): bancales, siembra, crecimiento, cosecha a la carga, el precio con las tinajas, comer y cocinar, los bonos por stat. CPU |
 | `Incremental/src/Mine.cpp` | Las reglas de la mina (métodos de `Game`): vetas, montones, tren, volcadero, mineros, compras. CPU |
-| `Incremental/src/MineData.*`, `MineShape.*`, `MineFloor.cpp`, `MineParts.h` | Los datos de `mine.json` y la forma de la mina: hueco, suelo, vía, obstáculos y mallas. CPU, sin GL; test `incremental_mine` |
+| `Incremental/src/MineData.*`, `MineShape.*`, `MineFloor.cpp`, `MineLight.cpp`, `MineParts.h` | Los datos de `mine.json` y la forma de la mina: hueco, suelo, vía, obstáculos y mallas. CPU, sin GL; test `incremental_mine` |
 | `Incremental/src/MineView.*` | La escena de la mina: luces de faroles, rayo del lucernario, vagonetas, montones y mineros |
 | `Incremental/src/Colliders.*` | Las colisiones del jugador: carga colliders.json, pone cada elemento con su forma, su giro y su escala, sigue el bucle como lo dibuja el juego (la fase de la casa que está en pie, la ruina hasta F1, el puesto abierto, los toboganes con sus caballetes, el derrumbe hasta que se abre su paso) y da el cuerpo del jugador (`PlayerBody`). CPU; lo comparten el juego y el test `incremental_walk` |
 | `Incremental/src/Save.*` | La partida guardada (bloques por sistema, escritura atómica, `.bad`), el progreso sin jugar y los ajustes (settings.json). CPU; lo comparten el juego y el test `incremental_save` |

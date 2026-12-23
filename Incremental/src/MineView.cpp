@@ -59,29 +59,32 @@ namespace GB::Incremental
 				piece.Mat.AlbedoMap = m_Pictures.back().get();
 				piece.Mat.FoliageNormals = true;
 			}
+			piece.Mat.BakedLight = p.Baked;
+			// (a stone that lets some light through: what it glows with is its own picture)
+			if (glm::length(piece.Mat.Emissive) > 0.0f && piece.Mat.AlbedoMap && p.Material != "mine_puddle") piece.Mat.EmissiveMap = piece.Mat.AlbedoMap;
 			piece.Vein = p.Vein;
 			piece.Barrier = p.Barrier;
 			piece.Shadow = p.Shadow;
 			m_Pieces.push_back(std::move(piece));
 		}
-		for (unsigned k = 0; k < 4; ++k)
+		for (unsigned k = 0; k < 8; ++k)   // (four of rough stones, four of shards)
 		{
-			const MeshData heap = MineHeap(k + 1, { 0.36f, 0.56f }, 0.3f, 26, 0.115f);
+			const MeshData heap = MineHeap(k % 4 + 1, { 0.36f, 0.56f }, 0.3f, 26, 0.115f, k > 3);
 			m_Heaps.push_back(std::make_unique<GB::Mesh>(heap.Vertices, heap.Indices));
 		}
 		for (const auto& [id, ore] : d.Ores) m_OreMaterials[id] = visuals.MaterialFor(ore.Loose.empty() ? ore.Material : ore.Loose);
 
 		// the light: hardly any from the sky (a cold blue in the depth), the sun only by the skylight, the lanterns
 		GB::Environment& env = m_Scene.Env;
-		env.SkyTop = { 0.13f, 0.24f, 0.46f };
-		env.SkyHorizon = { 0.09f, 0.17f, 0.32f };
-		env.SkyGround = { 0.06f, 0.07f, 0.10f };
+		env.SkyTop = { 0.17f, 0.23f, 0.35f };
+		env.SkyHorizon = { 0.12f, 0.165f, 0.25f };
+		env.SkyGround = { 0.085f, 0.07f, 0.06f };
 		env.Intensity = 0.55f;
-		env.FogColor = { 0.022f, 0.056f, 0.125f };
-		env.FogDensity = 0.018f;
+		env.FogColor = { 0.02f, 0.07f, 0.18f };
+		env.FogDensity = 0.022f;
 		env.Exposure = 1.0f;
 		env.BloomThreshold = 1.2f;
-		env.BloomIntensity = 0.45f;
+		env.BloomIntensity = 0.34f;
 		env.Vignette = 0.32f;
 		env.CloudCover = 0.0f;
 		const glm::vec3 mid = m_Shape->World({ d.ChamberAt.x, 38.0f }, 2.0f);
@@ -93,7 +96,7 @@ namespace GB::Incremental
 		m_Scene.Sun.Intensity = 9.0f;
 		m_Scene.Post.SSAO = true;
 		m_Scene.Post.SSAORadius = 0.8f;
-		m_Scene.Post.Contrast = 1.06f;
+		m_Scene.Post.Contrast = 1.15f;
 		m_Scene.Post.Saturation = 1.06f;
 		m_SkyTop = m_Shape->World(d.SkyAt, d.SkyTo - 1.5f);
 		m_BeamLength = (d.SkyTo - 1.5f) / -m_BeamDir.y;
@@ -151,7 +154,7 @@ namespace GB::Incremental
 			const auto mat = m_OreMaterials.find(res);
 			if (mat == m_OreMaterials.end()) continue;
 			GB::RenderObject o;
-			o.MeshPtr = m_Heaps[k].get();
+			o.MeshPtr = m_Heaps[k + (m_Shape->Def().Ores.at(res).Shards ? 4u : 0u)].get();
 			o.Mat = mat->second;
 			o.Transform = at;
 			o.BoundingCenter = glm::vec3(0.0f, 0.2f, 0.0f);
@@ -195,15 +198,11 @@ namespace GB::Incremental
 			const glm::vec3 at = m_Shape->World({ lamps[i].x, lamps[i].y }, lamps[i].z);
 			const float ph = 1.7f * static_cast<float>(i);
 			const float flicker = 1.0f + 0.05f * std::sin(time * 9.0f + ph) + 0.04f * std::sin(time * 14.3f + 2.1f * ph) + 0.03f * std::sin(time * 3.1f + ph);
-			// (its light a little into the hall: against its post it would burn the wood white)
-			const glm::vec3 in = m_Shape->Inward({ lamps[i].x, lamps[i].z, lamps[i].y });
-			m_Scene.PointLights.push_back({ at + 0.55f * glm::normalize(glm::vec3(in.x, 0.0f, -in.z) + glm::vec3(1e-4f)) + glm::vec3(0.0f, 0.1f, 0.0f), d.LampColor, d.LampIntensity * flicker, d.LampRadius });
+			const MineShape::Light& g = m_Shape->Lights()[i];
+			m_Scene.PointLights.push_back({ g.At, g.Color, g.Intensity * flicker, g.Radius });
 			visuals.AddModel(lamp, 1.0f, 0, glm::rotate(glm::translate(glm::mat4(1.0f), at), ph, glm::vec3(0, 1, 0)), m_Scene);
 		}
-		m_Scene.PointLights.push_back({ m_Shape->World({ 0.0f, -4.2f }, 1.6f), { 0.75f, 0.88f, 1.0f }, 26.0f, 9.0f });
-		m_Scene.PointLights.push_back({ m_Shape->World(d.SkyAt, d.SkyFrom + 3.0f), { 0.80f, 0.88f, 1.0f }, 170.0f, 26.0f });
-		m_Scene.PointLights.push_back({ m_Shape->World(d.SkyAt, 0.0f) + m_BeamDir * 2.0f + glm::vec3(0.0f, 4.5f, 0.0f), { 1.0f, 0.80f, 0.50f }, 150.0f, 24.0f });
-		for (const glm::vec3& c : d.Cold) m_Scene.PointLights.push_back({ m_Shape->World({ c.x, c.y }, c.z), d.ColdColor, d.ColdIntensity, d.ColdRadius });
+		for (size_t i = lamps.size(); i < m_Shape->Lights().size(); ++i) { const MineShape::Light& g = m_Shape->Lights()[i]; m_Scene.PointLights.push_back({ g.At, g.Color, g.Intensity, g.Radius }); }
 		const auto plate = [&](const glm::vec3& at, const glm::vec3& size, float turn)
 		{
 			const size_t first = m_Scene.Objects.size();

@@ -64,6 +64,10 @@ namespace GB
 		bool Pushable = false;         // A45: leans away from the bodies near it (Scene::Pushers), on top of the sway (needs WindSway > 0)
 		bool FoliageNormals = false;   // the cards keep their (crown) normal on back faces instead of flipping it to the viewer
 
+		// The point lights' shadows worked out with the mesh: the size of the tangent's w (0..1) is the share of their light that reaches the
+		// vertex (its sign is still the handedness). It dims the point lights, and the ambient light by half as much.
+		bool BakedLight = false;
+
 		// T46: foliage (leaves, bushes, grass cards; opaque or masked). All 0: off, the material packs as before (MATERIALES.md, "Follaje").
 		// - Translucency (0-1): the sun seen through the leaf: a back light around -L plus a diffuse part on the face away from the sun,
 		//   tinted by TransmissionTint times the albedo, and shadowed like the sun (a leaf in the shadow of another does not glow).

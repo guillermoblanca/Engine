@@ -58,6 +58,7 @@ const uint FLAG_FOLIAGE_NORMALS = 1u;
 const uint FLAG_ALPHA_TO_COVERAGE = 2u;
 const uint FLAG_DOUBLE_SIDED = 4u;
 const uint FLAG_PUSH = 8u;
+const uint FLAG_BAKED_LIGHT = 16u;
 const uint LAYER_GRAIN = 1u;
 const uint LAYER_MOSS = 2u;
 const uint LAYER_SAND = 4u;
@@ -594,6 +595,8 @@ void main()
 	vec3 N = normalize(vNormal);
 	vec3 V = normalize(uCamPos - vPos);
 	if (!gl_FrontFacing && !HasFlag(FLAG_FOLIAGE_NORMALS)) N = -N;   // back faces of double-sided materials
+	float handed = HasFlag(FLAG_BAKED_LIGHT) ? sign(vTangent.w) : vTangent.w;
+	float reaches = HasFlag(FLAG_BAKED_LIGHT) ? clamp(abs(vTangent.w), 0.0, 1.0) : 1.0;   // the share of the point lights that gets here
 	vec3 Ng = N;   // T101: the interpolated normal, before any map (the interior's parallax and the scatter's edges)
 	if (HasTex(TEX_TERRAIN_NORMALS))   // per-pixel smooth ground normal instead of the interpolated (faceted) vertex normal
 		N = normalize(texture(uTerrainNormals, clamp((vPos.xz - MATERIAL.Layer[SLOT_MACRO].xy) / MATERIAL.Layer[SLOT_MACRO].zw, vec2(0.0004), vec2(0.9996))).xyz * 2.0 - 1.0);
@@ -625,7 +628,7 @@ void main()
 		tn.xy *= MATERIAL.Uv.zw;
 		tn.xy *= MATERIAL.Uv.y;
 		vec3 T = normalize(vTangent.xyz - N * dot(N, vTangent.xyz));
-		vec3 B = cross(N, T) * vTangent.w;
+		vec3 B = cross(N, T) * handed;
 		N = normalize(mat3(T, B, N) * normalize(tn));
 	}
 
@@ -780,7 +783,7 @@ void main()
 		if (HasTex(TEX_INTERIOR))
 		{
 			vec3 T = normalize(vTangent.xyz - Ng * dot(Ng, vTangent.xyz));
-			vec3 B = cross(Ng, T) * vTangent.w;
+			vec3 B = cross(Ng, T) * handed;
 			vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, Ng));
 			vec2 shift = Vt.xy / max(Vt.z, 0.25);   // grazing views clamped: the layer would slide off
 			inner0 = texture(uInteriorMap, vUV - shift * extra.x * 0.4);
@@ -874,6 +877,7 @@ void main()
 	}
 #endif
 
+	vec3 sunOnly = Lo;
 	for (int i = 0; i < uPointCount; ++i)
 	{
 		vec3 toLight = uPointPosRadius[i].xyz - vPos;
@@ -890,6 +894,12 @@ void main()
 			Lo += ShadeSpecScaled(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01)), albedo, F0, a, metallic, specScale);
 		else
 			Lo += Shade(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01)), albedo, F0, a, metallic);
+	}
+
+	if (HasFlag(FLAG_BAKED_LIGHT))
+	{
+		Lo = sunOnly + (Lo - sunOnly) * reaches;
+		ao *= 0.5 + 0.5 * reaches;
 	}
 
 	float NoV = max(dot(N, V), 1e-4);

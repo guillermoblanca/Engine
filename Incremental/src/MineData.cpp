@@ -64,7 +64,7 @@ namespace GB::Incremental
 			BarrierAt = V2(j.at("barrier").at("at"));
 			BarrierFace = j.at("barrier").value("face", 0.0f);
 			for (const auto& [id, o] : j.at("ores").items())
-				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", ""), o.value("loose", "") };
+				Ores[id] = { o.value("health", 60.0f), o.value("yield", 3), o.value("price", 40), o.value("material", ""), o.value("clay", ""), o.value("with", ""), o.value("loose", ""), o.value("shards", false) };
 			for (const Json& k : j.at("works")) Works.push_back({ k.value("id", ""), k.value("after", ""), k.value("cost", 0.0), k.value("growth", 1.0), k.value("levels", 1) });
 			for (const Json& v : j.at("veins"))
 			{
@@ -102,13 +102,7 @@ namespace GB::Incremental
 			LampColor = V3(l.at("color"));
 			LampIntensity = l.value("intensity", 30.0f);
 			LampRadius = l.value("radius", 12.0f);
-			if (const auto cold = j.find("cold"); cold != j.end())
-			{
-				ColdColor = V3(cold->at("color"));
-				ColdIntensity = cold->value("intensity", 30.0f);
-				ColdRadius = cold->value("radius", 12.0f);
-				for (const Json& p : cold->at("at")) Cold.push_back(V3(p));
-			}
+			for (const Json& f : j.value("fills", Json::array())) Fills.push_back({ V3(f.at("at")), V3(f.at("color")), f.value("intensity", 30.0f), f.value("radius", 12.0f) });
 			for (const Json& p : j.at("lamps")) Lamps.push_back(V3(p));
 			for (const Json& p : j.value("props", Json::array()))
 				Props.push_back({ p.value("model", ""), p.value("real", ""), V2(p.at("at")), p.value("h", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f),

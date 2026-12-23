@@ -289,7 +289,7 @@ namespace GB::Incremental
 				if (Bore({ q.x, 0.3f, q.y }) > 0.1f) continue;
 				const float size = 0.03f + 0.10f * rng.U() * rng.U();
 				const std::string& of = rng.U() < 0.35f ? (ore.With.empty() ? std::string("mine_rubble") : ore.With) : rng.U() < 0.55f ? ore.Material : std::string("mine_rubble");
-				Of(out, of == "mine_quartz" ? std::string("mine_stone_pale") : of, chunk(q)).Append(MineLump(12000u + static_cast<unsigned>(v) * 200u + static_cast<unsigned>(k), size), Lying(World(q, ground(q) + 0.25f * size), 0.85f, rng.In(0.0f, 6.28f)));
+				Of(out, of == "mine_quartz" ? ore.Loose : of, chunk(q)).Append((ore.Shards && of != "mine_rubble" ? MineShard : MineLump)(12000u + static_cast<unsigned>(v) * 200u + static_cast<unsigned>(k), size), Lying(World(q, ground(q) + 0.25f * size), 0.85f, rng.In(0.0f, 6.28f)));
 			}
 		}
 		// the piles: grey stones laid in courses, or ore let fall in a heap
@@ -304,9 +304,10 @@ namespace GB::Incremental
 				const glm::vec3 c = World(p.At + ex * at.x + ey * at.y, base + h);
 				const float turn = -a + rng.In(-0.16f, 0.16f);
 				const glm::mat4 t(glm::vec4(std::cos(turn), rng.In(-0.06f, 0.06f), std::sin(turn), 0) * size.x, glm::vec4(0, size.y, 0, 0), glm::vec4(-std::sin(turn), rng.In(-0.06f, 0.06f), std::cos(turn), 0) * size.z, glm::vec4(c, 1.0f));
-				MeshData stone = MineLump(seed, 1.0f);
+				const std::string& of = p.Materials[static_cast<size_t>(rng.U() * static_cast<float>(p.Materials.size()))];
+				MeshData stone = (std::any_of(d.Ores.begin(), d.Ores.end(), [&](const auto& o) { return o.second.Shards && o.second.Material == of; }) ? MineShard : MineLump)(seed, 1.0f);
 				for (Vertex& x : stone.Vertices) x.UV *= p.Lump;
-				Of(out, p.Materials[static_cast<size_t>(rng.U() * static_cast<float>(p.Materials.size()))], chunk(p.At)).Append(stone, t);
+				Of(out, of, chunk(p.At)).Append(stone, t);
 			};
 			if (p.Blocks)
 			{

@@ -55,6 +55,9 @@ namespace GB::Incremental
 
 		struct VeinSpot { glm::vec3 At{ 0.0f }; glm::vec3 Out{ 0.0f }; glm::vec2 Stand{ 0.0f }; float StandHeight = 0.0f; };   // world: its middle on the wall, the way out of it, where its miner stands (plan)
 		const std::vector<glm::vec3>& Lamps() const { return m_Lamps; }   // plan x, y and the height, as they hang
+		// Every light of the mine, in the world: the lanterns first (as many as Lamps), then the still ones (the day, what the walls give back).
+		struct Light { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f; };
+		const std::vector<Light>& Lights() const { return m_Lights; }
 		const std::vector<VeinSpot>& Veins() const { return m_Veins; }
 		// From an open point along a direction (plan x, h, y) to the rock: the point on it. false: none within `reach`.
 		bool Cast(const glm::vec3& from, const glm::vec3& dir, float reach, glm::vec3& hit) const;
@@ -67,7 +70,7 @@ namespace GB::Incremental
 		void Solids(std::vector<SolidObstacle>& out) const;
 		std::vector<glm::vec2> DeckPosts() const;     // (plan) the posts under the walkway's inner side
 
-		struct Part { std::string Material; MeshData Mesh; int Vein = -1; bool Barrier = false; bool Shadow = true; };
+		struct Part { std::string Material; MeshData Mesh; int Vein = -1; bool Barrier = false; bool Shadow = true; bool Baked = false; };   // Baked: its tangents carry the lanterns' shadows (MineLight.cpp)
 		// Every mesh of the mine that never moves, in world metres, by material (visuals.json): the rock, the floor, the timbers, the rails, the
 		// walkways and the veins (their lumps in the wall). The same data and seed give the same meshes.
 		// The floor as it is drawn (MineFloor.cpp): Floor with its lumps, the ballast of the line and the hollows where the water stands.
@@ -81,12 +84,16 @@ namespace GB::Incremental
 		std::vector<Part> Meshes(float cell = 0.25f) const;
 
 	private:
-		void RockMeshes(float cell, std::deque<Part>& out) const;
+		// The rock's field on a grid (plan x, height, plan y), > 0 in the rock and under the floor.
+		struct Field { glm::vec3 Lo{ 0.0f }; glm::ivec3 N{ 0 }; float Cell = 0.25f; std::vector<float> V; float At(const glm::vec3& p) const; };
+		Field RockMeshes(float cell, std::deque<Part>& out) const;
+		void PlaceLights();                                              // MineLight.cpp
+		void BakeLight(const Field& field, std::vector<Part>& parts) const;
 		void WoodMeshes(std::deque<Part>& out) const;
 		void FloorMeshes(std::deque<Part>& out) const;   // MineFloor.cpp
 		void MakePuddles();
 		void IvyMeshes(std::deque<Part>& out) const;
-		void VeinMeshes(std::deque<Part>& out) const;
+		void VeinMeshes(const Field& field, std::deque<Part>& out) const;
 		float WallAt(glm::vec2 plan) const;   // Rock at a person's height, from the grid
 
 		const MineDef* m_Def = nullptr;
@@ -95,6 +102,7 @@ namespace GB::Incremental
 		float m_BarrierS = 0.0f;
 		std::vector<Puddle> m_Puddles;
 		std::vector<glm::vec3> m_Lamps;
+		std::vector<Light> m_Lights;
 		std::vector<VeinSpot> m_Veins;
 		std::vector<Frame> m_Frames;
 		glm::vec2 m_Min{ 0.0f }, m_Max{ 0.0f };
@@ -104,8 +112,10 @@ namespace GB::Incremental
 
 	// A broken stone of radius 1: a ball cut by planes, flat faces and sharp edges (the ore in the walls and in the wagons). UVs in metres at `size`.
 	MeshData MineLump(unsigned seed, float size);
-	// A crystal of quartz standing on the origin: six sides and a point.
+	// A piece of a mineral that breaks in glassy planes: a solid cut by planes, its faces whole. UVs in metres, each face its own part of the picture.
+	MeshData MineShard(unsigned seed, float size);
+	// A crystal of quartz standing on the origin: six sides and a point (its UVs: one of the three crystals of the picture, 1 at the point).
 	MeshData MineCrystal(unsigned seed, float radius, float height);
 	// Lumps heaped over a rectangle (half x, half z), `share` of 4: a wagon's load is four of these, one material each.
-	MeshData MineHeap(unsigned seed, glm::vec2 half, float rise, int count, float size);
+	MeshData MineHeap(unsigned seed, glm::vec2 half, float rise, int count, float size, bool shards = false);
 }
