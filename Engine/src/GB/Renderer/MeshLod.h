@@ -41,6 +41,10 @@ namespace GB
 
 	RefinedMesh RefineMesh(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices);
 
+	// The mesh with lighter versions for the shadow maps only, its vertices as they were: they can still be overwritten (Mesh::UpdateVertices), and what
+	// is seen is always the full one.
+	RefinedMesh ShadowLods(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices);
+
 	// Lighter versions of one tile of a mesh, whose edge stays as it is (its neighbours meet it whatever version they are drawn in): their indices are
 	// added to `added`, which goes after the first `base` indices of the buffer. The vertices are not touched.
 	MeshLods TileLods(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices, uint32_t first, uint32_t count, uint32_t base, std::vector<uint32_t>& added);

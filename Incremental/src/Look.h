@@ -56,10 +56,12 @@ namespace GB::Incremental
 		Motion Move;                         // moves by itself ("motion", as an element's part: a buoy bobs, a lantern swings), by hand only
 	};
 
-	struct LookLight   // a lantern: a light with no shadow (day and night: the game's sun does not move)
+	struct LookLight   // a lantern (day and night: the game's sun does not move)
 	{
 		glm::vec2 At{ 0.0f };                // world x, z
-		float Height = 0.0f;                 // world y (from the sea's level)
+		float Height = 0.0f;                 // world y (from the sea's level); with OnGround, over the ground there ("lift")
+		bool OnGround = false;
+		bool Shadow = false;                 // what stands round it throws a shadow (GB::LampShadows)
 		float Intensity = 4.0f, Radius = 4.0f;
 		glm::vec3 Color{ 1.0f, 0.55f, 0.2f };
 	};

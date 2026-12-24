@@ -17,13 +17,12 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uTrailRect;                          // ground marks window: center x, z, size (m), texel size (m)
 	vec2 uNearFar;     float uStars;  float uCloudCover;
 	int uShadowsOn;    int uPointCount;  int uOrtho;  int uHasEnvMap;
-	vec4 uPointPosRadius[32];                 // xyz position, w radius (32 = Renderer::MaxPointLights)
-	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	int uGrassLamps;                          // 1: the point lights light the grass
 	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
 	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };

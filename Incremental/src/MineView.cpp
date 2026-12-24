@@ -1,4 +1,6 @@
 #include "MineView.h"
+#include "GB/Core/Jobs.h"
+#include "GB/Renderer/MeshLod.h"
 #include "GB/Scene/Image.h"
 #include "GB/Renderer/Renderer.h"
 #include "GB/Renderer/Texture.h"
@@ -20,6 +22,8 @@ namespace GB::Incremental
 			made.Parts = shape.Meshes(0.25f, &made.Grid);
 			made.Tint = shape.Tint();
 			shape.Relight(made.Grid, made.Parts, lit);
+			made.Refined.resize(made.Parts.size());
+			GB::Jobs::ForEach(made.Parts.size(), [&](size_t i) { made.Refined[i] = GB::ShadowLods(made.Parts[i].Mesh.Vertices, made.Parts[i].Mesh.Indices); }, 1);
 			return made;
 		});
 	}
@@ -41,7 +45,7 @@ namespace GB::Incremental
 			for (const GB::Vertex& v : p.Mesh.Vertices) { lo = glm::min(lo, v.Position); hi = glm::max(hi, v.Position); }
 			piece.Center = 0.5f * (lo + hi);
 			piece.Radius = 0.5f * glm::length(hi - lo);
-			piece.MeshPtr = std::make_unique<GB::Mesh>(p.Mesh.Vertices, p.Mesh.Indices);
+			piece.MeshPtr = std::make_unique<GB::Mesh>(m_Made.Refined[static_cast<size_t>(&p - made.Parts.data())]);
 			piece.Mat = visuals.MaterialFor(p.Material);
 			if (m_Real && p.Material == "mine_puddle")
 			{
@@ -77,8 +81,10 @@ namespace GB::Incremental
 			piece.Until = p.Until;
 			piece.Part = static_cast<size_t>(&p - made.Parts.data());
 			piece.Shadow = p.Shadow;
+			piece.LampShadow = p.Material != "mine_rubble" && p.Material.rfind("mine_stone", 0) != 0;   // (the loose stones: tens of thousands of triangles)
 			m_Pieces.push_back(std::move(piece));
 		}
+		m_Made.Refined.clear();
 		for (unsigned k = 0; k < 8; ++k)   // (four of rough stones, four of shards)
 		{
 			const MeshData heap = MineHeap(k % 4 + 1, { 0.36f, 0.56f }, 0.3f, 26, 0.115f, k > 3);
@@ -259,6 +265,7 @@ namespace GB::Incremental
 			o.BoundingCenter = p.Center;
 			o.BoundingRadius = p.Radius;
 			o.CastsShadow = p.Shadow;
+			o.LampShadow = p.LampShadow;
 			if (p.Vein >= 0 && static_cast<size_t>(p.Vein) < m.Shake.size() && m.Shake[static_cast<size_t>(p.Vein)] > 0.0f)
 			{
 				const float k = m.Shake[static_cast<size_t>(p.Vein)] / 0.25f;
@@ -287,7 +294,7 @@ namespace GB::Incremental
 			if (burn <= 0.0f) continue;
 			const float away = glm::length(g.At - eye);
 			round += burn * std::max(0.0f, 1.0f - away / 14.0f) * (lantern ? 1.0f : 0.6f);
-			shine.push_back({ away - g.Radius, { g.At, g.Color, g.Intensity * flicker * burn, g.Radius, g.Size } });
+			shine.push_back({ away - g.Radius, { g.At, g.Color, g.Intensity * flicker * burn, g.Radius, g.Size, true, lantern && LampShadows } });
 		}
 		round = std::min(round, 1.0f);
 		m_Round = m_Round < 0.0f ? round : m_Round + (round - m_Round) * std::min(1.0f, dt / 0.6f);
@@ -313,6 +320,9 @@ namespace GB::Incremental
 			b = glm::rotate(b, 0.016f * run * std::sin(2.2f * at), glm::vec3(0, 0, 1));
 			return glm::translate(b, glm::vec3(0.0f, -0.325f, 0.0f));
 		};
+		// (a lamp that moves has its six shadow faces drawn every frame: only the lantern nearest to who sees it throws one)
+		const auto hook = [&](int end) { return glm::vec3(WagonMatrix(game, end == 0 ? 0 : wagons - 1) * glm::vec4(end == 0 ? -0.3f : 0.3f, 1.3f, end == 0 ? -0.94f : 0.94f, 1.0f)); };
+		const int nearest = glm::distance(hook(0), eye) < glm::distance(hook(1), eye) ? 0 : 1;
 		for (int end = 0; end < 2; ++end)
 		{
 			// (the hook's tip: 0.3 m aside, 1.62 m up, 0.94 m from the middle; the second one is the first turned round)
@@ -324,7 +334,7 @@ namespace GB::Incremental
 			visuals.AddModel(lamp, 1.0f, 0, h, m_Scene);
 			const float waver = 1.0f + 0.05f * std::sin(time * 9.7f + 2.0f * static_cast<float>(end)) + 0.04f * std::sin(time * 15.1f + static_cast<float>(end));
 			if (d.WagonLamp.Intensity > 0.0f)
-				m_Scene.PointLights.push_back({ glm::vec3(h * glm::vec4(0.0f, 0.02f, 0.2f, 1.0f)), d.WagonLamp.Color, d.WagonLamp.Intensity * waver, d.WagonLamp.Radius, 0.3f, false });
+				m_Scene.PointLights.push_back({ glm::vec3(h * glm::vec4(0.0f, 0.02f, 0.2f, 1.0f)), d.WagonLamp.Color, d.WagonLamp.Intensity * waver, d.WagonLamp.Radius, 0.3f, false, LampShadows && end == nearest });
 		}
 		if (const size_t most = GB::Renderer::MaxPointLights - m_Scene.PointLights.size(); shine.size() > most)
 		{

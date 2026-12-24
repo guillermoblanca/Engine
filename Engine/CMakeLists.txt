@@ -375,6 +375,8 @@ add_library(GB_Render STATIC
     src/GB/Renderer/GrassGpu.cpp
     src/GB/Renderer/GroundInteraction.cpp
     src/GB/Renderer/Mesh.cpp
+    src/GB/Renderer/LampCells.cpp
+    src/GB/Renderer/LampShadows.cpp
     src/GB/Renderer/LightField.cpp
     src/GB/Renderer/MeshLod.cpp
     src/GB/Renderer/TextureCompression.cpp

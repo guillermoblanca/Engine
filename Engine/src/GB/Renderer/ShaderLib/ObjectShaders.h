@@ -140,6 +140,7 @@ void main()
 #include "lib/material"
 #include "lib/sky"
 #include "lib/light_field"
+#include "lib/lamp_shadow"
 in vec3 vPos;
 in vec3 vNormal;
 in vec4 vTangent;
@@ -573,29 +574,43 @@ void main()
 #endif
 	vec3 sunOnly = Lo;
 	vec3 carried = vec3(0.0);   // the lamps that are in no baked share (PointLight::Baked)
-	for (int i = 0; i < uPointCount; ++i)
+	uvec2 lamps = LampsAt(vPos);
+	for (uint n = 0u; n < lamps.y; ++n)
 	{
-		vec3 toLight = uPointPosRadius[i].xyz - vPos;
+		uint i = uLampCells[lamps.x + n];
+		vec4 lampAt = uLamps[i].PosRadius, lamp = uLamps[i].Color;
+		vec3 toLight = lampAt.xyz - vPos;
 		float d2 = dot(toLight, toLight);
 		vec3 L = toLight * inversesqrt(d2);
 		float window = 1.0;
-		if (uPointPosRadius[i].w > 0.0)
+		if (lampAt.w > 0.0)
 		{
-			float r = d2 / (uPointPosRadius[i].w * uPointPosRadius[i].w);
+			float r = d2 / (lampAt.w * lampAt.w);
 			window = clamp(1.0 - r * r, 0.0, 1.0);
 			window *= window;
+			if (window == 0.0) continue;
 		}
+		vec3 light = lamp.rgb * (window / (d2 + 0.01 + abs(lamp.w)));
+		vec3 one;
 		if (crownNormals)
-			Lo += ShadeSpecScaled(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), albedo, F0, a, metallic, specScale);
+			one = ShadeSpecScaled(N, V, L, light, albedo, F0, a, metallic, specScale);
 		else
 		{
-			vec3 one = Shade(N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), albedo, F0, a, metallic);
+			one = Shade(N, V, L, light, albedo, F0, a, metallic);
 #ifdef GB_GLASS
-			if (inner > 0.0) one += InsideLit(inside_, N, V, L, uPointColor[i].rgb * (window / (d2 + 0.01 + abs(uPointColor[i].w))), stone) * inner;
+			if (inner > 0.0) one += InsideLit(inside_, N, V, L, light, stone) * inner;
 #endif
-			Lo += one;
-			if (uPointColor[i].w < 0.0) carried += one;
 		}
+		// (what its shadow counts needs no baked share: that one is only of what is left)
+		float counts = uLamps[i].Shadow.y;
+		if (counts > 0.0)
+		{
+			vec3 seen = one * LampLit(i, vPos, dot(Ng, L) < 0.0 ? -Ng : Ng);
+			carried += lamp.w < 0.0 ? seen : max(seen - one * (1.0 - counts), vec3(0.0));
+			one = seen;
+		}
+		else if (lamp.w < 0.0) carried += one;
+		Lo += one;
 	}
 
 	if (HasFlag(FLAG_BAKED_LIGHT))

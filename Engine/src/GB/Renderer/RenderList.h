@@ -30,6 +30,7 @@ namespace GB
 			Masked = 1u << 4,        // alpha-tested
 			CastsShadow = 1u << 5,   // drawn into the shadow map (everything but the translucent objects; T101: and the transmissive ones with a
 			                         // shadow density)
+			LampShadow = 1u << 8,    // ... and into the lamps' (RenderObject::LampShadow)
 			Sways = 1u << 7,         // the wind moves it (Material::WindSway)
 		};
 
@@ -155,6 +156,7 @@ namespace GB
 					if (obj.Mat.Transmission > 0.0f && obj.Mat.ShadowDensity > 0.0f) item.Flags |= RenderItem::CastsShadow;
 				}
 				else item.Flags |= RenderItem::CastsShadow;
+				if (obj.LampShadow) item.Flags |= RenderItem::LampShadow;
 				if (!obj.CastsShadow) item.Flags &= ~static_cast<uint32_t>(RenderItem::CastsShadow);
 				if (obj.Mat.Alpha == AlphaMode::Mask) item.Flags |= RenderItem::Masked;
 				m_Items.push_back(item);

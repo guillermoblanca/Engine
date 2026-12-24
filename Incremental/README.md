@@ -315,6 +315,12 @@ llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para ta
   lecturas de textura. Al construir algo o caer un árbol se rehace en un hilo aparte y se pasa a la nueva en 2 s. Se ajusta con `bounce` en
   `look_real.json` (`sky` 0-1: cuánto oscurece lo que tapa el cielo; `light`: cuánto pesa el rebote). `--nobounce` la quita, para comparar. El
   color del suelo es uno medio para toda la isla. La mina no la usa. Test `light_field`.
+- **Faroles** (`GB/Renderer/LampCells.h`, `LampShadows.h`, `lib/lamps`, `lib/lamp_shadow`): hasta 256 luces a la vez. La vista se parte en 16 x 9 x 24 celdas y cada píxel
+  solo mira las luces de la suya. Las 8 más cercanas que lo piden (`"shadow": true` en `lights` de `look_real.json`; `PointLight::CastsShadow` en el motor) proyectan
+  sombra: seis caras de 384 texeles cada una, que solo se redibujan si algo se mueve dentro y la cámara ve lo que alumbran; lo quieto se guarda aparte. Una luz con
+  `lift` en lugar de `height` se mide desde el suelo. La hierba también recibe su luz. En la mina, la vagoneta y los mineros dan sombra; su piedra suelta no
+  (`RenderObject::LampShadow`), que son decenas de miles de triángulos, y de los dos faroles del tren solo la da el más cercano. En el pueblo, tres faroles más: en el
+  banco del autómata sentado, a los pies del caído y en la fragua. `--nolamps` quita las sombras y la luz en la hierba, para comparar. Tests `lamp_cells` y `gl_lamps`.
 - **Sombras**: en el mapa de sombras solo entra lo que puede echar la suya sobre algo que se ve (se sigue la sombra hasta que se mete en el suelo).
 - **Versiones ligeras** (`GB/Renderer/MeshLod.h`, con meshoptimizer): se usan cuando su diferencia es de menos de 0,3 píxeles, o 0,4 texeles en las
   sombras. Cada una se mide contra la malla entera: lo que dice el simplificador no basta (se comía las láminas de dos caras sin avisar).

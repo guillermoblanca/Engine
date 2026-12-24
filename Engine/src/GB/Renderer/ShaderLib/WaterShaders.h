@@ -81,6 +81,7 @@ uniform float uLace;          // WaterParams::Lace
 uniform float uStrands;       // WaterParams::Strands
 layout(binding = 0) uniform sampler2DShadow uShadowMap;   // the sun's shadow map (lib/shadow)
 #include "lib/sky"
+#include "lib/lamps"
 #include "lib/water_waves"
 
 #include "lib/depth"
@@ -536,17 +537,20 @@ R"GLSL(
 	float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
 	vec3 glint = uSunColor * min(D * vis * nl * Fh, 40.0) * step(0.0, L.y) * sunVis;
 	// Lamps and torches glitter on the surface too.
-	for (int i = 0; i < uPointCount; ++i)
+	uvec2 lamps = LampsAt(vPos);
+	for (uint n = 0u; n < lamps.y; ++n)
 	{
-		vec3 toLight = uPointPosRadius[i].xyz - vPos;
+		uint i = uLampCells[lamps.x + n];
+		vec4 lampAt = uLamps[i].PosRadius;
+		vec3 toLight = lampAt.xyz - vPos;
 		float d2 = dot(toLight, toLight);
 		vec3 Lp = toLight * inversesqrt(d2);
 		float w = 1.0;
-		if (uPointPosRadius[i].w > 0.0) { float r = d2 / (uPointPosRadius[i].w * uPointPosRadius[i].w); w = clamp(1.0 - r * r, 0.0, 1.0); w *= w; }
+		if (lampAt.w > 0.0) { float r = d2 / (lampAt.w * lampAt.w); w = clamp(1.0 - r * r, 0.0, 1.0); w *= w; }
 		float nhp = max(dot(N, normalize(Lp + V)), 0.0);
 		float dp = nhp * nhp * (a2 - 1.0) + 1.0;
 		float sp = min(a2 / (3.14159265 * dp * dp) * 0.25 * max(dot(N, Lp), 0.0), 40.0);
-		glint += uPointColor[i].rgb * (sp * w / (d2 + 0.01)) * F * step(0.0, Lp.y);
+		glint += uLamps[i].Color.rgb * (sp * w / (d2 + 0.01)) * F * step(0.0, Lp.y);
 	}
 )GLSL"   // (main goes on in a fourth literal)
 R"GLSL(

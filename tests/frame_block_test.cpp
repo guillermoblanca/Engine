@@ -40,7 +40,7 @@ int GBTest_frame_block(int, char**)
 	// The block as the programs get it: through the assembler.
 	const std::string vs = GB::Shaders::Assemble("#version 450 core\n#include \"lib/frame\"\nvoid main() { gl_Position = uViewProj * vec4(uCamPos, 1.0); }\n");
 	const std::string fs = GB::Shaders::Assemble("#version 450 core\n#include \"lib/frame\"\nout vec4 FragColor;\n"
-		"void main() { FragColor = uPointColor[uPointCount] + uPointPosRadius[uOrtho] * uTime; }\n");
+		"void main() { FragColor = uPushers[uPointCount] + uPushers[uOrtho] * uTime + vec4(float(uGrassLamps)); }\n");
 	const GB::RHI::ProgramHandle program = device.CreateProgram(vs, fs);
 	Check(static_cast<bool>(program), "a program with lib/frame compiles");
 	if (!program)
@@ -77,9 +77,8 @@ int GBTest_frame_block(int, char**)
 		GB_MEMBER("uTrailRect", TrailRect),
 		GB_MEMBER("uNearFar", NearFar), GB_MEMBER("uStars", Stars), GB_MEMBER("uCloudCover", CloudCover),
 		GB_MEMBER("uShadowsOn", ShadowsOn), GB_MEMBER("uPointCount", PointCount), GB_MEMBER("uOrtho", Ortho), GB_MEMBER("uHasEnvMap", HasEnvMap),
-		GB_MEMBER("uPointPosRadius[0]", PointPosRadius), GB_MEMBER("uPointColor[0]", PointColor),
 		GB_MEMBER("uPushCount", PushCount), GB_MEMBER("uPushBend", PushBend), GB_MEMBER("uPushDown", PushDown), GB_MEMBER("uPushers[0]", Pushers),   // A45
-		GB_MEMBER("uCascadeVP[0]", CascadeVP), GB_MEMBER("uCascade[0]", Cascade), GB_MEMBER("uCascadeCount", CascadeCount),
+		GB_MEMBER("uCascadeVP[0]", CascadeVP), GB_MEMBER("uCascade[0]", Cascade), GB_MEMBER("uCascadeCount", CascadeCount), GB_MEMBER("uGrassLamps", GrassLamps),
 		GB_MEMBER("uFieldRect", FieldRect), GB_MEMBER("uFieldAmount", FieldAmount),
 	};
 #undef GB_MEMBER

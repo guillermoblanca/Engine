@@ -17,13 +17,12 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uTrailRect;                          // ground marks window: center x, z, size (m), texel size (m)
 	vec2 uNearFar;     float uStars;  float uCloudCover;
 	int uShadowsOn;    int uPointCount;  int uOrtho;  int uHasEnvMap;
-	vec4 uPointPosRadius[32];                 // xyz position, w radius (32 = Renderer::MaxPointLights)
-	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	int uGrassLamps;                          // 1: the point lights light the grass
 	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
 	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
@@ -113,6 +112,60 @@ FieldLight FieldAt(vec3 p)
 // The share of the sky's light that comes to a surface that faces n, and the bounced light that does (not times uEnvIntensity).
 float FieldSky(FieldLight f, vec3 n) { return mix(1.0, clamp(f.Light.a + 2.0 * dot(f.SkyWay, n), 0.0, 1.0), f.On * uFieldAmount.a); }
 vec3 FieldBounce(FieldLight f, vec3 n) { return f.Light.rgb * uFieldAmount.rgb * (max(1.0 + 2.0 * dot(f.Way, n), 0.0) * f.On); }
+struct Lamp
+{
+	vec4 PosRadius;   // xyz position, w radius (0: no end)
+	vec4 Color;       // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
+	vec4 Shadow;      // x its row in uLampShadows, y how much of its shadow counts (0: none)
+};
+struct LampMap { vec4 At; mat4 Face[6]; };   // where the lamp was when its faces were drawn: +x -x +y -y +z -z
+layout(std430, binding = 4) readonly buffer LampBuffer
+{
+	uvec4 uLampGrid;      // tiles across, up, slices; w 1: one cell with all of them
+	vec4 uLampSlices;     // x where the second slice starts, y slices by unit of log depth from there
+	LampMap uLampMaps[8]; // LampShadows::Count
+	Lamp uLamps[];
+};
+layout(std430, binding = 5) readonly buffer LampCells { uint uLampCells[]; };
+uvec2 LampsAt(vec3 p)
+{
+	if (uPointCount == 0) return uvec2(0u);
+	uint cell = 0u;
+	if (uLampGrid.w == 0u)
+	{
+		vec4 c = uViewProj * vec4(p, 1.0);
+		uvec2 tile = min(uvec2(clamp(c.xy / c.w * 0.5 + 0.5, 0.0, 1.0) * vec2(uLampGrid.xy)), uLampGrid.xy - 1u);
+		uint slice = c.w <= uLampSlices.x ? 0u : min(1u + uint(log(c.w / uLampSlices.x) * uLampSlices.y), uLampGrid.z - 1u);
+		cell = tile.x + uLampGrid.x * (tile.y + uLampGrid.y * slice);
+	}
+	return uvec2(uLampCells[2u * cell], uLampCells[2u * cell + 1u]);
+}
+layout(binding = 18) uniform sampler2DShadow uLampShadows;   // a row a lamp, its six faces across
+// The share of the lamp's light that gets to p (N: the side it is lit on).
+float LampLit(uint i, vec3 p, vec3 N)
+{
+	float counts = uLamps[i].Shadow.y;
+	if (counts <= 0.0) return 1.0;
+	int row = int(uLamps[i].Shadow.x);
+	vec3 d = p - uLampMaps[row].At.xyz;
+	vec3 a = abs(d);
+	float far = max(a.x, max(a.y, a.z));
+	vec2 size = vec2(textureSize(uLampShadows, 0));
+	float tile = size.x / 6.0;
+	p += N * (0.004 + 2.5 * far * 2.0 / tile);   // (off its own surface by some texels)
+	d = p - uLampMaps[row].At.xyz;
+	a = abs(d);
+	int face = a.x >= a.y && a.x >= a.z ? (d.x > 0.0 ? 0 : 1) : a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5);
+	vec4 c = uLampMaps[row].Face[face] * vec4(p, 1.0);
+	vec3 at = c.xyz / c.w * 0.5 + 0.5;
+	if (at.z >= 1.0) return 1.0;
+	vec2 uv = (vec2(float(face), float(row)) + at.xy) * tile / size, texel = 1.2 / size;
+	float sum = 0.0;
+	for (int x = -1; x <= 1; ++x)
+		for (int y = -1; y <= 1; ++y)
+			sum += textureLod(uLampShadows, vec3(uv + vec2(x, y) * texel, at.z), 0.0);
+	return mix(1.0, sum / 9.0, counts);
+}
 float FHash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float FNoise2(vec2 p)
 {
@@ -245,6 +298,22 @@ void main()
 	vec3 direct = uSunColor * (wrap * 0.9 + trans) * (shadow * (0.5 + 0.5 * leafOcc)) / 3.14159;
 	FieldLight field = FieldAt(vWorld);
 	vec3 ambient = (SkyIrradiance(N) * uEnvIntensity * FieldSky(field, N) + FieldBounce(field, N)) * ambientOcc;
+	if (uGrassLamps != 0)
+	{
+		uvec2 lamps = LampsAt(vWorld);
+		for (uint n = 0u; n < lamps.y; ++n)
+		{
+			uint i = uLampCells[lamps.x + n];
+			vec4 lampAt = uLamps[i].PosRadius;
+			vec3 to = lampAt.xyz - vWorld;
+			float d2 = dot(to, to), window = 1.0;
+			if (lampAt.w > 0.0) { float r = d2 / (lampAt.w * lampAt.w); window = clamp(1.0 - r * r, 0.0, 1.0); window *= window; }
+			if (window == 0.0) continue;
+			vec3 toward = to * inversesqrt(d2);
+			float turned = clamp(dot(N, toward) * 0.5 + 0.5, 0.0, 1.0);
+			direct += uLamps[i].Color.rgb * (window / (d2 + 0.01 + abs(uLamps[i].Color.w)) * turned * turned * (0.5 + 0.5 * leafOcc) * LampLit(i, vWorld, toward) / 3.14159);
+		}
+	}
 	vec3 color = col * (direct + ambient);
 	if (uTranslucency > 0.0)   // T46: the PBR foliage's diffuse transmission, on top of the blades' own `trans`, stronger toward the tip
 	{

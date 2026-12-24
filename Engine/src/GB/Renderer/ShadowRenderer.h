@@ -2,6 +2,7 @@
 
 #include "Framebuffer.h"
 #include "InstanceBatches.h"
+#include "LampShadows.h"
 #include "MaterialBuffer.h"
 #include "RenderList.h"
 #include "Scene.h"
@@ -40,6 +41,10 @@ namespace GB
 		// with what moves drawn on top.
 		void Render(const Scene& scene, const RenderList& list, const ShadowCascades& cascades, MaterialBuffer& materials,
 			const std::array<std::unique_ptr<Framebuffer>, ShadowCascades::Count>& kept, const Framebuffer& atlas);
+
+		// The lamps' (LampShadows.h), after their Update: the faces to draw again, each in its place of `kept` (what stands still)
+		// and of `atlas` (a row a lamp), emptied with `blank`, a cleared map of one face.
+		void Render(const Scene& scene, const RenderList& list, const LampShadows& lamps, MaterialBuffer& materials, const Framebuffer& blank, const Framebuffer& kept, const Framebuffer& atlas);
 
 	private:
 		// `draws` into the pass begun, in their order but for the instanced ones, a call per mesh after the rest.

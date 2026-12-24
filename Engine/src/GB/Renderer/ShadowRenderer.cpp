@@ -81,6 +81,37 @@ namespace GB
 		}
 	}
 
+	void ShadowRenderer::Render(const Scene& scene, const RenderList& list, const LampShadows& lamps, MaterialBuffer& materials, const Framebuffer& blank, const Framebuffer& kept, const Framebuffer& atlas)
+	{
+		constexpr uint32_t kTile = LampShadows::Tile;
+		RHI::CommandList& cmd = RHI::GetDevice().Commands();
+		for (uint32_t s = 0; s < LampShadows::Count; ++s)
+			for (uint32_t k = 0; k < LampShadows::Faces; ++k)
+			{
+				const LampShadows::Face& face = lamps.Slots()[s].Sides[k];
+				if (!face.Redraw) continue;
+				const auto into = [&](const Framebuffer& target, const std::vector<ShadowDraw>& draws)
+				{
+					if (draws.empty()) return;
+					RHI::PassDesc pass = target.Pass("lamp shadows");
+					pass.X = k * kTile;
+					pass.Y = s * kTile;
+					pass.Width = pass.Height = kTile;
+					cmd.BeginPass(pass);
+					Draw(scene, list, draws, materials, face.ViewProj, true);
+					cmd.EndPass();
+				};
+				if (face.RedrawStill)
+				{
+					Framebuffer::CopyDepth(blank, 0, 0, kTile, kTile, kept, k * kTile, s * kTile);
+					into(kept, face.Still);
+				}
+				if (face.Direct) Framebuffer::CopyDepth(blank, 0, 0, kTile, kTile, atlas, k * kTile, s * kTile);
+				else Framebuffer::CopyDepth(kept, k * kTile, s * kTile, kTile, kTile, atlas, k * kTile, s * kTile);
+				into(atlas, face.Moving);
+			}
+	}
+
 	void ShadowRenderer::Draw(const Scene& scene, const RenderList& list, const std::vector<ShadowDraw>& draws, MaterialBuffer& materials, const glm::mat4& lightVP, bool still)
 	{
 		RHI::CommandList& cmd = RHI::GetDevice().Commands();

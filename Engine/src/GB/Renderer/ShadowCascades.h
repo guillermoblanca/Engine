@@ -65,6 +65,9 @@ namespace GB
 		// After RenderList::Cull. `view`: the frame's, whose Light, Margin and LightBall are set here for each cascade.
 		void Update(const Input& in, const std::vector<RenderObject>& objects, RenderList& list, CullView view);
 
+		// What the shadow of an object that has no bones depends on, in one number.
+		static uint64_t KeyOf(const RenderObject& object);
+
 		const std::array<Cascade, Count>& Cascades() const { return m_Cascades; }
 
 	private:
@@ -75,8 +78,6 @@ namespace GB
 			const Mesh* Of = nullptr;
 			uint32_t Kept = 0;                       // the cascades whose kept map has it (bits)
 		};
-		static uint64_t KeyOf(const RenderObject& object);
-
 		std::array<Cascade, Count> m_Cascades;
 		Input m_Last;
 		std::unordered_map<uint64_t, Record> m_Records;

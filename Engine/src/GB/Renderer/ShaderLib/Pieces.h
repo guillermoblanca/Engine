@@ -13,10 +13,10 @@ namespace GB::Shaders::Lib
 layout(location = 1) out vec4 outAmbient;   // the ambient (indirect) part of outColor, for the SSAO (Renderer::m_SceneAmbient)
 )GLSL";
 
-	// lib/frame: the per-frame block (render M3, T69): camera, sun, sky, fog, environment, weather, time, wind, shadow and point lights,
+	// lib/frame: the per-frame block (render M3, T69): camera, sun, sky, fog, environment, weather, time, wind and shadow,
 	// written once per frame by Renderer::Render into its upload ring and bound at FrameConstants::Binding. Mirror of GB::FrameConstants
 	// (FrameConstants.h): same members, same order, std140; a change here is a change there. The members keep the names the loose uniforms
-	// had, so the code that reads them did not change; only the point lights are packed (a vec3 or float array has a 16 B stride in std140).
+	// had, so the code that reads them did not change.
 	// Every program of the scene pass and the shadow pass (Sky, PBR, Shadow, Grass, Water, Particle); not the post-processing.
 	inline constexpr const char* Frame = R"GLSL(layout(std140, binding = 0) uniform FrameBlock
 {
@@ -36,13 +36,12 @@ layout(location = 1) out vec4 outAmbient;   // the ambient (indirect) part of ou
 	vec4 uTrailRect;                          // ground marks window: center x, z, size (m), texel size (m)
 	vec2 uNearFar;     float uStars;  float uCloudCover;
 	int uShadowsOn;    int uPointCount;  int uOrtho;  int uHasEnvMap;
-	vec4 uPointPosRadius[32];                 // xyz position, w radius (32 = Renderer::MaxPointLights)
-	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	int uGrassLamps;                          // 1: the point lights light the grass
 	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
 	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
@@ -158,6 +157,69 @@ vec3 SkyIrradiance(vec3 n)
 	float h = smoothstep(-0.6, 0.6, n.y);
 	vec3 skyHemisphere = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 1.0, n.y) * 0.8);
 	return mix(uSkyGround, skyHemisphere, h);
+}
+)GLSL";
+
+	// lib/lamps: the point lights (Scene::PointLights), those of the part of the view a place is in (LampCells.h). LampsAt gives where their indices
+	// start in uLampCells and how many. Mirror of Renderer::UploadLamps. PBR, Grass and Water FS.
+	inline constexpr const char* Lamps = R"GLSL(#include "lib/frame"
+struct Lamp
+{
+	vec4 PosRadius;   // xyz position, w radius (0: no end)
+	vec4 Color;       // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
+	vec4 Shadow;      // x its row in uLampShadows, y how much of its shadow counts (0: none)
+};
+struct LampMap { vec4 At; mat4 Face[6]; };   // where the lamp was when its faces were drawn: +x -x +y -y +z -z
+layout(std430, binding = 4) readonly buffer LampBuffer
+{
+	uvec4 uLampGrid;      // tiles across, up, slices; w 1: one cell with all of them
+	vec4 uLampSlices;     // x where the second slice starts, y slices by unit of log depth from there
+	LampMap uLampMaps[8]; // LampShadows::Count
+	Lamp uLamps[];
+};
+layout(std430, binding = 5) readonly buffer LampCells { uint uLampCells[]; };
+uvec2 LampsAt(vec3 p)
+{
+	if (uPointCount == 0) return uvec2(0u);
+	uint cell = 0u;
+	if (uLampGrid.w == 0u)
+	{
+		vec4 c = uViewProj * vec4(p, 1.0);
+		uvec2 tile = min(uvec2(clamp(c.xy / c.w * 0.5 + 0.5, 0.0, 1.0) * vec2(uLampGrid.xy)), uLampGrid.xy - 1u);
+		uint slice = c.w <= uLampSlices.x ? 0u : min(1u + uint(log(c.w / uLampSlices.x) * uLampSlices.y), uLampGrid.z - 1u);
+		cell = tile.x + uLampGrid.x * (tile.y + uLampGrid.y * slice);
+	}
+	return uvec2(uLampCells[2u * cell], uLampCells[2u * cell + 1u]);
+}
+)GLSL";
+
+	// lib/lamp_shadow: the shadow of a lamp of lib/lamps that has one (LampShadows.h). PBR and Grass FS.
+	inline constexpr const char* LampShadow = R"GLSL(#include "lib/lamps"
+layout(binding = 18) uniform sampler2DShadow uLampShadows;   // a row a lamp, its six faces across
+// The share of the lamp's light that gets to p (N: the side it is lit on).
+float LampLit(uint i, vec3 p, vec3 N)
+{
+	float counts = uLamps[i].Shadow.y;
+	if (counts <= 0.0) return 1.0;
+	int row = int(uLamps[i].Shadow.x);
+	vec3 d = p - uLampMaps[row].At.xyz;
+	vec3 a = abs(d);
+	float far = max(a.x, max(a.y, a.z));
+	vec2 size = vec2(textureSize(uLampShadows, 0));
+	float tile = size.x / 6.0;
+	p += N * (0.004 + 2.5 * far * 2.0 / tile);   // (off its own surface by some texels)
+	d = p - uLampMaps[row].At.xyz;
+	a = abs(d);
+	int face = a.x >= a.y && a.x >= a.z ? (d.x > 0.0 ? 0 : 1) : a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5);
+	vec4 c = uLampMaps[row].Face[face] * vec4(p, 1.0);
+	vec3 at = c.xyz / c.w * 0.5 + 0.5;
+	if (at.z >= 1.0) return 1.0;
+	vec2 uv = (vec2(float(face), float(row)) + at.xy) * tile / size, texel = 1.2 / size;
+	float sum = 0.0;
+	for (int x = -1; x <= 1; ++x)
+		for (int y = -1; y <= 1; ++y)
+			sum += textureLod(uLampShadows, vec3(uv + vec2(x, y) * texel, at.z), 0.0);
+	return mix(1.0, sum / 9.0, counts);
 }
 )GLSL";
 

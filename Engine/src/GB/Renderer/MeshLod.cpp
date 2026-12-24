@@ -219,4 +219,19 @@ namespace GB
 		for (size_t i = from; i < added.size(); ++i) added[i] = back[added[i]];
 		return lods;
 	}
+
+	RefinedMesh ShadowLods(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices)
+	{
+		RefinedMesh out;
+		out.Vertices = vertices;
+		out.FullCount = static_cast<uint32_t>(indices.size());
+		if (vertices.empty() || indices.empty()) return out;
+		std::vector<uint32_t> added;
+		Chain(vertices, indices.data(), 0, out.FullCount, meshopt_SimplifyPrune, true, out.FullCount, added, out.Lods.Shadow);
+		out.Lods.View = { { 0, out.FullCount, 0.0f } };
+		BoxOf(vertices, out.Lods);
+		out.Indices = indices;
+		out.Indices.insert(out.Indices.end(), added.begin(), added.end());
+		return out;
+	}
 }

@@ -15,6 +15,7 @@ namespace GB::Incremental
 	class MineView
 	{
 	public:
+		bool LampShadows = true;   // the lanterns throw shadows (GB::LampShadows)
 		void Prepare(const MineShape& shape, bool real, const MineOpenings& open);
 		bool Started() const { return m_Shape != nullptr; }
 		GB::Scene& Scene() { return m_Scene; }
@@ -33,10 +34,10 @@ namespace GB::Incremental
 		void Light(const MineOpenings& open, float dt);
 
 		static constexpr size_t kNoPart = ~size_t(0);
-		struct Piece { std::unique_ptr<GB::Mesh> MeshPtr; GB::Material Mat; glm::vec3 Center{ 0.0f }; float Radius = 0.0f; int Vein = -1, Barrier = -1, Until = -1; bool Shadow = true; size_t Part = 0; };
+		struct Piece { std::unique_ptr<GB::Mesh> MeshPtr; GB::Material Mat; glm::vec3 Center{ 0.0f }; float Radius = 0.0f; int Vein = -1, Barrier = -1, Until = -1; bool Shadow = true, LampShadow = true; size_t Part = 0; };
 		const MineShape* m_Shape = nullptr;
 		bool m_Real = false;
-		struct Made { std::vector<MineShape::Part> Parts; MineShape::FloorTint Tint; MineShape::LightGrid Grid; };
+		struct Made { std::vector<MineShape::Part> Parts; std::vector<GB::RefinedMesh> Refined; /* with their versions for the shadows */ MineShape::FloorTint Tint; MineShape::LightGrid Grid; };
 		std::future<Made> m_Making;
 		Made m_Made;                                      // (kept: its tangents change as the lanterns are lit)
 		std::future<std::vector<char>> m_Relighting;

@@ -17,13 +17,12 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uTrailRect;                          // ground marks window: center x, z, size (m), texel size (m)
 	vec2 uNearFar;     float uStars;  float uCloudCover;
 	int uShadowsOn;    int uPointCount;  int uOrtho;  int uHasEnvMap;
-	vec4 uPointPosRadius[32];                 // xyz position, w radius (32 = Renderer::MaxPointLights)
-	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	int uGrassLamps;                          // 1: the point lights light the grass
 	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
 	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
@@ -99,6 +98,34 @@ vec3 SkyIrradiance(vec3 n)
 	float h = smoothstep(-0.6, 0.6, n.y);
 	vec3 skyHemisphere = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 1.0, n.y) * 0.8);
 	return mix(uSkyGround, skyHemisphere, h);
+}
+struct Lamp
+{
+	vec4 PosRadius;   // xyz position, w radius (0: no end)
+	vec4 Color;       // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
+	vec4 Shadow;      // x its row in uLampShadows, y how much of its shadow counts (0: none)
+};
+struct LampMap { vec4 At; mat4 Face[6]; };   // where the lamp was when its faces were drawn: +x -x +y -y +z -z
+layout(std430, binding = 4) readonly buffer LampBuffer
+{
+	uvec4 uLampGrid;      // tiles across, up, slices; w 1: one cell with all of them
+	vec4 uLampSlices;     // x where the second slice starts, y slices by unit of log depth from there
+	LampMap uLampMaps[8]; // LampShadows::Count
+	Lamp uLamps[];
+};
+layout(std430, binding = 5) readonly buffer LampCells { uint uLampCells[]; };
+uvec2 LampsAt(vec3 p)
+{
+	if (uPointCount == 0) return uvec2(0u);
+	uint cell = 0u;
+	if (uLampGrid.w == 0u)
+	{
+		vec4 c = uViewProj * vec4(p, 1.0);
+		uvec2 tile = min(uvec2(clamp(c.xy / c.w * 0.5 + 0.5, 0.0, 1.0) * vec2(uLampGrid.xy)), uLampGrid.xy - 1u);
+		uint slice = c.w <= uLampSlices.x ? 0u : min(1u + uint(log(c.w / uLampSlices.x) * uLampSlices.y), uLampGrid.z - 1u);
+		cell = tile.x + uLampGrid.x * (tile.y + uLampGrid.y * slice);
+	}
+	return uvec2(uLampCells[2u * cell], uLampCells[2u * cell + 1u]);
 }
 
 uniform vec2 uWaveDir;
@@ -673,17 +700,20 @@ void main()
 	float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
 	vec3 glint = uSunColor * min(D * vis * nl * Fh, 40.0) * step(0.0, L.y) * sunVis;
 	// Lamps and torches glitter on the surface too.
-	for (int i = 0; i < uPointCount; ++i)
+	uvec2 lamps = LampsAt(vPos);
+	for (uint n = 0u; n < lamps.y; ++n)
 	{
-		vec3 toLight = uPointPosRadius[i].xyz - vPos;
+		uint i = uLampCells[lamps.x + n];
+		vec4 lampAt = uLamps[i].PosRadius;
+		vec3 toLight = lampAt.xyz - vPos;
 		float d2 = dot(toLight, toLight);
 		vec3 Lp = toLight * inversesqrt(d2);
 		float w = 1.0;
-		if (uPointPosRadius[i].w > 0.0) { float r = d2 / (uPointPosRadius[i].w * uPointPosRadius[i].w); w = clamp(1.0 - r * r, 0.0, 1.0); w *= w; }
+		if (lampAt.w > 0.0) { float r = d2 / (lampAt.w * lampAt.w); w = clamp(1.0 - r * r, 0.0, 1.0); w *= w; }
 		float nhp = max(dot(N, normalize(Lp + V)), 0.0);
 		float dp = nhp * nhp * (a2 - 1.0) + 1.0;
 		float sp = min(a2 / (3.14159265 * dp * dp) * 0.25 * max(dot(N, Lp), 0.0), 40.0);
-		glint += uPointColor[i].rgb * (sp * w / (d2 + 0.01)) * F * step(0.0, Lp.y);
+		glint += uLamps[i].Color.rgb * (sp * w / (d2 + 0.01)) * F * step(0.0, Lp.y);
 	}
 
 	// Foam. At the shore: a broken, bubbly line where the water is shallow, with bands lapping in toward the land, and

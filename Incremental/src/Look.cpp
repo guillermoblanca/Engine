@@ -366,7 +366,9 @@ namespace GB::Incremental
 				{
 					LookLight l;
 					l.At = PlanToWorld({ v.at("x").get<float>(), v.at("y").get<float>() });
-					l.Height = v.at("height").get<float>();
+					l.OnGround = v.contains("lift");
+					l.Height = v.at(l.OnGround ? "lift" : "height").get<float>();
+					l.Shadow = v.value("shadow", l.Shadow);
 					l.Intensity = v.value("intensity", l.Intensity);
 					l.Radius = v.value("radius", l.Radius);
 					if (const auto c = v.find("color"); c != v.end()) l.Color = { c->at(0).get<float>(), c->at(1).get<float>(), c->at(2).get<float>() };

@@ -63,6 +63,8 @@ namespace GB
 		static void BlitDepth(const Framebuffer& src, const Framebuffer& dst);
 		// ... all of `src`, at its size, into the part of `dst` whose corner is x, y.
 		static void CopyDepth(const Framebuffer& src, const Framebuffer& dst, uint32_t x, uint32_t y);
+		// ... a part of `src`, its corner and size, into another's.
+		static void CopyDepth(const Framebuffer& src, uint32_t fromX, uint32_t fromY, uint32_t width, uint32_t height, const Framebuffer& dst, uint32_t x, uint32_t y);
 
 		// Single-sample RGBA8 only. Top-left origin, width*height*4 bytes.
 		std::vector<uint8_t> ReadPixels() const;

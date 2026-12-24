@@ -38,6 +38,8 @@ namespace GB
 		RHI::Device& device = RHI::GetDevice();
 		m_EmptyVAO = device.CreateVertexLayout({});
 		m_JointBuffer = device.CreateStreamBuffer();
+		m_LampBuffer = device.CreateStreamBuffer();
+		m_LampCellBuffer = device.CreateStreamBuffer();
 		// The per-frame block: one allocation a frame (16 KiB regions leave room for the blocks of M4 and M5).
 		m_FrameRing = device.CreateUploadRing(16 * 1024);
 		for (auto& set : m_Timers)
@@ -91,6 +93,8 @@ namespace GB
 		RHI::Device& device = RHI::GetDevice();
 		device.DestroyVertexLayout(m_EmptyVAO);
 		device.DestroyBuffer(m_JointBuffer);
+		device.DestroyBuffer(m_LampBuffer);
+		device.DestroyBuffer(m_LampCellBuffer);
 		for (auto& set : m_Timers)
 			for (RHI::QueryHandle q : set)
 				device.DestroyTimestamp(q);
@@ -252,12 +256,7 @@ namespace GB
 		for (uint32_t i = 0; i < pushCount; ++i) f.Pushers[i] = scene.Pushers[i];
 		const uint32_t pointCount = static_cast<uint32_t>(std::min<size_t>(scene.PointLights.size(), MaxPointLights));
 		f.PointCount = static_cast<int32_t>(pointCount);
-		for (uint32_t i = 0; i < pointCount; ++i)
-		{
-			const PointLight& light = scene.PointLights[i];
-			f.PointPosRadius[i] = glm::vec4(light.Position, light.Radius);
-			f.PointColor[i] = glm::vec4(light.Color * light.Intensity, light.Baked ? light.Size * light.Size : -std::max(light.Size * light.Size, 1e-6f));
-		}
+		f.GrassLamps = scene.GrassLamps ? 1 : 0;
 
 		RHI::Device& device = RHI::GetDevice();
 		const RHI::RingAllocation block = m_FrameRing->Allocate(sizeof(FrameConstants), device.Limits().UniformBufferAlignment);
@@ -272,6 +271,37 @@ namespace GB
 	}
 
 	static_assert(ShadowCascades::Count == FrameConstants::ShadowCascades);
+
+	void Renderer::UploadLamps(const Scene& scene, const glm::mat4& view, const glm::mat4& projection, bool whole)
+	{
+		const size_t count = std::min<size_t>(scene.PointLights.size(), MaxPointLights);
+		if (whole || count == 0) m_LampCells.BuildWhole(count);
+		else m_LampCells.Build(scene.PointLights, count, view, projection);
+		// (lib/lamps: std430, all of it in vec4)
+		m_LampData.clear();
+		m_LampData.push_back(glm::uintBitsToFloat(glm::uvec4(LampCells::X, LampCells::Y, LampCells::Z, m_LampCells.Whole() ? 1u : 0u)));
+		m_LampData.push_back({ LampCells::Near, static_cast<float>(LampCells::Z - 2) / std::log(LampCells::Far / LampCells::Near), 0.0f, 0.0f });
+		for (const LampShadows::Slot& slot : m_LampShadows.Slots())
+		{
+			m_LampData.push_back(glm::vec4(slot.At, 0.0f));
+			for (const LampShadows::Face& face : slot.Sides)
+				for (int c = 0; c < 4; ++c) m_LampData.push_back(face.ViewProj[c]);
+		}
+		for (size_t i = 0; i < count; ++i)
+		{
+			const PointLight& light = scene.PointLights[i];
+			const LampShadows::Given shadow = m_LampShadows.Of(i);
+			m_LampData.push_back(glm::vec4(light.Position, light.Radius));
+			m_LampData.push_back(glm::vec4(light.Color * light.Intensity, light.Baked ? light.Size * light.Size : -std::max(light.Size * light.Size, 1e-6f)));
+			m_LampData.push_back({ static_cast<float>(std::max(shadow.Slot, 0)), shadow.Slot >= 0 ? shadow.Weight : 0.0f, 0.0f, 0.0f });
+		}
+		if (count == 0) m_LampData.resize(m_LampData.size() + 3, glm::vec4(0.0f));
+		RHI::CommandList& cmd = RHI::GetDevice().Commands();
+		cmd.UploadStream(m_LampBuffer, m_LampData.size() * sizeof(glm::vec4), m_LampData.data());
+		cmd.UploadStream(m_LampCellBuffer, m_LampCells.Data().size() * sizeof(uint32_t), m_LampCells.Data().data());
+		cmd.BindStorageBuffer(4, m_LampBuffer);
+		cmd.BindStorageBuffer(5, m_LampCellBuffer);
+	}
 
 	RHI::TextureHandle Renderer::SunShadow() const { return (m_Cascaded ? m_ShadowAtlas : m_ShadowMap)->DepthTexture(); }
 
@@ -314,6 +344,9 @@ namespace GB
 			cmd.BindTexture(9, env.EnvMap->GetHandle());
 		if (scene.Field && scene.Field->IsValid())
 			cmd.BindTexture(17, scene.Field->GetHandle());   // (nothing else binds that one either)
+
+		if (m_LampShadows.Any())
+			cmd.BindTexture(18, m_LampMap->DepthTexture());
 
 		// Background sky
 		cmd.BindPipeline(m_SkyPipeline);
@@ -640,6 +673,24 @@ namespace GB
 			m_CascadeDepth = ShadowCascades::Depth(in);
 			m_Cascades.Update(in, scene.Objects, m_List, seen);
 		}
+		m_LampShadows.Update(&scene, scene.PointLights, MaxPointLights, camera.Position, scene.Objects, m_List, save.LodTexels, save.Tight ? &cameraFrustum : nullptr);
+		if (m_LampShadows.Any() && !m_LampMap)
+		{
+			FramebufferSpec spec;
+			spec.Width = spec.Height = LampShadows::Tile;
+			spec.Format = ColorFormat::None;
+			spec.DepthAsTexture = true;
+			m_LampBlank = std::make_unique<Framebuffer>(spec);
+			RHI::PassDesc pass = m_LampBlank->Pass("lamp blank");
+			pass.ClearDepth = true;
+			RHI::GetDevice().Commands().BeginPass(pass);
+			RHI::GetDevice().Commands().EndPass();
+			spec.Width *= LampShadows::Faces;
+			spec.Height *= LampShadows::Count;
+			m_LampMap = std::make_unique<Framebuffer>(spec);
+			m_LampKept = std::make_unique<Framebuffer>(spec);
+			if (!m_LampMap->IsComplete() || !m_LampKept->IsComplete()) GB_CORE_ERROR("Renderer: the lamps' shadow map could not be made");
+		}
 		m_Tight = { save.Tight ? &m_CameraFrustum : nullptr, seen.Hidden };
 		m_CameraFrustum = cameraFrustum;
 		// T36: the materials' context for this frame and their buffer bound for both passes. The objects drawn alone have their material's id
@@ -657,15 +708,25 @@ namespace GB
 					for (const std::vector<ShadowDraw>* draws : { &cascade.Still, &cascade.Moving })
 						for (const ShadowDraw& d : *draws)
 							if (!items[d.Item].Has(RenderItem::Batched)) m_Materials.Prepare(items[d.Item].Object, scene.Objects[items[d.Item].Object].Mat);
+			for (const LampShadows::Slot& slot : m_LampShadows.Slots())
+				for (const LampShadows::Face& face : slot.Sides)
+					if (face.Redraw)
+						for (const std::vector<ShadowDraw>* draws : { &face.Still, &face.Moving })
+							for (const ShadowDraw& d : *draws)
+								if (!items[d.Item].Has(RenderItem::Batched)) m_Materials.Prepare(items[d.Item].Object, scene.Objects[items[d.Item].Object].Mat);
 			m_Materials.Flush();
 		}
 		const float cullMs = static_cast<float>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cullStart).count());
 		UploadFrame(scene, camera, gpuViewProj, lightVP, shadows);
+		UploadLamps(scene, view, camera.GetProjection(aspect), camera.Orthographic);
 
 		const auto shadowStart = std::chrono::steady_clock::now();
 		if (shadows)
 		{
 			ShadowPass(scene);
+		}
+		if (m_LampShadows.Redrawn() > 0) m_ShadowRenderer->Render(scene, m_List, m_LampShadows, m_Materials, *m_LampBlank, *m_LampKept, *m_LampMap);
+		{
 			shadowCalls = DrawCounter::Calls;
 			shadowTriangles = DrawCounter::Triangles;
 		}

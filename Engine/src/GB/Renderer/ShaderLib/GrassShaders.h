@@ -131,6 +131,7 @@ uniform float uMacroVariation;
 uniform vec4 uFoliageShade;   // T128: base occlusion, its height (m; 0: no occlusion), interior occlusion, backlight spread (GrassGpu::Look)
 #include "lib/sky"
 #include "lib/light_field"
+#include "lib/lamp_shadow"
 #include "lib/foliage"
 
 #include "lib/shadow_cascades"
@@ -188,6 +189,22 @@ void main()
 	vec3 direct = uSunColor * (wrap * 0.9 + trans) * (shadow * (0.5 + 0.5 * leafOcc)) / 3.14159;
 	FieldLight field = FieldAt(vWorld);
 	vec3 ambient = (SkyIrradiance(N) * uEnvIntensity * FieldSky(field, N) + FieldBounce(field, N)) * ambientOcc;
+	if (uGrassLamps != 0)
+	{
+		uvec2 lamps = LampsAt(vWorld);
+		for (uint n = 0u; n < lamps.y; ++n)
+		{
+			uint i = uLampCells[lamps.x + n];
+			vec4 lampAt = uLamps[i].PosRadius;
+			vec3 to = lampAt.xyz - vWorld;
+			float d2 = dot(to, to), window = 1.0;
+			if (lampAt.w > 0.0) { float r = d2 / (lampAt.w * lampAt.w); window = clamp(1.0 - r * r, 0.0, 1.0); window *= window; }
+			if (window == 0.0) continue;
+			vec3 toward = to * inversesqrt(d2);
+			float turned = clamp(dot(N, toward) * 0.5 + 0.5, 0.0, 1.0);
+			direct += uLamps[i].Color.rgb * (window / (d2 + 0.01 + abs(uLamps[i].Color.w)) * turned * turned * (0.5 + 0.5 * leafOcc) * LampLit(i, vWorld, toward) / 3.14159);
+		}
+	}
 	vec3 color = col * (direct + ambient);
 	if (uTranslucency > 0.0)   // T46: the PBR foliage's diffuse transmission, on top of the blades' own `trans`, stronger toward the tip
 	{

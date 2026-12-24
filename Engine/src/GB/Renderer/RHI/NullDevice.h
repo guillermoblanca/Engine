@@ -81,7 +81,7 @@ namespace GB::RHI
 		{
 			Push(NullOp::BlitColor, src.Handle.Id, dst.Handle.Id, attachment);
 		}
-		void BlitDepth(const RenderTarget& src, uint32_t, uint32_t, const RenderTarget& dst, uint32_t, uint32_t, uint32_t, uint32_t) override { Push(NullOp::BlitDepth, src.Handle.Id, dst.Handle.Id); }
+		void BlitDepth(const RenderTarget& src, uint32_t, uint32_t, const RenderTarget& dst, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) override { Push(NullOp::BlitDepth, src.Handle.Id, dst.Handle.Id); }
 
 		void WriteTimestamp(QueryHandle query) override { Push(NullOp::WriteTimestamp, query.Id); }
 		void Flush() override { Push(NullOp::Flush); }

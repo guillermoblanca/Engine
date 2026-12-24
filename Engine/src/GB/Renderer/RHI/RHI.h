@@ -319,7 +319,7 @@ namespace GB::RHI
 		virtual void BlitColor(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH,
 			uint32_t attachment, BlitFilter filter) = 0;
 		virtual void BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH,
-			uint32_t dstX, uint32_t dstY) = 0;   // dstX, dstY: the corner in `dst`
+			uint32_t dstX, uint32_t dstY, uint32_t srcX = 0, uint32_t srcY = 0) = 0;   // dstX, dstY: the corner in `dst`
 
 		virtual void WriteTimestamp(QueryHandle query) = 0;
 		// Sends what was recorded to the GPU without waiting (the frame's GPU timers need it).

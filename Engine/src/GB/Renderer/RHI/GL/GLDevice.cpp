@@ -429,10 +429,10 @@ namespace GB::RHI
 			glNamedFramebufferReadBuffer(src.Handle.Id, GL_COLOR_ATTACHMENT0);
 	}
 
-	void GLCommandList::BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH, uint32_t dstX, uint32_t dstY)
+	void GLCommandList::BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH, uint32_t dstX, uint32_t dstY, uint32_t srcX, uint32_t srcY)
 	{
 		glBlitNamedFramebuffer(src.Handle.Id, dst.Handle.Id,
-			0, 0, static_cast<GLint>(srcW), static_cast<GLint>(srcH),
+			static_cast<GLint>(srcX), static_cast<GLint>(srcY), static_cast<GLint>(srcX + srcW), static_cast<GLint>(srcY + srcH),
 			static_cast<GLint>(dstX), static_cast<GLint>(dstY), static_cast<GLint>(dstX + dstW), static_cast<GLint>(dstY + dstH),
 			GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 	}

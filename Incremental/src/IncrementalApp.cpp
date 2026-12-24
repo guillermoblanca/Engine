@@ -21,6 +21,7 @@
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
 //        [--savings=tight,occlusion,lods,shadows,textures] (what the renderer saves, all of it by default, but for the textures where the processor draws; "none" draws everything: to compare the two)
+//        [--nolamps] (the lanterns throw no shadow and leave the grass dark, to compare)
 //        [--perf] (with --views: the draw calls, triangles and CPU times of each view; --view-frames=<n>: how many frames each, 4: what comes to rest needs 30 to be kept in the shadows)
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
@@ -278,6 +279,7 @@ public:
 		const std::string savings = options.GetValue("savings", GB::RHI::GetDevice().Limits().Software ? "tight,occlusion,lods,shadows" : "tight,occlusion,lods,shadows,textures");
 		m_SaveLods = savings.find("lods") != std::string::npos;
 		if (savings.find("textures") != std::string::npos) GB::TextureCompression::Enable((std::filesystem::path(UserDataDir()) / "textures").string());
+		m_LampShadows = !options.HasFlag("nolamps");   // (to compare: the lanterns throw no shadow and leave the grass dark)
 		GB::Mesh::KeepSurfaces(!options.HasFlag("nobounce"));   // (what the light field is made of)
 		BuildIsland();
 		SetSavings(savings);
@@ -320,6 +322,7 @@ public:
 		if (!m_Settings.GrassQuality.empty() && options.GetValue("grass").empty()) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));   // the remembered grass
 		ResetTracking();
 		BuildLightField(options.HasFlag("nobounce"));
+		m_Mine.LampShadows = m_LampShadows;
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -766,7 +769,9 @@ private:
 				solid.Scale = p.Scale;
 				m_DecorSolid.push_back(solid);
 			}
-		for (const LookLight& l : m_Look.Lights) m_Scene.PointLights.push_back({ glm::vec3(l.At.x, l.Height, l.At.y), l.Color, l.Intensity, l.Radius });
+		for (const LookLight& l : m_Look.Lights) 
+			m_Scene.PointLights.push_back({ glm::vec3(l.At.x, l.Height + (l.OnGround ? GroundAt(l.At) : 0.0f), l.At.y), l.Color, l.Intensity, l.Radius, 0.0f, true, l.Shadow && m_LampShadows });
+		m_Scene.GrassLamps = m_LampShadows;
 		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
 	}
 
@@ -6644,6 +6649,7 @@ private:
 	GB::CharacterWorld m_World;
 	MineShape m_MineShape;                    // the mine under the monte: its rock and floor (built at the start), its scene (made when it opens)
 	MineView m_Mine;
+	bool m_LampShadows = true;   // the lanterns throw shadows and light the grass (--nolamps: not)
 	GB::CharacterWorld m_MineWorld;
 	MineOpenings m_MineNow;                   // what is open of it (for the ground under the player)
 	GB::Scene* m_Draw = &m_Scene;             // where AddElement, the chips and the hand are drawn: the island or the mine

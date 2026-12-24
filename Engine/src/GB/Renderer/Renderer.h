@@ -8,6 +8,8 @@
 #include "RenderList.h"
 #include "Scene.h"
 #include "ShadowCascades.h"
+#include "LampCells.h"
+#include "LampShadows.h"
 #include "ShadowRenderer.h"
 #include "Shader.h"
 #include "WaterRenderer.h"
@@ -22,7 +24,7 @@ namespace GB
 	class Renderer
 	{
 	public:
-		static constexpr uint32_t MaxPointLights = FrameConstants::MaxPointLights;
+		static constexpr uint32_t MaxPointLights = 256;
 
 		Renderer(uint32_t width, uint32_t height, uint32_t msaaSamples = 4, uint32_t shadowMapSize = 2048);
 		~Renderer();
@@ -81,6 +83,13 @@ namespace GB
 		std::array<std::unique_ptr<Framebuffer>, ShadowCascades::Count> m_KeptShadows;
 		std::unique_ptr<Framebuffer> m_ShadowAtlas;
 		float m_CascadeDepth = 1.0f;
+		// The point lights: which reach each part of the view, and the shadows of those that ask for one, with their map (made the first time)
+		void UploadLamps(const Scene& scene, const glm::mat4& view, const glm::mat4& projection, bool whole);
+		LampCells m_LampCells;
+		LampShadows m_LampShadows;
+		std::unique_ptr<Framebuffer> m_LampMap, m_LampKept, m_LampBlank;
+		RHI::BufferHandle m_LampBuffer, m_LampCellBuffer;
+		std::vector<glm::vec4> m_LampData;
 		bool m_Cascaded = false;
 		std::unique_ptr<Framebuffer> m_ShadowMap, m_SceneMSAA, m_SceneResolved, m_SceneDepth;
 		// The scene's ambient (indirect) light, written by the forward pass as a second target and resolved here: the SSAO only darkens this
