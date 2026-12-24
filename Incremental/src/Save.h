@@ -133,6 +133,17 @@ namespace GB::Incremental
 		float UiScale = 1.0f;        // the HUD's size (U in the pause): x its own, 0.7 .. 1.4
 		std::string Hud = "mixed";   // H: "mixed" (the panes flat, what is in the island in space), "hologram" (all in space), "flat"
 		bool HudLag = true;          // L: they lag behind the head when it turns
+		// the options panel (Options.h)
+		float Effects = 1.0f, Ambience = 1.0f, Interface = 1.0f;   // the volumes under the master one
+		float Mouse = 1.0f;          // how fast the view turns: x its own, 0.2 .. 3
+		bool InvertY = false;
+		std::map<std::string, std::string> Keys;   // the keys moved from their place (Controls.h): action -> key name
+		int Samples = 4;             // of each pixel: 1, 2, 4, 8
+		int ShadowSize = 4096;       // of a shadow map's side: 1024, 2048, 4096
+		bool LanternShadows = true, SkyShade = true, SunShafts = true;
+		float RenderScale = 1.0f;    // the island is drawn at this share of the window and stretched: 0.5 .. 1
+		float Fov = 60.0f;           // degrees from top to bottom, 50 .. 85
+		bool VSync = true, Fullscreen = false;
 		int Slot = 1;                // the game played last (SlotPath): the one the next start goes on with
 		std::map<std::string, float> Controller;   // the player's controller (step height, jump, slope...): saved as they are set
 		std::map<std::string, std::string> Unknown;   // other top-level keys, as JSON text

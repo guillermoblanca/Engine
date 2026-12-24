@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <set>
 #include <fstream>
 #include <sstream>
 #include <thread>
@@ -1212,11 +1213,35 @@ namespace GB::Incremental
 		Get(root, "hudLag", s.HudLag, c);
 		Get(root, "slot", s.Slot, c);
 		s.Slot = std::clamp(s.Slot, 1, kSaveSlots);
+		Get(root, "effects", s.Effects, c);
+		Get(root, "ambience", s.Ambience, c);
+		Get(root, "interface", s.Interface, c);
+		Get(root, "mouse", s.Mouse, c);
+		Get(root, "invertY", s.InvertY, c);
+		Get(root, "keys", s.Keys, c);
+		Get(root, "samples", s.Samples, c);
+		Get(root, "shadowSize", s.ShadowSize, c);
+		Get(root, "lanternShadows", s.LanternShadows, c);
+		Get(root, "skyShade", s.SkyShade, c);
+		Get(root, "sunShafts", s.SunShafts, c);
+		Get(root, "renderScale", s.RenderScale, c);
+		Get(root, "fov", s.Fov, c);
+		Get(root, "vsync", s.VSync, c);
+		Get(root, "fullscreen", s.Fullscreen, c);
+		const auto within = [](float& v, float lo, float hi, float otherwise) { v = std::isfinite(v) ? std::clamp(v, lo, hi) : otherwise; };
+		for (float* v : { &s.Effects, &s.Ambience, &s.Interface }) within(*v, 0.0f, 1.0f, 1.0f);
+		within(s.Mouse, 0.2f, 3.0f, 1.0f);
+		within(s.RenderScale, 0.5f, 1.0f, 1.0f);
+		within(s.Fov, 50.0f, 85.0f, 60.0f);
+		s.Samples = s.Samples >= 8 ? 8 : s.Samples >= 4 ? 4 : s.Samples >= 2 ? 2 : 1;
+		s.ShadowSize = s.ShadowSize >= 4096 ? 4096 : s.ShadowSize >= 2048 ? 2048 : 1024;
 		s.UiScale = std::isfinite(s.UiScale) ? std::clamp(s.UiScale, 0.7f, 1.4f) : 1.0f;
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
+		static const std::set<std::string> known = { "version", "shake", "volume", "grassQuality", "controller", "uiScale", "hud", "hudLag", "slot", "effects", "ambience", "interface",
+			"mouse", "invertY", "keys", "samples", "shadowSize", "lanternShadows", "skyShade", "sunShafts", "renderScale", "fov", "vsync", "fullscreen" };
 		for (const auto& [key, v] : root.items())
-			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller" && key != "uiScale" && key != "hud" && key != "hudLag" && key != "slot") s.Unknown[key] = v.dump();
+			if (!known.count(key)) s.Unknown[key] = v.dump();
 		return s;
 	}
 
@@ -1237,6 +1262,21 @@ namespace GB::Incremental
 		root["hud"] = s.Hud;
 		root["hudLag"] = s.HudLag;
 		root["slot"] = s.Slot;
+		root["effects"] = s.Effects;
+		root["ambience"] = s.Ambience;
+		root["interface"] = s.Interface;
+		root["mouse"] = s.Mouse;
+		root["invertY"] = s.InvertY;
+		root["keys"] = s.Keys;
+		root["samples"] = s.Samples;
+		root["shadowSize"] = s.ShadowSize;
+		root["lanternShadows"] = s.LanternShadows;
+		root["skyShade"] = s.SkyShade;
+		root["sunShafts"] = s.SunShafts;
+		root["renderScale"] = s.RenderScale;
+		root["fov"] = s.Fov;
+		root["vsync"] = s.VSync;
+		root["fullscreen"] = s.Fullscreen;
 		return WriteFileAtomic(path, root.dump(1, '\t'), error);
 	}
 }

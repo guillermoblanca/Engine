@@ -1,4 +1,4 @@
-# La isla que se hace sola (rama `incremental`)
+# Cala Autómata (rama `incremental`; antes «La isla que se hace sola»)
 
 Juego incremental en primera persona sobre GB Engine. Llegas solo a una cala cerrada de una isla mediterránea y la conviertes en una isla
 taller que trabaja sola. La isla ya está entera desde el primer minuto y se sube: cala, cuesta en zigzag con una cueva cerrada, repisa de
@@ -51,14 +51,24 @@ cmake --build build --config Release --target Incremental
 | R | Mirando un bancal: cambiar la hortaliza que siembra E (tomate, patata, haba) |
 | Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) y pestaña Casa (las habitaciones con sus muebles, lo que da cada uno en números y su precio; clic para comprar) |
 | Esc | Pausa (o cerrar las mejoras). La lista de teclas sale solo aquí, al pie de la pantalla; jugando, solo al conducir la vagoneta |
-| Q (en pausa) | Salir |
-| T (en pausa) | Temblor de la cámara: 100 %, 50 %, quitado (accesibilidad; también `--shake=0..1`). Se recuerda en settings.json |
-| U (en pausa) | Tamaño de la interfaz: 80, 90, 100, 115 y 130 % (`--ui-scale=1.3`). Se recuerda en settings.json |
-| H (en pausa) | Interfaz plana con hologramas en la isla (por defecto), toda en holograma o toda plana (`--hud=mixed\|hologram\|flat`). Se recuerda |
-| L (en pausa) | Si los hologramas se retrasan al girar la cabeza (`--no-hud-lag`). Se recuerda |
-| V (en pausa) | Volumen general: 100 %, 75 %, 50 %, 25 %, 0. Se recuerda en settings.json |
-| N (en pausa) | Nueva partida (también con el botón de la pausa); pide confirmación en la propia pausa: S, Y o Intro empieza de cero, N sigue |
-| G (en pausa) | Hierba 3D: media, alta, quitada, baja (densidad y distancia; también `--grass=off\|low\|medium\|high`). Se recuerda en settings.json |
+
+Son las teclas de serie: las doce de acción se cambian en Opciones, Controles, y los avisos del juego (`[E] vender`) dicen la que hay puesta.
+
+### Menú de inicio y opciones (`Incremental/src/MenuView.*`, `Options.*`, `Controls.*`)
+
+- **Menú de inicio**: al abrir el juego, sobre la isla de la última partida (vista en `arrival.menu` de story.json: x, y, z, giro, cabeceo; el nombre del juego
+  es `arrival.title`): Continuar, Nueva partida, Partidas guardadas, Opciones y Salir. La isla está quieta mientras (solo se mueven el mar y la fauna) y no se guarda nada. «Nueva partida» usa la primera ranura
+  vacía; con las tres ocupadas pregunta y aparta la que hay. `--play` va directo al juego; `--new`, `--save`, `--at`, `--intro` y las capturas tampoco lo muestran, salvo con `--menu`.
+- **Pausa** (Esc): Seguir jugando, Partidas guardadas, Nueva partida, Opciones, Menú de inicio, Guardar y salir.
+- Se manejan con el ratón o con las flechas e Intro; Esc vuelve; Tab pasa de página en las opciones.
+- **Opciones**, las mismas desde los dos sitios, al momento y recordadas en settings.json al salir del panel:
+  - *Sonido*: volumen general, efectos, ambiente e interfaz.
+  - *Controles*: velocidad del ratón, eje vertical invertido y las teclas. Una tecla que ya usa otra acción se la cambian; Esc, Intro y los números no se dan.
+  - *Gráficos*: calidad (baja, media, alta, ultra; «a tu gusto» si se tocan sus partes), resolución de la isla (50-100 %, la interfaz siempre nítida), suavizado
+    (hasta 8x), sombras, sombras de los faroles, sombra en los rincones, rayos de sol, hierba, campo de visión (50-85°), sincronía vertical y pantalla completa.
+  - *Interfaz*: tamaño, aspecto (plana con hologramas en la isla, toda en holograma o plana), retraso de los hologramas y temblor de la cámara.
+- `BoundInput` traduce las teclas: el código sigue preguntando por la tecla de serie (E = usar). Un texto nuevo que nombre una tecla la escribe como `[E]`, `(E)` o `Tab`,
+  o la pide con `KeyOf("use")`. Una opción nueva: campo en `Settings` (`Save.*`), fila en `Options.cpp` y aplicarla en `SettingsChanged`; test `incremental_save`.
 
 ### El bucle (economía v3: `documentation/01_diseno/incremental_isla/v3/economia-progresion-v3.md`)
 
@@ -142,7 +152,7 @@ cada extremo del tren cuelga un farol que alumbra por donde va (`wagon.lamp` en 
 
 - Al arrancar se continúa la partida de `%APPDATA%\GB\incremental\save.json` (en Linux, `$XDG_DATA_HOME` o `~/.local/share/GB/incremental`; si no
   hay ninguna de esas carpetas, la carpeta desde la que se lanza). Se guarda cada `autosaveSeconds` de economy.json (30 s), al construir una obra,
-  al dormir, al abrir la pausa y al salir (Q o cerrar la ventana). Escribe otro hilo, así que el fotograma no espera al disco. El HUD dice «Guardado» abajo a la
+  al dormir, al abrir la pausa y al salir. Escribe otro hilo, así que el fotograma no espera al disco. El HUD dice «Guardado» abajo a la
   derecha un momento, o avisa en rojo si no se pudo (disco lleno).
 - El fichero es JSON con `version` y un bloque por sistema (`economy`, `tools`, `tree`, `house`, `garden`, `sites`, `hitos`, `nodes`, `posts`, `ground`, `bots`,
   `chargers`, `autos`, `day`, `stats`, `player`, `offline`). Se escribe en `save.json.tmp`, se fuerza al disco (`fsync`) y se renombra encima: un corte de luz deja la partida anterior o la nueva, nunca un fichero vacío. Un bloque que falta, una clave
@@ -151,9 +161,9 @@ cada extremo del tren cuelga un farol que alumbra por donde va (`wagon.lamp` en 
   (de una más nueva) se conserva y vuelve a escribirse.
 - **Copias**: junto a la partida van `save.json.bak1` (el guardado anterior) y `.bak2` y `.bak3` (separadas 20 min o más). Un fichero que no se lee se aparta a
   `save.json.bad` y se sigue desde la copia más nueva que se lea, con un aviso en el HUD; solo si no hay ninguna se empieza de cero.
-- **Tres partidas** (P en la pausa, «Partidas guardadas»): `save.json`, `save2.json` y `save3.json`, con su día, obras, monedas y tiempo de juego
+- **Tres partidas** («Partidas guardadas», en el menú de inicio y en la pausa): `save.json`, `save2.json` y `save3.json`, con su día, obras, monedas y tiempo de juego
   (`PeekSave`). Cambiar guarda antes la que se juega; una vacía es una partida nueva; se recuerda la última (`slot` de settings.json).
-- **Una partida nueva no borra la anterior**: queda en `save.json.before` y la tecla R de esa lista la trae de vuelta (la que se jugaba pasa a su sitio). Una de menos
+- **Una partida nueva no borra la anterior**: queda en `save.json.before` y la última fila de esa lista la trae de vuelta (la que se jugaba pasa a su sitio). Una de menos
   de 5 minutos no echa a la que ya estaba apartada. Capturas de la lista: `--saves --save=<f>`.
 - Un sistema nuevo añade su bloque en `Save.cpp`: una función `Write<Nombre>` y otra `Read<Nombre>` (lee clave a clave con `Get`) y una línea en
   la tabla `Blocks()`. La versión solo sube si un bloque que ya existe cambia de significado.
@@ -161,7 +171,7 @@ cada extremo del tren cuelga un farol que alumbra por donde va (`wagon.lamp` en 
   jugabas (las monedas de los autómatas, `BotEarned`, medidas en los últimos 10 min de juego y guardadas en el bloque `offline`), durante 8 h como
   mucho. Lo ganado fuera no cuenta como ingreso medido (las marcas suben con ello), así que una ausencia no infla la siguiente. Nada más se
   mueve: ni rebrotan los pinos ni avanzan las obras. Un nivel guardado por encima del tope actual del nodo se recorta al tope. Al volver, «Mientras no estabas (3 h 25 min): +N monedas de tus autómatas».
-- Los ajustes van aparte, en `settings.json` de la misma carpeta: temblor, volumen, calidad de la hierba (`grassQuality`) y los valores del
+- Los ajustes van aparte, en `settings.json` de la misma carpeta: todo lo de Opciones, la última ranura (`slot`) y los valores del
   controlador (`controller`: `stepHeight`, `jumpStepHeight`, `maxSlope`, `jumpSpeed`). Los deslizadores «Trepar» de la pausa se guardan ahí al
   soltarlos y mandan sobre hands.json al empezar; su botón «Guardar en hands.json» reescribe la línea del contenido. Las claves que esta
   versión no conoce se conservan.
@@ -173,7 +183,10 @@ Opciones:
 | `--size=1600x900` | Tamaño de la ventana |
 | `--lang=es\|en` | Idioma del texto |
 | `--views=f.png:x,y,z,yaw,pitch;...` | Varias capturas con cámara fija en una ejecución |
-| `--quality=low\|medium\|high` | Calidad del render |
+| `--quality=low\|medium\|high` | Suavizado y sombras de esta ejecución, por encima de lo recordado |
+| `--play`, `--menu` | Directo a la partida, sin menú de inicio; o el menú también en una captura |
+| `--options=sound\|controls\|graphics\|interface` | Con esa página de opciones abierta (con `--menu`, sobre el menú) |
+| `--settings=fichero.json` | Otros ajustes; también valen para una captura |
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
 | `--hour=0..24` | La luz se queda quieta a esa hora, sea la que sea la de la partida. Sin ella, una captura sin ventana sale a las 18 h (la foto de referencia); en `--cam` y `--views` una sexta cifra es la hora de esa vista |

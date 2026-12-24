@@ -13,6 +13,8 @@ namespace GB::Incremental
 		struct Said { float At = 0.0f; std::string Line; };   // seconds from the start; Line in English
 		struct Pose { glm::vec2 At{ 0.0f }; float Yaw = 0.0f, Speed = 0.0f; };   // world x, z; radians about +Y, the bow along +z; m/s
 
+		struct View { glm::vec3 Eye{ 0.0f, 2.2f, 24.0f }; float Yaw = 0.0f, Pitch = 4.0f; };   // world metres; degrees, as --cam's
+		View Menu;                             // what the start menu looks at
 		float Seconds = 0.0f;                  // 0: there is none
 		std::vector<glm::vec2> Way;            // the boat's course, plan x, y: from the open sea to its berth
 		glm::vec3 Seat{ 0.0f, 1.6f, 0.0f };    // the eyes, in the boat's frame (bow +z), metres over the water

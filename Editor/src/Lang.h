@@ -71,9 +71,11 @@ namespace GB::Editor
 		static std::string Arg(const char* s) { return s ? s : ""; }
 		template <class N, class = std::enable_if_t<std::is_integral_v<N>>> static std::string Arg(N n) { return std::to_string(n); }
 
+	protected:
+		static std::string Fill(std::string pattern, const std::string* values, size_t count);
+
 	private:
 		struct Phrase { std::regex Re; std::string To; };
-		static std::string Fill(std::string pattern, const std::string* values, size_t count);
 		std::string Apply(const Phrase& p, const std::smatch& m) const;
 		std::string ClanList(const std::string& english) const;   // {clans:n}: "Clan 1, Ash and Reed" -> "Roble, Ceniza y Junco"
 

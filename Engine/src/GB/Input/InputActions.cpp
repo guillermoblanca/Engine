@@ -243,6 +243,20 @@ namespace GB
 		}
 	}
 
+	const char* KeyName(Key key)
+	{
+		for (const Named<Key>& n : kKeys) if (n.Value == key) return n.Name;
+		return "";
+	}
+
+	bool FindKey(const std::string& name, Key& key)
+	{
+		int code = 0;
+		if (!Find(kKeys, name, code)) return false;
+		key = static_cast<Key>(code);
+		return true;
+	}
+
 	glm::vec2 InputActions::Value(const IInputSource& input, std::string_view action) const
 	{
 		glm::vec2 sum(0.0f);

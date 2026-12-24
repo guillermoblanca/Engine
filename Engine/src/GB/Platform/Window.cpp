@@ -105,4 +105,31 @@ namespace GB
 	void Window::SwapBuffers() { glfwSwapBuffers(m_Handle); }
 	bool Window::ShouldClose() const { return glfwWindowShouldClose(m_Handle) != 0; }
 	void Window::RequestClose() { glfwSetWindowShouldClose(m_Handle, GLFW_TRUE); }
+	void Window::SetVSync(bool on) { glfwSwapInterval(on ? 1 : 0); }
+	bool Window::IsFullscreen() const { return glfwGetWindowMonitor(m_Handle) != nullptr; }
+	void Window::SetFullscreen(bool on)
+	{
+		if (on == IsFullscreen() || !glfwGetWindowAttrib(m_Handle, GLFW_VISIBLE)) return;
+		if (!on)
+		{
+			glfwSetWindowMonitor(m_Handle, nullptr, m_Windowed[0], m_Windowed[1], m_Windowed[2], m_Windowed[3], GLFW_DONT_CARE);
+			return;
+		}
+		glfwGetWindowPos(m_Handle, &m_Windowed[0], &m_Windowed[1]);
+		glfwGetWindowSize(m_Handle, &m_Windowed[2], &m_Windowed[3]);
+		// the monitor the middle of the window is on
+		GLFWmonitor* best = glfwGetPrimaryMonitor();
+		int count = 0;
+		GLFWmonitor** monitors = glfwGetMonitors(&count);
+		const int cx = m_Windowed[0] + m_Windowed[2] / 2, cy = m_Windowed[1] + m_Windowed[3] / 2;
+		for (int i = 0; i < count; ++i)
+		{
+			int x = 0, y = 0;
+			glfwGetMonitorPos(monitors[i], &x, &y);
+			const GLFWvidmode* mode = glfwGetVideoMode(monitors[i]);
+			if (mode && cx >= x && cx < x + mode->width && cy >= y && cy < y + mode->height) best = monitors[i];
+		}
+		const GLFWvidmode* mode = best ? glfwGetVideoMode(best) : nullptr;
+		if (mode) glfwSetWindowMonitor(m_Handle, best, 0, 0, mode->width, mode->height, mode->refreshRate);
+	}
 }

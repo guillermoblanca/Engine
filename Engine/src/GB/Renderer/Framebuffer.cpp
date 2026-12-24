@@ -66,6 +66,12 @@ namespace GB
 			0, RHI::BlitFilter::Linear);
 	}
 
+	void Framebuffer::BlitToWindow(const Framebuffer& src, uint32_t width, uint32_t height)
+	{
+		BindDefault(width, height);
+		RHI::GetDevice().Commands().BlitColor(src.m_Target, src.m_Spec.Width, src.m_Spec.Height, RHI::RenderTarget{}, width, height, 0, RHI::BlitFilter::Linear);
+	}
+
 	void Framebuffer::SetExtraEnabled(bool on) const
 	{
 		if (!m_Target.Extra) return;

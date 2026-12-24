@@ -10,6 +10,9 @@
 #include "Game.h"
 #include "IncrementalData.h"
 #include "Save.h"
+#include "Options.h"
+#include "GB/Game/CharacterController.h"
+#include "GB/Input/InputActions.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <chrono>
@@ -18,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -561,18 +565,38 @@ int GBTest_incremental_save(int argc, char** argv)
 		Settings s;
 		s.Shake = 0.5f;
 		s.Volume = 0.25f;
-		s.GrassQuality = "high";
 		s.Controller["stepHeight"] = 0.55f;
 		s.UiScale = 1.15f;
 		s.Hud = "flat";
 		s.HudLag = false;
 		s.Slot = 2;
+		s.Effects = 0.4f;
+		s.Ambience = 0.3f;
+		s.Interface = 0.0f;
+		s.Mouse = 1.7f;
+		s.InvertY = true;
+		s.Keys = { { "use", "G" } };
+		SetPicture(s, "low");
+		s.Fov = 72.0f;
+		s.VSync = false;
+		s.Fullscreen = true;
 		s.Unknown["futureToggle"] = "true";
 		std::string err;
 		Expect(SaveSettings(path.string(), s, &err), "the settings written (" + err + ")");
 		const Settings r = LoadSettings(path.string());
-		Expect(r.Shake == 0.5f && r.Volume == 0.25f && r.GrassQuality == "high" && r.Controller == s.Controller && r.UiScale == 1.15f && r.Hud == "flat" && !r.HudLag && r.Slot == 2 && r.Unknown.size() == 1 && r.Unknown.count("futureToggle"),
+		Expect(r.Shake == 0.5f && r.Volume == 0.25f && r.GrassQuality == "low" && r.Controller == s.Controller && r.UiScale == 1.15f && r.Hud == "flat" && !r.HudLag && r.Slot == 2 && r.Unknown.size() == 1 && r.Unknown.count("futureToggle"),
 			"the settings read back, the unknown key kept");
+		Expect(r.Effects == 0.4f && r.Ambience == 0.3f && r.Interface == 0.0f && r.Mouse == 1.7f && r.InvertY && r.Keys == s.Keys && PictureOf(r) == "low" && r.Samples == 2 && r.ShadowSize == 1024 && r.Fov == 72.0f && !r.VSync && r.Fullscreen,
+			"the options read back");
+		{
+			std::ofstream out(path, std::ios::binary);
+			out << "{ \"samples\": 99, \"shadowSize\": 3, \"fov\": 400, \"renderScale\": 0, \"mouse\": -4, \"keys\": { \"use\": \"Escape\", \"eat\": \"W\" } }";
+		}
+		const Settings odd = LoadSettings(path.string());
+		Expect(odd.Samples == 8 && odd.ShadowSize == 1024 && odd.Fov == 85.0f && odd.RenderScale == 0.5f && odd.Mouse == 0.2f, "what is out of its range comes inside");
+		KeyMap map;
+		map.Read(odd.Keys);
+		Expect(!map.Moved() && map.Of(GB::Key::E) == GB::Key::E, "a key that cannot be taken, or that another action has, leaves the keys as they were born");
 		{
 			std::ofstream out(path, std::ios::binary);
 			out << "{ \"shake\": \"loud\", \"volume\": 7";
@@ -582,6 +606,78 @@ int GBTest_incremental_save(int argc, char** argv)
 		Expect(bad.Shake == 1.0f && bad.Volume == 1.0f && bad.UiScale == 1.0f && bad.Hud == "mixed" && bad.HudLag && !warnings.empty(), "a broken settings file: the defaults");
 		const Settings none = LoadSettings((tmp / "none.json").string());
 		Expect(none.Shake == 1.0f && none.Volume == 1.0f, "no settings file: the defaults");
+	}
+
+	// 8. the options panel: its rows, their steps, the picture as a whole
+	{
+		Settings s;
+		KeyMap keys;
+		Expect(PictureOf(s) == "high", "what the game brings is the high picture");
+		for (int t = 0; t < kOptionTabs; ++t)
+		{
+			const OptionTab tab = static_cast<OptionTab>(t);
+			const std::vector<OptionRow> rows = OptionRows(tab, s, keys);
+			for (const OptionRow& row : rows)
+			{
+				if (row.What == OptionRow::Kind::Key || row.What == OptionRow::Kind::Press) { Expect(!NudgeOption(s, row.Id, 1), "not a value: " + row.Id); continue; }
+				const auto value = [&](const Settings& of) { for (const OptionRow& now : OptionRows(tab, of, keys)) if (now.Id == row.Id) return now.Value; return std::string("?"); };
+				Settings there = s, back = s;
+				Expect(NudgeOption(there, row.Id, -1) && value(there) != row.Value, "a step changes " + row.Id);
+				back = there;
+				NudgeOption(back, row.Id, 1);
+				Expect(value(back) == row.Value, "and a step back undoes it: " + row.Id);
+				Settings reset = there;
+				ResetOptions(reset, tab);
+				Expect(value(reset) == row.Value, "the tab as the game brings it: " + row.Id);
+			}
+			// every row can be reached with the arrows, and the panel is closed from its foot
+			std::set<int> seen;
+			for (int line = 0, at = 0; line <= rows.back().Line; ++line, at = StepRow(rows, at, 1, 0)) { seen.insert(at); seen.insert(StepRow(rows, at, 0, 1)); }
+			Expect(seen.size() == rows.size() && rows[static_cast<size_t>(StepRow(rows, 0, -1, 0))].What == OptionRow::Kind::Press, std::string("the arrows reach every row of ") + OptionTabName(tab));
+		}
+		for (const char* name : { "low", "medium", "high", "ultra" }) { SetPicture(s, name); Expect(PictureOf(s) == name, std::string("the picture ") + name); }
+		NudgeOption(s, "shadowSize", 1);
+		Expect(PictureOf(s) == "custom", "a part chosen on its own: custom");
+		NudgeOption(s, "picture", 1);
+		Expect(PictureOf(s) == "low", "from custom, the first");
+		Expect(SlideOption(s, "volume", 0.52f) && std::fabs(s.Volume - 0.5f) < 1e-4f && !SlideOption(s, "hud", 0.5f), "a slider stops at its marks");
+	}
+
+	// 9. the keys: moved, swapped, refused, told in the texts, and read by the game where they are now
+	{
+		KeyMap keys;
+		const auto name = [](GB::Key k) { return std::string(GB::KeyName(k)); };
+		Expect(keys.Retell("[E] sell (Tab)", name) == "[E] sell (Tab)", "the texts as they are");
+		Expect(keys.Bind("use", GB::Key::G) == KeyMap::Bound::Yes && keys.Bind("upgrades", GB::Key::E) == KeyMap::Bound::Yes && keys.Bind("look", GB::Key::G) == KeyMap::Bound::Swapped, "two moved and one swapped");
+		Expect(keys.Of(GB::Key::E) == GB::Key::F && keys.Of(GB::Key::F) == GB::Key::G && keys.Of(GB::Key::Tab) == GB::Key::E, "each where it was put");
+		for (const GB::Key no : { GB::Key::Escape, GB::Key::D3, GB::Key::Enter }) Expect(keys.Bind("use", no) == KeyMap::Bound::No, "that key is not given");
+		Expect(keys.Retell("[E] sell - Tab: tree (Tab) (F), Tabla, E", name) == "[F] sell - E: tree (E) (G), Tabla, E", "the texts name the keys of now, each once");
+		KeyMap again;
+		again.Read(keys.Written());
+		Expect(again.Written() == keys.Written() && keys.Written().size() == 3, "written and read");
+		GB::ScriptedInput input;
+		const BoundInput bound(input, keys);
+		input.SetKey(GB::Key::F, true);
+		Expect(bound.IsKeyDown(GB::Key::E) && !bound.IsKeyDown(GB::Key::F) && !bound.IsKeyDown(GB::Key::Tab), "the game hears the action, not the key");
+		input.SetKey(GB::Key::F, false);
+		keys.Bind("forward", GB::Key::Up);
+		input.SetKey(GB::Key::Up, true);
+		Expect(GB::ReadCharacterInput(bound, 0.0f).Move.y > 0.5f, "and walks with it");
+
+		MenuKeys menu;
+		menu.Read(input, 0.016f);
+		Expect(menu.Down() == -1 && menu.Down() == 0, "an arrow moves one, once");
+		int steps = 0;
+		for (int i = 0; i < 60; ++i) { menu.Read(input, 0.016f); steps -= menu.Down(); }
+		Expect(steps >= 4 && steps <= 8, "held, it repeats (" + std::to_string(steps) + ")");
+		input.SetKey(GB::Key::Enter, true);
+		menu.Swallow();
+		menu.Read(input, 0.016f);
+		GB::Key key;
+		Expect(!menu.Accept() && !menu.Any(key), "what was down when a menu opens does not count");
+		input.SetKey(GB::Key::K, true);
+		menu.Read(input, 0.016f);
+		Expect(menu.Any(key) && key == GB::Key::K, "the new key of an action");
 	}
 
 	fs::remove_all(tmp, ec);

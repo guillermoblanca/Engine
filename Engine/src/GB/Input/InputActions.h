@@ -23,6 +23,10 @@ namespace GB
 	//     separately) or the wheel.
 	// An action is pressed when one of its bindings is active (a digital trigger down, an analog contribution not zero).
 
+	// A key's name as the data and the settings write it ("E", "LeftShift", "Space"; "" when it has none), and the key of a name.
+	const char* KeyName(Key key);
+	bool FindKey(const std::string& name, Key& key);
+
 	// What a digital binding listens to.
 	enum class InputTriggerKind : int
 	{

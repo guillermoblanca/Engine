@@ -57,6 +57,8 @@ namespace GB
 
 		// Copies the color buffer (e.g. resolves MSAA into a single-sample target).
 		static void BlitColor(const Framebuffer& src, const Framebuffer& dst);
+		// Its color over the whole of the window (width x height pixels), stretched when the sizes differ; leaves the window bound.
+		static void BlitToWindow(const Framebuffer& src, uint32_t width, uint32_t height);
 		// Copies (resolves) the Extra attachment of `src` into the color attachment of `dst` (same format).
 		static void BlitExtra(const Framebuffer& src, const Framebuffer& dst);
 		// Copies the depth buffer (e.g. resolves an MSAA depth buffer). Both need the same depth format (both ReversedZ or neither).

@@ -102,6 +102,7 @@ namespace GB::RHI
 		uint32_t StorageBufferAlignment = 256;    // GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT
 		uint32_t MaxUniformBlockBytes = 16384;    // GL_MAX_UNIFORM_BLOCK_SIZE
 		uint32_t MaxArrayLayers = 256;            // GL_MAX_ARRAY_TEXTURE_LAYERS
+		uint32_t MaxSamples = 4;                  // GL_MAX_SAMPLES: of a multisampled target
 		bool Software = false;                    // drawn by the processor (llvmpipe, SwiftShader...): what a GPU does in hardware, as reading BC7, is slow
 	};
 

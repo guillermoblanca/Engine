@@ -49,6 +49,10 @@ namespace GB
 		void SwapBuffers();
 		bool ShouldClose() const;
 		void RequestClose();
+		void SetVSync(bool on);
+		// The whole of its monitor at the desktop's own resolution, or back to the window it was. A hidden window stays as it is.
+		void SetFullscreen(bool on);
+		bool IsFullscreen() const;
 
 		uint32_t GetWidth() const { return m_Width; }
 		uint32_t GetHeight() const { return m_Height; }
@@ -64,5 +68,6 @@ namespace GB
 		GLFWwindow* m_Handle = nullptr;
 		GlfwInput m_Input;
 		uint32_t m_Width = 0, m_Height = 0;
+		int m_Windowed[4] = { 0, 0, 0, 0 };   // where it was before the full screen: x, y, width, height
 	};
 }

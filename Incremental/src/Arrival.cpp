@@ -26,6 +26,7 @@ namespace GB::Incremental
 			if (const auto l = j.find("look"); l != j.end()) next.Look = { l->at(0).get<float>(), l->at(1).get<float>() };
 			for (const Json& l : j.at("lines")) next.Lines.push_back({ l.at("at").get<float>(), l.at("line").get<std::string>() });
 			next.Title = j.value("title", "");
+			if (const auto m = j.find("menu"); m != j.end()) next.Menu = { { m->at(0).get<float>(), m->at(1).get<float>(), m->at(2).get<float>() }, m->at(3).get<float>(), m->at(4).get<float>() };
 			next.TitleAt = j.value("titleAt", 0.0f);
 			next.TitleFor = j.value("titleFor", next.TitleFor);
 			const Json& land = j.at("land");

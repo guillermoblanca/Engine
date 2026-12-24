@@ -455,6 +455,7 @@ namespace GB::RHI
 		read(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, m_Limits.StorageBufferAlignment);
 		read(GL_MAX_UNIFORM_BLOCK_SIZE, m_Limits.MaxUniformBlockBytes);
 		read(GL_MAX_ARRAY_TEXTURE_LAYERS, m_Limits.MaxArrayLayers);
+		read(GL_MAX_SAMPLES, m_Limits.MaxSamples);
 		if (const char* name = reinterpret_cast<const char*>(glGetString(GL_RENDERER)))
 			for (const char* one : { "llvmpipe", "softpipe", "SwiftShader", "GDI Generic" }) m_Limits.Software = m_Limits.Software || std::strstr(name, one);
 		// T137: the scene's reversed Z needs glClipControl (core in 4.5, the version the window asks for, hidden or not)

@@ -31,7 +31,9 @@
 //        [--save=file.json] (another save file; the default is %APPDATA%/GB/incremental/save.json, Save.h. The captures (--hidden, --state,
 //        --element, --cam, --blockout, --nohud, --stress) neither read nor write a game unless --save is given; --state never)
 // Keys: WASD move, Shift run, Space jump, mouse look, left button strike (hold to keep striking), E use (on the bed: sleep), Tab upgrades and
-// automation, Esc pause (Q quits).
+// automation, Esc pause; Controls.h moves them.
+//        [--menu | --play] (the start menu, also in a capture; straight to the game without it)  [--options=sound|controls|graphics|interface] (that
+//        page of the options open)  [--saves]  [--settings=file.json] (other remembered settings, also for a capture)
 #include "GB.h"
 #include "GB/Audio/AudioEngine.h"
 #include "GB/Effects/Sky.h"
@@ -54,6 +56,8 @@
 #include "JuiceFx.h"
 #include "MineView.h"
 #include "Lang.h"
+#include "MenuView.h"
+#include "Options.h"
 #include "Look.h"
 #include "RuinsView.h"
 #include "LighthouseView.h"
@@ -244,6 +248,25 @@ namespace
 	}
 }
 
+// The game's words, with the keys they name told as they are now (Controls.h).
+class GameLang : public GB::Editor::Lang
+{
+public:
+	const KeyMap* Moved = nullptr;
+	std::function<std::string(GB::Key)> Says;
+	std::string Text(std::string_view english) const
+	{
+		std::string t = Lang::Text(english);
+		return Moved && Moved->Moved() ? Moved->Retell(t, Says) : t;
+	}
+	std::string Plain(std::string_view english) const { return Lang::Text(english); }   // (the menus: their keys do not move)
+	template <class... A> std::string Text(std::string_view english, const A&... args) const
+	{
+		const std::string values[] = { Arg(args)... };
+		return Fill(Text(english), values, sizeof...(A));
+	}
+};
+
 class IncrementalApp : public GB::Application
 {
 public:
@@ -264,15 +287,23 @@ public:
 			return;
 		}
 		m_Lang.Load(dir + "/lang", options.GetValue("lang", "es"));
+		m_Lang.Moved = &m_Keys;
+		m_Lang.Says = [this](GB::Key key) { return KeyLabel(key); };
+		ReadSettings(options);
 		GB_CLIENT_INFO("Incremental: content {} ({} zones, {} ages, {} machines, {} stations, {} goals)", dir, m_Content.Island.Zones.size(),
 			m_Content.Ages.size(), m_Content.Machines.size(), m_Content.Stations.size(), m_Content.Econ.Goals.size());
 
 		// renderer
 		ReadLook(dir, "real");
-		const std::string quality = options.GetValue("quality", "medium");
-		// (a look's shadows reach farther: the bigger map keeps their texel)
-		const uint32_t msaa = quality == "low" ? 2u : 4u, shadows = quality == "high" || (m_HasLook && quality != "low") ? 4096u : quality == "low" ? 1024u : 2048u;
-		m_Renderer = std::make_unique<GB::Renderer>(GetWindow()->GetWidth(), GetWindow()->GetHeight(), msaa, shadows);
+		if (const std::string quality = options.GetValue("quality"); !quality.empty())   // (for this run: until the options change the picture)
+		{
+			// (a look's shadows reach farther: the bigger map keeps their texel)
+			m_Settings.Samples = quality == "low" ? 2 : 4;
+			m_Settings.ShadowSize = quality == "high" || (m_HasLook && quality != "low") ? 4096 : quality == "low" ? 1024 : 2048;
+		}
+		m_Samples = SamplesWanted();
+		m_ShadowSize = m_Settings.ShadowSize;
+		m_Renderer = std::make_unique<GB::Renderer>(GetWindow()->GetWidth(), GetWindow()->GetHeight(), static_cast<uint32_t>(m_Samples), static_cast<uint32_t>(m_ShadowSize));
 		if (!m_Renderer->IsValid())
 		{
 			GB_CLIENT_ERROR("Incremental: the renderer could not be created");
@@ -284,7 +315,7 @@ public:
 		const std::string savings = options.GetValue("savings", GB::RHI::GetDevice().Limits().Software ? "tight,occlusion,lods,shadows" : "tight,occlusion,lods,shadows,textures");
 		m_SaveLods = savings.find("lods") != std::string::npos;
 		if (savings.find("textures") != std::string::npos) GB::TextureCompression::Enable((std::filesystem::path(UserDataDir()) / "textures").string());
-		m_LampShadows = !options.HasFlag("nolamps");   // (to compare: the lanterns throw no shadow and leave the grass dark)
+		m_Lamps = !options.HasFlag("nolamps");   // (to compare: the lanterns throw no shadow and leave the grass dark)
 		GB::Mesh::KeepSurfaces(!options.HasFlag("nobounce"));   // (what the light field is made of)
 		BuildIsland();
 		SetSavings(savings);
@@ -317,12 +348,19 @@ public:
 		m_Fx.Dress(m_Life.Bits());   // (null without a look)
 		m_Fx.AddToScene(m_Scene);
 		if (!m_Content.Mine.Empty() && m_Solo.empty()) { m_MineShape.Build(m_Content.Mine); m_Fx.AddToScene(m_Mine.Scene()); }
-		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
+		m_ShakeSetting = options.GetValue("shake").empty() ? m_Settings.Shake : std::clamp(static_cast<float>(std::atof(options.GetValue("shake").c_str())), 0.0f, 1.0f);
 		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
 		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
+		// the start menu: how the game opens for whoever plays; --play goes straight to the game, --menu shows it in a capture
+		const bool title = m_Solo.empty() && !m_Blockout && (options.HasFlag("menu") || (!IsCapture(options) && !options.HasFlag("play") && !options.HasFlag("new") && options.GetValue("save").empty() &&
+			options.GetValue("at").empty() && options.GetValue("intro").empty() && m_Views.empty()));
+		m_Title = title;   // (no arrival starts under it)
 		OpenSave(options);
+		if (title) { m_FixedCamera = false; OpenTitle(); }
+		if (const std::string tab = options.GetValue("options"); !tab.empty()) { m_Paused = true; OpenOptions(); m_Menu.Tab = ParseOptionTab(tab); }   // (a capture of them)
+		if (options.HasFlag("saves")) { m_Paused = true; OpenSaves(); }
 		// --ui-scale, --hud=mixed|hologram|flat, --no-hud-lag: the pause's choices, for this run
 		if (const std::string size = options.GetValue("ui-scale"); !size.empty()) m_Settings.UiScale = std::clamp(static_cast<float>(std::atof(size.c_str())), 0.7f, 1.4f);
 		if (const std::string hud = options.GetValue("hud"); hud == "mixed" || hud == "hologram" || hud == "flat") m_Settings.Hud = hud;
@@ -339,7 +377,7 @@ public:
 		// --state-save=<file>: the state as a saved game (the same game before two builds of the HUD)
 		if (const std::string file = options.GetValue("state-save"); !file.empty()) { SaveFile f; f.SavedAt = WallClockNow(); std::ofstream(file) << SaveToText(m_Game, f); }
 		BuildLightField(options.HasFlag("nobounce"));
-		m_Mine.LampShadows = m_LampShadows;
+		ApplyPicture();
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -394,7 +432,7 @@ public:
 					}
 				}
 				for (const std::string& id : Sfx::Ids()) m_Sfx[id] = Sfx::Make(id);
-				if (!m_SettingsPath.empty()) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);   // the remembered volume
+				ApplyVolumes();
 			}
 		}
 		if (const std::string dump = options.GetValue("sfxdump"); !dump.empty())
@@ -426,16 +464,22 @@ public:
 			});
 			m_MapArt.Reveal(m_Seen);
 		}
-		if (!options.Hidden && !m_FixedCamera && !m_Panel)
-			SetCursorCaptured(true);
+		if (!m_Arrival.Title.empty()) glfwSetWindowTitle(GetWindow()->GetNative(), m_Arrival.Title.c_str());   // (story.json has the game's name)
+		if (!options.Hidden)
+		{
+			GetWindow()->SetFullscreen(m_Settings.Fullscreen);
+			GetWindow()->SetVSync(m_Settings.VSync && !options.NoVSync);
+			if (!m_FixedCamera && !m_Panel && !m_Paused) SetCursorCaptured(true);
+		}
 	}
 
-	~IncrementalApp() override { SaveNow(); FinishSave(true); }
+	~IncrementalApp() override { SaveNow(); FinishSave(true); StoreSettings(); }
 
 	// The HUD's type at the size chosen in the pause (settings.json uiScale), sharp at any of them.
 	void BuildFonts()
 	{
 		ImGuiIO& io = ImGui::GetIO();
+		m_FontHeight = GetWindow()->GetHeight();
 		m_UiScale = std::max(1.0f, static_cast<float>(GetWindow()->GetHeight()) / 620.0f) * m_Settings.UiScale;
 		const std::string font = m_ContentDir + "/fonts/Roboto-Medium.ttf";
 		io.Fonts->Clear();
@@ -477,56 +521,33 @@ protected:
 		}
 		using GB::Key;
 		m_Time += dt;
-		const GB::IInputSource& input = GetInput();
+		const BoundInput input(GetInput(), m_Keys);   // (the keys where the player has put them; the menus read the window's own)
 
 		const bool esc = input.IsKeyDown(Key::Escape);
 		if (esc && !m_EscWasDown)
 		{
-			if (m_SavesOpen) m_SavesOpen = m_ConfirmNew = false;
+			if (!m_Menu.Waiting.empty()) m_Menu.Waiting.clear();
+			else if (m_OptionsOpen || m_SavesOpen || m_ConfirmNew) CloseSubmenu();
+			else if (m_Title) {}
 			else if (m_Panel) m_Panel = false;
 			else if (m_CraftSite >= 0) m_CraftSite = -1;
 			else if (m_Placing >= 0) m_Placing = -1;
-			else if (m_Paused = !m_Paused; m_Paused) SaveNow();   // (whoever pauses may be about to leave)
+			else if (m_Paused = !m_Paused; m_Paused) { m_Menu.Open(); SaveNow(); }   // (whoever pauses may be about to leave)
 			SetCursorCaptured(!m_Paused && !m_Panel && m_CraftSite < 0 && !m_FixedCamera);
 		}
 		m_EscWasDown = esc;
 		FinishSave(false);
-		if (m_Paused && m_SavesOpen) { UpdateSaves(input); return; }
 		if (m_Paused)
 		{
-			if (input.IsKeyDown(Key::Q) && !m_ConfirmNew) { SaveNow(); Close(); }
-			// T: the camera shake, 100 %, 50 %, off (accessibility)
-			const bool t = input.IsKeyDown(Key::T);
-			if (t && !m_TWasDown) { m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f; StoreSettings(); }
-			m_TWasDown = t;
-			UpdatePauseSave(input);
-			// U, H, L: the HUD's size, flat or in relief, and whether it lags behind the head
-			if (!m_ConfirmNew)
+			m_Menu.Keys.Read(GetInput(), dt);
+			if (Key key; !m_Menu.Waiting.empty() && m_Menu.Keys.Any(key) && m_Keys.Bind(m_Menu.Waiting, key) != KeyMap::Bound::No)
 			{
-				const bool keys[3] = { input.IsKeyDown(Key::U), input.IsKeyDown(Key::H), input.IsKeyDown(Key::L) };
-				if (keys[0] && !m_HudKeys[0])
-				{
-					const float sizes[] = { 0.8f, 0.9f, 1.0f, 1.15f, 1.3f };
-					size_t next = 0;
-					while (next < std::size(sizes) && sizes[next] <= m_Settings.UiScale + 0.01f) ++next;
-					m_Settings.UiScale = sizes[next % std::size(sizes)];
-					m_FontsStale = true;
-				}
-				if (keys[1] && !m_HudKeys[1]) m_Settings.Hud = m_Settings.Hud == "mixed" ? "hologram" : m_Settings.Hud == "hologram" ? "flat" : "mixed";
-				if (keys[2] && !m_HudKeys[2]) m_Settings.HudLag = !m_Settings.HudLag;
-				bool any = false;
-				for (int i = 0; i < 3; ++i) { any = any || (keys[i] && !m_HudKeys[i]); m_HudKeys[i] = keys[i]; }
-				if (any) StoreSettings();
+				m_Menu.Waiting.clear();
+				m_Menu.Keys.Swallow();
+				m_Settings.Keys = m_Keys.Written();
+				m_SettingsDirty = true;
+				PlaySfx("ui", 0.4f);
 			}
-			// G: the grass, medium, high, off, low (its density and how far it is drawn); remembered in settings.json
-			const bool g = input.IsKeyDown(Key::G);
-			if (g && !m_GWasDown)
-			{
-				SetGrassQuality(NextGrassQuality(m_GrassQuality));
-				m_Settings.GrassQuality = GrassQualityName(m_GrassQuality);
-				StoreSettings();
-			}
-			m_GWasDown = g;
 			return;
 		}
 		if (m_ArrivalClock >= 0.0f) { UpdateArrival(input, dt); return; }
@@ -545,8 +566,7 @@ protected:
 		if (m_CursorCaptured)
 		{
 			const auto [dx, dy] = input.GetMouseDelta();
-			m_Yaw -= static_cast<float>(dx) * m_MouseSensitivity;
-			m_Pitch = std::clamp(m_Pitch - static_cast<float>(dy) * m_MouseSensitivity, -1.45f, 1.45f);
+			TurnView(static_cast<float>(dx), static_cast<float>(dy));
 		}
 
 		// instrucciones 2026-12-18 section 1: walking 4.0, running 6.5, carrying 3.2 m/s (the load slows the run too)
@@ -644,21 +664,37 @@ protected:
 	void OnRender() override
 	{
 		const uint32_t w = GetWindow()->GetWidth(), h = GetWindow()->GetHeight();
-		m_Renderer->Resize(w, h);
+		if (h != m_FontHeight && h > 0) m_FontsStale = true;   // (another window size: the type goes with it)
+		if (m_PictureStale) ApplyPicture();
+		// the island at a share of the window (RenderScale), stretched over it; the interface always at the window's own
+		const float share = std::clamp(m_Settings.RenderScale, 0.5f, 1.0f);
+		const uint32_t rw = share > 0.995f ? w : std::max(static_cast<uint32_t>(std::lround(share * static_cast<float>(w))), 16u), rh = share > 0.995f ? h : std::max(static_cast<uint32_t>(std::lround(share * static_cast<float>(h))), 16u);
+		if (rw == w && rh == h) m_Small.reset();
+		else if (!m_Small || m_Small->GetWidth() != rw || m_Small->GetHeight() != rh)
+		{
+			GB::FramebufferSpec spec;
+			spec.Width = rw;
+			spec.Height = rh;
+			spec.Depth = false;
+			m_Small = std::make_unique<GB::Framebuffer>(spec);
+		}
+		m_Renderer->Resize(rw, rh);
+		if (m_Title) SwayTitle();
 		const GB::Camera camera = BuildCamera();
 		UpdateSceneObjects();
 		if (InMine())
 		{
 			m_Mine.Scene().Post.DeltaTime = 1.0f / 60.0f;
-			m_Renderer->Render(m_Mine.Scene(), camera);
+			m_Renderer->Render(m_Mine.Scene(), camera, m_Small.get());
+			if (m_Small) GB::Framebuffer::BlitToWindow(*m_Small, w, h);
 			DrawInterface(w, h);
 			return;
 		}
 		m_Scene.Env.Time = m_Time;   // the sea, the falls, the wind in the grass
-		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_ArrivalClock >= 0.0f ? camera.Position + 0.7f * m_Scene.Env.ShadowRadius * glm::vec3(m_ArrivalBoat[2]) : m_Player.GetPosition();
+		m_Scene.Env.ShadowCenter = m_FixedCamera ? m_ShadowCenter : m_Title ? m_TitleEye + 0.6f * m_Scene.Env.ShadowRadius * LookDirection() : m_ArrivalClock >= 0.0f ? camera.Position + 0.7f * m_Scene.Env.ShadowRadius * glm::vec3(m_ArrivalBoat[2]) : m_Player.GetPosition();
 		// the grass parts round the player's feet (Scene::GrassPush)
 		m_Scene.Pushers.clear();
-		if (!m_FixedCamera) m_Scene.Pushers.push_back({ m_Player.GetPosition().x, m_Player.GetPosition().z, 0.9f, 1.0f });
+		if (!m_FixedCamera && !m_Title) m_Scene.Pushers.push_back({ m_Player.GetPosition().x, m_Player.GetPosition().z, 0.9f, 1.0f });
 		m_Scene.GrassPush = 0.8f;
 		if (m_HasLook)
 		{
@@ -674,7 +710,8 @@ protected:
 		UpdateLightField(std::clamp(m_Time - m_FieldTime, 0.0f, 0.1f));
 		m_FieldTime = m_Time;
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
-		m_Renderer->Render(m_Scene, camera);
+		m_Renderer->Render(m_Scene, camera, m_Small.get());
+		if (m_Small) GB::Framebuffer::BlitToWindow(*m_Small, w, h);
 		DrawInterface(w, h);
 	}
 
@@ -694,7 +731,7 @@ protected:
 			if (m_ArrivalClock < 0.0f || m_Paused) DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
-			if (m_Paused && !m_SavesOpen) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
+			if (m_Paused && !m_Title && !m_SavesOpen && !m_OptionsOpen && !m_ConfirmNew) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
 			DrawStoryLine(static_cast<float>(w), static_cast<float>(h));
 			DrawGate(static_cast<float>(w), static_cast<float>(h));
@@ -708,7 +745,7 @@ private:
 	{
 		GB::ApplicationConfig config;
 		config.Launch = launch;
-		config.Title = "La isla que se hace sola";
+		config.Title = "GB Incremental";   // (story.json gives it the game's name once it is read)
 		config.Width = 1600;
 		config.Height = 900;
 		const std::vector<float> size = ParseNumbers(launch.GetValue("size"));
@@ -903,7 +940,7 @@ private:
 			for (size_t i = 0; i < m_Look.Lights.size(); ++i)
 				if (glm::length(m_Look.Lights[i].At - m_Content.Hours.Lanterns[k]) < 1.0f) m_LampHand[i] = static_cast<int>(k);
 		LightLamps(0.0f);
-		m_Scene.GrassLamps = m_LampShadows;
+		m_Scene.GrassLamps = m_Lamps;
 		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
 	}
 
@@ -2446,7 +2483,7 @@ private:
 			m_Draw = &m_Mine.Scene();
 			DrawStoryProps(m_Mine.Scene(), true);
 			AddChips();
-			if (!m_FixedCamera) AddHand();
+			if (!m_FixedCamera && !m_Title) AddHand();
 			m_Draw = &m_Scene;
 			return;
 		}
@@ -2610,7 +2647,7 @@ private:
 		}
 
 		AddChips();
-		if (!m_FixedCamera && m_ArrivalClock < 0.0f) AddHand();
+		if (!m_FixedCamera && !m_Title && m_ArrivalClock < 0.0f) AddHand();
 	}
 
 	// The goal's work as it will stand, a building of light over its stakes.
@@ -2908,8 +2945,7 @@ private:
 		{
 			const auto [dx, dy] = input.GetMouseDelta();
 			if (std::fabs(dx) + std::fabs(dy) > 2.0 && m_ArrivalClock > 0.3f) m_ArrivalLooked = true;
-			m_Yaw -= static_cast<float>(dx) * m_MouseSensitivity;
-			m_Pitch = std::clamp(m_Pitch - static_cast<float>(dy) * m_MouseSensitivity, -1.45f, 1.45f);
+			TurnView(static_cast<float>(dx), static_cast<float>(dy));
 		}
 		if (m_Audio && m_HullVoice == 0)   // the water along the hull
 		{
@@ -3049,7 +3085,7 @@ private:
 			m_Scene.Post.MinExposure = 1.0f;   // (never less than the look's own light)
 			m_Scene.Post.MaxExposure = std::max(k.EyeMost, 1.0f);
 		}
-		m_Scene.Post.SSAO = k.SSAO;
+		m_Scene.Post.SSAO = k.SSAO && m_Settings.SkyShade;
 		m_Scene.Post.SSAORadius = k.SSAORadius;
 		m_Scene.Post.Contrast = k.Contrast;
 		m_Scene.Post.Saturation = k.Saturation;
@@ -3102,7 +3138,7 @@ private:
 		m_Scene.Sun.Color = s.Colour;
 		m_Scene.Sun.Intensity = 1.0f;
 		m_Scene.Performance.ShadowTurn = 0.0015f;
-		m_Scene.Post.SunShafts = s.Night ? 0.0f : k.Shafts;
+		m_Scene.Post.SunShafts = s.Night || !m_Settings.SunShafts ? 0.0f : k.Shafts;
 		m_Scene.Post.Saturation = k.Saturation;
 		m_Scene.Post.Contrast = k.Contrast;
 		m_Scene.Post.SplitTone = k.SplitTone;
@@ -3115,6 +3151,7 @@ private:
 
 	glm::vec3 LookDirection() const
 	{
+		if (m_Title) return m_TitleWay;
 		// yaw 0 looks toward -Z (the OrbitController convention ReadCharacterInput expects)
 		return { -std::sin(m_Yaw) * std::cos(m_Pitch), std::sin(m_Pitch), -std::cos(m_Yaw) * std::cos(m_Pitch) };
 	}
@@ -3123,6 +3160,7 @@ private:
 	// the crosshair's target keep LookDirection, so the shake never moves what a strike lands on.
 	glm::vec3 ViewDirection() const
 	{
+		if (m_Title) return m_TitleWay;
 		const float k = m_ShakeSetting * m_Trauma * m_Trauma, t = m_Time;
 		const float nx = 0.5f * (std::sin(t * 41.0f) + std::sin(t * 67.0f + 1.3f)), ny = 0.5f * (std::sin(t * 37.0f + 2.1f) + std::sin(t * 59.0f + 0.4f));
 		const float pitch = m_Pitch + 0.03f * k * nx, yaw = m_Yaw + 0.022f * k * ny;
@@ -3169,7 +3207,7 @@ private:
 
 	glm::vec3 EyePosition() const
 	{
-		return m_FixedCamera ? m_FixedPos : m_ArrivalClock >= 0.0f ? m_ArrivalEye : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f), 0.0f);
+		return m_FixedCamera ? m_FixedPos : m_Title ? m_TitleEye : m_ArrivalClock >= 0.0f ? m_ArrivalEye : m_Player.GetPosition() + glm::vec3(0.0f, kEyeHeight - (m_Game.Mine.Train.Aboard ? 0.2f : 0.0f), 0.0f);
 	}
 
 	GB::Camera BuildCamera() const
@@ -3896,6 +3934,7 @@ private:
 		p.Pitch = 1.0f + jitter * u(m_Rng);
 		p.Volume = volume;
 		if (at) p.Volume *= std::clamp(1.0f - glm::length(*at - EyePosition()) / 45.0f, 0.12f, 1.0f);
+		if (std::strcmp(id, "ui") == 0) p.BusId = GB::Bus::Ui;
 		m_Audio->Mixer().Play(it->second, p, id);
 	}
 
@@ -4871,7 +4910,7 @@ private:
 		if (m_Paused || m_Panel || m_CraftSite >= 0) m_HoloTime += dt;   // (the panes unfold and shine in a pause too)
 		else m_HoloTime += std::clamp(m_Time - m_HoloSeen, 0.0f, 0.1f);
 		m_HoloSeen = m_Time;
-		m_Holo.Frame(w, h, m_FovY, m_UiScale, m_HoloTime, vp, cam.Position, m_Yaw, m_Pitch, m_FixedCamera || !m_Settings.HudLag ? 0.0f : m_ShakeSetting);
+		m_Holo.Frame(w, h, m_FovY, m_UiScale, m_HoloTime, vp, cam.Position, m_Yaw, m_Pitch, m_FixedCamera || m_Title || !m_Settings.HudLag ? 0.0f : m_ShakeSetting);
 		m_Holo.Style(m_Settings.Hud == "hologram" ? HoloUi::Look::Hologram : m_Settings.Hud == "flat" ? HoloUi::Look::Flat : HoloUi::Look::Mixed, !m_Settings.HudLag);
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 		const glm::vec2 want = ImGui::IsMousePosValid(&mouse) ? glm::clamp(glm::vec2(mouse.x / w, mouse.y / h) * 2.0f - 1.0f, glm::vec2(-1.0f), glm::vec2(1.0f)) : glm::vec2(-0.55f, 0.3f);
@@ -5051,9 +5090,6 @@ private:
 	}
 
 	// The pause's lines: Paused, its keys, and a setting a line.
-	static constexpr int kPauseLines = 7;
-	float PauseHeight() const { return static_cast<float>(kPauseLines) * (ImGui::GetTextLineHeight() + 8.0f * m_UiScale); }
-	float PauseTop(float h) const { return 0.5f * (h - PauseHeight() - 110.0f * m_UiScale); }
 
 	// A text cut in the lines that fit in `width`.
 	static std::vector<std::string> Wrapped(const std::string& text, float width, float size)
@@ -5453,29 +5489,11 @@ private:
 	{
 		ImDrawList* dl = ImGui::GetForegroundDrawList();
 		const float s = m_UiScale;
-		const ImU32 text = Holo::Text, dim = Holo::Dim;
+		const ImU32 text = Holo::Text;
 		const Game& g = m_Game;
 
 		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
-		if (m_Paused && m_SavesOpen) { ImGui::GetBackgroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150)); return; }   // (DrawSaves)
-		if (m_Paused)
-		{
-			// the island behind a veil, and no other pane
-			ImGui::GetBackgroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150));
-			m_Holo.Begin(dl, HandPane(w, h), 0, false);
-			const float top = PauseTop(h);
-			m_Holo.Glass(dl, { 0.5f * w - 0.25f * h - 60.0f * s, top - 14.0f * s }, { 0.5f * w + 0.25f * h + 60.0f * s, top + PauseHeight() + 128.0f * s });
-			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
-			const std::string lines[kPauseLines] = { m_Lang.Text("Paused"), m_Lang.Text("Esc: resume  -  Q: quit"), m_Lang.Text("T: camera shake {0}", level),
-				m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality))), m_Lang.Text("U: size of the interface {0}", std::to_string(static_cast<int>(std::lround(100.0f * m_Settings.UiScale))) + " %"),
-				m_Lang.Text("H: interface {0}", m_Lang.Text(m_Settings.Hud == "hologram" ? "all in hologram" : m_Settings.Hud == "flat" ? "all flat" : "flat, with holograms in the island")), m_Lang.Text("L: the holograms lag as you turn: {0}", m_Lang.Text(m_Settings.HudLag ? "yes" : "no")) };
-			for (int i = 0; i < kPauseLines; ++i)
-				dl->AddText({ (w - ImGui::CalcTextSize(lines[i].c_str()).x) * 0.5f, top + PauseHeight() / static_cast<float>(kPauseLines) * static_cast<float>(i) }, i < 2 ? text : dim, lines[i].c_str());
-			m_Holo.End();
-			DrawKeys(dl, w, h, m_Lang.Text(g.GardenOpen() ? "WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause" : "WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause") +
-				" - " + m_Lang.Text("F look round, twice to keep it"));
-			return;
-		}
+		if (m_Paused) return;   // (DrawMenus)
 		const GoalView goal = CurrentGoal(g);
 		DrawPurse(dl, w, s);
 		float y = DrawGoalPane(dl, goal, s);
@@ -5592,7 +5610,7 @@ private:
 
 		DrawSlots(dl, w, h);
 
-		if (g.Mine.Train.Aboard) DrawKeys(dl, w, h, m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause"));   // (nothing else tells how to get off)
+		if (g.Mine.Train.Aboard) DrawKeys(dl, w, h, m_Lang.Text("{0}/{1} drive the wagon - {2} points - {3} get off - {4} upgrades - Esc pause", KeyOf("forward"), KeyOf("back"), KeyOf("jump"), KeyOf("use"), KeyOf("upgrades")));   // (nothing else tells how to get off)
 	}
 
 	// A work built (un día de jugo): a gold banner under the goal's panel that pops in, with sparkles round it, for 2.6 s.
@@ -6310,25 +6328,14 @@ private:
 	void OpenSave(const GB::LaunchOptions& options)
 	{
 		const std::string saveArg = options.GetValue("save");
-		const bool capture = options.Hidden || !options.GetValue("state").empty() || !m_Solo.empty() || m_Blockout || m_NoHud || m_FixedCamera ||
-			std::atoi(options.GetValue("stress", "0").c_str()) > 0;
-		if (!options.GetValue("state").empty() || (capture && saveArg.empty())) return;
-		if (!capture)
-		{
-			// the remembered settings (--shake on the command line wins)
-			m_SettingsPath = DefaultSettingsPath();
-			std::vector<std::string> warnings;
-			m_Settings = LoadSettings(m_SettingsPath, &warnings);
-			for (const std::string& wmsg : warnings) GB_CLIENT_WARN("Incremental: {}", wmsg);
-			if (options.GetValue("shake").empty()) m_ShakeSetting = m_Settings.Shake;
-		}
+		if (!options.GetValue("state").empty() || (IsCapture(options) && saveArg.empty())) return;
 		m_SaveBase = saveArg.empty() ? DefaultSavePath() : saveArg;
 		m_Slot = saveArg.empty() ? m_Settings.Slot : 1;   // (--save names the file itself, and is not remembered)
 		m_SavePath = SlotPath(m_SaveBase, m_Slot);
 		m_SaveTimer = 0.0f;
 		m_SetAside = options.HasFlag("new");
-		if (m_SetAside || !LoadGame(options.GetValue("at").empty())) StartArrival();
-		if (options.HasFlag("saves")) { m_Paused = true; OpenSaves(); }   // (a capture of the list)
+		m_HasGame = !m_SetAside && LoadGame(options.GetValue("at").empty());
+		if (!m_HasGame && !m_Title) StartArrival();
 	}
 
 	// The game of m_SavePath onto a game just started. False: there is none, or it was left before the boat came in.
@@ -6406,7 +6413,7 @@ private:
 
 	void SaveNow()
 	{
-		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f) return;   // (there is no game yet while one arrives)
+		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f || m_Title) return;   // (there is no game yet while one arrives, nor is one played in the start menu)
 		FinishSave(true);   // (one at a time)
 		m_SaveTimer = 0.0f;
 		if (m_SetAside) { SetAside(m_SavePath); m_SetAside = false; }   // a new game's first save
@@ -6455,12 +6462,93 @@ private:
 
 	void StoreSettings()
 	{
+		m_SettingsDirty = false;
 		if (m_SettingsPath.empty()) return;
-		m_Settings.Shake = m_ShakeSetting;
-		if (m_Audio) m_Audio->Mixer().SetMasterVolume(m_Settings.Volume);
 		std::string error;
 		if (!SaveSettings(m_SettingsPath, m_Settings, &error)) GB_CLIENT_WARN("Incremental: the settings could not be saved: {}", error);
 	}
+
+	// A run that shows something and is not played: it neither reads nor writes what is the player's.
+	static bool IsCapture(const GB::LaunchOptions& o)
+	{
+		return o.Hidden || !o.GetValue("state").empty() || !o.GetValue("element").empty() || !o.GetValue("cam").empty() || !o.GetValue("views").empty() || o.HasFlag("blockout") || o.HasFlag("nohud") ||
+			std::atoi(o.GetValue("stress", "0").c_str()) > 0;
+	}
+
+	// settings.json, before anything is made with it. --settings=<file>: another one, also for a capture.
+	void ReadSettings(const GB::LaunchOptions& options)
+	{
+		m_SettingsPath = options.GetValue("settings", IsCapture(options) ? "" : DefaultSettingsPath());
+		if (m_SettingsPath.empty()) return;
+		std::vector<std::string> warnings;
+		m_Settings = LoadSettings(m_SettingsPath, &warnings);
+		for (const std::string& wmsg : warnings) GB_CLIENT_WARN("Incremental: {}", wmsg);
+		m_Keys.Read(m_Settings.Keys);
+		m_FovY = m_Settings.Fov;
+	}
+
+	// What the options changed, at work now; written when they close (StoreSettings).
+	void SettingsChanged(const Settings& was)
+	{
+		m_SettingsDirty = true;
+		m_ShakeSetting = m_Settings.Shake;
+		m_FovY = m_Settings.Fov;
+		m_FontsStale |= m_Settings.UiScale != was.UiScale;
+		if (m_Settings.Keys != was.Keys) m_Keys.Read(m_Settings.Keys);
+		if (m_Settings.GrassQuality != was.GrassQuality) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));
+		ApplyVolumes();
+		m_PictureStale = true;   // (as the next frame begins: not in the middle of this one)
+		if (Options().Hidden) return;
+		if (m_Settings.VSync != was.VSync) GetWindow()->SetVSync(m_Settings.VSync);
+		if (m_Settings.Fullscreen != was.Fullscreen) { GetWindow()->SetFullscreen(m_Settings.Fullscreen); GetWindow()->SetVSync(m_Settings.VSync); }
+	}
+
+	void ApplyVolumes()
+	{
+		if (!m_Audio) return;
+		GB::AudioMixer& mixer = m_Audio->Mixer();
+		mixer.SetMasterVolume(m_Settings.Volume);
+		mixer.SetBusVolume(GB::Bus::Sfx, m_Settings.Effects);
+		mixer.SetBusVolume(GB::Bus::Ambient, m_Settings.Ambience);
+		mixer.SetBusVolume(GB::Bus::Ui, m_Settings.Interface);
+	}
+
+	int SamplesWanted() const { return std::clamp(m_Settings.Samples, 1, std::max(static_cast<int>(GB::RHI::GetDevice().Limits().MaxSamples), 1)); }
+
+	// The picture's own settings. The samples and the shadow map's size are the renderer's from its birth: other ones are another renderer, and
+	// the one there is stays if it cannot be made.
+	void ApplyPicture()
+	{
+		m_PictureStale = false;
+		m_LampShadows = m_Lamps && m_Settings.LanternShadows;
+		m_Mine.LampShadows = m_LampShadows;
+		m_Mine.Scene().Post.SSAO = m_Settings.SkyShade;
+		if (m_HasLook) m_Scene.Post.SSAO = m_Look.SSAO && m_Settings.SkyShade;
+		if (m_HasLook && m_DaySkies.empty()) m_Scene.Post.SunShafts = m_Settings.SunShafts ? m_Look.SunShafts : 0.0f;
+		const int samples = SamplesWanted();
+		if (samples == m_Samples && m_Settings.ShadowSize == m_ShadowSize) return;
+		auto next = std::make_unique<GB::Renderer>(GetWindow()->GetWidth(), GetWindow()->GetHeight(), static_cast<uint32_t>(samples), static_cast<uint32_t>(m_Settings.ShadowSize));
+		if (!next->IsValid()) { GB_CLIENT_ERROR("Incremental: no renderer with {} samples and shadows of {}: the picture stays as it was", samples, m_Settings.ShadowSize); return; }
+		m_Samples = samples;
+		m_ShadowSize = m_Settings.ShadowSize;
+		m_Renderer = std::move(next);
+	}
+
+	void TurnView(float dx, float dy)
+	{
+		const float turn = kMouseTurn * m_Settings.Mouse;
+		m_Yaw -= dx * turn;
+		m_Pitch = std::clamp(m_Pitch - (m_Settings.InvertY ? -dy : dy) * turn, -1.45f, 1.45f);
+	}
+
+	// A key as the player reads it: what is printed on it in the keyboard's own layout when it is known, else its name.
+	std::string KeyLabel(GB::Key key) const
+	{
+		if (!Options().Hidden && key != GB::Key::Space && key < GB::Key::Escape)
+			if (const char* own = glfwGetKeyName(static_cast<int>(key), 0); own && *own) return GB::Editor::Lang::Cap(own);
+		return m_Lang.Key(GB::KeyName(key));
+	}
+	std::string KeyOf(const char* action) const { return KeyLabel(m_Keys.Of(std::string(action))); }
 
 	// A new game from the pause (asked again in the pause itself): the island as at the start, the player at the spawn. The one there is
 	// saved a last time and set aside (SetAside), so it can come back from the list of games.
@@ -6537,36 +6625,112 @@ private:
 		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
 	}
 
-	// ---- the list of games (P in the pause)
-	void OpenSaves()
+	// ---- the menus: the start menu, the pause, the saved games and the options
+	void ReadSaves()
 	{
+		if (m_SavePath.empty()) return;
 		FinishSave(true);
-		m_SavesOpen = true;
-		m_ConfirmNew = false;
 		for (int i = 0; i < kSaveSlots; ++i) m_SaveList[static_cast<size_t>(i)] = PeekSave(SlotPath(m_SaveBase, i + 1));
 		m_SaveBefore = PeekSave(BeforePath(m_SavePath));
-		m_SaveKeys.fill(true);   // (P is still down)
 	}
 
-	// 1-3 another game, R the one set aside, P (or Esc) back to the pause; the mouse, in DrawSaves.
-	void UpdateSaves(const GB::IInputSource& input)
+	void OpenSaves()
 	{
-		using GB::Key;
-		const std::array<bool, 5> now = { input.IsKeyDown(Key::D1), input.IsKeyDown(Key::D2), input.IsKeyDown(Key::D3), input.IsKeyDown(Key::R), input.IsKeyDown(Key::P) };
-		int pick = -1;
-		for (size_t i = 0; i < now.size(); ++i) if (now[i] && !m_SaveKeys[i]) pick = static_cast<int>(i);
-		m_SaveKeys = now;
-		if (pick >= 0) PickSave(pick);
+		if (m_SavePath.empty()) return;
+		ReadSaves();
+		m_SavesOpen = true;
+		m_OptionsOpen = m_ConfirmNew = false;
+		m_Menu.Open();
+		m_Menu.Choose(m_Slot - 1);
 	}
 
+	void OpenOptions()
+	{
+		m_OptionsOpen = true;
+		m_SavesOpen = m_ConfirmNew = false;
+		m_Menu.Open();
+	}
+
+	// Back to the menu it came from.
+	void CloseSubmenu()
+	{
+		if (m_SettingsDirty) StoreSettings();
+		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		m_Menu.Open();
+	}
+
+	// The start menu over the island of the slot's game, that lies still meanwhile (its sea and its birds do not).
+	void OpenTitle()
+	{
+		m_Title = m_Paused = true;
+		m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		ReadSaves();
+		SwayTitle();
+		m_Menu.Open();
+		SetCursorCaptured(false);
+	}
+
+	// From the pause: what is played is saved, and stays there to go on with.
+	void LeaveToTitle()
+	{
+		SaveNow();
+		m_HasGame = m_ArrivalClock < 0.0f;
+		if (m_Audio && m_HullVoice != 0) m_Audio->Mixer().Stop(m_HullVoice, 0.5f);
+		m_HullVoice = 0;
+		m_ArrivalClock = -1.0f;
+		m_SaveNotice.clear();
+		OpenTitle();
+	}
+
+	// The start menu's view (story.json, arrival.menu): somebody who looks at it breathing.
+	void SwayTitle()
+	{
+		const Arrival::View& v = m_Arrival.Menu;
+		const float yaw = glm::radians(v.Yaw + 1.6f * std::sin(0.07f * m_Time)), pitch = glm::radians(v.Pitch + 0.35f * std::sin(0.11f * m_Time));
+		m_TitleWay = { -std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch) };
+		m_TitleEye = v.Eye + glm::vec3(std::cos(yaw), 0.0f, -std::sin(yaw)) * (0.6f * std::sin(0.05f * m_Time)) + glm::vec3(0.0f, 0.08f * std::sin(0.4f * m_Time), 0.0f);
+	}
+
+	// Out of every menu and into the game.
+	void Play()
+	{
+		if (m_SettingsDirty) StoreSettings();
+		if (m_Title)
+		{
+			m_SaveNoticeAt = m_Time;   // (what was earned while away is said now)
+			m_Holo.Boot(m_HoloTime);
+		}
+		m_Title = m_Paused = m_OptionsOpen = m_SavesOpen = m_ConfirmNew = false;
+		m_EWasDown = m_LmbWasDown = true;   // (what closed the menu is not a deed of the hands)
+		SetCursorCaptured(!m_FixedCamera && !m_Panel && m_CraftSite < 0);
+	}
+
+	void Continue()
+	{
+		const bool begin = m_Title && !m_HasGame;
+		Play();
+		if (begin) StartArrival();
+	}
+
+	// "New game" in the start menu: in the first empty slot; with none, over the one played last, that is asked first and kept aside.
+	void NewFromTitle()
+	{
+		if (!m_HasGame) { Continue(); return; }
+		for (int i = 0; i < kSaveSlots; ++i)
+			if (!m_SaveList[static_cast<size_t>(i)].Exists) { PlaySlot(i + 1); Play(); return; }
+		AskNew();
+	}
+	void AskNew() { m_ConfirmNew = true; m_Menu.Open(); m_Menu.Choose(1); }
+
+	// 0-2 a game, 3 the one set aside, 4 back.
 	void PickSave(int pick)
 	{
-		if (pick == 4) { m_SavesOpen = false; m_PWasDown = true; return; }
+		if (pick == 4) { CloseSubmenu(); return; }
 		if (pick == 3 && !m_SaveBefore.Reads) return;
-		m_SavesOpen = m_Paused = false;
+		if (pick == m_Slot - 1) { Continue(); return; }
 		if (pick == 3) BringBack();
-		else if (pick + 1 != m_Slot) PlaySlot(pick + 1);
-		SetCursorCaptured(!m_FixedCamera);
+		else PlaySlot(pick + 1);
+		Play();
 	}
 
 	std::string SaveLine(const SaveInfo& i) const
@@ -6583,77 +6747,174 @@ private:
 			m_Lang.Text("saved {0} ago", ago < 172800.0 ? AwayText(ago) : m_Lang.Text("{0} days", static_cast<int>(ago / 86400.0))) });
 	}
 
+	void DrawMenus(float w, float h)
+	{
+		const float s = m_UiScale, line = ImGui::GetTextLineHeight();
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		ImDrawList* behind = ImGui::GetBackgroundDrawList();
+		const bool over = m_OptionsOpen || m_SavesOpen || m_ConfirmNew;
+		const ImU32 dark = Rgba(4, 18, 28, 190), none = Rgba(4, 18, 28, 0);
+		if (!m_Title || over) behind->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150));   // the island behind a veil
+		else behind->AddRectFilledMultiColor({ 0.0f, 0.0f }, { 0.62f * w, h }, dark, none, none, dark);
+
+		if (m_SavesOpen) { DrawSaves(w, h); return; }
+		m_Holo.Begin(dl, HandPane(w, h), 0, false);
+		m_Holo.TakeMouse();
+		if (m_OptionsOpen)
+		{
+			const Settings was = m_Settings;
+			bool back = false;
+			const bool changed = m_Menu.Options(m_Holo, dl, w, h, s, m_Settings, m_Keys, [this](const std::string& t) { return m_Lang.Plain(t); }, [this](GB::Key k) { return KeyLabel(k); }, back);
+			m_Holo.End();
+			if (changed)
+			{
+				SettingsChanged(was);
+				PlaySfx("ui", 0.3f, 0.0f);
+			}
+			if (back) CloseSubmenu();
+			return;
+		}
+		if (m_ConfirmNew)
+		{
+			const std::string ask = m_Title ? m_Lang.Text("The three games are taken. Start again in game {0}? The one there is kept in Saved games.", m_Slot) :
+				m_Lang.Text("Start a new game? The island goes back to the start and this one is kept in Saved games.");
+			const std::vector<MenuItem> items = { { "yes", m_Lang.Text("Yes, start again"), "" }, { "no", m_Lang.Text(m_Title ? "No" : "No, keep playing"), "" } };
+			const float wide = std::min(420.0f * s, w - 80.0f * s), x = 0.5f * (w - wide);
+			const float words = ImGui::CalcTextSize(ask.c_str(), nullptr, false, wide).y, tall = words + 18.0f * s + MenuView::Height(items, s), y = 0.5f * (h - tall);
+			m_Holo.Glass(dl, { x - 24.0f * s, y - 20.0f * s }, { x + wide + 24.0f * s, y + tall + 14.0f * s }, Holo::Amber);
+			m_Holo.Lift(18.0f);
+			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), { x, y }, Holo::Text, ask.c_str(), nullptr, wide);
+			const std::string id = m_Menu.Column(dl, { x, y + words + 18.0f * s }, wide, s, items);
+			m_Holo.End();
+			if (id == "yes") { Play(); NewGame(); }
+			else if (id == "no") CloseSubmenu();
+			return;
+		}
+
+		std::vector<MenuItem> items;
+		if (m_Title)
+		{
+			if (m_HasGame) items.push_back({ "continue", m_Lang.Text("Continue"), Dotted({ m_Lang.Text("Game {0}", m_Slot), SaveLine(m_SaveList[static_cast<size_t>(m_Slot - 1)]) }) });
+			items.push_back({ "new", m_Lang.Text("New game"), "" });
+			if (!m_SavePath.empty()) items.push_back({ "saves", m_Lang.Text("Saved games"), "" });
+			items.push_back({ "options", m_Lang.Text("Options"), "" });
+			items.push_back({ "quit", m_Lang.Text("Quit"), "" });
+		}
+		else
+		{
+			items.push_back({ "continue", m_Lang.Text("Go on"), "" });
+			if (!m_SavePath.empty())
+			{
+				items.push_back({ "saves", m_Lang.Text("Saved games"), "" });
+				items.push_back({ "new", m_Lang.Text("New game"), "" });
+			}
+			items.push_back({ "options", m_Lang.Text("Options"), "" });
+			items.push_back({ "title", m_Lang.Text("Start menu"), "" });
+			items.push_back({ "quit", m_Lang.Text("Save and quit"), "" });
+		}
+		const float wide = 300.0f * s, tall = MenuView::Height(items, s);
+		std::string id;
+		if (m_Title)
+		{
+			const float x = std::max(0.07f * w, 24.0f * s), size = 1.9f * (m_FontBig ? m_FontBig->FontSize : ImGui::GetFontSize());
+			ImFont* font = m_FontBig ? m_FontBig : ImGui::GetFont();
+			const std::string& name = m_Arrival.Title.empty() ? m_Lang.Text("The island") : m_Arrival.Title;
+			const float words = font->CalcTextSizeA(size, 0.5f * w, 0.5f * w, name.c_str()).y, y = std::max(0.5f * (h - tall - words - 34.0f * s), 14.0f * s);
+			dl->AddText(font, size, { x + 1.5f * s, y + 2.0f * s }, Rgba(4, 12, 20, 170), name.c_str(), nullptr, 0.5f * w);
+			dl->AddText(font, size, { x, y }, Rgba(250, 244, 230), name.c_str(), nullptr, 0.5f * w);
+			id = m_Menu.Column(dl, { x, y + words + 26.0f * s }, wide, s, items);
+		}
+		else
+		{
+			const float x = 0.5f * (w - wide), y = 0.5f * (h - tall - line - 14.0f * s);
+			m_Holo.Glass(dl, { x - 24.0f * s, y - 16.0f * s }, { x + wide + 24.0f * s, y + line + 14.0f * s + tall + 10.0f * s });
+			m_Holo.Lift(18.0f);
+			const std::string paused = m_Lang.Text("Paused");
+			dl->AddText({ 0.5f * (w - ImGui::CalcTextSize(paused.c_str()).x), y }, Holo::Text, paused.c_str());
+			id = m_Menu.Column(dl, { x, y + line + 14.0f * s }, wide, s, items);
+		}
+		m_Holo.End();
+		if (!m_Title) DrawKeys(dl, w, h, KeyLine());
+		if (!id.empty()) PlaySfx("ui", 0.4f);
+		if (id == "continue") Continue();
+		else if (id == "new") { if (m_Title) NewFromTitle(); else AskNew(); }
+		else if (id == "saves") OpenSaves();
+		else if (id == "options") OpenOptions();
+		else if (id == "title") LeaveToTitle();
+		else if (id == "quit") { SaveNow(); Close(); }
+	}
+
+	// The keys, all in a line, as they are now.
+	std::string KeyLine() const
+	{
+		const std::string f = KeyOf("forward"), l = KeyOf("left"), b = KeyOf("back"), r = KeyOf("right");
+		const bool letters = f.size() == 1 && l.size() == 1 && b.size() == 1 && r.size() == 1;
+		const std::string walk = letters ? f + l + b + r : f + "/" + l + "/" + b + "/" + r;
+		std::string line = m_Lang.Text("{0} walk - {1} run - {2} jump - click strike - 1-9/wheel tool - {3} use", walk, KeyOf("run"), KeyOf("jump"), KeyOf("use"));
+		if (m_Game.GardenOpen()) line += " - " + m_Lang.Text("{0} eat", KeyOf("eat"));
+		return line + " - " + m_Lang.Text("{0} upgrades - {1} look round, twice to keep it", KeyOf("upgrades"), KeyOf("look"));
+	}
+
 	void DrawSaves(float w, float h)
 	{
 		const float s = m_UiScale, line = ImGui::GetTextLineHeight(), wide = std::min(560.0f * s, w - 40.0f * s), tall = 2.0f * line + 22.0f * s, gap = 10.0f * s;
 		const float small = 0.9f * ImGui::GetFontSize();
-		const float full = 2.0f * line + 40.0f * s + 4.0f * (tall + gap) + line + 14.0f * s;
+		const float full = 2.0f * line + 40.0f * s + 4.0f * (tall + gap) + line + 22.0f * s;
 		const float x = 0.5f * (w - wide), top = std::max(10.0f * s, 0.5f * (h - full));
 		ImDrawList* dl = ImGui::GetForegroundDrawList();
 		m_Holo.Begin(dl, HandPane(w, h), 0, false);
 		m_Holo.TakeMouse();
 		m_Holo.Glass(dl, { x - 20.0f * s, top - 14.0f * s }, { x + wide + 20.0f * s, top + full });
 		m_Holo.Lift(18.0f);
-		const ImVec2 mouse = ImGui::GetIO().MousePos;
-		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		const ImVec2 mouse = ImGui::GetIO().MousePos, moved = ImGui::GetIO().MouseDelta;
+		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left), moves = moved.x != 0.0f || moved.y != 0.0f || click;
 		dl->AddText({ x, top }, Holo::Text, m_Lang.Text("Saved games").c_str());
-		dl->AddText(ImGui::GetFont(), small, { x, top + line + 4.0f * s }, Holo::Dim, m_Lang.Text("The game saves itself; what you play now is saved before you change").c_str());
+		dl->AddText(ImGui::GetFont(), small, { x, top + line + 4.0f * s }, Holo::Dim, m_Lang.Text(m_Title ? "The game saves itself" : "The game saves itself; what you play now is saved before you change").c_str());
 		float y = top + 2.0f * line + 20.0f * s;
-		int pick = -1;
-		const auto row = [&](int index, const std::string& name, const std::string& what, const std::string& times, bool here, bool open)
+		// the arrows go over what can be taken: the three games, the one set aside when there is one, and back
+		const std::vector<int> open = m_SaveBefore.Reads ? std::vector<int>{ 0, 1, 2, 3, 4 } : std::vector<int>{ 0, 1, 2, 4 };
+		bool taken = false;
+		int on = open[static_cast<size_t>(m_Menu.Walk(static_cast<int>(open.size()), taken))];
+		int pick = taken ? on : -1;
+		const auto point = [&](int index, ImVec2 a, ImVec2 b)
+		{
+			if (mouse.x < a.x || mouse.x > b.x || mouse.y < a.y || mouse.y > b.y) return;
+			if (moves) { on = index; m_Menu.Choose(static_cast<int>(std::find(open.begin(), open.end(), index) - open.begin())); }
+			if (click) pick = index;
+		};
+		const auto row = [&](int index, const std::string& name, const std::string& what, const std::string& times, bool here, bool can)
 		{
 			const ImVec2 a(x, y), b(x + wide, y + tall);
-			const bool hover = open && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
-			dl->AddRectFilled(a, b, hover ? Rgba(24, 92, 116, 240) : Rgba(10, 48, 66, 230), 6.0f * s);
-			dl->AddRect(a, b, here ? Holo::Amber : Rgba(120, 220, 240, hover ? 220 : 90), 6.0f * s, 0, (here ? 2.0f : 1.2f) * s);
-			dl->AddText({ a.x + 14.0f * s, a.y + 8.0f * s }, here ? Holo::Amber : open ? Holo::Text : Holo::Dim, name.c_str());
+			if (can) point(index, a, b);
+			const bool lit = can && on == index;
+			dl->AddRectFilled(a, b, lit ? Rgba(24, 92, 116, 240) : Rgba(10, 48, 66, 230), 6.0f * s);
+			dl->AddRect(a, b, lit ? Holo::Amber : Rgba(120, 220, 240, 90), 6.0f * s, 0, (lit ? 2.0f : 1.2f) * s);
+			dl->AddText({ a.x + 14.0f * s, a.y + 8.0f * s }, here ? Holo::Amber : can ? Holo::Text : Holo::Dim, name.c_str());
 			const float tw = small / ImGui::GetFontSize() * ImGui::CalcTextSize(times.c_str()).x;
 			dl->AddText(ImGui::GetFont(), small, { b.x - tw - 14.0f * s, a.y + 9.0f * s }, Holo::Dim, times.c_str());
-			dl->AddText({ a.x + 14.0f * s, a.y + 12.0f * s + line }, open || here ? Holo::Text : Holo::Dim, what.c_str());
-			if (hover && click) pick = index;
+			dl->AddText({ a.x + 14.0f * s, a.y + 12.0f * s + line }, can ? Holo::Text : Holo::Dim, what.c_str());
 			y += tall + gap;
 		};
 		for (int i = 0; i < kSaveSlots; ++i)
 		{
 			const SaveInfo& info = m_SaveList[static_cast<size_t>(i)];
-			const bool here = i + 1 == m_Slot;
-			row(i, m_Lang.Text(here ? "{0}: game {0}, the one you play" : "{0}: game {0}", i + 1), SaveLine(info), SaveTimes(info), here, true);
+			const bool here = i + 1 == m_Slot && (info.Exists || !m_Title);
+			row(i, here ? m_Lang.Text(m_Title ? "Game {0}, the last you played" : "Game {0}, the one you play", i + 1) : m_Lang.Text("Game {0}", i + 1), SaveLine(info), SaveTimes(info), here, true);
 		}
-		if (m_SaveBefore.Reads) row(3, m_Lang.Text("R: bring back the one before your last new game"), SaveLine(m_SaveBefore), SaveTimes(m_SaveBefore), false, true);
+		if (m_SaveBefore.Reads) row(3, m_Lang.Text("Bring back the one before the last new game of game {0}", m_Slot), SaveLine(m_SaveBefore), SaveTimes(m_SaveBefore), false, true);
 		else row(3, m_Lang.Text("No game set aside"), m_Lang.Text("A new game keeps the one before it here"), "", false, false);
-		const std::string back = m_Lang.Text("P or Esc: back");
-		dl->AddText({ x, y + 2.0f * s }, Holo::Dim, back.c_str());
-		if (click && mouse.x >= x && mouse.x <= x + ImGui::CalcTextSize(back.c_str()).x && mouse.y >= y && mouse.y <= y + line + 6.0f * s) pick = 4;
+		const std::string back = m_Lang.Text("Back");
+		const ImVec2 ba(x, y), bb(x + ImGui::CalcTextSize(back.c_str()).x + 28.0f * s, y + line + 10.0f * s);
+		point(4, ba, bb);
+		dl->AddRectFilled(ba, bb, on == 4 ? Rgba(24, 92, 116, 240) : Rgba(10, 48, 66, 230), 6.0f * s);
+		dl->AddRect(ba, bb, on == 4 ? Holo::Amber : Rgba(120, 220, 240, 90), 6.0f * s, 0, (on == 4 ? 2.0f : 1.2f) * s);
+		dl->AddText({ x + 14.0f * s, y + 5.0f * s }, Holo::Text, back.c_str());
 		m_Holo.End();
 		if (pick >= 0) PickSave(pick);
 	}
 
-	// The pause's keys for the game: N asks for a new game (Y, S or Enter confirms it, N or Esc not), V the volume.
-	void UpdatePauseSave(const GB::IInputSource& input)
-	{
-		using GB::Key;
-		const bool n = input.IsKeyDown(Key::N), y = input.IsKeyDown(Key::Y) || input.IsKeyDown(Key::S) || input.IsKeyDown(Key::Enter), v = input.IsKeyDown(Key::V);
-		if (m_ConfirmNew)
-		{
-			if (y && !m_YWasDown) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
-			else if (n && !m_NWasDown) m_ConfirmNew = false;
-		}
-		else if (n && !m_NWasDown) m_ConfirmNew = true;
-		if (v && !m_VWasDown && !m_ConfirmNew)
-		{
-			m_Settings.Volume = m_Settings.Volume > 0.875f ? 0.75f : m_Settings.Volume > 0.625f ? 0.5f : m_Settings.Volume > 0.375f ? 0.25f : m_Settings.Volume > 0.125f ? 0.0f : 1.0f;
-			StoreSettings();
-		}
-		const bool p = input.IsKeyDown(Key::P);
-		if (p && !m_PWasDown && !m_ConfirmNew && !m_SavePath.empty()) OpenSaves();
-		m_PWasDown = p;
-		m_NWasDown = n;
-		m_YWasDown = y;
-		m_VWasDown = v;
-	}
-
 	// The save's HUD: a quiet "Saved" by the bottom right for a moment after each save; a notice (what was earned while away, a damaged
-	// save, a new game) under the top for 8 s; in the pause, the new game's button and its confirmation (ImGui, never a system dialog).
+	// save, a new game) under the top for 8 s; and, paused or in the start menu, the menus.
 	void DrawSaveUi(float w, float h)
 	{
 		const float s = m_UiScale;
@@ -6680,48 +6941,7 @@ private:
 				m_Holo.End();
 			}
 		}
-		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = m_SavesOpen = false; return; }
-		if (m_SavesOpen) { DrawSaves(w, h); return; }
-		const std::string volume = m_Lang.Text("V: volume {0}", std::to_string(static_cast<int>(std::lround(m_Settings.Volume * 100.0f))) + " %");
-		// drawn on the foreground list after the pause's veil (DrawHud), so it is not dimmed; the clicks by hand, as the upgrades panel does
-		m_Holo.Begin(dl, HandPane(w, h), 0, false);
-		m_Holo.TakeMouse();
-		m_Holo.Lift(18.0f);
-		const ImVec2 mouse = ImGui::GetIO().MousePos;
-		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-		const auto button = [&](const std::string& label, float cx, float y)
-		{
-			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
-			const ImVec2 a(cx - sz.x * 0.5f - 14.0f * s, y), b(cx + sz.x * 0.5f + 14.0f * s, y + sz.y + 14.0f * s);
-			const bool hover = mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
-			dl->AddRectFilled(a, b, hover ? Rgba(24, 92, 116, 240) : Rgba(10, 48, 66, 230), 6.0f * s);
-			dl->AddRect(a, b, Rgba(255, 190, 92, hover ? 220 : 140), 6.0f * s, 0, 1.5f * s);
-			dl->AddText({ cx - sz.x * 0.5f, y + 7.0f * s }, Holo::Text, label.c_str());
-			return hover && click;
-		};
-		float y = PauseTop(h) + PauseHeight();   // under the pause's lines
-		const ImVec2 vs = ImGui::CalcTextSize(volume.c_str());
-		dl->AddText({ (w - vs.x) * 0.5f, y }, Holo::Dim, volume.c_str());
-		y += vs.y + 14.0f * s;
-		if (!m_ConfirmNew)
-		{
-			const std::string games = m_Lang.Text("P: saved games"), fresh = m_Lang.Text("N: new game");
-			const float half = 0.5f * std::max(ImGui::CalcTextSize(games.c_str()).x, ImGui::CalcTextSize(fresh.c_str()).x) + 24.0f * s;
-			if (button(games, w * 0.5f - half, y)) OpenSaves();
-			else if (button(fresh, w * 0.5f + half, y)) m_ConfirmNew = true;
-		}
-		else
-		{
-			const std::string ask = m_Lang.Text("Start a new game? The island goes back to the start and this one is kept in Saved games.");
-			const ImVec2 as = ImGui::CalcTextSize(ask.c_str());
-			dl->AddText({ (w - as.x) * 0.5f, y }, Holo::Amber, ask.c_str());
-			y += as.y + 12.0f * s;
-			const std::string yes = m_Lang.Text("Y: yes, start again"), no = m_Lang.Text("N: no, keep playing");
-			const float half = 0.5f * std::max(ImGui::CalcTextSize(yes.c_str()).x, ImGui::CalcTextSize(no.c_str()).x) + 30.0f * s;
-			if (button(yes, w * 0.5f - half, y)) { m_ConfirmNew = false; m_Paused = false; NewGame(); SetCursorCaptured(!m_FixedCamera); }
-			else if (button(no, w * 0.5f + half, y)) m_ConfirmNew = false;
-		}
-		m_Holo.End();
+		if (m_Paused) DrawMenus(w, h);
 	}
 
 	void DrawSleep(float w, float h)
@@ -6771,7 +6991,7 @@ private:
 
 	bool InMine() const
 	{
-		const glm::vec3 p = m_FixedCamera ? m_FixedPos : m_Player.GetPosition();
+		const glm::vec3 p = m_FixedCamera ? m_FixedPos : m_Title ? m_TitleEye : m_Player.GetPosition();
 		return m_Solo.empty() && m_MineShape.Contains({ p.x, p.z });
 	}
 
@@ -7092,7 +7312,7 @@ private:
 			name = m_Lang.Text("Wagon") + "  -  " + std::to_string(g.TrainLoad()) + "/" + std::to_string(g.TrainCapacity());
 			health = static_cast<float>(g.TrainLoad()) / static_cast<float>(g.TrainCapacity());
 			action = g.OreCarried() > 0 ? (g.TrainLoad() < g.TrainCapacity() ? m_Lang.Text("[E] load your ore") : m_Lang.Text("Full: take it to the entrance"))
-				: m_Lang.Text("[E] get in: W and S drive it");
+				: m_Lang.Text("[E] get in: {0} and {1} drive it", KeyOf("forward"), KeyOf("back"));
 		}
 		else if (t.What == Target::Kind::Heap)
 		{
@@ -7554,13 +7774,12 @@ private:
 	float m_NoticeAt = -100.0f, m_HudTick = 0.0f;
 	float m_PurseLeft = 1e9f, m_ColumnFoot = 0.0f;   // pixels: the left edge of the purse's pane, the foot of the goal's column
 	bool m_OnlyBuyable = false, m_FontsStale = false;
-	bool m_HudKeys[3] = {};
 	glm::vec3 m_FocusFrom{ 0.0f };
 	bool m_FWasDown = false;
 	Content m_Content;
 	std::string m_ContentDir;              // where the content was read (the pause menu saves the controller line there)
 	std::string m_ClimbSaved;              // the pause menu's last save: "Saved" or what went wrong
-	GB::Editor::Lang m_Lang;
+	GameLang m_Lang;
 	std::unique_ptr<GB::Renderer> m_Renderer;
 	GB::Scene m_Scene;
 	IslandGround m_Ground;
@@ -7569,7 +7788,6 @@ private:
 	std::unique_ptr<GB::GrassField> m_Grass;
 	std::unique_ptr<GB::GrassGpu> m_GrassGpu;       // after m_Grass: destroyed before it
 	GrassQuality m_GrassQuality = GrassQuality::Medium;
-	bool m_GWasDown = false;
 	std::unique_ptr<GB::WaterSurface> m_Sea, m_Horizon, m_Stream;
 	std::unique_ptr<GB::WaterfallMist> m_FallMist;
 	GB::VisualLibrary m_Visuals;
@@ -7692,10 +7910,9 @@ private:
 	std::future<std::string> m_Saving;    // the save being written: "" done, or why not
 	bool m_SetAside = false;              // the next save is a new game's: the one there is set aside first
 	std::map<std::string, std::string> m_SaveUnknown;   // a newer build's blocks, written back
-	bool m_SavesOpen = false, m_PWasDown = false, m_SaveNoticeWrong = false;   // the list of games, over the pause
+	bool m_SavesOpen = false, m_SaveNoticeWrong = false;   // the list of games, over the pause
 	std::array<SaveInfo, kSaveSlots> m_SaveList;
 	SaveInfo m_SaveBefore;                // the one set aside
-	std::array<bool, 5> m_SaveKeys{};
 	std::string m_SettingsPath;           // "" the settings are not remembered (the captures)
 	Settings m_Settings;
 	IncomeMeter m_Income;                 // the automatons' income while playing (the progress while away)
@@ -7703,8 +7920,17 @@ private:
 	float m_SavedAt = -100.0f;            // m_Time of the last save (the HUD's "Saved")
 	std::string m_SaveNotice;             // the notice under the top: while away, a damaged save, a new game
 	float m_SaveNoticeAt = -1.0f;
-	bool m_ConfirmNew = false, m_NWasDown = false, m_YWasDown = false, m_VWasDown = false;
-	bool m_TWasDown = false;
+	bool m_ConfirmNew = false;   // a new game was asked for over this one
+	// the menus (MenuView.h) and the options (Options.h)
+	MenuView m_Menu;
+	KeyMap m_Keys;
+	bool m_Title = false, m_HasGame = false, m_OptionsOpen = false;   // the start menu (it is a pause too); whether the slot has a game under way
+	bool m_SettingsDirty = false, m_PictureStale = false, m_Lamps = true;
+	glm::vec3 m_TitleEye{ 0.0f, 3.0f, 0.0f }, m_TitleWay{ 0.0f, 0.0f, -1.0f };
+	int m_Samples = 4, m_ShadowSize = 4096;      // the renderer's
+	uint32_t m_FontHeight = 0;                   // the window's when the type was made
+	std::unique_ptr<GB::Framebuffer> m_Small;    // the island at a share of the window (null: at its own size)
+	static constexpr float kMouseTurn = 0.0025f; // radians a pixel
 	std::string m_Script;                 // --state=jugo_*: a strike, a sale or a work built at m_ScriptAt (the captures)
 	float m_ScriptAt = 1e9f;
 	int m_ScriptNode = -1, m_ScriptSerial = 0;
@@ -7716,7 +7942,7 @@ private:
 	int m_Placing = -1;     // the placed goal being put down (the workbench)
 	glm::vec2 m_PlaceAt{ 0.0f };
 	bool m_PlaceOk = false;
-	float m_Yaw = 0.0f, m_Pitch = 0.0f, m_FovY = 60.0f, m_MouseSensitivity = 0.0025f;
+	float m_Yaw = 0.0f, m_Pitch = 0.0f, m_FovY = 60.0f;
 	bool m_FixedCamera = false;
 	uint32_t m_ViewRedrawn = 0;
 	uint64_t m_ViewShadowTriangles = 0;
