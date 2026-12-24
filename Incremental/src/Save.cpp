@@ -3,10 +3,17 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <thread>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 // The saved game (Save.h). Every block reads its keys one by one with Get: a key missing or of the wrong type keeps the new game's value.
 namespace GB::Incremental
@@ -874,6 +881,11 @@ namespace GB::Incremental
 		root["version"] = kSaveVersion;
 		root["game"] = "incremental";
 		root["savedAt"] = file.SavedAt;
+		for (const auto& [key, block] : file.Unknown)
+		{
+			try { root[key] = json::parse(block); }
+			catch (const json::exception&) {}
+		}
 		for (const Block& b : Blocks())
 		{
 			json block = json::object();
@@ -929,9 +941,45 @@ namespace GB::Incremental
 			}
 		}
 		for (const auto& [key, v] : root.items())
-			if (!known.count(key)) r.Warnings.push_back("save: unknown block '" + key + "': ignored");
+			if (!known.count(key))
+			{
+				r.File.Unknown[key] = v.dump();
+				r.Warnings.push_back("save: unknown block '" + key + "': kept as it is");
+			}
 		Reconcile(g, r.Warnings);
 		return r;
+	}
+
+	namespace
+	{
+		// The text on the disk itself, not only in the system's cache, before the caller renames it over the old file.
+		bool WriteThrough(const fs::path& path, const std::string& text)
+		{
+			std::FILE* f = nullptr;
+#ifdef _WIN32
+			if (_wfopen_s(&f, path.c_str(), L"wb") != 0) f = nullptr;
+#else
+			f = std::fopen(path.c_str(), "wb");
+#endif
+			if (!f) return false;
+			bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size() && std::fflush(f) == 0;
+#ifdef _WIN32
+			ok = ok && _commit(_fileno(f)) == 0;
+#else
+			ok = ok && fsync(fileno(f)) == 0;
+#endif
+			return std::fclose(f) == 0 && ok;
+		}
+
+		bool ReadText(const std::string& path, std::string& text)
+		{
+			std::ifstream in(path, std::ios::binary);
+			if (!in) return false;
+			std::stringstream ss;
+			ss << in.rdbuf();
+			text = ss.str();
+			return true;
+		}
 	}
 
 	bool WriteFileAtomic(const std::string& path, const std::string& text, std::string* error)
@@ -940,47 +988,136 @@ namespace GB::Incremental
 		const fs::path p(path);
 		if (p.has_parent_path()) fs::create_directories(p.parent_path(), ec);
 		const fs::path tmp = p.string() + ".tmp";
+		if (!WriteThrough(tmp, text))
 		{
-			std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-			if (!out) { if (error) *error = "cannot write " + tmp.string(); return false; }
-			out.write(text.data(), static_cast<std::streamsize>(text.size()));
-			out.flush();
-			if (!out) { if (error) *error = "cannot write " + tmp.string(); return false; }
-		}
-		fs::rename(tmp, p, ec);
-		if (ec)
-		{
-			if (error) *error = "cannot rename " + tmp.string() + ": " + ec.message();
+			if (error) *error = "cannot write " + tmp.string();
 			fs::remove(tmp, ec);
 			return false;
 		}
-		return true;
+		// (on Windows an antivirus may hold the old file a moment: a few tries)
+		for (int t = 0; t < 4; ++t)
+		{
+			fs::rename(tmp, p, ec);
+			if (!ec) return true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(40));
+		}
+		if (error) *error = "cannot rename " + tmp.string() + ": " + ec.message();
+		fs::remove(tmp, ec);
+		return false;
+	}
+
+	std::string CopyPath(const std::string& path, int copy) { return path + ".bak" + std::to_string(copy); }
+	std::string BeforePath(const std::string& path) { return path + ".before"; }
+
+	std::string SlotPath(const std::string& path, int slot)
+	{
+		if (slot <= 1) return path;
+		const fs::path p(path);
+		return (p.parent_path() / (p.stem().string() + std::to_string(slot) + p.extension().string())).string();
+	}
+
+	bool WriteSave(const std::string& path, const std::string& text, std::string* error)
+	{
+		// the copies: copied, not moved, so <path> is there at every moment. One that cannot be made does not stop the save.
+		std::error_code ec;
+		if (fs::exists(path, ec))
+		{
+			const std::string one = CopyPath(path, 1), two = CopyPath(path, 2);
+			const auto made = fs::last_write_time(two, ec);
+			const bool due = ec || std::chrono::duration<double>(fs::file_time_type::clock::now() - made).count() >= kCopySeconds;
+			if (due && fs::exists(one, ec))
+			{
+				for (int i = kSaveCopies; i > 2; --i) fs::rename(CopyPath(path, i - 1), CopyPath(path, i), ec);
+				fs::rename(one, two, ec);
+			}
+			fs::copy_file(path, one, fs::copy_options::overwrite_existing, ec);
+		}
+		return WriteFileAtomic(path, text, error);
 	}
 
 	bool SaveToFile(const std::string& path, const Game& g, const SaveFile& file, std::string* error)
 	{
-		return WriteFileAtomic(path, SaveToText(g, file), error);
+		return WriteSave(path, SaveToText(g, file), error);
 	}
 
 	LoadResult LoadFromFile(const std::string& path, Game& g)
 	{
 		LoadResult r;
-		std::ifstream in(path, std::ios::binary);
-		if (!in) return r;   // Missing
-		std::stringstream ss;
-		ss << in.rdbuf();
-		in.close();
-		r = LoadFromText(g, ss.str());
-		if (r.What == LoadResult::Status::Corrupt)
+		std::string text;
+		if (!ReadText(path, text)) return r;   // Missing
+		r = LoadFromText(g, text);
+		if (r.What != LoadResult::Status::Corrupt) return r;
+		// kept aside for a look, and the newest copy that reads takes its place (a load that failed left the game as it was)
+		std::error_code ec;
+		const std::string bad = path + ".bad";
+		fs::remove(bad, ec);
+		fs::rename(path, bad, ec);
+		const std::string why = r.Error + (ec ? " (could not move it to " + bad + ": " + ec.message() + ")" : " (moved to " + bad + ")");
+		for (int i = 1; i <= kSaveCopies; ++i)
 		{
-			// kept aside for a look, and the game starts new (Start again: a load that failed half-way leaves nothing behind)
-			std::error_code ec;
-			const std::string bad = path + ".bad";
-			fs::remove(bad, ec);
-			fs::rename(path, bad, ec);
-			r.Error += ec ? " (could not move it to " + bad + ": " + ec.message() + ")" : " (moved to " + bad + ")";
+			if (!ReadText(CopyPath(path, i), text)) continue;
+			LoadResult c = LoadFromText(g, text);
+			if (c.What != LoadResult::Status::Loaded) continue;
+			c.Copy = CopyPath(path, i);
+			c.Error = why;
+			return c;
 		}
+		r.Error = why;
 		return r;
+	}
+
+	SaveInfo PeekSave(const std::string& path)
+	{
+		SaveInfo info;
+		std::string text;
+		if (!ReadText(path, text)) return info;
+		info.Exists = true;
+		const json root = json::parse(text, nullptr, false);
+		if (!root.is_object()) return info;
+		info.Reads = true;
+		std::vector<std::string> sink;
+		Ctx c;
+		c.Warnings = &sink;
+		const auto block = [&](const char* name) { const auto it = root.find(name); return it != root.end() && it->is_object() ? *it : json::object(); };
+		Get(root, "savedAt", info.SavedAt, c);
+		Get(block("day"), "day", info.Day, c);
+		Get(block("stats"), "clock", info.Played, c);
+		std::map<std::string, long long> stock;
+		if (Get(block("economy"), "stock", stock, c)) info.Coins = stock["coin"];
+		const json sites = block("sites");
+		if (const auto list = sites.find("list"); list != sites.end() && list->is_array())
+			for (const json& site : *list)
+			{
+				bool built = false;
+				if (Get(site, "built", built, c) && built) ++info.Works;
+			}
+		return info;
+	}
+
+	void SetAside(const std::string& path)
+	{
+		std::error_code ec;
+		const SaveInfo info = PeekSave(path);
+		if (!info.Exists) return;
+		const std::string before = BeforePath(path);
+		if (info.Played >= kWorthSeconds || !fs::exists(before, ec)) fs::rename(path, before, ec);
+		else fs::remove(path, ec);
+		if (ec) return;   // (still there: its copies are still its own)
+		for (int i = 1; i <= kSaveCopies; ++i) fs::remove(CopyPath(path, i), ec);
+	}
+
+	bool SwapBefore(const std::string& path)
+	{
+		std::error_code ec;
+		const std::string before = BeforePath(path), hold = path + ".swap";
+		if (!PeekSave(before).Reads) return false;
+		const bool had = fs::exists(path, ec);
+		if (had) { fs::rename(path, hold, ec); if (ec) return false; }
+		fs::rename(before, path, ec);
+		if (ec) { std::error_code back; if (had) fs::rename(hold, path, back); return false; }
+		if (had) fs::rename(hold, before, ec);
+		for (int i = 1; i <= kSaveCopies; ++i) fs::remove(CopyPath(path, i), ec);
+		return true;
 	}
 
 	namespace
@@ -1073,11 +1210,13 @@ namespace GB::Incremental
 		Get(root, "hud", s.Hud, c);
 		if (s.Hud != "hologram" && s.Hud != "flat") s.Hud = "mixed";
 		Get(root, "hudLag", s.HudLag, c);
+		Get(root, "slot", s.Slot, c);
+		s.Slot = std::clamp(s.Slot, 1, kSaveSlots);
 		s.UiScale = std::isfinite(s.UiScale) ? std::clamp(s.UiScale, 0.7f, 1.4f) : 1.0f;
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
 		for (const auto& [key, v] : root.items())
-			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller" && key != "uiScale" && key != "hud" && key != "hudLag") s.Unknown[key] = v.dump();
+			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller" && key != "uiScale" && key != "hud" && key != "hudLag" && key != "slot") s.Unknown[key] = v.dump();
 		return s;
 	}
 
@@ -1097,6 +1236,7 @@ namespace GB::Incremental
 		root["uiScale"] = s.UiScale;
 		root["hud"] = s.Hud;
 		root["hudLag"] = s.HudLag;
+		root["slot"] = s.Slot;
 		return WriteFileAtomic(path, root.dump(1, '\t'), error);
 	}
 }

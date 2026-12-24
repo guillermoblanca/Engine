@@ -142,12 +142,19 @@ cada extremo del tren cuelga un farol que alumbra por donde va (`wagon.lamp` en 
 
 - Al arrancar se continúa la partida de `%APPDATA%\GB\incremental\save.json` (en Linux, `$XDG_DATA_HOME` o `~/.local/share/GB/incremental`; si no
   hay ninguna de esas carpetas, la carpeta desde la que se lanza). Se guarda cada `autosaveSeconds` de economy.json (30 s), al construir una obra,
-  al dormir y al salir (Q o cerrar la ventana). El HUD dice «Guardado» abajo a la derecha un momento.
+  al dormir, al abrir la pausa y al salir (Q o cerrar la ventana). Escribe otro hilo, así que el fotograma no espera al disco. El HUD dice «Guardado» abajo a la
+  derecha un momento, o avisa en rojo si no se pudo (disco lleno).
 - El fichero es JSON con `version` y un bloque por sistema (`economy`, `tools`, `tree`, `house`, `garden`, `sites`, `hitos`, `nodes`, `posts`, `ground`, `bots`,
-  `chargers`, `autos`, `day`, `stats`, `player`, `offline`). Se escribe en `save.json.tmp` y se renombra encima. Un bloque que falta, una clave
+  `chargers`, `autos`, `day`, `stats`, `player`, `offline`). Se escribe en `save.json.tmp`, se fuerza al disco (`fsync`) y se renombra encima: un corte de luz deja la partida anterior o la nueva, nunca un fichero vacío. Un bloque que falta, una clave
   desconocida o de otro tipo toman el valor de una partida nueva; un id que el contenido ya no tiene (un nodo del árbol como `cap_sawyer`, una
-  herramienta, una meta, un hito, un poste, un oficio) se salta y sale en el log. Un fichero que no se lee se aparta a `save.json.bad` y se
-  empieza de cero, con un aviso en el HUD.
+  herramienta, una meta, un hito, un poste, un oficio) se salta y sale en el log. Un bloque entero que esta versión no conoce
+  (de una más nueva) se conserva y vuelve a escribirse.
+- **Copias**: junto a la partida van `save.json.bak1` (el guardado anterior) y `.bak2` y `.bak3` (separadas 20 min o más). Un fichero que no se lee se aparta a
+  `save.json.bad` y se sigue desde la copia más nueva que se lea, con un aviso en el HUD; solo si no hay ninguna se empieza de cero.
+- **Tres partidas** (P en la pausa, «Partidas guardadas»): `save.json`, `save2.json` y `save3.json`, con su día, obras, monedas y tiempo de juego
+  (`PeekSave`). Cambiar guarda antes la que se juega; una vacía es una partida nueva; se recuerda la última (`slot` de settings.json).
+- **Una partida nueva no borra la anterior**: queda en `save.json.before` y la tecla R de esa lista la trae de vuelta (la que se jugaba pasa a su sitio). Una de menos
+  de 5 minutos no echa a la que ya estaba apartada. Capturas de la lista: `--saves --save=<f>`.
 - Un sistema nuevo añade su bloque en `Save.cpp`: una función `Write<Nombre>` y otra `Read<Nombre>` (lee clave a clave con `Get`) y una línea en
   la tabla `Blocks()`. La versión solo sube si un bloque que ya existe cambia de significado.
 - Progreso sin jugar (economy.json `offline`: `maxHours` 8, `rate` 0,6): los autómatas siguen ganando al 60 % de lo que ganaban mientras
@@ -176,8 +183,8 @@ Opciones:
 | `--state=mine\|mine_chamber\|mine_deck\|mine_ride\|mine_auto\|mine_panel\|mine_gate` | La mina: la galería, la cámara, la pasarela, montado en la vagoneta, con los mineros y el tren solos, la pestaña «Mina» y la boca desde la isla. Dentro, `--cam=1000+x,altura,-y,giro,cabeceo` (x, y de `mine.json`) |
 | `--state=jugo_hit\|jugo_crit\|jugo_fortune\|jugo_fall\|jugo_rock\|jugo_sell\|jugo_built\|jugo_stress\|jugo_idle` | «Un día de jugo»: a los 0,5 s, un golpe con el hacha a un pino (normal o crítico), un pino talado visto de lado (cámara fija, cae hacia la derecha), la roca de la caja rota, una venta de 3 troncos, la casa F1 construida (cámara fija); `jugo_stress` da un golpe cada 0,1 s (la mitad críticos) para medir las partículas y `jugo_idle` es el mismo sitio sin golpes. Con `--step=60` y `--frames=N` se elige el instante; con `--record=DIR --fps=30`, la secuencia |
 | `--shake=0..1` | Escala del temblor de la cámara (1 por defecto; si no se da, la de settings.json) |
-| `--new` | Partida nueva: no lee la guardada, y el siguiente guardado la sustituye |
-| `--save=fichero.json` | Otro fichero de partida. Las capturas (`--hidden`, `--state`, `--element`, `--cam`, `--blockout`, `--nohud`, `--stress`) no leen ni escriben la partida ni los ajustes del jugador si no se da `--save`; con `--state`, nunca |
+| `--new` | Partida nueva: no lee la guardada, y el primer guardado la aparta en `save.json.before` |
+| `--save=fichero.json` | Otro fichero de partida (la ranura 1; las otras, a su lado; no se recuerda la última). Las capturas (`--hidden`, `--state`, `--element`, `--cam`, `--blockout`, `--nohud`, `--stress`) no leen ni escriben la partida ni los ajustes del jugador si no se da `--save`; con `--state`, nunca |
 | `--grass=off\|low\|medium\|high` | Calidad de la hierba 3D (media por defecto): 16, 34 o 50 briznas por m² como mucho, dibujadas hasta 22, 32 o 42 m |
 | `--sfxdump=DIR` | Escribe cada efecto de sonido en DIR como wav y saca su duración, pico y RMS |
 | `--mute` | Sin sonido |

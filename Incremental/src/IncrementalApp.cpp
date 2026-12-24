@@ -65,6 +65,7 @@
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -429,7 +430,7 @@ public:
 			SetCursorCaptured(true);
 	}
 
-	~IncrementalApp() override { SaveNow(); }
+	~IncrementalApp() override { SaveNow(); FinishSave(true); }
 
 	// The HUD's type at the size chosen in the pause (settings.json uiScale), sharp at any of them.
 	void BuildFonts()
@@ -481,13 +482,16 @@ protected:
 		const bool esc = input.IsKeyDown(Key::Escape);
 		if (esc && !m_EscWasDown)
 		{
-			if (m_Panel) m_Panel = false;
+			if (m_SavesOpen) m_SavesOpen = m_ConfirmNew = false;
+			else if (m_Panel) m_Panel = false;
 			else if (m_CraftSite >= 0) m_CraftSite = -1;
 			else if (m_Placing >= 0) m_Placing = -1;
-			else m_Paused = !m_Paused;
+			else if (m_Paused = !m_Paused; m_Paused) SaveNow();   // (whoever pauses may be about to leave)
 			SetCursorCaptured(!m_Paused && !m_Panel && m_CraftSite < 0 && !m_FixedCamera);
 		}
 		m_EscWasDown = esc;
+		FinishSave(false);
+		if (m_Paused && m_SavesOpen) { UpdateSaves(input); return; }
 		if (m_Paused)
 		{
 			if (input.IsKeyDown(Key::Q) && !m_ConfirmNew) { SaveNow(); Close(); }
@@ -690,7 +694,7 @@ protected:
 			if (m_ArrivalClock < 0.0f || m_Paused) DrawHud(static_cast<float>(w), static_cast<float>(h));
 			if (m_Panel) DrawPerkPanel(static_cast<float>(w), static_cast<float>(h));
 			if (m_CraftSite >= 0) DrawCraftMenu(static_cast<float>(w), static_cast<float>(h));
-			if (m_Paused) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
+			if (m_Paused && !m_SavesOpen) DrawClimbTuning(static_cast<float>(w), static_cast<float>(h));
 			DrawSleep(static_cast<float>(w), static_cast<float>(h));
 			DrawStoryLine(static_cast<float>(w), static_cast<float>(h));
 			DrawGate(static_cast<float>(w), static_cast<float>(h));
@@ -5453,6 +5457,7 @@ private:
 		const Game& g = m_Game;
 
 		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
+		if (m_Paused && m_SavesOpen) { ImGui::GetBackgroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150)); return; }   // (DrawSaves)
 		if (m_Paused)
 		{
 			// the island behind a veil, and no other pane
@@ -6317,46 +6322,55 @@ private:
 			for (const std::string& wmsg : warnings) GB_CLIENT_WARN("Incremental: {}", wmsg);
 			if (options.GetValue("shake").empty()) m_ShakeSetting = m_Settings.Shake;
 		}
-		const std::string path = saveArg.empty() ? DefaultSavePath() : saveArg;
-		if (!options.HasFlag("new"))
-		{
-			LoadResult r = LoadFromFile(path, m_Game);
-			if (r.What == LoadResult::Status::Corrupt)
-			{
-				GB_CLIENT_ERROR("Incremental: the saved game {} {}: a new game", path, r.Error);
-				m_SaveNotice = m_Lang.Text("The saved game was damaged: a copy is kept as save.json.bad, and a new game starts");
-				m_SaveNoticeAt = 0.0f;
-			}
-			else if (r.What == LoadResult::Status::Loaded)
-			{
-				for (const std::string& wmsg : r.Warnings) GB_CLIENT_WARN("Incremental: save: {}", wmsg);
-				const AwaySummary away = ApplyAway(m_Game, r.File, WallClockNow());   // (the marks move up by what was earned away)
-				m_Income = r.File.Income;
-				if (!r.File.Map.empty() && !m_Seen.Read(r.File.Map)) GB_CLIENT_WARN("Incremental: save: the map does not read, it is drawn again walking");
-				GB_CLIENT_INFO("Incremental: game {} continued (day {}, {} coins); away {:.0f} s, {:.0f} s counted: +{} coins", path, m_Game.Day,
-					m_Game.Count("coin"), away.AwaySeconds, away.CountedSeconds, away.Coins);
-				if (away.Coins > 0)
-				{
-					m_SaveNotice = m_Lang.Text("While you were away ({0}): +{1} coins from your automatons", AwayText(away.AwaySeconds), Big(static_cast<double>(away.Coins)));
-					m_SaveNoticeAt = 0.0f;
-				}
-				if (r.File.Player.Valid && options.GetValue("at").empty())
-				{
-					m_Yaw = r.File.Player.Yaw;
-					m_Pitch = std::clamp(r.File.Player.Pitch, -1.45f, 1.45f);
-					UpdateObstacles();
-					const glm::vec3 at = r.File.Player.Position;
-					if (m_MineShape.Contains({ at.x, at.z }) && m_Game.MineOpen()) PlaceInMine({ at.x, at.z }, at.y);
-					else if (!m_MineShape.Contains({ at.x, at.z })) m_Player.SetPosition(m_World, at.x, at.z, m_Yaw);
-				}
-				else UpdateObstacles();
-			}
-			// (a new game, or one left before the boat came in)
-			if (r.What != LoadResult::Status::Loaded || (m_Game.Clock < 1.0 && !m_Game.Told.count(m_Arrival.Beat))) StartArrival();
-		}
-		else StartArrival();
-		m_SavePath = path;
+		m_SaveBase = saveArg.empty() ? DefaultSavePath() : saveArg;
+		m_Slot = saveArg.empty() ? m_Settings.Slot : 1;   // (--save names the file itself, and is not remembered)
+		m_SavePath = SlotPath(m_SaveBase, m_Slot);
 		m_SaveTimer = 0.0f;
+		m_SetAside = options.HasFlag("new");
+		if (m_SetAside || !LoadGame(options.GetValue("at").empty())) StartArrival();
+		if (options.HasFlag("saves")) { m_Paused = true; OpenSaves(); }   // (a capture of the list)
+	}
+
+	// The game of m_SavePath onto a game just started. False: there is none, or it was left before the boat came in.
+	bool LoadGame(bool place)
+	{
+		LoadResult r = LoadFromFile(m_SavePath, m_Game);
+		if (r.What == LoadResult::Status::Corrupt)
+		{
+			GB_CLIENT_ERROR("Incremental: the saved game {} {}: a new game", m_SavePath, r.Error);
+			Notice(m_Lang.Text("The saved game was damaged: a copy is kept as save.json.bad, and a new game starts"), true);
+		}
+		if (r.What != LoadResult::Status::Loaded) return false;
+		for (const std::string& wmsg : r.Warnings) GB_CLIENT_WARN("Incremental: save: {}", wmsg);
+		if (!r.Copy.empty()) GB_CLIENT_ERROR("Incremental: the saved game {} {}: continued from {}", m_SavePath, r.Error, r.Copy);
+		const double now = WallClockNow();
+		const AwaySummary away = ApplyAway(m_Game, r.File, now);   // (the marks move up by what was earned away)
+		m_Income = r.File.Income;
+		m_SaveUnknown = r.File.Unknown;
+		if (!r.File.Map.empty() && !m_Seen.Read(r.File.Map)) GB_CLIENT_WARN("Incremental: save: the map does not read, it is drawn again walking");
+		GB_CLIENT_INFO("Incremental: game {} continued (day {}, {} coins); away {:.0f} s, {:.0f} s counted: +{} coins", m_SavePath, m_Game.Day,
+			m_Game.Count("coin"), away.AwaySeconds, away.CountedSeconds, away.Coins);
+		if (!r.Copy.empty()) Notice(m_Lang.Text("The saved game was damaged: you go on from its copy of {0} ago", AwayText(std::max(now - r.File.SavedAt, 0.0))), true);
+		else if (away.Coins > 0)
+			Notice(m_Lang.Text("While you were away ({0}): +{1} coins from your automatons", AwayText(away.AwaySeconds), Big(static_cast<double>(away.Coins))));
+		UpdateObstacles();
+		if (r.File.Player.Valid && place)
+		{
+			m_Yaw = r.File.Player.Yaw;
+			m_Pitch = std::clamp(r.File.Player.Pitch, -1.45f, 1.45f);
+			const glm::vec3 at = r.File.Player.Position;
+			if (m_MineShape.Contains({ at.x, at.z }) && m_Game.MineOpen()) PlaceInMine({ at.x, at.z }, at.y);
+			else if (!m_MineShape.Contains({ at.x, at.z })) m_Player.SetPosition(m_World, at.x, at.z, m_Yaw);
+		}
+		return m_Game.Clock >= 1.0 || m_Game.Told.count(m_Arrival.Beat) > 0;
+	}
+
+	// A line under the top for 8 s; red for what went wrong.
+	void Notice(const std::string& text, bool wrong = false)
+	{
+		m_SaveNotice = text;
+		m_SaveNoticeWrong = wrong;
+		m_SaveNoticeAt = m_Time;
 	}
 
 	std::string AwayText(double seconds) const
@@ -6393,16 +6407,32 @@ private:
 	void SaveNow()
 	{
 		if (m_SavePath.empty() || m_Game.Nodes.empty() || m_ArrivalClock >= 0.0f) return;   // (there is no game yet while one arrives)
+		FinishSave(true);   // (one at a time)
 		m_SaveTimer = 0.0f;
+		if (m_SetAside) { SetAside(m_SavePath); m_SetAside = false; }   // a new game's first save
 		m_Income.Mark(m_Game.Clock, m_Game.BotEarned);
 		SaveFile f;
 		f.SavedAt = WallClockNow();
 		f.Player = { true, m_Player.GetPosition(), m_Yaw, m_Pitch };
 		f.Income = m_Income;
 		if (m_Seen.Count() > 0) f.Map = m_Seen.Text();
-		std::string error;
-		if (SaveToFile(m_SavePath, m_Game, f, &error)) m_SavedAt = m_Time;
-		else GB_CLIENT_WARN("Incremental: the game could not be saved: {}", error);
+		f.Unknown = m_SaveUnknown;
+		// written by another thread: forcing it to the disk takes a while, and the frame does not wait for it
+		m_Saving = std::async(std::launch::async, [path = m_SavePath, text = SaveToText(m_Game, f)]
+		{
+			std::string error;
+			return WriteSave(path, text, &error) ? std::string() : error.empty() ? std::string("unknown") : error;
+		});
+	}
+
+	// How the save under way went, if it is done (or `wait` for it): "Saved", or a notice that it could not be.
+	void FinishSave(bool wait)
+	{
+		if (!m_Saving.valid() || (!wait && m_Saving.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
+		const std::string error = m_Saving.get();
+		if (error.empty()) { m_SavedAt = m_Time; return; }
+		GB_CLIENT_ERROR("Incremental: the game could not be saved: {}", error);
+		Notice(m_Lang.Text("The game could not be saved: is the disk full? It is tried again in a moment"), true);
 	}
 
 	// The climbing the player tuned in the pause (settings.json "controller"), over hands.json's, in the sliders' ranges.
@@ -6432,9 +6462,56 @@ private:
 		if (!SaveSettings(m_SettingsPath, m_Settings, &error)) GB_CLIENT_WARN("Incremental: the settings could not be saved: {}", error);
 	}
 
-	// A new game from the pause (asked again in the pause itself): the island as at the start, the player at the spawn, saved at once.
+	// A new game from the pause (asked again in the pause itself): the island as at the start, the player at the spawn. The one there is
+	// saved a last time and set aside (SetAside), so it can come back from the list of games.
 	void NewGame()
 	{
+		SaveNow();
+		m_SetAside = true;
+		ClearGame();
+		ResetTracking();
+		SaveNow();
+		StartArrival();
+		if (m_ArrivalClock < 0.0f) Notice(m_Lang.Text("A new game: the island is as it was at the start"));
+	}
+
+	// Another of the games: the one being played is saved first. An empty slot is a new game.
+	void PlaySlot(int slot)
+	{
+		SaveNow();
+		FinishSave(true);
+		m_Slot = std::clamp(slot, 1, kSaveSlots);
+		m_SavePath = SlotPath(m_SaveBase, m_Slot);
+		if (m_SaveBase == DefaultSavePath()) { m_Settings.Slot = m_Slot; StoreSettings(); }
+		OpenGame();
+	}
+
+	// The game set aside by the last new one, back; the one being played is set aside in its place.
+	void BringBack()
+	{
+		SaveNow();
+		FinishSave(true);
+		if (SwapBefore(m_SavePath)) OpenGame();
+	}
+
+	void OpenGame()
+	{
+		m_SetAside = false;
+		ClearGame();
+		const bool loaded = LoadGame(true);
+		ResetTracking();
+		if (!loaded) StartArrival();
+		m_SaveTimer = 0.0f;
+	}
+
+	// The island as at the start and nothing of the game before it: neither in the hands, nor in the air, nor on the screen.
+	void ClearGame()
+	{
+		if (m_Audio && m_HullVoice != 0) m_Audio->Mixer().Stop(m_HullVoice, 0.5f);
+		m_HullVoice = 0;
+		m_ArrivalClock = -1.0f;
+		m_SaveNotice.clear();
+		m_SaveUnknown.clear();
 		m_Game.Start(m_Content, m_Placements);
 		m_Income = {};
 		m_Seen.Clear();
@@ -6458,12 +6535,97 @@ private:
 		const glm::vec2 w = PlanToWorld({ is.SpawnX, is.SpawnY });
 		UpdateObstacles();
 		m_Player.SetPosition(m_World, w.x, w.y, m_Yaw);
-		ResetTracking();
-		SaveNow();
-		StartArrival();
-		if (m_ArrivalClock >= 0.0f) return;
-		m_SaveNotice = m_Lang.Text("A new game: the island is as it was at the start");
-		m_SaveNoticeAt = m_Time;
+	}
+
+	// ---- the list of games (P in the pause)
+	void OpenSaves()
+	{
+		FinishSave(true);
+		m_SavesOpen = true;
+		m_ConfirmNew = false;
+		for (int i = 0; i < kSaveSlots; ++i) m_SaveList[static_cast<size_t>(i)] = PeekSave(SlotPath(m_SaveBase, i + 1));
+		m_SaveBefore = PeekSave(BeforePath(m_SavePath));
+		m_SaveKeys.fill(true);   // (P is still down)
+	}
+
+	// 1-3 another game, R the one set aside, P (or Esc) back to the pause; the mouse, in DrawSaves.
+	void UpdateSaves(const GB::IInputSource& input)
+	{
+		using GB::Key;
+		const std::array<bool, 5> now = { input.IsKeyDown(Key::D1), input.IsKeyDown(Key::D2), input.IsKeyDown(Key::D3), input.IsKeyDown(Key::R), input.IsKeyDown(Key::P) };
+		int pick = -1;
+		for (size_t i = 0; i < now.size(); ++i) if (now[i] && !m_SaveKeys[i]) pick = static_cast<int>(i);
+		m_SaveKeys = now;
+		if (pick >= 0) PickSave(pick);
+	}
+
+	void PickSave(int pick)
+	{
+		if (pick == 4) { m_SavesOpen = false; m_PWasDown = true; return; }
+		if (pick == 3 && !m_SaveBefore.Reads) return;
+		m_SavesOpen = m_Paused = false;
+		if (pick == 3) BringBack();
+		else if (pick + 1 != m_Slot) PlaySlot(pick + 1);
+		SetCursorCaptured(!m_FixedCamera);
+	}
+
+	std::string SaveLine(const SaveInfo& i) const
+	{
+		if (!i.Exists) return m_Lang.Text("empty: a new game");
+		if (!i.Reads) return m_Lang.Text("damaged: its last copy is used");
+		return Dotted({ m_Lang.Text("Day {0}", i.Day), i.Works == 1 ? m_Lang.Text("one work built") : m_Lang.Text("{0} works built", i.Works), Big(static_cast<double>(i.Coins)) + " " + ResourceName("coin", 2) });
+	}
+	std::string SaveTimes(const SaveInfo& i) const
+	{
+		if (!i.Reads) return "";
+		const double ago = std::max(WallClockNow() - i.SavedAt, 0.0);
+		return Dotted({ m_Lang.Text("{0} played", AwayText(i.Played)), ago < 90.0 ? m_Lang.Text("saved just now") :
+			m_Lang.Text("saved {0} ago", ago < 172800.0 ? AwayText(ago) : m_Lang.Text("{0} days", static_cast<int>(ago / 86400.0))) });
+	}
+
+	void DrawSaves(float w, float h)
+	{
+		const float s = m_UiScale, line = ImGui::GetTextLineHeight(), wide = std::min(560.0f * s, w - 40.0f * s), tall = 2.0f * line + 22.0f * s, gap = 10.0f * s;
+		const float small = 0.9f * ImGui::GetFontSize();
+		const float full = 2.0f * line + 40.0f * s + 4.0f * (tall + gap) + line + 14.0f * s;
+		const float x = 0.5f * (w - wide), top = std::max(10.0f * s, 0.5f * (h - full));
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		m_Holo.Begin(dl, HandPane(w, h), 0, false);
+		m_Holo.TakeMouse();
+		m_Holo.Glass(dl, { x - 20.0f * s, top - 14.0f * s }, { x + wide + 20.0f * s, top + full });
+		m_Holo.Lift(18.0f);
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		dl->AddText({ x, top }, Holo::Text, m_Lang.Text("Saved games").c_str());
+		dl->AddText(ImGui::GetFont(), small, { x, top + line + 4.0f * s }, Holo::Dim, m_Lang.Text("The game saves itself; what you play now is saved before you change").c_str());
+		float y = top + 2.0f * line + 20.0f * s;
+		int pick = -1;
+		const auto row = [&](int index, const std::string& name, const std::string& what, const std::string& times, bool here, bool open)
+		{
+			const ImVec2 a(x, y), b(x + wide, y + tall);
+			const bool hover = open && mouse.x >= a.x && mouse.x <= b.x && mouse.y >= a.y && mouse.y <= b.y;
+			dl->AddRectFilled(a, b, hover ? Rgba(24, 92, 116, 240) : Rgba(10, 48, 66, 230), 6.0f * s);
+			dl->AddRect(a, b, here ? Holo::Amber : Rgba(120, 220, 240, hover ? 220 : 90), 6.0f * s, 0, (here ? 2.0f : 1.2f) * s);
+			dl->AddText({ a.x + 14.0f * s, a.y + 8.0f * s }, here ? Holo::Amber : open ? Holo::Text : Holo::Dim, name.c_str());
+			const float tw = small / ImGui::GetFontSize() * ImGui::CalcTextSize(times.c_str()).x;
+			dl->AddText(ImGui::GetFont(), small, { b.x - tw - 14.0f * s, a.y + 9.0f * s }, Holo::Dim, times.c_str());
+			dl->AddText({ a.x + 14.0f * s, a.y + 12.0f * s + line }, open || here ? Holo::Text : Holo::Dim, what.c_str());
+			if (hover && click) pick = index;
+			y += tall + gap;
+		};
+		for (int i = 0; i < kSaveSlots; ++i)
+		{
+			const SaveInfo& info = m_SaveList[static_cast<size_t>(i)];
+			const bool here = i + 1 == m_Slot;
+			row(i, m_Lang.Text(here ? "{0}: game {0}, the one you play" : "{0}: game {0}", i + 1), SaveLine(info), SaveTimes(info), here, true);
+		}
+		if (m_SaveBefore.Reads) row(3, m_Lang.Text("R: bring back the one before your last new game"), SaveLine(m_SaveBefore), SaveTimes(m_SaveBefore), false, true);
+		else row(3, m_Lang.Text("No game set aside"), m_Lang.Text("A new game keeps the one before it here"), "", false, false);
+		const std::string back = m_Lang.Text("P or Esc: back");
+		dl->AddText({ x, y + 2.0f * s }, Holo::Dim, back.c_str());
+		if (click && mouse.x >= x && mouse.x <= x + ImGui::CalcTextSize(back.c_str()).x && mouse.y >= y && mouse.y <= y + line + 6.0f * s) pick = 4;
+		m_Holo.End();
+		if (pick >= 0) PickSave(pick);
 	}
 
 	// The pause's keys for the game: N asks for a new game (Y, S or Enter confirms it, N or Esc not), V the volume.
@@ -6482,6 +6644,9 @@ private:
 			m_Settings.Volume = m_Settings.Volume > 0.875f ? 0.75f : m_Settings.Volume > 0.625f ? 0.5f : m_Settings.Volume > 0.375f ? 0.25f : m_Settings.Volume > 0.125f ? 0.0f : 1.0f;
 			StoreSettings();
 		}
+		const bool p = input.IsKeyDown(Key::P);
+		if (p && !m_PWasDown && !m_ConfirmNew && !m_SavePath.empty()) OpenSaves();
+		m_PWasDown = p;
 		m_NWasDown = n;
 		m_YWasDown = y;
 		m_VWasDown = v;
@@ -6510,12 +6675,13 @@ private:
 				const ImVec2 sz = ImGui::CalcTextSize(m_SaveNotice.c_str());
 				const ImVec2 p0((w - sz.x) * 0.5f - 18.0f * s, h * 0.2f), p1((w + sz.x) * 0.5f + 18.0f * s, h * 0.2f + sz.y + 20.0f * s);
 				m_Holo.Begin(dl, MiddlePane(w, p0.y), 0);
-				m_Holo.Glass(dl, p0, p1, Holo::Amber, alpha);
+				m_Holo.Glass(dl, p0, p1, m_SaveNoticeWrong ? Holo::Red : Holo::Amber, alpha);
 				dl->AddText({ (w - sz.x) * 0.5f, p0.y + 10.0f * s }, Rgba(228, 248, 252, static_cast<int>(240.0f * alpha)), m_SaveNotice.c_str());
 				m_Holo.End();
 			}
 		}
-		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = false; return; }
+		if (!m_Paused || m_SavePath.empty()) { m_ConfirmNew = m_SavesOpen = false; return; }
+		if (m_SavesOpen) { DrawSaves(w, h); return; }
 		const std::string volume = m_Lang.Text("V: volume {0}", std::to_string(static_cast<int>(std::lround(m_Settings.Volume * 100.0f))) + " %");
 		// drawn on the foreground list after the pause's veil (DrawHud), so it is not dimmed; the clicks by hand, as the upgrades panel does
 		m_Holo.Begin(dl, HandPane(w, h), 0, false);
@@ -6539,11 +6705,14 @@ private:
 		y += vs.y + 14.0f * s;
 		if (!m_ConfirmNew)
 		{
-			if (button(m_Lang.Text("N: new game"), w * 0.5f, y)) m_ConfirmNew = true;
+			const std::string games = m_Lang.Text("P: saved games"), fresh = m_Lang.Text("N: new game");
+			const float half = 0.5f * std::max(ImGui::CalcTextSize(games.c_str()).x, ImGui::CalcTextSize(fresh.c_str()).x) + 24.0f * s;
+			if (button(games, w * 0.5f - half, y)) OpenSaves();
+			else if (button(fresh, w * 0.5f + half, y)) m_ConfirmNew = true;
 		}
 		else
 		{
-			const std::string ask = m_Lang.Text("Start a new game? The island goes back to the start and this game is lost.");
+			const std::string ask = m_Lang.Text("Start a new game? The island goes back to the start and this one is kept in Saved games.");
 			const ImVec2 as = ImGui::CalcTextSize(ask.c_str());
 			dl->AddText({ (w - as.x) * 0.5f, y }, Holo::Amber, ask.c_str());
 			y += as.y + 12.0f * s;
@@ -7517,7 +7686,16 @@ private:
 	float m_Trauma = 0.0f;                // the camera shake's energy, 0..1 (squared on the view)
 	float m_ShakeSetting = 1.0f;          // the pause menu's camera shake: 1, 0.5 or 0 (--shake=)
 	// the saved game (Save.h)
-	std::string m_SavePath;               // "" the game is not saved (the captures)
+	std::string m_SavePath;               // the game played's; "" it is not saved (the captures)
+	std::string m_SaveBase;               // the first slot's
+	int m_Slot = 1;
+	std::future<std::string> m_Saving;    // the save being written: "" done, or why not
+	bool m_SetAside = false;              // the next save is a new game's: the one there is set aside first
+	std::map<std::string, std::string> m_SaveUnknown;   // a newer build's blocks, written back
+	bool m_SavesOpen = false, m_PWasDown = false, m_SaveNoticeWrong = false;   // the list of games, over the pause
+	std::array<SaveInfo, kSaveSlots> m_SaveList;
+	SaveInfo m_SaveBefore;                // the one set aside
+	std::array<bool, 5> m_SaveKeys{};
 	std::string m_SettingsPath;           // "" the settings are not remembered (the captures)
 	Settings m_Settings;
 	IncomeMeter m_Income;                 // the automatons' income while playing (the progress while away)

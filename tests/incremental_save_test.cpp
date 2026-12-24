@@ -12,6 +12,7 @@
 #include "Save.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -329,6 +330,73 @@ int GBTest_incremental_save(int argc, char** argv)
 		Expect(LoadFromFile((tmp / "none.json").string(), m).What == LoadResult::Status::Missing && m.Count("coin") == 0, "no file: a new game");
 	}
 
+	// 2b. the copies: a cut save goes on from the one before; the older copies are 20 minutes apart; a new game keeps the old one aside
+	{
+		const std::string path = (tmp / "copies" / "save.json").string();
+		const auto write = [&](int coins, double played)
+		{
+			Game g = saved;
+			g.Stock["coin"] = coins;
+			g.Clock = static_cast<float>(played);
+			return SaveToFile(path, g, file);
+		};
+		const auto coins = [](const std::string& p) { return PeekSave(p).Coins; };
+		const auto cut = [&](const std::string& p) { const std::string t = ReadAll(p); std::ofstream(p, std::ios::binary) << t.substr(0, t.size() / 2); };
+		const auto load = [&](LoadResult& r) { Game g; g.Start(content, content.Layout); r = LoadFromFile(path, g); return g.Count("coin"); };
+		LoadResult r;
+		Expect(write(100, 1000) && !fs::exists(CopyPath(path, 1)), "the first save has no copy");
+		Expect(write(200, 1030) && coins(path) == 200 && coins(CopyPath(path, 1)) == 100, "the save before is the first copy");
+		Expect(write(300, 1060) && coins(CopyPath(path, 1)) == 200 && coins(CopyPath(path, 2)) == 100, "and goes down to the second");
+		Expect(write(400, 1090) && coins(CopyPath(path, 1)) == 300 && coins(CopyPath(path, 2)) == 100, "which stays 20 minutes");
+		fs::last_write_time(CopyPath(path, 2), fs::file_time_type::clock::now() - std::chrono::minutes(21));
+		Expect(write(500, 1120) && coins(CopyPath(path, 1)) == 400 && coins(CopyPath(path, 2)) == 300 && coins(CopyPath(path, 3)) == 100, "and then goes down to the third");
+		const SaveInfo info = PeekSave(path);
+		int built = 0;
+		for (const SiteInstance& site : saved.Sites) built += site.Built;
+		Expect(info.Exists && info.Reads && info.Coins == 500 && info.Day == saved.Day && info.Works == built && built > 0 && info.Played == 1120.0 && info.SavedAt == file.SavedAt,
+			"the list's line: day, works, coins, time");
+		cut(path);
+		Expect(PeekSave(path).Exists && !PeekSave(path).Reads, "a cut file: there, and does not read");
+		Expect(load(r) == 400 && r.What == LoadResult::Status::Loaded && r.Copy == CopyPath(path, 1) && !r.Error.empty(), "a cut save: the copy before it");
+		Expect(fs::exists(path + ".bad"), "the cut one kept as .bad");
+		Expect(write(450, 1150), "it goes on");
+		cut(path);
+		cut(CopyPath(path, 1));
+		Expect(load(r) == 300 && r.Copy == CopyPath(path, 2), "the first copy cut too: the second");
+		// a file of zeros, what a power cut may leave
+		Expect(write(450, 1150), "it goes on");
+		std::ofstream(path, std::ios::binary) << std::string(5000, '\0');
+		Expect(load(r) >= 300 && !r.Copy.empty(), "a file of zeros: a copy");
+
+		Expect(write(600, 1200), "it goes on");
+		SetAside(path);
+		Expect(!fs::exists(path) && coins(BeforePath(path)) == 600 && !fs::exists(CopyPath(path, 1)) && !fs::exists(CopyPath(path, 2)), "a new game: the old one aside, without copies");
+		Expect(load(r) == 0 && r.What == LoadResult::Status::Missing, "and the game is new");
+		Expect(write(7, 20), "the new one saved");
+		SetAside(path);
+		Expect(!fs::exists(path) && coins(BeforePath(path)) == 600, "one hardly played does not push it out");
+		Expect(write(8, 900) && SwapBefore(path) && coins(path) == 600 && coins(BeforePath(path)) == 8, "brought back, the other in its place");
+		Expect(SwapBefore(path) && coins(path) == 8 && coins(BeforePath(path)) == 600, "and back again");
+		SetAside(path);
+		Expect(coins(BeforePath(path)) == 8, "one played pushes it out");
+		Expect(SwapBefore(path) && coins(path) == 8 && !fs::exists(BeforePath(path)) && !SwapBefore(path), "with nothing there it only comes back; none aside: no");
+		Expect(SlotPath(path, 1) == path && fs::path(SlotPath(path, 3)).filename() == "save3.json" && fs::path(SlotPath(path, 3)).parent_path() == fs::path(path).parent_path(), "the slots beside it");
+		// a folder where the file should be: it cannot be written, and says so
+		fs::create_directories(tmp / "taken" / "save.json" / "x");
+		std::string err;
+		Expect(!SaveToFile((tmp / "taken" / "save.json").string(), saved, file, &err) && !err.empty() && !fs::exists(tmp / "taken" / "save.json.tmp"), "a save that fails says why (" + err + ")");
+	}
+
+	// 2c. another game started or loaded over one that was played (the list of games) keeps nothing of it
+	{
+		Game fresh, over = saved;
+		fresh.Start(content, content.Layout);
+		over.Start(content, content.Layout);
+		Expect(Diff(over, fresh).empty() && SaveToText(over, {}) == SaveToText(fresh, {}), "started over a played game: a new one (" + Join(Diff(over, fresh)) + ")");
+		LoadFromText(over, text);
+		Expect(Diff(over, saved).empty(), "and another loaded onto it: that one");
+	}
+
 	// 3. an unknown block and key, a missing block, a value of the wrong type
 	{
 		nlohmann::json j = nlohmann::json::parse(text);
@@ -344,6 +412,11 @@ int GBTest_incremental_save(int argc, char** argv)
 		Expect(r.What == LoadResult::Status::Loaded, "with an unknown block, a missing one and a bad value it still loads");
 		Expect(HasWarning(r, "unknown block 'vineyard'") && HasWarning(r, "ground: missing") && HasWarning(r, "'felled' has the wrong type"),
 			"the warnings name them (" + Join(r.Warnings) + ")");
+		{
+			// a block of a later build comes back as it was in the next save
+			const nlohmann::json again = nlohmann::json::parse(SaveToText(c, r.File));
+			Expect(again.contains("vineyard") && again["vineyard"] == j["vineyard"], "the unknown block is kept in the next save");
+		}
 		Expect(c.Rolling.empty() && c.Floating.empty() && c.Sliding.empty(), "the missing block: a new game's (nothing on the chutes)");
 		Expect(c.Felled == fresh.Felled, "the bad value: a new game's");
 		Expect(c.Stock == saved.Stock && c.Bots.size() == saved.Bots.size() && c.PerkLevel == saved.PerkLevel, "the rest as saved");
@@ -493,11 +566,12 @@ int GBTest_incremental_save(int argc, char** argv)
 		s.UiScale = 1.15f;
 		s.Hud = "flat";
 		s.HudLag = false;
+		s.Slot = 2;
 		s.Unknown["futureToggle"] = "true";
 		std::string err;
 		Expect(SaveSettings(path.string(), s, &err), "the settings written (" + err + ")");
 		const Settings r = LoadSettings(path.string());
-		Expect(r.Shake == 0.5f && r.Volume == 0.25f && r.GrassQuality == "high" && r.Controller == s.Controller && r.UiScale == 1.15f && r.Hud == "flat" && !r.HudLag && r.Unknown.size() == 1 && r.Unknown.count("futureToggle"),
+		Expect(r.Shake == 0.5f && r.Volume == 0.25f && r.GrassQuality == "high" && r.Controller == s.Controller && r.UiScale == 1.15f && r.Hud == "flat" && !r.HudLag && r.Slot == 2 && r.Unknown.size() == 1 && r.Unknown.count("futureToggle"),
 			"the settings read back, the unknown key kept");
 		{
 			std::ofstream out(path, std::ios::binary);
