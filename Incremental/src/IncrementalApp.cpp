@@ -144,7 +144,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -313,12 +313,12 @@ public:
 		m_Fx.AddToScene(m_Scene);
 		if (!m_Content.Mine.Empty() && m_Solo.empty()) { m_MineShape.Build(m_Content.Mine); m_Fx.AddToScene(m_Mine.Scene()); }
 		m_ShakeSetting = std::clamp(static_cast<float>(std::atof(options.GetValue("shake", "1").c_str())), 0.0f, 1.0f);
+		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
+		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		OpenSave(options);
 		// --hour=<0..24>: the light stands still at that hour. A capture without it has the afternoon of the look's picture, wherever its state is.
-		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
-		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
 		m_DaySpeed = std::clamp(static_cast<float>(std::atof(options.GetValue("day-speed", "1").c_str())), 0.0f, 600.0f);
 		if (const std::string age = options.GetValue("focus"); !age.empty()) { LookRound(); m_FocusAt -= static_cast<float>(std::atof(age.c_str())); }   // (captures of F: so many seconds after)
 		if (const std::string at = options.GetValue("intro"); !at.empty()) { StartArrival(); if (m_ArrivalClock >= 0.0f) { m_ArrivalClock = std::max(static_cast<float>(std::atof(at.c_str())), 0.0f); m_FixedCamera = false; SteerArrival(); } }
@@ -509,6 +509,7 @@ protected:
 		m_Game.Tick(dt);
 		if (m_DaySpeed != 1.0f) m_Game.DayTime = std::fmod(m_Game.DayTime + (m_DaySpeed - 1.0f) * dt, m_Content.Hand.Day.Length());
 		UpdateStory(dt);
+		AnnounceOrder();
 		UpdateLookAt();
 		if (!m_Script.empty() && m_Time >= m_ScriptAt) RunScript();
 		const bool e = input.IsKeyDown(Key::E);
@@ -749,7 +750,9 @@ private:
 		{
 			const LookLight& l = m_Look.Lights[i];
 			const glm::vec3 at(l.At.x, l.Height + (l.OnGround ? GroundAt(l.At) : 0.0f), l.At.y);
-			bool on = l.Always || (l.Hours != glm::vec2(0.0f) ? HoursShare(hour, l.Hours) > 0.0f : m_Look.Day.Lit(hour, l.Turn, l.Early));
+			const int hand = m_FixedHour < 0.0f && i < m_LampHand.size() ? m_LampHand[i] : -1;   // (a view at a fixed hour has them all lit)
+			// lit by hand: they burn until dawn, when they go out one after another as the others do
+			bool on = hand >= 0 ? m_Game.Hours.Lit[static_cast<size_t>(hand)] && (hour > 12.0f || m_Look.Day.Lit(hour, l.Turn)) : l.Always || (l.Hours != glm::vec2(0.0f) ? HoursShare(hour, l.Hours) > 0.0f : m_Look.Day.Lit(hour, l.Turn, l.Early));
 			if (l.Shy > 0.0f && glm::length(eye - at) < l.Shy) on = false;
 			if (!l.Needs.empty() && !m_Game.Built(l.Needs)) on = false;
 			float& burn = m_LampBurn[i];
@@ -830,6 +833,10 @@ private:
 		for (Lantern& lantern : m_Lanterns)   // the light that is its own
 			for (size_t i = 0; i < m_Look.Lights.size(); ++i)
 				if (glm::length(m_Look.Lights[i].At - lantern.Piece.At) < 1.0f) lantern.Light = static_cast<int>(i);
+		m_LampHand.assign(m_Look.Lights.size(), -1);
+		for (size_t k = 0; k < m_Content.Hours.Lanterns.size(); ++k)
+			for (size_t i = 0; i < m_Look.Lights.size(); ++i)
+				if (glm::length(m_Look.Lights[i].At - m_Content.Hours.Lanterns[k]) < 1.0f) m_LampHand[i] = static_cast<int>(k);
 		LightLamps(0.0f);
 		m_Scene.GrassLamps = m_LampShadows;
 		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
@@ -1380,6 +1387,56 @@ private:
 			for (int i = 0; i < 300; ++i) g.Tick(0.1f);   // half a minute: they are out at work
 			for (const Bot& b : g.Bots) std::printf("mill: %s at plan %.1f %.1f\n", b.Kind.c_str(), b.At.x, -b.At.y);
 			g.CoinsEarned = 300;
+		}
+		else if (state == "lanterns" || state == "order" || state == "lamplighter")
+		{
+			// the hours (hours.json): lanterns, an evening with five of them lit; lamplighter, its automaton at work on the others; order, the
+			// boat's slate in the morning with part of it brought
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house2") break;
+			}
+			g.Owned.insert("axe");
+			g.ToolId = "axe";
+			g.NightBase = 6000.0;
+			g.Stock["coin"] = 9000;
+			if (state == "lamplighter") g.BuyBot("lamplighter");
+			m_FixedHour = -1.0f;   // the game's own hour lights it
+			g.DayTime = m_Content.Hand.Day.Seconds(state == "order" ? 8.0f : 19.6f);
+			g.Tick(0.1f);
+			if (state == "lanterns")
+				for (int i = 0; i < 6; ++i) if (i != 1) g.LightLantern(i);
+			if (state == "lamplighter")
+			{
+				for (int i = 0; i < 1500 && g.LanternsLit() < 3; ++i) g.Tick(0.1f);
+				for (int i = 0; i < 600; ++i)   // until it stands at the next one
+				{
+					g.Tick(0.1f);
+					if (g.Bots.back().Task == BotTask::Work) { g.Bots.back().Timer = -60.0f; break; }   // (and stays there to be looked at)
+				}
+			}
+			if (state == "order")
+			{
+				g.Stock["plank"] = g.Stock["log"] = g.Stock["stone"] = 4;
+				g.GiveOrder();
+				g.CarriedPlanks = 0;
+				g.Stock["plank"] = g.Stock["log"] = g.Stock["stone"] = 1;
+			}
+			for (const Bot& b : g.Bots) std::printf("%s: %s at plan %.1f %.1f, task %d, lantern %d, %d of %d lit\n", state.c_str(), b.Kind.c_str(), b.At.x, -b.At.y, static_cast<int>(b.Task), b.Target, g.LanternsLit(), g.LanternsOpen());
+			if (!m_FixedCamera && !m_Content.Hours.Lanterns.empty())
+			{
+				// before the slate; before the next lantern to light; or beside the lamplighter
+				const glm::vec2 at = state == "order" ? m_Content.Hours.Board : state == "lamplighter" ? g.Bots.back().At : m_Content.Hours.Lanterns[1];
+				const glm::vec2 eye = at + (state == "order" ? glm::vec2(0.3f, -2.2f) : state == "lamplighter" ? glm::vec2(2.3f, 1.2f) : glm::vec2(1.2f, -2.3f));
+				m_FixedCamera = true;
+				m_FixedPos = { eye.x, GroundAt(eye) + kEyeHeight, eye.y };
+				m_Yaw = std::atan2(eye.x - at.x, eye.y - at.y);
+				m_Pitch = std::atan2(GroundAt(at) + (state == "order" ? 0.8f : state == "lamplighter" ? 1.1f : 1.5f) - m_FixedPos.y, glm::length(at - eye));
+			}
+			std::printf("%s: order %d %s, %d given\n", state.c_str(), g.Hours.Count, g.Hours.Resource.c_str(), g.Hours.Given);
 		}
 		else if (state == "bots" || state == "charging" || state == "sleep" || state == "posts")
 		{
@@ -2151,6 +2208,18 @@ private:
 				out += (out.empty() ? "" : ", ") + m_Lang.Text("+{0} % {1}", PctFine(power), stat);
 			}
 		return m_Lang.Text("{0} for {1} s", out, m_Lang.Num(st.DishSeconds, 0));
+	}
+
+	// The boat is in with another order: said once.
+	void AnnounceOrder()
+	{
+		const HoursState& o = m_Game.Hours;
+		if (m_OrderSeen >= 0 && o.Orders > m_OrderSeen && o.InPort)
+		{
+			AddFloater(m_Lang.Text("The boat is in: it wants {0}", std::to_string(o.Count) + " " + ResourceName(o.Resource, o.Count)), Rgba(120, 200, 210), true);
+			PlaySfx("bell", 0.35f, 0.02f);
+		}
+		m_OrderSeen = o.Orders;
 	}
 
 	// E on a bed: take it (and sow the free one), sow, harvest; what it did floats up.
@@ -3085,6 +3154,11 @@ private:
 		// the garden's beds (hands.json garden), once the vega is open
 		for (size_t i = 0; i < m_Game.Beds.size(); ++i)
 			if (m_Game.BedUsable(static_cast<int>(i))) consider(Target::Kind::Bed, static_cast<int>(i), BedBase(static_cast<int>(i)) + glm::vec3(0.0f, 0.45f, 0.0f), 1.0f);
+		// the hours of the day: a lantern to light, the boat's slate
+		if (m_Game.LanternTime())
+			for (size_t i = 0; i < m_Content.Hours.Lanterns.size(); ++i)
+				if (const glm::vec2 l = m_Content.Hours.Lanterns[i]; m_Game.CanLight(static_cast<int>(i))) consider(Target::Kind::Lantern, static_cast<int>(i), glm::vec3(l.x, GroundAt(l) + 1.5f, l.y), 0.6f);
+		if (m_Game.OrdersOpen()) consider(Target::Kind::Order, 0, glm::vec3(m_Content.Hours.Board.x, GroundAt(m_Content.Hours.Board) + 0.8f, m_Content.Hours.Board.y), 0.55f);
 		for (const auto& [hito, at] : m_Pillars)
 			if (hito >= 0) consider(Target::Kind::Hito, hito, at + glm::vec3(0.0f, 1.0f, 0.0f), 0.5f);
 		// the scenery is named only when nothing usable is in sight (the shed over the workbench took its E, 2026-12-20)
@@ -3294,6 +3368,28 @@ private:
 		Game& g = m_Game;
 		if (UseMine(t)) return;
 		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
+		if (t.What == Target::Kind::Lantern)
+		{
+			if (!g.LightLantern(t.Index)) return;
+			PlaySfx("lamp", 0.7f, 0.04f, &t.Point);
+			const int lit = g.LanternsLit(), all = g.LanternsOpen();
+			const std::string share = PctFine(m_Content.Hours.LanternShare * static_cast<float>(lit));
+			if (lit >= all) AddFloater(m_Lang.Text("Every lantern burns: the night pays +{0} % of the earnings", share), Rgba(255, 220, 140), true);
+			else AddFloater(m_Lang.Text("Lanterns {0}: the night pays +{1} %", std::to_string(lit) + "/" + std::to_string(all), share), Rgba(255, 200, 120), false);
+			return;
+		}
+		if (t.What == Target::Kind::Order)
+		{
+			const std::string res = g.Hours.Resource;
+			const OrderResult r = g.GiveOrder();
+			if (r.Count <= 0) return;
+			AddFloater("-" + std::to_string(r.Count) + " " + ResourceName(res, r.Count) + "  +" + Big(static_cast<double>(r.Coins)) + " " + ResourceName("coin", 2), Rgba(160, 210, 120), false);
+			if (r.Bonus > 0) AddFloater(m_Lang.Text("The order is whole: +{0} coins more", Big(static_cast<double>(r.Bonus))), Rgba(255, 220, 140), true);
+			m_Fx.Coins(t.Point, static_cast<int>(std::min<long long>(r.Coins + r.Bonus, 1000000)));
+			PlaySfx("coins", 0.6f);
+			m_CoinPulse = 1.0f;
+			return;
+		}
 		if (t.What == Target::Kind::Node)
 		{
 			if (const int n = g.PickUp(t.Index); n > 0) { PlaySound("step_wood", 1.3f, 0.6f); return; }
@@ -4280,6 +4376,31 @@ private:
 					if (!g.Told.count(c.Options[i].Beat)) action += (action.empty() ? "" : "     ") + std::string(i == 0 ? "[E] " : "[R] ") + m_Lang.Text(c.Options[i].Label);
 			return;
 		}
+		if (t.What == Target::Kind::Lantern)
+		{
+			name = m_Lang.Text("Lantern") + "  " + std::to_string(g.LanternsLit()) + "/" + std::to_string(g.LanternsOpen());
+			action = m_Lang.Text("[E] light it: +{0} % of the earnings if you sleep tonight", PctFine(m_Content.Hours.LanternShare));
+			return;
+		}
+		if (t.What == Target::Kind::Order)
+		{
+			const HoursState& o = g.Hours;
+			name = m_Lang.Text("The boat's order");
+			if (!o.InPort)
+			{
+				action = InHours(g.Hour(), m_Content.Hours.OrderHours) ? m_Lang.Text("The boat is on its way back") : m_Lang.Text("The boat comes back in the morning");
+				return;
+			}
+			name += "  -  " + std::to_string(o.Given) + "/" + std::to_string(o.Count) + " " + ResourceName(o.Resource, o.Count);
+			health = static_cast<float>(o.Given) / static_cast<float>(std::max(1, o.Count));
+			if (o.Done()) { action = m_Lang.Text("Everything is aboard: it sails at dusk"); return; }
+			const int take = g.OrderTakes();
+			const double each = g.UnitPrice(o.Resource, g.Stats());
+			action = take > 0 ? m_Lang.Text("[E] load {0}: +{1} coins", std::to_string(take) + " " + ResourceName(o.Resource, take), Big(std::round(each * take)))
+				: m_Lang.Text("Bring {0} more", std::to_string(o.Count - o.Given) + " " + ResourceName(o.Resource, o.Count - o.Given));
+			action += "\n" + m_Lang.Text("Whole before dusk: +{0} coins more", Big(g.OrderBonus()));
+			return;
+		}
 		if (t.What >= Target::Kind::MineGate) { MineLabel(t, name, action, health); return; }
 		if (t.What == Target::Kind::Bed)
 		{
@@ -4779,6 +4900,11 @@ private:
 				if (const int n = g.Count(c.Id); n > 0) kept += (kept.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(c.Id, n);
 			if (!kept.empty()) lines.push_back(m_Lang.Text("Pantry") + "   " + kept);
 		}
+		// the hour's: by day the boat's order, from dusk the lanterns
+		if (g.Hours.InPort && !g.Hours.Done())
+			lines.push_back(m_Lang.Text("Boat") + "   " + std::to_string(g.Hours.Given) + "/" + std::to_string(g.Hours.Count) + " " + ResourceName(g.Hours.Resource, g.Hours.Count));
+		if (g.LanternTime() && g.LanternsOpen() > 0)
+			lines.push_back(m_Lang.Text("Lanterns") + "   " + std::to_string(g.LanternsLit()) + "/" + std::to_string(g.LanternsOpen()));
 		if (InMine()) MineLines(lines);
 		float y = 34.0f * s;
 		{
@@ -5399,6 +5525,9 @@ private:
 			return m_Lang.Text("Strikes the quarry's rock: a stone every {0} s, {1} a trip; to the house when a phase needs stone, else sold",
 				m_Lang.Num(secs, 0), load);
 		}
+		if (kind == m_Content.Hours.LanternBot)
+			return m_Lang.Text("Lights the {0} lanterns of the paths at dusk: with all of them the night pays +{1} % of the earnings",
+				g.LanternsOpen(), PctFine(m_Content.Hours.LanternShare * static_cast<float>(g.LanternsOpen())));
 		if (kind == "sawyer")
 		{
 			const Hands::Recipe* rc = g.ActiveRecipe(hand.CutOutput);
@@ -5492,7 +5621,7 @@ private:
 				std::string node;
 				for (const Perk& p : m_Content.Hand.Perks)
 					if (p.Effects.count(k.CapStat)) node = m_Lang.Name("perk", p.Id, p.Id);
-				status = k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
+				status = k.Id == m_Content.Hours.LanternBot ? m_Lang.Text("Cap reached: one is enough") : k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
 					: node.empty() ? m_Lang.Text("Cap reached") : m_Lang.Text("Cap reached: {0} (in the tree) raises it", node);
 				colour = red;
 			}
@@ -6738,6 +6867,8 @@ private:
 	std::vector<MovingPart> m_Moving;
 	struct Lantern { DecorPiece Piece; int Light = -1; };   // of the look's decor; its light, of m_Look.Lights
 	std::vector<Lantern> m_Lanterns;
+	std::vector<int> m_LampHand;            // by light: the lantern of HoursDef it is (-1: not one lit by hand)
+	int m_OrderSeen = -1;                   // the boat's order announced last (-1: none yet, a save just loaded)
 	std::vector<float> m_LampBurn;                  // by m_Look.Lights: 0 out .. 1 lit (-1: not looked at yet)
 	size_t m_LampFirst = 0, m_LampCount = 0;        // where those that burn are among the scene's lights
 	GB::VoiceId m_BirdVoice = 0, m_CricketVoice = 0;

@@ -360,6 +360,22 @@
     "{0} sliding": "{0} bajando",
     "{0} earned": "{0} ganadas",
     "Comes with {0}": "Llega con {0}",
+    "Lantern": "Farol",
+    "Lanterns": "Faroles",
+    "[E] light it: +{0} % of the earnings if you sleep tonight": "[E] encenderlo: +{0} % de lo ganado si duermes esta noche",
+    "Lanterns {0}: the night pays +{1} %": "Faroles {0}: la noche paga +{1} %",
+    "Every lantern burns: the night pays +{0} % of the earnings": "Todos los faroles encendidos: la noche paga +{0} % de lo ganado",
+    "The boat's order": "El encargo del barco",
+    "Boat": "Barco",
+    "The boat is on its way back": "El barco viene de camino",
+    "The boat comes back in the morning": "El barco vuelve por la mañana",
+    "Everything is aboard: it sails at dusk": "Todo está a bordo: zarpa al anochecer",
+    "[E] load {0}: +{1} coins": "[E] cargar {0}: +{1} monedas",
+    "Whole before dusk: +{0} coins more": "Completo antes del anochecer: +{0} monedas más",
+    "The order is whole: +{0} coins more": "Encargo completo: +{0} monedas más",
+    "The boat is in: it wants {0}": "Ha llegado el barco: quiere {0}",
+    "Lights the {0} lanterns of the paths at dusk: with all of them the night pays +{1} % of the earnings": "Enciende al anochecer los {0} faroles de los caminos: con todos, la noche paga +{1} % de lo ganado",
+    "Cap reached: one is enough": "Tope alcanzado: con uno basta",
     "Sells what you carry, right here": "Vende lo que llevas, aquí mismo",
     "{0} dropped at its mouth slide down to the box in {1} s and sell there ({2} coins each): no walking {3} m to sell": "{0} que eches en su boca bajan a la caja en {1} s y se venden al llegar ({2} monedas cada uno): ya no bajas {3} m a vender",
     "While the house's phase needs {0}, they go to its pile": "Mientras la fase de la casa pida {0}, van a su montón",
@@ -732,13 +748,15 @@
       "porter": "Porteador",
       "feller": "Leñador",
       "mason": "Cantero",
-      "sawyer": "Aserrador"
+      "sawyer": "Aserrador",
+      "lamplighter": "Farolero"
     },
     "bots": {
       "porter": "porteadores",
       "feller": "leñadores",
       "mason": "canteros",
-      "sawyer": "aserradores"
+      "sawyer": "aserradores",
+      "lamplighter": "faroleros"
     },
     "post": {
       "post_cantera": "Cargador de la cantera",

@@ -785,6 +785,28 @@
      {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_feller_seated_glass.gltf"}
     ]
    },
+   "inc_bot_lamplighter": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_glass.gltf"}
+    ]
+   },
+   "inc_bot_lamplighter_arm": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_arm.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_arm_brass.gltf"}
+    ]
+   },
+   "real_bot_lamplighter_seated": {
+    "parts": [
+     {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_seated.gltf"},
+     {"name": "Brass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_seated_brass.gltf"},
+     {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_seated_copper.gltf"},
+     {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_lamplighter_seated_glass.gltf"}
+    ]
+   },
    "real_bot_porter": {
     "parts": [
      {"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/bot_porter.gltf"},
@@ -913,6 +935,7 @@
    "real_cloth_2": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/cloth_2.gltf"}]},
    "real_cloth_3": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/cloth_3.gltf"}]},
    "real_lantern_post": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/lantern_post.gltf"}, {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/lantern_post_glass.gltf"}]},
+   "real_order_board": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/order_board.gltf"}]},
    "real_window": {"parts": [{"name": "Bars", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/window.gltf"}, {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/window_glass.gltf"}]},
    "real_lantern_hung": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/lantern_hung.gltf"}, {"name": "Glass", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/lantern_hung_glass.gltf"}]},
    "real_crow": {"parts": [{"name": "Crow", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/crow.gltf"}]},

@@ -336,7 +336,21 @@ El pueblo en ruinas (`air`) tiene la misma hora que lo demás: su bruma y su col
 - **Mina**: por la claraboya y la boca entra el sol o la luna de la hora (`day` en `fills` de `mine.json`, `MineView::Daylight`).
 
 Al comparar capturas con `--views`, poner las horas de más a menos luz: el ojo tarda en cerrarse y una vista de día detrás de una de noche sale quemada.
-Falta: lo que se hace a cada hora (encender los faroles a mano, el encargo del día en el muelle, escenas de noche).
+
+### Lo que se hace a cada hora
+
+`hours.json`, reglas en `src/Hours.cpp`, test `incremental_hours`. Son regalos pequeños: nada espera por ellos.
+
+- **Faroles de los caminos**: desde las 19:18 se encienden con E y arden hasta el amanecer. Cada uno encendido al dormir suma un 0,5 % a la parte de lo
+  ganado que paga la noche (los 14, un 7 %). El **farolero** (tras la casa F2, 3 500 monedas, uno solo) los enciende por su cuenta en unos cinco minutos y
+  medio de los ocho que dura la noche. Un poste en cuesta se enciende desde el punto del camino más cercano (`HoursState::Stand`).
+- **Encargo del barco**: en la pizarra junto al muelle, de 7 a 20 h, desde que hay banco de trabajo. Pide unas tres cargas tuyas de algo que ya sabes hacer,
+  distinto del día anterior. Cada pieza paga como en la caja y el encargo completo, otro tanto. Coge primero lo de los brazos y luego lo guardado que no
+  necesite la obra. Entre dos barcos pasan 15 minutos de juego por lo menos: dormir no los adelanta.
+- El sitio de los faroles y de la pizarra es el de sus modelos en `look_real.json` (`byHand`); sin el paquete realista no hay ninguno de los dos.
+- Estados de captura: `--state=lanterns`, `lamplighter` y `order` (usan la hora de la partida, no `--hour`).
+
+Falta: que se vea zarpar y volver el barco, escenas de la historia de noche, lo que deja la marea y el rocío en el huerto.
 
 ## Rendimiento
 

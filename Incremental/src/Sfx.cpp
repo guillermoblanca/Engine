@@ -127,7 +127,7 @@ namespace GB::Incremental::Sfx
 	const std::vector<std::string>& Ids()
 	{
 		static const std::vector<std::string> ids = { "hit_wood", "hit_stone", "crit", "fortune", "tree_creak", "tree_thud", "rock_break", "coins", "buy",
-			"built", "pickup", "tick", "ui", "bell", "squeal", "points" };
+			"built", "pickup", "tick", "ui", "bell", "squeal", "points", "lamp" };
 		return ids;
 	}
 
@@ -341,6 +341,23 @@ namespace GB::Incremental::Sfx
 				s[i] = env * (chatter * (5.0f * a.Step(n) + 3.0f * b.Step(n)) + 0.35f * hiss.Step(n));
 			}
 			return Finish(std::move(s), 0.4f);
+		}
+		if (id == "lamp")
+		{
+			// a match struck, its flame catching, and the lantern's little door
+			Rng rng{ 0x2F6E2B1u };
+			std::vector<float> s = Buffer(0.75f);
+			BandPass scratch(4300.0f, 1.4f);
+			LowPass breath(620.0f);
+			for (size_t i = 0; i < s.size(); ++i)
+			{
+				const float t = TimeOf(i), n = rng.Next();
+				const float strike = std::min(1.0f, t / 0.02f) * std::exp(-std::max(0.0f, t - 0.07f) / 0.045f), flame = std::min(1.0f, std::max(0.0f, t - 0.08f) / 0.09f) * std::exp(-t / 0.2f);
+				s[i] = 1.6f * strike * scratch.Step(n) + 2.2f * flame * breath.Step(n);
+			}
+			Mode(s, 0.55f, 0.35f, 2100.0f, 0.03f);
+			Mode(s, 0.55f, 0.25f, 3350.0f, 0.02f);
+			return Finish(std::move(s), 0.55f);
 		}
 		if (id == "points")
 		{

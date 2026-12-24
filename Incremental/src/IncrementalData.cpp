@@ -745,6 +745,10 @@ namespace GB::Incremental
 		}
 		// the mine: its ores are sold and carried like the rest (at the island's box too)
 		if (std::string e = Mine.Load(dir); !e.empty()) return e;
+		if (std::string e = Hours.Load(dir); !e.empty()) return e;
+		for (const std::string& r : Hours.Goods) if (!Econ.SalePrices.count(r)) return "hours.json: the order asks for " + r + ", which has no price";
+		if (!Hours.LanternBot.empty() && !Econ.FindBotKind(Hours.LanternBot)) return "hours.json: no such trade " + Hours.LanternBot;
+		if (!Hours.OrderAfter.empty() && !Econ.FindGoal(Hours.OrderAfter)) return "hours.json: the order waits for no known goal";
 		for (const auto& [id, ore] : Mine.Ores)
 		{
 			if (Econ.SalePrices.count(id)) return "mine.json: the ore " + id + " has a price in economy.json too";
@@ -1077,7 +1081,7 @@ namespace GB::Incremental
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
 		{
-			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller" }, caps{ "capPorter", "capMason", "capFeller" };
+			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller", "lamplighter" }, caps{ "capPorter", "capMason", "capFeller" };
 			for (const Economy::BotKind& k : Econ.BotKinds)
 				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || (k.Cap <= 0 && !caps.count(k.CapStat)) || (k.Cap > 0 && !k.CapStat.empty()) || !FindElement(k.Element))
 					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat or a fixed cap (not both) and a known element";

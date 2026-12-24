@@ -536,7 +536,27 @@ namespace GB::Incremental
 		bool Cook();
 		float BuffOn(const std::string& stat) const;   // the power of the food working on that stat (0 none)
 		void AddBotShare(double coins);                     // coins counted as the automatons'
+
+		// The hours (hours.json; Hours.cpp). The lanterns of the paths: lit by hand, or by the lamplighter, from dusk to dawn; each one
+		// burning adds to the night's share (Stats). The boat's order: from the morning to dusk, at the slate by the dock.
+		bool LanternTime() const;
+		bool LanternOpen(int lantern) const;       // there is a way to it now
+		bool CanLight(int lantern) const;
+		bool LightLantern(int lantern, bool byBot = false);
+		int LanternsLit() const;
+		int LanternsOpen() const;
+		bool OrdersOpen() const;
+		int OrderTakes() const;                    // pieces it would take now, of the arms and the stock
+		double OrderBonus() const;                 // the coins the whole order pays over the box's
+		OrderResult GiveOrder();
 	private:
+		void StartHours();
+		void TickHours(float dt);
+		void EndHours();                           // the night slept away
+		void BringOrder();
+		bool CanMake(const std::string& resource) const;
+		int LanternFor(int self) const;            // the lantern that bot would light next (-1: none)
+		bool LanternWork(int self) const;
 		// the automatons' rules (Game.cpp): a sub-step, a decision, a way, a walk, where a load goes and leaving it there
 		void StepBots(float dt, const HandStats& s);
 		void Decide(Bot& b, int self, const HandStats& s);
@@ -601,6 +621,7 @@ namespace GB::Incremental
 		double NightBase = 0.0;
 		// the garden (state to save): the beds in their placements' order, the foods working by stat, the crops harvested, eaten and the
 		// dishes cooked (the crops kept are in the stock under their ids)
+		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;
 		std::map<std::string, BuffState> Buffs;

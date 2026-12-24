@@ -234,6 +234,7 @@
   "real_charcoal": [[0, 0, 3.9, 0, 1.6], [2.35, 0.7, 0.9, 0, 0.5]],
   "real_log_bench": [[0, 0, 1.9, 0.4, 0.5]],
   "real_lantern_post": [[0, 0, 0.17, 0, 2.2]],
+  "real_order_board": [[0, -0.05, 0.75, 0.5, 1.3], [0.78, 0.0, 0.5, 0.42, 0.42]],
   "real_camp_fire": [[0, 0, 1.2, 0, 0.4], [0.05, -1.28, 1.6, 0.42, 0.38], [-1.36, 0.2, 0.42, 1.5, 0.36]],
   "real_spring": [[0, -0.3, 3.1, 0.6, 1.7], [0, 0.45, 2.4, 1.1, 0.45]],
   "real_ruins_fountain": [[0, 0, 4.3, 0, 0.6]],
@@ -544,6 +545,7 @@
   {"model": "real_cloth_1", "x": -10.356, "y": 17.35, "yaw": 8.0, "lift": 3.37, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 10, "period": 2.3, "phase": 0.3}},
   {"model": "real_cloth_2", "x": -9.455, "y": 17.477, "yaw": 8.0, "lift": 3.374, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 9, "period": 2.6, "phase": 0.55}},
   {"model": "real_cloth_3", "x": -8.515, "y": 17.609, "yaw": 8.0, "lift": 3.41, "atSea": true, "motion": {"type": "swing", "axis": [1, 0, 0], "amplitude": 12, "period": 2.0, "phase": 0.8}},
+  {"model": "real_order_board", "x": 6.7, "y": 1.9, "yaw": 172},
   {"model": "real_lantern_post", "x": 6.39, "y": 7.18, "yaw": -58},
   {"model": "real_lantern_post", "x": 17.99, "y": 20.48, "yaw": -174},
   {"model": "real_lantern_post", "x": 24.81, "y": 26.62, "yaw": -113},
@@ -1031,6 +1033,8 @@
   {"model": "real_ruins_pots", "x": 36.9, "y": 159.9, "yaw": 40, "scale": 0.9}
  ],
  "_lanterns": "the models whose glass shines only while the light beside them burns; `lights`: from dusk to dawn (day.lamps), or always, or early (hours before the others), or in its own hours; shy: it goes out when somebody comes within so many metres",
+ "_byHand": "what of the decor the hours of the day use (hours.json): the lanterns lit by hand or by the lamplighter, and the slate of the boat's order",
+ "byHand": {"lanterns": "real_lantern_post", "board": "real_order_board"},
  "lanterns": ["real_lantern_hung", "real_lantern_post", "real_window"],
  "lights": [
   {"x": 39.02, "y": 121.48, "height": 13.85, "intensity": 5, "radius": 4, "shadow": true, "always": true},
@@ -1073,7 +1077,8 @@
   "porter": "real_bot_porter_seated",
   "mason": "real_bot_mason_seated",
   "sawyer": "real_bot_sawyer_seated",
-  "feller": "real_bot_feller_seated"
+  "feller": "real_bot_feller_seated",
+  "lamplighter": "real_bot_lamplighter_seated"
  },
  "story": "story.json",
  "day": {

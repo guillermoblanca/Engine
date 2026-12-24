@@ -141,6 +141,11 @@ namespace GB::Incremental
 
 	void ApplyLookGround(const Look& look, Content& content)
 	{
+		for (const DecorPiece& p : look.Pieces)
+		{
+			if (!look.HandLantern.empty() && p.Model == look.HandLantern) content.Hours.Lanterns.push_back(p.At);
+			if (!look.OrderBoard.empty() && p.Model == look.OrderBoard) { content.Hours.Board = p.At; content.Hours.HasBoard = true; }
+		}
 		IslandDesc& island = content.Island;
 		for (const Look::Gate& g : look.Gates)
 		{
@@ -359,6 +364,7 @@ namespace GB::Incremental
 					if (tint.size() != 3) return file + ": a trodden patch's tint is three numbers";
 					next.TroddenTint.push_back({ tint[0], tint[1], tint[2] });
 				}
+			if (const auto it = j.find("byHand"); it != j.end()) { next.HandLantern = it->value("lanterns", ""); next.OrderBoard = it->value("board", ""); }
 			if (const auto it = j.find("lanterns"); it != j.end()) for (const Json& v : *it) next.Lanterns.insert(v.get<std::string>());
 			if (const auto it = j.find("lights"); it != j.end())
 				for (const Json& v : *it)

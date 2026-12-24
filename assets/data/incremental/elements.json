@@ -487,6 +487,10 @@
       {"model": "inc_bot_feller"},
       {"model": "inc_bot_feller_arm", "pos": [-0.27, 0.68, 0.0]}
     ]},
+    "bot_lamplighter": {"kind": "prop", "footprint": [0.7, 0.7], "height": 1.2, "note": "the lamplighter automaton (economy.json bots): drawn where the game moves it, amber: lights the lanterns at dusk", "parts": [
+      {"model": "inc_bot_lamplighter"},
+      {"model": "inc_bot_lamplighter_arm", "pos": [-0.27, 0.68, 0.0]}
+    ]},
     "furn_spot": {"kind": "prop", "footprint": [1.0, 1.0], "height": 0.05, "note": "an empty furniture spot of an open room (hands.json house): the game scales it to the piece's footprint", "parts": [
       {"model": "inc_furn_spot"}
     ]},

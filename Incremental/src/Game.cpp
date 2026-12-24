@@ -105,6 +105,7 @@ namespace GB::Incremental
 		StartMine();
 		DayStart.Built.assign(Sites.size(), false);
 		DayTime = content.Hand.Day.Seconds(content.Hand.Day.Start);
+		StartHours();
 	}
 
 	float Game::Hour() const { return Data->Hand.Day.Hour(DayTime); }
@@ -332,7 +333,7 @@ namespace GB::Incremental
 		s.ChargerSlots = std::min(s.ChargerSlots, static_cast<int>(h.ChargerSpots.size()));
 		s.BotBattery += sum["battery"];   // the workshop complete: + seconds over what the phases provide
 		s.Comfort = comfort;
-		s.NightShare = h.NightShare + h.NightSharePerComfort * static_cast<float>(comfort) + sum["restShare"];
+		s.NightShare = h.NightShare + h.NightSharePerComfort * static_cast<float>(comfort) + sum["restShare"] + Data->Hours.LanternShare * static_cast<float>(LanternsLit());
 		s.NightCap = h.NightCap + sum["restCap"];
 		// the kitchen: the jars, the table, the hearth and the room complete
 		s.CropSale = sum["cropSale"];
@@ -707,7 +708,7 @@ namespace GB::Incremental
 	bool Game::BotOpen(const std::string& kind) const
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
-		return k && GateOpen(k->After);
+		return k && GateOpen(k->After) && (kind != Data->Hours.LanternBot || !Hours.Lit.empty());
 	}
 
 	double Game::BotCost(const std::string& kind) const
@@ -852,6 +853,7 @@ namespace GB::Incremental
 	bool Game::HasWork(const Bot& b) const
 	{
 		if (b.Kind == "sawyer") return BenchSite() >= 0;
+		if (b.Kind == Data->Hours.LanternBot) return LanternWork(static_cast<int>(&b - Bots.data()));
 		const bool porters = BotCount("porter") > 0;
 		for (const NodeInstance& n : Nodes)
 		{
@@ -956,6 +958,7 @@ namespace GB::Incremental
 			std::fill(SlotBot.begin(), SlotBot.end(), -1);
 			for (PostInstance& p : Posts) { p.Queue.clear(); std::fill(p.SlotBot.begin(), p.SlotBot.end(), -1); }
 		}
+		EndHours();
 		++Day;
 		DayTime = Data->Hand.Day.Seconds(Data->Hand.Day.Wake);   // (whatever the hour, one wakes in the morning)
 		DayStart.Clock = Clock;
@@ -1092,6 +1095,12 @@ namespace GB::Incremental
 			for (int j = 0; j < self; ++j) k += Bots[static_cast<size_t>(j)].Kind == "sawyer";
 			const glm::vec2 spot = Sites[static_cast<size_t>(bench)].At + glm::vec2(-0.9f + 0.9f * static_cast<float>(k % 3), 1.3f + 0.9f * static_cast<float>(k / 3));
 			if (SetRoute(b, spot)) { b.Target = bench; b.Task = BotTask::ToWork; }
+			return;
+		}
+		if (b.Kind == Data->Hours.LanternBot)
+		{
+			const int lantern = LanternFor(self);
+			if (lantern >= 0 && SetRoute(b, Hours.Stand[static_cast<size_t>(lantern)])) { b.Target = lantern; b.Task = BotTask::ToWork; }
 			return;
 		}
 		const auto open = [this](const std::string& g) { return GateOpen(g); };
@@ -1372,6 +1381,16 @@ namespace GB::Incremental
 						}
 						break;
 					}
+					break;
+				}
+				if (b.Kind == Data->Hours.LanternBot)
+				{
+					b.Timer += dt;
+					if (CanLight(t) && b.Timer < Data->Hours.LanternSeconds) break;
+					LightLantern(t, true);   // (or it was lit by hand meanwhile, or it is day)
+					b.Task = BotTask::Idle;
+					b.Target = -1;
+					b.Timer = 0.0f;
 					break;
 				}
 				if (t < 0 || t >= static_cast<int>(Nodes.size())) { b.Task = BotTask::Idle; break; }
@@ -1986,6 +2005,7 @@ namespace GB::Incremental
 	{
 		Clock += dt;
 		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());
+		TickHours(dt);
 		AdvanceSteps();
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;

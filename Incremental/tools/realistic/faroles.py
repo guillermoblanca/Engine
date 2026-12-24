@@ -39,6 +39,47 @@ def window(wide=0.9, high=1.0):
     return mesh, glass
 
 
+def order_board():
+    """The slate of the boat's order, on an easel of driftwood, facing +z: chalk strokes of a tally; an empty crate beside it for what goes aboard."""
+    mesh, rng = Mesh(), np.random.default_rng(83)
+    lean = 0.16   # (its top goes back)
+    up, out = np.array([0, np.cos(lean), -np.sin(lean)]), np.array([0, np.sin(lean), np.cos(lean)])
+    axes = np.array([[1.0, 0, 0], up, out])
+    for s in (-1, 1): pole(mesh, (0.36 * s, -0.3, 0.19), (0.29 * s, 1.32, -0.09), 0.026, 84 + s, 0.2, 8)
+    pole(mesh, (0, -0.3, -0.42), (0.01, 1.26, -0.12), 0.024, 88, 0.2, 8)
+    pole(mesh, (-0.4, 0.5, 0.09), (0.4, 0.51, 0.09), 0.022, 89, 0.15, 7)
+    c = np.array([0, 0.90, 0.035])
+    box(mesh, "slate", c, (0.62, 0.7, 0.02), axes)
+    for s in (-1, 1):
+        box(mesh, "bar", c + [0.325 * s, 0, 0] + out * 0.004, (0.045, 0.78, 0.036), axes)
+        box(mesh, "bar", c + up * 0.365 * s + out * 0.004, (0.62, 0.045, 0.036), axes)
+
+    def chalk(x0, y0, x1, y1, w=0.011):
+        a, b = c + [x0, 0, 0] + up * y0 + out * 0.0108, c + [x1, 0, 0] + up * y1 + out * 0.0108
+        d = b - a
+        n = np.linalg.norm(d)
+        d = d / n
+        box(mesh, "chalk", (a + b) / 2, (n, w, 0.0016), np.array([d, np.cross(out, d), out]))
+    # a little boat, a line, and a tally of fives
+    for q in ((-0.2, 0.2, -0.13, 0.13), (-0.13, 0.13, 0.06, 0.13), (0.06, 0.13, 0.13, 0.2), (-0.2, 0.2, 0.13, 0.2), (-0.03, 0.2, -0.03, 0.31), (-0.03, 0.31, 0.06, 0.22), (0.06, 0.22, -0.03, 0.22)): chalk(*q)
+    chalk(-0.24, 0.05, 0.24, 0.055, 0.008)
+    for row in range(2):
+        for g in range(3 - row):
+            x, y = -0.22 + 0.16 * g, -0.06 - 0.15 * row
+            for k in range(4): chalk(x + 0.026 * k, y - 0.05 + rng.uniform(-0.006, 0.006), x + 0.026 * k + rng.uniform(-0.006, 0.006), y + 0.045)
+            chalk(x - 0.015, y - 0.035, x + 0.095, y + 0.03)
+    # the crate
+    o = np.array([0.78, 0.0, 0.0])
+    for i in range(3): box(mesh, "bar2", o + [(i - 1) * 0.165, 0.03, 0], (0.155, 0.025, 0.38), rng=rng)
+    for y in (0.10, 0.23, 0.36):
+        for s in (-1, 1):
+            box(mesh, "bar2", o + [0, y, 0.2 * s], (0.52, 0.105, 0.02), rng=rng)
+            box(mesh, "bar2", o + [0.25 * s, y, 0], (0.02, 0.105, 0.38), rng=rng)
+    for a in (-1, 1):
+        for s in (-1, 1): box(mesh, "bar2", o + [0.22 * a, 0.12, 0.175 * s], (0.04, 0.60, 0.035), rng=rng)
+    return mesh
+
+
 def build(out, tex):
     def maps(name, color=(1, 1, 1)): return {**{k: f"{tex}/{name}_{k}.jpg" for k in ("albedo", "normal", "arm")}, "color": list(color)}
     mats = {"bark": maps("wood", (0.72, 0.60, 0.48)), "iron": maps("brass", (0.28, 0.25, 0.22)), "stone": maps("stone", (0.95, 0.9, 0.82)), "bar": maps("paint", (0.16, 0.36, 0.62))}
@@ -49,6 +90,7 @@ def build(out, tex):
         count[name] = mesh.triangles()
     mesh, glass = post()
     save("lantern_post", mesh, mats); save("lantern_post_glass", glass, {"glass": {"color": [0.8, 0.42, 0.12], "roughness": 0.4, "emissive": [2.2, 0.95, 0.25]}})
+    save("order_board", order_board(), {**mats, "bar": maps("wood", (0.9, 0.78, 0.62)), "bar2": maps("wood", (1.0, 0.92, 0.8)), "slate": {**maps("sawn", (0.10, 0.115, 0.12))}, "chalk": {"color": [0.72, 0.72, 0.68], "roughness": 0.95}})
     mesh, glass = window()
     save("window", mesh, mats)
     save("window_glass", glass, {n: {"color": [0.05, 0.06, 0.07], "roughness": 0.4, "emissive": [e, 0.40 * e, 0.085 * e]} for n, e in (("low", 0.66), ("mid", 0.5), ("high", 0.28))})

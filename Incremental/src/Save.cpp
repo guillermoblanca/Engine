@@ -508,7 +508,8 @@ namespace GB::Incremental
 				// the indices onto this content: the node or bench it works, the site it takes its load to, the charger
 				// (a block that was missing maps nothing: what pointed into it is lost, and the bot starts its work again)
 				bool lost = false;
-				if (bot.Target >= 0) { bot.Target = MapIndex(bot.Kind == "sawyer" ? c.SiteMap : c.NodeMap, bot.Target); lost |= bot.Target < 0; }
+				if (bot.Target >= 0 && bot.Kind == g.Data->Hours.LanternBot) { if (bot.Target >= static_cast<int>(g.Hours.Lit.size())) { bot.Target = -1; lost = true; } }
+				else if (bot.Target >= 0) { bot.Target = MapIndex(bot.Kind == "sawyer" ? c.SiteMap : c.NodeMap, bot.Target); lost |= bot.Target < 0; }
 				if (bot.DropSite >= 0) { bot.DropSite = MapIndex(c.SiteMap, bot.DropSite); lost |= bot.DropSite < 0; }
 				if (bot.Charger > 0) { const int p = MapIndex(c.PostMap, bot.Charger - 1); bot.Charger = p < 0 ? 0 : 1 + p; lost |= p < 0; }
 				if (lost)
@@ -714,6 +715,41 @@ namespace GB::Incremental
 			if (Get(b, "told", told, c)) g.Told = { told.begin(), told.end() };
 		}
 
+		// ---- hours: the lanterns that burn (by their place, a look may move them in its list) and the boat's order
+		void WriteHours(const Game& g, const SaveFile&, json& b)
+		{
+			std::vector<glm::vec2> lit;
+			for (size_t i = 0; i < g.Hours.Lit.size(); ++i) if (g.Hours.Lit[i]) lit.push_back(g.Data->Hours.Lanterns[i]);
+			b["lit"] = Vec2s(lit);
+			b["byHand"] = g.Hours.ByHand;
+			b["byBot"] = g.Hours.ByBot;
+			b["order"] = { { "inPort", g.Hours.InPort }, { "resource", g.Hours.Resource }, { "count", g.Hours.Count }, { "given", g.Hours.Given },
+				{ "orders", g.Hours.Orders }, { "filled", g.Hours.Filled }, { "since", std::min(g.Hours.Since, 1e6f) } };
+		}
+		void ReadHours(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			HoursState& h = g.Hours;
+			std::vector<std::vector<float>> lit;
+			if (Get(b, "lit", lit, c))
+				for (const std::vector<float>& p : lit)
+					for (size_t i = 0; i < h.Lit.size() && p.size() == 2; ++i)
+						if (glm::length(g.Data->Hours.Lanterns[i] - glm::vec2(p[0], p[1])) < 0.5f) h.Lit[i] = 1;
+			Get(b, "byHand", h.ByHand, c);
+			Get(b, "byBot", h.ByBot, c);
+			const auto it = b.find("order");
+			if (it == b.end() || !it->is_object()) return;
+			Get(*it, "orders", h.Orders, c);
+			Get(*it, "filled", h.Filled, c);
+			Get(*it, "since", h.Since, c);
+			Get(*it, "resource", h.Resource, c);
+			Get(*it, "count", h.Count, c);
+			Get(*it, "given", h.Given, c);
+			Get(*it, "inPort", h.InPort, c);
+			if (!std::isfinite(h.Since) || h.Since < 0.0f) h.Since = 1e6f;
+			h.Orders = std::max(0, h.Orders);
+			if (h.Count < 1 || h.Given < 0 || g.Data->Econ.SalePrices.count(h.Resource) == 0) { h.InPort = false; h.Count = h.Given = 0; h.Resource.clear(); }
+		}
+
 		struct Block
 		{
 			const char* Name;
@@ -739,6 +775,7 @@ namespace GB::Incremental
 				{ "mine", WriteMine, ReadMine },
 				{ "nodes", WriteNodes, ReadNodes },
 				{ "posts", WritePosts, ReadPosts },
+				{ "hours", WriteHours, ReadHours },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
 				{ "chargers", WriteChargers, ReadChargers },
@@ -770,7 +807,7 @@ namespace GB::Incremental
 				Bot& b = g.Bots[static_cast<size_t>(i)];
 				bool ok = b.Charger >= 0 && b.Charger < g.Chargers();
 				if (ok && b.Target >= 0)
-					ok = b.Kind == "sawyer" ? b.Target < static_cast<int>(g.Sites.size()) : b.Target < static_cast<int>(g.Nodes.size());
+					ok = b.Kind == g.Data->Hours.LanternBot ? b.Target < static_cast<int>(g.Hours.Lit.size()) : b.Kind == "sawyer" ? b.Target < static_cast<int>(g.Sites.size()) : b.Target < static_cast<int>(g.Nodes.size());
 				if (ok && b.DropSite >= 0) ok = b.DropSite < static_cast<int>(g.Sites.size());
 				if (ok && b.Task == BotTask::Charge)
 				{
