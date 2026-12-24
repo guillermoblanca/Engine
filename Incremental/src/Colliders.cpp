@@ -286,6 +286,22 @@ namespace GB::Incremental
 		for (const FlumeRun::Leg& leg : run.Legs) AddTrestle(leg.Base, leg.Height, leg.Yaw, out);
 	}
 
+	void AddScenerySolids(const Content& content, const std::vector<Placement>& placements, const ColliderSet& colliders, const std::function<float(float, float)>& ground,
+		std::vector<GB::SolidObstacle>& out)
+	{
+		const Hands& hand = content.Hand;
+		const Economy& econ = content.Econ;
+		for (const Placement& p : placements)
+		{
+			const Element* e = content.FindElement(p.Element);
+			if (!e || !p.Hito.empty() || hand.FindNode(p.Element) || hand.FindFurniture(p.Element)) continue;
+			if (e->Site && p.Element != hand.BotHome) continue;
+			if (p.Element == hand.LogPile || p.Element == hand.PlankPile || p.Element == hand.BedElement || p.Element == econ.SaleElement || p.Element == econ.PostElement || econ.FindStall(p.Element)) continue;
+			if (std::any_of(econ.Goals.begin(), econ.Goals.end(), [&](const Goal& g) { return g.Unlocks == p.Element || g.Replaces == p.Element; })) continue;
+			AddElementSolids(colliders.Of(*e), { p.X, StandHeight(*e, { p.X, p.Z }, p.Yaw, p.Scale, ground), p.Z }, p.Yaw, p.Scale, out);
+		}
+	}
+
 	void CollectWorldSolids(const WorldSolidsInput& in, std::vector<GB::SolidObstacle>& out)
 	{
 		if (!in.Data || !in.Loop || !in.Colliders || !in.Ground) return;

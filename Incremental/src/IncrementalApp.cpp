@@ -1057,6 +1057,13 @@ private:
 		if (!m_Solo.empty()) m_Game.Data = &m_Content;   // (an element alone: no loop is started, but its rules are read)
 		if (m_Solo.empty()) m_Placements = placements;   // what the player bumps into follows them (UpdateObstacles)
 		BuildDecor(placements);
+		if (m_Solo.empty() && m_Game.Nav)   // the automatons walk round what stands in their way for good
+		{
+			std::vector<GB::SolidObstacle> solids;
+			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [](const std::string&) { return true; }, solids);
+			AddScenerySolids(m_Content, placements, m_Colliders, [this](float x, float z) { return GroundAt({ x, z }); }, solids);
+			m_Game.Nav->SetSolids(solids);
+		}
 		if (m_Blockout)
 		{
 			// --blockout: the ground and the sea alone

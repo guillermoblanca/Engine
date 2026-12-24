@@ -67,6 +67,11 @@ namespace GB::Incremental
 	void AddChuteSolids(const std::vector<glm::vec3>& line, const std::function<float(float, float)>& ground, std::vector<GB::SolidObstacle>& out);
 	void AddFlumeSolids(const FlumeRun& run, std::vector<GB::SolidObstacle>& out);
 
+	// The layout's scenery that stands there from the start for good (rocks, stacks of planks, ruins, the station): what the automatons walk
+	// round (IslandNav::SetSolids). Not the loop's own: nodes, goals' sites, piles, stalls, a pass's rubble.
+	void AddScenerySolids(const Content& content, const std::vector<Placement>& placements, const ColliderSet& colliders, const std::function<float(float, float)>& ground,
+		std::vector<GB::SolidObstacle>& out);
+
 	// Everything solid in the island now: the placements (layout and features) as the loop has them, its nodes, sites, piles, chutes and flume.
 	// pileFill(element) gives a home pile's drawn fill (0..1; null: full).
 	struct WorldSolidsInput

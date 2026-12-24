@@ -16,6 +16,7 @@
 #include "IslandShape.h"
 #include "Sfx.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -76,14 +77,68 @@ int GBTest_incremental_loop(int argc, char** argv)
 		std::printf("FAIL: the content does not load: %s\n", error.c_str());
 		return 1;
 	}
+	Look real;
 	if (look)
 	{
-		Look real;
 		if (const std::string bad = LoadLook(dir, "real", real); !bad.empty()) { std::printf("FAIL: %s\n", bad.c_str()); return 1; }
 		ApplyLookGround(real, content);
 	}
 	Game g;
 	g.Start(content, content.Layout);
+	std::vector<GB::SolidObstacle> solids;
+	if (look)   // (as the app: the look's rocks, trunks and walls and the scenery of the layout stand in the automatons' way in every game below)
+	{
+		const IslandGround ground = BuildIslandGround(content.Island);
+		AddDecorSolids(real, PlaceDecor(real, *ground.TerrainPtr, content.Island, [](float, float) { return false; }), [](const std::string&) { return true; }, solids);
+		ColliderSet colliders;
+		Expect(LoadColliders(dir + "/colliders.json", colliders).empty(), "colliders.json loads");
+		ApplyLookSolids(real, colliders);
+		AddScenerySolids(content, content.Layout, colliders, [&](float x, float z) { return ground.TerrainPtr->GetHeight(x, z); }, solids);
+	}
+	// the ways from the station to every node with every gate open: how many go through a solid of the look, and how many there are
+	const auto through = [&](const std::vector<glm::vec2>& way)
+	{
+		std::vector<bool> in;
+		for (size_t i = 1; i < way.size(); ++i)
+		{
+			const int n = std::max(1, static_cast<int>(glm::length(way[i] - way[i - 1]) / 0.1f));
+			for (int k = 0; k < n; ++k) in.push_back(g.Nav->InSolid(way[i - 1] + (way[i] - way[i - 1]) * (static_cast<float>(k) / static_cast<float>(n))));
+		}
+		size_t a = 0, b = in.size();
+		while (a < b && in[a]) ++a;
+		while (b > a && in[b - 1]) --b;   // (what is worked may stand in one)
+		return std::count(in.begin() + static_cast<std::ptrdiff_t>(a), in.begin() + static_cast<std::ptrdiff_t>(b), true) > 0;
+	};
+	if (look)
+	{
+		std::vector<std::vector<glm::vec2>> before;
+		float lengths[2] = {};
+		int found[2] = {}, crossed[2] = {};
+		const auto all = [&](std::vector<std::vector<glm::vec2>>& out, int which)
+		{
+			for (const NodeInstance& n : g.Nodes)
+			{
+				std::vector<glm::vec2> r;
+				float len = 0.0f;
+				if (!g.Nav->Route(g.StationAt, n.At, [](const std::string&) { return true; }, r, &len)) continue;
+				r.insert(r.begin(), g.StationAt);
+				out.push_back(r);
+				lengths[which] += len;
+				++found[which];
+			}
+		};
+		all(before, 0);
+		const auto t0 = std::chrono::steady_clock::now();
+		g.Nav->SetSolids(solids);
+		const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+		std::vector<std::vector<glm::vec2>> after;
+		all(after, 1);
+		for (const auto& r : before) crossed[0] += through(r);
+		for (const auto& r : after) if (through(r)) { ++crossed[1]; std::printf("  a way through a solid, to plan %.1f, %.1f\n", r.back().x, -r.back().y); }
+		std::printf("solids: %zu; ways through one %d of %d before, %d of %d round them; their length %.0f m to %.0f m; %.0f ms\n", solids.size(), crossed[0], found[0], crossed[1], found[1], lengths[0], lengths[1], ms);
+		Expect(found[1] == found[0], "with the look's solids in the way every node is still reached");
+		Expect(crossed[1] == 0, "no way of the automatons goes through a rock, a trunk or a wall of the look");
+	}
 	int shelf = 0, big = 0;
 	for (const NodeInstance& n : g.Nodes)
 	{

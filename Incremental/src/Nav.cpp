@@ -12,14 +12,58 @@ namespace GB::Incremental
 		constexpr float kMerge = 0.6f;     // points nearer than this are one
 		constexpr float kJoin = 2.5f;      // a path's end this near another path joins it
 		constexpr float kStep = 0.5f;      // the straight check's sampling
+		constexpr float kMask = 0.25f;     // metres between the samples of the ground taken by solids
+		constexpr float kBody = 0.3f;      // a bot's radius
+		constexpr float kStepOver = 0.4f, kHead = 1.5f;
 		constexpr float kGrid = 3.0f;
-		constexpr float kNear = 4.0f;      // a target no point sees straight: the way ends this near it      // metres between the points of the ground's grid
+		constexpr float kNear = 4.0f;      // a target no point sees straight: the way ends this near it
 	}
 
 	void IslandNav::Build(const IslandDesc& desc)
 	{
 		m_Desc = &desc;
 		m_Ground = std::make_shared<Heightmap>(BuildIslandHeightmap(desc));
+		m_Taken.clear();
+		BuildGraph();
+	}
+
+	void IslandNav::SetSolids(const std::vector<SolidObstacle>& solids)
+	{
+		if (!m_Desc || !m_Ground) return;
+		const glm::vec2 lo = m_Ground->GetMin(), size = m_Ground->GetMax() - lo;
+		m_TakenX = static_cast<int>(size.x / kMask) + 1;
+		m_TakenZ = static_cast<int>(size.y / kMask) + 1;
+		m_Taken.assign(static_cast<size_t>(m_TakenX) * static_cast<size_t>(m_TakenZ), 0);
+		for (const SolidObstacle& s : solids)
+		{
+			const glm::vec2 ax(std::cos(s.Yaw), -std::sin(s.Yaw)), az(std::sin(s.Yaw), std::cos(s.Yaw));
+			const float reach = (s.Round ? s.HalfSize.x : glm::length(s.HalfSize)) + kBody;
+			const glm::ivec2 a = glm::max(glm::ivec2(glm::floor((s.Center - reach - lo) / kMask)), glm::ivec2(0));
+			const glm::ivec2 b = glm::min(glm::ivec2(glm::ceil((s.Center + reach - lo) / kMask)), glm::ivec2(m_TakenX - 1, m_TakenZ - 1));
+			for (int j = a.y; j <= b.y; ++j)
+				for (int i = a.x; i <= b.x; ++i)
+				{
+					const glm::vec2 q = lo + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * kMask, d = q - s.Center;
+					const glm::vec2 local(glm::dot(d, ax), glm::dot(d, az));
+					const float away = s.Round ? glm::length(d) - s.HalfSize.x : glm::length(glm::max(glm::abs(local) - s.HalfSize, glm::vec2(0.0f)));
+					if (away >= kBody) continue;
+					const float h = m_Ground->GetHeight(q.x, q.y);
+					if (s.Top > h + kStepOver && s.Bottom < h + kHead) m_Taken[static_cast<size_t>(j) * static_cast<size_t>(m_TakenX) + static_cast<size_t>(i)] = 1;
+				}
+		}
+		BuildGraph();
+	}
+
+	bool IslandNav::InSolid(glm::vec2 at) const
+	{
+		if (m_Taken.empty()) return false;
+		const glm::ivec2 c(glm::round((at - m_Ground->GetMin()) / kMask));
+		return c.x >= 0 && c.y >= 0 && c.x < m_TakenX && c.y < m_TakenZ && m_Taken[static_cast<size_t>(c.y) * static_cast<size_t>(m_TakenX) + static_cast<size_t>(c.x)] != 0;
+	}
+
+	void IslandNav::BuildGraph()
+	{
+		const IslandDesc& desc = *m_Desc;
 		Points.clear();
 		Edges.clear();
 		m_Access.clear();
@@ -49,7 +93,14 @@ namespace GB::Incremental
 				}
 				pts.push_back(add(a));
 			}
-			for (size_t i = 1; i < pts.size(); ++i) Link(pts[i - 1], pts[i], path.Opens);
+			for (size_t i = 1; i < pts.size(); ++i)
+			{
+				// (a rock on the edge of a path: that stretch is walked round, over the ground beside it)
+				const glm::vec2 a = Points[static_cast<size_t>(pts[i - 1])], b = Points[static_cast<size_t>(pts[i])];
+				bool clear = true;
+				for (float t = 0.0f; t <= 1.0f && clear; t += 0.1f) clear = !InSolid(a + (b - a) * t);
+				if (clear) Link(pts[i - 1], pts[i], path.Opens);
+			}
 			if (!pts.empty())
 			{
 				ends.push_back({ pts.front(), static_cast<int>(pi) });
@@ -72,7 +123,7 @@ namespace GB::Incremental
 		}
 		// the walkable ground between the paths: a grid every kGrid metres over the land, each point linked to its eight neighbours where the
 		// ground between them is no steeper than the paths (the terraces, the quarry, the pines...; never down a wall or a cliff)
-		const size_t pathCount = Points.size();
+		const size_t pathCount = m_PathPoints = Points.size();
 		glm::vec2 lo(1e9f), hi(-1e9f);
 		for (const glm::vec2& c : desc.Coast) { lo = glm::min(lo, PlanToWorld(c)); hi = glm::max(hi, PlanToWorld(c)); }
 		const int nx = static_cast<int>((hi.x - lo.x) / kGrid) + 1, nz = static_cast<int>((hi.y - lo.y) / kGrid) + 1;
@@ -82,7 +133,7 @@ namespace GB::Incremental
 			for (int i = 0; i < nx; ++i)
 			{
 				const glm::vec2 w = lo + glm::vec2(static_cast<float>(i), static_cast<float>(j)) * kGrid;
-				if (!m_Ground->Contains(w.x, w.y) || m_Ground->GetHeight(w.x, w.y) < desc.SeaLevel + 0.3f) continue;
+				if (!m_Ground->Contains(w.x, w.y) || m_Ground->GetHeight(w.x, w.y) < desc.SeaLevel + 0.3f || InSolid(w)) continue;
 				cell[static_cast<size_t>(j) * static_cast<size_t>(nx) + static_cast<size_t>(i)] = static_cast<int>(Points.size());
 				Points.push_back(w);
 				Edges.emplace_back();
@@ -156,6 +207,19 @@ namespace GB::Incremental
 			h2 = h1;
 			h1 = h;
 		}
+		// through nothing solid; out of the one it starts in or against, and up to the one that is worked, it may
+		if (!m_Taken.empty())
+		{
+			const int m = std::max(1, static_cast<int>(std::ceil(len / kMask)));
+			bool left = false, in = false;
+			for (int k = 0; k <= m; ++k)
+			{
+				const bool taken = InSolid(a + (b - a) * (static_cast<float>(k) / static_cast<float>(m)));
+				if (!taken && in) return false;   // (it went in and came out: through it)
+				left = left || !taken;
+				in = taken && left;
+			}
+		}
 		return true;
 	}
 
@@ -168,7 +232,7 @@ namespace GB::Incremental
 		std::sort(near.begin(), near.end());
 		int found = -1;
 		for (size_t i = 0; i < near.size() && near[i].first < 60.0f; ++i)
-			if (near[i].first < 0.05f || Straight(at, Points[static_cast<size_t>(near[i].second)])) { found = near[i].second; break; }
+			if (!Edges[static_cast<size_t>(near[i].second)].empty() && (near[i].first < 0.05f || Straight(at, Points[static_cast<size_t>(near[i].second)]))) { found = near[i].second; break; }
 		m_Access[key] = found;
 		return found;
 	}

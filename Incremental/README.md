@@ -208,7 +208,8 @@ modelos de `solids` (troncos, rocas grandes, muros, máquinas, mesa), que nunca 
 `soft` nombra los que se atraviesan (arbustos, plantas, tiestos, cestos, suelos, piedras sueltas) y todo modelo colocado está en una de las dos listas (`incremental_look`);
 una roca repartida por una regla que no llega a 0,6 m tampoco choca, ni las que forran un acantilado (ahí frena el suelo). `elementSolids` cambia la forma de un elemento del
 juego cuyo modelo es otro aquí (el faro, la sierra de agua). `python -I Incremental/tools/collision_check.py --out <dir>` mide cada malla a la altura del cuerpo contra sus
-colisiones (`bare`: se atraviesa; `wall`: pared invisible) y deja un plano de cada una. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
+colisiones (`bare`: se atraviesa; `wall`: pared invisible) y deja un plano de cada una. Los autómatas rodean lo mismo que para al jugador
+(`IslandNav::SetSolids`: los `solids` del aspecto y los adornos fijos de `layout.json`); `incremental_loop_real` comprueba que ninguna ruta atraviesa nada. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
 de una caja del plano, desplazado (la casa, sus muebles y su cama están 17 m al este y 13 m al sur, sobre la playa); `ground.terraces`: terrazas propias,
 `ground.paths`: el nuevo trazado de un camino de la isla (`points`) y su anchura (`width`), y `ground.cliffs`: paredes de roca puestas a mano (`center`, `half`, `height`), también sobre
 una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con el que se juega.

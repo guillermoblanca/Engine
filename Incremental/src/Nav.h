@@ -1,5 +1,6 @@
 #pragma once
 #include "IncrementalData.h"
+#include "GB/Scene/CharacterTypes.h"
 #include "GB/World/Heightmap.h"
 #include <memory>
 #include <functional>
@@ -29,6 +30,11 @@ namespace GB::Incremental
 
 		void Build(const IslandDesc& desc);
 		bool Empty() const { return Points.empty(); }
+		// What stands on the ground for good (a look's rocks, trunks and walls): from here on no way goes through it, but for the last steps to what is worked there (a target may stand in a solid or against it).
+		// Replaces the ones given before. Solids lower than a step, or over a bot's head, are not in the way.
+		void SetSolids(const std::vector<SolidObstacle>& solids);
+		// Whether a bot's body at a world point is in one of them.
+		bool InSolid(glm::vec2 at) const;
 
 		// Can a bot walk straight from a to b (world X, Z)? On the ground, sampled every half metre, nowhere steeper than the paths' maxGrade
 		// (a terrace's wall, a shelf's cliff, the stream's channel are steeper) and never in the sea.
@@ -47,7 +53,11 @@ namespace GB::Incremental
 		std::vector<std::vector<Edge>> Edges;
 
 	private:
+		void BuildGraph();
 		const IslandDesc* m_Desc = nullptr;
+		size_t m_PathPoints = 0;               // the first Points are the paths', the rest the ground's grid
+		std::vector<unsigned char> m_Taken;    // the ground in solids, a cell every kMask metres over m_Ground (empty: none)
+		int m_TakenX = 0, m_TakenZ = 0;
 		std::shared_ptr<Heightmap> m_Ground;   // the island's ground (the game's own heightmap), for the grade
 		// the gate of a world point: the zone that opens with a hito or goal it lies in, or the pass whose rubble it stands by ("" open)
 		std::string GateAt(glm::vec2 world) const;
