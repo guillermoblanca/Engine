@@ -124,7 +124,7 @@ namespace GB
 		bool m_LowRes = false;
 		std::map<std::string, Entry> m_Meshes;
 		mutable std::map<std::string, std::unique_ptr<Texture2D>> m_Textures;
-		const Texture2D* FileTexture(const std::string& path, TextureEncoding encoding) const;   // null when the file is not there
+		const Texture2D* FileTexture(const std::string& path, TextureEncoding encoding, TextureUse use = TextureUse::Picture) const;   // null when the file is not there
 		void ApplyMaps(const VisualMaterial& v, Material& m) const;                              // VisualMaterial::Maps onto `m`
 	};
 

@@ -1,5 +1,6 @@
 #include "GLDevice.h"
 #include "GB/Log.h"
+#include <cstring>
 #include <algorithm>
 #include <glad/gl.h>
 #include <glm/gtc/type_ptr.hpp>
@@ -453,6 +454,8 @@ namespace GB::RHI
 		read(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, m_Limits.StorageBufferAlignment);
 		read(GL_MAX_UNIFORM_BLOCK_SIZE, m_Limits.MaxUniformBlockBytes);
 		read(GL_MAX_ARRAY_TEXTURE_LAYERS, m_Limits.MaxArrayLayers);
+		if (const char* name = reinterpret_cast<const char*>(glGetString(GL_RENDERER)))
+			for (const char* one : { "llvmpipe", "softpipe", "SwiftShader", "GDI Generic" }) m_Limits.Software = m_Limits.Software || std::strstr(name, one);
 		// T137: the scene's reversed Z needs glClipControl (core in 4.5, the version the window asks for, hidden or not)
 		if (!GLAD_GL_VERSION_4_5)
 			GB_CORE_ERROR("RHI GL: the context is not OpenGL 4.5: no glClipControl, the scene's reversed depth will not work");

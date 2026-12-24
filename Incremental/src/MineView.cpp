@@ -49,7 +49,7 @@ namespace GB::Incremental
 				const GB::Image ripple = GB::Image::Load(std::string(GB_ASSET_DIR) + "/realistic/tex/rockface_normal.jpg", false);
 				if (ripple.IsValid())
 				{
-					m_Pictures.push_back(std::make_unique<GB::Texture2D>(ripple, GB::TextureEncoding::Linear));
+					m_Pictures.push_back(std::make_unique<GB::Texture2D>(ripple, GB::TextureEncoding::Linear, GB::TextureUse::Normals));
 					piece.Mat.NormalMap = m_Pictures.back().get();
 					piece.Mat.NormalStrength = 0.10f;
 					piece.Mat.UVScale = 0.45f;
@@ -65,7 +65,7 @@ namespace GB::Incremental
 				// (pictures of the pack that are not a set of maps)
 				const GB::Image picture = GB::Image::Load(std::string(GB_ASSET_DIR) + (p.Material == "mine_ivy" ? "/realistic/tex/card_ivy.png" : "/realistic/tex/card_grass.png"), true);
 				if (!picture.IsValid()) continue;
-				m_Pictures.push_back(std::make_unique<GB::Texture2D>(picture, GB::TextureEncoding::SRGB));
+				m_Pictures.push_back(std::make_unique<GB::Texture2D>(picture, GB::TextureEncoding::SRGB, GB::TextureUse::Picture));
 				piece.Mat.AlbedoMap = m_Pictures.back().get();
 				piece.Mat.FoliageNormals = true;
 			}

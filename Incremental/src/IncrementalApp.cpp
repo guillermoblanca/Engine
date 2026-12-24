@@ -20,7 +20,7 @@
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
-//        [--savings=tight,occlusion,lods,shadows] (what the renderer saves, all of it by default; "none" draws everything: to compare the two)
+//        [--savings=tight,occlusion,lods,shadows,textures] (what the renderer saves, all of it by default, but for the textures where the processor draws; "none" draws everything: to compare the two)
 //        [--perf] (with --views: the draw calls, triangles and CPU times of each view; --view-frames=<n>: how many frames each, 4: what comes to rest needs 30 to be kept in the shadows)
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
@@ -274,8 +274,9 @@ public:
 			return;
 		}
 
-		const std::string savings = options.GetValue("savings", "tight,occlusion,lods,shadows");
+		const std::string savings = options.GetValue("savings", GB::RHI::GetDevice().Limits().Software ? "tight,occlusion,lods,shadows" : "tight,occlusion,lods,shadows,textures");
 		m_SaveLods = savings.find("lods") != std::string::npos;
+		if (savings.find("textures") != std::string::npos) GB::TextureCompression::Enable((std::filesystem::path(UserDataDir()) / "textures").string());
 		BuildIsland();
 		SetSavings(savings);
 		m_Blockout = options.HasFlag("blockout");
@@ -296,6 +297,12 @@ public:
 		}
 		m_ViewFrames = std::max<uint64_t>(std::strtoull(options.GetValue("view-frames", "4").c_str(), nullptr, 10), 2);
 		if (!m_Views.empty()) { ParseFixedCamera(m_Views.front().second); SetMaxFrames(m_ViewFrames * m_Views.size()); }
+		if (const GB::TextureCompression::Stats t = GB::TextureCompression::GetStats(); t.Textures > 0)
+		{
+			GB_CLIENT_INFO("Incremental: {} textures compressed, {:.0f} MB instead of {:.0f}, in {:.1f} s ({} of them made now, the rest kept from before)", t.Textures,
+				static_cast<double>(t.Bytes) / 1048576.0, static_cast<double>(t.Plain) / 1048576.0, t.Seconds, t.Made);
+			GB::TextureCompression::Trim(768ull << 20);
+		}
 		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
 		m_Fx.Init([this](float x, float z) { return GroundAt({ x, z }); });
 		m_Fx.Dress(m_Life.Bits());   // (null without a look)

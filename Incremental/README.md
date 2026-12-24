@@ -304,7 +304,7 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 ## Rendimiento
 
 Lo que no se ve no se dibuja (`GB::ScenePerformance`, `GB/Renderer/Scene.h`; apagado por defecto en el motor, el juego lo enciende entero en
-`SetSavings`). La opción `--savings=tight,occlusion,lods,shadows` elige partes y `--savings=none` dibuja como antes; con `--views` y `--perf` se comparan
+`SetSavings`). La opción `--savings=tight,occlusion,lods,shadows,textures` elige partes y `--savings=none` dibuja como antes; con `--views` y `--perf` se comparan
 llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para tarda 30 fotogramas en guardarse en las sombras).
 
 - **Oclusión** (`GB/Renderer/Occlusion.h`): cada fotograma se dibuja en la CPU un mapa de profundidad de 240 × 136 del suelo de la isla, siempre un
@@ -314,6 +314,11 @@ llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para ta
 - **Versiones ligeras** (`GB/Renderer/MeshLod.h`, con meshoptimizer): se usan cuando su diferencia es de menos de 0,3 píxeles, o 0,4 texeles en las
   sombras. Cada una se mide contra la malla entera: lo que dice el simplificador no basta (se comía las láminas de dos caras sin avisar).
 - **Lotes**: las matrices de todas las copias suben de una vez por pasada (`InstanceBatches.h`), y lo opaco va de cerca a lejos con el terreno al final.
+- **Texturas comprimidas** (`GB/Renderer/TextureCompression.h`, con bc7enc): el color va en BC7 y los relieves en BC5 (x e y; el shader saca z), a un byte
+  por texel: 155 MB en lugar de 621. Una textura se comprime solo si se crea con `TextureUse::Picture` o `Normals` y mide 128 o más por lado; la capa de relieve del
+  suelo sigue entera (sus cuatro canales no se comprimen bien juntos). El primer arranque las comprime (unos 10 s con 4 núcleos) y las guarda en
+  `textures/`, junto a la partida (hasta 768 MB; se puede borrar). Con el render por software (llvmpipe) va apagado: leer BC7 sin GPU es muy lento;
+  `--savings=...,textures` lo enciende igualmente. Test `texture_compression`.
 - **Mar**: la malla grande va en losetas de 48 celdas y solo se dibujan las que se ven.
 - Lo quieto (`StaticObjects`) no vuelve a calcular sus límites en cada fotograma. Quien cambie un objeto fijo tiene que cambiar `StaticStamp`.
 

@@ -155,7 +155,7 @@ namespace GB::Incremental
 		std::unique_ptr<GB::Texture2D> Picture(const std::string& path)
 		{
 			const auto image = std::filesystem::exists(path) ? GB::Image::Load(path, false) : GB::Image{};
-			return image.IsValid() ? std::make_unique<GB::Texture2D>(image, GB::TextureEncoding::SRGB) : nullptr;
+			return image.IsValid() ? std::make_unique<GB::Texture2D>(image, GB::TextureEncoding::SRGB, GB::TextureUse::Picture) : nullptr;
 		}
 	}
 
