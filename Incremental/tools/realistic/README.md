@@ -25,6 +25,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 | `faro.py` | El último mirador (losas, pretil, asiento, catalejo) y el pie del faro (enlosado, bidones, cabo, ancla) y su lente, apagada y encendida |
 | `fauna.py` | Lo que vive y se mueve: gaviota (posada y en piezas para volar), delfín, lubina, mariposas, lagartija, llaüt (fondeado y con vela), boyas, tendedero con su ropa y farol colgante; y las hojas de dibujos de las partículas (`bits.png`, `spray.png`). La lubina es el pez de muestra BarramundiFish de Khronos (CC0 1.0), cortado en cuerpo y cola; lo demás está hecho aquí |
 | `hands.py` | El guante del jugador, cerrado sobre el mango |
+| `faroles.py` | El farol en su poste junto a los caminos y la ventana encendida de la casa |
 | `dock.py` | El muelle de la cala, con las medidas del juego |
 | `pueblo.py` | El pueblo en ruinas: muros de mampostería con el encalado caído, casas, casa alta con glicinia, fragua, fuente seca, enlosado, bancos, farol, cántaros, autómatas viejos, cuervos (posado y en tres piezas para volar), el faro, las piedras con marcas de cuenta y el derrumbe del paso del bosque. Las pinturas de `murals/` son del usuario; de ellas salen `mural_0..3.png`. |
 

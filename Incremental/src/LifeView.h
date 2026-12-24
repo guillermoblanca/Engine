@@ -22,12 +22,12 @@ namespace GB::Incremental
 	public:
 		void Init(const LookLife& life, const std::string& textures, const glm::vec3& wind, const std::function<float(float, float)>& ground);
 		// `walker`: somebody the lizards see; `built`: whether a goal is.
-		void Update(GB::Scene& scene, const glm::vec3& eye, float time, float dt, bool walker, const std::function<bool(const std::string&)>& built);
+		void Update(GB::Scene& scene, const glm::vec3& eye, float time, float dt, bool walker, const std::function<bool(const std::string&)>& built, float hour);
 		void Draw(GB::VisualCache& visuals, GB::Scene& scene) const;
 		const GB::Texture2D* Bits() const { return m_Bits.get(); }   // the sheet of splinters, bark, shards and leaves (JuiceFx too)
 
 	private:
-		struct Place { LookLife::Effect Def; std::unique_ptr<GB::ParticleSystem> System; std::vector<float> Next; bool Zone = false, On = false; };
+		struct Place { LookLife::Effect Def; std::unique_ptr<GB::ParticleSystem> System; std::vector<float> Next; bool Zone = false, On = false; float Rate = 0.0f; };
 		struct Lizard { LookLife::Lizard Def; float Run = 0.0f, Gone = 0.0f; bool Fled = false; };   // Run: metres run toward its hole
 		float Random();
 
@@ -40,6 +40,7 @@ namespace GB::Incremental
 		std::vector<Lizard> m_Lizards;
 		glm::vec3 m_Eye{ 0.0f };
 		float m_Time = 0.0f;
+		float m_Gulls = 1.0f, m_Small = 1.0f;              // the share of them that is about at this hour
 		uint32_t m_Rng = 0x51F15E3Du;
 	};
 }

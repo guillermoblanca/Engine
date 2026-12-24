@@ -64,7 +64,7 @@ namespace GB::Incremental
 		struct VeinSpot { glm::vec3 At{ 0.0f }; glm::vec3 Out{ 0.0f }; glm::vec2 Stand{ 0.0f }; float StandHeight = 0.0f; };   // world: its middle on the wall, the way out of it, where its miner stands (plan)
 		const std::vector<glm::vec3>& Lamps() const { return m_Lamps; }   // plan x, y and the height, as they hang
 		// Every light of the mine, in the world: the lanterns first (as many as Lamps), then the still ones (the day, what the walls give back).
-		struct Light { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f, Size = 0.0f; int Section = -1; float Dim = 0.0f; };   // Dim: its share until its stretch is restored (a lantern: 0)
+		struct Light { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f, Size = 0.0f; int Section = -1; float Dim = 0.0f; bool Day = false; };   // Day: it goes with the hour outside; Dim: its share until its stretch is restored (a lantern: 0)
 		const std::vector<Light>& Lights() const { return m_Lights; }
 		const std::vector<VeinSpot>& Veins() const { return m_Veins; }
 		// From an open point along a direction (plan x, h, y) to the rock: the point on it. false: none within `reach`.

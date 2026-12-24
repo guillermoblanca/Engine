@@ -57,7 +57,7 @@ namespace GB::Incremental
 		Motion Move;                         // moves by itself ("motion", as an element's part: a buoy bobs, a lantern swings), by hand only
 	};
 
-	struct LookLight   // a lantern (lit at every hour)
+	struct LookLight   // a lantern, lit from dusk to dawn (DayLook::Lit)
 	{
 		glm::vec2 At{ 0.0f };                // world x, z
 		float Height = 0.0f;                 // world y (from the sea's level); with OnGround, over the ground there ("lift")
@@ -65,6 +65,12 @@ namespace GB::Incremental
 		bool Shadow = false;                 // what stands round it throws a shadow (GB::LampShadows)
 		float Intensity = 4.0f, Radius = 4.0f;
 		glm::vec3 Color{ 1.0f, 0.55f, 0.2f };
+		std::string Needs;                   // a goal that must be built for it to be there
+		bool Always = false;                 // it burns by day too
+		float Early = 0.0f;                  // hours it is lit before the others
+		glm::vec2 Hours{ 0.0f };             // it burns only from one hour to another (past midnight too), whatever the others do
+		float Shy = 0.0f;                    // it goes out while the player is within so many metres
+		float Turn = 0.0f;                   // 0..1: when, among them, it is lit
 	};
 
 	// A place with an air of its own (the ruined village: haze, less sun, paler), at whatever hour it is: all of it inside the box, none of it Edge
@@ -110,6 +116,7 @@ namespace GB::Incremental
 			glm::vec4 Box{ 0.0f };           // plan: min x, min y, max x, max y
 			std::vector<glm::vec3> At;       // world
 			float Count = 40.0f, Reach = 60.0f, Size = 1.0f;
+			glm::vec2 Hours{ 0.0f };         // from one to another (past midnight too); 0, 0: at every hour
 		};
 		std::vector<BirdFlock> Flocks;
 		std::vector<FishSchool> Schools;
@@ -117,6 +124,7 @@ namespace GB::Incremental
 		std::vector<Lizard> Lizards;
 		std::vector<Sail> Sails;
 		std::vector<Effect> Effects;
+		glm::vec2 GullHours{ 0.0f }, SmallHours{ 0.0f };   // when the gulls are about (they come from the sea and go back to it), and butterflies and lizards; 0, 0: always
 	};
 	// The boat's place on its way at `time`, its heading (radians round +y from +z) in Yaw.
 	glm::vec2 SailAt(const LookLife::Sail& sail, double time, float& yaw);
@@ -128,6 +136,7 @@ namespace GB::Incremental
 		LookAir Air;
 		DayLook Day;                         // the light by the hour (none: the look's own stays, as it is written)
 		std::vector<LookCrow> Crows;
+		std::set<std::string> Lanterns;      // the models of the decor whose glass shines only while they burn (as the light within a metre of them does)
 		LookLamp Lamp;
 		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is
 		// sold, bought or worked there)

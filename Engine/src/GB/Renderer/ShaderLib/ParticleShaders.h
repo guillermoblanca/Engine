@@ -70,11 +70,9 @@ void main()
 		float diff = LinearDepth(texture(uSceneDepth, uv).r) - LinearDepth(gl_FragCoord.z);
 		a *= clamp(diff / uSoft, 0.0, 1.0);
 	}
-	if (uFogDensity > 0.0)
+	if (Foggy())
 	{
-		float dist = length(vWorld - uCamPos);
-		float density = uFogDensity * exp(-uFogHeight * max(vWorld.y, 0.0));
-		a *= exp(-density * density * dist * dist);   // distant particles melt into the fog
+		a *= FogKeep(length(vWorld - uCamPos), vWorld.y);   // distant particles melt into the fog
 	}
 	outColor = vec4(vColor.rgb * t.rgb * uLight, a);
 	outAmbient = vec4(0.0, 0.0, 0.0, a);   // no ambient of its own: blended, it hides the one behind (additive: unchanged)

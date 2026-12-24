@@ -29,7 +29,7 @@ namespace GB::Incremental
 			const glm::vec3 in = Inward({ l.x, l.z, l.y });
 			m_Lights.push_back({ World({ l.x, l.y }, l.z) + 0.35f * glm::normalize(glm::vec3(in.x, 0.0f, -in.z) + glm::vec3(1e-4f)) + glm::vec3(0.0f, 0.1f, 0.0f), d.LampColor, d.LampIntensity * (d.LampSection[i] >= 0 ? d.Sections[static_cast<size_t>(d.LampSection[i])].Power : 1.0f), d.LampRadius, d.LampSize, d.LampSection[i], 0.0f });
 		}
-		for (const MineDef::Fill& f : d.Fills) m_Lights.push_back({ World({ f.At.x, f.At.y }, f.At.z), f.Color, f.Intensity, f.Radius, 0.0f, f.Section, f.Dim });
+		for (const MineDef::Fill& f : d.Fills) m_Lights.push_back({ World({ f.At.x, f.At.y }, f.At.z), f.Color, f.Intensity, f.Radius, 0.0f, f.Section, f.Dim, f.Day });
 	}
 
 	std::vector<float> MineShape::Burning(const MineOpenings& open) const

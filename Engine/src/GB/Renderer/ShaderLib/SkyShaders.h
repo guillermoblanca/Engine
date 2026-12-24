@@ -127,7 +127,7 @@ void main()
 		cloudCol = mix(cloudCol, cloudCol * 0.45, clamp(uCloudCover - 0.6, 0.0, 0.4) * 2.0);
 		col = mix(col, cloudCol, cl * 0.92);
 	}
-	float fogAmount = clamp(uFogDensity * 30.0, 0.0, 1.0);
+	float fogAmount = clamp((uFogDensity + uHaze.x) * 30.0, 0.0, 1.0);
 	col = mix(col, FogTint(d), fogAmount * (1.0 - smoothstep(0.0, 0.6, d.y)));
 	float s = sd;
 	col += (bodies ? uSkySunLight.rgb * over : uSunColor) * (pow(s, 1500.0) * 40.0 + pow(s, 24.0) * 0.06) * (1.0 - fogAmount * 0.85) * (1.0 - cl * 0.85);

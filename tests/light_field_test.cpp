@@ -1,6 +1,7 @@
 // GB/Renderer/LightField.h without a window: on open ground nothing changes, under a roof the sky goes, and a sunny wall lights what is in the
 // shade in front of it, with its colour and from its side. The same with one thread or several.
 #include "GB/Renderer/LightField.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -76,6 +77,22 @@ int GBTest_light_field(int, char**)
 	for (const LightFieldData* f : { &open, &roof, &wall })
 		for (const LightFieldData::Point& p : f->Points) sane = sane && std::isfinite(p.Bounce.r + p.Way.x + p.SkyWay.y) && p.Bounce.r >= 0.0f && p.Sky >= 0.0f && p.Sky <= 1.001f && glm::length(p.Way) <= 1.001f;
 	Expect(sane, "every value is one the shader can use");
+
+	// ---- a sun that goes round: at a place it was worked out for, the field of that sun alone; between two, between them; the red wall lit in
+	// the morning and dark in the afternoon; and with no sun, what the sky's light gives
+	const glm::vec3 east = glm::normalize(glm::vec3(1.0f, -1.0f, 0.0f)), noon(0.0f, -1.0f, 0.01f), west = glm::normalize(glm::vec3(-1.0f, -1.0f, 0.0f));
+	const LightFieldDay day = BakeLightFieldDay(walled, s, { east, noon, west });
+	const LightFieldData morning = day.At(-east, s.Sun, s.Sky), between = day.At(glm::normalize(-east - glm::normalize(noon)), s.Sun, s.Sky), later = day.At(-west, s.Sun, s.Sky), night = day.At(-west, glm::vec3(0.0f), s.Sky);
+	const auto gap = [](const LightFieldData& a, const LightFieldData& b) { float most = 0.0f; for (size_t i = 0; i < a.Points.size(); ++i) most = std::max(most, glm::distance(a.Points[i].Bounce, b.Points[i].Bounce)); return most; };
+	Expect(gap(morning, wall) < 1e-4f, "a day: under a sun it was worked out for, as with that one alone");
+	const glm::vec3 at(1.0f, 3.7f, 0.0f);
+	const float m = morning.BounceAt(at, x).r, h = between.BounceAt(at, x).r, a = later.BounceAt(at, x).r, n = night.BounceAt(at, x).r, o = day.At(-noon, s.Sun, s.Sky).BounceAt(at, x).r;
+	std::printf("the red wall by the hour: morning %.3f, later %.3f, noon %.3f, afternoon %.3f, no sun %.3f\n", m, h, o, a, n);
+	Expect(h < std::max(m, o) + 1e-4f && h > std::min(m, o) - 1e-4f, "a day: between two suns, between them");
+	Expect(m > 1.5f * a && m > 1.5f * n, "a day: the wall lights its front only while the sun is on it");
+	Expect(n > 0.0f && gap(day.At(-east, s.Sun * 0.5f, s.Sky * 0.5f), morning) > 0.0f, "a day: the sky's light is there without the sun");
+	const float half = day.At(-east, s.Sun * 0.5f, s.Sky * 0.5f).BounceAt(at, x).r;
+	Expect(std::fabs(half - 0.5f * m) < 1e-4f, "a day: half the light, half the bounce");
 
 	if (g_Failures) std::printf("FAILED (%d failures)\n", g_Failures);
 	else std::printf("OK\n");

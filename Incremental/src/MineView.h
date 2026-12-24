@@ -15,6 +15,7 @@ namespace GB::Incremental
 	class MineView
 	{
 	public:
+		glm::vec3 Daylight{ 1.0f };   // what comes in from outside, over that of the look's own hour (the skylight's sun or moon, the mouth)
 		bool LampShadows = true;   // the lanterns throw shadows (GB::LampShadows)
 		void Prepare(const MineShape& shape, bool real, const MineOpenings& open);
 		bool Started() const { return m_Shape != nullptr; }

@@ -51,6 +51,7 @@ namespace GB
 		glm::vec4 EnvNextTint{ 1.0f };
 		glm::vec4 SkySun{ 0.0f }, SkySunLight{ 0.0f };              // toward it, w 1: the bodies are drawn where they stand; its light
 		glm::vec4 SkyMoon{ 0.0f }, SkyMoonLight{ 0.0f };
+		glm::vec4 Haze{ 0.0f };       // more fog round the eye: x density, y how far it goes (m)
 	};
 
 	static_assert(sizeof(glm::vec3) == 12 && sizeof(glm::vec4) == 16 && sizeof(glm::mat4) == 64, "FrameConstants needs tightly packed glm types");
@@ -77,5 +78,5 @@ namespace GB
 	static_assert(offsetof(FrameConstants, FieldRect) == 928 && offsetof(FrameConstants, FieldAmount) == 944);
 	static_assert(offsetof(FrameConstants, EnvTint) == 960 && offsetof(FrameConstants, EnvNext) == 976 && offsetof(FrameConstants, SkySun) == 1008 &&
 		offsetof(FrameConstants, SkyMoonLight) == 1056);
-	static_assert(sizeof(FrameConstants) == 1072, "6 x 64 + 27 x 16 + 16 x 16 B (std140)");
+	static_assert(offsetof(FrameConstants, Haze) == 1072 && sizeof(FrameConstants) == 1088, "6 x 64 + 28 x 16 + 16 x 16 B (std140)");
 }

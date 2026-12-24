@@ -341,7 +341,10 @@ public:
 				ambient.FadeIn = 2.0f;
 				m_Audio->Play("wind", ambient);
 				ambient.Volume = 0.25f;
-				m_Audio->Play("birds", ambient);
+				m_BirdVoice = m_Audio->Play("birds", ambient);
+				ambient.Volume = 0.0f;
+				if (m_HasLook) m_CricketVoice = m_Audio->Play("crickets", ambient);
+				ambient.Volume = 0.25f;
 				if (const GB::RiverData* river = m_Ground.Water.River())   // the stream: a murmur along it, louder at its falls
 				{
 					GB::PlayParams water = ambient;
@@ -600,12 +603,14 @@ protected:
 		if (m_HasLook)
 		{
 			ApplyHour();
+			LightLamps(std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
 			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
 			m_Lighthouse.Update(m_Scene, m_Game.Told.count("lit") > 0, m_Game.Told.count("peace") > 0, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
-			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return m_Game.Built(goal); });
+			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return m_Game.Built(goal); }, HourNow());
 			m_RuinsTime = m_Time;
 			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
 		}
+		m_Field.BounceAmount = m_Look.FieldBounce * glm::mix(1.0f, m_Look.Air.Sun, m_Ruins.Inside());   // (the haze over the village takes a part of the sun)
 		UpdateLightField(std::clamp(m_Time - m_FieldTime, 0.0f, 0.1f));
 		m_FieldTime = m_Time;
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
@@ -734,6 +739,50 @@ private:
 		}
 	}
 
+	// The lanterns that burn at this hour, among the scene's lights; `dt` for the moment one takes to catch (0: at once).
+	void LightLamps(float dt)
+	{
+		std::vector<GB::PointLight> lit;
+		const float hour = HourNow();
+		const glm::vec3 eye = EyePosition();
+		for (size_t i = 0; i < m_LampBurn.size(); ++i)
+		{
+			const LookLight& l = m_Look.Lights[i];
+			const glm::vec3 at(l.At.x, l.Height + (l.OnGround ? GroundAt(l.At) : 0.0f), l.At.y);
+			bool on = l.Always || (l.Hours != glm::vec2(0.0f) ? HoursShare(hour, l.Hours) > 0.0f : m_Look.Day.Lit(hour, l.Turn, l.Early));
+			if (l.Shy > 0.0f && glm::length(eye - at) < l.Shy) on = false;
+			if (!l.Needs.empty() && !m_Game.Built(l.Needs)) on = false;
+			float& burn = m_LampBurn[i];
+			const float want = on ? 1.0f : 0.0f;
+			burn = burn < 0.0f || dt <= 0.0f ? want : burn + std::clamp(want - burn, -dt / 0.5f, dt / 1.2f);
+			if (burn <= 0.0f) continue;
+			const float flicker = l.Always ? 1.0f : 1.0f + 0.03f * std::sin(m_Time * 8.3f + 40.0f * l.Turn) + 0.03f * std::sin(m_Time * 3.1f + 17.0f * l.Turn);
+			lit.push_back({ at, l.Color, l.Intensity * burn * flicker, l.Radius, 0.0f, true, l.Shadow && m_LampShadows });
+		}
+		std::vector<GB::PointLight>& all = m_Scene.PointLights;
+		const auto first = all.begin() + static_cast<std::ptrdiff_t>(std::min(m_LampFirst, all.size()));
+		all.insert(all.erase(first, first + static_cast<std::ptrdiff_t>(std::min(m_LampCount, all.size() - std::min(m_LampFirst, all.size())))), lit.begin(), lit.end());
+		m_LampCount = lit.size();
+	}
+
+	void DrawLanterns()
+	{
+		for (const Lantern& l : m_Lanterns)
+		{
+			const DecorPiece& p = l.Piece;
+			if (!p.Needs.empty() && !m_Game.Built(p.Needs)) continue;
+			glm::mat4 world = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
+			if (!p.Move.Type.empty()) world = world * MotionMatrix(p.Move, m_Time, true);
+			const size_t first = m_Scene.Objects.size();
+			m_VisualCache->AddModel(p.Model, 1.0f, 0, world, m_Scene, p.Reach);
+			const float burn = l.Light < 0 ? 1.0f : std::max(m_LampBurn[static_cast<size_t>(l.Light)], 0.0f);
+			for (size_t i = first; i < m_Scene.Objects.size(); ++i) m_Scene.Objects[i].Mat.Emissive *= burn;
+		}
+	}
+
+	// The hour the light is of; a look without a day stays at its own.
+	float HourNow() const { return m_FixedHour >= 0.0f ? m_FixedHour : m_DaySkies.empty() ? kStillHour : m_Content.Hand.Day.Hour(m_Game.DayTime); }
+
 	void ClearFloors(IslandGrassGround& ground) const   // no grass on the floors of the look's own pieces
 	{
 		if (!m_HasLook) return;
@@ -752,6 +801,7 @@ private:
 			++count;
 			if (!p.Ride.empty()) { m_YardWagon = p; m_YardLine.Set(p.Ride); continue; }
 			if (m_Look.Solids.count(p.Model)) m_DecorSolid.push_back(p);
+			if (m_Look.Lanterns.count(p.Model)) { m_Lanterns.push_back({ p }); continue; }   // (drawn every frame: its glass goes out)
 			if (!p.Move.Type.empty()) m_Moving.push_back({ p.Model, ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale), p.Move, 1.0f, true });
 			else if (p.Spin != 0.0f)
 			{
@@ -775,8 +825,12 @@ private:
 				solid.Scale = p.Scale;
 				m_DecorSolid.push_back(solid);
 			}
-		for (const LookLight& l : m_Look.Lights) 
-			m_Scene.PointLights.push_back({ glm::vec3(l.At.x, l.Height + (l.OnGround ? GroundAt(l.At) : 0.0f), l.At.y), l.Color, l.Intensity, l.Radius, 0.0f, true, l.Shadow && m_LampShadows });
+		m_LampFirst = m_Scene.PointLights.size();
+		m_LampBurn.assign(m_Look.Lights.size(), -1.0f);
+		for (Lantern& lantern : m_Lanterns)   // the light that is its own
+			for (size_t i = 0; i < m_Look.Lights.size(); ++i)
+				if (glm::length(m_Look.Lights[i].At - lantern.Piece.At) < 1.0f) lantern.Light = static_cast<int>(i);
+		LightLamps(0.0f);
 		m_Scene.GrassLamps = m_LampShadows;
 		GB_CLIENT_INFO("Incremental: the look scatters {} pieces", count);
 	}
@@ -862,9 +916,12 @@ private:
 		m_FieldGround = std::make_shared<const GB::LightVolume>(FieldGround());
 		KeepFieldObjects();
 		const auto t1 = std::chrono::steady_clock::now();
+		const GB::LightFieldSettings still = FieldSettings(true);
+		m_Field.Light(-still.SunWay, still.Sun, still.Sky);   // (the look's own, if it has no day)
+		ApplyHour();
 		m_Field.SkyAmount = m_Look.FieldSky;
 		m_Field.BounceAmount = m_Look.FieldBounce;
-		m_Field.Show(GB::BakeLightField(FieldVolume(*m_FieldGround, m_FieldObjects), FieldSettings(true)));
+		m_Field.Show(GB::BakeLightFieldDay(FieldVolume(*m_FieldGround, m_FieldObjects), FieldSettings(true), FieldWays()));
 		m_FieldObjects.clear();
 		m_Scene.Field = &m_Field;
 		m_FieldStamp = FieldStamp();
@@ -881,6 +938,15 @@ private:
 		s.Sky = (m_SkyMap ? m_SkyMap->GetSkyMean() * m_SkyMap->Exposure : glm::mix(m_Look.SkyHorizon, m_Look.SkyTop, 0.5f)) * m_Look.Ambient;
 		s.Parallel = parallel;
 		return s;
+	}
+
+	// The suns it is worked out for: those of the day's hours (the look's own alone, if it has no day).
+	std::vector<glm::vec3> FieldWays() const
+	{
+		std::vector<glm::vec3> ways;
+		if (!m_DaySkies.empty()) for (const float h : m_Look.Day.Bounce) ways.push_back(-m_Look.Day.At(m_Content.Hand.Day, m_Content.Hand.Day.Seconds(h)).SunWay);
+		if (ways.empty()) ways.push_back(FieldSettings(true).SunWay);
+		return ways;
 	}
 
 	// The ground alone, in cubes: it does not change.
@@ -936,7 +1002,7 @@ private:
 		{
 			m_FieldStamp = now;
 			KeepFieldObjects();
-			m_FieldNext = std::async(std::launch::async, [ground = m_FieldGround, objects = &m_FieldObjects, settings = FieldSettings(false)] { return GB::BakeLightField(FieldVolume(*ground, *objects), settings); });
+			m_FieldNext = std::async(std::launch::async, [ground = m_FieldGround, objects = &m_FieldObjects, settings = FieldSettings(false), ways = FieldWays()] { return GB::BakeLightFieldDay(FieldVolume(*ground, *objects), settings, ways); });
 		}
 	}
 
@@ -2213,6 +2279,7 @@ private:
 		if (InMine())
 		{
 			m_Mine.Prepare(m_MineShape, m_HasLook, m_Game.MineOpenNow());
+			ApplyHour();
 			m_Mine.Update(m_Game, *m_VisualCache, 1.0f / 60.0f, m_Time, EyePosition(), LookDirection());
 			m_Draw = &m_Mine.Scene();
 			DrawStoryProps(m_Mine.Scene(), true);
@@ -2229,6 +2296,7 @@ private:
 		if (!m_Solo.empty()) return;
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
+		DrawLanterns();
 		if (m_HasLook) { DrawStoryProps(m_Scene, false); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
@@ -2852,7 +2920,10 @@ private:
 		env.EnvNext = one ? nullptr : map(s.To);
 		env.EnvBlend = one ? 0.0f : s.Blend;
 		env.EnvTint = env.EnvNextTint = k.Tint;
+		const auto light = [](const GB::EnvironmentMap& sky) { return sky.GetSkyMean() * sky.Exposure; };
+		m_Field.Light(s.Way, s.Colour, (env.EnvNext ? glm::mix(light(*env.EnvMap), light(*env.EnvNext), env.EnvBlend) : light(*env.EnvMap)) * k.Tint * m_Look.Ambient);
 		m_HourLight = k.Level / std::max(m_StillLevel, 1e-4f);
+		m_Mine.Daylight = s.Colour * (s.Night ? 1.6f : 1.0f) / glm::max(m_Look.SunColor * m_Look.SunIntensity, glm::vec3(1e-3f));   // (the eye is used to the dark in there)
 		env.SkyTop = m_Look.SkyTop * k.Tint * m_HourLight;
 		env.SkyHorizon = m_Look.SkyHorizon * k.Tint * m_HourLight;
 		env.SkyGround = m_Look.SkyGround * m_HourLight;
@@ -3548,6 +3619,12 @@ private:
 		m_SwingTime += vdt;
 		m_Trauma = std::max(0.0f, m_Trauma - 1.8f * vdt);
 		m_Fx.Update(vdt);
+		if (m_Audio && m_CricketVoice != 0)   // the birds by day, the crickets by night; neither in the mine
+		{
+			const float hour = HourNow(), out = InMine() ? 0.0f : 1.0f;
+			m_Audio->Mixer().SetVolume(m_BirdVoice, out * 0.25f * HoursShare(hour, { 5.2f, 20.4f }, 1.0f));
+			m_Audio->Mixer().SetVolume(m_CricketVoice, out * 0.16f * HoursShare(hour, { 19.8f, 5.4f }, 1.0f));
+		}
 		if (m_Audio && m_Ground.Water.River())
 		{
 			GB::Listener ear;
@@ -6659,6 +6736,11 @@ private:
 	std::unique_ptr<GB::VisualCache> m_VisualCache;   // after m_Visuals: destroyed before it
 	std::vector<PlacedElement> m_Placed;
 	std::vector<MovingPart> m_Moving;
+	struct Lantern { DecorPiece Piece; int Light = -1; };   // of the look's decor; its light, of m_Look.Lights
+	std::vector<Lantern> m_Lanterns;
+	std::vector<float> m_LampBurn;                  // by m_Look.Lights: 0 out .. 1 lit (-1: not looked at yet)
+	size_t m_LampFirst = 0, m_LampCount = 0;        // where those that burn are among the scene's lights
+	GB::VoiceId m_BirdVoice = 0, m_CricketVoice = 0;
 	DecorPiece m_YardWagon;          // the look's wagon outside the mine (UpdateYard): its line, where it is on it, going home or out, what it waits
 	MineLine m_YardLine;
 	float m_YardS = 0.0f, m_YardV = 0.0f, m_YardWait = 0.0f, m_SquealClock = 0.0f;
@@ -6686,7 +6768,7 @@ private:
 	GB::LightField m_Field;          // the light that bounces, for the island as m_FieldStamp says it is; the next one, being made
 	std::shared_ptr<const GB::LightVolume> m_FieldGround;
 	std::vector<GB::RenderObject> m_FieldObjects;
-	std::future<GB::LightFieldData> m_FieldNext;   // (after what it reads, to be done with before it)
+	std::future<GB::LightFieldDay> m_FieldNext;   // (after what it reads, to be done with before it)
 	size_t m_FieldStamp = 0;
 	float m_FieldRest = 1.0f, m_FieldTime = 0.0f;
 	Look m_Look;                 // ReadLook; m_HasLook: its pack is there

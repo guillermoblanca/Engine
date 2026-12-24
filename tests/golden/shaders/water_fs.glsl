@@ -30,6 +30,7 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uEnvNextTint;
 	vec4 uSkySun;  vec4 uSkySunLight;         // the sun as it is seen: toward it (w 1: draw the bodies where they stand), its light
 	vec4 uSkyMoon; vec4 uSkyMoonLight;
+	vec4 uHaze;                               // more fog round the eye: x density, y how far it goes (m)
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -37,6 +38,13 @@ vec3 FogTint(vec3 view)
 {
 	float s = max(dot(view, -uSunDir), 0.0);
 	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
+bool Foggy() { return uFogDensity + uHaze.x > 0.0; }
+// The part of a point's light that gets through the fog: `dist` metres from the camera, `y` its height.
+float FogKeep(float dist, float y)
+{
+	float thick = (uFogDensity * dist + uHaze.x * min(dist, uHaze.y)) * exp(-uFogHeight * max(y, 0.0));
+	return exp(-thick * thick);
 }
 in vec3 vPos;
 in vec4 vRiver;
@@ -872,13 +880,12 @@ void main()
 	opacity *= vRiver.w;   // a river dissolves into the lake it flows into
 	opacity *= wet;
 
-	if (uFogDensity > 0.0)
+	if (Foggy())
 	{
-		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
 		vec3 away = normalize(vPos - uCamPos), haze = FogTint(away);
 		// the sea's edge melts into the sky that stands behind it (a photographed sky has not the haze's one colour all round: it drew a line there)
 		if (uHasEnvMap != 0) haze = mix(haze, SkyColor(normalize(vec3(away.x, 0.0, away.z))), smoothstep(120.0, 700.0, camDist));
-		color = mix(haze * uEnvIntensity, color, exp(-density * density * camDist * camDist));
+		color = mix(haze * uEnvIntensity, color, FogKeep(camDist, vPos.y));
 	}
 	outColor = vec4(min(color, vec3(64.0)), opacity);
 	outAmbient = vec4(0.0, 0.0, 0.0, opacity);   // no SSAO on the water: it hides the ambient of the bed behind it

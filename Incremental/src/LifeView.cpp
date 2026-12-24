@@ -218,8 +218,10 @@ namespace GB::Incremental
 		}
 	}
 
-	void LifeView::Update(GB::Scene& scene, const glm::vec3& eye, float time, float dt, bool walker, const std::function<bool(const std::string&)>& built)
+	void LifeView::Update(GB::Scene& scene, const glm::vec3& eye, float time, float dt, bool walker, const std::function<bool(const std::string&)>& built, float hour)
 	{
+		m_Gulls = HoursShare(hour, m_Life.GullHours);
+		m_Small = HoursShare(hour, m_Life.SmallHours);
 		m_Eye = eye;
 		m_Time = time;
 		const glm::vec2 plan = WorldToPlan(eye.x, eye.z);
@@ -229,7 +231,10 @@ namespace GB::Incremental
 			float far = 1e9f;
 			if (p.Zone) far = glm::length(glm::max(glm::max(glm::vec2(e.Box) - plan, plan - glm::vec2(e.Box.z, e.Box.w)), glm::vec2(0.0f)));
 			else for (const glm::vec3& at : e.At) far = std::min(far, glm::length(at - eye));
-			const bool on = far < e.Reach && (e.Needs.empty() || built(e.Needs)) && (e.Until.empty() || !built(e.Until));
+			const float about = HoursShare(hour, e.Hours);
+			if (p.Rate <= 0.0f) p.Rate = p.System->Desc.Rate;
+			p.System->Desc.Rate = p.Rate * about;   // (the last of them live out their time)
+			const bool on = far < e.Reach && (about > 0.0f || (p.On && p.System->GetAliveCount() > 0)) && (e.Needs.empty() || built(e.Needs)) && (e.Until.empty() || !built(e.Until));
 			if (p.Zone && on)
 			{
 				const glm::vec2 near = PlanToWorld(glm::clamp(plan, glm::vec2(e.Box), glm::vec2(e.Box.z, e.Box.w)));
@@ -284,9 +289,9 @@ namespace GB::Incremental
 				l.Gone += dt;
 				// in darts: off, a stop, off again
 				if (std::fmod(l.Gone, 0.62f) < 0.42f) l.Run = std::min(l.Run + 2.1f * dt, whole);
-				if (l.Gone > 40.0f && far > 12.0f) { l.Fled = false; l.Run = 0.0f; }
+				if (l.Gone > 40.0f && far > 12.0f && m_Small > 0.5f) { l.Fled = false; l.Run = 0.0f; }
 			}
-			else if (walker && far < 2.6f) { l.Fled = true; l.Gone = 0.0f; }
+			else if ((walker && far < 2.6f) || m_Small < 0.5f) { l.Fled = true; l.Gone = 0.0f; }
 		}
 	}
 
@@ -297,8 +302,12 @@ namespace GB::Incremental
 		for (const GB::BirdFlock& f : m_Life.Flocks)
 		{
 			if (glm::length(f.Centre - glm::vec2(m_Eye.x, m_Eye.z)) > 270.0f + f.Radius) continue;
+			if (m_Gulls <= 0.0f) continue;   // (they sleep on the sea)
 			birds.clear();
 			GB::PoseFlock(f, m_Time, birds);
+			const float off = 1.0f - m_Gulls;
+			const glm::vec2 out = 320.0f * off * off * glm::normalize(f.Centre + glm::vec2(0.0f, 75.0f) + glm::vec2(1e-3f));   // (from the island's middle)
+			for (GB::BirdPose& b : birds) b.Position += glm::vec3(out.x, 6.0f * off, out.y);
 			for (const GB::BirdPose& b : birds) DrawGull(visuals, scene, Turned(b.Position, b.Yaw + right, 0.05f, b.Bank), b.Flap);
 		}
 
@@ -325,6 +334,7 @@ namespace GB::Incremental
 		for (const LookLife::Flutter& f : m_Life.Butterflies)
 		{
 			seed += 17;
+			if (m_Small <= 0.02f) continue;
 			if (glm::length(f.At - glm::vec2(m_Eye.x, m_Eye.z)) > 26.0f + f.Radius) continue;
 			for (int i = 0; i < f.Count; ++i)
 			{
@@ -336,10 +346,10 @@ namespace GB::Incremental
 				};
 				glm::vec3 at = way(m_Time);
 				const glm::vec3 next = way(m_Time + 0.08f);
-				at.y += m_Ground(at.x, at.z);
+				at.y = m_Ground(at.x, at.z) + at.y * (0.15f + 0.85f * m_Small);
 				const float beat = std::sin(m_Time * (f.Kind == 0 ? 38.0f : 52.0f) + h), glide = std::clamp(1.6f * std::sin(0.9f * m_Time + 2.0f * h) + 0.9f, 0.0f, 1.0f);
 				const float open = 0.45f + 0.80f * beat * glide;
-				const float size = f.Kind == 0 ? 0.046f : 0.031f;
+				const float size = (f.Kind == 0 ? 0.046f : 0.031f) * std::min(4.0f * m_Small, 1.0f);
 				const glm::mat4 body = glm::scale(Turned(at, std::atan2(next.x - at.x, next.z - at.z), 0.25f), glm::vec3(size));
 				const std::string model = "real_butterfly_" + std::to_string(f.Kind);
 				visuals.AddModel(model, 1.0f, 0, glm::rotate(body, open, glm::vec3(0, 0, 1)), scene, 26.0f);

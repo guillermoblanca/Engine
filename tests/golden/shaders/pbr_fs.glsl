@@ -30,6 +30,7 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uEnvNextTint;
 	vec4 uSkySun;  vec4 uSkySunLight;         // the sun as it is seen: toward it (w 1: draw the bodies where they stand), its light
 	vec4 uSkyMoon; vec4 uSkyMoonLight;
+	vec4 uHaze;                               // more fog round the eye: x density, y how far it goes (m)
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -37,6 +38,13 @@ vec3 FogTint(vec3 view)
 {
 	float s = max(dot(view, -uSunDir), 0.0);
 	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
+bool Foggy() { return uFogDensity + uHaze.x > 0.0; }
+// The part of a point's light that gets through the fog: `dist` metres from the camera, `y` its height.
+float FogKeep(float dist, float y)
+{
+	float thick = (uFogDensity * dist + uHaze.x * min(dist, uHaze.y)) * exp(-uFogHeight * max(y, 0.0));
+	return exp(-thick * thick);
 }
 struct MaterialData
 {
@@ -1291,15 +1299,17 @@ void main()
 		}
 	}
 	float fogKeep = 1.0;   // the part of the surface's light that gets through the fog
-	if (uFogDensity > 0.0)
+	if (Foggy())
 	{
 		float dist = length(vPos - uCamPos);
-		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
-		fogKeep = exp(-density * density * dist * dist);
+		fogKeep = FogKeep(dist, vPos.y);
+		vec3 away = (vPos - uCamPos) / max(dist, 1e-3), haze = FogTint(away);
+		// what is far melts into the sky behind it, as the sea does (WaterShaders.h): the haze's one colour made pale cut-outs of the mountains
+		if (uHasEnvMap != 0 && dist > 120.0) haze = mix(haze, SkyPrefiltered(normalize(vec3(away.x, 0.08, away.z)), 0.3), smoothstep(120.0, 700.0, dist));
 		if (transmission > 0.0)   // the fog on the surface's own light only: the transmitted light has it already (the copy is fogged)
-			color = mix(FogTint((vPos - uCamPos) / max(dist, 1e-3)) * uEnvIntensity * (1.0 - dot(passing, vec3(1.0 / 3.0))), color, fogKeep);
+			color = mix(haze * uEnvIntensity * (1.0 - dot(passing, vec3(1.0 / 3.0))), color, fogKeep);
 		else
-			color = mix(FogTint((vPos - uCamPos) / max(dist, 1e-3)) * uEnvIntensity, color, fogKeep);
+			color = mix(haze * uEnvIntensity, color, fogKeep);
 	}
 	color += through;
 	float outAlpha = (MATERIAL.Flags.z == 2u || (MATERIAL.Flags.z == 1u && HasFlag(FLAG_ALPHA_TO_COVERAGE))) ? alpha : 1.0;

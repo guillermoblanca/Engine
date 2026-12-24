@@ -14,6 +14,7 @@ namespace GB
 		glm::vec3 FogColor{ 0.58f, 0.66f, 0.78f };
 		float FogDensity = 0.0f;
 		float FogHeightFalloff = 0.0f;
+		float HazeDensity = 0.0f, HazeReach = 0.0f;   // more fog round the eye, that ends HazeReach metres away (a misty place in a clear land)
 		float Wetness = 0.0f;
 		float SnowCover = 0.0f;
 		const EnvironmentMap* EnvMap = nullptr;

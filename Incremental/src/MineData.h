@@ -23,7 +23,7 @@ namespace GB::Incremental
 		};
 		struct Ore { float Health = 60.0f; int Yield = 3, Price = 40; std::string Material, Clay, With, Loose; bool Shards = false; std::string Clear; };   // Clear: the great prisms of a cluster, that let one see through. With: the lumps of another mineral among its own (only seen)
 		struct Work { std::string Id, After; double Cost = 0.0, Growth = 1.0; int Levels = 1; };
-		struct Fill { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f; int Section = -1; float Dim = 1.0f; };   // a still light (plan x, y, height); Dim: its share until its stretch is restored
+		struct Fill { glm::vec3 At{ 0.0f }, Color{ 1.0f }; float Intensity = 0.0f, Radius = 1.0f; int Section = -1; float Dim = 1.0f; bool Day = false; };   // a still light (Day: it is the day's, and goes with the hour) (plan x, y, height); Dim: its share until its stretch is restored
 		std::vector<Fill> Fills;
 		struct Stop { std::string Id; float S = 0.0f; glm::vec2 At{ 0.0f }; int Capacity = 200; };
 		struct Prop { std::string Model, Real; glm::vec2 At{ 0.0f }; float Height = 0.0f, Yaw = 0.0f, Scale = 1.0f; glm::vec3 Solid{ 0.0f }; int Section = -1, Until = -1; float Roll = 0.0f; };   // Section: there once it is restored; Until: there until then

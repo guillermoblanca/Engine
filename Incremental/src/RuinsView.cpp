@@ -75,6 +75,7 @@ namespace GB::Incremental
 		if (m_Mist && t > 0.0f && drawn == scene.Particles.end()) scene.Particles.push_back(m_Mist.get());
 		if (m_Mist && t <= 0.0f && drawn != scene.Particles.end()) scene.Particles.erase(drawn);
 		m_Inside = t;
+		scene.Env.HazeDensity = 0.0f;
 		if (t <= 0.0f) return;
 		// (over the light of the hour, which is set again every frame)
 		GB::Environment& env = scene.Env;
@@ -84,7 +85,8 @@ namespace GB::Incremental
 		env.EnvTint *= sky;
 		env.EnvNextTint *= sky;
 		env.FogColor *= glm::mix(glm::vec3(1.0f), m_Air.FogTint, t);
-		env.FogDensity += m_Air.FogDensity * t;
+		env.HazeDensity = m_Air.FogDensity * t;   // (it lies in the village: the mountains beyond it are clear)
+		env.HazeReach = 70.0f;
 		scene.Post.SunShafts *= part(m_Air.Shafts);
 		scene.Post.Saturation *= part(m_Air.Saturation);
 	}

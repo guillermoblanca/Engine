@@ -130,11 +130,11 @@
   {"kind": "beams", "at": [-9.0, 55.4], "yaw": 130, "size": 3.2, "section": "camara"},
   {"kind": "rubble", "at": [2.2, 57.2], "size": 1.2, "section": "camara"}
  ],
- "_fills": "still lights with no lantern: the day at the mouth and under the skylight, what the lit ground gives back, the blue of the depth; section and dim: its share until that stretch is restored",
+ "_fills": "still lights with no lantern: the day at the mouth and under the skylight, what the lit ground gives back, the blue of the depth; day: it goes with the hour outside; section and dim: its share until that stretch is restored",
  "fills": [
-  {"at": [0, -4.2, 1.6], "color": [0.75, 0.88, 1.0], "intensity": 26, "radius": 9},
-  {"at": [-1.2, 54.5, 12], "color": [0.38, 0.58, 1.0], "intensity": 190, "radius": 26},
-  {"at": [-1.6, 54.3, 2.6], "color": [1.0, 0.80, 0.50], "intensity": 170, "radius": 15, "section": "camara", "dim": 0.35},
+  {"day": true, "at": [0, -4.2, 1.6], "color": [0.75, 0.88, 1.0], "intensity": 26, "radius": 9},
+  {"day": true, "at": [-1.2, 54.5, 12], "color": [0.38, 0.58, 1.0], "intensity": 190, "radius": 26},
+  {"day": true, "at": [-1.6, 54.3, 2.6], "color": [1.0, 0.80, 0.50], "intensity": 170, "radius": 15, "section": "camara", "dim": 0.35},
   {"at": [3.6, 45.2, 1.5], "color": [1.0, 0.70, 0.40], "intensity": 26, "radius": 7, "section": "camara", "dim": 0},
   {"at": [-3.7, 22.5, 2.9], "color": [0.18, 0.42, 1.0], "intensity": 75, "radius": 13, "section": "galeria", "dim": 0.12},
   {"at": [-6.6, 68.5, 2.8], "color": [0.18, 0.42, 1.0], "intensity": 90, "radius": 13, "section": "fondo", "dim": 0.4},

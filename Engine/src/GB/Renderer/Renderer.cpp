@@ -215,6 +215,7 @@ namespace GB
 		f.FogColor = env.FogColor;
 		f.FogDensity = env.FogDensity;
 		f.FogHeight = env.FogHeightFalloff;
+		f.Haze = glm::vec4(env.HazeDensity, env.HazeReach, 0.0f, 0.0f);
 		f.Wetness = env.Wetness;
 		f.SnowCover = env.SnowCover;
 		f.Stars = env.Stars;
@@ -253,7 +254,7 @@ namespace GB
 		{
 			const LightFieldData& field = scene.Field->Data();
 			f.FieldRect = glm::vec4(field.Min, 1.0f / field.Size);
-			f.FieldAmount = glm::vec4(scene.Sun.Color * scene.Sun.Intensity / glm::max(field.Sun, glm::vec3(1e-4f)) * scene.Field->BounceAmount, scene.Field->SkyAmount);
+			f.FieldAmount = glm::vec4(scene.Field->Worth(scene.Sun.Color * scene.Sun.Intensity), scene.Field->SkyAmount);
 		}
 		if (scene.Ground && scene.Ground->IsValid())
 			f.TrailRect = scene.Ground->GetRect();

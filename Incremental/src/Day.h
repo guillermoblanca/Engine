@@ -40,6 +40,8 @@ namespace GB::Incremental
 		glm::vec3 MoonColor{ 0.6f, 0.75f, 1.0f };
 		std::vector<Sky> Skies;               // in the order of the day
 		std::vector<Key> Keys;                // by hour, rising
+		glm::vec2 LampsOn{ 0.0f }, LampsOff{ 0.0f };   // hours: from the first lantern that is lit at dusk to the last, and as they go out at dawn (0: always lit)
+		std::vector<float> Bounce;            // the hours the light that bounces is worked out for (GB::LightFieldDay): in between it is mixed
 		bool Has() const { return !Keys.empty() && !Skies.empty(); }
 
 		struct State
@@ -53,9 +55,14 @@ namespace GB::Incremental
 			bool Night = false;                   // it is the moon
 		};
 		State At(const DayClock& clock, float seconds) const;
+		// Whether a lantern burns: `turn` (0..1) its place among those that are lit, `early` hours before the others.
+		bool Lit(float hour, float turn, float early = 0.0f) const;
 		// The turn (0..1) a sky's map needs for its light to be under the body it is of.
 		static float Turn(const Sky& sky, const State& state);
 	};
+
+	// The share (0..1) of what is there from one hour to another (past midnight too), coming and going in `over` hours.
+	float HoursShare(float hour, const glm::vec2& hours, float over = 0.6f);
 
 	// "" or what is wrong with it.
 	std::string ReadDay(const nlohmann::json& j, DayLook& day);

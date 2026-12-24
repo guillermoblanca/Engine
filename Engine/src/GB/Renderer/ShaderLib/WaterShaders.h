@@ -692,13 +692,12 @@ R"GLSL(
 	opacity *= vRiver.w;   // a river dissolves into the lake it flows into
 	opacity *= wet;
 
-	if (uFogDensity > 0.0)
+	if (Foggy())
 	{
-		float density = uFogDensity * exp(-uFogHeight * max(vPos.y, 0.0));
 		vec3 away = normalize(vPos - uCamPos), haze = FogTint(away);
 		// the sea's edge melts into the sky that stands behind it (a photographed sky has not the haze's one colour all round: it drew a line there)
 		if (uHasEnvMap != 0) haze = mix(haze, SkyColor(normalize(vec3(away.x, 0.0, away.z))), smoothstep(120.0, 700.0, camDist));
-		color = mix(haze * uEnvIntensity, color, exp(-density * density * camDist * camDist));
+		color = mix(haze * uEnvIntensity, color, FogKeep(camDist, vPos.y));
 	}
 	outColor = vec4(min(color, vec3(64.0)), opacity);
 	outAmbient = vec4(0.0, 0.0, 0.0, opacity);   // no SSAO on the water: it hides the ambient of the bed behind it

@@ -81,6 +81,8 @@ namespace GB::Incremental
 				life.Butterflies.push_back({ at(v), v.value("radius", 3.0f), v.value("count", 3), v.value("kind", 0) });
 				if (life.Butterflies.back().Kind < 0 || life.Butterflies.back().Kind > 1) wrong = "there are butterflies 0 and 1";
 			});
+			for (const auto& [name, to] : { std::pair{ "gullHours", &LookLife::GullHours }, std::pair{ "smallHours", &LookLife::SmallHours } })
+				if (const auto h = j.find(name); h != j.end()) life.*to = { h->at(0).get<float>(), h->at(1).get<float>() };
 			each("lizards", [&](const Json& v)
 			{
 				life.Lizards.push_back({ at(v), pair(v.at("hide")), v.value("lift", 0.0f) });
@@ -100,6 +102,7 @@ namespace GB::Incremental
 				e.Count = v.value("count", e.Count);
 				e.Reach = v.value("reach", e.Reach);
 				e.Size = v.value("size", e.Size);
+				if (const auto h = v.find("hours"); h != v.end()) e.Hours = { h->at(0).get<float>(), h->at(1).get<float>() };
 				if (const auto b = v.find("box"); b != v.end()) e.Box = { b->at(0).get<float>(), b->at(1).get<float>(), b->at(2).get<float>(), b->at(3).get<float>() };
 				if (const auto k = v.find("at"); k != v.end())
 					for (const Json& q : *k) { const glm::vec2 w = pair(q); e.At.push_back({ w.x, q.at(2).get<float>(), w.y }); }
@@ -356,6 +359,7 @@ namespace GB::Incremental
 					if (tint.size() != 3) return file + ": a trodden patch's tint is three numbers";
 					next.TroddenTint.push_back({ tint[0], tint[1], tint[2] });
 				}
+			if (const auto it = j.find("lanterns"); it != j.end()) for (const Json& v : *it) next.Lanterns.insert(v.get<std::string>());
 			if (const auto it = j.find("lights"); it != j.end())
 				for (const Json& v : *it)
 				{
@@ -367,6 +371,12 @@ namespace GB::Incremental
 					l.Intensity = v.value("intensity", l.Intensity);
 					l.Radius = v.value("radius", l.Radius);
 					if (const auto c = v.find("color"); c != v.end()) l.Color = { c->at(0).get<float>(), c->at(1).get<float>(), c->at(2).get<float>() };
+					l.Needs = v.value("needs", "");
+					l.Always = v.value("always", l.Always);
+					l.Early = v.value("early", l.Early);
+					l.Shy = v.value("shy", l.Shy);
+					if (const auto h = v.find("hours"); h != v.end()) l.Hours = { h->at(0).get<float>(), h->at(1).get<float>() };
+					l.Turn = glm::fract(std::fabs(std::sin(12.9898f * l.At.x + 78.233f * l.At.y)) * 437.5453f);
 					if (!(l.Radius > 0.0f)) return file + ": a light's radius is over 0";
 					next.Lights.push_back(l);
 				}

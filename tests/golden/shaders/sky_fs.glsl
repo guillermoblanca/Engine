@@ -30,6 +30,7 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uEnvNextTint;
 	vec4 uSkySun;  vec4 uSkySunLight;         // the sun as it is seen: toward it (w 1: draw the bodies where they stand), its light
 	vec4 uSkyMoon; vec4 uSkyMoonLight;
+	vec4 uHaze;                               // more fog round the eye: x density, y how far it goes (m)
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -37,6 +38,13 @@ vec3 FogTint(vec3 view)
 {
 	float s = max(dot(view, -uSunDir), 0.0);
 	return uFogColor + uSunColor * (0.05 * pow(s, 6.0) + 0.012 * s * s);
+}
+bool Foggy() { return uFogDensity + uHaze.x > 0.0; }
+// The part of a point's light that gets through the fog: `dist` metres from the camera, `y` its height.
+float FogKeep(float dist, float y)
+{
+	float thick = (uFogDensity * dist + uHaze.x * min(dist, uHaze.y)) * exp(-uFogHeight * max(y, 0.0));
+	return exp(-thick * thick);
 }
 in vec2 vUV;
 layout(location = 0) out vec4 outColor;
@@ -207,7 +215,7 @@ void main()
 		cloudCol = mix(cloudCol, cloudCol * 0.45, clamp(uCloudCover - 0.6, 0.0, 0.4) * 2.0);
 		col = mix(col, cloudCol, cl * 0.92);
 	}
-	float fogAmount = clamp(uFogDensity * 30.0, 0.0, 1.0);
+	float fogAmount = clamp((uFogDensity + uHaze.x) * 30.0, 0.0, 1.0);
 	col = mix(col, FogTint(d), fogAmount * (1.0 - smoothstep(0.0, 0.6, d.y)));
 	float s = sd;
 	col += (bodies ? uSkySunLight.rgb * over : uSunColor) * (pow(s, 1500.0) * 40.0 + pow(s, 24.0) * 0.06) * (1.0 - fogAmount * 0.85) * (1.0 - cl * 0.85);

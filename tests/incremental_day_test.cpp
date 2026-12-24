@@ -94,6 +94,28 @@ int GBTest_incremental_day(int, char**)
 		Check(std::fabs(off - std::round(off)) < 1e-4f, "the glow of " + k.Map + " is under its light");
 	}
 
+	// the lanterns: out by day, all lit by night, one after another between; and what lives keeps its hours, past midnight too
+	for (const float turn : { 0.0f, 0.5f, 1.0f })
+	{
+		for (const float h : { 8.0f, 12.0f, 18.0f }) Check(!day.Lit(h, turn), "no lantern burns by day");
+		for (const float h : { 20.5f, 23.0f, 0.0f, 4.0f }) Check(day.Lit(h, turn), "they all burn by night");
+	}
+	const float dusk = 0.5f * (day.LampsOn.x + day.LampsOn.y);
+	Check(day.Lit(dusk, 0.0f) && !day.Lit(dusk, 1.0f), "they are lit one after another");
+	Check(day.Lit(18.0f, 1.0f, 2.6f), "one that is early burns before the others");
+	Check(Near(HoursShare(1.0f, { 20.0f, 5.0f }), 1.0f, 1e-4f) && HoursShare(12.0f, { 20.0f, 5.0f }) == 0.0f && HoursShare(12.0f, glm::vec2(0.0f)) == 1.0f, "hours go past midnight; none are all");
+	size_t own = 0, porch = 0;
+	for (const LookLight& l : look.Lights) { own += l.Hours != glm::vec2(0.0f); porch += !l.Needs.empty(); Check(l.Needs.empty() || content.Econ.FindGoal(l.Needs) != nullptr, "a light waits for a goal there is: " + l.Needs); }
+	Check(own > 0 && porch >= 3, "the empty house's light has hours of its own, and the house's wait for the house");
+	for (const DecorPiece& p : look.Pieces)
+	{
+		if (!look.Lanterns.count(p.Model)) continue;
+		bool lit = false;
+		for (const LookLight& l : look.Lights) lit = lit || (glm::length(l.At - p.At) < 1.0f && l.Needs == p.Needs);
+		Check(lit, "the glass of " + p.Model + " has its light beside it, there when it is");
+	}
+	for (const float h : day.Bounce) Check(High(day.At(clock, clock.Seconds(h)).SunWay) > 0.0f, "the bounced light is worked out for hours with the sun up");
+
 	// the game's: it goes on with the play, sleeping ends in the morning, and it is saved
 	std::vector<Placement> placements = content.Layout;
 	for (const Placement& p : FeaturePlacements(content)) placements.push_back(p);

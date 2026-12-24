@@ -321,8 +321,22 @@ La luz sale de `day` en `look_real.json`: el arco del sol y el de la luna, seis 
 - El humo, el polvo y la niebla no reciben luz: `Scene::ParticleLight` los oscurece con la hora.
 - `level` es la luz media del cielo sea cual sea la foto; `eyeMost`, lo que se abre el ojo. La noche es azul y se juega sin farol.
 
-El pueblo en ruinas (`air`) tiene la misma hora que lo demás: su bruma y su color van encima, como factores. La mina no tiene hora. Falta: que la luz
-rebotada (`bounce`) siga al sol (hoy es la de la tarde, más o menos fuerte según la hora) y que faroles, ventanas y animales sepan qué hora es.
+El pueblo en ruinas (`air`) tiene la misma hora que lo demás: su bruma y su color van encima, como factores.
+
+- **Luz rebotada** (`GB::LightFieldDay`): se calcula para las horas de `day.bounce` con los mismos rayos (nueve soles cuestan la mitad más que uno) y se mezcla
+  entre las dos más cercanas; el cielo va aparte, así que de noche rebota la luna. En la textura entra un piso por fotograma, solo cuando el sol se ha movido.
+- **Niebla**: lo lejano se funde con el cielo que tiene detrás, como ya hacía el mar, y la bruma de un sitio (`air.fog`) acaba a los 70 m
+  (`Environment::HazeDensity`, `HazeReach`): los montes de detrás del pueblo no se borran.
+- **Faroles** (`lights`): se encienden uno tras otro al anochecer y se apagan al amanecer (`day.lamps`). Uno puede arder siempre (`always`), antes que
+  los demás (`early`), solo de una hora a otra (`hours`), cuando algo está construido (`needs`) o apagarse si alguien se acerca (`shy`: la luz de la casa
+  vacía del pueblo). El cristal de los modelos de `lanterns` brilla lo que arde la luz que tienen a menos de un metro. Postes de los caminos y ventana de la
+  casa: `tools/realistic/faroles.py`.
+- **Lo que vive**: `hours` en un efecto (polen y abejas de día, luciérnagas de noche), `gullHours` (las gaviotas se van al mar y vuelven), `smallHours`
+  (mariposas y lagartijas). Pájaros de día y grillos de noche.
+- **Mina**: por la claraboya y la boca entra el sol o la luna de la hora (`day` en `fills` de `mine.json`, `MineView::Daylight`).
+
+Al comparar capturas con `--views`, poner las horas de más a menos luz: el ojo tarda en cerrarse y una vista de día detrás de una de noche sale quemada.
+Falta: lo que se hace a cada hora (encender los faroles a mano, el encargo del día en el muelle, escenas de noche).
 
 ## Rendimiento
 

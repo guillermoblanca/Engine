@@ -108,6 +108,21 @@ namespace GB::Incremental
 		return s;
 	}
 
+	bool DayLook::Lit(float hour, float turn, float early) const
+	{
+		if (LampsOn.y <= 0.0f) return true;
+		return hour >= glm::mix(LampsOn.x, LampsOn.y, turn) - early || hour < glm::mix(LampsOff.x, LampsOff.y, turn);
+	}
+
+	float HoursShare(float hour, const glm::vec2& hours, float over)
+	{
+		const float length = Wrap(hours.y - hours.x, 24.0f), in = Wrap(hour - hours.x, 24.0f);
+		if (length <= 0.0f) return 1.0f;
+		if (in >= length) return 0.0f;
+		over = std::min(over, 0.5f * length);
+		return Smooth(0.0f, over, in) * Smooth(0.0f, over, length - in);
+	}
+
 	float DayLook::Turn(const Sky& sky, const State& state)
 	{
 		const glm::vec3& way = sky.Moon ? state.MoonWay : state.SunWay;
@@ -161,6 +176,14 @@ namespace GB::Incremental
 			if (!(k.Level > 0.0f)) return "a key's level is over 0";
 			day.Keys.push_back(k);
 		}
+		if (const auto it = j.find("lamps"); it != j.end())
+		{
+			day.LampsOn = { it->at("on").at(0).get<float>(), it->at("on").at(1).get<float>() };
+			day.LampsOff = { it->at("off").at(0).get<float>(), it->at("off").at(1).get<float>() };
+			if (!(day.LampsOff.x <= day.LampsOff.y && day.LampsOff.y < day.LampsOn.x && day.LampsOn.x <= day.LampsOn.y && day.LampsOn.y < 24.0f)) return "lamps: they go out in the morning and are lit in the evening";
+		}
+		if (const auto it = j.find("bounce"); it != j.end()) for (const Json& v : *it) day.Bounce.push_back(v.get<float>());
+		for (const float h : day.Bounce) if (h <= day.Sun.Rise || h >= day.Sun.Set) return "bounce: hours of the day, with the sun up";
 		return day.Has() ? "" : "it needs skies and keys";
 	}
 }

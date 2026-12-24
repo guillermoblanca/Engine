@@ -10,6 +10,8 @@
 
 namespace GB::Incremental
 {
+	static const glm::vec3 kSkylight{ 1.0f, 0.86f, 0.62f };
+
 	void MineView::Prepare(const MineShape& shape, bool real, const MineOpenings& open)
 	{
 		if (m_Shape) return;
@@ -138,7 +140,7 @@ namespace GB::Incremental
 		env.ShadowRadius = 54.0f;   // (all of it: beyond, the sun would come in through the rock)
 		m_BeamDir = glm::normalize(glm::vec3(-0.20f, -1.0f, 0.10f));
 		m_Scene.Sun.Direction = m_BeamDir;
-		m_Scene.Sun.Color = { 1.0f, 0.86f, 0.62f };
+		m_Scene.Sun.Color = kSkylight;
 		m_Scene.Sun.Intensity = 9.0f;
 		m_Scene.Post.SSAO = true;
 		m_Scene.Post.SSAORadius = 0.8f;
@@ -256,6 +258,12 @@ namespace GB::Incremental
 		const MineOpenings opened = game.MineOpenNow();
 		const bool open = game.MineLevel("shoring") > 0;
 		Light(opened, dt);
+		m_Scene.Sun.Color = kSkylight * Daylight;
+		for (GB::ParticleSystem* p : { m_Beam.get(), m_Motes.get() })
+		{
+			p->Desc.StartColor = glm::vec4(m_Scene.Sun.Color, 1.0f);
+			p->Desc.EndColor = glm::vec4(m_Scene.Sun.Color, 0.0f);
+		}
 		for (const Piece& p : m_Pieces)
 		{
 			if ((p.Barrier >= 0 && opened.Gone(static_cast<size_t>(p.Barrier))) || (p.Until >= 0 && opened.Restored(p.Until))) continue;
@@ -294,7 +302,7 @@ namespace GB::Incremental
 			if (burn <= 0.0f) continue;
 			const float away = glm::length(g.At - eye);
 			round += burn * std::max(0.0f, 1.0f - away / 14.0f) * (lantern ? 1.0f : 0.6f);
-			shine.push_back({ away - g.Radius, { g.At, g.Color, g.Intensity * flicker * burn, g.Radius, g.Size, true, lantern && LampShadows } });
+			shine.push_back({ away - g.Radius, { g.At, g.Day ? g.Color * Daylight : g.Color, g.Intensity * flicker * burn, g.Radius, g.Size, true, lantern && LampShadows } });
 		}
 		round = std::min(round, 1.0f);
 		m_Round = m_Round < 0.0f ? round : m_Round + (round - m_Round) * std::min(1.0f, dt / 0.6f);

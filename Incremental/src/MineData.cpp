@@ -130,7 +130,7 @@ namespace GB::Incremental
 			LampRadius = l.value("radius", 12.0f);
 			LampSize = l.value("size", 0.0f);
 			if (const Json h = j.value("hand", Json::object()); !h.empty()) Hand = { V3(h.at("color")), h.value("intensity", 8.0f), h.value("radius", 9.0f), h.value("lit", 0.3f) };
-			for (const Json& f : j.value("fills", Json::array())) Fills.push_back({ V3(f.at("at")), V3(f.at("color")), f.value("intensity", 30.0f), f.value("radius", 12.0f), section(f, "section"), f.value("dim", 1.0f) });
+			for (const Json& f : j.value("fills", Json::array())) Fills.push_back({ V3(f.at("at")), V3(f.at("color")), f.value("intensity", 30.0f), f.value("radius", 12.0f), section(f, "section"), f.value("dim", 1.0f), f.value("day", false)});
 			for (const Json& c : j.at("sections"))
 				for (const Json& p : c.at("lamps")) { Lamps.push_back(V3(p)); LampSection.push_back(FindSection(c.value("id", ""))); }
 			for (const Json& p : j.value("props", Json::array()))
