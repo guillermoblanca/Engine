@@ -692,6 +692,17 @@ namespace GB::Incremental
 					}
 		}
 
+		// the wedges: from a timber (plan, height) outwards (across, up) to the rock it holds, and a little into it
+		Rng split{ d.Seed * 1451u + 7u };   // (their own chance: the rest stays as it was)
+		const auto wedge = [&](glm::vec2 at, float h, glm::vec2 across, float up, float thick, const glm::vec3& along)
+		{
+			float air = 0.0f;
+			while (air < 2.4f && Rock({ at.x + across.x * air, h + up * air, at.y + across.y * air }) <= 0.0f) air += 0.05f;
+			if (air < 0.12f || air >= 2.4f) return;
+			Timber(Of(out, "mine_timber"), World(at - across * 0.06f, h - up * 0.06f), World(at + across * (air + 0.18f), h + up * (air + 0.18f)), thick, thick, along, split);
+		};
+		for (const Frame& f : m_Frames)
+			for (const float s : { -0.55f, 0.5f }) wedge(f.At + right(f.Dir) * (s * f.Half), f.Cap + f.Thick, glm::vec2(0.0f), 1.0f, 0.62f * f.Thick, w3(f.Dir));
 		// the rings at the tunnels' mouths: posts, the arch in pieces cut to it with an iron plate over each joint, a tie across its foot at each side
 		for (const MineDef::Arch& g : d.Arches)
 		{
@@ -711,6 +722,7 @@ namespace GB::Incremental
 			{
 				const float b0 = kPi * static_cast<float>(k) / static_cast<float>(n), b1 = kPi * static_cast<float>(k + 1) / static_cast<float>(n), over = 0.022f;
 				Timber(wood, on(b0 - over, g.Half + 0.02f), on(b1 + over, g.Half + 0.02f), g.Thick, g.Thick * 1.05f, along, rng);
+				if (k > 0) wedge(g.At + r * (std::cos(b0) * (g.Half + 0.5f * g.Thick)), g.Spring + std::sin(b0) * (g.Half + 0.5f * g.Thick), r * std::cos(b0), std::sin(b0), 0.55f * g.Thick, along);
 				if (k > 0) Beam(iron, on(b0 - 0.05f, g.Half + 0.01f), on(b0 + 0.05f, g.Half + 0.01f), g.Thick * 1.06f, g.Thick * 1.1f, along, rng);
 			}
 		}

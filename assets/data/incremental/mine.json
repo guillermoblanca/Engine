@@ -41,12 +41,12 @@
   {"height": 7.2, "width": 1.5, "line": [[7.9, 57.0], [9.0, 54.0], [9.3, 51.0]]}
  ],
  "ladders": [{"at": [-13.7, 52.6], "from": 4.0, "to": 7.0, "yaw": 270}, {"at": [-13.6, 48.7], "from": 0.0, "to": 4.0, "yaw": 285}],
- "_arches": "rings of timber at the tunnels' mouths: face, half its width, the height its arch springs from",
+ "_arches": "rings of timber just inside the tunnels' mouths, where there is rock over them (the test asks for it; wedges reach it): face, half its width, the height its arch springs from",
  "arches": [
-  {"at": [-0.62, 10.35], "face": -9, "half": 2.45, "spring": 1.75, "thick": 0.36},
-  {"at": [2.55, 11.6], "face": 31, "half": 1.95, "spring": 1.6, "thick": 0.28},
-  {"at": [-1.9, 40.2], "face": 27, "half": 2.45, "spring": 1.75, "thick": 0.34},
-  {"at": [-4.75, 61.0], "face": 347, "half": 2.3, "spring": 1.7, "thick": 0.32}
+  {"at": [-1.19, 14.36], "face": -8, "half": 2.6, "spring": 1.75, "thick": 0.36},
+  {"at": [3.98, 14.17], "face": 34, "half": 2.1, "spring": 1.5, "thick": 0.28},
+  {"at": [-3.99, 35.68], "face": 16, "half": 2.6, "spring": 1.75, "thick": 0.34},
+  {"at": [-6.26, 67.0], "face": 345, "half": 2.4, "spring": 1.65, "thick": 0.32}
  ],
  "_barriers": "what closes a way until a work is bought or a stretch restored: the first, the line's (the gallery); the pass between the side gallery and the chamber, which makes the way round; the fall at the end of the line, and behind it the geode",
  "barriers": [

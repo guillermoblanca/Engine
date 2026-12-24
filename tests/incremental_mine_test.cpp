@@ -363,6 +363,45 @@ int GBTest_incremental_mine(int argc, char** argv)
 
 	// ---- the meshes
 	ms();
+	// ---- the timbers hold rock up: over the crown and the haunches of every ring, and over every cap of the galleries, there is rock close by
+	const auto gap = [&](glm::vec2 at, float h, const glm::vec3& out)   // metres of air outwards (plan x, height, plan y) until the rock
+	{
+		for (float t = 0.0f; t < 12.0f; t += 0.05f) if (shape.Rock(glm::vec3(at.x, h, at.y) + out * t) > 0.0f) return t;
+		return 12.0f;
+	};
+	const auto ring = [&](const MineDef::Arch& g, float slide, float& mean)
+	{
+		const float a = glm::radians(g.Face);
+		const glm::vec2 f(std::sin(a), std::cos(a)), r(f.y, -f.x), c = g.At + f * slide;
+		float worst = 0.0f;
+		mean = 0.0f;
+		for (const float deg : { 40.0f, 65.0f, 90.0f, 115.0f, 140.0f })
+		{
+			const glm::vec2 d(std::cos(glm::radians(deg)), std::sin(glm::radians(deg)));
+			const float out = g.Half + 0.02f + 0.5f * g.Thick, air = gap(c + r * (d.x * out), g.Spring + d.y * out, { r.x * d.x, d.y, r.y * d.x });
+			worst = std::max(worst, air);
+			mean += air / 5.0f;
+		}
+		return worst;
+	};
+	for (const MineDef::Arch& g : d.Arches)
+	{
+		float mean = 0.0f;
+		const float worst = ring(g, 0.0f, mean);
+		std::printf("arch at %.2f, %.2f: %.2f m of air to the rock at most, %.2f in the mean\n", g.At.x, g.At.y, worst, mean);
+		if (argc > 2)
+			for (float s = -5.0f; s <= 5.01f; s += 0.5f) { const float w = ring(g, s, mean); std::printf("   slid %+.1f: %.2f, mean %.2f\n", s, w, mean); }
+		Expect(worst < 1.2f, "a ring of timbers stands against the rock");
+	}
+	float loosest = 0.0f;
+	for (const MineShape::Frame& f : shape.Frames())
+	{
+		const float air = gap(f.At, f.Cap + f.Thick, { 0.0f, 1.0f, 0.0f });
+		if (air > 1.5f) std::printf("  frame at %.2f, %.2f: %.2f m of air over its cap %.2f\n", f.At.x, f.At.y, air, f.Cap);
+		loosest = std::max(loosest, air);
+	}
+	std::printf("%zu frames, %.2f m of air over a cap at most\n", shape.Frames().size(), loosest);
+
 	MineShape::LightGrid grid;
 	std::vector<MineShape::Part> parts = shape.Meshes(0.4f, &grid);
 	size_t triangles = 0;

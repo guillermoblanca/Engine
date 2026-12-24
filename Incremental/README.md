@@ -110,6 +110,7 @@ La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galerí
   sus faroles uno a uno, desaparecen sus `ruins` y vuelven sus cosas (`section` en `props` y `fills`; `until`, lo que solo está mientras tanto). Las vetas se pican también a oscuras; un minero
   necesita luz. El jugador lleva una lámpara (`hand`) que se atenúa donde hay faroles. Una partida de antes de las ruinas carga con lo que ya alcanzaba encendido.
 - **Recorridos**: `barriers` cierra pasos hasta una compra o un tramo restaurado: la galería, el paso del ramal a la cámara (que hace un bucle) y el derrumbe del fondo, con la geoda detrás (`clusters`: cristales que solo se ven).
+  Los arcos (`arches`) van dentro de la boca de su túnel, con roca encima; unos calzos llegan hasta ella desde arcos y marcos, y `incremental_mine` lo comprueba.
   Plano con medidas: `python Incremental/tools/mine_plan.py <salida.png>`. Estados: `--state=mine_dark`, `mine_first`, `mine_cave`; varias cámaras de una vez: `--views=a.png:x,y,z,yaw,pitch;...`.
 - **Guardado**: bloque `mine` (compras, tramos restaurados, vetas, montones y tren); quien guarda dentro vuelve dentro.
 - **Forma**: `MineShape` hace la cueva de los datos (`halls`, `chamber`, `skylight`, `track`): un campo de distancias del que salen la roca que se ve, el suelo que se pisa y los obstáculos. Mover una línea lo mueve todo.
