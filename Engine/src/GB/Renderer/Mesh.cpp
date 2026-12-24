@@ -8,6 +8,43 @@
 
 namespace GB
 {
+	namespace
+	{
+		bool s_KeepSurfaces = false;
+
+		// One sample every so much area, more where a triangle is big: at most some thousands, at least a quarter of a square metre apart.
+		std::vector<SurfaceSample> SampleSurface(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices, size_t count)
+		{
+			std::vector<SurfaceSample> out;
+			double total = 0.0;
+			const auto area = [&](size_t t) { return 0.5f * glm::length(glm::cross(vertices[indices[t + 1]].Position - vertices[indices[t]].Position, vertices[indices[t + 2]].Position - vertices[indices[t]].Position)); };
+			for (size_t t = 0; t + 2 < count; t += 3) total += area(t);
+			if (total <= 0.0) return out;
+			const float each = static_cast<float>(std::max({ 0.06, total / 3000.0 })), one = std::min(each, static_cast<float>(total));
+			float owed = 0.0f;
+			for (size_t t = 0; t + 2 < count; t += 3)
+			{
+				const Vertex &a = vertices[indices[t]], &b = vertices[indices[t + 1]], &c = vertices[indices[t + 2]];
+				owed += area(t);
+				const int n = static_cast<int>(owed / one + 1e-4f);
+				if (n == 0) continue;
+				const glm::vec3 normal = a.Normal + b.Normal + c.Normal;
+				const float len = glm::length(normal);
+				for (int k = 0; k < n; ++k)
+				{
+					float u = std::fmod(0.5f + 0.7548777f * static_cast<float>(k), 1.0f), v = std::fmod(0.5f + 0.5698403f * static_cast<float>(k), 1.0f);
+					if (n == 1) u = v = 1.0f / 3.0f;
+					else if (u + v > 1.0f) { u = 1.0f - u; v = 1.0f - v; }
+					out.push_back({ a.Position + u * (b.Position - a.Position) + v * (c.Position - a.Position), one, len > 1e-6f ? normal / len : glm::vec3(0.0f) });
+				}
+				owed -= static_cast<float>(n) * one;
+			}
+			return out;
+		}
+	}
+
+	void Mesh::KeepSurfaces(bool keep) { s_KeepSurfaces = keep; }
+
 	Mesh::Mesh(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices,
 		const std::vector<SkinVertex>* skin)
 		: m_IndexCount(static_cast<uint32_t>(indices.size()))
@@ -18,12 +55,14 @@ namespace GB
 
 		if (skin && skin->size() == vertices.size())
 			m_SkinVBO = device.CreateBuffer(skin->size() * sizeof(SkinVertex), skin->data(), false);
+		else if (s_KeepSurfaces) m_Surface = SampleSurface(vertices, indices, indices.size());
 		MakeLayout();
 	}
 
 	Mesh::Mesh(const RefinedMesh& refined) : Mesh(refined.Vertices, refined.Indices)
 	{
 		m_IndexCount = refined.FullCount;
+		if (s_KeepSurfaces) m_Surface = SampleSurface(refined.Vertices, refined.Indices, refined.FullCount);
 		if (!refined.Lods.View.empty()) m_Lods[WholeMesh] = refined.Lods;
 	}
 
@@ -87,7 +126,7 @@ namespace GB
 	Mesh::Mesh(Mesh&& other) noexcept
 		: m_VAO(std::exchange(other.m_VAO, {})), m_VBO(std::exchange(other.m_VBO, {})),
 		  m_IBO(std::exchange(other.m_IBO, {})), m_SkinVBO(std::exchange(other.m_SkinVBO, {})),
-		  m_IndexCount(std::exchange(other.m_IndexCount, 0)), m_Lods(std::move(other.m_Lods))
+		  m_IndexCount(std::exchange(other.m_IndexCount, 0)), m_Lods(std::move(other.m_Lods)), m_Surface(std::move(other.m_Surface))
 	{
 	}
 
@@ -102,6 +141,7 @@ namespace GB
 			m_IBO = std::exchange(other.m_IBO, {});
 			m_IndexCount = std::exchange(other.m_IndexCount, 0);
 			m_Lods = std::move(other.m_Lods);
+			m_Surface = std::move(other.m_Surface);
 		}
 		return *this;
 	}

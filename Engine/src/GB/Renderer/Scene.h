@@ -1,6 +1,7 @@
 #pragma once
 #include "Environment.h"
 #include "Light.h"
+#include "LightField.h"
 #include "PostSettings.h"
 #include "RenderObject.h"
 #include "RenderStats.h"
@@ -40,6 +41,8 @@ namespace GB
 	struct Scene
 	{
 		ScenePerformance Performance;
+		// The light that bounces and the sky each place sees (LightField.h); null: the same sky everywhere. It must outlive the scene.
+		const LightField* Field = nullptr;
 		PostSettings Post;
 		std::vector<RenderObject> Objects;
 		DirectionalLight Sun;

@@ -67,7 +67,7 @@ namespace GB::RHI
 	}
 
 	// The layout of pixels the CPU sends or reads.
-	enum class PixelData : uint8_t { RGBA8, RGBFloat, RedFloat };
+	enum class PixelData : uint8_t { RGBA8, RGBFloat, RedFloat, RGBAFloat };
 
 	enum class Filter : uint8_t { Nearest, Linear, LinearMipLinear };
 	enum class Wrap : uint8_t { Repeat, ClampToEdge, ClampToBorder };

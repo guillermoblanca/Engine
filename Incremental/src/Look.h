@@ -137,6 +137,7 @@ namespace GB::Incremental
 		float SunAzimuth = 160.0f, SunElevation = 45.0f, SunIntensity = 3.0f;   // degrees (azimuth from +z toward +x: where the sun stands)
 		glm::vec3 SunColor{ 1.0f }, SkyTop{ 0.2f, 0.4f, 0.8f }, SkyHorizon{ 0.7f }, SkyGround{ 0.3f }, FogColor{ 0.7f };
 		float Ambient = 1.0f, FogDensity = 0.0008f, ShadowRadius = 40.0f, ShadowNear = 0.0f, ShadowFar = 0.0f;   // (near, far: the shadow in cascades)
+		float FieldSky = 0.0f, FieldBounce = 0.0f;   // the light field: how much what stands about hides the sky, what the bounced light is worth (both 0: none)
 		float SunShafts = 0.0f;              // PostSettings::SunShafts
 		float EyeKey = 0.0f, EyeMost = 1.0f;  // the eye opens in the shade: the light it brings the view to, up to EyeMost times (0: it does not)
 		float SSAO = 0.0f, SSAORadius = 0.7f, Contrast = 1.06f, Saturation = 1.0f, SplitTone = 1.0f;

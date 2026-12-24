@@ -47,6 +47,8 @@ namespace GB
 		glm::mat4 CascadeVP[ShadowCascades] = { glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f) };
 		glm::vec4 Cascade[ShadowCascades] = {};                     // x the size of a texel (m), y the depth bias, z where it starts across the map, w its share of it
 		int32_t CascadeCount = 0;      int32_t CascadePad[3] = {};  // 0: one map
+		glm::vec4 FieldRect{ 0.0f };                                // Scene::Field: its corner (x, z) and 1 / its size; z 0: none
+		glm::vec4 FieldAmount{ 0.0f };                              // rgb what its bounced light is worth (the sun now by the sun it was made for), a how much it hides the sky
 	};
 
 	static_assert(sizeof(glm::vec3) == 12 && sizeof(glm::vec4) == 16 && sizeof(glm::mat4) == 64, "FrameConstants needs tightly packed glm types");
@@ -72,5 +74,6 @@ namespace GB
 	static_assert(offsetof(FrameConstants, PushCount) == 1424 && offsetof(FrameConstants, PushBend) == 1428 && offsetof(FrameConstants, PushDown) == 1432);
 	static_assert(offsetof(FrameConstants, Pushers) == 1440);
 	static_assert(offsetof(FrameConstants, CascadeVP) == 1696 && offsetof(FrameConstants, Cascade) == 1888 && offsetof(FrameConstants, CascadeCount) == 1936);
-	static_assert(sizeof(FrameConstants) == 1952, "6 x 64 + 18 x 16 + 80 x 16 B (std140)");
+	static_assert(offsetof(FrameConstants, FieldRect) == 1952 && offsetof(FrameConstants, FieldAmount) == 1968);
+	static_assert(sizeof(FrameConstants) == 1984, "6 x 64 + 20 x 16 + 80 x 16 B (std140)");
 }

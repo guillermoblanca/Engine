@@ -66,6 +66,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -277,6 +278,7 @@ public:
 		const std::string savings = options.GetValue("savings", GB::RHI::GetDevice().Limits().Software ? "tight,occlusion,lods,shadows" : "tight,occlusion,lods,shadows,textures");
 		m_SaveLods = savings.find("lods") != std::string::npos;
 		if (savings.find("textures") != std::string::npos) GB::TextureCompression::Enable((std::filesystem::path(UserDataDir()) / "textures").string());
+		GB::Mesh::KeepSurfaces(!options.HasFlag("nobounce"));   // (what the light field is made of)
 		BuildIsland();
 		SetSavings(savings);
 		m_Blockout = options.HasFlag("blockout");
@@ -317,6 +319,7 @@ public:
 		ApplyControllerSettings();
 		if (!m_Settings.GrassQuality.empty() && options.GetValue("grass").empty()) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));   // the remembered grass
 		ResetTracking();
+		BuildLightField(options.HasFlag("nobounce"));
 
 		// sound: the engine's synthesized presets (no sound files yet): wind and birds, the strikes by material
 		if (!options.Hidden && !options.HasFlag("mute"))
@@ -594,6 +597,8 @@ protected:
 			m_RuinsTime = m_Time;
 			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
 		}
+		UpdateLightField(std::clamp(m_Time - m_FieldTime, 0.0f, 0.1f));
+		m_FieldTime = m_Time;
 		m_Scene.Post.DeltaTime = 1.0f / 60.0f;
 		m_Renderer->Render(m_Scene, camera);
 		DrawInterface(w, h);
@@ -835,6 +840,95 @@ private:
 	}
 
 	// What the renderer leaves out because nobody would see it (GB::ScenePerformance): the same picture with a part of the work.
+	// The light that bounces (GB::LightField): made here for the island as it stands, and again beside the game when something is built or a tree
+	// falls. `none`: --nobounce, to compare.
+	void BuildLightField(bool none)
+	{
+		if (none || !m_HasLook || !m_Solo.empty() || (m_Look.FieldSky <= 0.0f && m_Look.FieldBounce <= 0.0f)) return;
+		const auto t0 = std::chrono::steady_clock::now();
+		const bool mine = InMine();
+		if (!mine) UpdateSceneObjects();
+		m_FieldGround = std::make_shared<const GB::LightVolume>(FieldGround());
+		KeepFieldObjects();
+		const auto t1 = std::chrono::steady_clock::now();
+		m_Field.SkyAmount = m_Look.FieldSky;
+		m_Field.BounceAmount = m_Look.FieldBounce;
+		m_Field.Show(GB::BakeLightField(FieldVolume(*m_FieldGround, m_FieldObjects), FieldSettings(true)));
+		m_FieldObjects.clear();
+		m_Scene.Field = &m_Field;
+		m_FieldStamp = FieldStamp();
+		const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+		GB_CLIENT_INFO("Incremental: the bounced light at {} x {} places in {:.0f} ms (and {:.0f} for the ground)", m_Field.Data().Width, m_Field.Data().Depth, ms(t1, std::chrono::steady_clock::now()), ms(t0, t1));
+	}
+
+	GB::LightFieldSettings FieldSettings(bool parallel) const
+	{
+		GB::LightFieldSettings s;
+		const float az = glm::radians(m_Look.SunAzimuth), el = glm::radians(m_Look.SunElevation);   // (the look's: the ruins change the scene's)
+		s.SunWay = -glm::vec3(std::sin(az) * std::cos(el), std::sin(el), std::cos(az) * std::cos(el));
+		s.Sun = m_Look.SunColor * m_Look.SunIntensity;
+		s.Sky = (m_SkyMap ? m_SkyMap->GetSkyMean() * m_SkyMap->Exposure : glm::mix(m_Look.SkyHorizon, m_Look.SkyTop, 0.5f)) * m_Look.Ambient;
+		s.Parallel = parallel;
+		return s;
+	}
+
+	// The ground alone, in cubes: it does not change.
+	GB::LightVolume FieldGround() const
+	{
+		GB::LightVolume::Desc d;
+		const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
+		glm::vec2 lo(1e9f), hi(-1e9f);
+		for (const glm::vec2& c : m_Content.Island.Coast) { lo = glm::min(lo, PlanToWorld(c)); hi = glm::max(hi, PlanToWorld(c)); }
+		d.Min = glm::max(lo - 16.0f, hm.GetMin());
+		d.Max = glm::min(hi + 16.0f, hm.GetMax());
+		d.SeaLevel = m_Content.Island.SeaLevel;
+		const GB::Terrain* ground = m_Ground.TerrainPtr.get();   // (it lives longer than m_FieldNext)
+		d.Height = [ground](float x, float z) { return ground->GetHeight(x, z); };
+		d.Colour = [](float, float) { return glm::vec3(0.34f, 0.25f, 0.16f); };   // (dry earth, sand and straw: near enough one another for a bounce)
+		return GB::LightVolume(d);
+	}
+
+	// What is drawn now, kept until the light is made: another thread reads it, and only this one may let go of a mesh.
+	void KeepFieldObjects() { m_FieldObjects.assign(m_Scene.Objects.begin() + static_cast<std::ptrdiff_t>(std::min(m_TerrainObjects, m_Scene.Objects.size())), m_Scene.Objects.end()); }
+	static GB::LightVolume FieldVolume(const GB::LightVolume& ground, const std::vector<GB::RenderObject>& objects)
+	{
+		GB::LightVolume volume = ground;
+		for (const GB::RenderObject& o : objects) volume.Add(o);
+		return volume;
+	}
+
+	// What changes the light: what is built and the trees that stand.
+	size_t FieldStamp() const
+	{
+		size_t h = 1469598103u;
+		const auto add = [&](size_t v) { h = (h ^ v) * 1099511628211ull; };
+		for (const SiteInstance& s : m_Game.Sites) add(s.Built ? 1u : 0u);
+		for (const NodeInstance& n : m_Game.Nodes) if (n.Rule && n.Rule->Plant) add(n.State == NodeState::Standing ? 1u : 0u);
+		return h;
+	}
+
+	void UpdateLightField(float dt)
+	{
+		if (!m_Scene.Field) return;
+		m_Field.Step(dt);
+		if (m_FieldNext.valid())
+		{
+			if (m_FieldNext.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+			m_Field.Show(m_FieldNext.get(), 2.0f);
+			m_FieldObjects.clear();
+			m_FieldRest = 12.0f;
+			GB_CLIENT_INFO("Incremental: the bounced light again, for what was built or felled");
+			return;
+		}
+		if ((m_FieldRest -= dt) > 0.0f) return;
+		if (const size_t now = FieldStamp(); now != m_FieldStamp)
+		{
+			m_FieldStamp = now;
+			KeepFieldObjects();
+			m_FieldNext = std::async(std::launch::async, [ground = m_FieldGround, objects = &m_FieldObjects, settings = FieldSettings(false)] { return GB::BakeLightField(FieldVolume(*ground, *objects), settings); });
+		}
+	}
+
 	void SetSavings(const std::string& which)
 	{
 		GB::ScenePerformance save;
@@ -6522,6 +6616,12 @@ private:
 	size_t m_StaticObjects = 0;
 	bool m_SaveLods = false;
 	GB::GroundOccluder m_Occluder;   // under the island's ground
+	GB::LightField m_Field;          // the light that bounces, for the island as m_FieldStamp says it is; the next one, being made
+	std::shared_ptr<const GB::LightVolume> m_FieldGround;
+	std::vector<GB::RenderObject> m_FieldObjects;
+	std::future<GB::LightFieldData> m_FieldNext;   // (after what it reads, to be done with before it)
+	size_t m_FieldStamp = 0;
+	float m_FieldRest = 1.0f, m_FieldTime = 0.0f;
 	Look m_Look;                 // ReadLook; m_HasLook: its pack is there
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;

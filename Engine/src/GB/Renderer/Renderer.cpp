@@ -236,6 +236,12 @@ namespace GB
 			f.EnvRotation = env.EnvMap->Rotation / 6.2831853f;
 			f.EnvExposure = env.EnvMap->Exposure;
 		}
+		if (scene.Field && scene.Field->IsValid())
+		{
+			const LightFieldData& field = scene.Field->Data();
+			f.FieldRect = glm::vec4(field.Min, 1.0f / field.Size);
+			f.FieldAmount = glm::vec4(scene.Sun.Color * scene.Sun.Intensity / glm::max(field.Sun, glm::vec3(1e-4f)) * scene.Field->BounceAmount, scene.Field->SkyAmount);
+		}
 		if (scene.Ground && scene.Ground->IsValid())
 			f.TrailRect = scene.Ground->GetRect();
 		const uint32_t pushCount = static_cast<uint32_t>(std::min<size_t>(scene.Pushers.size(), FrameConstants::MaxPushers));
@@ -306,6 +312,8 @@ namespace GB
 		// the grass and the water read it at unit 9, and nothing else binds that unit).
 		if (env.EnvMap && env.EnvMap->IsValid())
 			cmd.BindTexture(9, env.EnvMap->GetHandle());
+		if (scene.Field && scene.Field->IsValid())
+			cmd.BindTexture(17, scene.Field->GetHandle());   // (nothing else binds that one either)
 
 		// Background sky
 		cmd.BindPipeline(m_SkyPipeline);

@@ -1,6 +1,7 @@
 #pragma once
 #include "GB/Renderer/RHI/RHI.h"
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -30,6 +31,9 @@ namespace GB
 		uint32_t GetHeight() const { return m_Height; }
 		uint32_t GetMipCount() const { return m_Levels; }
 
+		// The mean light of its upper half, before Exposure.
+		const glm::vec3& GetSkyMean() const { return m_SkyMean; }
+
 		float Rotation = 0.0f;     // radians around the vertical axis
 		float Exposure = 1.0f;     // multiplies the map
 
@@ -37,5 +41,6 @@ namespace GB
 		EnvironmentMap() = default;
 		uint32_t m_Texture = 0;
 		uint32_t m_Width = 0, m_Height = 0, m_Levels = 1;
+		glm::vec3 m_SkyMean{ 0.0f };
 	};
 }

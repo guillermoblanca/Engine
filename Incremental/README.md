@@ -310,6 +310,11 @@ llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para ta
 - **Oclusión** (`GB/Renderer/Occlusion.h`): cada fotograma se dibuja en la CPU un mapa de profundidad de 240 × 136 del suelo de la isla, siempre un
   poco por debajo del de verdad, y lo que queda entero detrás (objetos, hierba, losetas del mar) no se envía. Sin lecturas de la GPU: nada aparece un
   fotograma tarde.
+- **Luz rebotada** (`GB/Renderer/LightField.h`, `lib/light_field`): al cargar se calcula en la CPU, con rayos por la escena partida en cubos de 0,75 m,
+  cuánto cielo ve cada sitio y qué luz le llega de lo que ilumina el sol cerca: puntos cada 1,25 m a cuatro alturas. En la GPU son unas pocas
+  lecturas de textura. Al construir algo o caer un árbol se rehace en un hilo aparte y se pasa a la nueva en 2 s. Se ajusta con `bounce` en
+  `look_real.json` (`sky` 0-1: cuánto oscurece lo que tapa el cielo; `light`: cuánto pesa el rebote). `--nobounce` la quita, para comparar. El
+  color del suelo es uno medio para toda la isla. La mina no la usa. Test `light_field`.
 - **Sombras**: en el mapa de sombras solo entra lo que puede echar la suya sobre algo que se ve (se sigue la sombra hasta que se mete en el suelo).
 - **Versiones ligeras** (`GB/Renderer/MeshLod.h`, con meshoptimizer): se usan cuando su diferencia es de menos de 0,3 píxeles, o 0,4 texeles en las
   sombras. Cada una se mide contra la malla entera: lo que dice el simplificador no basta (se comía las láminas de dos caras sin avisar).

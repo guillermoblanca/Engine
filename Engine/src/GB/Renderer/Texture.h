@@ -3,6 +3,7 @@
 #include "GB/Renderer/TextureCompression.h"
 #include "GB/Scene/Image.h"
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <vector>
 
 namespace GB
@@ -28,6 +29,8 @@ namespace GB
 		uint32_t GetID() const { return m_Texture.Id; }   // the device's id (the GL name with the GL device: ImGui images use it)
 		uint32_t GetWidth() const { return m_Width; }
 		uint32_t GetHeight() const { return m_Height; }
+		// The mean colour (linear, of the texels that are not cut out) and the share of them that is not. Of the picture it was made from.
+		const glm::vec4& GetMean() const { return m_Mean; }
 		void Bind(uint32_t unit) const;
 		// Overwrites a w x h block (tightly packed RGBA8) at (x, y) of the base level and refreshes the mipmaps.
 		void Update(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t* rgba);
@@ -36,6 +39,7 @@ namespace GB
 		RHI::TextureHandle m_Texture;
 		uint32_t m_Width = 0, m_Height = 0;
 		bool m_Compressed = false;
+		glm::vec4 m_Mean{ 1.0f };
 	};
 
 	// T115: a 2D array of RGBA8 layers of one size, with mipmaps and anisotropic filtering (GLSL sampler2DArray). Repeat wrapping for

@@ -14,6 +14,7 @@
   "fogColor": [0.8, 0.66, 0.5],
   "fog": 0.0011
  },
+ "bounce": {"sky": 0.42, "light": 2.6},
  "sun": {
   "azimuth": -30,
   "elevation": 20,

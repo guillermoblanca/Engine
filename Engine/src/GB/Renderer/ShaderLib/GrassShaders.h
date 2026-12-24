@@ -130,6 +130,7 @@ uniform float uColorVariation;
 uniform float uMacroVariation;
 uniform vec4 uFoliageShade;   // T128: base occlusion, its height (m; 0: no occlusion), interior occlusion, backlight spread (GrassGpu::Look)
 #include "lib/sky"
+#include "lib/light_field"
 #include "lib/foliage"
 
 #include "lib/shadow_cascades"
@@ -185,7 +186,8 @@ void main()
 		ambientOcc = leafOcc;
 	}
 	vec3 direct = uSunColor * (wrap * 0.9 + trans) * (shadow * (0.5 + 0.5 * leafOcc)) / 3.14159;
-	vec3 ambient = SkyIrradiance(N) * uEnvIntensity * ambientOcc;
+	FieldLight field = FieldAt(vWorld);
+	vec3 ambient = (SkyIrradiance(N) * uEnvIntensity * FieldSky(field, N) + FieldBounce(field, N)) * ambientOcc;
 	vec3 color = col * (direct + ambient);
 	if (uTranslucency > 0.0)   // T46: the PBR foliage's diffuse transmission, on top of the blades' own `trans`, stronger toward the tip
 	{

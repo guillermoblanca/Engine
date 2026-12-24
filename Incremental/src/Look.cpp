@@ -258,6 +258,10 @@ namespace GB::Incremental
 			next.ShadowFar = sun.value("shadowFar", 0.0f);
 			if (!(next.ShadowRadius > 0.0f)) return file + ": shadowRadius is over 0";
 			if (next.ShadowFar != 0.0f && !(next.ShadowNear > 0.0f && next.ShadowNear < next.ShadowRadius && next.ShadowRadius < next.ShadowFar)) return file + ": shadowNear < shadowRadius < shadowFar";
+			const Json& bounce = part("bounce");
+			next.FieldSky = bounce.value("sky", 0.0f);
+			next.FieldBounce = bounce.value("light", 0.0f);
+			if (next.FieldSky < 0.0f || next.FieldSky > 1.0f || next.FieldBounce < 0.0f) return file + ": bounce: sky from 0 to 1, light not under 0";
 			next.Story = j.value("story", "");
 			if (const auto it = j.find("air"); it != j.end())
 			{

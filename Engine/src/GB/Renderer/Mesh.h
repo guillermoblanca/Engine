@@ -11,6 +11,9 @@
 
 namespace GB
 {
+	// A piece of a mesh's surface: a point of it, the way it faces and the area it stands for (m2, both sides of a sheet counted once).
+	struct SurfaceSample { glm::vec3 Position{ 0.0f }; float Area = 0.0f; glm::vec3 Normal{ 0.0f }; };
+
 	// Immutable indexed triangle mesh stored on the GPU.
 	class Mesh
 	{
@@ -44,6 +47,10 @@ namespace GB
 		// Makes the versions of the tiles of a mesh (first index, count) that was made of these vertices and indices. The vertices can still be
 		// overwritten after (UpdateVertices): the versions use the same ones.
 		void AddTileLods(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices, const std::vector<std::pair<uint32_t, uint32_t>>& tiles);
+		// Samples of the surface, for the light worked out on the CPU (LightField.h). Only of the meshes made since KeepSurfaces(true) (off by
+		// default, for the whole process); empty for the others and for skinned ones.
+		static void KeepSurfaces(bool keep);
+		const std::vector<SurfaceSample>& Surface() const { return m_Surface; }
 		bool HasSkin() const { return static_cast<bool>(m_SkinVBO); }
 
 		// Procedural primitives (counter-clockwise, outward normals).
@@ -61,5 +68,6 @@ namespace GB
 		RHI::BufferHandle m_VBO, m_IBO, m_SkinVBO;
 		uint32_t m_IndexCount = 0;
 		std::unordered_map<uint32_t, MeshLods> m_Lods;   // by first index (WholeMesh: all of it)
+		std::vector<SurfaceSample> m_Surface;
 	};
 }

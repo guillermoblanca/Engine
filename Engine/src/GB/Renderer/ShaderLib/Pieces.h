@@ -43,6 +43,8 @@ layout(location = 1) out vec4 outAmbient;   // the ambient (indirect) part of ou
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
+	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -157,6 +159,33 @@ vec3 SkyIrradiance(vec3 n)
 	vec3 skyHemisphere = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 1.0, n.y) * 0.8);
 	return mix(uSkyGround, skyHemisphere, h);
 }
+)GLSL";
+
+	// lib/light_field: the light that has bounced and the sky a place sees (LightField.h), between the points of the field. PBR and Grass FS.
+	inline constexpr const char* LightField = R"GLSL(#include "lib/frame"
+layout(binding = 17) uniform sampler2DArray uLightField;   // by level over the ground: rgb bounce, a sky; xyz its way, w the ground; xyz the sky's way
+struct FieldLight { vec4 Light; vec3 Way; vec3 SkyWay; float On; };
+FieldLight FieldAt(vec3 p)
+{
+	FieldLight f = FieldLight(vec4(0.0, 0.0, 0.0, 1.0), vec3(0.0), vec3(0.0), 0.0);
+	if (uFieldRect.z == 0.0) return f;
+	vec2 uv = (p.xz - uFieldRect.xy) * uFieldRect.zw;
+	vec2 edge = min(uv, 1.0 - uv);
+	f.On = smoothstep(0.0, 0.05, min(edge.x, edge.y));
+	if (f.On == 0.0) return f;
+	const float heights[4] = float[4](0.4, 1.7, 4.5, 10.0);   // LightFieldData::kHeights
+	float h = clamp(p.y - textureLod(uLightField, vec3(uv, 1.0), 0.0).w, heights[0], heights[3]);
+	int l = h > heights[2] ? 2 : h > heights[1] ? 1 : 0;
+	float t = (h - heights[l]) / (heights[l + 1] - heights[l]);
+	float a = float(l * 3), b = a + 3.0;
+	f.Light = mix(textureLod(uLightField, vec3(uv, a), 0.0), textureLod(uLightField, vec3(uv, b), 0.0), t);
+	f.Way = mix(textureLod(uLightField, vec3(uv, a + 1.0), 0.0).xyz, textureLod(uLightField, vec3(uv, b + 1.0), 0.0).xyz, t);
+	f.SkyWay = mix(textureLod(uLightField, vec3(uv, a + 2.0), 0.0).xyz, textureLod(uLightField, vec3(uv, b + 2.0), 0.0).xyz, t);
+	return f;
+}
+// The share of the sky's light that comes to a surface that faces n, and the bounced light that does (not times uEnvIntensity).
+float FieldSky(FieldLight f, vec3 n) { return mix(1.0, clamp(f.Light.a + 2.0 * dot(f.SkyWay, n), 0.0, 1.0), f.On * uFieldAmount.a); }
+vec3 FieldBounce(FieldLight f, vec3 n) { return f.Light.rgb * uFieldAmount.rgb * (max(1.0 + 2.0 * dot(f.Way, n), 0.0) * f.On); }
 )GLSL";
 
 	// lib/trail_at: ground-mark lookup (footprints, tracks). Needs uTrailMap declared before it (uTrailRect is in lib/frame).

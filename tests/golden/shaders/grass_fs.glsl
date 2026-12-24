@@ -24,6 +24,8 @@ layout(std140, binding = 0) uniform FrameBlock
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
+	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -88,6 +90,29 @@ vec3 SkyIrradiance(vec3 n)
 	vec3 skyHemisphere = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 1.0, n.y) * 0.8);
 	return mix(uSkyGround, skyHemisphere, h);
 }
+layout(binding = 17) uniform sampler2DArray uLightField;   // by level over the ground: rgb bounce, a sky; xyz its way, w the ground; xyz the sky's way
+struct FieldLight { vec4 Light; vec3 Way; vec3 SkyWay; float On; };
+FieldLight FieldAt(vec3 p)
+{
+	FieldLight f = FieldLight(vec4(0.0, 0.0, 0.0, 1.0), vec3(0.0), vec3(0.0), 0.0);
+	if (uFieldRect.z == 0.0) return f;
+	vec2 uv = (p.xz - uFieldRect.xy) * uFieldRect.zw;
+	vec2 edge = min(uv, 1.0 - uv);
+	f.On = smoothstep(0.0, 0.05, min(edge.x, edge.y));
+	if (f.On == 0.0) return f;
+	const float heights[4] = float[4](0.4, 1.7, 4.5, 10.0);   // LightFieldData::kHeights
+	float h = clamp(p.y - textureLod(uLightField, vec3(uv, 1.0), 0.0).w, heights[0], heights[3]);
+	int l = h > heights[2] ? 2 : h > heights[1] ? 1 : 0;
+	float t = (h - heights[l]) / (heights[l + 1] - heights[l]);
+	float a = float(l * 3), b = a + 3.0;
+	f.Light = mix(textureLod(uLightField, vec3(uv, a), 0.0), textureLod(uLightField, vec3(uv, b), 0.0), t);
+	f.Way = mix(textureLod(uLightField, vec3(uv, a + 1.0), 0.0).xyz, textureLod(uLightField, vec3(uv, b + 1.0), 0.0).xyz, t);
+	f.SkyWay = mix(textureLod(uLightField, vec3(uv, a + 2.0), 0.0).xyz, textureLod(uLightField, vec3(uv, b + 2.0), 0.0).xyz, t);
+	return f;
+}
+// The share of the sky's light that comes to a surface that faces n, and the bounced light that does (not times uEnvIntensity).
+float FieldSky(FieldLight f, vec3 n) { return mix(1.0, clamp(f.Light.a + 2.0 * dot(f.SkyWay, n), 0.0, 1.0), f.On * uFieldAmount.a); }
+vec3 FieldBounce(FieldLight f, vec3 n) { return f.Light.rgb * uFieldAmount.rgb * (max(1.0 + 2.0 * dot(f.Way, n), 0.0) * f.On); }
 float FHash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float FNoise2(vec2 p)
 {
@@ -218,7 +243,8 @@ void main()
 		ambientOcc = leafOcc;
 	}
 	vec3 direct = uSunColor * (wrap * 0.9 + trans) * (shadow * (0.5 + 0.5 * leafOcc)) / 3.14159;
-	vec3 ambient = SkyIrradiance(N) * uEnvIntensity * ambientOcc;
+	FieldLight field = FieldAt(vWorld);
+	vec3 ambient = (SkyIrradiance(N) * uEnvIntensity * FieldSky(field, N) + FieldBounce(field, N)) * ambientOcc;
 	vec3 color = col * (direct + ambient);
 	if (uTranslucency > 0.0)   // T46: the PBR foliage's diffuse transmission, on top of the blades' own `trans`, stronger toward the tip
 	{

@@ -24,6 +24,8 @@ layout(std140, binding = 0) uniform FrameBlock
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
+	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -127,6 +129,29 @@ vec3 SkyIrradiance(vec3 n)
 	vec3 skyHemisphere = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 1.0, n.y) * 0.8);
 	return mix(uSkyGround, skyHemisphere, h);
 }
+layout(binding = 17) uniform sampler2DArray uLightField;   // by level over the ground: rgb bounce, a sky; xyz its way, w the ground; xyz the sky's way
+struct FieldLight { vec4 Light; vec3 Way; vec3 SkyWay; float On; };
+FieldLight FieldAt(vec3 p)
+{
+	FieldLight f = FieldLight(vec4(0.0, 0.0, 0.0, 1.0), vec3(0.0), vec3(0.0), 0.0);
+	if (uFieldRect.z == 0.0) return f;
+	vec2 uv = (p.xz - uFieldRect.xy) * uFieldRect.zw;
+	vec2 edge = min(uv, 1.0 - uv);
+	f.On = smoothstep(0.0, 0.05, min(edge.x, edge.y));
+	if (f.On == 0.0) return f;
+	const float heights[4] = float[4](0.4, 1.7, 4.5, 10.0);   // LightFieldData::kHeights
+	float h = clamp(p.y - textureLod(uLightField, vec3(uv, 1.0), 0.0).w, heights[0], heights[3]);
+	int l = h > heights[2] ? 2 : h > heights[1] ? 1 : 0;
+	float t = (h - heights[l]) / (heights[l + 1] - heights[l]);
+	float a = float(l * 3), b = a + 3.0;
+	f.Light = mix(textureLod(uLightField, vec3(uv, a), 0.0), textureLod(uLightField, vec3(uv, b), 0.0), t);
+	f.Way = mix(textureLod(uLightField, vec3(uv, a + 1.0), 0.0).xyz, textureLod(uLightField, vec3(uv, b + 1.0), 0.0).xyz, t);
+	f.SkyWay = mix(textureLod(uLightField, vec3(uv, a + 2.0), 0.0).xyz, textureLod(uLightField, vec3(uv, b + 2.0), 0.0).xyz, t);
+	return f;
+}
+// The share of the sky's light that comes to a surface that faces n, and the bounced light that does (not times uEnvIntensity).
+float FieldSky(FieldLight f, vec3 n) { return mix(1.0, clamp(f.Light.a + 2.0 * dot(f.SkyWay, n), 0.0, 1.0), f.On * uFieldAmount.a); }
+vec3 FieldBounce(FieldLight f, vec3 n) { return f.Light.rgb * uFieldAmount.rgb * (max(1.0 + 2.0 * dot(f.Way, n), 0.0) * f.On); }
 in vec3 vPos;
 in vec3 vNormal;
 in vec4 vTangent;
@@ -1113,8 +1138,9 @@ void main()
 	vec3 R = reflect(-V, N);
 	vec3 F = EnvBRDFApprox(F0, roughness, NoV);
 	vec3 kd = (1.0 - F) * (1.0 - metallic);
-	vec3 ambientDiffuse = kd * albedo * SkyIrradiance(N);
-	vec3 ambientSpec = SkyPrefiltered(R, roughness) * F;
+	FieldLight field = FieldAt(vPos + N * 0.9);   // (off the surface: out of the wall it is of)
+	vec3 ambientDiffuse = kd * albedo * SkyIrradiance(N) * FieldSky(field, N);
+	vec3 ambientSpec = SkyPrefiltered(R, roughness) * F * FieldSky(field, R);
 #ifdef GB_GLASS
 	vec3 mirrored = vec3(0.0);
 	if (inner > 0.0)   // the light of the place, in by every face; and off the first broken plane
@@ -1133,9 +1159,10 @@ void main()
 	// Horizon occlusion: reflections under the surface plane fade out.
 	float horizon = clamp(1.0 + dot(R, N) * 1.5, 0.0, 1.0);
 	vec3 ambient = (ambientDiffuse + ambientSpec * horizon) * ao * uEnvIntensity;
+	ambient += (kd * albedo * FieldBounce(field, N) + F * roughness * FieldBounce(field, R)) * ao;
 #ifdef GB_FOLIAGE
 	if (leafT > 0.0)   // T46: the sky behind the leaf, through it (a quarter of what the face toward it gets)
-		ambient += SkyIrradiance(-N) * leafTint * (0.25 * ao * uEnvIntensity);
+		ambient += (SkyIrradiance(-N) * uEnvIntensity * FieldSky(field, -N) + FieldBounce(field, -N)) * leafTint * (0.25 * ao);
 #endif
 
 	// RGBA16F overflows at 65504; a tiny GGX lobe can exceed that and the bloom would spread the inf.

@@ -40,6 +40,17 @@ namespace GB
 		map->m_Width = width;
 		map->m_Height = height;
 		map->m_Levels = 1 + static_cast<uint32_t>(std::floor(std::log2(static_cast<float>(std::max(width, height)))));
+		float weight = 0.0f;
+		for (uint32_t y = 0; y < height / 2; y += 4)
+		{
+			const float w = std::sin((static_cast<float>(y) + 0.5f) / static_cast<float>(height) * 3.14159265f);
+			for (uint32_t x = 0; x < width; x += 4, weight += w)
+			{
+				const float* p = &rgb[(static_cast<size_t>(y) * width + x) * 3];
+				map->m_SkyMean += w * glm::min(glm::vec3(p[0], p[1], p[2]), glm::vec3(8.0f));   // (as SkyIrradiance: the disc of the sun is the sun's)
+			}
+		}
+		map->m_SkyMean /= weight;
 		RHI::Device& device = RHI::GetDevice();
 		RHI::TextureDesc desc;
 		desc.Width = width;

@@ -7,6 +7,26 @@ namespace GB
 {
 	namespace
 	{
+		glm::vec4 MeanOf(const Image& image, TextureEncoding encoding)
+		{
+			glm::vec3 sum(0.0f);
+			float kept = 0.0f, all = 0.0f;
+			const uint32_t sx = std::max(1u, image.Width / 48), sy = std::max(1u, image.Height / 48);
+			for (uint32_t y = sy / 2; y < image.Height; y += sy)
+				for (uint32_t x = sx / 2; x < image.Width; x += sx, all += 1.0f)
+				{
+					const uint8_t* p = &image.Pixels[(static_cast<size_t>(y) * image.Width + x) * 4];
+					if (p[3] < 100) continue;
+					for (int c = 0; c < 3; ++c)
+					{
+						const float v = static_cast<float>(p[c]) / 255.0f;
+						sum[c] += encoding == TextureEncoding::SRGB ? std::pow(v, 2.2f) : v;
+					}
+					kept += 1.0f;
+				}
+			return kept > 0.0f ? glm::vec4(sum / kept, kept / all) : glm::vec4(0.0f);
+		}
+
 		void UploadLevels(RHI::TextureHandle texture, uint32_t layer, const CompressedImage& c)
 		{
 			for (uint32_t l = 0; l < c.Levels.size(); ++l)
@@ -23,6 +43,7 @@ namespace GB
 		}
 		m_Width = image.Width;
 		m_Height = image.Height;
+		m_Mean = MeanOf(image, encoding);
 
 		RHI::Device& device = RHI::GetDevice();
 		RHI::TextureDesc desc;

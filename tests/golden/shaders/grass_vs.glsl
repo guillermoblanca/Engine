@@ -24,6 +24,8 @@ layout(std140, binding = 0) uniform FrameBlock
 	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
 	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
 	int uCascadeCount;                        // 0: one map, uLightVP
+	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
+	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.

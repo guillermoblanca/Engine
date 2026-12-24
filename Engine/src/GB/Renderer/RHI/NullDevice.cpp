@@ -190,7 +190,7 @@ namespace GB::RHI
 	void NullDevice::UploadTextureLayer(TextureHandle texture, uint32_t level, uint32_t layer, uint32_t, uint32_t, uint32_t width, uint32_t height,
 		PixelData layout, const void*)
 	{
-		Counters::Frame.UploadBytes += static_cast<uint64_t>(width) * height * (layout == PixelData::RGBFloat ? 12u : 4u);
+		Counters::Frame.UploadBytes += static_cast<uint64_t>(width) * height * (layout == PixelData::RGBFloat ? 12u : layout == PixelData::RGBAFloat ? 16u : 4u);
 		const TextureDesc* desc = GetTexture(texture);
 		static_cast<void>(Expect(desc != nullptr, "UploadTextureLayer: no such texture")
 			&& Expect(!IsCompressed(desc->Fmt), "UploadTextureLayer: a compressed texture (UploadCompressed)")

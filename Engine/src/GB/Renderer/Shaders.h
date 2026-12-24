@@ -38,6 +38,7 @@ namespace GB::Shaders
 		{ "lib/material", Lib::Material },
 		{ "lib/scene_targets", Lib::SceneTargets },
 		{ "lib/sky", Lib::Sky },
+		{ "lib/light_field", Lib::LightField },
 		{ "lib/trail_at", Lib::TrailAt },
 		{ "lib/object_trail", Lib::ObjectTrail },
 		{ "lib/object_skin", Lib::ObjectSkin },

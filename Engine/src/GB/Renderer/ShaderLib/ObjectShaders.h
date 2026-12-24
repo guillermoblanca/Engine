@@ -139,6 +139,7 @@ void main()
 #include "lib/frame"
 #include "lib/material"
 #include "lib/sky"
+#include "lib/light_field"
 in vec3 vPos;
 in vec3 vNormal;
 in vec4 vTangent;
@@ -607,8 +608,9 @@ void main()
 	vec3 R = reflect(-V, N);
 	vec3 F = EnvBRDFApprox(F0, roughness, NoV);
 	vec3 kd = (1.0 - F) * (1.0 - metallic);
-	vec3 ambientDiffuse = kd * albedo * SkyIrradiance(N);
-	vec3 ambientSpec = SkyPrefiltered(R, roughness) * F;
+	FieldLight field = FieldAt(vPos + N * 0.9);   // (off the surface: out of the wall it is of)
+	vec3 ambientDiffuse = kd * albedo * SkyIrradiance(N) * FieldSky(field, N);
+	vec3 ambientSpec = SkyPrefiltered(R, roughness) * F * FieldSky(field, R);
 #ifdef GB_GLASS
 	vec3 mirrored = vec3(0.0);
 	if (inner > 0.0)   // the light of the place, in by every face; and off the first broken plane
@@ -627,9 +629,10 @@ void main()
 	// Horizon occlusion: reflections under the surface plane fade out.
 	float horizon = clamp(1.0 + dot(R, N) * 1.5, 0.0, 1.0);
 	vec3 ambient = (ambientDiffuse + ambientSpec * horizon) * ao * uEnvIntensity;
+	ambient += (kd * albedo * FieldBounce(field, N) + F * roughness * FieldBounce(field, R)) * ao;
 #ifdef GB_FOLIAGE
 	if (leafT > 0.0)   // T46: the sky behind the leaf, through it (a quarter of what the face toward it gets)
-		ambient += SkyIrradiance(-N) * leafTint * (0.25 * ao * uEnvIntensity);
+		ambient += (SkyIrradiance(-N) * uEnvIntensity * FieldSky(field, -N) + FieldBounce(field, -N)) * leafTint * (0.25 * ao);
 #endif
 
 	// RGBA16F overflows at 65504; a tiny GGX lobe can exceed that and the bloom would spread the inf.

@@ -88,6 +88,7 @@ namespace GB::RHI
 			case PixelData::RGBA8: format = GL_RGBA; type = GL_UNSIGNED_BYTE; return;
 			case PixelData::RGBFloat: format = GL_RGB; type = GL_FLOAT; return;
 			case PixelData::RedFloat: format = GL_RED; type = GL_FLOAT; return;
+			case PixelData::RGBAFloat: format = GL_RGBA; type = GL_FLOAT; return;
 			}
 		}
 		GLint FilterOf(Filter f) { return f == Filter::Nearest ? GL_NEAREST : f == Filter::Linear ? GL_LINEAR : GL_LINEAR_MIPMAP_LINEAR; }
