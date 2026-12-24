@@ -20,6 +20,8 @@
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
+//        [--savings=tight,occlusion,lods] (what the renderer saves, all of it by default; "none" draws everything: to compare the two)
+//        [--perf] (with --views: the draw calls, triangles and CPU times of each view)
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 //        [--nohud] (everything but the HUD: the overhead captures of the map)
@@ -37,6 +39,7 @@
 #include "GB/Visual/VisualDefs.h"
 #include "GB/World/Water/WaterPresets.h"
 #include "GB/Effects/WaterfallMist.h"
+#include "GB/Renderer/Occlusion.h"
 #include "Colliders.h"
 #include "Game.h"
 #include "ImGuiLayer.h"
@@ -271,7 +274,10 @@ public:
 			return;
 		}
 
+		const std::string savings = options.GetValue("savings", "tight,occlusion,lods");
+		m_SaveLods = savings.find("lods") != std::string::npos;
 		BuildIsland();
+		SetSavings(savings);
 		m_Blockout = options.HasFlag("blockout");
 		m_NoHud = options.HasFlag("nohud");
 		m_TerrainObjects = m_Scene.Objects.size();
@@ -399,7 +405,19 @@ protected:
 			if (const size_t view = static_cast<size_t>(frame / kViewFrames); view < m_Views.size())
 			{
 				if (frame % kViewFrames == 0) ParseFixedCamera(m_Views[view].second);
-				if (frame % kViewFrames == kViewFrames - 1) CaptureFrame(m_Views[view].first);
+				if (frame % kViewFrames == kViewFrames - 1)
+				{
+					CaptureFrame(m_Views[view].first);
+					if (Options().HasFlag("perf"))   // (what the frame before of this same view sent)
+					{
+						const GB::RenderStats& rs = m_Renderer->GetStats();
+						std::printf("perf %s: calls %u (shadow %u, scene %u, grass %u, water %u), k triangles %llu (shadow %llu, scene %llu, grass %llu, water %llu), objects %u drawn %u culled (%u hidden) %u casters, cpu ms cull %.2f objects %.2f shadow %.2f\n",
+							std::filesystem::path(m_Views[view].first).stem().string().c_str(), rs.DrawCalls, rs.ShadowCalls, rs.SceneCalls, rs.GrassCalls, rs.WaterCalls,
+							static_cast<unsigned long long>(rs.Triangles / 1000), static_cast<unsigned long long>(rs.ShadowTriangles / 1000), static_cast<unsigned long long>(rs.SceneTriangles / 1000),
+							static_cast<unsigned long long>(rs.GrassTriangles / 1000), static_cast<unsigned long long>(rs.WaterTriangles / 1000), rs.ObjectsDrawn, rs.ObjectsCulled, rs.ObjectsHidden, rs.ShadowCasters, rs.CpuCullMs, rs.CpuObjectsMs, rs.CpuShadowMs);
+						std::fflush(stdout);
+					}
+				}
 			}
 		}
 		using GB::Key;
@@ -747,7 +765,7 @@ private:
 		GB::TerrainLayerTextures::Prefetch(GB::TerrainLayerTextures::Size(false, m_LookSet), m_LookSet);
 		m_Ground = BuildIslandGround(desc);
 		const auto t1 = std::chrono::steady_clock::now();
-		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr, m_LookSet);
+		m_TerrainGpu = std::make_unique<GB::TerrainGpu>(*m_Ground.TerrainPtr, m_LookSet, m_SaveLods);
 		m_TerrainGpu->AddToScene(m_Scene);
 		const auto t2 = std::chrono::steady_clock::now();
 
@@ -805,6 +823,24 @@ private:
 		GB_CLIENT_INFO("Incremental: island of {} zones and {} paths, {} m at {} samples, heights {:.1f} .. {:.1f} m; ground built in {:.0f} ms, uploaded in {:.0f} ms",
 			desc.Zones.size(), desc.Paths.size(), desc.Size, desc.Resolution, hm.GetMinHeight(), hm.GetMaxHeight(), std::chrono::duration<double, std::milli>(t1 - t0).count(),
 			std::chrono::duration<double, std::milli>(t2 - t1).count());
+	}
+
+	// What the renderer leaves out because nobody would see it (GB::ScenePerformance): the same picture with a part of the work.
+	void SetSavings(const std::string& which)
+	{
+		GB::ScenePerformance save;
+		save.Tight = which.find("tight") != std::string::npos;
+		if (m_SaveLods) { save.LodPixels = 0.3f; save.LodTexels = 0.4f; }
+		m_Mine.Scene().Performance = save;   // (the gallery has no hills: its walls are its own meshes)
+		if (which.find("occlusion") != std::string::npos)
+		{
+			const auto t0 = std::chrono::steady_clock::now();
+			const GB::Heightmap& hm = m_Ground.TerrainPtr->GetHeightmap();
+			m_Occluder = GB::GroundOccluder::Under([this](float x, float z) { return m_Ground.TerrainPtr->GetHeight(x, z) - 0.02f; }, hm.GetMin(), hm.GetMax(), 1.5f, 0.5f * hm.GetSpacing());
+			save.Occluder = &m_Occluder;
+			GB_CLIENT_INFO("Incremental: the ground hides what is behind it ({} points a side) in {:.0f} ms", m_Occluder.Points, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+		}
+		m_Scene.Performance = save;
 	}
 
 	float GroundAt(glm::vec2 xz) const { if (m_MineShape.Contains(xz)) return m_MineShape.Floor(m_MineShape.Plan(xz)); return m_Ground.TerrainPtr->GetHeight(xz.x, xz.y); }
@@ -879,6 +915,13 @@ private:
 		ApplyLookVisuals(dir);
 		m_VisualCache = std::make_unique<GB::VisualCache>(m_Visuals);
 		m_VisualCache->AssetDir = std::string(GB_ASSET_DIR);
+		m_VisualCache->Refine = m_SaveLods;
+		if (m_SaveLods)
+		{
+			const auto t0 = std::chrono::steady_clock::now();
+			m_VisualCache->PrepareKits();
+			GB_CLIENT_INFO("Incremental: the lighter versions of the models in {:.0f} ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+		}
 		if (const std::string cerr = LoadColliders(dir + "/colliders.json", m_Colliders); !cerr.empty())
 			GB_CLIENT_ERROR("Incremental: colliders.json: {}", cerr);
 
@@ -1017,6 +1060,8 @@ private:
 			m_Moving.clear();
 		}
 		m_StaticObjects = m_Scene.Objects.size();
+		m_Scene.Performance.StaticObjects = m_StaticObjects;   // (UpdateSceneObjects keeps them as they are)
+		m_Scene.Performance.StaticStamp = 1;
 		GB_CLIENT_INFO("Incremental: {} elements placed, {} static scene objects, {} moving parts; the loop: {} nodes, {} sites, {} piles", placed, m_StaticObjects,
 			m_Moving.size(), m_Game.Nodes.size(), m_Game.Sites.size(), m_Piles.size());
 	}
@@ -6455,6 +6500,8 @@ private:
 	std::map<std::string, float> m_PerkFlash;  // perk -> the ImGui time it was bought (the node's flash)
 	std::vector<const Element*> m_Solo;   // --element
 	size_t m_StaticObjects = 0;
+	bool m_SaveLods = false;
+	GB::GroundOccluder m_Occluder;   // under the island's ground
 	Look m_Look;                 // ReadLook; m_HasLook: its pack is there
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;

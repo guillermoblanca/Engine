@@ -48,4 +48,14 @@ namespace GB
 		}
 		return true;
 	}
+
+	bool BoxInFrustum(const Frustum& frustum, const glm::vec3& min, const glm::vec3& max)
+	{
+		for (const glm::vec4& plane : frustum.Planes)
+		{
+			const glm::vec3 n(plane), corner(n.x > 0.0f ? max.x : min.x, n.y > 0.0f ? max.y : min.y, n.z > 0.0f ? max.z : min.z);
+			if (glm::dot(n, corner) + plane.w < 0.0f) return false;
+		}
+		return true;
+	}
 }

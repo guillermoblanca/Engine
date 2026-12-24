@@ -38,7 +38,6 @@ namespace GB
 		RHI::Device& device = RHI::GetDevice();
 		m_EmptyVAO = device.CreateVertexLayout({});
 		m_JointBuffer = device.CreateStreamBuffer();
-		m_InstanceBuffer = device.CreateStreamBuffer();
 		// The per-frame block: one allocation a frame (16 KiB regions leave room for the blocks of M4 and M5).
 		m_FrameRing = device.CreateUploadRing(16 * 1024);
 		for (auto& set : m_Timers)
@@ -92,7 +91,6 @@ namespace GB
 		RHI::Device& device = RHI::GetDevice();
 		device.DestroyVertexLayout(m_EmptyVAO);
 		device.DestroyBuffer(m_JointBuffer);
-		device.DestroyBuffer(m_InstanceBuffer);
 		for (auto& set : m_Timers)
 			for (RHI::QueryHandle q : set)
 				device.DestroyTimestamp(q);
@@ -294,7 +292,8 @@ namespace GB
 			cmd.BindTexture(8, { scene.Ground->GetTexture() });
 		cmd.BindTexture(0, m_ShadowMap->DepthTexture());
 
-		// `copies` > 0: an instanced draw of that many copies, their matrices already in m_InstanceBuffer (the object's material for all)
+		// `copies` > 0: an instanced draw of that many copies, their matrices already bound (m_Instances; the object's material for all). `lods`: the
+		// versions of its mesh, when the frame draws them, and which
 		using Clock = std::chrono::steady_clock;
 		double drawMs = 0.0;   // T70: the part of the object loop spent in here (uniforms, binds, draw), the rest is culling and batching
 		// T36 (render M4): the material's values are in the material buffer (lib/material, bound by MaterialBuffer::BeginFrame); the draw sets
@@ -305,7 +304,8 @@ namespace GB
 		// 1 foliage, 2 terrain layers, 3 glass: crystals and what mirrors the screen).
 		uint32_t bound = 0;
 		const auto programOf = [](const Material& m) -> uint32_t { return m.TerrainLayers ? 2u : GlassOn(m) ? 3u : FoliageOn(m) ? 1u : 0u; };
-		auto drawObject = [&](const RenderObject& obj, uint32_t copies = 0)
+		const bool levels = scene.Performance.LodPixels > 0.0f;
+		auto drawObject = [&](const RenderObject& obj, uint32_t copies = 0, const MeshLods* lods = nullptr, uint32_t lod = 0)
 		{
 			const auto drawStart = Clock::now();
 			const Material& m = obj.Mat;
@@ -344,14 +344,24 @@ namespace GB
 			if (m.OcclusionMap) m.OcclusionMap->Bind(5);
 			if (m.EmissiveMap) m.EmissiveMap->Bind(6);
 			if (m.InteriorMap) m.InteriorMap->Bind(13);   // T101 (read with LAYER_TRANSMISSION only)
-			if (copies > 0) obj.MeshPtr->DrawInstanced(copies);
+			if (lods && levels)
+			{
+				const MeshLod& level = lods->View[lod < lods->View.size() ? lod : 0];
+				if (copies > 0) obj.MeshPtr->DrawRangeInstanced(level.First, level.Count, copies);
+				else obj.MeshPtr->DrawRange(level.First, level.Count);
+			}
+			else if (copies > 0) obj.MeshPtr->DrawInstanced(copies);
 			else if (obj.IndexCount > 0) obj.MeshPtr->DrawRange(obj.IndexFirst, obj.IndexCount);
 			else obj.MeshPtr->Draw();
 			drawMs += std::chrono::duration<double, std::milli>(Clock::now() - drawStart).count();
 		};
 		// Opaque and alpha-masked first, then translucent objects back to front without depth writes. The instanced objects the camera sees
 		// wait for their mesh's batch, drawn after the loop in one call each (m_Batches, sorted by mesh as the std::map of before T78 did).
+		// ScenePerformance::Tight: the objects drawn alone wait too, and all of it goes from near to far (one program after another: the ground, whose
+		// shading costs the most, last), so what is behind something is not shaded.
+		const bool nearToFar = scene.Performance.Tight;
 		m_Batches.clear();
+		m_Alone.clear();
 		std::vector<const RenderObject*>& translucent = m_Translucent;
 		translucent.clear();
 		m_Stats = {};
@@ -367,6 +377,8 @@ namespace GB
 		// What the camera sees, culled at the start of Render (RenderList::Cull: its frustum and the draw distance), in scene order
 		const std::vector<RenderItem>& items = m_List.Items();
 		m_Stats.ObjectsCulled = m_List.Culled();
+		m_Stats.ObjectsHidden = m_List.Hidden();
+		m_Stats.ShadowCasters = static_cast<uint32_t>(m_List.Casters().size());
 		for (const uint32_t i : m_List.Visible())
 		{
 			const RenderItem& item = items[i];
@@ -375,40 +387,52 @@ namespace GB
 			if (item.Has(RenderItem::Blend))
 				translucent.push_back(&obj);
 			else if (item.Has(RenderItem::Batched))
-				m_Batches.push_back({ obj.MeshPtr, item.Object, programOf(obj.Mat) });
+				m_Batches.push_back({ obj.MeshPtr, item.Object, programOf(obj.Mat), item.ViewLod, item.Away });
+			else if (nearToFar)
+				m_Alone.push_back({ programOf(obj.Mat), item.Away, i });
 			else
-				drawObject(obj);
+				drawObject(obj, 0, item.Lods, item.ViewLod);
 		}
 		SortBatches(m_Batches);
-		for (size_t first = 0; first < m_Batches.size();)
+		m_Instances.Upload(scene, m_Batches, nearToFar);
+		std::sort(m_Alone.begin(), m_Alone.end(), [](const AloneDraw& a, const AloneDraw& b) { return a.Program != b.Program ? a.Program < b.Program : a.Away != b.Away ? a.Away < b.Away : a.Item < b.Item; });
+		size_t alone = 0;
+		const auto drawAlone = [&](uint32_t program, float away)   // those that go before a batch
 		{
-			size_t last = first + 1;
-			while (last < m_Batches.size() && m_Batches[last].MeshPtr == m_Batches[first].MeshPtr) ++last;
-			const RenderObject& head = scene.Objects[m_Batches[first].Object];   // (the batch draws with the first one's material)
-			if (last - first == 1) drawObject(head);
-			else
+			for (; alone < m_Alone.size() && (m_Alone[alone].Program < program || (m_Alone[alone].Program == program && m_Alone[alone].Away <= away)); ++alone)
 			{
-				m_Matrices.clear();
-				for (size_t b = first; b < last; ++b) m_Matrices.push_back(scene.Objects[m_Batches[b].Object].Transform);
-				cmd.UploadStream(m_InstanceBuffer, m_Matrices.size() * sizeof(glm::mat4), m_Matrices.data());
-				cmd.BindStorageBuffer(2, m_InstanceBuffer);
-				drawObject(head, static_cast<uint32_t>(m_Matrices.size()));
+				const RenderItem& item = items[m_Alone[alone].Item];
+				drawObject(scene.Objects[item.Object], 0, item.Lods, item.ViewLod);
+			}
+		};
+		for (const InstanceBatches::Batch& batch : m_Instances.Batches())
+		{
+			const BatchEntry& first = m_Batches[batch.First];   // (the batch draws with the first one's material)
+			drawAlone(first.Program, batch.Away);
+			if (batch.Count > 1)
+			{
+				m_Instances.Bind(batch);
 				++m_Stats.InstancedDraws;
 			}
-			first = last;
+			drawObject(scene.Objects[first.Object], batch.Count > 1 ? batch.Count : 0, first.MeshPtr->Lods(), first.Lod);
 		}
+		drawAlone(~0u, 0.0f);
 		cmd.SetAlphaToCoverage(false);
 		endLoop();
 
 		const uint32_t beforeGrass = DrawCounter::Calls;
+		const uint64_t trianglesBeforeGrass = DrawCounter::Triangles;
 		Mark(kAfterObjects);
 		GrassPass(scene, camera);
 		Mark(kAfterGrass);
 		m_Stats.GrassCalls = DrawCounter::Calls - beforeGrass;
+		m_Stats.GrassTriangles = DrawCounter::Triangles - trianglesBeforeGrass;
 		const uint32_t beforeWater = DrawCounter::Calls;
+		const uint64_t trianglesBeforeWater = DrawCounter::Triangles;
 		WaterPass(scene);
 		Mark(kAfterWater);
 		m_Stats.WaterCalls = DrawCounter::Calls - beforeWater;
+		m_Stats.WaterTriangles = DrawCounter::Triangles - trianglesBeforeWater;
 
 		if (!translucent.empty())
 		{
@@ -496,12 +520,12 @@ namespace GB
 
 	void Renderer::GrassPass(const Scene& scene, const Camera& camera)
 	{
-		m_GrassRenderer->Render(scene, camera, m_ShadowMap->DepthTexture());
+		m_GrassRenderer->Render(scene, camera, m_ShadowMap->DepthTexture(), m_Tight);
 	}
 
 	void Renderer::WaterPass(const Scene& scene)
 	{
-		m_WaterRenderer->Render(scene, *m_SceneMSAA, *m_SceneResolved, *m_SceneDepth, m_ShadowMap->DepthTexture());
+		m_WaterRenderer->Render(scene, *m_SceneMSAA, *m_SceneResolved, *m_SceneDepth, m_ShadowMap->DepthTexture(), m_Tight);
 	}
 
 	void Renderer::Render(const Scene& scene, const Camera& camera, const Framebuffer* target)
@@ -515,6 +539,7 @@ namespace GB
 		DrawCounter::Triangles = 0;
 		RHI::Counters::Frame = {};
 		uint32_t shadowCalls = 0;
+		uint64_t shadowTriangles = 0;
 		const RenderStats gpu = m_Stats;   // (ScenePass starts its stats over: the GPU times of the frames before are kept)
 		m_TimerActive = m_TimersPending < kTimerSets;   // (all the marks of a frame, or none: a set not read yet is never issued again)
 		m_FrameRing->BeginFrame();
@@ -532,8 +557,33 @@ namespace GB
 		if (shadows)
 			lightVP = ShadowViewProj(scene.Env.ShadowCenter, scene.Sun.Direction, scene.Env.ShadowRadius, m_ShadowSize);   // snapped to texels
 		const Frustum cameraFrustum = MakeFrustum(viewProj), lightFrustum = MakeFrustum(lightVP);
-		m_List.Build(scene.Objects, scene.DrawDistance);
-		m_List.Cull(cameraFrustum, camera.Position, shadows ? &lightFrustum : nullptr);
+		const ScenePerformance& save = scene.Performance;
+		m_List.Build(scene.Objects, scene.DrawDistance, save.StaticObjects, save.StaticStamp);
+		CullView seen;
+		seen.Camera = cameraFrustum;
+		seen.Eye = camera.Position;
+		seen.Light = shadows ? &lightFrustum : nullptr;
+		const float texel = 2.0f * scene.Env.ShadowRadius / static_cast<float>(std::max(m_ShadowSize, 1u));
+		if (save.Tight)
+		{
+			seen.Tight = true;
+			seen.LightDirection = glm::normalize(scene.Sun.Direction);
+			seen.LightReach = 4.0f * scene.Env.ShadowRadius;   // (ShadowViewProj: the box is as deep)
+			seen.Margin = 8.0f * texel;
+			seen.LightCentre = scene.Env.ShadowCenter;
+			seen.LightBall = 2.5f * scene.Env.ShadowRadius;    // (half of it: 2 along the light, 1 each way across)
+			if (save.Occluder && !save.Occluder->Empty()) seen.Lowest = save.Occluder->Lowest;
+		}
+		if (save.Occluder) m_Occlusion.Draw(*save.Occluder, camera, aspect);
+		else m_Occlusion.Clear();
+		seen.Hidden = m_Occlusion.On() ? &m_Occlusion : nullptr;
+		seen.Ground = seen.Hidden ? save.Occluder : nullptr;
+		if (save.LodPixels > 0.0f && !camera.Orthographic)
+			seen.MetresPerPixel = save.LodPixels * 2.0f * std::tan(0.5f * glm::radians(camera.FovYDegrees)) / static_cast<float>(m_Height);
+		seen.ShadowError = save.LodTexels * texel;
+		m_List.Cull(seen);
+		m_Tight = { save.Tight ? &m_CameraFrustum : nullptr, seen.Hidden };
+		m_CameraFrustum = cameraFrustum;
 		// T36: the materials' context for this frame and their buffer bound for both passes. The objects drawn alone have their material's id
 		// resolved here and the new materials uploaded at once; the draws set the ids (an instanced batch resolves its first object's then).
 		m_Materials.BeginFrame({ scene.Ground && scene.Ground->IsValid(), m_Samples > 1 }, scene.Objects.size());
@@ -554,6 +604,7 @@ namespace GB
 		{
 			ShadowPass(scene);
 			shadowCalls = DrawCounter::Calls;
+			shadowTriangles = DrawCounter::Triangles;
 		}
 		const float shadowMs = static_cast<float>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shadowStart).count());
 		const RHI::FrameCounters shadowSubmit = RHI::Counters::Frame;
@@ -579,6 +630,8 @@ namespace GB
 		m_Stats.MaterialsAdded = materials.Added;
 		m_Stats.Materials = materials.Count;
 		m_Stats.SceneCalls = m_Stats.DrawCalls - shadowCalls - m_Stats.GrassCalls - m_Stats.WaterCalls;
+		m_Stats.ShadowTriangles = shadowTriangles;
+		m_Stats.SceneTriangles = m_Stats.Triangles - shadowTriangles - m_Stats.GrassTriangles - m_Stats.WaterTriangles;
 		if (scene.Post.SunShafts > 0.0f && !camera.Orthographic)
 		{
 			Framebuffer::BlitDepth(*m_SceneMSAA, *m_SceneDepth);

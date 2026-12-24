@@ -1,6 +1,7 @@
 #include "GrassRenderer.h"
 #include "GrassGpu.h"
 #include "GroundInteraction.h"
+#include "Occlusion.h"
 #include "RenderStats.h"
 #include "GB/World/Grass.h"
 #include "Shaders.h"
@@ -35,7 +36,7 @@ namespace GB
 		device.DestroyPipeline(m_Pipeline);
 	}
 
-	void GrassRenderer::Render(const Scene& scene, const Camera& camera, RHI::TextureHandle shadowTexture)
+	void GrassRenderer::Render(const Scene& scene, const Camera& camera, RHI::TextureHandle shadowTexture, const SeenBy& seen)
 	{
 		if (scene.Grass.empty())
 			return;
@@ -77,6 +78,8 @@ namespace GB
 			{
 				const glm::vec3 d = chunk.Center - camera.Position;
 				if (glm::length(d) - chunk.Radius > drawDistance || glm::dot(d, forward) < -chunk.Radius)
+					continue;
+				if (seen.View && (!InFrustum(*seen.View, chunk.Center, chunk.Radius) || (seen.Hidden && seen.Hidden->Hidden(chunk.Center, chunk.Radius))))
 					continue;
 				cmd.SetVertexBuffer(m_GrassVAO, 0, buffer, static_cast<size_t>(chunk.First) * sizeof(GrassBlade), sizeof(GrassBlade));
 				cmd.DrawInstanced(RHI::Topology::TriangleStrip, 0, 10, chunk.Count);

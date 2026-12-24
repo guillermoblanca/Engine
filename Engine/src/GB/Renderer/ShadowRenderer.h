@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Framebuffer.h"
+#include "InstanceBatches.h"
 #include "MaterialBuffer.h"
 #include "RenderList.h"
 #include "Scene.h"
@@ -36,11 +37,10 @@ namespace GB
 		void BindSkin(const RenderObject& object);
 
 		std::vector<BatchEntry> m_Batches;   // the instanced casters of the frame, sorted by mesh (kept between frames)
-		std::vector<glm::mat4> m_Matrices;   // the matrices of one batch
+		InstanceBatches m_Instances;         // their matrices
 
 		Shader m_Shader;
 		RHI::BufferHandle m_JointBuffer;
-		RHI::BufferHandle m_InstanceBuffer;   // the matrices of one instanced draw
 		RHI::PipelineHandle m_Pipeline;       // depth test and writes, polygon offset
 		RHI::PipelineHandle m_End;            // the polygon offset off again for the passes after
 	};

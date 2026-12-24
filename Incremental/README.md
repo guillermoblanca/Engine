@@ -292,6 +292,24 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
   elementos de la isla (la barca). `incremental_look` falla si algo cuelga más de 20 cm.
 
+## Rendimiento
+
+Lo que no se ve no se dibuja (`GB::ScenePerformance`, `GB/Renderer/Scene.h`; apagado por defecto en el motor, el juego lo enciende entero en
+`SetSavings`). La opción `--savings=tight,occlusion,lods` elige partes y `--savings=none` dibuja como antes; con `--views` y `--perf` se comparan
+llamadas, triángulos y CPU de cada vista.
+
+- **Oclusión** (`GB/Renderer/Occlusion.h`): cada fotograma se dibuja en la CPU un mapa de profundidad de 240 × 136 del suelo de la isla, siempre un
+  poco por debajo del de verdad, y lo que queda entero detrás (objetos, hierba, losetas del mar) no se envía. Sin lecturas de la GPU: nada aparece un
+  fotograma tarde.
+- **Sombras**: en el mapa de sombras solo entra lo que puede echar la suya sobre algo que se ve (se sigue la sombra hasta que se mete en el suelo).
+- **Versiones ligeras** (`GB/Renderer/MeshLod.h`, con meshoptimizer): se usan cuando su diferencia es de menos de 0,3 píxeles, o 0,4 texeles en las
+  sombras. Cada una se mide contra la malla entera: lo que dice el simplificador no basta (se comía las láminas de dos caras sin avisar).
+- **Lotes**: las matrices de todas las copias suben de una vez por pasada (`InstanceBatches.h`), y lo opaco va de cerca a lejos con el terreno al final.
+- **Mar**: la malla grande va en losetas de 48 celdas y solo se dibujan las que se ven.
+- Lo quieto (`StaticObjects`) no vuelve a calcular sus límites en cada fotograma. Quien cambie un objeto fijo tiene que cambiar `StaticStamp`.
+
+Una captura que compare «antes y después» necesita las mismas vistas en el mismo orden: el mar y la exposición siguen el tiempo de la partida.
+
 ## Dónde vive cada dato
 
 Todo el contenido está en `assets/data/incremental/`. Para añadir una máquina o cambiar un coste se edita el JSON, sin recompilar.

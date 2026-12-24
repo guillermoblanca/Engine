@@ -4,11 +4,13 @@
 #include "Framebuffer.h"
 #include "Scene.h"
 #include "Shader.h"
+#include "Visibility.h"
 #include "Mesh.h"
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 namespace GB
 {
@@ -32,11 +34,18 @@ namespace GB
 		// The camera, sun, sky, fog, point lights and time come from the frame block (FrameConstants), bound by Renderer::Render with the
 		// environment map.
 		// `shadowMap`: the sun's shadow map (Renderer's), at unit 0 as the objects and the grass read it.
-		void Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap);
+		void Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap, const SeenBy& seen = {});
 
 	private:
-		// The GPU mesh of a surface, uploaded from its CPU geometry the first time it is drawn and kept while the geometry lives.
-		const Mesh& MeshFor(const WaterSurface& surface);
+		struct CachedMesh
+		{
+			std::weak_ptr<const WaterGeometry> Source;   // tells a live geometry from a dead one whose address was reused
+			std::unique_ptr<Mesh> Gpu;
+			// a big sheet, cut in tiles so only those in view are drawn (SeenBy): a range of the mesh and its place on the flat grid
+			struct Tile { uint32_t First = 0, Count = 0; glm::vec2 Min{ 0.0f }, Max{ 0.0f }; };
+			std::vector<Tile> Tiles;
+		};		// The GPU mesh of a surface, uploaded from its CPU geometry the first time it is drawn and kept while the geometry lives.
+		const CachedMesh& MeshFor(const WaterSurface& surface);
 
 		// The GPU copy of a LakeMesh (LakeVertex layout, stride 36), uploaded the first time it is drawn and kept while it lives.
 		struct LakeGpu
@@ -50,12 +59,6 @@ namespace GB
 		const LakeGpu* LakesFor(const std::shared_ptr<const LakeMesh>& lakes);
 		void ReleaseLakes();
 		void SetLook(const WaterParams& p);
-
-		struct CachedMesh
-		{
-			std::weak_ptr<const WaterGeometry> Source;   // tells a live geometry from a dead one whose address was reused
-			std::unique_ptr<Mesh> Gpu;
-		};
 
 		Shader m_Shader;
 		RHI::PipelineHandle m_Pipeline;   // depth test without writes, no culling, alpha blending

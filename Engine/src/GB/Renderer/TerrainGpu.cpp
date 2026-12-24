@@ -13,7 +13,7 @@
 
 namespace GB
 {
-	TerrainGpu::TerrainGpu(Terrain& terrain, TerrainLayerTextures::LookSet looks) : m_Terrain(&terrain)
+	TerrainGpu::TerrainGpu(Terrain& terrain, TerrainLayerTextures::LookSet looks, bool lods) : m_Terrain(&terrain)
 	{
 		terrain.PrepareRenderData();
 		const std::unique_ptr<TerrainRenderData> data = terrain.TakeRenderData();
@@ -22,6 +22,12 @@ namespace GB
 		m_Revision = terrain.GetEditRevision();
 		terrain.TakeEdits();   // (nothing to upload: the buffers are made from the vertices and the normal map as they are now)
 		m_Mesh = std::make_unique<Mesh>(terrain.GetVertices(), data->Indices);
+		if (lods && terrain.GetTiles().size() > 1)
+		{
+			std::vector<std::pair<uint32_t, uint32_t>> tiles;
+			for (const TerrainTile& tile : terrain.GetTiles()) tiles.push_back({ tile.First, tile.Count });
+			m_Mesh->AddTileLods(terrain.GetVertices(), data->Indices, tiles);
+		}
 		m_Grain = std::make_unique<Texture2D>(data->Grain, TextureEncoding::SRGB);
 		m_Ripples = std::make_unique<Texture2D>(data->Ripples, TextureEncoding::Linear);
 		if (terrain.HasSurfaceMaps())

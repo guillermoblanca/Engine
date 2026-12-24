@@ -1,4 +1,5 @@
 #include "GB/Visual/SceneVisuals.h"
+#include "GB/Core/Jobs.h"
 #include "GB/Log.h"
 #include "GB/Assets/AssetPath.h"
 #include "GB/Assets/Model.h"
@@ -104,13 +105,17 @@ namespace GB
 		{
 			Entry entry;
 			glm::vec3 lo(1e9f), hi(-1e9f);
-			for (VisualPiece& piece : BuildVisual(model, visible, variant))
+			std::vector<VisualPiece> pieces = BuildVisual(model, visible, variant);
+			std::vector<RefinedMesh> refined(Refine ? pieces.size() : 0);
+			Jobs::ForEach(refined.size(), [&](size_t p) { refined[p] = RefineMesh(pieces[p].Mesh.Vertices, pieces[p].Mesh.Indices); });
+			for (size_t p = 0; p < pieces.size(); ++p)
 			{
+				const VisualPiece& piece = pieces[p];
 				glm::vec3 a, b;
 				piece.Mesh.Bounds(a, b);
 				lo = glm::min(lo, a);
 				hi = glm::max(hi, b);
-				entry.Pieces.emplace_back(std::make_unique<Mesh>(piece.Mesh.Vertices, piece.Mesh.Indices), piece.Material);
+				entry.Pieces.emplace_back(Refine ? std::make_unique<Mesh>(refined[p]) : std::make_unique<Mesh>(piece.Mesh.Vertices, piece.Mesh.Indices), piece.Material);
 			}
 			for (const auto& [part, at] : ModelPieces(model, visible, variant))   // the kit pieces (shape "model"), the variant's glTF
 			{
@@ -739,6 +744,27 @@ namespace GB
 		return s.Smoothed.get();
 	}
 
+	void VisualCache::PrepareKits()
+	{
+		std::vector<std::string> paths;
+		for (const auto& [id, model] : m_Library.Models)
+			for (const VisualPart& part : model.Parts)
+				for (int v = 0; v < std::max(1, model.Variants); ++v)
+					if (const std::string& path = KitModel(part, v); !path.empty() && !m_Kits.count(path)) paths.push_back(path);
+		std::sort(paths.begin(), paths.end());
+		paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+		std::vector<const Model*> sources;
+		std::vector<Prepared*> places;
+		for (const std::string& path : paths)
+			if (std::shared_ptr<Model> source = std::shared_ptr<Model>(Model::Load(ResolveAssetPath(path, AssetDir)).release()))
+			{
+				sources.push_back(source.get());
+				places.push_back(&(m_Prepared[path] = { std::move(source), {} }));
+			}
+		std::vector<ModelGpu::RefinedMeshes> refined = ModelGpu::Refined(sources);
+		for (size_t i = 0; i < places.size(); ++i) places[i]->Meshes = std::move(refined[i]);
+	}
+
 	const VisualCache::KitPiece* VisualCache::Kit(const std::string& path)
 	{
 		auto it = m_Kits.find(path);
@@ -746,7 +772,13 @@ namespace GB
 		{
 			KitPiece piece;
 			const std::string file = ResolveAssetPath(path, AssetDir);
-			piece.Source = std::shared_ptr<Model>(Model::Load(file).release());
+			if (const auto ready = m_Prepared.find(path); ready != m_Prepared.end())
+			{
+				piece.Source = ready->second.Source;
+				piece.Source->SetRenderData(std::make_unique<ModelGpu>(*piece.Source, ready->second.Meshes));
+				m_Prepared.erase(ready);
+			}
+			else piece.Source = std::shared_ptr<Model>(Model::Load(file).release());
 			if (!piece.Source)
 			{
 				GB_CORE_WARN("visuals: the kit piece '{}' could not be loaded", file);
@@ -755,6 +787,7 @@ namespace GB
 			else
 			{
 				Scene rest;
+				ModelGpu::Of(*piece.Source, Refine);
 				AddToScene(*piece.Source, rest);   // the rest pose, once
 				piece.Min = piece.Source->GetBoundsMin();
 				piece.Max = piece.Source->GetBoundsMax();

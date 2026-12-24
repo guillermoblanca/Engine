@@ -95,7 +95,7 @@ namespace GB::Incremental
 			{
 				const int a = cell[static_cast<size_t>(j) * static_cast<size_t>(nx) + static_cast<size_t>(i)];
 				if (a < 0) continue;
-				for (const auto [di, dj] : { std::pair<int, int>{ 1, 0 }, { 0, 1 }, { 1, 1 }, { -1, 1 } })
+				for (const auto& [di, dj] : { std::pair<int, int>{ 1, 0 }, { 0, 1 }, { 1, 1 }, { -1, 1 } })
 				{
 					const int ii = i + di, jj = j + dj;
 					if (ii < 0 || ii >= nx || jj >= nz) continue;

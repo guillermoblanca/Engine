@@ -5,6 +5,11 @@ target_include_directories(glad SYSTEM PUBLIC vendor/glad/include)
 add_library(ufbx STATIC ${ufbx_SOURCE_DIR}/ufbx.c)
 target_include_directories(ufbx SYSTEM PUBLIC ${ufbx_SOURCE_DIR})
 
+# meshoptimizer is third-party code: its own target, with only what MeshLod.cpp calls.
+add_library(meshoptimizer STATIC ${meshoptimizer_SOURCE_DIR}/src/allocator.cpp ${meshoptimizer_SOURCE_DIR}/src/indexgenerator.cpp ${meshoptimizer_SOURCE_DIR}/src/overdrawoptimizer.cpp
+    ${meshoptimizer_SOURCE_DIR}/src/simplifier.cpp ${meshoptimizer_SOURCE_DIR}/src/vcacheoptimizer.cpp ${meshoptimizer_SOURCE_DIR}/src/vfetchoptimizer.cpp)
+target_include_directories(meshoptimizer SYSTEM PUBLIC ${meshoptimizer_SOURCE_DIR}/src)
+
 # SQLite is third-party C code: its own target, so the engine's warning flags do not apply to it.
 add_library(sqlite3 STATIC ${sqlite3_SOURCE_DIR}/sqlite3.c)
 target_include_directories(sqlite3 SYSTEM PUBLIC ${sqlite3_SOURCE_DIR})
@@ -367,6 +372,8 @@ add_library(GB_Render STATIC
     src/GB/Renderer/GrassGpu.cpp
     src/GB/Renderer/GroundInteraction.cpp
     src/GB/Renderer/Mesh.cpp
+    src/GB/Renderer/MeshLod.cpp
+    src/GB/Renderer/Occlusion.cpp
     src/GB/Renderer/Particles.cpp
     src/GB/Renderer/ParticleRenderer.cpp
     src/GB/Renderer/PostProcessor.cpp
@@ -435,7 +442,7 @@ target_link_libraries(GB_RHI_GL PRIVATE glad)
 # GB_Render (L5): the render frontend, Visual, Effects and Qa, over the RHI (GB_RHI, public: its headers use the RHI's types); the GL
 # backend (GB_RHI_GL) is private: nothing in GB_Render's headers sees it, and it still links into every program that links GB_Render.
 target_link_libraries(GB_Render PUBLIC GB_Sim GB_RHI)
-target_link_libraries(GB_Render PRIVATE GB_RHI_GL)
+target_link_libraries(GB_Render PRIVATE GB_RHI_GL meshoptimizer)
 target_include_directories(GB_Render SYSTEM PRIVATE ${stb_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 
 # GB_Platform (L5): window, input and application loop (glfw, private).

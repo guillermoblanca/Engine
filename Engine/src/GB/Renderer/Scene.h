@@ -12,12 +12,31 @@
 namespace GB
 {
 	struct LakeMesh;           // GB/World/Water/LakeMesh.h: every lake of a WaterField as one mesh on the terrain grid
+	struct GroundOccluder;       // GB/Renderer/Occlusion.h
 	class GrassGpu;           // GB/Renderer/GrassGpu.h: the GPU side of a GrassField
 	class GroundInteraction;   // GB/Renderer/GroundInteraction.h: the marks feet and wheels leave in the ground
 	class WaterRipples;        // GB/Renderer/WaterRipples.h: the ripples on the water around the camera
 
+	// What the renderer may save in a scene without the picture changing to the eye. All off by default: the draws are then the ones of always, in the
+	// order of always (the editor, the golden images).
+	struct ScenePerformance
+	{
+		// Only what can be seen: the shadow map takes what throws its shadow into the view, the grass and the big sheets of water are cut to the view,
+		// and what is opaque is drawn from near to far, so what is hidden behind costs no shading.
+		bool Tight = false;
+		// The ground under which nothing is seen (Occlusion.h); null: nothing is hidden. It must outlive the scene.
+		const GroundOccluder* Occluder = nullptr;
+		// The meshes that have lighter versions (MeshLod.h) are drawn with the lightest one less than this many pixels (texels of the shadow map) away
+		// from the full one, where the object stands. 0: always the full one.
+		float LodPixels = 0.0f, LodTexels = 0.0f;
+		// The first StaticObjects of Scene::Objects are the same from one frame to the next while StaticStamp is: their bounds are not worked out again.
+		size_t StaticObjects = 0;
+		uint64_t StaticStamp = 0;
+	};
+
 	struct Scene
 	{
+		ScenePerformance Performance;
 		PostSettings Post;
 		std::vector<RenderObject> Objects;
 		DirectionalLight Sun;

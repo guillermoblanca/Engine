@@ -1,4 +1,5 @@
 #include "WaterRenderer.h"
+#include "Occlusion.h"
 #include "WaterRipples.h"
 #include "Shaders.h"
 #include "GB/World/Water/LakeMesh.h"
@@ -40,12 +41,12 @@ namespace GB
 		device.DestroyPipeline(m_End);
 	}
 
-	const Mesh& WaterRenderer::MeshFor(const WaterSurface& surface)
+	const WaterRenderer::CachedMesh& WaterRenderer::MeshFor(const WaterSurface& surface)
 	{
 		const std::shared_ptr<const WaterGeometry>& geometry = surface.Geometry();
 		const auto found = m_Meshes.find(geometry.get());
 		if (found != m_Meshes.end() && !found->second.Source.expired())
-			return *found->second.Gpu;
+			return found->second;
 
 		// A geometry that is gone leaves its mesh behind: drop those before adding another.
 		for (auto it = m_Meshes.begin(); it != m_Meshes.end();)
@@ -53,10 +54,29 @@ namespace GB
 
 		CachedMesh entry;
 		entry.Source = geometry;
-		entry.Gpu = geometry->IsRiver()
-			? std::make_unique<Mesh>(geometry->RiverVertices, geometry->RiverIndices)
-			: std::make_unique<Mesh>(Mesh::CreateGrid(geometry->GridSize, geometry->GridSubdivisions, surface.HasShore() ? &geometry->Shore : nullptr));
-		return *(m_Meshes[geometry.get()] = std::move(entry)).Gpu;
+		if (geometry->IsRiver())
+			entry.Gpu = std::make_unique<Mesh>(geometry->RiverVertices, geometry->RiverIndices);
+		else
+		{
+			// (a sea round a shore: a million triangles, most of them behind the camera or the land)
+			constexpr uint32_t kTile = 48;
+			const uint32_t cells = geometry->GridSubdivisions;
+			const bool tiled = surface.HasShore() && cells > 2 * kTile;
+			entry.Gpu = std::make_unique<Mesh>(Mesh::CreateGrid(geometry->GridSize, cells, surface.HasShore() ? &geometry->Shore : nullptr, tiled ? kTile : 0u));
+			if (tiled)
+			{
+				const float cell = geometry->GridSize / static_cast<float>(cells), half = 0.5f * geometry->GridSize;
+				uint32_t first = 0;
+				for (uint32_t j = 0; j < cells; j += kTile)
+					for (uint32_t i = 0; i < cells; i += kTile)
+					{
+						const uint32_t i1 = std::min(i + kTile, cells), j1 = std::min(j + kTile, cells), count = 6 * (i1 - i) * (j1 - j);
+						entry.Tiles.push_back({ first, count, { static_cast<float>(i) * cell - half, half - static_cast<float>(j1) * cell }, { static_cast<float>(i1) * cell - half, half - static_cast<float>(j) * cell } });
+						first += count;
+					}
+			}
+		}
+		return m_Meshes[geometry.get()] = std::move(entry);
 	}
 
 	void WaterRenderer::ReleaseLakes()
@@ -128,7 +148,7 @@ namespace GB
 		m_Shader.SetFloat("uStrands", p.Strands);
 	}
 
-	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap)
+	void WaterRenderer::Render(const Scene& scene, const Framebuffer& sceneMSAA, const Framebuffer& sceneResolved, const Framebuffer& sceneDepth, RHI::TextureHandle shadowMap, const SeenBy& seen)
 	{
 		const LakeGpu* lakes = LakesFor(scene.Lakes);
 		if (scene.Water.empty() && !lakes)
@@ -212,7 +232,21 @@ namespace GB
 			m_Shader.SetVec4("uHole", water->Hole);
 			SetLook(water->Params);
 			m_Shader.SetFloat("uSurf", water->HasShore() ? water->Params.Surf : 0.0f);
-			MeshFor(*water).Draw();
+			const CachedMesh& mesh = MeshFor(*water);
+			if (!seen.View || mesh.Tiles.empty()) { mesh.Gpu->Draw(); continue; }
+			// (how far its waves take a point of the sheet: the sum of the swell's, WaveSet, and the shore's, Surf.h)
+			const float pad = 0.5f + 2.5f * water->Params.WaveHeight + 2.5f * water->Params.Surf;
+			uint32_t first = 0, count = 0;   // (tiles that follow each other go in one call)
+			for (const CachedMesh::Tile& tile : mesh.Tiles)
+			{
+				const glm::vec3 low = water->Position + glm::vec3(tile.Min.x - pad, -pad, tile.Min.y - pad), high = water->Position + glm::vec3(tile.Max.x + pad, pad, tile.Max.y + pad);
+				if (!BoxInFrustum(*seen.View, low, high) || (seen.Hidden && seen.Hidden->HiddenBox(low, high))) continue;
+				if (count > 0 && first + count == tile.First) { count += tile.Count; continue; }
+				if (count > 0) mesh.Gpu->DrawRange(first, count);
+				first = tile.First;
+				count = tile.Count;
+			}
+			if (count > 0) mesh.Gpu->DrawRange(first, count);
 		}
 		cmd.BindPipeline(m_End);
 	}

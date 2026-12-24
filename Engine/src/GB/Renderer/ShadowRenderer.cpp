@@ -9,7 +9,6 @@ namespace GB
 	{
 		RHI::Device& device = RHI::GetDevice();
 		m_JointBuffer = device.CreateStreamBuffer();
-		m_InstanceBuffer = device.CreateStreamBuffer();
 		RHI::PipelineDesc pipeline;
 		pipeline.Program = m_Shader.GetHandle();
 		pipeline.DepthTest = true;
@@ -25,7 +24,6 @@ namespace GB
 	{
 		RHI::Device& device = RHI::GetDevice();
 		device.DestroyBuffer(m_JointBuffer);
-		device.DestroyBuffer(m_InstanceBuffer);
 		device.DestroyPipeline(m_Pipeline);
 		device.DestroyPipeline(m_End);
 	}
@@ -52,7 +50,8 @@ namespace GB
 		cmd.BindPipeline(m_Pipeline);
 		// T36 (render M4): wind, UV scale, alpha mask and displacement come from the material buffer at uMaterialId; the draw binds the maps
 		// the shaders sample (the albedo of a masked caster, the height map of a displaced one).
-		auto draw = [&](const RenderObject& object, uint32_t copies)
+		const std::vector<RenderItem>& items = list.Items();
+		auto draw = [&](const RenderObject& object, uint32_t copies, const MeshLods* lods, uint32_t lod)
 		{
 			m_Shader.SetMat4("uModel", object.Transform);
 			m_Shader.SetInt("uInstanced", copies > 0 ? 1 : 0);
@@ -66,37 +65,34 @@ namespace GB
 			const bool displaced = object.Mat.HeightMap && object.Mat.HeightScale != 0.0f;
 			if (displaced)
 				object.Mat.HeightMap->Bind(3);
-			if (copies > 0) object.MeshPtr->DrawInstanced(copies);
+			if (lods && scene.Performance.LodTexels > 0.0f && !displaced)
+			{
+				const std::vector<MeshLod>& levels = object.Mat.Alpha == AlphaMode::Mask ? lods->View : lods->Shadow;
+				const MeshLod& level = levels[lod < levels.size() ? lod : 0];
+				if (copies > 0) object.MeshPtr->DrawRangeInstanced(level.First, level.Count, copies);
+				else object.MeshPtr->DrawRange(level.First, level.Count);
+			}
+			else if (copies > 0) object.MeshPtr->DrawInstanced(copies);
 			else if (object.IndexCount > 0) object.MeshPtr->DrawRange(object.IndexFirst, object.IndexCount);
 			else object.MeshPtr->Draw();
 		};
 		// The casters (no translucent objects but the transmissive ones with a shadow density, T101; the culling against the light's frustum is done), in scene order. The instanced ones wait for
 		// their mesh's batch: one call per mesh after the loop, by mesh address and in scene order inside one (RenderObject::Instanced).
 		m_Batches.clear();
-		const std::vector<RenderItem>& items = list.Items();
 		for (const uint32_t i : list.Casters())
 		{
 			const RenderItem& item = items[i];
 			const RenderObject& object = scene.Objects[item.Object];
-			if (item.Has(RenderItem::Batched)) m_Batches.push_back({ object.MeshPtr, item.Object });
-			else draw(object, 0);
+			if (item.Has(RenderItem::Batched)) m_Batches.push_back({ object.MeshPtr, item.Object, 0, item.ShadowLod });
+			else draw(object, 0, item.Lods, item.ShadowLod);
 		}
 		SortBatches(m_Batches);
-		for (size_t first = 0; first < m_Batches.size();)
+		m_Instances.Upload(scene, m_Batches);
+		for (const InstanceBatches::Batch& batch : m_Instances.Batches())
 		{
-			size_t last = first + 1;
-			while (last < m_Batches.size() && m_Batches[last].MeshPtr == m_Batches[first].MeshPtr) ++last;
-			const RenderObject& head = scene.Objects[m_Batches[first].Object];
-			if (last - first == 1) draw(head, 0);
-			else
-			{
-				m_Matrices.clear();
-				for (size_t b = first; b < last; ++b) m_Matrices.push_back(scene.Objects[m_Batches[b].Object].Transform);
-				cmd.UploadStream(m_InstanceBuffer, m_Matrices.size() * sizeof(glm::mat4), m_Matrices.data());
-				cmd.BindStorageBuffer(2, m_InstanceBuffer);
-				draw(head, static_cast<uint32_t>(m_Matrices.size()));
-			}
-			first = last;
+			const BatchEntry& first = m_Batches[batch.First];
+			if (batch.Count > 1) m_Instances.Bind(batch);
+			draw(scene.Objects[first.Object], batch.Count > 1 ? batch.Count : 0, first.MeshPtr->Lods(), first.Lod);
 		}
 		cmd.BindPipeline(m_End);
 		cmd.EndPass();

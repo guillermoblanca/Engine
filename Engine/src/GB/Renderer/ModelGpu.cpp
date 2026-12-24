@@ -1,6 +1,8 @@
 #include "GB/Renderer/ModelGpu.h"
+#include "GB/Core/Jobs.h"
 #include "GB/Log.h"
 #include "GB/Scene/Image.h"
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -58,17 +60,41 @@ namespace GB
 		}
 	}
 
-	const ModelGpu& ModelGpu::Of(const Model& model)
+	const ModelGpu& ModelGpu::Of(const Model& model, bool refine)
 	{
 		if (const ModelGpu* gpu = dynamic_cast<const ModelGpu*>(model.GetRenderData()))
 			return *gpu;
-		auto made = std::make_unique<ModelGpu>(model);
+		auto made = std::make_unique<ModelGpu>(model, refine);
 		const ModelGpu& result = *made;
 		model.SetRenderData(std::move(made));
 		return result;
 	}
 
-	ModelGpu::ModelGpu(const Model& model)
+	std::vector<ModelGpu::RefinedMeshes> ModelGpu::Refined(const std::vector<const Model*>& models)
+	{
+		std::vector<RefinedMeshes> out(models.size());
+		std::vector<std::pair<const Model::Primitive*, RefinedMesh*>> work;
+		for (size_t i = 0; i < models.size(); ++i)
+		{
+			out[i].resize(models[i]->GetMeshCount());
+			for (size_t m = 0; m < out[i].size(); ++m)
+			{
+				const std::vector<Model::Primitive>& prims = models[i]->GetPrimitives(static_cast<int>(m));
+				out[i][m].resize(prims.size());
+				for (size_t p = 0; p < prims.size(); ++p)
+					if (prims[p].Skin.empty()) work.emplace_back(&prims[p], &out[i][m][p]);
+			}
+		}
+		std::stable_sort(work.begin(), work.end(), [](const auto& a, const auto& b) { return a.first->Geometry.Indices.size() > b.first->Geometry.Indices.size(); });   // (the long ones first)
+		Jobs::ForEach(work.size(), [&](size_t w) { *work[w].second = RefineMesh(work[w].first->Geometry.Vertices, work[w].first->Geometry.Indices); });
+		return out;
+	}
+
+	ModelGpu::ModelGpu(const Model& model, bool refine) : ModelGpu(model, refine ? Refined({ &model }).front() : RefinedMeshes{})
+	{
+	}
+
+	ModelGpu::ModelGpu(const Model& model, const RefinedMeshes& refined)
 	{
 		m_Textures.reserve(model.GetImages().size());
 		for (const ModelImage& image : model.GetImages())
@@ -79,8 +105,12 @@ namespace GB
 
 		m_Meshes.resize(model.GetMeshCount());
 		for (size_t m = 0; m < m_Meshes.size(); ++m)
-			for (const Model::Primitive& prim : model.GetPrimitives(static_cast<int>(m)))
-				m_Meshes[m].push_back(std::make_unique<Mesh>(prim.Geometry.Vertices, prim.Geometry.Indices, prim.Skin.empty() ? nullptr : &prim.Skin));
+		{
+			const std::vector<Model::Primitive>& prims = model.GetPrimitives(static_cast<int>(m));
+			for (size_t p = 0; p < prims.size(); ++p)
+				m_Meshes[m].push_back(!refined.empty() && prims[p].Skin.empty() ? std::make_unique<Mesh>(refined[m][p])
+					: std::make_unique<Mesh>(prims[p].Geometry.Vertices, prims[p].Geometry.Indices, prims[p].Skin.empty() ? nullptr : &prims[p].Skin));
+		}
 	}
 
 	const Material& ModelGpu::GetMaterial(int materialIndex) const

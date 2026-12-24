@@ -32,7 +32,8 @@ namespace GB
 	public:
 		// Prepares the terrain's render data if nobody did (on this thread), takes it and uploads it. `looks`: the set of layer looks a partition
 		// terrain is drawn with (TerrainLayerTextures::LookSet; Standard for every world of the game).
-		explicit TerrainGpu(Terrain& terrain, TerrainLayerTextures::LookSet looks = TerrainLayerTextures::LookSet::Standard);
+		// `lods`: lighter versions of its tiles too, for a scene that draws them (MeshLod.h, ScenePerformance); not for a terrain that is edited after.
+		explicit TerrainGpu(Terrain& terrain, TerrainLayerTextures::LookSet looks = TerrainLayerTextures::LookSet::Standard, bool lods = false);
 		TerrainGpu(const TerrainGpu&) = delete;
 		TerrainGpu& operator=(const TerrainGpu&) = delete;
 

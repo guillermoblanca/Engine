@@ -1,5 +1,6 @@
 #include "Mesh.h"
 #include "RenderStats.h"
+#include "GB/Core/Jobs.h"
 #include <cstddef>
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,19 @@ namespace GB
 		m_VBO = device.CreateBuffer(vertices.size() * sizeof(Vertex), vertices.data(), true);
 		m_IBO = device.CreateBuffer(indices.size() * sizeof(uint32_t), indices.data(), false);
 
+		if (skin && skin->size() == vertices.size())
+			m_SkinVBO = device.CreateBuffer(skin->size() * sizeof(SkinVertex), skin->data(), false);
+		MakeLayout();
+	}
+
+	Mesh::Mesh(const RefinedMesh& refined) : Mesh(refined.Vertices, refined.Indices)
+	{
+		m_IndexCount = refined.FullCount;
+		if (!refined.Lods.View.empty()) m_Lods[WholeMesh] = refined.Lods;
+	}
+
+	void Mesh::MakeLayout()
+	{
 		RHI::VertexLayoutDesc layout;
 		layout.Indices = m_IBO;
 		layout.Bindings.push_back({ 0, m_VBO, 0, sizeof(Vertex), 0 });
@@ -22,14 +36,35 @@ namespace GB
 		layout.Attribs.push_back({ 1, 3, RHI::AttribType::Float, offsetof(Vertex, Normal), 0 });
 		layout.Attribs.push_back({ 2, 2, RHI::AttribType::Float, offsetof(Vertex, UV), 0 });
 		layout.Attribs.push_back({ 3, 4, RHI::AttribType::Float, offsetof(Vertex, Tangent), 0 });
-		if (skin && skin->size() == vertices.size())
+		if (m_SkinVBO)
 		{
-			m_SkinVBO = device.CreateBuffer(skin->size() * sizeof(SkinVertex), skin->data(), false);
 			layout.Bindings.push_back({ 1, m_SkinVBO, 0, sizeof(SkinVertex), 0 });
 			layout.Attribs.push_back({ 4, 4, RHI::AttribType::UInt, offsetof(SkinVertex, Joints), 1 });
 			layout.Attribs.push_back({ 5, 4, RHI::AttribType::Float, offsetof(SkinVertex, Weights), 1 });
 		}
-		m_VAO = device.CreateVertexLayout(layout);
+		m_VAO = RHI::GetDevice().CreateVertexLayout(layout);
+	}
+
+	void Mesh::AddTileLods(const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices, const std::vector<std::pair<uint32_t, uint32_t>>& tiles)
+	{
+		std::vector<std::vector<uint32_t>> added(tiles.size());
+		std::vector<MeshLods> lods(tiles.size());
+		const uint32_t base = static_cast<uint32_t>(indices.size());
+		Jobs::ForEach(tiles.size(), [&](size_t t) { lods[t] = TileLods(vertices, indices, tiles[t].first, tiles[t].second, base, added[t]); });
+		std::vector<uint32_t> all = indices;
+		for (size_t t = 0; t < tiles.size(); ++t)
+		{
+			const uint32_t shift = static_cast<uint32_t>(all.size()) - base;
+			for (std::vector<MeshLod>* levels : { &lods[t].View, &lods[t].Shadow })
+				for (MeshLod& l : *levels) if (l.First >= base) l.First += shift;   // (the full one stays where it was)
+			all.insert(all.end(), added[t].begin(), added[t].end());
+			m_Lods[tiles[t].first] = std::move(lods[t]);
+		}
+		RHI::Device& device = RHI::GetDevice();
+		device.DestroyVertexLayout(std::exchange(m_VAO, {}));
+		device.DestroyBuffer(std::exchange(m_IBO, {}));
+		m_IBO = device.CreateBuffer(all.size() * sizeof(uint32_t), all.data(), false);
+		MakeLayout();
 	}
 
 	void Mesh::UpdateVertices(uint32_t first, const Vertex* vertices, uint32_t count)
@@ -52,7 +87,7 @@ namespace GB
 	Mesh::Mesh(Mesh&& other) noexcept
 		: m_VAO(std::exchange(other.m_VAO, {})), m_VBO(std::exchange(other.m_VBO, {})),
 		  m_IBO(std::exchange(other.m_IBO, {})), m_SkinVBO(std::exchange(other.m_SkinVBO, {})),
-		  m_IndexCount(std::exchange(other.m_IndexCount, 0))
+		  m_IndexCount(std::exchange(other.m_IndexCount, 0)), m_Lods(std::move(other.m_Lods))
 	{
 	}
 
@@ -66,6 +101,7 @@ namespace GB
 			m_VBO = std::exchange(other.m_VBO, {});
 			m_IBO = std::exchange(other.m_IBO, {});
 			m_IndexCount = std::exchange(other.m_IndexCount, 0);
+			m_Lods = std::move(other.m_Lods);
 		}
 		return *this;
 	}
@@ -92,6 +128,14 @@ namespace GB
 		cmd.BindVertexLayout(m_VAO);
 		cmd.DrawIndexedInstanced(m_IndexCount, count);
 		DrawCounter::Add(static_cast<uint64_t>(m_IndexCount / 3) * count);
+	}
+
+	void Mesh::DrawRangeInstanced(uint32_t firstIndex, uint32_t indexCount, uint32_t count) const
+	{
+		RHI::CommandList& cmd = RHI::GetDevice().Commands();
+		cmd.BindVertexLayout(m_VAO);
+		cmd.DrawIndexedInstanced(RHI::IndexedDraw{ indexCount, count, firstIndex, 0, 0 });
+		DrawCounter::Add(static_cast<uint64_t>(indexCount / 3) * count);
 	}
 
 	Mesh Mesh::CreateSphere(float radius, uint32_t segments, uint32_t rings)
@@ -138,7 +182,7 @@ namespace GB
 		return Mesh(vertices, { 0, 1, 2, 0, 2, 3 });
 	}
 
-	Mesh Mesh::CreateGrid(float size, uint32_t subdivisions, const std::vector<glm::vec4>* tangents)
+	Mesh Mesh::CreateGrid(float size, uint32_t subdivisions, const std::vector<glm::vec4>* tangents, uint32_t tile)
 	{
 		subdivisions = std::max(subdivisions, 1u);
 		const uint32_t stride = subdivisions + 1;
@@ -157,14 +201,15 @@ namespace GB
 				vertices.push_back({ { (u - 0.5f) * size, 0.0f, (0.5f - v) * size }, { 0, 1, 0 }, { u, v }, tangents ? (*tangents)[vertices.size()] : glm::vec4(1, 0, 0, 1) });
 			}
 		}
-		for (uint32_t j = 0; j < subdivisions; ++j)
-		{
-			for (uint32_t i = 0; i < subdivisions; ++i)
-			{
-				const uint32_t i0 = j * stride + i, i1 = i0 + 1, i2 = i0 + stride, i3 = i2 + 1;
-				indices.insert(indices.end(), { i0, i1, i3, i0, i3, i2 });
-			}
-		}
+		if (tile == 0) tile = subdivisions;
+		for (uint32_t tj = 0; tj < subdivisions; tj += tile)
+			for (uint32_t ti = 0; ti < subdivisions; ti += tile)
+				for (uint32_t j = tj; j < std::min(tj + tile, subdivisions); ++j)
+					for (uint32_t i = ti; i < std::min(ti + tile, subdivisions); ++i)
+					{
+						const uint32_t i0 = j * stride + i, i1 = i0 + 1, i2 = i0 + stride, i3 = i2 + 1;
+						indices.insert(indices.end(), { i0, i1, i3, i0, i3, i2 });
+					}
 		return Mesh(vertices, indices);
 	}
 

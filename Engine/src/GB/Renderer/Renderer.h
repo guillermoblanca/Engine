@@ -49,7 +49,12 @@ namespace GB
 		RenderList m_List;
 		std::vector<BatchEntry> m_Batches;
 		std::vector<const RenderObject*> m_Translucent;
-		std::vector<glm::mat4> m_Matrices;
+		InstanceBatches m_Instances;
+		struct AloneDraw { uint32_t Program = 0; float Away = 0.0f; uint32_t Item = 0; };   // an object drawn on its own, when they go from near to far
+		std::vector<AloneDraw> m_Alone;
+		OcclusionBuffer m_Occlusion;        // what the ground hides from this frame's camera (ScenePerformance::Occluder)
+		Frustum m_CameraFrustum{};
+		SeenBy m_Tight;                     // ... for the grass and the water
 		uint32_t m_Width, m_Height, m_Samples, m_ShadowSize;
 		bool m_Valid = false;
 
@@ -77,7 +82,6 @@ namespace GB
 		std::unique_ptr<PostProcessor> m_PostProcessor;
 		RHI::VertexLayoutHandle m_EmptyVAO;
 		RHI::BufferHandle m_JointBuffer;
-		RHI::BufferHandle m_InstanceBuffer;   // the matrices of one instanced draw (RenderObject::Instanced)
 		// The state of the scene pass: the sky (no depth), the objects (depth, back faces culled).
 		RHI::PipelineHandle m_SkyPipeline, m_PBRPipeline, m_PBRFoliagePipeline;   // (the foliage one: the same state, the GB_FOLIAGE program)
 		RHI::PipelineHandle m_PBRTerrainPipeline;   // T115: the same state, the GB_TERRAIN_LAYERS program

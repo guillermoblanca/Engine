@@ -22,9 +22,15 @@ namespace GB
 	{
 	public:
 		// The GPU copy of `model`, uploaded now if nobody drew it before.
-		static const ModelGpu& Of(const Model& model);
+		static const ModelGpu& Of(const Model& model, bool refine = false);
 
-		explicit ModelGpu(const Model& model);
+		// `refine`: its meshes in a better order and with lighter versions (MeshLod.h), for scenes that draw them (ScenePerformance); not the skinned ones.
+		explicit ModelGpu(const Model& model, bool refine = false);
+		// Refined already: of each mesh, its primitives' (Refined).
+		using RefinedMeshes = std::vector<std::vector<RefinedMesh>>;
+		ModelGpu(const Model& model, const RefinedMeshes& refined);
+		// The refined meshes of many models at once, on every core (no GL): the slow part of refining a scene's models.
+		static std::vector<RefinedMeshes> Refined(const std::vector<const Model*>& models);
 		ModelGpu(const ModelGpu&) = delete;
 		ModelGpu& operator=(const ModelGpu&) = delete;
 

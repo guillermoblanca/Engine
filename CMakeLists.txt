@@ -70,6 +70,12 @@ FetchContent_Declare(imgui
     GIT_TAG v1.91.9b-docking
     GIT_SHALLOW TRUE)
 
+# meshoptimizer (pinned): the order of a mesh's triangles and its lighter versions (GB/Renderer/MeshLod.h). Only its sources are used.
+FetchContent_Declare(meshoptimizer
+    GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+    GIT_TAG v1.1.1
+    GIT_SHALLOW TRUE)
+
 FetchContent_MakeAvailable(spdlog glfw glm)
 if(GB_BUILD_EDITOR)
     FetchContent_GetProperties(imgui)
@@ -100,6 +106,11 @@ endif()
 FetchContent_GetProperties(stb)
 if(NOT stb_POPULATED)
     FetchContent_Populate(stb)
+endif()
+
+FetchContent_GetProperties(meshoptimizer)
+if(NOT meshoptimizer_POPULATED)
+    FetchContent_Populate(meshoptimizer)
 endif()
 
 # Build speed (T50). The Visual Studio generator builds projects in parallel but the .cpp files of one project one after another; /MP makes

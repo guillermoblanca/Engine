@@ -131,6 +131,8 @@ gb_test(image image_test.cpp EXE GBImageTests LINK GB::Core LABELS "rapido;image
 gb_test(gltf gltf_test.cpp POOL GBGLTests LINK GB::GB LABELS gl DEFS ${gb_data} SKIP77)
 gb_test(animation animation_test.cpp POOL GBGLTests LINK GB::GB LABELS "imagen;gl" DEFS ${gb_data} SKIP77)
 gb_test(camera camera_test.cpp POOL GBRenderTests LINK GB::Render LABELS rapido)
+# what a scene may save: occlusion by the ground, shadow casters, versions of a mesh, static objects (ScenePerformance)
+gb_test(render_savings render_savings_test.cpp POOL GBRenderTests LINK GB::Render LABELS rapido)
 gb_test(game_camera game_camera_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
 gb_test(input_actions input_actions_test.cpp POOL GBSimTests LINK GB::Sim LABELS rapido DEFS ${gb_assets})
 gb_test(particles particles_test.cpp POOL GBRenderTests LINK GB::Render LABELS rapido)

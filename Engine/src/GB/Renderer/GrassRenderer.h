@@ -3,6 +3,7 @@
 #include "Camera.h"
 #include "Scene.h"
 #include "Shader.h"
+#include "Visibility.h"
 #include <cstdint>
 #include <glm/glm.hpp>
 
@@ -25,7 +26,7 @@ namespace GB
 
 		// The camera, sun, sky, fog, shadow and wind values come from the frame block (FrameConstants), bound by Renderer::Render with the
 		// environment map; `camera` only culls the chunks here.
-		void Render(const Scene& scene, const Camera& camera, RHI::TextureHandle shadowTexture);
+		void Render(const Scene& scene, const Camera& camera, RHI::TextureHandle shadowTexture, const SeenBy& seen = {});
 
 	private:
 		Shader m_Shader;

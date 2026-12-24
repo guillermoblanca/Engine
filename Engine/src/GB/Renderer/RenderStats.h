@@ -8,6 +8,8 @@ namespace GB
 	{
 		uint32_t ObjectsDrawn = 0;
 		uint32_t ObjectsCulled = 0;
+		uint32_t ObjectsHidden = 0;    // ... of the culled, in the view but behind the ground (OcclusionBuffer)
+		uint32_t ShadowCasters = 0;
 		uint32_t InstancedDraws = 0;   // calls that drew many copies of one object at once (RenderObject::Instanced)
 		// The draw calls of the last frame, by pass, and the triangles they sent (DrawCounter: every Mesh draw, the grass, the particles)
 		uint32_t DrawCalls = 0;        // all of them
@@ -16,6 +18,7 @@ namespace GB
 		uint32_t GrassCalls = 0;       // ... of the grass chunks
 		uint32_t WaterCalls = 0;       // ... of the water
 		uint64_t Triangles = 0;
+		uint64_t ShadowTriangles = 0, SceneTriangles = 0, GrassTriangles = 0, WaterTriangles = 0;   // ... by pass, as the calls above
 		// What the GPU spent on each pass, measured with timestamp queries (the frame before the last: the results are read without waiting)
 		float GpuShadowMs = 0.0f, GpuSceneMs = 0.0f, GpuGrassMs = 0.0f, GpuWaterMs = 0.0f, GpuEffectsMs = 0.0f, GpuPostMs = 0.0f, GpuTotalMs = 0.0f;
 		// T40: the same frame split finer, for the budget of PLAN_RENDER §3 (each is a part of one of the times above, which keep their meaning):

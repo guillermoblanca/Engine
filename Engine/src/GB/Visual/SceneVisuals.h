@@ -23,6 +23,10 @@ namespace GB
 	public:
 		explicit VisualCache(const VisualLibrary& library) : m_Library(library) {}
 		const VisualLibrary& Library() const { return m_Library; }
+		// With Refine: the lighter versions of every glTF piece of the library, made on all the cores, so neither the start nor a building that
+		// appears later waits for them one by one. Their pictures are still read when a piece is first drawn.
+		void PrepareKits();
+		bool Refine = false;    // the meshes made from now on have lighter versions, for a scene that draws them (MeshLod.h, ScenePerformance)
 		std::string AssetDir;   // where the kit pieces' paths start (the visuals' asset folder)
 
 		// Forgets every mesh and texture (after the library was reloaded, or the quality changed).
@@ -114,6 +118,8 @@ namespace GB
 		static const Mesh* Smoothed(const KitPiece::Surface& s);
 		static const std::pair<std::shared_ptr<Mesh>, std::shared_ptr<Mesh>>& Windows(const KitPiece::Surface& s, const std::string& material, const VisualWindows& w);
 		std::map<std::string, KitPiece> m_Kits;
+		struct Prepared { std::shared_ptr<Model> Source; ModelGpu::RefinedMeshes Meshes; };
+		std::map<std::string, Prepared> m_Prepared;   // PrepareKits's, until each is drawn
 		const VisualLibrary& m_Library;
 		bool m_LowRes = false;
 		std::map<std::string, Entry> m_Meshes;
