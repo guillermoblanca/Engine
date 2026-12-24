@@ -4,7 +4,10 @@
 #include "GB/World/Birds.h"
 #include "GB/World/FishSchools.h"
 #include "GB/World/Terrain.h"
+#include <cmath>
 #include <functional>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -172,9 +175,11 @@ namespace GB::Incremental
 		std::map<std::string, std::string> Seated;
 		std::map<std::string, FarModel> Far;   // model -> its light version, drawn past From m (and the one that casts the shadow)
 		// What stands in the way of a piece of the model, in its frame (metres): the middle x, z, the size along x and z (0 along z: round, x its
-		// diameter) and the height. And the ground its floor covers (size along x, z): no grass and no scatter there.
-		struct SolidBox { glm::vec2 At{ 0.0f }, Size{ 1.0f }; float Height = 1.0f; };
+		// diameter), its top and bottom, and the one variant of the model it is of (-1: any; DecorVariant). And the ground its floor covers (size along x, z): no grass and no scatter there.
+		struct SolidBox { glm::vec2 At{ 0.0f }, Size{ 1.0f }; float Height = 1.0f, Bottom = -0.5f; int Variant = -1; };   // (into the ground: a slope leaves no gap under it)
 		std::map<std::string, std::vector<SolidBox>> Solids;
+		std::map<std::string, std::vector<SolidBox>> ElementSolids;   // element id -> its solids where the look's model has another shape than colliders.json's (or none: walked through)
+		std::set<std::string> Soft;            // the models that are walked through: plants, floors, small things (every model placed is in Solids or here)
 		// A floor one walks on over the ground (the dock's planks and the way up to them): a box of the plan, its height at its south and north
 		// edges over the ground of the place `Over`.
 		struct Deck { glm::vec2 Min{ 0.0f }, Max{ 0.0f }, Over{ 0.0f }; float South = 0.0f, North = 0.0f; };
@@ -198,6 +203,13 @@ namespace GB::Incremental
 	// Reads look_<name>.json of the content folder: "" or what is wrong (and `look` as it was).
 	std::string LoadLook(const std::string& dir, const std::string& name, Look& look);
 
+	// Which of its variants a piece at a world point is drawn as (0..2; a model with fewer goes round again).
+	inline int DecorVariant(float x, float z) { return static_cast<int>(std::abs(x * 7.3f) + std::abs(z * 3.1f)) % 3; }
+
+	// The least a rule's piece must be to stand in the way (m, over its base): the small rocks strewn about are walked over.
+	constexpr float kSmallPiece = 0.6f;
+	// The look's own shapes of the game's elements (Look::ElementSolids) in place of colliders.json's.
+	void ApplyLookSolids(const Look& look, ColliderSet& colliders);
 	// The solids of the placed pieces that are there (`built`: whether a goal is), for the player's world.
 	void AddDecorSolids(const Look& look, const std::vector<DecorPiece>& placed, const std::function<bool(const std::string&)>& built, std::vector<GB::SolidObstacle>& out);
 

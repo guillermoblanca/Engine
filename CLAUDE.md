@@ -121,8 +121,9 @@
 - Es el aspecto del juego, no una opción (2026-12-23, orden del usuario; ya no hay `--look`; sin el paquete se juega con las formas simples): `look_real.json` y `visuals_real.json` en `assets/data/incremental/`, código en
   `Incremental/src/Look.*`. Necesita el paquete `assets/realistic/`, versionado desde el 2026-12-23 por orden del usuario (excepción a «no versionar binarios»; sin su `.cache`): lo rehace `python Incremental/tools/realistic/build_pack.py`; subir solo los ficheros que cambian y solo al acabar una zona, que cada versión se queda en el historial. Del motor usa `maps` de un material de `visuals.json` (fotos por material, también en piezas glTF con UV en metros) y
   `TerrainLayerTextures::LookSet::Photo` (`SetPhotoLayers`). `WaterParams::WindSea`/`Lace` (0 = el agua de siempre). Riscos en bancales
-  (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Las piezas a mano
-  de `decor` solo estorban si su modelo está en `solids` (cajas y círculos; el test comprueba que ninguna pisa un camino) y `clear` quita la hierba
+  (`ground.crags`, `CragAt`) solo donde no se usa el suelo. Todo modelo
+  de `decor` o `scatter` va en `solids` (choca: cajas y círculos; el test comprueba que ninguna pisa un camino) o en `soft` (se atraviesa: arbustos, plantas y cosas
+  pequeñas nunca chocan, orden del usuario del 2026-12-24); `elementSolids` para los elementos del juego con otro modelo; se mide con `Incremental/tools/collision_check.py` y `clear` quita la hierba
   bajo un suelo propio. La casa está movida solo en este aspecto (`move`, con su terraza en `ground.terraces`, los caminos de `ground.paths` y los
   acantilados de `ground.cliffs`): la partida guardada no lleva su sitio (`Save.cpp`), y `incremental_walk_ragged` comprueba que se entra a pie. La casa (ruina, tejado, porche) sale de `house.py`; un modelo de `visuals.json` sin piezas (`parts: []`) anula todo el fichero. Tests `incremental_look`, `incremental_walk_ragged`, `incremental_data_real` e
   `incremental_loop_real` (con ese suelo). Los caminos de `ground.paths` llevan `width`; ninguna pieza flota: `seat` (suelo que pide un modelo),

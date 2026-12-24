@@ -221,6 +221,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 		std::printf("FAIL: colliders.json: %s\n", error.c_str());
 		return 1;
 	}
+	if (ragged) ApplyLookSolids(look, colliders);
 	const IslandDesc& is = content.Island;
 	const IslandGround island = BuildIslandGround(is);
 	const auto ground = [&](float x, float z) { return island.TerrainPtr->GetHeight(x, z); };
@@ -241,7 +242,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 			const std::vector<ColliderShape> shapes = colliders.Of(e);
 			for (const ColliderShape& s : shapes)
 			{
-				if (!colliders.Listed(id)) continue;   // (the defaults are the old obstacle radius)
+				if (!colliders.Listed(id) || look.ElementSolids.count(id)) continue;   // (the defaults are the old obstacle radius)
 				const glm::vec2 half = s.Round ? glm::vec2(s.Size.x) : 0.5f * s.Size;
 				const float yaw = glm::radians(s.Yaw);
 				const glm::vec2 reach = s.Round ? half : glm::vec2(std::fabs(std::cos(yaw)) * half.x + std::fabs(std::sin(yaw)) * half.y, std::fabs(std::sin(yaw)) * half.x + std::fabs(std::cos(yaw)) * half.y);
@@ -327,7 +328,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 		all.insert(all.end(), lookSolids.begin(), lookSolids.end());
 		return all;
 	};
-	world.Solids = solidsOf(g);
+	world.Solids = allSolidsOf(g);   // (the look's rocks, walls and trunks too: every path is walked past them)
 	{
 		const GB::Heightmap& hm = island.TerrainPtr->GetHeightmap();
 		world.BoundsMin = hm.GetMin() + glm::vec2(2.0f);
@@ -391,6 +392,7 @@ int GBTest_incremental_walk(int argc, char** argv)
 		Expect(walked == static_cast<int>(2 * is.Paths.size()), "every path of island.json is walked to its end, both ways");
 		Expect(worstPen < 0.03f, "walking the paths, the body never goes into a solid");
 	}
+	world.Solids = solidsOf(g);   // (from here on, the walls of the game itself, pushed at from open ground)
 
 	// ---- ten cliffs of the terraces: found on their rims where the step between them and the ground round them is 1.5 m or more, well off
 	// the paths and the solids; pushed against on foot, jumping, and slanted

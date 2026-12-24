@@ -250,6 +250,15 @@ int GBTest_incremental_look(int, char**)
 		Check(within && moves, "a buoy bobs within its swell");
 	}
 	for (const auto& [model, boxes] : look.Solids) Check(visuals.Models.count(model) && !boxes.empty(), "a solid's model exists");
+	{
+		std::set<std::string> placed;
+		for (const DecorPiece& p : look.Pieces) if (!p.Model.empty() && p.Ride.empty()) placed.insert(p.Model);
+		for (const DecorRule& r : look.Rules) placed.insert(r.Model);
+		for (const std::string& m : placed)
+			if (!look.Solids.count(m) && !look.Soft.count(m)) { std::printf("  %s: neither in solids nor in soft\n", m.c_str()); Check(false, "every model placed says whether it stands in the way"); }
+		for (const auto& [id, boxes] : look.ElementSolids) Check(content.FindElement(id) != nullptr, "elementSolids names an element");
+		for (const char* bush : { "real_mastic", "real_mastic_big", "real_broom", "real_lavender", "real_canes", "real_vines", "real_pots_1" }) Check(look.Soft.count(bush) == 1, "the bushes and the small things are walked through");
+	}
 	for (const auto& [model, size] : look.Clears) Check(visuals.Models.count(model) && size.x > 0.0f && size.y > 0.0f, "a floor's model exists");
 	std::vector<GB::SolidObstacle> before, after;
 	AddDecorSolids(look, a, [](const std::string&) { return false; }, before);
@@ -264,8 +273,13 @@ int GBTest_incremental_look(int, char**)
 				if (o.Round && u * u + v * v > 1.0f) continue;
 				const glm::vec2 at = o.Center + ax * (u * o.HalfSize.x) + az * (v * o.HalfSize.y);
 				if (PathInfluence(content.Island, WorldToPlan(at.x, at.y)) <= 0.9f) continue;   // (the way itself, not its verge)
+				const float up = terrain.GetHeight(at.x, at.y);
+				if (o.Top < up + kSolidStepHeight || o.Bottom > up + 1.8f) continue;   // (under the way, or over the head)
 				++blocking;
-				std::printf("  a solid on a path at plan %.1f, %.1f\n", at.x, -at.y);
+				const DecorPiece* whose = nullptr;
+				for (const DecorPiece& p : a) if (look.Solids.count(p.Model) && (!whose || glm::distance(p.At, o.Center) < glm::distance(whose->At, o.Center))) whose = &p;
+				std::printf("  a solid on a path at plan %.1f, %.1f (%s, scale %.2f, %s, %.1f to %.1f m over the ground)\n", at.x, -at.y, whose ? whose->Model.c_str() : "?", whose ? whose->Scale : 0.0f,
+					whose && whose->Hand ? "by hand" : "by a rule", o.Bottom - terrain.GetHeight(at.x, at.y), o.Top - terrain.GetHeight(at.x, at.y));
 				u = v = 2.0f;
 			}
 	}

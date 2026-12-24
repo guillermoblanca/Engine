@@ -686,7 +686,7 @@ private:
 	}
 
 	// Which of a model's variants stands at a place: the game's own models have one each.
-	int VariantAt(const glm::mat4& world) const { return m_HasLook ? static_cast<int>(std::abs(world[3].x * 7.3f) + std::abs(world[3].z * 3.1f)) % 3 : 0; }
+	int VariantAt(const glm::mat4& world) const { return m_HasLook ? DecorVariant(world[3].x, world[3].z) : 0; }
 
 	void AddDecor(const DecorPiece& p)
 	{
@@ -927,6 +927,7 @@ private:
 		}
 		if (const std::string cerr = LoadColliders(dir + "/colliders.json", m_Colliders); !cerr.empty())
 			GB_CLIENT_ERROR("Incremental: colliders.json: {}", cerr);
+		if (m_HasLook) ApplyLookSolids(m_Look, m_Colliders);
 
 		std::vector<Placement> placements;
 		if (!solo.empty())

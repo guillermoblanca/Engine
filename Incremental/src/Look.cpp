@@ -487,14 +487,26 @@ namespace GB::Incremental
 					const Json &b = d.at("box"), &o = d.at("over"), &h = d.at("height");
 					next.Decks.push_back({ { b.at(0).get<float>(), b.at(1).get<float>() }, { b.at(2).get<float>(), b.at(3).get<float>() }, { o.at(0).get<float>(), o.at(1).get<float>() }, h.at(0).get<float>(), h.at(1).get<float>() });
 				}
-			if (const auto it = j.find("solids"); it != j.end())
-				for (const auto& [model, list] : it->items())
-					for (const Json& v : list)
+			for (const auto& [key, into] : { std::pair{ "solids", &next.Solids }, std::pair{ "elementSolids", &next.ElementSolids } })
+				if (const auto it = j.find(key); it != j.end())
+					for (const auto& [model, list] : it->items())
 					{
-						const Look::SolidBox box{ { v.at(0).get<float>(), v.at(1).get<float>() }, { v.at(2).get<float>(), v.at(3).get<float>() }, v.at(4).get<float>() };
-						if (!(box.Size.x > 0.0f && box.Size.y >= 0.0f && box.Height > 0.0f)) return file + ": solids of '" + model + "': the sizes are over 0";
-						next.Solids[model].push_back(box);
+						std::vector<Look::SolidBox>& boxes = (*into)[model];
+						for (const Json& v : list)
+						{
+							Look::SolidBox box{ { v.at(0).get<float>(), v.at(1).get<float>() }, { v.at(2).get<float>(), v.at(3).get<float>() }, v.at(4).get<float>() };
+							if (v.size() > 5) box.Bottom = v.at(5).get<float>();
+							if (v.size() > 6) box.Variant = v.at(6).get<int>();
+							if (!(box.Size.x > 0.0f && box.Size.y >= 0.0f && box.Height > box.Bottom && (v.size() > 5 || box.Height > 0.0f))) return file + ": " + key + " of '" + model + "': the sizes are over 0";
+							boxes.push_back(box);
+						}
 					}
+			if (const auto it = j.find("soft"); it != j.end())
+				for (const Json& v : *it)
+				{
+					next.Soft.insert(v.get<std::string>());
+					if (next.Solids.count(v.get<std::string>())) return file + ": '" + v.get<std::string>() + "' is both in solids and in soft";
+				}
 			if (const auto it = j.find("seated"); it != j.end())
 				for (const auto& [trade, model] : it->items()) next.Seated[trade] = model.get<std::string>();
 			if (const auto it = j.find("tilt"); it != j.end())
@@ -588,6 +600,27 @@ namespace GB::Incremental
 		};
 	}
 
+	static ColliderShape ShapeOf(const Look::SolidBox& b)
+	{
+		ColliderShape s;
+		s.Round = b.Size.y <= 0.0f;
+		s.At = b.At;
+		s.Size = s.Round ? glm::vec2(0.5f * b.Size.x) : b.Size;
+		s.Bottom = b.Bottom;
+		s.Top = b.Height;
+		return s;
+	}
+
+	void ApplyLookSolids(const Look& look, ColliderSet& colliders)
+	{
+		for (const auto& [id, boxes] : look.ElementSolids)
+		{
+			std::vector<ColliderShape>& shapes = colliders.Elements[id];
+			shapes.clear();
+			for (const Look::SolidBox& b : boxes) shapes.push_back(ShapeOf(b));
+		}
+	}
+
 	void AddDecorSolids(const Look& look, const std::vector<DecorPiece>& placed, const std::function<bool(const std::string&)>& built, std::vector<GB::SolidObstacle>& out)
 	{
 		std::vector<ColliderShape> shapes;
@@ -595,16 +628,13 @@ namespace GB::Incremental
 		{
 			const auto it = look.Solids.find(p.Model);
 			if (it == look.Solids.end() || (!p.Needs.empty() && !built(p.Needs))) continue;
+			if (!p.Hand && p.Up.y < 0.8f) continue;   // (set into the wall of a cliff: the ground itself stops who walks at it)
 			shapes.clear();
 			for (const Look::SolidBox& b : it->second)
 			{
-				ColliderShape s;
-				s.Round = b.Size.y <= 0.0f;
-				s.At = b.At;
-				s.Size = s.Round ? glm::vec2(0.5f * b.Size.x) : b.Size;
-				s.Bottom = -0.5f;   // (into the ground: a slope leaves no gap under it)
-				s.Top = b.Height;
-				shapes.push_back(s);
+				if (b.Variant >= 0 && b.Variant != DecorVariant(p.At.x, p.At.y)) continue;
+				if (!p.Hand && b.Height * p.Scale < kSmallPiece) continue;
+				shapes.push_back(ShapeOf(b));
 			}
 			AddElementSolids(shapes, { p.At.x, p.Height, p.At.y }, p.Yaw, p.Scale, out);
 		}

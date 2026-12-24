@@ -204,7 +204,11 @@ build\Incremental\Release\Incremental.exe
 El aspecto realista es el del juego, no una opción (23-12-2026; ya no hay `--look`). `look_real.json` pone el sol bajo, el cielo HDR, las fotos del suelo, el agua, la costa rota
 (`IslandDesc::RaggedCoast`) y lo que se reparte por la isla; `visuals_real.json` cambia materiales (`maps`) y modelos. Si falta el paquete, sale un
 error en el registro y se juega con las formas simples de los primeros días. La decoración es para la vista y sus pinos no se talan; solo chocan los
-modelos de `solids` (troncos grandes, muros, mesa, tiestos, postes), que nunca pisan un camino. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
+modelos de `solids` (troncos, rocas grandes, muros, máquinas, mesa), que nunca pisan un camino: `[x, z, ancho, fondo (0 = redondo), alto, base = -0.5, variante = -1]`.
+`soft` nombra los que se atraviesan (arbustos, plantas, tiestos, cestos, suelos, piedras sueltas) y todo modelo colocado está en una de las dos listas (`incremental_look`);
+una roca repartida por una regla que no llega a 0,6 m tampoco choca, ni las que forran un acantilado (ahí frena el suelo). `elementSolids` cambia la forma de un elemento del
+juego cuyo modelo es otro aquí (el faro, la sierra de agua). `python -I Incremental/tools/collision_check.py --out <dir>` mide cada malla a la altura del cuerpo contra sus
+colisiones (`bare`: se atraviesa; `wall`: pared invisible) y deja un plano de cada una. `clear`: los suelos propios (el porche, el huerto), sin hierba. `move`: lo que `layout.json` pone dentro
 de una caja del plano, desplazado (la casa, sus muebles y su cama están 17 m al este y 13 m al sur, sobre la playa); `ground.terraces`: terrazas propias,
 `ground.paths`: el nuevo trazado de un camino de la isla (`points`) y su anchura (`width`), y `ground.cliffs`: paredes de roca puestas a mano (`center`, `half`, `height`), también sobre
 una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con el que se juega.
