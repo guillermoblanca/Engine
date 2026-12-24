@@ -316,6 +316,10 @@ public:
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		OpenSave(options);
+		// --hour=<0..24>: the light stands still at that hour. A capture without it has the afternoon of the look's picture, wherever its state is.
+		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
+		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
+		m_DaySpeed = std::clamp(static_cast<float>(std::atof(options.GetValue("day-speed", "1").c_str())), 0.0f, 600.0f);
 		if (const std::string age = options.GetValue("focus"); !age.empty()) { LookRound(); m_FocusAt -= static_cast<float>(std::atof(age.c_str())); }   // (captures of F: so many seconds after)
 		if (const std::string at = options.GetValue("intro"); !at.empty()) { StartArrival(); if (m_ArrivalClock >= 0.0f) { m_ArrivalClock = std::max(static_cast<float>(std::atof(at.c_str())), 0.0f); m_FixedCamera = false; SteerArrival(); } }
 		ApplyControllerSettings();
@@ -500,6 +504,7 @@ protected:
 
 		const int sitesBuilt = BuiltCount();
 		m_Game.Tick(dt);
+		if (m_DaySpeed != 1.0f) m_Game.DayTime = std::fmod(m_Game.DayTime + (m_DaySpeed - 1.0f) * dt, m_Content.Hand.Day.Length());
 		UpdateStory(dt);
 		UpdateLookAt();
 		if (!m_Script.empty() && m_Time >= m_ScriptAt) RunScript();
@@ -594,6 +599,7 @@ protected:
 		m_Scene.GrassPush = 0.8f;
 		if (m_HasLook)
 		{
+			ApplyHour();
 			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
 			m_Lighthouse.Update(m_Scene, m_Game.Told.count("lit") > 0, m_Game.Told.count("peace") > 0, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
 			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return m_Game.Built(goal); });
@@ -2559,14 +2565,15 @@ private:
 				m_World.Obstacles.push_back({ { piece.Position.x, piece.Position.z }, piece.Def->Obstacle });
 	}
 
-	// --cam=x,y,z,yawDeg,pitchDeg: a fixed camera (captures, the art comparison shots)
+	// --cam=x,y,z,yawDeg,pitchDeg[,hour]: a fixed camera (captures, the art comparison shots)
 	void ParseFixedCamera(const std::string& value)
 	{
 		if (value.empty()) return;
 		const std::vector<float> v = ParseNumbers(value);
-		if (v.size() != 5)
+		if (v.size() == 6) m_FixedHour = std::clamp(v[5], 0.0f, 24.0f);   // (a view at another hour)
+		if (v.size() != 5 && v.size() != 6)
 		{
-			GB_CLIENT_WARN("Incremental: --cam wants x,y,z,yawDeg,pitchDeg (got '{}')", value);
+			GB_CLIENT_WARN("Incremental: --cam wants x,y,z,yawDeg,pitchDeg[,hour] (got '{}')", value);
 			return;
 		}
 		m_FixedCamera = true;
@@ -2614,7 +2621,7 @@ private:
 		m_Scene.Env.FogDensity = 0.0008f;
 		m_Scene.Env.ShadowRadius = 40.0f;
 		if (m_HasLook) ApplyLookLight();
-		if (m_HasLook) m_Ruins.Init(m_Look, std::string(GB_ASSET_DIR) + "/", m_SkyMap.get(), m_Scene, { m_Sea.get(), m_Horizon.get() }, [this](float x, float z) { return GroundAt({ x, z }); });
+		if (m_HasLook) m_Ruins.Init(m_Look, [this](float x, float z) { return GroundAt({ x, z }); });
 		if (m_HasLook) m_Lighthouse.Init(m_Look.Lamp, { m_Sea.get(), m_Horizon.get() });
 		if (m_HasLook)
 			m_Life.Init(m_Look.Life, std::string(GB_ASSET_DIR) + "/realistic/tex/", m_Scene.Env.Wind, [this](float x, float z) { return GroundAt({ x, z }); });
@@ -2798,6 +2805,7 @@ private:
 			{
 				m_SkyMap->Rotation = k.SkyTurn * glm::two_pi<float>();
 				m_SkyMap->Exposure = k.SkyExposure;
+				m_StillLevel = glm::dot(m_SkyMap->GetSkyMean(), kSeen) * k.SkyExposure;
 				env.EnvMap = m_SkyMap.get();
 				env.CloudCover = 0.0f;   // (the map has its own)
 			}
@@ -2816,7 +2824,61 @@ private:
 		m_Scene.Post.Contrast = k.Contrast;
 		m_Scene.Post.Saturation = k.Saturation;
 		m_Scene.Post.SplitTone = k.SplitTone;
+		if (!k.Day.Has()) return;
+		for (const DayLook::Sky& sky : k.Day.Skies)
+		{
+			m_DaySkies.push_back(GB::EnvironmentMap::Load(std::string(GB_ASSET_DIR) + "/" + sky.Map));
+			if (!m_DaySkies.back()) { GB_CLIENT_WARN("Incremental: the day's sky {} could not be read: the light stays as it is", sky.Map); m_DaySkies.clear(); return; }
+		}
 	}
+
+	// The light of the hour (DayLook): set whole every frame, before what changes it for a place (RuinsView).
+	void ApplyHour()
+	{
+		if (m_DaySkies.empty()) return;
+		const DayClock& clock = m_Content.Hand.Day;
+		const DayLook::State s = m_Look.Day.At(clock, m_FixedHour >= 0.0f ? clock.Seconds(m_FixedHour) : m_Game.DayTime);
+		const DayLook::Key& k = s.Light;
+		GB::Environment& env = m_Scene.Env;
+		const auto map = [&](int i)
+		{
+			GB::EnvironmentMap* sky = m_DaySkies[static_cast<size_t>(i)].get();
+			sky->Rotation = DayLook::Turn(m_Look.Day.Skies[static_cast<size_t>(i)], s) * glm::two_pi<float>();
+			sky->Exposure = k.Level / std::max(glm::dot(sky->GetSkyMean(), kSeen), 1e-4f);
+			return sky;
+		};
+		const bool one = s.From == s.To || s.Blend >= 1.0f;
+		env.EnvMap = map(one ? s.To : s.From);
+		env.EnvNext = one ? nullptr : map(s.To);
+		env.EnvBlend = one ? 0.0f : s.Blend;
+		env.EnvTint = env.EnvNextTint = k.Tint;
+		m_HourLight = k.Level / std::max(m_StillLevel, 1e-4f);
+		env.SkyTop = m_Look.SkyTop * k.Tint * m_HourLight;
+		env.SkyHorizon = m_Look.SkyHorizon * k.Tint * m_HourLight;
+		env.SkyGround = m_Look.SkyGround * m_HourLight;
+		env.FogColor = k.FogColor;
+		env.FogDensity = k.Fog;
+		env.Stars = k.Stars;
+		env.Bodies.On = true;
+		env.Bodies.SunWay = s.SunWay;
+		env.Bodies.MoonWay = s.MoonWay;
+		env.Bodies.SunLight = k.Sun * std::max(k.SunLight, 0.8f);
+		env.Bodies.MoonLight = m_Look.Day.MoonColor * glm::vec3(1.15f, 1.0f, 0.86f) * (1.1f * k.Moon);
+		m_Scene.ParticleLight = k.Tint * m_HourLight;
+		m_Scene.Sun.Direction = -s.Way;
+		m_Scene.Sun.Color = s.Colour;
+		m_Scene.Sun.Intensity = 1.0f;
+		m_Scene.Performance.ShadowTurn = 0.0015f;
+		m_Scene.Post.SunShafts = s.Night ? 0.0f : k.Shafts;
+		m_Scene.Post.Saturation = k.Saturation;
+		m_Scene.Post.Contrast = k.Contrast;
+		m_Scene.Post.SplitTone = k.SplitTone;
+		m_Scene.Post.MaxExposure = std::max(k.EyeMost, 1.0f);
+		m_Scene.Post.ExposureKey = k.EyeKey;
+		for (GB::WaterSurface* sea : { m_Sea.get(), m_Horizon.get() })
+			if (sea) { sea->Params.ShallowColor = k.SeaShallow; sea->Params.DeepColor = k.SeaDeep; }
+	}
+	static constexpr glm::vec3 kSeen{ 0.21f, 0.72f, 0.07f };
 
 	glm::vec3 LookDirection() const
 	{
@@ -6631,6 +6693,11 @@ private:
 	bool m_HasLook = false;
 	GB::TerrainLayerTextures::LookSet m_LookSet = GB::TerrainLayerTextures::LookSet::CrispMeadow;
 	std::unique_ptr<GB::EnvironmentMap> m_SkyMap;
+	std::vector<std::unique_ptr<GB::EnvironmentMap>> m_DaySkies;   // of Look::Day, in its order (none: the look's light stands still)
+	static constexpr float kStillHour = 18.0f;
+	float m_DaySpeed = 1.0f;                  // --day-speed: the hours go so many times faster (to look at them)
+	float m_FixedHour = -1.0f;                // --hour: the light of this hour, whatever the game's
+	float m_HourLight = 1.0f, m_StillLevel = 1.0f;   // the sky's light by that of the look's own sky; which is this
 	LighthouseView m_Lighthouse;              // its lamp lit, or the sea in peace: how the story ended
 	LifeView m_Life;                          // its animals, its boats under sail and the particles of its places
 	RuinsView m_Ruins;                        // the ruined village: its light, mist and crows

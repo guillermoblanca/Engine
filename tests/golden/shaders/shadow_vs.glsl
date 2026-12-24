@@ -25,6 +25,11 @@ layout(std140, binding = 0) uniform FrameBlock
 	int uGrassLamps;                          // 1: the point lights light the grass
 	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
 	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
+	vec4 uEnvTint;                            // the environment map's colour
+	vec4 uEnvNext;                            // the one that comes in over it: rotation, exposure, levels more than the first, share (0: none)
+	vec4 uEnvNextTint;
+	vec4 uSkySun;  vec4 uSkySunLight;         // the sun as it is seen: toward it (w 1: draw the bodies where they stand), its light
+	vec4 uSkyMoon; vec4 uSkyMoonLight;
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.

@@ -45,6 +45,12 @@ namespace GB
 		int32_t CascadeCount = 0;      int32_t GrassLamps = 0;     int32_t CascadePad[2] = {};  // 0: one map; GrassLamps: Scene::GrassLamps
 		glm::vec4 FieldRect{ 0.0f };                                // Scene::Field: its corner (x, z) and 1 / its size; z 0: none
 		glm::vec4 FieldAmount{ 0.0f };                              // rgb what its bounced light is worth (the sun now by the sun it was made for), a how much it hides the sky
+		// Environment::EnvNext and Bodies
+		glm::vec4 EnvTint{ 1.0f };                                  // rgb of the first map
+		glm::vec4 EnvNext{ 0.0f };                                  // the second: its rotation (turns), exposure, how many more levels it has, its share (0: none)
+		glm::vec4 EnvNextTint{ 1.0f };
+		glm::vec4 SkySun{ 0.0f }, SkySunLight{ 0.0f };              // toward it, w 1: the bodies are drawn where they stand; its light
+		glm::vec4 SkyMoon{ 0.0f }, SkyMoonLight{ 0.0f };
 	};
 
 	static_assert(sizeof(glm::vec3) == 12 && sizeof(glm::vec4) == 16 && sizeof(glm::mat4) == 64, "FrameConstants needs tightly packed glm types");
@@ -69,5 +75,7 @@ namespace GB
 	static_assert(offsetof(FrameConstants, Pushers) == 416);
 	static_assert(offsetof(FrameConstants, CascadeVP) == 672 && offsetof(FrameConstants, Cascade) == 864 && offsetof(FrameConstants, CascadeCount) == 912);
 	static_assert(offsetof(FrameConstants, FieldRect) == 928 && offsetof(FrameConstants, FieldAmount) == 944);
-	static_assert(sizeof(FrameConstants) == 960, "6 x 64 + 20 x 16 + 16 x 16 B (std140)");
+	static_assert(offsetof(FrameConstants, EnvTint) == 960 && offsetof(FrameConstants, EnvNext) == 976 && offsetof(FrameConstants, SkySun) == 1008 &&
+		offsetof(FrameConstants, SkyMoonLight) == 1056);
+	static_assert(sizeof(FrameConstants) == 1072, "6 x 64 + 27 x 16 + 16 x 16 B (std140)");
 }

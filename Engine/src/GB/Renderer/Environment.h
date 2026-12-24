@@ -17,6 +17,19 @@ namespace GB
 		float Wetness = 0.0f;
 		float SnowCover = 0.0f;
 		const EnvironmentMap* EnvMap = nullptr;
+		// A second map that comes in over the first (EnvBlend 0 .. 1), each with its Rotation, its Exposure and a tint: the background, the ambient
+		// light and the reflections go from one to the other together, on the GPU. A day needs only the two that are up.
+		const EnvironmentMap* EnvNext = nullptr;
+		float EnvBlend = 0.0f;
+		glm::vec3 EnvTint{ 1.0f }, EnvNextTint{ 1.0f };
+		// The sun and the moon as they are seen, apart from the light (Scene::Sun is one of them, or neither while they change over). Off: a glow and,
+		// with stars, a moon where the light comes from. The maps must not have a disc of their own.
+		struct SkyBodies
+		{
+			bool On = false;
+			glm::vec3 SunWay{ 0.0f, 1.0f, 0.0f }, MoonWay{ 0.0f, 1.0f, 0.0f };   // toward them (unit)
+			glm::vec3 SunLight{ 0.0f }, MoonLight{ 0.0f };                       // the glow round the sun; the moon's face
+		} Bodies;
 		float Stars = 0.0f;
 		float CloudCover = 0.0f;
 		float Time = 0.0f;

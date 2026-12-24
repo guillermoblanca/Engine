@@ -36,6 +36,8 @@ namespace GB
 		// With the shadows in cascades (Environment::ShadowFar): what stands still stays drawn from one frame to the next (ShadowCascades.h). The
 		// leaves then sway only in the near cascade's shadow.
 		bool KeepShadows = false;
+		// A sun that moves (radians, over 0): the kept shadows follow it in steps of this, one cascade a frame, instead of all at any turn.
+		float ShadowTurn = 0.0f;
 	};
 
 	struct Scene
@@ -49,6 +51,7 @@ namespace GB
 		std::vector<PointLight> PointLights;
 		std::vector<const ParticleSystem*> Particles;
 		std::vector<ParticleBatch> ParticleBatches;
+		glm::vec3 ParticleLight{ 1.0f };   // times the colour of the blended ones, which take no light (smoke, dust, mist); the additive ones glow on their own
 		const GroundInteraction* Ground = nullptr;
 		// A45: the bodies that push the pushable plants (Material::Pushable): x, z, radius (m), strength 0..1; the first
 		// FrameConstants::MaxPushers are sent (put the nearest the camera first). PushBend: metres a tip moves at full lean; PushDown: how much it sinks.

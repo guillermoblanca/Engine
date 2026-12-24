@@ -26,7 +26,7 @@ namespace GB
 		void ParticlePass(const Scene& scene, const Camera& camera, Framebuffer& sceneMSAA, Framebuffer& sceneDepth);
 
 	private:
-		void DrawBatch(const ParticleBatch& batch);
+		void DrawBatch(const ParticleBatch& batch, const glm::vec3& light);
 
 		std::unique_ptr<class Shader> m_Shader;
 		std::unique_ptr<class Texture2D> m_SpriteSoft, m_SpriteSmoke, m_SpriteSpark, m_SpriteStreak, m_SpriteChunk;

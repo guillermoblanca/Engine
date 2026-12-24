@@ -108,7 +108,7 @@ namespace GB
 		return m_Shader && m_Shader->IsValid();
 	}
 
-	void ParticleRenderer::DrawBatch(const ParticleBatch& batch)
+	void ParticleRenderer::DrawBatch(const ParticleBatch& batch, const glm::vec3& light)
 	{
 		if (!batch.Instances || batch.Instances->empty())
 			return;
@@ -126,6 +126,7 @@ namespace GB
 		sprite->Bind(0);
 
 		m_Shader->SetFloat("uStretch", batch.Stretch);
+		m_Shader->SetVec3("uLight", batch.Blend == ParticleBlend::Additive ? glm::vec3(1.0f) : light);
 		m_Shader->SetVec2("uSheet", batch.Sheet);
 		m_Shader->SetFloat("uSoft", batch.SoftDistance);
 		DrawCounter::Add(2ull * batch.Instances->size());
@@ -149,10 +150,10 @@ namespace GB
 			if (!system)
 				continue;
 			system->BuildInstances(camera.Position, m_Scratch);
-			DrawBatch(system->MakeBatch(m_Scratch));
+			DrawBatch(system->MakeBatch(m_Scratch), scene.ParticleLight);
 		}
 		for (const ParticleBatch& batch : scene.ParticleBatches)
-			DrawBatch(batch);
+			DrawBatch(batch, scene.ParticleLight);
 
 		cmd.BindPipeline(m_End);
 	}

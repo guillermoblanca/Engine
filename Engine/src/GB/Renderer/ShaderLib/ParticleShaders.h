@@ -55,6 +55,7 @@ in vec3 vWorld;
 #include "lib/scene_targets"
 layout(binding = 0) uniform sampler2D uSprite;
 layout(binding = 1) uniform sampler2D uSceneDepth;
+uniform vec3 uLight;            // on what does not glow (Scene::ParticleLight)
 uniform float uSoft;            // soft particle fade distance (world units), 0 = off
 
 #include "lib/depth"
@@ -75,7 +76,7 @@ void main()
 		float density = uFogDensity * exp(-uFogHeight * max(vWorld.y, 0.0));
 		a *= exp(-density * density * dist * dist);   // distant particles melt into the fog
 	}
-	outColor = vec4(vColor.rgb * t.rgb, a);
+	outColor = vec4(vColor.rgb * t.rgb * uLight, a);
 	outAmbient = vec4(0.0, 0.0, 0.0, a);   // no ambient of its own: blended, it hides the one behind (additive: unchanged)
 }
 )GLSL";

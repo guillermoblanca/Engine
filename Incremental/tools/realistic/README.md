@@ -9,7 +9,7 @@ python Incremental/tools/realistic/build_pack.py [--only textures,plants,props,m
 
 | Fichero | Qué hace |
 |---|---|
-| `textures.py` | Dibuja la madera de una tabla (veta a lo largo de u, sin juntas), el corte de un tronco y la pinocha; baja de Poly Haven (CC0) las fotos de madera, corteza, piedra, cal, teja, arena, tierra y hojarasca y el cielo HDR, y las lleva al color de la paleta. Para la mina: el suelo (`mineground`) y los minerales dibujados (`minerals`: `patina`, `quartz` y `gem_*`) |
+| `textures.py` | Dibuja la madera de una tabla (veta a lo largo de u, sin juntas), el corte de un tronco y la pinocha; baja de Poly Haven (CC0) las fotos de madera, corteza, piedra, cal, teja, arena, tierra y hojarasca y el cielo HDR, y las lleva al color de la paleta. Para la mina: el suelo (`mineground`) y los minerales dibujados (`minerals`: `patina`, `quartz` y `gem_*`) Los seis cielos del día están en `SKIES` (la noche es la foto del mediodía en espejo, revelada como a la luz de la luna: `moonlit`). |
 | `plants.py` | Pinos piñoneros (los grandes, con corteza de placas propia y versión ligera para lejos), olivos, cipreses, lentisco, retama, lavanda, hierba seca, hiedra y hortalizas: ramas y tarjetas de hojas propias |
 | `props.py` | Los modelos del juego (`assets/models/incremental`) con UV en metros y los muros de piedra seca; la casa de piedra (F2) sale encalada entera |
 | `house.py` | La casa: ruina de mampostería, tejado de teja curva, chimenea, porche enlosado con pérgola, mesa y tiestos, cañas del huerto, postes con cuerda y el suelo de las barcas |

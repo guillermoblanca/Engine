@@ -104,7 +104,10 @@ namespace GB::Incremental
 		SlotBot.assign(content.Hand.ChargerSpots.size(), -1);
 		StartMine();
 		DayStart.Built.assign(Sites.size(), false);
+		DayTime = content.Hand.Day.Seconds(content.Hand.Day.Start);
 	}
+
+	float Game::Hour() const { return Data->Hand.Day.Hour(DayTime); }
 
 	bool Game::HitoOffered(int hito) const
 	{
@@ -954,6 +957,7 @@ namespace GB::Incremental
 			for (PostInstance& p : Posts) { p.Queue.clear(); std::fill(p.SlotBot.begin(), p.SlotBot.end(), -1); }
 		}
 		++Day;
+		DayTime = Data->Hand.Day.Seconds(Data->Hand.Day.Wake);   // (whatever the hour, one wakes in the morning)
 		DayStart.Clock = Clock;
 		DayStart.Coins = CoinsEarned;
 		DayStart.BotCoins = BotEarned;
@@ -1981,6 +1985,7 @@ namespace GB::Incremental
 	void Game::Tick(float dt)
 	{
 		Clock += dt;
+		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());
 		AdvanceSteps();
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;

@@ -239,7 +239,16 @@ namespace GB
 			f.EnvMaxLod = static_cast<float>(env.EnvMap->GetMipCount() - 1);
 			f.EnvRotation = env.EnvMap->Rotation / 6.2831853f;
 			f.EnvExposure = env.EnvMap->Exposure;
+			f.EnvTint = glm::vec4(env.EnvTint, 0.0f);
 		}
+		const bool next = hasEnvMap && env.EnvNext && env.EnvNext->IsValid() && env.EnvBlend > 0.0f;
+		f.EnvNext = next ? glm::vec4(env.EnvNext->Rotation / 6.2831853f, env.EnvNext->Exposure, static_cast<float>(env.EnvNext->GetMipCount()) - static_cast<float>(env.EnvMap->GetMipCount()),
+			std::min(env.EnvBlend, 1.0f)) : glm::vec4(0.0f);
+		f.EnvNextTint = glm::vec4(env.EnvNextTint, 0.0f);
+		f.SkySun = glm::vec4(env.Bodies.SunWay, env.Bodies.On ? 1.0f : 0.0f);
+		f.SkySunLight = glm::vec4(env.Bodies.SunLight, 0.0f);
+		f.SkyMoon = glm::vec4(env.Bodies.MoonWay, 0.0f);
+		f.SkyMoonLight = glm::vec4(env.Bodies.MoonLight, 0.0f);
 		if (scene.Field && scene.Field->IsValid())
 		{
 			const LightFieldData& field = scene.Field->Data();
@@ -342,6 +351,8 @@ namespace GB
 		// the grass and the water read it at unit 9, and nothing else binds that unit).
 		if (env.EnvMap && env.EnvMap->IsValid())
 			cmd.BindTexture(9, env.EnvMap->GetHandle());
+		if (env.EnvNext && env.EnvNext->IsValid())
+			cmd.BindTexture(19, env.EnvNext->GetHandle());
 		if (scene.Field && scene.Field->IsValid())
 			cmd.BindTexture(17, scene.Field->GetHandle());   // (nothing else binds that one either)
 
@@ -670,6 +681,7 @@ namespace GB
 			in.StaticObjects = save.StaticObjects;
 			in.StaticStamp = save.StaticStamp;
 			in.LodTexels = save.LodTexels;
+			in.Turn = save.ShadowTurn;
 			m_CascadeDepth = ShadowCascades::Depth(in);
 			m_Cascades.Update(in, scene.Objects, m_List, seen);
 		}

@@ -42,6 +42,8 @@ namespace GB
 			size_t StaticObjects = 0;                // ScenePerformance
 			uint64_t StaticStamp = 0;
 			float LodTexels = 0.0f;
+			float Turn = 0.0f;                       // a sun that moves: how far it goes (radians) before a kept map is drawn again, one cascade a
+			                                         // frame; 0: any turn draws them all
 		};
 
 		struct Cascade
@@ -55,6 +57,7 @@ namespace GB
 		private:
 			friend class ShadowCascades;
 			glm::vec3 At{ 0.0f };                    // the centre in the light's axes
+			glm::vec3 Way{ 0.0f, -1.0f, 0.0f };      // the light's direction it was drawn with
 			Frustum Box;
 			bool Valid = false, HadMoving = false, Stale = false;
 		};

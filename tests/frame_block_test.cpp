@@ -80,6 +80,8 @@ int GBTest_frame_block(int, char**)
 		GB_MEMBER("uPushCount", PushCount), GB_MEMBER("uPushBend", PushBend), GB_MEMBER("uPushDown", PushDown), GB_MEMBER("uPushers[0]", Pushers),   // A45
 		GB_MEMBER("uCascadeVP[0]", CascadeVP), GB_MEMBER("uCascade[0]", Cascade), GB_MEMBER("uCascadeCount", CascadeCount), GB_MEMBER("uGrassLamps", GrassLamps),
 		GB_MEMBER("uFieldRect", FieldRect), GB_MEMBER("uFieldAmount", FieldAmount),
+		GB_MEMBER("uEnvTint", EnvTint), GB_MEMBER("uEnvNext", EnvNext), GB_MEMBER("uEnvNextTint", EnvNextTint), GB_MEMBER("uSkySun", SkySun),
+		GB_MEMBER("uSkySunLight", SkySunLight), GB_MEMBER("uSkyMoon", SkyMoon), GB_MEMBER("uSkyMoonLight", SkyMoonLight),
 	};
 #undef GB_MEMBER
 	int placed = 0;

@@ -413,6 +413,8 @@ gb_test(incremental_look incremental_look_test.cpp POOL GBRenderTests LINK GB::R
 gb_test(incremental_story incremental_story_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 # the arrival by sea of a new game: its course, the dock's floor, the holograms' plane, the waves' sound
 gb_test(incremental_arrival incremental_arrival_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
+# the day: its clock, the sun, the moon, the skies and the light by the hour
+gb_test(incremental_day incremental_day_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_walk_ragged incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS ragged)
 gb_test(incremental_data_real incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido ARGS real)
 gb_test(incremental_loop_real incremental_loop_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS real)

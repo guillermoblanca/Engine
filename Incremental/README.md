@@ -166,6 +166,8 @@ Opciones:
 | `--quality=low\|medium\|high` | Calidad del render |
 | `--content=DIR` | Otra carpeta de datos |
 | `--cam=x,y,z,yawGrados,pitchGrados` | Cámara fija en lugar de los ojos del jugador |
+| `--hour=0..24` | La luz se queda quieta a esa hora, sea la que sea la de la partida. Sin ella, una captura sin ventana sale a las 18 h (la foto de referencia); en `--cam` y `--views` una sexta cifra es la hora de esa vista |
+| `--day-speed=n` | Las horas pasan n veces más deprisa (para mirar el ciclo) |
 | `--at=x,y,yawGrados` | El jugador empieza ahí (coordenadas y grados del plano, como el `spawn` de `island.json`) |
 | `--state=felling\|sawing\|stone\|bench\|panel\|tree\|treebuy\|botstab\|bots\|charging\|posts\|sleep\|slots\|chute\|mill\|hito1\|hito1work\|forest\|flume\|house\|house1\|house2\|house3\|house_spots\|house_furn\|house_buy\|house_shed\|house_tab\|t2\|garden\|garden_harvest\|garden_buff\|kitchen` | Empieza en un estado del bucle, para las capturas: `house`, la casa en ruinas (F0) con las monedas de F1; `house1`, el aviso de compra de F1; `house2`, la casa con F1 y F2; `house3`, la casa F3 como obra (todo hasta la sierra de agua hecho, con sus monedas y 120 piedras); `t2`, el tobogán de tablones con tablones bajando; pinos en todos sus estados; los bancos hechos; `tree`, el árbol de mejoras al poco de empezar; `treebuy`, más adelante, con el hito 1 abierto y mucho comprado; `botstab`, la pestaña de la automatización; `bots`, los cuatro oficios trabajando con sus colores; `charging`, el cargador lleno con cola; `posts`, el cargador del pinar comprado con porteadores y leñadores cargando; `sleep`, el resumen del día tras la cama con lo que vendiste tú, lo que se vendió solo y la noche cobrada; `house_spots`, el interior con la F1 y los huecos vacíos; `house_furn`, el dormitorio completo; `house_buy`, el hueco del arcón mirado con su precio y lo que da; `house_shed`, el taller de la F3 con sus muebles; `house_tab`, la pestaña Casa del panel (en los `house_*`, un `--cam` dado manda sobre su cámara y el log da la cota del suelo de la casa); `garden`, los cuatro bancales (uno brotado, una mata de patata, uno de habas listo y mirado con su etiqueta, uno sin tomar; con `--cam` se ven todos); `garden_harvest`, el bancal recién cosechado con los tomates en la carga; `garden_buff`, un tomate comido y un plato de patata y haba (los bonos del HUD con su cuenta atrás); `kitchen`, la cocina con la mesa y las tinajas y el fogón mirado con un tomate y una haba en la carga; el tobogán con troncos; `mill`, la serrería entera con autómatas trabajando |
 | `--state=mine\|mine_chamber\|mine_deck\|mine_ride\|mine_auto\|mine_panel\|mine_gate` | La mina: la galería, la cámara, la pasarela, montado en la vagoneta, con los mineros y el tren solos, la pestaña «Mina» y la boca desde la isla. Dentro, `--cam=1000+x,altura,-y,giro,cabeceo` (x, y de `mine.json`) |
@@ -273,7 +275,7 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   peldaños del paso (`inc_pass_step`) tienen aquí su pieza, con las medidas del juego. Los árboles que no se talan son de otra especie (encina) o están secos: un pino en pie del bosque siempre da troncos.
 - **Pueblo en ruinas** (piezas en `tools/realistic/pueblo.py`, solo en este aspecto): plaza con la fuente seca, casas sin techo, resto de la fragua, el mural en la pared
   grande, autómatas viejos que no se pueden arrancar, cuervos y, en el acantilado, el faro apagado (`move` lo trae desde el islote; `gone` con `element` quita las casas y el olivo del
-  juego). `air` da a un recuadro del plano su propia luz (cielo, sol, bruma, mar, exposición y jirones de niebla) y la mezcla en `edge` metros: el resto de la isla no cambia. `crows` posa los
+  juego). `air` da a un recuadro del plano su propio aire (menos sol, bruma, color y jirones de niebla, sobre la luz de la hora) y la mezcla en `edge` metros: el resto de la isla no cambia. `crows` posa los
   cuervos (levantan el vuelo a 6,5 m). `gates` cambia qué hito abre unas zonas: aquí la bajada al pueblo se abre con el hito 1, sin coste ni recompensa.
 - **Historia oculta** (`story` nombra `story.json`; código en `src/Story.*`): `props` son cosas del sitio (sin `model`, un punto al que se mira; con `from`, aparece tras ese momento; con `turned`, gira
   entonces) y `beats` los momentos: `look` (mirar algo a menos de `reach` m), `enter` (entrar en un recuadro), `section` (tramo de la mina restaurado) o `when` (`firstBot`, `chargers`, `end`), con
@@ -301,6 +303,26 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 - **Nada flota**: `seat` dice cuánto suelo pide cada modelo y cuánto puede hundirse (una copia que pediría más no se pone); `stack` baja un muro por
   hiladas hasta el suelo; `tilt` en una regla tumba la pieza sobre la pendiente (piedras del fondo, rocas de los acantilados), y la lista `tilt` del aspecto,
   elementos de la isla (la barca). `incremental_look` falla si algo cuelga más de 20 cm.
+
+### El día y la noche (`Incremental/src/Day.*`)
+
+Un día dura 24 minutos de juego: mañana 6, mediodía 5, tarde 6, anochecer 2 y noche 5 (`day` de `hands.json`: `clock` en segundos y hora, la hora
+de una partida nueva, `start`, y a la que se despierta quien duerme, `wake`). La hora está en la partida guardada; una partida de antes empieza a la
+de una nueva. De momento solo cambia la luz: no frena nada, y se duerme cuando se quiera.
+
+La luz sale de `day` en `look_real.json`: el arco del sol y el de la luna, seis cielos fotografiados que se funden uno en otro (`skies`: entra entre `in` y
+`full`) y los momentos (`keys`: luz del cielo, tinte, sol, luna, estrellas, bruma, mar y color). Reglas que comprueba `incremental_day`:
+
+- A las 18 h es, cifra por cifra, el aspecto de la foto de referencia (`sun`, `sky`, `fog`... del mismo fichero).
+- Cada foto gira para que su claridad (`glow`) quede bajo el sol de verdad, o bajo la luna: no hay dos soles, y las nubes avanzan. El disco del sol, la luna y las
+  estrellas los dibuja el sombreador (`Environment::Bodies`, `EnvNext`, `lib/sky`); las estrellas salen solo donde la foto no tiene nubes.
+- El sol y la luna se relevan cuando ninguno de los dos alumbra, y nunca hay más que uno dando sombra. Las sombras guardadas siguen al sol en pasos
+  de 0,0015 rad (`ScenePerformance::ShadowTurn`), una cascada por fotograma y las lejanas en pasos más largos.
+- El humo, el polvo y la niebla no reciben luz: `Scene::ParticleLight` los oscurece con la hora.
+- `level` es la luz media del cielo sea cual sea la foto; `eyeMost`, lo que se abre el ojo. La noche es azul y se juega sin farol.
+
+El pueblo en ruinas (`air`) tiene la misma hora que lo demás: su bruma y su color van encima, como factores. La mina no tiene hora. Falta: que la luz
+rebotada (`bounce`) siga al sol (hoy es la de la tarde, más o menos fuerte según la hora) y que faroles, ventanas y animales sepan qué hora es.
 
 ## Rendimiento
 

@@ -495,6 +495,8 @@ namespace GB::Incremental
 					h.NightCap = sj->value("capSeconds", h.NightCap);
 					h.SleepRecharge = sj->value("recharge", h.SleepRecharge);
 				}
+				if (const auto dj = j.find("day"); dj != j.end() && dj->is_object())
+					if (const std::string e = ReadDayClock(*dj, h.Day); !e.empty()) return "hands.json: day: " + e;
 				if (const auto hj = j.find("house"); hj != j.end() && hj->is_object())
 				{
 					const auto effects = [](const Json& o, std::map<std::string, float>& out)

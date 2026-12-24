@@ -595,6 +595,7 @@ namespace GB::Incremental
 		void WriteDay(const Game& g, const SaveFile&, json& b)
 		{
 			b["day"] = g.Day;
+			b["time"] = g.DayTime;
 			std::vector<std::string> built;
 			for (size_t i = 0; i < g.Sites.size() && i < g.DayStart.Built.size(); ++i) if (g.DayStart.Built[i]) built.push_back(g.Sites[i].Target->Id);
 			b["start"] = { { "clock", g.DayStart.Clock }, { "coins", g.DayStart.Coins }, { "botCoins", g.DayStart.BotCoins }, { "soldByYou", g.DayStart.SoldByYou },
@@ -604,6 +605,7 @@ namespace GB::Incremental
 		void ReadDay(Game& g, SaveFile&, const json& b, Ctx& c)
 		{
 			Get(b, "day", g.Day, c);
+			if (Get(b, "time", g.DayTime, c)) g.DayTime = std::isfinite(g.DayTime) ? std::clamp(g.DayTime, 0.0f, g.Data->Hand.Day.Length()) : 0.0f;
 			const auto it = b.find("start");
 			if (it == b.end() || !it->is_object()) return;
 			const json& s = *it;

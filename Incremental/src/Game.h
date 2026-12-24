@@ -592,6 +592,8 @@ namespace GB::Incremental
 		double LyingIntegral = 0.0;   // logs lying x seconds (the average on the ground)
 		std::map<std::string, int> AutoLevel;     // the auto recipes' levels bought
 		int Day = 1;
+		float DayTime = 0.0f;         // seconds of play into the day (hands.json day): the light's hour; it holds nothing back
+		float Hour() const;           // 0 .. 24
 		struct DayMark { float Clock = 0.0f; long long Coins = 0, BotCoins = 0, SoldByYou = 0, SoldAlone = 0; int Felled = 0, BotFelled = 0, Stones = 0; std::vector<bool> Built; } DayStart;
 		// the house (state to save, propuesta-casa-y-dormir.md 4): the furniture bought (the free pieces come with their rooms, not listed);
 		// the night's pot: the coins earned since the last sleep within its cap seconds (paid x the share when sleeping)

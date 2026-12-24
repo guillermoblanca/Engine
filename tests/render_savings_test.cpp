@@ -449,6 +449,44 @@ namespace
 		}
 		std::fprintf(stderr, "cascades: a worker that stops and goes: %d drawn again in its first 1000 frames, %d in the next 3000\n", early, later);
 		Check(early < 40 && later == 0, "cascades: one that stops and goes is left out of the maps");
+
+		// a sun that goes round: no map is drawn again for less than its step, one a frame, and none is left far behind; each is whole for its own light
+		in.Turn = 0.0015f;
+		const float rate = 0.00018f;   // (radians a frame: a day of 24 minutes at 60 frames a second, with room to spare)
+		int turns = 0, most = 0;
+		float behind = 0.0f, gone = 0.0f;
+		bool whole = true;
+		for (int frame = 0; frame < 2000; ++frame)
+		{
+			const glm::vec3 was = in.LightDirection;
+			in.LightDirection = glm::vec3(glm::rotate(glm::mat4(1.0f), rate, glm::vec3(0.2f, 0.0f, 0.98f)) * glm::vec4(in.LightDirection, 0.0f));
+			gone += glm::length(in.LightDirection - was);
+			list.Build(objects, 0.0f, in.StaticObjects, in.StaticStamp);
+			GB::CullView view;
+			view.LightDirection = in.LightDirection;
+			list.Cull(view);
+			cascades.Update(in, objects, list, view);
+			int now = 0;
+			for (const GB::ShadowCascades::Cascade& cascade : cascades.Cascades())
+			{
+				now += cascade.Redraw ? 1 : 0;
+				const glm::vec3 way = glm::normalize(glm::cross(glm::vec3(cascade.ViewProj[0][0], cascade.ViewProj[1][0], cascade.ViewProj[2][0]), glm::vec3(cascade.ViewProj[0][1], cascade.ViewProj[1][1], cascade.ViewProj[2][1])));
+				behind = std::max(behind, std::acos(std::min(std::fabs(glm::dot(way, glm::normalize(in.LightDirection))), 1.0f)));
+				if (!cascade.Redraw) continue;
+				std::set<uint32_t> drawnNow;
+				for (const GB::ShadowDraw& d : cascade.Still) drawnNow.insert(d.Item);
+				for (const GB::ShadowDraw& d : cascade.Moving) drawnNow.insert(d.Item);
+				const GB::Frustum box = GB::MakeFrustum(cascade.ViewProj);
+				for (uint32_t i = 0; i < list.Items().size(); ++i) whole = whole && (!GB::InFrustum(box, list.Items()[i].Center, list.Items()[i].Radius) || drawnNow.count(i) > 0);
+			}
+			if (frame > 0) { turns += now; most = std::max(most, now); }
+		}
+		std::fprintf(stderr, "cascades: a sun that goes round: %d drawn again in 2000 frames, %d at once, %.4f rad behind at most\n", turns, most, behind);
+		Check(most <= 1, "cascades: a turning sun draws one again a frame");
+		const int steps = static_cast<int>(gone / in.Turn * (1.0f + 1.0f / 3.0f + 1.0f / 4.0f));   // (the far ones in steps three and four times as long)
+		Check(turns > steps * 3 / 4 && turns <= steps + 6, "cascades: and only at each step of it");
+		Check(behind < 4.0f * in.Turn + 0.001f, "cascades: none is left behind the sun");
+		Check(whole, "cascades: drawn again whole for the new light");
 	}
 }
 

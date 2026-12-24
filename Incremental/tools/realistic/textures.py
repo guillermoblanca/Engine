@@ -18,8 +18,9 @@ SURFACES = {
 GROUND = {"sand": ("sand_03", (222, 194, 150)), "rock": ("marble_cliff_03", (186, 158, 118)), "path": ("dirt_floor", (186, 154, 114)),
     "gravel": ("river_small_rocks", (142, 124, 94)), "dry": ("forest_leaves_02", (150, 128, 82)), "grass": ("forest_leaves_02", (122, 116, 66))}
 RELIEF = {"sand": 0.45, "path": 0.8}   # (a low sun makes a rough field of a beach's grain)
-SKY = "rocky_ridge_puresky"
-DUSK = "belfast_sunset_puresky"   # over the ruined village
+# the skies of a day (look_real.json `day`): our name -> (Poly Haven asset, how the photograph is taken for another hour)
+SKIES = {"sky": ("rocky_ridge_puresky", None), "dusk": ("belfast_sunset_puresky", None), "sky_dawn": ("qwantani_dusk_2_puresky", None),
+    "sky_morning": ("kloppenheim_06_puresky", None), "sky_noon": ("kloofendal_48d_partly_cloudy_puresky", None), "sky_night": ("kloofendal_48d_partly_cloudy_puresky", "moonlit")}
 SCANS = ["namaqualand_boulder_03", "namaqualand_boulder_05", "namaqualand_boulder_06", "rock_face_02", "namaqualand_cliff_02", "coast_rocks_05"]
 
 
@@ -33,7 +34,18 @@ def get(url):
 GLOW = 1.6   # how far over 1 the sky by the sun goes
 
 
-def sea_below(hdr):
+def moonlit(rgb):
+    """The midday's tall clouds as the moon lights them, seen the other way round: the blue between them deep and dark, where the game draws the
+    stars (NightStars, lib/sky: under 0.16), and the clouds silver."""
+    rgb = rgb[:, ::-1]
+    light = np.array([0.21, 0.72, 0.07], np.float32) @ rgb
+    blue = (rgb[2] - rgb[0]) / np.maximum(rgb.max(0), 1e-5)
+    cloud = 1 - np.clip((blue - 0.22) / 0.30, 0, 1)
+    cloud = cloud * cloud * (3 - 2 * cloud)
+    return np.array([[0.038], [0.082], [0.185]]) * (0.5 + 0.8 * light) * (1 - cloud) + np.array([[0.50], [0.63], [0.88]]) * (0.05 + 0.62 * light ** 1.5 / (1 + 0.4 * light ** 1.5)) * cloud
+
+
+def sea_below(hdr, tone=None, bright=True):
     """The sky map (Radiance, run-length rows) with the half under the horizon, streaks in this one, as even haze that darkens to deep sea."""
     start = hdr.index(b"\n", hdr.index(b"\n\n") + 2) + 1
     size = hdr[:start].split(b"\n")[-2].split()
@@ -58,7 +70,12 @@ def sea_below(hdr):
                 if n > 128: row[c, x:x + n - 128], x, a = hdr[a + 1], x + n - 128, a + 2
                 else: row[c, x:x + n], x, a = np.frombuffer(hdr[a + 1:a + 1 + n], np.uint8), x + n, a + 1 + n
         return row[:3] * np.exp2(row[3].astype(np.float32) - 136)
-    line = decoded(rows[int(h * 0.494)][0] + 4)
+    toned = tone or (lambda rgb: rgb)
+    line = toned(decoded(rows[int(h * 0.494)][0] + 4))
+    # what is under the horizon, as bright as the sky over it asks (`bright`: as it was written, for a full afternoon), and cold in the moonlight
+    ground = 1 if bright else np.mean([np.minimum(toned(decoded(rows[y][0] + 4)), 8).mean() for y in range(h // 8, h // 2, 24)]) / 0.75
+    deep = np.array([[0.05], [0.085], [0.13]]) * min(ground, 1)
+    lit = np.array([[0.40], [0.235], [0.11]] if tone is None else [[0.16], [0.21], [0.29]]) * ground
     k = np.exp(-0.5 * ((np.arange(w) - w / 2) / (w * 0.04)) ** 2)
     line = np.real(np.fft.ifft(np.fft.fft(line, axis=1) * np.fft.fft(np.fft.ifftshift(k / k.sum())), axis=1)).clip(1e-4)
     out = [hdr[:start]]
@@ -72,12 +89,13 @@ def sea_below(hdr):
     for first, _ in rows[:h // 2]:
         rgb = decoded(first + 4)
         top = np.maximum(rgb.max(0), 1e-5)
-        put((rgb * np.where(top > 1, (1 + (top - 1) / (1 + (top - 1) / GLOW)) / top, 1)).clip(1e-5))
+        rgb = (rgb * np.where(top > 1, (1 + (top - 1) / (1 + (top - 1) / GLOW)) / top, 1))
+        put(toned(rgb).clip(1e-5))
     for y in range(h // 2, h):
         t = min((y - h // 2 + 1) / 2, 1.0)   # (at once: the sea the game draws ends a hair under the horizon, and a pale sky would show as a line there)
         # (and farther down, the light the sunlit ground gives back: nobody sees it, but the trunks and the undersides take their shade from it)
         g = min(max((y - h * 0.525) / (h * 0.12), 0), 1)
-        below = np.array([[0.05], [0.085], [0.13]]) * (1 - g) + np.array([[0.40], [0.235], [0.11]]) * g
+        below = deep * (1 - g) + lit * g
         put(line * (1 - t) + below * t)
     return b"".join(out)
 
@@ -307,6 +325,12 @@ def mine_ground(cache, out, side=2048):
         Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(out / f"mineground_{name}.jpg", quality=q)
 
 
+def sky(cache, out, name):
+    asset, tone = SKIES[name]
+    raw = cached(cache, files(asset)["hdri"]["2k"]["hdr"]["url"]).read_bytes()
+    (out / f"{name}.hdr").write_bytes(sea_below(raw, globals()[tone] if tone else None, name in ("sky", "dusk")))
+
+
 def download(cache, out):
     mine_ground(cache, out)
     board(out)
@@ -314,10 +338,9 @@ def download(cache, out):
     needles(out)
     with ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(surface, cache, out, n, *v) for n, v in SURFACES.items()] + [pool.submit(ground, cache, out, n, *v) for n, v in GROUND.items()]
-        sky = pool.submit(lambda: (out / "sky.hdr").write_bytes(sea_below(cached(cache, files(SKY)["hdri"]["2k"]["hdr"]["url"]).read_bytes())))
-        dusk = pool.submit(lambda: (out / "dusk.hdr").write_bytes(sea_below(cached(cache, files(DUSK)["hdri"]["2k"]["hdr"]["url"]).read_bytes())))
+        skies = [pool.submit(sky, cache, out, n) for n in SKIES]
         scans = {a: pool.submit(scan, cache, a) for a in SCANS}
-        for j in jobs + [sky, dusk]: j.result()
+        for j in jobs + skies: j.result()
         return {a: j.result() for a, j in scans.items()}
 
 

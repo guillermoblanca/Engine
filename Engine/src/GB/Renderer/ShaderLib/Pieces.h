@@ -44,6 +44,11 @@ layout(location = 1) out vec4 outAmbient;   // the ambient (indirect) part of ou
 	int uGrassLamps;                          // 1: the point lights light the grass
 	vec4 uFieldRect;                          // the light field (LightField.h): corner x, z, 1 / size; z 0: none
 	vec4 uFieldAmount;                        // rgb what its bounced light is worth, a how much it hides the sky
+	vec4 uEnvTint;                            // the environment map's colour
+	vec4 uEnvNext;                            // the one that comes in over it: rotation, exposure, levels more than the first, share (0: none)
+	vec4 uEnvNextTint;
+	vec4 uSkySun;  vec4 uSkySunLight;         // the sun as it is seen: toward it (w 1: draw the bodies where they stand), its light
+	vec4 uSkyMoon; vec4 uSkyMoonLight;
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -125,16 +130,29 @@ bool HasFlag(uint bit) { return (MATERIAL.Flags.w & bit) != 0u; }
 #include "lib/frame"
 
 layout(binding = 9) uniform sampler2D uEnvMap;
+layout(binding = 19) uniform sampler2D uEnvMapNext;
 
 vec2 EnvUV(vec3 d)
 {
 	return vec2(atan(d.z, d.x) / 6.2831853 + 0.5 + uEnvRotation, acos(clamp(d.y, -1.0, 1.0)) / 3.1415927);
 }
+// The environment along d at a level of its blur, no brighter than `most` before its exposure: the map, or the two of a sky that changes.
+vec3 EnvAt(vec3 d, float lod, float most)
+{
+	vec2 uv = EnvUV(d);
+	vec3 c = min(textureLod(uEnvMap, uv, lod).rgb, vec3(most)) * uEnvExposure * uEnvTint.rgb;
+	if (uEnvNext.w > 0.0)
+	{
+		uv.x += uEnvNext.x - uEnvRotation;
+		c = mix(c, min(textureLod(uEnvMapNext, uv, max(lod + (lod > 0.0 ? uEnvNext.z : 0.0), 0.0)).rgb, vec3(most)) * uEnvNext.y * uEnvNextTint.rgb, uEnvNext.w);
+	}
+	return c;
+}
 
 vec3 SkyColor(vec3 d)
 {
 	if (uHasEnvMap != 0)
-		return textureLod(uEnvMap, EnvUV(d), 0.0).rgb * uEnvExposure;
+		return EnvAt(d, 0.0, 65000.0);
 	float t = clamp(d.y, -1.0, 1.0);
 	vec3 up = mix(uSkyHorizon, uSkyTop, pow(max(t, 0.0), 0.45));
 	vec3 down = mix(uSkyHorizon, uSkyGround, pow(max(-t, 0.0), 0.35));
@@ -145,7 +163,7 @@ vec3 SkyColor(vec3 d)
 vec3 SkyPrefiltered(vec3 d, float roughness)
 {
 	if (uHasEnvMap != 0)
-		return min(textureLod(uEnvMap, EnvUV(d), roughness * (0.35 + 0.65 * roughness) * uEnvMaxLod * 0.8).rgb, vec3(64.0)) * uEnvExposure;
+		return EnvAt(d, roughness * (0.35 + 0.65 * roughness) * uEnvMaxLod * 0.8, 64.0);
 	vec3 avg = (uSkyTop + uSkyHorizon * 2.0 + uSkyGround) * 0.25;
 	return mix(SkyColor(d), avg, roughness * roughness);
 }
@@ -153,7 +171,7 @@ vec3 SkyPrefiltered(vec3 d, float roughness)
 vec3 SkyIrradiance(vec3 n)
 {
 	if (uHasEnvMap != 0)
-		return min(textureLod(uEnvMap, EnvUV(n), max(uEnvMaxLod - 3.0, 0.0)).rgb, vec3(8.0)) * uEnvExposure;
+		return EnvAt(n, max(uEnvMaxLod - 3.0, 0.0), 8.0);
 	float h = smoothstep(-0.6, 0.6, n.y);
 	vec3 skyHemisphere = mix(uSkyHorizon, uSkyTop, smoothstep(0.0, 1.0, n.y) * 0.8);
 	return mix(uSkyGround, skyHemisphere, h);

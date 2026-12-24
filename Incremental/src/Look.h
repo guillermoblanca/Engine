@@ -1,5 +1,6 @@
 #pragma once
 #include "Colliders.h"
+#include "Day.h"
 #include "IncrementalData.h"
 #include "GB/World/Birds.h"
 #include "GB/World/FishSchools.h"
@@ -56,7 +57,7 @@ namespace GB::Incremental
 		Motion Move;                         // moves by itself ("motion", as an element's part: a buoy bobs, a lantern swings), by hand only
 	};
 
-	struct LookLight   // a lantern (day and night: the game's sun does not move)
+	struct LookLight   // a lantern (lit at every hour)
 	{
 		glm::vec2 At{ 0.0f };                // world x, z
 		float Height = 0.0f;                 // world y (from the sea's level); with OnGround, over the ground there ("lift")
@@ -66,17 +67,15 @@ namespace GB::Incremental
 		glm::vec3 Color{ 1.0f, 0.55f, 0.2f };
 	};
 
-	// A place with a light of its own (the ruined village, at the blue hour): all of it inside the box, none of it Edge metres outside, and in
-	// between a mix of the two. It is the player's eye that is in it: the rest of the island keeps the look's light.
-	struct LookAir
+	// A place with an air of its own (the ruined village: haze, less sun, paler), at whatever hour it is: all of it inside the box, none of it Edge
+	// metres outside, and in between a mix. It is the player's eye that is in it.
+	struct LookAir   // (over the hour's own light: DayLook)
 	{
 		glm::vec4 Box{ 0.0f };               // plan: min x, min y, max x, max y
 		float Edge = 12.0f;
-		std::string SkyMap;                  // an HDR sky, turned by SkyTurn (the share of a turn) and coloured by SkyTint
-		float SkyTurn = 0.0f;
-		glm::vec3 SkyTint{ 1.0f };
-		float SkyExposure = 1.0f, SunIntensity = 1.0f, Ambient = 1.0f, FogDensity = 0.0f, EyeMost = 1.0f, Shafts = 0.0f, Saturation = 1.0f;
-		glm::vec3 SunColor{ 1.0f }, FogColor{ 0.5f }, SeaShallow{ 0.1f }, SeaDeep{ 0.02f };
+		float Sun = 1.0f, Sky = 1.0f, Shafts = 1.0f, Saturation = 1.0f;   // times the hour's
+		glm::vec3 Tint{ 1.0f }, FogTint{ 1.0f };                          // of the sky and of the haze
+		float FogDensity = 0.0f;             // more of it
 		float Mist = 0.0f;                   // wisps of mist lying on its ground (alive at once)
 		glm::vec3 MistColor{ 0.4f };
 		bool Has() const { return Box.z > Box.x; }
@@ -127,6 +126,7 @@ namespace GB::Incremental
 		LookLife Life;
 		std::string Story;                   // the hidden story's file of the content folder (Story.h; "" none)
 		LookAir Air;
+		DayLook Day;                         // the light by the hour (none: the look's own stays, as it is written)
 		std::vector<LookCrow> Crows;
 		LookLamp Lamp;
 		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is

@@ -1,4 +1,5 @@
 #pragma once
+#include "Day.h"
 #include "Elements.h"
 #include "MineData.h"
 #include <array>
@@ -329,6 +330,7 @@ namespace GB::Incremental
 		float SleepFade = 2.0f;
 		float NightShare = 0.10f, NightSharePerComfort = 0.005f, NightCap = 600.0f;
 		bool SleepRecharge = false;
+		DayClock Day;   // the hours of the day in seconds of play; sleeping goes on to its Wake
 		// the house that fills up (propuesta-casa-y-dormir.md 4.1, option B): rooms opened by the house's phases, with fixed spots for furniture
 		// bought with coins (Cost 0: free with its room); each piece's Effects are permanent stats, its Comfort adds to the night's share, and a
 		// room with every piece gives its Complete effects. At: the placement whose spot it takes ("" its own element's: layout.json);

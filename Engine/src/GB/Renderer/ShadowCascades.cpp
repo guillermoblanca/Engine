@@ -28,7 +28,8 @@ namespace GB
 	{
 		++m_Frame;
 		const std::vector<RenderItem>& items = list.Items();
-		const bool same = in.Scene == m_Last.Scene && in.LightDirection == m_Last.LightDirection && in.Radius == m_Last.Radius && in.MapSize == m_Last.MapSize &&
+		const bool turned = in.Turn > 0.0f ? glm::dot(in.LightDirection, m_Last.LightDirection) < 0.9995f : in.LightDirection != m_Last.LightDirection;   // (2 degrees at once: another light)
+		const bool same = in.Scene == m_Last.Scene && !turned && in.Radius == m_Last.Radius && in.MapSize == m_Last.MapSize &&
 			in.Keep == m_Last.Keep && in.StaticObjects == m_Last.StaticObjects && in.StaticStamp == m_Last.StaticStamp && in.LodTexels == m_Last.LodTexels;
 		m_Last = in;
 		if (!same)
@@ -74,9 +75,7 @@ namespace GB
 		const auto rest = [&](const Record& r) { const auto at = m_Restless.find(r.Of); return at == m_Restless.end() ? SettleFrames : at->second; };
 
 		// The light's axes: turning only, so a texel is the same place in the world wherever the centre is.
-		const glm::vec3 up = std::abs(in.LightDirection.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0);
-		const glm::mat4 axes = glm::lookAt(glm::vec3(0.0f), in.LightDirection, up);
-		const glm::vec3 centre = glm::vec3(axes * glm::vec4(in.Centre, 1.0f));
+		const auto axesOf = [](const glm::vec3& way) { return glm::lookAt(glm::vec3(0.0f), way, std::abs(way.y) > 0.99f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0)); };
 		const float depth = Depth(in);
 
 		bool drawn = false;   // one kept map a frame, unless it has to be: the cost of a walk is spread
@@ -84,12 +83,19 @@ namespace GB
 		{
 			Cascade& cascade = m_Cascades[c];
 			const float radius = in.Radius[c];
+			const float behind = in.Turn > 0.0f ? glm::length(in.LightDirection - cascade.Way) / (in.Turn * std::clamp(radius / in.Radius[0], 1.0f, 4.0f)) : 0.0f;
+			// (the sine of so small an angle; the far ones, seen from farther and with larger texels, go in longer steps)
+			glm::mat4 axes = axesOf(cascade.Way);
+			glm::vec3 centre = glm::vec3(axes * glm::vec4(in.Centre, 1.0f));
 			const glm::vec3 gone = glm::abs(centre - cascade.At);
 			const float away = std::max({ gone.x, gone.y, 0.25f * gone.z }) / radius;   // (the depth has room to spare)
-			cascade.Redraw = !cascade.Valid || away > 2.0f * Slack || ((cascade.Stale || away > Slack) && !drawn);
+			cascade.Redraw = !cascade.Valid || away > 2.0f * Slack || behind > 6.0f || ((cascade.Stale || away > Slack || behind > 1.0f) && !drawn);
 			if (cascade.Redraw)
 			{
 				drawn = true;
+				cascade.Way = in.LightDirection;
+				axes = axesOf(cascade.Way);
+				centre = glm::vec3(axes * glm::vec4(in.Centre, 1.0f));
 				cascade.Valid = true;
 				cascade.Stale = false;
 				cascade.Texel = 2.0f * radius / static_cast<float>(std::max(in.MapSize, 1u));

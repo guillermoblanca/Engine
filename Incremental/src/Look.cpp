@@ -263,26 +263,21 @@ namespace GB::Incremental
 			next.FieldBounce = bounce.value("light", 0.0f);
 			if (next.FieldSky < 0.0f || next.FieldSky > 1.0f || next.FieldBounce < 0.0f) return file + ": bounce: sky from 0 to 1, light not under 0";
 			next.Story = j.value("story", "");
+			if (const auto it = j.find("day"); it != j.end())
+				if (const std::string e = ReadDay(*it, next.Day); !e.empty()) return file + ": day: " + e;
 			if (const auto it = j.find("air"); it != j.end())
 			{
 				LookAir& a = next.Air;
 				const Json &v = *it, &b = v.at("box");
 				a.Box = { b.at(0).get<float>(), b.at(1).get<float>(), b.at(2).get<float>(), b.at(3).get<float>() };
 				a.Edge = v.value("edge", a.Edge);
-				a.SkyMap = v.at("map").get<std::string>();
-				a.SkyExposure = v.value("exposure", a.SkyExposure);
-				a.SkyTurn = v.value("turn", 0.0f);
-				a.SkyTint = Vec3(v, "tint", a.SkyTint);
-				a.SunColor = Vec3(v, "sunColor", a.SunColor);
-				a.SunIntensity = v.value("sun", a.SunIntensity);
-				a.Ambient = v.value("ambient", a.Ambient);
-				a.FogColor = Vec3(v, "fogColor", a.FogColor);
+				a.Sun = v.value("sun", a.Sun);
+				a.Sky = v.value("sky", a.Sky);
+				a.Tint = Vec3(v, "tint", a.Tint);
 				a.FogDensity = v.value("fog", a.FogDensity);
-				a.EyeMost = v.value("eyeMost", a.EyeMost);
+				a.FogTint = Vec3(v, "fogTint", a.FogTint);
 				a.Shafts = v.value("shafts", a.Shafts);
 				a.Saturation = v.value("saturation", a.Saturation);
-				a.SeaShallow = Vec3(v, "seaShallow", a.SeaShallow);
-				a.SeaDeep = Vec3(v, "seaDeep", a.SeaDeep);
 				a.Mist = v.value("mist", a.Mist);
 				a.MistColor = Vec3(v, "mistColor", a.MistColor);
 				if (!(a.Box.z > a.Box.x && a.Box.w > a.Box.y && a.Edge > 0.0f)) return file + ": the air's box and edge are over 0";

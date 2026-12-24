@@ -59,7 +59,7 @@ namespace
 		GB_SAME(AutoTimer); GB_SAME(AutoWorked); GB_SAME(ToolId); GB_SAME(PerkLevel); GB_SAME(HitosOpened); GB_SAME(Floating); GB_SAME(FlumeArrived);
 		GB_SAME(TotalStrikes); GB_SAME(CoinsEarned); GB_SAME(Streak); GB_SAME(Rolling); GB_SAME(ChuteArrived); GB_SAME(SlideSold); GB_SAME(SlideFed);
 		GB_SAME(SlideCoins); GB_SAME(ChainFelled); GB_SAME(BotFelled); GB_SAME(BotCarried); GB_SAME(Clock);
-		GB_SAME(DayStart.Clock); GB_SAME(DayStart.Coins); GB_SAME(DayStart.BotCoins); GB_SAME(DayStart.Felled); GB_SAME(DayStart.BotFelled);
+		GB_SAME(DayTime); GB_SAME(DayStart.Clock); GB_SAME(DayStart.Coins); GB_SAME(DayStart.BotCoins); GB_SAME(DayStart.Felled); GB_SAME(DayStart.BotFelled);
 		GB_SAME(DayStart.Stones); GB_SAME(DayStart.Built); GB_SAME(DayStart.SoldByYou); GB_SAME(DayStart.SoldAlone);
 		GB_SAME(Furniture); GB_SAME(Told); GB_SAME(NightBase); GB_SAME(SoldByYou); GB_SAME(SoldAlone);
 		GB_SAME(Harvested); GB_SAME(Eaten); GB_SAME(Cooked); GB_SAME(Beds.size()); GB_SAME(Buffs.size());

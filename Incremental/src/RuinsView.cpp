@@ -1,6 +1,5 @@
 #include "RuinsView.h"
 #include "LifeView.h"
-#include "GB/Log.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -8,28 +7,7 @@
 
 namespace GB::Incremental
 {
-	namespace
-	{
-		struct SkyPixels
-		{
-			uint32_t Width = 0, Height = 0;
-			std::vector<float> Rgb;
-			glm::vec3 At(float u, float v) const
-			{
-				const float x = (u - std::floor(u)) * static_cast<float>(Width) - 0.5f, y = std::clamp(v * static_cast<float>(Height) - 0.5f, 0.0f, static_cast<float>(Height - 1));
-				const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(y), y1 = std::min(y0 + 1, static_cast<int>(Height) - 1);
-				const float fx = x - static_cast<float>(x0), fy = y - static_cast<float>(y0);
-				const auto texel = [&](int px, int py)
-				{
-					const size_t i = (static_cast<size_t>(py) * Width + static_cast<size_t>((px + static_cast<int>(Width)) % static_cast<int>(Width))) * 3;
-					return glm::vec3(Rgb[i], Rgb[i + 1], Rgb[i + 2]);
-				};
-				return glm::mix(glm::mix(texel(x0, y0), texel(x0 + 1, y0), fx), glm::mix(texel(x0, y1), texel(x0 + 1, y1), fx), fy);
-			}
-		};
-	}
-
-	void RuinsView::Init(const Look& look, const std::string& assets, GB::EnvironmentMap* sky, GB::Scene& scene, const std::vector<GB::WaterSurface*>& seas, const std::function<float(float, float)>& ground)
+	void RuinsView::Init(const Look& look, const std::function<float(float, float)>& ground)
 	{
 		for (const LookCrow& c : look.Crows)
 		{
@@ -38,53 +16,6 @@ namespace GB::Incremental
 		}
 		if (!look.Air.Has()) return;
 		m_Air = look.Air;
-		m_Env = scene.Env;
-		m_Sun = scene.Sun;
-		m_Shafts = scene.Post.SunShafts;
-		m_Saturation = scene.Post.Saturation;
-		m_EyeMost = scene.Post.MaxExposure;
-		for (GB::WaterSurface* s : seas) if (s) m_Seas.push_back({ s, s->Params.ShallowColor, s->Params.DeepColor });
-
-		// the skies in between, turned as the look's is: a renderer draws one map, so the mixes are made here
-		SkyPixels day, dusk;
-		if (sky && GB::EnvironmentMap::ReadPixels(assets + look.SkyMap, day.Width, day.Height, day.Rgb) && GB::EnvironmentMap::ReadPixels(assets + m_Air.SkyMap, dusk.Width, dusk.Height, dusk.Rgb))
-		{
-			const uint32_t w = std::min(dusk.Width, 2048u), h = w / 2;
-			std::vector<glm::vec3> a(static_cast<size_t>(w) * h), b(a.size());
-			double weight = 0.0, dayLight = 0.0, duskLight = 0.0;
-			const glm::vec3 seen(0.21f, 0.72f, 0.07f);
-			for (uint32_t y = 0; y < h; ++y)
-				for (uint32_t x = 0; x < w; ++x)
-				{
-					const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(w), v = (static_cast<float>(y) + 0.5f) / static_cast<float>(h);
-					const size_t i = static_cast<size_t>(y) * w + x;
-					a[i] = day.At(u, v) * look.SkyExposure;
-					b[i] = dusk.At(u - look.SkyTurn + m_Air.SkyTurn, v) * m_Air.SkyTint * m_Air.SkyExposure;
-					const double s = std::sin(v * glm::pi<float>());
-					weight += s;
-					dayLight += s * static_cast<double>(glm::dot(a[i], seen));
-					duskLight += s * static_cast<double>(glm::dot(b[i], seen));
-				}
-			m_BaseLight = static_cast<float>(dayLight / weight);
-			m_AirLight = static_cast<float>(duskLight / weight);
-			std::vector<float> rgb(a.size() * 3);
-			for (int k = 1; k <= kSkies; ++k)
-			{
-				const float t = static_cast<float>(k) / static_cast<float>(kSkies);
-				for (size_t i = 0; i < a.size(); ++i)
-				{
-					const glm::vec3 c = glm::mix(a[i], b[i], t);
-					rgb[i * 3] = c.x;
-					rgb[i * 3 + 1] = c.y;
-					rgb[i * 3 + 2] = c.z;
-				}
-				m_Skies.push_back(GB::EnvironmentMap::FromPixels(w, h, rgb));
-				if (m_Skies.back()) m_Skies.back()->Rotation = sky->Rotation;
-				m_SkyLight.push_back(glm::mix(m_BaseLight, m_AirLight, t));
-			}
-		}
-		else if (sky) GB_CLIENT_WARN("Incremental: the air's sky {} could not be read", m_Air.SkyMap);
-
 		if (m_Air.Mist > 0.0f)
 		{
 			const glm::vec2 lo = PlanToWorld({ m_Air.Box.x, m_Air.Box.w }), hi = PlanToWorld({ m_Air.Box.z, m_Air.Box.y });
@@ -137,39 +68,25 @@ namespace GB::Incremental
 		if (m_Mist && t > 0.0f)
 		{
 			if (m_Inside <= 0.0f) { m_Mist->Reset(); for (int i = 0; i < 80; ++i) m_Mist->Update(0.25f); }   // (it was lying there already)
-			m_Mist->Desc.StartColor.a = 0.16f * t;
+			m_Mist->Desc.StartColor = glm::vec4(m_Air.MistColor, 0.16f * t);
 			m_Mist->Update(dt);
 		}
 		const auto drawn = std::find(scene.Particles.begin(), scene.Particles.end(), m_Mist.get());
 		if (m_Mist && t > 0.0f && drawn == scene.Particles.end()) scene.Particles.push_back(m_Mist.get());
 		if (m_Mist && t <= 0.0f && drawn != scene.Particles.end()) scene.Particles.erase(drawn);
-		if (t == m_Inside) return;
 		m_Inside = t;
+		if (t <= 0.0f) return;
+		// (over the light of the hour, which is set again every frame)
 		GB::Environment& env = scene.Env;
-		scene.Sun.Color = glm::mix(m_Sun.Color, m_Air.SunColor, t);
-		scene.Sun.Intensity = glm::mix(m_Sun.Intensity, m_Air.SunIntensity, t);
-		env.Intensity = glm::mix(m_Env.Intensity, m_Air.Ambient, t);
-		env.FogColor = glm::mix(m_Env.FogColor, m_Air.FogColor, t);
-		env.FogDensity = glm::mix(m_Env.FogDensity, m_Air.FogDensity, t);
-		env.EnvMap = m_Env.EnvMap;
-		if (t > 0.0f && !m_Skies.empty())
-		{
-			const size_t k = static_cast<size_t>(std::clamp(static_cast<int>(std::lround(t * kSkies)) - 1, 0, kSkies - 1));
-			if (GB::EnvironmentMap* map = m_Skies[k].get())
-			{
-				// (twelve steps of colour, but its light goes on without one)
-				map->Exposure = glm::mix(m_BaseLight, m_AirLight, t) / std::max(m_SkyLight[k], 1e-5f);
-				env.EnvMap = map;
-			}
-		}
-		scene.Post.SunShafts = glm::mix(m_Shafts, m_Air.Shafts, t);
-		scene.Post.Saturation = glm::mix(m_Saturation, m_Air.Saturation, t);
-		scene.Post.MaxExposure = glm::mix(m_EyeMost, m_Air.EyeMost, t);
-		for (const Sea& s : m_Seas)
-		{
-			s.Surface->Params.ShallowColor = glm::mix(s.Shallow, m_Air.SeaShallow, t);
-			s.Surface->Params.DeepColor = glm::mix(s.Deep, m_Air.SeaDeep, t);
-		}
+		const auto part = [t](float by) { return glm::mix(1.0f, by, t); };
+		const glm::vec3 sky = glm::mix(glm::vec3(1.0f), m_Air.Tint * m_Air.Sky, t);
+		scene.Sun.Intensity *= part(m_Air.Sun);
+		env.EnvTint *= sky;
+		env.EnvNextTint *= sky;
+		env.FogColor *= glm::mix(glm::vec3(1.0f), m_Air.FogTint, t);
+		env.FogDensity += m_Air.FogDensity * t;
+		scene.Post.SunShafts *= part(m_Air.Shafts);
+		scene.Post.Saturation *= part(m_Air.Saturation);
 	}
 
 	void RuinsView::Draw(GB::VisualCache& visuals, GB::Scene& scene, float time) const
