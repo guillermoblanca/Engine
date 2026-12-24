@@ -707,6 +707,10 @@ namespace GB::Incremental
 			if (Get(b, "marks", marks, c)) f.Income.Marks = std::move(marks);
 		}
 
+		// ---- map: the ground walked by
+		void WriteMap(const Game&, const SaveFile& f, json& b) { b["seen"] = f.Map; }
+		void ReadMap(Game&, SaveFile& f, const json& b, Ctx& c) { Get(b, "seen", f.Map, c); }
+
 		// ---- story: its beats told (Story.h)
 		void WriteStory(const Game& g, const SaveFile&, json& b) { b["told"] = std::vector<std::string>(g.Told.begin(), g.Told.end()); }
 		void ReadStory(Game& g, SaveFile&, const json& b, Ctx& c)
@@ -785,6 +789,7 @@ namespace GB::Incremental
 				{ "player", WritePlayer, ReadPlayer },
 				{ "offline", WriteOffline, ReadOffline },
 				{ "story", WriteStory, ReadStory },
+				{ "map", WriteMap, ReadMap },
 			};
 			return blocks;
 		}
@@ -1064,10 +1069,14 @@ namespace GB::Incremental
 		Get(root, "volume", s.Volume, c);
 		Get(root, "grassQuality", s.GrassQuality, c);
 		Get(root, "controller", s.Controller, c);
+		Get(root, "uiScale", s.UiScale, c);
+		Get(root, "flatHud", s.FlatHud, c);
+		Get(root, "hudLag", s.HudLag, c);
+		s.UiScale = std::isfinite(s.UiScale) ? std::clamp(s.UiScale, 0.7f, 1.4f) : 1.0f;
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
 		for (const auto& [key, v] : root.items())
-			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller") s.Unknown[key] = v.dump();
+			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller" && key != "uiScale" && key != "flatHud" && key != "hudLag") s.Unknown[key] = v.dump();
 		return s;
 	}
 
@@ -1084,6 +1093,9 @@ namespace GB::Incremental
 		root["volume"] = s.Volume;
 		if (!s.GrassQuality.empty()) root["grassQuality"] = s.GrassQuality;
 		root["controller"] = s.Controller;
+		root["uiScale"] = s.UiScale;
+		root["flatHud"] = s.FlatHud;
+		root["hudLag"] = s.HudLag;
 		return WriteFileAtomic(path, root.dump(1, '\t'), error);
 	}
 }

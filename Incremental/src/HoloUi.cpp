@@ -37,12 +37,13 @@ namespace GB::Incremental
 
 	void HoloUi::Begin(ImDrawList* dl, HoloPlane plane, int order, bool lag)
 	{
+		if (m_Flat) { plane.Yaw = plane.Pitch = plane.Near = plane.Curve = 0.0f; lag = false; }
 		if (lag)
 		{
 			// behind the head's turn, and breathing a little when it is still
-			const float k = static_cast<float>(order);
-			plane.Shift += m_Lag * glm::vec2(26.0f, 18.0f) * m_Scale + glm::vec2(std::sin(0.7f * m_Time + k), std::sin(0.9f * m_Time + 2.0f * k)) * 0.8f * m_Scale;
-			plane.Yaw += 0.10f * m_Lag.x + 0.006f * std::sin(0.6f * m_Time + k);
+			const float k = static_cast<float>(order), breath = m_Still ? 0.0f : 1.0f;
+			plane.Shift += m_Lag * glm::vec2(26.0f, 18.0f) * m_Scale + glm::vec2(std::sin(0.7f * m_Time + k), std::sin(0.9f * m_Time + 2.0f * k)) * 0.8f * breath * m_Scale;
+			plane.Yaw += 0.10f * m_Lag.x + 0.006f * breath * std::sin(0.6f * m_Time + k);
 			plane.Pitch += 0.08f * m_Lag.y;
 		}
 		m_Plane = plane;
@@ -53,14 +54,14 @@ namespace GB::Incremental
 		m_Reveal = std::clamp((m_Time - m_BootAt - 0.22f * static_cast<float>(order)) / 0.7f, 0.0f, 1.0f);
 	}
 
-	void HoloUi::Lift(float pixels) { if (m_List) m_Layers.push_back({ m_List->VtxBuffer.Size, pixels * m_Scale }); }
+	void HoloUi::Lift(float pixels) { if (m_List) m_Layers.push_back({ m_List->VtxBuffer.Size, m_Flat ? 0.0f : pixels * m_Scale }); }
 
 	void HoloUi::TakeMouse()
 	{
 		ImGuiIO& io = ImGui::GetIO();
 		m_MouseWas = io.MousePos;
 		m_Mouse = true;
-		if (ImGui::IsMousePosValid(&io.MousePos)) io.MousePos = V(m_Plane.Unproject(G(io.MousePos), 10.0f * m_Scale, m_Eye));
+		if (ImGui::IsMousePosValid(&io.MousePos)) io.MousePos = V(m_Plane.Unproject(G(io.MousePos), m_Flat ? 0.0f : 10.0f * m_Scale, m_Eye));
 	}
 
 	void HoloUi::End()
@@ -113,7 +114,7 @@ namespace GB::Incremental
 		const float s = m_Scale, w = b.x - a.x, h = b.y - a.y, cut = std::min(9.0f * s, 0.32f * h);
 		// its shade on what is behind: the bright sea must not eat the letters
 		Lift(-10.0f);
-		const ImU32 top = Holo::Fade(Holo::Colour(6, 26, 40, 186), strength), foot = Holo::Fade(Holo::Colour(8, 44, 60, 150), strength);
+		const ImU32 top = Holo::Fade(Holo::Colour(6, 24, 36, 222), strength), foot = Holo::Fade(Holo::Colour(8, 36, 50, 204), strength);
 		const int slices = std::clamp(static_cast<int>(w / (42.0f * s)) + 1, 2, 48);
 		Lift(0.0f);
 		for (int i = 0; i < slices; ++i)

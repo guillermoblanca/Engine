@@ -415,6 +415,7 @@ gb_test(incremental_story incremental_story_test.cpp POOL GBRenderTests LINK GB:
 gb_test(incremental_arrival incremental_arrival_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido)
 # the day: its clock, the sun, the moon, the skies and the light by the hour
 gb_test(incremental_day incremental_day_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
+gb_test(incremental_hud incremental_hud_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_hours incremental_hours_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_walk_ragged incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido ARGS ragged)
 gb_test(incremental_data_real incremental_data_test.cpp POOL GBRenderTests LINK GB::Render IncrementalCore LABELS rapido ARGS real)

@@ -46,6 +46,8 @@
 #include "ImGuiLayer.h"
 #include "Arrival.h"
 #include "HoloUi.h"
+#include "HudArt.h"
+#include "HudData.h"
 #include "IncrementalData.h"
 #include "IslandGrass.h"
 #include "IslandShape.h"
@@ -61,12 +63,14 @@
 #include "Sfx.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
+#include <imgui_impl_opengl3.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <map>
 #include <memory>
@@ -318,6 +322,10 @@ public:
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		OpenSave(options);
+		// --ui-scale, --flat-hud, --no-hud-lag: the pause's choices, for this run
+		if (const std::string size = options.GetValue("ui-scale"); !size.empty()) m_Settings.UiScale = std::clamp(static_cast<float>(std::atof(size.c_str())), 0.7f, 1.4f);
+		if (options.HasFlag("flat-hud")) m_Settings.FlatHud = true;
+		if (options.HasFlag("no-hud-lag")) m_Settings.HudLag = false;
 		// --hour=<0..24>: the light stands still at that hour. A capture without it has the afternoon of the look's picture, wherever its state is.
 		m_DaySpeed = std::clamp(static_cast<float>(std::atof(options.GetValue("day-speed", "1").c_str())), 0.0f, 600.0f);
 		if (const std::string age = options.GetValue("focus"); !age.empty()) { LookRound(); m_FocusAt -= static_cast<float>(std::atof(age.c_str())); }   // (captures of F: so many seconds after)
@@ -325,6 +333,10 @@ public:
 		ApplyControllerSettings();
 		if (!m_Settings.GrassQuality.empty() && options.GetValue("grass").empty()) SetGrassQuality(ParseGrassQuality(m_Settings.GrassQuality));   // the remembered grass
 		ResetTracking();
+		SeedHud(options.GetValue("state"));
+		m_FocusPinned = options.HasFlag("focus-pinned");   // (with --focus: F pressed twice)
+		// --state-save=<file>: the state as a saved game (the same game before two builds of the HUD)
+		if (const std::string file = options.GetValue("state-save"); !file.empty()) { SaveFile f; f.SavedAt = WallClockNow(); std::ofstream(file) << SaveToText(m_Game, f); }
 		BuildLightField(options.HasFlag("nobounce"));
 		m_Mine.LampShadows = m_LampShadows;
 
@@ -400,22 +412,42 @@ public:
 		style.WindowRounding = 6.0f;
 		style.WindowBorderSize = 0.0f;
 		// diseno-elementos.md 3.7: a clear type, big numbers (Roboto, Apache 2.0, from Dear ImGui's misc/fonts; Latin-1 in its default ranges)
-		const float uiScale = std::max(1.0f, static_cast<float>(GetWindow()->GetHeight()) / 620.0f);
-		const std::string font = dir + "/fonts/Roboto-Medium.ttf";
-		m_FontBig = nullptr;
-		if (ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), std::round(15.0f * uiScale)) == nullptr)
+		BuildFonts();
+		if (!m_Icons.Load(std::string(GB_ASSET_DIR) + "/ui/incremental")) GB_CLIENT_WARN("Incremental: the HUD's icons (assets/ui/incremental) are not there: it goes without them");
+		if (m_Solo.empty() && !m_Blockout && !m_NoHud)
 		{
-			GB_CLIENT_WARN("Incremental: font {} not found, the default one is used", font);
-			ImGui::GetIO().FontGlobalScale = uiScale;
+			m_MapArt.Paint([this](glm::vec2 xz)
+			{
+				IslandMap::Ground g;
+				g.Height = std::max(std::fabs(xz.x), std::fabs(xz.y)) < 0.5f * m_Content.Island.Size - 1.0f ? m_Ground.TerrainPtr->GetHeight(xz.x, xz.y) : -5.0f;
+				if (g.Height > 0.2f) g.Path = PathInfluence(m_Content.Island, WorldToPlan(xz.x, xz.y));
+				return g;
+			});
+			m_MapArt.Reveal(m_Seen);
 		}
-		else
-			m_FontBig = ImGui::GetIO().Fonts->AddFontFromFileTTF(font.c_str(), std::round(24.0f * uiScale));
-		m_UiScale = uiScale;
 		if (!options.Hidden && !m_FixedCamera && !m_Panel)
 			SetCursorCaptured(true);
 	}
 
 	~IncrementalApp() override { SaveNow(); }
+
+	// The HUD's type at the size chosen in the pause (settings.json uiScale), sharp at any of them.
+	void BuildFonts()
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		m_UiScale = std::max(1.0f, static_cast<float>(GetWindow()->GetHeight()) / 620.0f) * m_Settings.UiScale;
+		const std::string font = m_ContentDir + "/fonts/Roboto-Medium.ttf";
+		io.Fonts->Clear();
+		io.FontGlobalScale = 1.0f;
+		m_FontBig = nullptr;
+		if (io.Fonts->AddFontFromFileTTF(font.c_str(), std::round(15.0f * m_UiScale)) == nullptr)
+		{
+			GB_CLIENT_WARN("Incremental: font {} not found, the default one is used", font);
+			io.Fonts->AddFontDefault();
+			io.FontGlobalScale = m_UiScale;
+		}
+		else m_FontBig = io.Fonts->AddFontFromFileTTF(font.c_str(), std::round(24.0f * m_UiScale));
+	}
 
 protected:
 	void OnUpdate(float dt) override
@@ -464,6 +496,24 @@ protected:
 			if (t && !m_TWasDown) { m_ShakeSetting = m_ShakeSetting > 0.75f ? 0.5f : m_ShakeSetting > 0.25f ? 0.0f : 1.0f; StoreSettings(); }
 			m_TWasDown = t;
 			UpdatePauseSave(input);
+			// U, H, L: the HUD's size, flat or in relief, and whether it lags behind the head
+			if (!m_ConfirmNew)
+			{
+				const bool keys[3] = { input.IsKeyDown(Key::U), input.IsKeyDown(Key::H), input.IsKeyDown(Key::L) };
+				if (keys[0] && !m_HudKeys[0])
+				{
+					const float sizes[] = { 0.8f, 0.9f, 1.0f, 1.15f, 1.3f };
+					size_t next = 0;
+					while (next < std::size(sizes) && sizes[next] <= m_Settings.UiScale + 0.01f) ++next;
+					m_Settings.UiScale = sizes[next % std::size(sizes)];
+					m_FontsStale = true;
+				}
+				if (keys[1] && !m_HudKeys[1]) m_Settings.FlatHud = !m_Settings.FlatHud;
+				if (keys[2] && !m_HudKeys[2]) m_Settings.HudLag = !m_Settings.HudLag;
+				bool any = false;
+				for (int i = 0; i < 3; ++i) { any = any || (keys[i] && !m_HudKeys[i]); m_HudKeys[i] = keys[i]; }
+				if (any) StoreSettings();
+			}
 			// G: the grass, medium, high, off, low (its density and how far it is drawn); remembered in settings.json
 			const bool g = input.IsKeyDown(Key::G);
 			if (g && !m_GWasDown)
@@ -480,6 +530,10 @@ protected:
 		if (tab && !m_TabWasDown && m_Solo.empty())
 		{
 			m_Panel = !m_Panel;
+			// after a notice, the tree with its card marked
+			m_PerkFocus = m_Panel && !m_Notice.empty() && m_Time - m_NoticeAt < kNoticeRecall ? m_Notice : "";
+			if (!m_PerkFocus.empty()) { m_PanelTab = 0; m_OnlyBuyable = false; }
+			m_NoticeAt = std::min(m_NoticeAt, m_Time - kNoticeLife);
 			SetCursorCaptured(!m_Panel && !m_FixedCamera);
 		}
 		m_TabWasDown = tab;
@@ -509,6 +563,7 @@ protected:
 		m_Game.Tick(dt);
 		if (m_DaySpeed != 1.0f) m_Game.DayTime = std::fmod(m_Game.DayTime + (m_DaySpeed - 1.0f) * dt, m_Content.Hand.Day.Length());
 		UpdateStory(dt);
+		UpdateHudData(dt);
 		AnnounceOrder();
 		UpdateLookAt();
 		if (!m_Script.empty() && m_Time >= m_ScriptAt) RunScript();
@@ -529,7 +584,7 @@ protected:
 			UpdateSlots(input);
 			if (e && !m_EWasDown) Use();
 			const bool f = input.IsKeyDown(Key::F);
-			if (f && !m_FWasDown) LookRound();
+			if (f && !m_FWasDown) PressFocus();
 			m_FWasDown = f;
 			// Q: eat a crop (hands.json garden); R: the crop a bed looked at sows next
 			const bool q = input.IsKeyDown(Key::Q), r = input.IsKeyDown(Key::R);
@@ -621,6 +676,12 @@ protected:
 
 	void DrawInterface(uint32_t w, uint32_t h)
 	{
+		if (m_FontsStale)
+		{
+			BuildFonts();
+			ImGui_ImplOpenGL3_DestroyFontsTexture();   // (made again as the frame begins)
+			m_FontsStale = false;
+		}
 		m_ImGui->BeginFrame(1.0f / 60.0f, w, h);
 		HoloFrame(static_cast<float>(w), static_cast<float>(h));
 		if (m_Solo.empty() && !m_Blockout && !m_NoHud)   // (the validation captures show the element alone; the blockout the ground alone)
@@ -1315,7 +1376,33 @@ private:
 			g.CarriedLogs = 1;
 			g.Carried["stone"] = 3;
 		}
-		else if (state == "bench" || state == "panel" || state == "tree" || state == "treebuy" || state == "botstab")
+		else if (state == "hud" || state == "hud_tool" || state == "hud_notice" || state == "hud_ghost")
+		{
+			// the HUD some time in: the house's second phase (coins and stone) is next, some of both at hand, a load in the arms
+			for (SiteInstance& st : g.Sites) { if (st.Target->Id == "house2") break; st.Built = true; st.Delivered = st.Target->Amount; }
+			g.Owned.insert("axe");
+			g.Owned.insert("hand_saw");
+			g.ToolId = "axe";
+			g.PerkLevel = { { "dmg_arm", 8 }, { "spd_swing", 6 }, { "crit_eye", 5 }, { "luck_clover", 4 }, { "move_step", 7 }, { "carry_back", 5 }, { "inv_strap", 3 }, { "sale_haggle", 5 } };
+			g.StepsDone = 13;
+			g.Day = 3;
+			g.Stock["coin"] = 1240;
+			g.Stock["stone"] = 21;
+			g.Stock[m_Content.Hand.CutOutput] = 12;
+			g.CarriedLogs = 1;
+			if (state == "hud_notice") { g.PerkLevel["carry_back"] = 9; g.PerkLevel["dmg_arm"] = 10; g.PerkLevel["sale_haggle"] = 9; g.Stock["coin"] = 40; }
+			if (state == "hud_ghost" && !m_FixedCamera)
+				for (const SiteInstance& st : g.Sites)
+					if (st.Target->Id == "house2")
+					{
+						const glm::vec2 eye = st.At + glm::vec2(-2.0f, 11.0f);
+						m_Yaw = std::atan2(eye.x - st.At.x, eye.y - st.At.y);
+						m_Pitch = 0.12f;
+						UpdateObstacles();
+						m_Player.SetPosition(m_World, eye.x, eye.y, m_Yaw);
+					}
+		}
+		else if (state == "bench" || state == "panel" || state == "tree" || state == "treebuy" || state == "treeonly" || state == "treefocus" || state == "botstab")
 		{
 			// the workbench and the improved bench built (by id: the goals' order is v3's)
 			for (SiteInstance& st : g.Sites)
@@ -1334,7 +1421,9 @@ private:
 				g.PerkLevel["inv_strap"] = 1;
 				g.Stock["coin"] = 60;
 			}
-			if (state == "treebuy")
+			m_OnlyBuyable = state == "treeonly";
+			if (state == "treefocus") m_PerkFocus = "move_step";   // (Tab after the notice of that one)
+			if (state == "treebuy" || state == "treeonly" || state == "treefocus")
 			{
 				// further on: the mill and hito 1 done (the level II nodes open), a good part of the tree bought, coins for some more
 				for (SiteInstance& st : g.Sites) if (st.Target->Hito.empty()) { st.Built = true; st.Delivered = st.Target->Amount; }
@@ -1348,7 +1437,7 @@ private:
 				g.ToolId = "axe";
 				g.Stock["coin"] = 100000;
 				for (const char* k : { "porter", "porter", "mason", "sawyer", "feller", "feller" }) g.BuyBot(k);
-				g.Stock["coin"] = 9000;
+				g.Stock["coin"] = state == "treebuy" ? 9000 : 170;
 				g.CoinsEarned = 150000;
 			}
 			if (state == "botstab")
@@ -3950,6 +4039,21 @@ private:
 		return best;
 	}
 
+	// "Pine · 3 strikes with the axe · gives 2 logs": what there is to say of a thing, in one line.
+	static std::string Dotted(const std::vector<std::string>& parts)
+	{
+		std::string out;
+		for (const std::string& p : parts) if (!p.empty()) out += (out.empty() ? "" : "  \xC2\xB7  ") + p;
+		return out;
+	}
+	std::string ToolWord(const std::string& tool) const { return LowerFirst(m_Lang.Name("tool", tool, tool)); }
+	std::string YieldText(const std::map<std::string, int>& yield) const
+	{
+		std::string what;
+		for (const auto& [res, n] : yield) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(res, n);
+		return what.empty() ? "" : m_Lang.Text("gives {0}", what);
+	}
+
 	// What a goal's building gives ("" nothing to say): its recipe, against the station before it; what it works alone; its chute or flume.
 	std::string GoalGain(const Goal& goal) const
 	{
@@ -4107,7 +4211,8 @@ private:
 			switch (n.State)
 			{
 			case NodeState::Standing:
-				name = ElementName(n.Element) + " - " + Strikes(g.StrikesLeft(n));
+				name = Dotted({ ElementName(n.Element), m_Lang.Text("{0} with {1}", Strikes(g.StrikesLeft(n)), ToolWord(g.ToolId)), YieldText(n.Rule->Yield) });
+				action = g.Full(t.Index) ? m_Lang.Text("Your load is full: sell at the box") : m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
 				{
 					// the best tool owned for it, when it is not the one in hand (economia-progresion-v3.md 3: "pine: 8 strikes by hand, 2 with the axe (2)")
 					const std::string best = g.BestTool(n.Rule->Material);
@@ -4115,13 +4220,12 @@ private:
 					{
 						const std::vector<std::string> slots = g.Slots();
 						const int key = static_cast<int>(std::find(slots.begin(), slots.end(), best) - slots.begin()) + 1;
-						name += "   " + m_Lang.Text("{0} with {1} ({2})", Strikes(g.StrikesFor(n.Health, g.StatsFor(best), n.Rule->Material)), m_Lang.Name("tool", best, best), key);
+						action += "   " + m_Lang.Text("Better: {0} with {1} [{2}]", Strikes(g.StrikesFor(n.Health, g.StatsFor(best), n.Rule->Material)), ToolWord(best), key);
 					}
 				}
 				health = n.Health / n.Rule->Health;
-				action = g.Full(t.Index) ? m_Lang.Text("Your load is full: sell at the box") : m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
 				break;
-				case NodeState::Fallen:
+			case NodeState::Fallen:
 				name = ElementName("log_lying");
 				action = g.CanPickUp(t.Index) ? m_Lang.Text("[E] carry the log") : m_Lang.Text("Your arms are full: take it down first");
 				if (!g.SawTool())
@@ -4164,8 +4268,11 @@ private:
 			name = m_Lang.Name("goal", s.Target->Id, ElementName(s.Def->Id));
 			if (!s.Built)
 			{
-				name += " - " + SiteOwed(t.Index);
-				health = SiteShare(t.Index);
+				if (t.Index != g.CurrentSiteIndex())   // (the goal's own cost floats over it: DrawGoalCost)
+				{
+					name += " - " + SiteOwed(t.Index);
+					health = SiteShare(t.Index);
+				}
 				std::string material;   // the first material still owed (the house's stone)
 				for (const auto& [res, n] : s.Target->Materials) if (material.empty() && g.MaterialNeeded(t.Index, res) > 0) material = res;
 				if (s.Target->Placed) action = m_Lang.Text("[B] buy and place it");
@@ -4323,8 +4430,11 @@ private:
 				action = m_Lang.Text("The work is under way: {0} s", static_cast<int>(std::ceil((1.0f - health) * h.Def->WorkSeconds)));
 				return;
 			}
-			name += ": " + HitoOwed(h);
-			health = HitoPaidShare(h);
+			if (const Meta goal = g.CurrentMeta(); goal.What != Meta::Kind::Hito || goal.Index != t.Index)
+			{
+				name += ": " + HitoOwed(h);
+				health = HitoPaidShare(h);
+			}
 			if (!g.HitoOffered(t.Index)) action = h.Def->After.empty() ? m_Lang.Text("Comes later") : m_Lang.Text("First: {0}", m_Lang.Name("goal", h.Def->After, h.Def->After));
 			else if (h.Def->Cost.count("coin") && h.Def->Cost.size() == 1)
 			{
@@ -4495,6 +4605,14 @@ private:
 		while (v >= 1000.0 && u < 4) { v /= 1000.0; ++u; }
 		return m_Lang.Num(static_cast<float>(v), v < 10.0 ? 2 : v < 100.0 ? 1 : 0) + " " + units[u];
 	}
+	// Every digit with its thousands apart ("1.240") while it is short enough to read at a glance; then as Big.
+	std::string Whole(double v) const
+	{
+		if (v >= 1e6) return Big(v);
+		std::string n = std::to_string(std::llround(v));
+		for (int i = static_cast<int>(n.size()) - 3; i > 0; i -= 3) n.insert(static_cast<size_t>(i), m_Lang.Code() == "es" ? "." : ",");
+		return n;
+	}
 	// A rate: one decimal while it is small.
 	std::string Rate(double v) const { return v < 10.0 ? m_Lang.Num(static_cast<float>(v), 1) : Big(v); }
 
@@ -4522,45 +4640,50 @@ private:
 		return line;
 	}
 
-	// The steps list on the left, under the resources (propuesta-progresion 3, the director 2026-12-21): the last done, the current one with
-	// its count and what it opens, the next two. The steps and their texts are data (economy.json steps).
-	void DrawSteps(ImDrawList* dl, float y, float s)
+	// The next minutes, under the goal (propuesta-progresion 3, the director 2026-12-21 and 2026-12-24): what to do now with its count and what it
+	// opens, then the next two. The steps and their texts are data (economy.json steps). Returns the y under it.
+	float DrawSteps(ImDrawList* dl, float y, const GoalView& goal, float s)
 	{
 		const auto& steps = m_Content.Econ.Steps;
-		if (steps.empty()) return;
-		const ImU32 text = Holo::Text, dim = Holo::Dim, sea = Holo::Cyan, gold = Holo::Amber, terracotta = Holo::Amber;
+		if (steps.empty()) return y;
 		const int done = m_Game.StepsDone, n = static_cast<int>(steps.size());
-		struct Row { std::string Text; ImU32 Colour; int Mark; };   // mark: 0 done, 1 current, 2 next, 3 what it opens
+		struct Row { std::string Text; ImU32 Colour; int Mark; };   // mark: 1 now, 2 next, 3 what it opens
 		std::vector<Row> rows;
-		for (int i = std::max(0, done - 1); i < std::min(n, done + 3); ++i)
+		for (int i = done; i < std::min(n, done + 3); ++i)
 		{
 			const Economy::Step& st = steps[static_cast<size_t>(i)];
-			rows.push_back({ StepText(st, i == done), i < done ? dim : i == done ? text : dim, i < done ? 0 : i == done ? 1 : 2 });
-			if (i == done && !st.Opens.empty()) rows.push_back({ m_Lang.Text("Opens: {0}", m_Lang.Text(st.Opens.c_str())), gold, 3 });
+			// (the goal's own step says how to come by what is missing: the goal and its count are just above)
+			const bool own = i == done && !goal.Ready && goal.What.What != Meta::Kind::End && (goal.What.What == Meta::Kind::Site ? st.Kind == "goal" && m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id == st.Target
+				: st.Kind == "hito");
+			rows.push_back({ own ? EarnText(goal) : StepText(st, i == done && st.Kind != "goal"), i == done ? Holo::Text : Holo::Dim, i == done ? 1 : 2 });
+			if (i == done && !own && !st.Opens.empty()) rows.push_back({ m_Lang.Text("Opens: {0}", m_Lang.Text(st.Opens.c_str())), Holo::Amber, 3 });
 		}
-		if (done >= n) rows.push_back({ m_Lang.Text("All the steps of this version are done"), sea, 0 });
-		const std::string title = m_Lang.Text("Steps");
-		float width = ImGui::CalcTextSize(title.c_str()).x;
-		for (const Row& r : rows) width = std::max(width, ImGui::CalcTextSize(r.Text.c_str()).x + (r.Mark == 3 ? 34.0f : 22.0f) * s);
-		const float line = ImGui::GetTextLineHeight() + 8.0f * s, x = 34.0f * s;
+		if (done >= n) rows.push_back({ m_Lang.Text("All the steps of this version are done"), Holo::Cyan, 2 });
+		const float x = 36.0f * s, wide = kGoalWide * s, line = ImGui::GetTextLineHeight(), size = ImGui::GetFontSize();
+		std::vector<std::vector<std::string>> texts;
+		float tall = line + 16.0f * s;
+		for (const Row& r : rows) { texts.push_back(Wrapped(r.Text, wide - 20.0f * s, size)); tall += line * static_cast<float>(texts.back().size()) + 6.0f * s; }
 		m_Holo.Begin(dl, LeftPane({ 22.0f * s, y }), 3);
-		m_Holo.Glass(dl, { 22.0f * s, y - 6.0f * s }, { x + width + 16.0f * s, y + line * static_cast<float>(rows.size() + 1) + 4.0f * s });
-		m_Holo.Label(dl, { x, y }, gold, title.c_str());
-		y += line;
-		for (const Row& r : rows)
+		m_Holo.Glass(dl, { 22.0f * s, y }, { x + wide + 14.0f * s, y + tall });
+		const float foot = y + tall;
+		y += 8.0f * s;
+		m_Holo.Label(dl, { x, y }, Holo::Amber, m_Lang.Text(done < n ? "Now, and then" : "Steps").c_str());
+		y += line + 6.0f * s;
+		for (size_t i = 0; i < rows.size(); ++i)
 		{
 			// (the one to do now stands out of the glass)
+			const Row& r = rows[i];
 			m_Holo.Lift(r.Mark == 1 ? 30.0f : r.Mark == 3 ? 24.0f : 12.0f);
-			const ImVec2 c(x + 6.0f * s, y + ImGui::GetTextLineHeight() * 0.5f);
+			const ImVec2 c(x + 6.0f * s, y + line * 0.5f);
 			const float k = r.Mark == 1 ? 5.5f * s : 4.0f * s;
 			const ImVec2 mark[4] = { { c.x, c.y - k }, { c.x + k, c.y }, { c.x, c.y + k }, { c.x - k, c.y } };
-			if (r.Mark == 0) dl->AddConvexPolyFilled(mark, 4, Holo::Fade(sea, 0.7f));
-			else if (r.Mark == 1) { dl->AddConvexPolyFilled(mark, 4, terracotta); HoloUi::Glow(dl, mark, 4, terracotta, 1.4f * s, true); }
-			else if (r.Mark == 2) dl->AddPolyline(mark, 4, dim, ImDrawFlags_Closed, 1.4f * s);
-			m_Holo.Label(dl, { x + (r.Mark == 3 ? 34.0f : 22.0f) * s, y }, r.Colour, r.Text.c_str());
-			y += line;
+			if (r.Mark == 1) { dl->AddConvexPolyFilled(mark, 4, Holo::Amber); HoloUi::Glow(dl, mark, 4, Holo::Amber, 1.4f * s, true); }
+			else if (r.Mark == 2) dl->AddPolyline(mark, 4, Holo::Dim, ImDrawFlags_Closed, 1.4f * s);
+			for (const std::string& l : texts[i]) { m_Holo.Label(dl, { x + 20.0f * s, y }, r.Colour, l.c_str()); y += line; }
+			y += 6.0f * s;
 		}
 		m_Holo.End();
+		return foot + 10.0f * s;
 	}
 
 	// Where the current step's element is (economy.json steps at): the nearest one standing of a node, the sell box, or a built site.
@@ -4679,6 +4802,56 @@ private:
 
 	HoloPlane MiddlePane(float w, float y) const { HoloPlane p; p.Pivot = { 0.5f * w, y }; p.Pitch = -0.3f; p.Near = 30.0f * m_UiScale; return p; }
 
+	// The capture states of the HUD: a minute of sales behind them; and, for the notice, the sale that brings an upgrade within reach.
+	void SeedHud(const std::string& state)
+	{
+		if (state.rfind("hud", 0) != 0) return;
+		for (int k = 0; k < 30; ++k)
+		{
+			m_Game.Clock += 2.0f;
+			if (k > 2) (k % 3 ? m_Game.SoldAlone : m_Game.SoldByYou) += k % 5 == 0 ? 6 : 3;
+			m_Pace.Update(m_Game);
+		}
+		if (state == "hud_notice") { m_Game.Stock["coin"] += 60; m_Game.SoldByYou += 60; }
+		if (state == "hud_tool") { m_Game.ToolId = "axe"; m_SlotChanged = m_Time + 1.0f; }   // (just taken, a moment into the capture)
+		if (state == "hud_notice" || m_FixedCamera) return;
+		// (it has walked from the dock to the yard)
+		for (float y = -4.0f; y < 34.0f; y += 3.0f) m_Seen.Visit(PlanToWorld({ 2.0f, y }));
+	}
+
+	// F: the lens; pressed again at once its names stay, until it is pressed once more.
+	void PressFocus()
+	{
+		if (m_FocusPinned) { m_FocusPinned = false; m_FocusAt = -100.0f; PlaySfx("ui", 0.3f); }
+		else if (m_Time - m_FocusAt < 2.0f) { m_FocusPinned = true; PlaySfx("ui", 0.5f); }
+		else LookRound();
+	}
+
+	// What the HUD follows of the game (HudData.h): the coins a minute, the upgrades that have become payable, the ground walked by.
+	void UpdateHudData(float dt)
+	{
+		m_Pace.Update(m_Game);
+		if ((m_HudTick -= dt) > 0.0f) return;
+		m_HudTick = 0.25f;
+		const glm::vec3 p = m_Player.GetPosition();
+		if (!InMine() && m_Seen.Visit({ p.x, p.z })) m_MapArt.Reveal(m_Seen);
+		const std::vector<std::string> fresh = m_Offers.Update(m_Game);
+		if (m_Panel) { m_NoticeNext.clear(); return; }   // (it is seen there)
+		m_NoticeNext.insert(m_NoticeNext.end(), fresh.begin(), fresh.end());
+		if (m_Time - m_NoticeAt < kNoticeLife + 10.0f) return;   // one, and some peace after it
+		m_NoticeNext.erase(std::remove_if(m_NoticeNext.begin(), m_NoticeNext.end(), [&](const std::string& id) { return !m_Game.Offer(id).Affordable; }), m_NoticeNext.end());
+		if (m_NoticeNext.empty()) return;
+		std::sort(m_NoticeNext.begin(), m_NoticeNext.end(), [&](const std::string& a, const std::string& b) { const int x = m_Game.Offer(a).Cost, y = m_Game.Offer(b).Cost; return x != y ? x < y : a < b; });
+		ShowNotice(m_NoticeNext.front());
+		m_NoticeNext.clear();
+	}
+	void ShowNotice(const std::string& perk)
+	{
+		m_Notice = perk;
+		m_NoticeAt = m_Time;
+		PlaySfx("ui", 0.45f);
+	}
+
 	void LookRound()   // F (DrawFocus)
 	{
 		m_FocusAt = m_Time;
@@ -4694,7 +4867,8 @@ private:
 		if (m_Paused || m_Panel || m_CraftSite >= 0) m_HoloTime += dt;   // (the panes unfold and shine in a pause too)
 		else m_HoloTime += std::clamp(m_Time - m_HoloSeen, 0.0f, 0.1f);
 		m_HoloSeen = m_Time;
-		m_Holo.Frame(w, h, m_FovY, m_UiScale, m_HoloTime, vp, cam.Position, m_Yaw, m_Pitch, m_FixedCamera ? 0.0f : m_ShakeSetting);
+		m_Holo.Frame(w, h, m_FovY, m_UiScale, m_HoloTime, vp, cam.Position, m_Yaw, m_Pitch, m_FixedCamera || !m_Settings.HudLag ? 0.0f : m_ShakeSetting);
+		m_Holo.Style(m_Settings.FlatHud, !m_Settings.HudLag);
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 		const glm::vec2 want = ImGui::IsMousePosValid(&mouse) ? glm::clamp(glm::vec2(mouse.x / w, mouse.y / h) * 2.0f - 1.0f, glm::vec2(-1.0f), glm::vec2(1.0f)) : glm::vec2(-0.55f, 0.3f);
 		m_Tip += (want - m_Tip) * (1.0f - std::exp(-5.0f * dt));
@@ -4714,7 +4888,8 @@ private:
 	}
 
 	// The goal in the island: a stone of light that turns over its place, a beam down to a ring on the ground, its name and how far it is.
-	void DrawGoalMark(ImDrawList* dl, glm::vec3 at, const std::string& name)
+	// (named: the goal's cost is not there to say it)
+	void DrawGoalMark(ImDrawList* dl, glm::vec3 at, const std::string& name, bool named)
 	{
 		const float s = m_UiScale, distance = glm::length(at - EyePosition()), k = std::clamp((distance - 4.0f) / 3.0f, 0.0f, 1.0f);
 		if (k <= 0.0f) return;
@@ -4729,7 +4904,7 @@ private:
 		m_Holo.Ring(dl, foot, (1.5f + 3.0f * wave) * size + 0.5f, Holo::Fade(light, 0.5f * (1.0f - wave)), 1.2f * s);
 		m_Holo.Diamond(dl, at, size, 1.4f * m_Time, light);
 		ImVec2 p;
-		if (!m_Holo.World(at + glm::vec3(0.0f, 1.5f * size, 0.0f), p)) return;
+		if (!named || !m_Holo.World(at + glm::vec3(0.0f, 1.5f * size, 0.0f), p)) return;
 		const std::string far = std::to_string(static_cast<int>(distance)) + " m";
 		const ImVec2 sz = ImGui::CalcTextSize(name.c_str()), fs = ImGui::CalcTextSize(far.c_str());
 		if (p.x < -sz.x || p.x > ImGui::GetIO().DisplaySize.x + sz.x || p.y < 0.0f || p.y > ImGui::GetIO().DisplaySize.y) return;
@@ -4762,7 +4937,7 @@ private:
 		const glm::vec3 right(std::cos(m_Yaw), 0.0f, -std::sin(m_Yaw));
 		if (!m_Holo.World(m_Target.Centre + 0.72f * radius * right + glm::vec3(0.0f, 0.72f * radius, 0.0f), from)) return;
 		const ImVec2 sn = ImGui::CalcTextSize(name.c_str()), sa = usable ? ImGui::CalcTextSize(action.c_str()) : ImVec2(0.0f, 0.0f);
-		const float width = std::max({ sn.x, sa.x, 110.0f * s }) + 28.0f * s, tall = sn.y + 16.0f * s + (health >= 0.0f ? 12.0f * s : 0.0f) + (usable ? sa.y + 8.0f * s : 0.0f);
+		const float width = std::max({ sn.x, sa.x, 110.0f * s }) + 40.0f * s, tall = sn.y + 16.0f * s + (health >= 0.0f ? 12.0f * s : 0.0f) + (usable ? sa.y + 8.0f * s : 0.0f);
 		// beside it, but never over the crosshair nor out of the screen
 		p.x = std::clamp(from.x + 46.0f * s, c.x + 84.0f * s, std::max(w - 0.86f * width - 20.0f * s, c.x + 84.0f * s));
 		p.y = std::clamp(from.y - 40.0f * s, 0.26f * h, 0.62f * h);
@@ -4796,7 +4971,8 @@ private:
 	{
 		constexpr float kLife = 9.0f, kSpeed = 22.0f, kReach = 46.0f;
 		const float age = m_Time - m_FocusAt, s = m_UiScale;
-		if (age < 0.0f || age > kLife) return;
+		if (age < 0.0f || (age > kLife && !m_FocusPinned)) return;
+		const glm::vec3 from = m_FocusPinned && kSpeed * age > kReach ? m_Player.GetPosition() : m_FocusFrom;   // (pinned, it goes with one)
 		if (const float r = kSpeed * age; r < kReach)
 		{
 			constexpr int kSides = 72;
@@ -4818,7 +4994,7 @@ private:
 		}
 		struct Tag { glm::vec3 At; std::string Name; ImU32 Colour; float Far; };
 		std::vector<Tag> tags;
-		const auto add = [&](const glm::vec3& at, const std::string& what, ImU32 colour) { if (const float d = glm::length(at - m_FocusFrom); d < kReach && !what.empty()) tags.push_back({ at, what, colour, d }); };
+		const auto add = [&](const glm::vec3& at, const std::string& what, ImU32 colour) { if (const float d = glm::length(at - from); d < kReach && !what.empty()) tags.push_back({ at, what, colour, d }); };
 		for (const NodeInstance& n : m_Game.Nodes)
 			if (n.State == NodeState::Standing && m_Game.ZoneOpen(n.Zone))
 				if (const Element* e = m_Content.FindElement(n.Element)) add(NodeBase(n) + glm::vec3(0.0f, std::min(e->Height * n.Scale, 2.4f) + 0.3f, 0.0f), ElementName(n.Element), Holo::Cyan);
@@ -4840,15 +5016,17 @@ private:
 			if (!m_Holo.World(t.At, p) || shown >= 16) continue;
 			const std::string label = t.Name + "  " + std::to_string(static_cast<int>(glm::length(t.At - EyePosition()))) + " m";
 			const ImVec2 sz = ImGui::CalcTextSize(label.c_str());
-			const float k = std::clamp(std::min(since / 0.25f, (kLife - age) / 1.2f), 0.0f, 1.0f), rise = 30.0f * s;
+			const float k = std::clamp(m_FocusPinned ? since / 0.25f : std::min(since / 0.25f, (kLife - age) / 1.2f), 0.0f, 1.0f), rise = 30.0f * s;
 			float y = p.y - rise - sz.y;
 			for (const ImVec4& b : taken) if (p.x < b.z && p.x + sz.x + 26.0f * s > b.x && y < b.w && y + sz.y > b.y) y = b.y - sz.y - 6.0f * s;   // (one over another)
+			if (p.x > m_PurseLeft - sz.x - 26.0f * s && y < 270.0f * s) continue;   // (under the purse's panes)
+			if (p.x < (kGoalWide + 50.0f) * s && y < m_ColumnFoot) continue;        // (under the goal's)
 			taken.push_back({ p.x, y - 4.0f * s, p.x + sz.x + 26.0f * s, y + sz.y + 4.0f * s });
 			++shown;
 			const ImVec2 stem[2] = { p, { p.x, y + sz.y } };
 			HoloUi::Glow(dl, stem, 2, Holo::Fade(t.Colour, 0.8f * k), 1.2f * s, false);
 			m_Holo.Diamond(dl, t.At, 0.16f, 1.3f * m_Time + t.Far, Holo::Fade(t.Colour, k));
-			m_Holo.Begin(dl, FacingPane(t.At, { p.x, y + sz.y }, std::atan2(m_FocusFrom.x - t.At.x, m_FocusFrom.z - t.At.z)), 0, false);
+			m_Holo.Begin(dl, FacingPane(t.At, { p.x, y + sz.y }, std::atan2(from.x - t.At.x, from.z - t.At.z)), 0, false);
 			dl->AddRectFilledMultiColor({ p.x, y - 3.0f * s }, { p.x + sz.x + 26.0f * s, y + sz.y + 3.0f * s }, Holo::Fade(Rgba(6, 30, 44, 200), k), Rgba(6, 30, 44, 0), Rgba(6, 30, 44, 0), Holo::Fade(Rgba(6, 30, 44, 200), k));
 			m_Holo.Lift(8.0f);
 			m_Holo.Label(dl, { p.x + 8.0f * s, y }, Holo::Fade(t.Colour == Holo::Amber ? Holo::Amber : Holo::Text, k), label.c_str());
@@ -4856,45 +5034,178 @@ private:
 		}
 	}
 
-	void DrawHud(float w, float h)
-	{
-		ImDrawList* dl = ImGui::GetForegroundDrawList();
-		const float s = m_UiScale;
-		const ImU32 text = Holo::Text, terracotta = Holo::Amber, sea = Holo::Cyan, dim = Holo::Dim;
-		const Game& g = m_Game;
+	// The pause's lines: Paused, its keys, and a setting a line.
+	static constexpr int kPauseLines = 7;
+	float PauseHeight() const { return static_cast<float>(kPauseLines) * (ImGui::GetTextLineHeight() + 8.0f * m_UiScale); }
+	float PauseTop(float h) const { return 0.5f * (h - PauseHeight() - 110.0f * m_UiScale); }
 
-		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
-		if (m_Paused)
+	// A text cut in the lines that fit in `width`.
+	static std::vector<std::string> Wrapped(const std::string& text, float width, float size)
+	{
+		std::vector<std::string> out;
+		ImFont* font = ImGui::GetFont();
+		const char *at = text.c_str(), *end = at + text.size();
+		while (at < end)
 		{
-			// the island behind a veil, and no other pane
-			ImGui::GetBackgroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150));
-			m_Holo.Begin(dl, HandPane(w, h), 0, false);
-			m_Holo.Glass(dl, { 0.5f * w - 0.25f * h - 60.0f * s, h * 0.40f }, { 0.5f * w + 0.25f * h + 60.0f * s, h * 0.45f + 230.0f * s });
-			const std::string a = m_Lang.Text("Paused"), b = m_Lang.Text("Esc: resume  -  Q: quit");
-			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
-			const std::string shake = m_Lang.Text("T: camera shake {0}", level);
-			const std::string grass = m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality)));
-			const ImVec2 sa = ImGui::CalcTextSize(a.c_str()), sb = ImGui::CalcTextSize(b.c_str()), sc = ImGui::CalcTextSize(shake.c_str());
-			const ImVec2 sg = ImGui::CalcTextSize(grass.c_str());
-			dl->AddText({ (w - sa.x) * 0.5f, h * 0.45f }, text, a.c_str());
-			dl->AddText({ (w - sb.x) * 0.5f, h * 0.45f + sa.y + 10.0f * s }, text, b.c_str());
-			dl->AddText({ (w - sc.x) * 0.5f, h * 0.45f + sa.y + sb.y + 20.0f * s }, dim, shake.c_str());
-			dl->AddText({ (w - sg.x) * 0.5f, h * 0.45f + sa.y + sb.y + sc.y + 26.0f * s }, dim, grass.c_str());
-			m_Holo.End();
-			return;
+			const char* stop = std::find(at, font->CalcWordWrapPositionA(size / font->FontSize, at, end, width), '\n');
+			if (stop == at && *at != '\n') ++stop;
+			out.emplace_back(at, stop);
+			at = stop;
+			while (at < end && (*at == ' ' || *at == '\n')) ++at;
 		}
-		// resources: the home piles, the pockets and the tool in hand
-		std::vector<std::string> lines;
-		lines.push_back(m_Lang.Text("Coins") + "   " + Big(static_cast<double>(std::llround(m_CoinsShown))));   // rolling toward the count
-		// the night's pot (propuesta-casa-y-dormir.md 4.2): beside the coins, its coins and a bar of its time; full, it glows and says so
-		const bool nightFull = g.NightFull() && g.NightValue() > 0;
-		lines.push_back(m_Lang.Text("Night") + "   +" + Big(static_cast<double>(g.NightValue())) + (nightFull ? "   " + m_Lang.Text("full: sleep at home") : ""));
-		lines.push_back(m_Lang.Text("Logs") + "   " + std::to_string(g.Count(m_Content.Hand.CutResource)));
-		lines.push_back(m_Lang.Text("Planks") + "   " + std::to_string(g.Count(m_Content.Hand.CutOutput)));
-		if (g.Count("planed") > 0 || g.Built("planer")) lines.push_back(m_Lang.Text("Planed") + "   " + std::to_string(g.Count("planed")));
-		lines.push_back(m_Lang.Text("Stone") + "   " + std::to_string(g.Count("stone")));
-		// the crops kept in the stock (the pantry: for eating, and the neighbours' orders later)
+		return out;
+	}
+
+	// "63/90 planks · 27 to go"
+	std::string GoalRowText(const GoalView::Row& r) const
+	{
+		const int left = r.Missing();
+		return Whole(r.Have) + "/" + Whole(r.Need) + " " + ResourceName(r.Resource, r.Need) + "  \xC2\xB7  " +
+			(left > 1 ? m_Lang.Text("{0} to go", Whole(left)) : left == 1 ? m_Lang.Text("one to go") : r.There >= r.Need ? m_Lang.Text("delivered") : m_Lang.Text("you have it"));
+	}
+	std::string GoalName(const GoalView& goal) const
+	{
+		if (goal.What.What == Meta::Kind::Hito) return HitoName(m_Game.Hitos[static_cast<size_t>(goal.What.Index)]);
+		if (goal.What.What == Meta::Kind::Site) { const std::string& id = m_Game.Sites[static_cast<size_t>(goal.What.Index)].Target->Id; return m_Lang.Name("goal", id, id); }
+		return m_Lang.Text("The sawmill, hito 1, the log flume and the house's five phases are complete: this version ends here");
+	}
+	std::string MinutesText(double minutes) const
+	{
+		if (minutes < 1.0) return m_Lang.Text("less than a minute");
+		if (minutes < 90.0) return m_Lang.Text("{0} min", static_cast<int>(std::ceil(minutes)));
+		return m_Lang.Text("{0} h", Rate(minutes / 60.0));
+	}
+	// How what is missing comes in: the coins, by what one can already sell; a material, by its name.
+	std::string EarnText(const GoalView& goal) const
+	{
+		for (const GoalView::Row& r : goal.Rows)
 		{
+			if (r.Missing() <= 0) continue;
+			if (r.Resource != "coin") return m_Lang.Text("Bring {0} to its place", ResourceName(r.Resource));
+			// a full load of stone, what anyone can strike from the first minute, says how far it is
+			const int load = m_Game.Weight("stone") > 0 ? m_Game.Stats().Load / m_Game.Weight("stone") : 0;
+			const double each = m_Game.UnitPrice("stone", m_Game.Stats()) * load;
+			const int loads = each > 0.0 ? static_cast<int>(std::ceil(r.Missing() / each)) : 0;
+			if (loads > 0 && loads <= 12) return loads == 1 ? m_Lang.Text("Earn the coins: one load of stone sold at the box is enough") : m_Lang.Text("Earn the coins: {0} loads of stone sold at the box", loads);
+			return m_Game.Owns("axe") ? m_Lang.Text("Earn the coins: fell, saw and sell; the upgrades (Tab) make it faster") : m_Lang.Text("Earn the coins: strike, sell at the box; the upgrades (Tab) make it faster");
+		}
+		return m_Lang.Text("Pay it at its place: follow the diamond");
+	}
+
+	// The goal, top left, always there: its name, how much of it one has, and a line for each thing it takes with what is missing; the time it
+	// is away at the present pace (or how to pay it), and what it gives. Returns the y under it.
+	float DrawGoalPane(ImDrawList* dl, const GoalView& goal, float s)
+	{
+		const Game& g = m_Game;
+		const bool end = goal.What.What == Meta::Kind::End;
+		const float x = 36.0f * s, y0 = 18.0f * s, wide = kGoalWide * s, line = ImGui::GetTextLineHeight(), size = ImGui::GetFontSize(), small = 0.9f * size;
+		const float side = 34.0f * s, title = 1.12f * size;
+		std::string how, gain;
+		if (goal.Work >= 0.0f) how = m_Lang.Text("the work, {0} s left", static_cast<int>(std::ceil(goal.Work)));
+		else if (goal.Ready)
+			how = goal.What.What == Meta::Kind::Hito ? m_Lang.Text("[E] at its pillar") : g.Sites[static_cast<size_t>(goal.What.Index)].Target->Placed ? m_Lang.Text("[B] buy and place it") : m_Lang.Text("You have it all: [E] at its place");
+		else
+			for (const GoalView::Row& r : goal.Rows)
+				if (const long long pace = m_Pace.CoinsPerMinute(); r.Resource == "coin" && r.Missing() > 0 && pace > 0)
+					how = m_Lang.Text("At this pace: {0}", MinutesText(static_cast<double>(r.Missing()) / static_cast<double>(pace)));
+		if (goal.What.What == Meta::Kind::Site) gain = GoalGain(*g.Sites[static_cast<size_t>(goal.What.Index)].Target);
+		const std::vector<std::string> name = Wrapped(GoalName(goal), wide - side - 10.0f * s, title), gains = Wrapped(gain, wide, small);
+		const float head = std::max(side, line + 2.0f * s + title * static_cast<float>(name.size()));
+		const float tall = 9.0f * s + head + (end ? 0.0f : 16.0f * s) + (line + 5.0f * s) * static_cast<float>(goal.Rows.size() + !how.empty()) + (gains.empty() ? 0.0f : 4.0f * s + (small + 2.0f * s) * static_cast<float>(gains.size())) + 8.0f * s;
+		m_Holo.Begin(dl, LeftPane({ 22.0f * s, y0 }), 0);
+		m_Holo.Glass(dl, { 22.0f * s, y0 }, { x + wide + 14.0f * s, y0 + tall }, Holo::Amber);
+		float y = y0 + 9.0f * s;
+		m_Icons.Draw(dl, "goal", { x, y }, side, Holo::Fade(Holo::Amber, 0.8f));
+		m_Holo.Lift(20.0f);
+		m_Holo.Label(dl, { x + side + 10.0f * s, y - 2.0f * s }, Holo::Amber, m_Lang.Text("Goal").c_str(), nullptr, small);
+		for (size_t i = 0; i < name.size(); ++i) m_Holo.Label(dl, { x + side + 10.0f * s, y + line + title * static_cast<float>(i) }, Holo::Text, name[i].c_str(), nullptr, title);
+		y += head + 7.0f * s;
+		if (!end) { m_Holo.Bar(dl, { x, y }, { x + wide, y + 5.0f * s }, goal.Work >= 0.0f ? g.HitoProgress(goal.What.Index) : goal.Share, Holo::Amber); y += 9.0f * s; }
+		for (const GoalView::Row& r : goal.Rows)
+		{
+			m_Holo.Label(dl, { x, y + 2.0f * s }, r.Missing() > 0 ? Holo::Text : Holo::Green, GoalRowText(r).c_str());
+			y += line + 5.0f * s;
+		}
+		if (!how.empty()) { m_Holo.Label(dl, { x, y + 2.0f * s }, goal.Ready && goal.Work < 0.0f ? Holo::Amber : Holo::Cyan, how.c_str()); y += line + 5.0f * s; }
+		if (!gains.empty()) y += 4.0f * s;
+		for (const std::string& l : gains) { m_Holo.Label(dl, { x, y }, Holo::Green, l.c_str(), nullptr, small); y += small + 2.0f * s; }
+		m_Holo.End();
+		return y0 + tall + 10.0f * s;
+	}
+
+	// The energy of the one who plays, when there is such a thing: today the day does not wear anyone out, and nothing is shown. A mechanic that
+	// tires them fills this in and its line appears beside the hour (DrawPurse).
+	struct EnergyView { float Now = 0.0f, Most = 1.0f; };
+	std::optional<EnergyView> Energy() const { return std::nullopt; }
+
+	// Top right: the coins and how fast they come in, the day with its hour, the night's pot; under them, what is kept.
+	void DrawPurse(ImDrawList* dl, float w, float s)
+	{
+		const Game& g = m_Game;
+		const float line = ImGui::GetTextLineHeight(), size = ImGui::GetFontSize(), side = 34.0f * s, bar = 4.0f * s;
+		ImFont* big = m_FontBig ? m_FontBig : ImGui::GetFont();
+		const float bigSize = big->FontSize * 0.8f;
+		const std::string coins = Whole(m_CoinsShown), pace = ResourceName("coin", 2) + "  \xC2\xB7  +" + Whole(static_cast<double>(m_Pace.CoinsPerMinute())) + "/min";
+		const float hour = HourNow();
+		const int minutes = static_cast<int>(hour * 60.0f) % (24 * 60) / 5 * 5;
+		char clock[8];
+		std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
+		const std::string day = m_Lang.Text("Day {0}", g.Day) + "  \xC2\xB7  " + clock;
+		const bool nightFull = g.NightFull() && g.NightValue() > 0;
+		const std::string night = m_Lang.Text("Night") + "  +" + Whole(static_cast<double>(g.NightValue())) + (nightFull ? "  \xC2\xB7  " + m_Lang.Text("full: sleep at home") : "");
+		const std::optional<EnergyView> energy = Energy();
+		const float coinsWide = big->CalcTextSizeA(bigSize, 1e9f, 0.0f, coins.c_str()).x, gap = 6.0f * s;
+		const float wide = std::max({ side + 10.0f * s + coinsWide + gap + ImGui::CalcTextSize(pace.c_str()).x, ImGui::CalcTextSize(night.c_str()).x, 206.0f * s });
+		const float right = w - 36.0f * s, x = right - wide, y0 = 18.0f * s, row = line + bar + 11.0f * s;
+		const float tall = 9.0f * s + side + 8.0f * s + row * (energy ? 3.0f : 2.0f) + 3.0f * s;
+		m_PurseLeft = x - 14.0f * s;
+		m_Holo.Begin(dl, RightPane({ w - 22.0f * s, y0 }), 1);
+		m_Holo.Glass(dl, { x - 14.0f * s, y0 }, { w - 22.0f * s, y0 + tall });
+		float y = y0 + 9.0f * s;
+		if (m_CoinPulse > 0.0f)   // the coins glow for a moment when some come in or go out
+			dl->AddRectFilled({ x - 10.0f * s, y - 3.0f * s }, { right + 10.0f * s, y + side + 3.0f * s }, Holo::Fade(Holo::Amber, 0.30f * m_CoinPulse));
+		m_Icons.Draw(dl, "coins", { x, y }, side, Holo::Fade(Holo::Amber, 0.8f));
+		m_Holo.Lift(26.0f);
+		const float base = y + 0.5f * (side + bigSize) - 3.0f * s;
+		m_Holo.Label(dl, { x + side + 10.0f * s, base - bigSize }, m_CoinPulse > 0.0f ? Rgba(255, 226, 150) : Holo::Amber, coins.c_str(), big, bigSize);
+		m_Holo.Label(dl, { x + side + 10.0f * s + coinsWide + gap, base - size - 2.0f * s }, m_Pace.CoinsPerMinute() > 0 ? Holo::Green : Holo::Dim, pace.c_str());
+		if (m_CoinDelta != 0 && m_CoinDeltaAge < 1.6f)
+		{
+			// the change beside the count: "+N" (a sale), "-N" (a purchase), sliding out and fading
+			const float t = m_CoinDeltaAge / 1.6f, alpha = std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f);
+			const std::string delta = (m_CoinDelta > 0 ? "+" : "-") + Whole(std::abs(m_CoinDelta));
+			m_Holo.Label(dl, { x - ImGui::CalcTextSize(delta.c_str()).x - (24.0f + 14.0f * t) * s, base - size - 2.0f * s }, Holo::Fade(m_CoinDelta > 0 ? Holo::Amber : Holo::Red, alpha), delta.c_str());
+		}
+		y += side + 8.0f * s;
+		m_Holo.Lift(16.0f);
+		const auto gauge = [&](const char* icon, const std::string& what, float share, ImU32 colour, ImU32 light)
+		{
+			const float k = line + bar + 3.0f * s, in = m_Icons.Has(icon) ? k + 8.0f * s : 0.0f;
+			m_Icons.Draw(dl, icon, { x, y }, k, Holo::Fade(light, 0.7f));
+			m_Holo.Label(dl, { x + in, y - 1.0f * s }, colour, what.c_str());
+			m_Holo.Bar(dl, { x + in, y + line + 2.0f * s }, { right, y + line + 2.0f * s + bar }, share, light);
+			y += row;
+		};
+		// the day from midnight to midnight; its light turns with it
+		const bool dark = hour < 6.5f || hour >= 20.0f;
+		gauge("sun", day, hour / 24.0f, Holo::Text, dark ? Rgba(150, 176, 250) : Rgba(255, 214, 120));
+		if (energy) gauge("energy", m_Lang.Text("Energy") + "  " + Whole(energy->Now) + "/" + Whole(energy->Most), energy->Now / std::max(energy->Most, 0.01f), Holo::Text, Holo::Cyan);
+		// the night's pot (propuesta-casa-y-dormir.md 4.2): its coins and its time since the last sleep, up to its cap; full, it glows and says so
+		gauge("moon", night, g.NightFill(), Rgba(190, 206, 255), nightFull ? Holo::Fade(Rgba(190, 206, 255), 0.65f + 0.35f * std::sin(m_Time * 4.0f)) : Rgba(150, 176, 250, 230));
+		m_Holo.End();
+
+		// what is kept: only what there is, or what the goal asks for
+		std::vector<std::string> lines;
+		const auto keep = [&](const char* name, const std::string& res)
+		{
+			if (const int n = g.Count(res); n > 0 || g.MaterialNeeded(g.CurrentSiteIndex(), res) > 0) lines.push_back(m_Lang.Text(name) + "   " + Whole(n));
+		};
+		keep("Logs", m_Content.Hand.CutResource);
+		keep("Planks", m_Content.Hand.CutOutput);
+		keep("Planed", "planed");
+		keep("Stone", "stone");
+		{
+			// the crops of the pantry (for eating, and the neighbours' orders later)
 			std::string kept;
 			for (const Hands::Crop& c : m_Content.Hand.Garden.Crops)
 				if (const int n = g.Count(c.Id); n > 0) kept += (kept.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(c.Id, n);
@@ -4906,116 +5217,261 @@ private:
 		if (g.LanternTime() && g.LanternsOpen() > 0)
 			lines.push_back(m_Lang.Text("Lanterns") + "   " + std::to_string(g.LanternsLit()) + "/" + std::to_string(g.LanternsOpen()));
 		if (InMine()) MineLines(lines);
-		float y = 34.0f * s;
+		if (lines.empty()) return;
+		std::vector<std::pair<std::string, std::string>> rows;
+		float names = 0.0f, values = 0.0f;
+		for (const std::string& l : lines)
 		{
-			// one pane: what it is on the left, how much on the right
-			const float line = ImGui::GetTextLineHeight(), step = line + 8.0f * s, x = 36.0f * s;
-			std::vector<std::pair<std::string, std::string>> rows;
-			float names = 0.0f, values = 0.0f;
-			for (const std::string& l : lines)
-			{
-				const size_t cut = l.find("   ");
-				rows.push_back({ l.substr(0, cut), cut == std::string::npos ? "" : l.substr(cut + 3) });
-				names = std::max(names, ImGui::CalcTextSize(rows.back().first.c_str()).x);
-				values = std::max(values, ImGui::CalcTextSize(rows.back().second.c_str()).x);
-			}
-			const float right = x + std::max(names + 20.0f * s + values, 116.0f * s);
-			const ImVec2 a(22.0f * s, y - 8.0f * s), b(right + 14.0f * s, y + step * static_cast<float>(rows.size()) + 6.0f * s);
-			m_Holo.Begin(dl, LeftPane({ a.x, a.y }), 1);
-			m_Holo.Glass(dl, a, b);
-			for (size_t i = 0; i < rows.size(); ++i)
-			{
-				const float at = right - ImGui::CalcTextSize(rows[i].second.c_str()).x;
-				if (i == 0 && m_CoinPulse > 0.0f)   // the coins glow for a moment when some come in or go out
-					dl->AddRectFilled({ a.x + 4.0f * s, y - 3.0f * s }, { b.x - 4.0f * s, y + line + 3.0f * s }, Holo::Fade(Holo::Amber, 0.34f * m_CoinPulse));
-				if (i == 1)   // the night's bar: its time since the last sleep, up to its cap
-					m_Holo.Bar(dl, { x, y + line + 2.0f * s }, { right, y + line + 4.5f * s }, g.NightFill(), nightFull ? Holo::Fade(Rgba(190, 206, 255), 0.65f + 0.35f * std::sin(m_Time * 4.0f)) : Rgba(150, 176, 250, 230));
-				m_Holo.Lift(12.0f);
-				m_Holo.Label(dl, { x, y }, i == 0 ? Holo::Amber : dim, rows[i].first.c_str());
-				m_Holo.Lift(i == 0 ? 28.0f : 20.0f);
-				m_Holo.Label(dl, { at, y }, i == 0 ? (m_CoinPulse > 0.0f ? Rgba(255, 226, 150) : Holo::Amber) : i == 1 ? Rgba(190, 206, 255) : text, rows[i].second.c_str());
-				if (i == 0 && m_CoinDelta != 0 && m_CoinDeltaAge < 1.6f)
-				{
-					// the change beside the line: "+N" (a sale), "-N" (a purchase), sliding out and fading
-					const float t = m_CoinDeltaAge / 1.6f, alpha = std::clamp(1.8f - 1.8f * t, 0.0f, 1.0f);
-					const std::string delta = (m_CoinDelta > 0 ? "+" : "-") + Big(std::abs(m_CoinDelta));
-					m_Holo.Label(dl, { b.x + (10.0f + 14.0f * t) * s, y }, Holo::Fade(m_CoinDelta > 0 ? Holo::Amber : Holo::Red, alpha), delta.c_str());
-				}
-				y += step;
-			}
-			m_Holo.End();
-			y = b.y + 18.0f * s;
+			const size_t at = l.find("   ");
+			rows.push_back({ l.substr(0, at), at == std::string::npos ? "" : l.substr(at + 3) });
+			names = std::max(names, ImGui::CalcTextSize(rows.back().first.c_str()).x);
+			values = std::max(values, ImGui::CalcTextSize(rows.back().second.c_str()).x);
 		}
-
-		// the goal: the current site's delivery, and its bar
+		const float step = line + 6.0f * s, left = right - std::max(names + 20.0f * s + values, 116.0f * s);
+		y = y0 + tall + 12.0f * s;
+		m_Holo.Begin(dl, RightPane({ w - 22.0f * s, y }), 2);
+		m_Holo.Glass(dl, { left - 14.0f * s, y }, { w - 22.0f * s, y + step * static_cast<float>(rows.size()) + 12.0f * s });
+		y += 8.0f * s;
+		for (const auto& [name, value] : rows)
 		{
-			std::string line, gain;   // gain: what the goal gives, under its bar (the director 2026-12-22)
-			float frac = 0.0f;
-			const Meta meta = g.CurrentMeta();
-			if (meta.What == Meta::Kind::Hito)
-			{
-				// after the mill: the hito, paid at its pillar, then its work
-				const HitoInstance& hi = g.Hitos[static_cast<size_t>(meta.Index)];
-				if (hi.Paid)
-				{
-					frac = g.HitoProgress(meta.Index);
-					line = HitoName(hi) + ": " + m_Lang.Text("the work, {0} s left", static_cast<int>(std::ceil((1.0f - frac) * hi.Def->WorkSeconds)));
-				}
-				else
-				{
-					line = HitoName(hi) + ": " + HitoOwed(hi) + (g.CanPayHito(meta.Index) ? "   " + m_Lang.Text("[E] at its pillar") : "");
-					frac = HitoPaidShare(hi);
-				}
-			}
-			else if (const SiteInstance* site = meta.What == Meta::Kind::Site ? &g.Sites[static_cast<size_t>(meta.Index)] : nullptr)
-			{
-				gain = GoalGain(*site->Target);
-				line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + SiteOwed(meta.Index);
-				frac = SiteShare(meta.Index);
-				if (site->Target->Placed)
-				{
-					const int have = std::min(g.Count(site->Target->Resource), site->Target->Amount);
-					line = m_Lang.Name("goal", site->Target->Id, site->Target->Id) + "  -  " + Big(have) + "/" + Big(site->Target->Amount) + " " +
-						ResourceName(site->Target->Resource) + (have >= site->Target->Amount ? "   " + m_Lang.Text("[B] buy and place it") : "");
-					frac = static_cast<float>(have) / static_cast<float>(site->Target->Amount);
-				}
-			}
-			else
-			{
-				line = m_Lang.Text("The sawmill, hito 1, the log flume and the house's five phases are complete: this version ends here");
-				frac = 1.0f;
-			}
-			const ImVec2 size = ImGui::CalcTextSize(line.c_str());
-			const ImVec2 gs = gain.empty() ? ImVec2(0.0f, 0.0f) : ImGui::CalcTextSize(gain.c_str());
-			const float half = 0.5f * std::max(size.x, gs.x);
-			const float x0 = w * 0.5f - half - 18.0f * s, x1 = w * 0.5f + half + 18.0f * s, y0 = 18.0f * s;
-			const float extra = gain.empty() ? 0.0f : gs.y + 8.0f * s;
-			HoloPlane pane;   // over the brow: its foot leans away
-			pane.Pivot = { 0.5f * w, y0 };
-			pane.Pitch = -0.4f;
-			pane.Near = 16.0f * s;
-			pane.Curve = 26.0f * s;
-			pane.Half = 0.5f * (x1 - x0);
-			m_Holo.Begin(dl, pane, 0);
-			m_Holo.Glass(dl, { x0, y0 }, { x1, y0 + size.y + 24.0f * s + extra }, Holo::Amber);
-			m_Holo.Bar(dl, { x0 + 14.0f * s, y0 + size.y + 13.0f * s }, { x1 - 14.0f * s, y0 + size.y + 17.0f * s }, frac, terracotta);
-			m_Holo.Lift(20.0f);
-			m_Holo.Label(dl, { (w - size.x) * 0.5f, y0 + 7.0f * s }, text, line.c_str());
-			if (!gain.empty()) m_Holo.Label(dl, { (w - gs.x) * 0.5f, y0 + size.y + 23.0f * s }, Holo::Green, gain.c_str());
-			m_Holo.End();
+			m_Holo.Label(dl, { left, y }, Holo::Dim, name.c_str());
+			m_Holo.Label(dl, { right - ImGui::CalcTextSize(value.c_str()).x, y }, Holo::Text, value.c_str());
+			y += step;
 		}
+		m_Holo.End();
+	}
 
-		y = DrawFoods(dl, y, s);
+	// Beside the tools: what is in the arms against what fits, always ("1/2 logs"; of several kinds, by weight, and what they are).
+	void DrawLoad(ImDrawList* dl, float x, float foot, float s)
+	{
+		const LoadView l = LoadOf(m_Game);
+		const float line = ImGui::GetTextLineHeight(), small = 0.86f * ImGui::GetFontSize(), side = 40.0f * s;
+		std::string count = std::to_string(l.Now) + "/" + std::to_string(l.Most) + " " + m_Lang.Text("of load"), what;
+		if (l.Pieces.size() == 1) count = std::to_string(l.Pieces[0].second) + "/" + std::to_string(l.Fits) + " " + ResourceName(l.Pieces[0].first, l.Fits);
+		else for (const auto& [res, n] : l.Pieces) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(res, n);
+		const bool full = l.Now > 0 && (l.Pieces.size() == 1 ? l.Pieces[0].second >= l.Fits : l.Now >= l.Most);
+		if (what.empty()) what = l.Now == 0 ? m_Lang.Text("Empty arms") : full ? m_Lang.Text("Full") : "";
+		const float wide = std::max({ ImGui::CalcTextSize(count.c_str()).x, 0.86f * ImGui::CalcTextSize(what.c_str()).x, 84.0f * s });
+		const float tall = side + 12.0f * s;
+		const ImVec2 a(x, foot - tall), b(x + side + wide + 26.0f * s, foot);
+		HoloPlane pane;   // laid back as the tools' keys are
+		pane.Pivot = { x, foot };
+		pane.Pitch = 0.45f;
+		pane.Yaw = -0.18f;
+		pane.Near = 14.0f * s;
+		m_Holo.Begin(dl, pane, 5);
+		m_Holo.Glass(dl, a, b, full ? Holo::Amber : Holo::Cyan);
+		m_Icons.Draw(dl, "pack", { a.x + 6.0f * s, a.y + 6.0f * s }, side, Holo::Fade(full ? Holo::Amber : Holo::Cyan, 0.7f), l.Now > 0 ? 1.0f : 0.6f);
+		const float tx = a.x + side + 14.0f * s;
+		m_Holo.Label(dl, { tx, a.y + 4.0f * s }, full ? Holo::Amber : l.Now > 0 ? Holo::Text : Holo::Dim, count.c_str());
+		m_Holo.Bar(dl, { tx, a.y + line + 9.0f * s }, { tx + wide, a.y + line + 13.0f * s }, l.Pieces.size() == 1 ? static_cast<float>(l.Pieces[0].second) / static_cast<float>(std::max(l.Fits, 1)) : static_cast<float>(l.Now) / static_cast<float>(std::max(l.Most, 1)), full ? Holo::Amber : Holo::Cyan);
+		if (!what.empty()) m_Holo.Label(dl, { tx, b.y - small - 4.0f * s }, full ? Holo::Amber : Holo::Dim, what.c_str(), nullptr, small);
+		// each piece that came in: a small "+1" rising from the box's top edge, a little apart
+		int k = 0;
+		for (const LoadPop& lp : m_LoadPops)
+		{
+			if (lp.Delay > 0.0f) continue;
+			const float t = lp.Age / 0.8f;
+			const float alpha = std::clamp(1.6f - 1.6f * t, 0.0f, 1.0f);
+			m_Holo.Label(dl, { tx + 16.0f * s * static_cast<float>(k++ % 4), a.y - line - 34.0f * s * (1.0f - (1.0f - t) * (1.0f - t)) }, Holo::Fade(Rgba(160, 230, 220), alpha), "+1");
+		}
+		m_Holo.End();
+	}
+
+	// "axe x4 wood": the tool in hand on what is looked at, or on what it is best at.
+	std::string ToolMultiplier() const
+	{
+		const Tool* tool = m_Content.Hand.FindTool(m_Game.ToolId);
+		if (!tool) return "";
+		std::string material;
+		if (m_Target.What == Target::Kind::Node) material = m_Game.Nodes[static_cast<size_t>(m_Target.Index)].Rule->Material;
+		else if (m_Target.What == Target::Kind::Vein) material = "metal";
+		else for (const auto& [m, k] : tool->Mult) if (material.empty() || k > tool->MultOn(material)) material = m;
+		if (material.empty()) material = "wood";
+		const float k = tool->Damage * tool->MultOn(material);
+		return ToolWord(tool->Id) + " \xC3\x97" + m_Lang.Num(k, std::fabs(k - std::round(k)) < 0.05f ? 0 : 1) + " " + m_Lang.Name("material", material, material);
+	}
+
+	// Over the goal's place, when one looks its way: what it still takes, a line for each thing. False: not shown.
+	bool DrawGoalCost(ImDrawList* dl, const GoalView& goal, float h)
+	{
+		const Game& g = m_Game;
+		const float s = m_UiScale;
+		glm::vec3 at(0.0f);
+		bool aimed = false;
+		if (goal.What.What == Meta::Kind::Site && g.SiteShown(goal.What.Index))
+		{
+			const SiteInstance& site = g.Sites[static_cast<size_t>(goal.What.Index)];
+			at = { site.At.x, GroundAt(site.At) + std::min(site.Def->Height, 5.0f) + 1.0f, site.At.y };
+			aimed = m_Target.What == Target::Kind::Site && m_Target.Index == goal.What.Index;
+		}
+		else if (const auto pillar = m_Pillars.find(goal.What.Index); goal.What.What == Meta::Kind::Hito && pillar != m_Pillars.end())
+		{
+			at = pillar->second + glm::vec3(0.0f, 2.7f, 0.0f);
+			aimed = m_Target.What == Target::Kind::Hito && m_Target.Index == goal.What.Index;
+		}
+		else return false;
+		const glm::vec2 way = glm::vec2(at.x, at.z) - glm::vec2(EyePosition().x, EyePosition().z), ahead(-std::sin(m_Yaw), -std::cos(m_Yaw));
+		const float far = glm::length(way);
+		if (!aimed && (far > 26.0f || glm::dot(way, ahead) < 0.95f * far)) return false;
+		ImVec2 p;
+		if (!m_Holo.World(at, p)) return false;
+		const std::string name = GoalName(goal) + "  \xC2\xB7  " + std::to_string(static_cast<int>(far)) + " m";
+		std::vector<std::string> rows;
+		float wide = ImGui::CalcTextSize(name.c_str()).x;
+		for (const GoalView::Row& r : goal.Rows) { rows.push_back(GoalRowText(r)); wide = std::max(wide, ImGui::CalcTextSize(rows.back().c_str()).x); }
+		const float line = ImGui::GetTextLineHeight() + 5.0f * s, tall = line * static_cast<float>(rows.size() + 1) + 24.0f * s;
+		// over it (and over the mark while it is lit), never under the brow nor on the crosshair
+		if (far > 5.0f) p.y -= 40.0f * s;
+		p.x = std::clamp(p.x, 0.5f * wide + 320.0f * s, std::max(m_PurseLeft - 0.5f * wide - 24.0f * s, 0.5f * wide + 320.0f * s));   // (between the two corners' panes)
+		const float brow = (m_Time - m_NoticeAt < kNoticeLife ? 96.0f : 12.0f) * s;   // (under a notice)
+		p.y = std::clamp(p.y, tall + brow, std::max(0.44f * h, tall + brow));
+		const ImVec2 a(p.x - 0.5f * wide - 14.0f * s, p.y - tall), b(p.x + 0.5f * wide + 14.0f * s, p.y);
+		HoloPlane pane = FacingPane(at, { p.x, 0.5f * (a.y + b.y) }, m_Yaw);
+		pane.Pitch *= 0.35f;
+		m_Holo.Begin(dl, pane, 0);
+		m_Holo.Glass(dl, a, b, Holo::Amber);
+		m_Holo.Bar(dl, { a.x + 14.0f * s, a.y + line + 9.0f * s }, { b.x - 14.0f * s, a.y + line + 13.0f * s }, goal.Share, Holo::Amber);
+		m_Holo.Lift(14.0f);
+		m_Holo.Label(dl, { a.x + 14.0f * s, a.y + 7.0f * s }, Holo::Amber, name.c_str());
+		for (size_t i = 0; i < rows.size(); ++i) m_Holo.Label(dl, { a.x + 14.0f * s, a.y + 17.0f * s + line * static_cast<float>(i + 1) }, goal.Rows[i].Missing() > 0 ? Holo::Text : Holo::Green, rows[i].c_str());
+		m_Holo.End();
+		return true;
+	}
+
+	// An upgrade that has just come within reach: its name and level, what it changes in numbers and its price, for a few seconds.
+	void DrawNotice(ImDrawList* dl, float w, float s)
+	{
+		const float age = m_Time - m_NoticeAt;
+		if (m_Notice.empty() || age < 0.0f || age >= kNoticeLife) return;
+		const Perk* p = m_Content.Hand.FindPerk(m_Notice);
+		const PerkOffer o = m_Game.Offer(m_Notice);
+		if (!p || !o.Affordable) return;
+		const float k = std::clamp(std::min(age / 0.3f, (kNoticeLife - age) / 0.6f), 0.0f, 1.0f), side = 44.0f * s, line = ImGui::GetTextLineHeight(), small = 0.86f * ImGui::GetFontSize();
+		const std::string head = m_Lang.Text("You can buy it now"), name = m_Lang.Name("perk", p->Id, p->Id) + " " + std::to_string(o.Level + 1),
+			what = Dotted({ name, LowerFirst(NodeEffect(*p, false)) }), price = Whole(o.Cost) + " " + ResourceName("coin", o.Cost) + "  \xC2\xB7  " + m_Lang.Text("Tab: see it in the tree");
+		const float wide = std::max({ ImGui::CalcTextSize(what.c_str()).x, ImGui::CalcTextSize(price.c_str()).x });
+		const float x0 = 0.5f * w - 0.5f * (wide + side + 38.0f * s), y0 = 14.0f * s - 24.0f * s * (1.0f - k);
+		const ImVec2 b(x0 + wide + side + 38.0f * s, y0 + side + 20.0f * s);
+		m_Holo.Begin(dl, MiddlePane(w, y0), 0);
+		m_Holo.Glass(dl, { x0, y0 }, b, Holo::Green, k);
+		m_Icons.Draw(dl, BranchIcon(p->Branch), { x0 + 12.0f * s, y0 + 10.0f * s }, side, Holo::Fade(Holo::Green, k), k);
+		m_Holo.Lift(22.0f);
+		const float x = x0 + side + 24.0f * s;
+		m_Holo.Label(dl, { x, y0 + 7.0f * s }, Holo::Fade(Holo::Green, k), head.c_str(), nullptr, small);
+		m_Holo.Label(dl, { x, y0 + 8.0f * s + small + 2.0f * s }, Holo::Fade(Holo::Text, k), what.c_str());
+		m_Holo.Label(dl, { x, y0 + 8.0f * s + small + line + 6.0f * s }, Holo::Fade(Holo::Amber, k), price.c_str());
+		m_Holo.End();
+	}
+
+	// The map one draws walking, bottom left, north up: only the ground walked by, with the goal marked (at its rim while it is farther).
+	void DrawMap(ImDrawList* dl, float h, float below, const glm::vec3* goal)
+	{
+		if (InMine() || m_Seen.Count() == 0) return;
+		const float s = m_UiScale, side = std::min(128.0f * s, h - below - 28.0f * s), metres = 96.0f * side / (128.0f * s);   // (smaller under a tall list)
+		const ImVec2 a(22.0f * s, h - side - 24.0f * s), b(a.x + side, a.y + side);
+		if (side < 76.0f * s) return;   // (what is to be done goes first)
+		const glm::vec3 me = m_Player.GetPosition();
+		const ImVec2 c(0.5f * (a.x + b.x), 0.5f * (a.y + b.y));
+		const float scale = (side - 10.0f * s) / metres;
+		m_Holo.Begin(dl, LeftPane({ a.x, b.y }), 5);
+		m_Holo.Glass(dl, a, b);
+		m_MapArt.Draw(dl, { a.x + 5.0f * s, a.y + 5.0f * s }, { b.x - 5.0f * s, b.y - 5.0f * s }, { me.x, me.z }, metres);
+		m_Holo.Lift(18.0f);
+		const auto put = [&](glm::vec2 xz, float rim, bool& inside)
+		{
+			const glm::vec2 d = (xz - glm::vec2(me.x, me.z)) * scale, e = glm::clamp(d, glm::vec2(-rim), glm::vec2(rim));
+			inside = d == e;
+			return ImVec2(c.x + e.x, c.y + e.y);
+		};
+		for (const Pile& p : m_Piles)   // the box: where things are sold
+			if (p.Sale && p.Stall.empty())
+			{
+				bool in = false;
+				const ImVec2 at = put({ p.Position.x, p.Position.z }, 0.5f * side - 10.0f * s, in);
+				const glm::ivec2 cell = Explored::CellOf({ p.Position.x, p.Position.z });
+				if (!in || !m_Seen.Seen(cell.x, cell.y)) continue;
+				dl->AddCircleFilled(at, 4.2f * s, Rgba(40, 26, 6), 12);
+				dl->AddCircleFilled(at, 3.0f * s, Rgba(255, 214, 90), 12);
+			}
+		if (goal)
+		{
+			bool in = false;
+			const ImVec2 at = put({ goal->x, goal->z }, 0.5f * side - 11.0f * s, in);
+			const float k = (in ? 6.0f : 4.6f) * s;
+			const ImVec2 mark[4] = { { at.x, at.y - k }, { at.x + 0.75f * k, at.y }, { at.x, at.y + k }, { at.x - 0.75f * k, at.y } };
+			dl->AddConvexPolyFilled(mark, 4, Holo::Amber);
+			HoloUi::Glow(dl, mark, 4, Rgba(255, 236, 190), 1.2f * s, true);
+		}
+		// who walks, and the way they look
+		const ImVec2 f(-std::sin(m_Yaw), -std::cos(m_Yaw)), r(-f.y, f.x);
+		const auto at = [&](float u, float v) { return ImVec2(c.x + (f.x * u + r.x * v) * s, c.y + (f.y * u + r.y * v) * s); };
+		dl->AddTriangleFilled(at(9.0f, 0.0f), at(-6.5f, 6.0f), at(-6.5f, -6.0f), Rgba(4, 20, 30));
+		dl->AddTriangleFilled(at(7.0f, 0.0f), at(-5.0f, 4.4f), at(-5.0f, -4.4f), Holo::Text);
+		m_Holo.Label(dl, { c.x - 4.0f * s, a.y + 5.0f * s }, Holo::Cyan, "N", nullptr, 0.8f * ImGui::GetFontSize());
+		m_Holo.End();
+	}
+
+	// The pictures of the tree's branches and of the trades (HudArt).
+	static const char* BranchIcon(const std::string& branch)
+	{
+		static const std::map<std::string, const char*> icons = { { "damage", "fist" }, { "swing", "rhythm" }, { "crit", "target" }, { "luck", "crit" }, { "move", "boot" }, { "carry", "strike" }, { "load", "pack" },
+			{ "sale", "scales" }, { "saleLuck", "coins" }, { "botGather", "mason" }, { "botFell", "feller" }, { "botMove", "battery" }, { "botLoad", "porter" } };
+		const auto it = icons.find(branch);
+		return it == icons.end() ? "" : it->second;
+	}
+	static const char* TradeIcon(const std::string& kind)
+	{
+		return kind == "porter" ? "porter" : kind == "feller" ? "feller" : kind == "mason" ? "mason" : kind == "sawyer" ? "sawmill" : kind == "lamplighter" ? "lantern" : "";
+	}
+	// "12 stones a minute · 36 coins a minute" (before it is measured: what its work alone would make)
+	std::string PaceText(const IncomeView::Trade& t) const
+	{
+		if (t.Resource.empty()) return "";
+		if (t.Pieces < 0.0) return m_Lang.Text("its pace is measured once it has worked a minute");
+		const std::string pieces = Rate(t.Pieces) + " " + ResourceName(t.Resource) + "/min";
+		return Dotted({ t.Measured ? pieces : m_Lang.Text("up to {0}", pieces), Rate(t.Coins) + " " + ResourceName("coin", 2) + "/min" });
+	}
+
+	void DrawHud(float w, float h)
+	{
+		ImDrawList* dl = ImGui::GetForegroundDrawList();
+		const float s = m_UiScale;
+		const ImU32 text = Holo::Text, dim = Holo::Dim;
+		const Game& g = m_Game;
+
+		if (m_Panel) return;   // the perk graph has the screen (its own coins line)
+		if (m_Paused)
+		{
+			// the island behind a veil, and no other pane
+			ImGui::GetBackgroundDrawList()->AddRectFilled({ 0.0f, 0.0f }, { w, h }, Rgba(4, 18, 28, 150));
+			m_Holo.Begin(dl, HandPane(w, h), 0, false);
+			const float top = PauseTop(h);
+			m_Holo.Glass(dl, { 0.5f * w - 0.25f * h - 60.0f * s, top - 14.0f * s }, { 0.5f * w + 0.25f * h + 60.0f * s, top + PauseHeight() + 128.0f * s });
+			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
+			const std::string lines[kPauseLines] = { m_Lang.Text("Paused"), m_Lang.Text("Esc: resume  -  Q: quit"), m_Lang.Text("T: camera shake {0}", level),
+				m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality))), m_Lang.Text("U: size of the interface {0}", std::to_string(static_cast<int>(std::lround(100.0f * m_Settings.UiScale))) + " %"),
+				m_Lang.Text("H: interface {0}", m_Lang.Text(m_Settings.FlatHud ? "flat, classic" : "hologram")), m_Lang.Text("L: the panes lag as you turn: {0}", m_Lang.Text(m_Settings.HudLag ? "yes" : "no")) };
+			for (int i = 0; i < kPauseLines; ++i)
+				dl->AddText({ (w - ImGui::CalcTextSize(lines[i].c_str()).x) * 0.5f, top + PauseHeight() / static_cast<float>(kPauseLines) * static_cast<float>(i) }, i < 2 ? text : dim, lines[i].c_str());
+			m_Holo.End();
+			return;
+		}
+		const GoalView goal = CurrentGoal(g);
+		DrawPurse(dl, w, s);
+		float y = DrawGoalPane(dl, goal, s);
 		const bool asleep = m_Time - m_SleepAt >= 0.0f && m_Time - m_SleepAt < std::max(m_Content.Hand.SleepFade, 0.1f) + 9.0f;   // (the day's summary has the middle)
-		if (!asleep) DrawSteps(dl, y + 8.0f * s, s);
+		if (!asleep) y = DrawSteps(dl, y, goal, s);
+		y = DrawFoods(dl, y + 4.0f * s, s);
+		m_ColumnFoot = y;
 		if (!InMine() && !asleep) DrawBotMarks(dl, w, h, s);
 		if (g.PortersBehind())
 		{
 			// the fellers fell more than the porters take (economia-progresion-v3.md 5)
 			const std::string warn = m_Lang.Text("Your fellers fell more than your porters pick up ({0} logs lying)", g.LyingLogs(true));
 			const ImVec2 ws = ImGui::CalcTextSize(warn.c_str());
-			m_Holo.Begin(dl, MiddlePane(w, 122.0f * s), 2);
-			const ImVec2 a((w - ws.x) * 0.5f - 14.0f * s, 122.0f * s), b2((w + ws.x) * 0.5f + 14.0f * s, 134.0f * s + ws.y);   // under the goal's panel
+			m_Holo.Begin(dl, MiddlePane(w, 96.0f * s), 2);
+			const ImVec2 a((w - ws.x) * 0.5f - 14.0f * s, 96.0f * s), b2((w + ws.x) * 0.5f + 14.0f * s, 108.0f * s + ws.y);   // under the notices
 			m_Holo.Glass(dl, a, b2, Holo::Red);
 			dl->AddText({ a.x + 14.0f * s, a.y + 6.0f * s }, Holo::Red, warn.c_str());
 			m_Holo.End();
@@ -5027,13 +5483,15 @@ private:
 		const auto pillar = meta.What == Meta::Kind::Hito ? m_Pillars.find(meta.Index) : m_Pillars.end();
 		glm::vec3 stepAt;
 		std::string stepName;
-		const bool stepMark = StepMark(stepAt, stepName);
+		const bool stepMark = StepMark(stepAt, stepName), costShown = !asleep && !InMine() && DrawGoalCost(dl, goal, h);
 		if ((stepMark || (site && !site->Target->Placed) || pillar != m_Pillars.end()) && !m_Panel && !asleep && !InMine())
 		{
 			const glm::vec3 at = stepMark ? stepAt : site ? glm::vec3(site->At.x, GroundAt(site->At) + site->Def->Height + 1.2f, site->At.y) : pillar->second + glm::vec3(0.0f, 2.9f, 0.0f);
 			const std::string label = stepMark ? stepName : site ? m_Lang.Name("goal", site->Target->Id, site->Target->Id) : HitoName(g.Hitos[static_cast<size_t>(meta.Index)]);
-			DrawGoalMark(dl, at, label);
+			DrawGoalMark(dl, at, label, !costShown || stepMark);
+			DrawMap(dl, h, y, &at);
 		}
+		else if (!asleep) DrawMap(dl, h, y, nullptr);
 		if (!InMine()) DrawFocus(dl);
 
 		// the crosshair: a dot; on something, a ring, its name, a thin health bar and its action
@@ -5111,48 +5569,18 @@ private:
 		}
 
 		DrawBanner(dl, w, s);
-
-		// the load
-		{
-			// the one load: what is in the arms and its weight against the most
-			std::string what;
-			const auto add = [&](const std::string& res, int n) { if (n > 0) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + ResourceName(res, n); };
-			add(m_Content.Hand.CutResource, g.CarriedLogs);
-			add(m_Content.Hand.CutOutput, g.CarriedPlanks);
-			for (const auto& [res, n] : g.Carried) add(res, n);
-			std::string line = what.empty() ? "" : m_Lang.Text("Load {0}/{1}: {2}", g.LoadNow(), g.Stats().Load, what);
-			// empty hands: no box (a lone "-" read as a bug)
-			if (!line.empty())
-			{
-				const ImVec2 size = ImGui::CalcTextSize(line.c_str());
-				m_Holo.Begin(dl, RightPane({ w - 24.0f * s, h - 24.0f * s }), 3);
-				m_Holo.Glass(dl, { w - size.x - 52.0f * s, h - size.y - 40.0f * s }, { w - 22.0f * s, h - 22.0f * s });
-				m_Holo.Label(dl, { w - size.x - 37.0f * s, h - size.y - 31.0f * s }, sea, line.c_str());
-				// each piece that came in: a small "+1" rising from the box's top edge, a little apart
-				int k = 0;
-				for (const LoadPop& lp : m_LoadPops)
-				{
-					if (lp.Delay > 0.0f) continue;
-					const float t = lp.Age / 0.8f;
-					const int alpha = static_cast<int>(255.0f * std::clamp(1.6f - 1.6f * t, 0.0f, 1.0f));
-					const ImVec2 at(w - 60.0f * s - 16.0f * s * static_cast<float>(k++ % 4), h - size.y - 50.0f * s - 34.0f * s * (1.0f - (1.0f - t) * (1.0f - t)));
-					dl->AddText({ at.x + 1.0f * s, at.y + 1.0f * s }, Rgba(0, 0, 0, alpha / 2), "+1");
-					dl->AddText(at, Rgba(160, 230, 220, alpha), "+1");
-				}
-				m_Holo.End();
-			}
-		}
+		if (!asleep) DrawNotice(dl, w, s);
 
 		DrawSlots(dl, w, h);
 
 		// the keys: bottom left, always (a first player reads them before trying)
 		{
-			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause") + " - " + m_Lang.Text("F look round")
-				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause") + " - " + m_Lang.Text("F look round");
+			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause") + " - " + m_Lang.Text(m_FocusPinned ? "F take the names away" : "F look round, twice to keep it")
+				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause") + " - " + m_Lang.Text(m_FocusPinned ? "F take the names away" : "F look round, twice to keep it");
 			const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
 			HoloPlane pane;
 			pane.Pivot = { 0.5f * w, h - 8.0f * s };
-			pane.Pitch = 0.5f;
+			pane.Pitch = 0.15f;
 			m_Holo.Begin(dl, pane, 6);
 			const float small = 0.84f * ImGui::GetFontSize();
 			m_Holo.Label(dl, { 0.5f * (w - 0.84f * size.x), h - small - 8.0f * s }, Holo::Fade(dim, 0.85f), keys.c_str(), nullptr, small);
@@ -5206,6 +5634,7 @@ private:
 		float x = (w - total) * 0.5f;
 		const float y = h - box - 40.0f * s;   // over the keys
 		const float flash = std::clamp(1.0f - (m_Time - m_SlotChanged) / 0.4f, 0.0f, 1.0f);
+		DrawLoad(dl, x + total + 18.0f * s, y + box, s);
 		for (size_t i = 0; i < slots.size() && i < 9; ++i)
 		{
 			// a console's keys: each a pane of its own, leaning back, round the hand; the one in the hand comes forward
@@ -5234,14 +5663,19 @@ private:
 		if (!slots.empty())
 		{
 			// the active tool's damage, over the bar
-			const std::string dmg = m_Lang.Name("tool", m_Game.ToolId, m_Game.ToolId) + ": " + m_Lang.Text("wood {0}, stone {1} a strike", m_Lang.Num(m_Game.Stats().On("wood"), 1), m_Lang.Num(m_Game.Stats().On("stone"), 1));
-			const ImVec2 ds = ImGui::CalcTextSize(dmg.c_str());
+			std::string dmg = m_Lang.Name("tool", m_Game.ToolId, m_Game.ToolId) + ": " + m_Lang.Text("wood {0}, stone {1} a strike", m_Lang.Num(m_Game.Stats().On("wood"), 1), m_Lang.Num(m_Game.Stats().On("stone"), 1));
+			const float changed = m_Time - m_SlotChanged;
+			const bool told = changed >= 0.0f && changed < kToolTold;   // just taken: how much it multiplies on what one looks at
+			if (told) dmg = ToolMultiplier();
+			ImFont* font = told && m_FontBig ? m_FontBig : ImGui::GetFont();
+			const float size = font->FontSize * (told ? 1.0f + 0.25f * flash : 1.0f);
+			const ImVec2 ds = font->CalcTextSizeA(size, 1e9f, 0.0f, dmg.c_str());
 			HoloPlane pane;
 			pane.Pivot = { 0.5f * w, y };
 			pane.Pitch = 0.4f;
 			pane.Near = 20.0f * s;
 			m_Holo.Begin(dl, pane, 5);
-			m_Holo.Label(dl, { (w - ds.x) * 0.5f, y - ds.y - 16.0f * s }, Holo::Cyan, dmg.c_str());
+			m_Holo.Label(dl, { (w - ds.x) * 0.5f, y - ds.y - 16.0f * s }, told ? Holo::Fade(Holo::Amber, (kToolTold - changed) / 0.4f) : Holo::Cyan, dmg.c_str(), font, size);
 			m_Holo.End();
 		}
 	}
@@ -5578,19 +6012,28 @@ private:
 		float y = a.y + 2.0f * line + 16.0f * s;
 		std::string buy;
 		bool wheel = false;
+		std::string icon, pace;   // of the next row: its picture, and what it makes a minute (beside its count)
 		const auto row = [&](const std::string& name, const std::string& count, const std::string& gain, const std::string& price, bool open, bool can, const std::string& status, ImU32 statusColour)
 		{
 			const ImVec2 r0(a.x, y), r1(b.x, y + rowH - 6.0f * s);
 			const bool hover = open && mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y;
 			dl->AddRectFilled(r0, r1, hover ? Rgba(22, 88, 112, 240) : Rgba(10, 48, 66, open ? 235 : 150), 8.0f * s);
 			if (can) dl->AddRect(r0, r1, Rgba(255, 190, 92, 200), 8.0f * s, 0, 2.0f * s);
-			dl->AddText(nameFont, nameSize, { r0.x + 16.0f * s, r0.y + pad }, open ? text : dim, name.c_str());
-			if (!count.empty())
-				dl->AddText({ r0.x + 30.0f * s + nameFont->CalcTextSizeA(nameSize, 1e9f, 0.0f, name.c_str()).x, r0.y + pad + nameSize - line }, gold, count.c_str());
+			const float side = rowH - 14.0f * s, tx = r0.x + (m_Icons.Has(icon) ? side + 20.0f * s : 16.0f * s);
+			m_Icons.Draw(dl, icon, { r0.x + 8.0f * s, r0.y + 4.0f * s }, side, Holo::Fade(Holo::Cyan, 0.5f), open ? 1.0f : 0.35f);
+			dl->AddText(nameFont, nameSize, { tx, r0.y + pad }, open ? text : dim, name.c_str());
+			const float after = tx + 14.0f * s + nameFont->CalcTextSizeA(nameSize, 1e9f, 0.0f, name.c_str()).x;
+			if (!count.empty()) dl->AddText({ after, r0.y + pad + nameSize - line }, gold, count.c_str());
+			if (!pace.empty()) dl->AddText({ after + ImGui::CalcTextSize(count.c_str()).x + 16.0f * s, r0.y + pad + nameSize - line }, sea, pace.c_str());
+			icon.clear();
+			pace.clear();
 			dl->PushClipRect(r0, { r1.x - 260.0f * s, r1.y }, true);
 			const float gap = rowH < roomy - 1.0f ? 1.0f * s : 4.0f * s;
-			dl->AddText({ r0.x + 16.0f * s, r0.y + nameSize + pad + gap }, open ? green : dim, gain.c_str());
-			if (!status.empty()) dl->AddText({ r0.x + 16.0f * s, r0.y + nameSize + line + pad + 2.0f * gap }, statusColour, status.c_str());
+			// (many rows: the two lines under the name a little smaller, so all three fit)
+			const float under = rowH < roomy - 1.0f ? std::min(line, 0.5f * (rowH - 8.0f * s - pad - nameSize)) : line;
+			ImFont* font = ImGui::GetFont();
+			dl->AddText(font, under, { tx, r0.y + nameSize + pad + gap }, open ? green : dim, gain.c_str());
+			if (!status.empty()) dl->AddText(font, under, { tx, r0.y + nameSize + under + pad + 2.0f * gap }, statusColour, status.c_str());
 			dl->PopClipRect();
 			if (!price.empty())
 			{
@@ -5607,6 +6050,7 @@ private:
 			const bool open = g.BotOpen(k.Id), can = g.CanBuyBot(k.Id);
 			const int owned = g.BotCount(k.Id), cap = g.BotCap(k.Id);
 			const std::string name = open ? m_Lang.Name("bot", k.Id, k.Id) : "?";
+			icon = open ? TradeIcon(k.Id) : "lock";
 			if (!open)
 			{
 				row(name, "", m_Lang.Text("Opens with: {0}", m_Lang.Name("goal", k.After, k.After)), "", false, false, "", dim);
@@ -5631,7 +6075,10 @@ private:
 				price = m_Lang.Text("Buy for {0}", Big(cost) + " " + ResourceName("coin", 2));
 				if (!can) { status = m_Lang.Text("You need {0} more", Big(cost - g.Count("coin")) + " " + ResourceName("coin", 2)); colour = red; }
 				else { status = m_Lang.Text("The next one: {0}", Big(cost * ec.BotGrowth) + " " + ResourceName("coin", 2)); colour = dim; }
+				// at the pace of one of them, how long this one takes to pay for itself
+				if (const double back = m_Pace.PaybackMinutes(g, k.Id); back >= 0.0) status = Dotted({ m_Pace.Of(g, k.Id).Measured ? m_Lang.Text("This one pays for itself in {0}", MinutesText(back)) : m_Lang.Text("This one pays for itself in {0} at best", MinutesText(back)), status });
 			}
+			pace = PaceText(m_Pace.Of(g, k.Id));
 			if (row(name, std::to_string(owned) + "/" + std::to_string(cap), TradeGain(k.Id), price, true, can, status, colour)) buy = k.Id;
 		}
 		// the small chargers by the works (the director 2026-12-22): where, for whom, how many places, how far it saves
@@ -5640,6 +6087,7 @@ private:
 		{
 			const PostInstance& p = g.Posts[pi];
 			const std::string name = m_Lang.Name("post", p.Def->Id, p.Def->Id);
+			icon = "charger";
 			std::string kinds;
 			for (const std::string& k : p.Def->Kinds) kinds += (kinds.empty() ? "" : ", ") + m_Lang.Name("bots", k, k + "s");
 			const float far = glm::length(p.At - g.StationAt);
@@ -5882,6 +6330,7 @@ private:
 				for (const std::string& wmsg : r.Warnings) GB_CLIENT_WARN("Incremental: save: {}", wmsg);
 				const AwaySummary away = ApplyAway(m_Game, r.File, WallClockNow());   // (the marks move up by what was earned away)
 				m_Income = r.File.Income;
+				if (!r.File.Map.empty() && !m_Seen.Read(r.File.Map)) GB_CLIENT_WARN("Incremental: save: the map does not read, it is drawn again walking");
 				GB_CLIENT_INFO("Incremental: game {} continued (day {}, {} coins); away {:.0f} s, {:.0f} s counted: +{} coins", path, m_Game.Day,
 					m_Game.Count("coin"), away.AwaySeconds, away.CountedSeconds, away.Coins);
 				if (away.Coins > 0)
@@ -5921,6 +6370,12 @@ private:
 	{
 		m_Story.Begin(m_Game);
 		m_StoryLine.clear();
+		m_Pace.Reset(m_Game);
+		m_Offers.Reset(m_Game);
+		m_Notice.clear();
+		m_NoticeNext.clear();
+		m_NoticeAt = -100.0f;
+		m_FocusPinned = false;
 		m_SeenOpened = m_Game.HitosOpened;
 		m_CoinsSeen = m_Game.Count("coin");
 		m_CoinsShown = m_CoinsSeen;
@@ -5942,6 +6397,7 @@ private:
 		f.SavedAt = WallClockNow();
 		f.Player = { true, m_Player.GetPosition(), m_Yaw, m_Pitch };
 		f.Income = m_Income;
+		if (m_Seen.Count() > 0) f.Map = m_Seen.Text();
 		std::string error;
 		if (SaveToFile(m_SavePath, m_Game, f, &error)) m_SavedAt = m_Time;
 		else GB_CLIENT_WARN("Incremental: the game could not be saved: {}", error);
@@ -5979,6 +6435,8 @@ private:
 	{
 		m_Game.Start(m_Content, m_Placements);
 		m_Income = {};
+		m_Seen.Clear();
+		m_MapArt.Reveal(m_Seen);
 		m_Kicks.clear();
 		m_Falls.clear();
 		m_Pending.clear();
@@ -6073,7 +6531,7 @@ private:
 			dl->AddText({ cx - sz.x * 0.5f, y + 7.0f * s }, Holo::Text, label.c_str());
 			return hover && click;
 		};
-		float y = h * 0.45f + 4.0f * ImGui::GetTextLineHeight() + 46.0f * s;   // under the pause's four lines (Paused, the keys, T, G), above the tool bar
+		float y = PauseTop(h) + PauseHeight();   // under the pause's lines
 		const ImVec2 vs = ImGui::CalcTextSize(volume.c_str());
 		dl->AddText({ (w - vs.x) * 0.5f, y }, Holo::Dim, volume.c_str());
 		y += vs.y + 14.0f * s;
@@ -6453,7 +6911,8 @@ private:
 		{
 			const MineDef::Vein& v = d.Veins[static_cast<size_t>(t.Index)];
 			const MineDef::Ore& ore = d.Ores.at(v.Resource);
-			name = m_Lang.Text("Vein: {0}", ResourceName(v.Resource, 2)) + "  -  " + m_Lang.Text("{0} coins each", Big(g.ArrivalValue(v.Resource)));
+			name = Dotted({ m_Lang.Text("Vein: {0}", ResourceName(v.Resource, 2)), m_Lang.Text("{0} with {1}", Strikes(VeinStrikes(g, t.Index)), ToolWord(g.ToolId)),
+				YieldText({ { v.Resource, ore.Yield } }), m_Lang.Text("{0} coins each", Big(g.ArrivalValue(v.Resource))) });
 			health = g.Mine.Health[static_cast<size_t>(t.Index)] / ore.Health;
 			action = g.VeinFull(t.Index) ? m_Lang.Text("Your arms are full: load the wagon") : m_Lang.Text("Click: strike it (+{0})", ore.Yield);
 		}
@@ -6716,6 +7175,23 @@ private:
 				x = b.x + 8.0f * s;
 			}
 			if (!gensOpen && m_PanelTab == 1) m_PanelTab = 0;
+			if (m_PanelTab == 0)
+			{
+				// only what can be bought now
+				int can = 0;
+				for (const Perk& p : hands.Perks) can += m_Game.Offer(p.Id).Affordable;
+				const std::string label = m_Lang.Text("Only what I can buy ({0})", can);
+				const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+				const ImVec2 a(x + 20.0f * s, p0.y + 12.0f * s), b(a.x + ts.x + 50.0f * s, p0.y + 26.0f * s + ts.y);
+				const bool hover = inside(a, b);
+				dl->AddRectFilled(a, b, m_OnlyBuyable ? Rgba(122, 84, 24, 240) : hover ? Rgba(24, 92, 116, 235) : Rgba(12, 50, 68, 235), 6.0f * s);
+				dl->AddRect(a, b, Holo::Fade(Holo::Amber, m_OnlyBuyable ? 0.95f : 0.45f), 6.0f * s, 0, 1.4f * s);
+				const ImVec2 k0(a.x + 12.0f * s, 0.5f * (a.y + b.y) - 7.0f * s), k1(k0.x + 14.0f * s, k0.y + 14.0f * s);
+				dl->AddRect(k0, k1, Holo::Amber, 2.0f * s, 0, 1.4f * s);
+				if (m_OnlyBuyable) dl->AddRectFilled({ k0.x + 3.5f * s, k0.y + 3.5f * s }, { k1.x - 3.5f * s, k1.y - 3.5f * s }, Holo::Amber, 1.0f * s);
+				dl->AddText({ a.x + 34.0f * s, a.y + 7.0f * s }, Holo::Text, label.c_str());
+				if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { m_OnlyBuyable = !m_OnlyBuyable; PlaySfx("ui", 0.3f); }
+			}
 		}
 		const std::string coins = m_Lang.Text("Coins") + "  " + Big(m_Game.Count("coin"));
 		const ImVec2 cs = big->CalcTextSizeA(big->FontSize, 1e9f, 0.0f, coins.c_str());
@@ -6750,7 +7226,96 @@ private:
 		const float gap = 22.0f * s, colW = (p1.x - p0.x - 3.0f * gap) * 0.5f;
 		const float headH = font->FontSize + 4.0f * s, branchH = small + 3.0f * s;
 		std::string bought;
-		for (int col = 0; col < 2; ++col)
+		// a node's card; `indent`: pixels its texts leave at the left
+		const auto card = [&](const Perk& p, const std::string& group, ImVec2 a, ImVec2 b, float indent)
+		{
+			const PerkOffer o = m_Game.Offer(p.Id);
+			const bool focus = p.Id == m_PerkFocus;
+			const bool distant = o.Locked || (!o.Affordable && !o.Maxed && o.Cost > 5 * std::max(m_Game.Count("coin"), 20));   // what is far steps back
+			const bool hover = inside(a, b);
+			const auto fl = m_PerkFlash.find(p.Id);
+			const float flash = fl == m_PerkFlash.end() ? 0.0f : std::max(0.0f, 1.0f - (t - fl->second) / 0.6f);
+			const ImU32 fill = o.Locked ? Rgba(8, 30, 42, 235) : hover ? Rgba(22, 88, 112, 245) : Rgba(10, 48, 66, 240);
+			dl->AddRectFilled(a, b, fill, 7.0f * s);
+			// the level bar along the bottom: how much of the node is bought
+			const float frac = static_cast<float>(o.Level) / static_cast<float>(std::max(p.Levels, 1));
+			dl->AddRectFilled({ a.x, b.y - 4.0f * s }, { a.x + (b.x - a.x) * frac, b.y }, GroupColour(group, o.Locked ? 90 : 230), 7.0f * s, ImDrawFlags_RoundCornersBottom);
+			if (o.Affordable) dl->AddRect(a, b, Rgba(255, 190, 92, 170 + static_cast<int>(70.0f * std::sin(t * 5.0f))), 7.0f * s, 0, 2.5f * s);
+			else dl->AddRect(a, b, o.Locked ? Rgba(70, 130, 146, 90) : Rgba(104, 228, 242, 120), 7.0f * s, 0, 1.0f * s);
+			if (flash > 0.0f) dl->AddRect(a, b, Rgba(255, 250, 240, static_cast<int>(255 * flash)), 7.0f * s, 0, 3.0f * s);
+			dl->PushClipRect(a, b, true);
+			const float tx = a.x + 9.0f * s + indent;
+			float ty = a.y + 3.0f * s;
+			// name and level n/m
+			const std::string lv = o.Maxed ? m_Lang.Text("Maxed") : std::to_string(o.Level) + "/" + std::to_string(p.Levels);
+			const float lw = font->CalcTextSizeA(small, 1e9f, 0.0f, lv.c_str()).x;
+			dl->AddText(font, font->FontSize, { tx, ty }, o.Locked ? dim : text, m_Lang.Name("perk", p.Id, p.Id).c_str());
+			dl->AddText(font, small, { b.x - lw - 9.0f * s, ty + 1.0f * s }, o.Maxed ? gold : dim, lv.c_str());
+			ty += font->FontSize + 1.0f * s;
+			// what the next level changes, in numbers
+			const std::string effect = NodeEffect(p, o.Maxed);
+			dl->AddText(font, small, { tx, ty }, o.Locked ? dim : Holo::Green, effect.c_str());
+			ty += small + 1.0f * s;
+			const float lastY = b.y - small - 6.0f * s;
+			// its price, what it waits for, or what you lack
+			std::string state;
+			ImU32 stateColour = dim;
+			if (o.Maxed) state.clear();
+			else if (o.Locked) { state = NodeNeeds(p, o); stateColour = red; }
+			else if (o.Affordable) { state = m_Lang.Text("Buy: {0}", Big(o.Cost) + " " + ResourceName("coin", o.Cost)); stateColour = gold; }
+			else
+			{
+				// the price, and what is missing when the card is wide enough for it
+				state = Big(o.Cost) + " " + ResourceName("coin", o.Cost);
+				const std::string more = state + "  " + m_Lang.Text("({0} more)", Big(o.Cost - m_Game.Count("coin")));
+				if (font->CalcTextSizeA(small, 1e9f, 0.0f, more.c_str()).x <= b.x - tx - 6.0f * s) state = more;
+			}
+			// (a card too low for a third line has it at the end of the second)
+			if (!state.empty() && lastY < ty - 3.0f * s) dl->AddText(font, small, { b.x - font->CalcTextSizeA(small, 1e9f, 0.0f, state.c_str()).x - 9.0f * s, ty - small - 1.0f * s }, stateColour, state.c_str());
+			else if (!state.empty()) dl->AddText(font, small, { tx, std::max(ty, lastY) }, stateColour, state.c_str());
+			dl->PopClipRect();
+			if (distant && !hover && !focus) dl->AddRectFilled(a, b, Rgba(7, 28, 40, 130), 7.0f * s);
+			if (focus)
+			{
+				// the one the notice spoke of
+				const float beat = 0.5f + 0.5f * std::sin(t * 4.0f), out = (3.0f + 4.0f * beat) * s;
+				dl->AddRect({ a.x - out, a.y - out }, { b.x + out, b.y + out }, Holo::Fade(Holo::Amber, 0.9f - 0.5f * beat), 9.0f * s, 0, 2.0f * s);
+				dl->AddRect(a, b, Holo::Amber, 7.0f * s, 0, 3.5f * s);
+			}
+			if (hover && o.Affordable && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) bought = p.Id;
+		};
+		if (m_OnlyBuyable)
+		{
+			// what can be bought now, the cheapest first, in big cards; with nothing, what is nearest
+			std::vector<std::pair<int, const Perk*>> can;
+			const Perk* near = nullptr;
+			int nearest = 0;
+			for (const Perk& p : hands.Perks)
+			{
+				const PerkOffer o = m_Game.Offer(p.Id);
+				if (o.Affordable) can.push_back({ o.Cost, &p });
+				else if (!o.Locked && !o.Maxed && (!near || o.Cost < nearest)) { near = &p; nearest = o.Cost; }
+			}
+			std::sort(can.begin(), can.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+			if (can.empty())
+			{
+				const std::string none = m_Lang.Text("Nothing you can buy yet") + (near ? ". " + m_Lang.Text("The nearest: {0}, {1} coins to go", m_Lang.Name("perk", near->Id, near->Id), Whole(nearest - m_Game.Count("coin"))) : "");
+				dl->AddText({ p0.x + 26.0f * s, top + 16.0f * s }, text, none.c_str());
+			}
+			const int lines = std::max(1, (static_cast<int>(can.size()) + 1) / 2);
+			const float cardH = std::min((bottom - top) / static_cast<float>(lines) - 8.0f * s, 5.0f * font->FontSize);
+			for (size_t i = 0; i < can.size(); ++i)
+			{
+				const Perk& p = *can[i].second;
+				std::string group;
+				for (const PerkBranch& b : hands.Branches) if (b.Id == p.Branch) group = b.Group;
+				const ImVec2 a(p0.x + gap + static_cast<float>(i % 2) * (colW + gap), top + static_cast<float>(i / 2) * (cardH + 8.0f * s));
+				const float side = cardH - 14.0f * s;
+				card(p, group, a, { a.x + colW, a.y + cardH }, side + 8.0f * s);
+				m_Icons.Draw(dl, BranchIcon(p.Branch), { a.x + 7.0f * s, a.y + 5.0f * s }, side, GroupColour(group, 160));
+			}
+		}
+		for (int col = 0; col < 2 && !m_OnlyBuyable; ++col)
 		{
 			std::vector<std::string> groups;
 			for (const std::string& g : hands.PerkGroups) if ((g == hands.PerkGroups.front()) == (col == 0)) groups.push_back(g);
@@ -6775,53 +7340,13 @@ private:
 					const std::string name = std::to_string(index) + ". " + m_Lang.Name("branch", branch.Id, branch.Id);
 					dl->AddText(font, small, { x0 + 2.0f * s, y }, Holo::Dim, name.c_str());
 					const float cardTop = y + branchH, cardH = rowH - branchH - 4.0f * s;
-					const float cardW = (colW - 8.0f * s * static_cast<float>(std::max<size_t>(nodes.size(), 1) - 1)) / static_cast<float>(std::max<size_t>(nodes.size(), 1));
+					const float aside = nodes.size() > 2 ? 0.0f : cardH + 6.0f * s;   // the branch's picture, before its cards (three need the whole row)
+					if (aside > 0.0f) m_Icons.Draw(dl, BranchIcon(branch.Id), { x0, cardTop }, cardH, GroupColour(group, 130));
+					const float cardW = (colW - aside - 8.0f * s * static_cast<float>(std::max<size_t>(nodes.size(), 1) - 1)) / static_cast<float>(std::max<size_t>(nodes.size(), 1));
 					for (size_t k = 0; k < nodes.size(); ++k)
 					{
 						const Perk& p = *nodes[k];
-						const PerkOffer o = m_Game.Offer(p.Id);
-						const ImVec2 a(x0 + static_cast<float>(k) * (cardW + 8.0f * s), cardTop), b(a.x + cardW, cardTop + cardH);
-						const bool hover = inside(a, b);
-						const auto fl = m_PerkFlash.find(p.Id);
-						const float flash = fl == m_PerkFlash.end() ? 0.0f : std::max(0.0f, 1.0f - (t - fl->second) / 0.6f);
-						const ImU32 fill = o.Locked ? Rgba(8, 30, 42, 235) : hover ? Rgba(22, 88, 112, 245) : Rgba(10, 48, 66, 240);
-						dl->AddRectFilled(a, b, fill, 7.0f * s);
-						// the level bar along the bottom: how much of the node is bought
-						const float frac = static_cast<float>(o.Level) / static_cast<float>(std::max(p.Levels, 1));
-						dl->AddRectFilled({ a.x, b.y - 4.0f * s }, { a.x + (b.x - a.x) * frac, b.y }, GroupColour(group, o.Locked ? 90 : 230), 7.0f * s, ImDrawFlags_RoundCornersBottom);
-						if (o.Affordable) dl->AddRect(a, b, Rgba(255, 190, 92, 170 + static_cast<int>(70.0f * std::sin(t * 5.0f))), 7.0f * s, 0, 2.5f * s);
-						else dl->AddRect(a, b, o.Locked ? Rgba(70, 130, 146, 90) : Rgba(104, 228, 242, 120), 7.0f * s, 0, 1.0f * s);
-						if (flash > 0.0f) dl->AddRect(a, b, Rgba(255, 250, 240, static_cast<int>(255 * flash)), 7.0f * s, 0, 3.0f * s);
-						dl->PushClipRect(a, b, true);
-						const float tx = a.x + 9.0f * s;
-						float ty = a.y + 3.0f * s;
-						// name and level n/m
-						const std::string lv = o.Maxed ? m_Lang.Text("Maxed") : std::to_string(o.Level) + "/" + std::to_string(p.Levels);
-						const float lw = font->CalcTextSizeA(small, 1e9f, 0.0f, lv.c_str()).x;
-						dl->AddText(font, font->FontSize, { tx, ty }, o.Locked ? dim : text, m_Lang.Name("perk", p.Id, p.Id).c_str());
-						dl->AddText(font, small, { b.x - lw - 9.0f * s, ty + 1.0f * s }, o.Maxed ? gold : dim, lv.c_str());
-						ty += font->FontSize + 1.0f * s;
-						// what the next level changes, in numbers
-						const std::string effect = NodeEffect(p, o.Maxed);
-						dl->AddText(font, small, { tx, ty }, o.Locked ? dim : Holo::Green, effect.c_str());
-						ty += small + 1.0f * s;
-						const float lastY = b.y - small - 6.0f * s;
-						// its price, what it waits for, or what you lack
-						std::string state;
-						ImU32 stateColour = dim;
-						if (o.Maxed) state.clear();
-						else if (o.Locked) { state = NodeNeeds(p, o); stateColour = red; }
-						else if (o.Affordable) { state = m_Lang.Text("Buy: {0}", Big(o.Cost) + " " + ResourceName("coin", o.Cost)); stateColour = gold; }
-						else
-						{
-							// the price, and what is missing when the card is wide enough for it
-							state = Big(o.Cost) + " " + ResourceName("coin", o.Cost);
-							const std::string more = state + "  " + m_Lang.Text("({0} more)", Big(o.Cost - m_Game.Count("coin")));
-							if (font->CalcTextSizeA(small, 1e9f, 0.0f, more.c_str()).x <= b.x - tx - 6.0f * s) state = more;
-						}
-						if (!state.empty()) dl->AddText(font, small, { tx, std::max(ty, lastY) }, stateColour, state.c_str());
-						dl->PopClipRect();
-						if (hover && o.Affordable && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) bought = p.Id;
+						card(p, group, { x0 + aside + static_cast<float>(k) * (cardW + 8.0f * s), cardTop }, { x0 + aside + static_cast<float>(k) * (cardW + 8.0f * s) + cardW, cardTop + cardH }, 0.0f);
 					}
 					y += rowH;
 				}
@@ -6844,6 +7369,21 @@ private:
 	int m_TargetSeen = -1;                 // what the target's pane is of, since when, and the way it faces
 	float m_TargetAt = 0.0f, m_TargetFacing = 0.0f;
 	float m_FocusAt = -100.0f;             // F
+	bool m_FocusPinned = false;            // F twice: its names stay
+	// what the HUD says of the game (HudData.h), and its pictures (HudArt.h)
+	static constexpr float kNoticeLife = 7.0f, kNoticeRecall = 30.0f;   // seconds a notice is there, and Tab still goes to its card
+	static constexpr float kToolTold = 1.8f, kGoalWide = 268.0f;        // seconds; pixels at scale 1
+	IncomeView m_Pace;
+	OfferWatch m_Offers;
+	Explored m_Seen;
+	HudIcons m_Icons;
+	IslandMap m_MapArt;
+	std::string m_Notice, m_PerkFocus;     // the upgrade told of; the card marked in the tree
+	std::vector<std::string> m_NoticeNext;
+	float m_NoticeAt = -100.0f, m_HudTick = 0.0f;
+	float m_PurseLeft = 1e9f, m_ColumnFoot = 0.0f;   // pixels: the left edge of the purse's pane, the foot of the goal's column
+	bool m_OnlyBuyable = false, m_FontsStale = false;
+	bool m_HudKeys[3] = {};
 	glm::vec3 m_FocusFrom{ 0.0f };
 	bool m_FWasDown = false;
 	Content m_Content;

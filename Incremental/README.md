@@ -46,13 +46,16 @@ cmake --build build --config Release --target Incremental
 | Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
 | 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra grande a dos manos, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier material, cada una con su multiplicador (`mult` en hands.json: el hacha x4 en madera y x1,5 en piedra). La que acabas de fabricar pasa a ser la activa, y el aviso del pino dice cuántos golpes daría la mejor que tienes |
 | E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila, dormir en la cama (desde el principio, en el jergón: fundido de 2 s, el resumen del día y el cobro de la noche; ya no recarga a los autómatas; el mundo no se para), comprar el mueble de un hueco de la casa, cocinar un plato en el fogón, tomar, sembrar o cosechar un bancal del huerto, subir de nivel la rueda grande de la sierra de agua ya hecha |
-| F | Mirar alrededor con el visor: una onda recorre el suelo y nueve segundos de etiquetas holográficas dicen qué hay cerca |
+| F | Mirar alrededor con el visor: una onda recorre el suelo y nueve segundos de etiquetas holográficas dicen qué hay cerca. Pulsada otra vez antes de dos segundos, las etiquetas se quedan fijas y van contigo hasta que la pulses de nuevo. Solo se etiqueta lo que da un recurso o es una obra, nunca los adornos |
 | Q | Comer una hortaliza del huerto (de la carga primero, después de la despensa): la del bono con menos tiempo por delante. Una más débil que el bono activo no se come |
 | R | Mirando un bancal: cambiar la hortaliza que siembra E (tomate, patata, haba) |
 | Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) y pestaña Casa (las habitaciones con sus muebles, lo que da cada uno en números y su precio; clic para comprar) |
 | Esc | Pausa (o cerrar las mejoras) |
 | Q (en pausa) | Salir |
 | T (en pausa) | Temblor de la cámara: 100 %, 50 %, quitado (accesibilidad; también `--shake=0..1`). Se recuerda en settings.json |
+| U (en pausa) | Tamaño de la interfaz: 80, 90, 100, 115 y 130 % (`--ui-scale=1.3`). Se recuerda en settings.json |
+| H (en pausa) | Interfaz en holograma o plana, la clásica: sin giro, curva ni relieve (`--flat-hud`). Se recuerda |
+| L (en pausa) | Si los paneles se retrasan al girar la cabeza (`--no-hud-lag`). Se recuerda |
 | V (en pausa) | Volumen general: 100 %, 75 %, 50 %, 25 %, 0. Se recuerda en settings.json |
 | N (en pausa) | Nueva partida (también con el botón de la pausa); pide confirmación en la propia pausa: S, Y o Intro empieza de cero, N sigue |
 | G (en pausa) | Hierba 3D: media, alta, quitada, baja (densidad y distancia; también `--grass=off\|low\|medium\|high`). Se recuerda en settings.json |
@@ -237,6 +240,16 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   capas a distinta profundidad y un poco por detrás de la cabeza al girarla; el ratón se lleva a su plano (`Unproject`). En la isla: el rombo y el haz del
   objetivo, su obra como un edificio de luz (`AddGoalGhost`), las marcas y la ficha de lo que se mira. Se abre por primera vez al desembarcar (el visor que
   alguien dejó en el muelle). Colores en `Holo::`: cian la luz, ámbar lo que se busca ahora, verde lo hecho y rojo lo que falta.
+- **Lo que dice el HUD** (`HudData.*`, solo lectura del juego, prueba `incremental_hud`; `HudArt.*`, sus dibujos). Sin abrir ningún menú: arriba a la
+  izquierda el objetivo con una línea por recurso y lo que falta, el tiempo que queda al ritmo actual y, debajo, qué hacer ahora y los dos pasos siguientes;
+  arriba a la derecha las monedas con su ritmo (`IncomeView`: ventas tuyas y de los autómatas en los últimos 60 s; ni las compras ni el cobro de la noche
+  cuentan), el día con su hora y el bote de la noche; junto a las herramientas, la carga. El coste del objetivo flota sobre su obra al mirarla (`DrawGoalCost`).
+  Una mejora que pasa a ser pagable se avisa una vez por nivel (`OfferWatch`, `DrawNotice`: siete segundos, de una en una; Tab abre el árbol con su tarjeta marcada); el
+  árbol tiene «Solo comprables». La energía tiene su sitio (`Energy()` en `IncrementalApp.cpp`, junto a la hora) y no se dibuja mientras no exista
+  la mecánica. El minimapa (`Explored`, `IslandMap`) solo dibuja el suelo a 17 m de por donde se ha pasado y va en la partida (`map`). Iconos:
+  `assets/ui/incremental/icons.png`, cortados de las láminas con `tools/ui/build_icons.py`. Capturas: `--state=hud` (objetivo a medias, con ventas), `hud_notice`
+  (el aviso), `hud_ghost`, `hud_tool`, `treeonly` (solo comprables), `treefocus` (la tarjeta del aviso marcada); `--focus=20 --focus-pinned` (visor fijo); `--state-save=<f>` guarda el estado como partida para compararlo
+  con otra versión. En llvmpipe un fotograma tarda segundos: `--step=2 --frames=3` para que lo que se anima llegue a verse.
 - **La mano** (`tools/realistic/hands.py`): un guante de cuero cerrado sobre el mango, con su manga; las herramientas van en `GRIP`, a lo largo de `AXIS`.
 - **Agua** (`sea`): `windSea` (olas cortas), `lace` (red de espuma en lo somero) y `shoal` por playa (menos: el fondo cae antes y se ve turquesa).
   El fondo es de cantos (`ground.seabed`, 0..1: la capa `gravel`) con piedras sueltas encima (`real_pebbles`); el oleaje corto tapa el largo y la espuma son hilos a lo largo de la orilla.
@@ -451,6 +464,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/Look.*` | El aspecto de la isla: lee `look_real.json` y reparte la decoración (`PlaceDecor`). CPU; test `incremental_look` |
 | `Incremental/src/Arrival.*` | La llegada en barca de una partida nueva: rumbo, frases, negro. CPU; test `incremental_arrival` |
 | `Incremental/src/HoloPlane.h`, `HoloUi.*` | El HUD como hologramas en 3D: el plano de cada panel (CPU, con su prueba) y su dibujo |
+| `Incremental/src/HudData.*`, `HudArt.*` | Lo que el HUD dice del juego (CPU: objetivo y faltante, ritmo, avisos, carga, terreno visto) y sus iconos y minimapa |
 | `Incremental/src/IncrementalApp.cpp` | La aplicación: ventana, isla, mar, elementos y sus piezas móviles, primera persona, el bucle (golpes, mano y herramienta, astillas, sonido) y el HUD con el panel de mejoras. «Un día de jugo» (22-12): el golpe se resuelve al clic y su respuesta llega en el impacto del swing (anticipación, golpe, parón de 45-70 ms solo visual: el ritmo y la ventana del golpe a tiempo no se congelan); temblor de cámara por trauma; el pino o la roca se sacuden; números de daño en el mundo (crítico naranja con «!», fortuna/dorado en oro); el pino cae en `fallSeconds` (se inclina, acelera, rebota, polvo y acículas, luego los troncos); contador de monedas que rueda y «+1» por pieza en la carga; pulso y estandarte al construir |
 | `Incremental/src/JuiceFx.*` | Las partículas del jugo sobre `GB::ParticleSystem`: astillas, corteza, acículas, polvo, esquirlas, chispas del crítico, monedas y motas de obra, con la paleta de elements.json |
 | `Incremental/src/Sfx.*` | Los efectos de sonido sintetizados en código (sin ficheros ni licencias): golpe de madera y de piedra, crítico, fortuna, crujido y golpe del pino, roca rota, monedas, compra, obra, pieza a la carga, tic y clic. CPU, en `IncrementalCore`; el test `incremental_loop` los mide |

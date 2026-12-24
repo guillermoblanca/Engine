@@ -6,14 +6,14 @@
 add_library(IncrementalCore STATIC
     src/IncrementalData.cpp
     src/IslandShape.cpp src/IslandGrass.cpp src/Elements.cpp src/Game.cpp src/Garden.cpp src/Hours.cpp src/MineData.cpp src/MineShape.cpp src/MineFloor.cpp
-	src/MineLight.cpp src/Mine.cpp src/Nav.cpp src/Sfx.cpp src/Colliders.cpp src/Save.cpp src/Look.cpp src/Story.cpp src/Arrival.cpp src/Day.cpp)
+	src/MineLight.cpp src/Mine.cpp src/Nav.cpp src/Sfx.cpp src/Colliders.cpp src/Save.cpp src/Look.cpp src/Story.cpp src/Arrival.cpp src/Day.cpp src/HudData.cpp)
 target_include_directories(IncrementalCore PUBLIC src)
 target_link_libraries(IncrementalCore PUBLIC GB::Sim)
 target_include_directories(IncrementalCore SYSTEM PRIVATE ${json_SOURCE_DIR}/include)
 target_compile_definitions(IncrementalCore PRIVATE GB_INCREMENTAL_CONTENT_DIR="${CMAKE_SOURCE_DIR}/assets/data/incremental")
 
 add_executable(Incremental
-    src/IncrementalApp.cpp src/JuiceFx.cpp src/RuinsView.cpp src/LighthouseView.cpp src/LifeView.cpp src/MineView.cpp src/HoloUi.cpp
+    src/IncrementalApp.cpp src/JuiceFx.cpp src/RuinsView.cpp src/LighthouseView.cpp src/LifeView.cpp src/MineView.cpp src/HoloUi.cpp src/HudArt.cpp
     ${CMAKE_SOURCE_DIR}/Editor/src/Lang.cpp
     ${CMAKE_SOURCE_DIR}/Editor/src/ImGuiLayer.cpp)
 target_include_directories(Incremental PRIVATE ${CMAKE_SOURCE_DIR}/Editor/src)

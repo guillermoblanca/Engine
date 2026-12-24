@@ -20,6 +20,8 @@ namespace GB::Incremental
 	public:
 		// Once a frame, before anything else: the screen, the camera, and how the head turned (the panes lag behind it; `sway` 0: they do not).
 		void Frame(float w, float h, float fovDegrees, float scale, float time, const glm::mat4& viewProjection, const glm::vec3& eye, float yaw, float pitch, float sway);
+		// The classic HUD: its panes lie on the screen, neither turned nor in relief. `still`: they do not breathe either.
+		void Style(bool flat, bool still) { m_Flat = flat; m_Still = still; }
 		const HoloEye& Eye() const { return m_Eye; }
 		void Boot(float at) { m_BootAt = at; }   // the panes unfold one after another from that moment
 
@@ -57,7 +59,7 @@ namespace GB::Incremental
 		glm::vec3 m_Eyes{ 0.0f }, m_Right{ 1.0f, 0.0f, 0.0f }, m_Up{ 0.0f, 1.0f, 0.0f };
 		glm::vec2 m_Size{ 1.0f }, m_Lag{ 0.0f };
 		float m_Scale = 1.0f, m_Time = 0.0f, m_BootAt = -1000.0f, m_Yaw = 0.0f, m_Pitch = 0.0f;
-		bool m_First = true, m_Mouse = false;
+		bool m_First = true, m_Mouse = false, m_Flat = false, m_Still = false;
 		ImVec2 m_MouseWas{ 0.0f, 0.0f };
 	};
 }

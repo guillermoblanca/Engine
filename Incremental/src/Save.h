@@ -45,6 +45,7 @@ namespace GB::Incremental
 		double SavedAt = 0.0;   // seconds since 1970 (wall clock), when it was written
 		PlayerPose Player;
 		IncomeMeter Income;
+		std::string Map;         // the ground walked by (Explored::Text, HudData.h); "" none
 	};
 
 	struct LoadResult
@@ -94,6 +95,9 @@ namespace GB::Incremental
 		float Shake = 1.0f;          // the camera shake (T in the pause): 1, 0.5, 0
 		float Volume = 1.0f;         // the master volume (V in the pause): 1, 0.75, 0.5, 0.25, 0
 		std::string GrassQuality;    // "" not chosen (the grass's own default)
+		float UiScale = 1.0f;        // the HUD's size (U in the pause): x its own, 0.7 .. 1.4
+		bool FlatHud = false;        // H: its panes flat, neither turned nor in relief
+		bool HudLag = true;          // L: they lag behind the head when it turns
 		std::map<std::string, float> Controller;   // the player's controller (step height, jump, slope...): saved as they are set
 		std::map<std::string, std::string> Unknown;   // other top-level keys, as JSON text
 	};
