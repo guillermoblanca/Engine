@@ -258,6 +258,7 @@ namespace GB::RHI
 	{
 		RenderTargetHandle Target;
 		uint32_t Width = 1, Height = 1;
+		uint32_t X = 0, Y = 0;              // the viewport's corner (a part of the target; what is cleared is always all of it)
 		std::optional<glm::vec4> ClearColor;
 		bool ClearDepth = false;            // clears to 1, or to 0 with ReversedZ (writes depth on: the pass starts with depth writes enabled)
 		bool ReversedZ = false;
@@ -316,7 +317,8 @@ namespace GB::RHI
 		// Copies color attachment `attachment` of `src` into color 0 of `dst` (resolving MSAA), or the depth.
 		virtual void BlitColor(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH,
 			uint32_t attachment, BlitFilter filter) = 0;
-		virtual void BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH) = 0;
+		virtual void BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH,
+			uint32_t dstX, uint32_t dstY) = 0;   // dstX, dstY: the corner in `dst`
 
 		virtual void WriteTimestamp(QueryHandle query) = 0;
 		// Sends what was recorded to the GPU without waiting (the frame's GPU timers need it).

@@ -7,9 +7,11 @@
 #include "MaterialBuffer.h"
 #include "RenderList.h"
 #include "Scene.h"
+#include "ShadowCascades.h"
 #include "ShadowRenderer.h"
 #include "Shader.h"
 #include "WaterRenderer.h"
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -71,6 +73,15 @@ namespace GB
 		std::unique_ptr<class ParticleRenderer> m_ParticleRenderer;
 		std::unique_ptr<GrassRenderer> m_GrassRenderer;
 		std::unique_ptr<WaterRenderer> m_WaterRenderer;
+		// The sun's shadow in cascades (Environment::ShadowFar), made the first time a scene asks for them: the kept maps, and the three side by side as
+		// the shaders read them.
+		bool MakeCascades();
+		RHI::TextureHandle SunShadow() const;
+		ShadowCascades m_Cascades;
+		std::array<std::unique_ptr<Framebuffer>, ShadowCascades::Count> m_KeptShadows;
+		std::unique_ptr<Framebuffer> m_ShadowAtlas;
+		float m_CascadeDepth = 1.0f;
+		bool m_Cascaded = false;
 		std::unique_ptr<Framebuffer> m_ShadowMap, m_SceneMSAA, m_SceneResolved, m_SceneDepth;
 		// The scene's ambient (indirect) light, written by the forward pass as a second target and resolved here: the SSAO only darkens this
 		// part in the composite, not the sun or the lamps.

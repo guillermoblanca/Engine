@@ -379,6 +379,7 @@ add_library(GB_Render STATIC
     src/GB/Renderer/PostProcessor.cpp
     src/GB/Renderer/Renderer.cpp
     src/GB/Renderer/Shader.cpp
+    src/GB/Renderer/ShadowCascades.cpp
     src/GB/Renderer/ShadowRenderer.cpp
     src/GB/Renderer/Texture.cpp
     src/GB/Renderer/RocksGpu.cpp

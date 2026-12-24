@@ -219,6 +219,15 @@ namespace GB
 		f.Wind = env.Wind;
 		f.ShadowsOn = shadows ? 1 : 0;
 		f.ShadowTexel = 2.0f * env.ShadowRadius / static_cast<float>(m_ShadowSize);
+		f.CascadeCount = m_Cascaded ? static_cast<int32_t>(ShadowCascades::Count) : 0;
+		if (m_Cascaded)
+			for (uint32_t c = 0; c < ShadowCascades::Count; ++c)
+			{
+				const ShadowCascades::Cascade& cascade = m_Cascades.Cascades()[c];
+				const float share = 1.0f / static_cast<float>(ShadowCascades::Count);
+				f.CascadeVP[c] = cascade.ViewProj;
+				f.Cascade[c] = glm::vec4(cascade.Texel, 3.3f * cascade.Texel / m_CascadeDepth, share * static_cast<float>(c), share);
+			}
 		const bool hasEnvMap = env.EnvMap && env.EnvMap->IsValid();
 		f.HasEnvMap = hasEnvMap ? 1 : 0;
 		if (hasEnvMap)
@@ -256,9 +265,28 @@ namespace GB
 		device.Commands().BindUniformBuffer(FrameConstants::Binding, block.Buffer, block.Offset, sizeof(FrameConstants));
 	}
 
+	static_assert(ShadowCascades::Count == FrameConstants::ShadowCascades);
+
+	RHI::TextureHandle Renderer::SunShadow() const { return (m_Cascaded ? m_ShadowAtlas : m_ShadowMap)->DepthTexture(); }
+
+	bool Renderer::MakeCascades()
+	{
+		if (m_ShadowAtlas) return m_ShadowAtlas->IsComplete();
+		FramebufferSpec spec;
+		spec.Width = spec.Height = std::max(m_ShadowSize / 4u * 3u, 1u);   // (three of them: 1.7 times the texels of the one map)
+		spec.Format = ColorFormat::None;
+		spec.DepthAsTexture = true;
+		bool complete = true;
+		for (std::unique_ptr<Framebuffer>& kept : m_KeptShadows) { kept = std::make_unique<Framebuffer>(spec); complete = complete && kept->IsComplete(); }
+		spec.Width *= ShadowCascades::Count;
+		m_ShadowAtlas = std::make_unique<Framebuffer>(spec);
+		return complete && m_ShadowAtlas->IsComplete();
+	}
+
 	void Renderer::ShadowPass(const Scene& scene)
 	{
-		m_ShadowRenderer->Render(scene, m_List, m_Materials, *m_ShadowMap);
+		if (m_Cascaded) m_ShadowRenderer->Render(scene, m_List, m_Cascades, m_Materials, m_KeptShadows, *m_ShadowAtlas);
+		else m_ShadowRenderer->Render(scene, m_List, m_Materials, *m_ShadowMap, m_Frame.LightVP);
 	}
 
 	void Renderer::ScenePass(const Scene& scene, const Camera& camera)
@@ -290,7 +318,7 @@ namespace GB
 		cmd.BindPipeline(m_PBRPipeline);
 		if (scene.Ground && scene.Ground->IsValid())
 			cmd.BindTexture(8, { scene.Ground->GetTexture() });
-		cmd.BindTexture(0, m_ShadowMap->DepthTexture());
+		cmd.BindTexture(0, SunShadow());
 
 		// `copies` > 0: an instanced draw of that many copies, their matrices already bound (m_Instances; the object's material for all). `lods`: the
 		// versions of its mesh, when the frame draws them, and which
@@ -379,6 +407,12 @@ namespace GB
 		m_Stats.ObjectsCulled = m_List.Culled();
 		m_Stats.ObjectsHidden = m_List.Hidden();
 		m_Stats.ShadowCasters = static_cast<uint32_t>(m_List.Casters().size());
+		if (m_Cascaded)
+			for (const ShadowCascades::Cascade& cascade : m_Cascades.Cascades())
+			{
+				m_Stats.ShadowCasters += static_cast<uint32_t>(cascade.Still.size() + cascade.Moving.size());
+				m_Stats.ShadowsRedrawn += cascade.Redraw ? 1u : 0u;
+			}
 		for (const uint32_t i : m_List.Visible())
 		{
 			const RenderItem& item = items[i];
@@ -489,7 +523,7 @@ namespace GB
 			// marks units, which the grass binds too).
 			cmd.BindPipeline(m_PBRPipeline);
 			bound = 0;   // (no translucent material is foliage, FoliageOn, nor a terrain)
-			cmd.BindTexture(0, m_ShadowMap->DepthTexture());
+			cmd.BindTexture(0, SunShadow());
 			if (scene.Ground && scene.Ground->IsValid())
 				cmd.BindTexture(8, { scene.Ground->GetTexture() });
 
@@ -520,12 +554,12 @@ namespace GB
 
 	void Renderer::GrassPass(const Scene& scene, const Camera& camera)
 	{
-		m_GrassRenderer->Render(scene, camera, m_ShadowMap->DepthTexture(), m_Tight);
+		m_GrassRenderer->Render(scene, camera, SunShadow(), m_Tight);
 	}
 
 	void Renderer::WaterPass(const Scene& scene)
 	{
-		m_WaterRenderer->Render(scene, *m_SceneMSAA, *m_SceneResolved, *m_SceneDepth, m_ShadowMap->DepthTexture(), m_Tight);
+		m_WaterRenderer->Render(scene, *m_SceneMSAA, *m_SceneResolved, *m_SceneDepth, SunShadow(), m_Tight);
 	}
 
 	void Renderer::Render(const Scene& scene, const Camera& camera, const Framebuffer* target)
@@ -554,6 +588,7 @@ namespace GB
 		const glm::mat4 view = camera.GetView();
 		const glm::mat4 viewProj = camera.GetProjection(aspect) * view;
 		const glm::mat4 gpuViewProj = camera.GetReversedZProjection(aspect) * view;
+		m_Cascaded = shadows && scene.Env.ShadowFar > scene.Env.ShadowRadius && scene.Env.ShadowNear > 0.0f && MakeCascades();
 		if (shadows)
 			lightVP = ShadowViewProj(scene.Env.ShadowCenter, scene.Sun.Direction, scene.Env.ShadowRadius, m_ShadowSize);   // snapped to texels
 		const Frustum cameraFrustum = MakeFrustum(viewProj), lightFrustum = MakeFrustum(lightVP);
@@ -562,7 +597,7 @@ namespace GB
 		CullView seen;
 		seen.Camera = cameraFrustum;
 		seen.Eye = camera.Position;
-		seen.Light = shadows ? &lightFrustum : nullptr;
+		seen.Light = shadows && !m_Cascaded ? &lightFrustum : nullptr;
 		const float texel = 2.0f * scene.Env.ShadowRadius / static_cast<float>(std::max(m_ShadowSize, 1u));
 		if (save.Tight)
 		{
@@ -582,6 +617,21 @@ namespace GB
 			seen.MetresPerPixel = save.LodPixels * 2.0f * std::tan(0.5f * glm::radians(camera.FovYDegrees)) / static_cast<float>(m_Height);
 		seen.ShadowError = save.LodTexels * texel;
 		m_List.Cull(seen);
+		if (m_Cascaded)
+		{
+			ShadowCascades::Input in;
+			in.Scene = &scene;
+			in.Centre = scene.Env.ShadowCenter;
+			in.LightDirection = glm::normalize(scene.Sun.Direction);
+			in.Radius = { scene.Env.ShadowNear, scene.Env.ShadowRadius, scene.Env.ShadowFar };
+			in.MapSize = m_KeptShadows[0]->GetWidth();
+			in.Keep = save.KeepShadows;
+			in.StaticObjects = save.StaticObjects;
+			in.StaticStamp = save.StaticStamp;
+			in.LodTexels = save.LodTexels;
+			m_CascadeDepth = ShadowCascades::Depth(in);
+			m_Cascades.Update(in, scene.Objects, m_List, seen);
+		}
 		m_Tight = { save.Tight ? &m_CameraFrustum : nullptr, seen.Hidden };
 		m_CameraFrustum = cameraFrustum;
 		// T36: the materials' context for this frame and their buffer bound for both passes. The objects drawn alone have their material's id
@@ -594,6 +644,11 @@ namespace GB
 			if (shadows)
 				for (const uint32_t i : m_List.Casters())
 					if (!items[i].Has(RenderItem::Batched)) m_Materials.Prepare(items[i].Object, scene.Objects[items[i].Object].Mat);
+			if (m_Cascaded)
+				for (const ShadowCascades::Cascade& cascade : m_Cascades.Cascades())
+					for (const std::vector<ShadowDraw>* draws : { &cascade.Still, &cascade.Moving })
+						for (const ShadowDraw& d : *draws)
+							if (!items[d.Item].Has(RenderItem::Batched)) m_Materials.Prepare(items[d.Item].Object, scene.Objects[items[d.Item].Object].Mat);
 			m_Materials.Flush();
 		}
 		const float cullMs = static_cast<float>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cullStart).count());

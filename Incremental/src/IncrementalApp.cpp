@@ -20,8 +20,8 @@
 //        [--view=yawDeg,pitchDeg] (with --element: the side it is looked at from; default 35,-16)
 //        [--time=seconds] (the moving parts start this far into their cycle: a capture's pose)
 //        [--stress=N] (N more pines and log piles round the showroom spot, for the 500-instance measure)
-//        [--savings=tight,occlusion,lods] (what the renderer saves, all of it by default; "none" draws everything: to compare the two)
-//        [--perf] (with --views: the draw calls, triangles and CPU times of each view)
+//        [--savings=tight,occlusion,lods,shadows] (what the renderer saves, all of it by default; "none" draws everything: to compare the two)
+//        [--perf] (with --views: the draw calls, triangles and CPU times of each view; --view-frames=<n>: how many frames each, 4: what comes to rest needs 30 to be kept in the shadows)
 //        [--mute] (no sound)
 //        [--blockout] (only the ground and the sea: no elements, nodes, sites nor HUD; the captures that accept the relief, plan-isla-referencia phase 1)
 //        [--nohud] (everything but the HUD: the overhead captures of the map)
@@ -274,7 +274,7 @@ public:
 			return;
 		}
 
-		const std::string savings = options.GetValue("savings", "tight,occlusion,lods");
+		const std::string savings = options.GetValue("savings", "tight,occlusion,lods,shadows");
 		m_SaveLods = savings.find("lods") != std::string::npos;
 		BuildIsland();
 		SetSavings(savings);
@@ -294,7 +294,8 @@ public:
 			std::getline(list, one, ';');
 			if (const size_t colon = one.rfind(':'); colon != std::string::npos) m_Views.push_back({ one.substr(0, colon), one.substr(colon + 1) });
 		}
-		if (!m_Views.empty()) { ParseFixedCamera(m_Views.front().second); SetMaxFrames(kViewFrames * m_Views.size()); }
+		m_ViewFrames = std::max<uint64_t>(std::strtoull(options.GetValue("view-frames", "4").c_str(), nullptr, 10), 2);
+		if (!m_Views.empty()) { ParseFixedCamera(m_Views.front().second); SetMaxFrames(m_ViewFrames * m_Views.size()); }
 		if (!m_Solo.empty()) FrameSolo(options.GetValue("view"));
 		m_Fx.Init([this](float x, float z) { return GroundAt({ x, z }); });
 		m_Fx.Dress(m_Life.Bits());   // (null without a look)
@@ -402,19 +403,20 @@ protected:
 		if (!m_Views.empty())
 		{
 			const uint64_t frame = GetFrameCount();
-			if (const size_t view = static_cast<size_t>(frame / kViewFrames); view < m_Views.size())
+			if (const size_t view = static_cast<size_t>(frame / m_ViewFrames); view < m_Views.size())
 			{
-				if (frame % kViewFrames == 0) ParseFixedCamera(m_Views[view].second);
-				if (frame % kViewFrames == kViewFrames - 1)
+				if (frame % m_ViewFrames == 0) { ParseFixedCamera(m_Views[view].second); m_ViewRedrawn = 0; m_ViewShadowTriangles = 0; }
+				else { m_ViewRedrawn += m_Renderer->GetStats().ShadowsRedrawn; m_ViewShadowTriangles += m_Renderer->GetStats().ShadowTriangles; }
+				if (frame % m_ViewFrames == m_ViewFrames - 1)
 				{
 					CaptureFrame(m_Views[view].first);
 					if (Options().HasFlag("perf"))   // (what the frame before of this same view sent)
 					{
 						const GB::RenderStats& rs = m_Renderer->GetStats();
-						std::printf("perf %s: calls %u (shadow %u, scene %u, grass %u, water %u), k triangles %llu (shadow %llu, scene %llu, grass %llu, water %llu), objects %u drawn %u culled (%u hidden) %u casters, cpu ms cull %.2f objects %.2f shadow %.2f\n",
+						std::printf("perf %s: calls %u (shadow %u, scene %u, grass %u, water %u), k triangles %llu (shadow %llu, scene %llu, grass %llu, water %llu), objects %u drawn %u culled (%u hidden) %u casters %u cascades redrawn since the first frame (%llu k shadow triangles a frame), cpu ms cull %.2f objects %.2f shadow %.2f\n",
 							std::filesystem::path(m_Views[view].first).stem().string().c_str(), rs.DrawCalls, rs.ShadowCalls, rs.SceneCalls, rs.GrassCalls, rs.WaterCalls,
 							static_cast<unsigned long long>(rs.Triangles / 1000), static_cast<unsigned long long>(rs.ShadowTriangles / 1000), static_cast<unsigned long long>(rs.SceneTriangles / 1000),
-							static_cast<unsigned long long>(rs.GrassTriangles / 1000), static_cast<unsigned long long>(rs.WaterTriangles / 1000), rs.ObjectsDrawn, rs.ObjectsCulled, rs.ObjectsHidden, rs.ShadowCasters, rs.CpuCullMs, rs.CpuObjectsMs, rs.CpuShadowMs);
+							static_cast<unsigned long long>(rs.GrassTriangles / 1000), static_cast<unsigned long long>(rs.WaterTriangles / 1000), rs.ObjectsDrawn, rs.ObjectsCulled, rs.ObjectsHidden, rs.ShadowCasters, m_ViewRedrawn, static_cast<unsigned long long>(m_ViewShadowTriangles / 1000 / (m_ViewFrames - 1)), rs.CpuCullMs, rs.CpuObjectsMs, rs.CpuShadowMs);
 						std::fflush(stdout);
 					}
 				}
@@ -830,6 +832,7 @@ private:
 	{
 		GB::ScenePerformance save;
 		save.Tight = which.find("tight") != std::string::npos;
+		save.KeepShadows = which.find("shadows") != std::string::npos;
 		if (m_SaveLods) { save.LodPixels = 0.3f; save.LodTexels = 0.4f; }
 		m_Mine.Scene().Performance = save;   // (the gallery has no hills: its walls are its own meshes)
 		if (which.find("occlusion") != std::string::npos)
@@ -2672,6 +2675,8 @@ private:
 		env.FogColor = k.FogColor;
 		env.FogDensity = k.FogDensity;
 		env.ShadowRadius = k.ShadowRadius;
+		env.ShadowNear = k.ShadowNear;
+		env.ShadowFar = k.ShadowFar;
 		if (!k.SkyMap.empty())
 		{
 			m_SkyMap = GB::EnvironmentMap::Load(std::string(GB_ASSET_DIR) + "/" + k.SkyMap);
@@ -6592,7 +6597,9 @@ private:
 	bool m_PlaceOk = false;
 	float m_Yaw = 0.0f, m_Pitch = 0.0f, m_FovY = 60.0f, m_MouseSensitivity = 0.0025f;
 	bool m_FixedCamera = false;
-	static constexpr uint64_t kViewFrames = 4;
+	uint32_t m_ViewRedrawn = 0;
+	uint64_t m_ViewShadowTriangles = 0;
+	uint64_t m_ViewFrames = 4;   // of each of --views (--view-frames)
 	std::vector<std::pair<std::string, std::string>> m_Views;   // --views: file and camera
 	glm::vec3 m_FixedPos{ 0.0f };
 	Arrival m_Arrival;

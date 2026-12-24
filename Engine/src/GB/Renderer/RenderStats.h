@@ -10,6 +10,7 @@ namespace GB
 		uint32_t ObjectsCulled = 0;
 		uint32_t ObjectsHidden = 0;    // ... of the culled, in the view but behind the ground (OcclusionBuffer)
 		uint32_t ShadowCasters = 0;
+		uint32_t ShadowsRedrawn = 0;   // kept cascades drawn again from nothing (ShadowCascades)
 		uint32_t InstancedDraws = 0;   // calls that drew many copies of one object at once (RenderObject::Instanced)
 		// The draw calls of the last frame, by pass, and the triangles they sent (DrawCounter: every Mesh draw, the grass, the particles)
 		uint32_t DrawCalls = 0;        // all of them

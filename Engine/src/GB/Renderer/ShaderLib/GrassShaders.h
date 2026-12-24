@@ -132,9 +132,11 @@ uniform vec4 uFoliageShade;   // T128: base occlusion, its height (m; 0: no occl
 #include "lib/sky"
 #include "lib/foliage"
 
+#include "lib/shadow_cascades"
 float GrassShadow(vec3 p)
 {
 	if (uShadowsOn == 0) return 1.0;
+	if (uCascadeCount > 0) return CascadeShadow(p, vec3(0.0, 1.5, 0.0), 1, 1.0);
 	vec4 lp = uLightVP * vec4(p + vec3(0.0, uShadowTexel, 0.0), 1.0);
 	vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
 	if (c.z > 1.0 || c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) return 1.0;

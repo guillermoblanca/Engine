@@ -19,7 +19,9 @@
   "elevation": 20,
   "color": [1.0, 0.7, 0.4],
   "intensity": 3.7,
-  "shadowRadius": 80
+  "shadowNear": 20,
+  "shadowRadius": 60,
+  "shadowFar": 240
  },
  "post": {
   "ssao": 0.8,

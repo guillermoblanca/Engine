@@ -30,5 +30,8 @@ namespace GB
 
 		glm::vec3 ShadowCenter{ 0.0f };
 		float ShadowRadius = 12.0f;
+		// ShadowFar > 0: the shadow in three cascades (ShadowCascades.h) instead of one map: ShadowNear and ShadowFar are the radii of the sharp one
+		// inside ShadowRadius and of the one for the far ground. In order: near < radius < far.
+		float ShadowNear = 0.0f, ShadowFar = 0.0f;
 	};
 }

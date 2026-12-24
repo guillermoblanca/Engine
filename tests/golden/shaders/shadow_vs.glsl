@@ -21,6 +21,9 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
+	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
+	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
+	int uCascadeCount;                        // 0: one map, uLightVP
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -92,6 +95,8 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
 uniform mat4 uModel;
+uniform mat4 uShadowVP;   // the map's, or the cascade's
+uniform int uStill;       // 1: no wind (what a kept cascade holds)
 layout(location = 4) in uvec4 aJoints;
 layout(location = 5) in vec4 aWeights;
 layout(std430, binding = 0) readonly buffer JointBuffer { mat4 uJointMatrices[]; };
@@ -146,8 +151,8 @@ void main()
 		pos = (SkinMatrix() * vec4(pos, 1.0)).xyz;
 	mat4 model = uInstanced != 0 ? uInstances[gl_InstanceID] : uModel;
 	vec4 world = model * vec4(pos, 1.0);
-	if (MATERIAL.Wind.x > 0.0)
+	if (MATERIAL.Wind.x > 0.0 && uStill == 0)
 		world.xyz += WindOffset(aPos, world.xyz, model[3].xyz);
 	vUV = aUV * MATERIAL.Uv.x;
-	gl_Position = uLightVP * world;
+	gl_Position = uShadowVP * world;
 }

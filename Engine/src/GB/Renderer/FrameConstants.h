@@ -18,6 +18,7 @@ namespace GB
 	{
 		static constexpr uint32_t Binding = 0;          // layout(std140, binding = 0) uniform FrameBlock
 		static constexpr uint32_t MaxPointLights = 32;  // the arrays of the block (Renderer::MaxPointLights)
+		static constexpr uint32_t ShadowCascades = 3;   // ShadowCascades::Count
 		static constexpr uint32_t MaxPushers = 16;      // A45: the bodies that push the plants (Scene::Pushers), the nearest the camera
 
 		glm::mat4 ViewProj{ 1.0f };    // T137: reversed Z, depth in [0, 1] (Camera::GetReversedZProjection): ndc z 1 near, 0 far
@@ -42,6 +43,10 @@ namespace GB
 		// GrassPush (22-12): how hard the same bodies part and flatten the grass blades (GrassVS; 0 = not at all, Scene::GrassPush)
 		int32_t PushCount = 0;         float PushBend = 0.0f;       float PushDown = 0.0f;       float GrassPush = 0.0f;
 		glm::vec4 Pushers[MaxPushers] = {};                         // x, z of the body, radius (m), strength 0..1
+		// The sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map: LightVP is not used then
+		glm::mat4 CascadeVP[ShadowCascades] = { glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f) };
+		glm::vec4 Cascade[ShadowCascades] = {};                     // x the size of a texel (m), y the depth bias, z where it starts across the map, w its share of it
+		int32_t CascadeCount = 0;      int32_t CascadePad[3] = {};  // 0: one map
 	};
 
 	static_assert(sizeof(glm::vec3) == 12 && sizeof(glm::vec4) == 16 && sizeof(glm::mat4) == 64, "FrameConstants needs tightly packed glm types");
@@ -66,5 +71,6 @@ namespace GB
 	static_assert(offsetof(FrameConstants, PointColor) == 912);
 	static_assert(offsetof(FrameConstants, PushCount) == 1424 && offsetof(FrameConstants, PushBend) == 1428 && offsetof(FrameConstants, PushDown) == 1432);
 	static_assert(offsetof(FrameConstants, Pushers) == 1440);
-	static_assert(sizeof(FrameConstants) == 1696, "3 x 64 + 14 x 16 + 80 x 16 B (std140)");
+	static_assert(offsetof(FrameConstants, CascadeVP) == 1696 && offsetof(FrameConstants, Cascade) == 1888 && offsetof(FrameConstants, CascadeCount) == 1936);
+	static_assert(sizeof(FrameConstants) == 1952, "6 x 64 + 18 x 16 + 80 x 16 B (std140)");
 }

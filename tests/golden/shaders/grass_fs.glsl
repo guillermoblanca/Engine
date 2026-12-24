@@ -21,6 +21,9 @@ layout(std140, binding = 0) uniform FrameBlock
 	vec4 uPointColor[32];                     // rgb color * intensity; |w| the lamp's size squared, w < 0: not in the baked shares
 	int uPushCount;    float uPushBend;  float uPushDown;  float uGrassPush;   // A45: the plants pushed by bodies (lib/tree_wind)
 	vec4 uPushers[16];                        // x, z, radius, strength (16 = FrameConstants::MaxPushers)
+	mat4 uCascadeVP[3];                       // the sun's shadow in cascades (ShadowCascades.h), near to far, side by side in one map
+	vec4 uCascade[3];                         // x texel (m), y depth bias, z where it starts across the map, w its share of it
+	int uCascadeCount;                        // 0: one map, uLightVP
 };
 // The colour of the haze along a view ray (`view`: from the camera toward the point, unit): the fog's colour, warmed toward the sun by the
 // light it scatters there (the aerial perspective of a clear day: bluish away from the sun, a warm glow around it). Times uEnvIntensity.
@@ -141,9 +144,32 @@ float FoliageThrough(vec3 N, vec3 V, vec3 L)
 	return pow(clamp(dot(V, -L), 0.0, 1.0), 4.0) * 3.0 + clamp(dot(-N, L), 0.0, 1.0);
 }
 
+// The sun's light at a place out of the cascades: the first that has it, passing into the next over the last part of its box, and into full
+// light at the end of the last. `lift`: how far the place is moved, in texels of the cascade; `reach`, `step`: the taps each way and the texels between.
+float CascadeShadow(vec3 worldPos, vec3 lift, int reach, float stepTexels)
+{
+	float lit = 0.0, left = 1.0;
+	vec2 texel = stepTexels / vec2(textureSize(uShadowMap, 0));
+	for (int i = 0; i < uCascadeCount && left > 0.004; ++i)
+	{
+		vec3 c = (uCascadeVP[i] * vec4(worldPos + lift * uCascade[i].x, 1.0)).xyz * 0.5 + 0.5;
+		float inside = min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y));
+		if (inside <= 0.01 || c.z > 1.0) continue;
+		vec3 at = vec3(uCascade[i].z + c.x * uCascade[i].w, c.y, c.z - uCascade[i].y);
+		float sum = 0.0;
+		for (int x = -reach; x <= reach; ++x)
+			for (int y = -reach; y <= reach; ++y)
+				sum += textureLod(uShadowMap, vec3(at.xy + vec2(x, y) * texel, at.z), 0.0);
+		float share = left * smoothstep(0.01, 0.08, inside);
+		lit += share * sum / float((2 * reach + 1) * (2 * reach + 1));
+		left -= share;
+	}
+	return lit + left;
+}
 float GrassShadow(vec3 p)
 {
 	if (uShadowsOn == 0) return 1.0;
+	if (uCascadeCount > 0) return CascadeShadow(p, vec3(0.0, 1.5, 0.0), 1, 1.0);
 	vec4 lp = uLightVP * vec4(p + vec3(0.0, uShadowTexel, 0.0), 1.0);
 	vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
 	if (c.z > 1.0 || c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) return 1.0;

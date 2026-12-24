@@ -178,7 +178,7 @@ namespace GB::RHI
 	{
 		ForgetState();   // (GL state may have been changed outside the RHI since the last pass: ImGui, the editor)
 		glBindFramebuffer(GL_FRAMEBUFFER, pass.Target.Id);
-		glViewport(0, 0, static_cast<GLsizei>(pass.Width), static_cast<GLsizei>(pass.Height));
+		glViewport(static_cast<GLint>(pass.X), static_cast<GLint>(pass.Y), static_cast<GLsizei>(pass.Width), static_cast<GLsizei>(pass.Height));
 		// T137: the pass's depth convention (PassDesc), set by every pass: clip control, depth function and clear value are global state.
 		glClipControl(GL_LOWER_LEFT, pass.ReversedZ ? GL_ZERO_TO_ONE : GL_NEGATIVE_ONE_TO_ONE);
 		glDepthFunc(pass.ReversedZ ? GL_GREATER : GL_LESS);
@@ -427,11 +427,11 @@ namespace GB::RHI
 			glNamedFramebufferReadBuffer(src.Handle.Id, GL_COLOR_ATTACHMENT0);
 	}
 
-	void GLCommandList::BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH)
+	void GLCommandList::BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH, uint32_t dstX, uint32_t dstY)
 	{
 		glBlitNamedFramebuffer(src.Handle.Id, dst.Handle.Id,
 			0, 0, static_cast<GLint>(srcW), static_cast<GLint>(srcH),
-			0, 0, static_cast<GLint>(dstW), static_cast<GLint>(dstH),
+			static_cast<GLint>(dstX), static_cast<GLint>(dstY), static_cast<GLint>(dstX + dstW), static_cast<GLint>(dstY + dstH),
 			GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 	}
 

@@ -254,7 +254,10 @@ namespace GB::Incremental
 			next.SunIntensity = sun.value("intensity", next.SunIntensity);
 			next.ShadowRadius = sun.value("shadowRadius", next.ShadowRadius);
 			if (!(next.SunElevation > 0.0f && next.SunElevation <= 90.0f)) return file + ": the sun's elevation is over 0 and up to 90 degrees";
+			next.ShadowNear = sun.value("shadowNear", 0.0f);
+			next.ShadowFar = sun.value("shadowFar", 0.0f);
 			if (!(next.ShadowRadius > 0.0f)) return file + ": shadowRadius is over 0";
+			if (next.ShadowFar != 0.0f && !(next.ShadowNear > 0.0f && next.ShadowNear < next.ShadowRadius && next.ShadowRadius < next.ShadowFar)) return file + ": shadowNear < shadowRadius < shadowFar";
 			next.Story = j.value("story", "");
 			if (const auto it = j.find("air"); it != j.end())
 			{

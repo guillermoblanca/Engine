@@ -89,7 +89,12 @@ namespace GB
 
 	void Framebuffer::BlitDepth(const Framebuffer& src, const Framebuffer& dst)
 	{
-		RHI::GetDevice().Commands().BlitDepth(src.m_Target, src.m_Spec.Width, src.m_Spec.Height, dst.m_Target, dst.m_Spec.Width, dst.m_Spec.Height);
+		RHI::GetDevice().Commands().BlitDepth(src.m_Target, src.m_Spec.Width, src.m_Spec.Height, dst.m_Target, dst.m_Spec.Width, dst.m_Spec.Height, 0, 0);
+	}
+
+	void Framebuffer::CopyDepth(const Framebuffer& src, const Framebuffer& dst, uint32_t x, uint32_t y)
+	{
+		RHI::GetDevice().Commands().BlitDepth(src.m_Target, src.m_Spec.Width, src.m_Spec.Height, dst.m_Target, src.m_Spec.Width, src.m_Spec.Height, x, y);
 	}
 
 	std::vector<uint8_t> Framebuffer::ReadPixels() const

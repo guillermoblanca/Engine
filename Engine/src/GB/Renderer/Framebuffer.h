@@ -61,6 +61,8 @@ namespace GB
 		static void BlitExtra(const Framebuffer& src, const Framebuffer& dst);
 		// Copies the depth buffer (e.g. resolves an MSAA depth buffer). Both need the same depth format (both ReversedZ or neither).
 		static void BlitDepth(const Framebuffer& src, const Framebuffer& dst);
+		// ... all of `src`, at its size, into the part of `dst` whose corner is x, y.
+		static void CopyDepth(const Framebuffer& src, const Framebuffer& dst, uint32_t x, uint32_t y);
 
 		// Single-sample RGBA8 only. Top-left origin, width*height*4 bytes.
 		std::vector<uint8_t> ReadPixels() const;

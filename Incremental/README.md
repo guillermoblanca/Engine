@@ -213,6 +213,10 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   elementos. `cragFree` nombra las zonas que se recorren enteras. Suelo del juego, no decoración: se anda y se choca. El lugar `terrace` del reparto son
   sus llanos. Los tests `incremental_walk_ragged`, `incremental_data_real` e `incremental_loop_real` recorren la isla con este suelo.
 - **Montañas** (`mountains.py`): tres macizos al otro lado del mar (`atSea`), solo vista.
+- **Sombras en cascada y guardadas** (`GB/Renderer/ShadowCascades.h`; radios `shadowNear`, `shadowRadius` y `shadowFar` de `look_real.json`): tres mapas,
+  nítido a menos de 20 m, medio hasta 60 y el de toda la isla. Lo quieto se dibuja una vez en un mapa guardado, y cada fotograma se copia y se
+  dibuja encima lo que se mueve. Un mapa se rehace (uno por fotograma) si el centro se aleja un 15 % de su radio, gira el sol o se va algo que tenía.
+  Las hojas solo mueven su sombra en la cascada cercana. En la mina sigue el mapa único. Con `none`, las tres cascadas se dibujan enteras.
 - **Versiones ligeras** (`far`): una roca escaneada se dibuja entera hasta `from` metros y después con su `_far` (9 % de los triángulos), que es
   también la que da sombra (`RenderObject::MinDistance`, `CastsShadow`).
 - **Olas** (`sea.surf`: metros de la cresta mayor; `GB/World/Water/Surf.h`): crecen donde el mar pierde fondo, rompen en espuma, suben por la arena y vuelven.
@@ -295,8 +299,8 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
 ## Rendimiento
 
 Lo que no se ve no se dibuja (`GB::ScenePerformance`, `GB/Renderer/Scene.h`; apagado por defecto en el motor, el juego lo enciende entero en
-`SetSavings`). La opción `--savings=tight,occlusion,lods` elige partes y `--savings=none` dibuja como antes; con `--views` y `--perf` se comparan
-llamadas, triángulos y CPU de cada vista.
+`SetSavings`). La opción `--savings=tight,occlusion,lods,shadows` elige partes y `--savings=none` dibuja como antes; con `--views` y `--perf` se comparan
+llamadas, triángulos y CPU de cada vista (`--view-frames=60`: lo que se para tarda 30 fotogramas en guardarse en las sombras).
 
 - **Oclusión** (`GB/Renderer/Occlusion.h`): cada fotograma se dibuja en la CPU un mapa de profundidad de 240 × 136 del suelo de la isla, siempre un
   poco por debajo del de verdad, y lo que queda entero detrás (objetos, hierba, losetas del mar) no se envía. Sin lecturas de la GPU: nada aparece un

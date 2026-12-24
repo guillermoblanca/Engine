@@ -30,6 +30,7 @@ namespace GB
 			Masked = 1u << 4,        // alpha-tested
 			CastsShadow = 1u << 5,   // drawn into the shadow map (everything but the translucent objects; T101: and the transmissive ones with a
 			                         // shadow density)
+			Sways = 1u << 7,         // the wind moves it (Material::WindSway)
 		};
 
 		glm::vec3 Center{ 0.0f };   // the bounding sphere in world space (when Bounded)
@@ -146,6 +147,7 @@ namespace GB
 				item.MinDistance = obj.MinDistance;
 				if (obj.Instanced && !obj.JointMatrices && obj.IndexCount == 0) item.Flags |= RenderItem::Batched;
 				if (obj.JointMatrices) item.Flags |= RenderItem::Skinned;
+				if (obj.Mat.WindSway > 0.0f) item.Flags |= RenderItem::Sways;
 				if (obj.Mat.Alpha == AlphaMode::Blend)
 				{
 					item.Flags |= RenderItem::Blend;
@@ -240,6 +242,9 @@ namespace GB
 				if (at >= reach) return false;
 			}
 		}
+
+		// ... of an item of the list: with the light and the ground of the last Cull.
+		bool ShadowSeen(const CullView& view, uint32_t item) { return ShadowInView(view, m_Items[item]); }
 
 	private:
 		enum : uint8_t { Seen = 1, Casts = 2, Behind = 4 };   // RenderItem::Told

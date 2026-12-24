@@ -79,6 +79,7 @@ int GBTest_frame_block(int, char**)
 		GB_MEMBER("uShadowsOn", ShadowsOn), GB_MEMBER("uPointCount", PointCount), GB_MEMBER("uOrtho", Ortho), GB_MEMBER("uHasEnvMap", HasEnvMap),
 		GB_MEMBER("uPointPosRadius[0]", PointPosRadius), GB_MEMBER("uPointColor[0]", PointColor),
 		GB_MEMBER("uPushCount", PushCount), GB_MEMBER("uPushBend", PushBend), GB_MEMBER("uPushDown", PushDown), GB_MEMBER("uPushers[0]", Pushers),   // A45
+		GB_MEMBER("uCascadeVP[0]", CascadeVP), GB_MEMBER("uCascade[0]", Cascade), GB_MEMBER("uCascadeCount", CascadeCount),
 	};
 #undef GB_MEMBER
 	int placed = 0;
@@ -94,7 +95,7 @@ int GBTest_frame_block(int, char**)
 		GLint v[4] = {};
 		glGetProgramResourceiv(id, GL_UNIFORM, index, 4, props3, 4, nullptr, v);
 		const bool array = std::string(m.Name).ends_with("[0]");
-		const bool ok = v[0] == static_cast<GLint>(m.Offset) && v[1] == static_cast<GLint>(block) && (!array || v[2] == 16) &&
+		const bool ok = v[0] == static_cast<GLint>(m.Offset) && v[1] == static_cast<GLint>(block) && (!array || v[2] == (v[3] > 0 ? 64 : 16)) &&
 			(std::string(m.Name).find("VP") == std::string::npos || v[3] == 16);
 		if (!ok)
 			Check(false, std::string(m.Name) + ": GL offset " + std::to_string(v[0]) + " (stride " + std::to_string(v[2]) + "), C++ " + std::to_string(m.Offset));

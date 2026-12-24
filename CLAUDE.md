@@ -144,8 +144,8 @@
   peces, delfines, mariposas, lagartijas, barcas y partículas, solo para mirar; `motion` en `decor` (`bob` = flota). Olas (`sea.surf`, `GB/World/Water/Surf.h`: `SurfAt` tiene copia en `lib/water_waves`, se cambian las dos),
   llegada en barca de una partida nueva (`arrival` de `story.json`, `Incremental/src/Arrival.*`, `--intro=<s>`, test `incremental_arrival`; `decks` = suelo del muelle), HUD
   holográfico en 3D (`HoloPlane.h`, `HoloUi.*`: todo panel nuevo va entre `m_Holo.Begin` y `End`, colores `Holo::`; `F` mira alrededor) guante (`tools/realistic/hands.py`) y muelle (`dock.py`, con las medidas de `inc_dock_long`). `m_Scene.Env.Time` mueve mar, cascada y viento. Rendimiento (`GB::ScenePerformance`, README «Rendimiento», `--savings`, `--perf`): oclusión por el suelo en CPU
-  (`Occlusion.h`), sombras solo de lo que se ve, versiones ligeras medidas (`MeshLod.h`) y lotes; test `render_savings`. Apagado por defecto en el motor. Falta: medir FPS
-  en una GPU de verdad (el usuario tiene una GTX 2060; unos 9 M de triángulos por fotograma en la cala, antes 16,8).
+  (`Occlusion.h`), sombras solo de lo que se ve, en tres cascadas guardadas entre fotogramas (`ShadowCascades.h`, `Environment::ShadowFar`; `lib/shadow_cascades`), versiones ligeras medidas (`MeshLod.h`) y lotes; test `render_savings`. Apagado por defecto en el motor. Falta: medir FPS
+  en una GPU de verdad (el usuario tiene una GTX 2060; menos de 4 M de triángulos por fotograma en la cala con las sombras guardadas, al principio 16,8).
 
 ## Pendiente
 

@@ -2,6 +2,7 @@
 //  - what the ground is said to hide (OcclusionBuffer) is behind it for real, by rays through the full ground to every part of it;
 //  - a caster left out of the shadow map throws no shadow on ground the camera sees;
 //  - the lighter versions of a mesh are as near to it as they say, and a tile's edge does not move;
+//  - the shadow cascades kept from one frame to the next hold what stands there now, whatever moves, comes to rest or goes;
 //  - the static part of a scene, kept from one frame to the next, gives the list a fresh one gives, and a frame draws each visible object once.
 #include "GB/Renderer/Mesh.h"
 #include "GB/Renderer/MeshLod.h"
@@ -10,7 +11,9 @@
 #include "GB/Renderer/RenderList.h"
 #include "GB/Renderer/Renderer.h"
 #include "GB/Renderer/Scene.h"
+#include "GB/Renderer/ShadowCascades.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -334,6 +337,118 @@ namespace
 		Check(all.ObjectsDrawn == saved.ObjectsDrawn && all.ObjectsDrawn > 40, "frame: as many objects drawn");
 		std::fprintf(stderr, "triangles: scene %u -> %u, shadow %u -> %u\n", static_cast<unsigned>(all.SceneTriangles), static_cast<unsigned>(saved.SceneTriangles), static_cast<unsigned>(all.ShadowTriangles), static_cast<unsigned>(saved.ShadowTriangles));
 		Check(saved.SceneTriangles < all.SceneTriangles && saved.ShadowTriangles < all.ShadowTriangles, "frame: with fewer triangles");
+
+		// the same with the shadow in cascades: at rest, the still part is not sent again
+		scene.Env.ShadowNear = 20.0f;
+		scene.Env.ShadowRadius = 60.0f;
+		scene.Env.ShadowFar = 200.0f;
+		scene.Performance.KeepShadows = true;
+		scene.Performance.StaticObjects = 300;
+		scene.Performance.StaticStamp = 9;
+		const GB::RenderStats first = draw(true);
+		for (int i = 0; i < 40; ++i) draw(true);
+		const GB::RenderStats rest = draw(true);
+		Check(first.ShadowsRedrawn == 3 && first.ShadowTriangles > 0 && rest.ShadowsRedrawn == 0 && rest.ShadowTriangles == 0 && rest.ShadowCalls == 0, "frame: a scene at rest sends no shadows");
+		scene.Objects.back().Transform[3].x += 0.5f;
+		scene.Objects.back().Transform[3].z = 0.0f;
+		const GB::RenderStats moved = draw(true);
+		Check(moved.ShadowCalls > 0 && moved.ShadowTriangles < first.ShadowTriangles, "frame: one that moves, its own and a map without it");
+	}
+
+	// A walk through things that stand, sway, move for a while and go: what each cascade's map would hold, followed frame by frame.
+	void Cascades()
+	{
+		const GB::Mesh cube(std::vector<GB::Vertex>(3), { 0, 1, 2 }), worker(std::vector<GB::Vertex>(3), { 0, 1, 2 });
+		std::vector<GB::RenderObject> objects;
+		std::mt19937 random(11);
+		std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+		for (int i = 0; i < 600; ++i)
+		{
+			GB::RenderObject o;
+			o.MeshPtr = &cube;
+			o.BoundingRadius = 0.5f + 0.4f * unit(random);
+			o.Transform = glm::translate(glm::mat4(1.0f), glm::vec3(150.0f * unit(random), 4.0f * unit(random), 150.0f * unit(random)));
+			if (i % 5 == 0) o.Mat.WindSway = 0.3f;
+			if (i >= 400 && i < 440) o.MeshPtr = &worker;
+			objects.push_back(o);
+		}
+		GB::ShadowCascades::Input in;
+		in.LightDirection = glm::normalize(glm::vec3(0.5f, -0.4f, 0.3f));
+		in.Radius = { 20.0f, 60.0f, 240.0f };
+		in.MapSize = 1024;
+		in.Keep = true;
+		in.StaticObjects = 400;
+		in.StaticStamp = 1;
+		GB::RenderList list;
+		GB::ShadowCascades cascades;
+		using Held = std::set<std::pair<uint32_t, float>>;   // (which object, and where it was)
+		std::array<Held, GB::ShadowCascades::Count> kept;
+		std::array<int, GB::ShadowCascades::Count> late{};
+		bool all = true, none = true, spread = true, grid = true, swayed = true;
+		int redrawn = 0, worst = 0;
+		size_t drawn = 0, casters = 0;
+		for (int frame = 0; frame < 700; ++frame)
+		{
+			in.Centre = { -80.0f + 0.1f * static_cast<float>(frame), 1.0f, 30.0f * std::sin(0.01f * static_cast<float>(frame)) };
+			// (some never stop, some go in turns with rests, one falls and is taken away, others appear; the last with the still part changed)
+			for (uint32_t i = 400; i < 410; ++i) objects[i].Transform[3].x += 0.05f;
+			if (frame % 200 < 60) for (uint32_t i = 410; i < 430; ++i) objects[i].Transform[3].z += 0.07f;
+			if (frame == 250) objects[450].Transform = glm::translate(glm::mat4(1.0f), in.Centre);
+			if (frame == 350) objects.erase(objects.begin() + 440, objects.begin() + 460);
+			if (frame == 600) { objects[7].Transform[3].x += 5.0f; in.StaticStamp = 2; }
+			list.Build(objects, 0.0f, in.StaticObjects, in.StaticStamp);
+			GB::CullView view;
+			view.LightDirection = in.LightDirection;
+			list.Cull(view);
+			cascades.Update(in, objects, list, view);
+			int now = 0;
+			for (uint32_t c = 0; c < GB::ShadowCascades::Count; ++c)
+			{
+				const GB::ShadowCascades::Cascade& cascade = cascades.Cascades()[c];
+				const auto held = [&](const GB::ShadowDraw& d) { const uint32_t o = list.Items()[d.Item].Object; const glm::vec4& p = objects[o].Transform[3]; return std::pair(o < 400 ? o : 400u, p.x + 1000.0f * p.z); };
+				if (cascade.Redraw) { kept[c].clear(); ++now; }
+				for (const GB::ShadowDraw& d : cascade.Still) { kept[c].insert(held(d)); swayed = swayed && (c > 0 || !list.Items()[d.Item].Has(GB::RenderItem::Sways)); }
+				Held map = kept[c], want;
+				for (const GB::ShadowDraw& d : cascade.Moving) map.insert(held(d));
+				drawn += cascade.Still.size() + cascade.Moving.size();
+				const GB::Frustum box = GB::MakeFrustum(cascade.ViewProj);
+				for (uint32_t i = 0; i < list.Items().size(); ++i)
+					if (GB::InFrustum(box, list.Items()[i].Center, list.Items()[i].Radius)) want.insert(held({ i, 0 }));
+				casters += want.size();
+				all = all && std::includes(map.begin(), map.end(), want.begin(), want.end());
+				// what is not there any more goes, at most two frames late (one cascade is drawn again a frame)
+				late[c] = map.size() == want.size() ? 0 : late[c] + 1;
+				worst = std::max(worst, late[c]);
+				none = none && late[c] <= 2;
+				const glm::vec4 at = cascade.ViewProj * glm::vec4(in.Centre, 1.0f), origin = cascade.ViewProj * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f) * 512.0f;
+				spread = spread && std::max(std::fabs(at.x), std::fabs(at.y)) <= 2.0f * GB::ShadowCascades::Slack + 1e-3f && std::fabs(at.z) < 0.5f;
+				grid = grid && std::fabs(origin.x - std::round(origin.x)) < 0.01f && std::fabs(origin.y - std::round(origin.y)) < 0.01f;
+			}
+			if (frame > 0 && frame != 600) { redrawn += now; spread = spread && now <= 1; }
+		}
+		std::fprintf(stderr, "cascades: %d drawn again in 700 frames, %.1f%% of the casters drawn, the latest %d frames late\n", redrawn, 100.0 * static_cast<double>(drawn) / static_cast<double>(casters), worst);
+		Check(all, "cascades: every caster of the box is in the map, where it is now");
+		Check(none, "cascades: and nothing that has gone");
+		Check(spread, "cascades: the centre stays inside, and one is drawn again a frame");
+		Check(grid, "cascades: drawn again on the same grid of texels");
+		Check(swayed, "cascades: what sways is not kept in the near one");
+		Check(redrawn < 60 && drawn * 4 < casters, "cascades: most is kept");
+
+		// one that rests a little longer than it takes to be kept and goes on, again and again: the maps are not drawn again for it for ever
+		in.Centre = glm::vec3(0.0f);
+		int early = 0, later = 0;
+		for (int frame = 0; frame < 4000; ++frame)
+		{
+			if (frame % 45 < 5) objects[430].Transform = glm::translate(glm::mat4(1.0f), glm::vec3(0.01f * static_cast<float>(frame % 900), 0.0f, 3.0f));
+			list.Build(objects, 0.0f, in.StaticObjects, in.StaticStamp);
+			GB::CullView view;
+			view.LightDirection = in.LightDirection;
+			list.Cull(view);
+			cascades.Update(in, objects, list, view);
+			for (const GB::ShadowCascades::Cascade& cascade : cascades.Cascades()) (frame < 1000 ? early : later) += cascade.Redraw ? 1 : 0;
+		}
+		std::fprintf(stderr, "cascades: a worker that stops and goes: %d drawn again in its first 1000 frames, %d in the next 3000\n", early, later);
+		Check(early < 40 && later == 0, "cascades: one that stops and goes is left out of the maps");
 	}
 }
 
@@ -344,6 +459,7 @@ int GBTest_render_savings(int, char**)
 	GB::RHI::NullDevice device;
 	GB::RHI::SetDevice(&device);
 	Frames(device);
+	Cascades();
 	GB::RHI::SetDevice(nullptr);
 	std::fprintf(stderr, failures ? "FAILED\n" : "render savings: ok\n");
 	return failures ? 1 : 0;

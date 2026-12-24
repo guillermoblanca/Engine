@@ -11,6 +11,8 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
 uniform mat4 uModel;
+uniform mat4 uShadowVP;   // the map's, or the cascade's
+uniform int uStill;       // 1: no wind (what a kept cascade holds)
 #include "lib/object_skin"
 #include "lib/object_height"
 out vec2 vUV;
@@ -24,10 +26,10 @@ void main()
 		pos = (SkinMatrix() * vec4(pos, 1.0)).xyz;
 	mat4 model = uInstanced != 0 ? uInstances[gl_InstanceID] : uModel;
 	vec4 world = model * vec4(pos, 1.0);
-	if (MATERIAL.Wind.x > 0.0)
+	if (MATERIAL.Wind.x > 0.0 && uStill == 0)
 		world.xyz += WindOffset(aPos, world.xyz, model[3].xyz);
 	vUV = aUV * MATERIAL.Uv.x;
-	gl_Position = uLightVP * world;
+	gl_Position = uShadowVP * world;
 }
 )GLSL";
 

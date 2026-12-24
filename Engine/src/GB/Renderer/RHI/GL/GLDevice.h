@@ -58,7 +58,7 @@ namespace GB::RHI
 
 		void BlitColor(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH,
 			uint32_t attachment, BlitFilter filter) override;
-		void BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH) override;
+		void BlitDepth(const RenderTarget& src, uint32_t srcW, uint32_t srcH, const RenderTarget& dst, uint32_t dstW, uint32_t dstH, uint32_t dstX, uint32_t dstY) override;
 
 		void WriteTimestamp(QueryHandle query) override;
 		void Flush() override;

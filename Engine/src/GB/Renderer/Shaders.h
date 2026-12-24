@@ -46,6 +46,7 @@ namespace GB::Shaders
 		{ "lib/depth", Lib::Depth },
 		{ "lib/brdf", Lib::Brdf },
 		{ "lib/shadow", Lib::Shadow },
+		{ "lib/shadow_cascades", Lib::ShadowCascades },
 		{ "lib/noise_pbr", Lib::NoisePbr },
 		{ "lib/glass", Lib::Glass },
 		{ "lib/foliage", Lib::Foliage },

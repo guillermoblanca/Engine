@@ -32,6 +32,9 @@ namespace GB
 		// The first StaticObjects of Scene::Objects are the same from one frame to the next while StaticStamp is: their bounds are not worked out again.
 		size_t StaticObjects = 0;
 		uint64_t StaticStamp = 0;
+		// With the shadows in cascades (Environment::ShadowFar): what stands still stays drawn from one frame to the next (ShadowCascades.h). The
+		// leaves then sway only in the near cascade's shadow.
+		bool KeepShadows = false;
 	};
 
 	struct Scene
