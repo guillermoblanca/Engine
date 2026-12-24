@@ -12,7 +12,7 @@ namespace GB
 	{
 		// Decodes and uploads one image of a model. A file image is uploaded once for every model that uses it (the pieces of a modular kit
 		// share a dozen textures between them): the texture lives while any model that uses it does.
-		std::shared_ptr<Texture2D> UploadImage(const ModelImage& source)
+		std::shared_ptr<Texture2D> UploadImage(const ModelImage& source, TextureUse use)
 		{
 			static std::map<std::string, std::weak_ptr<Texture2D>> shared;
 			if (!source.SharedKey.empty())
@@ -26,7 +26,7 @@ namespace GB
 				GB_CORE_WARN("model: could not decode an image; the material will render without it");
 				return nullptr;
 			}
-			auto texture = std::make_shared<Texture2D>(image, source.SRGB ? TextureEncoding::SRGB : TextureEncoding::Linear);
+			auto texture = std::make_shared<Texture2D>(image, source.SRGB ? TextureEncoding::SRGB : TextureEncoding::Linear, use);
 			if (!source.SharedKey.empty())
 				shared[source.SharedKey] = texture;
 			return texture;
@@ -97,8 +97,14 @@ namespace GB
 	ModelGpu::ModelGpu(const Model& model, const RefinedMeshes& refined)
 	{
 		m_Textures.reserve(model.GetImages().size());
-		for (const ModelImage& image : model.GetImages())
-			m_Textures.push_back(UploadImage(image));
+		// (a normal map is one that no material reads as anything else)
+		std::vector<TextureUse> uses(model.GetImages().size(), TextureUse::Picture);
+		const auto mark = [&](int image, TextureUse use) { if (image >= 0 && static_cast<size_t>(image) < uses.size()) uses[static_cast<size_t>(image)] = use; };
+		for (const ModelMaterial& material : model.GetMaterials()) mark(material.NormalMap, TextureUse::Normals);
+		for (const ModelMaterial& material : model.GetMaterials())
+			for (const int other : { material.AlbedoMap, material.MetallicRoughnessMap, material.OcclusionMap, material.EmissiveMap }) mark(other, TextureUse::Picture);
+		for (size_t i = 0; i < uses.size(); ++i)
+			m_Textures.push_back(UploadImage(model.GetImages()[i], uses[i]));
 		for (const ModelMaterial& material : model.GetMaterials())
 			m_Materials.push_back(ToMaterial(material, m_Textures));
 		m_Default = ToMaterial(model.GetMaterial(-1), m_Textures);

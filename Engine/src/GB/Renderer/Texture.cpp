@@ -5,7 +5,16 @@
 
 namespace GB
 {
-	Texture2D::Texture2D(const Image& image, TextureEncoding encoding)
+	namespace
+	{
+		void UploadLevels(RHI::TextureHandle texture, uint32_t layer, const CompressedImage& c)
+		{
+			for (uint32_t l = 0; l < c.Levels.size(); ++l)
+				RHI::GetDevice().UploadCompressed(texture, l, layer, 0, 0, std::max(1u, c.Width >> l), std::max(1u, c.Height >> l), c.Levels[l].size(), c.Levels[l].data());
+		}
+	}
+
+	Texture2D::Texture2D(const Image& image, TextureEncoding encoding, TextureUse use)
 	{
 		if (!image.IsValid())
 		{
@@ -21,9 +30,20 @@ namespace GB
 		desc.Height = m_Height;
 		desc.Levels = 1 + static_cast<uint32_t>(std::floor(std::log2(static_cast<float>(std::max(m_Width, m_Height)))));
 		desc.Fmt = encoding == TextureEncoding::SRGB ? RHI::Format::SRGB8A8 : RHI::Format::RGBA8;
-		m_Texture = device.CreateTexture(desc);
-		device.UploadTexture(m_Texture, 0, 0, m_Width, m_Height, RHI::PixelData::RGBA8, image.Pixels.data());
-		device.GenerateMips(m_Texture);
+		m_Compressed = TextureCompression::Applies(image, use);
+		if (m_Compressed)
+		{
+			const CompressedImage blocks = TextureCompression::Get(image, use, encoding == TextureEncoding::SRGB);
+			desc.Fmt = blocks.Fmt;
+			m_Texture = device.CreateTexture(desc);
+			UploadLevels(m_Texture, 0, blocks);
+		}
+		else
+		{
+			m_Texture = device.CreateTexture(desc);
+			device.UploadTexture(m_Texture, 0, 0, m_Width, m_Height, RHI::PixelData::RGBA8, image.Pixels.data());
+			device.GenerateMips(m_Texture);
+		}
 
 		RHI::SamplerDesc sampler;
 		sampler.Min = RHI::Filter::LinearMipLinear;
@@ -40,6 +60,7 @@ namespace GB
 
 	void Texture2D::Update(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t* rgba)
 	{
+		if (m_Compressed) { GB_CORE_ERROR("Texture2D: a compressed texture is not updated"); return; }
 		if (!m_Texture || x + w > m_Width || y + h > m_Height) return;
 		RHI::Device& device = RHI::GetDevice();
 		device.UploadTexture(m_Texture, x, y, w, h, RHI::PixelData::RGBA8, rgba);
@@ -51,7 +72,7 @@ namespace GB
 		RHI::GetDevice().Commands().BindTexture(unit, m_Texture);
 	}
 
-	TextureArray::TextureArray(const std::vector<const Image*>& layers, TextureEncoding encoding, bool repeat)
+	TextureArray::TextureArray(const std::vector<const Image*>& layers, TextureEncoding encoding, bool repeat, TextureUse use)
 	{
 		if (layers.empty() || !layers[0] || !layers[0]->IsValid())
 		{
@@ -77,10 +98,26 @@ namespace GB
 		desc.Fmt = encoding == TextureEncoding::SRGB ? RHI::Format::SRGB8A8 : RHI::Format::RGBA8;
 		desc.Layers = m_Layers;
 		desc.Array = true;
-		m_Texture = device.CreateTexture(desc);
-		for (uint32_t layer = 0; layer < m_Layers; ++layer)
-			device.UploadTextureLayer(m_Texture, 0, layer, 0, 0, width, height, RHI::PixelData::RGBA8, layers[layer]->Pixels.data());
-		device.GenerateMips(m_Texture);
+		if (TextureCompression::Applies(*layers[0], use))
+		{
+			for (uint32_t layer = 0; layer < m_Layers; ++layer)
+			{
+				const CompressedImage blocks = TextureCompression::Get(*layers[layer], use, encoding == TextureEncoding::SRGB);
+				if (layer == 0)
+				{
+					desc.Fmt = blocks.Fmt;
+					m_Texture = device.CreateTexture(desc);
+				}
+				UploadLevels(m_Texture, layer, blocks);
+			}
+		}
+		else
+		{
+			m_Texture = device.CreateTexture(desc);
+			for (uint32_t layer = 0; layer < m_Layers; ++layer)
+				device.UploadTextureLayer(m_Texture, 0, layer, 0, 0, width, height, RHI::PixelData::RGBA8, layers[layer]->Pixels.data());
+			device.GenerateMips(m_Texture);
+		}
 
 		RHI::SamplerDesc sampler;
 		sampler.Min = RHI::Filter::LinearMipLinear;

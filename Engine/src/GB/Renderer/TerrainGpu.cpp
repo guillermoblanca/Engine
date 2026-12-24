@@ -204,7 +204,7 @@ namespace GB
 				albedo.push_back(&maps->Albedo[static_cast<size_t>(k)]);
 				surface.push_back(&maps->Surface[static_cast<size_t>(k)]);
 			}
-			m_LayerAlbedo = std::make_shared<TextureArray>(albedo, TextureEncoding::SRGB, true);
+			m_LayerAlbedo = std::make_shared<TextureArray>(albedo, TextureEncoding::SRGB, true, TextureUse::Picture);   // (the surface stays exact: its four channels do not go together)
 			m_LayerSurface = std::make_shared<TextureArray>(surface, TextureEncoding::Linear, true);
 			sharedSource = maps;
 			sharedAlbedo = m_LayerAlbedo;

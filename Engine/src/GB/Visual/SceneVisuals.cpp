@@ -27,7 +27,7 @@ namespace GB
 		return it->second->IsValid() ? it->second.get() : nullptr;
 	}
 
-	const Texture2D* VisualCache::FileTexture(const std::string& path, TextureEncoding encoding) const
+	const Texture2D* VisualCache::FileTexture(const std::string& path, TextureEncoding encoding, TextureUse use) const
 	{
 		const std::string file = ResolveAssetPath(path, AssetDir);
 		auto it = m_Textures.find(file);
@@ -35,7 +35,7 @@ namespace GB
 		{
 			std::unique_ptr<Texture2D> texture;
 			if (std::filesystem::exists(file))
-				if (const Image img = Image::Load(file, false); img.IsValid()) texture = std::make_unique<Texture2D>(img, encoding);   // (row 0 at v = 0, as a glTF's)
+				if (const Image img = Image::Load(file, false); img.IsValid()) texture = std::make_unique<Texture2D>(img, encoding, use);   // (row 0 at v = 0, as a glTF's)
 			if (!texture) GB_CORE_WARN("visuals: the map '{}' could not be loaded", file);
 			it = m_Textures.emplace(file, std::move(texture)).first;
 		}
@@ -46,7 +46,7 @@ namespace GB
 	{
 		if (v.Maps.empty()) return;
 		m.AlbedoMap = FileTexture(v.Maps + "_albedo.jpg", TextureEncoding::SRGB);
-		m.NormalMap = FileTexture(v.Maps + "_normal.jpg", TextureEncoding::Linear);
+		m.NormalMap = FileTexture(v.Maps + "_normal.jpg", TextureEncoding::Linear, TextureUse::Normals);
 		m.MetallicRoughnessMap = m.OcclusionMap = FileTexture(v.Maps + "_arm.jpg", TextureEncoding::Linear);
 		m.HeightMap = nullptr;
 		m.HeightScale = m.CavityStrength = 0.0f;

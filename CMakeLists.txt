@@ -76,6 +76,17 @@ FetchContent_Declare(meshoptimizer
     GIT_TAG v1.1.1
     GIT_SHALLOW TRUE)
 
+# bc7enc (pinned, MIT): the BC7 blocks of GB/Renderer/TextureCompression.h. Only two files of bc7enc_rdo, whose repository weighs 50 MB.
+set(GB_BC7ENC_URL https://raw.githubusercontent.com/richgel999/bc7enc_rdo/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0)
+FetchContent_Declare(bc7enc
+    URL ${GB_BC7ENC_URL}/bc7enc.cpp
+    URL_HASH SHA256=b90444a091530a13c61fa6375583fcc9bc9ca47e474fd71f818876de68c1b581
+    DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_Declare(bc7ench
+    URL ${GB_BC7ENC_URL}/bc7enc.h
+    URL_HASH SHA256=f40f4a956ed6a8845b7909e83831de09512424408b32ca29551bf49aee2fecf6
+    DOWNLOAD_NO_EXTRACT TRUE)
+
 FetchContent_MakeAvailable(spdlog glfw glm)
 if(GB_BUILD_EDITOR)
     FetchContent_GetProperties(imgui)
@@ -112,6 +123,13 @@ FetchContent_GetProperties(meshoptimizer)
 if(NOT meshoptimizer_POPULATED)
     FetchContent_Populate(meshoptimizer)
 endif()
+
+foreach(gb_file bc7enc bc7ench)
+    FetchContent_GetProperties(${gb_file})
+    if(NOT ${gb_file}_POPULATED)
+        FetchContent_Populate(${gb_file})
+    endif()
+endforeach()
 
 # Build speed (T50). The Visual Studio generator builds projects in parallel but the .cpp files of one project one after another; /MP makes
 # cl.exe compile them in parallel too. MSVC only (a generator expression, so GCC and Clang never see it); our own C++ targets only.

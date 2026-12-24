@@ -301,6 +301,7 @@ void main()
 	if (HasTex(TEX_NORMAL))
 	{
 		vec3 tn = texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
+		if (tn.z < -0.99) tn.z = sqrt(max(1.0 - dot(tn.xy, tn.xy), 0.0));   // (a compressed map holds x and y; no normal points down)
 		tn.xy *= MATERIAL.Uv.zw;
 		tn.xy *= MATERIAL.Uv.y;
 		vec3 T = normalize(vTangent.xyz - N * dot(N, vTangent.xyz));

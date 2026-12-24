@@ -1,5 +1,6 @@
 #pragma once
 #include "GB/Renderer/RHI/RHI.h"
+#include "GB/Renderer/TextureCompression.h"
 #include "GB/Scene/Image.h"
 #include <cstdint>
 #include <vector>
@@ -12,11 +13,12 @@ namespace GB
 		Linear    // data textures (normal, height, roughness)
 	};
 
-	// 2D RGBA8 texture with mipmaps, repeat wrapping and anisotropic filtering.
+	// 2D RGBA8 texture with mipmaps, repeat wrapping and anisotropic filtering. A picture or a normal map (`use`) may be stored compressed
+	// (TextureCompression, off by default); it is then never updated.
 	class Texture2D
 	{
 	public:
-		Texture2D(const Image& image, TextureEncoding encoding);
+		Texture2D(const Image& image, TextureEncoding encoding, TextureUse use = TextureUse::Exact);
 		~Texture2D();
 		Texture2D(const Texture2D&) = delete;
 		Texture2D& operator=(const Texture2D&) = delete;
@@ -33,6 +35,7 @@ namespace GB
 	private:
 		RHI::TextureHandle m_Texture;
 		uint32_t m_Width = 0, m_Height = 0;
+		bool m_Compressed = false;
 	};
 
 	// T115: a 2D array of RGBA8 layers of one size, with mipmaps and anisotropic filtering (GLSL sampler2DArray). Repeat wrapping for
@@ -41,7 +44,7 @@ namespace GB
 	class TextureArray
 	{
 	public:
-		TextureArray(const std::vector<const Image*>& layers, TextureEncoding encoding, bool repeat);
+		TextureArray(const std::vector<const Image*>& layers, TextureEncoding encoding, bool repeat, TextureUse use = TextureUse::Exact);
 		~TextureArray();
 		TextureArray(const TextureArray&) = delete;
 		TextureArray& operator=(const TextureArray&) = delete;
