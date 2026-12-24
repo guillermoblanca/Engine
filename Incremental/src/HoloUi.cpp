@@ -37,6 +37,7 @@ namespace GB::Incremental
 
 	void HoloUi::Begin(ImDrawList* dl, HoloPlane plane, int order, bool lag)
 	{
+		m_Flat = m_Look == Look::Flat || (m_Look == Look::Mixed && !plane.InWorld);
 		if (m_Flat) { plane.Yaw = plane.Pitch = plane.Near = plane.Curve = 0.0f; lag = false; }
 		if (lag)
 		{

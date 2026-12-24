@@ -50,12 +50,12 @@ cmake --build build --config Release --target Incremental
 | Q | Comer una hortaliza del huerto (de la carga primero, después de la despensa): la del bono con menos tiempo por delante. Una más débil que el bono activo no se come |
 | R | Mirando un bancal: cambiar la hortaliza que siembra E (tomate, patata, haba) |
 | Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) y pestaña Casa (las habitaciones con sus muebles, lo que da cada uno en números y su precio; clic para comprar) |
-| Esc | Pausa (o cerrar las mejoras) |
+| Esc | Pausa (o cerrar las mejoras). La lista de teclas sale solo aquí, al pie de la pantalla; jugando, solo al conducir la vagoneta |
 | Q (en pausa) | Salir |
 | T (en pausa) | Temblor de la cámara: 100 %, 50 %, quitado (accesibilidad; también `--shake=0..1`). Se recuerda en settings.json |
 | U (en pausa) | Tamaño de la interfaz: 80, 90, 100, 115 y 130 % (`--ui-scale=1.3`). Se recuerda en settings.json |
-| H (en pausa) | Interfaz en holograma o plana, la clásica: sin giro, curva ni relieve (`--flat-hud`). Se recuerda |
-| L (en pausa) | Si los paneles se retrasan al girar la cabeza (`--no-hud-lag`). Se recuerda |
+| H (en pausa) | Interfaz plana con hologramas en la isla (por defecto), toda en holograma o toda plana (`--hud=mixed\|hologram\|flat`). Se recuerda |
+| L (en pausa) | Si los hologramas se retrasan al girar la cabeza (`--no-hud-lag`). Se recuerda |
 | V (en pausa) | Volumen general: 100 %, 75 %, 50 %, 25 %, 0. Se recuerda en settings.json |
 | N (en pausa) | Nueva partida (también con el botón de la pausa); pide confirmación en la propia pausa: S, Y o Intro empieza de cero, N sigue |
 | G (en pausa) | Hierba 3D: media, alta, quitada, baja (densidad y distancia; también `--grass=off\|low\|medium\|high`). Se recuerda en settings.json |
@@ -237,7 +237,8 @@ una terraza. Al cargar una partida la casa se queda donde la pone el aspecto con
   como mucho, con su español en `lang/es.json`), el título y dónde se desembarca. Solo en una partida nueva; no se guarda nada hasta desembarcar, y al hacerlo
   se cuenta el momento `arrival`. Capturas: `--intro=<segundos>`. `decks` son los suelos que se pisan sobre el terreno: las tablas del muelle y su pasarela.
 - **HUD holográfico** (`HoloPlane.h`, `HoloUi.*`): cada panel se dibuja plano entre `Begin` y `End` y se cuelga en el espacio delante del ojo, girado, con sus
-  capas a distinta profundidad y un poco por detrás de la cabeza al girarla; el ratón se lleva a su plano (`Unproject`). En la isla: el rombo y el haz del
+  capas a distinta profundidad y un poco por detrás de la cabeza al girarla; el ratón se lleva a su plano (`Unproject`). Por defecto (`HoloUi::Look::Mixed`, 2026-12-24) solo se cuelga así lo que habla de un sitio de la isla (`HoloPlane::InWorld`, lo pone
+  `FacingPane`): la ficha, las etiquetas de F, el coste sobre la obra; lo que se lee de reojo va plano y quieto. En la isla: el rombo y el haz del
   objetivo, su obra como un edificio de luz (`AddGoalGhost`), las marcas y la ficha de lo que se mira. Se abre por primera vez al desembarcar (el visor que
   alguien dejó en el muelle). Colores en `Holo::`: cian la luz, ámbar lo que se busca ahora, verde lo hecho y rojo lo que falta.
 - **Lo que dice el HUD** (`HudData.*`, solo lectura del juego, prueba `incremental_hud`; `HudArt.*`, sus dibujos). Sin abrir ningún menú: arriba a la

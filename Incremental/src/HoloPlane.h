@@ -22,6 +22,7 @@ namespace GB::Incremental
 		float Near = 0.0f;                    // pixels the whole pane stands before the screen's plane
 		float Curve = 0.0f, Half = 1.0f;      // a pane bent round the eye: pixels nearer at Half pixels to either side of the pivot
 		glm::vec2 Shift{ 0.0f };              // pixels: it lags behind the head
+		bool InWorld = false;                 // it belongs to a place of the island (HoloUi::Look::Mixed turns only these)
 
 		// A point of the pane, `lift` pixels before its glass, on the screen.
 		glm::vec2 Project(glm::vec2 p, float lift, const HoloEye& eye) const

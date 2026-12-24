@@ -96,7 +96,7 @@ namespace GB::Incremental
 		float Volume = 1.0f;         // the master volume (V in the pause): 1, 0.75, 0.5, 0.25, 0
 		std::string GrassQuality;    // "" not chosen (the grass's own default)
 		float UiScale = 1.0f;        // the HUD's size (U in the pause): x its own, 0.7 .. 1.4
-		bool FlatHud = false;        // H: its panes flat, neither turned nor in relief
+		std::string Hud = "mixed";   // H: "mixed" (the panes flat, what is in the island in space), "hologram" (all in space), "flat"
 		bool HudLag = true;          // L: they lag behind the head when it turns
 		std::map<std::string, float> Controller;   // the player's controller (step height, jump, slope...): saved as they are set
 		std::map<std::string, std::string> Unknown;   // other top-level keys, as JSON text

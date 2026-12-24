@@ -491,13 +491,13 @@ int GBTest_incremental_save(int argc, char** argv)
 		s.GrassQuality = "high";
 		s.Controller["stepHeight"] = 0.55f;
 		s.UiScale = 1.15f;
-		s.FlatHud = true;
+		s.Hud = "flat";
 		s.HudLag = false;
 		s.Unknown["futureToggle"] = "true";
 		std::string err;
 		Expect(SaveSettings(path.string(), s, &err), "the settings written (" + err + ")");
 		const Settings r = LoadSettings(path.string());
-		Expect(r.Shake == 0.5f && r.Volume == 0.25f && r.GrassQuality == "high" && r.Controller == s.Controller && r.UiScale == 1.15f && r.FlatHud && !r.HudLag && r.Unknown.size() == 1 && r.Unknown.count("futureToggle"),
+		Expect(r.Shake == 0.5f && r.Volume == 0.25f && r.GrassQuality == "high" && r.Controller == s.Controller && r.UiScale == 1.15f && r.Hud == "flat" && !r.HudLag && r.Unknown.size() == 1 && r.Unknown.count("futureToggle"),
 			"the settings read back, the unknown key kept");
 		{
 			std::ofstream out(path, std::ios::binary);
@@ -505,7 +505,7 @@ int GBTest_incremental_save(int argc, char** argv)
 		}
 		std::vector<std::string> warnings;
 		const Settings bad = LoadSettings(path.string(), &warnings);
-		Expect(bad.Shake == 1.0f && bad.Volume == 1.0f && bad.UiScale == 1.0f && !bad.FlatHud && bad.HudLag && !warnings.empty(), "a broken settings file: the defaults");
+		Expect(bad.Shake == 1.0f && bad.Volume == 1.0f && bad.UiScale == 1.0f && bad.Hud == "mixed" && bad.HudLag && !warnings.empty(), "a broken settings file: the defaults");
 		const Settings none = LoadSettings((tmp / "none.json").string());
 		Expect(none.Shake == 1.0f && none.Volume == 1.0f, "no settings file: the defaults");
 	}

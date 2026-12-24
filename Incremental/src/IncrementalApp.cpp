@@ -322,9 +322,9 @@ public:
 		ApplyState(options.GetValue("state"));
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		OpenSave(options);
-		// --ui-scale, --flat-hud, --no-hud-lag: the pause's choices, for this run
+		// --ui-scale, --hud=mixed|hologram|flat, --no-hud-lag: the pause's choices, for this run
 		if (const std::string size = options.GetValue("ui-scale"); !size.empty()) m_Settings.UiScale = std::clamp(static_cast<float>(std::atof(size.c_str())), 0.7f, 1.4f);
-		if (options.HasFlag("flat-hud")) m_Settings.FlatHud = true;
+		if (const std::string hud = options.GetValue("hud"); hud == "mixed" || hud == "hologram" || hud == "flat") m_Settings.Hud = hud;
 		if (options.HasFlag("no-hud-lag")) m_Settings.HudLag = false;
 		// --hour=<0..24>: the light stands still at that hour. A capture without it has the afternoon of the look's picture, wherever its state is.
 		m_DaySpeed = std::clamp(static_cast<float>(std::atof(options.GetValue("day-speed", "1").c_str())), 0.0f, 600.0f);
@@ -508,7 +508,7 @@ protected:
 					m_Settings.UiScale = sizes[next % std::size(sizes)];
 					m_FontsStale = true;
 				}
-				if (keys[1] && !m_HudKeys[1]) m_Settings.FlatHud = !m_Settings.FlatHud;
+				if (keys[1] && !m_HudKeys[1]) m_Settings.Hud = m_Settings.Hud == "mixed" ? "hologram" : m_Settings.Hud == "hologram" ? "flat" : "mixed";
 				if (keys[2] && !m_HudKeys[2]) m_Settings.HudLag = !m_Settings.HudLag;
 				bool any = false;
 				for (int i = 0; i < 3; ++i) { any = any || (keys[i] && !m_HudKeys[i]); m_HudKeys[i] = keys[i]; }
@@ -4868,7 +4868,7 @@ private:
 		else m_HoloTime += std::clamp(m_Time - m_HoloSeen, 0.0f, 0.1f);
 		m_HoloSeen = m_Time;
 		m_Holo.Frame(w, h, m_FovY, m_UiScale, m_HoloTime, vp, cam.Position, m_Yaw, m_Pitch, m_FixedCamera || !m_Settings.HudLag ? 0.0f : m_ShakeSetting);
-		m_Holo.Style(m_Settings.FlatHud, !m_Settings.HudLag);
+		m_Holo.Style(m_Settings.Hud == "hologram" ? HoloUi::Look::Hologram : m_Settings.Hud == "flat" ? HoloUi::Look::Flat : HoloUi::Look::Mixed, !m_Settings.HudLag);
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 		const glm::vec2 want = ImGui::IsMousePosValid(&mouse) ? glm::clamp(glm::vec2(mouse.x / w, mouse.y / h) * 2.0f - 1.0f, glm::vec2(-1.0f), glm::vec2(1.0f)) : glm::vec2(-0.55f, 0.3f);
 		m_Tip += (want - m_Tip) * (1.0f - std::exp(-5.0f * dt));
@@ -4879,6 +4879,7 @@ private:
 	HoloPlane FacingPane(const glm::vec3& at, ImVec2 p, float facing) const
 	{
 		HoloPlane pane;
+		pane.InWorld = true;
 		pane.Pivot = { p.x, p.y };
 		const glm::vec3 to = at - EyePosition();
 		const float seen = std::atan2(-to.x, -to.z);
@@ -5032,6 +5033,17 @@ private:
 			m_Holo.Label(dl, { p.x + 8.0f * s, y }, Holo::Fade(t.Colour == Holo::Amber ? Holo::Amber : Holo::Text, k), label.c_str());
 			m_Holo.End();
 		}
+	}
+
+	// A line of keys at the foot of the screen: in the pause, and driving the wagon (the director 2026-12-24: not while one plays).
+	void DrawKeys(ImDrawList* dl, float w, float h, const std::string& keys)
+	{
+		const float small = 0.84f * ImGui::GetFontSize();
+		HoloPlane pane;
+		pane.Pivot = { 0.5f * w, h - 8.0f * m_UiScale };
+		m_Holo.Begin(dl, pane, 6);
+		m_Holo.Label(dl, { 0.5f * (w - 0.84f * ImGui::CalcTextSize(keys.c_str()).x), h - small - 8.0f * m_UiScale }, Holo::Text, keys.c_str(), nullptr, small);
+		m_Holo.End();
 	}
 
 	// The pause's lines: Paused, its keys, and a setting a line.
@@ -5451,10 +5463,12 @@ private:
 			const std::string level = m_ShakeSetting > 0.75f ? "100 %" : m_ShakeSetting > 0.25f ? "50 %" : m_Lang.Text("off");
 			const std::string lines[kPauseLines] = { m_Lang.Text("Paused"), m_Lang.Text("Esc: resume  -  Q: quit"), m_Lang.Text("T: camera shake {0}", level),
 				m_Lang.Text("G: grass {0}", m_Lang.Text(GrassQualityName(m_GrassQuality))), m_Lang.Text("U: size of the interface {0}", std::to_string(static_cast<int>(std::lround(100.0f * m_Settings.UiScale))) + " %"),
-				m_Lang.Text("H: interface {0}", m_Lang.Text(m_Settings.FlatHud ? "flat, classic" : "hologram")), m_Lang.Text("L: the panes lag as you turn: {0}", m_Lang.Text(m_Settings.HudLag ? "yes" : "no")) };
+				m_Lang.Text("H: interface {0}", m_Lang.Text(m_Settings.Hud == "hologram" ? "all in hologram" : m_Settings.Hud == "flat" ? "all flat" : "flat, with holograms in the island")), m_Lang.Text("L: the holograms lag as you turn: {0}", m_Lang.Text(m_Settings.HudLag ? "yes" : "no")) };
 			for (int i = 0; i < kPauseLines; ++i)
 				dl->AddText({ (w - ImGui::CalcTextSize(lines[i].c_str()).x) * 0.5f, top + PauseHeight() / static_cast<float>(kPauseLines) * static_cast<float>(i) }, i < 2 ? text : dim, lines[i].c_str());
 			m_Holo.End();
+			DrawKeys(dl, w, h, m_Lang.Text(g.GardenOpen() ? "WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause" : "WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause") +
+				" - " + m_Lang.Text("F look round, twice to keep it"));
 			return;
 		}
 		const GoalView goal = CurrentGoal(g);
@@ -5573,19 +5587,7 @@ private:
 
 		DrawSlots(dl, w, h);
 
-		// the keys: bottom left, always (a first player reads them before trying)
-		{
-			const std::string keys = g.Mine.Train.Aboard ? m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause") : g.GardenOpen() ? m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Q eat - Tab upgrades - Esc pause") + " - " + m_Lang.Text(m_FocusPinned ? "F take the names away" : "F look round, twice to keep it")
-				: m_Lang.Text("WASD walk - Shift run - click strike - 1-9/wheel tool - E use - Tab upgrades - Esc pause") + " - " + m_Lang.Text(m_FocusPinned ? "F take the names away" : "F look round, twice to keep it");
-			const ImVec2 size = ImGui::CalcTextSize(keys.c_str());
-			HoloPlane pane;
-			pane.Pivot = { 0.5f * w, h - 8.0f * s };
-			pane.Pitch = 0.15f;
-			m_Holo.Begin(dl, pane, 6);
-			const float small = 0.84f * ImGui::GetFontSize();
-			m_Holo.Label(dl, { 0.5f * (w - 0.84f * size.x), h - small - 8.0f * s }, Holo::Fade(dim, 0.85f), keys.c_str(), nullptr, small);
-			m_Holo.End();
-		}
+		if (g.Mine.Train.Aboard) DrawKeys(dl, w, h, m_Lang.Text("W/S drive the wagon - Space points - E get off - Tab upgrades - Esc pause"));   // (nothing else tells how to get off)
 	}
 
 	// A work built (un día de jugo): a gold banner under the goal's panel that pops in, with sparkles round it, for 2.6 s.
@@ -5632,7 +5634,7 @@ private:
 		const float box = 62.0f * s, gap = 10.0f * s;
 		const float total = static_cast<float>(slots.size()) * box + static_cast<float>(slots.size() > 0 ? slots.size() - 1 : 0) * gap;
 		float x = (w - total) * 0.5f;
-		const float y = h - box - 40.0f * s;   // over the keys
+		const float y = h - box - (m_Game.Mine.Train.Aboard ? 40.0f : 24.0f) * s;   // (over the wagon's keys)
 		const float flash = std::clamp(1.0f - (m_Time - m_SlotChanged) / 0.4f, 0.0f, 1.0f);
 		DrawLoad(dl, x + total + 18.0f * s, y + box, s);
 		for (size_t i = 0; i < slots.size() && i < 9; ++i)

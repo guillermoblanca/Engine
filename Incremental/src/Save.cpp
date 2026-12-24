@@ -1070,13 +1070,14 @@ namespace GB::Incremental
 		Get(root, "grassQuality", s.GrassQuality, c);
 		Get(root, "controller", s.Controller, c);
 		Get(root, "uiScale", s.UiScale, c);
-		Get(root, "flatHud", s.FlatHud, c);
+		Get(root, "hud", s.Hud, c);
+		if (s.Hud != "hologram" && s.Hud != "flat") s.Hud = "mixed";
 		Get(root, "hudLag", s.HudLag, c);
 		s.UiScale = std::isfinite(s.UiScale) ? std::clamp(s.UiScale, 0.7f, 1.4f) : 1.0f;
 		s.Shake = std::clamp(s.Shake, 0.0f, 1.0f);
 		s.Volume = std::clamp(s.Volume, 0.0f, 1.0f);
 		for (const auto& [key, v] : root.items())
-			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller" && key != "uiScale" && key != "flatHud" && key != "hudLag") s.Unknown[key] = v.dump();
+			if (key != "version" && key != "shake" && key != "volume" && key != "grassQuality" && key != "controller" && key != "uiScale" && key != "hud" && key != "hudLag") s.Unknown[key] = v.dump();
 		return s;
 	}
 
@@ -1094,7 +1095,7 @@ namespace GB::Incremental
 		if (!s.GrassQuality.empty()) root["grassQuality"] = s.GrassQuality;
 		root["controller"] = s.Controller;
 		root["uiScale"] = s.UiScale;
-		root["flatHud"] = s.FlatHud;
+		root["hud"] = s.Hud;
 		root["hudLag"] = s.HudLag;
 		return WriteFileAtomic(path, root.dump(1, '\t'), error);
 	}
