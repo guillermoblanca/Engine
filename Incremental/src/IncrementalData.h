@@ -2,6 +2,7 @@
 #include "Day.h"
 #include "Elements.h"
 #include "Hours.h"
+#include "Clay.h"
 #include "Elders.h"
 #include "MineData.h"
 #include <array>
@@ -506,6 +507,7 @@ namespace GB::Incremental
 		Hands Hand;                                   // hands.json
 		std::map<std::string, Element> Elements;      // elements.json
 		std::map<std::string, std::string> Palette;   // elements.json "palette": hex -> name (diseno-elementos.md 2)
+		ClayDef Clay;                                 // clay.json; whether it is there is the look's
 		EldersDef Elders;                             // elders.json; whether they are there is the look's
 		HoursDef Hours;                               // hours.json; where its lanterns and its slate stand comes from the look
 		MineDef Mine;                                 // mine.json (the mine's own place; empty without the file)

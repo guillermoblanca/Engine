@@ -1,0 +1,19 @@
+{
+  "_doc": "The clay of the vega (Clay.h): an old kiln in ruins, rebuilt once `after` is built. Its own branch: no goal waits for it and no earlier price changes. There when the look asks for it (look_real.json `clay`). node: what is dug. kiln: plan x, y, yaw (where its mouth looks, as the look's decor), front: metres from its middle to who works at it; cost: paid there (the arms first, then the stock). load: at most `most` clay a firing (at least `least`), a log of `fuel` for each perLog of it, a tile a clay, in `seconds`. draw: opened by the player within `seconds` of the end, `bonus` more tiles; late loses nothing. bot: the trade (economy.json bots) that digs, fires and sells alone; it burns the prunings of the vega's trees, not your logs",
+  "after": "log_flume",
+  "node": "clay_pit",
+  "kiln": { "x": -43.4, "y": 29.4, "yaw": 180, "front": 2.1, "cost": { "coin": 200000, "stone": 100 } },
+  "load": { "input": "clay", "fuel": "log", "output": "tile", "most": 12, "least": 3, "perLog": 6, "seconds": 45 },
+  "draw": { "seconds": 20, "bonus": 0.25 },
+  "bot": "potter",
+  "opened": "The last batch was still inside. Nobody came to open it.",
+  "_works": "made at the kiln with R, one after another, with tiles and coins. gift, power: what each gives for good: dig (the clay of each block dug x power), grow (the garden grows x power as fast), load (the clay a firing takes x power). pieces: what is seen of it: model, plan x, y, yaw, scale, lift; spin: degrees a second about its own z",
+  "works": [
+    { "id": "clay_wheel", "cost": { "coin": 100000, "tile": 24 }, "gift": "dig", "power": 2,
+      "pieces": [ { "model": "real_clay_wheel_frame", "x": -42.0, "y": 47.0, "yaw": 0 }, { "model": "real_clay_wheel", "x": -42.0, "y": 47.0, "yaw": 0, "lift": 1.05, "spin": 16 } ] },
+    { "id": "clay_pipes", "cost": { "coin": 150000, "tile": 48 }, "gift": "grow", "power": 1.5,
+      "pieces": [ { "model": "real_clay_pipes", "x": -47.4, "y": 38.0, "yaw": 0 } ] },
+    { "id": "second_chamber", "cost": { "coin": 220000, "tile": 72 }, "gift": "load", "power": 2,
+      "pieces": [ { "model": "real_kiln_small", "x": -45.7, "y": 28.7, "yaw": 180 } ] }
+  ]
+}

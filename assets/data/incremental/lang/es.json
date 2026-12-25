@@ -1,6 +1,29 @@
 {
   "_doc": "Spanish text of La isla que se hace sola, read by GB::Editor::Lang (the same reader as assets/ui/lang/es.json, compiled into the Incremental executable). Saved as UTF-8: nlohmann rejects any other encoding. Keys are the English text the code writes.",
   "ui": {
+    "There is an old kiln in the vega, by the bridge: it can be rebuilt": "En la vega, junto al puente, hay un horno viejo: se puede levantar",
+    "The kiln is done: open it now and more tiles come out whole": "El horno ha acabado: ábrelo ahora y saldrán más tejas enteras",
+    "The kiln stands again": "El horno está otra vez en pie",
+    "Opened on time: {0} tiles more": "Abierto a tiempo: {0} tejas más",
+    "Lit: {0} tiles in {1} s": "Encendido: {0} tejas en {1} s",
+    "Each block dug gives x{0} clay": "Cada golpe de barrera da x{0} arcilla",
+    "The garden ripens x{0} as fast": "La huerta madura x{0} más rápido",
+    "Each firing takes x{0} clay": "En cada hornada cabe x{0} arcilla",
+    "The kiln of the vega": "El horno de la vega",
+    "An old kiln in ruins": "Un horno viejo en ruinas",
+    "the old kiln of the vega": "el horno viejo de la vega",
+    "[E] rebuild it: {0}": "[E] levantarlo: {0}",
+    "To rebuild it: {0}": "Para levantarlo: {0}",
+    "It fires the clay of the pit: tiles at {0} coins": "Cuece la arcilla de la barrera: tejas a {0} monedas",
+    "Firing {0} tiles: {1} s left": "Cociendo {0} tejas: quedan {1} s",
+    "[E] open it now: {0} tiles and +{1} % more ({2} s)": "[E] abrirlo ya: {0} tejas y un {1} % más ({2} s)",
+    "[E] take the tiles: {0}": "[E] coger las tejas: {0}",
+    "[E] put the clay in: {0}": "[E] meter la arcilla: {0}",
+    "[E] light it with {0} logs: {1}": "[E] encenderlo con {0} troncos: {1}",
+    "Bring clay from the pit: {0}": "Trae arcilla de la barrera: {0}",
+    "To light it: {0}/{1} logs. {2}": "Para encenderlo: {0}/{1} troncos. {2}",
+    "Digs the clay of the vega, fires the kiln with prunings and sells the tiles: {0} clay a trip, {1} tiles a batch": "Cava la arcilla, cuece con la leña de la poda y vende las tejas: {0} de arcilla por viaje, {1} tejas por hornada",
+    "The last batch was still inside. Nobody came to open it.": "La última hornada seguía dentro. Nadie vino a abrirla.",
     "Options": "Opciones",
     "Sound": "Sonido",
     "Controls": "Controles",
@@ -708,6 +731,7 @@
       "house5": "Casa F5 - el primer piso"
     },
     "elderPart": { "spring": "el muelle real", "gear": "una rueda dentada", "key": "la llave de dar cuerda", "lens": "la lente de un ojo", "valve": "la válvula de una lámpara" },
+    "clayWork": { "clay_wheel": "Noria de barro", "clay_pipes": "Riego de caños", "second_chamber": "Segunda cámara" },
     "resource": { "native_copper": "cobre nativo", "iron_ore": "mineral de hierro", "malachite": "malaquita", "hematite": "hematites", "silver_ore": "mineral de plata", "quartz": "cuarzo", 
       "log": "troncos",
       "plank": "tablones",
@@ -930,14 +954,16 @@
       "feller": "Leñador",
       "mason": "Cantero",
       "sawyer": "Aserrador",
-      "lamplighter": "Farolero"
+      "lamplighter": "Farolero",
+      "potter": "Alfarero"
     },
     "bots": {
       "porter": "porteadores",
       "feller": "leñadores",
       "mason": "canteros",
       "sawyer": "aserradores",
-      "lamplighter": "faroleros"
+      "lamplighter": "faroleros",
+      "potter": "alfareros"
     },
     "post": {
       "post_cantera": "Cargador de la cantera",

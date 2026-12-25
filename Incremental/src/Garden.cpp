@@ -53,7 +53,7 @@ namespace GB::Incremental
 	{
 		const BedInstance& b = Beds[static_cast<size_t>(bed)];
 		const Hands::Crop* c = Data->Hand.Garden.Find(b.Crop);
-		return c && b.Ready == 0 ? std::max(0.0f, c->GrowSeconds - b.Grown) : 0.0f;
+		return c && b.Ready == 0 ? std::max(0.0f, c->GrowSeconds - b.Grown) / ClayGift("grow") : 0.0f;
 	}
 
 	bool Game::CanBuyBed(int bed) const

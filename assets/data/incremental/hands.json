@@ -122,7 +122,7 @@
     { "element": "pine_big",   "health": 25,  "yield": { "log": 3 },      "material": "wood",  "plant": true, "regrowSeconds": 150, "overflow": { "perHealth": 1, "max": 2 } },
     { "element": "stone_rock", "health": 6,   "yield": { "stone": 1 },    "material": "stone", "respawn": true, "overflow": "continuous", "_doc": "a limestone boulder (plan-bucle-base A2): stone to sell and, with the house phases, to build; it keeps giving" },
     { "element": "olive",      "health": 20,  "yield": { "log": 2 },      "material": "wood",  "plant": true, "regrowSeconds": 120, "overflow": { "perHealth": 1, "max": 2 }, "_doc": "v3 gives it olive_log (x3 the pine); its chain of olive planks waits for recipes of several inputs at one station" },
-    { "element": "clay_pit",   "health": 8,   "yield": { "clay": 3 },     "material": "clay",  "respawn": true },
+    { "element": "clay_pit",   "health": 8,   "yield": { "clay": 3 },     "material": "clay",  "respawn": true, "after": "log_flume", "_doc": "the clay of the vega, for its kiln (clay.json)" },
     { "element": "copper_vein","health": 12,  "yield": { "native_copper": 1 }, "material": "metal", "respawn": true, "after": "hito1", "_doc": "the seam in the quarry: native copper for the tools; nobody buys it (no price), so it is no income" },
     { "element": "quarry",     "health": 40,  "yield": { "block": 2 },    "material": "stone", "respawn": true },
     { "element": "iron_vein",  "health": 50,  "yield": { "iron_ore": 3 }, "material": "metal", "respawn": true }

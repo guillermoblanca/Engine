@@ -123,7 +123,7 @@ namespace GB::Incremental
 	enum class BotTask { Idle, ToWork, Work, Deliver, ToCharge, Queue, Charge, Wait };
 
 	// Where an automaton takes its load.
-	enum class BotDrop { None, Chute, Flume, Pile, Box, House, StoneChute };
+	enum class BotDrop { None, Chute, Flume, Pile, Box, House, StoneChute, Kiln };
 
 	// A small charger bought near a trade's work (economy.json bots posts; the director 2026-12-22): its places and its queue, like the station's.
 	struct PostInstance
@@ -595,7 +595,32 @@ namespace GB::Incremental
 		std::map<std::string, int> TierCost(const ToolTier& tier) const;   // with the smith's hand in it
 		bool CanAfford(const std::map<std::string, int>& cost) const;      // in the arms and the stock
 		void Pay(const std::map<std::string, int>& cost);                  // the arms first
+
+		// The clay (clay.json; Clay.cpp): the old kiln of the vega rebuilt, loaded with clay, lit with logs, opened, and what its tiles build.
+		bool ClayOpen() const;                     // there, and what it waits for is built
+		KilnUse KilnNow() const;                   // what E at it does
+		int KilnMost() const;                      // the clay a firing takes
+		int KilnFuel(int clay) const;              // the logs that much clay needs
+		bool KilnTakes() const;
+		bool KilnLights(bool byBot = false) const;
+		bool RebuildKiln();
+		int LoadKiln();                            // clay of the arms, then the stock: how much
+		bool LightKiln(bool byBot = false);
+		int OpenKiln();                            // at the right moment: the tiles more it gives (0: too late, or already open)
+		int TakeTiles();                           // into the arms: how many
+		const ClayWork* NextClayWork() const;      // nullptr: none left, or no kiln yet
+		bool BuildClayWork();
+		float ClayGift(const std::string& gift) const;   // 1: none built
+		int YieldOf(const NodeInstance& n, int count) const;   // what a node gives of a thing, with the works of the clay
+		float GrowSeconds(const Hands::Crop& crop) const;      // of a bed, with its pipes
+		int PotterLoad(const HandStats& s) const;
+		int TilesKept() const;                     // the tiles the next work asks for: the potter leaves them at home, and the box does not sell them
 	private:
+		void TickClay(float dt);
+		int ClayNode() const;
+		int PotterJobNow() const;                  // -1: nothing
+		void DecidePotter(Bot& b);
+		void WorkPotter(Bot& b, float dt, const HandStats& s);
 		void StartHours();
 		void TickSkills(float dt);
 		HandStats Whistled(HandStats stats) const;   // the automatons' while the whistle works
@@ -676,6 +701,7 @@ namespace GB::Incremental
 		// the garden (state to save): the beds in their placements' order, the foods working by stat, the crops harvested, eaten and the
 		// dishes cooked (the crops kept are in the stock under their ids)
 		EldersState Elders;                     // the old automatons mended (Elders.cpp; state to save)
+		ClayState Clay;                         // the kiln of the vega (Clay.cpp; state to save)
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)
 		std::vector<BedInstance> Beds;

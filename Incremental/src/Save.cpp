@@ -70,7 +70,7 @@ namespace GB::Incremental
 		int MapIndex(const std::vector<int>& map, int old) { return old >= 0 && old < static_cast<int>(map.size()) ? map[static_cast<size_t>(old)] : -1; }
 
 		constexpr const char* kTasks[] = { "idle", "toWork", "work", "deliver", "toCharge", "queue", "charge", "wait" };
-		constexpr const char* kDrops[] = { "none", "chute", "flume", "pile", "box", "house", "stoneChute" };
+		constexpr const char* kDrops[] = { "none", "chute", "flume", "pile", "box", "house", "stoneChute", "kiln" };
 		constexpr NodeState kStates[] = { NodeState::Standing, NodeState::Falling, NodeState::Fallen, NodeState::Stump, NodeState::Sprout, NodeState::Young };
 
 		template <size_t N>
@@ -529,6 +529,7 @@ namespace GB::Incremental
 				// (a block that was missing maps nothing: what pointed into it is lost, and the bot starts its work again)
 				bool lost = false;
 				if (bot.Target >= 0 && bot.Kind == g.Data->Hours.LanternBot) { if (bot.Target >= static_cast<int>(g.Hours.Lit.size())) { bot.Target = -1; lost = true; } }
+				else if (bot.Kind == g.Data->Clay.Bot) {}   // (its three jobs, no index)
 				else if (bot.Target >= 0) { bot.Target = MapIndex(bot.Kind == "sawyer" ? c.SiteMap : c.NodeMap, bot.Target); lost |= bot.Target < 0; }
 				if (bot.DropSite >= 0) { bot.DropSite = MapIndex(c.SiteMap, bot.DropSite); lost |= bot.DropSite < 0; }
 				if (bot.Charger > 0) { const int p = MapIndex(c.PostMap, bot.Charger - 1); bot.Charger = p < 0 ? 0 : 1 + p; lost |= p < 0; }
@@ -763,6 +764,29 @@ namespace GB::Incremental
 			Get(b, "coins", e.Coins, c);
 		}
 
+		// ---- clay: the kiln of the vega, what is in it, and what its tiles built (Clay.h)
+		void WriteClay(const Game& g, const SaveFile&, json& b)
+		{
+			const ClayState& k = g.Clay;
+			b = { { "built", k.Built }, { "byBot", k.ByBot }, { "loaded", k.Loaded }, { "burning", k.Burning }, { "ready", k.Ready }, { "left", k.Left }, { "cooling", k.Cooling },
+				{ "works", k.Works }, { "fired", k.Fired }, { "tiles", k.Tiles }, { "botTiles", k.BotTiles } };
+		}
+		void ReadClay(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			ClayState& k = g.Clay;
+			Get(b, "built", k.Built, c);
+			Get(b, "byBot", k.ByBot, c);
+			for (const auto& [key, to] : { std::pair{ "loaded", &k.Loaded }, std::pair{ "burning", &k.Burning }, std::pair{ "ready", &k.Ready }, std::pair{ "fired", &k.Fired }, std::pair{ "tiles", &k.Tiles }, std::pair{ "botTiles", &k.BotTiles } })
+			{
+				Get(b, key, *to, c);
+				*to = std::max(*to, 0);
+			}
+			Get(b, "left", k.Left, c);
+			Get(b, "cooling", k.Cooling, c);
+			std::vector<std::string> ids;
+			if (Get(b, "works", ids, c)) for (const std::string& id : ids) if (g.Data->Clay.Find(id) >= 0) k.Works.insert(id);
+		}
+
 		// ---- hours: the lanterns that burn (by their place, a look may move them in its list) and the boat's order
 		void WriteHours(const Game& g, const SaveFile&, json& b)
 		{
@@ -825,6 +849,7 @@ namespace GB::Incremental
 				{ "posts", WritePosts, ReadPosts },
 				{ "hours", WriteHours, ReadHours },
 				{ "elders", WriteElders, ReadElders },
+				{ "clay", WriteClay, ReadClay },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
 				{ "chargers", WriteChargers, ReadChargers },
@@ -856,7 +881,7 @@ namespace GB::Incremental
 			{
 				Bot& b = g.Bots[static_cast<size_t>(i)];
 				bool ok = b.Charger >= 0 && b.Charger < g.Chargers();
-				if (ok && b.Target >= 0)
+				if (ok && b.Target >= 0 && b.Kind != g.Data->Clay.Bot)
 					ok = b.Kind == g.Data->Hours.LanternBot ? b.Target < static_cast<int>(g.Hours.Lit.size()) : b.Kind == "sawyer" ? b.Target < static_cast<int>(g.Sites.size()) : b.Target < static_cast<int>(g.Nodes.size());
 				if (ok && b.DropSite >= 0) ok = b.DropSite < static_cast<int>(g.Sites.size());
 				if (ok && b.Task == BotTask::Charge)

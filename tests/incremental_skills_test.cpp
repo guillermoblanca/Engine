@@ -50,6 +50,8 @@ namespace
 		double T = 0.0;
 		bool Extras = false;
 		bool Old = false;   // and mends the old automatons
+		bool Kiln = false;  // and works the clay (clay.json)
+		double Tiles = 0.0; // coins its own tiles paid
 		std::mt19937 Rng;
 		std::uniform_real_distribution<float> U{ 0.0f, 1.0f };
 		std::vector<std::pair<std::string, double>> Keys;
@@ -209,8 +211,67 @@ namespace
 							if (G.Remake(t.Id, s)) { Key(id); did = true; }
 						}
 				if (Old && !did) did = Elders(next);
+				if (Kiln && !did) did = Clay(next);
 				if (!did) return;
 			}
+		}
+
+		// The kiln of the vega and what its tiles build, as it can.
+		bool Clay(double next)
+		{
+			const auto dear = [&](const std::map<std::string, int>& cost) { return cost.at("coin") > 0.3 * next || !G.CanAfford(cost); };
+			const ClayDef& d = G.Data->Clay;
+			if (!G.ClayOpen()) return false;
+			if (!G.Clay.Built)
+			{
+				if (d.Cost.at("coin") > 0.3 * next || G.Count("coin") < d.Cost.at("coin")) return false;
+				while (G.Available("stone") < d.Cost.at("stone") && T < Limit)
+				{
+					const int rock = Nearest("stone");
+					if (rock < 0) return false;
+					Walk(G.Nodes[static_cast<size_t>(rock)].At);
+					Work(rock);
+					Walk(BoxAt());
+					G.Drop();
+				}
+				Walk(d.Front);
+				if (!G.RebuildKiln()) return false;
+				Key("kiln");
+				return true;
+			}
+			const ClayWork* w = G.NextClayWork();
+			if (!w || dear(w->Cost)) return false;
+			Walk(d.Front);
+			if (G.BuildClayWork()) Key(w->Id);
+			return true;
+		}
+
+		// A round of clay by hand, while there is no potter: dug, fired, felling nearby meanwhile, opened on time, sold.
+		bool ClayRound()
+		{
+			const ClayDef& d = G.Data->Clay;
+			if (!Kiln || !G.Clay.Built || G.BotCount("potter") > 0 || G.Clay.Burning > 0) return false;
+			if (G.Clay.Ready == 0)
+			{
+				const int pit = Nearest("clay");
+				if (pit < 0) return false;
+				if (G.Available("log") < G.KilnFuel(G.KilnMost())) return false;
+				Walk(G.Nodes[static_cast<size_t>(pit)].At);
+				Work(pit);
+				Walk(d.Front);
+				G.LoadKiln();
+				G.LightKiln();
+				Wait(d.Seconds + 1.0f);
+				G.OpenKiln();
+			}
+			Walk(d.Front);
+			G.TakeTiles();
+			if (G.Count("tile") < G.TilesKept()) { G.Drop(); return true; }
+			Walk(BoxAt());
+			const long long was = G.CoinsEarned;
+			for (int k = 0; k < 5 && G.CanSell(true); ++k) { G.Sell(U(Rng), U(Rng), true); Wait(0.25f); }
+			Tiles += static_cast<double>(G.CoinsEarned - was);
+			return true;
 		}
 
 		// The wrench and the old automatons (elders.json), one a turn, with the copper dug by hand; planks and iron only once they are there.
@@ -269,6 +330,7 @@ namespace
 			while (T < Limit)
 			{
 				Spend();
+				if (ClayRound()) continue;
 				const int site = G.CurrentSiteIndex();
 				const bool stones = !G.Owns("axe") || (site >= 0 && G.MaterialNeeded(site, "stone") > G.Available("stone") && G.Count("coin") > 0.4 * NextCost());
 				if (stones)
@@ -300,25 +362,27 @@ namespace
 
 	int Pace(const Content& content, double minutes, int seeds)
 	{
-		std::map<std::string, std::vector<double>> times[3];
+		std::map<std::string, std::vector<double>> times[4];
 		std::vector<std::string> order;
-		for (int with = 0; with < 3; ++with)
+		for (int with = 0; with < 4; ++with)
 			for (int seed = 1; seed <= seeds; ++seed)
 			{
 				Player p;
 				p.G.Start(content, content.Layout);
 				p.Extras = with > 0;
-				p.Old = with == 2;
+				p.Old = with >= 2;
+				p.Kiln = with == 3;
 				p.Rng.seed(static_cast<unsigned>(seed));
 				p.Limit = 60.0 * minutes;
 				p.Run();
+				if (p.Kiln) std::printf("seed %d: %d firings, %d tiles (%d the potter's), %.0f coins of its own tiles; at the end %.0f coins earned, %d a load\n", seed, p.G.Clay.Fired, p.G.Clay.Tiles, p.G.Clay.BotTiles, p.Tiles, static_cast<double>(p.G.CoinsEarned), p.G.Stats().Load);
 				for (const auto& [id, t] : p.Keys)
 				{
 					if (std::find(order.begin(), order.end(), id) == order.end()) order.push_back(id);
 					times[with][id].push_back(t / 60.0);
 				}
 			}
-		std::printf("%-20s %10s %10s %10s\n", "minutes (mean)", "without", "with", "and elders");
+		std::printf("%-20s %10s %10s %10s %10s\n", "minutes (mean)", "without", "with", "and elders", "and clay");
 		for (const std::string& id : order)
 		{
 			std::printf("%-20s", id.c_str());
@@ -339,7 +403,7 @@ int GBTest_incremental_skills(int argc, char** argv)
 {
 	Content content;
 	const std::string error = content.Load(DefaultContentDir());
-	content.Elders.There = true;
+	content.Elders.There = content.Clay.There = true;
 	Check(error.empty(), error);
 	if (failures) return 1;
 	if (argc > 1 && std::string(argv[1]) == "pace") return Pace(content, argc > 2 ? std::atof(argv[2]) : 60.0, argc > 3 ? std::atoi(argv[3]) : 3);

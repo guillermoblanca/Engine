@@ -1665,6 +1665,18 @@
           {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
         ]
       },
+      "inc_bot_potter": {
+        "note": "the potter automaton: the mason's puppet (the realistic look has its own).",
+        "parts": [
+          {"name": "Bot", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_mason.glb"}
+        ]
+      },
+      "inc_bot_potter_arm": {
+        "note": "its right arm, the porter's.",
+        "parts": [
+          {"name": "Arm", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_bot_porter_arm.glb"}
+        ]
+      },
       "inc_furn_spot": {
         "note": "an empty furniture spot: a chalk outline on the floor, 1 x 1 m (the game scales it to the piece's footprint).",
         "parts": [

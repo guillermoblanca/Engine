@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -600,6 +600,7 @@ protected:
 		if (m_DaySpeed != 1.0f) m_Game.DayTime = std::fmod(m_Game.DayTime + (m_DaySpeed - 1.0f) * dt, m_Content.Hand.Day.Length());
 		UpdateStory(dt);
 		UpdateElders(dt);
+		UpdateClay(dt);
 		UpdateHudData(dt);
 		AnnounceOrder();
 		UpdateLookAt();
@@ -630,6 +631,7 @@ protected:
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Bed) { m_Game.CycleChoice(m_Target.Index); PlaySfx("ui", 0.35f); }
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Choice) ChooseEnd(1);
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Site) RemakeTool(m_Target.Index);
+			if (r && !m_RWasDown && m_Target.What == Target::Kind::Kiln) BuildClayWork();
 			m_QWasDown = q;
 			m_RWasDown = r;
 			// B: buy and place the workbench, or move it
@@ -717,7 +719,7 @@ protected:
 			LightLamps(std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
 			m_Ruins.Update(m_Scene, camera.Position, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera);
 			m_Lighthouse.Update(m_Scene, m_Game.Told.count("lit") > 0, m_Game.Told.count("peace") > 0, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f));
-			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return m_Game.Built(goal); }, HourNow());
+			m_Life.Update(m_Scene, camera.Position, m_Time, std::clamp(m_Time - m_RuinsTime, 0.0f, 0.1f), !m_FixedCamera, [this](const std::string& goal) { return goal == "kiln_fire" ? m_Game.Clay.Burning > 0 : m_Game.Built(goal); }, HourNow());
 			m_RuinsTime = m_Time;
 			if (m_Ruins.Startled()) PlaySound("step_grass", 1.7f, 0.8f);
 		}
@@ -879,6 +881,13 @@ private:
 			const float flicker = l.Always ? 1.0f : 1.0f + 0.03f * std::sin(m_Time * 8.3f + 40.0f * l.Turn) + 0.03f * std::sin(m_Time * 3.1f + 17.0f * l.Turn);
 			lit.push_back({ at, l.Color, l.Intensity * burn * flicker, l.Radius, 0.0f, true, l.Shadow && m_LampShadows });
 		}
+		if (m_Game.Clay.Burning > 0)
+		{
+			// the fire in the kiln's mouth
+			const ClayDef& d = m_Content.Clay;
+			const glm::vec2 at = glm::mix(d.KilnAt, d.Front, 0.62f);
+			lit.push_back({ { at.x, GroundAt(d.KilnAt) + 0.55f, at.y }, { 1.0f, 0.42f, 0.12f }, 2.6f * Flame(), 6.0f, 0.0f, true, m_LampShadows });
+		}
 		std::vector<GB::PointLight>& all = m_Scene.PointLights;
 		const auto first = all.begin() + static_cast<std::ptrdiff_t>(std::min(m_LampFirst, all.size()));
 		all.insert(all.erase(first, first + static_cast<std::ptrdiff_t>(std::min(m_LampCount, all.size() - std::min(m_LampFirst, all.size())))), lit.begin(), lit.end());
@@ -907,6 +916,8 @@ private:
 	{
 		if (!m_HasLook) return;
 		for (const DecorPiece& p : m_Look.Pieces)
+			if (const auto it = m_Look.Clears.find(p.Model); it != m_Look.Clears.end()) ground.Clear(p.At, it->second * p.Scale, p.Yaw);
+		for (const DecorPiece& p : ClayPieces(true))
 			if (const auto it = m_Look.Clears.find(p.Model); it != m_Look.Clears.end()) ground.Clear(p.At, it->second * p.Scale, p.Yaw);
 	}
 
@@ -1364,6 +1375,7 @@ private:
 			std::vector<GB::SolidObstacle> solids;
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [](const std::string&) { return true; }, solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(true), [](const std::string&) { return true; }, solids);
+			if (m_HasLook) AddDecorSolids(m_Look, ClayPieces(true), [](const std::string&) { return true; }, solids);
 			AddScenerySolids(m_Content, placements, m_Colliders, [this](float x, float z) { return GroundAt({ x, z }); }, solids);
 			m_Game.Nav->SetSolids(solids);
 		}
@@ -1452,6 +1464,52 @@ private:
 				m_Pitch = std::atan2(GroundAt(at) + (near == "pine" ? 1.3f : 0.6f) - GroundAt(eye) - 1.7f, glm::length(from));
 				UpdateObstacles();
 				m_Player.SetPosition(m_World, eye.x, eye.y, m_Yaw);
+			}
+		}
+		else if (state.rfind("clay", 0) == 0)
+		{
+			// the clay of the vega (clay.json): clay_ruin, the kiln as it was found; clay_load, rebuilt and half full; clay_fire, burning; clay_ready, to be
+			// opened; clay_works, with all its tiles build and the potter; clay_pit, the pit; claytab, the tab of the automation
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "log_flume") break;
+			}
+			for (HitoInstance& h : g.Hitos) if (h.Def->Id == "hito1") { h.Paid = h.Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw" }) g.Owned.insert(tool);
+			g.ToolId = "hands";
+			g.StepsDone = 24;
+			g.Stock["coin"] = 420000;
+			g.Stock["stone"] = 160;
+			g.Stock["log"] = 12;
+			ClayState& k = g.Clay;
+			k.Built = state != "clay_ruin";
+			if (state == "clay_load") { k.Loaded = 8; g.Stock["tile"] = 10; g.Carried["clay"] = 3; }
+			if (state == "clay_fire") { k.Burning = 12; k.Left = 30.0f; k.Loaded = 6; }
+			if (state == "clay_ready") { k.Ready = 12; k.Cooling = 18.0f; }
+			if (state == "clay_works" || state == "claytab")
+			{
+				for (const ClayWork& w : m_Content.Clay.Works) k.Works.insert(w.Id);
+				k.Burning = 24;
+				k.Left = 30.0f;
+				g.Stock["tile"] = 40;
+				for (BedInstance& b : g.Beds) { b.Owned = true; b.Crop = "veg_tomato"; b.Grown = 60.0f; }
+				g.BuyBot("potter");
+				if (!g.Bots.empty()) g.Bots.back().At = m_Content.Clay.Front + glm::vec2(0.6f, -2.6f);
+			}
+			if (state == "claytab") { m_Panel = true; m_PanelTab = 1; g.Stock["coin"] = 420000; }
+			if (!m_FixedCamera)
+			{
+				glm::vec2 at = m_Content.Clay.KilnAt, from = m_Content.Clay.Front - at;
+				from = 3.1f * glm::normalize(from + glm::vec2(0.35f, 0.0f));
+				if (state == "clay_pit") for (const NodeInstance& n : g.Nodes) if (n.Element == m_Content.Clay.Node) { at = n.At; from = glm::vec2(0.4f, 2.4f); }
+				const glm::vec2 stand = at + from;
+				m_Yaw = std::atan2(from.x, from.y);
+				m_Pitch = std::atan2(GroundAt(at) + (state == "clay_pit" ? 0.2f : 1.0f) - GroundAt(stand) - 1.7f, glm::length(from));
+				UpdateObstacles();
+				m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
 			}
 		}
 		else if (state.rfind("elder", 0) == 0)
@@ -2318,7 +2376,9 @@ private:
 			for (const auto& [res, n] : b.Cargo)
 			{
 				if (n <= 0) continue;
-				if (res == m_Content.Hand.CutResource) AddElement("log_lying", glm::rotate(back, glm::half_pi<float>(), glm::vec3(0, 1, 0)));
+				if (m_HasLook && (res == m_Content.Clay.Output || res == m_Content.Clay.Input))
+					m_VisualCache->AddModel(res == m_Content.Clay.Output ? "real_tile_stack_0" : "real_clay_heap", 1.0f, 0, glm::scale(back, glm::vec3(res == m_Content.Clay.Output ? 0.7f : 0.5f)), m_Scene, 60.0f);
+				else if (res == m_Content.Hand.CutResource) AddElement("log_lying", glm::rotate(back, glm::half_pi<float>(), glm::vec3(0, 1, 0)));
 				else if (res == "stone") AddElement("stone_rock", glm::scale(back, glm::vec3(0.28f)));
 				else AddElement("plank_pile", glm::scale(back, glm::vec3(0.35f)));
 				break;
@@ -2472,7 +2532,7 @@ private:
 		if (before.Crop.empty() && !b.Crop.empty())
 		{
 			const Hands::Crop* c = m_Content.Hand.Garden.Find(b.Crop);
-			AddFloater(m_Lang.Text("Sown: {0}, ripe in {1} s", ResourceName(b.Crop, 2), m_Lang.Num(c ? c->GrowSeconds : 0.0f, 0)), Rgba(160, 210, 120), false);
+			AddFloater(m_Lang.Text("Sown: {0}, ripe in {1} s", ResourceName(b.Crop, 2), m_Lang.Num(c ? m_Game.GrowSeconds(*c) : 0.0f, 0)), Rgba(160, 210, 120), false);
 			PlaySound("step_stone", 0.9f, 0.5f);
 		}
 		else if (const int now = g.Carried.count(before.Crop) ? g.Carried.at(before.Crop) : 0; now > carried)
@@ -2599,7 +2659,7 @@ private:
 		for (const DecorPiece& p : m_DecorWaiting) if (m_Game.Built(p.Needs)) AddDecor(p);
 		if (m_ArrivalClock >= 0.0f) m_VisualCache->AddModel("real_llaut_sail", 1.0f, 0, m_ArrivalBoat, m_Scene);
 		DrawLanterns();
-		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
+		if (m_HasLook) { DrawStoryProps(m_Scene, false); DrawElders(); DrawClay(); m_Ruins.Draw(*m_VisualCache, m_Scene, m_Time); m_Life.Draw(*m_VisualCache, m_Scene); }
 
 		const Hands& hands = m_Content.Hand;
 		for (size_t ni = 0; ni < m_Game.Nodes.size(); ++ni)
@@ -2935,6 +2995,7 @@ private:
 			CollectWorldSolids(in, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, m_DecorSolid, [this](const std::string& goal) { return m_Game.Built(goal); }, m_World.Solids);
 			if (m_HasLook) AddDecorSolids(m_Look, ElderSolids(false), [](const std::string&) { return true; }, m_World.Solids);
+			if (m_HasLook) AddDecorSolids(m_Look, ClayPieces(false), [](const std::string&) { return true; }, m_World.Solids);
 			m_YardSolid = -1;
 			if (m_YardLine.Length() > 0.0f) { m_YardSolid = static_cast<int>(m_World.Solids.size()); m_World.Solids.push_back(YardSolid()); }
 			return;
@@ -3270,6 +3331,184 @@ private:
 		return m_Lang.Text("While you are away the island works up to {0} h, at {1} % of its pace", m_Lang.Num(d.Power, 0), Pct(d.Rate));
 	}
 
+	// ---- the clay of the vega (clay.json; Clay.cpp): its kiln, the fire in it, what lies beside it and what its tiles have built
+	std::vector<DecorPiece> ClayPieces(bool all) const
+	{
+		std::vector<DecorPiece> list;
+		const ClayDef& d = m_Content.Clay;
+		if (!d.There) return list;
+		const auto add = [&](const std::string& model, glm::vec2 at, float yaw, float scale, float lift)
+		{
+			DecorPiece p;
+			p.Model = model;
+			p.At = at;
+			p.Yaw = yaw;
+			p.Scale = scale;
+			p.Height = GroundAt(at) + lift;
+			p.Hand = true;
+			list.push_back(p);
+		};
+		add(all || m_Game.Clay.Built ? "real_kiln" : "real_kiln_ruin", d.KilnAt, d.KilnYaw, 1.0f, 0.0f);
+		for (const ClayWork& w : d.Works)
+			if (all || m_Game.Clay.Works.count(w.Id)) for (const ClayPiece& c : w.Pieces) add(c.Model, c.At, c.Yaw, c.Scale, c.Lift);
+		return list;
+	}
+
+	float Flame() const { return 0.86f + 0.09f * std::sin(m_Time * 11.3f) + 0.07f * std::sin(m_Time * 17.9f + 1.3f); }
+
+	void DrawClay()
+	{
+		const ClayDef& d = m_Content.Clay;
+		if (!d.There) return;
+		const ClayState& k = m_Game.Clay;
+		const std::vector<DecorPiece> pieces = ClayPieces(false);
+		for (const DecorPiece& p : pieces)
+		{
+			glm::mat4 m = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Scale);
+			for (const ClayWork& w : d.Works) for (const ClayPiece& c : w.Pieces)
+				if (c.Spin != 0.0f && c.Model == p.Model) m = glm::rotate(m, glm::radians(c.Spin) * m_Time, glm::vec3(0, 0, 1));
+			m_VisualCache->AddModel(p.Model, 1.0f, 0, m, m_Scene, 140.0f);
+		}
+		if (!k.Built) return;
+		const float ground = GroundAt(d.KilnAt);
+		if (k.Burning > 0)
+		{
+			for (const DecorPiece& p : pieces)
+			{
+				if (p.Model != "real_kiln" && p.Model != "real_kiln_small") continue;
+				const size_t first = m_Scene.Objects.size();
+				const glm::mat4 m = ElementMatrix(glm::vec3(p.At.x, p.Height, p.At.y), p.Yaw, p.Model == "real_kiln_small" ? 0.72f : 1.0f);
+				m_VisualCache->AddModel("real_kiln_fire", 1.0f, 0, glm::scale(m, glm::vec3(1.0f, 0.75f + 0.35f * Flame(), 1.0f)), m_Scene, 70.0f);
+				for (size_t i = first; i < m_Scene.Objects.size(); ++i) m_Scene.Objects[i].Mat.Emissive *= Flame();
+			}
+		}
+		// beside it: the clay that waits to go in, the tiles that came out
+		const auto beside = [&](const std::string& model, glm::vec2 local, float turn)
+		{
+			const float yaw = glm::radians(d.KilnYaw);
+			const glm::vec2 at = d.KilnAt + glm::vec2(std::cos(yaw) * local.x + std::sin(yaw) * local.y, -std::sin(yaw) * local.x + std::cos(yaw) * local.y);
+			if (std::fabs(GroundAt(at) - ground) < 0.6f) m_VisualCache->AddModel(model, 1.0f, 0, ElementMatrix(glm::vec3(at.x, GroundAt(at), at.y), d.KilnYaw + turn, 1.0f), m_Scene, 60.0f);
+		};
+		if (k.Loaded > 0) beside("real_clay_heap", { -1.15f, 1.85f }, 100.0f);
+		if (const int tiles = k.Ready + m_Game.Count(d.Output); tiles > 0) beside("real_tile_stack_" + std::to_string(tiles <= 12 ? 0 : tiles <= 36 ? 1 : 2), { 1.15f, 2.15f }, 84.0f);
+	}
+
+	void UpdateClay(float dt)
+	{
+		(void)dt;
+		const Game& g = m_Game;
+		const bool open = g.ClayOpen();
+		if (open && !m_ClayWasOpen && !g.Clay.Built)
+		{
+			AddFloater(m_Lang.Text("There is an old kiln in the vega, by the bridge: it can be rebuilt"), Rgba(255, 220, 140), true);
+			PlaySfx("points", 0.4f);
+		}
+		m_ClayWasOpen = open;
+		if (m_ClayBurned > 0 && g.Clay.Burning == 0 && !g.Clay.ByBot)
+		{
+			AddFloater(m_Lang.Text("The kiln is done: open it now and more tiles come out whole"), Rgba(255, 190, 90), true);
+			PlaySfx("bell", 0.4f, 0.02f);
+		}
+		m_ClayBurned = g.Clay.Burning;
+	}
+
+	// E at the kiln: rebuilt, opened and emptied, loaded or lit, whichever comes next.
+	void UseKiln()
+	{
+		Game& g = m_Game;
+		const ClayDef& d = m_Content.Clay;
+		switch (g.KilnNow())
+		{
+		case KilnUse::Rebuild:
+			if (!g.RebuildKiln()) { PlaySfx("tick", 0.4f); return; }
+			for (const auto& [res, n] : d.Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+			AddFloater(m_Lang.Text("The kiln stands again"), Rgba(255, 220, 140), true);
+			PlaySfx("built", 0.7f);
+			m_StoryLine = m_Lang.Text(d.Opened);
+			m_StoryAge = -1.5f;
+			OnBought();
+			SaveNow();
+			return;
+		case KilnUse::Take:
+		{
+			const int more = g.OpenKiln(), n = g.TakeTiles();
+			if (more > 0) { AddFloater(m_Lang.Text("Opened on time: {0} tiles more", more), Rgba(255, 190, 90), true); PlaySfx("crit", 0.4f); }
+			if (n > 0) { AddFloater("+" + std::to_string(n) + " " + ResourceName(d.Output, n), Rgba(235, 150, 100), false); PlaySfx("pickup", 0.6f); }
+			else if (more == 0) PlaySfx("tick", 0.4f);
+			return;
+		}
+		case KilnUse::Load:
+			if (const int n = g.LoadKiln(); n > 0) { AddFloater("-" + std::to_string(n) + " " + ResourceName(d.Input, n), Rgba(230, 180, 120), false); PlaySfx("hit_stone", 0.4f); }
+			return;
+		case KilnUse::Light:
+			if (!g.LightKiln()) return;
+			AddFloater(m_Lang.Text("Lit: {0} tiles in {1} s", g.Clay.Burning, m_Lang.Num(d.Seconds, 0)), Rgba(255, 190, 90), true);
+			PlaySfx("lamp", 0.8f);
+			return;
+		case KilnUse::None: PlaySfx("tick", 0.4f); return;
+		}
+	}
+
+	void BuildClayWork()
+	{
+		Game& g = m_Game;
+		const ClayWork* w = g.NextClayWork();
+		if (!w) return;
+		if (!g.BuildClayWork()) { PlaySfx("tick", 0.4f); return; }
+		for (const auto& [res, n] : w->Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+		AddFloater(m_Lang.Text("{0}: built", m_Lang.Name("clayWork", w->Id, w->Id)), Rgba(255, 220, 140), true);
+		AddFloater(ClayGain(*w), Rgba(160, 230, 170), false);
+		PlaySfx("built", 0.6f);
+		OnBought();
+		SaveNow();
+	}
+
+	std::string ClayGain(const ClayWork& w) const
+	{
+		if (w.Gift == "dig") return m_Lang.Text("Each block dug gives x{0} clay", m_Lang.Num(w.Power, 0));
+		if (w.Gift == "grow") return m_Lang.Text("The garden ripens x{0} as fast", m_Lang.Num(w.Power, 1));
+		return m_Lang.Text("Each firing takes x{0} clay", m_Lang.Num(w.Power, 0));
+	}
+
+	std::map<std::string, int> NodeGives(const NodeInstance& n) const
+	{
+		std::map<std::string, int> gives = n.Rule->Yield;
+		for (auto& [res, count] : gives) count = m_Game.YieldOf(n, count);
+		return gives;
+	}
+
+	void KilnLabel(std::string& name, std::string& action) const
+	{
+		const Game& g = m_Game;
+		const ClayDef& d = m_Content.Clay;
+		const ClayState& k = g.Clay;
+		name = m_Lang.Text(k.Built ? "The kiln of the vega" : "An old kiln in ruins");
+		if (!k.Built)
+		{
+			action = (g.CanAfford(d.Cost) ? m_Lang.Text("[E] rebuild it: {0}", CostText(d.Cost)) : m_Lang.Text("To rebuild it: {0}", CostText(d.Cost))) + "\n"
+				+ m_Lang.Text("It fires the clay of the pit: tiles at {0} coins", Big(g.UnitPrice(d.Output, g.Stats())));
+			return;
+		}
+		const auto line = [&](const std::string& text) { action += (action.empty() ? "" : "\n") + text; };
+		if (k.Burning > 0) line(m_Lang.Text("Firing {0} tiles: {1} s left", k.Burning, static_cast<int>(std::ceil(k.Left))));
+		const std::string in = std::to_string(k.Loaded) + "/" + std::to_string(g.KilnMost()) + " " + ResourceName(d.Input, 2);
+		switch (g.KilnNow())
+		{
+		case KilnUse::Take:
+			line(g.Room(d.Output) <= 0 ? m_Lang.Text("Your load is full: sell at the box")
+				: k.Cooling > 0.0f ? m_Lang.Text("[E] open it now: {0} tiles and +{1} % more ({2} s)", k.Ready, Pct(d.DrawBonus), static_cast<int>(std::ceil(k.Cooling))) : m_Lang.Text("[E] take the tiles: {0}", k.Ready));
+			break;
+		case KilnUse::Load: line(m_Lang.Text("[E] put the clay in: {0}", in)); break;
+		case KilnUse::Light: line(m_Lang.Text("[E] light it with {0} logs: {1}", g.KilnFuel(k.Loaded), in)); break;
+		default:
+			if (k.Loaded < d.Least) line(m_Lang.Text("Bring clay from the pit: {0}", in));
+			else if (k.Burning == 0) line(m_Lang.Text("To light it: {0}/{1} logs. {2}", g.Available(d.Fuel), g.KilnFuel(k.Loaded), in));
+			else line(in);
+		}
+		if (const ClayWork* w = g.NextClayWork())
+			line((g.CanAfford(w->Cost) ? "[R] " : "") + m_Lang.Name("clayWork", w->Id, w->Id) + ": " + CostText(w->Cost) + "\n" + ClayGain(*w));
+	}
+
 	void ElderLabel(const Target& t, std::string& name, std::string& action) const
 	{
 		const Game& g = m_Game;
@@ -3580,6 +3819,7 @@ private:
 				else if (const StoryProp* p = m_Story.FindProp(d.Prop); p && m_Game.GateOpen(d.After)) consider(Target::Kind::Elder, k, glm::vec3(StoryMatrix(*p) * glm::vec4(p->Eye, 1.0f)), 0.55f);
 				if (m_Game.PartLies(k)) consider(Target::Kind::ElderPart, k, glm::vec3(d.PartAt.x, GroundAt(d.PartAt) + d.PartLift + 0.1f, d.PartAt.y), 0.4f);
 			}
+		if (m_Game.ClayOpen()) consider(Target::Kind::Kiln, 0, glm::vec3(m_Content.Clay.KilnAt.x, GroundAt(m_Content.Clay.KilnAt) + 1.0f, m_Content.Clay.KilnAt.y), 1.15f);
 		if (glm::vec3 mouth; m_Game.MineOpen() && MineMouth(mouth)) consider(Target::Kind::MineGate, 0, mouth, 1.7f);
 		for (size_t i = 0; i < m_Game.Nodes.size(); ++i)
 		{
@@ -4000,6 +4240,7 @@ private:
 		if (UseMine(t)) return;
 		if (t.What == Target::Kind::Choice) { ChooseEnd(0); return; }
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { UseElder(t); return; }
+		if (t.What == Target::Kind::Kiln) { UseKiln(); return; }
 		if (t.What == Target::Kind::Lantern)
 		{
 			if (!g.LightLantern(t.Index)) return;
@@ -4727,6 +4968,7 @@ private:
 			if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Text("the skill {0} [{1}]", m_Lang.Name("skill", k.Id, k.Id), KeyOf(k.Id.c_str()));
 		for (const Economy::BotKind& k : m_Content.Econ.BotKinds)
 			if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("bot", k.Id, k.Id);
+		if (m_Content.Clay.There && m_Content.Clay.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Text("the old kiln of the vega");
 		if (const auto it = goal.Provides.find("battery"); it != goal.Provides.end())
 			list += (list.empty() ? "" : ", ") + m_Lang.Text("batteries of {0} s", m_Lang.Num(it->second, 0));
 		if (const auto it = goal.Provides.find("chargerSlots"); it != goal.Provides.end())
@@ -4813,7 +5055,7 @@ private:
 			switch (n.State)
 			{
 			case NodeState::Standing:
-				name = Dotted({ ElementName(n.Element), m_Lang.Text("{0} with {1}", Strikes(g.StrikesLeft(n)), ToolWord(g.ToolId)), YieldText(n.Rule->Yield) });
+				name = Dotted({ ElementName(n.Element), m_Lang.Text("{0} with {1}", Strikes(g.StrikesLeft(n)), ToolWord(g.ToolId)), YieldText(NodeGives(n)) });
 				action = g.Full(t.Index) ? m_Lang.Text("Your load is full: sell at the box") : m_Lang.Text(n.Rule->Plant ? "[click] fell" : "[click] strike");
 				{
 					// the best tool owned for it, when it is not the one in hand (economia-progresion-v3.md 3: "pine: 8 strikes by hand, 2 with the axe (2)")
@@ -5082,6 +5324,7 @@ private:
 			return;
 		}
 		if (t.What == Target::Kind::Elder || t.What == Target::Kind::ElderPart) { ElderLabel(t, name, action); return; }
+		if (t.What == Target::Kind::Kiln) { KilnLabel(name, action); return; }
 		if (t.What == Target::Kind::Choice)
 		{
 			const StoryChoice& c = m_Story.Choice;
@@ -5154,7 +5397,7 @@ private:
 			// "3 tomatoes (360 coins), every 90 s: 240 coins a minute; eaten +30 % walking for 120 s"
 			const double coins = g.UnitPrice(c.Id, st) * c.Yield;
 			return m_Lang.Text("{0} ({1} coins) every {2} s: {3} coins a minute", std::to_string(c.Yield) + " " + ResourceName(c.Id, c.Yield), Big(coins),
-				m_Lang.Num(c.GrowSeconds, 0), Big(coins * 60.0 / c.GrowSeconds)) + "; " + m_Lang.Text("eaten {0}", FoodText(c.Stat, c.Power + st.BuffPower, c.Seconds));
+				m_Lang.Num(g.GrowSeconds(c), 0), Big(coins * 60.0 / g.GrowSeconds(c))) + "; " + m_Lang.Text("eaten {0}", FoodText(c.Stat, c.Power + st.BuffPower, c.Seconds));
 		};
 		const Hands::Crop* choice = gd.Find(b.Choice);
 		if (!b.Owned)
@@ -5168,7 +5411,7 @@ private:
 			if (choice)
 			{
 				action += "\n" + yield(*choice);
-				if (cost > 0.0) action += "\n" + m_Lang.Text("It pays for itself in {0} min of harvests", m_Lang.Num(static_cast<float>(cost / (g.UnitPrice(choice->Id, st) * choice->Yield * 60.0 / choice->GrowSeconds)), 1));
+				if (cost > 0.0) action += "\n" + m_Lang.Text("It pays for itself in {0} min of harvests", m_Lang.Num(static_cast<float>(cost / (g.UnitPrice(choice->Id, st) * choice->Yield * 60.0 / g.GrowSeconds(*choice))), 1));
 			}
 			return;
 		}
@@ -6037,7 +6280,7 @@ private:
 	}
 	static const char* TradeIcon(const std::string& kind)
 	{
-		return kind == "porter" ? "porter" : kind == "feller" ? "feller" : kind == "mason" ? "mason" : kind == "sawyer" ? "sawmill" : kind == "lamplighter" ? "lantern" : "";
+		return kind == "porter" ? "porter" : kind == "feller" ? "feller" : kind == "mason" ? "mason" : kind == "sawyer" ? "sawmill" : kind == "lamplighter" ? "lantern" : kind == "potter" ? "hearth" : "";
 	}
 	// "12 stones a minute · 36 coins a minute" (before it is measured: what its work alone would make)
 	std::string PaceText(const IncomeView::Trade& t) const
@@ -6615,6 +6858,8 @@ private:
 			return m_Lang.Text("Strikes the quarry's rock: a stone every {0} s, {1} a trip; to the house when a phase needs stone, else sold",
 				m_Lang.Num(secs, 0), load);
 		}
+		if (kind == m_Content.Clay.Bot)
+			return m_Lang.Text("Digs the clay of the vega, fires the kiln with prunings and sells the tiles: {0} clay a trip, {1} tiles a batch", g.PotterLoad(st), g.KilnMost());
 		if (kind == m_Content.Hours.LanternBot)
 			return m_Lang.Text("Lights the {0} lanterns of the paths at dusk: with all of them the night pays +{1} % of the earnings",
 				g.LanternsOpen(), PctFine(m_Content.Hours.LanternShare * static_cast<float>(g.LanternsOpen())));
@@ -6662,11 +6907,18 @@ private:
 		rows += elders;
 		for (const Hands::Recipe& rc : m_Content.Hand.AutoRecipes) rows += rc.Levels > 0;
 		const float roomy = line * 2.0f + big->FontSize + 30.0f * s;
-		const float rowH = std::min(roomy, (b.y - a.y - 2.0f * line - 16.0f * s) / static_cast<float>(std::max(rows, 5)));
+		const float space = b.y - a.y - 2.0f * line - 16.0f * s, foot = 2.0f * line + 14.0f * s;
+		// too many rows for three lines each: one line a row, and the other two of the row under the mouse at the foot, in the text's size
+		const bool thin = space / static_cast<float>(std::max(rows, 5)) < 3.0f * line + 8.0f * s;
+		const float rowH = std::min(roomy, (thin ? space - foot : space) / static_cast<float>(std::max(rows, 5)));
+		std::string footName, footGain, footStatus;
+		ImU32 footColour = dim;
+		bool footHover = false;
 		// many rows (the posts, 2026-12-22): the names in the text's font so the two lines under them still fit
 		ImFont* nameFont = rowH < roomy - 1.0f ? ImGui::GetFont() : big;
 		const float nameSize = rowH < roomy - 1.0f ? ImGui::GetFontSize() : big->FontSize;
-		const float pad = rowH < roomy - 1.0f ? 1.5f * s : 8.0f * s, apart = rowH < roomy - 1.0f ? 4.0f * s : 6.0f * s;
+		const float apart = rowH < roomy - 1.0f ? 4.0f * s : 6.0f * s;
+		const float pad = thin ? std::max(0.0f, 0.5f * (rowH - apart - nameSize)) : rowH < roomy - 1.0f ? 1.5f * s : 8.0f * s;
 		float y = a.y + 2.0f * line + 16.0f * s;
 		std::string buy;
 		bool wheel = false;
@@ -6685,20 +6937,30 @@ private:
 			if (!pace.empty()) dl->AddText({ after + ImGui::CalcTextSize(count.c_str()).x + 16.0f * s, r0.y + pad + nameSize - line }, sea, pace.c_str());
 			icon.clear();
 			pace.clear();
-			dl->PushClipRect(r0, { r1.x - 260.0f * s, r1.y }, true);
-			const float gap = rowH < roomy - 1.0f ? 1.0f * s : 4.0f * s;
-			// (many rows: the two lines under the name a little smaller, so all three fit)
-			const float under = rowH < roomy - 1.0f ? std::min(line, 0.5f * (rowH - apart - 5.0f * s - pad - nameSize)) : line;
-			ImFont* font = ImGui::GetFont();
-			dl->AddText(font, under, { tx, r0.y + nameSize + pad + gap }, open ? green : dim, gain.c_str());
-			if (!status.empty()) dl->AddText(font, under, { tx, r0.y + nameSize + under + pad + 2.0f * gap }, statusColour, status.c_str());
-			dl->PopClipRect();
+			if (thin)
+			{
+				const bool over = mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y < r0.y + rowH;
+				if (!open) dl->AddText({ after, r0.y + pad + nameSize - line }, dim, gain.c_str());
+				if (open && (over || (!footHover && footName.empty() && can))) { footName = name; footGain = gain; footStatus = status; footColour = statusColour; footHover = over; }
+			}
+			else
+			{
+				dl->PushClipRect(r0, { r1.x - 260.0f * s, r1.y }, true);
+				const float gap = rowH < roomy - 1.0f ? 1.0f * s : 4.0f * s;
+				// (many rows: the two lines under the name a little smaller, so all three fit)
+				const float under = rowH < roomy - 1.0f ? std::min(line, 0.5f * (rowH - apart - 5.0f * s - pad - nameSize)) : line;
+				ImFont* font = ImGui::GetFont();
+				dl->AddText(font, under, { tx, r0.y + nameSize + pad + gap }, open ? green : dim, gain.c_str());
+				if (!status.empty()) dl->AddText(font, under, { tx, r0.y + nameSize + under + pad + 2.0f * gap }, statusColour, status.c_str());
+				dl->PopClipRect();
+			}
 			if (!price.empty())
 			{
 				const ImVec2 bs = ImGui::CalcTextSize(price.c_str());
-				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - 6.0f * s - bs.y - 16.0f * s) * 0.5f), b1(r1.x - 12.0f * s, b0.y + bs.y + 16.0f * s);
+				const float by = thin ? std::clamp(0.5f * (rowH - apart - bs.y) - 2.0f * s, 0.0f, 8.0f * s) : 8.0f * s;
+				const ImVec2 b0(r1.x - bs.x - 36.0f * s, r0.y + (rowH - apart - bs.y) * 0.5f - by), b1(r1.x - 12.0f * s, b0.y + bs.y + 2.0f * by);
 				dl->AddRectFilled(b0, b1, can ? (hover ? Rgba(255, 206, 120) : Holo::Amber) : Rgba(16, 54, 68, 200), 6.0f * s);
-				dl->AddText({ b0.x + 12.0f * s, b0.y + 8.0f * s }, can ? Rgba(10, 30, 40) : dim, price.c_str());
+				dl->AddText({ b0.x + 12.0f * s, b0.y + by }, can ? Rgba(10, 30, 40) : dim, price.c_str());
 			}
 			y += rowH;
 			return hover && can && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -6711,7 +6973,7 @@ private:
 			icon = open ? TradeIcon(k.Id) : "lock";
 			if (!open)
 			{
-				row(name, "", m_Lang.Text("Opens with: {0}", m_Lang.Name("goal", k.After, k.After)), "", false, false, "", dim);
+				row(name, "", m_Lang.Text("Opens with: {0}", k.Id == m_Content.Clay.Bot && g.ClayOpen() ? m_Lang.Text("the old kiln of the vega") : m_Lang.Name("goal", k.After, k.After)), "", false, false, "", dim);
 				continue;
 			}
 			std::string status;
@@ -6723,7 +6985,7 @@ private:
 				std::string node;
 				for (const Perk& p : m_Content.Hand.Perks)
 					if (p.Effects.count(k.CapStat)) node = m_Lang.Name("perk", p.Id, p.Id);
-				status = k.Id == m_Content.Hours.LanternBot ? m_Lang.Text("Cap reached: one is enough") : k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
+				status = k.Id == m_Content.Hours.LanternBot || k.Id == m_Content.Clay.Bot ? m_Lang.Text("Cap reached: one is enough") : k.Cap > 0 ? m_Lang.Text("Cap reached: one bench, one {0}", LowerFirst(m_Lang.Name("bot", k.Id, k.Id)))
 					: node.empty() ? m_Lang.Text("Cap reached") : m_Lang.Text("Cap reached: {0} (in the tree) raises it", node);
 				colour = red;
 			}
@@ -6808,6 +7070,13 @@ private:
 				buy = rc.Goal;
 				wheel = true;
 			}
+		}
+		if (thin && !footName.empty())
+		{
+			const float fy = b.y - foot + 6.0f * s, x = a.x + 16.0f * s;
+			dl->AddText({ x, fy }, text, (footName + ":").c_str());
+			dl->AddText({ x + ImGui::CalcTextSize((footName + ": ").c_str()).x, fy }, green, footGain.c_str());
+			dl->AddText({ x, fy + line + 2.0f * s }, footColour, footStatus.c_str());
 		}
 		if (buy.empty()) return;
 		if (wheel)
@@ -7044,6 +7313,8 @@ private:
 		m_EldersHome.clear();
 		m_Mending = -1;
 		m_OrdersAlone = m_Game.Elders.Filled;
+		m_ClayWasOpen = m_Game.ClayOpen();
+		m_ClayBurned = m_Game.Clay.Burning;
 		for (size_t i = 0; i < m_Content.Elders.List.size(); ++i) if (m_Game.ElderAwake(static_cast<int>(i))) m_EldersHome.insert(static_cast<int>(i));
 		if (m_ElderStaged >= 0) { m_EldersHome.erase(m_ElderStaged); if (m_StagedMending) { m_Mending = m_ElderStaged; m_MendClock = 1.4f; } m_ElderStaged = -1; }
 		m_StoryLine.clear();
@@ -8503,6 +8774,8 @@ private:
 	std::string m_StoryLine;
 	// the old automatons (Elders.cpp): those at their posts, the one being mended, the next thing each one tells, how their heads are turned
 	std::set<int> m_EldersHome;
+	bool m_ClayWasOpen = false;               // the kiln of the vega: told once it can be rebuilt, and when a firing ends
+	int m_ClayBurned = 0;
 	int m_Mending = -1, m_OrdersAlone = 0;
 	int m_StagedTell = -1;                    // a capture's: listened to
 	int m_ElderStaged = -1;                   // a capture's: awake, or being mended, where it sat

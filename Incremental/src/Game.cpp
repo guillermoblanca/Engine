@@ -483,7 +483,7 @@ namespace GB::Incremental
 		const NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		if (n.Rule->Plant) return false;
 		for (const auto& [res, count] : n.Rule->Yield)
-			if (Weight(res) > 0 && Room(res) < count) return true;
+			if (Weight(res) > 0 && Room(res) < YieldOf(n, count)) return true;
 		return false;
 	}
 
@@ -530,13 +530,13 @@ namespace GB::Incremental
 			int times = 0;
 			do
 			{
-				for (const auto& [res, count] : n.Rule->Yield) yields[res] += count;
+				for (const auto& [res, count] : n.Rule->Yield) yields[res] += YieldOf(n, count);
 				++times;
 				n.Health += n.Rule->Health;
 				if (!n.Rule->OverflowContinuous) break;
 				bool fits = true;
 				for (const auto& [res, count] : n.Rule->Yield)
-					if (Weight(res) > 0 && Room(res) < yields[res] + count) fits = false;
+					if (Weight(res) > 0 && Room(res) < yields[res] + YieldOf(n, count)) fits = false;
 				if (!fits) break;
 			} while (n.Health <= 1e-4f);
 			n.Health = n.Rule->Health;   // a vein: it keeps giving (what is left over of a strike that did not fit is lost)
@@ -709,7 +709,7 @@ namespace GB::Incremental
 	bool Game::BotOpen(const std::string& kind) const
 	{
 		const Economy::BotKind* k = Data->Econ.FindBotKind(kind);
-		return k && GateOpen(k->After) && (kind != Data->Hours.LanternBot || !Hours.Lit.empty());
+		return k && GateOpen(k->After) && (kind != Data->Hours.LanternBot || !Hours.Lit.empty()) && (kind != Data->Clay.Bot || (Data->Clay.There && Clay.Built));
 	}
 
 	double Game::BotCost(const std::string& kind) const
@@ -855,6 +855,7 @@ namespace GB::Incremental
 	{
 		if (b.Kind == "sawyer") return BenchSite() >= 0;
 		if (b.Kind == Data->Hours.LanternBot) return LanternWork(static_cast<int>(&b - Bots.data()));
+		if (b.Kind == Data->Clay.Bot) return PotterJobNow() >= 0;
 		const bool porters = BotCount("porter") > 0;
 		for (const NodeInstance& n : Nodes)
 		{
@@ -1098,6 +1099,7 @@ namespace GB::Incremental
 			if (SetRoute(b, spot)) { b.Target = bench; b.Task = BotTask::ToWork; }
 			return;
 		}
+		if (b.Kind == Data->Clay.Bot) { DecidePotter(b); return; }
 		if (b.Kind == Data->Hours.LanternBot)
 		{
 			const int lantern = LanternFor(self);
@@ -1203,6 +1205,7 @@ namespace GB::Incremental
 			chutesOf("stone", BotDrop::StoneChute);
 			if (!needed) consider(BotDrop::Box, -1, BoxAt);
 		}
+		else if (b.Cargo.count(Data->Clay.Input)) consider(BotDrop::Kiln, -1, Data->Clay.Front);
 		else consider(BotDrop::Box, -1, BoxAt);
 		if (b.Drop == BotDrop::None || !SetRoute(b, to))
 		{
@@ -1241,7 +1244,15 @@ namespace GB::Incremental
 				for (int k = 0; k < n; ++k) Sliding.push_back({ (c ? c->Seconds : 6.0f) + 0.3f * static_cast<float>(k), res, b.DropSite, true });
 				break;
 			}
-			case BotDrop::Box: SellAtBox(res, n, res == "stone"); break;
+			case BotDrop::Box: SellAtBox(res, n, res == "stone" || res == Data->Clay.Output); break;
+			case BotDrop::Kiln:
+			{
+				// (what no longer fits goes to the clay kept at home)
+				const int in = std::clamp(KilnMost() - Clay.Loaded, 0, n);
+				Clay.Loaded += in;
+				if (n > in) Stock[res] += n - in;
+				break;
+			}
 			default: Stock[res] += n; break;
 			}
 			if (res == h.CutResource) BotCarried += n;
@@ -1384,6 +1395,7 @@ namespace GB::Incremental
 					}
 					break;
 				}
+				if (b.Kind == Data->Clay.Bot) { WorkPotter(b, dt, s); break; }
 				if (b.Kind == Data->Hours.LanternBot)
 				{
 					b.Timer += dt;
@@ -1886,7 +1898,7 @@ namespace GB::Incremental
 		for (const Economy::SaleItem& it : ec.SaleItems)
 		{
 			// the stock the current goal's materials still need stays (the house's stone is not sold from under it)
-			const int n = Count(it.Resource) - MaterialNeeded(site, it.Resource);
+			const int n = Count(it.Resource) - MaterialNeeded(site, it.Resource) - (it.Resource == Data->Clay.Output ? TilesKept() : 0);
 			const auto pr = ec.SalePrices.find(it.Resource);
 			if (n > 0 && pr != ec.SalePrices.end() && pr->second > 0) return { it.Resource, it.PerUse > 0 ? std::min(it.PerUse, n) : n };
 		}
@@ -2008,6 +2020,7 @@ namespace GB::Incremental
 		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());
 		TickHours(dt);
 		TickElders(dt);
+		TickClay(dt);
 		AdvanceSteps();
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;
@@ -2016,11 +2029,12 @@ namespace GB::Incremental
 		TickBots(dt, Whistled(stats));
 		TickMine(dt, stats);
 		// the garden: the beds grow while the player does something else (their pieces ripe at once), the food wears off
+		const float grow = ClayGift("grow");
 		for (BedInstance& b : Beds)
 		{
 			const Hands::Crop* c = h.Garden.Find(b.Crop);
 			if (!c || b.Ready > 0) continue;
-			b.Grown = std::min(c->GrowSeconds, b.Grown + dt);
+			b.Grown = std::min(c->GrowSeconds, b.Grown + dt * grow);
 			if (b.Grown >= c->GrowSeconds) b.Ready = c->Yield;
 		}
 		for (auto it = Buffs.begin(); it != Buffs.end();)

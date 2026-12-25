@@ -168,6 +168,25 @@ Los que están sentados por la isla desde antes se pueden reparar (solo con el a
   jugador). Capturas: `--state=elder_<id>` (en su puesto), `eldertell_<id>` (contando algo), `eldersit_<id>` (como se encuentra), `eldereyes_<id>`, `eldermend_<id>`, `elderpart_<id>` y
   `eldertab`. Test `incremental_elders`.
 
+### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
+
+Con el canal de troncos (`log_flume`) en pie se puede levantar el horno en ruinas de la vega, junto al puente (solo con el aspecto que lo tiene: `"clay": true` en
+`look_real.json`). Es una rama aparte: ningún objetivo espera por ella ni sube el precio de nada.
+
+1. **Levantarlo**: E, 200.000 + 100 piedras.
+2. **Cocer**: E mete la arcilla de la barrera (de 3 a 12), E lo enciende (un tronco por cada 6) y a los 45 s hay una teja por cada arcilla. Se venden a 250.
+3. **Abrirlo a tiempo**: en los 20 s que siguen salen un 25 % más. Llegar tarde no pierde nada.
+4. **Lo que se hace con tejas** (R en el horno, uno detrás de otro): noria de barro (100.000 + 24 tejas: cada golpe de barrera da el doble), riego de caños (150.000 + 48:
+   la huerta madura x1,5) y segunda cámara (220.000 + 72: cabe el doble).
+5. **Alfarero** (pestaña «Automatización», 250.000, uno): cava, carga, enciende con leña de la poda (no gasta troncos), guarda las tejas que pide la obra siguiente y vende el
+   resto. La hornada que enciende el jugador se la deja mientras es el momento de abrirla.
+
+- **Ritmo** (la cuarta columna de `incremental_skills pace`; canal a los 131 min): horno a los 142, noria a los 147, caños a los 152 y segunda cámara a los 159. Quien lo compra
+  todo llega a la F4 a los 170 min (163 sin la arcilla) y a la F5 a los 215 (227 sin ella). El simulador compra el alfarero enseguida: no mide las hornadas a mano.
+- Se guarda en el bloque `clay`; una partida anterior carga con el horno en ruinas. Modelos: `tools/realistic/alfar.py`. Capturas: `--state=clay_ruin`, `clay_load`, `clay_fire`,
+  `clay_ready`, `clay_works`, `clay_pit` y `claytab`. Test `incremental_clay`.
+- Con más filas de las que caben a tres líneas, «Automatización» pone cada una en una línea y al pie el detalle de la señalada.
+
 ### La mina por dentro (`mine.json`)
 La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galería (cobre y hierro) y, tras apuntalarla, una gran cámara (malaquita, hematites, plata y cuarzo) con pasarela.
 - **Picar**: el pico golpea una veta hasta que suelta su mineral (`ores`: aguante, unidades, precio). El mineral va a la carga del jugador, que lo vende como lo demás o lo echa a la vagoneta.
@@ -548,6 +567,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
+| `Incremental/src/Clay.*` | La arcilla: el horno, su carga y su fuego, lo que se hace con tejas y el alfarero. CPU; test `incremental_clay` |
 | `Incremental/src/Elders.*` | Los autómatas viejos: la llave inglesa, las piezas, repararlos y lo que da cada uno. CPU; test `incremental_elders` |
 | `tests/incremental_elders_test.cpp` | Llave, pieza y precio, cada virtud, el encargo que se carga solo, y guardar y cargar (también una partida de antes). Etiqueta `rapido` |
 | `tests/incremental_skills_test.cpp` | Niveles, gestos, habilidades y la veta de cobre: qué los abre, qué cuestan, qué hacen, y guardar y cargar. `pace [minutos] [semillas]`: el ritmo de las compras. Etiqueta `rapido` |

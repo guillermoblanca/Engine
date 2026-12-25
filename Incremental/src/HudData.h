@@ -50,7 +50,7 @@ namespace GB::Incremental
 		double PaybackMinutes(const Game& g, const std::string& kind) const;
 
 	private:
-		struct Mark { float Clock = 0.0f; long long Coins = 0; int Carried = 0, Felled = 0, Stones = 0, Sawn = 0; std::map<std::string, int> Bots; };
+		struct Mark { float Clock = 0.0f; long long Coins = 0; int Carried = 0, Felled = 0, Stones = 0, Sawn = 0, Tiles = 0; std::map<std::string, int> Bots; };
 		static Mark Take(const Game& g);
 		std::deque<Mark> m_Marks;
 	};

@@ -124,6 +124,7 @@ namespace GB::Incremental
 	{
 		const Hands& h = Data->Hand;
 		if (Weight(resource) <= 0 || Data->Econ.SalePrices.count(resource) == 0) return false;
+		if (resource == Data->Clay.Output) return Clay.Built;
 		if (IsCrop(resource)) return GardenOpen() && BedsOwned() > 0;
 		for (const Hands::Recipe& r : h.Recipes) if (r.Output == resource) return ActiveRecipe(resource) != nullptr;
 		return true;

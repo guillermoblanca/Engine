@@ -11,7 +11,7 @@ from props import stone
 
 BACK, FRONT = (-2.5, 3.5), (2.55, 2.5)   # the roof's two edges: z and height
 WEST, EAST = -4.95, 7.45                 # and its ends
-TRADES = {"porter": (0.2, 0.5, 1.0), "mason": (0.95, 0.92, 0.84), "sawyer": (0.85, 0.16, 0.6), "feller": (0.26, 0.7, 0.2), "lamplighter": (1.0, 0.56, 0.06)}
+TRADES = {"porter": (0.2, 0.5, 1.0), "mason": (0.95, 0.92, 0.84), "sawyer": (0.85, 0.16, 0.6), "feller": (0.26, 0.7, 0.2), "lamplighter": (1.0, 0.56, 0.06), "potter": (0.62, 0.15, 0.05)}
 PIVOT = np.array([-0.27, 0.68, 0.0])     # where elements.json hangs an automaton's right arm
 
 
@@ -524,6 +524,20 @@ def automaton(trade="", seated=False):
         lathe(held, "iron", b - UP * 0.01, [(0, 0), (0.022, 0), (0.034, 0.05), (0.03, 0.055), (0, 0.05)], 12)
         ball(glass if seated else held, "glass" if seated else "wick", b + UP * 0.065, 0.024, 1.5, 10)
         lathe(mesh, "iron", (0.215, 0.44 + low, -0.03), [(0, 0), (0.05, 0), (0.05, 0.09), (0.02, 0.12), (0.016, 0.15), (0, 0.15)], 14)
+    elif trade == "potter":   # a spade, its blade up, and an apron grey with clay
+        if not seated:
+            g = np.array([[(0.205 * math.sin(u), (0.7 - 0.3 * v) + low, (0.2 + 0.015 * v) * math.cos(u)) for u in np.linspace(-0.95, 0.95, 11)] for v in np.linspace(0, 1, 7)])
+            sheet(mesh, "clay_cloth", g, 0.4)
+            sheet(mesh, "clay_cloth", g[:, ::-1], 0.4)
+        a, b = np.array((0.34, 0.0, 0.14) if seated else (-0.22, 0.10, 0.33)), np.array((0.3, 0.86, -0.05) if seated else (-0.31, 1.08, 0.0))
+        pole(held, a, b, 0.015, 7, 0.05, 7, "handle")
+        d = unit(b - a)
+        x = unit(np.cross(d, [0, 0, 1.0]))
+        f = np.cross(x, d)
+        p = np.array([[b + d * (0.29 * v - 0.03) + x * u * (0.095 - 0.05 * v ** 5) + f * (0.028 * u * u - 0.02 * v * (1 - v)) for u in np.linspace(-1, 1, 7)] for v in np.linspace(0, 1, 9)])
+        sheet(held, "iron", p, 0.4)
+        sheet(held, "iron", p[:, ::-1], 0.4)
+        box(held, "handle", a + d * 0.01, (0.12, 0.028, 0.03), np.array([x, d, f]), rng=rng)
     for m in (arm, arm_brass):
         for part in m.parts.values(): part[0] = [(p - PIVOT).astype(np.float32) for p in part[0]]
     return (mesh, brass, glass), (arm, arm_brass, None)
@@ -538,6 +552,7 @@ def build(out, tex):
         "stone": maps("sawn", (1.05, 0.96, 0.84)), "stone_grey": maps("sawn", (0.88, 0.83, 0.76)), "stone_warm": maps("sawn", (1.02, 0.86, 0.68)), "dial": {"color": [0.5, 0.43, 0.31], "roughness": 0.6},
         "flag_stone": maps("sawn", (1.75, 1.36, 0.92)), "flag_stone_grey": maps("sawn", (1.45, 1.16, 0.84)), "flag_stone_warm": maps("sawn", (1.7, 1.24, 0.78)), "black": {"color": [0.02, 0.016, 0.012]},
         **{k: maps("clay", (v[0] * 0.95, v[1] * 1.3, v[2] * 1.5)) for k, v in TILES.items()}}
+    mats["clay_cloth"] = maps("earth", (1.25, 0.86, 0.66))
     mats["wick"] = {"color": [0.8, 0.42, 0.12], "roughness": 0.4, "emissive": [2.0, 0.85, 0.2]}
     plain = {"glass": {"color": [0.8, 0.3, 0.06], "roughness": 0.4, "emissive": [1.0, 0.27, 0.035]}, "amber": {"color": [0.6, 0.2, 0.05], "roughness": 0.18, "emissive": [0.22, 0.06, 0.01]}, "teal": {"color": [0.03, 0.17, 0.15], "roughness": 0.2, "emissive": [0.0, 0.03, 0.025]},
         "brass": {**maps("brass", (1.0, 0.48, 0.16)), "metallic": 1}, "copper": {**maps("brass", (0.84, 0.32, 0.14)), "metallic": 1}, "water": {"color": [0.1, 0.24, 0.23], "roughness": 0.3}, "foam": {"color": [0.13, 0.19, 0.2], "roughness": 0.55}}

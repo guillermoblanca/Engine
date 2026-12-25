@@ -139,6 +139,7 @@ namespace GB::Incremental
 		std::set<std::string> Lanterns;      // the models of the decor whose glass shines only while they burn (as the light within a metre of them does)
 		std::string HandLantern, OrderBoard;
 		bool Elders = false;                  // the old automatons that can be mended (elders.json) are there
+		bool Clay = false;                    // the old kiln of the vega (clay.json) is there
 		LookLamp Lamp;
 		// Zones and the pass at Pass that open with another hito in this look (the village's, whose own is not in this version yet: nothing is
 		// sold, bought or worked there)

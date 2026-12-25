@@ -780,6 +780,16 @@ namespace GB::Incremental
 			};
 			if (!known(Elders.WrenchCost, Elders.WrenchAfter)) return "elders.json: the wrench waits for no known goal, or costs nothing";
 			for (const ElderDef& e : Elders.List) if (!known(e.Cost, e.After)) return "elders.json: " + e.Id + " waits for no known goal, or costs nothing";
+			if (std::string e = Clay.Load(dir); !e.empty()) return e;
+			if (!Clay.Node.empty())
+			{
+				const NodeRule* pit = Hand.FindNode(Clay.Node);
+				if (!pit || !pit->Yield.count(Clay.Input)) return "clay.json: no node gives " + Clay.Input;
+				if (!known(Clay.Cost, Clay.After)) return "clay.json: the kiln waits for no known goal, or costs nothing";
+				if (!Econ.SalePrices.count(Clay.Output) || !Econ.CarryWeight.count(Clay.Output) || !Econ.CarryWeight.count(Clay.Input)) return "clay.json: clay and tiles need a weight, and tiles a price";
+				if (!Clay.Bot.empty() && !Econ.FindBotKind(Clay.Bot)) return "clay.json: no such trade " + Clay.Bot;
+				for (const ClayWork& w : Clay.Works) if (!known(w.Cost, "")) return "clay.json: " + w.Id + " costs nothing";
+			}
 		}
 		for (const std::string& r : Hours.Goods) if (!Econ.SalePrices.count(r)) return "hours.json: the order asks for " + r + ", which has no price";
 		if (!Hours.LanternBot.empty() && !Econ.FindBotKind(Hours.LanternBot)) return "hours.json: no such trade " + Hours.LanternBot;
@@ -1135,7 +1145,7 @@ namespace GB::Incremental
 				if (!Hand.FindTool(t)) return "economy.json: goal " + g.Id + " gives an unknown tool " + t;
 		}
 		{
-			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller", "lamplighter" }, caps{ "capPorter", "capMason", "capFeller" };
+			static const std::set<std::string> trades{ "porter", "mason", "sawyer", "feller", "lamplighter", "potter" }, caps{ "capPorter", "capMason", "capFeller" };
 			for (const Economy::BotKind& k : Econ.BotKinds)
 				if (!trades.count(k.Id) || k.Cost <= 0.0 || !Econ.FindGoal(k.After) || (k.Cap <= 0 && !caps.count(k.CapStat)) || (k.Cap > 0 && !k.CapStat.empty()) || !FindElement(k.Element))
 					return "economy.json: bot kind '" + k.Id + "' needs a known trade, a cost, a known goal to open it, its cap stat or a fixed cap (not both) and a known element";

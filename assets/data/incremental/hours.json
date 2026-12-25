@@ -3,5 +3,5 @@
   "_lanterns": "the lanterns by the paths, lit by hand (E) from one hour to the other: each one burning when you sleep adds `share` to the share of the day's earnings the night pays; at dawn they go out. bot: the trade (economy.json bots) that lights them alone, `seconds` each",
   "lanterns": {"hours": [19.3, 6.7], "share": 0.005, "bot": "lamplighter", "seconds": 1.5},
   "_order": "the boat's order, on the slate by the dock from one hour to the other, once `after` is built: about `loads` of the player's own loads of something they can already make, another thing than the day before. Each piece pays what the box pays and the whole order `bonus` times that again. rest: seconds of play between two orders at least (sleeping does not bring the boat sooner). harvests: of a crop, at most so many harvests of the beds one has",
-  "order": {"hours": [7, 20], "after": "workbench", "loads": 3, "bonus": 1.0, "rest": 900, "harvests": 2, "goods": ["log", "stone", "plank", "planed", "veg_tomato", "veg_potato", "veg_bean"]}
+  "order": {"hours": [7, 20], "after": "workbench", "loads": 3, "bonus": 1.0, "rest": 900, "harvests": 2, "goods": ["log", "stone", "plank", "planed", "veg_tomato", "veg_potato", "veg_bean", "tile"]}
 }
