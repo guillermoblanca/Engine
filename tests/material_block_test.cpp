@@ -225,6 +225,7 @@ namespace
 			Check(!GB::GlassOn(GB::Material{}) && GB::PackMaterial(GB::Material{}, {}).Data.Layer[D::SlotCrystal] == glm::vec4(0.0f), "a plain material has neither");
 		}
 		{
+			using D = GB::MaterialData;
 			// the relief of a surface (Material::ParallaxDepth): on only with a reach, a map to hold the height and no height map of its own
 			GB::Material m;
 			m.MetallicRoughnessMap = reinterpret_cast<const GB::Texture2D*>(&m);   // (only asked whether it is there)
