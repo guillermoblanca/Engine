@@ -133,6 +133,7 @@ namespace GB::Incremental
 			for (const Json& f : j.value("fills", Json::array())) Fills.push_back({ V3(f.at("at")), V3(f.at("color")), f.value("intensity", 30.0f), f.value("radius", 12.0f), section(f, "section"), f.value("dim", 1.0f), f.value("day", false)});
 			for (const Json& c : j.at("sections"))
 				for (const Json& p : c.at("lamps")) { Lamps.push_back(V3(p)); LampSection.push_back(FindSection(c.value("id", ""))); }
+			if (const auto b = j.find("box"); b != j.end()) Box = { b->value("element", ""), V2(b->at("at")), b->value("yaw", 0.0f), section(*b, "section"), V3(b->at("solid")) };
 			for (const Json& p : j.value("props", Json::array()))
 				Props.push_back({ p.value("model", ""), p.value("real", ""), V2(p.at("at")), p.value("h", 0.0f), p.value("yaw", 0.0f), p.value("scale", 1.0f),
 					p.contains("solid") ? V3(p.at("solid")) : glm::vec3(0.0f), section(p, "section"), section(p, "until"), p.value("roll", 0.0f) });

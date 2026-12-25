@@ -30,6 +30,7 @@ namespace GB::Incremental
 	struct MineOpenings
 	{
 		std::vector<char> Barriers, Sections;   // by MineDef's: gone; restored
+		bool Box = false;                      // the sale box is set up
 		bool Gone(size_t barrier) const { return barrier < Barriers.size() && Barriers[barrier]; }
 		bool Restored(int section) const { return section < 0 || (static_cast<size_t>(section) < Sections.size() && Sections[static_cast<size_t>(section)]); }
 	};

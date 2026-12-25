@@ -879,6 +879,7 @@
    "real_tile_table": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/tile_table.gltf"}]},
    "real_chest_0": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/chest_0.gltf"}]},
    "real_chest_1": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/chest_1.gltf"}]},
+   "inc_sale_small": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/sale_box.gltf"}, {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/sale_box_copper.gltf"}]},
    "real_chest": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/chest.gltf"}, {"name": "Copper", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/chest_copper.gltf"}]},
    "real_zip_tower": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/zip_tower.gltf"}]},
    "real_zip_mast": {"parts": [{"name": "Piece", "shape": "model", "size": [1, 1, 1], "material": "real_scan", "model": "realistic/models/zip_mast.gltf"}]},

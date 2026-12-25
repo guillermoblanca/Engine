@@ -153,7 +153,7 @@ namespace
 	// What the crosshair is on.
 	struct Target
 	{
-		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, Water, MineGate, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
+		enum class Kind { None, Node, Site, Pile, Static, Hito, Furniture, Bed, Choice, Lantern, Order, Elder, ElderPart, Kiln, Zip, Joinery, Water, MineGate, MineBox, Vein, Wagon, Heap, Tip, Lamp, Points, Bell } What = Kind::None;   // Furniture: Index into hands.json house furniture; Bed: into Game::Beds; Lantern: into HoursDef::Lanterns; Elder, ElderPart: into EldersDef::List; Lamp: the stretch it would light; Water: into fishing.json waters, Point where the float falls; Vein, Heap: into mine.json veins, stops
 		int Index = -1;
 		glm::vec3 Point{ 0.0f };   // where a strike lands (the chips)
 		glm::vec3 Centre{ 0.0f };  // of the thing, and its size: the HUD's marks round it
@@ -1629,6 +1629,33 @@ private:
 				UpdateObstacles();
 				m_Player.SetPosition(m_World, stand.x, stand.y, m_Yaw);
 			}
+		}
+		else if (state == "box_old" || state == "box")
+		{
+			// the forest's small sale box: box_old, its stakes with the coins to set it up; box, set up, six logs in the arms
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house3") break;
+			}
+			for (HitoInstance& h : g.Hitos) if (h.Def->Id == "hito1") { h.Paid = h.Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw", "pick" }) g.Owned.insert(tool);
+			g.ToolId = "axe";
+			g.StepsDone = 24;
+			g.Stock["coin"] = 64000;
+			g.Stock["plank"] = 85;
+			if (state == "box") { g.Boxes.insert("forest_box"); g.Carried["log"] = 6; }
+			UpdateObstacles();
+			for (const Placement& p : m_Content.Layout)
+				if (p.Element == "forest_box" && !m_FixedCamera)
+				{
+					const glm::vec2 front(std::sin(glm::radians(p.Yaw)), std::cos(glm::radians(p.Yaw)));
+					m_Yaw = std::atan2(front.x, front.y);
+					m_Pitch = -0.22f;
+					m_Player.SetPosition(m_World, p.X + front.x * 2.1f, p.Z + front.y * 2.1f, m_Yaw);
+				}
 		}
 		else if (state.rfind("joinery", 0) == 0 || state == "gardener")
 		{
@@ -5065,21 +5092,7 @@ private:
 		if (t.What == Target::Kind::Pile && m_Piles[static_cast<size_t>(t.Index)].Sale)
 		{
 			const std::string& stall = m_Piles[static_cast<size_t>(t.Index)].Stall;
-			if (!stall.empty() && !g.StallOpen(stall)) return;
-			std::uniform_real_distribution<float> roll(0.0f, 1.0f);
-			const float luckyRoll = roll(m_Rng), jackpotRoll = roll(m_Rng);
-			if (!g.Sell(luckyRoll, jackpotRoll, !stall.empty()).empty())
-			{
-				const int coins = g.LastSale.Coins;
-				AddFloater("+" + Big(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
-				// Buena racha, Comprador generoso: the units that sold lucky
-				if (g.LastSale.Jackpot > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at ten times", m_Lang.Num(m_Content.Hand.SaleJackpotMultiplier, 0), g.LastSale.Jackpot), Rgba(255, 215, 80), true);
-				if (g.LastSale.Lucky > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at twice", m_Lang.Num(m_Content.Hand.SaleLuckyMultiplier, 0), g.LastSale.Lucky), Rgba(255, 200, 90), true);
-				// the coins jump out of the box, and ring
-				m_Fx.Coins(m_Piles[static_cast<size_t>(t.Index)].Position + glm::vec3(0.0f, 0.9f, 0.0f), coins);
-				PlaySfx("coins", 0.6f);
-				if (g.LastSale.Jackpot > 0 || g.LastSale.Lucky > 0) PlaySfx("fortune", 0.5f, 0.02f);
-			}
+			SellAt(stall, m_Piles[static_cast<size_t>(t.Index)].Position);
 			return;
 		}
 		if (t.What == Target::Kind::Pile && g.Carrying())
@@ -5087,6 +5100,73 @@ private:
 			g.Drop();
 			PlaySound("step_wood", 0.9f, 0.8f);
 		}
+	}
+
+	// E at the sell box ("") or at a stall that stands at `at`: sells; or sets up the small box that is still to be.
+	void SellAt(const std::string& stall, const glm::vec3& at)
+	{
+		Game& g = m_Game;
+		const Economy::Stall* st = stall.empty() ? nullptr : m_Content.Econ.FindStall(stall);
+		if (st && g.StallOffered(stall))
+		{
+			if (!g.BuyStall(stall)) { PlaySfx("tick", 0.4f); return; }
+			AddFloater(m_Lang.Text("Set up: {0}", ElementName(stall)), Rgba(255, 220, 140), true);
+			m_Fx.Built(at, 0.5f, 1.0f);
+			PlaySfx("built", 0.7f);
+			if (!st->Opened.empty()) { m_StoryLine = m_Lang.Text(st->Opened); m_StoryAge = -1.6f; }
+			OnBought();
+			if (InMine()) BuildMineWorld();
+			else UpdateObstacles();
+			SaveNow();
+			return;
+		}
+		if (st && !g.StallOpen(stall)) return;
+		{
+			std::uniform_real_distribution<float> roll(0.0f, 1.0f);
+			const float luckyRoll = roll(m_Rng), jackpotRoll = roll(m_Rng);
+			if (!g.Sell(luckyRoll, jackpotRoll, st != nullptr, st).empty())
+			{
+				const int coins = g.LastSale.Coins;
+				AddFloater("+" + Big(coins) + " " + ResourceName("coin", coins), Rgba(240, 200, 90), true);
+				// Buena racha, Comprador generoso: the units that sold lucky
+				if (g.LastSale.Jackpot > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at ten times", m_Lang.Num(m_Content.Hand.SaleJackpotMultiplier, 0), g.LastSale.Jackpot), Rgba(255, 215, 80), true);
+				if (g.LastSale.Lucky > 0) AddFloater(m_Lang.Text("x{0}! {1} sold at twice", m_Lang.Num(m_Content.Hand.SaleLuckyMultiplier, 0), g.LastSale.Lucky), Rgba(255, 200, 90), true);
+				// the coins jump out of the box, and ring
+				m_Fx.Coins(at + glm::vec3(0.0f, 0.9f, 0.0f), coins);
+				PlaySfx("coins", 0.6f);
+				if (g.LastSale.Jackpot > 0 || g.LastSale.Lucky > 0) PlaySfx("fortune", 0.5f, 0.02f);
+			}
+		}
+	}
+
+	void StallLabel(const std::string& stall, std::string& name, std::string& action) const
+	{
+		const Game& g = m_Game;
+		const Economy::Stall* st = m_Content.Econ.FindStall(stall);
+		if (!st) return;
+		name = ElementName(stall);
+		// what it pays, said while it is still to be bought and as one sells
+		std::string pays;
+		if (st->Pays < 1.0f)
+		{
+			pays = m_Lang.Text("Pays {0}% of the box in the cove", static_cast<int>(std::lround(100.0f * st->Pays)));
+			for (const auto& [res, n] : st->Prices) pays += "\n" + m_Lang.Text("Whole {0}, {1} coins each", ResourceName(res, 2), Big(g.StallPrice(res, st)));
+		}
+		if (g.StallOffered(stall))
+		{
+			const std::string cost = CostText(st->Cost);
+			action = (g.CanAfford(st->Cost) ? m_Lang.Text("[E] set it up: {0}", cost) : m_Lang.Text("To set it up: {0}", cost)) + "\n" + pays;
+		}
+		else if (!g.StallOpen(stall))
+			action = m_Lang.Text("Comes with {0}", g.HitoIndex(st->After) >= 0 ? m_Lang.Name("hito", st->After, st->After) : m_Lang.Name("goal", st->After, st->After));
+		else if (g.CanSell(true))
+		{
+			const auto [res, n] = g.SaleLot(true);
+			const int coins = g.SaleCoins(true, st);
+			action = m_Lang.Text("[E] sell {0}: +{1}", std::to_string(n) + " " + ResourceName(res, n), std::to_string(coins) + " " + ResourceName("coin", coins));
+			if (!pays.empty()) action += "\n" + pays;
+		}
+		else action = m_Lang.Text("Sells what you carry, right here") + (pays.empty() ? "" : "\n" + pays);
 	}
 
 	int BuiltCount() const
@@ -5919,16 +5999,7 @@ private:
 			const Pile& p = m_Piles[static_cast<size_t>(t.Index)];
 			if (p.Sale && !p.Stall.empty())
 			{
-				// the sawmill's stall: what is carried, sold here
-				name = ElementName(p.Def->Id);
-				const Economy::Stall* st = m_Content.Econ.FindStall(p.Stall);
-				if (!g.StallOpen(p.Stall)) action = m_Lang.Text("Comes with {0}", m_Lang.Name("goal", st ? st->After : "", st ? st->After : ""));
-				else if (g.CanSell(true))
-				{
-					const auto [res, n] = g.SaleLot(true);
-					action = m_Lang.Text("[E] sell {0}: +{1}", std::to_string(n) + " " + ResourceName(res, n), std::to_string(g.SaleCoins(true)) + " " + ResourceName("coin", g.SaleCoins(true)));
-				}
-				else action = m_Lang.Text("Sells what you carry, right here");
+				StallLabel(p.Stall, name, action);   // the sawmill's, the small boxes: what is carried, sold here
 				return;
 			}
 			if (p.Sale)
@@ -6475,11 +6546,20 @@ private:
 		// beside it, but never over the crosshair nor out of the screen
 		p.x = std::clamp(from.x + 46.0f * s, c.x + 84.0f * s, std::max(w - 0.86f * width - 20.0f * s, c.x + 84.0f * s));
 		p.y = std::clamp(from.y - 40.0f * s, 0.26f * h, 0.62f * h);
-		const ImVec2 lead[3] = { { std::clamp(from.x, 0.0f, w), std::clamp(from.y, 0.0f, h) }, { p.x - 22.0f * s, p.y + 0.5f * tall }, { p.x, p.y + 0.5f * tall } };
+		// where what is kept comes down that far (the mine's list), it stands on the other side, under the goal's column
+		ImVec2 other;
+		const bool left = p.x + width > m_KeptLeft && p.y < m_KeptFoot + 14.0f * s && m_ColumnFoot + 14.0f * s + tall < 0.74f * h && m_Holo.World(m_Target.Centre - 0.72f * radius * right + glm::vec3(0.0f, 0.72f * radius, 0.0f), other);
+		if (left)
+		{
+			from = other;
+			p.x = std::max(std::min(from.x - 46.0f * s, c.x - 84.0f * s) - width, 20.0f * s);
+			p.y = std::max(p.y, m_ColumnFoot + 14.0f * s);
+		}
+		const ImVec2 lead[3] = { { std::clamp(from.x, 0.0f, w), std::clamp(from.y, 0.0f, h) }, { left ? p.x + width + 22.0f * s : p.x - 22.0f * s, p.y + 0.5f * tall }, { left ? p.x + width : p.x, p.y + 0.5f * tall } };
 		HoloUi::Glow(dl, lead, 3, Holo::Fade(light, 0.85f * ease), 1.3f * s, false);
 		dl->AddCircleFilled(lead[0], 3.0f * s, Holo::Fade(light, ease), 10);
-		HoloPlane pane = FacingPane(m_Target.Centre, { p.x, p.y + 0.5f * tall }, m_TargetFacing);
-		pane.Yaw += 0.26f;
+		HoloPlane pane = FacingPane(m_Target.Centre, { left ? p.x + width : p.x, p.y + 0.5f * tall }, m_TargetFacing);
+		pane.Yaw += left ? -0.26f : 0.26f;
 		pane.Near = 34.0f * s * ease;
 		m_Holo.Begin(dl, pane, 0);
 		const ImVec2 b(p.x + width * (0.35f + 0.65f * ease), p.y + tall);
@@ -6493,7 +6573,7 @@ private:
 			m_Holo.Bar(dl, { p.x + 14.0f * s, y + 1.0f * s }, { p.x + width - 14.0f * s, y + 6.0f * s }, health, Holo::Amber);
 			y += 12.0f * s;
 		}
-		m_Holo.Lift(28.0f);
+		m_Holo.Lift(left ? 12.0f : 28.0f);
 		if (usable) m_Holo.Label(dl, { p.x + 14.0f * s, y + 3.0f * s }, Holo::Fade(Holo::Cyan, ease), action.c_str());
 		dl->PopClipRect();
 		m_Holo.End();
@@ -6701,6 +6781,7 @@ private:
 		const float right = w - 36.0f * s, x = right - wide, y0 = 18.0f * s, row = line + bar + 11.0f * s;
 		const float tall = 9.0f * s + side + 8.0f * s + row * (energy ? 3.0f : 2.0f) + 3.0f * s;
 		m_PurseLeft = x - 14.0f * s;
+		m_KeptLeft = 1e9f;
 		m_Holo.Begin(dl, RightPane({ w - 22.0f * s, y0 }), 1);
 		m_Holo.Glass(dl, { x - 14.0f * s, y0 }, { w - 22.0f * s, y0 + tall });
 		float y = y0 + 9.0f * s;
@@ -6772,7 +6853,9 @@ private:
 		const float step = line + 6.0f * s, left = right - std::max(names + 20.0f * s + values, 116.0f * s);
 		y = y0 + tall + 12.0f * s;
 		m_Holo.Begin(dl, RightPane({ w - 22.0f * s, y }), 2);
-		m_Holo.Glass(dl, { left - 14.0f * s, y }, { w - 22.0f * s, y + step * static_cast<float>(rows.size()) + 12.0f * s });
+		m_KeptLeft = left - 14.0f * s;
+		m_KeptFoot = y + step * static_cast<float>(rows.size()) + 12.0f * s;
+		m_Holo.Glass(dl, { m_KeptLeft, y }, { w - 22.0f * s, m_KeptFoot });
 		y += 8.0f * s;
 		for (const auto& [name, value] : rows)
 		{
@@ -8832,6 +8915,7 @@ private:
 		if (!d.Way.empty()) consider(Target::Kind::Points, 0, m_MineShape.World(d.Switch.At, 0.8f), 0.45f);
 		for (size_t i = 0; i < d.Bells.size(); ++i)
 			if (m_Game.BellOpen(static_cast<int>(i))) consider(Target::Kind::Bell, static_cast<int>(i), m_MineShape.World(d.Bells[i].At, 1.5f), 0.45f);
+		if (const MineDef::SaleBox& b = d.Box; !b.Element.empty() && (m_Game.StallOpen(b.Element) || m_Game.StallOffered(b.Element))) consider(Target::Kind::MineBox, 0, m_MineShape.World(b.At, 0.8f), 0.6f);
 		if (m_Game.OreCarried() > 0) consider(Target::Kind::Tip, 0, m_MineShape.World(d.TipAt, 0.8f), 0.8f);
 		consider(Target::Kind::MineGate, 1, m_MineShape.World({ d.Inside.x, d.Inside.y - 2.6f }, 1.4f), 1.0f);
 	}
@@ -8895,6 +8979,9 @@ private:
 		case Target::Kind::Bell:
 			PlaySfx("bell", 0.6f, 0.02f, &t.Point);
 			if (g.RingBell(t.Index)) AddFloater(m_Lang.Text("The train is coming"), Holo::Green, false);
+			return true;
+		case Target::Kind::MineBox:
+			SellAt(m_Content.Mine.Box.Element, m_MineShape.World(m_Content.Mine.Box.At, 0.0f));
 			return true;
 		case Target::Kind::Tip:
 			g.TipArms();
@@ -8980,6 +9067,7 @@ private:
 			name = m_Lang.Text("Bell");
 			action = m_Lang.Text("[E] call the train here");
 		}
+		else if (t.What == Target::Kind::MineBox) StallLabel(d.Box.Element, name, action);
 		else if (t.What == Target::Kind::Tip)
 		{
 			double coins = 0.0;
@@ -9141,6 +9229,18 @@ private:
 			g.SetRoute(1);
 			g.Mine.Train.S = 10.5f;
 			at = m_Content.Mine.Inside;
+		}
+		if (state == "mine_box_old" || state == "mine_box")
+		{
+			// the chamber's small sale box: its stakes, and set up with malachite in the arms
+			const MineDef::SaleBox& b = m_Content.Mine.Box;
+			const float turn = glm::radians(b.Yaw);
+			g.Stock["plank"] = 85;
+			g.Carried.clear();
+			if (state == "mine_box") { g.Boxes.insert(b.Element); g.Carried["malachite"] = 5; }
+			at = b.At + 2.1f * glm::vec2(std::sin(turn), -std::cos(turn));
+			yaw = b.Yaw;
+			pitch = -12.0f;
 		}
 		if (state == "mine_panel") { m_Panel = true; m_PanelTab = 3; }
 		if (state == "mine_gate")
@@ -9417,6 +9517,7 @@ private:
 	std::vector<std::string> m_NoticeNext;
 	float m_NoticeAt = -100.0f, m_HudTick = 0.0f;
 	float m_PurseLeft = 1e9f, m_ColumnFoot = 0.0f;   // pixels: the left edge of the purse's pane, the foot of the goal's column
+	float m_KeptLeft = 1e9f, m_KeptFoot = 0.0f;       // the left edge and the foot of what is kept, under the purse
 	bool m_OnlyBuyable = false, m_FontsStale = false;
 	glm::vec3 m_FocusFrom{ 0.0f };
 	bool m_FWasDown = false;

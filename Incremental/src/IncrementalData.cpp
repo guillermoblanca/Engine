@@ -328,7 +328,12 @@ namespace GB::Incremental
 				for (const Json& it : s->value("items", Json::array()))
 					ec.SaleItems.push_back({ it.value("resource", ""), it.value("perUse", 0) });
 				for (const Json& st : s->value("stalls", Json::array()))
-					ec.Stalls.push_back({ st.value("element", ""), st.value("after", "") });
+					{
+					Economy::Stall b{ st.value("element", ""), st.value("after", ""), {}, {}, st.value("pays", 1.0f), st.value("opened", "") };
+					if (const auto c = st.find("cost"); c != st.end()) b.Cost = ReadCounts(*c);
+					if (const auto c = st.find("prices"); c != st.end()) b.Prices = ReadCounts(*c);
+					ec.Stalls.push_back(std::move(b));
+				}
 			}
 			for (const Json& g : j.value("goals", Json::array()))
 			{
@@ -1149,7 +1154,14 @@ namespace GB::Incremental
 			if (!c.Logs() && !is.ChuteLines.count(c.Element)) return "island.json: chute " + c.Element + " runs to the box and needs its line (chutes)";
 		}
 		for (const Economy::Stall& st : Econ.Stalls)
-			if (!FindElement(st.Element) || !Econ.FindGoal(st.After)) return "economy.json: stall " + st.Element + " needs a known element and the goal that opens it";
+		{
+			const bool known = Econ.FindGoal(st.After) || std::any_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& o) { return o.Id == st.After; });
+			if (!FindElement(st.Element) || !known) return "economy.json: stall " + st.Element + " needs a known element and the goal or hito that opens it";
+			if (st.Pays <= 0.0f || st.Pays > 1.0f) return "economy.json: stall " + st.Element + " pays a share of the price, over 0 and up to 1";
+			for (const auto& [res, n] : st.Cost) if (n <= 0) return "economy.json: stall " + st.Element + " costs nothing of " + res;
+			for (const auto& [res, n] : st.Prices) if (n <= 0 || !Econ.SalePrices.count(res)) return "economy.json: stall " + st.Element + " prices " + res + ", which the box does not buy";
+		}
+		if (!Mine.Box.Element.empty() && !Econ.FindStall(Mine.Box.Element)) return "mine.json: its box is no stall of economy.json";
 		if (!h.Flume.Element.empty())
 		{
 			const Hands::FlumeDef& f = h.Flume;

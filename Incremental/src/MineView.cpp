@@ -361,6 +361,13 @@ namespace GB::Incremental
 		plate(m_Shape->World(d.SkyAt, d.SkyTo - 0.4f), glm::vec3(12.0f), 0.0f);
 		plate(m_Shape->World({ 0.0f, -7.4f }, 1.5f), glm::vec3(7.0f), glm::half_pi<float>());
 
+		if (const MineDef::SaleBox& b = d.Box; !b.Element.empty() && (opened.Box || game.StallOffered(b.Element)))
+		{
+			// the sale box, or the stakes of its place
+			const glm::mat4 at = glm::rotate(glm::translate(glm::mat4(1.0f), m_Shape->World(b.At, m_Shape->Floor(b.At) - 0.01f)), glm::radians(b.Yaw), glm::vec3(0, 1, 0));
+			if (const Element* e = game.Data->FindElement(opened.Box ? b.Element : "pile_marker"))
+				for (const ElementPart& part : e->Parts) visuals.AddModel(part.Model, part.Fill, 0, glm::translate(opened.Box ? at : glm::scale(at, glm::vec3(0.45f)), part.Position), m_Scene);
+		}
 		for (const MineDef::Prop& p : d.Props)
 		{
 			const std::string& model = m_Real ? p.Real : p.Model;

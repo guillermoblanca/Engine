@@ -476,6 +476,12 @@
     "mine_chute": {"kind": "station", "footprint": [2.0, 1.6], "height": 1.4, "site": true, "obstacle": 0.6, "note": "T4's mouth at the mine yard: ore and ingots go down to the quarry, then by T3 to the dock (v3 5)", "parts": [
       {"model": "inc_ore_hopper_t4"}
     ]},
+    "forest_box": {"kind": "prop", "footprint": [2.0, 1.8], "height": 1.62, "site": true, "obstacle": 0.45, "note": "the small sale box by the flume's mouth (economy.json stalls)", "parts": [
+      {"model": "inc_sale_small"}
+    ]},
+    "mine_box": {"kind": "prop", "footprint": [2.0, 1.8], "height": 1.62, "site": true, "obstacle": 0.45, "note": "the small sale box of the mine's great chamber (economy.json stalls, mine.json box)", "parts": [
+      {"model": "inc_sale_small"}
+    ]},
     "sawmill_stall": {"kind": "prop", "footprint": [2.4, 2.0], "height": 2.4, "site": true, "obstacle": 0.9, "note": "the sawmill's own sale stall, opened with T2: the planks sold from up here (v3 5)", "parts": [
       {"model": "inc_sale_stall"}
     ]},

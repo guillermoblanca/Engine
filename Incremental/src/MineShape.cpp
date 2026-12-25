@@ -359,6 +359,17 @@ namespace GB::Incremental
 			for (const float side : { -1.0f, 1.0f }) post(g.At + glm::vec2(std::cos(g.Face * kPi / 180.0f), -std::sin(g.Face * kPi / 180.0f)) * (side * (g.Half + 0.02f)), 0.55f * g.Thick, g.Spring + 0.5f);
 		for (const glm::vec2& p : DeckPosts()) post(p, 0.12f, m_Def->DeckHeight - 0.2f);
 		for (const MineDef::Pile& p : m_Def->Piles) if (p.Size.x > 0.4f || p.Blocks) post(p.At, 0.75f * p.Size.x, p.Size.y);
+		if (const MineDef::SaleBox& b = m_Def->Box; open.Box && !b.Element.empty())
+		{
+			const glm::vec3 w = World(b.At);
+			SolidObstacle s;
+			s.Center = { w.x, w.z };
+			s.HalfSize = { b.Solid.x, b.Solid.y };
+			s.Yaw = b.Yaw * kPi / 180.0f;
+			s.Bottom = -0.3f;
+			s.Top = b.Solid.z;
+			out.push_back(s);
+		}
 		for (const MineDef::Prop& p : m_Def->Props)
 		{
 			if (p.Solid.z <= 0.0f || !open.Restored(p.Section) || (p.Until >= 0 && open.Restored(p.Until))) continue;

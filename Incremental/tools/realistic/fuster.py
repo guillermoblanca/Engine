@@ -4,7 +4,7 @@ import math
 import numpy as np
 from gltfio import Mesh
 from house import TILES, UP, box, lathe
-from mine import ball, sheet
+from mine import ball, sheet, turned
 from plants import tube, unit
 
 
@@ -129,10 +129,65 @@ def bench():
     return mesh, metal
 
 
+def sale_box():
+    """The small sale box (economy.json stalls): a strongbox on legs with a shelf under it, its lid sloping to the front with a slot, copper straps and a
+    lock, and behind it a post with the sign of the coin. Front +z, 1.62 m tall."""
+    mesh, metal, rng = Mesh(), Mesh(), np.random.default_rng(941)
+    L, W, y0, H = 0.36, 0.23, 0.50, 0.34
+    back, front = y0 + H + 0.12, y0 + H
+    for x in (-1, 1):
+        for z in (-1, 1): stick(mesh, (x * (L + 0.02), 0, z * (W + 0.02)), (x * (L - 0.03), (front if z > 0 else back) - 0.03, z * (W - 0.03)), 0.06, 0.06, rng, "handle")
+        stick(mesh, (x * (L - 0.005), 0.16, -W), (x * (L - 0.005), 0.16, W), 0.05, 0.03, rng)
+        rise = lambda z: front + (back - front) * (0.5 - z / (2 * W))
+        for k in range(3):
+            y = y0 + H / 3 * (k + 0.5)
+            box(mesh, "oak", (x * L, y, 0), (0.024, H / 3 - 0.004, 2 * W), tile=0.7, rng=rng)
+        # the side's top plank, cut to the lid's slope
+        a = [(x * L + s * 0.012, y, z) for s in (-1, 1) for y, z in ((y0 + H, -W), (y0 + H, W), (rise(W) - 0.002, W), (back - 0.012, -W))]
+        for s, q in ((-1, a[:4]), (1, a[4:])):
+            mesh.add("oak", q, [(s, 0, 0)] * 4, [(p[2] / 0.7, p[1] / 0.7) for p in q], (0, 1, 2, 0, 2, 3) if s < 0 else (0, 2, 1, 0, 3, 2))
+    for k in range(3):
+        y = y0 + H / 3 * (k + 0.5)
+        for s in (-1, 1): box(mesh, "oak", (0, y, s * W), (2 * L + 0.024, H / 3 - 0.004, 0.024), tile=0.7, rng=rng)
+    box(mesh, "oak", (0, y0 + H + 0.05, -W), (2 * L + 0.024, 0.11, 0.024), tile=0.7, rng=rng)
+    box(mesh, "oak", (0, y0 + 0.01, 0), (2 * L, 0.024, 2 * W), tile=0.7, rng=rng)
+    for k in range(4): box(mesh, "oak", (0, 0.195, -W + 0.06 + k * 0.113), (2 * L + 0.04, 0.02, 0.105), tile=0.7, rng=rng)
+    # the lid: three boards down the slope, wider than the box
+    slope = unit(np.array([0, front - back, 2 * W]))
+    up = np.cross(slope, [1.0, 0, 0])
+    mid, run = np.array([0, (front + back) / 2 + 0.014, 0.015]), math.hypot(2 * W, back - front) + 0.07
+    axes = np.array([[1.0, 0, 0], up, slope])
+    for k in range(3): box(mesh, "oak", mid + slope * run * (k - 1) / 3, (2 * L + 0.10, 0.026, run / 3 - 0.004), axes, 0.7, rng)
+    top = mid + up * 0.0135
+    box(metal, "copper", top + slope * -0.02 + up * 0.002, (0.20, 0.006, 0.075), axes, 0.4, rng)
+    box(mesh, "black", top + slope * -0.02 + up * 0.0056, (0.13, 0.002, 0.018), axes, 0.4, rng)
+    for x in (-0.25, 0.25):
+        box(metal, "copper", top + np.array([x, 0, 0]) + up * 0.001, (0.042, 0.007, run + 0.004), axes, 0.4, rng)
+        for k in (-0.42, -0.16, 0.16, 0.42): ball(metal, "copper", tuple(top + np.array([x, 0, 0]) + slope * run * k + up * 0.005), 0.009, 1, 6)
+        box(metal, "copper", (x, y0 + H - 0.07, W + 0.014), (0.042, 0.13, 0.006), tile=0.4, rng=rng)
+    for x in (-1, 1):
+        for z in (-1, 1): box(metal, "copper", (x * L, y0 + 0.03, z * W), (0.055, 0.055, 0.055), tile=0.4, rng=rng)
+    box(metal, "copper", (0, y0 + H - 0.10, W + 0.022), (0.075, 0.085, 0.022), tile=0.4, rng=rng)
+    tube(metal, "copper", [(0.024 * math.cos(q), y0 + H - 0.06 + 0.04 * math.sin(q), W + 0.022) for q in np.linspace(0, math.pi, 9)], [0.006] * 9, 6, 0.3, 1)
+    box(mesh, "black", (0, y0 + H - 0.11, W + 0.0335), (0.009, 0.026, 0.002), tile=0.4, rng=rng)
+    # the post and its sign: a round board with a copper coin on it
+    stick(mesh, (0, 0, -W - 0.055), (0, 1.40, -W - 0.055), 0.07, 0.07, rng, "handle", (0, 0, 1))
+    at = np.array([0, 1.42, -W - 0.02])
+    turned(mesh, "oak", at, [(0.0, 0.0), (0.185, 0.0), (0.195, 0.008), (0.195, 0.028), (0.185, 0.036), (0.0, 0.036)])
+    turned(metal, "coin", at + np.array([0, 0, 0.034]), [(0.0, 0.0), (0.135, 0.0), (0.138, 0.012), (0.128, 0.018), (0.118, 0.010), (0.0, 0.010)])
+    # the pine of the island's coin, cut dark in it
+    for y, w in ((-0.040, 0.085), (0.000, 0.068), (0.040, 0.048)):
+        p = [(-w, 1.42 + y, at[2] + 0.0465), (w, 1.42 + y, at[2] + 0.0465), (0, 1.42 + y + 0.058, at[2] + 0.0465)]
+        mesh.add("black", p, [(0, 0, 1)] * 3, [(q[0], q[1]) for q in p], (0, 1, 2))
+    box(mesh, "black", (0, 1.42 - 0.060, at[2] + 0.0455), (0.022, 0.042, 0.002), tile=0.4, rng=rng)
+    return mesh, metal
+
+
 def build(out, tex):
     def maps(name, color=(1, 1, 1), **more): return {**{k: f"{tex}/{name}_{k}.jpg" for k in ("albedo", "normal", "arm")}, "color": list(color), **more}
     mats = {"oak": maps("wood", (1.12, 0.86, 0.6)), "handle": maps("wood", (1.05, 0.82, 0.58)), "shaving": maps("wood", (1.5, 1.24, 0.9)), "rush": maps("wood", (1.25, 1.05, 0.66)), "black": {"color": [0.02, 0.016, 0.012], "roughness": 0.9},
-        "tile_glazed": {"color": [0.03, 0.13, 0.2], "roughness": 0.18}, "tile_white": {"color": [0.55, 0.5, 0.4], "roughness": 0.2}, "iron": maps("earth", (0.34, 0.33, 0.34)), "copper": maps("brass", (0.84, 0.32, 0.14), metallic=1)}
+        "tile_glazed": {"color": [0.03, 0.13, 0.2], "roughness": 0.18}, "tile_white": {"color": [0.55, 0.5, 0.4], "roughness": 0.2}, "iron": maps("earth", (0.34, 0.33, 0.34)), "copper": maps("brass", (0.84, 0.32, 0.14), metallic=1),
+        "coin": {"color": [0.86, 0.42, 0.16], "roughness": 0.42, "metallic": 1}}
     count = {}
 
     def save(name, mesh):
@@ -143,6 +198,8 @@ def build(out, tex):
         mesh, metal = chest(stage)
         save(f"chest{end}", mesh)
         if metal.parts: save(f"chest{end}_copper", metal)
+    mesh, metal = sale_box()
+    save("sale_box", mesh); save("sale_box_copper", metal)
     mesh, metal = bench()
     save("joinery", mesh); save("joinery_metal", metal)
     return count

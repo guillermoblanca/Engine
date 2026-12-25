@@ -62,6 +62,7 @@
     {"element": "bot_post", "zone": "cantera", "x": 44.0, "y": 24.0, "yaw": 0, "scale": 1.0},
     {"element": "bot_post", "zone": "pinar", "x": 24.5, "y": 88.5, "yaw": 0, "scale": 1.0},
     {"element": "bot_post", "zone": "bosque", "x": -9.5, "y": 127.0, "yaw": 0, "scale": 1.0},
+    {"element": "forest_box", "zone": "bosque", "x": -10.5, "y": 118.5, "yaw": 60, "scale": 1.0},
     {"element": "flume_mouth", "zone": "bosque", "x": -25.0, "y": 121.8, "yaw": -20.2, "scale": 1.0},
     {"element": "garden_bed", "zone": "vega", "x": -46.0, "y": 44.0, "yaw": 90, "scale": 1.0},
     {"element": "garden_bed", "zone": "vega", "x": -46.0, "y": 40.0, "yaw": 90, "scale": 1.0},

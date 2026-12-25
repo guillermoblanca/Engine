@@ -226,6 +226,22 @@ Dos atajos para no repetir el camino de vuelta. Solo bajan y se va con la carga 
 - Mientras se baja no se golpea ni se usan habilidades. Una partida guardada a medio camino se retoma en el sitio de llegada. Se guarda en el bloque `rides`; una partida anterior carga sin
   cable. Modelos: `tools/realistic/tirolina.py`. Capturas: `--state=zip_old`, `zip`, `zip_go:<parte>` y `ride:<parte>` (0 a 1). El simulador de ritmo no las usa.
 
+### Las cajas de venta pequeñas (`sale.stalls` de `economy.json`; reglas en `Incremental/src/Game.cpp`)
+
+Un puesto (`stalls`) con `cost` es una caja pequeña: se monta una vez, con **E** en sus estacas, y vende lo que se lleva encima sin volver a la cala. Ramas opcionales: ningún objetivo
+espera por ellas y no cambian ningún precio anterior.
+
+| Caja | Se abre con | Cuesta | Paga |
+|---|---|---|---|
+| Del bosque (`forest_box`) | el paso al bosque (`hito1`) | 30.000 y 40 tablones | el 80 % de la cala; los troncos enteros, a 30 (en la cala, 5; serrados, 45) |
+| De la mina (`mine_box`), en la gran cámara | la mina (F4) y la cámara restaurada | 150.000 y 60 tablones | el 80 % de la cala |
+
+- Bajar la carga sigue pagando más: el canal, la tirolina, el volquete de la entrada y el tren pagan entero. `pays` es la parte del precio y `prices`, lo que paga por una cosa en su lugar
+  (sube con las mismas mejoras que la cala). `opened`, la frase de la historia al montarla.
+- La del bosque está en `layout.json`; la de la mina, en `box` de `mine.json` (`at`, `yaw`, `section`, `solid`). `StallOffered`, `BuyStall`, `StallPrice`. Se guardan en el bloque `boxes`;
+  una partida anterior carga sin ellas. Modelo: `sale_box` en `tools/realistic/fuster.py`. Test `incremental_boxes` (qué las abre, qué pagan, que no pisan nada): pasarlo al moverlas.
+- Capturas: `--state=box_old`, `box`, `mine_box_old` y `mine_box`. El simulador de ritmo no las usa.
+
 ### La arcilla y el horno viejo (`clay.json`; reglas en `Incremental/src/Clay.cpp`)
 
 Con el canal de troncos (`log_flume`) en pie se puede levantar el horno en ruinas de la vega, junto al puente (solo con el aspecto que lo tiene: `"clay": true` en

@@ -820,6 +820,16 @@ namespace GB::Incremental
 			if (!g.Data->Carpentry.Find(k.Piece)) { k.Piece.clear(); k.Joined = 0; }
 		}
 
+		// ---- boxes: the small sale boxes set up (economy.json stalls)
+		void WriteBoxes(const Game& g, const SaveFile&, json& b) { b = { { "set", g.Boxes } }; }
+		void ReadBoxes(Game& g, SaveFile&, const json& b, Ctx& c)
+		{
+			std::vector<std::string> set;
+			Get(b, "set", set, c);
+			g.Boxes.clear();
+			for (const std::string& id : set) if (g.Data->Econ.FindStall(id)) g.Boxes.insert(id);
+		}
+
 		// ---- rides: the zip line's cable (Rides.h)
 		void WriteRides(const Game& g, const SaveFile&, json& b) { b = { { "zip", g.ZipBuilt } }; }
 		void ReadRides(Game& g, SaveFile&, const json& b, Ctx& c) { Get(b, "zip", g.ZipBuilt, c); }
@@ -890,6 +900,7 @@ namespace GB::Incremental
 				{ "carpentry", WriteCarpentry, ReadCarpentry },
 				{ "fishing", WriteFishing, ReadFishing },
 				{ "rides", WriteRides, ReadRides },
+				{ "boxes", WriteBoxes, ReadBoxes },
 				{ "ground", WriteGround, ReadGround },
 				{ "bots", WriteBots, ReadBots },
 				{ "chargers", WriteChargers, ReadChargers },

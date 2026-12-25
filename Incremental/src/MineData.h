@@ -66,6 +66,9 @@ namespace GB::Incremental
 		std::vector<Bell> Bells;
 		struct Light { glm::vec3 Color{ 1.0f, 0.7f, 0.4f }; float Intensity = 0.0f, Radius = 9.0f; } WagonLamp;   // the lantern at each end of the train
 		glm::vec2 TipAt{ 0.0f };
+		// the small sale box (economy.json stalls): its place in the plan, the stretch that has to be restored, half its width and depth and its height
+		struct SaleBox { std::string Element; glm::vec2 At{ 0.0f }; float Yaw = 0.0f; int Section = -1; glm::vec3 Solid{ 0.0f }; };
+		SaleBox Box;
 		float TipS = 1.0f;
 		float WagonLength = 1.9f, WagonSpeed = 9.0f, WagonAccel = 4.5f, WagonBrake = 9.0f, WagonDrag = 0.5f;
 		int WagonCapacity = 60;

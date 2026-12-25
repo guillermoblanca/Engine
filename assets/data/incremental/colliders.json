@@ -74,6 +74,8 @@
     "mine_chute": [ { "box": [0, 0.05, 1.8, 1.4], "y": [0, 1.4], "_n": "T4" } ],
     "log_chute": [ { "box": [0.17, -0.07, 1.74, 1.76], "y": [0, 1.42], "_n": "T1's hopper (inc_chute_hopper.glb; its back lip, 0.3 m past the footprint, left out)" } ],
     "sale_stall": [ { "box": [0, 0.02, 2.5, 2.0], "y": [0, 2.48], "_n": "the stall's counter and its posts (inc_sale_stall.glb)" } ],
+    "forest_box": [ { "box": [0, -0.03, 0.8, 0.58], "y": [0, 1.0] } ],
+    "mine_box": [ { "box": [0, -0.03, 0.8, 0.58], "y": [0, 1.0] } ],
     "sawmill_stall": [ { "box": [0, 0.02, 2.5, 2.0], "y": [0, 2.48] } ],
     "rubble_pass": [ { "box": [0, 0, 4.2, 2.4], "y": [0, 2.7], "_n": "the heap across the pass's gorge (its footprint), 0.9 m over the drawn heap: not jumped over from the gorge's sides (the controller of 2026-12-22 gets 1 m up a steep flank, the jump 0.73 m more)" } ],
     "garden_bed": [ { "box": [0, 0, 2.4, 1.2], "y": [0, 0.45], "_n": "the frame, over the step: walked round, not over" } ],

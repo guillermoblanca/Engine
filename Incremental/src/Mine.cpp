@@ -129,6 +129,7 @@ namespace GB::Incremental
 		MineOpenings o;
 		for (const MineDef::Barrier& b : Data->Mine.Barriers) o.Barriers.push_back(MineHas(b.Until));
 		for (size_t i = 0; i < Data->Mine.Sections.size(); ++i) o.Sections.push_back(MineLit(static_cast<int>(i)));
+		o.Box = !Data->Mine.Box.Element.empty() && StallOpen(Data->Mine.Box.Element);
 		return o;
 	}
 

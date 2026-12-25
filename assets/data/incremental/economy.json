@@ -12,7 +12,12 @@
   "sale": { "element": "sell_box", "prices": { "log": 5, "plank": 15, "planed": 30, "stone": 3, "tile": 250, "chair": 1200, "table": 3600, "chest": 5000, "esparto": 40, "fish_bream": 260, "fish_gilt": 900, "fish_squid": 700, "fish_trout": 420, "fish_eel": 800, "veg_tomato": 120, "veg_potato": 120, "veg_bean": 120 }, "planksPerUse": 5,
     "items": [ { "resource": "chest", "perUse": 0 }, { "resource": "table", "perUse": 0 }, { "resource": "chair", "perUse": 0 }, { "resource": "stone", "perUse": 0 }, { "resource": "planed", "perUse": 0 }, { "resource": "plank", "perUse": 0 }, { "resource": "tile", "perUse": 0 }, { "resource": "esparto", "perUse": 0 }, { "resource": "fish_bream", "perUse": 0 }, { "resource": "fish_gilt", "perUse": 0 }, { "resource": "fish_squid", "perUse": 0 }, { "resource": "fish_trout", "perUse": 0 }, { "resource": "fish_eel", "perUse": 0 } ],
     "_stalls": "other sale points (mapa-isla-v3.md 5: the sawmill's own stall, opened with T2): E there sells what is carried, never the stock (the stock's planks go down T2). after: the goal that opens it. The box keeps of the stock what the current goal still needs of its materials (the house's stone)",
-    "stalls": [ { "element": "sawmill_stall", "after": "plank_chute" } ] },
+    "_boxes": "a stall with a cost is a small sale box: set up once, with E where it stands, by whoever is there. pays: its share of the box's price (carrying things down to the cove still pays more); prices: what it pays for a thing instead (the forest's buys whole logs for masts: more than the box, less than their planks). mine_box stands in the mine (mine.json box). opened: the story's line as it is set up",
+    "stalls": [
+      { "element": "sawmill_stall", "after": "plank_chute" },
+      { "element": "forest_box", "after": "hito1", "cost": { "coin": 30000, "plank": 40 }, "pays": 0.8, "prices": { "log": 30 }, "opened": "Under the needles, four post holes already dug. And three coins." },
+      { "element": "mine_box", "after": "house4", "cost": { "coin": 150000, "plank": 60 }, "pays": 0.8, "opened": "On the rock behind it, a tally of loads that stops halfway." }
+    ] },
   "hitos": {
     "_doc": "the milestone of each age (instrucciones 2026-12-18 section 4): bought, never automatic; its work opens a pass of the climb (island.json passes) and the zones and caves whose opens names it. About 1.5x the age's goal and it never blocks: automating first is the clever way to pay it. after: the goal that must be built before it is offered (paid in parts at its pillar; '' = not in this version yet). workSeconds: how long its work takes once paid (the rubble goes down, the steps go in) before its zones open.",
     "list": [

@@ -414,13 +414,18 @@ namespace GB::Incremental
 		// The tool made at `site` that is better than the one in hand ("" none).
 		std::string CraftableAt(int site) const;
 		// The sell box (economy.json sale): what a use of it sells and for how much. The carried logs first; with empty arms, planks of the pile.
+		// at: the stall one sells at (nullptr: the box, or a stall that pays as it does)
 		bool CanSell(bool carriedOnly = false) const;
-		int SaleCoins(bool carriedOnly = false) const;   // what the next use would give without luck
+		int SaleCoins(bool carriedOnly = false, const Economy::Stall* at = nullptr) const;   // what the next use would give without luck
 		// a stall (economy.json sale stalls): open once its goal is built
 		bool StallOpen(const std::string& element) const;
+		// a small sale box: its goal is done (and its stretch of the mine restored) and it waits to be set up; set up, once, at its cost
+		bool StallOffered(const std::string& element) const;
+		bool BuyStall(const std::string& element);
 		// what was sold; the coins go into the stock. luckyRoll, jackpotRoll in [0, 1) (1: no luck): the units that sell x2 and x10 are the
 		// expected count rounded by the roll (one roll per lot, never more than the lot)
-		std::map<std::string, int> Sell(float luckyRoll = 1.0f, float jackpotRoll = 1.0f, bool carriedOnly = false);
+		std::map<std::string, int> Sell(float luckyRoll = 1.0f, float jackpotRoll = 1.0f, bool carriedOnly = false, const Economy::Stall* at = nullptr);
+		double StallPrice(const std::string& resource, const Economy::Stall* at) const;   // coins each there
 		SaleResult LastSale;
 		bool Built(const std::string& goal) const;
 		void ToStump(int node);   // a node left bare: its stump, which grows back alone
@@ -739,6 +744,7 @@ namespace GB::Incremental
 		bool LightOn = true;                    // the hand lantern, once made (saved)
 		CarpentryState Carpentry;               // the furniture on the bench (Carpentry.cpp; state to save)
 		int BotHarvested = 0;                   // crops the gardener has picked
+		std::set<std::string> Boxes;            // the small sale boxes set up (economy.json stalls with a cost; state to save)
 		bool ZipBuilt = false;                  // the zip line has its cable (Rides.cpp; state to save)
 		HoursState Hours;                       // the lanterns and the boat's order (Hours.cpp; state to save)
 		MineState Mine;                         // the mine (Mine.cpp; state to save: works, piles, the train's place and load, the counts)

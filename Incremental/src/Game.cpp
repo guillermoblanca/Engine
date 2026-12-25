@@ -1832,16 +1832,40 @@ namespace GB::Incremental
 	bool Game::StallOpen(const std::string& element) const
 	{
 		const Economy::Stall* st = Data->Econ.FindStall(element);
-		return st && Built(st->After);
+		return st && GateOpen(st->After) && (st->Cost.empty() || Boxes.count(element) > 0);
 	}
 
-	int Game::SaleCoins(bool carriedOnly) const
+	bool Game::StallOffered(const std::string& element) const
+	{
+		const Economy::Stall* st = Data->Econ.FindStall(element);
+		if (!st || st->Cost.empty() || Boxes.count(element) || !GateOpen(st->After)) return false;
+		return element != Data->Mine.Box.Element || MineLit(Data->Mine.Box.Section);
+	}
+
+	bool Game::BuyStall(const std::string& element)
+	{
+		if (!StallOffered(element) || !CanAfford(Data->Econ.FindStall(element)->Cost)) return false;
+		Pay(Data->Econ.FindStall(element)->Cost);
+		Boxes.insert(element);
+		return true;
+	}
+
+	double Game::StallPrice(const std::string& resource, const Economy::Stall* at) const
+	{
+		const double box = UnitPrice(resource, Stats());
+		if (!at) return box;
+		const auto own = at->Prices.find(resource);
+		// (its own price goes up with what makes everything sold pay more, as the box's)
+		return own == at->Prices.end() ? box * static_cast<double>(at->Pays) : box * static_cast<double>(own->second) / static_cast<double>(Data->Econ.SalePrices.at(resource));
+	}
+
+	int Game::SaleCoins(bool carriedOnly, const Economy::Stall* at) const
 	{
 		const Economy& ec = Data->Econ;
 		const auto [res, n] = SaleLot(carriedOnly);
 		if (n <= 0 || !ec.SalePrices.count(res)) return 0;
 		// Regateo, Marca de la isla: everything sold pays more (rounded to the nearest coin); the jars, more for a crop
-		return static_cast<int>(std::lround(static_cast<double>(n) * UnitPrice(res, Stats())));
+		return static_cast<int>(std::lround(static_cast<double>(n) * StallPrice(res, at)));
 	}
 
 	const Hands::Recipe* Game::ActiveRecipe(const std::string& output) const
@@ -1938,10 +1962,10 @@ namespace GB::Incremental
 		return { "", 0 };
 	}
 
-	std::map<std::string, int> Game::Sell(float luckyRoll, float jackpotRoll, bool carriedOnly)
+	std::map<std::string, int> Game::Sell(float luckyRoll, float jackpotRoll, bool carriedOnly, const Economy::Stall* at)
 	{
 		std::map<std::string, int> sold;
-		const int plain = SaleCoins(carriedOnly);
+		const int plain = SaleCoins(carriedOnly, at);
 		if (plain <= 0) return sold;
 		const auto [res, n] = SaleLot(carriedOnly);
 		const HandStats s = Stats();
@@ -1950,7 +1974,7 @@ namespace GB::Incremental
 		const auto units = [&](float chance, float roll, int most) { return roll >= 1.0f || chance <= 0.0f ? 0 : std::min(most, static_cast<int>(std::floor(static_cast<float>(n) * chance + roll))); };
 		const int jackpot = units(s.SaleJackpot, jackpotRoll, n);
 		const int lucky = units(s.SaleLucky, luckyRoll, n - jackpot);
-		const double each = UnitPrice(res, s);
+		const double each = StallPrice(res, at);
 		const int coins = static_cast<int>(std::lround(each * (static_cast<double>(n - lucky - jackpot) + lucky * h.SaleLuckyMultiplier + jackpot * h.SaleJackpotMultiplier)));
 		sold[res] = n;
 		if (CarriedLogs > 0) CarriedLogs = 0;

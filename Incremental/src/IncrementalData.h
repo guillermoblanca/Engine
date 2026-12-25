@@ -185,7 +185,14 @@ namespace GB::Incremental
 		struct SaleItem { std::string Resource; int PerUse = 0; };   // PerUse 0 = all
 		std::vector<SaleItem> SaleItems;         // what the box takes with empty arms, in order
 		// other sale points (the sawmill's stall, mapa-isla-v3.md 5): open once their After goal is built, they sell what is carried there
-		struct Stall { std::string Element, After; };
+		// A stall with a Cost is a small box: set up once by the player where it stands; it pays Pays of the box's price, or Prices for what it names.
+		struct Stall
+		{
+			std::string Element, After;
+			std::map<std::string, int> Cost, Prices;
+			float Pays = 1.0f;
+			std::string Opened;
+		};
 		std::vector<Stall> Stalls;
 		const Stall* FindStall(const std::string& element) const
 		{
