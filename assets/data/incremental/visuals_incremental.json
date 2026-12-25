@@ -1082,6 +1082,16 @@
           {"name": "Pick", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_pick.glb"}
         ]
       },
+      "inc_axe_stone": {"note": "the axe remade of stone (hands.json tiers)", "parts": [{"name": "Axe", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_axe.glb"}]},
+      "inc_axe_steel": {"note": "the axe remade of steel (hands.json tiers)", "parts": [{"name": "Axe", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_axe.glb"}]},
+      "inc_hand_saw_copper": {"note": "the hand_saw remade of copper (hands.json tiers)", "parts": [{"name": "Hand Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_hand_saw.glb"}]},
+      "inc_hand_saw_iron": {"note": "the hand_saw remade of iron (hands.json tiers)", "parts": [{"name": "Hand Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_hand_saw.glb"}]},
+      "inc_hand_saw_steel": {"note": "the hand_saw remade of steel (hands.json tiers)", "parts": [{"name": "Hand Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_hand_saw.glb"}]},
+      "inc_pick_copper": {"note": "the pick remade of copper (hands.json tiers)", "parts": [{"name": "Pick", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_pick.glb"}]},
+      "inc_pick_iron": {"note": "the pick remade of iron (hands.json tiers)", "parts": [{"name": "Pick", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_pick.glb"}]},
+      "inc_pick_steel": {"note": "the pick remade of steel (hands.json tiers)", "parts": [{"name": "Pick", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_pick.glb"}]},
+      "inc_crosscut_saw_iron": {"note": "the crosscut_saw remade of iron (hands.json tiers)", "parts": [{"name": "Crosscut Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_crosscut_saw.glb"}]},
+      "inc_crosscut_saw_steel": {"note": "the crosscut_saw remade of steel (hands.json tiers)", "parts": [{"name": "Crosscut Saw", "shape": "model", "size": [1, 1, 1], "material": "inc_wood", "model": "models/incremental/inc_crosscut_saw.glb"}]},
       "inc_axe": {
         "note": "a felling axe (Blender model, inctools.py): a curved light-wood handle with a knob along +Y from the origin (y 0.22 in the fist), a broad iron head with a bright honed edge toward -X; the profile faces +-Z, toward the first-person camera.",
         "parts": [

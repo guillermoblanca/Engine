@@ -585,12 +585,36 @@ namespace GB::Incremental
 						tool.After = c->value("after", "");
 						if (const auto cost = c->find("cost"); cost != c->end()) tool.CraftCost = ReadCounts(*cost);
 					}
+					tool.TierAt = t.value("tierAt", tool.CraftAt);
+					for (const Json& k : t.value("tiers", Json::array()))
+					{
+						ToolTier tier;
+						tier.Id = k.value("id", "");
+						tier.After = k.value("after", "");
+						tier.Element = k.value("element", tool.Element);
+						tier.Damage = k.value("damage", 1.0f);
+						tier.Gesture = k.value("gesture", 1.0f);
+						if (const auto cost = k.find("cost"); cost != k.end()) tier.Cost = ReadCounts(*cost);
+						tool.Tiers.push_back(std::move(tier));
+					}
+					if (const auto g = t.find("gesture"); g != t.end() && g->is_object())
+					{
+						const std::string kind = g->value("kind", "");
+						using Kind = ToolGesture::Kind;
+						tool.Gesture.What = kind == "charge" ? Kind::Charge : kind == "pry" ? Kind::Pry : kind == "sway" ? Kind::Sway : Kind::None;
+						tool.Gesture.Seconds = g->value("seconds", 1.0f);
+						tool.Gesture.Power = g->value("power", 1.0f);
+						tool.Gesture.Count = g->value("count", 1);
+					}
 					h.Tools.push_back(std::move(tool));
 				}
+				for (const Json& k : j.value("skills", Json::array()))
+					h.Skills.push_back({ k.value("id", ""), k.value("after", ""), k.value("cooldown", 60.0f), k.value("seconds", 0.0f), k.value("power", 1.0f), k.value("radius", 0.0f) });
 				for (const Json& n : j.value("nodes", Json::array()))
 				{
 					NodeRule node;
 					node.Element = n.value("element", "");
+					node.After = n.value("after", "");
 					node.Material = n.value("material", "wood");
 					node.Health = n.value("health", 1.0f);
 					if (const auto y = n.find("yield"); y != n.end()) node.Yield = ReadCounts(*y);
@@ -898,6 +922,25 @@ namespace GB::Incremental
 			if ((t.Role != "fell" && t.Role != "saw") || t.Interval < 0.0f) return "hands.json: tool " + t.Id + " needs the role fell or saw and an interval >= 0";
 			for (const auto& [material, x] : t.Mult)
 				if (x <= 0.0f) return "hands.json: tool " + t.Id + " needs a positive multiplier on " + material;
+			if (!t.Tiers.empty() && !FindElement(t.TierAt)) return "hands.json: tool " + t.Id + " is remade at an unknown station";
+			float damage = 1.0f, gesture = 1.0f;
+			for (const ToolTier& k : t.Tiers)
+			{
+				if (k.Id.empty() || !FindElement(k.Element) || k.Cost.empty()) return "hands.json: tool " + t.Id + " has a tier without id, element or cost";
+				if (k.Damage <= damage || k.Gesture < gesture) return "hands.json: tier " + k.Id + " of " + t.Id + " is no better than the one before";
+				if (!k.After.empty() && !Econ.FindGoal(k.After) && std::none_of(Econ.Hitos.begin(), Econ.Hitos.end(), [&](const Hito& o) { return o.Id == k.After; }))
+					return "hands.json: tier " + k.Id + " of " + t.Id + " waits for an unknown goal " + k.After;
+				damage = k.Damage;
+				gesture = k.Gesture;
+			}
+			if (t.Gesture.What != ToolGesture::Kind::None && (t.Gesture.Seconds <= 0.0f || t.Gesture.Power <= 1.0f || t.Gesture.Count < 1))
+				return "hands.json: the gesture of " + t.Id + " needs seconds, a power over 1 and a count";
+		}
+		std::set<std::string> skills;
+		for (const SkillDef& s : h.Skills)
+		{
+			if (s.Id.empty() || !skills.insert(s.Id).second || s.Cooldown <= s.Seconds || s.Power <= 0.0f) return "hands.json: skill '" + s.Id + "' repeated, or its cooldown is not longer than its seconds";
+			if (!s.After.empty() && !Econ.FindGoal(s.After)) return "hands.json: skill " + s.Id + " waits for an unknown goal " + s.After;
 		}
 		std::set<std::string> nodes;
 		for (const NodeRule& n : h.Nodes)

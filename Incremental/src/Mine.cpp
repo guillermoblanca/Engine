@@ -146,7 +146,8 @@ namespace GB::Incremental
 		const MineDef::Ore& ore = Data->Mine.Ores.at(res);
 		const HandStats s = Stats();
 		r.Struck = true;
-		r.Crit = critRoll < s.Crit;
+		NoteCrack(true, vein);
+		r.Crit = luck.Weak || critRoll < s.Crit;
 		r.Fortune = luck.Fortune < s.Fortune;
 		r.Damage = s.On("metal") * (r.Crit ? s.CritPower : 1.0f) * multiplier * (r.Fortune ? Data->Hand.FortuneMultiplier : 1.0f);
 		++TotalStrikes;
@@ -291,7 +292,7 @@ namespace GB::Incremental
 		for (float& s : Mine.Shake) s = std::max(0.0f, s - dt);
 
 		// the miners: each a yield of its vein every so many seconds into its stop's pile, while it has room; on its battery, then charging there
-		const float seconds = d.MinerSeconds / (1.0f + d.MinerDrill * static_cast<float>(MineLevel("drill")));
+		const float seconds = d.MinerSeconds / (1.0f + d.MinerDrill * static_cast<float>(MineLevel("drill"))) / Whistled(stats).BotGather * stats.BotGather;
 		for (MineState::Miner& m : Mine.Miners)
 		{
 			if (m.Charge > 0.0f)

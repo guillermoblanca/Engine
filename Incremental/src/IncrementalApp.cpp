@@ -352,6 +352,18 @@ public:
 		if (const std::string hour = options.GetValue("hour"); !hour.empty()) m_FixedHour = std::clamp(static_cast<float>(std::atof(hour.c_str())), 0.0f, 24.0f);
 		else if (options.Hidden && options.GetValue("day-speed", "").empty()) m_FixedHour = kStillHour;
 		ApplyState(options.GetValue("state"));
+		// --tool=<id>[:<tier>]: that tool in the hand, remade of stone, copper, iron or steel (captures)
+		if (const std::string asked = options.GetValue("tool"); !asked.empty())
+		{
+			const std::string id = asked.substr(0, asked.find(':')), tier = asked.find(':') == std::string::npos ? "" : asked.substr(asked.find(':') + 1);
+			if (const Tool* t = m_Content.Hand.FindTool(id))
+			{
+				m_Game.Owned.insert(id);
+				m_Game.ToolId = id;
+				m_Game.Tiers.erase(id);
+				for (size_t i = 0; i < t->Tiers.size(); ++i) if (t->Tiers[i].Id == tier) m_Game.Tiers[id] = static_cast<int>(i) + 1;
+			}
+		}
 		m_Paused = options.HasFlag("paused");   // (captures of the pause menu without a window)
 		// the start menu: how the game opens for whoever plays; --play goes straight to the game, --menu shows it in a capture
 		const bool title = m_Solo.empty() && !m_Blockout && (options.HasFlag("menu") || (!IsCapture(options) && !options.HasFlag("play") && !options.HasFlag("new") && options.GetValue("save").empty() &&
@@ -606,6 +618,7 @@ protected:
 		{
 			UpdateStrikes(input, dt);
 			UpdateSlots(input);
+			UpdateSkills(input);
 			if (e && !m_EWasDown) Use();
 			const bool f = input.IsKeyDown(Key::F);
 			if (f && !m_FWasDown) PressFocus();
@@ -615,6 +628,7 @@ protected:
 			if (q && !m_QWasDown) EatNow();
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Bed) { m_Game.CycleChoice(m_Target.Index); PlaySfx("ui", 0.35f); }
 			if (r && !m_RWasDown && m_Target.What == Target::Kind::Choice) ChooseEnd(1);
+			if (r && !m_RWasDown && m_Target.What == Target::Kind::Site) RemakeTool(m_Target.Index);
 			m_QWasDown = q;
 			m_RWasDown = r;
 			// B: buy and place the workbench, or move it
@@ -1398,6 +1412,45 @@ private:
 			}
 			g.CarriedLogs = 1;
 			if (state == "sawing") { g.Owned.insert("axe"); g.Owned.insert("hand_saw"); g.ToolId = "hand_saw"; g.CarriedLogs = 0; }
+		}
+		else if (state == "skills" || state == "skills_charge" || state == "skills_weak" || state == "copper" || state == "tiers")
+		{
+			// the gestures, the skills and the tiers: the house's third phase stands and the forest's pass is open
+			for (SiteInstance& st : g.Sites)
+			{
+				st.Built = true;
+				st.Delivered = st.Target->Amount;
+				for (const auto& [res, n] : st.Target->Materials) st.Given[res] = n;
+				if (st.Target->Id == "house3") break;
+			}
+			if (const int h1 = g.HitoIndex("hito1"); h1 >= 0) { g.Hitos[static_cast<size_t>(h1)].Paid = g.Hitos[static_cast<size_t>(h1)].Open = true; g.HitosOpened = 1; }
+			for (const char* tool : { "axe", "hand_saw" }) g.Owned.insert(tool);
+			g.ToolId = "axe";
+			g.StepsDone = 20;
+			g.Tiers["axe"] = 1;
+			g.Stock["coin"] = 52000;
+			g.Stock["native_copper"] = state == "tiers" ? 24 : 6;
+			g.SkillClock = { { "whistle", 8.0f }, { "eye", state == "skills_weak" ? 2.0f : 40.0f } };
+			if (state == "skills_charge") { m_Charge = 0.7f; m_HoldRight = true; }
+			const std::string near = state == "skills_weak" ? "stone_rock" : state == "copper" ? "copper_vein" : "pine";
+			if (!m_FixedCamera)
+			{
+				glm::vec2 at(0.0f), from(0.0f, 2.2f);
+				if (state == "tiers") { for (const SiteInstance& st : g.Sites) if (st.Target->Id == "workbench") at = st.At; }
+				else for (const NodeInstance& n : g.Nodes)
+					if (n.Element == near && n.State == NodeState::Standing && n.Zone == (near == "pine" ? "pinar" : "cantera"))
+					{
+						at = n.At;
+						from = 1.7f * glm::normalize(PlanToWorld({ m_Content.Island.SpawnX, m_Content.Island.SpawnY }) - n.At);
+						if (near != "pine") from = 2.7f * glm::normalize(PlanToWorld({ 41.0f, 24.0f }) - n.At);
+						break;
+					}
+				const glm::vec2 eye = at + from;
+				m_Yaw = std::atan2(from.x, from.y);
+				m_Pitch = std::atan2(GroundAt(at) + (near == "pine" ? 1.3f : 0.6f) - GroundAt(eye) - 1.7f, glm::length(from));
+				UpdateObstacles();
+				m_Player.SetPosition(m_World, eye.x, eye.y, m_Yaw);
+			}
 		}
 		else if (state == "slots")
 		{
@@ -2731,6 +2784,21 @@ private:
 			roll = kHitRoll * (1.0f - e);
 			lunge = 1.0f - e;
 		}
+		// the axe gathering its blow: up and back over the shoulder, trembling once it is whole
+		if (m_Charge >= 0.0f)
+		{
+			const float e = smooth(m_Charge / 0.6f), shake = m_Charge >= 1.0f ? 0.8f * std::sin(m_Time * 47.0f) : 0.0f;
+			angle = kRestPitch + (kUpPitch + 14.0f - kRestPitch) * e + shake;
+			roll = (kUpRoll - 8.0f) * e;
+			lunge = -0.9f * e;
+		}
+		// the saw in its cut: laid over, pushed and pulled along its blade
+		if (m_SawPose > 0.001f && m_Game.HeldTool().Role == "saw")
+		{
+			angle += (kHitPitch - angle) * m_SawPose;
+			roll += (kHitRoll + 12.0f - roll) * m_SawPose;
+			lunge += (1.1f * m_SawSlide - lunge) * m_SawPose;
+		}
 		// lunge: 1 at the impact (forward, in and up), negative while raised (pulled back)
 		frame[3] = glm::vec4(EyePosition() + r * (0.24f - 0.12f * std::max(lunge, 0.0f)) + u * (-0.27f + bob + 0.1f * std::max(lunge, 0.0f)) + f * (0.42f + 0.08f * lunge), 1.0f);
 		const glm::mat4 hand = glm::scale(glm::rotate(glm::rotate(frame, glm::radians(roll), glm::vec3(0, 0, 1)), glm::radians(angle), glm::vec3(1, 0, 0)), glm::vec3(0.8f));
@@ -2743,7 +2811,7 @@ private:
 			held = glm::rotate(held, glm::radians(-50.0f), glm::vec3(1, 0, 0));
 			held = glm::scale(held, glm::vec3(0.45f));
 			held = glm::translate(held, glm::vec3(0.0f, -0.22f, 0.0f));
-			AddElement(tool.Element, held);
+			AddElement(m_Game.ElementOf(tool), held);
 		}
 		if (m_Game.CarriedLogs > 0)
 		{
@@ -3326,34 +3394,78 @@ private:
 		return t.What == Target::Kind::Site && m_Game.Sites[static_cast<size_t>(t.Index)].Built && m_Game.Sites[static_cast<size_t>(t.Index)].Def->Id == element;
 	}
 
+	// Whether the active tool would strike (or saw) what `t` is.
+	bool Strikable(const Target& t) const
+	{
+		if (t.What == Target::Kind::Vein) return m_Game.VeinOpen(t.Index) && !m_Game.VeinFull(t.Index);
+		return t.What == Target::Kind::Node && (m_Game.CanStrike(t.Index) || m_Game.CanSaw(t.Index));
+	}
+
 	// The left button: a strike when the swing allows (sistema-golpes.md 1: holding strikes at the fixed rhythm; a click during the swing is
-	// kept and comes out as soon as it ends; clicking faster never strikes faster).
+	// kept and comes out as soon as it ends; clicking faster never strikes faster). The right one: the tool's gesture (hands.json gesture): the
+	// axe's blow is gathered while it is held, the pick pries the crack open, the saw is pulled back.
 	void UpdateStrikes(const GB::IInputSource& input, float dt)
 	{
+		using Gesture = ToolGesture::Kind;
+		const ToolGesture* gesture = m_Game.Gesture();
+		const Gesture kind = gesture ? gesture->What : Gesture::None;
 		// Golpe a tiempo (propuesta-mejoras-mano.md 3): a click within the window either side of the swing's end is on the beat
 		const float window = m_Game.Stats().Window;
-		const bool down = m_CursorCaptured && input.IsMouseDown(GB::MouseButton::Left);
+		const bool down = m_CursorCaptured && input.IsMouseDown(GB::MouseButton::Left), right = m_HoldRight || (m_CursorCaptured && input.IsMouseDown(GB::MouseButton::Right));
+		const bool pressed = right && !m_RmbWasDown;
 		const float before = m_Cooldown;
 		m_Cooldown = std::max(0.0f, m_Cooldown - dt);
 		if (m_Cooldown <= 0.0f) m_ReadyTime += dt;
 		if (before > window && m_Cooldown <= window && m_Cooldown > 0.0f) PlaySfx("tick", 0.2f, 0.0f);   // the tick: now
-		if (down && !m_LmbWasDown)
+		const bool pull = kind == Gesture::Sway && pressed;
+		if ((down && !m_LmbWasDown) || pull)
 		{
 			m_StrikeQueued = true;
+			m_QueuedPull = pull;
 			m_QueuedPerfect = m_Swinging && ((m_Cooldown > 0.0f && m_Cooldown <= window) || (m_Cooldown <= 0.0f && m_ReadyTime <= window));
 		}
 		m_LmbWasDown = down;
+		m_RmbWasDown = right;
 		if (m_ReadyTime > 0.6f) m_Swinging = false;
-		if (m_Cooldown > 0.0f || !(down || m_StrikeQueued)) return;
-		const bool perfect = m_StrikeQueued && m_QueuedPerfect;
+
+		// the blow gathered: held on something it can strike, let go it falls (under a quarter it is only lowered)
+		if (kind != Gesture::Charge) m_Charge = -1.0f;
+		else if (m_Charge >= 0.0f)
+		{
+			const float full = m_Charge;
+			if (m_Cooldown <= 0.0f) m_Charge = std::min(1.0f, m_Charge + dt / m_Game.ChargeSeconds());
+			if (full < 1.0f && m_Charge >= 1.0f) PlaySfx("tick", 0.45f, 0.0f);
+			m_StrikeQueued = false;
+			if (right) return;
+			const float charge = m_Charge;
+			m_Charge = -1.0f;
+			if (charge >= 0.25f) DoStrike(m_Target, false, -1.0f, false, m_Game.ChargeMult(charge));
+			return;
+		}
+		else if (pressed && Strikable(m_Target)) { m_Charge = 0.0f; return; }
+		if (kind == Gesture::Pry && pressed && m_Cooldown <= 0.0f && m_Game.CanPry(m_Target.What == Target::Kind::Vein, m_Target.Index) && Strikable(m_Target))
+		{
+			m_StrikeQueued = false;
+			DoStrike(m_Target, false, -1.0f, false, 1.0f, true);
+			return;
+		}
+
+		const bool pulling = kind == Gesture::Sway && right && !down;
+		if (m_Cooldown > 0.0f || !(down || pulling || m_StrikeQueued)) return;
+		const bool perfect = m_StrikeQueued && m_QueuedPerfect, back = m_StrikeQueued ? m_QueuedPull : pulling;
 		m_StrikeQueued = false;
 		m_QueuedPerfect = false;
-		DoStrike(m_Target, perfect);
+		const bool saws = kind == Gesture::Sway && m_Target.What == Target::Kind::Node && m_Game.CanSaw(m_Target.Index);
+		if (back && !saws) return;   // (the right button only pulls a saw that is in its cut)
+		m_SwayMult = saws ? m_Game.Sway(back) : 1.0f;
+		if (saws) m_SawSide = back ? -1.0f : 1.0f;
+		DoStrike(m_Target, perfect, -1.0f, false, m_SwayMult);
 	}
 
 	// A strike on what `t` is: the rules resolve now; what the player sees and hears waits for the swing's impact (PendingImpact).
-	// critRoll >= 0 forces the critical's roll (the captures' scripted strikes).
-	bool DoStrike(const Target& t, bool perfect, float critRoll = -1.0f, bool fortune = false)
+	// critRoll >= 0 forces the critical's roll (the captures' scripted strikes). gesture: what the right button's gesture multiplies it by; pry: the
+	// pick in the open crack.
+	bool DoStrike(const Target& t, bool perfect, float critRoll = -1.0f, bool fortune = false, float gesture = 1.0f, bool pry = false)
 	{
 		std::uniform_real_distribution<float> roll(0.0f, 1.0f);
 		const auto crit = [&]() { const float x = roll(m_Rng); return critRoll >= 0.0f ? critRoll : x; };
@@ -3368,13 +3480,14 @@ private:
 			if (glm::length(away) > 0.01f) n.FallYaw = std::atan2(-away.x, -away.y);
 			material = n.Rule->Material;
 			const int chained = m_Game.ChainFelled;
-			mult = m_Game.Timed(perfect);
-			normal = m_Game.Stats().On(material) * mult;
+			mult = m_Game.Timed(perfect) * gesture;
+			normal = m_Game.Stats().On(material) * (pry ? m_Game.GesturePower() : mult);
 			LuckRolls luck;
+			luck.Weak = OnWeakSpot(t);
 			luck.Fortune = fortune ? 0.0f : roll(m_Rng);
 			luck.Golden = roll(m_Rng);
 			const float critAt = crit();
-			r = m_Game.Strike(t.Index, critAt, mult, roll(m_Rng), luck);
+			r = pry ? m_Game.Pry(false, t.Index, critAt, luck) : m_Game.Strike(t.Index, critAt, mult, roll(m_Rng), luck);
 			if (r.Fortune) AddFloater(m_Lang.Text("Fortune strike! x{0}", m_Lang.Num(m_Content.Hand.FortuneMultiplier, 0)), Rgba(240, 200, 90), true);
 			if (r.Golden)
 			{
@@ -3388,34 +3501,40 @@ private:
 		else if (t.What == Target::Kind::Node && m_Game.CanSaw(t.Index))
 		{
 			// the hand saw (the active tool) on the log where the pine fell
-			mult = m_Game.Timed(perfect);
+			mult = m_Game.Timed(perfect) * gesture;
 			normal = m_Game.Stats().On(m_Game.Nodes[static_cast<size_t>(t.Index)].Rule->Material) * mult;
 			r = m_Game.Saw(t.Index, crit(), mult);
 		}
 		else if (t.What == Target::Kind::Vein)
 		{
 			material = "metal";
-			mult = m_Game.Timed(perfect);
-			normal = m_Game.Stats().On(material) * mult;
+			mult = m_Game.Timed(perfect) * gesture;
+			normal = m_Game.Stats().On(material) * (pry ? m_Game.GesturePower() : mult);
 			LuckRolls luck;
+			luck.Weak = OnWeakSpot(t);
 			luck.Fortune = fortune ? 0.0f : roll(m_Rng);
 			luck.Golden = roll(m_Rng);
-			r = m_Game.StrikeVein(t.Index, crit(), mult, luck);
+			r = pry ? m_Game.Pry(true, t.Index, crit(), luck) : m_Game.StrikeVein(t.Index, crit(), mult, luck);
 			if (r.Fortune) AddFloater(m_Lang.Text("Fortune strike! x{0}", m_Lang.Num(m_Content.Hand.FortuneMultiplier, 0)), Rgba(240, 200, 90), true);
 			if (r.Golden) AddFloater(m_Lang.Text("Golden! +{0} coins", Big(r.Gained.count("coin") ? r.Gained.at("coin") : 0)), Rgba(255, 215, 80), true);
 			if (r.Overflow > 0) AddFloater(m_Lang.Text("+{0} more from the strike", std::to_string(r.Overflow)), Rgba(160, 210, 120), false);
 		}
 		if (!r.Struck) return false;
 
+		const bool gathered = gesture > 1.01f && m_Game.HeldTool().Gesture.What == ToolGesture::Kind::Charge;   // (the axe is up already)
 		m_Swinging = true;
 		m_ReadyTime = 0.0f;
-		if (perfect) AddFloater(m_Lang.Text("On the beat! x{0}", m_Lang.Num(mult, 1)), Rgba(90, 210, 200), true);
+		if (perfect) AddFloater(m_Lang.Text("On the beat! x{0}", m_Lang.Num(mult / gesture, 1)), Rgba(90, 210, 200), true);
+		if (pry) { AddFloater(m_Lang.Text("Pried! x{0}", m_Lang.Num(m_Game.GesturePower(), 1)), Rgba(255, 220, 140), true); PlaySfx("pry", 0.8f); }
+		else if (gathered) AddFloater(m_Lang.Text("Gathered blow x{0}", m_Lang.Num(gesture, 1)), Rgba(255, 220, 140), gesture > 2.0f);
+		m_WeakAt = {};   // (the weak spot is another after each strike)
 		m_Cooldown = m_Game.Stats().Interval;
-		m_SwingTime = 0.0f;
 		m_SwingLength = m_Cooldown;
+		m_SwingTime = gathered ? Swing(m_SwingLength).Windup : 0.0f;
+		m_SawAge = 0.0f;
 		// the feedback at the impact keyframe
 		PendingImpact p;
-		p.Delay = Swing(m_SwingLength).Impact();
+		p.Delay = Swing(m_SwingLength).Impact() - m_SwingTime;
 		p.What = t;
 		p.Material = material;
 		p.Level = r.Fortune || r.Golden ? 2 : r.Crit ? 1 : 0;
@@ -3469,6 +3588,106 @@ private:
 				m_Trauma = std::min(1.0f, m_Trauma + 0.2f);
 			}
 		}
+	}
+
+	// ---- the player's skills (hands.json skills; Skills.cpp)
+
+	void UpdateSkills(const GB::IInputSource& input)
+	{
+		constexpr GB::Key keys[] = { GB::Key::Z, GB::Key::X, GB::Key::C };
+		static const char* const ids[] = { "sweep", "whistle", "eye" };
+		for (size_t i = 0; i < 3; ++i)
+		{
+			const bool down = input.IsKeyDown(keys[i]);
+			if (down && !m_SkillWasDown[i]) DoSkill(ids[i]);
+			m_SkillWasDown[i] = down;
+		}
+		// the weak spot of the rock looked at, while the eye lasts
+		const bool rock = m_Target.What == Target::Kind::Vein || (m_Target.What == Target::Kind::Node && !m_Game.Nodes[static_cast<size_t>(m_Target.Index)].Rule->Plant);
+		if (m_Game.SkillLeft("eye") <= 0.0f || !rock || !Strikable(m_Target)) { if (m_Game.SkillLeft("eye") <= 0.0f) m_WeakAt = {}; return; }
+		if (m_WeakAt.What == m_Target.What && m_WeakAt.Index == m_Target.Index) return;
+		std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+		const glm::vec3 to = EyePosition() - m_Target.Centre;
+		const float yaw = std::atan2(to.x, to.z) + 1.0f * u(m_Rng), up = 0.15f + 0.45f * u(m_Rng), r = 0.75f * std::clamp(m_Target.Radius, 0.35f, 0.65f);
+		m_WeakAt = m_Target;
+		m_WeakAt.Point = m_Target.Centre + r * glm::vec3(std::sin(yaw) * std::cos(up), std::sin(up), std::cos(yaw) * std::cos(up));
+		m_WeakSeen = m_Time;
+	}
+
+	// The strike goes to the marked spot: the line of sight passes within the skill's radius of it.
+	bool OnWeakSpot(const Target& t) const
+	{
+		if (m_WeakAt.What == Target::Kind::None || m_WeakAt.What != t.What || m_WeakAt.Index != t.Index || m_Game.SkillLeft("eye") <= 0.0f) return false;
+		const glm::vec3 to = m_WeakAt.Point - EyePosition(), dir = LookDirection();
+		return glm::length(to - dir * glm::dot(to, dir)) <= m_Content.Hand.FindSkill("eye")->Radius;
+	}
+
+	void DoSkill(const std::string& id)
+	{
+		Game& g = m_Game;
+		if (!g.SkillOpen(id) || g.Mine.Train.Aboard) return;
+		if (g.SkillWait(id) > 0.0f) { PlaySfx("tick", 0.3f); return; }
+		const std::string name = m_Lang.Name("skill", id, id);
+		if (id == "sweep")
+		{
+			if (m_Cooldown > 0.0f) return;
+			const bool mine = InMine();
+			const glm::vec3 at = m_Player.GetPosition(), look = LookDirection();
+			const auto plan = [&](glm::vec2 xz) { return mine ? m_MineShape.Plan(xz) : xz; };
+			const glm::vec2 from = plan({ at.x, at.z }), ahead = plan(glm::vec2(at.x, at.z) + glm::normalize(glm::vec2(look.x, look.z) + 1e-5f)) - from;
+			const auto hits = g.Sweep(mine, from, ahead);
+			if (hits.empty()) { AddFloater(m_Lang.Text("{0}: nothing to strike within reach", name), Rgba(200, 205, 208), false); return; }
+			m_Charge = -1.0f;
+			m_Cooldown = std::max(g.Stats().Interval, 0.6f);
+			m_SwingLength = m_Cooldown;
+			m_SwingTime = 0.0f;
+			std::map<std::string, int> gained;
+			int felled = 0;
+			for (const auto& [k, r] : hits)
+			{
+				PendingImpact p;
+				p.What.What = mine ? Target::Kind::Vein : Target::Kind::Node;
+				p.What.Index = k;
+				p.What.Centre = mine ? m_MineShape.Veins()[static_cast<size_t>(k)].At : NodeBase(g.Nodes[static_cast<size_t>(k)]) + glm::vec3(0.0f, 0.9f, 0.0f);
+				p.What.Point = p.What.Centre + 0.3f * glm::normalize(EyePosition() - p.What.Centre);
+				p.Material = mine ? "metal" : g.Nodes[static_cast<size_t>(k)].Rule->Material;
+				p.Tree = !mine && g.Nodes[static_cast<size_t>(k)].Rule->Plant;
+				p.Delay = Swing(m_SwingLength).Impact() + 0.012f * glm::length(p.What.Centre - at);
+				p.Finished = r.Finished;
+				p.Damage = r.Damage;
+				p.NumberLevel = 1;
+				felled += r.Finished;
+				for (const auto& [res, n] : r.Gained) gained[res] += n;
+				m_Pending.push_back(p);
+			}
+			for (const auto& [res, n] : gained)
+				if (g.Weight(res) <= 0) AddFloater("+" + std::to_string(n) + " " + ResourceName(res, n), Rgba(247, 243, 232), false);
+			AddFloater(name + ": " + m_Lang.Text("{0} struck, {1} down", hits.size(), felled), Rgba(255, 220, 140), true);
+			PlaySfx("sweep", 0.8f);
+			return;
+		}
+		if (id == "whistle" && g.Bots.empty()) { AddFloater(m_Lang.Text("No automaton to hear it yet"), Rgba(200, 205, 208), false); return; }
+		if (!g.UseSkill(id)) return;
+		const SkillDef& s = *m_Content.Hand.FindSkill(id);
+		const std::string seconds = m_Lang.Num(s.Seconds, 0);
+		if (id == "whistle") { PlaySfx("whistle", 0.75f, 0.02f); AddFloater(m_Lang.Text("The automatons hurry: x{0} for {1} s", m_Lang.Num(s.Power, 1), seconds), Rgba(120, 220, 215), true); }
+		else { PlaySfx("crit", 0.4f); AddFloater(m_Lang.Text("Strike rocks and veins at the mark: a sure critical, {0} s", seconds), Rgba(255, 190, 90), true); }
+	}
+
+	// R at a bench: the tool in the hand (or the first that can be) remade of what comes next.
+	void RemakeTool(int site)
+	{
+		Game& g = m_Game;
+		const std::string tool = g.RemakeAt(site);
+		if (tool.empty()) return;
+		const auto cost = g.NextTier(tool)->Cost;
+		if (!g.Remake(tool, site)) { PlaySfx("tick", 0.4f); return; }
+		for (const auto& [res, n] : cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
+		AddFloater(m_Lang.Text("Made: {0}", ToolName(tool)), Rgba(255, 220, 140), true);
+		OnToolChanged();
+		OnBought();
+		PlaySfx("hit_stone", 0.7f);
+		SaveNow();
 	}
 
 	// The tool slots (the director 2026-12-22): keys 1-9 pick a slot, the wheel the next or the one before; the model in the hand follows.
@@ -3565,7 +3784,7 @@ private:
 			}
 			if (const std::string tool = g.CraftableAt(t.Index); !tool.empty() && g.Craft(tool, t.Index))
 			{
-				AddFloater(m_Lang.Text("Made: {0}", m_Lang.Name("tool", tool, tool)), Rgba(255, 220, 140), true);
+				AddFloater(m_Lang.Text("Made: {0}", ToolName(tool)), Rgba(255, 220, 140), true);
 				AddFloater(m_Lang.Text("In your hand (slot {0}): keys 1-9 or the wheel change the tool", g.ActiveSlot() + 1), Rgba(47, 168, 160), false);
 				OnToolChanged();
 				OnBought();
@@ -3844,6 +4063,9 @@ private:
 			Impact(p);
 		}
 		m_SwingTime += vdt;
+		m_SawAge += vdt;
+		m_SawPose += ((m_SawAge < m_SwingLength + 0.45f ? 1.0f : 0.0f) - m_SawPose) * std::min(1.0f, 14.0f * vdt);
+		m_SawSlide += (m_SawSide - m_SawSlide) * std::min(1.0f, 3.2f * vdt / std::max(m_SwingLength, 0.1f));
 		m_Trauma = std::max(0.0f, m_Trauma - 1.8f * vdt);
 		m_Fx.Update(vdt);
 		if (m_Audio && m_CricketVoice != 0)   // the birds by day, the crickets by night; neither in the mine
@@ -4089,7 +4311,43 @@ private:
 		for (const std::string& p : parts) if (!p.empty()) out += (out.empty() ? "" : "  \xC2\xB7  ") + p;
 		return out;
 	}
-	std::string ToolWord(const std::string& tool) const { return LowerFirst(m_Lang.Name("tool", tool, tool)); }
+	// A tool by its name, with what it is made of once it is remade ("Hacha de cobre").
+	std::string ToolName(const std::string& tool, const ToolTier* tier) const { return tier ? m_Lang.Name("tier", tool + "_" + tier->Id, tool + " of " + tier->Id) : m_Lang.Name("tool", tool, tool); }
+	std::string ToolName(const std::string& tool) const { return ToolName(tool, m_Game.TierNow(tool)); }
+	std::string ToolWord(const std::string& tool) const { return LowerFirst(ToolName(tool)); }
+	std::string MouseHint(const std::string& text) const { return "\n" + text; }
+
+	// What the right button does on what is looked at with the tool in the hand ("" nothing).
+	std::string GestureHint(bool vein, int index, bool tree = false) const
+	{
+		const ToolGesture* k = m_Game.Gesture();
+		if (!k) return "";
+		const std::string power = m_Lang.Num(m_Game.GesturePower(), 1);
+		if (k->What == ToolGesture::Kind::Charge) return MouseHint(m_Lang.Text("[right click] hold it and let go: up to x{0}", power));
+		if (k->What == ToolGesture::Kind::Pry && !tree)
+			return MouseHint(m_Game.CanPry(vein, index) ? m_Lang.Text("Crack open - [right click] pry: x{0}", power)
+				: m_Lang.Text("Crack {0}/{1}", m_Game.CracksOn(vein, index), k->Count));
+		return "";
+	}
+
+	// The bench's line for the tool it would remake: "[R] Hacha de cobre: 40 000 monedas + 12/20 cobre nativo", and what it gains.
+	void RemakeLabel(int site, std::vector<std::string>& actions, std::string& gain) const
+	{
+		const Game& g = m_Game;
+		std::string tool = g.RemakeAt(site);
+		if (tool.empty()) tool = g.RemakeAt(site, true);
+		if (tool.empty()) return;
+		const ToolTier& next = *g.NextTier(tool);
+		std::string cost;
+		for (const auto& [res, n] : next.Cost)
+			cost += (cost.empty() ? "" : " + ") + (res == "coin" || g.Available(res) >= n ? Big(n) : Big(g.Available(res)) + "/" + Big(n)) + " " + ResourceName(res, n);
+		const std::string line = ToolName(tool, &next) + ": " + cost;
+		if (!g.GateOpen(next.After))
+			actions.push_back(line + " (" + m_Lang.Text("after {0}", m_Lang.Name("goal", next.After, m_Lang.Name("hito", next.After, next.After))) + ")");
+		else actions.push_back(g.CanRemake(tool, site) ? "[R] " + line : line);
+		const float now = g.DamageOf(*m_Content.Hand.FindTool(tool)), then = m_Content.Hand.FindTool(tool)->Damage * next.Damage;
+		gain = (gain.empty() ? "" : gain + "\n") + ToolName(tool, &next) + ": " + m_Lang.Text("+{0} % damage, and a stronger right click", Pct(then / now - 1.0f));
+	}
 	std::string YieldText(const std::map<std::string, int>& yield) const
 	{
 		std::string what;
@@ -4165,7 +4423,13 @@ private:
 	{
 		std::string list;
 		for (const Tool& tool : m_Content.Hand.Tools)
+		{
 			if (tool.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("tool", tool.Id, tool.Id);
+			for (const ToolTier& k : tool.Tiers)
+				if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + ToolName(tool.Id, &k);
+		}
+		for (const SkillDef& k : m_Content.Hand.Skills)
+			if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Text("the skill {0} [{1}]", m_Lang.Name("skill", k.Id, k.Id), KeyOf(k.Id.c_str()));
 		for (const Economy::BotKind& k : m_Content.Econ.BotKinds)
 			if (k.After == goal.Id) list += (list.empty() ? "" : ", ") + m_Lang.Name("bot", k.Id, k.Id);
 		if (const auto it = goal.Provides.find("battery"); it != goal.Provides.end())
@@ -4266,6 +4530,7 @@ private:
 						action += "   " + m_Lang.Text("Better: {0} with {1} [{2}]", Strikes(g.StrikesFor(n.Health, g.StatsFor(best), n.Rule->Material)), ToolWord(best), key);
 					}
 				}
+				if (!g.Full(t.Index)) action += GestureHint(false, t.Index, n.Rule->Plant);
 				health = n.Health / n.Rule->Health;
 				break;
 			case NodeState::Fallen:
@@ -4284,6 +4549,7 @@ private:
 					const HandStats st = g.StatsFor(saw->Id);
 					action += "   " + (g.CanSaw(t.Index) ? m_Lang.Text("[click] saw: {0}", std::to_string(st.SawPlanks) + " " + ResourceName(m_Content.Hand.CutOutput, st.SawPlanks) + ", " +
 						Strikes(g.StrikesFor(n.Health > 0.0f ? n.Health : m_Content.Hand.SawHealth, st, n.Rule->Material))) : m_Lang.Text("Arms full of planks"));
+					if (g.CanSaw(t.Index) && g.Gesture()) action += MouseHint(m_Lang.Text("[click] and [right click] in turn: up to x{0}", m_Lang.Num(g.GesturePower(), 1)));
 					if (n.Health > 0.0f) health = n.Health / m_Content.Hand.SawHealth;
 				}
 				break;
@@ -4391,6 +4657,7 @@ private:
 				actions.push_back(line);
 				toolGain = m_Lang.Name("tool", next->Id, next->Id) + ": " + ToolGain(*next);
 			}
+			if (s.Built) RemakeLabel(t.Index, actions, toolGain);
 			if (const Hands::Recipe* rc = s.Built ? m_Content.Hand.FindRecipe(s.Def->Id) : nullptr)
 			{
 				if (rc->Seconds > 0.0f) actions.push_back(m_Lang.Text("[E] make (menu)"));
@@ -5340,7 +5607,7 @@ private:
 		else if (m_Target.What == Target::Kind::Vein) material = "metal";
 		else for (const auto& [m, k] : tool->Mult) if (material.empty() || k > tool->MultOn(material)) material = m;
 		if (material.empty()) material = "wood";
-		const float k = tool->Damage * tool->MultOn(material);
+		const float k = m_Game.DamageOf(*tool) * tool->MultOn(material);
 		return ToolWord(tool->Id) + " \xC3\x97" + m_Lang.Num(k, std::fabs(k - std::round(k)) < 0.05f ? 0 : 1) + " " + m_Lang.Name("material", material, material);
 	}
 
@@ -5554,6 +5821,8 @@ private:
 			}
 		}
 
+		if (!m_Panel) DrawGesture(dl, c, w, h);
+
 		// the damage of each strike, over the tree
 		if (!m_Damage.empty())
 		{
@@ -5647,6 +5916,70 @@ private:
 		m_Holo.End();
 	}
 
+	// The gathered blow round the crosshair, the strokes of the saw, and the mark of the rock's weak spot.
+	void DrawGesture(ImDrawList* dl, const ImVec2& c, float w, float h)
+	{
+		const float s = m_UiScale, a0 = -0.5f * kPi;
+		if (m_Charge >= 0.0f)
+		{
+			const float r = 23.0f * s;
+			dl->PathArcTo(c, r, 0.0f, 2.0f * kPi, 40);
+			dl->PathStroke(Rgba(20, 30, 34, 130), 0, 5.0f * s);
+			dl->PathArcTo(c, r, a0, a0 + 2.0f * kPi * m_Charge, 40);
+			dl->PathStroke(m_Charge >= 1.0f ? Rgba(255, 226, 130) : Holo::Amber, 0, (m_Charge >= 1.0f ? 5.5f : 4.0f) * s);
+			const std::string mult = "x" + m_Lang.Num(m_Game.ChargeMult(m_Charge), 1);
+			dl->AddText({ c.x + r + 7.0f * s, c.y - 8.0f * s }, Rgba(255, 226, 130), mult.c_str());
+		}
+		else if (m_SwayMult > 1.01f && m_SawAge < 0.9f && m_Game.HeldTool().Role == "saw")
+			dl->AddText({ c.x + 24.0f * s, c.y - 8.0f * s }, Rgba(255, 226, 130), ("x" + m_Lang.Num(m_SwayMult, 2)).c_str());
+		if (m_WeakAt.What == Target::Kind::None || m_WeakAt.What != m_Target.What || m_WeakAt.Index != m_Target.Index) return;
+		ImVec2 at;
+		if (!m_Holo.World(m_WeakAt.Point, at) || at.x < 0.0f || at.y < 0.0f || at.x > w || at.y > h) return;
+		const bool on = OnWeakSpot(m_Target);
+		const float born = std::clamp((m_Time - m_WeakSeen) / 0.2f, 0.0f, 1.0f), r = (11.0f + 2.0f * std::sin(m_Time * 7.0f) + 16.0f * (1.0f - born)) * s;
+		const ImU32 colour = on ? Rgba(255, 236, 150) : Rgba(255, 150, 60);
+		const ImVec2 d[4] = { { at.x, at.y - r }, { at.x + r, at.y }, { at.x, at.y + r }, { at.x - r, at.y } };
+		dl->AddPolyline(d, 4, Rgba(30, 14, 4, 170), ImDrawFlags_Closed, 5.0f * s);
+		dl->AddPolyline(d, 4, colour, ImDrawFlags_Closed, 2.4f * s);
+		dl->AddCircleFilled(at, (on ? 4.0f : 2.8f) * s, colour, 12);
+	}
+
+	// The skills open so far, left of the tools: the key, the name, the wait emptying the box and its seconds; at work, lit with what is left.
+	void DrawSkills(ImDrawList* dl, float right, float bottom)
+	{
+		const Game& g = m_Game;
+		const float s = m_UiScale, box = 54.0f * s, gap = 8.0f * s;
+		int open = 0;
+		for (const SkillDef& k : m_Content.Hand.Skills) open += g.SkillOpen(k.Id);
+		if (open == 0) return;
+		float x = right - static_cast<float>(open) * (box + gap) + gap;
+		const float y = bottom - box;
+		HoloPlane pane;
+		pane.Pivot = { right, bottom };
+		pane.Pitch = 0.62f;
+		pane.Yaw = 0.3f;
+		pane.Near = 14.0f * s;
+		m_Holo.Begin(dl, pane, 4);
+		for (const SkillDef& k : m_Content.Hand.Skills)
+		{
+			if (!g.SkillOpen(k.Id)) continue;
+			const float wait = g.SkillWait(k.Id), left = g.SkillLeft(k.Id);
+			const ImVec2 a(x, y), b(x + box, y + box);
+			const bool ready = wait <= 0.0f;
+			m_Holo.Glass(dl, a, b, left > 0.0f || ready ? Holo::Amber : Rgba(110, 176, 190), ready || left > 0.0f ? 0.95f : 0.65f);
+			const float full = left > 0.0f ? left / k.Seconds : ready ? 0.0f : 1.0f - (k.Cooldown - k.Seconds > 0.0f ? wait / (k.Cooldown - k.Seconds) : 0.0f);
+			if (full > 0.0f) dl->AddRectFilled({ a.x, b.y - box * std::clamp(full, 0.0f, 1.0f) }, b, Holo::Fade(left > 0.0f ? Holo::Amber : Holo::Cyan, left > 0.0f ? 0.3f : 0.13f));
+			const std::string name = m_Lang.Name("skill", k.Id, k.Id), number = m_Lang.Num(std::ceil(left > 0.0f ? left : wait), 0);
+			m_Holo.Label(dl, { a.x + 6.0f * s, a.y + 3.0f * s }, ready || left > 0.0f ? Holo::Amber : Holo::Dim, KeyOf(k.Id.c_str()).c_str());
+			if (!ready) m_Holo.Label(dl, { b.x - 6.0f * s - ImGui::CalcTextSize(number.c_str()).x, a.y + 3.0f * s }, left > 0.0f ? Holo::Text : Holo::Dim, number.c_str());
+			const float size = ImGui::GetFontSize() * 0.9f, wrap = box - 6.0f * s;
+			const ImVec2 ns = ImGui::GetFont()->CalcTextSizeA(size, 1e9f, wrap, name.c_str());
+			dl->AddText(ImGui::GetFont(), size, { a.x + 0.5f * (box - std::min(ns.x, wrap)), b.y - ns.y - 5.0f * s }, ready || left > 0.0f ? Holo::Text : Holo::Dim, name.c_str(), nullptr, wrap);
+			x += box + gap;
+		}
+		m_Holo.End();
+	}
+
 	// The tool slots, bottom centre (the director 2026-12-22, as in other incremental games): a box per tool owned in hands.json's order,
 	// its key and its name, the active one lit (and flashing for a moment when it changes), its damage under it.
 	void DrawSlots(ImDrawList* dl, float w, float h)
@@ -5660,6 +5993,7 @@ private:
 		const float y = h - box - (m_Game.Mine.Train.Aboard ? 40.0f : 24.0f) * s;   // (over the wagon's keys)
 		const float flash = std::clamp(1.0f - (m_Time - m_SlotChanged) / 0.4f, 0.0f, 1.0f);
 		DrawLoad(dl, x + total + 18.0f * s, y + box, s);
+		DrawSkills(dl, x - 26.0f * s, y + box);
 		for (size_t i = 0; i < slots.size() && i < 9; ++i)
 		{
 			// a console's keys: each a pane of its own, leaning back, round the hand; the one in the hand comes forward
@@ -5675,7 +6009,7 @@ private:
 			m_Holo.Glass(dl, a, b, on ? Holo::Cyan : Rgba(110, 176, 190), on ? 1.0f : 0.72f);
 			if (on) dl->AddRectFilled(a, b, Holo::Fade(Holo::Cyan, 0.14f + 0.4f * flash));
 			// the name, in up to two lines that fit the box
-			const std::string name = m_Lang.Name("tool", slots[i], slots[i]);
+			const std::string name = ToolName(slots[i]);
 			const float wrap = box - 8.0f * s;
 			const ImVec2 ns = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), 1e9f, wrap, name.c_str());
 			dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), { a.x + (box - std::min(ns.x, wrap)) * 0.5f, a.y + box * 0.5f - ns.y * 0.5f + 5.0f * s },
@@ -5688,7 +6022,7 @@ private:
 		if (!slots.empty())
 		{
 			// the active tool's damage, over the bar
-			std::string dmg = m_Lang.Name("tool", m_Game.ToolId, m_Game.ToolId) + ": " + m_Lang.Text("wood {0}, stone {1} a strike", m_Lang.Num(m_Game.Stats().On("wood"), 1), m_Lang.Num(m_Game.Stats().On("stone"), 1));
+			std::string dmg = ToolName(m_Game.ToolId) + ": " + m_Lang.Text("wood {0}, stone {1} a strike", m_Lang.Num(m_Game.Stats().On("wood"), 1), m_Lang.Num(m_Game.Stats().On("stone"), 1));
 			const float changed = m_Time - m_SlotChanged;
 			const bool told = changed >= 0.0f && changed < kToolTold;   // just taken: how much it multiplies on what one looks at
 			if (told) dmg = ToolMultiplier();
@@ -7305,7 +7639,7 @@ private:
 			name = Dotted({ m_Lang.Text("Vein: {0}", ResourceName(v.Resource, 2)), m_Lang.Text("{0} with {1}", Strikes(VeinStrikes(g, t.Index)), ToolWord(g.ToolId)),
 				YieldText({ { v.Resource, ore.Yield } }), m_Lang.Text("{0} coins each", Big(g.ArrivalValue(v.Resource))) });
 			health = g.Mine.Health[static_cast<size_t>(t.Index)] / ore.Health;
-			action = g.VeinFull(t.Index) ? m_Lang.Text("Your arms are full: load the wagon") : m_Lang.Text("Click: strike it (+{0})", ore.Yield);
+			action = g.VeinFull(t.Index) ? m_Lang.Text("Your arms are full: load the wagon") : m_Lang.Text("Click: strike it (+{0})", ore.Yield) + GestureHint(true, t.Index);
 		}
 		else if (t.What == Target::Kind::Wagon)
 		{
@@ -7936,6 +8270,11 @@ private:
 	int m_ScriptNode = -1, m_ScriptSerial = 0;
 	bool m_DigitWasDown[9] = {};   // keys 1-9: the tool slots
 	float m_SlotChanged = -10.0f;   // m_Time the active slot last changed (the bar lights it)
+	// the gestures and the skills (Skills.cpp): how far the axe's blow is gathered (under 0: not), the saw's stroke, the rock's marked spot
+	float m_Charge = -1.0f, m_SwayMult = 1.0f, m_SawSide = 1.0f, m_SawSlide = 0.0f, m_SawPose = 0.0f, m_SawAge = 100.0f, m_WeakSeen = 0.0f;
+	bool m_RmbWasDown = false, m_QueuedPull = false, m_HoldRight = false;   // m_HoldRight: the captures hold the button
+	std::array<bool, 3> m_SkillWasDown{};
+	Target m_WeakAt;
 	bool m_StrikeQueued = false, m_LmbWasDown = false, m_EWasDown = false, m_TabWasDown = false, m_Panel = false, m_BWasDown = false;
 	bool m_QWasDown = false, m_RWasDown = false;
 	int m_CraftSite = -1;   // the station whose menu is open

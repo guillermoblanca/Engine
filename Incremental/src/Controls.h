@@ -33,9 +33,9 @@ namespace GB::Incremental
 		std::string Retell(const std::string& text, const std::function<std::string(GB::Key)>& name) const;
 
 	private:
-		std::array<GB::Key, 12> m_Now = Born();
+		std::array<GB::Key, 15> m_Now = Born();
 		bool m_Moved = false;
-		static std::array<GB::Key, 12> Born();
+		static std::array<GB::Key, 15> Born();
 	};
 
 	// The window's input through the map. The keys no action was born on, the mouse and the pads pass as they are.

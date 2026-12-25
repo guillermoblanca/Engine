@@ -7,7 +7,7 @@
   "offline": { "maxHours": 8.0, "rate": 0.6 },
   "autosaveSeconds": 30.0,
   "_carry": "the one load (propuesta-piedra-y-tala.md, Guille 2026-12-20): everything in the arms counts its weight against capacity (Carga perks add); a resource without a weight goes straight to the stock",
-  "carry": { "capacity": 6, "weight": { "log": 3, "plank": 1, "stone": 1, "veg_tomato": 1, "veg_potato": 1, "veg_bean": 1 } },
+  "carry": { "capacity": 6, "weight": { "log": 3, "plank": 1, "stone": 1, "native_copper": 1, "veg_tomato": 1, "veg_potato": 1, "veg_bean": 1 } },
   "_sale": "the sell box (propuesta-bucle-monedas.md 1; economia-progresion-v3.md 2.1, one coin for everything, the rule 'stone pays, wood builds' removed): E at the box sells what is carried (logs, then sawn planks, then the rest), or else the first of items the stock has: perUse of it (0 = all). Each tier worth more per unit: a stone 3, a log 5, its 3 planks 45, planed 30 each. The upgrades of the sale branches act on everything sold (hands.json perks)",
   "sale": { "element": "sell_box", "prices": { "log": 5, "plank": 15, "planed": 30, "stone": 3, "veg_tomato": 120, "veg_potato": 120, "veg_bean": 120 }, "planksPerUse": 5,
     "items": [ { "resource": "stone", "perUse": 0 }, { "resource": "planed", "perUse": 0 }, { "resource": "plank", "perUse": 0 } ],
@@ -80,7 +80,7 @@
     { "id": "stone_chute", "kind": "goal",    "target": "stone_chute", "opens": "Stone goes down to the house or to the box" },
     { "id": "water_saw",   "kind": "goal",    "target": "water_saw", "opens": "Saws the pile's logs alone" },
     { "id": "house3",      "kind": "goal",    "target": "house3", "opens": "The workshop, and hito 1" },
-    { "id": "hito1",       "kind": "hito",    "target": "hito1", "opens": "the forest, its pines and its stream" },
+    { "id": "hito1",       "kind": "hito",    "target": "hito1", "opens": "the forest and its stream, and the copper of the quarry" },
     { "id": "flume",       "kind": "goal",    "target": "log_flume", "opens": "The forest's logs float to the saw" },
     { "id": "house4",      "kind": "goal",    "target": "house4", "opens": "The pick and the mine" },
     { "id": "house5",      "kind": "goal",    "target": "house5", "opens": "The first floor and the guest room" }

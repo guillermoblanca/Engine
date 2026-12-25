@@ -127,7 +127,7 @@ namespace GB::Incremental::Sfx
 	const std::vector<std::string>& Ids()
 	{
 		static const std::vector<std::string> ids = { "hit_wood", "hit_stone", "crit", "fortune", "tree_creak", "tree_thud", "rock_break", "coins", "buy",
-			"built", "pickup", "tick", "ui", "bell", "squeal", "points", "lamp" };
+			"built", "pickup", "tick", "ui", "bell", "squeal", "points", "lamp", "whistle", "sweep", "pry" };
 		return ids;
 	}
 
@@ -297,6 +297,48 @@ namespace GB::Incremental::Sfx
 				s[i] = std::exp(-t / 0.03f) * std::min(1.0f, t * 1500.0f) * std::sin(phase);
 			}
 			return Finish(std::move(s), 0.6f);
+		}
+		if (id == "whistle")
+		{
+			// two fingers in the mouth: a note that leaps up, then a longer one that falls away; a little breath round it
+			Rng rng{ 0x3C6EF372u };
+			std::vector<float> s = Buffer(1.0f);
+			LowPass breath(5200.0f), under(2200.0f);
+			float phase = 0.0f;
+			for (size_t i = 0; i < s.size(); ++i)
+			{
+				const float t = TimeOf(i), b = t - 0.27f;
+				const float f = t < 0.24f ? 1500.0f + 1300.0f * std::min(t / 0.16f, 1.0f) : 2050.0f + 900.0f * std::exp(-std::pow((b - 0.12f) / 0.13f, 2.0f)) - 500.0f * std::max(b - 0.3f, 0.0f);
+				phase += kTwoPi * (f + 14.0f * std::sin(kTwoPi * 6.0f * t)) / static_cast<float>(kRate);
+				const float env = t < 0.24f ? std::min(1.0f, t / 0.02f) * std::min(1.0f, (0.24f - t) / 0.03f) : b < 0.0f ? 0.0f : std::min(1.0f, b / 0.025f) * std::exp(-std::max(b - 0.3f, 0.0f) / 0.1f);
+				const float n = rng.Next(), high = breath.Step(n), low = under.Step(n);
+				s[i] = env * (0.8f * std::sin(phase) + 0.12f * std::sin(2.0f * phase) + 0.25f * (high - low));
+			}
+			return Finish(std::move(s), 0.6f);
+		}
+		if (id == "sweep")
+		{
+			// a great swing through the air
+			Rng rng{ 0xA54FF53Au };
+			std::vector<float> s = Buffer(0.5f);
+			LowPass deep(420.0f), wide(1700.0f);
+			for (size_t i = 0; i < s.size(); ++i)
+			{
+				const float t = TimeOf(i), env = std::exp(-std::pow((t - 0.19f) / 0.085f, 2.0f)), n = rng.Next();
+				s[i] = env * (2.2f * deep.Step(n) + 1.1f * env * wide.Step(n));
+			}
+			return Finish(std::move(s), 0.75f);
+		}
+		if (id == "pry")
+		{
+			// iron levering in the crack: a grinding, then the stone gives
+			Rng rng{ 0x510E527Fu };
+			std::vector<float> s = Buffer(0.55f);
+			for (int k = 0; k < 9; ++k) Noise(s, rng, 0.018f * static_cast<float>(k), 0.2f + 0.05f * static_cast<float>(k), 0.007f, 1500.0f + 260.0f * static_cast<float>(k), 3.0f);
+			Mode(s, 0.17f, 0.9f, 118.0f, 0.09f, 0.25f);
+			Noise(s, rng, 0.17f, 1.0f, 0.03f, 2600.0f, 0.8f);
+			for (int k = 0; k < 5; ++k) Noise(s, rng, 0.24f + 0.05f * static_cast<float>(k), 0.3f, 0.009f, 2400.0f + 1800.0f * rng.Unit(), 3.0f);
+			return Finish(std::move(s), 0.85f);
 		}
 		if (id == "tick")
 		{

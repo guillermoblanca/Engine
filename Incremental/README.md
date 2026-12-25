@@ -44,15 +44,17 @@ cmake --build build --config Release --target Incremental
 | Espacio | Saltar |
 | Ratón | Mirar |
 | Clic izquierdo | Golpear lo que miras con la herramienta activa: talar, picar, serrar el tronco caído (con la sierra de mano en la mano). Mantenido golpea al ritmo fijo; un clic durante el golpe no se pierde |
+| Clic derecho | El gesto de la herramienta («Gestos, habilidades y niveles»): tajo cargado con el hacha, palanca en la grieta con el pico, tirar de la sierra por turnos con el clic izquierdo |
+| Z, X, C | Las habilidades: barrido, silbato y ojo de cantero, desde las casas F1, F2 y F3 |
 | 1-9, rueda del ratón | Elegir la herramienta activa. Las herramientas que tienes (mano, hacha, sierra de mano, sierra grande a dos manos, en el orden de `tools` de hands.json) ocupan las ranuras 1, 2, 3... de la barra de abajo; cualquiera golpea cualquier material, cada una con su multiplicador (`mult` en hands.json: el hacha x4 en madera y x1,5 en piedra). La que acabas de fabricar pasa a ser la activa, y el aviso del pino dice cuántos golpes daría la mejor que tienes |
 | E | Usar lo que miras: cargar el tronco caído, vender en la caja (lo que llevas, o lo primero de la lista de la caja: tablones cepillados, tablones, troncos, piedras), entregar en el solar, hacer la herramienta, echar los troncos al tobogán, dejarlos en la pila, dormir en la cama (desde el principio, en el jergón: fundido de 2 s, el resumen del día y el cobro de la noche; ya no recarga a los autómatas; el mundo no se para), comprar el mueble de un hueco de la casa, cocinar un plato en el fogón, tomar, sembrar o cosechar un bancal del huerto, subir de nivel la rueda grande de la sierra de agua ya hecha |
 | F | Mirar alrededor con el visor: una onda recorre el suelo y nueve segundos de etiquetas holográficas dicen qué hay cerca. Pulsada otra vez antes de dos segundos, las etiquetas se quedan fijas y van contigo hasta que la pulses de nuevo. Solo se etiqueta lo que da un recurso o es una obra, nunca los adornos |
 | Q | Comer una hortaliza del huerto (de la carga primero, después de la despensa): la del bono con menos tiempo por delante. Una más débil que el bono activo no se come |
-| R | Mirando un bancal: cambiar la hortaliza que siembra E (tomate, patata, haba) |
+| R | Mirando un bancal: cambiar la hortaliza que siembra E (tomate, patata, haba). Mirando un banco: rehacer una herramienta del material siguiente |
 | Tab | Mejoras: pestaña Árbol (13 ramas en tres bloques, Tú, Comercio y Autómatas; cada tarjeta dice su efecto en números, su nivel, su precio o lo que le falta; clic para comprar un nivel) y pestaña Automatización (los cuatro oficios de autómatas desde la casa F1: cuántos de su tope, qué ganas en números, el precio del siguiente ×1,9; la batería y el cargador; la rueda grande de la sierra de agua) y pestaña Casa (las habitaciones con sus muebles, lo que da cada uno en números y su precio; clic para comprar) |
 | Esc | Pausa (o cerrar las mejoras). La lista de teclas sale solo aquí, al pie de la pantalla; jugando, solo al conducir la vagoneta |
 
-Son las teclas de serie: las doce de acción se cambian en Opciones, Controles, y los avisos del juego (`[E] vender`) dicen la que hay puesta.
+Son las teclas de serie: las quince de acción se cambian en Opciones, Controles, y los avisos del juego (`[E] vender`) dicen la que hay puesta.
 
 ### Menú de inicio y opciones (`Incremental/src/MenuView.*`, `Options.*`, `Controls.*`)
 
@@ -112,6 +114,34 @@ Todo se paga en monedas, con una curva de compras clave (economy.json `keyCurve`
    una de cada hortaliza que lleves (2 distintas como mínimo): +50 % de cada una durante 300 s; la mesa (4.000) suma 10 puntos a toda la comida,
    las tinajas (7.000) pagan 180 por hortaliza y la cocina completa alarga el plato a 600 s. El riego automático queda en los datos (`automation`:
    el oficio `gardener` y la hidroponía de la F5), sin jugar todavía. Las hortalizas no crecen con el juego cerrado.
+
+### Gestos, habilidades y niveles de herramienta (hands.json `tools`, `skills`; reglas en `Incremental/src/Skills.cpp`)
+
+Todo son datos; ningún precio anterior cambia. La etiqueta de lo que miras dice qué hace el clic derecho.
+
+- **Gestos** (`gesture` de cada herramienta): el hacha **carga** el tajo mientras se mantiene (1 s, menos con un golpe más rápido) y al soltar pega
+  hasta x4; lo que sobra da troncos de más, como siempre. El pico abre una **grieta** con cuatro golpes seguidos a la misma roca o veta, y la palanca
+  pega x3. Las sierras van a **vaivén**: empujar con el izquierdo y tirar con el derecho, por turnos, hasta x2; repetir botón o parar vuelve a empezar.
+- **Habilidades** (`skills`; cajas a la izquierda de las herramientas, con su tecla y su espera): **barrido** (45 s: x3 a todo lo que haya delante a 5,5 m;
+  si no da a nada, no se gasta), **silbato** (90 s: los autómatas andan, talan y trabajan x1,5 durante 20 s; la batería dura lo de siempre) y **ojo de
+  cantero** (60 s: durante 15 s las rocas y vetas enseñan un punto débil, crítico seguro, que cambia de sitio con cada golpe).
+- **Niveles** (`tiers`): con R en su banco (`tierAt`, o donde se hace), por monedas y material, de los brazos primero y del montón después. Cada uno
+  multiplica el daño y el gesto y es otro modelo en la mano. Las de serie son de hierro viejo.
+
+| | Piedra (F1) | Cobre (hito 1; el pico, F4) | Hierro (F4) | Acero (F5) |
+|---|---|---|---|---|
+| Daño | x1,25 | x1,6 | x2,2 (sierra grande x1,6) | x3 (sierra grande x2,4) |
+| Hacha | 600 + 20 piedra | 40.000 + 20 cobre | 400.000 + 60 hierro | 1,5 M + 60 hierro + 40 hematites |
+| Sierra de mano | | 60.000 + 25 cobre | 350.000 + 50 hierro | 1,2 M + 50 hierro + 30 hematites |
+| Pico | | 150.000 + 40 cobre | 500.000 + 80 hierro | 1,5 M + 80 hierro + 40 hematites |
+| Sierra grande | | | 600.000 + 80 hierro | 2 M + 80 hierro + 60 hematites |
+
+- **La veta de cobre** de la cantera (nodo `copper_vein`, `after`: `hito1`) da `native_copper`, que nadie compra: solo sirve para herramientas. El hierro y
+  la hematites salen de la mina; lo que se deja en una pila se guarda.
+- **Ritmo**: `GBRenderTests incremental_skills pace 240 2` juega con un jugador simulado, con y sin todo esto (minutos): casa F1 29 y 29, F2 62 y 52, F3 92 y
+  79, hito 1 133 y 125, F4 170 y 156, F5 234 y 222. Sirve para comparar, no como duración real: no usa el golpe a tiempo, el huerto ni la noche.
+- Modelos: `tools/realistic/tools.py`. Capturas: `--state=skills`, `skills_charge`, `skills_weak`, `copper` y `tiers`; `--tool=axe:steel` pone esa herramienta
+  en la mano (sin nivel, la de serie). Test `incremental_skills`.
 
 ### La mina por dentro (`mine.json`)
 La boca de la mina se abre con su zona; `E` entra y sale. Dentro hay una galería (cobre y hierro) y, tras apuntalarla, una gran cámara (malaquita, hematites, plata y cuarzo) con pasarela.
@@ -476,6 +506,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/src/IslandGrass.*` | La hierba 3D (22-12): un `GrassField` del motor para toda la isla sobre el prado (capas Dry y Grass), sin briznas en caminos, arena, roca, cantiles, mar, cauce del arroyo ni en la huella de los elementos (un árbol, solo junto al tronco; el parche de tierra y el empedrado, un círculo); teñida por `MeadowGreen` como el suelo; se aparta junto al jugador (`Scene::GrassPush`). CPU |
 | `Incremental/src/Game.*` | Las reglas del bucle: golpear, caer, cargar, cortar, entregar en los solares, plantar, hacer herramientas, perks, los autómatas por oficio con su batería y el cargador, dormir. CPU y sin azar propio (quien llama pasa las tiradas) |
 | `Incremental/src/Garden.cpp` | Las reglas del huerto y de la comida (métodos de `Game`): bancales, siembra, crecimiento, cosecha a la carga, el precio con las tinajas, comer y cocinar, los bonos por stat. CPU |
+| `Incremental/src/Skills.cpp` | Los niveles de las herramientas, el gesto de cada una y las habilidades (métodos de `Game`). CPU; test `incremental_skills` |
 | `Incremental/src/Mine.cpp` | Las reglas de la mina (métodos de `Game`): vetas, montones, tren, volcadero, mineros, compras. CPU |
 | `Incremental/src/MineData.*`, `MineShape.*`, `MineFloor.cpp`, `MineLight.cpp`, `MineParts.h` | Los datos de `mine.json` y la forma de la mina: hueco, suelo, vía, obstáculos y mallas. CPU, sin GL; test `incremental_mine` |
 | `Incremental/src/MineView.*` | La escena de la mina: luces de faroles, rayo del lucernario, vagonetas, montones y mineros |
@@ -492,6 +523,7 @@ Los modelos y la colocación se generan: `python -I Incremental/tools/phase1_mod
 | `Incremental/tools/element_sheet.py` | Capturas de validación de cada elemento y hoja de contacto |
 | `tests/incremental_data_test.cpp` | Comprueba el contenido, las fórmulas, la isla v2 (perfil, pendientes, vistas, primer viaje) y los presupuestos de los visuales. Etiqueta `rapido` |
 | `tests/incremental_loop_test.cpp` | Las reglas deterministas sobre partidas nuevas: golpes por material y herramienta, el árbol, la suerte, el rebrote, toboganes, recetas, la casa y sus fases, los oficios de autómatas (precios, topes, puertas, batería y cola del cargador, el porteador primero con tus troncos, el leñador solo, los canteros en la casa), sus caminos (ningún tramo más empinado que el camino más empinado: no cruzan cantiles), la rueda de la sierra de agua y dormir. Ya no juega la partida con un bot frente al modelo (el director, 22-12). Etiqueta `rapido` |
+| `tests/incremental_skills_test.cpp` | Niveles, gestos, habilidades y la veta de cobre: qué los abre, qué cuestan, qué hacen, y guardar y cargar. `pace [minutos] [semillas]`: el ritmo de las compras. Etiqueta `rapido` |
 | `tests/incremental_mine_test.cpp` | La mina: se anda de la boca a la cámara y a la pasarela, la vía no corta la roca, vetas y faroles en su sitio, picar, conducir, volcar y vender, los mineros y el tren solos, guardar y cargar, y las mallas. Etiqueta `rapido` |
 | `tests/incremental_save_test.cpp` | La partida guardada: juega un trozo por reglas (obras, árbol, herramientas, pinos, autómatas de los cuatro oficios trabajando y cargando, un poste, piezas en los toboganes, una noche), guarda, carga en un juego nuevo y compara campo a campo; los dos siguen 2 min y tienen que seguir iguales. Además: bloque desconocido y bloque que falta, valor de otro tipo, ids huérfanos, fichero corrupto (`.bad`), escritura atómica, progreso sin jugar y ajustes. Etiqueta `rapido` |
 

@@ -1,0 +1,446 @@
+// The tools' tiers, the right button's gestures and the player's skills (hands.json; Skills.cpp): what opens them, what they cost and do, and
+// that a saved game keeps them and an older one loads without. `GBRenderTests incremental_skills pace [minutes] [seeds]`: a simulated player goes
+// through the game with and without them, and says when each key purchase came.
+#include "Game.h"
+#include "Save.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <string>
+
+using namespace GB::Incremental;
+
+namespace
+{
+	int failures = 0;
+	void Check(bool ok, const std::string& what)
+	{
+		if (!ok) { std::fprintf(stderr, "FAILED: %s\n", what.c_str()); ++failures; }
+	}
+	void BuildTo(Game& g, const std::string& last)
+	{
+		for (SiteInstance& s : g.Sites) { s.Built = true; if (s.Target->Id == last) return; }
+	}
+	int SiteOf(const Game& g, const std::string& element)
+	{
+		for (size_t i = 0; i < g.Sites.size(); ++i) if (g.Sites[i].Def->Id == element) return static_cast<int>(i);
+		return -1;
+	}
+	int Standing(const Game& g, const std::string& element, int skip = -1)
+	{
+		for (size_t i = 0; i < g.Nodes.size(); ++i)
+			if (static_cast<int>(i) != skip && g.Nodes[i].Element == element && g.Nodes[i].State == NodeState::Standing && g.ZoneOpen(g.Nodes[i].Zone)) return static_cast<int>(i);
+		return -1;
+	}
+	void OpenHito(Game& g, const std::string& id)
+	{
+		const int h = g.HitoIndex(id);
+		Check(h >= 0, "there is a " + id);
+		if (h >= 0) { g.Hitos[static_cast<size_t>(h)].Paid = g.Hitos[static_cast<size_t>(h)].Open = true; g.HitosOpened = h + 1; }
+	}
+
+	// ---- the simulated player: it walks (a quarter more than the straight line), strikes at the swing's rhythm, sells, and buys what comes next;
+	// upgrades when they are cheap beside it. No beats caught, no garden, no nights: slower than a person who does those, the same both ways.
+	struct Player
+	{
+		Game G;
+		glm::vec2 At{ 0.0f };
+		double T = 0.0;
+		bool Extras = false;
+		std::mt19937 Rng;
+		std::uniform_real_distribution<float> U{ 0.0f, 1.0f };
+		std::vector<std::pair<std::string, double>> Keys;
+		double Limit = 7200.0;
+
+		void Wait(float seconds)
+		{
+			T += seconds;
+			while (seconds > 1e-4f) { const float dt = std::min(seconds, 0.1f); G.Tick(dt); seconds -= dt; }
+		}
+		void Walk(glm::vec2 to)
+		{
+			const HandStats s = G.Stats();
+			Wait(std::max(0.0f, 1.25f * glm::length(to - At) - 1.6f) / (G.Carrying() ? s.Carry : s.Run));
+			At = to;
+		}
+		void Key(const std::string& id) { Keys.emplace_back(id, T); }
+		void Hold(const std::string& tool) { if (G.Owns(tool)) G.ToolId = tool; }
+		LuckRolls Luck() { return { U(Rng), U(Rng) }; }
+
+		glm::vec2 BoxAt() const
+		{
+			for (const Placement& p : G.Data->Layout) if (p.Element == "sell_box") return { p.X, p.Z };
+			return { 0.0f, 0.0f };
+		}
+
+		// strikes a node until it is down (or, a rock, until the arms are full)
+		void Work(int node)
+		{
+			const NodeInstance& n = G.Nodes[static_cast<size_t>(node)];
+			Hold(G.BestTool(n.Rule->Material));
+			for (int guard = 0; guard < 400 && G.CanStrike(node); ++guard)
+			{
+				if (Extras && G.Bots.size() > 0 && G.SkillOpen("whistle") && G.SkillWait("whistle") <= 0.0f) G.UseSkill("whistle");
+				if (Extras && !n.Rule->Plant && G.SkillOpen("eye") && G.SkillWait("eye") <= 0.0f) G.UseSkill("eye");
+				if (Extras && G.SkillOpen("sweep") && G.SkillWait("sweep") <= 0.0f && !n.Rule->Respawn)
+				{
+					int near = 0;
+					for (const NodeInstance& o : G.Nodes) near += o.State == NodeState::Standing && glm::length(o.At - At) < 4.5f;
+					if (near >= 2) { G.Sweep(false, At, glm::normalize(n.At - At + glm::vec2(1e-3f))); Wait(0.6f); continue; }
+				}
+				const HandStats s = G.Stats();
+				LuckRolls luck = Luck();
+				luck.Weak = Extras && !n.Rule->Plant && G.SkillLeft("eye") > 0.0f && U(Rng) < 0.7f;   // (it misses the mark now and then)
+				const ToolGesture* k = Extras ? G.Gesture() : nullptr;
+				if (k && k->What == ToolGesture::Kind::Pry && G.CanPry(false, node)) { G.Pry(false, node, U(Rng), luck); Wait(s.Interval + 0.1f); continue; }
+				if (k && k->What == ToolGesture::Kind::Charge && n.Health > 2.0f * s.On(n.Rule->Material))
+				{
+					const float share = std::clamp((n.Health / s.On(n.Rule->Material) - 1.0f) / (G.GesturePower() - 1.0f), 0.25f, 1.0f);
+					Wait(share * G.ChargeSeconds());
+					G.Strike(node, U(Rng), G.ChargeMult(share), U(Rng), luck);
+				}
+				else G.Strike(node, U(Rng), 1.0f, U(Rng), luck);
+				Wait(s.Interval);
+			}
+		}
+
+		void SawLogs(int node)
+		{
+			bool pull = false;
+			for (int guard = 0; guard < 300 && G.CanSaw(node); ++guard)
+			{
+				const float mult = Extras ? G.Sway(pull) : 1.0f;
+				pull = !pull;
+				G.Saw(node, U(Rng), mult);
+				Wait(G.Stats().Interval);
+			}
+		}
+
+		int Nearest(const char* material, const char* element = nullptr) const
+		{
+			int best = -1;
+			float most = 1e9f;
+			for (size_t i = 0; i < G.Nodes.size(); ++i)
+			{
+				const NodeInstance& n = G.Nodes[i];
+				if (!G.CanStrike(static_cast<int>(i)) || (element ? n.Element != element : n.Rule->Material != material)) continue;
+				if (const float d = glm::length(n.At - At); d < most) { most = d; best = static_cast<int>(i); }
+			}
+			return best;
+		}
+
+		// everything in the arms and the stock turned to coins: cut at the bench, planed, down the chute or to the box
+		void SellAll()
+		{
+			const auto use = [&](const char* element, const char* output)
+			{
+				const int s = SiteOf(G, element);
+				if (s < 0 || !G.Sites[static_cast<size_t>(s)].Built || G.Queueable(output) <= 0) return;
+				Walk(G.Sites[static_cast<size_t>(s)].At);
+				G.Queue(output, -1);
+				Wait(0.3f);
+			};
+			if (G.CarriedLogs > 0 || G.Count("log") > 0) { use(G.Built("better_saw_bench") ? "better_saw_bench" : "workbench", "plank"); }
+			use("planer", "planed");
+			if (const int c = SiteOf(G, "plank_chute"); c >= 0 && G.Sites[static_cast<size_t>(c)].Built && G.ChuteTakes(c) > 0) { Walk(G.Sites[static_cast<size_t>(c)].At); G.Chute(c); Wait(0.3f); }
+			if (G.Carried.count("stone") || !G.Built("plank_chute"))
+				if (G.CanSell()) { Walk(BoxAt()); for (int k = 0; k < 60 && G.CanSell(); ++k) { G.Sell(U(Rng), U(Rng)); Wait(0.25f); } }
+		}
+
+		double NextCost() const
+		{
+			const SiteInstance* s = G.CurrentSite();
+			if (!s) return 1e9;
+			const Meta m = G.CurrentMeta();
+			if (m.What == Meta::Kind::Hito) return 110000.0;
+			return s->Target->Amount;
+		}
+
+		void Spend()
+		{
+			for (int guard = 0; guard < 60; ++guard)
+			{
+				bool did = false;
+				const double next = NextCost();
+				for (const char* tool : { "axe", "hand_saw" })
+					if (const Tool* t = G.Data->Hand.FindTool(tool); !G.Owns(tool))
+						if (const int s = SiteOf(G, t->CraftAt); s >= 0 && G.CanCraft(tool, s)) { Walk(G.Sites[static_cast<size_t>(s)].At); G.Craft(tool, s); Key(tool); did = true; }
+				if (const Meta m = G.CurrentMeta(); m.What == Meta::Kind::Hito)
+				{
+					if (G.CanPayHito(m.Index) && G.Count("coin") >= 110000) { G.PayHito(m.Index); if (G.Hitos[static_cast<size_t>(m.Index)].Paid) { Key(G.Hitos[static_cast<size_t>(m.Index)].Def->Id); did = true; } }
+				}
+				else if (const int s = G.CurrentSiteIndex(); s >= 0)
+				{
+					SiteInstance& st = G.Sites[static_cast<size_t>(s)];
+					if (G.CanDeliver(s) && (G.MaterialsIn(s) ? G.Count("coin") >= st.Target->Amount : G.Available("stone") > 0))
+					{
+						Walk(st.At);
+						G.Deliver(s);
+						if (st.Built) Key(st.Target->Id);
+						did = st.Built;
+					}
+				}
+				for (const Economy::BotKind& k : G.Data->Econ.BotKinds)
+					if (k.Id != "lamplighter" && G.CanBuyBot(k.Id) && G.BotCost(k.Id) < 0.35 * next) did |= G.BuyBot(k.Id);
+				const Perk* cheap = nullptr;
+				for (const Perk& p : G.Data->Hand.Perks)
+					if (const PerkOffer o = G.Offer(p.Id); o.Affordable && o.Cost < 0.12 * next && (!cheap || o.Cost < G.Offer(cheap->Id).Cost)) cheap = &p;
+				if (cheap) did |= G.Buy(cheap->Id);
+				if (Extras)
+					for (const Tool& t : G.Data->Hand.Tools)
+						if (const ToolTier* k = G.NextTier(t.Id); k && G.GateOpen(k->After) && k->Cost.at("coin") < 0.3 * next && G.Count("coin") >= k->Cost.at("coin"))
+						{
+							const int s = SiteOf(G, t.TierAt);
+							for (const auto& [res, n] : k->Cost)
+								while (res != "coin" && G.Available(res) < n && T < Limit)
+								{
+									const int node = res == "stone" ? Nearest("stone") : res == "native_copper" ? Nearest("", "copper_vein") : -1;
+									if (node < 0) break;
+									Walk(G.Nodes[static_cast<size_t>(node)].At);
+									Work(node);
+									Walk(G.Sites[static_cast<size_t>(s)].At);
+									G.Drop();
+								}
+							Walk(G.Sites[static_cast<size_t>(s)].At);
+							const std::string id = t.Id + ":" + k->Id;
+							if (G.Remake(t.Id, s)) { Key(id); did = true; }
+						}
+				if (!did) return;
+			}
+		}
+
+		void Run()
+		{
+			At = BoxAt();
+			while (T < Limit)
+			{
+				Spend();
+				const int site = G.CurrentSiteIndex();
+				const bool stones = !G.Owns("axe") || (site >= 0 && G.MaterialNeeded(site, "stone") > G.Available("stone") && G.Count("coin") > 0.4 * NextCost());
+				if (stones)
+				{
+					const int rock = Nearest("stone");
+					if (rock < 0) { Wait(2.0f); continue; }
+					Walk(G.Nodes[static_cast<size_t>(rock)].At);
+					Work(rock);
+					if (!G.Owns("axe") || site < 0) SellAll();
+					else if (G.CanDeliver(site)) { Walk(G.Sites[static_cast<size_t>(site)].At); G.Deliver(site); }
+					continue;
+				}
+				const int pine = Nearest("wood");
+				if (pine < 0) { SellAll(); Wait(2.0f); continue; }
+				Walk(G.Nodes[static_cast<size_t>(pine)].At);
+				Work(pine);
+				Wait(1.4f);
+				for (size_t i = 0; i < G.Nodes.size(); ++i)
+				{
+					if (G.Nodes[i].State != NodeState::Fallen || glm::length(G.Nodes[i].At - At) > 7.0f) continue;
+					Hold("hand_saw");
+					if (G.SawTool()) SawLogs(static_cast<int>(i));
+					else if (G.CanPickUp(static_cast<int>(i))) { G.PickUp(static_cast<int>(i)); Wait(0.3f); }
+				}
+				if (G.LoadNow() + 3 > G.Stats().Load || (!G.Owns("hand_saw") && G.Carrying())) SellAll();
+			}
+		}
+	};
+
+	int Pace(const Content& content, double minutes, int seeds)
+	{
+		std::map<std::string, std::vector<double>> times[2];
+		std::vector<std::string> order;
+		for (int with = 0; with < 2; ++with)
+			for (int seed = 1; seed <= seeds; ++seed)
+			{
+				Player p;
+				p.G.Start(content, content.Layout);
+				p.Extras = with == 1;
+				p.Rng.seed(static_cast<unsigned>(seed));
+				p.Limit = 60.0 * minutes;
+				p.Run();
+				for (const auto& [id, t] : p.Keys)
+				{
+					if (std::find(order.begin(), order.end(), id) == order.end()) order.push_back(id);
+					times[with][id].push_back(t / 60.0);
+				}
+			}
+		std::printf("%-20s %10s %10s\n", "minutes (mean)", "without", "with");
+		for (const std::string& id : order)
+		{
+			std::printf("%-20s", id.c_str());
+			for (const auto& all : times)
+			{
+				const auto it = all.find(id);
+				double sum = 0.0;
+				if (it != all.end()) for (const double t : it->second) sum += t;
+				if (it == all.end() || static_cast<int>(it->second.size()) < seeds) std::printf(" %10s", "-"); else std::printf(" %10.1f", sum / seeds);
+			}
+			std::printf("\n");
+		}
+		return 0;
+	}
+}
+
+int GBTest_incremental_skills(int argc, char** argv)
+{
+	Content content;
+	const std::string error = content.Load(DefaultContentDir());
+	Check(error.empty(), error);
+	if (failures) return 1;
+	if (argc > 1 && std::string(argv[1]) == "pace") return Pace(content, argc > 2 ? std::atof(argv[2]) : 60.0, argc > 3 ? std::atoi(argv[3]) : 3);
+
+	// ---- the tiers
+	{
+		Game g;
+		g.Start(content, content.Layout);
+		BuildTo(g, "workbench");
+		const int bench = SiteOf(g, "workbench"), saws = SiteOf(g, "better_saw_bench");
+		g.Stock["coin"] = 700;
+		g.Stock["stone"] = 14;
+		g.Carried["stone"] = 6;
+		Check(g.RemakeAt(bench).empty() && !g.CanRemake("axe", bench), "nothing is remade before the axe is made");
+		g.Owned.insert("axe");
+		Check(g.RemakeAt(bench).empty() && g.RemakeAt(bench, true) == "axe", "the stone axe waits for the house's first phase, and the bench says so");
+		const float before = g.DamageOf(*content.Hand.FindTool("axe"));
+		BuildTo(g, "house1");
+		Check(g.RemakeAt(bench) == "axe" && g.RemakeAt(saws).empty(), "then the workbench offers it, and only that bench");
+		Check(!g.Remake("axe", saws) && g.Remake("axe", bench), "remade at its own bench");
+		Check(g.Count("coin") == 100 && g.Count("stone") == 0 && !g.Carried.count("stone"), "paid: 600 coins and 20 stones, the arms' first");
+		Check(g.TierOf("axe") == 1 && std::fabs(g.DamageOf(*content.Hand.FindTool("axe")) - 1.25f * before) < 1e-4f && g.ElementOf(*content.Hand.FindTool("axe")) == "tool_axe_stone", "a quarter more damage, another axe in the hand");
+		Check(!g.Remake("axe", bench), "the copper one waits for hito 1");
+		OpenHito(g, "hito1");
+		g.Stock["coin"] = 40000;
+		Check(!g.Remake("axe", bench), "and for its copper");
+		g.Stock["native_copper"] = 20;
+		Check(g.Remake("axe", bench) && g.TierNow("axe")->Id == "copper" && g.Count("coin") == 0 && g.Count("native_copper") == 0, "the copper axe");
+	}
+	// the seam of the quarry: from hito 1, and it is whole again
+	{
+		Game g;
+		g.Start(content, content.Layout);
+		BuildTo(g, "house1");
+		int vein = -1;
+		for (size_t i = 0; i < g.Nodes.size(); ++i) if (g.Nodes[i].Element == "copper_vein") vein = static_cast<int>(i);
+		Check(vein >= 0 && !g.CanStrike(vein), "the quarry has a seam of copper, shut before hito 1");
+		OpenHito(g, "hito1");
+		Check(vein >= 0 && g.CanStrike(vein), "open with it");
+		if (vein >= 0)
+		{
+			for (int i = 0; i < 60; ++i) g.Strike(vein, 1.0f);
+			Check(g.Carried["native_copper"] > 1 && g.CanStrike(vein) == !g.Full(vein), "it gives copper more than once");
+			Check(content.Econ.SalePrices.count("native_copper") == 0 && !g.CanSell(), "that nobody buys: it changes no income");
+			g.Drop();
+			Check(g.Count("native_copper") > 1, "laid on the pile it is kept");
+		}
+	}
+	// ---- the gestures
+	{
+		Game g;
+		g.Start(content, content.Layout);
+		BuildTo(g, "house2");
+		Check(!g.Gesture(), "the bare hand has none");
+		g.Owned = { "hands", "axe", "pick", "hand_saw" };
+		g.ToolId = "axe";
+		Check(g.Gesture() && g.ChargeMult(0.0f) == 1.0f && std::fabs(g.ChargeMult(1.0f) - 4.0f) < 1e-4f && g.ChargeMult(0.5f) < g.ChargeMult(1.0f), "the axe's blow: up to x4");
+		const float plain = g.ChargeSeconds();
+		g.PerkLevel["spd_swing"] = 10;
+		Check(g.ChargeSeconds() < plain, "gathered sooner with a faster swing");
+		g.PerkLevel.clear();
+		g.Tiers["axe"] = 4;
+		Check(g.GesturePower() > 4.0f, "stronger with a better axe");
+
+		g.ToolId = "pick";
+		const int rock = Standing(g, "stone_rock"), other = Standing(g, "stone_rock", rock);
+		const int count = g.Gesture()->Count;
+		Check(rock >= 0 && other >= 0 && !g.CanPry(false, rock) && !g.Pry(false, rock, 1.0f).Struck, "no crack yet");
+		g.Nodes[static_cast<size_t>(rock)].Health = g.Nodes[static_cast<size_t>(other)].Health = 1000.0f;
+		for (int i = 0; i < count - 1; ++i) g.Strike(rock, 1.0f);
+		Check(!g.CanPry(false, rock), "nor one strike before");
+		g.Strike(rock, 1.0f);
+		Check(g.CanPry(false, rock) && !g.CanPry(false, other) && !g.CanPry(true, rock), "open after its strikes, on that rock alone");
+		const float hit = g.Stats().On("stone"), pried = g.Pry(false, rock, 1.0f).Damage;
+		Check(std::fabs(pried - 3.0f * hit) < 1e-3f && !g.CanPry(false, rock), "pried it takes x3, and the crack is shut");
+		for (int i = 0; i < count - 1; ++i) g.Strike(rock, 1.0f);
+		g.Strike(other, 1.0f);
+		g.Strike(rock, 1.0f);
+		Check(!g.CanPry(false, rock), "another rock between starts it over");
+
+		g.ToolId = "hand_saw";
+		float m = g.Sway(false);
+		Check(m == 1.0f, "the first stroke is a plain one");
+		for (int i = 0; i < 6; ++i) { const float now = g.Sway(i % 2 == 0); Check(now >= m, "each stroke in turn is worth more"); m = now; }
+		Check(std::fabs(m - 2.0f) < 1e-4f, "up to x2");
+		Check(g.Sway(true) > 1.0f && g.Sway(true) == 1.0f, "twice the same way starts over");
+		g.Sway(false);
+		g.Tick(3.0f);
+		Check(g.Sway(true) == 1.0f, "and so does stopping");
+	}
+	// ---- the skills
+	{
+		Game g;
+		g.Start(content, content.Layout);
+		Check(!g.SkillOpen("sweep") && !g.UseSkill("whistle"), "none at the start");
+		BuildTo(g, "house1");
+		Check(g.SkillOpen("sweep") && !g.SkillOpen("whistle") && !g.SkillOpen("eye"), "the sweeping blow with the first phase");
+		BuildTo(g, "house2");
+		Check(g.SkillOpen("whistle") && !g.SkillOpen("eye"), "the whistle with the second");
+		BuildTo(g, "house3");
+		Check(g.SkillOpen("eye"), "the eye with the third");
+		g.Owned.insert("axe");
+		g.ToolId = "axe";
+		// the place with most pines about it
+		const float reach = content.Hand.FindSkill("sweep")->Radius;
+		glm::vec2 at(0.0f), toward(0.0f, 1.0f);
+		size_t most = 0;
+		for (const NodeInstance& n : g.Nodes)
+			for (int a = 0; a < 8; ++a)
+			{
+				const glm::vec2 d(std::sin(0.785f * static_cast<float>(a)), std::cos(0.785f * static_cast<float>(a)));
+				Game t = g;
+				if (const size_t k = t.Sweep(false, n.At - 1.5f * d, d).size(); k > most) { most = k; at = n.At - 1.5f * d; toward = d; }
+			}
+		Check(g.Sweep(false, { 900.0f, 900.0f }, toward).empty() && g.SkillWait("sweep") == 0.0f, "at nothing it is not spent");
+		const auto hits = g.Sweep(false, at, toward);
+		Check(hits.size() == most && most >= 2, "it strikes several at once");
+		for (const auto& [i, r] : hits) Check(glm::length(g.Nodes[static_cast<size_t>(i)].At - at) <= reach && r.Damage > 2.9f * g.Stats().On(g.Nodes[static_cast<size_t>(i)].Rule->Material), "each within reach, x3");
+		Check(g.Sweep(false, at, toward).empty() && g.SkillWait("sweep") > 40.0f, "then it waits");
+		const int rock = Standing(g, "stone_rock");
+		g.Nodes[static_cast<size_t>(rock)].Health = 1000.0f;
+		LuckRolls weak;
+		weak.Weak = true;
+		Check(g.Strike(rock, 1.0f, 1.0f, 1.0f, weak).Crit && !g.Strike(rock, 1.0f).Crit, "the weak spot: a sure critical");
+		Check(g.UseSkill("whistle") && !g.UseSkill("whistle") && g.SkillLeft("whistle") > 19.0f, "the whistle, once");
+
+		// ---- saved and read back
+		g.Tiers["axe"] = 2;
+		SaveFile file;
+		const std::string text = SaveToText(g, file);
+		Game back;
+		back.Start(content, content.Layout);
+		Check(LoadFromText(back, text).What == LoadResult::Status::Loaded, "the save is read");
+		Check(back.TierOf("axe") == 2 && std::fabs(back.SkillWait("sweep") - g.SkillWait("sweep")) < 0.01f && back.SkillLeft("whistle") > 19.0f, "with the tiers and the waits");
+		g.Tick(21.0f);
+		Check(g.SkillLeft("whistle") == 0.0f && g.SkillWait("whistle") > 0.0f, "it ends before one can whistle again");
+		for (int i = 0; i < 100; ++i) g.Tick(1.0f);
+		Check(g.SkillWait("whistle") == 0.0f && g.SkillWait("sweep") == 0.0f && g.SkillClock.empty(), "and all are ready again");
+	}
+	// the whistle hurries the automatons: the same minutes, more work
+	{
+		int felled[2] = {};
+		for (int k = 0; k < 2; ++k)
+		{
+			Game g;
+			g.Start(content, content.Layout);
+			BuildTo(g, "house2");
+			g.Stock["coin"] = 100000;
+			Check(g.BuyBot("feller") && g.BuyBot("porter"), "a feller and a porter");
+			for (int i = 0; i < 3000; ++i) { if (k == 1) g.UseSkill("whistle"); g.Tick(0.1f); }
+			felled[k] = g.Felled + g.Count("log");
+		}
+		std::printf("whistle: %d pines and logs without it, %d with it\n", felled[0], felled[1]);
+		Check(felled[1] > felled[0], "more is felled and carried with the whistle");
+	}
+	if (failures == 0) std::printf("incremental_skills: ok\n");
+	return failures == 0 ? 0 : 1;
+}

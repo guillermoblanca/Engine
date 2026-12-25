@@ -198,6 +198,7 @@ namespace GB::Incremental
 	struct LuckRolls
 	{
 		float Fortune = 1.0f, Golden = 1.0f;
+		bool Weak = false;   // on the weak spot the stonecutter's eye shows: a sure critical
 	};
 
 	// The last use of the sell box: what went, the coins, and how many units sold lucky (x2) or jackpot (x10).
@@ -299,6 +300,34 @@ namespace GB::Incremental
 		int StrikesToFell(const std::string& element, const HandStats& s) const;
 		// The owned tool that strikes `material` hardest ("hands" at least): the hint over the node looked at.
 		std::string BestTool(const std::string& material) const;
+
+		// ---- the tools' tiers, their gestures and the player's skills (Skills.cpp; hands.json tools tiers, gesture, and skills)
+		int TierOf(const std::string& tool) const;                    // 0: as first made
+		const ToolTier* TierNow(const std::string& tool) const;       // nullptr: as first made
+		const ToolTier* NextTier(const std::string& tool) const;      // nullptr: none left, or not owned
+		std::string ElementOf(const Tool& tool) const;                // what is held in the hand
+		float DamageOf(const Tool& tool) const { const ToolTier* t = TierNow(tool.Id); return tool.Damage * (t ? t->Damage : 1.0f); }
+		// The tool that bench would remake: the one in the hand if it can be there, else the first whose next tier is open ("" none). `closed`:
+		// also one that still waits for its goal.
+		std::string RemakeAt(int site, bool closed = false) const;
+		bool CanRemake(const std::string& tool, int site) const;
+		bool Remake(const std::string& tool, int site);               // paid from the arms first, then the stock
+
+		const ToolGesture* Gesture() const;                           // the active tool's (nullptr none)
+		float GesturePower() const;
+		float ChargeSeconds() const;                                  // to a full charge: less with the swing's speed
+		float ChargeMult(float charge) const;                         // charge 0..1
+		int CracksOn(bool vein, int index) const;                     // strikes toward its crack
+		bool CanPry(bool vein, int index) const;
+		StrikeResult Pry(bool vein, int index, float critRoll, const LuckRolls& luck = {});
+		float Sway(bool pull);                                        // a stroke of the saw with that button: its multiplier
+
+		bool SkillOpen(const std::string& id) const;
+		float SkillWait(const std::string& id) const;                 // seconds until it can be used again
+		float SkillLeft(const std::string& id) const;                 // seconds it goes on working
+		bool UseSkill(const std::string& id);                         // the whistle, the eye
+		// The sweeping blow: every tree and rock (or vein) in front of `at` within its radius struck at once; its wait begins only if it hit something.
+		std::vector<std::pair<int, StrikeResult>> Sweep(bool mine, glm::vec2 at, glm::vec2 toward);
 
 		bool CanStrike(int node) const;
 		// critRoll and chainRoll in [0, 1); multiplier: Golpe a tiempo's (Timed)
@@ -551,6 +580,9 @@ namespace GB::Incremental
 		OrderResult GiveOrder();
 	private:
 		void StartHours();
+		void TickSkills(float dt);
+		HandStats Whistled(HandStats stats) const;   // the automatons' while the whistle works
+		void NoteCrack(bool vein, int index);
 		void TickHours(float dt);
 		void EndHours();                           // the night slept away
 		void BringOrder();
@@ -596,6 +628,10 @@ namespace GB::Incremental
 		int CarriedPlanks = 0;                     // sawn where the pine fell
 		std::map<std::string, int> Carried;        // the rest in the arms: a vein's yield with a weight (the stones)
 		std::set<std::string> Owned{ "hands" };    // the tools made (kept)
+		std::map<std::string, int> Tiers;          // the tiers bought of each tool (state to save)
+		std::map<std::string, float> SkillClock;   // seconds since each skill was used, while its wait lasts (state to save)
+		struct CrackState { bool Vein = false; int Index = -1, Count = 0; } Crack;   // the last rock picked
+		struct SwayState { bool Pull = false; int Count = 0; float Age = 1e9f; } Swaying;
 		struct CraftLine { int Queued = 0; float Progress = 0.0f; };
 		std::map<std::string, CraftLine> Lines;   // by output: the menu's queues
 		int Crafted = 0;                          // inputs worked from the queues

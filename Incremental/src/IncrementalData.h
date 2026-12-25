@@ -240,6 +240,31 @@ namespace GB::Incremental
 	};
 
 	// hands.json (sistema-golpes.md): the strike model, the tools, what can be struck, planting, cutting and the hand perks.
+	// What a tool is remade of at its bench (hands.json tools tiers): its damage x Damage, its gesture x Gesture, another model in the hand.
+	struct ToolTier
+	{
+		std::string Id, After, Element;      // After: the goal or hito it waits for
+		std::map<std::string, int> Cost;     // coins, and materials from the arms or the stock
+		float Damage = 1.0f, Gesture = 1.0f;
+	};
+
+	// What the right button does with a tool (hands.json tools gesture; Skills.cpp): Charge: held up to Seconds, let go it strikes up to x Power; Pry:
+	// after Count strikes on the same rock or vein its crack is open, and prying it strikes x Power; Sway: the saw pushed with one button and pulled
+	// with the other, each stroke in turn adding up to x Power after Count of them.
+	struct ToolGesture
+	{
+		enum class Kind { None, Charge, Pry, Sway } What = Kind::None;
+		float Seconds = 1.0f, Power = 1.0f;
+		int Count = 1;
+	};
+
+	// A power of the player's own, with a key and a wait (hands.json skills; Skills.cpp).
+	struct SkillDef
+	{
+		std::string Id, After;
+		float Cooldown = 60.0f, Seconds = 0.0f, Power = 1.0f, Radius = 0.0f;
+	};
+
 	struct Tool
 	{
 		std::string Id, Element, CraftAt;   // Element: what is held in the hand ("" = the bare hands); CraftAt: the station it is made at
@@ -248,6 +273,9 @@ namespace GB::Incremental
 		float Damage = 1.0f;
 		float Interval = 0.0f;               // seconds per strike (0 = hitSeconds)
 		std::map<std::string, int> CraftCost;
+		std::string TierAt;                  // the station that remakes it ("" CraftAt)
+		std::vector<ToolTier> Tiers;
+		ToolGesture Gesture;
 		std::map<std::string, float> Mult;   // material -> x its damage (economia-progresion-v3.md 3: the axe x4 on wood, the pick x5 on stone)
 		float MultOn(const std::string& material) const
 		{
@@ -258,6 +286,7 @@ namespace GB::Incremental
 
 	struct NodeRule
 	{
+		std::string After;                  // the goal or hito that opens it ("" from the start)
 		std::string Element, Material;      // Material: the sound and the chips ("wood", "stone", "clay", "metal")
 		float Health = 1.0f;
 		std::map<std::string, int> Yield;
@@ -425,6 +454,12 @@ namespace GB::Incremental
 		static constexpr float kMaxJumpSpeed = 5.0f;
 		ControllerDef Controller;
 		std::vector<Tool> Tools;
+		std::vector<SkillDef> Skills;
+		const SkillDef* FindSkill(const std::string& id) const
+		{
+			for (const SkillDef& s : Skills) if (s.Id == id) return &s;
+			return nullptr;
+		}
 		std::vector<NodeRule> Nodes;
 		float PlantScale = 0.7f;   // a tree grown back: its size
 		std::string CutResource = "log", CutOutput = "plank";

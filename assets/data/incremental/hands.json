@@ -81,10 +81,38 @@
   "_tools": "the tools (economia-progresion-v3.md 3; the director 2026-12-22): the tools owned fill the slots 1-9 in this order; the player picks the active one (keys 1-9, the wheel) and any tool strikes anything: the better one only gives more. A strike does damage x mult[the node's material] (a material not listed: x1) x the upgrades. role saw: while it is the active tool it also cuts the logs lying where a pine fell into planks you carry (with its wood multiplier against the sawing health). interval: seconds per strike (0 = hitSeconds). A tool is made at its station from what it costs, never bought from a menu; once made it is kept. A tool without craft is not made in this version: the pick comes free with the house phase F4 (house4, block 3).",
   "tools": [
     { "id": "hands",        "damage": 1, "role": "fell", "mult": { "wood": 1, "stone": 1 } },
-    { "id": "axe",          "damage": 1, "role": "fell", "mult": { "wood": 4, "stone": 1.5 }, "element": "tool_axe", "craft": { "at": "workbench", "cost": { "coin": 120 } }, "_doc": "made at the workbench right away (v3: the trips are long, a pine by hand is 8 strikes): a pine in 2" },
-    { "id": "hand_saw",     "damage": 1, "role": "saw",  "mult": { "wood": 2, "stone": 1 }, "element": "tool_hand_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 5000 } }, "_doc": "cuts the lying logs into 5 planks where the pine fell, in 3 strikes: no walking down with logs" },
-    { "id": "pick",         "damage": 1, "role": "fell", "mult": { "wood": 1.5, "stone": 5, "metal": 5 }, "element": "tool_pick", "_doc": "defined, not made in this version: the house phase F4 (house4) gives it, with the mine" },
-    { "id": "crosscut_saw", "damage": 1, "role": "saw",  "mult": { "wood": 10, "stone": 2 }, "interval": 0.25, "element": "tool_crosscut_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 800000 }, "after": "log_flume" }, "_doc": "the big two-man crosscut saw (tronzadera, by hand; it replaced the chainsaw, the director 2026-12-22 decision 13, with the same yield): after the flume; a pine and a lying log in one strike" }
+    { "id": "axe",          "damage": 1, "role": "fell", "mult": { "wood": 4, "stone": 1.5 }, "element": "tool_axe", "craft": { "at": "workbench", "cost": { "coin": 120 } }, 
+      "gesture": { "kind": "charge", "seconds": 1.0, "power": 4 }, "tiers": [
+        { "id": "stone", "after": "house1", "cost": {"coin": 600, "stone": 20}, "damage": 1.25, "gesture": 1.1, "element": "tool_axe_stone" },
+        { "id": "copper", "after": "hito1", "cost": {"coin": 40000, "native_copper": 20}, "damage": 1.6, "gesture": 1.25, "element": "tool_axe_copper" },
+        { "id": "iron", "after": "house4", "cost": {"coin": 400000, "iron_ore": 60}, "damage": 2.2, "gesture": 1.45, "element": "tool_axe_iron" },
+        { "id": "steel", "after": "house5", "cost": {"coin": 1500000, "iron_ore": 60, "hematite": 40}, "damage": 3.0, "gesture": 1.7, "element": "tool_axe_steel" } ],
+      "_doc": "made at the workbench right away (v3: the trips are long, a pine by hand is 8 strikes): a pine in 2" },
+    { "id": "hand_saw",     "damage": 1, "role": "saw",  "mult": { "wood": 2, "stone": 1 }, "element": "tool_hand_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 5000 } }, 
+      "gesture": { "kind": "sway", "seconds": 0.7, "power": 2, "count": 4 }, "tiers": [
+        { "id": "copper", "after": "hito1", "cost": {"coin": 60000, "native_copper": 25}, "damage": 1.6, "gesture": 1.25, "element": "tool_hand_saw_copper" },
+        { "id": "iron", "after": "house4", "cost": {"coin": 350000, "iron_ore": 50}, "damage": 2.2, "gesture": 1.45, "element": "tool_hand_saw_iron" },
+        { "id": "steel", "after": "house5", "cost": {"coin": 1200000, "iron_ore": 50, "hematite": 30}, "damage": 3.0, "gesture": 1.7, "element": "tool_hand_saw_steel" } ],
+      "_doc": "cuts the lying logs into 5 planks where the pine fell, in 3 strikes: no walking down with logs" },
+    { "id": "pick",         "damage": 1, "role": "fell", "mult": { "wood": 1.5, "stone": 5, "metal": 5 }, "element": "tool_pick", 
+      "gesture": { "kind": "pry", "power": 3, "count": 4 }, "tierAt": "workbench", "tiers": [
+        { "id": "copper", "after": "house4", "cost": {"coin": 150000, "native_copper": 40}, "damage": 1.6, "gesture": 1.25, "element": "tool_pick_copper" },
+        { "id": "iron", "after": "house4", "cost": {"coin": 500000, "iron_ore": 80}, "damage": 2.2, "gesture": 1.45, "element": "tool_pick_iron" },
+        { "id": "steel", "after": "house5", "cost": {"coin": 1500000, "iron_ore": 80, "hematite": 40}, "damage": 3.0, "gesture": 1.7, "element": "tool_pick_steel" } ],
+      "_doc": "defined, not made in this version: the house phase F4 (house4) gives it, with the mine" },
+    { "id": "crosscut_saw", "damage": 1, "role": "saw",  "mult": { "wood": 10, "stone": 2 }, "interval": 0.25, "element": "tool_crosscut_saw", "craft": { "at": "better_saw_bench", "cost": { "coin": 800000 }, "after": "log_flume" }, 
+      "gesture": { "kind": "sway", "seconds": 0.7, "power": 2, "count": 4 }, "tiers": [
+        { "id": "iron", "after": "house4", "cost": {"coin": 600000, "iron_ore": 80}, "damage": 1.6, "gesture": 1.25, "element": "tool_crosscut_saw_iron" },
+        { "id": "steel", "after": "house5", "cost": {"coin": 2000000, "iron_ore": 80, "hematite": 60}, "damage": 2.4, "gesture": 1.6, "element": "tool_crosscut_saw_steel" } ],
+      "_doc": "the big two-man crosscut saw (tronzadera, by hand; it replaced the chainsaw, the director 2026-12-22 decision 13, with the same yield): after the flume; a pine and a lying log in one strike" }
+  ],
+  "_tiers": "what a tool is remade of at its bench with R (tierAt, or where it is made), in order: after the goal or hito, for coins and what the ground gives (the arms first, then the stock); damage x the tool's own and gesture x what its gesture adds. The copper comes from the seam in the quarry (hito 1), the iron ore and the hematite from the mine: what is laid on a pile is kept",
+  "_gesture": "what the right button does with the tool in the hand (Skills.cpp). charge: held up to seconds (less with the swing's speed), let go it strikes up to x power. pry: after count strikes on the same rock or vein its crack opens, and it strikes x power. sway: the saw pushed with the left button and pulled with the right, each stroke in turn within seconds adding up to x power after count of them",
+  "_skills": "the player's own powers, each with its key (Controls.cpp) and its wait. sweep: every tree and rock in front within radius struck at once, x power. whistle: the automatons walk, fell and work x power for seconds (their battery goes on as ever). eye: for seconds the rock looked at shows its weak spot, within radius metres of it a strike is a sure critical",
+  "skills": [
+    { "id": "sweep",   "after": "house1", "cooldown": 45, "seconds": 0,  "power": 3,   "radius": 5.5 },
+    { "id": "whistle", "after": "house2", "cooldown": 90, "seconds": 20, "power": 1.5, "radius": 0 },
+    { "id": "eye",     "after": "house3", "cooldown": 60, "seconds": 15, "power": 1,   "radius": 0.16 }
   ],
   "_sawing": "a saw on a lying log: health of its wood damage, then planksPerLog planks in the arms (if they fit in the load)",
   "sawing": { "health": 6, "planksPerLog": 5 },
@@ -95,7 +123,7 @@
     { "element": "stone_rock", "health": 6,   "yield": { "stone": 1 },    "material": "stone", "respawn": true, "overflow": "continuous", "_doc": "a limestone boulder (plan-bucle-base A2): stone to sell and, with the house phases, to build; it keeps giving" },
     { "element": "olive",      "health": 20,  "yield": { "log": 2 },      "material": "wood",  "plant": true, "regrowSeconds": 120, "overflow": { "perHealth": 1, "max": 2 }, "_doc": "v3 gives it olive_log (x3 the pine); its chain of olive planks waits for recipes of several inputs at one station" },
     { "element": "clay_pit",   "health": 8,   "yield": { "clay": 3 },     "material": "clay",  "respawn": true },
-    { "element": "copper_vein","health": 30,  "yield": { "ore": 3 },      "material": "metal", "respawn": true },
+    { "element": "copper_vein","health": 12,  "yield": { "native_copper": 1 }, "material": "metal", "respawn": true, "after": "hito1", "_doc": "the seam in the quarry: native copper for the tools; nobody buys it (no price), so it is no income" },
     { "element": "quarry",     "health": 40,  "yield": { "block": 2 },    "material": "stone", "respawn": true },
     { "element": "iron_vein",  "health": 50,  "yield": { "iron_ore": 3 }, "material": "metal", "respawn": true }
   ],

@@ -284,7 +284,7 @@ namespace GB::Incremental
 			}
 		const auto x = [&](const char* stat) { const auto it = product.find(stat); return it == product.end() ? 1.0f : std::max(0.1f, it->second); };
 		HandStats s;
-		s.Damage = tool.Damage * x("damage");
+		s.Damage = DamageOf(tool) * x("damage");
 		s.Mult = tool.Mult;
 		s.Interval = (tool.Interval > 0.0f ? tool.Interval : h.HitSeconds) / x("speed");
 		s.Crit = std::clamp(sum["crit"], 0.0f, h.CritCap);
@@ -448,14 +448,14 @@ namespace GB::Incremental
 		std::string best = "hands";
 		float most = 0.0f;
 		for (const Tool& t : Data->Hand.Tools)
-			if (Owns(t.Id) && t.Damage * t.MultOn(material) > most + 1e-4f) { most = t.Damage * t.MultOn(material); best = t.Id; }
+			if (Owns(t.Id) && DamageOf(t) * t.MultOn(material) > most + 1e-4f) { most = DamageOf(t) * t.MultOn(material); best = t.Id; }
 		return best;
 	}
 
 	bool Game::CanStrike(int node) const
 	{
 		return node >= 0 && node < static_cast<int>(Nodes.size()) && Nodes[static_cast<size_t>(node)].State == NodeState::Standing &&
-			ZoneOpen(Nodes[static_cast<size_t>(node)].Zone) && !Full(node);
+			ZoneOpen(Nodes[static_cast<size_t>(node)].Zone) && GateOpen(Nodes[static_cast<size_t>(node)].Rule->After) && !Full(node);
 	}
 
 	int Game::Weight(const std::string& resource) const
@@ -495,7 +495,8 @@ namespace GB::Incremental
 		const HandStats s = Stats();
 		const Hands& h = Data->Hand;
 		r.Struck = true;
-		r.Crit = critRoll < s.Crit;
+		if (!n.Rule->Plant) NoteCrack(false, node);
+		r.Crit = luck.Weak || critRoll < s.Crit;
 		r.Damage = s.On(n.Rule->Material) * (r.Crit ? s.CritPower : 1.0f) * multiplier;
 		// luck: Golpe de fortuna
 		r.Fortune = luck.Fortune < s.Fortune;
@@ -2010,7 +2011,8 @@ namespace GB::Incremental
 		LyingIntegral += static_cast<double>(LyingLogs()) * static_cast<double>(dt);
 		const Hands& h = Data->Hand;
 		const HandStats stats = Stats();
-		TickBots(dt, stats);
+		TickSkills(dt);
+		TickBots(dt, Whistled(stats));
 		TickMine(dt, stats);
 		// the garden: the beds grow while the player does something else (their pieces ripe at once), the food wears off
 		for (BedInstance& b : Beds)

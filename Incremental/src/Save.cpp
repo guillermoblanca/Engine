@@ -116,6 +116,8 @@ namespace GB::Incremental
 		{
 			b["owned"] = g.Owned;
 			b["active"] = g.ToolId;
+			b["tiers"] = g.Tiers;
+			b["skills"] = g.SkillClock;
 		}
 		void ReadTools(Game& g, SaveFile&, const json& b, Ctx& c)
 		{
@@ -132,6 +134,16 @@ namespace GB::Incremental
 				if (g.Owned.count(active)) g.ToolId = active;
 				else c.Warn("the active tool '" + active + "' is not owned: the hands");
 			}
+			Get(b, "tiers", g.Tiers, c);
+			for (auto it = g.Tiers.begin(); it != g.Tiers.end();)
+			{
+				const Tool* t = g.Data->Hand.FindTool(it->first);
+				it->second = std::clamp(it->second, 0, t ? static_cast<int>(t->Tiers.size()) : 0);
+				it = it->second == 0 ? g.Tiers.erase(it) : std::next(it);
+			}
+			Get(b, "skills", g.SkillClock, c);
+			for (auto it = g.SkillClock.begin(); it != g.SkillClock.end();)
+				it = g.Data->Hand.FindSkill(it->first) && it->second >= 0.0f ? std::next(it) : g.SkillClock.erase(it);
 		}
 
 		// ---- tree: the upgrade nodes bought, with their levels

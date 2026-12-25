@@ -309,15 +309,21 @@
     "tool_axe_flint": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
       {"model": "inc_axe_flint"}
     ]},
-    "tool_axe_copper": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
-      {"model": "inc_axe_copper"}
-    ]},
     "tool_saw_bronze": {"kind": "tool", "footprint": [0.2, 0.1], "height": 1.2, "parts": [
       {"model": "inc_saw_bronze"}
     ]},
-    "tool_axe_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [
-      {"model": "inc_axe_iron"}
-    ]},
+    "tool_axe_stone": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_axe_stone"} ]},
+    "tool_axe_copper": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_axe_copper"} ]},
+    "tool_axe_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_axe_iron"} ]},
+    "tool_axe_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_axe_steel"} ]},
+    "tool_hand_saw_copper": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_hand_saw_copper"} ]},
+    "tool_hand_saw_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_hand_saw_iron"} ]},
+    "tool_hand_saw_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_hand_saw_steel"} ]},
+    "tool_pick_copper": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_copper"} ]},
+    "tool_pick_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_iron"} ]},
+    "tool_pick_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_pick_steel"} ]},
+    "tool_crosscut_saw_iron": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_crosscut_saw_iron"} ]},
+    "tool_crosscut_saw_steel": {"kind": "tool", "footprint": [0.3, 0.1], "height": 0.8, "parts": [ {"model": "inc_crosscut_saw_steel"} ]},
     "tool_pick": {"kind": "tool", "footprint": [0.7, 0.1], "height": 0.86, "parts": [
       {"model": "inc_pick"}
     ]},
