@@ -67,6 +67,7 @@ namespace GB::Incremental
 
 	bool Game::ToggleLight()
 	{
+		const Ordered said(*this, "light", {});
 		if (!Data->Hand.FindRole("light") || !Owns(Data->Hand.FindRole("light")->Id)) return false;
 		Me().LightOn = !Me().LightOn;
 		return true;
@@ -121,6 +122,13 @@ namespace GB::Incremental
 		s.Pulling = false;
 		s.PullUntil = 0.5f;
 		return true;
+	}
+
+	void Game::LandFish(const std::string& fish)
+	{
+		const Ordered said(*this, "landFish", { fish });
+		(Room(fish) >= 1 ? Me().Carried[fish] : Stock[fish]) += 1;
+		++Fishing.Caught[fish];
 	}
 
 	FishingEvent Game::TickFishing(float dt, bool reeling)
@@ -186,8 +194,7 @@ namespace GB::Incremental
 			if (s.Tension >= 1.0f) { StopFishing(); return FishingEvent::Snapped; }
 			if (s.Line > 0.0f) break;
 			const std::string got = s.Fish;
-			(Room(got) >= 1 ? Me().Carried[got] : Stock[got]) += 1;
-			++Fishing.Caught[got];
+			LandFish(got);
 			s.Phase = FishingPhase::None;   // (Fish stays: it is what hangs from the line)
 			return FishingEvent::Landed;
 		}

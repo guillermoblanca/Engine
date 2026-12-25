@@ -1,6 +1,7 @@
 #pragma once
 #include "IncrementalData.h"
 #include "Nav.h"
+#include "Orders.h"
 #include "Players.h"
 #include <map>
 #include <memory>
@@ -532,6 +533,7 @@ namespace GB::Incremental
 		int TakeFromPile(int stop);                           // a stop's ore into the arms: how many
 		int TipArms();                                        // the arms' ore sold at the tip: the coins
 		void Board(bool on);                                  // (nothing while another drives it)
+		void Drive(float throttle);                           // -1 out, 1 in: whoever rides it
 		bool Riding() const { return Mine.Train.Aboard && Mine.Train.Rider == Acting; }
 		double BedCost() const;                    // of the next bed taken (0: free; < 0: none left)
 		bool BedUsable(int bed) const;             // its zone open and the garden's gate there
@@ -637,7 +639,8 @@ namespace GB::Incremental
 		const FurnitureDesign* DesignNow() const;  // the piece on the bench, or the one E would begin
 		void CycleDesign();                        // the next one (not with a piece on the bench)
 		float CarveMark() const;                   // 0..1: where the mark is; 0.5 is the moment
-		CarveResult Carve();                       // begins the piece, or a stroke of it
+		CarveResult Carve(float mark = -1.0f);      // (mark: where it was for who struck; < 0: where it is)
+		// begins the piece, or a stroke of it
 		// The rod (fishing.json; Fishing.cpp): cast on a water, hooked when the float goes under, reeled in while the line bears it.
 		bool WaterOpen(int water) const;
 		std::vector<std::string> FishNow(int water) const;   // what bites there at this hour (the squid, with a light)
@@ -646,6 +649,7 @@ namespace GB::Incremental
 		bool HookFish();                           // while it bites
 		FishingEvent TickFishing(float dt, bool reeling);   // (the player's hands: the app and the tests call it, not Tick)
 		void StopFishing();
+		void LandFish(const std::string& fish);    // out of the water: into the arms, or home
 		int ReapBeds(int bed);                     // Harvest with a sickle: the ripe beds round it too; how much
 
 		int GardenerLoad(const HandStats& s) const;
@@ -713,6 +717,10 @@ namespace GB::Incremental
 		// application changes for a moment (class As) to do what another asked for. The rest of the state is the island's: everybody's.
 		std::vector<PlayerState> Players = std::vector<PlayerState>(1);
 		int Acting = 0;
+		std::function<void(const Order&)> OnOrder;   // what a player does, as it begins (Orders.h); not state
+		int OrderDepth = 0;                        // (inside an action: what it calls is not another order)
+		void Tell(const std::string& beat, bool told = true);   // a beat of the story (Told)
+		void FirstUse(const std::string& what);    // "fishing", "carpentry": its line has been said
 		PlayerState& Me() { return Players[static_cast<size_t>(Acting)]; }
 		const PlayerState& Me() const { return Players[static_cast<size_t>(Acting)]; }
 		PlayerState& Host() { return Players.front(); }

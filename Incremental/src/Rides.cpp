@@ -115,6 +115,7 @@ namespace GB::Incremental
 
 	bool Game::BuyZip()
 	{
+		const Ordered said(*this, "buyZip", {});
 		if (!ZipOpen() || ZipBuilt || !CanAfford(Data->Rides.Cost)) return false;
 		Pay(Data->Rides.Cost);
 		ZipBuilt = true;
@@ -129,6 +130,7 @@ namespace GB::Incremental
 
 	void Game::PushFloating(float share, float gap)
 	{
+		const Ordered said(*this, "pushFloating", { share, gap });
 		const float seconds = Data->Hand.Flume.Seconds;
 		std::vector<std::pair<float, size_t>> ahead;   // (their share of the way, which)
 		for (size_t i = 0; i < Floating.size(); ++i)

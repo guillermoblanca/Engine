@@ -87,6 +87,18 @@ FetchContent_Declare(bc7ench
     URL_HASH SHA256=f40f4a956ed6a8845b7909e83831de09512424408b32ca29551bf49aee2fecf6
     DOWNLOAD_NO_EXTRACT TRUE)
 
+# ENet (pinned, MIT): UDP with order and without loss where it matters, for the shared game (Incremental/src/Net.h). Only its sources are used.
+FetchContent_Declare(enet
+    GIT_REPOSITORY https://github.com/lsalzman/enet.git
+    GIT_TAG v1.3.18
+    GIT_SHALLOW TRUE)
+
+# miniupnpc (pinned, BSD-3): asks the router to open the port of the shared game. Only its library is built.
+FetchContent_Declare(miniupnpc
+    GIT_REPOSITORY https://github.com/miniupnp/miniupnp.git
+    GIT_TAG miniupnpc_2_3_3
+    GIT_SHALLOW TRUE)
+
 FetchContent_MakeAvailable(spdlog glfw glm)
 if(GB_BUILD_EDITOR)
     FetchContent_GetProperties(imgui)
@@ -123,6 +135,13 @@ FetchContent_GetProperties(meshoptimizer)
 if(NOT meshoptimizer_POPULATED)
     FetchContent_Populate(meshoptimizer)
 endif()
+
+foreach(gb_file enet miniupnpc)
+    FetchContent_GetProperties(${gb_file})
+    if(NOT ${gb_file}_POPULATED)
+        FetchContent_Populate(${gb_file})
+    endif()
+endforeach()
 
 foreach(gb_file bc7enc bc7ench)
     FetchContent_GetProperties(${gb_file})

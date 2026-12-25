@@ -65,6 +65,7 @@ namespace GB::Incremental
 
 	bool Game::BuyBed(int bed)
 	{
+		const Ordered said(*this, "buyBed", { bed });
 		if (!CanBuyBed(bed)) return false;
 		Stock["coin"] -= static_cast<int>(std::llround(BedCost()));
 		Beds[static_cast<size_t>(bed)].Owned = true;
@@ -78,6 +79,7 @@ namespace GB::Incremental
 
 	bool Game::Sow(int bed, const std::string& crop)
 	{
+		const Ordered said(*this, "sow", { bed, crop });
 		if (!CanSow(bed)) return false;
 		BedInstance& b = Beds[static_cast<size_t>(bed)];
 		const std::string id = crop.empty() ? b.Choice : crop;
@@ -91,6 +93,7 @@ namespace GB::Incremental
 
 	void Game::CycleChoice(int bed, int step)
 	{
+		const Ordered said(*this, "cycleChoice", { bed, step });
 		if (bed < 0 || bed >= static_cast<int>(Beds.size())) return;
 		const std::vector<Hands::Crop>& crops = Data->Hand.Garden.Crops;
 		if (crops.empty()) return;
@@ -108,6 +111,7 @@ namespace GB::Incremental
 
 	int Game::Harvest(int bed)
 	{
+		const Ordered said(*this, "harvest", { bed });
 		if (!CanHarvest(bed)) return 0;
 		BedInstance& b = Beds[static_cast<size_t>(bed)];
 		const int take = std::min(b.Ready, Room(b.Crop));
@@ -120,6 +124,7 @@ namespace GB::Incremental
 
 	bool Game::UseBed(int bed)
 	{
+		const Ordered said(*this, "useBed", { bed });
 		if (!BedUsable(bed)) return false;
 		BedInstance& b = Beds[static_cast<size_t>(bed)];
 		if (!b.Owned)
@@ -135,6 +140,7 @@ namespace GB::Incremental
 
 	int Game::ReapBeds(int bed)
 	{
+		const Ordered said(*this, "reapBeds", { bed });
 		const Tool& t = HeldTool();
 		if (t.ReapBeds <= 0.0f) return Harvest(bed);
 		int n = 0;
@@ -201,6 +207,7 @@ namespace GB::Incremental
 
 	bool Game::Eat(const std::string& crop)
 	{
+		const Ordered said(*this, "eat", { crop });
 		if (!CanEat(crop)) return false;
 		// from the arms first, then from the stock
 		if (auto it = Me().Carried.find(crop); it != Me().Carried.end() && it->second > 0) { if (--it->second == 0) Me().Carried.erase(it); }
@@ -253,6 +260,7 @@ namespace GB::Incremental
 
 	bool Game::Cook()
 	{
+		const Ordered said(*this, "cook", {});
 		if (!CanCook()) return false;
 		const Hands::GardenDef& gd = Data->Hand.Garden;
 		const HandStats s = Stats();

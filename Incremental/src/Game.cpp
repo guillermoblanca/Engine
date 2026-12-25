@@ -149,6 +149,7 @@ namespace GB::Incremental
 
 	int Game::PayHito(int hito)
 	{
+		const Ordered said(*this, "payHito", { hito });
 		if (!CanPayHito(hito)) return 0;
 		HitoInstance& h = Hitos[static_cast<size_t>(hito)];
 		int given = 0;
@@ -213,6 +214,7 @@ namespace GB::Incremental
 
 	int Game::Flume(int site)
 	{
+		const Ordered said(*this, "flume", { site });
 		if (!CanFlume(site)) return 0;
 		const int n = Me().CarriedLogs;
 		for (int i = 0; i < n; ++i) Floating.push_back(Data->Hand.Flume.Seconds + 0.8f * static_cast<float>(i));   // one after another
@@ -394,6 +396,7 @@ namespace GB::Incremental
 
 	bool Game::BuyFurniture(const std::string& id)
 	{
+		const Ordered said(*this, "buyFurniture", { id });
 		const FurnitureOffer o = OfferFurniture(id);
 		if (!o.Def || !o.Affordable) return false;
 		Stock["coin"] -= static_cast<int>(std::llround(o.Cost));
@@ -489,6 +492,7 @@ namespace GB::Incremental
 
 	StrikeResult Game::Strike(int node, float critRoll, float multiplier, float chainRoll, const LuckRolls& luck)
 	{
+		const Ordered said(*this, "strike", { node, critRoll, multiplier, chainRoll, luck.Fortune, luck.Golden, luck.Weak });
 		StrikeResult r;
 		if (!CanStrike(node)) return r;
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
@@ -646,6 +650,7 @@ namespace GB::Incremental
 
 	int Game::Chute(int site)
 	{
+		const Ordered said(*this, "chute", { site });
 		if (!CanChute(site)) return 0;
 		const Hands::ChuteDef& c = *ChuteOf(site);
 		if (c.Logs())
@@ -746,6 +751,7 @@ namespace GB::Incremental
 
 	bool Game::BuyBot(const std::string& kind)
 	{
+		const Ordered said(*this, "buyBot", { kind });
 		if (!CanBuyBot(kind)) return false;
 		Stock["coin"] -= static_cast<int>(BotCost(kind));
 		WakeBot(kind);
@@ -856,6 +862,7 @@ namespace GB::Incremental
 
 	bool Game::BuyPost(int post)
 	{
+		const Ordered said(*this, "buyPost", { post });
 		if (!CanBuyPost(post)) return false;
 		PostInstance& p = Posts[static_cast<size_t>(post)];
 		Stock["coin"] -= static_cast<int>(p.Def->Cost);
@@ -929,6 +936,7 @@ namespace GB::Incremental
 
 	bool Game::UpgradeAuto(const std::string& goal)
 	{
+		const Ordered said(*this, "upgradeAuto", { goal });
 		if (!CanUpgradeAuto(goal)) return false;
 		Stock["coin"] -= static_cast<int>(AutoLevelCost(goal));
 		++AutoLevel[goal];
@@ -964,6 +972,7 @@ namespace GB::Incremental
 
 	DaySummary Game::Sleep()
 	{
+		const Ordered said(*this, "sleep", {});
 		DaySummary d = Today();
 		if (!CanSleep()) return d;
 		// the night (propuesta-casa-y-dormir.md 4.2): its pot paid whole; it is not earned again into the next night's pot
@@ -1575,6 +1584,7 @@ namespace GB::Incremental
 
 	StrikeResult Game::Cut(int site, float critRoll)
 	{
+		const Ordered said(*this, "cut", { site, critRoll });
 		StrikeResult r;
 		if (!CanCut(site)) return r;
 		const Hands& h = Data->Hand;
@@ -1610,6 +1620,7 @@ namespace GB::Incremental
 
 	int Game::PickUp(int node)
 	{
+		const Ordered said(*this, "pickUp", { node });
 		if (!CanPickUp(node)) return 0;
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
 		const int take = std::min(n.Lying, Room(Data->Hand.CutResource));
@@ -1621,6 +1632,7 @@ namespace GB::Incremental
 
 	int Game::Drop()
 	{
+		const Ordered said(*this, "drop", {});
 		const int n = Me().CarriedLogs;
 		Stock[Data->Hand.CutResource] += n;
 		Stock[Data->Hand.CutOutput] += Me().CarriedPlanks;
@@ -1675,6 +1687,7 @@ namespace GB::Incremental
 
 	int Game::Deliver(int site)
 	{
+		const Ordered said(*this, "deliver", { site });
 		Me().LastGiven.clear();
 		if (!CanDeliver(site)) return 0;
 		SiteInstance& st = Sites[static_cast<size_t>(site)];
@@ -1734,6 +1747,7 @@ namespace GB::Incremental
 
 	bool Game::Craft(const std::string& tool, int site)
 	{
+		const Ordered said(*this, "craft", { site, tool });
 		if (!CanCraft(tool, site)) return false;
 		const Tool* t = Data->Hand.FindTool(tool);
 		Pay(t->CraftCost);
@@ -1761,6 +1775,7 @@ namespace GB::Incremental
 
 	bool Game::Select(const std::string& tool)
 	{
+		const Ordered said(*this, "select", { tool });
 		if (!Owns(tool) || !Data->Hand.FindTool(tool) || Data->Hand.FindTool(tool)->Role == "light") return false;
 		Me().ToolId = tool;
 		return true;
@@ -1798,6 +1813,7 @@ namespace GB::Incremental
 
 	StrikeResult Game::Saw(int node, float critRoll, float multiplier)
 	{
+		const Ordered said(*this, "saw", { node, critRoll, multiplier });
 		StrikeResult r;
 		if (!CanSaw(node)) return r;
 		NodeInstance& n = Nodes[static_cast<size_t>(node)];
@@ -1852,6 +1868,7 @@ namespace GB::Incremental
 
 	bool Game::BuyStall(const std::string& element)
 	{
+		const Ordered said(*this, "buyStall", { element });
 		if (!StallOffered(element) || !CanAfford(Data->Econ.FindStall(element)->Cost)) return false;
 		Pay(Data->Econ.FindStall(element)->Cost);
 		Boxes.insert(element);
@@ -1904,6 +1921,7 @@ namespace GB::Incremental
 
 	int Game::Queue(const std::string& output, int count)
 	{
+		const Ordered said(*this, "queue", { output, count });
 		const Hands::Recipe* r = ActiveRecipe(output);
 		if (!r) return 0;
 		int n = std::min(count < 0 ? Queueable(output) : count, Queueable(output));
@@ -1933,6 +1951,7 @@ namespace GB::Incremental
 
 	bool Game::Place(int site, glm::vec2 at, float yaw)
 	{
+		const Ordered said(*this, "place", { site, at.x, at.y, yaw });
 		if (!CanPlace(site)) return false;
 		SiteInstance& st = Sites[static_cast<size_t>(site)];
 		if (!st.Built)
@@ -1972,6 +1991,7 @@ namespace GB::Incremental
 
 	std::map<std::string, int> Game::Sell(float luckyRoll, float jackpotRoll, bool carriedOnly, const Economy::Stall* at)
 	{
+		const Ordered said(*this, "sell", { luckyRoll, jackpotRoll, carriedOnly, at ? at->Element : std::string() });
 		std::map<std::string, int> sold;
 		const int plain = SaleCoins(carriedOnly, at);
 		if (plain <= 0) return sold;
@@ -2034,6 +2054,7 @@ namespace GB::Incremental
 
 	bool Game::Buy(const std::string& perk)
 	{
+		const Ordered said(*this, "buy", { perk });
 		const PerkOffer o = Offer(perk);
 		if (!o.Def || !o.Affordable) return false;
 		Stock[o.Def->Resource] -= o.Cost;
@@ -2081,6 +2102,7 @@ namespace GB::Incremental
 
 	void Game::Tick(float dt)
 	{
+		const Ordered quiet(*this);   // (what goes on by itself is nobody's order)
 		const As host(*this, 0);
 		Clock += dt;
 		DayTime = std::fmod(DayTime + dt, Data->Hand.Day.Length());

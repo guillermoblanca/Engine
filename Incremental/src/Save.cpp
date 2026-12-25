@@ -1085,6 +1085,93 @@ namespace GB::Incremental
 		return root.dump(1, '\t');
 	}
 
+	namespace
+	{
+		bool Private(const std::string& block) { return block == "player" || block == "offline" || block == "map"; }
+
+		void WriteLive(const Game& g, json& b)
+		{
+			std::vector<bool> here;
+			for (const PlayerState& p : g.Players) here.push_back(p.Here);
+			b["here"] = here;
+			b["hostLight"] = g.Host().LightOn;
+			const MineState::TrainState& t = g.Mine.Train;
+			b["train"] = { { "v", t.V }, { "aboard", t.Aboard }, { "yours", t.Yours }, { "rider", t.Rider }, { "throttle", t.Throttle }, { "called", t.Called }, { "toTip", t.ToTip },
+				{ "filling", t.Filling }, { "idle", t.Idle }, { "waited", t.Waited }, { "pour", t.Pour }, { "tipping", t.Tipping } };
+			json miners = json::array();
+			for (const MineState::Miner& m : g.Mine.Miners) miners.push_back({ m.Work, m.Battery, m.Charge, m.Waiting ? 1 : 0 });
+			b["miners"] = miners;
+			b["veins"] = g.Mine.Health;
+			b["mineFraction"] = g.Mine.Fraction;
+		}
+		void ReadLive(Game& g, const json& b, Ctx& c)
+		{
+			std::vector<bool> here;
+			if (Get(b, "here", here, c)) for (size_t i = 1; i < here.size() && i < g.Players.size(); ++i) g.Players[i].Here = here[i];
+			Get(b, "hostLight", g.Host().LightOn, c);
+			if (const auto it = b.find("train"); it != b.end() && it->is_object())
+			{
+				MineState::TrainState& t = g.Mine.Train;
+				Get(*it, "v", t.V, c);
+				Get(*it, "aboard", t.Aboard, c);
+				Get(*it, "yours", t.Yours, c);
+				Get(*it, "rider", t.Rider, c);
+				Get(*it, "throttle", t.Throttle, c);
+				Get(*it, "called", t.Called, c);
+				Get(*it, "toTip", t.ToTip, c);
+				Get(*it, "filling", t.Filling, c);
+				Get(*it, "idle", t.Idle, c);
+				Get(*it, "waited", t.Waited, c);
+				Get(*it, "pour", t.Pour, c);
+				Get(*it, "tipping", t.Tipping, c);
+			}
+			std::vector<std::vector<float>> miners;
+			if (Get(b, "miners", miners, c))
+				for (size_t i = 0; i < miners.size() && i < g.Mine.Miners.size(); ++i)
+					if (miners[i].size() == 4) { MineState::Miner& m = g.Mine.Miners[i]; m.Work = miners[i][0]; m.Battery = miners[i][1]; m.Charge = miners[i][2]; m.Waiting = miners[i][3] > 0.0f; }
+			std::vector<float> veins;
+			if (Get(b, "veins", veins, c) && veins.size() == g.Mine.Health.size()) g.Mine.Health = veins;
+			Get(b, "mineFraction", g.Mine.Fraction, c);
+		}
+	}
+
+	std::map<std::string, std::string> ShareBlocks(const Game& g)
+	{
+		std::map<std::string, std::string> out;
+		const SaveFile none;
+		for (const Block& b : Blocks())
+		{
+			if (Private(b.Name)) continue;
+			json block = json::object();
+			b.Write(g, none, block);
+			out[b.Name] = block.dump();
+		}
+		json live = json::object();
+		WriteLive(g, live);
+		out["live"] = live.dump();
+		return out;
+	}
+
+	bool LoadShared(Game& g, const std::map<std::string, std::string>& blocks, std::vector<std::string>* warnings)
+	{
+		std::string text = "{\"version\":" + std::to_string(kSaveVersion);
+		for (const auto& [name, block] : blocks) if (name != "live" && !Private(name)) text += ",\"" + name + "\":" + block;
+		for (const Block& b : Blocks()) if (Private(b.Name)) text += std::string(",\"") + b.Name + "\":{}";
+		const LoadResult r = LoadFromText(g, text + "}");
+		if (warnings) *warnings = r.Warnings;
+		if (r.What != LoadResult::Status::Loaded) return false;
+		if (const auto it = blocks.find("live"); it != blocks.end())
+			if (const json live = json::parse(it->second, nullptr, false); live.is_object())
+			{
+				std::vector<std::string> said;
+				Ctx c;
+				c.Warnings = &said;
+				c.Block = "live";
+				ReadLive(g, live, c);
+			}
+		return true;
+	}
+
 	LoadResult LoadFromText(Game& g, const std::string& text)
 	{
 		LoadResult r;

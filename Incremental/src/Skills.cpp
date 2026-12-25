@@ -57,6 +57,7 @@ namespace GB::Incremental
 
 	bool Game::Remake(const std::string& tool, int site)
 	{
+		const Ordered said(*this, "remake", { site, tool });
 		if (!CanRemake(tool, site)) return false;
 		Pay(TierCost(*NextTier(tool)));
 		++Tiers[tool];
@@ -104,6 +105,7 @@ namespace GB::Incremental
 
 	StrikeResult Game::Pry(bool vein, int index, float critRoll, const LuckRolls& luck)
 	{
+		const Ordered said(*this, "pry", { vein, index, critRoll, luck.Fortune, luck.Golden, luck.Weak });
 		if (!CanPry(vein, index)) return {};
 		const StrikeResult r = vein ? StrikeVein(index, critRoll, GesturePower(), luck) : Strike(index, critRoll, GesturePower(), 1.0f, luck);
 		if (r.Struck) Me().Crack = {};
@@ -153,6 +155,7 @@ namespace GB::Incremental
 
 	bool Game::UseSkill(const std::string& id)
 	{
+		const Ordered said(*this, "skill", { id });
 		if (!SkillOpen(id) || SkillWait(id) > 0.0f) return false;
 		Me().SkillClock[id] = 0.0f;
 		return true;
@@ -160,6 +163,7 @@ namespace GB::Incremental
 
 	std::vector<std::pair<int, StrikeResult>> Game::Sweep(bool mine, glm::vec2 at, glm::vec2 toward)
 	{
+		const Ordered said(*this, "sweep", { mine, at.x, at.y, toward.x, toward.y });
 		std::vector<std::pair<int, StrikeResult>> hits;
 		const SkillDef* s = Data->Hand.FindSkill("sweep");
 		if (!s || !SkillOpen("sweep") || SkillWait("sweep") > 0.0f) return hits;

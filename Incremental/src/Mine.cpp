@@ -67,6 +67,7 @@ namespace GB::Incremental
 
 	bool Game::BuyMineWork(const std::string& work)
 	{
+		const Ordered said(*this, "buyMineWork", { work });
 		if (!CanBuyMineWork(work)) return false;
 		Stock["coin"] -= static_cast<int>(MineWorkCost(work));
 		++Mine.Works[work];
@@ -116,6 +117,7 @@ namespace GB::Incremental
 
 	bool Game::Restore(int section)
 	{
+		const Ordered said(*this, "restore", { section });
 		if (!CanRestore(section)) return false;
 		const MineDef::Section& s = Data->Mine.Sections[static_cast<size_t>(section)];
 		Stock["coin"] -= static_cast<int>(s.Cost);
@@ -141,6 +143,7 @@ namespace GB::Incremental
 
 	StrikeResult Game::StrikeVein(int vein, float critRoll, float multiplier, const LuckRolls& luck)
 	{
+		const Ordered said(*this, "strikeVein", { vein, critRoll, multiplier, luck.Fortune, luck.Golden, luck.Weak });
 		StrikeResult r;
 		if (!VeinOpen(vein) || VeinFull(vein)) return r;
 		const std::string& res = Data->Mine.Veins[static_cast<size_t>(vein)].Resource;
@@ -203,6 +206,7 @@ namespace GB::Incremental
 
 	bool Game::SetRoute(int route)
 	{
+		const Ordered said(*this, "setRoute", { route });
 		if (route == Mine.Train.Route) return true;
 		if (route < 0 || route > 1 || (route == 1 && !WayOpen()) || !CanSwitch()) return false;
 		Mine.Train.Route = route;
@@ -217,6 +221,7 @@ namespace GB::Incremental
 
 	bool Game::RingBell(int bell)
 	{
+		const Ordered said(*this, "ringBell", { bell });
 		MineState::TrainState& t = Mine.Train;
 		const float s = Data->Mine.Bells[static_cast<size_t>(bell)].S;
 		if (t.Aboard || !BellOpen(bell) || (t.Route == 0 && std::abs(t.S - s) < 0.5f)) return false;
@@ -226,6 +231,7 @@ namespace GB::Incremental
 
 	int Game::LoadTrain()
 	{
+		const Ordered said(*this, "loadTrain", {});
 		int put = 0;
 		for (auto it = Me().Carried.begin(); it != Me().Carried.end();)
 		{
@@ -238,6 +244,7 @@ namespace GB::Incremental
 
 	int Game::TakeFromPile(int stop)
 	{
+		const Ordered said(*this, "takeFromPile", { stop });
 		int took = 0;
 		std::map<std::string, int>& pile = Mine.Piles[static_cast<size_t>(stop)];
 		for (auto it = pile.begin(); it != pile.end();)
@@ -275,10 +282,15 @@ namespace GB::Incremental
 		return static_cast<int>(whole);
 	}
 
-	int Game::TipArms() { return SellOre(Me().Carried, true); }
+	int Game::TipArms()
+	{
+		const Ordered said(*this, "tipArms", {});
+		return SellOre(Me().Carried, true);
+	}
 
 	void Game::Board(bool on)
 	{
+		const Ordered said(*this, "board", { on });
 		if (Mine.Train.Aboard && Mine.Train.Rider != Acting) return;   // somebody else drives it
 		Mine.Train.Rider = Acting;
 		Mine.Train.Aboard = on && MineOpen();
@@ -286,6 +298,13 @@ namespace GB::Incremental
 		Mine.Train.Idle = 0.0f;
 		Mine.Train.Called = -1.0f;
 		if (on) Mine.Train.Yours = true;
+	}
+
+	void Game::Drive(float throttle)
+	{
+		if (!Riding() || throttle == Mine.Train.Throttle) return;
+		const Ordered said(*this, "drive", { throttle });
+		Mine.Train.Throttle = throttle;
 	}
 
 	void Game::TickMine(float dt, const HandStats& stats)

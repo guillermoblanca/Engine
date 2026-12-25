@@ -92,7 +92,7 @@ namespace GB::Incremental
 				for (const std::string& id : b.Look)
 					if (const StoryProp* p = FindProp(id); p && p->Mine == view.Mine && Shown(*p, game)) seen = seen || Sees(view, place(*p), b.Reach);
 				if (!(b.Look.empty() ? Comes(b, game, view) : seen)) continue;
-				game.Told.insert(b.Id);
+				game.Tell(b.Id);
 				if (b.Line.empty()) continue;
 				m_Quiet = kGap;
 				return &b;

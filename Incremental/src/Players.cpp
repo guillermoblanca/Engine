@@ -36,6 +36,21 @@ namespace GB::Incremental
 		Players[static_cast<size_t>(player)].Here = false;
 	}
 
+	void Game::Tell(const std::string& beat, bool told)
+	{
+		if ((Told.count(beat) > 0) == told) return;
+		const Ordered said(*this, "tell", { beat, told });
+		if (told) Told.insert(beat);
+		else Told.erase(beat);
+	}
+
+	void Game::FirstUse(const std::string& what)
+	{
+		const Ordered said(*this, "used", { what });
+		if (what == "fishing") Fishing.Used = true;
+		if (what == "carpentry") Carpentry.Used = true;
+	}
+
 	void Game::TickPlayers(float dt)
 	{
 		for (PlayerState& p : Players)

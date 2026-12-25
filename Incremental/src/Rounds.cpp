@@ -64,6 +64,7 @@ namespace GB::Incremental
 
 	int Game::GatherLights()
 	{
+		const Ordered said(*this, "gatherLights", {});
 		if (!CanLeave()) return 0;
 		const int more = Data->Rounds.LightsFor(static_cast<double>(CoinsEarned)) - Rounds.Gathered;
 		if (more <= 0) return 0;
@@ -88,6 +89,7 @@ namespace GB::Incremental
 
 	bool Game::BuyLamp(const std::string& id)
 	{
+		const Ordered said(*this, "buyLamp", { id });
 		if (!CanBuyLamp(id)) return false;
 		Rounds.Lights -= Data->Rounds.Find(id)->Cost;
 		Rounds.Lamps.insert(id);

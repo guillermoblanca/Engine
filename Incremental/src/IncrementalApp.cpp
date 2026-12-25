@@ -3553,7 +3553,7 @@ private:
 		UpdateObstacles();
 		const glm::vec2 at = PlanToWorld(m_Arrival.Land);
 		m_Player.SetPosition(m_World, at.x, at.y, m_Yaw);
-		m_Game.Told.insert(m_Arrival.Beat);
+		m_Game.Tell(m_Arrival.Beat);
 		m_LandedAt = m_Time;
 		m_StoryLine = m_Lang.Text(m_Game.Rounds.Done > 0 && !m_Arrival.AgainLanded.empty() ? m_Arrival.AgainLanded : m_Arrival.Landed);
 		m_StoryAge = -1.2f;
@@ -4159,7 +4159,7 @@ private:
 			PlaySfx("pickup", 0.6f);
 			AddFloater("+1 " + ResourceName(fish, 1) + "  (" + m_Lang.Text("{0} coins at the box", Big(g.UnitPrice(fish, g.Stats()))) + ")", Rgba(160, 210, 120), true);
 			if (m_Game.Fishing.Caught[fish] == 1) AddFloater(m_Lang.Text("The first one: {0} of {1} kinds", m_Game.Fishing.Caught.size(), m_Content.Fishing.Fish.size()), Rgba(255, 220, 140), false);
-			if (!m_Game.Fishing.Used) { m_Game.Fishing.Used = true; m_StoryLine = m_Lang.Text(m_Content.Fishing.Opened); m_StoryAge = -1.6f; }
+			if (!m_Game.Fishing.Used) { m_Game.FirstUse("fishing"); m_StoryLine = m_Lang.Text(m_Content.Fishing.Opened); m_StoryAge = -1.6f; }
 			SaveNow();
 			break;
 		}
@@ -4288,7 +4288,7 @@ private:
 		case CarveResult::Started:
 			for (const auto& [res, n] : f->Cost) AddFloater("-" + Big(n) + " " + ResourceName(res, n), Rgba(230, 180, 120), false);
 			PlaySfx("hit_wood", 0.4f);
-			if (!g.Carpentry.Used) { g.Carpentry.Used = true; m_StoryLine = m_Lang.Text(d.Opened); m_StoryAge = -0.8f; }
+			if (!g.Carpentry.Used) { g.FirstUse("carpentry"); m_StoryLine = m_Lang.Text(d.Opened); m_StoryAge = -0.8f; }
 			return;
 		case CarveResult::Joint: PlaySfx("hit_wood", 0.45f); return;
 		case CarveResult::Good:
@@ -9042,7 +9042,7 @@ private:
 			const glm::vec3 look = LookDirection();
 			// W goes where one looks: in or out along the line
 			const float along = look.x * way.x - look.z * way.y;
-			mine.Train.Throttle = m_FixedCamera ? mine.Train.Throttle : std::clamp(in.Move.y, -1.0f, 1.0f) * (along >= 0.0f ? 1.0f : -1.0f);
+			if (!m_FixedCamera) m_Game.Drive(std::clamp(in.Move.y, -1.0f, 1.0f) * (along >= 0.0f ? 1.0f : -1.0f));
 			const float heading = std::atan2(-way.x, way.y);   // (as a yaw: 0 inwards, to the left positive)
 			if (m_RideHeading < 10.0f) m_Yaw += std::remainder(heading - m_RideHeading, 2.0f * kPi);   // the view turns with the wagon
 			m_RideHeading = heading;

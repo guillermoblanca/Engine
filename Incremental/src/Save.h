@@ -68,6 +68,12 @@ namespace GB::Incremental
 	// A text that does not parse leaves the game as it was and returns Corrupt.
 	LoadResult LoadFromText(Game& g, const std::string& text);
 
+	// The same state in its parts, for another copy of the game that is being played (Coop.h): the blocks of the save that are of the game, and
+	// "live": what a save lets go (who is here, how the train moves, what the miners have in hand). By name, each its JSON text.
+	std::map<std::string, std::string> ShareBlocks(const Game& g);
+	// Onto a game just started (Game::Start, or a copy of one). False: it is not a game.
+	bool LoadShared(Game& g, const std::map<std::string, std::string>& blocks, std::vector<std::string>* warnings = nullptr);
+
 	// Write atomically: <path>.tmp, forced to the disk (a power cut leaves the old file or the new one, never an empty one), then renamed over
 	// <path> (the folder is made if missing). False and the reason on failure.
 	bool WriteFileAtomic(const std::string& path, const std::string& text, std::string* error = nullptr);

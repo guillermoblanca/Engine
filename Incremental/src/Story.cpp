@@ -99,8 +99,8 @@ namespace GB::Incremental
 		if (!CanChoose(game) || option < 0 || option >= static_cast<int>(Choice.Options.size())) return nullptr;
 		const StoryChoice::Option& taken = Choice.Options[static_cast<size_t>(option)];
 		if (game.Told.count(taken.Beat)) return nullptr;
-		for (const StoryChoice::Option& o : Choice.Options) game.Told.erase(o.Beat);
-		game.Told.insert(taken.Beat);
+		for (const StoryChoice::Option& o : Choice.Options) game.Tell(o.Beat, false);
+		game.Tell(taken.Beat);
 		m_Quiet = kGap;
 		return &taken;
 	}

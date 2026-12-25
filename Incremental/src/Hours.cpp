@@ -83,6 +83,7 @@ namespace GB::Incremental
 
 	bool Game::LightLantern(int lantern, bool byBot)
 	{
+		const Ordered said(*this, "lightLantern", { lantern });
 		if (!CanLight(lantern)) return false;
 		Hours.Lit[static_cast<size_t>(lantern)] = 1;
 		++(byBot ? Hours.ByBot : Hours.ByHand);
@@ -167,6 +168,7 @@ namespace GB::Incremental
 
 	OrderResult Game::GiveOrder(int alone)
 	{
+		const Ordered said(*this, "giveOrder", {});
 		OrderResult r;
 		r.Count = alone > 0 ? std::min(alone, OrderTakes(true)) : OrderTakes();
 		if (r.Count <= 0) return r;

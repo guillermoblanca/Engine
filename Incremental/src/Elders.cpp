@@ -87,6 +87,7 @@ namespace GB::Incremental
 
 	bool Game::MakeWrench(int site)
 	{
+		const Ordered said(*this, "makeWrench", { site });
 		if (!WrenchAt(site) || !CanAfford(Data->Elders.WrenchCost)) return false;
 		Pay(Data->Elders.WrenchCost);
 		Elders.Wrench = true;
@@ -105,6 +106,7 @@ namespace GB::Incremental
 
 	bool Game::TakePart(int elder)
 	{
+		const Ordered said(*this, "takePart", { elder });
 		if (!PartLies(elder)) return false;
 		Elders.Parts.insert(Data->Elders.List[static_cast<size_t>(elder)].Id);
 		return true;
@@ -119,6 +121,7 @@ namespace GB::Incremental
 
 	bool Game::Mend(int elder)
 	{
+		const Ordered said(*this, "mend", { elder });
 		if (!CanMend(elder)) return false;
 		const ElderDef& e = Data->Elders.List[static_cast<size_t>(elder)];
 		Pay(e.Cost);

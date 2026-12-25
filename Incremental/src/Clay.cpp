@@ -114,6 +114,7 @@ namespace GB::Incremental
 
 	bool Game::RebuildKiln()
 	{
+		const Ordered said(*this, "rebuildKiln", {});
 		if (!ClayOpen() || Clay.Built || !CanAfford(Data->Clay.Cost)) return false;
 		Pay(Data->Clay.Cost);
 		Clay.Built = true;
@@ -122,6 +123,7 @@ namespace GB::Incremental
 
 	int Game::LoadKiln()
 	{
+		const Ordered said(*this, "loadKiln", {});
 		if (!KilnTakes()) return 0;
 		const int n = std::min(KilnMost() - Clay.Loaded, Available(Data->Clay.Input));
 		Pay({ { Data->Clay.Input, n } });
@@ -131,6 +133,7 @@ namespace GB::Incremental
 
 	bool Game::LightKiln(bool byBot)
 	{
+		const Ordered said(*this, "lightKiln", {});
 		if (!KilnLights(byBot)) return false;
 		if (!byBot) Pay({ { Data->Clay.Fuel, KilnFuel(Clay.Loaded) } });
 		Clay.Burning = Clay.Loaded;
@@ -143,6 +146,7 @@ namespace GB::Incremental
 
 	int Game::OpenKiln()
 	{
+		const Ordered said(*this, "openKiln", {});
 		// (once a firing, whatever fits in the arms then)
 		if (Clay.Ready <= 0 || Clay.Cooling <= 0.0f) return 0;
 		const int more = std::max(1, static_cast<int>(std::lround(static_cast<float>(Clay.Ready) * Data->Clay.DrawBonus)));
@@ -153,6 +157,7 @@ namespace GB::Incremental
 
 	int Game::TakeTiles()
 	{
+		const Ordered said(*this, "takeTiles", {});
 		const std::string& out = Data->Clay.Output;
 		const int n = std::min(Clay.Ready, Room(out));
 		if (n <= 0) return 0;
@@ -181,6 +186,7 @@ namespace GB::Incremental
 
 	bool Game::BuildClayWork()
 	{
+		const Ordered said(*this, "buildClayWork", {});
 		const ClayWork* w = NextClayWork();
 		if (!w || !CanAfford(w->Cost)) return false;
 		Pay(w->Cost);

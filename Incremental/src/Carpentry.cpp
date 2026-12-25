@@ -76,6 +76,7 @@ namespace GB::Incremental
 
 	void Game::CycleDesign()
 	{
+		const Ordered said(*this, "cycleDesign", {});
 		const std::vector<FurnitureDesign>& all = Data->Carpentry.Designs;
 		if (all.empty() || !Carpentry.Piece.empty()) return;   // (what is on the bench is finished first)
 		size_t at = 0;
@@ -89,8 +90,11 @@ namespace GB::Incremental
 		return t < 0.5f ? 2.0f * t : 2.0f - 2.0f * t;
 	}
 
-	CarveResult Game::Carve()
+	CarveResult Game::Carve(float mark)
 	{
+		const float early = mark < 0.0f ? 0.0f : 0.4f;   // (it comes from another's game: a moment earlier or later than here)
+		if (mark < 0.0f) mark = CarveMark();
+		const Ordered said(*this, "carve", { mark });
 		const CarpentryDef& d = Data->Carpentry;
 		CarpentryState& k = Carpentry;
 		const FurnitureDesign* f = DesignNow();
@@ -105,8 +109,8 @@ namespace GB::Incremental
 			k.Wait = d.Rest;
 			return CarveResult::Started;
 		}
-		if (k.Wait > 0.0f) return CarveResult::None;
-		const bool good = std::fabs(CarveMark() - 0.5f) <= d.Window;
+		if (k.Wait > early) return CarveResult::None;
+		const bool good = std::fabs(mark - 0.5f) <= d.Window;
 		k.Joined += good ? d.Good : 1;
 		k.Wait = d.Rest;
 		if (k.Joined < f->Joints) return good ? CarveResult::Good : CarveResult::Joint;

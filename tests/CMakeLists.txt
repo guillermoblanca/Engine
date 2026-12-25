@@ -406,6 +406,7 @@ gb_test(incremental_fishing incremental_fishing_test.cpp POOL GBRenderTests LINK
 gb_test(incremental_boxes incremental_boxes_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_rounds incremental_rounds_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_players incremental_players_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
+gb_test(incremental_coop incremental_coop_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 # the people of a shared game: the four of the pack, their skeleton and the clips that move them
 gb_test(incremental_people incremental_people_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
 gb_test(incremental_walk incremental_walk_test.cpp POOL GBRenderTests LINK IncrementalCore LABELS rapido)
